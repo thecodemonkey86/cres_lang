@@ -1,10 +1,11 @@
 import FCres.Proof.Stmts
 
 /-!
-# Stufe B, Borrow-Variablen
+# Stufe C, Borrow-Variablen
 
 Eine Borrow-Variable `x` mit Halter `i` und Anker `a` kommt in den Geist (`G.upd`) und geht am Ende
-des Blocks wieder; dazwischen gilt die Invariante im größeren Rahmen.
+des Blocks wieder; dazwischen gilt die Invariante im größeren Rahmen. Über eine `shared`-Wurzel
+sperrt der Block die Zelle und gibt sie am Ende frei.
 -/
 
 namespace FCres
@@ -14,7 +15,7 @@ variable [Bolt]
 
 open LSet
 
-variable {P : Program} {Γ : Ctx} {L : Loans} {s : St} {E : Env} {G : Ghost}
+variable {P : Program} {Γ : Ctx} {L : Loans} {s : St} {E : Env} {G : Ghost} {o : Outer}
 
 def Ghost.upd (G : Ghost) (x : Var) (e : Nat × Place) : Ghost := fun y => if y = x then some e else G y
 
@@ -170,7 +171,7 @@ theorem FrameOk.pushBorrow {L' : Loans} (hF : FrameOk P Γ L' s E G) {x : Var} (
     {i : Nat} {κ κy : Kind} {q : Place} {π : List FName} {C : CName}
     (hi : L'[i]? = some (κ, q)) (hlt : ∀ y j b, G y = some (j, b) → j < i)
     (hm : κy = .mut → κ = .mut) {l : Loc} (ht : target s E ((canon G q).app π) = .ok l)
-    (hcell : ∃ cd fs, s.cell l = some (.live cd fs none) ∧ P.sub cd C = true) :
+    (hcell : ∃ cd fs sk, s.cell l = some (.live cd fs sk) ∧ P.sub cd C = true) :
     FrameOk P ((x, brw κy C, true) :: Γ) L' s (E.set x (.ref l)) (G.upd x (i, (canon G q).app π)) := by
   have hgx : G x = none := by
     cases h : G x with
@@ -208,11 +209,11 @@ theorem FrameOk.pushBorrow {L' : Loans} (hF : FrameOk P Γ L' s E G) {x : Var} (
     by_cases hyx : y = x
     · subst hyx
       rw [Ctx.get_cons_self] at hy; cases hy
-      obtain ⟨cd, fs, hc, hs⟩ := hcell
+      obtain ⟨cd, fs, sk, hc, hs⟩ := hcell
       have hr : RefOk P s (E.set y (.ref l)) (G.upd y (i, (canon G q).app π)) y C :=
         ⟨l, Env.get_set_self _ _ _, by
           simp only [Ghost.upd_self]
-          exact ⟨by rw [target_set_ne (by rw [Place.root_app]; exact hcr)]; exact ht, cd, fs, hc, hs⟩⟩
+          exact ⟨by rw [target_set_ne (by rw [Place.root_app]; exact hcr)]; exact ht, cd, fs, sk, hc, hs⟩⟩
       cases κy
       · exact ⟨rfl, hr⟩
       · exact ⟨rfl, hr⟩
@@ -321,13 +322,48 @@ theorem res_pushBorrow {x : Var} (hx : Γ.get x = none) {κy : Kind} {C : CName}
 theorem restrict_cons (x : Var) (e : Ty × Bool) (Γ Γ' : Ctx) :
     Ctx.restrict ((x, e) :: Γ) Γ' = (x, e.1, Γ'.avail x) :: Γ.restrict Γ' := rfl
 
+theorem FrameC.pushBorrow (hC : FrameC Γ L s E G o) {x : Var} {κy : Kind} {C : CName} {l : Loc}
+    {e : Nat × Place} {L' : Loans} :
+    FrameC ((x, brw κy C, true) :: Γ) L' s (E.set x (.ref l)) (G.upd x e) o := by
+  refine ⟨envNd_set hC.envNd x _, fun y C' z l' hy he => ?_, fun y κ C' z lb hg hy he => ?_, hC.opin,
+    fun y κ C' z lb hg hy he hb => ?_⟩
+  · by_cases hyx : y = x
+    · subst hyx; rw [Ctx.get_cons_self] at hy; cases κy <;> simp [brw] at hy
+    · rw [Ctx.get_cons_ne _ _ (Ne.symm hyx)] at hy; rw [Env.get_set_ne _ _ hyx] at he
+      exact hC.own y C' z l' hy he
+  · by_cases hyx : y = x
+    · subst hyx; simp at hg
+    · rw [Ctx.get_cons_ne _ _ (Ne.symm hyx)] at hy; rw [Env.get_set_ne _ _ hyx] at he
+      rw [Ghost.upd_ne _ _ hyx] at hg
+      exact hC.base y κ C' z lb hg hy he
+  · by_cases hyx : y = x
+    · subst hyx; simp at hg
+    · rw [Ctx.get_cons_ne _ _ (Ne.symm hyx)] at hy; rw [Env.get_set_ne _ _ hyx] at he
+      rw [Ghost.upd_ne _ _ hyx] at hg
+      exact hC.bfree y κ C' z lb hg hy he hb
+
+theorem FrameC.popVar {Γ₁ : Ctx} {x : Var} {t : Ty} {z : Bool} {e : Nat × Place} {L' : Loans}
+    (hC : FrameC ((x, t, z) :: Γ₁) L' s E (G.upd x e) o) (hx1 : Γ₁.get x = none) :
+    FrameC Γ₁ L s E G o := by
+  have hinx : ∀ y, (Γ₁.get y).isSome → y ≠ x := by intro y hy h; rw [h, hx1] at hy; cases hy
+  refine ⟨hC.envNd, fun y C z' l hy he => ?_, fun y κ C z' lb hg hy he => ?_, hC.opin,
+    fun y κ C z' lb hg hy he hb => ?_⟩
+  · have hyx := hinx y (by simp [hy])
+    exact hC.own y C z' l (by rw [Ctx.get_cons_ne _ _ (Ne.symm hyx)]; exact hy) he
+  · have hyx := hinx y (by simp [hy])
+    exact hC.base y κ C z' lb (by rw [Ghost.upd_ne _ _ hyx]; exact hg)
+      (by rw [Ctx.get_cons_ne _ _ (Ne.symm hyx)]; exact hy) he
+  · have hyx := hinx y (by simp [hy])
+    exact hC.bfree y κ C z' lb (by rw [Ghost.upd_ne _ _ hyx]; exact hg)
+      (by rw [Ctx.get_cons_ne _ _ (Ne.symm hyx)]; exact hy) he hb
+
 /-- Am Ende eines Borrow-Blocks: zurück in den Rahmen ohne `x` und ohne den Loan. -/
 theorem Step.popBorrow (hF : FrameOk P Γ L s E G) {x : Var} (hx : Γ.get x = none) {κy κ : Kind}
     {C : CName} {q : Place} (hq : (Γ.get q.root).isSome) {l : Loc} {e : Nat × Place} {Γ' : Ctx}
     {s₂ : St} {E₂ : Env} {V : LSet}
-    (hs : Step P ((x, brw κy C, true) :: Γ) (L ++ [(κ, q)]) s (E.set x (.ref l)) (G.upd x e)
+    (hs : Step P ((x, brw κy C, true) :: Γ) (L ++ [(κ, q)]) s (E.set x (.ref l)) (G.upd x e) o
       (Ctx.restrict ((x, brw κy C, true) :: Γ) Γ') (L ++ [(κ, q)]) s₂ E₂ V) :
-    Step P Γ L s E G (Γ.restrict Γ') L s₂ E₂ V := by
+    Step P Γ L s E G o (Γ.restrict Γ') L s₂ E₂ V := by
   have hgx : G x = none := by
     cases h : G x with
     | none => rfl
@@ -341,7 +377,10 @@ theorem Step.popBorrow (hF : FrameOk P Γ L s E G) {x : Var} (hx : Γ.get x = no
   have hanc : ∀ y i a, G y = some (i, a) → a.root ≠ x := fun y i a h => hinx _ (hF.ancIn y i a h)
   have hfr := hs.frame
   rw [restrict_cons] at hfr
-  obtain ⟨hF₁, hres₁, _⟩ := hfr.popBorrow (by rw [Ctx.get_restrict, hx]; rfl) hgx ⟨κy, C, rfl⟩ hroots hanc
+  have hx1 : (Γ.restrict Γ').get x = none := by rw [Ctx.get_restrict, hx]; rfl
+  obtain ⟨hF₁, hres₁, _⟩ := hfr.popBorrow hx1 hgx ⟨κy, C, rfl⟩ hroots hanc
+  have hcr := hs.frameC
+  rw [restrict_cons] at hcr
   have hfrz : ∀ w, Frz L G s E w → Frz (L ++ [(κ, q)]) (G.upd x e) s (E.set x (.ref l)) w := by
     rintro w ⟨j, q', o, hj, ht, hf⟩
     have hq' := hF.loans.roots j .ro q' hj
@@ -356,25 +395,72 @@ theorem Step.popBorrow (hF : FrameOk P Γ L s E G) {x : Var} (hx : Γ.get x = no
     · right
       have hyx : y ≠ x := by rintro rfl; rw [hgx] at hy; cases hy
       exact ⟨y, i, by rw [Ghost.upd_ne _ _ hyx]; exact hy⟩
-  refine ⟨hF₁.dropLoans hF.ghost_lt, ?_, ?_, hs.keep, ?_, ?_⟩
+  have hres : ∀ w, Res ((x, brw κy C, true) :: Γ) s (E.set x (.ref l)) (G.upd x e) w → Res Γ s E G w :=
+    fun w h => res_pushBorrow hx h
+  refine ⟨hF₁.dropLoans hF.ghost_lt, hcr.popVar hx1, ?_, ?_, ?_, ?_, hs.keep, ?_, ?_, ?_, ?_⟩
   · intro w hw hn
-    exact hs.unch w hw (fun ⟨h1, h2⟩ => hn ⟨res_pushBorrow hx h1, fun h => h2 (hfrz w h)⟩)
+    exact hs.unch w hw (fun ⟨h1, h2⟩ => hn ⟨h1.imp_left (hres w), fun h => h2 (hfrz w h)⟩)
   · intro w hw
     rcases hw with hw | hw
     · have := hres₁ w hw
       rw [← restrict_cons] at this
       rcases hs.incl w (Or.inl this) with h | h
-      · exact Or.inl (res_pushBorrow hx h)
+      · exact Or.inl (hres w h)
       · exact Or.inr h
     · rcases hs.incl w (Or.inr hw) with h | h
-      · exact Or.inl (res_pushBorrow hx h)
+      · exact Or.inl (hres w h)
       · exact Or.inr h
+  · intro w hw
+    rcases hs.regs w hw with h | h | h
+    · exact Or.inl h
+    · exact Or.inr (Or.inl (hres w h))
+    · exact Or.inr (Or.inr h)
+  · intro w hw
+    rcases hs.free w hw with h | h | h
+    · exact Or.inl h
+    · exact Or.inr (Or.inl (hres w h))
+    · exact Or.inr (Or.inr h)
   · intro c hc
     rw [hs.prot c (hprot c hc)]
     exact target_set_ne (hinx _ (hF.prot_base hc).1)
   · intro y κ' C' hy
     have hyx := hinx y (by simp [hy])
     rw [hs.envB y κ' C' (by rw [Ctx.get_cons_ne _ _ (Ne.symm hyx)]; exact hy), Env.get_set_ne _ _ hyx]
+  · intro j κ' q' hj
+    have hj' : (L ++ [(κ, q)])[j]? = some (κ', q') := by
+      rw [List.getElem?_append_left (List.getElem?_eq_some_iff.mp hj).1]; exact hj
+    rw [hs.lroots j κ' q' hj', Env.get_set_ne _ _ (hroots j κ' q' hj')]
+  · intro b κ' C' lb hg hb he hu
+    have hbx := hinx b (by simp [hb])
+    exact hs.bk b κ' C' lb (by rw [Ghost.upd_ne _ _ hbx]; exact hg)
+      (by rw [Ctx.get_cons_ne _ _ (Ne.symm hbx)]; exact hb) (by rw [Env.get_set_ne _ _ hbx]; exact he) hu
+
+/-- Die Sperre eines Borrow-Blocks am Ende freigeben. -/
+theorem unlock_endS {Γ₂ : Ctx} {L₀ : Loans} {s₂ : St} {E₂ : Env} {E₀ : Env} (hF : FrameOk P Γ₂ L s₂ E₂ G)
+    (hC : FrameC Γ₂ L s₂ E₂ G o) (hH : HeapC P (L ++ L₀) s₂ E₂ o (fun _ => 0))
+    (hl : locksOf L₀ E₂ = locksOf L₀ E₀) :
+    (FCres.unlockAll s₂ (locksOf L₀ E₀)).Safe (fun s₃ =>
+      Step P Γ₂ L s₂ E₂ G o Γ₂ L s₃ E₂ emp ∧ HeapC P L s₃ E₂ o (fun _ => 0) ∧
+      ∀ x, Sim (s₃.cell x) (s₂.cell x)) := by
+  have h := hH
+  unfold HeapC at h
+  rw [locksOf_append, hl] at h
+  have hH' : HeapOk P s₂ o.Z (fun l => o.X l + cntE E₂ l + 0) (locksOf L₀ E₀ ++ (locksOf L E₂ ++ o.H)) := by
+    refine h.congr_H (fun l => ?_) (fun l => ?_) (fun h hh => ⟨h.2, ?_⟩)
+    · simp only [rcnt_append]; omega
+    · simp only [wcnt_append]; omega
+    · simp only [List.mem_append] at hh ⊢
+      rcases hh with hh | hh | hh <;> simp [hh]
+  obtain ⟨s₃, hu, hH₃, hsim, hact, hk⟩ := HeapOk.unlockAll _ _ hH'
+  rw [hu]
+  exact ⟨(Step.ofSim hF hC hsim hact hk).1, hH₃, hsim⟩
+
+theorem unlock_end {Γ₂ : Ctx} {L₀ : Loans} {s₂ : St} {E₂ : Env} {E₀ : Env} (hF : FrameOk P Γ₂ L s₂ E₂ G)
+    (hC : FrameC Γ₂ L s₂ E₂ G o) (hH : HeapC P (L ++ L₀) s₂ E₂ o (fun _ => 0))
+    (hl : locksOf L₀ E₂ = locksOf L₀ E₀) :
+    (FCres.unlockAll s₂ (locksOf L₀ E₀)).Safe (fun s₃ =>
+      Step P Γ₂ L s₂ E₂ G o Γ₂ L s₃ E₂ emp ∧ HeapC P L s₃ E₂ o (fun _ => 0)) :=
+  (unlock_endS hF hC hH hl).mono (fun _ h => ⟨h.1, h.2.1⟩)
 
 section
 variable (hWT : WellTyped P)
@@ -382,23 +468,59 @@ include hWT
 
 theorem spec_borrow {n : Nat} (ih : AllSpec P n) {ln : Nat} {x : Var} {k : Kind} {p : Place}
     {b : Block} {Γ' : Ctx} (hty : StmtTy P Γ L (.borrow ln x k p b) Γ')
-    (hns : (Stmt.borrow ln x k p b).noSh = true) (hF : FrameOk P Γ L s E G) :
-    (evalS P (n + 1) s E (.borrow ln x k p b)).Safe (fun r => Step P Γ L s E G Γ' L r.1 r.2 emp) := by
+    (hns : ShOkE (Stmt.borrow ln x k p b).noSh) (hF : FrameOk P Γ L s E G) (hC : FrameC Γ L s E G o)
+    (hH : HeapC P L s E o (fun _ => 0)) :
+    (evalS P (n + 1) s E (.borrow ln x k p b)).Safe (SPost P Γ L s E G o Γ') := by
   cases hty with
   | R_5_17_borrow hp hc ha hw hx hb =>
   rename_i τ c Γb
   have hT := hWT.table
-  obtain ⟨o, hres, cd, fs, hcell, hcd⟩ := hF.resolve hT hp hc
-  obtain ⟨ht, htc, _⟩ := hres
   have hx' : Γ.get x = none := by simpa [Ctx.fresh] using hx
-  simp only [evalS, Out.bind_def, hF.lockPl_ok, Out.bind, ht]
-  have hF₁ := (hF.addLoan ha hw hp.root_some htc).pushBorrow hx' (κy := k) (C := c) (π := [])
-    (i := L.length) (κ := k) (q := p) (by simp) (fun y j b h => hF.ghost_lt y j b h) id
-    (by rw [Place.app_nil]; exact htc) ⟨cd, fs, hcell, hcd⟩
-  refine Out.Safe.seqB (ih.b _ _ _ _ _ _ _ hb hns hF₁) ?_
-  rintro ⟨s₂, E₂⟩ hs
-  simp only [unlockAll_nil]
-  exact hs.popBorrow hF hx' hp.root_some
+  simp only [evalS, Out.bind_def]
+  refine Out.Safe.seqB (lock_step hF hC hH p k) ?_
+  rintro ⟨s₁, hl⟩ ⟨hst, hH₁, hl0⟩
+  simp only at hl0; subst hl0
+  have hF₀ := hst.frame
+  obtain ⟨t, hres, cd, fs, sk, hcell, hcd⟩ := hF₀.resolve hT (HeapC.shOk hH₁) hp hc
+  obtain ⟨ht, htc, _⟩ := hres
+  simp only [ht, Out.bind]
+  have hinx : ∀ y, (Γ.get y).isSome → y ≠ x := by intro y hy h; rw [h, hx'] at hy; cases hy
+  have hlitx : ∀ (j : Nat) (κ : Kind) (q : Place), (L ++ [(k, p)])[j]? = some (κ, q) → q.root ≠ x := by
+    intro j κ q hj
+    rcases getElem?_snoc hj with ⟨_, h⟩ | ⟨_, h⟩
+    · exact hinx _ (hF.loans.roots j κ q h)
+    · cases h; exact hinx _ hp.root_some
+  have hF₁ := (hF₀.addLoan ha hw hp.root_some htc).pushBorrow hx' (κy := k) (C := c) (π := [])
+    (i := L.length) (κ := k) (q := p) (by simp) (fun y j b h => hF₀.ghost_lt y j b h) id
+    (by rw [Place.app_nil]; exact htc) ⟨cd, fs, sk, hcell, hcd⟩
+  have hC₁ : FrameC ((x, brw k c, true) :: Γ) (L ++ [(k, p)]) s₁ (E.set x (.ref t))
+      (G.upd x (L.length, (canon G p).app [])) o := hst.frameC.pushBorrow
+  have hH₁' : HeapC P (L ++ [(k, p)]) s₁ (E.set x (.ref t)) o (fun _ => 0) := by
+    show HeapOk P s₁ o.Z _ (locksOf (L ++ [(k, p)]) (E.set x (.ref t)) ++ o.H)
+    rw [locksOf_congr (fun j κ q hj => Env.get_set_ne _ _ (hlitx j κ q hj))]
+    refine HeapOk.congr_T hH₁ (fun m => ?_)
+    have h1 := cntE_set hst.frameC.envNd x (.ref t) m
+    have h0 : shc m ((E.get x).getD .bot) = 0 := by
+      cases he : E.get x with
+      | none => rfl
+      | some w =>
+        have := hF₀.stale x w hx' he
+        cases w <;> simp [Val.weak, shc] at this ⊢
+    rw [h0] at h1
+    simp only [shc] at h1 ⊢
+    omega
+  refine Out.Safe.seqB (ih.b _ _ _ _ _ _ _ _ hb hns hF₁ hC₁ hH₁') ?_
+  rintro ⟨s₂, E₂⟩ ⟨hs, hH₂⟩
+  have hpop := hs.popBorrow hF₀ hx' hp.root_some
+  have hroot : E₂.get p.root = E.get p.root := by
+    rw [hs.lroots L.length k p (by simp), Env.get_set_ne _ _ (hlitx L.length k p (by simp))]
+  refine Out.Safe.seqB (unlock_end (E₀ := E) hpop.frame hpop.frameC hH₂ (locksOf_congr (fun j κ q hj => by
+    cases j with
+    | zero => simp at hj; obtain ⟨_, rfl⟩ := hj; exact hroot
+    | succ j => simp at hj))) ?_
+  rintro s₃ ⟨hst3, hH₃⟩
+  exact ⟨((hst.trans hpop ⟨[], by simp⟩ (Ext.refl Γ)).trans hst3 ⟨[], by simp⟩
+    (ext_restrict (hb.ext.availB_cons hx))).monoV (fun _ h => h.elim), hH₃⟩
 
 end
 

@@ -93,14 +93,16 @@ theorem Foot.trans {s : St} {l m x : Loc} (h₁ : Foot s l m) (h₂ : Foot s m x
 /-- Ein Weg bleibt erhalten, wenn die Objekte vor seinem Ende unverändert sind und das Ende
 lebt. -/
 theorem Reach.stable {s s' : St} {l o : Loc} : ∀ {π : List FName}, Reach s l π o →
-    (∀ ρ y, ρ <+: π → ρ ≠ π → Reach s l ρ y → s'.cell y = s.cell y) → LiveAt s' o →
+    (∀ ρ y, ρ <+: π → ρ ≠ π → Reach s l ρ y → Sim (s'.cell y) (s.cell y)) → LiveAt s' o →
     Reach s' l π o
   | [], h, _, ho => by cases h; exact .nil ho
   | f :: π, .cons (m := m) e r, hu, ho => by
     obtain ⟨c, fs, k, hc, hf⟩ := e
-    have hl : s'.cell l = s.cell l :=
+    have hl : Sim (s'.cell l) (s.cell l) :=
       hu [] l (List.nil_prefix) (by simp) (.nil ⟨c, fs, k, hc⟩)
-    refine .cons ⟨c, fs, k, by rw [hl, hc], hf⟩ ?_
+    rw [hc] at hl
+    obtain ⟨k', hc', _⟩ := Sim.lv hl
+    refine .cons ⟨c, fs, k', hc', hf⟩ ?_
     apply Reach.stable r _ ho
     intro ρ y h1 h2 h3
     exact hu (f :: ρ) y (List.prefix_cons_inj f |>.mpr h1) (by simpa using h2)
@@ -150,17 +152,29 @@ theorem target_of_reach {s : St} {E : Env} {l : Loc} {p : Place}
 
 /-! ## Getypte Bäume -/
 
+/-- Das Objekt an `l` ist nicht `shared` (Wurzel eines `own`-Werts). -/
+def Unsh (s : St) (l : Loc) : Prop := ∀ c fs k, s.cell l = some (.live c fs k) → k = none
+
+/-- Ziel eines `shared`- oder `weak`-Werts: ein `shared`-Objekt der Klasse `C` (oder einer
+Unterklasse) oder `†`. Bleibt unter `Keep`; dass das Ziel eines `shared`-Werts lebt, sagt der
+Zähler (`HeapOk`). -/
+def ShTgt (P : Program) (s : St) (l : Loc) (C : CName) : Prop :=
+  (∃ c fs e, s.cell l = some (.live c fs (some e)) ∧ P.sub c C = true) ∨ s.cell l = some .dead
+
 mutual
-/-- Ein gespeicherter Wert vom Typ `t` mit dem Fußabdruck `F`. `shared` und `weak` haben keinen
-Fall: Ohne `share` gibt es solche Werte nicht. -/
+/-- Ein gespeicherter Wert vom Typ `t` mit dem Fußabdruck `F`. `shared`- und `weak`-Werte
+besitzen nichts: leerer Fußabdruck. -/
 inductive VT (P : Program) (s : St) : Val → Ty → LSet → Prop
   | int (n : Int) : VT P s (.int n) .int emp
-  | own {l : Loc} {C : CName} {F : LSet} : ObjT P s l C F → VT P s (.own l) (.own C) F
+  | own {l : Loc} {C : CName} {F : LSet} : ObjT P s l C F → Unsh s l → VT P s (.own l) (.own C) F
+  | sh {l : Loc} {C : CName} : ShTgt P s l C → VT P s (.sh l) (.shared C) emp
+  | wk {l : Loc} {C : CName} : ShTgt P s l C → VT P s (.wk l) (.weak C) emp
 
-/-- Ein Objekt der Klasse `C` (oder einer Unterklasse) mit eindeutigem Besitzer, als Baum. -/
+/-- Ein Objekt der Klasse `C` (oder einer Unterklasse) als Baum seiner `own`-Felder. Die Wurzel
+darf `shared` sein (der Bereich eines `shared`-Objekts), die Objekte darunter nicht. -/
 inductive ObjT (P : Program) (s : St) : Loc → CName → LSet → Prop
-  | mk {l : Loc} {c : CName} {fs : List (FName × Val)} {C : CName} {F : LSet} :
-      s.cell l = some (.live c fs none) → P.sub c C = true → (fs.map Prod.fst).Nodup →
+  | mk {l : Loc} {c : CName} {fs : List (FName × Val)} {k : Option ShSt} {C : CName} {F : LSet} :
+      s.cell l = some (.live c fs k) → P.sub c C = true → (fs.map Prod.fst).Nodup →
       FT P s fs (P.fields c) F → ¬ F l → ObjT P s l C (ins l F)
 
 inductive FT (P : Program) (s : St) : List (FName × Val) → List (Ty × FName) → LSet → Prop
@@ -172,46 +186,89 @@ end
 
 variable {P : Program}
 
-mutual
-theorem VT.frame {s s' : St} {v : Val} {t : Ty} {F : LSet} :
-    VT P s v t F → (∀ l, F l → s'.cell l = s.cell l) → VT P s' v t F
-  | .int n, _ => .int n
-  | .own h, hf => .own (ObjT.frame h hf)
+theorem ShTgt.keep {s s' : St} {l : Loc} {C : CName} (hk : Keep s s') : ShTgt P s l C → ShTgt P s' l C
+  | .inl ⟨c, fs, e, hc, hs⟩ => by
+    rcases hk.shk l c fs e hc with h | ⟨fs', e', h⟩
+    · exact .inr h
+    · exact .inl ⟨c, fs', e', h, hs⟩
+  | .inr h => .inr (hk.dead l h)
 
-theorem ObjT.frame {s s' : St} {l : Loc} {C : CName} {F : LSet} :
-    ObjT P s l C F → (∀ l, F l → s'.cell l = s.cell l) → ObjT P s' l C F
-  | .mk hc hs hn hf hl, h =>
-    .mk (by rw [h _ (Or.inl rfl)]; exact hc) hs hn (FT.frame hf (fun x hx => h x (Or.inr hx))) hl
+theorem ShTgt.sub {s : St} {l : Loc} {C D : CName} (hT : TableOk P) (hd : P.sub C D = true) :
+    ShTgt P s l C → ShTgt P s l D
+  | .inl ⟨c, fs, e, hc, hs⟩ => .inl ⟨c, fs, e, hc, Program.sub_trans hT hs hd⟩
+  | .inr h => .inr h
 
-theorem FT.frame {s s' : St} {fs : List (FName × Val)} {ts : List (Ty × FName)} {F : LSet} :
-    FT P s fs ts F → (∀ l, F l → s'.cell l = s.cell l) → FT P s' fs ts F
-  | .nil, _ => .nil
-  | .cons hv hf hd, h =>
-    .cons (VT.frame hv (fun x hx => h x (Or.inl hx))) (FT.frame hf (fun x hx => h x (Or.inr hx))) hd
-end
+theorem Unsh.sim {s s' : St} {l : Loc} (h : Unsh s l) (hs : Sim (s'.cell l) (s.cell l)) :
+    Unsh s' l := by
+  intro c fs k hc
+  rw [hc] at hs
+  cases hl : s.cell l with
+  | none => rw [hl] at hs; simp [Sim] at hs
+  | some cell =>
+    rw [hl] at hs
+    cases cell with
+    | dead => cases k <;> simp [Sim, Cell.er] at hs
+    | live c' fs' k' =>
+      have := h c' fs' k' hl; subst this
+      cases k <;> simp [Sim, Cell.er] at hs; rfl
 
-theorem ObjT.cell {s : St} {l : Loc} {C : CName} {F : LSet} :
-    ObjT P s l C F → ∃ c fs, s.cell l = some (.live c fs none) ∧ P.sub c C = true
-  | .mk hc hs _ _ _ => ⟨_, _, hc, hs⟩
+theorem Unsh.of_cell {s : St} {l : Loc} {c : CName} {fs : List (FName × Val)}
+    (h : s.cell l = some (.live c fs none)) : Unsh s l := by
+  intro c' fs' k h'; rw [h] at h'; cases h'; rfl
 
 theorem ObjT.mem {s : St} {l : Loc} {C : CName} {F : LSet} : ObjT P s l C F → F l
   | .mk .. => Or.inl rfl
 
 mutual
+theorem VT.frame {s s' : St} {v : Val} {t : Ty} {F : LSet} :
+    VT P s v t F → (∀ l, F l → Sim (s'.cell l) (s.cell l)) → Keep s s' → VT P s' v t F
+  | .int n, _, _ => .int n
+  | .own h hu, hf, hk => .own (ObjT.frame h hf hk) (hu.sim (hf _ h.mem))
+  | .sh h, _, hk => .sh (h.keep hk)
+  | .wk h, _, hk => .wk (h.keep hk)
+
+theorem ObjT.frame {s s' : St} {l : Loc} {C : CName} {F : LSet} :
+    ObjT P s l C F → (∀ l, F l → Sim (s'.cell l) (s.cell l)) → Keep s s' → ObjT P s' l C F
+  | .mk hc hs hn hf hl, h, hk => by
+    have h0 := h _ (Or.inl rfl)
+    rw [hc] at h0
+    obtain ⟨k', hc', _⟩ := Sim.lv h0
+    exact .mk hc' hs hn (FT.frame hf (fun x hx => h x (Or.inr hx)) hk) hl
+
+theorem FT.frame {s s' : St} {fs : List (FName × Val)} {ts : List (Ty × FName)} {F : LSet} :
+    FT P s fs ts F → (∀ l, F l → Sim (s'.cell l) (s.cell l)) → Keep s s' → FT P s' fs ts F
+  | .nil, _, _ => .nil
+  | .cons hv hf hd, h, hk =>
+    .cons (VT.frame hv (fun x hx => h x (Or.inl hx)) hk) (FT.frame hf (fun x hx => h x (Or.inr hx)) hk) hd
+end
+
+theorem ObjT.cell {s : St} {l : Loc} {C : CName} {F : LSet} :
+    ObjT P s l C F → ∃ c fs k, s.cell l = some (.live c fs k) ∧ P.sub c C = true
+  | .mk hc hs _ _ _ => ⟨_, _, _, hc, hs⟩
+
+/-- Die Wurzel eines `own`-Baums ist nicht `shared`. -/
+theorem ObjT.cellN {s : St} {l : Loc} {C : CName} {F : LSet} (h : ObjT P s l C F) (hu : Unsh s l) :
+    ∃ c fs, s.cell l = some (.live c fs none) ∧ P.sub c C = true := by
+  obtain ⟨c, fs, k, hc, hs⟩ := h.cell
+  have := hu c fs k hc; subst this; exact ⟨c, fs, hc, hs⟩
+
+mutual
 theorem VT.live {s : St} {v : Val} {t : Ty} {F : LSet} :
-    VT P s v t F → ∀ l, F l → ∃ c fs, s.cell l = some (.live c fs none)
+    VT P s v t F → ∀ l, F l → ∃ c fs k, s.cell l = some (.live c fs k)
   | .int _, _, h => h.elim
-  | .own h, l, hl => ObjT.live h l hl
+  | .own h _, l, hl => ObjT.live h l hl
+  | .sh _, _, h => h.elim
+  | .wk _, _, h => h.elim
 
 theorem ObjT.live {s : St} {l₀ : Loc} {C : CName} {F : LSet} :
-    ObjT P s l₀ C F → ∀ l, F l → ∃ c fs, s.cell l = some (.live c fs none)
+    ObjT P s l₀ C F → ∀ l, F l → ∃ c fs k, s.cell l = some (.live c fs k)
   | .mk hc _ _ hf _, l, h => by
     rcases h with rfl | h
-    · exact ⟨_, _, hc⟩
+    · exact ⟨_, _, _, hc⟩
     · exact FT.live hf l h
 
 theorem FT.live {s : St} {fs : List (FName × Val)} {ts : List (Ty × FName)} {F : LSet} :
-    FT P s fs ts F → ∀ l, F l → ∃ c fs, s.cell l = some (.live c fs none)
+    FT P s fs ts F → ∀ l, F l → ∃ c fs k, s.cell l = some (.live c fs k)
   | .nil, _, h => h.elim
   | .cons hv hf _, l, h => by
     rcases h with h | h
@@ -220,22 +277,23 @@ theorem FT.live {s : St} {fs : List (FName × Val)} {ts : List (Ty × FName)} {F
 end
 
 theorem ObjT.liveAt {s : St} {l₀ : Loc} {C : CName} {F : LSet} (h : ObjT P s l₀ C F) {l : Loc}
-    (hl : F l) : LiveAt s l := by
-  obtain ⟨c, fs, h⟩ := h.live l hl; exact ⟨c, fs, none, h⟩
+    (hl : F l) : LiveAt s l := h.live l hl
 
 theorem ObjT.lt {s : St} {l₀ : Loc} {C : CName} {F : LSet} (h : ObjT P s l₀ C F) {l : Loc}
     (hl : F l) : l < s.heap.size := by
-  obtain ⟨c, fs, h⟩ := h.live l hl; exact St.cell_lt h
+  obtain ⟨c, fs, k, h⟩ := h.live l hl; exact St.cell_lt h
 
 theorem VT.lt {s : St} {v : Val} {t : Ty} {F : LSet} (h : VT P s v t F) {l : Loc}
     (hl : F l) : l < s.heap.size := by
-  obtain ⟨c, fs, h⟩ := h.live l hl; exact St.cell_lt h
+  obtain ⟨c, fs, k, h⟩ := h.live l hl; exact St.cell_lt h
 
 mutual
 theorem VT.det {s : St} {v : Val} {t t' : Ty} {F F' : LSet} :
     VT P s v t F → VT P s v t' F' → F = F'
   | .int _, .int _ => rfl
-  | .own h, .own h' => ObjT.det h h'
+  | .own h _, .own h' _ => ObjT.det h h'
+  | .sh _, .sh _ => rfl
+  | .wk _, .wk _ => rfl
 
 theorem ObjT.det {s : St} {l : Loc} {C C' : CName} {F F' : LSet} :
     ObjT P s l C F → ObjT P s l C' F' → F = F'
@@ -257,15 +315,21 @@ theorem ObjT.sub {s : St} {l : Loc} {C : CName} {F : LSet} (hT : TableOk P) {D :
 theorem VT.sub {s : St} {v : Val} {t t' : Ty} {F : LSet} (hT : TableOk P) :
     VT P s v t F → P.subTy t t' = true → VT P s v t' F
   | .int n, h => by cases t' <;> simp [Program.subTy] at h; exact .int n
-  | .own (C := C) h, ht => by
+  | .own (C := C) h hu, ht => by
     cases t' <;> simp [Program.subTy] at ht
-    exact .own (h.sub hT ht)
+    exact .own (h.sub hT ht) hu
+  | .sh (C := C) h, ht => by
+    cases t' <;> simp [Program.subTy] at ht
+    exact .sh (h.sub hT ht)
+  | .wk (C := C) h, ht => by
+    cases t' <;> simp [Program.subTy] at ht
+    exact .wk (h.sub hT ht)
 
-theorem VT.not_shared {s : St} {v : Val} {c : CName} {F : LSet} : ¬ VT P s v (.shared c) F := by
-  intro h; cases h
-
-theorem VT.not_weak {s : St} {v : Val} {c : CName} {F : LSet} : ¬ VT P s v (.weak c) F := by
-  intro h; cases h
+/-- Ein `own`-Wert hat einen Baum mit nicht geteilter Wurzel. -/
+theorem VT.own_inv {s : St} {l : Loc} {C : CName} {F : LSet} (h : VT P s (.own l) (.own C) F) :
+    ObjT P s l C F ∧ Unsh s l := by
+  cases h with
+  | own hO hu => exact ⟨hO, hu⟩
 
 /-! ## Felder -/
 
@@ -390,13 +454,15 @@ theorem ObjT.child {s : St} {l : Loc} {C : CName} {F : LSet} (h : ObjT P s l C F
     rw [hc] at hc'; cases hc'
     obtain ⟨t, Fv, hv, hsub⟩ := FT.mem_sub hf (ownField_mem ho)
     cases hv with
-    | own hO => exact ⟨_, Fv, hO, fun x hx => Or.inr (hsub x hx), fun h => hl (hsub _ h)⟩
+    | own hO _ => exact ⟨_, Fv, hO, fun x hx => Or.inr (hsub x hx), fun h => hl (hsub _ h)⟩
 
 mutual
 theorem VT.foot_mp {s : St} {v : Val} {t : Ty} {F : LSet} :
     VT P s v t F → ∀ x, F x → ∃ m, v = .own m ∧ Foot s m x
   | .int _, _, hx => hx.elim
-  | .own hO, x, hx => ⟨_, rfl, ObjT.foot_mp hO x hx⟩
+  | .own hO _, x, hx => ⟨_, rfl, ObjT.foot_mp hO x hx⟩
+  | .sh _, _, hx => hx.elim
+  | .wk _, _, hx => hx.elim
 
 theorem ObjT.foot_mp {s : St} {l : Loc} {C : CName} {F : LSet} :
     ObjT P s l C F → ∀ x, F x → Foot s l x
@@ -405,15 +471,15 @@ theorem ObjT.foot_mp {s : St} {l : Loc} {C : CName} {F : LSet} :
     · exact Foot.self ⟨_, _, _, hc⟩
     · exact FT.foot_mp hc hn hf (fun _ _ hm => hm) x hx
 
-theorem FT.foot_mp {s : St} {l : Loc} {c : CName} {fs₀ : List (FName × Val)}
-    (hc : s.cell l = some (.live c fs₀ none)) (hn : (fs₀.map Prod.fst).Nodup) :
+theorem FT.foot_mp {s : St} {l : Loc} {c : CName} {fs₀ : List (FName × Val)} {k : Option ShSt}
+    (hc : s.cell l = some (.live c fs₀ k)) (hn : (fs₀.map Prod.fst).Nodup) :
     ∀ {fs : List (FName × Val)} {ts : List (Ty × FName)} {F : LSet}, FT P s fs ts F →
     (∀ f v, (f, v) ∈ fs → (f, v) ∈ fs₀) → ∀ x, F x → Foot s l x
   | _, _, _, .nil, _, _, hx => hx.elim
   | (f, _) :: _, _, _, .cons hv hf _, hfs, x, hx => by
     rcases hx with hx | hx
     · obtain ⟨m, rfl, π, hr⟩ := VT.foot_mp hv x hx
-      have he : Edge s l f m := ⟨c, fs₀, none, hc,
+      have he : Edge s l f m := ⟨c, fs₀, k, hc,
         ownField_of_mem hn (hfs f _ (List.mem_cons_self ..))⟩
       exact ⟨f :: π, .cons he hr⟩
     · exact FT.foot_mp hc hn hf (fun f' v' hm => hfs f' v' (List.mem_cons_of_mem _ hm)) x hx
@@ -467,9 +533,9 @@ theorem ObjT.path_unique {s : St} {l : Loc} {C : CName} {F : LSet} (h : ObjT P s
         obtain ⟨_, Fm', hvm', _⟩ := FT.mem_sub hf0 (ownField_mem ho')
         have hd := FT.mem_disj hf0 hn (ownField_mem ho) (ownField_mem ho') hf hvm hvm'
         cases hvm with
-        | own hm =>
+        | own hm _ =>
           cases hvm' with
-          | own hm' => exact hd _ (hm.foot_mpr r) (hm'.foot_mpr r')
+          | own hm' _ => exact hd _ (hm.foot_mpr r) (hm'.foot_mpr r')
 
 /-- Schneiden sich zwei Teilbäume eines Baums, ist einer der Wege Präfix des anderen. -/
 theorem ObjT.overlap_prefix {s : St} {l : Loc} {C : CName} {F : LSet} (h : ObjT P s l C F)
@@ -500,8 +566,10 @@ def NewF (s : St) (A : LSet) (H : Loc → Prop) (R' : Loc → LSet) (F : LSet) :
 structure HoleHyp (P : Program) (s s' : St) (l₀ : Loc) (C₀ : CName) (A : LSet) (H : Loc → Prop)
     (R' : Loc → LSet) : Prop where
   tree : ObjT P s l₀ C₀ A
-  unch : ∀ x, Kept s A H A x → s'.cell x = s.cell x
+  unch : ∀ x, Kept s A H A x → Sim (s'.cell x) (s.cell x)
+  keep : Keep s s'
   hole : ∀ h, H h → A h → ∀ C F, ObjT P s h C F → ObjT P s' h C (R' h)
+  unsh : ∀ h, H h → A h → Unsh s h → Unsh s' h
   disjK : ∀ h, H h → A h → Disj (R' h) (Kept s A H A)
   disjR : ∀ h h', H h → H h' → A h → A h' → h ≠ h' → Disj (R' h) (R' h')
   nest : ∀ h h', H h → H h' → A h → A h' → h ≠ h' → ¬ Foot s h h'
@@ -580,12 +648,18 @@ theorem VT.holes (_hh : HoleHyp P s s' l₀ C₀ A H R') {v : Val} {t : Ty} {F :
     VT P s v t F → Sub F A → (∀ m, v = .own m → ∀ h, H h → A h → Foot s h m → h = m) →
     VT P s' v t (NewF s A H R' F)
   | .int n, _, _ => by rw [NewF.emp]; exact .int n
-  | .own hO, hFA, hanc => .own (ObjT.holes _hh hO hFA (hanc _ rfl))
+  | .own (l := m) hO hu, hFA, hanc => by
+    refine .own (ObjT.holes _hh hO hFA (hanc _ rfl)) ?_
+    by_cases hH : H m
+    · exact _hh.unsh m hH (hFA m hO.mem) hu
+    · exact hu.sim (_hh.unch m ⟨hFA m hO.mem, fun h h1 h2 h3 => hH (hanc _ rfl h h1 h2 h3 ▸ h1)⟩)
+  | .sh h, _, _ => by rw [NewF.emp]; exact .sh (h.keep _hh.keep)
+  | .wk h, _, _ => by rw [NewF.emp]; exact .wk (h.keep _hh.keep)
 
 theorem ObjT.holes (hh : HoleHyp P s s' l₀ C₀ A H R') {m : Loc} {C : CName} {F : LSet} :
     ObjT P s m C F → Sub F A → (∀ h, H h → A h → Foot s h m → h = m) →
     ObjT P s' m C (NewF s A H R' F)
-  | .mk (c := c) (fs := fs) (F := Ff) hc hs hn hf hl, hFA, hanc => by
+  | .mk (c := c) (fs := fs) (k := k) (F := Ff) hc hs hn hf hl, hFA, hanc => by
     have hO : ObjT P s m C (ins m Ff) := .mk hc hs hn hf hl
     have hmA : A m := hFA m (Or.inl rfl)
     by_cases hH : H m
@@ -601,7 +675,8 @@ theorem ObjT.holes (hh : HoleHyp P s s' l₀ C₀ A H R') {m : Loc} {C : CName} 
         · intro hx; exact Or.inr ⟨m, hH, hmA, Or.inl rfl, hx⟩
       rw [e]; exact hh.hole m hH hmA C _ hO
     · have hk : Kept s A H A m := ⟨hmA, fun h h1 h2 h3 => hH (hanc h h1 h2 h3 ▸ h1)⟩
-      have hc' : s'.cell m = some (.live c fs none) := by rw [hh.unch m hk]; exact hc
+      obtain ⟨k', hc', _⟩ : ∃ k', s'.cell m = some (.live c fs k') ∧ _ :=
+        Sim.lv (by rw [← hc]; exact hh.unch m hk)
       have hf' := FT.holes hh hc hn hmA hH hanc hf (fun _ _ h => h)
         (fun x hx => hFA x (Or.inr hx))
       have e : NewF s A H R' (ins m Ff) = ins m (NewF s A H R' Ff) := by
@@ -624,7 +699,8 @@ theorem ObjT.holes (hh : HoleHyp P s s' l₀ C₀ A H R') {m : Loc} {C : CName} 
       · exact hh.disjK h h1 h2 m h4 hk
 
 theorem FT.holes (hh : HoleHyp P s s' l₀ C₀ A H R') {m : Loc} {c : CName}
-    {fs₀ : List (FName × Val)} (hc : s.cell m = some (.live c fs₀ none)) (hn : (fs₀.map Prod.fst).Nodup)
+    {fs₀ : List (FName × Val)} {k : Option ShSt} (hc : s.cell m = some (.live c fs₀ k))
+    (hn : (fs₀.map Prod.fst).Nodup)
     (hmA : A m) (hH : ¬ H m) (hanc : ∀ h, H h → A h → Foot s h m → h = m) :
     ∀ {fs : List (FName × Val)} {ts : List (Ty × FName)} {F : LSet}, FT P s fs ts F →
     (∀ f v, (f, v) ∈ fs → (f, v) ∈ fs₀) → Sub F A → FT P s' fs ts (NewF s A H R' F)
@@ -636,7 +712,7 @@ theorem FT.holes (hh : HoleHyp P s s' l₀ C₀ A H R') {m : Loc} {c : CName}
     refine .cons (VT.holes hh hv h1A ?_) (FT.holes hh hc hn hmA hH hanc hf
       (fun f' v' hm => hfs f' v' (List.mem_cons_of_mem _ hm)) h2A) (NewF.disj hh h1A h2A hd)
     rintro m' rfl
-    exact hh.anc_child hmA hH hanc ⟨c, fs₀, none, hc,
+    exact hh.anc_child hmA hH hanc ⟨c, fs₀, k, hc,
       ownField_of_mem hn (hfs f _ (List.mem_cons_self ..))⟩
 end
 
@@ -670,10 +746,10 @@ theorem FT.setF {s s' : St} {f : FName} {w v' : Val} {t : Ty} {Fw V' : LSet} :
     ∀ {fs : List (FName × Val)} {ts : List (Ty × FName)} {F : LSet}, FT P s fs ts F →
     (fs.map Prod.fst).Nodup → fs.find? (fun e => e.1 == f) = some (f, w) →
     ts.find? (fun p => p.2 == f) = some (t, f) → VT P s w t Fw → VT P s' v' t V' →
-    Disj V' (dif F Fw) → (∀ x, dif F Fw x → s'.cell x = s.cell x) →
+    Disj V' (dif F Fw) → (∀ x, dif F Fw x → Sim (s'.cell x) (s.cell x)) → Keep s s' →
     FT P s' (setField fs f v') ts (uni (dif F Fw) V')
-  | _, _, _, .nil, _, he, _, _, _, _, _ => by cases he
-  | (f', v) :: fs, (t', _) :: ts, _, .cons (F₁ := F₁) (F₂ := F₂) hv hf hd, hn, he, ht, hw, hv', hdis, hfr => by
+  | _, _, _, .nil, _, he, _, _, _, _, _, _ => by cases he
+  | (f', v) :: fs, (t', _) :: ts, _, .cons (F₁ := F₁) (F₂ := F₂) hv hf hd, hn, he, ht, hw, hv', hdis, hfr, hk => by
     simp only [List.map_cons, List.nodup_cons] at hn
     simp only [List.find?_cons] at he ht
     simp only [setField, List.map_cons]
@@ -703,7 +779,7 @@ theorem FT.setF {s s' : St} {f : FName} {w v' : Val} {t : Ty} {Fw V' : LSet} :
           · exact Or.inr h1
           · exact Or.inl ⟨Or.inr h1, fun h2 => hd x h2 h1⟩
       rw [e]
-      exact .cons hv' (FT.frame hf (fun x hx => hfr x ⟨Or.inr hx, fun h2 => hd x h2 hx⟩))
+      exact .cons hv' (FT.frame hf (fun x hx => hfr x ⟨Or.inr hx, fun h2 => hd x h2 hx⟩) hk)
         (fun x h1 h2 => hdis x h1 ⟨Or.inr h2, fun h3 => hd x h3 h2⟩)
     · have h2 : (f' == f) = false := by simp [h1]
       rw [h2] at he ht
@@ -712,9 +788,9 @@ theorem FT.setF {s s' : St} {f : FName} {w v' : Val} {t : Ty} {Fw V' : LSet} :
         obtain ⟨t'', Fv, _, _, h5, h6⟩ := FT.find hf he
         rw [VT.det hw h5]; exact h6
       have hv1 : VT P s' v t' F₁ :=
-        VT.frame hv (fun x hx => hfr x ⟨Or.inl hx, fun h3 => hd x hx (hsub x h3)⟩)
+        VT.frame hv (fun x hx => hfr x ⟨Or.inl hx, fun h3 => hd x hx (hsub x h3)⟩) hk
       have ih := FT.setF hf hn.2 he ht hw hv' (fun x h3 h4 => hdis x h3 ⟨Or.inr h4.1, h4.2⟩)
-        (fun x hx => hfr x ⟨Or.inr hx.1, hx.2⟩)
+        (fun x hx => hfr x ⟨Or.inr hx.1, hx.2⟩) hk
       have e : uni (dif (uni F₁ F₂) Fw) V' = uni F₁ (uni (dif F₂ Fw) V') := by
         apply LSet.ext; intro x
         simp only [LSet.uni, LSet.dif]
@@ -735,27 +811,29 @@ theorem FT.setF {s s' : St} {f : FName} {w v' : Val} {t : Ty} {Fw V' : LSet} :
 
 /-- Ein Feld eines Objekts ersetzen: Der Teilbaum des alten Werts geht, der des neuen kommt. -/
 theorem ObjT.setField {s : St} {o : Loc} {C : CName} {F : LSet} (h : ObjT P s o C F)
-    {c : CName} {fs : List (FName × Val)} (hc : s.cell o = some (.live c fs none)) {f : FName}
-    {w v' : Val} {t : Ty} {Fw V' : LSet} (he : fs.find? (fun e => e.1 == f) = some (f, w))
+    {c : CName} {fs : List (FName × Val)} {k : Option ShSt} (hc : s.cell o = some (.live c fs k))
+    {f : FName} {w v' : Val} {t : Ty} {Fw V' : LSet} (he : fs.find? (fun e => e.1 == f) = some (f, w))
     (ht : P.fieldTy c f = some t) (hw : VT P s w t Fw) (hv' : VT P s v' t V')
     (hdis : Disj V' F) :
-    ObjT P (s.setCell o (.live c (FCres.setField fs f v') none)) o C (uni (dif F Fw) V') := by
+    ObjT P (s.setCell o (.live c (FCres.setField fs f v') k)) o C (uni (dif F Fw) V') := by
   cases h with
   | mk hc0 hs hn hf hl =>
     rename_i Ff
     rw [hc] at hc0; cases hc0
     have hlt : o < s.heap.size := St.cell_lt hc
-    have hfr : ∀ x, x ≠ o → (s.setCell o (.live c (FCres.setField fs f v') none)).cell x = s.cell x :=
+    have hfr : ∀ x, x ≠ o → (s.setCell o (.live c (FCres.setField fs f v') k)).cell x = s.cell x :=
       fun x hx => St.cell_setCell_ne (Ne.symm hx)
+    have hk : Keep s (s.setCell o (.live c (FCres.setField fs f v') k)) :=
+      Keep.setLive hc (fun e h => ⟨e, h, id⟩)
     have ht' : (P.fields c).find? (fun p => p.2 == f) = some (t, f) := by
       obtain ⟨t', Fv, h1, _, h3, _⟩ := FT.find hf he
       simp only [Program.fieldTy, h1, Option.map_some, Option.some.injEq] at ht
       subst ht; exact h1
-    have hv'' : VT P (s.setCell o (.live c (FCres.setField fs f v') none)) v' t V' :=
-      VT.frame hv' (fun x hx => hfr x (fun e => hdis x hx (e ▸ Or.inl rfl)))
+    have hv'' : VT P (s.setCell o (.live c (FCres.setField fs f v') k)) v' t V' :=
+      VT.frame hv' (fun x hx => Sim.of_eq (hfr x (fun e => hdis x hx (e ▸ Or.inl rfl)))) hk
     have hf' := FT.setF hf hn he ht' hw hv''
       (fun x h1 h2 => hdis x h1 (Or.inr h2.1))
-      (fun x hx => hfr x (fun e => hl (e ▸ hx.1)))
+      (fun x hx => Sim.of_eq (hfr x (fun e => hl (e ▸ hx.1)))) hk
     have hsub : Sub Fw Ff := by
       obtain ⟨t'', Fv, _, _, h5, h6⟩ := FT.find hf he
       rw [VT.det hw h5]; exact h6

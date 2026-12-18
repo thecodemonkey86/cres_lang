@@ -153,7 +153,7 @@ The interpreter executes these statements directly. In a **check mode**, he addi
 | M54 | Tuples as places: a tuple element `t.i` is a place like a field (assignment, `+=`, `++`, `mut` argument, `ref mut` borrow, writing through an object in the tuple) on variables, fields, vector elements and through mutable borrows; destructuring `for ((mut T₁ x₁, …) : mut c)` over collections of tuples and with `mut` on the value over `Map` and `SortedMap`; the generator `fuzz_lang.py` produces assignments to places of every kind, plus `where` and the missing chain stages (planned on 14.12.2026) | every new or changed rule has a conformance test in all three implementations and both modes; `v[i].0 += 1` natively at most 1.2 times the loop over an `i64` vector and at most half as long as rebuilding the tuple; changing the values of a `Map` in the loop at most half as long as through collected keys; the generator finds the three bugs of the audit of baa13b8 at the state before their fix; 10,000 random programs without a difference, 2,000 of them natively; generated C code of programs without the novelty unchanged; compiler at most 1 % slower, starting point at most 1.5 % larger; CI green |
 | M55 | Checking specification and conformance systematically: statement catalog next to the chapters with sub-statements `R-x.y/a` and test obligations, decision table and reference model for places and write permissions, deterministic combination generator `combos.py` (all pairs, selected triples), catalog of language-wide invariants, check of references and language versions (`spec_check.py`), mutants of both checkers, nightly runs, fixed procedure for milestones that change the language; the language changes only through findings and decided questions (planned on 16.12.2026) | `combos.py` finds the three findings of the review at the state cedc0ce without a hint; all pairs and the triples of origin, access permission and operation without deviation from the model in all implementations; every rule of chapters 4, 5 and 8 that an error message can name split and every test obligation met; every adopted invariant checked automatically; `spec_check.py` without a finding; mutation score of the checkers at least 90 %; compiler at most 1 % slower; CI green, nightly run set up |
 | M56 | Formal verification in Lean 4, staged (noted on 16.12.2026, planned on 18.12.2026): FCres executable as an interpreter with fuel and a check `check` next to the relation `WellTyped`, compared with `fr-model`, `cresc` and `crescc`; theorems 5.1 to 5.3 and the preservation of the invariants proved mechanically, complete without `shared`, as far as possible with `shared`; cross-checks, proofs in the CI | `check_sound`, theorems 5.1 to 5.3, lemma 5.4 and the preservation of I-1 to I-4 for programs without `shared` and `weak` without `sorry`; `fcres-lean` judges and computes like `fr-model`; for each of the seven rules from section 10.3 it is proved that theorem 5.1 does not hold without it; with `shared` every open `sorry` named; job `lean` green in the CI |
-| M57 | Verification, stage C (planned on 18.12.2026): `shared`, `weak` and locks in Lean 4; stage B generalized by shared regions, counters and locks with an outer share `Ext`, and regions at calls; I-5 and lemma 5.4 over `shared` roots; cross-checks on the overlap of whole `shared` roots and on the runtime checks | `safety_shared` (theorem 5.1 for every well-typed program) without `sorry`; `frame_preserved`, `path_stability` and `borrow_alive` without `NoShare`, I-5 proved; all theorems from M56 still hold; theorem 5.1 proved without the overlap of whole `shared` roots, two copies of the semantics without runtime checks in `stuck`; `check_proofs.py` without `ALLOW_SORRY`; `compare_lean.py` without deviation; job `lean` green |
+| M57 | Verification, stage C (planned and implemented on 18.12.2026): `shared`, `weak` and locks in Lean 4; stage B generalized by shared regions, counters and locks with an outer share `Ext`, and regions at calls; I-5 and lemma 5.4 over `shared` roots; cross-checks on the overlap of whole `shared` roots and on the runtime checks | `safety_shared` (theorem 5.1 for every well-typed program) without `sorry`; `frame_preserved`, `path_stability` and `borrow_alive` without `NoShare`, I-5 proved; all theorems from M56 still hold; theorem 5.1 proved without the overlap of whole `shared` roots, two copies of the semantics without runtime checks in `stuck`; `check_proofs.py` without `ALLOW_SORRY`; `compare_lean.py` without deviation; job `lean` green |
 
 The release mode is created from the C code generator (decided on 24.11.2026); since M8 checks `crescc test` the Conformance also for it (R-14.7).
 
@@ -4651,3 +4651,46 @@ Not in M57: FCres with threads, tuples, vectors or places for primitive values; 
 - **Not tried** are regions with `own` subtrees (the fragment has only `sh` and `wk` fields), `Holes` with regions, and destructors at counter 0. This is the largest remaining risk.
 - **Estimate.** The core of counting and locks has a good 600 lines in the probe. For stage C come on top the breaks named above, the second kind of base at the 45 places, the new cases (`share`, `copy` of an `sh` value, `demote`, `upgrade`, locks) in every specification, and `Holes` with regions. Roughly 4,000 to 7,000 new or changed lines. The order of the plan stays.
 - `check_proofs.py` includes the three probe theorems (only standard axioms, 0 findings); `compare_lean.py 300` shows no deviation.
+
+**M57 implemented (18.12.2026).** Theorem 5.1 is proven for every well-typed FCres program, also with `shared`, `weak` and locks; there is no `sorry` left in `fr-model/lean/`. What was done:
+
+- **Invariant.** `FCres/Proof/Heap.lean` (966 lines) is new. It holds `HeapOk`, a global invariant with seven parts:
+  - the counter as a lower bound;
+  - the regions as trees over `own` edges, disjoint;
+  - `β` exactly according to the locks held (`Agree`);
+  - every lock on an active object;
+  - the set `Z` of objects being released;
+  - without the switch, no `shared` object.
+
+  The outer share `Outer` (`Z`, `X`, `H`, `B`) sums up the waiting frames and stays the same during an evaluation. `FrameC` connects a frame with the regions: trees of variables lie outside foreign regions, and bases of borrows are either disjoint from them or under a lock. `HeapC` applies `HeapOk` to frame, loans and outer share. `VT` has the cases `sh` and `wk` without a footprint. `⚡` is a safe outcome where the switch `Bolt.allowed` holds.
+- **Proofs.** `FCres/Proof/` has 27 files with a good 13,300 lines (M56: 8,400). About 6,600 lines are new or changed, within the probe's estimate (4,000 to 7,000). `Step` and `Holes` are extended by the regions: a call may change the regions the caller has not locked, as long as `HeapOk` holds. Under a `ro` lock they stay the same except for counter and lock state. Proven without `NoShare`:
+  - `allSpec`;
+  - `no_stuck` and `safety_shared` (Theorem 5.1);
+  - `frame_preserved` (I-1 to I-4 with counters and locks);
+  - `path_stability` (Lemma 5.4, also over `shared` roots);
+  - `borrow_alive` (Theorem 5.2);
+  - `lock_held` (I-5);
+  - `checked_safe`.
+
+  Under `NoShare`, `no_bErr` (Theorem 5.3) and `run_ok_or_oof` follow as in M56. `check_proofs.py` has no `ALLOW_SORRY` any more and reports only `propext`, `Quot.sound` and `Classical.choice` for all main theorems.
+- **Cross-checks.** `lean/mutants.py --build` proves 10 of 10:
+  - the seven from M56;
+  - `Overlap`: with all proofs, Theorem 5.1 also holds for the relation without the overlap of whole `shared` roots, and there `n11` ends with `⚡`;
+  - `NoLock`: without the lock check, the well-typed `a06_shared_conflict.fr` gets stuck, because releasing the lock no longer fits;
+  - `NoRc`: without `rc > 0` at `upgrade`, the new `a14_upgrade_in_destructor_keeps.fr` gets stuck, on an access to `†`.
+- **Calculus.** Section 6.2 gives the state of the proof and makes two invariants precise:
+  - I-1 with intermediate values and objects being released, `rc` as a lower bound;
+  - I-5: the variable is under a loan.
+
+  The paragraph "Objects being released" is new. Section 10.3 has the proven cross-checks, Section 10.6 the state of the comparison. Stage C found no gap in the calculus. So there are no new questions, and the compilers are unchanged.
+
+Targets: (1) met. (2) met, all theorems from M56 hold in generalized form, `no_bErr` under `NoShare`. (3) met, `rc` as a lower bound as justified by the probe. (4) met, 10 of 10. (5) met. (6) met: `compare_lean.py 10000` without a mismatch; `Semantics.lean`, `Typing.lean` and `Check.lean` are unchanged. (7) A cold build takes about 19 s locally (Windows, all cores); whether the job is green shows in the first run after the push. (8) met, `spec_check.py` 0 findings. (9) met, the compilers are unchanged.
+
+Checked with the final state:
+
+- `lake build`;
+- `check_proofs.py` (0 findings, 0 `sorry`);
+- `run_tests.py` (14 accepted, 29 rejected, 0 failures);
+- `compare_lean.py 10000` (0 mismatches, 7,579 comparable runs);
+- `mutants.py --build` (10/10);
+- `spec_check.py` (0 findings).

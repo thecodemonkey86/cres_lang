@@ -10,6 +10,8 @@ allgemein; die Sätze über wohlgetypte Programme stehen in `Safety.lean`.
 
 namespace FCres
 
+set_option linter.unusedSectionVars false
+
 /-! ## Ausgänge -/
 
 /-- Ob `⚡` als sicherer Ausgang zählt (M57): `allowed := True` für den allgemeinen Satz 5.1,
@@ -139,21 +141,106 @@ end St
 /-- Ein lebendes Objekt an `l`. -/
 def Liv (s : St) (l : Loc) : Prop := ∃ c fs k, s.cell l = some (.live c fs k)
 
-/-- Klassen lebender Objekte bleiben, freigegebene bleiben frei, der Heap wächst nur. -/
+/-- Klassen lebender Objekte bleiben, freigegebene bleiben frei, ein `shared`-Objekt bleibt
+`shared`, der Heap wächst nur. -/
 structure Keep (s s' : St) : Prop where
   size : s.heap.size ≤ s'.heap.size
   live : ∀ l c fs k, s.cell l = some (.live c fs k) →
     s'.cell l = some .dead ∨ ∃ fs' k', s'.cell l = some (.live c fs' k')
   dead : ∀ l, s.cell l = some .dead → s'.cell l = some .dead
+  shk : ∀ l c fs e, s.cell l = some (.live c fs (some e)) →
+    s'.cell l = some .dead ∨ ∃ fs' e', s'.cell l = some (.live c fs' (some e'))
+  /-- Ein Zähler 0 bleibt 0: Das Objekt wird gerade freigegeben. -/
+  z0 : ∀ l c fs b, s.cell l = some (.live c fs (some ⟨0, b⟩)) →
+    s'.cell l = some .dead ∨ ∃ fs' b', s'.cell l = some (.live c fs' (some ⟨0, b'⟩))
 
 theorem Keep.refl (s : St) : Keep s s :=
-  ⟨Nat.le_refl _, fun _ _ fs k h => Or.inr ⟨fs, k, h⟩, fun _ h => h⟩
+  ⟨Nat.le_refl _, fun _ _ fs k h => Or.inr ⟨fs, k, h⟩, fun _ h => h,
+    fun _ _ fs e h => Or.inr ⟨fs, e, h⟩, fun _ _ fs b h => Or.inr ⟨fs, b, h⟩⟩
 
 theorem Keep.trans {s₁ s₂ s₃ : St} (h₁ : Keep s₁ s₂) (h₂ : Keep s₂ s₃) : Keep s₁ s₃ := by
-  refine ⟨Nat.le_trans h₁.size h₂.size, fun l c fs k h => ?_, fun l h => h₂.dead l (h₁.dead l h)⟩
-  rcases h₁.live l c fs k h with h' | ⟨fs', k', h'⟩
-  · exact Or.inl (h₂.dead l h')
-  · exact h₂.live l c fs' k' h'
+  refine ⟨Nat.le_trans h₁.size h₂.size, fun l c fs k h => ?_, fun l h => h₂.dead l (h₁.dead l h),
+    fun l c fs e h => ?_, fun l c fs b h => ?_⟩
+  · rcases h₁.live l c fs k h with h' | ⟨fs', k', h'⟩
+    · exact Or.inl (h₂.dead l h')
+    · exact h₂.live l c fs' k' h'
+  · rcases h₁.shk l c fs e h with h' | ⟨fs', e', h'⟩
+    · exact Or.inl (h₂.dead l h')
+    · exact h₂.shk l c fs' e' h'
+  · rcases h₁.z0 l c fs b h with h' | ⟨fs', b', h'⟩
+    · exact Or.inl (h₂.dead l h')
+    · exact h₂.z0 l c fs' b' h'
+
+/-- Ein Objekt umschreiben: Klasse bleibt, ein `shared`-Objekt bleibt `shared`. -/
+theorem Keep.setLive {s : St} {o : Loc} {c : CName} {fs fs' : List (FName × Val)} {k k' : Option ShSt}
+    (hc : s.cell o = some (.live c fs k)) (hk : ∀ e, k = some e → ∃ e', k' = some e' ∧ (e.rc = 0 → e'.rc = 0)) :
+    Keep s (s.setCell o (.live c fs' k')) := by
+  refine ⟨by simp, fun l c' fs'' k'' h => ?_, fun l h => ?_, fun l c' fs'' e h => ?_,
+    fun l c' fs'' b h => ?_⟩
+  · by_cases hl : l = o
+    · subst hl; rw [hc] at h; cases h
+      exact Or.inr ⟨fs', k', St.cell_setCell_self (St.cell_lt hc)⟩
+    · exact Or.inr ⟨fs'', k'', by rw [St.cell_setCell_ne (Ne.symm hl)]; exact h⟩
+  · by_cases hl : l = o
+    · subst hl; rw [hc] at h; cases h
+    · rw [St.cell_setCell_ne (Ne.symm hl)]; exact h
+  · by_cases hl : l = o
+    · subst hl; rw [hc] at h; cases h
+      obtain ⟨e', rfl, _⟩ := hk e rfl
+      exact Or.inr ⟨fs', e', St.cell_setCell_self (St.cell_lt hc)⟩
+    · exact Or.inr ⟨fs'', e, by rw [St.cell_setCell_ne (Ne.symm hl)]; exact h⟩
+  · by_cases hl : l = o
+    · subst hl; rw [hc] at h; cases h
+      obtain ⟨⟨rc', b'⟩, rfl, h0⟩ := hk _ rfl
+      simp only [forall_const] at h0
+      rw [h0]
+      exact Or.inr ⟨fs', b', St.cell_setCell_self (St.cell_lt hc)⟩
+    · exact Or.inr ⟨fs'', b, by rw [St.cell_setCell_ne (Ne.symm hl)]; exact h⟩
+
+/-! ## Zellen ohne Zähler und Sperrzustand (M57)
+
+Ein Rahmen, der ein `shared`-Objekt nicht ändert, kann doch dessen Zähler und Sperrzustand
+ändern: `copy` und `drop` eines `shared`-Werts, Sperren. `Sim` vergleicht Zellen ohne `⟨rc, β⟩`;
+ob eine Zelle `shared` ist, bleibt sichtbar. -/
+
+/-- Die Zelle ohne Zähler und Sperrzustand. -/
+def Cell.er : Cell → Cell
+  | .live c fs (some _) => .live c fs (some ⟨0, .free⟩)
+  | c => c
+
+/-- Gleich bis auf Zähler und Sperrzustand. -/
+def Sim (a b : Option Cell) : Prop := a.map Cell.er = b.map Cell.er
+
+theorem Sim.refl (a : Option Cell) : Sim a a := rfl
+
+theorem Sim.of_eq {a b : Option Cell} (h : a = b) : Sim a b := h ▸ rfl
+
+theorem Sim.symm {a b : Option Cell} (h : Sim a b) : Sim b a := Eq.symm h
+
+theorem Sim.trans {a b c : Option Cell} (h₁ : Sim a b) (h₂ : Sim b c) : Sim a c := Eq.trans h₁ h₂
+
+/-- Eine Zelle ohne `shared` ist bis auf `Sim` eindeutig. -/
+theorem Sim.none_iff {a : Option Cell} {c : CName} {fs : List (FName × Val)} :
+    Sim a (some (.live c fs none)) ↔ a = some (.live c fs none) := by
+  constructor
+  · intro h
+    rcases a with _ | ⟨c', fs', _ | e'⟩ | _ <;> simp_all [Sim, Cell.er]
+  · intro h; subst h; rfl
+
+theorem Sim.unsh {a : Option Cell} {c : CName} {fs : List (FName × Val)}
+    (h : Sim a (some (.live c fs none))) : a = some (.live c fs none) := Sim.none_iff.mp h
+
+theorem Sim.dd {a : Option Cell} (h : Sim a (some .dead)) : a = some .dead := by
+  rcases a with _ | ⟨c, fs, _ | e⟩ | _ <;> simp_all [Sim, Cell.er]
+
+theorem Sim.lv {a : Option Cell} {c : CName} {fs : List (FName × Val)} {k : Option ShSt}
+    (h : Sim a (some (.live c fs k))) :
+    ∃ k', a = some (.live c fs k') ∧ (k = none ↔ k' = none) := by
+  rcases a with _ | ⟨c', fs', _ | e'⟩ | _ <;> rcases k with _ | e <;> simp_all [Sim, Cell.er]
+
+/-- Zähler und Sperrzustand einer `shared`-Zelle ändern. -/
+theorem Sim.setSh {c : CName} {fs : List (FName × Val)} {e e' : ShSt} :
+    Sim (some (.live c fs (some e'))) (some (.live c fs (some e))) := rfl
 
 /-! ## Rahmen -/
 

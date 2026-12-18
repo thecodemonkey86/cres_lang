@@ -107,16 +107,8 @@ theorem VarOk.congr {x : Var} {t : Ty} {z : Bool} {E' : Env} (hv : VarOk P s E G
   | own C => simp only [VarOk] at hv ⊢; rw [h1]; exact hv
   | ref C => simp only [VarOk] at hv ⊢; rw [← hR]; exact hv
   | mutb C => simp only [VarOk] at hv ⊢; rw [← hR]; exact hv
-  | shared C => exact hv
-  | weak C => exact hv
-
-theorem FrameOk.ghost_ne (hF : FrameOk P Γ L s E G) {x : Var} {t : Ty} {z : Bool}
-    (hx : Γ.get x = some (t, z)) (ht : t.storage = true) : G x = none := by
-  cases hg : G x with
-  | none => rfl
-  | some e =>
-    obtain ⟨κ, C, h⟩ := hF.ghost x e hg
-    rw [hx] at h; cases h; cases κ <;> simp [brw, Ty.storage] at ht
+  | shared C => simp only [VarOk] at hv ⊢; rw [h1]; exact hv
+  | weak C => simp only [VarOk] at hv ⊢; rw [h1]; exact hv
 
 /-- Eine Variable mit Speichertyp bekommt einen neuen Wert. -/
 theorem FrameOk.setVar (hF : FrameOk P Γ L s E G) {x : Var} {t : Ty} {z z' : Bool}

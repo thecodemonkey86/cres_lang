@@ -153,7 +153,7 @@ Der Interpreter führt diese Anweisungen direkt aus. In einem **Prüfmodus** kon
 | M54 | Tupel als Orte: ein Tupelelement `t.i` ist ein Ort wie ein Feld (Zuweisung, `+=`, `++`, `mut`-Argument, `ref mut`-Borrow, Schreiben über ein Objekt im Tupel) an Variablen, Feldern, Vektorelementen und über veränderliche Borrows; Zerlegung `for ((mut T₁ x₁, …) : mut c)` über Sammlungen von Tupeln und mit `mut` am Wert über `Map` und `SortedMap`; der Generator `fuzz_lang.py` erzeugt Zuweisungen an Orte jeder Art, dazu `where` und die fehlenden Kettenstufen (geplant am 14.12.2026) | jede neue oder geänderte Regel hat einen Konformitätstest in allen drei Implementierungen und beiden Modi; `v[i].0 += 1` nativ höchstens 1,2-mal die Schleife über einen `i64`-Vektor und höchstens halb so lang wie der Neubau des Tupels; die Werte einer `Map` in der Schleife ändern höchstens halb so lang wie über gesammelte Schlüssel; der Generator findet die drei Fehler des Prüfberichts zu baa13b8 am Stand vor ihrer Behebung; 10.000 Zufallsprogramme ohne Unterschied, 2.000 davon nativ; erzeugter C-Code von Programmen ohne die Neuerung unverändert; Compiler höchstens 1 % langsamer, Startpunkt höchstens 1,5 % größer; CI grün |
 | M55 | Spezifikation und Konformität systematisch prüfen: Aussagenkatalog neben den Kapiteln mit Teilaussagen `R-x.y/a` und Testpflichten, Entscheidungstabelle und Referenzmodell für Orte und Schreibrechte, deterministischer Kombinationsgenerator `combos.py` (alle Paare, ausgewählte Dreier), Katalog sprachweiter Invarianten, Prüfung von Verweisen und Sprachfassungen (`spec_check.py`), Mutanten der beiden Prüfer, nächtliche Läufe, fester Ablauf für Meilensteine, die die Sprache ändern; die Sprache ändert sich nur durch Befunde und entschiedene Fragen (geplant am 16.12.2026) | `combos.py` findet am Stand cedc0ce die drei Befunde des Prüfberichts ohne Hinweis; alle Paare und die Dreier aus Ursprung, Zugriffsrecht und Operation ohne Abweichung vom Modell in allen Implementierungen; jede Regel der Kapitel 4, 5 und 8, die eine Fehlermeldung nennen kann, zerlegt und jede Testpflicht erfüllt; jede aufgenommene Invariante automatisch geprüft; `spec_check.py` ohne Befund; Mutation Score der Prüfer mindestens 90 %; Compiler höchstens 1 % langsamer; CI grün, nächtlicher Lauf eingerichtet |
 | M56 | Formale Verifikation in Lean 4, gestuft (vorgemerkt am 16.12.2026, geplant am 18.12.2026): FCres ausführbar als Interpreter mit Treibstoff und Prüfung `check` neben der Relation `WellTyped`, verglichen mit `fr-model`, `cresc` und `crescc`; die Sätze 5.1 bis 5.3 und die Erhaltung der Invarianten maschinell bewiesen, ohne `shared` vollständig, mit `shared` so weit wie möglich; Gegenproben, Beweise in der CI | `check_sound`, die Sätze 5.1 bis 5.3, Lemma 5.4 und die Erhaltung von I-1 bis I-4 für Programme ohne `shared` und `weak` ohne `sorry`; `fcres-lean` urteilt und rechnet wie `fr-model`; für jede der sieben Regeln aus Abschnitt 10.3 ist bewiesen, dass Satz 5.1 ohne sie nicht gilt; mit `shared` jedes offene `sorry` benannt; Job `lean` in der CI grün |
-| M57 | Verifikation, Stufe C (geplant am 18.12.2026): `shared`, `weak` und Sperren in Lean 4; Stufe B verallgemeinert um geteilte Bereiche, Zähler und Sperren mit äußerem Anteil `Ext` und Bereiche bei Aufrufen; I-5 und Lemma 5.4 über `shared`-Wurzeln; Gegenproben zur Überlappung ganzer `shared`-Wurzeln und zu den Prüfungen zur Laufzeit | `safety_shared` (Satz 5.1 für jedes wohlgetypte Programm) ohne `sorry`; `frame_preserved`, `path_stability` und `borrow_alive` ohne `NoShare`, I-5 bewiesen; alle Sätze aus M56 gelten weiter; Satz 5.1 ohne die Überlappung ganzer `shared`-Wurzeln bewiesen, zwei Kopien der Semantik ohne Prüfung zur Laufzeit in `stuck`; `check_proofs.py` ohne `ALLOW_SORRY`; `compare_lean.py` ohne Abweichung; Job `lean` grün |
+| M57 | Verifikation, Stufe C (geplant und umgesetzt am 18.12.2026): `shared`, `weak` und Sperren in Lean 4; Stufe B verallgemeinert um geteilte Bereiche, Zähler und Sperren mit äußerem Anteil `Ext` und Bereiche bei Aufrufen; I-5 und Lemma 5.4 über `shared`-Wurzeln; Gegenproben zur Überlappung ganzer `shared`-Wurzeln und zu den Prüfungen zur Laufzeit | `safety_shared` (Satz 5.1 für jedes wohlgetypte Programm) ohne `sorry`; `frame_preserved`, `path_stability` und `borrow_alive` ohne `NoShare`, I-5 bewiesen; alle Sätze aus M56 gelten weiter; Satz 5.1 ohne die Überlappung ganzer `shared`-Wurzeln bewiesen, zwei Kopien der Semantik ohne Prüfung zur Laufzeit in `stuck`; `check_proofs.py` ohne `ALLOW_SORRY`; `compare_lean.py` ohne Abweichung; Job `lean` grün |
 
 Der Releasemodus entsteht aus dem C-Codegenerator (entschieden am 24.11.2026); seit M8 prüft `crescc test` die Konformität auch für ihn (R-14.7). Ein JIT für den Debugmodus ist zurückgestellt.
 
@@ -4651,3 +4651,46 @@ Nicht in M57: FCres mit Threads, Tupeln, Vektoren oder Orten für Grundwerte; ei
 - **Nicht erprobt** sind Bereiche mit `own`-Unterbäumen (das Fragment hat nur `sh`- und `wk`-Felder), `Holes` mit Bereichen und Destruktoren bei Zähler 0. Das ist das größte verbleibende Risiko.
 - **Schätzung.** Der Kern aus Zählung und Sperren hat in der Probe gut 600 Zeilen. Für Stufe C kommen dazu die genannten Brüche, die zweite Art von Basis an den 45 Stellen, die neuen Fälle (`share`, `copy` eines `sh`-Werts, `demote`, `upgrade`, Sperren) in jeder Spezifikation und `Holes` mit Bereichen. Grob sind das 4.000 bis 7.000 neue oder geänderte Zeilen. Die Reihenfolge des Plans bleibt.
 - `check_proofs.py` führt die drei Probesätze mit (nur Standardaxiome, 0 Befunde); `compare_lean.py 300` zeigt keine Abweichung.
+
+**M57 umgesetzt (18.12.2026).** Satz 5.1 ist für jedes wohlgetypte FCres-Programm bewiesen, auch mit `shared`, `weak` und Sperren; in `fr-model/lean/` steht kein `sorry` mehr. Was gemacht wurde:
+
+- **Invariante.** Neu ist `FCres/Proof/Heap.lean` (966 Zeilen). Darin steht `HeapOk` als globale Invariante mit sieben Teilen:
+  - der Zähler als untere Schranke;
+  - die Bereiche als Bäume über `own`-Kanten, disjunkt;
+  - `β` genau nach den gehaltenen Sperren (`Agree`);
+  - jede Sperre auf einem aktiven Objekt;
+  - die Menge `Z` der Objekte in Freigabe;
+  - ohne Schalter kein `shared`-Objekt.
+
+  Der äußere Anteil `Outer` (`Z`, `X`, `H`, `B`) fasst die wartenden Rahmen zusammen und bleibt während einer Auswertung gleich. `FrameC` verbindet einen Rahmen mit den Bereichen: Bäume der Variablen außerhalb fremder Bereiche, Basen von Borrows entweder getrennt oder unter einer Sperre. `HeapC` setzt `HeapOk` für Rahmen, Loans und äußeren Anteil an. `VT` hat die Fälle `sh` und `wk` ohne Fußabdruck. `⚡` ist ein sicherer Ausgang, wo der Schalter `Bolt.allowed` gilt.
+- **Beweise.** `FCres/Proof/` hat 27 Dateien mit gut 13.300 Zeilen (M56: 8.400). Rund 6.600 Zeilen sind neu oder geändert, im Rahmen der Schätzung der Probe (4.000 bis 7.000). `Step` und `Holes` sind um die Bereiche erweitert: Ein Aufruf darf die Bereiche ändern, die der Aufrufer nicht gesperrt hat, solange `HeapOk` gilt. Unter einer `ro`-Sperre bleiben sie bis auf Zähler und Sperrzustand gleich. Bewiesen sind ohne `NoShare`:
+  - `allSpec`;
+  - `no_stuck` und `safety_shared` (Satz 5.1);
+  - `frame_preserved` (I-1 bis I-4 mit Zähler und Sperren);
+  - `path_stability` (Lemma 5.4, auch über `shared`-Wurzeln);
+  - `borrow_alive` (Satz 5.2);
+  - `lock_held` (I-5);
+  - `checked_safe`.
+
+  Unter `NoShare` folgen `no_bErr` (Satz 5.3) und `run_ok_or_oof` wie in M56. `check_proofs.py` kennt kein `ALLOW_SORRY` mehr und meldet für alle Hauptsätze nur `propext`, `Quot.sound` und `Classical.choice`.
+- **Gegenproben.** `lean/mutants.py --build` beweist 10 von 10:
+  - die sieben aus M56;
+  - `Overlap`: Mit allen Beweisen gilt Satz 5.1 auch für die Relation ohne die Überlappung ganzer `shared`-Wurzeln, und `n11` endet dort mit `⚡`;
+  - `NoLock`: Ohne Prüfung der Sperre bleibt das wohlgetypte `a06_shared_conflict.fr` stecken, weil das Aufheben der Sperre nicht mehr passt;
+  - `NoRc`: Ohne `rc > 0` bei `upgrade` bleibt das neue `a14_upgrade_in_destructor_keeps.fr` stecken, beim Zugriff auf `†`.
+- **Kalkül.** Abschnitt 6.2 nennt den Stand des Beweises und präzisiert zwei Invarianten:
+  - I-1 mit Zwischenwerten und Objekten in Freigabe, `rc` als untere Schranke;
+  - I-5: Die Variable steht unter einem Loan.
+
+  Neu ist der Absatz „Objekte in Freigabe“. Abschnitt 10.3 enthält die bewiesenen Gegenproben, Abschnitt 10.6 den Stand des Vergleichs. Eine Lücke im Kalkül fand Stufe C nicht. Deshalb gibt es keine neuen Fragen, und die Compiler sind unverändert.
+
+Ziele: (1) erreicht. (2) erreicht, alle Sätze aus M56 gelten verallgemeinert, `no_bErr` unter `NoShare`. (3) erreicht, `rc` als untere Schranke wie in der Probe begründet. (4) erreicht, 10 von 10. (5) erreicht. (6) erreicht: `compare_lean.py 10000` ohne Abweichung; `Semantics.lean`, `Typing.lean` und `Check.lean` sind unverändert. (7) Kalter Bau lokal etwa 19 s (Windows, alle Kerne); ob der Job grün ist, zeigt der erste Lauf nach dem Push. (8) erreicht, `spec_check.py` 0 Befunde. (9) erreicht, die Compiler sind unverändert.
+
+Geprüft mit dem Endstand:
+
+- `lake build`;
+- `check_proofs.py` (0 Befunde, 0 `sorry`);
+- `run_tests.py` (14 angenommen, 29 abgelehnt, 0 Fehlschläge);
+- `compare_lean.py 10000` (0 Abweichungen, 7.579 vergleichbare Läufe);
+- `mutants.py --build` (10/10);
+- `spec_check.py` (0 Befunde).

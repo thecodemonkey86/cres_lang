@@ -371,9 +371,11 @@ jobs:
           python3 -X utf8 cres-compiler/mutate_checker.py --impl cresc --jobs 2 --part "$(( FUZZ_SEED % 8 ))/8" --max-time 600
           python3 -X utf8 cres-compiler/mutate_checker.py --impl crescc --jobs 2 --part "$(( FUZZ_SEED % 24 ))/24" --max-time 1200
   lean:
-    # M56: FCres in Lean 4 (fr-model/lean): build, axioms of the main theorems and open sorry,
-    # comparison with fr-model; at night more random programs and the cross-checks of the
-    # calculus, Section 10.3 (fr-model/lean/mutants.py)
+    # M56/M57: FCres in Lean 4 (fr-model/lean), safety with shared (stage C): build, axioms of
+    # the main theorems and no sorry, comparison with fr-model; at night more random programs and
+    # the cross-checks of the calculus, Section 10.3 (fr-model/lean/mutants.py: 7 weakened rules,
+    # the proofs for the relation without the overlap of whole shared roots, 2 semantics without
+    # runtime checks)
     name: FCres in Lean 4
     runs-on: ubuntu-24.04
     timeout-minutes: 30

@@ -1,12 +1,13 @@
 import FCres.Proof.Borrow
 
 /-!
-# Stufe B, der Rahmen eines Aufrufs
+# Stufe C, der Rahmen eines Aufrufs
 
 Der Rahmen der aufgerufenen Methode hat keine Loans und keinen Geist: `this` und die
 Borrow-Parameter sind Basen, die Wertparameter halten Bäume. Er entsteht Variable für Variable
 aus den Werten der Argumente; die Bereiche sind getrennt, weil die Loans der laufenden Argumente
-paarweise unvergleichbar sind, wenn einer `mut` ist.
+paarweise unvergleichbar sind, wenn einer `mut` ist. Ein Loan über einer `shared`-Wurzel hält
+die Sperre seiner Zelle; sein Ziel liegt im Bereich dieser Zelle.
 -/
 
 namespace FCres
@@ -182,23 +183,33 @@ theorem zip_get_none {names : List Var} {vs : List Val} {x : Var} (h : x ∉ nam
 
 section
 variable {Γc : Ctx} {L'' : Loans} {s₂ : St} {E₁ : Env} (hT : TableOk P)
-  (hFc : FrameOk P Γc L'' s₂ E₁ G) {Wtot : LSet} (hW : Disj Wtot (Occ Γc s₂ E₁ G)) {L0 : Nat}
+  (hFc : FrameOk P Γc L'' s₂ E₁ G) {Z : Loc → Bool} {Tz : Loc → Nat} {Hz : List Held}
+  (hHz : HeapOk P s₂ Z Tz (locksOf L'' E₁ ++ Hz)) {Wtot : LSet} (hW : Disj Wtot (Occ Γc s₂ E₁ G))
+  (hWF : Disj Wtot (Foreign s₂ Z)) {L0 : Nat}
   (hfl : ∀ (j j' : Nat) (κ κ' : Kind) (q q' : Place) (o o' : Loc), L0 ≤ j → L0 ≤ j' → j ≠ j' →
     L''[j]? = some (κ, q) → L''[j']? = some (κ', q') → (κ = .mut ∨ κ' = .mut) →
     target s₂ E₁ (canon G q) = .ok o → target s₂ E₁ (canon G q') = .ok o' →
     Disj (Foot s₂ o) (Foot s₂ o'))
-include hT hFc hW hfl
+include hT hFc hHz hW hWF hfl
 
-omit hT hW hfl in
-/-- Das Ziel eines Loans liegt mit seinem Bereich im Rahmen des Aufrufers. -/
+omit hT hW hWF hfl in
+/-- Das Ziel eines Loans liegt mit seinem Bereich im Rahmen des Aufrufers oder im gesperrten
+Bereich seiner `shared`-Wurzel. -/
 theorem FrameOk.loanFoot {j : Nat} {κ : Kind} {q : Place} (hj : L''[j]? = some (κ, q)) {o : Loc}
     (ho : target s₂ E₁ (canon G q) = .ok o) :
-    (∀ w, Foot s₂ o w → Occ Γc s₂ E₁ G w) ∧ ∃ C F, ObjT P s₂ o C F := by
+    (∀ w, Foot s₂ o w → Occ Γc s₂ E₁ G w ∨ Regs s₂ Z w) ∧ ∃ C F, ObjT P s₂ o C F := by
   obtain ⟨hin, hg, _⟩ := hFc.prot_base (Or.inl ⟨j, κ, q, hj, rfl⟩)
-  obtain ⟨lb, hr, hreach⟩ := reach_of_target ho (fun l => hFc.no_sh _ l)
-  obtain ⟨CB, FB, hO⟩ := hFc.root_tree hin hg hr
-  obtain ⟨C, F, hOo, _⟩ := hO.subtree hreach
-  exact ⟨fun w hw => (hFc.occ_iff s₂ w).mpr ⟨_, hin, hg, lb, hr, Foot.trans ⟨_, hreach⟩ hw⟩, C, F, hOo⟩
+  obtain ⟨lb, hr, hreach⟩ := reach_of_targetS ho
+  rcases hr with hr | hr
+  · obtain ⟨CB, FB, hO⟩ := hFc.root_tree hin hg hr
+    obtain ⟨C, F, hOo, _⟩ := hO.subtree hreach
+    exact ⟨fun w hw => Or.inl ((hFc.occ_iff s₂ w).mpr ⟨_, hin, hg, lb, hr, Foot.trans ⟨_, hreach⟩ hw⟩),
+      C, F, hOo⟩
+  · obtain ⟨κ', hκ, _⟩ := hFc.loans.loan_locked hj hr
+    have ha := hHz.held _ (List.mem_append_left _ hκ)
+    obtain ⟨c, fs, k, FB, _, hO⟩ := hHz.tree lb ha
+    obtain ⟨C, F, hOo, _⟩ := hO.subtree hreach
+    exact ⟨fun w hw => Or.inr ⟨lb, ha, Foot.trans ⟨_, hreach⟩ hw⟩, C, F, hOo⟩
 
 theorem ArgVals.callee : ∀ {Ts : List Ty} {vs : List Val} {Lb : Loans} {W : LSet} (m : Nat),
     ArgVals P s₂ E₁ G Ts vs Lb W → L0 ≤ m → (∀ i (h : i < Lb.length), L''[m + i]? = some Lb[i]) →
@@ -241,9 +252,11 @@ theorem ArgVals.callee : ∀ {Ts : List Ty} {vs : List Val} {Lb : Loans} {W : LS
       have hVw := hVfoot w hw
       refine ⟨fun y hy => hd w hVw (hown' y w hy), fun b hb => ?_, fun _ b hb => ?_⟩
       · obtain ⟨j, q, o, _, hj, ho, hf⟩ := hbase' _ b w hb
-        exact hW w (hsub w (Or.inl hVw)) ((hFc.loanFoot hj ho).1 w hf)
+        exact ((hFc.loanFoot hHz hj ho).1 w hf).elim (hW w (hsub w (Or.inl hVw)))
+          (fun h => hWF w (hsub w (Or.inl hVw)) (Or.inl h))
       · obtain ⟨j, q, o, _, hj, ho, hf⟩ := hbase' _ b w hb
-        exact hW w (hsub w (Or.inl hVw)) ((hFc.loanFoot hj ho).1 w hf)
+        exact ((hFc.loanFoot hHz hj ho).1 w hf).elim (hW w (hsub w (Or.inl hVw)))
+          (fun h => hWF w (hsub w (Or.inl hVw)) (Or.inl h))
     · intro y w hy
       by_cases hyx : y = x
       · subst hyx
@@ -285,8 +298,8 @@ theorem ArgVals.callee : ∀ {Ts : List Ty} {vs : List Val} {Lb : Loans} {W : LS
     obtain ⟨c', hTc, hcc⟩ : ∃ c', T = FCres.brw k c' ∧ P.sub c c' = true := by
       cases k <;> cases T <;> simp [FCres.brw, Program.subTy] at hsubT <;> exact ⟨_, rfl, hsubT⟩
     subst hTc
-    obtain ⟨hocc, Co, Fo, hOo⟩ := hFc.loanFoot hjm ht
-    obtain ⟨cd, fs, hc, hcd⟩ := hcell
+    obtain ⟨hocc, Co, Fo, hOo⟩ := hFc.loanFoot hHz hjm ht
+    obtain ⟨cd, fs, kk, hc, hcd⟩ := hcell
     have hO' : ObjT P s₂ l c' Fo := hOo.retype hc (Program.sub_trans hT hcd hcc)
     have hVfoot : ∀ w, VFoot s₂ (Env.set (names.zip vs) x (.ref l)) x w → Foot s₂ l w := by
       rintro w ⟨lb, hr, hf⟩
@@ -297,7 +310,8 @@ theorem ArgVals.callee : ∀ {Ts : List Ty} {vs : List Val} {Lb : Loans} {W : LS
     refine ⟨hF'.pushNone hxg (by cases k <;> exact ⟨rfl, hRef⟩) ?_, ?_, ?_, ?_⟩
     · intro w hw
       have hl := hVfoot w hw
-      refine ⟨fun y hy => hW w (hsub w (hown' y w hy)) (hocc w hl), fun b hb => ?_, fun hnr b hb => ?_⟩
+      refine ⟨fun y hy => ((hocc w hl).elim (hW w (hsub w (hown' y w hy)))
+        (fun h => hWF w (hsub w (hown' y w hy)) (Or.inl h))), fun b hb => ?_, fun hnr b hb => ?_⟩
       · obtain ⟨j, q', o', hjm', hj, ho, hf⟩ := hbase' _ b w hb
         exact hfl m j k .mut q q' l o' hm (Nat.le_trans hm (Nat.le_of_succ_le hjm'))
           (Nat.ne_of_lt hjm') hjm hj (Or.inr rfl) ht ho w hl hf

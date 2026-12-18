@@ -1,4 +1,4 @@
-"""Gegenproben in Lean (M56, Kalkül Abschnitt 10.3).
+"""Gegenproben in Lean (M56 und M57, Kalkül Abschnitt 10.3).
 
 Für jede der sieben Regeln, die Abschnitt 10.3 als nötig belegt, entsteht eine geschwächte Kopie
 von `Typing.lean`, `Check.lean` und `Proof/CheckSound.lean` unter `FCres/Mut/<Name>/`. Die
@@ -11,6 +11,16 @@ die Kopie. Dazu kommt je eine Datei `Gegenprobe.lean` mit dem unsicheren Program
 * `wellTyped`: es ist nach der geschwächten Relation wohlgetypt (`check_sound`);
 * `stuckRun`: seine Auswertung bleibt stecken (`rfl`);
 * `notSafe`: Satz 5.1 gilt für die geschwächte Relation nicht.
+
+Seit M57 kommen drei Kopien dazu:
+
+* `Overlap`: die Relation ohne die Überlappung ganzer `shared`-Wurzeln (`overlap` ohne
+  `rootShared`). Hier muss der Beweis durchgehen: Kopiert werden auch alle Dateien unter
+  `Proof/`, und Satz 5.1 (`safety_shared`) gilt für die Kopie. `n11_duplicate_shared_root.fr` ist
+  danach wohlgetypt und endet mit `⚡` statt stecken zu bleiben.
+* `NoLock` und `NoRc`: Kopien von `Semantics.lean` ohne die Laufzeitprüfungen (ohne Prüfung der
+  Sperre; `upgrade` ohne `rc > 0`). Je ein Programm aus `fr-model/tests/accepted`, wohlgetypt
+  nach der ungeschwächten Relation, bleibt dann stecken: Die Prüfungen werden gebraucht.
 
 Aufruf: `py -X utf8 lean/mutants.py [--build]` aus `fr-model/`. Ohne `--build` werden nur die
 Dateien geschrieben; mit `--build` baut `lake` jede Gegenprobe einzeln (die Kopien definieren
@@ -75,6 +85,29 @@ MUTANTS = [
         "Check": [('need (q.root == thisVar) "R-5.23"', 'need true "R-5.23"')],
         "CheckSound": [("(by simpa using hr)", "(Or.inr trivial)")],
     }, "Borrow nur von this in R-5.23"),
+]
+
+# Die Relation ohne eine Prämisse, die Satz 5.1 nicht braucht: der Beweis geht für die Kopie durch.
+PROVED = [
+    ("Overlap", "n11_duplicate_shared_root", {
+        "Typing": [("p.root == q.root && (p.pre q || q.pre p || rootShared Γ p.root)",
+                    "p.root == q.root && (p.pre q || q.pre p)")],
+    }, "Überlappung ganzer shared-Wurzeln"),
+]
+
+# Kopien der Semantik ohne eine Laufzeitprüfung: ein wohlgetyptes Programm bleibt stecken.
+SEMANTIC = [
+    ("NoLock", "a06_shared_conflict", [(
+        "def lockOk : Kind → Lock → Bool\n"
+        "  | .ro, .writing => false\n"
+        "  | .ro, _ => true\n"
+        "  | .mut, .free => true\n"
+        "  | .mut, _ => false",
+        "def lockOk : Kind → Lock → Bool\n  | _, _ => true")],
+     "Prüfung der Sperre (V-1)"),
+    ("NoRc", "a14_upgrade_in_destructor_keeps", [(
+        "        if rc > 0 then do", "        if True then do")],
+     "Prüfung rc > 0 bei upgrade"),
 ]
 
 FUEL = 200
@@ -221,6 +254,124 @@ def write(path, text):
         f.write(text)
 
 
+def prog_term(kind, prog):
+    with open(os.path.join(ROOT, "tests", kind, prog + ".fr"), encoding="utf-8") as f:
+        ast = parse(f.read())
+    return lprogram(to_obj(ast))
+
+
+def gen_proved(base, out_dir, texts):
+    """Kopie der Relation samt aller Beweise; Satz 5.1 muss für sie gelten."""
+    proof_dir = os.path.join(base, "Proof")
+    proofs = sorted(f[:-5] for f in os.listdir(proof_dir)
+                    if f.endswith(".lean") and f != "CheckSound.lean")
+    names = []
+    for name, prog, edits, what in PROVED:
+        ns = f"FCres.Mut.{name}"
+
+        def rewire(t):
+            t = t.replace("import FCres.Typing\n", f"import {ns}.Typing\n")
+            t = t.replace("import FCres.Check\n", f"import {ns}.Check\n")
+            for m in proofs + ["CheckSound"]:
+                t = t.replace(f"import FCres.Proof.{m}\n", f"import {ns}.{m}\n")
+            return (f"-- Erzeugt von fr-model/lean/mutants.py: Kopie ohne {what}.\n"
+                    "-- Nicht von Hand ändern.\n" + t)
+
+        for src, text in texts.items():
+            write(os.path.join(out_dir, name, src + ".lean"), rewire(mutate(text, edits.get(src, []),
+                                                                             name, src)))
+        for m in proofs:
+            with open(os.path.join(proof_dir, m + ".lean"), encoding="utf-8") as f:
+                write(os.path.join(out_dir, name, m + ".lean"), rewire(f.read()))
+        term = prog_term("rejected", prog)
+        g = f"""-- Erzeugt von fr-model/lean/mutants.py. Nicht von Hand ändern.
+import {ns}.Shared
+
+/-!
+# Gegenprobe: ohne {what}
+
+Kalkül, Abschnitt 10.3: Diese Regel ist für die Sicherheit nicht nötig, weil die Sperre zur
+Laufzeit jeden Fall abfängt. Belegt wird das hier: Satz 5.1 gilt auch für die Relation ohne sie,
+mit demselben Beweis. `fr-model/tests/rejected/{prog}.fr` ist danach wohlgetypt und endet mit `⚡`.
+-/
+
+namespace FCres.Mut.{name}
+
+/-- `{prog}.fr` -/
+def prog : Program :=
+{term}
+
+/-- Der geschwächte Prüfer nimmt das Programm an. -/
+theorem accepted : check prog = .ok () := by rfl
+
+/-- Nach der geschwächten Relation ist es wohlgetypt. -/
+theorem wellTyped : WellTyped prog := check_sound accepted
+
+/-- Die Auswertung endet mit `⚡`. -/
+theorem bErrRun : run prog {FUEL} = .bErr := by rfl
+
+/-- Satz 5.1 gilt für die geschwächte Relation. -/
+theorem safe : ∀ P, WellTyped P → ∀ n w, run P n ≠ .stuck w :=
+  fun _ h n w => safety_shared h n w
+
+end FCres.Mut.{name}
+"""
+        write(os.path.join(out_dir, name, "Gegenprobe.lean"), g)
+        names.append(name)
+    return names
+
+
+def gen_semantic(base, out_dir):
+    """Kopie der Semantik ohne eine Laufzeitprüfung; ein wohlgetyptes Programm bleibt stecken."""
+    with open(os.path.join(base, "Semantics.lean"), encoding="utf-8") as f:
+        sem = f.read()
+    names = []
+    for name, prog, edits, what in SEMANTIC:
+        ns = f"FCres.Mut.{name}"
+        t = mutate(sem, edits, name, "Semantics")
+        t = (f"-- Erzeugt von fr-model/lean/mutants.py: Semantik ohne {what}.\n"
+             "-- Nicht von Hand ändern.\n" + t)
+        write(os.path.join(out_dir, name, "Semantics.lean"), t)
+        term = prog_term("accepted", prog)
+        g = f"""-- Erzeugt von fr-model/lean/mutants.py. Nicht von Hand ändern.
+import FCres.Proof.CheckSound
+import {ns}.Semantics
+
+/-!
+# Gegenprobe: Semantik ohne {what}
+
+Kalkül, Abschnitt 10.3: Das Programm `fr-model/tests/accepted/{prog}.fr` ist wohlgetypt; ohne
+diese Laufzeitprüfung bleibt seine Auswertung stecken. Satz 5.1 braucht die Prüfung also.
+-/
+
+namespace FCres.Mut.{name}
+
+/-- `{prog}.fr` -/
+def prog : Program :=
+{term}
+
+/-- Der Prüfer nimmt das Programm an. -/
+theorem accepted : check prog = .ok () := by rfl
+
+/-- Es ist wohlgetypt. -/
+theorem wellTyped : WellTyped prog := check_sound accepted
+
+/-- Ohne die Prüfung bleibt die Auswertung stecken. -/
+theorem stuckRun : ∃ w, run prog {FUEL} = .stuck w := ⟨_, rfl⟩
+
+/-- Satz 5.1 gilt für die geschwächte Semantik nicht. -/
+theorem notSafe : ¬ ∀ P, WellTyped P → ∀ n w, run P n ≠ .stuck w := by
+  intro h
+  obtain ⟨w, hw⟩ := stuckRun
+  exact h prog wellTyped _ w hw
+
+end FCres.Mut.{name}
+"""
+        write(os.path.join(out_dir, name, "Gegenprobe.lean"), g)
+        names.append(name)
+    return names
+
+
 def generate():
     base = os.path.join(HERE, "FCres")
     out_dir = os.path.join(base, "Mut")
@@ -232,7 +383,7 @@ def generate():
         "CheckSound": os.path.join(base, "Proof", "CheckSound.lean"),
     }
     texts = {k: open(v, encoding="utf-8").read() for k, v in srcs.items()}
-    names = []
+    names = gen_proved(base, out_dir, texts) + gen_semantic(base, out_dir)
     for name, prog, edits, what in MUTANTS:
         ns = f"FCres.Mut.{name}"
         for src, text in texts.items():
@@ -242,9 +393,7 @@ def generate():
             t = (f"-- Erzeugt von fr-model/lean/mutants.py: Gegenprobe ohne {what}.\n"
                  "-- Nicht von Hand ändern.\n" + t)
             write(os.path.join(out_dir, name, src + ".lean"), t)
-        with open(os.path.join(ROOT, "tests", "rejected", prog + ".fr"), encoding="utf-8") as f:
-            ast = parse(f.read())
-        term = lprogram(to_obj(ast))
+        term = prog_term("rejected", prog)
         g = f"""-- Erzeugt von fr-model/lean/mutants.py. Nicht von Hand ändern.
 import {ns}.CheckSound
 import FCres.Semantics

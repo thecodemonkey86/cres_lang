@@ -1,0 +1,28 @@
+// Regeln: Abschnitt 5.3: upgrade im Destruktor schlägt fehl (rc = 0); Gegenprobe NoRc in lean/mutants.py
+// erwartet: Ausgabe 0 5
+class Base {
+}
+class Box {
+    shared Base keep;
+}
+class Node : Base {
+    int v;
+    shared Box box;
+    weak Base self;
+    destructor() {
+        upgrade me = this.self {
+            shared Box b = copy this.box;
+            b.keep = copy me;
+            print(1);
+        } else {
+            print(0);
+        }
+        print(copy this.v);
+    }
+}
+main {
+    shared Base dummy = share new Base();
+    shared Box bx = share new Box(copy dummy);
+    shared Node n = share new Node(5, copy bx, demote copy dummy);
+    n.self = demote copy n;
+}

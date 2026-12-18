@@ -105,9 +105,9 @@ Why the third class is compared more weakly: the random generator often produces
 `lean/` contains FCres a second time, as Lean 4 definitions written from the calculus alone (`FCres/Syntax.lean`, `Typing.lean`, `Check.lean`, `Semantics.lean`), and the proofs under `FCres/Proof/` (M56). Lean 4.37.1 comes via `elan` (`lean-toolchain`); Mathlib is not needed.
 
 - `lake build` in `lean/` builds the library with all proofs and the program `fcres-lean` (`check` and `run` for programs in JSON form, `fcres/to_json.py`).
-- `python check_proofs.py` in `lean/` shows the axioms of the main theorems (only `propext`, `Quot.sound`, `Classical.choice`) and the open `sorry` (only `safety_shared`, stage C).
+- `python check_proofs.py` in `lean/` shows the axioms of the main theorems (only `propext`, `Quot.sound`, `Classical.choice`) and the `sorry` per file; since M57 (stage C, `shared`) there is none, and every `sorry` is a finding.
 - `py -X utf8 compare_lean.py [N]` compares the verdict of `fcres-lean check` with `checker.py` and the evaluation of `fcres-lean run` with `interp.py`, for the test programs and N random programs; with `--cres N` also the verdict of crescc and cresc. Mismatches go to `lean-findings/` (not checked in).
-- `py -X utf8 lean/mutants.py --build` builds the seven cross-checks from Section 10.3 of the calculus: one weakened typing rule each, a program it accepts, and the proof that it gets stuck.
+- `py -X utf8 lean/mutants.py --build` builds the cross-checks from Section 10.3 of the calculus: for seven rules one weakened typing rule each, a program it accepts, and the proof that it gets stuck; the copy `Overlap` with all proofs, for which Theorem 5.1 holds without the overlap of whole `shared` roots; and two copies of the semantics without a runtime check (`NoLock`, `NoRc`), under which a well-typed program gets stuck.
 
 What is proven is in the calculus, Section 6.2; the comparisons in Section 10.6.
 

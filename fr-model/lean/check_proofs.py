@@ -1,10 +1,9 @@
 """Prüfung der Sätze (M56): Axiome der Hauptsätze und offene `sorry` je Datei.
 
 `#print axioms` darf für jeden Hauptsatz nur `propext`, `Quot.sound` und `Classical.choice`
-nennen, kein `sorryAx`. Die Liste `THEOREMS` nennt die Hauptsätze; `ALLOW_SORRY` die Sätze, die
-noch offen sein dürfen (Stufe C, mit Verweis auf die Liste im Kalkül, Abschnitt 6.2).
-Gezählt werden die `sorry` in allen Lean-Dateien unter `FCres/` außer den erzeugten
-Gegenproben (`FCres/Mut/`).
+nennen, kein `sorryAx`. Die Liste `THEOREMS` nennt die Hauptsätze; seit M57 (Stufe C) darf
+keiner mehr offen sein (`ALLOW_SORRY` ist leer), und jedes `sorry` unter `FCres/` außer den
+erzeugten Gegenproben (`FCres/Mut/`) ist ein Befund.
 
 Aufruf aus `fr-model/lean/` nach `lake build`: `python check_proofs.py`. Exit-Code 1, wenn ein
 Hauptsatz ein anderes Axiom braucht.
@@ -24,22 +23,23 @@ ALLOWED = {"propext", "Quot.sound", "Classical.choice"}
 # Hauptsatz, Wortlaut im Kalkül bzw. Plan
 THEOREMS = [
     ("FCres.check_sound", "check P = ok → WellTyped P (M56, Ziel 3)"),
-    ("FCres.allSpec", "Aussagen aller Auswertungsfunktionen ohne share (Stufe B)"),
-    ("FCres.no_stuck", "Satz 5.1 ohne share: kein Fehlerzustand"),
+    ("FCres.allSpec", "Aussagen aller Auswertungsfunktionen, mit shared (Stufe C)"),
+    ("FCres.no_stuck", "Satz 5.1: kein Fehlerzustand, auch mit shared"),
     ("FCres.no_bErr", "Satz 5.3: kein Laufzeitfehler der Sperre ohne share"),
     ("FCres.run_ok_or_oof", "Ergebnis oder unendlicher Lauf"),
-    ("FCres.frame_preserved", "Erhalt von I-1 bis I-4 (FrameOk) je Anweisung"),
-    ("FCres.path_stability", "Lemma 5.4: Pfadstabilität"),
+    ("FCres.frame_preserved", "Erhalt von I-1 bis I-4 mit Zähler und Sperren je Anweisung"),
+    ("FCres.path_stability", "Lemma 5.4: Pfadstabilität, auch über shared-Wurzeln"),
     ("FCres.borrow_alive", "Satz 5.2: Ziel eines Loans lebt"),
-    ("FCres.checked_safe", "check P = ok und ohne share: Satz 5.1 und 5.3"),
-    ("FCres.safety_shared", "Satz 5.1 mit shared (Stufe C, offen)"),
+    ("FCres.checked_safe", "check P = ok: Satz 5.1, ohne share auch 5.3"),
+    ("FCres.lock_held", "I-5: gesperrtes shared-Objekt hat Zähler > 0 und einen Halter"),
+    ("FCres.safety_shared", "Satz 5.1 mit shared (Stufe C)"),
     ("FCres.Toy.safety", "Probe: Satz 5.1 im Spielzeugfragment"),
     ("FCres.Probe.Count.drop_safe", "Probe M57 (a): Freigabe mit Zähler und äußerem Anteil"),
     ("FCres.Probe.Locks.block_restores", "Probe M57 (b): Sperre, Block, Aufheben stellt den Zustand her"),
     ("FCres.Probe.Locks.drop_keeps_locks", "Probe M57 (a)+(b): Freigabe erhält die Sperren (I-5)"),
 ]
 
-ALLOW_SORRY = {"FCres.safety_shared"}
+ALLOW_SORRY: set[str] = set()
 
 
 def lean_env():
@@ -112,6 +112,8 @@ def main():
         if n:
             print(f"  {n:4d}  {f}")
     print(f"  {total:4d}  gesamt")
+    if total and not ALLOW_SORRY:
+        bad += 1
     print(f"Result: {'0 Befunde' if not bad else f'{bad} Befunde'}")
     sys.exit(1 if bad else 0)
 

@@ -1,12 +1,13 @@
 import FCres.Proof.Holes
 
 /-!
-# Stufe B, die Loans eines laufenden Aufrufs
+# Stufe C, die Loans eines laufenden Aufrufs
 
 Die Loans ab `L0` gehören zum laufenden Aufruf: der Empfänger und die Borrow-Argumente. Kein
 Geist zeigt auf sie. Darum ist ein `mut`-Loan unter ihnen mit jedem anderen Loan unvergleichbar,
 außer er liegt unter dessen Borrow-Variablen; sein Bereich (ein Loch) ist von den anderen
-Bereichen getrennt, enthält keine `ro`-Bereiche und kein geschütztes Ziel unter sich.
+Bereichen getrennt, enthält keine `ro`-Bereiche und kein geschütztes Ziel unter sich. Liegt das
+Ziel unter einer `shared`-Wurzel, hält der Loan deren Sperre.
 -/
 
 namespace FCres
@@ -43,14 +44,17 @@ theorem inChain_lt {L0 : Nat} (hlt : ∀ y j b, G y = some (j, b) → j < L0) {y
   obtain ⟨z, a, _, hz⟩ := h
   exact hlt z j a hz
 
-/-- Der Ort eines `mut`-Loans gehört einer Basis, die schreiben darf. -/
+/-- Der Ort eines `mut`-Loans gehört einer Basis, die schreiben darf, oder einer `shared`-Wurzel. -/
 theorem FrameOk.writer_loan (hF : FrameOk P Γ L s E G) {j : Nat} {q : Place}
     (hj : L[j]? = some (.mut, q)) {o : Loc} (ho : target s E (canon G q) = .ok o) :
-    Writer Γ G (canon G q).root := by
+    Writer Γ G (canon G q).root ∨ ∃ l, E.get (canon G q).root = some (.sh l) := by
   have hwc := hF.loans.writable_canon (L.length + 1) q (hF.loans.bound q) (hF.loans.mutW j q hj)
   obtain ⟨hin, hg⟩ := hF.canon_base (hF.loans.roots j _ q hj)
+  obtain ⟨lb, hr, _⟩ := reach_of_targetS ho
+  rcases hr with hr | hr
+  case inr => exact Or.inr ⟨lb, hr⟩
+  left
   refine ⟨hg, ?_⟩
-  obtain ⟨lb, hr, _⟩ := reach_of_target ho (fun l => hF.no_sh _ l)
   obtain ⟨⟨t, z⟩, ht⟩ := Option.isSome_iff_exists.mp hin
   have hv := hF.vars _ t z ht
   cases t with
@@ -61,39 +65,110 @@ theorem FrameOk.writer_loan (hF : FrameOk P Γ L s E G) {j : Nat} {q : Place}
   | own C => exact Or.inl ⟨C, z, ht⟩
   | ref C => simp [writable, Ctx.rootTy, ht] at hwc
   | mutb C => obtain ⟨rfl, _⟩ := hv; exact Or.inr ⟨C, ht⟩
-  | shared => exact hv.elim
-  | weak => exact hv.elim
+  | shared C =>
+    obtain ⟨v, h3, h4⟩ := hv
+    rcases hr with hr | hr <;> rw [hr] at h3 <;> cases h3 <;>
+      rcases h4 with ⟨h4, _⟩ | ⟨_, h4, _⟩ <;> cases h4
+  | weak C =>
+    obtain ⟨v, h3, h4⟩ := hv
+    rcases hr with hr | hr <;> rw [hr] at h3 <;> cases h3 <;>
+      rcases h4 with ⟨h4, _⟩ | ⟨_, h4, _⟩ <;> cases h4
 
-/-- Schneiden sich die Bereiche zweier Ziele, und darf eine Wurzel schreiben, haben die Orte
-dieselbe Wurzel und liegen in einem Baum. -/
-theorem FrameOk.meet (hF : FrameOk P Γ L s E G) {c c' : Place} (hW : Writer Γ G c.root)
-    (hin' : (Γ.get c'.root).isSome) (hg' : G c'.root = none) {o o' x : Loc}
-    (ho : target s E c = .ok o) (ho' : target s E c' = .ok o') (hx : Foot s o x)
-    (hx' : Foot s o' x) : c.root = c'.root ∧ ∃ lb CB FB, RootVal E c.root lb ∧
-      ObjT P s lb CB FB ∧ Reach s lb c.path o ∧ Reach s lb c'.path o' := by
-  obtain ⟨lb, hr, hreach⟩ := reach_of_target ho (fun l => hF.no_sh _ l)
-  obtain ⟨lb', hr', hreach'⟩ := reach_of_target ho' (fun l => hF.no_sh _ l)
-  by_cases hroot : c.root = c'.root
+/-- Hat die Wurzel eines Orts einen `shared`-Wert, gibt es einen Loan mit dieser Wurzel. -/
+def LitLk (L : Loans) (E : Env) (c : Place) : Prop :=
+  ∀ l, E.get c.root = some (.sh l) → ∃ (j : Nat) (κ : Kind) (q : Place), L[j]? = some (κ, q) ∧ q.root = c.root
+
+theorem LoanStruct.litLk_loan (hS : LoanStruct Γ L G) {j : Nat} {κ : Kind} {q : Place}
+    (hj : L[j]? = some (κ, q)) : LitLk L E (canon G q) := by
+  intro l _
+  obtain ⟨j', κ', q', h1, h2, _⟩ := hS.litRoot hj
+  exact ⟨j', κ', q', h1, h2⟩
+
+theorem LoanStruct.litLk_prot (hS : LoanStruct Γ L G) {c : Place} (hc : Prot L G c) : LitLk L E c := by
+  intro l _
+  exact hS.prot_lit hc
+
+/-- Schneiden sich der Bereich eines `mut`-Loans und der Bereich eines Orts mit Basiswurzel,
+haben beide dieselbe Wurzel und liegen in einem Baum. -/
+theorem FrameOk.meetS {o : Outer} (hF : FrameOk P Γ L s E G) (hC : FrameC Γ L s E G o)
+    {W : Loc → Nat} (hH : HeapC P L s E o W) {j : Nat} {q : Place} (hj : L[j]? = some (.mut, q))
+    {c' : Place} (hin' : (Γ.get c'.root).isSome) (hg' : G c'.root = none) (hlk' : LitLk L E c')
+    {o₁ o' x : Loc} (ho : target s E (canon G q) = .ok o₁) (ho' : target s E c' = .ok o')
+    (hx : Foot s o₁ x) (hx' : Foot s o' x) :
+    (canon G q).root = c'.root ∧ ∃ lb CB FB, RootValS E (canon G q).root lb ∧ ObjT P s lb CB FB ∧
+      Reach s lb (canon G q).path o₁ ∧ Reach s lb c'.path o' := by
+  have hHs : HeapOk P s o.Z _ (locksOf L E ++ o.H) := hH
+  obtain ⟨hin, hg⟩ := hF.canon_base (hF.loans.roots j _ q hj)
+  obtain ⟨lb, hr, hreach⟩ := reach_of_targetS ho
+  obtain ⟨lb', hr', hreach'⟩ := reach_of_targetS ho'
+  by_cases hroot : (canon G q).root = c'.root
   · rw [← hroot] at hr'
-    have := hr.det hr'; subst this
-    have hin : (Γ.get c.root).isSome := by rw [hroot]; exact hin'
-    obtain ⟨CB, FB, hO⟩ := hF.root_tree hin hW.1 hr
+    have := RootValS.det hr hr'; subst this
+    obtain ⟨CB, FB, hO⟩ := hF.root_treeS (HeapC.shOk hH) hin hg hr
     exact ⟨hroot, lb, CB, FB, hr, hO, hreach, hreach'⟩
-  · exact absurd (hF.base_disj hW hroot hg' hin' x ⟨lb, hr, Foot.trans ⟨_, hreach⟩ hx⟩
-      ⟨lb', hr', Foot.trans ⟨_, hreach'⟩ hx'⟩) id
+  · exfalso
+    have hxa : Foot s lb x := Foot.trans ⟨_, hreach⟩ hx
+    have hxb : Foot s lb' x := Foot.trans ⟨_, hreach'⟩ hx'
+    have hsh : ∀ l, E.get (canon G q).root = some (.sh l) → False := by
+      intro l hl
+      have hrl : lb = l := RootValS.det hr (Or.inr hl)
+      rw [hrl] at hxa
+      obtain ⟨κ₁, hκ₁, hm₁⟩ := hF.loans.loan_locked hj hl
+      rw [hm₁ rfl] at hκ₁
+      rcases hr' with hr' | hr'
+      · exact hC.rootVal_locked hF hH hin' hg' hr' hκ₁ hxa hxb
+      · have ha := hHs.held _ (List.mem_append_left _ hκ₁)
+        have ha' : Active s o.Z lb' := HeapOk.active_of_sh hH (by have := cntE_pos hr'; omega)
+        have e : lb' = l := Classical.byContradiction (fun hne => hHs.disj lb' l hne ha' ha x hxb hxa)
+        rw [e] at hr'
+        obtain ⟨j₁, κ₁', q₁, hj₁, hr₁, _, hm₁'⟩ := hF.loans.litRoot hj
+        obtain ⟨j₂, κ₂, q₂, hj₂, hr₂⟩ := hlk' l hr'
+        have hne : j₂ ≠ j₁ := by
+          rintro rfl; rw [hj₁] at hj₂; cases hj₂; exact hroot (hr₁.symm.trans hr₂)
+        obtain ⟨_, c, fs, r, b, hcl⟩ := ha
+        exact two_loans (hHs.agree l c fs (r + 1) b hcl) hj₁ hj₂ hne (by rw [hr₁]; exact hl)
+          (by rw [hr₂]; exact hr') (Or.inl (hm₁' rfl))
+    rcases hr with hr | hr
+    case inr => exact hsh lb hr
+    have hW : Writer Γ G (canon G q).root :=
+      (hF.writer_loan hj ho).resolve_right (fun ⟨l, hl⟩ => hsh l hl)
+    rcases hr' with hr' | hr'
+    · exact hF.base_disj hW hroot hg' hin' x ⟨lb, hr, hxa⟩ ⟨lb', hr', hxb⟩
+    · obtain ⟨j₂, κ₂, q₂, hj₂, hr₂⟩ := hlk' lb' hr'
+      exact hC.writer_locked hF hH hW (mem_locksOf.mpr ⟨j₂, q₂, hj₂, by rw [hr₂]; exact hr'⟩) hxb
+        ⟨lb, hr, hxa⟩
 
-theorem FrameOk.meet_comp (hF : FrameOk P Γ L s E G) {c c' : Place} (hW : Writer Γ G c.root)
-    (hin' : (Γ.get c'.root).isSome) (hg' : G c'.root = none) {o o' x : Loc}
-    (ho : target s E c = .ok o) (ho' : target s E c' = .ok o') (hx : Foot s o x)
-    (hx' : Foot s o' x) : Comp c c' := by
-  obtain ⟨hroot, lb, CB, FB, _, hO, h1, h2⟩ := hF.meet hW hin' hg' ho ho' hx hx'
+theorem FrameOk.meetS_comp {o : Outer} (hF : FrameOk P Γ L s E G) (hC : FrameC Γ L s E G o)
+    {W : Loc → Nat} (hH : HeapC P L s E o W) {j : Nat} {q : Place} (hj : L[j]? = some (.mut, q))
+    {c' : Place} (hin' : (Γ.get c'.root).isSome) (hg' : G c'.root = none) (hlk' : LitLk L E c')
+    {o₁ o' x : Loc} (ho : target s E (canon G q) = .ok o₁) (ho' : target s E c' = .ok o')
+    (hx : Foot s o₁ x) (hx' : Foot s o' x) : Comp (canon G q) c' := by
+  obtain ⟨hroot, lb, CB, FB, _, hO, h1, h2⟩ := hF.meetS hC hH hj hin' hg' hlk' ho ho' hx hx'
   rcases hO.overlap_prefix h1 h2 hx hx' with h | h
   · exact Or.inl ⟨hroot, h⟩
   · exact Or.inr ⟨hroot.symm, h⟩
 
+/-- Unter dem Ziel eines `mut`-Loans liegt das Ziel einer Basis des Rahmens nur, wenn es dieses
+Ziel ist. -/
+theorem FrameOk.hole_base {o : Outer} (hF : FrameOk P Γ L s E G) (hC : FrameC Γ L s E G o)
+    {W : Loc → Nat} (hH : HeapC P L s E o W) {j : Nat} {q : Place} (hj : L[j]? = some (.mut, q))
+    {h : Loc} (ho : target s E (canon G q) = .ok h) {b : Var} {κ : Kind} {C : CName} {lb : Loc}
+    (hgb : G b = none) (hb : Γ.get b = some (brw κ C, true)) (he : E.get b = some (.ref lb))
+    (hf : Foot s h lb) : h = lb := by
+  have hlive : LiveAt s lb := (hf.elim fun _ r => r.live_end)
+  have ho' : target s E (.var b) = .ok lb := target_of_rootVal (Or.inr he) (.nil hlive)
+  have hlk : LitLk L E (.var b) := by
+    intro l hl; simp only [Place.root] at hl; rw [he] at hl; cases hl
+  obtain ⟨hroot, lb₀, CB, FB, hr, hO, h1, _⟩ :=
+    hF.meetS hC hH hj (c' := .var b) (by simp [Place.root, hb]) hgb hlk ho ho' hf (Foot.self hlive)
+  have e : lb₀ = lb := RootValS.det hr (by rw [hroot]; exact Or.inl (Or.inr he))
+  subst e
+  exact hO.acyc ⟨_, h1⟩ hf
+
 section
-variable {L0 : Nat} (hF : FrameOk P Γ L s E G) (hlt : ∀ y j b, G y = some (j, b) → j < L0)
-include hF hlt
+variable {L0 : Nat} {o : Outer} (hF : FrameOk P Γ L s E G) (hC : FrameC Γ L s E G o) {W : Loc → Nat}
+  (hH : HeapC P L s E o W) (hlt : ∀ y j b, G y = some (j, b) → j < L0)
+include hF hC hH hlt
 
 /-- Die Loans des Aufrufs: Ist einer `mut`, sind ihre Bereiche getrennt. -/
 theorem FrameOk.flight_disj : ∀ (j j' : Nat) (κ κ' : Kind) (q q' : Place) (o o' : Loc),
@@ -106,7 +181,7 @@ theorem FrameOk.flight_disj : ∀ (j j' : Nat) (κ κ' : Kind) (q q' : Place) (o
       target s E (canon G q') = .ok o' → Foot s o x → Foot s o' x → False := by
     intro j j' q q' κ' o o' hj hj' hne h1 h2 ho ho' hx hx'
     obtain ⟨hin', hg'⟩ := hF.canon_base (hF.loans.roots j' _ q' h2)
-    have hcomp := hF.meet_comp (hF.writer_loan h1 ho) hin' hg' ho ho' hx hx'
+    have hcomp := hF.meetS_comp hC hH h1 hin' hg' (hF.loans.litLk_loan h2) ho ho' hx hx'
     rcases hF.loans.pair j j' _ q _ q' hne h1 h2 hcomp with ⟨h, _⟩ | h | h
     · cases h
     · exact absurd (inChain_lt hlt h) (Nat.not_lt.mpr hj')
@@ -121,9 +196,9 @@ theorem FrameOk.hole_not_frz {j : Nat} {q : Place} (hj0 : L0 ≤ j) (hj : L[j]? 
   rintro ⟨i, qi, oi, hi, hoi, hf⟩
   have hne : j ≠ i := by rintro rfl; rw [hj] at hi; cases hi
   by_cases hi0 : L0 ≤ i
-  · exact hF.flight_disj hlt j i .mut .ro q qi h oi hj0 hi0 hne hj hi (Or.inl rfl) ho hoi w hw hf
+  · exact hF.flight_disj hC hH hlt j i .mut .ro q qi h oi hj0 hi0 hne hj hi (Or.inl rfl) ho hoi w hw hf
   · obtain ⟨hin', hg'⟩ := hF.canon_base (hF.loans.roots i _ qi hi)
-    have hcomp := hF.meet_comp (hF.writer_loan hj ho) hin' hg' ho hoi hw hf
+    have hcomp := hF.meetS_comp hC hH hj hin' hg' (hF.loans.litLk_loan hi) ho hoi hw hf
     rcases hF.loans.pair j i _ q _ qi hne hj hi hcomp with ⟨h, _⟩ | h | h
     · cases h
     rotate_left
@@ -143,10 +218,9 @@ theorem FrameOk.hole_not_frz {j : Nat} {q : Place} (hj0 : L0 ≤ j) (hj : L[j]? 
 theorem FrameOk.hole_prot {j : Nat} {q : Place} (hj0 : L0 ≤ j) (hj : L[j]? = some (.mut, q))
     {h : Loc} (ho : target s E (canon G q) = .ok h) {c : Place} (hc : Prot L G c) {o : Loc}
     (hoc : target s E c = .ok o) (hf : Foot s h o) : h = o := by
-  have hW := hF.writer_loan hj ho
   obtain ⟨hin', hg', _⟩ := hF.prot_base hc
   obtain ⟨hroot, lb, CB, FB, _, hO, h1, h2⟩ :=
-    hF.meet hW hin' hg' ho hoc hf (Foot.self (hf.elim fun _ r => r.live_end))
+    hF.meetS hC hH hj hin' hg' (hF.loans.litLk_prot hc) ho hoc hf (Foot.self (hf.elim fun _ r => r.live_end))
   obtain ⟨ρ, hρ⟩ := hf
   have hpath : c.path = (canon G q).path ++ ρ := hO.path_unique h2 (h1.append hρ)
   have hpre : Pre (canon G q) c := ⟨hroot, ⟨ρ, hpath.symm⟩⟩
@@ -160,7 +234,7 @@ theorem FrameOk.hole_prot {j : Nat} {q : Place} (hj0 : L0 ≤ j) (hj : L[j]? = s
   · by_cases hij : i = j
     · subst hij; rw [hj] at hi; cases hi; exact fin (Pre.refl _)
     by_cases hi0 : L0 ≤ i
-    · exact absurd (hF.flight_disj hlt j i .mut κ q qi h o hj0 hi0 (Ne.symm hij) hj hi (Or.inl rfl)
+    · exact absurd (hF.flight_disj hC hH hlt j i .mut κ q qi h o hj0 hi0 (Ne.symm hij) hj hi (Or.inl rfl)
         ho hoc o ⟨ρ, hρ⟩ (Foot.self hρ.live_end)) id
     · rcases hF.loans.pair j i _ q _ qi (Ne.symm hij) hj hi (Or.inl hpre) with ⟨h, _⟩ | h | h
       · cases h
