@@ -9622,6 +9622,84 @@ private:
         return r;
     }
 
+    // Ab welcher Stufe (wie runLevel) kann bis zum Ende des Aufrufs etwas den Platz des
+    // string-Arguments i ändern? Ein string-Parameter ist nativ eine Sicht auf den Platz des
+    // Aufrufers (M7). Neben den späteren Argumenten (laterArgLevel) kann der Aufgerufene selbst
+    // ihn ändern, wenn er Code ausführt (runs: eine Methode, ein Konstruktor, ein Funktionswert;
+    // eine eingebaute Methode nur mit einem Funktionswert als Argument): über einen anderen
+    // shared-Verweis auf dasselbe Objekt oder, bei einer erfassten Variablen, über ein anderes
+    // Lambda (sharedPlace); eine lokale Variable nur über ein Lambda unter den Argumenten, auch
+    // ein früheres. this und ein geliehenes Objekt sind während des Aufrufs gesperrt
+    i64 argLevel(Node argsNode, i64 i, bool runs) mut {
+        i64 r = laterArgLevel(argsNode, i);
+        if (r >= 2) {
+            return r;
+        }
+        ref Node a = argsNode.kids[i].kids[0];
+        bool calls = runs;
+        for (i64 j = 0; j < argsNode.kids.length && !calls; j++) {
+            i64 xt = typeOf(argsNode.kids[j].kids[0]);
+            calls = xt >= 0 && c.types.kind(c.types.core(xt)) == TK::Func;
+        }
+        if (calls && sharedPlace(a)) {
+            return 2;
+        }
+        for (i64 j = 0; j < i; j++) {
+            if (CGen::hasLambda(argsNode.kids[j])) {
+                return 2;
+            }
+        }
+        return r;
+    }
+
+    // Liest e einen string auf einem Platz, den anderer Code erreicht: unter einem shared- oder
+    // weak-Verweis auf dem Weg dorthin oder in einer erfassten Variablen (Zelle eines Lambdas)
+    bool sharedPlace(Node e) mut {
+        Node x = CGen::unparen(e);
+        string k = x.kind;
+        if (k == "cond" || k == "coalesce") {
+            i64 n = x.kids.length;
+            return sharedPlace(x.kids[n - 2]) || sharedPlace(x.kids[n - 1]);
+        }
+        if (k == "name") {
+            return lookup(x.text).startsWith("(*C->cells[");
+        }
+        if (k == "member" || k == "index") {
+            return sharedVia(x.kids[0]);
+        }
+        if (k == "call") {
+            // Map.at, Map.get, ref T einer Methode, toString an einem string: der Platz liegt
+            // unter dem Empfänger oder, ohne Empfänger, unter einem Argument
+            ref Node callee = x.kids[0];
+            if (callee.kind == "member") {
+                return sharedVia(callee.kids[0]);
+            }
+            for (Node a : x.kids[1].kids) {
+                if (sharedVia(a.kids[0])) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    bool sharedVia(Node o) mut {
+        i64 t = typeOf(o);
+        return (t >= 0 && (isSharedTy(t) || isWeakTy(t))) || sharedPlace(o);
+    }
+
+    static bool hasLambda(Node e) {
+        if (e.kind == "lambda") {
+            return true;
+        }
+        for (Node x : e.kids) {
+            if (CGen::hasLambda(x)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // from: Länge von heldLocks bei beginHold
     void endHold(string lab, i64 from) mut {
         if (lab == "") {
@@ -10587,7 +10665,7 @@ private:
                 f.binding = Program::indexOfInt(locked, i) >= 0;
                 v = eval(a);
                 f.binding = saved;
-                i64 later = strViewLevel(a) > 0 ? laterArgLevel(argsNode, i) : 0;
+                i64 later = strViewLevel(a) > 0 ? argLevel(argsNode, i, whole) : 0;
                 holdStr(v, a, later);
                 i64 st = storeOf(a);
                 if (st >= 0) {
@@ -11496,7 +11574,8 @@ private:
                 v = store(a);
             } else {
                 v = eval(a);
-                tempOf(v, a);
+                i64 later = strViewLevel(a) > 0 ? argLevel(argsNode, i, true) : 0;
+                holdStr(v, a, later);
                 i64 st = storeOf(a);
                 if (st >= 0) {
                     convertFrom(v, st, a);
