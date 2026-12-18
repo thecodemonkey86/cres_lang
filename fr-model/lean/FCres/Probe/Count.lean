@@ -213,6 +213,8 @@ theorem cnt_mono_Z {s : St} {Z Z' : Loc → Bool} (h : ∀ i, Z i = true → Z' 
 
 /-! ## Die Sätze -/
 
+variable [Bolt]
+
 def SpecDrop (n : Nat) : Prop :=
   ∀ s Z X v, Inv s Z (fun m => X m + one v m) → okV s v →
     (dropS n s v).Safe (fun s' => Inv s' Z X ∧ Post s Z s')

@@ -16,6 +16,9 @@ Loans selbst.
 
 namespace FCres
 
+set_option linter.unusedSectionVars false
+variable [Bolt]
+
 /-- Halter und Anker der Borrow-Variablen eines Rahmens. -/
 abbrev Ghost := Var → Option (Nat × Place)
 

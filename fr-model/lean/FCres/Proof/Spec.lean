@@ -20,6 +20,9 @@ geändert haben darf:
 
 namespace FCres
 
+set_option linter.unusedSectionVars false
+variable [Bolt]
+
 open LSet
 
 section

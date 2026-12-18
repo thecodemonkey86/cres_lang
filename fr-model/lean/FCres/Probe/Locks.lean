@@ -23,6 +23,8 @@ namespace FCres.Probe.Locks
 
 open FCres FCres.Probe.Count
 
+variable [Bolt]
+
 /-- `⚡` ist erlaubt (Probe (d)). -/
 def Out.SafeE {α} (Q : α → Prop) : Out α → Prop
   | .ok a => Q a

@@ -9,6 +9,9 @@ Verfügbarkeiten abschwächen; Schritte verketten und Zwischenwerte durch einen 
 
 namespace FCres
 
+set_option linter.unusedSectionVars false
+variable [Bolt]
+
 open LSet
 
 variable {P : Program} {Γ : Ctx} {L : Loans} {s : St} {E : Env} {G : Ghost}

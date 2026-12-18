@@ -10,6 +10,9 @@ den Aussagen für `n`. Ein freigegebener Baum ist abgetrennt: Außerhalb seines 
 
 namespace FCres
 
+set_option linter.unusedSectionVars false
+variable [Bolt]
+
 open LSet
 
 variable {P : Program}

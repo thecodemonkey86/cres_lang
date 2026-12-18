@@ -19,12 +19,14 @@ Auswertungsfunktionen. Daraus folgen für wohlgetypte Programme ohne `share`:
 
 namespace FCres
 
+set_option linter.unusedSectionVars false
+
 open LSet
 
 variable {P : Program}
 
 section
-variable (hWT : WellTyped P) (hNS : NoShare P)
+variable [Bolt] (hWT : WellTyped P) (hNS : NoShare P)
 include hWT
 
 theorem spec_s_succ {n : Nat} (ih : AllSpec P n) : SpecS P (n + 1) := by
@@ -59,27 +61,6 @@ theorem run_safe (n : Nat) : (run P n).Safe (fun _ => True) := by
   unfold run
   rw [Out.bind_def]
   exact Out.Safe.seqB h (fun _ _ => trivial)
-
-/-- **Satz 5.1** (Speichersicherheit) ohne `share`: kein Fehlerzustand. -/
-theorem no_stuck (n : Nat) (w : String) : run P n ≠ .stuck w := by
-  intro h
-  have := run_safe hWT hNS n
-  rw [h] at this; exact this
-
-/-- **Satz 5.3** (keine Laufzeitprüfung ohne `shared`): kein `⚡`. -/
-theorem no_bErr (n : Nat) : run P n ≠ .bErr := by
-  intro h
-  have := run_safe hWT hNS n
-  rw [h] at this; exact this
-
-/-- Die Auswertung liefert ein Ergebnis oder braucht mehr Brennstoff. -/
-theorem run_ok_or_oof (n : Nat) : (∃ s, run P n = .ok s) ∨ run P n = .oof := by
-  have := run_safe hWT hNS n
-  cases h : run P n with
-  | ok s => exact Or.inl ⟨s, rfl⟩
-  | oof => exact Or.inr rfl
-  | bErr => rw [h] at this; exact this.elim
-  | stuck w => rw [h] at this; exact this.elim
 
 /-- **Erhalt von I-1 bis I-4**: Jede Anweisung erhält die Invariante ihres Rahmens. -/
 theorem frame_preserved {n : Nat} {Γ Γ' : Ctx} {L : Loans} {st : Stmt} {s : St} {E : Env} {G : Ghost}
@@ -123,6 +104,36 @@ theorem borrow_alive {n : Nat} {Γ Γ' : Ctx} {L : Loans} {st : Stmt} {s : St} {
     obtain ⟨c, fs, k, hc⟩ := (hx.elim fun _ r => r.live_end)
     rw [h.unch x (St.cell_lt hc) (fun hm => hm.2 hfz), hc] at hd
     cases hd
+
+end
+
+section
+variable (hWT : WellTyped P) (hNS : NoShare P)
+include hWT hNS
+
+/-- **Satz 5.1** (Speichersicherheit) ohne `share`: kein Fehlerzustand. -/
+theorem no_stuck (n : Nat) (w : String) : run P n ≠ .stuck w := by
+  letI : Bolt := ⟨True⟩
+  intro h
+  have := run_safe hWT hNS n
+  rw [h] at this; exact this
+
+/-- **Satz 5.3** (keine Laufzeitprüfung ohne `shared`): kein `⚡`. -/
+theorem no_bErr (n : Nat) : run P n ≠ .bErr := by
+  letI : Bolt := ⟨False⟩
+  intro h
+  have := run_safe hWT hNS n
+  rw [h] at this; exact this
+
+/-- Die Auswertung liefert ein Ergebnis oder braucht mehr Brennstoff. -/
+theorem run_ok_or_oof (n : Nat) : (∃ s, run P n = .ok s) ∨ run P n = .oof := by
+  letI : Bolt := ⟨False⟩
+  have := run_safe hWT hNS n
+  cases h : run P n with
+  | ok s => exact Or.inl ⟨s, rfl⟩
+  | oof => exact Or.inr rfl
+  | bErr => rw [h] at this; exact this.elim
+  | stuck w => rw [h] at this; exact this.elim
 
 end
 

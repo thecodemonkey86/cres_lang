@@ -11,6 +11,9 @@ in einem Baum und der Zusammenhang mit `ziel(p)`.
 
 namespace FCres
 
+set_option linter.unusedSectionVars false
+variable [Bolt]
+
 open LSet
 
 /-- `F ∪ {l}` -/

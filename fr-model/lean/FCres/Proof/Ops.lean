@@ -10,6 +10,9 @@ abgetrennten Baum freigeben, Verfügbarkeiten abschwächen, Schritte verketten.
 
 namespace FCres
 
+set_option linter.unusedSectionVars false
+variable [Bolt]
+
 open LSet
 
 variable {P : Program}

@@ -19,6 +19,9 @@ Der Satz unten ist Satz 5.1 ohne die Voraussetzung `NoShare`; er ist nur angegeb
 
 namespace FCres
 
+set_option linter.unusedSectionVars false
+variable [Bolt]
+
 /-- **Satz 5.1** mit `shared` (Stufe C, offen). -/
 theorem safety_shared {P : Program} (hWT : WellTyped P) (n : Nat) (w : String) :
     run P n ≠ .stuck w := by

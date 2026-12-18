@@ -9,6 +9,9 @@ eines Aufrufs (`SpecA`), `return e` (`SpecRet`) und `SpecE` im Ganzen.
 
 namespace FCres
 
+set_option linter.unusedSectionVars false
+variable [Bolt]
+
 open LSet
 
 variable {P : Program} {Γ : Ctx} {L : Loans} {s : St} {E : Env} {G : Ghost}

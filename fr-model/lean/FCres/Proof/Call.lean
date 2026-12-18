@@ -10,6 +10,9 @@ danach getypte Bäume, getrennt voneinander und vom Ergebnis.
 
 namespace FCres
 
+set_option linter.unusedSectionVars false
+variable [Bolt]
+
 open LSet
 
 variable {P : Program} {Γ : Ctx} {L : Loans} {s : St} {E : Env} {G : Ghost}

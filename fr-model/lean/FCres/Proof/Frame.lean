@@ -19,6 +19,9 @@ Eine Auswertung ändert nur Objekte in den Ressourcen des Rahmens (`Res`) und ne
 
 namespace FCres
 
+set_option linter.unusedSectionVars false
+variable [Bolt]
+
 open LSet
 
 variable {P : Program}

@@ -11,6 +11,9 @@ Ziel (Lemma 5.4 für diesen Schritt).
 
 namespace FCres
 
+set_option linter.unusedSectionVars false
+variable [Bolt]
+
 open LSet
 
 variable {P : Program} {Γ : Ctx} {L : Loans} {s : St} {E : Env} {G : Ghost}

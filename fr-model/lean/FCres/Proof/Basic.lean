@@ -12,13 +12,21 @@ namespace FCres
 
 /-! ## Ausgänge -/
 
-/-- Ein Ausgang ist sicher, wenn er weder `stuck` noch `⚡` ist; ein Ergebnis erfüllt `Q`.
-Verbrauchter Treibstoff ist sicher. -/
-def Out.Safe {α} (Q : α → Prop) : Out α → Prop
+/-- Ob `⚡` als sicherer Ausgang zählt (M57): `allowed := True` für den allgemeinen Satz 5.1,
+`allowed := False` für Satz 5.3. Als Typklasse, damit die Aussagen ihn nicht ausschreiben. -/
+class Bolt where
+  allowed : Prop
+
+/-- Ein Ausgang ist sicher, wenn er nicht `stuck` ist und `⚡` nur, wo `Bolt.allowed` gilt; ein
+Ergebnis erfüllt `Q`. Verbrauchter Treibstoff ist sicher. -/
+def Out.Safe [Bolt] {α} (Q : α → Prop) : Out α → Prop
   | .ok a => Q a
-  | .bErr => False
+  | .bErr => Bolt.allowed
   | .stuck _ => False
   | .oof => True
+
+section
+variable [Bolt]
 
 theorem Out.bind_def {α β} (x : Out α) (f : α → Out β) : (x >>= f) = Out.bind x f := rfl
 
@@ -55,6 +63,8 @@ theorem Out.safe_oof {α} {Q : α → Prop} : (Out.oof : Out α).Safe Q := trivi
 theorem Out.bind_eq_ok {α β} {x : Out α} {f : α → Out β} {b : β} :
     (x >>= f) = .ok b ↔ ∃ a, x = .ok a ∧ f a = .ok b := by
   rw [Out.bind_def]; cases x <;> simp [Out.bind]
+
+end
 
 /-! ## Adressmengen -/
 

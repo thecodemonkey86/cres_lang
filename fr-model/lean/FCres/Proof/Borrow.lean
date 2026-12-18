@@ -9,6 +9,9 @@ des Blocks wieder; dazwischen gilt die Invariante im größeren Rahmen.
 
 namespace FCres
 
+set_option linter.unusedSectionVars false
+variable [Bolt]
+
 open LSet
 
 variable {P : Program} {Γ : Ctx} {L : Loans} {s : St} {E : Env} {G : Ghost}

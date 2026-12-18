@@ -10,6 +10,9 @@ laufen, die Felder hinter denen von `C` werden freigegeben, das Objekt stirbt, u
 
 namespace FCres
 
+set_option linter.unusedSectionVars false
+variable [Bolt]
+
 open LSet
 
 variable {P : Program} {Γ : Ctx} {L : Loans} {s : St} {E : Env} {G : Ghost}

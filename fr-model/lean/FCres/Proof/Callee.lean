@@ -11,6 +11,9 @@ paarweise unvergleichbar sind, wenn einer `mut` ist.
 
 namespace FCres
 
+set_option linter.unusedSectionVars false
+variable [Bolt]
+
 open LSet
 
 variable {P : Program} {Γ : Ctx} {L : Loans} {s : St} {E : Env} {G : Ghost}
