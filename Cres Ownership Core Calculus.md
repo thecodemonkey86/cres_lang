@@ -77,6 +77,28 @@ Corresponding to the surface: `ref C` is a parameter `Foo`, `mut C` a parameter 
 
 Assumptions: All variable names of a method body are different (otherwise renam). `D` is the base class, `Object` has no fields and methods. `felder(C)` and `methode(m, C)` provide the inherited and own fields or signature as in Featherweight Java. The class table is well-formed (F-15): class names are distinct, every base class is known, inheritance has no cycle, the names in `felder(C)` are distinct (an inherited field is not declared again), the method names of a class are distinct, and every class in a field or parameter type is known. R-5.22 reports violations.
 
+**Access paths of the surface language (M59).** A place `p` of the calculus is a variable with fields. The surface language writes longer places: an **access path** consists of a **root** and **steps** from the root to the place; a parenthesis is not a step (V-14.6). The place of the calculus on which a loan lies is the longest prefix made of a variable, fields, tuple elements and elements (all elements of a container are one place `p[]`); `as` and a range end it. What a step keeps of the write permission of the place below, whether a loan goes through it to the place below, and what the runtime locks at it (V-1, V-2) is given in the two tables. R-4.49, R-5.7, R-5.9, R-5.17, R-5.24, R-8.18 and R-8.19 refer here where they name forms of places.
+
+| Root | Write permission | Loan | Rules |
+|---|---|---|---|
+| variable, `this`, field of `this` without `this` | by the kind of the variable (own, `const`, borrow with `ro` or `mut`, loop variable) and the mode of the method | on the place of the calculus | R-5.9, R-5.13, R-5.17, R-8.18 |
+| static constant (`K::C`, `C` in the body) | none | bound for reading without a loan, also an element with an index | R-8.18, R-5.17/j (F-8) |
+| result `ref T` or `ref mut T` of a method | by `κ`: nothing below `ref T`, everything below `ref mut T` except the call itself as a target | on the receiver until the end of the statement, until the end of the block when bound | R-5.24 |
+| result of type `shared T` | everything as below a `shared` variable, except the call itself as a target | none: a place below it is not bound (R-5.24/m), except through `?.` or `as` (R-5.17/g, F-16) | R-5.24, V-2 |
+| other temporary (literal, value result) | the fields of an object in it; a path of elements only is no target and no `mut` argument | none: no place to bind | R-8.19/u, R-8.19/v, R-5.24/m |
+| choice `b ? x : y`, `x ?? y` | that of both sides | on both sides; as the start of a target for reading while the right-hand side runs | R-8.4, R-5.17 |
+
+| Step | Form | Write permission | Loan | Lock |
+|---|---|---|---|---|
+| field | `p.f` | as `p` | on `p.f`, thus on every prefix | if `p` has type `shared T`, the object of `p` |
+| tuple element | `p.i` | as `p`; below a `const` variable and below a temporary no target (part of the value) | on `p.$i` | as field |
+| element | `p[e]` | as `p`; the index is evaluated before the right-hand side | on `p[]` | as field |
+| range | `p[a..b]` | as `p` (loop and `mut` argument, R-8.19) | on the place where the path starts, for reading until the end of the statement, until the end of the block when bound | the `shared` root of the place below (locks for ranges) |
+| safe access | `p?.f`, `p?.i` | reading and reading bindings only: no target, no `mut` argument, no `ref mut`, no `replace` or `take` | when bound, on the place where the path starts until the end of the block | as field |
+| conversion | `(p as C)` | as `p` | `ref` binds the place below the `as`; a path behind it borrows the place where it starts | none of its own |
+
+A query on this form decides in the checkers (`AccessPath` in `crescc` and `cresc`) and in both runtimes of `crescc` (`PlaceRt`), where before functions of their own walked down the syntax tree for each form.
+
 ### 3.2 Auxiliary terms
 
 **environment.** `Γ` assigns each variable a type and a state: `Γ(x) = (τ, z)` with `τ` a memory or parameter type; and `z ∈ {●, ○}` (available, moved) For site checks only `●`.

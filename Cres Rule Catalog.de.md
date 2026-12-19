@@ -337,7 +337,7 @@ Entscheidung: §24f (F-13, 17.12.2026).
 
 ### 2.1 Orte und Schreibrechte
 
-Die Kombinationstests (`cres-compiler/combos.py`) erzeugen aus fünf Dimensionen kleine Fälle; jeder Fall ist eine Klasse mit einer statischen Methode `run()`. Die Kennung eines Falls ist `Wurzel/Zugriff/Operation/Element/Wirkung`.
+Die Kombinationstests (`cres-compiler/combos.py`) erzeugen aus fünf Dimensionen kleine Fälle; jeder Fall ist eine Klasse mit einer statischen Methode `run()`. Die Kennung eines Falls ist `Wurzel/Zugriff/Operation/Element/Wirkung`. Die Werte der Dimension Zugriff sind die Schritte eines Zugriffspfads (Kapitel 5, Abschnitt 3.1; seit M59 alle Schritte und die Auswahl).
 
 | Dimension | Wert | Bedeutung |
 |---|---|---|
@@ -366,6 +366,13 @@ Die Kombinationstests (`cres-compiler/combos.py`) erzeugen aus fünf Dimensionen
 | Zugriff | `paren` | geklammert `(R).0` |
 | Zugriff | `nested` | geschachtelt `R.0.0` |
 | Zugriff | `field` | Feld eines Objekts im Element `R.0.v` |
+| Zugriff | `safe` | Tupelelement über `?.` (`R?.0`, `R` nullbar; M59) |
+| Zugriff | `safefield` | Feld über `?.` (`R?.v`, `R` ein nullbares Objekt; M59) |
+| Zugriff | `as` | Feld hinter `as` (`(R as X)?.v`; M59) |
+| Zugriff | `index` | Element `R[0]` eines Vektors (M59) |
+| Zugriff | `range` | Element eines Bereichs `R[0..2][0]` (M59) |
+| Zugriff | `choice` | Tupelelement einer Auswahl `(c ? R : R).0` (M59) |
+| Zugriff | `shared` | Feld eines `shared`-Objekts im Element `R.0.v` (M59) |
 | Operation | `read` | lesen |
 | Operation | `assign` | `P = e;` |
 | Operation | `compound` | `P += e;` |
@@ -378,11 +385,17 @@ Die Kombinationstests (`cres-compiler/combos.py`) erzeugen aus fünf Dimensionen
 | Operation | `replace` | `replace(mut P, e)` |
 | Operation | `take` | `take(mut P)` |
 | Operation | `move` | Verschieben `Box o = P;` |
+| Operation | `bind_write` | `ref E b = P;`, danach wird die Wurzel neu belegt (M59) |
+| Operation | `loop` | Quelle einer Schleife `for (i64 x : P)` (M59) |
+| Operation | `loop_mut` | Quelle einer Schleife mit `mut` (`for (mut i64 x : mut P)`; M59) |
+| Operation | `range_bind` | Quelle eines gebundenen Bereichs `Slice<i64> s = P[0..1];` (M59) |
+| Operation | `range_mut` | Bereich als `mut`-Argument `incAll(mut P[0..2])` (M59) |
 | Element | `i64` | Grundtyp `i64` |
 | Element | `f64` | Grundtyp `f64` |
 | Element | `string` | `string` |
 | Element | `obj` | eigenes Objekt `Box` |
 | Element | `nobj` | nullbares Objekt `Box?` |
+| Element | `vec` | Vektor `i64[]` (Quelle einer Schleife oder eines Bereichs; M59) |
 | Wirkung | `none` | keine |
 | Wirkung | `index` | Index mit Wirkung `v[k++]` |
 | Wirkung | `rhs_same` | rechte Seite ändert denselben Ort (`P = P++ + 1;`, `P += P++;`) |
@@ -406,7 +419,7 @@ Die vollständige Tabelle aller zulässigen Fälle mit dem Urteil des Modells sc
 
 | Invariante | Inhalt | Prüfungen |
 |---|---|---|
-| INV-1 | Ein lesender Borrow erzeugt kein Schreibrecht: Unter einem Parameter ohne `mut`, einer `ref`-Bindung, einer Schleifenvariable ohne `mut`, `this` in einer Methode ohne `mut` und einem Ergebnis `ref T` ist kein Ort schreibbar, auch nicht über Elemente und Felder. Gestützt durch R-5.13/b, R-5.13/c, R-5.24/d, R-4.49/e, R-4.49/i, R-8.19/l, R-8.19/y, R-8.19/ab; Ausnahme nur `shared`-Verweise auf dem Pfad (R-5.24/f, V-8), die in den Kombinationen nicht vorkommen. | `combos.py`, `fr-model/places/test_model.py`, `crescc test`, `cresc test` |
+| INV-1 | Ein lesender Borrow erzeugt kein Schreibrecht: Unter einem Parameter ohne `mut`, einer `ref`-Bindung, einer Schleifenvariable ohne `mut`, `this` in einer Methode ohne `mut` und einem Ergebnis `ref T` ist kein Ort schreibbar, auch nicht über Elemente und Felder. Gestützt durch R-5.13/b, R-5.13/c, R-5.24/d, R-4.49/e, R-4.49/i, R-8.19/l, R-8.19/y, R-8.19/ab; Ausnahme nur `shared`-Verweise auf dem Pfad (R-5.24/f, V-8), in den Kombinationen seit M59 als Zugriff `shared`. | `combos.py`, `fr-model/places/test_model.py`, `crescc test`, `cresc test` |
 | INV-2 | Ein Zugriff (Tupelelement, Feld) erweitert die Rechte seines Ursprungs nicht: Was über `R.0`, `R.0.0` oder `R.0.v` erlaubt ist, verlangt ein Schreibrecht an `R` oder ein Objekt in einem Zwischenwert. Gestützt durch R-4.49/e, R-4.49/k, R-8.18/e und R-8.19/w (seit der Entscheidung zu F-1). | `combos.py`, `fr-model/places/test_model.py` |
 | INV-3 | Ein Zwischenwert (Literal, Aufruf mit Wertergebnis) und seine Elemente sind kein schreibbarer Ort: kein Ziel, kein `mut`-Argument, keine Bindung; nur ein Objekt darin ist ein Ort. Gestützt durch R-8.19/u, R-8.19/v, R-8.19/w, R-4.49/w, R-5.24/l, R-5.24/m. | `combos.py`, `fr-model/places/test_model.py`, `crescc test`, `cresc test` |
 | INV-4 | Ein unzulässiges Schreiben wird beim Übersetzen abgelehnt, mit einem Fehler in der Zeile der Operation; zur Laufzeit wird nur über `shared`-Wurzeln geprüft (V-1, Satz 5.3). Gestützt durch R-8.1 und Satz 5.1 bis 5.3. | `combos.py`, `fuzz_mut.py`, `crescc test`, `cresc test` |
@@ -418,7 +431,7 @@ Die vollständige Tabelle aller zulässigen Fälle mit dem Urteil des Modells sc
 
 ## 4. Fragen an die Spezifikation
 
-F-1 bis F-13 sind am 17.12.2026 entschieden (Entwurfsentscheidungen §24f), F-14 und F-15 am 18.12.2026 (§24g); die Kapitel sind angepasst.
+F-1 bis F-13 sind am 17.12.2026 entschieden (Entwurfsentscheidungen §24f), F-14 und F-15 am 18.12.2026 (§24g); die Kapitel sind angepasst. F-16 ist offen.
 
 | Frage | Fall/Aussage | Klasse | Frage | Vorschlag | Entscheidung |
 |---|---|---|---|---|---|
@@ -437,3 +450,4 @@ F-1 bis F-13 sind am 17.12.2026 entschieden (Entwurfsentscheidungen §24f), F-14
 | F-13 | R-8.27, R-5.3; beim Durchsehen der Mutanten von `consume` | nicht festgelegt | Gelten die Regeln für Besitz und Leihen in unerreichbarem Code? `ref Box r = a; return 1; Box b = r;` meldet in beiden Prüfern nur die Warnung R-8.27; die Flussanalyse prüft unerreichbare Anweisungen nicht auf Besitz, wohl aber auf Typen. R-8.27 sagt nur, dass das Programm übersetzt wird. | Festhalten, dass unerreichbarer Code nur auf Typen geprüft wird (dann ein angenommener Test mit `WARNUNG`), oder dass alle Regeln gelten. | Nur Namen und Typen werden geprüft (R-8.27/b). |
 | F-14 | R-5.25, E-Zerlegen, I-1; gefunden beim Beweis von Satz 5.1 in Lean (M56) | widersprüchlich | R-5.25 erlaubt das Zerlegen von `y : own C`, wenn `C` und seine Basisklassen keinen Destruktor haben. Hält `y` ein Objekt einer Unterklasse, verliert E-Zerlegen deren Felder, und ihr Destruktor läuft nie; Satz 5.1 (I-1) gilt dann nicht. | Freigabe bis `C`: erst die Destruktoren der Unterklassen, dann deren Felder rückwärts; oder Zerlegen nur ohne Unterklassen von `C`. | Freigabe bis `C` (E-Zerlegen, V-15, Test `l85`; 18.12.2026). |
 | F-15 | R-5.22, Kalkül Abschnitt 3.1; gefunden beim Beweis von Satz 5.1 in Lean (M56) | nicht festgelegt | Abschnitt 3.1 setzt eine wohlgeformte Klassentabelle stillschweigend voraus. Welche Bedingungen gehören dazu (Zyklen, unbekannte Basisklassen, geerbte Felder erneut deklariert, unbekannte Klassen in Typen)? | Die Bedingungen ausdrücklich nennen und unter R-5.22 melden. | Wie vorgeschlagen (Kalkül 3.1, Tests `n26` bis `n29`; 18.12.2026). |
+| F-16 | R-5.24/m, R-5.17/g, R-5.17/k; Tests `l34` und `n131`; aufgefallen beim Planen von M59 | nicht einheitlich festgelegt | Eine lesende `ref`-Bindung eines Orts unter einem Ergebnis vom Typ `shared T` ist mit `?.` oder `as` auf dem Pfad erlaubt (R-5.17/g, `l34`, `l113`) und ohne sie ein Fehler (R-5.24/m, `n131`), obwohl die Laufzeit in beiden Fällen den letzten `shared`-Verweis bis zum Blockende hält und sperrt. Soll die Bindung ohne `?.` ebenfalls erlaubt sein, oder die mit `?.` ebenfalls verboten? | Beide erlauben (R-5.24/m nennt dann nur andere Zwischenwerte); die Laufzeit tut es schon. Oder beide verbieten, dann ist `l34` abgelehnt. | Offen. M59 ändert die Sprache nicht (Zielmodus ohne Rückfrage); bis zur Entscheidung gilt die heutige Fassung. |

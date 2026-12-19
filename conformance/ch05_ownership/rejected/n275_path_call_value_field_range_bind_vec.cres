@@ -1,0 +1,56 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.17
+// Aussage: R-4.51/l, R-4.51/f, R-4.51/k
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (P: ein Bereich eines Zwischenwerts wird nicht gebunden).
+// Erzeugt von cres-compiler/combos.py (M55), Fall call_value/field/range_bind/vec/none.
+using cres.collections.Map;
+
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    void bump() mut { n++; }
+}
+
+class HI { public: i64 v; constructor(i64 v) { this.v = v; } }
+class HF { public: f64 v; constructor(f64 v) { this.v = v; } }
+class HS { public: string v; constructor(string v) { this.v = v; } }
+class HB { public: Box v; constructor(own Box v) { this.v = v; } }
+class HN { public: Box? v; constructor(own Box? v) { this.v = v; } }
+class HV { public: i64[] v; constructor(own i64[] v) { this.v = v; } }
+
+class XA { public: constructor() { } }
+class XI : XA { public: i64 v; constructor(i64 v) { this.v = v; } }
+class XF : XA { public: f64 v; constructor(f64 v) { this.v = v; } }
+class XS : XA { public: string v; constructor(string v) { this.v = v; } }
+class XB : XA { public: Box v; constructor(own Box v) { this.v = v; } }
+class XN : XA { public: Box? v; constructor(own Box? v) { this.v = v; } }
+
+class U {
+public:
+    static void incI(mut i64 a) { a += 100; }
+    static void incF(mut f64 a) { a += 1.0; }
+    static void incS(mut string a) { a += "!"; }
+    static void incB(mut Box b) { b.n += 100; }
+    static void incN(mut Box? b) { if (b != null) { b.n += 100; } }
+    static void incAll(mut Slice<i64> s) { for (mut i64 x : mut s) { x += 100; } }
+    static bool yes() { return true; }
+}
+
+
+class c_call_value_field_range_bind_vec_none {
+public:
+    (HV, i64) t = (new HV([10, 11]), 20);
+    i64 u = 20;
+    (HV, i64) get() { return (new HV([10, 11]), 20); }
+    static void run() {
+        c_call_value_field_range_bind_vec_none h = new c_call_value_field_range_bind_vec_none();
+        {
+            Slice<i64> sl = h.get().0.v[0..1]; // FEHLER
+            print("c_call_value_field_range_bind_vec_none r " + sl[0].toString());
+        }
+        print("c_call_value_field_range_bind_vec_none a " + (h.t.0.v)[0].toString());
+    }
+}
+
+i32 main(string[] args) { return 0; }

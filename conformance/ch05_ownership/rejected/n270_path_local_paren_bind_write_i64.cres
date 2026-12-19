@@ -1,0 +1,57 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.17, R-5.24, R-5.10, R-5.9, R-5.13, R-5.12
+// Aussage: R-4.49/f, R-5.12/a, R-4.49/b, R-4.49/e, R-5.17/d, R-5.17/c, R-5.17/f, R-5.17/e, R-4.49/o
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eigene lokale Variable: besitzt ihren Wert und ist schreibbar; die Bindung leiht den Ort, an dem der Pfad beginnt, bis zum Blockende; die Zuweisung an die Wurzel widerspricht der Leihe).
+// Erzeugt von cres-compiler/combos.py (M55), Fall local/paren/bind_write/i64/none.
+using cres.collections.Map;
+
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    void bump() mut { n++; }
+}
+
+class HI { public: i64 v; constructor(i64 v) { this.v = v; } }
+class HF { public: f64 v; constructor(f64 v) { this.v = v; } }
+class HS { public: string v; constructor(string v) { this.v = v; } }
+class HB { public: Box v; constructor(own Box v) { this.v = v; } }
+class HN { public: Box? v; constructor(own Box? v) { this.v = v; } }
+class HV { public: i64[] v; constructor(own i64[] v) { this.v = v; } }
+
+class XA { public: constructor() { } }
+class XI : XA { public: i64 v; constructor(i64 v) { this.v = v; } }
+class XF : XA { public: f64 v; constructor(f64 v) { this.v = v; } }
+class XS : XA { public: string v; constructor(string v) { this.v = v; } }
+class XB : XA { public: Box v; constructor(own Box v) { this.v = v; } }
+class XN : XA { public: Box? v; constructor(own Box? v) { this.v = v; } }
+
+class U {
+public:
+    static void incI(mut i64 a) { a += 100; }
+    static void incF(mut f64 a) { a += 1.0; }
+    static void incS(mut string a) { a += "!"; }
+    static void incB(mut Box b) { b.n += 100; }
+    static void incN(mut Box? b) { if (b != null) { b.n += 100; } }
+    static void incAll(mut Slice<i64> s) { for (mut i64 x : mut s) { x += 100; } }
+    static bool yes() { return true; }
+}
+
+
+class c_local_paren_bind_write_i64_none {
+public:
+    (i64, i64) t = (10, 20);
+    i64 u = 20;
+    static void run() {
+        (i64, i64) t = (10, 20);
+        i64 u = 20;
+        {
+            ref i64 b = (t).0;
+            t = (11, 21); // FEHLER
+            print("c_local_paren_bind_write_i64_none r " + (b).toString());
+        }
+        print("c_local_paren_bind_write_i64_none a " + ((t).0).toString());
+    }
+}
+
+i32 main(string[] args) { return 0; }

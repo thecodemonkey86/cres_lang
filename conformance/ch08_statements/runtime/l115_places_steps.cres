@@ -1,0 +1,612 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-4.49, R-5.12, R-8.19, R-8.23, R-4.51, R-5.24, R-8.20, R-8.8, R-8.4, R-5.7, R-5.10, R-5.17
+// Aussage: R-4.49/f, R-5.12/a, R-8.19/b, R-8.23/a, R-8.23/b, R-8.23/c, R-4.51/f, R-4.51/k, R-8.19/r, R-5.24/o, R-8.19/q, R-4.51/i, R-4.49/c, R-4.49/d, R-4.49/g, R-4.49/l, R-8.20/a, R-8.8/a, R-8.4/b, R-8.4/c, R-8.4/i, R-5.7/a, R-5.7/e, R-5.10/b, R-4.49/h, R-5.7/d, R-5.24/e, R-8.19/u, R-4.49/b, R-4.49/e, R-5.24/t, R-5.17/g, R-5.17/d, R-5.17/e
+// Erwartet: Ausgabe "c_local_index_loop_vec_none l 10\nc_local_index_loop_vec_none l 11\nc_local_index_loop_vec_none a 10\nc_local_index_loop_mut_vec_none a 110\nc_local_index_range_bind_vec_none r 10\nc_local_index_range_bind_vec_none a 10\nc_local_index_range_mut_vec_none a 110\nc_local_range_read_i64_none r 10\nc_local_range_read_i64_none a 10\nc_local_range_assign_i64_none a 7\nc_local_range_compound_i64_none a 15\nc_local_range_incdec_i64_none a 11\nc_local_range_mut_arg_i64_none a 110\nc_local_range_tuple_target_i64_none w 8\nc_local_range_tuple_target_i64_none a 7\nc_local_range_replace_i64_none o 10\nc_local_range_replace_i64_none a 7\nc_local_range_mut_method_obj_none a 11\nc_local_range_take_nobj_none o 10\nc_local_range_take_nobj_none a -1\nc_local_range_loop_vec_none l 10\nc_local_range_loop_vec_none l 11\nc_local_range_loop_vec_none a 10\nc_local_range_loop_mut_vec_none a 110\nc_local_range_range_bind_vec_none r 10\nc_local_range_range_bind_vec_none a 10\nc_local_range_range_mut_vec_none a 110\nc_local_choice_read_i64_none r 10\nc_local_choice_read_i64_none a 10\nc_local_choice_mut_method_obj_none a 11\nc_local_choice_loop_vec_none l 10\nc_local_choice_loop_vec_none l 11\nc_local_choice_loop_vec_none a 10\nc_local_choice_loop_mut_vec_none a 110\nc_local_choice_range_bind_vec_none r 10\nc_local_choice_range_bind_vec_none a 10\nc_local_shared_read_i64_none r 10\nc_local_shared_read_i64_none a 10\nc_local_shared_assign_i64_none a 7\nc_local_shared_compound_i64_none a 15\nc_local_shared_incdec_i64_none a 11\nc_local_shared_mut_arg_i64_none a 110\nc_local_shared_ref_bind_i64_none r 10\nc_local_shared_ref_bind_i64_none a 10\nc_local_shared_refmut_bind_i64_none a 7\nc_local_shared_tuple_target_i64_none w 8\nc_local_shared_tuple_target_i64_none a 7\nc_local_shared_replace_i64_none o 10\nc_local_shared_replace_i64_none a 7\nc_local_shared_mut_method_obj_none a 11\nc_local_shared_take_nobj_none o 10\nc_local_shared_take_nobj_none a -1\nc_local_shared_loop_vec_none l 10\nc_local_shared_loop_vec_none l 11\nc_local_shared_loop_vec_none a 10\nc_local_shared_loop_mut_vec_none a 110\nc_local_shared_range_bind_vec_none r 10\nc_local_shared_range_bind_vec_none a 10\nc_local_shared_range_mut_vec_none a 110"; Exit-Code 0
+// Erzeugt von cres-compiler/combos.py (M55): Fälle local/index/loop/vec/none, local/index/loop_mut/vec/none, local/index/range_bind/vec/none, local/index/range_mut/vec/none, local/range/read/i64/none, local/range/assign/i64/none, local/range/compound/i64/none, local/range/incdec/i64/none, local/range/mut_arg/i64/none, local/range/tuple_target/i64/none, local/range/replace/i64/none, local/range/mut_method/obj/none, local/range/take/nobj/none, local/range/loop/vec/none, local/range/loop_mut/vec/none, local/range/range_bind/vec/none, local/range/range_mut/vec/none, local/choice/read/i64/none, local/choice/mut_method/obj/none, local/choice/loop/vec/none, local/choice/loop_mut/vec/none, local/choice/range_bind/vec/none, local/shared/read/i64/none, local/shared/assign/i64/none, local/shared/compound/i64/none, local/shared/incdec/i64/none, local/shared/mut_arg/i64/none, local/shared/ref_bind/i64/none, local/shared/refmut_bind/i64/none, local/shared/tuple_target/i64/none, local/shared/replace/i64/none, local/shared/mut_method/obj/none, local/shared/take/nobj/none, local/shared/loop/vec/none, local/shared/loop_mut/vec/none, local/shared/range_bind/vec/none, local/shared/range_mut/vec/none.
+using cres.collections.Map;
+
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    void bump() mut { n++; }
+}
+
+class HI { public: i64 v; constructor(i64 v) { this.v = v; } }
+class HF { public: f64 v; constructor(f64 v) { this.v = v; } }
+class HS { public: string v; constructor(string v) { this.v = v; } }
+class HB { public: Box v; constructor(own Box v) { this.v = v; } }
+class HN { public: Box? v; constructor(own Box? v) { this.v = v; } }
+class HV { public: i64[] v; constructor(own i64[] v) { this.v = v; } }
+
+class XA { public: constructor() { } }
+class XI : XA { public: i64 v; constructor(i64 v) { this.v = v; } }
+class XF : XA { public: f64 v; constructor(f64 v) { this.v = v; } }
+class XS : XA { public: string v; constructor(string v) { this.v = v; } }
+class XB : XA { public: Box v; constructor(own Box v) { this.v = v; } }
+class XN : XA { public: Box? v; constructor(own Box? v) { this.v = v; } }
+
+class U {
+public:
+    static void incI(mut i64 a) { a += 100; }
+    static void incF(mut f64 a) { a += 1.0; }
+    static void incS(mut string a) { a += "!"; }
+    static void incB(mut Box b) { b.n += 100; }
+    static void incN(mut Box? b) { if (b != null) { b.n += 100; } }
+    static void incAll(mut Slice<i64> s) { for (mut i64 x : mut s) { x += 100; } }
+    static bool yes() { return true; }
+}
+
+
+class c_local_index_loop_vec_none {
+public:
+    i64[][] t = [[10, 11], [12, 13]];
+    i64 u = 20;
+    static void run() {
+        i64[][] t = [[10, 11], [12, 13]];
+        i64 u = 20;
+        {
+            for (i64 q : t[0]) { print("c_local_index_loop_vec_none l " + q.toString()); }
+        }
+        print("c_local_index_loop_vec_none a " + (t[0])[0].toString());
+    }
+}
+
+class c_local_index_loop_mut_vec_none {
+public:
+    i64[][] t = [[10, 11], [12, 13]];
+    i64 u = 20;
+    static void run() {
+        i64[][] t = [[10, 11], [12, 13]];
+        i64 u = 20;
+        {
+            for (mut i64 q : mut t[0]) { q += 100; }
+        }
+        print("c_local_index_loop_mut_vec_none a " + (t[0])[0].toString());
+    }
+}
+
+class c_local_index_range_bind_vec_none {
+public:
+    i64[][] t = [[10, 11], [12, 13]];
+    i64 u = 20;
+    static void run() {
+        i64[][] t = [[10, 11], [12, 13]];
+        i64 u = 20;
+        {
+            Slice<i64> sl = t[0][0..1];
+            print("c_local_index_range_bind_vec_none r " + sl[0].toString());
+        }
+        print("c_local_index_range_bind_vec_none a " + (t[0])[0].toString());
+    }
+}
+
+class c_local_index_range_mut_vec_none {
+public:
+    i64[][] t = [[10, 11], [12, 13]];
+    i64 u = 20;
+    static void run() {
+        i64[][] t = [[10, 11], [12, 13]];
+        i64 u = 20;
+        {
+            U::incAll(mut t[0][0..2]);
+        }
+        print("c_local_index_range_mut_vec_none a " + (t[0])[0].toString());
+    }
+}
+
+class c_local_range_read_i64_none {
+public:
+    i64[] t = [10, 11];
+    i64 u = 20;
+    static void run() {
+        i64[] t = [10, 11];
+        i64 u = 20;
+        {
+            print("c_local_range_read_i64_none r " + (t[0..2][0]).toString());
+        }
+        print("c_local_range_read_i64_none a " + (t[0..2][0]).toString());
+    }
+}
+
+class c_local_range_assign_i64_none {
+public:
+    i64[] t = [10, 11];
+    i64 u = 20;
+    static void run() {
+        i64[] t = [10, 11];
+        i64 u = 20;
+        {
+            t[0..2][0] = 7;
+        }
+        print("c_local_range_assign_i64_none a " + (t[0..2][0]).toString());
+    }
+}
+
+class c_local_range_compound_i64_none {
+public:
+    i64[] t = [10, 11];
+    i64 u = 20;
+    static void run() {
+        i64[] t = [10, 11];
+        i64 u = 20;
+        {
+            t[0..2][0] += 5;
+        }
+        print("c_local_range_compound_i64_none a " + (t[0..2][0]).toString());
+    }
+}
+
+class c_local_range_incdec_i64_none {
+public:
+    i64[] t = [10, 11];
+    i64 u = 20;
+    static void run() {
+        i64[] t = [10, 11];
+        i64 u = 20;
+        {
+            t[0..2][0]++;
+        }
+        print("c_local_range_incdec_i64_none a " + (t[0..2][0]).toString());
+    }
+}
+
+class c_local_range_mut_arg_i64_none {
+public:
+    i64[] t = [10, 11];
+    i64 u = 20;
+    static void run() {
+        i64[] t = [10, 11];
+        i64 u = 20;
+        {
+            U::incI(mut t[0..2][0]);
+        }
+        print("c_local_range_mut_arg_i64_none a " + (t[0..2][0]).toString());
+    }
+}
+
+class c_local_range_tuple_target_i64_none {
+public:
+    i64[] t = [10, 11];
+    i64 u = 20;
+    static void run() {
+        i64[] t = [10, 11];
+        i64 u = 20;
+        {
+            i64 w = 11;
+            (t[0..2][0], w) = (7, 8);
+            print("c_local_range_tuple_target_i64_none w " + (w).toString());
+        }
+        print("c_local_range_tuple_target_i64_none a " + (t[0..2][0]).toString());
+    }
+}
+
+class c_local_range_replace_i64_none {
+public:
+    i64[] t = [10, 11];
+    i64 u = 20;
+    static void run() {
+        i64[] t = [10, 11];
+        i64 u = 20;
+        {
+            i64 old = replace(mut t[0..2][0], 7);
+            print("c_local_range_replace_i64_none o " + (old).toString());
+        }
+        print("c_local_range_replace_i64_none a " + (t[0..2][0]).toString());
+    }
+}
+
+class c_local_range_mut_method_obj_none {
+public:
+    Box[] t = [new Box(10), new Box(11)];
+    i64 u = 20;
+    static void run() {
+        Box[] t = [new Box(10), new Box(11)];
+        i64 u = 20;
+        {
+            t[0..2][0].bump();
+        }
+        print("c_local_range_mut_method_obj_none a " + (t[0..2][0]).n.toString());
+    }
+}
+
+class c_local_range_take_nobj_none {
+public:
+    Box?[] t = [new Box(10), new Box(11)];
+    i64 u = 20;
+    static void run() {
+        Box?[] t = [new Box(10), new Box(11)];
+        i64 u = 20;
+        {
+            Box? old = take(mut t[0..2][0]);
+            print("c_local_range_take_nobj_none o " + ((old)?.n ?? -1).toString());
+        }
+        print("c_local_range_take_nobj_none a " + ((t[0..2][0])?.n ?? -1).toString());
+    }
+}
+
+class c_local_range_loop_vec_none {
+public:
+    i64[][] t = [[10, 11], [12, 13]];
+    i64 u = 20;
+    static void run() {
+        i64[][] t = [[10, 11], [12, 13]];
+        i64 u = 20;
+        {
+            for (i64 q : t[0..2][0]) { print("c_local_range_loop_vec_none l " + q.toString()); }
+        }
+        print("c_local_range_loop_vec_none a " + (t[0..2][0])[0].toString());
+    }
+}
+
+class c_local_range_loop_mut_vec_none {
+public:
+    i64[][] t = [[10, 11], [12, 13]];
+    i64 u = 20;
+    static void run() {
+        i64[][] t = [[10, 11], [12, 13]];
+        i64 u = 20;
+        {
+            for (mut i64 q : mut t[0..2][0]) { q += 100; }
+        }
+        print("c_local_range_loop_mut_vec_none a " + (t[0..2][0])[0].toString());
+    }
+}
+
+class c_local_range_range_bind_vec_none {
+public:
+    i64[][] t = [[10, 11], [12, 13]];
+    i64 u = 20;
+    static void run() {
+        i64[][] t = [[10, 11], [12, 13]];
+        i64 u = 20;
+        {
+            Slice<i64> sl = t[0..2][0][0..1];
+            print("c_local_range_range_bind_vec_none r " + sl[0].toString());
+        }
+        print("c_local_range_range_bind_vec_none a " + (t[0..2][0])[0].toString());
+    }
+}
+
+class c_local_range_range_mut_vec_none {
+public:
+    i64[][] t = [[10, 11], [12, 13]];
+    i64 u = 20;
+    static void run() {
+        i64[][] t = [[10, 11], [12, 13]];
+        i64 u = 20;
+        {
+            U::incAll(mut t[0..2][0][0..2]);
+        }
+        print("c_local_range_range_mut_vec_none a " + (t[0..2][0])[0].toString());
+    }
+}
+
+class c_local_choice_read_i64_none {
+public:
+    (i64, i64) t = (10, 20);
+    i64 u = 20;
+    static void run() {
+        (i64, i64) t = (10, 20);
+        i64 u = 20;
+        {
+            print("c_local_choice_read_i64_none r " + ((U::yes() ? t : t).0).toString());
+        }
+        print("c_local_choice_read_i64_none a " + ((U::yes() ? t : t).0).toString());
+    }
+}
+
+class c_local_choice_mut_method_obj_none {
+public:
+    (Box, i64) t = (new Box(10), 20);
+    i64 u = 20;
+    static void run() {
+        (Box, i64) t = (new Box(10), 20);
+        i64 u = 20;
+        {
+            (U::yes() ? t : t).0.bump();
+        }
+        print("c_local_choice_mut_method_obj_none a " + ((U::yes() ? t : t).0).n.toString());
+    }
+}
+
+class c_local_choice_loop_vec_none {
+public:
+    (i64[], i64) t = ([10, 11], 20);
+    i64 u = 20;
+    static void run() {
+        (i64[], i64) t = ([10, 11], 20);
+        i64 u = 20;
+        {
+            for (i64 q : (U::yes() ? t : t).0) { print("c_local_choice_loop_vec_none l " + q.toString()); }
+        }
+        print("c_local_choice_loop_vec_none a " + ((U::yes() ? t : t).0)[0].toString());
+    }
+}
+
+class c_local_choice_loop_mut_vec_none {
+public:
+    (i64[], i64) t = ([10, 11], 20);
+    i64 u = 20;
+    static void run() {
+        (i64[], i64) t = ([10, 11], 20);
+        i64 u = 20;
+        {
+            for (mut i64 q : mut (U::yes() ? t : t).0) { q += 100; }
+        }
+        print("c_local_choice_loop_mut_vec_none a " + ((U::yes() ? t : t).0)[0].toString());
+    }
+}
+
+class c_local_choice_range_bind_vec_none {
+public:
+    (i64[], i64) t = ([10, 11], 20);
+    i64 u = 20;
+    static void run() {
+        (i64[], i64) t = ([10, 11], 20);
+        i64 u = 20;
+        {
+            Slice<i64> sl = (U::yes() ? t : t).0[0..1];
+            print("c_local_choice_range_bind_vec_none r " + sl[0].toString());
+        }
+        print("c_local_choice_range_bind_vec_none a " + ((U::yes() ? t : t).0)[0].toString());
+    }
+}
+
+class c_local_shared_read_i64_none {
+public:
+    (shared HI, i64) t = (new HI(10), 20);
+    i64 u = 20;
+    static void run() {
+        (shared HI, i64) t = (new HI(10), 20);
+        i64 u = 20;
+        {
+            print("c_local_shared_read_i64_none r " + (t.0.v).toString());
+        }
+        print("c_local_shared_read_i64_none a " + (t.0.v).toString());
+    }
+}
+
+class c_local_shared_assign_i64_none {
+public:
+    (shared HI, i64) t = (new HI(10), 20);
+    i64 u = 20;
+    static void run() {
+        (shared HI, i64) t = (new HI(10), 20);
+        i64 u = 20;
+        {
+            t.0.v = 7;
+        }
+        print("c_local_shared_assign_i64_none a " + (t.0.v).toString());
+    }
+}
+
+class c_local_shared_compound_i64_none {
+public:
+    (shared HI, i64) t = (new HI(10), 20);
+    i64 u = 20;
+    static void run() {
+        (shared HI, i64) t = (new HI(10), 20);
+        i64 u = 20;
+        {
+            t.0.v += 5;
+        }
+        print("c_local_shared_compound_i64_none a " + (t.0.v).toString());
+    }
+}
+
+class c_local_shared_incdec_i64_none {
+public:
+    (shared HI, i64) t = (new HI(10), 20);
+    i64 u = 20;
+    static void run() {
+        (shared HI, i64) t = (new HI(10), 20);
+        i64 u = 20;
+        {
+            t.0.v++;
+        }
+        print("c_local_shared_incdec_i64_none a " + (t.0.v).toString());
+    }
+}
+
+class c_local_shared_mut_arg_i64_none {
+public:
+    (shared HI, i64) t = (new HI(10), 20);
+    i64 u = 20;
+    static void run() {
+        (shared HI, i64) t = (new HI(10), 20);
+        i64 u = 20;
+        {
+            U::incI(mut t.0.v);
+        }
+        print("c_local_shared_mut_arg_i64_none a " + (t.0.v).toString());
+    }
+}
+
+class c_local_shared_ref_bind_i64_none {
+public:
+    (shared HI, i64) t = (new HI(10), 20);
+    i64 u = 20;
+    static void run() {
+        (shared HI, i64) t = (new HI(10), 20);
+        i64 u = 20;
+        {
+            ref i64 b = t.0.v;
+            print("c_local_shared_ref_bind_i64_none r " + (b).toString());
+        }
+        print("c_local_shared_ref_bind_i64_none a " + (t.0.v).toString());
+    }
+}
+
+class c_local_shared_refmut_bind_i64_none {
+public:
+    (shared HI, i64) t = (new HI(10), 20);
+    i64 u = 20;
+    static void run() {
+        (shared HI, i64) t = (new HI(10), 20);
+        i64 u = 20;
+        {
+            ref mut i64 b = mut t.0.v;
+            b = 7;
+        }
+        print("c_local_shared_refmut_bind_i64_none a " + (t.0.v).toString());
+    }
+}
+
+class c_local_shared_tuple_target_i64_none {
+public:
+    (shared HI, i64) t = (new HI(10), 20);
+    i64 u = 20;
+    static void run() {
+        (shared HI, i64) t = (new HI(10), 20);
+        i64 u = 20;
+        {
+            i64 w = 11;
+            (t.0.v, w) = (7, 8);
+            print("c_local_shared_tuple_target_i64_none w " + (w).toString());
+        }
+        print("c_local_shared_tuple_target_i64_none a " + (t.0.v).toString());
+    }
+}
+
+class c_local_shared_replace_i64_none {
+public:
+    (shared HI, i64) t = (new HI(10), 20);
+    i64 u = 20;
+    static void run() {
+        (shared HI, i64) t = (new HI(10), 20);
+        i64 u = 20;
+        {
+            i64 old = replace(mut t.0.v, 7);
+            print("c_local_shared_replace_i64_none o " + (old).toString());
+        }
+        print("c_local_shared_replace_i64_none a " + (t.0.v).toString());
+    }
+}
+
+class c_local_shared_mut_method_obj_none {
+public:
+    (shared HB, i64) t = (new HB(new Box(10)), 20);
+    i64 u = 20;
+    static void run() {
+        (shared HB, i64) t = (new HB(new Box(10)), 20);
+        i64 u = 20;
+        {
+            t.0.v.bump();
+        }
+        print("c_local_shared_mut_method_obj_none a " + (t.0.v).n.toString());
+    }
+}
+
+class c_local_shared_take_nobj_none {
+public:
+    (shared HN, i64) t = (new HN(new Box(10)), 20);
+    i64 u = 20;
+    static void run() {
+        (shared HN, i64) t = (new HN(new Box(10)), 20);
+        i64 u = 20;
+        {
+            Box? old = take(mut t.0.v);
+            print("c_local_shared_take_nobj_none o " + ((old)?.n ?? -1).toString());
+        }
+        print("c_local_shared_take_nobj_none a " + ((t.0.v)?.n ?? -1).toString());
+    }
+}
+
+class c_local_shared_loop_vec_none {
+public:
+    (shared HV, i64) t = (new HV([10, 11]), 20);
+    i64 u = 20;
+    static void run() {
+        (shared HV, i64) t = (new HV([10, 11]), 20);
+        i64 u = 20;
+        {
+            for (i64 q : t.0.v) { print("c_local_shared_loop_vec_none l " + q.toString()); }
+        }
+        print("c_local_shared_loop_vec_none a " + (t.0.v)[0].toString());
+    }
+}
+
+class c_local_shared_loop_mut_vec_none {
+public:
+    (shared HV, i64) t = (new HV([10, 11]), 20);
+    i64 u = 20;
+    static void run() {
+        (shared HV, i64) t = (new HV([10, 11]), 20);
+        i64 u = 20;
+        {
+            for (mut i64 q : mut t.0.v) { q += 100; }
+        }
+        print("c_local_shared_loop_mut_vec_none a " + (t.0.v)[0].toString());
+    }
+}
+
+class c_local_shared_range_bind_vec_none {
+public:
+    (shared HV, i64) t = (new HV([10, 11]), 20);
+    i64 u = 20;
+    static void run() {
+        (shared HV, i64) t = (new HV([10, 11]), 20);
+        i64 u = 20;
+        {
+            Slice<i64> sl = t.0.v[0..1];
+            print("c_local_shared_range_bind_vec_none r " + sl[0].toString());
+        }
+        print("c_local_shared_range_bind_vec_none a " + (t.0.v)[0].toString());
+    }
+}
+
+class c_local_shared_range_mut_vec_none {
+public:
+    (shared HV, i64) t = (new HV([10, 11]), 20);
+    i64 u = 20;
+    static void run() {
+        (shared HV, i64) t = (new HV([10, 11]), 20);
+        i64 u = 20;
+        {
+            U::incAll(mut t.0.v[0..2]);
+        }
+        print("c_local_shared_range_mut_vec_none a " + (t.0.v)[0].toString());
+    }
+}
+
+i32 main(string[] args) {
+    c_local_index_loop_vec_none::run();
+    c_local_index_loop_mut_vec_none::run();
+    c_local_index_range_bind_vec_none::run();
+    c_local_index_range_mut_vec_none::run();
+    c_local_range_read_i64_none::run();
+    c_local_range_assign_i64_none::run();
+    c_local_range_compound_i64_none::run();
+    c_local_range_incdec_i64_none::run();
+    c_local_range_mut_arg_i64_none::run();
+    c_local_range_tuple_target_i64_none::run();
+    c_local_range_replace_i64_none::run();
+    c_local_range_mut_method_obj_none::run();
+    c_local_range_take_nobj_none::run();
+    c_local_range_loop_vec_none::run();
+    c_local_range_loop_mut_vec_none::run();
+    c_local_range_range_bind_vec_none::run();
+    c_local_range_range_mut_vec_none::run();
+    c_local_choice_read_i64_none::run();
+    c_local_choice_mut_method_obj_none::run();
+    c_local_choice_loop_vec_none::run();
+    c_local_choice_loop_mut_vec_none::run();
+    c_local_choice_range_bind_vec_none::run();
+    c_local_shared_read_i64_none::run();
+    c_local_shared_assign_i64_none::run();
+    c_local_shared_compound_i64_none::run();
+    c_local_shared_incdec_i64_none::run();
+    c_local_shared_mut_arg_i64_none::run();
+    c_local_shared_ref_bind_i64_none::run();
+    c_local_shared_refmut_bind_i64_none::run();
+    c_local_shared_tuple_target_i64_none::run();
+    c_local_shared_replace_i64_none::run();
+    c_local_shared_mut_method_obj_none::run();
+    c_local_shared_take_nobj_none::run();
+    c_local_shared_loop_vec_none::run();
+    c_local_shared_loop_mut_vec_none::run();
+    c_local_shared_range_bind_vec_none::run();
+    c_local_shared_range_mut_vec_none::run();
+    return 0;
+}

@@ -337,7 +337,7 @@ Decision: §24f (F-13, 17.12.2026).
 
 ### 2.1 Places and write permissions
 
-The combination tests (`cres-compiler/combos.py`) build small cases from five dimensions; each case is a class with a static method `run()`. The id of a case is `root/access/op/elem/effect`.
+The combination tests (`cres-compiler/combos.py`) build small cases from five dimensions; each case is a class with a static method `run()`. The id of a case is `root/access/op/elem/effect`. The values of the access dimension are the steps of an access path (chapter 5, section 3.1; since M59 all steps and the choice).
 
 | Dimension | Value | Meaning |
 |---|---|---|
@@ -366,6 +366,13 @@ The combination tests (`cres-compiler/combos.py`) build small cases from five di
 | access | `paren` | parenthesized `(R).0` |
 | access | `nested` | nested `R.0.0` |
 | access | `field` | field of an object in the element `R.0.v` |
+| access | `safe` | tuple element through `?.` (`R?.0`, `R` nullable; M59) |
+| access | `safefield` | field through `?.` (`R?.v`, `R` a nullable object; M59) |
+| access | `as` | field behind `as` (`(R as X)?.v`; M59) |
+| access | `index` | element `R[0]` of a vector (M59) |
+| access | `range` | element of a range `R[0..2][0]` (M59) |
+| access | `choice` | tuple element of a choice `(c ? R : R).0` (M59) |
+| access | `shared` | field of a `shared` object in the element `R.0.v` (M59) |
 | op | `read` | read |
 | op | `assign` | `P = e;` |
 | op | `compound` | `P += e;` |
@@ -378,11 +385,17 @@ The combination tests (`cres-compiler/combos.py`) build small cases from five di
 | op | `replace` | `replace(mut P, e)` |
 | op | `take` | `take(mut P)` |
 | op | `move` | move `Box o = P;` |
+| op | `bind_write` | `ref E b = P;`, then the root is assigned anew (M59) |
+| op | `loop` | source of a loop `for (i64 x : P)` (M59) |
+| op | `loop_mut` | source of a loop with `mut` (`for (mut i64 x : mut P)`; M59) |
+| op | `range_bind` | source of a bound range `Slice<i64> s = P[0..1];` (M59) |
+| op | `range_mut` | range as a `mut` argument `incAll(mut P[0..2])` (M59) |
 | elem | `i64` | primitive type `i64` |
 | elem | `f64` | primitive type `f64` |
 | elem | `string` | `string` |
 | elem | `obj` | own object `Box` |
 | elem | `nobj` | nullable object `Box?` |
+| elem | `vec` | vector `i64[]` (source of a loop or a range; M59) |
 | effect | `none` | none |
 | effect | `index` | index with an effect `v[k++]` |
 | effect | `rhs_same` | the right-hand side changes the same place (`P = P++ + 1;`, `P += P++;`) |
@@ -406,7 +419,7 @@ The full table of all admissible cases with the verdict of the model is written 
 
 | Invariant | Content | Checks |
 |---|---|---|
-| INV-1 | A reading borrow creates no write permission: under a parameter without `mut`, a `ref` binding, a loop variable without `mut`, `this` in a method without `mut` and a result `ref T` no place is writable, also not through elements and fields. Supported by R-5.13/b, R-5.13/c, R-5.24/d, R-4.49/e, R-4.49/i, R-8.19/l, R-8.19/y, R-8.19/ab; the only exception are `shared` references on the path (R-5.24/f, V-8), which the combinations do not contain. | `combos.py`, `fr-model/places/test_model.py`, `crescc test`, `cresc test` |
+| INV-1 | A reading borrow creates no write permission: under a parameter without `mut`, a `ref` binding, a loop variable without `mut`, `this` in a method without `mut` and a result `ref T` no place is writable, also not through elements and fields. Supported by R-5.13/b, R-5.13/c, R-5.24/d, R-4.49/e, R-4.49/i, R-8.19/l, R-8.19/y, R-8.19/ab; the only exception are `shared` references on the path (R-5.24/f, V-8), in the combinations since M59 as the access `shared`. | `combos.py`, `fr-model/places/test_model.py`, `crescc test`, `cresc test` |
 | INV-2 | An access (tuple element, field) does not extend the permissions of its origin: what is allowed through `R.0`, `R.0.0` or `R.0.v` requires a write permission on `R` or an object in a temporary value. Supported by R-4.49/e, R-4.49/k, R-8.18/e and R-8.19/w (since the decision on F-1). | `combos.py`, `fr-model/places/test_model.py` |
 | INV-3 | A temporary value (literal, call with a value result) and its elements are no writable place: no target, no `mut` argument, no binding; only an object in it is a place. Supported by R-8.19/u, R-8.19/v, R-8.19/w, R-4.49/w, R-5.24/l, R-5.24/m. | `combos.py`, `fr-model/places/test_model.py`, `crescc test`, `cresc test` |
 | INV-4 | An invalid write is rejected at compile time, with an error on the line of the operation; at run time only accesses through `shared` roots are checked (V-1, sentence 5.3). Supported by R-8.1 and sentences 5.1 to 5.3. | `combos.py`, `fuzz_mut.py`, `crescc test`, `cresc test` |
@@ -418,7 +431,7 @@ The full table of all admissible cases with the verdict of the model is written 
 
 ## 4. Questions on the specification
 
-F-1 to F-13 were decided on 17.12.2026 (Design Decisions §24f), F-14 and F-15 on 18.12.2026 (§24g); the chapters are amended.
+F-1 to F-13 were decided on 17.12.2026 (Design Decisions §24f), F-14 and F-15 on 18.12.2026 (§24g); the chapters are amended. F-16 is open.
 
 | Question | Case/statement | Class | Question | Proposal | Decision |
 |---|---|---|---|---|---|
@@ -437,3 +450,4 @@ F-1 to F-13 were decided on 17.12.2026 (Design Decisions §24f), F-14 and F-15 o
 | F-13 | R-8.27, R-5.3; found while going through the mutants of `consume` | not laid down | Do the rules for ownership and borrows hold in unreachable code? `ref Box r = a; return 1; Box b = r;` gives only the warning R-8.27 in both checkers; the flow analysis does not check unreachable statements for ownership, though it does check their types. R-8.27 only says that the program is compiled. | State that unreachable code is checked only for types (then an accepted test with `WARNUNG`), or that all rules hold. | Only names and types are checked (R-8.27/b). |
 | F-14 | R-5.25, E-Zerlegen, I-1; found during the proof of Theorem 5.1 in Lean (M56) | contradictory | R-5.25 allows decomposing `y : own C` when `C` and its base classes have no destructor. If `y` holds an object of a subclass, E-Zerlegen loses its fields, and its destructor never runs; Theorem 5.1 (I-1) then does not hold. | Release down to `C`: first the destructors of the subclasses, then their fields in reverse; or decompose only without subclasses of `C`. | Release down to `C` (E-Zerlegen, V-15, test `l85`; 18.12.2026). |
 | F-15 | R-5.22, calculus Section 3.1; found during the proof of Theorem 5.1 in Lean (M56) | not specified | Section 3.1 tacitly assumes a well-formed class table. Which conditions belong to it (cycles, unknown base classes, inherited fields declared again, unknown classes in types)? | State the conditions explicitly and report them under R-5.22. | As proposed (calculus 3.1, tests `n26` to `n29`; 18.12.2026). |
+| F-16 | R-5.24/m, R-5.17/g, R-5.17/k; tests `l34` and `n131`; noticed while planning M59 | not laid down consistently | A reading `ref` binding of a place below a result of type `shared T` is allowed with `?.` or `as` on the path (R-5.17/g, `l34`, `l113`) and an error without them (R-5.24/m, `n131`), although the runtime holds and locks the last `shared` reference until the end of the block in both cases. Should the binding without `?.` be allowed too, or the one with `?.` be forbidden too? | Allow both (R-5.24/m then names only other temporaries); the runtime already does it. Or forbid both, then `l34` is rejected. | Open. M59 does not change the language (goal mode without asking); until the decision the current wording holds. |

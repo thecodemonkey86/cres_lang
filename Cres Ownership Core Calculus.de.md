@@ -77,6 +77,28 @@ Entsprechung zur Oberfläche: `ref C` ist ein Parameter `Foo`, `mut C` ein Param
 
 Annahmen: Alle Variablennamen eines Methodenrumpfs sind verschieden (sonst umbenennen). `D` ist die Basisklasse, `Object` hat keine Felder und Methoden. `felder(C)` und `methode(m, C)` liefern wie in Featherweight Java die geerbten und eigenen Felder bzw. die Signatur. Die Klassentabelle ist wohlgeformt (F-15): Die Klassennamen sind verschieden, jede Basisklasse ist bekannt, die Vererbung hat keinen Zyklus, die Namen in `felder(C)` sind verschieden (ein geerbtes Feld wird nicht erneut deklariert), die Methodennamen einer Klasse sind verschieden, und jede Klasse in einem Feld- oder Parametertyp ist bekannt. Verstöße meldet R-5.22.
 
+**Zugriffspfade der Oberfläche (M59).** Ein Ort `p` des Kalküls ist eine Variable mit Feldern. Die Oberfläche schreibt Orte länger: Ein **Zugriffspfad** besteht aus einer **Wurzel** und **Schritten** von der Wurzel zum Ort; eine Klammer ist kein Schritt (V-14.6). Der Ort des Kalküls, auf dem eine Leihe liegt, ist der längste Anfang aus Variable, Feldern, Tupelelementen und Elementen (alle Elemente eines Behälters sind ein Ort `p[]`); `as` und ein Bereich beenden ihn. Was ein Schritt vom Schreibrecht des Orts darunter behält, ob eine Leihe durch ihn auf den Ort darunter geht und was die Laufzeit an ihm sperrt (V-1, V-2), steht in den beiden Tabellen. R-4.49, R-5.7, R-5.9, R-5.17, R-5.24, R-8.18 und R-8.19 verweisen hierher, wo sie Formen von Orten nennen.
+
+| Wurzel | Schreibrecht | Leihe | Regeln |
+|---|---|---|---|
+| Variable, `this`, Feld von `this` ohne `this` | nach der Art der Variable (eigene, `const`, Borrow mit `ro` oder `mut`, Schleifenvariable) und dem Modus der Methode | auf dem Ort des Kalküls | R-5.9, R-5.13, R-5.17, R-8.18 |
+| statische Konstante (`K::C`, im Rumpf `C`) | keines | lesend binden ohne Leihe, auch ein Element mit Index | R-8.18, R-5.17/j (F-8) |
+| Ergebnis `ref T` oder `ref mut T` einer Methode | nach `κ`: unter `ref T` nichts, unter `ref mut T` alles außer dem Aufruf selbst als Ziel | auf dem Empfänger bis zum Ende der Anweisung, gebunden bis zum Blockende | R-5.24 |
+| Ergebnis vom Typ `shared T` | alles wie unter einer `shared`-Variable, außer dem Aufruf selbst als Ziel | keine: ein Ort darunter wird nicht gebunden (R-5.24/m), außer durch `?.` oder `as` (R-5.17/g, F-16) | R-5.24, V-2 |
+| anderer Zwischenwert (Literal, Wertergebnis) | die Felder eines Objekts darin; ein Pfad nur aus Elementen ist kein Ziel und kein `mut`-Argument | keine: kein Ort zum Binden | R-8.19/u, R-8.19/v, R-5.24/m |
+| Auswahl `b ? x : y`, `x ?? y` | das beider Seiten | auf beiden Seiten; als Anfang eines Ziels lesend, solange die rechte Seite läuft | R-8.4, R-5.17 |
+
+| Schritt | Form | Schreibrecht | Leihe | Sperre |
+|---|---|---|---|---|
+| Feld | `p.f` | wie `p` | auf `p.f`, damit auf jedem Präfix | Ist `p` vom Typ `shared T`, das Objekt von `p` |
+| Tupelelement | `p.i` | wie `p`; unter einer `const`-Variable und unter einem Zwischenwert kein Ziel (Teil des Werts) | auf `p.$i` | wie Feld |
+| Element | `p[e]` | wie `p`; der Index wird vor der rechten Seite ausgewertet | auf `p[]` | wie Feld |
+| Bereich | `p[a..b]` | wie `p` (Schleife und `mut`-Argument, R-8.19) | auf dem Ort, an dem der Pfad beginnt, lesend bis zum Ende der Anweisung, gebunden bis zum Blockende | die `shared`-Wurzel des Orts darunter (Sperren für Bereiche) |
+| sicherer Zugriff | `p?.f`, `p?.i` | nur Lesen und lesendes Binden: kein Ziel, kein `mut`-Argument, kein `ref mut`, kein `replace` oder `take` | gebunden auf dem Ort, an dem der Pfad beginnt, bis zum Blockende | wie Feld |
+| Umwandlung | `(p as C)` | wie `p` | `ref` bindet den Ort unter dem `as`; ein Pfad dahinter leiht den Ort, an dem er beginnt | keine eigene |
+
+Eine Abfrage auf dieser Form entscheidet in den Prüfern (`AccessPath` in `crescc` und `cresc`) und in beiden Laufzeiten von `crescc` (`PlaceRt`), wo vorher je Form eigene Funktionen den Syntaxbaum hinabliefen.
+
 ### 3.2 Hilfsbegriffe
 
 **Umgebung.** `Γ` ordnet jeder Variablen einen Typ und einen Zustand zu: `Γ(x) = (τ, z)` mit `τ` ein Speicher- oder Parametertyp und `z ∈ {●, ○}` (verfügbar, verschoben). Für Ortsprüfungen gilt nur `●`.
