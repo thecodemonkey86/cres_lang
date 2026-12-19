@@ -26,8 +26,15 @@ Capabilities of a place P:
            tuple target; for a primitive or string also mut argument and ref mut binding)
   target   P may stand as an assignment target at all (=, op=, ++, tuple target)
   mutarg   P is a place that may be passed as a mut argument (also to replace and take)
-  bind     P may be bound by ref / ref mut
+  bind     P may be bound by ref
+  bindmut  P may be bound by ref mut (M59: not through `?.`)
+  lives    a range of P may be bound to a local slice: its source lives to the end of the block
   move     P may be moved out (Box o = P;)
+
+M59 adds the steps that were missing (`?.`, `as`, an element of a vector, a range, a choice
+`b ? x : y`, a `shared` value on the path) and three questions about a path beside the write
+permission: the loan a reading binding leaves on the place where the path starts, and the source of a
+loop and of a range.
 """
 
 from dataclasses import dataclass, field, replace as dc_replace
@@ -159,9 +166,25 @@ STEPS = {
     "paren": ("elem",),
     "nested": ("elem", "elem"),
     "field": ("elem", "field"),
+    # M59
+    "safe": ("safe_elem",),
+    "safefield": ("safe_field",),
+    "as": ("as", "safe_field"),
+    "index": ("index",),
+    "range": ("range", "index"),
+    "choice": ("choice", "elem"),
+    "shared": ("elem", "shared_field"),
 }
 
-OBJ_TYPES = ("obj", "nobj")
+# the neighbour place S of rhs_sibling for an access that is not "self": steps and initial value
+SIBLING = {
+    "elem": (("elem",), 20), "paren": (("elem",), 20), "nested": (("elem", "elem"), 30),
+    "field": (("elem",), 20),
+    "safe": (("safe_elem",), 20), "index": (("index",), 11), "range": (("range", "index"), 11),
+    "choice": (("choice", "elem"), 20), "shared": (("elem",), 20),
+}
+
+OBJ_TYPES = ("obj", "nobj", "vec")
 
 
 # ---------------------------------------------------------------------------------------------
@@ -176,6 +199,12 @@ class Place:
     elements: bool = False  # the path contains tuple elements (rules name R-4.49)
     stmts: list = field(default_factory=list)
     trail: list = field(default_factory=list)
+    # M59
+    safe: bool = False      # a `?.` lies on the path: a value that may be null, no place to write to
+    indirect: bool = False  # an `as` lies on the path
+    ranged: bool = False    # a range lies on the path: a borrow of its source, no place to bind
+    chosen: bool = False    # the path starts at a choice `b ? x : y`: one of both, a computed value
+    only_elements: bool = True  # since the root (or the choice) only elements and indices, no field
 
 
 def place_of(root_name, steps):
@@ -189,6 +218,78 @@ def place_of(root_name, steps):
 def step(p, s):
     """One access step; the permission of an element follows that of the tuple (R-4.49/e)."""
     q = dc_replace(p, is_root=False, stmts=list(p.stmts), trail=list(p.trail))
+    if s == "safe_elem":
+        # t?.i: the element as for t.i (R-4.49/z); the value may be null and is no place to write to
+        q = step(p, "elem")
+        q.safe = True
+        q.stmts += ["R-4.49/z", "R-4.49/q", "R-8.19/c"]
+        q.trail.append("über ?.: ein Wert, der null sein kann, kein Ort zum Schreiben")
+        return q
+    if s == "safe_field":
+        q = step(p, "field")
+        q.safe = True
+        q.stmts += ["R-8.19/c", "R-5.17/i"]
+        q.trail.append("über ?.: ein Wert, der null sein kann, kein Ort zum Schreiben")
+        return q
+    if s == "as":
+        # e as C: a borrow on e, the same object under another static type (R-4.23/c); under a
+        # temporary value the result owns nothing either (R-4.23/i)
+        q.is_root = p.is_root
+        q.indirect = True
+        q.stmts += ["R-4.23/c", "R-4.23/j"]
+        q.trail.append("as: ein Borrow auf denselben Ort")
+        return q
+    if s == "range":
+        # v[a..b]: a borrow of the source; writing through it follows the source (R-4.51/i, R-8.19/r)
+        q.is_root = p.is_root
+        q.ranged = True
+        q.stmts += ["R-4.51/i", "R-8.19/r"]
+        q.trail.append("Bereich: ein Borrow der Quelle, das Schreibrecht folgt der Quelle")
+        return q
+    if s == "choice":
+        # b ? x : y is one of both: what holds for it must hold for x and for y; it is a computed
+        # value, so only elements and indices below it are no place (R-8.19/u, R-8.19/v)
+        q.is_root = p.is_root
+        q.chosen = True
+        q.only_elements = True
+        q.under_call = False
+        q.stmts += ["R-5.24/e", "R-8.19/u"]
+        q.trail.append("Auswahl: einer der beiden Orte, selbst ein berechneter Wert")
+        return q
+    if s == "index":
+        # an element of a vector: a place like a field of an object, reached through an own edge
+        # ("Vectors and indices"); under a temporary value it is part of that value (R-8.19/v)
+        q.under_call = False
+        q.stmts.append("R-8.19/b")
+        if p.kind in ("own", "slot", "borrow_mut", "call_mut"):
+            q.kind = "own"
+            q.trail.append("Element eines schreibbaren Vektors")
+            if p.under_call:
+                q.stmts.append("R-5.24/g")
+        elif p.kind == "ro":
+            q.stmts.append("R-5.13/c")
+        elif p.kind == "call_ro":
+            q.stmts.append("R-5.24/e")
+        elif p.kind in ("const", "const_field"):
+            q.kind = "const_field"
+            q.stmts += ["R-8.18/c", "R-8.18/e"]
+        elif p.kind == "static":
+            q.stmts.append("R-8.18/d")
+        elif p.kind == "temp":
+            q.stmts.append("R-8.19/v")
+            q.trail.append("Element eines Zwischenwerts: weder Ziel noch mut-Argument")
+        elif p.kind == "temp_field":
+            pass
+        else:
+            raise ValueError(p.kind)
+        return q
+    if s == "shared_field":
+        # a field of the object behind a shared reference in the element. Directly through the path
+        # the object stays as writable as the path is (R-5.24/t, F-10); only a copy of the reference
+        # starts a place of its own (V-8)
+        q = step(p, "field")
+        q.stmts += ["R-5.24/t", "R-5.17/g"]
+        return q
     if s == "elem":
         q.elements = True
         q.stmts += ["R-4.49/b", "R-4.49/e"]
@@ -211,6 +312,7 @@ def step(p, s):
     assert s == "field"
     # a field of the object in an element: reached through an own edge
     q.under_call = False
+    q.only_elements = False
     q.stmts.append("R-4.49/h")
     if p.kind in ("own", "slot", "borrow_mut", "call_mut"):
         q.kind = "own"
@@ -222,9 +324,11 @@ def step(p, s):
         q.trail.append("ein lesender Borrow schützt alles über own-Kanten")
     elif p.kind == "call_ro":
         q.stmts.append("R-5.24/e")
-    elif p.kind == "const":
+    elif p.kind in ("const", "const_field"):
         q.kind = "const_field"
         q.stmts += ["R-4.49/k", "R-8.18/c"]
+    elif p.kind == "temp_field":
+        pass
     elif p.kind == "temp":
         q.kind = "temp_field"
         q.stmts.append("R-8.19/w")
@@ -318,6 +422,12 @@ def capabilities(p, obj):
     else:
         raise ValueError(k)
 
+    c["bindmut"] = c["bind"]
+    c["lives"] = yes(("R-4.51/k",), "die Quelle beginnt an einer Variable, this, einer statischen Konstante "
+                                    "oder einem bindbaren Ergebnis ref T")
+    if k in ("temp", "temp_field"):
+        c["lives"] = no(("R-5.17",), ("R-4.51/l",), "ein Bereich eines Zwischenwerts wird nicht gebunden")
+
     # target: a call and tuple elements below it, and a temporary with its elements, are none
     if p.under_call:
         if p.is_root:
@@ -334,6 +444,30 @@ def capabilities(p, obj):
                          "ein Ziel nur aus Elementen unter einem Zwischenwert")
     else:
         c["target"] = yes(("R-8.19/b",), "Variable, Feld, Element oder Tupelelement")
+
+    # M59: what the steps of the path take away, whatever the root allows
+    if p.chosen:
+        if p.only_elements:
+            # only elements below a computed value: an assignment would be lost (R-8.19/v), and it
+            # is no place for a mut argument (R-8.19/u)
+            c["target"] = no(("R-8.19",), ("R-8.19/v",), "ein Ziel nur aus Elementen unter einer Auswahl")
+            c["replace"] = no(("R-8.19",), ("R-8.19/v",), "eine Auswahl nimmt in ihren Elementen keinen Wert auf")
+            c["mutarg"] = no(("R-8.19", "R-5.9"), ("R-8.19/u",), "eine Auswahl ist ein berechneter Wert, kein Ort")
+        if c["bind"].state == YES:
+            c["bind"] = no(("R-5.17",), ("R-5.17/e",), "eine Auswahl ist kein Ort zum Binden")
+        c["bindmut"] = c["bind"]
+    if p.ranged:
+        if c["bind"].state == YES:
+            c["bind"] = no(("R-5.17",), ("R-5.17/e",), "ein Bereich ist kein Ort; er wird als Slice<T> gebunden")
+        c["bindmut"] = c["bind"]
+    if p.safe:
+        c["target"] = no(("R-8.19", "R-6.16"), ("R-8.19/c",) + (("R-4.49/q",) if p.elements else ()),
+                         "ein Ort über ?. ist kein Ziel")
+        c["mutarg"] = no(("R-5.9", "R-6.16", "R-5.7"), ("R-8.19/c", "R-5.24/j"),
+                         "ein Ausdruck mit ?. ist kein Ort für ein mut-Argument")
+        if c["bind"].state == YES:
+            c["bind"] = yes(("R-5.17/i", "R-5.17/k"), "ref ohne mut bindet einen Pfad mit ?.")
+            c["bindmut"] = no(("R-5.17", "R-6.16"), ("R-5.24/j",), "ein ?. auf dem Pfad: kein Ort für ref mut")
     return c
 
 
@@ -359,7 +493,12 @@ def requires(op, obj):
         "tuple_target": ["target", "replace"],
         "mut_arg": ["mutarg", write],
         "ref_bind": ["bind"],
-        "refmut_bind": ["bind", write],
+        "bind_write": ["bind"],
+        "loop": [],
+        "loop_mut": ["mutate"],
+        "range_bind": ["lives"],
+        "range_mut": ["mutarg", "mutate"],
+        "refmut_bind": ["bindmut", write],
         "mut_method": ["mutate"],
         "replace": ["mutarg", "replace"],
         "take": ["mutarg", "replace"],
@@ -375,6 +514,11 @@ OP_STMTS = {
     "tuple_target": ["R-8.4/b", "R-8.4/c", "R-8.4/i"],
     "mut_arg": ["R-8.19/q", "R-4.49/g"],
     "ref_bind": ["R-5.17/d"],
+    "bind_write": ["R-5.17/d", "R-5.17/c", "R-5.17/f"],
+    "loop": ["R-8.23/a"],
+    "loop_mut": ["R-8.23/b", "R-8.23/c"],
+    "range_bind": ["R-4.51/f", "R-4.51/k"],
+    "range_mut": ["R-8.19/r", "R-5.24/o"],
     "refmut_bind": ["R-5.17/d", "R-4.49/g"],
     "mut_method": ["R-5.10/b", "R-4.49/h"],
     "replace": ["R-5.7/a", "R-5.7/e"],
@@ -390,7 +534,8 @@ def op_rules(op, p):
         r += {"compound": ["R-8.20"], "incdec": ["R-8.8"], "tuple_target": ["R-8.4"]}.get(op, [])
         return r
     return {"mut_arg": ["R-5.9", "R-8.19"], "refmut_bind": ["R-5.17"], "mut_method": ["R-5.10"],
-            "replace": ["R-5.7", "R-5.9"], "take": ["R-5.7", "R-5.9"]}.get(op, [])
+            "replace": ["R-5.7", "R-5.9"], "take": ["R-5.7", "R-5.9"],
+            "loop_mut": ["R-5.17", "R-8.23"], "range_mut": ["R-5.9", "R-8.19"]}.get(op, [])
 
 
 def op_deny_stmts(op, p):
@@ -400,7 +545,8 @@ def op_deny_stmts(op, p):
         st.append("R-5.12/a" if (p.is_root and ROOTS[p.root].variable) else "R-5.13/a")
     else:
         st += {"mut_arg": ["R-5.9/b"], "refmut_bind": ["R-5.17/b"], "mut_method": ["R-5.10/b"],
-               "replace": ["R-5.7/b"], "take": ["R-5.7/b"]}.get(op, [])
+               "replace": ["R-5.7/b"], "take": ["R-5.7/b"], "loop_mut": ["R-5.17/b"],
+               "range_mut": ["R-5.9/b", "R-5.24/o"]}.get(op, [])
     return st
 
 
@@ -420,6 +566,8 @@ def check(op, obj, p, caps, label):
             perm = need in ("mutate", "replace")
             extra = op_rules(op, p) if perm else place_rules(op)
             st = list(cap.stmts) + (op_deny_stmts(op, p) if perm else [])
+            if need == "mutarg" and p.safe and op in ("replace", "take"):
+                st.append("R-5.7/g")
             out.append((NO, list(cap.rules) + extra, st, f"{label}: {cap.why}", cap))
         else:
             out.append((OPEN, [], list(cap.stmts), f"{label}: {cap.why}", cap))
@@ -429,7 +577,7 @@ def check(op, obj, p, caps, label):
 # ---------------------------------------------------------------------------------------------
 # Values (combos.py: INIT, NEW, NEW2, COMPOUND, INC, bump)
 
-V0 = {"i64": 10, "f64": 1.5, "string": "a", "obj": 10, "nobj": 10}
+V0 = {"i64": 10, "f64": 1.5, "string": "a", "obj": 10, "nobj": 10, "vec": 10}
 NEW = {"i64": 7, "f64": 2.5, "string": "z", "obj": 7, "nobj": 7}
 NEW2 = {"i64": 8, "f64": 4.5, "string": "y", "obj": 8, "nobj": 8}
 AFTER = {
@@ -438,6 +586,8 @@ AFTER = {
     "mut_arg": {"i64": 110, "f64": 2.5, "string": "a!", "obj": 110, "nobj": 110},
     "refmut_bind": {"i64": 7, "f64": 2.5, "string": "z", "obj": 11, "nobj": 110},
     "mut_method": {"obj": 11},
+    "loop_mut": {"vec": 110},
+    "range_mut": {"vec": 110},
 }
 
 
@@ -458,8 +608,8 @@ def sibling_place(case):
         if case["root"] in ("local", "const_local"):
             sp = Place(case["root"], "own", True, False, False, ["R-4.49/f"], ["eigene lokale Variable u"])
         return sp, r.sibling_value
-    steps = ("elem", "elem") if a == "nested" else ("elem",)
-    return place_of(case["root"], steps), (30 if a == "nested" else 20)
+    steps, value = SIBLING[a]
+    return place_of(case["root"], steps), value
 
 
 def judge(case):
@@ -493,8 +643,28 @@ def judge(case):
             rules = dedup(rules + list(rs))
             st = dedup(st + list(ss))
             why.append(w)
-        return {"verdict": "error", "rules": rules, "statements": dedup(st + OP_STMTS[op]),
-                "reason": "; ".join(why)}
+        v = {"verdict": "error", "rules": rules, "statements": dedup(st + OP_STMTS[op]),
+             "reason": "; ".join(why)}
+        if op == "bind_write":
+            v["opline"] = 0     # the binding itself is rejected
+        return v
+
+    if op == "bind_write" and not opens:
+        # M59: the binding is allowed and leaves a loan until the end of the block on the place where
+        # the path starts: below a result ref T on the receiver (R-5.24/k), through ?. and as on the
+        # place below (R-5.17/k, R-4.23/c). Assigning the root anew contradicts it (R-5.17/c). A
+        # static constant needs no loan; combos.py has no such case.
+        st = list(caps["bind"].stmts) + ["R-5.17/c", "R-5.17/f"]
+        if ROOTS[root].kind in ("call_mut", "call_ro"):
+            st += ["R-5.24/k", "R-5.24/r"]
+        if p.safe or p.indirect:
+            st.append("R-5.17/k")
+        if p.elements:
+            st.append("R-4.49/o")
+        return {"verdict": "error", "rules": ["R-5.17", "R-5.24", "R-5.10", "R-5.9", "R-5.13", "R-5.12"],
+                "statements": dedup(stmts + st), "opline": 1,
+                "reason": " / ".join(p.trail) + "; die Bindung leiht den Ort, an dem der Pfad beginnt, "
+                          "bis zum Blockende; die Zuweisung an die Wurzel widerspricht der Leihe"}
 
     if opens:
         qs = []
@@ -523,7 +693,9 @@ def output(case, p, stmts):
     lines = []
     if op == "move":
         return [f"m {v0}"]
-    if op in ("read", "ref_bind"):
+    if op == "loop":
+        lines += ["l 10", "l 11"]
+    if op in ("read", "ref_bind", "range_bind"):
         lines.append(f"r {fmt(e, v0)}")
     if op == "tuple_target":
         lines.append(f"w {fmt(e, NEW2[e])}")
@@ -539,7 +711,7 @@ def output(case, p, stmts):
     elif eff == "rhs_sibling":
         _, s0 = sibling_place(case)
         final = s0 if op == "assign" else v0 + s0
-    elif op in ("read", "ref_bind"):
+    elif op in ("read", "ref_bind", "loop", "range_bind"):
         final = v0
     elif op in ("assign", "tuple_target", "replace"):
         final = NEW[e]
@@ -552,7 +724,7 @@ def output(case, p, stmts):
         # the write went into a temporary value released at the end of the statement (V-7)
         final = v0
         stmts.append("R-8.19/w")
-    elif op not in ("read", "ref_bind"):
+    elif op not in ("read", "ref_bind", "loop", "range_bind"):
         stmts += {"param_mut": ["R-8.19/m", "R-8.19/n"], "loop_mut": ["R-8.19/z", "R-8.23/c"],
                   "refmut_bind": ["R-8.19/aa"], "map_at": ["R-5.24/q"],
                   "call_refmut": ["R-5.24/q"]}.get(case["root"], [])

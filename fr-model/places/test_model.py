@@ -1,4 +1,4 @@
-"""Checks of the places model (M55).
+"""Checks of the places model (M55, steps and operations of M59).
 
 Run:  python -X utf8 fr-model/places/test_model.py
 
@@ -106,7 +106,10 @@ def check_hand_table(verdicts):
 READ_ONLY_ROOTS = {"param_ro", "ref_bind", "loop_ro", "field_this_ro", "field_ref_obj", "call_ref",
                    "static_const", "const_local"}
 WRITE_OPS = {"assign", "compound", "incdec", "mut_arg", "refmut_bind", "mut_method", "tuple_target",
-             "replace", "take"}
+             "replace", "take", "loop_mut", "range_mut"}
+# M59: operations that need the place itself; none of them reaches through ?. (R-6.16)
+PLACE_OPS = {"assign", "compound", "incdec", "mut_arg", "refmut_bind", "tuple_target", "replace", "take"}
+SAFE_ACCESSES = {"safe", "safefield", "as"}
 TEMP_OPS = {"assign", "compound", "incdec", "tuple_target", "mut_arg", "replace", "take", "refmut_bind",
             "ref_bind"}
 
@@ -143,9 +146,25 @@ def check_invariants(all_cases, verdicts, ids):
                     fail(f"{cid}: {name} granted below a root without write permission")
 
         # a temporary is never a writable place, a mut argument or bound
-        if c["root"] in ("call_value", "literal") and c["access"] != "field" and c["op"] in TEMP_OPS \
+        if c["root"] in ("call_value", "literal") and c["access"] not in ("field", "shared") \
+                and c["op"] in TEMP_OPS \
                 and v["verdict"] != "error":
             fail(f"{cid}: temporary used as a place ({v['verdict']})")
+
+        # M59: no write, no mut argument and no ref mut binding reaches through ?.
+        if c["access"] in SAFE_ACCESSES and c["op"] in PLACE_OPS and v["verdict"] != "error":
+            fail(f"{cid}: place behind ?. written ({v['verdict']})")
+
+        # M59: a binding followed by a write of its root is rejected in one of the two statements
+        if c["op"] == "bind_write" and (v["verdict"] != "error" or v.get("opline") not in (0, 1)):
+            fail(f"{cid}: binding and write of the root accepted or without statement")
+
+        # M59: a range of a place has the permission of the place; a choice only for elements
+        if c["access"] == "index" and c["op"] in PLACE_OPS | {"ref_bind"}:
+            other = verdicts.get(cid.replace("/index/", "/elem/"))
+            if other and other["verdict"] == "ok" and v["verdict"] != "ok" \
+                    and c["root"] not in ("static_const",):
+                fail(f"{cid}: R[0] rejected where R.0 is accepted")
 
         # parentheses do not change the verdict
         if c["access"] == "paren":

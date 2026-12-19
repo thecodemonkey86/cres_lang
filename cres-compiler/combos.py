@@ -77,7 +77,18 @@ ACCESSES = {
     "paren":  "geklammert `(R).0`",
     "nested": "geschachtelt `R.0.0`",
     "field":  "Feld eines Objekts im Element `R.0.v`",
+    # M59: die Schritte, die bis dahin fehlten
+    "safe":      "Tupelelement über `?.` (`R?.0`, `R` nullbar)",
+    "safefield": "Feld über `?.` (`R?.v`, `R` ein nullbares Objekt)",
+    "as":        "Feld hinter `as` (`(R as X)?.v`)",
+    "index":     "Element `R[0]` eines Vektors",
+    "range":     "Element eines Bereichs `R[0..2][0]`",
+    "choice":    "Tupelelement einer Auswahl `(c ? R : R).0`",
+    "shared":    "Feld eines `shared`-Objekts im Element `R.0.v`",
 }
+
+# accesses whose value is nullable (`?.`): reads and bindings use `E?`
+NULLABLE_ACCESS = ("safe", "safefield", "as")
 
 OPS = {
     "read":        "lesen",
@@ -92,6 +103,12 @@ OPS = {
     "replace":     "`replace(mut P, e)`",
     "take":        "`take(mut P)`",
     "move":        "Verschieben `Box o = P;`",
+    # M59: eine lesende Bindung mit ihrer Leihe und die Quellen von Schleife und Bereich
+    "bind_write":  "`ref E b = P;`, danach wird die Wurzel neu belegt",
+    "loop":        "Quelle einer Schleife `for (i64 x : P)`",
+    "loop_mut":    "Quelle einer Schleife mit `mut` (`for (mut i64 x : mut P)`)",
+    "range_bind":  "Quelle eines gebundenen Bereichs `Slice<i64> s = P[0..1];`",
+    "range_mut":   "Bereich als `mut`-Argument `incAll(mut P[0..2])`",
 }
 
 ELEMS = {
@@ -100,6 +117,7 @@ ELEMS = {
     "string": "`string`",
     "obj":    "eigenes Objekt `Box`",
     "nobj":   "nullbares Objekt `Box?`",
+    "vec":    "Vektor `i64[]` (Quelle einer Schleife oder eines Bereichs)",
 }
 
 EFFECTS = {
@@ -117,12 +135,19 @@ DIM_NAMES = [d for d, _ in DIMENSIONS]
 # operation itself) or that cannot be written as a program. Each has a reason.
 
 OPS_FOR_ELEM = {
-    "i64":    {"read", "assign", "compound", "incdec", "mut_arg", "ref_bind", "refmut_bind", "tuple_target", "replace"},
+    "i64":    {"read", "assign", "compound", "incdec", "mut_arg", "ref_bind", "refmut_bind", "tuple_target", "replace", "bind_write"},
     "f64":    {"read", "assign", "compound", "mut_arg", "ref_bind", "refmut_bind", "replace"},
     "string": {"read", "assign", "compound", "mut_arg", "ref_bind", "refmut_bind", "tuple_target", "replace"},
-    "obj":    {"read", "assign", "mut_arg", "ref_bind", "refmut_bind", "mut_method", "tuple_target", "replace", "move"},
+    "obj":    {"read", "assign", "mut_arg", "ref_bind", "refmut_bind", "mut_method", "tuple_target", "replace", "move", "bind_write"},
     "nobj":   {"read", "assign", "mut_arg", "ref_bind", "refmut_bind", "replace", "take"},
+    "vec":    {"read", "loop", "loop_mut", "range_bind", "range_mut"},
 }
+
+# M59: the statement that assigns the root anew after `ref E b = P;` (bind_write); roots without an
+# entry cannot be assigned at this point for a reason of their own
+WRITE_ROOT = {"local": "t = {v};", "field_this_mut": "this.t = {v};", "field_obj": "h.t = {v};",
+              "shared_field": "s.t = {v};", "vec_elem": "v[0] = {v};", "map_at": "m.put(1, {v});",
+              "call_ref": "h.t = {v};", "call_refmut": "h.t = {v};", "call_value": "h.t = {v};"}
 
 SELF_SIBLING = {"local": "u", "const_local": "u", "field_this_mut": "this.u", "field_this_ro": "this.u",
                 "field_obj": "h.u", "vec_elem": "v[1]", "shared_field": "s.u", "field_ref_obj": "g.u"}
@@ -132,11 +157,23 @@ def excluded(c):
     r, a, o, e, f = c["root"], c["access"], c["op"], c["elem"], c["effect"]
     if o not in OPS_FOR_ELEM[e]:
         return "Operation passt nicht zum Typ (Typfehler, nicht Gegenstand der Tabelle)"
-    if r == "literal" and a == "self":
+    if r == "literal" and a == "self" and e != "vec":
         return "ein Literal eines Grundtyps oder Objekts ist kein Tupel; das Literal als Ziel prüft die Grammatik"
+    if r == "literal" and a in ("safe", "safefield", "as", "shared"):
+        return "ein Literal hat ohne Zieltyp keinen nullbaren Typ, keinen Basistyp und kein `shared`-Element"
+    if e == "vec" and a in NULLABLE_ACCESS:
+        return "eine nullbare Quelle ist ein Typfehler der Operation (R-6.2), nicht Gegenstand der Tabelle"
+    if o == "move" and a in NULLABLE_ACCESS:
+        return "Operation passt nicht zum Typ (Typfehler, nicht Gegenstand der Tabelle)"
+    if a == "choice" and r in ("call_refmut", "map_at"):
+        return "eine Auswahl aus zwei Aufrufen derselben `mut`-Methode: der zweite widerspricht der Leihe des ersten (R-5.24/b)"
+    if r == "literal" and o in ("range_bind", "range_mut"):
+        return "ein Vektorliteral hat ohne Zieltyp den Elementtyp `i32` (Typfehler, nicht Gegenstand der Tabelle)"
+    if o == "bind_write" and r not in WRITE_ROOT:
+        return "die Wurzel lässt sich an dieser Stelle nicht neu belegen; die Bindung selbst prüft `ref_bind`"
     if r == "literal" and e == "nobj":
         return "ein Tupelliteral hat ohne Zieltyp keinen nullbaren Elementtyp"
-    if r == "static_const" and (e in ("obj", "nobj") or a == "field"):
+    if r == "static_const" and (e in ("obj", "nobj") or a in ("field", "safefield", "as", "shared")):
         return "eine statische Konstante braucht einen Wert, der beim Übersetzen feststeht (R-7.3)"
     if f == "index" and r != "vec_elem":
         return "ein Index mit Wirkung braucht einen Index (nur Vektorelemente)"
@@ -149,7 +186,9 @@ def excluded(c):
             return "der Ort ist ein Aufruf: `P++` rechts würde ein zweites Ergebnis ändern, nicht P"
         if f == "rhs_sibling" and a == "self" and r not in SELF_SIBLING:
             return "kein Nachbarort derselben Art für diese Wurzel"
-    if o == "move" and a == "field":
+        if f == "rhs_sibling" and a in ("safefield", "as"):
+            return "kein Nachbarort derselben Art für diesen Zugriff"
+    if o == "move" and a in ("field", "shared"):
         return "Verschieben aus einem Feld eines Elements prüft dasselbe wie aus dem Element"
     return None
 
@@ -173,10 +212,11 @@ def short_name(cid):
 # ---------------------------------------------------------------------------------------------
 # Rendering
 
-ETYPE = {"i64": "i64", "f64": "f64", "string": "string", "obj": "Box", "nobj": "Box?"}
-HOLDER = {"i64": "HI", "f64": "HF", "string": "HS", "obj": "HB", "nobj": "HN"}
-INIT = {"i64": "10", "f64": "1.5", "string": '"a"', "obj": "new Box(10)", "nobj": "new Box(10)"}
-INIT2 = {"i64": "11", "f64": "3.5", "string": '"c"', "obj": "new Box(11)", "nobj": "new Box(11)"}
+ETYPE = {"i64": "i64", "f64": "f64", "string": "string", "obj": "Box", "nobj": "Box?", "vec": "i64[]"}
+HOLDER = {"i64": "HI", "f64": "HF", "string": "HS", "obj": "HB", "nobj": "HN", "vec": "HV"}
+DOWN = {"i64": "XI", "f64": "XF", "string": "XS", "obj": "XB", "nobj": "XN"}
+INIT = {"i64": "10", "f64": "1.5", "string": '"a"', "obj": "new Box(10)", "nobj": "new Box(10)", "vec": "[10, 11]"}
+INIT2 = {"i64": "11", "f64": "3.5", "string": '"c"', "obj": "new Box(11)", "nobj": "new Box(11)", "vec": "[12, 13]"}
 NEW = {"i64": "7", "f64": "2.5", "string": '"z"', "obj": "new Box(7)", "nobj": "new Box(7)"}
 NEW2 = {"i64": "8", "f64": "4.5", "string": '"y"', "obj": "new Box(8)", "nobj": "new Box(8)"}
 COMPOUND = {"i64": "5", "f64": "1.0", "string": '"b"'}
@@ -196,6 +236,14 @@ class HF { public: f64 v; constructor(f64 v) { this.v = v; } }
 class HS { public: string v; constructor(string v) { this.v = v; } }
 class HB { public: Box v; constructor(own Box v) { this.v = v; } }
 class HN { public: Box? v; constructor(own Box? v) { this.v = v; } }
+class HV { public: i64[] v; constructor(own i64[] v) { this.v = v; } }
+
+class XA { public: constructor() { } }
+class XI : XA { public: i64 v; constructor(i64 v) { this.v = v; } }
+class XF : XA { public: f64 v; constructor(f64 v) { this.v = v; } }
+class XS : XA { public: string v; constructor(string v) { this.v = v; } }
+class XB : XA { public: Box v; constructor(own Box v) { this.v = v; } }
+class XN : XA { public: Box? v; constructor(own Box? v) { this.v = v; } }
 
 class U {
 public:
@@ -204,18 +252,41 @@ public:
     static void incS(mut string a) { a += "!"; }
     static void incB(mut Box b) { b.n += 100; }
     static void incN(mut Box? b) { if (b != null) { b.n += 100; } }
+    static void incAll(mut Slice<i64> s) { for (mut i64 x : mut s) { x += 100; } }
+    static bool yes() { return true; }
 }
 """
 
 
-def show(e, x):
+def show(e, x, nullable=False):
+    if nullable:
+        # M59: a value read through `?.` (`E?`)
+        if e == "i64":
+            return f"(({x}) ?? -1).toString()"
+        if e == "f64":
+            return f"(({x}) ?? -1.0).toString()"
+        if e == "string":
+            return f'(({x}) ?? "null")'
+        return f"(({x})?.n ?? -1).toString()"
     if e in ("i64", "f64"):
         return f"({x}).toString()"
     if e == "string":
         return f"({x})"
     if e == "obj":
         return f"({x}).n.toString()"
+    if e == "vec":
+        return f"({x})[0].toString()"
     return f"(({x})?.n ?? -1).toString()"
+
+
+def nullable(c):
+    return c["access"] in NULLABLE_ACCESS
+
+
+def netype(c):
+    """Type of the value of the place: `E`, behind `?.` `E?`."""
+    E = ETYPE[c["elem"]]
+    return E + "?" if nullable(c) and not E.endswith("?") else E
 
 
 def ttype(c):
@@ -223,10 +294,20 @@ def ttype(c):
     a = c["access"]
     if a == "self":
         return E
-    if a in ("elem", "paren"):
+    if a in ("elem", "paren", "choice"):
         return f"({E}, i64)"
     if a == "nested":
         return f"(({E}, i64), i64)"
+    if a == "safe":
+        return f"({E}, i64)?"
+    if a == "safefield":
+        return f"{HOLDER[c['elem']]}?"
+    if a == "as":
+        return "XA"
+    if a in ("index", "range"):
+        return f"{E}[]"
+    if a == "shared":
+        return f"(shared {HOLDER[c['elem']]}, i64)"
     return f"({HOLDER[c['elem']]}, i64)"
 
 
@@ -235,34 +316,61 @@ def tinit(c, second=False):
     a = c["access"]
     if a == "self":
         return v
-    if a in ("elem", "paren"):
+    if a in ("elem", "paren", "choice", "safe"):
         return f"({v}, {21 if second else 20})"
     if a == "nested":
         return f"(({v}, 30), {21 if second else 20})"
+    if a == "safefield":
+        return f"new {HOLDER[c['elem']]}({v})"
+    if a == "as":
+        return f"new {DOWN[c['elem']]}({v})"
+    if a in ("index", "range"):
+        w = (INIT if second else INIT2)[c["elem"]]
+        return f"[{v}, {w}]"
     return f"(new {HOLDER[c['elem']]}({v}), {21 if second else 20})"
 
 
 def place(c, r):
-    return {"self": r, "elem": f"{r}.0", "paren": f"({r}).0", "nested": f"{r}.0.0", "field": f"{r}.0.v"}[c["access"]]
+    a = c["access"]
+    if a == "as":
+        return f"({r} as {DOWN[c['elem']]})?.v"
+    return {"self": r, "elem": f"{r}.0", "paren": f"({r}).0", "nested": f"{r}.0.0", "field": f"{r}.0.v",
+            "safe": f"{r}?.0", "safefield": f"{r}?.v", "index": f"{r}[0]", "range": f"{r}[0..2][0]",
+            "choice": f"(U::yes() ? {r} : {r}).0", "shared": f"{r}.0.v"}[a]
 
 
 def sibling(c, r, root_self=None):
     a = c["access"]
     if a == "self":
         return root_self
-    return {"elem": f"{r}.1", "paren": f"({r}).1", "nested": f"{r}.0.1", "field": f"{r}.1"}[a]
+    return {"elem": f"{r}.1", "paren": f"({r}).1", "nested": f"{r}.0.1", "field": f"{r}.1",
+            "safe": f"{r}?.1", "index": f"{r}[1]", "range": f"{r}[0..2][1]",
+            "choice": f"(U::yes() ? {r} : {r}).1", "shared": f"{r}.1"}[a]
 
 
-def op_lines(c, tag, p, s):
-    """Statements of the operation on place p (s: neighbour place for rhs_sibling)."""
+def op_lines(c, tag, p, s, wroot=None):
+    """Statements of the operation on place p (s: neighbour place for rhs_sibling; wroot: the
+    statement that assigns the root anew, for bind_write)."""
     o, e, f = c["op"], c["elem"], c["effect"]
     E = ETYPE[e]
+    nl = nullable(c)
+    NE = netype(c)
     if f == "rhs_same":
         return [f"{p} = {p}++ + 1;"] if o == "assign" else [f"{p} += {p}++;"]
     if f == "rhs_sibling":
         return [f"{p} = {s}++;"] if o == "assign" else [f"{p} += {s}++;"]
     if o == "read":
-        return [f'print("{tag} r " + {show(e, p)});']
+        return [f'print("{tag} r " + {show(e, p, nl)});']
+    if o == "bind_write":
+        return [f"ref {NE} b = {p};", wroot, f'print("{tag} r " + {show(e, "b", nl)});']
+    if o == "loop":
+        return [f'for (i64 q : {p}) {{ print("{tag} l " + q.toString()); }}']
+    if o == "loop_mut":
+        return [f"for (mut i64 q : mut {p}) {{ q += 100; }}"]
+    if o == "range_bind":
+        return [f"Slice<i64> sl = {p}[0..1];", f'print("{tag} r " + sl[0].toString());']
+    if o == "range_mut":
+        return [f"U::incAll(mut {p}[0..2]);"]
     if o == "assign":
         return [f"{p} = {NEW[e]};"]
     if o == "compound":
@@ -272,11 +380,11 @@ def op_lines(c, tag, p, s):
     if o == "mut_arg":
         return [f"U::{INC[e]}(mut {p});"]
     if o == "ref_bind":
-        return [f"ref {E} b = {p};", f'print("{tag} r " + {show(e, "b")});']
+        return [f"ref {NE} b = {p};", f'print("{tag} r " + {show(e, "b", nl)});']
     if o == "refmut_bind":
         w = {"i64": "b = 7;", "f64": "b = 2.5;", "string": 'b = "z";', "obj": "b.bump();",
              "nobj": "if (b != null) { b.n += 100; }"}[e]
-        return [f"ref mut {E} b = mut {p};", w]
+        return [f"ref mut {NE} b = mut {p};", w]
     if o == "mut_method":
         return [f"{p}.bump();"]
     if o == "tuple_target":
@@ -304,15 +412,17 @@ def render(c):
     def ops(rexpr, ind, self_sib=None):
         p = place(c, rexpr)
         s = sibling(c, rexpr, self_sib) if c["effect"] == "rhs_sibling" else None
-        for ln in op_lines(c, tag, p, s):
+        wroot = WRITE_ROOT[r].format(v=tinit(c, True)) if c["op"] == "bind_write" else None
+        for ln in op_lines(c, tag, p, s, wroot):
             add(ind + ln, True)
 
     def after(rexpr, ind, self_sib=None, extra=()):
         if c["op"] == "move":
             return
-        add(f'{ind}print("{tag} a " + {show(c["elem"], place(c, rexpr))});')
+        add(f'{ind}print("{tag} a " + {show(c["elem"], place(c, rexpr), nullable(c))});')
         if c["effect"] == "rhs_sibling":
-            add(f'{ind}print("{tag} s " + ({sibling(c, rexpr, self_sib)}).toString());')
+            sb = sibling(c, rexpr, self_sib)
+            add(f'{ind}print("{tag} s " + {show("i64", sb, nullable(c) and c["access"] != "self")});')
         for x in extra:
             add(ind + x)
 
@@ -1047,6 +1157,10 @@ def main():
                 deviations.append((c["id"], impl, f"model {m['verdict']} {m.get('rules', [])}, {impl} {v['verdict']} {v.get('rules', [])} {v.get('msg', '')}"))
             elif m["verdict"] == "error" and not same_rules(m.get("rules", []), v.get("rules", [])):
                 deviations.append((c["id"], impl, f"rule: model {m['rules']}, {impl} {v['rules']} {v.get('msg', '')}"))
+            elif m["verdict"] == "error" and "opline" in m and v.get("opidx", 0) != m["opline"]:
+                # M59: an operation of two statements (a binding, then a write of the root): the model
+                # says which of the two is rejected
+                deviations.append((c["id"], impl, f"line: model statement {m['opline']}, {impl} statement {v.get('opidx', 0)} {v.get('msg', '')}"))
     print(f"static: {len(cases)} cases, {len(deviations)} deviations")
 
     run_impls = [i for i in impls if i in ("cresc", "cresi", "native", "release", "nocompact", "nospec")]
