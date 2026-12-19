@@ -23,9 +23,10 @@ using compiler.sema.Target;
 using compiler.sema.TargetKind;
 using compiler.sema.Captures;
 using compiler.sema.DefKind;
+using compiler.sema.PlaceRt;
 using compiler.syntax.Node;
 
-export class VmLower {
+export class VmLower : PlaceRt {
 public:
     VmFunc f;
     shared Checker c;
@@ -1806,10 +1807,68 @@ private:
         return t >= 0 && ByteRuntime::isSharedTy(c.live, t);
     }
 
-    // ---- Sperren für Bereiche (Kapitel 5, „Sperren für Bereiche")
+protected:
+    // ---- Antworten für PlaceRt (front): was nur der Register-Code weiß
+
+    // rangeRoots: die gefundenen shared-Wurzeln (wie rootOf)
+    i64[] rangeOut = [];
+
+    override bool sharedAt(Node e) mut {
+        return e.id >= 0 && isShared(typeOf(e.id));
+    }
+
+    override bool localName(string name) mut {
+        return lookupVar(name) >= 0 || envIndex(name) >= 0;
+    }
+
+    // In einem Lambda ist this nicht gesperrt; ein Name ohne Variable ist ein Feld von this
+    override bool keepRoot(Node e) mut {
+        return inLambda && (e.kind == "this" || (lookupVar(e.text) < 0 && envIndex(e.text) < 0));
+    }
+
+    override bool keptAgain() mut {
+        return keptMode == KEPT;
+    }
+
+    // value trägt den Wert des Verweises ein (capture); in einem Zweig beginnt er leer
+    override void notePathRef(Node e, bool scope, bool arm) mut {
+        i64 r = reg(Vk::V, -1);
+        if (arm) {
+            discard emit(Vo::CLEARV, r, 0, 0, 0);
+        }
+        capIds.push(e.id);
+        capRegs.push(r);
+        bool keep = keepRef(e, scope);
+        capKeep.push(keep);
+    }
+
+    override void noteRangeRoot(Node e) mut {
+        i64 r = rootOf(e);
+        if (r >= 0 && Program::indexOfInt(rangeOut, r) < 0) {
+            rangeOut.push(r);
+        }
+    }
+
+    // Ist e eine Ganzzahl (Überlauf, Division durch null)? Im Zweifel ja
+    override bool intOperand(Node e) mut {
+        i64 t = typeOf(e.id);
+        if (t < 0 || c.live.kind(t) != TK::Prim) {
+            return t < 0;
+        }
+        string p = c.live.rawPrim(t);
+        return p != "f32" && p != "f64" && p != "string" && p != "bool";
+    }
+
+    override bool objectOperand(Node e) mut {
+        if (Checker::isNullLit(e)) {
+            return false;
+        }
+        i64 t = typeOf(e.id);
+        return t < 0 || c.live.kind(c.live.core(t)) != TK::Prim;
+    }
 
     // Ergebnis ref T oder ref mut T einer Methode (R-5.24)
-    bool borrowCall(Node e) {
+    override bool borrowCall(Node e) mut {
         if (e.kind != "call" || e.id < 0) {
             return false;
         }
@@ -1822,56 +1881,19 @@ private:
         return m != null && m.ret.kind == RetKind::Ref;
     }
 
-    // Shared-Wurzeln (wie rootOf) aller Bereiche, die e sein kann: bei b ? x : y und x ?? y beide,
-    // nach einem Ergebnis ref T die des Empfängers. range: e ist selbst Quelle eines Bereichs.
-    // Eine Auswahl unter shared-Verweisen ((b ? k : j).bs) sperrt nur den gewählten (pathRefs)
-    void rangeRoots(Node e, bool range, mut i64[] out) {
-        string k = e.kind;
-        if (k == "paren" || k == "as" || k == "member" || k == "index") {
-            rangeRoots(e.kids[0], range, mut out);
-        } else if (k == "slice") {
-            rangeRoots(e.kids[0], true, mut out);
-        } else if (k == "cond" || k == "coalesce") {
-            if (isPathRef(e)) {
-                return;
-            }
-            i64 n = e.kids.length;
-            rangeRoots(e.kids[n - 2], range, mut out);
-            rangeRoots(e.kids[n - 1], range, mut out);
-        } else if (range && k == "call") {
-            if (e.kids[0].kind == "member" && borrowCall(e)) {
-                rangeRoots(e.kids[0].kids[0], true, mut out);
-            }
-        } else if (range && k == "name") {
-            i64 r = rootOf(e);
-            if (r >= 0 && Program::indexOfInt(out, r) < 0) {
-                out.push(r);
-            }
-        }
-    }
+private:
 
-    // Liest e irgendwo einen Bereich?
-    static bool hasRange(Node e) {
-        string k = e.kind;
-        if (k == "slice") {
-            return true;
-        }
-        if (k == "paren" || k == "as" || k == "member" || k == "index") {
-            return VmLower::hasRange(e.kids[0]);
-        }
-        i64 n = e.kids.length;
-        return (k == "cond" || k == "coalesce") && (VmLower::hasRange(e.kids[n - 2]) || VmLower::hasRange(e.kids[n - 1]));
-    }
+    // ---- Sperren für Bereiche (Kapitel 5, „Sperren für Bereiche")
 
     // Sperrt, was der ausgewertete Ausdruck e leiht: die Quellen seiner Bereiche (whole: auch ohne
     // Bereich) und die Objekte der ab from vorgemerkten Verweise. root: schon gesperrte Wurzel von
     // e, -1: keine. Liefert die Zahl der Einträge auf dem Aufräumstapel; scope: bis zum Blockende,
     // die Einträge warten auf pushWaiting
     i64 hold(Node e, i64 from, bool whole, bool mutable, i64 root, bool scope) mut {
-        i64[] roots = [];
         if (root < 0) {
-            rangeRoots(e, whole, mut roots);
+            rangeRoots(e, whole);
         }
+        i64[] roots = replace(mut rangeOut, []);
         return holdAll(roots, from, mutable, root, scope, e.line);
     }
 
@@ -1965,90 +1987,10 @@ private:
 
     // ---- Pfade durch shared-Verweise (V-2): gesperrt ist das Objekt, in dem der Ort liegt
 
-    // Merkt den letzten shared-Verweis auf dem Pfad von e vor, außer einer Variable (rootOf); bei
-    // b ? x : y und x ?? y den in jedem Zweig, nach einem Ergebnis ref T den des Empfängers. value
-    // trägt seinen Wert ein. scope: die Sperre gilt über die Anweisung hinaus; arm: e liegt in einem
-    // Zweig und wird vielleicht nicht ausgewertet
-    void pathRefs(Node e, bool scope, bool arm) mut {
-        string k = e.kind;
-        if (k == "paren") {
-            pathRefs(e.kids[0], scope, arm);
-            return;
-        }
-        if (isPathRef(e)) {
-            i64 r = reg(Vk::V, -1);
-            if (arm) {
-                discard emit(Vo::CLEARV, r, 0, 0, 0);
-            }
-            capIds.push(e.id);
-            capRegs.push(r);
-            capKeep.push(keepRef(e, scope));
-            return;
-        }
-        if (keptMode == KEPT && VmLower::placeStart(e)) {
-            return;
-        }
-        if (k == "as" || k == "member" || k == "index" || k == "slice") {
-            pathRefs(e.kids[0], scope, arm);
-        } else if (k == "cond" || k == "coalesce") {
-            i64 n = e.kids.length;
-            pathRefs(e.kids[n - 2], scope, arm || k == "cond");
-            pathRefs(e.kids[n - 1], scope, true);
-        } else if (k == "call" && e.kids[0].kind == "member" && borrowCall(e)) {
-            pathRefs(e.kids[0].kids[0], scope, arm);
-        }
-    }
-
-    // shared-Verweis auf einem Pfad, der keine Variable ist (Feld, Element, Ergebnis, Auswahl)
-    bool isPathRef(Node e) {
-        if (e.id < 0 || !isShared(typeOf(e.id))) {
-            return false;
-        }
-        string k = e.kind;
-        if (k == "name") {
-            // Feld von this ohne this
-            return lookupVar(e.text) < 0 && envIndex(e.text) < 0;
-        }
-        return k == "member" || k == "index" || k == "call" || k == "cond" || k == "coalesce" || k == "as" || k == "static";
-    }
-
-    // Kann der Halter des Verweises e während der Sperre wechseln? Nicht, wenn der Pfad nur über
-    // Felder und Elemente zu this oder einer Variable führt: Dort sperrt ihn die Wurzel, oder die
-    // Prüfung schließt die Änderung aus. In einem Lambda ist this nicht gesperrt
-    bool keepRef(Node e, bool scope) {
-        if (e.kind == "call") {
-            return scope || borrowCall(e);
-        }
-        if (e.kind == "name" || e.kind == "this") {
-            return inLambda && (e.kind == "this" || (lookupVar(e.text) < 0 && envIndex(e.text) < 0));
-        }
-        if (e.kind != "member" && e.kind != "index") {
-            return true;
-        }
-        ref Node b = e.kids[0];
-        return isPathRef(b) || keepRef(b, scope);
-    }
-
-    // Merkt pathRefs(e) etwas vor?
-    bool hasPathRef(Node e) {
-        string k = e.kind;
-        if (k != "paren" && isPathRef(e)) {
-            return true;
-        }
-        if (k == "paren" || k == "as" || k == "member" || k == "index" || k == "slice") {
-            return hasPathRef(e.kids[0]);
-        }
-        if (k == "cond" || k == "coalesce") {
-            i64 n = e.kids.length;
-            return hasPathRef(e.kids[n - 2]) || hasPathRef(e.kids[n - 1]);
-        }
-        return k == "call" && e.kids[0].kind == "member" && borrowCall(e) && hasPathRef(e.kids[0].kids[0]);
-    }
-
     // Leiht e etwas über einen shared-Verweis (Variable oder Pfad)?
-    bool hasHold(Node e) {
-        i64[] roots = [];
-        rangeRoots(e, true, mut roots);
+    bool hasHold(Node e) mut {
+        rangeRoots(e, true);
+        i64[] roots = replace(mut rangeOut, []);
         return roots.length > 0 || hasPathRef(e);
     }
 
@@ -2101,9 +2043,9 @@ private:
     }
 
     // Ruft ein Argument nach dem i-ten etwas auf (-1: irgendeines)?
-    bool lateCall(Node list, i64 i) {
+    bool lateCall(Node list, i64 i) mut {
         for (i64 j = i + 1; j < list.kids.length; j++) {
-            if (mayRun(list.kids[j])) {
+            if (runsCode(list.kids[j])) {
                 return true;
             }
         }
@@ -2132,8 +2074,8 @@ private:
             return holdAll(none, from, false, -1, false, a.line);
         }
         // Der Index kann die Variable neu belegen; bis zum Ende der Anweisung lebt das Objekt weiter
-        i64[] roots = [];
-        rangeRoots(a, true, mut roots);
+        rangeRoots(a, true);
+        i64[] roots = replace(mut rangeOut, []);
         for (i64 code : roots) {
             if (code % 8 >= 4) {
                 i64 k = code % 4;
@@ -2339,7 +2281,7 @@ private:
         if (t.kind == "index") {
             checkRoot(t, mutable);
             i64 from = capIds.length;
-            bool runs = keptMode != KEPT && mayRun(t.kids[1]);
+            bool runs = keptMode != KEPT && runsCode(t.kids[1]);
             i64 mark = beginKeep(runs);
             bool hold = beginBase(t.kids[0], runs);
             i64 recv = directObj && !runs ? ownerReg(t.kids[0]) : -1;
@@ -2445,12 +2387,6 @@ private:
         return keepReg(x, r);
     }
 
-    // Beginnt ein Ort an e (und nicht an einer Variablen oder this)?
-    static bool placeStart(Node e) {
-        string k = e.kind;
-        return k != "name" && k != "this" && k != "member" && k != "index" && k != "paren" && k != "as" && k != "static";
-    }
-
     // Was am Anfang eines Ziels steht, einmal auswerten; ein Zwischenwert hält es bis zum Ende der
     // Anweisung
     i64 startValue(Node e) mut {
@@ -2462,75 +2398,6 @@ private:
         r = pin(e, r);
         keptMode = KEEP;
         return keepReg(e, r);
-    }
-
-    // Kann das Auswerten von e Code des Programms ausführen? Auch ein Vergleich von Objekten ruft
-    // etwas auf (equals, compareTo) und copy einen copy-Rumpf; ++ ändert nur eine Zahl
-    bool mayRun(Node e) {
-        string k = e.kind;
-        if (k == "call" || k == "new" || k == "lambda" || k == "copy") {
-            return true;
-        }
-        if (k == "binary" && (e.text == "==" || e.text == "!=" || e.text == "<" || e.text == "<=" || e.text == ">" || e.text == ">=")) {
-            if (objectOperand(e.kids[0]) && objectOperand(e.kids[1])) {
-                return true;
-            }
-        }
-        for (Node x : e.kids) {
-            if (mayRun(x)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    // R-8.4: Kann das Auswerten von e ohne Aufruf mit einem Programmfehler enden (Division, Element,
-    // Umwandlung, Überlauf einer Ganzzahl)? Dann wird ein Element als Ziel vorher geprüft; im
-    // Zweifel ja
-    bool mayFail(Node e) {
-        string k = e.kind;
-        if (k == "name" || k == "this" || k == "int" || k == "float" || k == "str" || k == "char" || k == "bool" || k == "null") {
-            return false;
-        }
-        if (k == "member") {
-            return mayFail(e.kids[0]);
-        }
-        if (k == "paren" || k == "cond" || k == "coalesce" || (k == "unary" && (e.text == "!" || e.text == "~" || (e.text == "-" && !intOperand(e)))) || (k == "binary" && VmLower::quietOp(e.text, intOperand(e.kids[0])))) {
-            for (Node x : e.kids) {
-                if (mayFail(x)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-        return true;
-    }
-
-    // Ist e eine Ganzzahl (Überlauf, Division durch null)? Im Zweifel ja
-    bool intOperand(Node e) {
-        i64 t = typeOf(e.id);
-        if (t < 0 || c.live.kind(t) != TK::Prim) {
-            return t < 0;
-        }
-        string p = c.live.rawPrim(t);
-        return p != "f32" && p != "f64" && p != "string" && p != "bool";
-    }
-
-    // Endet der Operator op nie mit einem Programmfehler? intOp: an Ganzzahlen (ohne Überlauf in
-    // Debug nur Vergleiche, logische und bitweise Operatoren)
-    static bool quietOp(string op, bool intOp) {
-        if (op == "==" || op == "!=" || op == "<" || op == "<=" || op == ">" || op == ">=" || op == "&&" || op == "||" || op == "&" || op == "|" || op == "^") {
-            return true;
-        }
-        return !intOp && (op == "+" || op == "-" || op == "*" || op == "/" || op == "%");
-    }
-
-    bool objectOperand(Node e) {
-        if (Checker::isNullLit(e)) {
-            return false;
-        }
-        i64 t = typeOf(e.id);
-        return t < 0 || c.live.kind(c.live.core(t)) != TK::Prim;
     }
 
     // Erstes Bestimmen des Ziels t einer Zuweisung, deren rechte Seite etwas ausführt. Das Ergebnis
@@ -2821,7 +2688,7 @@ private:
             }
             return;
         }
-        bool runs = VmLower::bareName(target) == "" && (mayRun(e.kids[1]) || hasUpdate(e.kids[1]));
+        bool runs = VmLower::bareName(target) == "" && (runsCode(e.kids[1]) || PlaceRt::updates(e.kids[1], true, true));
         if (e.text == "=" && runs) {
             // R-8.4: erst das Ziel, dann der Wert, dann das Ziel erneut: Der Aufruf kann den Behälter
             // ersetzt oder geleert haben
@@ -2843,7 +2710,7 @@ private:
         }
         if (e.text == "=") {
             // R-8.2: erst das Ziel, dann der Wert
-            directObj = !hasUpdate(target) && !hasUpdate(e.kids[1]);
+            directObj = !PlaceRt::updates(target, true, true) && !PlaceRt::updates(e.kids[1], true, true);
             bool placed = writePlace(target);
             directObj = false;
             if (!placed) {
@@ -2861,7 +2728,7 @@ private:
             // R-8.4: Endet die rechte Seite mit einem Programmfehler, meldet sich zuerst ein
             // fehlendes Element (ohne Befehl: nur das Abwickeln prüft)
             i64 targetAt = -1;
-            if (k0 == 5 && mayFail(e.kids[1])) {
+            if (k0 == 5 && mayFail(e.kids[1], false)) {
                 targetAt = cAct.length;
                 i64 ta = i0 * 2 + (rk[i0] == Vk::V ? 1 : 0);
                 pushCleanup(Va::TARGET, o0, ta);
@@ -2900,7 +2767,7 @@ private:
             writeAgain(target, res, mark, false);
             return;
         }
-        directObj = !hasUpdate(target) && !hasUpdate(e.kids[1]);
+        directObj = !PlaceRt::updates(target, true, true) && !PlaceRt::updates(e.kids[1], true, true);
         bool placed = writePlace(target);
         directObj = false;
         if (!placed) {
@@ -2916,7 +2783,7 @@ private:
         i64 ty0 = pTy;
         i0 = keepIndex(k0, i0, e.kids[1]);
         i64 cur = placeRead();
-        if (hasUpdate(e.kids[1]) && isVarReg(cur)) {
+        if (PlaceRt::updates(e.kids[1], true, true) && isVarReg(cur)) {
             // R-8.20: x += x++ liest x vor der rechten Seite; der alte Wert darf nicht im
             // Register der Variablen bleiben, das die rechte Seite ändert
             i64 t = regLike(cur);
@@ -2960,7 +2827,7 @@ private:
 
     // ++/-- auf einem Ort; liefert den alten (postfix) oder neuen Wert
     i64 update(Node target, i64 delta, bool postfix, bool want) mut {
-        directObj = !hasUpdate(target);
+        directObj = !PlaceRt::updates(target, true, true);
         bool placed = writePlace(target);
         directObj = false;
         if (!placed) {
@@ -3104,7 +2971,7 @@ private:
                             return;
                         }
                     }
-                    if (hasUpdate(r) && isVarReg(a)) {
+                    if (PlaceRt::updates(r, true, true) && isVarReg(a)) {
                         i64 t = regTag(Vk::I, a);
                         discard emit(Vo::MOVI, t, a, 0, 0);
                         a = t;
@@ -3137,26 +3004,12 @@ private:
     // R-8.2: der Index eines Ziels wird vor der rechten Seite gelesen (b[i] = i++, b[i] += f(mut i),
     // m[i][i] = ++i); er darf nicht im Register der Variablen bleiben, das die rechte Seite ändert
     i64 keepIndex(i64 kind, i64 ix, Node rhs) mut {
-        if (kind != 5 || !hasUpdate(rhs) || !isVarReg(ix)) {
+        if (kind != 5 || !PlaceRt::updates(rhs, true, true) || !isVarReg(ix)) {
             return ix;
         }
         i64 t = regLike(ix);
         convertInto(ix, t);
         return t;
-    }
-
-    // Kann e eine Variable ändern (++, --, Zuweisung, Argument mit mut, R-8.19)? Dann muss ein
-    // früher ausgewerteter Operand vorher aus dem Variablenregister gerettet werden (R-8.2)
-    static bool hasUpdate(Node e) {
-        if (e.kind == "postinc" || e.kind == "postdec" || (e.kind == "unary" && (e.text == "++" || e.text == "--")) || e.kind == "assign" || (e.kind == "arg" && e.text.contains("mut"))) {
-            return true;
-        }
-        for (Node k : e.kids) {
-            if (hasUpdate(k)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     // Der letzte Befehl lädt die Ganzzahl k in das Zwischenregister r (dann kann der folgende
@@ -3956,7 +3809,7 @@ private:
         }
         i64 a = value(l, false, -1);
         a = pin(l, a);
-        if (hasUpdate(r) && isVarReg(a)) {
+        if (PlaceRt::updates(r, true, true) && isVarReg(a)) {
             i64 t = regLike(a);
             convertInto(a, t);
             a = t;
@@ -3984,7 +3837,7 @@ private:
     // Befehl STRCAT (zwei Teile: CAT). toString() an einem string entfällt (R-13.13).
     i64 strConcat(Node e, i64 dst) mut {
         i64[] regs = [];
-        concatParts(e, hasUpdate(e), mut regs);
+        concatParts(e, PlaceRt::updates(e, true, true), mut regs);
         if (regs.length == 2) {
             return arith(Op::ADD, regs[0], regs[1], dst, e.id);
         }
@@ -4268,7 +4121,7 @@ private:
     i64 index(Node e, i64 dst) mut {
         i64 t = typeOf(e.id);
         i64 from = capIds.length;
-        bool runs = keptMode != KEPT && mayRun(e.kids[1]);
+        bool runs = keptMode != KEPT && runsCode(e.kids[1]);
         // Was vor [ steht, gilt erst nach dem Index; ein string ist ein Wert und bleibt
         bool again = runs && !isString(typeOf(e.kids[0].id));
         i64 mark = beginKeep(again);
@@ -4279,7 +4132,7 @@ private:
         }
         r = pin(e.kids[0], r);
         r = coerce(r, Vk::V, -1);
-        if (hasUpdate(e.kids[1]) && isVarReg(r)) {
+        if (PlaceRt::updates(e.kids[1], true, true) && isVarReg(r)) {
             i64 t2 = reg(Vk::V, -1);
             discard emit(Vo::MOVV, t2, r, 0, 0);
             r = t2;
@@ -4346,7 +4199,8 @@ private:
 
     i64 slice(Node e) mut {
         i64 from = capIds.length;
-        bool hold = beginBase(e.kids[0], mayRun(e.kids[1]) || mayRun(e.kids[2]));
+        bool runs = runsCode(e.kids[1]) || runsCode(e.kids[2]);
+        bool hold = beginBase(e.kids[0], runs);
         i64 r = value(e.kids[0], false, -1);
         r = coerce(r, Vk::V, -1);
         i64 p = reg(Vk::V, -1);
@@ -4496,7 +4350,7 @@ private:
         ref Node y = e.kids[1].kids[1].kids[0];
         i64 tx = typeOf(x.id);
         i64 ty = typeOf(y.id);
-        if (kindOf(tx) != Vk::I || kindOf(ty) != Vk::I || tagOf(tx) != tagOf(ty) || !Tag::isInt(tagOf(tx)) || tagOf(tx) == Tag::U64 || hasUpdate(y)) {
+        if (kindOf(tx) != Vk::I || kindOf(ty) != Vk::I || tagOf(tx) != tagOf(ty) || !Tag::isInt(tagOf(tx)) || tagOf(tx) == Tag::U64 || PlaceRt::updates(y, true, true)) {
             return -1;
         }
         i64 va = value(x, false, -1);
@@ -4808,7 +4662,7 @@ private:
 
     static bool hasArgUpdate(Node e) {
         for (Node a : e.kids[1].kids) {
-            if (hasUpdate(a)) {
+            if (PlaceRt::updates(a, true, true)) {
                 return true;
             }
         }
@@ -4869,7 +4723,7 @@ private:
             // ein späteres Argument könnte die Variable ändern (++)
             bool later = false;
             for (i64 j = i + 1; j < n; j++) {
-                if (hasUpdate(list.kids[j])) {
+                if (PlaceRt::updates(list.kids[j], true, true)) {
                     later = true;
                 }
             }
@@ -4941,8 +4795,8 @@ private:
                 i64 lr = cReg[lockAt + i];
                 discard emit(Vo::UNLOCK, lr, 0, 0, 0);
             }
-            i64[] roots = [];
-            rangeRoots(recvNode, true, mut roots);
+            rangeRoots(recvNode, true);
+            i64[] roots = replace(mut rangeOut, []);
             if (calls && lock) {
                 if (s.recvHolds == 0) {
                     s.holds += hold(recvNode, capAt, true, true, -1, false);

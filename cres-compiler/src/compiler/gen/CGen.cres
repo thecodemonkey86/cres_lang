@@ -45,6 +45,7 @@ using compiler.sema.Num;
 using compiler.sema.Subst;
 using compiler.sema.Captures;
 using compiler.sema.Units;
+using compiler.sema.PlaceRt;
 
 // Gültigkeitsbereich im erzeugten Code
 class GScope {
@@ -204,7 +205,7 @@ public:
     i64 rawFirst = 0;
 }
 
-export class CGen {
+export class CGen : PlaceRt {
 public:
     // Programm, Typtabelle und Angaben je Knoten aus der Prüfung (M28: statt des Checkers)
     GenInput c;
@@ -212,6 +213,8 @@ public:
 
 private:
     Fn f = new Fn();
+    // rangeRoots: Objekte (C-Ausdrücke) der gefundenen shared-Wurzeln
+    string[] rangeOut = [];
     // crescc build -g (M20): #line vor jeder Anweisung, damit der Debugger die .cres-Zeile zeigt
     string lineFile = "";
     StringBuilder protos = new StringBuilder();
@@ -6261,7 +6264,7 @@ private:
         }
         // M55: auch eine rechte Seite, die schreibt (v[0].0 = v[0].1++): Die Zelle eines Tupels
         // im kompakten Vektor schriebe sonst den alten Nachbarn zurück
-        if (CGen::unparen(target).kind != "name" && (runsCode(value) || CGen::writesIn(value)) && !fixedPlace(target, value)) {
+        if (CGen::unparen(target).kind != "name" && (runsCode(value) || PlaceRt::updates(value, false, false)) && !fixedPlace(target, value)) {
             assignRuns(target, op, value);
             return;
         }
@@ -8602,58 +8605,6 @@ private:
         return natFits(v, tt);
     }
 
-    // R-8.4: Kann das Auswerten von e ohne Aufruf mit einem Programmfehler enden (Division, Element,
-    // Umwandlung, Überlauf einer Ganzzahl nur in Debug)? Dann wird ein Element als Ziel vorher
-    // geprüft; im Zweifel ja
-    bool mayFail(Node e) mut {
-        string k = e.kind;
-        if (k == "name" || k == "this" || k == "int" || k == "float" || k == "str" || k == "char" || k == "bool" || k == "null") {
-            return false;
-        }
-        if (k == "member") {
-            return mayFail(e.kids[0]);
-        }
-        bool rel = release;
-        bool quiet = k == "paren" || k == "cond" || k == "coalesce";
-        if (k == "unary") {
-            quiet = e.text == "!" || e.text == "~" || (e.text == "-" && (rel || !intOperand(e)));
-        } else if (k == "binary") {
-            bool io = intOperand(e.kids[0]);
-            quiet = CGen::quietOp(e.text, io, rel);
-        }
-        if (quiet) {
-            for (Node x : e.kids) {
-                if (mayFail(x)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-        return true;
-    }
-
-    // Ist e eine Ganzzahl (Division durch null; Überlauf in Debug)? Im Zweifel ja
-    bool intOperand(Node e) mut {
-        i64 t = typeOf(e);
-        if (t < 0 || c.types.kind(t) != TK::Prim) {
-            return t < 0;
-        }
-        string p = c.types.rawPrim(t);
-        return p != "f32" && p != "f64" && p != "string" && p != "bool";
-    }
-
-    // Endet der Operator op nie mit einem Programmfehler? intOp: an Ganzzahlen; Release rechnet
-    // dort modulo 2ⁿ (R-4.14), nur Division und Rest können scheitern
-    static bool quietOp(string op, bool intOp, bool release) {
-        if (op == "==" || op == "!=" || op == "<" || op == "<=" || op == ">" || op == ">=" || op == "&&" || op == "||" || op == "&" || op == "|" || op == "^") {
-            return true;
-        }
-        if (op == "+" || op == "-" || op == "*") {
-            return !intOp || release;
-        }
-        return !intOp && (op == "/" || op == "%");
-    }
-
     void natExprStmt(Node es) mut {
         if (es.kind == "assign" && es.kids[0].kind == "member" && natTupTargetOk(es.kids[0])) {
             // M54: v[i].k = x bzw. op= x über den rohen Platz
@@ -8720,7 +8671,8 @@ private:
                 hk = f.hoistK[h];
             }
             string x = "";
-            if (mayFail(es.kids[1])) {
+            bool wraps = release;
+            if (mayFail(es.kids[1], wraps)) {
                 // R-8.4: Endet der Wert mit einem Programmfehler, meldet sich zuerst ein fehlendes
                 // Element; nur der Fehlerweg prüft (rn_target)
                 string failed = newLabel();
@@ -8915,10 +8867,72 @@ private:
         return k;
     }
 
-    // ---- Sperren für Bereiche (Kapitel 5, „Sperren für Bereiche")
+protected:
+    // ---- Antworten für PlaceRt (front): was nur der native Code weiß
+
+    override bool sharedAt(Node e) mut {
+        i64 t = typeOf(e);
+        return t >= 0 && isSharedTy(t);
+    }
+
+    override bool localName(string name) mut {
+        return lookup(name) != "";
+    }
+
+    // In einem Lambda ist this nicht gesperrt; ein Name ohne Variable ist ein Feld von this oder
+    // ein statisches Feld
+    override bool keepRoot(Node e) mut {
+        if (e.kind == "name" && lookup(e.text) != "") {
+            return false;
+        }
+        return f.thisExpr == "C->self" || (e.kind == "name" && (f.thisExpr == "" || fieldIndex(f.cls, e.text) < 0));
+    }
+
+    override bool keptAgain() mut {
+        return f.keptMode == KEPT;
+    }
+
+    // eval trägt den Wert des Verweises ein (capture); in einem Zweig beginnt er leer
+    override void notePathRef(Node e, bool scope, bool arm) mut {
+        string t = "";
+        if (arm) {
+            t = tmp();
+            emit(t + " = rv_null();");
+        }
+        f.capIds.push(e.id);
+        f.capTmps.push(t);
+        bool keep = keepRef(e, scope);
+        f.capKeep.push(keep);
+    }
+
+    override void noteRangeRoot(Node e) mut {
+        string r = rootVar(e);
+        string o = r == "" ? "" : rootObj(e, r);
+        if (o != "" && !CGen::hasStr(rangeOut, o)) {
+            rangeOut.push(o);
+        }
+    }
+
+    // Ist e eine Ganzzahl (Division durch null; Überlauf in Debug)? Im Zweifel ja
+    override bool intOperand(Node e) mut {
+        i64 t = typeOf(e);
+        if (t < 0 || c.types.kind(t) != TK::Prim) {
+            return t < 0;
+        }
+        string p = c.types.rawPrim(t);
+        return p != "f32" && p != "f64" && p != "string" && p != "bool";
+    }
+
+    override bool objectOperand(Node e) mut {
+        if (CGen::unparen(e).kind == "null") {
+            return false;
+        }
+        i64 t = typeOf(e);
+        return t < 0 || c.types.kind(c.types.core(t)) != TK::Prim;
+    }
 
     // Ergebnis ref T oder ref mut T einer Methode (R-5.24)
-    bool borrowCall(Node e) mut {
+    override bool borrowCall(Node e) mut {
         if (e.kind != "call" || e.id < 0) {
             return false;
         }
@@ -8930,52 +8944,14 @@ private:
         return m != null && m.ret.kind == RetKind::Ref;
     }
 
-    // Objekte (C-Ausdrücke) der shared-Wurzeln aller Bereiche, die e sein kann: bei b ? x : y und
-    // x ?? y beide, nach einem Ergebnis ref T die des Empfängers. range: e ist selbst Quelle. Eine
-    // Auswahl unter shared-Verweisen ((b ? k : j).bs) sperrt nur den gewählten (pathRefs)
-    void rangeRoots(Node e, bool range, mut string[] out) mut {
-        string k = e.kind;
-        if (k == "paren" || k == "as" || k == "member" || k == "index") {
-            rangeRoots(e.kids[0], range, mut out);
-        } else if (k == "slice") {
-            rangeRoots(e.kids[0], true, mut out);
-        } else if (k == "cond" || k == "coalesce") {
-            if (isPathRef(e)) {
-                return;
-            }
-            i64 n = e.kids.length;
-            rangeRoots(e.kids[n - 2], range, mut out);
-            rangeRoots(e.kids[n - 1], range, mut out);
-        } else if (range && k == "call") {
-            if (e.kids[0].kind == "member" && borrowCall(e)) {
-                rangeRoots(e.kids[0].kids[0], true, mut out);
-            }
-        } else if (range && k == "name") {
-            string r = rootVar(e);
-            string o = r == "" ? "" : rootObj(e, r);
-            if (o != "" && !CGen::hasStr(out, o)) {
-                out.push(o);
-            }
-        }
-    }
+private:
 
-    // Liest e irgendwo einen Bereich?
-    static bool hasRange(Node e) {
-        string k = e.kind;
-        if (k == "slice") {
-            return true;
-        }
-        if (k == "paren" || k == "as" || k == "member" || k == "index") {
-            return CGen::hasRange(e.kids[0]);
-        }
-        i64 n = e.kids.length;
-        return (k == "cond" || k == "coalesce") && (CGen::hasRange(e.kids[n - 2]) || CGen::hasRange(e.kids[n - 1]));
-    }
+    // ---- Sperren für Bereiche (Kapitel 5, „Sperren für Bereiche")
 
     // Sperrt die Quellen, die e leiht (whole: auch ohne Bereich); die Nummern in K
     i64[] lockRanges(Node e, bool whole, bool mutable) mut {
-        string[] roots = [];
-        rangeRoots(e, whole, mut roots);
+        rangeRoots(e, whole);
+        string[] roots = replace(mut rangeOut, []);
         i64[] ks = [];
         string[] same = [];
         for (string r : roots) {
@@ -9017,76 +8993,6 @@ private:
     }
 
     // ---- Pfade durch shared-Verweise (V-2): gesperrt ist das Objekt, in dem der Ort liegt
-
-    // Merkt den letzten shared-Verweis auf dem Pfad von e vor, außer einer Variable (rootVar); bei
-    // b ? x : y und x ?? y den in jedem Zweig, nach einem Ergebnis ref T den des Empfängers. eval
-    // trägt seinen Wert ein. scope: die Sperre gilt über die Anweisung hinaus; arm: e liegt in
-    // einem Zweig und wird vielleicht nicht ausgewertet
-    void pathRefs(Node e, bool scope, bool arm) mut {
-        string k = e.kind;
-        if (k == "paren") {
-            pathRefs(e.kids[0], scope, arm);
-            return;
-        }
-        if (isPathRef(e)) {
-            string t = "";
-            if (arm) {
-                t = tmp();
-                emit(t + " = rv_null();");
-            }
-            f.capIds.push(e.id);
-            f.capTmps.push(t);
-            bool keep = keepRef(e, scope);
-            f.capKeep.push(keep);
-            return;
-        }
-        if (f.keptMode == KEPT && CGen::placeStart(e)) {
-            return;
-        }
-        if (k == "as" || k == "member" || k == "index" || k == "slice") {
-            pathRefs(e.kids[0], scope, arm);
-        } else if (k == "cond" || k == "coalesce") {
-            i64 n = e.kids.length;
-            pathRefs(e.kids[n - 2], scope, arm || k == "cond");
-            pathRefs(e.kids[n - 1], scope, true);
-        } else if (k == "call" && e.kids[0].kind == "member" && borrowCall(e)) {
-            pathRefs(e.kids[0].kids[0], scope, arm);
-        }
-    }
-
-    // shared-Verweis auf einem Pfad, der keine Variable ist (Feld, Element, Ergebnis, Auswahl)
-    bool isPathRef(Node e) mut {
-        i64 t = typeOf(e);
-        if (t < 0 || !isSharedTy(t)) {
-            return false;
-        }
-        string k = e.kind;
-        if (k == "name") {
-            // Feld von this ohne this oder statisches Feld ohne Klasse
-            return lookup(e.text) == "";
-        }
-        return k == "member" || k == "index" || k == "call" || k == "cond" || k == "coalesce" || k == "as" || k == "static";
-    }
-
-    // Kann der Halter des Verweises e während der Sperre wechseln? Nicht, wenn der Pfad nur über
-    // Felder und Elemente zu this oder einer Variable führt: Dort sperrt ihn die Wurzel, oder die
-    // Prüfung schließt die Änderung aus. In einem Lambda ist this nicht gesperrt
-    bool keepRef(Node e, bool scope) mut {
-        if (e.kind == "call") {
-            return scope || borrowCall(e);
-        }
-        if (e.kind == "name" || e.kind == "this") {
-            if (e.kind == "name" && lookup(e.text) != "") {
-                return false;
-            }
-            return f.thisExpr == "C->self" || (e.kind == "name" && (f.thisExpr == "" || fieldIndex(f.cls, e.text) < 0));
-        }
-        if (e.kind != "member" && e.kind != "index") {
-            return true;
-        }
-        ref Node b = e.kids[0];
-        return isPathRef(b) || keepRef(b, scope);
-    }
 
     // wie pathRefs für ein Ziel, in das geschrieben wird: ab dem Behälter
     void placeRefs(Node e) mut {
@@ -9183,28 +9089,12 @@ private:
 
     // Leiht e etwas über einen shared-Verweis (Variable oder Pfad)? whole: auch ohne Bereich
     bool hasHold(Node e, bool whole) mut {
-        if (!whole && !CGen::hasRange(e)) {
+        if (!whole && !PlaceRt::hasRange(e)) {
             return false;
         }
-        string[] roots = [];
-        rangeRoots(e, whole, mut roots);
+        rangeRoots(e, whole);
+        string[] roots = replace(mut rangeOut, []);
         return roots.length > 0 || hasPathRef(e);
-    }
-
-    // Merkt pathRefs(e) etwas vor?
-    bool hasPathRef(Node e) mut {
-        string k = e.kind;
-        if (k != "paren" && isPathRef(e)) {
-            return true;
-        }
-        if (k == "paren" || k == "as" || k == "member" || k == "index" || k == "slice") {
-            return hasPathRef(e.kids[0]);
-        }
-        if (k == "cond" || k == "coalesce") {
-            i64 n = e.kids.length;
-            return hasPathRef(e.kids[n - 2]) || hasPathRef(e.kids[n - 1]);
-        }
-        return k == "call" && e.kids[0].kind == "member" && borrowCall(e) && hasPathRef(e.kids[0].kids[0]);
     }
 
     // Basis und Index von e = a[i]: Ruft i etwas auf, ist das Objekt, in dem a liegt, dabei
@@ -9301,12 +9191,6 @@ private:
         return keepVal(x, v);
     }
 
-    // Beginnt ein Ort an e (und nicht an einer Variablen oder this)?
-    static bool placeStart(Node e) {
-        string k = e.kind;
-        return k != "name" && k != "this" && k != "member" && k != "index" && k != "paren" && k != "as" && k != "static";
-    }
-
     // Was am Anfang eines Ziels steht, einmal auswerten; ein Zwischenwert hält es bis zum Ende der
     // Anweisung
     string startValue(Node e) mut {
@@ -9320,50 +9204,6 @@ private:
         return keepVal(e, v);
     }
 
-    // Kann das Auswerten von e Code des Programms ausführen? Auch ein Vergleich von Objekten ruft
-    // etwas auf (equals, compareTo) und copy einen copy-Rumpf; ++ ändert nur eine Zahl
-    bool runsCode(Node e) mut {
-        string k = e.kind;
-        if (k == "call" || k == "new" || k == "lambda" || k == "copy") {
-            return true;
-        }
-        if (k == "binary" && (e.text == "==" || e.text == "!=" || e.text == "<" || e.text == "<=" || e.text == ">" || e.text == ">=")) {
-            if (objectOperand(e.kids[0]) && objectOperand(e.kids[1])) {
-                return true;
-            }
-        }
-        for (Node x : e.kids) {
-            if (runsCode(x)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    // M55: Schreibt der Ausdruck einen Ort (++, --, Zuweisung als Ausdruck)?
-    static bool writesIn(Node e) {
-        if (e.kind == "postinc" || e.kind == "postdec" || e.kind == "assign" || (e.kind == "unary" && (e.text == "++" || e.text == "--"))) {
-            return true;
-        }
-        if (e.kind == "lambda") {
-            return false;
-        }
-        for (Node x : e.kids) {
-            if (CGen::writesIn(x)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    bool objectOperand(Node e) mut {
-        if (CGen::unparen(e).kind == "null") {
-            return false;
-        }
-        i64 t = typeOf(e);
-        return t < 0 || c.types.kind(c.types.core(t)) != TK::Prim;
-    }
-
     // Bleibt der Ort t derselbe, was immer die rechte Seite v aufruft? Ein Feld von this oder einer
     // lokalen Variablen: Beide halten ihr Objekt, nur ein Lambda in v kann die Variable neu belegen.
     // Ein längerer Pfad, wenn er über keinen shared-Verweis führt und v die Wurzel nicht nennt
@@ -9372,7 +9212,7 @@ private:
             return fixedPlace(t.kids[0], v);
         }
         string root = "";
-        if ((t.kind != "member" && t.kind != "index") || CGen::usesLambda(v) || !CGen::fixedRoot(t, mut root)) {
+        if ((t.kind != "member" && t.kind != "index") || PlaceRt::usesLambda(v) || !PlaceRt::fixedRoot(t, mut root)) {
             return false;
         }
         if (t.kind == "index") {
@@ -9400,42 +9240,12 @@ private:
         return one || (!hasPathRef(t.kids[0]) && !(root != "" && sharedRoot(t)) && !mentions(v, root));
     }
 
-    // Führt t nur über Felder und Elemente zu einer Variable (root) oder this ("")?
-    static bool fixedRoot(Node t, mut string root) {
-        if (t.kind == "name") {
-            root = t.text;
-            return true;
-        }
-        if (t.kind == "this") {
-            return true;
-        }
-        if (t.kind == "member" && (t.text == "safe" || t.kids[1].text.startsWith("$"))) {
-            return false;
-        }
-        if (t.kind != "member" && t.kind != "index" && t.kind != "paren") {
-            return false;
-        }
-        return CGen::fixedRoot(t.kids[0], mut root);
-    }
-
     bool sharedRoot(Node t) mut {
         if (t.kind == "name") {
             i64 nt = typeOf(t);
             return nt < 0 || isSharedTy(nt) || c.types.kind(c.types.core(nt)) == TK::Param;
         }
         return t.kind != "this" && sharedRoot(t.kids[0]);
-    }
-
-    static bool usesLambda(Node e) {
-        if (e.kind == "lambda") {
-            return true;
-        }
-        for (Node x : e.kids) {
-            if (CGen::usesLambda(x)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     // Nennt e die Variable root? "": this, auch als Feld oder Methode ohne this
@@ -9555,8 +9365,8 @@ private:
         if (!f.binding) {
             // Der Index kann die Variable neu belegen; bis zum Ende der Anweisung lebt das Objekt
             // weiter
-            string[] objs = [];
-            rangeRoots(a, true, mut objs);
+            rangeRoots(a, true);
+            string[] objs = replace(mut rangeOut, []);
             for (string o : objs) {
                 string h = tmp();
                 emit("{ RObj* h_ = " + o + "; if (h_) { h_->rc++; " + h + " = rt_temp(rv_obj(h_, F_SHARED)); } }");
@@ -9847,7 +9657,7 @@ private:
     }
 
     string eval(Node e) mut {
-        string v = f.keptMode != 0 && CGen::placeStart(e) ? startValue(e) : evalNode(e);
+        string v = f.keptMode != 0 && PlaceRt::placeStart(e) ? startValue(e) : evalNode(e);
         if (f.capIds.length > 0) {
             capture(e, v);
         }
@@ -10513,30 +10323,6 @@ private:
         return k == "member" || k == "index" || k == "static" ? 1 : 0;
     }
 
-    // Was kann das Auswerten von e ändern? mayRun, dazu 1, wenn es sonst Code ausführt (runsCode:
-    // Vergleiche von Objekten, copy)
-    i64 runLevel(Node e) mut {
-        i64 r = CGen::mayRun(e);
-        return r == 0 && runsCode(e) ? 1 : r;
-    }
-
-    // 2: ++, --, ein mut-Argument oder ein Lambda (kann auch lokale Variablen ändern);
-    // 1: ein Aufruf oder new (kann Felder, Elemente und statische Felder ändern); sonst 0
-    static i64 mayRun(Node e) {
-        if (e.kind == "postinc" || e.kind == "postdec" || e.kind == "lambda" || (e.kind == "arg" && e.text.contains("mut"))
-            || (e.kind == "unary" && (e.text == "++" || e.text == "--"))) {
-            return 2;
-        }
-        i64 r = e.kind == "call" || e.kind == "new" ? 1 : 0;
-        for (Node k : e.kids) {
-            i64 x = mayRun(k);
-            if (x > r) {
-                r = x;
-            }
-        }
-        return r;
-    }
-
     // toString() ohne Argumente an einem string (der String selbst, R-13.13)
     bool stringToString(Node e) mut {
         if (e.kind != "call" || e.kids[0].kind != "member" || e.kids[0].text == "safe") {
@@ -10657,7 +10443,7 @@ private:
             bool lend = lends(a, takes);
             bool full = whole || lateCall(argsNode, i);
             i64 capAt = f.capIds.length;
-            if (lend && (full || CGen::hasRange(a))) {
+            if (lend && (full || PlaceRt::hasRange(a))) {
                 pathRefs(a, false, false);
             }
             string view = takes && !(f.keyView && i == 0) ? "" : tupleView(a);
