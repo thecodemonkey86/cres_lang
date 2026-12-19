@@ -1,0 +1,16 @@
+id: vml-temp-release-order
+runtime: cresi
+fix: ea6782f
+found: fuzz_lang.py
+tests: ch07_classes/runtime/l23_temporaries_released_in_reverse
+shows: output
+cause: The temporaries of a condition were released in creation order instead of last-created first.
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+            discard emit(Vo::REL, m, 0, 0, 0);
+            out.push(emit(when ? Vo::JT : Vo::JF, r, 0, 0, 0));
+====
+            discard emit(Vo::RELF, m, 0, 0, 0);
+            out.push(emit(when ? Vo::JT : Vo::JF, r, 0, 0, 0));
+>>>>

@@ -1,0 +1,23 @@
+id: vml-builtin-receiver-lock
+runtime: cresi
+fix: d6884d9
+found: review
+tests: ch05_ownership/runtime/l45_shared_builtin_receiver, ch05_ownership/runtime/l46_shared_builtin_sort, ch05_ownership/runtime/l47_shared_builtin_push_argument
+shows: output
+cause: Built-in methods did not lock their receiver's object while arguments or callbacks (compareTo, equals, lambdas) ran, and those that change a vector did not check its lock.
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+    static bool changesVector(string nm) {
+        return nm == "push"
+====
+    static bool changesVector(string nm) {
+        return false && nm == "push"
+>>>>
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+        bool lock = (late || calls) && (recvTy < 0 || c.live.kind(c.live.core(recvTy)) != TK::Prim) && hasHold(recvNode);
+====
+        bool lock = false && (late || calls) && (recvTy < 0 || c.live.kind(c.live.core(recvTy)) != TK::Prim) && hasHold(recvNode);
+>>>>

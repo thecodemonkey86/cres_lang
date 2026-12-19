@@ -353,6 +353,15 @@ public:
 
     static shared Val vecMethod(mut ByteRuntime it, shared Obj o, string name, shared Val[] args) {
         i64 len = o.slots.length;
+        if (it.access) {
+            if (!o.alive) {
+                throw it.fatal("AccessViolation", "call of " + name + " on a freed vector");
+            }
+            // M58: Orte von Elementen werden ungültig, wenn sich die Länge ändern kann
+            if (name == "push" || name == "pop" || name == "insert" || name == "remove" || name == "clear") {
+                o.gen++;
+            }
+        }
         if (name == "push") {
             o.slots.push(args[0]);
             return it.vVoid;

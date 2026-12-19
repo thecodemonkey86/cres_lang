@@ -1,0 +1,17 @@
+id: both-direct-lambda-mut
+runtime: both
+fix: 26795b7
+found: review
+tests: ch10_lambdas/runtime/l06_direct_call_arguments
+shows: output
+cause: The checker stored the type of a directly called lambda only on the lambda, not on the paren; both lowerings lost the mut write-back.
+
+--- cres-compiler/front/src/compiler/sema/Checker.cres
+<<<<
+                if (callee.id >= 0) {
+                    setType(callee.id, ft);
+                }
+
+====
+
+>>>>

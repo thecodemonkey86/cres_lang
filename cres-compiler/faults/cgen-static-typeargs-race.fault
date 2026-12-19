@@ -1,0 +1,14 @@
+id: cgen-static-typeargs-race
+runtime: native
+fix: c6f6873
+found: sanitizer (TSan)
+tests: 
+shows: tsan
+cause: new of a generic class wrote its type arguments into a function-level static array; threads raced on it.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+        emit("const RTy* " + arr + "[" + n.toString() + "];");
+====
+        emit("static const RTy* " + arr + "[" + n.toString() + "];");
+>>>>

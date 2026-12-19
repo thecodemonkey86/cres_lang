@@ -1,0 +1,14 @@
+id: vml-compound-old-value
+runtime: cresi
+fix: c691997
+found: audit report
+tests: ch08_statements/runtime/l28_assign_with_update_on_right
+shows: output
+cause: Compound assignment read the variable's register only after the right-hand side (x += x++).
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+        if (hasUpdate(e.kids[1]) && isVarReg(cur)) {
+====
+        if (false && hasUpdate(e.kids[1]) && isVarReg(cur)) {
+>>>>

@@ -1438,6 +1438,9 @@ public:
             while (v.slots.length > w) {
                 shared Val gone = v.slots.pop();
             }
+            if (it.access) {
+                v.gen++;
+            }
             return it.vVoid;
         }
         throw it.internal("cres.collections.Vectors." + method + " ist nicht eingebaut");

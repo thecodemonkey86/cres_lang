@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-12.5
+// Erwartet: Ausgabe ""; Exit-Code 2; Fehlerausgabe enthält "IndexError: Index 5 is outside 0..2"
+// Eine rechte Seite ohne Aufruf, die mit einem Programmfehler enden kann (hier die Negation des kleinsten
+// i64 im Debugmodus), prüft das Element als Ziel vorher: Der Fehler des Ziels kommt zuerst, in beiden
+// Modi (M58, Mutanten von VmLower.mayFail).
+i32 main(string[] args) {
+    i64[] a = [1, 2];
+    i64 m = -9223372036854775807 - 1;
+    a[5] = -m;
+    print("nie");
+    return 0;
+}

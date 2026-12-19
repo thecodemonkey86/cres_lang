@@ -13,7 +13,7 @@
 //                                 natives Programm bauen: C erzeugen und mit dem C-Compiler übersetzen (M8)
 //   crescc run [--release] PFAD [-- ARGUMENTE]
 //                                 bauen und ausführen (M8)
-//   crescc run --interp [--release] [--check-invariants] PFAD [-- ARGUMENTE]
+//   crescc run --interp [--release] [--check-invariants] [--check-access] PFAD [-- ARGUMENTE]
 //   crescc run --bytecode [--release] [--check-invariants] PFAD [-- ARGUMENTE]
 //                                 im Interpreter ausführen (M21); startet cresi (M32)
 //   crescc test [-v] [--check-only] [--interp] [-j N] [WURZEL]
@@ -1202,7 +1202,7 @@ i32 main(string[] args) {
         + "  crescc c [--release] STD PATH OUTPUT.c\n"
         + "  crescc build [--release] [-g] [-o OUTPUT] PATH\n"
         + "  crescc run [--release] [-g] PATH [-- ARGS...]\n"
-        + "  crescc run --interp [--release] [--check-invariants] PATH [-- ARGS...]\n"
+        + "  crescc run --interp [--release] [--check-invariants] [--check-access] PATH [-- ARGS...]\n"
         + "  crescc run --bytecode [--release] [--check-invariants] PATH [-- ARGS...]\n"
         + "  crescc test [-v] [--check-only] [--interp] [-j N] [ROOT]\n"
         + "  crescc fmt [--check] PATH...\n"
@@ -1288,7 +1288,7 @@ i32 main(string[] args) {
                 interp = true;
             } else if (command == "run" && a == "--bytecode") {
                 bytecode = true;
-            } else if (command == "run" && a == "--check-invariants") {
+            } else if (command == "run" && (a == "--check-invariants" || a == "--check-access")) {
                 interp = true;
             } else if (command == "build" && (a == "-o" || a == "--output") && i + 1 < args.length) {
                 i++;

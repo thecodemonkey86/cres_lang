@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.23
+// Aussage: R-4.23/b
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (weak ist kein Klassentyp, M58).
+package conformance.ch04;
+
+class Shape { }
+class Circle : Shape { }
+
+class T {
+public:
+    static void m(shared Shape s) {
+        weak Circle? c = s as weak Circle; // FEHLER
+    }
+}

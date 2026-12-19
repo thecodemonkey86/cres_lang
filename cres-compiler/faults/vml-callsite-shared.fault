@@ -1,0 +1,20 @@
+id: vml-callsite-shared
+runtime: cresi
+fix: d6884d9
+found: review
+tests: ch05_ownership/runtime/l25_shared_lock_nested_call
+shows: none
+note: Not reinsertable: since d6884d9 LOCKCALL and the call share one VmSite object, so a second number for the same site points to the same entry; with the hunk reversed all 270 runtime tests of chapters 4 to 10 and 12 pass in cresi with access checking.
+cause: A call inside another call's arguments got its own site number; LOCKCALL and the call locked different objects.
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+        if (s.at < 0) {
+            f.sites.push(s);
+            s.at = f.sites.length - 1;
+        }
+        return s.at;
+====
+        f.sites.push(s);
+        return f.sites.length - 1;
+>>>>

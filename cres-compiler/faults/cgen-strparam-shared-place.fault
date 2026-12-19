@@ -1,0 +1,14 @@
+id: cgen-strparam-shared-place
+runtime: native
+fix: d46311a
+found: review
+tests: ch08_statements/runtime/l48_string_parameter_kept_during_call
+shows: asan
+cause: A string parameter viewed the caller's slot, which the callee could replace through another shared reference or a lambda.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+argLevel(argsNode, i, whole) : 0;
+====
+laterArgLevel(argsNode, i) : 0;
+>>>>

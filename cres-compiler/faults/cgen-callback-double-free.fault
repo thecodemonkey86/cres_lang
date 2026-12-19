@@ -1,0 +1,16 @@
+id: cgen-callback-double-free
+runtime: native
+fix: c6f6873
+found: sanitizer (ASan)
+tests: ch15_c_interop/runtime/l20_callback_text
+shows: asan
+cause: The C wrapper of a callback passed its own copies of string parameters to the lambda as owned values; both freed them.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+        if (drops != "") {
+            b.append("        rv v_[" + n + "];\n");
+====
+        if (false) {
+            b.append("        rv v_[" + n + "];\n");
+>>>>

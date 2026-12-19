@@ -1,0 +1,14 @@
+id: cgen-tuple-view-int-addr
+runtime: native
+fix: ea6782f
+found: fuzz_lang.py
+tests: ch04_types/runtime/l21_tuple_literal_argument_stored
+shows: msvc-release
+cause: The view of a tuple literal used its address cast to an integer; MSVC reused the stack slot and the view pointed at itself.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+emit(r + " = rt_tup_view_k(" + items + ", " + n.toString() + ");");
+====
+emit(r + " = rv_mk((int64_t)(intptr_t)" + items + ", " + n.toString() + ", RT_TUP, F_BORROW);");
+>>>>

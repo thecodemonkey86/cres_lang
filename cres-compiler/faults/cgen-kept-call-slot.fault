@@ -1,0 +1,17 @@
+id: cgen-kept-call-slot
+runtime: native
+fix: 5db2d87
+found: combos.py
+tests: ch04_types/runtime/l29_tuple_element_of_call_assigned
+shows: build
+cause: In m.at(k).0 = new Box(...) the second determination of the target evaluated the call again without its argument.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+            string pl = f.keptMode == KEPT ? keptVal(e.id) : "";
+            if (pl == "") {
+                pl = evalPlace(e, false);
+            }
+====
+            string pl = evalPlace(e, false);
+>>>>

@@ -1,0 +1,14 @@
+id: vml-index-base-again
+runtime: cresi
+fix: d6884d9
+found: review
+tests: ch08_statements/runtime/l39_index_replaces_container
+shows: output
+cause: In a[i], a was evaluated before an index that calls something and may replace a.
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+        bool again = runs && !isString(typeOf(e.kids[0].id));
+====
+        bool again = false && runs && !isString(typeOf(e.kids[0].id));
+>>>>

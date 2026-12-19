@@ -1,0 +1,16 @@
+id: vml-andor-dest-reg
+runtime: cresi
+fix: ea6782f
+found: fuzz_lang.py
+tests: ch08_statements/runtime/l25_short_circuit_into_operand
+shows: output
+cause: && and || built their result in the destination register, which is the variable's own register in x = true && x.
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+            i64 d = reg(Vk::I, Tag::BOOL);
+            i64 a = boolValue(e.kids[0]);
+====
+            i64 d = dest(Vk::I, Tag::BOOL, dst);
+            i64 a = boolValue(e.kids[0]);
+>>>>

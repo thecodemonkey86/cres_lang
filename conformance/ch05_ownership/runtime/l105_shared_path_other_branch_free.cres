@@ -1,0 +1,53 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.17, V-1, V-2
+// Erwartet: Ausgabe "1\n5\n1\n5\n1\n5\n4 4\n1\n5\n1\n5\n3 3"; Exit-Code 0
+// Bei b ? x : y und x ?? y sperrt nur der ausgewertete Zweig: Das Objekt des anderen Zweigs bleibt frei,
+// auch wenn eine Schleife ihn in einer früheren Runde gewählt hat; ein Aufruf darf es während der
+// Anweisung ändern (M58, Mutanten von VmLower.pathRefs).
+class Item {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+}
+
+class Box {
+public:
+    Item[] items = [new Item(1)];
+}
+
+class Holder {
+public:
+    shared Box box;
+    shared Box? maybe = null;
+    constructor(shared Box box) { this.box = box; }
+}
+
+class Use {
+public:
+    static i64 touch(Item[] s, shared Box other) {
+        other.items.push(new Item(7));
+        return s[0].id;
+    }
+}
+
+i32 main(string[] args) {
+    shared Box a = new Box();
+    shared Box c = new Box();
+    c.items[0].id = 5;
+    Holder h = new Holder(a);
+    Holder g = new Holder(c);
+    for (i64 i = 0; i < 6; i++) {
+        bool even = i % 2 == 0;
+        print(Use::touch(even ? h.box.items : g.box.items, even ? g.box : h.box).toString());
+    }
+    print(a.items.length.toString() + " " + c.items.length.toString());
+    a.items = [new Item(1)];
+    c.items = [new Item(5)];
+    for (i64 i = 0; i < 4; i++) {
+        bool even = i % 2 == 0;
+        h.maybe = even ? a : null;
+        print(Use::touch((h.maybe ?? g.box).items, even ? c : a).toString());
+    }
+    print(a.items.length.toString() + " " + c.items.length.toString());
+    return 0;
+}

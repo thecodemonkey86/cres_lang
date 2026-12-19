@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-5.17
+// Erwartet: Ausgabe "1 7"; Exit-Code 0
+// Ein Konstruktor auf der rechten Seite läuft vor dem Bestimmen des Ziels: Leert er den Behälter des Ziels
+// über einen anderen shared-Verweis, gilt das neue Element (M58).
+class Item {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+}
+
+class Box {
+public:
+    Item[] items = [new Item(1), new Item(2)];
+    i64[] ids = [1, 2, 3];
+    void clear() mut { items.clear(); ids.clear(); }
+}
+
+class Wipe {
+public:
+    i64 v;
+    constructor(shared Box b, i64 v) {
+        b.clear();
+        b.ids.push(9);
+        this.v = v;
+    }
+}
+
+i32 main(string[] args) {
+    shared Box a = new Box();
+    shared Box b = a;
+    a.ids[0] = new Wipe(b, 7).v;
+    print(a.ids.length.toString() + " " + a.ids[0].toString());
+    return 0;
+}

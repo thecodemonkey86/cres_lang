@@ -1,0 +1,17 @@
+id: cgen-lock-weak-temp-leak
+runtime: native
+fix: c6f6873
+found: sanitizer (LSan)
+tests: 
+shows: lsan
+cause: w.lock() on a weak from a call never released the owned weak copy; the object block stayed.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+            // (sonst bliebe der schwache Zähler stehen und der Block des Objekts liegen)
+            tempEmit(w);
+
+====
+            // (sonst bliebe der schwache Zähler stehen und der Block des Objekts liegen)
+
+>>>>

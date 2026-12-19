@@ -91,6 +91,13 @@ public:
     bool release = false;
     // Prüfmodus: Invarianten I-1, I-2, I-4, I-5 aus Kapitel 5, Abschnitt 6.2, und Lecks
     bool check = false;
+    // M58: Prüfmodus für Zugriffe (--check-access): Zugriffe über Verweise auf freigegebene
+    // Objekte, veraltete Orte von Elementen und Sperren, die ein Aufruf nicht wieder freigibt,
+    // enden in einem internen Fehler mit Stelle
+    bool access = false;
+    // Zahl der Sperren, die dieser Thread hält, und ihr Stand beim Eintritt je Rahmen
+    i64 locks = 0;
+    i64[] lockAt = [];
 
     // Rahmen (M24): je Rahmen acht Wörter in fs — Nummer der Funktion (VmFunc.id), Basis des
     // Registerfensters (this liegt im Register davor), Befehl des laufenden Aufrufs,
@@ -557,6 +564,9 @@ public:
 
     void acquire(shared Obj o, bool mutable) mut {
         checkLock(o, mutable);
+        if (access) {
+            locks++;
+        }
         if (mutable) {
             o.lock = -1;
         } else {
@@ -660,8 +670,56 @@ public:
         }
         o.alive = false;
         o.bv = null;
+        if (access) {
+            poison(o);
+        }
         if (err != null) {
             throw err;
+        }
+    }
+
+    // M58: Felder und Elemente eines freigegebenen Objekts vergiften, damit ein Weg ohne
+    // Prüfung keinen alten Wert mehr liest; die Generation macht Orte darin ungültig
+    void poison(shared Obj o) mut {
+        for (i64 i = 0; i < o.slots.length; i++) {
+            o.slots[i] = vMoved;
+        }
+        o.gen++;
+    }
+
+    // M58: Zugriff über einen Verweis auf das Objekt in v (Prüfmodus)
+    void checkAlive(shared Val? v, string what) mut {
+        if (v == null || v.k != Tag::OBJ) {
+            return;
+        }
+        shared Obj? o = v.o;
+        if (o != null && !o.alive) {
+            throw fatal("AccessViolation", what + " of a freed object");
+        }
+    }
+
+    // M58: wie checkAlive, mit dem Wert im Register r; so braucht die Befehlsschleife keine
+    // eigene shared-Variable (die kostete auch ohne Schalter Zeit)
+    void checkAliveAt(i64 r, string what) mut {
+        shared Val? v = rv[r];
+        checkAlive(v, what);
+    }
+
+    // M58: Ort eines Elements oder Felds (Tag PLACE) im Prüfmodus: Das Objekt lebt, und seine
+    // Gestalt hat sich nicht geändert, seit der Ort bestimmt wurde
+    void checkPlace(shared Val p, string what) mut {
+        shared Obj? o = p.o;
+        if (o == null) {
+            return;
+        }
+        if (!o.alive) {
+            throw fatal("AccessViolation", what + " of a place in a freed object");
+        }
+        if (o.gen != p.x) {
+            throw fatal("AccessViolation", what + " of a place whose vector changed its length since it was taken");
+        }
+        if (p.y < 0 || p.y >= o.slots.length) {
+            throw fatal("AccessViolation", what + " of a place outside its object");
         }
     }
 
@@ -861,6 +919,13 @@ public:
         }
         if (err.name == "InvariantViolation") {
             errLine("Internal error (invariant checking): " + err.message);
+            return 3;
+        }
+        if (err.name == "AccessViolation") {
+            errLine("Internal error (access checking): " + err.message);
+            for (string t : err.trace) {
+                errLine("    at " + t);
+            }
             return 3;
         }
         errLine(err.name + ": " + err.message);

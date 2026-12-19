@@ -1,0 +1,14 @@
+id: cgen-container-replaced
+runtime: native
+fix: d6884d9
+found: review
+tests: ch08_statements/runtime/l36_target_after_replaced_container, ch08_statements/runtime/l37_target_after_cleared_container, ch08_statements/runtime/l38_target_checked_before_value, ch05_ownership/runtime/l58, ch05_ownership/runtime/l59, ch05_ownership/runtime/l60, ch05_ownership/runtime/l61, ch05_ownership/runtime/l62, ch05_ownership/runtime/l63, ch05_ownership/runtime/l64, ch05_ownership/runtime/l65
+shows: asan
+cause: The target place of a[i] = f() was computed before the right-hand side; replacing the container sent the write into freed memory.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+        if (CGen::unparen(target).kind != "name" && (runsCode(value)
+====
+        if (false && CGen::unparen(target).kind != "name" && (runsCode(value)
+>>>>

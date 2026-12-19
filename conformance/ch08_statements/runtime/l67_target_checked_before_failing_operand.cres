@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4
+// Erwartet: Ausgabe ""; Exit-Code 2; Fehlerausgabe enthält "IndexError: Index 5 is outside 0..2"
+// Eine rechte Seite ohne Aufruf, deren Operand mit einem Programmfehler enden kann (hier ein Element
+// unter der Negation einer Gleitkommazahl), prüft das Element als Ziel vorher: Der Fehler des Ziels
+// kommt zuerst (M58, Mutanten von VmLower.mayFail).
+i32 main(string[] args) {
+    f64[] fs = [1.0, 2.0];
+    f64[] gs = [3.0, 4.0];
+    fs[5] = -gs[7];
+    print("nie");
+    return 0;
+}

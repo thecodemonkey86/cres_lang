@@ -1,0 +1,23 @@
+id: cgen-incdec-tuple-target-lock
+runtime: native
+fix: d6884d9
+found: review
+tests: ch05_ownership/runtime/l53_shared_increment_locked
+shows: output
+cause: ++ and -- got their slot without checking the write lock of the object.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+        string s = writeSlot(x);
+
+====
+        string s = slot(x);
+
+>>>>
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+            string s = writeSlot(e.kids[0]);
+====
+            string s = slot(e.kids[0]);
+>>>>

@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.17, V-1, V-2
+// Erwartet: Ausgabe "1\n2\n3"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Ein mut-Argument eines Grundtyps schreibt: Es verlangt ein freies Objekt, über einen Pfad durch
+// ein shared-Feld wie über eine Variable, auch als Element eines Vektors darin und als Element
+// eines Tupels (M58, Mutanten von CGen.mutPrimArg).
+class Item {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+}
+
+class Box {
+public:
+    i64 n = 0;
+    i64[] ns = [0, 0];
+    (i64, string) t = (0, "t");
+    Item[] items = [new Item(1), new Item(2)];
+}
+
+class Holder {
+public:
+    shared Box box;
+    constructor(shared Box box) { this.box = box; }
+}
+
+class Use {
+public:
+    static void inc(mut i64 x) { x++; }
+}
+
+i32 main(string[] args) {
+    shared Box a = new Box();
+    Holder h = new Holder(a);
+    Use::inc(mut h.box.n);
+    print(a.n.toString());
+    Use::inc(mut h.box.ns[1]);
+    Use::inc(mut h.box.ns[1]);
+    print(a.ns[1].toString());
+    Use::inc(mut h.box.t.0);
+    Use::inc(mut h.box.t.0);
+    Use::inc(mut h.box.t.0);
+    print(a.t.0.toString());
+    ref Item[] r = a.items;
+    Use::inc(mut h.box.n);
+    print(r[0].id.toString());
+    return 0;
+}

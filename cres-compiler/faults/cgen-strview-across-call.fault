@@ -1,0 +1,17 @@
+id: cgen-strview-across-call
+runtime: native
+fix: d6884d9
+found: review
+tests: ch08_statements/runtime/l43_string_operand_kept_across_call
+shows: asan
+cause: A string read as an uncounted view was freed by a later part of the same expression (w.ss[0] + f(mut w)).
+note: Only the left operand of a binary operator; the other sites of holdStr stay fixed.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+        holdStr(a, e.kids[0], later);
+        string b = eval(e.kids[1]);
+====
+        tempOf(a, e.kids[0]);
+        string b = eval(e.kids[1]);
+>>>>

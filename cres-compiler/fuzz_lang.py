@@ -274,6 +274,146 @@ CHARS = ["a", "b", "z", "A", "0", "ß", " "]
 
 
 PRELUDE = {
+    # M58 (--profile alias): ein Objekt mit Strings, kompakten Vektoren, rohen Feldern, Tupeln und
+    # Maps, das über zwei shared-Verweise erreichbar ist; Au ändert es über den zweiten Weg
+    "Al": """class Al {
+public:
+    string[] ss = ["a" + "b", "c"];
+    string s = "a" + "b";
+    string? o = "a" + "b";
+    i64[] ns = [1, 2, 3];
+    f64[] ds = [0.5, 1.5, 2.5];
+    i32[] js = [1, 2, 3];
+    (i64, i64)[] tv = [(1, 2), (3, 4)];
+    (i64, string) t = (1, "t" + "u");
+    (i64, i64) p = (1, 2);
+    Map<i64, string> m = new Map<i64, string>();
+    Map<i64, i64> mi = new Map<i64, i64>();
+    i64 n = 0;
+    f64 w = 0.5;
+    constructor() {
+        m.put(1, "m" + "v");
+        mi.put(1, 3);
+    }
+    string swap() mut {
+        ss = ["n" + "eu", "z"];
+        s = "c" + "d";
+        o = "c" + "d";
+        m.put(1, "x" + "y");
+        t = (2, "w" + "x");
+        n++;
+        return "q";
+    }
+    i64 grow() mut {
+        ns.push(n);
+        ds.push(0.25);
+        js.push(7);
+        n++;
+        return n;
+    }
+    ref mut i64 at() mut { return mut n; }
+    ref mut f64 af() mut { return mut w; }
+    ref mut (i64, i64) pp() mut { return mut p; }
+    string show() {
+        return ss.seq().join("/") + " " + s + " " + (o ?? "-") + " " + ns.seq().map((i64 x) => x.toString()).join(",")
+            + " " + ds.seq().map((f64 x) => x.toString()).join(",") + " " + js.seq().map((i32 x) => x.toString()).join(",")
+            + " " + tv[0].0.toString() + "," + tv[0].1.toString() + "," + tv[1].0.toString() + "," + tv[1].1.toString()
+            + " " + t.0.toString() + t.1 + " " + p.0.toString() + "," + p.1.toString() + " " + (m.get(1) ?? "-") + " " + (mi.get(1) ?? 0).toString()
+            + " " + n.toString() + " " + w.toString();
+    }
+}""",
+    "Au": """class Au {
+public:
+    static void wipe(shared Al j) {
+        j.ss = ["n" + "eu", "z"];
+        j.s = "x" + "y";
+        j.o = "x" + "y";
+        j.t = (2, "x" + "y");
+        j.m.put(1, "x" + "y");
+        j.n++;
+    }
+    static string f(string x, shared Al j) { wipe(j); return x + "!"; }
+    static string sw(mut Al a) { return a.swap(); }
+    static string late(string x, Func<void> l) { l(); return x + "!"; }
+    static string early(Func<void> l, string x) { l(); return x + "!"; }
+    static i64 bump(shared Al j) { return j.grow(); }
+    static i64 inc(mut i64 x) { x++; return x; }
+    static f64 incf(mut f64 x) { x = x + 1.0; return x; }
+    static string join(string a, string b) { return a + b; }
+    static string fv(Func<string, string, string> g, mut Al b) { return g(b.ss[0], Au::sw(mut b)); }
+    static i64 wide(i64 v) { return v * v * v; }
+    static f64 half(f64 v) { return v / 4.0; }
+    static string clr(shared Al j) {
+        j.ns.clear();
+        j.ns.push(9);
+        j.ns.push(8);
+        j.ns.push(7);
+        j.ss.clear();
+        j.ss.push("r");
+        j.ss.push("s");
+        return "c";
+    }
+    static i64 kill(own Dt d) { return d.id; }
+    static string name(own Dt d) { return d.id.toString(); }
+}""",
+    "Ho": """class Ho {
+public:
+    shared Al a;
+    Al[] kept = [new Al()];
+    constructor(shared Al a) { this.a = a; }
+}""",
+    # Destruktoren, die shared-Zustand ändern
+    "Nw": """enum Nw {
+    W(i64 v),
+    F(f64 y)
+}
+
+class Nu {
+public:
+    static i64 un(Nw z) {
+        switch (z) {
+            case Nw::W(v): return v * v * v;
+            case Nw::F(y): return cast<i64>(y * y * 4.0);
+        }
+    }
+}""",
+    "Dt": """class Dt {
+public:
+    shared Al log;
+    i64 id;
+    constructor(shared Al log, i64 id) {
+        this.log = log;
+        this.id = id;
+    }
+    destructor() {
+        log.ns.push(id);
+        log.s = log.s + id.toString();
+        log.n++;
+    }
+}""",
+    # base(mut x)
+    "Ba": """class Ba {
+public:
+    i64 seen = 0;
+    constructor(mut i64 x) {
+        x = x * 2 + 1;
+        seen = x;
+    }
+}
+
+class Bb : Ba {
+public:
+    constructor(mut i64 y) : base(mut y) { seen += y; }
+}
+
+class Bs : Ba {
+public:
+    string tag;
+    constructor(mut i64 y, mut string s) : base(mut y) {
+        s = s + y.toString();
+        tag = s;
+    }
+}""",
     # M54: Methoden mit where-Schranken (Lücke aus M53)
     "Wh": """class Wh<K, V> {
 public:
@@ -1285,8 +1425,9 @@ class Blocks:
 
 
 class Gen(Blocks):
-    def __init__(self, seed, wild=None):
+    def __init__(self, seed, wild=None, profile="default"):
         self.rng = random.Random(seed)
+        self.profile = profile
         self.nest = 0                        # constructor calls around the value being made
         self.seed = seed
         self.count = 0
@@ -1961,6 +2102,9 @@ class Gen(Blocks):
 
     BLOCKS = ["vector", "vector", "slice", "array", "map", "map", "set", "chain", "chain", "chain", "lambda", "generic",
               "mixin", "abstract", "owner", "owner", "ref", "nullable", "tuple", "string", "place", "place", "element", "stages"]
+    # M58: --profile alias gewichtet die Muster des Fehlerkatalogs
+    ALIAS_BLOCKS = ["alias_string", "alias_string", "alias_string", "alias_target", "alias_target", "alias_target",
+                    "alias_life", "alias_life", "alias_arms", "alias_arms", "place", "element", "stages", "stages"]
 
     # M54: Zuweisungen an Orte mit Wirkung auf der rechten Seite und im Index. Jeder Schritt
     # deklariert seine Orte neu mit Werten in [0, 5]; jede Anweisung höchstens verdoppelt und
@@ -2166,7 +2310,280 @@ class Gen(Blocks):
         out.append(f"{ind}print(\"{self.fresh('el')} \" + " + " + \" \" + ".join(f"{s}.toString()" for s in shown) + ");")
         return out
 
+    # ------------------------------------------------------------ M58: Muster des Fehlerkatalogs
+
+    def need_alias(self):
+        for name in ("Map", "Al", "Dt", "Au"):
+            self.need(name)
+
+    def alias_src(self, k, c, i, shared=True):
+        """Ein String aus einem Feld, Element, Map-Wert, Tupelelement, ?? oder ?: von k."""
+        forms = [f"{k}.ss[0]", f"{k}.s", f"({k}.o ?? \"z\")", f"{k}.t.1"]
+        if shared:
+            forms += [f"({k}.m.get(1) ?? \"-\")", f"({c} ? {k}.s : \"z\")", f"{k}.ss[{i}++ % 2]"]
+        return self.pick(forms)
+
+    def blk_alias_string(self, env, ind):
+        """Strings aus Feldern, Elementen und Maps vor einem Aufruf, der ihren Platz ändert (über
+        einen zweiten shared-Verweis oder ein mut-Argument), string-Parameter mit solchen Quellen,
+        und Lambdas, die eine Variable erfassen, die zugleich Argument desselben Aufrufs ist."""
+        self.need_alias()
+        k, j, b, s, i, c, tag = (self.fresh("ak"), self.fresh("aj"), self.fresh("ab"), self.fresh("as"),
+                                 self.fresh("ai"), self.fresh("ac"), self.fresh("at"))
+        g, x, y = self.fresh("ag"), self.fresh("ax"), self.fresh("ay")
+        out = [f"{ind}Func<string, string, string> {g} = own (string {x}, string {y}) => {x} + {y};",
+               f"{ind}shared Al {k} = new Al();",
+               f"{ind}shared Al {j} = {k};",
+               f"{ind}Al {b} = new Al();",
+               f"{ind}string {s} = \"a\" + \"b\";",
+               f"{ind}i64 {i} = 0;",
+               f"{ind}bool {c} = {i} == 0;"]
+        for _ in range(self.rng.randint(1, 4)):
+            r = self.rng.random()
+            src = self.alias_src(k, c, i)
+            if r < 0.15:
+                self.mark("alias string operand")
+                e = f"{src} + Au::f({self.alias_src(k, c, i)}, {j})"
+            elif r < 0.3:
+                self.mark("alias string param")
+                e = f"Au::f({self.pick([src, f'{k}.m.at(1)'])}, {j})"
+            elif r < 0.45:
+                bs = self.alias_src(b, c, i, False)
+                if self.rng.random() < 0.3:
+                    # ein Funktionswert bekommt den String, bevor ein späteres Argument seinen Platz ersetzt
+                    self.mark("alias func value arg")
+                    e = self.pick([f"{g}({bs}, Au::sw(mut {b}))", f"Au::fv({g}, mut {b})",
+                                   f"Au::fv((string {x}, string {y}) => {y} + {x}, mut {b})"])
+                else:
+                    self.mark("alias string mut arg")
+                    e = self.pick([f"{bs} + Au::sw(mut {b})", f"Au::join({bs}, Au::sw(mut {b}))",
+                                   f"({bs} < Au::sw(mut {b})).toString()"])
+            elif r < 0.55:
+                self.mark("alias string compare")
+                e = f"({src} == Au::f(\"x\", {j})).toString()"
+            elif r < 0.62:
+                self.mark("alias interpolation")
+                e = f"$\"{{{b}.ss[0]}} {{Au::sw(mut {b})}}\""
+            elif r < 0.75:
+                self.mark("alias lambda capture")
+                e = self.pick([f"Au::early(() => {{ {s} = \"x\" + \"y\"; }}, {s}) + {s}",
+                               f"{s} + Au::late({s}, () => {{ {s} = \"p\" + \"q\"; }}) + {s}",
+                               f"Au::join({s}, Au::late(\"l\", () => {{ {s} = \"r\" + \"s\"; }}))"])
+            elif r < 0.85:
+                self.mark("alias string method")
+                e = f"{k}.ss[0].replace(\"b\", Au::f(\"!\", {j})) + {k}.ss[0]"
+            else:
+                self.mark("alias string target")
+                out.append(f"{ind}{k}.ss[{i} % 2] = Au::f({src}, {j});")
+                e = f"{k}.ss[0] + {k}.ss[1]"
+            out.append(f"{ind}print(\"{tag} \" + {e});")
+        out.append(f"{ind}print(\"{tag} \" + {k}.show() + \" | \" + {b}.show() + \" | \" + {s} + \" \" + {i}.toString());")
+        return out
+
+    def blk_alias_target(self, env, ind):
+        """Ziele mit ++ und mut-Argumenten auf der rechten Seite an kompakten Elementen, rohen
+        Feldern und Tupelelementen; ein Index mit Nebenwirkung vor einem Ziel anderen Typs; eine
+        rechte Seite, die den Behälter des Ziels über einen zweiten Weg vergrößert oder leert."""
+        self.need_alias()
+        a, k, j, i, ps, o, tag = (self.fresh("ta"), self.fresh("tk"), self.fresh("tj"), self.fresh("ti"),
+                                  self.fresh("tp"), self.fresh("to"), self.fresh("tt"))
+        out = [f"{ind}Al {a} = new Al();",
+               f"{ind}shared Al {k} = new Al();",
+               f"{ind}shared Al {j} = {k};",
+               f"{ind}Al[] {ps} = [new Al(), new Al()];",
+               f"{ind}i64 {i} = 0;"]
+        for _ in range(self.rng.randint(2, 6)):
+            r = self.rng.random()
+            op = self.pick(["=", "=", "+="])
+            if r < 0.14:
+                self.mark("alias index other type")
+                v = self.pick(["1.5", f"Au::incf(mut {a}.ds[1])", f"{a}.w", f"{a}.ds[2] + 0.25"])
+                out.append(f"{ind}{a}.ds[{i}++ % 3] {op} {v};")
+            elif r < 0.24:
+                self.mark("alias index other type")
+                v = self.pick(["7", f"{a}.js[1]++", f"cast<i32>(Au::inc(mut {a}.n))", f"{a}.js[0]"])
+                out.append(f"{ind}{a}.js[{i}++ % 3] {op} {v};")
+            elif r < 0.32:
+                self.mark("alias index other type")
+                out.append(f"{ind}{ps}[{i}++ % 2].w {op} {self.pick(['2.5', f'Au::incf(mut {ps}[0].w)', f'{ps}[1].w'])};")
+            elif r < 0.4:
+                self.mark("alias index other type")
+                out.append(f"{ind}{k}.ss[{i}++ % 2] = Au::f({k}.s, {j});")
+            elif r < 0.52:
+                self.mark("alias tuple cell")
+                out.append(self.pick([f"{ind}{a}.tv[0].0 {op} {a}.tv[0].1++;",
+                                      f"{ind}{a}.tv[{i}++ % 2].1 {op} {a}.tv[0].0;",
+                                      f"{ind}{a}.tv[1].0 {op} Au::inc(mut {a}.tv[1].1);"]))
+            elif r < 0.62:
+                self.mark("alias call place")
+                x = self.fresh("tx")
+                out.append(f"{ind}i64 {x} = {self.rng.randint(0, 5)};")
+                out.append(self.pick([f"{ind}{a}.pp().0 {op} {x} + 1;",
+                                      f"{ind}{a}.pp().1 {op} Au::inc(mut {x});",
+                                      f"{ind}{a}.pp().0++;",
+                                      f"{ind}({a}.pp().0, {x}) = ({x}++, {a}.n);"]))
+            elif r < 0.7:
+                self.mark("alias replace call place")
+                out.append(self.pick([f"{ind}{a}.n += replace(mut {a}.at(), 7);",
+                                      f"{ind}{a}.w = replace(mut {a}.af(), 2.5) + 0.5;",
+                                      f"{ind}{a}.n = replace(mut {a}.mi.at(1), 4) + 1;"]))
+            elif r < 0.82:
+                self.mark("alias container grows")
+                out.append(self.pick([f"{ind}{k}.ns[{i} % 3] {op} Au::bump({j});",
+                                      f"{ind}{k}.ds[1] {op} cast<f64>(Au::bump({j}));",
+                                      f"{ind}{k}.ns[1] = {k}.ns[2]++;",
+                                      f"{ind}{k}.ns[{i}++ % 3] += {k}.ns[0]++;"]))
+            elif r < 0.88:
+                self.mark("alias container cleared")
+                out.append(f"{ind}{k}.ns[2] {op} Au::clr({j}).length;")
+            elif r < 0.94:
+                self.mark("alias raw field")
+                out.append(self.pick([f"{ind}{a}.n {op} {a}.n++;", f"{ind}{a}.n = Au::inc(mut {a}.n) + {a}.n;",
+                                      f"{ind}{a}.w {op} Au::incf(mut {a}.w);"]))
+            else:
+                self.mark("alias holder path")
+                h = self.fresh("th")
+                out.append(f"{ind}Ho {h} = new Ho({k});")
+                out.append(self.pick([f"{ind}{h}.a.ns[0] {op} Au::bump({j});",
+                                      f"{ind}{h}.a.ss[1] = Au::f({h}.a.s, {j});",
+                                      f"{ind}{h}.kept[0].ns[{i}++ % 3] {op} {h}.kept[0].ns[1]++;"]))
+                self.need("Ho")
+        out.append(f"{ind}print(\"{tag} \" + {a}.show() + \" | \" + {k}.show() + \" | \" + {ps}[0].w.toString() + \" \" "
+                   f"+ {ps}[1].w.toString() + \" \" + {i}.toString());")
+        if self.rng.random() < 0.015:
+            # selten, weil das Programm hier endet: ++ und -- über einen Pfad durch ein shared-Feld,
+            # während das Objekt über einen Verweis gesperrt ist (BorrowError in jeder Laufzeit)
+            self.mark("alias locked write")
+            h, lr = self.fresh("th"), self.fresh("tl")
+            out.append(f"{ind}Ho {h} = new Ho({k});")
+            out.append(f"{ind}ref i64[] {lr} = {j}.ns;")
+            out.append(self.pick([f"{ind}{h}.a.n++;", f"{ind}{h}.a.ns[0]--;", f"{ind}{h}.a.p.1++;",
+                                  f"{ind}--{h}.a.n;"]))
+            out.append(f"{ind}print(\"{tag} \" + {lr}.length.toString());")
+            self.need("Ho")
+        return out
+
+    def blk_alias_arms(self, env, ind):
+        """b ? x : y und x ?? y mit Zweigen verschiedener Zahlentypen; die nächste Operation rechnet
+        im gemeinsamen Typ (R-4.12), nicht in dem des gewählten Zweigs."""
+        pairs = [(a, b) for a in INTS for b in INTS if a != b and common(a, b) and signed(common(a, b)) and common(a, b) != "i64"]
+        a, b = self.pick(pairs)
+        ct = common(a, b)
+        x, y, z, c, d, tag = (self.fresh("nx"), self.fresh("ny"), self.fresh("nz"), self.fresh("nc"), self.fresh("nd"),
+                              self.fresh("nt"))
+        val = lambda t: str(self.rng.randint(0, 100)) if not signed(t) else str(self.rng.randint(-100, 100))
+        out = [f"{ind}{a} {x} = cast<{a}>({val(a)});",
+               f"{ind}{b} {y} = cast<{b}>({val(b)});",
+               f"{ind}i64 {z} = {self.rng.randint(0, 9)};",
+               f"{ind}bool {c} = {z} % 2 == 0;",
+               f"{ind}bool {d} = {z} > 4;"]
+        shown = []
+        for _ in range(self.rng.randint(1, 4)):
+            self.mark("alias numeric arms")
+            v = self.fresh("nv")
+            arm = self.pick([f"({c} ? {x} : {y})", f"({d} ? {y} : {x})"])
+            r = self.rng.random()
+            if r < 0.3:
+                out.append(f"{ind}{ct} {v} = -{arm};")
+            elif r < 0.45:
+                out.append(f"{ind}{ct} {v} = ~{arm};")
+            elif r < 0.6:
+                out.append(f"{ind}i64 {v} = {arm} - 2 * {self.pick([f'({c} ? {y} : {x})', arm])} / 3;")
+            elif r < 0.72:
+                out.append(f"{ind}var {v} = {c} ? {x} : {y};")
+            elif r < 0.86 and widens(b, a) and signed(a):
+                n = self.fresh("nn")
+                out.append(f"{ind}{a}? {n} = {c} ? {x} : null;")
+                out.append(f"{ind}{ct} {v} = -({n} ?? {y});")
+            elif r < 0.93:
+                # der Wert nimmt den Typ seines Ziels an (R-8.9), auch hinter (a), b ? x : y und
+                # x ?? y: f64 statt des Bitmusters der Ganzzahl, i64 rechnet ohne Überlauf weiter
+                self.mark("alias arms widened")
+                w = self.fresh("nw")
+                f = self.pick([arm, f"({x})", f"({c} ? {x} : {x})"])
+                k = self.rng.random()
+                if k < 0.1:
+                    out.append(f"{ind}f64 {v} = {f};")
+                elif k < 0.25:
+                    # Zuweisung an eine vorhandene Variable (nativ stand das Bitmuster im f64)
+                    out.append(f"{ind}f64 {v} = 0.0;")
+                    out.append(f"{ind}{v} = {f};")
+                elif k < 0.35:
+                    out.append(f"{ind}f64[] {w} = [0.5, 0.5];")
+                    out.append(f"{ind}{w}[{z} % 2] = {f};")
+                    out.append(f"{ind}f64 {v} = {w}[0] + {w}[1];")
+                elif k < 0.42:
+                    out.append(f"{ind}i64 {v} = 0;")
+                    out.append(f"{ind}{v} = {f};")
+                    out.append(f"{ind}{v} = {v} * 100000;")
+                elif k < 0.5:
+                    out.append(f"{ind}i64 {v} = {f};")
+                    out.append(f"{ind}{v} += {v} * 1000000;")
+                elif k < 0.6:
+                    # als Argument rechnet der Parameter im weiteren Typ
+                    out.append(f"{ind}i64 {v} = Au::wide({f});")
+                elif k < 0.65:
+                    out.append(f"{ind}f64 {v} = Au::half({f});")
+                else:
+                    # der Wert einer Enum-Variante, mit sich selbst multipliziert
+                    self.need("Nw")
+                    g = self.pick([f"({c} ? {x} : {x})", f"{d} ? {y} : {y}", f"(({c} ? {x} : {x}))", f"{c} ? {x} : {x}"])
+                    out.append(f"{ind}i64 {v} = Nu::un(Nw::{self.pick(['W', 'F'])}({g}));")
+            else:
+                out.append(f"{ind}{ct} {v} = {arm} * 2 + 1;")
+            shown.append(v)
+        out.append(f"{ind}print(\"{tag} \" + " + " + \" \" + ".join(f"{s}.toString()" for s in shown) + ");")
+        return out
+
+    def blk_alias_life(self, env, ind):
+        """Destruktoren, die shared-Zustand ändern (am Ende eines Blocks, beim Überschreiben, in
+        einem Vektor, als Argument own mitten in einer Zuweisung) und base(mut x)."""
+        self.need_alias()
+        k, j, tag = self.fresh("lk"), self.fresh("lj"), self.fresh("lt")
+        out = [f"{ind}shared Al {k} = new Al();", f"{ind}shared Al {j} = {k};"]
+        ids = iter(range(1, 100))
+        for _ in range(self.rng.randint(1, 4)):
+            r = self.rng.random()
+            if r < 0.2:
+                self.mark("alias destructor scope")
+                d1, d2 = self.fresh("ld"), self.fresh("ld")
+                out += [f"{ind}{{", f"{ind}    Dt {d1} = new Dt({j}, {next(ids)});", f"{ind}    Dt {d2} = new Dt({j}, {next(ids)});",
+                        f"{ind}    print(\"{tag} \" + {k}.s);", f"{ind}}}"]
+            elif r < 0.35:
+                self.mark("alias destructor vector")
+                v = self.fresh("lv")
+                out += [f"{ind}Dt[] {v} = [new Dt({j}, {next(ids)}), new Dt({j}, {next(ids)})];",
+                        f"{ind}discard {v}.{self.pick(['remove(0)', 'pop()'])};" if self.chance(0.5) else f"{ind}{v}.push(new Dt({j}, {next(ids)}));",
+                        f"{ind}{v}.clear();"]
+            elif r < 0.5:
+                self.mark("alias destructor overwrite")
+                d = self.fresh("ld")
+                out += [f"{ind}Dt {d} = new Dt({j}, {next(ids)});", f"{ind}{d} = new Dt({j}, {next(ids)});",
+                        f"{ind}print(\"{tag} \" + {d}.id.toString() + \" \" + {k}.s);"]
+            elif r < 0.7:
+                self.mark("alias destructor in target")
+                out.append(self.pick([f"{ind}{k}.ns[1] = Au::kill(new Dt({j}, {next(ids)}));",
+                                      f"{ind}{k}.ns[0] += Au::kill(new Dt({j}, {next(ids)}));",
+                                      f"{ind}{k}.s = {k}.s + Au::name(new Dt({j}, {next(ids)}));",
+                                      f"{ind}print(\"{tag} \" + {k}.ss[0] + {k}.s + Au::name(new Dt({j}, {next(ids)})));"]))
+            else:
+                self.need("Ba")
+                self.mark("alias base mut")
+                a, v, sv = self.fresh("la"), self.fresh("lv"), self.fresh("ls")
+                out.append(f"{ind}Al {a} = new Al();")
+                out.append(f"{ind}i64 {v} = {self.rng.randint(0, 5)};")
+                out.append(f"{ind}string {sv} = \"s\";")
+                e = self.pick([f"new Bb(mut {v})", f"new Bb(mut {a}.n)", f"new Bb(mut {a}.ns[1])", f"new Bb(mut {a}.tv[0].0)",
+                               f"new Bs(mut {v}, mut {sv})", f"new Bs(mut {a}.n, mut {a}.ss[0])", f"new Bs(mut {a}.p.1, mut {a}.s)"])
+                b = self.fresh("lb")
+                out.append(f"{ind}Ba {b} = {e};")
+                out.append(f"{ind}print(\"{tag} \" + {b}.seen.toString() + \" \" + {v}.toString() + \" \" + {sv} + \" \" + {a}.show());")
+        out.append(f"{ind}print(\"{tag} \" + {k}.show());")
+        return out
+
     def statement(self, env, ind, depth):
+        if self.profile == "alias" and self.chance(0.45):
+            return getattr(self, "blk_" + self.pick(self.ALIAS_BLOCKS))(env, ind)
         if self.chance(0.3):
             return getattr(self, "blk_" + self.pick(self.BLOCKS))(env, ind)
         r = self.rng.random()
@@ -2741,10 +3158,14 @@ def splice(text, seed):
     return out, name
 
 
-def generate(seed, with_splice=True):
+PROFILE = "default"
+
+
+def generate(seed, with_splice=True, profile=None):
     """(program text, building blocks used) for a seed. Every fourth seed also carries the
-    declarations of a conformance test (splice); with_splice=False gives the program without."""
-    g = Gen(seed)
+    declarations of a conformance test (splice); with_splice=False gives the program without.
+    profile (default: PROFILE, set by --profile) is "default" or "alias"."""
+    g = Gen(seed, profile=profile or PROFILE)
     text = g.program()
     if with_splice and seed % SPLICE_EVERY == SPLICE_EVERY - 1:
         text, name = splice(text, seed)
@@ -2960,6 +3381,10 @@ def main():
             return True
         return False
 
+    global PROFILE
+    PROFILE = opt("--profile", "default")
+    if PROFILE not in ("default", "alias"):
+        sys.exit(f"unknown profile {PROFILE}")
     show = opt("--show", None)
     if show is not None:
         sys.stdout.write(generate(int(show))[0])
@@ -2969,7 +3394,7 @@ def main():
     jobs = int(opt("-j", str(max(1, min(16, os.cpu_count() or 4)))))
     exe = Path(opt("--exe", str(fm.DEFAULT_EXE))).resolve()
     cresc = Path(opt("--cresc", str(fm.DEFAULT_CRESC))).resolve()
-    native_every = int(opt("--native", "5"))
+    native_every = int(opt("--native", "1" if PROFILE == "alias" else "5"))
     sanitize = opt("--sanitize", "")
     keep = Path(opt("--keep", str(HERE / "build" / "fuzz" / "lang"))).resolve()
     max_time = float(opt("--max-time", "0"))

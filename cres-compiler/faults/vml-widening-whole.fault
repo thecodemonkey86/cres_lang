@@ -1,0 +1,24 @@
+id: vml-widening-whole
+runtime: cresi
+fix: d6884d9
+found: review
+tests: ch08_statements/runtime/l34_assigned_value_takes_target_type, ch08_statements/runtime/l35_assigned_value_to_wider_kind
+shows: output
+cause: The target type was lost behind (a), c ? a : b and a ?? b.
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+            case "paren":
+                i64 p = value(e.kids[0], store, dst);
+                return store ? storeConvert(p, storeOf(e.id)) : p;
+            case "cond":
+                i64 q = conditional(e, store, dst);
+                return store ? storeConvert(q, storeOf(e.id)) : q;
+            case "coalesce":
+                i64 o = coalesce(e, store, dst);
+                return store ? storeConvert(o, storeOf(e.id)) : o;
+====
+            case "paren": return value(e.kids[0], store, dst);
+            case "cond": return conditional(e, store, dst);
+            case "coalesce": return coalesce(e, store, dst);
+>>>>

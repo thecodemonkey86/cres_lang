@@ -1,0 +1,8 @@
+id: vml-lock-before-call
+runtime: cresi
+fix: 26795b7
+found: review
+tests: ch05_ownership/runtime/l10_borrow_of_shared_result
+shows: none
+cause: For ref mut r = mut a.count() on a shared object cresi locked the root before the call, which then found its receiver locked.
+note: Not reinsertable: the statement no longer reaches the fixed code (since d6884d9 it locks through pathRefs); reversing the hunk changes nothing.

@@ -1,0 +1,14 @@
+id: cgen-rhs-writes-tuple-cell
+runtime: native
+fix: 18afa24
+found: combos.py
+tests: ch08_statements/runtime/l45_right_side_writes_tuple_vector
+shows: output
+cause: In v[0].0 = v[0].1++ the target's tuple cell was copied before the right-hand side and written back with the old neighbour.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+(runsCode(value) || CGen::writesIn(value))
+====
+runsCode(value)
+>>>>

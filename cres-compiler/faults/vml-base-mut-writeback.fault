@@ -1,0 +1,17 @@
+id: vml-base-mut-writeback
+runtime: cresi
+fix: d6884d9
+found: review
+tests: ch08_statements/runtime/l42_base_mut_argument_written_back
+shows: output
+cause: base(mut y) never wrote the final values of mut arguments back.
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+        discard emit(Vo::CTORBASE, h14, h15, 0, 0);
+        wbFinish(from, wbRegions, bk, bt);
+
+====
+        discard emit(Vo::CTORBASE, h14, h15, 0, 0);
+
+>>>>

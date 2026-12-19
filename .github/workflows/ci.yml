@@ -167,13 +167,14 @@ jobs:
           }
           python .github/scripts/check.py registry-net
           exit $LASTEXITCODE
-      - name: Run the conformance tests in the interpreter cresi (debug and release mode)
+      - name: Run the conformance tests in the interpreter cresi (debug and release mode; under Linux with access checking, T-4.8)
         shell: pwsh
         run: |
           if ($IsWindows) {
             & ./.github/scripts/enter-msvc.ps1
             & ./cres-compiler/build/crescc.exe test --interp
           } else {
+            $env:CRES_CHECK_ACCESS = '1'
             & ./cres-compiler/build/crescc test --interp
           }
           exit $LASTEXITCODE
@@ -291,7 +292,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [programs, mutants, mutants-asan, server, variants-cresi, variants-cresc, combos, checker-mutants]
+        part: [programs, mutants, mutants-asan, server, variants-cresi, variants-cresc, combos, checker-mutants, alias, faults, codegen-mutants]
     env:
       FUZZ_SEED: ${{ inputs.fuzz_seed || '0' }}
     steps:
@@ -304,11 +305,12 @@ jobs:
       - name: Allow the sanitizers to map their shadow memory
         run: sudo sysctl vm.mmap_rnd_bits=28
       - name: Bootstrap crescc from the C seed and build cresi
-        # the mutants of the checkers run only at night and by hand
-        if: matrix.part != 'checker-mutants' || (github.event_name != 'push' && github.event_name != 'pull_request')
+        # the mutants of the checkers and of the code generators and the catalogue of old faults
+        # run only at night and by hand
+        if: (matrix.part != 'checker-mutants' && matrix.part != 'faults' && matrix.part != 'codegen-mutants') || (github.event_name != 'push' && github.event_name != 'pull_request')
         run: sh cres-compiler/bootstrap/bootstrap.sh
       - name: Build cresc
-        if: matrix.part == 'programs' || matrix.part == 'mutants' || matrix.part == 'variants-cresc' || matrix.part == 'combos'
+        if: matrix.part == 'programs' || matrix.part == 'mutants' || matrix.part == 'variants-cresc' || matrix.part == 'combos' || matrix.part == 'alias' || ((matrix.part == 'faults' || matrix.part == 'codegen-mutants') && github.event_name != 'push' && github.event_name != 'pull_request')
         run: cargo build --locked --manifest-path cresc/Cargo.toml
       - name: Random programs over the whole language (cresc against cresi, every fifth seed natively under the sanitizers)
         if: matrix.part == 'programs'
@@ -364,6 +366,25 @@ jobs:
         env:
           CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
         run: python3 -X utf8 cres-compiler/combos.py --jobs 4 --impls nocompact,nospec
+      - name: Random programs with the patterns of the catalogue of old faults (M58, every seed natively under the sanitizers)
+        if: matrix.part == 'alias'
+        env:
+          CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
+        run: python3 -X utf8 cres-compiler/fuzz_lang.py --profile alias --seeds 2000 --first "$FUZZ_SEED" -j 4 --native 1 --sanitize address,undefined --max-time 1200
+      - name: Catalogue of old faults of the code generation, a part per night (M58)
+        if: matrix.part == 'faults' && github.event_name != 'push' && github.event_name != 'pull_request'
+        # one or two faults a night, each with at most 20 minutes for its tools (goal 1 of M58)
+        run: python3 -X utf8 cres-compiler/faults.py --run --part "$(( FUZZ_SEED % 28 ))/28" --jobs 4 --seeds 200 --first "$FUZZ_SEED" --max-time 300 --budget 300 --fault-limit 1200 --report cres-compiler/build/faults/report.json
+      - name: Mutants of the code generators, a part per night (M58)
+        if: matrix.part == 'codegen-mutants' && github.event_name != 'push' && github.event_name != 'pull_request'
+        # VmLower and CGen on alternate nights; a surviving mutant of CGen can take 20 minutes, so no
+        # new one starts after 10
+        run: |
+          if [ $(( FUZZ_SEED % 2 )) -eq 0 ]; then
+            python3 -X utf8 cres-compiler/mutate_codegen.py --impl vmlower --jobs 2 --part "$(( FUZZ_SEED / 2 % 6 ))/6" --max-time 1200
+          else
+            python3 -X utf8 cres-compiler/mutate_codegen.py --impl cgen --jobs 2 --part "$(( FUZZ_SEED / 2 % 40 ))/40" --max-time 600
+          fi
       - name: Mutants of the checkers, a part per night (M55)
         if: matrix.part == 'checker-mutants' && github.event_name != 'push' && github.event_name != 'pull_request'
         run: |

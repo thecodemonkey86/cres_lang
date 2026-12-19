@@ -1,0 +1,19 @@
+id: cgen-funcvalue-temp-leak
+runtime: native
+fix: c6f6873
+found: sanitizer (LSan)
+tests: 
+shows: lsan
+cause: The function value of f()(x) was evaluated and never released.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+            // M52: ein Funktionswert aus einem Aufruf (f()(x)) ist ein Zwischenwert
+            string fv = eval(callee);
+            tempEmit(fv);
+
+====
+            // M52: ein Funktionswert aus einem Aufruf (f()(x)) ist ein Zwischenwert
+            string fv = eval(callee);
+
+>>>>

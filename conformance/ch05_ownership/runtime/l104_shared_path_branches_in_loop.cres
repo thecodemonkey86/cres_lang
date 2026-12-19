@@ -1,0 +1,44 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.17, V-1, V-2
+// Erwartet: Ausgabe "1\n5\n5\n1\n1\n5\n5\n1\n0 0"; Exit-Code 0
+// Bei b ? x : y ist nur der gewählte Zweig gesperrt, auch wenn eine Schleife abwechselnd beide Zweige wählt;
+// danach sind beide Objekte frei (M58).
+class Item {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+}
+
+class Box {
+public:
+    Item[] items = [new Item(1), new Item(2)];
+    i64[] ids = [1, 2, 3];
+    void clear() mut { items.clear(); ids.clear(); }
+}
+
+class Holder {
+public:
+    shared Box box;
+    constructor(shared Box box) { this.box = box; }
+}
+
+class Use {
+public:
+    static i64 first(Item[] s) { return s[0].id; }
+}
+
+i32 main(string[] args) {
+    shared Box a = new Box();
+    shared Box c = new Box();
+    c.items[0].id = 5;
+    Holder h = new Holder(a);
+    Holder g = new Holder(c);
+    for (i64 i = 0; i < 4; i++) {
+        print(Use::first(i % 2 == 0 ? h.box.items : g.box.items).toString());
+        print(Use::first(i % 2 == 1 ? h.box.items : g.box.items).toString());
+    }
+    a.clear();
+    c.clear();
+    print(a.items.length.toString() + " " + c.items.length.toString());
+    return 0;
+}

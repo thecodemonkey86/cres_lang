@@ -1,0 +1,17 @@
+id: cgen-cancel-check-race
+runtime: native
+fix: e5ea408
+found: sanitizer (TSan)
+tests: 
+shows: tsan
+cause: The cancellation check at the end of a loop body read rt_cancel without an atomic load.
+note: Under MSVC RT_LD32 is a plain access since 5a4bb87; only gcc or clang under TSan can show it.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+        // Datenrennen für ThreadSanitizer, l08_program_error_in_thread)
+        emit("if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();");
+====
+        // Datenrennen für ThreadSanitizer, l08_program_error_in_thread)
+        emit("if (rt_cancel && !st) st = rt_cancel_point();");
+>>>>

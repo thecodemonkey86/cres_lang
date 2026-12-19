@@ -331,6 +331,7 @@ public:
             Val p = new Val(Tag::PLACE);
             p.o = o;
             p.y = i;
+            p.x = o.gen;
             shared Val r = p;
             return r;
         }
@@ -417,6 +418,8 @@ public:
     i64 rc = 0;
     bool alive = true;
     bool dying = false;
+    // M58: Generation, erhöht bei jeder Änderung der Länge (Orte von Elementen tragen sie in x)
+    i64 gen = 0;
     // Sperre eines shared-Objekts (V-1): 0 frei, n > 0 lesend, -1 schreibend
     i64 lock = 0;
     // Typargumente der Klasse (R-7.26: im Interpreter zur Laufzeit erhalten)

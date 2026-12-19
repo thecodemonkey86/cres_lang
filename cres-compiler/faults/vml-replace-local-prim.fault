@@ -1,0 +1,14 @@
+id: vml-replace-local-prim
+runtime: cresi
+fix: d6884d9
+found: review
+tests: ch08_statements/runtime/l35_assigned_value_to_wider_kind
+shows: output
+cause: replace(mut x, v) on a primitive local in a typed register left x unchanged.
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+            if (qKind == 1 && rk[qReg] != Vk::V) {
+====
+            if (false && qKind == 1 && rk[qReg] != Vk::V) {
+>>>>

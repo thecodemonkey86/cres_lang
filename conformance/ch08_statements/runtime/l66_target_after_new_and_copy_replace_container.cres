@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-7.10, R-7.11
+// Erwartet: Ausgabe "8,8,5,8\n8,8,6,8\n6"; Exit-Code 0
+// new führt einen Konstruktor aus und copy(x) einen copy-Rumpf: Ersetzt dieser den Vektor des Ziels
+// über einen anderen shared-Verweis, wird das Ziel danach bestimmt und das neue Element geschrieben
+// (M58, Mutanten von VmLower.mayRun).
+class Item {
+public:
+    i64 id;
+    shared Box? box = null;
+    constructor(i64 id, shared Box? b) {
+        this.id = id;
+        b?.reset();
+    }
+    copy(Item other) {
+        id = other.id;
+        shared Box? w = other.box;
+        w?.reset();
+    }
+}
+
+class Box {
+public:
+    Item[] items = [new Item(1, null), new Item(2, null), new Item(3, null)];
+    void reset() mut { items = [new Item(8, null), new Item(8, null), new Item(8, null), new Item(8, null)]; }
+    string show() { return items.seq().map((Item x) => x.id.toString()).join(","); }
+}
+
+i32 main(string[] args) {
+    shared Box a = new Box();
+    shared Box b = a;
+    a.items[2] = new Item(5, b);
+    print(a.show());
+    a = new Box();
+    Item k = new Item(6, null);
+    k.box = a;
+    a.items[2] = copy(k);
+    print(a.show());
+    print(k.id.toString());
+    return 0;
+}

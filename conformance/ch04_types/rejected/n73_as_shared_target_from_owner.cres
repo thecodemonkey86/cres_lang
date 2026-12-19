@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.23
+// Aussage: R-4.23/b
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Zieltyp von as ist eine Klasse
+// ohne shared; sonst würde aus einem eigenen Objekt ein shared-Verweis, M58).
+package conformance.ch04;
+
+class Shape { }
+class Circle : Shape { }
+
+class T {
+public:
+    static void m() {
+        Shape s = new Circle();
+        shared Circle? c = s as shared Circle; // FEHLER
+        Shape t = s;
+    }
+}

@@ -1,0 +1,17 @@
+id: cgen-widening-whole
+runtime: native
+fix: d6884d9
+found: review
+tests: ch08_statements/runtime/l34_assigned_value_takes_target_type, ch08_statements/runtime/l35_assigned_value_to_wider_kind
+shows: output
+cause: The target type was lost behind (a), c ? a : b and a ?? b; f64 x = t ? i32a : i32b stored the integer's bits.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+    void storeWhole(string v, Node e) mut {
+
+====
+    void storeWhole(string v, Node e) mut {
+        if (e.id >= -1) { return; }
+
+>>>>

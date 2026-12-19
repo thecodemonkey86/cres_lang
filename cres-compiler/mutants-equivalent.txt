@@ -67,3 +67,112 @@ crescc:writable:+28:return-flip:0  # A
 crescc:writableRoot:+19:return-flip:0  # A
 crescc:writableRoot:+28:return-flip:0  # A
 crescc:writableRoot:+39:return-flip:0  # A
+
+# ---- M58: Mutanten von VmLower (mutate_codegen.py --impl vmlower) ----
+# Jeder Eintrag ist mit seiner Binärdatei gegen die Laufzeittests der Kapitel 4 bis 10 und 12 im
+# Prüfmodus (CRES_CHECK_ACCESS=1), combos.py und 100 Seeds von fuzz_lang.py --profile alias gelaufen.
+# V1: Vorsichtige Antwort. hasUpdate, mayRun und mayFail sagen, ob die rechte Seite etwas ändern,
+#     Code ausführen oder scheitern kann; "ja" ist immer richtig und nur langsamer: das Ziel wird
+#     danach neu bestimmt oder vorher geprüft, eine Variable wird kopiert, ein schneller Weg entfällt.
+#     Der Mutant sagt öfter "ja" (bei Knoten, die nichts ändern, nichts ausführen und nicht scheitern
+#     können); wo er "nein" sagt, sagt das Original es auch.
+# V2: Zusätzliche Sperre während einer eingebauten Methode ohne Rückruf (callsBack): Zwischen Sperren
+#     und Freigeben läuft nur der eingebaute Code, kein Code des Programms, der die Sperre sähe.
+# V3: Klammern und as unter einer Bereichsquelle: Unparen entfernt jede Klammer außer (a?.b).c, und
+#     a as C liefert C? (R-4.23); beides ist nullbar und keine Quelle eines Bereichs.
+# V4: Eine Variable erreicht rangeRoots mit range = false nur als Zweig von b ? x : y oder x ?? y,
+#     dessen anderer Zweig einen Bereich enthält; sie hat dann den Typ Slice<T>, der nie shared ist
+#     (R-4.51), und rootOf liefert -1.
+# V5: Doppelte Wurzel: LOCKSCOPE sperrt nicht, wenn ein Register davor in derselben Sperre dasselbe
+#     Objekt hält, und gibt sie ebenso einmal frei.
+# V6: Wurzelcode 0 (Register 0, Typ vielleicht shared, also ein Typ-Parameter): Ein Bereich über eine
+#     solche Variable entsteht nur über einen leihenden Aufruf (a.all()[0..1] mit T : HasItems), und
+#     dessen Empfänger hält der Aufruf selbst (recvHolds); geprobt wie l102 mit T : HasItems.
+# V7: keptIds enthält jede Kennung höchstens einmal: Im zweiten Durchgang (KEPT) beginnt keine neue
+#     Bestimmung (runs = keptMode != KEPT && …), und indexValue und startValue merken im ersten
+#     Durchgang jeden Knoten einmal; die Suchrichtung ist gleichgültig.
+# V8: baseAgain mit store = true: Die Basis eines Elementziels wird nicht weggegeben (consumes ist
+#     falsch) und hat keine Umwandlung (storeOf ist ihr eigener Typ); im zweiten Durchgang liest sie
+#     ohnehin startValue.
+vmlower:baseAgain:+2:bool-flip:0  # V8
+vmlower:callsBack:+5:return-flip:0  # V2
+vmlower:hasUpdate:+1:if-negate:0  # V1
+vmlower:hasUpdate:+1:logic:0  # V1: jeder unäre Operator zählt als Änderung
+vmlower:hasUpdate:+1:logic:1  # V1: jedes Argument zählt als Änderung
+vmlower:hasUpdate:+1:relop:0  # V1
+vmlower:hasUpdate:+1:relop:1  # V1
+vmlower:hasUpdate:+1:relop:5  # V1
+vmlower:hasUpdate:+9:return-flip:0  # V1
+vmlower:hold:+2:relop:0  # V6
+vmlower:keptReg:+1:release-order:0  # V7
+vmlower:mayFail:+14:return-flip:0  # V1
+vmlower:mayFail:+2:logic:0  # V1: Blätter (Namen, Literale) zählen als "kann scheitern"
+vmlower:mayFail:+2:logic:1  # V1
+vmlower:mayFail:+2:logic:2  # V1
+vmlower:mayFail:+2:logic:3  # V1
+vmlower:mayFail:+2:logic:4  # V1
+vmlower:mayFail:+2:logic:5  # V1
+vmlower:mayFail:+2:logic:6  # V1
+vmlower:mayFail:+3:return-flip:0  # V1
+vmlower:mayFail:+8:logic:3  # V1: b ? x : y zählt als "kann scheitern"
+vmlower:mayFail:+8:logic:4  # V1
+vmlower:mayFail:+8:logic:5  # V1
+vmlower:mayFail:+8:logic:6  # V1
+vmlower:mayFail:+8:logic:7  # V1
+vmlower:mayFail:+8:logic:8  # V1
+vmlower:mayFail:+8:relop:3  # V1: ein unärer Operator zählt als "kann scheitern"; durchlässig wird zusätzlich nur ein binäres - mit Gleitkomma, das nicht scheitert
+vmlower:mayFail:+8:relop:6  # V1: unäres - mit Gleitkomma zählt als "kann scheitern"; durchlässig wird zusätzlich nur unäres + oder ++/-- mit Gleitkomma (++/-- ändern, dann gilt hasUpdate)
+vmlower:mayFail:+8:relop:7  # V1: ein binärer Operator zählt als "kann scheitern"; andere Knoten tragen keinen Operatortext
+vmlower:mayRun:+15:return-flip:0  # V1
+vmlower:mayRun:+2:if-negate:0  # V1: jeder Knoten mit Kindern zählt als "führt aus"
+vmlower:mayRun:+2:relop:0  # V1
+vmlower:mayRun:+2:relop:1  # V1
+vmlower:mayRun:+2:relop:2  # V1
+vmlower:mayRun:+2:relop:3  # V1
+vmlower:mayRun:+5:logic:0  # V1: binäre Operatoren außer Vergleichen haben keine Objektoperanden (kein Überladen)
+vmlower:mayRun:+6:logic:0  # V1: x == null mit einem Objekt zählt als "führt aus"
+vmlower:rangeRoots:+17:logic:0  # V4
+vmlower:rangeRoots:+19:relop:0  # V5
+vmlower:rangeRoots:+19:relop:1  # V6
+vmlower:rangeRoots:+2:logic:0  # V3
+
+# ---- M58: Mutanten von CGen (mutate_codegen.py --impl cgen) ----
+# Jeder Eintrag ist gegen die Laufzeittests der Kapitel 4 bis 10 und 12, combos.py (native, release),
+# die Laufzeittests der Kapitel 5, 8, 12 und 13 unter AddressSanitizer und 40 Seeds von
+# fuzz_lang.py --profile alias unter AddressSanitizer gelaufen. V1 gilt wie oben (mayFail).
+# C1: mutPrimArg prüft und vermerkt den Pfad eines mut-Arguments eines Grundtyps selbst
+#     (checkPlace, placeRefs, checkRefs). Beide Aufrufer sperren denselben Pfad aber schon zum
+#     Schreiben (pathRefs, holdRanges, holdRefs mit mutable), sobald ein shared-Objekt darauf liegt:
+#     args mit whole für jede eigene Methode (eingebaute Methoden haben keine mut-Parameter), der
+#     Aufruf eines Funktionswerts immer. Ohne shared-Objekt auf dem Pfad gibt es nichts zu prüfen.
+#     Geprobt mit l107 (Feld, Vektorelement und Tupelelement hinter einem shared-Feld).
+# C2: evalPlace(a, dyn) mit einem Aufruf (unwrap(a).kind == "call") liefert den Ort aus dem Ergebnis
+#     des Aufrufs; dyn wirkt nur für die übrigen Formen.
+# C3: mayFail wird nur für Werte gefragt, die natOk annimmt (natExprStmt, rn_set_index); natOk
+#     nimmt kein ++ und -- an (die gehen über writesIn und assignRuns, geprobt mit l68).
+cgen:mayFail:+2:logic:0  # V1: name zählt als "kann scheitern"
+cgen:mayFail:+2:logic:1  # V1: this zählt als "kann scheitern"
+cgen:mayFail:+2:logic:2  # V1: int zählt als "kann scheitern"
+cgen:mayFail:+2:logic:3  # V1: float zählt als "kann scheitern"
+cgen:mayFail:+2:logic:4  # V1: str zählt als "kann scheitern"
+cgen:mayFail:+2:logic:5  # V1: char zählt als "kann scheitern"
+cgen:mayFail:+2:logic:6  # V1: bool zählt als "kann scheitern"
+cgen:mayFail:+3:return-flip:0  # V1: jeder einfache Knoten zählt als "kann scheitern"
+cgen:mayFail:+9:logic:0  # V1: Klammern zählen als "kann scheitern"
+cgen:mayFail:+9:logic:1  # V1: b ? x : y und ?? zählen als "kann scheitern"
+cgen:mayFail:+10:if-negate:0  # V1: jeder andere Knoten mit der Formel für unäre Operatoren; binäres - wie quietOp, sonst "kann scheitern"
+cgen:mayFail:+10:relop:0  # V1: wie +10:if-negate
+cgen:mayFail:+11:relop:2  # V1 und C3: - zählt als "kann scheitern"; ++ und -- erreichen mayFail nicht
+cgen:mayFail:+12:if-negate:0  # V1: jeder andere Knoten fragt quietOp mit seinem Text; keine Art außer binary hat einen ruhigen Operator als Text
+cgen:mayFail:+12:relop:0  # V1: wie +12:if-negate
+cgen:mayFail:+11:logic:1  # V1: ! und ~ zählen als "kann scheitern"
+cgen:mayFail:+11:logic:2  # V1: ~ und - zählen als "kann scheitern"
+cgen:mayFail:+11:logic:3  # V1: - zählt in release nur ohne Ganzzahl als ruhig
+cgen:mayFail:+22:return-flip:0  # V1: ruhige Knoten mit ruhigen Kindern zählen als "kann scheitern"
+cgen:mutPrimArg:+4:bool-flip:0  # C2
+cgen:mutPrimArg:+19:relop:0  # C1
+cgen:mutPrimArg:+19:if-negate:0  # C1 (derselbe Code wie +19:relop:0)
+cgen:mutPrimArg:+20:drop-call:0  # C1
+cgen:mutPrimArg:+20:bool-flip:0  # C1
+cgen:mutPrimArg:+21:drop-call:0  # C1
+cgen:mutPrimArg:+25:drop-call:0  # C1

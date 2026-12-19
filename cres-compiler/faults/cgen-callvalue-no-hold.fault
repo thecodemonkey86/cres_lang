@@ -1,0 +1,15 @@
+id: cgen-callvalue-no-hold
+runtime: native
+fix: d46311a
+found: review
+tests: ch08_statements/runtime/l48_string_parameter_kept_during_call
+shows: asan
+cause: Calling a function value only registered a string argument and never held it while a later argument changed its slot.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+                i64 later = strViewLevel(a) > 0 ? argLevel(argsNode, i, true) : 0;
+                holdStr(v, a, later);
+====
+                tempOf(v, a);
+>>>>

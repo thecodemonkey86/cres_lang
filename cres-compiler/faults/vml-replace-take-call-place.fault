@@ -1,0 +1,16 @@
+id: vml-replace-take-call-place
+runtime: cresi
+fix: 18afa24
+found: combos.py
+tests: ch05_ownership/runtime/l80_replace_through_call_and_binding
+shows: output
+cause: replace/take on a place returned by a ref mut T call took an environment cell instead of the place.
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+            } else if (qKind == 6) {
+                // M55: Ort aus einem Aufruf mit Ergebnis ref mut T
+====
+            } else if (false && qKind == 6) {
+                // M55: Ort aus einem Aufruf mit Ergebnis ref mut T
+>>>>

@@ -148,6 +148,8 @@ public:
     bool active = false;
     // Ein Programmfehler bricht alle Threads ab (R-16.6).
     bool cancel = false;
+    // M58: Prüfmodus für Zugriffe in allen Threads
+    bool access = false;
     // zählt jede Änderung, auf die ein Thread warten kann
     i64 generation = 0;
     // Threads, die bei der nächsten Änderung geweckt werden
@@ -735,6 +737,7 @@ public:
         it.wake = wake;
         it.mt = true;
         it.maxDepth = w.maxDepth;
+        it.access = w.access;
         it.debug = w.dbg != null;
         it.lastYield = w.clock.elapsed().nanos();
         Pending? job = take(mut boot.job);
@@ -980,6 +983,17 @@ public:
         }
         if (w.firstName == "InvariantViolation") {
             Console::error("Internal error (invariant checking): " + w.firstMsg);
+            return 3;
+        }
+        if (w.firstName == "AccessViolation") {
+            Console::error("Internal error (access checking): " + w.firstMsg);
+            string[] at = [];
+            for (string t : w.firstTrace) {
+                at.push(t);
+            }
+            for (string t : at) {
+                it.errLine("    at " + t);
+            }
             return 3;
         }
         it.errLine(w.firstName + ": " + w.firstMsg);

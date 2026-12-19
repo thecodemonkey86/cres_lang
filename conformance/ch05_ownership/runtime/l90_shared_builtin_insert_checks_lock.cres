@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.17, V-1
+// Erwartet: Ausgabe "3"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// insert ändert den Vektor und verlangt ein freies Objekt, auch über einen zweiten shared-Verweis
+// (M58, Mutanten von VmLower.changesVector). Die Schleife endet spätestens nach vier Runden, auch wenn
+// die Sperre fehlt und der Vektor wächst.
+class Box {
+public:
+    i64[] ns = [3, 1, 2];
+    i64[] more = [4, 5];
+}
+
+i32 main(string[] args) {
+    shared Box a = new Box();
+    shared Box b = a;
+    i64 c = 0;
+    for (i64 x : a.ns) {
+        print(x.toString());
+        c++;
+        if (c > 3) {
+            break;
+        }
+        b.ns.insert(0, 9);
+    }
+    print(a.ns.length.toString());
+    return 0;
+}

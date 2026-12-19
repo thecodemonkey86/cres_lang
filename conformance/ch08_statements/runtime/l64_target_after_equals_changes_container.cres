@@ -1,0 +1,73 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-4.50, R-4.42
+// Erwartet: Ausgabe "8,8,5,8\n8,8,6,8\n8,8,5,8\n8,8,5,8\n8,8,6,8\n1,2,5\n4"; Exit-Code 0
+// ==, !=, <, <=, > und >= mit einer Klasse, die equals oder compareTo selbst schreibt, sind Aufrufe: Ersetzt
+// der Vergleich den Behälter des Ziels, wird das Ziel danach bestimmt und das neue Element geschrieben
+// (M58, Mutanten von VmLower.mayRun). m <= k ruft compareTo von m auf, das nichts ersetzt.
+class Box {
+public:
+    i64[] ids = [1, 2, 3];
+    void reset() mut { ids = [8, 8, 8, 8]; }
+    string show() { return ids.seq().map((i64 x) => x.toString()).join(","); }
+}
+
+class Key {
+    import Equatable<Key>;
+    import Comparable<Key>;
+public:
+    i64 n;
+    shared Box? box = null;
+    constructor(i64 n) { this.n = n; }
+    bool equals(Key o) {
+        shared Box? w = box;
+        w?.reset();
+        return n == o.n;
+    }
+    i32 compareTo(Key o) {
+        shared Box? w = box;
+        w?.reset();
+        return n < o.n ? -1 : (n > o.n ? 1 : 0);
+    }
+}
+
+class Run {
+public:
+    static Key key(shared Box a) {
+        Key k = new Key(1);
+        k.box = a;
+        return k;
+    }
+}
+
+i32 main(string[] args) {
+    Key m = new Key(1);
+    shared Box a = new Box();
+    Key k = Run::key(a);
+    a.ids[2] = k == m ? 5 : 6;
+    print(a.show());
+    a = new Box();
+    k = Run::key(a);
+    a.ids[2] = k != m ? 5 : 6;
+    print(a.show());
+    a = new Box();
+    k = Run::key(a);
+    a.ids[2] = k <= m ? 5 : 6;
+    print(a.show());
+    a = new Box();
+    k = Run::key(a);
+    a.ids[2] = k >= m ? 5 : 6;
+    print(a.show());
+    a = new Box();
+    k = Run::key(a);
+    a.ids[2] = k < m ? 5 : 6;
+    print(a.show());
+    a = new Box();
+    k = Run::key(a);
+    a.ids[2] = m <= k ? 5 : 6;
+    print(a.show());
+    a = new Box();
+    k = Run::key(a);
+    a.ids[2] = k > m ? 5 : 6;
+    print(a.ids.length.toString());
+    return 0;
+}

@@ -3019,6 +3019,12 @@ impl<'p> Checker<'p> {
                 if st.is_error() || tt.is_error() {
                     return Ty::Error;
                 }
+                // R-4.23/b: C ist eine Klasse ohne shared und weak; die Form des Ergebnisses kommt von e
+                if matches!(tt, Ty::Formed(Form::Shared | Form::Weak, _)) {
+                    let msg = format!("as takes a class type without shared or weak ({}); the result of e as C is shared C? exactly when e is shared", self.show(&tt));
+                    self.err(ty.span, "R-4.23", msg);
+                    return Ty::Error;
+                }
                 let ok = match (st.core(), tt.unformed()) {
                     (s @ Ty::Named(..), t @ Ty::Named(td, _)) => {
                         self.p.defs[*td].kind != DefKind::Enum && s != t && self.p.upcasts(t, s)
@@ -5789,7 +5795,7 @@ fn expr_text(e: &ast::Expr) -> String {
             ast::StaticOwner::Named(t) if !t.name.parts.is_empty() => format!("{}::{}", t.name.parts[t.name.parts.len() - 1].name, sr.member.name),
             _ => sr.member.name.clone(),
         },
-        _ => "der Ausdruck".into(),
+        _ => "the expression".into(),
     }
 }
 

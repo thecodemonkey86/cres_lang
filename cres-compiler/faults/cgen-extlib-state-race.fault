@@ -1,0 +1,14 @@
+id: cgen-extlib-state-race
+runtime: native
+fix: c6f6873
+found: review
+tests: 
+shows: tsan
+cause: The call stub of an optional C library read lib.state without acquire while the loader publishes it.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+b.append("    if (RT_LDACQ32(&" + lv + ".state) != 1 && 
+====
+b.append("    if (" + lv + ".state != 1 && 
+>>>>

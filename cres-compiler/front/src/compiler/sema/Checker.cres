@@ -4982,6 +4982,11 @@ private:
         if (types.isError(st) || types.isError(tt)) {
             return types.error();
         }
+        // R-4.23/b: C ist eine Klasse ohne shared und weak; die Form des Ergebnisses kommt von e
+        if (types.unformed(tt) != tt) {
+            err(ty.line, ty.col, "R-4.23", "as takes a class type without shared or weak (" + show(tt) + "); the result of e as C is shared C? exactly when e is shared");
+            return types.error();
+        }
         i64 s = types.core(st);
         i64 t = types.unformed(tt);
         bool ok = types.kind(s) == TK::Named && types.kind(t) == TK::Named && p.defs[types.idOf(t)].kind != DefKind::Enum && !(s == t) && p.upcasts(mut types, t, s);
@@ -8698,7 +8703,7 @@ private:
         if (e.kind == "call") {
             return exprText(e.kids[0]) + "(…)";
         }
-        return "der Ausdruck";
+        return "the expression";
     }
 
     // Enthält die Kette einen sicheren Zugriff ?. (R-6.17)?

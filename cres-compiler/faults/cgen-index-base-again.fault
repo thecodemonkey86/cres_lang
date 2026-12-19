@@ -1,0 +1,18 @@
+id: cgen-index-base-again
+runtime: native
+fix: d6884d9
+found: review
+tests: ch08_statements/runtime/l39_index_replaces_container
+shows: asan
+cause: In a[i], a was evaluated before an index that calls something and may replace a.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+        if (runs && !str) {
+            f.keptMode = KEPT;
+            ov = eval(a);
+====
+        if (false && runs && !str) {
+            f.keptMode = KEPT;
+            ov = eval(a);
+>>>>

@@ -1,5 +1,5 @@
 // cresi – Interpreter und Debugger für Cres als eigenes Programm (Meilenstein M32).
-//   cresi run [--release] [--check-invariants] PFAD [-- ARGUMENTE]
+//   cresi run [--release] [--check-invariants] [--check-access] PFAD [-- ARGUMENTE]
 //                                 prüfen und im Interpreter ausführen (M21, M24)
 //   cresi run --bytecode [--release] [--check-invariants] PFAD [-- ARGUMENTE]
 //                                 wie run, mit dem schnellen Weg für Zahlenprogramme und dem
@@ -9,6 +9,7 @@
 // dem Verzeichnis von crescc und reichen ihre Argumente unverändert weiter.
 using cres.io.Dir;
 using cres.io.Console;
+using cres.env.Env;
 using compiler.project.Workspace;
 using compiler.project.Diag;
 using compiler.project.Diags;
@@ -28,7 +29,7 @@ class Main {
 public:
     // Prüft das Programm und führt den Bytecode aus (M22); Exit-Code des Programms,
     // 1 bei Fehlern der Prüfung
-    static i32 interpret(string input, string[] programArgs, bool release, bool check, bool numeric) {
+    static i32 interpret(string input, string[] programArgs, bool release, bool check, bool access, bool numeric) {
         try {
             string stdDir = Home::stdDir(Home::locate());
             BytecodeCache? cache = numeric ? BytecodeCache::open(input, stdDir) : null;
@@ -67,9 +68,12 @@ public:
                 }
             }
             shared World world = new World();
+            // M58: Prüfmodus für Zugriffe (T-4.8), auch über CRES_CHECK_ACCESS=1
+            world.access = access || check || (Env::get("CRES_CHECK_ACCESS") ?? "") == "1";
             i64 nodeCount = sw.nodeCount;
             ByteRuntime it = new ByteRuntime(sc, sw, release, world, 0, nodeCount, sc.p.defs.length);
             it.check = check;
+            it.access = world.access;
             return it.run(programArgs);
         } catch (HomeError e) {
             Console::error(e.message);
@@ -80,7 +84,7 @@ public:
 
 i32 main(string[] allArgs) {
     string usage = "Usage:\n"
-        + "  cresi run [--release] [--check-invariants] PATH [-- ARGS...]\n"
+        + "  cresi run [--release] [--check-invariants] [--check-access] PATH [-- ARGS...]\n"
         + "  cresi run --bytecode [--release] [--check-invariants] PATH [-- ARGS...]\n"
         + "  cresi dap [--std DIR]";
     // Weiterleitung von crescc: Beide Programme müssen aus demselben Stand gebaut sein
@@ -107,6 +111,7 @@ i32 main(string[] allArgs) {
         bool debugInfo = false;
         bool interp = false;
         bool checkInvariants = false;
+        bool checkAccess = false;
         bool bytecode = false;
         string? input = null;
         string[] programArgs = [];
@@ -127,6 +132,9 @@ i32 main(string[] allArgs) {
             } else if (a == "--check-invariants") {
                 interp = true;
                 checkInvariants = true;
+            } else if (a == "--check-access") {
+                interp = true;
+                checkAccess = true;
             } else if (a == "--") {
                 rest = true;
             } else if (a == "-h" || a == "--help") {
@@ -145,8 +153,8 @@ i32 main(string[] allArgs) {
             Console::error("missing argument PATH\n" + usage);
             return 2;
         }
-        bool numeric = bytecode && !interp && !release && !debugInfo && programArgs.length == 0 && !Dir::exists(input);
-        return Main::interpret(input, programArgs, release, checkInvariants, numeric);
+        bool numeric = bytecode && !interp && !release && !debugInfo && programArgs.length == 0 && !Dir::exists(input) && (Env::get("CRES_CHECK_ACCESS") ?? "") != "1";
+        return Main::interpret(input, programArgs, release, checkInvariants, checkAccess, numeric);
     }
     if (command == "dap") {
         string stdDir = "";

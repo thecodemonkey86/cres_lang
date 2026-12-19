@@ -1,0 +1,17 @@
+id: cgen-compound-rhs-leak
+runtime: native
+fix: c6f6873
+found: sanitizer (LSan)
+tests: 
+shows: lsan
+cause: In x op= e an owned right-hand value was never registered as a temporary and leaked.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+        // M52: ein eigener Wert rechts (s += a + b) ist ein Zwischenwert; rt_arith liest ihn nur
+        tempEmit(rhs);
+
+====
+        // M52: ein eigener Wert rechts (s += a + b) ist ein Zwischenwert; rt_arith liest ihn nur
+
+>>>>
