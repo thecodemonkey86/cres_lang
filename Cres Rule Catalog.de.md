@@ -105,6 +105,7 @@ R-4.51/f bis /n stehen in Kapitel 5, Abschnitt „Lokale Slices“. Entscheidung
 | R-5.7/d | `take(mut x.f)` gibt es nur für nullbare Felder; es bedeutet `replace(mut x.f, null)`. | Laufzeit, abgelehnt |
 | R-5.7/e | Seit M54 gilt dasselbe für Tupelelemente: `replace(mut t.i, neu)` und `take(mut t.i)` (V-3). | Laufzeit |
 | R-5.7/f | `replace` und `take` nehmen jeden Ort, der `mut`-Argument sein darf und dessen Wert ersetzt werden darf: Variable, Feld, Element, Tupelelement, einen Borrow oder ein Ergebnis `ref mut T` mit Grundtyp oder `string`; nicht das Objekt hinter einem `mut`-Parameter, einer `ref mut`-Bindung, einer Schleifenvariable mit `mut` oder einem Ergebnis `ref mut T` (V-3, F-4). | Laufzeit |
+| R-5.7/g | Ein Ausdruck mit `?.` ist kein Ort für `replace` und `take`, wie für ein `mut`-Argument (R-6.16): `take(mut a?.f)` und `replace(mut a?.f, e)` sind Fehler, auch unter Klammern, einem Element oder hinter `as` (M59). | abgelehnt |
 
 ### R-5.9 Borrow-Argument
 
@@ -153,7 +154,7 @@ R-4.51/f bis /n stehen in Kapitel 5, Abschnitt „Lokale Slices“. Entscheidung
 | R-5.17/g | Geht ein Pfad durch `shared`-Felder, -Elemente oder -Ergebnisse, hält der Compiler den letzten `shared`-Verweis in einer eigenen Variablen; das Objekt dahinter wird mit derselben Art und Dauer gesperrt wie unter einer `shared`-Variablen und bleibt so lange am Leben. | Laufzeit |
 | R-5.17/h | Wer an einen Ort hinter einem `shared`-Verweis schreibt (Zuweisung, auch als Tupelziel, `++`, `replace`, `take`, eine eingebaute Methode, die einen Vektor ändert), verlangt ein freies Objekt; das Lesen eines Werts ohne Borrow prüft die Sperre nicht. | Laufzeit |
 | R-5.17/i | `ref` ohne `mut` darf einen Pfad mit `?.` binden (`ref Item? x = b?.item;`); die Variable ist dann ein Borrow oder `null`, wie nach `as` (F-11). | angenommen |
-| R-5.17/j | Eine statische Konstante und ihre Elemente sind Orte zum lesenden Binden (`ref i64 b = K::SC;`, F-8). | Laufzeit |
+| R-5.17/j | Eine statische Konstante und ihre Elemente sind Orte zum lesenden Binden (`ref i64 b = K::SC;`, F-8), auch ein Element mit Index (`ref i64 b = K::SIZES[0];`, M59). | Laufzeit |
 | R-5.17/k | Eine lesende Bindung durch `?.` oder `as` leiht den Ort, an dem der Pfad beginnt, bis zum Blockende: unter einem Ergebnis `ref T` den Empfänger (R-5.24/k), sonst den Ort unter dem `as` (R-4.23/c). Beginnt der Pfad an einem Zwischenwert, ist die Bindung ein Fehler (R-5.24/m), außer es liegt ein Wert vom Typ `shared T` auf dem Pfad (R-5.17/g). | angenommen, abgelehnt, Laufzeit |
 
 R-5.17/e steht in den Entwurfsentscheidungen §17 („Benannte lokale Borrows“); R-5.17/g und /h in Kapitel 5, Abschnitt „Sperren für Pfade durch `shared`-Verweise“ (§24e, 16.12.2026).

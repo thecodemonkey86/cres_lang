@@ -9906,6 +9906,11 @@ private:
                         i64 ety = c.types.arg(lt, i);
                         if (Num::isNumeric(primOf(ety))) {
                             convertFrom(vs[i], ety, e.kids[i]);
+                        } else if (isSharedTy(ety) || isWeakTy(ety)) {
+                            // M59: ein eigenes Objekt in einem Element shared T wird geteilt (R-4.35,
+                            // V-9), wie bei einer Variable; sonst gäbe der Verweis, den ein Pfad
+                            // durch das Element hält (R-5.17/g), das Objekt am Ende frei
+                            convert(vs[i], ety);
                         }
                     }
                 }

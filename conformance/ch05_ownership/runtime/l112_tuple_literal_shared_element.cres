@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-4.35, R-5.17, R-5.24
+// Aussage: R-5.17/g, R-5.24/t
+// Erwartet: Ausgabe "7\n8 21\n9\n1"; Exit-Code 0
+// M59: Ein Tupel-Literal übernimmt die Elementtypen des Ziels (R-4.35); ein neues Objekt in einem
+// Element shared T wird dabei geteilt (V-9). Ein Pfad durch das Element hält den Verweis und gibt
+// ihn danach wieder frei (R-5.17/g), das Objekt bleibt im Tupel am Leben.
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    void bump() mut { n++; }
+}
+
+class Holder {
+public:
+    Box v;
+    constructor(own Box v) { this.v = v; }
+}
+
+class Node {
+public:
+    i64 n = 1;
+}
+
+i32 main(string[] args) {
+    (shared Holder, i64) t = (new Holder(new Box(10)), 20);
+    t.0.v = new Box(7);
+    print(t.0.v.n.toString());
+    t.0.v.bump();
+    t.1++;
+    print(t.0.v.n.toString() + " " + t.1.toString());
+    (shared Holder, i64)[] all = [(new Holder(new Box(1)), 1)];
+    all[0].0.v = new Box(9);
+    print(all[0].0.v.n.toString());
+    shared Node keep = new Node();
+    (weak Node, i64) w = (keep, 1);
+    shared Node? back = w.0.lock();
+    print(back != null ? back.n.toString() : "null");
+    return 0;
+}

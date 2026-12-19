@@ -2021,7 +2021,19 @@ private:
         if (e.kind == "name") {
             return staticConstRoot(e);
         }
-        return staticConstElement(e);
+        return staticConstPart(e);
+    }
+
+    // M59 (R-5.17/j): ein Element einer statischen Konstante zum lesenden Binden, auch eines mit
+    // Index (K::C[0], K::C.0[1])
+    bool staticConstPart(Node e) mut {
+        if (e.kind == "paren") {
+            return staticConstPart(e.kids[0]);
+        }
+        if (e.kind == "index" || (e.kind == "member" && Checker::isElementSeg(e.kids[1].text))) {
+            return staticConstRoot(e.kids[0]) || staticConstPart(e.kids[0]);
+        }
+        return false;
     }
 
     // M54 (R-8.18): ein Element einer statischen Konstante (K::C.0, im Rumpf C.0)
@@ -8684,6 +8696,12 @@ private:
 
     i64 fieldArg(Node x) mut {
         i64 t = expr(x, -1);
+        if (Checker::safeStep(x)) {
+            // M59 (R-6.16): ein Ausdruck mit ?. ist kein Ort, auch nicht für replace und take
+            string[] a6 = ["R-6.16"];
+            errAlso(x.line, x.col, "R-5.7", a6, exprText(x) + " contains ?. and cannot be passed with mut");
+            return types.error();
+        }
         if (staticConstElement(x)) {
             err(x.line, x.col, "R-8.18", exprText(x) + " is part of a static constant");
             return t;

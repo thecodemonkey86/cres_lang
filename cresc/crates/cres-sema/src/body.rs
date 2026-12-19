@@ -945,7 +945,29 @@ impl<'p> Checker<'p> {
             E::Name(n) if self.find_local(&n.name).is_none() => {
                 self.self_ty().and_then(|st| self.p.field_of(&st, &n.name)).is_some_and(|(f, _)| f.is_static)
             }
-            _ => self.static_const_element(e),
+            _ => self.static_const_part(e),
+        }
+    }
+
+    /// M59 (R-5.17/j): ein Element einer statischen Konstante zum lesenden Binden, auch eines mit
+    /// Index (`K::C[0]`, `K::C.0[1]`)
+    fn static_const_part(&self, e: &ast::Expr) -> bool {
+        let o: &ast::Expr = match &e.kind {
+            E::Paren(x) => return self.static_const_part(x),
+            E::Index { object, .. } => object,
+            E::Member { object, name, .. } if is_element_seg(&name.name) => object,
+            _ => return false,
+        };
+        let mut r: &ast::Expr = o;
+        while let E::Paren(x) = &r.kind {
+            r = x;
+        }
+        match &r.kind {
+            E::Static(_) => true,
+            E::Name(n) if self.find_local(&n.name).is_none() => {
+                self.self_ty().and_then(|st| self.p.field_of(&st, &n.name)).is_some_and(|(f, _)| f.is_static)
+            }
+            _ => self.static_const_part(r),
         }
     }
 
@@ -5798,6 +5820,11 @@ impl Checker<'_> {
     /// Das Feld in `take(mut x.f)` und `replace(mut x.f, v)`: ein Ort, der verändert wird (R-5.7).
     fn field_arg(&mut self, a: &ast::Arg) -> Ty {
         let t = self.expr(&a.expr, None);
+        if safe_step(&a.expr) {
+            // M59 (R-6.16): ein Ausdruck mit ?. ist kein Ort, auch nicht für replace und take
+            self.err_also(a.expr.span, "R-5.7", vec!["R-6.16"], format!("{} contains ?. and cannot be passed with mut", expr_text(&a.expr)));
+            return Ty::Error;
+        }
         if self.static_const_element(&a.expr) {
             self.err(a.expr.span, "R-8.18", format!("{} is part of a static constant", expr_text(&a.expr)));
             return t;

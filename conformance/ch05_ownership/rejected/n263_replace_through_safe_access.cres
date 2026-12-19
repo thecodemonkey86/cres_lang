@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.7, R-6.16
+// Aussage: R-5.7/g
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Ausdruck mit ?. ist kein Ort, auch nicht unter Klammern, einem Element oder einem as; replace nimmt ihn nicht).
+class Base {
+public:
+    constructor() { }
+}
+
+class Box : Base {
+public:
+    (i64, i64) pair = (1, 2);
+    constructor() { }
+    static Base make() {
+        return new Box();
+    }
+}
+
+i32 main(string[] args) {
+    Base b = Box::make();
+    i64 old = replace(mut (b as Box)?.pair.0, 7); // FEHLER
+    return 0;
+}

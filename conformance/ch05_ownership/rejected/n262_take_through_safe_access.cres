@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.7, R-6.16
+// Aussage: R-5.7/g
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Ausdruck mit ?. ist ein Wert, der null sein kann, kein Ort; take nimmt ihn nicht).
+class Item {
+public:
+    i64 n = 1;
+}
+
+class Box {
+public:
+    Item? item = new Item();
+    static Box? make(bool yes) {
+        if (yes) {
+            return new Box();
+        }
+        return null;
+    }
+}
+
+i32 main(string[] args) {
+    Box? b = Box::make(args.length == 0);
+    Item? x = take(mut b?.item); // FEHLER
+    return 0;
+}

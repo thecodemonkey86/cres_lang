@@ -1,0 +1,44 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.17, R-8.18
+// Aussage: R-5.17/j, R-5.17/e
+// Erwartet: Ausgabe "10\nb\n30\n20 2\n4"; Exit-Code 0
+// M59: Auch ein Element mit Index einer statischen Konstante ist ein Ort zum lesenden Binden, von
+// außen (K::SIZES[0]) und im Rumpf der Klasse (SIZES[1]), auch unter einem Tupelelement.
+class K {
+public:
+    static const i64[] SIZES = [10, 20, 30];
+    static const string[] NAMES = ["a", "b"];
+    static const (i64[], i64) P = ([1, 2], 3);
+
+    static string inside() {
+        ref i64 a = SIZES[1];
+        ref i64 b = (P.0)[1];
+        return a.toString() + " " + b.toString();
+    }
+}
+
+class U {
+public:
+    static i64 sum() {
+        i64 n = 0;
+        for (i64 i = 0; i < 2; i++) {
+            ref i64 x = K::P.0[i];
+            n += x;
+        }
+        ref i64 y = K::P.1;
+        return n + y - 2;
+    }
+}
+
+i32 main(string[] args) {
+    ref i64 a = K::SIZES[0];
+    ref string s = K::NAMES[1];
+    i64 i = 2;
+    ref i64 c = K::SIZES[i];
+    print(a.toString());
+    print(s);
+    print(c.toString());
+    print(K::inside());
+    print(U::sum().toString());
+    return 0;
+}

@@ -1863,6 +1863,17 @@ impl Interp {
             }
         }
         if self.check && r.is_ok() && !self.shared_used && !self.w.st().sync_used {
+            // M59: Statische Konstanten leben bis zum Ende des Programms; ihre Werte (Vektoren)
+            // sind kein Leck und werden vor dem Zählen freigegeben.
+            let statics: Vec<Value> = self.statics.drain().map(|(_, v)| v).collect();
+            for v in statics {
+                if let Err(e) = self.drop_value(v) {
+                    r = Err(e);
+                    break;
+                }
+            }
+        }
+        if self.check && r.is_ok() && !self.shared_used && !self.w.st().sync_used {
             let left = self.heap.iter().filter(|o| o.alive.get()).count();
             if left > 0 {
                 r = Err(self.fatal("InvariantViolation", format!("Leak without shared ownership: {left} objects remain live after main returns")));
