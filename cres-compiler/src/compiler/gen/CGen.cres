@@ -9411,14 +9411,6 @@ private:
     }
 
     // Ruft ein Argument nach dem i-ten etwas auf (-1: irgendeines)?
-    bool lateCall(Node argsNode, i64 i) mut {
-        for (i64 j = i + 1; j < argsNode.kids.length; j++) {
-            if (runsCode(argsNode.kids[j])) {
-                return true;
-            }
-        }
-        return false;
-    }
 
     // Höchste Stufe (runLevel) der Argumente nach dem i-ten (-1: aller)
     i64 laterArgLevel(Node argsNode, i64 i) mut {
@@ -10737,7 +10729,7 @@ private:
         }
         if (k == TargetKind::BuiltinMethod) {
             ref Node o = callee.kids[0];
-            bool changes = changesVector(t.name);
+            bool changes = PlaceRt::changesVector(t.name);
             // Ein Vektor oder Bereich als Empfänger ist gesperrt, solange Argumente oder die
             // Methode selbst (Vergleiche, Lambdas) etwas aufrufen können
             bool late = lateCall(argsNode, -1);
@@ -11145,10 +11137,6 @@ private:
     }
 
     // Eingebaute Methoden eines Vektors mit mut-Empfänger
-    static bool changesVector(string nm) {
-        return nm == "push" || nm == "insert" || nm == "pop" || nm == "remove" || nm == "clear" || nm == "sort" || nm == "sortBy"
-            || nm == "append" || nm == "addAll" || nm == "reserve" || nm == "swap";
-    }
 
     // Ruft die eingebaute Methode Vergleiche der Elemente oder ein Lambda auf? Grundwerte als
     // Elemente vergleicht die Laufzeit selbst

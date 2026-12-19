@@ -2043,14 +2043,6 @@ private:
     }
 
     // Ruft ein Argument nach dem i-ten etwas auf (-1: irgendeines)?
-    bool lateCall(Node list, i64 i) mut {
-        for (i64 j = i + 1; j < list.kids.length; j++) {
-            if (runsCode(list.kids[j])) {
-                return true;
-            }
-        }
-        return false;
-    }
 
     // Beginnt die Basis a von a[i] oder a[i..j]: Ruft der Index oder eine Grenze etwas auf, ist das
     // Objekt, in dem a liegt, dabei lesend gesperrt (holdBase); sonst könnte der Aufruf a freigeben
@@ -2145,10 +2137,6 @@ private:
     }
 
     // Eingebaute Methoden eines Vektors mit mut-Empfänger
-    static bool changesVector(string nm) {
-        return nm == "push" || nm == "insert" || nm == "pop" || nm == "remove" || nm == "clear" || nm == "sort" || nm == "sortBy"
-            || nm == "append" || nm == "addAll" || nm == "reserve" || nm == "swap";
-    }
 
     void effect(Node e) mut {
         if (e.kind == "assign") {
@@ -4750,7 +4738,7 @@ private:
         s.safe = callee.text == "safe";
         i64 recvTy = typeOf(recvNode.id);
         ref Node list = e.kids[1];
-        bool changes = VmLower::changesVector(name);
+        bool changes = PlaceRt::changesVector(name);
         // Ein Vektor oder Bereich als Empfänger ist gesperrt, solange Argumente oder die Methode
         // selbst (Vergleiche, Lambdas) etwas aufrufen können
         bool late = lateCall(list, -1);

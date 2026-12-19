@@ -107,6 +107,24 @@ public:
         return false;
     }
 
+    // Führt ein Argument nach dem i-ten Code aus? Dann muss, was das i-te hält, bis zum Aufruf
+    // gehalten werden (R-8.19)
+    bool lateCall(Node args, i64 i) mut {
+        for (i64 j = i + 1; j < args.kids.length; j++) {
+            if (runsCode(args.kids[j])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Ändert die eingebaute Methode nm den Vektor (Länge oder Reihenfolge)? Dann prüft sie seine
+    // Sperre, und ihr Empfänger wird gesperrt, solange Argumente laufen
+    static bool changesVector(string nm) {
+        return nm == "push" || nm == "insert" || nm == "pop" || nm == "remove" || nm == "clear" || nm == "sort" || nm == "sortBy"
+            || nm == "append" || nm == "addAll" || nm == "reserve" || nm == "swap";
+    }
+
     // changeLevel, dazu 1, wenn e sonst Code ausführt (runsCode: Vergleiche von Objekten, copy)
     i64 runLevel(Node e) mut {
         i64 r = PlaceRt::changeLevel(e);
