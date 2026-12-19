@@ -812,7 +812,8 @@ impl<'p> Checker<'p> {
         }
     }
 
-    /// Variable, an der `null` geprüft wird: `x` in `x == null`.
+    /// Die lokale Variable, wenn der Ausdruck nur ihr Name ist, auch in Klammern (`x` in `x == null`,
+    /// `take(mut x)`). Kein Pfad: Nach Schritten wird hier nicht gefragt.
     fn local_id_of(&self, e: &ast::Expr) -> Option<LocalId> {
         match &e.kind {
             E::Paren(x) => self.local_id_of(x),
@@ -883,24 +884,83 @@ impl<'p> Checker<'p> {
         }
     }
 
+    /// M59: Der Zugriffspfad von `e` (Kapitel 5, Abschnitt 3.1): der einzige Abstieg durch Klammern,
+    /// Felder, Elemente, Bereiche und `as` bis zur Wurzel. Ob der Ausdruck ein Ort ist, was er leiht
+    /// und ob man über ihn schreiben darf, fragen die Funktionen danach den Pfad, nicht den
+    /// Syntaxbaum. Ein neuer Schritt wird hier und in `AccessPath` eingetragen, eine neue Wurzel hier.
+    fn path_of<'e>(&self, e: &'e ast::Expr) -> AccessPath<'e> {
+        let mut steps = Vec::new();
+        let mut x = e;
+        loop {
+            let (kind, safe, seg, object, index): (PathStep, bool, &'e str, &'e ast::Expr, Option<&'e ast::Expr>) = match &x.kind {
+                E::Paren(y) => {
+                    x = y;
+                    continue;
+                }
+                E::Member { object, name, safe, .. } => {
+                    (if is_element_seg(&name.name) { PathStep::Elem } else { PathStep::Field }, *safe, &name.name, object, None)
+                }
+                E::Index { object, index } => (PathStep::Index, false, "[]", object, Some(index)),
+                E::Slice { object, .. } => (PathStep::Range, false, "", object, None),
+                E::As { expr, .. } => (PathStep::As, false, "", expr, None),
+                _ => break,
+            };
+            steps.push(Step { kind, safe, seg, object, index });
+            x = object;
+        }
+        steps.reverse();
+        let root = match &x.kind {
+            E::This => PathRoot::This,
+            E::Name(n) => match self.find_local(&n.name) {
+                Some(l) => PathRoot::Local(l.id),
+                None => match self.self_ty().and_then(|st| self.p.field_of(&st, &n.name)) {
+                    Some((f, _)) if f.is_static => PathRoot::StaticName,
+                    Some(_) if !self.ctx.is_static => PathRoot::Field(&n.name),
+                    _ => PathRoot::Name,
+                },
+            },
+            E::Static(_) => PathRoot::Static,
+            E::Call { .. } => PathRoot::Call,
+            E::Conditional { then: a, otherwise: b, .. } | E::Coalesce { left: a, right: b } => PathRoot::Choice(a, b),
+            _ => PathRoot::Temp,
+        };
+        AccessPath { root, root_expr: x, steps }
+    }
+
     /// Ort eines Ausdrucks (Kapitel 5, Abschnitt 3.1), falls er einer ist.
     fn place_of(&self, e: &ast::Expr) -> Option<Place> {
-        match &e.kind {
-            E::Paren(x) => self.place_of(x),
-            E::This => Some(Place::var(THIS)),
-            E::Name(n) => match self.find_local(&n.name) {
-                Some(l) => Some(Place::var(l.id)),
-                None => {
-                    let st = self.self_ty()?;
-                    if self.ctx.is_static || self.p.field_of(&st, &n.name).is_none_or(|(f, _)| f.is_static) {
-                        return None;
-                    }
-                    Some(Place::var(THIS).child(&n.name))
-                }
-            },
-            E::Member { object, name, .. } => Some(self.place_of(object)?.child(&name.name)),
-            E::Index { object, .. } => Some(self.place_of(object)?.child("[]")),
+        self.path_of(e).place()
+    }
+
+    /// Das Ergebnis `ref T` oder `ref mut T`, wenn die Wurzel des Pfads ein solcher Aufruf ist.
+    fn ref_bits_of(&self, pa: &AccessPath) -> Option<RefCall> {
+        match pa.root {
+            PathRoot::Call => self.ref_calls.get(&pa.root_expr.span).copied(),
             _ => None,
+        }
+    }
+
+    /// M54 (R-8.18): ein Element einer statischen Konstante (`K::C.0`, im Rumpf `C.0`)
+    fn static_element(&self, pa: &AccessPath) -> bool {
+        let n = pa.steps.len();
+        n > 0 && pa.elems_up_to(n, false) && matches!(pa.root, PathRoot::Static | PathRoot::StaticName)
+    }
+
+    /// F-8, R-5.17/j: eine statische Konstante (`K::C`, im Rumpf `C`) oder ein Element davon, auch
+    /// eines mit Index (`K::C[0]`, `K::C.0[1]`): ein Ort zum lesenden Binden. `n`: die ersten n Schritte
+    fn static_up_to(&mut self, pa: &AccessPath, n: usize) -> bool {
+        if !pa.elems_up_to(n, true) {
+            return false;
+        }
+        match (&pa.root, &pa.root_expr.kind) {
+            (PathRoot::StaticName, _) => true,
+            (PathRoot::Static, _) if n > 0 => true,
+            // K::C allein: ein statisches Feld, kein Enum-Wert und keine Methode
+            (PathRoot::Static, E::Static(sr)) => matches!(self.probe(|c| {
+                c.static_value(sr);
+                c.last_target.clone()
+            }), Some(Target::StaticField(..))),
+            _ => false,
         }
     }
 
@@ -909,86 +969,32 @@ impl<'p> Checker<'p> {
     /// keine Leihe. Beginnt er an einem Zwischenwert, muss ein Wert vom Typ `shared T` auf ihm liegen:
     /// Die Laufzeit hält den letzten solchen Verweis und sperrt sein Objekt (R-5.17/g). `false`: Der
     /// Pfad hat weder `?.` noch `as`, oder er beginnt an einem Zwischenwert ohne `shared`.
-    fn read_base(&mut self, e: &ast::Expr, depth: usize) -> bool {
-        if !indirect_path(e) {
+    fn read_base(&mut self, pa: &AccessPath, depth: usize) -> bool {
+        if !pa.indirect() {
             return false;
         }
-        let mut x = e;
+        // von oben der erste Anfang, der ein Ort ist oder zu einer statischen Konstante gehört; ein
+        // Bereich beendet die Suche
+        let mut n = pa.steps.len();
         let mut shared = false;
         loop {
-            if let Some(pl) = self.place_of(x) {
-                self.push_loan(pl, false, Until::Block(depth), "R-5.17");
+            if pa.place_up_to(n) {
+                self.push_loan(pa.prefix(n), false, Until::Block(depth), "R-5.17");
                 return true;
             }
-            if self.static_const_place(x) {
+            if self.static_up_to(pa, n) {
                 return true;
             }
-            match &x.kind {
-                E::Paren(y) | E::As { expr: y, .. } => x = y,
-                E::Member { object: y, .. } | E::Index { object: y, .. } => {
-                    shared = shared || Self::is_shared(&self.probe(|c| c.expr(y, None)));
-                    x = y;
-                }
-                _ => return shared,
+            if n == 0 {
+                return shared;
             }
-        }
-    }
-
-    /// F-8: eine statische Konstante (`K::C`, im Rumpf `C`) oder ein Element davon
-    fn static_const_place(&mut self, e: &ast::Expr) -> bool {
-        match &e.kind {
-            E::Paren(x) => self.static_const_place(x),
-            E::Static(sr) => matches!(self.probe(|c| {
-                c.static_value(sr);
-                c.last_target.clone()
-            }), Some(Target::StaticField(..))),
-            E::Name(n) if self.find_local(&n.name).is_none() => {
-                self.self_ty().and_then(|st| self.p.field_of(&st, &n.name)).is_some_and(|(f, _)| f.is_static)
+            let s = &pa.steps[n - 1];
+            match s.kind {
+                PathStep::Range => return shared,
+                PathStep::As => {}
+                _ => shared = shared || Self::is_shared(&self.probe(|c| c.expr(s.object, None))),
             }
-            _ => self.static_const_part(e),
-        }
-    }
-
-    /// M59 (R-5.17/j): ein Element einer statischen Konstante zum lesenden Binden, auch eines mit
-    /// Index (`K::C[0]`, `K::C.0[1]`)
-    fn static_const_part(&self, e: &ast::Expr) -> bool {
-        let o: &ast::Expr = match &e.kind {
-            E::Paren(x) => return self.static_const_part(x),
-            E::Index { object, .. } => object,
-            E::Member { object, name, .. } if is_element_seg(&name.name) => object,
-            _ => return false,
-        };
-        let mut r: &ast::Expr = o;
-        while let E::Paren(x) = &r.kind {
-            r = x;
-        }
-        match &r.kind {
-            E::Static(_) => true,
-            E::Name(n) if self.find_local(&n.name).is_none() => {
-                self.self_ty().and_then(|st| self.p.field_of(&st, &n.name)).is_some_and(|(f, _)| f.is_static)
-            }
-            _ => self.static_const_part(r),
-        }
-    }
-
-    /// M54 (R-8.18): ein Element einer statischen Konstante (`K::C.0`, im Rumpf `C.0`)
-    fn static_const_element(&self, e: &ast::Expr) -> bool {
-        match &e.kind {
-            E::Paren(x) => self.static_const_element(x),
-            E::Member { object, name, .. } if is_element_seg(&name.name) => {
-                let mut o: &ast::Expr = object;
-                while let E::Paren(x) = &o.kind {
-                    o = x;
-                }
-                match &o.kind {
-                    E::Static(_) => true,
-                    E::Name(n) if self.find_local(&n.name).is_none() => {
-                        self.self_ty().and_then(|st| self.p.field_of(&st, &n.name)).is_some_and(|(f, _)| f.is_static)
-                    }
-                    _ => self.static_const_element(o),
-                }
-            }
-            _ => false,
+            n -= 1;
         }
     }
 
@@ -1064,20 +1070,20 @@ impl<'p> Checker<'p> {
     }
 
     /// Lebt die Quelle eines Bereichs bis zum Blockende (R-5.17)? Eine Variable, `this`, eine
-    /// statische Konstante oder ein Ergebnis `ref T`, das sich binden lässt; kein Zwischenwert.
+    /// statische Konstante oder ein Ergebnis `ref T`, das sich binden lässt; kein Zwischenwert. Bei
+    /// `b ? x : y` und `x ?? y` beide Seiten.
     fn range_source_lives(&self, e: &ast::Expr) -> bool {
-        let root = Self::path_root(e);
-        match &root.kind {
-            E::This | E::Name(_) | E::Static(_) => true,
-            E::Call { .. } => self.ref_calls.get(&root.span).is_some_and(|r| r.bindable),
-            E::Conditional { then: a, otherwise: b, .. } | E::Coalesce { left: a, right: b } => {
-                self.range_source_lives(a) && self.range_source_lives(b)
-            }
-            _ => false,
+        let pa = self.path_of(e);
+        match pa.root {
+            PathRoot::Choice(a, b) => self.range_source_lives(a) && self.range_source_lives(b),
+            PathRoot::This => true,
+            _ => pa.named_root() || self.ref_bits_of(&pa).is_some_and(|r| r.bindable),
         }
     }
 
-    /// `Slice<T> s = e;`: Die Quellen aller Bereiche, die `s` sein kann, leben so lange wie `s`.
+    /// `Slice<T> s = e;`: Die Quellen aller Bereiche, die `s` sein kann, leben so lange wie `s`. (Kein
+    /// Pfad eines Orts: `slice_init` folgt den Werten, die `s` sein kann; nach dem Ort fragt
+    /// `range_source_lives`.)
     fn slice_init(&mut self, e: &ast::Expr) {
         match &e.kind {
             E::Paren(x) | E::As { expr: x, .. } => self.slice_init(x),
@@ -1092,21 +1098,20 @@ impl<'p> Checker<'p> {
         }
     }
 
-    /// Lesende Leihe für einen Bereich über `object` (bis zum Ende der Anweisung). Bei
-    /// `b ? x : y` und `x ?? y` ist die Quelle eines der beiden; geliehen werden beide.
+    /// Lesende Leihe für einen Bereich über `object` (bis zum Ende der Anweisung): auf dem Ort, an
+    /// dem der Pfad beginnt, aber nicht durch einen weiteren Bereich hindurch. Bei `b ? x : y` und
+    /// `x ?? y` ist die Quelle eines der beiden; geliehen werden beide.
     fn lend_range(&mut self, object: &ast::Expr) {
-        if let Some(pl) = self.place_of(object) {
-            let sd = self.stmt_depth;
-            self.push_loan(pl, false, Until::Stmt(sd), "R-5.17");
+        let pa = self.path_of(object);
+        if !pa.no_range() {
             return;
         }
-        match &object.kind {
-            E::Paren(x) | E::As { expr: x, .. } | E::Member { object: x, .. } | E::Index { object: x, .. } => self.lend_range(x),
-            E::Conditional { then: a, otherwise: b, .. } | E::Coalesce { left: a, right: b } => {
-                self.lend_range(a);
-                self.lend_range(b);
-            }
-            _ => {}
+        if let Some(pl) = pa.start_place() {
+            let sd = self.stmt_depth;
+            self.push_loan(pl, false, Until::Stmt(sd), "R-5.17");
+        } else if let PathRoot::Choice(a, b) = pa.root {
+            self.lend_range(a);
+            self.lend_range(b);
         }
     }
 
@@ -1146,77 +1151,51 @@ impl<'p> Checker<'p> {
         ok
     }
 
-    /// Wurzel eines Pfads aus Feldern, Elementen, Bereichen, Klammern und `as`.
-    fn path_root(e: &ast::Expr) -> &ast::Expr {
-        match &e.kind {
-            E::Paren(x) | E::As { expr: x, .. } | E::Member { object: x, .. } | E::Index { object: x, .. } | E::Slice { object: x, .. } => Self::path_root(x),
-            _ => e,
-        }
-    }
-
-    /// Das Ergebnis `ref T` oder `ref mut T`, wenn die Wurzel des Pfads ein solcher Aufruf ist.
-    fn ref_call_root(&self, e: &ast::Expr) -> Option<RefCall> {
-        let root = Self::path_root(e);
-        match root.kind {
-            E::Call { .. } => self.ref_calls.get(&root.span).copied(),
-            _ => None,
-        }
-    }
-
-    /// Ein Ergebnis `ref T` oder `ref mut T`, das sich binden lässt (R-5.24), oder ein Ort darunter
-    /// (Feld, Element, Tupelelement)
-    fn bindable_call(&self, e: &ast::Expr) -> bool {
-        element_of_call(e) && self.ref_call_root(e).is_some_and(|r| r.bindable)
-    }
-
     /// Schreibrecht eines Ausdrucks, der kein Ort nach `place_of` ist (R-8.19, R-5.9, R-5.10): Es
-    /// folgt der Wurzel des Pfads. Ein Ergebnis `ref T` ist lesend geliehen wie eine `ref`-Variable,
-    /// ein Ergebnis `ref mut T` schreibbar. Ein Zwischenwert ist kein Ort: Er taugt nicht als
-    /// `mut`-Argument, und ein Pfad nur aus Elementen unter ihm ist kein Ziel. `mut`-Methoden und
-    /// die Felder eines Objekts in einem Zwischenwert bleiben erlaubt.
+    /// folgt der Wurzel des Pfads. Ein Bereich einer Variablen oder ein `as` hat das Schreibrecht des
+    /// Orts darunter. Ein Ergebnis `ref T` ist lesend geliehen wie eine `ref`-Variable, ein Ergebnis
+    /// `ref mut T` schreibbar. Ein Zwischenwert ist kein Ort: Er taugt nicht als `mut`-Argument, und
+    /// ein Pfad nur aus Elementen unter ihm ist kein Ziel. `mut`-Methoden und die Felder eines
+    /// Objekts in einem Zwischenwert bleiben erlaubt.
     fn writable_value(&mut self, e: &ast::Expr, span: Span, rule: &'static str, via: WriteVia) -> bool {
-        let root_ref = self.ref_call_root(e);
-        self.writable_root(e, root_ref, span, rule, via)
+        let pa = self.path_of(e);
+        let root_ref = self.ref_bits_of(&pa);
+        self.writable_path(e, &pa, root_ref, span, rule, via)
     }
 
-    fn writable_root(&mut self, e: &ast::Expr, root_ref: Option<RefCall>, span: Span, rule: &'static str, via: WriteVia) -> bool {
-        // ein Bereich einer Variablen oder ein as: das Schreibrecht des Orts darunter
-        let mut x = e;
-        let mut elements = true;
-        loop {
-            if let Some(pl) = self.place_of(x) {
-                return self.writable(&pl, span, rule);
-            }
-            match &x.kind {
-                E::Paren(y) | E::As { expr: y, .. } => x = y,
-                E::Index { object, .. } | E::Slice { object, .. } => x = object,
-                E::Member { object, name, .. } => {
-                    elements = elements && is_element_seg(&name.name);
-                    x = object;
-                }
-                _ => break,
-            }
+    /// `root_ref`: `ref_bits_of` der Wurzel (der Aufrufer einer Methode bestimmt es vor dem Aufruf)
+    fn writable_path(&mut self, e: &ast::Expr, pa: &AccessPath, root_ref: Option<RefCall>, span: Span, rule: &'static str, via: WriteVia) -> bool {
+        if let Some(pl) = pa.start_place() {
+            return self.writable(&pl, span, rule);
         }
-        match &x.kind {
-            E::Call { .. } if root_ref.is_some() => {
-                if root_ref.is_some_and(|r| r.mutable) || Self::is_shared(&self.probe(|c| c.expr(x, None))) {
+        // elements: bis zur Wurzel nur Elemente, kein Feld
+        let elements = pa.no_field();
+        match pa.root {
+            PathRoot::Call if root_ref.is_some() => {
+                if root_ref.is_some_and(|r| r.mutable) || Self::is_shared(&self.probe(|c| c.expr(pa.root_expr, None))) {
                     return true;
                 }
-                self.err(span, rule, format!("{} is borrowed read-only", expr_text(x)));
+                self.err(span, rule, format!("{} is borrowed read-only", expr_text(pa.root_expr)));
                 return false;
             }
             // b ? x : y und x ?? y sind eines der beiden
-            E::Conditional { then: a, otherwise: b, .. } | E::Coalesce { left: a, right: b } if via == WriteVia::Borrow || !elements => {
+            PathRoot::Choice(a, b) if via == WriteVia::Borrow || !elements => {
                 return self.writable_value(a, span, rule, WriteVia::Borrow) && self.writable_value(b, span, rule, WriteVia::Borrow);
             }
-            E::Static(_) | E::Name(_) => {
+            PathRoot::Static | PathRoot::StaticName | PathRoot::Name => {
                 self.err(span, "R-8.18", format!("{} is part of a static constant", expr_text(e)));
                 return false;
             }
             _ => {}
         }
-        if via == WriteVia::Borrow || !elements || self.through_shared(e) {
+        if via == WriteVia::Borrow || !elements {
             return true;
+        }
+        // liegt ab dem letzten as ein Wert vom Typ shared T unter einem Schritt (von oben gesucht)?
+        for s in pa.steps[pa.top_from(true, false)..].iter().rev() {
+            if Self::is_shared(&self.probe(|c| c.expr(s.object, None))) {
+                return true;
+            }
         }
         if via == WriteVia::Arg {
             self.err_also(span, rule, vec!["R-8.19"], "mut requires a location (variable, field, or element) or a call returning ref mut, not a temporary value");
@@ -1226,11 +1205,13 @@ impl<'p> Checker<'p> {
         false
     }
 
-    /// Der Ort unter einem Bereich (`v[1..3]`), über den geschrieben wird: Die lesende Leihe des
-    /// Bereichs (seit `mark`) weicht einem verändernden Zugriff und, für ein `mut`-Argument oder
-    /// eine Schleife, einer verändernden Leihe (R-8.19). Bei `b ? x : y` und `x ?? y` sind es beide.
+    /// Der Ort, an dem der Pfad beginnt (unter einem Bereich `v[1..3]` oder einem `as`), über den
+    /// geschrieben wird: Die lesende Leihe des Bereichs (seit `mark`) weicht einem verändernden
+    /// Zugriff und, für ein `mut`-Argument oder eine Schleife, einer verändernden Leihe (R-8.19). Bei
+    /// `b ? x : y` und `x ?? y` sind es beide.
     fn lend_below(&mut self, e: &ast::Expr, mark: usize, span: Span, lend: Option<(Until, &'static str)>) {
-        if let Some(pl) = self.place_of(e) {
+        let pa = self.path_of(e);
+        if let Some(pl) = pa.start_place() {
             let own = self.loans.iter().skip(mark).position(|l| !l.mutable && matches!(l.until, Until::Stmt(_)) && l.place == pl);
             if let Some(i) = own {
                 self.loans.remove(mark + i);
@@ -1239,17 +1220,9 @@ impl<'p> Checker<'p> {
             if let Some((until, rule)) = lend {
                 self.push_loan(pl, true, until, rule);
             }
-            return;
-        }
-        match &e.kind {
-            E::Paren(x) | E::As { expr: x, .. } | E::Member { object: x, .. } | E::Index { object: x, .. } | E::Slice { object: x, .. } => {
-                self.lend_below(x, mark, span, lend)
-            }
-            E::Conditional { then: a, otherwise: b, .. } | E::Coalesce { left: a, right: b } => {
-                self.lend_below(a, mark, span, None);
-                self.lend_below(b, mark, span, None);
-            }
-            _ => {}
+        } else if let PathRoot::Choice(a, b) = pa.root {
+            self.lend_below(a, mark, span, None);
+            self.lend_below(b, mark, span, None);
         }
     }
 
@@ -1257,31 +1230,18 @@ impl<'p> Checker<'p> {
     /// rechte Seite ausgewertet wird: Die Auswahl gilt, und nur der Rest des Orts wird danach neu
     /// bestimmt. `arm`: `e` ist eine der beiden Seiten.
     fn lend_choice(&mut self, e: &ast::Expr, arm: bool) {
-        if let Some(pl) = self.place_of(e) {
+        let pa = self.path_of(e);
+        if !pa.no_range() {
+            return;
+        }
+        if let Some(pl) = pa.start_place() {
             if arm {
                 let sd = self.stmt_depth;
                 self.push_loan(pl, false, Until::Stmt(sd), "R-8.4");
             }
-            return;
-        }
-        match &e.kind {
-            E::Paren(x) | E::As { expr: x, .. } | E::Member { object: x, .. } | E::Index { object: x, .. } => self.lend_choice(x, arm),
-            E::Conditional { then: a, otherwise: b, .. } | E::Coalesce { left: a, right: b } => {
-                self.lend_choice(a, true);
-                self.lend_choice(b, true);
-            }
-            _ => {}
-        }
-    }
-
-    /// Liegt auf dem Pfad unterhalb von `e` ein Wert vom Typ `shared T`?
-    fn through_shared(&mut self, e: &ast::Expr) -> bool {
-        match &e.kind {
-            E::Paren(x) => self.through_shared(x),
-            E::Member { object: x, .. } | E::Index { object: x, .. } | E::Slice { object: x, .. } => {
-                Self::is_shared(&self.probe(|c| c.expr(x, None))) || self.through_shared(x)
-            }
-            _ => false,
+        } else if let PathRoot::Choice(a, b) = pa.root {
+            self.lend_choice(a, true);
+            self.lend_choice(b, true);
         }
     }
 
@@ -2142,7 +2102,7 @@ impl<'p> Checker<'p> {
                                 self.chain_signal('b', d.name.span);
                             }
                             // ein Element ohne Aufruf (R-13.110: wird auch bei take(0) ausgewertet) ist ein Ort
-                            if matches!(init.kind, E::Index { .. } | E::Member { .. }) && call_free_place(init) {
+                            if matches!(init.kind, E::Index { .. } | E::Member { .. }) && call_free_place(&self.path_of(init)) {
                                 self.chain_signal('b', d.name.span);
                             }
                         }
@@ -2211,18 +2171,16 @@ impl<'p> Checker<'p> {
                 }
             }
         };
-        let mut target = init;
-        while let E::Paren(x) | E::As { expr: x, .. } = &target.kind {
-            target = x;
-        }
         let depth = self.scopes.len();
         // M59: Die Fragen nach ?. und as gehen an den ganzen Initialisierer wie in crescc, nicht an
         // den Ausdruck unter dem obersten as: ref T? x = (geteilt().f as T); bindet durch as (R-5.17/k).
-        if mutable && safe_step(init) {
+        let ip = self.path_of(init);
+        if mutable && ip.safe_step() {
             // M54 (R-6.16): ein Ausdruck mit ?. ist kein Ort
             self.err_also(init.span, "R-5.17", vec!["R-6.16"], format!("{} contains ?. and cannot be borrowed with mut", expr_text(init)));
         } else {
-        match self.place_of(target) {
+        // (x.f as C) ist für ref der Ort x.f
+        match ip.place_below_as() {
             Some(pl) => {
                 if mutable {
                     self.writable(&pl, init.span, "R-5.17");
@@ -2230,19 +2188,20 @@ impl<'p> Checker<'p> {
                 }
                 self.push_loan(pl, mutable, Until::Block(depth), "R-5.17");
             }
-            // R-5.24: ein Ergebnis ref T oder ref mut T, auch ein Ort darunter (Feld, Element, t.0); das
-            // Ergebnis einer anderen Methode ist ein Zwischenwert, auch hinter einem Borrow
-            None if self.bindable_call(target) && self.loans[mark..].iter().any(|l| l.until == Until::Stmt(self.stmt_depth)) => {
+            // R-5.24: ein Ergebnis ref T oder ref mut T, das sich binden lässt, auch ein Ort darunter
+            // (Feld, Element, t.0, durch ?. und as, ohne Bereiche: Die Leihe bleibt auf dem Empfänger,
+            // R-5.17/k); das Ergebnis einer anderen Methode ist ein Zwischenwert, auch hinter einem Borrow
+            None if ip.no_range() && self.ref_bits_of(&ip).is_some_and(|r| r.bindable) && self.loans[mark..].iter().any(|l| l.until == Until::Stmt(self.stmt_depth)) => {
                 if mutable {
-                    self.writable_value(target, init.span, "R-5.17", WriteVia::Borrow);
+                    self.writable_value(init, init.span, "R-5.17", WriteVia::Borrow);
                 }
                 self.keep_loans(mark);
             }
             None if it.is_error() => {}
             // F-8 (17.12.2026): eine statische Konstante und ihre Elemente sind Orte zum lesenden Binden
-            None if !mutable && self.static_const_place(init) => {}
+            None if !mutable && self.static_up_to(&ip, ip.steps.len()) => {}
             // R-5.17/k: lesend durch ?. oder as; der Ort, an dem der Pfad beginnt, ist bis zum Blockende geliehen
-            None if !mutable && self.read_base(init, depth) => {}
+            None if !mutable && self.read_base(&ip, depth) => {}
             None => self.err(init.span, "R-5.17", "ref requires a location (variable, field, or element), not a temporary value"),
         }
         }
@@ -2412,8 +2371,9 @@ impl<'p> Checker<'p> {
                 self.ctor_target = None;
                 // R-8.19: dieselbe Variable oder derselbe Feldpfad nur einmal; Elemente mit Index
                 // bleiben erlaubt und werden von links nach rechts zugewiesen.
-                if !has_index_step(x) {
-                    if let Some(pl) = self.place_of(x) {
+                let xp = self.path_of(x);
+                if !xp.index_step() {
+                    if let Some(pl) = xp.place() {
                         let pn = self.place_name(&pl);
                         if seen_targets.contains(&pn) {
                             self.err(x.span, "R-8.19", format!("{pn} appears more than once in the tuple target"));
@@ -2573,7 +2533,7 @@ impl<'p> Checker<'p> {
     /// Typ eines Zuweisungsziels; prüft R-8.18, R-8.19, R-4.19, das Schreibrecht und die Loans.
     fn lvalue(&mut self, e: &ast::Expr) -> Ty {
         // M54 (R-6.16): Ein Ort über ?. ist kein Ziel; a?.f und t?.0 sind Werte, die null sein können.
-        if matches!(e.kind, E::Member { .. } | E::Index { .. }) && safe_step(e) {
+        if matches!(e.kind, E::Member { .. } | E::Index { .. }) && self.path_of(e).safe_step() {
             self.expr(e, None);
             self.err_also(e.span, "R-8.19", vec!["R-6.16"], format!("{} contains ?. and is not an assignment target", expr_text(e)));
             return Ty::Error;
@@ -2644,11 +2604,12 @@ impl<'p> Checker<'p> {
             E::Member { .. } => {
                 let mark = self.loans.len();
                 let t = self.expr(e, None);
-                if self.static_const_element(e) {
+                let ep = self.path_of(e);
+                if self.static_element(&ep) {
                     self.err(e.span, "R-8.18", format!("{} is part of a static constant", expr_text(e)));
                     return t;
                 }
-                if let Some(pl) = self.place_of(e) {
+                if let Some(pl) = ep.place() {
                     self.writable(&pl, e.span, "R-5.13");
                     self.access(&pl, true, e.span);
                 } else if !t.is_error() {
@@ -4109,7 +4070,7 @@ impl<'p> Checker<'p> {
                 // Ein Empfänger, der kein Ort ist: sein Schreibrecht steht vor dem Aufruf fest
                 // (alle Aufrufe einer Kette haben dieselbe Stelle), gebraucht wird es nur bei mut
                 let value_recv = self.pending_recv.is_none();
-                let root_ref = if value_recv { self.ref_call_root(object) } else { None };
+                let root_ref = if value_recv { self.ref_bits_of(&self.path_of(object)) } else { None };
                 if value_recv {
                     self.last_chosen = None;
                 }
@@ -4117,13 +4078,14 @@ impl<'p> Checker<'p> {
                 let (t, facts) = self.method_call(&ot, name, args, span);
                 self.seqz_recv = false;
                 self.pending_recv = None;
-                if value_recv && !root_ref.is_some_and(|r| r.bindable) && !matches!(Self::path_root(object).kind, E::Static(_) | E::Name(_)) {
+                if value_recv && !root_ref.is_some_and(|r| r.bindable) && !self.path_of(object).named_root() {
                     if let Some(r) = self.ref_calls.get_mut(&span) {
                         r.bindable = false;
                     }
                 }
                 if value_recv && self.last_chosen.as_ref().is_some_and(|m| m.mut_this && !m.is_static) {
-                    self.writable_root(object, root_ref, span, "R-5.10", WriteVia::Borrow);
+                    let op = self.path_of(object);
+                    self.writable_path(object, &op, root_ref, span, "R-5.10", WriteVia::Borrow);
                     self.lend_below(object, mark, span, None);
                 }
                 if let Some(b) = base {
@@ -4907,16 +4869,17 @@ impl<'p> Checker<'p> {
                 Mode::Own => {}
                 Mode::Mut | Mode::Read => {
                     let mutable = p.mode == Mode::Mut;
-                    if mutable && safe_step(&a.expr) {
+                    let xp = self.path_of(&a.expr);
+                    if mutable && xp.safe_step() {
                         // M54 (R-6.16): ein Ausdruck mit ?. ist kein Ort
                         self.err_also(a.expr.span, "R-5.9", vec!["R-6.16"], format!("{} contains ?. and cannot be passed with mut", expr_text(&a.expr)));
                         continue;
                     }
-                    if mutable && self.static_const_element(&a.expr) {
+                    if mutable && self.static_element(&xp) {
                         self.err(a.expr.span, "R-8.18", format!("{} is part of a static constant", expr_text(&a.expr)));
                         continue;
                     }
-                    let Some(pl) = self.place_of(&a.expr) else {
+                    let Some(pl) = xp.place() else {
                         if mutable && !is_lambda && !at.is_error() {
                             self.writable_value(&a.expr, a.expr.span, "R-5.9", WriteVia::Arg);
                             self.lend_below(&a.expr, mark, a.expr.span, Some((Until::Call(call), "R-5.9")));
@@ -5748,7 +5711,7 @@ impl<'p> Checker<'p> {
                 }
                 if let Some(a) = args.first() {
                     self.no_borrowed_object(&a.expr);
-                    if let Some(id) = self.bare_local(&a.expr) {
+                    if let Some(id) = self.local_id_of(&a.expr) {
                         self.flow.unnarrow(id, "R-6.11");
                     }
                 }
@@ -5810,34 +5773,183 @@ impl Checker<'_> {
         }
     }
 
-    /// Die lokale Variable, wenn der Ausdruck nur ihr Name ist (in Klammern)
-    fn bare_local(&self, e: &ast::Expr) -> Option<LocalId> {
-        match &e.kind {
-            E::Paren(x) => self.bare_local(x),
-            E::Name(n) => self.find_local(&n.name).map(|l| l.id),
-            _ => None,
-        }
-    }
-
     /// Das Feld in `take(mut x.f)` und `replace(mut x.f, v)`: ein Ort, der verändert wird (R-5.7).
     fn field_arg(&mut self, a: &ast::Arg) -> Ty {
         let t = self.expr(&a.expr, None);
-        if safe_step(&a.expr) {
+        let xp = self.path_of(&a.expr);
+        if xp.safe_step() {
             // M59 (R-6.16): ein Ausdruck mit ?. ist kein Ort, auch nicht für replace und take
             self.err_also(a.expr.span, "R-5.7", vec!["R-6.16"], format!("{} contains ?. and cannot be passed with mut", expr_text(&a.expr)));
             return Ty::Error;
         }
-        if self.static_const_element(&a.expr) {
+        if self.static_element(&xp) {
             self.err(a.expr.span, "R-8.18", format!("{} is part of a static constant", expr_text(&a.expr)));
             return t;
         }
-        if let Some(pl) = self.place_of(&a.expr) {
+        if let Some(pl) = xp.place() {
             self.writable(&pl, a.expr.span, "R-5.7");
             self.access(&pl, true, a.expr.span);
         } else if !t.is_error() {
             self.writable_value(&a.expr, a.expr.span, "R-5.7", WriteVia::Arg);
         }
         t
+    }
+}
+
+/// M59: Zugriffspfad eines Ausdrucks (Kapitel 5, Abschnitt 3.1): die Wurzel mit ihrer Art und die
+/// Schritte von der Wurzel zum Ort. `Checker::path_of` bestimmt ihn in einem einzigen Abstieg durch
+/// den Syntaxbaum; Schreibrecht, Leihen und die Fragen nach `?.`, `as`, Bereich und Auswahl sind
+/// Abfragen auf dieser Form. Gleichwertig zu `AccessPath` in
+/// cres-compiler/front/src/compiler/sema/AccessPath.cres (dort ohne Verweise in den Syntaxbaum:
+/// Was hier `object`, `index` und `root_expr` liefern, bestimmt `pathSel` dort auf Wunsch).
+struct AccessPath<'e> {
+    root: PathRoot<'e>,
+    /// der Ausdruck an der Wurzel
+    root_expr: &'e ast::Expr,
+    steps: Vec<Step<'e>>,
+}
+
+/// Art der Wurzel eines Pfads
+#[derive(Clone, Copy)]
+enum PathRoot<'e> {
+    /// lokale Variable oder Parameter
+    Local(LocalId),
+    This,
+    /// Feld von this ohne this
+    Field(&'e str),
+    /// statische Konstante mit Klasse (K::C)
+    Static,
+    /// statische Konstante der eigenen Klasse ohne Klasse (C im Rumpf)
+    StaticName,
+    /// ein anderer Name (unbekannt, oder ein Feld in einer statischen Methode)
+    Name,
+    /// Aufruf; ob er ref T oder ref mut T liefert, sagt `Checker::ref_bits_of`
+    Call,
+    /// b ? x : y oder x ?? y: eine der beiden Seiten
+    Choice(&'e ast::Expr, &'e ast::Expr),
+    /// jeder andere Ausdruck: ein Zwischenwert
+    Temp,
+}
+
+/// Schritt von einem Ort zum nächsten; eine Klammer ist kein Schritt
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PathStep {
+    /// Feld x.f
+    Field,
+    /// Tupelelement t.0
+    Elem,
+    /// Element a[i]
+    Index,
+    /// Bereich a[i..j]
+    Range,
+    /// x as C
+    As,
+}
+
+struct Step<'e> {
+    kind: PathStep,
+    /// der Schritt ist ein ?.
+    safe: bool,
+    /// Abschnitt des Orts wie in `Place`: der Feldname, "$0" für ein Tupelelement, "[]" für ein Element
+    seg: &'e str,
+    /// der Ausdruck unter dem Schritt
+    object: &'e ast::Expr,
+    /// der Index eines Elements a[i]
+    index: Option<&'e ast::Expr>,
+}
+
+impl AccessPath<'_> {
+    /// Beginnt der Pfad an einer Variable, an this oder an einem Feld von this?
+    fn place_root(&self) -> bool {
+        matches!(self.root, PathRoot::Local(_) | PathRoot::This | PathRoot::Field(_))
+    }
+
+    /// Beginnt der Pfad an einem Namen oder an einer statischen Konstante mit Klasse?
+    fn named_root(&self) -> bool {
+        matches!(self.root, PathRoot::Local(_) | PathRoot::Field(_) | PathRoot::Static | PathRoot::StaticName | PathRoot::Name)
+    }
+
+    fn has(&self, k: PathStep) -> bool {
+        self.steps.iter().any(|s| s.kind == k)
+    }
+
+    /// Zahl der Schritte vor dem ersten as oder Bereich: So weit reicht der Ort des Kalküls
+    fn place_length(&self) -> usize {
+        self.steps.iter().position(|s| matches!(s.kind, PathStep::As | PathStep::Range)).unwrap_or(self.steps.len())
+    }
+
+    /// Beginn des obersten Stücks: der Index hinter dem letzten as (stop_as) oder Bereich (stop_range)
+    fn top_from(&self, stop_as: bool, stop_range: bool) -> usize {
+        self.steps.iter().rposition(|s| (stop_as && s.kind == PathStep::As) || (stop_range && s.kind == PathStep::Range)).map_or(0, |i| i + 1)
+    }
+
+    /// Der Ort aus der Wurzel und den ersten n Schritten (Kapitel 5: Variable und Felder)
+    fn prefix(&self, n: usize) -> Place {
+        let mut p = match self.root {
+            PathRoot::Local(id) => Place::var(id),
+            PathRoot::Field(name) => Place::var(THIS).child(name),
+            _ => Place::var(THIS),
+        };
+        p.path.extend(self.steps[..n].iter().map(|s| s.seg.to_string()));
+        p
+    }
+
+    /// Sind die ersten n Schritte ein Ort (Variable, this, Feld, Element oder Tupelelement, auch
+    /// über ?.; kein as und kein Bereich auf dem Weg)?
+    fn place_up_to(&self, n: usize) -> bool {
+        self.place_root() && n <= self.place_length()
+    }
+
+    /// Der Ausdruck als Ort, wenn er einer ist
+    fn place(&self) -> Option<Place> {
+        self.place_up_to(self.steps.len()).then(|| self.prefix(self.steps.len()))
+    }
+
+    /// Der Ort, an dem der Pfad beginnt: der längste Anfang, der ein Ort ist. Auf ihm liegt das
+    /// Schreibrecht und die Leihe, wenn über einen Bereich oder ein as geschrieben oder gebunden wird
+    fn start_place(&self) -> Option<Place> {
+        self.place_root().then(|| self.prefix(self.place_length()))
+    }
+
+    /// Der Ort unter den as am Ende des Ausdrucks ((x.f as C) ist für ref der Ort x.f)
+    fn place_below_as(&self) -> Option<Place> {
+        let mut n = self.steps.len();
+        while n > 0 && self.steps[n - 1].kind == PathStep::As {
+            n -= 1;
+        }
+        self.place_up_to(n).then(|| self.prefix(n))
+    }
+
+    /// Kein Bereich auf dem Pfad
+    fn no_range(&self) -> bool {
+        !self.has(PathStep::Range)
+    }
+
+    /// Bis zur Wurzel nur Elemente, Indizes, Bereiche und as, kein Feld (R-8.19: Ein solcher Pfad
+    /// unter einem Zwischenwert ist kein Ziel und kein mut-Argument)
+    fn no_field(&self) -> bool {
+        !self.has(PathStep::Field)
+    }
+
+    /// Sind die ersten n Schritte lauter Tupelelemente (index: oder Elemente mit Index)? So sieht
+    /// ein Teil einer statischen Konstante aus.
+    fn elems_up_to(&self, n: usize, index: bool) -> bool {
+        self.steps[..n].iter().all(|s| s.kind == PathStep::Elem || (index && s.kind == PathStep::Index))
+    }
+
+    /// M54 (R-6.16): Geht der Ort über einen sicheren Zugriff ?. (ab dem letzten as oder Bereich)?
+    fn safe_step(&self) -> bool {
+        self.steps[self.top_from(true, true)..].iter().any(|s| s.safe)
+    }
+
+    /// Hat der Pfad ein ?. oder ein as (ab dem letzten Bereich)?
+    fn indirect(&self) -> bool {
+        self.steps[self.top_from(false, true)..].iter().any(|s| s.safe || s.kind == PathStep::As)
+    }
+
+    /// Geht der Ort über ein Element mit Index (a[i], a[i].f; ab dem letzten as oder Bereich)?
+    fn index_step(&self) -> bool {
+        self.steps[self.top_from(true, true)..].iter().any(|s| s.kind == PathStep::Index)
     }
 }
 
@@ -5876,16 +5988,10 @@ fn runs_code(e: &ast::Expr) -> Option<Span> {
     }
 }
 
-/// Escape-Folgen eines String- oder Zeichenliterals auflösen
 /// Ort aus Namen, Feldern und Elementen, in dem nichts aufgerufen oder geändert wird
-fn call_free_place(e: &ast::Expr) -> bool {
-    use ast::ExprKind as E;
-    match &e.kind {
-        E::Name(_) | E::This => true,
-        E::Member { object, .. } | E::Paren(object) => call_free_place(object),
-        E::Index { object, index } => call_free_place(object) && call_free(index),
-        _ => false,
-    }
+fn call_free_place(pa: &AccessPath) -> bool {
+    let named = matches!(pa.root, PathRoot::This) || (!matches!(pa.root, PathRoot::Static) && pa.named_root());
+    named && pa.place_length() == pa.steps.len() && pa.steps.iter().all(|s| s.index.is_none_or(call_free))
 }
 
 fn call_free(e: &ast::Expr) -> bool {
@@ -5973,49 +6079,9 @@ fn assign_op_text(op: ast::AssignOp) -> &'static str {
     }
 }
 
-/// Geht der Ort über ein Element mit Index (a[i], a[i].f)?
-fn has_index_step(e: &ast::Expr) -> bool {
-    match &e.kind {
-        E::Index { .. } => true,
-        E::Paren(x) => has_index_step(x),
-        E::Member { object, .. } => has_index_step(object),
-        _ => false,
-    }
-}
-
 /// M54: Abschnitt eines Orts, der ein Tupelelement ist ($0, $1, …)
 fn is_element_seg(s: &str) -> bool {
     s.len() > 1 && s.starts_with('$') && s.as_bytes()[1].is_ascii_digit()
-}
-
-/// Ist e das Ergebnis eines Aufrufs oder ein Pfad darunter (über Felder, Elemente, Tupelelemente,
-/// Klammern, ?. und as, ohne Bereiche)? Seit dem 16.12.2026 nicht mehr nur Tupelelemente (§24e);
-/// seit dem 19.12.2026 auch durch ?. und as, damit die Leihe auf dem Empfänger bleibt (R-5.17/k).
-fn element_of_call(e: &ast::Expr) -> bool {
-    match &e.kind {
-        E::Paren(x) | E::As { expr: x, .. } | E::Member { object: x, .. } | E::Index { object: x, .. } => element_of_call(x),
-        E::Call { .. } => true,
-        _ => false,
-    }
-}
-
-/// Hat der Pfad (Felder, Elemente, Klammern) ein ?. oder ein as?
-fn indirect_path(e: &ast::Expr) -> bool {
-    match &e.kind {
-        E::As { .. } => true,
-        E::Member { object: x, safe, .. } => *safe || indirect_path(x),
-        E::Paren(x) | E::Index { object: x, .. } => indirect_path(x),
-        _ => false,
-    }
-}
-
-/// M54: Geht der Ort über einen sicheren Zugriff ?. (R-6.16)?
-fn safe_step(e: &ast::Expr) -> bool {
-    match &e.kind {
-        E::Member { safe: true, .. } => true,
-        E::Member { object: x, .. } | E::Index { object: x, .. } | E::Paren(x) => safe_step(x),
-        _ => false,
-    }
 }
 
 fn has_safe_access(e: &ast::Expr) -> bool {

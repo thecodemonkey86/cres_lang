@@ -276,6 +276,8 @@ private:
     bool labelBad = false;
     // Ort des Empfängers für den nächsten invoke
     Place? pendingRecv = null;
+    // M59: der Pfad, den placeOf wiederverwendet (expr fragt für jeden Namen und jedes Feld)
+    AccessPath? scratchPath = null;
     // M45: der Empfänger ist die Quelle rechts von zip (methodsWith)
     bool seqzRecv = false;
     // Darf this verändert werden?
@@ -1914,7 +1916,8 @@ private:
         return sameForm || !movable(ua);
     }
 
-    // Variable, an der null geprüft wird: x in x == null
+    // Die lokale Variable (ihre Kennung), wenn der Ausdruck nur ihr Name ist, auch in Klammern (x in
+    // x == null, take(mut x)); sonst -1. Kein Pfad: Nach Schritten wird hier nicht gefragt.
     i64 localIdOf(Node e) {
         if (e.kind == "paren") {
             return localIdOf(e.kids[0]);
@@ -2004,117 +2007,203 @@ private:
         return out;
     }
 
-    // Ort eines Ausdrucks (Kapitel 5, Abschnitt 3.1), falls er einer ist
-    // F-8: eine statische Konstante (K::C, im Rumpf C) oder ein Element davon
-    bool staticConstPlace(Node e) mut {
-        if (e.kind == "paren") {
-            return staticConstPlace(e.kids[0]);
+    // ---- M59: Zugriffspfad (Kapitel 5, Abschnitt 3.1)
+    //
+    // pathInto ist der einzige Abstieg durch Klammern, Felder, Elemente, Bereiche und as bis zur
+    // Wurzel eines Ausdrucks. Ob er ein Ort ist, was er leiht und ob man über ihn schreiben darf,
+    // fragen die Funktionen danach den Pfad (AccessPath), nicht den Syntaxbaum. Ein neuer Schritt
+    // wird hier und in AccessPath eingetragen, eine neue Wurzel hier.
+    //
+    // sel: Unter einer Auswahl (b ? x : y, x ?? y) an der Wurzel folgt der Pfad einer Seite, 'a' der
+    // ersten, 'b' der zweiten; "" ist der Ausdruck selbst. want: Angaben, die mehr kosten
+    // (AccessPath::ROOT, TEXT, INDEX, STATIC, SHARED, EVERY). Die Probeprüfungen für SHARED laufen
+    // von oben nach unten über die obersten top Schritte, die für ROOT und STATIC an der Wurzel
+    // danach: Eine Probe trägt die Aufrufe unter ihr neu in refCalls ein (alle Aufrufe einer Kette
+    // haben dieselbe Position), deshalb stehen Zahl und Reihenfolge der Proben fest.
+    AccessPath pathSel(Node e, string sel, i32 want, i64 top) mut {
+        AccessPath pa = new AccessPath();
+        pa.want = want;
+        pa.sel = sel;
+        pa.probeTop = top;
+        if (sel == "" && (want & AccessPath::TEXT) != 0) {
+            pa.text = exprText(e);
         }
-        if (e.kind == "static") {
-            ProbeState s = beginProbe();
-            lastTarget = null;
-            discard staticValue(e.kids[0]);
-            Target? t = take(mut lastTarget);
-            endProbe(mut s);
-            return t != null && t.kind == TargetKind::StaticField;
-        }
-        if (e.kind == "name") {
-            return staticConstRoot(e);
-        }
-        return staticConstPart(e);
+        pathInto(e, mut pa, 0);
+        return pa;
     }
 
-    // M59 (R-5.17/j): ein Element einer statischen Konstante zum lesenden Binden, auch eines mit
-    // Index (K::C[0], K::C.0[1])
-    bool staticConstPart(Node e) mut {
-        if (e.kind == "paren") {
-            return staticConstPart(e.kids[0]);
+    AccessPath pathOf(Node e) mut {
+        return pathSel(e, "", 0, 0);
+    }
+
+    // up: Zahl der Schritte des Pfads über e
+    void pathInto(Node e, mut AccessPath pa, i64 up) mut {
+        string k = e.kind;
+        if (k == "paren") {
+            pathInto(e.kids[0], mut pa, up);
+            return;
         }
-        if (e.kind == "index" || (e.kind == "member" && Checker::isElementSeg(e.kids[1].text))) {
-            return staticConstRoot(e.kids[0]) || staticConstPart(e.kids[0]);
+        // über einer Auswahl, deren Seite der Pfad folgt: kein Schritt dieses Pfads
+        bool above = pa.selAt < pa.sel.length;
+        if (k == "member" || k == "index" || k == "slice" || k == "as") {
+            if (above) {
+                pathInto(e.kids[0], mut pa, up);
+                return;
+            }
+            if (up < pa.probeTop && !pa.probeStop && k != "as") {
+                i64 ot = probeExpr(e.kids[0]);
+                if (types.isShared(ot)) {
+                    pa.sharedAbove = true;
+                    if ((pa.want & AccessPath::EVERY) == 0) {
+                        pa.probeStop = true;
+                    }
+                }
+            }
+            pathInto(e.kids[0], mut pa, up + 1);
+            if (k == "member") {
+                string seg = e.kids[1].text;
+                pa.step(Checker::isElementSeg(seg) ? PathStep::Elem : PathStep::Field, e.text == "safe", seg);
+            } else if (k == "index") {
+                pa.step(PathStep::Index, false, "[]");
+                if ((pa.want & AccessPath::INDEX) != 0 && !Checker::callFree(e.kids[1])) {
+                    pa.indexFree = false;
+                }
+            } else if (k == "slice") {
+                pa.step(PathStep::Range, false, "");
+            } else {
+                pa.step(PathStep::As, false, "");
+            }
+            return;
         }
-        return false;
+        if (above && (k == "cond" || k == "coalesce")) {
+            i64 n = e.kids.length;
+            i64 at = pa.sel[pa.selAt] == 'a' ? n - 2 : n - 1;
+            pa.selAt++;
+            ref Node arm = e.kids[at];
+            if (pa.selAt == pa.sel.length && (pa.want & AccessPath::TEXT) != 0) {
+                pa.text = exprText(arm);
+            }
+            pathInto(arm, mut pa, 0);
+            return;
+        }
+        pa.line = e.line;
+        pa.col = e.col;
+        if (k == "this") {
+            pa.root = PathRoot::This;
+            return;
+        }
+        if (k == "name") {
+            i64 i = findLocal(e.text);
+            if (i >= 0) {
+                pa.root = PathRoot::Local;
+                pa.local = locals[i].id;
+                return;
+            }
+            pa.root = PathRoot::Name;
+            pa.name = e.text;
+            i64 st = selfTy();
+            if (st < 0) {
+                return;
+            }
+            if (isStatic) {
+                // erst staticName schlägt nach: In einer statischen Methode ist der Name kein Ort
+                pa.unresolved = true;
+                return;
+            }
+            FieldInfo? f = p.fieldOf(mut types, st, e.text);
+            if (f != null) {
+                pa.root = f.isStatic ? PathRoot::StaticName : PathRoot::Field;
+            }
+            return;
+        }
+        if (k == "static") {
+            pa.root = PathRoot::Static;
+            if ((pa.want & AccessPath::STATIC) != 0) {
+                ProbeState s = beginProbe();
+                lastTarget = null;
+                discard staticValue(e.kids[0]);
+                Target? t = take(mut lastTarget);
+                endProbe(mut s);
+                pa.rootStaticField = t != null && t.kind == TargetKind::StaticField;
+            }
+            return;
+        }
+        if (k == "call") {
+            pa.root = PathRoot::Call;
+            if ((pa.want & AccessPath::ROOT) != 0) {
+                i64 ct = probeExpr(e);
+                pa.rootShared = types.isShared(ct);
+                pa.rootText = exprText(e);
+            }
+            return;
+        }
+        if (k == "cond" || k == "coalesce") {
+            pa.root = PathRoot::Choice;
+        }
+    }
+
+    // Ergebnis ref T oder ref mut T, wenn die Wurzel des Pfads ein solcher Aufruf ist: -1 keines,
+    // sonst wie refBits (1 ref mut, 2 lässt sich binden)
+    i64 refBitsOf(AccessPath pa) {
+        if (pa.root != PathRoot::Call) {
+            return -1;
+        }
+        i64 at = Program::indexOfInt(refCalls, Checker::posKey(pa.line, pa.col));
+        return at < 0 ? -1 : refBits[at];
+    }
+
+    // Ist die Wurzel eine statische Konstante der eigenen Klasse, ohne Klasse geschrieben (C im Rumpf)?
+    bool staticName(AccessPath pa) mut {
+        if (pa.root == PathRoot::StaticName) {
+            return true;
+        }
+        if (pa.root != PathRoot::Name || !pa.unresolved) {
+            return false;
+        }
+        i64 st = selfTy();
+        if (st < 0) {
+            return false;
+        }
+        FieldInfo? f = p.fieldOf(mut types, st, pa.name);
+        return f != null && f.isStatic;
     }
 
     // M54 (R-8.18): ein Element einer statischen Konstante (K::C.0, im Rumpf C.0)
-    bool staticConstElement(Node e) mut {
-        if (e.kind == "paren") {
-            return staticConstElement(e.kids[0]);
-        }
-        if (e.kind != "member" || !Checker::isElementSeg(e.kids[1].text)) {
+    bool staticElement(AccessPath pa) mut {
+        i64 n = pa.steps.length;
+        return n > 0 && pa.elemsUpTo(n, false) && (pa.root == PathRoot::Static || staticName(pa));
+    }
+
+    // F-8, R-5.17/j: eine statische Konstante (K::C, im Rumpf C) oder ein Element davon, auch eines
+    // mit Index (K::C[0], K::C.0[1]): ein Ort zum lesenden Binden
+    bool staticPlace(Node e, AccessPath pa) mut {
+        i64 n = pa.steps.length;
+        if (!pa.elemsUpTo(n, true)) {
             return false;
         }
-        return staticConstRoot(e.kids[0]);
-    }
-
-    // das Objekt o eines Elements: eine statische Konstante oder wieder ein solches Element
-    bool staticConstRoot(Node o) mut {
-        if (o.kind == "paren") {
-            return staticConstRoot(o.kids[0]);
+        if (pa.root != PathRoot::Static) {
+            return staticName(pa);
         }
-        if (o.kind == "static") {
+        if (n > 0) {
             return true;
         }
-        if (o.kind == "name" && findLocal(o.text) < 0) {
-            i64 st = selfTy();
-            if (st < 0) {
-                return false;
-            }
-            FieldInfo? f = p.fieldOf(mut types, st, o.text);
-            return f != null && f.isStatic;
-        }
-        return staticConstElement(o);
+        // K::C allein: ein statisches Feld, kein Enum-Wert und keine Methode
+        AccessPath q = pathSel(e, "", AccessPath::STATIC, 0);
+        return q.rootStaticField;
     }
 
+    // Ort eines Ausdrucks (Kapitel 5, Abschnitt 3.1), falls er einer ist
     Place? placeOf(Node e) mut {
-        if (e.kind == "paren") {
-            return placeOf(e.kids[0]);
+        AccessPath? kept = take(mut scratchPath);
+        if (kept == null) {
+            kept = new AccessPath();
         }
-        if (e.kind == "this") {
-            return new Place(-1);
-        }
-        if (e.kind == "name") {
-            i64 i = findLocal(e.text);
-            if (i >= 0) {
-                return new Place(locals[i].id);
-            }
-            i64 st = selfTy();
-            if (st < 0 || isStatic) {
-                return null;
-            }
-            FieldInfo? f = p.fieldOf(mut types, st, e.text);
-            if (f == null || f.isStatic) {
-                return null;
-            }
-            return new Place(-1).child(e.text);
-        }
-        if (e.kind == "member") {
-            Place? o = placeOf(e.kids[0]);
-            if (o == null) {
-                return null;
-            }
-            return o.child(e.kids[1].text);
-        }
-        if (e.kind == "index") {
-            Place? o = placeOf(e.kids[0]);
-            if (o == null) {
-                return null;
-            }
-            return o.child("[]");
-        }
-        return null;
-    }
-
-    // M54: Abschnitt eines Orts, der ein Tupelelement ist ($0, $1, …)
-    // M54: Ist e ein Element (über Elemente und Klammern) des Ergebnisses eines Aufrufs?
-    static bool elementOfCall(Node e) {
-        if (e.kind == "paren") {
-            return elementOfCall(e.kids[0]);
-        }
-        if (e.kind == "member" && Checker::isElementSeg(e.kids[1].text)) {
-            return elementOfCall(e.kids[0]);
-        }
-        return e.kind == "call";
+        AccessPath pa = kept;
+        pa.reset();
+        pathInto(e, mut pa, 0);
+        Place? pl = pa.place();
+        scratchPath = pa;
+        return pl;
     }
 
     // M54: Array, Vektor oder Bereich (Quellen einer Zerlegung mit mut)
@@ -2122,6 +2211,7 @@ private:
         return k == TK::Array || k == TK::Vector || k == TK::Slice;
     }
 
+    // M54: Abschnitt eines Orts, der ein Tupelelement ist ($0, $1, …)
     static bool isElementSeg(string seg) {
         return seg.length > 1 && seg.startsWith("$") && seg[1] >= '0' && seg[1] <= '9';
     }
@@ -2254,19 +2344,19 @@ private:
     }
 
     // Lebt die Quelle eines Bereichs bis zum Blockende (R-5.17)? Eine Variable, this, eine statische
-    // Konstante oder ein Ergebnis ref T, das sich binden lässt; kein Zwischenwert.
-    bool rangeSourceLives(Node e) {
-        if (Checker::pathStep(e)) {
-            return rangeSourceLives(e.kids[0]);
+    // Konstante oder ein Ergebnis ref T, das sich binden lässt; kein Zwischenwert. Bei b ? x : y und
+    // x ?? y beide Seiten.
+    bool rangeSourceLives(Node e, string sel) mut {
+        AccessPath pa = pathSel(e, sel, 0, 0);
+        if (pa.root == PathRoot::Choice) {
+            return rangeSourceLives(e, sel + "a") && rangeSourceLives(e, sel + "b");
         }
-        if (e.kind == "cond" || e.kind == "coalesce") {
-            i64 n = e.kids.length;
-            return rangeSourceLives(e.kids[n - 2]) && rangeSourceLives(e.kids[n - 1]);
-        }
-        return e.kind == "this" || e.kind == "name" || e.kind == "static" || refCallRoot(e) >= 2;
+        return pa.root == PathRoot::This || pa.namedRoot() || refBitsOf(pa) >= 2;
     }
 
-    // Slice<T> s = e;: Die Quellen aller Bereiche, die s sein kann, leben so lange wie s.
+    // Slice<T> s = e;: Die Quellen aller Bereiche, die s sein kann, leben so lange wie s. (Kein
+    // Pfad eines Orts: sliceInit folgt den Werten, die s sein kann; nach dem Ort fragt
+    // rangeSourceLives.)
     void sliceInit(Node e) mut {
         if (e.kind == "paren" || e.kind == "as") {
             sliceInit(e.kids[0]);
@@ -2274,24 +2364,26 @@ private:
             i64 n = e.kids.length;
             sliceInit(e.kids[n - 2]);
             sliceInit(e.kids[n - 1]);
-        } else if (e.kind == "slice" && !rangeSourceLives(e.kids[0])) {
+        } else if (e.kind == "slice" && !rangeSourceLives(e.kids[0], "")) {
             err(e.line, e.col, "R-5.17", "A range of a temporary value cannot be bound; bind the value to a variable first");
         }
     }
 
-    // Lesende Leihe für einen Bereich über object (bis zum Ende der Anweisung). Bei b ? x : y und
-    // x ?? y ist die Quelle eines der beiden; geliehen werden beide.
-    void lendRange(Node object) mut {
-        Place? pl = placeOf(object);
+    // Lesende Leihe für einen Bereich über object (bis zum Ende der Anweisung): auf dem Ort, an dem
+    // der Pfad beginnt, aber nicht durch einen weiteren Bereich hindurch. Bei b ? x : y und x ?? y
+    // ist die Quelle eines der beiden; geliehen werden beide.
+    void lendRange(Node object, string sel) mut {
+        AccessPath pa = pathSel(object, sel, 0, 0);
+        if (!pa.noRange()) {
+            return;
+        }
+        Place? pl = pa.startPlace();
         if (pl != null) {
             i64 sd = stmtDepth;
             pushLoan(pl.dup(), false, UntilKind::Stmt, sd, "R-5.17");
-        } else if (object.kind == "cond" || object.kind == "coalesce") {
-            i64 n = object.kids.length;
-            lendRange(object.kids[n - 2]);
-            lendRange(object.kids[n - 1]);
-        } else if (object.kind != "slice" && Checker::pathStep(object)) {
-            lendRange(object.kids[0]);
+        } else if (pa.root == PathRoot::Choice) {
+            lendRange(object, sel + "a");
+            lendRange(object, sel + "b");
         }
     }
 
@@ -2340,53 +2432,8 @@ private:
         return ok;
     }
 
-    // Ist e ein Pfad aus Feldern, Elementen, Bereichen, Klammern und as über e.kids[0]?
-    static bool pathStep(Node e) {
-        return e.kind == "paren" || e.kind == "as" || e.kind == "member" || e.kind == "index" || e.kind == "slice";
-    }
-
-    // Ergebnis ref T oder ref mut T, wenn die Wurzel des Pfads ein solcher Aufruf ist: -1 keines,
-    // sonst wie refBits (1 ref mut, 2 lässt sich binden)
-    i64 refCallRoot(Node e) {
-        if (Checker::pathStep(e)) {
-            return refCallRoot(e.kids[0]);
-        }
-        if (e.kind != "call") {
-            return -1;
-        }
-        i64 at = Program::indexOfInt(refCalls, posKey(e.line, e.col));
-        return at < 0 ? -1 : refBits[at];
-    }
-
-    // Beginnt der Pfad an einer statischen Konstante (K::C, im Rumpf C)?
-    static bool staticRoot(Node e) {
-        if (Checker::pathStep(e)) {
-            return staticRoot(e.kids[0]);
-        }
-        return e.kind == "static" || e.kind == "name";
-    }
-
     static bool changesThis(MethodInfo? m) {
         return m != null && m.mutThis && !m.isStatic;
-    }
-
-    // Ein Ergebnis ref T oder ref mut T, das sich binden lässt (R-5.24), oder ein Ort darunter
-    // (Feld, Element, Tupelelement; seit dem 16.12.2026 nicht mehr nur Tupelelemente, §24e)
-    bool bindableCall(Node e) {
-        if (e.kind == "paren" || e.kind == "as") {
-            return bindableCall(e.kids[0]);
-        }
-        return Checker::placeUnderCall(e) && refCallRoot(e) >= 2;
-    }
-
-    // Ist e das Ergebnis eines Aufrufs oder ein Pfad darunter (über Felder, Elemente,
-    // Tupelelemente, Klammern, ?. und as, ohne Bereiche)? Seit dem 19.12.2026 auch durch ?. und as,
-    // damit die Leihe auf dem Empfänger bleibt (R-5.17/k).
-    static bool placeUnderCall(Node e) {
-        if (e.kind == "paren" || e.kind == "as" || e.kind == "index" || e.kind == "member") {
-            return placeUnderCall(e.kids[0]);
-        }
-        return e.kind == "call";
     }
 
     // R-5.17/k, R-4.23/c: Ein lesend gebundener Pfad mit ?. oder as (ref Item? x = (v as Box)?.item;)
@@ -2394,89 +2441,103 @@ private:
     // er keine Leihe. Beginnt er an einem Zwischenwert, muss ein Wert vom Typ shared T auf ihm
     // liegen: Die Laufzeit hält den letzten solchen Verweis und sperrt sein Objekt (R-5.17/g).
     // false: Der Pfad hat weder ?. noch as, oder er beginnt an einem Zwischenwert ohne shared.
-    bool readBase(Node e, i64 depth) mut {
-        return Checker::indirectPath(e) && readBaseFrom(e, false, depth);
-    }
-
-    // viaShared: Über e liegt schon ein Wert vom Typ shared T auf dem Pfad.
-    bool readBaseFrom(Node e, bool viaShared, i64 depth) mut {
-        Place? pl = placeOf(e);
-        if (pl != null) {
-            pushLoan(pl.dup(), false, UntilKind::Block, depth, "R-5.17");
+    bool readBase(Node e, AccessPath pa, i64 depth) mut {
+        if (!pa.indirect()) {
+            return false;
+        }
+        // von oben der erste Anfang, der ein Ort ist (hit 1) oder zu einer statischen Konstante
+        // gehört (2; 3: K::C allein, das eine Probe entscheidet); ein Bereich beendet die Suche
+        i64 len = pa.steps.length;
+        i64 n = len;
+        i32 hit = 0;
+        while (true) {
+            if (pa.placeUpTo(n)) {
+                hit = 1;
+                break;
+            }
+            if (pa.elemsUpTo(n, true)) {
+                if (n == 0 && pa.root == PathRoot::Static) {
+                    hit = 3;
+                    break;
+                }
+                if (pa.root == PathRoot::Static || staticName(pa)) {
+                    hit = 2;
+                    break;
+                }
+            }
+            if (n == 0 || pa.steps[n - 1] == PathStep::Range) {
+                break;
+            }
+            n--;
+        }
+        // die Typen unter den Schritten darüber: Liegt ein Wert vom Typ shared T auf dem Pfad?
+        bool viaShared = false;
+        bool staticField = false;
+        if (len > n || hit == 3) {
+            i32 want = AccessPath::SHARED | AccessPath::EVERY;
+            if (hit == 3) {
+                want = want | AccessPath::STATIC;
+            }
+            AccessPath q = pathSel(e, "", want, len - n);
+            viaShared = q.sharedAbove;
+            staticField = q.rootStaticField;
+        }
+        if (hit == 1) {
+            pushLoan(pa.prefix(n), false, UntilKind::Block, depth, "R-5.17");
             return true;
         }
-        if (staticConstPlace(e)) {
-            return true;
-        }
-        if (e.kind == "paren" || e.kind == "as") {
-            return readBaseFrom(e.kids[0], viaShared, depth);
-        }
-        if (e.kind == "member" || e.kind == "index") {
-            i64 ot = probeExpr(e.kids[0]);
-            bool sh = viaShared || types.isShared(ot);
-            return readBaseFrom(e.kids[0], sh, depth);
-        }
-        return viaShared;
-    }
-
-    // Hat der Pfad (Felder, Elemente, Klammern) ein ?. oder ein as?
-    static bool indirectPath(Node e) {
-        if (e.kind == "as") {
-            return true;
-        }
-        if (e.kind == "member") {
-            return e.text == "safe" || indirectPath(e.kids[0]);
-        }
-        if (e.kind == "paren" || e.kind == "index") {
-            return indirectPath(e.kids[0]);
-        }
-        return false;
+        return hit == 2 || (hit == 3 && staticField) || viaShared;
     }
 
     // Schreibrecht eines Ausdrucks, der kein Ort nach placeOf ist (R-8.19, R-5.9, R-5.10): Es folgt
-    // der Wurzel des Pfads. Ein Ergebnis ref T ist lesend geliehen wie eine ref-Variable, ein
-    // Ergebnis ref mut T schreibbar. Ein Zwischenwert ist kein Ort: Er taugt nicht als
-    // mut-Argument, und ein Pfad nur aus Elementen unter ihm ist kein Ziel. mut-Methoden und die
-    // Felder eines Objekts in einem Zwischenwert bleiben erlaubt.
+    // der Wurzel des Pfads. Ein Bereich einer Variablen oder ein as hat das Schreibrecht des Orts
+    // darunter. Ein Ergebnis ref T ist lesend geliehen wie eine ref-Variable, ein Ergebnis
+    // ref mut T schreibbar. Ein Zwischenwert ist kein Ort: Er taugt nicht als mut-Argument, und ein
+    // Pfad nur aus Elementen unter ihm ist kein Ziel. mut-Methoden und die Felder eines Objekts in
+    // einem Zwischenwert bleiben erlaubt.
     // via: 0 Ziel einer Zuweisung, 1 mut-Argument (auch von take und replace), 2 Empfänger einer
     // mut-Methode, ref mut-Bindung oder Quelle einer Schleife mit mut
     bool writableValue(Node e, i32 line, i32 col, string rule, i32 via) mut {
-        i64 rootRef = refCallRoot(e);
-        return writableRoot(e, e, true, rootRef, line, col, rule, via);
+        return writablePath(e, "", -2, line, col, rule, via);
     }
 
-    // x: der Rest des Pfads von e; elements: bis hier nur Elemente, kein Feld
-    bool writableRoot(Node e, Node x, bool elements, i64 rootRef, i32 line, i32 col, string rule, i32 via) mut {
-        // ein Bereich einer Variablen oder ein as: das Schreibrecht des Orts darunter
-        Place? pl = placeOf(x);
+    // sel: die Seite einer Auswahl (pathSel); known: refBitsOf der Wurzel, wenn der Aufrufer es
+    // vorab bestimmt hat (-2: hier nachschlagen)
+    bool writablePath(Node e, string sel, i64 known, i32 line, i32 col, string rule, i32 via) mut {
+        AccessPath pa = pathSel(e, sel, 0, 0);
+        i64 rootRef = known != -2 ? known : refBitsOf(pa);
+        Place? pl = pa.startPlace();
         if (pl != null) {
             return writable(pl, line, col, rule);
         }
-        if (Checker::pathStep(x)) {
-            bool el = elements && (x.kind != "member" || Checker::isElementSeg(x.kids[1].text));
-            return writableRoot(e, x.kids[0], el, rootRef, line, col, rule, via);
-        }
-        if (x.kind == "call" && rootRef >= 0) {
+        // elements: bis zur Wurzel nur Elemente, kein Feld
+        bool elements = pa.noField();
+        if (pa.root == PathRoot::Call && rootRef >= 0) {
             if (rootRef % 2 == 1) {
                 return true;
             }
-            i64 ct = probeExpr(x);
-            if (types.isShared(ct)) {
+            AccessPath q = pathSel(e, sel, AccessPath::ROOT, 0);
+            if (q.rootShared) {
                 return true;
             }
-            err(line, col, rule, exprText(x) + " is borrowed read-only");
+            err(line, col, rule, q.rootText + " is borrowed read-only");
             return false;
         }
         // b ? x : y und x ?? y sind eines der beiden
-        if ((x.kind == "cond" || x.kind == "coalesce") && (via == 2 || !elements)) {
-            i64 n = x.kids.length;
-            return writableValue(x.kids[n - 2], line, col, rule, 2) && writableValue(x.kids[n - 1], line, col, rule, 2);
+        if (pa.root == PathRoot::Choice && (via == 2 || !elements)) {
+            return writablePath(e, sel + "a", -2, line, col, rule, 2) && writablePath(e, sel + "b", -2, line, col, rule, 2);
         }
-        if (x.kind == "static" || x.kind == "name") {
-            err(line, col, "R-8.18", exprText(e) + " is part of a static constant");
+        if (pa.root == PathRoot::Static || pa.root == PathRoot::StaticName || pa.root == PathRoot::Name) {
+            AccessPath q = pathSel(e, sel, AccessPath::TEXT, 0);
+            err(line, col, "R-8.18", q.text + " is part of a static constant");
             return false;
         }
-        if (via == 2 || !elements || throughShared(e)) {
+        if (via == 2 || !elements) {
+            return true;
+        }
+        // liegt ab dem letzten as ein Wert vom Typ shared T unter einem Schritt?
+        AccessPath q = pathSel(e, sel, AccessPath::SHARED, pa.steps.length - pa.topFrom(true, false));
+        if (q.sharedAbove) {
             return true;
         }
         if (via == 1) {
@@ -2488,23 +2549,17 @@ private:
         return false;
     }
 
-    // Liegt auf dem Pfad unterhalb von e ein Wert vom Typ shared T?
-    bool throughShared(Node e) mut {
-        if (e.kind == "paren") {
-            return throughShared(e.kids[0]);
-        }
-        if (e.kind == "member" || e.kind == "index" || e.kind == "slice") {
-            i64 ot = probeExpr(e.kids[0]);
-            return types.isShared(ot) || throughShared(e.kids[0]);
-        }
-        return false;
+    // Der Ort, an dem der Pfad beginnt (unter einem Bereich v[1..3] oder einem as), über den
+    // geschrieben wird: Die lesende Leihe des Bereichs (seit mark) weicht einem verändernden Zugriff
+    // und, für ein mut-Argument oder eine Schleife (lend), einer verändernden Leihe (R-8.19). Bei
+    // b ? x : y und x ?? y sind es beide.
+    void lendBelow(Node e, i64 mark, i32 line, i32 col, bool lend, UntilKind until, i64 depth, string rule) mut {
+        lendBelowPath(e, "", mark, line, col, lend, until, depth, rule);
     }
 
-    // Der Ort unter einem Bereich (v[1..3]), über den geschrieben wird: Die lesende Leihe des
-    // Bereichs (seit mark) weicht einem verändernden Zugriff und, für ein mut-Argument oder eine
-    // Schleife (lend), einer verändernden Leihe (R-8.19). Bei b ? x : y und x ?? y sind es beide.
-    void lendBelow(Node e, i64 mark, i32 line, i32 col, bool lend, UntilKind until, i64 depth, string rule) mut {
-        Place? pl = placeOf(e);
+    void lendBelowPath(Node e, string sel, i64 mark, i32 line, i32 col, bool lend, UntilKind until, i64 depth, string rule) mut {
+        AccessPath pa = pathSel(e, sel, 0, 0);
+        Place? pl = pa.startPlace();
         if (pl != null) {
             for (i64 i = mark; i < loans.length; i++) {
                 if (!loans[i].mutable && loans[i].until == UntilKind::Stmt && loans[i].place.prefixOf(pl) && pl.prefixOf(loans[i].place)) {
@@ -2518,35 +2573,31 @@ private:
             }
             return;
         }
-        if (Checker::pathStep(e)) {
-            lendBelow(e.kids[0], mark, line, col, lend, until, depth, rule);
-            return;
-        }
-        if (e.kind == "cond" || e.kind == "coalesce") {
-            i64 n = e.kids.length;
-            lendBelow(e.kids[n - 2], mark, line, col, false, until, depth, rule);
-            lendBelow(e.kids[n - 1], mark, line, col, false, until, depth, rule);
+        if (pa.root == PathRoot::Choice) {
+            lendBelowPath(e, sel + "a", mark, line, col, false, until, depth, rule);
+            lendBelowPath(e, sel + "b", mark, line, col, false, until, depth, rule);
         }
     }
 
     // R-8.4: Beginnt ein Ziel an b ? x : y oder x ?? y, sind beide lesend geliehen, solange die
     // rechte Seite ausgewertet wird: Die Auswahl gilt, und nur der Rest des Orts wird danach neu
-    // bestimmt. arm: e ist eine der beiden Seiten
-    void lendChoice(Node e, bool arm) mut {
-        Place? pl = placeOf(e);
+    // bestimmt. sel: die Seite der Auswahl ("" ist das Ziel selbst und leiht nichts)
+    void lendChoice(Node e, string sel) mut {
+        AccessPath pa = pathSel(e, sel, 0, 0);
+        if (!pa.noRange()) {
+            return;
+        }
+        Place? pl = pa.startPlace();
         if (pl != null) {
-            if (arm) {
+            if (sel != "") {
                 i64 sd = stmtDepth;
                 pushLoan(pl.dup(), false, UntilKind::Stmt, sd, "R-8.4");
             }
             return;
         }
-        if (e.kind == "paren" || e.kind == "as" || e.kind == "member" || e.kind == "index") {
-            lendChoice(e.kids[0], arm);
-        } else if (e.kind == "cond" || e.kind == "coalesce") {
-            i64 n = e.kids.length;
-            lendChoice(e.kids[n - 2], true);
-            lendChoice(e.kids[n - 1], true);
+        if (pa.root == PathRoot::Choice) {
+            lendChoice(e, sel + "a");
+            lendChoice(e, sel + "b");
         }
     }
 
@@ -3650,7 +3701,7 @@ private:
                         chainSignal("b", d.kids[1]);
                     }
                     // ein Element ohne Aufruf (R-13.110: wird auch bei take(0) ausgewertet) ist ein Ort
-                    if ((init.kind == "index" || init.kind == "member") && Checker::callFreePlace(init)) {
+                    if ((init.kind == "index" || init.kind == "member") && callFreePlace(init)) {
                         chainSignal("b", d.kids[1]);
                     }
                 }
@@ -3702,13 +3753,6 @@ private:
         return -1;
     }
 
-    Place? unwrappedPlace(Node e) mut {
-        if (e.kind == "paren" || e.kind == "as") {
-            return unwrappedPlace(e.kids[0]);
-        }
-        return placeOf(e);
-    }
-
     // ref T x = ort; (Kapitel 5, Abschnitt 7): Borrow bis zum Blockende (R-5.17, R-5.24)
     void refDecl(Node s) mut {
         bool mutable = s.text == "mut";
@@ -3733,8 +3777,10 @@ private:
             discard requireE(it, t, init);
         }
         i64 depth = scopeMarks.length;
-        Place? pl = unwrappedPlace(init);
-        if (mutable && Checker::safeStep(init)) {
+        AccessPath ip = pathOf(init);
+        // (x.f as C) ist für ref der Ort x.f
+        Place? pl = ip.placeBelowAs();
+        if (mutable && ip.safeStep()) {
             // M54 (R-6.16): ein Ausdruck mit ?. ist kein Ort
             string[] a6 = ["R-6.16"];
             errAlso(init.line, init.col, "R-5.17", a6, exprText(init) + " contains ?. and cannot be borrowed with mut");
@@ -3744,17 +3790,19 @@ private:
                 access(pl, true, init.line, init.col);
             }
             pushLoan(pl.dup(), mutable, UntilKind::Block, depth, "R-5.17");
-        } else if (bindableCall(init) && stmtLoansSince(mark)) {
-            // R-5.24: ein Ergebnis ref T oder ref mut T, auch ein Ort darunter (Feld, Element, t.0); das
-            // Ergebnis einer anderen Methode ist ein Zwischenwert, auch hinter einem Borrow
+        } else if (ip.noRange() && refBitsOf(ip) >= 2 && stmtLoansSince(mark)) {
+            // R-5.24: ein Ergebnis ref T oder ref mut T, das sich binden lässt, auch ein Ort darunter
+            // (Feld, Element, t.0, durch ?. und as, ohne Bereiche: Die Leihe bleibt auf dem
+            // Empfänger, R-5.17/k); das Ergebnis einer anderen Methode ist ein Zwischenwert, auch
+            // hinter einem Borrow
             if (mutable) {
                 discard writableValue(init, init.line, init.col, "R-5.17", 2);
             }
             keepLoans(mark);
         } else if (types.isError(it)) {
-        } else if (!mutable && staticConstPlace(init)) {
+        } else if (!mutable && staticPlace(init, ip)) {
             // F-8 (17.12.2026): eine statische Konstante und ihre Elemente sind Orte zum lesenden Binden
-        } else if (!mutable && readBase(init, depth)) {
+        } else if (!mutable && readBase(init, ip, depth)) {
             // R-5.17/k: lesend durch ?. oder as; der Ort, an dem der Pfad beginnt, ist bis zum Blockende geliehen
         } else {
             err(init.line, init.col, "R-5.17", "ref requires a location (variable, field, or element), not a temporary value");
@@ -3888,17 +3936,10 @@ private:
     }
 
     // Ort aus Namen, Feldern und Elementen, in dem nichts aufgerufen oder geändert wird
-    static bool callFreePlace(Node e) {
-        if (e.kind == "name" || e.kind == "this") {
-            return true;
-        }
-        if (e.kind == "member" || e.kind == "paren") {
-            return Checker::callFreePlace(e.kids[0]);
-        }
-        if (e.kind == "index") {
-            return Checker::callFreePlace(e.kids[0]) && Checker::callFree(e.kids[1]);
-        }
-        return false;
+    bool callFreePlace(Node e) mut {
+        AccessPath pa = pathSel(e, "", AccessPath::INDEX, 0);
+        bool named = pa.root == PathRoot::This || (pa.root != PathRoot::Static && pa.namedRoot());
+        return named && pa.placeLength() == pa.steps.length && pa.indexFree;
     }
 
     static bool callFree(Node e) {
@@ -3974,8 +4015,9 @@ private:
                 ctorTarget = "";
                 // R-8.19: dieselbe Variable oder derselbe Feldpfad nur einmal; Elemente mit Index
                 // bleiben erlaubt und werden von links nach rechts zugewiesen.
-                if (!Checker::hasIndexStep(x)) {
-                    Place? pl = placeOf(x);
+                AccessPath xp = pathOf(x);
+                if (!xp.indexStep()) {
+                    Place? pl = xp.place();
                     if (pl != null) {
                         string pn = placeName(pl);
                         if (Program::hasString(seenTargets, pn)) {
@@ -4050,7 +4092,7 @@ private:
         ctorTarget = "";
         // R-6.13: die verengte Variable, unter der das Ziel liegt (nach dem Wert neu bestimmt, R-8.4)
         i64 narrowed = narrowedRoot(target);
-        lendChoice(target, false);
+        lendChoice(target, "");
         if (op == "=") {
             if (value.kind == "lambda" && value.text != "own") {
                 err(value.line, value.col, "R-10.7", "A regular lambda cannot be stored");
@@ -4159,32 +4201,9 @@ private:
         return types.error();
     }
 
-    // Geht der Ort über ein Element mit Index (a[i], a[i].f)?
-    static bool hasIndexStep(Node e) {
-        if (e.kind == "index") {
-            return true;
-        }
-        if (e.kind == "paren" || e.kind == "member") {
-            return hasIndexStep(e.kids[0]);
-        }
-        return false;
-    }
-
-    // M54: Geht der Ort über einen sicheren Zugriff ?. (R-6.16)? Dann ist er kein Ziel: a?.f und
-    // t?.0 sind Werte, die null sein können, keine Orte.
-    static bool safeStep(Node e) {
-        if (e.kind == "member") {
-            return e.text == "safe" || safeStep(e.kids[0]);
-        }
-        if (e.kind == "index" || e.kind == "paren") {
-            return safeStep(e.kids[0]);
-        }
-        return false;
-    }
-
     // Typ eines Zuweisungsziels; prüft R-8.18, R-8.19, R-4.19, das Schreibrecht und die Loans
     i64 lvalue(Node e) mut {
-        if ((e.kind == "member" || e.kind == "index") && Checker::safeStep(e)) {
+        if ((e.kind == "member" || e.kind == "index") && pathOf(e).safeStep()) {
             discard expr(e, -1);
             string[] a = ["R-6.16"];
             errAlso(e.line, e.col, "R-8.19", a, exprText(e) + " contains ?. and is not an assignment target");
@@ -4268,11 +4287,12 @@ private:
         if (e.kind == "member") {
             i64 mark = loans.length;
             i64 t = expr(e, -1);
-            if (staticConstElement(e)) {
+            AccessPath ep = pathOf(e);
+            if (staticElement(ep)) {
                 err(e.line, e.col, "R-8.18", exprText(e) + " is part of a static constant");
                 return t;
             }
-            Place? pl = placeOf(e);
+            Place? pl = ep.place();
             if (pl != null) {
                 discard writable(pl, e.line, e.col, "R-5.13");
                 access(pl, true, e.line, e.col);
@@ -5155,7 +5175,7 @@ private:
         i64 ot = nonNullOperand(ot0, object, object.line, object.col);
         // Der Slice leiht den Behälter bis zum Ende der Anweisung oder, an eine lokale
         // Variable gebunden, bis zum Blockende.
-        lendRange(object);
+        lendRange(object, "");
         i64 i64t = types.ofPrim("i64");
         for (i64 i = 1; i <= 2; i++) {
             ref Node b = e.kids[i];
@@ -6199,8 +6219,11 @@ private:
             // Aufrufe einer Kette haben dieselbe Position), gebraucht wird es nur bei mut
             bool valueRecv = pendingRecv == null;
             i64 rootRef = 0;
+            bool namedRecv = false;
             if (valueRecv) {
-                rootRef = refCallRoot(object);
+                AccessPath op = pathOf(object);
+                rootRef = refBitsOf(op);
+                namedRecv = op.namedRoot();
                 lastChosen = null;
             }
             seqzRecv = object.kind == "name" && (object.text.startsWith("$seqz") || object.text.startsWith("$seqk"));
@@ -6209,14 +6232,14 @@ private:
             i32 facts = retFacts;
             pendingRecv = null;
             if (valueRecv) {
-                if (rootRef < 2 && !Checker::staticRoot(object)) {
+                if (rootRef < 2 && !namedRecv) {
                     i64 ri = Program::indexOfInt(refCalls, posKey(line, col));
                     if (ri >= 0 && refBits[ri] >= 2) {
                         refBits[ri] -= 2;
                     }
                 }
                 if (Checker::changesThis(lastChosen)) {
-                    discard writableRoot(object, object, true, rootRef, line, col, "R-5.10", 2);
+                    discard writablePath(object, "", rootRef, line, col, "R-5.10", 2);
                     lendBelow(object, mark, line, col, false, UntilKind::Stmt, 0, "");
                 }
             }
@@ -7378,15 +7401,18 @@ private:
                 consume(x, at, pty, "R-5.3", a9);
             } else if (pm != Mode::Own) {
                 bool mutable = pm == Mode::Mut;
-                if (mutable && Checker::safeStep(x)) {
-                    // M54 (R-6.16): ein Ausdruck mit ?. ist kein Ort
-                    string[] a6 = ["R-6.16"];
-                    errAlso(x.line, x.col, "R-5.9", a6, exprText(x) + " contains ?. and cannot be passed with mut");
-                    continue;
-                }
-                if (mutable && staticConstElement(x)) {
-                    err(x.line, x.col, "R-8.18", exprText(x) + " is part of a static constant");
-                    continue;
+                if (mutable) {
+                    AccessPath xp = pathOf(x);
+                    if (xp.safeStep()) {
+                        // M54 (R-6.16): ein Ausdruck mit ?. ist kein Ort
+                        string[] a6 = ["R-6.16"];
+                        errAlso(x.line, x.col, "R-5.9", a6, exprText(x) + " contains ?. and cannot be passed with mut");
+                        continue;
+                    }
+                    if (staticElement(xp)) {
+                        err(x.line, x.col, "R-8.18", exprText(x) + " is part of a static constant");
+                        continue;
+                    }
                 }
                 Place? pl = placeOf(x);
                 if (pl == null) {
@@ -8602,7 +8628,7 @@ private:
             }
             if (n > 0) {
                 noBorrowedObject(args.kids[0].kids[0]);
-                i64 bl = bareLocal(args.kids[0].kids[0]);
+                i64 bl = localIdOf(args.kids[0].kids[0]);
                 if (bl >= 0) {
                     flow.unnarrow(bl, "R-6.11");
                 }
@@ -8680,33 +8706,20 @@ private:
         }
     }
 
-    // die lokale Variable (ihre Kennung), wenn der Ausdruck nur ihr Name ist; sonst -1
-    i64 bareLocal(Node e) {
-        if (e.kind == "paren") {
-            return bareLocal(e.kids[0]);
-        }
-        if (e.kind == "name") {
-            i64 i = findLocal(e.text);
-            if (i >= 0) {
-                return locals[i].id;
-            }
-        }
-        return -1;
-    }
-
     i64 fieldArg(Node x) mut {
         i64 t = expr(x, -1);
-        if (Checker::safeStep(x)) {
+        AccessPath xp = pathOf(x);
+        if (xp.safeStep()) {
             // M59 (R-6.16): ein Ausdruck mit ?. ist kein Ort, auch nicht für replace und take
             string[] a6 = ["R-6.16"];
             errAlso(x.line, x.col, "R-5.7", a6, exprText(x) + " contains ?. and cannot be passed with mut");
             return types.error();
         }
-        if (staticConstElement(x)) {
+        if (staticElement(xp)) {
             err(x.line, x.col, "R-8.18", exprText(x) + " is part of a static constant");
             return t;
         }
-        Place? pl = placeOf(x);
+        Place? pl = xp.place();
         if (pl != null) {
             discard writable(pl, x.line, x.col, "R-5.7");
             access(pl, true, x.line, x.col);

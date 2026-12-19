@@ -1,0 +1,247 @@
+// M59: Zugriffspfad eines Ausdrucks (Kapitel 5, Abschnitt 3.1): die Wurzel mit ihrer Art und die
+// Schritte von der Wurzel zum Ort. Checker.pathOf bestimmt ihn in einem einzigen Abstieg durch
+// den Syntaxbaum; Schreibrecht, Leihen und die Fragen nach ?., as, Bereich und Auswahl sind
+// Abfragen auf dieser Form. Gleichwertig zu AccessPath in cresc/crates/cres-sema/src/body.rs.
+package compiler.sema;
+
+// Art der Wurzel eines Pfads
+export enum PathRoot {
+    // lokale Variable oder Parameter (local: ihre Kennung)
+    Local,
+    This,
+    // Feld von this ohne this (name)
+    Field,
+    // statische Konstante mit Klasse (K::C)
+    Static,
+    // statische Konstante der eigenen Klasse ohne Klasse (C im Rumpf)
+    StaticName,
+    // ein anderer Name: unbekannt, oder in einer statischen Methode noch nicht nachgeschlagen
+    // (unresolved; Checker.staticName schlägt nach)
+    Name,
+    // Aufruf; ob er ref T oder ref mut T liefert, sagt Checker.refBitsOf
+    Call,
+    // b ? x : y oder x ?? y: eine der beiden Seiten (Checker.pathSel folgt einer mit sel)
+    Choice,
+    // jeder andere Ausdruck: ein Zwischenwert
+    Temp,
+}
+
+// Schritt von einem Ort zum nächsten; eine Klammer ist kein Schritt
+export enum PathStep {
+    // Feld x.f
+    Field,
+    // Tupelelement t.0
+    Elem,
+    // Element a[i]
+    Index,
+    // Bereich a[i..j]
+    Range,
+    // x as C
+    As,
+}
+
+export class AccessPath {
+public:
+    // Angaben, die Checker.pathSel nur auf Wunsch bestimmt (want), weil sie mehr kosten:
+    // ROOT: Typ und Text des Aufrufs an der Wurzel (eine Probeprüfung)
+    static const i32 ROOT = 1;
+    // TEXT: Text des Ausdrucks für Meldungen
+    static const i32 TEXT = 2;
+    // INDEX: Ruft oder ändert ein Index auf dem Pfad etwas?
+    static const i32 INDEX = 4;
+    // STATIC: Ist K::C an der Wurzel ein statisches Feld (Probeprüfung, die lastTarget leert)?
+    static const i32 STATIC = 8;
+    // SHARED: Liegt unter einem der obersten probeTop Schritte ein Wert vom Typ shared T (je
+    // Schritt eine Probeprüfung, von oben nach unten, bis zum ersten Treffer)?
+    static const i32 SHARED = 16;
+    // EVERY: mit SHARED: alle diese Schritte prüfen, auch nach einem Treffer
+    static const i32 EVERY = 32;
+
+    PathRoot root = PathRoot::Temp;
+    i64 local = -2;
+    string name = "";
+    bool unresolved = false;
+    // Stelle der Wurzel (ein Aufruf steht unter ihr in refCalls)
+    i32 line = 0;
+    i32 col = 0;
+    PathStep[] steps = [];
+    // der Schritt ist ein ?.
+    bool[] safes = [];
+    // Abschnitt des Orts wie in Place: der Feldname, "$0" für ein Tupelelement, "[]" für ein Element
+    string[] names = [];
+    // Unter einer Auswahl an der Wurzel folgt der Pfad einer Seite: 'a' der ersten, 'b' der
+    // zweiten, je Auswahl ein Zeichen; selAt zählt beim Abstieg mit
+    string sel = "";
+    i64 selAt = 0;
+    i32 want = 0;
+    // SHARED: so viele Schritte von oben; probeStop: nach dem ersten Treffer; sharedAbove: Treffer
+    i64 probeTop = 0;
+    bool probeStop = false;
+    bool sharedAbove = false;
+    // ROOT: Das Ergebnis des Aufrufs an der Wurzel hat den Typ shared T; sein Text für Meldungen
+    bool rootShared = false;
+    string rootText = "";
+    // TEXT: Text des Ausdrucks (der Seite der Auswahl, der der Pfad folgt)
+    string text = "";
+    // STATIC: Die statische Konstante K::C an der Wurzel ist ein Feld (kein Enum-Wert, keine Methode)
+    bool rootStaticField = false;
+    // INDEX: Kein Index auf dem Pfad ruft etwas auf oder ändert etwas
+    bool indexFree = true;
+
+    constructor() {
+    }
+
+    // für den nächsten Ausdruck (Checker.placeOf braucht den Pfad nur kurz, ohne Zusatzangaben)
+    void reset() mut {
+        root = PathRoot::Temp;
+        local = -2;
+        unresolved = false;
+        steps.clear();
+        safes.clear();
+        names.clear();
+    }
+
+    void step(PathStep k, bool safe, string seg) mut {
+        steps.push(k);
+        safes.push(safe);
+        names.push(seg);
+    }
+
+    // Beginnt der Pfad an einer Variable, an this oder an einem Feld von this?
+    bool placeRoot() {
+        return root == PathRoot::Local || root == PathRoot::This || root == PathRoot::Field;
+    }
+
+    // Beginnt der Pfad an einem Namen oder an einer statischen Konstante mit Klasse?
+    bool namedRoot() {
+        return root == PathRoot::Local || root == PathRoot::Field || root == PathRoot::Static || root == PathRoot::StaticName || root == PathRoot::Name;
+    }
+
+    bool has(PathStep k) {
+        for (PathStep s : steps) {
+            if (s == k) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Zahl der Schritte vor dem ersten as oder Bereich: So weit reicht der Ort des Kalküls
+    i64 placeLength() {
+        for (i64 i = 0; i < steps.length; i++) {
+            if (steps[i] == PathStep::As || steps[i] == PathStep::Range) {
+                return i;
+            }
+        }
+        return steps.length;
+    }
+
+    // Beginn des obersten Stücks: der Index hinter dem letzten as (stopAs) oder Bereich (stopRange)
+    i64 topFrom(bool stopAs, bool stopRange) {
+        for (i64 i = steps.length - 1; i >= 0; i--) {
+            if ((stopAs && steps[i] == PathStep::As) || (stopRange && steps[i] == PathStep::Range)) {
+                return i + 1;
+            }
+        }
+        return 0;
+    }
+
+    // Der Ort aus der Wurzel und den ersten n Schritten (Kapitel 5: Variable und Felder)
+    Place prefix(i64 n) {
+        Place p = new Place(root == PathRoot::Local ? local : -1);
+        if (root == PathRoot::Field) {
+            p.path.push(name);
+        }
+        for (i64 i = 0; i < n; i++) {
+            p.path.push(names[i]);
+        }
+        return p;
+    }
+
+    // Sind die ersten n Schritte ein Ort (Variable, this, Feld, Element oder Tupelelement, auch
+    // über ?.; kein as und kein Bereich auf dem Weg)?
+    bool placeUpTo(i64 n) {
+        return placeRoot() && n <= placeLength();
+    }
+
+    // Der Ausdruck als Ort, wenn er einer ist
+    Place? place() {
+        if (!placeUpTo(steps.length)) {
+            return null;
+        }
+        return prefix(steps.length);
+    }
+
+    // Der Ort, an dem der Pfad beginnt: der längste Anfang, der ein Ort ist. Auf ihm liegt das
+    // Schreibrecht und die Leihe, wenn über einen Bereich oder ein as geschrieben oder gebunden wird
+    Place? startPlace() {
+        if (!placeRoot()) {
+            return null;
+        }
+        return prefix(placeLength());
+    }
+
+    // Der Ort unter den as am Ende des Ausdrucks ((x.f as C) ist für ref der Ort x.f)
+    Place? placeBelowAs() {
+        i64 n = steps.length;
+        while (n > 0 && steps[n - 1] == PathStep::As) {
+            n--;
+        }
+        if (!placeUpTo(n)) {
+            return null;
+        }
+        return prefix(n);
+    }
+
+    // Kein Bereich auf dem Pfad
+    bool noRange() {
+        return !has(PathStep::Range);
+    }
+
+    // Bis zur Wurzel nur Elemente, Indizes, Bereiche und as, kein Feld (R-8.19: Ein solcher Pfad
+    // unter einem Zwischenwert ist kein Ziel und kein mut-Argument)
+    bool noField() {
+        return !has(PathStep::Field);
+    }
+
+    // Sind die ersten n Schritte lauter Tupelelemente (index: oder Elemente mit Index)? So sieht
+    // ein Teil einer statischen Konstante aus.
+    bool elemsUpTo(i64 n, bool index) {
+        for (i64 i = 0; i < n; i++) {
+            if (steps[i] != PathStep::Elem && !(index && steps[i] == PathStep::Index)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // M54 (R-6.16): Geht der Ort über einen sicheren Zugriff ?. (ab dem letzten as oder Bereich)?
+    bool safeStep() {
+        for (i64 i = topFrom(true, true); i < steps.length; i++) {
+            if (safes[i]) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Hat der Pfad ein ?. oder ein as (ab dem letzten Bereich)?
+    bool indirect() {
+        for (i64 i = topFrom(false, true); i < steps.length; i++) {
+            if (safes[i] || steps[i] == PathStep::As) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Geht der Ort über ein Element mit Index (a[i], a[i].f; ab dem letzten as oder Bereich)?
+    bool indexStep() {
+        for (i64 i = topFrom(true, true); i < steps.length; i++) {
+            if (steps[i] == PathStep::Index) {
+                return true;
+            }
+        }
+        return false;
+    }
+}
