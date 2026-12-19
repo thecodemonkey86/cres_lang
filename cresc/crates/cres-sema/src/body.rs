@@ -904,6 +904,36 @@ impl<'p> Checker<'p> {
         }
     }
 
+    /// R-5.17/k, R-4.23/c: Ein lesend gebundener Pfad mit `?.` oder `as` (`ref Item? x = (v as Box)?.item;`)
+    /// leiht den Ort, an dem er beginnt, bis zum Blockende; unter einer statischen Konstante braucht er
+    /// keine Leihe. Beginnt er an einem Zwischenwert, muss ein Wert vom Typ `shared T` auf ihm liegen:
+    /// Die Laufzeit hält den letzten solchen Verweis und sperrt sein Objekt (R-5.17/g). `false`: Der
+    /// Pfad hat weder `?.` noch `as`, oder er beginnt an einem Zwischenwert ohne `shared`.
+    fn read_base(&mut self, e: &ast::Expr, depth: usize) -> bool {
+        if !indirect_path(e) {
+            return false;
+        }
+        let mut x = e;
+        let mut shared = false;
+        loop {
+            if let Some(pl) = self.place_of(x) {
+                self.push_loan(pl, false, Until::Block(depth), "R-5.17");
+                return true;
+            }
+            if self.static_const_place(x) {
+                return true;
+            }
+            match &x.kind {
+                E::Paren(y) | E::As { expr: y, .. } => x = y,
+                E::Member { object: y, .. } | E::Index { object: y, .. } => {
+                    shared = shared || Self::is_shared(&self.probe(|c| c.expr(y, None)));
+                    x = y;
+                }
+                _ => return shared,
+            }
+        }
+    }
+
     /// F-8: eine statische Konstante (`K::C`, im Rumpf `C`) oder ein Element davon
     fn static_const_place(&mut self, e: &ast::Expr) -> bool {
         match &e.kind {
@@ -2184,9 +2214,11 @@ impl<'p> Checker<'p> {
                 }
                 self.keep_loans(mark);
             }
-            None if it.is_error() || matches!(target.kind, E::Member { safe: true, .. }) => {}
+            None if it.is_error() => {}
             // F-8 (17.12.2026): eine statische Konstante und ihre Elemente sind Orte zum lesenden Binden
             None if !mutable && self.static_const_place(target) => {}
+            // R-5.17/k: lesend durch ?. oder as; der Ort, an dem der Pfad beginnt, ist bis zum Blockende geliehen
+            None if !mutable && self.read_base(target, depth) => {}
             None => self.err(init.span, "R-5.17", "ref requires a location (variable, field, or element), not a temporary value"),
         }
         }
@@ -5927,12 +5959,23 @@ fn is_element_seg(s: &str) -> bool {
     s.len() > 1 && s.starts_with('$') && s.as_bytes()[1].is_ascii_digit()
 }
 
-/// Ist e das Ergebnis eines Aufrufs oder ein Ort darunter (über Felder, Elemente, Tupelelemente
-/// und Klammern, ohne ?.)? Seit dem 16.12.2026 nicht mehr nur Tupelelemente (§24e).
+/// Ist e das Ergebnis eines Aufrufs oder ein Pfad darunter (über Felder, Elemente, Tupelelemente,
+/// Klammern, ?. und as, ohne Bereiche)? Seit dem 16.12.2026 nicht mehr nur Tupelelemente (§24e);
+/// seit dem 19.12.2026 auch durch ?. und as, damit die Leihe auf dem Empfänger bleibt (R-5.17/k).
 fn element_of_call(e: &ast::Expr) -> bool {
     match &e.kind {
-        E::Paren(x) | E::Member { object: x, safe: false, .. } | E::Index { object: x, .. } => element_of_call(x),
+        E::Paren(x) | E::As { expr: x, .. } | E::Member { object: x, .. } | E::Index { object: x, .. } => element_of_call(x),
         E::Call { .. } => true,
+        _ => false,
+    }
+}
+
+/// Hat der Pfad (Felder, Elemente, Klammern) ein ?. oder ein as?
+fn indirect_path(e: &ast::Expr) -> bool {
+    match &e.kind {
+        E::As { .. } => true,
+        E::Member { object: x, safe, .. } => *safe || indirect_path(x),
+        E::Paren(x) | E::Index { object: x, .. } => indirect_path(x),
         _ => false,
     }
 }

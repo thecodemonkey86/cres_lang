@@ -154,6 +154,7 @@ R-4.51/f bis /n stehen in Kapitel 5, Abschnitt „Lokale Slices“. Entscheidung
 | R-5.17/h | Wer an einen Ort hinter einem `shared`-Verweis schreibt (Zuweisung, auch als Tupelziel, `++`, `replace`, `take`, eine eingebaute Methode, die einen Vektor ändert), verlangt ein freies Objekt; das Lesen eines Werts ohne Borrow prüft die Sperre nicht. | Laufzeit |
 | R-5.17/i | `ref` ohne `mut` darf einen Pfad mit `?.` binden (`ref Item? x = b?.item;`); die Variable ist dann ein Borrow oder `null`, wie nach `as` (F-11). | angenommen |
 | R-5.17/j | Eine statische Konstante und ihre Elemente sind Orte zum lesenden Binden (`ref i64 b = K::SC;`, F-8). | Laufzeit |
+| R-5.17/k | Eine lesende Bindung durch `?.` oder `as` leiht den Ort, an dem der Pfad beginnt, bis zum Blockende: unter einem Ergebnis `ref T` den Empfänger (R-5.24/k), sonst den Ort unter dem `as` (R-4.23/c). Beginnt der Pfad an einem Zwischenwert, ist die Bindung ein Fehler (R-5.24/m), außer es liegt ein Wert vom Typ `shared T` auf dem Pfad (R-5.17/g). | angenommen, abgelehnt, Laufzeit |
 
 R-5.17/e steht in den Entwurfsentscheidungen §17 („Benannte lokale Borrows“); R-5.17/g und /h in Kapitel 5, Abschnitt „Sperren für Pfade durch `shared`-Verweise“ (§24e, 16.12.2026).
 

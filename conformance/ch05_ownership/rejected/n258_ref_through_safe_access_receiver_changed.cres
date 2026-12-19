@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.24, R-5.17
+// Aussage: R-5.17/k, R-5.24/k
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein lesend gebundener Pfad mit ?. unter einem Ergebnis ref T leiht den Empfänger bis zum Blockende; sonst läse x nach clear() ein freigegebenes Objekt).
+class Item {
+public:
+    i64 n = 1;
+}
+
+class Box {
+public:
+    Item item = new Item();
+}
+
+class Shelf {
+public:
+    Box? box = new Box();
+    ref Box? get() { return box; }
+    void clear() mut { box = null; }
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    {
+        ref Item? y = s.get()?.item;
+    }
+    s.clear();
+    ref Item? x = s.get()?.item;
+    s.clear(); // FEHLER
+    if (x != null) {
+        print(x.n.toString());
+    }
+    return 0;
+}

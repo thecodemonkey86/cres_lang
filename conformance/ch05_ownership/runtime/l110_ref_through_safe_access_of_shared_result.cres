@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.17, V-2
+// Aussage: R-5.17/k, R-5.17/g
+// Erwartet: Ausgabe "a\n4\nb\nfrei Item\nc\nd\n4\ne\nfrei Item\nf"; Exit-Code 0
+// Ein lesend gebundener Pfad mit ?. darf an einem Zwischenwert beginnen, wenn ein Wert vom Typ
+// shared T auf ihm liegt: Die Laufzeit hält den letzten solchen Verweis bis zum Blockende, auch
+// wenn das Objekt, in dessen Feld er stand, am Ende der Anweisung freigegeben wird.
+class Item {
+public:
+    i64 n = 4;
+    destructor() { print("frei Item"); }
+}
+
+class Box {
+public:
+    Item item = new Item();
+    static shared Box? make() { return new Box(); }
+}
+
+class Holder {
+public:
+    shared Box? sb = new Box();
+    static Holder? make() { return new Holder(); }
+}
+
+i32 main(string[] args) {
+    {
+        ref Item? x = Box::make()?.item;
+        print("a");
+        if (x != null) {
+            print(x.n.toString());
+        }
+        print("b");
+    }
+    print("c");
+    {
+        ref Item? y = Holder::make()?.sb?.item;
+        print("d");
+        if (y != null) {
+            print(y.n.toString());
+        }
+        print("e");
+    }
+    print("f");
+    return 0;
+}

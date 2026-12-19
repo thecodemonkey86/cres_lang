@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.17, R-5.24
+// Aussage: R-5.17/k, R-5.24/m
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Pfad mit ?. unter einem Zwischenwert ist kein Ort: der Zwischenwert wird am Ende der Anweisung freigegeben).
+class Item {
+public:
+    i64 n = 1;
+}
+
+class Box {
+public:
+    Item item = new Item();
+    static Box? make() { return new Box(); }
+}
+
+i32 main(string[] args) {
+    Box? b = Box::make();
+    ref Item? y = b?.item;
+    ref Item? x = Box::make()?.item; // FEHLER
+    return 0;
+}

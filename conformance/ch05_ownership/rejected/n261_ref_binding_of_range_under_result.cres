@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.17
+// Aussage: R-5.17/e
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Bereich ist kein Ort, auch nicht unter einem Ergebnis ref T; er wird als Slice<T> gebunden, nicht mit ref).
+class Shelf {
+public:
+    i64[] nums = [1, 2, 3];
+    ref i64[] items() { return nums; }
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    Slice<i64> a = s.items()[0..2];
+    ref i64 b = s.items()[0];
+    ref Slice<i64> r = s.items()[0..2]; // FEHLER
+    return 0;
+}

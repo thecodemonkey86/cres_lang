@@ -154,6 +154,7 @@ R-4.51/f to /n stand in Chapter 5, section "Local slices". Decision: §24e (15.1
 | R-5.17/h | Whoever writes to a place behind a `shared` reference (assignment, also as a tuple target, `++`, `replace`, `take`, a built-in method that changes a vector) requires a free object; reading a value without a borrow does not check the lock. | runtime |
 | R-5.17/i | `ref` without `mut` may bind a path with `?.` (`ref Item? x = b?.item;`); the variable is then a borrow or `null`, as after `as` (F-11). | accepted |
 | R-5.17/j | A static constant and its elements are places for a reading binding (`ref i64 b = K::SC;`, F-8). | runtime |
+| R-5.17/k | A reading binding through `?.` or `as` borrows the place where the path starts until the end of the block: below a result `ref T` the receiver (R-5.24/k), otherwise the place below the `as` (R-4.23/c). If the path starts at a temporary value, the binding is an error (R-5.24/m), unless a value of type `shared T` lies on the path (R-5.17/g). | accepted, rejected, runtime |
 
 R-5.17/e stands in the Design Decisions §17 ("named local borrows"); R-5.17/g and /h in Chapter 5, section "Locks for paths through `shared` references" (§24e, 16.12.2026).
 

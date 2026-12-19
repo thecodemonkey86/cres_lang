@@ -1,0 +1,59 @@
+// Konformitätstest Kapitel 5 – muss übersetzt werden.
+// Regel: R-5.17, R-5.24, R-4.23
+// Aussage: R-5.17/k
+// Ein lesend gebundener Pfad mit ?. oder as leiht den Ort, an dem er beginnt, bis zum Blockende:
+// unter einem Ergebnis ref T den Empfänger, sonst den Ort unter dem as. Lesen bleibt in dieser Zeit
+// erlaubt, nach dem Block auch wieder das Ändern. Eine statische Konstante braucht keine Leihe.
+class Item {
+public:
+    i64 n = 4;
+}
+
+class Base {
+public:
+    i64 k = 0;
+}
+
+class Box : Base {
+public:
+    Item item = new Item();
+    static const Box? K = null;
+}
+
+class Shelf {
+public:
+    Box? box = new Box();
+    Box?[] boxes = [new Box()];
+    Base any = new Box();
+    ref Box? get() { return box; }
+    ref Box?[] all() { return boxes; }
+    ref Base anyBox() { return any; }
+    void clear() mut { box = null; }
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    Base? v = new Box();
+    {
+        ref Item? a = s.get()?.item;
+        ref Item? b = s.all()[0]?.item;
+        ref Item? c = (s.get())?.item;
+        ref Item? d = (s.anyBox() as Box)?.item;
+        ref Box? e = s.get();
+        if (a != null && e != null) {
+            print((a.n + e.item.n).toString());
+        }
+    }
+    s.clear();
+    {
+        ref Item? f = (v as Box)?.item;
+        ref Box? g = v as Box;
+        if (f != null && v != null) {
+            print((f.n + v.k).toString());
+        }
+    }
+    v = null;
+    ref Item? h = Box::K?.item;
+    print((h == null).toString());
+    return 0;
+}

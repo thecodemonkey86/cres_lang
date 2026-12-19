@@ -2367,13 +2367,58 @@ private:
         return Checker::placeUnderCall(e) && refCallRoot(e) >= 2;
     }
 
-    // Ist e das Ergebnis eines Aufrufs oder ein Ort darunter (über Felder, Elemente,
-    // Tupelelemente und Klammern, ohne ?.)?
+    // Ist e das Ergebnis eines Aufrufs oder ein Pfad darunter (über Felder, Elemente,
+    // Tupelelemente, Klammern, ?. und as, ohne Bereiche)? Seit dem 19.12.2026 auch durch ?. und as,
+    // damit die Leihe auf dem Empfänger bleibt (R-5.17/k).
     static bool placeUnderCall(Node e) {
-        if (e.kind == "paren" || e.kind == "index" || (e.kind == "member" && e.text != "safe")) {
+        if (e.kind == "paren" || e.kind == "as" || e.kind == "index" || e.kind == "member") {
             return placeUnderCall(e.kids[0]);
         }
         return e.kind == "call";
+    }
+
+    // R-5.17/k, R-4.23/c: Ein lesend gebundener Pfad mit ?. oder as (ref Item? x = (v as Box)?.item;)
+    // leiht den Ort, an dem er beginnt, bis zum Blockende; unter einer statischen Konstante braucht
+    // er keine Leihe. Beginnt er an einem Zwischenwert, muss ein Wert vom Typ shared T auf ihm
+    // liegen: Die Laufzeit hält den letzten solchen Verweis und sperrt sein Objekt (R-5.17/g).
+    // false: Der Pfad hat weder ?. noch as, oder er beginnt an einem Zwischenwert ohne shared.
+    bool readBase(Node e, i64 depth) mut {
+        return Checker::indirectPath(e) && readBaseFrom(e, false, depth);
+    }
+
+    // viaShared: Über e liegt schon ein Wert vom Typ shared T auf dem Pfad.
+    bool readBaseFrom(Node e, bool viaShared, i64 depth) mut {
+        Place? pl = placeOf(e);
+        if (pl != null) {
+            pushLoan(pl.dup(), false, UntilKind::Block, depth, "R-5.17");
+            return true;
+        }
+        if (staticConstPlace(e)) {
+            return true;
+        }
+        if (e.kind == "paren" || e.kind == "as") {
+            return readBaseFrom(e.kids[0], viaShared, depth);
+        }
+        if (e.kind == "member" || e.kind == "index") {
+            i64 ot = probeExpr(e.kids[0]);
+            bool sh = viaShared || types.isShared(ot);
+            return readBaseFrom(e.kids[0], sh, depth);
+        }
+        return viaShared;
+    }
+
+    // Hat der Pfad (Felder, Elemente, Klammern) ein ?. oder ein as?
+    static bool indirectPath(Node e) {
+        if (e.kind == "as") {
+            return true;
+        }
+        if (e.kind == "member") {
+            return e.text == "safe" || indirectPath(e.kids[0]);
+        }
+        if (e.kind == "paren" || e.kind == "index") {
+            return indirectPath(e.kids[0]);
+        }
+        return false;
     }
 
     // Schreibrecht eines Ausdrucks, der kein Ort nach placeOf ist (R-8.19, R-5.9, R-5.10): Es folgt
@@ -3645,17 +3690,6 @@ private:
         return -1;
     }
 
-    // Ausdruck ohne umgebende Klammern und as
-    static string unwrappedKind(Node e) {
-        if (e.kind == "paren" || e.kind == "as") {
-            return unwrappedKind(e.kids[0]);
-        }
-        if (e.kind == "member" && e.text == "safe") {
-            return "safemember";
-        }
-        return e.kind;
-    }
-
     Place? unwrappedPlace(Node e) mut {
         if (e.kind == "paren" || e.kind == "as") {
             return unwrappedPlace(e.kids[0]);
@@ -3688,7 +3722,6 @@ private:
         }
         i64 depth = scopeMarks.length;
         Place? pl = unwrappedPlace(init);
-        string tk = unwrappedKind(init);
         if (mutable && Checker::safeStep(init)) {
             // M54 (R-6.16): ein Ausdruck mit ?. ist kein Ort
             string[] a6 = ["R-6.16"];
@@ -3706,9 +3739,11 @@ private:
                 discard writableValue(init, init.line, init.col, "R-5.17", 2);
             }
             keepLoans(mark);
-        } else if (types.isError(it) || tk == "safemember") {
+        } else if (types.isError(it)) {
         } else if (!mutable && staticConstPlace(init)) {
             // F-8 (17.12.2026): eine statische Konstante und ihre Elemente sind Orte zum lesenden Binden
+        } else if (!mutable && readBase(init, depth)) {
+            // R-5.17/k: lesend durch ?. oder as; der Ort, an dem der Pfad beginnt, ist bis zum Blockende geliehen
         } else {
             err(init.line, init.col, "R-5.17", "ref requires a location (variable, field, or element), not a temporary value");
         }
