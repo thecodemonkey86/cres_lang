@@ -2216,9 +2216,11 @@ impl<'p> Checker<'p> {
             target = x;
         }
         let depth = self.scopes.len();
-        if mutable && safe_step(target) {
+        // M59: Die Fragen nach ?. und as gehen an den ganzen Initialisierer wie in crescc, nicht an
+        // den Ausdruck unter dem obersten as: ref T? x = (geteilt().f as T); bindet durch as (R-5.17/k).
+        if mutable && safe_step(init) {
             // M54 (R-6.16): ein Ausdruck mit ?. ist kein Ort
-            self.err_also(init.span, "R-5.17", vec!["R-6.16"], format!("{} contains ?. and cannot be borrowed with mut", expr_text(target)));
+            self.err_also(init.span, "R-5.17", vec!["R-6.16"], format!("{} contains ?. and cannot be borrowed with mut", expr_text(init)));
         } else {
         match self.place_of(target) {
             Some(pl) => {
@@ -2238,9 +2240,9 @@ impl<'p> Checker<'p> {
             }
             None if it.is_error() => {}
             // F-8 (17.12.2026): eine statische Konstante und ihre Elemente sind Orte zum lesenden Binden
-            None if !mutable && self.static_const_place(target) => {}
+            None if !mutable && self.static_const_place(init) => {}
             // R-5.17/k: lesend durch ?. oder as; der Ort, an dem der Pfad beginnt, ist bis zum Blockende geliehen
-            None if !mutable && self.read_base(target, depth) => {}
+            None if !mutable && self.read_base(init, depth) => {}
             None => self.err(init.span, "R-5.17", "ref requires a location (variable, field, or element), not a temporary value"),
         }
         }

@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.17, R-4.23
+// Aussage: R-5.17/k, R-5.17/g
+// Erwartet: Ausgabe "1\n2\nnull"; Exit-Code 0
+// M59: Eine lesende Bindung durch as darf an einem Zwischenwert beginnen, wenn ein Wert vom Typ
+// shared T auf dem Pfad liegt: Die Laufzeit hält den Verweis bis zum Blockende (R-5.17/g). Das gilt
+// auch, wenn das as ganz außen steht (ref Item? x = (geteilt().item as Item);).
+class Base {
+public:
+    constructor() { }
+}
+
+class Item : Base {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Other : Base {
+public:
+    constructor() { }
+}
+
+class Holder {
+public:
+    Base item;
+    constructor(own Base item) { this.item = item; }
+    static shared Holder make(i64 n) {
+        return new Holder(new Item(n));
+    }
+    static shared Holder other() {
+        return new Holder(new Other());
+    }
+}
+
+i32 main(string[] args) {
+    ref Item? x = (Holder::make(1).item as Item);
+    if (x != null) {
+        print(x.n.toString());
+    }
+    ref Item? y = ((Holder::make(2).item) as Item);
+    print(y != null ? y.n.toString() : "null");
+    ref Item? z = (Holder::other().item as Item);
+    print(z != null ? z.n.toString() : "null");
+    return 0;
+}
