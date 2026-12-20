@@ -127,6 +127,7 @@ static RtMutex spawn_mu = RT_MUTEX_INIT;
 static void sync_first_fatal(const char* name, const char* msg, RTrace trace);
 static void sync_retarget_fatal(const char* old_name, const char* old_msg, const char* name, const char* msg);
 static void abort_now(void);
+static int sync_fatal_reported(void);
 static void sync_input(int entering);
 static int native_sync(rv* out, const char* name, RObj* o, rv* args);
 static int native_sync_more(rv* out, const char* name, int64_t id, rv* args);
@@ -611,13 +612,18 @@ static char* vformat(const char* fmt, va_list ap) {
 static int fatal_v(const char* name, char* msg) {
     rt_fatals++;
     if (fatal_pending) {
-        /* combine (R-9.14): Der erste Programmfehler bleibt die Ursache. */
-        Buf b = { 0 };
-        buf_str(&b, fatal_msg);
-        buf_fmt(&b, "; beim Aufräumen außerdem %s: %s", name, msg);
-        xfree(fatal_msg);
-        xfree(msg);
-        fatal_msg = b.p;
+        /* combine (R-9.14): Der erste Programmfehler bleibt die Ursache. Mit Threads werden
+         * weitere Programmfehler beim Abwickeln nicht gemeldet (R-16.6, M60: l30). */
+        if (sync_fatal_reported()) {
+            xfree(msg);
+        } else {
+            Buf b = { 0 };
+            buf_str(&b, fatal_msg);
+            buf_fmt(&b, "; beim Aufräumen außerdem %s: %s", name, msg);
+            xfree(fatal_msg);
+            xfree(msg);
+            fatal_msg = b.p;
+        }
         /* R-9.14: Ein weiterer Programmfehler beim Aufräumen beendet das Programm sofort. */
         abort_now();
         return ST_FATAL;
@@ -677,7 +683,7 @@ int rt_internal(const char* msg) { return rt_fatal("InternalError", "%s", msg); 
 /* R-9.14: Eine Exception verlässt beim Aufräumen nach einem Programmfehler einen finally-Block:
  * Das Programm endet sofort. */
 void rt_cleanup_abort(int st) {
-    if (st == ST_THROW && fatal_pending) {
+    if (st == ST_THROW && fatal_pending && !sync_fatal_reported()) {
         rv ex = rt_take_exc();
         rv msg;
         rt_describe(&msg, ex);
@@ -8318,10 +8324,17 @@ static void abort_now(void) {
     _exit(2);
 }
 
+/* R-16.6: Ist der erste Programmfehler eines Programms mit Threads festgehalten? Dann werden
+ * weitere beim Abwickeln nicht gemeldet. */
+static int sync_fatal_reported(void) {
+    /* ohne die Sperre: fatal_v kann unter sync_mu gerufen werden */
+    return RT_LD32(&ff_set);
+}
+
 static void sync_first_fatal(const char* name, const char* msg, RTrace trace) {
     mu_lock(&sync_mu);
     if (!ff_set) {
-        ff_set = 1;
+        RT_ST32(&ff_set, 1);
         ff_tid = sync_tid;
         ff_name = name;
         size_t n = strlen(msg);

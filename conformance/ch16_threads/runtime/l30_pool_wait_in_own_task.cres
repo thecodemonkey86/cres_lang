@@ -1,6 +1,8 @@
 // Konformitätstest Kapitel 16 – Laufzeit.
-// Regel: R-16.26, R-9.2
-// Erwartet: Ausgabe "sent"; Exit-Code 2; Fehlerausgabe enthält "ThreadError"
+// Regel: R-16.26, R-9.2, R-16.6
+// Erwartet: Ausgabe "sent"; Exit-Code 2; Fehlerausgabe enthält "ThreadError: A task of a pool cannot wait for its own pool\n"
+// M60: Die Freigabe des Pools in seiner eigenen Aufgabe beim Abwickeln ist ein weiterer Programmfehler;
+// mit Threads wird er nicht gemeldet (R-16.6), nativ hing seine Meldung bis M60 an der ersten.
 using cres.sync.ThreadPool;
 using cres.sync.Channel;
 using cres.sync.Sender;
