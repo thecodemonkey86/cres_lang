@@ -1,0 +1,56 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-8.8, R-4.49
+// Aussage: R-8.4/a, R-8.8/b, R-4.49/g
+// Erwartet: Ausgabe "5 101\n6 102\n10 20"; Exit-Code 0
+// Review M58 (Mutant fixedPlace:+5:logic:2): In einer Methode mit this verlängert die rechte
+// Seite über ein mut-Argument den Vektor einer lokalen Variable, unter dem das Ziel liegt, oder
+// schreibt den Nachbarn im Tupel; das Ziel wird danach bestimmt. Die Tests davor standen in
+// statischen Methoden, wo CGen ohne this ohnehin neu bestimmt.
+class X {
+public:
+    i64 v = 0;
+    constructor() { }
+}
+
+class R {
+public:
+    static i64 grow(mut X[] a) {
+        for (i64 i = 0; i < 100; i++) {
+            a.push(new X());
+        }
+        return 5;
+    }
+    static i64 growi(mut i64[] a) {
+        for (i64 i = 0; i < 100; i++) {
+            a.push(i);
+        }
+        return 6;
+    }
+    static i64 tb(mut (i64, i64)[] t) {
+        t[0].1 = 20;
+        return 10;
+    }
+}
+
+class H {
+public:
+    i64 n = 0;
+    constructor() { }
+    void run() mut {
+        X[] xs = [new X()];
+        xs[0].v = R::grow(mut xs);
+        print(xs[0].v.toString() + " " + xs.length.toString());
+        i64[] is = [1, 2];
+        is[1] = R::growi(mut is);
+        print(is[1].toString() + " " + is.length.toString());
+        (i64, i64)[] ts = [(1, 2)];
+        ts[0].0 = R::tb(mut ts);
+        print(ts[0].0.toString() + " " + ts[0].1.toString());
+    }
+}
+
+i32 main(string[] args) {
+    H h = new H();
+    h.run();
+    return 0;
+}

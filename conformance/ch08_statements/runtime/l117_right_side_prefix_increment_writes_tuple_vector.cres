@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-8.8, R-4.49
+// Aussage: R-8.4/a, R-8.8/b, R-4.49/g
+// Erwartet: Ausgabe "21 21\n3 1\n5 5"; Exit-Code 0
+// Review M58 (Mutant writesIn:+1:logic:4): Schreibt die rechte Seite mit ++ oder -- davor ein
+// anderes Element desselben Tupels in einem Vektor, bleibt ihre Wirkung auch bei festem Index;
+// nativ schrieb die Kopie des Tupels sonst den alten Nachbarn zurück (wie l45 mit dem Index aus
+// einer Variable).
+class T {
+public:
+    static void run() {
+        (i64, i64)[] v = [(10, 20), (11, 21)];
+        v[0].0 = ++v[0].1;
+        print(v[0].0.toString() + " " + v[0].1.toString());
+        (i64, i64)[] w = [(1, 2)];
+        w[0].0 = --w[0].1 + 2;
+        print(w[0].0.toString() + " " + w[0].1.toString());
+        (f64, i64)[] f = [(0.5, 4)];
+        f[0].0 = cast<f64>(++f[0].1);
+        print(f[0].0.toString() + " " + f[0].1.toString());
+    }
+}
+
+i32 main(string[] args) {
+    T::run();
+    return 0;
+}

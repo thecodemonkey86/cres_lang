@@ -162,6 +162,7 @@ vmlower:keepRoot:+1:relop:1  # V9
 vmlower:keepRoot:+1:logic:0  # V9: auch außerhalb eines Lambdas; dort ist this gesperrt
 vmlower:keepRoot:+1:logic:1  # V9
 vmlower:keepRoot:+1:logic:2  # V10
+vmlower:keepRoot:+1:relop:2  # V9 (die Variable mit Index 0); in M59 als getötet gezählt, weil l92 und l103 unter Last scheiterten (Review M58)
 vmlower:noteRangeRoot:+2:relop:0  # V5
 vmlower:noteRangeRoot:+2:relop:1  # V6
 placert:updates:+1:if-negate:0  # V1: jedes Blatt (Name, Literal) zählt als "ändert", also jeder Ausdruck
@@ -216,6 +217,24 @@ placert:rangeRoots:+2:logic:0  # V3
 #     des Aufrufs; dyn wirkt nur für die übrigen Formen.
 # C3: mayFail wird nur für Werte gefragt, die natOk annimmt (natExprStmt, rn_set_index); natOk
 #     nimmt kein ++ und -- an (die gehen über writesIn und assignRuns, geprobt mit l68).
+# Review M58 (20.12.2026): die 24 Überlebenden der berichtigten Wiederholung, je einzeln gebaut und mit
+# Programmen geprobt (nativ, --release, AddressSanitizer). 17 sind gleichwertig und stehen hier, soweit
+# es sie nach M59 noch gibt (runsCode, writesIn und rangeRoots jetzt in PlaceRt; fixedPlace:+30:logic:1
+# ist durch die Prüfung auf replace ein anderer Mutant); sieben waren Lücken (l117, l118, l120 bis l122).
+# C4: fixedPlace sagt öfter "nicht fest": Das Ziel wird dann nach der rechten Seite bestimmt
+#     (assignRuns); das ist immer richtig und nur langsamer. Wo der Mutant "fest" sagt, sagt das
+#     Original es auch, oder der Fall ist C5 oder C6.
+# C5: Unerreichbarer Fall. Typ 0 ist TK::Error und kommt nach der Prüfung nicht vor (strViewLevel,
+#     fixedPlace mit st <= 0); fixedPlace sieht nie ein Ziel name (der Aufrufer schließt es aus),
+#     und jede andere Art außer member und index scheitert an fixedRoot.
+# C6: Tupelelement im Vektor (fixedPlace). Ohne Nennung der Wurzel auf der rechten Seite (mentions;
+#     bei this zählt jeder Aufruf und jedes Feld) kann die rechte Seite den Vektor nicht ändern, und
+#     die Zelle des Ziels bleibt gültig; mit Nennung ist das Ziel weiterhin nicht fest. Geprobt mit
+#     ts[0] = (7, 8), verschachtelten Tupeln, T[] mit T = Tupel, l117 und l121.
+# C7: placeRefs mit arm = true belegt das Erfasste nur vorab mit rv_null(); ein Ziel wird immer
+#     ausgewertet und überschreibt es.
+# C8: In einem Lambda läuft eine gefangene Variable nur über ein Lambda auf der rechten Seite
+#     (usesLambda) oder replace/take (rebinds) zu einem anderen Objekt (R-10.7, wie V10).
 placert:mayFail:+8:logic:0  # V1: Klammern zählen als "kann scheitern"
 placert:mayFail:+8:logic:1  # V1: b ? x : y und ?? zählen als "kann scheitern"
 placert:mayFail:+9:if-negate:0  # V1: jeder andere Knoten mit der Formel für unäre Operatoren; binäres - wie quietOp, sonst "kann scheitern"
@@ -229,3 +248,19 @@ cgen:mutPrimArg:+20:drop-call:0  # C1
 cgen:mutPrimArg:+20:bool-flip:0  # C1
 cgen:mutPrimArg:+21:drop-call:0  # C1
 cgen:mutPrimArg:+25:drop-call:0  # C1
+cgen:placeRefs:+4:bool-flip:1  # C7
+cgen:callsBack:+5:return-flip:0  # V1: jede eingebaute Methode ruft zurück; argLevel sagt öfter Stufe 2
+cgen:argLevel:+9:logic:0  # V1: jedes Argument mit Typ zählt als Funktionswert (typeOf ist im geprüften Programm nie < 0)
+cgen:sharedPlace:+26:return-flip:0  # V1: jeder Platz zählt als erreichbar; argLevel sagt öfter Stufe 2
+cgen:strViewLevel:+2:relop:0  # C5
+cgen:fixedPlace:+5:relop:1  # C5: index ist nie fest (C4), andere Arten scheitern an fixedRoot
+cgen:fixedPlace:+8:relop:0  # C6 für index; member mit Typprüfung des Gegenstands sagt öfter "nicht fest" (C4)
+cgen:fixedPlace:+10:relop:1  # C5
+cgen:fixedPlace:+14:if-negate:0  # C6 für Tupel; Grundwerte und Objekte sind nie fest (C4)
+cgen:fixedPlace:+14:relop:2  # C4: nur TK::Error (C5) wäre fest
+cgen:fixedPlace:+26:if-negate:0  # C4 außerhalb von Lambdas; gefangene Variablen C8
+placert-cgen:runsCode:+2:relop:0  # V1 (wie placert)
+placert-cgen:runsCode:+2:relop:3  # V1 (wie placert)
+placert-cgen:runsCode:+15:return-flip:0  # V1 (wie placert)
+placert-cgen:updates:+1:relop:1  # V1 (wie placert)
+placert-cgen:rangeRoots:+2:logic:0  # V3 (wie placert)

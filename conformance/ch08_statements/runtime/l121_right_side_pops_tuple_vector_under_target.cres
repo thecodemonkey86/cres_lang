@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-4.49
+// Aussage: R-8.4/l
+// Erwartet: Ausgabe "7 8"; Exit-Code 2; Fehlerausgabe enthält "IndexError: Index 1 is outside 0..1"
+// Review M58 (Mutant fixedPlace:+16:return-flip:0 von CGen): Das Ziel ist ein Element eines
+// Vektors von Tupeln, und die rechte Seite verkürzt den Vektor mit pop; danach gibt es das Element
+// nicht mehr. Der Mutant hielt jedes solche Ziel für fest und schrieb hinter das Ende.
+i32 main(string[] args) {
+    (i64, i64)[] ts = [(1, 2), (7, 8)];
+    ts[0] = ts.pop();
+    print(ts[0].0.toString() + " " + ts[0].1.toString());
+    ts.push((3, 4));
+    ts[1] = ts.pop();
+    print("nicht erreicht " + ts.length.toString());
+    return 0;
+}

@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-10.7
+// Aussage: R-8.4/l
+// Erwartet: Ausgabe "5"; Exit-Code 2; Fehlerausgabe enthält "IndexError: Index 1 is outside 0..1"
+// Review M58 (Mutant fixedPlace:+28:return-flip:0 von CGen): Im Lambda liegt das Ziel unter einer
+// erfassten Variablen, und die rechte Seite verkürzt deren Vektor mit pop; danach gibt es das
+// Element nicht mehr. Der Mutant hielt das Ziel unter der Zelle des Lambdas für fest und schrieb
+// hinter das Ende.
+class U {
+public:
+    static i64 call(Func<i64> g) { return g(); }
+}
+
+i32 main(string[] args) {
+    i64[] xs = [4, 6];
+    i64 r = U::call(() => {
+        xs[0] = xs.pop() - 1;
+        return xs[0];
+    });
+    print(r.toString());
+    xs.push(9);
+    r = U::call(() => {
+        xs[1] = xs.pop() + 1;
+        return xs.length;
+    });
+    print("nicht erreicht " + r.toString());
+    return 0;
+}

@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4
+// Aussage: R-8.4/l
+// Erwartet: Ausgabe "5 2"; Exit-Code 2; Fehlerausgabe enthält "IndexError: Index 1 is outside 0..1"
+// Review M58 (Mutanten fixedPlace:+20 von CGen): In einer Methode mit this verkürzt die rechte Seite
+// den Vektor einer lokalen Variable, unter dem das Ziel liegt, mit pop; danach gibt es das Element
+// nicht mehr. Die Mutanten verwechselten die lokale Variable mit einem Feld von this, hielten das
+// Ziel für fest und schrieben hinter das Ende.
+class H {
+public:
+    i64 n = 0;
+    constructor() { }
+    void run() mut {
+        i64[] is = [5, 6];
+        is[0] = is.pop() - 1;
+        print(is[0].toString() + " " + (n + 2).toString());
+        string[] ss = ["a", "b"];
+        ss[1] = ss.pop() + "c";
+        print("nicht erreicht " + ss.length.toString());
+    }
+}
+
+i32 main(string[] args) {
+    H h = new H();
+    h.run();
+    return 0;
+}
