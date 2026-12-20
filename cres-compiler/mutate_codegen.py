@@ -13,6 +13,7 @@ stages; the first stage that differs kills it:
            3. for survivors: the runtime tests of chapters 5, 8, 12 and 13 under
               AddressSanitizer, then 40 seeds of fuzz_lang.py --profile alias (each native under
               AddressSanitizer)
+  (M59: placert mutates PlaceRt.cres and checks like vmlower, placert-cgen the same file like cgen)
   vmlower  1. the runtime tests of chapters 4 to 10 and 12 in cresi with access checking
               (CRES_CHECK_ACCESS=1)
            2. combos.py with cresi
@@ -34,7 +35,7 @@ functions listed as "light" only if-negate and return-flip) and
   release-order REL <-> RELF, and a loop that runs backwards over a list runs forwards
 
 Usage (from the repository root, MSVC environment):
-  python -X utf8 cres-compiler/mutate_codegen.py --impl vmlower|cgen --list
+  python -X utf8 cres-compiler/mutate_codegen.py --impl vmlower|cgen|placert|placert-cgen --list
   python -X utf8 cres-compiler/mutate_codegen.py --impl vmlower [--jobs 3] [--only REGEX] [--part K/N]
                                                  [--report FILE] [--max-time SECONDS] [--retry] [--fresh]
 Results go to cres-compiler/build/mutants/<impl>.json (resumable: finished mutants are kept).
@@ -62,19 +63,39 @@ EXE = ".exe" if os.name == "nt" else ""
 TARGETS = {
     "cgen": {
         "file": "cres-compiler/src/compiler/gen/CGen.cres",
-        "funcs": ["cellEnd", "tempOf", "mutPrimArg", "writeSlot", "mayFail", "checkPlace", "rangeRoots", "lockRanges",
-                  "holdRanges", "pathRefs", "placeRefs", "capture", "holdRefs", "checkRefs", "beginKeep", "endKeep",
-                  "keptVal", "runsCode", "writesIn", "fixedPlace", "laterArgLevel", "argLevel", "sharedPlace",
-                  "condArm", "storeWhole", "holdStr", "strViewLevel", "changesVector", "callsBack"],
+        # M59: mayFail, rangeRoots, pathRefs, runsCode und writesIn stehen in PlaceRt (Ziel placert);
+        # hier bleiben die Antworten des nativen Codes (keepRoot, notePathRef, noteRangeRoot)
+        "funcs": ["cellEnd", "tempOf", "mutPrimArg", "writeSlot", "checkPlace", "keepRoot", "notePathRef",
+                  "noteRangeRoot", "lockRanges", "holdRanges", "placeRefs", "capture", "holdRefs", "checkRefs",
+                  "beginKeep", "endKeep", "keptVal", "fixedPlace", "laterArgLevel", "argLevel", "sharedPlace",
+                  "condArm", "storeWhole", "holdStr", "strViewLevel", "callsBack"],
         # Hilfsfunktionen: nur die Operatoren der Codeerzeugung, if-negate und return-flip
         "light": ["condArm", "storeWhole", "tempOf", "writeSlot", "endKeep"],
     },
     "vmlower": {
         "file": "cres-compiler/interp/src/compiler/interp/VmLower.cres",
-        "funcs": ["storeConvert", "rangeRoots", "hold", "holdAll", "release", "pathRefs", "capture", "checkRefs",
-                  "callsBack", "changesVector", "beginKeep", "baseAgain", "keptReg", "keepReg", "mayRun", "mayFail",
-                  "firstPlace", "writeAgain", "hasUpdate", "addSite", "wbFinish", "condTo"],
+        "funcs": ["storeConvert", "keepRoot", "notePathRef", "noteRangeRoot", "hold", "holdAll", "release", "capture",
+                  "checkRefs", "callsBack", "beginKeep", "baseAgain", "keptReg", "keepReg",
+                  "firstPlace", "writeAgain", "addSite", "wbFinish", "condTo"],
         "light": ["storeConvert", "release", "addSite", "wbFinish", "condTo", "writeAgain", "firstPlace"],
+    },
+    # M59: Wirkungen und Entscheidungen über Orte in front (PlaceRt), für beide Laufzeiten dieselben.
+    # placert prüft in cresi (ein Mutant in wenigen Minuten) die Funktionen, die VmLower fragt;
+    # placert-cgen prüft nativ alle, auch changeLevel, runLevel, usesLambda und fixedRoot, die nur
+    # CGen fragt (ein Mutant von ihnen überlebt in cresi immer). Ein Mutant, der in cresi überlebt,
+    # ist erst getötet oder gleichwertig, wenn ihn auch der native Lauf beurteilt hat.
+    "placert": {
+        "file": "cres-compiler/front/src/compiler/sema/PlaceRt.cres",
+        "as": "vmlower",
+        "funcs": ["updates", "runsCode", "mayFail", "quietOp", "placeStart", "hasRange", "rangeRoots", "pathRefs",
+                  "isPathRef", "keepRef", "hasPathRef", "lateCall", "changesVector"],
+    },
+    "placert-cgen": {
+        "file": "cres-compiler/front/src/compiler/sema/PlaceRt.cres",
+        "as": "cgen",
+        "funcs": ["changeLevel", "runLevel", "usesLambda", "fixedRoot", "updates", "runsCode", "mayFail", "quietOp",
+                  "placeStart", "hasRange", "rangeRoots", "pathRefs", "isPathRef", "keepRef", "hasPathRef",
+                  "lateCall", "changesVector"],
     },
 }
 
@@ -199,14 +220,16 @@ def test_tree(base, chapters, name):
 
 class Worker:
     def __init__(self, impl, base, k):
+        # impl: das Ziel (Datei); kind: wie es gebaut und geprüft wird (cgen oder vmlower)
         self.impl, self.k = impl, k
+        kind = self.kind = TARGETS[impl].get("as", impl)
         self.dir = os.path.join(base, f"{impl}_{k}")
         self.copy = os.path.join(self.dir, "cres-compiler")
         if not os.path.exists(self.copy):
             shutil.copytree(os.path.join(ROOT, "cres-compiler"), self.copy,
                             ignore=shutil.ignore_patterns("build", "__pycache__", "tests_c", "faults"))
         self.env = dict(os.environ, CRES_HOME=ROOT, CRES_BUILD_CACHE=os.path.join(self.dir, "cache"))
-        if impl == "vmlower":
+        if kind == "vmlower":
             self.env["CRES_CHECK_ACCESS"] = "1"
         self.crescc = os.path.join(self.dir, "crescc" + EXE)
         self.cresi = os.path.join(self.dir, "cresi" + EXE)
@@ -215,18 +238,18 @@ class Worker:
         self.restore()
         # der Partner bleibt der heutige Stand
         head = os.path.join(HERE, "build")
-        if impl == "cgen":
+        if kind == "cgen":
             shutil.copy(os.path.join(head, "cresi" + EXE), self.cresi)
         else:
             shutil.copy(os.path.join(head, "crescc" + EXE), self.crescc)
 
     def build(self):
         crescc = os.path.join(HERE, "build", "crescc" + EXE)
-        out_exe = self.crescc if self.impl == "cgen" else self.cresi
+        out_exe = self.crescc if self.kind == "cgen" else self.cresi
         if os.path.exists(out_exe):
             os.remove(out_exe)
         env = dict(self.env, CRES_BUILD_CACHE=os.path.join(self.dir, "bcache"))
-        src = self.copy if self.impl == "cgen" else os.path.join(self.copy, "interp")
+        src = self.copy if self.kind == "cgen" else os.path.join(self.copy, "interp")
         code, out = run([crescc, "build", "--release", "-o", out_exe, src], env)
         return code == 0 and os.path.exists(out_exe), out
 
@@ -243,7 +266,7 @@ class Worker:
 
     def tests(self, tree, sanitize=False):
         env = dict(self.env)
-        if self.impl == "vmlower":
+        if self.kind == "vmlower":
             env["CRES_CHECK_ACCESS"] = "1"
             code, out = run([self.crescc, "test", "--interp", "-j", "8", tree], env)
         else:
@@ -254,14 +277,14 @@ class Worker:
         return count(out)
 
     def combos(self):
-        impls = "native,release" if self.impl == "cgen" else "cresi"
+        impls = "native,release" if self.kind == "cgen" else "cresi"
         code, out = run([sys.executable, "-X", "utf8", os.path.join(HERE, "combos.py"), "--crescc", self.crescc,
                          "--impls", impls, "--jobs", "8"], self.env)
         tail = [ln for ln in out.strip().splitlines() if ln.strip()][-2:]
         return code, tail
 
     def fuzz(self):
-        native = ["--native", "1", "--sanitize", "address", "--seeds", "40"] if self.impl == "cgen" \
+        native = ["--native", "1", "--sanitize", "address", "--seeds", "40"] if self.kind == "cgen" \
             else ["--native", "0", "--seeds", "100"]
         code, out = run([sys.executable, "-X", "utf8", os.path.join(HERE, "fuzz_lang.py"), "--profile", "alias",
                          "--exe", self.crescc, "--first", "0", "-j", "8", "--no-reduce",
@@ -272,7 +295,7 @@ class Worker:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--impl", choices=["cgen", "vmlower"], required=True)
+    ap.add_argument("--impl", choices=list(TARGETS), required=True)
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--only")
     ap.add_argument("--part", help="K/N: only every N-th mutant starting at K (for nightly parts)")
@@ -321,7 +344,7 @@ def main():
                 results[m["id"]] = {"status": "survived", "listed": True, "new": m["new"], "old": m["old"].strip(), "secs": 0}
     todo = [m for m in ms if m["id"] not in results]
     fast = test_tree(a.work, CHAPTERS, "codegen_fast")
-    wide = test_tree(a.work, WIDE, "codegen_wide") if a.impl == "vmlower" else test_tree(a.work, WIDE_ASAN, "codegen_wide_asan")
+    wide = test_tree(a.work, WIDE, "codegen_wide") if TARGETS[a.impl].get("as", a.impl) == "vmlower" else test_tree(a.work, WIDE_ASAN, "codegen_wide_asan")
     lock = threading.Lock()
     workers = [Worker(a.impl, a.work, k) for k in range(max(1, a.jobs))]
     print(f"{a.impl}: {len(ms)} mutants, {len(todo)} to run, {len(workers)} workers; baseline …", flush=True)

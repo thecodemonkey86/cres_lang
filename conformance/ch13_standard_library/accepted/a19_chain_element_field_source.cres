@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 13 – muss übersetzt werden.
+// Regel: R-13.110, R-13.10, R-5.17
+// Die Quelle einer Kette bleibt geliehen (R-13.110). Ist sie ein Feld eines Elements, dessen Index
+// nichts aufruft, ist sie ein Ort: Die gebundene Quelle leiht ihn, auch mit take(0), und wird
+// nicht aus dem Feld verschoben (Laufzeit: l125).
+// Gefunden von mutate_checker.py (M59): Ein Mutant von pathInto, der Indizes ohne Aufruf für
+// Aufrufe hielt, verschob die Quelle; nur l125 (Kapitel 13) bemerkte es.
+package conformance.ch13;
+
+class Row {
+public:
+    i64[] items = [7, 8];
+    constructor() { }
+}
+
+class Use {
+public:
+    static i64 counts(Row[] rows, i64 i) {
+        i64 a = rows[0].items.seq().take(0).count();
+        i64 b = rows[i].items.seq().take(1).count();
+        i64 c = rows[i + 1 - 1].items.seq().take(2).count();
+        return a + b + c;
+    }
+}

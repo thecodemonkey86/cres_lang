@@ -1,17 +1,18 @@
-id: vml-range-lock
-runtime: cresi
+id: both-range-lock
+runtime: both
 fix: d6884d9
 found: review
 tests: ch05_ownership/runtime/l13, ch05_ownership/runtime/l14, ch05_ownership/runtime/l15, ch05_ownership/runtime/l16, ch05_ownership/runtime/l17, ch05_ownership/runtime/l18, ch05_ownership/runtime/l19, ch05_ownership/runtime/l20, ch05_ownership/runtime/l21, ch05_ownership/runtime/l22, ch05_ownership/runtime/l23, ch05_ownership/runtime/l24, ch05_ownership/runtime/l26, ch05_ownership/runtime/l27
-shows: output
+shows: asan
 cause: A range over a field of a shared object did not lock the object; a second reference could free the vector under the slice.
+note: M59: one decision in front (PlaceRt) for CGen and VmLower; before, the entries cgen-range-lock and vml-range-lock put the same fault back twice.
 
---- cres-compiler/interp/src/compiler/interp/VmLower.cres
+--- cres-compiler/front/src/compiler/sema/PlaceRt.cres
 <<<<
-    void rangeRoots(Node e, bool range, mut i64[] out) {
+    void rangeRoots(Node e, bool range) mut {
 
 ====
-    void rangeRoots(Node e, bool range, mut i64[] out) {
+    void rangeRoots(Node e, bool range) mut {
         if (e.id >= -1) { return; }
 
 >>>>

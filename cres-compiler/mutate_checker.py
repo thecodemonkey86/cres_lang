@@ -50,12 +50,21 @@ TARGETS = {
     "cresc": {
         "file": "cresc/crates/cres-sema/src/body.rs",
         "lang": "rust",
-        "funcs": ["writable", "writable_value", "writable_root", "lvalue", "consume", "element_of_call"],
+        # M59: der Zugriffspfad (path_of, AccessPath) und die Abfragen darauf
+        "funcs": ["writable", "writable_value", "writable_path", "lvalue", "consume", "path_of", "static_element",
+                  "static_up_to", "read_base", "range_source_lives", "lend_range", "lend_below", "lend_choice",
+                  "place_root", "named_root", "place_length", "top_from", "place_up_to", "start_place",
+                  "place_below_as", "elems_up_to", "safe_step", "indirect", "index_step"],
     },
     "crescc": {
         "file": "cres-compiler/front/src/compiler/sema/Checker.cres",
         "lang": "cres",
-        "funcs": ["writable", "writableValue", "writableRoot", "lvalue", "consume", "placeUnderCall"],
+        "funcs": ["writable", "writablePath", "lvalue", "consume", "pathInto", "staticName", "staticElement",
+                  "staticPlace", "readBase", "rangeSourceLives", "lendRange", "lendBelowPath", "lendChoice"],
+        # M59: die Form selbst (weitere Dateien desselben Programms)
+        "more": [{"file": "cres-compiler/front/src/compiler/sema/AccessPath.cres",
+                  "funcs": ["placeRoot", "namedRoot", "placeLength", "topFrom", "placeUpTo", "startPlace",
+                            "placeBelowAs", "elemsUpTo", "safeStep", "indirect", "indexStep"]}],
     },
 }
 
@@ -134,22 +143,24 @@ def line_mutants(line, lang):
 
 def mutants(impl):
     t = TARGETS[impl]
-    path = os.path.join(ROOT, t["file"])
-    raw = open(path, encoding="utf-8", newline="").read().split("\n")
-    lines = [ln[:-1] if ln.endswith("\r") else ln for ln in raw]
     out = []
-    for fn in t["funcs"]:
-        rng = func_range(lines, fn, t["lang"])
-        if not rng:
-            sys.exit(f"{impl}: function {fn} not found in {t['file']}")
-        a, b = rng
-        for i in range(a + 1, b):
-            seen = {}
-            cr = "\r" if raw[i].endswith("\r") else ""
-            for op, new in line_mutants(lines[i], t["lang"]):
-                k = seen.get(op, 0)
-                seen[op] = k + 1
-                out.append({"id": f"{impl}:{fn}:+{i - a}:{op}:{k}", "line": i, "old": raw[i], "new": new + cr})
+    for part in [t] + t.get("more", []):
+        path = os.path.join(ROOT, part["file"])
+        raw = open(path, encoding="utf-8", newline="").read().split("\n")
+        lines = [ln[:-1] if ln.endswith("\r") else ln for ln in raw]
+        for fn in part["funcs"]:
+            rng = func_range(lines, fn, t["lang"])
+            if not rng:
+                sys.exit(f"{impl}: function {fn} not found in {part['file']}")
+            a, b = rng
+            for i in range(a + 1, b):
+                seen = {}
+                cr = "\r" if raw[i].endswith("\r") else ""
+                for op, new in line_mutants(lines[i], t["lang"]):
+                    k = seen.get(op, 0)
+                    seen[op] = k + 1
+                    out.append({"id": f"{impl}:{fn}:+{i - a}:{op}:{k}", "file": part["file"], "line": i, "old": raw[i],
+                                "new": new + cr})
     return out
 
 
@@ -188,7 +199,6 @@ class Worker:
                 shutil.copytree(src, self.copy, ignore=shutil.ignore_patterns("target"))
             self.env["CARGO_TARGET_DIR"] = os.path.join(self.dir, "target")
             self.exe = os.path.join(self.dir, "target", "debug", "cresc" + EXE)
-            self.file = os.path.join(self.copy, "crates", "cres-sema", "src", "body.rs")
         else:
             src = os.path.join(ROOT, "cres-compiler")
             self.copy = os.path.join(self.dir, "cres-compiler")
@@ -197,10 +207,10 @@ class Worker:
             self.env["CRES_HOME"] = ROOT
             self.env["CRES_BUILD_CACHE"] = os.path.join(self.dir, "cache")
             self.exe = os.path.join(self.dir, "crescc" + EXE)
-            self.file = os.path.join(self.copy, "front", "src", "compiler", "sema", "Checker.cres")
-        self.original = open(os.path.join(ROOT, TARGETS[impl]["file"]), encoding="utf-8", newline="").read()
-        with open(self.file, "w", encoding="utf-8", newline="") as f:
-            f.write(self.original)
+        # je Datei des Ziels: der Text von heute; die Kopie liegt unter demselben Pfad in self.dir
+        self.originals = {p["file"]: open(os.path.join(ROOT, p["file"]), encoding="utf-8", newline="").read()
+                          for p in [TARGETS[impl]] + TARGETS[impl].get("more", [])}
+        self.restore()
 
     def build(self):
         if os.path.exists(self.exe):
@@ -213,15 +223,17 @@ class Worker:
         return code == 0 and os.path.exists(self.exe), out
 
     def apply(self, m):
-        text = self.original.split("\n")
+        self.restore()
+        text = self.originals[m["file"]].split("\n")
         assert text[m["line"]] == m["old"], m["id"]
         text[m["line"]] = m["new"]
-        with open(self.file, "w", encoding="utf-8", newline="") as f:
+        with open(os.path.join(self.dir, m["file"]), "w", encoding="utf-8", newline="") as f:
             f.write("\n".join(text))
 
     def restore(self):
-        with open(self.file, "w", encoding="utf-8", newline="") as f:
-            f.write(self.original)
+        for file, original in self.originals.items():
+            with open(os.path.join(self.dir, file), "w", encoding="utf-8", newline="") as f:
+                f.write(original)
 
     def oracle(self, cases, work):
         """(combos verdicts, failing test lines)"""
@@ -301,7 +313,8 @@ def main():
     ap.add_argument("--max-time", type=float, default=0, help="start no further mutant after this many seconds")
     a = ap.parse_args()
 
-    ms = mutants(a.impl)
+    every = mutants(a.impl)
+    ms = list(every)
     if a.only:
         ms = [m for m in ms if re.search(a.only, m["id"])]
     if a.part:
@@ -320,10 +333,11 @@ def main():
     os.makedirs(a.work, exist_ok=True)
     result_file = os.path.join(a.work, f"{a.impl}.json")
     results = {} if a.fresh or not os.path.exists(result_file) else json.load(open(result_file, encoding="utf-8"))
-    # forget results whose mutant text changed
-    results = {k: v for k, v in results.items() if any(m["id"] == k and m["new"] == v.get("new") for m in ms)}
+    # forget results whose mutant text changed; the results of the other mutants stay (--only, --part)
+    results = {k: v for k, v in results.items() if any(m["id"] == k and m["new"] == v.get("new") for m in every)}
     if a.retry:
-        results = {k: v for k, v in results.items() if v["status"] != "survived"}
+        chosen = {m["id"] for m in ms}
+        results = {k: v for k, v in results.items() if not (k in chosen and v["status"] == "survived")}
     todo = [m for m in ms if m["id"] not in results]
     tests = prepare_tests(a.work, a.impl)
     tests_rt = prepare_runtime_tests(a.work) if a.impl == "crescc" else None
@@ -387,7 +401,7 @@ def main():
             r.update({"new": m["new"], "old": m["old"].strip(), "secs": round(time.time() - t0, 1)})
             with lock:
                 results[m["id"]] = r
-                done = len(results)
+                done = sum(1 for x in ms if x["id"] in results)
                 with open(result_file, "w", encoding="utf-8") as f:
                     json.dump(results, f, indent=1, ensure_ascii=False)
                 print(f"[{done}/{len(ms)}] {m['id']}: {r['status']}" + (f" ({r.get('by')})" if r.get("by") else ""), flush=True)

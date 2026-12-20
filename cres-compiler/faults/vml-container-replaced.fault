@@ -9,7 +9,7 @@ note: Also brings back vml-target-index-reg.
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres
 <<<<
-        bool runs = VmLower::bareName(target) == "" && (mayRun(e.kids[1]) || hasUpdate(e.kids[1]));
+        bool runs = VmLower::bareName(target) == "" && (runsCode(e.kids[1]) || PlaceRt::updates(e.kids[1], true, true));
 ====
-        bool runs = false && VmLower::bareName(target) == "" && (mayRun(e.kids[1]) || hasUpdate(e.kids[1]));
+        bool runs = false && VmLower::bareName(target) == "" && (runsCode(e.kids[1]) || PlaceRt::updates(e.kids[1], true, true));
 >>>>

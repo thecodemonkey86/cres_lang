@@ -8,7 +8,7 @@ cause: In v[0].0 = v[0].1++ the target's tuple cell was copied before the right-
 
 --- cres-compiler/src/compiler/gen/CGen.cres
 <<<<
-(runsCode(value) || CGen::writesIn(value))
+(runsCode(value) || PlaceRt::updates(value, false, false))
 ====
 runsCode(value)
 >>>>

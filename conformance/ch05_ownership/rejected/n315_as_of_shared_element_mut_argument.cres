@@ -1,0 +1,32 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.9, R-8.19
+// Aussage: R-8.19/q, R-8.19/u
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Ergebnis von as ist ein Zwischenwert, auch wenn darunter ein shared-Objekt liegt; R-8.19 zählt shared erst ab dem letzten as).
+// Gefunden von mutate_checker.py (M59): Ein Mutant, der die Suche nach shared vor dem as beginnt, nahm das Argument an.
+class XA {
+public:
+    constructor() { }
+}
+
+class XI : XA {
+public:
+    i64 v;
+    constructor(i64 v) { this.v = v; }
+    void bump() mut { v += 100; }
+}
+
+class U {
+public:
+    static void take(mut shared XI? x) { }
+    static shared XA[] all(shared XA a) {
+        shared XA[] r = [a];
+        return r;
+    }
+}
+
+i32 main(string[] args) {
+    shared XA a = new XI(1);
+    (U::all(a)[0] as XI)?.bump();
+    U::take(mut (U::all(a)[0] as XI)); // FEHLER
+    return 0;
+}
