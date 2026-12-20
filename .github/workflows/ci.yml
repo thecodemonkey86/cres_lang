@@ -228,7 +228,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [tests-1, tests-2, tests-3, interp-1, interp-2, interp-3, threads, compare, fuzz-1, fuzz-2, compiler, tsan]
+        part: [tests-1, tests-2, tests-3, interp-1, interp-2, interp-3, threads, compare, fuzz-1, fuzz-2, compiler, tsan, profiles]
     env:
       CRES_BUILD_CACHE: off
     steps:
@@ -259,8 +259,7 @@ jobs:
         run: sh .github/scripts/sanitized-compiler.sh threads
       - name: Compare native programs under the sanitizers with the interpreter (runtime tests and 50 FCres programs)
         if: matrix.part == 'compare'
-        # l30_pool_wait_in_own_task: known difference in the message after the program error
-        run: python3 -X utf8 cres-compiler/compare_c.py --sanitize address,undefined --fr 50 --skip l30_pool_wait_in_own_task
+        run: python3 -X utf8 cres-compiler/compare_c.py --sanitize address,undefined --fr 50
       # The fuzzer checks as many seeds as fit into 25 minutes (--max-time); with the build cache
       # the runtime is compiled once per mode instead of twice per seed
       - name: Fuzz the collections (seeds from 0, native under the sanitizers against cresi)
@@ -282,6 +281,18 @@ jobs:
       - name: Build crescc under ThreadSanitizer and run it with CRES_JOBS=8
         if: matrix.part == 'tsan'
         run: sh .github/scripts/sanitized-compiler.sh build-tsan check-tsan
+      # M60: random programs with threads natively under ThreadSanitizer, with callbacks from C
+      # under AddressSanitizer (against cresi; the job builds no cresc)
+      - name: Random programs with threads, every seed natively under ThreadSanitizer (M60)
+        if: matrix.part == 'profiles'
+        env:
+          CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
+        run: python3 -X utf8 cres-compiler/fuzz_lang.py --profile threads --seeds 1000 --first 0 -j 4 --native 1 --sanitize thread --no-cresc --max-time 1080
+      - name: Random programs with callbacks from C, every seed natively under the sanitizers (M60)
+        if: matrix.part == 'profiles'
+        env:
+          CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
+        run: python3 -X utf8 cres-compiler/fuzz_lang.py --profile ffi --seeds 500 --first 0 -j 4 --native 1 --sanitize address,undefined --no-cresc --no-reduce --max-time 540
 
   fuzz:
     # M53: programs nobody wrote. Fixed seeds, so that a red run belongs to a commit; every part
@@ -292,7 +303,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [programs, mutants, mutants-asan, server, variants-cresi, variants-cresc, combos, checker-mutants, alias, faults, codegen-mutants]
+        part: [programs, mutants, mutants-asan, server, variants-cresi, variants-cresc, combos, checker-mutants, alias, faults, codegen-mutants, threads, world, ffi, debugger]
     env:
       FUZZ_SEED: ${{ inputs.fuzz_seed || '0' }}
     steps:
@@ -310,7 +321,7 @@ jobs:
         if: (matrix.part != 'checker-mutants' && matrix.part != 'faults' && matrix.part != 'codegen-mutants') || (github.event_name != 'push' && github.event_name != 'pull_request')
         run: sh cres-compiler/bootstrap/bootstrap.sh
       - name: Build cresc
-        if: matrix.part == 'programs' || matrix.part == 'mutants' || matrix.part == 'variants-cresc' || matrix.part == 'combos' || matrix.part == 'alias' || ((matrix.part == 'faults' || matrix.part == 'codegen-mutants') && github.event_name != 'push' && github.event_name != 'pull_request')
+        if: matrix.part == 'programs' || matrix.part == 'mutants' || matrix.part == 'variants-cresc' || matrix.part == 'combos' || matrix.part == 'alias' || matrix.part == 'threads' || matrix.part == 'world' || matrix.part == 'ffi' || ((matrix.part == 'faults' || matrix.part == 'codegen-mutants') && github.event_name != 'push' && github.event_name != 'pull_request')
         run: cargo build --locked --manifest-path cresc/Cargo.toml
       - name: Random programs over the whole language (cresc against cresi, every fifth seed natively under the sanitizers)
         if: matrix.part == 'programs'
@@ -381,10 +392,36 @@ jobs:
         env:
           CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
         run: python3 -X utf8 cres-compiler/fuzz_lang.py --profile alias --seeds 2000 --first "$FUZZ_SEED" -j 4 --native 1 --sanitize address,undefined --max-time 1200
+      # M60: programs with threads, with files and several packages, with callbacks from C, and
+      # random sessions of the debug adapter
+      - name: Random programs with threads (M60; cresc against cresi, every fifth seed natively)
+        if: matrix.part == 'threads'
+        env:
+          CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
+        run: python3 -X utf8 cres-compiler/fuzz_lang.py --profile threads --seeds 2000 --first "$FUZZ_SEED" -j 4 --native 5 --max-time 1200
+      - name: Random programs with files in their working directory (M60; output and file tree, every tenth seed natively)
+        if: matrix.part == 'world'
+        env:
+          CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
+        run: python3 -X utf8 cres-compiler/fuzz_lang.py --profile world --seeds 1000 --first "$FUZZ_SEED" -j 4 --native 10 --max-time 540
+      - name: Random projects of several packages (M60; verdicts and messages of cresc and crescc, every tenth seed natively)
+        if: matrix.part == 'world'
+        env:
+          CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
+        run: python3 -X utf8 cres-compiler/fuzz_lang.py --profile packages --seeds 1000 --first "$FUZZ_SEED" -j 4 --native 10 --max-time 540
+      - name: Random programs with callbacks from C (M60; cresc, cresi and native code, every third seed natively)
+        if: matrix.part == 'ffi'
+        env:
+          CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
+        run: python3 -X utf8 cres-compiler/fuzz_lang.py --profile ffi --seeds 1000 --first "$FUZZ_SEED" -j 4 --native 3 --no-reduce --max-time 1200
+      - name: Random sessions of the debug adapter (M60; output as without the debugger, stops after T-5.3, shown values)
+        if: matrix.part == 'debugger'
+        run: python3 .github/scripts/check.py dap-fuzz --sequences 1000 --seed "$FUZZ_SEED" --jobs 4 --max-time 1200
       - name: Catalogue of old faults of the code generation, a part per night (M58)
         if: matrix.part == 'faults' && github.event_name != 'push' && github.event_name != 'pull_request'
         # one or two faults a night, each with at most 20 minutes for its tools (goal 1 of M58)
-        run: python3 -X utf8 cres-compiler/faults.py --run --part "$(( FUZZ_SEED % 28 ))/28" --jobs 4 --seeds 200 --first "$FUZZ_SEED" --max-time 300 --budget 300 --fault-limit 1200 --report cres-compiler/build/faults/report.json
+        # M60: also the profiles threads and ffi (TSan for the faults that show: tsan)
+        run: python3 -X utf8 cres-compiler/faults.py --run --part "$(( FUZZ_SEED % 28 ))/28" --tools combos,access,alias,cmp,fuzz,threads,ffi --jobs 4 --seeds 200 --first "$FUZZ_SEED" --max-time 300 --budget 300 --fault-limit 1200 --report cres-compiler/build/faults/report.json
       - name: Mutants of the code generators, a part per night (M58)
         if: matrix.part == 'codegen-mutants' && github.event_name != 'push' && github.event_name != 'pull_request'
         # VmLower, CGen and PlaceRt (M59: the decisions of both in front; placert in cresi,

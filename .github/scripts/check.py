@@ -129,6 +129,20 @@ def check_forwarding(crescc):
     if both(["--interp"], ARGUMENTS, ["Ada"], b"")[1] != b"1\nAda\n":
         raise RuntimeError("crescc run --interp did not pass the arguments on")
 
+    # M60 (F1, profile ffi): function values that C holds are roots of the invariant check; before,
+    # a value captured by a stored callback had no own reference (I-1)
+    callbacks = CONFORMANCE / "ch15_c_interop/runtime"
+    for name in ("l19_callback_numbers", "l20_callback_text", "l21_callback_nested", "l22_callback_stored",
+                 "l23_callback_exception", "l24_callback_program_error"):
+        head = (callbacks / name / "cres.yaml").read_text(encoding="utf-8")
+        want = re.search(r"Exit-Code (\d+)", head)
+        for flags in (["--check-invariants"], ["--check-invariants", "--release"]):
+            r = subprocess.run([str(crescc), "run", "--interp", *flags, str(callbacks / name)], cwd=ROOT,
+                               capture_output=True, timeout=300)
+            err = r.stderr.decode("utf-8", "replace")
+            if "invariant checking" in err or (want and r.returncode != int(want.group(1))):
+                raise RuntimeError(f"crescc run --interp {flags} {name} returned {r.returncode}: {err[-400:]}")
+
     # crescc and cresi from different states of the interface
     code, out, err = run([cresi, "--forwarded-by-crescc=0", "run", ARGUMENTS])
     if code != 2 or out or "crescc and cresi do not match" not in err:
@@ -1049,6 +1063,7 @@ def check_lsp(crescc):
     check_lsp_interp(crescc)
     check_recovery(crescc)
     check_lsp_comfort(crescc)
+    check_lsp_m60(crescc)
 
 
 ERROR_LINE = re.compile(r"^Line \d+:\d+ .*$", re.M)
@@ -1869,6 +1884,119 @@ i32 main(string[] args) {
     return 0;
 }
 """
+
+
+M60_PARAMS = """class M {
+public:
+    static i64 apply(Func<i64, i64> g, i64 v) { return g(v); }
+    static i64 f(i64 a) {
+        Func<i64, i64> h = own (i64 y) => y * a + y;
+        return M::apply((i64 y) => y * a + y, a) + h(a);
+    }
+    static i64 chain(i64[] xs) {
+        return xs.seq().flatMap((i64 x) => [x, x + 1]).count();
+    }
+}
+
+i32 main(string[] args) {
+    print(M::f(args.length).toString());
+    print(M::chain([1, 2]).toString());
+    print(a. .b());
+    return 0;
+}
+"""
+
+
+def check_lsp_m60(crescc):
+    """The findings of lsp-fuzz in M60, one case each: parameters (also of lambdas and of lambdas
+    a chain embeds) are renamed at every use; no hidden name of a chain is a reference; the end of
+    semanticTokens/range is exclusive; formatting keeps `a. .b`; after a line inserted before
+    every member, definition and references answer the new places; renaming in a library that
+    another project uses is refused, from that project it reaches both."""
+    def stop(client):
+        client.request("shutdown", None)
+        client.notify("exit", None)
+        client.process.stdin.close()
+        client.process.wait(timeout=10 * TIME_SCALE)
+
+    def edits(answer):
+        if "error" in answer:
+            raise RuntimeError(f"rename refused: {answer['error']!r}")
+        return sorted((e["range"]["start"]["line"], e["range"]["start"]["character"], e["range"]["end"]["character"])
+                      for es in answer["result"]["changes"].values() for e in es)
+
+    with tempfile.TemporaryDirectory(prefix="cres-lsp60-") as tmp:
+        path = Path(tmp) / "m60.cres"
+        path.write_text(M60_PARAMS, encoding="utf-8", newline="")
+        client = LspClient(crescc)
+        caps = client.request("initialize", {"processId": None, "rootUri": file_uri(Path(tmp)), "capabilities": {}})["result"]["capabilities"]
+        legend = caps["semanticTokensProvider"]["legend"]
+        client.notify("initialized", {})
+        uri, _ = lsp_open(client, path, M60_PARAMS)
+        doc = {"textDocument": {"uri": uri}}
+        lines = M60_PARAMS.split("\n")
+
+        def at(line, word, nth=0):
+            found = [m.start() for m in re.finditer(r"\b" + re.escape(word) + r"\b", lines[line])]
+            return {"line": line, "character": found[nth]}
+
+        rename = lambda pos, new: client.request("textDocument/rename", dict(doc, position=pos, newName=new))
+        got = edits(rename(at(3, "a"), "zz"))
+        want = [(3, 21, 22), (4, 46, 47), (5, 39, 40), (5, 46, 47), (5, 53, 54)]
+        if got != want:
+            raise RuntimeError(f"rename of the parameter a: {got!r}, expected {want!r}")
+        if len(edits(rename(at(4, "y"), "zz"))) != 3 or len(edits(rename(at(5, "y"), "zz"))) != 3:
+            raise RuntimeError("rename of a lambda parameter does not reach its three places")
+        got = edits(rename(at(8, "x"), "zz"))
+        if len(got) != 3 or any(e - c != 1 for _, c, e in got):
+            raise RuntimeError(f"rename of the parameter x of a lambda in a chain: {got!r}")
+        refs = client.request("textDocument/references", dict(doc, position=at(8, "seq"), context={"includeDeclaration": True}))["result"]
+        if refs:
+            raise RuntimeError(f"references at seq of a chain name a hidden variable: {refs!r}")
+        full = decode_tokens(client.request("textDocument/semanticTokens/full", doc)["result"]["data"], legend)
+        part = decode_tokens(client.request("textDocument/semanticTokens/range", dict(doc, range={
+            "start": {"line": 4, "character": 0}, "end": {"line": 5, "character": 0}}))["result"]["data"], legend)
+        if part != [t for t in full if t[0] == 4]:
+            raise RuntimeError(f"semanticTokens/range 4:0-5:0 is no slice of line 4: {part!r}")
+        fmt = client.request("textDocument/formatting", dict(doc, options={"tabSize": 4, "insertSpaces": True}))
+        if "error" in fmt:
+            raise RuntimeError(f"formatting of `a. .b`: {fmt['error']!r}")
+        before = client.request("textDocument/definition", dict(doc, position=at(14, "chain")))["result"]
+        client.notify("textDocument/didChange", {"textDocument": {"uri": uri, "version": 2}, "contentChanges": [{"text": "// neu\n" + M60_PARAMS}]})
+        lines = ["// neu"] + lines
+        after = client.request("textDocument/definition", dict(doc, position=at(15, "chain")))["result"]
+        if not before or not after or after["range"]["start"]["line"] != before["range"]["start"]["line"] + 1:
+            raise RuntimeError(f"definition after a line inserted at the top: {after!r}, before {before!r}")
+        got = edits(rename(at(4, "a"), "zz"))
+        if got != [(l + 1, c, e) for l, c, e in want]:
+            raise RuntimeError(f"rename of the parameter a after a line inserted at the top: {got!r}")
+        stop(client)
+
+        # eine Bibliothek in einem Projekt, das sie benutzt
+        app = Path(tmp) / "app"
+        lib = app / "libs" / "util"
+        (app / "src").mkdir(parents=True)
+        (lib / "src" / "util").mkdir(parents=True)
+        (app / "cres.yaml").write_text("name: app\nversion: 0.1.0\ntype: executable\nmain: src/main.cres\nsources:\n  - src\n"
+                                       "dependencies:\n  - name: util\n    path: libs/util\n", encoding="utf-8")
+        (lib / "cres.yaml").write_text("name: util\nversion: 1.0.0\ntype: library\nsources:\n  - src\n", encoding="utf-8")
+        ltext = "package util;\n\nexport class Tool {\npublic:\n    static i64 twice(i64 n) { return n * 2; }\n}\n"
+        mtext = "using util.Tool;\n\ni32 main(string[] args) {\n    print(Tool::twice(3).toString());\n    return 0;\n}\n"
+        (lib / "src" / "util" / "Tool.cres").write_text(ltext, encoding="utf-8")
+        (app / "src" / "main.cres").write_text(mtext, encoding="utf-8")
+        client = LspClient(crescc)
+        client.request("initialize", {"processId": None, "rootUri": file_uri(app), "capabilities": {}})
+        client.notify("initialized", {})
+        muri, _ = lsp_open(client, app / "src" / "main.cres", mtext)
+        luri, _ = lsp_open(client, lib / "src" / "util" / "Tool.cres", ltext)
+        answer = client.request("textDocument/rename", {"textDocument": {"uri": luri}, "position": {"line": 4, "character": 16}, "newName": "double"})
+        if answer.get("error", {}).get("code") != -32803:
+            raise RuntimeError(f"rename inside a library that a project uses: {answer!r}")
+        answer = client.request("textDocument/rename", {"textDocument": {"uri": muri}, "position": {"line": 3, "character": 16}, "newName": "double"})
+        if len(edits(answer)) != 2 or len(answer["result"]["changes"]) != 2:
+            raise RuntimeError(f"rename from the project that uses the library: {answer!r}")
+        stop(client)
+    print("crescc lsp: the findings of lsp-fuzz (M60) passed")
 
 
 def decode_tokens(data, legend):
@@ -3401,15 +3529,6 @@ def check_sanitize(crescc):
             print("sanitize: LeakSanitizer reports a cycle of shared objects and nothing else")
 
 
-LSP_FUZZ_REQUESTS = [
-    ("textDocument/hover", {}),
-    ("textDocument/definition", {}),
-    ("textDocument/completion", {}),
-    ("textDocument/signatureHelp", {}),
-    ("textDocument/references", {"context": {"includeDeclaration": True}}),
-    ("textDocument/documentHighlight", {}),
-    ("textDocument/prepareRename", {}),
-]
 LSP_FUZZ_SNIPPETS = ["i32 neu = 1;", "print(neu.toString());", "string s = \"a\" + ;", "if (true) { }", "x.", "Map<string, i64> m = new Map<",
                      "return", "}", "{", "// Kommentar", "neu(", "var y = [1, 2", "$\"{neu", "for (i64 i = 0; i < 3; i++) {"]
 
@@ -3499,39 +3618,68 @@ def lsp_fuzz_edit(rng, text, original, mutate):
     return "delete line", ["\n".join(lines[:at] + lines[at + 1:])]
 
 
-def lsp_fuzz_sequence(worker, path, original, seed, steps, crescc, scratch, mutate, deep):
+class LspSeq:
+    """State of one sequence for the oracles (M60): both servers, the edited file, the texts of
+    the program (one file or all .cres files of a project) and the version of the edited file."""
+
+    def __init__(self, fast, full, path, texts, project, oracle_cli, runnable):
+        self.fast, self.full = fast, full
+        self.path = path
+        self.texts = texts
+        self.project = project
+        self.oracle_cli = oracle_cli
+        self.runnable = runnable
+        self.version = 1
+
+    def set_text(self, text):
+        self.version += 1
+        uri = file_uri(self.path)
+        for c in (self.fast, self.full):
+            c.notify("textDocument/didChange", {"textDocument": {"uri": uri, "version": self.version},
+                                                "contentChanges": [{"text": text}]})
+        self.texts[self.path] = text
+
+
+def lsp_fuzz_sequence(worker, path, original, seed, steps, crescc, scratch, mutate, deep, project=None,
+                      texts=None, runnable=False, stats=None):
     """Runs one sequence; returns the number of steps or raises LspFinding. deep: compare with
-    `crescc diagnose` whenever the text parses (cheap for a file that is a program of its own)."""
+    `crescc diagnose` whenever the text parses and check the answers against the oracles of
+    lsp_oracles.py that need the command line (a program of its own or a project). project: the
+    root of a project (texts: all its .cres files), else None (a single file)."""
     import random
+    import lsp_oracles
     rng = random.Random(seed)
     path.write_text(original, encoding="utf-8", newline="")
     fast, full = worker.servers()
     uri = file_uri(path)
     history = [original]
+    texts = dict(texts or {})
+    texts[path] = original
+    seq = LspSeq(fast, full, path, texts, project, deep, runnable)
+    oracles = lsp_oracles.Oracles(sys.modules[__name__], crescc, scratch, seq)
     try:
         first = None
         for c in (fast, full):
             opened = diag_set(lsp_open(c, path, original)[1])
             first = opened if first is None else first
         text = original
-        version = 1
+        # requests on the original text first: most edited texts no longer parse, and the oracles
+        # that need the command line take only texts without syntax errors
+        for _ in range(2):
+            try:
+                oracles.request(rng, text)
+            except LspFinding as exc:
+                raise LspFinding(f"before the first step: {exc}") from None
         for step in range(steps):
-            name, texts = lsp_fuzz_edit(rng, text, original, mutate)
+            name, step_texts = lsp_fuzz_edit(rng, text, original, mutate)
             if step == steps - 1:
-                name, texts = "reset", [original]
-            for t in texts[:-1]:
-                version += 1
-                for c in (fast, full):
-                    c.notify("textDocument/didChange", {"textDocument": {"uri": uri, "version": version},
-                                                        "contentChanges": [{"text": t}]})
-            text = texts[-1]
+                name, step_texts = "reset", [original]
+            for t in step_texts[:-1]:
+                seq.set_text(t)
+            text = step_texts[-1]
             history.append(text)
-            version += 1
-            got = []
-            for c in (fast, full):
-                c.notify("textDocument/didChange", {"textDocument": {"uri": uri, "version": version},
-                                                    "contentChanges": [{"text": text}]})
-                got.append(diag_set(c.current_diagnostics(uri)))
+            seq.set_text(text)
+            got = [diag_set(c.current_diagnostics(uri)) for c in (fast, full)]
             if got[0] != got[1]:
                 raise LspFinding(f"step {step} ({name}): incremental check differs from a full check:\n"
                                  f"  incremental: {got[0][:6]!r}\n  full:        {got[1][:6]!r}")
@@ -3542,7 +3690,11 @@ def lsp_fuzz_sequence(worker, path, original, seed, steps, crescc, scratch, muta
                 if code != 0:
                     raise LspFinding(f"step {step} ({name}): crescc ast ended with exit code {code}: {(out + err)[-600:]}")
                 if deep and not ERROR_LINE.search(out + err):
-                    code, out, err = run([str(crescc), "diagnose", str(STD), str(copy)])
+                    # the project of the edited file (a library or a package of a registry has a
+                    # cres.yaml of its own)
+                    prog = oracles.unit_copy(seq.texts) if project is not None else copy
+                    code, out, err = run([str(crescc), "diagnose", str(STD), str(prog)])
+                    rel = path.relative_to(oracles.own_project()).as_posix() if project is not None else path.name
                     # diagnose counts a column in code points, the server in UTF-16 units: a
                     # character outside the BMP before the place counts twice there
                     rows = text.split("\n")
@@ -3550,41 +3702,25 @@ def lsp_fuzz_sequence(worker, path, original, seed, steps, crescc, scratch, muta
                         return len(rows[line][:col].encode("utf-16-le")) // 2 if line < len(rows) else col
                     expected = sorted({(int(m[3]) - 1, units(int(m[3]) - 1, int(m[4])), m[5], m[6]) for m in
                                        (DIAGNOSTIC.match(line) for line in (out + err).splitlines())
-                                       if m and Path(m[2]).name == path.name})
+                                       if m and m[2].replace("\\", "/").endswith(rel)
+                                       and (project is not None or Path(m[2]).name == path.name)})
                     # M54: both report two reports of one error with the further rules united
                     if sorted(set(got[0])) != expected:
                         raise LspFinding(f"step {step} ({name}): diagnostics differ from crescc diagnose:\n"
                                          f"  lsp:      {got[0][:6]!r}\n  diagnose: {expected[:6]!r}")
-            if step % 5 == 4:
-                lines = text.split("\n")
-                number = rng.randrange(len(lines))
-                at = {"textDocument": {"uri": uri},
-                      "position": {"line": number, "character": rng.randrange(len(lines[number]) + 1)}}
-                method, extra = rng.choice(LSP_FUZZ_REQUESTS)
-                answer = fast.request(method, dict(at, **extra))
-                if "result" not in answer and answer.get("error", {}).get("code") not in (-32803, -32602):
-                    raise LspFinding(f"step {step} ({name}): {method} at {number + 1}:{at['position']['character']} "
-                                     f"failed: {answer!r}")
-                if method in ("textDocument/hover", "textDocument/definition"):
-                    other = full.request(method, dict(at, **extra))
-                    if other.get("result") != answer.get("result"):
-                        raise LspFinding(f"step {step} ({name}): {method} at {number + 1}:{at['position']['character']} "
-                                         f"differs from a full check:\n  incremental: {answer.get('result')!r}\n"
-                                         f"  full:        {other.get('result')!r}")
-                for whole in ("textDocument/documentSymbol", "textDocument/inlayHint", "textDocument/codeAction",
-                              "textDocument/rangeFormatting", "textDocument/semanticTokens/full"):
-                    if rng.random() < 0.25:
-                        rng_all = {"start": {"line": 0, "character": 0}, "end": {"line": len(lines), "character": 0}}
-                        params = {"textDocument": {"uri": uri}, "range": rng_all, "context": {"diagnostics": []},
-                                  "options": {"tabSize": 4, "insertSpaces": True}}
-                        answer = fast.request(whole, params)
-                        if "result" not in answer and answer.get("error", {}).get("code") not in (-32601, -32803, -32602):
-                            raise LspFinding(f"step {step} ({name}): {whole} failed: {answer!r}")
+            if step % 3 == 2 and step != steps - 1:
+                try:
+                    oracles.request(rng, text)
+                except LspFinding as exc:
+                    raise LspFinding(f"step {step} ({name}): {exc}") from None
         if got[0] != first:
             raise LspFinding("diagnostics after returning to the original text differ from those of the first check:\n"
                              f"  first: {first[:6]!r}\n  now:   {got[0][:6]!r}")
         for c in (fast, full):
             c.notify("textDocument/didClose", {"textDocument": {"uri": uri}})
+        if stats is not None:
+            for k, v in oracles.counts.items():
+                stats[k] = stats.get(k, 0) + v
         return steps
     except (RuntimeError, subprocess.TimeoutExpired, OSError) as exc:
         found = LspFinding(f"after {len(history) - 1} steps: {exc}")
@@ -3595,23 +3731,41 @@ def lsp_fuzz_sequence(worker, path, original, seed, steps, crescc, scratch, muta
         raise
 
 
-def check_lsp_fuzz(crescc, sequences=200, steps=20, seed=53, jobs=4, max_time=0.0, keep=None, only=None):
-    """Random edit sequences against the language server (M53): after every step the server
+def lsp_fuzz_projects():
+    """Projects for sequences over several files: every conformance test with cres.yaml."""
+    return sorted(p.parent for p in ROOT.glob("conformance/ch*/*/*/cres.yaml"))
+
+
+def check_lsp_fuzz(crescc, sequences=200, steps=20, seed=53, jobs=4, max_time=0.0, keep=None, only=None,
+                   projects=0.25):
+    """Random edit sequences against the language server (M53, M60): after every step the server
     answers, the incremental check gives the diagnostics of a full check (CRES_LSP_FULL=1) and,
-    where the text has no syntax error, those of `crescc diagnose`; every fifth step a random
-    request at a random place may be empty but must not fail. Four of five sequences edit a
-    program of its own (bench/, conformance tests in one file), one a file of cres-compiler.
-    A pair of servers takes many sequences one after the other; --only N runs sequence N alone
-    with a fresh pair (a finding that does not show again alone depends on the sequences before)."""
+    where the text has no syntax error, those of `crescc diagnose`; every third step a random
+    request (lsp_oracles.REQUESTS, all requests the server answers) at a random place, checked
+    against the oracles of lsp_oracles.py: incremental as full, rename and formatting keep the
+    meaning (diagnose, cresi, syntax tree, crescc fmt), navigation consistent, hierarchies and
+    workspace symbols as crescc defs, token ranges as slices. Of the sequences, the share
+    `projects` edits a file of a project with several files (conformance tests with cres.yaml,
+    and projects of cres-compiler/fuzz_packages.py if it exists); of the rest, four of five
+    edit a program of its own (bench/, conformance tests in one file), one a file of
+    cres-compiler. A pair of servers takes many single-file sequences one after the other; a
+    project gets a pair of its own. --only N runs sequence N alone with a fresh pair."""
     import random, threading, time
     sys.path.insert(0, str(COMPILER))
+    sys.path.insert(0, str(ROOT / "cres-grammar" / "tools"))
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
     import fuzz_mut
+    try:
+        import fuzz_packages
+    except ImportError:
+        fuzz_packages = None
     keep = Path(keep) if keep else COMPILER / "build" / "fuzz" / "lsp"
     started = time.monotonic()
     deadline = started + max_time if max_time > 0 else None
     small = sorted((ROOT / "bench").glob("*.cres")) + [
         p for kind in ("accepted", "rejected", "runtime") for p in sorted(ROOT.glob(f"conformance/ch*/{kind}/*.cres"))
         if p.stat().st_size < 20000]
+    project_dirs = lsp_fuzz_projects()
     with tempfile.TemporaryDirectory(prefix="cres-lspfuzz-") as tmp:
         tmp = Path(tmp)
         work = tmp / "cres-compiler"
@@ -3620,7 +3774,9 @@ def check_lsp_fuzz(crescc, sequences=200, steps=20, seed=53, jobs=4, max_time=0.
                if p.stat().st_size < 60000]
         lock = threading.Lock()
         findings = []
-        counts = {"sequences": 0, "steps": 0, "skipped": 0}
+        counts = {"sequences": 0, "steps": 0, "skipped": 0, "projects": 0}
+        queue = list(only) if only else list(range(sequences))
+        stats = {}
 
         def worker_run(k):
             scratch = tmp / f"scratch{k}"
@@ -3630,28 +3786,75 @@ def check_lsp_fuzz(crescc, sequences=200, steps=20, seed=53, jobs=4, max_time=0.
             small_worker = LspFuzzWorker(crescc, single)
             big_worker = LspFuzzWorker(crescc, work)
             try:
-                for n in (only[k::jobs] if only else range(k, sequences, jobs)):
+                while True:
+                    # the next sequence from a common queue: sequences on files of cres-compiler
+                    # take much longer than the others
+                    with lock:
+                        if not queue:
+                            break
+                        n = queue.pop(0)
                     if deadline is not None and time.monotonic() > deadline:
                         with lock:
                             counts["skipped"] += 1
                         continue
                     rng = random.Random(seed * 1000003 + n)
-                    deep = n % 5 != 4
-                    if deep:
-                        src = rng.choice(small)
-                        path = single / src.name
-                        original = src.read_bytes().decode("utf-8").replace("\r\n", "\n")
-                        worker = small_worker
+                    project = None
+                    texts = None
+                    runnable = False
+                    own_worker = None
+                    if rng.random() < projects:
+                        # a project: a copy with a pair of servers of its own
+                        proj = tmp / f"proj{k}"
+                        if proj.exists():
+                            shutil.rmtree(proj, ignore_errors=True)
+                        if fuzz_packages is not None and rng.random() < 0.5:
+                            files, _ = fuzz_packages.generate(rng.randrange(1 << 30))
+                            if not isinstance(files, dict):
+                                files = {"src/main.cres": files, "cres.yaml": "name: app\nversion: 0.1.0\ntype: executable\nmain: src/main.cres\nsources:\n  - src\n"}
+                            for rel, t in files.items():
+                                (proj / rel).parent.mkdir(parents=True, exist_ok=True)
+                                (proj / rel).write_text(t, encoding="utf-8", newline="")
+                            label = f"fuzz_packages project {n}"
+                            runnable = True
+                        else:
+                            src_dir = rng.choice(project_dirs)
+                            shutil.copytree(src_dir, proj)
+                            label = str(src_dir.relative_to(ROOT))
+                            runnable = src_dir.parent.name == "runtime" and "ch15" not in label and "registry" not in label
+                        cres = sorted(proj.rglob("*.cres"))
+                        if not cres:
+                            continue
+                        path = rng.choice(cres)
+                        texts = {p: p.read_bytes().decode("utf-8").replace("\r\n", "\n") for p in cres}
+                        original = texts[path]
+                        project = proj
+                        own_worker = LspFuzzWorker(crescc, proj)
+                        worker = own_worker
+                        deep = True
                     else:
-                        path = rng.choice(big)
-                        original = path.read_bytes().decode("utf-8").replace("\r\n", "\n")
-                        worker = big_worker
+                        deep = n % 5 != 4
+                        if deep:
+                            src = rng.choice(small)
+                            path = single / src.name
+                            original = src.read_bytes().decode("utf-8").replace("\r\n", "\n")
+                            worker = small_worker
+                            label = str(src.relative_to(ROOT))
+                            runnable = src.parent.name == "runtime"
+                        else:
+                            path = rng.choice(big)
+                            original = path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+                            worker = big_worker
+                            project = work
+                            label = str(path.relative_to(tmp))
                     try:
                         done = lsp_fuzz_sequence(worker, path, original, seed * 1000003 + n, steps, crescc,
-                                                 scratch, fuzz_mut.mutate, deep)
+                                                 scratch, fuzz_mut.mutate, deep, project=project,
+                                                 texts=texts, runnable=runnable, stats=stats)
                         with lock:
                             counts["sequences"] += 1
                             counts["steps"] += done
+                            if own_worker is not None:
+                                counts["projects"] += 1
                     except LspFinding as exc:
                         worker.drop()
                         d = keep / f"seq{n}"
@@ -3661,10 +3864,18 @@ def check_lsp_fuzz(crescc, sequences=200, steps=20, seed=53, jobs=4, max_time=0.
                         history = getattr(exc, "history", [original])
                         for i, t in enumerate(history[-3:]):
                             (d / f"text{len(history) - len(history[-3:]) + i}_{path.name}").write_text(t, encoding="utf-8", newline="")
-                        (d / "finding.txt").write_text(f"sequence {n} (seed {seed}) on {path.name}\n{exc}\n", encoding="utf-8")
+                        if project is not None and project is not work:
+                            shutil.copytree(project, d / "project", dirs_exist_ok=True)
+                        (d / "finding.txt").write_text(f"sequence {n} (seed {seed}) on {label}, file {path.name}\n{exc}\n",
+                                                       encoding="utf-8")
                         with lock:
                             counts["sequences"] += 1
-                            findings.append(f"sequence {n} on {path.name}: {exc}")
+                            if own_worker is not None:
+                                counts["projects"] += 1
+                            findings.append(f"sequence {n} on {label} ({path.name}): {exc}")
+                    finally:
+                        if own_worker is not None:
+                            own_worker.close()
             finally:
                 small_worker.close()
                 big_worker.close()
@@ -3672,11 +3883,14 @@ def check_lsp_fuzz(crescc, sequences=200, steps=20, seed=53, jobs=4, max_time=0.
         with ThreadPoolExecutor(max_workers=jobs) as pool:
             list(pool.map(worker_run, range(jobs)))
     rest = f", {counts['skipped']} not started (--max-time)" if counts["skipped"] else ""
-    summary = (f"crescc lsp-fuzz: {counts['sequences']} sequences of {steps} steps (seed {seed}){rest} in "
-               f"{time.monotonic() - started:.0f} s")
+    requests = sum(v for k, v in stats.items() if k.startswith("request "))
+    checked = ", ".join(f"{k} {v}" for k, v in sorted(stats.items()) if not k.startswith("request "))
+    summary = (f"crescc lsp-fuzz: {counts['sequences']} sequences of {steps} steps (seed {seed}), "
+               f"{counts['projects']} of them in projects{rest} in {time.monotonic() - started:.0f} s; "
+               f"{requests} requests ({len([k for k in stats if k.startswith('request ')])} kinds); oracles: {checked}")
     if findings:
         raise RuntimeError(summary + f": {len(findings)} findings, kept in {keep}\n  " + "\n  ".join(f[:1500] for f in findings[:20]))
-    print(summary + ": server alive, incremental as full, as diagnose where the text parses, requests answered")
+    print(summary + ": server alive, incremental as full, as diagnose where the text parses, answers as the oracles")
 
 
 def expect_any(command, exit_code, message):
@@ -3692,6 +3906,7 @@ if __name__ == "__main__":
         "registry-net": check_registry_net, "fmt": check_fmt, "lsp": check_lsp,
         "debug": check_debug, "dap": check_dap, "jobs": check_jobs, "cache": check_cache,
         "stack": check_stack, "sanitize": check_sanitize, "lsp-fuzz": check_lsp_fuzz,
+        "dap-fuzz": None,
     }
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("check", choices=checks)
@@ -3704,9 +3919,17 @@ if __name__ == "__main__":
     parser.add_argument("--max-time", type=float, default=0.0, help="lsp-fuzz: start no sequence after so many seconds")
     parser.add_argument("--keep", type=Path, default=None, help="lsp-fuzz: directory for the findings")
     parser.add_argument("--only", type=int, action="append", help="lsp-fuzz: run only this sequence (repeatable)")
+    parser.add_argument("--projects", type=float, default=0.25,
+                        help="lsp-fuzz: share of the sequences in projects with several files (M60)")
     options = parser.parse_args()
     if options.check == "lsp-fuzz":
         check_lsp_fuzz(options.compiler.resolve(), options.sequences, options.steps, options.seed, options.jobs,
-                       options.max_time, options.keep, options.only)
+                       options.max_time, options.keep, options.only, options.projects)
+    elif options.check == "dap-fuzz":
+        # M60: Fuzzer für den Debug-Adapter in eigenem Modul neben check.py
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import dap_fuzz
+        dap_fuzz.main(options.compiler.resolve(), options.sequences, options.seed, options.jobs,
+                      options.max_time, options.keep, options.only)
     else:
         checks[options.check](options.compiler.resolve())

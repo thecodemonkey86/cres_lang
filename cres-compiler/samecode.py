@@ -40,9 +40,9 @@ EXT = ".exe" if os.name == "nt" else ""
 STD = os.path.join(ROOT, "cresc", "std")
 
 
-def run(cmd, env=None, timeout=900):
+def run(cmd, env=None, timeout=900, cwd=None):
     try:
-        p = subprocess.run(cmd, capture_output=True, env=env, timeout=timeout, cwd=ROOT)
+        p = subprocess.run(cmd, capture_output=True, env=env, timeout=timeout, cwd=cwd or ROOT)
         return p.returncode, p.stdout.decode("utf-8", "replace"), p.stderr.decode("utf-8", "replace")
     except subprocess.TimeoutExpired:
         return -1, "", "TIMEOUT"
@@ -150,8 +150,14 @@ def task_bc(build, path, work, tag):
     env = dict(os.environ)
     env["CRES_VMDUMP"] = "1"
     env["CRES_BYTECODE_CACHE"] = "off"
-    # only the code: the output of a test that writes files depends on what runs beside it
-    code, out, err = run([build.cresi, "run", path], env=env, timeout=600)
+    # only the code: the output of a test that writes files depends on what runs beside it. The
+    # program runs in a fresh directory of its own (M60: before, tests of chapter 13 wrote their
+    # files into the root of the checkout)
+    fresh = tempfile.mkdtemp(prefix="samecode-bc-")
+    try:
+        code, out, err = run([build.cresi, "run", path], env=env, timeout=600, cwd=fresh)
+    finally:
+        shutil.rmtree(fresh, ignore_errors=True)
     return sorted_dump(err)
 
 

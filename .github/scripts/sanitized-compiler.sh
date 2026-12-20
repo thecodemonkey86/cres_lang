@@ -97,6 +97,12 @@ for cmd in "$@"; do
         cp "$root"/conformance/ch13_standard_library/runtime/l*_process*.cres \
            "$root"/conformance/ch13_standard_library/runtime/l*_net_*.cres \
            "$t/conformance/ch13_standard_library/runtime/"
+        # M60: auch die Tests aus Kapitel 15 mit Threads (Rückruf aus einem fremden Thread,
+        # optionale Bibliothek, die mehrere Threads zugleich laden)
+        mkdir -p "$t/conformance/ch15_c_interop/runtime"
+        cp -r "$root/conformance/ch15_c_interop/native" "$t/conformance/ch15_c_interop/native"
+        rm -rf "$t/conformance/ch15_c_interop/native/build"
+        cp -r "$root"/conformance/ch15_c_interop/runtime/l*thread* "$t/conformance/ch15_c_interop/runtime/"
         step env CRES_SANITIZE=thread "$build/crescc" test "$t"
         rm -rf "$t"
         ;;

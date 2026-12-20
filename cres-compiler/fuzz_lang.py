@@ -323,6 +323,18 @@ public:
             + " " + n.toString() + " " + w.toString();
     }
 }""",
+    # M60: Zwischenwerte aus Aufrufen (Katalog cgen-lock-weak-temp-leak, cgen-funcvalue-temp-leak)
+    "Tw": """class Tw {
+public:
+    string name;
+    constructor(string name) { this.name = name; }
+    static weak Tw find(shared Tw t) { return t; }
+    static own Func<i64, string> greet(string w) {
+        string s = w + " ";
+        return own (i64 n) => s + n.toString();
+    }
+    static own Func<i64, i64> add(i64 k) { return own (i64 n) => n * 3 + k; }
+}""",
     "Au": """class Au {
 public:
     static void wipe(shared Al j) {
@@ -2105,7 +2117,8 @@ class Gen(Blocks):
               "mixin", "abstract", "owner", "owner", "ref", "nullable", "tuple", "string", "place", "place", "element", "stages"]
     # M58: --profile alias gewichtet die Muster des Fehlerkatalogs
     ALIAS_BLOCKS = ["alias_string", "alias_string", "alias_string", "alias_target", "alias_target", "alias_target",
-                    "alias_life", "alias_life", "alias_arms", "alias_arms", "place", "element", "stages", "stages"]
+                    "alias_life", "alias_life", "alias_arms", "alias_arms", "place", "element", "stages", "stages",
+                    "alias_temps"]
 
     # M54: Zuweisungen an Orte mit Wirkung auf der rechten Seite und im Index. Jeder Schritt
     # deklariert seine Orte neu mit Werten in [0, 5]; jede Anweisung höchstens verdoppelt und
@@ -2580,6 +2593,24 @@ class Gen(Blocks):
                 out.append(f"{ind}Ba {b} = {e};")
                 out.append(f"{ind}print(\"{tag} \" + {b}.seen.toString() + \" \" + {v}.toString() + \" \" + {sv} + \" \" + {a}.show());")
         out.append(f"{ind}print(\"{tag} \" + {k}.show());")
+        return out
+
+    def blk_alias_temps(self, env, ind):
+        """M60: Werte aus Aufrufen, die gleich weiter benutzt werden: lock() auf einem weak aus
+        einem Aufruf und ein Funktionswert aus einem Aufruf, der gleich aufgerufen wird (f()(x))."""
+        self.need("Tw")
+        t, tag = self.fresh("tw"), self.fresh("tt")
+        out = [f"{ind}shared Tw {t} = new Tw(\"{tag}\");"]
+        for _ in range(self.rng.randint(1, 3)):
+            n = self.rng.randint(0, 9)
+            if self.chance(0.5):
+                self.mark("alias weak lock from call")
+                x = self.fresh("tx")
+                out += [f"{ind}shared Tw? {x} = Tw::find({t}).lock();",
+                        f"{ind}print(\"{tag} \" + ({x} != null ? {x}.name : \"null\"));"]
+            else:
+                self.mark("alias function value from call")
+                out.append(f"{ind}print(\"{tag} \" + Tw::greet(\"h{n}\")({n}) + \" \" + Tw::add({n})({n + 1}).toString());")
         return out
 
     def statement(self, env, ind, depth):
@@ -3162,11 +3193,30 @@ def splice(text, seed):
 PROFILE = "default"
 
 
+# M60: Profile in eigenen Modulen. generate(seed) eines Moduls liefert (Programm, Bausteine);
+# das Programm ist ein Text (eine Datei main.cres) oder ein dict {relativer Pfad: Text} eines
+# Projekts mit cres.yaml (Pakete, C-Quellen). WORLD_PROFILES laufen je Lauf in einem eigenen leeren
+# Arbeitsverzeichnis, dessen Dateibaum am Ende zur verglichenen Ausgabe gehört.
+PROFILE_MODULES = {"threads": "fuzz_threads", "world": "fuzz_world", "packages": "fuzz_packages",
+                   "ffi": "fuzz_ffi"}
+PROFILES = ("default", "alias") + tuple(PROFILE_MODULES)
+WORLD_PROFILES = ("world",)
+
+
+def profile_module(name):
+    import importlib
+    return importlib.import_module(PROFILE_MODULES[name])
+
+
 def generate(seed, with_splice=True, profile=None):
-    """(program text, building blocks used) for a seed. Every fourth seed also carries the
+    """(program, building blocks used) for a seed. Every fourth seed also carries the
     declarations of a conformance test (splice); with_splice=False gives the program without.
-    profile (default: PROFILE, set by --profile) is "default" or "alias"."""
-    g = Gen(seed, profile=profile or PROFILE)
+    profile (default: PROFILE, set by --profile) is "default", "alias" or one of PROFILE_MODULES
+    (then the program may be a dict of files, see above)."""
+    prof = profile or PROFILE
+    if prof in PROFILE_MODULES:
+        return profile_module(prof).generate(seed)
+    g = Gen(seed, profile=prof)
     text = g.program()
     if with_splice and seed % SPLICE_EVERY == SPLICE_EVERY - 1:
         text, name = splice(text, seed)
@@ -3192,6 +3242,7 @@ class Runner:
         self.exe = str(exe)
         self.cresc = str(cresc) if cresc else None
         self.variants = False
+        self.world = False
         self.sanitize = sanitize
         self.native_every = native_every
         self.tools = fm.Tools(exe, cresc, None, False, False)
@@ -3232,6 +3283,19 @@ class Runner:
             v.append(("sanitize", {"CRES_SANITIZE": self.sanitize}))
         return v
 
+    def run_world(self, args, work, name, extra=None, timeout=RUN_TIMEOUT):
+        """M60: ein Lauf in einem eigenen leeren Verzeichnis; der Dateibaum danach (Pfade, Größen
+        und bis zu 200 Byte Inhalt je Datei) wird an die Ausgabe angehängt."""
+        if not self.world:
+            return self.run(args, work, extra, timeout)
+        cwd = Path(work) / ("w_" + name)
+        shutil.rmtree(cwd, ignore_errors=True)
+        cwd.mkdir()
+        r = self.run(args, cwd, extra, timeout)
+        if r[0] == "timeout":
+            return r
+        return (r[0], r[1] + tree_text(cwd), r[2])
+
     def outcomes(self, src, work, native, only=None):
         res = {}
         for mode in ("debug", "release"):
@@ -3241,15 +3305,15 @@ class Runner:
                 return only is None or (name, mode) in only
 
             if want("interp"):
-                res[("interp", mode)] = self.run([self.exe, "run", "--interp", *rel, str(src)], work)
+                res[("interp", mode)] = self.run_world([self.exe, "run", "--interp", *rel, str(src)], work, "interp" + mode)
             # a second run of the same implementation shows output that depends on something
             # undetermined; it also checks the invariants of the runtime (cresi in debug mode,
             # cresc in release mode)
             if want("again") and mode == "debug":
-                res[("again", mode)] = self.run([self.exe, "run", "--interp", "--check-invariants", str(src)], work)
+                res[("again", mode)] = self.run_world([self.exe, "run", "--interp", "--check-invariants", str(src)], work, "again")
             if self.cresc and want("cresc"):
                 inv = ["--check-invariants"] if mode == "release" else []
-                res[("cresc", mode)] = self.run([self.cresc, "run", *rel, *inv, str(src)], work)
+                res[("cresc", mode)] = self.run_world([self.cresc, "run", *rel, *inv, str(src)], work, "cresc" + mode)
             if not native:
                 continue
             for name, extra in self.native_variants():
@@ -3263,7 +3327,7 @@ class Runner:
                 elif built[0] != 0:
                     res[(name, mode)] = ("build failed", "", (built[1] + built[2]).strip()[:3000])
                 else:
-                    res[(name, mode)] = self.run([str(exe)], work, extra)
+                    res[(name, mode)] = self.run_world([str(exe)], work, name + mode, extra)
         return res
 
 
@@ -3348,17 +3412,52 @@ def variant_differences(runner, text, src, work):
     return found
 
 
+def tree_text(root):
+    """Der Dateibaum unter root als Text (M60, Profil world): je Eintrag Pfad, Größe und der
+    Anfang des Inhalts; Verzeichnisse mit /."""
+    lines = ["--- files ---"]
+    for p in sorted(Path(root).rglob("*")):
+        rel = p.relative_to(root).as_posix()
+        if p.is_dir():
+            lines.append(rel + "/")
+        else:
+            data = p.read_bytes()
+            lines.append(f"{rel} {len(data)} {data[:200]!r}")
+    return "\n".join(lines) + "\n"
+
+
+def write_program(program, work):
+    """Legt ein Programm (Text oder dict von Dateien) in work ab und liefert den Pfad, den die
+    Werkzeuge bekommen: main.cres oder das Verzeichnis des Projekts."""
+    if isinstance(program, str):
+        src = Path(work) / "main.cres"
+        src.write_text(program, encoding="utf-8", newline="")
+        return src
+    src = Path(work) / "proj"
+    for rel, text in program.items():
+        target = src / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8", newline="")
+    return src
+
+
+def program_text(program):
+    """Ein Programm als ein Text (für --show und zum Ablegen eines Befunds)."""
+    if isinstance(program, str):
+        return program
+    return "".join(f"// ===== {rel}\n{text}" + ("" if text.endswith("\n") else "\n") for rel, text in sorted(program.items()))
+
+
 def examine(runner, text, native):
-    """(findings, accepted, rules) for a program text."""
+    """(findings, accepted, rules) for a program (text or dict of files)."""
     work = tempfile.mkdtemp(prefix="fuzz-lang-")
     try:
-        src = Path(work) / "main.cres"
-        src.write_text(text, encoding="utf-8", newline="")
+        src = write_program(text, work)
         found, accepted, rules = runner.diagnose(src, work)
         if found or not accepted:
             return found, accepted, rules
         found = differences(runner.outcomes(src, work, native))
-        if runner.variants and not found:
+        if runner.variants and not found and isinstance(text, str):
             found = variant_differences(runner, text, src, work)
         return found, True, []
     finally:
@@ -3384,11 +3483,11 @@ def main():
 
     global PROFILE
     PROFILE = opt("--profile", "default")
-    if PROFILE not in ("default", "alias"):
+    if PROFILE not in PROFILES:
         tool_error(f"unknown profile {PROFILE}")
     show = opt("--show", None)
     if show is not None:
-        sys.stdout.write(generate(int(show))[0])
+        sys.stdout.write(program_text(generate(int(show))[0]))
         return 0
     seeds = int(opt("--seeds", "100"))
     first = int(opt("--first", "0"))
@@ -3412,6 +3511,7 @@ def main():
         tool_error(f"{exe.with_name('cresi' + exe.suffix)} was not found: the programs run in cresi next to crescc.")
     runner = Runner(exe, cresc if use_cresc else None, sanitize, native_every)
     runner.variants = with_variants
+    runner.world = PROFILE in WORLD_PROFILES
     started = time.monotonic()
     deadline = started + max_time if max_time > 0 else None
 
@@ -3427,6 +3527,12 @@ def main():
             again = examine(runner, text, native)[0]
             if not any(fm.key_of(f) == key for f in again):
                 found = [fm.finding("unstable", key, found[0].detail)]
+            elif not isinstance(text, str):
+                # M60: Projekte aus mehreren Dateien werden nicht verkleinert, nur abgelegt
+                keep.mkdir(parents=True, exist_ok=True)
+                (keep / f"seed{seed}.cres").write_text(program_text(text), encoding="utf-8", newline="")
+                (keep / f"seed{seed}.txt").write_text(
+                    "\n".join(fm.key_of(f) + "\n" + f.detail for f in found) + "\n", encoding="utf-8")
             else:
                 def still(candidate):
                     return any(fm.key_of(f) == key for f in examine(runner, candidate, native)[0])

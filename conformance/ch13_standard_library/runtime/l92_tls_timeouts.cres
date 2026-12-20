@@ -23,10 +23,12 @@ public:
 
 class Slow {
 public:
+    // M60: antwortet erst nach der zweiten Zeile, nicht nach einer Pause; unter Last lag der Client
+    // sonst mitunter länger als die Pause zwischen dem Senden und dem Lesen mit Zeitgrenze
     static i64 answer(own TlsListener l) {
         TcpStream s = l.accept();
         string? line = s.readLine();
-        Thread::sleep(Duration::ofMillis(200));
+        string? go = s.readLine();
         discard s.writeLine("hello");
         return 0;
     }
@@ -51,6 +53,7 @@ i32 main(string[] args) {
     }
     discard s.writeLine("ping");
     print("line " + (s.readLineWithin(Duration::ofMillis(20)) ?? "null") + " " + s.atEnd().toString());
+    discard s.writeLine("go");
     print(s.readLineWithin(Duration::ofSeconds(30)) ?? "null");
     discard server.join();
     // die Gegenseite hat geschlossen: Ende
