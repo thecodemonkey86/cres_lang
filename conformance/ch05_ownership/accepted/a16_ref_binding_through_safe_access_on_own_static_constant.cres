@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 5 – muss übersetzt werden.
+// Regel: R-5.17, R-6.16
+// Aussage: R-5.17/i, R-5.17/j
+// Eine lesende Bindung über ?. an einer statischen Konstante braucht keine Leihe, auch wenn die
+// Konstante der eigenen Klasse ohne Klasse geschrieben ist (D im Rumpf, in einer statischen
+// Methode und in einer Methode des Objekts).
+// Gefunden von mutate_checker.py (M59): Ein Mutant, der D wie K::D allein als statisches Feld
+// nachschlagen wollte, fand dort keines und lehnte die Bindung ab.
+class XI {
+public:
+    i64 v;
+    constructor(i64 v) { this.v = v; }
+}
+
+class K {
+public:
+    static const XI? D = null;
+    static i64 m() {
+        ref i64? s = D?.v;
+        ref i64? t = K::D?.v;
+        return s ?? 0;
+    }
+    i64 n() {
+        ref i64? s = D?.v;
+        return s ?? 1;
+    }
+    constructor() { }
+}
+
+i32 main(string[] args) {
+    i64 k = K::m() + new K().n();
+    return 0;
+}

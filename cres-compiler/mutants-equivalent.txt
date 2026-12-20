@@ -34,13 +34,33 @@
 #    (shared steht nur vor einem Klassentyp; `shared T[]` ist ein Vektor von shared T). shared kann
 #    dort nur unter einem as liegen, und das as ist dann der oberste Schritt (D). Die Suche ab dem
 #    letzten as findet deshalb nie shared, und ob sie an einem Bereich endet, ändert nichts. Der
-#    Fall unter dem as ist n315.
+#    Fall unter dem as ist n315. In crescc probt pathInto ein as nie (k != "as"), und darunter
+#    liegen in diesem Zweig von writablePath nur Elemente (noField): Auch eine Suche über das letzte
+#    as hinaus findet dort kein shared. cresc prüft in writable_path den Gegenstand unter dem as
+#    mit; dort töten n315 und n316 den Mutanten.
 # J: Zahl der Proben unter dem ersten shared-Treffer (pathInto, M59). Der Abstieg geht nur durch
 #    Klammern, Felder, Elemente, Bereiche und as und hält an einem Aufruf an; eine Kette a.f().g()
 #    liegt deshalb ganz in jedem geprobten Gegenstand oder in keinem. Eine weitere Probe trägt
 #    dieselben Aufrufe mit demselben Ergebnis erneut in refCalls ein (der äußerste einer Kette
 #    zuletzt), Fluss, Leihen und lastFacts stellt endProbe wieder her, und sharedAbove bleibt
 #    gesetzt.
+# K: ?. oder as unter einem Bereich (indirect, M59). Ein Bereich braucht einen Vektor, eine Sicht
+#    oder einen Text, der nicht nullbar ist; alles über ?. oder as ist nullbar, auch nach einer
+#    Verengung von x?.v. Ein solcher Pfad hat in derselben Zeile schon R-6.2 an derselben Stelle;
+#    der Mutant ändert höchstens, ob R-5.17 danach noch gemeldet wird.
+# L: indexStep mit as (M59). indexStep fragt nur ein Tupelziel, und nur, um danach place() zu
+#    nehmen; ein Pfad mit as oder Bereich ist kein Ort (place() ist null). Ob ein Index unter dem as
+#    mitzählt, ändert nichts.
+# M: Suche in readBase (M59). Endet sie am obersten Schritt, war der Anfang ein Ort (hit 1) oder
+#    eine statische Konstante (hit 2), und die Antwort ist ja, ohne viaShared; ein Bereich als
+#    oberster Schritt kommt nicht an (indirect zählt erst über dem letzten Bereich). Zählen Indizes
+#    einer statischen Konstante nicht mit, geht die Suche bis zum ersten Index oder zur Konstante
+#    selbst und findet dort hit 2 oder hit 3 mit einem statischen Feld (nur ein Feld lässt sich
+#    indizieren): wieder ja. Die zusätzlichen Proben gelten Teilen des schon geprüften
+#    Initialisierers (wie J); lastTarget hat recordCall da schon genommen.
+# N: Merkmal ?. an einem Bereich oder as (path_of, M59). safe fragen nur safe_step (ab dem Schritt
+#    hinter dem letzten Bereich oder as) und indirect (ab dem Schritt hinter dem letzten Bereich;
+#    as zählt dort ohnehin); der Bereich oder das as selbst liegt nie in diesen Abschnitten.
 
 cresc:consume:+18:if-negate:0  # C
 cresc:consume:+4:logic:0  # F (b)
@@ -55,6 +75,14 @@ cresc:writable_path:+20:return-flip:0  # A
 cresc:writable_path:+28:bool-flip:1  # I
 cresc:writable_path:+30:return-flip:0  # I
 cresc:writable_path:+38:bool-flip:0  # A
+cresc:index_step:+1:bool-flip:0  # L
+cresc:index_step:+1:bool-flip:1  # L: ein Bereich macht den Pfad ebenso zu keinem Ort
+cresc:indirect:+1:bool-flip:0  # K
+cresc:safe_step:+1:bool-flip:1  # K: ?. unter einem Bereich
+cresc:path_of:+13:bool-flip:0  # N
+cresc:path_of:+14:bool-flip:0  # N
+cresc:static_element:+2:bool-flip:0  # C: R-8.18 an derselben Stelle mit demselben Text kommt sonst aus writable_path (Wurzel Static)
+cresc:static_element:+2:relop:0  # C: ebenso für K::C allein; take und replace prüfen danach weiter (R-5.7)
 
 crescc:consume:+25:if-negate:0  # C
 crescc:consume:+4:logic:0  # F (b)
@@ -82,6 +110,13 @@ crescc:writablePath:+18:return-flip:0  # A
 crescc:writablePath:+27:return-flip:0  # A
 crescc:writablePath:+43:return-flip:0  # A
 crescc:pathInto:+17:relop:0  # J
+crescc:indirect:+1:bool-flip:0  # K
+crescc:indexStep:+1:bool-flip:0  # L
+crescc:readBase:+14:bool-flip:0  # M
+crescc:readBase:+30:bool-flip:0  # M
+crescc:readBase:+32:relop:1  # M
+crescc:writablePath:+33:bool-flip:0  # I
+crescc:topFrom:+1:relop:0  # I: ein as als erster Schritt; pathInto probt es nicht, und die anderen Abfragen fragen Schritte hinter ihm
 
 # ---- M58: Mutanten von VmLower (mutate_codegen.py --impl vmlower) ----
 # Jeder Eintrag ist mit seiner Binärdatei gegen die Laufzeittests der Kapitel 4 bis 10 und 12 im
@@ -109,8 +144,26 @@ crescc:pathInto:+17:relop:0  # J
 # V8: baseAgain mit store = true: Die Basis eines Elementziels wird nicht weggegeben (consumes ist
 #     falsch) und hat keine Umwandlung (storeOf ist ihr eigener Typ); im zweiten Durchgang liest sie
 #     ohnehin startValue.
+# V9: Zusätzliches Halten (keepRoot, M59). In einem Lambda sagt der Mutant auch für lokale oder
+#     gefangene Variablen (oder die Variable mit Index 0) "der Halter kann wechseln"; der Verweis
+#     wird dann zusätzlich gezählt gehalten (PROMOTE) und mit der Sperre freigegeben, obwohl die
+#     Variable ihn ohnehin hält. Für this ist der Text des Knotens leer, also weder Variable noch
+#     Umgebung; dort antwortet der Mutant wie das Original.
+# V10: Feld von this in einem Lambda (keepRoot, M59). Ein normales Lambda läuft nur während des
+#     Aufrufs, an den es übergeben wird (R-10.7), ein own-Lambda fängt this nicht (R-10.10). Ist der
+#     Empfänger dieses Aufrufs shared, ist er gesperrt, und ein anderer Weg zum Objekt scheitert an
+#     der Sperre (geprobt: BorrowError beim Ersetzen des Felds); sonst gibt es keinen anderen Weg,
+#     und auf dem eigenen schließt die Prüfung das Ändern aus. Der Halter unter einem Feld wechselt
+#     also nicht; den unter this behält der Mutant.
 vmlower:baseAgain:+2:bool-flip:0  # V8
 vmlower:callsBack:+5:return-flip:0  # V2
+vmlower:keepRoot:+1:relop:0  # V9
+vmlower:keepRoot:+1:relop:1  # V9
+vmlower:keepRoot:+1:logic:0  # V9: auch außerhalb eines Lambdas; dort ist this gesperrt
+vmlower:keepRoot:+1:logic:1  # V9
+vmlower:keepRoot:+1:logic:2  # V10
+vmlower:noteRangeRoot:+2:relop:0  # V5
+vmlower:noteRangeRoot:+2:relop:1  # V6
 placert:updates:+1:if-negate:0  # V1: jedes Blatt (Name, Literal) zählt als "ändert", also jeder Ausdruck
 placert:updates:+1:relop:0  # V1: jeder Knoten außer x++ zählt als "ändert"
 placert:updates:+1:relop:1  # V1: jeder Knoten außer x-- zählt als "ändert"
@@ -118,6 +171,15 @@ placert:updates:+1:relop:2  # V1: jeder Knoten außer einer Zuweisung zählt als
 placert:updates:+4:logic:0  # V1: mit args (VmLower) jeder Knoten, ohne args (CGen) jedes mut-Argument
 placert:updates:+8:return-flip:0  # V1
 placert:updates:+15:return-flip:0  # V1
+placert:quietOp:+1:logic:2  # V1: < und <= zählen als "kann scheitern"
+placert:quietOp:+1:logic:5  # V1
+placert:quietOp:+1:logic:8  # V1
+placert:quietOp:+5:logic:0  # V1: !intOp && wraps ist nie wahr, wo !intOp || wraps falsch ist
+placert:mayFail:+10:logic:1  # V1: ! und ~ zählen als "kann scheitern"
+placert:hasPathRef:+2:logic:0  # V1: "ja" bei jedem Knoten; pathRefs findet danach nur echte Verweise
+placert:keepRef:+4:logic:0  # V9: jeder Verweis unter einer Variablen oder this wird zusätzlich gehalten
+placert-cgen:changeLevel:+5:relop:0  # V1: fast jeder Knoten zählt als Aufruf (Stufe 1 statt 0)
+placert-cgen:usesLambda:+9:return-flip:0  # V1: "Lambda" bei jedem Wert; fixedPlace sagt dann nie "fest", und CGen bestimmt das Ziel nach der rechten Seite neu
 vmlower:hold:+1:relop:0  # V6
 vmlower:keptReg:+1:release-order:0  # V7
 placert:mayFail:+21:return-flip:0  # V1

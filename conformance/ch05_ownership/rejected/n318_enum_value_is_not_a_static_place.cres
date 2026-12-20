@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.17
+// Aussage: R-5.17/e
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Enum-Wert ist kein Ort, auch nicht in der Schreibweise einer statischen Konstante K::C; R-5.17/j gilt nur für statische Felder).
+// Gefunden von mutate_checker.py (M59): Ein Mutant, der K::C ohne Schritte ungeprüft für ein statisches Feld hielt, nahm die Bindung an.
+enum Color {
+    Red,
+    Green,
+}
+
+class K {
+public:
+    static const i64 N = 3;
+}
+
+i32 main(string[] args) {
+    ref i64 n = K::N;
+    ref Color c = Color::Red; // FEHLER
+    return 0;
+}

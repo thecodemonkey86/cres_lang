@@ -1,0 +1,42 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-10.7
+// Aussage: R-8.4/l
+// Erwartet: Ausgabe "5\n6\n5\n7"; Exit-Code 0
+// Belegt ein Lambda auf der rechten Seite das Feld oder die Variable neu, unter dem das Ziel liegt,
+// geht der Wert in das Objekt, das danach dort steht, beim Feld mit und ohne this; das ersetzte
+// Objekt behält seinen Wert (nach dem zweiten Austausch ist das die 5 aus der ersten Zuweisung).
+// Gefunden von mutate_codegen.py (M59): Ein Mutant von usesLambda (PlaceRt) übersah das Lambda,
+// und CGen bestimmte das Ziel unter der Variablen vor der rechten Seite.
+class X {
+public:
+    i64 v = 0;
+    constructor() { }
+}
+
+class U {
+public:
+    static i64 call(Func<i64> g) { return g(); }
+}
+
+class H {
+public:
+    X f = new X();
+    X old = new X();
+    constructor() { }
+    void run() mut {
+        f.v = U::call(() => { old = replace(mut f, new X()); return 5; });
+        print(f.v.toString());
+        this.f.v = U::call(() => { old = replace(mut f, new X()); return 6; });
+        print(f.v.toString());
+        print(old.v.toString());
+    }
+}
+
+i32 main(string[] args) {
+    H h = new H();
+    h.run();
+    X x = new X();
+    x.v = U::call(() => { x = new X(); return 7; });
+    print(x.v.toString());
+    return 0;
+}

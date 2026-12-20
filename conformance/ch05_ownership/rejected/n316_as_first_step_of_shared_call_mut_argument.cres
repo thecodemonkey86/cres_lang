@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.9, R-8.19
+// Aussage: R-8.19/q, R-8.19/u
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Ergebnis von as ist ein Zwischenwert, auch wenn der Ausdruck darunter den Typ shared T hat und das as der erste Schritt des Pfads ist; R-8.19 zählt shared erst ab dem letzten as).
+// Vertreter für ein as als ersten Schritt eines Pfads (M59, zu n315): Ein Mutant von cresc, der die Suche nach shared vor dem as beginnt, nimmt auch dieses Argument an.
+class XA {
+public:
+    constructor() { }
+}
+
+class XI : XA {
+public:
+    i64 v;
+    constructor(i64 v) { this.v = v; }
+    void bump() mut { v += 100; }
+}
+
+class U {
+public:
+    static void take(mut shared XI? x) { }
+    static shared XA one(shared XA a) {
+        return a;
+    }
+}
+
+i32 main(string[] args) {
+    shared XA a = new XI(1);
+    (U::one(a) as XI)?.bump();
+    U::take(mut (U::one(a) as XI)); // FEHLER
+    return 0;
+}

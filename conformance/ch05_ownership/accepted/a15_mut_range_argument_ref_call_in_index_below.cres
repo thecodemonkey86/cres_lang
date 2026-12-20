@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 5 – muss übersetzt werden.
+// Regel: R-5.9, R-5.24, R-8.19
+// Aussage: R-5.9/c
+// Ein Bereich als mut-Argument löst die lesende Leihe des Bereichs ab, nicht eine andere Leihe des
+// Arguments: Ruft ein Index unter dem Bereich eine Methode mit Ergebnis ref T auf, ist deren
+// Empfänger schon vorher geliehen, und der Ort unter dem Bereich wird danach verändernd geliehen.
+// Gefunden von mutate_checker.py (M59): Ein Mutant, der die erste lesende Leihe des Arguments
+// entfernte, ließ die Leihe des Bereichs stehen und lehnte den Aufruf ab.
+class W {
+public:
+    i64[] xs = [0, 1];
+    constructor() { }
+    ref i64 first() { return xs[0]; }
+}
+
+class U {
+public:
+    static void put(mut Slice<i64> s) {
+        s[0] = 5;
+    }
+}
+
+i32 main(string[] args) {
+    i64[][] vs = [[1, 2, 3], [4, 5, 6]];
+    W w = new W();
+    U::put(mut vs[w.first()][0..2]);
+    U::put(mut vs[w.first() + 1][w.first()..2]);
+    return 0;
+}

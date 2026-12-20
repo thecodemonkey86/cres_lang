@@ -403,7 +403,7 @@ def main():
                 results[m["id"]] = r
                 with open(result_file, "w", encoding="utf-8") as f:
                     json.dump(results, f, indent=1, ensure_ascii=False)
-                print(f"[{len(results)}/{len(ms)}] {m['id']}: {r['status']}" + (f" ({r.get('by')})" if r.get("by") else "")
+                print(f"[{sum(1 for x in ms if x['id'] in results)}/{len(ms)}] {m['id']}: {r['status']}" + (f" ({r.get('by')})" if r.get("by") else "")
                       + f" {r['secs']} s", flush=True)
 
     with concurrent.futures.ThreadPoolExecutor(len(workers)) as ex:
