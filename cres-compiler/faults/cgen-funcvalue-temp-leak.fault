@@ -2,7 +2,7 @@ id: cgen-funcvalue-temp-leak
 runtime: native
 fix: c6f6873
 found: sanitizer (LSan)
-tests: 
+tests: ch10_lambdas/runtime/l07_call_function_value_from_call
 shows: lsan
 cause: The function value of f()(x) was evaluated and never released.
 

@@ -1,0 +1,51 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.14, R-12.9
+// Erwartet: Ausgabe "a 1\nb 2\nfrei b\nfrei a"; Exit-Code 0
+// M60: lock() auf einem weak-Verweis, den ein Aufruf liefert. Katalog cgen-lock-weak-temp-leak: der
+// Verweis aus dem Aufruf wurde nicht freigegeben; der Block des Objekts blieb liegen (LeakSanitizer).
+class Item {
+public:
+    string name;
+    i64 n;
+    constructor(string name, i64 n) {
+        this.name = name;
+        this.n = n;
+    }
+    destructor() {
+        print("frei " + this.name);
+    }
+}
+
+class Holder<T> {
+public:
+    weak T? target;
+    constructor() {
+        this.target = null;
+    }
+    weak T? get() {
+        return this.target;
+    }
+}
+
+class Look {
+public:
+    static weak Item find(shared Item it) {
+        return it;
+    }
+}
+
+i32 main(string[] args) {
+    shared Item a = new Item("a", 1);
+    shared Item b = new Item("b", 2);
+    Holder<Item> h = new Holder<Item>();
+    h.target = b;
+    for (i64 i = 0; i < 3; i++) {
+        shared Item? x = Look::find(a).lock();
+        shared Item? y = h.get()?.lock();
+        if (i == 0 && x != null && y != null) {
+            print(x.name + " " + x.n.toString());
+            print(y.name + " " + y.n.toString());
+        }
+    }
+    return 0;
+}

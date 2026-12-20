@@ -1,0 +1,36 @@
+using cres.sync.ThreadPool;
+using cres.sync.Task;
+
+extern("crestest") class Present {
+public:
+    static i32 tl_add_i32(i32 a, i32 b);
+}
+
+class Use {
+public:
+    static i64 add(i64 n) {
+        i64 total = 0;
+        for (i64 i = 0; i < n; i++) {
+            i64 x = Present::tl_add_i32(2, 3);
+            total += x;
+        }
+        return total;
+    }
+}
+
+i32 main(string[] args) {
+    ThreadPool pool = ThreadPool::open(4);
+    Task<i64>[] tasks = [];
+    for (i64 k = 0; k < 4; k++) {
+        tasks.push(pool.submit(own () => Use::add(100)));
+    }
+    string line = "";
+    for (i64 i = 0; i < tasks.length; i++) {
+        if (i > 0) {
+            line += " ";
+        }
+        line += tasks[i].join().toString();
+    }
+    print(line);
+    return 0;
+}

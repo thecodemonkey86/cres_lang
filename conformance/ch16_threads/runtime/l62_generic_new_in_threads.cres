@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.24, R-7.26
+// Erwartet: Ausgabe "2000 2000 2000 2000"; Exit-Code 0
+// M60: Mehrere Aufgaben führen dasselbe new einer generischen Klasse zugleich aus. Katalog
+// cgen-static-typeargs-race: lagen die Typargumente in einem static-Feld der Funktion, schrieben
+// die Threads es zugleich (ThreadSanitizer).
+using cres.sync.ThreadPool;
+using cres.sync.Task;
+
+class Cell<T> {
+public:
+    T value;
+    constructor(own T value) {
+        this.value = value;
+    }
+}
+
+class Make {
+public:
+    static i64 many(i64 n) {
+        i64 total = 0;
+        for (i64 i = 0; i < n; i++) {
+            Cell<string> c = new Cell<string>("x");
+            Cell<Cell<string>> d = new Cell<Cell<string>>(c);
+            total += d.value.value.length;
+        }
+        return total;
+    }
+}
+
+i32 main(string[] args) {
+    ThreadPool pool = ThreadPool::open(4);
+    Task<i64>[] tasks = [];
+    for (i64 k = 0; k < 4; k++) {
+        tasks.push(pool.submit(own () => Make::many(2000)));
+    }
+    string line = "";
+    for (i64 i = 0; i < tasks.length; i++) {
+        if (i > 0) {
+            line += " ";
+        }
+        line += tasks[i].join().toString();
+    }
+    print(line);
+    return 0;
+}

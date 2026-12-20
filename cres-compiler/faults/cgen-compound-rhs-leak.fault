@@ -2,7 +2,7 @@ id: cgen-compound-rhs-leak
 runtime: native
 fix: c6f6873
 found: sanitizer (LSan)
-tests: 
+tests: ch08_statements/runtime/l123_compound_assign_owned_rhs
 shows: lsan
 cause: In x op= e an owned right-hand value was never registered as a temporary and leaked.
 

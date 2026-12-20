@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.6
+// Erwartet: Ausgabe "started"; Exit-Code 2; Fehlerausgabe enthält "IndexError"
+// M60: Eine Schleife ohne Aufrufe hat nur den Übergang zum nächsten Durchlauf als Abbruchstelle;
+// ein Programmfehler in einem anderen Thread bricht sie dort ab. Katalog cgen-cancel-check-race:
+// prüft das Ende des Rumpfs den Abbruch ohne atomares Lesen, meldet ThreadSanitizer ein Datenrennen.
+using cres.sync.Thread;
+
+i32 main(string[] args) {
+    print("started");
+    Thread t = Thread::spawn(own () => {
+        i32[] a = [1];
+        i32 i = 5;
+        print(a[i].toString());
+    });
+    i64 n = 0;
+    while (n >= 0) {
+        n = n + 1;
+    }
+    print("not cancelled");
+    return 0;
+}

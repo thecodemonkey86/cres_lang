@@ -1,0 +1,18 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.22, R-16.23
+# Erwartet: Ausgabe "500 500 500 500"; Exit-Code 0
+# M60: Den ersten Aufruf einer optionalen Bibliothek machen mehrere Threads zugleich; sie wird einmal
+# geladen. Katalog cgen-extlib-state-race: liest die Hülle den Zustand ohne Acquire, meldet
+# ThreadSanitizer ein Datenrennen mit dem Laden.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build
+nativeLibraries:
+  - name: crestest
+    optional: true

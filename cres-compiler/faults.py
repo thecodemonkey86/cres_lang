@@ -31,7 +31,7 @@ longer be put back, the entry stays as a record and does not count).
     python -X utf8 cres-compiler/faults.py --run [--only REGEX] [--part K/N] [--tools LIST] [--seeds N]
                                            [--first S] [--all] [--report FILE] [--max-time SECONDS]
                                            [--budget SECONDS] [--fault-limit SECONDS] [--parallel N]
-                                           [--resume]
+                                           [--resume] [--no-cresc]
         put each fault back and ask the tools, cheapest first, without the tests of its fix;
         the first tool that finds it ends the run for this fault (--all: every tool)
 
@@ -42,6 +42,11 @@ alias profile found most faults of CGen in less time than compare_c.py under the
   alias    fuzz_lang.py --profile alias, N/4 seeds, natively every seed under the sanitizer
   cmp      compare_c.py over all runtime tests and 50 FCres programs; native under the sanitizer
   fuzz     fuzz_lang.py, N seeds (default 400), natively every fifth under the sanitizer
+  threads  M60: fuzz_lang.py --profile threads, N/2 seeds, natively every second under the
+           sanitizer (ThreadSanitizer for a fault that shows: tsan)
+  ffi      M60: fuzz_lang.py --profile ffi, N/4 seeds, natively every seed under the sanitizer
+The profiles threads and ffi are not in the default list; name them with --tools (the nightly run
+does).
 Only exit code 1 of a tool is a finding (the tools end with 0 without one and with 2 on an error of
 their own). A tool stopped at its time limit (2 * --max-time + 1200 s, at most what --fault-limit
 leaves for the fault) has no finding; any other exit code or a Python traceback is a tool error. A
@@ -53,8 +58,8 @@ ends a run after so many seconds, the faults left are reported as `not reached`.
 runs the tools of N faults at the same time (the builds stay one at a time); the report is written
 after every fault, and --resume keeps the faults it already decides.
 
-Needs build/crescc and build/cresi of today's state, cresc/target/debug/cresc, and under Windows
-the MSVC environment. Faults that only a sanitizer missing on this platform shows (TSan and LSan
+Needs build/crescc and build/cresi of today's state, cresc/target/debug/cresc (not for cmp on a
+native fault: it compares native code with cresi), and under Windows the MSVC environment. Faults that only a sanitizer missing on this platform shows (TSan and LSan
 under Windows) are reported as `skipped`. Work files go to cres-compiler/build/faults/.
 Exit code 0 if every counted fault was found (--run) or is really back (--check).
 """
@@ -79,8 +84,8 @@ FAULTS = os.path.join(HERE, "faults")
 WORK = os.path.join(HERE, "build", "faults")
 COPY = os.path.join(WORK, "src", "cres-compiler")
 TOOLS = ["combos", "access", "alias", "cmp", "fuzz"]
-# known differences of today's state (as in the CI)
-SKIP_ALWAYS = ["l30_pool_wait_in_own_task"]
+# known differences of today's state (as in the CI); since M60 none
+SKIP_ALWAYS = []
 
 
 def parse(path):
@@ -223,10 +228,10 @@ def judge(code, out):
     return code == 1 and not crashed, crashed
 
 
-def prerequisites(tools):
+def prerequisites(tools, no_cresc=False):
     """what the tools need and is missing (Review M58-001: a missing program is no finding)"""
     need = [os.path.join(HERE, "build", "crescc" + EXE), os.path.join(HERE, "build", "cresi" + EXE)]
-    if set(tools) & {"combos", "access", "cmp", "fuzz", "alias"}:
+    if set(tools) & ({"combos", "access"} if no_cresc else {"combos", "access", "fuzz", "alias", "threads", "ffi"}):
         need.append(os.path.join(ROOT, "cresc", "target", "debug", "cresc" + EXE))
     return [p for p in need if not os.path.isfile(p)]
 
@@ -305,15 +310,16 @@ def tool_cmd(f, d, tool, args):
         if native:
             return py + [os.path.join(HERE, "compare_c.py"), "--exe", exe, "--sanitize", san, "-j", jobs, "--fr", "50"] + skips, env
         return py + [os.path.join(HERE, "compare_c.py"), "--interp", "--exe", exe, "-j", jobs, "--fr", "50"] + skips, env
-    if tool in ("fuzz", "alias"):
-        extra = ["--native", "1" if tool == "alias" else "5", "--sanitize", san] if native else ["--native", "0"]
+    if tool in ("fuzz", "alias", "threads", "ffi"):
+        every = {"fuzz": "5", "alias": "1", "threads": "2", "ffi": "1"}[tool]
+        extra = ["--native", every, "--sanitize", san] if native else ["--native", "0"]
         seeds = args.seeds
-        if tool == "alias":
-            extra += ["--profile", "alias"]
-            if native:
-                seeds = max(1, seeds // 4)
+        if tool != "fuzz":
+            extra += ["--profile", tool]
+            if native or tool == "ffi":
+                seeds = max(1, seeds // (2 if tool == "threads" else 4))
         return py + [os.path.join(HERE, "fuzz_lang.py"), "--exe", exe, "--seeds", str(seeds), "--first", str(args.first), "-j", jobs,
-                     "--no-reduce", "--max-time", str(args.max_time), "--keep", os.path.join(d, "keep_" + tool)] + extra, env
+                     "--no-reduce", "--max-time", str(args.max_time), "--keep", os.path.join(d, "keep_" + tool)] + extra + (["--no-cresc"] if args.no_cresc else []), env
     raise SystemExit("unknown tool " + tool)
 
 
@@ -334,6 +340,8 @@ def main():
     ap.add_argument("--fault-limit", type=int, default=0, help="seconds for the tools of one fault; then it counts as not found")
     ap.add_argument("--parallel", type=int, default=1, help="faults whose tools run at the same time (builds stay one at a time)")
     ap.add_argument("--resume", action="store_true", help="keep the faults already decided in --report")
+    ap.add_argument("--no-cresc", action="store_true",
+                    help="M60: the fuzz tools without cresc (native against cresi only), where cresc cannot be built")
     ap.add_argument("--report")
     args = ap.parse_args()
     faults = catalogue(args.only)
@@ -349,7 +357,7 @@ def main():
         ap.print_help()
         return 2
     if args.run:
-        missing = prerequisites(args.tools.split(","))
+        missing = prerequisites(args.tools.split(","), args.no_cresc)
         if missing:
             print("faults.py: missing " + ", ".join(missing), file=sys.stderr)
             return 2

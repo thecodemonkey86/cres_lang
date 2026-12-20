@@ -2,7 +2,7 @@ id: cgen-static-typeargs-race
 runtime: native
 fix: c6f6873
 found: sanitizer (TSan)
-tests: 
+tests: ch16_threads/runtime/l62_generic_new_in_threads
 shows: tsan
 cause: new of a generic class wrote its type arguments into a function-level static array; threads raced on it.
 

@@ -2,7 +2,7 @@ id: cgen-cancel-check-race
 runtime: native
 fix: e5ea408
 found: sanitizer (TSan)
-tests: 
+tests: ch16_threads/runtime/l61_cancel_at_loop_end
 shows: tsan
 cause: The cancellation check at the end of a loop body read rt_cancel without an atomic load.
 note: Under MSVC RT_LD32 is a plain access since 5a4bb87; only gcc or clang under TSan can show it.

@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-12.9
+// Erwartet: Ausgabe "abab\nxcdcd\nye0e1"; Exit-Code 0
+// M60: Zusammengesetzte Zuweisung an ein Feld und ein Element mit einem eigenen Wert rechts
+// (s += a + b). Katalog cgen-compound-rhs-leak: der Wert rechts wurde nicht als Zwischenwert
+// freigegeben (LeakSanitizer).
+class Text {
+public:
+    string s;
+    constructor() {
+        this.s = "";
+    }
+}
+
+i32 main(string[] args) {
+    string a = "a";
+    string b = "b";
+    Text t = new Text();
+    string[] v = ["x", "y"];
+    string c = "c";
+    string d = "d";
+    for (i64 i = 0; i < 2; i++) {
+        t.s += a + b;
+        v[0] += c + d;
+        v[1] += "e" + i.toString();
+    }
+    print(t.s);
+    print(v[0]);
+    print(v[1]);
+    return 0;
+}

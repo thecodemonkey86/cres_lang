@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 10 – Laufzeit.
+// Regel: R-10.4, R-12.9
+// Erwartet: Ausgabe "hallo 1\nhallo 2\nhallo 3\n12"; Exit-Code 0
+// M60: Ein Funktionswert aus einem Aufruf wird gleich aufgerufen (f()(x)). Katalog
+// cgen-funcvalue-temp-leak: der Funktionswert mit seiner Erfassung wurde nicht freigegeben
+// (LeakSanitizer).
+class Make {
+public:
+    static own Func<i64, string> greeter(string word) {
+        string w = word + " ";
+        return own (i64 n) => w + n.toString();
+    }
+    static own Func<i64, i64> adder(i64 k) {
+        return own (i64 n) => n + k;
+    }
+}
+
+i32 main(string[] args) {
+    i64 sum = 0;
+    for (i64 i = 1; i <= 3; i++) {
+        print(Make::greeter("hallo")(i));
+        sum += Make::adder(i)(i);
+    }
+    print(sum.toString());
+    return 0;
+}
