@@ -581,6 +581,12 @@ Entschieden am 17.12.2026; die Fragen F-1 bis F-13 stehen mit ihren Fällen im A
 
 - [E] F-16 (entschieden am 20.12.2026): Eine lesende `ref`-Bindung eines Orts, der an einem Zwischenwert beginnt und auf dessen Pfad ein Wert vom Typ `shared T` liegt (ein Ergebnis vom Typ `shared T`, ein `shared`-Feld oder -Element), ist mit und ohne `?.` oder `as` erlaubt: `ref i64 w = s.both().id;` wie `ref Item? x = s.both()?.item;`. Die Laufzeit hält den letzten `shared`-Verweis bis zum Blockende und sperrt das Objekt dahinter wie unter einer `shared`-Variablen (R-5.17/g); das tat sie in beiden Fällen schon. `ref mut` bindet dort weiter nicht (R-5.24/m, Test `n131`). Kapitel 5 (Kalkül), R-5.24/m und R-5.17/k angepasst; beide Prüfer und das Modell `fr-model/places`; Tests `l115`, `l116`.
 
+## 24i. Fragen an die Spezifikation aus M61
+
+- [E] F-17 (entschieden am 20.12.2026): Der Destruktor von `BufferedWriter` und `TextWriter` schreibt die Bytes im Puffer an den inneren Strom aus. Scheitert das, gehen sie ohne Ausnahme verloren, wie bei `fclose` und wie beim Schreiben auf eine geschlossene Verbindung (V-13.61); eine Ausnahme aus dem Destruktor beendete das Programm (V-11). Wer Fehler sehen will, ruft vorher `flush()`, das wirft. Während der Abwicklung nach einer Ausnahme gilt dasselbe.
+- [E] F-18 (entschieden am 20.12.2026): `writeBytes` aus `ByteWriter` wirft, wenn nicht alles geschrieben werden kann: im Netz eine `NetException` (auch auf eine geschlossene oder abgebrochene Verbindung und nach `shutdownWrite`), an einen Prozess, der seine Standardeingabe geschlossen oder geendet hat, eine `IOException`. Generischer Code über `ByteWriter` sieht so jeden Fehler. `write`, `writeText` und `writeLine` behalten ihr Verhalten und liefern `false` (V-13.61 gilt nur für sie).
+- [E] F-19 (entschieden am 20.12.2026): Die Übertragbarkeit nach R-16.7 ist der größte Fixpunkt der Regeln. Ein Mixin-Typ ist übertragbar, solange keine importierende Klasse aus einem anderen Grund nicht übertragbar ist (ein Feld mit `shared` oder `weak` oder eines nicht übertragbaren Typs, in ihr, einer Basis- oder Unterklasse); ein Feld vom Typ des Mixins selbst, auch über andere Klassen und Mixins im Kreis, macht ihn nicht unübertragbar. Beide Prüfer berechnen das gleich; Test in `ch16_threads`.
+
 ## 25. Festlegungen aus Kapitel 1, 11, 12 und 14
 
 Entschieden am 21.11.2026; Einzelheiten in „Cres Einleitung“, „Cres Pakete und Projekte“, „Cres Ausführungsmodell“ und „Cres Konformitätstests“.

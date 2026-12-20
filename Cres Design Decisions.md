@@ -581,6 +581,12 @@ Decided on 17.12.2026; the questions F-1 to F-13 stand with their cases in the s
 
 - [E] F-16 (decided on 20.12.2026): a reading `ref` binding of a place that starts at a temporary value and has a value of type `shared T` on its path (a result of type `shared T`, a `shared` field or element) is allowed with and without `?.` or `as`: `ref i64 w = s.both().id;` like `ref Item? x = s.both()?.item;`. The runtime holds the last `shared` reference until the end of the block and locks the object behind it as below a `shared` variable (R-5.17/g); it already did so in both cases. `ref mut` still does not bind there (R-5.24/m, test `n131`). Chapter 5 (calculus), R-5.24/m and R-5.17/k amended; both checkers and the model `fr-model/places`; tests `l115`, `l116`.
 
+## 24i. Questions on the specification from M61
+
+- [E] F-17 (decided on 20.12.2026): the destructor of `BufferedWriter` and `TextWriter` writes the bytes in its buffer out to the inner stream. If that fails, they are lost without an exception, as with `fclose` and as when writing to a closed connection (V-13.61); an exception from the destructor would end the program (V-11). Whoever wants to see errors calls `flush()` first, which throws. The same holds during unwinding after an exception.
+- [E] F-18 (decided on 20.12.2026): `writeBytes` from `ByteWriter` throws if not everything can be written: a `NetException` on the network (also to a closed or aborted connection and after `shutdownWrite`), an `IOException` to a process that has closed its standard input or ended. Generic code over `ByteWriter` thus sees every error. `write`, `writeText` and `writeLine` keep their behaviour and return `false` (V-13.61 applies only to them).
+- [E] F-19 (decided on 20.12.2026): transferability under R-16.7 is the greatest fixpoint of the rules. A mixin type is transferable as long as no importing class is non-transferable for another reason (a field with `shared` or `weak` or of a non-transferable type, in it, a base class or a subclass); a field of the mixin's own type, also in a cycle through other classes and mixins, does not make it non-transferable. Both checkers compute this the same way; test in `ch16_threads`.
+
 ## 25. Determinations from Chapters 1, 11, 12 and 14
 
 Decide on 21/11/2026; details in “Cres Introduction”, “Cres Packages and Projects”, “Cres Execution Model” and “Cres Conformance Tests”.

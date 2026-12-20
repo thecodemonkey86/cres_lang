@@ -157,6 +157,7 @@ Der Interpreter führt diese Anweisungen direkt aus. In einem **Prüfmodus** kon
 | M58 | Codeerzeugung absichern (geplant am 18.12.2026): ein Katalog alter Fehler von `CGen` und `VmLower` als wieder einsetzbare Patches und Maßstab, ein Prüfmodus für Zugriffe in `cresi` nach Art von Miri (`--check-access`: Gift für freigegebene Objekte, Generationen, Sperren nach jedem Aufruf), Mutanten von `CGen` und `VmLower` für die Entscheidungen, die Halten, Zählen, Sperren oder neues Bestimmen weglassen, und ein Generator mit den Mustern, die bisher nur Menschen fanden (`--profile alias`, `where`, neun Stufen der Ketten) | jeder Fehler des Katalogs von einem Werkzeug gefunden, ohne die Tests seiner Behebung; `cresi --check-access` meldet jeden `VmLower`-Fehler des Katalogs mit Stelle, alle Laufzeittests ohne Befund; Mutationsrate von `CGen` und `VmLower` je mindestens 90 %; 10.000 Seeds ohne Befund; erzeugter Code und Tempo unverändert außer durch Befunde; jede Ursache mit Konformitätstest behoben; CI grün |
 | M59 | Orte als eigene Form (geplant am 19.12.2026, umgesetzt am 20.12.2026): ein Zugriffspfad aus Wurzel und Schritten (Feld, Element, Tupelelement, Bereich, `?.`, `as`, Auswahl), einmal im Prüfer bestimmt, aus dem Schreibrecht, Leihe und Sperre folgen, in `crescc` und `cresc`; Wirkungen von Ausdrücken und die Entscheidungen über festes Ziel, Sperre auf dem Pfad, Reihenfolge und Halten einer Sicht je einmal in `front` für `CGen` und `VmLower`; das Referenzmodell und `combos.py` mit den fehlenden Schritten; Mutanten und Katalog auf dem neuen Stand; die Sprache ändert sich nur durch entschiedene Fragen | keine Funktion außerhalb des Pfads läuft den Syntaxbaum hinab, um Schreibrecht, Leihe, Sperre, Halten oder ein festes Ziel zu entscheiden; Urteile und Meldungen, C-Code und Bytecode wie vorher, außer durch Befunde; `combos.py` mit `?.`, `as`, Element, Bereich, Auswahl und `shared` auf dem Pfad ohne Abweichung, und es findet am Stand 722105e die drei Programme aus de721dc ohne Hinweis; jeder Ortsfehler des Katalogs weiter gefunden, die doppelten als ein Patch; Mutationsrate der neuen und umgestellten Funktionen mindestens 90 %; Quelltext nicht größer, `diagnose` und `c --release` höchstens 2 % langsamer, Startpunkt höchstens 1 % größer; F-16 entschieden; CI grün |
 | M60 | Absicherung, Stufe 3 (geplant am 20.12.2026, umgesetzt am 21.12.2026): Profile `threads`, `world`, `packages` und `ffi` des Generators (Threads, Kanäle, Pools und Sperren deterministisch nach Bauart; Dateien in einem eigenen Verzeichnis; Projekte aus mehreren Paketen; C-Quellen mit Rückrufen), verglichen zwischen `cresc`, `cresi` und nativ, nativ unter ThreadSanitizer, AddressSanitizer und UndefinedBehaviorSanitizer; `lsp-fuzz` mit allen Anfragen, mehreren Dateien und Orakeln außerhalb des Servers; `dap-fuzz` für den Debug-Adapter; der ganze Katalog alter Fehler unter allen Sanitizern; Tests in eigenen Arbeitsverzeichnissen, `l30` und Zeitgrenzen unter Last; F-16 umgesetzt | alle 40 Einträge des Katalogs von einem Werkzeug gefunden, jeder mit Test; 5.000 Programme `threads` ohne Unterschied, 1.000 davon unter ThreadSanitizer ohne Befund; je 2.000 Programme `world` und `packages` und 1.000 `ffi` ohne Unterschied, `cgen-callback-double-free` gefunden; 2.000 Folgen gegen den Sprachserver und 1.000 Sitzungen gegen den Debug-Adapter ohne Befund; kein Test hinterlässt Dateien, `l30` ohne Abweichung; jede Ursache mit Konformitätstest behoben; F-16 umgesetzt; CI grün, bei jedem Push höchstens 10 Minuten länger |
+| M61 | Byteströme (entworfen am 20.12.2026): Mixins `ByteReader` (`readInto`), `ByteWriter` (`writeBytes`, `flush`) und `Seekable` in `cres.io`; `FileReader` und `FileWriter` als offene Dateien, `BytesReader` und `BytesWriter` im Speicher, `BufferedReader`, `BufferedWriter`, `TextReader::of` und `TextWriter::of` über jedem Strom; TCP, TLS, Prozesse (mit Bytepuffer), Konsole und `SaveFile` erfüllen die Mixins ohne geänderte Signatur; F-17 bis F-19 entschieden (§24i) | 14 Klassen erfüllen die Mixins in beiden Prüfern; eine Funktion über `ByteReader`/`ByteWriter` läuft über alle in drei Laufzeiten gleich; 10 MB Zufallsbytes byte-genau durch Prozess, TCP, TLS und Datei, 4 GB mit höchstens 16 MB Speicher; Kopie über `copyTo` höchstens das 1,2-Fache von `File::copyFile`, Aufruf über den Mixin-Typ höchstens das 1,1-Fache; keine vorhandene Signatur geändert, Tempo unverändert; F-17 bis F-19 umgesetzt; CI grün |
 
 Der Releasemodus entsteht aus dem C-Codegenerator (entschieden am 24.11.2026); seit M8 prüft `crescc test` die Konformität auch für ihn (R-14.7). Ein JIT für den Debugmodus ist zurückgestellt.
 
@@ -5142,3 +5143,121 @@ Offen:
 - `dap-fuzz` nur mit dem Profil `default`; `pause`, `stopOnEntry` und die Zeile nach einem Schritt werden nicht geprüft.
 - Probe (a) nur 20 statt 50 Läufe und nicht unter Last.
 - Der Lauf in der CI steht aus.
+
+### M61. Byteströme: Mixins `ByteReader`, `ByteWriter` und `Seekable` in `cres.io`, Dateien als offene Ströme, Ströme im Speicher, gepufferte Ströme mit Text darüber, und alle vorhandenen Enden (TCP, TLS, Prozesse, Konsole, `SaveFile`) mit derselben Schnittstelle
+
+**M61 entworfen (20.12.2026).** Der Nutzer hat am 20.12.2026 F-17 bis F-19 wie vorgeschlagen entschieden (Entwurfsentscheidungen §24i). Java hat `InputStream`/`OutputStream`, Qt hat `QIODevice`, Rust hat `Read`/`Write`, Go `io.Reader`/`io.Writer`. Allen gemeinsam ist eine kleine Schnittstelle („lies höchstens n Bytes“, „schreib diese Bytes“), gegen die man Kopieren, Puffern, Zeilen, Prüfsummen und Protokolle einmal schreibt und mit jeder Quelle benutzt. Cres hat diese Schnittstelle nicht. Was heute gilt (Stand 8a0e1f6):
+
+- **Jede Quelle und jedes Ziel ist eine eigene Klasse ohne gemeinsamen Typ.** `cres.io` hat `File`, `TextReader`, `SaveFile` und die statische Klasse `Console`, `cres.net` `TcpStream`, `TcpReader` und `TcpWriter`, `cres.tls` liefert selbst einen `TcpStream`, `cres.process` `ProcessReader` und `ProcessWriter`. Keine Basisklasse, kein Mixin. Ein `copy(quelle, ziel)`, ein Zähler oder eine Prüfsumme über einen beliebigen Strom lässt sich nicht schreiben; generischer Code bräuchte eine Fassung je Klasse.
+- **Die Member sind uneinheitlich.** TCP liest Bytes (`read(i64 max) → byte[]`) und schreibt `write(Slice<byte>) → bool` ohne `mut`; `SaveFile` schreibt `writeBytes(Slice<byte>) mut` und wirft; `ProcessWriter` schreibt nur Text (`write(string) → bool`); `ProcessReader` liest nur Text (`readChunk()` liefert intern einen `string`, ungültiges UTF-8 wird U+FFFD); `TextReader` kann nur `readLine()`; `Console::read(count)` liefert Text.
+- **Dateien sind keine offenen Ströme.** `File` hält nur den Pfad im ersten Fach (`Natives.cres`, Kommentar oben; `cres_rt.c`, `cres.io.File.readAllText`); `readAllText` und `readAllBytes` öffnen die Datei bei jedem Aufruf neu und lesen sie ganz. Stückweises Lesen, Lesen ab einer Stelle und stückweises Schreiben außer über `SaveFile` und `appendText` gibt es nicht; eine Datei von mehreren GB passt nicht durch.
+- **Binärdaten aus Prozessen gehen verloren.** Ein Kindprozess, der Bytes ausgibt (ein Bild, ein Archiv), kommt beim Aufrufer als Text mit U+FFFD an.
+- **Die Sprache hat alles, was die Schnittstelle braucht.** Ein Mixin ist ein Typ (R-7.22, R-4.22), der Aufruf geht an die Fassung der tatsächlichen Klasse; `own`-Objekte gehen ohne Kopie in einen Mixin-Typ über (R-4.22); `mut Slice<byte>` leiht einen Puffer veränderbar (R-4.31); generischer Code kann `R : ByteReader` verlangen (R-7.23) und wird nativ je Typargument erzeugt (R-7.26). Die Klassen der Enden lassen sich nicht ableiten (R-13.70, R-13.62); eine abstrakte Basisklasse scheidet damit aus, ein Mixin nicht.
+- **Was ein Mixin-Typ für Threads bedeutet, ist geregelt, aber für diesen Fall ungeprüft.** Ein Mixin-Typ ist übertragbar, wenn jede Klasse im Programm, die ihn importiert, übertragbar ist (R-16.7). Eine Klasse, die selbst ein `own ByteReader` hält (ein Puffer um einen anderen Strom), hängt damit von sich selbst ab.
+
+Der Kern von M61 sind **fünf Teile**:
+
+1. **Die Schnittstelle.** `cres.io` erhält drei Mixins, Cres-Quelltext bis auf nichts:
+
+   ```
+   export mixin ByteReader {
+       // Wartet, bis mindestens ein Byte da ist oder der Strom endet, und legt höchstens
+       // buf.length() Bytes an den Anfang von buf. Liefert ihre Zahl; 0 nur am Ende
+       // (oder bei leerem buf). Fehler: IOException (im Netz NetException).
+       nodiscard i64 readInto(mut Slice<byte> buf) mut;
+
+       nodiscard byte? readByte() mut { … }               // null am Ende
+       nodiscard byte[] readBytes(i64 max) mut { … }      // höchstens max, leer am Ende
+       i64 readFully(mut Slice<byte> buf) mut { … }       // bis buf voll oder Ende
+       nodiscard byte[] readToEnd() mut { … }
+       i64 skip(i64 n) mut { … }                          // überspringt höchstens n, liefert die Zahl
+       i64 copyTo(mut ByteWriter out) mut { … }           // bis zum Ende, liefert die Zahl
+   }
+
+   export mixin ByteWriter {
+       // Schreibt alle Bytes von data oder wirft eine IOException (im Netz NetException).
+       void writeBytes(Slice<byte> data) mut;
+
+       void writeByte(byte b) mut { … }
+       virtual void flush() mut { }                       // gepufferte Ströme schreiben aus
+   }
+
+   export mixin Seekable {
+       nodiscard i64 position();
+       void seek(i64 pos) mut;                            // 0 ≤ pos ≤ size(), sonst ArgumentException
+       nodiscard i64 size();
+   }
+   ```
+
+   Die Namen weichen bewusst den vorhandenen Membern aus: Ein Mixin-Member mit gleichem Namen und gleichen Parametertypen wie ein Member der Klasse ist ein Konflikt (R-7.21), und `TcpWriter.write`/`writeText` liefern `bool`, `File.readAllBytes` ist nicht `mut`. Text gehört nicht in die Mixins, sondern in Teil 4; so bleibt die Schnittstelle zwei Anforderungen groß, und jede Klasse kann sie mit einer Methode erfüllen. `SaveFile.writeBytes` erfüllt `ByteWriter` schon heute wörtlich. Es gibt kein `close()`: Die Freigabe des `own`-Werts schließt, wie bisher bei allen Enden.
+
+2. **Dateien als offene Ströme und Ströme im Speicher.**
+
+   | Klasse | Mixins | Entstehung | Bemerkung |
+   |---|---|---|---|
+   | `FileReader` | `ByteReader`, `Seekable` | `File::openReader(path)` | offenes Handle, gepuffert in der Laufzeit; `IOException` mit Pfad |
+   | `FileWriter` | `ByteWriter` | `File::openWriter(path)` (ersetzt), `File::openAppender(path)` (hängt an) | `flush()` übergibt dem System; die Freigabe schließt |
+   | `SaveFile` | `ByteWriter` | wie bisher | `flush()` tut nichts, sichtbar wird der Inhalt erst mit `commit()` |
+   | `BytesReader` | `ByteReader`, `Seekable` | `new BytesReader(own byte[] data)` | reiner Cres-Quelltext |
+   | `BytesWriter` | `ByteWriter` | `new BytesWriter()` | `toBytes()` kopiert, `take() mut` gibt den Vektor heraus; reiner Cres-Quelltext |
+
+   `File` selbst bleibt, wie es ist (nur der Pfad); seine Signaturen ändern sich nicht. `FileReader`, `FileWriter` lassen sich wie die Enden aus Abschnitt 25 nicht mit `new` erzeugen, nicht ableiten und nicht kopieren, gibt es nur als `own`-Werte und sind übertragbar.
+
+3. **Die vorhandenen Enden bekommen die Schnittstelle.** Keine vorhandene Signatur ändert sich; dazu kommt je Klasse die Methode, die die Anforderung erfüllt, und das `import`.
+
+   | Klasse | Mixin | Neu | Was sich darunter ändert |
+   |---|---|---|---|
+   | `TcpReader`, `TcpStream` | `ByteReader` | `readInto` | liest aus demselben Puffer wie `read` und `readLine` (R-13.76) |
+   | `TcpWriter`, `TcpStream` | `ByteWriter` | `writeBytes` | wirft eine `NetException`, wo `write` `false` liefert (F-18) |
+   | `ProcessReader` | `ByteReader` | `readInto` | der Puffer wird ein Bytepuffer in der Laufzeit wie bei TCP; `readLine`/`readAll` dekodieren daraus wie bisher, Bytes kommen unverändert an |
+   | `ProcessWriter` | `ByteWriter` | `writeBytes` | neue eingebaute Funktion zum Schreiben von Bytes |
+   | – | `ByteReader` / `ByteWriter` | `Console::input()`, `Console::output()`, `Console::errorOutput()` liefern `own ConsoleReader` bzw. `own ConsoleWriter` | `ConsoleReader` teilt den Puffer mit `Console::readLine` und `Console::read` (R-13.21), `ConsoleWriter` ist mit `print` und `Console::write` geordnet |
+
+   TLS braucht nichts Eigenes: Eine verschlüsselte Verbindung ist ein `TcpStream` (V-13.64).
+
+4. **Puffer und Text über jedem Strom.**
+   - `BufferedReader` (`ByteReader`) und `BufferedWriter` (`ByteWriter`) halten ein `own ByteReader` bzw. `own ByteWriter` und einen Puffer wählbarer Größe (Vorgabe 64 KiB); `BufferedWriter.flush()` schreibt aus und ruft `flush()` des inneren Stroms. Der Destruktor schreibt nicht geschriebene Bytes aus; scheitert das, gehen sie ohne Ausnahme verloren (F-17). Wer Fehler sehen will, ruft vorher `flush()`.
+   - `TextReader::of(own ByteReader inner)` liefert einen `TextReader` über jedem Strom: `readLine()` nach R-13.31 (LF trennt, CR vor LF entfällt, ungültiges UTF-8 wirft `FormatException`), dazu `readAll()`. `File::openTextReader` bleibt; ob es danach selbst `TextReader::of(File::openReader(path))` ist und der eigene Weg der Laufzeit (`CGen`, `cres_rt.c`, `Natives.cres`, `stdlib.rs`) entfällt, entscheidet Probe (c).
+   - `TextWriter::of(own ByteWriter inner)` mit `write(string)`, `writeLine(string)`, `flush()`, gepuffert wie `BufferedWriter`.
+   - Generische Hilfen als Methoden der Mixins (`copyTo`, `readToEnd`), keine eigene Klasse `Streams`.
+
+5. **Spezifikation, Prüfung, Tests.** Neuer Abschnitt 33 im Kapitel Standardbibliothek (R-13.128 ff.), Einträge im Aussagenkatalog, Entwurfsentscheidungen V-13.86 ff.; R-16.7 erhält den Satz zur Übertragbarkeit bei Mixin-Feldern: Sie ist der größte Fixpunkt, ein Mixin-Typ ist also übertragbar, solange keine importierende Klasse aus einem anderen Grund nicht übertragbar ist (F-19). Konformitätstests in `ch13_standard_library` (Laufzeit ab `l173`, abgelehnt für Verstöße wie eine Klasse mit `import ByteReader;` ohne `readInto`, `new FileReader()`, `Seekable` auf einem `TcpReader`), außerdem in `ch16_threads` (ein `own ByteReader` geht über einen Kanal; eine Klasse mit `shared`-Feld und `import ByteReader;` macht `ByteReader` im ganzen Programm nicht übertragbar).
+
+Daneben: die Entscheidungen zu F-17 bis F-19 in die Kapitel übernehmen.
+
+| Teil | Inhalt |
+|---|---|
+| Fragen | Entschieden am 20.12.2026 (§24i), umgesetzt zuerst und in eigenen Commits nach dem festen Ablauf aus M55: **F-17** Der Destruktor von `BufferedWriter` und `TextWriter` schreibt ungeschriebene Bytes aus; ein Fehler dabei geht ohne Ausnahme verloren (wie `fclose`, wie V-13.61); `flush()` wirft. **F-18** `writeBytes` auf eine geschlossene oder abgebrochene Verbindung oder einen Prozess, der seine Eingabe geschlossen hat, wirft eine `NetException` bzw. `IOException`; `write`, `writeText` und `writeLine` liefern weiter `false` (V-13.61 gilt nur für sie). **F-19** R-16.7 ist als größter Fixpunkt zu lesen: Ein Mixin-Typ ist übertragbar, solange keine importierende Klasse aus einem anderen Grund (ein Feld mit `shared`, `weak` oder einem nicht übertragbaren Typ) nicht übertragbar ist; ein Feld vom Mixin-Typ selbst macht ihn nicht unübertragbar. Beide Prüfer berechnen das gleich. |
+| Probe | Vor dem Bau. (a) **Mixin-Typen in drei Laufzeiten:** `own M` als Feld, als Parameter und in Vektoren; die Freigabe über den Mixin-Typ ruft den Destruktor der tatsächlichen Klasse; Aufrufkosten über den Mixin-Typ gegen den Aufruf über die Klasse und gegen `R : ByteReader` (nativ und in `cresi`). (b) **Übertragbarkeit:** Was beide Prüfer heute bei einem Mixin mit sich selbst als Feldtyp sagen (Endlosschleife, falsches Urteil?). (c) **Zeilen in Cres:** `readLine` als Cres-Quelltext über `FileReader` gegen den eingebauten `TextReader` (100 MB, 1 Mio. Zeilen) nativ und in `cresi`. (d) **Konflikte:** Die Standardbibliothek mit allen `import`s in beiden Prüfern, `creslib` und die Tests ohne neuen Befund nach R-7.21. (e) **Binärmodus:** Standardeingabe und -ausgabe unter Windows in allen drei Laufzeiten (nativ setzt `cres_rt.c` heute `_O_BINARY` für stdout und stderr); Pipes zu Kindprozessen. Das Ergebnis steht als Absatz „Probe“ in diesem Abschnitt. |
+| Schnittstelle | Die drei Mixins in `cresc/std/cres/io/`; beide Prüfer kennen sie ohne Sonderregel. |
+| Dateien und Speicher | `FileReader`, `FileWriter` mit eingebauten Funktionen in `cres_rt.c`, `Natives.cres` (über die Klassen des Wirts) und `stdlib.rs`; `BytesReader`, `BytesWriter` als Cres-Quelltext. |
+| Enden | Die Zeilen der Tabelle aus Teil 3; der Bytepuffer von `ProcessReader` in allen Laufzeiten. |
+| Puffer und Text | `BufferedReader`, `BufferedWriter`, `TextReader::of`, `TextWriter::of`; nach Probe (c) `File::openTextReader` darüber oder wie bisher. |
+| Spezifikation | Abschnitt 33, Aussagenkatalog, V-Einträge, R-16.7; deutsch und englisch, `spec_check.py` ohne Befund. |
+| Tests | Laufzeittests je Klasse und ein generischer Test, der dieselbe Funktion über Datei, Speicher, TCP, TLS, Prozess und Konsole laufen lässt; abgelehnte Tests; `compare.py`, `compare_c.py`, `combos.py` ohne Abweichung; das Profil `world` des Generators (M60) erzeugt auch Ströme. |
+| CI | Neue Tests in den vorhandenen Jobs; Kapitel 13 unter `address,undefined` und die Threadtests unter `thread` wie bisher. |
+
+Reihenfolge: Fragen; Probe; Schnittstelle; Speicherströme (reiner Cres-Quelltext, prüft die Mixins ohne Laufzeit); Dateien; Enden; Puffer und Text; Spezifikation laufend mit jedem Teil; CI. Weil `cresi` seine eingebauten Funktionen über die Klassen des Wirts baut, brauchen neue eingebaute Funktionen den zweistufigen Bootstrap (erst `crescc` mit den neuen Klassen, dann `cresi`). Nach jedem Teil laufen die Konformitätstests in allen Laufzeiten, `compare.py` und `compare_c.py`; der Fixpunkt hält.
+
+Ziele:
+
+| Messung | Ausgangswert | Ziel |
+|---|---|---|
+| (1) Schnittstelle | keine | `ByteReader`, `ByteWriter`, `Seekable` in beiden Prüfern; `FileReader`, `FileWriter`, `SaveFile`, `BytesReader`, `BytesWriter`, `TcpReader`, `TcpWriter`, `TcpStream`, `ProcessReader`, `ProcessWriter`, `ConsoleReader`, `ConsoleWriter`, `BufferedReader`, `BufferedWriter` erfüllen sie |
+| (2) Allgemeiner Code | nicht möglich | eine Funktion `i64 pump(mut ByteReader r, mut ByteWriter w)` und eine generische `<R : ByteReader>` laufen über alle Klassen aus (1) in `cresc run`, `cresi` und nativ mit gleicher Ausgabe |
+| (3) Bytes unverfälscht | Prozessausgabe als Text, Dateien nur ganz | 10 MB Zufallsbytes (alle 256 Werte) durch einen Kindprozess, TCP, TLS und eine Datei byte-genau; eine Datei von 4 GB lässt sich mit höchstens 16 MB Speicher kopieren und prüfen |
+| (4) Tempo | – | nativ: 1 GB Datei → Datei über `copyTo` mit 64 KiB höchstens das 1,2-Fache von `File::copyFile`; Aufruf über den Mixin-Typ höchstens das 1,1-Fache des Aufrufs über die Klasse; `readLine` über `TextReader::of` höchstens das 1,3-Fache des eingebauten `TextReader` (oder ihn ersetzend, Probe (c)) |
+| (5) Verträglichkeit | – | keine vorhandene Signatur geändert; alle vorhandenen Tests bestehen unverändert; erzeugter Code und Tempo der Messprogramme unverändert (±2 %) |
+| (6) Fragen | F-17 bis F-19 entschieden | F-17 bis F-19 in Kapiteln, Aussagenkatalog, beiden Prüfern und Tests umgesetzt |
+| (7) CI | – | CI grün |
+
+| Risiko | Gegenmaßnahme |
+|---|---|
+| Mixin-Typen als `own`-Felder oder die Freigabe über sie sind in einer Laufzeit nie geprüft worden | Probe (a) vor dem Bau; Befunde werden in allen Implementierungen behoben, mit Konformitätstest in `ch07_classes`. |
+| Die Übertragbarkeit hängt von sich selbst ab, und ein Prüfer läuft im Kreis oder urteilt falsch | Probe (b); F-19 legt den größten Fixpunkt fest, beide Prüfer berechnen ihn gleich, ein Test in `ch16_threads` hält ihn fest. |
+| Eine Benutzerklasse mit `shared`-Feld und `import ByteReader;` macht `ByteReader` im ganzen Programm nicht übertragbar, und ein fremdes Paket bricht damit Code, der Leser in Threads gibt | In der Spezifikation festhalten, Meldung nennt die importierende Klasse; generischer Code schreibt `R : ByteReader & Transferable` und ist davon nicht betroffen. |
+| Die Umstellung des Prozess-Puffers ändert, was `readLine` bei ungültigem UTF-8 oder bei gleichzeitigem Lesen liefert | Die Tests `l69`–`l74` und die Prozess-Fälle von `compare_c.py` müssen unverändert bestehen; Dekodierung bleibt an derselben Stelle (Zeile bzw. `readAll`). |
+| Zeilen in Cres-Quelltext sind langsamer als der eingebaute Weg | Probe (c); reicht das Tempo nicht, bleibt `File::openTextReader` eingebaut, und nur `TextReader::of` ist Cres-Quelltext. |
+| Neue Klassen der Standardbibliothek treffen auf gleichnamige Klassen in Benutzerprogrammen | Wie bisher: Sie sind nur mit `using cres.io.…` sichtbar; `creslib` und die Konformitätstests werden in Probe (d) geprüft. |
+
+Nicht in M61: Ereignisse und nicht blockierendes Lesen (`readyRead` und Signale von `QIODevice`, eine Auswahl über Ströme); Zeitgrenzen im Mixin (`readWithin` bleibt an TCP); Kompression und Archive; Zeichensätze außer UTF-8; wahlfreies Schreiben, Dateien zum Lesen und Schreiben zugleich, Dateisperren und `mmap`; Ströme über UDP (Datagramme sind keine Ströme); die Umstellung von `creslib.http` und `compiler.http` auf die neuen Mixins (danach möglich, eigener Schritt).
