@@ -118,6 +118,8 @@ def check_forwarding(crescc):
         (runtime / "l05_exception_from_main.cres", [], b"", 1),
         (runtime / "l06_program_error.cres", [], b"", 2),
         (DIVISION, [], b"", 2),
+        # static constants live to the end; the leak check of cresi must not count them
+        (CONFORMANCE / "ch05_ownership/runtime/l111_static_const_index_ref_binding.cres", [], b"", 0),
     ]
     for program, args, data, code in cases:
         for flags in (["--interp"], ["--interp", "--release"], ["--interp", "--check-invariants"], ["--bytecode"]):

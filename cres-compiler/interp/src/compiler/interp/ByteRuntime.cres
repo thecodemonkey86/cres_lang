@@ -915,6 +915,22 @@ public:
         shared World wd = this.w;
         Unwind? err = err0;
         if (err == null && check && !wd.sharedUsed && !wd.syncUsed) {
+            // Statische Konstanten leben bis zum Ende des Programms; ihre Werte (Vektoren) sind
+            // kein Leck und werden vor dem Zählen freigegeben, wie in cresc
+            shared Val[] held = [];
+            for (cres.collections.Entry<string, shared Val> e : statics) {
+                held.push(e.value);
+            }
+            statics = new Map<string, shared Val>();
+            try {
+                for (shared Val v : held) {
+                    dropValue(v);
+                }
+            } catch (Unwind u) {
+                err = u;
+            }
+        }
+        if (err == null && check && !wd.sharedUsed && !wd.syncUsed) {
             i64 left = 0;
             for (shared Obj o : wd.heap) {
                 if (o.alive) {
