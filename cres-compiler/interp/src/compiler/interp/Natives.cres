@@ -2175,6 +2175,12 @@ public:
             stack.push(v);
             where.push("static field");
         }
+        // M60: Funktionswerte, die C hält (own bis release, geliehen bis zum Ende des Aufrufs), sind
+        // Wurzeln wie in cresc (CB_HELD); sonst fehlte die own-Referenz auf ihre Erfassungen (I-1)
+        for (shared Val v : w.cbVals) {
+            stack.push(v);
+            where.push("callback held by C");
+        }
         shared Obj[] live = [];
         for (shared Obj o : w.heap) {
             if (o.alive && !o.dying) {
