@@ -9237,7 +9237,29 @@ private:
             // in einem Lambda erfasst: Ein anderes kann die Variable ändern
             return false;
         }
-        return one || (!hasPathRef(t.kids[0]) && !(root != "" && sharedRoot(t)) && !mentions(v, root));
+        // Ziel direkt unter einer Variablen: Die rechte Seite kann sie ohne Lambda nur mit replace oder
+        // take neu belegen (Review M58: x.v = replace(mut x, new X()).v + 5 schrieb in das alte Objekt)
+        return (one && !(root != "" && CGen::rebinds(v, root))) || (!hasPathRef(t.kids[0]) && !(root != "" && sharedRoot(t)) && !mentions(v, root));
+    }
+
+    // Belegt v die Variable root mit replace(mut root, …) oder take(mut root) neu? Ein mut-Argument
+    // einer Funktion oder Methode ersetzt das Objekt dahinter nicht (R-8.19)
+    static bool rebinds(Node v, string root) {
+        if (v.kind == "call" && v.kids.length > 1 && v.kids[0].kind == "name" && (v.kids[0].text == "replace" || v.kids[0].text == "take")) {
+            ref Node args0 = v.kids[1];
+            if (args0.kids.length > 0 && args0.kids[0].kids.length > 0) {
+                Node a = CGen::unparen(args0.kids[0].kids[0]);
+                if (a.kind == "name" && a.text == root) {
+                    return true;
+                }
+            }
+        }
+        for (Node x : v.kids) {
+            if (CGen::rebinds(x, root)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     bool sharedRoot(Node t) mut {

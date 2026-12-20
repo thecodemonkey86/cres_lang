@@ -1,0 +1,50 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-5.7
+// Aussage: R-8.4/l, R-5.7/a
+// Erwartet: Ausgabe "5 1\n6 2\n3\n8 3"; Exit-Code 0
+// Belegt die rechte Seite mit replace die Variable neu, unter der das Ziel direkt liegt, geht der
+// Wert in das neue Objekt; das alte behält seinen Wert. Gefunden beim Review von M58: CGen hielt
+// ein Ziel x.f ohne Lambda auf der rechten Seite immer für fest und schrieb in das alte Objekt
+// (nativ "0 5" statt "5 1"); cresi und cresc waren richtig.
+class X {
+public:
+    i64 v = 0;
+    constructor(i64 v) { this.v = v; }
+}
+
+class Keep {
+public:
+    X old = new X(-1);
+    constructor() { }
+    i64 keep(own X o, i64 r) mut {
+        old = o;
+        return r;
+    }
+}
+
+class H {
+public:
+    Keep k = new Keep();
+    constructor() { }
+    void run() mut {
+        X a = new X(2);
+        a.v = k.keep(replace(mut a, new X(0)), 6);
+        print(a.v.toString() + " " + k.old.v.toString());
+    }
+}
+
+i32 main(string[] args) {
+    Keep k = new Keep();
+    X x = new X(1);
+    x.v = k.keep(replace(mut x, new X(0)), 5);
+    print(x.v.toString() + " " + k.old.v.toString());
+    H h = new H();
+    h.run();
+    X y = new X(0);
+    y.v = replace(mut y, new X(4)).v + 3;
+    print(y.v.toString());
+    X z = new X(3);
+    z.v = (k.keep(replace(mut z, new X(0)), 8));
+    print(z.v.toString() + " " + k.old.v.toString());
+    return 0;
+}
