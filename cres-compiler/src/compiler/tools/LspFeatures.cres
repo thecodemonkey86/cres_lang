@@ -1703,7 +1703,26 @@ public:
         if (m == null || m.owner < 0 || m.owner >= p.defs.length) {
             return -1;
         }
-        return LanguageServer::targetNumber(p.defs[m.owner].file, m.line, m.col);
+        // M60 (aus lsp-fuzz): das Ziel eines Aufrufs in einer Datei, die der inkrementelle Server
+        // nicht neu geprüft hat, trägt die Stelle von damals; nach verschobenen Zeilen gilt die
+        // heutige Stelle desselben Members
+        i32 line = m.line;
+        i32 col = m.col;
+        for (MethodInfo x : p.defs[m.owner].methods) {
+            if (x.member == m.member && x.name == m.name) {
+                line = x.line;
+                col = x.col;
+            }
+        }
+        if (t.kind == TargetKind::Ctor) {
+            for (CtorInfo k : p.defs[m.owner].ctors) {
+                if (k.member == m.member) {
+                    line = k.line;
+                    col = k.col;
+                }
+            }
+        }
+        return LanguageServer::targetNumber(p.defs[m.owner].file, line, col);
     }
 
     // Aufrufe in n: je Aufruf der Schlüssel des Aufrufers, des Ziels und die Stelle des Namens

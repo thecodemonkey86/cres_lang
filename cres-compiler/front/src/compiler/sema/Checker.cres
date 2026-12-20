@@ -1090,7 +1090,7 @@ private:
     static PInfo[] dupParams(PInfo[] ps) {
         PInfo[] out = [];
         for (PInfo x : ps) {
-            out.push(new PInfo(x.name, x.ty, x.mode));
+            out.push(x.copyAs(x.ty));
         }
         return out;
     }
@@ -1434,7 +1434,7 @@ private:
         frames.push(new Frame(dupRet(m.ret), false));
         thisMut = m.mutThis;
         for (PInfo x : m.params) {
-            discard newLocal(x.name, x.ty, LK::Param, x.mode, false);
+            paramLocal(x);
         }
         bool completes = block(body);
         if (completes && m.ret.kind != RetKind::Void) {
@@ -1462,7 +1462,10 @@ private:
         frames.push(new Frame(new Ret(RetKind::Val, types.ofPrim("i32"), false), false));
         var stringTy = types.ofPrim("string");
         var vectorTy = types.wrap(TK::Vector, stringTy);
-        discard newLocal(m.kids[0].text, vectorTy, LK::Param, Mode::Read, false);
+        PInfo ap = new PInfo(m.kids[0].text, vectorTy, Mode::Read);
+        ap.line = m.kids[0].line;
+        ap.col = m.kids[0].col;
+        paramLocal(ap);
         ref Node body = m.kids[1];
         if (block(body)) {
             (i32 el, i32 ec) = blockEnd(body);
@@ -1476,7 +1479,7 @@ private:
         frames.push(new Frame(new Ret(RetKind::Void, types.simple(TK::Void), false), false));
         thisMut = true;
         for (PInfo x : params) {
-            discard newLocal(x.name, x.ty, LK::Param, x.mode, false);
+            paramLocal(x);
         }
         if (checkFields) {
             // R-7.7: bis alle Felder gesetzt sind, dient this nur zum Setzen von Feldern und zum
@@ -1667,6 +1670,15 @@ private:
             return lo;
         }
         return -1;
+    }
+
+    // ein Parameter als Variable; M60 (lsp-02): mit der Stelle seines Namens, damit der
+    // Sprachserver Verweise auf ihn kennt
+    void paramLocal(PInfo x) mut {
+        discard newLocal(x.name, x.ty, LK::Param, x.mode, false);
+        i64 last = locals.length - 1;
+        locals[last].line = x.line;
+        locals[last].col = x.col;
     }
 
     i64 newLocal(string name, i64 ty, LK kind, Mode mode, bool mutFlag) mut {
@@ -4261,7 +4273,8 @@ private:
                 access(new Place(id), true, e.line, e.col);
                 // M54: das Ziel ist ein Verweis wie jeder Name (Sprachserver: Hervorhebung beim
                 // Schreiben, Verweise, Umbenennen)
-                if (p.trackRefs && locals[i].line > 0) {
+                // M60 (lsp-03): die Hilfsnamen der Umschreibung ($seq…) sind keine Verweise
+                if (p.trackRefs && locals[i].line > 0 && !n.startsWith("$")) {
                     i64 here = file;
                     p.setRef(e.id, here, locals[i].line, locals[i].col, show(lty) + " " + n);
                 }
@@ -5340,9 +5353,13 @@ private:
         if (li >= 0) {
             i64 id = locals[li].id;
             i64 lty = locals[li].ty;
-            if (p.trackRefs && locals[li].line > 0) {
+            // M60 (lsp-03 aus lsp-fuzz): die Hilfsnamen der Umschreibung von Ketten ($seq…) sind
+            // keine Verweise; sonst zeigten references, definition und hover die Stelle "seq()"
+            if (p.trackRefs && locals[li].line > 0 && !nm.startsWith("$")) {
                 i64 here = file;
-                p.setRef(n.id, here, locals[li].line, locals[li].col, show(lty) + " " + nm);
+                i64 cut = nm.indexOf("$") ?? -1;
+                string shown = cut > 0 ? nm.substring(0, cut) : nm;
+                p.setRef(n.id, here, locals[li].line, locals[li].col, show(lty) + " " + shown);
             }
             LK kind = locals[li].kind;
             bool borrow = locals[li].isBorrow();
@@ -6281,7 +6298,7 @@ private:
             // der Rumpf läuft
             MethodInfo m = funcValueMethod();
             for (PInfo x : ps) {
-                m.params.push(new PInfo(x.name, x.ty, x.mode));
+                m.params.push(x.copyAs(x.ty));
             }
             i64 id = beginCall();
             checkArgs(m, args, id);
@@ -6365,7 +6382,10 @@ private:
         } else if (pnode.kids[0].text == "own") {
             mode = Mode::Own;
         }
-        return new PInfo(pnode.kids[1].text, ty, mode);
+        PInfo x = new PInfo(pnode.kids[1].text, ty, mode);
+        x.line = pnode.kids[1].line;
+        x.col = pnode.kids[1].col;
+        return x;
     }
 
     // Hat der Typ eine eigene Methode seq() ohne Parameter (deklariert oder geerbt, bei einem
@@ -7931,7 +7951,7 @@ private:
         for (CtorInfo c : p.defs[d].ctors) {
             MethodInfo m = new MethodInfo(dn, d, new Ret(RetKind::Val, t, false), c.access, c.line, c.col, c.member);
             for (PInfo x : c.params) {
-                m.params.push(new PInfo(x.name, types.subst(x.ty, map), x.mode));
+                m.params.push(x.copyAs(types.subst(x.ty, map)));
             }
             if (c.params.length == 0) {
                 hasEmpty = true;
@@ -8126,7 +8146,7 @@ private:
                 string[] fs = x.name.split("_");
                 err(i32::parse(fs[1]), i32::parse(fs[2]), "R-10.19", "A destructuring parameter cannot be mut; it is borrowed for reading or taken with own");
             }
-            discard newLocal(x.name, x.ty, LK::Param, x.mode, false);
+            paramLocal(x);
             if (firstParam && sync == 2) {
                 i64 pli = findLocal(x.name);
                 if (pli >= 0) {

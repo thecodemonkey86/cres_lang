@@ -40,6 +40,7 @@ using compiler.project.Workspace;
 using compiler.project.SourceFile;
 using compiler.project.CachedTree;
 using compiler.project.Project;
+using compiler.project.ProjectKind;
 using compiler.sema.FieldInfo;
 using compiler.sema.MethodInfo;
 using compiler.sema.CtorInfo;
@@ -732,8 +733,13 @@ private:
         i64 next = Node::number(mut fresh, a.ws.nodeCount);
         a.ws.nodeCount = next;
         string key = Workspace::pathKey(a.ws.files[sp.file].path);
-        a.checker.p.clearRefRange(sp.first, sp.last);
         a.checker.p.growRefs(next);
+        // M60 (lsp-04/06/10 aus lsp-fuzz): die Verweise im Kopf des Members (Typen der Signatur)
+        // setzt nur die Prüfung der Deklarationen, die hier nicht noch einmal läuft; der neue
+        // Member übernimmt die des alten (sameHead: der Kopf ist bis auf die Nummern gleich)
+        i64 mi0 = Program::kidIndex(a.ws.files[sp.file].unit.kids[sp.top], "members");
+        LanguageServer::copyHeadRefs(mut a.checker.p, a.ws.files[sp.file].unit.kids[sp.top].kids[mi0].kids[sp.member], fresh);
+        a.checker.p.clearRefRange(sp.first, sp.last);
         a.checker.p.shiftLines(sp.file, sp.atLine, sp.atCol, sp.delta);
         // Meldungen: die aus dem alten Rumpf entfallen (nicht die der Deklarationen), die
         // dahinter rücken
@@ -760,6 +766,36 @@ private:
         Checker c = replace(mut a.checker, new Checker(new Program(), new Types()));
         c.checkMember(a.ws, sp.def, sp.member);
         a.checker = c;
+    }
+
+    // M60: Verweise der Knoten im Kopf des alten Members a auf die entsprechenden Knoten des
+    // neuen b übertragen (ohne Rumpf und ohne die Argumente von base, die checkMember prüft)
+    static void copyHeadRefs(mut Program p, Node a, Node b) {
+        i64 body = LanguageServer::bodyKid(a);
+        LanguageServer::copyRef(mut p, a, b);
+        for (i64 i = 0; i < a.kids.length && i < b.kids.length; i++) {
+            if (i == body || (a.kind == "ctor" && a.kids[i].kind == "baseargs")) {
+                continue;
+            }
+            LanguageServer::copyTreeRefs(mut p, a.kids[i], b.kids[i]);
+        }
+    }
+
+    static void copyTreeRefs(mut Program p, Node a, Node b) {
+        LanguageServer::copyRef(mut p, a, b);
+        for (i64 i = 0; i < a.kids.length && i < b.kids.length; i++) {
+            LanguageServer::copyTreeRefs(mut p, a.kids[i], b.kids[i]);
+        }
+    }
+
+    static void copyRef(mut Program p, Node a, Node b) {
+        if (a.id >= 0 && a.id < p.refFile.length && p.refFile[a.id] >= 0) {
+            i64 file = p.refFile[a.id];
+            i32 line = p.refLine[a.id];
+            i32 col = p.refCol[a.id];
+            string text = p.refText[a.id];
+            p.setRef(b.id, file, line, col, text);
+        }
     }
 
     // M41: Ankerstellen der Ketten nach einem Austausch: die des alten Members entfallen, die
@@ -1101,7 +1137,12 @@ private:
                 } else if (!f.reused) {
                     ref CachedTree? before = ws.treeCache.get(Workspace::pathKey(f.path));
                     Map<i64, i64> m = new Map<i64, i64>();
-                    if (p.projStd[f.project] || before == null || !sameDecls(before.unit, f.unit, mut names, mut m)) {
+                    // M60 (lsp-09 aus lsp-fuzz): eine Datei mit Syntaxfehlern voll prüfen wie beim
+                    // Austausch eines Rumpfs; im wiederhergestellten Baum fehlte nach einer
+                    // Verschiebung eine Meldung des Rumpfs
+                    ref Recovery? rec = f.recovery;
+                    bool broken = rec != null && (rec.messages.length > 0 || rec.repairFrom.length > 0);
+                    if (broken || p.projStd[f.project] || before == null || !sameDecls(before.unit, f.unit, mut names, mut m)) {
                         incr = false;
                     } else {
                         only[i] = true;
@@ -1144,9 +1185,9 @@ private:
             for (i64 k : usersOf) {
                 old.checker.p.clearRefs(ws.files[k].unit);
             }
-            c.p.inheritRefs(old.checker.p, idBase);
+            i64[] taken = c.p.inheritRefs(old.checker.p, idBase);
             for (i64 k = 0; k < movedFiles.length; k++) {
-                c.p.moveRefs(movedFiles[k], moves[k]);
+                c.p.moveRefs(movedFiles[k], moves[k], taken);
             }
             // Meldungen der Rümpfe der übrigen Dateien übernehmen
             Set<string> changed = new Set<string>();
@@ -2511,6 +2552,19 @@ private:
         return false;
     }
 
+    // Ist der Knoten id der Name (das erste Kind) eines handle?
+    static bool handleNameAt(Node n, i64 id) {
+        for (Node k : n.kids) {
+            if (k.kind == "handle" && k.kids.length > 0 && k.kids[0].id == id) {
+                return true;
+            }
+            if (LanguageServer::handleNameAt(k, id)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // Ziele (Datei:Zeile:Spalte) des Namens an der Stelle: die Deklaration, auf die er zeigt
     // oder die er selbst ist, bei Methoden mit allen Methoden, die einander überschreiben. Leer,
     // wenn dort kein umbenennbarer Name steht.
@@ -2528,10 +2582,16 @@ private:
         } else {
             string[] info = [];
             i32[] pos = [];
-            if (!locate(a.ws.files[fi].unit, id, mut info, mut pos) || info[0] != "id") {
+            // M60 (lsp-03): die Hilfsnamen der Umschreibung von Ketten ($seq…) sind kein Ziel
+            if (!locate(a.ws.files[fi].unit, id, mut info, mut pos) || info[0] != "id" || info[1].startsWith("$")) {
                 return out;
             }
             string parent = info[2];
+            // M60 (aus lsp-fuzz): in `handle H(free)` ist nur H ein Name von Cres; free ist eine
+            // C-Funktion, die sich nicht umbenennen lässt (vorher wurde H umbenannt)
+            if (parent == "handle" && !LanguageServer::handleNameAt(a.ws.files[fi].unit, id)) {
+                return out;
+            }
             if ((parent == "class" || parent == "mixin" || parent == "enum" || parent == "handle")) {
                 key = targetKey(fi, pos[2], pos[3]);
             } else {
@@ -2657,14 +2717,21 @@ private:
 
     // Nur Knoten, deren Text einer der Namen ist (leer: jeder); ein Alias aus using X = … zeigt
     // zwar auf die Deklaration, heißt aber anders und bleibt beim Umbenennen stehen
+    // M60 (lsp-11 aus lsp-fuzz): der Name im Quelltext; ein Parameter eines eingebetteten Lambdas
+    // einer Kette heißt nach der Umschreibung name$N (Desugar)
+    static string sourceName(string t) {
+        i64 d = t.indexOf("$") ?? -1;
+        return d > 0 ? t.substring(0, d) : t;
+    }
+
     static void usesIn(Node n, Program p, i64 file, Set<i64> keys, string[] names, mut string[] files, mut i32[] spots) {
         if (n.id >= 0 && n.id < p.refFile.length && p.refFile[n.id] >= 0 && n.text.length > 0
             && keys.contains(targetNumber(p.refFile[n.id], p.refLine[n.id], p.refCol[n.id]))
-            && (names.length == 0 || names.contains(n.text))) {
+            && (names.length == 0 || names.contains(LanguageServer::sourceName(n.text)))) {
             files.push(p.paths[file]);
             spots.push(n.line);
             spots.push(n.col);
-            spots.push(cast<i32>(n.text.length));
+            spots.push(cast<i32>(LanguageServer::sourceName(n.text).length));
         }
         for (Node k : n.kids) {
             usesIn(k, p, file, keys, names, mut files, mut spots);
@@ -2676,10 +2743,11 @@ private:
     static void declsIn(Node n, i32 line, i32 col, mut i32[] spots, mut string[] names) {
         if (n.line == line && n.col == col) {
             if (n.kind == "id" && n.text.length > 0) {
+                string nm = LanguageServer::sourceName(n.text);
                 spots.push(n.line);
                 spots.push(n.col);
-                spots.push(cast<i32>(n.text.length));
-                names.push(n.text);
+                spots.push(cast<i32>(nm.length));
+                names.push(nm);
                 return;
             }
             if ((n.kind == "class" || n.kind == "mixin" || n.kind == "enum" || n.kind == "handle") && n.kids.length > 0) {
@@ -2845,8 +2913,31 @@ private:
             if (pr.isStd || Workspace::pathKey(pr.dir) != Workspace::pathKey(a.root) && !Workspace::pathKey(a.ws.files[file].path).startsWith(Workspace::pathKey(a.root))) {
                 return "Names from the standard library or a dependency cannot be renamed";
             }
+            // M60 (aus lsp-fuzz): Die Analyse einer Bibliothek kennt die Projekte nicht, die sie
+            // benutzen; liegt sie in einem anderen Projekt oder ist eine Datei eines anderen Projekts
+            // offen, verfehlte das Umbenennen deren Verwendungen
+            if (pr.kind == ProjectKind::Library && !pr.singleFile && Workspace::pathKey(pr.dir) == Workspace::pathKey(a.root)
+                && usedElsewhere(a.root)) {
+                return "This library may be used by another project; rename the name from that project";
+            }
         }
         return "";
+    }
+
+    // Liegt das Projekt in root in einem anderen Projekt, oder ist eine Datei eines anderen
+    // Projekts offen?
+    bool usedElsewhere(string root) {
+        string up = Path::parent(root);
+        if (up != root && LanguageServer::projectRoot(Path::join(up, "x.cres")) != Path::join(up, "x.cres")) {
+            return true;
+        }
+        string key = Workspace::pathKey(root);
+        for (Entry<string, string> e : texts) {
+            if (Workspace::pathKey(LanguageServer::projectRoot(e.key)) != key) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static bool validName(string name) {
@@ -3233,6 +3324,11 @@ private:
             return (1, cast<i32>(count + 1));
         }
         (i64 l1, i64 c1, i64 l2, i64 c2) = LspFeatures::readRange(r);
+        // M60 (lsp-01 aus lsp-fuzz): das Ende eines Bereichs ist ausschließend; endet er am Anfang
+        // einer Zeile, gehört diese Zeile nicht mehr dazu
+        if (c2 == 0 && l2 > l1) {
+            return (cast<i32>(l1 + 1), cast<i32>(l2));
+        }
         return (cast<i32>(l1 + 1), cast<i32>(l2 + 1));
     }
 

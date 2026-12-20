@@ -127,10 +127,20 @@ public:
                 if (Program::after(m.line, m.col, line, col)) {
                     m.line = m.line + delta;
                 }
+                for (mut PInfo x : mut m.params) {
+                    if (x.line > 0 && Program::after(x.line, x.col, line, col)) {
+                        x.line = x.line + delta;
+                    }
+                }
             }
             for (mut CtorInfo k : mut d.ctors) {
                 if (Program::after(k.line, k.col, line, col)) {
                     k.line = k.line + delta;
+                }
+                for (mut PInfo x : mut k.params) {
+                    if (x.line > 0 && Program::after(x.line, x.col, line, col)) {
+                        x.line = x.line + delta;
+                    }
                 }
             }
             for (mut VariantInfo v : mut d.variants) {
@@ -215,7 +225,10 @@ public:
 
     // Sprachserver (M26): Verweise der Knoten unter limit aus einer früheren Prüfung übernehmen,
     // soweit diese Prüfung keinen eigenen hat (Verweise aus Rümpfen, die nicht neu geprüft werden)
-    void inheritRefs(Program old, i64 limit) mut {
+    // M60: liefert die Knoten, deren Verweis von old übernommen ist (nur sie dürfen danach
+    // verschoben werden)
+    i64[] inheritRefs(Program old, i64 limit) mut {
+        i64[] taken = [];
         i64 n = limit;
         if (n > old.refFile.length) {
             n = old.refFile.length;
@@ -229,14 +242,19 @@ public:
                 refLine[id] = old.refLine[id];
                 refCol[id] = old.refCol[id];
                 refText[id] = old.refText[id];
+                taken.push(id);
             }
         }
+        return taken;
     }
 
     // Verweise in die Datei file an neue Stellen: moved bildet zeile * 2^32 + spalte der alten
-    // Stelle auf die neue ab (M26, Deklarationen, die sich nur verschoben haben)
-    void moveRefs(i64 file, Map<i64, i64> moved) mut {
-        for (i64 id = 0; id < refFile.length; id++) {
+    // Stelle auf die neue ab (M26, Deklarationen, die sich nur verschoben haben). M60 (lsp-04/06/
+    // 09/10 aus lsp-fuzz): nur die übernommenen Verweise ids; die der Deklarationen hat buildWith
+    // schon an der neuen Stelle gesetzt, und fiel eine neue Stelle auf eine alte, rückten sie
+    // ein zweites Mal
+    void moveRefs(i64 file, Map<i64, i64> moved, i64[] ids) mut {
+        for (i64 id : ids) {
             if (refFile[id] != file) {
                 continue;
             }
@@ -1476,7 +1494,10 @@ private:
             } else if (t.text == "own") {
                 mode = Mode::Own;
             }
-            out.push(new PInfo(p.kids[1].text, ty, mode));
+            PInfo x = new PInfo(p.kids[1].text, ty, mode);
+            x.line = p.kids[1].line;
+            x.col = p.kids[1].col;
+            out.push(x);
         }
         return out;
     }

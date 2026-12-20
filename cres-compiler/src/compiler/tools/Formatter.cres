@@ -200,6 +200,11 @@ private:
         if (had && ((a.kind == Kind::Int && y == Sym::Dot) || (x == Sym::Dot && b.kind == Kind::Int))) {
             return true;
         }
+        // M60 (lsp-05 aus lsp-fuzz): `a. .b` (ein Syntaxfehler) bleibt getrennt; ohne den Leerraum
+        // entstünde das Token `..`
+        if (had && (x == Sym::Dot || x == Sym::SafeDot || x == Sym::DotDot) && (y == Sym::Dot || y == Sym::DotDot)) {
+            return true;
+        }
         if (x == Sym::Dot || x == Sym::SafeDot || x == Sym::ColonColon || y == Sym::Dot || y == Sym::SafeDot || y == Sym::ColonColon) {
             return false;
         }

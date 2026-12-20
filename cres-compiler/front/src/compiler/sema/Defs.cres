@@ -31,10 +31,20 @@ public:
     string name;
     i64 ty;
     Mode mode;
+    // M60 (lsp-02 aus Probe (d)): Stelle des Namens, für Verweise im Sprachserver; 0, wenn unbekannt
+    i32 line = 0;
+    i32 col = 0;
     constructor(string name, i64 ty, Mode mode) {
         this.name = name;
         this.ty = ty;
         this.mode = mode;
+    }
+    // derselbe Parameter mit dem Typ ty (und seiner Stelle)
+    PInfo copyAs(i64 ty) {
+        PInfo c = new PInfo(name, ty, mode);
+        c.line = line;
+        c.col = col;
+        return c;
     }
 }
 
@@ -132,7 +142,7 @@ public:
         Ret r = new Ret(ret.kind, ret.ty, ret.mutable);
         MethodInfo c = new MethodInfo(name, owner, r, access, line, col, member);
         for (PInfo p : params) {
-            c.params.push(new PInfo(p.name, p.ty, p.mode));
+            c.params.push(p.copyAs(p.ty));
         }
         for (i64 t : tparams) {
             c.tparams.push(t);
@@ -170,7 +180,7 @@ public:
         Ret r = new Ret(ret.kind, types.subst(ret.ty, m), ret.mutable);
         MethodInfo c = new MethodInfo(name, owner, r, access, line, col, member);
         for (PInfo p : params) {
-            c.params.push(new PInfo(p.name, types.subst(p.ty, m), p.mode));
+            c.params.push(p.copyAs(types.subst(p.ty, m)));
         }
         for (i64 t : tparams) {
             c.tparams.push(t);
