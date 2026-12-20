@@ -360,7 +360,7 @@ public:
             // M58: Orte von Elementen werden ungültig, wenn sich die Länge ändern kann; reserve legt
             // nativ den Speicher neu an. append und addAll nur, wenn sie etwas anfügen (unten)
             if (name == "push" || name == "pop" || name == "insert" || name == "remove" || name == "clear"
-                    || name == "reserve") {
+                || name == "reserve") {
                 o.gen++;
             }
         }
