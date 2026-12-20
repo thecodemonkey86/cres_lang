@@ -196,6 +196,12 @@ R-5.17/e stands in the Design Decisions §17 ("named local borrows"); R-5.17/g a
 
 R-5.24/d to /p stand in Chapter 5, section "Write permission of a result" (15 and 16.12.2026, §24e), R-5.24/q to /s in section "Primitive Borrows" (§24c).
 
+### R-6.17 Type of `?.` (part about moving)
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-6.17/a | An `own` field reached through `?.` yields a borrow `ref F?` and is not moved: an owning variable, a result or a branch of `??` with an owning destination is an error (`Item? y = b?.item;`), also behind `as` and on a temporary value; `ref` binds it (found by `fuzz_mut.py` after M59). | rejected |
+
 ### R-7.4 this
 
 | Statement | Content | Obligations |
@@ -384,7 +390,7 @@ The combination tests (`cres-compiler/combos.py`) build small cases from five di
 | op | `tuple_target` | tuple target `(P, w) = (e, f);` |
 | op | `replace` | `replace(mut P, e)` |
 | op | `take` | `take(mut P)` |
-| op | `move` | move `Box o = P;` |
+| op | `move` | move `Box o = P;` (behind `?.` and `as`: `Box? o = P;`) |
 | op | `bind_write` | `ref E b = P;`, then the root is assigned anew (M59) |
 | op | `loop` | source of a loop `for (i64 x : P)` (M59) |
 | op | `loop_mut` | source of a loop with `mut` (`for (mut i64 x : mut P)`; M59) |

@@ -29,7 +29,7 @@ Capabilities of a place P:
   bind     P may be bound by ref
   bindmut  P may be bound by ref mut (M59: not through `?.`)
   lives    a range of P may be bound to a local slice: its source lives to the end of the block
-  move     P may be moved out (Box o = P;)
+  move     P may be moved out (Box o = P;, behind ?. and as Box? o = P;)
 
 M59 adds the steps that were missing (`?.`, `as`, an element of a vector, a range, a choice
 `b ? x : y`, a `shared` value on the path) and three questions about a path beside the write
@@ -472,6 +472,9 @@ def capabilities(p, obj):
 
 
 def move_cap(p):
+    if p.safe:
+        # R-6.17: ein `own`-Feld über ?. ist ein Borrow ref F?, auch hinter as; verschoben wird er nicht
+        return no(("R-6.17", "R-5.3"), ("R-6.17/a",), "über ?. ist der Wert ein Borrow ref F?; er wird nicht verschoben")
     if not p.is_root:
         return no(("R-4.49", "V-3", "R-5.3"), ("R-4.49/m",), "aus t.i wird nicht verschoben")
     m = ROOTS[p.root].move

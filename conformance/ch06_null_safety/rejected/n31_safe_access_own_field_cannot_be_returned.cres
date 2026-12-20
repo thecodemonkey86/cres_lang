@@ -1,5 +1,6 @@
 // Konformitätstest Kapitel 6 – muss abgelehnt werden.
 // Regel: R-6.17, R-5.3
+// Aussage: R-6.17/a
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Ergebnis Item? aus einem Parameter, der nur geliehen ist).
 // ?. auf einem Feld, das besitzt, ergibt eine Leihe ref F? (R-6.17); verschieben lässt sie sich nicht.
 // Gefunden von fuzz_mut.py (CI zu M59) als Mutant von l110: Beide Prüfer nahmen

@@ -196,6 +196,12 @@ R-5.17/e steht in den Entwurfsentscheidungen §17 („Benannte lokale Borrows“
 
 R-5.24/d bis /p stehen in Kapitel 5, Abschnitt „Schreibrecht eines Ergebnisses“ (15. und 16.12.2026, §24e), R-5.24/q bis /s im Abschnitt „Primitive Borrows“ (§24c).
 
+### R-6.17 Typ von `?.` (Teil über das Verschieben)
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-6.17/a | Ein `own`-Feld über `?.` ergibt einen Borrow `ref F?` und wird nicht verschoben: eine besitzende Variable, ein Ergebnis oder ein Zweig von `??` mit besitzendem Ziel ist ein Fehler (`Item? y = b?.item;`), auch hinter `as` und an einem Zwischenwert; `ref` bindet ihn (gefunden von `fuzz_mut.py` nach M59). | abgelehnt |
+
 ### R-7.4 this
 
 | Aussage | Inhalt | Pflichten |
@@ -384,7 +390,7 @@ Die Kombinationstests (`cres-compiler/combos.py`) erzeugen aus fünf Dimensionen
 | Operation | `tuple_target` | Tupelziel `(P, w) = (e, f);` |
 | Operation | `replace` | `replace(mut P, e)` |
 | Operation | `take` | `take(mut P)` |
-| Operation | `move` | Verschieben `Box o = P;` |
+| Operation | `move` | Verschieben `Box o = P;` (hinter `?.` und `as`: `Box? o = P;`) |
 | Operation | `bind_write` | `ref E b = P;`, danach wird die Wurzel neu belegt (M59) |
 | Operation | `loop` | Quelle einer Schleife `for (i64 x : P)` (M59) |
 | Operation | `loop_mut` | Quelle einer Schleife mit `mut` (`for (mut i64 x : mut P)`; M59) |

@@ -103,7 +103,7 @@ OPS = {
     "tuple_target": "Tupelziel `(P, w) = (e, f);`",
     "replace":     "`replace(mut P, e)`",
     "take":        "`take(mut P)`",
-    "move":        "Verschieben `Box o = P;`",
+    "move":        "Verschieben `Box o = P;` (hinter `?.` und `as`: `Box? o = P;`)",
     # M59: eine lesende Bindung mit ihrer Leihe und die Quellen von Schleife und Bereich
     "bind_write":  "`ref E b = P;`, danach wird die Wurzel neu belegt",
     "loop":        "Quelle einer Schleife `for (i64 x : P)`",
@@ -164,8 +164,6 @@ def excluded(c):
         return "ein Literal hat ohne Zieltyp keinen nullbaren Typ, keinen Basistyp und kein `shared`-Element"
     if e == "vec" and a in NULLABLE_ACCESS:
         return "eine nullbare Quelle ist ein Typfehler der Operation (R-6.2), nicht Gegenstand der Tabelle"
-    if o == "move" and a in NULLABLE_ACCESS:
-        return "Operation passt nicht zum Typ (Typfehler, nicht Gegenstand der Tabelle)"
     if a == "choice" and r in ("call_refmut", "map_at"):
         return "eine Auswahl aus zwei Aufrufen derselben `mut`-Methode: der zweite widerspricht der Leihe des ersten (R-5.24/b)"
     if r == "literal" and o in ("range_bind", "range_mut"):
@@ -395,7 +393,8 @@ def op_lines(c, tag, p, s, wroot=None):
     if o == "take":
         return [f"Box? old = take(mut {p});", f'print("{tag} o " + {show(e, "old")});']
     if o == "move":
-        return [f"Box o = {p};", f'print("{tag} m " + o.n.toString());']
+        # hinter `?.` und `as` ist der Wert nullbar: `Box? o = P;` (R-6.17)
+        return [f"{NE} o = {p};", f'print("{tag} m " + {show(e, "o", nl)});']
     raise ValueError(o)
 
 
