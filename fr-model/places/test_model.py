@@ -156,7 +156,10 @@ def check_invariants(all_cases, verdicts, ids):
             fail(f"{cid}: place behind ?. written ({v['verdict']})")
 
         # M59: a binding followed by a write of its root is rejected in one of the two statements
-        if c["op"] == "bind_write" and (v["verdict"] != "error" or v.get("opline") not in (0, 1)):
+        # (F-16: unter einem Zwischenwert durch einen shared-Wert leiht die Bindung keinen Ort)
+        temp_shared = c["root"] in ("call_value", "literal") and c["access"] == "shared"
+        if c["op"] == "bind_write" and not temp_shared \
+                and (v["verdict"] != "error" or v.get("opline") not in (0, 1)):
             fail(f"{cid}: binding and write of the root accepted or without statement")
 
         # M59: a range of a place has the permission of the place; a choice only for elements

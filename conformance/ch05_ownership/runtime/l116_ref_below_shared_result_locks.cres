@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.17, R-5.24, V-1
+// Aussage: R-5.24/m, R-5.17/g
+// Erwartet: Ausgabe "3\n4\n3"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// F-16 (20.12.2026): Eine lesende Bindung unter einem Ergebnis vom Typ shared T sperrt das Objekt
+// bis zum Blockende wie unter einer shared-Variablen; danach ist es wieder frei.
+class Box {
+public:
+    i64[] ns = [1, 2, 3];
+    void grow() mut { ns.push(4); }
+}
+
+class Shelf {
+public:
+    shared Box common = new Box();
+    shared Box both() { return common; }
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    {
+        ref i64[] v = s.both().ns;
+        print(v.length.toString());
+    }
+    s.common.grow();
+    print(s.common.ns.length.toString());
+    {
+        ref i64 first = s.both().ns[0];
+        print((first + 2).toString());
+        s.common.grow();
+        print(first.toString());
+    }
+    return 0;
+}

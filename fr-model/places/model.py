@@ -205,6 +205,7 @@ class Place:
     ranged: bool = False    # a range lies on the path: a borrow of its source, no place to bind
     chosen: bool = False    # the path starts at a choice `b ? x : y`: one of both, a computed value
     only_elements: bool = True  # since the root (or the choice) only elements and indices, no field
+    via_shared: bool = False  # a value of type shared T lies on the path (R-5.17/g)
 
 
 def place_of(root_name, steps):
@@ -288,6 +289,7 @@ def step(p, s):
         # the object stays as writable as the path is (R-5.24/t, F-10); only a copy of the reference
         # starts a place of its own (V-8)
         q = step(p, "field")
+        q.via_shared = True
         q.stmts += ["R-5.24/t", "R-5.17/g"]
         return q
     if s == "elem":
@@ -423,6 +425,11 @@ def capabilities(p, obj):
         raise ValueError(k)
 
     c["bindmut"] = c["bind"]
+    if k in ("temp", "temp_field") and p.via_shared and not p.is_root:
+        # F-16 (entschieden 20.12.2026): liegt ein Wert vom Typ shared T auf dem Pfad, bindet ref
+        # lesend auch unter einem Zwischenwert; die Laufzeit hält den letzten Verweis bis zum
+        # Blockende und sperrt ihn (R-5.17/g). ref mut bleibt ein Fehler.
+        c["bind"] = yes(("R-5.24/m", "R-5.17/g"), "lesende Bindung durch einen shared-Wert hält den Verweis")
     c["lives"] = yes(("R-4.51/k",), "die Quelle beginnt an einer Variable, this, einer statischen Konstante "
                                     "oder einem bindbaren Ergebnis ref T")
     if k in ("temp", "temp_field"):
@@ -583,6 +590,8 @@ def check(op, obj, p, caps, label):
 V0 = {"i64": 10, "f64": 1.5, "string": "a", "obj": 10, "nobj": 10, "vec": 10}
 NEW = {"i64": 7, "f64": 2.5, "string": "z", "obj": 7, "nobj": 7}
 NEW2 = {"i64": 8, "f64": 4.5, "string": "y", "obj": 8, "nobj": 8}
+# the value bind_write assigns to the root anew (combos.py: INIT2)
+ROOT2 = {"i64": 11, "f64": 3.5, "string": "c", "obj": 11, "nobj": 11, "vec": 12}
 AFTER = {
     "compound": {"i64": 15, "f64": 2.5, "string": "ab"},
     "incdec": {"i64": 11},
@@ -652,7 +661,7 @@ def judge(case):
             v["opline"] = 0     # the binding itself is rejected
         return v
 
-    if op == "bind_write" and not opens:
+    if op == "bind_write" and not opens and ROOTS[root].kind != "temp":
         # M59: the binding is allowed and leaves a loan until the end of the block on the place where
         # the path starts: below a result ref T on the receiver (R-5.24/k), through ?. and as on the
         # place below (R-5.17/k, R-4.23/c). Assigning the root anew contradicts it (R-5.17/c). A
@@ -698,7 +707,8 @@ def output(case, p, stmts):
         return [f"m {v0}"]
     if op == "loop":
         lines += ["l 10", "l 11"]
-    if op in ("read", "ref_bind", "range_bind"):
+    if op in ("read", "ref_bind", "range_bind", "bind_write"):
+        # bind_write ist nur unter einem Zwischenwert erlaubt (F-16): b liest die eigene Kopie
         lines.append(f"r {fmt(e, v0)}")
     if op == "tuple_target":
         lines.append(f"w {fmt(e, NEW2[e])}")
@@ -714,7 +724,7 @@ def output(case, p, stmts):
     elif eff == "rhs_sibling":
         _, s0 = sibling_place(case)
         final = s0 if op == "assign" else v0 + s0
-    elif op in ("read", "ref_bind", "loop", "range_bind"):
+    elif op in ("read", "ref_bind", "loop", "range_bind", "bind_write"):
         final = v0
     elif op in ("assign", "tuple_target", "replace"):
         final = NEW[e]
@@ -723,11 +733,14 @@ def output(case, p, stmts):
     else:
         final = AFTER[op][e]
 
-    if p.kind in ("temp", "temp_field"):
+    if op == "bind_write":
+        # F-16: the binding reads its own temporary; the root was assigned anew (WRITE_ROOT)
+        final = ROOT2[e]
+    elif p.kind in ("temp", "temp_field"):
         # the write went into a temporary value released at the end of the statement (V-7)
         final = v0
         stmts.append("R-8.19/w")
-    elif op not in ("read", "ref_bind", "loop", "range_bind"):
+    elif op not in ("read", "ref_bind", "loop", "range_bind", "bind_write"):
         stmts += {"param_mut": ["R-8.19/m", "R-8.19/n"], "loop_mut": ["R-8.19/z", "R-8.23/c"],
                   "refmut_bind": ["R-8.19/aa"], "map_at": ["R-5.24/q"],
                   "call_refmut": ["R-5.24/q"]}.get(case["root"], [])

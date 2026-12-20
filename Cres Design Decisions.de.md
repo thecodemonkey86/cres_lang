@@ -577,6 +577,10 @@ Entschieden am 17.12.2026; die Fragen F-1 bis F-13 stehen mit ihren Fällen im A
 
 - [E] F-15 (entschieden am 18.12.2026): Abschnitt 3.1 des Kalküls setzte eine wohlgeformte Klassentabelle stillschweigend voraus. Ausdrücklich gilt jetzt: Klassennamen verschieden, jede Basisklasse bekannt, keine zyklische Vererbung, die Namen in `felder(C)` verschieden (kein geerbtes Feld erneut deklariert), die Methodennamen einer Klasse verschieden, jede Klasse in einem Feld- oder Parametertyp bekannt; Verstöße meldet R-5.22. Ohne diese Bedingungen sind `felder(C)` und die Unterklassenrelation nicht wohldefiniert, und der Beweis von Satz 5.1 in Lean braucht sie (Feldzugriff über den Index in `felder(C)`, Endlichkeit der Basisklassenkette). Das Modell lehnte diese Programme schon ab; neu sind die Tests `n26` bis `n29`.
 
+## 24h. Fragen an die Spezifikation aus M59
+
+- [E] F-16 (entschieden am 20.12.2026): Eine lesende `ref`-Bindung eines Orts, der an einem Zwischenwert beginnt und auf dessen Pfad ein Wert vom Typ `shared T` liegt (ein Ergebnis vom Typ `shared T`, ein `shared`-Feld oder -Element), ist mit und ohne `?.` oder `as` erlaubt: `ref i64 w = s.both().id;` wie `ref Item? x = s.both()?.item;`. Die Laufzeit hält den letzten `shared`-Verweis bis zum Blockende und sperrt das Objekt dahinter wie unter einer `shared`-Variablen (R-5.17/g); das tat sie in beiden Fällen schon. `ref mut` bindet dort weiter nicht (R-5.24/m, Test `n131`). Kapitel 5 (Kalkül), R-5.24/m und R-5.17/k angepasst; beide Prüfer und das Modell `fr-model/places`; Tests `l115`, `l116`.
+
 ## 25. Festlegungen aus Kapitel 1, 11, 12 und 14
 
 Entschieden am 21.11.2026; Einzelheiten in „Cres Einleitung“, „Cres Pakete und Projekte“, „Cres Ausführungsmodell“ und „Cres Konformitätstests“.

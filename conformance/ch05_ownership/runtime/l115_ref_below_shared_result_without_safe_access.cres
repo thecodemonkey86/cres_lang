@@ -1,0 +1,55 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.17, R-5.24, V-2
+// Aussage: R-5.24/m, R-5.17/g
+// Erwartet: Ausgabe "a\n4\nb\nfrei Item\nc\nd\n4\ne\nfrei Item\nf\n4\ng\nfrei Item"; Exit-Code 0
+// F-16 (20.12.2026): Ein lesend gebundener Ort unter einem Ergebnis vom Typ shared T oder unter
+// einem Zwischenwert mit einem shared-Feld auf dem Pfad ist auch ohne ?. und as erlaubt. Die Laufzeit
+// hält den letzten shared-Verweis bis zum Blockende, auch wenn das Objekt, in dessen Feld er stand,
+// am Ende der Anweisung freigegeben wird.
+class Item {
+public:
+    i64 n = 4;
+    destructor() { print("frei Item"); }
+}
+
+class Box {
+public:
+    Item item = new Item();
+    static shared Box make() { return new Box(); }
+}
+
+class Holder {
+public:
+    shared Box sb = new Box();
+    static Holder make() { return new Holder(); }
+}
+
+class Shelf {
+public:
+    shared Box common = new Box();
+    shared Box both() { return common; }
+}
+
+i32 main(string[] args) {
+    {
+        ref Item x = Box::make().item;
+        print("a");
+        print(x.n.toString());
+        print("b");
+    }
+    print("c");
+    {
+        ref i64 y = Holder::make().sb.item.n;
+        print("d");
+        print(y.toString());
+        print("e");
+    }
+    print("f");
+    Shelf s = new Shelf();
+    {
+        ref i64 z = s.both().item.n;
+        print(z.toString());
+    }
+    print("g");
+    return 0;
+}

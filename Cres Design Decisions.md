@@ -577,6 +577,10 @@ Decided on 17.12.2026; the questions F-1 to F-13 stand with their cases in the s
 
 - [E] F-15 (decided on 18.12.2026): Section 3.1 of the calculus tacitly assumed a well-formed class table. It now states explicitly: class names distinct, every base class known, no cyclic inheritance, the names in `felder(C)` distinct (no inherited field declared again), the method names of a class distinct, every class in a field or parameter type known; R-5.22 reports violations. Without these conditions `felder(C)` and the subclass relation are not well-defined, and the Lean proof of Theorem 5.1 needs them (field access by index in `felder(C)`, finiteness of the base class chain). The model already rejected these programs; the tests `n26` to `n29` are new.
 
+## 24h. Questions on the specification from M59
+
+- [E] F-16 (decided on 20.12.2026): a reading `ref` binding of a place that starts at a temporary value and has a value of type `shared T` on its path (a result of type `shared T`, a `shared` field or element) is allowed with and without `?.` or `as`: `ref i64 w = s.both().id;` like `ref Item? x = s.both()?.item;`. The runtime holds the last `shared` reference until the end of the block and locks the object behind it as below a `shared` variable (R-5.17/g); it already did so in both cases. `ref mut` still does not bind there (R-5.24/m, test `n131`). Chapter 5 (calculus), R-5.24/m and R-5.17/k amended; both checkers and the model `fr-model/places`; tests `l115`, `l116`.
+
 ## 25. Determinations from Chapters 1, 11, 12 and 14
 
 Decide on 21/11/2026; details in “Cres Introduction”, “Cres Packages and Projects”, “Cres Execution Model” and “Cres Conformance Tests”.

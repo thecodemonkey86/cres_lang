@@ -970,20 +970,23 @@ impl<'p> Checker<'p> {
     /// Die Laufzeit hält den letzten solchen Verweis und sperrt sein Objekt (R-5.17/g). `false`: Der
     /// Pfad hat weder `?.` noch `as`, oder er beginnt an einem Zwischenwert ohne `shared`.
     fn read_base(&mut self, pa: &AccessPath, depth: usize) -> bool {
-        if !pa.indirect() {
-            return false;
-        }
+        // F-16 (20.12.2026): ohne ?. und as nur ein Pfad, der an einem Zwischenwert beginnt und
+        // durch einen Wert vom Typ shared T geht (R-5.24/m); den Rest entscheiden die Fälle davor
+        let indirect = pa.indirect();
         // von oben der erste Anfang, der ein Ort ist oder zu einer statischen Konstante gehört; ein
         // Bereich beendet die Suche
         let mut n = pa.steps.len();
         let mut shared = false;
         loop {
             if pa.place_up_to(n) {
+                if !indirect {
+                    return false;
+                }
                 self.push_loan(pa.prefix(n), false, Until::Block(depth), "R-5.17");
                 return true;
             }
             if self.static_up_to(pa, n) {
-                return true;
+                return indirect;
             }
             if n == 0 {
                 return shared;
