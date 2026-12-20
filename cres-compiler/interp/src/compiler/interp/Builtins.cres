@@ -357,8 +357,10 @@ public:
             if (!o.alive) {
                 throw it.fatal("AccessViolation", "call of " + name + " on a freed vector");
             }
-            // M58: Orte von Elementen werden ungültig, wenn sich die Länge ändern kann
-            if (name == "push" || name == "pop" || name == "insert" || name == "remove" || name == "clear") {
+            // M58: Orte von Elementen werden ungültig, wenn sich die Länge ändern kann; reserve legt
+            // nativ den Speicher neu an. append und addAll nur, wenn sie etwas anfügen (unten)
+            if (name == "push" || name == "pop" || name == "insert" || name == "remove" || name == "clear"
+                    || name == "reserve") {
                 o.gen++;
             }
         }
@@ -484,6 +486,10 @@ public:
         if (name == "append") {
             shared Obj? src = args[0].o;
             if (src != null) {
+                if (it.access && src.slots.length > 0) {
+                    o.gen++;
+                    src.gen++;
+                }
                 for (shared Val x : src.slots) {
                     o.slots.push(x);
                 }
@@ -500,6 +506,9 @@ public:
                 if (args[0].k == Tag::SLICE) {
                     from = args[0].y;
                     to = args[0].z;
+                }
+                if (it.access && to > from) {
+                    o.gen++;
                 }
                 for (i64 i = from; i < to; i++) {
                     shared Val copy1 = it.ownCopy(src.slots[i]);

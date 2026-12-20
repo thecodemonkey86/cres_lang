@@ -256,16 +256,26 @@ public:
     static void lockMark(mut ByteRuntime it, i64 d) {
         while (it.lockAt.length <= d) {
             it.lockAt.push(0);
+            it.lockTopAt.push(0);
         }
-        it.lockAt[d] = it.locks;
+        it.lockAt[d] = it.heldObj.length;
+        it.lockTopAt[d] = it.lockTop();
     }
 
     // M58: Beim regulären Verlassen des Rahmens d hält der Thread wieder genau die Sperren vom
-    // Eintritt (Agree aus Stufe C von M57, hier zur Laufzeit)
+    // Eintritt (Agree aus Stufe C von M57, hier zur Laufzeit): gleich viele, und die oberste trägt
+    // dieselbe Marke. Hat der Aufruf eine Sperre vom Eintritt freigegeben (noteUnlock prüft Objekt
+    // und Art) und dafür eine andere genommen, trägt die oberste eine neue Marke
     static void lockCheck(mut ByteRuntime it, i64 d) {
-        if (d < it.lockAt.length && it.lockAt[d] != it.locks) {
-            i64 diff = it.locks - it.lockAt[d];
-            throw it.fatal("AccessViolation", "a call ends with " + diff.toString() + " lock(s) more than it started with");
+        if (d < it.lockAt.length) {
+            i64 n = it.heldObj.length;
+            if (it.lockAt[d] != n) {
+                i64 diff = n - it.lockAt[d];
+                throw it.fatal("AccessViolation", "a call ends with " + diff.toString() + " lock(s) more than it started with");
+            }
+            if (it.lockTopAt[d] != it.lockTop()) {
+                throw it.fatal("AccessViolation", "a call ends holding other locks than it started with");
+            }
         }
     }
 
@@ -571,7 +581,7 @@ public:
                     bool m = it.vmLockMut.pop();
                     ByteRuntime::unlock(o, m);
                     if (it.access) {
-                        it.locks--;
+                        it.noteUnlock(o, m);
                     }
                 }
                 break;
@@ -609,7 +619,7 @@ public:
                 if (v.k == Tag::OBJ && o != null) {
                     ByteRuntime::unlock(o, b != 0);
                     if (it.access) {
-                        it.locks--;
+                        it.noteUnlock(o, b != 0);
                     }
                 }
                 break;
@@ -3572,7 +3582,7 @@ public:
             if (v.k == Tag::OBJ && o != null) {
                 ByteRuntime::unlock(o, arg != 0);
                 if (it.access) {
-                    it.locks--;
+                    it.noteUnlock(o, arg != 0);
                 }
             }
         } else if (act == Va::UNLOCKTO) {
@@ -3582,7 +3592,7 @@ public:
                 bool m = it.vmLockMut.pop();
                 ByteRuntime::unlock(o, m);
                 if (it.access) {
-                    it.locks--;
+                    it.noteUnlock(o, m);
                 }
             }
         } else if (act == Va::BACKPUT) {

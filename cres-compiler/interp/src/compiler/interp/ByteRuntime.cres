@@ -95,9 +95,14 @@ public:
     // Objekte, veraltete Orte von Elementen und Sperren, die ein Aufruf nicht wieder freigibt,
     // enden in einem internen Fehler mit Stelle
     bool access = false;
-    // Zahl der Sperren, die dieser Thread hält, und ihr Stand beim Eintritt je Rahmen
-    i64 locks = 0;
+    // Prüfmodus: die Sperren, die dieser Thread hält (Objekt, Art, Marke; jede neue Sperre bekommt
+    // eine neue Marke), und je Rahmen ihre Zahl und die Marke der obersten beim Eintritt
+    shared Obj[] heldObj = [];
+    bool[] heldMut = [];
+    i64[] heldStamp = [];
+    i64 lockStamp = 0;
     i64[] lockAt = [];
+    i64[] lockTopAt = [];
 
     // Rahmen (M24): je Rahmen acht Wörter in fs — Nummer der Funktion (VmFunc.id), Basis des
     // Registerfensters (this liegt im Register davor), Befehl des laufenden Aufrufs,
@@ -565,7 +570,7 @@ public:
     void acquire(shared Obj o, bool mutable) mut {
         checkLock(o, mutable);
         if (access) {
-            locks++;
+            noteLock(o, mutable);
         }
         if (mutable) {
             o.lock = -1;
@@ -580,6 +585,35 @@ public:
         } else if (o.lock > 0) {
             o.lock = o.lock - 1;
         }
+    }
+
+    // Prüfmodus (T-4.8): eine Sperre kommt hinzu
+    void noteLock(shared Obj o, bool mutable) mut {
+        lockStamp++;
+        heldObj.push(o);
+        heldMut.push(mutable);
+        heldStamp.push(lockStamp);
+    }
+
+    // Prüfmodus: gibt die Sperre frei, die der Thread an o in dieser Art hält; ohne eine solche
+    // Sperre ist das ein Verstoß
+    void noteUnlock(shared Obj o, bool mutable) mut {
+        for (i64 i = heldObj.length - 1; i >= 0; i--) {
+            if (same(heldObj[i], o) && heldMut[i] == mutable) {
+                discard heldObj.remove(i);
+                discard heldMut.remove(i);
+                discard heldStamp.remove(i);
+                return;
+            }
+        }
+        string how = mutable ? "write" : "read";
+        throw fatal("AccessViolation", "a " + how + " lock is released that this thread does not hold");
+    }
+
+    // Prüfmodus: Marke der zuletzt genommenen Sperre, die noch gehalten wird (0: keine)
+    i64 lockTop() {
+        i64 n = heldStamp.length;
+        return n == 0 ? 0 : heldStamp[n - 1];
     }
 
     // ------------------------------------------------------------ Freigabe
