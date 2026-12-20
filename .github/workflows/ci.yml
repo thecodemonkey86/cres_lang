@@ -356,16 +356,26 @@ jobs:
           ./cresc/target/debug/cresc test cres-compiler/build/variants/rename
           ./cresc/target/debug/cresc test cres-compiler/build/variants/order
           ./cresc/target/debug/cresc test cres-compiler/build/variants/fmt
-      - name: Decision table for places and write permissions against the reference model (cresc, crescc, cresi, native in both modes)
+      - name: Decision table for places and write permissions against the reference model (cresc, crescc, cresi)
+        if: matrix.part == 'combos'
+        run: python3 -X utf8 cres-compiler/combos.py --jobs 4 --impls cresc,crescc,cresi
+      - name: Decision table natively in both modes, all pairs of the dimensions (M59; all cases at night)
+        # since M59 the table has all steps of an access path (11223 cases); natively a push takes
+        # the pairs of all dimensions (3417 cases), the night all of them
         if: matrix.part == 'combos'
         env:
           CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
-        run: python3 -X utf8 cres-compiler/combos.py --jobs 4 --impls cresc,crescc,cresi,native,release
-      - name: Decision table natively without compact storage and without specialization (nightly)
+        run: |
+          if [ "${{ github.event_name }}" = push ] || [ "${{ github.event_name }}" = pull_request ]; then
+            python3 -X utf8 cres-compiler/combos.py --jobs 4 --impls native,release --pairwise
+          else
+            python3 -X utf8 cres-compiler/combos.py --jobs 4 --impls native,release
+          fi
+      - name: Decision table natively without compact storage and without specialization (nightly, all pairs)
         if: matrix.part == 'combos' && github.event_name != 'push' && github.event_name != 'pull_request'
         env:
           CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
-        run: python3 -X utf8 cres-compiler/combos.py --jobs 4 --impls nocompact,nospec
+        run: python3 -X utf8 cres-compiler/combos.py --jobs 4 --impls nocompact,nospec --pairwise
       - name: Random programs with the patterns of the catalogue of old faults (M58, every seed natively under the sanitizers)
         if: matrix.part == 'alias'
         env:
@@ -377,20 +387,22 @@ jobs:
         run: python3 -X utf8 cres-compiler/faults.py --run --part "$(( FUZZ_SEED % 28 ))/28" --jobs 4 --seeds 200 --first "$FUZZ_SEED" --max-time 300 --budget 300 --fault-limit 1200 --report cres-compiler/build/faults/report.json
       - name: Mutants of the code generators, a part per night (M58)
         if: matrix.part == 'codegen-mutants' && github.event_name != 'push' && github.event_name != 'pull_request'
-        # VmLower and CGen on alternate nights; a surviving mutant of CGen can take 20 minutes, so no
-        # new one starts after 10
+        # VmLower, CGen and PlaceRt (M59: the decisions of both in front; placert in cresi,
+        # placert-cgen natively) in turn; a surviving native mutant can take 20 minutes, so no new
+        # one starts after 10
         run: |
-          if [ $(( FUZZ_SEED % 2 )) -eq 0 ]; then
-            python3 -X utf8 cres-compiler/mutate_codegen.py --impl vmlower --jobs 2 --part "$(( FUZZ_SEED / 2 % 6 ))/6" --max-time 1200
-          else
-            python3 -X utf8 cres-compiler/mutate_codegen.py --impl cgen --jobs 2 --part "$(( FUZZ_SEED / 2 % 40 ))/40" --max-time 600
-          fi
+          case $(( FUZZ_SEED % 4 )) in
+            0) python3 -X utf8 cres-compiler/mutate_codegen.py --impl vmlower --jobs 2 --part "$(( FUZZ_SEED / 4 % 4 ))/4" --max-time 1200 ;;
+            1) python3 -X utf8 cres-compiler/mutate_codegen.py --impl cgen --jobs 2 --part "$(( FUZZ_SEED / 4 % 30 ))/30" --max-time 600 ;;
+            2) python3 -X utf8 cres-compiler/mutate_codegen.py --impl placert --jobs 2 --part "$(( FUZZ_SEED / 4 % 12 ))/12" --max-time 1200 ;;
+            *) python3 -X utf8 cres-compiler/mutate_codegen.py --impl placert-cgen --jobs 2 --part "$(( FUZZ_SEED / 4 % 30 ))/30" --max-time 600 ;;
+          esac
       - name: Mutants of the checkers, a part per night (M55)
         if: matrix.part == 'checker-mutants' && github.event_name != 'push' && github.event_name != 'pull_request'
         run: |
           cargo build --locked --manifest-path cresc/Cargo.toml
           python3 -X utf8 cres-compiler/mutate_checker.py --impl cresc --jobs 2 --part "$(( FUZZ_SEED % 8 ))/8" --max-time 600
-          python3 -X utf8 cres-compiler/mutate_checker.py --impl crescc --jobs 2 --part "$(( FUZZ_SEED % 24 ))/24" --max-time 1200
+          python3 -X utf8 cres-compiler/mutate_checker.py --impl crescc --jobs 2 --part "$(( FUZZ_SEED % 40 ))/40" --max-time 1200
   lean:
     # M56/M57: FCres in Lean 4 (fr-model/lean), safety with shared (stage C): build, axioms of
     # the main theorems and no sorry, comparison with fr-model; at night more random programs and
