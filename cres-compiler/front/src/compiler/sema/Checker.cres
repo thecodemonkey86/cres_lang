@@ -4592,7 +4592,8 @@ private:
     // die Ausführung fest und liefert den Schlüssel wie für das Literal selbst.
     string constLabel(Node pat, Node head, string name, i64 st) mut {
         if (pat.kids.length > 1) {
-            err(pat.line, pat.col, "R-8.24", "Only enum variants bind payload fields");
+            // an der Stelle des Namens wie in cresc; der Knoten des Musters hat keine Stelle
+            err(head.line, head.col, "R-8.24", "Only enum variants bind payload fields");
             return name;
         }
         string ck = "";

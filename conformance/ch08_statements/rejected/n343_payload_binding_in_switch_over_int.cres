@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.24
+// Erwartet: je ein Fehler an den beiden Mustern in der mit FEHLER markierten Zeile. Nur Varianten
+// eines Enums binden Felder; in einem switch über eine Ganzzahl ist A(n) keine Marke.
+// Gefunden von fuzz_mut.py (CI zu M59) als Mutant von n39: crescc meldete den Fehler ohne Stelle
+// (0:0) und nur einmal.
+package conformance.ch08;
+
+class Test {
+public:
+    static i32 read(i32 k) {
+        switch (k) {
+            case A(n), B(n):   // FEHLER
+                return 3;
+            default:
+                return 0;
+        }
+    }
+}
