@@ -90,7 +90,7 @@ Then the local variable is checked as in Section 3.
 
 **R-6.16 (Safe access `?.`).** `x?.m(…)` and `x?.f` require a nullable operand `x`. If `x` is `null`, the result is `null` and evaluation skips the **rest of the chain**, including arguments. In `a?.b.c(f())`, when `a == null`, evaluation skips `.b`, `.c`, and `f()`. For a non-null operand, evaluation proceeds normally.
 
-**R-6.17 (Type of `?.`).** If the chain has type `R` without `?.`, its type with `?.` is `R?`. If `R = S?`, the type remains `S?`. A chain that returns `void` is allowed only as a statement. An `own` field yields a `ref F?` borrow.
+**R-6.17 (Type of `?.`).** If the chain has type `R` without `?.`, its type with `?.` is `R?`. If `R = S?`, the type remains `S?`. A chain that returns `void` is allowed only as a statement. An `own` field yields a `ref F?` borrow. Like the result of a call returning `ref T` (Chapter 5, R-5.24), bind it with `ref`; an owning variable, a result or a branch of `??` with an owning destination is an error (`Item? y = b?.item;`, correct is `ref Item? y = b?.item;`).
 
 **R-6.18 (Null coalescing `??`).** `a ?? b` requires a nullable `a` of type `T?`. It evaluates `b` only if `a` is `null`. The result has type `T` if `b` has type `T` or can be implicitly converted to it. It has type `T?` if `b` has type `T?`. `??` is right-associative, so `a ?? b ?? c` means `a ?? (b ?? c)`. When `a` is an `own` variable and the destination is an owner, the expression moves `a` (Chapter 5). If `a` or `b` is shared, the result is `shared T` or `shared T?` (as in R-8.9); `Foo f = m.get(1) ?? new Foo();` with `shared Foo` in the map is therefore an error.
 
@@ -139,7 +139,7 @@ The test programs are in `conformance/ch06_null_safety/`; they are tested with `
 | R-6.10 assertive | `a01_narrowing.cres` | – |
 | R-6.11 Allocation | `a01_narrowing.cres` | `n03_assignment_invalidates_narrowing.cres` |
 | R-6.15 Getting | `a03_fields.cres` | `n13_move_out_of_field.cres` |
-| R-6.16 – R-6.18 `?.`, `??` | `a02_shorthand.cres` | `n07_safe_access_on_non_nullable.cres`, `n08_fallback_not_nullable.cres`, `n09_void_as_value.cres`, `n18_coalesce_incompatible_fallback.cres`; Chapter 5: `n109_shared_before_fallback.cres` |
+| R-6.16 – R-6.18 `?.`, `??` | `a02_shorthand.cres` | `n07_safe_access_on_non_nullable.cres`, `n08_fallback_not_nullable.cres`, `n09_void_as_value.cres`, `n18_coalesce_incompatible_fallback.cres`, `n29_safe_access_own_field_cannot_be_moved.cres`, `n30_safe_access_own_field_of_temporary_cannot_be_moved.cres`, `n31_safe_access_own_field_cannot_be_returned.cres`, `n32_safe_access_own_field_in_coalesce_to_owner.cres`; Chapter 5: `n109_shared_before_fallback.cres` |
 | R-6.13 R-6.20 Lambdas, Generics | `a04_lambdas_generics.cres`, `a07_lambda_assignments.cres`, runtime `l04_lambda_assignments.cres` | `n22_lambda_invalidates_narrowing.cres`, `n23_lambda_body_runs_again.cres`, `n24_lambda_in_assigned_value.cres`, `n25_lambda_in_index.cres`, `n26_lambda_in_condition.cres`, `n27_lambda_before_operand.cres`, `n28_nested_lambda.cres` |
 
 ## 9. Clarifications from the implementation

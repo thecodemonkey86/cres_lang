@@ -1349,7 +1349,15 @@ impl<'p> Checker<'p> {
                 self.err_also(e.span, "R-5.24", also.to_vec(), "The call returns a borrow. Bind it with ref; it cannot be moved");
             }
             E::Name(_) | E::Member { .. } | E::Index { .. } | E::This => {
-                if !self.movable(vt) || matches!(e.kind, E::Member { safe: true, .. }) {
+                if !self.movable(vt) {
+                    return;
+                }
+                // R-6.17: ?. auf einem Feld, das besitzt, ergibt eine Leihe ref F?. Verschieben lässt sie
+                // sich nicht; das Ziel hielte sonst einen Verweis, den niemand zählt.
+                if matches!(e.kind, E::Member { safe: true, .. }) {
+                    let mut a = vec!["R-5.3"];
+                    a.extend_from_slice(also);
+                    self.err_also(e.span, "R-6.17", a, "?. on an own field yields a borrow. Bind it with ref; it cannot be moved");
                     return;
                 }
                 let mut a = vec!["V-3"];

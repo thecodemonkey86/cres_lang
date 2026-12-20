@@ -2726,7 +2726,17 @@ private:
             return;
         }
         if (e.kind == "name" || e.kind == "member" || e.kind == "index" || e.kind == "this") {
-            if (!movable(vt) || (e.kind == "member" && e.text == "safe")) {
+            if (!movable(vt)) {
+                return;
+            }
+            // R-6.17: ?. auf einem Feld, das besitzt, ergibt eine Leihe ref F?. Verschieben lässt sie
+            // sich nicht; das Ziel hielte sonst einen Verweis, den niemand zählt.
+            if (e.kind == "member" && e.text == "safe") {
+                string[] b = ["R-5.3"];
+                for (string x : also) {
+                    b.push(x);
+                }
+                errAlso(e.line, e.col, "R-6.17", b, "?. on an own field yields a borrow. Bind it with ref; it cannot be moved");
                 return;
             }
             string[] a = ["V-3"];

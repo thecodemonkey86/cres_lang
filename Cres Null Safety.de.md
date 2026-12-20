@@ -90,7 +90,7 @@ Danach wird die lokale Variable wie in Abschnitt 3 geprüft.
 
 **R-6.16 (Sicherer Zugriff `?.`).** `x?.m(…)` und `x?.f` verlangen einen nullbaren Operanden `x` (bei nicht nullbarem `x` ist `?.` ein Fehler). Ist `x` `null`, ist das Ergebnis `null`, und der **Rest der Kette** wird übersprungen, einschließlich der Argumente: In `a?.b.c(f())` wird bei `a == null` weder `.b`, `.c` noch `f()` ausgewertet. Sonst wird die Kette normal ausgewertet.
 
-**R-6.17 (Typ von `?.`).** Hat die Kette ohne `?.` den Typ `R`, hat sie mit `?.` den Typ `R?` (bei `R = S?` bleibt es `S?`). Liefert die Kette `void`, ist sie nur als Anweisung erlaubt. Ist das Ergebnis ein `own`-Feld, ist es ein Borrow `ref F?` und kein Move.
+**R-6.17 (Typ von `?.`).** Hat die Kette ohne `?.` den Typ `R`, hat sie mit `?.` den Typ `R?` (bei `R = S?` bleibt es `S?`). Liefert die Kette `void`, ist sie nur als Anweisung erlaubt. Ist das Ergebnis ein `own`-Feld, ist es ein Borrow `ref F?` und kein Move. Wie das Ergebnis eines Aufrufs mit `ref T` (Kapitel 5, R-5.24) bindet man es mit `ref`; eine besitzende Variable, ein Ergebnis oder ein Zweig von `??` mit besitzendem Ziel ist ein Fehler (`Item? y = b?.item;`, richtig `ref Item? y = b?.item;`).
 
 **R-6.18 (Ersatzwert `??`).** `a ?? b` verlangt ein nullbares `a` vom Typ `T?` (sonst Fehler). `b` wird nur ausgewertet, wenn `a` `null` ist. Hat `b` den Typ `T` (oder wird automatisch in `T` umgewandelt), ist das Ergebnis `T`; hat `b` den Typ `T?`, ist es `T?`. `??` ist rechtsassoziativ: `a ?? b ?? c` ist `a ?? (b ?? c)`. Für Besitz gilt: Ist `a` eine `own`-Variable und das Ziel ein Besitzer, wird `a` verschoben (Kapitel 5). Ist `a` oder `b` geteilt, ist das Ergebnis `shared T` bzw. `shared T?` (wie in R-8.9); `Foo f = m.get(1) ?? new Foo();` mit `shared Foo` in der Map ist deshalb ein Fehler.
 
@@ -139,7 +139,7 @@ Die Testprogramme liegen in `conformance/ch06_null_safety/`; geprüft werden sie
 | R-6.10 assert | `a01_narrowing.cres` | – |
 | R-6.11 Zuweisung | `a01_narrowing.cres` | `n03_assignment_invalidates_narrowing.cres` |
 | R-6.15 Holen | `a03_fields.cres` | `n13_move_out_of_field.cres` |
-| R-6.16 – R-6.18 `?.`, `??` | `a02_shorthand.cres` | `n07_safe_access_on_non_nullable.cres`, `n08_fallback_not_nullable.cres`, `n09_void_as_value.cres`, `n18_coalesce_incompatible_fallback.cres`; Kapitel 5: `n109_shared_before_fallback.cres` |
+| R-6.16 – R-6.18 `?.`, `??` | `a02_shorthand.cres` | `n07_safe_access_on_non_nullable.cres`, `n08_fallback_not_nullable.cres`, `n09_void_as_value.cres`, `n18_coalesce_incompatible_fallback.cres`, `n29_safe_access_own_field_cannot_be_moved.cres`, `n30_safe_access_own_field_of_temporary_cannot_be_moved.cres`, `n31_safe_access_own_field_cannot_be_returned.cres`, `n32_safe_access_own_field_in_coalesce_to_owner.cres`; Kapitel 5: `n109_shared_before_fallback.cres` |
 | R-6.13, R-6.20 Lambdas, Generics | `a04_lambdas_generics.cres`, `a07_lambda_assignments.cres`, Laufzeit `l04_lambda_assignments.cres` | `n22_lambda_invalidates_narrowing.cres`, `n23_lambda_body_runs_again.cres`, `n24_lambda_in_assigned_value.cres`, `n25_lambda_in_index.cres`, `n26_lambda_in_condition.cres`, `n27_lambda_before_operand.cres`, `n28_nested_lambda.cres` |
 
 ## 9. Klarstellungen aus der Implementierung

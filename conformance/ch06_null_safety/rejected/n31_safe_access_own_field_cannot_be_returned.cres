@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 6 – muss abgelehnt werden.
+// Regel: R-6.17, R-5.3
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Ergebnis Item? aus einem Parameter, der nur geliehen ist).
+// ?. auf einem Feld, das besitzt, ergibt eine Leihe ref F? (R-6.17); verschieben lässt sie sich nicht.
+// Gefunden von fuzz_mut.py (CI zu M59) als Mutant von l110: Beide Prüfer nahmen
+// Item? y = Holder::make()?.sb?.item; an; die Variable hielt einen Verweis, den niemand zählte, und
+// las nach dem Ende des Zwischenwerts ein freigegebenes Objekt.
+package conformance.ch06;
+
+class Item {
+public:
+    i64 n = 4;
+}
+
+class Box {
+public:
+    Item item = new Item();
+    Item? opt = null;
+    shared Item? sh = null;
+    static shared Box? make() { return new Box(); }
+}
+
+class Test {
+public:
+    static Item? give(Box? b) {
+        return b?.item;   // FEHLER
+    }
+}
