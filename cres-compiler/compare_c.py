@@ -62,6 +62,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import traceback
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -168,7 +169,7 @@ def build_native_libs(sources, build):
         p = subprocess.run(cmd, cwd=build, capture_output=True, text=True)
         if p.returncode != 0:
             shutil.rmtree(build, ignore_errors=True)
-            raise SystemExit(f"C-Testbibliothek {src.name} nicht gebaut: {p.stdout}{p.stderr}")
+            tool_error(f"C-Testbibliothek {src.name} nicht gebaut: {p.stdout}{p.stderr}")
 
 
 def run_in_fresh_dir(cmd, stdin, env=None):
@@ -203,7 +204,7 @@ class Compiler:
             rt_obj = self.build / "cres_rt.o"
             p = subprocess.run([GCC, *self.gcc_flags(), "-c", str(RUNTIME / "cres_rt.c"), "-o", str(rt_obj)], capture_output=True)
             if p.returncode != 0:
-                raise SystemExit("Could not compile the C runtime:\n" + (p.stdout + p.stderr).decode("utf-8", errors="replace"))
+                tool_error("Could not compile the C runtime:\n" + (p.stdout + p.stderr).decode("utf-8", errors="replace"))
             self.rt_obj = rt_obj
             return
         rt_obj = self.build / "cres_rt.obj"
@@ -212,7 +213,7 @@ class Compiler:
         bat.write_text(f'@echo off\ncall "{VCVARS}" >nul\ncl /nologo /std:c17 /O2 /W3 {self.cflags} {san} /c /I "{RUNTIME}" "{RUNTIME / "cres_rt.c"}" /Fo:"{rt_obj}"\n', encoding="cp1252")
         p = subprocess.run(["cmd", "/c", str(bat)], capture_output=True)
         if p.returncode != 0:
-            raise SystemExit("Could not compile the C runtime:\n" + (p.stdout + p.stderr).decode("cp1252", errors="replace"))
+            tool_error("Could not compile the C runtime:\n" + (p.stdout + p.stderr).decode("cp1252", errors="replace"))
         self.rt_obj = rt_obj
 
     def compile(self, c_file, exe, lib_dir=None, libs=()):
@@ -562,9 +563,9 @@ def main():
         SANITIZE = argv[k + 1]
         del argv[k:k + 2]
         if SANITIZE not in ("address", "undefined", "address,undefined", "thread"):
-            raise SystemExit("--sanitize: address, undefined, address,undefined or thread")
+            tool_error("--sanitize: address, undefined, address,undefined or thread")
         if not use_gcc and SANITIZE != "address":
-            raise SystemExit("--sanitize: with cl only address")
+            tool_error("--sanitize: with cl only address")
         # crescc build (Tests mit C-Quellen) baut mit denselben Sanitizern
         GEN_ENV = dict(os.environ)
         GEN_ENV["CRES_SANITIZE"] = SANITIZE
@@ -590,11 +591,14 @@ def main():
         GEN_ENV["CRES_GEN_NOCOMPACT"] = "1"
     check = ["--check-invariants"] if "--check-invariants" in argv else []
     if check and not interp:
-        raise SystemExit("--check-invariants needs --interp")
+        tool_error("--check-invariants needs --interp")
     if interp and not CRESC.is_file():
-        raise SystemExit(f"{CRESC} was not found. Run cargo build in cresc/ first.")
+        tool_error(f"{CRESC} was not found. Run cargo build in cresc/ first.")
     if not pathlib.Path(compiler).is_file():
-        raise SystemExit(f"{compiler} was not found. Build crescc with the bootstrap script first.")
+        tool_error(f"{compiler} was not found. Build crescc with the bootstrap script first.")
+    cresi = pathlib.Path(compiler).with_name("cresi" + (".exe" if WIN else ""))
+    if interp and not cresi.is_file():
+        tool_error(f"{cresi} was not found: crescc run --interp needs cresi next to crescc.")
     patterns = [a for a in argv if not a.startswith("-")]
     build = pathlib.Path(tempfile.mkdtemp(prefix="cresc-c-build-"))
     comp = Compiler(use_gcc, build, cflags)
@@ -651,5 +655,19 @@ def main():
     return 0 if diff == 0 else 1
 
 
+# Exit-Code der Prüfwerkzeuge (M58, Review M58-001): 0 ohne Befund, 1 mit Befund, 2 Werkzeugfehler
+# (fehlendes Programm, nicht übersetzbare Laufzeit, Ausnahme im Werkzeug). faults.py und
+# mutate_codegen.py zählen nur 1 als Fund.
+def tool_error(msg):
+    print(msg, file=sys.stderr, flush=True)
+    sys.exit(2)
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except (SystemExit, KeyboardInterrupt):
+        raise
+    except BaseException:
+        traceback.print_exc()
+        sys.exit(2)

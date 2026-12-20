@@ -38,6 +38,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -632,7 +633,10 @@ class Tools:
         self.std = a.std or os.path.join(ROOT, "cresc", "std")
         for exe in (self.cresc, self.crescc):
             if not os.path.exists(exe) and not shutil.which(exe):
-                sys.exit(f"not found: {exe}")
+                tool_error(f"not found: {exe}")
+        cresi = os.path.join(os.path.dirname(os.path.abspath(self.crescc)), "cresi" + ext)
+        if "cresi" in (getattr(a, "impls", "") or "").split(",") and os.path.exists(self.crescc) and not os.path.exists(cresi):
+            tool_error(f"not found: {cresi} (crescc run --interp needs cresi next to crescc)")
 
     def static(self, impl, path):
         if impl == "cresc":
@@ -1095,7 +1099,7 @@ def main():
     if a.show:
         c = next((c for c in all_cases() if c["id"] == a.show or short_name(c["id"]) == a.show), None)
         if not c:
-            sys.exit("no such case")
+            tool_error("no such case")
         why = excluded(c)
         if why:
             print(f"excluded: {why}")
@@ -1191,5 +1195,19 @@ def main():
     return 1 if deviations else 0
 
 
+# Exit-Code der Prüfwerkzeuge (M58, Review M58-001): 0 ohne Befund, 1 mit Befund, 2 Werkzeugfehler
+# (fehlendes Programm, nicht übersetzbare Laufzeit, Ausnahme im Werkzeug). faults.py und
+# mutate_codegen.py zählen nur 1 als Fund.
+def tool_error(msg):
+    print(msg, file=sys.stderr, flush=True)
+    sys.exit(2)
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except (SystemExit, KeyboardInterrupt):
+        raise
+    except BaseException:
+        traceback.print_exc()
+        sys.exit(2)

@@ -22,9 +22,22 @@ stages; the first stage that differs kills it:
 
 A mutant that does not build is stillborn and does not count. Mutation score: killed / (built -
 equivalent). Equivalent mutants stand with a reason in cres-compiler/mutants-equivalent.txt
-("ID  # reason"), as for mutate_checker.py. A test run without a summary line (time limit, crash of
-the runner) leaves a mutant inconclusive; it does not count, and --retry runs it again. --trust-listed does not run the listed ones that have no
-result yet (they count as equivalent; a STALE check needs a run without it).
+("ID  # reason"), as for mutate_checker.py. A test run without a summary line at the time limit
+leaves a mutant inconclusive; a runner that ends without one before it runs again once (an error of
+the machine, such as a file still in use), and only a second such end kills the mutant. Failed
+tests run once more alone (tests with time limits, such as those of TLS, fail when several workers
+run under the sanitizer at the same time); they kill the mutant only if they fail again. combos.py
+and fuzz_lang.py kill a mutant only with exit code 1 (a finding); their time limit or an error of
+their own (exit code 2) leaves it inconclusive. Inconclusive mutants do not count and run again in
+the next run. --trust-listed does not run the listed ones that have no result yet (they count as
+equivalent; a STALE check needs a run without it).
+
+Every run copies the sources and the tests afresh (Review M58-002): the copy of cres-compiler of a
+worker when it starts, the runtime tests before every test run, into a tree of the worker (tests
+of chapter 13 write files next to themselves, which a later run would take for tests). Every stage
+must pass with the unchanged sources (baseline): the fast tests and combos.py before the first
+mutant, the wide tests and fuzz_lang.py with the kept programs of the baseline when they first kill
+a mutant; if the baseline fails a stage, its kills are inconclusive.
 
 Operators: those of mutate_checker.py (if-negate, return-flip, bool-flip, relop, logic; in the helper
 functions listed as "light" only if-negate and return-flip) and
@@ -38,6 +51,7 @@ Usage (from the repository root, MSVC environment):
   python -X utf8 cres-compiler/mutate_codegen.py --impl vmlower|cgen|placert|placert-cgen --list
   python -X utf8 cres-compiler/mutate_codegen.py --impl vmlower [--jobs 3] [--only REGEX] [--part K/N]
                                                  [--report FILE] [--max-time SECONDS] [--retry] [--fresh]
+                                                 [--redo]
 Results go to cres-compiler/build/mutants/<impl>.json (resumable: finished mutants are kept).
 """
 
@@ -207,10 +221,27 @@ def count(out):
     return failed, bad
 
 
-def test_tree(base, chapters, name):
-    d = os.path.join(base, name)
+def failing(out):
+    """die gescheiterten Tests einer Ausgabe von crescc test als (Kapitel, runtime, Eintrag); ein
+    Eintrag ist eine Datei oder das Verzeichnis eines Projekts"""
+    names = []
+    for ln in out.splitlines():
+        m = re.match(r"\s*FAIL\s+(\S+)", ln)
+        if not m:
+            continue
+        parts = m.group(1).replace("\\", "/").split("/")
+        if len(parts) >= 3 and parts[1] == "runtime":
+            key = tuple(parts[:3])
+            if key not in names and os.path.exists(os.path.join(ROOT, "conformance", *key)):
+                names.append(key)
+    return names
+
+
+def test_tree(d, chapters):
+    """the runtime tests of the chapters as they are now, in d (before every test run: tests that
+    were added, changed or removed since, and files a test wrote next to itself, Review M58-002)"""
     if os.path.exists(d):
-        return d
+        shutil.rmtree(d)
     for ch in chapters:
         src = os.path.join(ROOT, "conformance", ch, "runtime")
         if os.path.isdir(src):
@@ -225,9 +256,11 @@ class Worker:
         kind = self.kind = TARGETS[impl].get("as", impl)
         self.dir = os.path.join(base, f"{impl}_{k}")
         self.copy = os.path.join(self.dir, "cres-compiler")
-        if not os.path.exists(self.copy):
-            shutil.copytree(os.path.join(ROOT, "cres-compiler"), self.copy,
-                            ignore=shutil.ignore_patterns("build", "__pycache__", "tests_c", "faults"))
+        # die Quellen von heute, auch außerhalb der Datei der Mutanten (die Bau-Caches liegen daneben)
+        if os.path.exists(self.copy):
+            shutil.rmtree(self.copy)
+        shutil.copytree(os.path.join(ROOT, "cres-compiler"), self.copy,
+                        ignore=shutil.ignore_patterns("build", "__pycache__", "tests_c", "faults"))
         self.env = dict(os.environ, CRES_HOME=ROOT, CRES_BUILD_CACHE=os.path.join(self.dir, "cache"))
         if kind == "vmlower":
             self.env["CRES_CHECK_ACCESS"] = "1"
@@ -264,17 +297,47 @@ class Worker:
         with open(self.file, "w", encoding="utf-8", newline="") as f:
             f.write(self.original)
 
-    def tests(self, tree, sanitize=False):
+    def tests(self, chapters, sanitize=False):
         env = dict(self.env)
-        if self.kind == "vmlower":
-            env["CRES_CHECK_ACCESS"] = "1"
-            code, out = run([self.crescc, "test", "--interp", "-j", "8", tree], env)
-        else:
-            if sanitize:
-                env["CRES_SANITIZE"] = "address"
-                env["CRES_BUILD_CACHE"] = os.path.join(self.dir, "cache_asan")
-            code, out = run([self.crescc, "test", "-j", "8", tree], env, 3600)
-        return count(out)
+        for attempt in range(2):
+            tree = test_tree(os.path.join(self.dir, "tests_asan" if sanitize else "tests"), chapters)
+            if self.kind == "vmlower":
+                env["CRES_CHECK_ACCESS"] = "1"
+                code, out = run([self.crescc, "test", "--interp", "-j", "8", tree], env)
+            else:
+                if sanitize:
+                    env["CRES_SANITIZE"] = "address"
+                    env["CRES_BUILD_CACHE"] = os.path.join(self.dir, "cache_asan")
+                code, out = run([self.crescc, "test", "-j", "8", tree], env, 3600)
+            failed, bad = count(out)
+            # ohne Summe vor der Zeitgrenze: einmal neu (ein Fehler der Maschine wie eine noch
+            # benutzte Datei); erst das zweite Mal zählt als Absturz des geänderten Generators
+            if failed != -2:
+                break
+        if failed > 0:
+            # die gescheiterten Tests noch einmal allein: Tests mit Zeitgrenzen (TLS, Netz) scheitern,
+            # wenn mehrere Worker zugleich unter dem Sanitizer laufen; getötet ist der Mutant nur,
+            # wenn sie wieder scheitern
+            names = failing(out)
+            if names:
+                again = os.path.join(self.dir, "tests_again")
+                if os.path.exists(again):
+                    shutil.rmtree(again)
+                for rel in names:
+                    src = os.path.join(ROOT, "conformance", *rel)
+                    dst = os.path.join(again, "conformance", *rel)
+                    os.makedirs(os.path.dirname(dst), exist_ok=True)
+                    (shutil.copytree if os.path.isdir(src) else shutil.copy)(src, dst)
+                mode = ["--interp"] if self.kind == "vmlower" else []
+                code, out = run([self.crescc, "test"] + mode + ["-j", "2", again], env, 3600)
+                f2, b2 = count(out)
+                if f2 == 0:
+                    print(f"  {self.impl}_{self.k}: {len(names)} failed test(s) pass alone: "
+                          + ", ".join("/".join(n) for n in names[:3]), flush=True)
+                    return 0, []
+                if f2 > 0:
+                    return f2, b2
+        return failed, bad
 
     def combos(self):
         impls = "native,release" if self.kind == "cgen" else "cresi"
@@ -293,6 +356,35 @@ class Worker:
         return code, tail
 
 
+class Baseline(Worker):
+    """die Programme der unveränderten Quellen, für die Stufen, die erst bei einem Fund gegen die
+    Basislinie geprüft werden; je Stufe einmal im Lauf"""
+    def __init__(self, impl, base):
+        self.impl, self.k = impl, "base"
+        self.kind = TARGETS[impl].get("as", impl)
+        self.dir = os.path.join(base, f"{impl}_base")
+        os.makedirs(self.dir, exist_ok=True)
+        self.env = dict(os.environ, CRES_HOME=ROOT, CRES_BUILD_CACHE=os.path.join(self.dir, "cache"))
+        if self.kind == "vmlower":
+            self.env["CRES_CHECK_ACCESS"] = "1"
+        self.crescc = os.path.join(self.dir, "crescc" + EXE)
+        self.cresi = os.path.join(self.dir, "cresi" + EXE)
+        self.verdict = {}
+        self.lock = threading.Lock()
+
+    def take(self, w):
+        shutil.copy(w.crescc, self.crescc)
+        shutil.copy(w.cresi, self.cresi)
+
+    def clean(self, stage, run_stage):
+        with self.lock:
+            if stage not in self.verdict:
+                self.verdict[stage] = run_stage(self)
+                print(f"baseline {stage}: {'passes' if self.verdict[stage] else 'FAILS (its findings are inconclusive)'}",
+                      flush=True)
+            return self.verdict[stage]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--impl", choices=list(TARGETS), required=True)
@@ -304,6 +396,7 @@ def main():
     ap.add_argument("--report")
     ap.add_argument("--fresh", action="store_true", help="forget earlier results")
     ap.add_argument("--retry", action="store_true", help="run the survivors of earlier runs again (after new tests)")
+    ap.add_argument("--redo", action="store_true", help="run the chosen mutants (--only, --part) again, whatever their result")
     ap.add_argument("--max-time", type=float, default=0, help="start no further mutant after this many seconds")
     ap.add_argument("--trust-listed", action="store_true",
                     help="do not run mutants listed with a reason in mutants-equivalent.txt (no STALE check for them)")
@@ -337,28 +430,41 @@ def main():
         chosen = {m["id"] for m in ms}
         results = {k: v for k, v in results.items() if not (k in chosen and (v["status"] in ("survived", "inconclusive")
                                                                          or v.get("failed") == -1))}
+    if a.redo:
+        chosen = {m["id"] for m in ms}
+        results = {k: v for k, v in results.items() if k not in chosen}
     if a.trust_listed:
         listed = mc.equivalents()
         for m in ms:
             if m["id"] in listed and m["id"] not in results:
                 results[m["id"]] = {"status": "survived", "listed": True, "new": m["new"], "old": m["old"].strip(), "secs": 0}
     todo = [m for m in ms if m["id"] not in results]
-    fast = test_tree(a.work, CHAPTERS, "codegen_fast")
-    wide = test_tree(a.work, WIDE, "codegen_wide") if TARGETS[a.impl].get("as", a.impl) == "vmlower" else test_tree(a.work, WIDE_ASAN, "codegen_wide_asan")
+    fast = CHAPTERS
+    wide = WIDE if TARGETS[a.impl].get("as", a.impl) == "vmlower" else WIDE_ASAN
     lock = threading.Lock()
     workers = [Worker(a.impl, a.work, k) for k in range(max(1, a.jobs))]
     print(f"{a.impl}: {len(ms)} mutants, {len(todo)} to run, {len(workers)} workers; baseline …", flush=True)
+    # jede Stufe muss mit den unveränderten Quellen bestehen, sonst tötet sie jeden Mutanten
+    # (Review M58-002): die schnellen Tests und combos vorher, die teuren Stufen (breite Tests, fuzz)
+    # mit den aufbewahrten Programmen der Basislinie, wenn sie zum ersten Mal einen Mutanten töten
+    base = Baseline(a.impl, a.work)
     if todo:
-        for w in workers:
+        def ready(w):
             ok, out = w.build()
             if not ok:
-                sys.exit(f"baseline does not build:\n{out[-2000:]}")
+                return f"baseline does not build:\n{out[-2000:]}"
             failed, bad = w.tests(fast)
-            if failed != 0:
-                sys.exit(f"baseline fails tests: {failed} {bad}")
+            return f"baseline fails tests: {failed} {bad}" if failed != 0 else ""
+        with concurrent.futures.ThreadPoolExecutor(len(workers)) as ex:
+            errors = [e for e in ex.map(ready, workers) if e]
+        if errors:
+            print(errors[0], file=sys.stderr)
+            return 2
+        base.take(workers[0])
         code, tail = workers[0].combos()
         if code != 0:
-            sys.exit(f"baseline: combos finds deviations: {tail}")
+            print(f"baseline: combos ends with {code}: {tail}", file=sys.stderr)
+            return 2
 
     def one(w, m):
         w.apply(m)
@@ -372,16 +478,26 @@ def main():
             if failed != 0:
                 return {"status": "killed", "by": "tests", "failed": failed, "example": bad[:2]}
             code, tail = w.combos()
-            if code != 0:
+            # nur Exit-Code 1 ist eine Abweichung; Zeitgrenze (-1) oder Werkzeugfehler (2) entscheiden
+            # nichts (Review M58-005)
+            if code == 1:
                 return {"status": "killed", "by": "combos", "example": tail}
+            if code != 0:
+                return {"status": "inconclusive", "by": "combos", "exit": code, "example": tail}
             failed, bad = w.tests(wide, sanitize=True)
             if failed == -1:
                 return {"status": "inconclusive", "by": "tests-wide", "example": bad[:2]}
             if failed != 0:
+                if not base.clean("tests-wide", lambda b: b.tests(wide, sanitize=True)[0] == 0):
+                    return {"status": "inconclusive", "by": "tests-wide", "baseline": "fails", "example": bad[:2]}
                 return {"status": "killed", "by": "tests-wide", "failed": failed, "example": bad[:2]}
             code, tail = w.fuzz()
-            if code != 0:
+            if code == 1:
+                if not base.clean("fuzz", lambda b: b.fuzz()[0] == 0):
+                    return {"status": "inconclusive", "by": "fuzz", "baseline": "fails", "example": tail}
                 return {"status": "killed", "by": "fuzz", "example": tail}
+            if code != 0:
+                return {"status": "inconclusive", "by": "fuzz", "exit": code, "example": tail}
             return {"status": "survived"}
         finally:
             w.restore()

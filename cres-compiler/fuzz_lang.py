@@ -50,6 +50,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -3384,7 +3385,7 @@ def main():
     global PROFILE
     PROFILE = opt("--profile", "default")
     if PROFILE not in ("default", "alias"):
-        sys.exit(f"unknown profile {PROFILE}")
+        tool_error(f"unknown profile {PROFILE}")
     show = opt("--show", None)
     if show is not None:
         sys.stdout.write(generate(int(show))[0])
@@ -3404,9 +3405,11 @@ def main():
     stats = flag("--stats")
     verbose = flag("-v")
     if argv:
-        sys.exit(f"unknown arguments: {argv}")
+        tool_error(f"unknown arguments: {argv}")
     if not exe.is_file():
-        sys.exit(f"{exe} was not found. Build crescc with the bootstrap script first.")
+        tool_error(f"{exe} was not found. Build crescc with the bootstrap script first.")
+    if not exe.with_name("cresi" + exe.suffix).is_file():
+        tool_error(f"{exe.with_name('cresi' + exe.suffix)} was not found: the programs run in cresi next to crescc.")
     runner = Runner(exe, cresc if use_cresc else None, sanitize, native_every)
     runner.variants = with_variants
     started = time.monotonic()
@@ -3477,5 +3480,19 @@ def main():
     return 1 if bad else 0
 
 
+# Exit-Code der Prüfwerkzeuge (M58, Review M58-001): 0 ohne Befund, 1 mit Befund, 2 Werkzeugfehler
+# (fehlendes Programm, nicht übersetzbare Laufzeit, Ausnahme im Werkzeug). faults.py und
+# mutate_codegen.py zählen nur 1 als Fund.
+def tool_error(msg):
+    print(msg, file=sys.stderr, flush=True)
+    sys.exit(2)
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except (SystemExit, KeyboardInterrupt):
+        raise
+    except BaseException:
+        traceback.print_exc()
+        sys.exit(2)

@@ -42,8 +42,11 @@ alias profile found most faults of CGen in less time than compare_c.py under the
   alias    fuzz_lang.py --profile alias, N/4 seeds, natively every seed under the sanitizer
   cmp      compare_c.py over all runtime tests and 50 FCres programs; native under the sanitizer
   fuzz     fuzz_lang.py, N seeds (default 400), natively every fifth under the sanitizer
-A tool stopped at its time limit (2 * --max-time + 1200 s, at most what --fault-limit leaves for the
-fault) or ending in a Python traceback has no finding.
+Only exit code 1 of a tool is a finding (the tools end with 0 without one and with 2 on an error of
+their own). A tool stopped at its time limit (2 * --max-time + 1200 s, at most what --fault-limit
+leaves for the fault) has no finding; any other exit code or a Python traceback is a tool error. A
+fault that no tool found and where a tool failed is reported as `tool error`, not as `not found`;
+--resume runs it again. Before the run faults.py checks that the programs the tools need exist.
 The sanitizer is AddressSanitizer (with LeakSanitizer outside Windows), ThreadSanitizer for a
 fault that shows: tsan. --part K/N takes every N-th fault from K (for nightly parts); --budget
 ends a run after so many seconds, the faults left are reported as `not reached`. --parallel N
@@ -212,6 +215,22 @@ def build(f, args):
     return d, time.time() - t, log
 
 
+def judge(code, out):
+    """(Fund, Werkzeugfehler) aus Exit-Code und Ausgabe eines Werkzeugs: nur Exit-Code 1 ist ein Fund
+    (Review M58-001); über der Zeitgrenze abgebrochen (-9) ist keiner, jeder andere Exit-Code oder ein
+    Traceback ist ein Fehler des Werkzeugs"""
+    crashed = "Traceback (most recent call last)" in out or code not in (0, 1, -9)
+    return code == 1 and not crashed, crashed
+
+
+def prerequisites(tools):
+    """what the tools need and is missing (Review M58-001: a missing program is no finding)"""
+    need = [os.path.join(HERE, "build", "crescc" + EXE), os.path.join(HERE, "build", "cresi" + EXE)]
+    if set(tools) & {"combos", "access", "cmp", "fuzz", "alias"}:
+        need.append(os.path.join(ROOT, "cresc", "target", "debug", "cresc" + EXE))
+    return [p for p in need if not os.path.isfile(p)]
+
+
 def unsupported(f):
     s = f.get("shows", "output")
     if WIN and s in ("lsan", "tsan"):
@@ -329,12 +348,17 @@ def main():
     if not (args.check or args.run):
         ap.print_help()
         return 2
+    if args.run:
+        missing = prerequisites(args.tools.split(","))
+        if missing:
+            print("faults.py: missing " + ", ".join(missing), file=sys.stderr)
+            return 2
     fresh_copy()
     os.makedirs(WORK, exist_ok=True)
     results = {}
     if args.resume and args.report and os.path.exists(args.report):
         old = json.load(open(args.report, encoding="utf-8"))
-        results = {k: v for k, v in old.items() if v.get("status") not in (None, "not reached", "running")}
+        results = {k: v for k, v in old.items() if v.get("status") not in (None, "not reached", "running", "tool error")}
     lock = threading.Lock()
 
     def save():
@@ -365,9 +389,7 @@ def main():
                     break
                 limit = min(limit, left)
             code, out, secs = run(cmd, env, limit)
-            # über der Zeitgrenze abgebrochen ist kein Fund, ein Absturz des Werkzeugs auch nicht
-            crashed = "Traceback (most recent call last)" in out
-            hit = code not in (0, -9) and not crashed
+            hit, crashed = judge(code, out)
             r["tools"][tool] = {"finding": hit, "seconds": round(secs), "exit": code, "timeout": code == -9,
                                 "tool_error": crashed, "tail": "\n".join(out.strip().splitlines()[-6:])}
             with open(os.path.join(d, f"{tool}.log"), "w", encoding="utf-8") as fh:
@@ -379,7 +401,8 @@ def main():
                 if not args.all:
                     break
         r["by"] = found
-        r["status"] = "found" if found else "not found"
+        failed = [t for t, v in r["tools"].items() if v["tool_error"]]
+        r["status"] = "found" if found else ("tool error" if failed else "not found")
         save()
 
     pool = concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.parallel))
@@ -447,13 +470,16 @@ def main():
         p.result()
     pool.shutdown()
     save()
-    bad = sum(1 for v in results.values() if v.get("status") in ("does not apply", "does not build", "not back", "not found"))
-    counted = [k for k, v in results.items() if v.get("status") not in ("not counted", "skipped", "not reached")]
+    bad = sum(1 for v in results.values() if v.get("status") in ("does not apply", "does not build", "not back", "not found",
+                                                                 "tool error"))
+    # ein Werkzeugfehler entscheidet nichts: der Fehler zählt weder als gefunden noch als nicht gefunden
+    counted = [k for k, v in results.items() if v.get("status") not in ("not counted", "skipped", "not reached", "tool error")]
     good = [k for k in counted if results[k].get("status") in ("found", "back")]
     print(f"{len(good)} of {len(counted)} counted faults {'found' if args.run else 'back'}; "
           f"{sum(1 for v in results.values() if v.get('status') == 'skipped')} skipped, "
           f"{sum(1 for v in results.values() if v.get('status') == 'not counted')} not counted, "
-          f"{sum(1 for v in results.values() if v.get('status') == 'not reached')} not reached")
+          f"{sum(1 for v in results.values() if v.get('status') == 'not reached')} not reached, "
+          f"{sum(1 for v in results.values() if v.get('status') == 'tool error')} with a tool error")
     return 0 if bad == 0 else 1
 
 
