@@ -129,20 +129,6 @@ def check_forwarding(crescc):
     if both(["--interp"], ARGUMENTS, ["Ada"], b"")[1] != b"1\nAda\n":
         raise RuntimeError("crescc run --interp did not pass the arguments on")
 
-    # M60 (F1, profile ffi): function values that C holds are roots of the invariant check; before,
-    # a value captured by a stored callback had no own reference (I-1)
-    callbacks = CONFORMANCE / "ch15_c_interop/runtime"
-    for name in ("l19_callback_numbers", "l20_callback_text", "l21_callback_nested", "l22_callback_stored",
-                 "l23_callback_exception", "l24_callback_program_error"):
-        head = (callbacks / name / "cres.yaml").read_text(encoding="utf-8")
-        want = re.search(r"Exit-Code (\d+)", head)
-        for flags in (["--check-invariants"], ["--check-invariants", "--release"]):
-            r = subprocess.run([str(crescc), "run", "--interp", *flags, str(callbacks / name)], cwd=ROOT,
-                               capture_output=True, timeout=300)
-            err = r.stderr.decode("utf-8", "replace")
-            if "invariant checking" in err or (want and r.returncode != int(want.group(1))):
-                raise RuntimeError(f"crescc run --interp {flags} {name} returned {r.returncode}: {err[-400:]}")
-
     # crescc and cresi from different states of the interface
     code, out, err = run([cresi, "--forwarded-by-crescc=0", "run", ARGUMENTS])
     if code != 2 or out or "crescc and cresi do not match" not in err:
@@ -273,6 +259,43 @@ def build_native(source, executable):
     subprocess.run(command, cwd=source.parent, check=True, timeout=1200)
 
 
+def build_test_libraries():
+    """The C libraries of chapter 15 (conformance/ch15_c_interop/native/*.c) as `crescc test` builds
+    them, for checks that run tests of chapter 15 on their own; a library that exists stays."""
+    native = CONFORMANCE / "ch15_c_interop/native"
+    out = native / "build"
+    out.mkdir(exist_ok=True)
+    for source in sorted(native.glob("*.c")):
+        name = source.stem
+        library = out / (f"{name}.dll" if WINDOWS else f"lib{name}.dylib" if sys.platform == "darwin" else f"lib{name}.so")
+        if library.is_file():
+            continue
+        if WINDOWS:
+            command = ["cl.exe", "/nologo", "/LD", "/O2", "/std:c17", "/utf-8", source, f"/Fe{library}", f"/Fo{out}\\"]
+        else:
+            command = ["gcc", "-std=c17", "-O2", "-shared", "-fPIC", "-pthread", source, "-o", library]
+        subprocess.run(command, cwd=out, check=True, timeout=600)
+
+
+def check_callbacks(crescc):
+    """M60 (F1, profile ffi): function values that C holds are roots of the invariant check; before,
+    a value captured by a stored callback had no own reference (I-1). Part of `native`, because the
+    tests need the C library of chapter 15 and with it a C compiler."""
+    build_test_libraries()
+    callbacks = CONFORMANCE / "ch15_c_interop/runtime"
+    for name in ("l19_callback_numbers", "l20_callback_text", "l21_callback_nested", "l22_callback_stored",
+                 "l23_callback_exception", "l24_callback_program_error"):
+        head = (callbacks / name / "cres.yaml").read_text(encoding="utf-8")
+        want = re.search(r"Exit-Code (\d+)", head)
+        for flags in (["--check-invariants"], ["--check-invariants", "--release"]):
+            r = subprocess.run([str(crescc), "run", "--interp", *flags, str(callbacks / name)], cwd=ROOT,
+                               capture_output=True, timeout=300)
+            err = r.stderr.decode("utf-8", "replace")
+            if "invariant checking" in err or (want and r.returncode != int(want.group(1))):
+                raise RuntimeError(f"crescc run --interp {flags} {name} returned {r.returncode}: {err[-400:]}")
+    print("Callback tests in cresi with invariant checking passed.")
+
+
 def check_native(compiler):
     cases = [
         ("arguments", ARGUMENTS, True, ["Ada", "two words"], 0, "2\nAda\ntwo words\n", ""),
@@ -303,6 +326,7 @@ def check_native(compiler):
             if code != exit_code or out != stdout or not err.startswith(stderr) or (stderr == "" and err):
                 raise RuntimeError(f"{name}: unexpected native result {actual!r}")
             print(f"Native {name} test passed.")
+    check_callbacks(compiler)
 
 
 GEO_V1 = """package acme.geo;

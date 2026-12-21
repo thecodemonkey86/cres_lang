@@ -4216,8 +4216,19 @@ private:
         for (i64 i = 0; i < n; i++) {
             discard reg(Vk::V, -1);
         }
+        // Ein eigenes Objekt in einem Tupelelement shared T oder weak T wird geteilt (R-4.35, V-9)
+        // wie in CGen: Die Prüfung trägt für Tupelelemente keinen Zieltyp ein, und ohne die
+        // Umwandlung gäbe das Tupel das Objekt frei, obwohl ein Verweis daraus weiterlebt
+        i64 lt = e.kind == "tuple" ? typeOf(e.id) : -1;
+        bool typed = lt >= 0 && c.live.kind(lt) == TK::Tuple && c.live.nargs(lt) == n;
         for (i64 i = 0; i < n; i++) {
             i64 v = value(e.kids[i], true, -1);
+            if (typed) {
+                i64 ety = c.live.arg(lt, i);
+                if (ByteRuntime::isSharedTy(c.live, ety) || ByteRuntime::isWeakTy(c.live, ety)) {
+                    v = storeConvert(v, ety);
+                }
+            }
             toReg(v, first + i);
         }
         i64 d = reg(Vk::V, -1);

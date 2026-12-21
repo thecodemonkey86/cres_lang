@@ -37,7 +37,7 @@ longer be put back, the entry stays as a record and does not count).
 
 Tools (--tools, default combos,access,alias,cmp,fuzz; in the order of their cost per finding: the
 alias profile found most faults of CGen in less time than compare_c.py under the sanitizer):
-  combos   combos.py with the runtimes the fault changes
+  combos   combos.py with the runtimes the fault changes (cresi with its access checking)
   access   cresi faults: compare_c.py --interp with the access checking of cresi (CRES_CHECK_ACCESS=1)
   alias    fuzz_lang.py --profile alias, N/4 seeds, natively every seed under the sanitizer
   cmp      compare_c.py over all runtime tests and 50 FCres programs; native under the sanitizer
@@ -305,6 +305,10 @@ def tool_cmd(f, d, tool, args):
         return py + [os.path.join(HERE, "compare_c.py"), "--interp", "--exe", exe, "-j", jobs, "--fr", "50"] + skips, env
     if tool == "combos":
         impls = ",".join((["native", "release"] if native else []) + (["cresi"] if interp else []))
+        if interp:
+            # cresi mit Zugriffsprüfung wie in der CI und in mutate_codegen.py: Ein zu früh
+            # freigegebenes Objekt zeigt sonst meist noch den richtigen Wert (vml-tuple-literal-shared)
+            env["CRES_CHECK_ACCESS"] = "1"
         return py + [os.path.join(HERE, "combos.py"), "--crescc", exe, "--impls", impls, "--jobs", jobs], env
     if tool == "cmp":
         if native:

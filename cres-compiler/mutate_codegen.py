@@ -555,11 +555,16 @@ def main():
         lines.append(f"  SURVIVED {k}\n      {mine[k]['old']}\n   -> {mine[k]['new'].strip()}")
     for k in stale_eq:
         lines.append(f"  STALE equivalent entry (killed): {k}")
+    # wie mutate_checker.py: ein Eintrag ohne Mutant (Zeilen in der Funktion verschoben) entschuldigt nichts
+    known = {m["id"] for m in every}
+    orphans = sorted(k for k in eq if k.startswith(a.impl + ":") and k not in known)
+    for k in orphans:
+        lines.append(f"  ORPHAN equivalent entry (no such mutant, the lines have moved): {k}")
     print("\n".join(lines))
     if a.report:
         with open(a.report, "w", encoding="utf-8", newline="\n") as f:
             f.write("\n".join(lines) + "\n")
-    return 1 if survived else 0
+    return 1 if survived or orphans else 0
 
 
 if __name__ == "__main__":

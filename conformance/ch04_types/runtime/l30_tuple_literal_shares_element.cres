@@ -1,0 +1,80 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.35, R-4.36, R-12.9
+// Erwartet: Ausgabe "Ergebnis 1\nfrei 1\nnullbar 2\nfrei 2\ngeschachtelt 3\nfrei 3\nVektor 4\nfrei 4\npush 5\nfrei 5\nArgument 6\nfrei 6\nMap 7\nfrei 7\nFeld 8\nfrei 8\nAuswahl 9\nfrei 11\nfrei 9\nZuweisung 12\nLeihe 1\nfrei 13\nfrei 1\nfrei 14\nweak true\nfrei 12\nEnde"; Exit-Code 0
+// Ein Tupel-Literal übernimmt die Elementtypen aus dem Kontext (R-4.35): Ein neues Objekt in einem
+// Element shared T wird geteilt wie bei einer Variable. Ein Verweis, der aus dem Element kopiert
+// wird, hält das Objekt über das Ende des Tupels hinaus; cresi gab es bis zum 21.12.2026 mit dem
+// Tupel frei (Use-after-free, gefunden über combos.py mit Zugriffsprüfung, F-16).
+using cres.collections.Map;
+
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("frei " + n.toString()); }
+}
+
+class Holder {
+public:
+    (shared Item, i64) t;
+    constructor() { t = (new Item(8), 1); }
+}
+
+class T {
+public:
+    static (shared Item, i64) pair() { return (new Item(1), 20); }
+    static (shared Item, i64)? maybe() { return (new Item(2), 20); }
+    static ((shared Item, i64), i64) nested() { return ((new Item(3), 1), 2); }
+    static (shared Item, i64)[] list() { return [(new Item(4), 1)]; }
+    static shared Item first((shared Item, i64) t) { return t.0; }
+    static (weak Item, i64) weakOf(shared Item s) { return (s, 1); }
+
+    static void show(string what, shared Item? keep) {
+        print(what + " " + (keep?.n ?? -1).toString());
+    }
+
+    static void run() {
+        shared Item? keep = null;
+        { (shared Item, i64) t = T::pair(); keep = t.0; }
+        T::show("Ergebnis", keep);
+        { (shared Item, i64)? t = T::maybe(); if (t != null) { keep = t.0; } }
+        T::show("nullbar", keep);
+        { ((shared Item, i64), i64) t = T::nested(); keep = t.0.0; }
+        T::show("geschachtelt", keep);
+        { (shared Item, i64)[] v = T::list(); keep = v[0].0; }
+        T::show("Vektor", keep);
+        { (shared Item, i64)[] v = []; v.push((new Item(5), 1)); keep = v[0].0; }
+        T::show("push", keep);
+        keep = T::first((new Item(6), 1));
+        T::show("Argument", keep);
+        {
+            Map<i64, (shared Item, i64)> m = new Map<i64, (shared Item, i64)>();
+            m.put(1, (new Item(7), 1));
+            (shared Item, i64)? g = m.get(1);
+            if (g != null) { keep = g.0; }
+        }
+        T::show("Map", keep);
+        { Holder h = new Holder(); keep = h.t.0; }
+        T::show("Feld", keep);
+        { bool b = keep != null; (shared Item, i64) t = b ? (new Item(9), 1) : (new Item(10), 2); keep = t.0; }
+        T::show("Auswahl", keep);
+        { (shared Item, i64) t = (new Item(11), 2); t = (new Item(12), 3); keep = t.0; }
+        T::show("Zuweisung", keep);
+        {
+            // R-5.17/g: die Leihe unter einem Zwischenwert hält den Verweis bis zum Blockende
+            ref i64 n = T::pair().0.n;
+            Item other = new Item(13);
+            print("Leihe " + n.toString());
+        }
+        {
+            (weak Item, i64) w = T::weakOf(new Item(14));
+            print("weak " + (w.0.lock() == null).toString());
+        }
+    }
+}
+
+i32 main(string[] args) {
+    T::run();
+    print("Ende");
+    return 0;
+}

@@ -344,10 +344,15 @@ jobs:
         run: python3 -X utf8 cres-compiler/fuzz_mut.py --n 20000 --seed "$((54 + FUZZ_SEED))" -j 4 --max-time 600 --asan cres-compiler/build/asan/crescc
       - name: Random edit sequences against the language server under the sanitizers
         if: matrix.part == 'mutants-asan'
-        run: python3 .github/scripts/check.py lsp-fuzz --compiler cres-compiler/build/asan/crescc --sequences 200 --seed "$((54 + FUZZ_SEED))" --jobs 2 --max-time 420
+        # the oracles of M60 read the names of a program with the ANTLR grammar (lsp_oracles.py)
+        run: |
+          python3 -m pip install antlr4-python3-runtime==4.13.2
+          python3 .github/scripts/check.py lsp-fuzz --compiler cres-compiler/build/asan/crescc --sequences 200 --seed "$((54 + FUZZ_SEED))" --jobs 2 --max-time 420
       - name: Random edit sequences against the language server (incremental as full, as diagnose)
         if: matrix.part == 'server'
-        run: python3 .github/scripts/check.py lsp-fuzz --sequences 200 --seed "$((1 + FUZZ_SEED))" --jobs 4 --max-time 1200
+        run: |
+          python3 -m pip install antlr4-python3-runtime==4.13.2
+          python3 .github/scripts/check.py lsp-fuzz --sequences 200 --seed "$((1 + FUZZ_SEED))" --jobs 4 --max-time 1200
       - name: Write the conformance tests with other names, in another order and formatted
         if: startsWith(matrix.part, 'variants-')
         run: |
@@ -369,6 +374,10 @@ jobs:
           ./cresc/target/debug/cresc test cres-compiler/build/variants/fmt
       - name: Decision table for places and write permissions against the reference model (cresc, crescc, cresi)
         if: matrix.part == 'combos'
+        # cresi with access checking (M58): a reference that is released too early is a finding even
+        # where the freed object still shows the right value
+        env:
+          CRES_CHECK_ACCESS: '1'
         run: python3 -X utf8 cres-compiler/combos.py --jobs 4 --impls cresc,crescc,cresi
       - name: Decision table natively in both modes, all pairs of the dimensions (M59; all cases at night)
         # since M59 the table has all steps of an access path (11280 cases); natively a push takes

@@ -351,6 +351,7 @@ public:
     static string early(Func<void> l, string x) { l(); return x + "!"; }
     static i64 bump(shared Al j) { return j.grow(); }
     static i64 inc(mut i64 x) { x++; return x; }
+    static i64 swi(mut Al a, i64 i) { a.ss = ["n" + "eu", "z"]; a.ns = [7, 8, 9]; a.n++; return i; }
     static f64 incf(mut f64 x) { x = x + 1.0; return x; }
     static string join(string a, string b) { return a + b; }
     static string fv(Func<string, string, string> g, mut Al b) { return g(b.ss[0], Au::sw(mut b)); }
@@ -2462,6 +2463,15 @@ class Gen(Blocks):
                                       f"{ind}{h}.a.ss[1] = Au::f({h}.a.s, {j});",
                                       f"{ind}{h}.kept[0].ns[{i}++ % 3] {op} {h}.kept[0].ns[1]++;"]))
                 self.need("Ho")
+        if self.rng.random() < 0.3:
+            # Katalog vml-index-base-again, cgen-index-base-again (R-8.4/q): Der Index ersetzt den
+            # Behälter, gelesen und geschrieben wird im neuen. Bis zum 21.12.2026 erzeugte kein
+            # Muster das; die Werkzeuge fanden den Fehler nur über seltene Zufallsfolgen
+            self.mark("alias index replaces container")
+            out.append(self.pick([f"{ind}print(\"{tag} \" + {a}.ss[Au::swi(mut {a}, {i} % 2)]);",
+                                  f"{ind}{a}.ns[Au::swi(mut {a}, 1)] {self.pick(['=', '+='])} {i} + 1;",
+                                  f"{ind}{a}.n += {a}.ns[Au::swi(mut {a}, 2)];",
+                                  f"{ind}{a}.ns[Au::swi(mut {a}, {i} % 3)]++;"]))
         out.append(f"{ind}print(\"{tag} \" + {a}.show() + \" | \" + {k}.show() + \" | \" + {ps}[0].w.toString() + \" \" "
                    f"+ {ps}[1].w.toString() + \" \" + {i}.toString());")
         if self.rng.random() < 0.015:
