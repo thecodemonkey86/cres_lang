@@ -6627,7 +6627,8 @@ private:
                     err(line, col, "R-7.25", show(arg) + " has no accessible parameterless constructor (new()), required by " + m.name);
                 }
             } else if (!p.satisfies(mut types, arg, w.cons[i])) {
-                err(line, col, "R-7.26", show(arg) + " does not satisfy " + show(w.cons[i]) + ", required by " + m.name);
+                string why = p.transferBlocker(mut types, arg, w.cons[i]);
+                err(line, col, "R-7.26", show(arg) + " does not satisfy " + show(w.cons[i]) + ", required by " + m.name + why);
             }
         }
     }
@@ -7316,7 +7317,8 @@ private:
                     for (i64 c0 : cons) {
                         i64 c = types.subst(c0, map);
                         if (!p.satisfies(mut types, arg, c)) {
-                            err(line, col, "R-7.26", show(arg) + " does not satisfy " + show(c));
+                            string why = p.transferBlocker(mut types, arg, c);
+                            err(line, col, "R-7.26", show(arg) + " does not satisfy " + show(c) + why);
                         }
                     }
                 }

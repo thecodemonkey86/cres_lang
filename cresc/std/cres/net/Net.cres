@@ -8,6 +8,9 @@ package cres.net;
 using cres.core.IOException;
 using cres.core.ArgumentException;
 using cres.time.Duration;
+using cres.io.ByteReader;
+using cres.io.ByteWriter;
+using cres.io.Streams;
 using cres.text.StringBuilder;
 
 // Fehler im Netz (R-13.78): path ist das Ziel, etwa "localhost:80"
@@ -28,6 +31,8 @@ public:
     static own TcpReader reader(i64 id) { fail("eingebaut"); }
     static own TcpWriter writer(i64 id, bool closed) { fail("eingebaut"); }
     static string address(i64 id, bool peer) { fail("eingebaut"); }
+    // Ziel der Verbindung wie im Pfad einer NetException (R-13.78); "" ohne Verbindung
+    static string target(i64 id) { fail("eingebaut"); }
     // Bytes, leer am Ende, null nach Ablauf
     static byte[]? read(i64 id, i64 max, i64 nanos) { fail("eingebaut"); }
     // Zeile ohne LF und CR davor, null am Ende oder nach Ablauf
@@ -333,6 +338,8 @@ public:
 
 // Verbindung über TCP (R-13.72, R-13.74 bis R-13.76)
 export class TcpStream {
+    import ByteReader;
+    import ByteWriter;
 private:
     i64 id;
     bool readerTaken;
@@ -416,6 +423,19 @@ public:
     }
     bool writeLine(string line) { return writeText(line + "\n"); }
 
+    // R-13.137: die Schnittstelle der Byteströme. readInto liest aus demselben Puffer wie read
+    // und readLine; writeBytes wirft, wo write false liefert.
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        requireReader();
+        return TcpReader::readSome(id, mut buf);
+    }
+    void writeBytes(Slice<byte> data) mut {
+        requireWriter();
+        if (writeClosed || !Sockets::write(id, data)) {
+            throw new NetException(TcpWriter::CLOSED, Sockets::target(id));
+        }
+    }
+
     // R-13.75: meldet der Gegenseite das Ende; weiteres Schreiben liefert false
     void shutdownWrite() mut {
         requireWriter();
@@ -433,6 +453,7 @@ public:
 
 // Leseende einer Verbindung (R-13.74, R-13.76)
 export class TcpReader {
+    import ByteReader;
 private:
     i64 id;
     constructor(i64 id) { this.id = id; }
@@ -450,6 +471,16 @@ public:
         return Sockets::read(id, max, nanos);
     }
 
+    // höchstens buf.length Bytes an den Anfang von buf; 0 am Ende (R-13.137)
+    static i64 readSome(i64 id, mut Slice<byte> buf) {
+        if (buf.length == 0) {
+            return 0;
+        }
+        byte[] got = readBytes(id, buf.length, -1);
+        return Streams::copyBytes(mut buf, got[0..]);
+    }
+
+    nodiscard i64 readInto(mut Slice<byte> buf) mut { return readSome(id, mut buf); }
     nodiscard byte[] read(i64 max) { return readBytes(id, max, -1); }
     nodiscard byte[]? readWithin(i64 max, Duration timeout) { return readBytesWithin(id, max, NetText::nanos(timeout)); }
     nodiscard string? readLine() { return Sockets::readLine(id, -1); }
@@ -461,6 +492,7 @@ public:
 
 // Schreibende einer Verbindung (R-13.74, R-13.75)
 export class TcpWriter {
+    import ByteWriter;
 private:
     i64 id;
     bool closed;
@@ -478,6 +510,13 @@ public:
         return Sockets::writeText(id, text);
     }
     bool writeLine(string line) { return writeText(line + "\n"); }
+    static const string CLOSED = "The connection is closed for writing";
+    // R-13.137: wirft eine NetException, wo write false liefert
+    void writeBytes(Slice<byte> data) mut {
+        if (closed || !Sockets::write(id, data)) {
+            throw new NetException(CLOSED, Sockets::target(id));
+        }
+    }
     destructor() {
         if (!closed) { Sockets::closeEnd(id, true); }
     }

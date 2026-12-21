@@ -339,6 +339,17 @@ Nur die Teile von R-8.23 über Orte; die Quellen der Schleife und die Zerlegung 
 
 Entscheidung: §24f (F-13, 17.12.2026).
 
+### R-16.7 Übertragbare Typen (Teil über Mixin-Typen)
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-16.7/a | Ein Mixin-Typ ist übertragbar, wenn jede Klasse im Programm, die das Mixin importiert, übertragbar ist: Ein `own`-Wert vom Mixin-Typ geht mit `spawnWith` und durch einen Kanal in einen anderen Thread. | Laufzeit |
+| R-16.7/b | Hat eine importierende Klasse ein Feld vom Mixin-Typ selbst (`own ByteReader inner`), gilt der größte Fixpunkt: Das Feld macht weder die Klasse noch den Mixin-Typ unübertragbar (F-19). | Laufzeit |
+| R-16.7/c | Eine importierende Klasse mit einem Feld mit `shared` oder `weak` oder mit einem nicht übertragbaren Typ macht den Mixin-Typ im ganzen Programm nicht übertragbar; die Meldung (R-7.26) nennt die Klasse. | abgelehnt |
+| R-16.7/d | Ein Typparameter mit der Schranke `M & Transferable` ist übertragbar, auch wenn der Mixin-Typ `M` es im Programm nicht ist. | angenommen |
+
+Entscheidung: §24i (F-19, 20.12.2026).
+
 ## 2. Entscheidungstabellen
 
 ### 2.1 Orte und Schreibrechte

@@ -11,6 +11,11 @@ finds its parent directory and its source; operations that must fail (a missing 
 or non-empty directory) stand in a try with `catch (IOException e)` and print only that they
 failed, never the message of the operating system. Paths are relative and use `/`; some names
 contain non-ASCII letters. Nothing prints a time.
+
+M61: op_stream works with the same files through the byte streams of section 33 (FileWriter,
+FileReader with seek, BufferedReader/BufferedWriter with small buffers, TextReader::of,
+TextWriter::of, copyTo into a file, a SaveFile or memory). What it prints are counts, positions
+and sums of bytes, never text cut in the middle of a character.
 """
 
 import collections
@@ -27,6 +32,25 @@ ESC = """class Esc {
 public:
     static string show(string s) {
         return "<" + s.replace("\\r", "\\\\r").replace("\\n", "\\\\n").replace("\\t", "\\\\t") + ">";
+    }
+}"""
+
+
+STREAMS = """class Streams2 {
+public:
+    static byte[] zeros(i64 n) {
+        byte[] b = [];
+        for (i64 i = 0; i < n; i++) {
+            b.push(cast<byte>(cast<ui8>(0)));
+        }
+        return b;
+    }
+    static i64 sum(Slice<byte> data) {
+        i64 s = 0;
+        for (i64 i = 0; i < data.length; i++) {
+            s = (s * 31 + cast<ui8>(data[i])) % 1000003;
+        }
+        return s;
     }
 }"""
 
@@ -279,6 +303,138 @@ class Gen:
             self.files[p] = t1 + t2
         self.used["SaveFile " + ("commit" if commit else "cancel")] += 1
 
+    def pieces(self, t):
+        """The UTF-8 bytes of t as Cres expressions of slices, cut at random byte positions."""
+        data = t.encode("utf-8")
+        cuts = sorted({self.r(0, len(data)) for _ in range(self.r(0, 3))} | {0, len(data)})
+        return [f"data[{a}..{b}]" for a, b in zip(cuts, cuts[1:])] or ["data[0..0]"]
+
+    def op_stream(self):
+        kind = self.r(0, 6)
+        if kind <= 1:
+            # write or append through a FileWriter, perhaps behind a small buffer
+            append = kind == 1 and self.files and self.chance(0.7)
+            p = self.existing() if append else self.new_path()
+            if p is None:
+                return
+            t = self.rng.choice(TEXTS)
+            open_ = f"File::{'openAppender' if append else 'openWriter'}({lit(p)})"
+            self.emit("{")
+            self.emit(f"    byte[] data = {lit(t)}.bytes();")
+            if self.chance(0.5):
+                self.emit(f"    BufferedWriter w = new BufferedWriter({open_}, {self.r(1, 9)});")
+            else:
+                self.emit(f"    FileWriter w = {open_};")
+            for piece in self.pieces(t):
+                self.emit(f"    w.writeBytes({piece});")
+            if self.chance(0.4):
+                self.emit("    w.flush();")
+                self.emit(f'    print("fl " + File::size({lit(p)}).toString());')
+            self.emit("}")
+            self.files[p] = (self.files.get(p, "") if append else "") + t
+            self.used["FileWriter append" if append else "FileWriter"] += 1
+        elif kind == 2:
+            # text through TextWriter::of
+            p = self.new_path()
+            if p is None:
+                return
+            ts = [self.rng.choice(TEXTS) for _ in range(self.r(1, 3))]
+            self.emit("{")
+            self.emit(f"    TextWriter w = TextWriter::of(File::openWriter({lit(p)}));")
+            out = ""
+            for t in ts:
+                if self.chance(0.5):
+                    self.emit(f"    w.writeLine({lit(t)});")
+                    out += t + "\n"
+                else:
+                    self.emit(f"    w.write({lit(t)});")
+                    out += t
+            self.emit("}")
+            self.files[p] = out
+            self.used["TextWriter"] += 1
+        elif kind == 3:
+            # read through a FileReader: pieces, a seek, the rest
+            p = self.existing()
+            if p is None:
+                return self.op_fail()
+            size = len(self.files[p].encode("utf-8"))
+            self.emit("{")
+            self.emit(f"    FileReader r = File::openReader({lit(p)});")
+            self.emit(f"    byte[] buf = Streams2::zeros({self.r(1, 12)});")
+            self.emit("    i64 n = r.readInto(mut buf[0..]);")
+            self.emit('    print("fr " + n.toString() + " " + Streams2::sum(buf[0..n]).toString() + " " + r.position().toString() + "/" + r.size().toString());')
+            pos = self.r(0, size + 1)
+            self.emit("    try {")
+            self.emit(f"        r.seek({pos});")
+            self.emit('        byte[] rest = r.readToEnd();')
+            self.emit('        print("fs " + rest.length.toString() + " " + Streams2::sum(rest[0..]).toString() + " " + r.position().toString());')
+            self.emit("    } catch (ArgumentException e) {")
+            self.emit('        print("fs arg");')
+            self.emit("    }")
+            self.emit(f'    print("fk " + r.skip({self.r(0, 5)}).toString() + " " + (r.readByte() == null).toString());')
+            self.emit("}")
+            self.used["FileReader"] += 1
+        elif kind == 4:
+            # copyTo into a file, a SaveFile or memory
+            a = self.existing()
+            b = self.new_path()
+            if a is None or b is None or a == b:
+                return
+            src = f"File::openReader({lit(a)})"
+            if self.chance(0.5):
+                src = f"new BufferedReader({src}, {self.r(1, 7)})"
+                self.emit("{")
+                self.emit(f"    BufferedReader r = {src};")
+            else:
+                self.emit("{")
+                self.emit(f"    FileReader r = {src};")
+            target = self.r(0, 2)
+            if target == 0:
+                self.emit(f"    FileWriter w = File::openWriter({lit(b)});")
+                self.emit('    print("cp " + r.copyTo(mut w).toString());')
+                self.files[b] = self.files[a]
+            elif target == 1:
+                commit = self.chance(0.7)
+                self.emit(f"    SaveFile w = SaveFile::open({lit(b)});")
+                self.emit('    print("cs " + r.copyTo(mut w).toString());')
+                self.emit("    w.commit();" if commit else "    w.cancel();")
+                if commit:
+                    self.files[b] = self.files[a]
+            else:
+                self.emit("    BytesWriter w = new BytesWriter();")
+                self.emit('    print("cm " + r.copyTo(mut w).toString() + " " + Streams2::sum(w.take()[0..]).toString());')
+            self.emit("}")
+            self.used["copyTo " + ("file", "SaveFile", "memory")[target]] += 1
+        elif kind == 5:
+            # lines over a stream against the built-in reader
+            p = self.existing()
+            if p is None:
+                return self.op_fail()
+            self.emit("{")
+            self.emit(f"    TextReader tr = TextReader::of(new BufferedReader(File::openReader({lit(p)}), {self.r(1, 9)}));")
+            self.emit("    i64 count = 0;")
+            self.emit('    string last = "";')
+            self.emit("    string? line = tr.readLine();")
+            if self.chance(0.3):
+                self.emit('    print("sl rest " + Esc::show(tr.readAll()));')
+            self.emit("    while (line != null) { count++; last = line; line = tr.readLine(); }")
+            self.emit('    print("sl " + count.toString() + " " + Esc::show(last));')
+            self.emit("}")
+            self.used["TextReader::of"] += 1
+        else:
+            m = self.missing()
+            lab = self.label()
+            call = self.rng.choice([f"FileReader r = File::openReader({lit(m)});",
+                                    f"FileWriter w = File::openWriter({lit(m + '/x')});",
+                                    f"FileWriter w = File::openAppender({lit(m + '/x')});"])
+            self.emit("try {")
+            self.emit("    " + call)
+            self.emit(f'    print("{lab} no exception");')
+            self.emit("} catch (IOException e) {")
+            self.emit(f'    print("{lab} io");')
+            self.emit("}")
+            self.used["failing stream"] += 1
+
     def op_bytes(self):
         a = self.existing()
         b = self.new_path()
@@ -325,7 +481,7 @@ class Gen:
 
     OPS = [("op_write", 6), ("op_append", 3), ("op_read", 4), ("op_size", 2), ("op_copy", 2), ("op_move", 2),
            ("op_delete", 2), ("op_exists", 2), ("op_mkdir", 3), ("op_list", 2), ("op_rmdir", 1), ("op_save", 1),
-           ("op_bytes", 1), ("op_path", 2), ("op_fail", 2)]
+           ("op_bytes", 1), ("op_path", 2), ("op_fail", 2), ("op_stream", 6)]
 
     def program(self):
         names = [n for n, _ in self.OPS]
@@ -347,8 +503,11 @@ class Gen:
                     "    }"]
             self.used["rounds"] += 1
         out = ["using cres.io.File;", "using cres.io.Dir;", "using cres.io.DirEntry;", "using cres.io.FileType;",
-               "using cres.io.Path;", "using cres.io.SaveFile;", "using cres.io.TextReader;", "",
-               ESC, ""]
+               "using cres.io.Path;", "using cres.io.SaveFile;", "using cres.io.TextReader;",
+               "using cres.io.TextWriter;", "using cres.io.FileReader;", "using cres.io.FileWriter;",
+               "using cres.io.BufferedReader;", "using cres.io.BufferedWriter;", "using cres.io.BytesWriter;",
+               "using cres.core.ArgumentException;", "",
+               ESC, "", STREAMS, ""]
         if loop:
             out.append("class Steps {\npublic:\n    static void run() {")
             out += ["    " + ln for ln in self.lines]

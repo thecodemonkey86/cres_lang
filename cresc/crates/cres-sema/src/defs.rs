@@ -1194,14 +1194,16 @@ impl Program {
         def.kind == DefKind::Mixin && def.name == "Transferable" && def.package == "cres.sync"
     }
 
-    /// Klasse aus cres.sync (R-16.1), Ende eines Prozesses aus cres.process (R-13.62) oder Socket
-    /// aus cres.net (R-13.70): nicht mit `new` zu erzeugen, nicht ableitbar, nicht kopierbar
+    /// Klasse aus cres.sync (R-16.1), Ende eines Prozesses aus cres.process (R-13.62), Socket
+    /// aus cres.net (R-13.70) oder offene Datei und Konsolenstrom aus cres.io (R-13.132,
+    /// R-13.133, R-13.136): nicht mit `new` zu erzeugen, nicht ableitbar, nicht kopierbar
     pub fn is_sync_class(&self, d: DefId) -> bool {
         let def = &self.defs[d];
         def.kind == DefKind::Class
             && self.ws.projects[def.project].is_std
             && (def.package == "cres.sync"
                 || def.package == "cres.process" && matches!(def.name.as_str(), "Child" | "ProcessWriter" | "ProcessReader")
+                || def.package == "cres.io" && matches!(def.name.as_str(), "FileReader" | "FileWriter" | "ConsoleReader" | "ConsoleWriter")
                 || def.package == "cres.net" && matches!(def.name.as_str(), "TcpStream" | "TcpReader" | "TcpWriter" | "TcpListener" | "UdpSocket")
                 || def.package == "cres.tls" && def.name == "TlsListener")
     }
@@ -1210,11 +1212,49 @@ impl Program {
     pub fn sync_class_rule(&self, d: DefId) -> &'static str {
         match (self.defs[d].package.as_str(), self.defs[d].name.as_str()) {
             ("cres.process", _) => "R-13.62",
+            ("cres.io", "FileReader") => "R-13.132",
+            ("cres.io", "FileWriter") => "R-13.133",
+            ("cres.io", _) => "R-13.136",
             ("cres.net", _) => "R-13.70",
             ("cres.tls", _) => "R-13.80",
             (_, "Select") => "R-16.36",
             (_, "Mutex" | "RwLock" | "AtomicI64" | "AtomicBool") => "R-16.39",
             _ => "R-16.1",
+        }
+    }
+
+    /// R-16.7: Erfüllt ein Mixin-Typ `Transferable` wegen einer Klasse nicht, die ihn importiert,
+    /// nennt der Zusatz der Meldung diese Klasse (von mehreren die im Alphabet erste); sonst leer.
+    pub fn transfer_blocker(&self, arg: &Ty, c: &Ty) -> String {
+        let Ty::Named(cd, _) = c else { return String::new() };
+        if !self.is_transferable_mixin(*cd) {
+            return String::new();
+        }
+        let mut t = arg;
+        while let Ty::Nullable(x) = t {
+            t = x;
+        }
+        let Ty::Named(d, _) = t else { return String::new() };
+        if self.defs[*d].kind != DefKind::Mixin {
+            return String::new();
+        }
+        let mut first: Option<&str> = None;
+        for k in 0..self.defs.len() {
+            if self.defs[k].kind != DefKind::Class {
+                continue;
+            }
+            let ct = Ty::Named(k, self.defs[k].tparams.iter().map(|&p| Ty::Param(p)).collect());
+            if !self.supertypes(&ct).iter().any(|s| matches!(s, Ty::Named(m, _) if m == d)) {
+                continue;
+            }
+            let name = self.defs[k].name.as_str();
+            if !self.fields_transferable(&ct, &mut vec![t.clone()]) && first.is_none_or(|f| name < f) {
+                first = Some(name);
+            }
+        }
+        match first {
+            Some(name) => format!(": {name} imports {} and is not transferable", self.defs[*d].name),
+            None => String::new(),
         }
     }
 
@@ -1438,7 +1478,7 @@ impl Program {
                 for c in self.tparams[*tp].constraints.clone() {
                     let c = c.subst(&map);
                     if !self.satisfies(arg, &c) {
-                        self.error(p.file, p.span, "R-7.26", format!("{} does not satisfy {}", self.show(arg), self.show(&c)));
+                        self.error(p.file, p.span, "R-7.26", format!("{} does not satisfy {}{}", self.show(arg), self.show(&c), self.transfer_blocker(arg, &c)));
                     }
                 }
             }

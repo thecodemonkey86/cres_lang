@@ -300,6 +300,23 @@ impl Interp {
         Ok(line)
     }
 
+    /// ConsoleReader.readInto with threads: like read_line_threads (R-13.136).
+    pub(crate) fn read_some_threads(&mut self, max: usize) -> R<Vec<u8>> {
+        if !self.w.is_active() || !matches!(self.w.st().console, console::Console::Stdio) {
+            return Ok(self.w.st().console.read_some(max));
+        }
+        self.w.st().external.insert(self.tid);
+        self.w.bump();
+        self.w.release();
+        let bytes = console::Console::Stdio.read_some(max);
+        self.w.acquire();
+        self.w.st().external.remove(&self.tid);
+        if self.w.cancelled() && self.fatals.get() == 0 {
+            return Err(self.cancelled());
+        }
+        Ok(bytes)
+    }
+
     /// Console::read with threads: like read_line_threads (R-13.21, M20).
     pub(crate) fn read_bytes_threads(&mut self, count: usize) -> R<String> {
         if !self.w.is_active() || !matches!(self.w.st().console, console::Console::Stdio) {

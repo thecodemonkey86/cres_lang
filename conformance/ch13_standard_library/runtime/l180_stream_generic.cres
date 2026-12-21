@@ -1,0 +1,164 @@
+// Konformitätstest Kapitel 13 – Laufzeit im leeren Arbeitsverzeichnis.
+// Regel: R-13.128, R-13.130, R-13.135, R-13.137, R-7.23
+// Eingabe: "von der Konsole\n"
+// Erwartet: Ausgabe "18 speicher generisch\n15\n16 false\n31 datei generischsicher generisch\n16\n13 13 tcp generisch\n15 15 enden generisch\n18\ntrue prozess/generisch/\n0\ntrue generisch/\n16 von der Konsole/\n0\nkonsole generisch\n18"; Exit-Code 0
+using cres.io.ByteReader;
+using cres.io.ByteWriter;
+using cres.io.File;
+using cres.io.FileReader;
+using cres.io.FileWriter;
+using cres.io.SaveFile;
+using cres.io.BytesReader;
+using cres.io.BytesWriter;
+using cres.io.BufferedReader;
+using cres.io.BufferedWriter;
+using cres.io.Console;
+using cres.io.ConsoleReader;
+using cres.io.ConsoleWriter;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.net.TcpReader;
+using cres.net.TcpWriter;
+using cres.process.Process;
+using cres.process.Child;
+using cres.process.ProcessReader;
+using cres.process.ProcessWriter;
+using cres.env.Env;
+using cres.env.Os;
+
+// Dieselben zwei Funktionen laufen über jede Quelle und jedes Ziel: einmal über die
+// Mixin-Typen, einmal generisch.
+class G {
+public:
+    static i64 pump(mut ByteReader r, mut ByteWriter w) {
+        byte[] buf = "................".bytes();
+        i64 total = 0;
+        while (true) {
+            i64 n = r.readInto(mut buf[0..]);
+            if (n == 0) {
+                w.flush();
+                return total;
+            }
+            w.writeBytes(buf[0..n]);
+            total += n;
+        }
+    }
+    static i64 pumpG<R : ByteReader, W : ByteWriter>(mut R r, mut W w) {
+        byte[] buf = "................".bytes();
+        i64 total = 0;
+        while (true) {
+            i64 n = r.readInto(mut buf[0..]);
+            if (n == 0) {
+                w.flush();
+                return total;
+            }
+            w.writeBytes(buf[0..n]);
+            total += n;
+        }
+    }
+    static string text(mut BytesWriter w) { return string::fromUtf8(w.take()[0..]).replace("\r", "").replace("\n", "/"); }
+    static own BytesReader source(string s) { return new BytesReader(s.bytes()); }
+    static own Child shell(string windows, string posix) {
+        if (Env::os() == Os::Windows) {
+            return Process::start("cmd", ["/d", "/c", windows], null);
+        }
+        return Process::start("sh", ["-c", posix], null);
+    }
+}
+
+i32 main(string[] args) {
+    BytesWriter w = new BytesWriter();
+    // Speicher
+    {
+        BytesReader a = G::source("speicher ");
+        BytesReader b = G::source("generisch");
+        print((G::pump(mut a, mut w) + G::pumpG(mut b, mut w)).toString() + " " + G::text(mut w));
+    }
+    // Datei: FileWriter, SaveFile, FileReader
+    {
+        BytesReader a = G::source("datei ");
+        BytesReader b = G::source("generisch");
+        FileWriter f = File::openWriter("f.txt");
+        print((G::pump(mut a, mut f) + G::pumpG(mut b, mut f)).toString());
+    }
+    {
+        BytesReader a = G::source("sicher ");
+        BytesReader b = G::source("generisch");
+        SaveFile s = SaveFile::open("s.txt");
+        print((G::pump(mut a, mut s) + G::pumpG(mut b, mut s)).toString() + " " + File::exists("s.txt").toString());
+        s.commit();
+    }
+    {
+        FileReader a = File::openReader("f.txt");
+        FileReader b = File::openReader("s.txt");
+        print((G::pump(mut a, mut w) + G::pumpG(mut b, mut w)).toString() + " " + G::text(mut w));
+    }
+    // Puffer
+    {
+        BufferedReader a = new BufferedReader(G::source("puffer "), 3);
+        BufferedReader b = new BufferedReader(G::source("generisch"), 3);
+        BufferedWriter out = new BufferedWriter(new BytesWriter(), 5);
+        print((G::pump(mut a, mut out) + G::pumpG(mut b, mut out)).toString());
+    }
+    // TCP: TcpStream in beiden Richtungen, TcpReader und TcpWriter
+    {
+        TcpListener listener = TcpListener::bind("127.0.0.1", 0);
+        TcpStream c = TcpStream::connect("127.0.0.1", listener.localAddress().port());
+        TcpStream s = listener.accept();
+        BytesReader a = G::source("tcp ");
+        BytesReader b = G::source("generisch");
+        i64 sent = G::pump(mut a, mut c) + G::pumpG(mut b, mut c);
+        c.shutdownWrite();
+        i64 got = G::pump(mut s, mut w);
+        print(sent.toString() + " " + got.toString() + " " + G::text(mut w));
+        TcpWriter? back = s.takeWriter();
+        TcpReader? front = c.takeReader();
+        if (back != null && front != null) {
+            BytesReader d = G::source("enden ");
+            BytesReader e = G::source("generisch");
+            i64 sent2 = G::pump(mut d, mut back) + G::pumpG(mut e, mut back);
+            back = null;
+            i64 got2 = G::pumpG(mut front, mut w);
+            print(sent2.toString() + " " + got2.toString() + " " + G::text(mut w));
+        }
+    }
+    // Prozess: ProcessWriter und ProcessReader
+    {
+        Child c = G::shell("findstr .", "cat");
+        ProcessWriter? in = c.takeInput();
+        if (in != null) {
+            BytesReader a = G::source("prozess\n");
+            BytesReader b = G::source("generisch\n");
+            print((G::pump(mut a, mut in) + G::pumpG(mut b, mut in)).toString());
+            in = null;
+        }
+        ProcessReader? out = c.takeOutput();
+        if (out != null) {
+            i64 n = G::pump(mut out, mut w);
+            print((n > 0).toString() + " " + G::text(mut w));
+        }
+        print(c.wait().toString());
+    }
+    {
+        Child c = G::shell("echo generisch", "echo generisch");
+        ProcessReader? out = c.takeOutput();
+        if (out != null) {
+            i64 n = G::pumpG(mut out, mut w);
+            print((n > 0).toString() + " " + G::text(mut w));
+        }
+    }
+    // Konsole
+    {
+        ConsoleReader in = Console::input();
+        i64 n = G::pump(mut in, mut w);
+        print(n.toString() + " " + G::text(mut w));
+        ConsoleReader again = Console::input();
+        print(G::pumpG(mut again, mut w).toString());
+        BytesReader a = G::source("konsole ");
+        BytesReader b = G::source("generisch\n");
+        ConsoleWriter out = Console::output();
+        i64 m = G::pump(mut a, mut out) + G::pumpG(mut b, mut out);
+        print(m.toString());
+    }
+    return 0;
+}

@@ -1441,3 +1441,85 @@ The neighbours, `first` and `last` return `null` when there is no such entry. `S
 **R-13.125 (`seqFrom` without `SortedIterable`).** `x.seqFrom(k)` on a source whose static type has neither `SortedIterable` nor a method `seqFrom` with one parameter of its own (a vector, a `Map`, a `Set`, a `string`) is an error at `seqFrom`.
 
 Costs, with n entries or elements: `SortedMap` and `SortedSet` keep blocks of at most 512 entries, each a sorted vector, in a vector of blocks; a full block is split in halves, a block below 128 entries is merged with a neighbour if both fit into one. `get`, `contains`, the neighbours and `seek` compare O(log n) times; `put`, `add` and `remove` compare O(log n) times and move at most 512 entries within a block plus, when a block is split or merged, the references of O(n / 256) blocks; a step of the cursor and `first` take constant time, `last` and `popLast` as well. `PriorityQueue` compares O(log n) times in `push` and `pop`. `Deque` takes constant time on average per operation (R-13.32). A `for` loop over one of these classes calls `begin`, `done` and `next` directly with the cursor as a machine integer (M48). Measured natively with 1 million `i64` entries against a red-black tree and a binary heap in C (M48): a walk over a `SortedMap` takes 0.9 times as long, `put`, `get` and `remove` 2.6 to 3.2 times, `push` and `pop` of a `PriorityQueue<i64>` 3.7 times.
+
+## 33. cres.io: byte streams (M61)
+
+Every source and every sink of bytes has the same small interface: the mixins `ByteReader` and `ByteWriter` in `cres.io`, plus `Seekable` for streams with a position that can be set. Code written against them (copying, buffering, reading lines, computing a checksum, speaking a protocol) runs with files, in-memory streams, TCP and TLS connections, processes and the console. The mixins are types (R-7.22): a parameter `mut ByteReader r` accepts every object of a class that imports `ByteReader`, an `own` value moves into a field or variable `own ByteReader` without a copy (R-4.22), and generic code writes `R : ByteReader` (R-7.23). Only the open files, the console streams and the writing and reading of the ends are built in; everything else is Cres source (V-13.9) that `cresc`, `crescc` and `cresi` execute alike. There is no `close()`: releasing the value closes, as with all ends (V-13.86).
+
+```
+export mixin ByteReader {
+    nodiscard i64 readInto(mut Slice<byte> buf) mut;      // the requirement
+
+    nodiscard byte? readByte() mut;
+    nodiscard byte[] readBytes(i64 max) mut;
+    i64 readFully(mut Slice<byte> buf) mut;
+    nodiscard byte[] readToEnd() mut;
+    i64 skip(i64 n) mut;
+    i64 copyTo(mut ByteWriter out) mut;
+}
+
+export mixin ByteWriter {
+    void writeBytes(Slice<byte> data) mut;                // the requirement
+
+    void writeByte(byte b) mut;
+    virtual void flush() mut { }
+}
+
+export mixin Seekable {
+    nodiscard i64 position();
+    void seek(i64 pos) mut;
+    nodiscard i64 size();
+}
+```
+
+**R-13.128 (`ByteReader`).** A class that imports `ByteReader` provides `readInto(buf)`: it waits until at least one byte is available or the stream ends, puts at most `buf.length` bytes at the start of `buf` and returns their number. The rest of `buf` stays as it is. The result is 0 exactly when the stream has ended or `buf` is empty; with an empty `buf`, `readInto` does not wait. A result below `buf.length` does not mean that the stream ends: a connection, a process and the console deliver what is there. After the end every further call returns 0. A system error is an `IOException`, on the network a `NetException` (R-13.78).
+
+**R-13.129 (What `ByteReader` brings along).** The other methods are Cres source over `readInto`:
+
+| Method | Effect |
+|---|---|
+| `readByte()` | the next byte, `null` at the end |
+| `readBytes(max)` | one call of `readInto` with a buffer of at most `max` and at most 65,536 bytes: a vector with the bytes read, empty at the end and for `max` 0; a negative `max` throws `ArgumentException` |
+| `readFully(buf)` | calls `readInto` until `buf` is full or the stream ends, and returns the number of bytes; fewer than `buf.length` only at the end |
+| `readToEnd()` | all bytes up to the end in one vector |
+| `skip(n)` | reads and discards at most `n` bytes and returns their number; fewer than `n` only at the end; `n` below 1 skips nothing |
+| `copyTo(out)` | writes all bytes up to the end to `out` with `out.writeBytes`, in pieces of at most 65,536 bytes, and returns their number; it does not call `out.flush()` |
+
+**R-13.130 (`ByteWriter`).** A class that imports `ByteWriter` provides `writeBytes(data)`: it writes all bytes of `data` or throws. When it returns, the stream has accepted all bytes; a buffered stream may not have passed them on yet. An error is an `IOException`, on the network a `NetException`. `writeByte(b)` writes one byte. `flush()` hands what the stream itself still holds to its target; it is `virtual` and does nothing unless the class overrides it (R-7.21). Both requirements demand `mut`: through a read-only borrow one can neither read nor write.
+
+**R-13.131 (`Seekable`).** `position()` is the position of the next byte, counted from 0, `size()` the length of the stream in bytes. `seek(pos)` sets the position; `pos` below 0 or above `size()` throws an `ArgumentException`, `seek(size())` stands at the end. `FileReader` and `BytesReader` import `Seekable`; connections, processes and the console have no position.
+
+**R-13.132 (`FileReader`).** `File::openReader(path)` opens the file `path` for reading and returns `own FileReader`, a `ByteReader` and `Seekable`. The file stays open until the release. Every call of `readInto` is one read from the system with no buffer in between (V-13.87); whoever reads many small pieces puts a `BufferedReader` on top (R-13.138). `size()` asks the system and follows a file that grows. If the file is missing or `path` is a directory, `openReader` throws an `IOException` with `path` (R-13.4); so does an error while reading. A `FileReader` cannot be created with `new`, cannot be derived from and cannot be copied, exists only as an `own` value, and is transferable (R-16.7).
+
+**R-13.133 (`FileWriter`).** `File::openWriter(path)` creates the file `path` or replaces its content, `File::openAppender(path)` creates it or appends; both return `own FileWriter`, a `ByteWriter`. `writeBytes` collects in a runtime buffer of 64 KiB; `flush()` hands it to the system, and so does the release, which also closes the file. An error while opening or writing is an `IOException` with `path`; an error during the release is lost (R-13.139). Unlike with `SaveFile`, the content is visible to others while it is written, and an abort leaves half a file. For `new`, deriving, copying and threads the same holds as for `FileReader`.
+
+**R-13.134 (In-memory streams).** `new BytesReader(own byte[] data)` reads the bytes of a vector and is `ByteReader` and `Seekable`. `new BytesWriter()` collects what is written: `size()` is the number of bytes written so far, `toBytes()` a copy of them, `take() mut` hands the vector out and leaves the stream empty. Both are pure Cres source.
+
+**R-13.135 (`SaveFile`).** `SaveFile` (R-13.19) imports `ByteWriter`; its `writeBytes` satisfies the requirement unchanged. `flush()` does nothing: the content becomes visible only with `commit()`.
+
+**R-13.136 (Console).** `Console::input()` returns `own ConsoleReader`, a `ByteReader` over standard input; `Console::output()` and `Console::errorOutput()` return `own ConsoleWriter`, a `ByteWriter` over standard output and standard error. Every call returns a new object for the same stream; the release closes nothing. `ConsoleReader` reads from the same buffer as `Console::readLine` and `Console::read` (R-13.21); they may be used alternately. What a `ConsoleWriter` writes stands in call order between what `print`, `Console::write` and `Console::error` write; it is visible at the latest after `flush()`, at the end of the program and before the program waits for input. The console streams are bytes: under Windows no implementation translates line ends (V-13.89). `ConsoleReader` and `ConsoleWriter` cannot be created with `new`, cannot be derived from and cannot be copied, and are transferable.
+
+**R-13.137 (Connections and processes).** `TcpStream` and `TcpReader` import `ByteReader`, `TcpStream` and `TcpWriter` `ByteWriter` (section 25); a TLS connection is a `TcpStream` (V-13.64) and so has both. `ProcessReader` imports `ByteReader`, `ProcessWriter` `ByteWriter` (section 24). No existing signature changes.
+
+- `readInto` reads from the same buffer as `read`, `readLine` and `readAll` of the class; bytes and text may be read alternately (R-13.76). Bytes arrive unchanged, from a process too: only `readLine` and `readAll` turn them into text and replace invalid UTF-8 with U+FFFD (R-13.66).
+- `writeBytes` throws where `write` returns `false`: on a connection whose write direction is finished or that the peer has closed or reset, a `NetException` with the target of the connection as `path` (R-13.78); to a process that has closed its standard input or ended, an `IOException` with `program` as `path`. `write`, `writeText` and `writeLine` keep returning `false` (V-13.61, V-13.90).
+- `flush()` does nothing: these classes do not buffer.
+- For an end that was taken out R-13.74 holds: after `takeReader()` or `takeWriter()`, `readInto` or `writeBytes` on the `TcpStream` is a programming error.
+
+**R-13.138 (Buffers).** `new BufferedReader(own ByteReader inner)` and `new BufferedWriter(own ByteWriter inner)` put a buffer of 64 KiB in front of a stream, with a second argument `i64 capacity` a buffer of that size; `capacity` below 1 throws an `ArgumentException`. The inner stream belongs to the buffer and is released with it.
+
+- `BufferedReader.readInto(out)` serves from the buffer while it holds bytes, without asking the inner stream. When it is empty, one call of the inner stream's `readInto` fills it; if `out` is not smaller than the buffer, the call bypasses the buffer and goes directly into `out`.
+- `BufferedWriter.writeBytes(data)` collects in the buffer. If `data` no longer fits, it first writes the buffer to the inner stream in one piece; if `data` is not smaller than the buffer, it then goes to the inner stream directly. The order of the bytes is kept.
+- `BufferedWriter.flush()` writes the buffer out and calls `flush()` of the inner stream. If the inner stream throws while the buffer is written out, the buffer is empty afterwards: a part may already have been written, and a second attempt would write it twice.
+
+**R-13.139 (Releasing buffered writers).** The destructor of `BufferedWriter` writes out what is still in the buffer but does not call `flush()` of the inner stream; that one is released right afterwards and does what its own release does. If writing out fails, the bytes are lost without an exception (V-13.91): an exception from a destructor would end the program (V-11). The same holds for `TextWriter` and for the runtime buffer in `FileWriter`. Whoever wants to see errors calls `flush()` first.
+
+**R-13.140 (`TextReader` over a stream).** `TextReader::of(own ByteReader inner)` returns a `TextReader` (R-13.31) over any stream. `readLine()` reads as with a file: LF separates the lines, a CR directly before LF is dropped, every other CR stays, a final LF creates no further line, after the last line every call returns `null`, and invalid UTF-8 throws a `FormatException` when the affected line is read; the line is consumed afterwards. The reader holds bytes it has already taken from the stream; the stream belongs to it. Every `TextReader`, including the one from `File::openTextReader`, gets `nodiscard string readAll() mut`: everything from the next unread line to the end, unchanged (with all CR and LF), `""` at the end; invalid UTF-8 throws a `FormatException`. A `TextReader` is created only through `File::openTextReader` and `TextReader::of`.
+
+**R-13.141 (`TextWriter`).** `TextWriter::of(own ByteWriter inner)` returns a `TextWriter` that writes text as UTF-8 into a buffer like `BufferedWriter`: `write(text)`, `writeLine(line)` (`line` and an LF, on every system) and `flush()` as in R-13.138. For the release R-13.139 holds.
+
+Cost: a call through a mixin type looks up the version of the actual class at run time; generic code with `R : ByteReader` is generated per type argument and calls it directly (R-7.26). Whoever reads or writes byte by byte puts a buffer on top; `copyTo` and `readToEnd` work in pieces of 64 KiB.
+
+Threads: the mixin types `ByteReader`, `ByteWriter` and `Seekable` are transferable as long as no class in the program that imports them is non-transferable for another reason (R-16.7); all classes of this section are, including the buffers, which themselves hold a stream. A user class with a `shared` field and `import ByteReader;` makes `ByteReader` non-transferable in the whole program; the message names it. Generic code with `R : ByteReader & Transferable` is not affected.
+
+Not included: events and non-blocking reads, time limits in the mixin (`readWithin` stays with TCP), compression, character sets other than UTF-8, random-access writing and files for reading and writing at once.

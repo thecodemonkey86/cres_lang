@@ -26,7 +26,6 @@ pub(crate) struct ProcRec {
 /// Ausgabe eines Prozesses mit den Bytes eines angefangenen UTF-8-Zeichens
 pub(crate) struct PipeReader {
     src: Option<Box<dyn Read + Send>>,
-    carry: Vec<u8>,
     eof: bool,
     program: String,
 }
@@ -35,6 +34,8 @@ pub(crate) struct PipeReader {
 pub(crate) struct Procs {
     children: HashMap<i64, ProcRec>,
     writers: HashMap<i64, Option<ChildStdin>>,
+    /// Programm je Schreibende, für die Meldung von writeBytes
+    writer_programs: HashMap<i64, String>,
     readers: HashMap<i64, PipeReader>,
 }
 
@@ -60,43 +61,6 @@ fn terminate(child: &mut Child) {
 fn terminate(child: &mut Child) {
     // SIGKILL: Exit-Code 128 + 9 (R-13.43)
     let _ = child.kill();
-}
-
-/// Text aus Bytes; ein angefangenes Zeichen am Ende bleibt liegen, außer am Ende der Ausgabe.
-/// Ungültige Bytes werden durch U+FFFD ersetzt (R-13.66).
-fn decode(carry: &mut Vec<u8>, at_end: bool) -> String {
-    let mut out = String::new();
-    let mut rest: &[u8] = carry;
-    loop {
-        match std::str::from_utf8(rest) {
-            Ok(s) => {
-                out.push_str(s);
-                rest = &[];
-                break;
-            }
-            Err(e) => {
-                let ok = e.valid_up_to();
-                out.push_str(std::str::from_utf8(&rest[..ok]).unwrap());
-                match e.error_len() {
-                    Some(n) => {
-                        out.push('\u{FFFD}');
-                        rest = &rest[ok + n..];
-                    }
-                    None if at_end => {
-                        out.push('\u{FFFD}');
-                        rest = &[];
-                        break;
-                    }
-                    None => {
-                        rest = &rest[ok..];
-                        break;
-                    }
-                }
-            }
-        }
-    }
-    *carry = rest.to_vec();
-    out
 }
 
 impl Interp {
@@ -202,6 +166,20 @@ impl Interp {
 
     /// `ProcessWriter.write` (R-13.65): mit abgegebener Sperre; `false`, wenn niemand mehr liest.
     fn pipe_write(&mut self, id: i64, text: String) -> R<Value> {
+        self.pipe_write_bytes(id, text.as_bytes())
+    }
+
+    /// `ProcessWriter.writeBytes` (R-13.137): wie `write`, wirft aber eine `IOException`,
+    /// wenn niemand mehr liest.
+    fn pipe_write_checked(&mut self, id: i64, data: &[u8]) -> R<Value> {
+        let program = self.w.st().procs.writer_programs.get(&id).cloned().unwrap_or_default();
+        match self.pipe_write_bytes(id, data)? {
+            Value::Bool(true) => Ok(Value::Void),
+            _ => self.io_error(format!("{program}: the process has closed its input"), &program),
+        }
+    }
+
+    fn pipe_write_bytes(&mut self, id: i64, data: &[u8]) -> R<Value> {
         let Some(slot) = self.w.st().procs.writers.get_mut(&id) else { return Ok(Value::Bool(false)) };
         let Some(mut pipe) = slot.take() else { return Ok(Value::Bool(false)) };
         let active = self.w.is_active();
@@ -210,7 +188,7 @@ impl Interp {
             self.w.bump();
             self.w.release();
         }
-        let ok = pipe.write_all(text.as_bytes()).and_then(|_| pipe.flush()).is_ok();
+        let ok = pipe.write_all(data).and_then(|_| pipe.flush()).is_ok();
         if active {
             self.w.acquire();
             self.w.st().external.remove(&self.tid);
@@ -226,32 +204,29 @@ impl Interp {
         Ok(Value::Bool(ok))
     }
 
-    /// `ProcessReader.readChunk` (R-13.66): nächstes Stück Text oder `null` am Ende.
-    fn pipe_read(&mut self, id: i64) -> R<Value> {
+    /// `ProcessReader.readRaw` (R-13.66, R-13.137): nächstes Stück Bytes, höchstens `max`; leer am Ende.
+    fn pipe_read(&mut self, id: i64, max: usize) -> R<Value> {
+        let empty = |me: &mut Self| Ok(Value::Obj(me.new_vec(Vec::new()), Form::Own));
         loop {
-            let Some(r) = self.w.st().procs.readers.get_mut(&id) else { return Ok(Value::Null) };
-            if r.eof {
-                if r.carry.is_empty() {
-                    return Ok(Value::Null);
-                }
-                let text = decode(&mut r.carry, true);
-                return Ok(Value::Str(Rc::from(text.as_str())));
+            let Some(r) = self.w.st().procs.readers.get_mut(&id) else { return empty(self) };
+            if r.eof || max == 0 {
+                return empty(self);
             }
             let program = r.program.clone();
-            let Some(mut src) = r.src.take() else { return Ok(Value::Null) };
+            let Some(mut src) = r.src.take() else { return empty(self) };
             let active = self.w.is_active();
             if active {
                 self.w.st().external.insert(self.tid);
                 self.w.bump();
                 self.w.release();
             }
-            let mut buf = vec![0u8; 65536];
+            let mut buf = vec![0u8; max.min(65536)];
             let got = src.read(&mut buf);
             if active {
                 self.w.acquire();
                 self.w.st().external.remove(&self.tid);
             }
-            let Some(r) = self.w.st().procs.readers.get_mut(&id) else { return Ok(Value::Null) };
+            let Some(r) = self.w.st().procs.readers.get_mut(&id) else { return empty(self) };
             r.src = Some(src);
             if active && self.w.cancelled() && self.fatals.get() == 0 {
                 return Err(self.cancelled());
@@ -259,11 +234,8 @@ impl Interp {
             match got {
                 Ok(0) => r.eof = true,
                 Ok(n) => {
-                    r.carry.extend_from_slice(&buf[..n]);
-                    let text = decode(&mut r.carry, false);
-                    if !text.is_empty() {
-                        return Ok(Value::Str(Rc::from(text.as_str())));
-                    }
+                    let bytes: Vec<Value> = buf[..n].iter().map(|b| Value::Byte(*b)).collect();
+                    return Ok(Value::Obj(self.new_vec(bytes), Form::Own));
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
                 // Unter Windows meldet eine geschlossene Pipe das Ende als Fehler.
@@ -308,10 +280,13 @@ impl Interp {
             }
             "Child.takeInput" => {
                 let st = self.w.st();
-                let Some(pipe) = st.procs.children.get_mut(&id).and_then(|p| p.stdin.take()) else { return Ok(Value::Null) };
+                let Some(p) = st.procs.children.get_mut(&id) else { return Ok(Value::Null) };
+                let Some(pipe) = p.stdin.take() else { return Ok(Value::Null) };
+                let program = p.program.clone();
                 let wid = st.next_id;
                 st.next_id += 1;
                 st.procs.writers.insert(wid, Some(pipe));
+                st.procs.writer_programs.insert(wid, program);
                 self.end_object("cres.process.ProcessWriter", vec![Value::I64(wid)])
             }
             "Child.takeOutput" | "Child.takeErrorOutput" => {
@@ -326,7 +301,7 @@ impl Interp {
                 let program = p.program.clone();
                 let rid = st.next_id;
                 st.next_id += 1;
-                st.procs.readers.insert(rid, PipeReader { src: Some(src), carry: Vec::new(), eof: false, program });
+                st.procs.readers.insert(rid, PipeReader { src: Some(src), eof: false, program });
                 // über den Konstruktor: der Leser hat außer id weitere Felder
                 let Some(d) = self.p.std_def("cres.process.ProcessReader") else { return Err(self.internal("ProcessReader fehlt")) };
                 let ctor = self.p.defs[d].ctors.iter().find(|c| c.params.is_empty()).map(|c| Ctor { ast: c.ast, params: c.params.clone() });
@@ -360,9 +335,17 @@ impl Interp {
             }
             "ProcessWriter.close" => {
                 self.w.st().procs.writers.remove(&id);
+                self.w.st().procs.writer_programs.remove(&id);
                 Ok(Value::Void)
             }
-            "ProcessReader.readChunk" => self.pipe_read(id),
+            "ProcessWriter.writeBytes" => {
+                let data = args.first().map(crate::stdlib::file_data).unwrap_or_default();
+                self.pipe_write_checked(id, &data)
+            }
+            "ProcessReader.readRaw" => {
+                let max = args.first().and_then(Value::as_i128).unwrap_or(0).max(0) as usize;
+                self.pipe_read(id, max)
+            }
             "ProcessReader.close" => {
                 self.w.st().procs.readers.remove(&id);
                 Ok(Value::Void)

@@ -11,6 +11,8 @@ package compiler.interp;
 using cres.text.StringBuilder;
 using cres.io.TextReader;
 using cres.io.SaveFile;
+using cres.io.FileReader;
+using cres.io.FileWriter;
 using cres.collections.Map;
 using compiler.sema.Types;
 using compiler.sema.Mode;
@@ -405,6 +407,9 @@ public:
     StringBuilder sb = new StringBuilder();
     TextReader? reader = null;
     SaveFile? save = null;
+    // M61: offene Dateien als Ströme
+    FileReader? fileReader = null;
+    FileWriter? fileWriter = null;
     Map<i64, Bucket> index = new Map<i64, Bucket>();
 }
 

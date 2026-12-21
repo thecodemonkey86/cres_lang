@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.20, R-13.128
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (wer ByteReader importiert, braucht readInto).
+using cres.io.ByteReader;
+
+class Empty {
+    import ByteReader; // FEHLER
+public:
+    i64 count = 0;
+}
+
+i32 main(string[] args) {
+    Empty e = new Empty();
+    return 0;
+}

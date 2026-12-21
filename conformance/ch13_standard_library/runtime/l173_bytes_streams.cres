@@ -1,0 +1,76 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.128, R-13.129, R-13.130, R-13.131, R-13.134
+// Erwartet: Ausgabe "97 98\n3 cde\n2 fg\n0 null 0 0\n7/7\nabcdefg\n3 5/7 2 0\nArgumentException seek needs a position between 0 and 7: 8\nArgumentException seek needs a position between 0 and 7: -1\nArgumentException max must be at least 0: -1\n0 0\n7 hi!abcdefg\n10 0 10\nx"; Exit-Code 0
+using cres.io.ByteReader;
+using cres.io.ByteWriter;
+using cres.io.Seekable;
+using cres.io.BytesReader;
+using cres.io.BytesWriter;
+using cres.core.ArgumentException;
+
+class U {
+public:
+    static string text(Slice<byte> b) { return string::fromUtf8(b); }
+    // nur über die Mixin-Typen
+    static i64 pump(mut ByteReader r, mut ByteWriter w) { return r.copyTo(mut w); }
+    static string where(Seekable s) { return s.position().toString() + "/" + s.size().toString(); }
+}
+
+i32 main(string[] args) {
+    BytesReader r = new BytesReader("abcdefg".bytes());
+    byte? a = r.readByte();
+    byte? b = r.readByte();
+    if (a != null && b != null) {
+        print(cast<ui8>(a).toString() + " " + cast<ui8>(b).toString());
+    }
+    // readBytes liefert höchstens max Bytes
+    byte[] three = r.readBytes(3);
+    print(three.length.toString() + " " + U::text(three[0..]));
+    // readFully liest bis zum Ende, wenn der Puffer größer ist
+    byte[] buf = "........".bytes();
+    i64 n = r.readFully(mut buf[0..]);
+    print(n.toString() + " " + U::text(buf[0..n]));
+    // am Ende: 0, null, leer
+    i64 atEnd = r.readInto(mut buf[0..]);
+    print(atEnd.toString() + " " + (r.readByte() == null ? "null" : "byte") + " " + r.readBytes(4).length.toString() + " " + r.skip(5).toString());
+    print(U::where(r));
+    r.seek(0);
+    print(U::text(r.readToEnd()[0..]));
+    r.seek(2);
+    i64 skipped = r.skip(3);
+    print(skipped.toString() + " " + U::where(r) + " " + r.skip(100).toString() + " " + r.skip(-4).toString());
+    try {
+        r.seek(8);
+    } catch (ArgumentException e) {
+        print("ArgumentException " + e.message);
+    }
+    try {
+        r.seek(-1);
+    } catch (ArgumentException e) {
+        print("ArgumentException " + e.message);
+    }
+    try {
+        byte[] no = r.readBytes(-1);
+        print(no.length.toString());
+    } catch (ArgumentException e) {
+        print("ArgumentException " + e.message);
+    }
+    // ein leerer Puffer liest nichts
+    r.seek(0);
+    byte[] none = [];
+    i64 zero = r.readInto(mut none[0..]);
+    print(zero.toString() + " " + r.position().toString());
+
+    BytesWriter w = new BytesWriter();
+    w.writeBytes("hi".bytes()[0..]);
+    w.writeByte("!".byteAt(0));
+    w.flush();
+    i64 copied = U::pump(mut r, mut w);
+    print(copied.toString() + " " + U::text(w.toBytes()[0..]));
+    i64 before = w.size();
+    byte[] all = w.take();
+    print(before.toString() + " " + w.size().toString() + " " + all.length.toString());
+    w.writeByte("x".byteAt(0));
+    print(U::text(w.take()[0..]));
+    return 0;
+}

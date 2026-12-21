@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.10, R-13.130
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (writeBytes verändert den Strom).
+using cres.io.ByteWriter;
+
+class Use {
+public:
+    static void put(ByteWriter w) {
+        w.writeByte("x".byteAt(0)); // FEHLER
+    }
+}

@@ -6,7 +6,11 @@ using cres.time.SystemTime;
 export class File {
 public:
     static own File open(string path) { fail("eingebaut"); }
-    static own TextReader openTextReader(string path) { fail("eingebaut"); }
+    static own TextReader openTextReader(string path) { return TextReader::over(FileLines::open(path)); }
+    // R-13.132, R-13.133: die Datei als offener Strom; openWriter ersetzt, openAppender hängt an
+    static own FileReader openReader(string path) { fail("eingebaut"); }
+    static own FileWriter openWriter(string path) { fail("eingebaut"); }
+    static own FileWriter openAppender(string path) { fail("eingebaut"); }
     nodiscard string readAllText() { fail("eingebaut"); }
     nodiscard byte[] readAllBytes() { fail("eingebaut"); }
     static void writeText(string path, string text) { fail("eingebaut"); }
@@ -37,13 +41,61 @@ private:
 
 export enum FileType { File, Directory, Symlink, Other }
 
-export class TextReader {
+// Zeilen einer Datei (R-13.31). Eingebaut; der Pfad steht im ersten Fach.
+class FileLines {
 private:
     constructor() { }
     void close() mut { fail("eingebaut"); }
 public:
+    static own FileLines open(string path) { fail("eingebaut"); }
     nodiscard string? readLine() mut { fail("eingebaut"); }
+    // der Rest der Datei als Text
+    nodiscard string readRest() mut { fail("eingebaut"); }
     destructor() { close(); }
+}
+
+// Text aus einer Datei (File::openTextReader, R-13.31) oder aus einem beliebigen Strom
+// (TextReader::of, R-13.140). Zeilen trennt LF, ein CR davor entfällt; ungültiges UTF-8 wirft
+// eine FormatException.
+export class TextReader {
+private:
+    own FileLines? file;
+    own StreamLines? stream;
+    constructor(own FileLines? file, own StreamLines? stream) {
+        this.file = file;
+        this.stream = stream;
+    }
+public:
+    static own TextReader of(own ByteReader inner) { return new TextReader(null, new StreamLines(inner)); }
+    // nur für die Standardbibliothek: FileLines ist außerhalb nicht sichtbar
+    static own TextReader over(own FileLines file) { return new TextReader(file, null); }
+    nodiscard string? readLine() mut {
+        {
+            ref mut FileLines? f = mut file;
+            if (f != null) {
+                return f.readLine();
+            }
+        }
+        ref mut StreamLines? s = mut stream;
+        if (s != null) {
+            return s.readLine();
+        }
+        return null;
+    }
+    // Der Rest als Text
+    nodiscard string readAll() mut {
+        {
+            ref mut FileLines? f = mut file;
+            if (f != null) {
+                return f.readRest();
+            }
+        }
+        ref mut StreamLines? s = mut stream;
+        if (s != null) {
+            return s.readAll();
+        }
+        return "";
+    }
 }
 
 export class DirEntry {
@@ -123,4 +175,8 @@ public:
     static string? readLine() { fail("eingebaut"); }
     // R-13.21 (M20): genau count Bytes, am Ende der Eingabe weniger, als Text mit U+FFFD
     nodiscard static string read(i64 count) { fail("eingebaut"); }
+    // R-13.136: Standardeingabe, Standardausgabe und Fehlerausgabe als Ströme
+    static own ConsoleReader input() { fail("eingebaut"); }
+    static own ConsoleWriter output() { fail("eingebaut"); }
+    static own ConsoleWriter errorOutput() { fail("eingebaut"); }
 }

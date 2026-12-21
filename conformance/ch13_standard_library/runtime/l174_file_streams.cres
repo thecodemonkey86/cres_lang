@@ -1,0 +1,116 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.132, R-13.133
+// Erwartet: Ausgabe "abcabc\nabcabc!\n0123456789xy neu\n0/12\n4 0123 4/12\nxy 12/12\n0 null\n51 2 6/12\n12/12 0\nArgumentException seek needs a position between 0 and 12: 13\nArgumentException seek needs a position between 0 and 12: -1\n12/13 +\nIOException fehlt.bin\nIOException dir\nIOException dir\nIOException fehlt/x.bin\n0/0 0"; Exit-Code 0
+using cres.io.File;
+using cres.io.Dir;
+using cres.io.FileReader;
+using cres.io.FileWriter;
+using cres.io.ByteReader;
+using cres.io.ByteWriter;
+using cres.io.Seekable;
+using cres.core.IOException;
+using cres.core.ArgumentException;
+
+class U {
+public:
+    static string text(Slice<byte> b) { return string::fromUtf8(b); }
+    static void twice(mut ByteWriter w, string s) {
+        w.writeBytes(s.bytes()[0..]);
+        w.writeBytes(s.bytes()[0..]);
+    }
+    static string rest(mut ByteReader r) { return text(r.readToEnd()[0..]); }
+    static string where(Seekable s) { return s.position().toString() + "/" + s.size().toString(); }
+}
+
+i32 main(string[] args) {
+    {
+        FileWriter w = File::openWriter("a.bin");
+        U::twice(mut w, "abc");
+        // vor flush() darf der Inhalt noch im Puffer liegen, danach nicht mehr
+        w.flush();
+        print(File::readText("a.bin"));
+        w.writeByte("!".byteAt(0));
+        // die Freigabe schließt und schreibt aus
+    }
+    print(File::readText("a.bin"));
+    {
+        // openWriter ersetzt den Inhalt, openAppender hängt an und legt die Datei an
+        FileWriter w = File::openWriter("a.bin");
+        w.writeBytes("0123456789".bytes()[0..]);
+    }
+    {
+        FileWriter w = File::openAppender("a.bin");
+        w.writeBytes("xy".bytes()[0..]);
+    }
+    {
+        FileWriter w = File::openAppender("neu.bin");
+        w.writeBytes("neu".bytes()[0..]);
+    }
+    print(File::readText("a.bin") + " " + File::readText("neu.bin"));
+
+    FileReader r = File::openReader("a.bin");
+    print(U::where(r));
+    byte[] buf = "....".bytes();
+    i64 n = r.readInto(mut buf[0..]);
+    print(n.toString() + " " + U::text(buf[0..n]) + " " + U::where(r));
+    r.seek(10);
+    print(U::rest(mut r) + " " + U::where(r));
+    i64 end = r.readInto(mut buf[0..]);
+    print(end.toString() + " " + (r.readByte() == null ? "null" : "byte"));
+    r.seek(3);
+    byte? b = r.readByte();
+    if (b != null) {
+        print(cast<ui8>(b).toString() + " " + r.skip(2).toString() + " " + U::where(r));
+    }
+    i64 size = r.size();
+    r.seek(size);
+    print(U::where(r) + " " + r.skip(1).toString());
+    try {
+        r.seek(size + 1);
+    } catch (ArgumentException e) {
+        print("ArgumentException " + e.message);
+    }
+    try {
+        r.seek(-1);
+    } catch (ArgumentException e) {
+        print("ArgumentException " + e.message);
+    }
+    // eine Datei, die wächst, während sie offen ist: size() folgt
+    File::appendText("a.bin", "+");
+    print(U::where(r) + " " + U::rest(mut r));
+
+    // Fehler nennen den Pfad
+    try {
+        FileReader missing = File::openReader("fehlt.bin");
+        print("opened");
+    } catch (IOException e) {
+        print("IOException " + e.path);
+    }
+    Dir::create("dir");
+    try {
+        FileReader d = File::openReader("dir");
+        print("opened");
+    } catch (IOException e) {
+        print("IOException " + e.path);
+    }
+    try {
+        FileWriter d = File::openWriter("dir");
+        print("opened");
+    } catch (IOException e) {
+        print("IOException " + e.path);
+    }
+    try {
+        FileWriter d = File::openAppender("fehlt/x.bin");
+        print("opened");
+    } catch (IOException e) {
+        print("IOException " + e.path);
+    }
+    // eine leere Datei
+    {
+        FileWriter w = File::openWriter("leer.bin");
+        w.flush();
+    }
+    FileReader empty = File::openReader("leer.bin");
+    print(U::where(empty) + " " + empty.readToEnd().length.toString());
+    return 0;
+}

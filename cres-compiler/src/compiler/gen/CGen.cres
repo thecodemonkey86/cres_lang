@@ -828,7 +828,7 @@ private:
                 continue;
             }
             string full = c.p.defs[d].fullName();
-            bool nativeClass = full == "cres.io.Console" || full == "cres.io.File" || full == "cres.io.Dir" || full == "cres.io.Path" || full == "cres.text.StringBuilder" || full == "cres.collections.Map" || full == "cres.collections.Set" || full == "cres.collections.Vectors" || full == "cres.fmt.Fmt" || full == "cres.env.Env" || full == "cres.io.SaveFile" || full == "cres.io.TextReader" || full == "cres.text.StringView" || full == "cres.math.Math" || full == "cres.env.ElapsedTimer" || full == "cres.time.Clock" || full == "cres.process.Process"
+            bool nativeClass = full == "cres.io.Console" || full == "cres.io.File" || full == "cres.io.Dir" || full == "cres.io.Path" || full == "cres.text.StringBuilder" || full == "cres.collections.Map" || full == "cres.collections.Set" || full == "cres.collections.Vectors" || full == "cres.fmt.Fmt" || full == "cres.env.Env" || full == "cres.io.SaveFile" || full == "cres.io.FileLines" || full == "cres.io.Streams" || full == "cres.io.FileReader" || full == "cres.io.FileWriter" || full == "cres.text.StringView" || full == "cres.math.Math" || full == "cres.env.ElapsedTimer" || full == "cres.time.Clock" || full == "cres.process.Process"
                 || full == "cres.sync.Thread" || full == "cres.sync.Task" || full == "cres.sync.Scope" || full == "cres.sync.ThreadPool" || full == "cres.sync.Channel" || full == "cres.sync.Sender" || full == "cres.sync.Receiver"
                 || full == "cres.sync.Select" || full == "cres.sync.Mutex" || full == "cres.sync.RwLock" || full == "cres.sync.AtomicI64" || full == "cres.sync.AtomicBool"
                 || full == "cres.process.Child" || full == "cres.process.ProcessWriter" || full == "cres.process.ProcessReader"
@@ -4199,8 +4199,6 @@ private:
         string header = "int cres__D_" + owner.toString() + "_" + member.toString() + "(rv* ret, rv self, rv* args)";
         StringBuilder b = new StringBuilder();
         b.append(header + " {\n");
-        // M50 (R-4.50): Tupel erfüllen Equatable, Hashable und Comparable wie Grundwerte
-        b.append("    if (rt_is_prim(self) || self.tag == RT_TUP) { int h; int st = rt_prim_mixin(ret, " + cstr(found.name) + ", self, args, &h); if (h) return st; }\n");
         b.append("    if (self.tag == RT_OBJ && rv_o(self)->cls) switch (rv_o(self)->cls->id) {\n");
         i64[] none = [];
         i64 ownerTy = c.types.named(owner, none);
@@ -4224,6 +4222,10 @@ private:
             }
         }
         b.append("    default: break;\n    }\n");
+        // M50 (R-4.50): Tupel erfüllen Equatable, Hashable und Comparable wie Grundwerte. Die
+        // Prüfung steht hinter der Verteilung nach der Klasse (M61): Ein Objekt ist der
+        // häufige Fall, und für ein Objekt trifft sie nie zu.
+        b.append("    if (rt_is_prim(self) || self.tag == RT_TUP) { int h; int st = rt_prim_mixin(ret, " + cstr(found.name) + ", self, args, &h); if (h) return st; }\n");
         if (found.hasBody) {
             b.append("    return cres__M_" + owner.toString() + "_" + member.toString() + "(ret, self, args);\n");
         } else {
@@ -4464,7 +4466,7 @@ private:
         t.append("int32_t rt_os_def = " + os.toString() + ";\n");
         i64 dirEntry = c.p.lookupFull("cres.io.DirEntry");
         i64 saveFile = c.p.lookupFull("cres.io.SaveFile");
-        i64 textReader = c.p.lookupFull("cres.io.TextReader");
+        i64 textReader = c.p.lookupFull("cres.io.FileLines");
         i64 fileType = c.p.lookupFull("cres.io.FileType");
         t.append("const RClass* rt_cls_dir_entry = " + clsRef(dirEntry) + ";\n");
         t.append("const RClass* rt_cls_save_file = " + clsRef(saveFile) + ";\n");

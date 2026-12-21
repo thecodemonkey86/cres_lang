@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.22, R-13.131, R-13.137
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein TcpReader ist nicht Seekable).
+using cres.io.Seekable;
+using cres.io.ByteReader;
+using cres.net.TcpReader;
+
+class Use {
+public:
+    static i64 where(Seekable s) { return s.position(); }
+    static i64 first(mut ByteReader r) { return r.skip(1); }
+    static i64 both(mut TcpReader r) {
+        i64 n = first(mut r);
+        return n + where(r); // FEHLER
+    }
+}

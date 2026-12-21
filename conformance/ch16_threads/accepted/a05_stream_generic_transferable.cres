@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 16 – muss angenommen werden.
+// Regel: R-16.7, R-16.8, R-7.23
+// Aussage: R-16.7/d
+// Erwartet: keine Fehler
+package conformance.ch16;
+
+using cres.io.ByteReader;
+using cres.io.BytesReader;
+using cres.sync.Thread;
+using cres.sync.Task;
+using cres.sync.Transferable;
+
+class Count {
+public:
+    i64 n = 0;
+}
+
+// macht ByteReader selbst nicht übertragbar
+class Counted {
+    import ByteReader;
+private:
+    shared Count count;
+public:
+    constructor(shared Count count) { this.count = count; }
+    nodiscard i64 readInto(mut Slice<byte> buf) mut { return 0; }
+}
+
+class Work {
+public:
+    // generischer Code mit der Schranke Transferable ist davon nicht betroffen
+    static i64 skip<R : ByteReader & Transferable>(own R r) {
+        Task<i64> t = Thread::spawnWith(r, own (own R x) => x.skip(4));
+        return t.join();
+    }
+    static i64 run() { return skip(new BytesReader("abcdef".bytes())); }
+}

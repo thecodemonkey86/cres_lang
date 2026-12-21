@@ -1,0 +1,37 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7
+// Aussage: R-16.7/c
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine Klasse mit shared-Feld importiert ByteReader; damit ist ByteReader im ganzen Programm nicht übertragbar).
+using cres.io.ByteReader;
+using cres.io.BytesReader;
+using cres.sync.Thread;
+using cres.sync.Task;
+
+class Count {
+public:
+    i64 n = 0;
+}
+
+class Counted {
+    import ByteReader;
+private:
+    shared Count count;
+public:
+    constructor(shared Count count) { this.count = count; }
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        count.n += 1;
+        return 0;
+    }
+}
+
+class Work {
+public:
+    static i64 skip(own ByteReader r) { return r.skip(4); }
+}
+
+i32 main(string[] args) {
+    own ByteReader r = new BytesReader("abcdef".bytes());
+    Task<i64> t = Thread::spawnWith(r, own (own ByteReader x) => Work::skip(x)); // FEHLER
+    print(t.join().toString());
+    return 0;
+}

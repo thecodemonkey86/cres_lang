@@ -1,0 +1,7 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.132
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (von einem FileReader lässt sich nicht ableiten).
+using cres.io.FileReader;
+
+class Counted : FileReader { // FEHLER
+}

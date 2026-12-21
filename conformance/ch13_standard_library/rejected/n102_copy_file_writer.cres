@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.133, R-7.11
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine offene Datei lässt sich nicht kopieren).
+using cres.io.FileWriter;
+
+class Use {
+public:
+    static void twice(FileWriter w) {
+        FileWriter other = copy(w); // FEHLER
+    }
+}

@@ -65,6 +65,44 @@ impl Console {
         String::from_utf8_lossy(&bytes).into_owned()
     }
 
+    /// At least one byte and at most `max`, empty at the end of the input (R-13.136).
+    /// Shares the buffer of `read_line`.
+    pub(crate) fn read_some(&mut self, max: usize) -> Vec<u8> {
+        let fill = |reader: &mut dyn BufRead| -> Vec<u8> {
+            loop {
+                let available = match reader.fill_buf() {
+                    Ok(available) => available,
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(_) => return Vec::new(),
+                };
+                let take = available.len().min(max);
+                let out = available[..take].to_vec();
+                reader.consume(take);
+                return out;
+            }
+        };
+        match self {
+            Self::Captured { input, .. } => fill(input),
+            Self::Stdio => fill(&mut io::stdin().lock()),
+        }
+    }
+
+    /// Bytes to the standard output or the error output, in order with `print` (R-13.136).
+    pub(crate) fn write_bytes(&mut self, error: bool, bytes: &[u8]) -> io::Result<()> {
+        match self {
+            Self::Captured { stdout, stderr, .. } => {
+                let text = String::from_utf8_lossy(bytes);
+                if error { stderr.push_str(&text) } else { stdout.push_str(&text) }
+                Ok(())
+            }
+            Self::Stdio if error => io::stderr().lock().write_all(bytes),
+            Self::Stdio => {
+                let mut stdout = io::stdout().lock();
+                stdout.write_all(bytes).and_then(|()| stdout.flush())
+            }
+        }
+    }
+
     pub(crate) fn write_stdout(&mut self, text: &str) {
         match self {
             Self::Captured { stdout, .. } => stdout.push_str(text),

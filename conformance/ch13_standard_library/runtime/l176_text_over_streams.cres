@@ -1,0 +1,97 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.140, R-13.141, R-13.30, R-13.31
+// Erwartet: Ausgabe "[eins][zwei][][ä€ <CR>x][rest]\ntrue []\n[a]\n||\nkopf 12 0\ngut\nFormatException\nnoch\n200000 200001 true true\n0\n4\naä//ende\n[erste][zweite][dritte] [erste][zweite][dritte]\nerste zweite<CR><LF>dritte 0"; Exit-Code 0
+using cres.io.File;
+using cres.io.FileWriter;
+using cres.io.TextReader;
+using cres.io.TextWriter;
+using cres.io.BytesReader;
+using cres.io.BytesWriter;
+using cres.io.ByteWriter;
+using cres.io.BufferedReader;
+using cres.core.FormatException;
+using cres.text.Text;
+
+class Keep {
+    import ByteWriter;
+private:
+    shared BytesWriter target;
+public:
+    constructor(shared BytesWriter target) { this.target = target; }
+    void writeBytes(Slice<byte> data) mut { target.writeBytes(data); }
+}
+
+class U {
+public:
+    static string lines(mut TextReader r) {
+        string s = "";
+        string? line = r.readLine();
+        while (line != null) {
+            s += "[" + line.replace("\r", "<CR>") + "]";
+            line = r.readLine();
+        }
+        return s;
+    }
+}
+
+i32 main(string[] args) {
+    // LF trennt, CR vor LF entfällt, ein CR allein bleibt, die letzte Zeile braucht kein Ende
+    TextReader a = TextReader::of(new BytesReader("eins\r\nzwei\n\nä€ \rx\nrest".bytes()));
+    print(U::lines(mut a));
+    print((a.readLine() == null).toString() + " [" + a.readAll() + "]");
+    // ein LF am Ende ergibt keine leere letzte Zeile; ein leerer Strom hat keine Zeile
+    TextReader b = TextReader::of(new BytesReader("a\n".bytes()));
+    print(U::lines(mut b));
+    TextReader c = TextReader::of(new BytesReader("".bytes()));
+    print(U::lines(mut c) + "|" + c.readAll() + "|");
+    // readAll liefert den Rest ab der nächsten ungelesenen Zeile, unverändert
+    TextReader d = TextReader::of(new BufferedReader(new BytesReader("kopf\r\nrumpf\r\nende\n".bytes()), 3));
+    string head = d.readLine() ?? "?";
+    print(head + " " + d.readAll().length.toString() + " " + d.readAll().length.toString());
+    // ungültiges UTF-8 wirft in der Zeile, in der es steht
+    byte[] bad = "gut\n".bytes();
+    bad.push(cast<byte>(cast<ui8>(255)));
+    bad.addAll("\nnoch\n".bytes()[0..]);
+    TextReader e = TextReader::of(new BytesReader(bad));
+    print(e.readLine() ?? "?");
+    try {
+        print(e.readLine() ?? "?");
+    } catch (FormatException x) {
+        print("FormatException");
+    }
+    print(e.readLine() ?? "null");
+    // Zeilen, die länger sind als ein Stück des Stroms
+    string long = Text::repeat("0123456789", 20000);
+    TextReader f = TextReader::of(new BytesReader((long + "\n" + long + "x\r\n").bytes()));
+    string l1 = f.readLine() ?? "";
+    string l2 = f.readLine() ?? "";
+    print(l1.length.toString() + " " + l2.length.toString() + " " + (l1 == long).toString() + " " + (f.readLine() == null).toString());
+
+    // TextWriter puffert; flush() und die Freigabe schreiben aus
+    shared BytesWriter target = new BytesWriter();
+    {
+        TextWriter w = TextWriter::of(new Keep(target));
+        w.write("a");
+        w.writeLine("ä");
+        print(target.size().toString());
+        w.flush();
+        print(target.size().toString());
+        w.writeLine("");
+        w.write("ende");
+    }
+    print(string::fromUtf8(target.toBytes()[0..]).replace("\n", "/"));
+    // über Dateien: derselbe Text mit beiden Wegen
+    {
+        TextWriter w = TextWriter::of(File::openWriter("t.txt"));
+        w.writeLine("erste");
+        w.write("zweite\r\n");
+        w.write("dritte");
+    }
+    TextReader viaFile = File::openTextReader("t.txt");
+    TextReader viaStream = TextReader::of(File::openReader("t.txt"));
+    print(U::lines(mut viaFile) + " " + U::lines(mut viaStream));
+    TextReader rest = File::openTextReader("t.txt");
+    string first = rest.readLine() ?? "?";
+    print(first + " " + rest.readAll().replace("\r", "<CR>").replace("\n", "<LF>") + " " + rest.readAll().length.toString());
+    return 0;
+}

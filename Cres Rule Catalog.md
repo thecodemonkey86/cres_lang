@@ -339,6 +339,17 @@ Only the parts of R-8.23 about places; the sources of the loop and decomposition
 
 Decision: §24f (F-13, 17.12.2026).
 
+### R-16.7 Transferable types (part on mixin types)
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-16.7/a | A mixin type is transferable if every class in the program that imports the mixin is transferable: an `own` value of the mixin type goes into another thread with `spawnWith` and through a channel. | runtime |
+| R-16.7/b | If an importing class has a field of the mixin type itself (`own ByteReader inner`), the greatest fixpoint holds: the field makes neither the class nor the mixin type non-transferable (F-19). | runtime |
+| R-16.7/c | An importing class with a field with `shared` or `weak` or of a non-transferable type makes the mixin type non-transferable in the whole program; the message (R-7.26) names the class. | rejected |
+| R-16.7/d | A type parameter with the bound `M & Transferable` is transferable even if the mixin type `M` is not in the program. | accepted |
+
+Decision: §24i (F-19, 20.12.2026).
+
 ## 2. Decision tables
 
 ### 2.1 Places and write permissions

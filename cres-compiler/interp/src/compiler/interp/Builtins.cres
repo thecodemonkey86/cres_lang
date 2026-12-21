@@ -414,6 +414,34 @@ public:
             }
             return Val::view(o.slots[len - 1]);
         }
+        if ((name == "contains" || name == "indexOf") && args[0].k >= Tag::BOOL && args[0].k <= Tag::STR) {
+            // M61: Grundwerte vergleicht kein Rumpf, der den Vektor ändern könnte; die Suche läuft
+            // ohne Kopie der Elemente und beginnt an der Startstelle (Zeilenenden in Strömen)
+            i64 from = 0;
+            if (name == "indexOf" && args.length > 1) {
+                Wide a = Ops::wideOf(args[1]);
+                if (a.neg || Wide::cmp(a, new Wide(false, 0, Wide::bits(len))) > 0) {
+                    throw it.fatal("IndexError", "Index " + a.text() + " is outside 0.." + len.toString());
+                }
+                from = cast<i64>(a.lo);
+            }
+            shared Val needle = args[0];
+            bool exact = needle.k <= Tag::U64;
+            for (i64 i = from; i < len; i++) {
+                shared Val e = o.slots[i];
+                bool same = exact && e.k == needle.k ? e.x == needle.x : Ops::equal(mut it, e, needle);
+                if (same) {
+                    if (name == "contains") {
+                        return it.vTrue;
+                    }
+                    return Val::ofInt(Tag::I64, i);
+                }
+            }
+            if (name == "contains") {
+                return it.vFalse;
+            }
+            return it.vNull;
+        }
         if (name == "contains" || name == "indexOf") {
             shared Val[] elems = [];
             for (shared Val x : o.slots) {

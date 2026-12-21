@@ -1,0 +1,522 @@
+// Standardbibliothek: cres.io, Byteströme (Kapitel 13, Abschnitt 33, R-13.128 bis R-13.141)
+// Die Mixins ByteReader, ByteWriter und Seekable sind die gemeinsame Schnittstelle aller
+// Quellen und Ziele von Bytes: Dateien, Ströme im Speicher, TCP und TLS (cres.net), Prozesse
+// (cres.process) und die Konsole. Eingebaut sind nur die Dateien selbst, die Konsole und
+// drei Hilfen für Bytes (Klasse Streams); alles andere ist Cres-Quelltext.
+package cres.io;
+
+using cres.core.IOException;
+using cres.core.ArgumentException;
+
+// Eingebaute Hilfen für Bytes und die Ströme der Konsole
+class Streams {
+public:
+    // Größe der Puffer, wenn nichts anderes verlangt ist (R-13.138)
+    static const i64 CHUNK = 65536;
+
+    // Kopiert so viele Bytes, wie in beide passen, vom Anfang von source an den Anfang von
+    // target und liefert ihre Zahl
+    static i64 copyBytes(mut Slice<byte> target, Slice<byte> source) { fail("eingebaut"); }
+    // Vektor mit n Nullbytes
+    static byte[] zeros(i64 n) { fail("eingebaut"); }
+    // UTF-8 als Text; jede ungültige Folge wird U+FFFD (R-13.66)
+    static string lossy(Slice<byte> data) { fail("eingebaut"); }
+    // Standardeingabe: wartet auf mindestens ein Byte; 0 am Ende (R-13.136)
+    static i64 consoleRead(mut Slice<byte> buf) { fail("eingebaut"); }
+    // Standardausgabe oder Fehlerausgabe, in der Reihenfolge von print und Console::write
+    static void consoleWrite(bool error, Slice<byte> data) { fail("eingebaut"); }
+    static void consoleFlush(bool error) { fail("eingebaut"); }
+
+    static i64 chunkFor(i64 n) {
+        if (n < CHUNK) {
+            return n;
+        }
+        return CHUNK;
+    }
+}
+
+// Bytes mit Zeilen darin: der Puffer von StreamLines und von ProcessReader. Gültig sind
+// buf[pos..len]; nachgefüllt wird hinter len, nachdem makeRoom() Platz geschaffen hat.
+class LineBuffer {
+public:
+    byte[] buf;
+    byte[] spare;
+    // erste ungelesene Stelle und Ende der gültigen Bytes
+    i64 pos;
+    i64 len;
+    // so viele Bytes ab pos enthalten kein LF
+    i64 scanned;
+    byte lf;
+    byte cr;
+    constructor() {
+        this.buf = [];
+        this.spare = [];
+        this.pos = 0;
+        this.len = 0;
+        this.scanned = 0;
+        this.lf = "\n".byteAt(0);
+        this.cr = "\r".byteAt(0);
+    }
+
+    nodiscard bool isEmpty() { return pos >= len; }
+
+    // Stelle des nächsten LF in buf[pos..len] oder -1
+    i64 findLf() mut {
+        i64? k = buf.indexOf(lf, pos + scanned);
+        if (k != null && k < len) {
+            return k;
+        }
+        scanned = len - pos;
+        return -1;
+    }
+
+    // Schafft Platz hinter len: Der ungelesene Rest rückt an den Anfang, ein voller Puffer
+    // wird doppelt so groß.
+    void makeRoom() mut {
+        if (buf.length == 0) {
+            buf = Streams::zeros(Streams::CHUNK);
+            return;
+        }
+        if (pos > 0) {
+            if (spare.length < buf.length) {
+                spare = Streams::zeros(buf.length);
+            }
+            i64 n = Streams::copyBytes(mut spare[0..], buf[pos..len]);
+            byte[] none = [];
+            byte[] target = replace(mut spare, none);
+            spare = replace(mut buf, target);
+            pos = 0;
+            len = n;
+            return;
+        }
+        if (len == buf.length) {
+            byte[] bigger = Streams::zeros(buf.length * 2);
+            discard Streams::copyBytes(mut bigger[0..], buf[0..len]);
+            buf = bigger;
+            byte[] none = [];
+            spare = none;
+        }
+    }
+
+    // Die Zeile bis zum LF an der Stelle k, ohne das LF und ein CR davor (R-13.31)
+    string takeLine(i64 k, bool lossy) mut {
+        i64 end = k;
+        if (end > pos && buf[end - 1] == cr) {
+            end -= 1;
+        }
+        i64 start = pos;
+        pos = k + 1;
+        scanned = 0;
+        if (lossy) {
+            return Streams::lossy(buf[start..end]);
+        }
+        return string::fromUtf8(buf[start..end]);
+    }
+
+    // Alles, was noch im Puffer liegt
+    string takeRest(bool lossy) mut {
+        i64 start = pos;
+        i64 end = len;
+        pos = len;
+        scanned = 0;
+        if (lossy) {
+            return Streams::lossy(buf[start..end]);
+        }
+        return string::fromUtf8(buf[start..end]);
+    }
+
+    // Bytes aus dem Puffer an den Anfang von out; liefert ihre Zahl
+    i64 takeBytes(mut Slice<byte> out) mut {
+        i64 n = Streams::copyBytes(mut out, buf[pos..len]);
+        pos += n;
+        scanned = 0;
+        return n;
+    }
+}
+
+// Zeilen über einem Strom (TextReader::of, R-13.140)
+class StreamLines {
+private:
+    own ByteReader inner;
+    LineBuffer lines;
+    bool ended;
+    // ein weiteres Stück lesen; false am Ende
+    bool fill() mut {
+        if (ended) {
+            return false;
+        }
+        lines.makeRoom();
+        i64 at = lines.len;
+        i64 got = inner.readInto(mut lines.buf[at..]);
+        if (got == 0) {
+            ended = true;
+            return false;
+        }
+        lines.len = at + got;
+        return true;
+    }
+public:
+    constructor(own ByteReader inner) {
+        this.inner = inner;
+        this.lines = new LineBuffer();
+        this.ended = false;
+    }
+    nodiscard string? readLine() mut {
+        while (true) {
+            i64 k = lines.findLf();
+            if (k >= 0) {
+                return lines.takeLine(k, false);
+            }
+            if (!fill()) {
+                if (lines.isEmpty()) {
+                    return null;
+                }
+                return lines.takeRest(false);
+            }
+        }
+    }
+    nodiscard string readAll() mut {
+        while (fill()) {
+        }
+        return lines.takeRest(false);
+    }
+}
+
+// Quelle von Bytes (R-13.128, R-13.129)
+export mixin ByteReader {
+    // Wartet, bis mindestens ein Byte da ist oder der Strom endet, und legt höchstens
+    // buf.length Bytes an den Anfang von buf. Liefert ihre Zahl; 0 nur am Ende oder bei
+    // leerem buf. Fehler: IOException (im Netz NetException).
+    nodiscard i64 readInto(mut Slice<byte> buf) mut;
+
+    // Das nächste Byte, null am Ende
+    nodiscard byte? readByte() mut {
+        byte[] one = Streams::zeros(1);
+        if (readInto(mut one[0..1]) == 0) {
+            return null;
+        }
+        return one[0];
+    }
+
+    // Höchstens max Bytes aus einem Aufruf von readInto; leer am Ende
+    nodiscard byte[] readBytes(i64 max) mut {
+        if (max < 0) {
+            throw new ArgumentException("max must be at least 0: " + max.toString());
+        }
+        byte[] chunk = Streams::zeros(Streams::chunkFor(max));
+        i64 n = readInto(mut chunk[0..]);
+        if (n == chunk.length) {
+            return chunk;
+        }
+        byte[] out = [];
+        out.addAll(chunk[0..n]);
+        return out;
+    }
+
+    // Liest, bis buf voll ist oder der Strom endet; liefert die Zahl der Bytes
+    i64 readFully(mut Slice<byte> buf) mut {
+        i64 n = 0;
+        while (n < buf.length) {
+            i64 k = readInto(mut buf[n..]);
+            if (k == 0) {
+                return n;
+            }
+            n += k;
+        }
+        return n;
+    }
+
+    // Alle Bytes bis zum Ende
+    nodiscard byte[] readToEnd() mut {
+        byte[] out = [];
+        byte[] chunk = Streams::zeros(Streams::CHUNK);
+        while (true) {
+            i64 k = readInto(mut chunk[0..]);
+            if (k == 0) {
+                return out;
+            }
+            out.addAll(chunk[0..k]);
+        }
+    }
+
+    // Überspringt höchstens n Bytes und liefert ihre Zahl; weniger als n nur am Ende
+    i64 skip(i64 n) mut {
+        if (n <= 0) {
+            return 0;
+        }
+        byte[] chunk = Streams::zeros(Streams::chunkFor(n));
+        i64 done = 0;
+        while (done < n) {
+            i64 want = n - done;
+            if (want > chunk.length) {
+                want = chunk.length;
+            }
+            i64 k = readInto(mut chunk[0..want]);
+            if (k == 0) {
+                return done;
+            }
+            done += k;
+        }
+        return done;
+    }
+
+    // Schreibt alle Bytes bis zum Ende nach out und liefert ihre Zahl; out.flush() ruft
+    // copyTo nicht
+    i64 copyTo(mut ByteWriter out) mut {
+        byte[] chunk = Streams::zeros(Streams::CHUNK);
+        i64 total = 0;
+        while (true) {
+            i64 k = readInto(mut chunk[0..]);
+            if (k == 0) {
+                return total;
+            }
+            out.writeBytes(chunk[0..k]);
+            total += k;
+        }
+    }
+}
+
+// Ziel von Bytes (R-13.130)
+export mixin ByteWriter {
+    // Schreibt alle Bytes von data oder wirft eine IOException (im Netz NetException)
+    void writeBytes(Slice<byte> data) mut;
+
+    void writeByte(byte b) mut {
+        byte[] one = [b];
+        writeBytes(one[0..1]);
+    }
+
+    // Übergibt, was der Strom noch hält, an sein Ziel; ohne Puffer tut flush nichts
+    virtual void flush() mut { }
+}
+
+// Strom mit einer Stelle, die sich setzen lässt (R-13.131)
+export mixin Seekable {
+    nodiscard i64 position();
+    // 0 ≤ pos ≤ size(), sonst ArgumentException
+    void seek(i64 pos) mut;
+    nodiscard i64 size();
+}
+
+// Offene Datei zum Lesen (R-13.132). Eingebaut; der Pfad steht im ersten Fach.
+export class FileReader {
+    import ByteReader;
+    import Seekable;
+private:
+    constructor() { }
+    void close() mut { fail("eingebaut"); }
+    void seekTo(i64 pos) mut { fail("eingebaut"); }
+public:
+    nodiscard i64 readInto(mut Slice<byte> buf) mut { fail("eingebaut"); }
+    nodiscard i64 position() { fail("eingebaut"); }
+    nodiscard i64 size() { fail("eingebaut"); }
+    void seek(i64 pos) mut {
+        if (pos < 0 || pos > size()) {
+            throw new ArgumentException("seek needs a position between 0 and " + size().toString() + ": " + pos.toString());
+        }
+        seekTo(pos);
+    }
+    destructor() { close(); }
+}
+
+// Offene Datei zum Schreiben (R-13.133). Eingebaut; der Pfad steht im ersten Fach.
+export class FileWriter {
+    import ByteWriter;
+private:
+    constructor() { }
+    void close() mut { fail("eingebaut"); }
+    void sync() mut { fail("eingebaut"); }
+public:
+    void writeBytes(Slice<byte> data) mut { fail("eingebaut"); }
+    override void flush() mut { sync(); }
+    destructor() { close(); }
+}
+
+// Bytes eines Vektors als Strom (R-13.134)
+export class BytesReader {
+    import ByteReader;
+    import Seekable;
+private:
+    byte[] data;
+    i64 pos;
+public:
+    constructor(own byte[] data) {
+        this.data = data;
+        this.pos = 0;
+    }
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        i64 n = Streams::copyBytes(mut buf, data[pos..]);
+        pos += n;
+        return n;
+    }
+    nodiscard i64 position() { return pos; }
+    nodiscard i64 size() { return data.length; }
+    void seek(i64 pos) mut {
+        if (pos < 0 || pos > data.length) {
+            throw new ArgumentException("seek needs a position between 0 and " + data.length.toString() + ": " + pos.toString());
+        }
+        this.pos = pos;
+    }
+}
+
+// Strom, der seine Bytes in einem Vektor sammelt (R-13.134)
+export class BytesWriter {
+    import ByteWriter;
+private:
+    byte[] data;
+public:
+    constructor() { this.data = []; }
+    void writeBytes(Slice<byte> data) mut { this.data.addAll(data); }
+    // Zahl der bisher geschriebenen Bytes
+    nodiscard i64 size() { return data.length; }
+    // Kopie der bisher geschriebenen Bytes
+    nodiscard byte[] toBytes() {
+        byte[] out = [];
+        out.addAll(data[0..]);
+        return out;
+    }
+    // Gibt die bisher geschriebenen Bytes heraus; der Strom ist danach leer
+    nodiscard byte[] take() mut {
+        byte[] none = [];
+        return replace(mut data, none);
+    }
+}
+
+// Standardeingabe als Strom (R-13.136); es gibt sie nur über Console::input()
+export class ConsoleReader {
+    import ByteReader;
+private:
+    constructor() { }
+public:
+    nodiscard i64 readInto(mut Slice<byte> buf) mut { return Streams::consoleRead(mut buf); }
+}
+
+// Standardausgabe oder Fehlerausgabe als Strom (R-13.136); es gibt sie nur über
+// Console::output() und Console::errorOutput()
+export class ConsoleWriter {
+    import ByteWriter;
+private:
+    bool error;
+    constructor(bool error) { this.error = error; }
+public:
+    void writeBytes(Slice<byte> data) mut { Streams::consoleWrite(error, data); }
+    override void flush() mut { Streams::consoleFlush(error); }
+}
+
+// Puffer vor einem Strom (R-13.138): Kleine Stücke kommen aus dem Puffer, große gehen an ihm
+// vorbei.
+export class BufferedReader {
+    import ByteReader;
+private:
+    own ByteReader inner;
+    byte[] buf;
+    i64 pos;
+    i64 len;
+public:
+    constructor(own ByteReader inner) {
+        this.inner = inner;
+        this.buf = Streams::zeros(Streams::CHUNK);
+        this.pos = 0;
+        this.len = 0;
+    }
+    constructor(own ByteReader inner, i64 capacity) {
+        if (capacity < 1) {
+            throw new ArgumentException("capacity must be at least 1: " + capacity.toString());
+        }
+        this.inner = inner;
+        this.buf = Streams::zeros(capacity);
+        this.pos = 0;
+        this.len = 0;
+    }
+    nodiscard i64 readInto(mut Slice<byte> out) mut {
+        if (out.length == 0) {
+            return 0;
+        }
+        if (pos == len) {
+            if (out.length >= buf.length) {
+                return inner.readInto(mut out);
+            }
+            pos = 0;
+            len = 0;
+            len = inner.readInto(mut buf[0..]);
+            if (len == 0) {
+                return 0;
+            }
+        }
+        i64 n = Streams::copyBytes(mut out, buf[pos..len]);
+        pos += n;
+        return n;
+    }
+}
+
+// Puffer vor einem Strom (R-13.138, R-13.139). Der Destruktor schreibt aus, was noch im
+// Puffer liegt; ein Fehler dabei geht ohne Ausnahme verloren. Wer ihn sehen will, ruft flush().
+export class BufferedWriter {
+    import ByteWriter;
+private:
+    own ByteWriter inner;
+    byte[] buf;
+    i64 len;
+    // Nach einem Fehler ist der Puffer leer: Der Strom darunter hat einen Teil womöglich
+    // schon geschrieben, ein zweiter Versuch schriebe ihn doppelt.
+    void drain() mut {
+        if (len == 0) {
+            return;
+        }
+        i64 n = len;
+        len = 0;
+        inner.writeBytes(buf[0..n]);
+    }
+public:
+    constructor(own ByteWriter inner) {
+        this.inner = inner;
+        this.buf = Streams::zeros(Streams::CHUNK);
+        this.len = 0;
+    }
+    constructor(own ByteWriter inner, i64 capacity) {
+        if (capacity < 1) {
+            throw new ArgumentException("capacity must be at least 1: " + capacity.toString());
+        }
+        this.inner = inner;
+        this.buf = Streams::zeros(capacity);
+        this.len = 0;
+    }
+    void writeBytes(Slice<byte> data) mut {
+        if (data.length > buf.length - len) {
+            drain();
+            if (data.length >= buf.length) {
+                inner.writeBytes(data);
+                return;
+            }
+        }
+        len += Streams::copyBytes(mut buf[len..], data);
+    }
+    override void flush() mut {
+        drain();
+        inner.flush();
+    }
+    destructor() {
+        try {
+            drain();
+        } catch (Exception e) {
+        }
+    }
+}
+
+// Text über einem Strom, gepuffert wie BufferedWriter (R-13.141)
+export class TextWriter {
+private:
+    own BufferedWriter out;
+    constructor(own ByteWriter inner) { this.out = new BufferedWriter(inner); }
+public:
+    static own TextWriter of(own ByteWriter inner) { return new TextWriter(inner); }
+    void write(string text) mut {
+        byte[] data = text.bytes();
+        out.writeBytes(data[0..]);
+    }
+    void writeLine(string line) mut {
+        write(line);
+        write("\n");
+    }
+    void flush() mut { out.flush(); }
+}

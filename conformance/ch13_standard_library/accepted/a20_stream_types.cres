@@ -1,0 +1,71 @@
+// Konformitätstest Kapitel 13 – muss angenommen werden.
+// Regel: R-13.128, R-13.130, R-13.131, R-13.137, R-16.7
+// Erwartet: keine Fehler
+package conformance.ch13;
+
+using cres.io.ByteReader;
+using cres.io.ByteWriter;
+using cres.io.Seekable;
+using cres.io.File;
+using cres.io.FileReader;
+using cres.io.FileWriter;
+using cres.io.SaveFile;
+using cres.io.BytesReader;
+using cres.io.BytesWriter;
+using cres.io.BufferedReader;
+using cres.io.BufferedWriter;
+using cres.io.ConsoleReader;
+using cres.io.ConsoleWriter;
+using cres.io.Console;
+using cres.net.TcpStream;
+using cres.net.TcpReader;
+using cres.net.TcpWriter;
+using cres.process.ProcessReader;
+using cres.process.ProcessWriter;
+using cres.sync.Thread;
+using cres.sync.Task;
+using cres.sync.Transferable;
+
+class Use {
+public:
+    // jede Klasse geht ohne Kopie in den Mixin-Typ über
+    static own ByteReader[] readers(own FileReader a, own BytesReader b, own TcpStream c, own TcpReader d, own ProcessReader e, own ConsoleReader f) {
+        own ByteReader[] all = [];
+        all.push(a);
+        all.push(b);
+        all.push(c);
+        all.push(d);
+        all.push(e);
+        all.push(f);
+        all.push(new BufferedReader(new BytesReader("x".bytes())));
+        return all;
+    }
+    static own ByteWriter[] writers(own FileWriter a, own SaveFile b, own BytesWriter c, own TcpStream d, own TcpWriter e, own ProcessWriter f, own ConsoleWriter g) {
+        own ByteWriter[] all = [];
+        all.push(a);
+        all.push(b);
+        all.push(c);
+        all.push(d);
+        all.push(e);
+        all.push(f);
+        all.push(g);
+        all.push(new BufferedWriter(new BytesWriter()));
+        return all;
+    }
+    static i64 done(own ByteWriter w) {
+        w.flush();
+        return 0;
+    }
+    static i64 where(Seekable s) { return s.position() + s.size(); }
+    static i64 seekable(FileReader a, BytesReader b) { return where(a) + where(b); }
+    // die Mixin-Typen und alle Klassen der Standardbibliothek, die sie importieren, sind übertragbar
+    static i64 count<R : ByteReader & Transferable>(own R r) {
+        Task<i64> t = Thread::spawnWith(r, own (own R x) => x.skip(1000));
+        return t.join();
+    }
+    static i64 threads(own ByteReader r, own ByteWriter w, own FileReader f) {
+        Task<i64> a = Thread::spawnWith(r, own (own ByteReader x) => x.skip(10));
+        Task<i64> b = Thread::spawnWith(w, own (own ByteWriter x) => Use::done(x));
+        return a.join() + b.join() + count(f) + count(new BufferedReader(Console::input()));
+    }
+}

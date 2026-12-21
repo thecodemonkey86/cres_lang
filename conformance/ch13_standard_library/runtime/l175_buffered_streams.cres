@@ -1,0 +1,152 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.138, R-13.139, R-7.22
+// Erwartet: Ausgabe "a | r4:3 \nbc | \ndef | r6:3 \ngh | r4:3 \nijklmnop | 36\nnull\n~Slow \n1 \n2 [abc] \n3 [de] [fghi] \n4 [j] flush \n5 flush \n6 [k] ~Sink \n7 IOException sink fail \n8 flush \n9 fail ~Sink \nArgumentException capacity must be at least 1: 0\nArgumentException capacity must be at least 1: -3 ~Sink \n10 \n11 [abcd] ~Sink "; Exit-Code 0
+using cres.io.ByteReader;
+using cres.io.ByteWriter;
+using cres.io.BufferedReader;
+using cres.io.BufferedWriter;
+using cres.io.BytesReader;
+using cres.core.IOException;
+using cres.core.ArgumentException;
+
+// zeichnet auf, was beim inneren Strom ankommt
+class Log {
+public:
+    string text = "";
+    i64 broken = 0;
+}
+
+// liefert je Aufruf höchstens step Bytes
+class Slow {
+    import ByteReader;
+private:
+    BytesReader data;
+    i64 step;
+    shared Log log;
+public:
+    constructor(string text, i64 step, shared Log log) {
+        this.data = new BytesReader(text.bytes());
+        this.step = step;
+        this.log = log;
+    }
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        i64 want = buf.length < step ? buf.length : step;
+        i64 n = data.readInto(mut buf[0..want]);
+        log.text += "r" + buf.length.toString() + ":" + n.toString() + " ";
+        return n;
+    }
+    destructor() { log.text += "~Slow "; }
+}
+
+class Sink {
+    import ByteWriter;
+private:
+    shared Log log;
+public:
+    constructor(shared Log log) { this.log = log; }
+    void writeBytes(Slice<byte> data) mut {
+        if (log.broken > 0) {
+            log.broken -= 1;
+            log.text += "fail ";
+            throw new IOException("broken", "sink");
+        }
+        log.text += "[" + string::fromUtf8(data) + "] ";
+    }
+    override void flush() mut { log.text += "flush "; }
+    destructor() { log.text += "~Sink "; }
+}
+
+class U {
+public:
+    static string take(mut ByteReader r, i64 n) {
+        byte[] buf = "................".bytes();
+        i64 got = r.readInto(mut buf[0..n]);
+        return string::fromUtf8(buf[0..got]);
+    }
+    static void put(mut ByteWriter w, string s) { w.writeBytes(s.bytes()[0..]); }
+    static string show(shared Log log) {
+        string s = log.text;
+        log.text = "";
+        return s;
+    }
+}
+
+i32 main(string[] args) {
+    shared Log log = new Log();
+    {
+        // Puffer von 4 Bytes über einem Strom, der je Aufruf 3 liefert
+        BufferedReader r = new BufferedReader(new Slow("abcdefghijklmnop", 3, log), 4);
+        print(U::take(mut r, 1) + " | " + U::show(log));
+        // der Rest des Puffers, ohne den inneren Strom zu fragen
+        print(U::take(mut r, 3) + " | " + U::show(log));
+        // der Puffer ist leer und der Wunsch nicht kleiner als er: am Puffer vorbei
+        print(U::take(mut r, 6) + " | " + U::show(log));
+        print(U::take(mut r, 2) + " | " + U::show(log));
+        print(string::fromUtf8(r.readToEnd()[0..]) + " | " + U::show(log).length.toString());
+        byte? end = r.readByte();
+        print(end == null ? "null" : "byte");
+        log.text = "";
+    }
+    print(U::show(log));
+    {
+        BufferedWriter w = new BufferedWriter(new Sink(log), 4);
+        U::put(mut w, "ab");
+        U::put(mut w, "c");
+        print("1 " + U::show(log));
+        // passt nicht mehr: erst der Puffer, dann wird neu gesammelt
+        U::put(mut w, "de");
+        print("2 " + U::show(log));
+        // nicht kleiner als der Puffer: ohne Umweg, nach dem, was schon im Puffer liegt
+        U::put(mut w, "fghi");
+        print("3 " + U::show(log));
+        w.writeByte("j".byteAt(0));
+        w.flush();
+        print("4 " + U::show(log));
+        // flush() ohne Inhalt reicht nur weiter
+        w.flush();
+        print("5 " + U::show(log));
+        U::put(mut w, "k");
+        // der Destruktor schreibt aus, ruft aber nicht flush() des inneren Stroms
+    }
+    print("6 " + U::show(log));
+    {
+        // F-17: flush() wirft, der Destruktor nicht
+        BufferedWriter w = new BufferedWriter(new Sink(log));
+        U::put(mut w, "x");
+        log.broken = 1;
+        try {
+            w.flush();
+            print("flushed");
+        } catch (IOException e) {
+            print("7 IOException " + e.path + " " + U::show(log));
+        }
+        // nach dem Fehler ist der Puffer leer
+        w.flush();
+        print("8 " + U::show(log));
+        U::put(mut w, "y");
+        log.broken = 1;
+    }
+    print("9 " + U::show(log));
+    try {
+        BufferedReader r = new BufferedReader(new BytesReader("a".bytes()), 0);
+        print("made");
+    } catch (ArgumentException e) {
+        print("ArgumentException " + e.message);
+    }
+    try {
+        BufferedWriter w = new BufferedWriter(new Sink(log), -3);
+        print("made");
+    } catch (ArgumentException e) {
+        print("ArgumentException " + e.message + " " + U::show(log));
+    }
+    // zwei Puffer übereinander: der äußere Destruktor schreibt in den inneren, der in das Ziel
+    {
+        BufferedWriter w = new BufferedWriter(new BufferedWriter(new Sink(log), 8), 2);
+        U::put(mut w, "a");
+        U::put(mut w, "bc");
+        U::put(mut w, "d");
+        print("10 " + U::show(log));
+    }
+    print("11 " + U::show(log));
+    return 0;
+}

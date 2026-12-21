@@ -1,0 +1,82 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.7, R-13.128, R-13.138
+// Aussage: R-16.7/a, R-16.7/b
+// Erwartet: Ausgabe "GROSS GESCHRIEBEN\n[speicher][aus der datei][KLEIN]\n10000 10000"; Exit-Code 0
+using cres.io.ByteReader;
+using cres.io.ByteWriter;
+using cres.io.BytesReader;
+using cres.io.BytesWriter;
+using cres.io.BufferedReader;
+using cres.io.BufferedWriter;
+using cres.io.File;
+using cres.sync.Thread;
+using cres.sync.Task;
+using cres.sync.Channel;
+using cres.sync.Sender;
+using cres.sync.Receiver;
+
+// eine eigene Klasse mit einem Strom als Feld: Ihre Übertragbarkeit hängt von ByteReader ab
+// und die von ByteReader von ihr
+class Upper {
+    import ByteReader;
+private:
+    own ByteReader inner;
+public:
+    constructor(own ByteReader inner) { this.inner = inner; }
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        i64 n = inner.readInto(mut buf);
+        for (i64 i = 0; i < n; i++) {
+            ui8 v = cast<ui8>(buf[i]);
+            if (v >= 97 && v <= 122) {
+                buf[i] = cast<byte>(cast<ui8>(v - 32));
+            }
+        }
+        return n;
+    }
+}
+
+class Work {
+public:
+    static string all(own ByteReader r) { return string::fromUtf8(r.readToEnd()[0..]); }
+    // liest Ströme aus dem Kanal, bis er geschlossen ist
+    static string each(own Receiver<own ByteReader> rx) {
+        string s = "";
+        own ByteReader? r = rx.receive();
+        while (r != null) {
+            s += "[" + string::fromUtf8(r.readToEnd()[0..]) + "]";
+            r = rx.receive();
+        }
+        return s;
+    }
+    static i64 fill(own ByteWriter w) {
+        for (i32 i = 0; i < 1000; i++) {
+            w.writeBytes("0123456789".bytes()[0..]);
+        }
+        w.flush();
+        return 10000;
+    }
+}
+
+i32 main(string[] args) {
+    // ein Strom als own ByteReader in einen Thread
+    own ByteReader a = new Upper(new BufferedReader(new BytesReader("gross geschrieben".bytes()), 4));
+    Task<string> t = Thread::spawnWith(a, own (own ByteReader r) => Work::all(r));
+    print(t.join());
+    // Ströme verschiedener Klassen durch einen Kanal
+    File::writeText("k.txt", "aus der datei");
+    (Sender<own ByteReader> tx, Receiver<own ByteReader> rx) = Channel<own ByteReader>::open(2);
+    Task<string> reader = Thread::spawnWith(rx, own (own Receiver<own ByteReader> r) => Work::each(r));
+    discard tx.send(new BytesReader("speicher".bytes()));
+    discard tx.send(File::openReader("k.txt"));
+    discard tx.send(new Upper(new BytesReader("klein".bytes())));
+    {
+        own Sender<own ByteReader>? done = tx;
+        done = null;
+    }
+    print(reader.join());
+    // ein Ziel in einem anderen Thread; die Freigabe dort schließt die Datei
+    own ByteWriter w = new BufferedWriter(File::openWriter("w.txt"), 64);
+    Task<i64> writer = Thread::spawnWith(w, own (own ByteWriter x) => Work::fill(x));
+    print(writer.join().toString() + " " + File::size("w.txt").toString());
+    return 0;
+}

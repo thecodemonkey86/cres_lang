@@ -1,0 +1,111 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.137, R-13.75, R-13.76, R-16.7
+// Erwartet: Ausgabe "zeile\n97 98\n70000\n70008\nfalse\nNetException The connection is closed for writing true\n2 hi 0 true\n0\n1"; Exit-Code 0
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.net.TcpReader;
+using cres.net.TcpWriter;
+using cres.net.NetException;
+using cres.io.ByteReader;
+using cres.io.ByteWriter;
+using cres.io.BufferedWriter;
+using cres.io.BytesWriter;
+using cres.sync.Thread;
+using cres.sync.Task;
+
+class Server {
+public:
+    // schickt alles zurück, bis der Client das Schreiben beendet
+    static i64 echo(own TcpListener listener) {
+        TcpStream s = listener.accept();
+        i64 total = 0;
+        byte[] buf = Server::block(1000);
+        while (true) {
+            i64 n = s.readInto(mut buf[0..]);
+            if (n == 0) {
+                return total;
+            }
+            s.writeBytes(buf[0..n]);
+            total += n;
+        }
+    }
+    static byte[] block(i64 n) {
+        byte[] b = [];
+        for (i64 i = 0; i < n; i++) {
+            b.push(cast<byte>(cast<ui8>(i % 256)));
+        }
+        return b;
+    }
+    static i64 drain(own ByteReader r) {
+        BytesWriter sink = new BytesWriter();
+        return r.copyTo(mut sink);
+    }
+}
+
+i32 main(string[] args) {
+    TcpListener listener = TcpListener::bind("127.0.0.1", 0);
+    i32 port = listener.localAddress().port();
+    Task<i64> server = Thread::spawnWith(listener, own (own TcpListener l) => Server::echo(l));
+    TcpStream c = TcpStream::connect("127.0.0.1", port);
+    // Zeilen und Bytes lesen aus demselben Puffer (R-13.76)
+    c.writeBytes("zeile\nab".bytes()[0..]);
+    print(c.readLine() ?? "null");
+    byte? a = c.readByte();
+    byte? b = c.readByte();
+    print((a == null ? "null" : cast<ui8>(a).toString()) + " " + (b == null ? "null" : cast<ui8>(b).toString()));
+    // alle 256 Bytewerte, mehr als ein Stück
+    byte[] data = Server::block(70000);
+    {
+        // der Leser geht in einen anderen Thread, als own ByteReader
+        TcpReader? r = c.takeReader();
+        TcpWriter? w = c.takeWriter();
+        if (r != null && w != null) {
+            Task<i64> reader = Thread::spawnWith(r, own (own TcpReader x) => Server::drain(x));
+            {
+                BufferedWriter out = new BufferedWriter(w, 4096);
+                out.writeBytes(data[0..30000]);
+                out.writeBytes(data[30000..]);
+                out.flush();
+                // die Freigabe des Schreibers beendet das Schreiben
+            }
+            print(reader.join().toString());
+        }
+    }
+    print(server.join().toString());
+
+    // F-18: writeBytes wirft, wo write false liefert
+    TcpListener l2 = TcpListener::bind("127.0.0.1", 0);
+    TcpStream d = TcpStream::connect("127.0.0.1", l2.localAddress().port());
+    TcpStream e = l2.accept();
+    d.shutdownWrite();
+    print(d.write("x".bytes()[0..]).toString());
+    try {
+        d.writeBytes("x".bytes()[0..]);
+        print("written");
+    } catch (NetException x) {
+        print("NetException " + x.message + " " + (x.path == "127.0.0.1:" + l2.localAddress().port().toString()).toString());
+    }
+    // die andere Richtung geht weiter; am Ende liefert readInto 0
+    e.writeBytes("hi".bytes()[0..]);
+    e.shutdownWrite();
+    byte[] buf = "....".bytes();
+    i64 n = d.readFully(mut buf[0..]);
+    i64 end = d.readInto(mut buf[0..]);
+    print(n.toString() + " " + string::fromUtf8(buf[0..n]) + " " + end.toString() + " " + d.atEnd().toString());
+    // ein leerer Puffer wartet nicht
+    byte[] none = [];
+    i64 zero = e.readInto(mut none[0..]);
+    print(zero.toString());
+    // ein herausgenommener Schreiber nach seiner Freigabe: die Gegenseite sieht das Ende
+    TcpStream f = TcpStream::connect("127.0.0.1", l2.localAddress().port());
+    TcpStream g = l2.accept();
+    {
+        TcpWriter? w = f.takeWriter();
+        if (w != null) {
+            w.writeByte("!".byteAt(0));
+            w.flush();
+        }
+    }
+    print(g.readToEnd().length.toString());
+    return 0;
+}

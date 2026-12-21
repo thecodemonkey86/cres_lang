@@ -513,6 +513,10 @@ impl Interp {
                 let end = self.w.st().net.conns.get(&int(0)).is_none_or(|c| c.eof && c.buf.is_empty());
                 Ok(Value::Bool(end))
             }
+            "target" => {
+                let target = self.w.st().net.conns.get(&int(0)).map(|c| c.target.clone()).unwrap_or_default();
+                Ok(Value::Str(Rc::from(target.as_str())))
+            }
             "write" => {
                 let data = args.get(1).map(crate::stdlib::file_data).unwrap_or_default();
                 self.conn_write(int(0), data)

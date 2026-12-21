@@ -1989,8 +1989,9 @@ public:
         return defs[d].pkg == "cres.sync" && projStd[defs[d].project];
     }
 
-    // Klasse aus cres.sync (R-16.1), Ende eines Prozesses aus cres.process (R-13.62) oder Socket aus
-    // cres.net (R-13.70): nicht mit new zu erzeugen, nicht ableitbar, nicht kopierbar
+    // Klasse aus cres.sync (R-16.1), Ende eines Prozesses aus cres.process (R-13.62), Socket aus
+    // cres.net (R-13.70) oder offene Datei und Konsolenstrom aus cres.io (R-13.132, R-13.133,
+    // R-13.136): nicht mit new zu erzeugen, nicht ableitbar, nicht kopierbar
     bool isSyncClass(i64 d) {
         if (defs[d].kind != DefKind::Class || !projStd[defs[d].project]) {
             return false;
@@ -1998,13 +1999,20 @@ public:
         string n = defs[d].name;
         return defs[d].pkg == "cres.sync" || (defs[d].pkg == "cres.process" && (n == "Child" || n == "ProcessWriter" || n == "ProcessReader"))
             || (defs[d].pkg == "cres.net" && (n == "TcpStream" || n == "TcpReader" || n == "TcpWriter" || n == "TcpListener" || n == "UdpSocket"))
-            || (defs[d].pkg == "cres.tls" && n == "TlsListener");
+            || (defs[d].pkg == "cres.tls" && n == "TlsListener")
+            || (defs[d].pkg == "cres.io" && (n == "FileReader" || n == "FileWriter" || n == "ConsoleReader" || n == "ConsoleWriter"));
     }
 
     // Regel, die new, Ableiten und copy für eine Klasse nach isSyncClass verbietet
     string syncClassRule(i64 d) {
         if (defs[d].pkg == "cres.process") {
             return "R-13.62";
+        }
+        if (defs[d].pkg == "cres.io") {
+            if (defs[d].name == "FileReader") {
+                return "R-13.132";
+            }
+            return defs[d].name == "FileWriter" ? "R-13.133" : "R-13.136";
         }
         if (defs[d].pkg == "cres.tls") {
             return "R-13.80";
@@ -2020,6 +2028,47 @@ public:
             return "R-16.39";
         }
         return "R-16.1";
+    }
+
+    // R-16.7: Erfüllt ein Mixin-Typ Transferable wegen einer Klasse nicht, die ihn importiert,
+    // nennt der Zusatz der Meldung diese Klasse (von mehreren die im Alphabet erste); sonst "".
+    string transferBlocker(mut Types T, i64 arg, i64 c) {
+        if (T.kind(c) != TK::Named || !isTransferableMixin(T.idOf(c))) {
+            return "";
+        }
+        i64 t = arg;
+        while (T.kind(t) == TK::Nullable) {
+            t = T.arg(t, 0);
+        }
+        if (T.kind(t) != TK::Named || defs[T.idOf(t)].kind != DefKind::Mixin) {
+            return "";
+        }
+        i64 d = T.idOf(t);
+        string[] names = [];
+        for (i64 k = 0; k < defs.length; k++) {
+            if (defs[k].kind != DefKind::Class) {
+                continue;
+            }
+            i64 ct = selfType(mut T, k);
+            bool imports = false;
+            for (i64 sup : supertypes(mut T, ct)) {
+                if (T.kind(sup) == TK::Named && T.idOf(sup) == d) {
+                    imports = true;
+                }
+            }
+            if (!imports) {
+                continue;
+            }
+            i64[] seen = [t];
+            if (!fieldsTransferable(mut T, ct, mut seen)) {
+                names.push(defs[k].name);
+            }
+        }
+        if (names.length == 0) {
+            return "";
+        }
+        names.sort();
+        return ": " + names[0] + " imports " + defs[d].name + " and is not transferable";
     }
 
     // R-16.7: Darf ein Wert dieses Typs in einen anderen Thread gelangen?
@@ -2315,7 +2364,7 @@ public:
                 for (i64 c0 : tparams[tp].constraints) {
                     i64 c = T.subst(c0, map);
                     if (!satisfies(mut T, arg, c)) {
-                        found.push(mk(p.file, p.line, p.col, "R-7.26", show(T, arg) + " does not satisfy " + show(T, c)));
+                        found.push(mk(p.file, p.line, p.col, "R-7.26", show(T, arg) + " does not satisfy " + show(T, c) + transferBlocker(mut T, arg, c)));
                     }
                 }
             }

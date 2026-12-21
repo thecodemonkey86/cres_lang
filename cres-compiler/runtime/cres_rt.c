@@ -3933,6 +3933,14 @@ static int vec_method(rv* out, RObj* o, int id, int n, rv* args) {
             from = argi(args, 1);
             if (w_neg_p(w_of(args[1])) || from > o->len) return rt_fatal("IndexError", "Index %lld is outside 0..%lld", (long long)from, (long long)o->len);
         }
+        if (o->ek == RT_BYTE && args[0].tag == RT_BYTE) {
+            /* M61: Bytes in einem kompakten Vektor sucht memchr (Zeilenenden in Strömen) */
+            const char* base = (const char*)o->slots;
+            const char* hit = from < o->len ? (const char*)memchr(base + from, (int)(uint8_t)args[0].v.u, (size_t)(o->len - from)) : NULL;
+            if (hit) *out = c ? rv_bool(1) : rv_i64((int64_t)(hit - base));
+            else *out = c ? rv_bool(0) : rv_null();
+            return ST_OK;
+        }
         for (int64_t i = from; i < o->len; i++) {
             int eq;
             int st = rt_equal(&eq, rt_vec_view(o, i), args[0]);
@@ -7213,6 +7221,250 @@ static int native_sha256(rv* out, rv v) {
     return ST_OK;
 }
 
+/* ================================================================ Byteströme (Abschnitt 33)
+ * FileReader und FileWriter halten ihre Datei in native und den Pfad im ersten Fach (wie
+ * TextReader). Der Leser liest ohne eigenen Puffer: Ein Aufruf von readInto ist höchstens ein
+ * Aufruf des Systems und wartet nur auf das erste Byte (R-13.128); kleine Stücke puffert
+ * BufferedReader. Der Schreiber puffert (64 KiB), flush() übergibt dem System (R-13.133). */
+
+static const RClass* cls_named(const char* full) {
+    for (int32_t i = 0; i < rt_def_count; i++) {
+        if (rt_classes[i] && !strcmp(rt_classes[i]->full, full)) return rt_classes[i];
+    }
+    return NULL;
+}
+
+/* Vektor, festes Array oder Bereich von Bytes als Argument: die Plätze a bis e */
+static RObj* bytes_arg(rv d, int64_t* a, int64_t* e) {
+    *a = *e = 0;
+    if (d.tag != RT_OBJ && d.tag != RT_SLICE) return NULL;
+    RObj* v = (RObj*)d.v.p;
+    if (d.tag == RT_SLICE) { *a = d.x; *e = d.y; }
+    else *e = v->len;
+    return v;
+}
+
+/* legt n Bytes ab der Stelle a in v ab */
+static void bytes_put(RObj* v, int64_t a, const char* p, int64_t n) {
+    if (n <= 0) return;
+    if (v->ek == RT_BYTE) { memmove((char*)v->slots + a, p, (size_t)n); return; }
+    for (int64_t i = 0; i < n; i++) {
+        if (v->ek) rt_ek_seti(v->slots, v->ek, a + i, (int64_t)(uint8_t)p[i]);
+        else v->slots[a + i] = rv_byte((uint8_t)p[i]);
+    }
+}
+
+/* die Bytes a bis e von v am Stück; *tmp ist danach freizugeben */
+static const char* bytes_ptr(const RObj* v, int64_t a, int64_t e, Buf* tmp) {
+    if (v->ek == RT_BYTE) return (const char*)v->slots + a;
+    buf_str(tmp, "");
+    vec_bytes_to(tmp, v, a, e, 1);
+    return tmp->p;
+}
+
+static int64_t file_read_some(FILE* f, char* p, int64_t n) {
+#ifdef _WIN32
+    if (n > 0x40000000) n = 0x40000000;
+    return (int64_t)_read(_fileno(f), p, (unsigned)n);
+#else
+    for (;;) {
+        ssize_t got = read(fileno(f), p, (size_t)n);
+        if (got >= 0 || errno != EINTR) return (int64_t)got;
+    }
+#endif
+}
+
+static int stream_object(rv* out, const char* full, FILE* f, rv path) {
+    const RClass* c = cls_named(full);
+    if (!c) {
+        fclose(f);
+        return rt_internal("Klasse der Standardbibliothek fehlt");
+    }
+    RObj* r = rt_obj_new(c, NULL, 0);
+    r->native = f;
+    rt_vec_push(r, rt_promote(rv_view(path)));
+    *out = rv_obj(r, F_OWN);
+    return ST_OK;
+}
+
+static int native_file_reader(rv* out, const char* m, RObj* o, rv* args) {
+    FILE* f = o ? (FILE*)o->native : NULL;
+    if (!strcmp(m, "close")) {
+        if (f) fclose(f);
+        if (o) o->native = NULL;
+        return ST_OK;
+    }
+    if (!f) return rt_internal("FileReader ohne Datei");
+    const char* path = rt_s(o->slots[0])->data;
+    if (!strcmp(m, "readInto")) {
+        int64_t a, e;
+        RObj* v = bytes_arg(args[0], &a, &e);
+        int64_t n = e - a, got = 0;
+        if (v && n > 0) {
+            if (v->ek == RT_BYTE) got = file_read_some(f, (char*)v->slots + a, n);
+            else {
+                if (n > 65536) n = 65536;
+                char* tmp = (char*)xmalloc((size_t)n);
+                got = file_read_some(f, tmp, n);
+                int err = errno;
+                bytes_put(v, a, tmp, got);
+                xfree(tmp);
+                errno = err;
+            }
+            if (got < 0) return path_io_error(path);
+        }
+        *out = rv_i64(got);
+        return ST_OK;
+    }
+#ifdef _WIN32
+    int fd = _fileno(f);
+    if (!strcmp(m, "position") || !strcmp(m, "seekTo")) {
+        int64_t at = m[0] == 'p' ? _lseeki64(fd, 0, SEEK_CUR) : _lseeki64(fd, args[0].v.i, SEEK_SET);
+        if (at < 0) return path_io_error(path);
+        if (m[0] == 'p') *out = rv_i64(at);
+        return ST_OK;
+    }
+    if (!strcmp(m, "size")) {
+        struct _stat64 st;
+        if (_fstat64(fd, &st) != 0) return path_io_error(path);
+        *out = rv_i64((int64_t)st.st_size);
+        return ST_OK;
+    }
+#else
+    int fd = fileno(f);
+    if (!strcmp(m, "position") || !strcmp(m, "seekTo")) {
+        off_t at = m[0] == 'p' ? lseek(fd, 0, SEEK_CUR) : lseek(fd, (off_t)args[0].v.i, SEEK_SET);
+        if (at < 0) return path_io_error(path);
+        if (m[0] == 'p') *out = rv_i64((int64_t)at);
+        return ST_OK;
+    }
+    if (!strcmp(m, "size")) {
+        struct stat st;
+        if (fstat(fd, &st) != 0) return path_io_error(path);
+        *out = rv_i64((int64_t)st.st_size);
+        return ST_OK;
+    }
+#endif
+    return rt_internal("FileReader: unbekannte Methode");
+}
+
+static int native_file_writer(rv* out, const char* m, RObj* o, rv* args) {
+    (void)out;
+    FILE* f = o ? (FILE*)o->native : NULL;
+    if (!strcmp(m, "close")) {
+        /* schreibt aus, was noch im Puffer liegt; ein Fehler dabei geht verloren (R-13.133) */
+        if (f) fclose(f);
+        if (o) o->native = NULL;
+        return ST_OK;
+    }
+    if (!f) return rt_internal("FileWriter ohne Datei");
+    const char* path = rt_s(o->slots[0])->data;
+    if (!strcmp(m, "sync")) {
+        if (fflush(f) != 0) return path_io_error(path);
+        return ST_OK;
+    }
+    if (!strcmp(m, "writeBytes")) {
+        int64_t a, e;
+        RObj* v = bytes_arg(args[0], &a, &e);
+        if (!v || e <= a) return ST_OK;
+        Buf tmp = { 0 };
+        const char* p = bytes_ptr(v, a, e, &tmp);
+        int ok = fwrite(p, 1, (size_t)(e - a), f) == (size_t)(e - a);
+        int err = errno;
+        xfree(tmp.p);
+        errno = err;
+        if (!ok) return path_io_error(path);
+        return ST_OK;
+    }
+    return rt_internal("FileWriter: unbekannte Methode");
+}
+
+static int in_fill(void);
+
+static int native_streams(rv* out, const char* m, rv* args) {
+    if (!strcmp(m, "copyBytes")) {
+        int64_t ta, te, sa, se;
+        RObj* t = bytes_arg(args[0], &ta, &te);
+        RObj* s = bytes_arg(args[1], &sa, &se);
+        int64_t n = te - ta < se - sa ? te - ta : se - sa;
+        if (t && s && n > 0) {
+            Buf tmp = { 0 };
+            bytes_put(t, ta, bytes_ptr(s, sa, sa + n, &tmp), n);
+            xfree(tmp.p);
+        } else n = 0;
+        *out = rv_i64(n);
+        return ST_OK;
+    }
+    if (!strcmp(m, "zeros")) {
+        int64_t n = args[0].v.i;
+        if (n < 0) {
+            Buf b = { 0 };
+            buf_fmt(&b, "the number of bytes must be at least 0: %lld", (long long)n);
+            int st = rt_throw_std("cres.core.ArgumentException", b.p);
+            xfree(b.p);
+            return st;
+        }
+        RObj* v = rt_vec_new_k(n, RT_BYTE);
+        if (n > 0) memset(v->slots, 0, (size_t)n);
+        v->len = n;
+        *out = rv_obj(v, F_OWN);
+        return ST_OK;
+    }
+    if (!strcmp(m, "lossy")) {
+        int64_t a, e;
+        RObj* v = bytes_arg(args[0], &a, &e);
+        Buf tmp = { 0 }, b = { 0 };
+        const char* p = v && e > a ? bytes_ptr(v, a, e, &tmp) : "";
+        if (utf8_valid((const unsigned char*)p, e - a)) *out = rt_str_from(p, e - a);
+        else {
+            utf8_lossy(&b, (const unsigned char*)p, e - a);
+            *out = rt_str_from(b.p, b.n);
+        }
+        xfree(tmp.p);
+        xfree(b.p);
+        return ST_OK;
+    }
+    if (!strcmp(m, "consoleRead")) {
+        int64_t a, e;
+        RObj* v = bytes_arg(args[0], &a, &e);
+        int64_t k = 0;
+        if (v && e > a) {
+            if (rt_mt) mu_lock(&in_mu);
+            if (in_pos >= in_len) in_fill();
+            k = in_len - in_pos < e - a ? in_len - in_pos : e - a;
+            bytes_put(v, a, in_buf + in_pos, k);
+            in_pos += k;
+            if (rt_mt) {
+                mu_unlock(&in_mu);
+                int st = rt_cancel_point();
+                if (st) return st;
+            }
+        }
+        *out = rv_i64(k);
+        return ST_OK;
+    }
+    if (!strcmp(m, "consoleWrite") || !strcmp(m, "consoleFlush")) {
+        int err = args[0].v.i != 0;
+        FILE* f = err ? stderr : stdout;
+        int ok = 1;
+        if (m[7] == 'W') {
+            int64_t a, e;
+            RObj* v = bytes_arg(args[1], &a, &e);
+            if (v && e > a) {
+                Buf tmp = { 0 };
+                const char* p = bytes_ptr(v, a, e, &tmp);
+                ok = fwrite(p, 1, (size_t)(e - a), f) == (size_t)(e - a);
+                xfree(tmp.p);
+            }
+        }
+        /* wie Console::write sofort sichtbar und in der Reihenfolge von print (R-13.136) */
+        if (fflush(f) != 0) ok = 0;
+        if (!ok) return path_io_error(err ? "stderr" : "stdout");
+        return ST_OK;
+    }
+    return rt_internal("Streams: unbekannte Methode");
+}
+
 int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this, int at_cursor) {
     (void)n;
     (void)mut_this;
@@ -7229,6 +7481,9 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         if (!o) return rt_internal("Sammlung ohne Objekt");
         return native_collection(out, o, name, args, at_cursor);
     }
+    if (name[5] == 'i' && name[8] == 'F' && !strncmp(name, "cres.io.FileReader.", 19)) return native_file_reader(out, name + 19, o, args);
+    if (name[5] == 'i' && name[8] == 'F' && !strncmp(name, "cres.io.FileWriter.", 19)) return native_file_writer(out, name + 19, o, args);
+    if (name[5] == 'i' && name[8] == 'S' && !strncmp(name, "cres.io.Streams.", 16)) return native_streams(out, name + 16, args);
     if (name[5] == 't' && !strncmp(name, "cres.text.", 10)) {
         if (!strncmp(name + 10, "StringBuilder.", 14)) {
             if (!o) return rt_internal("StringBuilder ohne Objekt");
@@ -7287,7 +7542,7 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         return native_child(out, name + 13, o, args);
     if (name[5] == 'n' && !strncmp(name, "cres.net.Sockets.", 17)) return native_net(out, name + 17, args);
     if (name[5] == 't' && !strncmp(name, "cres.tls.TlsSockets.", 20)) return native_tls(out, name + 20, args);
-    if (IS("cres.io.File.openTextReader")) {
+    if (IS("cres.io.FileLines.open")) {
         const char* path = rt_s(args[0])->data;
         if (is_dir(path)) { errno = EISDIR; return path_io_error(path); }
         FILE* file = u_fopen(path, "rb");
@@ -7298,19 +7553,71 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         *out = rv_obj(reader, F_OWN);
         return ST_OK;
     }
-    if (IS("cres.io.TextReader.close")) {
+    if (IS("cres.io.File.openReader")) {
+        const char* path = rt_s(args[0])->data;
+        if (is_dir(path)) { errno = EISDIR; return path_io_error(path); }
+        FILE* file = u_fopen(path, "rb");
+        if (!file) return path_io_error(path);
+        setvbuf(file, NULL, _IONBF, 0);
+        return stream_object(out, "cres.io.FileReader", file, args[0]);
+    }
+    if (IS("cres.io.File.openWriter") || IS("cres.io.File.openAppender")) {
+        const char* path = rt_s(args[0])->data;
+        if (is_dir(path)) { errno = EISDIR; return path_io_error(path); }
+        FILE* file = u_fopen(path, name[17] == 'A' ? "ab" : "wb");
+        if (!file) return path_io_error(path);
+        setvbuf(file, NULL, _IOFBF, 65536);
+        return stream_object(out, "cres.io.FileWriter", file, args[0]);
+    }
+    if (IS("cres.io.Console.input")) return rt_std_new(out, "cres.io.ConsoleReader", 0, NULL);
+    if (IS("cres.io.Console.output") || IS("cres.io.Console.errorOutput")) {
+        rv a[1];
+        a[0] = rv_bool(name[16] == 'e');
+        return rt_std_new(out, "cres.io.ConsoleWriter", 1, a);
+    }
+    if (IS("cres.io.FileLines.close")) {
         if (o->native) fclose((FILE*)o->native);
         o->native = NULL;
         return ST_OK;
     }
-    if (IS("cres.io.TextReader.readLine")) {
+    if (IS("cres.io.FileLines.readRest")) {
+        FILE* file = (FILE*)o->native;
+        Buf b = { 0 };
+        buf_str(&b, "");
+        char tmp[65536];
+        size_t k;
+        while ((k = fread(tmp, 1, sizeof tmp, file)) > 0) buf_add(&b, tmp, (int64_t)k);
+        if (ferror(file)) {
+            xfree(b.p);
+            return path_io_error(rt_s(o->slots[0])->data);
+        }
+        if (!utf8_valid((const unsigned char*)b.p, b.n)) {
+            xfree(b.p);
+            return rt_throw_std("cres.core.FormatException", "kein gültiges UTF-8");
+        }
+        *out = buf_take(&b);
+        return ST_OK;
+    }
+    if (IS("cres.io.FileLines.readLine")) {
         FILE* file = (FILE*)o->native;
         Buf line = { 0 };
         int c;
-        while ((c = fgetc(file)) != EOF && c != '\n') {
-            char byte = (char)c;
-            buf_add(&line, &byte, 1);
+        /* Ohne die Sperre der C-Bibliothek je Byte: Ein FileLines gehört einem Besitzer, zwei
+           Threads lesen nie zugleich aus ihm (M61; mit fgetc kostete eine Zeile das Fünffache). */
+        char piece[512];
+        int k = 0;
+#ifdef _WIN32
+        while ((c = _getc_nolock(file)) != EOF && c != '\n') {
+#else
+        while ((c = getc_unlocked(file)) != EOF && c != '\n') {
+#endif
+            piece[k++] = (char)c;
+            if (k == (int)sizeof piece) {
+                buf_add(&line, piece, k);
+                k = 0;
+            }
         }
+        if (k) buf_add(&line, piece, k);
         if (c == EOF && ferror(file)) {
             xfree(line.p);
             return path_io_error(rt_s(o->slots[0])->data);
@@ -10256,72 +10563,38 @@ static int proc_wait(RtProc* p, int64_t nanos, int cancellable, int* timeout) {
     }
 }
 
-/* nächstes Stück Text oder null am Ende (R-13.66) */
-static int pipe_read_chunk(rv* out, int64_t id) {
+/* nächstes Stück Bytes, mindestens eines und höchstens max; leer am Ende (R-13.66, R-13.137).
+ * Text macht daraus die Standardbibliothek (LineBuffer). */
+static int pipe_read_raw(rv* out, int64_t id, int64_t max) {
     RtPipe* q = pipe_find(id);
-    if (!q) {
-        *out = rv_null();
+    if (!q || q->eof || max <= 0) {
+        *out = rv_obj(vec_of_bytes("", 0), F_OWN);
         return ST_OK;
     }
-    unsigned char* buf = (unsigned char*)xmalloc(65536 + 4);
-    for (;;) {
-        if (q->eof) {
-            if (q->ncarry == 0) {
-                xfree(buf);
-                *out = rv_null();
-                return ST_OK;
-            }
-            Buf b = { 0 };
-            utf8_lossy(&b, q->carry, q->ncarry);
-            q->ncarry = 0;
+    if (max > 65536) max = 65536;
+    unsigned char* buf = (unsigned char*)xmalloc((size_t)max);
+    if (rt_mt) sync_input(1);
+    int64_t got = fd_read(q->fd, buf, max);
+    if (rt_mt) {
+        sync_input(0);
+        int st = rt_cancel_point();
+        if (st) {
             xfree(buf);
-            *out = buf_take(&b);
-            return ST_OK;
-        }
-        memcpy(buf, q->carry, (size_t)q->ncarry);
-        int64_t have = q->ncarry;
-        if (rt_mt) sync_input(1);
-        int64_t got = fd_read(q->fd, buf + have, 65536);
-        if (rt_mt) {
-            sync_input(0);
-            int st = rt_cancel_point();
-            if (st) {
-                xfree(buf);
-                return st;
-            }
-        }
-        if (got < 0) {
-            xfree(buf);
-            Buf e = { 0 };
-            buf_fmt(&e, "%s: %s", q->program, "cannot read the output");
-            int st = io_error(e.p, q->program);
-            xfree(e.p);
             return st;
         }
-        if (got == 0) {
-            q->eof = 1;
-            continue;
-        }
-        int64_t n = have + got;
-        /* ein angefangenes Zeichen am Ende bleibt liegen */
-        int64_t tail = 0;
-        for (int64_t back = 1; back <= 3 && back <= n; back++) {
-            unsigned char c = buf[n - back];
-            if ((c & 0xc0) == 0x80) continue;
-            int k = (c & 0xe0) == 0xc0 ? 2 : (c & 0xf0) == 0xe0 ? 3 : (c & 0xf8) == 0xf0 ? 4 : 1;
-            if (k > back) tail = back;
-            break;
-        }
-        memcpy(q->carry, buf + n - tail, (size_t)tail);
-        q->ncarry = (int)tail;
-        if (n - tail > 0) {
-            Buf b = { 0 };
-            utf8_lossy(&b, buf, n - tail);
-            xfree(buf);
-            *out = buf_take(&b);
-            return ST_OK;
-        }
     }
+    if (got < 0) {
+        xfree(buf);
+        Buf e = { 0 };
+        buf_fmt(&e, "%s: %s", q->program, "cannot read the output");
+        int st = io_error(e.p, q->program);
+        xfree(e.p);
+        return st;
+    }
+    if (got == 0) q->eof = 1;
+    *out = rv_obj(vec_of_bytes((const char*)buf, got), F_OWN);
+    xfree(buf);
+    return ST_OK;
 }
 
 static int native_child(rv* out, const char* name, RObj* o, rv* args) {
@@ -10416,25 +10689,48 @@ static int native_child(rv* out, const char* name, RObj* o, rv* args) {
         free(p);
         return ST_OK;
     }
-    if (PR("ProcessWriter.write")) {
+    if (PR("ProcessWriter.write") || PR("ProcessWriter.writeBytes")) {
+        /* write liefert false, writeBytes wirft eine IOException, wenn niemand mehr liest (R-13.137) */
+        int bytes = name[19] == 'B';
         RtPipe* q = pipe_find(id);
-        RStr* s = rt_s(args[0]);
-        if (!q || q->fd == RT_NO_FD) {
-            *out = rv_bool(0);
+        int ok = q && q->fd != RT_NO_FD;
+        if (ok) {
+            Buf tmp = { 0 };
+            const char* p = "";
+            int64_t len = 0;
+            if (bytes) {
+                int64_t a, e;
+                RObj* v = bytes_arg(args[0], &a, &e);
+                if (v && e > a) { p = bytes_ptr(v, a, e, &tmp); len = e - a; }
+            } else {
+                p = rt_s(args[0])->data;
+                len = rt_s(args[0])->len;
+            }
+            if (rt_mt) sync_input(1);
+            ok = fd_write_all(q->fd, p, len) == 0;
+            xfree(tmp.p);
+            if (rt_mt) {
+                sync_input(0);
+                int st = rt_cancel_point();
+                if (st) return st;
+            }
+            if (!ok) fd_close(&q->fd);
+        }
+        if (!bytes) {
+            *out = rv_bool(ok);
             return ST_OK;
         }
-        if (rt_mt) sync_input(1);
-        int ok = fd_write_all(q->fd, s->data, s->len) == 0;
-        if (rt_mt) {
-            sync_input(0);
-            int st = rt_cancel_point();
-            if (st) return st;
+        if (!ok) {
+            const char* program = q ? q->program : "";
+            Buf e = { 0 };
+            buf_fmt(&e, "%s: %s", program, "the process has closed its input");
+            int st = io_error(e.p, program);
+            xfree(e.p);
+            return st;
         }
-        if (!ok) fd_close(&q->fd);
-        *out = rv_bool(ok);
         return ST_OK;
     }
-    if (PR("ProcessReader.readChunk")) return pipe_read_chunk(out, id);
+    if (PR("ProcessReader.readRaw")) return pipe_read_raw(out, id, args[0].v.i);
     if (PR("ProcessWriter.close") || PR("ProcessReader.close")) {
         pipe_free(id);
         return ST_OK;
@@ -11227,6 +11523,11 @@ static int native_net(rv* out, const char* name, rv* args) {
     if (NN("atEnd")) {
         RtNet* c = net_find(args[0].v.i);
         *out = rv_bool(!c || (c->eof && c->nbuf == 0));
+        return ST_OK;
+    }
+    if (NN("target")) {
+        RtNet* c = net_find(args[0].v.i);
+        *out = rt_str_c(c && c->target ? c->target : "");
         return ST_OK;
     }
     if (NN("write") || NN("writeText")) {

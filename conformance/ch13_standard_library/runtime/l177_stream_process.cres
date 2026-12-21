@@ -1,0 +1,115 @@
+// Konformitätstest Kapitel 13 – Laufzeit im leeren Arbeitsverzeichnis.
+// Regel: R-13.137, R-13.65, R-13.66
+// Erwartet: Ausgabe "76800 true 0\n0\nkopf\n122 3 wei\n\nrest ohne Ende|true 0\n0\neins/zwei/\n0\n0\nIOException true\nfalse\nIOException"; Exit-Code 0
+using cres.process.Process;
+using cres.process.Child;
+using cres.process.ProcessReader;
+using cres.process.ProcessWriter;
+using cres.io.ByteReader;
+using cres.io.ByteWriter;
+using cres.io.File;
+using cres.env.Env;
+using cres.env.Os;
+using cres.core.IOException;
+
+class Shell {
+public:
+    static own Child start(string windows, string posix) {
+        if (Env::os() == Os::Windows) {
+            return Process::start("cmd", ["/d", "/c", windows], null);
+        }
+        return Process::start("sh", ["-c", posix], null);
+    }
+    static byte[] all(mut ByteReader r) { return r.readToEnd(); }
+    static void send(mut ByteWriter w, string s) { w.writeBytes(s.bytes()[0..]); }
+    static bool same(Slice<byte> a, Slice<byte> b) {
+        if (a.length != b.length) {
+            return false;
+        }
+        for (i64 i = 0; i < a.length; i++) {
+            if (a[i] != b[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+}
+
+i32 main(string[] args) {
+    // alle 256 Bytewerte, 300-mal: mehr als ein Stück, mit 0, CR, LF und ungültigem UTF-8
+    byte[] data = [];
+    for (i32 round = 0; round < 300; round++) {
+        for (i32 v = 0; v < 256; v++) {
+            data.push(cast<byte>(cast<ui8>((v + round) % 256)));
+        }
+    }
+    File::writeBytes("bin.dat", data[0..]);
+    {
+        Child c = Shell::start("type bin.dat", "cat bin.dat");
+        ProcessReader? out = c.takeOutput();
+        if (out != null) {
+            byte[] got = Shell::all(mut out);
+            print(got.length.toString() + " " + Shell::same(got[0..], data[0..]).toString() + " " + out.readBytes(1).length.toString());
+        }
+        print(c.wait().toString());
+    }
+    {
+        // Zeilen und Bytes lesen aus demselben Puffer
+        File::writeText("mix.txt", "kopf\r\nzwei\nrest ohne Ende");
+        Child c = Shell::start("type mix.txt", "cat mix.txt");
+        ProcessReader? out = c.takeOutput();
+        if (out != null) {
+            print(out.readLine() ?? "null");
+            byte? z = out.readByte();
+            byte[] three = "...".bytes();
+            i64 n = out.readFully(mut three[0..]);
+            print((z == null ? "null" : cast<ui8>(z).toString()) + " " + n.toString() + " " + string::fromUtf8(three[0..n]));
+            print(out.readLine() ?? "null");
+            print(string::fromUtf8(out.readToEnd()[0..]) + "|" + (out.readLine() == null).toString() + " " + out.readAll().length.toString());
+        }
+        print(c.wait().toString());
+    }
+    {
+        // writeBytes schreibt alles; die Freigabe schließt die Eingabe
+        Child c = Shell::start("findstr .", "cat");
+        ProcessWriter? w = c.takeInput();
+        if (w != null) {
+            Shell::send(mut w, "eins\nzw");
+            w.writeByte("e".byteAt(0));
+            Shell::send(mut w, "i\n");
+            w.flush();
+            w = null;
+        }
+        ProcessReader? out = c.takeOutput();
+        if (out != null) {
+            print(out.readAll().replace("\r", "").replace("\n", "/"));
+        }
+        print(c.wait().toString());
+    }
+    {
+        // F-18: der Prozess endet, ohne zu lesen; write liefert false, writeBytes wirft
+        Child c = Shell::start("exit 0", "exit 0");
+        ProcessWriter? w = c.takeInput();
+        print(c.wait().toString());
+        if (w != null) {
+            byte[] chunk = [];
+            for (i32 i = 0; i < 400000; i++) {
+                chunk.push("x".byteAt(0));
+            }
+            try {
+                w.writeBytes(chunk[0..]);
+                print("written");
+            } catch (IOException e) {
+                print("IOException " + (e.path == "cmd" || e.path == "sh").toString());
+            }
+            print(w.write("x").toString());
+            try {
+                w.writeByte("y".byteAt(0));
+                print("written");
+            } catch (IOException e) {
+                print("IOException");
+            }
+        }
+    }
+    return 0;
+}

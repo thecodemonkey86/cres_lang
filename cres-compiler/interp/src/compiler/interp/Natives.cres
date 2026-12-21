@@ -8,8 +8,9 @@
 // Zustand eingebauter Objekte:
 // - Map: je Eintrag ein Entry-Objekt (besitzt Schlüssel und Wert) in den Fächern, in
 //   Einfügereihenfolge; Set: die Elemente; dazu ein Hash-Index im Wirtszustand (Obj.host);
-// - StringBuilder, TextReader, SaveFile: das gleichnamige Objekt des Wirts in Obj.host;
-// - File, TextReader, SaveFile: der Pfad im ersten Fach.
+// - StringBuilder, TextReader, SaveFile, FileReader, FileWriter: das gleichnamige Objekt des
+//   Wirts in Obj.host;
+// - File, TextReader, SaveFile, FileReader, FileWriter: der Pfad im ersten Fach.
 package compiler.interp;
 
 using cres.io.Console;
@@ -19,6 +20,10 @@ using cres.io.DirEntry;
 using cres.io.Path;
 using cres.io.TextReader;
 using cres.io.SaveFile;
+using cres.io.FileReader;
+using cres.io.FileWriter;
+using cres.io.ConsoleReader;
+using cres.io.ConsoleWriter;
 using cres.env.Env;
 using cres.env.Os;
 using cres.collections.Map;
@@ -531,24 +536,99 @@ public:
         if (name == "File.modifiedNanos") {
             return Val::ofInt(Tag::I64, File::modified(text(args, 0)).epochNanos());
         }
-        if (name == "File.openTextReader") {
+        // ---------------------------------------------------------- Byteströme (Abschnitt 33)
+        if (name == "File.openReader") {
+            string path = text(args, 0);
+            FileReader r = File::openReader(path);
+            shared Val[] slots = [Val::ofStr(path)];
+            i64 streamClass = stdDef(mut it, "cres.io.FileReader");
+            shared Obj obj = rawObject(mut it, streamClass, slots);
+            shared Host h = hostOf(obj);
+            h.fileReader = r;
+            return Val::ofObj(obj, Tag::OWN);
+        }
+        if (name == "File.openWriter") {
+            string path = text(args, 0);
+            FileWriter w = File::openWriter(path);
+            shared Val[] slots = [Val::ofStr(path)];
+            i64 streamClass = stdDef(mut it, "cres.io.FileWriter");
+            shared Obj obj = rawObject(mut it, streamClass, slots);
+            shared Host h = hostOf(obj);
+            h.fileWriter = w;
+            return Val::ofObj(obj, Tag::OWN);
+        }
+        if (name == "File.openAppender") {
+            string path = text(args, 0);
+            FileWriter w = File::openAppender(path);
+            shared Val[] slots = [Val::ofStr(path)];
+            i64 streamClass = stdDef(mut it, "cres.io.FileWriter");
+            shared Obj obj = rawObject(mut it, streamClass, slots);
+            shared Host h = hostOf(obj);
+            h.fileWriter = w;
+            return Val::ofObj(obj, Tag::OWN);
+        }
+        if (name.startsWith("FileReader.")) {
+            if (o == null) {
+                throw it.internal("FileReader ohne Objekt");
+            }
+            return fileReader(mut it, name.substring(11, name.length), o, args);
+        }
+        if (name.startsWith("FileWriter.")) {
+            if (o == null) {
+                throw it.internal("FileWriter ohne Objekt");
+            }
+            return fileWriter(mut it, name.substring(11, name.length), o, args);
+        }
+        if (name.startsWith("Streams.")) {
+            return streams(mut it, name.substring(8, name.length), args);
+        }
+        if (name == "Console.input") {
+            shared Val[] none = [];
+            i64 streamClass = stdDef(mut it, "cres.io.ConsoleReader");
+            return Val::ofObj(rawObject(mut it, streamClass, none), Tag::OWN);
+        }
+        if (name == "Console.output" || name == "Console.errorOutput") {
+            shared Val[] slots = [it.ofBool(name == "Console.errorOutput")];
+            i64 streamClass = stdDef(mut it, "cres.io.ConsoleWriter");
+            return Val::ofObj(rawObject(mut it, streamClass, slots), Tag::OWN);
+        }
+        if (name == "FileLines.open") {
             string path = text(args, 0);
             TextReader r = File::openTextReader(path);
             shared Val[] slots = [Val::ofStr(path)];
-            i64 readerClass = stdDef(mut it, "cres.io.TextReader");
+            i64 readerClass = stdDef(mut it, "cres.io.FileLines");
             shared Obj obj = rawObject(mut it, readerClass, slots);
             shared Host h = hostOf(obj);
             h.reader = r;
             return Val::ofObj(obj, Tag::OWN);
         }
-        if (name == "TextReader.close") {
+        if (name == "FileLines.close") {
             if (o != null) {
                 shared Host h = hostOf(o);
                 h.reader = null;
             }
             return it.vVoid;
         }
-        if (name == "TextReader.readLine") {
+        if (name == "FileLines.readRest") {
+            if (o == null) {
+                throw it.internal("FileLines ohne Objekt");
+            }
+            shared Host h = hostOf(o);
+            string rest = "";
+            bool have = false;
+            {
+                ref mut TextReader? r = mut h.reader;
+                if (r != null) {
+                    rest = r.readAll();
+                    have = true;
+                }
+            }
+            if (!have) {
+                throw it.internal("FileLines ohne Datei");
+            }
+            return Val::ofStr(rest);
+        }
+        if (name == "FileLines.readLine") {
             if (o == null) {
                 throw it.internal("TextReader ohne Objekt");
             }
@@ -646,6 +726,177 @@ public:
             return Val::ofStr(rel.toString());
         }
         throw it.internal("cres.io." + name + " ist nicht eingebaut");
+    }
+
+    // Zahl der Plätze eines Vektors oder Bereichs
+    static i64 room(shared Val v) {
+        shared Obj? o = v.o;
+        if (o == null) {
+            return 0;
+        }
+        if (v.k == Tag::SLICE) {
+            return v.z - v.y;
+        }
+        return o.slots.length;
+    }
+
+    // Legt Bytes an den Anfang eines Vektors oder Bereichs
+    static void putBytes(shared Val target, Slice<byte> data) {
+        shared Obj? o = target.o;
+        if (o == null) {
+            return;
+        }
+        i64 a = target.k == Tag::SLICE ? target.y : 0;
+        for (i64 i = 0; i < data.length; i++) {
+            o.slots[a + i] = Val::ofInt(Tag::BYTE, cast<i64>(cast<ui8>(data[i])));
+        }
+    }
+
+    static shared Val fileReader(mut ByteRuntime it, string name, shared Obj o, shared Val[] args) {
+        shared Host h = hostOf(o);
+        if (name == "close") {
+            h.fileReader = null;
+            return it.vVoid;
+        }
+        i64 n = 0;
+        byte[] got = [];
+        bool have = false;
+        {
+            ref mut FileReader? r = mut h.fileReader;
+            if (r != null) {
+                have = true;
+                if (name == "readInto") {
+                    got = r.readBytes(room(args[0]));
+                } else if (name == "position") {
+                    n = r.position();
+                } else if (name == "size") {
+                    n = r.size();
+                } else {
+                    r.seek(intArg(args, 0));
+                }
+            }
+        }
+        if (!have) {
+            throw it.internal("FileReader ohne Datei");
+        }
+        if (name == "readInto") {
+            putBytes(args[0], got[0..]);
+            return Val::ofInt(Tag::I64, got.length);
+        }
+        if (name == "seekTo") {
+            return it.vVoid;
+        }
+        return Val::ofInt(Tag::I64, n);
+    }
+
+    static shared Val fileWriter(mut ByteRuntime it, string name, shared Obj o, shared Val[] args) {
+        shared Host h = hostOf(o);
+        if (name == "close") {
+            h.fileWriter = null;
+            return it.vVoid;
+        }
+        bool have = false;
+        {
+            ref mut FileWriter? w = mut h.fileWriter;
+            if (w != null) {
+                have = true;
+                if (name == "sync") {
+                    w.flush();
+                } else {
+                    byte[] data = Builtins::bytesOf(args[0]);
+                    w.writeBytes(data[0..]);
+                }
+            }
+        }
+        if (!have) {
+            throw it.internal("FileWriter ohne Datei");
+        }
+        return it.vVoid;
+    }
+
+    // Hilfen für Bytes und die Ströme der Konsole
+    static shared Val streams(mut ByteRuntime it, string name, shared Val[] args) {
+        if (name == "copyBytes") {
+            shared Val t = args[0];
+            shared Val s = args[1];
+            shared Obj? to = t.o;
+            shared Obj? so = s.o;
+            if (to == null || so == null) {
+                return Val::ofInt(Tag::I64, 0);
+            }
+            i64 ta = t.k == Tag::SLICE ? t.y : 0;
+            i64 sa = s.k == Tag::SLICE ? s.y : 0;
+            i64 n = room(t);
+            if (room(s) < n) {
+                n = room(s);
+            }
+            for (i64 i = 0; i < n; i++) {
+                to.slots[ta + i] = Val::ofInt(Tag::BYTE, so.slots[sa + i].x & 255);
+            }
+            return Val::ofInt(Tag::I64, n);
+        }
+        if (name == "zeros") {
+            i64 n = intArg(args, 0);
+            if (n < 0) {
+                shared Val[] a = [Val::ofStr("the number of bytes must be at least 0: " + n.toString())];
+                throw stdThrow(mut it, "cres.core.ArgumentException", a);
+            }
+            shared Val[] vs = [];
+            vs.reserve(n);
+            for (i64 i = 0; i < n; i++) {
+                vs.push(Val::ofInt(Tag::BYTE, 0));
+            }
+            return Val::ofObj(it.newVec(vs), Tag::OWN);
+        }
+        if (name == "lossy") {
+            return Bridge::call(mut it, "cres.io.Streams.lossy", null, args);
+        }
+        if (name == "consoleRead") {
+            i64 n = room(args[0]);
+            if (n == 0) {
+                return Val::ofInt(Tag::I64, 0);
+            }
+            byte[] got = [];
+            if (it.debug) {
+                // Die Standardeingabe gehört dem Protokoll; das Programm liest aus launch.input.
+                // Ein Zeichen hat höchstens vier Bytes.
+                byte[] all = Debug::read(mut it, n < 4 ? 1 : n / 4).bytes();
+                got.addAll(all[0..(all.length < n ? all.length : n)]);
+            } else {
+                Sync::leave(mut it);
+                try {
+                    ConsoleReader input = Console::input();
+                    got = input.readBytes(n);
+                } finally {
+                    Sync::comeBack(mut it);
+                }
+                Sync::checkCancel(mut it);
+            }
+            putBytes(args[0], got[0..]);
+            return Val::ofInt(Tag::I64, got.length);
+        }
+        if (name == "consoleWrite") {
+            bool error = args[0].x != 0;
+            if (it.debug) {
+                shared Val[] data = [args[1]];
+                string shown = Ops::toText(Bridge::call(mut it, "cres.io.Streams.lossy", null, data));
+                Debug::output(mut it, error ? "stderr" : "stdout", shown);
+                return it.vVoid;
+            }
+            byte[] data = Builtins::bytesOf(args[1]);
+            if (error) {
+                ConsoleWriter w = Console::errorOutput();
+                w.writeBytes(data[0..]);
+            } else {
+                ConsoleWriter w = Console::output();
+                w.writeBytes(data[0..]);
+            }
+            return it.vVoid;
+        }
+        if (name == "consoleFlush") {
+            return it.vVoid;
+        }
+        throw it.internal("cres.io.Streams." + name + " ist nicht eingebaut");
     }
 
     static shared Val saveFile(mut ByteRuntime it, string name, shared Obj o, shared Val[] args) {

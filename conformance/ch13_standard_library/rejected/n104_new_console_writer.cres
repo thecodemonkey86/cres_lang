@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.136
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (einen ConsoleWriter gibt es nur über Console::output).
+using cres.io.ConsoleWriter;
+
+i32 main(string[] args) {
+    ConsoleWriter w = new ConsoleWriter(false); // FEHLER
+    return 0;
+}

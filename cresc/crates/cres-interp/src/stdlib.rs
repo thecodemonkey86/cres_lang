@@ -29,7 +29,11 @@ const NATIVE_CLASSES: &[(&str, &str)] = &[
     ("cres.sync", "AtomicBool"),
     ("cres.io", "File"),
     ("cres.io", "TextReader"),
+    ("cres.io", "FileLines"),
     ("cres.io", "SaveFile"),
+    ("cres.io", "Streams"),
+    ("cres.io", "FileReader"),
+    ("cres.io", "FileWriter"),
     ("cres.io", "Dir"),
     ("cres.io", "Path"),
     ("cres.text", "StringBuilder"),
@@ -263,6 +267,19 @@ impl Interp {
 
     /// Text eines `StringBuilder`: die angehängten Stücke stehen der Reihe nach in den Fächern
     /// (M17, damit `append` nicht jedes Mal den ganzen Text kopiert).
+    /// Legt Bytes an den Anfang eines Bereichs oder Vektors (Ziel einer eingebauten Methode).
+    fn put_bytes(target: &Value, bytes: &[u8]) {
+        let (v, start) = match target {
+            Value::Slice(v, a, _) => (v, *a),
+            Value::Obj(v, _) => (v, 0),
+            _ => return,
+        };
+        let mut slots = v.slots.borrow_mut();
+        for (i, b) in bytes.iter().enumerate() {
+            slots[start + i] = Value::Byte(*b);
+        }
+    }
+
     fn sb_text(o: &ORef) -> String {
         let slots = o.slots.borrow();
         let mut s = String::with_capacity(slots.iter().map(|v| v.as_str().map_or(0, str::len)).sum());
@@ -458,7 +475,7 @@ impl Interp {
                 let f = self.raw_object(d, vec![str_value(&path)]);
                 Ok(Value::Obj(f, Form::Own))
             }
-            "cres.io.File.openTextReader" => {
+            "cres.io.FileLines.open" => {
                 let path = text(args, 0);
                 let file = match std::fs::File::open(&path) {
                     Ok(file) => file,
@@ -469,16 +486,32 @@ impl Interp {
                     Err(e) => return self.io_error(format!("{path}: {e}"), &path),
                     _ => {}
                 }
-                let Some(class) = self.p.std_def("cres.io.TextReader") else { return Err(self.internal("TextReader fehlt")) };
+                let Some(class) = self.p.std_def("cres.io.FileLines") else { return Err(self.internal("FileLines fehlt")) };
                 let object = self.raw_object(class, vec![str_value(&path)]);
                 self.w.st().text_readers.insert(Rc::as_ptr(&object), BufReader::new(file));
                 Ok(Value::Obj(object, Form::Own))
             }
-            "cres.io.TextReader.close" => {
+            "cres.io.FileLines.close" => {
                 self.w.st().text_readers.remove(&Rc::as_ptr(&o.unwrap()));
                 Ok(Value::Void)
             }
-            "cres.io.TextReader.readLine" => {
+            "cres.io.FileLines.readRest" => {
+                use std::io::Read;
+                let object = o.unwrap();
+                let Some(reader) = self.w.st().text_readers.get_mut(&Rc::as_ptr(&object)) else {
+                    return Err(self.internal("TextReader ohne Datei"));
+                };
+                let mut rest = Vec::new();
+                if let Err(e) = reader.read_to_end(&mut rest) {
+                    let path = Self::sb_text(&object);
+                    return self.io_error(format!("{path}: {e}"), &path);
+                }
+                match String::from_utf8(rest) {
+                    Ok(s) => Ok(str_value(s)),
+                    Err(_) => self.std_throw("cres.core.FormatException", &mut [str_value(format!("{}: kein gültiges UTF-8", Self::sb_text(&object)))]),
+                }
+            }
+            "cres.io.FileLines.readLine" => {
                 let object = o.unwrap();
                 let Some(reader) = self.w.st().text_readers.get_mut(&Rc::as_ptr(&object)) else {
                     return Err(self.internal("TextReader ohne Datei"));
@@ -500,6 +533,147 @@ impl Interp {
                     Ok(s) => Ok(str_value(s)),
                     Err(_) => self.std_throw("cres.core.FormatException", &mut [str_value(format!("{}: kein gültiges UTF-8", Self::sb_text(&object)))]),
                 }
+            }
+            // ---------------------------------------------------------------- Byteströme (Abschnitt 33)
+            "cres.io.File.openReader" => {
+                let path = text(args, 0);
+                let file = match std::fs::File::open(&path) {
+                    Ok(file) => file,
+                    Err(e) => return self.io_error(format!("{path}: {e}"), &path),
+                };
+                match file.metadata() {
+                    Ok(meta) if meta.is_dir() => return self.io_error(format!("{path}: ist ein Verzeichnis"), &path),
+                    Err(e) => return self.io_error(format!("{path}: {e}"), &path),
+                    _ => {}
+                }
+                let Some(class) = self.p.std_def("cres.io.FileReader") else { return Err(self.internal("FileReader fehlt")) };
+                let object = self.raw_object(class, vec![str_value(&path)]);
+                self.w.st().file_readers.insert(Rc::as_ptr(&object), file);
+                Ok(Value::Obj(object, Form::Own))
+            }
+            "cres.io.File.openWriter" | "cres.io.File.openAppender" => {
+                let path = text(args, 0);
+                let mut options = std::fs::OpenOptions::new();
+                if name.ends_with("Appender") { options.append(true).create(true); } else { options.write(true).create(true).truncate(true); }
+                let file = match options.open(&path) {
+                    Ok(file) => file,
+                    Err(e) => return self.io_error(format!("{path}: {e}"), &path),
+                };
+                let Some(class) = self.p.std_def("cres.io.FileWriter") else { return Err(self.internal("FileWriter fehlt")) };
+                let object = self.raw_object(class, vec![str_value(&path)]);
+                self.w.st().file_writers.insert(Rc::as_ptr(&object), std::io::BufWriter::with_capacity(65536, file));
+                Ok(Value::Obj(object, Form::Own))
+            }
+            "cres.io.FileReader.close" => {
+                self.w.st().file_readers.remove(&Rc::as_ptr(&o.unwrap()));
+                Ok(Value::Void)
+            }
+            "cres.io.FileReader.readInto" | "cres.io.FileReader.position" | "cres.io.FileReader.size" | "cres.io.FileReader.seekTo" => {
+                use std::io::{Read, Seek};
+                let object = o.unwrap();
+                let path = Self::sb_text(&object);
+                let wanted = match args.first() {
+                    Some(Value::Slice(_, a, b)) => b - a,
+                    Some(Value::Obj(v, _)) => v.slots.borrow().len(),
+                    Some(Value::I64(pos)) => *pos as usize,
+                    _ => 0,
+                };
+                let Some(file) = self.w.st().file_readers.get_mut(&Rc::as_ptr(&object)) else {
+                    return Err(self.internal("FileReader ohne Datei"));
+                };
+                let result = match name {
+                    "cres.io.FileReader.position" => file.stream_position().map(|n| Value::I64(n as i64)),
+                    "cres.io.FileReader.size" => file.metadata().map(|m| Value::I64(m.len() as i64)),
+                    "cres.io.FileReader.seekTo" => file.seek(std::io::SeekFrom::Start(wanted as u64)).map(|_| Value::Void),
+                    _ => {
+                        let mut bytes = vec![0u8; wanted];
+                        let got = loop {
+                            match file.read(&mut bytes) {
+                                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                                other => break other,
+                            }
+                        };
+                        got.map(|n| {
+                            Self::put_bytes(&args[0], &bytes[..n]);
+                            Value::I64(n as i64)
+                        })
+                    }
+                };
+                match result {
+                    Ok(v) => Ok(v),
+                    Err(e) => self.io_error(format!("{path}: {e}"), &path),
+                }
+            }
+            "cres.io.FileWriter.close" => {
+                // Das Schließen schreibt aus, was noch im Puffer liegt; ein Fehler geht verloren (wie fclose).
+                self.w.st().file_writers.remove(&Rc::as_ptr(&o.unwrap()));
+                Ok(Value::Void)
+            }
+            "cres.io.FileWriter.writeBytes" | "cres.io.FileWriter.sync" => {
+                use std::io::Write;
+                let object = o.unwrap();
+                let path = Self::sb_text(&object);
+                let data = args.first().map(file_data).unwrap_or_default();
+                let Some(file) = self.w.st().file_writers.get_mut(&Rc::as_ptr(&object)) else {
+                    return Err(self.internal("FileWriter ohne Datei"));
+                };
+                let result = if name.ends_with(".sync") { file.flush() } else { file.write_all(&data) };
+                match result {
+                    Ok(()) => Ok(Value::Void),
+                    Err(e) => self.io_error(format!("{path}: {e}"), &path),
+                }
+            }
+            "cres.io.Streams.copyBytes" => {
+                let source = file_data(&args[1]);
+                let room = match &args[0] {
+                    Value::Slice(_, a, b) => b - a,
+                    Value::Obj(v, _) => v.slots.borrow().len(),
+                    _ => 0,
+                };
+                let n = room.min(source.len());
+                Self::put_bytes(&args[0], &source[..n]);
+                Ok(Value::I64(n as i64))
+            }
+            "cres.io.Streams.zeros" => {
+                let n = int(args, 0);
+                if n < 0 {
+                    return self.std_throw("cres.core.ArgumentException", &mut [str_value(format!("the number of bytes must be at least 0: {n}"))]);
+                }
+                Ok(Value::Obj(self.new_vec(vec![Value::Byte(0); n as usize]), Form::Own))
+            }
+            "cres.io.Streams.lossy" => Ok(str_value(String::from_utf8_lossy(&file_data(&args[0])))),
+            "cres.io.Streams.consoleRead" => {
+                let room = match &args[0] {
+                    Value::Slice(_, a, b) => b - a,
+                    Value::Obj(v, _) => v.slots.borrow().len(),
+                    _ => 0,
+                };
+                if room == 0 {
+                    return Ok(Value::I64(0));
+                }
+                let bytes = self.read_some_threads(room)?;
+                Self::put_bytes(&args[0], &bytes);
+                Ok(Value::I64(bytes.len() as i64))
+            }
+            "cres.io.Streams.consoleWrite" => {
+                let error = matches!(args.first(), Some(Value::Bool(true)));
+                let data = file_data(&args[1]);
+                match self.w.st().console.write_bytes(error, &data) {
+                    Ok(()) => Ok(Value::Void),
+                    Err(e) => {
+                        let which = if error { "stderr" } else { "stdout" };
+                        self.io_error(format!("{which}: {e}"), which)
+                    }
+                }
+            }
+            "cres.io.Streams.consoleFlush" => Ok(Value::Void),
+            "cres.io.Console.input" => {
+                let Some(class) = self.p.std_def("cres.io.ConsoleReader") else { return Err(self.internal("ConsoleReader fehlt")) };
+                Ok(Value::Obj(self.raw_object(class, Vec::new()), Form::Own))
+            }
+            "cres.io.Console.output" | "cres.io.Console.errorOutput" => {
+                let Some(class) = self.p.std_def("cres.io.ConsoleWriter") else { return Err(self.internal("ConsoleWriter fehlt")) };
+                Ok(Value::Obj(self.raw_object(class, vec![Value::Bool(name.ends_with("errorOutput"))]), Form::Own))
             }
             "cres.io.File.readAllText" | "cres.io.File.readAllBytes" => {
                 let path = o.as_ref().map(Self::sb_text).unwrap_or_default();

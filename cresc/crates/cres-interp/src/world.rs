@@ -91,6 +91,9 @@ pub(crate) struct State {
     pub console: Console,
     pub save_files: HashMap<*const Obj, SaveFile>,
     pub text_readers: HashMap<*const Obj, std::io::BufReader<std::fs::File>>,
+    /// offene Dateien als Ströme (Standardbibliothek, Abschnitt 33)
+    pub file_readers: HashMap<*const Obj, std::fs::File>,
+    pub file_writers: HashMap<*const Obj, std::io::BufWriter<std::fs::File>>,
     /// geladene C-Bibliotheken (Kapitel 15)
     pub natives: Option<Rc<crate::ffi::Natives>>,
     pub literals: Vec<FileLiterals>,
@@ -147,7 +150,7 @@ impl World {
             active: AtomicBool::new(false),
             cancel: AtomicBool::new(false),
             st: UnsafeCell::new(State {
-                console, save_files: HashMap::new(), text_readers: HashMap::new(), natives: None, literals,
+                console, save_files: HashMap::new(), text_readers: HashMap::new(), file_readers: HashMap::new(), file_writers: HashMap::new(), natives: None, literals,
                 threads: HashMap::new(), groups: HashMap::new(), channels: HashMap::new(), selects: HashMap::new(), locks: HashMap::new(), atomics: HashMap::new(), procs: Default::default(), net: Default::default(), next_id: 1, alive: 1,
                 waiting: HashMap::new(), external: HashSet::new(), first_fatal: None, sync_used: false,
             }),

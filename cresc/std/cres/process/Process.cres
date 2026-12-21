@@ -1,6 +1,10 @@
 package cres.process;
 
 using cres.time.Duration;
+using cres.io.ByteReader;
+using cres.io.ByteWriter;
+using cres.io.Streams;
+using cres.io.LineBuffer;
 
 // Ergebnis eines beendeten Prozesses (R-13.43)
 export class ProcessResult {
@@ -58,92 +62,88 @@ public:
 
 // Standardeingabe eines Prozesses (R-13.65)
 export class ProcessWriter {
+    import ByteWriter;
 private:
     i64 id;
     constructor() { this.id = 0; }
     void close() mut { fail("eingebaut"); }
 public:
     bool write(string text) { fail("eingebaut"); }
+    // R-13.137: wirft eine IOException, wo write false liefert
+    void writeBytes(Slice<byte> data) mut { fail("eingebaut"); }
     bool writeLine(string line) { return write(line + "\n"); }
     destructor() { close(); }
 }
 
-// Standard- oder Fehlerausgabe eines Prozesses (R-13.66). Eingebaut ist nur das Lesen eines
-// Stücks Text; das Zerlegen in Zeilen ist Cres-Quelltext: Jedes Stück wird einmal an LF
-// zerlegt, die vollständigen Zeilen warten in lines, der Rest in partial.
+// Standard- oder Fehlerausgabe eines Prozesses (R-13.66, R-13.137). Eingebaut ist nur das
+// Lesen eines Stücks Bytes; Zeilen und Text entstehen in Cres-Quelltext aus dem Puffer lines,
+// aus dem auch readInto liest. Ungültiges UTF-8 wird in Text zu U+FFFD, Bytes bleiben, wie
+// sie sind.
 export class ProcessReader {
+    import ByteReader;
 private:
     i64 id;
-    string[] lines;
-    i64 next;
-    i64 limit;
-    string partial;
+    LineBuffer lines;
     bool ended;
     constructor() {
         this.id = 0;
-        this.lines = [];
-        this.next = 0;
-        this.limit = 0;
-        this.partial = "";
+        this.lines = new LineBuffer();
         this.ended = false;
     }
     void close() mut { fail("eingebaut"); }
-    // nächstes Stück Text, mindestens ein Zeichen; null am Ende der Ausgabe
-    string? readChunk() { fail("eingebaut"); }
-    // ein weiteres Stück lesen; false am Ende der Ausgabe
+    // nächstes Stück, mindestens ein Byte und höchstens max; leer am Ende der Ausgabe
+    byte[] readRaw(i64 max) { fail("eingebaut"); }
+    // ein weiteres Stück in den Puffer lesen; false am Ende der Ausgabe
     bool fill() mut {
-        string? chunk = readChunk();
-        if (chunk == null) {
+        if (ended) {
+            return false;
+        }
+        lines.makeRoom();
+        i64 at = lines.len;
+        byte[] got = readRaw(lines.buf.length - at);
+        if (got.length == 0) {
             ended = true;
             return false;
         }
-        string[] parts = (partial + chunk).split(NL);
-        partial = parts[parts.length - 1];
-        limit = parts.length - 1;
-        next = 0;
-        lines = parts;
+        lines.len = at + Streams::copyBytes(mut lines.buf[at..], got[0..]);
         return true;
     }
-    static const string NL = "\n";
-    static const string CR = "\r";
 public:
     nodiscard string? readLine() mut {
-        while (next >= limit) {
-            if (ended || !fill()) {
-                if (partial.length == 0) {
+        while (true) {
+            i64 k = lines.findLf();
+            if (k >= 0) {
+                return lines.takeLine(k, true);
+            }
+            if (!fill()) {
+                if (lines.isEmpty()) {
                     return null;
                 }
-                string rest = partial;
-                partial = "";
-                return rest;
+                return lines.takeRest(true);
             }
         }
-        string line = lines[next];
-        next++;
-        if (line.endsWith(CR)) {
-            line = line.substring(0, line.length - 1);
-        }
-        return line;
     }
     nodiscard string readAll() mut {
-        string all = "";
-        for (i64 i = next; i < limit; i++) {
-            all += lines[i] + NL;
+        while (fill()) {
         }
-        all += partial;
-        lines = [];
-        next = 0;
-        limit = 0;
-        partial = "";
-        while (!ended) {
-            string? chunk = readChunk();
-            if (chunk == null) {
-                ended = true;
-            } else {
-                all += chunk;
-            }
+        return lines.takeRest(true);
+    }
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        if (buf.length == 0) {
+            return 0;
         }
-        return all;
+        if (!lines.isEmpty()) {
+            return lines.takeBytes(mut buf);
+        }
+        if (ended) {
+            return 0;
+        }
+        byte[] got = readRaw(buf.length);
+        if (got.length == 0) {
+            ended = true;
+            return 0;
+        }
+        return Streams::copyBytes(mut buf, got[0..]);
     }
     destructor() { close(); }
 }

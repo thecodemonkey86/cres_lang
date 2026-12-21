@@ -4770,7 +4770,7 @@ impl<'p> Checker<'p> {
                     for c in self.p.constraints_of(*tp) {
                         let c = c.subst(&map);
                         if !self.p.satisfies(arg, &c) {
-                            self.err(span, "R-7.26", format!("{} does not satisfy {}", self.show(arg), self.show(&c)));
+                            self.err(span, "R-7.26", format!("{} does not satisfy {}{}", self.show(arg), self.show(&c), self.p.transfer_blocker(arg, &c)));
                         }
                     }
                 }
@@ -5613,7 +5613,7 @@ impl<'p> Checker<'p> {
                 }
                 Some(c) => {
                     if !self.p.satisfies(&arg, c) {
-                        let msg = format!("{} does not satisfy {}, required by {}", self.show(&arg), self.show(c), m.name);
+                        let msg = format!("{} does not satisfy {}, required by {}{}", self.show(&arg), self.show(c), m.name, self.p.transfer_blocker(&arg, c));
                         self.err(span, "R-7.26", msg);
                     }
                 }

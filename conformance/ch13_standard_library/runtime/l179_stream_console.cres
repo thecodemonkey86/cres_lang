@@ -1,0 +1,53 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.136, R-13.21
+// Eingabe: "kopf\r\nabcdefgh\nrest ä\nende"
+// Erwartet: Ausgabe "kopf\nabc de fgh\nmitte\n[rest ä][ende] true\n0 true"; Exit-Code 0
+using cres.io.Console;
+using cres.io.ConsoleReader;
+using cres.io.ConsoleWriter;
+using cres.io.ByteReader;
+using cres.io.ByteWriter;
+using cres.io.TextReader;
+
+class U {
+public:
+    static void put(mut ByteWriter w, string s) { w.writeBytes(s.bytes()[0..]); }
+    static string take(mut ByteReader r, i64 n) {
+        byte[] buf = "........".bytes();
+        i64 got = r.readFully(mut buf[0..n]);
+        return string::fromUtf8(buf[0..got]);
+    }
+}
+
+i32 main(string[] args) {
+    // der Strom und Console::readLine lesen aus demselben Puffer (R-13.21)
+    string head = Console::readLine() ?? "?";
+    ConsoleReader in = Console::input();
+    string three = U::take(mut in, 3);
+    string two = Console::read(2);
+    string rest = Console::readLine() ?? "?";
+    // die Ausgabe des Stroms steht in der Reihenfolge von print und Console::write
+    ConsoleWriter out = Console::output();
+    print(head);
+    U::put(mut out, three + " ");
+    Console::write(two + " ");
+    U::put(mut out, rest);
+    out.writeByte("\n".byteAt(0));
+    out.flush();
+    print("mitte");
+    // ein zweiter Strom auf dieselbe Eingabe liest dort weiter
+    TextReader lines = TextReader::of(Console::input());
+    string next = lines.readLine() ?? "?";
+    string last = lines.readLine() ?? "?";
+    ConsoleWriter again = Console::output();
+    U::put(mut again, "[" + next + "][" + last + "] " + (lines.readLine() == null).toString() + "\n");
+    // am Ende der Eingabe: 0
+    byte[] buf = "..".bytes();
+    i64 end = in.readInto(mut buf[0..]);
+    print(end.toString() + " " + (Console::readLine() == null).toString());
+    // die Fehlerausgabe ist ein eigener Strom
+    ConsoleWriter err = Console::errorOutput();
+    U::put(mut err, "nach stderr\n");
+    err.flush();
+    return 0;
+}

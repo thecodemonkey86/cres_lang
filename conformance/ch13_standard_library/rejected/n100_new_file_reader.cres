@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.132
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein FileReader entsteht nur mit File::openReader).
+using cres.io.FileReader;
+
+i32 main(string[] args) {
+    FileReader r = new FileReader(); // FEHLER
+    return 0;
+}

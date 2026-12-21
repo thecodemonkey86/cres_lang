@@ -105,7 +105,7 @@ Keine dieser Klassen lässt sich mit `new` erzeugen oder ableiten. `Thread`, `Ta
 - primitive Typen, `string`, Enums ohne Daten und Handle-Typen (Kapitel 15) sind übertragbar; ein Enum mit Daten ist übertragbar, wenn die Typen seiner Daten es sind;
 - `T?`, `T[]`, `T[N]` und Tupel sind übertragbar, wenn ihre Elementtypen es sind;
 - ein Klassentyp ist übertragbar, wenn kein Feld der Klasse, ihrer Basisklassen und keiner Unterklasse im Programm einen Typ mit `shared` oder `weak` oder einen nicht übertragbaren Typ hat; bei generischen Klassen mit eingesetzten Typargumenten;
-- ein Mixin-Typ ist übertragbar, wenn jede Klasse im Programm, die das Mixin importiert, es ist;
+- ein Mixin-Typ ist übertragbar, wenn jede Klasse im Programm, die das Mixin importiert, es ist. Hängt die Frage dabei von sich selbst ab, weil eine importierende Klasse ein Feld vom Mixin-Typ hat (ein Puffer um einen anderen Strom, `own ByteReader inner`), gilt der größte Fixpunkt: Der Mixin-Typ ist übertragbar, solange keine importierende Klasse aus einem anderen Grund nicht übertragbar ist (ein Feld mit `shared` oder `weak` oder mit einem nicht übertragbaren Typ); ein Feld vom Mixin-Typ selbst macht ihn nicht unübertragbar. Eine einzige importierende Klasse, die nicht übertragbar ist, macht den Mixin-Typ im ganzen Programm nicht übertragbar; die Meldung nach R-7.26 nennt sie. Ein Typparameter mit `R : M & Transferable` ist davon unabhängig übertragbar (R-16.8);
 - `Sender<T>`, `Receiver<T>`, `Task<T>`, `Thread`, `ThreadPool`, `Select`, `Mutex<T>`, `RwLock<T>`, `AtomicI64` und `AtomicBool` (R-16.45) sowie `Child`, `ProcessWriter` und `ProcessReader` aus `cres.process` sind übertragbar; `Scope` und `Func<…>` nicht.
 
 Strings werden intern geteilt; Implementierungen zählen ihre Referenzen atomar (R-12.12).
@@ -426,7 +426,7 @@ Die Laufzeittests sind so geschrieben, dass ihre Ausgabe nicht von der Verzahnun
 | R-16.4 | `l05_release_waits`, `l06_release_with_exception` (Laufzeit: `ThreadError`) | – |
 | R-16.5 | `l07_join_rethrows` | – |
 | R-16.6 | `l08_program_error_in_thread` (Laufzeit: Exit-Code 2; die Destruktoren des anderen Threads laufen) | – |
-| R-16.7 bis R-16.9 | `a01_transferable_generic` | `n03_capture_shared`, `n04_field_weak`, `n05_subclass_shared`, `n06_ordinary_lambda`, `n07_generic_without_constraint`, `n13_import_transferable` |
+| R-16.7 bis R-16.9 | `a01_transferable_generic`, `a05_stream_generic_transferable`, `l63_streams_across_threads` (Mixin-Typ mit sich selbst als Feldtyp) | `n03_capture_shared`, `n04_field_weak`, `n05_subclass_shared`, `n06_ordinary_lambda`, `n07_generic_without_constraint`, `n13_import_transferable`, `n30_stream_with_shared_field` |
 | R-16.10 | – | `n08_exception_with_shared` |
 | R-16.11 bis R-16.13 | `l09_scope_borrows`, `l10_scope_exception` | `n09_scope_mut_borrow`, `n10_scope_local_borrow`, `n11_scope_change_borrowed`, `n14_scope_spawn_outside` |
 | R-16.14 bis R-16.17 | `l11_channel_order`, `l12_channel_closed`, `l13_receiver_gone`, `l14_clone_sender` | `n12_nullable_element`, `n29_nullable_element_through_parameter` |

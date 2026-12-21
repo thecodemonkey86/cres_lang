@@ -1,6 +1,8 @@
 package cres.io;
 
 export class SaveFile {
+    // R-13.135: flush() tut nichts; sichtbar wird der Inhalt erst mit commit()
+    import ByteWriter;
 private:
     constructor() { }
 public:
