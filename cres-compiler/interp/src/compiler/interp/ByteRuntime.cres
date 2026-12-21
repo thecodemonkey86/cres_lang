@@ -414,7 +414,11 @@ public:
     // Abbruchstelle (R-16.6)
     void tick() mut {
         if (evalDepth > 0) {
+            // Im Debugger ausgewertet: Das Programm ist angehalten, die Sperre bleibt bei diesem
+            // Thread. Gäbe er sie ab, liefe ein anderer bis zu seinem Haltepunkt und wartete dort
+            // auf den Editor, während dessen Anfrage an diesen Thread ohne Antwort bliebe.
             Debug::checkDeadline(mut this);
+            return;
         }
         if (w.active) {
             Sync::tickSlow(mut this);

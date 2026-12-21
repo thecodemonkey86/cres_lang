@@ -160,23 +160,28 @@ def count_of(stdout, tag):
 
 
 _conformance = None
+_conformance_lock = threading.Lock()
 
 
 def conformance_pool():
     """Runtime tests of one file from chapters 4 to 10, 12 and 16 whose output does not depend
     on time, input or arguments (threads included: when one thread stops, all stop, T-5.5)."""
     global _conformance
-    if _conformance is None:
-        words = ("Duration", "sleep", "Within", "within", "Instant", "timeout", "Console::", "args[",
-                 "args.length", "Höchstdauer", "extern", "Process", "Random")
-        _conformance = []
-        for chapter in sorted((ROOT / "conformance").glob("ch*")):
-            if chapter.name[:4] not in ("ch04", "ch05", "ch06", "ch07", "ch08", "ch09", "ch10", "ch12", "ch16"):
-                continue
-            for path in sorted((chapter / "runtime").glob("*.cres")):
-                text = path.read_bytes().decode("utf-8").replace("\r\n", "\n")
-                if not any(w in text for w in words):
-                    _conformance.append(text)
+    # several sessions ask at the same time: the list becomes visible only when it is complete,
+    # otherwise a session would choose from a part of it (or from nothing) and not be repeatable
+    with _conformance_lock:
+        if _conformance is None:
+            words = ("Duration", "sleep", "Within", "within", "Instant", "timeout", "Console::", "args[",
+                     "args.length", "Höchstdauer", "extern", "Process", "Random")
+            pool = []
+            for chapter in sorted((ROOT / "conformance").glob("ch*")):
+                if chapter.name[:4] not in ("ch04", "ch05", "ch06", "ch07", "ch08", "ch09", "ch10", "ch12", "ch16"):
+                    continue
+                for path in sorted((chapter / "runtime").glob("*.cres")):
+                    text = path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+                    if not any(w in text for w in words):
+                        pool.append(text)
+            _conformance = pool
     return _conformance
 
 

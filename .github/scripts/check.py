@@ -2708,6 +2708,55 @@ i32 main(string[] args) {
 """
 
 
+# Two threads with a breakpoint in their loop, and expressions that take long, sleep or wait
+DAP_THREADS_PROGRAM = """using cres.sync.Thread;
+using cres.sync.AtomicI64;
+using cres.sync.Channel;
+using cres.sync.Sender;
+using cres.sync.Receiver;
+
+class Busy {
+public:
+    static i64 step(i64 n) {
+        return n + 1;
+    }
+    static i64 many(i64 rounds) {
+        i64 n = 0;
+        for (i64 i = 0; i < rounds; i++) {
+            n = step(n);
+        }
+        return n;
+    }
+    static i64 nap() {
+        Thread::sleep(3);
+        return 7;
+    }
+    static i64 waits() {
+        (Sender<i64> tx, Receiver<i64> rx) = Channel<i64>::open(1);
+        i64? v = rx.receive();
+        return v ?? -1;
+    }
+    static own Thread start(own AtomicI64 count, i64 id) {
+        return Thread::spawn(own () => {
+            for (i64 k = 0; k < 200; k++) {
+                discard count.add(id);
+            }
+        });
+    }
+}
+
+i32 main(string[] args) {
+    AtomicI64 count = AtomicI64::open(0);
+    Thread a = Busy::start(count.clone(), 1);
+    Thread b = Busy::start(count.clone(), 100);
+    a.join();
+    b.join();
+    print(count.load().toString());
+    return 0;
+}
+"""
+
+
 class DapClient:
     """Minimal client of the Debug Adapter Protocol for `crescc dap`."""
 
@@ -2741,7 +2790,11 @@ class DapClient:
             self.messages.put(json.loads(stream.read(length).decode("utf-8")))
 
     def _next(self):
-        message = self.messages.get(timeout=60)
+        import queue
+        try:
+            message = self.messages.get(timeout=60)
+        except queue.Empty:
+            raise RuntimeError("dap: no answer from crescc dap within 60 s (hang)") from None
         if message is None:
             raise RuntimeError("crescc dap ended: " + self.process.stderr.read().decode("utf-8", "replace"))
         return message
@@ -2952,6 +3005,36 @@ def check_dap(crescc):
         client.request("continue", {"threadId": body["threadId"]})
         dap_expect("exit code of the project", client.event("exited")["body"]["exitCode"], 0)
         dap_expect("output of the project", client.output("stdout"), "49\n")
+        client.close()
+
+        # While one thread is stopped, an evaluation in it keeps the lock of the interpreter:
+        # before this was fixed, a long evaluation gave it up at a cancellation point, the other
+        # thread ran to its breakpoint and waited for the editor, and the request to the first
+        # thread never got its answer (found by dap-fuzz, session 519 with seed 0).
+        program = tmp / "threads.cres"
+        program.write_text(DAP_THREADS_PROGRAM, encoding="utf-8")
+        at_add = next(i + 1 for i, line in enumerate(DAP_THREADS_PROGRAM.splitlines()) if "discard count.add(id);" in line)
+        client = dap_start(crescc, program, {program: [{"line": at_add}]})
+        for _ in range(3):
+            thread = client.stopped("breakpoint")["threadId"]
+            frame = client.frames(thread)[0]["id"]
+            before = client.evaluate(frame, "count.load()")
+            for _ in range(4):
+                dap_expect("a long evaluation in a stopped thread", client.evaluate(frame, "Busy::many(20000)"), (True, "20000"))
+            dap_expect("sleeping in an evaluation", client.evaluate(frame, "Busy::nap()"), (True, "7"))
+            ok, text = client.evaluate(frame, "Busy::waits()")
+            if ok or not text.startswith("ThreadError: The program is stopped"):
+                raise RuntimeError(f"dap: waiting in an evaluation returned {(ok, text)!r}")
+            dap_expect("no other thread ran during the evaluations", client.evaluate(frame, "count.load()"), before)
+            other = [e["body"] for e in client.events if e.get("event") == "stopped"]
+            if other:
+                raise RuntimeError(f"dap: another thread stopped during an evaluation: {other!r}")
+            client.request("continue", {"threadId": thread})
+        thread = client.stopped("breakpoint")["threadId"]
+        client.request("setBreakpoints", {"source": {"path": str(program)}, "breakpoints": []})
+        client.request("continue", {"threadId": thread})
+        dap_expect("exit code with two threads", client.event("exited")["body"]["exitCode"], 0)
+        dap_expect("output with two threads", client.output("stdout"), "20200\n")
         client.close()
     print("dap: breakpoints, stepping, threads, variables and evaluation passed")
 

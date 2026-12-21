@@ -377,6 +377,7 @@ public:
     // Sperre abgeben, warten, bis sich seit seen etwas geändert hat (höchstens nanos; < 0:
     // ohne Grenze), und die Sperre wieder nehmen
     static void waitChange(mut ByteRuntime it, i64 seen, i64 nanos) {
+        noWaitWhileStopped(mut it);
         shared World w = it.w;
         if (w.generation != seen) {
             release(mut it);
@@ -405,6 +406,16 @@ public:
             if (w.waiters[i] == it.hostTid) {
                 discard w.waiters.remove(i);
             }
+        }
+    }
+
+    // Im Debugger ausgewertet (T-5.4): Das Programm ist angehalten, und dieser Thread behält die
+    // Sperre, bis der Editor fortsetzen lässt. Worauf er warten würde, kann nur ein anderer Thread
+    // herbeiführen, und der läuft nicht: Die Auswertung endet mit einer Meldung. Der Fehler bleibt
+    // ohne Folgen für das Programm (ByteRuntime.fatal).
+    static void noWaitWhileStopped(mut ByteRuntime it) {
+        if (it.evalDepth > 0) {
+            throw it.fatal("ThreadError", "The program is stopped: an expression evaluated in the debugger cannot wait for another thread");
         }
     }
 
@@ -460,8 +471,9 @@ public:
     // und den Thread als außerhalb von Cres melden, danach die Sperre wieder nehmen.
     // Zwischen leave und comeBack darf der Thread kein shared-Objekt anfassen, auch keinen
     // Verweis darauf anlegen oder freigeben: Die Zähler der Laufzeit sind nicht atomar.
+    // Im Debugger ausgewertet, behält der Thread die Sperre auch hier: Das Programm ist angehalten.
     static void leave(mut ByteRuntime it) {
-        if (!it.mt) {
+        if (!it.mt || it.evalDepth > 0) {
             return;
         }
         markExternal(mut it, true);
@@ -477,7 +489,7 @@ public:
     }
 
     static void comeBack(mut ByteRuntime it) {
-        if (!it.mt) {
+        if (!it.mt || it.evalDepth > 0) {
             return;
         }
         acquire(mut it);
@@ -580,6 +592,7 @@ public:
             if (ready(w, kind, id, flag, extra)) {
                 return;
             }
+            noWaitWhileStopped(mut it);
             bool unwinding = it.fatals > 0;
             if (w.cancel && !unwinding) {
                 throw cancelled(mut it);
@@ -636,6 +649,7 @@ public:
             if (ready(w, kind, id, false, extra)) {
                 return true;
             }
+            noWaitWhileStopped(mut it);
             if (w.cancel && it.fatals == 0) {
                 throw cancelled(mut it);
             }
@@ -1233,6 +1247,22 @@ public:
         i64 total = nanos < 0 ? 0 : nanos;
         if (!w.active) {
             Thread::sleep(Duration::ofNanos(total));
+            return it.vVoid;
+        }
+        if (it.evalDepth > 0) {
+            // Im Debugger ausgewertet: Das Programm ist angehalten, der Thread behält die Sperre
+            // und schläft selbst, höchstens bis zur Zeitgrenze der Auswertung.
+            i64 rest = total;
+            if (it.evalDeadline > 0) {
+                i64 left = it.evalDeadline - w.clock.elapsed().nanos() + 1000000;
+                if (left < rest) {
+                    rest = left;
+                }
+            }
+            if (rest > 0) {
+                Thread::sleep(Duration::ofNanos(rest));
+            }
+            Debug::checkDeadline(mut it);
             return it.vVoid;
         }
         i64 start = w.clock.elapsed().nanos();
