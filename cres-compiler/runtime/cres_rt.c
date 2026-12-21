@@ -3993,6 +3993,14 @@ static int vec_method(rv* out, RObj* o, int id, int n, rv* args) {
         RObj* src = (RObj*)v.v.p;
         int64_t from = v.tag == RT_SLICE ? v.x : 0, to = v.tag == RT_SLICE ? v.y : src->len;
         vec_reserve(o, len + (to - from));
+        if (o->ek && o->ek != RT_TUP && src->ek == o->ek) {
+            /* M62: kompakte Vektoren derselben Art (byte[] an byte[]) in einem Stück; die
+             * Elemente besitzen nichts. src->slots erst nach vec_reserve lesen. */
+            size_t es = vec_esize(o);
+            if (to > from) memmove((char*)o->slots + es * (size_t)len, (char*)src->slots + es * (size_t)from, es * (size_t)(to - from));
+            o->len = len + (to - from);
+            return ST_OK;
+        }
         for (int64_t i = from; i < to; i++) {
             rv cell = rt_vec_view(src, i);
             rt_vec_push(o, rt_transfer_var_slow(&cell));
@@ -10763,6 +10771,7 @@ typedef struct RtNet {
     unsigned char* buf;             /* gelesen, aber noch nicht abgeholt */
     int64_t nbuf, cap;
     int eof, read_open, write_open;
+    int64_t rlimit;                 /* Lesegrenze in ns, 0 ohne (R-13.142) */
     char* target;
     char sender[80];
     RtTls* tls;                     /* Sitzung einer TLS-Verbindung (Abschnitt 26) */
@@ -10874,6 +10883,20 @@ static int net_throw(const char* target, const char* what, int code) {
     xfree(m.p);
     rv ex;
     int st = rt_std_new(&ex, "cres.net.NetException", 2, a);
+    if (st) return st;
+    return rt_throw(ex);
+}
+
+/* R-13.142: Die Lesegrenze der Verbindung ist abgelaufen. Was schon im Puffer liegt, bleibt. */
+static int net_timeout(RtNet* c) {
+    Buf m = { 0 };
+    buf_fmt(&m, "%s: no data within the read timeout", c->target ? c->target : "");
+    rv a[2];
+    a[0] = rt_str_c(m.p);
+    a[1] = rt_str_c(c->target ? c->target : "");
+    xfree(m.p);
+    rv ex;
+    int st = rt_std_new(&ex, "cres.net.TimeoutException", 2, a);
     if (st) return st;
     return rt_throw(ex);
 }
@@ -11364,6 +11387,12 @@ static void net_arg_bytes(Buf* b, rv d) {
     }
 }
 
+/* Ende des nächsten Wartens: ohne eigene Zeitangabe (nanos < 0) die Lesegrenze der Verbindung,
+ * je Warten neu gerechnet (R-13.142) */
+static int64_t net_read_end(RtNet* c, int64_t nanos, int64_t end) {
+    return nanos < 0 && c->rlimit > 0 ? sync_deadline(c->rlimit) : end;
+}
+
 static int net_read(rv* out, int64_t id, int64_t max, int64_t nanos) {
     RtNet* c = net_find(id);
     if (!c) return rt_internal("Socket fehlt");
@@ -11380,9 +11409,10 @@ static int net_read(rv* out, int64_t id, int64_t max, int64_t nanos) {
             return ST_OK;
         }
         int timeout = 0;
-        int st = net_fill(c, max, end, &timeout);
+        int st = net_fill(c, max, net_read_end(c, nanos, end), &timeout);
         if (st) return st;
         if (timeout) {
+            if (nanos < 0) return net_timeout(c);
             *out = rv_null();
             return ST_OK;
         }
@@ -11420,9 +11450,10 @@ static int net_read_line(rv* out, int64_t id, int64_t nanos) {
             return ST_OK;
         }
         int timeout = 0;
-        int st = net_fill(c, 65536, end, &timeout);
+        int st = net_fill(c, 65536, net_read_end(c, nanos, end), &timeout);
         if (st) return st;
         if (timeout) {
+            if (nanos < 0) return net_timeout(c);
             *out = rv_null();
             return ST_OK;
         }
@@ -11503,6 +11534,18 @@ static int native_net(rv* out, const char* name, rv* args) {
         *out = rt_str_c(text);
         return ST_OK;
     }
+    if (NN("setReadLimit")) {
+        RtNet* c = net_find(args[0].v.i);
+        if (!c) return rt_internal("Socket fehlt");
+        c->rlimit = args[1].v.i > 0 ? args[1].v.i : 0;
+        *out = rv_void();
+        return ST_OK;
+    }
+    if (NN("readLimit")) {
+        RtNet* c = net_find(args[0].v.i);
+        *out = rv_i64(c ? c->rlimit : 0);
+        return ST_OK;
+    }
     if (NN("read")) return net_read(out, args[0].v.i, args[1].v.i, args[2].v.i);
     if (NN("readLine")) return net_read_line(out, args[0].v.i, args[1].v.i);
     if (NN("readAll")) {
@@ -11510,8 +11553,9 @@ static int native_net(rv* out, const char* name, rv* args) {
         if (!c) return rt_internal("Socket fehlt");
         while (!c->eof) {
             int timeout = 0;
-            int st = net_fill(c, 65536, INT64_MAX, &timeout);
+            int st = net_fill(c, 65536, net_read_end(c, -1, INT64_MAX), &timeout);
             if (st) return st;
+            if (timeout) return net_timeout(c);
         }
         Buf b = { 0 };
         buf_str(&b, "");

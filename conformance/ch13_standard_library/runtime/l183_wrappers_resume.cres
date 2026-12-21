@@ -1,0 +1,158 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.145, R-13.138, R-13.140
+// Aussage: R-13.145/a, R-13.145/b, R-13.145/c, R-13.145/d
+// Erwartet: Ausgabe "666 Fälle, 291 mit Ausnahme, 0 Abweichungen\nIOException ab\ncdef"; Exit-Code 0
+// Ein Strom, der zwischendurch wirft und danach weiterliefert: Puffer und Text darüber setzen
+// fort, ohne ein Byte zu verlieren oder doppelt zu liefern, an jeder Stelle.
+using cres.io.ByteReader;
+using cres.io.ByteWriter;
+using cres.io.BufferedReader;
+using cres.io.BytesWriter;
+using cres.io.TextReader;
+using cres.core.IOException;
+
+// liefert data in Stücken von step Bytes; der Aufruf mit der Nummer failAt wirft einmal
+class Flaky {
+    import ByteReader;
+private:
+    byte[] data;
+    i64 pos;
+    i64 step;
+    i64 calls;
+    i64 failAt;
+public:
+    constructor(own byte[] data, i64 step, i64 failAt) {
+        this.data = data;
+        this.pos = 0;
+        this.step = step;
+        this.calls = 0;
+        this.failAt = failAt;
+    }
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        calls += 1;
+        if (calls == failAt) {
+            throw new IOException("flaky", "test");
+        }
+        i64 n = buf.length;
+        if (n > step) { n = step; }
+        if (n > data.length - pos) { n = data.length - pos; }
+        for (i64 i = 0; i < n; i++) {
+            buf[i] = data[pos + i];
+        }
+        pos += n;
+        return n;
+    }
+}
+
+class U {
+public:
+    static byte[] sample() {
+        return "eins\nzwei\r\ndrei und mehr\n\nletzte".bytes();
+    }
+
+    // alles über einen BufferedReader mit kleinem Puffer lesen; nach jeder Ausnahme weiter
+    static string buffered(i64 step, i64 failAt, i64 capacity, i64 piece) {
+        BufferedReader r = new BufferedReader(new Flaky(sample(), step, failAt), capacity);
+        byte[] out = [];
+        byte[] buf = "................".bytes();
+        i64 thrown = 0;
+        while (true) {
+            try {
+                i64 n = r.readInto(mut buf[0..piece]);
+                if (n == 0) {
+                    break;
+                }
+                out.addAll(buf[0..n]);
+            } catch (IOException e) {
+                thrown += 1;
+            }
+        }
+        return (string::fromUtf8(out[0..]) == string::fromUtf8(sample()[0..])).toString() + thrown.toString();
+    }
+
+    // alle Zeilen über TextReader::of; nach jeder Ausnahme weiter
+    static string lines(i64 step, i64 failAt) {
+        TextReader t = TextReader::of(new Flaky(sample(), step, failAt));
+        string all = "";
+        i64 thrown = 0;
+        while (true) {
+            try {
+                string? line = t.readLine();
+                if (line == null) {
+                    break;
+                }
+                all = all + line + "|";
+            } catch (IOException e) {
+                thrown += 1;
+            }
+        }
+        return (all == "eins|zwei|drei und mehr||letzte|").toString() + thrown.toString();
+    }
+
+    // readAll setzt ebenfalls fort
+    static string rest(i64 step, i64 failAt) {
+        TextReader t = TextReader::of(new Flaky(sample(), step, failAt));
+        i64 thrown = 0;
+        while (true) {
+            try {
+                string all = t.readAll();
+                return (all == string::fromUtf8(sample()[0..])).toString() + thrown.toString();
+            } catch (IOException e) {
+                thrown += 1;
+            }
+        }
+    }
+
+    // copyTo hat geschrieben, was es gelesen hat; ein zweiter Aufruf kopiert den Rest
+    static string copied(i64 step, i64 failAt) {
+        Flaky f = new Flaky(sample(), step, failAt);
+        BytesWriter w = new BytesWriter();
+        i64 thrown = 0;
+        while (true) {
+            try {
+                discard f.copyTo(mut w);
+                break;
+            } catch (IOException e) {
+                thrown += 1;
+            }
+        }
+        byte[] got = w.take();
+        return (string::fromUtf8(got[0..]) == string::fromUtf8(sample()[0..])).toString() + thrown.toString();
+    }
+}
+
+i32 main(string[] args) {
+    i64 bad = 0;
+    i64 cases = 0;
+    i64 thrown = 0;
+    for (i64 step = 1; step <= 7; step += 3) {
+        // Aufrufe ohne Ausnahme: failAt 0
+        for (i64 failAt = 0; failAt <= 36; failAt++) {
+            string[] results = [U::buffered(step, failAt, 4, 3), U::buffered(step, failAt, 4, 9), U::buffered(step, failAt, 64, 5), U::lines(step, failAt), U::rest(step, failAt), U::copied(step, failAt)];
+            for (string r : results) {
+                cases += 1;
+                if (!r.startsWith("true")) {
+                    bad += 1;
+                    print("verloren oder doppelt: step " + step.toString() + " failAt " + failAt.toString() + " " + r);
+                }
+                if (r.endsWith("1")) {
+                    thrown += 1;
+                }
+            }
+        }
+    }
+    print(cases.toString() + " Fälle, " + thrown.toString() + " mit Ausnahme, " + bad.toString() + " Abweichungen");
+
+    // readFully, readToEnd und skip liefern bei einer Ausnahme nichts: Was sie bis dahin
+    // gelesen haben, ist verbraucht (R-13.145)
+    Flaky f = new Flaky("abcdef".bytes(), 2, 2);
+    byte[] buf = "......".bytes();
+    try {
+        print(f.readFully(mut buf[0..]).toString());
+    } catch (IOException e) {
+        print("IOException " + string::fromUtf8(buf[0..2]));
+    }
+    byte[] tail = f.readToEnd();
+    print(string::fromUtf8(tail[0..]));
+    return 0;
+}

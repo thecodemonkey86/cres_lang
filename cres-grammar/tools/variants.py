@@ -223,7 +223,7 @@ def scan(text):
                 j += 1
             kind = "space"
         else:
-            j = i + 2 if text[i:i + 2] in ("?.", "::") else i + 1
+            j = i + 2 if text[i:i + 2] in ("?.", "::", "..") else i + 1
             kind = "op"
         yield kind, text[i:j]
         i = j

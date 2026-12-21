@@ -2,6 +2,7 @@
 package cres.io;
 
 using cres.time.SystemTime;
+using cres.encoding.Charset;
 
 export class File {
 public:
@@ -56,17 +57,43 @@ public:
 
 // Text aus einer Datei (File::openTextReader, R-13.31) oder aus einem beliebigen Strom
 // (TextReader::of, R-13.140). Zeilen trennt LF, ein CR davor entfällt; ungültiges UTF-8 wirft
-// eine FormatException.
+// eine FormatException. Mit einem Zeichensatz (R-13.146) trennt LF in dessen Einheit, und
+// ungültige Bytes werfen eine EncodingException.
 export class TextReader {
 private:
     own FileLines? file;
     own StreamLines? stream;
+    own CharsetLines? coded;
     constructor(own FileLines? file, own StreamLines? stream) {
         this.file = file;
         this.stream = stream;
+        this.coded = null;
+    }
+    static own TextReader overCoded(own CharsetLines lines) {
+        TextReader t = new TextReader(null, null);
+        t.coded = lines;
+        return t;
+    }
+    // ein eigener Member, damit readLine für die beiden Wege ohne Zeichensatz klein bleibt
+    // (drei geliehene Felder in einer Funktion kosten nativ 13 bis 17 % je Zeile)
+    nodiscard string? codedLine() mut {
+        ref mut CharsetLines? c = mut coded;
+        if (c != null) {
+            return c.readLine();
+        }
+        return null;
     }
 public:
     static own TextReader of(own ByteReader inner) { return new TextReader(null, new StreamLines(inner)); }
+    // R-13.146: Text im Zeichensatz charset; eine BOM am Anfang ist das Zeichen U+FEFF
+    static own TextReader of(own ByteReader inner, Charset charset) {
+        return overCoded(new CharsetLines(inner, charset, false));
+    }
+    // R-13.146: Eine BOM am Anfang bestimmt den Zeichensatz (UTF-8, UTF-16 LE oder BE) und
+    // entfällt; ohne BOM ist der Text UTF-8
+    static own TextReader detect(own ByteReader inner) {
+        return overCoded(new CharsetLines(inner, Charset::Utf8, true));
+    }
     // nur für die Standardbibliothek: FileLines ist außerhalb nicht sichtbar
     static own TextReader over(own FileLines file) { return new TextReader(file, null); }
     nodiscard string? readLine() mut {
@@ -76,11 +103,13 @@ public:
                 return f.readLine();
             }
         }
-        ref mut StreamLines? s = mut stream;
-        if (s != null) {
-            return s.readLine();
+        {
+            ref mut StreamLines? s = mut stream;
+            if (s != null) {
+                return s.readLine();
+            }
         }
-        return null;
+        return codedLine();
     }
     // Der Rest als Text
     nodiscard string readAll() mut {
@@ -90,9 +119,15 @@ public:
                 return f.readRest();
             }
         }
-        ref mut StreamLines? s = mut stream;
-        if (s != null) {
-            return s.readAll();
+        {
+            ref mut StreamLines? s = mut stream;
+            if (s != null) {
+                return s.readAll();
+            }
+        }
+        ref mut CharsetLines? c = mut coded;
+        if (c != null) {
+            return c.readAll();
         }
         return "";
     }

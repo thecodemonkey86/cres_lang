@@ -11,7 +11,8 @@
 #   check-tsan   tsan/crescc mit CRES_JOBS=8: diagnose, c --release, build
 #   check-tsan-lsp  check.py lsp mit tsan/crescc und CRES_JOBS=8; nur lokal, nicht in der CI
 #                (in WSL mit 24 Kernen über eine halbe Stunde)
-#   threads      Kapitel 16 und die Tests zu Prozessen, Netz und Strömen über TCP und TLS (M61) unter
+#   threads      Kapitel 16 und die Tests zu Prozessen, Netz, Strömen über TCP und TLS (M61) und zur
+#                Lesegrenze (M62) unter
 #                thread (mit build/crescc)
 #   tests-1      Konformitätstests der Kapitel 4 bis 11 unter address,undefined (mit Lecks)
 #   tests-2      ebenso die Kapitel 12 und 16
@@ -98,6 +99,7 @@ for cmd in "$@"; do
         cp "$root"/conformance/ch13_standard_library/runtime/l*_process*.cres \
            "$root"/conformance/ch13_standard_library/runtime/l*_net_*.cres \
            "$root"/conformance/ch13_standard_library/runtime/l*_stream_[tg]*.cres \
+           "$root"/conformance/ch13_standard_library/runtime/l*_read_timeout*.cres \
            "$t/conformance/ch13_standard_library/runtime/"
         # M60: auch die Tests aus Kapitel 15 mit Threads (Rückruf aus einem fremden Thread,
         # optionale Bibliothek, die mehrere Threads zugleich laden)

@@ -1,0 +1,139 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.142, R-13.76, R-13.74
+// Aussage: R-13.142/a, R-13.142/b, R-13.142/d, R-13.142/e, R-13.142/f, R-13.142/h
+// Erwartet: Ausgabe "none\nArgumentException The read timeout must be positive: PT0S\n250 ms\nTimeoutException true true\nNetException true\nTimeoutException line\npart\nrest\nnull\nnull\nfalse\nTimeoutException all\neins zwei\ntrue\nnone\n250 ms\nabcdefg 1\nerste\nTimeoutException text\nzweite\ndritte\nnull"; Exit-Code 0
+// Die Lesegrenze einer Verbindung (timeout): Sie läuft hier nur ab, wo die Gegenseite sicher
+// schweigt; wo Bytes erwartet werden, sind sie vor dem Lesen gesendet.
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.net.TcpReader;
+using cres.net.NetException;
+using cres.net.TimeoutException;
+using cres.io.BufferedReader;
+using cres.io.TextReader;
+using cres.core.ArgumentException;
+using cres.time.Duration;
+
+class U {
+public:
+    static string text(Slice<byte> b) { return string::fromUtf8(b); }
+    static string limit(Duration? d) { return d == null ? "none" : d.millis().toString() + " ms"; }
+}
+
+i32 main(string[] args) {
+    TcpListener l = TcpListener::bind("127.0.0.1", 0);
+    string target = "127.0.0.1:" + l.localAddress().port().toString();
+    TcpStream c = TcpStream::connect("127.0.0.1", l.localAddress().port());
+    TcpStream s = l.accept();
+    byte[] buf = "........".bytes();
+
+    // ohne Grenze geboren; eine Dauer von null oder darunter ist ein ungültiges Argument
+    print(U::limit(c.readTimeout()));
+    try {
+        c.setReadTimeout(Duration::ofMillis(0));
+        print("set");
+    } catch (ArgumentException e) {
+        print("ArgumentException " + e.message);
+    }
+    c.setReadTimeout(Duration::ofMillis(250));
+    print(U::limit(c.readTimeout()));
+
+    // die Gegenseite schweigt: readInto, read, readLine und readAll werfen
+    try {
+        i64 k = c.readInto(mut buf[0..]);
+        print("read " + k.toString());
+    } catch (TimeoutException e) {
+        print("TimeoutException " + (e.path == target).toString() + " " + (e.message == target + ": no data within the read timeout").toString());
+    }
+    try {
+        byte[] got = c.read(4);
+        print("read " + got.length.toString());
+    } catch (NetException e) {
+        // eine TimeoutException ist eine NetException
+        print("NetException " + (e.path == target).toString());
+    }
+
+    // eine unvollständige Zeile bleibt im Leser; das nächste Lesen setzt fort
+    s.writeBytes("par".bytes()[0..]);
+    try {
+        string? line = c.readLine();
+        print("line " + (line ?? "null"));
+    } catch (TimeoutException e) {
+        print("TimeoutException line");
+    }
+    s.writeBytes("t\nrest".bytes()[0..]);
+    print(c.readLine() ?? "null");
+
+    // readWithin und readLineWithin behalten ihre eigene Zeit und liefern null
+    byte[]? four = c.readWithin(4, Duration::ofMillis(250));
+    print(four == null ? "null" : U::text(four[0..]));
+    byte[]? none = c.readWithin(4, Duration::ofMillis(20));
+    print(none == null ? "null" : "bytes");
+    string? noLine = c.readLineWithin(Duration::ofMillis(20));
+    print(noLine == null ? "null" : "line");
+    print(c.atEnd().toString());
+
+    // readAll: was bis zum Ablauf ankam, bleibt und kommt beim nächsten Mal mit
+    s.writeBytes("eins ".bytes()[0..]);
+    try {
+        print("all " + c.readAll());
+    } catch (TimeoutException e) {
+        print("TimeoutException all");
+    }
+    s.writeBytes("zwei".bytes()[0..]);
+    s.shutdownWrite();
+    print(c.readAll());
+    print(c.atEnd().toString());
+
+    // null hebt die Grenze auf
+    c.setReadTimeout(null);
+    print(U::limit(c.readTimeout()));
+
+    // die Grenze gehört zum Leseende: takeReader nimmt sie mit; Puffer und Text darüber setzen
+    // nach einer TimeoutException fort, ohne ein Byte zu verlieren
+    TcpStream c2 = TcpStream::connect("127.0.0.1", l.localAddress().port());
+    TcpStream s2 = l.accept();
+    c2.setReadTimeout(Duration::ofMillis(250));
+    TcpReader? r = c2.takeReader();
+    if (r != null) {
+        print(U::limit(r.readTimeout()));
+        BufferedReader b = new BufferedReader(r, 4);
+        s2.writeBytes("abcdef".bytes()[0..]);
+        byte[] six = "......".bytes();
+        i64 n = 0;
+        i64 timeouts = 0;
+        // sechs Bytes sind da, das siebte kommt erst nach einer abgelaufenen Grenze
+        byte[] seven = ".......".bytes();
+        while (n < 7) {
+            try {
+                i64 k = b.readInto(mut seven[n..]);
+                n += k;
+            } catch (TimeoutException e) {
+                timeouts += 1;
+                s2.writeBytes("g".bytes()[0..]);
+            }
+        }
+        print(U::text(seven[0..]) + " " + timeouts.toString());
+    }
+
+    TcpStream c3 = TcpStream::connect("127.0.0.1", l.localAddress().port());
+    TcpStream s3 = l.accept();
+    c3.setReadTimeout(Duration::ofMillis(250));
+    TcpReader? r3 = c3.takeReader();
+    if (r3 != null) {
+        TextReader t = TextReader::of(r3);
+        s3.writeBytes("erste\nzwei".bytes()[0..]);
+        print(t.readLine() ?? "null");
+        try {
+            print("line " + (t.readLine() ?? "null"));
+        } catch (TimeoutException e) {
+            print("TimeoutException text");
+        }
+        s3.writeBytes("te\ndritte".bytes()[0..]);
+        print(t.readLine() ?? "null");
+        s3.shutdownWrite();
+        print(t.readLine() ?? "null");
+        print(t.readLine() ?? "null");
+    }
+    return 0;
+}

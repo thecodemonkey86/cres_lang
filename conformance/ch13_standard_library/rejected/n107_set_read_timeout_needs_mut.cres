@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.10, R-13.142
+// Aussage: R-13.142/i
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (setReadTimeout verändert das Leseende der Verbindung).
+using cres.net.TcpReader;
+using cres.time.Duration;
+
+class Use {
+public:
+    static void limit(TcpReader r) {
+        r.setReadTimeout(Duration::ofSeconds(1)); // FEHLER
+    }
+}

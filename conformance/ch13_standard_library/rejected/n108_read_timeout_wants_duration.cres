@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.22, R-13.142
+// Aussage: R-13.142/i
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Lesegrenze ist eine Duration oder null, keine Zahl).
+using cres.net.TcpReader;
+
+class Use {
+public:
+    static void limit(mut TcpReader r) {
+        r.setReadTimeout(250); // FEHLER
+    }
+}

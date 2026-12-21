@@ -4916,28 +4916,39 @@ impl Interp {
             "first" => Ok(o.slots.borrow().first().map(Value::view).unwrap_or(Value::Null)),
             "last" => Ok(o.slots.borrow().last().map(Value::view).unwrap_or(Value::Null)),
             "contains" | "indexOf" => {
-                let elems: Vec<Value> = o.slots.borrow().iter().map(Value::view).collect();
-                let mut from = 0;
+                // je Element neu leihen statt den Vektor zu kopieren: die Suche ab einer Stelle
+                // (Zeilensuche in einem Puffer) kostet sonst je Aufruf die ganze Länge
+                let mut i = 0;
                 if name == "indexOf" && args.len() > 1 {
                     let a = args[1].as_i128().unwrap_or(0);
-                    if a < 0 || a > elems.len() as i128 {
-                        return Err(self.fatal("IndexError", format!("Index {a} is outside 0..{}", elems.len())));
+                    if a < 0 || a > len as i128 {
+                        return Err(self.fatal("IndexError", format!("Index {a} is outside 0..{len}")));
                     }
-                    from = a as usize;
+                    i = a as usize;
                 }
-                for (i, x) in elems.iter().enumerate().skip(from) {
-                    if self.equal(x, &args[0])? {
+                loop {
+                    let x = match o.slots.borrow().get(i) {
+                        Some(v) => v.view(),
+                        None => break,
+                    };
+                    if self.equal(&x, &args[0])? {
                         return Ok(if name == "contains" { Value::Bool(true) } else { Value::I64(i as i64) });
                     }
+                    i += 1;
                 }
                 Ok(if name == "contains" { Value::Bool(false) } else { Value::Null })
             }
             // M36 (R-13.99, R-13.100)
             "isEmpty" => Ok(Value::Bool(len == 0)),
             "lastIndexOf" => {
-                let elems: Vec<Value> = o.slots.borrow().iter().map(Value::view).collect();
-                for (i, x) in elems.iter().enumerate().rev() {
-                    if self.equal(x, &args[0])? {
+                let mut i = o.slots.borrow().len();
+                while i > 0 {
+                    i -= 1;
+                    let x = match o.slots.borrow().get(i) {
+                        Some(v) => v.view(),
+                        None => continue,
+                    };
+                    if self.equal(&x, &args[0])? {
                         return Ok(Value::I64(i as i64));
                     }
                 }

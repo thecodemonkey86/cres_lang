@@ -339,6 +339,45 @@ Only the parts of R-8.23 about places; the sources of the loop and decomposition
 
 Decision: §24f (F-13, 17.12.2026).
 
+### R-13.142 Read limit of a connection
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.142/a | A connection starts without a read limit: `readTimeout()` is `null`, and every read waits without end. `setReadTimeout(null)` restores that. | runtime |
+| R-13.142/b | With a read limit, every read without a time of its own (`readInto` and the helpers of the mixin, `read`, `readLine`, `readAll`) throws a `TimeoutException` with the target of the connection as `path` if it waits longer than the limit for bytes of the peer; it is a `NetException`. | runtime |
+| R-13.142/c | The limit applies per wait, not to the whole call. | runtime |
+| R-13.142/d | After the exception no byte is lost: an incomplete line stays in the reader, and what `readAll` has read comes along with the next read. | runtime |
+| R-13.142/e | `readWithin` and `readLineWithin` keep their own time and return `null`. | runtime |
+| R-13.142/f | The limit belongs to the reading end: `takeReader()` takes it along. | runtime |
+| R-13.142/g | Over TLS the session continues, also when the limit expires in the middle of a record. | runtime |
+| R-13.142/h | A duration of zero or below throws an `ArgumentException`. | runtime |
+| R-13.142/i | `setReadTimeout` requires `mut`, and its argument is a `Duration` or `null`. | rejected |
+
+Decision: §24j (F-20, 21.12.2026).
+
+### R-13.145 Wrappers and exceptions
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.145/a | If `readInto` of the inner stream throws, a `BufferedReader` is afterwards in the state before the call; further reading delivers every byte exactly once. | runtime |
+| R-13.145/b | The same holds for a `TextReader` over a stream, with and without a character set and with `detect`, for `readLine` and `readAll`. | runtime |
+| R-13.145/c | `copyTo` has written what it has read; a second call copies the rest. | runtime |
+| R-13.145/d | With `readFully` the bytes read are in `buf`, their number is lost; what `readToEnd` and `skip` have read is consumed. | runtime |
+
+Decision: §24j (V-13.94, 21.12.2026).
+
+### R-13.146 Text in a character set
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-13.146/a | Lines are separated by LF in the unit of the character set; in UTF-16 a byte 0x0A at the wrong place of a unit does not separate. | runtime |
+| R-13.146/b | Invalid bytes throw an `EncodingException` with the place from the start of the stream; the line is consumed, the next one comes. | runtime |
+| R-13.146/c | `of` with a character set does not treat a BOM; `detect` reads it, determines the character set from it and drops it, without a BOM it reads UTF-8. | runtime |
+| R-13.146/d | `TextReader::of(inner)` and `File::openTextReader` stay with UTF-8 and the `FormatException`. | runtime |
+| R-13.146/e | The character set is a `Charset`, not a text. | rejected |
+
+Decision: §24j (F-21, 21.12.2026).
+
 ### R-16.7 Transferable types (part on mixin types)
 
 | Statement | Content | Obligations |

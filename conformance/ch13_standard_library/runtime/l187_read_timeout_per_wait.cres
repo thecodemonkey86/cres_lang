@@ -1,0 +1,87 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.142, R-13.129
+// Aussage: R-13.142/c
+// Erwartet: Ausgabe "readFully 72 true true\n8\nreadAll 64 true\n8\ncopyTo 64 64 true\n8"; Exit-Code 0
+// Die Lesegrenze gilt je Warten, nicht für den ganzen Aufruf: Die Gegenseite sendet acht Stücke
+// im Abstand von 250 ms, zusammen dauert das länger als die Grenze von 1500 ms, und doch läuft
+// sie nicht ab. Die Abstände sind so gewählt, dass auch ein belasteter Rechner sie hält.
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.net.TimeoutException;
+using cres.io.BufferedReader;
+using cres.io.BytesWriter;
+using cres.time.Duration;
+using cres.time.Instant;
+using cres.sync.Thread;
+using cres.sync.Task;
+
+class Peer {
+public:
+    // acht Stücke, vor jedem außer dem ersten eine Pause; danach endet das Schreiben
+    static i64 send(own TcpStream s, string piece) {
+        for (i32 i = 0; i < 8; i++) {
+            if (i > 0) {
+                Thread::sleep(250);
+            }
+            s.writeBytes((piece + i.toString() + "\n").bytes()[0..]);
+        }
+        s.shutdownWrite();
+        return 8;
+    }
+    static own TcpStream connect(TcpListener l) {
+        TcpStream c = TcpStream::connect("127.0.0.1", l.localAddress().port());
+        c.setReadTimeout(Duration::ofMillis(1500));
+        return c;
+    }
+}
+
+i32 main(string[] args) {
+    TcpListener l = TcpListener::bind("127.0.0.1", 0);
+    Duration limit = Duration::ofMillis(1500);
+    // readFully über alle Stücke
+    {
+        TcpStream c = Peer::connect(l);
+        Task<i64> t = Thread::spawnWith(l.accept(), own (own TcpStream s) => Peer::send(s, "stück "));
+        Instant start = Instant::now();
+        // acht Zeilen zu neun Bytes ("stück" hat sechs)
+        byte[] buf = [];
+        for (i32 i = 0; i < 72; i++) {
+            buf.push("x".byteAt(0));
+        }
+        try {
+            i64 n = c.readFully(mut buf[0..]);
+            print("readFully " + n.toString() + " " + (Instant::now().since(start) > limit).toString() + " " + (c.readByte() == null).toString());
+        } catch (TimeoutException e) {
+            print("readFully TimeoutException");
+        }
+        print(t.join().toString());
+    }
+    // readAll und copyTo durch einen Puffer
+    {
+        TcpStream c = Peer::connect(l);
+        Task<i64> t = Thread::spawnWith(l.accept(), own (own TcpStream s) => Peer::send(s, "zeile "));
+        Instant start = Instant::now();
+        try {
+            string all = c.readAll();
+            print("readAll " + all.length.toString() + " " + (Instant::now().since(start) > limit).toString());
+        } catch (TimeoutException e) {
+            print("readAll TimeoutException");
+        }
+        print(t.join().toString());
+    }
+    {
+        TcpStream c = Peer::connect(l);
+        Task<i64> t = Thread::spawnWith(l.accept(), own (own TcpStream s) => Peer::send(s, "kopie "));
+        Instant start = Instant::now();
+        BufferedReader r = new BufferedReader(c, 5);
+        BytesWriter w = new BytesWriter();
+        try {
+            i64 n = r.copyTo(mut w);
+            print("copyTo " + n.toString() + " " + w.size().toString() + " " + (Instant::now().since(start) > limit).toString());
+        } catch (TimeoutException e) {
+            print("copyTo TimeoutException");
+        }
+        print(t.join().toString());
+    }
+    return 0;
+}

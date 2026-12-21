@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.22, R-13.142
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Lesegrenze gibt es an Verbindungen, nicht am Mixin).
+using cres.io.ByteReader;
+
+class Use {
+public:
+    static void limit(mut ByteReader r) {
+        r.setReadTimeout(null); // FEHLER
+    }
+}

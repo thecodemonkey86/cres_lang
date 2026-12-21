@@ -6,9 +6,14 @@ package compiler.http;
 
 using cres.core.Exception;
 using cres.core.ArgumentException;
+using cres.core.FormatException;
 using cres.time.Duration;
+using cres.io.ByteReader;
+using cres.io.BytesReader;
 using cres.net.NetException;
+using cres.net.TimeoutException;
 using cres.net.TcpStream;
+using cres.net.TcpReader;
 using cres.net.TcpListener;
 using cres.net.SocketAddress;
 using cres.tls.Tls;
@@ -17,6 +22,13 @@ using cres.tls.TlsListener;
 
 // Fehler im Protokoll (R-13.92): path ist die Adresse der Anfrage
 export class HttpException : NetException {
+public:
+    constructor(string message, string path) : base(message, path) { }
+}
+
+// Die Zeitgrenze ist beim Lesen abgelaufen (H-7). Das nächste Lesen aus einer ResponseStream
+// setzt fort (H-12).
+export class HttpTimeoutException : HttpException {
 public:
     constructor(string message, string path) : base(message, path) { }
 }
@@ -276,7 +288,10 @@ public:
     string reason;
     Headers headers;
     byte[] body;
-
+private:
+    // H-11: der Körper als Strom; dann zählt body nicht
+    own ByteReader? source;
+public:
     constructor(i32 status) {
         if (status < 100 || status > 999) {
             throw new ArgumentException("HTTP status out of range: " + status.toString());
@@ -285,6 +300,7 @@ public:
         this.reason = HttpText::reason(status);
         this.headers = new Headers();
         this.body = [];
+        this.source = null;
     }
 
     // Antwort mit Text in UTF-8
@@ -303,7 +319,73 @@ public:
         return r;
     }
 
+    // Antwort, deren Körper der Server aus einem Strom sendet (H-11)
+    static own Response stream(i32 status, own ByteReader body, string contentType) {
+        Response r = new Response(status);
+        r.source = body;
+        r.headers.add("Content-Type", contentType);
+        return r;
+    }
+
+    // Der Strom aus Response::stream oder null; danach hat die Antwort keinen mehr
+    own ByteReader? takeStream() mut {
+        own ByteReader? none = null;
+        return replace(mut source, none);
+    }
+
     nodiscard string bodyText() { return string::fromUtf8(body); }
+}
+
+// Antwort, deren Körper ein Strom ist (H-9): readInto liefert die Bytes des Körpers ohne den
+// Rahmen (Content-Length, chunked oder bis zum Ende der Verbindung) und 0 an seinem Ende.
+// Die Verbindung bleibt offen, solange es die ResponseStream gibt.
+export class ResponseStream {
+    import ByteReader;
+public:
+    i32 status;
+    string reason;
+    Headers headers;
+private:
+    own HttpBody body;
+    own TcpStream conn;
+    constructor(i32 status, string reason, own Headers headers, own HttpBody body, own TcpStream conn) {
+        this.status = status;
+        this.reason = reason;
+        this.headers = headers;
+        this.body = body;
+        this.conn = conn;
+    }
+public:
+    // Liest Statuszeile und Kopfzeilen der Antwort auf eine Anfrage mit der Methode method,
+    // die auf conn schon gesendet ist, und übergeht Zwischenantworten; der Körper bleibt in
+    // der Verbindung. timeout wird die Lesegrenze der Verbindung (R-13.142), target steht als
+    // path in den Fehlern.
+    static own ResponseStream receive(own TcpStream conn, Duration timeout, string target, string method) {
+        HttpIn input = HttpWire::reading(mut conn, timeout, target);
+        while (true) {
+            string status = input.need();
+            if (!status.startsWith("HTTP/1.") || status.length < 12 || status[8] != ' ') {
+                throw new HttpException("malformed status line", target);
+            }
+            i64 code = HttpNum::decimal(status.substring(9, 12), 3);
+            if (code < 100 || (status.length > 12 && status[12] != ' ')) {
+                throw new HttpException("malformed status line", target);
+            }
+            Headers h = new Headers();
+            HttpWire::readHeaders(mut input, mut h);
+            if (code >= 100 && code < 200) {
+                continue;
+            }
+            string reason = status.length > 13 ? status.substring(13, status.length) : "";
+            if (method != "HEAD" && code != 204 && code != 304) {
+                HttpBody body = HttpBody::of(input, h, true, -1);
+                return new ResponseStream(cast<i32>(code), reason, h, body, conn);
+            }
+            return new ResponseStream(cast<i32>(code), reason, h, HttpBody::none(input), conn);
+        }
+    }
+
+    nodiscard i64 readInto(mut Slice<byte> buf) mut { return body.readInto(mut buf); }
 }
 
 // Client (R-13.90)
@@ -331,6 +413,28 @@ public:
     }
 
     own Response send(Request request) {
+        return HttpWire::collect(follow(request, true));
+    }
+
+    // H-9: wie send, aber der Körper der Antwort bleibt in der Verbindung und kommt als Strom
+    own ResponseStream open(Request request) {
+        return follow(request, false);
+    }
+
+    // H-10: Der Körper der Anfrage kommt aus body und geht in Stücken hinaus (chunked);
+    // request.body zählt nicht. Weiterleitungen folgt sendFrom nicht.
+    own Response sendFrom(Request request, mut ByteReader body) {
+        if (!HttpText::isToken(request.method)) {
+            throw new ArgumentException("Invalid HTTP method: " + request.method);
+        }
+        Url url = Url::parse(request.url.toString());
+        return HttpWire::collect(HttpWire::exchangeFrom(request.method, url, request.headers, mut body, tls, limit));
+    }
+
+private:
+    // Anfrage senden und Weiterleitungen folgen; whole liest dabei den Körper jeder
+    // übergangenen Antwort wie send
+    own ResponseStream follow(Request request, bool whole) {
         if (!HttpText::isToken(request.method)) {
             throw new ArgumentException("Invalid HTTP method: " + request.method);
         }
@@ -341,7 +445,7 @@ public:
         byte[] none = [];
         i32 hops = 0;
         while (true) {
-            Response? got = null;
+            ResponseStream? got = null;
             if (keepBody) {
                 got = HttpWire::exchange(method, url, request.headers, request.body, sameOrigin, tls, limit);
             } else {
@@ -353,6 +457,9 @@ public:
             string? location = got.headers.get("Location");
             if (!redirect || location == null) {
                 return got;
+            }
+            if (whole) {
+                byte[] skipped = got.readToEnd();
             }
             if (hops >= MAX_REDIRECTS) {
                 throw new HttpException("too many redirects", request.url.toString());
@@ -523,6 +630,26 @@ public:
         i64 n = timeout.nanos();
         return n < 0 ? 0 : n;
     }
+
+    // Lesegrenze einer Verbindung (R-13.142): mindestens eine Nanosekunde
+    static own Duration limit(Duration timeout) {
+        i64 n = timeout.nanos();
+        return Duration::ofNanos(n < 1 ? 1 : n);
+    }
+
+    // Zahl ab 0 in Hex ohne führende Nullen
+    static string hex(i64 value) {
+        string digits = "0123456789abcdef";
+        string out = "";
+        i64 v = value;
+        while (true) {
+            out = digits.substring(v % 16, v % 16 + 1) + out;
+            v = v / 16;
+            if (v == 0) {
+                return out;
+            }
+        }
+    }
 }
 
 // Texthilfen
@@ -640,6 +767,298 @@ public:
         string[] codings = te.split(",");
         return codings[codings.length - 1].trim().toLower() == "chunked";
     }
+
+    // UTF-8 als Text; jedes Byte einer ungültigen Folge wird U+FFFD, wie in den Zeilen von
+    // cres.net (R-13.76)
+    static string lossy(Slice<byte> data) {
+        try {
+            return string::fromUtf8(data);
+        } catch (FormatException e) {
+        }
+        string out = "";
+        i64 i = 0;
+        while (i < data.length) {
+            i64 lead = cast<i64>(cast<ui8>(data[i]));
+            i64 k = 1;
+            if (lead >= 0xC0 && lead < 0xE0) { k = 2; }
+            if (lead >= 0xE0 && lead < 0xF0) { k = 3; }
+            if (lead >= 0xF0 && lead < 0xF8) { k = 4; }
+            bool ok = (lead < 0x80 || k > 1) && i + k <= data.length;
+            if (ok) {
+                try {
+                    out = out + string::fromUtf8(data[i..i + k]);
+                } catch (FormatException e) {
+                    ok = false;
+                }
+            }
+            if (ok) {
+                i = i + k;
+            } else {
+                out = out + "\uFFFD";
+                i = i + 1;
+            }
+        }
+        return out;
+    }
+}
+
+// Die lesende Seite einer Verbindung: ein Puffer über einem ByteReader, aus dem die Zeilen des
+// Kopfes und die Bytes des Körpers kommen. Wirft der Strom, bleibt der Puffer, wie er war: Das
+// nächste Lesen setzt fort (R-13.145).
+class HttpIn {
+private:
+    own ByteReader inner;
+    // gültig ist buf[pos..]
+    byte[] buf;
+    i64 pos;
+    // so viele Bytes ab pos enthalten kein LF
+    i64 scanned;
+    bool ended;
+    byte lf;
+    byte cr;
+public:
+    // Adresse der Anfrage für Fehler
+    string target;
+
+    constructor(own ByteReader inner, string target) {
+        this.inner = inner;
+        this.buf = [];
+        this.pos = 0;
+        this.scanned = 0;
+        this.ended = false;
+        this.lf = "\n".byteAt(0);
+        this.cr = "\r".byteAt(0);
+        this.target = target;
+    }
+
+private:
+    // ein weiteres Stück in den Puffer; false am Ende der Verbindung
+    bool fill() mut {
+        if (ended) { return false; }
+        byte[] chunk = [];
+        try {
+            chunk = inner.readBytes(HttpWire::CHUNK);
+        } catch (TimeoutException e) {
+            throw new HttpTimeoutException("connection closed or timed out", target);
+        }
+        if (chunk.length == 0) {
+            ended = true;
+            return false;
+        }
+        if (pos == buf.length) {
+            buf = chunk;
+        } else {
+            byte[] joined = [];
+            joined.addAll(buf[pos..]);
+            joined.addAll(chunk[0..]);
+            buf = joined;
+        }
+        pos = 0;
+        return true;
+    }
+
+public:
+    // Die nächste Zeile ohne LF und ein CR davor (R-13.76); null am Ende der Verbindung
+    string? line() mut {
+        while (true) {
+            i64 from = pos + scanned;
+            if (from < buf.length) {
+                i64? k = buf.indexOf(lf, from);
+                if (k != null) {
+                    i64 end = k;
+                    if (end > pos && buf[end - 1] == cr) { end = end - 1; }
+                    i64 start = pos;
+                    pos = k + 1;
+                    scanned = 0;
+                    return HttpText::lossy(buf[start..end]);
+                }
+            }
+            scanned = buf.length - pos;
+            if (!fill()) {
+                if (pos == buf.length) { return null; }
+                i64 start = pos;
+                pos = buf.length;
+                scanned = 0;
+                return HttpText::lossy(buf[start..]);
+            }
+        }
+    }
+
+    // Die nächste Zeile; ohne sie eine HttpException
+    string need() mut {
+        string? l = line();
+        if (l == null) {
+            throw new HttpException("connection closed or timed out", target);
+        }
+        return l;
+    }
+
+    // Bytes eines Körpers an den Anfang von out: erst, was im Puffer liegt, dann unmittelbar
+    // aus der Verbindung. 0 am Ende der Verbindung.
+    i64 read(mut Slice<byte> out) mut {
+        if (out.length == 0) { return 0; }
+        if (pos < buf.length) {
+            i64 n = buf.length - pos;
+            if (n > out.length) { n = out.length; }
+            byte[] part = [];
+            part.addAll(buf[pos..pos + n]);
+            BytesReader held = new BytesReader(part);
+            i64 m = held.readInto(mut out[0..n]);
+            pos = pos + m;
+            scanned = 0;
+            return m;
+        }
+        if (ended) { return 0; }
+        i64 n = 0;
+        try {
+            n = inner.readInto(mut out);
+        } catch (TimeoutException e) {
+            throw new HttpTimeoutException("timed out reading the body", target);
+        }
+        if (n == 0) { ended = true; }
+        return n;
+    }
+}
+
+// Der Körper einer Nachricht als Strom, in einer der drei Formen: feste Länge, chunked oder bis
+// zum Ende der Verbindung. Hält die Obergrenze (H-6). Nach einer HttpTimeoutException setzt das
+// nächste Lesen fort (H-12).
+class HttpBody {
+    import ByteReader;
+private:
+    own HttpIn input;
+    // 0 kein Körper, 1 feste Länge, 2 chunked, 3 bis zum Ende
+    i64 mode;
+    // Bytes bis zum Ende des Körpers (1) oder des Stücks (2)
+    i64 left;
+    // chunked: 0 Größe lesen, 1 Daten, 2 Zeilenende nach den Daten, 3 Anhang, 4 fertig
+    i64 state;
+    i64 limit;
+    i64 total;
+    i64 trailers;
+
+    constructor(own HttpIn input, i64 mode, i64 left, i64 limit) {
+        this.input = input;
+        this.mode = mode;
+        this.left = left;
+        this.state = 0;
+        this.limit = limit;
+        this.total = 0;
+        this.trailers = 0;
+    }
+
+    // die Zeile mit der Größe des nächsten Stücks
+    i64 chunkSize() mut {
+        string sizeLine = input.need();
+        i64? semi = sizeLine.indexOf(";");
+        string hex = (semi == null ? sizeLine : sizeLine.substring(0, semi)).trim();
+        if (hex.length == 0 || hex.length > 15) {
+            throw new HttpException("malformed chunk size", input.target);
+        }
+        i64 size = 0;
+        for (char c : hex) {
+            i64 d = HttpNum::hexDigit(c);
+            if (d < 0) {
+                throw new HttpException("malformed chunk size", input.target);
+            }
+            size = size * 16 + d;
+        }
+        return size;
+    }
+
+    i64 readChunked(mut Slice<byte> out) mut {
+        while (true) {
+            if (state == 0) {
+                i64 size = chunkSize();
+                if (size == 0) {
+                    state = 3;
+                } else {
+                    if (limit >= 0 && total + size > limit) {
+                        throw new HttpException("body too large", input.target);
+                    }
+                    left = size;
+                    state = 1;
+                }
+            } else if (state == 1) {
+                i64 want = left < out.length ? left : out.length;
+                i64 n = input.read(mut out[0..want]);
+                if (n == 0) {
+                    throw new HttpException("connection closed in the body", input.target);
+                }
+                left = left - n;
+                total = total + n;
+                if (left == 0) { state = 2; }
+                return n;
+            } else if (state == 2) {
+                if (input.need().length != 0) {
+                    throw new HttpException("malformed chunk end", input.target);
+                }
+                state = 0;
+            } else if (state == 3) {
+                // der Anhang: Kopfzeilen bis zur Leerzeile, geprüft und verworfen
+                string l = input.need();
+                if (l.length == 0) {
+                    state = 4;
+                    return 0;
+                }
+                trailers = trailers + 1;
+                if (trailers > HttpWire::MAX_HEADERS) {
+                    throw new HttpException("too many header lines", input.target);
+                }
+                Headers unused = new Headers();
+                HttpWire::headerLine(l, mut unused, input.target);
+            } else {
+                return 0;
+            }
+        }
+    }
+
+public:
+    // Körper nach den Kopfzeilen h; untilEnd liest ohne Länge bis zum Ende der Verbindung,
+    // limit ist die Obergrenze oder -1
+    static own HttpBody of(own HttpIn input, Headers h, bool untilEnd, i64 limit) {
+        if (HttpText::chunked(h)) {
+            return new HttpBody(input, 2, 0, limit);
+        }
+        if (h.has("Transfer-Encoding")) {
+            throw new HttpException("unsupported transfer encoding", input.target);
+        }
+        i64 n = HttpText::contentLength(h);
+        if (n == -2) {
+            throw new HttpException("invalid Content-Length", input.target);
+        }
+        if (n >= 0) {
+            if (limit >= 0 && n > limit) {
+                throw new HttpException("body too large", input.target);
+            }
+            return new HttpBody(input, 1, n, limit);
+        }
+        return new HttpBody(input, untilEnd ? 3 : 0, 0, limit);
+    }
+
+    // eine Nachricht ohne Körper (HEAD, 204, 304)
+    static own HttpBody none(own HttpIn input) { return new HttpBody(input, 0, 0, -1); }
+
+    nodiscard i64 readInto(mut Slice<byte> out) mut {
+        if (out.length == 0 || mode == 0) { return 0; }
+        if (mode == 2) { return readChunked(mut out); }
+        if (mode == 1) {
+            if (left == 0) { return 0; }
+            i64 want = left < out.length ? left : out.length;
+            i64 n = input.read(mut out[0..want]);
+            if (n == 0) {
+                throw new HttpException("connection closed in the body", input.target);
+            }
+            left = left - n;
+            return n;
+        }
+        i64 n = input.read(mut out);
+        total = total + n;
+        if (limit >= 0 && total > limit) {
+            throw new HttpException("body too large", input.target);
+        }
+        return n;
+    }
 }
 
 // Lesen und Schreiben auf der Leitung
@@ -648,123 +1067,40 @@ public:
     static const i64 MAX_HEADERS = 100;
     static const i64 CHUNK = 65536;
 
-    static string line(TcpStream s, Duration timeout, string target) {
-        string? l = s.readLineWithin(timeout);
-        if (l == null) {
-            throw new HttpException("connection closed or timed out", target);
+    // eine Kopfzeile prüfen und an h anhängen
+    static void headerLine(string l, mut Headers h, string target) {
+        i64? colon = l.indexOf(":");
+        if (colon == null || colon == 0) {
+            throw new HttpException("malformed header line", target);
         }
-        return l;
+        string name = l.substring(0, colon);
+        string value = l.substring(colon + 1, l.length);
+        if (!HttpText::isToken(name)) {
+            throw new HttpException("malformed header name", target);
+        }
+        h.add(name, value);
     }
 
-    static void readHeaders(TcpStream s, mut Headers h, Duration timeout, string target) {
+    static void readHeaders(mut HttpIn input, mut Headers h) {
         i64 n = 0;
         while (true) {
-            string l = line(s, timeout, target);
+            string l = input.need();
             if (l.length == 0) { return; }
             n = n + 1;
             if (n > MAX_HEADERS) {
-                throw new HttpException("too many header lines", target);
+                throw new HttpException("too many header lines", input.target);
             }
-            i64? colon = l.indexOf(":");
-            if (colon == null || colon == 0) {
-                throw new HttpException("malformed header line", target);
-            }
-            string name = l.substring(0, colon);
-            string value = l.substring(colon + 1, l.length);
-            if (!HttpText::isToken(name)) {
-                throw new HttpException("malformed header name", target);
-            }
-            h.add(name, value);
+            headerLine(l, mut h, input.target);
         }
     }
 
-    // genau n Bytes anhängen
-    static void readExact(TcpStream s, mut byte[] into, i64 n, Duration timeout, string target) {
-        i64 left = n;
-        while (left > 0) {
-            i64 want = left < CHUNK ? left : CHUNK;
-            byte[]? got = s.readWithin(want, timeout);
-            if (got == null) {
-                throw new HttpException("timed out reading the body", target);
-            }
-            if (got.length == 0) {
-                throw new HttpException("connection closed in the body", target);
-            }
-            for (byte b : got) { into.push(b); }
-            left = left - got.length;
-        }
-    }
-
-    static void readToEnd(TcpStream s, mut byte[] into, i64 limit, Duration timeout, string target) {
-        while (true) {
-            byte[]? got = s.readWithin(CHUNK, timeout);
-            if (got == null) {
-                throw new HttpException("timed out reading the body", target);
-            }
-            if (got.length == 0) { return; }
-            for (byte b : got) { into.push(b); }
-            if (limit >= 0 && into.length > limit) {
-                throw new HttpException("body too large", target);
-            }
-        }
-    }
-
-    static void readChunked(TcpStream s, mut byte[] into, i64 limit, Duration timeout, string target) {
-        while (true) {
-            string sizeLine = line(s, timeout, target);
-            i64? semi = sizeLine.indexOf(";");
-            string hex = (semi == null ? sizeLine : sizeLine.substring(0, semi)).trim();
-            if (hex.length == 0 || hex.length > 15) {
-                throw new HttpException("malformed chunk size", target);
-            }
-            i64 size = 0;
-            for (char c : hex) {
-                i64 d = HttpNum::hexDigit(c);
-                if (d < 0) {
-                    throw new HttpException("malformed chunk size", target);
-                }
-                size = size * 16 + d;
-            }
-            if (size == 0) {
-                Headers trailers = new Headers();
-                readHeaders(s, mut trailers, timeout, target);
-                return;
-            }
-            if (limit >= 0 && into.length + size > limit) {
-                throw new HttpException("body too large", target);
-            }
-            readExact(s, mut into, size, timeout, target);
-            if (line(s, timeout, target).length != 0) {
-                throw new HttpException("malformed chunk end", target);
-            }
-        }
-    }
-
-    // Rumpf nach den Kopfzeilen; untilEnd liest ohne Länge bis zum Ende der Verbindung
-    static own byte[] readBody(TcpStream s, Headers h, bool untilEnd, i64 limit, Duration timeout, string target) {
-        byte[] body = [];
-        if (HttpText::chunked(h)) {
-            readChunked(s, mut body, limit, timeout, target);
-            return body;
-        }
-        if (h.has("Transfer-Encoding")) {
-            throw new HttpException("unsupported transfer encoding", target);
-        }
-        i64 n = HttpText::contentLength(h);
-        if (n == -2) {
-            throw new HttpException("invalid Content-Length", target);
-        }
-        if (n >= 0) {
-            if (limit >= 0 && n > limit) {
-                throw new HttpException("body too large", target);
-            }
-            readExact(s, mut body, n, timeout, target);
-            return body;
-        }
-        if (untilEnd) {
-            readToEnd(s, mut body, limit, timeout, target);
-        }
-        return body;
+    // Die lesende Seite der Verbindung s: Die Zeitgrenze wird ihre Lesegrenze (R-13.142), und
+    // alles Weitere kommt über den ByteReader
+    static own HttpIn reading(mut TcpStream s, Duration timeout, string target) {
+        s.setReadTimeout(HttpNum::limit(timeout));
+        TcpReader? r = s.takeReader();
+        if (r == null) { fail("The connection has no reader"); }
+        return new HttpIn(r, target);
     }
 
     static bool reserved(string name) {
@@ -772,9 +1108,7 @@ public:
         return n == "host" || n == "content-length" || n == "connection" || n == "transfer-encoding";
     }
 
-    // eine Anfrage senden und ihre Antwort lesen (R-13.90)
-    static own Response exchange(string method, Url url, Headers headers, Slice<byte> body, bool sameOrigin, TlsConfig tls, Duration timeout) {
-        string target = url.toString();
+    static own TcpStream connect(Url url, TlsConfig tls, Duration timeout) {
         TcpStream? s = null;
         if (url.scheme() == "https") {
             s = Tls::connectWithin(url.host(), url.port(), tls, timeout);
@@ -782,8 +1116,13 @@ public:
             s = TcpStream::connectWithin(url.host(), url.port(), timeout);
         }
         if (s == null) {
-            throw new HttpException("timed out connecting", target);
+            throw new HttpException("timed out connecting", url.toString());
         }
+        return s;
+    }
+
+    // Anfragezeile und Kopfzeilen; length ist die Länge des Rumpfs oder -1 für chunked
+    static string requestHead(string method, Url url, Headers headers, bool sameOrigin, i64 length) {
         string head = method + " " + url.target() + " HTTP/1.1\r\nHost: " + url.authority() + "\r\n";
         bool agent = false;
         i64 i = 0;
@@ -798,39 +1137,67 @@ public:
             i = i + 1;
         }
         if (!agent) { head = head + "User-Agent: cres-http/1\r\n"; }
-        if (body.length > 0 || method == "POST" || method == "PUT" || method == "PATCH") {
-            head = head + "Content-Length: " + body.length.toString() + "\r\n";
+        if (length < 0) {
+            head = head + "Transfer-Encoding: chunked\r\n";
+        } else if (length > 0 || method == "POST" || method == "PUT" || method == "PATCH") {
+            head = head + "Content-Length: " + length.toString() + "\r\n";
         }
-        head = head + "Connection: close\r\n\r\n";
+        return head + "Connection: close\r\n\r\n";
+    }
+
+    // eine Anfrage senden und den Kopf ihrer Antwort lesen (R-13.90)
+    static own ResponseStream exchange(string method, Url url, Headers headers, Slice<byte> body, bool sameOrigin, TlsConfig tls, Duration timeout) {
+        string target = url.toString();
+        TcpStream s = connect(url, tls, timeout);
+        string head = requestHead(method, url, headers, sameOrigin, body.length);
         if (!s.writeText(head)) {
             throw new HttpException("connection closed while sending", target);
         }
         if (body.length > 0 && !s.write(body)) {
             throw new HttpException("connection closed while sending", target);
         }
-        while (true) {
-            string status = line(s, timeout, target);
-            if (!status.startsWith("HTTP/1.") || status.length < 12 || status[8] != ' ') {
-                throw new HttpException("malformed status line", target);
-            }
-            i64 code = HttpNum::decimal(status.substring(9, 12), 3);
-            if (code < 100 || (status.length > 12 && status[12] != ' ')) {
-                throw new HttpException("malformed status line", target);
-            }
-            Response r = new Response(cast<i32>(code));
-            r.reason = status.length > 13 ? status.substring(13, status.length) : "";
-            readHeaders(s, mut r.headers, timeout, target);
-            if (code >= 100 && code < 200) {
-                continue;
-            }
-            if (method != "HEAD" && code != 204 && code != 304) {
-                r.body = readBody(s, r.headers, true, -1, timeout, target);
-            }
-            return r;
-        }
+        return ResponseStream::receive(s, timeout, target, method);
     }
 
-    static void respond(TcpStream s, Response r, bool head) {
+    // ein Stück im Rahmen von chunked: Größe in Hex, CRLF, die Bytes, CRLF
+    static own byte[] frame(Slice<byte> chunk) {
+        byte[] out = (HttpNum::hex(chunk.length) + "\r\n").bytes();
+        out.addAll(chunk);
+        out.addAll("\r\n".bytes()[0..]);
+        return out;
+    }
+
+    // wie exchange, aber der Rumpf der Anfrage kommt aus einem Strom und geht in Stücken (H-10)
+    static own ResponseStream exchangeFrom(string method, Url url, Headers headers, mut ByteReader body, TlsConfig tls, Duration timeout) {
+        string target = url.toString();
+        TcpStream s = connect(url, tls, timeout);
+        if (!s.writeText(requestHead(method, url, headers, true, -1))) {
+            throw new HttpException("connection closed while sending", target);
+        }
+        while (true) {
+            byte[] chunk = body.readBytes(CHUNK);
+            if (chunk.length == 0) { break; }
+            if (!s.write(frame(chunk[0..]))) {
+                throw new HttpException("connection closed while sending", target);
+            }
+        }
+        if (!s.writeText("0\r\n\r\n")) {
+            throw new HttpException("connection closed while sending", target);
+        }
+        return ResponseStream::receive(s, timeout, target, method);
+    }
+
+    // den ganzen Körper lesen: die Antwort im Speicher (R-13.89)
+    static own Response collect(own ResponseStream got) {
+        Response r = new Response(got.status);
+        r.reason = got.reason;
+        r.body = got.readToEnd();
+        r.headers = replace(mut got.headers, new Headers());
+        return r;
+    }
+
+    // Antwort senden; chunked ist false für einen Client, der nur HTTP/1.0 spricht
+    static void respond(mut TcpStream s, mut Response r, bool head, bool chunked) {
         string text = "HTTP/1.1 " + r.status.toString() + " " + r.reason + "\r\n";
         i64 i = 0;
         while (i < r.headers.length()) {
@@ -840,41 +1207,74 @@ public:
             }
             i = i + 1;
         }
-        text = text + "Content-Length: " + r.body.length.toString() + "\r\nConnection: close\r\n\r\n";
-        if (s.writeText(text) && !head && r.body.length > 0) {
-            discard s.write(r.body);
+        ByteReader? source = r.takeStream();
+        if (source == null) {
+            text = text + "Content-Length: " + r.body.length.toString() + "\r\nConnection: close\r\n\r\n";
+            if (s.writeText(text) && !head && r.body.length > 0) {
+                discard s.write(r.body);
+            }
+            return;
         }
+        // H-11: der Körper aus einem Strom, in Stücken; ohne chunked bis zum Ende der Verbindung
+        if (chunked) { text = text + "Transfer-Encoding: chunked\r\n"; }
+        text = text + "Connection: close\r\n\r\n";
+        if (!s.writeText(text) || head) {
+            return;
+        }
+        try {
+            while (true) {
+                byte[] chunk = source.readBytes(CHUNK);
+                if (chunk.length == 0) { break; }
+                bool sent = chunked ? s.write(frame(chunk[0..])) : s.write(chunk);
+                if (!sent) { return; }
+            }
+            if (chunked) { discard s.writeText("0\r\n\r\n"); }
+        } catch (Exception e) {
+            // Der Strom ist gescheitert: Die Verbindung endet ohne Schlussstück, und der Client
+            // erkennt den Abbruch (H-7)
+        }
+    }
+
+    static void refuse(mut TcpStream s) {
+        Response bad = Response::text(400, "Bad Request\n");
+        respond(mut s, mut bad, false, true);
+        s.shutdownWrite();
     }
 
     // eine Anfrage lesen, dem handler geben und antworten (R-13.91)
     static void serveOne(mut TcpStream s, string scheme, Duration timeout, Func<Request, Response> handler) {
-        string? first = s.readLineWithin(timeout);
+        HttpIn input = reading(mut s, timeout, "");
+        string? first = null;
+        try {
+            first = input.line();
+        } catch (HttpTimeoutException e) {
+            return;
+        }
         if (first == null) {
             return;
         }
         string[] parts = first.split(" ");
         if (parts.length != 3 || !HttpText::isToken(parts[0]) || !parts[1].startsWith("/") || !parts[2].startsWith("HTTP/1.")) {
-            respond(s, Response::text(400, "Bad Request\n"), false);
-            s.shutdownWrite();
+            refuse(mut s);
             return;
         }
         string method = parts[0];
         Request? request = null;
         try {
+            input.target = parts[1];
             Headers h = new Headers();
-            readHeaders(s, mut h, timeout, parts[1]);
+            readHeaders(mut input, mut h);
             string host = h.get("Host") ?? s.localAddress().toString();
             Request r = new Request(method, Url::parse(scheme + "://" + host + parts[1]));
-            r.body = readBody(s, h, false, HttpServer::MAX_BODY, timeout, parts[1]);
+            HttpBody body = HttpBody::of(input, h, false, HttpServer::MAX_BODY);
+            r.body = body.readToEnd();
             r.headers = h;
             request = r;
         } catch (HttpException e) {
-            respond(s, Response::text(400, "Bad Request\n"), false);
-            s.shutdownWrite();
+            refuse(mut s);
             return;
         } catch (ArgumentException e) {
-            respond(s, Response::text(400, "Bad Request\n"), false);
-            s.shutdownWrite();
+            refuse(mut s);
             return;
         }
         if (request == null) { fail("request missing"); }
@@ -885,7 +1285,7 @@ public:
             answer = Response::text(500, "Internal Server Error\n");
         }
         if (answer == null) { fail("answer missing"); }
-        respond(s, answer, method == "HEAD");
+        respond(mut s, mut answer, method == "HEAD", parts[2] != "HTTP/1.0");
         s.shutdownWrite();
     }
 }

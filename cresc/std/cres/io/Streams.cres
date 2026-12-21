@@ -7,6 +7,9 @@ package cres.io;
 
 using cres.core.IOException;
 using cres.core.ArgumentException;
+using cres.encoding.Charset;
+using cres.encoding.Charsets;
+using cres.encoding.EncodingException;
 
 // Eingebaute Hilfen für Bytes und die Ströme der Konsole
 class Streams {
@@ -179,6 +182,173 @@ public:
         while (fill()) {
         }
         return lines.takeRest(false);
+    }
+}
+
+// Zeilen über einem Strom in einem Zeichensatz (TextReader::of mit Charset und
+// TextReader::detect, R-13.146). Der Weg ohne Zeichensatz bleibt StreamLines.
+class CharsetLines {
+private:
+    own ByteReader inner;
+    LineBuffer lines;
+    bool ended;
+    Charset charset;
+    // die BOM ist noch nicht gelesen (TextReader::detect)
+    bool detecting;
+    // Bytes je Einheit (2 in UTF-16) und ihre Reihenfolge
+    i64 unit;
+    bool big;
+    byte zero;
+    // Bytes des Stroms vor lines.pos: die Position in einer EncodingException zählt ab dem
+    // Anfang des Stroms
+    i64 consumed;
+
+    void use(Charset c) mut {
+        charset = c;
+        unit = c == Charset::Utf16Le || c == Charset::Utf16Be ? 2 : 1;
+        big = c == Charset::Utf16Be;
+    }
+
+    // ein weiteres Stück lesen; false am Ende
+    bool fill() mut {
+        if (ended) {
+            return false;
+        }
+        lines.makeRoom();
+        i64 at = lines.len;
+        i64 got = inner.readInto(mut lines.buf[at..]);
+        if (got == 0) {
+            ended = true;
+            return false;
+        }
+        lines.len = at + got;
+        return true;
+    }
+
+    // TextReader::detect: die BOM am Anfang bestimmt den Zeichensatz und entfällt; ohne BOM
+    // UTF-8. Wirft der Strom, bleibt alles, wie es war.
+    void detect() mut {
+        while (lines.len - lines.pos < 3 && fill()) {
+        }
+        Charset? found = Charsets::detect(lines.buf[lines.pos..lines.len]);
+        if (found != null) {
+            i64 n = found == Charset::Utf8 ? 3 : 2;
+            lines.pos += n;
+            consumed += n;
+            use(found);
+        }
+        detecting = false;
+    }
+
+    // Stelle der nächsten Einheit LF in UTF-16 oder -1. Zeilen beginnen an einer Grenze
+    // zwischen Einheiten, also zählt nur ein LF-Byte an der richtigen Stelle der Einheit.
+    i64 findLf16() mut {
+        i64 from = lines.pos + lines.scanned;
+        i64 want = big ? 1 : 0;
+        while (true) {
+            i64? k = lines.buf.indexOf(lines.lf, from);
+            if (k == null || k >= lines.len) {
+                break;
+            }
+            if ((k - lines.pos) % 2 == want) {
+                i64 other = big ? k - 1 : k + 1;
+                if (other >= lines.len) {
+                    break;
+                }
+                if (lines.buf[other] == zero) {
+                    return big ? k - 1 : k;
+                }
+            }
+            from = k + 1;
+        }
+        i64 avail = lines.len - lines.pos;
+        lines.scanned = avail - avail % 2;
+        return -1;
+    }
+
+    bool isCr(i64 at) {
+        if (unit == 1) {
+            return lines.buf[at] == lines.cr;
+        }
+        if (big) {
+            return lines.buf[at] == zero && lines.buf[at + 1] == lines.cr;
+        }
+        return lines.buf[at] == lines.cr && lines.buf[at + 1] == zero;
+    }
+
+    // lines.buf[start..end] als Text; die Bytes beginnen an der Stelle at des Stroms
+    string decode(i64 start, i64 end, i64 at) {
+        i64 bad = -1;
+        string message = "";
+        try {
+            return Charsets::decode(charset, lines.buf[start..end]);
+        } catch (EncodingException e) {
+            bad = e.position;
+            message = e.message;
+        }
+        throw new EncodingException(message, at + bad);
+    }
+
+    // Die Zeile bis zur Einheit LF an der Stelle k, ohne sie und ein CR davor
+    string takeLine(i64 k) mut {
+        i64 end = k;
+        if (end - unit >= lines.pos && isCr(end - unit)) {
+            end -= unit;
+        }
+        i64 start = lines.pos;
+        i64 at = consumed;
+        lines.pos = k + unit;
+        lines.scanned = 0;
+        consumed += k + unit - start;
+        return decode(start, end, at);
+    }
+
+    string takeRest() mut {
+        i64 start = lines.pos;
+        i64 end = lines.len;
+        i64 at = consumed;
+        lines.pos = end;
+        lines.scanned = 0;
+        consumed += end - start;
+        return decode(start, end, at);
+    }
+public:
+    constructor(own ByteReader inner, Charset charset, bool detecting) {
+        this.inner = inner;
+        this.lines = new LineBuffer();
+        this.ended = false;
+        this.charset = charset;
+        this.detecting = detecting;
+        this.unit = 1;
+        this.big = false;
+        this.zero = Streams::zeros(1)[0];
+        this.consumed = 0;
+        use(charset);
+    }
+    nodiscard string? readLine() mut {
+        if (detecting) {
+            detect();
+        }
+        while (true) {
+            i64 k = unit == 2 ? findLf16() : lines.findLf();
+            if (k >= 0) {
+                return takeLine(k);
+            }
+            if (!fill()) {
+                if (lines.isEmpty()) {
+                    return null;
+                }
+                return takeRest();
+            }
+        }
+    }
+    nodiscard string readAll() mut {
+        if (detecting) {
+            detect();
+        }
+        while (fill()) {
+        }
+        return takeRest();
     }
 }
 
@@ -503,15 +673,21 @@ public:
     }
 }
 
-// Text über einem Strom, gepuffert wie BufferedWriter (R-13.141)
+// Text über einem Strom, gepuffert wie BufferedWriter (R-13.141), in UTF-8 oder in dem
+// Zeichensatz, der verlangt ist (R-13.147)
 export class TextWriter {
 private:
     own BufferedWriter out;
-    constructor(own ByteWriter inner) { this.out = new BufferedWriter(inner); }
+    Charset charset;
+    constructor(own ByteWriter inner, Charset charset) {
+        this.out = new BufferedWriter(inner);
+        this.charset = charset;
+    }
 public:
-    static own TextWriter of(own ByteWriter inner) { return new TextWriter(inner); }
+    static own TextWriter of(own ByteWriter inner) { return new TextWriter(inner, Charset::Utf8); }
+    static own TextWriter of(own ByteWriter inner, Charset charset) { return new TextWriter(inner, charset); }
     void write(string text) mut {
-        byte[] data = text.bytes();
+        byte[] data = charset == Charset::Utf8 ? text.bytes() : Charsets::encode(charset, text);
         out.writeBytes(data[0..]);
     }
     void writeLine(string line) mut {

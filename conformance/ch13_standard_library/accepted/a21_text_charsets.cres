@@ -1,0 +1,113 @@
+// Konformitätstest Kapitel 13 – muss angenommen werden.
+// Regel: R-13.142, R-13.143, R-13.144, R-13.146, R-13.147
+// Erwartet: keine Fehler
+package conformance.ch13;
+
+using cres.io.ByteReader;
+using cres.io.ByteWriter;
+using cres.io.TextReader;
+using cres.io.TextWriter;
+using cres.io.BufferedReader;
+using cres.io.BytesReader;
+using cres.io.BytesWriter;
+using cres.io.File;
+using cres.encoding.Charset;
+using cres.encoding.Charsets;
+using cres.encoding.EncodingException;
+using cres.core.FormatException;
+using cres.core.IOException;
+using cres.net.TcpStream;
+using cres.net.TcpReader;
+using cres.net.NetException;
+using cres.net.TimeoutException;
+using cres.time.Duration;
+
+class Texts {
+public:
+    // Text in einem Zeichensatz über jedem Strom, auch generisch
+    static own TextReader open<R : ByteReader>(own R inner, Charset charset) { return TextReader::of(inner, charset); }
+    static own TextReader guess(own ByteReader inner) { return TextReader::detect(inner); }
+    static own TextReader plain(own ByteReader inner) { return TextReader::of(inner); }
+    static own TextWriter writer<W : ByteWriter>(own W out, Charset charset) { return TextWriter::of(out, charset); }
+    static own TextWriter utf8(own ByteWriter out) { return TextWriter::of(out); }
+
+    // der Zeichensatz ist ein Wert wie jeder andere
+    static Charset pick(Slice<byte> head) { return Charsets::detect(head) ?? Charset::Utf8; }
+    static bool wide(Charset c) { return c == Charset::Utf16Le || c == Charset::Utf16Be; }
+    static byte[] withBom(Charset c, string text) {
+        byte[] out = Charsets::bom(c);
+        out.addAll(Charsets::encode(c, text)[0..]);
+        return out;
+    }
+
+    // eine EncodingException ist eine FormatException
+    static string? tryDecode(Charset c, Slice<byte> data) {
+        try {
+            return Charsets::decode(c, data);
+        } catch (FormatException e) {
+            return null;
+        }
+    }
+    static i64 badAt(Charset c, string text) {
+        try {
+            byte[] out = Charsets::encode(c, text);
+        } catch (EncodingException e) {
+            return e.position;
+        }
+        return -1;
+    }
+
+    static i64 lines(mut TextReader t) {
+        i64 n = 0;
+        while (t.readLine() != null) {
+            n += 1;
+        }
+        return n;
+    }
+}
+
+class Limits {
+public:
+    // die Lesegrenze an beiden Klassen mit einem Leseende, mit einer Dauer und mit null
+    static void both(mut TcpStream s, mut TcpReader r, Duration? d) {
+        s.setReadTimeout(d);
+        r.setReadTimeout(null);
+        r.setReadTimeout(Duration::ofSeconds(5));
+        Duration? now = r.readTimeout();
+        Duration? other = s.readTimeout();
+    }
+
+    // allgemeiner Code über ByteReader sieht die abgelaufene Grenze als Ausnahme; eine
+    // TimeoutException ist eine NetException und eine IOException
+    static i64 patient(mut ByteReader r, mut Slice<byte> buf) {
+        while (true) {
+            try {
+                return r.readInto(mut buf);
+            } catch (TimeoutException e) {
+            }
+        }
+    }
+    static string kind(mut ByteReader r, mut Slice<byte> buf) {
+        try {
+            return r.readInto(mut buf).toString();
+        } catch (NetException e) {
+            return e.path;
+        } catch (IOException e) {
+            return e.message;
+        }
+    }
+
+    // durch die Hüllen hindurch
+    static own TextReader text(own TcpReader r, Duration limit) {
+        r.setReadTimeout(limit);
+        return TextReader::of(new BufferedReader(r), Charset::Latin1);
+    }
+}
+
+i32 main(string[] args) {
+    TextReader a = Texts::open(new BytesReader(Texts::withBom(Charset::Utf16Le, "a\nb")), Charset::Utf16Le);
+    TextReader b = Texts::guess(new BytesReader(Texts::withBom(Charset::Utf8, "a\nb")));
+    TextWriter w = Texts::writer(new BytesWriter(), Charset::Windows1252);
+    w.writeLine("x");
+    return cast<i32>(Texts::lines(mut a) + Texts::lines(mut b)) - 4;
+}

@@ -19,6 +19,12 @@ public:
     constructor(string message, string path) : base(message, path) { }
 }
 
+// Die Lesegrenze einer Verbindung ist abgelaufen (R-13.142); path ist ihr Ziel
+export class TimeoutException : NetException {
+public:
+    constructor(string message, string path) : base(message, path) { }
+}
+
 // Eingebaut. Ein Socket ist eine Nummer im Feld id der Objekte, die diese Klasse anlegt;
 // null heißt „Zeitgrenze abgelaufen“, nanos < 0 wartet ohne Grenze. Adressen kommen als
 // Text wie bei SocketAddress.toString().
@@ -33,6 +39,10 @@ public:
     static string address(i64 id, bool peer) { fail("eingebaut"); }
     // Ziel der Verbindung wie im Pfad einer NetException (R-13.78); "" ohne Verbindung
     static string target(i64 id) { fail("eingebaut"); }
+    // Lesegrenze der Verbindung in Nanosekunden, 0 ohne (R-13.142). Lesen mit nanos < 0 wirft
+    // eine TimeoutException, wenn es länger als die Grenze auf Bytes der Gegenseite wartet.
+    static void setReadLimit(i64 id, i64 nanos) { fail("eingebaut"); }
+    static i64 readLimit(i64 id) { fail("eingebaut"); }
     // Bytes, leer am Ende, null nach Ablauf
     static byte[]? read(i64 id, i64 max, i64 nanos) { fail("eingebaut"); }
     // Zeile ohne LF und CR davor, null am Ende oder nach Ablauf
@@ -411,6 +421,16 @@ public:
         return Sockets::atEnd(id);
     }
 
+    // R-13.142: Grenze für jedes Lesen ohne eigene Zeitangabe; null hebt sie auf
+    void setReadTimeout(Duration? timeout) mut {
+        requireReader();
+        TcpReader::setLimit(id, timeout);
+    }
+    nodiscard own Duration? readTimeout() {
+        requireReader();
+        return TcpReader::limit(id);
+    }
+
     bool write(Slice<byte> data) {
         requireWriter();
         if (writeClosed) { return false; }
@@ -480,6 +500,29 @@ public:
         return Streams::copyBytes(mut buf, got[0..]);
     }
 
+    // R-13.142: die Lesegrenze gehört zum Leseende der Verbindung
+    static void setLimit(i64 id, Duration? timeout) {
+        if (timeout == null) {
+            Sockets::setReadLimit(id, 0);
+            return;
+        }
+        i64 n = timeout.nanos();
+        if (n <= 0) {
+            throw new ArgumentException("The read timeout must be positive: " + timeout.toString());
+        }
+        Sockets::setReadLimit(id, n);
+    }
+
+    static own Duration? limit(i64 id) {
+        i64 n = Sockets::readLimit(id);
+        if (n <= 0) {
+            return null;
+        }
+        return Duration::ofNanos(n);
+    }
+
+    void setReadTimeout(Duration? timeout) mut { setLimit(id, timeout); }
+    nodiscard own Duration? readTimeout() { return limit(id); }
     nodiscard i64 readInto(mut Slice<byte> buf) mut { return readSome(id, mut buf); }
     nodiscard byte[] read(i64 max) { return readBytes(id, max, -1); }
     nodiscard byte[]? readWithin(i64 max, Duration timeout) { return readBytesWithin(id, max, NetText::nanos(timeout)); }

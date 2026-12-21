@@ -921,6 +921,32 @@ Die Kodierung folgt RFC 4648 (Abschnitte 4 und 5) mit den Varianten von V-13.52.
 
 **R-13.60 (UTF-16).** `Utf16::encode(string text, bool bigEndian)` liefert die UTF-16-Code-Einheiten von `text` als Bytes in der angegebenen Reihenfolge; `Utf16::decode(Slice<byte> data, bool bigEndian)` liest sie zurück. `Utf16::units(string text)` liefert die Code-Einheiten als `ui16[]`, `Utf16::fromUnits(Slice<ui16> units)` liest sie. Eine ungerade Zahl von Bytes, ein hohes Surrogat ohne folgendes tiefes und ein einzelnes tiefes Surrogat sind eine `EncodingException`.
 
+**R-13.143 (Zeichensätze).** `cres.encoding` enthält, als Cres-Quelltext:
+
+```
+export enum Charset { Utf8, Utf16Le, Utf16Be, Latin1, Windows1252, Ascii }
+
+export class Charsets {
+public:
+    static string decode(Charset charset, Slice<byte> data);
+    static byte[] encode(Charset charset, string text);
+    static Charset? detect(Slice<byte> head);
+    static byte[] bom(Charset charset);
+}
+```
+
+| Zeichensatz | Bytes und Zeichen |
+|---|---|
+| `Utf8` | UTF-8 nach RFC 3629: überlange Formen, kodierte Surrogate und Werte über U+10FFFF sind ungültig |
+| `Utf16Le`, `Utf16Be` | UTF-16 mit dem niedrigen bzw. dem hohen Byte jeder Einheit zuerst, wie `Utf16` (R-13.60) |
+| `Latin1` | ISO 8859-1: Das Byte mit dem Wert `v` ist das Zeichen mit dem Codepunkt `v`; darstellbar sind U+0000 bis U+00FF |
+| `Windows1252` | wie Latin-1, aber die Bytes 0x80 bis 0x9F nach der Tabelle von Windows-1252 (0x80 ist `€`); die fünf Bytes 0x81, 0x8D, 0x8F, 0x90 und 0x9D bedeuten nichts, und die Zeichen U+0080 bis U+009F sind nicht darstellbar (V-13.95) |
+| `Ascii` | die Bytes 0x00 bis 0x7F |
+
+`decode(charset, data)` liest `data` als Text, `encode(charset, text)` liefert die Bytes von `text`. Beide sind streng, und nichts wird ersetzt: Ein Byte oder eine Folge, die im Zeichensatz nichts bedeutet (auch eine ungerade Zahl von Bytes und ein einzelnes Surrogat in UTF-16), ist eine `EncodingException`, deren `position` die Stelle des ersten betroffenen Bytes in `data` ist; ein Zeichen, das der Zeichensatz nicht darstellt, ist eine `EncodingException`, deren `position` die Stelle des Zeichens in `text` ist. Für jeden Text, den `encode` annimmt, liefert `decode` ihn aus dessen Ergebnis zurück, und für alle Bytes, die `decode` annimmt, liefert `encode` sie aus dessen Ergebnis zurück. In UTF-8 und UTF-16 ist jeder Text darstellbar. Codepages des Systems und weitere Zeichensätze gibt es nicht (F-21).
+
+**R-13.144 (BOM).** `Charsets::detect(head)` liefert den Zeichensatz, dessen BOM am Anfang von `head` steht: `Utf8` für `EF BB BF`, `Utf16Le` für `FF FE`, `Utf16Be` für `FE FF`; sonst `null`, auch wenn `head` zu kurz ist. `Charsets::bom(charset)` liefert diese Bytes, für `Latin1`, `Windows1252` und `Ascii` einen leeren Vektor. `decode` und `encode` behandeln eine BOM nicht: Sie ist dort das Zeichen U+FEFF. UTF-32 erkennt `detect` nicht.
+
 ## 23. cres.iter: Sichten (Ausbau)
 
 **R-13.61 (Sichten).** `Iter` erhält:
@@ -999,6 +1025,7 @@ Dieser Abschnitt legt Netzwerk über IPv4 und IPv6 fest (Meilenstein M15). Socke
 
 ```
 export class NetException : IOException { constructor(string message, string path); }
+export class TimeoutException : NetException { constructor(string message, string path); }   // R-13.142
 
 export class IpAddress {                     // Equatable<IpAddress>, Hashable
 public:
@@ -1042,6 +1069,8 @@ public:
     string? readLineWithin(Duration timeout);
     string readAll();
     bool atEnd();
+    void setReadTimeout(Duration? timeout) mut;   // R-13.142
+    own Duration? readTimeout();
 }
 
 export class TcpWriter {
@@ -1095,6 +1124,8 @@ public:
 **R-13.78 (Fehler).** Scheitern Auflösung, Verbindung oder Bindung oder tritt ein unerwarteter Fehler des Systems auf, ist das eine `NetException`. Ihr `path` ist das Ziel: `host:port` beim Verbinden und Binden (`[host]:port`, wenn `host` ein `:` enthält), `host` bei der Auflösung, die Adresse der Gegenseite bei einer angenommenen Verbindung. Der Wortlaut von `message` ist nicht festgelegt (V-13.12). Schreiben auf eine geschlossene Verbindung und Lesen einer abgebrochenen sind keine Fehler (R-13.75, R-13.76).
 
 **R-13.79 (Netz und Threads).** Warten in `connect`, `accept`, beim Lesen, beim Schreiben und in `receive` zählt bei R-16.19 nicht als Warten, wie das Lesen von Eingabe (V-16.19). Jedes Warten ist eine Abbruchstelle (R-16.6): Ein Thread, der auf das Netz wartet, wird kurz nach dem Scheitern eines anderen Threads abgebrochen. Eine Zeitgrenze misst die monotone Uhr wie bei Kanälen (R-16.32): null oder negativ prüft nur, was jetzt da ist. Was ein anderes Programm sendet, ist mit diesem Programm nur über die Verbindung geordnet; Programme, deren Ausgabe vom zeitlichen Ablauf abhängt, haben mehrere erlaubte Verhalten (V-16.8).
+
+**R-13.142 (Lesegrenze).** `setReadTimeout(timeout)` an `TcpStream` und `TcpReader` gibt dem Leseende der Verbindung eine Lesegrenze, `setReadTimeout(null)` hebt sie auf; `readTimeout()` liefert sie und `null`, wenn es keine gibt. Eine Verbindung entsteht ohne Lesegrenze. Die Grenze gilt für jedes Lesen ohne eigene Zeitangabe: `readInto` und damit alle Hilfen des Mixins `ByteReader` (R-13.129), `read`, `readLine` und `readAll`. Wartet ein solches Lesen länger als die Grenze auf Bytes der Gegenseite, wirft es eine `TimeoutException`, eine `NetException` mit dem Ziel der Verbindung als `path` (R-13.78). Die Grenze gilt je Warten, nicht für den ganzen Aufruf: `readAll`, `readFully` und `copyTo` dürfen insgesamt beliebig lange dauern, solange die Gegenseite vor Ablauf der Grenze weiter liefert. Nach der Ausnahme ist kein Byte verloren, die Verbindung bleibt benutzbar, und das nächste Lesen setzt fort: Eine bis dahin unvollständige Zeile bleibt im Leser wie bei `readLineWithin` (R-13.76), und was `readAll` bis dahin gelesen hat, liefert das nächste Lesen mit. `readWithin` und `readLineWithin` behalten ihre eigene Zeit und liefern nach Ablauf `null`, auch wenn eine Lesegrenze gesetzt ist; `atEnd()` wartet nicht. Die Grenze gehört zum Leseende: `takeReader()` nimmt sie mit, und danach sind `setReadTimeout` und `readTimeout` am `TcpStream` ein Programmfehler wie seine lesenden Member (R-13.74). Über TLS (Abschnitt 26) gilt sie für die entschlüsselten Bytes: Läuft sie mitten in einem Datensatz ab, behält die Sitzung den angefangenen Datensatz und setzt beim nächsten Lesen fort; ob Bytes eines noch unvollständigen Datensatzes das Warten neu beginnen lassen, ist nicht festgelegt. Der Handshake hat weiter die Zeit von `connectWithin`. Eine Dauer von null oder darunter wirft eine `ArgumentException`. Das Warten bleibt eine Abbruchstelle und misst die monotone Uhr (R-13.79). Prozesse, Dateien und die Konsole haben keine Lesegrenze, und für das Schreiben gibt es keine (V-13.93).
 
 ## 26. cres.tls: verschlüsselte Verbindungen (Ausbau)
 
@@ -1522,4 +1553,12 @@ Kosten: Ein Aufruf über einen Mixin-Typ sucht die Fassung der tatsächlichen Kl
 
 Threads: Die Mixin-Typen `ByteReader`, `ByteWriter` und `Seekable` sind übertragbar, solange keine Klasse im Programm, die sie importiert, aus einem anderen Grund nicht übertragbar ist (R-16.7); alle Klassen dieses Abschnitts sind es, auch die Puffer, die selbst einen Strom halten. Eine eigene Klasse mit einem `shared`-Feld und `import ByteReader;` macht `ByteReader` im ganzen Programm nicht übertragbar; die Meldung nennt sie. Generischer Code mit `R : ByteReader & Transferable` ist davon nicht betroffen.
 
-Nicht enthalten: Ereignisse und nicht blockierendes Lesen, Zeitgrenzen im Mixin (`readWithin` bleibt an TCP), Kompression, Zeichensätze außer UTF-8, wahlfreies Schreiben und Dateien zum Lesen und Schreiben zugleich.
+**R-13.145 (Hüllen und Ausnahmen).** Wirft `readInto` eines Stroms und liefert er danach weiter, wie es eine Verbindung mit Lesegrenze tut (R-13.142), setzen die Hüllen der Standardbibliothek fort: Ein `BufferedReader` und ein `TextReader` über einem Strom (`TextReader::of` mit und ohne Zeichensatz, `TextReader::detect`) sind nach der Ausnahme in dem Zustand vor dem Aufruf, und ein weiteres Lesen liefert jedes Byte des Stroms genau einmal, in seiner Reihenfolge. Für die Hilfen des Mixins (R-13.129) gilt, was ihre Signatur zulässt (V-13.94): `readByte` und `readBytes` haben nichts gelesen; `copyTo` hat nach `out` geschrieben, was es gelesen hat, und ein zweiter Aufruf kopiert den Rest, nur die Zahl der Bytes des ersten Aufrufs geht verloren; bei `readFully` stehen die bis dahin gelesenen Bytes in `buf`, ihre Zahl geht verloren; was `readToEnd` und `skip` bis dahin gelesen haben, ist verbraucht. Wer nach einer Ausnahme fortsetzen will, liest mit `readInto` oder über eine Hülle.
+
+**R-13.146 (Text in einem Zeichensatz lesen).** `TextReader::of(own ByteReader inner, Charset charset)` liefert einen `TextReader` über `inner`, der dessen Bytes in `charset` liest (R-13.143). `readLine()` und `readAll()` verhalten sich wie in R-13.140, mit zwei Unterschieden: Zeilen trennt LF in der Einheit des Zeichensatzes, in UTF-16 die zwei Bytes der Einheit U+000A an der Grenze einer Einheit, und ein CR in derselben Einheit unmittelbar davor entfällt; und ungültige Bytes werfen eine `EncodingException` statt der `FormatException`, auch in `Utf8`. Ihre `position` ist die Stelle des betroffenen Bytes, gezählt ab dem Anfang des Stroms; die betroffene Zeile ist danach verbraucht, und das nächste Lesen liefert die folgende. Eine ungerade Zahl von Bytes am Ende eines Stroms in UTF-16 ist ein solcher Fehler der letzten Zeile. Eine BOM am Anfang behandelt `of` nicht: Sie ist das Zeichen U+FEFF am Anfang der ersten Zeile, wie bei `TextReader::of(inner)` und `File::openTextReader`, die bleiben, wie sie sind (R-13.140).
+
+`TextReader::detect(own ByteReader inner)` bestimmt den Zeichensatz beim ersten Lesen aus den ersten Bytes des Stroms (R-13.144): Steht dort eine BOM von UTF-8 oder UTF-16, liest der `TextReader` in diesem Zeichensatz, und die BOM entfällt; sonst liest er UTF-8 ab dem ersten Byte. In beiden Fällen gilt der vorige Absatz, auch die `EncodingException`; die BOM zählt bei `position` mit. Ein Strom, der kürzer ist als eine BOM, ist UTF-8.
+
+**R-13.147 (Text in einem Zeichensatz schreiben).** `TextWriter::of(own ByteWriter inner, Charset charset)` liefert einen `TextWriter` (R-13.141), der Text in `charset` schreibt. `writeLine(line)` schreibt `line` und ein LF in der Einheit des Zeichensatzes. Der Schreiber schreibt keine BOM; wer eine will, schreibt `Charsets::bom(charset)` in den Strom, bevor er ihn übergibt. Lässt sich ein Zeichen nicht darstellen, wirft `write` eine `EncodingException` mit der Stelle des Zeichens im Text dieses Aufrufs und schreibt von diesem Text nichts; bei `writeLine` fehlt dann auch das LF. `TextWriter::of(inner)` schreibt weiter UTF-8.
+
+Nicht enthalten: Ereignisse und nicht blockierendes Lesen, eine Zeitgrenze im Mixin (die Lesegrenze gibt es an Verbindungen, R-13.142; `readWithin` bleibt an TCP), Kompression und Archive (die Bibliothek `creslib.compress`, V-13.92), Codepages des Systems und weitere Zeichensätze, wahlfreies Schreiben und Dateien zum Lesen und Schreiben zugleich.

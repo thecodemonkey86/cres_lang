@@ -1,0 +1,174 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.146, R-13.147, R-13.145, R-13.140, R-13.141
+// Aussage: R-13.146/a, R-13.146/b, R-13.146/c, R-13.146/d, R-13.145/b
+// Erwartet: Ausgabe "[eins][zwäi][][rest] true true\n[eins][zwäi][][rest] true true\n[eins][zwäi][][rest] true true\n[eins][zwäi][][rest] true true\n[eins][zwäi][][rest] true true\n[eins][zwei][][rest] true true\ntrue true\ntrue true\n[ab]{Invalid UTF-8 at 4}[e]\n[a]{Byte outside ASCII at 3}[c]\n[a]{Byte without a character in Windows-1252 at 2}[€]\n[a]{Unpaired low surrogate at 4}[b]{Odd number of UTF-16 bytes at 14}\nFormatException\nb\neins\n7a7765690d0a64726569\n0 null\n2 65279\n[erste ä][zweite €] true\n[erste ä][zweite €] true\n[erste ä][zweite €] true\n[erste ä][zweite €] true\nnull\nab\nnull 0\n{Odd number of UTF-16 bytes at 4}\nwritten\n61c3a40a6378f09f9880c48079640a\nwritten\n6100e4000a00630078003dd800de0001790064000a00\nwritten\n006100e4000a00630078d83dde00010000790064000a\nEncodingException Character without a byte in Latin-1 at 1\n61e40a63640a\nEncodingException Character without a byte in Windows-1252 at 1\n61e40a63640a\nEncodingException Character without a byte in ASCII at 1\n61620a63640a"; Exit-Code 0
+using cres.encoding.Charset;
+using cres.encoding.Charsets;
+using cres.encoding.EncodingException;
+using cres.encoding.Hex;
+using cres.core.FormatException;
+using cres.core.IOException;
+using cres.io.ByteReader;
+using cres.io.TextReader;
+using cres.io.TextWriter;
+using cres.io.BytesReader;
+using cres.io.File;
+
+// liefert data in Stücken von step Bytes; jeder zweite Aufruf wirft
+class Flaky {
+    import ByteReader;
+private:
+    byte[] data;
+    i64 pos;
+    i64 step;
+    i64 calls;
+public:
+    constructor(own byte[] data, i64 step) {
+        this.data = data;
+        this.pos = 0;
+        this.step = step;
+        this.calls = 0;
+    }
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        calls += 1;
+        if (calls % 2 == 0) {
+            throw new IOException("flaky", "test");
+        }
+        i64 n = buf.length;
+        if (n > step) { n = step; }
+        if (n > data.length - pos) { n = data.length - pos; }
+        for (i64 i = 0; i < n; i++) {
+            buf[i] = data[pos + i];
+        }
+        pos += n;
+        return n;
+    }
+}
+
+class U {
+public:
+    static Charset[] all() {
+        return [Charset::Utf8, Charset::Utf16Le, Charset::Utf16Be, Charset::Latin1, Charset::Windows1252, Charset::Ascii];
+    }
+    // alle Zeilen, mit | getrennt; nach einer IOException des Stroms weiter
+    static string lines(mut TextReader t) {
+        string all = "";
+        while (true) {
+            try {
+                string? line = t.readLine();
+                if (line == null) {
+                    return all;
+                }
+                all = all + "[" + line + "]";
+            } catch (IOException e) {
+            } catch (EncodingException e) {
+                all = all + "{" + e.message + " at " + e.position.toString() + "}";
+            }
+        }
+    }
+    static own TextReader over(string hex, Charset c) {
+        return TextReader::of(new BytesReader(Hex::decode(hex)), c);
+    }
+}
+
+i32 main(string[] args) {
+    // Zeilen in jedem Zeichensatz: LF in seiner Einheit, ein CR davor entfällt, eine leere
+    // Zeile bleibt, das letzte LF erzeugt keine weitere
+    for (Charset c : U::all()) {
+        bool plain = c == Charset::Ascii;
+        string text = plain ? "eins\r\nzwei\n\nrest\n" : "eins\r\nzwäi\n\nrest\n";
+        TextReader t = TextReader::of(new BytesReader(Charsets::encode(c, text)), c);
+        string a = U::lines(mut t);
+        // dasselbe in Stücken von einem und von drei Bytes, mit Ausnahmen dazwischen (R-13.145)
+        TextReader t1 = TextReader::of(new Flaky(Charsets::encode(c, text), 1), c);
+        TextReader t3 = TextReader::of(new Flaky(Charsets::encode(c, text), 3), c);
+        print(a + " " + (U::lines(mut t1) == a).toString() + " " + (U::lines(mut t3) == a).toString());
+    }
+
+    // UTF-16: ein LF-Byte an der falschen Stelle der Einheit trennt nicht (U+0A0A, U+010A, U+0A00)
+    string tricky = "a\u0A0Ab\u010Ac\u0A00d\nzweite\r\n\rdritte";
+    for (Charset c : [Charset::Utf16Le, Charset::Utf16Be]) {
+        TextReader t = TextReader::of(new BytesReader(Charsets::encode(c, tricky)), c);
+        string a = U::lines(mut t);
+        TextReader t1 = TextReader::of(new Flaky(Charsets::encode(c, tricky), 1), c);
+        print((a == "[a\u0A0Ab\u010Ac\u0A00d][zweite][\rdritte]").toString() + " " + (U::lines(mut t1) == a).toString());
+    }
+
+    // ungültige Bytes: die Zeile ist verbraucht, die Stelle zählt vom Anfang des Stroms, die
+    // nächste Zeile kommt
+    TextReader bad8 = U::over("61620a63ff640a65", Charset::Utf8);
+    print(U::lines(mut bad8));
+    TextReader bad7 = U::over("610a62e40a63", Charset::Ascii);
+    print(U::lines(mut bad7));
+    TextReader bad1252 = U::over("610a810a80", Charset::Windows1252);
+    print(U::lines(mut bad1252));
+    TextReader bad16 = U::over("61000a0000dc0a0062000a006300ff", Charset::Utf16Le);
+    print(U::lines(mut bad16));
+    // ohne Zeichensatz bleibt es bei der FormatException von UTF-8
+    TextReader old = TextReader::of(new BytesReader(Hex::decode("61ff0a62")));
+    try {
+        print(old.readLine() ?? "null");
+    } catch (EncodingException e) {
+        print("EncodingException");
+    } catch (FormatException e) {
+        print("FormatException");
+    }
+    print(old.readLine() ?? "null");
+
+    // readAll: der ganze Rest, CR bleibt
+    TextReader rest = TextReader::of(new BytesReader(Charsets::encode(Charset::Utf16Be, "eins\nzwei\r\ndrei")), Charset::Utf16Be);
+    print(rest.readLine() ?? "null");
+    print(Hex::encode(rest.readAll().bytes()[0..]));
+    print(rest.readAll().length.toString() + " " + (rest.readLine() ?? "null"));
+
+    // of behandelt eine BOM nicht: sie ist das Zeichen U+FEFF
+    TextReader keep = U::over("efbbbf61", Charset::Utf8);
+    string first = keep.readLine() ?? "";
+    print(first.length.toString() + " " + cast<i64>(first[0]).toString());
+
+    // detect: die BOM bestimmt den Zeichensatz und entfällt; ohne BOM UTF-8
+    string[] heads = ["efbbbf", "fffe", "feff", ""];
+    Charset[] sets = [Charset::Utf8, Charset::Utf16Le, Charset::Utf16Be, Charset::Utf8];
+    for (i64 i = 0; i < heads.length; i++) {
+        byte[] data = Hex::decode(heads[i]);
+        data.addAll(Charsets::encode(sets[i], "erste ä\nzweite €")[0..]);
+        byte[] again = Hex::decode(heads[i]);
+        again.addAll(Charsets::encode(sets[i], "erste ä\nzweite €")[0..]);
+        TextReader d = TextReader::detect(new BytesReader(data));
+        TextReader f = TextReader::detect(new Flaky(again, 1));
+        string a = U::lines(mut d);
+        print(a + " " + (U::lines(mut f) == a).toString());
+    }
+    // kurze und leere Ströme
+    TextReader none = TextReader::detect(new BytesReader(Hex::decode("")));
+    print(none.readLine() ?? "null");
+    TextReader two = TextReader::detect(new BytesReader(Hex::decode("6162")));
+    print(two.readAll());
+    TextReader only = TextReader::detect(new BytesReader(Hex::decode("fffe")));
+    print((only.readLine() ?? "null") + " " + only.readAll().length.toString());
+    // eine BOM von UTF-16 und danach eine ungerade Zahl von Bytes
+    TextReader odd = TextReader::detect(new BytesReader(Hex::decode("fffe610062")));
+    print(U::lines(mut odd));
+
+    // TextWriter: jeder Zeichensatz, LF in seiner Einheit, keine BOM
+    for (Charset c : U::all()) {
+        string path = "l186_text_charsets.tmp";
+        {
+            TextWriter w = TextWriter::of(File::openWriter(path), c);
+            w.writeLine(c == Charset::Ascii ? "ab" : "aä");
+            w.write("c");
+            try {
+                // was der Zeichensatz nicht darstellt, wird nicht geschrieben, auch nicht zum Teil
+                w.write("x😀\u0100y");
+                print("written");
+            } catch (EncodingException e) {
+                print("EncodingException " + e.message + " at " + e.position.toString());
+            }
+            w.writeLine("d");
+        }
+        byte[] got = File::readBytes(path);
+        File::delete(path);
+        print(Hex::encode(got[0..]));
+    }
+    return 0;
+}

@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.22, R-13.146
+// Aussage: R-13.146/e
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Zeichensatz ist ein Charset, kein Text).
+using cres.io.TextReader;
+using cres.io.BytesReader;
+
+i32 main(string[] args) {
+    TextReader r = TextReader::of(new BytesReader("x".bytes()), "utf-8"); // FEHLER
+    return 0;
+}

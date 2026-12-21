@@ -16,6 +16,17 @@ M61: op_stream works with the same files through the byte streams of section 33 
 FileReader with seek, BufferedReader/BufferedWriter with small buffers, TextReader::of,
 TextWriter::of, copyTo into a file, a SaveFile or memory). What it prints are counts, positions
 and sums of bytes, never text cut in the middle of a character.
+
+M62: three more operations. op_charset writes and reads text in the six character sets (Charsets,
+TextWriter::of and TextReader::of with a Charset, TextReader::detect), also with the wrong
+character set and with text that cannot be represented. op_tcp sends bytes over a TCP connection
+on the own machine and reads them through the mixin, a buffer or a TextReader, with a read limit
+that expires. op_process reads the output of a child process and writes its input through the
+same wrappers. All three are deterministic by construction: both ends of a connection live in the
+one thread of the program, so the peer sends only when the program says so; a read limit expires
+only where the peer is silent, and the program prints whether it expired, not how often. Files
+these operations need have names of their own and are deleted before the operation ends, so the
+model of the directory tree does not see them.
 """
 
 import collections
@@ -55,6 +66,104 @@ public:
 }"""
 
 
+CHARSETS = [("Utf8", "utf-8"), ("Utf16Le", "utf-16-le"), ("Utf16Be", "utf-16-be"), ("Latin1", "latin-1"),
+            ("Windows1252", "cp1252"), ("Ascii", "ascii")]
+# text for the character sets: ASCII, Latin-1, Windows-1252 only, beyond the BMP, LF bytes inside UTF-16 units
+CTEXTS = ["Hallo", "", "eins\nzwei\n", "a\r\nb", "Grüße\nÄpfel", "5 €\n„x“", "ü€𝄞", "\u0a0a\n\u010a", "x" * 40,
+          "line 1\nline 2\r\nline 3", "\n\n", "né\ntab\tend\n", "\u0081\u009f", "\ufeffbom"]
+PLINES = ["alpha", "b c", "zeile 3", "x" * 30, "1,2,3", "end"]
+
+
+NETS = """class Net2 {
+public:
+    static Charset cs(i64 k) {
+        if (k == 0) { return Charset::Utf8; }
+        if (k == 1) { return Charset::Utf16Le; }
+        if (k == 2) { return Charset::Utf16Be; }
+        if (k == 3) { return Charset::Latin1; }
+        if (k == 4) { return Charset::Windows1252; }
+        return Charset::Ascii;
+    }
+    // all lines of t: their number, the number of their characters and a sum over their bytes;
+    // an error of the character set consumes its line, and reading goes on
+    static string drain(mut TextReader t) {
+        i64 n = 0;
+        i64 chars = 0;
+        i64 sum = 0;
+        string bad = "";
+        while (true) {
+            try {
+                string? line = t.readLine();
+                if (line == null) {
+                    return n.toString() + " " + chars.toString() + " " + sum.toString() + bad;
+                }
+                n += 1;
+                chars += line.length;
+                sum = (sum * 31 + Streams2::sum(line.bytes()[0..])) % 1000003;
+            } catch (EncodingException e) {
+                bad = bad + " enc " + e.position.toString();
+            } catch (FormatException e) {
+                bad = bad + " fmt";
+            }
+        }
+    }
+    // the same over a connection whose read limit expires: after the first expiry the rest
+    // goes out and the peer ends its writing
+    static string patient(mut TextReader t, mut TcpStream peer, Slice<byte> rest) {
+        i64 n = 0;
+        i64 sum = 0;
+        bool expired = false;
+        string bad = "";
+        while (true) {
+            try {
+                string? line = t.readLine();
+                if (line == null) {
+                    return n.toString() + " " + sum.toString() + " " + expired.toString() + bad;
+                }
+                n += 1;
+                sum = (sum * 31 + Streams2::sum(line.bytes()[0..])) % 1000003;
+            } catch (TimeoutException e) {
+                if (!expired) {
+                    peer.writeBytes(rest);
+                    peer.shutdownWrite();
+                }
+                expired = true;
+            } catch (EncodingException e) {
+                bad = bad + " enc " + e.position.toString();
+            }
+        }
+    }
+    static string bytes(mut ByteReader r, mut TcpStream peer, Slice<byte> rest, i64 piece) {
+        byte[] buf = Streams2::zeros(piece);
+        i64 n = 0;
+        i64 sum = 0;
+        bool expired = false;
+        while (true) {
+            try {
+                i64 k = r.readInto(mut buf[0..]);
+                if (k == 0) {
+                    return n.toString() + " " + sum.toString() + " " + expired.toString();
+                }
+                n += k;
+                sum = (sum * 31 + Streams2::sum(buf[0..k])) % 1000003;
+            } catch (TimeoutException e) {
+                if (!expired) {
+                    peer.writeBytes(rest);
+                    peer.shutdownWrite();
+                }
+                expired = true;
+            }
+        }
+    }
+    static own Child start(string windows, string posix) {
+        if (Env::os() == Os::Windows) {
+            return Process::start("cmd", ["/d", "/c", windows], null);
+        }
+        return Process::start("sh", ["-c", posix], null);
+    }
+}"""
+
+
 def lit(s):
     out = []
     for ch in s:
@@ -68,6 +177,8 @@ def lit(s):
             out.append("\\r")
         elif ch == "\t":
             out.append("\\t")
+        elif (0x80 <= ord(ch) < 0xA0) or ch == "\ufeff":
+            out.append("\\u%04X" % ord(ch))
         else:
             out.append(ch)
     return '"' + "".join(out) + '"'
@@ -435,6 +546,226 @@ class Gen:
             self.emit("}")
             self.used["failing stream"] += 1
 
+    # ------------------------------------------------------------ M62
+
+    def charset(self):
+        k = self.r(0, len(CHARSETS) - 1)
+        return k, CHARSETS[k][0], CHARSETS[k][1]
+
+    def op_charset(self):
+        kind = self.r(0, 4)
+        k, name, codec = self.charset()
+        t = self.rng.choice(CTEXTS)
+        lab = self.label()
+        self.emit("{")
+        if kind == 0:
+            # encode and decode back
+            self.emit("    try {")
+            self.emit(f"        byte[] b = Charsets::encode(Charset::{name}, {lit(t)});")
+            self.emit(f'        print("{lab} " + b.length.toString() + " " + Streams2::sum(b[0..]).toString() + " " + (Charsets::decode(Charset::{name}, b[0..]) == {lit(t)}).toString());')
+            self.emit("    } catch (EncodingException e) {")
+            self.emit(f'        print("{lab} enc " + e.position.toString());')
+            self.emit("    }")
+            self.used["Charsets encode"] += 1
+        elif kind == 1:
+            # decode the bytes of another character set
+            k2, name2, _ = self.charset()
+            src = self.rng.choice(["Utf8", "Utf16Le", "Utf16Be"])
+            self.emit(f"    byte[] b = Charsets::encode(Charset::{src}, {lit(t)});")
+            self.emit("    try {")
+            self.emit(f"        string back = Charsets::decode(Charset::{name2}, b[0..{'b.length' if self.chance(0.7) else 'b.length / 2'}]);")
+            self.emit(f'        print("{lab} " + back.length.toString() + " " + Streams2::sum(back.bytes()[0..]).toString());')
+            self.emit("    } catch (EncodingException e) {")
+            self.emit(f'        print("{lab} enc " + e.position.toString());')
+            self.emit("    }")
+            self.used["Charsets decode"] += 1
+        elif kind in (2, 3):
+            # a file in the character set through TextWriter, back through TextReader
+            tmp = f"zz_{lab}.tmp"
+            ts = [t] + [self.rng.choice(CTEXTS) for _ in range(self.r(0, 2))]
+            self.emit("    {")
+            self.emit(f"        TextWriter w = TextWriter::of(File::openWriter({lit(tmp)}), Charset::{name});")
+            for i, x in enumerate(ts):
+                self.emit("        try {")
+                self.emit(f"            w.{'writeLine' if self.chance(0.5) else 'write'}({lit(x)});")
+                self.emit("        } catch (EncodingException e) {")
+                self.emit(f'            print("{lab} w{i} enc " + e.position.toString());')
+                self.emit("        }")
+            self.emit("    }")
+            self.emit(f'    print("{lab} size " + File::size({lit(tmp)}).toString());')
+            read = name
+            if kind == 3:
+                read = self.charset()[1]
+            src = f"File::openReader({lit(tmp)})"
+            if self.chance(0.6):
+                src = f"new BufferedReader({src}, {self.r(1, 7)})"
+            self.emit("    {")
+            self.emit(f"        TextReader t = TextReader::of({src}, Charset::{read});")
+            if self.chance(0.25):
+                self.emit("        try {")
+                self.emit(f'            print("{lab} first " + Esc::show(t.readLine() ?? "null").length.toString());')
+                self.emit(f'            print("{lab} rest " + t.readAll().length.toString());')
+                self.emit("        } catch (EncodingException e) {")
+                self.emit(f'            print("{lab} enc " + e.position.toString());')
+                self.emit("        }")
+            self.emit(f'        print("{lab} " + Net2::drain(mut t));')
+            self.emit("    }")
+            self.emit(f"    File::delete({lit(tmp)});")
+            self.used["text file " + ("same charset" if kind == 2 else "other charset")] += 1
+        else:
+            # detect: a BOM or none, then the text
+            tmp = f"zz_{lab}.tmp"
+            bom = self.chance(0.75)
+            self.emit("    try {")
+            self.emit(f"        byte[] d = {'Charsets::bom(Charset::' + name + ')' if bom else 'Streams2::zeros(0)'};")
+            self.emit(f"        d.addAll(Charsets::encode(Charset::{name}, {lit(t)})[0..]);")
+            self.emit(f'        print("{lab} bom " + (Charsets::detect(d[0..]) == null).toString() + " " + d.length.toString());')
+            self.emit(f"        File::writeBytes({lit(tmp)}, d[0..]);")
+            src = f"File::openReader({lit(tmp)})"
+            if self.chance(0.6):
+                src = f"new BufferedReader({src}, {self.r(1, 5)})"
+            self.emit(f"        TextReader t = TextReader::detect({src});")
+            self.emit(f'        print("{lab} " + Net2::drain(mut t));')
+            self.emit("    } catch (EncodingException e) {")
+            self.emit(f'        print("{lab} enc " + e.position.toString());')
+            self.emit("    }")
+            self.emit(f"    if (File::exists({lit(tmp)})) {{ File::delete({lit(tmp)}); }}")
+            self.used["TextReader::detect"] += 1
+        self.emit("}")
+
+    def tcp_data(self):
+        """Bytes to send as a Cres expression, and a note for the statistics."""
+        if self.chance(0.5):
+            return f"{lit(self.rng.choice(TEXTS))}.bytes()", "Utf8", "utf-8"
+        k, name, codec = self.charset()
+        for _ in range(8):
+            t = self.rng.choice(CTEXTS)
+            try:
+                t.encode(codec)
+            except UnicodeEncodeError:
+                continue
+            return f"Charsets::encode(Charset::{name}, {lit(t)})", name, codec
+        return '"plain\nlines\n".bytes()', "Utf8", "utf-8"
+
+    def op_tcp(self):
+        lab = self.label()
+        data, name, _ = self.tcp_data()
+        kind = self.r(0, 5)
+        self.emit("{")
+        self.emit('    TcpListener l = TcpListener::bind("127.0.0.1", 0);')
+        self.emit('    TcpStream c = TcpStream::connect("127.0.0.1", l.localAddress().port());')
+        self.emit("    TcpStream s = l.accept();")
+        self.emit(f"    byte[] data = {data};")
+        if kind <= 1:
+            # everything is sent and the peer has ended before the program reads
+            self.emit("    s.writeBytes(data[0..]);")
+            self.emit("    s.shutdownWrite();")
+            if kind == 0:
+                self.emit(f"    BufferedReader r = new BufferedReader(c, {self.r(1, 9)});")
+                self.emit("    BytesWriter w = new BytesWriter();")
+                self.emit(f'    print("{lab} " + r.copyTo(mut w).toString() + " " + Streams2::sum(w.take()[0..]).toString());')
+                self.used["tcp copyTo"] += 1
+            else:
+                ctor = f"TextReader::of(c, Charset::{name})" if self.chance(0.7) else "TextReader::detect(c)"
+                self.emit(f"    TextReader t = {ctor};")
+                self.emit(f'    print("{lab} " + Net2::drain(mut t));')
+                self.used["tcp text"] += 1
+        else:
+            # a part is sent; the read limit expires, then the rest follows
+            cut = "data.length / 2" if self.chance(0.6) else self.rng.choice(["0", "1", "data.length"])
+            self.emit(f"    i64 cut = {cut} > data.length ? data.length : {cut};")
+            self.emit("    s.writeBytes(data[0..cut]);")
+            self.emit("    c.setReadTimeout(Duration::ofMillis(120));")
+            if kind == 2:
+                self.emit(f'    print("{lab} " + Net2::bytes(mut c, mut s, data[cut..], {self.r(1, 9)}));')
+                self.used["tcp limit readInto"] += 1
+            elif kind == 3:
+                self.emit(f"    BufferedReader r = new BufferedReader(c, {self.r(1, 9)});")
+                self.emit(f'    print("{lab} " + Net2::bytes(mut r, mut s, data[cut..], {self.r(1, 9)}));')
+                self.used["tcp limit buffered"] += 1
+            elif kind == 4:
+                self.emit("    TcpReader? taken = c.takeReader();")
+                self.emit("    if (taken != null) {")
+                self.emit(f'        print("{lab} " + (taken.readTimeout() != null).toString());')
+                self.emit(f"        TextReader t = TextReader::of(taken, Charset::{name});")
+                self.emit(f'        print("{lab} " + Net2::patient(mut t, mut s, data[cut..]));')
+                self.emit("    }")
+                self.used["tcp limit text"] += 1
+            else:
+                self.emit("    string? line = null;")
+                self.emit("    try {")
+                self.emit("        line = c.readLine();")
+                self.emit("    } catch (TimeoutException e) {")
+                self.emit(f'        print("{lab} expired");')
+                self.emit("    }")
+                self.emit("    c.setReadTimeout(null);")
+                self.emit("    s.writeBytes(data[cut..]);")
+                self.emit("    s.shutdownWrite();")
+                self.emit(f'    print("{lab} " + (line == null).toString() + " " + Streams2::sum(c.readToEnd()[0..]).toString() + " " + (c.readTimeout() == null).toString());')
+                self.used["tcp limit readLine"] += 1
+        self.emit("}")
+
+    def op_process(self):
+        lab = self.label()
+        tmp = f"zz_{lab}.tmp"
+        self.emit("{")
+        if self.chance(0.65):
+            # the output of a child: the bytes of a file
+            data, name, _ = self.tcp_data()
+            self.emit(f"    File::writeBytes({lit(tmp)}, {data}[0..]);")
+            self.emit(f'    Child c = Net2::start("type {tmp}", "cat {tmp}");')
+            self.emit("    ProcessReader? out = c.takeOutput();")
+            self.emit("    if (out != null) {")
+            kind = self.r(0, 3)
+            if kind == 0:
+                self.emit(f"        byte[] buf = Streams2::zeros({self.r(1, 30)});")
+                self.emit("        i64 n = out.readFully(mut buf[0..]);")
+                self.emit(f'        print("{lab} " + n.toString() + " " + Streams2::sum(buf[0..n]).toString() + " " + out.skip(1000).toString());')
+                self.used["process readFully"] += 1
+            elif kind == 1:
+                self.emit(f"        BufferedReader r = new BufferedReader(out, {self.r(1, 9)});")
+                self.emit("        BytesWriter w = new BytesWriter();")
+                self.emit(f'        print("{lab} " + r.copyTo(mut w).toString() + " " + Streams2::sum(w.take()[0..]).toString());')
+                self.used["process copyTo"] += 1
+            elif kind == 2:
+                self.emit(f"        TextReader t = TextReader::of(out, Charset::{name});")
+                self.emit(f'        print("{lab} " + Net2::drain(mut t));')
+                self.used["process text"] += 1
+            else:
+                self.emit("        TextReader t = TextReader::detect(out);")
+                self.emit(f'        print("{lab} " + Net2::drain(mut t));')
+                self.used["process detect"] += 1
+            self.emit("    }")
+            self.emit(f'    print("{lab} exit " + c.wait().toString());')
+            self.emit(f"    File::delete({lit(tmp)});")
+        else:
+            # the input of a child that sends its lines back
+            lines = [self.rng.choice(PLINES) for _ in range(self.r(1, 5))]
+            self.emit('    Child c = Net2::start("findstr .", "cat");')
+            self.emit("    ProcessWriter? w = c.takeInput();")
+            self.emit("    if (w != null) {")
+            kind = self.r(0, 2)
+            if kind == 0:
+                for x in lines:
+                    self.emit(f"        w.writeBytes({lit(x + chr(10))}.bytes()[0..]);")
+                self.emit("        w = null;")
+            elif kind == 1:
+                self.emit(f"        BufferedWriter b = new BufferedWriter(w, {self.r(1, 12)});")
+                for x in lines:
+                    self.emit(f"        b.writeBytes({lit(x + chr(10))}.bytes()[0..]);")
+            else:
+                self.emit("        TextWriter t = TextWriter::of(w);")
+                for x in lines:
+                    self.emit(f"        t.writeLine({lit(x)});")
+            self.emit("    }")
+            self.emit("    ProcessReader? out = c.takeOutput();")
+            self.emit("    if (out != null) {")
+            self.emit(f'        print("{lab} " + Esc::show(out.readAll().replace("\\r", "")));')
+            self.emit("    }")
+            self.emit(f'    print("{lab} exit " + c.wait().toString());')
+            self.used["process input " + ("bytes", "buffered", "text")[kind]] += 1
+        self.emit("}")
+
     def op_bytes(self):
         a = self.existing()
         b = self.new_path()
@@ -481,7 +812,8 @@ class Gen:
 
     OPS = [("op_write", 6), ("op_append", 3), ("op_read", 4), ("op_size", 2), ("op_copy", 2), ("op_move", 2),
            ("op_delete", 2), ("op_exists", 2), ("op_mkdir", 3), ("op_list", 2), ("op_rmdir", 1), ("op_save", 1),
-           ("op_bytes", 1), ("op_path", 2), ("op_fail", 2), ("op_stream", 6)]
+           ("op_bytes", 1), ("op_path", 2), ("op_fail", 2), ("op_stream", 6), ("op_charset", 5), ("op_tcp", 3),
+           ("op_process", 2)]
 
     def program(self):
         names = [n for n, _ in self.OPS]
@@ -506,8 +838,13 @@ class Gen:
                "using cres.io.Path;", "using cres.io.SaveFile;", "using cres.io.TextReader;",
                "using cres.io.TextWriter;", "using cres.io.FileReader;", "using cres.io.FileWriter;",
                "using cres.io.BufferedReader;", "using cres.io.BufferedWriter;", "using cres.io.BytesWriter;",
-               "using cres.core.ArgumentException;", "",
-               ESC, "", STREAMS, ""]
+               "using cres.core.ArgumentException;", "using cres.core.FormatException;",
+               "using cres.io.ByteReader;", "using cres.encoding.Charset;", "using cres.encoding.Charsets;",
+               "using cres.encoding.EncodingException;", "using cres.net.TcpListener;", "using cres.net.TcpStream;",
+               "using cres.net.TcpReader;", "using cres.net.TimeoutException;", "using cres.time.Duration;",
+               "using cres.process.Process;", "using cres.process.Child;", "using cres.process.ProcessReader;",
+               "using cres.process.ProcessWriter;", "using cres.env.Env;", "using cres.env.Os;", "",
+               ESC, "", STREAMS, "", NETS, ""]
         if loop:
             out.append("class Steps {\npublic:\n    static void run() {")
             out += ["    " + ln for ln in self.lines]

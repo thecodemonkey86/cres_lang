@@ -3205,12 +3205,13 @@ def check_cache(crescc):
         print(f"cache: limit {limit} bytes kept ({size} -> {now}); cache clean empties it")
 
         # 6. conformance tests with very small parts (literals, lambdas and data across parts)
+        # (on the Windows runner this step alone took more than 1800 s in run 50805788769)
         root = work / "root"
         for chapter in ("ch04_types", "ch05_ownership", "ch06_null_safety", "ch07_classes",
                         "ch08_statements", "ch09_exceptions", "ch10_lambdas"):
             shutil.copytree(CONFORMANCE / chapter, root / "conformance" / chapter)
         result = subprocess.run([str(crescc), "test", str(root)], cwd=ROOT, input="", encoding="utf-8",
-                                capture_output=True, timeout=1800,
+                                capture_output=True, timeout=3600,
                                 env=dict(os.environ, CRES_BUILD_CACHE=str(cache), CRES_PART_SIZE="4096"))
         if result.returncode != 0:
             raise RuntimeError(f"cache: conformance tests with small parts failed: {result.stdout[-3000:]}{result.stderr[-2000:]}")

@@ -52,6 +52,7 @@ using cres.net.TcpReader;
 using cres.net.TcpWriter;
 using cres.net.UdpSocket;
 using cres.net.NetException;
+using cres.net.TimeoutException;
 using cres.tls.TlsListener;
 using cres.tls.TlsException;
 using compiler.sema.Checker;
@@ -1518,7 +1519,7 @@ export class Bridge {
 public:
     // Diese Klassen legt die Laufzeit des Wirts an; ihre Namen stehen hier, damit crescc sie
     // für sich selbst übersetzt (CGen.markLive).
-    static void keep(Child? a, ProcessWriter? b, ProcessReader? c, TcpStream? d, TcpListener? e, TcpReader? f, TcpWriter? g, UdpSocket? h, NetException? i, TlsListener? j, TlsException? k) {
+    static void keep(Child? a, ProcessWriter? b, ProcessReader? c, TcpStream? d, TcpListener? e, TcpReader? f, TcpWriter? g, UdpSocket? h, NetException? i, TlsListener? j, TlsException? k, TimeoutException? l) {
     }
 
     static Dyn toDyn(shared Val v) {

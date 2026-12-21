@@ -339,6 +339,45 @@ Nur die Teile von R-8.23 über Orte; die Quellen der Schleife und die Zerlegung 
 
 Entscheidung: §24f (F-13, 17.12.2026).
 
+### R-13.142 Lesegrenze einer Verbindung
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.142/a | Eine Verbindung entsteht ohne Lesegrenze: `readTimeout()` ist `null`, und jedes Lesen wartet ohne Ende. `setReadTimeout(null)` stellt das wieder her. | Laufzeit |
+| R-13.142/b | Mit einer Lesegrenze wirft jedes Lesen ohne eigene Zeitangabe (`readInto` und die Hilfen des Mixins, `read`, `readLine`, `readAll`) eine `TimeoutException` mit dem Ziel der Verbindung als `path`, wenn es länger als die Grenze auf Bytes der Gegenseite wartet; sie ist eine `NetException`. | Laufzeit |
+| R-13.142/c | Die Grenze gilt je Warten, nicht für den ganzen Aufruf. | Laufzeit |
+| R-13.142/d | Nach der Ausnahme ist kein Byte verloren: Eine unvollständige Zeile bleibt im Leser, und was `readAll` gelesen hat, kommt beim nächsten Lesen mit. | Laufzeit |
+| R-13.142/e | `readWithin` und `readLineWithin` behalten ihre eigene Zeit und liefern `null`. | Laufzeit |
+| R-13.142/f | Die Grenze gehört zum Leseende: `takeReader()` nimmt sie mit. | Laufzeit |
+| R-13.142/g | Über TLS setzt die Sitzung fort, auch wenn die Grenze mitten in einem Datensatz abläuft. | Laufzeit |
+| R-13.142/h | Eine Dauer von null oder darunter wirft eine `ArgumentException`. | Laufzeit |
+| R-13.142/i | `setReadTimeout` verlangt `mut`, und sein Argument ist eine `Duration` oder `null`. | abgelehnt |
+
+Entscheidung: §24j (F-20, 21.12.2026).
+
+### R-13.145 Hüllen und Ausnahmen
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.145/a | Wirft `readInto` des inneren Stroms, ist ein `BufferedReader` danach in dem Zustand vor dem Aufruf; weiteres Lesen liefert jedes Byte genau einmal. | Laufzeit |
+| R-13.145/b | Dasselbe gilt für einen `TextReader` über einem Strom, mit und ohne Zeichensatz und mit `detect`, für `readLine` und `readAll`. | Laufzeit |
+| R-13.145/c | `copyTo` hat geschrieben, was es gelesen hat; ein zweiter Aufruf kopiert den Rest. | Laufzeit |
+| R-13.145/d | Bei `readFully` stehen die gelesenen Bytes in `buf`, ihre Zahl geht verloren; was `readToEnd` und `skip` gelesen haben, ist verbraucht. | Laufzeit |
+
+Entscheidung: §24j (V-13.94, 21.12.2026).
+
+### R-13.146 Text in einem Zeichensatz
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-13.146/a | Zeilen trennt LF in der Einheit des Zeichensatzes; in UTF-16 trennt ein Byte 0x0A an der falschen Stelle einer Einheit nicht. | Laufzeit |
+| R-13.146/b | Ungültige Bytes werfen eine `EncodingException` mit der Stelle ab dem Anfang des Stroms; die Zeile ist verbraucht, die nächste kommt. | Laufzeit |
+| R-13.146/c | `of` mit Zeichensatz behandelt eine BOM nicht; `detect` liest sie, bestimmt damit den Zeichensatz und lässt sie weg, ohne BOM liest es UTF-8. | Laufzeit |
+| R-13.146/d | `TextReader::of(inner)` und `File::openTextReader` bleiben bei UTF-8 und der `FormatException`. | Laufzeit |
+| R-13.146/e | Der Zeichensatz ist ein `Charset`, kein Text. | abgelehnt |
+
+Entscheidung: §24j (F-21, 21.12.2026).
+
 ### R-16.7 Übertragbare Typen (Teil über Mixin-Typen)
 
 | Aussage | Inhalt | Pflichten |

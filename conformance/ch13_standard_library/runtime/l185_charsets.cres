@@ -1,0 +1,108 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.143, R-13.144, R-13.58, R-13.60
+// Erwartet: Ausgabe "Utf8 41c3a4\nUtf16Le 4100e400\nUtf16Be 004100e4\nLatin1 41e4\nWindows1252 41e4\nAscii EncodingException Character without a byte in ASCII at 1\nEncodingException Character without a byte in Latin-1 at 2\n6162809e99\nEncodingException Character without a byte in Windows-1252 at 1\n6181\nEncodingException Character without a byte in ASCII at 1\n0061d83dde00\n\n65 228 255 128\n65 228 8364 8482\nEncodingException Byte without a character in Windows-1252 at 1\nEncodingException Byte without a character in Windows-1252 at 0\nEncodingException Byte without a character in Windows-1252 at 1\nEncodingException Byte outside ASCII at 2\n127\n65 228 128512\nEncodingException Invalid UTF-8 at 2\nEncodingException Invalid UTF-8 at 1\nEncodingException Invalid UTF-8 at 0\n65 228 128512\n65 228 128512\nEncodingException Odd number of UTF-16 bytes at 2\nEncodingException Unpaired low surrogate at 2\nEncodingException High surrogate without low surrogate at 2\n\n256 251\nUtf8 efbbbf\nUtf16Le fffe\nUtf16Be feff\nnull\nnull\nnull\nnull\n000"; Exit-Code 0
+using cres.encoding.Charset;
+using cres.encoding.Charsets;
+using cres.encoding.EncodingException;
+using cres.encoding.Hex;
+
+class U {
+public:
+    static Charset[] all() {
+        return [Charset::Utf8, Charset::Utf16Le, Charset::Utf16Be, Charset::Latin1, Charset::Windows1252, Charset::Ascii];
+    }
+    static string name(Charset c) {
+        if (c == Charset::Utf8) { return "Utf8"; }
+        if (c == Charset::Utf16Le) { return "Utf16Le"; }
+        if (c == Charset::Utf16Be) { return "Utf16Be"; }
+        if (c == Charset::Latin1) { return "Latin1"; }
+        if (c == Charset::Windows1252) { return "Windows1252"; }
+        return "Ascii";
+    }
+    static string enc(Charset c, string text) {
+        try {
+            byte[] b = Charsets::encode(c, text);
+            return Hex::encode(b[0..]);
+        } catch (EncodingException e) {
+            return "EncodingException " + e.message + " at " + e.position.toString();
+        }
+    }
+    static string dec(Charset c, string hex) {
+        byte[] b = Hex::decode(hex);
+        try {
+            string s = Charsets::decode(c, b[0..]);
+            string codes = "";
+            for (char ch : s) {
+                codes = codes + cast<i64>(ch).toString() + " ";
+            }
+            return codes.trim();
+        } catch (EncodingException e) {
+            return "EncodingException " + e.message + " at " + e.position.toString();
+        }
+    }
+    static string found(string hex) {
+        byte[] b = Hex::decode(hex);
+        Charset? c = Charsets::detect(b[0..]);
+        if (c == null) { return "null"; }
+        return name(c) + " " + Hex::encode(Charsets::bom(c)[0..]);
+    }
+}
+
+i32 main(string[] args) {
+    // derselbe Text in allen sechs Zeichensätzen
+    for (Charset c : U::all()) {
+        print(U::name(c) + " " + U::enc(c, "Aä"));
+    }
+    // was sich nicht darstellen lässt, ist ein Fehler an der Stelle des Zeichens
+    print(U::enc(Charset::Latin1, "ab€"));
+    print(U::enc(Charset::Windows1252, "ab€ž™"));
+    print(U::enc(Charset::Windows1252, "a\u0081"));
+    print(U::enc(Charset::Latin1, "a\u0081"));
+    print(U::enc(Charset::Ascii, "né"));
+    print(U::enc(Charset::Utf16Be, "a😀"));
+    print(U::enc(Charset::Utf8, ""));
+    // Dekodieren: streng, mit der Stelle des Bytes
+    print(U::dec(Charset::Latin1, "41e4ff80"));
+    print(U::dec(Charset::Windows1252, "41e48099"));
+    print(U::dec(Charset::Windows1252, "418d"));
+    print(U::dec(Charset::Windows1252, "81"));
+    print(U::dec(Charset::Windows1252, "418f909d"));
+    print(U::dec(Charset::Ascii, "414280"));
+    print(U::dec(Charset::Ascii, "7f"));
+    print(U::dec(Charset::Utf8, "41c3a4f09f9880"));
+    print(U::dec(Charset::Utf8, "4142c3"));
+    print(U::dec(Charset::Utf8, "41eda080"));
+    print(U::dec(Charset::Utf8, "c080"));
+    print(U::dec(Charset::Utf16Le, "4100e4003dd800de"));
+    print(U::dec(Charset::Utf16Be, "004100e4d83dde00"));
+    print(U::dec(Charset::Utf16Le, "410042"));
+    print(U::dec(Charset::Utf16Le, "410000dc"));
+    print(U::dec(Charset::Utf16Be, "0041d83d0041"));
+    print(U::dec(Charset::Utf16Be, ""));
+    // jedes Byte geht in Latin-1 hin und zurück, in Windows-1252 jedes belegte
+    i64 latin = 0;
+    i64 windows = 0;
+    for (i64 v = 0; v < 256; v++) {
+        byte[] one = [cast<byte>(cast<ui8>(v))];
+        if (Charsets::encode(Charset::Latin1, Charsets::decode(Charset::Latin1, one[0..]))[0] == one[0]) {
+            latin += 1;
+        }
+        try {
+            if (Charsets::encode(Charset::Windows1252, Charsets::decode(Charset::Windows1252, one[0..]))[0] == one[0]) {
+                windows += 1;
+            }
+        } catch (EncodingException e) {
+        }
+    }
+    print(latin.toString() + " " + windows.toString());
+    // die BOM
+    print(U::found("efbbbf41"));
+    print(U::found("fffe4100"));
+    print(U::found("feff0041"));
+    print(U::found("efbb"));
+    print(U::found("ff"));
+    print(U::found(""));
+    print(U::found("41fffe"));
+    print(Charsets::bom(Charset::Latin1).length.toString() + Charsets::bom(Charset::Windows1252).length.toString() + Charsets::bom(Charset::Ascii).length.toString());
+    return 0;
+}

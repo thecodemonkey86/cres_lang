@@ -1,6 +1,6 @@
-// Standardbibliothek: cres.encoding (Kapitel 13, R-13.58 bis R-13.60)
-// Base64 nach RFC 4648, Hex und UTF-16, reiner Cres-Quelltext (V-13.10). Die Decoder
-// sind streng: nur was der passende Encoder erzeugt, wird angenommen (V-13.51, V-13.52).
+// Standardbibliothek: cres.encoding (Kapitel 13, R-13.58 bis R-13.60, R-13.143, R-13.144)
+// Base64 nach RFC 4648, Hex, UTF-16 und die Zeichensätze, reiner Cres-Quelltext (V-13.10). Die
+// Decoder sind streng: nur was der passende Encoder erzeugt, wird angenommen (V-13.51, V-13.52).
 package cres.encoding;
 
 using cres.core.FormatException;
@@ -254,5 +254,177 @@ public:
             }
         }
         return sb.toString();
+    }
+}
+
+// Zeichensätze, in denen TextReader und TextWriter lesen und schreiben (R-13.143)
+export enum Charset { Utf8, Utf16Le, Utf16Be, Latin1, Windows1252, Ascii }
+
+// Text in einem Zeichensatz (R-13.143, R-13.144). Streng: Ein Byte, das im Zeichensatz nichts
+// bedeutet, und ein Zeichen, das er nicht darstellt, sind eine EncodingException.
+export class Charsets {
+private:
+    // Zeichen der Bytes 0x80 bis 0x9F in Windows-1252; 0 heißt unbelegt
+    static i64[] high1252() {
+        return [0x20AC, 0, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0, 0x017D, 0,
+            0, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0, 0x017E, 0x0178];
+    }
+
+    // Stelle des ersten Bytes ab 0x80 oder data.length
+    static i64 firstHigh(Slice<byte> data) {
+        for (i64 i = 0; i < data.length; i++) {
+            if (Bytes::value(data[i]) >= 0x80) {
+                return i;
+            }
+        }
+        return data.length;
+    }
+
+    // Stelle der ersten ungültigen UTF-8-Folge (RFC 3629) oder data.length
+    static i64 utf8Error(Slice<byte> data) {
+        i64 i = 0;
+        i64 n = data.length;
+        while (i < n) {
+            i64 b = Bytes::value(data[i]);
+            if (b < 0x80) {
+                i += 1;
+                continue;
+            }
+            i64 more = 0;
+            i64 low = 0x80;
+            i64 high = 0xBF;
+            if (b >= 0xC2 && b <= 0xDF) {
+                more = 1;
+            } else if (b >= 0xE0 && b <= 0xEF) {
+                more = 2;
+                if (b == 0xE0) { low = 0xA0; }
+                if (b == 0xED) { high = 0x9F; }
+            } else if (b >= 0xF0 && b <= 0xF4) {
+                more = 3;
+                if (b == 0xF0) { low = 0x90; }
+                if (b == 0xF4) { high = 0x8F; }
+            } else {
+                return i;
+            }
+            if (i + more >= n) {
+                return i;
+            }
+            for (i64 k = 1; k <= more; k++) {
+                i64 c = Bytes::value(data[i + k]);
+                if (c < low || c > high) {
+                    return i;
+                }
+                low = 0x80;
+                high = 0xBF;
+            }
+            i += more + 1;
+        }
+        return n;
+    }
+
+    static string name(Charset charset) {
+        if (charset == Charset::Latin1) { return "Latin-1"; }
+        if (charset == Charset::Windows1252) { return "Windows-1252"; }
+        if (charset == Charset::Ascii) { return "ASCII"; }
+        if (charset == Charset::Utf8) { return "UTF-8"; }
+        return "UTF-16";
+    }
+
+public:
+    static string decode(Charset charset, Slice<byte> data) {
+        if (charset == Charset::Utf8) {
+            i64 bad = -1;
+            try {
+                return string::fromUtf8(data);
+            } catch (FormatException e) {
+                bad = utf8Error(data);
+            }
+            throw new EncodingException("Invalid UTF-8", bad);
+        }
+        if (charset == Charset::Utf16Le) { return Utf16::decode(data, false); }
+        if (charset == Charset::Utf16Be) { return Utf16::decode(data, true); }
+        i64 n = firstHigh(data);
+        if (n == data.length) {
+            // nur ASCII: in allen drei Zeichensätzen dasselbe wie UTF-8
+            return string::fromUtf8(data);
+        }
+        if (charset == Charset::Ascii) {
+            throw new EncodingException("Byte outside ASCII", n);
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append(string::fromUtf8(data[0..n]));
+        bool windows = charset == Charset::Windows1252;
+        i64[] high = high1252();
+        for (i64 i = n; i < data.length; i++) {
+            i64 v = Bytes::value(data[i]);
+            if (windows && v >= 0x80 && v <= 0x9F) {
+                v = high[v - 0x80];
+                if (v == 0) {
+                    throw new EncodingException("Byte without a character in Windows-1252", i);
+                }
+            }
+            sb.appendChar(cast<char>(v));
+        }
+        return sb.toString();
+    }
+
+    static byte[] encode(Charset charset, string text) {
+        if (charset == Charset::Utf8) { return text.bytes(); }
+        if (charset == Charset::Utf16Le) { return Utf16::encode(text, false); }
+        if (charset == Charset::Utf16Be) { return Utf16::encode(text, true); }
+        byte[] plain = text.bytes();
+        i64 first = firstHigh(plain[0..]);
+        if (first == plain.length) {
+            return plain;
+        }
+        bool windows = charset == Charset::Windows1252;
+        bool ascii = charset == Charset::Ascii;
+        i64[] high = high1252();
+        byte[] out = [];
+        i64 at = 0;
+        for (char c : text) {
+            i64 code = cast<i64>(c);
+            i64 b = -1;
+            if (code < 0x80) {
+                b = code;
+            } else if (!ascii && code <= 0xFF && (!windows || code >= 0xA0)) {
+                b = code;
+            } else if (windows && code > 0xFF) {
+                for (i64 k = 0; k < high.length; k++) {
+                    if (high[k] == code) {
+                        b = 0x80 + k;
+                    }
+                }
+            }
+            if (b < 0) {
+                throw new EncodingException("Character without a byte in " + name(charset), at);
+            }
+            out.push(Bytes::of(b));
+            at += 1;
+        }
+        return out;
+    }
+
+    // Der Zeichensatz, dessen BOM am Anfang von head steht, sonst null
+    static Charset? detect(Slice<byte> head) {
+        if (head.length >= 3 && Bytes::value(head[0]) == 0xEF && Bytes::value(head[1]) == 0xBB && Bytes::value(head[2]) == 0xBF) {
+            return Charset::Utf8;
+        }
+        if (head.length >= 2) {
+            i64 a = Bytes::value(head[0]);
+            i64 b = Bytes::value(head[1]);
+            if (a == 0xFF && b == 0xFE) { return Charset::Utf16Le; }
+            if (a == 0xFE && b == 0xFF) { return Charset::Utf16Be; }
+        }
+        return null;
+    }
+
+    // Die BOM des Zeichensatzes (U+FEFF in seiner Kodierung); leer für die Zeichensätze ohne
+    static byte[] bom(Charset charset) {
+        if (charset == Charset::Utf8) { return [Bytes::of(0xEF), Bytes::of(0xBB), Bytes::of(0xBF)]; }
+        if (charset == Charset::Utf16Le) { return [Bytes::of(0xFF), Bytes::of(0xFE)]; }
+        if (charset == Charset::Utf16Be) { return [Bytes::of(0xFE), Bytes::of(0xFF)]; }
+        byte[] none = [];
+        return none;
     }
 }

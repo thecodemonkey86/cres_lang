@@ -21,6 +21,8 @@ pub(crate) struct Conn {
     pub(crate) eof: bool,
     pub(crate) read_open: bool,
     pub(crate) write_open: bool,
+    /// Lesegrenze in Nanosekunden, 0 ohne (R-13.142)
+    pub(crate) rlimit: i64,
     pub(crate) target: String,
     /// Verschlüsselung (Standardbibliothek, Abschnitt 26) und ihre noch nicht gesendeten Bytes
     pub(crate) tls: Option<crate::tls::Session>,
@@ -140,7 +142,7 @@ impl Interp {
         let _ = s.set_nodelay(true);
         let id = self.new_net_id();
         let has_tls = tls.is_some();
-        self.w.st().net.conns.insert(id, Conn { read: Some(r), write: Some(w), info: s, buf: Vec::new(), eof: false, read_open: true, write_open: true, target, tls, pending_out: Vec::new() });
+        self.w.st().net.conns.insert(id, Conn { read: Some(r), write: Some(w), info: s, buf: Vec::new(), eof: false, read_open: true, write_open: true, rlimit: 0, target, tls, pending_out: Vec::new() });
         if has_tls {
             // Daten, die mit dem Ende des Handshakes kamen
             self.tls_decrypt(id, &[])?;
@@ -245,6 +247,22 @@ impl Interp {
         }
     }
 
+    /// Ende des nächsten Wartens: ohne eigene Zeitangabe (`nanos < 0`) die Lesegrenze der
+    /// Verbindung, je Warten neu gerechnet (R-13.142)
+    fn conn_read_end(&mut self, id: i64, nanos: i64, deadline: Option<Instant>) -> Option<Instant> {
+        if nanos >= 0 {
+            return deadline;
+        }
+        let limit = self.w.st().net.conns.get(&id).map(|c| c.rlimit).unwrap_or(0);
+        if limit > 0 { Instant::now().checked_add(Duration::from_nanos(limit as u64)) } else { None }
+    }
+
+    /// R-13.142: Die Lesegrenze ist abgelaufen. Was schon im Puffer liegt, bleibt.
+    fn conn_timeout(&mut self, id: i64) -> R<Value> {
+        let target = self.w.st().net.conns.get(&id).map(|c| c.target.clone()).unwrap_or_default();
+        self.std_throw("cres.net.TimeoutException", &mut [Value::Str(Rc::from(format!("{target}: no data within the read timeout").as_str())), Value::Str(Rc::from(target.as_str()))])
+    }
+
     fn conn_read(&mut self, id: i64, max: i64, nanos: i64) -> R<Value> {
         let deadline = if nanos < 0 { None } else { Instant::now().checked_add(Duration::from_nanos(nanos as u64)) };
         loop {
@@ -257,7 +275,11 @@ impl Interp {
             if c.eof {
                 return Ok(self.net_bytes(&[]));
             }
-            if !self.conn_fill(id, max as usize, deadline)? {
+            let end = self.conn_read_end(id, nanos, deadline);
+            if !self.conn_fill(id, max as usize, end)? {
+                if nanos < 0 {
+                    return self.conn_timeout(id);
+                }
                 return Ok(Value::Null);
             }
         }
@@ -285,7 +307,11 @@ impl Interp {
                 let rest: Vec<u8> = std::mem::take(&mut c.buf);
                 return Ok(Value::Str(Rc::from(lossy(&rest).as_str())));
             }
-            if !self.conn_fill(id, 65536, deadline)? {
+            let end = self.conn_read_end(id, nanos, deadline);
+            if !self.conn_fill(id, 65536, end)? {
+                if nanos < 0 {
+                    return self.conn_timeout(id);
+                }
                 return Ok(Value::Null);
             }
         }
@@ -298,7 +324,10 @@ impl Interp {
                 let all: Vec<u8> = std::mem::take(&mut c.buf);
                 return Ok(Value::Str(Rc::from(lossy(&all).as_str())));
             }
-            self.conn_fill(id, 65536, None)?;
+            let end = self.conn_read_end(id, -1, None);
+            if !self.conn_fill(id, 65536, end)? {
+                return self.conn_timeout(id);
+            }
         }
     }
 
@@ -505,6 +534,16 @@ impl Interp {
                     Some((Err(e), t)) => self.net_error(format!("{t}: {e}"), &t),
                     None => Err(self.internal("Socket fehlt")),
                 }
+            }
+            "setReadLimit" => {
+                let limit = int(1).max(0);
+                let Some(c) = self.w.st().net.conns.get_mut(&int(0)) else { return Err(self.internal("Socket fehlt")) };
+                c.rlimit = limit;
+                Ok(Value::Void)
+            }
+            "readLimit" => {
+                let limit = self.w.st().net.conns.get(&int(0)).map(|c| c.rlimit).unwrap_or(0);
+                Ok(Value::I64(limit))
             }
             "read" => self.conn_read(int(0), int(1), int(2)),
             "readLine" => self.conn_read_line(int(0), int(1)),

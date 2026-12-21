@@ -921,6 +921,32 @@ The encoding follows RFC 4648 (sections 4 and 5) with the variants of V-13.52.
 
 **R-13.60 (UTF-16).** `Utf16::encode(string text, bool bigEndian)` returns the UTF-16 code units of `text` as bytes in the given byte order; `Utf16::decode(Slice<byte> data, bool bigEndian)` reads them back. `Utf16::units(string text)` returns the code units as `ui16[]`, `Utf16::fromUnits(Slice<ui16> units)` reads them. An odd number of bytes, a high surrogate without a following low surrogate and a single low surrogate are an `EncodingException`.
 
+**R-13.143 (Character sets).** `cres.encoding` contains, as Cres source:
+
+```
+export enum Charset { Utf8, Utf16Le, Utf16Be, Latin1, Windows1252, Ascii }
+
+export class Charsets {
+public:
+    static string decode(Charset charset, Slice<byte> data);
+    static byte[] encode(Charset charset, string text);
+    static Charset? detect(Slice<byte> head);
+    static byte[] bom(Charset charset);
+}
+```
+
+| Character set | Bytes and characters |
+|---|---|
+| `Utf8` | UTF-8 as in RFC 3629: overlong forms, encoded surrogates and values above U+10FFFF are invalid |
+| `Utf16Le`, `Utf16Be` | UTF-16 with the low or the high byte of every unit first, like `Utf16` (R-13.60) |
+| `Latin1` | ISO 8859-1: the byte with the value `v` is the character with the code point `v`; U+0000 to U+00FF can be represented |
+| `Windows1252` | like Latin-1, but the bytes 0x80 to 0x9F follow the table of Windows-1252 (0x80 is `€`); the five bytes 0x81, 0x8D, 0x8F, 0x90 and 0x9D mean nothing, and the characters U+0080 to U+009F cannot be represented (V-13.95) |
+| `Ascii` | the bytes 0x00 to 0x7F |
+
+`decode(charset, data)` reads `data` as text, `encode(charset, text)` returns the bytes of `text`. Both are strict, and nothing is replaced: a byte or a sequence that means nothing in the character set (also an odd number of bytes and a lone surrogate in UTF-16) is an `EncodingException` whose `position` is the place of the first affected byte in `data`; a character that the character set cannot represent is an `EncodingException` whose `position` is the place of the character in `text`. For every text that `encode` accepts, `decode` returns it from the result, and for all bytes that `decode` accepts, `encode` returns them from the result. In UTF-8 and UTF-16 every text can be represented. There are no code pages of the system and no further character sets (F-21).
+
+**R-13.144 (BOM).** `Charsets::detect(head)` returns the character set whose BOM stands at the start of `head`: `Utf8` for `EF BB BF`, `Utf16Le` for `FF FE`, `Utf16Be` for `FE FF`; otherwise `null`, also when `head` is too short. `Charsets::bom(charset)` returns these bytes, and an empty vector for `Latin1`, `Windows1252` and `Ascii`. `decode` and `encode` do not treat a BOM: there it is the character U+FEFF. `detect` does not recognise UTF-32.
+
 ## 23. cres.iter: views (extension)
 
 **R-13.61 (Views).** `Iter` receives:
@@ -999,6 +1025,7 @@ This section specifies networking over IPv4 and IPv6 (milestone M15). Sockets bl
 
 ```
 export class NetException : IOException { constructor(string message, string path); }
+export class TimeoutException : NetException { constructor(string message, string path); }   // R-13.142
 
 export class IpAddress {                     // Equatable<IpAddress>, Hashable
 public:
@@ -1042,6 +1069,8 @@ public:
     string? readLineWithin(Duration timeout);
     string readAll();
     bool atEnd();
+    void setReadTimeout(Duration? timeout) mut;   // R-13.142
+    own Duration? readTimeout();
 }
 
 export class TcpWriter {
@@ -1095,6 +1124,8 @@ public:
 **R-13.78 (Errors).** A failure to resolve, connect or bind and an unexpected error of the system throw a `NetException`. Its `path` is the target: `host:port` for connecting and binding (`[host]:port` when `host` contains `:`), `host` for resolving, the peer address for an accepted connection. The wording of `message` is not specified (V-13.12). Writing to a closed connection and reading a reset connection are not errors (R-13.75, R-13.76).
 
 **R-13.79 (Network and threads).** Waiting in `connect`, `accept`, when reading, when writing and in `receive` does not count as waiting for R-16.19, like reading input (V-16.19). Every wait is a cancellation point (R-16.6): a thread that waits on the network is cancelled within a short time once another thread has failed. A timeout is measured on the monotonic clock as for channels (R-16.32): zero or negative only checks what is available now. What another program sends is ordered with this program only through the connection; programs whose output depends on timing have several permitted behaviors (V-16.8).
+
+**R-13.142 (Read limit).** `setReadTimeout(timeout)` on `TcpStream` and `TcpReader` gives the reading end of the connection a read limit, `setReadTimeout(null)` removes it; `readTimeout()` returns it, and `null` if there is none. A connection starts without a read limit. The limit applies to every read without a time of its own: `readInto` and with it all helpers of the mixin `ByteReader` (R-13.129), `read`, `readLine` and `readAll`. If such a read waits longer than the limit for bytes of the peer, it throws a `TimeoutException`, a `NetException` with the target of the connection as `path` (R-13.78). The limit applies per wait, not to the whole call: `readAll`, `readFully` and `copyTo` may take any time in total as long as the peer keeps delivering before the limit expires. After the exception no byte is lost, the connection stays usable, and the next read continues: a line that is incomplete so far stays in the reader as with `readLineWithin` (R-13.76), and what `readAll` has read so far is delivered by the next read as well. `readWithin` and `readLineWithin` keep their own time and return `null` after it, even when a read limit is set; `atEnd()` does not wait. The limit belongs to the reading end: `takeReader()` takes it along, and afterwards `setReadTimeout` and `readTimeout` on the `TcpStream` are a program error like its reading members (R-13.74). Over TLS (Section 26) it applies to the decrypted bytes: if it expires in the middle of a record, the session keeps the record it has begun and continues on the next read; whether bytes of a record that is still incomplete restart the wait is not specified. The handshake still has the time of `connectWithin`. A duration of zero or below throws an `ArgumentException`. The wait remains a cancellation point and measures the monotonic clock (R-13.79). Processes, files and the console have no read limit, and there is none for writing (V-13.93).
 
 ## 26. cres.tls: encrypted connections (extension)
 
@@ -1522,4 +1553,12 @@ Cost: a call through a mixin type looks up the version of the actual class at ru
 
 Threads: the mixin types `ByteReader`, `ByteWriter` and `Seekable` are transferable as long as no class in the program that imports them is non-transferable for another reason (R-16.7); all classes of this section are, including the buffers, which themselves hold a stream. A user class with a `shared` field and `import ByteReader;` makes `ByteReader` non-transferable in the whole program; the message names it. Generic code with `R : ByteReader & Transferable` is not affected.
 
-Not included: events and non-blocking reads, time limits in the mixin (`readWithin` stays with TCP), compression, character sets other than UTF-8, random-access writing and files for reading and writing at once.
+**R-13.145 (Wrappers and exceptions).** If `readInto` of a stream throws and the stream delivers again afterwards, as a connection with a read limit does (R-13.142), the wrappers of the standard library continue: a `BufferedReader` and a `TextReader` over a stream (`TextReader::of` with and without a character set, `TextReader::detect`) are, after the exception, in the state before the call, and further reading delivers every byte of the stream exactly once, in its order. For the helpers of the mixin (R-13.129) what their signature allows holds (V-13.94): `readByte` and `readBytes` have read nothing; `copyTo` has written to `out` what it has read, and a second call copies the rest, only the number of bytes of the first call is lost; with `readFully` the bytes read so far are in `buf`, their number is lost; what `readToEnd` and `skip` have read so far is consumed. To continue after an exception, read with `readInto` or through a wrapper.
+
+**R-13.146 (Reading text in a character set).** `TextReader::of(own ByteReader inner, Charset charset)` returns a `TextReader` over `inner` that reads its bytes in `charset` (R-13.143). `readLine()` and `readAll()` behave as in R-13.140, with two differences: lines are separated by LF in the unit of the character set, in UTF-16 the two bytes of the unit U+000A at a unit boundary, and a CR in the same unit directly before it is dropped; and invalid bytes throw an `EncodingException` instead of the `FormatException`, also in `Utf8`. Its `position` is the place of the affected byte, counted from the start of the stream; the affected line is consumed afterwards, and the next read delivers the following one. An odd number of bytes at the end of a stream in UTF-16 is such an error of the last line. `of` does not treat a BOM at the start: it is the character U+FEFF at the start of the first line, as with `TextReader::of(inner)` and `File::openTextReader`, which stay as they are (R-13.140).
+
+`TextReader::detect(own ByteReader inner)` determines the character set on the first read from the first bytes of the stream (R-13.144): if a BOM of UTF-8 or UTF-16 stands there, the `TextReader` reads in that character set and the BOM is dropped; otherwise it reads UTF-8 from the first byte. In both cases the previous paragraph holds, including the `EncodingException`; the BOM counts in `position`. A stream shorter than a BOM is UTF-8.
+
+**R-13.147 (Writing text in a character set).** `TextWriter::of(own ByteWriter inner, Charset charset)` returns a `TextWriter` (R-13.141) that writes text in `charset`. `writeLine(line)` writes `line` and an LF in the unit of the character set. The writer writes no BOM; to have one, write `Charsets::bom(charset)` to the stream before handing it over. If a character cannot be represented, `write` throws an `EncodingException` with the place of the character in the text of this call and writes nothing of this text; with `writeLine` the LF is missing then as well. `TextWriter::of(inner)` still writes UTF-8.
+
+Not included: events and non-blocking reading, a time limit in the mixin (the read limit exists on connections, R-13.142; `readWithin` stays on TCP), compression and archives (the library `creslib.compress`, V-13.92), code pages of the system and further character sets, random-access writing, and files for reading and writing at once.

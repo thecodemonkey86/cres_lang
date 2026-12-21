@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.27, R-13.143
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Menge der Zeichensätze ist fest).
+using cres.encoding.Charset;
+
+i32 main(string[] args) {
+    Charset c = Charset::Utf7; // FEHLER
+    return 0;
+}
