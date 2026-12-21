@@ -496,11 +496,12 @@ impl Interp {
                 Ok(Value::Void)
             }
             "cres.io.FileLines.readRest" => {
-                use std::io::Read;
+                use std::io::{Read, Seek, SeekFrom};
                 let object = o.unwrap();
                 let Some(reader) = self.w.st().text_readers.get_mut(&Rc::as_ptr(&object)) else {
                     return Err(self.internal("TextReader ohne Datei"));
                 };
+                let start = reader.stream_position().ok();
                 let mut rest = Vec::new();
                 if let Err(e) = reader.read_to_end(&mut rest) {
                     let path = Self::sb_text(&object);
@@ -508,7 +509,13 @@ impl Interp {
                 }
                 match String::from_utf8(rest) {
                     Ok(s) => Ok(str_value(s)),
-                    Err(_) => self.std_throw("cres.core.FormatException", &mut [str_value(format!("{}: kein gültiges UTF-8", Self::sb_text(&object)))]),
+                    Err(_) => {
+                        // R-13.140: readAll verbraucht dann nichts, readLine liefert danach Zeile für Zeile
+                        if let Some(start) = start {
+                            let _ = reader.seek(SeekFrom::Start(start));
+                        }
+                        self.std_throw("cres.core.FormatException", &mut [str_value(format!("{}: kein gültiges UTF-8", Self::sb_text(&object)))])
+                    }
                 }
             }
             "cres.io.FileLines.readLine" => {

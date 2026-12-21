@@ -1,0 +1,71 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.128, R-13.132, R-13.140, R-13.138, R-13.146
+// Erwartet: Ausgabe "0 0 nullnullnullnull\n0 0 nullnullnullnull\n0 0\n2 2 [a][a][a][a]\n0 0 nullnullnullnull\n2 2\n[b][b][b][b]\n[c][c][c][c]\n<d\nd\nd\nd\n>\n<>\n<eeee>\n6 0\n7 0\n2 0 0\n1 0"; Exit-Code 0
+// Das Ende einer Datei ist ihr Ende im Augenblick des Lesens: Wächst sie, liefert das nächste
+// Lesen die neuen Bytes, ohne seek. Die Hüllen merken sich das Ende nicht.
+using cres.encoding.Charset;
+using cres.io.BufferedReader;
+using cres.io.BytesReader;
+using cres.io.File;
+using cres.io.FileReader;
+using cres.io.TextReader;
+
+class U {
+public:
+    static string line(mut TextReader t) {
+        string? l = t.readLine();
+        return l == null ? "null" : "[" + l + "]";
+    }
+}
+
+i32 main(string[] args) {
+    string path = "l189_file_end_follows_growth.tmp";
+    File::writeText(path, "");
+    {
+        FileReader fr = File::openReader(path);
+        BufferedReader br = new BufferedReader(File::openReader(path));
+        TextReader plain = TextReader::of(File::openReader(path));
+        TextReader coded = TextReader::of(File::openReader(path), Charset::Utf8);
+        TextReader found = TextReader::detect(File::openReader(path));
+        TextReader lines = File::openTextReader(path);
+        byte[] buf = "....".bytes();
+
+        // am Ende: 0 und null, bei jedem Aufruf
+        for (i64 i = 0; i < 2; i++) {
+            print(fr.readInto(mut buf[0..]).toString() + " " + br.readInto(mut buf[0..]).toString() + " " + U::line(mut plain) + U::line(mut coded) + U::line(mut found) + U::line(mut lines));
+        }
+
+        // gewachsen: ein leerer Zielpuffer liefert 0 und legt kein Ende fest, dann kommen die
+        // neuen Bytes ohne seek
+        File::appendText(path, "a\n");
+        print(fr.readInto(mut buf[0..0]).toString() + " " + br.readInto(mut buf[0..0]).toString());
+        print(fr.readInto(mut buf[0..]).toString() + " " + br.readInto(mut buf[0..]).toString() + " " + U::line(mut plain) + U::line(mut coded) + U::line(mut found) + U::line(mut lines));
+        print(fr.readInto(mut buf[0..]).toString() + " " + br.readInto(mut buf[0..]).toString() + " " + U::line(mut plain) + U::line(mut coded) + U::line(mut found) + U::line(mut lines));
+        print(fr.position().toString() + " " + fr.size().toString());
+
+        // eine letzte Zeile ohne LF ist eine Zeile; was danach dazukommt, ist die nächste
+        File::appendText(path, "b");
+        print(U::line(mut plain) + U::line(mut coded) + U::line(mut found) + U::line(mut lines));
+        File::appendText(path, "c\nd\n");
+        print(U::line(mut plain) + U::line(mut coded) + U::line(mut found) + U::line(mut lines));
+        // readAll: der Rest, am Ende "", nach Wachstum der neue Text
+        print("<" + plain.readAll() + coded.readAll() + found.readAll() + lines.readAll() + ">");
+        print("<" + plain.readAll() + coded.readAll() + found.readAll() + lines.readAll() + ">");
+        File::appendText(path, "e");
+        print("<" + plain.readAll() + coded.readAll() + found.readAll() + lines.readAll() + ">");
+
+        // seek hebt das Ende auf
+        print(fr.readToEnd().length.toString() + " " + fr.readInto(mut buf[0..]).toString());
+        fr.seek(1);
+        print(fr.readToEnd().length.toString() + " " + fr.readInto(mut buf[0..]).toString());
+    }
+    File::delete(path);
+
+    // ein Strom im Speicher ebenso
+    BytesReader b = new BytesReader("xy".bytes());
+    byte[] two = "..".bytes();
+    print(b.readInto(mut two[0..]).toString() + " " + b.readInto(mut two[0..]).toString() + " " + b.readInto(mut two[0..]).toString());
+    b.seek(1);
+    print(b.readInto(mut two[0..]).toString() + " " + b.readInto(mut two[0..]).toString());
+    return 0;
+}

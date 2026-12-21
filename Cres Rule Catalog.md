@@ -371,10 +371,13 @@ Decision: §24j (V-13.94, 21.12.2026).
 | Statement | Content | Obligations |
 |---|---|---|
 | R-13.146/a | Lines are separated by LF in the unit of the character set; in UTF-16 a byte 0x0A at the wrong place of a unit does not separate. | runtime |
-| R-13.146/b | Invalid bytes throw an `EncodingException` with the place from the start of the stream; the line is consumed, the next one comes. | runtime |
+| R-13.146/b | Invalid bytes throw an `EncodingException` with the place from the start of the stream; after `readLine` the line is consumed, the next one comes. | runtime |
 | R-13.146/c | `of` with a character set does not treat a BOM; `detect` reads it, determines the character set from it and drops it, without a BOM it reads UTF-8. | runtime |
 | R-13.146/d | `TextReader::of(inner)` and `File::openTextReader` stay with UTF-8 and the `FormatException`. | runtime |
 | R-13.146/e | The character set is a `Charset`, not a text. | rejected |
+| R-13.146/f | `readAll` has consumed nothing after invalid bytes: a further `readAll` throws again, and `readLine` returns the lines before and after. | runtime |
+| R-13.146/g | `detect` reads on for the BOM only as long as the first bytes can still be its start: a complete first line comes without a further read. | runtime |
+| R-13.146/h | A BOM that the stream delivers in several pieces is recognised; a stream that ends with the start of a BOM or continues it differently is UTF-8. | runtime |
 
 Decision: §24j (F-21, 21.12.2026).
 

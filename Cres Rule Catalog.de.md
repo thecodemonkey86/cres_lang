@@ -371,10 +371,13 @@ Entscheidung: §24j (V-13.94, 21.12.2026).
 | Aussage | Inhalt | Pflichten |
 |---|---|---|
 | R-13.146/a | Zeilen trennt LF in der Einheit des Zeichensatzes; in UTF-16 trennt ein Byte 0x0A an der falschen Stelle einer Einheit nicht. | Laufzeit |
-| R-13.146/b | Ungültige Bytes werfen eine `EncodingException` mit der Stelle ab dem Anfang des Stroms; die Zeile ist verbraucht, die nächste kommt. | Laufzeit |
+| R-13.146/b | Ungültige Bytes werfen eine `EncodingException` mit der Stelle ab dem Anfang des Stroms; nach `readLine` ist die Zeile verbraucht, die nächste kommt. | Laufzeit |
 | R-13.146/c | `of` mit Zeichensatz behandelt eine BOM nicht; `detect` liest sie, bestimmt damit den Zeichensatz und lässt sie weg, ohne BOM liest es UTF-8. | Laufzeit |
 | R-13.146/d | `TextReader::of(inner)` und `File::openTextReader` bleiben bei UTF-8 und der `FormatException`. | Laufzeit |
 | R-13.146/e | Der Zeichensatz ist ein `Charset`, kein Text. | abgelehnt |
+| R-13.146/f | `readAll` hat nach ungültigen Bytes nichts verbraucht: Ein weiteres `readAll` wirft wieder, und `readLine` liefert die Zeilen davor und danach. | Laufzeit |
+| R-13.146/g | `detect` liest für die BOM nur nach, solange die ersten Bytes noch ihr Anfang sein können: Eine vollständige erste Zeile kommt ohne weiteres Lesen. | Laufzeit |
+| R-13.146/h | Eine BOM, die der Strom in mehreren Stücken liefert, wird erkannt; ein Strom, der mit dem Anfang einer BOM endet oder ihn anders fortsetzt, ist UTF-8. | Laufzeit |
 
 Entscheidung: §24j (F-21, 21.12.2026).
 

@@ -1,0 +1,136 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.146, R-13.140, R-13.144
+// Aussage: R-13.146/b, R-13.146/f, R-13.146/g, R-13.146/h
+// Erwartet: Ausgabe "[a]\n[]\n[ab]\n[a]\n[a]\n[a]\n[a]\n[a]\n{0}{0}{0}\n{0}{0}{0}\nnull\n{3}{3}[ab]{3}<ok\n><>null\n{6}{6}[ab]{6}<ok\n><>null\n{6}{6}[ab]{6}<ok\n><>null\n{6}{6}[ab]{6}<ok\n><>null\n{6}[a]{6}null\n{format}{format}[ab]{format}<ok\n><>null\n{format}{format}[ab]{format}<ok\n><>null"; Exit-Code 0
+// TextReader::detect liest nur nach, solange die ersten Bytes noch der Anfang einer BOM sein
+// können, und readAll verbraucht nach ungültigen Bytes nichts.
+using cres.encoding.Charset;
+using cres.encoding.EncodingException;
+using cres.encoding.Hex;
+using cres.core.FormatException;
+using cres.core.IOException;
+using cres.io.ByteReader;
+using cres.io.BytesReader;
+using cres.io.TextReader;
+using cres.io.File;
+
+// liefert data in Stücken der Größen sizes, eines je Aufruf. Danach endet der Strom (ends)
+// oder jeder weitere Aufruf wirft: So zeigt sich ein Lesen, das niemand braucht.
+class Pieces {
+    import ByteReader;
+private:
+    byte[] data;
+    i64[] sizes;
+    i64 pos;
+    i64 calls;
+    bool ends;
+public:
+    constructor(own byte[] data, own i64[] sizes, bool ends) {
+        this.data = data;
+        this.sizes = sizes;
+        this.pos = 0;
+        this.calls = 0;
+        this.ends = ends;
+    }
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        if (calls >= sizes.length) {
+            if (ends) {
+                return 0;
+            }
+            throw new IOException("extra read", "test");
+        }
+        i64 n = sizes[calls];
+        calls += 1;
+        for (i64 i = 0; i < n; i++) {
+            buf[i] = data[pos + i];
+        }
+        pos += n;
+        return n;
+    }
+}
+
+class U {
+public:
+    // ein readLine: [Zeile], null, {Stelle} bei ungültigen Bytes oder die Meldung des Stroms
+    static string next(mut TextReader t) {
+        try {
+            string? line = t.readLine();
+            return line == null ? "null" : "[" + line + "]";
+        } catch (IOException e) {
+            return e.message;
+        } catch (EncodingException e) {
+            return "{" + e.position.toString() + "}";
+        } catch (FormatException e) {
+            return "{format}";
+        }
+    }
+    // ein readAll, ebenso
+    static string all(mut TextReader t) {
+        try {
+            return "<" + t.readAll() + ">";
+        } catch (IOException e) {
+            return e.message;
+        } catch (EncodingException e) {
+            return "{" + e.position.toString() + "}";
+        } catch (FormatException e) {
+            return "{format}";
+        }
+    }
+    // die erste Zeile mit detect über hex in Stücken
+    static string first(string hex, own i64[] sizes, bool ends) {
+        TextReader t = TextReader::detect(new Pieces(Hex::decode(hex), sizes, ends));
+        return next(mut t);
+    }
+    // readAll scheitert und verbraucht nichts; readLine liefert die Zeilen davor und danach
+    static string rest(mut TextReader t) {
+        string s = all(mut t) + all(mut t);
+        s = s + next(mut t) + next(mut t);
+        s = s + all(mut t) + all(mut t);
+        return s + next(mut t);
+    }
+}
+
+i32 main(string[] args) {
+    // eine vollständige erste Zeile kommt ohne weiteres Lesen, auch wenn sie kürzer ist als
+    // eine BOM
+    print(U::first("610a", [2], false));
+    print(U::first("0a", [1], false));
+    print(U::first("61620a", [3], false));
+    print(U::first("610a", [1, 1], false));
+    // eine BOM in mehreren Stücken wird erkannt und entfällt
+    print(U::first("efbbbf610a", [1, 1, 3], false));
+    print(U::first("efbbbf610a", [2, 3], false));
+    print(U::first("fffe61000a00", [1, 5], false));
+    print(U::first("feff0061000a", [1, 5], false));
+    // der Anfang einer BOM, dem anderes folgt: UTF-8 ab dem ersten Byte
+    print(U::first("ef610a", [1, 2], false) + U::first("efbb610a", [2, 2], false) + U::first("ff610a", [1, 2], false));
+    // ein Strom, der mit dem Anfang einer BOM endet, ist UTF-8; ein leerer hat keine Zeile
+    print(U::first("ef", [1], true) + U::first("efbb", [2], true) + U::first("fe", [1], true));
+    i64[] none = [];
+    print(U::first("", none, true));
+
+    // readAll nach ungültigen Bytes: nichts ist verbraucht. Die Zeilen sind ab, eine
+    // ungültige und ok; die Stelle zählt ab dem Anfang des Stroms, mit BOM.
+    TextReader utf8 = TextReader::of(new BytesReader(Hex::decode("61620aff0a6f6b0a")), Charset::Utf8);
+    print(U::rest(mut utf8));
+    TextReader bom = TextReader::detect(new BytesReader(Hex::decode("efbbbf61620aff0a6f6b0a")));
+    print(U::rest(mut bom));
+    TextReader le = TextReader::of(new BytesReader(Hex::decode("610062000a0000dc0a006f006b000a00")), Charset::Utf16Le);
+    print(U::rest(mut le));
+    TextReader be = TextReader::of(new BytesReader(Hex::decode("00610062000adc00000a006f006b000a")), Charset::Utf16Be);
+    print(U::rest(mut be));
+    // eine ungerade Zahl von Bytes am Ende in UTF-16 ist ein Fehler der letzten Zeile
+    TextReader odd = TextReader::of(new BytesReader(Hex::decode("61000a00620063")), Charset::Utf16Le);
+    print(U::all(mut odd) + U::next(mut odd) + U::next(mut odd) + U::next(mut odd));
+    // ohne Zeichensatz und über einer Datei dasselbe mit der FormatException
+    TextReader plain = TextReader::of(new BytesReader(Hex::decode("61620aff0a6f6b0a")));
+    print(U::rest(mut plain));
+    string path = "l188_text_reader_review.tmp";
+    File::writeBytes(path, Hex::decode("61620aff0a6f6b0a")[0..]);
+    {
+        TextReader file = File::openTextReader(path);
+        print(U::rest(mut file));
+    }
+    File::delete(path);
+    return 0;
+}

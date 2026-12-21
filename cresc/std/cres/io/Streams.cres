@@ -128,6 +128,15 @@ public:
         return string::fromUtf8(buf[start..end]);
     }
 
+    // Alles, was noch im Puffer liegt, für readAll: Ist es kein gültiges UTF-8, bleibt der
+    // Puffer, wie er war, und readLine liefert danach Zeile für Zeile (R-13.140)
+    string takeAll() mut {
+        string all = string::fromUtf8(buf[pos..len]);
+        pos = len;
+        scanned = 0;
+        return all;
+    }
+
     // Bytes aus dem Puffer an den Anfang von out; liefert ihre Zahl
     i64 takeBytes(mut Slice<byte> out) mut {
         i64 n = Streams::copyBytes(mut out, buf[pos..len]);
@@ -142,17 +151,13 @@ class StreamLines {
 private:
     own ByteReader inner;
     LineBuffer lines;
-    bool ended;
-    // ein weiteres Stück lesen; false am Ende
+    // Ein weiteres Stück lesen; false am Ende. Das Ende merkt sich der Leser nicht: Jeder
+    // Aufruf fragt den Strom, denn eine Datei kann gewachsen sein (R-13.128).
     bool fill() mut {
-        if (ended) {
-            return false;
-        }
         lines.makeRoom();
         i64 at = lines.len;
         i64 got = inner.readInto(mut lines.buf[at..]);
         if (got == 0) {
-            ended = true;
             return false;
         }
         lines.len = at + got;
@@ -162,7 +167,6 @@ public:
     constructor(own ByteReader inner) {
         this.inner = inner;
         this.lines = new LineBuffer();
-        this.ended = false;
     }
     nodiscard string? readLine() mut {
         while (true) {
@@ -181,7 +185,7 @@ public:
     nodiscard string readAll() mut {
         while (fill()) {
         }
-        return lines.takeRest(false);
+        return lines.takeAll();
     }
 }
 
@@ -191,7 +195,6 @@ class CharsetLines {
 private:
     own ByteReader inner;
     LineBuffer lines;
-    bool ended;
     Charset charset;
     // die BOM ist noch nicht gelesen (TextReader::detect)
     bool detecting;
@@ -209,26 +212,47 @@ private:
         big = c == Charset::Utf16Be;
     }
 
-    // ein weiteres Stück lesen; false am Ende
+    // Ein weiteres Stück lesen; false am Ende. Das Ende merkt sich der Leser nicht, wie
+    // StreamLines.
     bool fill() mut {
-        if (ended) {
-            return false;
-        }
         lines.makeRoom();
         i64 at = lines.len;
         i64 got = inner.readInto(mut lines.buf[at..]);
         if (got == 0) {
-            ended = true;
             return false;
         }
         lines.len = at + got;
         return true;
     }
 
+    static i64 value(byte b) { return cast<i64>(cast<ui8>(b)); }
+
+    // Können die Bytes im Puffer noch der Anfang einer BOM sein, über die erst weitere Bytes
+    // entscheiden? Nur dann liest detect nach: Eine Zeile, die schon da ist, wartet nicht auf
+    // Bytes, die vielleicht nie kommen (R-13.146).
+    bool bomOpen() {
+        i64 n = lines.len - lines.pos;
+        if (n == 0) {
+            return true;
+        }
+        i64 a = value(lines.buf[lines.pos]);
+        if (n == 1) {
+            return a == 0xEF || a == 0xFE || a == 0xFF;
+        }
+        return n == 2 && a == 0xEF && value(lines.buf[lines.pos + 1]) == 0xBB;
+    }
+
     // TextReader::detect: die BOM am Anfang bestimmt den Zeichensatz und entfällt; ohne BOM
-    // UTF-8. Wirft der Strom, bleibt alles, wie es war.
-    void detect() mut {
-        while (lines.len - lines.pos < 3 && fill()) {
+    // UTF-8. Wirft der Strom, bleibt alles, wie es war. Liefert false, wenn der Strom endet,
+    // bevor ein Byte da ist: Dann steht noch nichts fest.
+    bool detect() mut {
+        while (bomOpen()) {
+            if (!fill()) {
+                if (lines.isEmpty()) {
+                    return false;
+                }
+                break;
+            }
         }
         Charset? found = Charsets::detect(lines.buf[lines.pos..lines.len]);
         if (found != null) {
@@ -238,6 +262,7 @@ private:
             use(found);
         }
         detecting = false;
+        return true;
     }
 
     // Stelle der nächsten Einheit LF in UTF-16 oder -1. Zeilen beginnen an einer Grenze
@@ -312,11 +337,19 @@ private:
         consumed += end - start;
         return decode(start, end, at);
     }
+
+    // Alles im Puffer, für readAll: Bei ungültigen Bytes bleibt der Leser, wie er war
+    string takeAll() mut {
+        string all = decode(lines.pos, lines.len, consumed);
+        consumed += lines.len - lines.pos;
+        lines.pos = lines.len;
+        lines.scanned = 0;
+        return all;
+    }
 public:
     constructor(own ByteReader inner, Charset charset, bool detecting) {
         this.inner = inner;
         this.lines = new LineBuffer();
-        this.ended = false;
         this.charset = charset;
         this.detecting = detecting;
         this.unit = 1;
@@ -326,8 +359,8 @@ public:
         use(charset);
     }
     nodiscard string? readLine() mut {
-        if (detecting) {
-            detect();
+        if (detecting && !detect()) {
+            return null;
         }
         while (true) {
             i64 k = unit == 2 ? findLf16() : lines.findLf();
@@ -343,12 +376,12 @@ public:
         }
     }
     nodiscard string readAll() mut {
-        if (detecting) {
-            detect();
+        if (detecting && !detect()) {
+            return "";
         }
         while (fill()) {
         }
-        return takeRest();
+        return takeAll();
     }
 }
 

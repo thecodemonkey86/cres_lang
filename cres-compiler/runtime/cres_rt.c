@@ -7594,13 +7594,29 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         buf_str(&b, "");
         char tmp[65536];
         size_t k;
+#ifdef _WIN32
+        int64_t start = _ftelli64(file);
+#else
+        off_t start = ftello(file);
+#endif
         while ((k = fread(tmp, 1, sizeof tmp, file)) > 0) buf_add(&b, tmp, (int64_t)k);
         if (ferror(file)) {
             xfree(b.p);
             return path_io_error(rt_s(o->slots[0])->data);
         }
+        /* Das Ende bleibt nicht haften: Wächst die Datei, liefert das nächste Lesen die neuen
+           Bytes (R-13.128; die glibc merkt sich das Ende sonst). */
+        clearerr(file);
         if (!utf8_valid((const unsigned char*)b.p, b.n)) {
             xfree(b.p);
+            /* R-13.140: readAll verbraucht dann nichts, readLine liefert danach Zeile für Zeile */
+            if (start >= 0) {
+#ifdef _WIN32
+                _fseeki64(file, start, SEEK_SET);
+#else
+                fseeko(file, start, SEEK_SET);
+#endif
+            }
             return rt_throw_std("cres.core.FormatException", "kein gültiges UTF-8");
         }
         *out = buf_take(&b);
@@ -7626,9 +7642,13 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
             }
         }
         if (k) buf_add(&line, piece, k);
-        if (c == EOF && ferror(file)) {
-            xfree(line.p);
-            return path_io_error(rt_s(o->slots[0])->data);
+        if (c == EOF) {
+            if (ferror(file)) {
+                xfree(line.p);
+                return path_io_error(rt_s(o->slots[0])->data);
+            }
+            /* wie in readRest: das Ende bleibt nicht haften (R-13.128) */
+            clearerr(file);
         }
         if (c == EOF && !line.n) { *out = rv_null(); return ST_OK; }
         if (c == '\n' && line.n && line.p[line.n - 1] == '\r') line.n--;

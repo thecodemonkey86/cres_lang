@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.27, R-13.74
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Ende ist nur über sein Objekt erreichbar: TcpReader hat keine Hilfe, die die Lesegrenze über die Nummer einer Verbindung liest).
+using cres.net.TcpReader;
+using cres.time.Duration;
+
+i32 main(string[] args) {
+    Duration? d = TcpReader::limit(1); // FEHLER
+    print((d == null).toString());
+    return 0;
+}

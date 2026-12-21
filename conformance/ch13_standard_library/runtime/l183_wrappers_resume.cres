@@ -1,9 +1,11 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.145, R-13.138, R-13.140
 // Aussage: R-13.145/a, R-13.145/b, R-13.145/c, R-13.145/d
-// Erwartet: Ausgabe "666 Fälle, 291 mit Ausnahme, 0 Abweichungen\nIOException ab\ncdef"; Exit-Code 0
+// Erwartet: Ausgabe "666 Fälle, 294 mit Ausnahme, 0 Abweichungen\nIOException ab\ncdef"; Exit-Code 0
 // Ein Strom, der zwischendurch wirft und danach weiterliefert: Puffer und Text darüber setzen
 // fort, ohne ein Byte zu verlieren oder doppelt zu liefern, an jeder Stelle.
+// Die Hüllen merken sich das Ende nicht (R-13.128): Nach der letzten Zeile ohne LF fragt
+// readLine den Strom noch einmal, und auch dieser Aufruf kann werfen.
 using cres.io.ByteReader;
 using cres.io.ByteWriter;
 using cres.io.BufferedReader;

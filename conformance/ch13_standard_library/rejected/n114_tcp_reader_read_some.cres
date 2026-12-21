@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.27, R-13.74
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Ende ist nur über sein Objekt erreichbar: TcpReader hat keine Hilfe, die in einen Puffer über die Nummer einer Verbindung liest).
+using cres.net.TcpReader;
+
+i32 main(string[] args) {
+    byte[] buf = "....".bytes();
+    i64 n = TcpReader::readSome(1, mut buf[0..]); // FEHLER
+    print(n.toString());
+    return 0;
+}
