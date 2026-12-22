@@ -61,7 +61,7 @@ Daraus folgt die bisherige Form: Nach `if (x == null) { return; }` ist `x` für 
 
 **R-6.9 (Schleifen).** In `while (c) S` und `for (…; c; …) S` wird `S` unter `W(c)` geprüft. Am Schleifenkopf gilt die größte Menge von Fakten, die vor der Schleife gilt und am Ende jedes Durchlaufs (auch bei `continue`) wieder gilt. Nach der Schleife gilt `F(c)` geschnitten mit den Ständen an allen `break`. Für `do S while (c)` gilt dasselbe, nur wird `S` ohne `W(c)` geprüft.
 
-**R-6.10 (assert).** `assert(c, text)` wird in beiden Modi ausgewertet und wirft bei `false` eine Exception. Danach gilt `W(c)`.
+**R-6.10 (assert).** `assert(c, text)` wird in beiden Modi ausgewertet und ist bei `false` ein Programmfehler (`AssertError`, R-9.2). Danach gilt `W(c)`.
 
 **R-6.11 (Zuweisung).** Nach `x = e;` ist `x` genau dann verengt, wenn `e` einen nicht nullbaren Typ hat (oder selbst eine verengte Variable ist). `x = null;` hebt die Verengung auf, `x = new Foo();` verengt `x`. Ein Move (Kapitel 5) beendet die Verfügbarkeit von `x` ohnehin.
 

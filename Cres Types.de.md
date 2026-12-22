@@ -13,8 +13,8 @@ Die meisten Regeln folgen aus den „Cres Designentscheidungen“ (Abschnitte 2,
 | Nr. | Festlegung |
 |---|---|
 | V-4.0 | Korrektur: `i32 + ui32` hat nach der Regel „gemeinsamer Typ“ (R-4.12) den Typ `i64` und ist kein Fehler. Ein Fehler ist es nur, wenn kein gemeinsamer Typ existiert, z. B. `i64 + ui64` oder `i64 + f64`. |
-| V-4.1 | `char` hat Vergleiche, aber keine Arithmetik. `cast<char>(n)` mit einem Wert, der kein Unicode-Skalarwert ist, wirft in **beiden** Modi eine Exception, weil ein ungültiges `char` UTF-8-Strings verderben würde. |
-| V-4.2 | Schiebeoperatoren: Eine Schiebeweite außerhalb von `0` bis Bitbreite − 1 wirft im Debugmodus eine Exception; im Releasemodus wird sie modulo Bitbreite genommen. `>>` schiebt bei vorzeichenbehafteten Typen arithmetisch, sonst logisch. |
+| V-4.1 | `char` hat Vergleiche, aber keine Arithmetik. `cast<char>(n)` mit einem Wert, der kein Unicode-Skalarwert ist, ist in **beiden** Modi ein Programmfehler (`CastError`, R-9.2), weil ein ungültiges `char` UTF-8-Strings verderben würde. |
+| V-4.2 | Schiebeoperatoren: Eine Schiebeweite außerhalb von `0` bis Bitbreite − 1 ist im Debugmodus ein Programmfehler (`OverflowError`, R-9.2); im Releasemodus wird sie modulo Bitbreite genommen. `>>` schiebt bei vorzeichenbehafteten Typen arithmetisch, sonst logisch. |
 | V-4.3 | Bitoperatoren (`&`, `\|`, `^`, `~`, `<<`, `>>`) gibt es nur für Ganzzahlen und `byte`. Für `bool` gelten nur `!`, `&&`, `\|\|`, `==` und `!=`. |
 | V-4.4 | Strings sind unveränderlich. `+` verbindet zwei Strings; Zahlen werden nicht automatisch zu Strings. `==` und `!=` vergleichen den Inhalt, `<`, `<=`, `>`, `>=` lexikografisch nach Unicode-Skalarwerten. |
 | V-4.5 | Gleichheit von Objekten über das generische Bibliotheks-Mixin `Equatable<T>` mit der Anforderung `bool equals(T other)`. Primitive Typen, `string` und Enums ohne Daten gelten als `Equatable`. Identität prüft die eingebaute Funktion `same(a, b)`. |
@@ -26,6 +26,7 @@ Die meisten Regeln folgen aus den „Cres Designentscheidungen“ (Abschnitte 2,
 | V-4.11 | `null` braucht einen nullbaren Kontext: `var x = null;` ist ein Fehler. `T??` und `void?` gibt es nicht. |
 | V-4.13 | (angenommen am 21.11.2026) Klarstellung zu R-4.12: Sind beide Operanden Ganzzahlen, kommen als gemeinsamer Typ nur Ganzzahltypen in Frage. Ohne diesen Satz hätte `i32`, `ui32` keinen gemeinsamen Typ, weil `i64` und `f64` beide passen und keiner in den anderen umgewandelt werden kann; die Tabelle in R-4.12 nennt aber `i64`. |
 | V-4.12 | (angenommen am 21.11.2026) Ein Enum-Wert entsteht ohne `new`: `Color::Red` für eine Variante ohne Daten, `Shape::Circle(2.0)` für eine mit Daten (R-4.25). |
+| V-4.14 | (angenommen am 21.12.2026) Die Länge eines festen Arrays hat denselben Wert wie die Konstante, die sie nennt: Der Compiler rechnet mit den Typen aus Abschnitt 4 wie im Debugmodus; ein Überlauf ist in beiden Modi ein Übersetzungsfehler (R-4.30). |
 
 ## 1. Übersicht
 
@@ -47,6 +48,8 @@ Die meisten Regeln folgen aus den „Cres Designentscheidungen“ (Abschnitte 2,
 
 Vor Klassen-, Array-, Tupel- und Funktionstypen kann eine Besitzform stehen (`own`, `shared`, `weak`) oder an Parametern `mut`; deren Bedeutung regelt Kapitel 5. Für die Typregeln dieses Kapitels zählt nur der Typ ohne Besitzform, außer wo es ausdrücklich gesagt ist.
 
+**R-4.52 (shared vor Grundwerten, 22.12.2026).** Vor einem primitiven Typ, `string` und einem Enum ohne Daten ändert `shared` nichts: Zuweisung und Übergabe kopieren den Wert wie ohne `shared`. Gebraucht wird die Form, weil `shared T` mit `T = i64` so heißt, etwa `shared i64[]` als Ergebnis von `Iter::map` (Kapitel 13, R-13.42).
+
 ## 2. Primitive Typen
 
 **R-4.1 (Wertebereiche).**
@@ -64,7 +67,7 @@ Vor Klassen-, Array-, Tupel- und Funktionstypen kann eine Besitzform stehen (`ow
 
 **R-4.3 (bool).** Bedingungen von `if`, `while`, `do`-`while`, `for` und `? :` sowie die Operanden von `!`, `&&` und `||` müssen den Typ `bool` haben. Zwischen `bool` und anderen Typen gibt es keine Umwandlung, auch nicht mit `cast`.
 
-**R-4.4 (char, V-4.1).** Für `char` sind `==`, `!=`, `<`, `<=`, `>` und `>=` definiert (nach Skalarwert), aber keine Arithmetik. `cast<T>(c)` mit einem Ganzzahltyp `T` liefert den Skalarwert (mit Bereichsprüfung nach R-4.9). `cast<char>(n)` wirft in beiden Modi eine Exception, wenn `n` kein Skalarwert ist.
+**R-4.4 (char, V-4.1).** Für `char` sind `==`, `!=`, `<`, `<=`, `>` und `>=` definiert (nach Skalarwert), aber keine Arithmetik. `cast<T>(c)` mit einem Ganzzahltyp `T` liefert den Skalarwert (mit Bereichsprüfung nach R-4.9). `cast<char>(n)` ist in beiden Modi ein Programmfehler (`CastError`, R-9.2), wenn `n` kein Skalarwert ist.
 
 **R-4.5 (byte).** `byte` ist ein eigener Typ für Rohdaten. Erlaubt sind `==`, `!=`, `<`, `<=`, `>`, `>=` und die Bitoperatoren (V-4.3); Arithmetik ist ein Fehler. `cast<ui8>(b)` und `cast<byte>(u)` mit `u : ui8` wandeln verlustfrei um und werfen nie. Andere Umwandlungen von und zu `byte` gibt es nicht.
 
@@ -117,7 +120,7 @@ Dadurch werden auch gemischte Vergleiche mathematisch richtig ausgewertet: `cast
 
 **R-4.14 (Überlauf).** Liegt das mathematische Ergebnis einer Ganzzahloperation außerhalb des Ergebnistyps, ist das im Debugmodus ein Programmfehler (`OverflowError`, R-9.2, R-12.5), der sich nicht fangen lässt; der Releasemodus rechnet modulo 2ⁿ weiter. Das gilt auch für `i32::MIN / -1`. `<<` ist davon ausgenommen (R-4.16).
 
-**R-4.15 (Division).** Ganzzahldivision rundet zur Null; `a % b` hat das Vorzeichen von `a`, und es gilt `(a / b) * b + a % b == a`. Ganzzahldivision und ganzzahliges `%` durch 0 werfen in beiden Modi eine Exception. Gleitkommaoperationen folgen IEEE 754 (Division durch 0 ergibt ±∞ oder NaN) und werfen nie, auch `%` durch 0 nicht. `%` auf Gleitkommazahlen ist der Rest der zur Null gerundeten Division (`fmod` in C), nicht die Operation `remainder` aus IEEE 754: Für endliche `a` und `b` ungleich 0 ist `a % b` gleich `a − n · b` mit dem zur Null gerundeten Quotienten `n`, exakt berechnet, und hat das Vorzeichen von `a` (`7.0 % 4.0` ist 3, `-7.0 % 4.0` ist −3, `5.5 % -2.0` ist 1.5). `a % 0.0`, `±∞ % b` und jeder Rest mit NaN sind NaN; `a % ±∞` ist `a` für endliches `a`.
+**R-4.15 (Division).** Ganzzahldivision rundet zur Null; `a % b` hat das Vorzeichen von `a`, und es gilt `(a / b) * b + a % b == a`. Ganzzahldivision und ganzzahliges `%` durch 0 sind in beiden Modi ein Programmfehler (`DivisionError`, R-9.2). Gleitkommaoperationen folgen IEEE 754 (Division durch 0 ergibt ±∞ oder NaN) und werfen nie, auch `%` durch 0 nicht. `%` auf Gleitkommazahlen ist der Rest der zur Null gerundeten Division (`fmod` in C), nicht die Operation `remainder` aus IEEE 754: Für endliche `a` und `b` ungleich 0 ist `a % b` gleich `a − n · b` mit dem zur Null gerundeten Quotienten `n`, exakt berechnet, und hat das Vorzeichen von `a` (`7.0 % 4.0` ist 3, `-7.0 % 4.0` ist −3, `5.5 % -2.0` ist 1.5). `a % 0.0`, `±∞ % b` und jeder Rest mit NaN sind NaN; `a % ±∞` ist `a` für endliches `a`.
 
 **R-4.16 (Bitoperatoren, V-4.2, V-4.3).** `&`, `|`, `^`, `~` gibt es für Ganzzahltypen (gemeinsamer Typ) und für `byte`. `<<` und `>>` haben den Typ des linken Operanden; der rechte ist eine Ganzzahl beliebigen Ganzzahltyps und wird nicht an den linken angepasst. Die Schiebeweite hat den Kontext `i32`, unabhängig vom linken Operanden: Ein Literal dort ist `i32` und muss in `i32` passen (R-4.7; `a << 2147483648` ist ein Fehler); eine Schiebeweite mit eigenem Typ wie `i64 n` behält ihn. Liegt die Schiebeweite außerhalb von 0 bis Bitbreite − 1: Programmfehler im Debugmodus (R-9.2, R-12.5), im Releasemodus wird sie modulo Bitbreite genommen. `>>` ist bei vorzeichenbehafteten Typen arithmetisch, sonst logisch. `<<` füllt rechts mit Nullen auf; herausgeschobene Bits entfallen in beiden Modi, und das verbleibende Bitmuster wird im Typ des linken Operanden gelesen. Das ist kein Überlauf nach R-4.14: Mit `i8 a = 64;` ist `a << 1` in beiden Modi −128.
 
@@ -137,7 +140,7 @@ Dadurch werden auch gemischte Vergleiche mathematisch richtig ausgewertet: `cast
 | `s.byteAt(i)` | `byte` | i-tes Byte, ab 0 |
 | `for (char c : s)` | | Iteration über die Zeichen |
 
-Indizes außerhalb des Bereichs werfen eine Exception. `s[i] = c` ist ein Fehler, weil Strings unveränderlich sind. `s.length` und `s[i]` können bei UTF-8 Zeit proportional zur Länge brauchen; eine Implementierung darf dafür Hilfsdaten zwischenspeichern.
+Ein Index außerhalb des Bereichs ist ein Programmfehler (`IndexError`, R-9.2). `s[i] = c` ist ein Fehler, weil Strings unveränderlich sind. `s.length` und `s[i]` können bei UTF-8 Zeit proportional zur Länge brauchen; eine Implementierung darf dafür Hilfsdaten zwischenspeichern.
 
 **R-4.20 (Operatoren, V-4.4).** `a + b` verbindet zwei Strings. Andere Operanden werden nicht automatisch umgewandelt (`"n=" + 3` ist ein Fehler). `==` und `!=` vergleichen den Inhalt; `<`, `<=`, `>`, `>=` vergleichen lexikografisch nach Skalarwerten.
 
@@ -168,7 +171,7 @@ Ein Wert vom Typ `C` darf überall stehen, wo `D` verlangt wird; das gilt mit de
 
 **R-4.26 (Zahlwerte, V-4.7).** Zahlwerte sind Ganzzahlliterale, auch negativ, im Bereich von `i32` und innerhalb eines Enums eindeutig. Eine Variante ohne Wert in einem Enum ohne Daten hat den Wert der vorigen Variante + 1, die erste den Wert 0.
 
-**R-4.27 (Umwandlung).** Enums werden nie automatisch umgewandelt. Für ein Enum ohne Daten liefert `cast<T>(e)` mit einem Ganzzahltyp `T` den Zahlwert der Variante (Bereichsprüfung nach R-4.9). `cast<E>(n)` liefert die Variante mit dem Wert `n` und wirft in beiden Modi eine Exception, wenn es keine gibt. Für Enums mit Daten gibt es keine Umwandlung.
+**R-4.27 (Umwandlung).** Enums werden nie automatisch umgewandelt. Für ein Enum ohne Daten liefert `cast<T>(e)` mit einem Ganzzahltyp `T` den Zahlwert der Variante (Bereichsprüfung nach R-4.9). `cast<E>(n)` liefert die Variante mit dem Wert `n`; gibt es keine, ist das in beiden Modi ein Programmfehler (`CastError`, R-9.2). Für Enums mit Daten gibt es keine Umwandlung.
 
 **R-4.28 (Gleichheit).** `==` und `!=` sind für Enums ohne Daten erlaubt und vergleichen die Variante. Enums mit Daten vergleicht man mit `switch`.
 
@@ -178,11 +181,13 @@ Ein Wert vom Typ `C` darf überall stehen, wo `D` verlangt wird; das gilt mit de
 
 **R-4.30 (Typen).** `T[N]` ist ein festes Array mit `N` Elementen; `N` ist ein Ganzzahlliteral oder eine `static const`-Ganzzahlkonstante ≥ 0. `T[]` ist ein Vektor. `Slice<T>` ist eine geliehene Sicht auf einen Ausschnitt eines festen Arrays oder Vektors. Alle Elemente haben den Typ `T`. `T[N]` und `T[M]` sind nur bei `N = M` derselbe Typ.
 
+Die Konstante steht in der eigenen Klasse oder einer Basisklasse (`N`) oder in einer genannten Klasse (`C::N`); sie muss an dieser Stelle sichtbar sein (R-7.2). Als Länge taugt sie, wenn ihr Wert ein Konstantenausdruck ist (V-4.14): Ganzzahlliterale, andere solche Konstanten, `T::MIN` und `T::MAX` eines Ganzzahltyps, `cast<T>(e)` auf einen Ganzzahltyp, `-`, `~`, `+`, `*`, `/`, `%`, `&`, `|`, `^`, `<<`, `>>` und Klammern. Gerechnet wird mit den Typen und Regeln der Abschnitte 3 und 4 wie im Debugmodus. Ist der Ausdruck dort ein Programmfehler (Überlauf, Division durch 0, Schiebeweite, `cast` außerhalb des Bereichs), ist das Array in beiden Modi ein Übersetzungsfehler, ebenso bei einem negativen Wert oder einem außerhalb von `i64`. Mit `static const i8 A = 100;` und `static const i8 N = A + A;` ist `i32[N]` also ein Fehler.
+
 **R-4.31 (Umwandlungen, V-4.9).** `T[N]` und `T[]` werden automatisch als `Slice<T>` geliehen (lesend; mit `mut` veränderbar). Zwischen `T[N]` und `T[]` gibt es keine automatische Umwandlung. Arrays sind invariant: `Circle[]` ist kein `Shape[]`. Die Besitzform der Elemente muss dabei übereinstimmen: `Box[]` ist kein `Slice<shared Box>` und `shared Box[N]` kein `Box[N]`, denn sonst entstünden geteilte Verweise auf Objekte, die mit ihrem Behälter freigegeben werden (Kapitel 5, V-9). Bei Elementtypen, die nicht verschoben werden (Grundwerte, `string`), bedeutet die Form nichts; `i64[]` ist auch ein `Slice<shared i64>`.
 
 **R-4.32 (Literale).** Ein Array-Literal `[a, b, c]` hat den Typ, den der Kontext verlangt; jedes Element wird in den Elementtyp umgewandelt. Bei festen Arrays muss die Anzahl stimmen. `[]` braucht einen Kontext.
 
-**R-4.33 (Länge und Index).** `.length` hat den Typ `i64`. Indizes sind Ganzzahlen, die automatisch in `i64` umgewandelt werden können; ein Index außerhalb von `0` bis `length − 1` wirft eine Exception. Arrays haben kein `==` (V-4.8).
+**R-4.33 (Länge und Index).** `.length` hat den Typ `i64`. Indizes sind Ganzzahlen, die automatisch in `i64` umgewandelt werden können; ein Index außerhalb von `0` bis `length − 1` ist ein Programmfehler (`IndexError`, R-9.2). Arrays haben kein `==` (V-4.8).
 
 **R-4.51 (Slices nur als Parameter und lokale Variable, präzisiert am 15.12.2026).** Eine Slice ist ein Borrow (R-4.30) und wird nicht Teil eines anderen Werts. `Slice<T>` und `Slice<T>?` sind Typen von Parametern (auch eines Lambdas und in `Func<Slice<T>, R>`) und von lokalen Variablen. An jeder anderen Stelle sind sie ein Fehler: als Element eines Vektors, eines festen Arrays, eines Tupels oder einer Slice, als Feld, als Daten einer Enum-Variante, als Typargument, mit `shared` oder `weak` und als Rückgabetyp, auch `ref Slice<T>`. Das gilt ebenso, wenn der Typ abgeleitet wird: `var t = (v[0..1], 1);`, `var q = [v[0..1]];`, `f(v[0..1])` mit `f<T>(T x)` und ein Lambda, das eine Slice liefert. Der Grund ist die Leihe: Sie hängt an der lokalen Variable (Kapitel 5, „Lokale Slices“); ein Wert, der die Slice enthielte, überlebte sie und läse eine Quelle, die inzwischen geändert oder freigegeben ist. Statt einer Slice gibt man ihre Grenzen weiter, oder man kopiert die Elemente. Die Abschnitte von `chunked` und `windowed` (Kapitel 13, R-13.119) sind Slices, solange die Kette läuft; ein Ergebnis der Kette sind sie nicht, also auch nicht über `first()`, `minBy`, `toVector()` oder `groupBy`.
 
@@ -247,6 +252,7 @@ Die Testprogramme liegen in `conformance/ch04_types/`. Die Syntax prüft `cres-g
 | R-4.23, R-4.24 as, Gleichheit | `a04_classes.cres`; Kapitel 5: `a10_downcast_borrows.cres`, Laufzeit `l56_shared_downcast_locked.cres`, `l57_downcast_keeps_owner.cres` | `n11_as_unrelated_type.cres`, `n12_equality_without_equatable.cres`, `n73_as_shared_target_from_owner.cres` bis `n75_as_weak_target.cres`; Kapitel 5: `n111_shared_downcast_to_variable.cres`, `n116_downcast_to_variable.cres` bis `n125_downcast_element_in_vector.cres` |
 | R-4.26 – R-4.28 Enums | `a05_enums.cres` | `n13_duplicate_enum_value.cres`, `n14_compare_data_carrying_enum.cres` |
 | R-4.31 Arrays | `a06_arrays_tuples.cres` | `n15_array_covariance.cres`, `n28_slice_ownership.cres` |
+| R-4.52 shared vor Grundwerten | Laufzeit `l32_shared_basic_values.cres` | – |
 | R-4.51 Slices nur als Parameter und lokal | Kapitel 5: `a08_slice_positions.cres`; Laufzeit `l12_slice_parameters_and_locals.cres` | Kapitel 5: `n69_slice_in_tuple.cres`, `n70_slice_in_inferred_tuple.cres`, `n71_slice_from_tuple_literal.cres`, `n72_vector_of_slices.cres`, `n73_slice_in_vector_literal.cres`, `n74_array_of_slices.cres`, `n75_slice_field.cres`, `n76_slice_in_enum_variant.cres`, `n77_slice_return_type.cres`, `n78_ref_slice_return_type.cres`, `n79_slice_type_argument.cres`, `n80_slice_inferred_type_argument.cres`, `n81_func_returning_slice.cres`, `n82_chain_lambda_returning_slice.cres`, `n83_chain_first_slice.cres`, `n84_chain_vector_of_slices.cres`, `n85_shared_slice.cres`, `n86_slice_of_slices.cres` |
 | R-4.34, R-4.35 Tupel | `a06_arrays_tuples.cres`, `l14_tuple_rebuilt_with_other_types.cres`, `l30_tuple_literal_shares_element.cres` | `n43_tuple_element_count_differs.cres`, `n45_tuple_value_widened.cres`, `n46_tuple_element_upcast.cres`, `n47_tuple_destructured_into_wider_types.cres` |
 | R-4.49 Elementzugriff | `l17_tuple_element_access.cres` | `n49_tuple_element_out_of_range.cres`, `n50_tuple_element_leading_zero.cres`, `n52_tuple_element_moved.cres`, `n53_entry_element_access.cres`, `n55_element_access_on_non_tuple.cres` |

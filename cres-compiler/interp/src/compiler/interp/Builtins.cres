@@ -176,8 +176,15 @@ public:
             return Ops::intResult(mut it, new Wide(false, w.hi, w.lo), p);
         }
         if (name == "min" || name == "max") {
+            // R-13.11: NaN, sobald ein Wert NaN ist; bei gleichen Werten (auch ±0) der Empfänger
             i64 o = Ops::compare(mut it, recv, args[0]);
-            bool takeRecv = (name == "min") == (o <= 0);
+            bool takeRecv = name == "min" ? o <= 0 : o >= 0;
+            if (Tag::isFloat(args[0].k)) {
+                f64 y = Ops::asF64(args[0]);
+                if (y != y) {
+                    takeRecv = Tag::isFloat(recv.k) && Ops::asF64(recv) != Ops::asF64(recv);
+                }
+            }
             if (takeRecv) {
                 return recv;
             }

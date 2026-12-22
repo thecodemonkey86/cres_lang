@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.11
+// Erwartet: Ausgabe "true true\ntrue true\ntrue"; Exit-Code 0
+// U+0000 gehört nie zu einer Zahl; die Meldung der FormatException enthält den ganzen Text. Ihr
+// Wortlaut ist nicht festgelegt.
+class Text {
+public:
+    static void show(string message, string input) {
+        print(message.contains(input).toString() + " " + message.endsWith("34").toString());
+    }
+}
+
+i32 main(string[] args) {
+    string s = "12\034";
+    try {
+        print(i32::parse(s).toString());
+    } catch (FormatException e) {
+        Text::show(e.message, s);
+    }
+    try {
+        print(f64::parse(s).toString());
+    } catch (FormatException e) {
+        Text::show(e.message, s);
+    }
+    print((i32::tryParse(s) == null).toString());
+    return 0;
+}

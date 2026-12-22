@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-5.3, R-8.4
+// Aussage: R-8.4/v
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die rechte Seite hat t schon verschoben).
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    (i64, Box) t = (1, new Box(2));
+    i64[] a = [0, 0, 0];
+    Box c = new Box(0);
+    (a[t.1.n], c) = t; // FEHLER
+    return 0;
+}

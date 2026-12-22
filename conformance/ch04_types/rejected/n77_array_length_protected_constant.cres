@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-7.2, R-4.30
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (N ist protected).
+class Config {
+protected:
+    static const i64 N = 2;
+}
+
+i32 main(string[] args) {
+    i32[Config::N] a = [1, 2]; // FEHLER
+    return 0;
+}

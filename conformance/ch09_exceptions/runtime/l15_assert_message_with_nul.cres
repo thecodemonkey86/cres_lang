@@ -1,0 +1,8 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.19, R-12.9
+// Erwartet: Ausgabe ""; Exit-Code 2; Fehlerausgabe enthält "Ende"
+// Die Meldung erscheint vollständig, auch wenn der Text U+0000 enthält.
+i32 main(string[] args) {
+    assert(args.length > 0, "A\0Ende");
+    return 0;
+}

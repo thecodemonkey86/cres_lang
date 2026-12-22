@@ -23,7 +23,9 @@ public:
     i64[] whereC = [];
     Diag[] diags = [];
     // Werte der ganzzahligen static const (R-4.30), Schlüssel "Def:Name"
-    Map<string, i64> constInts = new Map<string, i64>();
+    Map<string, ConstInt> constInts = new Map<string, ConstInt>();
+    // Sichtbarkeit jedes Feldes unter demselben Schlüssel (Klasse:Name)
+    Map<string, Access> constAccess = new Map<string, Access>();
     // Klasse, in der resolveType gerade auflöst: Arraylängen mit Namen sind ihre Konstanten (R-4.30)
     i64 sizeCls = -1;
     // Pfad je Datei des Arbeitsbereichs
@@ -1257,119 +1259,217 @@ private:
             (bool ok, i64 v) = intValue(n.text);
             return ok ? v : -1;
         }
-        string key = "";
+        i64 owner = -1;
+        string member = n.text;
         string shown = n.text;
+        i32 line = n.line;
+        i32 col = n.col;
         if (n.kind == "sref") {
+            member = n.kids[1].text;
+            shown = n.kids[0].text + "::" + member;
             if (n.kids[0].kind == "typename") {
                 i64 t = resolveNamed(mut T, file, scope, n.kids[0], n.line, n.col);
                 if (T.isError(t)) {
                     return -1;
                 }
-                shown = show(T, t) + "::" + n.kids[1].text;
+                shown = show(T, t) + "::" + member;
                 if (T.kind(t) == TK::Named) {
-                    key = T.idOf(t).toString() + ":" + n.kids[1].text;
+                    owner = T.idOf(t);
                 }
-            } else {
-                shown = n.kids[0].text + "::" + n.kids[1].text;
             }
-        } else if (sizeCls >= 0) {
-            key = sizeCls.toString() + ":" + n.text;
+            line = n.kids[1].line;
+            col = n.kids[1].col;
+        } else {
+            owner = sizeCls;
         }
-        i64? found = null;
-        if (key != "") {
-            ref i64? v = constInts.get(key);
-            if (v != null) {
-                found = v;
-            }
-        }
+        i64 at = constOwner(T, owner, member);
+        string key = at.toString() + ":" + member;
+        ConstInt? found = constValue(key);
         if (found == null) {
             error(file, n.line, n.col, "R-4.30", shown + " is not a static const integer constant");
             return -1;
         }
-        if (found < 0) {
-            error(file, n.line, n.col, "R-4.30", "The length of an array cannot be negative (" + shown + " = " + found.toString() + ")");
+        // R-7.2 gilt auch hier: Eine Arraylänge liest die Konstante wie jeder andere Zugriff.
+        Access access = constAccess.get(key) ?? Access::Private;
+        if ((access == Access::Private && sizeCls != at) || (access == Access::Protected && (sizeCls < 0 || !isSubclass(T, sizeCls, at)))) {
+            string owning = defs[at].name;
+            error(file, line, col, "R-7.2", "The member is not visible in " + owning);
             return -1;
         }
-        return found;
+        if (found.problem != "") {
+            error(file, n.line, n.col, "R-4.30", shown + " cannot be the length of an array: " + found.problem);
+            return -1;
+        }
+        if (found.neg) {
+            error(file, n.line, n.col, "R-4.30", "The length of an array cannot be negative (" + shown + " = " + Num::show(true, found.mag) + ")");
+            return -1;
+        }
+        if (!Num::fits(false, found.mag, "i64")) {
+            error(file, n.line, n.col, "R-4.30", shown + " cannot be the length of an array: " + found.mag.toString() + " is outside the range of i64");
+            return -1;
+        }
+        return cast<i64>(found.mag);
+    }
+
+    // Kopie des Werts der Konstante key (Klasse:Name); null: nicht bekannt
+    ConstInt? constValue(string key) {
+        ref ConstInt? v = constInts.get(key);
+        return v == null ? null : new ConstInt(v.ty, v.neg, v.mag, v.problem);
+    }
+
+    // Klasse, die das Feld name von def deklariert (sie selbst oder eine Basisklasse); -1: keine
+    i64 constOwner(Types T, i64 def, string name) {
+        i64 cur = def;
+        while (cur >= 0) {
+            if (constAccess.contains(cur.toString() + ":" + name)) {
+                return cur;
+            }
+            i64 b = defs[cur].baseType;
+            cur = b >= 0 && T.kind(b) == TK::Named ? T.idOf(b) : -1;
+        }
+        return -1;
     }
 
     // Werte der ganzzahligen static const aller Klassen (R-4.30), bis sich nichts mehr ändert:
     // ein Initialisierer kann Konstanten nennen, die später stehen
-    void evalConsts(Workspace ws) mut {
+    void evalConsts(mut Types T, Workspace ws) mut {
+        // Sichtbarkeit aller Felder: Ein Feld, das keine Konstante ist, verdeckt eine geerbte
+        i64[] todoDef = [];
+        i64[] todoMember = [];
+        for (i64 def = 0; def < defs.length; def++) {
+            ref Node decl = ws.files[defs[def].file].unit.kids[defs[def].decl];
+            if (decl.kind != "class" && decl.kind != "mixin") {
+                continue;
+            }
+            Access access = decl.kind == "mixin" ? Access::Public : Access::Private;
+            ref Node members = decl.kids[kidIndex(decl, "members")];
+            for (i64 mi = 0; mi < members.kids.length; mi++) {
+                ref Node m = members.kids[mi];
+                if (m.kind == "access") {
+                    access = m.text == "public" ? Access::Public : (m.text == "protected" ? Access::Protected : Access::Private);
+                }
+                if (m.kind != "field") {
+                    continue;
+                }
+                constAccess.put(def.toString() + ":" + m.kids[1].text, access);
+                if (!flag(m, "static") || m.kids.length < 3) {
+                    continue;
+                }
+                ref Node tn = m.kids[0];
+                if (tn.text == "" && tn.kids.length == 1 && tn.kids[0].kind == "prim" && Num::isInteger(tn.kids[0].text)) {
+                    todoDef.push(def);
+                    todoMember.push(mi);
+                }
+            }
+        }
         bool changed = true;
         while (changed) {
             changed = false;
-            for (i64 def = 0; def < defs.length; def++) {
+            for (i64 i = 0; i < todoDef.length; i++) {
+                i64 def = todoDef[i];
                 ref Node decl = ws.files[defs[def].file].unit.kids[defs[def].decl];
-                if (decl.kind != "class" && decl.kind != "mixin") {
+                ref Node m = decl.kids[kidIndex(decl, "members")].kids[todoMember[i]];
+                string key = def.toString() + ":" + m.kids[1].text;
+                if (constInts.contains(key)) {
                     continue;
                 }
-                ref Node members = decl.kids[kidIndex(decl, "members")];
-                for (Node m : members.kids) {
-                    if (m.kind != "field" || !flag(m, "static") || m.kids.length < 3) {
-                        continue;
-                    }
-                    ref Node tn = m.kids[0];
-                    if (tn.text != "" || tn.kids.length != 1 || tn.kids[0].kind != "prim" || !Num::isInteger(tn.kids[0].text)) {
-                        continue;
-                    }
-                    string key = def.toString() + ":" + m.kids[1].text;
-                    if (constInts.contains(key)) {
-                        continue;
-                    }
-                    (bool ok, i64 v) = constEval(def, m.kids[2]);
-                    if (ok) {
-                        constInts.put(key, v);
-                        changed = true;
-                    }
+                string ty = m.kids[0].kids[0].text;
+                ConstInt? v = constEval(mut T, def, m.kids[2], ty);
+                // Passt der Typ nicht, meldet der Prüfer R-4.6 am Initialisierer.
+                if (v != null && Num::convertsOrSame(v.ty, ty)) {
+                    constInts.put(key, new ConstInt(ty, v.neg, v.mag, v.problem));
+                    changed = true;
                 }
             }
         }
     }
 
-    // Wert eines ganzzahligen Konstantenausdrucks: Literale, -, + - * / %, Klammern und Namen von
-    // Konstanten der Klasse def; Werte außerhalb von ±2^31 rechnet er nicht weiter
-    (bool, i64) constEval(i64 def, Node e) {
-        if (e.kind == "int") {
-            return intValue(e.text);
-        }
+    // Wert eines ganzzahligen Konstantenausdrucks (R-4.30) mit den Typen und Regeln aus Kapitel 4,
+    // gerechnet wie im Debugmodus: Literale, Konstanten (N, C::N), T::MIN und T::MAX, cast auf
+    // einen Ganzzahltyp, - ~ + - * / % & | ^ << >> und Klammern. want ist der Typ, den der Kontext
+    // für ein Literal verlangt (R-4.7), oder "". null: kein solcher Ausdruck oder noch nicht bekannt
+    ConstInt? constEval(mut Types T, i64 def, Node e, string want) mut {
         if (e.kind == "paren") {
-            return constEval(def, e.kids[0]);
+            return constEval(mut T, def, e.kids[0], want);
         }
-        if (e.kind == "unary" && e.text == "-") {
-            (bool ok, i64 v) = constEval(def, e.kids[0]);
-            return (ok && v > -2147483648 && v < 2147483648, -v);
+        if (e.kind == "int" || (e.kind == "unary" && e.text == "-" && e.kids[0].kind == "int")) {
+            bool neg = e.kind == "unary";
+            (bool ok, ui64 mag) = Num::value(neg ? e.kids[0].text : e.text);
+            string ty = want == "" ? Num::defaultInt(neg, mag) : want;
+            if (!ok || !Num::fits(neg, mag, ty) || (neg && Num::isUnsigned(ty))) {
+                return null;
+            }
+            return new ConstInt(ty, neg, mag, "");
         }
         if (e.kind == "name") {
-            ref i64? v = constInts.get(def.toString() + ":" + e.text);
-            if (v != null) {
-                return (true, v);
+            i64 at = constOwner(T, def, e.text);
+            return constValue(at.toString() + ":" + e.text);
+        }
+        if (e.kind == "static") {
+            ref Node s = e.kids[0];
+            string member = s.kids[1].text;
+            if (s.kids[0].kind == "prim") {
+                return ConstInt::limit(s.kids[0].text, member);
             }
-            return (false, 0);
+            if (s.kids[0].kind != "typename") {
+                return null;
+            }
+            // Fehler im Namen meldet der Prüfer am Initialisierer selbst.
+            i64 file = defs[def].file;
+            i64[] scope = [];
+            i64 n = diags.length;
+            i64 t = resolveNamed(mut T, file, scope, s.kids[0], s.line, s.col);
+            truncateDiags(n);
+            if (T.kind(t) != TK::Named) {
+                return null;
+            }
+            i64 at = constOwner(T, T.idOf(t), member);
+            return constValue(at.toString() + ":" + member);
+        }
+        if (e.kind == "cast") {
+            ref Node tn = e.kids[0];
+            if (tn.text != "" || tn.kids.length != 1 || tn.kids[0].kind != "prim" || !Num::isInteger(tn.kids[0].text)) {
+                return null;
+            }
+            ConstInt? v = constEval(mut T, def, e.kids[1], "");
+            return v == null ? null : ConstInt::fitted(tn.kids[0].text, v.neg, v.mag, v.problem);
+        }
+        if (e.kind == "unary" && (e.text == "-" || e.text == "~")) {
+            ConstInt? v = constEval(mut T, def, e.kids[0], want);
+            if (v == null || (e.text == "-" && Num::isUnsigned(v.ty))) {
+                return null;
+            }
+            return e.text == "-" ? ConstInt::fitted(v.ty, !v.neg, v.mag, v.problem) : v.inverted();
         }
         if (e.kind == "binary") {
-            (bool a, i64 x) = constEval(def, e.kids[0]);
-            (bool b, i64 y) = constEval(def, e.kids[1]);
-            if (!a || !b || x <= -2147483648 || x >= 2147483648 || y <= -2147483648 || y >= 2147483648) {
-                return (false, 0);
+            string op = e.text;
+            if (op == "<<" || op == ">>") {
+                ConstInt? x = constEval(mut T, def, e.kids[0], "");
+                ConstInt? y = constEval(mut T, def, e.kids[1], "i32");
+                return x == null || y == null ? null : x.shifted(op, y);
             }
-            if (e.text == "+") {
-                return (true, x + y);
+            // R-4.7: Ein Literal neben einem Wert anderen Typs übernimmt dessen Typ.
+            bool ll = constLiteral(e.kids[0]);
+            bool rl = constLiteral(e.kids[1]);
+            ConstInt? x = null;
+            ConstInt? y = null;
+            if (ll && !rl) {
+                y = constEval(mut T, def, e.kids[1], "");
+                x = constEval(mut T, def, e.kids[0], y == null ? "" : y.ty);
+            } else {
+                x = constEval(mut T, def, e.kids[0], "");
+                y = constEval(mut T, def, e.kids[1], rl && !ll && x != null ? x.ty : "");
             }
-            if (e.text == "-") {
-                return (true, x - y);
-            }
-            if (e.text == "*") {
-                return (true, x * y);
-            }
-            if (e.text == "/" && y != 0) {
-                return (true, x / y);
-            }
-            if (e.text == "%" && y != 0) {
-                return (true, x % y);
-            }
+            return x == null || y == null ? null : x.combined(op, y);
         }
-        return (false, 0);
+        return null;
+    }
+
+    static bool constLiteral(Node e) {
+        if (e.kind == "paren") {
+            return constLiteral(e.kids[0]);
+        }
+        return e.kind == "int" || (e.kind == "unary" && e.text == "-" && e.kids[0].kind == "int");
     }
 
     // Basisklasse, Importe und Constraints
@@ -1516,7 +1616,7 @@ private:
 
     // Felder, Methoden, Konstruktoren und Varianten
     void resolveMembers(mut Types T, Workspace ws) mut {
-        evalConsts(ws);
+        evalConsts(mut T, ws);
         for (i64 def = 0; def < defs.length; def++) {
             sizeCls = def;
             i64 file = defs[def].file;

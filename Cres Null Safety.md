@@ -61,7 +61,7 @@ From this follows the previous form: After `if (x == null) { return; }` `x` is n
 
 **R-6.9 (Loops).** In `while (c) S` and `for (…; c; …) S`, the compiler checks `S` under `W(c)`. At the loop header, it uses the largest set of facts that hold before the loop and at the end of every iteration, including at `continue`. After the loop it intersects `F(c)` with the facts at every `break`. The same rule applies to `do S while (c)`, with `S` checked without `W(c)`.
 
-**R-6.10 (assert).** `assert(c, text)` is evaluated in both modes and throws an exception if `c` is `false`. `W(c)` holds after the assertion.
+**R-6.10 (assert).** `assert(c, text)` is evaluated in both modes and is a program error (`AssertError`, R-9.2) if `c` is `false`. `W(c)` holds after the assertion.
 
 **R-6.11 (Assignment).** After `x = e;`, `x` is narrowed exactly when `e` has a non-nullable type or is itself a narrowed variable. `x = null;` clears the narrowing. `x = new Foo();` narrows `x`. A move makes `x` unavailable (Chapter 5).
 

@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.12, R-12.9
+// Erwartet: Ausgabe ""; Exit-Code 2; Fehlerausgabe enthält "Ende"
+// Die Meldung erscheint vollständig, auch wenn der Text U+0000 enthält.
+class Loud {
+public:
+    destructor() { throw new Exception("A\0Ende"); }
+}
+
+i32 main(string[] args) {
+    Loud l = new Loud();
+    return 0;
+}

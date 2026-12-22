@@ -2632,7 +2632,7 @@ impl Interp {
             E::Member { object, name, .. } => {
                 // M54 (R-4.49): ein Element eines Tupels ist ein Ort im Tupel
                 if let Some(i) = name.name.strip_prefix('$').and_then(|x| x.parse::<usize>().ok()) {
-                    if matches!(self.expr_info(object).ty(), Some(Ty::Tuple(_))) {
+                    if matches!(self.expr_info(object).ty().map(Ty::unformed), Some(Ty::Tuple(_))) {
                         let inner = self.slot(object)?;
                         return Ok(Slot::Elem(Box::new(inner), i));
                     }
@@ -4871,8 +4871,20 @@ impl Interp {
                 }
             },
             "min" | "max" => {
+                // R-13.11: NaN, sobald ein Wert NaN ist; bei gleichen Werten (auch ±0) der Empfänger
+                let nan = |v: &Value| match v {
+                    Value::F32(x) => x.is_nan(),
+                    Value::F64(x) => x.is_nan(),
+                    _ => false,
+                };
                 let o = self.compare(recv, &args[0])?;
-                let take_recv = (name == "min") == (o != std::cmp::Ordering::Greater);
+                let take_recv = if nan(&args[0]) {
+                    nan(recv)
+                } else if name == "min" {
+                    o != std::cmp::Ordering::Greater
+                } else {
+                    o != std::cmp::Ordering::Less
+                };
                 Ok(if take_recv { recv.clone() } else { args[0].clone() })
             }
             _ => Err(self.internal(format!("Methode {name}"))),

@@ -1,0 +1,70 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.30, R-4.7, R-4.12, R-4.16
+// Erwartet: Ausgabe "2 2\n2 2\n3 3\n3 3\n5 5\n1 1\n4 4\n2 2\n3 3\n2 2\n127\n2\n2"; Exit-Code 0
+// Die Länge eines Arrays hat denselben Wert wie die Konstante: Zwischenwerte über i32, Shifts und
+// Bitoperatoren, cast, MIN und MAX, Konstanten anderer Klassen, spätere und geerbte Konstanten.
+class Wide {
+public:
+    static const i64 N = 3000000000 - 2999999998;
+    static const i64 SHIFT = 1 << 1;
+    static const i32 BITS = (6 | 1) & ~4;
+    static const i64 LATER = Other::BASE + 1;
+    static const i32 XOR = 6 ^ 3;
+    static const i32 NEGATIVE = (-7 >> 2) + 3;
+    static const ui8 SMALL = cast<ui8>(260 - 256);
+    static const i64 TOP = i64::MAX - 9223372036854775805;
+    static const ui64 HIGH = (ui64::MAX >> 62) % 4;
+    static const i8 LOST = cast<i8>(cast<i32>(i8::MIN) + 130);
+}
+
+class Other {
+public:
+    static const i64 BASE = 2;
+    static const i32 MANY = i8::MAX;
+    static i64 many(i32[MANY]? a) { return MANY; }
+}
+
+class Base {
+protected:
+    static const i64 N = 2;
+}
+
+class Derived : Base {
+public:
+    static i64 plain() {
+        i32[N] a = [1, 2];
+        return a.length;
+    }
+    static i64 named() {
+        i32[Base::N] a = [1, 2];
+        i32[Derived::N] b = a;
+        return b.length;
+    }
+}
+
+i32 main(string[] args) {
+    i32[Wide::N] a = [1, 2];
+    print(a.length.toString() + " " + Wide::N.toString());
+    i32[Wide::SHIFT] b = [1, 2];
+    print(b.length.toString() + " " + Wide::SHIFT.toString());
+    i32[Wide::BITS] c = [1, 2, 3];
+    print(c.length.toString() + " " + Wide::BITS.toString());
+    i32[Wide::LATER] d = [1, 2, 3];
+    print(d.length.toString() + " " + Wide::LATER.toString());
+    i32[Wide::XOR] e = [1, 2, 3, 4, 5];
+    print(e.length.toString() + " " + Wide::XOR.toString());
+    i32[Wide::NEGATIVE] f = [1];
+    print(f.length.toString() + " " + Wide::NEGATIVE.toString());
+    i32[Wide::SMALL] g = [1, 2, 3, 4];
+    print(g.length.toString() + " " + Wide::SMALL.toString());
+    i32[Wide::TOP] h = [1, 2];
+    print(h.length.toString() + " " + Wide::TOP.toString());
+    i32[Wide::HIGH] k = [1, 2, 3];
+    print(k.length.toString() + " " + Wide::HIGH.toString());
+    i32[Wide::LOST] m = [1, 2];
+    print(m.length.toString() + " " + Wide::LOST.toString());
+    print(Other::many(null).toString());
+    print(Derived::plain().toString());
+    print(Derived::named().toString());
+    return 0;
+}

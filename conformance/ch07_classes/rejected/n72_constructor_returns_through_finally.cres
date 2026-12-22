@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.7, R-9.9
+// Aussage: R-7.7/a, R-7.7/c
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der finally-Block setzt box nicht).
+class Box {
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+}
+
+class Holder {
+public:
+    i64 count;
+    Box box;
+
+    constructor(bool empty) {
+        try {
+            if (empty) {
+                return; // FEHLER
+            }
+        } finally {
+            count = 1;
+        }
+        box = new Box(1);
+    }
+}

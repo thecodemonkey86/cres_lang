@@ -30,7 +30,7 @@ Mixin-Importe stehen außerhalb der Sichtbarkeitsregeln; die Methoden eines Mixi
 2. Die Feldinitialisierer der Klasse in Deklarationsreihenfolge.
 3. Der Rumpf des Konstruktors.
 
-**R-7.7 (Vollständige Initialisierung).** Am Ende des Konstruktors ist jedes nicht nullbare Feld zugewiesen, auf jedem Weg durch den Rumpf. Bevor das der Fall ist, darf `this` nur zum Setzen und Lesen bereits gesetzter Felder verwendet werden: keine Methodenaufrufe auf `this`, keine Übergabe von `this` (Kapitel 5, V-10). Nullbare Felder ohne Initialisierer sind `null`.
+**R-7.7 (Vollständige Initialisierung).** Am Ende des Konstruktors und an jedem `return` darin ist jedes nicht nullbare Feld zugewiesen, auf jedem Weg durch den Rumpf (präzisiert am 22.12.2026). Es gelten dieselben Wege wie bei lokalen Variablen (R-4.46, R-9.17): Ein Ziel in einem Tupel, jeder Zweig von `switch` und eine Zuweisung vor `break` zählen, ein Weg über `throw` oder `fail` braucht nichts zu setzen, und ein `finally`-Block um ein `return` herum läuft noch vor dem Ende. Bevor das der Fall ist, darf `this` nur zum Setzen und Lesen bereits gesetzter Felder verwendet werden: keine Methodenaufrufe auf `this`, keine Übergabe von `this` (Kapitel 5, V-10). Nullbare Felder ohne Initialisierer sind `null`.
 
 **R-7.8 (Virtuelle Aufrufe).** Ist `this` vollständig initialisiert, sind Aufrufe virtueller Methoden im Konstruktor dynamisch: Es läuft die Fassung der tatsächlichen Klasse. Im Basiskonstruktor ist die Unterklasse aber noch nicht initialisiert; dort sind Aufrufe auf `this` deshalb nach R-7.7 ohnehin nicht möglich, solange der Basiskonstruktor läuft.
 
@@ -137,7 +137,7 @@ Die Testprogramme liegen in `conformance/ch07_classes/`; geprüft werden sie mit
 | Regeln | Akzeptiert | Abgelehnt |
 |---|---|---|
 | R-7.2 Sichtbarkeit | `a01_classes.cres` | `n01_private_access_from_outside.cres`, `n02_default_visibility_is_private.cres` |
-| R-7.5 – R-7.7 Konstruktoren | `a01_classes.cres` | `n03_no_default_constructor.cres`, `n04_missing_base_call.cres`, `n05_uninitialized_field.cres` |
+| R-7.5 – R-7.7 Konstruktoren | `a01_classes.cres` | `n03_no_default_constructor.cres`, `n04_missing_base_call.cres`, `n05_uninitialized_field.cres`, `n69_constructor_returns_early.cres` bis `n73_constructor_switch_misses_case.cres`; Laufzeit `l25_constructor_sets_fields_on_every_path.cres` |
 | R-7.10, R-7.11 copy | `a03_copy.cres` | `n06_missing_copy_in_subclass.cres` |
 | R-7.13, R-7.14 Überschreiben | `a02_inheritance.cres` | `n07_missing_override.cres`, `n08_non_virtual.cres`, `n09_different_mode.cres`, `n10_narrower_visibility.cres`, `n11_instantiate_abstract_class.cres` |
 | R-7.16, R-7.17 Überladen | `a05_overloading.cres` | `n12_return_type_only.cres`, `n13_ownership_only.cres`, `n14_ambiguous.cres`, `n31_literal_branch_does_not_fit.cres`; Laufzeit `l13_argument_typed_by_parameter.cres`, `l14_literal_branches_overload.cres`, `l19_unmet_bound_drops_candidate.cres`; R-4.44: `n60_inference_fixed_types_differ.cres`, `n61_inference_fixed_types_differ_reversed.cres` |

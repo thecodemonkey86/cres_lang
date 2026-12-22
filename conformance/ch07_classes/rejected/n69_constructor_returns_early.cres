@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.7
+// Aussage: R-7.7/a
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (return verlässt den Konstruktor, bevor box gesetzt ist).
+class Box {
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+}
+
+class Holder {
+public:
+    Box box;
+
+    constructor(bool empty) {
+        if (empty) {
+            return; // FEHLER
+        }
+        box = new Box(1);
+    }
+}

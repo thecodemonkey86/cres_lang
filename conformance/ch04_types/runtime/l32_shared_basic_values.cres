@@ -1,0 +1,53 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.52, R-8.23
+// Erwartet: Ausgabe "6 5\nab a\n11 12\n11a! 12b!\n21 22\n4 6"; Exit-Code 0
+// shared vor einem Grundtyp oder string ändert nichts: Eine Zuweisung kopiert den Wert, und eine
+// mut-Schleifenvariable schreibt ihn an das Element zurück, auch als Teil einer Zerlegung und in
+// generischem Code mit shared T.
+class Values<T> {
+public:
+    shared T[] items;
+
+    constructor() {
+        items = [];
+    }
+
+    void add(shared T x) mut {
+        items.push(x);
+    }
+
+    shared T last() {
+        return items[items.length - 1];
+    }
+}
+
+i32 main(string[] args) {
+    shared i64 a = 5;
+    shared i64 b = a;
+    a += 1;
+    print(a.toString() + " " + b.toString());
+    shared string s = "a";
+    shared string t = s;
+    s += "b";
+    print(s + " " + t);
+    i64[] v = [1, 2];
+    for (mut shared i64 k : mut v) {
+        k += 10;
+    }
+    print(v[0].toString() + " " + v[1].toString());
+    (i64, string)[] w = [(1, "a"), (2, "b")];
+    for ((mut shared i64 k, mut shared string x) : mut w) {
+        k += 10;
+        x += "!";
+    }
+    print(w[0].0.toString() + w[0].1 + " " + w[1].0.toString() + w[1].1);
+    (i64, i64)[] pairs = [(1, 1), (2, 2)];
+    for ((mut shared i64 k, i64 n) : mut pairs) {
+        k += 20 * n / n;
+    }
+    print(pairs[0].0.toString() + " " + pairs[1].0.toString());
+    Values<i64> values = new Values<i64>();
+    values.add(4);
+    print(values.last().toString() + " " + (values.last() + 2).toString());
+    return 0;
+}

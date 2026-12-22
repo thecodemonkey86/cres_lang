@@ -210,6 +210,15 @@ R-5.24/d bis /p stehen in Kapitel 5, Abschnitt „Schreibrecht eines Ergebnisses
 | R-7.4/b | In einer Methode ohne `mut` ist `this` ein lesender Borrow. | abgelehnt |
 | R-7.4/c | In einer `mut`-Methode, im Konstruktor, im Destruktor und in `copy` ist `this` ein veränderbarer Borrow. | Laufzeit |
 
+### R-7.7 Vollständige Initialisierung
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-7.7/a | An jedem Ausgang des Konstruktors, am Ende und an jedem `return`, ist jedes nicht nullbare Feld ohne Initialisierer gesetzt; eine gleichnamige lokale Variable setzt das Feld nicht. | abgelehnt |
+| R-7.7/b | Ein Weg, der mit `throw` oder `fail` endet, braucht nichts zu setzen. | Laufzeit |
+| R-7.7/c | Ein `finally`-Block um ein `return` herum läuft noch vor dem Ende: Was er setzt, gilt an diesem `return` als gesetzt. | abgelehnt, Laufzeit |
+| R-7.7/d | Ein Feld setzen auch ein Tupelziel, jeder Zweig von `switch`, `try` mit jedem `catch` und eine Zuweisung vor `break` in `while (true)`. | Laufzeit |
+
 ### R-8.2 Von links nach rechts
 
 | Aussage | Inhalt | Pflichten |
@@ -241,6 +250,7 @@ R-5.24/d bis /p stehen in Kapitel 5, Abschnitt „Schreibrecht eines Ergebnisses
 | R-8.4/s | Das Ziel einer Zuweisung sperrt sein Objekt nicht, während die rechte Seite läuft; erst beim Schreiben muss das Objekt frei sein. | Laufzeit |
 | R-8.4/t | Beginnt das Ziel an einem Ergebnis `ref mut T` oder an einer Auswahl, ist das Objekt dort bis dahin lesend gesperrt. | Laufzeit |
 | R-8.4/u | Die Objekte auf dem Pfad des Ziels bleiben bis zum Ende der Anweisung am Leben, auch wenn die rechte Seite einen Verweis auf dem Pfad ersetzt (F-12). | Laufzeit |
+| R-8.4/v | Ob eine Variable in den Teilausdrücken eines Tupelziels zugewiesen, verfügbar und verengt ist, richtet sich nach dem Zustand nach `e` und nach den Zuweisungen an die Ziele davor: `(s, a[s.length]) = (null, 1);` ist auch bei verengtem `s` ein Fehler. | abgelehnt, Laufzeit |
 
 Entscheidungen: §21 (R-8.4 präzisiert am 8. und 14.12.2026) und §24e (16.12.2026). R-8.4/s bis /u stehen in Kapitel 5, Abschnitt „Ziele von Zuweisungen“.
 

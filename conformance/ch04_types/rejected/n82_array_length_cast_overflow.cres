@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.30
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (300 passt nicht in ui8).
+class Config {
+public:
+    static const ui8 N = cast<ui8>(300);
+}
+
+class User {
+public:
+    static void f(i32[Config::N] a) { } // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}

@@ -12,7 +12,7 @@ Abschnitt 2 enthält Festlegungen, die beim Ausarbeiten über die bisherigen Des
 
 1. **Eigentumsbaum.** Jedes Objekt hat genau einen Besitzer: eine lokale Variable, ein Feld eines anderen Objekts oder – bei `shared` – einen Referenzzähler. Freigegeben wird ein Objekt genau dann, wenn sein Besitzer es aufgibt.
 2. **Lexikalische Borrows.** Weil Borrows nie in Feldern stehen und nie zurückgegeben werden, lebt jeder Borrow genau so lange wie ein Aufruf oder ein Block. Der Compiler verwaltet deshalb eine einfache Menge aktiver „Loans“ statt Lifetimes und verbietet für deren Dauer alle Zugriffe, die den Besitzweg ändern könnten.
-3. **Dynamische Sperre für `shared`.** Auf ein `shared`-Objekt können mehrere Variablen zeigen, die der Compiler nicht unterscheiden kann. Für sie gilt die Exklusivitätsregel deshalb zur Laufzeit: Das Objekt trägt einen Sperrzustand, ein Konflikt wirft eine Exception. Programme ohne `shared` haben keine Laufzeitprüfung (Satz 5.3).
+3. **Dynamische Sperre für `shared`.** Auf ein `shared`-Objekt können mehrere Variablen zeigen, die der Compiler nicht unterscheiden kann. Für sie gilt die Exklusivitätsregel deshalb zur Laufzeit: Das Objekt trägt einen Sperrzustand, ein Konflikt ist ein Programmfehler (`BorrowError`, R-9.2). Programme ohne `shared` haben keine Laufzeitprüfung (Satz 5.3).
 
 ## 2. Neue Festlegungen
 
@@ -528,7 +528,7 @@ Der Beweis läuft per Induktion über den Brennstoff gleichzeitig für alle Ausw
 | Normales Lambda als Argument | jede erfasste Variable wird für die Dauer des Aufrufs ausgeliehen, lesend oder veränderbar je nach Rumpf | R-5.9, R-5.10 |
 | `own`-Lambda | `new Closure(…)` mit einem Feld pro Erfassung: primitive Werte und `shared` kopiert, `own` verschoben | R-5.4 |
 
-**Vektoren und Indizes.** Ein Vektor besitzt seine Elemente wie ein Objekt seine Felder. `a[i]` ist ein Ort mit unbekanntem Index: `a[i]` und `a[j]` gelten immer als überlappend, `swap(mut a[i], mut a[j])` ist deshalb ein Fehler. Grenzverletzungen werfen eine Exception. Herausnehmen geht nur über `mut`-Methoden wie `pop()` und `remove(i)`, die `own T` liefern.
+**Vektoren und Indizes.** Ein Vektor besitzt seine Elemente wie ein Objekt seine Felder. `a[i]` ist ein Ort mit unbekanntem Index: `a[i]` und `a[j]` gelten immer als überlappend, `swap(mut a[i], mut a[j])` ist deshalb ein Fehler. Grenzverletzungen sind ein Programmfehler (`IndexError`, R-9.2). Herausnehmen geht nur über `mut`-Methoden wie `pop()` und `remove(i)`, die `own T` liefern.
 
 **Exceptions.** Beim Unwinding werden Sperren freigegeben und die Variablen jedes verlassenen Blocks freigegeben wie am normalen Blockende; Drop-Flags (`⊥`) verhindern doppelte Freigaben. Verlässt eine Exception einen Destruktor, endet das Programm (V-11).
 

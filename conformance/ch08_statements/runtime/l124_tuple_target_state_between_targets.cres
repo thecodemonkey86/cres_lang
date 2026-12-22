@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-4.46, R-5.3
+// Aussage: R-8.4/v
+// Erwartet: Ausgabe "42\n42\n42"; Exit-Code 0
+// Initialisierung, Verengung und Verfügbarkeit eines Ziels gelten nach den Zuweisungen an die
+// Ziele davor: i ist zugewiesen und b wieder verfügbar, bevor der Index liest; s ist noch verengt.
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Sink {
+public:
+    static void take(own Box b) { }
+}
+
+i32 main(string[] args) {
+    i32 i;
+    i32[] a = [0, 0, 0, 0];
+    (i, a[i]) = (1, 42);
+    print(a[1].toString());
+    string? s = "abc";
+    if (s != null) {
+        (a[s.length - 1], s) = (42, null);
+    }
+    print(a[2].toString());
+    Box b = new Box(2);
+    Sink::take(b);
+    (b, a[b.n]) = (new Box(0), 42);
+    print(a[0].toString());
+    return 0;
+}

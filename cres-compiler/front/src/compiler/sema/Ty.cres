@@ -738,3 +738,141 @@ public:
         return false;
     }
 }
+
+// Wert einer ganzzahligen Konstante mit ihrem Typ (R-4.30), als Vorzeichen und Betrag. Ist der
+// Ausdruck im Debugmodus ein Programmfehler, nennt problem ihn, und der Wert gilt nicht.
+export class ConstInt {
+public:
+    string ty;
+    bool neg;
+    ui64 mag;
+    string problem;
+
+    constructor(string ty, bool neg, ui64 mag, string problem) {
+        this.ty = ty;
+        this.neg = neg && mag > 0;
+        this.mag = mag;
+        this.problem = problem;
+    }
+
+    // Wert im Typ ty; außerhalb seines Bereichs ein Überlauf (R-4.9, R-4.14)
+    static ConstInt fitted(string ty, bool neg, ui64 mag, string problem) {
+        if (problem == "" && !Num::fits(neg, mag, ty)) {
+            return new ConstInt(ty, neg, mag, Num::show(neg, mag) + " is outside the range of " + ty);
+        }
+        return new ConstInt(ty, neg, mag, problem);
+    }
+
+    // T::MIN und T::MAX
+    static ConstInt? limit(string ty, string member) {
+        if (!Num::isInteger(ty) || (member != "MIN" && member != "MAX")) {
+            return null;
+        }
+        bool signed = !Num::isUnsigned(ty);
+        ui64 half = cast<ui64>(1) << (bits(ty) - 1);
+        if (member == "MIN") {
+            return new ConstInt(ty, signed, signed ? half : 0, "");
+        }
+        return new ConstInt(ty, false, signed ? half - 1 : (half - 1) + half, "");
+    }
+
+    static i32 bits(string ty) {
+        if (ty == "i8" || ty == "ui8") {
+            return 8;
+        }
+        if (ty == "i16" || ty == "ui16") {
+            return 16;
+        }
+        return ty == "i32" || ty == "ui32" ? 32 : 64;
+    }
+
+    // Bitmuster im Zweierkomplement, auf 64 Bit erweitert
+    ui64 pattern() {
+        return neg ? ~(mag - 1) : mag;
+    }
+
+    // Wert im Typ ty, dessen untere Bits das Muster p bilden
+    static ConstInt ofPattern(string ty, ui64 p) {
+        i32 w = bits(ty);
+        ui64 half = cast<ui64>(1) << (w - 1);
+        ui64 mask = (half - 1) + half;
+        ui64 low = p & mask;
+        if (!Num::isUnsigned(ty) && (low & half) != 0) {
+            return new ConstInt(ty, true, (mask - low) + 1, "");
+        }
+        return new ConstInt(ty, false, low, "");
+    }
+
+    // ~a (R-4.16)
+    ConstInt inverted() {
+        if (problem != "") {
+            return new ConstInt(ty, false, 0, problem);
+        }
+        return ofPattern(ty, ~pattern());
+    }
+
+    // a << b und a >> b im Typ von a (R-4.16)
+    ConstInt shifted(string op, ConstInt by) {
+        string bad = problem != "" ? problem : by.problem;
+        i32 w = bits(ty);
+        if (bad == "" && (by.neg || by.mag >= cast<ui64>(w))) {
+            bad = "the shift count " + Num::show(by.neg, by.mag) + " is outside 0.." + (w - 1).toString();
+        }
+        if (bad != "") {
+            return new ConstInt(ty, false, 0, bad);
+        }
+        i32 n = cast<i32>(by.mag);
+        if (op == "<<") {
+            return ofPattern(ty, pattern() << n);
+        }
+        // arithmetisch: zur kleineren Zahl gerundet
+        return neg ? new ConstInt(ty, true, ((mag - 1) >> n) + 1, "") : new ConstInt(ty, false, mag >> n, "");
+    }
+
+    // a op b im gemeinsamen Typ (R-4.12 bis R-4.16); null, wenn es keinen gibt oder op keine
+    // Rechnung mit Ganzzahlen ist
+    ConstInt? combined(string op, ConstInt o) {
+        string c = Num::common(ty, o.ty);
+        if (c == "") {
+            return null;
+        }
+        string bad = problem != "" ? problem : o.problem;
+        if (op == "&" || op == "|" || op == "^") {
+            if (bad != "") {
+                return new ConstInt(c, false, 0, bad);
+            }
+            ui64 a = pattern();
+            ui64 b = o.pattern();
+            return ofPattern(c, op == "&" ? a & b : (op == "|" ? a | b : a ^ b));
+        }
+        if (op != "+" && op != "-" && op != "*" && op != "/" && op != "%") {
+            return null;
+        }
+        if (bad == "" && (op == "/" || op == "%") && o.mag == 0) {
+            bad = "division by zero";
+        }
+        if (bad != "") {
+            return new ConstInt(c, false, 0, bad);
+        }
+        if (op == "/") {
+            return fitted(c, neg != o.neg, mag / o.mag, "");
+        }
+        if (op == "%") {
+            return new ConstInt(c, neg, mag % o.mag, "");
+        }
+        if (op == "*") {
+            if (mag != 0 && o.mag > ui64::MAX / mag) {
+                return new ConstInt(c, false, 0, "the value is outside the range of " + c);
+            }
+            return fitted(c, neg != o.neg, mag * o.mag, "");
+        }
+        bool on = op == "-" ? !o.neg : o.neg;
+        if (neg == on) {
+            if (mag > ui64::MAX - o.mag) {
+                return new ConstInt(c, false, 0, "the value is outside the range of " + c);
+            }
+            return fitted(c, neg, mag + o.mag, "");
+        }
+        return mag >= o.mag ? fitted(c, neg, mag - o.mag, "") : fitted(c, on, o.mag - mag, "");
+    }
+}

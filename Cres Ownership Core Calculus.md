@@ -12,7 +12,7 @@ Section 2 contains provisions that have become necessary in the elaboration beyo
 
 1. **Ownership tree.** Each object has exactly one owner: a local variable, a field of another object or – at `shared` – a reference counter.
 2. **Lexical Borrows.** Because borrows are never in fields and are never returned, each borrow lives exactly as long as a call or a block, so the compiler manages a simple set of active “loans” instead of lifetimes and prohibits any access that could change the way it is owned.
-3. **Dynamic lock for `shared`.** A `shared` object can show several variables that the compiler cannot distinguish, so the exclusivity rule applies to it at runtime: the object has a locked state, a conflict throws an exception. Programs without `shared` do not have a runtime test (sentence 5.3).
+3. **Dynamic lock for `shared`.** A `shared` object can show several variables that the compiler cannot distinguish, so the exclusivity rule applies to it at runtime: the object has a locked state, a conflict is a program error (`BorrowError`, R-9.2). Programs without `shared` do not have a runtime test (sentence 5.3).
 
 ## 2. New definitions
 
@@ -528,7 +528,7 @@ The proof is an induction over the fuel, for all evaluation functions at once (e
 | Normal Lambda as an Argument | each variable covered shall be borrowed, read or modifiable for the duration of the call depending on the body | R-5.9, R-5.10 |
 | `own` Lambda | `new Closure(…)` with one field per capture: primitive values and `shared` copied, `own` moved | R-5.4 |
 
-**Vectors and indices.** A vector has its elements like an object has its fields. `a[i]` is a place with an unknown index: `a[i]` and `a[j]` are always considered to be overlapping, `swap(mut a[i], mut a[j])` is therefore an error. Boundary violations throw an exception. Excluding only goes through `mut` methods such as `pop()` and `remove(i)` that deliver `own T`.
+**Vectors and indices.** A vector has its elements like an object has its fields. `a[i]` is a place with an unknown index: `a[i]` and `a[j]` are always considered to be overlapping, `swap(mut a[i], mut a[j])` is therefore an error. Boundary violations are a program error (`IndexError`, R-9.2). Excluding only goes through `mut` methods such as `pop()` and `remove(i)` that deliver `own T`.
 
 **Exceptions.** Unwinding releases locks and releases the variables of each abandoned block as at the normal block end; drop flags `⊥` If an exception leaves a destructor, the program ends.V-11).
 

@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-7.2, R-4.30
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (N ist private, auch für eine Unterklasse).
+class Config {
+private:
+    static const i64 N = 2;
+}
+
+class Derived : Config {
+public:
+    i32[N] a = [1, 2]; // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}

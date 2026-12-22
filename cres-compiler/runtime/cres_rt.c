@@ -609,6 +609,39 @@ static char* vformat(const char* fmt, va_list ap) {
     return s;
 }
 
+/* Die Meldung eines Programmfehlers ist ein C-String. U+0000 aus einem Text des Programms steht
+ * darin als C0 80; diese Bytes kommen in gültigem UTF-8 nicht vor. put_fatal gibt wieder das
+ * Zeichen aus. */
+static void fatal_text(Buf* b, const char* s, int64_t n) {
+    buf_str(b, "");
+    int64_t from = 0;
+    for (int64_t i = 0; i < n; i++) {
+        if (s[i]) continue;
+        buf_add(b, s + from, i - from);
+        buf_add(b, "\xC0\x80", 2);
+        from = i + 1;
+    }
+    buf_add(b, s + from, n - from);
+}
+
+static void put_fatal(const char* s) {
+    for (; *s; s++) {
+        if ((unsigned char)s[0] == 0xC0 && (unsigned char)s[1] == 0x80) {
+            fputc(0, stderr);
+            s++;
+        } else {
+            fputc(*s, stderr);
+        }
+    }
+}
+
+static void put_fatal_line(const char* name, const char* msg, const char* more) {
+    fprintf(stderr, "%s: ", name ? name : "?");
+    put_fatal(msg ? msg : "");
+    put_fatal(more ? more : "");
+    fputc('\n', stderr);
+}
+
 static int fatal_v(const char* name, char* msg) {
     rt_fatals++;
     if (fatal_pending) {
@@ -976,14 +1009,17 @@ rv rt_take_exc(void) {
     return e;
 }
 
-int rt_throw_std(const char* full, const char* msg) {
+/* mit Länge: Ein Text aus dem Programm kann U+0000 enthalten. */
+static int throw_std_n(const char* full, const char* msg, int64_t len) {
     rv a[1];
-    a[0] = rt_str_c(msg);
+    a[0] = rt_str_from(msg, len);
     rv ex;
     int st = rt_std_new(&ex, full, 1, a);
     if (st) return st;
     return rt_throw(ex);
 }
+
+int rt_throw_std(const char* full, const char* msg) { return throw_std_n(full, msg, (int64_t)strlen(msg)); }
 
 static int io_error(const char* msg, const char* path) {
     rv a[2];
@@ -2449,7 +2485,11 @@ static int run_dtor(RObj* o, const RClass* c) {
         rv msg;
         rt_describe(&msg, ex);
         RStr* s = rt_s(msg);
-        return rt_fatal("DestructorError", "An exception escaped a destructor: %s", s->data);
+        Buf t = { 0 };
+        fatal_text(&t, s->data, s->len);
+        st = rt_fatal("DestructorError", "An exception escaped a destructor: %s", t.p);
+        xfree(t.p);
+        return st;
     }
     return st;
 }
@@ -3747,10 +3787,14 @@ int rt_bm(rv* out, rv recv, int id, int n, rv* args) {
         return ST_OK;
     }
     if ((id == BM_min) || (id == BM_max)) {
+        /* R-13.11: NaN, sobald ein Wert NaN ist; bei gleichen Werten (auch ±0) der Empfänger */
         int c;
         int st = rt_compare(&c, recv, args[0]);
         if (st) return st;
-        int take_recv = ((id == BM_min)) == (c != 1);
+        int take_recv = id == BM_min ? c <= 0 : c >= 0;
+        if (is_float_tag(args[0].tag) && as_f64(args[0]) != as_f64(args[0])) {
+            take_recv = is_float_tag(recv.tag) && as_f64(recv) != as_f64(recv);
+        }
         *out = take_recv ? recv : args[0];
         return ST_OK;
     }
@@ -4182,7 +4226,7 @@ int rt_builtin_static(rv* out, uint8_t p, const char* name, int n, rv* args) {
         Buf m = { 0 };
         buf_str(&m, "keine Zahl: ");
         buf_add(&m, s->data, s->len);
-        int st = rt_throw_std("cres.core.FormatException", m.p);
+        int st = throw_std_n("cres.core.FormatException", m.p, m.n);
         xfree(m.p);
         return st;
     }
@@ -8435,9 +8479,11 @@ int64_t rt_str_char_len(RStr* s, int64_t pos) {
 }
 
 int rt_fatal_text(const char* name, rv msg) {
-    Buf b = { 0 };
-    buf_str(&b, "");
-    text_of(&b, msg);
+    Buf t = { 0 }, b = { 0 };
+    buf_str(&t, "");
+    text_of(&t, msg);
+    fatal_text(&b, t.p, t.n);
+    xfree(t.p);
     return fatal_v(name, b.p);
 }
 
@@ -8649,10 +8695,10 @@ static void sync_bump(void) {
 static void abort_now(void) {
     fflush(stdout);
     if (fatal_name && strcmp(fatal_name, "Cancelled") == 0 && ff_set) {
-        fprintf(stderr, "%s: %s%s\n", ff_name ? ff_name : "?", ff_msg ? ff_msg : "", fatal_msg ? fatal_msg : "");
+        put_fatal_line(ff_name, ff_msg, fatal_msg);
         print_trace(ff_trace);
     } else {
-        fprintf(stderr, "%s: %s\n", fatal_name ? fatal_name : "?", fatal_msg ? fatal_msg : "");
+        put_fatal_line(fatal_name, fatal_msg, NULL);
         print_trace(fatal_trace);
     }
     fflush(stderr);
@@ -11722,7 +11768,7 @@ static int sync_end_main(int st) {
     mu_unlock(&sync_mu);
     if (!other) return 0;
     fflush(stdout);
-    fprintf(stderr, "%s: %s\n", ff_name ? ff_name : "?", ff_msg ? ff_msg : "");
+    put_fatal_line(ff_name, ff_msg, NULL);
     print_trace(ff_trace);
     return 1;
 }
@@ -11768,7 +11814,7 @@ static void run_main(MainArgs* m) {
 static void run_main_body(MainArgs* m) {
     /* R-15.12: im Debugmodus alle C-Bibliotheken vor main laden */
     if (rt_native_load && rt_native_load() != ST_OK) {
-        fprintf(stderr, "%s: %s\n", fatal_name ? fatal_name : "?", fatal_msg ? fatal_msg : "");
+        put_fatal_line(fatal_name, fatal_msg, NULL);
         fflush(stderr);
         m->exit = 2;
         return;
@@ -11819,7 +11865,7 @@ static void run_main_body(MainArgs* m) {
         rt_drop(ex);
         m->exit = 1;
     } else if (st == ST_FATAL) {
-        fprintf(stderr, "%s: %s\n", fatal_name ? fatal_name : "?", fatal_msg ? fatal_msg : "");
+        put_fatal_line(fatal_name, fatal_msg, NULL);
         print_trace(fatal_trace);
         m->exit = 2;
     } else {

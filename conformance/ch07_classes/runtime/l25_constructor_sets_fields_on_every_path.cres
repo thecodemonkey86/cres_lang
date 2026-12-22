@@ -1,0 +1,148 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.7, R-8.4, R-9.9
+// Aussage: R-7.7/b, R-7.7/c, R-7.7/d
+// Erwartet: Ausgabe "tuple 3 1\nswitch 0 7\nswitch 1 8\nfinally 1 5\nfinally 2 5\nloop 4 4\ncatch 1 9\ncatch 2 2\ndone 1 6\ndone 2 7\nempty\nlambda 4"; Exit-Code 0
+// Ein Feld gilt als gesetzt, wenn jeder Weg zu jedem Ausgang des Konstruktors es setzt: über ein
+// Tupelziel, in jedem Zweig von switch, im finally-Block (auch hinter einem return im try-Block),
+// vor break in while (true), in try und jedem catch und vor einem frühen return. Ein return in
+// einem Lambda verlässt nur das Lambda.
+class Box {
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+}
+
+class Pair {
+public:
+    i64 n;
+    Box box;
+
+    constructor() {
+        (this.n, box) = (3, new Box(1));
+    }
+}
+
+class Switch {
+public:
+    Box box;
+
+    constructor(i64 kind) {
+        switch (kind) {
+            case 0:
+                box = new Box(7);
+            default:
+                box = new Box(8);
+        }
+    }
+}
+
+class Finally {
+public:
+    i64 n;
+    Box box;
+
+    constructor(bool early) {
+        n = 1;
+        try {
+            if (early) {
+                return;
+            }
+            n = 2;
+        } finally {
+            box = new Box(5);
+        }
+    }
+}
+
+class Loop {
+public:
+    Box box;
+
+    constructor(i64 limit) {
+        i64 i = 0;
+        while (true) {
+            i++;
+            if (i == limit) {
+                box = new Box(i);
+                break;
+            }
+        }
+    }
+}
+
+class Catch {
+public:
+    Box box;
+
+    constructor(string text) {
+        try {
+            box = new Box(i64::parse(text));
+        } catch (FormatException e) {
+            box = new Box(9);
+        }
+    }
+}
+
+class Early {
+public:
+    Box box;
+
+    constructor(i64 n) {
+        if (n < 0) {
+            throw new Exception("empty");
+        }
+        box = new Box(6);
+        if (n == 1) {
+            return;
+        }
+        box = new Box(7);
+    }
+}
+
+class Lambda {
+public:
+    Box box;
+
+    constructor() {
+        i64 n = Lambda::apply((i64 k) => {
+            if (k > 2) {
+                return k + 1;
+            }
+            return 0;
+        });
+        box = new Box(n);
+    }
+
+    static i64 apply(Func<i64, i64> f) {
+        return f(3);
+    }
+}
+
+i32 main(string[] args) {
+    Pair p = new Pair();
+    print("tuple " + p.n.toString() + " " + p.box.n.toString());
+    for (i64 k : [0, 1]) {
+        print("switch " + k.toString() + " " + (new Switch(k)).box.n.toString());
+    }
+    for (bool early : [true, false]) {
+        Finally f = new Finally(early);
+        print("finally " + f.n.toString() + " " + f.box.n.toString());
+    }
+    print("loop 4 " + (new Loop(4)).box.n.toString());
+    print("catch 1 " + (new Catch("x")).box.n.toString());
+    print("catch 2 " + (new Catch("2")).box.n.toString());
+    for (i64 n : [1, 2]) {
+        print("done " + n.toString() + " " + (new Early(n)).box.n.toString());
+    }
+    try {
+        Early none = new Early(-1);
+        print(none.box.n.toString());
+    } catch (Exception e) {
+        print(e.message);
+    }
+    print("lambda " + (new Lambda()).box.n.toString());
+    return 0;
+}

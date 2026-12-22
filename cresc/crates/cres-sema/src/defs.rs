@@ -229,9 +229,36 @@ pub struct Program {
     /// M41: Rückmeldungen zu Ketten (Datei, Schlüssel), nur während `settle_chains`
     pub chain_signals: Option<Vec<(usize, String)>>,
     /// Werte der ganzzahligen `static const` (R-4.30)
-    pub const_ints: HashMap<(DefId, String), i64>,
+    const_ints: HashMap<(DefId, String), ConstInt>,
+    /// Sichtbarkeit jedes Feldes, auch der Felder, die keine Konstanten sind
+    const_access: HashMap<(DefId, String), Access>,
     /// Klasse, in der `resolve_type` gerade auflöst: Arraylängen mit Namen sind ihre Konstanten (R-4.30)
     pub size_cls: Option<DefId>,
+}
+
+/// Typ und Wert einer ganzzahligen Konstante (R-4.30); `Err` nennt den Programmfehler, mit dem der
+/// Ausdruck im Debugmodus endet.
+type ConstInt = (ast::Primitive, Result<i128, String>);
+
+/// Wert im Typ `ty`; außerhalb seines Bereichs ein Überlauf (R-4.9, R-4.14).
+fn const_fitted(ty: ast::Primitive, v: Result<i128, String>) -> ConstInt {
+    match v {
+        Ok(v) if !int_fits(v, ty) => (ty, Err(format!("{v} is outside the range of {}", prim_name(ty)))),
+        v => (ty, v),
+    }
+}
+
+/// Ganzzahlliteral mit Vorzeichen, auch in Klammern: (geschriebenes Minus, Wert).
+fn const_literal(e: &ast::Expr) -> Option<(bool, i128)> {
+    match &e.kind {
+        ast::ExprKind::Literal(ast::Literal::Int(v)) => int_value(v).map(|v| (false, v)),
+        ast::ExprKind::Unary { op: ast::UnaryOp::Neg, expr } => match &expr.kind {
+            ast::ExprKind::Literal(ast::Literal::Int(v)) => int_value(v).map(|v| (true, -v)),
+            _ => None,
+        },
+        ast::ExprKind::Paren(x) => const_literal(x),
+        _ => None,
+    }
 }
 
 /// Was im Rumpf einer Methode als Typ-Parameter sichtbar ist.
@@ -323,7 +350,7 @@ impl Program {
     // ------------------------------------------------------------ Aufbau
 
     pub fn build(ws: Workspace) -> Program {
-        let mut p = Program { ws, defs: Vec::new(), tparams: Vec::new(), diags: Vec::new(), rt: Default::default(), by_full: HashMap::new(), pending: Vec::new(), owner_position: false, where_p: Vec::new(), where_c: Vec::new(), chain_signals: None, const_ints: HashMap::new(), size_cls: None, nn_edges: Vec::new(), nn_uses: Vec::new() };
+        let mut p = Program { ws, defs: Vec::new(), tparams: Vec::new(), diags: Vec::new(), rt: Default::default(), by_full: HashMap::new(), pending: Vec::new(), owner_position: false, where_p: Vec::new(), where_c: Vec::new(), chain_signals: None, const_ints: HashMap::new(), const_access: HashMap::new(), size_cls: None, nn_edges: Vec::new(), nn_uses: Vec::new() };
         p.diags.append(&mut p.ws.diags);
         p.collect();
         p.resolve_headers();
@@ -541,9 +568,9 @@ impl Program {
     /// Länge eines Arrays `T[N]` (R-4.30): ein Literal oder eine ganzzahlige `static const` ≥ 0,
     /// als `N` in der Klasse `size_cls` oder als `C::N`; `None`, wenn sie nicht feststeht.
     fn array_size(&mut self, file: usize, scope: &[ParamId], size: &ast::ArraySize) -> Option<u64> {
-        let (key, shown, span) = match size {
+        let (owner, member, shown, span) = match size {
             ast::ArraySize::Int(v) => return int_value(v).map(|v| v as u64),
-            ast::ArraySize::Name(n) => (self.size_cls.map(|d| (d, n.name.clone())), n.name.clone(), n.span),
+            ast::ArraySize::Name(n) => (self.size_cls, n, n.name.clone(), n.span),
             ast::ArraySize::Static(sr) => match &sr.owner {
                 ast::StaticOwner::Named(tn) => {
                     let t = self.resolve_named(file, scope, tn, sr.span);
@@ -551,58 +578,101 @@ impl Program {
                         return None;
                     }
                     let shown = format!("{}::{}", self.show(&t), sr.member.name);
-                    match t {
-                        Ty::Named(d, _) => (Some((d, sr.member.name.clone())), shown, sr.span),
-                        _ => (None, shown, sr.span),
-                    }
+                    let owner = if let Ty::Named(d, _) = t { Some(d) } else { None };
+                    (owner, &sr.member, shown, sr.span)
                 }
-                ast::StaticOwner::Primitive(_) => (None, sr.member.name.clone(), sr.span),
+                ast::StaticOwner::Primitive(p) => (None, &sr.member, format!("{}::{}", prim_name(*p), sr.member.name), sr.span),
             },
         };
-        match key.and_then(|k| self.const_ints.get(&k).copied()) {
-            None => {
-                self.error(file, span, "R-4.30", format!("{shown} is not a static const integer constant"));
-                None
-            }
-            Some(v) if v < 0 => {
-                self.error(file, span, "R-4.30", format!("The length of an array cannot be negative ({shown} = {v})"));
-                None
-            }
-            Some(v) => Some(v as u64),
+        let at = owner.and_then(|d| self.const_owner(d, &member.name));
+        let found = at.and_then(|d| self.const_ints.get(&(d, member.name.clone())).cloned().map(|v| (d, v)));
+        let Some((at, (_, value))) = found else {
+            self.error(file, span, "R-4.30", format!("{shown} is not a static const integer constant"));
+            return None;
+        };
+        // R-7.2 gilt auch hier: Eine Arraylänge liest die Konstante wie jeder andere Zugriff.
+        let visible = match self.const_access[&(at, member.name.clone())] {
+            Access::Public => true,
+            Access::Protected => self.size_cls.is_some_and(|c| self.is_subclass(c, at)),
+            Access::Private => self.size_cls == Some(at),
+        };
+        if !visible {
+            let name = self.defs[at].name.clone();
+            self.error(file, member.span, "R-7.2", format!("The member is not visible in {name}"));
+            return None;
         }
+        let problem = match value {
+            Err(problem) => problem,
+            Ok(v) if v < 0 => {
+                self.error(file, span, "R-4.30", format!("The length of an array cannot be negative ({shown} = {v})"));
+                return None;
+            }
+            Ok(v) if !int_fits(v, ast::Primitive::I64) => format!("{v} is outside the range of i64"),
+            Ok(v) => return Some(v as u64),
+        };
+        self.error(file, span, "R-4.30", format!("{shown} cannot be the length of an array: {problem}"));
+        None
+    }
+
+    /// Klasse, die das Feld `name` von `def` deklariert (sie selbst oder eine Basisklasse).
+    fn const_owner(&self, def: DefId, name: &str) -> Option<DefId> {
+        let mut cur = Some(def);
+        while let Some(d) = cur {
+            if self.const_access.contains_key(&(d, name.to_string())) {
+                return Some(d);
+            }
+            cur = match &self.defs[d].base {
+                Some(Ty::Named(b, _)) => Some(*b),
+                _ => None,
+            };
+        }
+        None
     }
 
     /// Werte der ganzzahligen `static const` aller Klassen (R-4.30), bis sich nichts mehr ändert:
     /// ein Initialisierer kann Konstanten nennen, die später stehen.
     fn eval_consts(&mut self) {
-        let integer = |p: &ast::Primitive| {
-            use ast::Primitive as Q;
-            matches!(p, Q::I8 | Q::I16 | Q::I32 | Q::I64 | Q::Ui8 | Q::Ui16 | Q::Ui32 | Q::Ui64)
-        };
+        // Sichtbarkeit aller Felder: Ein Feld, das keine Konstante ist, verdeckt eine geerbte
+        let mut todo: Vec<(DefId, String, ast::Primitive, ast::Expr)> = Vec::new();
+        for def in 0..self.defs.len() {
+            let (members, mut access) = match self.decl(def) {
+                TopDecl::Class(c) => (c.members, Access::Private),
+                TopDecl::Mixin(m) => (m.members, Access::Public),
+                _ => continue,
+            };
+            for m in &members {
+                let f = match m {
+                    ClassMember::Access(a, _) => {
+                        access = *a;
+                        continue;
+                    }
+                    ClassMember::Field(f) => f,
+                    _ => continue,
+                };
+                self.const_access.insert((def, f.name.name.clone()), access);
+                let Some(init) = &f.init else { continue };
+                if !f.is_static || f.ty.ownership.is_some() || !f.ty.suffixes.is_empty() {
+                    continue;
+                }
+                if let ast::BaseType::Primitive(p) = &f.ty.base {
+                    if is_integer(*p) {
+                        todo.push((def, f.name.name.clone(), *p, init.clone()));
+                    }
+                }
+            }
+        }
         let mut changed = true;
         while changed {
             changed = false;
-            for def in 0..self.defs.len() {
-                let members = match self.decl(def) {
-                    TopDecl::Class(c) => c.members,
-                    TopDecl::Mixin(m) => m.members,
-                    _ => continue,
-                };
-                for m in &members {
-                    let ClassMember::Field(f) = m else { continue };
-                    let Some(init) = &f.init else { continue };
-                    if !f.is_static || f.ty.ownership.is_some() || !f.ty.suffixes.is_empty() {
-                        continue;
-                    }
-                    if !matches!(&f.ty.base, ast::BaseType::Primitive(p) if integer(p)) {
-                        continue;
-                    }
-                    let key = (def, f.name.name.clone());
-                    if self.const_ints.contains_key(&key) {
-                        continue;
-                    }
-                    if let Some(v) = self.const_eval(def, init) {
-                        self.const_ints.insert(key, v);
+            for (def, name, ty, init) in &todo {
+                let key = (*def, name.clone());
+                if self.const_ints.contains_key(&key) {
+                    continue;
+                }
+                // Passt der Typ nicht, meldet der Prüfer R-4.6 am Initialisierer.
+                if let Some((t, v)) = self.const_eval(*def, init, Some(*ty)) {
+                    if t == *ty || auto_converts(t, *ty) {
+                        self.const_ints.insert(key, (*ty, v));
                         changed = true;
                     }
                 }
@@ -610,32 +680,121 @@ impl Program {
         }
     }
 
-    /// Wert eines ganzzahligen Konstantenausdrucks: Literale, `-`, `+ - * / %`, Klammern und Namen
-    /// von Konstanten der Klasse `def`; Werte außerhalb von ±2^31 rechnet er nicht weiter.
-    fn const_eval(&self, def: DefId, e: &ast::Expr) -> Option<i64> {
-        const LIM: i64 = 2147483648;
+    /// Wert eines ganzzahligen Konstantenausdrucks (R-4.30) mit den Typen und Regeln aus Kapitel 4,
+    /// gerechnet wie im Debugmodus: Literale, Konstanten (`N`, `C::N`), `T::MIN` und `T::MAX`,
+    /// `cast` auf einen Ganzzahltyp, `- ~ + - * / % & | ^ << >>` und Klammern. `want` ist der Typ,
+    /// den der Kontext für ein Literal verlangt (R-4.7). `None`: kein solcher Ausdruck oder noch
+    /// nicht bekannt; `Err`: im Debugmodus ein Programmfehler.
+    fn const_eval(&mut self, def: DefId, e: &ast::Expr, want: Option<ast::Primitive>) -> Option<ConstInt> {
+        use ast::{BinaryOp as B, ExprKind as E, UnaryOp as U};
+        if let Some(v) = const_literal(e) {
+            let ty = want.unwrap_or(default_int(v.1));
+            // -0 gibt es auch in einem vorzeichenlosen Typ nicht (R-4.13)
+            let unsigned = matches!(int_range(ty), Some((0, _)));
+            return (int_fits(v.1, ty) && !(v.0 && unsigned)).then_some((ty, Ok(v.1)));
+        }
         match &e.kind {
-            ast::ExprKind::Literal(ast::Literal::Int(v)) => int_value(v).and_then(|v| i64::try_from(v).ok()),
-            ast::ExprKind::Paren(x) => self.const_eval(def, x),
-            ast::ExprKind::Unary { op: ast::UnaryOp::Neg, expr } => {
-                let v = self.const_eval(def, expr)?;
-                (v > -LIM && v < LIM).then_some(-v)
+            E::Paren(x) => self.const_eval(def, x, want),
+            E::Name(n) => {
+                let at = self.const_owner(def, &n.name)?;
+                self.const_ints.get(&(at, n.name.clone())).cloned()
             }
-            ast::ExprKind::Name(n) => self.const_ints.get(&(def, n.name.clone())).copied(),
-            ast::ExprKind::Binary { op, left, right } => {
-                let x = self.const_eval(def, left)?;
-                let y = self.const_eval(def, right)?;
-                if x <= -LIM || x >= LIM || y <= -LIM || y >= LIM {
+            E::Static(sr) => match &sr.owner {
+                ast::StaticOwner::Primitive(p) => {
+                    let (lo, hi) = int_range(*p)?;
+                    match sr.member.name.as_str() {
+                        "MIN" => Some((*p, Ok(lo))),
+                        "MAX" => Some((*p, Ok(hi))),
+                        _ => None,
+                    }
+                }
+                ast::StaticOwner::Named(tn) => {
+                    // Fehler im Namen meldet der Prüfer am Initialisierer selbst.
+                    let n = self.diags.len();
+                    let t = self.resolve_named(self.defs[def].file, &[], tn, sr.span);
+                    self.diags.truncate(n);
+                    let Ty::Named(d, _) = t else { return None };
+                    let at = self.const_owner(d, &sr.member.name)?;
+                    self.const_ints.get(&(at, sr.member.name.clone())).cloned()
+                }
+            },
+            E::Cast { ty, expr } => {
+                let ast::BaseType::Primitive(p) = &ty.base else { return None };
+                if ty.ownership.is_some() || !ty.suffixes.is_empty() || !is_integer(*p) {
                     return None;
                 }
+                let (_, v) = self.const_eval(def, expr, None)?;
+                Some(const_fitted(*p, v))
+            }
+            E::Unary { op, expr } => {
+                let (ty, v) = self.const_eval(def, expr, want)?;
+                let (lo, hi) = int_range(ty)?;
                 match op {
-                    ast::BinaryOp::Add => Some(x + y),
-                    ast::BinaryOp::Sub => Some(x - y),
-                    ast::BinaryOp::Mul => Some(x * y),
-                    ast::BinaryOp::Div if y != 0 => Some(x / y),
-                    ast::BinaryOp::Rem if y != 0 => Some(x % y),
+                    U::Neg if lo < 0 => Some(const_fitted(ty, v.map(|v| -v))),
+                    U::BitNot if lo < 0 => Some((ty, v.map(|v| !v))),
+                    U::BitNot => Some((ty, v.map(|v| hi - v))),
                     _ => None,
                 }
+            }
+            E::Binary { op: op @ (B::Shl | B::Shr), left, right } => {
+                let (ty, x) = self.const_eval(def, left, None)?;
+                let (_, y) = self.const_eval(def, right, Some(ast::Primitive::I32))?;
+                let (x, y) = match (x, y) {
+                    (Ok(x), Ok(y)) => (x, y),
+                    (Err(p), _) | (_, Err(p)) => return Some((ty, Err(p))),
+                };
+                let (lo, hi) = int_range(ty)?;
+                let bits = 128 - (hi - lo).leading_zeros() as i128;
+                if y < 0 || y >= bits {
+                    return Some((ty, Err(format!("the shift count {y} is outside 0..{}", bits - 1))));
+                }
+                if *op == B::Shr {
+                    return Some((ty, Ok(x >> y)));
+                }
+                // herausgeschobene Bits entfallen (R-4.16)
+                let low = (x << y) & (hi - lo);
+                Some((ty, Ok(if low > hi { low - (hi - lo) - 1 } else { low })))
+            }
+            E::Binary { op, left, right } => {
+                // R-4.7: Ein Literal neben einem Wert anderen Typs übernimmt dessen Typ.
+                let (ll, rl) = (const_literal(left).is_some(), const_literal(right).is_some());
+                let (x, y) = if ll && !rl {
+                    let y = self.const_eval(def, right, None)?;
+                    (self.const_eval(def, left, Some(y.0))?, y)
+                } else {
+                    let x = self.const_eval(def, left, None)?;
+                    let ctx = if rl && !ll { Some(x.0) } else { None };
+                    let y = self.const_eval(def, right, ctx)?;
+                    (x, y)
+                };
+                let ty = common_numeric(x.0, y.0)?;
+                if !matches!(op, B::Add | B::Sub | B::Mul | B::Div | B::Rem | B::BitAnd | B::BitOr | B::BitXor) {
+                    return None;
+                }
+                let (x, y) = match (x.1, y.1) {
+                    (Ok(x), Ok(y)) => (x, y),
+                    (Err(p), _) | (_, Err(p)) => return Some((ty, Err(p))),
+                };
+                let v = match op {
+                    B::Add => x + y,
+                    B::Sub => x - y,
+                    // Beträge bis 2^64: Ein Produkt außerhalb von i128 liegt auch außerhalb jedes Typs
+                    B::Mul => match x.checked_mul(y) {
+                        Some(v) => v,
+                        None => return Some((ty, Err(format!("the value is outside the range of {}", prim_name(ty))))),
+                    },
+                    B::Div | B::Rem if y == 0 => return Some((ty, Err("division by zero".to_string()))),
+                    B::Div => x / y,
+                    B::Rem => x % y,
+                    B::BitAnd => x & y,
+                    B::BitOr => x | y,
+                    _ => x ^ y,
+                };
+                // Ein Betrag ab 2^64 bleibt ungenannt, wie in crescc
+                if v.unsigned_abs() > u64::MAX as u128 {
+                    return Some((ty, Err(format!("the value is outside the range of {}", prim_name(ty)))));
+                }
+                Some(const_fitted(ty, Ok(v)))
             }
             _ => None,
         }

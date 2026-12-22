@@ -718,6 +718,24 @@ public:
     // Startet die Übersetzungen argLists nebenläufig, höchstens so viele auf einmal wie
     // Prozessorkerne (begrenzt durch CRES_JOBS); je Übersetzung die Meldung ("" bei Erfolg)
     static string[] compileAll(string cc, bool msvc, string[][] argLists, string dir) {
+        string[] errors = Toolchain::compileOnce(cc, msvc, argLists, dir);
+        // Der Teil mit der Hauptschleife von cresi braucht unter cl 3 GB. Auf einem knappen Rechner
+        // scheitert dann ein kleiner Teil daneben; jetzt läuft keiner mehr, also noch einmal allein.
+        for (i64 j = 0; j < errors.length; j++) {
+            if (msvc && Toolchain::outOfMemory(errors[j])) {
+                string[][] again = [copy(argLists[j])];
+                errors[j] = Toolchain::compileOnce(cc, msvc, again, dir)[0];
+            }
+        }
+        return errors;
+    }
+
+    // Meldet cl, dass ihm der Speicher ausging (C1002, C1060)?
+    static bool outOfMemory(string error) {
+        return error.contains("error C1002") || error.contains("error C1060");
+    }
+
+    static string[] compileOnce(string cc, bool msvc, string[][] argLists, string dir) {
         i64 n = argLists.length;
         string[] errors = [];
         for (i64 i = 0; i < n; i++) {

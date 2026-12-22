@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-6.2, R-8.4
+// Aussage: R-8.4/v
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Ziel davor hat s schon auf null gesetzt).
+i32 main(string[] args) {
+    string? s = "abc";
+    i32[] a = [0, 0, 0, 0];
+    if (s != null) {
+        (s, a[s.length]) = (null, 42); // FEHLER
+    }
+    return 0;
+}

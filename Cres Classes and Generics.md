@@ -30,7 +30,7 @@ Mixin imports are outside the visibility rules; the methods of a mixin are alway
 2. The field initializers of the class in declaration order.
 3. The body of the constructor.
 
-**R-7.7 (Complete initialization).** At the end of the constructor, each non-nullable field is assigned, on each path through the hull. Before this is the case, `this` only the setting and reading of fields already set may be used: no method calls to `this`, no handover of `this` (Chapter 5, V-10). Nullable fields without initializers `null`.
+**R-7.7 (Complete initialization).** At the end of the constructor and at each `return` in it, each non-nullable field is assigned, on each path through the body (made precise on 22.12.2026). The paths are the same as for local variables (R-4.46, R-9.17): a target in a tuple, each branch of `switch` and an assignment before `break` count, a path through `throw` or `fail` need not set anything, and a `finally` block around a `return` still runs before the end. Before this is the case, `this` only the setting and reading of fields already set may be used: no method calls to `this`, no handover of `this` (Chapter 5, V-10). Nullable fields without initializers `null`.
 
 **R-7.8 (Virtual calls).** When `this` is fully initialized, virtual method calls in the constructor are dynamic: it runs the real class version, but the base constructor has not initialized the subclass yet; therefore, calls to `this` after R-7.7 are not possible as long as the base constructor runs.
 
@@ -137,7 +137,7 @@ The test programs are in `conformance/ch07_classes/`; they are tested with `cres
 | Rules | Accepted | Rejected |
 |---|---|---|
 | R-7.2 Visibility | `a01_classes.cres` | `n01_private_access_from_outside.cres`, `n02_default_visibility_is_private.cres` |
-| R-7.5 – R-7.7 Constructors | `a01_classes.cres` | `n03_no_default_constructor.cres`, `n04_missing_base_call.cres`, `n05_uninitialized_field.cres` |
+| R-7.5 – R-7.7 Constructors | `a01_classes.cres` | `n03_no_default_constructor.cres`, `n04_missing_base_call.cres`, `n05_uninitialized_field.cres`, `n69_constructor_returns_early.cres` to `n73_constructor_switch_misses_case.cres`; runtime `l25_constructor_sets_fields_on_every_path.cres` |
 | R-7.10 R-7.11 Copy | `a03_copy.cres` | `n06_missing_copy_in_subclass.cres` |
 | R-7.13 R-7.14 Override | `a02_inheritance.cres` | `n07_missing_override.cres`, `n08_non_virtual.cres`, `n09_different_mode.cres`, `n10_narrower_visibility.cres`, `n11_instantiate_abstract_class.cres` |
 | R-7.16 R-7.17 Overloading | `a05_overloading.cres` | `n12_return_type_only.cres`, `n13_ownership_only.cres`, `n14_ambiguous.cres`, `n31_literal_branch_does_not_fit.cres`; runtime `l13_argument_typed_by_parameter.cres`, `l14_literal_branches_overload.cres`, `l19_unmet_bound_drops_candidate.cres`; R-4.44: `n60_inference_fixed_types_differ.cres`, `n61_inference_fixed_types_differ_reversed.cres` |

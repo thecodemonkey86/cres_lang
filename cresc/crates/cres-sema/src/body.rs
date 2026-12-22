@@ -13,7 +13,7 @@ use crate::rt::{CallInfo, Key, Target};
 use crate::ty::*;
 use cres_syntax::ast::{self, Access, BinaryOp as B, ExprKind as E, Primitive as P, StmtKind as S, UnaryOp as U};
 use cres_syntax::Span;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum LocalKind {
@@ -136,6 +136,8 @@ pub struct Checker<'p> {
     /// R-7.7 (M53): die Felder, die der Konstruktor setzen muss, mit ihrer Nummer im Fluss
     /// (`unassigned`, bis das Feld auf jedem Weg gesetzt ist). Leer außerhalb eines Konstruktors.
     ctor_fields: Vec<(String, LocalId)>,
+    /// die Ausgänge des Konstruktors (`return`) mit den Feldern, die dort noch nicht gesetzt sind
+    ctor_exits: Vec<(Span, Vec<LocalId>)>,
     /// das Feld, das die laufende Zuweisung setzt: sein Zugriff im Ziel liest nicht
     ctor_target: Option<String>,
     /// das nächste `this` ist der Empfänger eines Feldzugriffs
@@ -287,6 +289,7 @@ impl<'p> Checker<'p> {
             probe_memo: HashMap::new(),
             lambda_cleared: Vec::new(),
             ctor_fields: Vec::new(),
+            ctor_exits: Vec::new(),
             ctor_target: None,
             ctor_field_recv: false,
             ref_calls: HashMap::new(),
@@ -478,9 +481,9 @@ impl<'p> Checker<'p> {
                 _ => self.err(span, "R-7.6", "The class has no base class"),
             }
         }
-        self.block(body);
+        let completes = self.block(body);
         if check_fields {
-            self.check_fields_set(body);
+            self.check_fields_set(body, completes);
         }
         self.frames.pop();
     }
@@ -547,16 +550,27 @@ impl<'p> Checker<'p> {
         self.ctor_fields.iter().find(|(n, _)| n == name).cloned()
     }
 
-    /// R-7.7: jedes nicht nullbare Feld ohne Initialisierer wird im Konstruktor gesetzt.
-    fn check_fields_set(&mut self, body: &ast::Block) {
-        let needed = self.needed_fields();
-        if needed.is_empty() {
+    /// R-7.7: ein `return` verlässt den Konstruktor; ob alle Felder gesetzt sind, meldet
+    /// `check_fields_set`, denn ein `finally` darum herum läuft noch.
+    fn ctor_return(&mut self, span: Span) {
+        if self.ctor_fields.is_empty() || self.quiet > 0 || self.is_lambda_frame() || self.flow.dead {
             return;
         }
-        let set = assigned_fields(&body.stmts);
-        let missing: Vec<&String> = needed.iter().filter(|n| !set.contains(n.as_str()) && !set.contains("*")).collect();
-        if let Some(first) = missing.first() {
-            self.err(body.end, "R-7.7", format!("Field {first} is not initialized on every path through the constructor"));
+        let open = self.ctor_fields.iter().map(|(_, id)| *id).filter(|id| self.flow.unassigned.contains(id)).collect();
+        self.ctor_exits.push((span, open));
+    }
+
+    /// R-7.7: jedes nicht nullbare Feld ohne Initialisierer ist an jedem Ausgang des Konstruktors
+    /// gesetzt; gemeldet wird je Ausgang das erste, das fehlt.
+    fn check_fields_set(&mut self, body: &ast::Block, completes: bool) {
+        if completes {
+            self.ctor_return(body.end);
+        }
+        for (span, open) in std::mem::take(&mut self.ctor_exits) {
+            let missing = self.ctor_fields.iter().find(|(_, id)| open.first() == Some(id)).map(|(n, _)| n.clone());
+            if let Some(name) = missing {
+                self.err(span, "R-7.7", format!("Field {name} is not initialized on every path through the constructor"));
+            }
         }
     }
 
@@ -1828,6 +1842,7 @@ impl<'p> Checker<'p> {
                 if self.frame().in_finally > 0 {
                     self.err(s.span, "R-9.10", "return would exit a finally block");
                 }
+                self.ctor_return(s.span);
                 let ret = self.frame().ret.clone();
                 if *borrow_mut && !matches!(ret, Some(Ret::Ref(_, true))) {
                     let file = self.ctx.file;
@@ -1944,6 +1959,7 @@ impl<'p> Checker<'p> {
 
     fn try_stmt(&mut self, body: &ast::Block, catches: &[ast::CatchClause], finally: Option<&ast::Block>) -> bool {
         let pre = self.flow.clone();
+        let exits = self.ctor_exits.len();
         // R-6.12, R-9.17: catch und finally sehen jeden Stand des try-Blocks.
         let relabel = |acc: &Flow, pre: &Flow| {
             let mut e = acc.clone();
@@ -2005,6 +2021,11 @@ impl<'p> Checker<'p> {
             fr.in_finally -= 1;
             if !fc {
                 completes = false;
+            }
+            // R-7.7: Ein return im try oder catch läuft noch durch diesen Block.
+            let after = &self.flow;
+            for (_, open) in &mut self.ctor_exits[exits..] {
+                open.retain(|id| !after.dead && after.unassigned.contains(id));
             }
             if normal.dead {
                 self.flow = Flow::dead();
@@ -2358,25 +2379,24 @@ impl<'p> Checker<'p> {
             }
             if let E::Tuple(vals) = &inner_value.kind {
                 if vals.len() == items.len() {
-                    let mut wts = Vec::new();
-                    for x in items {
-                        let x = unparen(x);
-                        let wt = match &x.kind {
-                            E::Name(n) if self.find_local(&n.name).is_some() => self.find_local(&n.name).unwrap().ty.clone(),
-                            E::Name(_) | E::Member { .. } | E::Index { .. } => self.probe(|c| c.expr(x, None)),
-                            _ => Ty::Error,
-                        };
-                        wts.push(wt);
-                    }
+                    let wts: Vec<Ty> = items.iter().map(|x| self.tuple_target_type(x)).collect();
                     if wts.iter().all(|t| !t.is_error()) {
                         want = Some(Ty::Tuple(wts));
                     }
                 }
             }
             let vt = self.expr(value, want.as_ref());
+            // R-8.4: Die rechte Seite ist ganz ausgewertet und verschoben, bevor die Teilausdrücke
+            // des ersten Ziels an der Reihe sind; (a[t.1], b) = t; liest t zu spät.
+            let dest = Ty::Tuple(items.iter().map(|x| self.tuple_target_type(x)).collect());
+            self.consume(value, &vt, &dest, "R-4.36", &[]);
+            let elems: Vec<Ty> = match &vt {
+                Ty::Tuple(ts) if ts.len() == items.len() => ts.clone(),
+                _ => vec![Ty::Error; items.len()],
+            };
             let mut types: Vec<Ty> = Vec::new();
             let mut seen_targets: Vec<String> = Vec::new();
-            for x in items {
+            for (x, et) in items.iter().zip(elems) {
                 self.ctor_target = self.ctor_field_of(x).map(|(n, _)| n);
                 types.push(self.lvalue(x));
                 self.ctor_target = None;
@@ -2395,15 +2415,8 @@ impl<'p> Checker<'p> {
                         seen_targets.push(pn);
                     }
                 }
-            }
-            let expected = Ty::Tuple(types);
-            self.require(&vt, &expected, value.span, None);
-            self.consume(value, &vt, &expected, "R-4.36", &[]);
-            let elems: Vec<Ty> = match &vt {
-                Ty::Tuple(ts) if ts.len() == items.len() => ts.clone(),
-                _ => vec![Ty::Error; items.len()],
-            };
-            for (x, et) in items.iter().zip(elems) {
+                // R-8.4: Dieses Ziel ist geschrieben, bevor das nächste ausgewertet wird. Ohne die
+                // Zuweisung hier gälte für (s, a[s.length]) = (null, 1); noch die alte Verengung.
                 if let Some(id) = self.local_id_of(x) {
                     self.assigned(id, &et);
                 }
@@ -2411,6 +2424,8 @@ impl<'p> Checker<'p> {
                     self.flow.unassigned.remove(&id);
                 }
             }
+            let expected = Ty::Tuple(types);
+            self.require(&vt, &expected, value.span, None);
             return;
         }
         if op != ast::AssignOp::Assign {
@@ -2538,6 +2553,16 @@ impl<'p> Checker<'p> {
                 let name = self.place_name(&Place::var(pl.root));
                 self.err_also(target.span, "R-5.3", vec![reason, "R-5.7", "R-5.13"], format!("{name} is moved by the assigned expression and is no longer a valid target"));
             }
+        }
+    }
+
+    /// Typ eines Elements eines Tupelziels für den Kontext der rechten Seite (R-4.35).
+    fn tuple_target_type(&mut self, x: &ast::Expr) -> Ty {
+        let x = unparen(x);
+        match &x.kind {
+            E::Name(n) if self.find_local(&n.name).is_some() => self.find_local(&n.name).unwrap().ty.clone(),
+            E::Name(_) | E::Member { .. } | E::Index { .. } => self.probe(|c| c.expr(x, None)),
+            _ => Ty::Error,
         }
     }
 
@@ -6226,52 +6251,6 @@ fn contains_break_stmt(s: &ast::Stmt) -> bool {
         // break in inneren Schleifen und switch gehört diesen
         _ => false,
     }
-}
-
-/// Felder, die eine Anweisungsfolge auf jedem Weg setzt (für R-7.7). `*` steht für
-/// „endet nicht normal“ (dann gelten alle als gesetzt).
-fn assigned_fields(stmts: &[ast::Stmt]) -> HashSet<String> {
-    let mut set = HashSet::new();
-    for s in stmts {
-        match &s.kind {
-            S::Expr(ast::ExprStmt::Assign { target, .. }) => {
-                let name = match &target.kind {
-                    E::Member { object, name, .. } if matches!(object.kind, E::This) => Some(name.name.clone()),
-                    E::Name(n) => Some(n.name.clone()),
-                    _ => None,
-                };
-                if let Some(n) = name {
-                    set.insert(n);
-                }
-            }
-            S::Block(b) => set.extend(assigned_fields(&b.stmts)),
-            S::If { then, otherwise: Some(o), .. } => {
-                let a = assigned_fields(std::slice::from_ref(then));
-                let b = assigned_fields(std::slice::from_ref(o));
-                if a.contains("*") {
-                    set.extend(b);
-                } else if b.contains("*") {
-                    set.extend(a);
-                } else {
-                    set.extend(a.intersection(&b).cloned());
-                }
-            }
-            S::Return { .. } | S::Throw(_) => {
-                set.insert("*".into());
-                return set;
-            }
-            S::Expr(ast::ExprStmt::Expr(e)) => {
-                if let E::Call { callee, .. } = &e.kind {
-                    if matches!(&callee.kind, E::Name(n) if n.name == "fail") {
-                        set.insert("*".into());
-                        return set;
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-    set
 }
 
 /// „one part“, „2 parts“ (Meldungen zu mehrteiligen Elementen, M45)

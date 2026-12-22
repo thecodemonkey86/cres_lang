@@ -54,13 +54,16 @@ TARGETS = {
         "funcs": ["writable", "writable_value", "writable_path", "lvalue", "consume", "path_of", "static_element",
                   "static_up_to", "read_base", "range_source_lives", "lend_range", "lend_below", "lend_choice",
                   "place_root", "named_root", "place_length", "top_from", "place_up_to", "start_place",
-                  "place_below_as", "elems_up_to", "safe_step", "indirect", "index_step"],
+                  "place_below_as", "elems_up_to", "safe_step", "indirect", "index_step",
+                  # R-7.7: die Ausgänge des Konstruktors
+                  "ctor_return", "check_fields_set"],
     },
     "crescc": {
         "file": "cres-compiler/front/src/compiler/sema/Checker.cres",
         "lang": "cres",
         "funcs": ["writable", "writablePath", "lvalue", "consume", "pathInto", "staticName", "staticElement",
-                  "staticPlace", "readBase", "rangeSourceLives", "lendRange", "lendBelowPath", "lendChoice"],
+                  "staticPlace", "readBase", "rangeSourceLives", "lendRange", "lendBelowPath", "lendChoice",
+                  "ctorReturn", "checkFieldsSet", "keep"],
         # M59: die Form selbst (weitere Dateien desselben Programms)
         "more": [{"file": "cres-compiler/front/src/compiler/sema/AccessPath.cres",
                   "funcs": ["placeRoot", "namedRoot", "placeLength", "topFrom", "placeUpTo", "startPlace",

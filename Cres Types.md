@@ -13,8 +13,8 @@ Most of the rules follow from the “Cres Design Decisions” (sections 2, 4, 6�
 | No | Settlement |
 |---|---|
 | V-4.0 | Correction: `i32 + ui32` has the type `i64` under the rule "common type" (R-4.12) and is not an error; it is only an error if no common type exists, e.g. `i64 + ui64` or `i64 + f64`. |
-| V-4.1 | `char` has comparisons, but no arithmetic. `cast<char>(n)` With a value that is not a Unicode scalar value, throws an exception in **both** modes because an invalid `char` UTF-8 strings would spoil. |
-| V-4.2 | Shift operators: A shift count outside `0` to bit width −1 throws an exception in debug mode; in release mode it is taken modulo bit width. `>>` Slides arithmetic, otherwise logic for signed types. |
+| V-4.1 | `char` has comparisons, but no arithmetic. `cast<char>(n)` with a value that is not a Unicode scalar value is a program error (`CastError`, R-9.2) in **both** modes, because an invalid `char` would spoil UTF-8 strings. |
+| V-4.2 | Shift operators: A shift count outside `0` to bit width −1 is a program error in debug mode (`OverflowError`, R-9.2); in release mode it is taken modulo bit width. `>>` Slides arithmetic, otherwise logic for signed types. |
 | V-4.3 | Bit operators ()`&`, `\|`, `^`, `~`, `<<`, `>>`) is only available for integers and `byte` For `bool` apply only to `!`, `&&`, `\|\|`, `==` and `!=`. |
 | V-4.4 | Strings are immutable. `+` combines two strings; numbers do not automatically become strings. `==` and `!=` compare the content, `<`, `<=`, `>`, `>=` lexicographically according to Unicode scalar values. |
 | V-4.5 | Equality of objects over the generic library mixin `Equatable<T>` with requirement `bool equals(T other)`. Primitive types, `string` and enums without data are considered `Equatable`. Identity verifies the built-in function `same(a, b)`. |
@@ -26,6 +26,7 @@ Most of the rules follow from the “Cres Design Decisions” (sections 2, 4, 6�
 | V-4.11 | `null` needs a nullable context: `var x = null;` is an error. `T??` and `void?` does not exist. |
 | V-4.13 | (adopted on 21.11.2026) Clarification on R-4.12: If both operands are integers, only integer types can be considered as a common type. Without this sentence `i32`, `ui32` would not have a common type, because `i64` and `f64` both fit and neither can be converted into the other; however, the table in R-4.12 mentions `i64`. |
 | V-4.12 | (assumed on 21.11.2026) An enum value is created without `new`: `Color::Red` for a variant without data, `Shape::Circle(2.0)` for one with data (R-4.25). |
+| V-4.14 | (accepted on 21.12.2026) The length of a fixed array has the same value as the constant it names: the compiler calculates with the types from Section 4 as in debug mode; an overflow is a compile error in both modes (R-4.30). |
 
 ## 1. Summary
 
@@ -47,6 +48,8 @@ Most of the rules follow from the “Cres Design Decisions” (sections 2, 4, 6�
 
 Class, array, tuple and function types can be preceded by a ownership mode (`own`, `shared`, `weak`) or by parameters `mut`; the meaning of which is governed by Chapter 5.
 
+**R-4.52 (shared before basic values, 22.12.2026).** Before a primitive type, `string` and an enum without data, `shared` changes nothing: assignment and passing copy the value as they do without `shared`. The form is needed because `shared T` with `T = i64` is written this way, for example `shared i64[]` as the result of `Iter::map` (Chapter 13, R-13.42).
+
 ## 2. Primitive Types
 
 **R-4.1 (Value ranges).**
@@ -64,7 +67,7 @@ Class, array, tuple and function types can be preceded by a ownership mode (`own
 
 **R-4.3 (bool).** Conditions of `if`, `while`, `do`-`while`, `for` and `? :` as well as the operands of `!`, `&&` and `||` must be of type `bool`. There is no transformation between `bool` and other types, including with `cast`.
 
-**R-4.4 (char, V-4.1).** For `char` are defined `==`, `!=`, `<`, `<=`, `>` and `>=` (by scalar value), but no arithmetic. `cast<T>(c)` with an integer type `T` provides the scalar value (with range checking according to R-4.9). `cast<char>(n)` throws an exception in both modes if `n` is not a scalar value.
+**R-4.4 (char, V-4.1).** For `char` are defined `==`, `!=`, `<`, `<=`, `>` and `>=` (by scalar value), but no arithmetic. `cast<T>(c)` with an integer type `T` provides the scalar value (with range checking according to R-4.9). `cast<char>(n)` is a program error in both modes (`CastError`, R-9.2) if `n` is not a scalar value.
 
 **R-4.5 (bytes).** `byte` is a separate type for raw data. allowed are `==`, `!=`, `<`, `<=`, `>`, `>=` and the bit operators (V-4.3); arithmetic is an error. `cast<ui8>(b)` and `cast<byte>(u)` with `u : ui8` convert losslessly and never throw. There are no other conversions from and to `byte`.
 
@@ -117,7 +120,7 @@ As a result, even mixed comparisons are mathematically correctly evaluated: `cas
 
 **R-4.14 (Overflow).** If the mathematical result of an integer operation is outside the result type, this is a program error in debug mode (`OverflowError`, R-9.2, R-12.5) that cannot be caught; the release mode continues to calculate modulo 2ⁿ. This also applies to `i32::MIN / -1`. `<<` is exempt from this (R-4.16).
 
-**R-4.15 (Division).** Integer division rounds to zero; `a % b` has the sign of `a` and applies `(a / b) * b + a % b == a`. Integer division and integer `%` by 0 throw an exception in both modes. Floating point operations follow IEEE 754 (division by 0 gives ±∞ or NaN) and never throw, not even `%` by 0. `%` on floating point numbers is the remainder of the division rounded toward zero (`fmod` in C), not the `remainder` operation of IEEE 754: for finite `a` and `b` other than 0, `a % b` equals `a − n · b` with the quotient `n` rounded toward zero, computed exactly, and has the sign of `a` (`7.0 % 4.0` is 3, `-7.0 % 4.0` is −3, `5.5 % -2.0` is 1.5). `a % 0.0`, `±∞ % b` and every remainder with NaN are NaN; `a % ±∞` is `a` for finite `a`.
+**R-4.15 (Division).** Integer division rounds to zero; `a % b` has the sign of `a` and applies `(a / b) * b + a % b == a`. Integer division and integer `%` by 0 are a program error in both modes (`DivisionError`, R-9.2). Floating point operations follow IEEE 754 (division by 0 gives ±∞ or NaN) and never throw, not even `%` by 0. `%` on floating point numbers is the remainder of the division rounded toward zero (`fmod` in C), not the `remainder` operation of IEEE 754: for finite `a` and `b` other than 0, `a % b` equals `a − n · b` with the quotient `n` rounded toward zero, computed exactly, and has the sign of `a` (`7.0 % 4.0` is 3, `-7.0 % 4.0` is −3, `5.5 % -2.0` is 1.5). `a % 0.0`, `±∞ % b` and every remainder with NaN are NaN; `a % ±∞` is `a` for finite `a`.
 
 **R-4.16 (bit operators V-4.2, V-4.3).** `&` `|`, `^`, `~` exist for integer types (common type) and `byte`. `<<` and `>>` have the type of left operand; the right one is an integer of any integer type and is not adapted to the left one. The shift count has the context `i32`, whatever the left operand is: a literal there is `i32` and must fit `i32` (R-4.7; `a << 2147483648` is an error); a shift count with a type of its own, such as `i64 n`, keeps it. If the shift count is outside 0 to bit width − 1: program error in debug mode (R-9.2, R-12.5), in release mode it is taken modulo bit width. `>>` is arithmetic for signed types, otherwise logical. `<<` fills with zeros from the right; bits shifted out are dropped in both modes, and the remaining bit pattern is read in the type of the left operand. This is not an overflow under R-4.14: with `i8 a = 64;`, `a << 1` is −128 in both modes.
 
@@ -137,7 +140,7 @@ As a result, even mixed comparisons are mathematically correctly evaluated: `cas
 | `s.byteAt(i)` | `byte` | i-th byte, from 0 |
 | `for (char c : s)` | | Iteration over the signs |
 
-Non-range indices throw an exception. `s[i] = c` is an error because strings are immutable. `s.length` and `s[i]` UTF-8 may take time proportional to length; an implementation may cache auxiliary data for this.
+An index outside the range is a program error (`IndexError`, R-9.2). `s[i] = c` is an error because strings are immutable. `s.length` and `s[i]` UTF-8 may take time proportional to length; an implementation may cache auxiliary data for this.
 
 **R-4.20 (Operators, V-4.4).** `a + b` connects two strings. Other operands are not automatically converted (`"n=" + 3` is an error). `==` and `!=` compare the content; `<`, `<=`, `>`, `>=` compare lexicographically by scalar values.
 
@@ -168,7 +171,7 @@ A value of type `C` It can be anywhere where `D` is required, this applies with 
 
 **R-4.26 (numerical values, V-4.7).** Numerical values are unique integer literals, even negative, in the range of `i32` and within an enum. A variant without value in an enum without data has the value of the previous variant + 1, the first one has the value 0.
 
-**R-4.27 (Conversion).** Enums are never converted automatically. Delivered for an enum without data `cast<T>(e)` With an integer type `T` the number of the variant (range check after: R-4.9). `cast<E>(n)` provides the variant with the value `n` and throws an exception in both modes if there is none. There is no conversion for enums with data.
+**R-4.27 (Conversion).** Enums are never converted automatically. Delivered for an enum without data `cast<T>(e)` With an integer type `T` the number of the variant (range check after: R-4.9). `cast<E>(n)` provides the variant with the value `n`; if there is none, that is a program error in both modes (`CastError`, R-9.2). There is no conversion for enums with data.
 
 **R-4.28 (Equality).** `==` and `!=` are allowed for enums without data and compare the variant. `switch`.
 
@@ -178,11 +181,13 @@ A value of type `C` It can be anywhere where `D` is required, this applies with 
 
 **R-4.30 (types).** `T[N]` is a fixed array with `N` elements; `N` is an integer literal or `static const` integer constant ≥ 0. `T[]` is a vector. `Slice<T>` is a borrowed view of a section of a fixed array or vector. All elements have the type `T`. `T[N]` and `T[M]` are only the same type at `N = M`.
 
+The constant stands in the class itself or in a base class (`N`) or in a named class (`C::N`); it must be visible at this point (R-7.2). It can serve as a length if its value is a constant expression (V-4.14): integer literals, other such constants, `T::MIN` and `T::MAX` of an integer type, `cast<T>(e)` to an integer type, `-`, `~`, `+`, `*`, `/`, `%`, `&`, `|`, `^`, `<<`, `>>` and parentheses. The calculation uses the types and rules of Sections 3 and 4 as in debug mode. If the expression is a program error there (overflow, division by 0, shift count, `cast` outside the range), the array is a compile error in both modes, and so it is with a negative value or one outside `i64`. With `static const i8 A = 100;` and `static const i8 N = A + A;`, `i32[N]` is therefore an error.
+
 **R-4.31 (conversions, V-4.9).** `T[N]` and `T[]` are automatically borrowed as `Slice<T>` (reading; variable with `mut`). Between `T[N]` and `T[]` there is no automatic conversion. Arrays are invariant: `Circle[]` is not `Shape[]`. The ownership of the elements must be consistent: `Box[]` is not `Slice<shared Box>` and `shared Box[N]` is not `Box[N]`, otherwise there would be shared references to objects released with their container (Chapter 5, V-9). For element types that are not shifted (basic values, `string`), the form means nothing; `i64[]` is also a `Slice<shared i64>`.
 
 **R-4.32 (Literals).** An array literal `[a, b, c]` has the type that the context requires; each element is converted to the element type; for fixed arrays, the number must be correct. `[]` Needs a context.
 
-**R-4.33 (Length and index).** `.length` has the type `i64` Indices are integers that are automatically `i64` can be converted; an index outside of `0` up to `length − 1` throws an exception. Arrays have no `==` (V-4.8).
+**R-4.33 (Length and index).** `.length` has the type `i64` Indices are integers that are automatically `i64` can be converted; an index outside of `0` up to `length − 1` is a program error (`IndexError`, R-9.2). Arrays have no `==` (V-4.8).
 
 **R-4.51 (Slices only as parameters and local variables, made precise on 15.12.2026).** A slice is a borrow (R-4.30) and does not become part of another value. `Slice<T>` and `Slice<T>?` are types of parameters (also of a lambda and in `Func<Slice<T>, R>`) and of local variables. In every other position they are an error: as an element of a vector, of a fixed array, of a tuple or of a slice, as a field, as data of an enum variant, as a type argument, with `shared` or `weak`, and as a return type, `ref Slice<T>` included. The same holds when the type is inferred: `var t = (v[0..1], 1);`, `var q = [v[0..1]];`, `f(v[0..1])` with `f<T>(T x)`, and a lambda that yields a slice. The reason is the loan: it belongs to the local variable (Chapter 5, "Local slices"); a value containing the slice would outlive it and read a source that has been changed or released in the meantime. Instead of a slice, pass on its bounds, or copy the elements. The pieces of `chunked` and `windowed` (Chapter 13, R-13.119) are slices while the chain runs; they are not a result of the chain, so not through `first()`, `minBy`, `toVector()` or `groupBy` either.
 
@@ -247,6 +252,7 @@ The test programs are in `conformance/ch04_types/`. The syntax checks `cres-gram
 | R-4.23 R-4.24 as, Equality | `a04_classes.cres`; Chapter 5: `a10_downcast_borrows.cres`, runtime `l56_shared_downcast_locked.cres`, `l57_downcast_keeps_owner.cres` | `n11_as_unrelated_type.cres`, `n12_equality_without_equatable.cres`, `n73_as_shared_target_from_owner.cres` to `n75_as_weak_target.cres`; Chapter 5: `n111_shared_downcast_to_variable.cres`, `n116_downcast_to_variable.cres` to `n125_downcast_element_in_vector.cres` |
 | R-4.26 – R-4.28 Enums | `a05_enums.cres` | `n13_duplicate_enum_value.cres`, `n14_compare_data_carrying_enum.cres` |
 | R-4.31 Arrays | `a06_arrays_tuples.cres` | `n15_array_covariance.cres`, `n28_slice_ownership.cres` |
+| R-4.52 shared before basic values | runtime `l32_shared_basic_values.cres` | – |
 | R-4.51 Slices only as parameters and locals | Chapter 5: `a08_slice_positions.cres`; runtime `l12_slice_parameters_and_locals.cres` | Chapter 5: `n69_slice_in_tuple.cres`, `n70_slice_in_inferred_tuple.cres`, `n71_slice_from_tuple_literal.cres`, `n72_vector_of_slices.cres`, `n73_slice_in_vector_literal.cres`, `n74_array_of_slices.cres`, `n75_slice_field.cres`, `n76_slice_in_enum_variant.cres`, `n77_slice_return_type.cres`, `n78_ref_slice_return_type.cres`, `n79_slice_type_argument.cres`, `n80_slice_inferred_type_argument.cres`, `n81_func_returning_slice.cres`, `n82_chain_lambda_returning_slice.cres`, `n83_chain_first_slice.cres`, `n84_chain_vector_of_slices.cres`, `n85_shared_slice.cres`, `n86_slice_of_slices.cres` |
 | R-4.34, R-4.35 Tuple | `a06_arrays_tuples.cres`, `l14_tuple_rebuilt_with_other_types.cres`, `l30_tuple_literal_shares_element.cres` | `n43_tuple_element_count_differs.cres`, `n45_tuple_value_widened.cres`, `n46_tuple_element_upcast.cres`, `n47_tuple_destructured_into_wider_types.cres` |
 | R-4.49 Element access | `l17_tuple_element_access.cres` | `n49_tuple_element_out_of_range.cres`, `n50_tuple_element_leading_zero.cres`, `n52_tuple_element_moved.cres`, `n53_entry_element_access.cres`, `n55_element_access_on_non_tuple.cres` |

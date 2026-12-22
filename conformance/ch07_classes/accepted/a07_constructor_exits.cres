@@ -1,0 +1,63 @@
+// Konformitätstest Kapitel 7 – muss übersetzt werden.
+// Regel: R-7.7, R-9.9
+// Aussage: R-7.7/b, R-7.7/c, R-7.7/d
+// Ein return im try-Block läuft durch den finally-Block, der das Feld setzt; ein return in einem
+// Lambda verlässt den Konstruktor nicht; nach throw fehlt nichts.
+package conformance.ch07;
+
+class Box {
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+}
+
+class ThroughFinally {
+public:
+    Box box;
+
+    constructor(bool early) {
+        try {
+            if (early) {
+                return;
+            }
+            print("late");
+        } finally {
+            box = new Box(5);
+        }
+    }
+}
+
+class WithLambda {
+public:
+    Box box;
+
+    constructor() {
+        i64 n = WithLambda::apply((i64 k) => {
+            if (k > 2) {
+                return k + 1;
+            }
+            return 0;
+        });
+        box = new Box(n);
+    }
+
+    static i64 apply(Func<i64, i64> f) {
+        return f(3);
+    }
+}
+
+class WithTarget {
+public:
+    i64 n;
+    Box box;
+
+    constructor(i64 n) {
+        if (n < 0) {
+            throw new Exception("negative");
+        }
+        (this.n, box) = (n, new Box(n));
+    }
+}

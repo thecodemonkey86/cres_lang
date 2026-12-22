@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-6.2, R-8.4
+// Aussage: R-8.4/v
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Ziel davor hat b schon auf null gesetzt).
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    Box? b = new Box(2);
+    i32[] a = [0, 0, 0, 0];
+    if (b != null) {
+        (b, a[b.n]) = (null, 42); // FEHLER
+    }
+    return 0;
+}

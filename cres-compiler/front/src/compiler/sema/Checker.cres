@@ -172,6 +172,32 @@ public:
     }
 }
 
+// R-7.7: ein Ausgang des Konstruktors (return) mit den Feldern, die dort noch nicht gesetzt sind;
+// ein finally um das return herum kann sie noch setzen
+class CtorExit {
+public:
+    i32 line;
+    i32 col;
+    // Nummern aus ctorIds
+    i64[] open = [];
+
+    constructor(i32 line, i32 col) {
+        this.line = line;
+        this.col = col;
+    }
+
+    // Nach einem finally: Es bleiben die Felder, die auch danach nicht gesetzt sind.
+    void keep(Flow after) mut {
+        i64[] rest = [];
+        for (i64 id : open) {
+            if (!after.dead && after.unassigned.has(id)) {
+                rest.push(id);
+            }
+        }
+        open = rest;
+    }
+}
+
 // Form eines Arguments ohne Zusammenhang (für die Auflösung von Überladungen)
 // Die Enden eines Arguments aus ?:, ?? und Klammern, wenn alle Zahlliterale sind (R-7.17)
 class LeafList {
@@ -255,6 +281,7 @@ private:
     // (unassigned, bis das Feld auf jedem Weg gesetzt ist); leer außerhalb eines Konstruktors
     string[] ctorNames = [];
     i64[] ctorIds = [];
+    CtorExit[] ctorExits = [];
     // das Feld, das die laufende Zuweisung setzt: sein Zugriff im Ziel liest nicht
     string ctorTarget = "";
     // das nächste this ist der Empfänger eines Feldzugriffs
@@ -1513,12 +1540,13 @@ private:
                 err(line, col, "R-7.6", "The class has no base class");
             }
         }
-        discard block(body);
+        bool completes = block(body);
+        if (checkFields) {
+            checkFieldsSet(body, completes);
+        }
         ctorNames = [];
         ctorIds = [];
-        if (checkFields) {
-            checkFieldsSet(body);
-        }
+        ctorExits = [];
         discard frames.pop();
     }
 
@@ -1605,21 +1633,39 @@ private:
         return "";
     }
 
-    // R-7.7: jedes nicht nullbare Feld ohne Initialisierer wird im Konstruktor gesetzt
-    void checkFieldsSet(Node body) mut {
-        if (cls < 0) {
+    // R-7.7: ein return verlässt den Konstruktor; ob alle Felder gesetzt sind, meldet
+    // checkFieldsSet, denn ein finally darum herum läuft noch
+    void ctorReturn(i32 line, i32 col) mut {
+        if (ctorIds.length == 0 || quiet > 0 || isLambdaFrame() || flow.dead) {
             return;
         }
-        string[] needed = neededFields();
-        if (needed.length == 0) {
-            return;
+        CtorExit x = new CtorExit(line, col);
+        for (i64 id : ctorIds) {
+            if (flow.unassigned.has(id)) {
+                x.open.push(id);
+            }
         }
-        string[] set = assignedFields(body, 0);
-        for (string n : needed) {
-            if (!Program::hasString(set, n) && !Program::hasString(set, "*")) {
-                (i32 el, i32 ec) = blockEnd(body);
-                err(el, ec, "R-7.7", "Field " + n + " is not initialized on every path through the constructor");
-                return;
+        ctorExits.push(x);
+    }
+
+    // R-7.7: jedes nicht nullbare Feld ohne Initialisierer ist an jedem Ausgang des Konstruktors
+    // gesetzt; gemeldet wird je Ausgang das erste, das fehlt
+    void checkFieldsSet(Node body, bool completes) mut {
+        if (completes && !flow.dead) {
+            (i32 el, i32 ec) = blockEnd(body);
+            ctorReturn(el, ec);
+        }
+        for (i64 k = 0; k < ctorExits.length; k++) {
+            if (ctorExits[k].open.length > 0) {
+                i32 line = ctorExits[k].line;
+                i32 col = ctorExits[k].col;
+                string open = "";
+                for (i64 i = 0; i < ctorIds.length; i++) {
+                    if (ctorIds[i] == ctorExits[k].open[0]) {
+                        open = ctorNames[i];
+                    }
+                }
+                err(line, col, "R-7.7", "Field " + open + " is not initialized on every path through the constructor");
             }
         }
     }
@@ -3394,6 +3440,7 @@ private:
         if (s.text == "mut" && !(hasRet && rk == RetKind::Ref && rmut)) {
             err(s.line, s.col, "R-5.23", "return mut is only allowed in a method whose result is ref mut");
         }
+        ctorReturn(s.line, s.col);
         if (hasRet && rk == RetKind::Void) {
             if (hasV && s.text == "lam") {
                 // M50 (R-10.19): der Ausdrucksrumpf eines Lambdas mit zerlegenden Parametern
@@ -3532,6 +3579,7 @@ private:
 
     bool tryStmt(Node s) mut {
         Flow pre = flow.dup();
+        i64 exits = ctorExits.length;
         i64 t = top();
         frames[t].tries.push(pre.dup());
         bool completes = block(s.kids[0]);
@@ -3607,6 +3655,10 @@ private:
             frames[t].inFinally--;
             if (!fc) {
                 completes = false;
+            }
+            // R-7.7: Ein return im try oder catch läuft noch durch diesen Block.
+            for (i64 i = exits; i < ctorExits.length; i++) {
+                ctorExits[i].keep(flow);
             }
             if (normal.dead) {
                 flow = Flow::deadFlow();
@@ -4032,9 +4084,20 @@ private:
                 }
             }
             i64 vt = expr(value, want);
+            // R-8.4: Die rechte Seite ist ganz ausgewertet und verschoben, bevor die Teilausdrücke
+            // des ersten Ziels an der Reihe sind; (a[t.1], b) = t; liest t zu spät.
+            i64[] owners = [];
+            for (Node x : target.kids) {
+                owners.push(tupleTargetType(x));
+            }
+            i64 dest = types.list(TK::Tuple, owners);
+            string[] none = [];
+            consume(value, vt, dest, "R-4.36", none);
+            bool useVt = types.kind(vt) == TK::Tuple && types.nargs(vt) == target.kids.length;
             i64[] tys = [];
             string[] seenTargets = [];
-            for (Node x : target.kids) {
+            for (i64 ti = 0; ti < target.kids.length; ti++) {
+                ref Node x = target.kids[ti];
                 ctorTarget = ctorFieldOf(x);
                 tys.push(lvalue(x));
                 ctorTarget = "";
@@ -4059,28 +4122,25 @@ private:
                         seenTargets.push(pn);
                     }
                 }
-            }
-            i64 expected = types.list(TK::Tuple, tys);
-            discard requireAt(vt, expected, value.line, value.col);
-            string[] none = [];
-            consume(value, vt, expected, "R-4.36", none);
-            bool useVt = types.kind(vt) == TK::Tuple && types.nargs(vt) == target.kids.length;
-            for (i64 i = 0; i < target.kids.length; i++) {
-                i64 id = localIdOf(target.kids[i]);
+                // R-8.4: Dieses Ziel ist geschrieben, bevor das nächste ausgewertet wird. Ohne die
+                // Zuweisung hier gälte für (s, a[s.length]) = (null, 1); noch die alte Verengung.
+                i64 id = localIdOf(x);
                 if (id >= 0) {
                     if (useVt) {
-                        var vtArg = types.arg(vt, i);
+                        var vtArg = types.arg(vt, ti);
                         assigned(id, vtArg);
                     } else {
                         var errTy = types.error();
                         assigned(id, errTy);
                     }
                 }
-                string sf = ctorFieldOf(target.kids[i]);
+                string sf = ctorFieldOf(x);
                 if (sf != "") {
                     discard flow.removeUnassigned(ctorId(sf));
                 }
             }
+            i64 expected = types.list(TK::Tuple, tys);
+            discard requireAt(vt, expected, value.line, value.col);
             return;
         }
         if (op != "=") {
@@ -8871,83 +8931,12 @@ private:
         return false;
     }
 
-    // Felder, die die Anweisungen ab Kind from auf jedem Weg setzen (für R-7.7); "*" steht
-    // für „endet nicht normal“ (dann gelten alle als gesetzt).
-    static string[] assignedFields(Node list, i64 from) {
-        string[] set = [];
-        for (i64 i = from; i < list.kids.length; i++) {
-            if (assignedStep(list.kids[i], mut set)) {
-                return set;
-            }
-        }
-        return set;
-    }
-
     // "one part", "2 parts" (Meldungen zu mehrteiligen Elementen, M45)
     static string countOf(i64 n, string what) {
         if (n == 1) {
             return "one " + what;
         }
         return n.toString() + " " + what + "s";
-    }
-
-    static void addField(mut string[] set, string n) {
-        if (!Program::hasString(set, n)) {
-            set.push(n);
-        }
-    }
-
-    // eine Anweisung; true, wenn danach nichts mehr zählt
-    static bool assignedStep(Node s, mut string[] set) {
-        if (s.kind == "exprstmt" && s.kids[0].kind == "assign") {
-            ref Node target = s.kids[0].kids[0];
-            if (target.kind == "member" && target.kids[0].kind == "this") {
-                addField(mut set, target.kids[1].text);
-            } else if (target.kind == "name") {
-                addField(mut set, target.text);
-            }
-            return false;
-        }
-        if (s.kind == "block") {
-            for (string x : assignedFields(s, 0)) {
-                addField(mut set, x);
-            }
-            return false;
-        }
-        if (s.kind == "if" && s.kids.length > 2) {
-            string[] a = [];
-            discard assignedStep(s.kids[1], mut a);
-            string[] b = [];
-            discard assignedStep(s.kids[2], mut b);
-            if (Program::hasString(a, "*")) {
-                for (string x : b) {
-                    addField(mut set, x);
-                }
-            } else if (Program::hasString(b, "*")) {
-                for (string x : a) {
-                    addField(mut set, x);
-                }
-            } else {
-                for (string x : a) {
-                    if (Program::hasString(b, x)) {
-                        addField(mut set, x);
-                    }
-                }
-            }
-            return false;
-        }
-        if (s.kind == "return" || s.kind == "throw") {
-            addField(mut set, "*");
-            return true;
-        }
-        if (s.kind == "exprstmt" && s.kids[0].kind == "eval") {
-            ref Node e = s.kids[0].kids[0];
-            if (e.kind == "call" && e.kids[0].kind == "name" && e.kids[0].text == "fail") {
-                addField(mut set, "*");
-                return true;
-            }
-        }
-        return false;
     }
 }
 

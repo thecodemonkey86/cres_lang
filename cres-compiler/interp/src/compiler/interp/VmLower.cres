@@ -774,7 +774,10 @@ private:
         if (c.live.kind(t) == TK::Prim || c.live.kind(t) == TK::Param || c.live.kind(t) == TK::Tuple) {
             return true;
         }
-        if (c.live.kind(t) == TK::Nullable) {
+        // shared ändert bei einem Grundwert nichts (R-4.52): for ((mut shared i64 k) : mut v)
+        // schreibt k zurück, ebenso mit shared T und T = i64
+        TK k = c.live.kind(t);
+        if (k == TK::Nullable || k == TK::Shared || k == TK::Weak) {
             return placeTy(c.live.arg(t, 0));
         }
         return false;

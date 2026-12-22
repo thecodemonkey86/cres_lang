@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.11
+// Erwartet: Ausgabe "NaN NaN NaN NaN NaN NaN\n0 -0 0 -0\nNaN NaN NaN NaN NaN NaN\n0 -0 0 -0\n1 2 1 2\nNaN NaN\n-3 7 -3 7 255 256"; Exit-Code 0
+// min und max sind NaN, sobald ein Wert NaN ist, in beiden Reihenfolgen; bei gleichen Werten, auch
+// 0.0 und -0.0, liefern beide den Empfänger.
+i32 main(string[] args) {
+    f64 z = 0.0;
+    f64 y = -0.0;
+    f64 q = z / z;
+    f64 n = 1.0;
+    print(q.min(n).toString() + " " + n.min(q).toString() + " " + q.max(n).toString() + " " + n.max(q).toString() + " " + q.min(q).toString() + " " + q.max(q).toString());
+    print(z.min(y).toString() + " " + y.min(z).toString() + " " + z.max(y).toString() + " " + y.max(z).toString());
+    f32 z2 = 0.0;
+    f32 y2 = -0.0;
+    f32 q2 = z2 / z2;
+    f32 n2 = 1.0;
+    print(q2.min(n2).toString() + " " + n2.min(q2).toString() + " " + q2.max(n2).toString() + " " + n2.max(q2).toString() + " " + q2.min(q2).toString() + " " + q2.max(q2).toString());
+    print(z2.min(y2).toString() + " " + y2.min(z2).toString() + " " + z2.max(y2).toString() + " " + y2.max(z2).toString());
+    f64 m = 2.0;
+    print(n.min(m).toString() + " " + n.max(m).toString() + " " + m.min(n).toString() + " " + m.max(n).toString());
+    print(n.min(q2).toString() + " " + n.max(q2).toString());
+    i32 a = -3;
+    i32 b = 7;
+    ui16 c = 256;
+    ui8 d = 255;
+    print(a.min(b).toString() + " " + a.max(b).toString() + " " + b.min(a).toString() + " " + b.max(a).toString() + " " + c.min(d).toString() + " " + c.max(d).toString());
+    return 0;
+}

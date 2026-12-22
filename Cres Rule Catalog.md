@@ -210,6 +210,15 @@ R-5.24/d to /p stand in Chapter 5, section "Write permission of a result" (15 an
 | R-7.4/b | In a method without `mut`, `this` is a reading borrow. | rejected |
 | R-7.4/c | In a `mut` method, in the constructor, in the destructor and in `copy`, `this` is a mutable borrow. | runtime |
 
+### R-7.7 Complete initialization
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-7.7/a | At each exit of the constructor, at its end and at each `return`, each non-nullable field without an initializer is set; a local variable with the same name does not set the field. | rejected |
+| R-7.7/b | A path that ends with `throw` or `fail` need not set anything. | runtime |
+| R-7.7/c | A `finally` block around a `return` still runs before the end: what it sets counts as set at this `return`. | rejected, runtime |
+| R-7.7/d | A field is also set by a tuple target, each branch of `switch`, `try` with each `catch`, and an assignment before `break` in `while (true)`. | runtime |
+
 ### R-8.2 Left to right
 
 | Statement | Content | Obligations |
@@ -241,6 +250,7 @@ R-5.24/d to /p stand in Chapter 5, section "Write permission of a result" (15 an
 | R-8.4/s | The target of an assignment does not lock its object while the right-hand side runs; only when it is written must the object be free. | runtime |
 | R-8.4/t | If the target starts at a result `ref mut T` or at a choice, the object there is locked for reading until then. | runtime |
 | R-8.4/u | The objects on the path of the target stay alive until the end of the statement, also when the right side replaces a reference on the path (F-12). | runtime |
+| R-8.4/v | Whether a variable in the subexpressions of a tuple target is assigned, available and narrowed depends on the state after `e` and after the assignments to the targets before it: `(s, a[s.length]) = (null, 1);` is an error even when `s` is narrowed. | rejected, runtime |
 
 Decisions: §21 (R-8.4 made precise on 8 and 14.12.2026) and §24e (16.12.2026). R-8.4/s to /u stand in Chapter 5, section "Targets of assignments".
 
