@@ -1,0 +1,47 @@
+// Konformitätstest Kapitel 4 – muss übersetzt werden.
+// Regel: R-4.41, R-4.53
+// Aussage: R-4.41/b
+// F-23: weak vor einem Typ, der einen Typ-Parameter nennt, ist kein Fehler; das Typargument
+// entscheidet. weak vor einem Tupel mit einem nicht kopierbaren Teil, vor einem Funktionstyp und
+// vor einem Enum mit Daten ist erlaubt.
+class Box {
+public:
+    i64 n = 0;
+}
+
+enum Shape {
+    Dot,
+    Circle(i64 r)
+}
+
+class Watch<T> {
+public:
+    weak T w;
+    weak (T, i64) pair;
+
+    constructor(shared T x, shared (T, i64) p) {
+        w = x;
+        pair = p;
+    }
+}
+
+class Uses {
+public:
+    weak (Box, i64) t;
+    weak Func<i64, i64> f;
+    weak Shape s;
+    weak (i64, Box?) n;
+
+    constructor(shared (Box, i64) t, shared Func<i64, i64> f, shared Shape s, shared (i64, Box?) n) {
+        this.t = t;
+        this.f = f;
+        this.s = s;
+        this.n = n;
+    }
+}
+
+i32 main(string[] args) {
+    Watch<i64> a = new Watch<i64>(1, (1, 2));
+    Watch<Box> b = new Watch<Box>(new Box(), (new Box(), 2));
+    return 0;
+}

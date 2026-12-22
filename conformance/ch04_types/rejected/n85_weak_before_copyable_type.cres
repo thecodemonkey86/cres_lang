@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.41
+// Aussage: R-4.41/a
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (weak vor einem kopierbaren Typ, F-23).
+i32 main(string[] args) {
+    shared i64 a = 5;
+    weak i64 w = a; // FEHLER
+    return 0;
+}

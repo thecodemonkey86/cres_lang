@@ -1,0 +1,112 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.52, R-5.26
+// Aussage: R-4.52/a, R-4.52/b
+// Erwartet: Ausgabe "copy 7 2 false\nboth 1 60 50\nparam 8 7 9 9\nmut 107 2\nfield 1 3 107\nelement 40 9 9\nunpack 1 2 1\niter 140 3\ngeneric 1 9 false\nnull true\nnullable 9 77\nstring y x true\npart 1 6 true false\nend\n~Box 6"; Exit-Code 0
+// F-22: Vor einem kopierbaren Typ ändert shared nichts. Ein Paar aus Grundwerten bleibt unter
+// shared eine Kopie: Zuweisung in beide Richtungen, Parameter (own, shared, geliehen), Feld,
+// Element, Zerlegung, allgemeiner Code und same; ein (i64, i64)[] gilt als
+// Slice<shared (i64, i64)>. Auch ein nullbares Paar und ein Paar mit einem geteilten Objekt sind
+// kopierbar: Kopiert wird das Paar, geteilt das Objekt.
+using cres.iter.Iter;
+
+class Box {
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+
+    destructor() {
+        print("~Box " + n.toString());
+    }
+}
+
+class Holder {
+public:
+    shared (i64, i64) p;
+
+    constructor(shared (i64, i64) p) {
+        this.p = p;
+    }
+}
+
+class G {
+public:
+    static i64 own1(own (i64, i64) p) {
+        return p.0 + p.1;
+    }
+
+    static i64 shared1(shared (i64, i64) p) {
+        return p.0 * p.1;
+    }
+
+    static i64 lent(shared (i64, i64) p, (i64, i64) q) {
+        return p.1 + q.1;
+    }
+
+    static void bump(mut (i64, i64) p) {
+        p.1 += 100;
+    }
+
+    static shared T keep<T>(shared T x) {
+        return x;
+    }
+
+    static bool alike<T>(shared T a, shared T b) {
+        return same(a, b);
+    }
+}
+
+i32 main(string[] args) {
+    shared (i64, i64) t = (1, 2);
+    shared (i64, i64) u = t;
+    t.1 = 7;
+    print("copy " + t.1.toString() + " " + u.1.toString() + " " + same(t, u).toString());
+    (i64, i64) plain = u;
+    plain.0 = 50;
+    shared (i64, i64) back = plain;
+    plain.0 = 60;
+    print("both " + u.0.toString() + " " + plain.0.toString() + " " + back.0.toString());
+    print("param " + G::own1(t).toString() + " " + G::shared1(t).toString() + " " + G::lent(t, u).toString() + " " + G::lent(plain, t).toString());
+    G::bump(mut t);
+    print("mut " + t.1.toString() + " " + u.1.toString());
+    Holder h = new Holder(t);
+    t.0 = 9;
+    h.p.1 = 3;
+    print("field " + h.p.0.toString() + " " + h.p.1.toString() + " " + t.1.toString());
+    shared (i64, i64)[] v = [];
+    v.push(t);
+    v.push(t);
+    v[0].0 = 40;
+    print("element " + v[0].0.toString() + " " + v[1].0.toString() + " " + t.0.toString());
+    (i64 a, i64 b) = u;
+    print("unpack " + a.toString() + " " + b.toString() + " " + u.0.toString());
+    (i64, i64)[] pairs = [(1, 10), (2, 20), (3, 30)];
+    i64 total = 0;
+    for (i64 x : Iter::map(pairs, (shared (i64, i64) x) => x.0 * x.1)) {
+        total += x;
+    }
+    print("iter " + total.toString() + " " + pairs.length.toString());
+    shared (i64, i64) k = G::keep(t);
+    k.0 = 1;
+    print("generic " + k.0.toString() + " " + t.0.toString() + " " + G::alike(t, t).toString());
+    shared (i64, i64)? opt = null;
+    print("null " + (opt == null).toString());
+    opt = t;
+    t.0 = 77;
+    if (opt != null) {
+        print("nullable " + opt.0.toString() + " " + t.0.toString());
+    }
+    shared (i64?, string) ns = (null, "x");
+    shared (i64?, string) ns2 = ns;
+    ns.1 = "y";
+    print("string " + ns.1 + " " + ns2.1 + " " + (ns2.0 == null).toString());
+    shared (shared Box, i64) sb = (new Box(5), 1);
+    shared (shared Box, i64) sb2 = sb;
+    sb.1 = 2;
+    sb.0.n = 6;
+    print("part " + sb2.1.toString() + " " + sb2.0.n.toString() + " " + same(sb.0, sb2.0).toString() + " " + same(sb, sb2).toString());
+    print("end");
+    return 0;
+}

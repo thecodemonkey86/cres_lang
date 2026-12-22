@@ -376,6 +376,42 @@ public:
         }
         return v;
     }
+
+    // M63 (R-4.53): Ist v ein Verweis auf eine Zelle (geteiltes Tupel, geteilter Funktionswert,
+    // geteiltes Enum mit Daten)?
+    static bool isCell(shared Val v) {
+        if (v.k != Tag::OBJ) {
+            return false;
+        }
+        shared Obj? o = v.o;
+        return o != null && o.cls == Obj::CELL;
+    }
+
+    // M63: der eigene Wert im Platz der Zelle v (ohne Sicht); v selbst, wenn v keine Zelle ist.
+    // Eine freigegebene Zelle hat keinen Wert mehr (MOVED)
+    static shared Val open(shared Val v) {
+        if (v.k != Tag::OBJ) {
+            return v;
+        }
+        shared Obj? o = v.o;
+        if (o == null || o.cls != Obj::CELL) {
+            return v;
+        }
+        if (o.slots.length == 0) {
+            return simple(Tag::MOVED);
+        }
+        return o.slots[0];
+    }
+
+    // M63: Ort (Tag PLACE) des Platzes der Zelle o
+    static shared Val cellPlace(shared Obj o) {
+        Val p = new Val(Tag::PLACE);
+        p.o = o;
+        p.y = 0;
+        p.x = o.gen;
+        shared Val r = p;
+        return r;
+    }
 }
 
 // Elemente eines Tupels oder Daten einer Enum-Variante
@@ -416,7 +452,14 @@ public:
 // Objekt oder Vektor
 export class Obj {
 public:
-    // Klasse; -1 bei einem Vektor
+    // M63 (R-4.53): Kennung einer Zelle in cls. Eine Zelle ist ein gezähltes Objekt mit einem
+    // Platz (slots[0]) für den eigenen Wert unter shared X: ein Tupel, einen Funktionswert oder
+    // ein Enum mit Daten. Sie hat Zähler, Sperre und alive wie jedes Objekt, ist aber weder ein
+    // Vektor noch ein Objekt einer Klasse des Programms. (-2 und -3 sind Anfangswerte gelernter
+    // Klassen an Aufrufstellen.)
+    static const i64 CELL = -5;
+
+    // Klasse; -1 bei einem Vektor, CELL bei einer Zelle
     i64 cls;
     // Felder (geerbte zuerst) bzw. Elemente
     shared Val[] slots = [];

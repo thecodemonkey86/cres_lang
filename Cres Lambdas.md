@@ -59,7 +59,7 @@ Later assignments to the original variable do not affect the captured value.
 
 **R-10.14 (Matching a function type).** A lambda matches `Func<P₁, …, Pₙ, R>` if it has `n` parameters with exactly the types and markers `Pᵢ`, and its return value can be converted to `R`. For `R = void`, it must return no value.
 
-**R-10.15 (Function values).** Only `own` lambdas create owned objects of type `Func<…>`. Assignment to an owner or passing the object to an `own` parameter moves it. The object can be shared (`shared Func<i32, i32> f = …;`). `copy(f)` is an error.
+**R-10.15 (Function values).** Only `own` lambdas create owned objects of type `Func<…>`. Assignment to an owner or passing the object to an `own` parameter moves it. The object can be shared (`shared Func<i32, i32> f = …;`) and is then a shared value (Chapter 4, R-4.53): all holders call the same function, `same` compares identity, `weak Func<…>` refers to it, and the captured values are released once, after the last holder. An `own` lambda as the argument for a parameter `shared Func<…>` becomes a shared value as well. A function value cannot be copied (`copy(f)` is an error).
 
 **R-10.16 (Parameters of type Func).** A parameter `Func<…> f` takes an ordinary lambda, an `own` lambda, or an existing function value as a read-only borrow. The method may call `f` any number of times or pass it as an argument. It cannot store or return it. An `own Func<…> f` parameter takes ownership and accepts only `own` lambdas and function values. The same holds for parameters of an `extern` method: a `Func` parameter borrows the function value for the duration of the C call, an `own Func` parameter moves it to C until C releases it (R-15.25, R-15.26).
 
@@ -114,5 +114,5 @@ The test programs are in `conformance/ch10_lambdas/`; they are tested with `cres
 | R-10.7 Normal Lambda | `a02_capture.cres` | `n04_store_non_own_lambda.cres`, `n05_loan_conflict.cres` |
 | R-10.8 – R-10.11 `own` Lambda | `a02_capture.cres` | `n06_borrow_by_value.cres`, `n07_this_in_own_lambda.cres`, `n08_mutate_captured_value.cres`, `n09_moved_after_capture.cres` |
 | R-10.13 R-10.14 Func | `a03_function_types.cres` | `n10_mut_on_return_type.cres`, `n11_mut_in_other_type.cres`, `n12_parameter_mismatch.cres` |
-| R-10.15 – R-10.17 Functional values | `a03_function_types.cres`, runtime `l06_direct_call_arguments.cres` | `n13_copy_func.cres`, `n14_store_parameter.cres`, `n15_unused_result.cres` |
+| R-10.15 – R-10.17 Functional values | `a03_function_types.cres`, runtime `l06_direct_call_arguments.cres`, `l08_shared_function_value.cres`, `l09_function_types_run.cres` | `n13_copy_func.cres`, `n14_store_parameter.cres`, `n15_unused_result.cres`, `n30_copy_shared_func.cres` |
 | R-10.1, R-10.19 Destructuring parameter | `l05_destructuring_parameter.cres` | `n21_destructuring_parameter_mut.cres`, `n22_destructuring_parameter_count.cres`, `n23_destructuring_parameter_widened.cres` |

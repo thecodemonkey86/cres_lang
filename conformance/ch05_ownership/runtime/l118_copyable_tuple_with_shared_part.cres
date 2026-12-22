@@ -1,0 +1,147 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.26, R-10.8, V-9
+// Erwartet: Ausgabe "variable 5 2 9 true\n~Box 5\nparameter 5 5 2\n~Box 2\nnullable xxx 3\n~Box 3\ngeneric 4 8 2 2\n~Box 4\nfield 2 102 2 50 true\n~Box 5\nelement 7 2 2 6\n~Box 6\nlambda 9 37 30\n~Box 7\noutlives 8\nnested 1 4 6 s\n~Box 9\nend\n~Box 8"; Exit-Code 0
+// Ein Tupel mit einem geteilten oder schwachen Teil ist kopierbar: Als Variable, own-Parameter,
+// Feld, Element und in einem own-Lambda entsteht eine Kopie, die Quelle bleibt benutzbar, und
+// jeder geteilte Teil wird genau einmal freigegeben, nach dem letzten Halter (M63, Teil 1).
+class Box {
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+
+    destructor() {
+        print("~Box " + n.toString());
+    }
+}
+
+class Keep<T : Copyable> {
+public:
+    T a;
+    T b;
+
+    constructor(T v) {
+        a = v;
+        b = v;
+    }
+}
+
+class Pair {
+public:
+    (shared Box, i64) p;
+    (shared Box, i64) q;
+
+    constructor((shared Box, i64) v) {
+        p = v;
+        q = v;
+        q.1 = q.1 + 100;
+    }
+}
+
+class U {
+public:
+    static i64 keep(own (shared Box, i64) x) {
+        x.1 = x.1 + 1;
+        return x.0.n + x.1;
+    }
+
+    static void variable() {
+        shared Box b = new Box(1);
+        (shared Box, i64) t = (b, 2);
+        (shared Box, i64) u = t;
+        u.1 = 9;
+        u.0.n = 5;
+        print("variable " + t.0.n.toString() + " " + t.1.toString() + " " + u.1.toString() + " " + same(t.0, u.0).toString());
+    }
+
+    static void parameter() {
+        shared Box b = new Box(2);
+        (shared Box, i64) t = (b, 2);
+        print("parameter " + U::keep(t).toString() + " " + U::keep(t).toString() + " " + t.1.toString());
+    }
+
+    static void nullableWeak() {
+        shared Box b = new Box(3);
+        (weak Box, string)? t = (b, "x");
+        (weak Box, string)? u = t;
+        (weak Box, string)? v = t;
+        string s = "nullable";
+        if (t != null && u != null && v != null) {
+            shared Box? l = u.0.lock();
+            s = s + " " + t.1 + u.1 + v.1 + " " + (l != null ? l.n.toString() : "gone");
+        }
+        print(s);
+    }
+
+    static void generic() {
+        shared Box b = new Box(4);
+        (shared Box, i64) t = (b, 2);
+        Keep<(shared Box, i64)> k = new Keep<(shared Box, i64)>(t);
+        k.a.1 = 8;
+        print("generic " + k.a.0.n.toString() + " " + k.a.1.toString() + " " + k.b.1.toString() + " " + t.1.toString());
+    }
+
+    static void field() {
+        shared Box b = new Box(5);
+        (shared Box, i64) t = (b, 2);
+        Pair k = new Pair(t);
+        (shared Box, i64) again = k.p;
+        again.1 = 50;
+        print("field " + k.p.1.toString() + " " + k.q.1.toString() + " " + t.1.toString() + " " + again.1.toString() + " " + same(k.q.0, again.0).toString());
+    }
+
+    static void element() {
+        shared Box b = new Box(6);
+        (shared Box, i64) t = (b, 2);
+        (shared Box, i64)[] v = [];
+        v.push(t);
+        v.push(t);
+        v[0].1 = 7;
+        v[1] = t;
+        print("element " + v[0].1.toString() + " " + v[1].1.toString() + " " + t.1.toString() + " " + v[1].0.n.toString());
+    }
+
+    static void lambda() {
+        shared Box b = new Box(7);
+        (shared Box, i64) t = (b, 2);
+        Func<i64> f = own () => t.0.n + t.1;
+        t.1 = 30;
+        Func<i64> g = own () => t.0.n + t.1;
+        print("lambda " + f().toString() + " " + g().toString() + " " + t.1.toString());
+    }
+
+    // Die Kopie hält den geteilten Teil über das Ende der Quelle hinaus.
+    static (shared Box, i64) outlives() {
+        shared Box b = new Box(8);
+        (shared Box, i64) t = (b, 2);
+        (shared Box, i64) u = t;
+        return u;
+    }
+
+    static void nested() {
+        shared Box b = new Box(9);
+        ((shared Box, i64), string) t = ((b, 1), "s");
+        ((shared Box, i64), string) u = t;
+        u.0.1 = 4;
+        (shared Box, i64) inner = t.0;
+        inner.1 = 6;
+        print("nested " + t.0.1.toString() + " " + u.0.1.toString() + " " + inner.1.toString() + " " + u.1);
+    }
+}
+
+i32 main(string[] args) {
+    U::variable();
+    U::parameter();
+    U::nullableWeak();
+    U::generic();
+    U::field();
+    U::element();
+    U::lambda();
+    (shared Box, i64) r = U::outlives();
+    print("outlives " + r.0.n.toString());
+    U::nested();
+    print("end");
+    return 0;
+}

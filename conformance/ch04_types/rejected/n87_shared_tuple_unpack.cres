@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-5.3
+// Aussage: R-4.53/j
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein geteiltes Tupel gehört allen
+// Haltern; seine nicht kopierbaren Teile lassen sich nicht herausnehmen, V-9).
+class Box {
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+}
+
+i32 main(string[] args) {
+    shared (Box, i64) t = (new Box(1), 2);
+    (Box b, i64 n) = t; // FEHLER
+    print(b.n.toString() + n.toString());
+    return 0;
+}

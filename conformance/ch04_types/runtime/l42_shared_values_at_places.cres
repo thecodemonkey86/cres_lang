@@ -1,0 +1,128 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.53, R-4.49, R-5.17, R-10.15
+// Aussage: R-4.53/b, R-4.53/g
+// Erwartet: Ausgabe "ops 4 2\nmutarg 14\nref 30\ninterp 14 30\nnested 60 50 7\nouter 99 1 true\nloop 100 9\niter 1 true\nmap 101 true\ncapture 201 100\nfield 4 100\nfield2 9 true\ngeneric 100 true"; Exit-Code 0
+// Geteilte Tupel, Funktionswerte und Enums an weiteren Stellen: Verbundzuweisung und ++ an einem
+// Element, mut-Argument und ref mut auf ein Element, Interpolation, geschachtelte Tupel, ein
+// geteiltes Tupel als Teil eines kopierbaren, Schleifenvariable, Iter, Map-Wert, Erfassung in
+// einem own-Lambda, Felder (shared und weak) und allgemeiner Code.
+using cres.collections.Map;
+using cres.iter.Iter;
+
+class Box {
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+
+    void inc() mut {
+        n++;
+    }
+}
+
+enum Shape {
+    Dot,
+    Circle(i64 r),
+    Named(Box b)
+}
+
+class Reg {
+public:
+    shared Shape shape;
+    weak (Box, i64) back;
+
+    constructor(shared Shape s, shared (Box, i64) t) {
+        shape = s;
+        back = t;
+    }
+
+    i64 size() {
+        switch (shape) {
+            case Circle(r):
+                return r;
+            case Named(b):
+                return b.n;
+            default:
+                return 0;
+        }
+    }
+
+    i64 backValue() {
+        shared (Box, i64)? t = back.lock();
+        return t == null ? -1 : t.1;
+    }
+}
+
+class G {
+public:
+    static void bumpInt(mut i64 x) {
+        x += 10;
+    }
+
+    static i64 first<T>((T, i64) p) {
+        return p.1;
+    }
+
+    static shared T keep<T>(shared T x) {
+        return x;
+    }
+}
+
+i32 main(string[] args) {
+    shared (Box, i64) t = (new Box(1), 2);
+    shared (Box, i64) u = t;
+    t.1 += 1;
+    t.1++;
+    u.0.inc();
+    print("ops " + u.1.toString() + " " + t.0.n.toString());
+    G::bumpInt(mut t.1);
+    print("mutarg " + u.1.toString());
+    {
+        ref mut Box b = mut t.0;
+        b.n = 30;
+    }
+    {
+        ref Box rb = u.0;
+        print("ref " + rb.n.toString());
+    }
+    print($"interp {t.1} {u.0.n}");
+    shared ((Box, i64), i64) nest = ((new Box(5), 6), 7);
+    shared ((Box, i64), i64) nest2 = nest;
+    nest.0.1 = 60;
+    nest2.0.0.n = 50;
+    print("nested " + nest2.0.1.toString() + " " + nest.0.0.n.toString() + " " + nest.1.toString());
+    (shared (Box, i64), i64) outer = (t, 1);
+    (shared (Box, i64), i64) outer2 = outer;
+    outer2.0.1 = 99;
+    outer2.1 = 5;
+    print("outer " + t.1.toString() + " " + outer.1.toString() + " " + same(outer.0, t).toString());
+    shared (Box, i64)[] v = [];
+    v.push(t);
+    v.push((new Box(7), 8));
+    for (shared (Box, i64) x : v) {
+        x.1 += 1;
+    }
+    print("loop " + t.1.toString() + " " + v[1].1.toString());
+    shared (Box, i64)[] big = Iter::filter(v, (shared (Box, i64) x) => x.1 > 50);
+    print("iter " + big.length.toString() + " " + same(big[0], t).toString());
+    Map<string, shared Func<i64, i64>> fs = new Map<string, shared Func<i64, i64>>();
+    i64 offs = 100;
+    shared Func<i64, i64> add = own (i64 x) => x + offs;
+    fs.put("add", add);
+    fs.put("twice", own (i64 x) => x * 2);
+    shared Func<i64, i64>? got = fs.get("add");
+    if (got != null) {
+        print("map " + got(1).toString() + " " + same(got, add).toString());
+    }
+    Func<i64> viaCell = own () => t.1 + add(1);
+    print("capture " + viaCell().toString() + " " + t.1.toString());
+    Reg reg = new Reg(Shape::Named(new Box(4)), t);
+    print("field " + reg.size().toString() + " " + reg.backValue().toString());
+    shared Shape c = Shape::Circle(9);
+    reg.shape = c;
+    print("field2 " + reg.size().toString() + " " + same(reg.shape, c).toString());
+    print("generic " + G::first(t).toString() + " " + same(G::keep(t), u).toString());
+    return 0;
+}

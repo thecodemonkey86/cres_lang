@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.53, R-5.17, V-1
+// Aussage: R-4.53/e
+// Erwartet: Ausgabe "7 7"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for writing"
+// ref mut auf ein Element eines geteilten Tupels sperrt das Tupel schreibend: Geschrieben wird am
+// selben Tupel für alle Halter (auch über ein Feld, das das Tupel hält), und ein Lesen über einen
+// anderen Halter während der Leihe ist ein BorrowError.
+class Holder {
+public:
+    shared (i64[], i64) q;
+
+    constructor(shared (i64[], i64) q) {
+        this.q = q;
+    }
+}
+
+i32 main(string[] args) {
+    shared (i64[], i64) t = ([1, 2, 3], 2);
+    shared (i64[], i64) u = t;
+    Holder h = new Holder(t);
+    {
+        ref mut i64 m = mut h.q.1;
+        m = 7;
+    }
+    print(t.1.toString() + " " + u.1.toString());
+    ref mut i64 k = mut t.1;
+    k = 8;
+    print(u.1.toString());
+    return 0;
+}

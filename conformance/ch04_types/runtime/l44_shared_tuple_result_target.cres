@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.53, R-8.19
+// Aussage: R-4.53/f
+// Erwartet: Ausgabe "9\n11\n20\n5\n30"; Exit-Code 0
+// Ein geteiltes Tupel als Ergebnis eines Aufrufs oder als Element eines Vektors ist Träger eines
+// Orts: Über sein Element wird für alle Halter geschrieben (ein eigenes Tupel als Zwischenwert
+// ist kein Ziel, R-8.19).
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+enum Shape {
+    Dot,
+    Circle(i64 r)
+}
+
+class H {
+public:
+    shared (Box, i64) q;
+    shared (Box, i64)[] v = [];
+    constructor(shared (Box, i64) q) { this.q = q; v.push(q); }
+    shared (Box, i64) get() { return q; }
+    shared (Box, i64)? opt() { return q; }
+}
+
+i32 main(string[] args) {
+    H h = new H((new Box(1), 2));
+    h.get().1 = 9;
+    print(h.q.1.toString());
+    h.get().1 += 1;
+    h.get().1++;
+    print(h.q.1.toString());
+    h.v[0].1 = 20;
+    print(h.q.1.toString());
+    (h.get()).0.n = 5;
+    print(h.q.0.n.toString());
+    shared (Box, i64)? o = h.opt();
+    if (o != null) {
+        o.1 = 30;
+    }
+    print(h.q.1.toString());
+    return 0;
+}

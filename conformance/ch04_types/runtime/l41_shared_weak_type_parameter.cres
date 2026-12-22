@@ -1,0 +1,80 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.53, R-4.52, R-4.41, R-5.26
+// Aussage: R-4.41/c, R-4.53/m
+// Erwartet: Ausgabe "prim false true\nstring false true\nenum false true\nclass true true\nvector true true\narray true true\ntuple true true\npair false true\nfunc true true\ndata true true\ndot true true\nnull true true\nnullprim false true\nsharedpart false true\nclass true true\ntuple true true\npair false true\nnull true true\ndata true true\nprim false true"; Exit-Code 0
+// shared T und weak T in allgemeinem Code für jede Art von T: Ein Wert, der sonst verschoben
+// würde, bekommt eine Identität (same ist true, weak verweist auf ihn); vor einem kopierbaren
+// Typargument ändert shared nichts (F-22), und weak T hält dort eine Kopie, die lock() immer
+// liefert (F-23). Dem Wert sieht man es nicht an: (null, 2) ist als (Box?, i64) nicht kopierbar.
+class Box {
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+}
+
+enum Color { Red, Green }
+
+enum Shape {
+    Dot,
+    Circle(i64 r)
+}
+
+class G {
+public:
+    static string probe<T>(own T v) {
+        shared T s = v;
+        shared T u = s;
+        weak T w = s;
+        return same(s, u).toString() + " " + (w.lock() != null).toString();
+    }
+}
+
+class Pair<T> {
+public:
+    shared T a;
+    shared T b;
+    weak T w;
+
+    constructor(own T v) {
+        shared T s = v;
+        a = s;
+        b = s;
+        w = s;
+    }
+
+    string probe() {
+        return same(a, b).toString() + " " + (w.lock() != null).toString();
+    }
+}
+
+i32 main(string[] args) {
+    print("prim " + G::probe(5));
+    print("string " + G::probe("x"));
+    print("enum " + G::probe(Color::Red));
+    print("class " + G::probe(new Box(1)));
+    print("vector " + G::probe([1, 2]));
+    i64[3] arr = [1, 2, 3];
+    print("array " + G::probe(arr));
+    print("tuple " + G::probe((new Box(2), 3)));
+    print("pair " + G::probe((1, 2)));
+    Func<i64, i64> f = own (i64 x) => x + 1;
+    print("func " + G::probe(f));
+    print("data " + G::probe(Shape::Circle(2)));
+    print("dot " + G::probe(Shape::Dot));
+    (Box?, i64) nb = (null, 2);
+    print("null " + G::probe(nb));
+    (i64?, i64) np = (null, 2);
+    print("nullprim " + G::probe(np));
+    shared Box sb = new Box(4);
+    print("sharedpart " + G::probe((sb, 1)));
+    print("class " + new Pair<Box>(new Box(1)).probe());
+    print("tuple " + new Pair<(Box, i64)>((new Box(2), 3)).probe());
+    print("pair " + new Pair<(i64, i64)>((1, 2)).probe());
+    print("null " + new Pair<(Box?, i64)>((null, 2)).probe());
+    print("data " + new Pair<Shape>(Shape::Dot).probe());
+    print("prim " + new Pair<i64>(5).probe());
+    return 0;
+}

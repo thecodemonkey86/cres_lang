@@ -22,6 +22,8 @@ Usage (from the repository root or from cres-compiler/):
   python -X utf8 cres-compiler/combos.py --pairwise         all pairs of all dimensions (IPOG-like)
                                                             plus all triples root x op x access
   python -X utf8 cres-compiler/combos.py --emit DIR         representatives as conformance tests
+  python -X utf8 cres-compiler/combos.py --shared           M63: shared values (kind x position x form,
+                                                            R-4.52, R-4.53, R-4.41) in every runtime
   options: --cresc EXE --crescc EXE --std DIR (other builds, e.g. an old state for a cross-check)
            --impls cresc,crescc,cresi,native,release,nocompact,nospec   --jobs N   --keep DIR
            --only REGEX (filter by case id "root/access/op/elem/effect")   --report FILE
@@ -1043,6 +1045,232 @@ def cover_tests(cases, verdicts, tools, work, dry=False):
     return written, left
 
 
+# ---------------------------------------------------------------------------------------------
+# M63: the axis "geteilter Wert" (shared values, R-4.52, R-4.53, R-4.41). Every kind of T at
+# every position, once with the type written out (`shared X`) and once in generic code
+# (`shared T` with T = X). A case makes an owned value shared in a static method of the holder
+# class, takes a second holder `b` through the position and prints `same(a, b)` and a probe of
+# `b` after a change through `a`; the weak cases print whether `lock()` yields a value while a
+# holder lives and after the last holder is gone. The expected line follows from one bit per
+# kind: whether `shared X` has identity (R-4.53) or is a copy (R-4.52, F-22; `weak T` then holds
+# a copy, F-23). `python combos.py --shared` compares every runtime with these lines.
+#
+# kind: (type X, expression for an owned value, identity under shared, change through a,
+#        probe of b, result of the probe, whether `shared X` can be written out)
+SV_KINDS = {
+    "prim":       ("i64", "5", False, "{a} = 7;", "{b}.toString()", "5", True),
+    "string":     ("string", '"s"', False, '{a} = "t";', "{b}", "s", True),
+    "enum":       ("Color", "Color::Red", False, "{a} = Color::Green;", "({b} == Color::Red).toString()", "true", True),
+    "class":      ("Box", "new Box(5)", True, "{a}.n = 7;", "{b}.n.toString()", "7", True),
+    "vector":     ("i64[]", "[5]", True, "", "{b}[0].toString()", "5", False),
+    "array":      ("i64[2]", "[5, 6]", True, "", "{b}[0].toString()", "5", False),
+    "tuple":      ("(Box, i64)", "(new Box(5), 5)", True, "{a}.1 = 7;", "{b}.1.toString()", "7", True),
+    "pair":       ("(i64, i64)", "(5, 5)", False, "{a}.1 = 7;", "{b}.1.toString()", "5", True),
+    "sharedpart": ("(shared Box, i64)", "(new Box(5), 5)", False, "{a}.1 = 7; {a}.0.n = 9;", '{b}.1.toString() + "/" + {b}.0.n.toString()', "5/9", True),
+    "nulltuple":  ("(Box?, i64)", "(null, 5)", True, "{a}.1 = 7;", "{b}.1.toString()", "7", True),
+    "nullpair":   ("(i64?, i64)", "(null, 5)", False, "{a}.1 = 7;", "{b}.1.toString()", "5", True),
+    "func":       ("Func<i64, i64>", "own (i64 x) => x + 5", True, "", "{b}(0).toString()", "5", True),
+    "data":       ("Shape", "Shape::Circle(5)", True, "", "SvU::radius({b}).toString()", "5", True),
+}
+# position: how the second holder b arises from the holder object h and the first holder a;
+# nullable: the result is `shared X?` and is used after a check
+SV_PLACES = {
+    "var":      ("{H}::viaVar(a)", False),
+    "field":    ("h.f", False),
+    "param":    ("{H}::viaParam(a)", False),
+    "elem":     ("h.v[0]", False),
+    "mapval":   ("h.m.get(1)", True),
+    "lambda":   ("h.viaLambda()()", False),
+    "nullable": ("h.n", True),
+}
+SV_FORMS = ("written", "generic")
+
+SV_HOLDER = '''class {NAME}{TP} {{
+public:
+    shared {T} f;
+    shared {T}[] v = [];
+    shared {T}? n = null;
+    Map<i64, shared {T}> m = new Map<i64, shared {T}>();
+
+    constructor(shared {T} x) {{
+        f = x;
+        v.push(x);
+        n = x;
+        m.put(1, x);
+    }}
+
+    static {NAME}{TA} make(own {T} x) {{
+        return new {NAME}{TA}(x);
+    }}
+
+    static shared {T} viaVar(shared {T} x) {{
+        shared {T} y = x;
+        return y;
+    }}
+
+    static shared {T} viaParam(shared {T} x) {{
+        return x;
+    }}
+
+    Func<shared {T}> viaLambda() {{
+        shared {T} y = f;
+        return own () => y;
+    }}
+}}
+
+class {NAME}W{TP} {{
+public:
+    weak {T} w;
+
+    constructor(shared {T} x) {{
+        w = x;
+    }}
+
+    bool alive() {{
+        return w.lock() != null;
+    }}
+}}
+'''
+
+SV_PRELUDE = '''using cres.collections.Map;
+
+class Box {
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+}
+
+enum Color {
+    Red,
+    Green
+}
+
+enum Shape {
+    Dot,
+    Circle(i64 r)
+}
+
+class SvU {
+public:
+    static i64 radius(Shape s) {
+        switch (s) {
+            case Circle(r):
+                return r;
+            default:
+                return 0;
+        }
+    }
+}
+'''
+
+
+def sv_cases():
+    out = []
+    for kind, k in SV_KINDS.items():
+        for form in SV_FORMS:
+            if form == "written" and not k[6]:
+                continue
+            for place in SV_PLACES:
+                out.append({"id": f"sv/{kind}/{place}/{form}", "kind": kind, "place": place, "form": form})
+            # weak: written out only before a type with identity (R-4.41, F-23)
+            if form == "generic" or k[2]:
+                out.append({"id": f"sv/{kind}/weak/{form}", "kind": kind, "place": "weak", "form": form})
+    return out
+
+
+def sv_holder(kind, form):
+    x = SV_KINDS[kind][0]
+    if form == "generic":
+        return "SvG", f"SvG<{x}>", f"SvGW<{x}>"
+    return f"SvH_{kind}", f"SvH_{kind}", f"SvH_{kind}W"
+
+
+def sv_expected(c):
+    k = SV_KINDS[c["kind"]]
+    ident = k[2]
+    if c["place"] == "weak":
+        return f'{c["id"]} true {"false" if ident else "true"}'
+    probe = k[5]
+    return f'{c["id"]} {"true" if ident else "false"} {probe}'
+
+
+def sv_name(c):
+    return "sv_" + c["id"][3:].replace("/", "_")
+
+
+def sv_method(c):
+    k = SV_KINDS[c["kind"]]
+    _, hty, wty = sv_holder(c["kind"], c["form"])
+    L = [f"    static void {sv_name(c)}() {{"]
+    if c["place"] == "weak":
+        L += [f"        {wty}? keep = null;",
+              "        bool live = false;",
+              "        {",
+              f"            var h = {hty}::make({k[1]});",
+              "            var a = h.f;",
+              f"            {wty} w = new {wty}(a);",
+              "            live = w.alive();",
+              "            keep = w;",
+              "        }",
+              "        if (keep != null) {",
+              f'            print("{c["id"]} " + live.toString() + " " + keep.alive().toString());',
+              "        }",
+              "    }"]
+        return "\n".join(L)
+    expr, nullable = SV_PLACES[c["place"]]
+    expr = expr.replace("{H}", hty)
+    L += [f"        var h = {hty}::make({k[1]});",
+          "        var a = h.f;",
+          f"        var b = {expr};"]
+    ind = "        "
+    if nullable:
+        L.append("        if (b != null) {")
+        ind += "    "
+    L.append(f"{ind}string s = same(a, b).toString();")
+    if k[3]:
+        L.append(ind + k[3].replace("{a}", "a"))
+    L.append(f'{ind}print("{c["id"]} " + s + " " + {k[4].replace("{b}", "b")});')
+    if nullable:
+        L.append("        }")
+    L.append("    }")
+    return "\n".join(L)
+
+
+def sv_program(cases):
+    parts = [SV_PRELUDE, SV_HOLDER.format(NAME="SvG", TP="<T>", TA="<T>", T="T")]
+    for kind in sorted({c["kind"] for c in cases if c["form"] == "written"}):
+        k = SV_KINDS[kind]
+        text = SV_HOLDER.format(NAME=f"SvH_{kind}", TP="", TA="", T=k[0])
+        if not k[2]:
+            # weak before a written-out copyable type is an error (F-23)
+            text = text[:text.index(f"class SvH_{kind}W")]
+        parts.append(text)
+    parts.append("class SvCases {\npublic:\n" + "\n\n".join(sv_method(c) for c in cases) + "\n}\n")
+    parts.append("i32 main(string[] args) {\n" + "".join(f"    SvCases::{sv_name(c)}();\n" for c in cases) + "    return 0;\n}\n")
+    return "\n".join(parts)
+
+
+def shared_check(tools, impls, cases, work):
+    """Runs the shared-value cases in every runtime; returns the deviations."""
+    path = os.path.join(work, "shared_values.cres")
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(sv_program(cases))
+    expected = [sv_expected(c) for c in cases]
+    deviations = []
+    for impl in impls:
+        code, out = tools.runtime(impl, path)
+        got = {ln.split(" ", 1)[0]: ln.strip() for ln in out.splitlines() if ln.startswith("sv/")}
+        if code != 0:
+            deviations.append(("sv", impl, f"exit code {code}: {out.strip().splitlines()[-1] if out.strip() else ''}"))
+        for c, want in zip(cases, expected):
+            if got.get(c["id"]) != want:
+                deviations.append((c["id"], impl, f"output: model {want!r}, {impl} {got.get(c['id'])!r}"))
+    return deviations
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--stats", action="store_true")
@@ -1054,6 +1282,7 @@ def main():
     ap.add_argument("--represent", action="store_true", help="write a conformance test per (root, operation) and verdict")
     ap.add_argument("--pairwise", action="store_true")
     ap.add_argument("--static-only", action="store_true")
+    ap.add_argument("--shared", action="store_true", help="M63: the shared-value cases (kind x position x form) in every runtime")
     ap.add_argument("--only")
     ap.add_argument("--cresc")
     ap.add_argument("--crescc")
@@ -1063,6 +1292,37 @@ def main():
     ap.add_argument("--keep")
     ap.add_argument("--report", help="write the deviations to this file")
     a = ap.parse_args()
+
+    if a.shared:
+        svc = sv_cases()
+        if a.only:
+            rx = re.compile(a.only)
+            svc = [c for c in svc if rx.search(c["id"])]
+        if a.stats:
+            print(f"{len(svc)} shared-value cases: {len(SV_KINDS)} kinds, {len(SV_PLACES)} positions and weak, {len(SV_FORMS)} forms")
+            return 0
+        if a.show:
+            c = next((c for c in svc if c["id"] == a.show), None)
+            if not c:
+                tool_error("no such case")
+            print(sv_program([c]))
+            print("model:", sv_expected(c))
+            return 0
+        tools = Tools(a)
+        impls = [i for i in a.impls.split(",") if i in ("cresc", "cresi", "native", "release", "nocompact", "nospec")]
+        work = a.keep or tempfile.mkdtemp(prefix="combos_")
+        os.makedirs(work, exist_ok=True)
+        deviations = sorted(shared_check(tools, impls, svc, work))
+        print(f"shared values: {len(svc)} cases in {', '.join(impls)}, {len(deviations)} deviations")
+        lines = [f"{cid} [{impl}] {msg}" for cid, impl, msg in deviations]
+        if a.report:
+            with open(a.report, "w", encoding="utf-8", newline="\n") as f:
+                f.write("\n".join(lines) + ("\n" if lines else ""))
+        for ln in lines[:200]:
+            print(ln)
+        if not a.keep:
+            shutil.rmtree(work, ignore_errors=True)
+        return 1 if deviations else 0
 
     cases = []
     excl = {}

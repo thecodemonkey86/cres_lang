@@ -1204,6 +1204,43 @@ public:
         }
     }
 
+    // M63 (R-4.53): eine neue Zelle mit dem eigenen Wert v in ihrem Platz und einem Halter
+    shared Val newCell(shared Val v) mut {
+        Obj ob = new Obj(Obj::CELL);
+        ob.slots.push(v);
+        ob.rc = 1;
+        shared Obj o = ob;
+        register(o);
+        w.sharedUsed = true;
+        return Val::ofObj(o, Tag::SHARED);
+    }
+
+    // M63: Ist ein Wert vom Typ t (shared X oder weak X) eine Zelle? Nach dem Typ, nicht nach
+    // dem Wert (Program.cellKind); enthält t einen Typ-Parameter, entscheidet das Typargument
+    // des laufenden Rahmens
+    bool cellTarget(i64 t) mut {
+        i64? have = cellKinds.get(t);
+        i64 k = 0;
+        if (have != null) {
+            k = have;
+        } else {
+            k = c.p.cellKind(c.live, t);
+            cellKinds.put(t, k);
+        }
+        if (k != 1) {
+            return k == 2;
+        }
+        Subst map = tmap();
+        if (map.keys.length == 0) {
+            return false;
+        }
+        i64 st = c.table().subst(t, map);
+        return c.p.cellKind(c.live, st) == 2;
+    }
+
+    // M63: Art der Zelle je Typ (Program.cellKind), einmal bestimmt
+    Map<i64, i64> cellKinds = new Map<i64, i64>();
+
     // Ein Wert, der wie in der Prüfung kopiert statt verschoben wird: Enums ohne Varianten
     // mit Daten, Tupel nur aus solchen Werten und Grundwerten.
     bool plainValue(shared Val v) {
@@ -1309,6 +1346,27 @@ public:
             }
             return v;
         }
+        if (v.k == Tag::TUPLE || v.k == Tag::ENUM || v.k == Tag::FUNC) {
+            // M63 (R-4.53): Ein eigenes Tupel, ein eigener Funktionswert oder ein Enum-Wert wird
+            // für ein Ziel shared X oder weak X eine Zelle, wenn der Zieltyp das verlangt
+            // (nicht kopierbar; F-22: vor einem kopierbaren Typ ändert shared nichts)
+            bool sh = isSharedTy(c.live, t);
+            bool wk = !sh && isWeakTy(c.live, t);
+            if ((sh || wk) && cellTarget(t)) {
+                shared Val cv = newCell(v);
+                if (wk) {
+                    // ohne Halter: der Wert wird sofort freigegeben, der Verweis ist leer
+                    shared Obj? co = cv.o;
+                    if (co != null) {
+                        shared Val wv = Val::ofObj(co, Tag::WEAK);
+                        dropValue(cv);
+                        return wv;
+                    }
+                }
+                return cv;
+            }
+            return v;
+        }
         if (Tag::isNum(v.k)) {
             string p = primOf(c.live, t);
             if (p != "") {
@@ -1352,6 +1410,10 @@ public:
         }
         shared Obj? o = ov.o;
         if (ov.k == Tag::OBJ && o != null) {
+            if (o.cls == Obj::CELL) {
+                // M63: eine Zelle hat keine Felder
+                throw internal("Feld " + fname + " eines geteilten Werts");
+            }
             if (o.cls < 0) {
                 if (fname == "length") {
                     return Val::ofInt(Tag::I64, o.slots.length);
@@ -1373,6 +1435,16 @@ public:
             shared Obj? o = v.o;
             if (o == null) {
                 return v;
+            }
+            if (o.cls == Obj::CELL) {
+                // M63: eine Zelle als Teil eines Werts (Element, Tupelteil): eine neue Zelle
+                // mit einer Kopie des Inhalts. copy(s) selbst öffnet vorher (Vo::OPEN)
+                if (o.slots.length == 0) {
+                    return v;
+                }
+                shared Val held = o.slots[0];
+                shared Val dup = held.k == Tag::FUNC ? ownCopy(held) : deepCopy(held);
+                return newCell(dup);
             }
             if (o.cls < 0) {
                 shared Val[] elems = [];
@@ -1397,6 +1469,15 @@ public:
                 out.push(deepCopy(v.item(i)));
             }
             return Val::tuple(out);
+        }
+        if (v.k == Tag::ENUM && v.owning()) {
+            // M63: die Daten einer Variante, die etwas besitzen, werden mitkopiert (der Inhalt
+            // einer Zelle mit einem Enum)
+            shared Val[] out = [];
+            for (i64 i = 0; i < v.count(); i++) {
+                out.push(deepCopy(v.item(i)));
+            }
+            return Val::variant(v.x, v.y, out);
         }
         return v;
     }
@@ -1610,6 +1691,11 @@ public:
         i64 d = m.owner;
         if (c.p.defs[d].isExternClass()) {
             return Natives::callC(mut this, m, args);
+        }
+        if (self != null && self.k == Tag::OBJ && Val::isCell(self)) {
+            // M63 (R-4.50): Methoden eines geteilten Werts (equals, compareTo, hash) laufen an
+            // seinem Inhalt
+            return callMethod(m, targs, Val::view(Val::open(self)), args);
         }
         if (self != null && (self.k < Tag::OBJ || self.k == Tag::TUPLE)) {
             shared Val? r = Builtins::primMixin(mut this, m.name, self, args);

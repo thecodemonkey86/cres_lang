@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.15, R-4.53
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch ein geteilter Funktionswert hat kein copy; ein zweiter Halter entsteht durch Zuweisen).
+class T {
+public:
+    static i32 run() {
+        shared Func<i32, i32> f = own (i32 x) => x + 1;
+        shared Func<i32, i32> h = f;
+        Func<i32, i32> g = copy(f); // FEHLER
+        return h(1) + g(1);
+    }
+}
+
+i32 main(string[] args) {
+    return T::run();
+}

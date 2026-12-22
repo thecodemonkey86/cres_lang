@@ -313,6 +313,8 @@ private:
     Target? lastTarget = null;
     MethodInfo? lastChosen = null;
     string[] lastCaptures = [];
+    // M63: je Eintrag von lastCaptures, ob das own-Lambda die Variable verschiebt
+    bool[] lastCapMoves = [];
     // Variablen, deren Verengung ein Lambda aufgehoben hat, in der Reihenfolge der Lambdas
     // (R-6.13); eine Bedingung nimmt die ab ihrem Anfang eingetragenen aus ihren Fakten.
     i64[] lambdaCleared = [];
@@ -333,6 +335,8 @@ private:
     i64[] jDeclsOld = [];
     i64[] jConsumesId = [];
     bool[] jConsumesOld = [];
+    i64[] jMovesId = [];
+    bool[] jMovesOld = [];
     i64[] jCallsId = [];
     Target?[] jCallsOld = [];
     i64[] jCapsId = [];
@@ -826,6 +830,9 @@ private:
                 if (r.rt.consumes[k]) {
                     rt.consumes[id] = true;
                 }
+                if (r.rt.moves[k]) {
+                    rt.moves[id] = true;
+                }
                 if (r.rt.calls[k] != null) {
                     Target? c = take(mut r.rt.calls[k]);
                     if (c != null) {
@@ -1001,6 +1008,9 @@ private:
         }
         for (mut PInfo x : mut t.params) {
             x.ty = imp(o, mut memo, x.ty);
+        }
+        for (i64 k = 0; k < t.ctargs.length; k++) {
+            t.ctargs[k] = imp(o, mut memo, t.ctargs[k]);
         }
     }
 
@@ -1254,6 +1264,15 @@ private:
         rt.consumes[id - rtBase] = true;
     }
 
+    // M63: Die Variable des Ausdrucks gilt danach als verschoben (siehe RtInfo.moves)
+    void setMoves(i64 id) mut {
+        if (spec > 0) {
+            jMovesId.push(id);
+            jMovesOld.push(rt.moves[id - rtBase]);
+        }
+        rt.moves[id - rtBase] = true;
+    }
+
     void setCall(i64 id, own Target t) mut {
         if (spec > 0) {
             jCallsId.push(id);
@@ -1279,6 +1298,8 @@ private:
         jDeclsOld = [];
         jConsumesId = [];
         jConsumesOld = [];
+        jMovesId = [];
+        jMovesOld = [];
         jCallsId = [];
         jCallsOld = [];
         jCapsId = [];
@@ -1299,7 +1320,7 @@ private:
         }
         pendingRecv = cur;
         s.diags = p.diags.length;
-        s.marks = [jTypesId.length, jStoresId.length, jDeclsId.length, jConsumesId.length, jCallsId.length, jCapsId.length];
+        s.marks = [jTypesId.length, jStoresId.length, jDeclsId.length, jConsumesId.length, jCallsId.length, jCapsId.length, jMovesId.length];
         spec++;
         return s;
     }
@@ -1342,6 +1363,10 @@ private:
         while (jCapsId.length > s.marks[5]) {
             i64 id = jCapsId.pop();
             rt.captures[id - rtBase] = jCapsOld.pop();
+        }
+        while (jMovesId.length > s.marks[6]) {
+            i64 id = jMovesId.pop();
+            rt.moves[id - rtBase] = jMovesOld.pop();
         }
         spec--;
         if (spec == 0) {
@@ -2759,6 +2784,9 @@ private:
             }
             access(new Place(id), true, e.line, e.col);
             flow.putMoved(id, reason);
+            if (quiet == 0 && e.id >= 0) {
+                setMoves(e.id);
+            }
             if (callMoved.length > 0) {
                 callMoved[callMoved.length - 1].ids.push(id);
             }
@@ -4962,11 +4990,15 @@ private:
         }
         if (k == "lambda") {
             lastCaptures = [];
+            lastCapMoves = [];
             i64 r = lambda(e.text == "own", e.kids[0], e.kids[1], expected, asArg, e.line, e.col);
             if (quiet == 0 && e.id >= 0) {
                 Captures caps = new Captures();
                 for (string c : lastCaptures) {
                     caps.names.push(c);
+                }
+                for (bool capMv : lastCapMoves) {
+                    caps.moves.push(capMv);
                 }
                 setCaptures(e.id, caps);
             }
@@ -6265,7 +6297,9 @@ private:
             }
             pendingRecv = new Place(-1);
             var errTy = types.error();
-            return invoke(cands, args, line, col, 0, errTy, nm);
+            i64 ownRet = invoke(cands, args, line, col, 0, errTy, nm);
+            noteClassArgs(st);
+            return ownRet;
         }
         if (callee.kind == "member") {
             ref Node object = callee.kids[0];
@@ -6372,6 +6406,9 @@ private:
                 Captures caps = new Captures();
                 for (string c : lastCaptures) {
                     caps.names.push(c);
+                }
+                for (bool capMv : lastCapMoves) {
+                    caps.moves.push(capMv);
                 }
                 setCaptures(inner.id, caps);
                 // Typ des Lambdas für die Absenkung (Rückgabetyp in cresi)
@@ -6806,7 +6843,47 @@ private:
             return types.error();
         }
         var errTy3 = types.error();
-        return invoke(cands, args, line, col, 2, errTy3, nm);
+        i64 staticRet = invoke(cands, args, line, col, 2, errTy3, nm);
+        noteClassArgs(owner);
+        return staticRet;
+    }
+
+    // M63: vermerkt am Ziel des eben geprüften Aufrufs die Typargumente der Klasse, wenn es eine
+    // statische Methode einer generischen Klasse ist; from ist der Typ, über den sie gerufen wird
+    // (P<Box> in P<Box>::make(), sonst die eigene Klasse)
+    void noteClassArgs(i64 from) mut {
+        i64 owner = -1;
+        {
+            ref Target? t = lastTarget;
+            if (t == null || t.kind != TargetKind::Method || from < 0 || types.kind(from) != TK::Named) {
+                return;
+            }
+            ref MethodInfo? m = t.m;
+            if (m == null || !m.isStatic || m.owner < 0 || p.defs[m.owner].tparams.length == 0) {
+                return;
+            }
+            owner = m.owner;
+        }
+        i64 inst = -1;
+        if (types.idOf(from) == owner) {
+            inst = from;
+        } else {
+            for (i64 s : p.supertypes(mut types, from)) {
+                if (inst < 0 && types.kind(s) == TK::Named && types.idOf(s) == owner) {
+                    inst = s;
+                }
+            }
+        }
+        if (inst < 0 || types.nargs(inst) != p.defs[owner].tparams.length) {
+            return;
+        }
+        Target? w = take(mut lastTarget);
+        if (w != null) {
+            for (i64 i = 0; i < types.nargs(inst); i++) {
+                w.ctargs.push(types.arg(inst, i));
+            }
+        }
+        lastTarget = w;
     }
 
     i64 staticValue(Node sr) mut {
@@ -7483,6 +7560,10 @@ private:
             bool isLambda = x.kind == "lambda";
             if (!isLambda) {
                 discard requireE(at, pty, x);
+            } else if (quiet == 0 && x.id >= 0 && types.isShared(pty)) {
+                // M63 (R-4.53): Ein Lambda-Ausdruck für einen Parameter vom Typ shared Func<…>
+                // wird ein geteilter Funktionswert; die Laufzeiten wandeln nach dem Zieltyp um
+                setStore(x.id, pty);
             }
             bool bm = a.text == "mut";
             if (pm == Mode::Mut && !bm && !isLambda && !types.isError(at)) {
@@ -8301,10 +8382,12 @@ private:
             syncCaptures(sync, syncFrame, frame, line, col);
         }
         lastCaptures = [];
+        lastCapMoves = [];
         for (i64 id : frame.captures) {
             i64 li = localById(id);
             if (li >= 0) {
                 lastCaptures.push(locals[li].name);
+                lastCapMoves.push(false);
             }
         }
         // auch Variablen, die das Lambda nur beschreibt (n = 11;), gehören zu seiner Umgebung (R-10.7)
@@ -8312,10 +8395,12 @@ private:
             i64 li = id == -1 ? -1 : localById(id);
             if (li >= 0 && Program::indexOfInt(frame.captures, id) < 0) {
                 lastCaptures.push(locals[li].name);
+                lastCapMoves.push(false);
             }
         }
         if (Program::indexOfInt(frame.capIds, -1) >= 0) {
             lastCaptures.push("this");
+            lastCapMoves.push(false);
         }
         loans = outerLoans;
         flow = outer;
@@ -8353,6 +8438,8 @@ private:
         }
         // R-10.8: Ein own-Lambda verschiebt erfasste own-Werte in sich.
         if (isOwn) {
+            // Stelle der Variablen in lastCaptures (dieselbe Reihenfolge wie oben)
+            i64 ci = 0;
             for (i64 id : frame.captures) {
                 i64 li = localById(id);
                 if (li < 0) {
@@ -8360,7 +8447,9 @@ private:
                 }
                 if (locals[li].frame <= frames.length && movable(locals[li].ty) && !locals[li].isBorrow() && !flow.dead) {
                     flow.putMoved(id, "R-10.8");
+                    lastCapMoves[ci] = true;
                 }
+                ci++;
             }
         }
         return result;

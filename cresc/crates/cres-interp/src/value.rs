@@ -33,6 +33,10 @@ pub struct Obj {
     pub targs: RefCell<Vec<cres_sema::ty::Ty>>,
     /// Hash-Index eingebauter Sammlungen (Map, Set): Hashwert → Positionen
     pub index: RefCell<std::collections::HashMap<i64, Vec<usize>>>,
+    /// M63: Zelle eines geteilten Werts (Tupel, Funktionswert, Enum mit Daten). Ihr einziger
+    /// Platz `slots[0]` hält den eigenen Wert; sie ist weder ein Vektor noch ein Objekt einer
+    /// Klasse des Programms (`class` ist `None`), zählt, sperrt und stirbt aber wie jedes Objekt.
+    pub cell: bool,
 }
 
 pub type ORef = Rc<Obj>;
@@ -102,6 +106,24 @@ impl Value {
         match self {
             Value::Obj(o, _) | Value::Slice(o, _, _) => Some(o),
             _ => None,
+        }
+    }
+
+    /// M63: die Zelle, auf die der Wert verweist (nicht über `weak`: dort erst nach `lock()`)
+    pub fn cell(&self) -> Option<&ORef> {
+        match self {
+            Value::Obj(o, f) if o.cell && *f != Form::Weak => Some(o),
+            _ => None,
+        }
+    }
+
+    /// M63: Wo ein Wert vom Typ `shared X` als `X` gebraucht wird: die Sicht auf den Wert im
+    /// Platz der Zelle. Jeder andere Wert bleibt, wie er ist.
+    pub fn opened(self) -> Value {
+        match self.cell() {
+            // eine freigegebene Zelle hat keinen Inhalt mehr
+            Some(o) => o.slots.borrow().first().map_or(Value::Moved, Value::view),
+            None => self,
         }
     }
 

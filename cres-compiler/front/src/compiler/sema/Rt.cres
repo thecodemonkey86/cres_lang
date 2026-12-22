@@ -42,6 +42,10 @@ public:
     string prim = "";
     // Parameter nach dem Einsetzen der Typargumente
     PInfo[] params = [];
+    // M63: Typargumente der Klasse beim Aufruf einer statischen Methode einer generischen Klasse
+    // (P<Box>::make(), auch ohne Klassennamen aus der Klasse selbst); leer sonst. Die Laufzeiten
+    // geben sie dem Rumpf mit, wie die Typargumente einer generischen Methode (R-7.26).
+    i64[] ctargs = [];
 
     constructor(TargetKind kind) {
         this.kind = kind;
@@ -76,6 +80,9 @@ public:
         for (PInfo x : params) {
             r.params.push(new PInfo(x.name, x.ty, x.mode));
         }
+        for (i64 x : ctargs) {
+            r.ctargs.push(x);
+        }
         ref MethodInfo? mi = m;
         if (mi != null) {
             r.m = mi.copied();
@@ -87,6 +94,9 @@ public:
 export class Captures {
 public:
     string[] names = [];
+    // M63: je Name, ob die Erfassung die Variable verschiebt (R-10.8); sonst hält das Lambda
+    // eine Kopie (R-5.26)
+    bool[] moves = [];
 }
 
 export class RtInfo {
@@ -97,6 +107,10 @@ public:
     i64[] stores = [];
     // Ausdrücke, deren Wert an einen Besitzer geht
     bool[] consumes = [];
+    // M63: Die Variable, die der Ausdruck nennt, gilt danach als verschoben. Ohne den Vermerk
+    // ist die Übergabe an einen Besitzer eine Kopie (R-5.26): Ob verschoben wird, sagt der Typ,
+    // nicht der Wert.
+    bool[] moves = [];
     Target?[] calls = [];
     // von einem own-Lambda erfasste Variablen
     Captures?[] captures = [];
@@ -116,6 +130,7 @@ public:
             types[i] = -1;
             stores[i] = -1;
             consumes[i] = false;
+            moves[i] = false;
             calls[i] = null;
             captures[i] = null;
             baseCtors[i] = null;
@@ -132,6 +147,7 @@ public:
             r.types.push(o.types[i]);
             r.stores.push(o.stores[i]);
             r.consumes.push(o.consumes[i]);
+            r.moves.push(o.moves[i]);
             ref Target? t = o.calls[i];
             if (t != null) {
                 r.calls.push(t.dup());
@@ -143,6 +159,9 @@ public:
                 Captures k = new Captures();
                 for (string s : cl.names) {
                     k.names.push(s);
+                }
+                for (bool m : cl.moves) {
+                    k.moves.push(m);
                 }
                 r.captures.push(k);
             } else {
@@ -166,6 +185,7 @@ public:
             types.push(-1);
             stores.push(-1);
             consumes.push(false);
+            moves.push(false);
             calls.push(null);
             captures.push(null);
             baseCtors.push(null);

@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.9, R-8.19
+// Aussage: R-8.19/q, R-8.19/u
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Ergebnis von as ist ein Zwischenwert, auch wenn darunter das Element eines geteilten Tupels aus einem Aufruf liegt; R-8.19 zählt shared erst ab dem letzten as).
+// M63: Seit R-4.53 kann unter einem as ein Element mit einem geteilten Wert als Gegenstand liegen (zu n315): Ein Mutant, der die Suche nach shared vor dem as beginnt, nimmt das Argument an.
+class XA {
+public:
+    constructor() { }
+}
+
+class XI : XA {
+public:
+    i64 v;
+    constructor(i64 v) { this.v = v; }
+    void bump() mut { v += 100; }
+}
+
+class U {
+public:
+    static void take(mut XI? x) { }
+    static void inc(mut i64 x) { x += 1; }
+    static shared (XA, i64) one(shared (XA, i64) t) {
+        return t;
+    }
+}
+
+i32 main(string[] args) {
+    shared (XA, i64) t = (new XI(1), 2);
+    U::inc(mut U::one(t).1);
+    (U::one(t).0 as XI)?.bump();
+    U::take(mut (U::one(t).0 as XI)); // FEHLER
+    return 0;
+}

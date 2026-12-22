@@ -411,6 +411,14 @@ jobs:
           else
             python3 -X utf8 cres-compiler/combos.py --jobs 4 --impls native,release
           fi
+      - name: Shared values at every position, written out and in generic code (M63; cresc, cresi and natively)
+        # kind of T x position x `shared X` or `shared T`: `same`, the value seen through the second
+        # holder and `lock()` after the last one, against one bit per kind (identity or copy)
+        if: matrix.part == 'combos'
+        env:
+          CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
+          CRES_CHECK_ACCESS: '1'
+        run: python3 -X utf8 cres-compiler/combos.py --shared --impls cresc,cresi,native,release,nocompact,nospec
       - name: Decision table natively without compact storage and without specialization (nightly, all pairs)
         if: matrix.part == 'combos' && github.event_name != 'push' && github.event_name != 'pull_request'
         env:

@@ -1,0 +1,115 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.53, R-4.49, R-5.26, V-9
+// Aussage: R-4.53/a, R-4.53/b, R-4.53/c
+// Erwartet: Ausgabe "two 5 7 true\n~Box 5\nparameter 4 4 4 3 3\n~Box 3\ngeneric 8 8 true true\n~Box 3\nelement 9 9 true\n~Box 4\nfield 11 50 true\n~Box 50\nmake 60\nend\n~Box 6"; Exit-Code 0
+// Ein geteiltes Tupel mit einem Teil, der nicht kopierbar ist: Alle Halter sehen dasselbe Tupel
+// (Variable, Parameter, Feld, Element, Typargument, Ergebnis), same ist true, und der Inhalt wird
+// freigegeben, wenn der letzte Halter geht (M63).
+class Box {
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+
+    destructor() {
+        print("~Box " + n.toString());
+    }
+}
+
+class Keep<T> {
+public:
+    shared T a;
+    shared T b;
+
+    constructor(shared T v) {
+        a = v;
+        b = v;
+    }
+}
+
+class Holder {
+public:
+    shared (Box, i64) q;
+
+    constructor(shared (Box, i64) q) {
+        this.q = q;
+    }
+}
+
+class U {
+public:
+    static i64 sum(shared (Box, i64) p) {
+        return p.0.n + p.1;
+    }
+
+    static i64 lent((Box, i64) p) {
+        return p.0.n + p.1;
+    }
+
+    static void bump(mut (Box, i64) p) {
+        p.1 = p.1 + 1;
+        p.0.n = p.0.n + 1;
+    }
+
+    static void two() {
+        shared (Box, i64) t = (new Box(1), 2);
+        shared (Box, i64) u = t;
+        t.1 = 7;
+        u.0.n = 5;
+        print("two " + t.0.n.toString() + " " + u.1.toString() + " " + same(t, u).toString());
+    }
+
+    static void parameter() {
+        shared (Box, i64) t = (new Box(2), 2);
+        i64 a = U::sum(t);
+        i64 b = U::sum(t);
+        i64 c = U::lent(t);
+        U::bump(mut t);
+        print("parameter " + a.toString() + " " + b.toString() + " " + c.toString() + " " + t.0.n.toString() + " " + t.1.toString());
+    }
+
+    static void generic() {
+        shared (Box, i64) t = (new Box(3), 2);
+        Keep<(Box, i64)> k = new Keep<(Box, i64)>(t);
+        t.1 = 8;
+        print("generic " + k.a.1.toString() + " " + k.b.1.toString() + " " + same(k.a, k.b).toString() + " " + same(k.a, t).toString());
+    }
+
+    static void element() {
+        shared (Box, i64) t = (new Box(4), 2);
+        shared (Box, i64)[] v = [];
+        v.push(t);
+        v.push(t);
+        v[0].1 = 9;
+        print("element " + v[1].1.toString() + " " + t.1.toString() + " " + same(v[0], v[1]).toString());
+    }
+
+    static void field() {
+        shared (Box, i64) t = (new Box(5), 2);
+        Holder h = new Holder(t);
+        h.q.1 = 11;
+        t.0.n = 50;
+        print("field " + t.1.toString() + " " + h.q.0.n.toString() + " " + same(h.q, t).toString());
+    }
+
+    static shared (Box, i64) make() {
+        shared (Box, i64) t = (new Box(6), 2);
+        shared (Box, i64) u = t;
+        u.1 = 60;
+        return t;
+    }
+}
+
+i32 main(string[] args) {
+    U::two();
+    U::parameter();
+    U::generic();
+    U::element();
+    U::field();
+    shared (Box, i64) r = U::make();
+    print("make " + r.1.toString());
+    print("end");
+    return 0;
+}

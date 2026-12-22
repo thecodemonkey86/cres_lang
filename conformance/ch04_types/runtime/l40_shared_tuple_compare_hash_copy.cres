@@ -1,0 +1,83 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.53, R-4.50, R-5.3
+// Aussage: R-4.53/i, R-4.53/k, R-4.53/l
+// Erwartet: Ausgabe "true false false true\ntrue false true\ntrue true -1\n1 2 9\n~Box 1\nunpack 1 7\n~Box 1\nloop 3 2\nloop 4 5\nend\n~Box 3\n~Box 4\n~Box 1"; Exit-Code 0
+// Ein geteiltes Tupel vergleicht, ordnet und hasht nach seinen Elementen (R-4.50), auch in
+// allgemeinem Code mit Equatable, Comparable und Hashable; die Identität fragt same. copy liefert
+// ein eigenes Tupel, for zerlegt ein geteiltes Tupel, ohne es zu verschieben.
+class Box {
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+
+    copy(Box other) {
+        this.n = other.n;
+    }
+
+    destructor() {
+        print("~Box " + n.toString());
+    }
+}
+
+class Key {
+    import Equatable<Key>;
+    import Comparable<Key>;
+    import Hashable;
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+
+    bool equals(Key other) {
+        return n == other.n;
+    }
+
+    i32 compareTo(Key other) {
+        return n < other.n ? -1 : (n > other.n ? 1 : 0);
+    }
+
+    i64 hash() {
+        return n;
+    }
+}
+
+class G {
+public:
+    static bool eq<T : Equatable<T>>(T a, T b) { return a.equals(b); }
+    static i32 order<T : Comparable<T>>(T a, T b) { return a.compareTo(b); }
+    static i64 h<T : Hashable>(T x) { return x.hash(); }
+}
+
+i32 main(string[] args) {
+    shared (Key, i64) a = (new Key(1), 2);
+    shared (Key, i64) b = (new Key(1), 2);
+    shared (Key, i64) c = (new Key(1), 3);
+    shared (Key, i64) a2 = a;
+    print((a == b).toString() + " " + same(a, b).toString() + " " + (a == c).toString() + " " + same(a, a2).toString());
+    print((a < c).toString() + " " + (c <= a).toString() + " " + (a >= b).toString());
+    print(G::eq(a, b).toString() + " " + (G::h(a) == G::h(b)).toString() + " " + G::order(a, c).toString());
+    shared (Box, i64) s = (new Box(1), 2);
+    {
+        (Box, i64) own1 = copy(s);
+        own1.1 = 9;
+        print(own1.0.n.toString() + " " + s.1.toString() + " " + own1.1.toString());
+    }
+    s.1 = 7;
+    {
+        (Box bx, i64 n) = copy(s);
+        print("unpack " + bx.n.toString() + " " + n.toString());
+    }
+    shared (Box, i64)[] v = [];
+    v.push((new Box(3), 2));
+    v.push((new Box(4), 5));
+    for ((Box e, i64 k) : v) {
+        print("loop " + e.n.toString() + " " + k.toString());
+    }
+    print("end");
+    return 0;
+}

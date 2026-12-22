@@ -420,6 +420,16 @@ private:
         return c.rt.consumes[id];
     }
 
+    // M63: Die Variable des Ausdrucks gilt danach als verschoben (RtInfo.moves); ohne den
+    // Vermerk ist die Übergabe an einen Besitzer eine Kopie (R-5.26).
+    bool moves(i64 id) {
+        if (id < 0) {
+            return false;
+        }
+        shared Checker c = this.c;
+        return c.rt.moves[id];
+    }
+
     i64 ctorParamTy(i64 d, Node node, string name) {
         shared Checker c = this.c;
         for (CtorInfo k : c.p.defs[d].ctors) {
@@ -733,6 +743,9 @@ private:
         return placeRead();
     }
 
+    // M63: Der Parameter des nächsten mutPrimArg hat den Typ X (nicht shared X)
+    bool openArg = false;
+
     // Übergibt ein Argument an einen mut-Parameter mit Grundtyp: liest den Ort und merkt ihn
     // für das Zurückschreiben nach dem Aufruf vor; -1, wenn a kein Ort ist
     i64 mutPrimArg(Node a, i64 i) mut {
@@ -744,6 +757,14 @@ private:
         // M54: ein Tupel geht ohne Sicht hinein und als Ganzes zurück (TUPGET, TUPSET)
         if (tupleTy(pTy) && !tupRootPlace()) {
             return -1;
+        }
+        if (openArg && pKind == 8 && cellTy(typeOf(a.id))) {
+            // M63: ein geteiltes Tupel für einen Parameter mut X: Der Ort ist der Platz der
+            // Zelle (Wurzel mit Öffnen am Ende); ihr Verweis ist der gesperrte auf dem Pfad
+            if (capIds.length > 0) {
+                captureAt(a);
+            }
+            pIdx = Va::openRoot(pIdx / Va::PATHROOT) * Va::PATHROOT + pIdx % Va::PATHROOT;
         }
         wbArg.push(i);
         wbK.push(pKind);
@@ -786,6 +807,77 @@ private:
     // M54: Tupeltyp (ein Wert, den cresi beim Schreiben eines Elements neu baut)
     bool tupleTy(i64 t) {
         return t >= 0 && c.live.kind(c.live.core(t)) == TK::Tuple;
+    }
+
+    // M63 (R-4.53): Kann ein Wert des Typs t (shared X, weak X, auch hinter ?) eine Zelle sein
+    // (Program.cellKind: immer, oder das Typargument entscheidet beim Lauf)?
+    bool cellTy(i64 t) {
+        return t >= 0 && c.p.cellKind(c.live, t) != 0;
+    }
+
+    // M63: Braucht ein Ziel dieses Typs den Wert selbst (X oder T), nicht den Verweis shared X?
+    bool wantsValue(i64 t) {
+        return t >= 0 && !ByteRuntime::isSharedTy(c.live, t) && !ByteRuntime::isWeakTy(c.live, t);
+    }
+
+    // M63: der Wert in r vom Typ t als X: Ist er beim Lauf eine Zelle, die Sicht auf ihren Platz
+    // (raw: ohne Sicht, für den Aufruf eines Funktionswerts); sonst r selbst
+    i64 opened(i64 r, i64 t, bool raw) mut {
+        if (!cellTy(t) || rk[r] != Vk::V) {
+            return r;
+        }
+        i64 d = reg(Vk::V, -1);
+        discard emit(Vo::OPEN, d, r, raw ? 1 : 0, 0);
+        return d;
+    }
+
+    // M63: Der Ort in p… gehört zum Ausdruck e, den pathRefs als shared-Verweis vorgemerkt hat:
+    // seinen Wert eintragen (value täte das selbst; ein Ort wird aber nicht gelesen)
+    void captureAt(Node e) mut {
+        if (e.kind == "paren") {
+            captureAt(e.kids[0]);
+            return;
+        }
+        if (e.id < 0 || Program::indexOfInt(capIds, e.id) < 0) {
+            return;
+        }
+        i64 k0 = pKind;
+        i64 r0 = pReg;
+        i64 o0 = pObj;
+        i64 i0 = pIdx;
+        i64 vk0 = pVk;
+        i64 t0 = pTag;
+        i64 ty0 = pTy;
+        i64 cr = placeRead();
+        capture(e, cr);
+        pKind = k0;
+        pReg = r0;
+        pObj = o0;
+        pIdx = i0;
+        pVk = vk0;
+        pTag = t0;
+        pTy = ty0;
+    }
+
+    // M63: Träger eines Elements, der selbst kein Ort ist (Ergebnis eines Aufrufs, Auswahl): ein
+    // geteiltes Tupel. Sein Verweis steht bis zum Ende der Anweisung in einem Register, das die
+    // Wurzel des Pfads wird; geschrieben wird im Platz der Zelle
+    bool cellCarrier(Node e) mut {
+        i64 et = typeOf(e.id);
+        if (!cellTy(et)) {
+            return false;
+        }
+        i64 r = value(e, false, -1);
+        r = coerce(r, Vk::V, -1);
+        r = pin(e, r);
+        pKind = 1;
+        pReg = r;
+        pObj = -1;
+        pIdx = -1;
+        pVk = Vk::V;
+        pTag = -1;
+        pTy = et;
+        return true;
     }
 
     // M54: Nummer des Elements, wenn e ein Element eines Tupels ist (t.0); sonst -1
@@ -1610,6 +1702,10 @@ private:
         if (rk[v] == Vk::V) {
             d = reg(Vk::V, -1);
             discard emit(Vo::TEMP, d, v, 0, 0);
+            if (wantsValue(dt)) {
+                // M63: ref X r = t mit t : shared X bindet an den Platz der Zelle
+                d = opened(d, typeOf(init.id), false);
+            }
         }
         endTemps(m);
         i64 r = regLike(d);
@@ -1653,7 +1749,11 @@ private:
     void borrowPlace(Node s, i64 t) mut {
         ref Node init = s.kids[2];
         string name = s.kids[1].text;
-        string srcName = bareName(init);
+        // M63: ref mut X r = mut t mit t : shared X bindet an den Platz der Zelle: Der Wert steht
+        // für den Block in einem Register und geht am Ende in den Platz zurück; die Zelle ist
+        // so lange schreibend gesperrt (kein zweiter Name für die Variable, die den Verweis hält)
+        bool viaCell = wantsValue(t) && cellTy(typeOf(init.id));
+        string srcName = viaCell ? "" : bareName(init);
         if (srcName != "") {
             i64 vi = lookupVar(srcName);
             if (vi >= 0) {
@@ -1702,6 +1802,16 @@ private:
                 tr = pReg;
                 tx = pIdx;
             }
+        } else if (viaCell) {
+            if (!writePlace(init) || !tupRootPlace()) {
+                discard internal("kein Ort für ref mut");
+                return;
+            }
+            if (capIds.length > capAt) {
+                captureAt(init);
+            }
+            tr = pReg;
+            tx = Va::openRoot(pIdx / Va::PATHROOT) * Va::PATHROOT + pIdx % Va::PATHROOT;
         } else {
             pv = evalPlace(init);
         }
@@ -2087,6 +2197,28 @@ private:
             }
         }
         return hold(a, from, true, false, -1, false);
+    }
+
+    // M63: Typ der Elemente einer Folge (Vektor, Array, Bereich) oder dessen, was at() einer
+    // iterierbaren Klasse liefert; -1 sonst
+    i64 elemTy(i64 seqTy) {
+        if (seqTy < 0) {
+            return -1;
+        }
+        i64 t = c.live.core(seqTy);
+        if (c.live.kind(t) == TK::Vector || c.live.kind(t) == TK::Array || c.live.kind(t) == TK::Slice) {
+            return c.live.arg(t, 0);
+        }
+        if (classOf(t) < 0) {
+            return -1;
+        }
+        shared Checker c = this.c;
+        for (MethodInfo m : c.methodsOf(t, "at")) {
+            if (m.params.length == 1 && m.ret.kind != RetKind::Void) {
+                return m.ret.ty;
+            }
+        }
+        return -1;
     }
 
     // for (K x : ks) über shared-Elemente: x leiht das Objekt wie ref K x = ks[i] und sperrt es für
@@ -2498,7 +2630,16 @@ private:
         i64 k = tupElem(t);
         i64 tt = typeOf(t.id);
         checkRoot(t, mutable);
-        if (!place(t.kids[0], mutable) || !tupRootPlace()) {
+        if (place(t.kids[0], mutable)) {
+            // M63: ein geteiltes Tupel als Träger (h.q.1, v[0].1): Sein Verweis ist der letzte
+            // shared-Verweis auf dem Pfad, den der Schreiber prüft oder sperrt
+            if (capIds.length > 0) {
+                captureAt(t.kids[0]);
+            }
+        } else if (!cellCarrier(t.kids[0])) {
+            return false;
+        }
+        if (!tupRootPlace()) {
             return false;
         }
         i64 path = pIdx % Va::PATHROOT;
@@ -3125,6 +3266,8 @@ private:
         i64 v = value(s.kids[0], false, -1);
         v = pin(s.kids[0], v);
         i64 vt = typeOf(s.kids[0].id);
+        // M63: switch über ein geteiltes Enum liest den Wert im Platz der Zelle
+        v = opened(v, vt, false);
         i64 enumDef = classOf(vt);
         discard pushExit(2);
         i64[] caseJumps = [];
@@ -3382,6 +3525,20 @@ private:
         } else {
             head = emit(mutable ? Vo::FOROBJNEXTMUT : Vo::FOROBJNEXT, item, cv, cursor, site * 4 + ik);
         }
+        if (ik == Vk::V && !str && wantsValue(itemTy) && cellTy(elemTy(ct))) {
+            // M63: for (X x : v) über geteilte Werte: x ist die Sicht auf den Platz, und die
+            // Zelle ist für den Durchlauf gesperrt (wie ref X x = v[i]). Mit mut X x bleibt x
+            // der Verweis: Geschrieben wird über den Pfad im Platz der Zelle
+            bool wr = mutable && Program::flag(s, "mut");
+            i64 raw = reg(Vk::V, -1);
+            discard emit(Vo::MOVV, raw, item, 0, 0);
+            if (!wr) {
+                discard emit(Vo::OPEN, item, raw, 0, 0);
+            }
+            i64 olr = reg(Vk::V, -1);
+            discard emit(Vo::LOCKSCOPE, olr, raw * 8 + 4, mutable ? 1 : 0, s.kids[1].line);
+            pushCleanup(Va::UNLOCK, olr, mutable ? 1 : 0);
+        }
         bool cell = isCellName(name);
         if (cell) {
             discard emit(Vo::CELLNEW, item, item, ik, itag);
@@ -3537,6 +3694,8 @@ private:
                 v = boxed(v);
                 i64 p = reg(Vk::V, -1);
                 discard emit(Vo::TEMP, p, v, 0, 0);
+                // M63: copy(s) eines geteilten Werts liefert einen eigenen Wert vom Typ X
+                p = opened(p, typeOf(e.kids[0].id), false);
                 i64 d = reg(Vk::V, -1);
                 discard emit(Vo::COPY, d, p, 0, 0);
                 i64 t = typeOf(e.id);
@@ -3552,6 +3711,8 @@ private:
     // Name lesen; move: Wert für einen Besitzer (moveName in M22)
     i64 nameValue(Node e, bool move) mut {
         string name = e.text;
+        // M63: 1: kopieren statt verschieben (kopierbarer Typ, R-5.26)
+        i64 cp = move && !moves(e.id) ? 1 : 0;
         i64 t = typeOf(e.id);
         i64 vi = lookupVar(name);
         if (vi >= 0) {
@@ -3560,7 +3721,7 @@ private:
             if (k == Vk::C) {
                 i64 vt = vTags[vi];
                 i64 d = reg(Vk::V, vt);
-                discard emit(move ? Vo::MOVECELL : Vo::CELLGET, d, r, 0, 0);
+                discard emit(move ? Vo::MOVECELL : Vo::CELLGET, d, r, cp, 0);
                 return d;
             }
             if (k != Vk::V) {
@@ -3571,13 +3732,13 @@ private:
             }
             i64 vt = vTags[vi];
             i64 d = reg(Vk::V, vt);
-            discard emit(move ? Vo::MOVEV : Vo::VIEW, d, r, 0, 0);
+            discard emit(move ? Vo::MOVEV : Vo::VIEW, d, r, cp, 0);
             return d;
         }
         i64 ei = envIndex(name);
         if (ei >= 0) {
             i64 d = reg(Vk::V, tagOf(t));
-            discard emit(move ? Vo::MOVEENV : Vo::ENVGET, d, ei, 0, 0);
+            discard emit(move ? Vo::MOVEENV : Vo::ENVGET, d, ei, cp, 0);
             return d;
         }
         if (hasSelf) {
@@ -4249,13 +4410,16 @@ private:
         if (e.id >= 0) {
             ref Captures? caps = c.rt.captures[e.id];
             if (caps != null) {
-                for (string n : caps.names) {
+                for (i64 ci = 0; ci < caps.names.length; ci++) {
+                    string n = caps.names[ci];
                     if (n == "this") {
                         continue;
                     }
+                    bool mv = ci < caps.moves.length && caps.moves[ci];
                     i64 vi = lookupVar(n);
                     if (vi >= 0) {
                         lam.names.push(n);
+                        lam.moves.push(mv);
                         lam.srcKind.push(vKinds[vi] == Vk::C ? 2 : 1);
                         lam.srcReg.push(vRegs[vi]);
                         lam.srcRk.push(vKinds[vi]);
@@ -4266,6 +4430,7 @@ private:
                     i64 ei = envIndex(n);
                     if (ei >= 0) {
                         lam.names.push(n);
+                        lam.moves.push(mv);
                         lam.srcKind.push(3);
                         lam.srcReg.push(ei);
                         lam.srcRk.push(Vk::V);
@@ -4618,6 +4783,8 @@ private:
                 discard emit(Vo::MOVV, t2, r, 0, 0);
                 r = t2;
             }
+            // M63: Methoden eines geteilten Werts (equals, compareTo, hash) laufen an seinem Inhalt
+            r = opened(r, typeOf(recv.id), false);
             s.recv = r;
             s.recvRoot = capIds.length > capAt ? -1 : rootOf(recv);
             s.recvLine = recv.line;
@@ -4701,7 +4868,9 @@ private:
             }
             if (mutArg && (c.live.kind(pt) == TK::Prim || tupleTy(pt) || (isParamTy(pt) && primArg))) {
                 bound = root >= 0;
+                openArg = wantsValue(pt);
                 v = mutPrimArg(a, i);
+                openArg = false;
                 bound = wasBound;
             } else if (mutArg && isParamTy(pt) && isParamTy(aty)) {
                 v = mutDynArg(a, i);
@@ -4716,6 +4885,10 @@ private:
                 bound = wasBound;
                 v = pin(a, v);
                 v = storeConvert(v, storeOf(a.id));
+                if (wantsValue(pt)) {
+                    // M63: ein geteilter Wert für einen Parameter X oder T: die Sicht auf den Platz
+                    v = opened(v, aty, false);
+                }
             }
             if (pt >= 0 && rk[v] != Vk::V) {
                 v = coerce(v, kindOf(pt), tagOf(pt));
@@ -4780,6 +4953,8 @@ private:
             discard emit(Vo::MOVV, t2, r, 0, 0);
             r = t2;
         }
+        // M63: eingebaute Methoden eines geteilten Werts laufen an seinem Inhalt
+        r = opened(r, recvTy, false);
         s.recv = r;
         i64[] refs = [];
         for (i64 i = capAt; i < capRegs.length; i++) {
@@ -4859,8 +5034,10 @@ private:
             p = reg(Vk::V, -1);
             discard emit(Vo::TEMP, p, fv, 0, 0);
         }
-        s.recv = p;
         i64 ft = typeOf(callee.id);
+        // M63: ein geteilter Funktionswert: aufgerufen wird der Wert im Platz der Zelle
+        p = opened(p, ft, true);
+        s.recv = p;
         i64 fc = -1;
         if (ft >= 0) {
             i64 core = c.live.core(ft);
@@ -4881,8 +5058,11 @@ private:
             if (lend) {
                 pathRefs(a, false, false);
             }
+            i64 fpt = fc >= 0 && i < c.live.nargs(fc) - 1 ? c.live.arg(fc, i) : -1;
             if (mutArg && aty >= 0 && (c.live.kind(aty) == TK::Prim || tupleTy(aty))) {
+                openArg = wantsValue(fpt);
                 v = mutPrimArg(a, i);
+                openArg = false;
             } else if (mutArg && isParamTy(aty)) {
                 v = mutDynArg(a, i);
             }
@@ -4894,6 +5074,10 @@ private:
                 v = value(a, false, -1);
                 v = pin(a, v);
                 v = storeConvert(v, storeOf(a.id));
+                if (wantsValue(fpt)) {
+                    // M63: ein geteilter Wert für einen Parameter X: die Sicht auf den Platz
+                    v = opened(v, aty, false);
+                }
             }
             if (fc >= 0 && i < c.live.nargs(fc) - 1) {
                 i64 pt = c.live.arg(fc, i);
@@ -5000,10 +5184,14 @@ private:
             return d;
         }
         if (name == "same") {
+            // M63: Ein Verweis, den ein Aufruf liefert (same(G::keep(t), u)), ist ein Zwischenwert
+            // und wird am Ende der Anweisung freigegeben; bisher blieb sein Zähler stehen
             i64 a = value(list.kids[0].kids[0], false, -1);
             a = coerce(a, Vk::V, -1);
+            a = pin(list.kids[0].kids[0], a);
             i64 b = value(list.kids[1].kids[0], false, -1);
             b = coerce(b, Vk::V, -1);
+            b = pin(list.kids[1].kids[0], b);
             i64 d = reg(Vk::I, Tag::BOOL);
             discard emit(Vo::SAME, d, a, b, 0);
             return d;

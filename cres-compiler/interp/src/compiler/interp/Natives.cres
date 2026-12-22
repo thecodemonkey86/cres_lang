@@ -1178,7 +1178,8 @@ public:
         i64[] lent = [];
         string nul = cast<char>(0).toString();
         for (i64 i = 0; i < m.params.length && i < args.length; i++) {
-            shared Val v = args[i];
+            // M63: C sieht den Wert, nicht die Zelle eines geteilten Werts
+            shared Val v = Val::open(args[i]);
             shared Obj? o = v.o;
             if (v.k == Tag::STR) {
                 if (v.s.contains(nul)) {
@@ -1523,6 +1524,10 @@ public:
     }
 
     static Dyn toDyn(shared Val v) {
+        if (v.k == Tag::OBJ && Val::isCell(v)) {
+            // M63: eine Zelle ist kein Vektor; übertragen wird ihr Inhalt
+            return toDyn(Val::open(v));
+        }
         Dyn d = new Dyn();
         if (v.k == Tag::BOOL) {
             d.kind = Dyn::BOOL;
@@ -1730,6 +1735,10 @@ public:
             return 0;
         }
         shared Obj? o = v.o;
+        if (o != null && o.cls == Obj::CELL) {
+            // M63 (R-4.50): ein geteilter Wert hasht nach seinem Inhalt
+            return hashValue(mut it, Val::open(v));
+        }
         if (o == null || o.cls < 0) {
             return 0;
         }
@@ -2489,6 +2498,9 @@ public:
             string what = "vector";
             if (o.cls >= 0) {
                 what = c.p.defs[o.cls].name;
+            } else if (o.cls == Obj::CELL) {
+                // M63: Zelle eines geteilten Tupels, Funktionswerts oder Enums
+                what = "shared value";
             }
             if (o.rc == 0) {
                 if (nOwn != 1 || nSh != 0) {

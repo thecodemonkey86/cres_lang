@@ -994,6 +994,14 @@ public:
         } else if (t.text == "shared") {
             ty = T.wrap(TK::Shared, ty);
         } else if (t.text == "weak") {
+            if (!T.isError(ty) && !T.mentionsParam(ty)) {
+                // M63 (R-4.41, F-23): weak vor einem ausgeschriebenen kopierbaren Typ ist ein
+                // Fehler; geprüft wird, wenn alle Typen aufgelöst sind (checkPending: ein Enum
+                // kennt seine Varianten hier noch nicht)
+                Pending wp = new Pending(file, t.line, t.col, -1);
+                wp.args.push(ty);
+                pending.push(wp);
+            }
             ty = T.wrap(TK::Weak, ty);
         }
         for (i64 i = 1; i < t.kids.length; i++) {
@@ -2084,6 +2092,68 @@ public:
         return false;
     }
 
+    // M63 (R-4.53): Wie sicher ist t nicht kopierbar? 2: nie kopierbar (Klasse, Vektor, Array,
+    // Funktionstyp, Enum mit Daten oder ein Tupel mit einem solchen Teil); 1: das entscheidet ein
+    // Typargument (ein Typ-Parameter ohne Copyable oder ein Tupel, das nur seinetwegen nicht
+    // kopierbar ist); 0: kopierbar (R-5.26)
+    i64 uncopyable(Types T, i64 t) {
+        TK k = T.kind(t);
+        if (k == TK::Error || k == TK::Null || k == TK::Prim || k == TK::Shared || k == TK::Weak) {
+            return 0;
+        }
+        if (k == TK::Nullable) {
+            return uncopyable(T, T.arg(t, 0));
+        }
+        if (k == TK::Tuple) {
+            i64 r = 0;
+            for (i64 x : T.args(t)) {
+                i64 u = uncopyable(T, x);
+                if (u > r) {
+                    r = u;
+                }
+            }
+            return r;
+        }
+        if (k == TK::Param) {
+            return paramCopyable(T, T.idOf(t)) ? 0 : 1;
+        }
+        return copyable(T, t) ? 0 : 2;
+    }
+
+    // M63 (R-4.53): Ist ein Wert vom Typ shared X oder weak X (t, auch hinter ?) eine Zelle, ein
+    // gezähltes Objekt mit einem Platz für den Wert? 2: immer (X ist ein Tupel mit einem Teil, der
+    // nie kopierbar ist, ein Funktionstyp oder ein Enum mit Daten); 1: das entscheidet ein
+    // Typargument; 0: nie (ein Objekt einer Klasse, ein Vektor und ein Array sind selbst das
+    // geteilte Objekt, und vor einem kopierbaren Typ ändert shared nichts, R-4.52)
+    i64 cellKind(Types T, i64 t) {
+        i64 u = t;
+        while (T.kind(u) == TK::Nullable) {
+            u = T.arg(u, 0);
+        }
+        if (T.kind(u) != TK::Shared && T.kind(u) != TK::Weak) {
+            return 0;
+        }
+        return cellOf(T, T.arg(u, 0));
+    }
+
+    // dasselbe für den Typ X unter shared oder weak
+    i64 cellOf(Types T, i64 x) {
+        TK k = T.kind(x);
+        if (k == TK::Nullable || k == TK::Shared || k == TK::Weak) {
+            return cellOf(T, T.arg(x, 0));
+        }
+        if (k == TK::Func) {
+            return 2;
+        }
+        if (k == TK::Tuple || k == TK::Param) {
+            return uncopyable(T, x);
+        }
+        if (k == TK::Named && defs[T.idOf(x)].kind == DefKind::Enum) {
+            return copyable(T, x) ? 0 : 2;
+        }
+        return 0;
+    }
+
     // Typ aus cres.sync der Standardbibliothek
     bool inSync(i64 d) {
         return defs[d].pkg == "cres.sync" && projStd[defs[d].project];
@@ -2440,6 +2510,13 @@ public:
     void checkPending(mut Types T) mut {
         Diag[] found = [];
         for (Pending p : pending) {
+            if (p.def < 0) {
+                // M63 (R-4.41, F-23): weak braucht einen Typ mit Identität
+                if (copyable(T, p.args[0])) {
+                    found.push(mk(p.file, p.line, p.col, "R-4.41", "weak requires a type with identity; " + show(T, p.args[0]) + " is copyable"));
+                }
+                continue;
+            }
             Subst map = substMap(p.def, p.args);
             // R-16.14: Der Elementtyp eines Kanals ist nicht nullbar (null heißt: Kanal geschlossen).
             string pn = defs[p.def].name;

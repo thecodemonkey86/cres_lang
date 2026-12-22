@@ -1,0 +1,77 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.53, R-4.29, R-5.26
+// Aussage: R-4.53/a, R-4.53/c, R-4.53/h, R-4.41/d
+// Erwartet: Ausgabe "circle 2\n12 12 true\ntrue\ndot true 0\n24\n~Tag 1\ngone true\nend"; Exit-Code 0
+// Ein geteiltes Enum mit Daten: Zwei Halter lesen denselben Wert im switch, same ist true, weak
+// lebt bis zum letzten Halter. Auch ein Wert ohne Daten hat eine Identität, wenn sein Typ Daten hat.
+class Tag {
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+
+    destructor() {
+        print("~Tag " + n.toString());
+    }
+}
+
+enum Shape {
+    Dot,
+    Circle(i64 r),
+    Rect(i64 w, i64 h),
+    Named(Tag t)
+}
+
+class U {
+public:
+    static i64 area(Shape s) {
+        switch (s) {
+            case Dot:
+                return 0;
+            case Circle(r):
+                return 3 * r * r;
+            case Rect(w, h):
+                return w * h;
+            case Named(t):
+                return t.n;
+        }
+    }
+
+    static i64 viaShared(shared Shape s) {
+        return U::area(s);
+    }
+}
+
+i32 main(string[] args) {
+    shared Shape s = Shape::Circle(2);
+    shared Shape u = s;
+    switch (s) {
+        case Circle(r):
+            print("circle " + r.toString());
+        default:
+            print("other");
+    }
+    print(U::area(u).toString() + " " + U::viaShared(s).toString() + " " + same(s, u).toString());
+    weak Shape w = s;
+    print((w.lock() != null).toString());
+    shared Shape d = Shape::Dot;
+    shared Shape d2 = d;
+    print("dot " + same(d, d2).toString() + " " + U::area(d2).toString());
+    shared Shape[] v = [];
+    v.push(s);
+    v.push(u);
+    i64 total = 0;
+    for (shared Shape x : v) {
+        total += U::area(x);
+    }
+    print(total.toString());
+    shared Shape[] hs = [];
+    hs.push(Shape::Named(new Tag(1)));
+    weak Shape wn = hs[0];
+    hs.clear();
+    print("gone " + (wn.lock() == null).toString());
+    print("end");
+    return 0;
+}

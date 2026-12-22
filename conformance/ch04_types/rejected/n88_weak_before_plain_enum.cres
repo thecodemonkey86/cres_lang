@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.41
+// Aussage: R-4.41/a
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (F-23: ein Enum ohne Daten ist
+// kopierbar und hat keine Identität; weak braucht eine).
+enum Color {
+    Red,
+    Green
+}
+
+class Lamp {
+public:
+    weak Color c; // FEHLER
+
+    constructor(shared Color c) {
+        this.c = c;
+    }
+}
+
+i32 main(string[] args) {
+    Lamp l = new Lamp(Color::Red);
+    print((l.c.lock() == null).toString());
+    return 0;
+}

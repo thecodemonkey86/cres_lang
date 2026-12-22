@@ -366,6 +366,11 @@ public:
         if (a.k == Tag::NULL || b.k == Tag::NULL) {
             return a.k == b.k;
         }
+        if ((a.k == Tag::OBJ || b.k == Tag::OBJ) && (Val::isCell(a) || Val::isCell(b))) {
+            // M63 (R-4.50): ein geteilter Wert vergleicht nach seinem Inhalt; die Identität
+            // fragt nur same
+            return equal(mut it, Val::open(a), Val::open(b));
+        }
         if (a.k == b.k) {
             if (Tag::isInt(a.k) || a.k == Tag::BOOL || a.k == Tag::CHAR || a.k == Tag::BYTE) {
                 return a.x == b.x;
@@ -434,6 +439,10 @@ public:
 
     // -1, 0 oder 1
     static i64 compare(mut ByteRuntime it, shared Val a, shared Val b) {
+        if ((a.k == Tag::OBJ || b.k == Tag::OBJ) && (Val::isCell(a) || Val::isCell(b))) {
+            // M63 (R-4.50): ein geteilter Wert ordnet nach seinem Inhalt
+            return compare(mut it, Val::open(a), Val::open(b));
+        }
         if (a.k == b.k) {
             if (a.k == Tag::I32 || a.k == Tag::I64 || a.k == Tag::I8 || a.k == Tag::I16 || a.k == Tag::CHAR || a.k == Tag::BYTE) {
                 if (a.x < b.x) {

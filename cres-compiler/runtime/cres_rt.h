@@ -172,7 +172,8 @@ struct RFun {
 
 /* Laufzeittypen (für Typargumente und new T()) */
 typedef struct RTy {
-    int32_t kind;   /* 0 sonst, 1 Klasse */
+    int32_t kind;   /* Bit 0: Klasse oder Enum (def); M63: Bit 1: kopierbar (R-5.26), Bit 2: Tupel
+                     * (kopierbar, wenn es alle args sind); 0: sonst, nicht kopierbar */
     int32_t def;
     int32_t n;
     const struct RTy** args;
@@ -528,6 +529,59 @@ static inline rv rt_transfer_var(rv* cell) {
     }
     return rt_transfer_var_slow(cell);
 }
+/* M63: Variable eines kopierbaren Typs (R-5.26) an einen Besitzer übergeben: immer eine Kopie,
+ * die Variable behält ihren Wert. Ob verschoben oder kopiert wird, sagt der Prüfer (RtInfo.moves),
+ * nicht der Wert: Ein Tupel mit einem geteilten Objekt darin ist kopierbar, obwohl es ein Objekt
+ * hält. Ein Tupel wird elementweise kopiert, jeder geteilte Teil bekommt einen Verweis mehr. */
+rv rt_copy_var_slow(rv* cell);
+static inline rv rt_copy_var(rv* cell) {
+    rv cur = *cell;
+    if (cur.tag == RT_OBJ) {
+        RObj* o = (RObj*)cur.v.p;
+        if ((cur.form == F_SHARED || cur.form == F_BORROW) && o->rc > 0) {
+            o->rc++;
+            cur = rv_with_form(cur, F_SHARED);
+            return cur;
+        }
+    } else if (cur.tag < RT_STR || cur.tag == RT_SLICE || cur.tag == RT_ENUM) {
+        return cur;
+    } else if (cur.tag == RT_STR) {
+        rt_str_ref((RStr*)cur.v.p);
+        return rv_with_form(cur, F_OWN);
+    }
+    return rt_copy_var_slow(cell);
+}
+/* M63 (R-4.53): Zelle. Ein geteiltes Tupel mit einem Teil, der nicht kopierbar ist, ein geteilter
+ * Funktionswert und ein geteiltes Enum mit Daten sind ein gezähltes Objekt der eingebauten Klasse
+ * rt_cell_class mit einem Platz, der den eigenen Wert hält. Zähler, Sperre, weak, same und die
+ * Freigabe sind die eines Objekts. Ein Wert vom Typ shared X ist die Zelle (oder null); wer ihn
+ * als X braucht, öffnet sie (rt_open) und bekommt eine Sicht auf den Platz. Unter dem Typ X liegt
+ * nie eine Zelle. */
+extern const RClass rt_cell_class;
+static inline int rt_is_cell(rv v) { return v.tag == RT_OBJ && ((RObj*)v.v.p)->cls == &rt_cell_class; }
+static inline rv rt_open(rv v) {
+    if (v.tag == RT_OBJ && ((RObj*)v.v.p)->cls == &rt_cell_class) return rv_view(((RObj*)v.v.p)->slots[0]);
+    return v;
+}
+/* Ort des Werts: der Platz der Zelle an *s, sonst s selbst */
+static inline rv* rt_open_slot(rv* s) {
+    if (s->tag == RT_OBJ && ((RObj*)s->v.p)->cls == &rt_cell_class) return &((RObj*)s->v.p)->slots[0];
+    return s;
+}
+/* Tupel, Enum-Wert oder Funktionswert: was als geteilter Wert eine Zelle bekommen kann */
+static inline int rt_is_agg(rv v) { return v.tag >= RT_TUP && v.tag <= RT_FUNC; }
+/* zwei Antworten von rt_ty_cp zusammen: 0, wenn eine 0 ist, sonst -1, wenn eine unbekannt ist */
+static inline int rt_cp_and(int a, int b) { return (a == 0 || b == 0) ? 0 : ((a < 0 || b < 0) ? -1 : 1); }
+/* convert in einen Typ shared X, dessen Werte immer Zellen sind: Der eigene Wert v geht in eine
+ * neue Zelle; null und eine Zelle bleiben. */
+rv rt_to_cell(rv v);
+/* convert in einen Typ shared X, bei dem ein Typargument entscheidet (shared T, shared (T, i64)):
+ * cp sagt, ob X mit den Typargumenten kopierbar ist (1 ja, 0 nein, -1 unbekannt: dann nach dem
+ * Wert). Ein Objekt wird geteilt wie bei rt_to_shared; ein Funktionswert und ein Enum, dessen Typ
+ * Daten hat, bekommen immer eine Zelle, ein Tupel nach cp; ein kopierbarer Wert bleibt (F-22). */
+rv rt_to_shared_c(rv v, int cp);
+/* Ist der Laufzeittyp kopierbar (R-5.26)? 1 ja, 0 nein, -1 unbekannt (t ist NULL) */
+int rt_ty_cp(const struct RTy* t);
 /* convert in einen shared-Typ */
 static inline rv rt_to_shared(rv v) {
     if (v.tag == RT_OBJ && v.form == F_OWN) {
@@ -644,6 +698,8 @@ rv rt_enumd(int32_t def, int32_t idx, int n, rv* items);
 int rt_is_subclass(const RClass* c, int32_t def);
 const RTy* rt_ty(int32_t kind, int32_t def, int32_t n, const RTy** args);
 const RTy* rt_tyv(int32_t def, int32_t n, ...);
+const RTy* rt_tyt(int32_t n, ...);              /* M63: Tupeltyp aus n Laufzeittypen */
+const RTy* rt_ty_formed(const RTy* t);          /* M63: derselbe Typ unter shared oder weak (kopierbar) */
 int rt_field_index(RObj* o, int idx);
 void rt_cleanup_abort(int st);
 int rt_suppress(rv old, int idx);
@@ -860,6 +916,7 @@ RFun* rt_fun_new(RFn fn, int own, int n);
 rv rv_fun(RFun* f, uint8_t form);
 int rt_call_value(rv* ret, rv f, rv* args);
 int rt_capture_own(rv* cell, rv* out);          /* own-Lambda: Erfassung per Wert (R-10.8) */
+int rt_capture_copy(rv* cell, rv* out);         /* M63: dasselbe für einen kopierbaren Typ: immer eine Kopie */
 
 /* Rahmen: Stapel der Namen für den Stacktrace (inline, M7) */
 #define RT_MAX_DEPTH 12000

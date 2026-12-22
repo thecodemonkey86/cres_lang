@@ -684,7 +684,7 @@ public:
                 }
             }
         }
-        if (moves && inside && k == "name" && n.id >= 0 && n.id < a.checker.rt.consumes.length && a.checker.rt.consumes[n.id]) {
+        if (moves && inside && k == "name" && n.id >= 0 && n.id < a.checker.rt.moves.length && a.checker.rt.moves[n.id]) {
             ref LocalDecl? ld = locals.get(targetOf(p, params, n));
             if (ld != null && !ld.borrowed && (ld.info % 256 & M_OWN) != 0) {
                 out.append(hint(lines, n.line, cast<i64>(n.col) + n.text.length, "move", 0, true, false,

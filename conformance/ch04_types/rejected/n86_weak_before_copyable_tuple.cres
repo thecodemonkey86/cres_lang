@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.41
+// Aussage: R-4.41/a
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (weak vor einem Tupel aus kopierbaren Teilen, F-23).
+class Box {
+public:
+    i64 n = 0;
+}
+
+class Holder {
+public:
+    weak (shared Box, i64)? w = null; // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}

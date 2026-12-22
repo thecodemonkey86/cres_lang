@@ -29,15 +29,16 @@
 #    Umwandlung selbst (storeOf); die Umwandlung mit typeOf(Ziel) in CGen ist danach ohne Wirkung,
 #    und ein zusätzlicher Vermerk nennt denselben Typ wie die Vereinbarung. Die Laufzeittests der
 #    Kapitel 4, 5, 8, 10 und 12 (Zahlarten, Überlauf) laufen nativ gleich.
-# I: shared unter einem Schritt eines Pfads nur aus Elementen (M59). Der Gegenstand eines Bereichs,
-#    Elements oder Tupelelements ist ein Vektor, eine Sicht, ein Text oder ein Tupel, nie shared T
-#    (shared steht nur vor einem Klassentyp; `shared T[]` ist ein Vektor von shared T). shared kann
-#    dort nur unter einem as liegen, und das as ist dann der oberste Schritt (D). Die Suche ab dem
-#    letzten as findet deshalb nie shared, und ob sie an einem Bereich endet, ändert nichts. Der
-#    Fall unter dem as ist n315. In crescc probt pathInto ein as nie (k != "as"), und darunter
-#    liegen in diesem Zweig von writablePath nur Elemente (noField): Auch eine Suche über das letzte
-#    as hinaus findet dort kein shared. cresc prüft in writable_path den Gegenstand unter dem as
-#    mit; dort töten n315 und n316 den Mutanten.
+# I: Rückgabewert der Suche nach shared unter einem Schritt eines Pfads nur aus Elementen (M59,
+#    neu begründet mit M63). Seit R-4.53 kann der Gegenstand eines Tupelelements ein geteilter
+#    Wert sein (h.get().1 = 9): Die Suche findet ihn, auch hinter einem Bereich (l44, l46), und
+#    nicht unter einem as (n315, n316, n318). Der Mutant von cresc, der die Suche an einem Bereich
+#    enden lässt, wird seitdem getötet (l46) und steht nicht mehr hier. Übrig ist der Rückgabewert
+#    true nach einem Treffer in writable_path von cresc: Niemand liest ihn. Nur der Zweig für
+#    b ? x : y und x ?? y (A) wertet das Ergebnis aus, und er ruft mit Borrow auf, das vor der
+#    Suche endet; mit false bleibt nur eine Meldung aus, die es an dieser Stelle nicht gibt. In
+#    crescc probt pathInto ein as nie (k != "as"); ob die Suche über das letzte as hinausgeht,
+#    entscheidet seit M63 n318 (Element eines geteilten Tupels unter dem as).
 # J: Zahl der Proben unter dem ersten shared-Treffer (pathInto, M59). Der Abstieg geht nur durch
 #    Klammern, Felder, Elemente, Bereiche und as und hält an einem Aufruf an; eine Kette a.f().g()
 #    liegt deshalb ganz in jedem geprobten Gegenstand oder in keinem. Eine weitere Probe trägt
@@ -64,7 +65,7 @@
 
 cresc:consume:+18:if-negate:0  # C
 cresc:consume:+4:logic:0  # F (b)
-cresc:consume:+72:logic:0  # D
+cresc:consume:+76:logic:0  # D
 cresc:lvalue:+20:bool-flip:0  # C: Bound(true) entsteht nie; für Bound(false) meldet ein späterer Zweig R-8.19 in derselben Zeile
 cresc:writable:+4:return-flip:0  # A
 cresc:writable:+8:bool-flip:0  # B
@@ -72,7 +73,6 @@ cresc:writable:+14:return-flip:0  # A
 cresc:writable:+18:return-flip:0  # A
 cresc:writable_path:+12:return-flip:0  # A
 cresc:writable_path:+20:return-flip:0  # A
-cresc:writable_path:+28:bool-flip:1  # I
 cresc:writable_path:+30:return-flip:0  # I
 cresc:writable_path:+38:bool-flip:0  # A
 cresc:index_step:+1:bool-flip:0  # L
@@ -90,7 +90,7 @@ crescc:consume:+4:logic:1  # F (a, b)
 crescc:consume:+4:logic:2  # F (a, b)
 crescc:consume:+4:logic:3  # F (a, b)
 crescc:consume:+4:relop:4  # F (c)
-crescc:consume:+91:logic:0  # D
+crescc:consume:+94:logic:0  # D
 crescc:lvalue:+1:relop:1  # C: (h?.b) = … meldet über die Klammer dieselbe Regel R-8.19 mit R-6.16, nur der Text nennt die Klammer
 crescc:lvalue:+47:if-negate:0  # E
 crescc:lvalue:+47:logic:0  # E
@@ -116,7 +116,6 @@ crescc:indexStep:+1:bool-flip:0  # L
 crescc:readBase:+14:bool-flip:0  # M
 crescc:readBase:+30:bool-flip:0  # M
 crescc:readBase:+32:relop:1  # M
-crescc:writablePath:+33:bool-flip:0  # I
 crescc:topFrom:+1:relop:0  # I: ein as als erster Schritt; pathInto probt es nicht, und die anderen Abfragen fragen Schritte hinter ihm
 
 # ---- M58: Mutanten von VmLower (mutate_codegen.py --impl vmlower) ----
@@ -184,6 +183,8 @@ placert-cgen:changeLevel:+5:relop:0  # V1: fast jeder Knoten zählt als Aufruf (
 placert-cgen:usesLambda:+9:return-flip:0  # V1: "Lambda" bei jedem Wert; fixedPlace sagt dann nie "fest", und CGen bestimmt das Ziel nach der rechten Seite neu
 vmlower:hold:+1:relop:0  # V6
 vmlower:keptReg:+1:release-order:0  # V7
+vmlower:cellTy:+1:relop:1  # C5: Typ 0 ist TK::Error, nie shared oder weak
+vmlower:wantsValue:+1:relop:0  # C5: Typ 0 ist TK::Error und kommt als Zieltyp nicht vor
 placert:mayFail:+21:return-flip:0  # V1
 placert:mayFail:+2:logic:0  # V1: Blätter (Namen, Literale) zählen als "kann scheitern"
 placert:mayFail:+2:logic:1  # V1
@@ -236,6 +237,9 @@ placert:rangeRoots:+2:logic:0  # V3
 #     ausgewertet und überschreibt es.
 # C8: In einem Lambda läuft eine gefangene Variable nur über ein Lambda auf der rechten Seite
 #     (usesLambda) oder replace/take (rebinds) zu einem anderen Objekt (R-10.7, wie V10).
+# C9: opened (M63) rufen nur switchStmt und copy, und beide melden den Wert unmittelbar davor
+#     selbst als Zwischenwert an (tempEmit). Die Anmeldung in opened trifft dann eine Sicht und
+#     tut nichts; sie steht dort für einen künftigen Rufer.
 placert:mayFail:+8:logic:0  # V1: Klammern zählen als "kann scheitern"
 placert:mayFail:+8:logic:1  # V1: b ? x : y und ?? zählen als "kann scheitern"
 placert:mayFail:+9:if-negate:0  # V1: jeder andere Knoten mit der Formel für unäre Operatoren; binäres - wie quietOp, sonst "kann scheitern"
@@ -260,6 +264,8 @@ cgen:fixedPlace:+10:relop:1  # C5
 cgen:fixedPlace:+14:if-negate:0  # C6 für Tupel; Grundwerte und Objekte sind nie fest (C4)
 cgen:fixedPlace:+14:relop:2  # C4: nur TK::Error (C5) wäre fest
 cgen:fixedPlace:+26:if-negate:0  # C4 außerhalb von Lambdas; gefangene Variablen C8
+cgen:mayBeCell:+1:relop:1  # C5
+cgen:opened:+4:drop-call:0  # C9
 placert-cgen:runsCode:+2:relop:0  # V1 (wie placert)
 placert-cgen:runsCode:+2:relop:3  # V1 (wie placert)
 placert-cgen:runsCode:+15:return-flip:0  # V1 (wie placert)

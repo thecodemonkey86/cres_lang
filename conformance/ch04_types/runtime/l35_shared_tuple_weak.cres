@@ -1,0 +1,47 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.53, R-4.41, R-5.14
+// Aussage: R-4.41/d
+// Erwartet: Ausgabe "alive 1 5 true\n~Box 9\nfresh true\nheld true\n~Box 3\ngone true\nend\n~Box 1"; Exit-Code 0
+// weak vor einem geteilten Tupel: lock() liefert das Tupel, solange ein Halter lebt, danach null.
+class Box {
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+
+    destructor() {
+        print("~Box " + n.toString());
+    }
+}
+
+class W {
+public:
+    static weak (Box, i64) fresh() {
+        shared (Box, i64) x = (new Box(9), 9);
+        return x;
+    }
+}
+
+i32 main(string[] args) {
+    shared (Box, i64) t = (new Box(1), 2);
+    weak (Box, i64) w = t;
+    {
+        shared (Box, i64)? a = w.lock();
+        if (a != null) {
+            a.1 = 5;
+            print("alive " + a.0.n.toString() + " " + t.1.toString() + " " + same(a, t).toString());
+        }
+    }
+    weak (Box, i64) w2 = W::fresh();
+    print("fresh " + (w2.lock() == null).toString());
+    shared (Box, i64)[] hs = [];
+    hs.push((new Box(3), 4));
+    weak (Box, i64) wp = hs[0];
+    print("held " + (wp.lock() != null).toString());
+    hs.clear();
+    print("gone " + (wp.lock() == null).toString());
+    print("end");
+    return 0;
+}

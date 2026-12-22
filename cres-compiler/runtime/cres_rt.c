@@ -1739,8 +1739,81 @@ rv rt_transfer_var_slow(rv* cell) {
     }
 }
 
+/* M63: siehe rt_copy_var. Die Kopie entsteht über eine Sicht, damit jedes Element einen eigenen
+ * Verweis bekommt (wie share). */
+rv rt_copy_var_slow(rv* cell) {
+    rv cur = *cell;
+    switch (cur.tag) {
+    case RT_OBJ: case RT_STR: case RT_TUP: case RT_ENUMD: case RT_FUNC:
+        return rt_own_copy(rv_view(cur));
+    default:
+        return cur;
+    }
+}
+
+/* M63: die Klasse der Zelle. Sie ist keine Klasse des Programms: keine Nummer einer Definition,
+ * kein Destruktor, keine Methoden; ein Feld, das mit der Zelle freigegeben wird. */
+const RClass rt_cell_class = { -3, "shared", "shared", NULL, 1, 0, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL, 0, 0, 1 };
+
+static rv cell_new(rv v) {
+    RObj* o = rt_obj_new(&rt_cell_class, NULL, 0);
+    o->slots[0] = v;
+    o->rc = 1;
+    return rv_obj(o, F_SHARED);
+}
+
+rv rt_to_cell(rv v) {
+    if (v.tag == RT_NULL) return v;
+    if (v.tag == RT_OBJ) return rt_to_shared(v);
+    if (v.tag == RT_TUP || v.tag == RT_FUNC || v.tag == RT_ENUMD || v.tag == RT_ENUM) return cell_new(rt_promote(v));
+    return v;
+}
+
+/* kopierbar nach dem Wert, wenn der Typ nicht ankommt: Ein geteiltes oder schwaches Objekt ist es,
+ * ein eigenes nicht; null gilt als kopierbar (der Typ wüsste es besser) */
+static int value_cp(rv v) {
+    switch (v.tag) {
+    case RT_OBJ: return v.form != F_OWN && !(v.form == F_BORROW && ((RObj*)v.v.p)->rc == 0);
+    case RT_FUNC: case RT_MOVED: case RT_UNINIT: return 0;
+    case RT_ENUM: return rt_enums[v.x]->plain;
+    case RT_ENUMD: return 0;
+    case RT_TUP:
+        for (int i = 0; i < rt_tup_n(v); i++)
+            if (!value_cp(rt_tup_item(v, i))) return 0;
+        return 1;
+    default: return 1;
+    }
+}
+
+rv rt_to_shared_c(rv v, int cp) {
+    switch (v.tag) {
+    case RT_OBJ: return rt_to_shared(v);
+    case RT_FUNC: case RT_ENUMD: return cell_new(rt_promote(v));
+    case RT_ENUM: return rt_enums[v.x]->plain ? v : cell_new(v);
+    case RT_TUP:
+        if (cp < 0) cp = value_cp(v);
+        return cp ? v : cell_new(rt_promote(v));
+    default: return v;
+    }
+}
+
+int rt_ty_cp(const RTy* t) {
+    if (!t) return -1;
+    if (t->kind & 2) return 1;
+    if (t->kind & 4) {
+        for (int i = 0; i < t->n; i++) {
+            int c = rt_ty_cp(t->args[i]);
+            if (c <= 0) return c;
+        }
+        return 1;
+    }
+    if ((t->kind & 1) && t->def >= 0 && t->def < rt_def_count && rt_enums[t->def]) return rt_enums[t->def]->plain;
+    return 0;
+}
 
 int rt_to_weak(rv* v) {
+    /* M63 (F-23): Über weak T mit einem kopierbaren Typargument hält der Verweis eine Kopie; ein
+     * Wert, der kein Objekt ist, bleibt, wie er ist, und lock() liefert ihn */
     if (v->tag == RT_OBJ && (v->form == F_SHARED || v->form == F_BORROW)) {
         RObj* o = (RObj*)v->v.p;
         rv old = *v;
@@ -1838,6 +1911,7 @@ static int is_num_tag(uint8_t t);
 rv* rt_tup_slot_s(rv* t, int k, rv* cell, int64_t* raw, int64_t* rk) {
     *raw = 0;
     *rk = 0;
+    t = rt_open_slot(t);
     if (t->tag != RT_TUP || k < 0 || k >= t->x) {
         fprintf(stderr, "interner Fehler: Element %d eines Werts der Art %d ist kein Ort\n", k, (int)t->tag);
         abort();
@@ -1853,6 +1927,7 @@ rv* rt_tup_slot_s(rv* t, int k, rv* cell, int64_t* raw, int64_t* rk) {
 }
 
 rv rt_tup_place(rv t, int k, int dyn) {
+    t = rt_open(t);
     if (t.tag != RT_TUP || k < 0 || k >= t.x) {
         fprintf(stderr, "interner Fehler: Element %d eines Werts der Art %d ist kein Ort\n", k, (int)t.tag);
         abort();
@@ -2461,8 +2536,11 @@ int rt_lock_weak(rv* out, rv w) {
             *out = rv_obj(o, F_SHARED);
             return ST_OK;
         }
+        *out = rv_null();
+        return ST_OK;
     }
-    *out = rv_null();
+    /* M63 (F-23): weak T mit einem kopierbaren Typargument hält eine Kopie des Werts */
+    *out = (w.tag == RT_MOVED || w.tag == RT_UNINIT) ? rv_null() : rt_own_copy(rv_view(w));
     return ST_OK;
 }
 
@@ -2548,6 +2626,7 @@ static int destruct(RObj* o) {
 }
 
 int rt_unpack(rv v, int n, rv* out) {
+    v = rt_open(v);
     if (v.tag == RT_TUP) {
         rv* it = rt_tup_items(v);
         if (v.form == F_BORROW) {
@@ -2726,6 +2805,15 @@ static int copy_levels(RObj* n, const RClass* c, rv src) {
 int rt_deep_copy(rv* out, rv v) {
     if (v.tag == RT_OBJ) {
         RObj* o = (RObj*)v.v.p;
+        if (o->cls == &rt_cell_class) {
+            /* M63: ein geteilter Wert als Teil (Element, Tupelteil): eine neue Zelle mit einer
+             * Kopie des Inhalts; copy(s) selbst öffnet die Zelle vorher und liefert den Inhalt */
+            rv x;
+            int st = rt_deep_copy(&x, rv_view(o->slots[0]));
+            if (st) return st;
+            *out = cell_new(x);
+            return ST_OK;
+        }
         if (!o->cls && o->ek == RT_TUP) {
             /* M50: Vektor aus Tupeln, jedes Element einzeln; M51: rohe Plätze als Bits */
             RObj* n = vec_new_t(o->len, o->tn, o->tsc);
@@ -2862,6 +2950,7 @@ rv rv_fun(RFun* f, uint8_t form) {
 }
 
 int rt_call_value(rv* ret, rv f, rv* args) {
+    f = rt_open(f);
     if (f.tag != RT_FUNC) return rt_internal("Aufruf eines Werts, der keine Funktion ist");
     RFun* c = (RFun*)f.v.p;
     return c->fn(ret, c, args);
@@ -2902,6 +2991,13 @@ int rt_capture_own(rv* cell, rv* out) {
         *out = rt_own_copy(cur);
         return ST_OK;
     }
+}
+
+/* M63: Erfassung einer Variablen kopierbaren Typs (R-5.26) in einem own-Lambda: Das Lambda hält
+ * eine Kopie, die Variable bleibt benutzbar. */
+int rt_capture_copy(rv* cell, rv* out) {
+    *out = rt_copy_var(cell);
+    return ST_OK;
 }
 
 /* ================================================================ Arithmetik */
@@ -3066,6 +3162,9 @@ int rt_incdec_slow(rv* out, rv cur, int d) {
 static int sort_compare(int* out, rv a, rv b);
 
 int rt_equal_slow(int* out, rv a, rv b) {
+    /* M63 (R-4.50): ein geteilter Wert vergleicht sich wie sein Inhalt; die Identität fragt same */
+    a = rt_open(a);
+    b = rt_open(b);
     if (a.tag == b.tag && ((a.tag >= RT_I8 && a.tag <= RT_I64) || a.tag == RT_CHAR || a.tag == RT_BOOL || a.tag == RT_BYTE || (a.tag >= RT_U8 && a.tag <= RT_U64))) {
         *out = a.v.i == b.v.i;
         return ST_OK;
@@ -3126,6 +3225,8 @@ int rt_equal_slow(int* out, rv a, rv b) {
 }
 
 int rt_compare_slow(int* out, rv a, rv b) {
+    a = rt_open(a);
+    b = rt_open(b);
     if (a.tag == b.tag && a.tag >= RT_I8 && a.tag <= RT_I64) {
         *out = a.v.i < b.v.i ? -1 : a.v.i > b.v.i;
         return ST_OK;
@@ -4266,6 +4367,7 @@ int rt_builtin_static(rv* out, uint8_t p, const char* name, int n, rv* args) {
 }
 
 int rt_hash(int64_t* out, rv v) {
+    v = rt_open(v);
     if (rt_is_prim(v)) {
         switch (v.tag) {
         case RT_STR: {
@@ -8451,6 +8553,7 @@ int rt_case_int(rv v, uint64_t mag, int neg) {
 }
 
 int rt_variant_is(rv v, int32_t def, int64_t idx) {
+    v = rt_open(v);
     if (v.tag == RT_ENUM) return (def < 0 || v.x == def) && v.v.i == idx;
     if (v.tag == RT_ENUMD) {
         RAgg* a = (RAgg*)v.v.p;
@@ -8460,6 +8563,7 @@ int rt_variant_is(rv v, int32_t def, int64_t idx) {
 }
 
 rv rt_variant_item(rv v, int i) {
+    v = rt_open(v);
     if (v.tag == RT_ENUMD) {
         RAgg* a = (RAgg*)v.v.p;
         if (i < a->n) return rv_view(a->items[i]);
@@ -8553,8 +8657,23 @@ const RTy* rt_tyv(int32_t def, int32_t n, ...) {
     return rt_ty(1, def, n, a);
 }
 
+const RTy* rt_tyt(int32_t n, ...) {
+    const RTy* a[16];
+    va_list ap;
+    va_start(ap, n);
+    for (int i = 0; i < n && i < 16; i++) a[i] = va_arg(ap, const RTy*);
+    va_end(ap);
+    return rt_ty(4, 0, n, a);
+}
+
+const RTy* rt_ty_formed(const RTy* t) {
+    if (!t) return rt_ty(2, 0, 0, NULL);
+    if (t->kind & 2) return t;
+    return rt_ty(t->kind | 2, t->def, t->n, t->args);
+}
+
 int rt_new_param(rv* out, const RTy* t) {
-    if (!t || t->kind != 1 || !rt_classes[t->def])
+    if (!t || !(t->kind & 1) || (t->kind & 2) || !rt_classes[t->def])
         return rt_internal("new T(): T ist zur Laufzeit nicht bekannt (Typargumente generischer Methoden werden noch nicht mitgeführt)");
     const RClass* c = rt_classes[t->def];
     RObj* o = rt_obj_new(c, t->args, t->n);

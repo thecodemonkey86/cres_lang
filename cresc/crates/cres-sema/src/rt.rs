@@ -52,6 +52,7 @@ struct ExprEntry {
     call: Option<NonZeroU32>,
     captures: Option<NonZeroU32>,
     consumes: bool,
+    moves: bool,
 }
 
 #[derive(Debug, Default)]
@@ -61,15 +62,17 @@ struct FileRuntimeInfo {
     stores: Vec<Ty>,
     calls: Vec<CallInfo>,
     captures: Vec<Vec<String>>,
+    /// M63: je Eintrag von `captures`, ob die Erfassung die Variable verschiebt (R-10.8)
+    capture_moves: Vec<Vec<bool>>,
 }
 
 static EMPTY_FILE: FileRuntimeInfo = FileRuntimeInfo {
     expressions: Vec::new(), types: Vec::new(), stores: Vec::new(),
-    calls: Vec::new(), captures: Vec::new(),
+    calls: Vec::new(), captures: Vec::new(), capture_moves: Vec::new(),
 };
 
 static EMPTY_EXPR: ExprEntry = ExprEntry {
-    ty: None, store: None, call: None, captures: None, consumes: false,
+    ty: None, store: None, call: None, captures: None, consumes: false, moves: false,
 };
 
 /// Laufzeitdaten eines Ausdrucks. Seltene Einträge belegen im Index nur einen Platz.
@@ -97,6 +100,14 @@ impl<'a> ExpressionInfo<'a> {
         self.entry.consumes
     }
 
+    /// M63: Die Variable, die der Ausdruck nennt, gilt danach als verschoben. Ohne den Vermerk
+    /// ist die Übergabe an einen Besitzer eine Kopie (R-5.26): Ob verschoben wird, sagt der
+    /// Typ, nicht der Wert.
+    #[inline]
+    pub fn moves(&self) -> bool {
+        self.entry.moves
+    }
+
     #[inline]
     pub fn call(&self) -> Option<&'a CallInfo> {
         self.entry.call.map(|i| &self.file.calls[i.get() as usize - 1])
@@ -106,6 +117,13 @@ impl<'a> ExpressionInfo<'a> {
     #[inline]
     pub fn captures(&self) -> &'a [String] {
         self.entry.captures.map_or(&[], |i| &self.file.captures[i.get() as usize - 1])
+    }
+
+    /// M63: je erfasster Variablen, ob das own-Lambda sie verschiebt (R-10.8); sonst hält es
+    /// eine Kopie (R-5.26).
+    #[inline]
+    pub fn capture_moves(&self) -> &'a [bool] {
+        self.entry.captures.map_or(&[], |i| &self.file.capture_moves[i.get() as usize - 1])
     }
 }
 
@@ -158,13 +176,21 @@ impl RuntimeInfo {
         data.expressions[id].consumes = true;
     }
 
+    pub(crate) fn record_move(&mut self, key: Key) {
+        let (data, id) = self.expression_slot(key);
+        data.expressions[id].moves = true;
+    }
+
     pub(crate) fn record_call(&mut self, key: Key, call: CallInfo) {
         let (data, id) = self.expression_slot(key);
         save(&mut data.expressions[id].call, &mut data.calls, call);
     }
 
-    pub(crate) fn record_captures(&mut self, key: Key, captures: Vec<String>) {
+    pub(crate) fn record_captures(&mut self, key: Key, captures: Vec<String>, moves: Vec<bool>) {
         let (data, id) = self.expression_slot(key);
+        // dieselbe Stelle in beiden Listen
+        let mut at = data.expressions[id].captures;
+        save(&mut at, &mut data.capture_moves, moves);
         save(&mut data.expressions[id].captures, &mut data.captures, captures);
     }
 }
@@ -194,7 +220,7 @@ mod tests {
         rt.record_store(first, Ty::Prim(Primitive::I16));
         rt.record_consume(first);
         rt.record_call(second, CallInfo { target: Target::FuncValue, params: Vec::new() });
-        rt.record_captures((2, 8), vec!["wert".into()]);
+        rt.record_captures((2, 8), vec!["wert".into()], vec![true]);
 
         let expr = rt.expression(first);
         assert_eq!(expr.ty(), Some(&Ty::Prim(Primitive::I32)));
@@ -209,6 +235,8 @@ mod tests {
         assert!(matches!(expr.call().map(|call| &call.target), Some(Target::FuncValue)));
 
         assert_eq!(rt.expression((2, 8)).captures(), ["wert"]);
+        assert_eq!(rt.expression((2, 8)).capture_moves(), [true]);
+        assert!(!rt.expression(first).moves());
         assert!(rt.expression((2, 6)).captures().is_empty());
         assert!(rt.expression((1, 7)).ty().is_none());
         assert!(rt.expression((3, 7)).ty().is_none());

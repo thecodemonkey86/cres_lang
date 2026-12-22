@@ -37,6 +37,10 @@ public:
     }
 
     static shared Val method(mut ByteRuntime it, shared Val recv, string name, shared Val[] args) {
+        if (recv.k == Tag::OBJ && Val::isCell(recv)) {
+            // M63: eingebaute Methoden eines geteilten Werts laufen an seinem Inhalt
+            return method(mut it, Val::view(Val::open(recv)), name, args);
+        }
         if (name == "partitionPoint") {
             return partitionPoint(mut it, recv, args);
         }

@@ -224,6 +224,9 @@ public:
     static const i64 TUPSET = 191;
     // M54: R[a] = Ort (Tag PLACE) des Elements mit dem Pfad x im Ort R[b]
     static const i64 TUPPLACE = 192;
+    // M63 (R-4.53): R[a] = der Wert im Platz der Zelle R[b] als Sicht (c = 1: ohne Sicht, für den
+    // Aufruf eines geteilten Funktionswerts); ist R[b] keine Zelle, R[b] selbst
+    static const i64 OPEN = 193;
 }
 
 // Felder einer Klasse, die beim Anlegen eines Objekts zu setzen sind (einmal je Klasse des
@@ -403,6 +406,29 @@ public:
     // höchstens fünf Stufen
     static const i64 PATHROOT = 1099511627776;
 
+    // M63: Arten der Wurzel mit Öffnen am Ende des Pfads (mut-Argument vom Typ shared X für
+    // einen Parameter X): Steht dort eine Zelle, ist ihr Platz der Ort. 4 Register, 5 Zelle der
+    // Variablen, 7 erfasste Variable, 0 Ort
+    static i64 openRoot(i64 rk) {
+        if (rk == 1) { return 4; }
+        if (rk == 2) { return 5; }
+        if (rk == 3) { return 7; }
+        if (rk == 6) { return 0; }
+        return rk;
+    }
+
+    static bool opensRoot(i64 rk) {
+        return rk == 0 || rk == 4 || rk == 5 || rk == 7;
+    }
+
+    static i64 plainRoot(i64 rk) {
+        if (rk == 4) { return 1; }
+        if (rk == 5) { return 2; }
+        if (rk == 7) { return 3; }
+        if (rk == 0) { return 6; }
+        return rk;
+    }
+
     static i64 tupBackArg(i64 pathReg, i64 root, i64 kind, i64 tag) {
         return ((pathReg * 1048576 + root) * 4 + kind) * 64 + tag + 1;
     }
@@ -435,6 +461,9 @@ public:
     i64[] srcReg = [];
     i64[] srcRk = [];
     i64[] srcTag = [];
+    // M63: je Erfassung eines own-Lambdas, ob sie die Variable verschiebt (R-10.8); sonst eine
+    // Kopie (R-5.26)
+    bool[] moves = [];
 
     constructor(i64 id, bool isOwn) {
         this.id = id;

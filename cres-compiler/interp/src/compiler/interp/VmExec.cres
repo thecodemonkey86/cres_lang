@@ -681,6 +681,10 @@ public:
             case 107, 108: {
                 // MOVECELL, MOVEENV
                 shared Cell cl = op == 107 ? it.rc[fb + b] : envCell(it, fr, b);
+                if (c == 1) {
+                    it.rv[fb + a] = copyOut(mut it, cl.v);
+                    break;
+                }
                 (shared Val v, bool moved) = moveOut(mut it, cl.v);
                 if (moved) {
                     cl.v = it.vMoved;
@@ -782,6 +786,10 @@ public:
             }
             case 139: {
                 shared Val v = it.rv[fb + b];
+                if (v.k == Tag::OBJ) {
+                    // M63: ein geteiltes Enum
+                    v = Val::open(v);
+                }
                 it.ri[fb + a] = v.k == Tag::ENUM && v.y == c ? 1 : 0;
                 break;
             }
@@ -990,8 +998,14 @@ public:
             }
             case 190: {
                 // TUPGET d, Wurzel, Art * 64 + Typ + 1 (in c), Pfad (M54)
-                shared Val t = tupRoot(mut it, fr, fb, x / Va::PATHROOT, b);
-                store(mut it, fb + a, c / 64, c % 64 - 1, tupAt(t, x));
+                i64 rk = x / Va::PATHROOT;
+                shared Val t = tupRoot(mut it, fr, fb, rk, b);
+                shared Val e = tupAt(t, x);
+                if (e.k == Tag::OBJ && Va::opensRoot(rk)) {
+                    // M63: mut-Argument vom Typ shared X: der Wert im Platz der Zelle
+                    e = Val::open(e);
+                }
+                store(mut it, fb + a, c / 64, c % 64 - 1, e);
                 break;
             }
             case 191: {
@@ -1004,6 +1018,14 @@ public:
             case 192: {
                 // TUPPLACE d, Ort, Pfad (M54): Ort des Elements
                 shared Val pv = it.rv[fb + b];
+                if (pv.k == Tag::OBJ && Val::isCell(pv)) {
+                    // M63: das Feld oder Element hält ein geteiltes Tupel: der Ort beginnt im
+                    // Platz der Zelle
+                    shared Obj? co = pv.o;
+                    if (co != null) {
+                        pv = Val::cellPlace(co);
+                    }
+                }
                 if (pv.k != Tag::PLACE) {
                     it.rv[fb + a] = Val::view(tupAt(pv, x));
                     break;
@@ -1015,6 +1037,16 @@ public:
                 np.z = tupJoin(pv.z, x % Va::PATHROOT);
                 shared Val npr = np;
                 it.rv[fb + a] = npr;
+                break;
+            }
+            case 193: {
+                // M63: OPEN d, s, roh
+                shared Val v = it.rv[fb + b];
+                if (v.k == Tag::OBJ && Val::isCell(v)) {
+                    shared Val held = Val::open(v);
+                    v = c != 0 ? held : Val::view(held);
+                }
+                it.rv[fb + a] = v;
                 break;
             }
             case 186: {
@@ -1871,7 +1903,8 @@ public:
                             break;
                         }
                         shared Val v = it.rv[fb + b];
-                        shared Val item = v.item(c);
+                        // M63: auch durch die Zelle eines geteilten Tupels (cellItem)
+                        shared Val item = cellItem(v, c);
                         it.rv[fb + a] = x != 0 ? Val::view(item) : item;
                         break;
                     }
@@ -1892,13 +1925,15 @@ public:
                             it.ri[fb + a] = ex;
                             break;
                         }
-                        shared Val e = it.rv[fb + b].item(c);
+                        // M63: auch durch die Zelle eines geteilten Tupels (cellItem)
+                        shared Val e = cellItem(it.rv[fb + b], c);
                         store(mut it, fb + a, Vk::I, -1, e);
                         break;
                     }
                     case 189: {
                         // ITEMF (M50)
-                        shared Val e = it.rv[fb + b].item(c);
+                        // M63: auch durch die Zelle eines geteilten Tupels (cellItem)
+                        shared Val e = cellItem(it.rv[fb + b], c);
                         store(mut it, fb + a, Vk::F, x, e);
                         break;
                     }
@@ -2037,6 +2072,10 @@ public:
                     case 96: {
                         // MOVEV
                         shared Val cur0 = it.rv[fb + b];
+                        if (c == 1) {
+                            it.rv[fb + a] = copyOut(mut it, cur0);
+                            break;
+                        }
                         (shared Val v, bool moved) = moveOut(mut it, cur0);
                         if (moved) {
                             it.rv[fb + b] = it.vMoved;
@@ -2502,6 +2541,20 @@ public:
         return (cur, false);
     }
 
+    // M63: Wert einer Variablen kopierbaren Typs (R-5.26) für einen Besitzer: immer eine Kopie,
+    // die Variable behält ihren Wert. Ob verschoben oder kopiert wird, sagt der Prüfer
+    // (RtInfo.moves), nicht der Wert. Ein Tupel wird elementweise kopiert, jeder geteilte Teil
+    // bekommt einen Verweis mehr.
+    static shared Val copyOut(mut ByteRuntime it, shared Val cur) {
+        if (cur.k == Tag::MOVED || cur.k == Tag::UNINIT) {
+            throw it.internal("Variable ist nicht verfügbar");
+        }
+        if (cur.k == Tag::OBJ || cur.k == Tag::TUPLE || cur.k == Tag::FUNC) {
+            return it.ownCopy(Val::view(cur));
+        }
+        return cur;
+    }
+
     // Zwischenwerte ab der Marke in der Reihenfolge ihres Entstehens freigeben (cond in M22)
     static void releaseForward(mut ByteRuntime it, i64 mark) {
         shared Val[] ts = [];
@@ -2530,6 +2583,12 @@ public:
             }
             o.alive = false;
             o.bv = null;
+        } else if (v.k == Tag::OBJ && Val::isCell(v)) {
+            // M63: ein geteiltes Tupel wird zerlegt, ohne es zu verschieben: Sichten
+            shared Val held = Val::open(v);
+            for (i64 i = 0; i < held.count(); i++) {
+                vs.push(Val::view(held.item(i)));
+            }
         } else {
             throw it.internal("Tupel oder own-Objekt erwartet");
         }
@@ -2711,6 +2770,10 @@ public:
         // Zielregister: die Schleife schreibt es bei LEAVE; hier nur bei erledigten Aufrufen
         if (site.kind == 4) {
             shared Val fv = it.rv[fb + site.recv];
+            if (fv.k == Tag::OBJ) {
+                // M63: ein geteilter Funktionswert, den VmLower nicht geöffnet hat
+                fv = Val::open(fv);
+            }
             shared Closure? cl = fv.fn;
             if (fv.k != Tag::FUNC || cl == null) {
                 throw it.internal("Aufruf eines Werts, der keine Funktion ist");
@@ -2791,7 +2854,12 @@ public:
         shared Val? self = null;
         if (!m0.isStatic) {
             if (site.recv >= 0) {
-                self = Val::view(it.rv[fb + site.recv]);
+                shared Val rv0 = it.rv[fb + site.recv];
+                if (rv0.k == Tag::OBJ && Val::isCell(rv0)) {
+                    // M63: Methoden eines geteilten Werts laufen an seinem Inhalt
+                    rv0 = Val::open(rv0);
+                }
+                self = Val::view(rv0);
             } else {
                 self = selfAt(it, fr);
             }
@@ -2930,7 +2998,25 @@ public:
                 vals.push(c.table().subst(targs[i], outer));
             }
         }
-        if (!isVirt && !site.isVirtual && targs.length == 0 && m.tparams.length == 0 && site.kind != 4) {
+        // M63: Eine statische Methode einer generischen Klasse bekommt die Typargumente der Klasse
+        // am Aufruf (Target.ctargs) wie eine generische Methode die eigenen
+        i64[] cta = [];
+        if (m.isStatic && c.p.defs[d].tparams.length > 0) {
+            ref Target? ct = c.rt.calls[site.id];
+            if (ct != null) {
+                for (i64 t : ct.ctargs) {
+                    cta.push(t);
+                }
+            }
+        }
+        if (cta.length > 0) {
+            Subst couter = it.tmap();
+            for (i64 i = 0; i < c.p.defs[d].tparams.length && i < cta.length; i++) {
+                keys.push(c.p.defs[d].tparams[i]);
+                vals.push(c.table().subst(cta[i], couter));
+            }
+        }
+        if (!isVirt && !site.isVirtual && targs.length == 0 && m.tparams.length == 0 && cta.length == 0 && site.kind != 4) {
             site.direct = tf;
             site.directSelf = m0.isStatic ? 0 : (site.recv >= 0 ? 1 : 2);
         }
@@ -3030,6 +3116,11 @@ public:
                 o.rc = o.rc + 1;
                 return Val::ofObj(o, Tag::SHARED);
             }
+            if (wv.k != Tag::OBJ && wv.k > Tag::UNINIT) {
+                // M63 (F-23): weak T mit einem kopierbaren Typargument hält eine Kopie des
+                // Werts; lock() liefert sie immer
+                return copyOut(mut it, wv);
+            }
             return it.vNull;
         }
         if (site.kind == 7) {
@@ -3096,7 +3187,10 @@ public:
             }
             shared Val v = cur;
             bool moved = false;
-            if (cur.k == Tag::TUPLE || cur.k == Tag::ENUM) {
+            if (i < lam.moves.length && !lam.moves[i]) {
+                // M63: kopierbarer Typ: das Lambda hält eine Kopie
+                v = copyOut(mut it, cur);
+            } else if (cur.k == Tag::TUPLE || cur.k == Tag::ENUM) {
                 moved = !it.plainValue(cur);
             } else if (cur.k == Tag::OBJ && cur.y == Tag::OWN) {
                 moved = true;
@@ -3124,9 +3218,21 @@ public:
         if (!lam.isOwn) {
             cl.self = selfAt(it, fr);
         }
-        for (i64 i = 0; i < it.frames[fr].mtKeys.length; i++) {
-            cl.mtKeys.push(it.frames[fr].mtKeys[i]);
-            cl.mtVals.push(it.frames[fr].mtVals[i]);
+        i64 lcls = vfAt(it, fr).cls;
+        if (lam.isOwn && lcls >= 0 && it.c.p.defs[lcls].tparams.length > 0) {
+            // M63: Ein own-Lambda in einer Methode einer generischen Klasse hat kein this
+            // (R-10.10); es nimmt die Typargumente der Klasse bei der Erfassung mit (hinter
+            // denen der Methode), damit new T() und shared T in seinem Rumpf auflösen
+            Subst lmap = it.tmap();
+            for (i64 i = 0; i < lmap.keys.length; i++) {
+                cl.mtKeys.push(lmap.keys[i]);
+                cl.mtVals.push(lmap.vals[i]);
+            }
+        } else {
+            for (i64 i = 0; i < it.frames[fr].mtKeys.length; i++) {
+                cl.mtKeys.push(it.frames[fr].mtKeys[i]);
+                cl.mtVals.push(it.frames[fr].mtVals[i]);
+            }
         }
         shared Closure sc = cl;
         return Val::func(sc);
@@ -3359,6 +3465,11 @@ public:
             return;
         }
         if (idx >= 0 && idx < o.slots.length) {
+            if (Val::isCell(o.slots[idx])) {
+                // M63: das Element ist ein geteiltes Tupel; geschrieben wird in seinem Platz,
+                // der Verweis bleibt
+                return;
+            }
             o.slots[idx] = v;
         }
     }
@@ -3401,7 +3512,7 @@ public:
         }
         shared Val nv = v;
         if (p.z != 0) {
-            nv = tupWith(placeBase(mut it, p), tupSteps(p.z), 0, v);
+            nv = tupWith(placeBase(mut it, p), tupSteps(p.z), 0, v, false);
         }
         shared Obj? o = p.o;
         if (o == null) {
@@ -3443,13 +3554,37 @@ public:
     static shared Val tupAt(shared Val t, i64 path) {
         shared Val v = t;
         for (i64 k : tupSteps(path)) {
+            if (v.k == Tag::OBJ) {
+                // M63: ein geteiltes Tupel auf dem Pfad (oder als Wurzel): weiter in seinem Platz
+                v = Val::open(v);
+            }
             v = v.item(k);
         }
         return v;
     }
 
-    // Neues Tupel aus t mit v am Pfad steps[from..]; die übrigen Elemente bleiben dieselben
-    static shared Val tupWith(shared Val t, i64[] steps, i64 from, shared Val v) {
+    // M63: Element c eines Tupels oder Enums; ist v eine Zelle (ein geteilter Wert), das Element
+    // des Werts in ihrem Platz. Eigene Funktion, damit exec dafür nicht wächst
+    static shared Val cellItem(shared Val v, i64 c) {
+        if (v.k == Tag::OBJ) {
+            return Val::open(v).item(c);
+        }
+        return v.item(c);
+    }
+
+    // Neues Tupel aus t mit v am Pfad steps[from..]; die übrigen Elemente bleiben dieselben.
+    // M63: Ist t eine Zelle (ein geteiltes Tupel), wird in ihrem Platz geschrieben und t bleibt
+    // derselbe Verweis: Alle Halter sehen die Änderung. open: auch am Ende des Pfads (der Wert
+    // im Platz wird v)
+    static shared Val tupWith(shared Val t, i64[] steps, i64 from, shared Val v, bool open) {
+        if (t.k == Tag::OBJ && (open || from < steps.length)) {
+            shared Obj? co = t.o;
+            if (co != null && co.cls == Obj::CELL && co.slots.length > 0) {
+                shared Val nv = tupWith(co.slots[0], steps, from, v, false);
+                co.slots[0] = nv;
+                return t;
+            }
+        }
         if (from >= steps.length) {
             return v;
         }
@@ -3458,7 +3593,7 @@ public:
         i64 n = t.count();
         for (i64 i = 0; i < n; i++) {
             if (i == k) {
-                out.push(tupWith(t.item(i), steps, from + 1, v));
+                out.push(tupWith(t.item(i), steps, from + 1, v, open));
             } else {
                 out.push(t.item(i));
             }
@@ -3466,8 +3601,10 @@ public:
         return Val::tuple(out);
     }
 
-    // Wert an der Wurzel r der Art rk (1 Register, 2 Zelle, 3 erfasste Variable, 6 Ort)
-    static shared Val tupRoot(mut ByteRuntime it, i64 fr, i64 fb, i64 rk, i64 r) {
+    // Wert an der Wurzel r der Art rk (1 Register, 2 Zelle, 3 erfasste Variable, 6 Ort; M63:
+    // auch die Arten mit Öffnen am Ende, Va::openRoot)
+    static shared Val tupRoot(mut ByteRuntime it, i64 fr, i64 fb, i64 rk0, i64 r) {
+        i64 rk = Va::plainRoot(rk0);
         if (rk == 1) {
             return it.rv[fb + r];
         }
@@ -3485,8 +3622,9 @@ public:
 
     // v an das Element am Pfad x (mit Art der Wurzel) der Wurzel r schreiben
     static void tupPut(mut ByteRuntime it, i64 fr, i64 fb, i64 x, i64 r, shared Val v) {
-        i64 rk = x / Va::PATHROOT;
-        shared Val nt = tupWith(tupRoot(mut it, fr, fb, rk, r), tupSteps(x), 0, v);
+        i64 rk0 = x / Va::PATHROOT;
+        i64 rk = Va::plainRoot(rk0);
+        shared Val nt = tupWith(tupRoot(mut it, fr, fb, rk, r), tupSteps(x), 0, v, Va::opensRoot(rk0));
         if (rk == 1) {
             it.rv[fb + r] = nt;
         } else if (rk == 2) {

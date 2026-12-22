@@ -335,6 +335,48 @@ public:
     }
     static own Func<i64, i64> add(i64 k) { return own (i64 n) => n * 3 + k; }
 }""",
+    # M63: geteilte Werte (R-4.53): Tupel mit einem Objekt, Funktionswerte und Enums mit Daten unter
+    # shared, mit mehreren Haltern, weak und Schreibzugriffen
+    "Sv": """class Sb {
+public:
+    i64 n;
+    string tag;
+    constructor(i64 n, string tag) { this.n = n; this.tag = tag; }
+    copy(Sb o) { n = o.n; tag = o.tag + "c"; }
+    destructor() { print("~Sb " + tag + " " + n.toString()); }
+}
+
+enum Sh {
+    Dot,
+    Circle(i64 r),
+    Named(Sb b)
+}
+
+class Sv {
+public:
+    shared (Sb, i64) t;
+    weak (Sb, i64) w;
+    shared Func<i64, i64>? f = null;
+    shared Sh? e = null;
+    constructor(shared (Sb, i64) t) { this.t = t; this.w = t; }
+    static i64 size(Sh s) {
+        switch (s) {
+            case Circle(r):
+                return r;
+            case Named(b):
+                return b.n;
+            default:
+                return 0;
+        }
+    }
+    static i64 sum((Sb, i64) p) { return p.0.n + p.1; }
+    static void bump(mut i64 x) { x += 10; }
+    static i64 twice(Func<i64, i64> g, i64 v) { return g(g(v)); }
+    static shared T keep<T>(shared T x) { return x; }
+    static bool alive<T>(weak T x) { return x.lock() != null; }
+    static bool alike<T>(shared T a, shared T b) { return same(a, b); }
+    shared (Sb, i64) get() { return t; }
+}""",
     "Au": """class Au {
 public:
     static void wipe(shared Al j) {
@@ -2119,7 +2161,7 @@ class Gen(Blocks):
     # M58: --profile alias gewichtet die Muster des Fehlerkatalogs
     ALIAS_BLOCKS = ["alias_string", "alias_string", "alias_string", "alias_target", "alias_target", "alias_target",
                     "alias_life", "alias_life", "alias_arms", "alias_arms", "place", "element", "stages", "stages",
-                    "alias_temps"]
+                    "alias_temps", "alias_shared", "alias_shared", "alias_shared"]
 
     # M54: Zuweisungen an Orte mit Wirkung auf der rechten Seite und im Index. Jeder Schritt
     # deklariert seine Orte neu mit Werten in [0, 5]; jede Anweisung höchstens verdoppelt und
@@ -2621,6 +2663,139 @@ class Gen(Blocks):
             else:
                 self.mark("alias function value from call")
                 out.append(f"{ind}print(\"{tag} \" + Tw::greet(\"h{n}\")({n}) + \" \" + Tw::add({n})({n + 1}).toString());")
+        return out
+
+    def blk_alias_shared(self, env, ind):
+        """M63: geteilte Werte (R-4.53). Ein Tupel mit einem Objekt, ein Funktionswert oder ein
+        Enum mit Daten unter shared mit zwei und mehr Haltern (Variable, Feld, Element, über
+        allgemeinen Code), Schreibzugriffe über jeden Halter, weak über das Ende der Halter und
+        die Freigabe nach dem letzten."""
+        self.need("Sv")
+        tag = self.fresh("sv")
+        r = self.rng.random()
+        out = [f"{ind}{{"]
+        i2 = ind + "    "
+        n = lambda: self.rng.randint(0, 9)
+        if r < 0.5:
+            self.mark("alias shared tuple")
+            a, b = self.fresh("sa"), self.fresh("sb")
+            T = "shared (Sb, i64)"
+            out.append(f"{i2}{T} {a} = (new Sb({n()}, \"{tag}\"), {n()});")
+            out.append(i2 + self.pick([f"{T} {b} = {a};", f"{T} {b} = Sv::keep({a});", f"var {b} = {a};"]))
+            hs = [a, b]
+            holder = vec = weak = None
+            for _ in range(self.rng.randint(2, 6)):
+                x, y = self.pick(hs), self.pick(hs)
+                q = self.rng.random()
+                if q < 0.22:
+                    self.mark("alias shared tuple write")
+                    out.append(i2 + self.pick([f"{x}.1 = {n()};", f"{x}.1 += {n()};", f"{x}.1++;", f"{x}.0.n = {n()};",
+                                               f"Sv::bump(mut {x}.1);", f"({x}).1 = {y}.1 + {n()};"]))
+                elif q < 0.32 and holder is None:
+                    self.mark("alias shared tuple field")
+                    holder = self.fresh("sh")
+                    out.append(f"{i2}Sv {holder} = new Sv({x});")
+                    hs += [f"{holder}.t", f"{holder}.get()"]
+                elif q < 0.42 and vec is None:
+                    self.mark("alias shared tuple element")
+                    vec = self.fresh("sv")
+                    out.append(f"{i2}{T}[] {vec} = [{x}, {y}];")
+                    hs += [f"{vec}[0]", f"{vec}[1]"]
+                elif q < 0.52 and weak is None:
+                    self.mark("alias shared tuple weak")
+                    weak = self.fresh("sw")
+                    out.append(f"{i2}weak (Sb, i64) {weak} = {x};")
+                elif q < 0.62:
+                    self.mark("alias shared tuple scope")
+                    c = self.fresh("sc")
+                    out += [f"{i2}{{", f"{i2}    {T} {c} = {x};", f"{i2}    {c}.1 += {n()};",
+                            f"{i2}    print(\"{tag} \" + same({c}, {y}).toString() + \" \" + {y}.1.toString());", f"{i2}}}"]
+                elif q < 0.72:
+                    self.mark("alias shared tuple copy")
+                    c = self.fresh("sc")
+                    out += [f"{i2}(Sb, i64) {c} = copy({x});", f"{i2}{c}.1 += 100;",
+                            f"{i2}print(\"{tag} \" + {c}.1.toString() + \" \" + {x}.1.toString() + \" \" + {c}.0.tag);"]
+                elif q < 0.8 and x in (a, b):
+                    self.mark("alias shared tuple replaced")
+                    out.append(f"{i2}{x} = (new Sb({n()}, \"{tag}r\"), {n()});")
+                elif q < 0.88:
+                    self.mark("alias shared tuple loop")
+                    out += [f"{i2}for ((Sb sb0, i64 sn0) : [{x}, {y}]) {{",
+                            f"{i2}    print(\"{tag} \" + sb0.n.toString() + \" \" + sn0.toString());", f"{i2}}}"]
+                else:
+                    self.mark("alias shared tuple compare")
+                    out.append(f"{i2}print(\"{tag} \" + Sv::alike({x}, {y}).toString() + \" \" + Sv::sum({x}).toString());")
+                out.append(f"{i2}print(\"{tag} \" + {a}.1.toString() + \" \" + {b}.1.toString() + \" \" + {a}.0.n.toString() + {b}.0.tag + \" \" + same({a}, {b}).toString());")
+            if weak:
+                out.append(f"{i2}print(\"{tag} \" + ({weak}.lock() != null).toString() + \" \" + Sv::alive({weak}).toString());")
+        elif r < 0.75:
+            self.mark("alias shared function value")
+            f, g, k = self.fresh("sf"), self.fresh("sg"), self.fresh("sk")
+            T = "shared Func<i64, i64>"
+            out.append(f"{i2}Sb {k} = new Sb({n()}, \"{tag}\");")
+            out.append(f"{i2}{T} {f} = own (i64 x) => x + {k}.n;")
+            out.append(i2 + self.pick([f"{T} {g} = {f};", f"{T} {g} = Sv::keep({f});"]))
+            hs = [f, g]
+            vec = weak = None
+            for _ in range(self.rng.randint(1, 4)):
+                x, y = self.pick(hs), self.pick(hs)
+                q = self.rng.random()
+                if q < 0.3 and vec is None:
+                    self.mark("alias shared function element")
+                    vec = self.fresh("sv")
+                    out.append(f"{i2}{T}[] {vec} = [{x}];")
+                    out.append(f"{i2}{vec}.push({y});")
+                    if self.chance(0.5):
+                        out.append(f"{i2}{vec}.push(own (i64 x) => x * {n()});")
+                    hs += [f"{vec}[0]", f"{vec}[1]"]
+                elif q < 0.5 and weak is None:
+                    self.mark("alias shared function weak")
+                    weak = self.fresh("sw")
+                    out.append(f"{i2}weak Func<i64, i64> {weak} = {x};")
+                elif q < 0.7:
+                    self.mark("alias shared function borrowed")
+                    out.append(f"{i2}print(\"{tag} \" + Sv::twice({x}, {n()}).toString());")
+                else:
+                    self.mark("alias shared function field")
+                    h = self.fresh("sh")
+                    out += [f"{i2}Sv {h} = new Sv((new Sb({n()}, \"{tag}h\"), {n()}));", f"{i2}{h}.f = {x};",
+                            f"{i2}shared Func<i64, i64>? {h}f = {h}.f;",
+                            f"{i2}print(\"{tag} \" + ({h}f != null ? {h}f({n()}) : -1).toString());"]
+                out.append(f"{i2}print(\"{tag} \" + {x}({n()}).toString() + \" \" + {y}({n()}).toString() + \" \" + same({x}, {y}).toString());")
+            if weak:
+                l = self.fresh("sl")
+                out += [f"{i2}shared Func<i64, i64>? {l} = {weak}.lock();",
+                        f"{i2}print(\"{tag} \" + ({l} != null ? {l}({n()}) : -1).toString());"]
+        else:
+            self.mark("alias shared enum")
+            e, d = self.fresh("se"), self.fresh("sd")
+            T = "shared Sh"
+            out.append(i2 + self.pick([f"{T} {e} = Sh::Circle({n()});", f"{T} {e} = Sh::Named(new Sb({n()}, \"{tag}\"));"]))
+            out.append(i2 + self.pick([f"{T} {d} = {e};", f"{T} {d} = Sv::keep({e});"]))
+            hs = [e, d]
+            for _ in range(self.rng.randint(1, 3)):
+                x, y = self.pick(hs), self.pick(hs)
+                q = self.rng.random()
+                if q < 0.3:
+                    self.mark("alias shared enum weak")
+                    w = self.fresh("sw")
+                    out += [f"{i2}weak Sh {w} = {x};", f"{i2}print(\"{tag} \" + ({w}.lock() != null).toString());"]
+                elif q < 0.6:
+                    self.mark("alias shared enum switch")
+                    out += [f"{i2}switch ({x}) {{", f"{i2}    case Circle(r):", f"{i2}        print(\"{tag} c \" + r.toString());",
+                            f"{i2}    case Named(nb):", f"{i2}        print(\"{tag} n \" + nb.tag);",
+                            f"{i2}    default:", f"{i2}        print(\"{tag} d\");", f"{i2}}}"]
+                elif q < 0.8:
+                    self.mark("alias shared enum element")
+                    v = self.fresh("sv")
+                    out += [f"{i2}{T}[] {v} = [{x}, {y}, Sh::Dot];",
+                            f"{i2}print(\"{tag} \" + Sv::size({v}[0]).toString() + \" \" + same({v}[0], {v}[1]).toString() + \" \" + same({v}[2], {x}).toString());"]
+                else:
+                    self.mark("alias shared enum replaced")
+                    out.append(f"{i2}{x} = Sh::Circle({n()});")
+                out.append(f"{i2}print(\"{tag} \" + Sv::size({e}).toString() + \" \" + Sv::size({d}).toString() + \" \" + same({e}, {d}).toString());")
+        out.append(f"{i2}print(\"{tag} end\");")
+        out.append(f"{ind}}}")
         return out
 
     def statement(self, env, ind, depth):

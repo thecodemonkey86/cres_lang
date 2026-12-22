@@ -27,6 +27,15 @@ Das Referenzmodell `fr-model/places/model.py` leitet die Urteile der Kombination
 | R-4.23/i | R-4.23/h gilt auch, wenn `e` kein Ort ist (`make() as C`). | abgelehnt |
 | R-4.23/j | Erlaubt sind `ref`, ein geliehener Parameter `C?`, der Vergleich mit `null` und `?.`. | angenommen |
 
+### R-4.41 weak (Teil über kopierbare Typen)
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-4.41/a | `weak` vor einem ausgeschriebenen kopierbaren Typ ist ein Fehler: vor einem Grundtyp, vor einem Tupel aus kopierbaren Teilen (auch mit einem `shared`-Teil) und vor einem Enum ohne Daten (F-23). | abgelehnt |
+| R-4.41/b | Nennt der Typ einen Typ-Parameter, ist `weak` kein Fehler; vor einem Tupel mit einem nicht kopierbaren Teil, einem Funktionstyp und einem Enum mit Daten ist es erlaubt. | angenommen |
+| R-4.41/c | Über `weak T` mit einem kopierbaren Typargument hält der Verweis eine Kopie, und `lock()` liefert sie immer. | Laufzeit |
+| R-4.41/d | `weak X` an einem geteilten Wert verweist auf ihn: `lock()` liefert ihn, solange ein Halter lebt, danach `null`. | Laufzeit |
+
 ### R-4.49 Elementzugriff
 
 | Aussage | Inhalt | Pflichten |
@@ -84,6 +93,26 @@ Entscheidung: Entwurfsentscheidungen §24e (Tupel als Orte, M54), präzisiert am
 | R-4.51/n | Ein `own`-Lambda erfasst keine lokale Slice (R-10.9). | abgelehnt |
 
 R-4.51/f bis /n stehen in Kapitel 5, Abschnitt „Lokale Slices“. Entscheidung: §24e (15.12.2026).
+
+### R-4.52 und R-4.53 Geteilte Werte
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-4.52/a | Vor einem kopierbaren Typ ändert `shared` nichts: Zuweisung, Übergabe, Feld und Element kopieren den Wert, auch bei `T?` und Tupeln aus kopierbaren Teilen (F-22). | Laufzeit |
+| R-4.52/b | `same` zweier solcher Werte ist `false`. | Laufzeit |
+| R-4.53/a | Ein eigenes Tupel mit einem nicht kopierbaren Teil, ein Funktionswert und ein Enum mit Daten werden an einem Ziel vom Typ `shared X` ein geteilter Wert; alle Halter sehen denselben Wert, und `same` ist `true`. | Laufzeit |
+| R-4.53/b | Eine Zuweisung an ein Element `t.i` ist über jeden Halter sichtbar. | Laufzeit |
+| R-4.53/c | Der Wert wird freigegeben, wenn der letzte Halter geht, seine Teile genau einmal. | Laufzeit |
+| R-4.53/d | `ref` auf ein Element eine Schleife über ein Element und eine Schleife über geteilte Werte mit einer Variable vom Typ darunter sperren den geteilten Wert lesend; Schreiben in dieser Zeit endet mit `BorrowError`. | Laufzeit |
+| R-4.53/e | `ref mut` auf ein Element sperrt ihn schreibend; ein Zugriff in dieser Zeit endet mit `BorrowError`. | Laufzeit |
+| R-4.53/f | Ein geteilter Wert als Ergebnis eines Aufrufs oder als Element eines Vektors ist Träger eines Orts: Die Zuweisung an sein Element schreibt für alle Halter. | Laufzeit |
+| R-4.53/g | Ein geteilter Funktionswert wird über jeden Halter aufgerufen; ein Lambda-Ausdruck für einen Parameter `shared Func<…>` wird ein geteilter Funktionswert. | Laufzeit |
+| R-4.53/h | Ein geteiltes Enum wird im `switch` gelesen, ohne es zu verschieben. | Laufzeit |
+| R-4.53/i | Ein geteiltes Tupel wird in `for ((A a, B b) : v)` zerlegt, ohne es zu verschieben. | Laufzeit |
+| R-4.53/j | Die nicht kopierbaren Teile eines geteilten Tupels lassen sich nicht herausnehmen. | abgelehnt |
+| R-4.53/k | `==`, `hash` und `compareTo` eines geteilten Tupels vergleichen die Elemente, auch in allgemeinem Code; die Identität fragt `same`. | Laufzeit |
+| R-4.53/l | `copy(s)` liefert einen eigenen Wert mit kopiertem Inhalt. | Laufzeit |
+| R-4.53/m | In allgemeinem Code mit `shared T` entscheidet das Typargument, ob ein geteilter Wert entsteht, auch in einer statischen Methode der Klasse und in einem `own`-Lambda. | Laufzeit |
 
 ### R-5.3 Verschieben
 

@@ -659,6 +659,11 @@ public:
             if (!o.alive) {
                 return "released";
             }
+            if (o.cls == Obj::CELL) {
+                // M63: eine Zelle wird als ihr Wert gezeigt (das Tupel, der Funktionswert, das Enum)
+                string inner = display(mut it, Val::open(v));
+                return v.y == Tag::WEAK ? "weak " + inner : inner;
+            }
             if (o.cls < 0) {
                 return "[" + o.slots.length.toString() + (o.slots.length == 1 ? " element]" : " elements]");
             }
@@ -709,6 +714,10 @@ public:
             if (o != null && o.cls >= 0) {
                 return c.p.defs[o.cls].name;
             }
+            if (o != null && o.cls == Obj::CELL) {
+                // M63: Typ des Werts in der Zelle
+                return o.alive ? typeName(mut it, Val::open(v)) : "";
+            }
             return "vector";
         }
         if (v.k == Tag::ENUM) {
@@ -729,6 +738,10 @@ public:
     static bool hasParts(shared Val v) {
         if (v.k == Tag::OBJ) {
             shared Obj? o = v.o;
+            if (o != null && o.cls == Obj::CELL) {
+                // M63: die Teile des Werts in der Zelle, nicht ihr Platz
+                return o.alive && hasParts(Val::open(v));
+            }
             return o != null && o.alive && o.slots.length > 0;
         }
         if (v.k == Tag::SLICE) {
@@ -792,7 +805,8 @@ public:
         if (vn == null) {
             return list;
         }
-        shared Val v = vn;
+        // M63: die Teile einer Zelle sind die ihres Werts
+        shared Val v = Val::open(vn);
         shared Obj? o = v.o;
         if (v.k == Tag::OBJ && o != null) {
             string[] names = [];
@@ -836,6 +850,17 @@ public:
         }
         shared Obj? o = v.o;
         if (v.k == Tag::OBJ && o != null) {
+            if (o.cls == Obj::CELL) {
+                // M63: shared X bzw. weak X mit dem Typ des Werts in der Zelle
+                if (!o.alive) {
+                    return -1;
+                }
+                i64 inner = tyOf(mut it, Val::open(v));
+                if (inner < 0) {
+                    return -1;
+                }
+                return it.c.table().wrap(v.y == Tag::WEAK ? TK::Weak : TK::Shared, inner);
+            }
             if (o.cls < 0) {
                 i64 elem = it.c.live.error();
                 if (o.slots.length > 0) {

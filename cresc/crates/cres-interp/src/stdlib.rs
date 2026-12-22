@@ -161,7 +161,7 @@ impl Interp {
 
     /// Objekt ohne Konstruktor anlegen (für eingebaute Rückgabewerte).
     pub(crate) fn raw_object(&mut self, d: DefId, slots: Vec<Value>) -> ORef {
-        let o = Rc::new(Obj { class: Some(d), slots: RefCell::new(slots), rc: Cell::new(0), alive: Cell::new(true), dying: Cell::new(false), lock: Cell::new(0), targs: RefCell::new(Vec::new()), index: Default::default() });
+        let o = Rc::new(Obj { class: Some(d), slots: RefCell::new(slots), rc: Cell::new(0), alive: Cell::new(true), dying: Cell::new(false), lock: Cell::new(0), targs: RefCell::new(Vec::new()), index: Default::default(), cell: false });
         self.register(&o);
         o
     }
@@ -293,6 +293,11 @@ impl Interp {
 
     /// Hashwert eines Schlüssels: eingebaut für primitive Werte und Strings, sonst `hash()` (R-13.8).
     fn hash_value(&mut self, v: &Value) -> R<i64> {
+        // M63 (R-4.50): Ein geteilter Wert hasht nach seinem Inhalt
+        if v.cell().is_some() {
+            let inner = v.clone().opened();
+            return self.hash_value(&inner);
+        }
         if prim_of_value(v).is_some() || matches!(v, Value::Tuple(_)) {
             return Ok(self.prim_mixin("hash", v, &[]).and_then(|r| r.ok()).and_then(|x| x.as_i128()).unwrap_or(0) as i64);
         }

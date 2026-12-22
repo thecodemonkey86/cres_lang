@@ -82,7 +82,9 @@ TARGETS = {
         "funcs": ["cellEnd", "tempOf", "mutPrimArg", "writeSlot", "checkPlace", "keepRoot", "notePathRef",
                   "noteRangeRoot", "lockRanges", "holdRanges", "placeRefs", "capture", "holdRefs", "checkRefs",
                   "beginKeep", "endKeep", "keptVal", "fixedPlace", "laterArgLevel", "argLevel", "sharedPlace",
-                  "condArm", "storeWhole", "holdStr", "strViewLevel", "callsBack"],
+                  "condArm", "storeWhole", "holdStr", "strViewLevel", "callsBack",
+                  # M63: wo ein geteilter Wert eine Zelle sein kann und als Wert darunter gelesen wird
+                  "mayBeCell", "opened"],
         # Hilfsfunktionen: nur die Operatoren der Codeerzeugung, if-negate und return-flip
         "light": ["condArm", "storeWhole", "tempOf", "writeSlot", "endKeep"],
     },
@@ -90,7 +92,8 @@ TARGETS = {
         "file": "cres-compiler/interp/src/compiler/interp/VmLower.cres",
         "funcs": ["storeConvert", "keepRoot", "notePathRef", "noteRangeRoot", "hold", "holdAll", "release", "capture",
                   "checkRefs", "callsBack", "beginKeep", "baseAgain", "keptReg", "keepReg",
-                  "firstPlace", "writeAgain", "addSite", "wbFinish", "condTo"],
+                  "firstPlace", "writeAgain", "addSite", "wbFinish", "condTo",
+                  "cellTy", "wantsValue"],
         "light": ["storeConvert", "release", "addSite", "wbFinish", "condTo", "writeAgain", "firstPlace"],
     },
     # M59: Wirkungen und Entscheidungen über Orte in front (PlaceRt), für beide Laufzeiten dieselben.

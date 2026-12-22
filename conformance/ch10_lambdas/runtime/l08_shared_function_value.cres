@@ -1,0 +1,86 @@
+// Konformitätstest Kapitel 10 – Laufzeit.
+// Regel: R-10.15, R-4.53, R-5.26
+// Aussage: R-4.53/a, R-4.53/c, R-4.53/g, R-4.41/d
+// Erwartet: Ausgabe "6 7 true\n6 7 10\n8 9\n6 6 true\n15\nlocked 5\ntrue\n~Res 7\ntrue\nend\n~Res 5"; Exit-Code 0
+// Ein geteilter Funktionswert: Zwei Halter rufen dieselbe Funktion auf (Variable, Parameter,
+// Element, Feld, Typargument), same ist true, weak lebt bis zum letzten Halter, und die erfassten
+// Werte werden einmal freigegeben, nach dem letzten Halter (M63).
+class Res {
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+
+    destructor() {
+        print("~Res " + n.toString());
+    }
+}
+
+class Keep<T> {
+public:
+    shared T a;
+    shared T b;
+
+    constructor(shared T v) {
+        a = v;
+        b = v;
+    }
+}
+
+class Pipeline {
+public:
+    shared Func<i64, i64> step;
+
+    constructor(shared Func<i64, i64> f) {
+        step = f;
+    }
+
+    i64 run(i64 v) {
+        return step(v);
+    }
+}
+
+class U {
+public:
+    static i64 twice(Func<i64, i64> f, i64 v) {
+        return f(f(v));
+    }
+
+    static i64 call(shared Func<i64, i64> f, i64 v) {
+        return f(v);
+    }
+}
+
+i32 main(string[] args) {
+    Res r = new Res(5);
+    shared Func<i64, i64> f = own (i64 x) => x + r.n;
+    shared Func<i64, i64> g = f;
+    print(f(1).toString() + " " + g(2).toString() + " " + same(f, g).toString());
+    print(U::call(f, 1).toString() + " " + U::call(f, 2).toString() + " " + U::twice(g, 0).toString());
+    shared Func<i64, i64>[] v = [];
+    v.push(f);
+    v.push(f);
+    print(v[0](3).toString() + " " + v[1](4).toString());
+    Keep<Func<i64, i64>> k = new Keep<Func<i64, i64>>(f);
+    shared Func<i64, i64> ka = k.a;
+    shared Func<i64, i64> kb = k.b;
+    print(ka(1).toString() + " " + kb(1).toString() + " " + same(k.a, k.b).toString());
+    Pipeline p = new Pipeline(g);
+    print(p.run(10).toString());
+    weak Func<i64, i64> w = f;
+    shared Func<i64, i64>? l = w.lock();
+    if (l != null) {
+        print("locked " + l(0).toString());
+    }
+    Res r2 = new Res(7);
+    shared Func<i64, i64>[] hs = [];
+    hs.push(own (i64 x) => x + r2.n);
+    weak Func<i64, i64> wf = hs[0];
+    print((wf.lock() != null).toString());
+    hs.clear();
+    print((wf.lock() == null).toString());
+    print("end");
+    return 0;
+}

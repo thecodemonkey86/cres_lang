@@ -1,0 +1,14 @@
+id: cgen-foreach-shared-value-item
+runtime: native
+fix: M63
+found: comparison of the runtimes while writing the generator axis for shared values
+tests: ch04_types/runtime/l45_shared_tuple_loop_and_call_result
+shows: output
+cause: for ((Box, i64) x : v) over shared tuples bound x to the cell instead of the tuple in it and did not lock the cell: x.1 read a word of the cell, and a write through another holder went unnoticed.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+                    cellItem = mayBeCell(c.types.arg(itq, 0));
+====
+                    cellItem = false;
+>>>>

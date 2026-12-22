@@ -1547,6 +1547,9 @@ impl Interp {
         let mut taken: Vec<usize> = Vec::new();
         let mut pending = Vec::new();
         for (i, (p, v)) in m.params.iter().zip(args.iter()).enumerate() {
+            // M63: An C geht der Wert, nie die Zelle eines geteilten Werts
+            let opened = v.cell().map(|_| v.clone().opened());
+            let v = opened.as_ref().unwrap_or(v);
             let item = match (&p.ty, v) {
                 (Ty::Func(ps, r), Value::Func(c)) => {
                     // R-15.25, R-15.26: Funktionszeiger und Kontext; bei own hält C den Funktionswert
@@ -1719,7 +1722,7 @@ impl Interp {
                         return Err(self.fatal("NativeError", format!("{} returned NULL instead of a handle", m.name)));
                     }
                 } else {
-                    let o = Rc::new(Obj { class: Some(*d), slots: RefCell::new(vec![Value::U64(ptr as u64)]), rc: Cell::new(0), alive: Cell::new(true), dying: Cell::new(false), lock: Cell::new(0), targs: RefCell::new(Vec::new()), index: Default::default() });
+                    let o = Rc::new(Obj { class: Some(*d), slots: RefCell::new(vec![Value::U64(ptr as u64)]), rc: Cell::new(0), alive: Cell::new(true), dying: Cell::new(false), lock: Cell::new(0), targs: RefCell::new(Vec::new()), index: Default::default(), cell: false });
                     self.register(&o);
                     Value::Obj(o, Form::Own)
                 }
@@ -2028,7 +2031,8 @@ impl Interp {
         for o in &live {
             let ptr = Rc::as_ptr(o);
             let (n_own, n_sh) = (own.get(&ptr).copied().unwrap_or(0), sh.get(&ptr).copied().unwrap_or(0));
-            let what = o.class.map(|d| self.p.defs[d].name.clone()).unwrap_or_else(|| "vector".into());
+            // M63: eine Zelle ist weder Vektor noch Objekt einer Klasse
+            let what = o.class.map(|d| self.p.defs[d].name.clone()).unwrap_or_else(|| if o.cell { "value".into() } else { "vector".into() });
             if o.rc.get() == 0 {
                 if n_own != 1 || n_sh != 0 {
                     problems.push(format!("I-1: {what} has {n_own} own references and {n_sh} shared references"));
@@ -2117,6 +2121,12 @@ impl Interp {
                     self.hold_refs_scope(refs, init, *mutable, root.into_iter().collect())?;
                 }
                 let v = self.temp(v);
+                // M63: ref X r = t; mit einem geteilten Wert t bindet an den Platz seiner Zelle
+                // (gesperrt ist sie über die Wurzel oder den Pfad wie ein shared-Objekt)
+                let v = match self.decl_ty(name) {
+                    Some(t) if v.cell().is_some() => self.open_place(v, &t, *mutable),
+                    _ => v,
+                };
                 self.declare(&name.name, v);
                 Ok(())
             }
@@ -2258,6 +2268,8 @@ impl Interp {
         };
         self.hold_refs_scope(refs, iter, mutable, roots)?;
         let lock_item = self.locks_item(iter, name, mutable);
+        // M63: Typ der Schleifenvariable, wenn sie ein geteiltes Element als Wert bindet
+        let item_ty = self.decl_ty(name).filter(|t| !is_shared_ty(t) && !is_weak_ty(t));
         if let Value::Obj(o, _) = &coll {
             if let Some(d) = o.class {
                 return self.for_iterable(d, coll.view(), name, body, mutable, lock_item);
@@ -2301,7 +2313,20 @@ impl Interp {
                 (Value::Tuple(_), Some(o)) if mutable => Value::Place(Slot::Field(o.clone(), pos)),
                 _ => item,
             };
+            // M63: for (X x : v) über shared X: x leiht den Platz der Zelle wie ref X x = v[i];
+            // ein geteiltes Tupel ist dabei für den Durchlauf gesperrt wie ein shared-Objekt
+            let held = match (&item_ty, item.cell()) {
+                (Some(_), Some(o)) if matches!(o.slots.borrow().first(), Some(Value::Tuple(_))) => Some(Value::Obj(o.clone(), Form::Borrow)),
+                _ => None,
+            };
+            let item = match &item_ty {
+                Some(t) if item.cell().is_some() => self.open_place(item, t, mutable),
+                _ => item,
+            };
             let r = self.with_scope(|it| {
+                if let Some(c) = &held {
+                    it.lock_item(c, name, mutable)?;
+                }
                 if lock_item {
                     it.lock_item(&item, name, mutable)?;
                 }
@@ -2532,7 +2557,8 @@ impl Interp {
 
     fn switch(&mut self, subject: &'static ast::Expr, cases: &'static [ast::CaseClause]) -> R<()> {
         let v = self.eval(subject)?;
-        let v = self.temp(v);
+        // M63: Ein geteiltes Enum wird im Platz seiner Zelle gelesen
+        let v = self.temp(v).opened();
         let mut chosen: Option<(&'static ast::CaseClause, Vec<(String, Value)>)> = None;
         'outer: for c in cases {
             for pat in &c.patterns {
@@ -2632,9 +2658,43 @@ impl Interp {
             E::Member { object, name, .. } => {
                 // M54 (R-4.49): ein Element eines Tupels ist ein Ort im Tupel
                 if let Some(i) = name.name.strip_prefix('$').and_then(|x| x.parse::<usize>().ok()) {
-                    if matches!(self.expr_info(object).ty().map(Ty::unformed), Some(Ty::Tuple(_))) {
+                    if matches!(self.expr_info(object).ty().map(Ty::core), Some(Ty::Tuple(_))) {
+                        // M63: Ein geteiltes Tupel als Ergebnis (h.get().1 = 9, (b ? t : u).1 = 9) ist
+                        // ein Wert wie jeder Empfänger: einmal ausgewertet (R-8.4), sein Objekt für
+                        // die Sperre vermerkt, am Leben bis zum Ende der Anweisung
+                        let mut base = object;
+                        while let E::Paren(x) = &base.kind {
+                            base = x;
+                        }
+                        if matches!(base.kind, E::Call { .. } | E::Conditional { .. } | E::Coalesce { .. } | E::As { .. }) && self.expr_info(object).ty().is_some_and(is_shared_ty) {
+                            let v = self.eval(object)?;
+                            let v = self.temp(v);
+                            return Ok(match v.cell() {
+                                Some(o) => Slot::Elem(Box::new(Slot::Field(o.clone(), 0)), i),
+                                // shared vor einem kopierbaren Tupel: ein Wert ohne Ort
+                                None => Slot::Elem(Box::new(Slot::Cell(Rc::new(RefCell::new(v)))), i),
+                            });
+                        }
                         let inner = self.slot(object)?;
-                        return Ok(Slot::Elem(Box::new(inner), i));
+                        // M63: Steht am inneren Ort ein geteiltes Tupel, liegt das Element im Platz
+                        // seiner Zelle: Alle Halter sehen die Änderung.
+                        let mut cell = None;
+                        inner.visit(&mut |v| cell = v.cell().cloned());
+                        let Some(o) = cell else { return Ok(Slot::Elem(Box::new(inner), i)) };
+                        // Ergebnis eines Aufrufs (h.get().1 = 9): Der gezählte Verweis steht in
+                        // einer Zelle nur für diesen Ort und lebt bis zum Ende der Anweisung
+                        if let Slot::Cell(c) = &inner {
+                            if Rc::strong_count(c) == 1 {
+                                let v = c.replace(Value::Moved);
+                                self.temp(v);
+                            }
+                        }
+                        // Ist der geteilte Wert Träger auf einem Pfad (h.q.1, v[0].1), kam er nicht
+                        // durch eval: Hier steht sein Objekt für die Prüfung der Sperre (V-1, V-2)
+                        if !self.path_refs.is_empty() {
+                            self.note_value(object, &Value::Obj(o.clone(), Form::Borrow));
+                        }
+                        return Ok(Slot::Elem(Box::new(Slot::Field(o, 0)), i));
                     }
                 }
                 let ov = self.eval(object)?;
@@ -3016,9 +3076,100 @@ impl Interp {
     fn untemp(&mut self, _v: &Value) {}
 
     fn new_vec(&mut self, elems: Vec<Value>) -> ORef {
-        let o = Rc::new(Obj { class: None, slots: RefCell::new(elems), rc: Cell::new(0), alive: Cell::new(true), dying: Cell::new(false), lock: Cell::new(0), targs: RefCell::new(Vec::new()), index: Default::default() });
+        let o = Rc::new(Obj { class: None, slots: RefCell::new(elems), rc: Cell::new(0), alive: Cell::new(true), dying: Cell::new(false), lock: Cell::new(0), targs: RefCell::new(Vec::new()), index: Default::default(), cell: false });
         self.register(&o);
         o
+    }
+
+    /// M63: Zelle für einen geteilten Wert (Tupel, Funktionswert, Enum mit Daten): ein gezähltes
+    /// Objekt mit einem Platz, der den eigenen Wert hält; der erste Halter ist das Ergebnis.
+    fn new_cell(&mut self, content: Value) -> Value {
+        let o = Rc::new(Obj { class: None, slots: RefCell::new(vec![content]), rc: Cell::new(1), alive: Cell::new(true), dying: Cell::new(false), lock: Cell::new(0), targs: RefCell::new(Vec::new()), index: Default::default(), cell: true });
+        self.register(&o);
+        Value::Obj(o, Form::Shared)
+    }
+
+    /// M63: der Typ mit den Typargumenten des laufenden Rahmens (R-7.26: zur Laufzeit erhalten)
+    fn runtime_ty<'t>(&self, t: &'t Ty) -> std::borrow::Cow<'t, Ty> {
+        if !t.mentions_param() {
+            return std::borrow::Cow::Borrowed(t);
+        }
+        let map = self.tmap();
+        if map.is_empty() {
+            return std::borrow::Cow::Borrowed(t);
+        }
+        std::borrow::Cow::Owned(t.subst(&map))
+    }
+
+    /// M63: Umwandlung own → shared für ein Tupel, einen Funktionswert oder einen Enum-Wert, nach
+    /// dem Zieltyp `t`: Der Wert kommt in eine Zelle, wenn er sonst verschoben würde; vor einem
+    /// kopierbaren Typ ändert shared nichts (F-22). Dem Wert sieht man es nicht an: `(null, 2)`
+    /// braucht als `(Box?, i64)` eine Zelle und als `(i64?, i64)` keine.
+    fn share_value(&mut self, v: Value, t: &Ty) -> R<Value> {
+        let kind = self.p.cell_kind(&self.runtime_ty(t));
+        let cell = match kind {
+            0 => false,
+            2 => true,
+            // ein Typ-Parameter, der beim Lauf nicht ersetzt ist: Nur beim Tupel hängt die Antwort
+            // am Typ, und dort gibt es keine Annahme
+            _ => match &v {
+                Value::Func(_) => true,
+                Value::Enum(d, _, _) => self.p.defs[*d].variants.iter().any(|x| !x.fields.is_empty()),
+                _ => return Err(self.internal("shared T: T ist zur Laufzeit nicht bekannt")),
+            },
+        };
+        Ok(if cell { self.new_cell(v) } else { v })
+    }
+
+    /// M63: Eine Zelle unter einem Zieltyp `t`, der nicht shared ist (geliehenes Argument, ref,
+    /// Schleifenvariable): Der Empfänger bekommt die Sicht auf den Wert im Platz. Unter einem
+    /// Typ-Parameter entscheidet das Typargument; ist es nicht bekannt, bleibt die Zelle, und
+    /// allgemeiner Code öffnet sie nach dem Wert.
+    fn open_for(&mut self, v: Value, t: &Ty) -> Value {
+        if v.cell().is_none() || is_shared_ty(t) || is_weak_ty(t) {
+            return v;
+        }
+        let keep = match t.core() {
+            Ty::Error | Ty::Void | Ty::Null => true,
+            Ty::Param(_) => {
+                let r = self.runtime_ty(t);
+                matches!(r.core(), Ty::Param(_)) || is_shared_ty(&r) || is_weak_ty(&r)
+            }
+            _ => false,
+        };
+        if keep {
+            return v;
+        }
+        let view = v.clone().opened();
+        // ein gezählter Verweis (Ergebnis eines Aufrufs) lebt bis zum Ende der Anweisung
+        self.temp(v);
+        view
+    }
+
+    /// M63: wie `open_for` für einen Ort (ref mut, mut-Argument, Ergebnis ref mut): Ein geteiltes
+    /// Tupel ist der Ort seines Platzes, durch den in die Elemente geschrieben wird.
+    fn open_place(&mut self, v: Value, t: &Ty, mutable: bool) -> Value {
+        if mutable && !is_shared_ty(t) && !is_weak_ty(t) && !matches!(t.core(), Ty::Param(_) | Ty::Error) {
+            if let Some(o) = v.cell() {
+                if matches!(o.slots.borrow().first(), Some(Value::Tuple(_))) {
+                    return Value::Place(Slot::Field(o.clone(), 0));
+                }
+            }
+        }
+        self.open_for(v, t)
+    }
+
+    /// M63 (F-23): Hält `weak T` mit diesem Typ eine Kopie des Werts statt eines Verweises? So ist
+    /// es bei einem kopierbaren Typargument; `lock()` liefert die Kopie dann immer.
+    fn weak_copies(&self, t: &Ty) -> bool {
+        let mut inner = t;
+        while let Ty::Nullable(x) | Ty::Formed(TForm::Weak, x) = inner {
+            inner = x;
+        }
+        if !inner.mentions_param() {
+            return self.p.copyable(inner);
+        }
+        self.p.uncopyable(&self.runtime_ty(inner)) == 0
     }
 
     pub(crate) fn register(&mut self, o: &ORef) {
@@ -3072,11 +3223,15 @@ impl Interp {
         if let E::Name(n) = &e.kind {
             if let Some(c) = self.lookup(&n.name) {
                 let cur = c.borrow().clone();
+                // M63: Ob verschoben oder kopiert wird, sagt der Prüfer, nicht der Wert: Ein
+                // Tupel mit einem geteilten Objekt darin ist kopierbar (R-5.26).
+                let moves = self.expr_info(e).moves();
                 return Ok(match cur {
                     Value::Obj(o, Form::Shared) | Value::Obj(o, Form::Borrow) if o.rc.get() > 0 => {
                         o.rc.set(o.rc.get() + 1);
                         Value::Obj(o, Form::Shared)
                     }
+                    Value::Tuple(_) | Value::Enum(..) if !moves => self.own_copy(cur),
                     Value::Tuple(_) | Value::Enum(..) if self.plain_value(&cur) => cur,
                     Value::Obj(_, Form::Own) | Value::Tuple(_) | Value::Enum(..) => c.replace(Value::Moved),
                     Value::Func(ref f) if f.own => c.replace(Value::Moved),
@@ -3146,7 +3301,15 @@ impl Interp {
                 o.rc.set(o.rc.get() + 1);
                 Ok(Value::Obj(o.clone(), Form::Shared))
             }
+            // M63: Unter einem Typ, der nicht shared ist, liegt nie eine Zelle
+            (Value::Obj(o, Form::Shared | Form::Borrow), _) if o.cell && !is_shared_ty(t) && !is_weak_ty(t) => Ok(self.open_for(v, t)),
+            // M63: Die Zelle entsteht hier, an der einen Umwandlung own → shared, nach dem Zieltyp
+            (Value::Tuple(_) | Value::Func(_) | Value::Enum(..), _) if is_shared_ty(t) => self.share_value(v, t),
             (Value::Obj(o, Form::Shared | Form::Borrow), _) if is_weak_ty(t) => {
+                // M63 (F-23): über weak T mit einem kopierbaren Typargument (shared K) bleibt die Kopie
+                if self.weak_copies(t) {
+                    return Ok(if matches!(v, Value::Obj(_, Form::Borrow)) { self.own_copy(v) } else { v });
+                }
                 let w = Value::Obj(o.clone(), Form::Weak);
                 if matches!(v, Value::Obj(_, Form::Shared)) {
                     self.drop_value(v)?;
@@ -3269,9 +3432,18 @@ impl Interp {
                 Ok(Value::Tuple(vs))
             }
             E::Array(items) => {
+                // M63: Elemente vom Typ shared X nehmen den Elementtyp an (eine Zelle je Element)
+                let elem = match self.expr_info(e).ty().map(Ty::core) {
+                    Some(Ty::Vector(x) | Ty::Array(x, _)) if is_shared_ty(x) => Some(&**x),
+                    _ => None,
+                };
                 let mut vs = Vec::new();
                 for x in items {
-                    vs.push(self.eval_store(x)?);
+                    let v = self.eval_store(x)?;
+                    vs.push(match elem {
+                        Some(t) => self.convert(v, t)?,
+                        None => v,
+                    });
                 }
                 Ok(Value::Obj(self.new_vec(vs), Form::Own))
             }
@@ -3321,7 +3493,8 @@ impl Interp {
             }
             E::Copy(x) => {
                 let v = self.eval(x)?;
-                let v = self.temp(v);
+                // M63: copy(s) an einem geteilten Wert liefert einen eigenen Wert vom Typ X
+                let v = self.temp(v).opened();
                 self.deep_copy(&v)
             }
             E::Static(_) => match self.expr_info(e).call().map(|c| &c.target) {
@@ -3377,7 +3550,8 @@ impl Interp {
                 if *safe && ov.is_null() {
                     return Ok(Value::Null);
                 }
-                let ov = self.temp(ov);
+                // M63: t.i an einem geteilten Tupel liest im Platz der Zelle
+                let ov = self.temp(ov).opened();
                 match (&ov, name.name.as_str()) {
                     (Value::Str(s), "length") => Ok(Value::I64(s.chars().count() as i64)),
                     (Value::Str(s), "byteLength") => Ok(Value::I64(s.len() as i64)),
@@ -3648,6 +3822,11 @@ impl Interp {
     }
 
     fn equal(&mut self, a: &Value, b: &Value) -> R<bool> {
+        // M63 (R-4.50): Geteilte Werte vergleichen nach dem Inhalt; die Identität fragt same
+        if a.cell().is_some() || b.cell().is_some() {
+            let (x, y) = (a.clone().opened(), b.clone().opened());
+            return self.equal(&x, &y);
+        }
         Ok(match (a, b) {
             (Value::Null, Value::Null) => true,
             (Value::Null, _) | (_, Value::Null) => false,
@@ -3689,6 +3868,11 @@ impl Interp {
 
     fn compare(&mut self, a: &Value, b: &Value) -> R<std::cmp::Ordering> {
         use std::cmp::Ordering;
+        // M63 (R-4.50): Geteilte Werte ordnen nach dem Inhalt
+        if a.cell().is_some() || b.cell().is_some() {
+            let (x, y) = (a.clone().opened(), b.clone().opened());
+            return self.compare(&x, &y);
+        }
         Ok(match (a, b) {
             (Value::Char(x), Value::Char(y)) => x.cmp(y),
             (Value::Byte(x), Value::Byte(y)) => x.cmp(y),
@@ -3785,6 +3969,13 @@ impl Interp {
 
     fn deep_copy(&mut self, v: &Value) -> R<Value> {
         match v {
+            // M63: Eine Zelle als Teil eines Werts (Element, Tupelteil): eine neue Zelle mit einer
+            // Kopie des Inhalts. copy(s) selbst öffnet die Zelle vorher und liefert einen eigenen Wert.
+            Value::Obj(o, _) if o.cell => {
+                let content = o.slots.borrow().first().map_or(Value::Moved, Value::view);
+                let copy = self.deep_copy(&content)?;
+                Ok(self.new_cell(copy))
+            }
             Value::Obj(o, _) => match o.class {
                 None => {
                     let elems: Vec<Value> = o.slots.borrow().clone();
@@ -3799,7 +3990,7 @@ impl Interp {
                 }
                 Some(d) => {
                     let lay = self.layout(d);
-                    let n = Rc::new(Obj { class: Some(d), slots: RefCell::new(vec![Value::Uninit; lay.len]), rc: Cell::new(0), alive: Cell::new(true), dying: Cell::new(false), lock: Cell::new(0), targs: RefCell::new(o.targs.borrow().clone()), index: Default::default() });
+                    let n = Rc::new(Obj { class: Some(d), slots: RefCell::new(vec![Value::Uninit; lay.len]), rc: Cell::new(0), alive: Cell::new(true), dying: Cell::new(false), lock: Cell::new(0), targs: RefCell::new(o.targs.borrow().clone()), index: Default::default(), cell: false });
                     self.register(&n);
                     // copy-Rümpfe von der Wurzel bis zur Klasse des Objekts (R-7.11)
                     for (c, range) in lay.levels.clone() {
@@ -3838,6 +4029,14 @@ impl Interp {
                 }
                 Ok(Value::Tuple(out))
             }
+            // M63: die Daten eines Enum-Werts tief, wie die Elemente eines Tupels
+            Value::Enum(d, i, vs) if !vs.is_empty() => {
+                let mut out = Vec::new();
+                for x in vs {
+                    out.push(self.deep_copy(x)?);
+                }
+                Ok(Value::Enum(*d, *i, out))
+            }
             other => Ok(other.clone()),
         }
     }
@@ -3874,7 +4073,7 @@ impl Interp {
     fn new_object(&mut self, d: DefId, ctor: Option<Ctor>, args: &mut [Value]) -> R<ORef> {
         let targs = std::mem::take(&mut self.pending_targs);
         let lay = self.layout(d);
-        let o = Rc::new(Obj { class: Some(d), slots: RefCell::new(vec![Value::Uninit; lay.len]), rc: Cell::new(0), alive: Cell::new(true), dying: Cell::new(false), lock: Cell::new(0), targs: RefCell::new(targs), index: Default::default() });
+        let o = Rc::new(Obj { class: Some(d), slots: RefCell::new(vec![Value::Uninit; lay.len]), rc: Cell::new(0), alive: Cell::new(true), dying: Cell::new(false), lock: Cell::new(0), targs: RefCell::new(targs), index: Default::default(), cell: false });
         self.register(&o);
         match self.construct(&o, d, ctor, args) {
             Ok(()) => Ok(o),
@@ -4056,7 +4255,11 @@ impl Interp {
                 let bound = self.binding.replace(root.is_some());
                 let v = self.place_value(&a.expr);
                 self.binding.set(bound);
-                v?
+                // M63: ein geteiltes Tupel für mut (T₁, …): der Ort seines Platzes
+                match (v?, params.get(i)) {
+                    (v, Some(p)) if v.cell().is_some() => self.open_place(v, &p.ty, true),
+                    (v, _) => v,
+                }
             } else if let Some(pv) = self.mut_arg_place(a, root.is_some())? {
                 match pv {
                     Ok(s) => {
@@ -4231,6 +4434,10 @@ impl Interp {
                         o.rc.set(o.rc.get() + 1);
                         Value::Obj(o, Form::Shared)
                     }
+                    // M63 (F-23): Über weak T mit einem kopierbaren Typargument hält der Verweis
+                    // eine Kopie des Werts, und lock() liefert sie immer
+                    v @ (Value::Tuple(_) | Value::Enum(..)) => self.own_copy(v),
+                    v if prim_of_value(&v).is_some() => v,
                     _ => Value::Null,
                 })
             }
@@ -4439,6 +4646,8 @@ impl Interp {
         if m.owner != usize::MAX && self.p.defs[m.owner].is_extern_class() {
             return self.call_c(m, args);
         }
+        // M63: equals, compareTo und hash an einem geteilten Wert gelten seinem Inhalt (R-4.50)
+        let this = this.map(Value::opened);
         if let Some(v) = this.as_ref().filter(|v| prim_of_value(v).is_some() || matches!(v, Value::Tuple(_))) {
             if let Some(r) = self.prim_mixin(&m.name, v, args) {
                 return r;
@@ -4452,11 +4661,23 @@ impl Interp {
         }
         let Some(body) = &md.body else { return Err(self.internal(format!("Methode {} ohne Rumpf", m.name))) };
         // Typargumente einer generischen Methode, gesehen vom Aufrufer (R-7.26)
-        let mtargs = if m.targs.is_empty() || m.tparams.is_empty() {
+        // M63: Eine statische Methode einer generischen Klasse kennt auch deren Typargumente: vom
+        // Aufruf C<A>::m() (sie stehen dann bei denen der Methode) oder, bei einem Aufruf aus der
+        // Klasse selbst, aus dem Rahmen des Aufrufers
+        let class_params: &[usize] = if m.is_static && m.owner != usize::MAX { &self.p.defs[m.owner].tparams } else { &[] };
+        let mtargs = if (m.targs.is_empty() || m.tparams.is_empty()) && class_params.is_empty() {
             Vec::new()
         } else {
             let outer = self.tmap();
-            m.tparams.iter().zip(&m.targs).map(|(p, t)| (*p, t.subst(&outer))).collect()
+            let mut own: Vec<(usize, Ty)> = if m.targs.is_empty() { Vec::new() } else { m.tparams.iter().zip(&m.targs).map(|(p, t)| (*p, t.subst(&outer))).collect() };
+            for p in class_params {
+                if !own.iter().any(|(q, _)| q == p) {
+                    if let Some(t) = outer.get(p) {
+                        own.push((*p, t.clone()));
+                    }
+                }
+            }
+            own
         };
         self.enter(Frame { scope_start: self.scopes.len(), env: Vec::new(), this, class: Some(m.owner).filter(|o| *o != usize::MAX), file: m.ast.0, label: FrameLabel::Member(m.owner, &md.name.name), locks: Vec::new(), mtargs })?;
         for (p, v) in m.params.iter().zip(args.iter_mut()) {
@@ -4468,9 +4689,18 @@ impl Interp {
                 self.copy_back(&p.name, v);
             }
         }
+        // M63: Ein Ergebnistyp shared T oder weak T nimmt die Typargumente dieses Rahmens an,
+        // bevor er verlassen ist (danach gelten die des Aufrufers)
+        let ret = match &m.ret {
+            Ret::Val(t) if (is_shared_ty(t) || is_weak_ty(t)) && t.mentions_param() => Some(self.runtime_ty(t).into_owned()),
+            Ret::Ref(t, _) if matches!(&r, Err(Flow::Return(v)) if v.cell().is_some()) => Some(self.runtime_ty(t).into_owned()),
+            _ => None,
+        };
         let v = self.leave(r)?;
         match &m.ret {
-            Ret::Val(t) => self.convert(v, t),
+            Ret::Val(t) => self.convert(v, ret.as_ref().unwrap_or(t)),
+            // M63: Ergebnis ref T oder ref mut T aus einem geteilten Wert: die Sicht auf seinen Platz
+            Ret::Ref(t, mutable) if v.cell().is_some() => Ok(self.open_place(v, ret.as_ref().unwrap_or(t), *mutable)),
             _ => Ok(v),
         }
     }
@@ -4487,11 +4717,14 @@ impl Interp {
         let env: Vec<(String, Cellv)> = if own {
             // R-10.8: Erfassung per Wert, own-Werte werden verschoben
             let names = self.expr_info(e).captures();
+            // M63: je Erfassung, ob sie verschiebt; sonst hält das Lambda eine Kopie (R-5.26)
+            let moves = self.expr_info(e).capture_moves();
             let mut env = Vec::new();
-            for n in names {
+            for (i, n) in names.iter().enumerate() {
                 let Some(c) = self.lookup(n) else { continue };
                 let cur = c.borrow().clone();
                 let v = match cur {
+                    Value::Tuple(_) | Value::Enum(..) if !moves.get(i).copied().unwrap_or(false) => self.own_copy(cur),
                     Value::Tuple(_) | Value::Enum(..) if self.plain_value(&cur) => cur,
                     Value::Obj(_, Form::Own) | Value::Tuple(_) | Value::Enum(..) => c.replace(Value::Moved),
                     Value::Func(ref g) if g.own => c.replace(Value::Moved),
@@ -4508,7 +4741,13 @@ impl Interp {
             }
             env
         };
-        let mtargs = self.frames.last().map(|f| f.mtargs.clone()).unwrap_or_default();
+        // M63: Ein own-Lambda hat kein this (R-10.10); die Typargumente der Klasse nimmt es bei der
+        // Erfassung mit, damit shared T und weak T in seinem Rumpf das Typargument kennen
+        let mtargs = if own && self.frames.last().is_some_and(|f| f.this.is_some()) {
+            self.tmap().into_iter().collect()
+        } else {
+            self.frames.last().map(|f| f.mtargs.clone()).unwrap_or_default()
+        };
         let ret = match self.expr_info(e).ty() {
             Some(Ty::Func(_, r)) => Some(&**r),
             _ => None,
@@ -4517,7 +4756,8 @@ impl Interp {
     }
 
     fn call_value(&mut self, f: Value, args: &'static [ast::Arg]) -> R<Value> {
-        let Value::Func(c) = f else { return Err(self.internal("Aufruf eines Werts, der keine Funktion ist")) };
+        // M63: Ein geteilter Funktionswert wird durch seine Zelle aufgerufen
+        let Value::Func(c) = f.opened() else { return Err(self.internal("Aufruf eines Werts, der keine Funktion ist")) };
         let mut buffer = ArgumentBuffer::new(args.len());
         let vals = buffer.as_mut_slice();
         let mut held = Vec::new();
@@ -4533,7 +4773,8 @@ impl Interp {
             let info = self.expr_info(&a.expr);
             let by_place = a.borrow_mut && c.params.get(i).is_some_and(|(_, m)| *m == Mode::Mut) && matches!(info.ty(), Some(Ty::Prim(_)));
             // M54: ein mut-Parameter vom Tupeltyp ist ein Ort (siehe args)
-            let tuple_place = a.borrow_mut && c.params.get(i).is_some_and(|(_, m)| *m == Mode::Mut) && matches!(info.ty(), Some(Ty::Tuple(_)));
+            // M63: auch ein geteiltes Tupel; es wird für einen Parameter, der nicht shared ist, geöffnet
+            let tuple_place = a.borrow_mut && c.params.get(i).is_some_and(|(_, m)| *m == Mode::Mut) && matches!(info.ty().map(Ty::unformed), Some(Ty::Tuple(_)));
             let (hold, from) = self.begin_arg(args, i, takes, by_place, true);
             let v = if by_place {
                 let s = self.mut_slot(&a.expr)?;
@@ -4541,7 +4782,10 @@ impl Interp {
                 back.push((i, s));
                 v
             } else if tuple_place {
-                self.place_value(&a.expr)?
+                match (self.place_value(&a.expr)?, info.store()) {
+                    (v, Some(t)) if v.cell().is_some() => self.open_place(v, t, true),
+                    (v, _) => v,
+                }
             } else if let Some(pv) = self.mut_arg_place(a, false)? {
                 match pv {
                     Ok(s) => {
@@ -4595,9 +4839,14 @@ impl Interp {
             }
         }
         // wie bei einer Methode: Das Ergebnis nimmt den Ergebnistyp an, auch einen abgeleiteten
+        // M63: mit den Typargumenten dieses Rahmens, bevor er verlassen ist
+        let ret = match c.ret {
+            Some(t) if (is_shared_ty(t) || is_weak_ty(t)) && t.mentions_param() => Some(self.runtime_ty(t).into_owned()),
+            _ => None,
+        };
         let v = self.leave(r)?;
         match c.ret {
-            Some(t) => self.convert(v, t),
+            Some(t) => self.convert(v, ret.as_ref().unwrap_or(t)),
             None => Ok(v),
         }
     }
@@ -4634,8 +4883,12 @@ impl Interp {
                 Ok(self.set(&s, v))
             }
             "same" => {
+                // M63: Ein Ergebnis eines Aufrufs (same(f(t), u)) ist ein gezählter Zwischenwert und
+                // endet mit der Anweisung; same öffnet eine Zelle nie (Identität, R-4.50)
                 let a = self.eval(&args[0].expr)?;
+                let a = self.temp(a);
                 let b = self.eval(&args[1].expr)?;
+                let b = self.temp(b);
                 Ok(Value::Bool(matches!((a.obj(), b.obj()), (Some(x), Some(y)) if Rc::ptr_eq(x, y))))
             }
             _ => Err(self.internal(format!("eingebaute Funktion {name}"))),
@@ -4643,6 +4896,11 @@ impl Interp {
     }
 
     fn builtin_method(&mut self, recv: &Value, name: &str, args: &mut [Value]) -> R<Value> {
+        // M63: Eine Zelle ist kein Vektor; eine Methode an einem geteilten Wert gilt seinem Inhalt
+        if recv.cell().is_some() {
+            let inner = recv.clone().opened();
+            return self.builtin_method(&inner, name, args);
+        }
         // M37 (R-13.106): isEmpty und lastIndexOf an einem Bereich
         if let Value::Slice(o, start, end) = recv {
             if name == "isEmpty" {

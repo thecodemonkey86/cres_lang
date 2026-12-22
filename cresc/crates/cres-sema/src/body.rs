@@ -155,6 +155,8 @@ pub struct Checker<'p> {
     last_chosen: Option<MethodInfo>,
     last_target: Option<Target>,
     last_captures: Vec<String>,
+    /// M63: je Eintrag von `last_captures`, ob das own-Lambda die Variable verschiebt
+    last_capture_moves: Vec<bool>,
     // ---- Flussanalyse (M3)
     flow: Flow,
     next_id: LocalId,
@@ -299,6 +301,7 @@ impl<'p> Checker<'p> {
             last_chosen: None,
             last_target: None,
             last_captures: Vec::new(),
+            last_capture_moves: Vec::new(),
             flow: Flow::default(),
             next_id: 0,
             loans: Vec::new(),
@@ -1346,6 +1349,10 @@ impl<'p> Checker<'p> {
                 }
                 self.access(&Place::var(l.id), true, e.span);
                 self.flow.moved.insert(l.id, reason);
+                if self.quiet == 0 {
+                    let key = self.key(e);
+                    self.p.rt.record_move(key);
+                }
                 if let Some(c) = self.call_moved.last_mut() {
                     c.push(l.id);
                 }
@@ -3055,11 +3062,14 @@ impl<'p> Checker<'p> {
             }
             E::Lambda { own, params, body } => {
                 self.last_captures.clear();
+                self.last_capture_moves.clear();
                 let t = self.lambda(*own, params, body, expected, as_arg, e.span);
                 if *own && self.quiet == 0 {
                     let key = self.key(e);
                     let caps = std::mem::take(&mut self.last_captures);
-                    self.p.rt.record_captures(key, caps);
+                    let mut moves = std::mem::take(&mut self.last_capture_moves);
+                    moves.resize(caps.len(), false);
+                    self.p.rt.record_captures(key, caps, moves);
                 }
                 t
             }
@@ -4072,7 +4082,10 @@ impl<'p> Checker<'p> {
                     self.ctor_this(n.span);
                 }
                 self.pending_recv = Some(Place::var(THIS));
-                self.invoke(cands, args, span, Receiver::This, &n.name)
+                let r = self.invoke(cands, args, span, Receiver::This, &n.name);
+                // M63: eine statische Methode der eigenen Klasse oder einer Oberklasse
+                self.note_class_args(&st);
+                r
             }
             E::Member { object, name, safe, cont } => {
                 if let E::Base = object.kind {
@@ -4469,7 +4482,33 @@ impl<'p> Checker<'p> {
                     self.err(sr.member.span, "R-7.27", format!("{name} has no static method {}", sr.member.name));
                     return (Ty::Error, plain);
                 }
-                self.invoke(cands, args, span, Receiver::Static, &sr.member.name)
+                let r = self.invoke(cands, args, span, Receiver::Static, &sr.member.name);
+                // M63: Eine statische Methode einer generischen Klasse bekommt die Typargumente der
+                // Klasse wie eine generische Methode die eigenen (für shared T, weak T und new T()
+                // zur Laufzeit, R-7.26); sie stehen hinter denen der Methode.
+                self.note_class_args(&owner);
+                r
+            }
+        }
+    }
+
+    /// M63: Am Ziel eines statischen Aufrufs die Typargumente der Klasse vermerken, hinter denen
+    /// der Methode: bei `P<Box>::make()` die von `P<Box>`, bei einem Aufruf ohne Klasse davor die
+    /// der eigenen Klasse oder der Instanz der Oberklasse, aus der die Methode stammt.
+    fn note_class_args(&mut self, owner: &Ty) {
+        let Some(Target::Method(m)) = &mut self.last_target else { return };
+        if !m.is_static || m.owner == usize::MAX || self.p.defs[m.owner].tparams.is_empty() {
+            return;
+        }
+        let seen = match owner {
+            Ty::Named(d, _) if *d == m.owner => Some(owner.clone()),
+            _ => self.p.supertypes(owner).into_iter().find(|t| matches!(t, Ty::Named(x, _) if *x == m.owner)),
+        };
+        if let Some(Ty::Named(o, cargs)) = seen {
+            let cps = self.p.defs[o].tparams.clone();
+            if cps.len() == cargs.len() && m.targs.len() == m.tparams.len() {
+                m.tparams.extend(cps);
+                m.targs.extend(cargs);
             }
         }
     }
@@ -4888,10 +4927,15 @@ impl<'p> Checker<'p> {
             let at = self.expr(&a.expr, Some(&p.ty));
             self.as_argument = false;
             self.sync_next = None;
-            if !matches!(a.expr.kind, E::Lambda { .. }) {
-                self.require(&at, &p.ty, a.expr.span, Some(&a.expr));
-            }
             let is_lambda = matches!(a.expr.kind, E::Lambda { .. });
+            if !is_lambda {
+                self.require(&at, &p.ty, a.expr.span, Some(&a.expr));
+            } else if self.quiet == 0 && Self::is_shared(&p.ty) {
+                // M63: Ein Lambda für einen Parameter vom Typ shared Func<…> nimmt den Zieltyp an
+                // (die Laufzeit legt dort die Zelle an); geprüft ist es schon gegen den Parameter
+                let key = self.key(&a.expr);
+                self.p.rt.record_store(key, p.ty.clone());
+            }
             if p.mode == Mode::Mut && !a.borrow_mut && !is_lambda && !at.is_error() {
                 self.err(a.expr.span, "R-5.9", format!("Parameter {} is a mutable borrow, so the argument requires mut", p.name));
             } else if p.mode != Mode::Mut && a.borrow_mut {
@@ -5358,6 +5402,7 @@ impl<'p> Checker<'p> {
             self.sync_captures(role, &frame, span);
         }
         self.last_captures = frame.captures.iter().filter_map(|id| self.local_by_id(*id).map(|l| l.name.clone())).collect();
+        self.last_capture_moves = vec![false; self.last_captures.len()];
         if frame.capture_access.iter().any(|(id, _)| *id == THIS) {
             self.last_captures.push("this".into());
         }
@@ -5497,11 +5542,17 @@ impl<'p> Checker<'p> {
         }
         // R-10.8: Ein own-Lambda verschiebt erfasste own-Werte in sich.
         if own {
+            // Stelle der Variablen in last_captures (dieselbe Reihenfolge wie dort)
+            let mut at = 0;
             for &id in &frame.captures {
                 let Some(l) = self.local_by_id(id).cloned() else { continue };
                 if l.frame <= self.frames.len() && self.movable(&l.ty) && !l.kind.is_borrow() && !self.flow.dead {
                     self.flow.moved.insert(id, "R-10.8");
+                    if let Some(m) = self.last_capture_moves.get_mut(at) {
+                        *m = true;
+                    }
                 }
+                at += 1;
             }
         }
     }

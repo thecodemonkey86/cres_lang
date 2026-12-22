@@ -1,0 +1,91 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.27, R-7.25, R-4.53
+// Aussage: R-4.53/m
+// Erwartet: Ausgabe "4\nset\n4\n4\ncell 7 true\ncopy 2 false\nlambda 9 true"; Exit-Code 0
+// Die Typargumente einer generischen Klasse gelten auch in ihren statischen Methoden und in einem
+// own-Lambda einer ihrer Methoden (das kein this hat, R-10.10): new T(), new Keep<T>() und die
+// Entscheidung, ob aus einem Wert unter shared T ein geteilter Wert wird (R-4.53).
+class Box {
+public:
+    i64 n;
+
+    constructor() {
+        n = 4;
+    }
+}
+
+class Keep<T : new()> {
+public:
+    T? v;
+
+    constructor() {
+        v = null;
+    }
+
+    void fill() mut {
+        v = new T();
+    }
+}
+
+class P<T : new()> {
+public:
+    static T make() {
+        return new T();
+    }
+
+    static Keep<T> keep() {
+        return new Keep<T>();
+    }
+
+    static T viaOwn() {
+        return make();
+    }
+
+    Func<T> maker() {
+        return own () => new T();
+    }
+}
+
+class Pair<T> {
+public:
+    shared T a;
+    shared T b;
+
+    constructor(shared T a, shared T b) {
+        this.a = a;
+        this.b = b;
+    }
+
+    static Pair<T> twice(own T x) {
+        shared T s = x;
+        return new Pair<T>(s, s);
+    }
+
+    Func<own T, shared T> sharer() {
+        return own (own T x) => x;
+    }
+}
+
+i32 main(string[] args) {
+    Box b = P<Box>::make();
+    print(b.n.toString());
+    Keep<Box> k = P<Box>::keep();
+    k.fill();
+    print(k.v == null ? "null" : "set");
+    print(P<Box>::viaOwn().n.toString());
+    P<Box> p = new P<Box>();
+    Func<Box> f = p.maker();
+    print(f().n.toString());
+    Pair<(Box?, i64)> x = Pair<(Box?, i64)>::twice((null, 2));
+    x.a.1 = 7;
+    print("cell " + x.b.1.toString() + " " + same(x.a, x.b).toString());
+    Pair<(i64?, i64)> y = Pair<(i64?, i64)>::twice((null, 2));
+    y.a.1 = 7;
+    print("copy " + y.b.1.toString() + " " + same(y.a, y.b).toString());
+    Func<own (Box?, i64), shared (Box?, i64)> sh = x.sharer();
+    shared (Box?, i64) s1 = sh((null, 3));
+    shared (Box?, i64) s2 = s1;
+    s1.1 = 9;
+    print("lambda " + s2.1.toString() + " " + same(s1, s2).toString());
+    return 0;
+}

@@ -1463,6 +1463,52 @@ private:
         return c.types.kind(u) == TK::Shared || c.types.kind(u) == TK::Param || c.types.kind(u) == TK::Error;
     }
 
+    // M63 (R-4.53): Kann ein Wert des Typs t eine Zelle sein? Nur unter shared (auch hinter ?), und
+    // nur, wenn der Typ darunter als geteilter Wert eine Zelle braucht (Program.cellKind)
+    bool mayBeCell(i64 t) {
+        return t >= 0 && isSharedTy(t) && c.p.cellKind(c.types, t) != 0;
+    }
+
+    // Der Wert v vom Typ t als Wert des Typs darunter: eine Sicht auf den Platz der Zelle. Die
+    // Zelle selbst bleibt Zwischenwert der Anweisung und hält den Platz so lange
+    string opened(string v, i64 t) mut {
+        if (!mayBeCell(t)) {
+            return v;
+        }
+        tempEmit(v);
+        string o = tmp();
+        emit(o + " = rt_open(" + v + ");");
+        return o;
+    }
+
+    // C-Ausdruck: Ist der Typ x mit den Typargumenten des Aufrufs kopierbar (1, 0 oder -1, wenn ein
+    // Typargument nicht ankommt)? Nur für Typen, bei denen ein Typ-Parameter entscheidet
+    string cpExpr(i64 x) mut {
+        TK k = c.types.kind(x);
+        if (k == TK::Nullable || k == TK::Shared || k == TK::Weak) {
+            if (k != TK::Nullable) {
+                return "1";
+            }
+            i64 inner = c.types.arg(x, 0);
+            return cpExpr(inner);
+        }
+        if (k == TK::Param) {
+            return "rt_ty_cp(" + rtTyExpr(x) + ")";
+        }
+        if (k == TK::Tuple) {
+            string r = "";
+            for (i64 a : c.types.args(x)) {
+                if (c.p.uncopyable(c.types, a) == 0) {
+                    continue;
+                }
+                string p = cpExpr(a);
+                r = r == "" ? p : "rt_cp_and(" + r + ", " + p + ")";
+            }
+            return r == "" ? "1" : r;
+        }
+        return "1";
+    }
+
     void tempOf(string v, Node e) mut {
         if (!plainPrim(e)) {
             tempEmit(v);
@@ -1474,6 +1520,13 @@ private:
         string p = primOf(t);
         i64 vt = typeOf(e);
         if (p != "" && vt >= 0 && c.types.kind(vt) == TK::Prim && c.types.rawPrim(vt) == p) {
+            return;
+        }
+        if (vt >= 0 && mayBeCell(vt) && !isSharedTy(t) && !isWeakTy(t)) {
+            // M63: ein geteilter Wert als Wert seines Typs (geliehenes Argument, ref): eine Sicht
+            // auf den Platz der Zelle; unter dem Typ X und unter T liegt nie eine Zelle
+            tempEmit(v);
+            emit(v + " = rt_open(" + v + ");");
             return;
         }
         convert(v, t);
@@ -1508,6 +1561,12 @@ private:
         return e.id >= 0 && c.rt.consumes[e.id - c.rtBase];
     }
 
+    // M63: Gilt die Variable, die e nennt, danach als verschoben? Sonst ist die Übergabe an
+    // einen Besitzer eine Kopie (R-5.26).
+    bool moves(Node e) {
+        return e.id >= 0 && c.rt.moves[e.id - c.rtBase];
+    }
+
     i64 declOf(Node name) mut {
         if (name.id < 0) {
             return -1;
@@ -1525,19 +1584,7 @@ private:
         if (t == null) {
             return null;
         }
-        Target r = new Target(t.kind);
-        r.def = t.def;
-        r.index = t.index;
-        r.name = t.name;
-        r.prim = t.prim;
-        for (PInfo x : t.params) {
-            r.params.push(new PInfo(x.name, x.ty, x.mode));
-        }
-        ref MethodInfo? m = t.m;
-        if (m != null) {
-            r.m = m.copied();
-        }
-        return r;
+        return t.dup();
     }
 
     // ================================================================ Textausgabe
@@ -1649,7 +1696,7 @@ private:
     // umwandeln) und für einen gerade erzeugten besitzenden Wert
     void ownStrEmit(string v) mut {
         string l = f.lastLine;
-        if (justOwned(v) || l == v + " = rt_promote(" + v + ");" || (l.startsWith(v + " = rt_transfer_var(") && l.endsWith(");") && !l.contains("; "))) {
+        if (justOwned(v) || l == v + " = rt_promote(" + v + ");" || ((l.startsWith(v + " = rt_transfer_var(") || l.startsWith(v + " = rt_copy_var(")) && l.endsWith(");") && !l.contains("; "))) {
             return;
         }
         // promote, dann to_shared: der String gehört schon dem Wert (to_shared ändert nur Objekte)
@@ -2529,6 +2576,16 @@ private:
         return "";
     }
 
+    // M63: Eine statische Methode einer generischen Klasse erhält die Typargumente ihrer Klasse
+    // wie eine generische Methode die eigenen, hinter diesen in MT (P<Box>::make() mit new T(),
+    // shared T aus einem Tupel). Sie hat deshalb keine native Signatur (computeSig).
+    bool classMt(i64 d, MethodInfo m) {
+        if (d < 0 || !m.isStatic || !m.hasBody || c.p.defs[d].tparams.length == 0) {
+            return false;
+        }
+        return !isNative(d, m.member) && !c.p.defs[d].isExternClass() && !c.p.defs[d].isHandle();
+    }
+
     // allgemeiner Rumpf über rv-Werte; sub ersetzt in einer Spezialisierung die Typ-Parameter
     void genPlain(i64 d, MethodInfo m, Node body, string header, string label, string thisExpr, own Subst sub) mut {
         beginFn(d, thisExpr);
@@ -2537,10 +2594,16 @@ private:
         if (m.ret.kind == RetKind::Ref && m.ret.mutable) {
             f.placeRet = substOf(m.ret.ty);
         }
-        if (m.tparams.length > 0) {
+        if (m.tparams.length > 0 || classMt(d, m)) {
             emit("const RTy** MT = rt_take_mtargs(); (void)MT;");
             for (i64 tp : m.tparams) {
                 f.mparams.push(tp);
+            }
+            if (classMt(d, m)) {
+                // M63: dahinter die Typargumente der Klasse
+                for (i64 tp : c.p.defs[d].tparams) {
+                    f.mparams.push(tp);
+                }
             }
             f.mtExpr = "MT";
         }
@@ -3032,7 +3095,7 @@ private:
         if (m.params.length == 0) {
             w.append("    (void)args;\n");
         }
-        if (m.tparams.length > 0) {
+        if (m.tparams.length > 0 || classMt(d, m)) {
             // die Hülle einer Fassung nimmt die Typargumente des allgemeinen Aufrufs entgegen
             w.append("    (void)rt_take_mtargs();\n");
         }
@@ -4528,7 +4591,24 @@ private:
 
     // Laufzeittyp aus den Typargumenten (targs, n) der Klasse d
     string tyFrom(i64 t0, i64 d) {
+        i64 fm = t0;
+        while (c.types.kind(fm) == TK::Nullable) {
+            fm = c.types.arg(fm, 0);
+        }
+        if (c.types.kind(fm) == TK::Shared || c.types.kind(fm) == TK::Weak) {
+            return "rt_ty_formed(" + tyFrom(c.types.arg(fm, 0), d) + ")";
+        }
         i64 t = c.types.core(t0);
+        if (c.types.kind(t) == TK::Prim) {
+            return "rt_ty(2, 0, 0, NULL)";
+        }
+        if (c.types.kind(t) == TK::Tuple && c.types.nargs(t) <= 16) {
+            string targs = "";
+            for (i64 a : c.types.args(t)) {
+                targs = targs + ", " + tyFrom(a, d);
+            }
+            return "rt_tyt(" + c.types.nargs(t).toString() + targs + ")";
+        }
         if (c.types.kind(t) == TK::Param) {
             for (i64 i = 0; i < c.p.defs[d].tparams.length; i++) {
                 if (c.p.defs[d].tparams[i] == c.types.idOf(t)) {
@@ -4995,7 +5075,9 @@ private:
             bindPlace(s.kids[1].text, pv);
             return;
         }
-        if (!mutable && aliasOk(init) && !keepRef(CGen::unparen(init), true)) {
+        i64 rit = typeOf(init);
+        bool cellInit = rit >= 0 && mayBeCell(rit) && xt >= 0 && !isSharedTy(xt) && !isWeakTy(xt);
+        if (!cellInit && !mutable && aliasOk(init) && !keepRef(CGen::unparen(init), true)) {
             string ap = aliasEx(init);
             i64 rk = f.refPtrs;
             f.refPtrs++;
@@ -5016,6 +5098,12 @@ private:
         string root = lockBase(init, mutable);
         holdRefsScope(capAt, mutable, init.line, CGen::oneLock(root));
         tempEmit(v);
+        if (cellInit) {
+            // M63: ref auf einen geteilten Wert: die Zelle ist gesperrt, gebunden wird ihr Platz
+            string ov = tmp();
+            emit(ov + " = rt_open(" + v + ");");
+            v = ov;
+        }
         i64 x = declare(s.kids[1].text);
         emit("V[" + x.toString() + "] = " + v + ";");
     }
@@ -5551,7 +5639,22 @@ private:
                     }
                 }
             }
-            if (conv != "") {
+            // M63: Elemente sind geteilte Werte, die Variable hat den Typ darunter (for ((Box, i64) x
+            // : v) über shared (Box, i64)[]): x leiht den Platz der Zelle wie ref X x = v[i], die
+            // Zelle ist für den Durchlauf gesperrt
+            bool cellItem = false;
+            if (dty >= 0 && it >= 0 && !isSharedTy(dty)) {
+                i64 itq = c.types.core(it);
+                if ((c.types.kind(itq) == TK::Vector || c.types.kind(itq) == TK::Array || c.types.kind(itq) == TK::Slice) && c.types.nargs(itq) > 0) {
+                    cellItem = mayBeCell(c.types.arg(itq, 0));
+                }
+            }
+            if (cellItem) {
+                emit("V[" + x.toString() + "] = rt_open(" + item + ");");
+                i64 ck = lockObj("rt_ref_obj(" + item + ")", borrowMut, nameNode.line, []);
+                f.scopes[f.scopes.length - 1].locks.push(ck);
+                f.scopes[f.scopes.length - 1].lockMut.push(borrowMut);
+            } else if (conv != "") {
                 emit("V[" + x.toString() + "] = rt_conv_num(" + item + ", " + conv + ");");
             } else {
                 emit("V[" + x.toString() + "] = " + item + ";");
@@ -5901,6 +6004,8 @@ private:
         string v = eval(s.kids[0]);
         tempEmit(v);
         i64 st0 = typeOf(s.kids[0]);
+        // M63: ein geteiltes Enum mit Daten wird durch die Zelle gelesen
+        v = opened(v, st0);
         i64 enumDef = -1;
         if (st0 >= 0) {
             enumDef = classOf(st0);
@@ -6393,6 +6498,17 @@ private:
     // einen kompakten Vektor mit Gestalt) kommt in eine Zelle, die cellEnd zurückschreibt
     string tupSlot(Node object, string ename) mut {
         string ts = slot(object);
+        i64 ot = typeOf(object);
+        if (ot >= 0 && mayBeCell(ot)) {
+            // M63: Der Träger ist ein geteilter Wert: der Ort liegt im Platz der Zelle. Für die
+            // Prüfung der Sperre (placeRefs, checkRefs) ist die Zelle der Verweis auf dem Pfad
+            if (f.capIds.length > 0) {
+                capture(object, "(*" + ts + ")");
+            }
+            string cs = ptrTmp();
+            emit(cs + " = rt_open_slot(" + ts + ");");
+            ts = cs;
+        }
         string k = ename.substring(1, ename.length);
         string cell = tmp();
         string raw = natTmp();
@@ -6476,6 +6592,10 @@ private:
             string pl = f.keptMode == KEPT ? keptVal(e.id) : "";
             if (pl == "") {
                 pl = evalPlace(e, false);
+                // M63: ein geteilter Wert als Ergebnis (h.get().1 = …) ist ein eigener Verweis
+                // auf die Zelle: die Anweisung gibt ihn als Zwischenwert frei; ein Ort (ref mut)
+                // und eine Sicht besitzen nichts
+                tempEmit(pl);
             }
             string pc = ptrTmp();
             emit(pc + " = rt_place_slot(&" + pl + ");");
@@ -6873,7 +6993,24 @@ private:
         }
         ref Node object = e.kids[0];
         if (object.kind != "name") {
-            return "";
+            // M63: Feld eines Objekts, das Element eines geteilten Tupels ist (t.0.n): über den
+            // Platz des Elements in der Zelle
+            if (object.kind != "member" || object.text == "safe" || !object.kids[1].text.startsWith("$")) {
+                return "";
+            }
+            i64 et = typeOf(object);
+            if (et < 0 || c.types.kind(et) != TK::Named || c.p.defs[c.types.idOf(et)].kind == DefKind::Enum) {
+                return "";
+            }
+            i64 fi = fieldIndex(c.types.idOf(et), e.kids[1].text);
+            if (fi < 0) {
+                return "";
+            }
+            string op = sharedField(object);
+            if (op == "") {
+                return "";
+            }
+            return fieldRef(c.types.idOf(et), fi, op);
         }
         i64 ot0 = typeOf(object);
         if (ot0 < 0) {
@@ -6881,6 +7018,9 @@ private:
         }
         // auch shared T (nicht nullbar, nicht weak): der Wert ist ein Objekt
         i64 ot = c.types.kind(ot0) == TK::Shared ? c.types.arg(ot0, 0) : ot0;
+        if (c.types.kind(ot0) == TK::Shared && c.types.kind(ot) == TK::Tuple && e.kids[1].text.startsWith("$")) {
+            return sharedTupElem(object, ot0, ot, e.kids[1].text);
+        }
         if (c.types.kind(ot) != TK::Named || c.p.defs[c.types.idOf(ot)].kind == DefKind::Enum) {
             return "";
         }
@@ -6893,6 +7033,32 @@ private:
             return "";
         }
         return fieldRef(c.types.idOf(ot), idx, r);
+    }
+
+    // M63: Element $k eines geteilten Tupels über eine lokale Variable. Wo der Typ ohne
+    // Typ-Parameter immer eine Zelle verlangt (cellKind 2), steht der Platz der Zelle fest: das
+    // Element liegt wie bei einem eigenen Tupel (tupElemPlace), wer es liest, prüft vorher die
+    // Sperre (checkPlace). "" sonst und mit CRES_GEN_NOCOMPACT
+    string sharedTupElem(Node object, i64 st, i64 ot, string fname) mut {
+        if (noCompact || c.p.cellKind(c.types, st) != 2 || tupHasParam(ot)) {
+            return "";
+        }
+        string r = rootVar(object);
+        if (r == "" || r.startsWith("x")) {
+            return "";
+        }
+        i64? kk = i64::tryParse(fname.substring(1, fname.length));
+        if (kk == null || kk < 0 || kk >= c.types.nargs(ot)) {
+            return "";
+        }
+        i64 k = kk ?? 0;
+        string o = "(((RObj*)(" + r + ").v.p)->slots[0])";
+        i64 off = CGen::shapeOff(tupShape(ot), k);
+        i64 et = c.types.arg(ot, k);
+        if (nkindOf(et) != "") {
+            return CGen::tupRawRef(o, k, off, CGen::ctag(c.types.rawPrim(et)));
+        }
+        return "(*(rv*)RT_TUPP(" + o + ", " + k.toString() + ", " + off.toString() + "))";
     }
 
     // x == null oder x != null mit einem Ort x (M24): der Ort, sonst ""
@@ -7626,6 +7792,9 @@ private:
         if (found == null || (needBody && !found.hasBody) || found.tparams.length > 0) {
             return "";
         }
+        if (classMt(owner, found)) {
+            return "";
+        }
         return sigOf(found);
     }
 
@@ -7949,9 +8118,17 @@ private:
         if (xs.length == 0) {
             n = "1";
         }
-        emit("{ RFun* fc_ = (RFun*)(" + fv + ").v.p;");
         string sym = nsigSym(sig);
-        emit("if ((" + fv + ").tag == RT_FUNC && fc_->nsig == " + sym + ") st =((int (*)(" + string::join(", ", cts) + "))fc_->nfn)(" + list + ");");
+        if (mayBeCell(ct)) {
+            // M63: ein geteilter Funktionswert liegt in einer Zelle; der Aufruf liest ihren Platz
+            // (rt_call_value öffnet sie selbst, wenn die Signatur nicht passt)
+            emit("{ RFun* fc_ = (RFun*)(" + fv + ").v.p; int isf_ = (" + fv + ").tag == RT_FUNC;");
+            emit("if (rt_is_cell(" + fv + ")) { rv* cs_ = &((RObj*)fc_)->slots[0]; isf_ = cs_->tag == RT_FUNC; fc_ = (RFun*)cs_->v.p; }");
+            emit("if (isf_ && fc_->nsig == " + sym + ") st =((int (*)(" + string::join(", ", cts) + "))fc_->nfn)(" + list + ");");
+        } else {
+            emit("{ RFun* fc_ = (RFun*)(" + fv + ").v.p;");
+            emit("if ((" + fv + ").tag == RT_FUNC && fc_->nsig == " + sym + ") st =((int (*)(" + string::join(", ", cts) + "))fc_->nfn)(" + list + ");");
+        }
         emit("else { rv a_[" + n + "];" + boxed + " rv r_ = rv_void(); st = rt_call_value(&r_, " + fv + ", a_);");
         if (rt != "v") {
             if (rt == "RT_F64" || rt == "RT_BOOL" || rt == "RT_CHAR") {
@@ -8482,7 +8659,7 @@ private:
             if (es.text != "=" && natIndexSetOk(t, v) && natOk(t) && natCompoundOk(es.text, t, v)) {
                 return true;
             }
-            if (natTupTargetOk(t) && natOk(v) && !natHasCall(v)) {
+            if ((natTupTargetOk(t) || natSharedTupOk(t)) && natOk(v) && !natHasCall(v)) {
                 if (es.text == "=") {
                     i64 tt = typeOf(t);
                     return natFits(v, tt);
@@ -8527,7 +8704,7 @@ private:
         }
         if (x.kind == "postinc" || x.kind == "postdec" || (x.kind == "unary" && (x.text == "++" || x.text == "--"))) {
             ref Node t = x.kids[0];
-            return nkind(t) == "i" && natPrim(t) != "byte" && (natPlace(t) != "" || natTupTargetOk(t));
+            return nkind(t) == "i" && natPrim(t) != "byte" && (natPlace(t) != "" || natTupTargetOk(t) || natSharedTupOk(t));
         }
         return false;
     }
@@ -8607,7 +8784,34 @@ private:
         return natFits(v, tt);
     }
 
+    // M63: Element nativen Typs eines geteilten Tupels über eine lokale Variable als Ziel (t.1 = x,
+    // t.1 += x, t.1++): der rohe Platz in der Zelle (sharedTupElem), nach der Prüfung der Sperre
+    bool natSharedTupOk(Node t) mut {
+        if (t.kind != "member" || t.text == "safe" || !t.kids[1].text.startsWith("$") || nkind(t) == "") {
+            return false;
+        }
+        return sharedField(t) != "";
+    }
+
     void natExprStmt(Node es) mut {
+        if (es.kind == "assign" && natSharedTupOk(es.kids[0])) {
+            // M63: t.k = x bzw. op= x an einem geteilten Tupel: erst die Sperre zum Schreiben (wie
+            // der allgemeine Weg vor dem Wert, R-8.2), dann der Wert ohne Aufruf, dann der Platz
+            ref Node t = es.kids[0];
+            string tag = ctag(natPrim(t));
+            checkPlace(t, true);
+            string place = sharedField(t);
+            if (es.text == "=") {
+                string xv = nat(es.kids[1]);
+                emit(natSet(place, xv, tag));
+                return;
+            }
+            string cur = natGet(place, tag);
+            string x = nat(es.kids[1]);
+            string res = natCompound(es.text.substring(0, 1), cur, x, t, tag);
+            emit(natSet(place, res, tag));
+            return;
+        }
         if (es.kind == "assign" && es.kids[0].kind == "member" && natTupTargetOk(es.kids[0])) {
             // M54: v[i].k = x bzw. op= x über den rohen Platz
             ref Node t = es.kids[0];
@@ -8749,6 +8953,11 @@ private:
         }
         ref Node t = x0.kids[0];
         string place = natPlace(t);
+        if (place == "" && natSharedTupOk(t)) {
+            // M63: t.k++ an einem geteilten Tupel
+            checkPlace(t, true);
+            place = sharedField(t);
+        }
         if (place == "") {
             // M54: v[i].k++ über den rohen Platz (natTupTargetOk)
             place = placeEx(t);
@@ -9010,7 +9219,15 @@ private:
         for (i64 i = 0; i < f.capIds.length; i++) {
             if (f.capIds[i] == e.id) {
                 if (f.capTmps[i] == "") {
-                    f.capTmps[i] = v;
+                    i64 ct = typeOf(e);
+                    if (ct >= 0 && mayBeCell(ct)) {
+                        // M63: v wird danach geöffnet (rt_open); die Sperre braucht die Zelle
+                        string cc = tmp();
+                        emit(cc + " = " + v + ";");
+                        f.capTmps[i] = cc;
+                    } else {
+                        f.capTmps[i] = v;
+                    }
                 } else {
                     string t = f.capTmps[i];
                     emit(t + " = " + v + ";");
@@ -9550,6 +9767,25 @@ private:
     // Umwandlung in den Zieltyp (convert): own → shared, shared → weak, Zahlen
     void convert(string v, i64 t) mut {
         if (isSharedTy(t)) {
+            i64 ck = c.p.cellKind(c.types, t);
+            if (ck == 2) {
+                // M63 (R-4.53): Tupel mit einem Teil, der nie kopierbar ist, Funktionswert, Enum
+                // mit Daten: der eigene Wert geht in eine Zelle
+                emit(v + " = rt_to_cell(" + v + ");");
+                return;
+            }
+            if (ck == 1) {
+                // ein Typargument entscheidet: nur ein Tupel, ein Enum oder ein Funktionswert
+                // fragt danach, jeder andere Wert geht den alten Weg
+                i64 u = t;
+                while (c.types.kind(u) == TK::Nullable) {
+                    u = c.types.arg(u, 0);
+                }
+                i64 under = c.types.arg(u, 0);
+                string cp = cpExpr(under);
+                emit(v + " = rt_is_agg(" + v + ") ? rt_to_shared_c(" + v + ", " + cp + ") : rt_to_shared(" + v + ");");
+                return;
+            }
             // zweimal hintereinander ändert nichts
             if (f.lastLine != v + " = rt_to_shared(" + v + ");") {
                 emit(v + " = rt_to_shared(" + v + ");");
@@ -9659,8 +9895,11 @@ private:
                 string r = tmp();
                 if (plainPrim(e)) {
                     emit(r + " = " + cv + ";");
-                } else {
+                } else if (moves(e)) {
                     emit(r + " = rt_transfer_var(&" + cv + ");");
+                } else {
+                    // M63: kopierbarer Typ (R-5.26): die Variable behält ihren Wert
+                    emit(r + " = rt_copy_var(&" + cv + ");");
                 }
                 return r;
             }
@@ -9794,6 +10033,9 @@ private:
         if (k == "copy") {
             string v = eval(e.kids[0]);
             tempEmit(v);
+            // M63: copy(s) an einem geteilten Wert liefert einen eigenen Wert seines Typs
+            i64 cst = typeOf(e.kids[0]);
+            v = opened(v, cst);
             string r = tmp();
             call("rt_deep_copy(&" + r + ", " + v + ")");
             return r;
@@ -10385,6 +10627,12 @@ private:
             i64 tt = c.types.core(ot);
             i64 off = CGen::shapeOff(tupShape(tt), k);
             i64 et = c.types.arg(tt, k);
+            if (mayBeCell(ot)) {
+                // M63: durch die Zelle (die Sperre der Wurzel hat checkPlace geprüft)
+                string oc = tmp();
+                emit(oc + " = rt_open(" + ov + ");");
+                ov = oc;
+            }
             if (noCompact || tupHasParam(tt)) {
                 emit(r + " = rt_tup_item(" + ov + ", " + k.toString() + ");");
             } else if (nkindOf(et) != "") {
@@ -10650,7 +10898,32 @@ private:
     // Laufzeittyp; Typ-Parameter über die Typargumente von this
     string rtTyExpr(i64 t0) mut {
         i64 ts = substOf(t0);
+        // M63: unter shared oder weak ist jeder Typ kopierbar (R-5.26); ? ändert daran nichts
+        i64 fm = ts;
+        while (c.types.kind(fm) == TK::Nullable) {
+            fm = c.types.arg(fm, 0);
+        }
+        if (c.types.kind(fm) == TK::Shared || c.types.kind(fm) == TK::Weak) {
+            var inner = c.types.arg(fm, 0);
+            string ix = rtTyExpr(inner);
+            return "rt_ty_formed(" + ix + ")";
+        }
         i64 t = c.types.core(ts);
+        if (c.types.kind(t) == TK::Prim) {
+            return "rt_ty(2, 0, 0, NULL)";
+        }
+        if (c.types.kind(t) == TK::Tuple) {
+            string tarr = "TB" + f.labels.toString();
+            f.labels++;
+            string tlen = c.types.nargs(t).toString();
+            emit("const RTy* " + tarr + "[" + tlen + "];");
+            for (i64 i = 0; i < c.types.nargs(t); i++) {
+                var tArg = c.types.arg(t, i);
+                string x = rtTyExpr(tArg);
+                emit(tarr + "[" + i.toString() + "] = " + x + ";");
+            }
+            return "rt_ty(4, 0, " + tlen + ", " + tarr + ")";
+        }
         if (c.types.kind(t) == TK::Param && f.mtExpr != "") {
             for (i64 i = 0; i < f.mparams.length; i++) {
                 if (f.mparams[i] == c.types.idOf(t)) {
@@ -11291,11 +11564,24 @@ private:
         }
         // Eine eingebaute statische Methode nimmt die Typargumente nicht entgegen (M33: sonst
         // bliebe je Aufruf von Vectors::dropSlot eine Kopie liegen)
-        if (m.targs.length > 0 && !(m.isStatic && isNative(m.owner, m.member))) {
+        bool withCls = classMt(m.owner, m);
+        if ((m.targs.length > 0 || withCls) && !(m.isStatic && isNative(m.owner, m.member))) {
             // Typargumente der generischen Methode für den Aufruf (R-7.26)
             string[] parts = [];
             for (i64 ta : m.targs) {
                 parts.push(rtTyExpr(ta));
+            }
+            if (withCls) {
+                // M63: dahinter die Typargumente der Klasse, wie der Prüfer sie am Ziel vermerkt
+                i64 nc = c.p.defs[m.owner].tparams.length;
+                for (i64 i = 0; i < nc; i++) {
+                    if (i < t.ctargs.length) {
+                        i64 cta = t.ctargs[i];
+                        parts.push(rtTyExpr(cta));
+                    } else {
+                        parts.push("NULL");
+                    }
+                }
             }
             string ma = "MA" + f.labels.toString();
             f.labels++;
@@ -11454,8 +11740,12 @@ private:
             return;
         }
         if (name == "same") {
+            // M63: ein geteilter Wert aus einem Aufruf (same(a, h.get())) ist ein eigener Wert; same
+            // liest ihn nur, also gibt die Anweisung ihn als Zwischenwert frei
             string a = eval(argsNode.kids[0].kids[0]);
+            tempEmit(a);
             string b = eval(argsNode.kids[1].kids[0]);
+            tempEmit(b);
             emit(r + " = rv_bool(" + a + ".tag == RT_OBJ && " + b + ".tag == RT_OBJ && " + a + ".v.p == " + b + ".v.p);");
             return;
         }
@@ -11469,12 +11759,15 @@ private:
         ref Node params = e.kids[0];
         ref Node body = e.kids[1];
         string[] caps = [];
+        // M63: je Erfassung, ob sie die Variable verschiebt (R-10.8)
+        bool[] capMoves = [];
         if (e.id >= 0) {
             ref Captures? cl = c.rt.captures[e.id - c.rtBase];
             if (cl != null) {
-                for (string s : cl.names) {
-                    if (s != "this") {
-                        caps.push(s);
+                for (i64 i = 0; i < cl.names.length; i++) {
+                    if (cl.names[i] != "this") {
+                        caps.push(cl.names[i]);
+                        capMoves.push(i < cl.moves.length && cl.moves[i]);
                     }
                 }
             }
@@ -11497,7 +11790,33 @@ private:
             string te = f.thisExpr;
             emit("  c_->self = rv_view(" + te + ");");
         }
-        if (f.mtExpr != "") {
+        // M63: Ein own-Lambda in einer Methode einer generischen Klasse hat kein this (R-10.10)
+        // und nimmt die Typargumente der Klasse bei der Erfassung mit, hinter denen der Methode
+        bool clsMt = isOwn && f.thisExpr != "" && f.cls >= 0 && c.p.defs[f.cls].tparams.length > 0;
+        if (clsMt) {
+            for (i64 tp : c.p.defs[f.cls].tparams) {
+                if (Program::indexOfInt(f.mparams, tp) >= 0) {
+                    clsMt = false;
+                }
+            }
+        }
+        if (clsMt) {
+            i64 nm = f.mparams.length;
+            i64 nc = c.p.defs[f.cls].tparams.length;
+            string la = "LA" + f.labels.toString();
+            f.labels++;
+            emit("  const RTy* " + la + "[" + (nm + nc).toString() + "];");
+            for (i64 i = 0; i < nm; i++) {
+                string mte = f.mtExpr;
+                emit("  " + la + "[" + i.toString() + "] = " + mte + " ? " + mte + "[" + i.toString() + "] : NULL;");
+            }
+            for (i64 i = 0; i < nc; i++) {
+                string te = f.thisExpr;
+                i64 ownCls = f.cls;
+                emit("  " + la + "[" + (nm + i).toString() + "] = rt_targ(" + te + ", " + ownCls.toString() + ", " + i.toString() + ");");
+            }
+            emit("  c_->mt = rt_targs_copy(" + la + ", " + (nm + nc).toString() + ");");
+        } else if (f.mtExpr != "") {
             string mte = f.mtExpr;
             emit("  c_->mt = " + mte + ";");
         }
@@ -11506,7 +11825,8 @@ private:
                 continue;
             }
             if (isOwn) {
-                emit("  rt_capture_own(&" + outer[i] + ", &c_->vals[" + i.toString() + "]);");
+                string how = capMoves[i] ? "rt_capture_own" : "rt_capture_copy";
+                emit("  " + how + "(&" + outer[i] + ", &c_->vals[" + i.toString() + "]);");
             } else {
                 emit("  c_->cells[" + i.toString() + "] = &" + outer[i] + ";");
             }
@@ -11524,9 +11844,14 @@ private:
         if (!isOwn && saved.thisExpr != "") {
             f.thisExpr = "C->self";
         }
-        if (saved.mtExpr != "") {
+        if (saved.mtExpr != "" || clsMt) {
             for (i64 tp : saved.mparams) {
                 f.mparams.push(tp);
+            }
+            if (clsMt) {
+                for (i64 tp : c.p.defs[saved.cls].tparams) {
+                    f.mparams.push(tp);
+                }
             }
             f.mtExpr = "C->mt";
         }

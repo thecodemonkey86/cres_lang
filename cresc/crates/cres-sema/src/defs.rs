@@ -264,6 +264,17 @@ fn const_literal(e: &ast::Expr) -> Option<(bool, i128)> {
 /// Was im Rumpf einer Methode als Typ-Parameter sichtbar ist.
 pub type TScope = Vec<ParamId>;
 
+/// M63: Steht in `t` ein Typ nach einem gemeldeten Fehler (dann keine Folgemeldung)?
+fn has_error(t: &Ty) -> bool {
+    match t {
+        Ty::Error => true,
+        Ty::Named(_, a) | Ty::Tuple(a) => a.iter().any(has_error),
+        Ty::Vector(x) | Ty::Array(x, _) | Ty::Slice(x) | Ty::Nullable(x) | Ty::Formed(_, x) => has_error(x),
+        Ty::Func(ps, r) => ps.iter().any(|p| has_error(&p.ty)) || has_error(r),
+        _ => false,
+    }
+}
+
 /// Meldung zu R-4.51, gleich für geschriebene und abgeleitete Typen
 pub fn slice_misuse(shown: &str, what: &str) -> String {
     format!("{shown} is a borrow and cannot be {what}")
@@ -491,7 +502,15 @@ impl Program {
                 ty = self.no_slice(file, ty, "shared or weak", t.span);
             }
             Some(ast::Ownership::Shared) => ty = Ty::Formed(Form::Shared, Box::new(ty)),
-            Some(ast::Ownership::Weak) => ty = Ty::Formed(Form::Weak, Box::new(ty)),
+            Some(ast::Ownership::Weak) => {
+                // M63 (F-23, R-4.41): weak vor einem ausgeschriebenen kopierbaren Typ verweist auf
+                // nichts; mit einem Typ-Parameter darunter entscheidet das Typargument
+                if !has_error(&ty) && !ty.mentions_param() && self.copyable(&ty) {
+                    let msg = format!("weak requires a type with identity; {} is copyable", self.show(&ty));
+                    self.error(file, t.span, "R-4.41", msg);
+                }
+                ty = Ty::Formed(Form::Weak, Box::new(ty));
+            }
             _ => {}
         }
         for s in &t.suffixes {
@@ -1243,7 +1262,9 @@ impl Program {
             Ty::Tuple(ts) => {
                 // M50 (R-4.50): ein Tupel erfüllt Equatable, Hashable und Comparable, wenn jedes
                 // Element sie erfüllt
-                let self_arg = margs.first().is_none_or(|a| a.is_error() || a.unformed() == t.unformed());
+                // M63 (R-7.26): Das Argument der Schranke ist der Typ ohne Besitzform; ein Typ mit
+                // shared davor erfüllt Equatable<shared (…)> nicht (wie shared K bei einer Klasse)
+                let self_arg = margs.first().is_none_or(|a| a.is_error() || a == t.unformed());
                 let known = matches!(mname.as_str(), "cres.core.Equatable" | "cres.core.Hashable" | "cres.core.Comparable");
                 self_arg
                     && known
@@ -1296,6 +1317,50 @@ impl Program {
             Ty::Param(p) => self.param_copyable(*p),
             Ty::Named(d, _) if self.defs[*d].kind == DefKind::Enum => self.defs[*d].variants.iter().all(|v| v.fields.is_empty()),
             _ => false,
+        }
+    }
+
+    /// M63: Braucht ein Wert vom Typ `shared X` oder `weak X` eine Zelle (ein gezähltes Objekt
+    /// mit einem Platz für den Wert)? `t` ist der Typ mit der Besitzform, auch hinter `?`.
+    /// 2: immer (Funktionswert, Enum mit Daten, Tupel mit einem Teil, der nicht kopierbar ist);
+    /// 1: das Typargument entscheidet (ein Typ-Parameter ohne `Copyable` steht darunter);
+    /// 0: nie (Klasse, Vektor, festes Array: das Objekt ist selbst das geteilte; kopierbare
+    /// Typen: dort ändert `shared` nichts, F-22). Zur Laufzeit sind die Typargumente eingesetzt,
+    /// dann gibt es nur 2 und 0.
+    pub fn cell_kind(&self, t: &Ty) -> u8 {
+        match t {
+            Ty::Nullable(x) => self.cell_kind(x),
+            Ty::Formed(Form::Shared | Form::Weak, x) => self.cell_kind_under(x),
+            _ => 0,
+        }
+    }
+
+    /// `cell_kind` für den Typ unter der Besitzform
+    fn cell_kind_under(&self, x: &Ty) -> u8 {
+        match x {
+            Ty::Nullable(y) => self.cell_kind_under(y),
+            Ty::Func(..) => 2,
+            Ty::Named(d, _) if self.defs[*d].kind == DefKind::Enum => {
+                if self.defs[*d].variants.iter().any(|v| !v.fields.is_empty()) { 2 } else { 0 }
+            }
+            Ty::Tuple(xs) => xs.iter().map(|e| self.uncopyable(e)).max().unwrap_or(0),
+            Ty::Param(p) => if self.param_copyable(*p) { 0 } else { 1 },
+            _ => 0,
+        }
+    }
+
+    /// M63: 2, wenn `t` nicht kopierbar ist (R-5.26); 1, wenn das an einem Typ-Parameter ohne
+    /// `Copyable` hängt; 0, wenn `t` kopierbar ist
+    pub fn uncopyable(&self, t: &Ty) -> u8 {
+        match t {
+            Ty::Error | Ty::Null | Ty::Prim(_) | Ty::Formed(..) => 0,
+            Ty::Nullable(x) => self.uncopyable(x),
+            Ty::Tuple(xs) => xs.iter().map(|e| self.uncopyable(e)).max().unwrap_or(0),
+            Ty::Param(p) => if self.param_copyable(*p) { 0 } else { 1 },
+            Ty::Named(d, _) if self.defs[*d].kind == DefKind::Enum => {
+                if self.defs[*d].variants.iter().all(|v| v.fields.is_empty()) { 0 } else { 2 }
+            }
+            _ => 2,
         }
     }
 

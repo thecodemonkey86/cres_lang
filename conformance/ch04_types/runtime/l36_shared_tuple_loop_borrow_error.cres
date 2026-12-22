@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.53, V-1, V-2
+// Aussage: R-4.53/d
+// Erwartet: Ausgabe "1"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Eine Schleife über ein Element eines geteilten Tupels sperrt das Tupel lesend; ein Schreiben
+// über einen anderen Halter ist ein BorrowError, in beiden Modi.
+i32 main(string[] args) {
+    shared (i64[], i64) t = ([1, 2, 3], 2);
+    shared (i64[], i64) u = t;
+    for (i64 x : t.0) {
+        print(x.toString());
+        u.0.push(4);
+    }
+    return 0;
+}

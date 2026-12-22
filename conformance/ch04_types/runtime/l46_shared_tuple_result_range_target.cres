@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.53, R-8.19
+// Aussage: R-4.53/f
+// Erwartet: Ausgabe "1 20 8 14"; Exit-Code 0
+// Unter einem geteilten Tupel als Ergebnis eines Aufrufs ist auch ein Element hinter einem
+// Bereich ein Ziel (`h.get().0[1..3][0] = …`): Der geteilte Wert liegt unter dem Bereich, und
+// über ihn wird für alle Halter geschrieben, als Zuweisung, Verbundzuweisung und mut-Argument.
+class H {
+public:
+    shared (i64[], i64) t;
+
+    constructor(shared (i64[], i64) t) {
+        this.t = t;
+    }
+
+    shared (i64[], i64) get() {
+        return t;
+    }
+
+    static void bump(mut i64 x) {
+        x += 10;
+    }
+}
+
+i32 main(string[] args) {
+    shared (i64[], i64) a = ([1, 2, 3, 4], 0);
+    H h = new H(a);
+    h.get().0[1..3][0] = 20;
+    h.get().0[1..3][1] += 5;
+    H::bump(mut h.get().0[2..4][1]);
+    print(a.0[0].toString() + " " + a.0[1].toString() + " " + a.0[2].toString() + " " + a.0[3].toString());
+    return 0;
+}

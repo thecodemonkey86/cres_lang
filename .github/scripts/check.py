@@ -2859,6 +2859,34 @@ class DapClient:
             raise RuntimeError("dap: crescc dap did not exit with code 0")
 
 
+DAP_CELL_PROGRAM = """class Box {
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+}
+
+enum Shape {
+    Dot,
+    Circle(i64 r)
+}
+
+i32 main(string[] args) {
+    shared (Box, i64) t = (new Box(1), 2);
+    shared (Box, i64) u = t;
+    shared Func<i64, i64> f = own (i64 x) => x + 1;
+    shared Shape s = Shape::Circle(9);
+    weak (Box, i64) w = t;
+    (i64, i64) plain = (3, 4);
+    u.1 = 5;
+    print(t.1.toString() + " " + f(1).toString());
+    return 0;
+}
+"""
+
+
 def dap_start(crescc, program, breakpoints, *, arguments=(), filters=("uncaught", "errors")):
     client = DapClient(crescc)
     response = client.request("initialize", {"adapterID": "cres"})
@@ -3035,6 +3063,34 @@ def check_dap(crescc):
         client.request("continue", {"threadId": thread})
         dap_expect("exit code with two threads", client.event("exited")["body"]["exitCode"], 0)
         dap_expect("output with two threads", client.output("stdout"), "20200\n")
+        client.close()
+
+        # A shared value (M63, R-4.53) is shown as its value, not as the cell that holds it: two
+        # holders show the same tuple, with the parts of the tuple, and a weak reference shows it
+        # while a holder lives.
+        program = tmp / "cells.cres"
+        program.write_text(DAP_CELL_PROGRAM, encoding="utf-8")
+        at_print = next(i + 1 for i, line in enumerate(DAP_CELL_PROGRAM.splitlines()) if "print(t.1" in line)
+        client = dap_start(crescc, program, {program: [{"line": at_print}]})
+        body = client.stopped("breakpoint")
+        frame = client.frames(body["threadId"])[0]["id"]
+        local = client.locals(frame)
+        dap_expect("shared values as variables", {n: (local[n]["value"], local[n].get("type")) for n in ("t", "u", "f", "s", "w")},
+                   {"t": ("(Box, 5)", "tuple"), "u": ("(Box, 5)", "tuple"), "f": ("lambda", "Func"),
+                    "s": ("Circle(9)", "Shape"), "w": ("weak (Box, 5)", "tuple")})
+        parts = client.variables(local["u"]["variablesReference"])
+        dap_expect("parts of a shared tuple", {k: (v["value"], v.get("type")) for k, v in parts.items()},
+                   {"0": ("Box", "Box"), "1": ("5", "i64")})
+        dap_expect("object in a shared tuple",
+                   {k: v["value"] for k, v in client.variables(parts["0"]["variablesReference"]).items()}, {"n": "1"})
+        dap_expect("data of a shared enum",
+                   {k: v["value"] for k, v in client.variables(local["s"]["variablesReference"]).items()}, {"0": "9"})
+        for expression, value in (("t", "(Box, 5)"), ("u.0.n", "1"), ("t.1 + u.1", "10"), ("f(4)", "5"),
+                                  ("same(t, u)", "true"), ("s", "Circle(9)"), ("w", "weak (Box, 5)"), ("plain", "(3, 4)")):
+            dap_expect(f"evaluate {expression} with shared values", client.evaluate(frame, expression), (True, value))
+        client.request("continue", {"threadId": body["threadId"]})
+        dap_expect("exit code with shared values", client.event("exited")["body"]["exitCode"], 0)
+        dap_expect("output with shared values", client.output("stdout"), "5 2\n")
         client.close()
     print("dap: breakpoints, stepping, threads, variables and evaluation passed")
 

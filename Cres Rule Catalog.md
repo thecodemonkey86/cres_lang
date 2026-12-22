@@ -27,6 +27,15 @@ The reference model `fr-model/places/model.py` derives the verdicts of the combi
 | R-4.23/i | R-4.23/h also holds when `e` is not a place (`make() as C`). | rejected |
 | R-4.23/j | Allowed are `ref`, a borrowed parameter `C?`, the comparison with `null` and `?.`. | accepted |
 
+### R-4.41 weak (part about copyable types)
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-4.41/a | `weak` before a written-out copyable type is an error: before a basic type, before a tuple of copyable parts (also with a `shared` part) and before an enum without data (F-23). | rejected |
+| R-4.41/b | If the type names a type parameter, `weak` is not an error; before a tuple with a part that is not copyable, a function type and an enum with data it is allowed. | accepted |
+| R-4.41/c | Through `weak T` with a copyable type argument the reference holds a copy, and `lock()` always yields it. | runtime |
+| R-4.41/d | `weak X` on a shared value refers to it: `lock()` yields it as long as a holder lives, `null` afterwards. | runtime |
+
 ### R-4.49 Element access
 
 | Statement | Content | Obligations |
@@ -84,6 +93,26 @@ Decision: Design Decisions §24e (tuples as places, M54), made precise on 15 and
 | R-4.51/n | An `own` lambda does not capture a local slice (R-10.9). | rejected |
 
 R-4.51/f to /n stand in Chapter 5, section "Local slices". Decision: §24e (15.12.2026).
+
+### R-4.52 and R-4.53 Shared values
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-4.52/a | Before a copyable type `shared` changes nothing: assignment, passing, field and element copy the value, also for `T?` and tuples of copyable parts (F-22). | runtime |
+| R-4.52/b | `same` of two such values is `false`. | runtime |
+| R-4.53/a | An owned tuple with a part that is not copyable, a function value and an enum with data become a shared value at a target of type `shared X`; all holders see the same value, and `same` is `true`. | runtime |
+| R-4.53/b | An assignment to an element `t.i` is visible through every holder. | runtime |
+| R-4.53/c | The value is released when the last holder goes, its parts exactly once. | runtime |
+| R-4.53/d | `ref` to an element a loop over an element and a loop over shared values with a variable of the type below lock the shared value for reading; writing during that time ends with `BorrowError`. | runtime |
+| R-4.53/e | `ref mut` to an element locks it for writing; an access during that time ends with `BorrowError`. | runtime |
+| R-4.53/f | A shared value as the result of a call or as an element of a vector carries a place: the assignment to its element writes for all holders. | runtime |
+| R-4.53/g | A shared function value is called through every holder; a lambda expression for a parameter `shared Func<…>` becomes a shared function value. | runtime |
+| R-4.53/h | A shared enum is read in `switch` without moving it. | runtime |
+| R-4.53/i | A shared tuple is decomposed in `for ((A a, B b) : v)` without moving it. | runtime |
+| R-4.53/j | The parts of a shared tuple that are not copyable cannot be taken out. | rejected |
+| R-4.53/k | `==`, `hash` and `compareTo` of a shared tuple compare the elements, also in generic code; identity is asked by `same`. | runtime |
+| R-4.53/l | `copy(s)` yields an owned value with copied content. | runtime |
+| R-4.53/m | In generic code with `shared T` the type argument decides whether a shared value arises, also in a static method of the class and in an `own` lambda. | runtime |
 
 ### R-5.3 Move
 

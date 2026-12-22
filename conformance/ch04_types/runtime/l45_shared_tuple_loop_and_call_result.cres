@@ -1,0 +1,73 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.53, V-1, V-2
+// Aussage: R-4.53/d, R-4.53/f
+// Erwartet: Ausgabe "true\n112 7\n~Sb 7\nreleased\n3 4\n5 6\n3 4\n5 6\n5 true\n7 false\n15 13 17 15\n15\n~Sb 15\n~Sb 13"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Eine Schleife über geteilte Tupel mit einer Variable des Typs darunter leiht den Platz der
+// Zelle und sperrt sie für den Durchlauf wie `ref X x = v[i]`; ein geteilter Wert als Ergebnis
+// eines Aufrufs lebt bis zum Ende der Anweisung, auch in `same` und als Träger eines mut-Orts,
+// und wird danach freigegeben.
+class Sb {
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+
+    destructor() {
+        print("~Sb " + n.toString());
+    }
+}
+
+class H {
+public:
+    shared (Sb, i64) t;
+
+    constructor(shared (Sb, i64) t) {
+        this.t = t;
+    }
+
+    shared (Sb, i64) get() {
+        return t;
+    }
+
+    static void bump(mut i64 x) {
+        x += 10;
+    }
+}
+
+i32 main(string[] args) {
+    {
+        shared (Sb, i64) a = (new Sb(1), 2);
+        H h = new H(a);
+        print(same(a, h.get()).toString());
+        H::bump(mut h.get().1);
+        h.get().1 += 100;
+        h.get().0.n = 7;
+        print(a.1.toString() + " " + a.0.n.toString());
+    }
+    print("released");
+    shared (Sb, i64) u = (new Sb(3), 4);
+    shared (Sb, i64)[] w = [u, (new Sb(5), 6)];
+    for ((Sb, i64) x : w) {
+        print(x.0.n.toString() + " " + x.1.toString());
+    }
+    for ((Sb b, i64 k) : w) {
+        print(b.n.toString() + " " + k.toString());
+    }
+    for (shared (Sb, i64) x : w) {
+        x.1 += 1;
+        print(x.1.toString() + " " + same(x, u).toString());
+    }
+    for (mut (Sb, i64) x : mut w) {
+        x.1 += 10;
+        x.0.n += 10;
+    }
+    print(u.1.toString() + " " + u.0.n.toString() + " " + w[1].1.toString() + " " + w[1].0.n.toString());
+    for ((Sb, i64) x : w) {
+        print(x.1.toString());
+        u.1 = 0;
+    }
+    print("not reached");
+    return 0;
+}
