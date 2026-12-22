@@ -49,8 +49,8 @@ The reference model `fr-model/places/model.py` derives the verdicts of the combi
 | R-4.49/g | If `t` is writable, `t.i = e;`, `t.i += e;`, `t.i++`, `f(mut t.i)` and `ref mut T r = mut t.i;` are allowed. | runtime |
 | R-4.49/h | Through an object in the tuple, `t.i.f = e;` and a call of a `mut` method `t.i.m()` are then allowed as well. | runtime |
 | R-4.49/i | Otherwise these forms are errors with the rule that takes the write permission, as for a field. | rejected |
-| R-4.49/j | A `const` variable and a static constant are immutable with their elements (R-8.18). | rejected |
-| R-4.49/k | The fields of an object in an element of a `const` variable are not writable either, no more than those of an object in the variable itself (`const` applies deeply, F-1). | rejected |
+| R-4.49/j | A `const` variable and a static constant are immutable with their elements (R-8.18); if the variable itself holds a shared value, R-8.18/g applies. | rejected |
+| R-4.49/k | The fields of an object in an element of a `const` variable are not writable either, no more than those of an object in the variable itself (`const` applies deeply, F-1), even if the element is a `shared` reference; if the variable itself holds a shared value, R-8.18/g applies. | rejected |
 | R-4.49/l | An assignment to an element with ownership releases the old value. | runtime |
 | R-4.49/m | Nothing is moved out of `t.i`, not even out of an owned tuple. | rejected |
 | R-4.49/n | For that there is decomposition (R-4.36) and, as for fields, `replace(mut t.i, new)` and for a nullable element `take(mut t.i)` (V-3). | runtime |
@@ -304,10 +304,10 @@ R-8.8/c stands only in the German version (F-7).
 | Statement | Content | Obligations |
 |---|---|---|
 | R-8.18/a | A `const` variable is set at its declaration and never reassigned. | rejected |
-| R-8.18/b | `const` applies deeply: no `mut` methods are called through a `const` variable. | rejected |
-| R-8.18/c | No fields are set through a `const` variable. | rejected |
+| R-8.18/b | `const` applies deeply: no `mut` methods are called through a `const` variable (exception: /g). | rejected |
+| R-8.18/c | No fields are set through a `const` variable (exception: /g). | rejected |
 | R-8.18/d | A static constant is constant in every position: `K::SIZES[0] = 4;`, `K::SIZES.push(4);` and `f(mut K::LIMIT)` are errors. | rejected |
-| R-8.18/e | This holds through elements and fields below it too: `t.v = 7;`, `t.0.v = 7;` and `t.v.bump();` are errors (F-1). | rejected |
+| R-8.18/e | This holds through elements and fields below it too: `t.v = 7;`, `t.0.v = 7;` and `t.v.bump();` are errors (F-1), also through a `shared` reference in an element or field; the exception /g applies only to the variable itself. | rejected |
 | R-8.18/f | Moving out of a `const` variable is allowed; the new owner decides whether the object is mutable (F-5). | runtime |
 | R-8.18/g | For a `const` variable that holds a shared object or a shared value only the reference is constant: it is not assigned again, the object behind it stays mutable (V-8). | runtime, rejected |
 

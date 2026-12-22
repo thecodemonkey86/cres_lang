@@ -91,7 +91,7 @@ Assumptions: All variable names of a method body are different (otherwise renam)
 | Step | Form | Write permission | Loan | Lock |
 |---|---|---|---|---|
 | field | `p.f` | as `p` | on `p.f`, thus on every prefix | if `p` has type `shared T`, the object of `p` |
-| tuple element | `p.i` | as `p`; below a `const` variable and below a temporary no target (part of the value) | on `p.$i` | as field |
+| tuple element | `p.i` | as `p`; below a `const` variable that does not itself hold a shared value (R-8.18) and below a temporary no target (part of the value) | on `p.$i` | as field |
 | element | `p[e]` | as `p`; the index is evaluated before the right-hand side | on `p[]` | as field |
 | range | `p[a..b]` | as `p` (loop and `mut` argument, R-8.19) | on the place where the path starts, for reading until the end of the statement, until the end of the block when bound | the `shared` root of the place below (locks for ranges) |
 | safe access | `p?.f`, `p?.i` | reading and reading bindings only: no target, no `mut` argument, no `ref mut`, no `replace` or `take` | when bound, on the place where the path starts until the end of the block | as field |

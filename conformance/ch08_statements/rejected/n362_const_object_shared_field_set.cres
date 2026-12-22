@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.18
+// Aussage: R-8.18/c, R-8.18/e
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein shared-Feld unter einer const-Variable hebt const nicht auf; eine Kopie des Verweises ist schreibbar).
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class H {
+public:
+    shared Box b;
+    constructor(shared Box b) { this.b = b; }
+}
+
+i32 main(string[] args) {
+    const H h = new H(new Box(1));
+    shared Box c = h.b;
+    c.n = 5;
+    h.b.n = 7; // FEHLER
+    print(c.n.toString());
+    return 0;
+}

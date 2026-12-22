@@ -91,7 +91,7 @@ Annahmen: Alle Variablennamen eines Methodenrumpfs sind verschieden (sonst umben
 | Schritt | Form | Schreibrecht | Leihe | Sperre |
 |---|---|---|---|---|
 | Feld | `p.f` | wie `p` | auf `p.f`, damit auf jedem Präfix | Ist `p` vom Typ `shared T`, das Objekt von `p` |
-| Tupelelement | `p.i` | wie `p`; unter einer `const`-Variable und unter einem Zwischenwert kein Ziel (Teil des Werts) | auf `p.$i` | wie Feld |
+| Tupelelement | `p.i` | wie `p`; unter einer `const`-Variable, die nicht selbst einen geteilten Wert hält (R-8.18), und unter einem Zwischenwert kein Ziel (Teil des Werts) | auf `p.$i` | wie Feld |
 | Element | `p[e]` | wie `p`; der Index wird vor der rechten Seite ausgewertet | auf `p[]` | wie Feld |
 | Bereich | `p[a..b]` | wie `p` (Schleife und `mut`-Argument, R-8.19) | auf dem Ort, an dem der Pfad beginnt, lesend bis zum Ende der Anweisung, gebunden bis zum Blockende | die `shared`-Wurzel des Orts darunter (Sperren für Bereiche) |
 | sicherer Zugriff | `p?.f`, `p?.i` | nur Lesen und lesendes Binden: kein Ziel, kein `mut`-Argument, kein `ref mut`, kein `replace` oder `take` | gebunden auf dem Ort, an dem der Pfad beginnt, bis zum Blockende | wie Feld |

@@ -49,8 +49,8 @@ Das Referenzmodell `fr-model/places/model.py` leitet die Urteile der Kombination
 | R-4.49/g | Ist `t` schreibbar, sind `t.i = e;`, `t.i += e;`, `t.i++`, `f(mut t.i)` und `ref mut T r = mut t.i;` erlaubt. | Laufzeit |
 | R-4.49/h | Über ein Objekt im Tupel sind dann auch `t.i.f = e;` und der Aufruf einer `mut`-Methode `t.i.m()` erlaubt. | Laufzeit |
 | R-4.49/i | Sonst sind diese Formen Fehler mit der Regel, die das Schreibrecht nimmt, wie bei einem Feld. | abgelehnt |
-| R-4.49/j | Eine `const`-Variable und eine statische Konstante sind mit ihren Elementen unveränderlich (R-8.18). | abgelehnt |
-| R-4.49/k | Auch die Felder eines Objekts in einem Element einer `const`-Variable sind nicht schreibbar, so wenig wie die eines Objekts in der Variable selbst (`const` gilt tief, F-1). | abgelehnt |
+| R-4.49/j | Eine `const`-Variable und eine statische Konstante sind mit ihren Elementen unveränderlich (R-8.18); hält die Variable selbst einen geteilten Wert, gilt R-8.18/g. | abgelehnt |
+| R-4.49/k | Auch die Felder eines Objekts in einem Element einer `const`-Variable sind nicht schreibbar, so wenig wie die eines Objekts in der Variable selbst (`const` gilt tief, F-1), auch wenn das Element ein `shared`-Verweis ist; hält die Variable selbst einen geteilten Wert, gilt R-8.18/g. | abgelehnt |
 | R-4.49/l | Die Zuweisung an ein Element mit Besitz gibt den alten Wert frei. | Laufzeit |
 | R-4.49/m | Aus `t.i` wird nicht verschoben, auch nicht aus einem eigenen Tupel. | abgelehnt |
 | R-4.49/n | Dafür gibt es das Zerlegen (R-4.36) und wie bei Feldern `replace(mut t.i, neu)` und bei einem nullbaren Element `take(mut t.i)` (V-3). | Laufzeit |
@@ -304,10 +304,10 @@ R-8.8/c steht nur in der deutschen Fassung (F-7).
 | Aussage | Inhalt | Pflichten |
 |---|---|---|
 | R-8.18/a | Eine `const`-Variable wird bei der Deklaration gesetzt und danach nie wieder zugewiesen. | abgelehnt |
-| R-8.18/b | `const` gilt tief: Über eine `const`-Variable werden keine `mut`-Methoden aufgerufen. | abgelehnt |
-| R-8.18/c | Über eine `const`-Variable werden keine Felder gesetzt. | abgelehnt |
+| R-8.18/b | `const` gilt tief: Über eine `const`-Variable werden keine `mut`-Methoden aufgerufen (Ausnahme: /g). | abgelehnt |
+| R-8.18/c | Über eine `const`-Variable werden keine Felder gesetzt (Ausnahme: /g). | abgelehnt |
 | R-8.18/d | Eine statische Konstante ist an jeder Stelle konstant: `K::SIZES[0] = 4;`, `K::SIZES.push(4);` und `f(mut K::LIMIT)` sind Fehler. | abgelehnt |
-| R-8.18/e | Das gilt auch über Elemente und Felder darunter: `t.v = 7;`, `t.0.v = 7;` und `t.v.bump();` sind Fehler (F-1). | abgelehnt |
+| R-8.18/e | Das gilt auch über Elemente und Felder darunter: `t.v = 7;`, `t.0.v = 7;` und `t.v.bump();` sind Fehler (F-1), auch durch einen `shared`-Verweis in einem Element oder Feld; die Ausnahme /g gilt nur für die Variable selbst. | abgelehnt |
 | R-8.18/f | Aus einer `const`-Variable darf verschoben werden; der neue Besitzer bestimmt, ob das Objekt veränderbar ist (F-5). | Laufzeit |
 | R-8.18/g | Bei einer `const`-Variable, die ein geteiltes Objekt oder einen geteilten Wert hält, ist nur der Verweis konstant: Er wird nicht neu zugewiesen, das Objekt dahinter bleibt veränderbar (V-8). | Laufzeit, abgelehnt |
 
