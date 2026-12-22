@@ -520,6 +520,7 @@ Der Beweis läuft per Induktion über den Brennstoff gleichzeitig für alle Ausw
 | `Slice<T> s = v[1..3];` (lokal) | `borrow s = &ro v { Rest des Blocks }` | R-5.17 |
 | `ref Foo f = p;` | `borrow f = &ro p { Rest des Blocks }` | R-5.17 |
 | `ref mut Foo g = mut p;` | `borrow g = &mut p { Rest des Blocks }` | R-5.17 |
+| `switch (p) { case V(b): S … }` mit einer Bindung `b`, die ein Borrow ist | für diesen Zweig `borrow g = &ro p { S }`; `b` ist ein Ort unter `g` (Kapitel 8, R-8.24; F-24) | R-5.17 |
 | Methode `ref V get(K k)` / `ref mut V at(K k) mut` | `brw(ro, V) get(…) ro` / `brw(mut, V) at(…) mut`; Rumpf endet mit `return this…;` bzw. `return mut this…;` | R-5.23 |
 | `ref V v = map.get(k);` | `borrow v = map.get(k) { Rest des Blocks }` | R-5.24 |
 | `ref mut i64 b = mut s.get().id;` | `borrow t = s.get() { borrow b = &mut t.id { Rest des Blocks } }` | R-5.24, R-5.17 |

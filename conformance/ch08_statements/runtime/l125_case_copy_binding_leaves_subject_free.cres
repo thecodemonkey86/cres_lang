@@ -1,0 +1,80 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.24
+// Aussage: R-8.24/c
+// Erwartet: Ausgabe "r 2\nt abc\ndot\nn 5\nk 7\n~Box 5\nlocal 9\nend"; Exit-Code 0
+// Ein Zweig ohne Bindung oder nur mit Bindungen auf Grundwerte (Kopien) leiht den Gegenstand
+// nicht: Er darf ihn ersetzen, auch wenn ein anderer Zweig desselben switch einen Borrow bindet.
+// Die Kopien behalten ihren Wert.
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~Box " + n.toString()); }
+}
+
+enum Shape {
+    Dot,
+    Circle(i64 r),
+    Text(string t),
+    Named(Box b),
+    Count(i64 k)
+}
+
+class Holder {
+public:
+    Shape shape;
+    constructor(own Shape s) { this.shape = s; }
+}
+
+class G {
+public:
+    static void step(mut Holder h) {
+        switch (h.shape) {
+            case Circle(r):
+                h.shape = Shape::Text("abc");
+                print("r " + r.toString());
+                break;
+            case Text(t):
+                h.shape = Shape::Dot;
+                print("t " + t);
+                break;
+            case Dot:
+                h.shape = Shape::Named(new Box(5));
+                print("dot");
+                break;
+            case Named(b):
+                print("n " + b.n.toString());
+                break;
+            default:
+                h.shape = Shape::Dot;
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Holder h = new Holder(Shape::Circle(2));
+    G::step(mut h);
+    G::step(mut h);
+    G::step(mut h);
+    G::step(mut h);
+    Shape s = Shape::Count(7);
+    switch (s) {
+        case Count(k):
+            s = replace(h.shape, Shape::Dot);
+            print("k " + k.toString());
+            break;
+        default:
+            print("other");
+    }
+    s = Shape::Count(9);
+    switch (s) {
+        case Count(k):
+            s = Shape::Dot;
+            print("local " + k.toString());
+            break;
+        default:
+            print("other");
+    }
+    print("end");
+    return 0;
+}

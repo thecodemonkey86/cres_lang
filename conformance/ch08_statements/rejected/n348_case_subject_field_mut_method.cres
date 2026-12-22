@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.24, R-5.17
+// Aussage: R-8.24/a
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (h.shape ist für den Zweig lesend geliehen; eine Methode mit mut an h verlangt das Schreibrecht an einem Anfang davon).
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+enum Shape {
+    Dot,
+    Circle(i64 r),
+    Named(Box b)
+}
+
+class Holder {
+public:
+    Shape shape;
+    constructor(own Shape s) { this.shape = s; }
+    void clear() mut { shape = Shape::Dot; }
+}
+
+i32 main(string[] args) {
+    Holder h = new Holder(Shape::Named(new Box(4)));
+    switch (h.shape) {
+        case Named(b):
+            h.clear(); // FEHLER
+            print(b.n.toString());
+            break;
+        default:
+            print("other");
+    }
+    return 0;
+}

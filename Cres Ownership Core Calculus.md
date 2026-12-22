@@ -520,6 +520,7 @@ The proof is an induction over the fuel, for all evaluation functions at once (e
 | `Slice<T> s = v[1..3];` (local) | `borrow s = &ro v { Rest des Blocks }` | R-5.17 |
 | `ref Foo f = p;` | `borrow f = &ro p { Rest des Blocks }` | R-5.17 |
 | `ref mut Foo g = mut p;` | `borrow g = &mut p { Rest des Blocks }` | R-5.17 |
+| `switch (p) { case V(b): S … }` with a binding `b` that is a borrow | for this branch `borrow g = &ro p { S }`; `b` is a place under `g` (chapter 8, R-8.24; F-24) | R-5.17 |
 | Method `ref V get(K k)` / `ref mut V at(K k) mut` | `brw(ro, V) get(…) ro` / `brw(mut, V) at(…) mut`; torso ends with `return this…;` or `return mut this…;` | R-5.23 |
 | `ref V v = map.get(k);` | `borrow v = map.get(k) { Rest des Blocks }` | R-5.24 |
 | `ref mut i64 b = mut s.get().id;` | `borrow t = s.get() { borrow b = &mut t.id { Rest des Blocks } }` | R-5.24, R-5.17 |

@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.24, R-5.17
+// Aussage: R-8.24/a
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (replace schreibt in s, das für den Zweig lesend geliehen ist).
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+enum Shape {
+    Dot,
+    Circle(i64 r),
+    Named(Box b)
+}
+
+i32 main(string[] args) {
+    Shape s = Shape::Named(new Box(11));
+    switch (s) {
+        case Named(b):
+            Shape old = replace(s, Shape::Dot); // FEHLER
+            print(b.n.toString());
+            break;
+        default:
+            print("other");
+    }
+    return 0;
+}

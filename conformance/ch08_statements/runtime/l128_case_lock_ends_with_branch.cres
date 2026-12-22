@@ -1,0 +1,103 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.24, R-5.17
+// Aussage: R-8.24/d, R-8.24/c
+// Erwartet: Ausgabe "peek 4\nskip 40\nin 41\ncaught x41\nprim 2\ndot\ninner 66\nend"; Exit-Code 0
+// Die Sperre eines geteilten Gegenstands endet mit dem Zweig auf jedem Weg (Ende, break,
+// continue, return, Exception); danach ist das Objekt wieder schreibbar. Ein Zweig, der nur
+// Grundwerte oder nichts bindet, sperrt nicht, auch neben einem Zweig mit Borrow-Bindung, und
+// zwei lesende Sperren vertragen sich.
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+enum Shape {
+    Dot,
+    Circle(i64 r),
+    Named(Box b)
+}
+
+class Holder {
+public:
+    Shape shape;
+    constructor(own Shape s) { this.shape = s; }
+    void clear() mut { shape = Shape::Dot; }
+}
+
+class G {
+public:
+    static i64 peek(shared Holder h) {
+        switch (h.shape) {
+            case Named(b):
+                return b.n;
+            default:
+                return -1;
+        }
+    }
+}
+
+i32 main(string[] args) {
+    shared Holder h = new Holder(Shape::Named(new Box(4)));
+    shared Holder h2 = h;
+    print("peek " + G::peek(h).toString());
+    h2.clear();
+    for (i64 i = 0; i < 2; i++) {
+        h2.shape = Shape::Named(new Box(40 + i));
+        switch (h.shape) {
+            case Named(b):
+                if (i == 0) {
+                    print("skip " + b.n.toString());
+                    continue;
+                }
+                print("in " + b.n.toString());
+                break;
+            default:
+                print("other");
+        }
+        h2.clear();
+        h2.shape = Shape::Named(new Box(41));
+    }
+    try {
+        switch (h.shape) {
+            case Named(b):
+                throw new Exception("x" + b.n.toString());
+            default:
+                print("other");
+        }
+    } catch (Exception e) {
+        print("caught " + e.message);
+    }
+    h2.shape = Shape::Circle(2);
+    for (i64 i = 0; i < 2; i++) {
+        switch (h.shape) {
+            case Named(b):
+                print("no " + b.n.toString());
+                break;
+            case Circle(r):
+                h2.clear();
+                print("prim " + r.toString());
+                break;
+            case Dot:
+                h2.shape = Shape::Named(new Box(6));
+                print("dot");
+                break;
+        }
+    }
+    switch (h.shape) {
+        case Named(b):
+            switch (h2.shape) {
+                case Named(c):
+                    print("inner " + b.n.toString() + c.n.toString());
+                    break;
+                default:
+                    print("other");
+            }
+            break;
+        default:
+            print("other");
+    }
+    h2.clear();
+    print("end");
+    return 0;
+}

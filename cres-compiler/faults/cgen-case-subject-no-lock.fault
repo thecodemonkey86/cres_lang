@@ -1,0 +1,18 @@
+id: cgen-case-subject-no-lock
+runtime: native
+fix: F-24
+found: probes for the report on M63 (22.12.2026)
+tests: ch08_statements/runtime/l126_case_shared_subject_locked, ch08_statements/runtime/l127_case_shared_path_locked
+shows: output
+cause: a case branch that binds a borrow did not lock the shared object its subject lies in: a write through another holder freed the data under the binding, and the branch read a freed object (R-8.24).
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+            if (caseLends(s.kids[ci])) {
+                lends = true;
+            }
+====
+            if (caseLends(s.kids[ci])) {
+                lends = false;
+            }
+>>>>

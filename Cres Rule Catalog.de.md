@@ -369,6 +369,18 @@ Entscheidungen: §21 (R-8.19 präzisiert am 8.12.2026), §24c (primitive Orte, M
 
 Nur die Teile von R-8.23 über Orte; die Quellen der Schleife und die Zerlegung ohne `mut` stehen im Kapitel.
 
+### R-8.24 switch (Teil über die Leihe des Gegenstands)
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-8.24/a | Ein Zweig, dessen Marken mindestens einen Borrow binden, leiht den Gegenstand lesend bis zum Ende des Zweigs, wie `ref` (R-5.17/d): Zuweisen, Verschieben, `replace`, ein `mut`-Argument und eine Methode mit `mut` auf den Gegenstand oder einen Anfang davon sind dort ein Fehler. | abgelehnt |
+| R-8.24/b | Die Leihe gilt bis zum Ende des Zweigs, nicht bis zur letzten Verwendung einer Bindung (R-5.17/f). | abgelehnt |
+| R-8.24/c | Ein Zweig ohne Bindung oder nur mit Bindungen auf primitive Werte (Kopien) leiht nichts: Er darf den Gegenstand verändern, auch wenn ein anderer Zweig desselben `switch` einen Borrow bindet. | Laufzeit |
+| R-8.24/d | Liegt der Gegenstand in einem geteilten Objekt (unter einer `shared`-Variable oder hinter einem `shared`-Verweis auf dem Pfad, R-5.17/g), ist es für den Zweig lesend gesperrt: Schreiben über einen anderen Halter ist ein `BorrowError`. Die Sperre endet mit dem Zweig auf jedem Weg. | Laufzeit |
+| R-8.24/e | Ist der Gegenstand kein Ort, lebt sein Wert bis zum Ende des `switch`; die Bindungen bleiben so lange gültig. | Laufzeit |
+
+Nur der Teil von R-8.24 über die Leihe; Marken, Vollständigkeit und Bindungen stehen im Kapitel. Entscheidung: §24k (F-24, 22.12.2026).
+
 ### R-8.27 Unerreichbarer Code
 
 | Aussage | Inhalt | Pflichten |

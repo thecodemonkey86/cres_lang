@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.24, R-5.17
+// Aussage: R-8.24/a
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (s ist für den Zweig lesend geliehen und kann nicht verschoben werden).
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+enum Shape {
+    Dot,
+    Circle(i64 r),
+    Named(Box b)
+}
+
+class G {
+public:
+    static void eat(own Shape s) { }
+}
+
+i32 main(string[] args) {
+    Shape s = Shape::Named(new Box(10));
+    switch (s) {
+        case Named(b):
+            G::eat(s); // FEHLER
+            print(b.n.toString());
+            break;
+        default:
+            print("other");
+    }
+    return 0;
+}

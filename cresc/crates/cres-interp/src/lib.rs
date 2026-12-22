@@ -2556,7 +2556,15 @@ impl Interp {
     }
 
     fn switch(&mut self, subject: &'static ast::Expr, cases: &'static [ast::CaseClause]) -> R<()> {
+        // F-24 (R-8.24): Ein Zweig, der einen Borrow bindet, leiht den Gegenstand; was der Pfad über
+        // shared-Verweise erreicht, wird dafür vorgemerkt
+        let binds_any = cases.iter().any(|c| c.patterns.iter().any(|p| matches!(p, ast::Pattern::Name { bindings: Some(b), .. } if !b.is_empty())));
+        let from = binds_any.then(|| self.begin_refs(subject));
         let v = self.eval(subject)?;
+        let refs = match from {
+            Some(from) => self.take_refs(from),
+            None => Vec::new(),
+        };
         // M63: Ein geteiltes Enum wird im Platz seiner Zelle gelesen
         let v = self.temp(v).opened();
         let mut chosen: Option<(&'static ast::CaseClause, Vec<(String, Value)>)> = None;
@@ -2568,11 +2576,31 @@ impl Interp {
                 }
             }
         }
+        // Eine Bindung auf einen Grundwert ist eine Kopie; jede andere ist ein Borrow auf die Daten
+        let lends = match (&chosen, &v) {
+            (Some((_, binds)), Value::Enum(d, idx, _)) if !binds.is_empty() => self.p.defs[*d].variants.get(*idx).is_some_and(|x| x.fields.iter().take(binds.len()).any(|f| !matches!(f.ty.unformed(), Ty::Prim(_)))),
+            _ => false,
+        };
         if chosen.is_none() {
             chosen = cases.iter().find(|c| c.is_default).map(|c| (c, Vec::new()));
         }
         let Some((c, binds)) = chosen else { return Ok(()) };
         let r = self.with_scope(|it| {
+            if lends {
+                // wie ref x = gegenstand (R-5.17): die Wurzel und die Objekte auf dem Pfad sind bis
+                // zum Ende des Zweigs lesend gesperrt
+                let mut target = subject;
+                while let E::Paren(x) | E::As { expr: x, .. } = &target.kind {
+                    target = x;
+                }
+                let root = match borrow_base(target) {
+                    Some(base) => it.lock_scope(base, false)?,
+                    None => None,
+                };
+                if !refs.is_empty() {
+                    it.hold_refs_scope(refs, subject, false, root.into_iter().collect())?;
+                }
+            }
             for (n, b) in binds {
                 it.declare(&n, b);
             }

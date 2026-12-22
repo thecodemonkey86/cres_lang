@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.24, R-5.17
+// Aussage: R-8.24/a
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (v[0] ist für den Zweig lesend geliehen; push verlangt das Schreibrecht an v).
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+enum Shape {
+    Dot,
+    Circle(i64 r),
+    Named(Box b)
+}
+
+i32 main(string[] args) {
+    Shape[] v = [];
+    v.push(Shape::Named(new Box(6)));
+    switch (v[0]) {
+        case Named(b):
+            v.push(Shape::Dot); // FEHLER
+            print(b.n.toString());
+            break;
+        default:
+            print("other");
+    }
+    return 0;
+}

@@ -6001,7 +6001,20 @@ private:
         if ((sk == "i" || sk == "c") && intSwitch(s)) {
             return;
         }
+        // F-24 (R-8.24): Ein Zweig, der einen Borrow bindet, leiht den Gegenstand wie ref (R-5.17):
+        // Die Wurzel und der letzte shared-Verweis auf dem Pfad sind für den Zweig lesend gesperrt
+        bool lends = false;
+        for (i64 ci = 1; ci < s.kids.length; ci++) {
+            if (caseLends(s.kids[ci])) {
+                lends = true;
+            }
+        }
+        i64 capAt = f.capIds.length;
+        if (lends) {
+            pathRefs(s.kids[0], true, false);
+        }
         string v = eval(s.kids[0]);
+        (string[] lendRefs, bool[] lendKeeps) = takeRefs(capAt);
         tempEmit(v);
         i64 st0 = typeOf(s.kids[0]);
         // M63: ein geteiltes Enum mit Daten wird durch die Zelle gelesen
@@ -6031,6 +6044,10 @@ private:
             ref Node cs = s.kids[ci];
             emit("if (" + sel + " == " + ci.toString() + ") {");
             pushScope();
+            if (lends && caseLends(cs)) {
+                string root = lockBase(s.kids[0], false);
+                holdRefListScope(lendRefs, lendKeeps, false, s.kids[0].line, CGen::oneLock(root));
+            }
             // Bindungen (Sichten auf die Daten); die Marken eines case binden dieselben Namen
             // (R-8.24), jeder Name hat einen Platz
             string[] boundNames = [];
@@ -6072,6 +6089,27 @@ private:
             emit("}");
         }
         emit(end + ":;");
+    }
+
+    // F-24 (R-8.24): Bindet der Zweig einen Borrow auf die Daten der Variante? Eine Bindung auf
+    // einen Grundwert ist eine Kopie. Gefragt wird der vereinbarte Typ, wie im Prüfer (nicht der
+    // einer spezialisierten Fassung).
+    bool caseLends(Node cs) {
+        for (Node pat : cs.kids[0].kids) {
+            if (pat.kind != "pname" || pat.kids.length < 2) {
+                continue;
+            }
+            for (Node b : pat.kids[1].kids) {
+                if (b.id < 0) {
+                    continue;
+                }
+                i64 t = c.rt.decls[b.id - c.rtBase];
+                if (t >= 0 && c.types.kind(c.types.unformed(t)) != TK::Prim) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     // Wert eines Musters als C-Literal, wenn es eine Ganzzahl oder ein Zeichen ist, das in
@@ -9257,6 +9295,11 @@ private:
     // Sperrt die Objekte der Verweise ab from bis zum Blockende; roots: Sperren der Wurzeln (K[…])
     void holdRefsScope(i64 from, bool mutable, i32 line, own string[] roots) mut {
         (string[] vs, bool[] keeps) = takeRefs(from);
+        holdRefListScope(vs, keeps, mutable, line, roots);
+    }
+
+    // dasselbe für schon herausgenommene Verweise (F-24: je Zweig eines switch)
+    void holdRefListScope(string[] vs, bool[] keeps, bool mutable, i32 line, own string[] roots) mut {
         string[] same = roots;
         for (i64 i = 0; i < vs.length; i++) {
             string v = vs[i];

@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.24, R-5.17
+// Aussage: R-8.24/b, R-5.17/f
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Leihe gilt bis zum Ende des Zweigs, nicht bis zur letzten Verwendung von b).
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+enum Shape {
+    Dot,
+    Circle(i64 r),
+    Named(Box b)
+}
+
+i32 main(string[] args) {
+    Shape s = Shape::Named(new Box(17));
+    switch (s) {
+        case Named(b):
+            print(b.n.toString());
+            s = Shape::Dot; // FEHLER
+            break;
+        default:
+            print("other");
+    }
+    return 0;
+}

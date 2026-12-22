@@ -1,0 +1,39 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.24, R-5.17, V-1
+// Aussage: R-8.24/d
+// Erwartet: Ausgabe "in 1"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Liegt der Gegenstand in einem geteilten Objekt, ist es für einen Zweig mit Borrow-Bindung
+// lesend gesperrt; eine Methode mit mut über einen anderen Halter ist ein BorrowError.
+// F-24 (22.12.2026): vorher lief clear, und b zeigte auf ein freigegebenes Objekt.
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+enum Shape {
+    Dot,
+    Named(Box b)
+}
+
+class Holder {
+public:
+    Shape shape;
+    constructor(own Shape s) { this.shape = s; }
+    void clear() mut { shape = Shape::Dot; }
+}
+
+i32 main(string[] args) {
+    shared Holder h = new Holder(Shape::Named(new Box(1)));
+    shared Holder h2 = h;
+    switch (h.shape) {
+        case Named(b):
+            print("in " + b.n.toString());
+            h2.clear();
+            print("unreachable " + b.n.toString());
+            break;
+        default:
+            print("other");
+    }
+    return 0;
+}

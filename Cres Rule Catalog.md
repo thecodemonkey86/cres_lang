@@ -369,6 +369,18 @@ Decisions: §21 (R-8.19 made precise on 8.12.2026), §24c (primitive places, M40
 
 Only the parts of R-8.23 about places; the sources of the loop and decomposition without `mut` are in the chapter.
 
+### R-8.24 switch (part about lending the subject)
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-8.24/a | A branch whose labels bind at least one borrow lends the subject read-only until the end of the branch, like `ref` (R-5.17/d): assigning, moving, `replace`, a `mut` argument and a method with `mut` on the subject or on a prefix of it are errors there. | rejected |
+| R-8.24/b | The loan lasts until the end of the branch, not until the last use of a binding (R-5.17/f). | rejected |
+| R-8.24/c | A branch without bindings, or with bindings to primitive values (copies) only, lends nothing: it may change the subject, even if another branch of the same `switch` binds a borrow. | runtime |
+| R-8.24/d | If the subject lies in a shared object (under a `shared` variable or behind a `shared` reference on the path, R-5.17/g), it is locked for reading for the branch: writing through another holder is a `BorrowError`. The lock ends with the branch on every way out. | runtime |
+| R-8.24/e | If the subject is not a place, its value lives until the end of the `switch`; the bindings stay valid for as long. | runtime |
+
+Only the part of R-8.24 about the loan; labels, exhaustiveness and bindings are in the chapter. Decision: §24k (F-24, 22.12.2026).
+
 ### R-8.27 Unreachable code
 
 | Statement | Content | Obligations |

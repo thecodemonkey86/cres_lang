@@ -2762,6 +2762,21 @@ impl<'p> Checker<'p> {
                 }
                 sig_reported |= self.label_bad;
             }
+            // F-24 (R-8.24, R-5.17): Bindet der Zweig einen Borrow auf die Daten der Variante, ist der
+            // Gegenstand bis zum Ende des Zweigs lesend geliehen, wie durch ref. Eine Bindung auf einen
+            // Grundwert ist eine Kopie und leiht nichts.
+            let lends = self.scopes.last().is_some_and(|s| s.iter().any(|l| matches!(l.kind, LocalKind::Bound(_)) && !matches!(l.ty.unformed(), Ty::Prim(_))));
+            if lends {
+                let depth = self.scopes.len();
+                let ip = self.path_of(subject);
+                match ip.place_below_as() {
+                    Some(pl) => self.push_loan(pl, false, Until::Block(depth), "R-8.24"),
+                    // ein Ergebnis ref T leiht den Empfänger schon für die ganze Anweisung (R-5.24)
+                    None => {
+                        let _ = self.read_base(&ip, depth);
+                    }
+                }
+            }
             self.frame().switches += 1;
             self.frame().jumps.push(Jump { is_loop: false, breaks: Vec::new(), continues: Vec::new() });
             let mut completes = self.stmts(&c.body);

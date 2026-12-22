@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.24
+// Aussage: R-8.24/e
+// Erwartet: Ausgabe "in 13\n~Box 13\ncell 5\nend\n~Box 5"; Exit-Code 0
+// Ein Gegenstand, der kein Ort ist, lebt bis zum Ende des switch; die Bindungen bleiben so lange
+// gültig. Ein geteiltes Enum mit Daten hält seinen Wert, solange ein Halter lebt: Ein anderer
+// Halter darf im Zweig neu gesetzt werden.
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~Box " + n.toString()); }
+}
+
+enum Shape {
+    Dot,
+    Named(Box b)
+}
+
+class G {
+public:
+    static own Shape make(i64 n) { return Shape::Named(new Box(n)); }
+}
+
+i32 main(string[] args) {
+    switch (G::make(13)) {
+        case Named(b):
+            print("in " + b.n.toString());
+            break;
+        default:
+            print("other");
+    }
+    shared Shape s = Shape::Named(new Box(5));
+    shared Shape s2 = s;
+    switch (s) {
+        case Named(b):
+            s2 = Shape::Dot;
+            print("cell " + b.n.toString());
+            break;
+        default:
+            print("other");
+    }
+    print("end");
+    return 0;
+}

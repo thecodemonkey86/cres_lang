@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.24, R-5.17
+// Aussage: R-8.24/a
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch ein geteilter Gegenstand ist für den Zweig lesend geliehen; mit dem letzten Halter ginge der Wert unter b verloren).
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+enum Shape {
+    Dot,
+    Circle(i64 r),
+    Named(Box b)
+}
+
+i32 main(string[] args) {
+    shared Shape s = Shape::Named(new Box(8));
+    switch (s) {
+        case Named(b):
+            s = Shape::Dot; // FEHLER
+            print(b.n.toString());
+            break;
+        default:
+            print("other");
+    }
+    return 0;
+}

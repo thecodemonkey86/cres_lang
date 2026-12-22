@@ -2027,11 +2027,16 @@ private:
         if (roots.length + refs.length == 0) {
             return 0;
         }
+        keepRefs(refs, keeps, scope);
+        return lockAll(roots, refs, mutable, root, scope, at);
+    }
+
+    // Hält die Verweise fest, deren Halter wechseln kann (scope: bis zum Blockende)
+    void keepRefs(i64[] refs, bool[] keeps, bool scope) mut {
         for (i64 i = 0; i < refs.length; i++) {
             if (!keeps[i]) {
                 continue;
             }
-            // der Halter des Verweises kann wechseln
             i64 kr = reg(Vk::V, -1);
             i64 v = refs[i];
             discard emit(Vo::PROMOTE, kr, v, 0, 0);
@@ -2041,7 +2046,18 @@ private:
                 discard emit(Vo::TEMP, kr, kr, 0, 0);
             }
         }
-        return lockAll(roots, refs, mutable, root, scope, at);
+    }
+
+    // F-24: sperrt die Objekte schon ausgewerteter Verweise (Register) lesend bis zum Blockende,
+    // wie holdPath für die vorgemerkten; root: schon gesperrte Wurzel, -1: keine
+    void holdList(i64[] refs, bool[] keeps, i64 root, i64 at) mut {
+        if (refs.length == 0) {
+            return;
+        }
+        keepRefs(refs, keeps, true);
+        i64[] none = [];
+        discard lockAll(none, refs, false, root, true, at);
+        pushWaiting();
     }
 
     // Sperrt die Objekte der Wurzeln (Codes wie rootOf) und der Verweise (Register)
@@ -3263,7 +3279,27 @@ private:
 
     void switchStmt(Node s) mut {
         i64 m = markTemps(s.kids[0]);
+        // F-24 (R-8.24): Ein Zweig, der einen Borrow bindet, leiht den Gegenstand wie ref (R-5.17):
+        // Die Wurzel und der letzte shared-Verweis auf dem Pfad sind für den Zweig lesend gesperrt
+        bool lends = false;
+        for (i64 ci = 1; ci < s.kids.length; ci++) {
+            if (caseLends(s.kids[ci])) {
+                lends = true;
+            }
+        }
+        i64 capAt = capIds.length;
+        if (lends) {
+            pathRefs(s.kids[0], true, false);
+        }
         i64 v = value(s.kids[0], false, -1);
+        i64[] lendRefs = [];
+        bool[] lendKeeps = [];
+        for (i64 i = capAt; i < capIds.length; i++) {
+            lendRefs.push(capRegs[i]);
+            lendKeeps.push(capKeep[i]);
+        }
+        dropRefs(capAt);
+        i64 lendRoot = lends ? borrowRoot(s.kids[0]) : -1;
         v = pin(s.kids[0], v);
         i64 vt = typeOf(s.kids[0].id);
         // M63: switch über ein geteiltes Enum liest den Wert im Platz der Zelle
@@ -3293,6 +3329,14 @@ private:
             ref Node branch = s.kids[ci];
             starts.push(here());
             openScope();
+            if (lends && caseLends(branch)) {
+                if (lendRoot >= 0) {
+                    i64 lr = reg(Vk::V, -1);
+                    discard emit(Vo::LOCKSCOPE, lr, lendRoot, 0, s.kids[0].line);
+                    pushCleanup(Va::UNLOCK, lr, 0);
+                }
+                holdList(lendRefs, lendKeeps, lendRoot, s.kids[0].line);
+            }
             // Bindungen der Varianten (Sichten auf die Daten)
             string[] bound = [];
             for (Node pat : branch.kids[0].kids) {
@@ -3352,6 +3396,24 @@ private:
         }
         popExit(end, end);
         endTemps(m);
+    }
+
+    // F-24 (R-8.24): Bindet der Zweig einen Borrow auf die Daten der Variante? Eine Bindung auf
+    // einen Grundwert ist eine Kopie. Gefragt wird der vereinbarte Typ, wie im Prüfer.
+    bool caseLends(Node branch) {
+        shared Checker c = this.c;
+        for (Node pat : branch.kids[0].kids) {
+            if (pat.kind != "pname" || pat.kids.length < 2) {
+                continue;
+            }
+            for (Node b : pat.kids[1].kids) {
+                i64 t = declTy(b.id);
+                if (t >= 0 && c.live.kind(c.live.unformed(t)) != TK::Prim) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     i64 variantIndexOf(Node pat, i64 enumDef) {

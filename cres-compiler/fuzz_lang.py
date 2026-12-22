@@ -352,6 +352,13 @@ enum Sh {
     Named(Sb b)
 }
 
+class Se {
+public:
+    Sh e;
+    constructor(own Sh e) { this.e = e; }
+    void reset() mut { e = Sh::Dot; }
+}
+
 class Sv {
 public:
     shared (Sb, i64) t;
@@ -2776,16 +2783,41 @@ class Gen(Blocks):
             for _ in range(self.rng.randint(1, 3)):
                 x, y = self.pick(hs), self.pick(hs)
                 q = self.rng.random()
-                if q < 0.3:
+                if q < 0.25:
                     self.mark("alias shared enum weak")
                     w = self.fresh("sw")
                     out += [f"{i2}weak Sh {w} = {x};", f"{i2}print(\"{tag} \" + ({w}.lock() != null).toString());"]
-                elif q < 0.6:
+                elif q < 0.4:
                     self.mark("alias shared enum switch")
                     out += [f"{i2}switch ({x}) {{", f"{i2}    case Circle(r):", f"{i2}        print(\"{tag} c \" + r.toString());",
                             f"{i2}    case Named(nb):", f"{i2}        print(\"{tag} n \" + nb.tag);",
                             f"{i2}    default:", f"{i2}        print(\"{tag} d\");", f"{i2}}}"]
-                elif q < 0.8:
+                elif q < 0.55:
+                    # F-24 (R-8.24): Ein Zweig mit Borrow-Bindung leiht den Gegenstand; der andere
+                    # Halter darf dort neu gesetzt werden, der Gegenstand selbst nur in Zweigen
+                    # ohne Bindung oder mit Kopien
+                    self.mark("alias case borrow")
+                    o = d if x == e else e
+                    out += [f"{i2}switch ({x}) {{", f"{i2}    case Circle(r):", f"{i2}        {x} = Sh::Circle(r + 1);",
+                            f"{i2}        print(\"{tag} c \" + r.toString());",
+                            f"{i2}    case Named(nb):", f"{i2}        {o} = Sh::Circle({n()});", f"{i2}        print(\"{tag} n \" + nb.tag);",
+                            f"{i2}    default:", f"{i2}        {x} = Sh::Named(new Sb({n()}, \"{tag}\"));",
+                            f"{i2}        print(\"{tag} d\");", f"{i2}}}"]
+                elif q < 0.7:
+                    # F-24: der Gegenstand liegt in einem geteilten Objekt mit zwei Haltern. Ein
+                    # Zweig, der nur eine Kopie bindet, sperrt es nicht; nach einem Zweig mit
+                    # Borrow-Bindung ist es wieder frei
+                    self.mark("alias case holder")
+                    ha, hb = self.fresh("ca"), self.fresh("cb")
+                    out.append(i2 + self.pick([f"shared Se {ha} = new Se(Sh::Circle({n()}));",
+                                               f"shared Se {ha} = new Se(Sh::Named(new Sb({n()}, \"{tag}\")));"]))
+                    out += [f"{i2}shared Se {hb} = {ha};",
+                            f"{i2}switch ({ha}.e) {{", f"{i2}    case Circle(r):", f"{i2}        {hb}.reset();",
+                            f"{i2}        print(\"{tag} hc \" + r.toString());",
+                            f"{i2}    case Named(nb):", f"{i2}        print(\"{tag} hn \" + nb.tag + \" \" + Sv::size({hb}.e).toString());",
+                            f"{i2}    default:", f"{i2}        {hb}.e = Sh::Circle({n()});", f"{i2}}}",
+                            f"{i2}{hb}.reset();", f"{i2}print(\"{tag} \" + Sv::size({ha}.e).toString());"]
+                elif q < 0.85:
                     self.mark("alias shared enum element")
                     v = self.fresh("sv")
                     out += [f"{i2}{T}[] {v} = [{x}, {y}, Sh::Dot];",
@@ -2794,6 +2826,16 @@ class Gen(Blocks):
                     self.mark("alias shared enum replaced")
                     out.append(f"{i2}{x} = Sh::Circle({n()});")
                 out.append(f"{i2}print(\"{tag} \" + Sv::size({e}).toString() + \" \" + Sv::size({d}).toString() + \" \" + same({e}, {d}).toString());")
+            if self.rng.random() < 0.03:
+                # selten, weil das Programm hier endet: Schreiben über den zweiten Halter, während
+                # ein Zweig mit Borrow-Bindung das Objekt lesend sperrt (F-24, BorrowError in jeder
+                # Laufzeit)
+                self.mark("alias case locked write")
+                ha, hb = self.fresh("ca"), self.fresh("cb")
+                out += [f"{i2}shared Se {ha} = new Se(Sh::Named(new Sb({n()}, \"{tag}\")));", f"{i2}shared Se {hb} = {ha};",
+                        f"{i2}switch ({ha}.e) {{", f"{i2}    case Named(nb):", f"{i2}        {hb}.reset();",
+                        f"{i2}        print(\"{tag} \" + nb.tag);",
+                        f"{i2}    default:", f"{i2}        print(\"{tag} d\");", f"{i2}}}"]
         out.append(f"{i2}print(\"{tag} end\");")
         out.append(f"{ind}}}")
         return out

@@ -4529,6 +4529,26 @@ private:
                 }
                 labelNo++;
             }
+            // F-24 (R-8.24, R-5.17): Bindet der Zweig einen Borrow auf die Daten der Variante, ist der
+            // Gegenstand bis zum Ende des Zweigs lesend geliehen, wie durch ref. Eine Bindung auf einen
+            // Grundwert ist eine Kopie und leiht nichts.
+            bool lends = false;
+            for (i64 bt : caseTys) {
+                if (types.kind(types.unformed(bt)) != TK::Prim) {
+                    lends = true;
+                }
+            }
+            if (lends) {
+                i64 depth = scopeMarks.length;
+                AccessPath ip = pathOf(subject);
+                Place? pl = ip.placeBelowAs();
+                if (pl != null) {
+                    pushLoan(pl.dup(), false, UntilKind::Block, depth, "R-8.24");
+                } else {
+                    // ein Ergebnis ref T leiht den Empfänger schon für die ganze Anweisung (R-5.24)
+                    discard readBase(subject, ip, depth);
+                }
+            }
             i64 t = top();
             frames[t].switches++;
             frames[t].jumps.push(new Jump(false));

@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.24, R-5.17
+// Aussage: R-8.24/a
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Feld shape ist für den Zweig lesend geliehen).
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+enum Shape {
+    Dot,
+    Circle(i64 r),
+    Named(Box b)
+}
+
+class Holder {
+public:
+    Shape shape;
+    constructor(own Shape s) { this.shape = s; }
+    i64 run() mut {
+        switch (shape) {
+            case Named(b):
+                shape = Shape::Dot; // FEHLER
+                return b.n;
+            default:
+                return 0;
+        }
+    }
+}
