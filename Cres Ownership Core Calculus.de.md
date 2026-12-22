@@ -84,7 +84,7 @@ Annahmen: Alle Variablennamen eines Methodenrumpfs sind verschieden (sonst umben
 | Variable, `this`, Feld von `this` ohne `this` | nach der Art der Variable (eigene, `const`, Borrow mit `ro` oder `mut`, Schleifenvariable) und dem Modus der Methode | auf dem Ort des Kalküls | R-5.9, R-5.13, R-5.17, R-8.18 |
 | statische Konstante (`K::C`, im Rumpf `C`) | keines | lesend binden ohne Leihe, auch ein Element mit Index | R-8.18, R-5.17/j (F-8) |
 | Ergebnis `ref T` oder `ref mut T` einer Methode | nach `κ`: unter `ref T` nichts, unter `ref mut T` alles außer dem Aufruf selbst als Ziel | auf dem Empfänger bis zum Ende der Anweisung, gebunden bis zum Blockende | R-5.24 |
-| Ergebnis vom Typ `shared T` | alles wie unter einer `shared`-Variable, außer dem Aufruf selbst als Ziel | keine: ein Ort darunter wird lesend gebunden und hält den Verweis bis zum Blockende (R-5.24/m, R-5.17/g, F-16), mit `ref mut` nicht | R-5.24, V-2 |
+| Ergebnis vom Typ `shared T`, das ein geteiltes Objekt hält (R-4.52) | alles wie unter einer `shared`-Variable, außer dem Aufruf selbst als Ziel | keine: ein Ort darunter wird lesend gebunden und hält den Verweis bis zum Blockende (R-5.24/m, R-5.17/g, F-16), mit `ref mut` nicht | R-5.24, V-2 |
 | anderer Zwischenwert (Literal, Wertergebnis) | die Felder eines Objekts darin; ein Pfad nur aus Elementen ist kein Ziel und kein `mut`-Argument | keine: kein Ort zum Binden | R-8.19/u, R-8.19/v, R-5.24/m |
 | Auswahl `b ? x : y`, `x ?? y` | das beider Seiten | auf beiden Seiten; als Anfang eines Ziels lesend, solange die rechte Seite läuft | R-8.4, R-5.17 |
 
@@ -124,7 +124,7 @@ Nur über Objektorte darf man weiter in Felder gehen oder einen Borrow nehmen.
 
 **Überlappung.** `p ⋈ q` gilt, wenn `wurzel(p) = wurzel(q)` und
 - `p ⊑ q` oder `q ⊑ p`, oder
-- die gemeinsame Wurzel hat den Typ `shared C` (ein `shared`-Objekt wird als Ganzes gesperrt, siehe 4.3).
+- die gemeinsame Wurzel hat den Typ `shared C` (ein `shared`-Objekt wird als Ganzes gesperrt, siehe 4.3). Vor einem kopierbaren Typ ändert `shared` nichts (R-4.52): `shared (i64, i64) t` hat die Orte und Leihen von `(i64, i64) t`.
 
 **Erlaubter Zugriff.** `erlaubt_L(κ, p)` gilt, wenn für alle `(κ', q) ∈ L` gilt: `¬(p ⋈ q)` oder `κ = κ' = ro`.
 
@@ -272,7 +272,7 @@ Anmerkungen:
 - Nach R-5.15 gilt eine Variable als verschoben, wenn sie in mindestens einem Zweig verschoben wurde (V-5).
 - R-5.16 verlangt, dass am Ende des Schleifenrumpfs alles wieder verfügbar ist, was vorher verfügbar war. Ein Move in der Schleife ist nur zulässig, wenn die Variable im selben Durchlauf neu belegt wird.
 - In R-5.17 ist während des Blocks jeder Zugriff auf `p` verboten, der dem Loan widerspricht: bei `&mut` jeder Zugriff, bei `&ro` jedes Schreiben und jeder Move – auch auf Präfixe von `p`.
-- Ist die Wurzel von `p` eine `shared`-Variable, überlappen nach 3.2 alle Orte mit dieser Wurzel. Was zur Laufzeit ein Sperrkonflikt wäre, ist damit innerhalb einer Methode schon ein Compilerfehler.
+- Ist die Wurzel von `p` eine `shared`-Variable, die ein geteiltes Objekt hält (nach R-4.52 nicht vor einem kopierbaren Typ), überlappen nach 3.2 alle Orte mit dieser Wurzel. Was zur Laufzeit ein Sperrkonflikt wäre, ist damit innerhalb einer Methode schon ein Compilerfehler.
 
 ### 4.4 Methoden und Klassen
 

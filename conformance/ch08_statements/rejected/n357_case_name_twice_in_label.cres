@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.24
+// Aussage: R-8.24/f
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Name x steht zweimal in der Marke Pair).
+// Vorher nahmen beide Prüfer das an, und x hatte den Wert des letzten Felds.
+enum E { Pair(i32 a, i32 b) }
+
+i32 main(string[] args) {
+    E e = E::Pair(1, 2);
+    switch (e) {
+        case Pair(x, x): // FEHLER
+            print(x.toString());
+    }
+    return 0;
+}

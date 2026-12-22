@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-10.11, R-4.52
+// Aussage: R-4.52/c
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (was ein own-Lambda erfasst, ist darin unveränderlich).
+// Vorher hob shared vor dem kopierbaren Paar das Schreibverbot auf.
+i32 main(string[] args) {
+    shared (i64, i64) t = (1, 2);
+    Func<void> f = own () => {
+        t.1 = t.1 + 5; // FEHLER
+        print(t.1.toString());
+    };
+    f();
+    return 0;
+}

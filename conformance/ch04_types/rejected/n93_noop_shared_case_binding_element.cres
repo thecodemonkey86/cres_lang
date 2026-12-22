@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-5.13, R-8.24, R-4.52
+// Aussage: R-4.52/c
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Bindung eines case ist ein lesender Borrow).
+// Vorher schrieb der native Code in die Daten von e, die beiden Interpreter in eine Kopie.
+enum E { Pair(shared (i64, i64) p), None }
+
+i32 main(string[] args) {
+    E e = E::Pair((1, 2));
+    switch (e) {
+        case Pair(t):
+            t.1 = 5; // FEHLER
+            break;
+        default:
+            print("none");
+    }
+    return 0;
+}

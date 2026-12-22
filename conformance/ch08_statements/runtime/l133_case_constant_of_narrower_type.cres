@@ -1,0 +1,40 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.24, R-4.6
+// Aussage: R-8.24/g
+// Erwartet: Ausgabe "i32 seven\nliteral seven\nfield\nend"; Exit-Code 0
+// Eine Konstante ist als Marke erlaubt, wenn ihr Typ sich von selbst in den Typ des switch
+// umwandelt; ein Literal nimmt den Typ des switch an.
+class K {
+public:
+    static const i16 LIMIT = 300;
+}
+
+i32 main(string[] args) {
+    const i32 k = 7;
+    i64 n = 7;
+    switch (n) {
+        case k:
+            print("i32 seven");
+            break;
+        default:
+            print("other");
+    }
+    i32 m = 7;
+    switch (m) {
+        case 7:
+            print("literal seven");
+            break;
+        default:
+            print("other");
+    }
+    i64 q = 300;
+    switch (q) {
+        case K::LIMIT:
+            print("field");
+            break;
+        default:
+            print("other");
+    }
+    print("end");
+    return 0;
+}

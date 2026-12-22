@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.52, R-5.10, V-8
+// Aussage: R-4.52/f
+// Erwartet: Ausgabe "param 2\nconst 3\nloop 4\nend"; Exit-Code 0
+// Eine mut-Methode gibt es nur an einem Objekt. In allgemeinem Code ist sie an einem Wert vom Typ
+// shared T erlaubt, auch an einem Parameter, einer const-Variable und einer Schleifenvariable: Das
+// Objekt ist dann das geteilte, und jeder Halter sieht die Änderung.
+mixin Counts {
+    void bump() mut;
+}
+
+class Box {
+    import Counts;
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    void bump() mut { n++; }
+}
+
+class G<T : Counts> {
+public:
+    static void parameter(shared T x) { x.bump(); }
+    static void constant(shared T x) {
+        const shared T y = x;
+        y.bump();
+    }
+    static void loop(shared T[] v) {
+        for (shared T x : v) {
+            x.bump();
+        }
+    }
+}
+
+i32 main(string[] args) {
+    shared Box b = new Box(1);
+    G<Box>::parameter(b);
+    print("param " + b.n.toString());
+    G<Box>::constant(b);
+    print("const " + b.n.toString());
+    shared Box[] v = [b];
+    G<Box>::loop(v);
+    print("loop " + b.n.toString());
+    print("end");
+    return 0;
+}

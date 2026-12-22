@@ -33,7 +33,7 @@ Das Referenzmodell `fr-model/places/model.py` leitet die Urteile der Kombination
 |---|---|---|
 | R-4.41/a | `weak` vor einem ausgeschriebenen kopierbaren Typ ist ein Fehler: vor einem Grundtyp, vor einem Tupel aus kopierbaren Teilen (auch mit einem `shared`-Teil) und vor einem Enum ohne Daten (F-23). | abgelehnt |
 | R-4.41/b | Nennt der Typ einen Typ-Parameter, ist `weak` kein Fehler; vor einem Tupel mit einem nicht kopierbaren Teil, einem Funktionstyp und einem Enum mit Daten ist es erlaubt. | angenommen |
-| R-4.41/c | Über `weak T` mit einem kopierbaren Typargument hält der Verweis eine Kopie, und `lock()` liefert sie immer. | Laufzeit |
+| R-4.41/c | Über `weak T` hält der Verweis eine Kopie, wenn der Typ nach dem Einsetzen aller Typargumente kopierbar ist, und `lock()` liefert sie immer. | Laufzeit |
 | R-4.41/d | `weak X` an einem geteilten Wert verweist auf ihn: `lock()` liefert ihn, solange ein Halter lebt, danach `null`. | Laufzeit |
 
 ### R-4.49 Elementzugriff
@@ -100,6 +100,10 @@ R-4.51/f bis /n stehen in Kapitel 5, Abschnitt „Lokale Slices“. Entscheidung
 |---|---|---|
 | R-4.52/a | Vor einem kopierbaren Typ ändert `shared` nichts: Zuweisung, Übergabe, Feld und Element kopieren den Wert, auch bei `T?` und Tupeln aus kopierbaren Teilen (F-22). | Laufzeit |
 | R-4.52/b | `same` zweier solcher Werte ist `false`. | Laufzeit |
+| R-4.52/c | Das gilt auch für das Schreibrecht eines Orts: Unter einer `const`-Variable, einem gewöhnlichen Parameter, einer Schleifenvariable ohne `mut`, einer `case`-Bindung, einer von einem `own`-Lambda erfassten Variable und einem Wertergebnis ist ein Element nicht schreibbar, auch wenn der Typ `shared` vor einem kopierbaren Tupel ist. | abgelehnt |
+| R-4.52/d | Ebenso für die Leihen: Ein Borrow auf `t.i` sperrt `t.j` nicht; wo das Element ohne `shared` ein Ort ist, schreibt die Zuweisung in ihn. | Laufzeit |
+| R-4.52/e | Nennt der Typ einen Typ-Parameter, darf allgemeiner Code mit einem Ort nur, was mit und ohne geteilten Wert erlaubt ist: Schreiben in ein Element verlangt das Schreibrecht ohne `shared`, ein Borrow auf ein Element sperrt alle. | abgelehnt |
+| R-4.52/f | Eine `mut`-Methode an einem Wert vom Typ `shared T` ist in allgemeinem Code erlaubt, auch über einen Parameter, eine `const`-Variable und eine Schleifenvariable; jeder Halter sieht die Änderung. | Laufzeit |
 | R-4.53/a | Ein eigenes Tupel mit einem nicht kopierbaren Teil, ein Funktionswert und ein Enum mit Daten werden an einem Ziel vom Typ `shared X` ein geteilter Wert; alle Halter sehen denselben Wert, und `same` ist `true`. | Laufzeit |
 | R-4.53/b | Eine Zuweisung an ein Element `t.i` ist über jeden Halter sichtbar. | Laufzeit |
 | R-4.53/c | Der Wert wird freigegeben, wenn der letzte Halter geht, seine Teile genau einmal. | Laufzeit |
@@ -305,8 +309,9 @@ R-8.8/c steht nur in der deutschen Fassung (F-7).
 | R-8.18/d | Eine statische Konstante ist an jeder Stelle konstant: `K::SIZES[0] = 4;`, `K::SIZES.push(4);` und `f(mut K::LIMIT)` sind Fehler. | abgelehnt |
 | R-8.18/e | Das gilt auch über Elemente und Felder darunter: `t.v = 7;`, `t.0.v = 7;` und `t.v.bump();` sind Fehler (F-1). | abgelehnt |
 | R-8.18/f | Aus einer `const`-Variable darf verschoben werden; der neue Besitzer bestimmt, ob das Objekt veränderbar ist (F-5). | Laufzeit |
+| R-8.18/g | Bei einer `const`-Variable, die ein geteiltes Objekt oder einen geteilten Wert hält, ist nur der Verweis konstant: Er wird nicht neu zugewiesen, das Objekt dahinter bleibt veränderbar (V-8). | Laufzeit, abgelehnt |
 
-Entscheidungen: §14 (`const` gilt tief), §24e (Elemente einer `const`-Variable), §24f (F-1, F-5; 17.12.2026).
+Entscheidungen: §14 (`const` gilt tief), §24e (Elemente einer `const`-Variable), §24f (F-1, F-5; 17.12.2026), §24l (`const shared`; 22.12.2026).
 
 ### R-8.19 Zuweisungen
 
@@ -369,17 +374,19 @@ Entscheidungen: §21 (R-8.19 präzisiert am 8.12.2026), §24c (primitive Orte, M
 
 Nur die Teile von R-8.23 über Orte; die Quellen der Schleife und die Zerlegung ohne `mut` stehen im Kapitel.
 
-### R-8.24 switch (Teil über die Leihe des Gegenstands)
+### R-8.24 switch (Teil über Bindungen, Leihe des Gegenstands und Konstanten)
 
 | Aussage | Inhalt | Pflichten |
 |---|---|---|
 | R-8.24/a | Ein Zweig, dessen Marken mindestens einen Borrow binden, leiht den Gegenstand lesend bis zum Ende des Zweigs, wie `ref` (R-5.17/d): Zuweisen, Verschieben, `replace`, ein `mut`-Argument und eine Methode mit `mut` auf den Gegenstand oder einen Anfang davon sind dort ein Fehler. | abgelehnt |
 | R-8.24/b | Die Leihe gilt bis zum Ende des Zweigs, nicht bis zur letzten Verwendung einer Bindung (R-5.17/f). | abgelehnt |
-| R-8.24/c | Ein Zweig ohne Bindung oder nur mit Bindungen auf primitive Werte (Kopien) leiht nichts: Er darf den Gegenstand verändern, auch wenn ein anderer Zweig desselben `switch` einen Borrow bindet. | Laufzeit |
+| R-8.24/c | Ein Zweig ohne Bindung oder nur mit Kopien (primitive Werte und `string`) leiht nichts: Er darf den Gegenstand verändern, auch wenn ein anderer Zweig desselben `switch` einen Borrow bindet. Die Kopie behält dabei ihren Wert. | Laufzeit |
 | R-8.24/d | Liegt der Gegenstand in einem geteilten Objekt (unter einer `shared`-Variable oder hinter einem `shared`-Verweis auf dem Pfad, R-5.17/g), ist es für den Zweig lesend gesperrt: Schreiben über einen anderen Halter ist ein `BorrowError`. Die Sperre endet mit dem Zweig auf jedem Weg. | Laufzeit |
 | R-8.24/e | Ist der Gegenstand kein Ort, lebt sein Wert bis zum Ende des `switch`; die Bindungen bleiben so lange gültig. | Laufzeit |
+| R-8.24/f | Derselbe Name steht nicht zweimal in einer Marke. | abgelehnt |
+| R-8.24/g | Eine Konstante ist eine Marke, wenn ihr vereinbarter Typ sich von selbst in den Typ des `switch` umwandelt; ob ihr Wert hineinpasst, zählt nicht. | Laufzeit, abgelehnt |
 
-Nur der Teil von R-8.24 über die Leihe; Marken, Vollständigkeit und Bindungen stehen im Kapitel. Entscheidung: §24k (F-24, 22.12.2026).
+Nur diese Teile von R-8.24; doppelte Marken, Vollständigkeit und gleiche Bindungen mehrerer Marken stehen im Kapitel. Entscheidungen: §24k (F-24, 22.12.2026), §24l (22.12.2026).
 
 ### R-8.27 Unerreichbarer Code
 

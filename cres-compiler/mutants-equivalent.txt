@@ -71,10 +71,10 @@ cresc:writable:+4:return-flip:0  # A
 cresc:writable:+8:bool-flip:0  # B
 cresc:writable:+14:return-flip:0  # A
 cresc:writable:+18:return-flip:0  # A
-cresc:writable_path:+12:return-flip:0  # A
-cresc:writable_path:+20:return-flip:0  # A
-cresc:writable_path:+30:return-flip:0  # I
-cresc:writable_path:+38:bool-flip:0  # A
+cresc:writable_path:+16:return-flip:0  # A
+cresc:writable_path:+24:return-flip:0  # A
+cresc:writable_path:+34:return-flip:0  # I
+cresc:writable_path:+42:bool-flip:0  # A
 cresc:index_step:+1:bool-flip:0  # L
 cresc:index_step:+1:bool-flip:1  # L: ein Bereich macht den Pfad ebenso zu keinem Ort
 cresc:indirect:+1:bool-flip:0  # K
@@ -283,3 +283,7 @@ crescc:ctorReturn:+1:logic:0  # O
 crescc:checkFieldsSet:+1:logic:0  # O
 crescc:checkFieldsSet:+11:if-negate:0  # C (nur der Feldname in der Meldung)
 crescc:checkFieldsSet:+11:relop:0  # C (nur der Feldname in der Meldung)
+# P: Der Typ mit der Nummer 0 ist immer der Fehlertyp (Konstruktor von Types), nie nullbar und nie
+#    shared: u >= 0 und u > 0 fragen dasselbe, ebenso u < 0 und u <= 0 (shares, R-4.52).
+crescc:shares:+2:relop:1  # P
+crescc:shares:+5:relop:1  # P

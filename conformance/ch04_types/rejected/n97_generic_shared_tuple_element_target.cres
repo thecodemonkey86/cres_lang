@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-5.13, R-8.19, R-4.52
+// Aussage: R-4.52/e
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (mit T = i64 ist (T, i64) kopierbar und die Schleifenvariable nur lesbar).
+// Ob ein geteilter Wert entsteht, entscheidet das Typargument; erlaubt ist nur, was in beiden Fällen
+// erlaubt ist. Vorher schrieb der native Code in das Element, die Interpreter in eine Kopie.
+class G<T> {
+public:
+    static void clear(shared (T, i64)[] v) {
+        for (shared (T, i64) t : v) {
+            t.1 = 0; // FEHLER
+        }
+    }
+}
+
+i32 main(string[] args) {
+    shared (i64, i64)[] v = [(1, 2)];
+    G<i64>::clear(v);
+    print(v[0].1.toString());
+    return 0;
+}

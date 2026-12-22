@@ -6052,6 +6052,8 @@ private:
             // (R-8.24), jeder Name hat einen Platz
             string[] boundNames = [];
             i64[] boundSlots = [];
+            // die Plätze, die eine eigene Referenz halten (string); vereinbart ist die erste Marke
+            i64[] ownSlots = [];
             for (Node pat : cs.kids[0].kids) {
                 if (pat.kind == "pname" && pat.kids.length > 1) {
                     ref Node binds = pat.kids[1];
@@ -6069,12 +6071,21 @@ private:
                             x = declare(bn);
                             boundNames.push(bn);
                             boundSlots.push(x);
+                            if (copiesString(binds.kids[bi])) {
+                                ownSlots.push(x);
+                            }
                         }
                         slots.push(x);
                     }
                     emit("if (rt_variant_is(" + v + ", " + enumDef.toString() + ", " + vi + ")) {");
                     for (i64 bi = 0; bi < binds.kids.length; bi++) {
-                        emit("V[" + slots[bi].toString() + "] = rt_variant_item(" + v + ", " + bi.toString() + ");");
+                        string item = "rt_variant_item(" + v + ", " + bi.toString() + ")";
+                        // R-8.24/c: Ein string ist eine Kopie. Der Zweig darf den Gegenstand ersetzen,
+                        // deshalb hält der Platz eine eigene Referenz; er wird am Zweigende freigegeben.
+                        if (ownSlots.contains(slots[bi])) {
+                            item = "rt_promote(" + item + ")";
+                        }
+                        emit("V[" + slots[bi].toString() + "] = " + item + ";");
                     }
                     emit("}");
                 }
@@ -6089,6 +6100,16 @@ private:
             emit("}");
         }
         emit(end + ":;");
+    }
+
+    // Hat die Bindung einer Marke den vereinbarten Typ string (auch unter shared)?
+    bool copiesString(Node b) {
+        i64 t = b.id >= 0 ? c.rt.decls[b.id - c.rtBase] : -1;
+        if (t < 0) {
+            return false;
+        }
+        i64 u = c.types.unformed(t);
+        return c.types.kind(u) == TK::Prim && c.types.rawPrim(u) == "string";
     }
 
     // F-24 (R-8.24): Bindet der Zweig einen Borrow auf die Daten der Variante? Eine Bindung auf

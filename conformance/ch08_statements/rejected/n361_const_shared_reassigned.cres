@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.18
+// Aussage: R-8.18/a, R-8.18/g
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Verweis b ist konstant, auch wenn das Objekt dahinter veränderbar bleibt).
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    const shared Box b = new Box(1);
+    b.n = 5;
+    b = new Box(2); // FEHLER
+    print(b.n.toString());
+    return 0;
+}

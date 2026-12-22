@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-5.17, R-4.52
+// Aussage: R-4.52/e
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (mit einem nicht kopierbaren T sperrt der Borrow auf t.1 das ganze geteilte Tupel).
+class G<T> {
+public:
+    static i64 read(shared (T, i64, i64) s) {
+        shared (T, i64, i64) t = s;
+        ref i64 r = t.1;
+        t.2 = 5; // FEHLER
+        return r;
+    }
+}
+
+i32 main(string[] args) {
+    print(G<i64>::read((1, 2, 3)).toString());
+    return 0;
+}

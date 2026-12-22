@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-8.19, R-4.52
+// Aussage: R-4.52/c
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Ergebnis ist ein eigenes Tupel als Zwischenwert, sein Element kein Ziel).
+// Vorher schrieben die Laufzeiten in den Zwischenwert, und cresi brach mit einem internen Fehler ab.
+class G {
+public:
+    static shared (i64, i64) pair() { return (1, 2); }
+}
+
+i32 main(string[] args) {
+    G::pair().1 = 7; // FEHLER
+    print(G::pair().1.toString());
+    return 0;
+}

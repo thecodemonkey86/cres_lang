@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.24, R-4.6
+// Aussage: R-8.24/g
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (i64 wird nicht von selbst zu i32, auch wenn der Wert 7 in i32 passt).
+i32 main(string[] args) {
+    const i64 k = 7;
+    i32 n = 7;
+    switch (n) {
+        case k: // FEHLER
+            print("seven");
+            break;
+        default:
+            print("other");
+    }
+    return 0;
+}

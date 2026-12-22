@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-8.18, R-4.52
+// Aussage: R-4.52/c
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (t ist const; ein Element lässt sich nicht mit ref mut binden).
+// Vorher hob shared vor dem kopierbaren Paar das Schreibverbot auf.
+i32 main(string[] args) {
+    const shared (i64, i64) t = (1, 2);
+    ref mut i64 r = mut t.1; // FEHLER
+    r = 9;
+    return 0;
+}

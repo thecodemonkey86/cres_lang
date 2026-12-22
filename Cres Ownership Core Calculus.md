@@ -84,7 +84,7 @@ Assumptions: All variable names of a method body are different (otherwise renam)
 | variable, `this`, field of `this` without `this` | by the kind of the variable (own, `const`, borrow with `ro` or `mut`, loop variable) and the mode of the method | on the place of the calculus | R-5.9, R-5.13, R-5.17, R-8.18 |
 | static constant (`K::C`, `C` in the body) | none | bound for reading without a loan, also an element with an index | R-8.18, R-5.17/j (F-8) |
 | result `ref T` or `ref mut T` of a method | by `κ`: nothing below `ref T`, everything below `ref mut T` except the call itself as a target | on the receiver until the end of the statement, until the end of the block when bound | R-5.24 |
-| result of type `shared T` | everything as below a `shared` variable, except the call itself as a target | none: a place below it is bound for reading and holds the reference until the end of the block (R-5.24/m, R-5.17/g, F-16), not with `ref mut` | R-5.24, V-2 |
+| result of type `shared T` that holds a shared object (R-4.52) | everything as below a `shared` variable, except the call itself as a target | none: a place below it is bound for reading and holds the reference until the end of the block (R-5.24/m, R-5.17/g, F-16), not with `ref mut` | R-5.24, V-2 |
 | other temporary (literal, value result) | the fields of an object in it; a path of elements only is no target and no `mut` argument | none: no place to bind | R-8.19/u, R-8.19/v, R-5.24/m |
 | choice `b ? x : y`, `x ?? y` | that of both sides | on both sides; as the start of a target for reading while the right-hand side runs | R-8.4, R-5.17 |
 
@@ -124,7 +124,7 @@ Only via object locations can you go further into fields or take a borrow.
 
 **overlap.** `p ⋈ q` applies if `wurzel(p) = wurzel(q)` and
 - `p ⊑ q` or `q ⊑ p`; or
-- the common root is of type `shared C` (a `shared` object is locked as a whole, see 4.3).
+- the common root is of type `shared C` (a `shared` object is locked as a whole, see 4.3). Before a copyable type `shared` changes nothing (R-4.52): `shared (i64, i64) t` has the places and loans of `(i64, i64) t`.
 
 **Allowed access.** `erlaubt_L(κ, p)` applies if all `(κ', q) ∈ L` applies: `¬(p ⋈ q)` or `κ = κ' = ro`.
 
@@ -272,7 +272,7 @@ Remarks:
 - After R-5.15 a variable is considered moved if it has been moved in at least one branch (V-5).
 - R-5.16 requires that at the end of the loop body everything that was previously available be made available again; a move in the loop is only allowed if the variable is reoccupied in the same run.
 - In R-5.17 all access to `p` that contradicts the loan is forbidden during the block: in `&mut` every access, in `&ro` every letter and every move – also on prefixes of `p`.
-- If the root of `p` is a `shared` variable, all locations overlap with this root after 3.2. What would be a blocking conflict at runtime is therefore already a compiler error within a method.
+- If the root of `p` is a `shared` variable that holds a shared object (by R-4.52 not before a copyable type), all locations overlap with this root after 3.2. What would be a blocking conflict at runtime is therefore already a compiler error within a method.
 
 ### 4.4 Methods and classes
 

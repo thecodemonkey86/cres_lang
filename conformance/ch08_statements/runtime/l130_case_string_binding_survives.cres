@@ -1,0 +1,130 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.24
+// Aussage: R-8.24/c
+// Erwartet: Ausgabe "new0 own0\nnew0 field0\nnew0 element0\nnew0 shared0\nnew0 second0 4\nret0\nnew0 form0\nx0-0! x0-1!\ntext0\nend"; Exit-Code 0
+// Eine Bindung vom Typ string ist eine Kopie: Sie behält ihren Text, wenn der Zweig den Gegenstand
+// ersetzt. Die Texte entstehen zur Laufzeit; ein Literal würde nie freigegeben und verdeckte den
+// Fehler. Vorher hielt der native Code nur eine Sicht auf den freigegebenen Text.
+enum E {
+    Text(string s),
+    Both(string s, i64 n),
+    Form(shared string s),
+    None
+}
+
+class Holder {
+public:
+    E e;
+    constructor(own E e) { this.e = e; }
+
+    string take() mut {
+        switch (e) {
+            case Text(x):
+                e = E::None;
+                string y = "new" + x.length.toString();
+                return x;
+            default:
+                return "other";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string k = args.length.toString();
+    E e = E::Text("own" + k);
+    switch (e) {
+        case Text(x):
+            e = E::None;
+            string y = "new" + k;
+            print(y + " " + x);
+            break;
+        default:
+            print("other");
+    }
+
+    Holder h = new Holder(E::Text("field" + k));
+    switch (h.e) {
+        case Text(x):
+            h.e = E::None;
+            string y = "new" + k;
+            print(y + " " + x);
+            break;
+        default:
+            print("other");
+    }
+
+    E[] v = [E::Text("element" + k)];
+    switch (v[0]) {
+        case Text(x):
+            v.clear();
+            string y = "new" + k;
+            print(y + " " + x);
+            break;
+        default:
+            print("other");
+    }
+
+    shared Holder s = new Holder(E::Text("shared" + k));
+    switch (s.e) {
+        case Text(x):
+            s.e = E::None;
+            string y = "new" + k;
+            print(y + " " + x);
+            break;
+        default:
+            print("other");
+    }
+
+    e = E::Both("second" + k, 4);
+    switch (e) {
+        case Text(x):
+            print(x);
+            break;
+        case Both(x, n):
+            e = E::Text("text" + k);
+            string y = "new" + k;
+            print(y + " " + x + " " + n.toString());
+            break;
+        default:
+            print("other");
+    }
+
+    Holder r = new Holder(E::Text("ret" + k));
+    print(r.take());
+
+    E f = E::Form("form" + k);
+    switch (f) {
+        case Form(x):
+            f = E::None;
+            string y = "new" + k;
+            print(y + " " + x);
+            break;
+        default:
+            print("other");
+    }
+
+    string all = "";
+    for (i64 i = 0; i < 2; i++) {
+        E g = E::Text("x" + k);
+        switch (g) {
+            case Text(x):
+                x = x + "-" + i.toString();
+                g = E::None;
+                x += "!";
+                all += (i > 0 ? " " : "") + x;
+                break;
+            default:
+                print("other");
+        }
+    }
+    print(all);
+    switch (e) {
+        case Text(x):
+            print(x);
+            break;
+        default:
+            print("other");
+    }
+    print("end");
+    return 0;
+}

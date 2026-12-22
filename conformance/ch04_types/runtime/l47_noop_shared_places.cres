@@ -1,0 +1,77 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.52, R-4.49, R-5.17
+// Aussage: R-4.52/d, R-4.52/a
+// Erwartet: Ausgabe "borrow 1 5\nboth 2 7\nmap 7 12\nelement 9 2\nloop 11 12\nfield 7 1\nparam 1 2\ntext neu0 a0\nnested 4 8\nend"; Exit-Code 0
+// shared vor einem kopierbaren Tupel ändert auch an Orten und Leihen nichts: Ein Borrow auf t.0
+// sperrt t.1 nicht, ein Ergebnis ref mut T ist der Ort in der Map, und mut vor Schleifenvariable
+// und Quelle schreibt in das Element. Vorher galt ein Borrow auf t.0 als Leihe des ganzen Tupels,
+// und cresc schrieb m.at(k).0 in eine Kopie.
+using cres.collections.Map;
+
+class C {
+public:
+    shared (i64, i64) t = (1, 2);
+    ref (i64, i64) view() { return this.t; }
+    ref mut (i64, i64) at() mut { return mut this.t; }
+}
+
+class G {
+public:
+    static void add(mut (i64, i64) p) { p.1 += 10; }
+    static string show(shared (i64, i64) p) {
+        shared (i64, i64) q = p;
+        q.0 = 40;
+        return p.0.toString() + " " + p.1.toString();
+    }
+}
+
+i32 main(string[] args) {
+    shared (i64, i64) t = (1, 2);
+    ref i64 r = t.0;
+    t.1 = 5;
+    print("borrow " + r.toString() + " " + t.1.toString());
+
+    shared (i64, i64) u = (1, 2);
+    ref mut i64 m = mut u.0;
+    m = 7;
+    print("both " + u.1.toString() + " " + m.toString());
+
+    Map<i64, shared (i64, i64)> map = new Map<i64, shared (i64, i64)>();
+    map.put(1, (1, 2));
+    map.at(1).0 = 7;
+    G::add(mut map.at(1));
+    i64 m0 = map.at(1).0;
+    i64 m1 = map.at(1).1;
+    print("map " + m0.toString() + " " + m1.toString());
+
+    shared (i64, i64)[] v = [(1, 2)];
+    shared (i64, i64) other = v[0];
+    other.1 = 50;
+    v[0].0 = 9;
+    print("element " + v[0].0.toString() + " " + v[0].1.toString());
+
+    shared (i64, i64)[] w = [(1, 2)];
+    for (mut shared (i64, i64) x : mut w) {
+        x.0 += 10;
+        x.1 += 10;
+    }
+    print("loop " + w[0].0.toString() + " " + w[0].1.toString());
+
+    C c = new C();
+    c.at().1 = 7;
+    print("field " + c.view().1.toString() + " " + c.view().0.toString());
+    print("param " + G::show((1, 2)));
+
+    shared (string, i64) s = ("a" + args.length.toString(), 1);
+    shared (string, i64) old = s;
+    s.0 = "neu" + args.length.toString();
+    print("text " + s.0 + " " + old.0);
+
+    shared ((i64, i64), i64) n = ((3, 4), 5);
+    ref i64 inner = n.0.1;
+    n.0.0 = 6;
+    n.1 = 8;
+    print("nested " + inner.toString() + " " + n.1.toString());
+    print("end");
+    return 0;
+}

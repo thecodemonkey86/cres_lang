@@ -2694,12 +2694,15 @@ impl Interp {
                         while let E::Paren(x) = &base.kind {
                             base = x;
                         }
-                        if matches!(base.kind, E::Call { .. } | E::Conditional { .. } | E::Coalesce { .. } | E::As { .. }) && self.expr_info(object).ty().is_some_and(is_shared_ty) {
+                        // Vor einem kopierbaren Tupel ändert shared nichts (R-4.52): m.at(k).1 = 9 mit
+                        // V = shared (i64, i64) schreibt wie ohne shared in den Ort, den at liefert
+                        if matches!(base.kind, E::Call { .. } | E::Conditional { .. } | E::Coalesce { .. } | E::As { .. })
+                            && self.expr_info(object).ty().is_some_and(|t| is_shared_ty(t) && self.p.cell_kind(&self.runtime_ty(t)) > 0)
+                        {
                             let v = self.eval(object)?;
                             let v = self.temp(v);
                             return Ok(match v.cell() {
                                 Some(o) => Slot::Elem(Box::new(Slot::Field(o.clone(), 0)), i),
-                                // shared vor einem kopierbaren Tupel: ein Wert ohne Ort
                                 None => Slot::Elem(Box::new(Slot::Cell(Rc::new(RefCell::new(v)))), i),
                             });
                         }

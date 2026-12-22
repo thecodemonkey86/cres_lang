@@ -33,7 +33,7 @@ The reference model `fr-model/places/model.py` derives the verdicts of the combi
 |---|---|---|
 | R-4.41/a | `weak` before a written-out copyable type is an error: before a basic type, before a tuple of copyable parts (also with a `shared` part) and before an enum without data (F-23). | rejected |
 | R-4.41/b | If the type names a type parameter, `weak` is not an error; before a tuple with a part that is not copyable, a function type and an enum with data it is allowed. | accepted |
-| R-4.41/c | Through `weak T` with a copyable type argument the reference holds a copy, and `lock()` always yields it. | runtime |
+| R-4.41/c | Through `weak T` the reference holds a copy if the type is copyable after inserting all type arguments, and `lock()` always yields it. | runtime |
 | R-4.41/d | `weak X` on a shared value refers to it: `lock()` yields it as long as a holder lives, `null` afterwards. | runtime |
 
 ### R-4.49 Element access
@@ -100,6 +100,10 @@ R-4.51/f to /n stand in Chapter 5, section "Local slices". Decision: §24e (15.1
 |---|---|---|
 | R-4.52/a | Before a copyable type `shared` changes nothing: assignment, passing, field and element copy the value, also for `T?` and tuples of copyable parts (F-22). | runtime |
 | R-4.52/b | `same` of two such values is `false`. | runtime |
+| R-4.52/c | This holds for the write permission of a place too: below a `const` variable, an ordinary parameter, a loop variable without `mut`, a `case` binding, a variable captured by an `own` lambda and a value result an element is not writable, even if the type is `shared` before a copyable tuple. | rejected |
+| R-4.52/d | Likewise for the loans: a borrow of `t.i` does not lock `t.j`; where the element is a place without `shared`, the assignment writes to it. | runtime |
+| R-4.52/e | If the type names a type parameter, generic code may do with a place only what is allowed with and without a shared value: writing to an element requires the write permission without `shared`, a borrow of one element locks all of them. | rejected |
+| R-4.52/f | A `mut` method on a value of type `shared T` is allowed in generic code, also through a parameter, a `const` variable and a loop variable; every holder sees the change. | runtime |
 | R-4.53/a | An owned tuple with a part that is not copyable, a function value and an enum with data become a shared value at a target of type `shared X`; all holders see the same value, and `same` is `true`. | runtime |
 | R-4.53/b | An assignment to an element `t.i` is visible through every holder. | runtime |
 | R-4.53/c | The value is released when the last holder goes, its parts exactly once. | runtime |
@@ -305,8 +309,9 @@ R-8.8/c stands only in the German version (F-7).
 | R-8.18/d | A static constant is constant in every position: `K::SIZES[0] = 4;`, `K::SIZES.push(4);` and `f(mut K::LIMIT)` are errors. | rejected |
 | R-8.18/e | This holds through elements and fields below it too: `t.v = 7;`, `t.0.v = 7;` and `t.v.bump();` are errors (F-1). | rejected |
 | R-8.18/f | Moving out of a `const` variable is allowed; the new owner decides whether the object is mutable (F-5). | runtime |
+| R-8.18/g | For a `const` variable that holds a shared object or a shared value only the reference is constant: it is not assigned again, the object behind it stays mutable (V-8). | runtime, rejected |
 
-Decisions: §14 (`const` applies deeply), §24e (elements of a `const` variable), §24f (F-1, F-5; 17.12.2026).
+Decisions: §14 (`const` applies deeply), §24e (elements of a `const` variable), §24f (F-1, F-5; 17.12.2026), §24l (`const shared`; 22.12.2026).
 
 ### R-8.19 Assignments
 
@@ -369,17 +374,19 @@ Decisions: §21 (R-8.19 made precise on 8.12.2026), §24c (primitive places, M40
 
 Only the parts of R-8.23 about places; the sources of the loop and decomposition without `mut` are in the chapter.
 
-### R-8.24 switch (part about lending the subject)
+### R-8.24 switch (part about bindings, lending the subject and constants)
 
 | Statement | Content | Obligations |
 |---|---|---|
 | R-8.24/a | A branch whose labels bind at least one borrow lends the subject read-only until the end of the branch, like `ref` (R-5.17/d): assigning, moving, `replace`, a `mut` argument and a method with `mut` on the subject or on a prefix of it are errors there. | rejected |
 | R-8.24/b | The loan lasts until the end of the branch, not until the last use of a binding (R-5.17/f). | rejected |
-| R-8.24/c | A branch without bindings, or with bindings to primitive values (copies) only, lends nothing: it may change the subject, even if another branch of the same `switch` binds a borrow. | runtime |
+| R-8.24/c | A branch without bindings, or with copies only (primitive values and `string`), lends nothing: it may change the subject, even if another branch of the same `switch` binds a borrow. The copy keeps its value. | runtime |
 | R-8.24/d | If the subject lies in a shared object (under a `shared` variable or behind a `shared` reference on the path, R-5.17/g), it is locked for reading for the branch: writing through another holder is a `BorrowError`. The lock ends with the branch on every way out. | runtime |
 | R-8.24/e | If the subject is not a place, its value lives until the end of the `switch`; the bindings stay valid for as long. | runtime |
+| R-8.24/f | The same name does not appear twice in one label. | rejected |
+| R-8.24/g | A constant is a label if its declared type converts implicitly to the type of the `switch`; whether its value would fit does not count. | runtime, rejected |
 
-Only the part of R-8.24 about the loan; labels, exhaustiveness and bindings are in the chapter. Decision: §24k (F-24, 22.12.2026).
+Only these parts of R-8.24; duplicate labels, exhaustiveness and equal bindings of several labels are in the chapter. Decisions: §24k (F-24, 22.12.2026), §24l (22.12.2026).
 
 ### R-8.27 Unreachable code
 

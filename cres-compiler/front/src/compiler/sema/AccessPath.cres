@@ -78,8 +78,8 @@ public:
     i64 probeTop = 0;
     bool probeStop = false;
     bool sharedAbove = false;
-    // ROOT: Das Ergebnis des Aufrufs an der Wurzel hat den Typ shared T; sein Text für Meldungen
-    bool rootShared = false;
+    // ROOT: Typ des Ergebnisses des Aufrufs an der Wurzel; sein Text für Meldungen
+    i64 rootTy = -1;
     string rootText = "";
     // TEXT: Text des Ausdrucks (der Seite der Auswahl, der der Pfad folgt)
     string text = "";

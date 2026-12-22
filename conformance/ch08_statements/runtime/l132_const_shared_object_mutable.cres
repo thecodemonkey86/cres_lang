@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.18, V-8
+// Aussage: R-8.18/g
+// Erwartet: Ausgabe "field 5 5\nmethod 6\nargument 16\ntuple 7 7\nvector 2\nend"; Exit-Code 0
+// const hält bei shared den Verweis fest, nicht das Objekt: Über eine const-Variable ist das
+// geteilte Objekt so veränderbar wie über jeden anderen Halter (V-8).
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    void bump() mut { n++; }
+}
+
+class G {
+public:
+    static void add(mut Box b) { b.n += 10; }
+}
+
+i32 main(string[] args) {
+    const shared Box b = new Box(1);
+    shared Box c = b;
+    b.n = 5;
+    print("field " + b.n.toString() + " " + c.n.toString());
+    b.bump();
+    print("method " + c.n.toString());
+    G::add(mut b);
+    print("argument " + c.n.toString());
+    const shared (i64[], i64) t = ([1], 2);
+    shared (i64[], i64) u = t;
+    t.1 = 7;
+    print("tuple " + t.1.toString() + " " + u.1.toString());
+    t.0.push(4);
+    print("vector " + u.0.length.toString());
+    print("end");
+    return 0;
+}

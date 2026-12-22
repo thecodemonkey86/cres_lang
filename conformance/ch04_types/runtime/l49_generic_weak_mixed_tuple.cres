@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.41, R-4.53, R-5.26
+// Aussage: R-4.41/c, R-4.41/d
+// Erwartet: Ausgabe "true\n~Box 7\nfalse\ntrue\nend"; Exit-Code 0
+// weak (T, Box) mit T = i64: Das Typargument ist kopierbar, das ganze Tupel nicht. Es zählt der Typ
+// nach dem Einsetzen aller Typargumente: Der Verweis zeigt auf den geteilten Wert, und lock() liefert
+// nach dem letzten Halter null. weak T mit T = i64 hält dagegen eine Kopie.
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~Box " + n.toString()); }
+}
+
+class Mixed<T> {
+public:
+    weak (T, Box) w;
+    constructor(shared (T, Box) s) { w = s; }
+    bool alive() { return w.lock() != null; }
+}
+
+class Plain<T> {
+public:
+    weak T w;
+    constructor(shared T s) { w = s; }
+    bool alive() { return w.lock() != null; }
+}
+
+class G {
+public:
+    static Mixed<i64> make() {
+        shared (i64, Box) s = (1, new Box(7));
+        Mixed<i64> m = new Mixed<i64>(s);
+        print(m.alive().toString());
+        return m;
+    }
+}
+
+i32 main(string[] args) {
+    Mixed<i64> m = G::make();
+    print(m.alive().toString());
+    Plain<i64> p = new Plain<i64>(5);
+    print(p.alive().toString());
+    print("end");
+    return 0;
+}

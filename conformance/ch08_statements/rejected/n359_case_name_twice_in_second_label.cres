@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.24
+// Aussage: R-8.24/f
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Name x steht zweimal in der Marke B).
+enum E { A(i64 x, i64 y), B(i64 x, i64 y) }
+
+i32 main(string[] args) {
+    E e = E::B(3, 9);
+    switch (e) {
+        case A(x, y), B(x, x): // FEHLER
+            print(x.toString() + " " + y.toString());
+    }
+    return 0;
+}

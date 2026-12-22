@@ -2135,7 +2135,7 @@ private:
             }
             if (up < pa.probeTop && !pa.probeStop && k != "as") {
                 i64 ot = probeExpr(e.kids[0]);
-                if (types.isShared(ot)) {
+                if (shares(ot) == 2) {
                     pa.sharedAbove = true;
                     if ((pa.want & AccessPath::EVERY) == 0) {
                         pa.probeStop = true;
@@ -2215,7 +2215,7 @@ private:
             pa.root = PathRoot::Call;
             if ((pa.want & AccessPath::ROOT) != 0) {
                 i64 ct = probeExpr(e);
-                pa.rootShared = types.isShared(ct);
+                pa.rootTy = ct;
                 pa.rootText = exprText(e);
             }
             return;
@@ -2399,7 +2399,7 @@ private:
         bool sharedRoot = false;
         if (pl.root != -1) {
             i64 i = localById(pl.root);
-            sharedRoot = i >= 0 && types.isShared(locals[i].ty);
+            sharedRoot = i >= 0 && shares(locals[i].ty) > 0;
         }
         string what = placeName(pl);
         loans.push(new Loan(mutable, pl, sharedRoot, until, depth, rule, what));
@@ -2470,6 +2470,30 @@ private:
         }
     }
 
+    // R-4.52: Hält ein Wert vom Typ t ein geteiltes Objekt? 2: ja (shared vor einer Klasse, einem
+    // Vektor, einem Array, einem Funktionstyp, einem Enum mit Daten und einem Tupel mit einem Teil,
+    // der nicht kopierbar ist); 1: das entscheidet ein Typargument; 0: nein, t ist nicht shared oder
+    // shared steht vor einem kopierbaren Typ und ändert nichts, auch nicht am Schreibrecht und an
+    // den Leihen.
+    i64 shares(i64 t) {
+        i64 u = t;
+        while (u >= 0 && types.kind(u) == TK::Nullable) {
+            u = types.arg(u, 0);
+        }
+        if (u < 0 || types.kind(u) != TK::Shared) {
+            return 0;
+        }
+        return p.uncopyable(types, types.arg(u, 0));
+    }
+
+    // Nimmt shared einem Ort die Bindung an das Schreibrecht seiner Wurzel? Entscheidet ein
+    // Typargument, gilt nur, was mit und ohne geteiltes Objekt erlaubt ist (R-4.52). Eine
+    // mut-Methode (R-5.10) gibt es nur an einem Objekt; dort ist es das geteilte.
+    bool sharesWrite(i64 t, string rule) {
+        i64 s = shares(t);
+        return s == 2 || (s == 1 && rule == "R-5.10");
+    }
+
     // Schreibrecht (Kapitel 5, Abschnitt 3.2): Die Wurzel des Orts hält keinen lesenden Borrow.
     // M54 (R-4.49): Ein Element eines Tupels ist ein Ort wie ein Feld; sein Schreibrecht folgt dem
     // des Tupels. Nur unter einer const-Variable ist ein Pfad aus lauter Elementen ein Teil ihres
@@ -2486,7 +2510,7 @@ private:
         if (i < 0) {
             return true;
         }
-        if (types.isShared(locals[i].ty)) {
+        if (sharesWrite(locals[i].ty, rule)) {
             return true;
         }
         string name = locals[i].name;
@@ -2553,7 +2577,7 @@ private:
             }
             n--;
         }
-        // die Typen unter den Schritten darüber: Liegt ein Wert vom Typ shared T auf dem Pfad?
+        // die Typen unter den Schritten darüber: Liegt ein geteiltes Objekt auf dem Pfad?
         bool viaShared = false;
         bool staticField = false;
         if (len > n || hit == 3) {
@@ -2603,7 +2627,7 @@ private:
                 return true;
             }
             AccessPath q = pathSel(e, sel, AccessPath::ROOT, 0);
-            if (q.rootShared) {
+            if (sharesWrite(q.rootTy, rule)) {
                 return true;
             }
             err(line, col, rule, q.rootText + " is borrowed read-only");
@@ -2621,7 +2645,7 @@ private:
         if (via == 2 || !elements) {
             return true;
         }
-        // liegt ab dem letzten as ein Wert vom Typ shared T unter einem Schritt?
+        // liegt ab dem letzten as ein geteiltes Objekt unter einem Schritt?
         AccessPath q = pathSel(e, sel, AccessPath::SHARED, pa.steps.length - pa.topFrom(true, false));
         if (q.sharedAbove) {
             return true;
@@ -3493,7 +3517,7 @@ private:
             i64 vt = expr(v, rty);
             discard requireE(vt, rty, v);
             // V-2: Ein Pfad endet nicht in einem shared-Feld.
-            bool throughShared = v.kind != "this" && v.kind != "name" && types.isShared(vt) && !types.isShared(rty);
+            bool throughShared = v.kind != "this" && v.kind != "name" && shares(vt) > 0 && !types.isShared(rty);
             Place? pl = placeOf(v);
             if (throughShared) {
                 string[] a = ["V-2"];
@@ -4668,8 +4692,18 @@ private:
                         labelBad = true;
                     }
                     for (i64 k = 0; k < bs.kids.length && k < fields.length; k++) {
-                        // eine weitere Marke desselben case bindet dieselbe Variable
                         string bn = bs.kids[k].text;
+                        // derselbe Name zweimal in einer Marke: Beide Daten hätten einen Platz
+                        bool twice = false;
+                        for (i64 j = 0; j < k; j++) {
+                            twice = twice || bs.kids[j].text == bn;
+                        }
+                        if (twice) {
+                            err(bs.kids[k].line, bs.kids[k].col, "R-8.24", bn + " is bound twice in the label " + variant);
+                            labelBad = true;
+                            continue;
+                        }
+                        // eine weitere Marke desselben case bindet dieselbe Variable
                         labelSig.push(bn + ":" + fields[k].ty.toString());
                         if (Program::hasString(caseNames, bn)) {
                             continue;

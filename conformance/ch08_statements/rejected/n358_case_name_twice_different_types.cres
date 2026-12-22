@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.24
+// Aussage: R-8.24/f
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Name x steht zweimal in der Marke Pair, einmal für i32 und einmal für string).
+// Vorher galt x als i32, und der native Code rechnete mit dem Zeiger des Texts.
+enum E { Pair(i32 a, string b) }
+
+i32 main(string[] args) {
+    E e = E::Pair(1, "text");
+    switch (e) {
+        case Pair(x, x): // FEHLER
+            print((x + 1).toString());
+    }
+    return 0;
+}

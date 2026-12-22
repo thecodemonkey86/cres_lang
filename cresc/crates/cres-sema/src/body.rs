@@ -829,6 +829,30 @@ impl<'p> Checker<'p> {
         }
     }
 
+    /// R-4.52: Hält ein Wert dieses Typs ein geteiltes Objekt? 2: ja (vor einer Klasse, einem
+    /// Vektor, einem Array, einem Funktionstyp, einem Enum mit Daten und einem Tupel mit einem
+    /// Teil, der nicht kopierbar ist); 1: das entscheidet ein Typargument; 0: nein, `t` ist nicht
+    /// `shared` oder `shared` steht vor einem kopierbaren Typ und ändert nichts, auch nicht am
+    /// Schreibrecht und an den Leihen.
+    fn shares(&self, t: &Ty) -> u8 {
+        match t {
+            Ty::Formed(Form::Shared, x) => self.p.uncopyable(x),
+            Ty::Nullable(x) => self.shares(x),
+            _ => 0,
+        }
+    }
+
+    /// Nimmt `shared` einem Ort die Bindung an das Schreibrecht seiner Wurzel? Entscheidet ein
+    /// Typargument, gilt nur, was mit und ohne geteiltes Objekt erlaubt ist (R-4.52). Eine
+    /// `mut`-Methode (R-5.10) gibt es nur an einem Objekt; dort ist es das geteilte.
+    fn shares_write(&self, t: &Ty, rule: &str) -> bool {
+        match self.shares(t) {
+            0 => false,
+            1 => rule == "R-5.10",
+            _ => true,
+        }
+    }
+
     /// Die lokale Variable, wenn der Ausdruck nur ihr Name ist, auch in Klammern (`x` in `x == null`,
     /// `take(mut x)`). Kein Pfad: Nach Schritten wird hier nicht gefragt.
     fn local_id_of(&self, e: &ast::Expr) -> Option<LocalId> {
@@ -1012,10 +1036,16 @@ impl<'p> Checker<'p> {
             match s.kind {
                 PathStep::Range => return shared,
                 PathStep::As => {}
-                _ => shared = shared || Self::is_shared(&self.probe(|c| c.expr(s.object, None))),
+                _ => shared = shared || self.shares_expr(s.object),
             }
             n -= 1;
         }
+    }
+
+    /// Liefert der Ausdruck sicher ein geteiltes Objekt (`shares`)?
+    fn shares_expr(&mut self, e: &ast::Expr) -> bool {
+        let t = self.probe(|c| c.expr(e, None));
+        self.shares(&t) == 2
     }
 
     fn place_name(&self, p: &Place) -> String {
@@ -1066,7 +1096,7 @@ impl<'p> Checker<'p> {
     }
 
     fn push_loan(&mut self, place: Place, mutable: bool, until: Until, rule: &'static str) {
-        let shared_root = place.root != THIS && self.local_by_id(place.root).is_some_and(|l| Self::is_shared(&l.ty));
+        let shared_root = place.root != THIS && self.local_by_id(place.root).is_some_and(|l| self.shares(&l.ty) > 0);
         let what = self.place_name(&place);
         self.loans.push(Loan { mutable, place, shared_root, until, rule, what });
     }
@@ -1148,7 +1178,7 @@ impl<'p> Checker<'p> {
             return true;
         }
         let Some(l) = self.local_by_id(p.root).cloned() else { return true };
-        if Self::is_shared(&l.ty) {
+        if self.shares_write(&l.ty, rule) {
             return true;
         }
         if self.captured_by_own_lambda(l.id) {
@@ -1192,7 +1222,11 @@ impl<'p> Checker<'p> {
         let elements = pa.no_field();
         match pa.root {
             PathRoot::Call if root_ref.is_some() => {
-                if root_ref.is_some_and(|r| r.mutable) || Self::is_shared(&self.probe(|c| c.expr(pa.root_expr, None))) {
+                if root_ref.is_some_and(|r| r.mutable) {
+                    return true;
+                }
+                let t = self.probe(|c| c.expr(pa.root_expr, None));
+                if self.shares_write(&t, rule) {
                     return true;
                 }
                 self.err(span, rule, format!("{} is borrowed read-only", expr_text(pa.root_expr)));
@@ -1211,9 +1245,9 @@ impl<'p> Checker<'p> {
         if via == WriteVia::Borrow || !elements {
             return true;
         }
-        // liegt ab dem letzten as ein Wert vom Typ shared T unter einem Schritt (von oben gesucht)?
+        // liegt ab dem letzten as ein geteiltes Objekt unter einem Schritt (von oben gesucht)?
         for s in pa.steps[pa.top_from(true, false)..].iter().rev() {
-            if Self::is_shared(&self.probe(|c| c.expr(s.object, None))) {
+            if self.shares_expr(s.object) {
                 return true;
             }
         }
@@ -1880,7 +1914,7 @@ impl<'p> Checker<'p> {
                         let t = self.expr(v, Some(&rt));
                         self.require(&t, &rt, v.span, Some(v));
                         // V-2: Ein Pfad endet nicht in einem shared-Feld; der Borrow ginge auf eine Hilfsvariable.
-                        let through_shared = !matches!(v.kind, E::This | E::Name(_)) && Self::is_shared(&t) && !Self::is_shared(&rt);
+                        let through_shared = !matches!(v.kind, E::This | E::Name(_)) && self.shares(&t) > 0 && !Self::is_shared(&rt);
                         match self.place_of(v) {
                             _ if through_shared => {
                                 self.err_also(v.span, "R-5.23", vec!["V-2"], "Cannot return a borrow of a shared field");
@@ -2861,7 +2895,13 @@ impl<'p> Checker<'p> {
                                     self.err(bs[0].span, "R-8.24", format!("{} has {} payload fields", v.name, v.fields.len()));
                                     self.label_bad = true;
                                 }
-                                for (b, f) in bs.iter().zip(&v.fields) {
+                                for (k, (b, f)) in bs.iter().zip(&v.fields).enumerate() {
+                                    // derselbe Name zweimal in einer Marke: Beide Daten hätten einen Platz
+                                    if bs[..k].iter().any(|o| o.name == b.name) {
+                                        self.err(b.span, "R-8.24", format!("{} is bound twice in the label {}", b.name, v.name));
+                                        self.label_bad = true;
+                                        continue;
+                                    }
                                     // eine weitere Marke desselben case bindet dieselbe Variable
                                     self.label_sig.push(format!("{}:{}", b.name, self.show(&f.ty)));
                                     if self.case_names.contains(&b.name) {

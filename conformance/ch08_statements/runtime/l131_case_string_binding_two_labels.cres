@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.24
+// Aussage: R-8.24/c
+// Erwartet: Ausgabe "new0 a0\nnew0 b0\nnone\nend"; Exit-Code 0
+// Binden mehrere Marken eines case denselben Namen vom Typ string, ist die Bindung unter jeder
+// Marke eine Kopie.
+enum E {
+    A(string s),
+    B(string s),
+    None
+}
+
+class G {
+public:
+    static void show(mut E[] v, string k) {
+        switch (v[0]) {
+            case A(x), B(x):
+                v.clear();
+                string y = "new" + k;
+                print(y + " " + x);
+                break;
+            default:
+                print("none");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string k = args.length.toString();
+    E[] a = [E::A("a" + k)];
+    G::show(mut a, k);
+    E[] b = [E::B("b" + k)];
+    G::show(mut b, k);
+    E[] n = [E::None];
+    G::show(mut n, k);
+    print("end");
+    return 0;
+}

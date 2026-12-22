@@ -352,6 +352,12 @@ enum Sh {
     Named(Sb b)
 }
 
+enum St {
+    Nil,
+    Word(string w),
+    Pair(string w, i64 k)
+}
+
 class Se {
 public:
     Sh e;
@@ -2826,6 +2832,21 @@ class Gen(Blocks):
                     self.mark("alias shared enum replaced")
                     out.append(f"{i2}{x} = Sh::Circle({n()});")
                 out.append(f"{i2}print(\"{tag} \" + Sv::size({e}).toString() + \" \" + Sv::size({d}).toString() + \" \" + same({e}, {d}).toString());")
+            if self.chance(0.4):
+                # R-8.24/c: Eine Bindung vom Typ string ist eine Kopie und behält ihren zur Laufzeit
+                # gebauten Text, wenn der Zweig den Gegenstand ersetzt; ein neuer Text gleicher Länge
+                # überschreibt den freigegebenen Speicher
+                self.mark("alias case text")
+                a, k = self.fresh("ct"), n()
+                sub = f"{a}[0]" if self.chance(0.5) else a
+                make = self.pick([f'St::Word("{tag}w" + ({k}).toString())', f'St::Pair("{tag}w" + ({k}).toString(), {n()})'])
+                gone = self.pick([f"{a}.clear();", f"{a}[0] = St::Nil;"]) if sub != a else f"{a} = St::Nil;"
+                out.append(f"{i2}St[] {a} = [{make}];" if sub != a else f"{i2}St {a} = {make};")
+                label = self.pick(["case Word(w):", "case Pair(w, q):"])
+                other = "case Pair(w, q):" if label == "case Word(w):" else "case Word(w):"
+                for_label = lambda l: [f"{i2}    {l}", f"{i2}        {gone}", f'{i2}        string {a}n = "{tag}z" + ({k}).toString();',
+                                       f'{i2}        print({a}n + " " + w);']
+                out += [f"{i2}switch ({sub}) {{", *for_label(label), *for_label(other), f"{i2}    default:", f'{i2}        print("{tag} nil");', f"{i2}}}"]
             if self.rng.random() < 0.03:
                 # selten, weil das Programm hier endet: Schreiben über den zweiten Halter, während
                 # ein Zweig mit Borrow-Bindung das Objekt lesend sperrt (F-24, BorrowError in jeder

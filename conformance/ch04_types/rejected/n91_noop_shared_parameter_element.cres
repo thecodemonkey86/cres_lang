@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-5.13, R-8.19, R-4.52
+// Aussage: R-4.52/c
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein gewöhnlicher Parameter ist nur lesbar).
+// Vorher hob shared vor dem kopierbaren Paar das Schreibverbot auf.
+class F {
+public:
+    static void set(shared (i64, i64) t) {
+        t.1 = 5; // FEHLER
+        print(t.1.toString());
+    }
+}
+
+i32 main(string[] args) {
+    F::set((1, 2));
+    return 0;
+}

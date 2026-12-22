@@ -24,6 +24,9 @@ Usage (from the repository root or from cres-compiler/):
   python -X utf8 cres-compiler/combos.py --emit DIR         representatives as conformance tests
   python -X utf8 cres-compiler/combos.py --shared           M63: shared values (kind x position x form,
                                                             R-4.52, R-4.53, R-4.41) in every runtime
+  python -X utf8 cres-compiler/combos.py --noop-shared      the cases with a copyable type again, declared
+                                                            as `shared T`: every verdict and every line of
+                                                            output must be the one without `shared` (R-4.52)
   options: --cresc EXE --crescc EXE --std DIR (other builds, e.g. an old state for a cross-check)
            --impls cresc,crescc,cresi,native,release,nocompact,nospec   --jobs N   --keep DIR
            --only REGEX (filter by case id "root/access/op/elem/effect")   --report FILE
@@ -312,6 +315,29 @@ def ttype(c):
     return f"({HOLDER[c['elem']]}, i64)"
 
 
+# --noop-shared: R-4.52 says that `shared` before a copyable type changes nothing. Where the type of
+# the root can carry the form (a variable, a field, a parameter, a loop variable, an element, a value
+# of a map, a result) it is written `shared T`; `ref T` and `mut T` cannot carry it.
+NOOP_SHARED = False
+
+
+def copyable(c):
+    a = c["access"]
+    if a == "shared":
+        return True             # (shared H, i64): copied element by element, whatever H holds
+    return c["elem"] in ("i64", "f64", "string") and a in ("self", "elem", "paren", "nested", "choice", "safe")
+
+
+def noop_case(c):
+    """Does the case declare its root with a copyable type at a place where `shared T` can stand?"""
+    return copyable(c) and c["root"] != "literal"
+
+
+def dtype(c):
+    """The declared type of the root."""
+    return ("shared " if NOOP_SHARED and copyable(c) else "") + ttype(c)
+
+
 def tinit(c, second=False):
     v = (INIT2 if second else INIT)[c["elem"]]
     a = c["access"]
@@ -405,6 +431,7 @@ def render(c):
     tag = short_name(c["id"])
     r = c["root"]
     T = ttype(c)
+    D = dtype(c)
     init = tinit(c)
     out = []
 
@@ -431,27 +458,27 @@ def render(c):
     I1, I2, I3 = "    ", "        ", "            "
     add(f"class {tag} {{")
     add("public:")
-    add(f"{I1}{T} t = {init};")
+    add(f"{I1}{D} t = {init};")
     add(f"{I1}i64 u = 20;")
     if r == "static_const":
-        add(f"{I1}static const {T} SC = {init};")
+        add(f"{I1}static const {D} SC = {init};")
     if r == "call_ref":
         add(f"{I1}ref {T} view() {{ return t; }}")
     if r == "call_refmut":
         add(f"{I1}ref mut {T} at() mut {{ return mut t; }}")
     if r == "call_value":
-        add(f"{I1}{T} get() {{ return {init}; }}")
+        add(f"{I1}{D} get() {{ return {init}; }}")
     if r in ("field_this_ro", "field_this_mut"):
         add(f"{I1}void go(){' mut' if r == 'field_this_mut' else ''} {{")
         ops("this.t", I2, "this.u")
         add(f"{I1}}}")
     if r in ("param_ro", "param_mut"):
-        add(f"{I1}static void p({'mut ' if r == 'param_mut' else ''}{T} x) {{")
+        add(f"{I1}static void p({'mut ' + T if r == 'param_mut' else D} x) {{")
         ops("x", I2)
         add(f"{I1}}}")
     add(f"{I1}static void run() {{")
     if r in ("local", "const_local"):
-        add(f"{I2}{'const ' if r == 'const_local' else ''}{T} t = {init};")
+        add(f"{I2}{'const ' if r == 'const_local' else ''}{D} t = {init};")
         add(f"{I2}i64 u = 20;")
         add(f"{I2}{{")
         ops("t", I3, "u")
@@ -463,11 +490,11 @@ def render(c):
         add(f"{I2}}}")
         after(f"{tag}::SC", I2)
     elif r in ("param_ro", "param_mut"):
-        add(f"{I2}{T} t = {init};")
+        add(f"{I2}{D} t = {init};")
         add(f"{I2}{tag}::p({'mut ' if r == 'param_mut' else ''}t);")
         after("t", I2)
     elif r in ("ref_bind", "refmut_bind"):
-        add(f"{I2}{T} t = {init};")
+        add(f"{I2}{D} t = {init};")
         add(f"{I2}{{")
         if r == "ref_bind":
             add(f"{I3}ref {T} x = t;")
@@ -477,11 +504,11 @@ def render(c):
         add(f"{I2}}}")
         after("t", I2)
     elif r in ("loop_ro", "loop_mut"):
-        add(f"{I2}{T}[] v = [{init}];")
+        add(f"{I2}{D}[] v = [{init}];")
         if r == "loop_ro":
-            add(f"{I2}for ({T} x : v) {{")
+            add(f"{I2}for ({D} x : v) {{")
         else:
-            add(f"{I2}for (mut {T} x : mut v) {{")
+            add(f"{I2}for (mut {D} x : mut v) {{")
         ops("x", I3)
         add(f"{I2}}}")
         after("v[0]", I2)
@@ -503,14 +530,14 @@ def render(c):
         add(f"{I2}}}")
         after("h.t", I2, "h.u")
     elif r == "vec_elem":
-        add(f"{I2}{T}[] v = [{init}, {tinit(c, True)}];")
+        add(f"{I2}{D}[] v = [{init}, {tinit(c, True)}];")
         add(f"{I2}i64 k = 0;")
         add(f"{I2}{{")
         ops("v[k++]" if c["effect"] == "index" else "v[0]", I3, "v[1]")
         add(f"{I2}}}")
         after("v[0]", I2, "v[1]", [f'print("{tag} k " + k.toString());'] if c["effect"] == "index" else ())
     elif r == "map_at":
-        add(f"{I2}Map<i64, {T}> m = new Map<i64, {T}>();")
+        add(f"{I2}Map<i64, {D}> m = new Map<i64, {D}>();")
         add(f"{I2}m.put(1, {init});")
         add(f"{I2}{{")
         ops("m.at(1)", I3)
@@ -1283,6 +1310,7 @@ def main():
     ap.add_argument("--pairwise", action="store_true")
     ap.add_argument("--static-only", action="store_true")
     ap.add_argument("--shared", action="store_true", help="M63: the shared-value cases (kind x position x form) in every runtime")
+    ap.add_argument("--noop-shared", action="store_true", help="copyable types declared as `shared T` (R-4.52: nothing changes)")
     ap.add_argument("--only")
     ap.add_argument("--cresc")
     ap.add_argument("--crescc")
@@ -1332,6 +1360,10 @@ def main():
             excl[why] = excl.get(why, 0) + 1
         else:
             cases.append(c)
+    if a.noop_shared:
+        global NOOP_SHARED
+        NOOP_SHARED = True
+        cases = [c for c in cases if noop_case(c)]
     if a.only:
         rx = re.compile(a.only)
         cases = [c for c in cases if rx.search(c["id"])]
