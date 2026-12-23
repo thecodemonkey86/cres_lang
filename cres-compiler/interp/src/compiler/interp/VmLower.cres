@@ -186,6 +186,12 @@ private:
     i64[] vTags = [];
     i64[] vTys = [];
     i64[] vInfo = [];
+    // R-5.23: Ort, an den der Endwert einer Schleifen- oder ref-mut-Variable geht, für return mut x
+    // (nur in einer Methode, die einen Ort zurückgibt): Nummer der Variable, Register mit dem Ort
+    // oder mit der Folge und dann das Register des Index (-1 sonst)
+    i64[] oVar = [];
+    i64[] oReg = [];
+    i64[] oAt = [];
     // Bereiche: Höhen von vNames und vom Aufräumstapel, next beim Öffnen
     i64[] scopeVars = [];
     i64[] scopeClean = [];
@@ -543,6 +549,11 @@ private:
 
     void endVars() mut {
         i64 vd = scopeVars.pop();
+        while (oVar.length > 0 && oVar[oVar.length - 1] >= vd) {
+            discard oVar.pop();
+            discard oReg.pop();
+            discard oAt.pop();
+        }
         while (vNames.length > vd) {
             discard vNames.pop();
             discard vRegs.pop();
@@ -930,6 +941,47 @@ private:
             return bareName(e.kids[0]);
         }
         return e.kind == "name" ? e.text : "";
+    }
+
+    // Der Endwert der zuletzt vereinbarten Variable geht an den Ort in r oder an das Element at
+    void noteOrigin(i64 r, i64 at) mut {
+        if (placeRet) {
+            oVar.push(vNames.length - 1);
+            oReg.push(r);
+            oAt.push(at);
+        }
+    }
+
+    // Ort hinter einer solchen Variable oder einem Tupelelement darunter als Register V; -1 ohne
+    i64 originPlace(Node e) mut {
+        if (e.kind == "paren") {
+            return originPlace(e.kids[0]);
+        }
+        if (e.kind == "name") {
+            i64 vi = lookupVar(e.text);
+            for (i64 i = oVar.length - 1; vi >= 0 && i >= 0; i--) {
+                if (oVar[i] != vi) {
+                    continue;
+                }
+                i64 r = oReg[i];
+                i64 at = oAt[i];
+                if (at < 0) {
+                    return r;
+                }
+                i64 d = reg(Vk::V, -1);
+                discard emit(Vo::PLACEAT, d, r, at, 1);
+                return d;
+            }
+            return -1;
+        }
+        i64 k = tupElem(e);
+        i64 below = k < 0 ? -1 : originPlace(e.kids[0]);
+        if (below < 0) {
+            return -1;
+        }
+        i64 d = reg(Vk::V, -1);
+        discard emit(Vo::TUPPLACE, d, below, 0, 6 * Va::PATHROOT + k + 1);
+        return d;
     }
 
     // M40: Ort eines Ausdrucks als Register V: Ort (Tag PLACE) aus einem Aufruf, einem Feld oder
@@ -1398,7 +1450,10 @@ private:
         i64 rr = retReg;
         i64 r = -1;
         if (placeRet && s.text == "mut") {
-            r = evalPlace(s.kids[0]);
+            r = originPlace(s.kids[0]);
+            if (r < 0) {
+                r = evalPlace(s.kids[0]);
+            }
         } else {
             r = value(s.kids[0], true, rr);
         }
@@ -1777,6 +1832,14 @@ private:
                 f.vTag.push(ag);
                 f.vStart.push(here());
                 f.vEnd.push(-1);
+                for (i64 i = oVar.length - 1; i >= 0; i--) {
+                    if (oVar[i] == vi) {
+                        i64 or1 = oReg[i];
+                        i64 oa1 = oAt[i];
+                        noteOrigin(or1, oa1);
+                        break;
+                    }
+                }
                 return;
             }
         }
@@ -1793,6 +1856,7 @@ private:
         i64 pv = -1;
         i64 tr = -1;
         i64 tx = 0;
+        i64 origin = placeRet && tupElem(init) >= 0 ? originPlace(init) : -1;
         if (tupElem(init) >= 0) {
             if (!writePlace(init) || pKind != 8) {
                 discard internal("kein Ort für ref mut");
@@ -1866,6 +1930,12 @@ private:
             f.vTag.push(tag);
             f.vStart.push(here());
             f.vEnd.push(-1);
+        }
+        if (tr < 0) {
+            origin = pr;
+        }
+        if (origin >= 0) {
+            noteOrigin(origin, -1);
         }
         if (tr >= 0) {
             pushCleanup(Va::TUPBACK, vr, Va::tupBackArg(pr, tr, cell ? Vk::C : k, tag));
@@ -3648,9 +3718,11 @@ private:
         // von x geht auf jedem Weg aus dem Durchlauf an das Element
         if (mutable && seq && !str && Program::flag(s, "mut") && itemTy >= 0 && (c.live.kind(c.live.core(itemTy)) == TK::Prim || isParamTy(itemTy) || tupleTy(itemTy))) {
             pushCleanup(Va::FORBACK, item, Va::forBackArg(cv, cursor, cell ? Vk::C : ik, itag));
+            noteOrigin(cv, cursor);
         }
         if (objPlace) {
             pushCleanup(Va::PLACESET, item, Va::backArg(pv, cell ? Vk::C : ik, itag));
+            noteOrigin(pv, -1);
         }
         statement(s.kids[3]);
         closeScope();

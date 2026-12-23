@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 9 – muss abgelehnt werden.
+// Regel: R-9.17, R-5.23
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Empfänger des Aufrufs bleibt für das Ergebnis geliehen).
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Shelf {
+public:
+    Item[] items = [new Item(1), new Item(2)];
+    Item[] other = [new Item(3)];
+    i64 calls = 0;
+    ref Item at(i64 i) { return items[i]; }
+    ref Item first() mut {
+        try {
+            return items.first() ?? other[0];
+        } finally {
+            calls++;
+            items.clear(); // FEHLER
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    print(s.at(0).n.toString());
+    return 0;
+}

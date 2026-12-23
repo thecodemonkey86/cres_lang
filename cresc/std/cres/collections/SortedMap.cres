@@ -10,9 +10,6 @@ export class SortedMap<K : Comparable<K>, V> {
 private:
     Entry<K, V>[][] blocks = [];
     i64 count = 0;
-    // bleiben null: Borrow-Methoden geben bei fehlendem Eintrag einen Borrow darauf zurück
-    V? noneV = null;
-    Entry<K, V>? noneE = null;
 
     // erster Block, dessen letzter Schlüssel nicht kleiner als key ist; blocks.length, wenn keiner
     nodiscard i64 blockOf(K key) {
@@ -106,7 +103,7 @@ public:
 
     ref V? get(K key) {
         i64 c = find(key);
-        if (c < 0) { return this.noneV; }
+        if (c < 0) { return null; }
         return this.blocks[c >> 32][c & 4294967295].value;
     }
 
@@ -183,35 +180,35 @@ public:
 
     ref Entry<K, V>? first() {
         i64 c = blocks.length == 0 ? -1 : 0;
-        if (c < 0 || done(c)) { return this.noneE; }
+        if (c < 0 || done(c)) { return null; }
         return this.blocks[c >> 32][c & 4294967295];
     }
     ref Entry<K, V>? last() {
         i64 c = prev(blocks.length << 32);
-        if (c < 0 || done(c)) { return this.noneE; }
+        if (c < 0 || done(c)) { return null; }
         return this.blocks[c >> 32][c & 4294967295];
     }
     // größter Schlüssel ≤ key, kleinster ≥ key, größter < key, kleinster > key
     ref Entry<K, V>? floor(K key) {
         i64 c = lowerCursor(key);
         if (done(c) || !(blocks[c >> 32][c & 4294967295].key.compareTo(key) == 0)) { c = prev(c); }
-        if (c < 0 || done(c)) { return this.noneE; }
+        if (c < 0 || done(c)) { return null; }
         return this.blocks[c >> 32][c & 4294967295];
     }
     ref Entry<K, V>? ceiling(K key) {
         i64 c = lowerCursor(key);
-        if (c < 0 || done(c)) { return this.noneE; }
+        if (c < 0 || done(c)) { return null; }
         return this.blocks[c >> 32][c & 4294967295];
     }
     ref Entry<K, V>? lower(K key) {
         i64 c = prev(lowerCursor(key));
-        if (c < 0 || done(c)) { return this.noneE; }
+        if (c < 0 || done(c)) { return null; }
         return this.blocks[c >> 32][c & 4294967295];
     }
     ref Entry<K, V>? higher(K key) {
         i64 c = lowerCursor(key);
         if (!done(c) && blocks[c >> 32][c & 4294967295].key.compareTo(key) == 0) { c = next(c); }
-        if (c < 0 || done(c)) { return this.noneE; }
+        if (c < 0 || done(c)) { return null; }
         return this.blocks[c >> 32][c & 4294967295];
     }
 

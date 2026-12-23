@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.23, R-8.19
+// Aussage: R-5.23/j
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine Auswahl ist kein Ort für return mut, wie bei einem mut-Argument).
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Shelf {
+public:
+    Item[] items = [new Item(1), new Item(2)];
+    ref Item at(i64 i) { return items[i]; }
+    ref mut Item change(bool b) mut {
+        if (b) {
+            return mut items[0];
+        }
+        return mut items[1];
+    }
+    ref mut Item either(bool b) mut { return mut (b ? items[0] : items[1]); } // FEHLER
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    print(s.at(0).n.toString());
+    return 0;
+}

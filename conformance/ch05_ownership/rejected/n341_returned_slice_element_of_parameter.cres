@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.23
+// Aussage: R-5.23/f
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die lokale Slice ist ein Bereich des Parameters).
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Shelf {
+public:
+    Item[] items = [new Item(1), new Item(2)];
+    ref Item at(i64 i) { return items[i]; }
+    ref Item mine() {
+        Slice<Item> s = items[0..1];
+        return s[0];
+    }
+    ref Item theirs(Item[] others) {
+        Slice<Item> s = others[0..1];
+        return s[0]; // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    print(s.at(0).n.toString());
+    return 0;
+}

@@ -1,0 +1,98 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.23, R-7.20, V-13.6
+// Aussage: R-5.23/f, R-5.23/g, R-5.23/h
+// Erwartet: Ausgabe "int 2 3 1 2 2\nint 11\ntext zwei eins zwei zwei zwei\ntext neu\nitem 2 1 2 2 2\nitem 9\nshared 6 5 6 6 6\ntuple b a b b b"; Exit-Code 0
+// In einer generischen Klasse gelten dieselben Formen für jede Belegung: Grundtyp, string, Klasse,
+// shared-Verweis und Tupel. Ein Element vom Typ T zählt nicht als hinter einem shared-Verweis, auch
+// wenn T für einen steht.
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Bag<T> {
+public:
+    T[] items = [];
+    T? spare = null;
+
+    void add(own T x) mut { items.push(x); }
+
+    ref T? find(Func<T, bool> f) {
+        for (T x : this.items) {
+            if (f(x)) {
+                return x;
+            }
+        }
+        return null;
+    }
+
+    ref T at(i64 i) {
+        ref T x = items[i];
+        return x;
+    }
+
+    ref T second() { return at(1); }
+    ref T pick(bool b) { return b ? items[0] : second(); }
+    ref T other() { return spare ?? items[1]; }
+
+    ref mut T? findMut(Func<T, bool> f) mut {
+        for (mut T x : mut this.items) {
+            if (f(x)) {
+                return mut x;
+            }
+        }
+        return null;
+    }
+
+    ref mut T atMut(i64 i) mut {
+        ref mut T x = mut items[i];
+        return mut x;
+    }
+}
+
+i32 main(string[] args) {
+    Bag<i64> a = new Bag<i64>();
+    a.add(1);
+    a.add(2);
+    a.add(3);
+    print("int " + (a.find((i64 v) => v == 2) ?? 0).toString() + " " + a.at(2).toString() + " " + a.pick(true).toString() + " " + a.pick(false).toString() + " " + a.other().toString());
+    {
+        ref mut i64 y = mut a.atMut(0);
+        y += 10;
+    }
+    print("int " + a.items[0].toString());
+
+    Bag<string> b = new Bag<string>();
+    b.add("eins");
+    b.add("zwei");
+    print("text " + (b.find((string v) => v == "zwei") ?? "?") + " " + b.at(0) + " " + b.second() + " " + b.pick(false) + " " + b.other());
+    {
+        ref mut string y = mut b.atMut(0);
+        y = "neu";
+    }
+    print("text " + b.items[0]);
+
+    Bag<Item> c = new Bag<Item>();
+    c.add(new Item(1));
+    c.add(new Item(2));
+    print("item " + (c.find((Item v) => v.n == 2)?.n ?? 0).toString() + " " + c.at(0).n.toString() + " " + c.second().n.toString() + " " + c.pick(false).n.toString() + " " + c.other().n.toString());
+    {
+        ref mut Item? y = mut c.findMut((Item v) => v.n == 1);
+        if (y != null) {
+            y.n = 9;
+        }
+    }
+    print("item " + c.items[0].n.toString());
+
+    Bag<shared Item> d = new Bag<shared Item>();
+    d.add(new Item(5));
+    d.add(new Item(6));
+    print("shared " + (d.find((shared Item v) => v.n == 6)?.n ?? 0).toString() + " " + d.at(0).n.toString() + " " + d.second().n.toString() + " " + d.pick(false).n.toString() + " " + d.other().n.toString());
+
+    Bag<(i64, string)> e = new Bag<(i64, string)>();
+    e.add((1, "a"));
+    e.add((2, "b"));
+    print("tuple " + (e.find(((i64, string) v) => v.0 == 2)?.1 ?? "?") + " " + e.at(0).1 + " " + e.second().1 + " " + e.pick(false).1 + " " + e.other().1);
+    return 0;
+}

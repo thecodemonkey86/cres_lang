@@ -1,0 +1,73 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.23, R-9.17, V-1
+// Aussage: R-5.23/f
+// Erwartet: Ausgabe "~own1\nfinally 1\nfound b2\nfree 1\n~own1\n~own2\nfinally 2\nfound -\nend"; Exit-Code 0
+// return aus einer Schleife mit einem Borrow als Ergebnis: Eigene Werte der verlassenen Blöcke werden
+// freigegeben, Sperren der verlassenen Schleifen enden, finally läuft und darf ändern, woher der
+// Borrow nicht kommt.
+class Item {
+public:
+    string name;
+    i64 n;
+    constructor(string name, i64 n) { this.name = name; this.n = n; }
+    string show() { return name + n.toString(); }
+}
+
+class Own {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~own" + n.toString()); }
+}
+
+class Filter {
+public:
+    i64[] wanted = [];
+}
+
+class Shelf {
+public:
+    Item[] items = [new Item("a", 1), new Item("b", 2)];
+    i64 calls = 0;
+    shared Filter filter;
+    constructor(shared Filter filter) { this.filter = filter; }
+
+    ref Item? find() mut {
+        try {
+            for (i64 w : this.filter.wanted) {
+                Own o = new Own(w);
+                for (Item it : items) {
+                    if (it.n == o.n + 1) {
+                        return it;
+                    }
+                }
+            }
+            return null;
+        } finally {
+            calls++;
+            print("finally " + calls.toString());
+        }
+    }
+}
+
+i32 main(string[] args) {
+    shared Filter f = new Filter();
+    f.wanted.push(1);
+    f.wanted.push(2);
+    Shelf s = new Shelf(f);
+    {
+        ref Item? it = s.find();
+        print("found " + (it?.show() ?? "-"));
+        discard f.wanted.remove(1);
+        print("free " + f.wanted.length.toString());
+    }
+    f.wanted[0] = 1;
+    f.wanted.push(2);
+    discard s.items.remove(1);
+    {
+        ref Item? it = s.find();
+        print("found " + (it?.show() ?? "-"));
+    }
+    print("end");
+    return 0;
+}

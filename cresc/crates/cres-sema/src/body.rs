@@ -44,6 +44,20 @@ struct Local {
     clit: Option<(bool, ast::Literal)>,
     /// M39: Hilfsvariable einer Kette, deren Typ die erste Zuweisung festlegt (Stelle des Namens)
     late: Option<Span>,
+    /// R-5.23: Woher der Borrow kommt, den eine `ref`-, Schleifen- oder `case`-Variable hält; bestimmt
+    /// nur in Methoden mit einem Ergebnis `ref T`
+    source: Source,
+}
+
+/// Woher ein Borrow kommt (R-5.23, `borrow_source`)
+#[derive(Debug, Clone, PartialEq)]
+enum Source {
+    /// ganz von `this`: von diesen Orten; `null` hat keinen
+    This(Vec<Place>),
+    /// Auf dem Weg liegt ein `shared`-Verweis: Das Objekt dahinter hält `this` nicht fest (V-2)
+    Shared,
+    /// von einem Parameter, einer eigenen Variable, einem Zwischenwert oder einer Konstante
+    Other,
 }
 
 impl LocalKind {
@@ -611,7 +625,7 @@ impl<'p> Checker<'p> {
         let id = self.next_id;
         self.next_id += 1;
         let frame = self.frames.len();
-        self.scopes.last_mut().unwrap().push(Local { name: name.to_string(), ty, kind, id, frame, origin: Vec::new(), clit: None, late: None });
+        self.scopes.last_mut().unwrap().push(Local { name: name.to_string(), ty, kind, id, frame, origin: Vec::new(), clit: None, late: None, source: Source::Other });
         id
     }
 
@@ -1294,6 +1308,78 @@ impl<'p> Checker<'p> {
         }
     }
 
+    /// R-5.23, V-13.6: Woher der Borrow `e` kommt. Von `this` geht er aus, wenn jeder Ort, von dem er
+    /// kommen kann, dort beginnt: ein Pfad an `this`, eine Variable, die einen solchen Borrow hält, ein
+    /// Ergebnis `ref T`, dessen Empfänger von dort kommt, und eine Auswahl, wenn beide Seiten es tun.
+    /// `ranges`: auch durch einen Bereich (Quelle einer Schleife)
+    fn borrow_source(&mut self, e: &ast::Expr, ranges: bool) -> Source {
+        if is_null_lit(e) {
+            // eine statische Methode hat kein this
+            return if self.ctx.is_static { Source::Other } else { Source::This(Vec::new()) };
+        }
+        let pa = self.path_of(e);
+        if !ranges && !pa.no_range() {
+            return Source::Other;
+        }
+        if pa.steps.iter().any(|s| self.maybe_shared(s.object)) {
+            return Source::Shared;
+        }
+        match pa.root {
+            PathRoot::This | PathRoot::Field(_) => Source::This(vec![pa.prefix(pa.place_length())]),
+            PathRoot::Local(id) => self.local_by_id(id).map_or(Source::Other, |l| l.source.clone()),
+            PathRoot::Call => match (&pa.root_expr.kind, self.ref_bits_of(&pa)) {
+                (E::Call { callee, .. }, Some(call)) => match &callee.kind {
+                    E::Member { object, .. } if !matches!(object.kind, E::Base) => {
+                        let source = if self.maybe_shared(object) { Source::Shared } else { self.borrow_source(object, false) };
+                        // Alle Aufrufe einer Kette a.f().g() haben dieselbe Stelle; die Probe hat den
+                        // Eintrag des inneren gesetzt
+                        self.ref_calls.insert(pa.root_expr.span, call);
+                        source
+                    }
+                    // m(…) und base.m(…): der Empfänger ist this
+                    E::Member { .. } | E::Name(_) => Source::This(vec![Place::var(THIS)]),
+                    _ => Source::Other,
+                },
+                _ => Source::Other,
+            },
+            PathRoot::Choice(a, b) => match (self.borrow_source(a, ranges), self.borrow_source(b, ranges)) {
+                (Source::This(mut x), Source::This(y)) => {
+                    x.extend(y);
+                    Source::This(x)
+                }
+                (Source::Shared, _) | (_, Source::Shared) => Source::Shared,
+                _ => Source::Other,
+            },
+            _ => Source::Other,
+        }
+    }
+
+    /// Kann der Ausdruck ein geteiltes Objekt liefern (`shares`)?
+    fn maybe_shared(&mut self, e: &ast::Expr) -> bool {
+        let t = self.probe(|c| c.expr(e, None));
+        self.shares(&t) > 0
+    }
+
+    /// R-5.23: Hält in einer Methode mit einem Ergebnis `ref T` fest, woher der Borrow der Variable
+    /// `id` kommt: von `from` oder (`inside`) von einem Teil davon, einem Element, einem Bereich oder
+    /// den Daten einer Variante. `vt`: Typ des gebundenen Werts
+    fn note_source(&mut self, id: LocalId, from: &ast::Expr, vt: &Ty, inside: bool) {
+        if !matches!(self.frame().ret, Some(Ret::Ref(..))) {
+            return;
+        }
+        let source = if vt.is_error() {
+            // schon gemeldet
+            Source::This(Vec::new())
+        } else if self.local_by_id(id).is_some_and(|l| self.shares(vt) > 0 && !Self::is_shared(&l.ty)) || inside && self.maybe_shared(from) {
+            Source::Shared
+        } else {
+            self.borrow_source(from, inside)
+        };
+        if let Some(l) = self.scopes.iter_mut().flat_map(|s| s.iter_mut()).find(|l| l.id == id) {
+            l.source = source;
+        }
+    }
+
     /// Lesende Leihe auf allen Orten, von denen der Wert von `e` kommen kann. Gelesen sind sie schon:
     /// Einen Widerspruch zu bestehenden Leihen meldet die Prüfung des Ausdrucks.
     fn lend_sources(&mut self, e: &ast::Expr, until: Until, rule: &'static str) {
@@ -1886,7 +1972,7 @@ impl<'p> Checker<'p> {
                     self.lend_sources(iter, Until::Block(depth), rule);
                 }
                 let vt = match ty {
-                    ast::VarType::Var => el,
+                    ast::VarType::Var => el.clone(),
                     ast::VarType::Type(t) => {
                         let t = self.resolve(t);
                         if !el.is_error() && !self.assignable(&el, &t) {
@@ -1896,7 +1982,8 @@ impl<'p> Checker<'p> {
                         t
                     }
                 };
-                self.declare(name, vt, LocalKind::Loop(*mutable));
+                let id = self.declare(name, vt, LocalKind::Loop(*mutable));
+                self.note_source(id, iter, &el, true);
                 self.looped(|c| {
                     let exit = c.flow.clone();
                     c.loop_body(body);
@@ -1957,26 +2044,38 @@ impl<'p> Checker<'p> {
                         // R-5.23: Der Borrow geht von this aus.
                         let t = self.expr(v, Some(&rt));
                         self.require(&t, &rt, v.span, Some(v));
-                        // V-2: Ein Pfad endet nicht in einem shared-Feld; der Borrow ginge auf eine Hilfsvariable.
-                        let through_shared = !matches!(v.kind, E::This | E::Name(_)) && self.shares(&t) > 0 && !Self::is_shared(&rt);
-                        match self.place_of(v) {
-                            _ if through_shared => {
-                                self.err_also(v.span, "R-5.23", vec!["V-2"], "Cannot return a borrow of a shared field");
+                        // V-2: Ein Pfad endet nicht an einem shared-Verweis; der Borrow ginge auf eine Hilfsvariable.
+                        let source = if t.is_error() {
+                            // schon gemeldet
+                            Source::This(Vec::new())
+                        } else if self.shares(&t) > 0 && !Self::is_shared(&rt) {
+                            Source::Shared
+                        } else {
+                            self.borrow_source(v, false)
+                        };
+                        match source {
+                            Source::Shared => {
+                                self.err_also(v.span, "R-5.23", vec!["V-2"], "A method cannot return a borrow from behind a shared reference");
                             }
-                            Some(pl) if pl.root == THIS => {
-                                if m {
-                                    self.writable(&pl, v.span, "R-5.23");
+                            Source::This(places) => {
+                                // return mut verlangt, was ein mut-Argument verlangt (R-8.19)
+                                if m && *borrow_mut && !t.is_error() {
+                                    self.writable_value(v, v.span, "R-5.23", WriteVia::Arg);
                                 }
                                 // Der Borrow gilt über einen umgebenden finally-Block hinaus (R-9.17)
-                                if !self.frame().tries.is_empty() && !self.frame().returned.contains(&pl) {
-                                    self.frame().returned.push(pl.clone());
+                                if !self.frame().tries.is_empty() {
+                                    for pl in places {
+                                        if !self.frame().returned.contains(&pl) {
+                                            self.frame().returned.push(pl);
+                                        }
+                                    }
                                 }
                                 // ein veränderlicher Borrow entsteht nur mit return mut
-                                if m && !*borrow_mut {
+                                if m && !*borrow_mut && !is_null_lit(v) {
                                     self.err(s.span, "R-5.23", "A method returning ref mut must end with return mut");
                                 }
                             }
-                            _ => self.err(v.span, "R-5.23", "A method can return only borrows derived from this"),
+                            Source::Other => self.err(v.span, "R-5.23", "A method can return only borrows derived from this"),
                         }
                     }
                     (Some(r), Some(v)) => {
@@ -2264,6 +2363,11 @@ impl<'p> Checker<'p> {
             self.keep_loans(mark);
         }
         let id = self.declare(&d.name, ty.clone(), kind);
+        if let (Some(init), Some(vt)) = (&d.init, &vt) {
+            if ty.is_slice() || copied_element(d) {
+                self.note_source(id, init, vt, ty.is_slice());
+            }
+        }
         if d.is_const {
             let clit = d.init.as_ref().and_then(const_lit);
             if let Some(l) = self.scopes.iter_mut().flat_map(|s| s.iter_mut()).find(|l| l.id == id) {
@@ -2347,6 +2451,7 @@ impl<'p> Checker<'p> {
         }
         let id = self.declare(name, t.clone(), LocalKind::Ref(mutable));
         self.assigned(id, &it);
+        self.note_source(id, init, &it, false);
         if Self::nullable(&t) {
             let origin = self.null_reason(init);
             if let Some(l) = self.scopes.last_mut().unwrap().iter_mut().rev().find(|l| l.id == id) {
@@ -2867,6 +2972,10 @@ impl<'p> Checker<'p> {
             // Gegenstand bis zum Ende des Zweigs lesend geliehen, wie durch ref. Eine Bindung auf einen
             // Grundwert ist eine Kopie und leiht nichts.
             let lends = self.scopes.last().is_some_and(|s| s.iter().any(|l| matches!(l.kind, LocalKind::Bound(_)) && !matches!(l.ty.unformed(), Ty::Prim(_))));
+            let bound: Vec<(LocalId, Ty)> = self.scopes.last().map_or(Vec::new(), |s| s.iter().map(|l| (l.id, l.ty.clone())).collect());
+            for (id, ty) in bound {
+                self.note_source(id, subject, &ty, true);
+            }
             if lends {
                 let depth = self.scopes.len();
                 let ip = self.path_of(subject);
@@ -6450,6 +6559,20 @@ fn weak_inner(t: &Ty) -> Option<Ty> {
         Ty::Nullable(x) => weak_inner(x),
         _ => None,
     }
+}
+
+/// Ein Element vom Grundtyp oder `string`, das die Umschreibung einer Kette oder einer Zerlegung als
+/// `const` kopiert (`const T x = $e;`, `const T x = $e.$1;`, `const var $e = $z[$i];`): Es gilt weiter
+/// als Borrow auf das Element (R-13.111, R-5.23).
+fn copied_element(d: &ast::LocalVarDecl) -> bool {
+    fn hidden(e: &ast::Expr) -> bool {
+        match &e.kind {
+            E::Name(n) => n.name.starts_with('$'),
+            E::Member { object, .. } => hidden(object),
+            _ => false,
+        }
+    }
+    d.is_const && (d.name.name.starts_with('$') || d.init.as_ref().is_some_and(hidden))
 }
 
 fn is_true(e: &ast::Expr) -> bool {

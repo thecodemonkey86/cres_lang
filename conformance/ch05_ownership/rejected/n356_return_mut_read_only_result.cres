@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.23, R-5.24
+// Aussage: R-5.23/j
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (unter einem Ergebnis ref T ist nichts veränderbar).
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Shelf {
+public:
+    Item[] items = [new Item(1), new Item(2)];
+    ref Item at(i64 i) { return items[i]; }
+    ref mut Item change(i64 i) mut { return mut items[i]; }
+    ref mut Item good() mut { return mut change(0); }
+    ref mut Item wrong() mut { return mut at(0); } // FEHLER
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    print(s.at(0).n.toString());
+    return 0;
+}

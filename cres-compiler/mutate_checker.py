@@ -60,7 +60,9 @@ TARGETS = {
                   # R-7.7: die Ausgänge des Konstruktors
                   "ctor_return", "check_fields_set",
                   # R-4.52: wann shared ein geteiltes Objekt meint
-                  "shares", "shares_write", "shares_expr", "push_loan"],
+                  "shares", "shares_write", "shares_expr", "push_loan",
+                  # R-5.23: woher der Borrow kommt, den eine Methode zurückgibt
+                  "borrow_source", "maybe_shared", "note_source", "copied_element"],
     },
     "crescc": {
         "file": "cres-compiler/front/src/compiler/sema/Checker.cres",
@@ -68,7 +70,8 @@ TARGETS = {
         "funcs": ["writable", "writablePath", "lvalue", "consume", "pathInto", "staticName", "staticElement",
                   "staticPlace", "readBase", "rangeSourceLives", "lendRange", "lendBelow", "lendChoice",
                   "sourcesOf", "sourcesInto", "hasPlace", "lendSources",
-                  "ctorReturn", "checkFieldsSet", "keep", "shares", "sharesWrite", "pushLoan"],
+                  "ctorReturn", "checkFieldsSet", "keep", "shares", "sharesWrite", "pushLoan",
+                  "borrowSource", "rootSource", "stepsMayShare", "noteSource", "copiedElement", "hiddenRoot"],
         # M59: die Form selbst (weitere Dateien desselben Programms)
         "more": [{"file": "cres-compiler/front/src/compiler/sema/AccessPath.cres",
                   "funcs": ["placeRoot", "namedRoot", "placeLength", "topFrom", "placeUpTo", "startPlace",

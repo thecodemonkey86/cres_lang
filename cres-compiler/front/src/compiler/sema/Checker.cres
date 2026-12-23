@@ -34,6 +34,31 @@ export enum LK {
     Catch,
 }
 
+// Woher ein Borrow kommt (R-5.23, Checker.borrowSource): von this, dann nennt places die Orte (null hat
+// keinen); behind: Auf dem Weg liegt ein shared-Verweis, und das Objekt dahinter hält this nicht fest
+// (V-2); other: von einem Parameter, einer eigenen Variable, einem Zwischenwert oder einer Konstante
+class BorrowSource {
+public:
+    bool behind = false;
+    bool other = false;
+    Place[] places = [];
+
+    constructor() {
+    }
+
+    void add(BorrowSource? o) mut {
+        if (o == null) {
+            other = true;
+            return;
+        }
+        behind = behind || o.behind;
+        other = other || o.other;
+        for (Place pl : o.places) {
+            places.push(pl.dup());
+        }
+    }
+}
+
 class Local {
 public:
     string name;
@@ -58,6 +83,9 @@ public:
     // M39: Hilfsvariable einer Kette (var x; im umgeschriebenen Code), deren Typ die erste
     // Zuweisung festlegt; Nummer des Namensknotens, solange der Typ offen ist, sonst -1
     i64 lateDecl = -1;
+    // R-5.23: Woher der Borrow kommt, den eine ref-, Schleifen- oder case-Variable oder eine lokale
+    // Slice hält; bestimmt nur in Methoden mit einem Ergebnis ref T
+    BorrowSource? source = null;
 
     constructor(string name, i64 ty, LK kind, i64 id, i64 frame) {
         this.name = name;
@@ -2717,6 +2745,125 @@ private:
         }
     }
 
+    // R-5.23, V-13.6: Woher der Borrow e kommt. Von this geht er aus, wenn jeder Ort, von dem er
+    // kommen kann, dort beginnt: ein Pfad an this, eine Variable, die einen solchen Borrow hält, ein
+    // Ergebnis ref T, dessen Empfänger von dort kommt, und eine Auswahl, wenn beide Seiten es tun.
+    // ranges: auch durch einen Bereich (Quelle einer Schleife)
+    void borrowSource(Node e, bool ranges, mut BorrowSource out) mut {
+        if (Checker::isNullLit(e)) {
+            // eine statische Methode hat kein this
+            out.other = out.other || isStatic;
+            return;
+        }
+        AccessPath pa = pathOf(e);
+        if (!ranges && !pa.noRange()) {
+            out.other = true;
+            return;
+        }
+        if (stepsMayShare(e)) {
+            out.behind = true;
+            return;
+        }
+        if (pa.root == PathRoot::This || pa.root == PathRoot::Field) {
+            out.places.push(pa.prefix(pa.placeLength()));
+            return;
+        }
+        if (pa.root == PathRoot::Local) {
+            out.add(locals[localById(pa.local)].source);
+            return;
+        }
+        rootSource(e, ranges, mut out);
+    }
+
+    // Abstieg zu einer Auswahl oder einem Aufruf an der Wurzel von e
+    void rootSource(Node e, bool ranges, mut BorrowSource out) mut {
+        string k = e.kind;
+        if (k == "paren" || k == "member" || k == "index" || k == "slice" || k == "as") {
+            rootSource(e.kids[0], ranges, mut out);
+            return;
+        }
+        if (k == "cond" || k == "coalesce") {
+            i64 n = e.kids.length;
+            borrowSource(e.kids[n - 2], ranges, mut out);
+            borrowSource(e.kids[n - 1], ranges, mut out);
+            return;
+        }
+        AccessPath pa = pathOf(e);
+        i64 bits = refBitsOf(pa);
+        if (bits < 0) {
+            out.other = true;
+            return;
+        }
+        ref Node callee = e.kids[0];
+        if (callee.kind == "member" && callee.kids[0].kind != "base") {
+            i64 rt1 = probeExpr(callee.kids[0]);
+            if (shares(rt1) > 0) {
+                out.behind = true;
+            } else {
+                borrowSource(callee.kids[0], false, mut out);
+            }
+            // Alle Aufrufe einer Kette a.f().g() haben dieselbe Position; die Probe hat den Eintrag
+            // des inneren gesetzt
+            i64 key = posKey(e.line, e.col);
+            dropRefCall(key);
+            refCalls.push(key);
+            refBits.push(bits);
+        } else if (callee.kind == "member" || callee.kind == "name") {
+            // m(…) und base.m(…): der Empfänger ist this
+            out.places.push(new Place(-1));
+        } else {
+            out.other = true;
+        }
+    }
+
+    // Kann unter einem Schritt des Pfads (Feld, Element, Bereich) ein geteiltes Objekt liegen?
+    bool stepsMayShare(Node e) mut {
+        string k = e.kind;
+        if (k == "paren") {
+            return stepsMayShare(e.kids[0]);
+        }
+        if (k != "member" && k != "index" && k != "slice" && k != "as") {
+            return false;
+        }
+        if (stepsMayShare(e.kids[0])) {
+            return true;
+        }
+        i64 t = probeExpr(e.kids[0]);
+        return shares(t) > 0;
+    }
+
+    // R-5.23: Hält in einer Methode mit einem Ergebnis ref T fest, woher der Borrow der Variable id
+    // kommt: von from oder (inside) von einem Teil davon, einem Element, einem Bereich oder den Daten
+    // einer Variante. vt: Typ des gebundenen Werts
+    void noteSource(i64 id, Node from, i64 vt, bool inside) mut {
+        i64 t = top();
+        if ((frames[t].ret?.kind ?? RetKind::Void) != RetKind::Ref) {
+            return;
+        }
+        BorrowSource src = new BorrowSource();
+        i64 at = localById(id);
+        i64 ft = inside ? probeExpr(from) : -1;
+        if (types.isError(vt)) {
+            // schon gemeldet
+        } else if ((shares(vt) > 0 && !types.isShared(locals[at].ty)) || shares(ft) > 0) {
+            src.behind = true;
+        } else {
+            borrowSource(from, inside, mut src);
+        }
+        locals[at].source = src;
+    }
+
+    // Ein Element vom Grundtyp oder string, das die Umschreibung einer Kette oder einer Zerlegung als
+    // const kopiert (const T x = $e; const T x = $e.$1; const var $e = $z[$i];): Es gilt weiter als
+    // Borrow auf das Element (R-13.111, R-5.23)
+    static bool copiedElement(Node d) {
+        return d.kids[1].text.startsWith("$") || Checker::hiddenRoot(d.kids[2]);
+    }
+
+    static bool hiddenRoot(Node e) {
+        return e.kind == "member" ? Checker::hiddenRoot(e.kids[0]) : e.kind == "name" && e.text.startsWith("$");
+    }
+
     static bool hasPlace(Place[] ps, Place pl) {
         for (Place x : ps) {
             if (x.root == pl.root && x.prefixOf(pl) && pl.prefixOf(x)) {
@@ -3543,7 +3690,8 @@ private:
             }
             vt = t;
         }
-        discard declare(s.kids[1], vt, LK::Loop, Mode::Read, mutEl);
+        i64 id = declare(s.kids[1], vt, LK::Loop, Mode::Read, mutEl);
+        noteSource(id, iter, el, true);
         looped(s);
         popScope();
     }
@@ -3586,26 +3734,37 @@ private:
             // R-5.23: Der Borrow geht von this aus.
             i64 vt = expr(v, rty);
             discard requireE(vt, rty, v);
-            // V-2: Ein Pfad endet nicht in einem shared-Feld.
-            bool throughShared = v.kind != "this" && v.kind != "name" && shares(vt) > 0 && !types.isShared(rty);
-            Place? pl = placeOf(v);
-            if (throughShared) {
+            BorrowSource src = new BorrowSource();
+            if (types.isError(vt)) {
+                // schon gemeldet
+            } else if (shares(vt) > 0 && !types.isShared(rty)) {
+                // V-2: Ein Pfad endet nicht an einem shared-Verweis; der Borrow ginge auf eine Hilfsvariable
+                src.behind = true;
+            } else {
+                borrowSource(v, false, mut src);
+            }
+            if (src.behind) {
                 string[] a = ["V-2"];
-                errAlso(v.line, v.col, "R-5.23", a, "Cannot return a borrow of a shared field");
-            } else if (pl != null && pl.root == -1) {
-                if (rmut) {
-                    discard writable(pl, v.line, v.col, "R-5.23");
+                errAlso(v.line, v.col, "R-5.23", a, "A method cannot return a borrow from behind a shared reference");
+            } else if (src.other) {
+                err(v.line, v.col, "R-5.23", "A method can return only borrows derived from this");
+            } else {
+                // return mut verlangt, was ein mut-Argument verlangt (R-8.19)
+                if (rmut && s.text == "mut" && !types.isError(vt)) {
+                    discard writableValue(v, v.line, v.col, "R-5.23", 1);
                 }
                 // Der Borrow gilt über einen umgebenden finally-Block hinaus (R-9.17)
-                if (frames[t].tries.length > 0 && !Checker::hasPlace(frames[t].returned, pl)) {
-                    frames[t].returned.push(pl.dup());
+                if (frames[t].tries.length > 0) {
+                    for (Place pl : src.places) {
+                        if (!Checker::hasPlace(frames[t].returned, pl)) {
+                            frames[t].returned.push(pl.dup());
+                        }
+                    }
                 }
                 // ein veränderlicher Borrow entsteht nur mit return mut
-                if (rmut && s.text != "mut") {
+                if (rmut && s.text != "mut" && !Checker::isNullLit(v)) {
                     err(s.line, s.col, "R-5.23", "A method returning ref mut must end with return mut");
                 }
-            } else {
-                err(v.line, v.col, "R-5.23", "A method can return only borrows derived from this");
             }
             return;
         }
@@ -3947,6 +4106,10 @@ private:
             keepLoans(mark);
         }
         i64 id = declare(d.kids[1], ty, kind, Mode::Read, false);
+        bool sliced = types.isSlice(ty);
+        if (hasInit && vt >= 0 && (sliced || (kind == LK::Const && Checker::copiedElement(d)))) {
+            noteSource(id, d.kids[2], vt, sliced);
+        }
         if (kind == LK::Const && hasInit) {
             (string ck, bool cn, string ct) = Program::constLit(d.kids[2]);
             i64 last = locals.length - 1;
@@ -4033,6 +4196,7 @@ private:
         }
         i64 id = declare(s.kids[1], t, LK::Ref, Mode::Read, mutable);
         assigned(id, it);
+        noteSource(id, init, it, false);
         if (types.isNullable(t)) {
             string[] origin = nullReason(init);
             setOrigin(id, origin);
@@ -4656,6 +4820,11 @@ private:
                 if (types.kind(types.unformed(bt)) != TK::Prim) {
                     lends = true;
                 }
+            }
+            for (i64 i = 0; i < caseNames.length; i++) {
+                i64 bt = caseTys[i];
+                i64 bound = locals[findLocal(caseNames[i])].id;
+                noteSource(bound, subject, bt, true);
             }
             if (lends) {
                 i64 depth = scopeMarks.length;

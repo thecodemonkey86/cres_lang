@@ -286,3 +286,6 @@ crescc:checkFieldsSet:+11:relop:0  # C (nur der Feldname in der Meldung)
 #    shared: u >= 0 und u > 0 fragen dasselbe, ebenso u < 0 und u <= 0 (shares, R-4.52).
 crescc:shares:+2:relop:1  # P
 crescc:shares:+5:relop:1  # P
+# Q: Schutzcode. Einen Eintrag in refCalls (refBitsOf) hat nur ein Methodenaufruf, und dessen Ziel ist
+#    ein Name oder ein Member: Der letzte Zweig von rootSource (R-5.23) ist nicht erreichbar.
+crescc:rootSource:+36:bool-flip:0  # Q

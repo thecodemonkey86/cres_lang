@@ -1,0 +1,155 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.23, V-13.6
+// Aussage: R-5.23/f, R-5.23/h
+// Erwartet: Ausgabe "find b2 -\nfirst a1\nnested y2\npair b2 -\nentry c3 -\ndrawn d4 -\nslice b2\nlabel zwei -\ncount 20 -\nchain b2\nsorted c3"; Exit-Code 0
+// Eine Borrow-Methode gibt eine Variable zurück, die einen Borrow hält, wenn er von this ausgeht: ein
+// Schleifenelement, eine ref-Variable, einen Teil einer Zerlegung, die Daten einer Variante und ein
+// Element einer lokalen Slice, auch vom Grundtyp und aus einer Kette. Für „nicht gefunden“ gibt es
+// bei einem Ergebnis ref T? return null;.
+using cres.collections.Map;
+
+class Item {
+public:
+    string name;
+    i64 n;
+    constructor(string name, i64 n) { this.name = name; this.n = n; }
+    string show() { return name + n.toString(); }
+}
+
+enum Shape { Empty, Round(Item item) }
+
+class Row {
+public:
+    Item[] items = [];
+    constructor(string name) {
+        items.push(new Item(name, 1));
+        items.push(new Item(name, 2));
+    }
+}
+
+class Shelf {
+public:
+    Item[] items = [new Item("a", 1), new Item("b", 2), new Item("c", 3)];
+    Row[] rows = [new Row("x"), new Row("y")];
+    (i64, Item)[] pairs = [(1, new Item("a", 1)), (2, new Item("b", 2))];
+    Map<string, Item> byName = new Map<string, Item>();
+    Shape shape = Shape::Round(new Item("d", 4));
+    string[] labels = ["eins", "zwei"];
+    (i64, i64)[] counts = [(1, 10), (2, 20)];
+
+    constructor() {
+        byName.put("c", new Item("c", 3));
+    }
+
+    ref Item? find(i64 n) {
+        for (Item it : items) {
+            if (it.n == n) {
+                return it;
+            }
+        }
+        return null;
+    }
+
+    ref Item first() {
+        ref Item it = this.items[0];
+        return it;
+    }
+
+    ref Item? nested(string name, i64 n) {
+        for (Row r : rows) {
+            for (Item it : r.items) {
+                if (it.name == name && it.n == n) {
+                    return it;
+                }
+            }
+        }
+        return null;
+    }
+
+    ref Item? pair(i64 key) {
+        for ((i64 k, Item it) : pairs) {
+            if (k == key) {
+                return it;
+            }
+        }
+        return null;
+    }
+
+    ref Item? entry(string key) {
+        for ((string k, Item it) : byName) {
+            if (k == key) {
+                return it;
+            }
+        }
+        return null;
+    }
+
+    ref Item? drawn() {
+        switch (shape) {
+            case Round(it): { return it; }
+            default: { return null; }
+        }
+    }
+
+    ref Item middle(i64 i) {
+        Slice<Item> s = items[1..3];
+        return s[i];
+    }
+
+    ref string? label(i64 len) {
+        for (string s : labels) {
+            if (s.length == len && s.startsWith("z")) {
+                return s;
+            }
+        }
+        return null;
+    }
+
+    ref i64? count(i64 key) {
+        for ((i64 k, i64 c) : counts) {
+            if (k == key) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    ref Item? above(i64 n) {
+        for (Item it : items.seq().filter((Item x) => x.n > n)) {
+            return it;
+        }
+        return null;
+    }
+
+    ref Item? largest() {
+        for (Item it : items.seq().sortedByDescending((Item x) => x.n)) {
+            return it;
+        }
+        return null;
+    }
+
+    void clear() mut {
+        shape = Shape::Empty;
+    }
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    print("find " + (s.find(2)?.show() ?? "?") + " " + (s.find(9)?.show() ?? "-"));
+    print("first " + s.first().show());
+    print("nested " + (s.nested("y", 2)?.show() ?? "?"));
+    print("pair " + (s.pair(2)?.show() ?? "?") + " " + (s.pair(9)?.show() ?? "-"));
+    print("entry " + (s.entry("c")?.show() ?? "?") + " " + (s.entry("x")?.show() ?? "-"));
+    string drawn = "drawn " + (s.drawn()?.show() ?? "?");
+    s.clear();
+    print(drawn + " " + (s.drawn()?.show() ?? "-"));
+    print("slice " + s.middle(0).show());
+    print("label " + (s.label(4) ?? "?") + " " + (s.label(9) ?? "-"));
+    print("count " + (s.count(2)?.toString() ?? "?") + " " + (s.count(9)?.toString() ?? "-"));
+    {
+        ref Item? it = s.above(1);
+        print("chain " + (it?.show() ?? "?"));
+    }
+    print("sorted " + (s.largest()?.show() ?? "?"));
+    return 0;
+}

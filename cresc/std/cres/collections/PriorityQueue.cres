@@ -8,8 +8,6 @@ export class PriorityQueue<T : Comparable<T>> {
 private:
     T[] heap = [];
     bool largest = false;
-    // bleibt null: peek gibt bei leerer Warteschlange einen Borrow darauf zurück
-    T? none = null;
 
 public:
     // das kleinste Element zuerst
@@ -85,7 +83,7 @@ public:
     }
 
     ref T? peek() {
-        if (heap.length == 0) { return this.none; }
+        if (heap.length == 0) { return null; }
         return this.heap[0];
     }
 

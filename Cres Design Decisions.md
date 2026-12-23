@@ -409,7 +409,7 @@ Decided on 21.11.2026; details in "Cres Standard Library".
 - [E] V-13.3: None `exit`; provides the exit code `main`.
 - [E] V-13.4: `print(text)` writes with a break of lines; without a break of lines `Console::write`.
 - [E] V-13.5: `get(k)` provides `ref V?`; `at(k)` requires an existing key, otherwise program error.
-- [E] V-13.6: A Borrow method may also return via `ref` variables, loop elements and other Borrow calls originating from `this` (not yet shown in the FCres model).
+- [E] V-13.6: A Borrow method may also return via `ref` variables, loop elements and other Borrow calls originating from `this` (not yet shown in the FCres model). Extended and implemented on 23.12.2026, §24m.
 - [E] V-13.7: `<`, `<=`, `>`, `>=` for types with `Comparable` call `compareTo`.
 
 ## 24a. Expansion of the standard library and cres.random
@@ -648,6 +648,7 @@ Decided on 23.12.2026 while fixing the findings of the in-depth check of state 2
 - [E] R-10.17, R-5.10: A function value is borrowed like a receiver during its call; in a `shared` object the object is locked for as long. If a running lambda replaces itself, this is a `BorrowError`. Rejected: keeping the running value alive with a reference of its own until it ends, because a method call does not do so either, and the lambda would then go on with values that no longer belong to the program.
 - [E] R-4.24, R-13.7, R-7.11: Comparisons of objects and `copy` are calls; their operands are borrowed and locked like the receiver and the argument of the method they call. This follows from “`a == b` means `a.equals(b)`”; before, only the written-out form locked.
 - [E] R-5.9, R-5.17: An argument and the source of a loop lock their `shared` object only when their value is known, as already held for constructors and function values and as the model says (E-call, Chapter 5, 5.4). Before, a method call locked the objects of all arguments before it evaluated the first one, and a loop that of its source. So that an argument could still read its own place, every check was switched off inside it, for other objects too: `f(h.vs[zero(replace(mut k.p, p))])` replaced an object from which something was borrowed at that moment. With the new order `f(k.next(), k.p)` and `f(mut k.bs[0..k.count()])`, which ended with `BorrowError`, run as well. Rejected: to keep locking early and to remember per argument which lock it holds itself. That is more code in every runtime, rejects programs without reason and locks the wrong object if the index changes the variable at the start of the path.
+- [E] R-5.23, V-13.6: A borrow method returns every borrow that starts from `this`: also a loop element, a `ref` variable, the result of another borrow call, a choice with two such sides, and `null` with a result `ref T?`. Of this only a path from `this` on was implemented: a class could not pass on an entry of its `Map` at all, and “not found” needed a field that is always `null`. At the same time both checkers now reject what R-5.23 with V-2 already forbade, a borrow behind a `shared` reference (`return box.item;`); before, only `return this.box;` was noticed, and the caller could read a freed object. Rejected: allowing borrows on parameters, because the call point would then have to know which argument the result borrows (V-4).
 
 ## 25. Determinations from Chapters 1, 11, 12 and 14
 

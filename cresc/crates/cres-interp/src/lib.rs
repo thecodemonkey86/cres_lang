@@ -2263,7 +2263,7 @@ impl Interp {
         };
         let mut i = 0usize;
         loop {
-            // M40: Position des Elements im Vektor (für das Zurückschreiben bei for (mut …))
+            // Position des Elements im Vektor (für seinen Ort bei for (mut …))
             let pos = match &coll {
                 Value::Slice(_, a, _) => a + i,
                 _ => i,
@@ -2289,9 +2289,10 @@ impl Interp {
                 _ => return Err(self.internal("for über diesen Wert ist noch nicht umgesetzt (Meilenstein M5)")),
             };
             i += 1;
-            // M54: for (mut (T₁, …) x : mut c): x ist der Ort des Tupels im Vektor
-            let item = match (&item, coll.obj()) {
-                (Value::Tuple(_), Some(o)) if mutable => Value::Place(Slot::Field(o.clone(), pos)),
+            // M40, M54: for (mut T x : mut c) mit Grundtyp, string oder Tupel: x ist der Ort des
+            // Elements. Jede Zuweisung wirkt dort (R-8.19), und return mut x liefert ihn (R-5.23)
+            let item = match coll.obj() {
+                Some(o) if mutable && (matches!(item, Value::Tuple(_)) || prim_of_value(&item).is_some()) => Value::Place(Slot::Field(o.clone(), pos)),
                 _ => item,
             };
             // M63: for (X x : v) über shared X: x leiht den Platz der Zelle wie ref X x = v[i];
@@ -2312,20 +2313,7 @@ impl Interp {
                     it.lock_item(&item, name, mutable)?;
                 }
                 it.declare(&name.name, item);
-                let r = it.stmt(body);
-                // M40: Der Endwert einer Schleifenvariable mit Grundtyp oder string geht auf
-                // jedem Weg aus dem Durchlauf an das Element (wie beim mut-Parameter, R-8.19)
-                if mutable {
-                    if let (Some(c), Some(o)) = (it.lookup(&name.name), coll.obj()) {
-                        let v = c.borrow().clone();
-                        if prim_of_value(&v).is_some() {
-                            if let Some(slot) = o.slots.borrow_mut().get_mut(pos) {
-                                *slot = v;
-                            }
-                        }
-                    }
-                }
-                r
+                it.stmt(body)
             });
             match r {
                 Err(Flow::Break) => break,

@@ -1,0 +1,198 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.23, R-13.7, V-13.6
+// Aussage: R-5.23/f, R-5.23/g
+// Erwartet: Ausgabe "map Ka ab KAb Ab\nset Ka bt\nsorted bs KBs bu\ndeque Kb be\nget ab\nat b!\nnone - - - - - -"; Exit-Code 0
+// Auch der Schlüssel oder der Wert eines Eintrags und das Element einer Sammlung der Standardbibliothek
+// sind Borrows auf die Sammlung: Eine Borrow-Methode darf sie aus der Schleife zurückgeben.
+using cres.collections.Deque;
+using cres.collections.Map;
+using cres.collections.Set;
+using cres.collections.SortedMap;
+using cres.collections.SortedSet;
+
+class Key {
+    import Hashable;
+    import Equatable<Key>;
+public:
+    string s;
+    constructor(string s) { this.s = s; }
+    i64 hash() { return s.length; }
+    bool equals(Key other) { return s == other.s; }
+    string show() { return "K" + s; }
+}
+
+class Store {
+public:
+    Map<Key, i64> keyed = new Map<Key, i64>();
+    Map<string, Key> named = new Map<string, Key>();
+    Set<Key> keys = new Set<Key>();
+    Set<string> texts = new Set<string>();
+    SortedMap<string, Key> sorted = new SortedMap<string, Key>();
+    SortedSet<string> order = new SortedSet<string>();
+    Deque<Key> queue = new Deque<Key>();
+    Deque<string> line = new Deque<string>();
+
+    constructor() {
+        for (string k : ["a", "b"]) {
+            keyed.put(new Key(k), 1);
+            named.put(k + "b", new Key(k.toUpper() + "b"));
+            keys.add(new Key(k));
+            texts.add(k + "t");
+            sorted.put(k + "s", new Key(k.toUpper() + "s"));
+            order.add(k + "u");
+            queue.pushBack(new Key(k));
+            line.pushBack(k + "e");
+        }
+    }
+
+    ref Key? key(string p) {
+        for ((Key k, i64 n) : keyed) {
+            if (k.s.startsWith(p)) {
+                return k;
+            }
+        }
+        return null;
+    }
+
+    ref string? name(string p) {
+        for ((string k, Key v) : named) {
+            if (k.startsWith(p)) {
+                return k;
+            }
+        }
+        return null;
+    }
+
+    ref Key? value(string p) {
+        for ((string k, Key v) : named) {
+            if (k.startsWith(p)) {
+                return v;
+            }
+        }
+        return null;
+    }
+
+    ref string? below(string p) {
+        for ((string k, Key v) : named) {
+            if (k.startsWith(p)) {
+                return v.s;
+            }
+        }
+        return null;
+    }
+
+    ref Key? member(string p) {
+        for (Key k : keys) {
+            if (k.s.startsWith(p)) {
+                return k;
+            }
+        }
+        return null;
+    }
+
+    ref string? text(string p) {
+        for (string t : texts) {
+            if (t.startsWith(p)) {
+                return t;
+            }
+        }
+        return null;
+    }
+
+    ref string? sortedName(string p) {
+        for ((string k, Key v) : sorted) {
+            if (k.startsWith(p)) {
+                return k;
+            }
+        }
+        return null;
+    }
+
+    ref Key? sortedValue(string p) {
+        for ((string k, Key v) : sorted) {
+            if (k.startsWith(p)) {
+                return v;
+            }
+        }
+        return null;
+    }
+
+    ref string? ordered(string p) {
+        for (string t : order) {
+            if (t.startsWith(p)) {
+                return t;
+            }
+        }
+        return null;
+    }
+
+    ref Key? queued(string p) {
+        for (Key k : queue) {
+            if (k.s.startsWith(p)) {
+                return k;
+            }
+        }
+        return null;
+    }
+
+    ref string? waiting(string p) {
+        for (string t : line) {
+            if (t.startsWith(p)) {
+                return t;
+            }
+        }
+        return null;
+    }
+
+    ref string? got(string p) {
+        ref Key? k = named.get(p);
+        return k == null ? null : k.s;
+    }
+
+    ref mut string at(string p) mut {
+        ref mut Key k = mut named.at(p);
+        return mut k.s;
+    }
+}
+
+class U {
+public:
+    // belegt den Speicher neu, damit ein Borrow auf einen freigegebenen Wert auffällt
+    static string burn() {
+        Key[] ks = [];
+        for (i64 i = 0; i < 40; i++) {
+            ks.push(new Key("zz" + i.toString()));
+        }
+        return ks[3].s;
+    }
+
+    static string key(Key? k) {
+        string b = U::burn();
+        return " " + (k == null ? "-" : k.show());
+    }
+
+    static string text(string? t) {
+        string b = U::burn();
+        return " " + (t ?? "-");
+    }
+}
+
+i32 main(string[] args) {
+    Store s = new Store();
+    print("map" + U::key(s.key("a")) + U::text(s.name("a")) + U::key(s.value("a")) + U::text(s.below("a")));
+    print("set" + U::key(s.member("a")) + U::text(s.text("b")));
+    print("sorted" + U::text(s.sortedName("b")) + U::key(s.sortedValue("b")) + U::text(s.ordered("b")));
+    print("deque" + U::key(s.queued("b")) + U::text(s.waiting("b")));
+    {
+        ref string? t = s.name("a");
+        string b = U::burn();
+        print("get" + U::text(t));
+    }
+    {
+        ref mut string t = mut s.at("bb");
+        t = "b!";
+    }
+    print("at" + U::text(s.got("bb")));
+    print("none" + U::key(s.key("x")) + U::text(s.name("x")) + U::key(s.member("x")) + U::text(s.sortedName("x")) + U::key(s.queued("x")) + U::text(s.got("x")));
+    return 0;
+}

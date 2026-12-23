@@ -30,6 +30,9 @@ Usage (from the repository root or from cres-compiler/):
   python -X utf8 cres-compiler/combos.py --loans            loans of a value that is not a place (form x
                                                             type x use x change x changed place, Chapter 5,
                                                             4.2): verdict, rule and output everywhere
+  python -X utf8 cres-compiler/combos.py --returns          what a borrow method may return (origin x way
+                                                            x type x ref or ref mut, Chapter 5, 4.4):
+                                                            verdict, rule and output everywhere
   python -X utf8 cres-compiler/combos.py --locks            the same uses with a value inside a shared
                                                             object that another holder or the called code
                                                             itself changes, and what the index of a place
@@ -1602,46 +1605,53 @@ public:
     return "\n".join(P) + "\n" + "\n".join(U) + "\n"
 
 
-def ln_program(cases, with_main=True):
-    lines = ln_prelude().split("\n")
+def ln_program(cases, with_main=True, table=None):
+    prelude, render, name = (table or LN_TABLE)[2:]
+    lines = prelude().split("\n")
     info = {}
     for c in cases:
         lines.append("")
         first = len(lines) + 1
         ops = set()
-        for text, is_op in ln_render(c):
+        for text, is_op in render(c):
             lines.append(text)
             if is_op:
                 ops.add(len(lines))
         info[c["id"]] = {"lines": (first, len(lines)), "op": ops}
     lines += ["", "i32 main(string[] args) {"]
     if with_main:
-        lines += [f"    {ln_name(c)}::run();" for c in cases]
+        lines += [f"    {name(c)}::run();" for c in cases]
     lines += ["    return 0;", "}"]
     return "\n".join(lines) + "\n", info
 
 
-def loans_check(tools, impls, cases, work, jobs):
-    """Static and runtime check of the loan cases; returns the deviations."""
+# table: (name, expected result of a case, prelude, lines of a case, class of a case)
+LN_TABLE = ("loans", ln_expected, ln_prelude, ln_render, ln_name)
+
+
+def loans_check(tools, impls, cases, work, jobs, table=LN_TABLE):
+    """Static and runtime check of the loan cases (or of the cases of another table with the same
+    form); returns the deviations."""
     os.makedirs(work, exist_ok=True)
     deviations = []
-    want = {c["id"]: ln_expected(c) for c in cases}
+    title, expected = table[:2]
+    want = {c["id"]: expected(c) for c in cases}
 
     def static(impl, k, part):
-        text, info = ln_program(part, with_main=False)
-        path = os.path.join(work, f"loans_{k:03d}.cres")
+        text, info = ln_program(part, False, table)
+        path = os.path.join(work, f"{title}_{k:03d}.cres")
         if impl == static_impls[0]:
             with open(path, "w", encoding="utf-8", newline="\n") as f:
                 f.write(text)
         else:
-            path = os.path.join(work, f"loans_{impl}_{k:03d}.cres")
+            path = os.path.join(work, f"{title}_{impl}_{k:03d}.cres")
             with open(path, "w", encoding="utf-8", newline="\n") as f:
                 f.write(text)
         errs, code, out = tools.static(impl, path)
         bad = []
         outside = [e for e in errs if not any(i["lines"][0] <= e[0] <= i["lines"][1] for i in info.values())]
         if (code != 0 and not errs) or outside:
-            return [("loans", impl, f"file {k}: " + (str(outside[0]) if outside else out.strip()[-300:]))]
+            return [(title, impl, f"file {k}: " + (str(outside[0]) if outside else out.strip()[-300:]))]
         for c in part:
             ok, rules, _ = want[c["id"]]
             got = classify(info[c["id"]], errs)
@@ -1654,16 +1664,16 @@ def loans_check(tools, impls, cases, work, jobs):
         return bad
 
     def dynamic(impl, k, part):
-        text, _ = ln_program(part)
-        path = os.path.join(work, f"loans_run_{impl}_{k:03d}.cres")
+        text, _ = ln_program(part, True, table)
+        path = os.path.join(work, f"{title}_run_{impl}_{k:03d}.cres")
         with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
         code, out = tools.runtime(impl, path)
-        got = {ln.split(" ", 1)[0]: ln.strip() for ln in out.splitlines() if ln.startswith("ln/")}
+        got = {ln.split(" ", 1)[0]: ln.strip() for ln in out.splitlines() if ln.startswith(part[0]["id"][:3])}
         bad = []
         if code != 0:
             tail = out.strip().splitlines()
-            bad.append(("loans", impl, f"run {k}: exit code {code}: {tail[-1][:300] if tail else ''}"))
+            bad.append((title, impl, f"run {k}: exit code {code}: {tail[-1][:300] if tail else ''}"))
         for c in part:
             line = want[c["id"]][2]
             if got.get(c["id"]) != line:
@@ -1681,6 +1691,231 @@ def loans_check(tools, impls, cases, work, jobs):
     return deviations, len(accepted)
 
 
+# ---------------------------------------------------------------------------------------------
+# Returned borrows (Chapter 5, "Where a returned borrow comes from", R-5.23): where the borrow
+# begins (RT_ORIGINS) x the way from there to `return` (RT_WAYS) x its type (RT_TYPES) x the result
+# (`ref T` or `ref mut T`). The model asks: does every place the borrow can come from belong to
+# `this`, without a `shared` reference on the way? Is it a borrow at all and not a copy or a value
+# of the method's own? And for `return mut`: is it a writable place? The accepted cases run: the
+# caller reads through the result after memory has been reused, or writes through it and then reads
+# the place itself. `python combos.py --returns`.
+
+# type: statement that writes the number 9 through `x`, None: no `return mut` for this type
+RT_TYPES = {
+    "obj": "x.n = 9;", "vec": "x[0] = 9;", "tuple": "x.0.n = 9;", "pair": "x.0 = 9;", "i64": "x = 9;",
+    "string": 'x = "xxxxxxxxx";', "enum": None, "nobj": None, "ni64": None, "func": None,
+}
+
+# origin: (expression, expression for `ref mut` or None, does it belong to `this`?, number of its
+# first value, the same place seen from the caller, further rules that may be named)
+RT_ORIGINS = {
+    "this":    ("this", "this", True, 1, "c", ()),
+    "own":     ("this.o", "this.o", True, 3, "c.o", ()),
+    "vec":     ("this.os[0]", "this.os[0]", True, 3, "c.os[0]", ()),
+    "view":    ("this.view()", "this.viewMut()", True, 3, "c.o", ()),
+    "choice":  ("(i == 7 ? this.o : this.os[0])", None, True, 3, "", ()),
+    "shared":  ("this.s", "this.s", False, 0, "", ()),
+    "sharedelem": ("this.ss[0]", "this.ss[0]", False, 0, "", ()),
+    "sharedresult": ("this.lend()", "this.lend()", False, 0, "", ("R-5.17",)),
+    "param":   ("p", "p", False, 0, "", ()),
+    "paramview": ("p.view()", "p.viewMut()", False, 0, "", ()),
+    "choiceparam": ("(i == 7 ? this.o : p)", None, False, 0, "", ()),
+    "local":   ("z", "z", False, 0, "", ()),
+    "temp":    ("new RtH_{t}(5)", "new RtH_{t}(5)", False, 0, "", ("R-5.17", "R-5.24")),
+}
+
+# way: (body for `ref T`, body for `ref mut T`, is the result `T?`, what is returned: "borrow",
+# "readonly" (a borrow, but nothing for `return mut`) or "value", place below the origin, the
+# number that is added to the first value). None: this way does not exist for this result.
+# {O} is the origin, {T} the type, {N} the nullable type.
+RT_LOOP = "i64 k = 0; for ({D} : {S}) { if (k == i) { return {R}; } k++; } return null;"
+
+
+def rt_loop(d, s, r="x"):
+    return RT_LOOP.replace("{D}", d).replace("{S}", s).replace("{R}", r)
+
+
+RT_WAYS = {
+    "elem":     ("return {O}.v[i];", "return mut {O}.v[i];", False, "borrow", ".v[1]", 1),
+    "field":    ("return {O}.a;", "return mut {O}.a;", False, "borrow", ".a", 0),
+    "part":     ("return {O}.ps[i].1;", "return mut {O}.ps[i].1;", False, "borrow", ".ps[1].1", 1),
+    "call":     ("return {O}.at(i);", "return mut {O}.atMut(i);", False, "borrow", ".v[1]", 1),
+    "undercall": ("return {O}.all()[i];", "return mut {O}.allMut()[i];", False, "borrow", ".v[1]", 1),
+    "mapat":    (None, "return mut {O}.m.at(i);", False, "borrow", ".m.at(1)", 1),
+    "mapget":   ("return {O}.m.get(i);", "return mut {O}.m.get(i);", True, "readonly", "", 1),
+    "first":    ("return {O}.v.first();", "return mut {O}.v.first();", True, "readonly", "", 0),
+    "refvar":   ("ref {T} x = {O}.v[i]; return x;", "ref mut {T} x = mut {O}.v[i]; return mut x;", False, "borrow", ".v[1]", 1),
+    "refcall":  ("ref {T} x = {O}.at(i); return x;", "ref mut {T} x = mut {O}.atMut(i); return mut x;", False, "borrow", ".v[1]", 1),
+    "refread":  ("ref mut {T} x = mut {O}.v[i]; return x;", "ref {T} x = {O}.v[i]; return mut x;", False, "readonly", "", 1),
+    "loop":     (rt_loop("{T} x", "{O}.v"), rt_loop("mut {T} x", "mut {O}.v", "mut x"), True, "borrow", ".v[1]", 1),
+    "loopcall": (rt_loop("{T} x", "{O}.all()"), rt_loop("mut {T} x", "mut {O}.allMut()", "mut x"), True, "borrow", ".v[1]", 1),
+    "looprange": (rt_loop("{T} x", "{O}.v[0..2]"), rt_loop("mut {T} x", "mut {O}.v[0..2]", "mut x"), True, "borrow", ".v[1]", 1),
+    "loopread": (rt_loop("mut {T} x", "mut {O}.v"), rt_loop("{T} x", "{O}.v", "mut x"), True, "readonly", "", 1),
+    "looppart": (rt_loop("(i64, {T}) x", "{O}.ps", "x.1"), rt_loop("mut (i64, {T}) x", "mut {O}.ps", "mut x.1"), True, "borrow", ".ps[1].1", 1),
+    "parts":    (rt_loop("(i64 j, {T} x)", "{O}.ps"), rt_loop("(i64 j, mut {T} x)", "mut {O}.ps", "mut x"), True, "borrow", ".ps[1].1", 1),
+    "mapparts": (rt_loop("(i64 j, {T} x)", "{O}.m"), rt_loop("(i64 j, {T} x)", "{O}.m", "mut x"), True, "readonly", "", 1),
+    "case":     ("switch ({O}.e) { case V(x): { return x; } default: { return null; } }",
+                 "switch ({O}.e) { case V(x): { return mut x; } default: { return null; } }", True, "readonly", "", 0),
+    "slice":    ("Slice<{T}> x = {O}.v[0..2]; return x[i];", "Slice<{T}> x = {O}.v[0..2]; return mut x[i];", False, "readonly", "", 1),
+    "chain":    (rt_loop("{T} x", "{O}.v.seq().filter(({T} y) => true)"), rt_loop("{T} x", "{O}.v.seq().filter(({T} y) => true)", "mut x"), True, "readonly", "", 1),
+    "sorted":   (rt_loop("{T} x", "{O}.v.seq().sortedBy(({T} y) => 0 - LnU::read_{t}(y))"), None, True, "readonly", "", 0),
+    "mapped":   (rt_loop("{T} x", "{O}.v.seq().map(({T} y) => LnU::make_{t}(LnU::read_{t}(y)))"), None, True, "value", "", 0),
+    "copied":   ("{T} x = {O}.v[i]; return x;", "{T} x = {O}.v[i]; return mut x;", False, "value", "", 0),
+    "constcopied": ("const {T} x = {O}.v[i]; return x;", "const {T} x = {O}.v[i]; return mut x;", False, "value", "", 0),
+    "constofref": ("ref {T} y = {O}.v[i]; const {T} x = y; return x;", "ref mut {T} y = mut {O}.v[i]; const {T} x = y; return mut x;", False, "value", "", 0),
+    "cond":     ("return i == 7 ? this.a : {O}.v[i];", "return mut (i == 7 ? this.a : {O}.v[i]);", False, "readonly", "", 1),
+    "condleft": ("return i == 1 ? {O}.v[i] : this.a;", None, False, "readonly", "", 1),
+    "coalesce": ("return this.q ?? {O}.v[i];", "return mut (this.q ?? {O}.v[i]);", False, "readonly", "", 1),
+}
+
+
+def rt_excluded(c):
+    t, way, mut = c["type"], c["way"], c["mode"] == "mut"
+    body = RT_WAYS[way][1 if mut else 0]
+    if body is None or (mut and (RT_TYPES[t] is None or RT_ORIGINS[c["origin"]][1] is None)):
+        return "diese Form gibt es nicht"
+    if way == "sorted" and "(" in RT_ORIGINS[c["origin"]][0]:
+        return "eine sammelnde Stufe nimmt noch keine Quelle unter einem Ergebnis oder einer Auswahl"
+    if way in ("copied", "constcopied", "constofref") and not LN_TYPES[t][3]:
+        return "ein nicht kopierbarer Wert wird dabei verschoben (R-5.3)"
+    if way == "coalesce" and ln_nullable(t):
+        return "die rechte Seite von ?? ist dann selbst nullbar"
+    if way == "case" and ln_nullable(t):
+        return "der Typ T? einer Variante ist eine eigene Frage"
+    return None
+
+
+def rt_cases():
+    out = []
+    for origin in RT_ORIGINS:
+        for way in RT_WAYS:
+            for t in RT_TYPES:
+                for mode in ("ref", "mut"):
+                    c = {"origin": origin, "way": way, "type": t, "mode": mode}
+                    c["id"] = f"rt/{origin}/{way}/{t}/{mode}"
+                    if not rt_excluded(c):
+                        out.append(c)
+    return out
+
+
+def rt_expected(c):
+    """(accepted?, rules one of which has to be named, output)"""
+    _, _, mine, first, _, more = RT_ORIGINS[c["origin"]]
+    _, _, _, kind, _, add = RT_WAYS[c["way"]]
+    # a collecting stage keeps a primitive value or a string as a copy (R-13.118)
+    if c["way"] == "sorted" and c["type"] in ("i64", "string"):
+        kind = "value"
+    # `ref` binds no place below a choice (R-5.17/e)
+    if c["origin"].startswith("choice") and c["way"] in ("refvar", "refcall", "refread"):
+        return False, ["R-5.17"], ""
+    ok = mine and (kind == "borrow" or (kind == "readonly" and c["mode"] == "ref"))
+    return ok, [] if ok else ["R-5.23", *more], f'{c["id"]} {9 if c["mode"] == "mut" else first + add}'
+
+
+def rt_name(c):
+    return "rt_" + c["id"][3:].replace("/", "_")
+
+
+def rt_render(c):
+    """Lines of the case: list of (text, is the line of the operation)."""
+    t, way, mut = c["type"], c["way"], c["mode"] == "mut"
+    ty = LN_TYPES[t][0]
+    nt = ty if ln_nullable(t) else ty + "?"
+    ro, wr, nullable, _, place, _ = RT_WAYS[way]
+    origin = RT_ORIGINS[c["origin"]][1 if mut else 0]
+    # a body that binds with `mut` needs a method with `mut`, also for the result `ref T`
+    body = (wr if mut else ro)
+    changes = mut or "mut " in body
+    if changes and not mut:
+        origin = RT_ORIGINS[c["origin"]][1] or origin
+    body = body.replace("{O}", origin).replace("{T}", ty).replace("{t}", t)
+    if c["origin"] == "local":
+        body = f"RtH_{t} z = new RtH_{t}(5); " + body
+    m, me = "mut " if mut else "", " mut" if changes else ""
+    p = "mut " if changes else ""
+    res = nt if nullable else ty
+    L = [(f"class {rt_name(c)} : RtB_{t} {{", False), ("public:", False),
+         (f"    ref {m}{res} f(i64 i, {p}RtB_{t} p){me} {{ {body} }}", True),
+         ("    static void run() {", False)]
+    if not rt_expected(c)[0]:
+        return L + [("    }", False), ("}", False)]
+    L += [(f"        {rt_name(c)} c = new {rt_name(c)}();", False), (f"        RtB_{t} p = new RtB_{t}();", False)]
+    if mut:
+        write = f"if (x != null) {{ LnU::set_{t}(mut x); }}" if nullable else f"LnU::set_{t}(mut x);"
+        L += [("        {", False), (f"            ref mut {res} x = mut c.f(1, mut p);", False), ("            LnU::churn();", False),
+              (f"            {write}", False), ("        }", False),
+              (f'        print("{c["id"]} " + LnU::read_{t}({RT_ORIGINS[c["origin"]][4]}{place}).toString());', False)]
+    else:
+        L += [(f"        ref {res} x = c.f(1, {p}p);", False), ("        LnU::churn();", False),
+              (f'        print("{c["id"]} " + LnU::read_{t}(x).toString());', False)]
+    return L + [("    }", False), ("}", False)]
+
+
+def rt_prelude():
+    U = ["    // memory that was freed too early gets other values",
+         "    static void churn() {", "        LnB[] b = [];", "        string[] s = [];",
+         "        for (i64 i = 0; i < 20; i++) {", "            b.push(new LnB(700 + i));",
+         '            s.push("waste" + i.toString());', "        }", "    }"]
+    P = []
+    for t, write in RT_TYPES.items():
+        ty, _, num, _ = LN_TYPES[t]
+        nt = ty if ln_nullable(t) else ty + "?"
+        U.append(f"    static i64 read_{t}({nt} x) {{ return {num if ln_nullable(t) else f'x == null ? -1 : {num}'}; }}")
+        if write:
+            U.append(f"    static void set_{t}(mut {ty} x) {{ {write} }}")
+        P.append(f"""enum RtE_{t} {{
+    V({ty} x),
+    N
+}}
+
+class RtH_{t} {{
+public:
+    {ty} a;
+    {nt} q = null;
+    {ty}[] v = [];
+    (i64, {ty})[] ps = [];
+    Map<i64, {ty}> m = new Map<i64, {ty}>();
+    RtE_{t} e;
+
+    constructor(i64 n) {{
+        a = LnU::make_{t}(n);
+        e = RtE_{t}::V(LnU::make_{t}(n));
+        for (i64 k = 0; k < 2; k++) {{
+            v.push(LnU::make_{t}(n + k));
+            ps.push((k, LnU::make_{t}(n + k)));
+            m.put(k, LnU::make_{t}(n + k));
+        }}
+    }}
+
+    ref {ty} at(i64 i) {{ return v[i]; }}
+    ref mut {ty} atMut(i64 i) mut {{ return mut v[i]; }}
+    ref {ty}[] all() {{ return v; }}
+    ref mut {ty}[] allMut() mut {{ return mut v; }}
+}}
+
+class RtB_{t} : RtH_{t} {{
+public:
+    RtH_{t} o = new RtH_{t}(3);
+    RtH_{t}[] os = [new RtH_{t}(3)];
+    shared RtH_{t} s = new RtH_{t}(5);
+    shared RtH_{t}[] ss = [new RtH_{t}(5)];
+
+    constructor() : base(1) {{ }}
+
+    ref RtH_{t} view() {{ return o; }}
+    ref mut RtH_{t} viewMut() mut {{ return mut o; }}
+    shared RtH_{t} lend() {{ return s; }}
+}}
+""")
+    base = "using cres.collections.Map;\n\n" + ln_prelude().rstrip("\n")
+    assert base.endswith("\n}")
+    return base[:-1] + "\n".join(U) + "\n}\n\n" + "\n".join(P)
+
+
+RT_TABLE = ("returns", rt_expected, rt_prelude, rt_render, rt_name)
+
+
+# ---------------------------------------------------------------------------------------------
 # The same uses with a value inside a shared object (Chapter 5, "Locks for paths through `shared`
 # references", R-5.17/g, /l and /m): the checkers accept every case, because the change goes through
 # another holder `o`. If `o` holds the same object and the use lends a value of this type, the
@@ -2201,6 +2436,7 @@ def main():
     ap.add_argument("--shared", action="store_true", help="M63: the shared-value cases (kind x position x form) in every runtime")
     ap.add_argument("--noop-shared", action="store_true", help="copyable types declared as `shared T` (R-4.52: nothing changes)")
     ap.add_argument("--loans", action="store_true", help="loans of values that are not a place (Chapter 5, 4.2), static and runtime")
+    ap.add_argument("--returns", action="store_true", help="where a returned borrow may come from (Chapter 5, R-5.23), static and runtime")
     ap.add_argument("--locks", action="store_true", help="the uses of --loans with a value inside a shared object (Chapter 5, locks), runtime")
     ap.add_argument("--only")
     ap.add_argument("--cresc")
@@ -2243,28 +2479,32 @@ def main():
             shutil.rmtree(work, ignore_errors=True)
         return 1 if deviations else 0
 
-    if a.loans:
-        cases = ln_cases()
+    if a.loans or a.returns:
+        table = RT_TABLE if a.returns else LN_TABLE
+        title, expected = table[:2]
+        cases = rt_cases() if a.returns else ln_cases()
         if a.only:
             rx = re.compile(a.only)
             cases = [c for c in cases if rx.search(c["id"])]
         if a.stats:
-            n = sum(1 for c in cases if ln_expected(c)[0])
-            print(f"{len(cases)} loan cases: {len(LN_FORMS)} forms, {len(LN_TYPES)} types, {len(LN_USES)} uses; model: ok {n}, error {len(cases) - n}")
+            n = sum(1 for c in cases if expected(c)[0])
+            what = (f"{len(RT_ORIGINS)} origins, {len(RT_WAYS)} ways, {len(RT_TYPES)} types" if a.returns else
+                    f"{len(LN_FORMS)} forms, {len(LN_TYPES)} types, {len(LN_USES)} uses")
+            print(f"{len(cases)} cases of --{title}: {what}; model: ok {n}, error {len(cases) - n}")
             return 0
         if a.show:
             c = next((c for c in cases if c["id"] == a.show), None)
             if not c:
                 tool_error("no such case")
-            print("\n".join(ln + ("   // <- operation" if op else "") for ln, op in ln_render(c)))
-            ok, rules, line = ln_expected(c)
+            print("\n".join(ln + ("   // <- operation" if op else "") for ln, op in table[3](c)))
+            ok, rules, line = expected(c)
             print("model:", f"accepted, prints {line!r}" if ok else f"rejected with {' or '.join(rules)}")
             return 0
         tools = Tools(a)
         impls = a.impls.split(",")
         work = a.keep or tempfile.mkdtemp(prefix="combos_")
-        deviations, accepted = loans_check(tools, impls, cases, work, a.jobs)
-        print(f"loans: {len(cases)} cases, {accepted} accepted by the model, in {', '.join(impls)}, {len(deviations)} deviations")
+        deviations, accepted = loans_check(tools, impls, cases, work, a.jobs, table)
+        print(f"{title}: {len(cases)} cases, {accepted} accepted by the model, in {', '.join(impls)}, {len(deviations)} deviations")
         lines = [f"{cid} [{impl}] {msg}" for cid, impl, msg in deviations]
         if a.report:
             with open(a.report, "w", encoding="utf-8", newline="\n") as f:

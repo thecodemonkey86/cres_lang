@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.23
+// Aussage: R-5.23/h
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine der beiden Seiten geht vom Parameter aus).
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Shelf {
+public:
+    Item[] items = [new Item(1), new Item(2)];
+    ref Item at(i64 i) { return items[i]; }
+    ref Item either(bool b) { return b ? items[0] : items[1]; }
+    ref Item orOther(bool b, Item other) { return b ? items[0] : other; } // FEHLER
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    print(s.at(0).n.toString());
+    return 0;
+}

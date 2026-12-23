@@ -205,11 +205,18 @@ R-5.17/e stands in the Design Decisions §17 ("named local borrows"); R-5.17/g, 
 
 | Statement | Content | Obligations |
 |---|---|---|
-| R-5.23/a | A borrow method returns a place `q` whose root is `this`. | accepted, rejected |
+| R-5.23/a | A borrow method returns a borrow that starts from `this`, such as a place `q` with the root `this`. | accepted, rejected |
 | R-5.23/b | The class of `q` is a subtype of the class of the result. | rejected |
 | R-5.23/c | A mutable borrow as the result (`ref mut T`) requires a `mut` method. | rejected |
 | R-5.23/d | `return mut q;` stands only in a method with the result `ref mut T`; otherwise it is an error (M54). | rejected |
 | R-5.23/e | A borrow of a parameter is not returned. | rejected |
+| R-5.23/f | A variable that holds such a borrow may be returned, and so may a place below it: `ref` variable, loop variable, part of a decomposition, data of a variant in a `case`, element of a local slice, element of a chain before the first `map` (V-13.6). | runtime, rejected |
+| R-5.23/g | Likewise a result `ref T` whose receiver starts from `this`, and a place below it (V-13.6). | runtime, rejected |
+| R-5.23/h | A choice `b ? x : y` or `x ?? y` starts from `this` if both sides do; `null` is allowed with a result `ref T?`, except in a static method. | runtime, rejected |
+| R-5.23/i | Behind a `shared` reference no borrow starts from `this` any more, not even the reference itself (V-2). | rejected |
+| R-5.23/j | `return mut e;` requires of `e` what a `mut` argument requires: no choice, no `null`, no read-only binding. A mutable variable of a primitive type or `string` returns its place, not a copy. | runtime, rejected |
+
+R-5.23/a and /f to /j stand in Chapter 5, Section 4.4 ("Where a returned borrow comes from", §24m, 23.12.2026).
 
 ### R-5.24 Borrow call and write permission of a result
 

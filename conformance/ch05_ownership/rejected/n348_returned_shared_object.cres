@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.23, V-2
+// Aussage: R-5.23/i
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch das Objekt selbst, auf das ein shared-Feld verweist, hält this nicht fest).
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Box {
+public:
+    Item item = new Item(1);
+    Item[] items = [new Item(1)];
+    ref Item get() { return item; }
+}
+
+class Shelf {
+public:
+    Item[] items = [new Item(1), new Item(2)];
+    Box own1 = new Box();
+    shared Box box = new Box();
+    shared Box[] boxes = [new Box()];
+    ref Item at(i64 i) { return items[i]; }
+    ref Box mine() { return own1; }
+    ref Box theirs() { return box; } // FEHLER
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    print(s.at(0).n.toString());
+    return 0;
+}

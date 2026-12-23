@@ -276,7 +276,9 @@ CHARS = ["a", "b", "z", "A", "0", "ß", " "]
 
 PRELUDE = {
     # M58 (--profile alias): ein Objekt mit Strings, kompakten Vektoren, rohen Feldern, Tupeln und
-    # Maps, das über zwei shared-Verweise erreichbar ist; Au ändert es über den zweiten Weg
+    # Maps, das über zwei shared-Verweise erreichbar ist; Au ändert es über den zweiten Weg. at, pp,
+    # word und entry geben ihren Borrow über eine Variable, eine Schleife oder eine Auswahl zurück
+    # (V-13.6)
     "Al": """class Al {
 public:
     string[] ss = ["a" + "b", "c"];
@@ -312,15 +314,33 @@ public:
         n++;
         return n;
     }
-    ref mut i64 at() mut { return mut n; }
+    ref mut i64 at() mut {
+        ref mut i64 r = mut n;
+        return mut r;
+    }
     ref mut f64 af() mut { return mut w; }
-    ref mut (i64, i64) pp() mut { return mut p; }
+    ref mut (i64, i64) pp() mut {
+        ref mut (i64, i64) r = mut p;
+        return mut r;
+    }
+    ref string? word(i64 k) {
+        for (string x : ss) {
+            if (x.length > k) { return x; }
+        }
+        return k > 1 ? null : o;
+    }
+    ref string? entry(i64 k) {
+        for ((i64 i, string x) : m) {
+            if (i > k) { return x; }
+        }
+        return m.get(k) ?? word(k);
+    }
     string show() {
         return ss.seq().join("/") + " " + s + " " + (o ?? "-") + " " + ns.seq().map((i64 x) => x.toString()).join(",")
             + " " + ds.seq().map((f64 x) => x.toString()).join(",") + " " + js.seq().map((i32 x) => x.toString()).join(",")
             + " " + tv[0].0.toString() + "," + tv[0].1.toString() + "," + tv[1].0.toString() + "," + tv[1].1.toString()
             + " " + t.0.toString() + t.1 + " " + p.0.toString() + "," + p.1.toString() + " " + (m.get(1) ?? "-") + " " + (mi.get(1) ?? 0).toString()
-            + " " + n.toString() + " " + w.toString();
+            + " " + n.toString() + " " + w.toString() + " " + (word(1) ?? "-") + " " + (entry(1) ?? "-") + " " + (entry(0) ?? "-");
     }
 }""",
     # M60: Zwischenwerte aus Aufrufen (Katalog cgen-lock-weak-temp-leak, cgen-funcvalue-temp-leak)

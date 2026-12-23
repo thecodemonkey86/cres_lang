@@ -94,7 +94,7 @@ Eigene Exceptions erben direkt oder indirekt von `Exception` und können weitere
 
 ## 7. Zusammenspiel mit anderen Kapiteln
 
-**R-9.17 (Moves und Zuweisungen im try).** Für die Prüfung von `catch`- und `finally`-Blöcken und der Anweisungen danach gilt eine Variable als verschoben, wenn sie an irgendeiner Stelle des `try`-Blocks verschoben werden kann, und als zugewiesen nur, wenn sie es schon vor dem `try` war. Zur Laufzeit entscheiden Drop-Flags (Kapitel 5, V-5). Für Verengung gilt R-6.12. Gibt ein `return` im `try`-Block oder in einem `catch`-Block einen Borrow zurück (Kapitel 5, R-5.23), bleibt sein Ort im `finally`-Block lesend geliehen, weil der Borrow über ihn hinaus gilt: `try { return it; } finally { it = new I(); }` ist ein Fehler (präzisiert am 23.12.2026).
+**R-9.17 (Moves und Zuweisungen im try).** Für die Prüfung von `catch`- und `finally`-Blöcken und der Anweisungen danach gilt eine Variable als verschoben, wenn sie an irgendeiner Stelle des `try`-Blocks verschoben werden kann, und als zugewiesen nur, wenn sie es schon vor dem `try` war. Zur Laufzeit entscheiden Drop-Flags (Kapitel 5, V-5). Für Verengung gilt R-6.12. Gibt ein `return` im `try`-Block oder in einem `catch`-Block einen Borrow zurück (Kapitel 5, R-5.23), bleiben die Orte, von denen er ausgeht, im `finally`-Block lesend geliehen, weil der Borrow über ihn hinaus gilt: `try { return it; } finally { it = new I(); }` ist ein Fehler. Bei einem Schleifenelement ist das die Quelle der Schleife, bei einem Ergebnis der Empfänger des Aufrufs, bei einer Auswahl sind es beide Seiten (präzisiert am 23.12.2026).
 
 **R-9.18 (Kein try-with-resources).** Es gibt kein `using` und kein try-with-resources. Ressourcen wie Dateien gibt ihr Destruktor frei; er läuft auch beim Unwinding.
 

@@ -94,7 +94,7 @@ Own exceptions inherit directly or indirectly from `Exception` and may have furt
 
 ## 7. Interaction with other chapters
 
-**R-9.17 (Moves and assignments in try).** For the purpose of checking `catch` and `finally` blocks and the statements thereafter, a variable shall be considered to have been moved if it can be moved anywhere in the `try` block and shall be attributed only if it was before `try`. At runtime, drop flags decide (chapter 5, V-5). For narrowing: R-6.12. If a `return` in the `try` block or in a `catch` block returns a borrow (Chapter 5, R-5.23), its place stays borrowed for reading in the `finally` block, because the borrow lasts beyond it: `try { return it; } finally { it = new I(); }` is an error (made precise on 23.12.2026).
+**R-9.17 (Moves and assignments in try).** For the purpose of checking `catch` and `finally` blocks and the statements thereafter, a variable shall be considered to have been moved if it can be moved anywhere in the `try` block and shall be attributed only if it was before `try`. At runtime, drop flags decide (chapter 5, V-5). For narrowing: R-6.12. If a `return` in the `try` block or in a `catch` block returns a borrow (Chapter 5, R-5.23), the places it starts from stay borrowed for reading in the `finally` block, because the borrow lasts beyond it: `try { return it; } finally { it = new I(); }` is an error. For a loop element this is the source of the loop, for a result the receiver of the call, for a choice both sides (made precise on 23.12.2026).
 
 **R-9.18 (No try-with resources).** There is no `using` and no try-with-resources. Resources like files free up their destructor; it also runs during unwinding.
 

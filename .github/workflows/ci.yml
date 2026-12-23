@@ -413,6 +413,14 @@ jobs:
           CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
           CRES_CHECK_ACCESS: '1'
         run: python3 -X utf8 cres-compiler/combos.py --loans --jobs 4
+      - name: Returned borrows (Chapter 5, 4.4; cresc, crescc, cresi and natively in both modes)
+        # where the borrow begins x how it gets to return x its type x ref or ref mut: verdict, rule and
+        # output against a model of three questions (4911 cases)
+        if: matrix.part == 'combos'
+        env:
+          CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
+          CRES_CHECK_ACCESS: '1'
+        run: python3 -X utf8 cres-compiler/combos.py --returns --jobs 4
       - name: Locks of values in shared objects (Chapter 5; cresc, cresi and natively in both modes)
         # the same uses with a value inside a shared object that a second holder changes meanwhile:
         # BorrowError or the value from before the change; and what the index of a place may do itself

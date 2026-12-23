@@ -205,11 +205,18 @@ R-5.17/e steht in den Entwurfsentscheidungen §17 („Benannte lokale Borrows“
 
 | Aussage | Inhalt | Pflichten |
 |---|---|---|
-| R-5.23/a | Eine Borrow-Methode gibt einen Ort `q` zurück, dessen Wurzel `this` ist. | angenommen, abgelehnt |
+| R-5.23/a | Eine Borrow-Methode gibt einen Borrow zurück, der von `this` ausgeht, etwa einen Ort `q` mit der Wurzel `this`. | angenommen, abgelehnt |
 | R-5.23/b | Die Klasse von `q` ist ein Untertyp der Klasse des Ergebnisses. | abgelehnt |
 | R-5.23/c | Ein veränderbarer Borrow als Ergebnis (`ref mut T`) verlangt eine `mut`-Methode. | abgelehnt |
 | R-5.23/d | `return mut q;` steht nur in einer Methode mit dem Ergebnis `ref mut T`; sonst ist es ein Fehler (M54). | abgelehnt |
 | R-5.23/e | Ein Borrow auf einen Parameter wird nicht zurückgegeben. | abgelehnt |
+| R-5.23/f | Eine Variable, die einen solchen Borrow hält, darf zurückgegeben werden, ebenso ein Ort unter ihr: `ref`-Variable, Schleifenvariable, Teil einer Zerlegung, Daten einer Variante im `case`, Element einer lokalen Slice, Element einer Kette vor dem ersten `map` (V-13.6). | Laufzeit, abgelehnt |
+| R-5.23/g | Ebenso ein Ergebnis `ref T`, dessen Empfänger von `this` ausgeht, und ein Ort darunter (V-13.6). | Laufzeit, abgelehnt |
+| R-5.23/h | Eine Auswahl `b ? x : y` oder `x ?? y` geht von `this` aus, wenn beide Seiten es tun; `null` ist bei einem Ergebnis `ref T?` erlaubt, außer in einer statischen Methode. | Laufzeit, abgelehnt |
+| R-5.23/i | Hinter einem `shared`-Verweis geht kein Borrow mehr von `this` aus, auch der Verweis selbst nicht (V-2). | abgelehnt |
+| R-5.23/j | `return mut e;` verlangt für `e`, was ein `mut`-Argument verlangt: keine Auswahl, kein `null`, keine lesende Bindung. Eine veränderbare Variable mit Grundtyp oder `string` gibt ihren Ort zurück, keine Kopie. | Laufzeit, abgelehnt |
+
+R-5.23/a und /f bis /j stehen in Kapitel 5, Abschnitt 4.4 („Woher ein zurückgegebener Borrow kommt“, §24m, 23.12.2026).
 
 ### R-5.24 Borrow-Aufruf und Schreibrecht eines Ergebnisses
 

@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.23, V-2
+// Aussage: R-5.23/i
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Daten der Variante gehören dem geteilten Wert).
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+enum Shape { Empty, Round(Item item) }
+
+class Shelf {
+public:
+    Shape mine1 = Shape::Round(new Item(1));
+    shared Shape shape = Shape::Round(new Item(2));
+    ref Item? mine() {
+        switch (mine1) {
+            case Round(it): { return it; }
+            default: { return null; }
+        }
+    }
+    ref Item? theirs() {
+        switch (shape) {
+            case Round(it): { return it; } // FEHLER
+            default: { return null; }
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    print((s.mine()?.n ?? 0).toString());
+    return 0;
+}

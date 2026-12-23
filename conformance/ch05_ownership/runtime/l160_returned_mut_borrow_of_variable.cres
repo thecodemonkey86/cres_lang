@@ -1,0 +1,176 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.23, R-8.19, V-13.6
+// Aussage: R-5.23/f, R-5.23/j
+// Erwartet: Ausgabe "item b9\nint 1\ntext zwei! zwei!\nbound 21\nboundtext eins?\npair 2 99\npart 10 0\ntuple 5 a8\ncall 32\nindex 1 60 50 1\nown 1 40 3"; Exit-Code 0
+// return mut x; gibt den Ort zurück, den eine veränderbare Schleifen- oder ref-Variable hält: Wer über
+// das Ergebnis schreibt, schreibt in das Element, auch bei Grundtyp, string und Tupel und in einer
+// eigenen Klasse mit MutIterable. Der Index gilt, wie er beim Binden war, und wird einmal ausgewertet.
+using cres.core.MutIterable;
+
+class Item {
+public:
+    string name;
+    i64 n;
+    constructor(string name, i64 n) { this.name = name; this.n = n; }
+    string show() { return name + n.toString(); }
+}
+
+class Ring {
+public:
+    import MutIterable<i64, i64>;
+    i64[] v = [1, 2, 3];
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= v.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { return v[c]; }
+    ref mut i64 atMut(i64 c) mut { return mut v[c]; }
+}
+
+class Shelf {
+public:
+    Item[] items = [new Item("a", 1), new Item("b", 2)];
+    i64[] ns = [1, 2, 3];
+    string[] ss = ["eins", "zwei"];
+    (i64, i64)[] pairs = [(1, 10), (2, 20)];
+    (i64, Item)[] rows = [(5, new Item("a", 1))];
+    Ring ring = new Ring();
+    i64 calls = 0;
+
+    ref mut Item? item(i64 n) mut {
+        for (mut Item it : mut items) {
+            if (it.n == n) {
+                return mut it;
+            }
+        }
+        return null;
+    }
+
+    ref mut i64? int(i64 n) mut {
+        for (mut i64 x : mut ns) {
+            if (x == n) {
+                return mut x;
+            }
+        }
+        return null;
+    }
+
+    ref mut string? text(i64 len) mut {
+        for (mut string s : mut ss) {
+            if (s.length == len && s.startsWith("z")) {
+                s += "!";
+                return mut s;
+            }
+        }
+        return null;
+    }
+
+    ref mut i64 bound(i64 i) mut {
+        ref mut i64 x = mut ns[i];
+        x += 10;
+        return mut x;
+    }
+
+    ref mut string boundText(i64 i) mut {
+        ref mut string x = mut ss[i];
+        return mut x;
+    }
+
+    ref mut (i64, i64)? pair(i64 k) mut {
+        for (mut (i64, i64) p : mut pairs) {
+            if (p.0 == k) {
+                return mut p;
+            }
+        }
+        return null;
+    }
+
+    ref mut i64? part(i64 key) mut {
+        for ((i64 k, mut i64 x) : mut pairs) {
+            if (k == key) {
+                return mut x;
+            }
+        }
+        return null;
+    }
+
+    ref mut Item row(i64 i) mut {
+        ref mut (i64, Item) r = mut rows[i];
+        return mut r.1;
+    }
+
+    ref mut i64 call(i64 i) mut {
+        return mut bound(i);
+    }
+
+    ref mut i64 kept(i64 i) mut {
+        i64 k = i;
+        ref mut i64 x = mut ns[k];
+        k = 0;
+        return mut x;
+    }
+
+    i64 step() mut {
+        calls++;
+        return calls;
+    }
+
+    ref mut i64 once() mut {
+        ref mut i64 x = mut ns[step()];
+        return mut x;
+    }
+
+    ref mut i64 first(i64 n) mut {
+        for (mut i64 x : mut ring) {
+            if (x >= n) {
+                return mut x;
+            }
+        }
+        return mut ns[0];
+    }
+}
+
+class U {
+public:
+    static void set(mut i64 x, i64 v) { x = v; }
+    static void add(mut string x, string v) { x += v; }
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    {
+        ref mut Item? x = mut s.item(2);
+        if (x != null) { x.n = 9; }
+    }
+    print("item " + s.items[1].show());
+    {
+        ref mut i64? x = mut s.int(1);
+        print("int " + (x ?? 0).toString());
+    }
+    string text = "text " + (s.text(4) ?? "?");
+    print(text + " " + s.ss[1]);
+    U::set(mut s.bound(1), 21);
+    print("bound " + s.ns[1].toString());
+    U::add(mut s.boundText(0), "?");
+    print("boundtext " + s.ss[0]);
+    {
+        ref mut (i64, i64)? p = mut s.pair(2);
+        if (p != null) { p.1 = 99; }
+    }
+    print("pair " + s.pairs[1].0.toString() + " " + s.pairs[1].1.toString());
+    string part = "part " + (s.part(1) ?? 0).toString();
+    print(part + " " + (s.part(9) ?? 0).toString());
+    s.row(0).n = 8;
+    print("tuple " + s.rows[0].0.toString() + " " + s.rows[0].1.show());
+    {
+        ref mut i64 x = mut s.call(2);
+        x = 31;
+        x++;
+    }
+    print("call " + s.ns[2].toString());
+    U::set(mut s.kept(2), 50);
+    U::set(mut s.once(), 60);
+    print("index " + s.ns[0].toString() + " " + s.ns[1].toString() + " " + s.ns[2].toString() + " " + s.calls.toString());
+    U::set(mut s.first(2), 40);
+    print("own " + s.ring.v[0].toString() + " " + s.ring.v[1].toString() + " " + s.ring.v[2].toString());
+    return 0;
+}

@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.23, R-8.19
+// Aussage: R-5.23/j
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (null ist kein Ort; ohne mut ist es das Ergebnis „nicht gefunden“).
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Shelf {
+public:
+    Item[] items = [new Item(1), new Item(2)];
+    ref Item at(i64 i) { return items[i]; }
+    ref mut Item? none() mut { return null; }
+    ref mut Item? wrong() mut { return mut null; } // FEHLER
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    print(s.at(0).n.toString());
+    return 0;
+}

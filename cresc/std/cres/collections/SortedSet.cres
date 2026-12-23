@@ -10,8 +10,6 @@ export class SortedSet<T : Comparable<T>> {
 private:
     T[][] blocks = [];
     i64 count = 0;
-    // bleibt null: Borrow-Methoden geben bei fehlendem Element einen Borrow darauf zurück
-    T? none = null;
 
     // erster Block, dessen letztes Element nicht kleiner als x ist; blocks.length, wenn keiner
     nodiscard i64 blockOf(T x) {
@@ -129,35 +127,35 @@ public:
 
     ref T? first() {
         i64 c = blocks.length == 0 ? -1 : 0;
-        if (c < 0 || done(c)) { return this.none; }
+        if (c < 0 || done(c)) { return null; }
         return this.blocks[c >> 32][c & 4294967295];
     }
     ref T? last() {
         i64 c = prev(blocks.length << 32);
-        if (c < 0 || done(c)) { return this.none; }
+        if (c < 0 || done(c)) { return null; }
         return this.blocks[c >> 32][c & 4294967295];
     }
     // größter Schlüssel ≤ x, kleinster ≥ x, größter < x, kleinster > x
     ref T? floor(T x) {
         i64 c = lowerCursor(x);
         if (done(c) || !(blocks[c >> 32][c & 4294967295].compareTo(x) == 0)) { c = prev(c); }
-        if (c < 0 || done(c)) { return this.none; }
+        if (c < 0 || done(c)) { return null; }
         return this.blocks[c >> 32][c & 4294967295];
     }
     ref T? ceiling(T x) {
         i64 c = lowerCursor(x);
-        if (c < 0 || done(c)) { return this.none; }
+        if (c < 0 || done(c)) { return null; }
         return this.blocks[c >> 32][c & 4294967295];
     }
     ref T? lower(T x) {
         i64 c = prev(lowerCursor(x));
-        if (c < 0 || done(c)) { return this.none; }
+        if (c < 0 || done(c)) { return null; }
         return this.blocks[c >> 32][c & 4294967295];
     }
     ref T? higher(T x) {
         i64 c = lowerCursor(x);
         if (!done(c) && blocks[c >> 32][c & 4294967295].compareTo(x) == 0) { c = next(c); }
-        if (c < 0 || done(c)) { return this.none; }
+        if (c < 0 || done(c)) { return null; }
         return this.blocks[c >> 32][c & 4294967295];
     }
 

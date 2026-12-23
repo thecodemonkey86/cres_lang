@@ -1,0 +1,100 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.23, V-13.6
+// Aussage: R-5.23/g, R-5.23/h
+// Erwartet: Ausgabe "at b2\nbound c3\nbelow b2!\nbase a1\nget a1 -\nlast c3\ndeep y1\nopt x1 -\npick a1 b2\nspare d4 a1\nboth c3 b2 a1\neither y1 z1\nunder c3 b2 y1 a1 -"; Exit-Code 0
+// Eine Borrow-Methode gibt das Ergebnis einer anderen zurück, deren Empfänger von this ausgeht, auch
+// einen Ort darunter, und eine Auswahl b ? x : y oder x ?? y, wenn beide Seiten von this ausgehen.
+// Auch der Empfänger darf eine solche Auswahl sein, ebenso der Wert vor einem Index oder vor as.
+using cres.collections.Map;
+
+class Item {
+public:
+    string name;
+    i64 n;
+    string note = "!";
+    constructor(string name, i64 n) { this.name = name; this.n = n; note = name + n.toString() + "!"; }
+    string show() { return name + n.toString(); }
+}
+
+class Gold : Item {
+public:
+    constructor(string name, i64 n) : base(name, n) {}
+}
+
+class Row {
+public:
+    Item[] items = [];
+    constructor(string name) { items.push(new Item(name, 1)); }
+    ref Item at(i64 i) { return items[i]; }
+}
+
+class Store {
+public:
+    Item[] items = [new Gold("a", 1), new Item("b", 2), new Item("c", 3)];
+    virtual ref Item at(i64 i) { return items[i]; }
+}
+
+class Shelf : Store {
+public:
+    Map<string, Item> byName = new Map<string, Item>();
+    Row row = new Row("y");
+    Row other = new Row("z");
+    Row? more = new Row("x");
+    Item? spare = new Item("d", 4);
+
+    constructor() {
+        byName.put("a", new Item("a", 1));
+    }
+
+    override ref Item at(i64 i) { return items[items.length - 1 - i]; }
+    ref Row own1() { return row; }
+
+    ref Item second() { return at(1); }
+    ref Item third() {
+        ref Item it = this.at(0);
+        return it;
+    }
+    ref string note(i64 i) { return this.at(i).note; }
+    ref Item front() { return base.at(0); }
+    ref Item? get(string k) { return byName.get(k); }
+    ref Item? last() { return items.last(); }
+    ref Item deep() { return this.own1().at(0); }
+    ref Item? opt() { return more?.at(0); }
+    ref Item pick(bool b) { return b ? items[0] : at(1); }
+    ref Item spareOr() { return spare ?? items[0]; }
+    ref Item both(string k, bool b) { return byName.get(k) ?? (b ? this.second() : items[2]); }
+
+    ref Item either(bool b) { return (b ? row : this.other).at(0); }
+
+    ref Item[] all() { return items; }
+    ref Item nth(i64 i) { return all()[i]; }
+    ref Item side(bool b, i64 i) { return (b ? this.items : row.items)[i]; }
+    ref Gold? gold(i64 i) { return this.at(i) as Gold; }
+
+    void clear() mut {
+        spare = null;
+        more = null;
+    }
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    print("at " + s.second().show());
+    print("bound " + s.third().show());
+    print("below " + s.note(1));
+    print("base " + s.front().show());
+    print("get " + (s.get("a")?.show() ?? "?") + " " + (s.get("z")?.show() ?? "-"));
+    print("last " + (s.last()?.show() ?? "?"));
+    print("deep " + s.deep().show());
+    string opt = "opt " + (s.opt()?.show() ?? "?");
+    string spare = "spare " + s.spareOr().show();
+    s.clear();
+    print(opt + " " + (s.opt()?.show() ?? "-"));
+    print("pick " + s.pick(true).show() + " " + s.pick(false).show());
+    print(spare + " " + s.spareOr().show());
+    print("both " + s.both("z", false).show() + " " + s.both("z", true).show() + " " + s.both("a", true).show());
+    print("either " + s.either(true).show() + " " + s.either(false).show());
+    string gold = (s.gold(2)?.show() ?? "?") + " " + (s.gold(0)?.show() ?? "-");
+    print("under " + s.nth(2).show() + " " + s.side(true, 1).show() + " " + s.side(false, 0).show() + " " + gold);
+    return 0;
+}

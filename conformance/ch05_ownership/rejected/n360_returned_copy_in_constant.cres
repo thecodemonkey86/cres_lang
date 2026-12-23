@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.23
+// Aussage: R-5.23/f
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Konstante hält eine Kopie des Elements, keinen Borrow).
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Shelf {
+public:
+    Item[] items = [new Item(1), new Item(2)];
+    i64[] counts = [10, 20];
+    ref Item at(i64 i) { return items[i]; }
+    ref i64 count(i64 i) {
+        ref i64 x = counts[i];
+        return x;
+    }
+    ref i64 copied(i64 i) {
+        const i64 x = counts[i];
+        return x; // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    print(s.at(0).n.toString());
+    return 0;
+}

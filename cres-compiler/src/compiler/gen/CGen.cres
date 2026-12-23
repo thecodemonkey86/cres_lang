@@ -125,6 +125,12 @@ public:
     // laufenden Methode (Typ, -1 ohne)
     bool keepPlace = false;
     i64 placeRet = -1;
+    // R-5.23: Ort, an den der Endwert einer Schleifen- oder ref-mut-Variable geht, für return mut x
+    // (nur in einer Methode, die einen Ort zurückgibt): Nummer des Namens, C-Ausdruck des Orts oder
+    // der Folge und dann der C-Variable mit dem nächsten Index ("" sonst)
+    i64[] oName = [];
+    string[] oPlace = [];
+    string[] oNext = [];
     // M40: Zeilen an der Marke eines Bereichs (backLabel) vor dem Aufräumen
     string[] backLines = [];
     i64[] backLabel = [];
@@ -1862,6 +1868,11 @@ private:
         }
         for (i64 i = sc.vars.length - 1; i >= 0; i--) {
             emit("st = rt_scope_drop(st, &V[" + sc.vars[i].toString() + "], 1);");
+        }
+        while (f.oName.length > 0 && f.oName[f.oName.length - 1] >= sc.nameMark) {
+            discard f.oName.pop();
+            discard f.oPlace.pop();
+            discard f.oNext.pop();
         }
         while (f.names.length > sc.nameMark) {
             discard f.names.pop();
@@ -4785,7 +4796,10 @@ private:
             if (s.kids.length > 0 && s.text == "mut" && f.placeRet != -1 && placeTy(f.placeRet)) {
                 // M40: return mut liefert den Ort eines Grundwerts oder Strings
                 bool dynR = c.types.kind(f.placeRet) != TK::Prim;
-                string v = evalPlace(s.kids[0], dynR);
+                string v = originPlace(s.kids[0], dynR);
+                if (v == "") {
+                    v = evalPlace(s.kids[0], dynR);
+                }
                 emit("*ret = " + v + ";");
             } else if (f.fast && s.kids.length > 0) {
                 returnNative(s);
@@ -5547,6 +5561,7 @@ private:
             i64 ety = c.types.core(c.types.arg(c.types.core(itn), 0));
             string xv = declareTyped(nameNode.text, ety);
             if (writeBack) {
+                noteOrigin(coll, i);
                 string boxed = xv.startsWith("x") ? CGen::rnBox(xv, etag) : xv;
                 if (hp != "") {
                     scopeBack("if (" + i + " > 0) (void)rn_hset_index_k(" + hp + ", " + hn + ", " + coll + ", " + i + " - 1, " + boxed + ", " + etag + ");");
@@ -5663,6 +5678,7 @@ private:
             lockItem("V[" + x.toString() + "]", it, dty, borrowMut, nameNode.line);
             if (writeBack && seqCase && primElems(it)) {
                 scopeBack("if (" + i + " > 0) rt_for_back(" + coll + ", " + i + " - 1, &V[" + x.toString() + "]);");
+                noteOrigin(coll, i);
             }
             stmt(body);
             popScope();
@@ -11327,6 +11343,39 @@ private:
         return eval(e);
     }
 
+    // Der Endwert des zuletzt vereinbarten Namens geht an den Ort place oder (next) an das Element
+    // vor next der Folge place
+    void noteOrigin(string place, string next) mut {
+        if (f.placeRet != -1) {
+            f.oName.push(f.names.length - 1);
+            f.oPlace.push(place);
+            f.oNext.push(next);
+        }
+    }
+
+    // Ort hinter einer solchen Variable für return mut x; "" ohne
+    string originPlace(Node e, bool dyn) mut {
+        Node u = CGen::unparen(e);
+        i64 at = u.kind == "name" ? f.names.length - 1 : -1;
+        while (at >= 0 && f.names[at] != u.text) {
+            at--;
+        }
+        for (i64 i = f.oName.length - 1; at >= 0 && i >= 0; i--) {
+            if (f.oName[i] != at) {
+                continue;
+            }
+            string place = f.oPlace[i];
+            string next = f.oNext[i];
+            if (next == "") {
+                return place;
+            }
+            string r = tmp();
+            call("rt_place_index(&" + r + ", " + place + ", rv_i64(" + next + " - 1), " + (dyn ? "1" : "0") + ")");
+            return r;
+        }
+        return "";
+    }
+
     // M40: Name als Bindung an denselben C-Ort wie src (ref mut auf eine lokale Variable)
     void bindAlias(string name, string src) mut {
         for (i64 i = f.names.length - 1; i >= 0; i--) {
@@ -11336,6 +11385,14 @@ private:
                 f.names.push(name);
                 f.cvars.push(cv);
                 f.ntags.push(tag);
+                for (i64 k = f.oName.length - 1; k >= 0; k--) {
+                    if (f.oName[k] == i) {
+                        string place = f.oPlace[k];
+                        string next = f.oNext[k];
+                        noteOrigin(place, next);
+                        break;
+                    }
+                }
                 return;
             }
         }
@@ -11354,6 +11411,7 @@ private:
         string rp = "R[" + rk.toString() + "]";
         emit(pvar + " = " + pv + "; " + rp + " = rt_place_bind(" + pvar + ", &" + cell + ");");
         bindName(name, "(*" + rp + ")");
+        noteOrigin(pvar, "");
         scopeBack("rt_place_end(" + pvar + ", &" + cell + ", " + rp + ");");
     }
 
