@@ -93,8 +93,6 @@ public:
     i64[] keptIds = [];
     string[] keptVals = [];
     i64[] keptOuter = [];
-    // je Argument des gerade vorbereiteten Aufrufs: Sperre seiner Wurzel (K[…]) oder ""
-    string[] argRoots = [];
     // Felder A0, A1, … für Argumente (Größe je Nummer, wiederverwendet je Anweisung; M7)
     i64 arrs = 0;
     i64[] arrSizes = [];
@@ -151,7 +149,6 @@ public:
     string thisExpr = "";
     // Klasse für Felder und statische Felder; -1: keine
     i64 cls = -1;
-    bool binding = false;
     // Typ-Parameter der generischen Methode und der C-Ausdruck ihrer Typargumente (R-7.26)
     i64[] mparams = [];
     string mtExpr = "";
@@ -3914,7 +3911,7 @@ private:
                 f.targets.push(lab);
                 i64 heldAt = f.heldLocks.length;
                 string hold = beginHold(cd.kids[bi].kids[0], ps, true);
-                string arr = args(cd.kids[bi].kids[0], ps, [], true);
+                string arr = args(cd.kids[bi].kids[0], ps, true);
                 // der Aufruf liegt vor der Freigabe: die Zwischenwerte der Argumente leben, bis
                 // der Basiskonstruktor zurückkehrt
                 emit("st = " + kname + "(o, " + arr + ");");
@@ -5502,16 +5499,11 @@ private:
         ref Node iter = s.kids[2];
         ref Node body = s.kids[3];
         pushScope();
-        string root = lockScope(iter, borrowMut);
         i64 capAt = f.capIds.length;
         pathRefs(iter, true, false);
-        // die Wurzel ist schon gesperrt: wie ein Argument gebunden, nicht gelesen
-        bool bound = f.binding;
-        f.binding = root != "";
         string coll = eval(iter);
-        f.binding = bound;
         tempEmit(coll);
-        string[] roots = root == "" ? holdScope(iter, borrowMut) : CGen::oneLock(root);
+        string[] roots = holdScope(iter, borrowMut);
         holdRefsScope(capAt, borrowMut, iter.line, roots);
         i64 it = typeOf(iter);
         i64 cd = -1;
@@ -9076,14 +9068,6 @@ private:
     }
 
     void checkPlace(Node e, bool mutable) mut {
-        if (f.binding) {
-            return;
-        }
-        checkRoot(e, mutable);
-    }
-
-    // wie checkPlace, auch in einem Argument, dessen Ort für den Aufruf gesperrt ist
-    void checkRoot(Node e, bool mutable) mut {
         string r = rootVar(e);
         if (r == "") {
             return;
@@ -9221,15 +9205,14 @@ private:
 
     // ---- Sperren für Bereiche (Kapitel 5, „Sperren für Bereiche")
 
-    // Sperrt die Quellen, die e leiht (whole: auch ohne Bereich); die Nummern in K. soft: Eine
-    // Quelle, die schon zum Schreiben gesperrt ist, bleibt es (beginLock)
-    i64[] lockRanges(Node e, bool whole, bool mutable, bool soft) mut {
+    // Sperrt die Quellen, die e leiht (whole: auch ohne Bereich); die Nummern in K
+    i64[] lockRanges(Node e, bool whole, bool mutable) mut {
         rangeRoots(e, whole);
         string[] roots = replace(mut rangeOut, []);
         i64[] ks = [];
         string[] same = [];
         for (string r : roots) {
-            i64 k = lockObj(soft ? "rt_unwritten(" + r + ")" : r, mutable, e.line, same);
+            i64 k = lockObj(r, mutable, e.line, same);
             ks.push(k);
             same.push("K[" + k.toString() + "]");
         }
@@ -9239,7 +9222,7 @@ private:
     // bis zum Ende des Blocks (lokale Slice, Schleife)
     string[] holdScope(Node e, bool mutable) mut {
         string[] ks = [];
-        for (i64 k : lockRanges(e, true, mutable, false)) {
+        for (i64 k : lockRanges(e, true, mutable)) {
             f.scopes[f.scopes.length - 1].locks.push(k);
             f.scopes[f.scopes.length - 1].lockMut.push(mutable);
             ks.push("K[" + k.toString() + "]");
@@ -9249,12 +9232,8 @@ private:
 
     // für den laufenden Aufruf (beginHold bis endHold); liefert die Sperren (K[…])
     string[] holdRanges(Node e, bool whole, bool mutable) mut {
-        return holdRoots(e, whole, mutable, false);
-    }
-
-    string[] holdRoots(Node e, bool whole, bool mutable, bool soft) mut {
         string[] ks = [];
-        for (i64 k : lockRanges(e, whole, mutable, soft)) {
+        for (i64 k : lockRanges(e, whole, mutable)) {
             f.heldLocks.push(k);
             f.heldMut.push(mutable);
             ks.push("K[" + k.toString() + "]");
@@ -9695,14 +9674,11 @@ private:
         return true;
     }
 
-    // Sperrt lesend, wo der Ort a liegt (seine Verweise sind ab capAt vorgemerkt), bis endHold. In
-    // einem Argument und der Quelle einer Schleife kann eine Wurzel schon zum Schreiben gesperrt
-    // sein; dann ändert sie ohnehin niemand sonst
+    // Sperrt lesend, wo der Ort a liegt (seine Verweise sind ab capAt vorgemerkt), bis endHold
     string beginLock(Node a, i64 capAt) mut {
         string lab = newLabel();
         f.targets.push(lab);
-        bool soft = f.binding;
-        string[] roots = holdRoots(a, true, false, soft);
+        string[] roots = holdRanges(a, true, false);
         holdRefs(capAt, false, a.line, roots);
         return lab;
     }
@@ -10787,13 +10763,12 @@ private:
     // ================================================================ Aufrufe
 
     // Argumente nach den Parametern (args): own und shared-Ziele übernehmen, sonst leihen.
-    // locked: Nummern der Argumente, deren Ort für den Aufruf gesperrt ist.
-    // Liefert die Adresse eines Felds mit den Werten. Sperren für Bereiche stehen danach in
-    // f.heldLocks; der Aufrufer löst sie nach dem Aufruf (beginHold, endHold). whole: auch ein
-    // Argument ohne Bereich sperrt (nicht bei eingebauten Methoden, die nichts zurückrufen)
-    string args(Node argsNode, PInfo[] params, i64[] locked, bool whole) mut {
+    // Liefert die Adresse eines Felds mit den Werten. Ein geliehenes Argument sperrt sein Objekt,
+    // sobald sein Wert feststeht; die Sperren stehen danach in f.heldLocks, der Aufrufer löst sie
+    // nach dem Aufruf (beginHold, endHold). whole: auch ein Argument ohne Bereich sperrt (nicht bei
+    // eingebauten Methoden, die nichts zurückrufen)
+    string args(Node argsNode, PInfo[] params, bool whole) mut {
         i64 n = argsNode.kids.length;
-        string[] argRoots = replace(mut f.argRoots, []);
         string[] vs = [];
         string[] back = [];
         for (i64 i = 0; i < n; i++) {
@@ -10817,7 +10792,7 @@ private:
                 continue;
             }
             if (i < params.length && params[i].mode == Mode::Mut && argsNode.kids[i].text.contains("mut") && dynPlaceArg(a)) {
-                bool held = Program::indexOfInt(locked, i) < 0 && (whole || lateCall(argsNode, i)) && hasHold(a, true);
+                bool held = (whole || lateCall(argsNode, i)) && hasHold(a, true);
                 i64 from = f.capIds.length;
                 if (held) {
                     pathRefs(a, false, false);
@@ -10842,10 +10817,7 @@ private:
             } else if (takes || consumes(a)) {
                 v = store(a);
             } else {
-                bool saved = f.binding;
-                f.binding = Program::indexOfInt(locked, i) >= 0;
                 v = eval(a);
-                f.binding = saved;
                 i64 later = strViewLevel(a) > 0 ? argLevel(argsNode, i, whole) : 0;
                 holdStr(v, a, later);
                 i64 st = storeOf(a);
@@ -10858,12 +10830,7 @@ private:
             }
             if (lend) {
                 bool mutable = argsNode.kids[i].text.contains("mut");
-                string[] roots = [];
-                if (Program::indexOfInt(locked, i) < 0) {
-                    roots = holdRanges(a, full, mutable);
-                } else if (i < argRoots.length) {
-                    roots.push(argRoots[i]);
-                }
+                string[] roots = holdRanges(a, full, mutable);
                 holdRefs(capAt, mutable, a.line, roots);
             }
             vs.push(v);
@@ -10963,7 +10930,7 @@ private:
                 }
                 kname = "cres__KN_" + d.toString() + "_" + m.member.toString() + vkey;
             } else {
-                arr = args(e.kids[1], ps, [], true);
+                arr = args(e.kids[1], ps, true);
             }
             string targs = typeArgsExpr(e);
             emit("{ RObj* o_ = rt_obj_new(&cres__CL_" + d.toString() + ", " + targs + "); st = " + kname + "(o_, " + arr + "); if (st) rt_obj_fail(o_); else " + r + " = rv_obj(o_, F_OWN); }");
@@ -11200,17 +11167,16 @@ private:
                         emit("(" + items + ")[" + i.toString() + "] = " + vs[i] + ";");
                     }
                     endHold(lab, heldAt);
-                    checkRoot(o, true);
+                    checkPlace(o, true);
                     checkRefList(refs, o.line);
                     call("rt_vec_push_items(&" + r + ", " + recv + ", " + tn.toString() + ", " + items + ")");
                     return r;
                 }
             }
-            i64[] none = [];
             if (lab == "") {
                 lab = beginHold(argsNode, t.params, calls);
             }
-            string arr = args(argsNode, t.params, none, calls);
+            string arr = args(argsNode, t.params, calls);
             if (changes) {
                 // V-1: Auch eine eingebaute Methode, die den Vektor ändert, verlangt ein freies
                 // Objekt; sort und sortBy rufen Vergleiche auf und sperren es dabei
@@ -11226,7 +11192,7 @@ private:
                     string[] roots = holdRanges(o, true, true);
                     holdRefList(refs, keeps, true, o.line, roots);
                 } else {
-                    checkRoot(o, true);
+                    checkPlace(o, true);
                     checkRefList(refs, o.line);
                 }
             }
@@ -11248,10 +11214,9 @@ private:
             return r;
         }
         if (k == TargetKind::BuiltinStatic) {
-            i64[] none = [];
             i64 heldAt = f.heldLocks.length;
             string hold = beginHold(argsNode, t.params, false);
-            string arr = args(argsNode, t.params, none, false);
+            string arr = args(argsNode, t.params, false);
             call("rt_builtin_static(&" + r + ", " + ctag(t.prim) + ", " + cstr(t.name) + ", " + argsNode.kids.length.toString() + ", " + arr + ")");
             endHold(hold, heldAt);
             return r;
@@ -11605,61 +11570,17 @@ private:
         // V-1: Empfänger und geliehene Argumente mit shared-Wurzel sind während des Aufrufs gesperrt.
         string relLab = newLabel();
         i64 heldAt = f.heldLocks.length;
-        string[] held = [];
-        bool[] heldMut = [];
         f.targets.push(relLab);
         if (callee.kind == "member") {
-            string root = rootVar(callee.kids[0]);
             string[] roots = [];
-            if (root != "") {
-                i64 kk = f.lockCount;
-                f.lockCount++;
-                string lk = "K[" + kk.toString() + "]";
-                string mm = "0";
-                if (m.mutThis) {
-                    mm = "1";
-                }
-                string ro = rootObj(callee.kids[0], root);
-                emit(lk + " = " + ro + ";");
-                emit("if (" + lk + ") { st = rt_acquire(" + lk + ", " + mm + ", " + callee.kids[0].line.toString() + "); if (st) { " + lk + " = NULL; goto " + relLab + "; } }");
-                held.push(lk);
-                heldMut.push(m.mutThis);
-                roots.push(lk);
-            } else if (recv != f.thisExpr) {
+            if (recv != f.thisExpr) {
                 roots = holdRanges(callee.kids[0], true, m.mutThis);
             }
             holdRefs(capAt, m.mutThis, callee.kids[0].line, roots);
         }
-        string[] argRoots = [];
-        i64[] locked = [];
-        for (i64 i = 0; i < argsNode.kids.length && i < m.params.length; i++) {
-            ref Node a = argsNode.kids[i].kids[0];
-            argRoots.push("");
-            if (m.params[i].mode != Mode::Own && primOf(m.params[i].ty) == "" && !consumes(a)) {
-                string root = rootVar(a);
-                if (root != "") {
-                    i64 kk = f.lockCount;
-                    f.lockCount++;
-                    string lk = "K[" + kk.toString() + "]";
-                    bool mutable = m.params[i].mode == Mode::Mut;
-                    string mm = "0";
-                    if (mutable) {
-                        mm = "1";
-                    }
-                    string ro = rootObj(a, root);
-                    emit(lk + " = " + ro + ";");
-                    emit("if (" + lk + ") { st = rt_acquire(" + lk + ", " + mm + ", " + a.line.toString() + "); if (st) { " + lk + " = NULL; goto " + relLab + "; } }");
-                    held.push(lk);
-                    heldMut.push(mutable);
-                    locked.push(i);
-                    argRoots[i] = lk;
-                }
-            }
-        }
         string putB = collPutB(m, callee, argsNode);
         f.keyView = putB != "";
-        f.argRoots = argRoots;
-        string arr = args(argsNode, m.params, locked, true);
+        string arr = args(argsNode, m.params, true);
         f.keyView = false;
         string fn = "cres__M_" + m.owner.toString() + "_" + m.member.toString();
         if (!exact && !m.isStatic && !(recvIsClass(callee) && !overridden(m.owner, m.member))) {
@@ -11717,13 +11638,6 @@ private:
         discard f.targets.pop();
         emit(relLab + ":;");
         releaseHeld(heldAt);
-        for (i64 i = held.length - 1; i >= 0; i--) {
-            string mm = "0";
-            if (heldMut[i]) {
-                mm = "1";
-            }
-            emit("if (" + held[i] + ") { rt_unlock(" + held[i] + ", " + mm + "); " + held[i] + " = NULL; }");
-        }
         chk();
         if (safe) {
             emit("}");

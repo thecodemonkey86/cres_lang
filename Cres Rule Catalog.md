@@ -197,8 +197,9 @@ R-4.51/f to /n stand in Chapter 5, section "Local slices". Decision: §24e (15.1
 | R-5.17/k | A reading binding through `?.` or `as` borrows the place where the path starts until the end of the block: below a result `ref T` the receiver (R-5.24/k), otherwise the place below the `as` (R-4.23/c). If the path starts at a temporary value, the binding is an error (R-5.24/m), unless a value of type `shared T` lies on the path (R-5.17/g); the same holds without `?.` and `as` (F-16). | accepted, rejected, runtime |
 | R-5.17/l | The operands of a comparison of objects, the source of `copy`, a called function value and the argument of a built-in method that calls code of the program also lock the `shared` object in which they lie for reading until the operation ends, also through an exception. | runtime |
 | R-5.17/m | Every root locks on its own: a further path with a `shared` root of its own in an argument or in the source of a loop is locked while its index or its bounds are evaluated. | runtime |
+| R-5.17/n | An argument, a receiver and the source of a loop lock their `shared` object as soon as their value is known, arguments thus from left to right. Writing and reading in their index and their bounds check the locks as in any other expression. | runtime |
 
-R-5.17/e stands in the Design Decisions §17 ("named local borrows"); R-5.17/g, /h, /l and /m in Chapter 5, section "Locks for paths through `shared` references" (§24e, 16.12.2026; /l and /m §24m, 23.12.2026).
+R-5.17/e stands in the Design Decisions §17 ("named local borrows"); R-5.17/g, /h, /l and /m in Chapter 5, section "Locks for paths through `shared` references" (§24e, 16.12.2026; /l and /m §24m, 23.12.2026), R-5.17/n in the section "Locks for ranges" (§24m, 23.12.2026).
 
 ### R-5.23 Borrow method
 

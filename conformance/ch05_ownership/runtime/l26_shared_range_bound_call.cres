@@ -1,8 +1,9 @@
 // Konformitätstest Kapitel 5 – Laufzeit.
 // Regel: R-4.51, R-5.17, V-1
-// Erwartet: Ausgabe "1\n2"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for writing"
-// Grenzen eines Bereichs: Ein Zugriff auf den Pfad selbst ist erlaubt, ein Aufruf über das Objekt
-// nur, solange der Bereich lesend gesperrt ist.
+// Aussage: R-5.17/n
+// Erwartet: Ausgabe "1\n2\n2"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Grenzen eines Bereichs: Solange sie ausgewertet werden, ist das Objekt lesend gesperrt, auch bei
+// einem mut-Argument. Ein Aufruf darf es lesen, aber nicht ändern.
 class Item {
 public:
     i64 id;
@@ -13,7 +14,10 @@ class Box {
 public:
     Item[] items = [new Item(1), new Item(2)];
     i64 count() { return items.length; }
-    void clear() mut { items.clear(); }
+    i64 cleared() mut {
+        items.clear();
+        return 0;
+    }
 }
 
 class Use {
@@ -28,5 +32,6 @@ i32 main(string[] args) {
     print(Use::first(a.items[0..a.count()]).toString());
     print(Use::size(mut a.items[0..a.items.length]).toString());
     print(Use::size(mut a.items[0..a.count()]).toString());
+    print(Use::size(mut a.items[0..b.cleared()]).toString());
     return 0;
 }

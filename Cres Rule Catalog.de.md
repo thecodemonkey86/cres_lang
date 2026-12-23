@@ -197,8 +197,9 @@ R-4.51/f bis /n stehen in Kapitel 5, Abschnitt „Lokale Slices“. Entscheidung
 | R-5.17/k | Eine lesende Bindung durch `?.` oder `as` leiht den Ort, an dem der Pfad beginnt, bis zum Blockende: unter einem Ergebnis `ref T` den Empfänger (R-5.24/k), sonst den Ort unter dem `as` (R-4.23/c). Beginnt der Pfad an einem Zwischenwert, ist die Bindung ein Fehler (R-5.24/m), außer es liegt ein Wert vom Typ `shared T` auf dem Pfad (R-5.17/g); das gilt ohne `?.` und `as` ebenso (F-16). | angenommen, abgelehnt, Laufzeit |
 | R-5.17/l | Auch die Operanden eines Vergleichs von Objekten, die Quelle von `copy`, ein aufgerufener Funktionswert und das Argument einer eingebauten Methode, die Code des Programms aufruft, sperren das `shared`-Objekt, in dem sie liegen, lesend, bis die Operation endet, auch durch eine Exception. | Laufzeit |
 | R-5.17/m | Jede Wurzel sperrt für sich: Ein weiterer Pfad mit eigener `shared`-Wurzel in einem Argument oder in der Quelle einer Schleife ist gesperrt, solange sein Index oder seine Grenzen ausgewertet werden. | Laufzeit |
+| R-5.17/n | Ein Argument, ein Empfänger und die Quelle einer Schleife sperren ihr `shared`-Objekt, sobald ihr Wert feststeht, Argumente also von links nach rechts. Schreiben und Lesen in ihrem Index und ihren Grenzen prüfen die Sperren wie in jedem anderen Ausdruck. | Laufzeit |
 
-R-5.17/e steht in den Entwurfsentscheidungen §17 („Benannte lokale Borrows“); R-5.17/g, /h, /l und /m in Kapitel 5, Abschnitt „Sperren für Pfade durch `shared`-Verweise“ (§24e, 16.12.2026; /l und /m §24m, 23.12.2026).
+R-5.17/e steht in den Entwurfsentscheidungen §17 („Benannte lokale Borrows“); R-5.17/g, /h, /l und /m in Kapitel 5, Abschnitt „Sperren für Pfade durch `shared`-Verweise“ (§24e, 16.12.2026; /l und /m §24m, 23.12.2026), R-5.17/n im Abschnitt „Sperren für Bereiche“ (§24m, 23.12.2026).
 
 ### R-5.23 Borrow-Methode
 

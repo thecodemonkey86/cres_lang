@@ -484,16 +484,10 @@ struct Interp {
     cb_outside: bool,
     /// ein Rückruf von C ist gescheitert (R-15.28): der Programmfehler für das Ende des Aufrufs
     cb_failed: Option<Fatal>,
-    /// Ein geliehenes Argument wird gebunden, nicht gelesen: keine Prüfung der eigenen Sperre
-    binding: Cell<bool>,
-    /// Argumente des nächsten `args`, deren Wurzel der Aufruf gesperrt hat, mit ihrem Objekt
-    locked_args: Vec<(usize, ORef)>,
     /// R-8.19: Orte der mut-Argumente mit Grundtyp des gerade vorbereiteten Aufrufs
     pending_back: Vec<(usize, Slot)>,
     /// Sperren für Bereiche in den Argumenten (hold_ranges); der Aufrufer löst sie nach dem Aufruf
     pending_held: Held,
-    /// `binding` der wartenden Aufrufer, je Rahmen
-    bound: Vec<bool>,
     /// Vorgemerkte shared-Verweise der Pfade, die gerade ausgewertet werden (`note_refs`)
     path_refs: Vec<PathRef>,
     /// gemerkte Werte des Ziels, das gerade ausgewertet wird (`keep`, `again`)
@@ -625,7 +619,7 @@ impl Interp {
             spare_bindings: Vec::new(), temps: Vec::new(), layouts: HashMap::new(),
             fields_by_site: vec![Vec::new(); p.ws.files.len()], other_field_indices: HashMap::new(),
             virtual_methods: HashMap::new(), statics: HashMap::new(), fatals: Cell::new(0), aborting: Cell::new(false), cb_outside: false, cb_failed: None,
-            binding: Cell::new(false), locked_args: Vec::new(), pending_back: Vec::new(), pending_held: Vec::new(), bound: Vec::new(), path_refs: Vec::new(), kept: None, hold_path: None, asked: Vec::new(), check: false,
+            pending_back: Vec::new(), pending_held: Vec::new(), path_refs: Vec::new(), kept: None, hold_path: None, asked: Vec::new(), check: false,
             pending_targs: Vec::new(), heap: Vec::new(), shared_used: false,
         }
     }
@@ -929,22 +923,6 @@ impl Interp {
         Ok(())
     }
 
-    /// Sperrt lesend, was `e` über eine shared-Wurzel leiht, solange danach ein Index, eine Grenze
-    /// oder der zweite Operand ausgewertet wird. In einem Argument und der Quelle einer Schleife kann
-    /// eine Wurzel schon zum Schreiben gesperrt sein; dann ändert sie ohnehin niemand sonst.
-    fn hold_roots(&self, e: &ast::Expr, held: &mut Held) -> R<()> {
-        let mut roots = Vec::new();
-        self.range_roots(e, true, &mut roots);
-        for o in roots {
-            if self.binding.get() && o.lock.get() == -1 {
-                continue;
-            }
-            self.acquire(&o, false).map_err(|f| self.at(f, e))?;
-            held.push((o, false));
-        }
-        Ok(())
-    }
-
     /// `hold_ranges` bis zum Ende des aktuellen Blocks (lokale Slice, Schleife).
     #[inline(never)]
     fn hold_scope(&mut self, e: &ast::Expr, range: bool, mutable: bool) -> R<Vec<ORef>> {
@@ -1132,12 +1110,12 @@ impl Interp {
         Ok(())
     }
 
-    /// Dasselbe für den laufenden Aufruf; `held[roots..]` und `root`: schon gesperrte Wurzeln.
-    fn hold_refs(&mut self, refs: &[ORef], e: &ast::Expr, mutable: bool, held: &mut Held, roots: usize, root: Option<&ORef>) -> R<()> {
+    /// Dasselbe für den laufenden Aufruf; `held[roots..]`: schon gesperrte Wurzeln.
+    fn hold_refs(&mut self, refs: &[ORef], e: &ast::Expr, mutable: bool, held: &mut Held, roots: usize) -> R<()> {
         for o in refs {
             o.rc.set(o.rc.get() + 1);
             self.temp(Value::Obj(o.clone(), Form::Shared));
-            if !held[roots..].iter().any(|(x, _)| Rc::ptr_eq(x, o)) && !root.is_some_and(|x| Rc::ptr_eq(x, o)) {
+            if !held[roots..].iter().any(|(x, _)| Rc::ptr_eq(x, o)) {
                 self.acquire(o, mutable).map_err(|f| self.at(f, e))?;
                 held.push((o.clone(), mutable));
             }
@@ -1174,14 +1152,14 @@ impl Interp {
         let v = self.temp(v);
         let refs = self.take_refs(from);
         let mut held = Vec::new();
-        let mut r = self.hold_roots(a, &mut held);
+        let mut r = self.hold_ranges(a, true, false, &mut held);
         // der Index kann die Variable neu belegen; bis zum Ende der Anweisung lebt das Objekt weiter
         for (o, _) in &held {
             o.rc.set(o.rc.get() + 1);
             self.temp(Value::Obj(o.clone(), Form::Shared));
         }
         if r.is_ok() {
-            r = self.hold_refs(&refs, a, false, &mut held, 0, None);
+            r = self.hold_refs(&refs, a, false, &mut held, 0);
         }
         let r = r.and_then(|_| rest(self));
         Self::release_all(&held);
@@ -1215,14 +1193,6 @@ impl Interp {
 
     /// Zugriff auf einen Ort mit shared-Wurzel prüfen.
     fn check_place(&self, e: &ast::Expr, mutable: bool) -> R<()> {
-        if self.binding.get() {
-            return Ok(());
-        }
-        self.check_root(e, mutable)
-    }
-
-    /// Wie `check_place`, auch in einem Argument, dessen Ort für den Aufruf gesperrt ist.
-    fn check_root(&self, e: &ast::Expr, mutable: bool) -> R<()> {
         match self.shared_root(e) {
             Some(o) => self.check_lock(&o, mutable).map_err(|f| self.at(f, e)),
             None => Ok(()),
@@ -1244,7 +1214,7 @@ impl Interp {
         }
     }
 
-    /// Sperre bis zum Ende des aktuellen Blocks (ref-Variable, Schleife).
+    /// Sperre bis zum Ende des aktuellen Blocks (ref-Variable, Gegenstand eines switch).
     /// None: die Wurzel ist kein shared-Verweis.
     fn lock_scope(&mut self, e: &ast::Expr, mutable: bool) -> R<Option<ORef>> {
         let Some(o) = self.shared_root(e) else { return Ok(None) };
@@ -1812,8 +1782,6 @@ impl Interp {
         }
         self.push_scope();
         self.frames.push(f);
-        // der Rumpf liest seine Orte, auch wenn der Aufruf in einem gebundenen Argument steht
-        self.bound.push(self.binding.replace(false));
         Ok(())
     }
 
@@ -1826,7 +1794,6 @@ impl Interp {
             d = Self::combine(d, x);
         }
         self.frames.pop();
-        self.binding.set(self.bound.pop().unwrap_or(false));
         let (r, v) = match r {
             Ok(()) => (Ok(()), Value::Void),
             Err(Flow::Return(v)) => (Ok(()), v),
@@ -2236,7 +2203,7 @@ impl Interp {
             S::ForEachParts { .. } => unreachable!("for with a decomposition outside a chain"),
             S::ForEach { name, iter, body, borrow_mut, .. } => {
                 self.push_scope();
-                let r = self.lock_scope(iter, *borrow_mut).and_then(|locked| self.for_each(name, iter, body, *borrow_mut, locked));
+                let r = self.for_each(name, iter, body, *borrow_mut);
                 let d = self.pop_scope();
                 r.and(d)
             }
@@ -2274,19 +2241,12 @@ impl Interp {
         }
     }
 
-    fn for_each(&mut self, name: &'static ast::Ident, iter: &'static ast::Expr, body: &'static ast::Stmt, mutable: bool, root: Option<ORef>) -> R<()> {
+    fn for_each(&mut self, name: &'static ast::Ident, iter: &'static ast::Expr, body: &'static ast::Stmt, mutable: bool) -> R<()> {
         let from = self.begin_refs(iter);
-        // die Wurzel ist schon gesperrt: wie ein Argument gebunden, nicht gelesen
-        let bound = self.binding.replace(root.is_some());
-        let coll = self.eval(iter);
-        self.binding.set(bound);
-        let coll = self.temp(coll?);
+        let coll = self.eval(iter)?;
+        let coll = self.temp(coll);
         let refs = self.take_refs(from);
-        let roots = match root {
-            Some(o) => vec![o],
-            None if self.may_hold(iter, true) => self.hold_scope(iter, true, mutable)?,
-            None => Vec::new(),
-        };
+        let roots = if self.may_hold(iter, true) { self.hold_scope(iter, true, mutable)? } else { Vec::new() };
         self.hold_refs_scope(refs, iter, mutable, roots)?;
         let lock_item = self.locks_item(iter, name, mutable);
         // M63: Typ der Schleifenvariable, wenn sie ein geteiltes Element als Wert bindet
@@ -3070,7 +3030,7 @@ impl Interp {
         if lent {
             r = self.hold_ranges(root, true, false, &mut held);
             if r.is_ok() {
-                r = self.hold_refs(&refs, root, false, &mut held, 0, None);
+                r = self.hold_refs(&refs, root, false, &mut held, 0);
             }
         }
         let v = r.and_then(|_| {
@@ -3827,8 +3787,8 @@ impl Interp {
     fn hold_path(&mut self, e: &'static ast::Expr, from: usize, held: &mut Held) -> R<()> {
         let refs = self.take_refs(from);
         let roots = held.len();
-        self.hold_roots(e, held)?;
-        self.hold_refs(&refs, e, false, held, roots, None)
+        self.hold_ranges(e, true, false, held)?;
+        self.hold_refs(&refs, e, false, held, roots)
     }
 
     /// Arithmetik, Bitoperationen und Verschiebung (R-4.4 bis R-4.16, R-12.5).
@@ -4301,9 +4261,10 @@ impl Interp {
 
     // ------------------------------------------------------------ Aufrufe
 
-    /// Argumente nach den Parametern: `own` und shared-Ziele übernehmen, sonst leihen.
-    /// Die Sperren der Argumente stehen danach in `pending_held`. `whole`: Auch ein Argument ohne
-    /// Bereich sperrt (nicht bei eingebauten Methoden, die nichts zurückrufen, siehe `calls_back`).
+    /// Argumente nach den Parametern: `own` und shared-Ziele übernehmen, sonst leihen. Ein geliehenes
+    /// Argument sperrt sein Objekt, sobald sein Wert feststeht (R-5.17); die Sperren stehen danach in
+    /// `pending_held`. `whole`: Auch ein Argument ohne Bereich sperrt (nicht bei eingebauten Methoden,
+    /// die nichts zurückrufen, siehe `calls_back`).
     fn args(&mut self, args: &'static [ast::Arg], params: &[PInfo], out: &mut [Value], whole: bool) -> R<()> {
         let mut held = Vec::new();
         let r = self.args_held(args, params, out, &mut held, whole);
@@ -4323,7 +4284,6 @@ impl Interp {
     }
 
     fn args_held(&mut self, args: &'static [ast::Arg], params: &[PInfo], out: &mut [Value], held: &mut Held, whole: bool) -> R<()> {
-        let locked = std::mem::take(&mut self.locked_args);
         let mut back: Vec<(usize, Slot)> = Vec::new();
         for (i, (a, slot)) in args.iter().zip(out.iter_mut()).enumerate() {
             // own- und shared-/weak-Parameter übernehmen den Wert, auch aus `a ?? b`, `c ? a : b`, `(a)`
@@ -4339,23 +4299,18 @@ impl Interp {
             // Elemente schreibt (wie eine ref-mut-Bindung)
             let tuple_place = a.borrow_mut && params.get(i).is_some_and(|p| p.mode == Mode::Mut && matches!(p.ty, Ty::Tuple(_)));
             let (hold, from) = self.begin_arg(args, i, takes, by_place, whole);
-            let root = locked.iter().find(|(k, _)| *k == i).map(|(_, o)| o);
             let v = if by_place {
                 let s = self.mut_slot(&a.expr)?;
                 let v = s.read(Value::view);
                 back.push((i, s));
                 v
             } else if tuple_place {
-                // gebunden wie jedes geliehene Argument: Die eigene Sperre zählt nicht
-                let bound = self.binding.replace(root.is_some());
-                let v = self.place_value(&a.expr);
-                self.binding.set(bound);
                 // M63: ein geteiltes Tupel für mut (T₁, …): der Ort seines Platzes
-                match (v?, params.get(i)) {
+                match (self.place_value(&a.expr)?, params.get(i)) {
                     (v, Some(p)) if v.cell().is_some() => self.open_place(v, &p.ty, true),
                     (v, _) => v,
                 }
-            } else if let Some(pv) = self.mut_arg_place(a, root.is_some())? {
+            } else if let Some(pv) = self.mut_arg_place(a)? {
                 match pv {
                     Ok(s) => {
                         let v = s.read(Value::view);
@@ -4373,12 +4328,8 @@ impl Interp {
             } else if takes || info.consumes() {
                 self.eval_store(&a.expr)?
             } else {
-                // Ein geliehener Ort mit shared-Wurzel ist für den Aufruf gesperrt; er wird
-                // gebunden, nicht gelesen (wie im FCres-Modell).
-                let bound = self.binding.replace(root.is_some());
-                let v = self.eval(&a.expr);
-                self.binding.set(bound);
-                let v = self.temp(v?);
+                let v = self.eval(&a.expr)?;
+                let v = self.temp(v);
                 match info.store() {
                     Some(t) => self.convert(v, t)?,
                     None => v,
@@ -4389,7 +4340,7 @@ impl Interp {
                 _ => v,
             };
             if let Some(whole) = hold {
-                self.hold_arg(a, whole, from, root, held)?;
+                self.hold_arg(a, whole, from, held)?;
             }
             *slot = v;
         }
@@ -4414,14 +4365,12 @@ impl Interp {
         (Some(whole), from)
     }
 
-    /// Sperrt, was ein ausgewertetes Argument leiht; `root`: seine schon gesperrte Wurzel.
-    fn hold_arg(&mut self, a: &'static ast::Arg, whole: bool, from: usize, root: Option<&ORef>, held: &mut Held) -> R<()> {
+    /// Sperrt, was ein ausgewertetes Argument leiht.
+    fn hold_arg(&mut self, a: &'static ast::Arg, whole: bool, from: usize, held: &mut Held) -> R<()> {
         let refs = self.take_refs(from);
         let roots = held.len();
-        if root.is_none() {
-            self.hold_ranges(&a.expr, whole, a.borrow_mut, held)?;
-        }
-        self.hold_refs(&refs, &a.expr, a.borrow_mut, held, roots, root)
+        self.hold_ranges(&a.expr, whole, a.borrow_mut, held)?;
+        self.hold_refs(&refs, &a.expr, a.borrow_mut, held, roots)
     }
 
     /// Ort eines mut-Arguments mit Grundtyp (R-8.19); V-1: Er wird geschrieben.
@@ -4440,7 +4389,7 @@ impl Interp {
     /// M40: ein mut-Argument, das zur Laufzeit ein Ort ist (auch in generischem Code): ein
     /// Aufruf mit dem Ergebnis ref mut T (Ok mit dem Ort, Err mit dem Wert ohne Ort) oder eine
     /// Variable, die einen Ort hält; None für alle anderen Argumente.
-    fn mut_arg_place(&mut self, a: &'static ast::Arg, bind: bool) -> R<Option<Result<Slot, Value>>> {
+    fn mut_arg_place(&mut self, a: &'static ast::Arg) -> R<Option<Result<Slot, Value>>> {
         if !a.borrow_mut {
             return Ok(None);
         }
@@ -4458,10 +4407,7 @@ impl Interp {
                 })
                 .map(Ok)),
             E::Call { callee, args, .. } => {
-                let bound = self.binding.replace(bind);
-                let r = self.call(e, callee, args);
-                self.binding.set(bound);
-                Ok(Some(match r? {
+                Ok(Some(match self.call(e, callee, args)? {
                     Value::Place(p) => Ok(p),
                     v => {
                         if !self.path_refs.is_empty() {
@@ -4599,7 +4545,7 @@ impl Interp {
                     }
                     if self.path_refs.len() > from {
                         let refs = self.take_refs(from);
-                        if let Err(x) = self.hold_refs(&refs, object, m.mut_this, &mut held, 0, None) {
+                        if let Err(x) = self.hold_refs(&refs, object, m.mut_this, &mut held, 0) {
                             Self::release_all(&held);
                             return Err(x);
                         }
@@ -4636,7 +4582,7 @@ impl Interp {
         if hold && (late || !changes) {
             r = self.hold_ranges(object, true, false, &mut held);
             if r.is_ok() {
-                r = self.hold_refs(&refs, object, false, &mut held, 0, None);
+                r = self.hold_refs(&refs, object, false, &mut held, 0);
             }
         }
         let r = r.and_then(|_| self.args(args, params, vals, calls)).and_then(|_| {
@@ -4649,9 +4595,9 @@ impl Interp {
                 if calls {
                     let roots = held.len();
                     self.hold_ranges(object, true, true, &mut held)?;
-                    self.hold_refs(&refs, object, true, &mut held, roots, None)?;
+                    self.hold_refs(&refs, object, true, &mut held, roots)?;
                 } else {
-                    self.check_root(object, true)?;
+                    self.check_place(object, true)?;
                     self.check_refs(&refs, object)?;
                 }
             }
@@ -4682,19 +4628,6 @@ impl Interp {
         virtual_site: Option<Key>,
         held: &mut Held,
     ) -> R<Value> {
-        // Geliehene Objektargumente sperren (R-5.9 zur Laufzeit, V-1); primitive Werte werden gelesen.
-        let mut locked = Vec::new();
-        for (i, (a, p)) in args.iter().zip(&m.params).enumerate() {
-            if p.mode != Mode::Own && prim_of(&p.ty).is_none() && self.has_hold(&a.expr) && !self.expr_info(&a.expr).consumes() {
-                if let Some(o) = self.shared_root(&a.expr) {
-                    let mutable = p.mode == Mode::Mut;
-                    self.acquire(&o, mutable).map_err(|f| self.at(f, &a.expr))?;
-                    held.push((o.clone(), mutable));
-                    locked.push((i, o));
-                }
-            }
-        }
-        self.locked_args = locked;
         let mut buffer = ArgumentBuffer::new(args.len());
         let vals = buffer.as_mut_slice();
         self.args(args, &m.params, vals, true)?;
@@ -4884,7 +4817,7 @@ impl Interp {
                     (v, Some(t)) if v.cell().is_some() => self.open_place(v, t, true),
                     (v, _) => v,
                 }
-            } else if let Some(pv) = self.mut_arg_place(a, false)? {
+            } else if let Some(pv) = self.mut_arg_place(a)? {
                 match pv {
                     Ok(s) => {
                         let v = s.read(Value::view);
@@ -4910,7 +4843,7 @@ impl Interp {
                 }
             };
             if let Some(whole) = hold {
-                self.hold_arg(a, whole, from, None, held)?;
+                self.hold_arg(a, whole, from, held)?;
             }
             *slot = v;
         }

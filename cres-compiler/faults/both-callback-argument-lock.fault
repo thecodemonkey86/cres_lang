@@ -16,9 +16,9 @@ cause: The argument of a built-in vector method that calls back (contains, index
 
 --- cres-compiler/src/compiler/gen/CGen.cres
 <<<<
-            string arr = args(argsNode, t.params, none, calls);
+            string arr = args(argsNode, t.params, calls);
 ====
-            string arr = args(argsNode, t.params, none, false);
+            string arr = args(argsNode, t.params, false);
 >>>>
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres

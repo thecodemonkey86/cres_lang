@@ -194,8 +194,6 @@ public:
     shared Val[] rv = [];
     shared Cell[] rc = [];
     i64 vtop = 0;
-    shared Obj[] vmLockObj = [];
-    bool[] vmLockMut = [];
     Map<i64, i64> iterCodes = new Map<i64, i64>();
     shared Cell noCell = new Cell(Val::simple(Tag::VOID));
     shared VmFunc noFunc = new VmFunc("", -1, -1, 0);

@@ -1,0 +1,64 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.9, R-5.17, R-8.2, V-1
+// Aussage: R-5.17/n
+// Erwartet: Ausgabe "static 0 next!\nstatic 1 next!\nmethod 0 next!\nnew 0 next!\nvalue 0 next!\nindex a! next!\nmut b!\nloop a!\nloop b!\nfree"; Exit-Code 0
+// Argumente werden von links nach rechts ausgewertet, und jedes sperrt sein Objekt erst, wenn sein
+// Wert feststeht: Ein früheres Argument darf das Objekt eines späteren noch ändern, ein Index oder
+// eine Grenze das eigene lesen, bei jeder Art von Aufruf und in der Quelle einer Schleife.
+class P {
+public:
+    string name;
+    constructor(string name) { this.name = name + "!"; }
+}
+
+class K {
+public:
+    P p = new P("p");
+    P? q = new P("q");
+    P[] vs = [new P("a"), new P("b")];
+    i64 n = 0;
+    i64 count() { return vs.length; }
+    i64 next() mut {
+        n++;
+        p = new P("next");
+        return 0;
+    }
+}
+
+class Q {
+public:
+    constructor(i64 i, P p) { print($"new {i} {p.name}"); }
+}
+
+class U {
+public:
+    static void show(i64 i, P p) { print($"static {i} {p.name}"); }
+    static void two(P a, P b) { print($"index {a.name} {b.name}"); }
+    static void change(mut P p) {
+        print("mut " + p.name);
+        p.name = "changed";
+    }
+    void both(i64 i, P p) { print($"method {i} {p.name}"); }
+}
+
+i32 main(string[] args) {
+    shared K k = new K();
+    shared K h = new K();
+    U::show(k.next(), k.p);
+    U::show(k.n++, k.p);
+    U u = new U();
+    u.both(k.next(), k.p);
+    Q q = new Q(k.next(), k.p);
+    Func<i64, P, void> f = own (i64 i, P p) => print($"value {i} {p.name}");
+    f(k.next(), k.p);
+    U::two(h.vs[k.next()], k.p);
+    U::change(mut h.vs[h.count() - 1]);
+    h.vs[1] = new P("b");
+    for (P x : h.vs[0..h.count()]) {
+        print("loop " + x.name);
+    }
+    h.vs.clear();
+    discard k.next();
+    print("free");
+    return 0;
+}

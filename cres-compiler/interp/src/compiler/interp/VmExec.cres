@@ -568,33 +568,11 @@ public:
                 { shared Val nv = makeLambda(mut it, fn.lambdas[b], fb, fr); it.rv[fb + a] = nv; }
                 break;
             }
-            case 83: {
-                shared VmFunc fn = it.fns[fid];
-                // LOCKCALL mark, site, mutThis
-                lockCall(mut it, fn.sites[b], fb, fr, a, c != 0);
-                break;
-            }
-            case 84: {
-                i64 mark = it.ri[fb + a];
-                while (it.vmLockObj.length > mark) {
-                    shared Obj o = it.vmLockObj.pop();
-                    bool m = it.vmLockMut.pop();
-                    ByteRuntime::unlock(o, m);
-                    if (it.access) {
-                        it.noteUnlock(o, m);
-                    }
-                }
-                break;
-            }
             case 86: {
                 // LOCKSCOPE reg, root, mut + 2 * n, line: keine Sperre, wenn eines der n Register
                 // davor dasselbe Objekt schon hält. line -1: nur das Objekt eintragen, das ein
-                // anderer Befehl gesperrt hat; line < -1 steht für -2 - line: keine Sperre, wenn das
-                // Objekt schon zum Schreiben gesperrt ist
+                // anderer Befehl gesperrt hat
                 shared Obj? o = sharedRoot(it, b, fb, fr);
-                if (x < -1 && o != null && o.lock == -1) {
-                    o = null;
-                }
                 for (i64 k = 1; k <= c / 2 && o != null; k++) {
                     shared Obj? p = it.rv[fb + a - k].o;
                     if (p != null && same(p, o)) {
@@ -606,7 +584,7 @@ public:
                         try {
                             it.acquire(o, c % 2 != 0);
                         } catch (Unwind u) {
-                            throw ByteRuntime::at(u, cast<i32>(x >= 0 ? x : -2 - x));
+                            throw ByteRuntime::at(u, cast<i32>(x));
                         }
                     }
                     it.rv[fb + a] = Val::borrowOf(o);
@@ -2641,41 +2619,6 @@ public:
         return code;
     }
 
-    // ------------------------------------------------------------ Sperren eines Aufrufs (V-1)
-
-    static void lockCall(mut ByteRuntime it, shared VmSite site, i64 fb, i64 fr, i64 mark, bool mutThis) {
-        it.ri[fb + mark] = it.vmLockObj.length;
-        if (site.recvRoot >= 0) {
-            shared Obj? ro = sharedRoot(it, site.recvRoot, fb, fr);
-            if (ro != null) {
-                try {
-                    it.acquire(ro, mutThis);
-                } catch (Unwind u) {
-                    throw ByteRuntime::at(u, site.recvLine);
-                }
-                it.vmLockObj.push(ro);
-                it.vmLockMut.push(mutThis);
-            }
-        }
-        for (i64 i = 0; i < site.argRoots.length; i++) {
-            i64 root = site.argRoots[i];
-            if (root < 0) {
-                continue;
-            }
-            shared Obj? o = sharedRoot(it, root, fb, fr);
-            if (o != null) {
-                bool mutable = site.argMut[i];
-                try {
-                    it.acquire(o, mutable);
-                } catch (Unwind u) {
-                    throw ByteRuntime::at(u, site.argLines[i]);
-                }
-                it.vmLockObj.push(o);
-                it.vmLockMut.push(mutable);
-            }
-        }
-    }
-
     // ------------------------------------------------------------ Aufrufe
 
     // new: Objekt anlegen und den Konstruktor laufen lassen; die Argumente gehen von den
@@ -3725,16 +3668,6 @@ public:
                 ByteRuntime::unlock(o, arg != 0);
                 if (it.access) {
                     it.noteUnlock(o, arg != 0);
-                }
-            }
-        } else if (act == Va::UNLOCKTO) {
-            i64 mark = it.ri[r];
-            while (it.vmLockObj.length > mark) {
-                shared Obj o = it.vmLockObj.pop();
-                bool m = it.vmLockMut.pop();
-                ByteRuntime::unlock(o, m);
-                if (it.access) {
-                    it.noteUnlock(o, m);
                 }
             }
         } else if (act == Va::BACKPUT) {

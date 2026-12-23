@@ -32,8 +32,9 @@ Usage (from the repository root or from cres-compiler/):
                                                             4.2): verdict, rule and output everywhere
   python -X utf8 cres-compiler/combos.py --locks            the same uses with a value inside a shared
                                                             object that another holder or the called code
-                                                            itself changes: BorrowError or the old value,
-                                                            in every runtime
+                                                            itself changes, and what the index of a place
+                                                            may write (lw/...): BorrowError or the old
+                                                            value, in every runtime
   options: --cresc EXE --crescc EXE --std DIR (other builds, e.g. an old state for a cross-check)
            --impls cresc,crescc,cresi,native,release,nocompact,nospec   --jobs N   --keep DIR
            --only REGEX (filter by case id "root/access/op/elem/effect")   --report FILE
@@ -1689,7 +1690,8 @@ def loans_check(tools, impls, cases, work, jobs):
 # In LK_OWN_USES the change comes from the code that the operation itself calls with the value or
 # as the value: a copy constructor, equals, compareTo, a comparison function, a function value.
 # In LK_INDEX_USES the value stands in the index of an argument or of a loop source whose own
-# object `z` is locked already: its object is locked on its own.
+# object `z` is read as well: its object is locked on its own.
+# The cases lw/... below ask the opposite question: what may the index of a place do itself?
 # `python combos.py --locks`.
 #
 # form: (expression, object that `o` holds in the case "same")
@@ -1782,7 +1784,7 @@ def lk_expected(c):
 
 
 def lk_name(c):
-    return "lk_" + c["id"][3:].replace("/", "_")
+    return c["id"].replace("/", "_")
 
 
 def lk_render(c):
@@ -1935,12 +1937,213 @@ public:
     return "\n".join(P)
 
 
+# ---- what the index of a place does itself (lw/...)
+#
+# Place x operation in its index x who else holds the object the operation goes to. The place is
+# {h}.vs[I]; the operation I writes or reads the object of {k} and gives 0. A place is locked when
+# its value is there, whatever uses it. Until then every operation in it is checked as anywhere:
+# a write wants a free object, a read one that nobody writes to; and while the index runs code, the
+# object of the place before `[` is locked for reading.
+#
+# use: line with {h}, {k} and {I}; r gets 1 (see lw_expected for the one exception)
+LW_USES = {
+    "arg":       "r = LwU::get({h}.vs[{I}]);",
+    "mutarg":    "r = LwU::chg(mut {h}.vs[{I}]);",
+    "mutprim":   "LwU::inc(mut {h}.ns[{I}]); r = {h}.ns[0];",
+    "muttuple":  "LwU::tup(mut {h}.ts[{I}]); r = {h}.ts[0].0;",
+    "range":     "r = LwU::head({h}.vs[{I}..2]);",
+    "mutrange":  "r = LwU::headm(mut {h}.vs[{I}..2]);",
+    "ctor":      "LwQ y = new LwQ({h}.vs[{I}]); r = y.n;",
+    "funval":    "Func<LwP, i64> fn = own (LwP x) => x.n; r = fn({h}.vs[{I}]);",
+    "recv":      "r = {h}.vs[{I}].get();",
+    "mutrecv":   "r = {h}.vs[{I}].chg();",
+    "loop":      "for (LwP x : {h}.vss[{I}]) { r += x.n; }",
+    "looprange": "for (LwP x : {h}.vs[{I}..1]) { r += x.n; }",
+    "mutloop":   "for (mut LwP x : mut {h}.vs[{I}..1]) { r += x.chg(); }",
+    "chain":     "r = {h}.vss[{I}].seq().filter((LwP x) => x.n > 0).count();",
+    "builtin":   "LwP e = new LwP(1); r = {h}.vss[{I}].contains(e) ? 1 : 0;",
+    "read":      "r = {h}.vs[{I}].n;",
+    "ref":       "ref LwP x = {h}.vs[{I}]; r = x.n;",
+    "eq":        "r = {h}.vs[{I}] == LwU::one() ? 1 : 0;",
+    "copy":      "LwP y = copy({h}.vs[{I}]); r = y.n;",
+    "choice":    "r = LwU::get(LwU::yes() ? {h}.vs[{I}] : {h}.vs[1]);",
+    "first":     "r = LwU::two({h}.vs[{I}], j.p);",
+    "second":    "r = LwU::two(j.p, {h}.vs[{I}]);",
+}
+LW_RANGES = ("range", "mutrange", "looprange", "mutloop")
+LW_WRITING = ("mutarg", "mutprim", "muttuple", "mutrange", "mutrecv", "mutloop")
+# operation: (expression with {k}, writes, runs code)
+LW_OPS = {
+    "replace":    ("LwU::zero(replace(mut {k}.p, new LwP(9)))", True, True),
+    "replacevec": ("LwU::zerov(replace(mut {k}.vs, [new LwP(9), new LwP(9)]))", True, True),
+    "take":       ("LwU::zeroq(take(mut {k}.q))", True, True),
+    "remove":     ("{k}.v.remove(0)", True, True),
+    "mutprim":    ("LwU::incr(mut {k}.n)", True, True),
+    "call":       ("LwU::alter({k})", True, True),
+    "inc":        ("{k}.n++", True, False),
+    "read":       ("{k}.i", False, False),
+    "readcall":   ("LwU::id({k}.i)", False, True),
+    "lend":       ("LwU::peek({k}.p)", False, True),
+}
+# holder: (which object {k} is: the variable h itself, a second reference to it, another object;
+#          whether a binding lends the object of {k}: "" no, "ro" reading, "mut" writing)
+LW_HOLDERS = {
+    "own": ("h", ""), "alias": ("h2", ""), "other": ("new", ""), "ownheld": ("h", "ro"),
+    "aliasheld": ("h2", "ro"), "otherheld": ("new", "ro"), "otherheldmut": ("new", "mut"), "aliasheldmut": ("h2", "mut"),
+}
+
+
+def lw_cases():
+    out = []
+    for use in LW_USES:
+        for op, (_, writes, _) in LW_OPS.items():
+            for holder, (obj, _) in LW_HOLDERS.items():
+                # a write through the variable of a range in its own bounds: rejected (R-5.17, --loans)
+                if use in LW_RANGES and obj == "h" and writes and op != "call":
+                    continue
+                out.append({"id": f"lw/{use}/{op}/{holder}", "use": use, "op": op, "holder": holder})
+    return out
+
+
+def lw_expected(c):
+    """(BorrowError?, output line)"""
+    _, writes, runs = LW_OPS[c["op"]]
+    obj, held = LW_HOLDERS[c["holder"]]
+    one = obj != "new"                      # the operation goes to the object of the place
+    if held == "mut":
+        locked = True                       # nobody else may even read it
+    elif writes and (held or c["use"] == "second" or one and runs):
+        locked = True                       # lent by the binding, by the first argument, by the place
+    else:
+        locked = c["use"] in LW_WRITING and one and held == "ro"        # the place itself is lent `mut`
+    # the second argument is evaluated after the index of the first one and sees its new p
+    value = 9 if c["use"] == "first" and c["op"] in ("replace", "call") else 1
+    return locked, f'{c["id"]} {value}'
+
+
+def lw_render(c):
+    obj, held = LW_HOLDERS[c["holder"]]
+    k = "h" if obj == "h" else "k"
+    line = LW_USES[c["use"]].replace("{I}", LW_OPS[c["op"]][0]).replace("{h}", "h").replace("{k}", k)
+    L = [f"class {lk_name(c)} {{", "public:", "    static void run() {",
+         "        shared LwK h = new LwK();"]
+    if k == "k":
+        L.append("        shared LwK k = " + ("h;" if obj == "h2" else "new LwK();"))
+    L += ["        i64 r = 0;", "        {"]
+    if held:
+        L += [f"            shared LwK u = {k};",
+              "            ref mut LwP held = mut u.p;" if held == "mut" else "            ref LwP held = u.p;"]
+    if c["use"] in ("first", "second"):
+        L.append(f"            shared LwK j = {k};")
+    L.append("            " + line)
+    if held:
+        L.append("            r = r * held.n;")
+    # afterwards every object is free again
+    L += ["        }", "        h.clear();"] + (["        k.clear();"] if k == "k" else [])
+    return "\n".join(L + [f'        print("{c["id"]} " + r.toString());', "    }", "}"])
+
+
+LW_PRELUDE = '''class LwP {
+public:
+    import Equatable<LwP>;
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+
+    copy(LwP o) {
+        n = o.n;
+    }
+
+    i64 get() { return n; }
+
+    i64 chg() mut {
+        i64 was = n;
+        n = 5;
+        return was;
+    }
+
+    bool equals(LwP o) { return n == o.n; }
+}
+
+class LwQ {
+public:
+    i64 n;
+
+    constructor(LwP p) {
+        n = p.n;
+    }
+}
+
+class LwK {
+public:
+    LwP p = new LwP(1);
+    LwP? q = new LwP(1);
+    i64 n = 0;
+    i64 i = 0;
+    i64[] v = [0, 0];
+    i64[] ns = [0, 0];
+    (i64, i64)[] ts = [(0, 0), (0, 0)];
+    LwP[] vs = [new LwP(1), new LwP(2)];
+    LwP[][] vss = [];
+
+    constructor() {
+        vss.push([new LwP(1)]);
+    }
+
+    void clear() mut {
+        p = new LwP(7);
+        q = null;
+        vs.clear();
+        vss.clear();
+    }
+}
+
+class LwU {
+public:
+    static bool yes() { return true; }
+    static LwP one() { return new LwP(1); }
+    static i64 get(LwP p) { return p.n; }
+    static i64 chg(mut LwP p) { return p.chg(); }
+    static void inc(mut i64 n) { n = n + 1; }
+    static void tup(mut (i64, i64) t) { t.0 = 1; }
+    static i64 head(Slice<LwP> v) { return v[0].n; }
+    static i64 headm(mut Slice<LwP> v) { return v[0].chg(); }
+    static i64 two(LwP a, LwP b) { return a.n * b.n; }
+    static i64 zero(own LwP p) { return 0; }
+    static i64 zerov(own LwP[] p) { return 0; }
+    static i64 zeroq(own LwP? p) { return 0; }
+    static i64 id(i64 i) { return i; }
+    static i64 peek(LwP p) { return p.n - 1; }
+
+    static i64 incr(mut i64 n) {
+        n = n + 1;
+        return 0;
+    }
+
+    static i64 alter(shared LwK k) {
+        k.p = new LwP(9);
+        k.vs = [new LwP(9), new LwP(9)];
+        return 0;
+    }
+}
+'''
+
+
 def lk_program(cases):
-    L = [lk_prelude()] + [lk_render(c) for c in cases]
+    if cases[0]["id"].startswith("lw/"):
+        L = [LW_PRELUDE] + [lw_render(c) for c in cases]
+    else:
+        L = [lk_prelude()] + [lk_render(c) for c in cases]
     L.append("i32 main(string[] args) {\n    string name = args[0];\n    switch (name) {")
     L += [f'        case "{c["id"]}": {{\n            {lk_name(c)}::run();\n        }}' for c in cases]
     L.append('        default: {\n            print("no such case");\n        }\n    }\n    return 0;\n}')
     return "\n".join(L) + "\n"
+
+
+def lk_verdict(c):
+    return lw_expected(c) if c["id"].startswith("lw/") else lk_expected(c)
 
 
 def locks_check(tools, impls, cases, work, jobs):
@@ -1962,7 +2165,7 @@ def locks_check(tools, impls, cases, work, jobs):
 
     def one(impl, cmd, c):
         code, out = run(cmd + [c["id"]], timeout=60)
-        locked, line = lk_expected(c)
+        locked, line = lk_verdict(c)
         lines = [x.strip() for x in out.splitlines() if x.strip()]
         if locked:
             if code != 2 or line in lines or "BorrowError" not in out:
@@ -1973,7 +2176,9 @@ def locks_check(tools, impls, cases, work, jobs):
 
     with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
         # an interpreter reads the program again for every case: small files; a C compiler runs per file
-        parts = [(i, k, p) for i in impls for k, p in enumerate(chunks(cases, 30 if i in ("cresc", "cresi") else 120))]
+        kinds = [[c for c in cases if c["id"].startswith("lw/") == w] for w in (False, True)]
+        parts = [(i, k, p) for i in impls
+                 for k, p in enumerate(p for part in kinds for p in chunks(part, 30 if i in ("cresc", "cresi") else 120))]
         for (impl, k, part), (cmd, bad) in zip(parts, ex.map(lambda x: prepare(*x), parts)):
             if bad:
                 deviations.append(("locks", impl, f"file {k}: {bad}"))
@@ -2071,22 +2276,23 @@ def main():
         return 1 if deviations else 0
 
     if a.locks:
-        cases = lk_cases()
+        cases = lk_cases() + lw_cases()
         if a.only:
             rx = re.compile(a.only)
             cases = [c for c in cases if rx.search(c["id"])]
         if a.stats:
-            n = sum(1 for c in cases if lk_expected(c)[0])
+            n = sum(1 for c in cases if lk_verdict(c)[0])
             uses = len(LN_USES) + len(LK_OWN_USES) + len(LK_INDEX_USES)
             print(f"{len(cases)} lock cases: {len(LK_FORMS)} forms, {len(LN_TYPES) + len(LK_OWN_TYPES)} types, {uses} uses; "
+                  f"in the index of a place {len(LW_USES)} uses, {len(LW_OPS)} operations, {len(LW_HOLDERS)} holders; "
                   f"model: BorrowError {n}, runs {len(cases) - n}")
             return 0
         if a.show:
             c = next((c for c in cases if c["id"] == a.show), None)
             if not c:
                 tool_error("no such case")
-            print(lk_render(c))
-            locked, line = lk_expected(c)
+            print(lw_render(c) if c["id"].startswith("lw/") else lk_render(c))
+            locked, line = lk_verdict(c)
             print("model:", "BorrowError" if locked else f"prints {line!r}")
             return 0
         tools = Tools(a)

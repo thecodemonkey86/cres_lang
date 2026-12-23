@@ -96,8 +96,6 @@ public:
     static const i64 CALL = 80;
     static const i64 NEW = 81;
     static const i64 LAMBDA = 82;
-    static const i64 LOCKCALL = 83;
-    static const i64 UNLOCKTO = 84;
     static const i64 LOCKSCOPE = 86;
     static const i64 UNLOCK = 87;
     static const i64 CHECKREAD = 88;
@@ -251,10 +249,8 @@ public:
     i64 prim = -1;
     i64 def = -1;
     i64 index = -1;
-    // nur beim Absenken: Nummer in VmFunc.sites (-1: noch keine) und Zahl der Sperren für Bereiche
-    // und Pfade, die der Aufruf auf dem Aufräumstapel hält (hold): für den Empfänger vor, für die
-    // Argumente nach den Sperren der Wurzeln (LOCKCALL)
-    i64 at = -1;
+    // nur beim Absenken: Zahl der Sperren, die der Aufruf auf dem Aufräumstapel hält (hold), für den
+    // Empfänger und darüber für die Argumente
     i64 recvHolds = 0;
     i64 holds = 0;
     bool isVirtual = false;
@@ -289,14 +285,6 @@ public:
     i64 target = 0;
     // Typen (Zerlegen eines Tupels: Zieltypen der Variablen)
     i64[] tys = [];
-    // Rahmenregister für Marken (Sperren, Bindung)
-    i64 mark = -1;
-    // Sperren: Wurzelregister des Empfängers, der Argumente (-1 keine) und Zeilen
-    i64 recvRoot = -1;
-    i32 recvLine = 0;
-    i64[] argRoots = [];
-    i32[] argLines = [];
-    bool[] argMut = [];
 
     constructor(i64 id) {
         this.id = id;
@@ -374,8 +362,6 @@ public:
     static const i64 TEMPS = 2;
     // Sperre eines Blocks lösen (Register mit dem Objekt, arg: schreibend)
     static const i64 UNLOCK = 3;
-    // Sperren eines Aufrufs bis zur Marke lösen
-    static const i64 UNLOCKTO = 4;
     // Zelle einer Variablen freigeben
     static const i64 DROPCELL = 5;
     // Bindungsmarke zurücksetzen

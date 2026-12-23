@@ -181,7 +181,6 @@ placert:hasPathRef:+2:logic:0  # V1: "ja" bei jedem Knoten; pathRefs findet dana
 placert:keepRef:+4:logic:0  # V9: jeder Verweis unter einer Variablen oder this wird zusätzlich gehalten
 placert-cgen:changeLevel:+5:relop:0  # V1: fast jeder Knoten zählt als Aufruf (Stufe 1 statt 0)
 placert-cgen:usesLambda:+9:return-flip:0  # V1: "Lambda" bei jedem Wert; fixedPlace sagt dann nie "fest", und CGen bestimmt das Ziel nach der rechten Seite neu
-vmlower:hold:+1:relop:0  # V6
 vmlower:keptReg:+1:release-order:0  # V7
 vmlower:cellTy:+1:relop:1  # C5: Typ 0 ist TK::Error, nie shared oder weak
 vmlower:wantsValue:+1:relop:0  # C5: Typ 0 ist TK::Error und kommt als Zieltyp nicht vor

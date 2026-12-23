@@ -9,22 +9,72 @@ cause: Within an argument or a loop source whose own root was locked, no other p
 
 --- cres-compiler/src/compiler/gen/CGen.cres
 <<<<
-        string[] roots = holdRoots(a, true, false, soft);
+    // Klasse für Felder und statische Felder; -1: keine
+    i64 cls = -1;
+====
+    // Klasse für Felder und statische Felder; -1: keine
+    i64 cls = -1;
+    bool binding = false;
+>>>>
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+                v = eval(a);
+                i64 later = strViewLevel(a) > 0 ? argLevel(argsNode, i, whole) : 0;
+====
+                bool saved = f.binding;
+                f.binding = rootVar(a) != "";
+                v = eval(a);
+                f.binding = saved;
+                i64 later = strViewLevel(a) > 0 ? argLevel(argsNode, i, whole) : 0;
+>>>>
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+        string[] roots = holdRanges(a, true, false);
+        holdRefs(capAt, false, a.line, roots);
+        return lab;
 ====
         string[] roots = [];
-        if (!soft) {
-            roots = holdRoots(a, true, false, soft);
+        if (!f.binding) {
+            roots = holdRanges(a, true, false);
         }
+        holdRefs(capAt, false, a.line, roots);
+        return lab;
 >>>>
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres
 <<<<
-        bool soft = bound;
-
+    bool inLambda = false;
 ====
-        bool soft = bound;
-        if (soft) {
-            roots = [];
-        }
+    bool inLambda = false;
+    bool bound = false;
+>>>>
 
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+                v = value(a, false, -1);
+                v = pin(a, v);
+                v = storeConvert(v, storeOf(a.id));
+                if (wantsValue(pt)) {
+====
+                bool wasBound = bound;
+                bound = rootOf(a) >= 0;
+                v = value(a, false, -1);
+                bound = wasBound;
+                v = pin(a, v);
+                v = storeConvert(v, storeOf(a.id));
+                if (wantsValue(pt)) {
+>>>>
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+    i64 holdPlace(Node a, i64 from) mut {
+====
+    i64 holdPlace(Node a, i64 from) mut {
+        if (bound) {
+            holdPath(from, false, -1, a.line);
+            pushWaiting();
+            return 0;
+        }
 >>>>

@@ -1,0 +1,42 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.7, R-5.9, R-5.17, R-8.2, V-1
+// Aussage: R-5.17/n
+// Erwartet: Ausgabe "p! a!"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Das erste Argument ist gesperrt, sobald es feststeht: Der Index des zweiten kann es nicht ersetzen,
+// auch nicht über die Variable, aus der das zweite selbst geliehen ist.
+class P {
+public:
+    string name;
+    constructor(string name) { this.name = name + "!"; }
+}
+
+class K {
+public:
+    P p = new P("p");
+    P? q = new P("q");
+    P[] vs = [new P("a"), new P("b")];
+    i64 n = 0;
+    i64 count() { return vs.length; }
+    i64 next() mut {
+        n++;
+        p = new P("next");
+        return 0;
+    }
+}
+
+class U {
+public:
+    static void show(P p) { print(p.name); }
+    static void two(P a, P b) { print(a.name + " " + b.name); }
+    static i64 zero(own P p) { return 0; }
+}
+
+i32 main(string[] args) {
+    shared K k = new K();
+    shared K h = new K();
+    shared K j = h;
+    U::two(j.p, h.vs[h.n]);
+    U::two(j.p, h.vs[U::zero(replace(mut h.p, new P("other")))]);
+    print("end");
+    return 0;
+}

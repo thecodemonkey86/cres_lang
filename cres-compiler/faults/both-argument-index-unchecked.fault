@@ -1,0 +1,86 @@
+id: both-argument-index-unchecked
+runtime: both
+fix: 2026-12-23
+found: deep review of 23bc288 (23.12.2026)
+tests: ch05_ownership/runtime/l151_argument_index_replaces_lent_object, ch05_ownership/runtime/l152_mut_argument_index_takes_lent_object, ch05_ownership/runtime/l154_argument_index_reads_object_locked_for_writing, ch05_ownership/runtime/l155_second_argument_replaces_first
+shows: output
+tool: locks
+cause: While an argument whose own root was locked was evaluated, no place in it checked any lock: replace, take and ++ in the index of f(h.vs[zero(replace(mut k.p, q))]) changed an object that was lent, and what was lent from it read freed memory.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+    // Klasse für Felder und statische Felder; -1: keine
+    i64 cls = -1;
+====
+    // Klasse für Felder und statische Felder; -1: keine
+    i64 cls = -1;
+    bool binding = false;
+>>>>
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+                v = eval(a);
+                i64 later = strViewLevel(a) > 0 ? argLevel(argsNode, i, whole) : 0;
+====
+                bool saved = f.binding;
+                f.binding = rootVar(a) != "";
+                v = eval(a);
+                f.binding = saved;
+                i64 later = strViewLevel(a) > 0 ? argLevel(argsNode, i, whole) : 0;
+>>>>
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+    void checkPlace(Node e, bool mutable) mut {
+====
+    void checkPlace(Node e, bool mutable) mut {
+        if (f.binding) {
+            return;
+        }
+>>>>
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+    bool inLambda = false;
+====
+    bool inLambda = false;
+    bool bound = false;
+>>>>
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+                v = value(a, false, -1);
+                v = pin(a, v);
+                v = storeConvert(v, storeOf(a.id));
+                if (wantsValue(pt)) {
+====
+                bool wasBound = bound;
+                bound = rootOf(a) >= 0;
+                v = value(a, false, -1);
+                bound = wasBound;
+                v = pin(a, v);
+                v = storeConvert(v, storeOf(a.id));
+                if (wantsValue(pt)) {
+>>>>
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+        i64 root = rootOf(t);
+        if (root >= 0) {
+            discard emit(Vo::CHECKREAD, root, mutable ? 1 : 0, 0, t.kids[0].line);
+====
+        i64 root = bound ? -1 : rootOf(t);
+        if (root >= 0) {
+            discard emit(Vo::CHECKREAD, root, mutable ? 1 : 0, 0, t.kids[0].line);
+>>>>
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+            i64 root = rootOf(target);
+            if (root >= 0) {
+                discard emit(Vo::CHECKREAD, root, 1, 0, target.line);
+====
+            i64 root = bound ? -1 : rootOf(target);
+            if (root >= 0) {
+                discard emit(Vo::CHECKREAD, root, 1, 0, target.line);
+>>>>

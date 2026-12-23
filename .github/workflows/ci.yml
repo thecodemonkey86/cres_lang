@@ -248,7 +248,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [tests-1, tests-2, tests-3, interp-1, interp-2, interp-3, threads, compare, fuzz-1, fuzz-2, compiler, tsan, profiles]
+        part: [tests-1, tests-2, tests-3, interp-1, interp-2, interp-3, threads, compare-1, compare-2, fuzz-1, fuzz-2, compiler, tsan, profiles]
     env:
       CRES_BUILD_CACHE: off
     steps:
@@ -277,9 +277,10 @@ jobs:
       - name: Run chapter 16 and the tests of processes and network under ThreadSanitizer
         if: matrix.part == 'threads'
         run: sh .github/scripts/sanitized-compiler.sh threads
-      - name: Compare native programs under the sanitizers with the interpreter (runtime tests and 50 FCres programs)
-        if: matrix.part == 'compare'
-        run: python3 -X utf8 cres-compiler/compare_c.py --sanitize address,undefined --fr 50
+      - name: Compare native programs under the sanitizers with the interpreter (runtime tests up to chapter 12, or 13 to 16 and 50 FCres programs)
+        # two parts since 23.12.2026: all of them together took between 27 and more than 40 minutes
+        if: startsWith(matrix.part, 'compare-')
+        run: python3 -X utf8 cres-compiler/compare_c.py --sanitize address,undefined ${{ matrix.part == 'compare-1' && '--skip ch13 --skip ch15 --skip ch16' || '--fr 50 ch13 ch15 ch16' }}
       # The fuzzer checks as many seeds as fit into 25 minutes (--max-time); with the build cache
       # the runtime is compiled once per mode instead of twice per seed
       - name: Fuzz the collections (seeds from 0, native under the sanitizers against cresi)
@@ -323,7 +324,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [programs, mutants, mutants-asan, server, variants-cresi, variants-cresc, combos, checker-mutants, alias, faults, codegen-mutants, threads, world, ffi, debugger]
+        part: [programs, mutants, mutants-asan, server, variants-cresi, variants-cresc, combos, locks, checker-mutants, alias, faults, codegen-mutants, threads, world, ffi, debugger]
     env:
       FUZZ_SEED: ${{ inputs.fuzz_seed || '0' }}
     steps:
@@ -341,7 +342,7 @@ jobs:
         if: (matrix.part != 'checker-mutants' && matrix.part != 'faults' && matrix.part != 'codegen-mutants') || (github.event_name != 'push' && github.event_name != 'pull_request')
         run: sh cres-compiler/bootstrap/bootstrap.sh
       - name: Build cresc
-        if: matrix.part == 'programs' || matrix.part == 'mutants' || matrix.part == 'variants-cresc' || matrix.part == 'combos' || matrix.part == 'alias' || matrix.part == 'threads' || matrix.part == 'world' || matrix.part == 'ffi' || ((matrix.part == 'faults' || matrix.part == 'codegen-mutants') && github.event_name != 'push' && github.event_name != 'pull_request')
+        if: matrix.part == 'programs' || matrix.part == 'mutants' || matrix.part == 'variants-cresc' || matrix.part == 'combos' || matrix.part == 'locks' || matrix.part == 'alias' || matrix.part == 'threads' || matrix.part == 'world' || matrix.part == 'ffi' || ((matrix.part == 'faults' || matrix.part == 'codegen-mutants') && github.event_name != 'push' && github.event_name != 'pull_request')
         run: cargo build --locked --manifest-path cresc/Cargo.toml
       - name: Random programs over the whole language (cresc against cresi, every fifth seed natively under the sanitizers)
         if: matrix.part == 'programs'
@@ -414,8 +415,10 @@ jobs:
         run: python3 -X utf8 cres-compiler/combos.py --loans --jobs 4
       - name: Locks of values in shared objects (Chapter 5; cresc, cresi and natively in both modes)
         # the same uses with a value inside a shared object that a second holder changes meanwhile:
-        # BorrowError or the value from before the change, one run per case (1952 cases)
-        if: matrix.part == 'combos'
+        # BorrowError or the value from before the change; and what the index of a place may do itself
+        # (lw/...), one run per case (3664 cases); a part of its own, because it takes as long as all
+        # other tables together
+        if: matrix.part == 'locks'
         env:
           CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
           CRES_CHECK_ACCESS: '1'
