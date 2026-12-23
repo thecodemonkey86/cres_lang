@@ -135,7 +135,7 @@ Die Testprogramme liegen in `conformance/ch06_null_safety/`; geprüft werden sie
 | R-6.3 Vergleich mit null | `a01_narrowing.cres` | `n06_compare_non_nullable.cres` |
 | R-6.4 Felder, Elemente | `a03_fields.cres` | `n02_narrow_field.cres`, `n11_narrow_element.cres` |
 | R-6.6 – R-6.8 Bedingungen, if | `a01_narrowing.cres` | `n04_if_without_exit.cres`, `n05_wrong_side_of_or.cres` |
-| R-6.9 Schleifen | `a01_narrowing.cres` | `n12_loop_invalidates_narrowing.cres` |
+| R-6.9 Schleifen | `a01_narrowing.cres`, `a08_loop_chain_keeps_facts.cres` | `n12_loop_invalidates_narrowing.cres`, `n33_loop_fact_lost_after_many_passes.cres` |
 | R-6.10 assert | `a01_narrowing.cres` | – |
 | R-6.11 Zuweisung | `a01_narrowing.cres` | `n03_assignment_invalidates_narrowing.cres` |
 | R-6.15 Holen | `a03_fields.cres` | `n13_move_out_of_field.cres` |

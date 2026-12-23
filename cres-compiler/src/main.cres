@@ -1099,17 +1099,22 @@ public:
     }
 
     // crescc fmt (M20): formatiert Dateien nach dem Stil aus „Cres Werkzeuge“; mit --check
-    // werden nur die Dateien genannt, die sich ändern würden (Exit-Code 1)
+    // werden nur die Dateien genannt, die sich ändern würden (Exit-Code 1). Der Formatierer
+    // parst nicht und würde auch cres.yaml umschreiben; andere Endungen als .cres sind deshalb
+    // ein Fehler. Nach einem Fehler geht es mit der nächsten Datei weiter.
     static i32 fmt(string[] paths, bool check) {
         string[] files = [];
+        i32 code = 0;
         for (string p : paths) {
             if (Dir::exists(p)) {
                 cresFiles(p, mut files);
+            } else if (Path::extension(p) != "cres") {
+                Console::error("error " + p + ": not a .cres file");
+                code = 1;
             } else {
                 files.push(p);
             }
         }
-        i32 code = 0;
         for (string f : files) {
             string text = "";
             try {
@@ -1132,6 +1137,10 @@ public:
                 }
             } catch (FormatError e) {
                 Console::error("error " + f + ":" + e.line.toString() + ":" + e.col.toString() + " " + e.message);
+                code = 1;
+            } catch (IOException e) {
+                // etwa eine schreibgeschützte Datei; die Meldung nennt den Pfad
+                Console::error("error " + e.message);
                 code = 1;
             }
         }
@@ -1509,13 +1518,17 @@ i32 main(string[] args) {
         return Main::serveRegistry(positional[0], host, port, cert, key);
     }
     if (args.length == 2 && args[0] == "cache" && (args[1] == "info" || args[1] == "clean")) {
-        BuildCache cache = BuildCache::open();
-        if (args[1] == "info") {
+        try {
+            BuildCache cache = BuildCache::open();
+            if (args[1] == "clean") {
+                return cache.clean();
+            }
             cache.info();
-        } else {
-            cache.clean();
+            return 0;
+        } catch (ToolchainError e) {
+            Console::error(e.message);
+            return 1;
         }
-        return 0;
     }
     if (args.length == 3 && args[0] == "pre") {
         return Main::pre(args[1], args[2]);

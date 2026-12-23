@@ -36,6 +36,9 @@ export class BuildCache {
 public:
     // Ändern, wenn sich Format oder Bedeutung der Einträge ändern
     static const string FORMAT = "cres-build-1";
+    // Ordner im Cache: Objektdateien, Programme, Versionen des C-Compilers, gemeinsam genutzte
+    // Bibliotheken (NativeLib::builtDir)
+    static const string[] KINDS = ["o", "p", "cc", "native"];
     // "" : abgeschaltet (CRES_BUILD_CACHE=off oder kein Ort)
     string dir = "";
     bool trace = false;
@@ -46,28 +49,30 @@ public:
 
     // Ort aus CRES_BUILD_CACHE, sonst %LOCALAPPDATA%\cres\build, $XDG_CACHE_HOME/cres/build
     // oder ~/.cache/cres/build; CRES_BUILD_CACHE_SIZE (Bytes, auch mit K, M, G) und
-    // CRES_BUILD_CACHE_TRACE=1
+    // CRES_BUILD_CACHE_TRACE=1. Wirft ToolchainError, wenn CRES_BUILD_CACHE_SIZE keine Größe ist.
     static own BuildCache open() {
         BuildCache c = new BuildCache();
         c.trace = (Env::get("CRES_BUILD_CACHE_TRACE") ?? "") == "1";
         string? size = Env::get("CRES_BUILD_CACHE_SIZE");
         if (size != null && size.length > 0) {
             i64? v = BuildCache::parseSize(size);
-            if (v != null && v > 0) {
-                c.limit = v;
+            if (v == null) {
+                throw new ToolchainError("CRES_BUILD_CACHE_SIZE: \"" + size + "\" is not a size; use a positive number of bytes, also with K, M or G");
             }
+            c.limit = v;
         }
         string? dir = Env::get("CRES_BUILD_CACHE");
         if (dir == null || dir == "") {
             dir = BuildCache::defaultDirectory();
         }
-        if (dir == null || dir == "" || dir == "off") {
+        if (dir == null || dir == "" || dir.toLower() == "off") {
             return c;
         }
         c.dir = Path::absolute(dir);
         return c;
     }
 
+    // Größe in Bytes; null, wenn s keine positive Zahl ist oder die Größe nicht in i64 passt
     static i64? parseSize(string s) {
         string t = s.trim().toUpper();
         i64 factor = 1;
@@ -77,10 +82,42 @@ public:
             t = t.substring(0, t.length - 1);
         }
         i64? v = i64::tryParse(t);
-        if (v == null) {
+        if (v == null || v <= 0 || v > i64::MAX / factor) {
             return null;
         }
         return v * factor;
+    }
+
+    // Besteht s aus genau n Hexziffern (0 bis 9, a bis f)?
+    static bool isHex(string s, i64 n) {
+        if (s.length != n) {
+            return false;
+        }
+        for (char c : s) {
+            if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Hat der Cache die Datei angelegt? Ihr Name ist ein SHA-256, dahinter nichts oder eine
+    // Endung (.obj, .exe, .sum, .txt, .tmp), oder der einer unterbrochenen SaveFile. Der Ordner
+    // aus CRES_BUILD_CACHE kann auch andere Dateien enthalten; sie bleiben unberührt.
+    static bool ownFile(DirEntry e) {
+        if (e.kind != FileType::File) {
+            return false;
+        }
+        if (e.name.startsWith(".cres-save-") && e.name.endsWith(".tmp")) {
+            return true;
+        }
+        i64 end = e.name.indexOf(".") ?? e.name.length;
+        return BuildCache::isHex(e.name.substring(0, end), 64);
+    }
+
+    // Unterordner für Schlüssel mit denselben ersten zwei Ziffern (entryPath)
+    static bool ownFolder(DirEntry e) {
+        return e.kind == FileType::Directory && BuildCache::isHex(e.name, 2);
     }
 
     static string? defaultDirectory() {
@@ -226,11 +263,11 @@ public:
                 continue;
             }
             for (DirEntry sub : Dir::entries(top)) {
-                if (sub.kind != FileType::Directory) {
+                if (!BuildCache::ownFolder(sub)) {
                     continue;
                 }
                 for (DirEntry e : Dir::entries(sub.path)) {
-                    if (e.kind != FileType::File || e.name.endsWith(".sum")) {
+                    if (!BuildCache::ownFile(e) || e.name.endsWith(".sum")) {
                         continue;
                     }
                     try {
@@ -315,15 +352,75 @@ public:
         Console::write("Entries: " + count.toString() + "\n");
     }
 
-    // crescc cache clean
-    void clean() {
+    // crescc cache clean (T-8.5): löscht, was der Cache angelegt hat, und die Ordner, die danach
+    // leer sind. Andere Dateien bleiben liegen. Liefert den Exit-Code.
+    i32 clean() {
         if (!on()) {
             Console::write("The build cache is off (CRES_BUILD_CACHE=off).\n");
-            return;
+            return 0;
         }
-        if (Dir::exists(dir)) {
-            Dir::removeAll(dir);
+        bool ok = true;
+        for (string kind : KINDS) {
+            string top = Path::join(dir, kind);
+            if (!Dir::exists(top)) {
+                continue;
+            }
+            for (DirEntry e : Dir::entries(top)) {
+                if (kind == "native") {
+                    if (e.kind == FileType::Directory && BuildCache::isHex(e.name, 16)) {
+                        ok = BuildCache::removed(e) && ok;
+                    }
+                } else if (kind == "cc") {
+                    if (BuildCache::ownFile(e)) {
+                        ok = BuildCache::removed(e) && ok;
+                    }
+                } else if (BuildCache::ownFolder(e)) {
+                    for (DirEntry f : Dir::entries(e.path)) {
+                        if (BuildCache::ownFile(f)) {
+                            ok = BuildCache::removed(f) && ok;
+                        }
+                    }
+                    BuildCache::removeEmpty(e.path);
+                }
+            }
+            BuildCache::removeEmpty(top);
         }
+        if (!ok) {
+            return 1;
+        }
+        BuildCache::removeEmpty(dir);
         Console::write("Emptied " + dir + "\n");
+        if (Dir::exists(dir)) {
+            Console::write("It still holds files that do not belong to the cache.\n");
+        }
+        return 0;
+    }
+
+    // Löscht eine Datei oder einen Ordner mit Inhalt; false nach einer Meldung. Was ein anderer
+    // Lauf inzwischen gelöscht hat, gilt als gelöscht.
+    static bool removed(DirEntry e) {
+        try {
+            if (e.kind == FileType::Directory) {
+                Dir::removeAll(e.path);
+            } else {
+                File::delete(e.path);
+            }
+        } catch (IOException x) {
+            if (File::exists(e.path) || Dir::exists(e.path)) {
+                Console::error("Cannot delete " + x.message);
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static void removeEmpty(string path) {
+        try {
+            if (Dir::exists(path) && Dir::list(path).length == 0) {
+                Dir::remove(path);
+            }
+        } catch (IOException x) {
+            // ein anderer Lauf legt gerade etwas ab
+        }
     }
 }

@@ -1,0 +1,32 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7
+// Aussage: R-16.7/e
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Elemente der Menge haben ein shared-Feld).
+package conformance.ch16;
+
+using cres.collections.Set;
+using cres.sync.Receiver;
+
+class Counter {
+public:
+    i64 n = 0;
+}
+
+class Key {
+    import Hashable;
+    import Equatable<Key>;
+public:
+    i64 id;
+    shared Counter counter;
+    constructor(i64 id, shared Counter counter) {
+        this.id = id;
+        this.counter = counter;
+    }
+    nodiscard i64 hash() { return id; }
+    nodiscard bool equals(Key other) { return id == other.id; }
+}
+
+class Inbox {
+public:
+    Receiver<Set<Key>>? next;   // FEHLER
+}

@@ -1,0 +1,57 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.2, R-8.3
+// Erwartet: Ausgabe "64\n64\ntrue false 64\n2080"; Exit-Code 0
+// Höchstdauer: 20 s
+// 64 Operanden in einem Ausdruck: Der Interpreter durchlief jede linke Seite zweimal, die Arbeit
+// verdoppelte sich also mit jedem Operanden.
+class Count {
+public:
+    i64 n = 0;
+    bool step(bool result) mut {
+        n++;
+        return result;
+    }
+    i64 next() mut {
+        n++;
+        return n;
+    }
+}
+
+i32 main(string[] args) {
+    i64 a = 1;
+    i64 sum = a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a
+        + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a + a;
+    print(sum.toString());
+    string s = "x";
+    string text = s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s
+        + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s + s;
+    print(text.length.toString());
+    bool t = true;
+    Count c = new Count();
+    bool all = t && t && t && t && t && t && t && t && t && t && t && t && t && t && t && t
+        && t && t && t && t && t && t && t && t && t && t && t && t && t && t && t && t
+        && t && t && t && t && t && t && t && t && t && t && t && t && t && t && t && t
+        && t && t && t && t && t && t && t && t && t && t && t && t && t && t && t && t;
+    bool last = c.step(true) && c.step(true) && c.step(true) && c.step(true) && c.step(true) && c.step(true)
+        && c.step(true) && c.step(true) && c.step(true) && c.step(true) && c.step(true) && c.step(true)
+        && c.step(true) && c.step(true) && c.step(true) && c.step(true) && c.step(true) && c.step(true)
+        && c.step(true) && c.step(true) && c.step(true) && c.step(true) && c.step(true) && c.step(true)
+        && c.step(true) && c.step(true) && c.step(true) && c.step(true) && c.step(true) && c.step(true)
+        && c.step(true) && c.step(true) && c.step(true) && c.step(true) && c.step(true) && c.step(true)
+        && c.step(true) && c.step(true) && c.step(true) && c.step(true) && c.step(true) && c.step(true)
+        && c.step(true) && c.step(true) && c.step(true) && c.step(true) && c.step(true) && c.step(true)
+        && c.step(true) && c.step(true) && c.step(true) && c.step(true) && c.step(true) && c.step(true)
+        && c.step(true) && c.step(true) && c.step(true) && c.step(true) && c.step(true) && c.step(true)
+        && c.step(true) && c.step(true) && c.step(true) && c.step(false);
+    print(all.toString() + " " + last.toString() + " " + c.n.toString());
+    Count k = new Count();
+    i64 ordered = k.next() + k.next() + k.next() + k.next() + k.next() + k.next() + k.next() + k.next() + k.next() + k.next()
+        + k.next() + k.next() + k.next() + k.next() + k.next() + k.next() + k.next() + k.next() + k.next() + k.next()
+        + k.next() + k.next() + k.next() + k.next() + k.next() + k.next() + k.next() + k.next() + k.next() + k.next()
+        + k.next() + k.next() + k.next() + k.next() + k.next() + k.next() + k.next() + k.next() + k.next() + k.next()
+        + k.next() + k.next() + k.next() + k.next() + k.next() + k.next() + k.next() + k.next() + k.next() + k.next()
+        + k.next() + k.next() + k.next() + k.next() + k.next() + k.next() + k.next() + k.next() + k.next() + k.next()
+        + k.next() + k.next() + k.next() + k.next();
+    print(ordered.toString());
+    return 0;
+}

@@ -634,6 +634,17 @@ Decided on 22.12.2026 after the review of M63 and F-24 (state 56eec3d).
 - [E] R-8.24: For a constant as a label its declared type counts, not its value: `const i64 k = 7;` is no label in a `switch` over `i32`. Rejected: the range of the value, because then `case k:` would be allowed and `i32 n = k;` an error (R-4.6).
 - [E] R-4.41: Whether `weak` in generic code holds a copy is decided by the type after inserting all type arguments, not by the single type argument (`weak (T, Box)` with `T = i64` is a reference). The runtimes already did it this way.
 
+## 24m. In-depth check of 23.12.2026
+
+Decided on 23.12.2026 while fixing the findings of the in-depth check of state 23bc288.
+
+- [E] R-16.7: `Map<K, V>` and `Set<T>` are transferable if their type arguments are. Both checkers looked only at fields and therefore accepted every map, also with `shared`, `weak` and function values; a second thread could thus change a counter at the same time and free an object that the first one was still reading.
+- [E] R-13.31, R-13.19: `moveFile` and `SaveFile.commit()` replace the target in one step. Before, they deleted it and then renamed; if that failed, the old content was lost.
+- [E] R-13.31: `moveFile` only renames. If source and target are on different drives or file systems, this is an `IOException` everywhere. Before, `cresi` and the native code silently copied on Windows; the target was incomplete for a while, and on a full disk its old content would have been lost. Rejected: copying everywhere and then deleting the source, because that is not a single step and both files can remain after an interruption.
+- [E] R-13.31: `copyFile` onto the same file is an `IOException`. Rejected: leaving the file unchanged and returning its size, because a program would then not notice that it has no copy.
+- [E] T-1.10: `crescc fmt` formats only files with the extension `.cres`. The formatter does not need a syntactically correct file and therefore does not recognise a foreign one; `crescc fmt *` made `cres.yaml` unusable.
+- [E] T-8.4, T-8.5: The build cache counts and deletes only files whose names it gives itself. Before, `crescc cache clean` deleted the whole directory from `CRES_BUILD_CACHE`, and above the size limit even a build could delete other files in it.
+
 ## 25. Determinations from Chapters 1, 11, 12 and 14
 
 Decide on 21/11/2026; details in “Cres Introduction”, “Cres Packages and Projects”, “Cres Execution Model” and “Cres Conformance Tests”.

@@ -1,0 +1,98 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.31, R-13.19
+// Erwartet: Ausgabe "IOException missing.txt\nwichtig\nselbst\nneu false\nIOException c.txt\nIOException sub/../c.txt\ninhalt\ntrue 1\nIOException true false"; Exit-Code 0
+// Was moveFile, copyFile und commit nicht ersetzen können, lassen sie stehen: Vorher löschten
+// moveFile und commit das Ziel und benannten dann erst um, und copyFile leerte eine Datei, die
+// Quelle und Ziel zugleich ist.
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.FileReader;
+using cres.io.SaveFile;
+using cres.time.SystemTime;
+
+class Test {
+public:
+    static void move(string from, string to) {
+        try {
+            File::moveFile(from, to);
+        } catch (IOException e) {
+            print("IOException " + e.path);
+        }
+    }
+
+    static void copyOnto(string from, string to) {
+        try {
+            print("copied " + File::copyFile(from, to).toString());
+        } catch (IOException e) {
+            print("IOException " + e.path);
+        }
+    }
+
+    // Umbenennen auf ein anderes Dateisystem: Ergebnis, Quelle noch da, Ziel da. Ein zweites
+    // Dateisystem gibt es nur unter Linux sicher (/dev/shm liegt im Arbeitsspeicher); sonst
+    // steht hier das erwartete Ergebnis.
+    static string moveAcross(string from) {
+        if (Env::os() != Os::Linux || !Dir::exists("/dev/shm")) {
+            return "IOException true false";
+        }
+        string to = "/dev/shm/cres-l192-" + SystemTime::now().epochNanos().toString() + ".txt";
+        string how = "moved";
+        try {
+            File::moveFile(from, to);
+        } catch (IOException e) {
+            how = "IOException";
+        }
+        string result = how + " " + File::exists(from).toString() + " " + File::exists(to).toString();
+        if (File::exists(to)) {
+            File::delete(to);
+        }
+        return result;
+    }
+}
+
+i32 main(string[] args) {
+    // fehlende Quelle: das Ziel behält seinen Inhalt
+    File::writeText("target.txt", "wichtig");
+    Test::move("missing.txt", "target.txt");
+    print(File::readText("target.txt"));
+
+    // auf sich selbst umbenannt, dann über ein vorhandenes Ziel
+    File::writeText("a.txt", "selbst");
+    Test::move("a.txt", "a.txt");
+    print(File::readText("a.txt"));
+    File::writeText("b.txt", "neu");
+    Test::move("b.txt", "a.txt");
+    print(File::readText("a.txt") + " " + File::exists("b.txt").toString());
+
+    // Quelle und Ziel sind dieselbe Datei
+    Dir::create("sub");
+    File::writeText("c.txt", "inhalt");
+    Test::copyOnto("c.txt", "./c.txt");
+    Test::copyOnto("sub/../c.txt", "c.txt");
+    print(File::readText("c.txt"));
+
+    // Die temporäre Datei ist offen: Ob commit gelingt, hängt vom System ab; das Ziel ist in jedem
+    // Fall da, mit dem alten oder dem neuen Inhalt
+    File::writeText("d.txt", "alt");
+    SaveFile s = SaveFile::open("d.txt");
+    s.writeText("neu");
+    string temporary = "";
+    for (string name : Dir::list(".")) {
+        if (name.startsWith(".cres-save-")) {
+            temporary = name;
+        }
+    }
+    FileReader held = File::openReader(temporary);
+    try {
+        s.commit();
+    } catch (IOException e) {
+        s.cancel();
+    }
+    string left = File::exists("d.txt") ? File::readText("d.txt") : "weg";
+    print((left == "alt" || left == "neu").toString() + " " + held.skip(1).toString());
+
+    print(Test::moveAcross("a.txt"));
+    return 0;
+}

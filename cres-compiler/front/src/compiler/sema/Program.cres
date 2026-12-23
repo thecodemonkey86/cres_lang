@@ -2364,12 +2364,21 @@ public:
         return T.subst(st, map);
     }
 
-    // Felder der Klasse selbst (mit eingesetzten Typargumenten)
+    // Felder der Klasse selbst (mit eingesetzten Typargumenten). Map und Set sind eingebaut und
+    // haben kein Feld für ihre Einträge; ihre Typargumente zählen wie Feldtypen.
     bool ownFieldsTransferable(mut Types T, i64 t, mut i64[] seen) {
         if (T.kind(t) != TK::Named) {
             return true;
         }
-        Subst map = substMap(T.idOf(t), T.args(t));
+        i64 d = T.idOf(t);
+        if (defs[d].pkg == "cres.collections" && (defs[d].name == "Map" || defs[d].name == "Set") && projStd[defs[d].project]) {
+            for (i64 a : T.args(t)) {
+                if (!transferableIn(mut T, a, mut seen)) {
+                    return false;
+                }
+            }
+        }
+        Subst map = substMap(d, T.args(t));
         for (i64 i = 0; i < defs[T.idOf(t)].fields.length; i++) {
             if (defs[T.idOf(t)].fields[i].isStatic) {
                 continue;

@@ -1,0 +1,42 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7, R-16.8
+// Aussage: R-16.7/e
+// Map und Set sind übertragbar, wenn ihre Schlüssel, Werte und Elemente es sind, auch als Feld einer
+// generischen Klasse, deren Typ-Parameter Transferable verlangt.
+package conformance.ch16;
+
+using cres.collections.Map;
+using cres.collections.Set;
+using cres.sync.Channel;
+using cres.sync.Receiver;
+using cres.sync.Sender;
+using cres.sync.Thread;
+using cres.sync.Transferable;
+
+class Item {
+public:
+    i64 n = 0;
+}
+
+class Cache<T : Transferable> {
+public:
+    Map<string, own T> items = new Map<string, own T>();
+    void send(own Map<string, own T> more) {
+        (Sender<Map<string, own T>> tx, Receiver<Map<string, own T>> rx) = Channel<Map<string, own T>>::open(1);
+        discard tx.send(more);
+    }
+}
+
+class Use {
+public:
+    static void run() {
+        Map<string, Item[]> m = new Map<string, Item[]>();
+        Set<string> names = new Set<string>();
+        Map<i64, Set<i64>> nested = new Map<i64, Set<i64>>();
+        Cache<Item> cache = new Cache<Item>();
+        Thread t = Thread::spawn(own () => {
+            print((m.length() + names.length() + nested.length() + cache.items.length()).toString());
+        });
+        t.join();
+    }
+}

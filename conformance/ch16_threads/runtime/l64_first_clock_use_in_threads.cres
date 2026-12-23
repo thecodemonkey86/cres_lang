@@ -1,0 +1,49 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.32, R-16.33, R-13.48
+// Erwartet: Ausgabe "16 0"; Exit-Code 0
+// Höchstdauer: 30 s
+// 16 Threads benutzen die monotone Uhr zugleich zum ersten Mal. Unter Windows sah ein Thread dabei
+// ihren Nullpunkt noch nicht; receiveWithin(5 ms) wartete dann Tage.
+using cres.sync.AtomicBool;
+using cres.sync.AtomicI64;
+using cres.sync.Channel;
+using cres.sync.Receiver;
+using cres.sync.Sender;
+using cres.sync.Thread;
+using cres.time.Duration;
+using cres.time.Instant;
+
+i32 main(string[] args) {
+    AtomicBool go = AtomicBool::open(false);
+    AtomicI64 ready = AtomicI64::open(0);
+    AtomicI64 done = AtomicI64::open(0);
+    AtomicI64 backwards = AtomicI64::open(0);
+    Thread[] threads = [];
+    for (i64 k = 0; k < 16; k++) {
+        AtomicBool g = go.clone();
+        AtomicI64 r = ready.clone();
+        AtomicI64 d = done.clone();
+        AtomicI64 b = backwards.clone();
+        threads.push(Thread::spawn(own () => {
+            (Sender<i64> tx, Receiver<i64> rx) = Channel<i64>::open(1);
+            Duration wait = Duration::ofMillis(5);
+            discard r.add(1);
+            while (!g.load()) { }
+            i64? v = rx.receiveWithin(wait);
+            Instant first = Instant::now();
+            if (Instant::now() < first) {
+                discard b.add(1);
+            }
+            if (v == null) {
+                discard d.add(1);
+            }
+        }));
+    }
+    while (ready.load() < 16) { }
+    go.store(true);
+    for (mut Thread t : mut threads) {
+        t.join();
+    }
+    print(done.load().toString() + " " + backwards.load().toString());
+    return 0;
+}

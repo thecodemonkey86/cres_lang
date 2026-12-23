@@ -73,6 +73,20 @@ pub(crate) fn file_data(value: &Value) -> Vec<u8> {
     }
 }
 
+/// Nennen beide Pfade dieselbe Datei, auch über einen Link oder eine andere Schreibweise? Unter
+/// Windows erkennt `fs::copy` einen harten Link selbst: Die offene Quelle sperrt das Schreiben.
+fn same_file(a: &str, b: &str) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        matches!((std::fs::metadata(a), std::fs::metadata(b)), (Ok(x), Ok(y)) if x.dev() == y.dev() && x.ino() == y.ino())
+    }
+    #[cfg(not(unix))]
+    {
+        matches!((std::fs::canonicalize(a), std::fs::canonicalize(b)), (Ok(x), Ok(y)) if x == y)
+    }
+}
+
 /// Pfade verwenden `/` als Trenner (R-13.20).
 fn slash(p: &str) -> String {
     p.replace('\\', "/")
@@ -724,6 +738,10 @@ impl Interp {
             "cres.io.File.copyFile" => {
                 let from = text(args, 0);
                 let to = text(args, 1);
+                // vor dem Öffnen des Ziels, denn das leert die Datei
+                if same_file(&from, &to) {
+                    return self.io_error(format!("{from}: source and target are the same file"), &from);
+                }
                 match std::fs::copy(&from, &to) {
                     Ok(n) => Ok(Value::I64(n as i64)),
                     Err(e) => self.io_error(format!("{from}: {e}"), &from),
@@ -732,15 +750,10 @@ impl Interp {
             "cres.io.File.moveFile" => {
                 let from = text(args, 0);
                 let to = text(args, 1);
+                // rename ersetzt ein vorhandenes Ziel in einem Schritt, auch unter Windows. Es vorher
+                // zu löschen, verlöre seinen Inhalt, wenn das Umbenennen scheitert.
                 match std::fs::rename(&from, &to) {
                     Ok(()) => Ok(Value::Void),
-                    // Auf Windows schlägt rename fehl, wenn das Ziel existiert: ersetzen.
-                    Err(_) if std::path::Path::new(&to).is_file() => {
-                        match std::fs::remove_file(&to).and_then(|()| std::fs::rename(&from, &to)) {
-                            Ok(()) => Ok(Value::Void),
-                            Err(e) => self.io_error(format!("{from}: {e}"), &from),
-                        }
-                    }
                     Err(e) => self.io_error(format!("{from}: {e}"), &from),
                 }
             }

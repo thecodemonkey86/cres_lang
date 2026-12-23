@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 6 – muss abgelehnt werden.
+// Regel: R-6.9, R-6.2
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (null erreicht a erst im neunten Durchlauf).
+// Am Schleifenkopf gilt, was am Ende jedes Durchlaufs gilt: Jeder Durchlauf der Analyse nimmt nur
+// einer Variablen den Fakt, sie darf also nicht nach einer festen Zahl von Durchläufen aufhören.
+package conformance.ch06;
+
+class Test {
+public:
+    static void run(string s) {
+        string? a = s + "1";
+        string? b = s + "2";
+        string? c = s + "3";
+        string? d = s + "4";
+        string? e = s + "5";
+        string? f = s + "6";
+        string? g = s + "7";
+        string? h = s + "8";
+        for (i32 n = 0; n < 12; n++) {
+            print(a.length.toString()); // FEHLER
+            a = b;
+            b = c;
+            c = d;
+            d = e;
+            e = f;
+            f = g;
+            g = h;
+            h = null;
+        }
+    }
+}

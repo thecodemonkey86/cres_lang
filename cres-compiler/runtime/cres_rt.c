@@ -4955,13 +4955,68 @@ static int u_stat64(const char* path, struct _stat64* st) {
     return r;
 }
 
+/* Fehler des Systems als errno, eingeteilt wie in der C-Bibliothek */
+static int win_errno(DWORD e) {
+    switch (e) {
+    case ERROR_FILE_NOT_FOUND:
+    case ERROR_PATH_NOT_FOUND:
+    case ERROR_INVALID_DRIVE:
+    case ERROR_BAD_NETPATH:
+    case ERROR_BAD_NET_NAME:
+    case ERROR_FILENAME_EXCED_RANGE: return ENOENT;
+    case ERROR_ACCESS_DENIED:
+    case ERROR_CURRENT_DIRECTORY:
+    case ERROR_WRITE_PROTECT:
+    case ERROR_SHARING_VIOLATION:
+    case ERROR_LOCK_VIOLATION:
+    case ERROR_NETWORK_ACCESS_DENIED: return EACCES;
+    case ERROR_FILE_EXISTS:
+    case ERROR_ALREADY_EXISTS: return EEXIST;
+    case ERROR_NOT_SAME_DEVICE: return EXDEV;
+    case ERROR_DISK_FULL: return ENOSPC;
+    default: return EINVAL;
+    }
+}
+
+/* Umbenennen mit POSIX-Semantik: ersetzt auch ein Ziel, das jemand mit FILE_SHARE_DELETE offen
+ * hält. Aufbau und Nummer stehen hier, weil ältere Kopfdateien sie nicht kennen. */
+static int posix_rename(const wchar_t* from, const wchar_t* to) {
+    typedef struct {
+        DWORD flags;
+        HANDLE root;
+        DWORD bytes;
+        WCHAR name[1];
+    } RenameInfo;
+    HANDLE h = CreateFileW(from, DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
+                           FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS, NULL);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    size_t n = wcslen(to) * sizeof(WCHAR);
+    size_t size = offsetof(RenameInfo, name) + n + sizeof(WCHAR);
+    RenameInfo* info = (RenameInfo*)xmalloc(size < sizeof(RenameInfo) ? sizeof(RenameInfo) : size);
+    info->flags = 0x1 | 0x2; /* FILE_RENAME_FLAG_REPLACE_IF_EXISTS, FILE_RENAME_FLAG_POSIX_SEMANTICS */
+    info->root = NULL;
+    info->bytes = (DWORD)n;
+    memcpy(info->name, to, n + sizeof(WCHAR));
+    int ok = SetFileInformationByHandle(h, (FILE_INFO_BY_HANDLE_CLASS)22 /* FileRenameInfoEx */, info, (DWORD)size) != 0;
+    xfree(info);
+    CloseHandle(h);
+    return ok;
+}
+
+/* Benennt um und ersetzt dabei ein vorhandenes Ziel wie rename unter POSIX in einem Schritt: Wer
+ * den Zielpfad öffnet, findet immer die alte oder die neue Datei, und scheitert das Umbenennen,
+ * bleibt das Ziel, wie es war. Auf ein anderes Laufwerk könnte Windows kopieren; das wäre kein
+ * einzelner Schritt mehr und ist wie unter POSIX ein Fehler (EXDEV). */
 static int u_rename(const char* from, const char* to) {
     wchar_t* a = u8w(from);
     wchar_t* b = u8w(to);
-    int r = _wrename(a, b);
+    DWORD e = MoveFileExW(a, b, MOVEFILE_REPLACE_EXISTING) ? 0 : GetLastError();
+    if (e == ERROR_ACCESS_DENIED && posix_rename(a, b)) e = 0;
     xfree(a);
     xfree(b);
-    return r;
+    if (e == 0) return 0;
+    errno = win_errno(e);
+    return -1;
 }
 
 static int u_remove(const char* path) {
@@ -4998,6 +5053,30 @@ static int file_mode(const char* p) {
 static int is_file(const char* p) { return file_mode(p) == S_IFREG; }
 
 static int is_dir(const char* p) { return file_mode(p) == S_IFDIR; }
+
+/* Nennen beide Pfade dieselbe Datei, auch über einen Link oder eine andere Schreibweise? */
+static int same_file(const char* a, const char* b) {
+#ifdef _WIN32
+    const char* p[2] = { a, b };
+    HANDLE h[2];
+    BY_HANDLE_FILE_INFORMATION x[2];
+    int ok = 1;
+    for (int i = 0; i < 2; i++) {
+        wchar_t* wp = u8w(p[i]);
+        h[i] = CreateFileW(wp, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+        xfree(wp);
+        if (h[i] == INVALID_HANDLE_VALUE || !GetFileInformationByHandle(h[i], &x[i])) ok = 0;
+    }
+    /* erst jetzt schließen: Die Nummern gelten, solange die Dateien offen sind */
+    for (int i = 0; i < 2; i++)
+        if (h[i] != INVALID_HANDLE_VALUE) CloseHandle(h[i]);
+    return ok && x[0].dwVolumeSerialNumber == x[1].dwVolumeSerialNumber && x[0].nFileIndexHigh == x[1].nFileIndexHigh
+        && x[0].nFileIndexLow == x[1].nFileIndexLow;
+#else
+    struct stat x, y;
+    return stat(a, &x) == 0 && stat(b, &y) == 0 && x.st_dev == y.st_dev && x.st_ino == y.st_ino;
+#endif
+}
 
 static const char* sys_err(void) {
     static RT_TLS char buf[256];
@@ -5638,21 +5717,36 @@ static int file_kind(const char* path) {
 #endif
 }
 
-static int64_t mono_nanos(void) {
+/* Nullpunkt der monotonen Uhr. rt_main setzt ihn, bevor ein zweiter Thread läuft. Setzte ihn der
+ * erste Aufruf, sähe ein anderer Thread unter Windows die Frequenz schon und den Nullpunkt noch
+ * nicht; seine Zeitgrenze läge dann um die Laufzeit des Rechners in der Zukunft. */
 #ifdef _WIN32
-    static LARGE_INTEGER freq, origin;
-    LARGE_INTEGER now;
-    if (!freq.QuadPart) { QueryPerformanceFrequency(&freq); QueryPerformanceCounter(&origin); }
-    QueryPerformanceCounter(&now);
-    int64_t t = now.QuadPart - origin.QuadPart;
-    return (int64_t)((double)t * 1e9 / (double)freq.QuadPart);
+static LARGE_INTEGER mono_freq, mono_origin;
 #else
-    static int64_t origin = -1;
+static int64_t mono_origin;
+#endif
+
+static void mono_start(void) {
+#ifdef _WIN32
+    QueryPerformanceFrequency(&mono_freq);
+    QueryPerformanceCounter(&mono_origin);
+#else
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
-    int64_t now = (int64_t)ts.tv_sec * 1000000000LL + ts.tv_nsec;
-    if (origin < 0) origin = now;
-    return now - origin;
+    mono_origin = (int64_t)ts.tv_sec * 1000000000LL + ts.tv_nsec;
+#endif
+}
+
+static int64_t mono_nanos(void) {
+#ifdef _WIN32
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    int64_t t = now.QuadPart - mono_origin.QuadPart;
+    return (int64_t)((double)t * 1e9 / (double)mono_freq.QuadPart);
+#else
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int64_t)ts.tv_sec * 1000000000LL + ts.tv_nsec - mono_origin;
 #endif
 }
 
@@ -5743,16 +5837,6 @@ static void save_cancel(SaveState* s) {
     s->f = NULL;
     u_remove(s->temp);
     s->done = 1;
-}
-
-/* rename, das ein vorhandenes Ziel ersetzt (auf Windows schlägt rename sonst fehl) */
-static int replace_file(const char* from, const char* to) {
-    if (u_rename(from, to) == 0) return 0;
-    if (is_file(to)) {
-        if (u_remove(to) != 0) return -1;
-        return u_rename(from, to);
-    }
-    return -1;
 }
 
 /* StringView: Felder source, byteStart, byteEnd */
@@ -8033,6 +8117,15 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
             errno = EISDIR;
             return path_io_error(from->data);
         }
+        /* vor dem Öffnen des Ziels, denn das leert die Datei */
+        if (same_file(from->data, to->data)) {
+            fclose(f);
+            Buf m = { 0 };
+            buf_fmt(&m, "%s: source and target are the same file", from->data);
+            int st = io_error(m.p, from->data);
+            xfree(m.p);
+            return st;
+        }
         FILE* g = u_fopen(to->data, "wb");
         if (!g) { int e = errno; fclose(f); errno = e; return path_io_error(from->data); }
         char tmp[65536];
@@ -8057,7 +8150,7 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
     if (IS("cres.io.File.moveFile")) {
         RStr* from = rt_s(args[0]);
         RStr* to = rt_s(args[1]);
-        if (replace_file(from->data, to->data) != 0) return path_io_error(from->data);
+        if (u_rename(from->data, to->data) != 0) return path_io_error(from->data);
         return ST_OK;
     }
     if (IS("cres.io.File.delete")) {
@@ -8139,7 +8232,7 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
             ok = fclose(s->f) == 0 && ok;
             s->f = NULL;
             int e = errno;
-            if (ok && replace_file(s->temp, s->target) == 0) { s->done = 1; return ST_OK; }
+            if (ok && u_rename(s->temp, s->target) == 0) { s->done = 1; return ST_OK; }
             e = errno;
             save_cancel(s);
             errno = e;
@@ -12069,6 +12162,7 @@ static int main_end(int code) {
 }
 
 int rt_main(int argc, char** argv, int (*body)(rv*, rv), int release) {
+    mono_start();
     rt_release = release;
     rt_exc = rv_null();
     if (getenv("CRES_NOFREE")) rt_nofree = 1;

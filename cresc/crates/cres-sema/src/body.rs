@@ -1471,19 +1471,19 @@ impl<'p> Checker<'p> {
 
     /// Prüft eine Schleife bis zum Fixpunkt (R-6.9, R-5.16). `once` prüft einen Durchlauf
     /// ab dem Kopf und liefert den Stand am Rücksprung und den beim Verlassen über die
-    /// Bedingung.
+    /// Bedingung. Der Kopf wird mit jedem Rücksprung vereinigt: Fakten fallen nur weg, und
+    /// eine Begründung wechselt höchstens zweimal. Die Suche endet deshalb ohne feste Grenze.
     fn looped(&mut self, once: impl Fn(&mut Self) -> (Flow, Flow)) {
-        let entry = self.flow.clone();
-        let mut head = entry.clone();
+        let mut head = self.flow.clone();
         // Variablen ab dieser Nummer entstehen erst im Rumpf
         let limit = self.next_id;
-        for _ in 0..6 {
+        loop {
             let h = head.clone();
             let back = self.probe(|c| {
                 c.flow = h;
                 c.loop_pass(&once).0
             });
-            let next = entry.join(&back, "R-6.9", "R-5.16");
+            let next = head.join(&back, "R-6.9", "R-5.16");
             if next.same(&head) || next.same_below(&head, limit) {
                 break;
             }

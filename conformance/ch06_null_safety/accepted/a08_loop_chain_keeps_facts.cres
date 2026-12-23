@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 6 – muss übersetzt werden.
+// Regel: R-6.9
+// Gegenstück zu n33: Bekommt auch die letzte Variable der Kette in jedem Durchlauf einen Wert, gelten
+// am Schleifenkopf alle Verengungen weiter, auch wenn der Rumpf eine davon zwischendurch aufhebt.
+package conformance.ch06;
+
+class Test {
+public:
+    static void run(string s) {
+        string? a = s + "1";
+        string? b = s + "2";
+        string? c = s + "3";
+        string? d = s + "4";
+        string? e = s + "5";
+        string? f = s + "6";
+        string? g = s + "7";
+        string? h = s + "8";
+        for (i32 n = 0; n < 12; n++) {
+            print(a.length.toString() + h.length.toString());
+            a = b;
+            b = c;
+            c = d;
+            d = e;
+            e = f;
+            f = g;
+            g = h;
+            h = null;
+            if (n % 2 == 0) {
+                h = s;
+            } else {
+                h = "x";
+            }
+        }
+    }
+}

@@ -2909,10 +2909,11 @@ private:
         }
     }
 
-    // Prüft eine Schleife bis zum Fixpunkt (R-6.9, R-5.16)
+    // Prüft eine Schleife bis zum Fixpunkt (R-6.9, R-5.16). Der Kopf wird mit jedem Rücksprung
+    // vereinigt: Fakten fallen nur weg, und eine Begründung wechselt höchstens zweimal. Die
+    // Suche endet deshalb ohne feste Grenze.
     void looped(Node s) mut {
-        Flow entry = flow.dup();
-        Flow head = entry.dup();
+        Flow head = flow.dup();
         // Variablen ab dieser Nummer entstehen erst im Rumpf
         i64 limit = nextId;
         // M7: Der erste Durchlauf läuft auf Verdacht mit Meldungen und Angaben. Erreicht er den
@@ -2923,12 +2924,12 @@ private:
         // Fixpunkt ist wie bisher sameFacts. Dazu kommt sameBelow: Stimmen die Stände für alle
         // Variablen von vor der Schleife ganz überein (auch in den Begründungen), ergibt jeder
         // weitere Durchlauf für diese Variablen wieder denselben Stand; die Einträge der
-        // Rumpfvariablen, die sameFacts bis zum sechsten Durchlauf verschieden hielten, wirken
-        // auf nichts. Der endgültige Durchlauf ist damit derselbe wie nach allen Proben.
+        // Rumpfvariablen, die sameFacts in jedem Durchlauf verschieden halten, wirken auf nichts.
+        // Der endgültige Durchlauf ist damit derselbe wie nach weiteren Proben.
         ProbeState first = beginSpec();
         flow = head.dup();
         (Flow back0, Flow ex0) = loopPass(s);
-        Flow next0 = entry.join(back0, "R-6.9", "R-5.16");
+        Flow next0 = head.join(back0, "R-6.9", "R-5.16");
         if (next0.sameFacts(head) || next0.sameBelow(head, limit)) {
             commitSpec();
             flow = ex0;
@@ -2936,12 +2937,12 @@ private:
         }
         rollbackSpec(mut first);
         head = next0;
-        for (i32 i = 1; i < 6; i++) {
+        while (true) {
             ProbeState st = beginProbe();
             flow = head.dup();
             (Flow back, Flow ex) = loopPass(s);
             endProbe(mut st);
-            Flow next = entry.join(back, "R-6.9", "R-5.16");
+            Flow next = head.join(back, "R-6.9", "R-5.16");
             if (next.sameFacts(head) || next.sameBelow(head, limit)) {
                 break;
             }

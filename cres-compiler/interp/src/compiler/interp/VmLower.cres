@@ -1101,14 +1101,7 @@ private:
                 return true;
             }
         }
-        if (k == "binary" && (!isPlace(e.kids[0]) || !isPlace(e.kids[1]))) {
-            // Objekte als Operanden werden festgehalten (PinObject)
-            for (Node x : e.kids) {
-                if (mayTemp(x)) {
-                    return true;
-                }
-            }
-        }
+        // jedes Kind genau einmal: Diese Methode läuft über ganze Ausdrücke
         for (Node x : e.kids) {
             if (mayTemp(x)) {
                 return true;

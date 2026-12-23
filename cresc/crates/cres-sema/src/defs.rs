@@ -1552,11 +1552,20 @@ impl Program {
         }
     }
 
-    /// Felder der Klasse selbst (mit eingesetzten Typargumenten)
+    /// Felder der Klasse selbst (mit eingesetzten Typargumenten). `Map` und `Set` sind eingebaut
+    /// und haben kein Feld für ihre Einträge; ihre Typargumente zählen wie Feldtypen.
     fn own_fields_transferable(&self, t: &Ty, seen: &mut Vec<Ty>) -> bool {
         let Ty::Named(d, args) = t else { return true };
+        let def = &self.defs[*d];
+        if def.package == "cres.collections"
+            && matches!(def.name.as_str(), "Map" | "Set")
+            && self.ws.projects[def.project].is_std
+            && !args.iter().all(|a| self.transferable_in(a, seen))
+        {
+            return false;
+        }
         let map = self.subst_map(*d, args);
-        self.defs[*d].fields.iter().filter(|f| !f.is_static).all(|f| self.transferable_in(&f.ty.subst(&map), seen))
+        def.fields.iter().filter(|f| !f.is_static).all(|f| self.transferable_in(&f.ty.subst(&map), seen))
     }
 
     /// Felder der Klasse und ihrer Basisklassen

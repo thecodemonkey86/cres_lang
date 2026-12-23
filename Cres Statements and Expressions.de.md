@@ -138,7 +138,7 @@ Die Testprogramme liegen in `conformance/ch08_statements/`; geprüft werden sie 
 
 | Regeln | Akzeptiert | Abgelehnt |
 |---|---|---|
-| R-8.2 – R-8.4, R-8.8 Auswertung, `++` | `a01_evaluation.cres`; Laufzeit `l43_string_operand_kept_across_call.cres` | `n01_increment_float.cres` |
+| R-8.2 – R-8.4, R-8.8 Auswertung, `++` | `a01_evaluation.cres`; Laufzeit `l43_string_operand_kept_across_call.cres`, `l134_long_operand_chains.cres` | `n01_increment_float.cres` |
 | R-8.4, R-8.20 Ziel nach einem Aufruf | Laufzeit `l36_target_after_replaced_container.cres`, `l37_target_after_cleared_container.cres`, `l38_target_checked_before_value.cres`, `l39_index_replaces_container.cres`, `l40_target_checked_before_failing_value.cres`, `l41_target_checked_before_element_read.cres`; Kapitel 5: `l58_shared_target_cleared_by_value.cres`, `l64_target_result_locked.cres`, `l65_target_choice_locked.cres` | `n71_conditional_target_changed.cres`, `n72_coalesce_target_changed.cres`; Kapitel 5: `n126_compound_target_moved.cres`, `n127_base_moved_by_index.cres` |
 | R-8.9 Bedingungsausdruck | `a01_evaluation.cres`; Laufzeit `l34_assigned_value_takes_target_type.cres`, `l35_assigned_value_to_wider_kind.cres` | `n02_no_common_type.cres`; Kapitel 5: `n108_shared_branch_to_variable.cres`, `n113_own_field_in_shared_conditional.cres` |
 | R-8.7 Bereiche | `a01_evaluation.cres` | `n03_range_on_string.cres` |

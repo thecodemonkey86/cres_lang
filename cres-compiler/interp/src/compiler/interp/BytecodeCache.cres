@@ -43,7 +43,7 @@ public:
         if (dir == null) {
             dir = defaultDirectory();
         }
-        if (dir == null || dir == "" || dir == "off") {
+        if (dir == null || dir == "" || dir.toLower() == "off") {
             return null;
         }
         string source = Workspace::pathKey(input);

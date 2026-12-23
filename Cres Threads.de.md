@@ -104,7 +104,7 @@ Keine dieser Klassen lässt sich mit `new` erzeugen oder ableiten. `Thread`, `Ta
 **R-16.7 (Übertragbare Typen).** Ein Typ ist übertragbar, wenn ein Wert von ihm keine Referenz enthält, die ein anderer Thread gleichzeitig benutzen könnte:
 - primitive Typen, `string`, Enums ohne Daten und Handle-Typen (Kapitel 15) sind übertragbar; ein Enum mit Daten ist übertragbar, wenn die Typen seiner Daten es sind;
 - `T?`, `T[]`, `T[N]` und Tupel sind übertragbar, wenn ihre Elementtypen es sind;
-- ein Klassentyp ist übertragbar, wenn kein Feld der Klasse, ihrer Basisklassen und keiner Unterklasse im Programm einen Typ mit `shared` oder `weak` oder einen nicht übertragbaren Typ hat; bei generischen Klassen mit eingesetzten Typargumenten;
+- ein Klassentyp ist übertragbar, wenn kein Feld der Klasse, ihrer Basisklassen und keiner Unterklasse im Programm einen Typ mit `shared` oder `weak` oder einen nicht übertragbaren Typ hat; bei generischen Klassen mit eingesetzten Typargumenten. `Map<K, V>` und `Set<T>` halten ihre Einträge nicht in Feldern; bei ihnen müssen die Typargumente übertragbar sein;
 - ein Mixin-Typ ist übertragbar, wenn jede Klasse im Programm, die das Mixin importiert, es ist. Hängt die Frage dabei von sich selbst ab, weil eine importierende Klasse ein Feld vom Mixin-Typ hat (ein Puffer um einen anderen Strom, `own ByteReader inner`), gilt der größte Fixpunkt: Der Mixin-Typ ist übertragbar, solange keine importierende Klasse aus einem anderen Grund nicht übertragbar ist (ein Feld mit `shared` oder `weak` oder mit einem nicht übertragbaren Typ); ein Feld vom Mixin-Typ selbst macht ihn nicht unübertragbar. Eine einzige importierende Klasse, die nicht übertragbar ist, macht den Mixin-Typ im ganzen Programm nicht übertragbar; die Meldung nach R-7.26 nennt sie. Ein Typparameter mit `R : M & Transferable` ist davon unabhängig übertragbar (R-16.8);
 - `Sender<T>`, `Receiver<T>`, `Task<T>`, `Thread`, `ThreadPool`, `Select`, `Mutex<T>`, `RwLock<T>`, `AtomicI64` und `AtomicBool` (R-16.45) sowie `Child`, `ProcessWriter` und `ProcessReader` aus `cres.process` sind übertragbar; `Scope` und `Func<…>` nicht.
 
@@ -426,9 +426,9 @@ Die Laufzeittests sind so geschrieben, dass ihre Ausgabe nicht von der Verzahnun
 | R-16.4 | `l05_release_waits`, `l06_release_with_exception` (Laufzeit: `ThreadError`) | – |
 | R-16.5 | `l07_join_rethrows` | – |
 | R-16.6 | `l08_program_error_in_thread` (Laufzeit: Exit-Code 2; die Destruktoren des anderen Threads laufen) | – |
-| R-16.7 bis R-16.9 | `a01_transferable_generic`, `a05_stream_generic_transferable`, `l63_streams_across_threads` (Mixin-Typ mit sich selbst als Feldtyp) | `n03_capture_shared`, `n04_field_weak`, `n05_subclass_shared`, `n06_ordinary_lambda`, `n07_generic_without_constraint`, `n13_import_transferable`, `n30_stream_with_shared_field` |
-| R-16.10 | – | `n08_exception_with_shared` |
-| R-16.11 bis R-16.13 | `l09_scope_borrows`, `l10_scope_exception` | `n09_scope_mut_borrow`, `n10_scope_local_borrow`, `n11_scope_change_borrowed`, `n14_scope_spawn_outside` |
+| R-16.7 bis R-16.9 | `a01_transferable_generic`, `a05_stream_generic_transferable`, `a06_transferable_collections`, `l63_streams_across_threads` (Mixin-Typ mit sich selbst als Feldtyp) | `n03_capture_shared`, `n04_field_weak`, `n05_subclass_shared`, `n06_ordinary_lambda`, `n07_generic_without_constraint`, `n13_import_transferable`, `n30_stream_with_shared_field`, `n31_map_with_shared_value`, `n32_set_with_shared_part` |
+| R-16.10 | – | `n08_exception_with_shared`, `n33_exception_with_function_map` |
+| R-16.11 bis R-16.13 | `l09_scope_borrows`, `l10_scope_exception` | `n09_scope_mut_borrow`, `n10_scope_local_borrow`, `n11_scope_change_borrowed`, `n14_scope_spawn_outside`, `n34_scope_borrows_shared_map` |
 | R-16.14 bis R-16.17 | `l11_channel_order`, `l12_channel_closed`, `l13_receiver_gone`, `l14_clone_sender` | `n12_nullable_element`, `n29_nullable_element_through_parameter` |
 | R-16.14 | `l15_capacity_zero` (Laufzeit: `ThreadError`) | – |
 | R-16.18 | `l16_order_through_channel` | – |
@@ -442,7 +442,7 @@ Die Laufzeittests sind so geschrieben, dass ihre Ausgabe nicht von der Verzahnun
 | R-16.29 | `l25_pool_deadlock` (Laufzeit: `ThreadError`) | – |
 | R-16.30 | `l28_cores` | – |
 | R-16.31, R-16.33 | `l32_try_receive`, `a03_select_add_borrow` | `n20_wait_within_unused` (R-8.15) |
-| R-16.32 | `l33_receive_within` | – |
+| R-16.32 | `l33_receive_within`, `l64_first_clock_use_in_threads` | – |
 | R-16.34 | `l34_wait_within_thread`, `l35_wait_within_after_join` (Laufzeit: `ThreadError`) | – |
 | R-16.35 | `l36_pool_wait_within` | – |
 | R-16.36, R-16.37 | `l37_select`, `l38_select_within`, `l39_select_without_channel` (Laufzeit: `ThreadError`) | `n19_new_select` |

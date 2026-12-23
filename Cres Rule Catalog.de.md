@@ -439,7 +439,7 @@ Entscheidung: §24j (V-13.94, 21.12.2026).
 
 Entscheidung: §24j (F-21, 21.12.2026).
 
-### R-16.7 Übertragbare Typen (Teil über Mixin-Typen)
+### R-16.7 Übertragbare Typen (Mixin-Typen, `Map` und `Set`)
 
 | Aussage | Inhalt | Pflichten |
 |---|---|---|
@@ -447,8 +447,9 @@ Entscheidung: §24j (F-21, 21.12.2026).
 | R-16.7/b | Hat eine importierende Klasse ein Feld vom Mixin-Typ selbst (`own ByteReader inner`), gilt der größte Fixpunkt: Das Feld macht weder die Klasse noch den Mixin-Typ unübertragbar (F-19). | Laufzeit |
 | R-16.7/c | Eine importierende Klasse mit einem Feld mit `shared` oder `weak` oder mit einem nicht übertragbaren Typ macht den Mixin-Typ im ganzen Programm nicht übertragbar; die Meldung (R-7.26) nennt die Klasse. | abgelehnt |
 | R-16.7/d | Ein Typparameter mit der Schranke `M & Transferable` ist übertragbar, auch wenn der Mixin-Typ `M` es im Programm nicht ist. | angenommen |
+| R-16.7/e | `Map<K, V>` und `Set<T>` sind genau dann übertragbar, wenn ihre Typargumente es sind, auch als Feld einer Klasse. | angenommen, abgelehnt |
 
-Entscheidung: §24i (F-19, 20.12.2026).
+Entscheidung: §24i (F-19, 20.12.2026); R-16.7/e: §24m.
 
 ## 2. Entscheidungstabellen
 

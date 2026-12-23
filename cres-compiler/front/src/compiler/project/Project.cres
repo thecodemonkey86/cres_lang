@@ -117,7 +117,7 @@ public:
     // Name. crescc baut dorthin, cresi lädt von dort.
     static string builtDir(string projectDir, string lib) {
         string? root = Env::get("CRES_BUILD_CACHE");
-        if (root == null || root == "" || root == "off") {
+        if (root == null || root == "" || root.toLower() == "off") {
             root = Env::os() == Os::Windows ? Env::get("LOCALAPPDATA") : Env::get("XDG_CACHE_HOME");
             if ((root == null || root == "") && Env::os() != Os::Windows) {
                 string? home = Env::get("HOME");

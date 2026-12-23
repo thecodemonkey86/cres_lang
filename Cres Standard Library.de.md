@@ -282,7 +282,7 @@ public:
 
 `SaveFile::open(string path)` eröffnet einen Schreibvorgang in einer eigenen temporären Datei im Zielverzeichnis. `writeText(string text)` hängt UTF-8-Text an, `writeBytes(Slice<byte> data)` hängt Bytes an. Erst `commit()` macht den vollständigen Inhalt durch atomares Umbenennen am Zielpfad sichtbar. Auch eine zuvor fehlende Zieldatei entsteht erst dabei.
 
-`cancel()` und der Destruktor verwerfen einen offenen Schreibvorgang. Das gilt auch beim Verlassen eines Blocks durch eine Exception. Ein Schreib- oder Commitfehler beendet den Vorgang mit einer `IOException`. Weitere Schreib- oder Commitversuche auf einem beendeten Vorgang werfen ebenfalls eine `IOException`. `cancel()` kann mehrfach aufgerufen werden.
+`cancel()` und der Destruktor verwerfen einen offenen Schreibvorgang. Das gilt auch beim Verlassen eines Blocks durch eine Exception. Ein Schreib- oder Commitfehler beendet den Vorgang mit einer `IOException`; eine vorhandene Zieldatei behält dann ihren Inhalt. Weitere Schreib- oder Commitversuche auf einem beendeten Vorgang werfen ebenfalls eine `IOException`. `cancel()` kann mehrfach aufgerufen werden.
 
 **R-13.20 (Verzeichnisse und Pfade).** `Dir::list(string path)` liefert die Namen der Einträge sortiert (V-13.2); `Dir::exists`, `Dir::create`. `Path::join(a, b)`, `Path::fileName(p)`, `Path::extension(p)`, `Path::parent(p)`, `Path::absolute(p)` (V-13.8). Pfade verwenden `/` als Trenner; die Bibliothek wandelt auf Windows um.
 
@@ -622,8 +622,8 @@ static own TextReader openTextReader(string path);
 | Methode | Verhalten |
 |---|---|
 | `appendText(path, text)` | hängt text als UTF-8 an die Datei an; eine fehlende Datei wird angelegt. `IOException` bei Schreibfehler. |
-| `copyFile(from, to)` | kopiert die Datei from nach to (ein vorhandenes to wird ersetzt) und liefert die Zahl der kopierten Bytes. `IOException`, wenn from fehlt. |
-| `moveFile(from, to)` | benennt from nach to um (ein vorhandenes to wird ersetzt). `IOException`, wenn from fehlt. |
+| `copyFile(from, to)` | kopiert die Datei `from` nach `to` (ein vorhandenes `to` wird ersetzt) und liefert die Zahl der kopierten Bytes. `IOException`, wenn `from` fehlt oder wenn beide Pfade dieselbe Datei nennen, auch über einen Link; die Datei bleibt dann unverändert. |
+| `moveFile(from, to)` | benennt `from` nach `to` um. Ein vorhandenes `to` wird dabei in einem Schritt ersetzt: Wer den Pfad `to` öffnet, findet immer die alte oder die neue Datei. `IOException`, wenn `from` fehlt oder das Umbenennen scheitert; `to` behält dann seinen Inhalt. Das gilt auch, wenn die Pfade auf verschiedenen Laufwerken oder Dateisystemen liegen; dorthin verschiebt man eine Datei mit `copyFile` und `delete`. |
 | `delete(path)` | entfernt die Datei. `IOException`, wenn sie fehlt. |
 | `size(path)` | Größe der Datei in Bytes. `IOException`, wenn sie fehlt. |
 | `openTextReader(path)` | Öffnet die Datei zum gepufferten Lesen von UTF-8. Jeder Aufruf liefert einen eigenen Reader am Dateianfang. Fehler beim Öffnen oder Lesen werfen eine `IOException` mit dem betroffenen Pfad. |

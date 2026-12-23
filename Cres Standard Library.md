@@ -282,7 +282,7 @@ public:
 
 `SaveFile::open(string path)` opens a write operation in its own temporary file in the destination directory. `writeText(string text)` attaches UTF-8 text, `writeBytes(Slice<byte> data)` attaches bytes. Only `commit()` makes the complete content visible by atomic renaming on the destination path.
 
-`cancel()` and the destructor discards an open write operation, even when a block is left by an exception; a write or commit error terminates the operation with a `IOException`. Further write or commit attempts on a completed task also throw a `IOException`. `cancel()` can be called several times.
+`cancel()` and the destructor discard an open write operation, even when a block is left by an exception. A write or commit error ends the operation with an `IOException`; an existing target file then keeps its content. Further write or commit attempts on a finished operation also throw an `IOException`. `cancel()` can be called several times.
 
 **R-13.20 (Lists and paths).** `Dir::list(string path)` provides the names of the entries sorted (V-13.2); `Dir::exists`, `Dir::create`. `Path::join(a, b)`, `Path::fileName(p)`, `Path::extension(p)`, `Path::parent(p)`, `Path::absolute(p)` (V-13.8). Paths use `/` as a disconnector; the library converts to Windows.
 
@@ -622,8 +622,8 @@ static own TextReader openTextReader(string path);
 | Methodology | Behaviour |
 |---|---|
 | `appendText(path, text)` | attaches text as UTF-8 to the file; a missing file is created. `IOException` for spelling errors. |
-| `copyFile(from, to)` | copies the file from nach to (an existing to is replaced) and provides the number of copied bytes. `IOException`, if from is missing. |
-| `moveFile(from, to)` | Names from after to (an existing to be replaced). `IOException`, if from is missing. |
+| `copyFile(from, to)` | copies the file `from` to `to` (an existing `to` is replaced) and returns the number of copied bytes. `IOException` if `from` is missing or if both paths name the same file, also through a link; the file then stays unchanged. |
+| `moveFile(from, to)` | renames `from` to `to`. An existing `to` is replaced in one step: whoever opens the path `to` always finds the old or the new file. `IOException` if `from` is missing or renaming fails; `to` then keeps its content. This also applies if the paths are on different drives or file systems; a file is moved there with `copyFile` and `delete`. |
 | `delete(path)` | remove the file. `IOException`, if it is missing. |
 | `size(path)` | File size in bytes. `IOException`, if it is missing. |
 | `openTextReader(path)` | Opens the file for buffered reading of UTF-8. Each call provides its own reader at the top of the file. `IOException` with the affected path. |

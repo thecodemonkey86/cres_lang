@@ -35,7 +35,7 @@ status and elapsed time with the bytecode cache disabled. Use `--checks-only`
 to run the short comparison cases.
 
 Bytecode for a source file is saved in the user cache by default. Set
-`CRES_BYTECODE_CACHE` to a different directory or to `off` to disable the cache.
+`CRES_BYTECODE_CACHE` to a different directory or to `off` (in upper or lower case) to disable the cache.
 With `CRES_BYTECODE_CACHE_TRACE=1`, `crescc` reports hits and misses on standard
 error. The key covers the source text, standard library contents and paths,
 the format version, the platform, and the compiler executable's metadata.

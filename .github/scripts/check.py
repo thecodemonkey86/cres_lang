@@ -839,6 +839,30 @@ def check_fmt(crescc):
         code, out, err = run([str(crescc), "fmt", str(work / "dot.cres")])
         if code != 0 or (work / "dot.cres").read_bytes() != dotted:
             raise RuntimeError(f"crescc fmt on a dot beside an integer literal: {(code, out, err)!r}, {(work / 'dot.cres').read_bytes()!r}")
+        # Other files than .cres are an error and stay as they are (the formatter does not parse
+        # and would rewrite cres.yaml); after an error the next file is formatted
+        yaml = b'name: demo\ndependencies:\n    - name: acme.x\n      version: "1.0"\n'
+        (work / "cres.yaml").write_bytes(yaml)
+        (work / "last.cres").write_bytes(samples["crlf.cres"])
+        for mode in ([], ["--check"]):
+            code, out, err = run([str(crescc), "fmt"] + mode + [str(work / "cres.yaml"), str(work / "last.cres")])
+            if code != 1 or "cres.yaml: not a .cres file" not in err or (work / "cres.yaml").read_bytes() != yaml:
+                raise RuntimeError(f"crescc fmt {mode} on cres.yaml returned {(code, out, err)!r}")
+        if (work / "last.cres").read_bytes() != expect["crlf.cres"]:
+            raise RuntimeError(f"crescc fmt did not format the file after cres.yaml: {(work / 'last.cres').read_bytes()!r}")
+        locked = work / "locked.cres"
+        locked.write_bytes(samples["crlf.cres"])
+        (work / "last.cres").write_bytes(samples["crlf.cres"])
+        locked.chmod(0o444)
+        try:
+            if not os.access(locked, os.W_OK):      # root may write it anyway
+                code, out, err = run([str(crescc), "fmt", str(locked), str(work / "last.cres")])
+                if code != 1 or "locked.cres" not in err or locked.read_bytes() != samples["crlf.cres"]:
+                    raise RuntimeError(f"crescc fmt on a read-only file returned {(code, out, err)!r}")
+                if (work / "last.cres").read_bytes() != expect["crlf.cres"]:
+                    raise RuntimeError("crescc fmt did not format the file after a read-only one")
+        finally:
+            locked.chmod(0o666)
     code, out, err = run([str(crescc), "fmt", "--check"] + [str(ROOT / t) for t in COMPILER_SOURCES])
     if code != 0 or out or err:
         raise RuntimeError(f"cres-compiler is not formatted: {(code, out, err)!r}")
@@ -3326,8 +3350,25 @@ def check_cache(crescc):
             raise RuntimeError("cache: no entry was deleted during the builds")
         print(f"cache: 24 builds while {removed[0]} entries were deleted are correct")
 
-        # 5. size limit: after a build that stores something the cache shrinks to the limit
+        # 5. size limit: after a build that stores something the cache shrinks to the limit.
+        #    Files that do not come from the cache are neither counted nor deleted, although
+        #    they are the oldest ones, also in the directories of the cache
+        foreign = [cache / "thesis.txt", cache / "photos/a.jpg", cache / "o/note.txt",
+                   cache / "p/photos/b.jpg", cache / "native/src/lib.c",
+                   next(d for d in sorted((cache / "o").iterdir()) if d.is_dir()) / "mine.txt"]
+        code, before, err = run([str(crescc), "cache", "info"], env=base_env)
+        for path in foreign:
+            write(path, "x" * 1_000_000)
+            os.utime(path, (0, 0))
+
+        def foreign_kept(what):
+            missing = [str(p.relative_to(cache)) for p in foreign if not p.is_file()]
+            if missing:
+                raise RuntimeError(f"cache: {what} deleted files that do not come from the cache: {missing}")
+
         code, out, err = run([str(crescc), "cache", "info"], env=base_env)
+        if out != before:
+            raise RuntimeError(f"cache: cache info counts files that do not come from the cache: {before!r}, {out!r}")
         size = int(re.search(r"Size: (\d+) bytes", out).group(1))
         limit = size // 2
         p = copy.deepcopy(history[-1][0])
@@ -3337,11 +3378,34 @@ def check_cache(crescc):
         now = int(re.search(r"Size: (\d+) bytes", out).group(1))
         if now > limit:
             raise RuntimeError(f"cache: {now} bytes after cleaning up, limit {limit}: {out}")
+        foreign_kept("cleaning up at the limit")
         code, out, err = run([str(crescc), "cache", "clean"], env=base_env)
+        if code != 0 or "do not belong to the cache" not in out:
+            raise RuntimeError(f"cache: cache clean returned {(code, out, err)!r}")
+        foreign_kept("cache clean")
+        left = sorted(p for p in cache.rglob("*") if p.is_file())
+        if left != sorted(foreign):
+            raise RuntimeError(f"cache: files after cache clean: {[str(p.relative_to(cache)) for p in left]}")
         code, out, err = run([str(crescc), "cache", "info"], env=base_env)
         if "Entries: 0" not in out:
             raise RuntimeError(f"cache: not empty after cache clean: {out}")
-        print(f"cache: limit {limit} bytes kept ({size} -> {now}); cache clean empties it")
+        shutil.rmtree(cache)
+        build(p, "limit", part_size=2048)
+        code, out, err = run([str(crescc), "cache", "clean"], env=base_env)
+        if code != 0 or cache.exists():
+            raise RuntimeError(f"cache: cache clean left the directory: {(code, out, err)!r}")
+        print(f"cache: limit {limit} bytes kept ({size} -> {now}); cache clean empties it and keeps other files")
+
+        # 5b. settings: "off" in any case, a size that is none is an error before building
+        build(p, "limit", env={"CRES_BUILD_CACHE": "OFF"}, part_size=2048)
+        if (work / "OFF").exists():
+            raise RuntimeError("cache: CRES_BUILD_CACHE=OFF made a directory")
+        for size_text in ("0", "-1", "abc", "1.5G", "99999999999G"):
+            for command in (["build", str(work / "limit.cres"), "-o", str(work / "none")], ["cache", "clean"]):
+                code, out, err = run([str(crescc)] + command, env=dict(base_env, CRES_BUILD_CACHE_SIZE=size_text))
+                if code != 1 or "CRES_BUILD_CACHE_SIZE" not in out + err:
+                    raise RuntimeError(f"cache: {command[0]} with CRES_BUILD_CACHE_SIZE={size_text} returned {(code, out, err)!r}")
+        print("cache: CRES_BUILD_CACHE=OFF switches it off; a size that is none is an error")
 
         # 6. conformance tests with very small parts (literals, lambdas and data across parts)
         # (on the Windows runner this step alone took more than 1800 s in run 50805788769)

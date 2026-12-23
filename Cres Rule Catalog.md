@@ -439,7 +439,7 @@ Decision: §24j (V-13.94, 21.12.2026).
 
 Decision: §24j (F-21, 21.12.2026).
 
-### R-16.7 Transferable types (part on mixin types)
+### R-16.7 Transferable types (mixin types, `Map` and `Set`)
 
 | Statement | Content | Obligations |
 |---|---|---|
@@ -447,8 +447,9 @@ Decision: §24j (F-21, 21.12.2026).
 | R-16.7/b | If an importing class has a field of the mixin type itself (`own ByteReader inner`), the greatest fixpoint holds: the field makes neither the class nor the mixin type non-transferable (F-19). | runtime |
 | R-16.7/c | An importing class with a field with `shared` or `weak` or of a non-transferable type makes the mixin type non-transferable in the whole program; the message (R-7.26) names the class. | rejected |
 | R-16.7/d | A type parameter with the bound `M & Transferable` is transferable even if the mixin type `M` is not in the program. | accepted |
+| R-16.7/e | `Map<K, V>` and `Set<T>` are transferable exactly if their type arguments are, also as a field of a class. | accepted, rejected |
 
-Decision: §24i (F-19, 20.12.2026).
+Decision: §24i (F-19, 20.12.2026); R-16.7/e: §24m.
 
 ## 2. Decision tables
 

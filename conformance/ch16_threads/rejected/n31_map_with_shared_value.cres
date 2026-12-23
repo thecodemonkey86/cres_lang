@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-16.9, R-16.7
+// Aussage: R-16.7/e
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine Map mit shared-Werten gelangt nicht in einen anderen Thread).
+package conformance.ch16;
+
+using cres.collections.Map;
+using cres.sync.Thread;
+
+class Counter {
+public:
+    i64 n = 0;
+}
+
+class Use {
+public:
+    static void run(shared Counter c) {
+        Map<string, shared Counter> m = new Map<string, shared Counter>();
+        m.put("a", c);
+        Thread t = Thread::spawn(own () => { print(m.length().toString()); });   // FEHLER
+        t.join();
+    }
+}

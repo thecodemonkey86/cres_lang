@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-16.10, R-16.7
+// Aussage: R-16.7/e
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Funktionswerte in einer Map sind nicht übertragbar).
+package conformance.ch16;
+
+using cres.collections.Map;
+
+class Failed : Exception {
+public:
+    Map<string, Func<void>> undo = new Map<string, Func<void>>();   // FEHLER
+    constructor(string message) : base(message) {
+    }
+}

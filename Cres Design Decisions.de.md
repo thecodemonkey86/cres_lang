@@ -634,6 +634,17 @@ Entschieden am 22.12.2026 nach dem Review von M63 und F-24 (Stand 56eec3d).
 - [E] R-8.24: Für eine Konstante als Marke zählt ihr vereinbarter Typ, nicht ihr Wert: `const i64 k = 7;` ist keine Marke in einem `switch` über `i32`. Verworfen: der Wertebereich, weil dann `case k:` erlaubt und `i32 n = k;` ein Fehler wäre (R-4.6).
 - [E] R-4.41: Ob `weak` in allgemeinem Code eine Kopie hält, entscheidet der Typ nach dem Einsetzen aller Typargumente, nicht das einzelne Typargument (`weak (T, Box)` mit `T = i64` ist ein Verweis). Die Laufzeiten rechneten schon so.
 
+## 24m. Tiefenprüfung vom 23.12.2026
+
+Entschieden am 23.12.2026 beim Beheben der Befunde aus der Tiefenprüfung des Stands 23bc288.
+
+- [E] R-16.7: `Map<K, V>` und `Set<T>` sind übertragbar, wenn ihre Typargumente es sind. Beide Prüfer sahen nur auf Felder und nahmen deshalb jede Map an, auch mit `shared`-, `weak`- und Funktionswerten; ein zweiter Thread konnte so einen Zähler gleichzeitig ändern und ein Objekt freigeben, das der erste noch las.
+- [E] R-13.31, R-13.19: `moveFile` und `SaveFile.commit()` ersetzen das Ziel in einem Schritt. Vorher löschten sie es und benannten dann um; scheiterte das, war der alte Inhalt verloren.
+- [E] R-13.31: `moveFile` benennt nur um. Liegen Quelle und Ziel auf verschiedenen Laufwerken oder Dateisystemen, ist das überall eine `IOException`. Vorher kopierten `cresi` und der native Code unter Windows still; das Ziel war dabei eine Zeit lang unvollständig, und auf einer vollen Platte wäre sein alter Inhalt verloren gewesen. Verworfen: überall kopieren und danach die Quelle löschen, weil das kein einzelner Schritt ist und nach einem Abbruch beide Dateien da sein können.
+- [E] R-13.31: `copyFile` auf dieselbe Datei ist eine `IOException`. Verworfen: die Datei unverändert lassen und ihre Größe liefern, weil ein Programm dann nicht merkt, dass es keine Kopie hat.
+- [E] T-1.10: `crescc fmt` formatiert nur Dateien mit der Endung `.cres`. Der Formatierer braucht keine syntaktisch korrekte Datei und erkennt eine fremde deshalb nicht; `crescc fmt *` machte `cres.yaml` unbrauchbar.
+- [E] T-8.4, T-8.5: Der Bau-Cache zählt und löscht nur Dateien, deren Namen er selbst vergibt. Vorher löschte `crescc cache clean` das ganze Verzeichnis aus `CRES_BUILD_CACHE`, und über der Größengrenze konnte schon ein Bau fremde Dateien darin löschen.
+
 ## 25. Festlegungen aus Kapitel 1, 11, 12 und 14
 
 Entschieden am 21.11.2026; Einzelheiten in „Cres Einleitung“, „Cres Pakete und Projekte“, „Cres Ausführungsmodell“ und „Cres Konformitätstests“.

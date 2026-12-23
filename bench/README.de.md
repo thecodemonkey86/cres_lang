@@ -35,8 +35,8 @@ und Laufzeit beider Bytecode-Pfade ohne Bytecode-Cache. `--checks-only` führt d
 kurzen Vergleichsfälle aus.
 
 Der Bytecode für eine Quelldatei wird standardmäßig im Benutzer-Cache gespeichert.
-`CRES_BYTECODE_CACHE` legt ein anderes Verzeichnis fest, der Wert `off` deaktiviert
-den Cache. Mit `CRES_BYTECODE_CACHE_TRACE=1` meldet `crescc` Treffer und Fehlschläge
+`CRES_BYTECODE_CACHE` legt ein anderes Verzeichnis fest, der Wert `off` (groß oder klein
+geschrieben) deaktiviert den Cache. Mit `CRES_BYTECODE_CACHE_TRACE=1` meldet `crescc` Treffer und Fehlschläge
 auf der Fehlerausgabe. Der Schlüssel berücksichtigt den Quelltext, die Inhalte
 und Pfade der Standardbibliothek, Formatversion, Plattform und die Metadaten
 des Compilerprogramms.
