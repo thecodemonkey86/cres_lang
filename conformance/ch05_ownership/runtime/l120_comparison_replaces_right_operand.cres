@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-4.24, R-5.17, V-1, V-2
+// Aussage: R-5.10/e, R-5.17/l
+// Erwartet: Ausgabe "free false\ncompare"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Auch der rechte Operand von != ist geliehen, solange equals läuft.
+class H {
+public:
+    P p = new P(1);
+}
+
+class P {
+public:
+    import Equatable<P>;
+    i64 n;
+    shared H? home = null;
+    constructor(i64 n) { this.n = n; }
+    bool equals(P o) {
+        shared H? h = home ?? o.home;
+        if (h != null) {
+            print("compare");
+            h.p = new P(7);
+        }
+        return n == o.n;
+    }
+}
+
+i32 main(string[] args) {
+    shared H h = new H();
+    P q = new P(1);
+    print("free " + (q != h.p).toString());
+    h.p.home = h;
+    print((q != h.p).toString());
+    return 0;
+}

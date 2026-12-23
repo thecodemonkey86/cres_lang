@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.24, R-8.4
+// Aussage: R-8.24/h
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Zweig mit Borrow-Bindung leiht beide Seiten einer Auswahl).
+class P {
+public:
+    string s;
+    constructor(string s) { this.s = s; }
+}
+
+enum E {
+    V(P p),
+    N
+}
+
+i32 main(string[] args) {
+    E e = E::V(new P("e"));
+    E f = E::V(new P("f"));
+    bool c = args.length == 0;
+    switch (c ? e : f) {
+        case V(p): {
+            f = E::N; // FEHLER
+            print(p.s);
+        }
+        default: {
+            e = E::N;
+        }
+    }
+    return 0;
+}

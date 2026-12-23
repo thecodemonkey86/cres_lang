@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.10, R-10.7
+// Aussage: R-5.9/e
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine Auswahl als Empfänger leiht beide Seiten; das Lambda ersetzt eine davon, während die Methode läuft).
+class A {
+public:
+    i64[] w = [1, 2, 3];
+    void each(Func<void> f) {
+        for (i64 x : w) {
+            f();
+            print(x.toString());
+        }
+    }
+}
+
+i32 main(string[] args) {
+    A a = new A();
+    A b = new A();
+    A d = new A();
+    bool c = args.length == 0;
+    (c ? a : b).each(() => { d = new A(); });
+    (c ? a : b).each(() => { a = new A(); }); // FEHLER
+    print(d.w.length.toString());
+    return 0;
+}

@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.7
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (zwei Lambdas in einer Methode: das erste ruft eine mut-Methode von this, das zweite liest ein Feld von this).
+class U {
+public:
+    static i32 both(Func<i32> f, Func<Func<i32>, i32> g) { return g(f); }
+}
+
+class M {
+public:
+    string[] vs = ["a", "b"];
+    i32 renew() mut {
+        vs = ["neu"];
+        return 1;
+    }
+    i32 go() mut {
+        return U::both(() => renew(), (Func<i32> h) => { // FEHLER
+            i32 r = 0;
+            for (string x : vs) {
+                r += h();
+            }
+            return r;
+        });
+    }
+}
+
+i32 main(string[] args) {
+    M m = new M();
+    print(m.go().toString());
+    return 0;
+}

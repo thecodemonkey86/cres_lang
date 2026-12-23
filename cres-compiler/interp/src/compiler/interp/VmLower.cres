@@ -1683,6 +1683,22 @@ private:
         i64 capAt = capIds.length;
         pathRefs(init, true, false);
         i64 v = value(init, false, -1);
+        if (PlaceRt::isChoice(init)) {
+            // Nur die Umschreibung von Ketten bindet eine Auswahl ($seq…). Gesperrt ist, was beide
+            // Zweige leihen; ein neuer Wert aus einem Zweig gehört der Variable
+            v = coerce(v, Vk::V, -1);
+            i64 cr = reg(Vk::V, -1);
+            toReg(v, cr);
+            discard hold(init, capAt, true, s.text == "mut", -1, true);
+            endTemps(m);
+            pushWaiting();
+            bool boxed = isCellName(name);
+            if (boxed) {
+                discard emit(Vo::CELLNEW, cr, cr, Vk::V, -1);
+            }
+            declareVar(name, cr, boxed ? Vk::C : Vk::V, -1, dt);
+            return;
+        }
         i64 root = borrowRoot(init);
         if (root >= 0) {
             i64 lr = reg(Vk::V, -1);
@@ -2000,16 +2016,17 @@ private:
             rangeRoots(e, whole);
         }
         i64[] roots = replace(mut rangeOut, []);
-        return holdAll(roots, from, mutable, root, scope, e.line);
+        return holdAll(roots, from, mutable, root, scope, e.line, false);
     }
 
     // hold ohne die Quellen von Bereichen, bis zum Blockende (ref-Variablen)
     void holdPath(i64 from, bool mutable, i64 root, i64 at) mut {
         i64[] none = [];
-        discard holdAll(none, from, mutable, root, true, at);
+        discard holdAll(none, from, mutable, root, true, at, false);
     }
 
-    i64 holdAll(i64[] roots, i64 from, bool mutable, i64 root, bool scope, i64 at) mut {
+    // soft: Eine Wurzel, die schon zum Schreiben gesperrt ist, bleibt es (holdPlace)
+    i64 holdAll(i64[] roots, i64 from, bool mutable, i64 root, bool scope, i64 at, bool soft) mut {
         i64[] refs = [];
         bool[] keeps = [];
         for (i64 i = from; i < capIds.length; i++) {
@@ -2021,7 +2038,7 @@ private:
             return 0;
         }
         keepRefs(refs, keeps, scope);
-        return lockAll(roots, refs, mutable, root, scope, at);
+        return lockAll(roots, refs, mutable, root, scope, at, soft);
     }
 
     // Hält die Verweise fest, deren Halter wechseln kann (scope: bis zum Blockende)
@@ -2041,20 +2058,20 @@ private:
         }
     }
 
-    // F-24: sperrt die Objekte schon ausgewerteter Verweise (Register) lesend bis zum Blockende,
-    // wie holdPath für die vorgemerkten; root: schon gesperrte Wurzel, -1: keine
-    void holdList(i64[] refs, bool[] keeps, i64 root, i64 at) mut {
-        if (refs.length == 0) {
+    // F-24: sperrt die Objekte der Wurzeln roots (Codes wie rootOf) und schon ausgewerteter Verweise
+    // (Register) lesend bis zum Blockende, wie holdPath für die vorgemerkten; root: schon gesperrte
+    // Wurzel, -1: keine
+    void holdList(i64[] roots, i64[] refs, bool[] keeps, i64 root, i64 at) mut {
+        if (roots.length + refs.length == 0) {
             return;
         }
         keepRefs(refs, keeps, true);
-        i64[] none = [];
-        discard lockAll(none, refs, false, root, true, at);
+        discard lockAll(roots, refs, false, root, true, at, false);
         pushWaiting();
     }
 
     // Sperrt die Objekte der Wurzeln (Codes wie rootOf) und der Verweise (Register)
-    i64 lockAll(i64[] roots, i64[] refs, bool mutable, i64 root, bool scope, i64 at) mut {
+    i64 lockAll(i64[] roots, i64[] refs, bool mutable, i64 root, bool scope, i64 at, bool soft) mut {
         i64 n = roots.length + refs.length;
         // aufeinanderfolgende Register, damit LOCKSCOPE gleiche Objekte davor findet
         i64[] locks = [];
@@ -2068,7 +2085,7 @@ private:
         for (i64 i = 0; i < n; i++) {
             i64 lr = locks[pre + i];
             i64 code = i < roots.length ? roots[i] : refs[i - roots.length] * 8 + 4;
-            discard emit(Vo::LOCKSCOPE, lr, code, (mutable ? 1 : 0) + 2 * (pre + i), at);
+            discard emit(Vo::LOCKSCOPE, lr, code, (mutable ? 1 : 0) + 2 * (pre + i), soft && i < roots.length ? -2 - at : at);
             if (scope) {
                 wait(Va::UNLOCK, lr, mutable ? 1 : 0);
             } else {
@@ -2181,12 +2198,7 @@ private:
         return true;
     }
 
-    // In einem Argument und der Quelle einer Schleife ist die Wurzel schon gesperrt
     i64 holdBase(Node a, i64 from) mut {
-        if (bound) {
-            i64[] none = [];
-            return holdAll(none, from, false, -1, false, a.line);
-        }
         // Der Index kann die Variable neu belegen; bis zum Ende der Anweisung lebt das Objekt weiter
         rangeRoots(a, true);
         i64[] roots = replace(mut rangeOut, []);
@@ -2205,7 +2217,29 @@ private:
                 discard emit(Vo::TEMP, h, h, 0, 0);
             }
         }
-        return hold(a, from, true, false, -1, false);
+        return holdPlace(a, from);
+    }
+
+    // Beginnt den Operanden e von ==, < oder same oder die Funktion e vor einem Aufruf e(…): Führt
+    // danach etwas Code aus (runs), sperrt holdPlace lesend, was e über einen shared-Verweis leiht,
+    // wie bei einem Empfänger (R-5.10). Ein kopierbarer Wert steht schon fest (R-5.26)
+    bool beginOperand(Node e, bool runs) mut {
+        i64 t = typeOf(e.id);
+        if (!runs || (t >= 0 && c.p.uncopyable(c.live, c.live.core(t)) == 0) || !hasHold(e)) {
+            return false;
+        }
+        pathRefs(e, false, false);
+        return true;
+    }
+
+    // Sperrt lesend, wo der Ort a liegt (seine Verweise sind ab from vorgemerkt); release löst die
+    // Sperren. In einem Argument und der Quelle einer Schleife kann eine Wurzel schon zum Schreiben
+    // gesperrt sein; dann ändert sie ohnehin niemand sonst
+    i64 holdPlace(Node a, i64 from) mut {
+        rangeRoots(a, true);
+        i64[] roots = replace(mut rangeOut, []);
+        bool soft = bound;
+        return holdAll(roots, from, false, -1, false, a.line, soft);
     }
 
     // M63: Typ der Elemente einer Folge (Vektor, Array, Bereich) oder dessen, was at() einer
@@ -2259,7 +2293,7 @@ private:
         if (t >= 0 && c.live.isSlice(t)) {
             return true;
         }
-        return !takes && !consumes(a.id) && (t < 0 || c.live.kind(t) != TK::Prim);
+        return !takes && !consumes(a.id) && (t < 0 || c.live.kind(c.live.core(t)) != TK::Prim);
     }
 
     // Sperren der Argumente nach dem Aufruf lösen
@@ -3293,6 +3327,11 @@ private:
         }
         dropRefs(capAt);
         i64 lendRoot = lends ? borrowRoot(s.kids[0]) : -1;
+        // beide Seiten einer Auswahl (R-8.24/h)
+        if (lends && PlaceRt::isChoice(s.kids[0])) {
+            rangeRoots(s.kids[0], true);
+        }
+        i64[] lendRoots = replace(mut rangeOut, []);
         v = pin(s.kids[0], v);
         i64 vt = typeOf(s.kids[0].id);
         // M63: switch über ein geteiltes Enum liest den Wert im Platz der Zelle
@@ -3328,7 +3367,7 @@ private:
                     discard emit(Vo::LOCKSCOPE, lr, lendRoot, 0, s.kids[0].line);
                     pushCleanup(Va::UNLOCK, lr, 0);
                 }
-                holdList(lendRefs, lendKeeps, lendRoot, s.kids[0].line);
+                holdList(lendRoots, lendRefs, lendKeeps, lendRoot, s.kids[0].line);
             }
             // Bindungen der Varianten (Sichten auf die Daten)
             string[] bound = [];
@@ -3745,14 +3784,19 @@ private:
                 return d;
             }
             case "copy": {
+                // Die Quelle ist geliehen, solange ein Kopierkonstruktor läuft (R-7.11)
+                i64 from = capIds.length;
+                bool lent = beginOperand(e.kids[0], true);
                 i64 v = value(e.kids[0], false, -1);
                 v = boxed(v);
                 i64 p = reg(Vk::V, -1);
                 discard emit(Vo::TEMP, p, v, 0, 0);
+                i64 holds = lent ? holdPlace(e.kids[0], from) : 0;
                 // M63: copy(s) eines geteilten Werts liefert einen eigenen Wert vom Typ X
                 p = opened(p, typeOf(e.kids[0].id), false);
                 i64 d = reg(Vk::V, -1);
                 discard emit(Vo::COPY, d, p, 0, 0);
+                release(holds);
                 i64 t = typeOf(e.id);
                 if (kindOf(t) != Vk::V) {
                     return coerce(d, kindOf(t), tagOf(t));
@@ -4014,15 +4058,26 @@ private:
             discard emit(Vo::ISNULL, d, v, op == Op::NE ? 1 : 0, 0);
             return d;
         }
+        // R-4.24, R-13.7: Ein Vergleich von Objekten ist ein Aufruf (equals, compareTo). Der linke
+        // Operand ist wie der Empfänger gesperrt, solange der rechte ausgewertet wird, und beide,
+        // solange der Vergleich läuft
+        bool cmp = op >= Op::EQ && op <= Op::GE;
+        bool objs = cmp && objectOperand(l) && objectOperand(r);
+        bool runs = cmp && (objs || runsCode(r));
+        i64 from = capIds.length;
+        bool lentL = beginOperand(l, runs);
         i64 a = value(l, false, -1);
         a = pin(l, a);
+        i64 holds = lentL ? holdPlace(l, from) : 0;
         if (PlaceRt::updates(r, true, true) && isVarReg(a)) {
             i64 t = regLike(a);
             convertInto(a, t);
             a = t;
         }
+        bool lentR = beginOperand(r, objs);
         i64 b = value(r, false, -1);
         b = pin(r, b);
+        holds += lentR ? holdPlace(r, from) : 0;
         // ein Operand, der nach der Verengung eine Zahl ist (etwa i64? nach != null), wird
         // ausgepackt: die Operation läuft dann auf den Zahlenregistern
         i64 lt0 = typeOf(l.id);
@@ -4033,7 +4088,9 @@ private:
         if (rk[b] == Vk::V && rk[a] != Vk::V && rt0 >= 0 && c.live.kind(rt0) == TK::Prim && kindOf(rt0) != Vk::V && tagOf(rt0) >= 0) {
             b = coerce(b, kindOf(rt0), tagOf(rt0));
         }
-        return arith(op, a, b, dst, e.id);
+        i64 d = arith(op, a, b, dst, e.id);
+        release(holds);
+        return d;
     }
 
     bool isStringTy(i64 t) {
@@ -4984,8 +5041,9 @@ private:
         // Ein Vektor oder Bereich als Empfänger ist gesperrt, solange Argumente oder die Methode
         // selbst (Vergleiche, Lambdas) etwas aufrufen können
         bool late = lateCall(list, -1);
-        bool calls = callsBack(name, recvTy);
-        bool lock = (late || calls) && (recvTy < 0 || c.live.kind(c.live.core(recvTy)) != TK::Prim) && hasHold(recvNode);
+        bool seq = recvTy < 0 || c.live.kind(c.live.core(recvTy)) != TK::Prim;
+        bool calls = seq && callsBack(name, recvTy);
+        bool lock = seq && (late || calls) && hasHold(recvNode);
         i64 capAt = capIds.length;
         if (lock || changes) {
             pathRefs(recvNode, false, false);
@@ -5019,7 +5077,7 @@ private:
         if (lock && (late || !changes)) {
             s.recvHolds = hold(recvNode, capAt, true, false, -1, false);
         }
-        args(list, params, s, false);
+        args(list, params, s, calls);
         if (changes) {
             // V-1: Auch eine eingebaute Methode, die den Vektor ändert, verlangt ein freies Objekt;
             // sort und sortBy rufen Vergleiche auf und sperren es dabei
@@ -5033,7 +5091,7 @@ private:
                 if (s.recvHolds == 0) {
                     s.holds += hold(recvNode, capAt, true, true, -1, false);
                 } else {
-                    s.holds += lockAll(roots, refs, true, -1, false, recvNode.line);
+                    s.holds += lockAll(roots, refs, true, -1, false, recvNode.line, false);
                 }
             } else {
                 for (i64 q : roots) {
@@ -5077,6 +5135,10 @@ private:
     i64 invokeValue(Node e, i64 none) mut {
         ref Node callee = e.kids[0];
         shared VmSite s = newSite(e.id, 4);
+        // Ein Funktionswert in einem geteilten Objekt sperrt es wie ein Empfänger bis zum Ende des
+        // Aufrufs (R-5.10): Weder ein Argument noch die Funktion selbst kann ihn ersetzen
+        i64 from = capIds.length;
+        bool lent = beginOperand(callee, true);
         // eine lokale Variable als Funktionswert: der Aufruf liest ihr Register selbst
         i64 fv = hasArgUpdate(e) ? -1 : ownerReg(callee);
         if (fv < 0) {
@@ -5090,6 +5152,7 @@ private:
             discard emit(Vo::TEMP, p, fv, 0, 0);
         }
         i64 ft = typeOf(callee.id);
+        s.recvHolds = lent ? holdPlace(callee, from) : 0;
         // M63: ein geteilter Funktionswert: aufgerufen wird der Wert im Platz der Zelle
         p = opened(p, ft, true);
         s.recv = p;
@@ -5241,14 +5304,21 @@ private:
         if (name == "same") {
             // M63: Ein Verweis, den ein Aufruf liefert (same(G::keep(t), u)), ist ein Zwischenwert
             // und wird am Ende der Anweisung freigegeben; bisher blieb sein Zähler stehen
-            i64 a = value(list.kids[0].kids[0], false, -1);
+            ref Node x = list.kids[0].kids[0];
+            ref Node y = list.kids[1].kids[0];
+            bool runs = runsCode(y);
+            i64 from = capIds.length;
+            bool lent = beginOperand(x, runs);
+            i64 a = value(x, false, -1);
             a = coerce(a, Vk::V, -1);
-            a = pin(list.kids[0].kids[0], a);
-            i64 b = value(list.kids[1].kids[0], false, -1);
+            a = pin(x, a);
+            i64 holds = lent ? holdPlace(x, from) : 0;
+            i64 b = value(y, false, -1);
             b = coerce(b, Vk::V, -1);
-            b = pin(list.kids[1].kids[0], b);
+            b = pin(y, b);
             i64 d = reg(Vk::I, Tag::BOOL);
             discard emit(Vo::SAME, d, a, b, 0);
+            release(holds);
             return d;
         }
         return internal("eingebaute Funktion " + name);

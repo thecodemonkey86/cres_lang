@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-13.7, R-5.17, V-1, V-2
+// Aussage: R-5.10/e, R-5.17/l
+// Erwartet: Ausgabe "free true\ncompare"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// a < b ruft compareTo; der linke Operand in einem geteilten Objekt ist so lange gesperrt.
+class H {
+public:
+    P p = new P(1);
+}
+
+class P {
+public:
+    import Comparable<P>;
+    i64 n;
+    shared H? home = null;
+    constructor(i64 n) { this.n = n; }
+    import Equatable<P>;
+    bool equals(P o) { return n == o.n; }
+    i32 compareTo(P o) {
+        shared H? h = home ?? o.home;
+        if (h != null) {
+            print("compare");
+            h.p = new P(7);
+        }
+        return n < o.n ? -1 : 1;
+    }
+}
+
+i32 main(string[] args) {
+    shared H h = new H();
+    P q = new P(2);
+    print("free " + (h.p < q).toString());
+    h.p.home = h;
+    print((h.p < q).toString());
+    return 0;
+}

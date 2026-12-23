@@ -111,6 +111,8 @@ public:
     i64[] scopeShared = [];
     // erfasste Variablen äußerer Rahmen, denen der Rumpf einen nullbaren Wert zuweist (R-6.13)
     IdSet clears = new IdSet();
+    // Orte, deren Borrow ein return in einem umgebenden try zurückgibt (R-9.17)
+    Place[] returned = [];
 
     constructor(own Ret? ret, bool ownLambda) {
         this.ret = ret;
@@ -131,6 +133,7 @@ public:
     Flow flow;
     Loan[] loans = [];
     Place? pending = null;
+    Place[] sources = [];
     // nur beim Durchlauf auf Verdacht (beginSpec): Anzahl der Meldungen und Stände der Journale
     i64 diags = 0;
     i64[] marks = [];
@@ -303,6 +306,11 @@ private:
     bool labelBad = false;
     // Ort des Empfängers für den nächsten invoke
     Place? pendingRecv = null;
+    // Ist dieser Empfänger kein Ort: die Orte, von denen er kommen kann (sourcesOf)
+    Place[] recvSources = [];
+    // Zugriffe des zuletzt geprüften gewöhnlichen Lambdas auf erfasste Variablen (R-10.7)
+    i64[] lamIds = [];
+    bool[] lamMut = [];
     // M59: der Pfad, den placeOf wiederverwendet (expr fragt für jeden Namen und jedes Feld)
     AccessPath? scratchPath = null;
     // M45: der Empfänger ist die Quelle rechts von zip (methodsWith)
@@ -1209,7 +1217,13 @@ private:
             s.loans.push(l.dup());
         }
         s.pending = take(mut pendingRecv);
+        s.sources = takeRecvSources();
         return s;
+    }
+
+    Place[] takeRecvSources() mut {
+        Place[] none = [];
+        return replace(mut recvSources, none);
     }
 
     void endProbe(mut ProbeState s) mut {
@@ -1220,6 +1234,8 @@ private:
         Loan[] none = [];
         loans = replace(mut s.loans, none);
         pendingRecv = take(mut s.pending);
+        Place[] none2 = [];
+        recvSources = replace(mut s.sources, none2);
         quiet--;
     }
 
@@ -1319,6 +1335,9 @@ private:
             s.pending = cur.dup();
         }
         pendingRecv = cur;
+        for (Place pl : recvSources) {
+            s.sources.push(pl.dup());
+        }
         s.diags = p.diags.length;
         s.marks = [jTypesId.length, jStoresId.length, jDeclsId.length, jConsumesId.length, jCallsId.length, jCapsId.length, jMovesId.length];
         spec++;
@@ -1339,6 +1358,8 @@ private:
         Loan[] none = [];
         loans = replace(mut s.loans, none);
         pendingRecv = take(mut s.pending);
+        Place[] none2 = [];
+        recvSources = replace(mut s.sources, none2);
         p.truncateDiags(s.diags);
         while (jTypesId.length > s.marks[0]) {
             i64 id = jTypesId.pop();
@@ -2543,6 +2564,14 @@ private:
         return m != null && m.mutThis && !m.isStatic;
     }
 
+    // Leiht das Ergebnis der Methode ihren Empfänger (R-5.24)? 0: nein, 1: lesend, 2: verändernd
+    static i32 borrowsThis(MethodInfo? m) {
+        if (m == null || m.isStatic || m.ret.kind != RetKind::Ref) {
+            return 0;
+        }
+        return m.ret.mutable || m.mutThis ? 2 : 1;
+    }
+
     // R-5.17/k, R-4.23/c: Ein lesend gebundener Pfad mit ?. oder as (ref Item? x = (v as Box)?.item;)
     // leiht den Ort, an dem er beginnt, bis zum Blockende; unter einer statischen Konstante braucht
     // er keine Leihe. Beginnt er an einem Zwischenwert, muss ein Wert vom Typ shared T auf ihm
@@ -2659,33 +2688,72 @@ private:
         return false;
     }
 
-    // Der Ort, an dem der Pfad beginnt (unter einem Bereich v[1..3] oder einem as), über den
-    // geschrieben wird: Die lesende Leihe des Bereichs (seit mark) weicht einem verändernden Zugriff
-    // und, für ein mut-Argument oder eine Schleife (lend), einer verändernden Leihe (R-8.19). Bei
-    // b ? x : y und x ?? y sind es beide.
-    void lendBelow(Node e, i64 mark, i32 line, i32 col, bool lend, UntilKind until, i64 depth, string rule) mut {
-        lendBelowPath(e, "", mark, line, col, lend, until, depth, rule);
+    // Die Orte, von denen der Wert von e kommen kann (Kapitel 5, Tabelle der Wurzeln): der Ort, an
+    // dem sein Pfad beginnt (unter einem as oder, mit ranges, einem Bereich v[1..3]), bei b ? x : y
+    // und x ?? y die Orte beider Seiten. Ein Zwischenwert und eine statische Konstante haben keinen.
+    // Ein Ergebnis ref T leiht seinen Empfänger schon bis zum Ende der Anweisung (R-5.24), ein
+    // Bereich seine Quelle (lendRange).
+    Place[] sourcesOf(Node e, bool ranges) mut {
+        Place[] out = [];
+        sourcesInto(e, "", ranges, mut out);
+        return out;
     }
 
-    void lendBelowPath(Node e, string sel, i64 mark, i32 line, i32 col, bool lend, UntilKind until, i64 depth, string rule) mut {
+    void sourcesInto(Node e, string sel, bool ranges, mut Place[] out) mut {
         AccessPath pa = pathSel(e, sel, 0, 0);
+        if (!ranges && !pa.noRange()) {
+            return;
+        }
         Place? pl = pa.startPlace();
         if (pl != null) {
-            for (i64 i = mark; i < loans.length; i++) {
-                if (!loans[i].mutable && loans[i].until == UntilKind::Stmt && loans[i].place.prefixOf(pl) && pl.prefixOf(loans[i].place)) {
-                    discard loans.remove(i);
-                    break;
-                }
-            }
-            access(pl, true, line, col);
-            if (lend) {
-                pushLoan(pl.dup(), true, until, depth, rule);
+            if (!Checker::hasPlace(out, pl)) {
+                out.push(pl);
             }
             return;
         }
         if (pa.root == PathRoot::Choice) {
-            lendBelowPath(e, sel + "a", mark, line, col, false, until, depth, rule);
-            lendBelowPath(e, sel + "b", mark, line, col, false, until, depth, rule);
+            sourcesInto(e, sel + "a", ranges, mut out);
+            sourcesInto(e, sel + "b", ranges, mut out);
+        }
+    }
+
+    static bool hasPlace(Place[] ps, Place pl) {
+        for (Place x : ps) {
+            if (x.root == pl.root && x.prefixOf(pl) && pl.prefixOf(x)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Lesende Leihe auf allen Orten, von denen der Wert von e kommen kann. Gelesen sind sie schon:
+    // Einen Widerspruch zu bestehenden Leihen meldet die Prüfung des Ausdrucks.
+    void lendSources(Node e, UntilKind until, i64 depth, string rule) mut {
+        for (Place pl : sourcesOf(e, false)) {
+            pushLoan(pl.dup(), false, until, depth, rule);
+        }
+    }
+
+    // Schreibender Zugriff auf die Orte, von denen der Wert von e kommen kann: Die lesende Leihe
+    // eines Bereichs (seit mark) weicht einem verändernden Zugriff und, für ein mut-Argument oder
+    // eine Schleife (lend), einer verändernden Leihe (R-8.19).
+    void lendBelow(Node e, i64 mark, i32 line, i32 col, bool lend, UntilKind until, i64 depth, string rule) mut {
+        Place[] places = sourcesOf(e, true);
+        for (Place pl : places) {
+            for (i64 i = mark; i < loans.length; i++) {
+                if (!loans[i].mutable && loans[i].until == UntilKind::Stmt && loans[i].place.root == pl.root && loans[i].place.prefixOf(pl) && pl.prefixOf(loans[i].place)) {
+                    discard loans.remove(i);
+                    break;
+                }
+            }
+        }
+        for (Place pl : places) {
+            access(pl, true, line, col);
+        }
+        if (lend) {
+            for (Place pl : places) {
+                pushLoan(pl.dup(), true, until, depth, rule);
+            }
         }
     }
 
@@ -3448,22 +3516,23 @@ private:
         i64 el = elementType(it, mutEl, iter.line, iter.col);
         pushScope();
         // R-5.17: Die Schleife leiht den Behälter bis zu ihrem Ende.
+        string rule = "R-5.17";
+        if (types.kind(types.unformed(it)) == TK::Named) {
+            rule = "R-13.10";
+        }
+        i64 depth = scopeMarks.length;
         Place? pl = placeOf(iter);
         if (pl != null) {
             if (borrowMut) {
                 discard writable(pl, iter.line, iter.col, "R-5.17");
                 access(pl, true, iter.line, iter.col);
             }
-            string rule = "R-5.17";
-            if (types.kind(types.unformed(it)) == TK::Named) {
-                rule = "R-13.10";
-            }
-            i64 depth = scopeMarks.length;
             pushLoan(pl.dup(), borrowMut, UntilKind::Block, depth, rule);
         } else if (borrowMut && !types.isError(it)) {
             discard writableValue(iter, iter.line, iter.col, "R-5.17", 2);
-            i64 depth = scopeMarks.length;
             lendBelow(iter, mark, iter.line, iter.col, true, UntilKind::Block, depth, "R-5.17");
+        } else if (!types.isError(it)) {
+            lendSources(iter, UntilKind::Block, depth, rule);
         }
         i64 vt = el;
         if (s.kids[0].kind != "var") {
@@ -3526,6 +3595,10 @@ private:
             } else if (pl != null && pl.root == -1) {
                 if (rmut) {
                     discard writable(pl, v.line, v.col, "R-5.23");
+                }
+                // Der Borrow gilt über einen umgebenden finally-Block hinaus (R-9.17)
+                if (frames[t].tries.length > 0 && !Checker::hasPlace(frames[t].returned, pl)) {
+                    frames[t].returned.push(pl.dup());
                 }
                 // ein veränderlicher Borrow entsteht nur mit return mut
                 if (rmut && s.text != "mut") {
@@ -3634,6 +3707,8 @@ private:
         Flow pre = flow.dup();
         i64 exits = ctorExits.length;
         i64 t = top();
+        Place[] none = [];
+        Place[] outerReturned = replace(mut frames[t].returned, none);
         frames[t].tries.push(pre.dup());
         bool completes = block(s.kids[0]);
         Flow accTry = frames[t].tries.pop();
@@ -3690,12 +3765,19 @@ private:
             out = out.join(flow, "R-6.8", "R-5.15");
         }
         flow = out;
+        Place[] none2 = [];
+        Place[] returned = replace(mut frames[t].returned, none2);
         ref Node last = s.kids[s.kids.length - 1];
         if (last.kind == "finally") {
             Flow normal = flow.dup();
             flow = Flow::deadFlow();
             if (!pre.dead) {
                 flow = relabel(fin, pre);
+            }
+            // R-9.17: Was ein return im try oder catch als Borrow zurückgibt, ist hier noch geliehen
+            i64 depth = scopeMarks.length + 1;
+            for (Place pl : returned) {
+                pushLoan(pl.dup(), false, UntilKind::Block, depth, "R-9.17");
             }
             frames[t].inFinally++;
             i64 savedLoops = frames[t].loops;
@@ -3717,6 +3799,13 @@ private:
                 flow = Flow::deadFlow();
             }
         }
+        // Umgibt noch ein try diese Anweisung, gilt für sein finally dasselbe
+        if (frames[t].tries.length > 0) {
+            for (Place pl : returned) {
+                outerReturned.push(pl.dup());
+            }
+        }
+        frames[t].returned = outerReturned;
         return completes;
     }
 
@@ -3934,6 +4023,11 @@ private:
             // F-8 (17.12.2026): eine statische Konstante und ihre Elemente sind Orte zum lesenden Binden
         } else if (!mutable && readBase(init, ip, depth)) {
             // R-5.17/k: lesend durch ?. oder as; der Ort, an dem der Pfad beginnt, ist bis zum Blockende geliehen
+        } else if (s.kids[1].text.startsWith("$seq") && ip.root == PathRoot::Choice && ip.steps.length == 0) {
+            // R-13.110: Quelle oder Funktionswert einer Kette ist eine Auswahl; geliehen sind beide
+            // Seiten und, was die Auswahl selbst geliehen hat (Bereiche, Ergebnisse ref T)
+            lendSources(init, UntilKind::Block, depth, "R-5.17");
+            keepLoans(mark);
         } else {
             err(init.line, init.col, "R-5.17", "ref requires a location (variable, field, or element), not a temporary value");
         }
@@ -4571,7 +4665,11 @@ private:
                     pushLoan(pl.dup(), false, UntilKind::Block, depth, "R-8.24");
                 } else {
                     // ein Ergebnis ref T leiht den Empfänger schon für die ganze Anweisung (R-5.24)
+                    bool choice = ip.root == PathRoot::Choice;
                     discard readBase(subject, ip, depth);
+                    if (choice) {
+                        lendSources(subject, UntilKind::Block, depth, "R-8.24");
+                    }
                 }
             }
             i64 t = top();
@@ -5838,26 +5936,37 @@ private:
         // M50 (R-4.50): ein Tupel-Literal übernimmt die Elementtypen von der anderen Seite
         bool ll = isLiteral(l) || (l.kind == "tuple" && r.kind != "tuple");
         bool rl = isLiteral(r) || (r.kind == "tuple" && l.kind != "tuple");
-        if (ll && !rl) {
+        if (ll && !rl && l.kind != "tuple") {
             i64 rt = expr(r, -1);
-            i64 ctx = -1;
-            if (types.isNumeric(rt) || (l.kind == "tuple" && types.kind(types.core(rt)) == TK::Tuple)) {
-                ctx = rt;
-            }
+            i64 ctx = types.isNumeric(rt) ? rt : -1;
             i64 lt = expr(l, ctx);
             return (lt, rt);
         }
-        if (!ll && rl) {
-            i64 lt = expr(l, -1);
-            i64 ctx = -1;
-            if (types.isNumeric(lt) || (r.kind == "tuple" && types.kind(types.core(lt)) == TK::Tuple)) {
-                ctx = lt;
+        // R-8.2: Der linke Operand wird zuerst ausgewertet und deshalb zuerst geprüft; steht dort ein
+        // Tupel-Literal, liefert eine Probe des rechten dessen Elementtypen.
+        i64 left = -1;
+        if (ll && !rl) {
+            i64 pt = probeArg(r);
+            if (types.kind(types.core(pt)) == TK::Tuple) {
+                left = pt;
             }
-            i64 rt = expr(r, ctx);
+        }
+        i64 lt = expr(l, left);
+        i64 right = -1;
+        if (!ll && rl && (types.isNumeric(lt) || (r.kind == "tuple" && types.kind(types.core(lt)) == TK::Tuple))) {
+            right = lt;
+        }
+        // R-5.10: a == b ist a.equals(b) (R-4.24) und a < b ist a.compareTo(b) (R-13.7): Der linke
+        // Operand ist wie ein Empfänger geliehen, solange der rechte ausgewertet wird. Ein
+        // kopierbarer Wert steht schon fest.
+        if (!movable(types.core(lt))) {
+            i64 rt = expr(r, right);
             return (lt, rt);
         }
-        i64 lt = expr(l, -1);
-        i64 rt = expr(r, -1);
+        i64 id = beginCall();
+        lendSources(l, UntilKind::Call, id, "R-5.10");
+        i64 rt = expr(r, right);
+        endCall(id);
         return (lt, rt);
     }
 
@@ -6302,7 +6411,7 @@ private:
             if (findLocal(nm) >= 0) {
                 i64 t0 = expr(callee, -1);
                 i64 t = nonNullOperand(t0, callee, callee.line, callee.col);
-                i64 retTy = callValue(t, args, callee.line, callee.col);
+                i64 retTy = callValue(t, callee, args, callee.line, callee.col);
                 retFacts = 2;
                 return retTy;
             }
@@ -6327,7 +6436,7 @@ private:
                 if (p.fieldOf(mut types, st, nm) != null) {
                     i64 t0 = expr(callee, -1);
                     i64 t = nonNullOperand(t0, callee, callee.line, callee.col);
-                    i64 retTy = callValue(t, args, callee.line, callee.col);
+                    i64 retTy = callValue(t, callee, args, callee.line, callee.col);
                     retFacts = 2;
                     return retTy;
                 }
@@ -6400,17 +6509,27 @@ private:
             bool valueRecv = pendingRecv == null;
             i64 rootRef = 0;
             bool namedRecv = false;
+            // b ? x : y, x ?? y und ein Pfad hinter as: geliehen sind die Orte, von denen der Wert
+            // kommen kann
+            Place[] sources = [];
             if (valueRecv) {
                 AccessPath op = pathOf(object);
                 rootRef = refBitsOf(op);
                 namedRecv = op.namedRoot();
                 lastChosen = null;
+                sources = sourcesOf(object, false);
             }
+            Place[] srcs = [];
+            for (Place pl : sources) {
+                srcs.push(pl.dup());
+            }
+            recvSources = srcs;
             seqzRecv = object.kind == "name" && (object.text.startsWith("$seqz") || object.text.startsWith("$seqk"));
-            i64 t = methodCall(ot, id, args, line, col);
+            i64 t = methodCall(ot, callee, id, args, line, col);
             seqzRecv = false;
             i32 facts = retFacts;
             pendingRecv = null;
+            discard takeRecvSources();
             if (valueRecv) {
                 if (rootRef < 2 && !namedRecv) {
                     i64 ri = Program::indexOfInt(refCalls, posKey(line, col));
@@ -6421,6 +6540,14 @@ private:
                 if (Checker::changesThis(lastChosen)) {
                     discard writablePath(object, "", rootRef, line, col, "R-5.10", 2);
                     lendBelow(object, mark, line, col, false, UntilKind::Stmt, 0, "");
+                }
+                // R-5.24: Auch hier gilt eine Borrow-Rückgabe als Loan auf den Empfänger.
+                i32 borrows = Checker::borrowsThis(lastChosen);
+                if (borrows > 0) {
+                    i64 sd = stmtDepth;
+                    for (Place pl : sources) {
+                        pushLoan(pl.dup(), borrows == 2, UntilKind::Stmt, sd, "R-5.24");
+                    }
                 }
             }
             if (baseFlow != null) {
@@ -6484,7 +6611,7 @@ private:
             return t;
         }
         i64 t = expr(callee, -1);
-        i64 retTy = callValue(t, args, callee.line, callee.col);
+        i64 retTy = callValue(t, callee, args, callee.line, callee.col);
         retFacts = 2;
         return retTy;
     }
@@ -6497,8 +6624,9 @@ private:
         return m;
     }
 
-    // Aufruf eines Funktionswerts (R-10.17)
-    i64 callValue(i64 t, Node args, i32 line, i32 col) mut {
+    // Aufruf eines Funktionswerts (R-10.17): Er ist während des Aufrufs geliehen wie ein Empfänger
+    // (R-5.10), schon solange die Argumente ausgewertet werden.
+    i64 callValue(i64 t, Node callee, Node args, i32 line, i32 col) mut {
         i64 c = types.core(t);
         if (types.kind(c) == TK::Error) {
             for (Node a : args.kids) {
@@ -6516,6 +6644,7 @@ private:
                 m.params.push(new PInfo("p" + i.toString(), types.arg(c, i), types.mode(c, i)));
             }
             i64 id = beginCall();
+            lendSources(callee, UntilKind::Call, id, "R-5.10");
             checkArgs(m, args, id);
             endCall(id);
             lastTarget = new Target(TargetKind::FuncValue);
@@ -6691,7 +6820,7 @@ private:
         chainSigs.push(file.toString() + "|" + Desugar::key(kind, id.line, id.col));
     }
 
-    i64 methodCall(i64 ot, Node id, Node args, i32 line, i32 col) mut {
+    i64 methodCall(i64 ot, Node callee, Node id, Node args, i32 line, i32 col) mut {
         i64 core = types.core(ot);
         string nm = id.text;
         i64 wi = types.weakInner(ot);
@@ -6746,7 +6875,7 @@ private:
                 FieldInfo? f = p.fieldOf(mut types, core, nm);
                 if (f != null) {
                     checkAccess(f.access, f.owner, id.line, id.col);
-                    i64 retTy = callValue(f.ty, args, id.line, id.col);
+                    i64 retTy = callValue(f.ty, callee, args, id.line, id.col);
                     retFacts = 2;
                     return retTy;
                 }
@@ -7289,8 +7418,10 @@ private:
             }
         }
         Place? recvPlace = null;
+        Place[] recvFrom = [];
         if (recv != 2) {
             recvPlace = take(mut pendingRecv);
+            recvFrom = takeRecvSources();
         }
         ArgShape[] shapes = [];
         for (Node a : args.kids) {
@@ -7530,6 +7661,11 @@ private:
             }
             pushLoan(recvPlace.dup(), chosen.mutThis, UntilKind::Call, id, "R-5.10");
         }
+        if (!chosen.isStatic) {
+            for (Place pl : recvFrom) {
+                pushLoan(pl.dup(), chosen.mutThis, UntilKind::Call, id, "R-5.10");
+            }
+        }
         syncRecv = -2;
         if (recvPlace != null && recvPlace.path.length == 0) {
             syncRecv = recvPlace.root;
@@ -7608,11 +7744,21 @@ private:
                 syncRole(sync == 5 ? 3 : sync, x, recvRoot);
             }
             i64 mark = loans.length;
+            lamIds = [];
+            lamMut = [];
             asArgument = true;
             i64 at = expr(x, pty);
             asArgument = false;
             syncNext = 0;
             bool isLambda = x.kind == "lambda";
+            if (Checker::plainLambda(x)) {
+                // R-10.7: Was das Lambda erfasst, ist bis zum Ende des Aufrufs geliehen wie ein Argument
+                for (i64 i = 0; i < lamIds.length; i++) {
+                    Place lp = new Place(lamIds[i]);
+                    bool lm = lamMut[i];
+                    pushLoan(lp, lm, UntilKind::Call, callId, "R-10.7");
+                }
+            }
             if (!isLambda) {
                 discard requireE(at, pty, x);
             } else if (quiet == 0 && x.id >= 0 && types.isShared(pty)) {
@@ -7651,6 +7797,8 @@ private:
                     if (mutable && !isLambda && !types.isError(at)) {
                         discard writableValue(x, x.line, x.col, "R-5.9", 1);
                         lendBelow(x, mark, x.line, x.col, true, UntilKind::Call, callId, "R-5.9");
+                    } else if (!mutable && types.kind(types.core(at)) != TK::Prim) {
+                        lendSources(x, UntilKind::Call, callId, "R-5.9");
                     }
                     continue;
                 }
@@ -7663,6 +7811,14 @@ private:
                 }
             }
         }
+    }
+
+    // Ein gewöhnliches Lambda, auch in Klammern
+    static bool plainLambda(Node e) {
+        if (e.kind == "paren") {
+            return Checker::plainLambda(e.kids[0]);
+        }
+        return e.kind == "lambda" && e.text != "own";
     }
 
     // Setzt die Typargumente einer generischen Methode aus den Argumenten ein (R-4.44, R-7.28)
@@ -8438,6 +8594,14 @@ private:
         }
         lastCaptures = [];
         lastCapMoves = [];
+        lamIds = [];
+        lamMut = [];
+        if (!isOwn) {
+            for (i64 k = 0; k < frame.capIds.length; k++) {
+                lamIds.push(frame.capIds[k]);
+                lamMut.push(frame.capMut[k]);
+            }
+        }
         for (i64 id : frame.captures) {
             i64 li = localById(id);
             if (li >= 0) {
@@ -8486,7 +8650,10 @@ private:
                 if (loans[found].mutable) {
                     how = "borrowed mutably";
                 }
-                string[] a = [loans[found].rule];
+                string[] a = [];
+                if (loans[found].rule != "R-10.7") {
+                    a.push(loans[found].rule);
+                }
                 string msg = "The lambda uses " + loans[found].what + ", which is currently " + how;
                 errAlso(line, col, "R-10.7", a, msg);
             }
@@ -8902,9 +9069,15 @@ private:
             if (n != 2) {
                 err(line, col, "R-8.16", nm + " expects 2 arguments");
             }
+            // R-5.9: Beide sind lesend geliehen wie Argumente.
+            i64 id = beginCall();
             for (Node a : args.kids) {
-                discard expr(a.kids[0], -1);
+                i64 at = expr(a.kids[0], -1);
+                if (types.kind(types.core(at)) != TK::Prim) {
+                    lendSources(a.kids[0], UntilKind::Call, id, "R-5.9");
+                }
             }
+            endCall(id);
             return (true, types.ofPrim("bool"), 0);
         }
         return (false, types.error(), 0);

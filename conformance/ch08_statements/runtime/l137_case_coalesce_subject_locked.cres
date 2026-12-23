@@ -1,0 +1,44 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.24, R-5.17, V-2
+// Aussage: R-8.24/h, R-8.24/d
+// Erwartet: Ausgabe "in 4"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Dasselbe für x ?? y: Hier kommt der Gegenstand von der rechten Seite.
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+enum Shape {
+    Dot,
+    Circle(i64 r),
+    Named(Box b)
+}
+
+class Holder {
+public:
+    Shape shape;
+    constructor(own Shape s) { this.shape = s; }
+    void clear() mut { shape = Shape::Dot; }
+}
+
+class G {
+public:
+    static shared Holder? none(shared Holder h) { return null; }
+}
+
+i32 main(string[] args) {
+    shared Holder k = new Holder(Shape::Named(new Box(4)));
+    shared Holder? g = G::none(k);
+    shared Holder o = k;
+    switch (g?.shape ?? k.shape) {
+        case Named(b):
+            print("in " + b.n.toString());
+            o.clear();
+            print("unreachable " + b.n.toString());
+            break;
+        default:
+            print("other");
+    }
+    return 0;
+}

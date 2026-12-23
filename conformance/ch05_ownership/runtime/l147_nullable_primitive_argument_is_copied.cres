@@ -1,0 +1,88 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.26, R-5.9, R-8.2
+// Aussage: R-5.9/f
+// Erwartet: Ausgabe "field drei1\nsafe drei1\nelement 71\nchoice 11\nvector drei1\nconstructor 71\nvalue drei1\ngeneric 71\ncallee 7 null\ntext 120"; Exit-Code 0
+// Ein Argument vom Typ string? oder i64? ist eine Kopie wie eines vom Typ string: Der Aufruf leiht
+// nichts und sperrt nichts. Ein späteres Argument darf das geteilte Objekt freigeben, aus dem es stammt,
+// und der Aufgerufene darf es ändern; kein anderer Text ändert sich dabei.
+using cres.text.StringBuilder;
+
+class Box {
+public:
+    string? s = "dr" + "ei";
+    i64? n = 7;
+    i64?[] v = [7, null];
+    i64? one = 1;
+}
+
+class K {
+public:
+    i64 r;
+    constructor(i64? a, i64 b) { r = (a ?? 0) * 10 + b; }
+}
+
+class U {
+public:
+    static string text(string? a, i64 b) { return (a ?? "-") + b.toString(); }
+    static i64 number(i64? a, i64 b) { return (a ?? 0) * 10 + b; }
+    static T first<T : Copyable>(T a, i64 b) { return a; }
+    static string after(i64? a, shared Box b) {
+        b.n = null;
+        i64? now = b.n;
+        return (a ?? 0).toString() + " " + (now == null ? "null" : "set");
+    }
+    static string repeat(i64 n) {
+        StringBuilder s = new StringBuilder();
+        for (i64 i = 0; i < n; i++) {
+            s.append("a");
+        }
+        return s.toString();
+    }
+}
+
+class M {
+public:
+    shared Box h = new Box();
+    shared Box? on = new Box();
+    shared Box[] many = [new Box()];
+    string[] keep = [];
+
+    // gibt die Objekte frei und belegt ihren Speicher mit Texten
+    i64 renew() mut {
+        h = new Box();
+        on = new Box();
+        many = [new Box()];
+        keep.clear();
+        for (i64 n = 40; n < 160; n++) {
+            keep.push(U::repeat(n));
+        }
+        return 1;
+    }
+
+    void run(bool yes) mut {
+        Func<string?, i64, string> f = own (string? a, i64 b) => (a ?? "-") + b.toString();
+        print("field " + U::text(h.s, renew()));
+        print("safe " + U::text(on?.s, renew()));
+        print("element " + U::number(h.v[0], renew()).toString());
+        print("choice " + U::number(yes ? h.one : on?.n, renew()).toString());
+        print("vector " + U::text(many[0].s, renew()));
+        print("constructor " + new K(h.n, renew()).r.toString());
+        print("value " + f(h.s, renew()));
+        i64? g = U::first(h.n, renew());
+        print("generic " + (g ?? 0).toString() + "1");
+        print("callee " + U::after(h.n, h));
+        i64 good = 0;
+        for (string t : keep) {
+            if (t == U::repeat(t.length)) {
+                good++;
+            }
+        }
+        print("text " + good.toString());
+    }
+}
+
+i32 main(string[] args) {
+    M m = new M();
+    m.run(args.length == 0);
+    return 0;
+}

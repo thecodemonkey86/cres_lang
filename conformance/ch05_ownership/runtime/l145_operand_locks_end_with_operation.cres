@@ -1,0 +1,95 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.17, R-9.9, V-1
+// Aussage: R-5.17/l
+// Erwartet: Ausgabe "equals thrown free\nright thrown free\ncompareTo thrown free\ntuple thrown free\nindexOf thrown free\ncontains thrown free\nsame thrown free\ncall thrown free\nargument thrown free\nsortBy thrown free\npartitionPoint thrown free\nnested thrown free\ndone 12"; Exit-Code 0
+// Die Sperre eines Operanden, eines Funktionswerts und eines Arguments einer Vektormethode endet mit der
+// Operation, auch wenn sie durch eine Exception verlassen wird: Danach lässt sich das geteilte Objekt
+// wieder ändern.
+using cres.core.Exception;
+
+class P {
+public:
+    import Equatable<P>;
+    import Comparable<P>;
+    i64 n;
+    bool bad = false;
+    constructor(i64 n) { this.n = n; }
+    bool equals(P o) {
+        if (bad || o.bad) {
+            throw new Exception("equals");
+        }
+        return n == o.n;
+    }
+    i32 compareTo(P o) {
+        if (bad || o.bad) {
+            throw new Exception("compareTo");
+        }
+        return n < o.n ? -1 : (n == o.n ? 0 : 1);
+    }
+}
+
+class H {
+public:
+    P p = new P(1);
+    P[] v = [new P(1), new P(2)];
+    (P, i64) t = (new P(1), 2);
+    i64[] ix = [0, 1];
+    Func<i64, i64> f = own (i64 x) => { throw new Exception("call"); };
+    Func<i64, i64> g = own (i64 x) => x;
+    Func<i64, i64, i32> less = own (i64 a, i64 b) => { throw new Exception("less"); };
+    Func<i64, bool> test = own (i64 a) => { throw new Exception("test"); };
+
+    void renew(bool bad) mut {
+        p = new P(1);
+        p.bad = bad;
+        v = [new P(1), new P(2)];
+        v[0].bad = bad;
+        t = (new P(1), 2);
+        t.0.bad = bad;
+        ix = [0, 1];
+        g = own (i64 x) => x;
+    }
+}
+
+class U {
+public:
+    static P fail() { throw new Exception("right"); }
+    static i64 number() { throw new Exception("argument"); }
+
+    static i64 run(string name, shared H h, Func<void> action) {
+        h.renew(true);
+        string thrown = " missing";
+        try {
+            action();
+        } catch (Exception e) {
+            thrown = " thrown";
+        }
+        h.renew(false);
+        print(name + thrown + " free");
+        return 1;
+    }
+
+    static i64 value(P p) { return p.n; }
+}
+
+i32 main(string[] args) {
+    shared H h = new H();
+    P q = new P(1);
+    (P, i64) u = (new P(1), 2);
+    i64[] nums = [3, 1, 2];
+    i64 n = 0;
+    n += U::run("equals", h, () => { print((h.p == q).toString()); });
+    n += U::run("right", h, () => { print((h.p == U::fail()).toString()); });
+    n += U::run("compareTo", h, () => { print((h.p < q).toString()); });
+    n += U::run("tuple", h, () => { print((h.t == u).toString()); });
+    n += U::run("indexOf", h, () => { print((h.v.indexOf(h.p) ?? -1).toString()); });
+    n += U::run("contains", h, () => { print(h.v.contains(h.p).toString()); });
+    n += U::run("same", h, () => { print(same(h.p, U::fail()).toString()); });
+    n += U::run("call", h, () => { print(h.f(1).toString()); });
+    n += U::run("argument", h, () => { print(h.g(U::number()).toString()); });
+    n += U::run("sortBy", h, () => { nums.sortBy(h.less); });
+    n += U::run("partitionPoint", h, () => { print(nums.partitionPoint(h.test).toString()); });
+    n += U::run("nested", h, () => { print(U::value(h.v[h.ix[U::number()..2][0]]).toString()); });
+    print("done " + n.toString());
+    return 0;
+}

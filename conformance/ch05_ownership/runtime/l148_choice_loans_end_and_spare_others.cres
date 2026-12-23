@@ -1,0 +1,117 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.9, R-5.10, R-5.17, R-8.4, R-8.24
+// Aussage: R-5.9/e, R-8.24/h
+// Erwartet: Ausgabe "31\n32\n1 2 | 0 3\n9 9 9 | 1\nc 0\ne\n4\n6\n3 1\nx y\ntrue false"; Exit-Code 0
+// Eine Auswahl leiht genau ihre beiden Seiten und nur, solange der Aufruf, die Schleife, die Kette oder
+// der Zweig läuft: Andere Orte bleiben dabei frei, und danach sind es auch die beiden Seiten.
+class A {
+public:
+    i64 n = 1;
+}
+
+class B : A {
+public:
+    i64[] w = [1, 2, 3];
+    void each(Func<void> f) {
+        for (i64 x : w) {
+            f();
+        }
+    }
+}
+
+class P {
+public:
+    import Equatable<P>;
+    string s;
+    constructor(string s) { this.s = s; }
+    bool equals(P o) { return s == o.s; }
+}
+
+enum E {
+    V(P p),
+    N
+}
+
+class U {
+public:
+    static i64 add(B a, i64 q) { return a.w.length * 10 + q; }
+    static i64 take(mut B b) {
+        b.w.clear();
+        return 1;
+    }
+    static i64 eat(own Func<i64, i64> f) { return f(1); }
+}
+
+i32 main(string[] args) {
+    bool c = args.length == 0;
+    B a = new B();
+    B b = new B();
+    B d = new B();
+    print(U::add(c ? a : b, U::take(mut d)).toString());
+    print((U::add(c ? a : b, 0) + U::take(mut a) + U::take(mut b)).toString());
+    a = new B();
+    d = new B();
+    string s = "";
+    i64[] v = [1, 2];
+    for (i64 x : (c ? v : d.w)) {
+        s += x.toString() + " ";
+        b.w.push(x);
+    }
+    v.clear();
+    print(s + "| " + v.length.toString() + " " + d.w.length.toString());
+    i64 n = 0;
+    s = "";
+    (c ? a : b).each(() => {
+        n = 9;
+        s += n.toString() + " ";
+        d = new B();
+    });
+    a = new B();
+    print(s + "| " + a.n.toString());
+    E e = E::V(new P("e"));
+    E f = E::V(new P("f"));
+    E g = E::N;
+    switch (c ? g : f) {
+        case V(p): {
+            print(p.s);
+        }
+        case N: {
+            g = E::V(new P("c"));
+            f = E::N;
+        }
+    }
+    switch (g) {
+        case V(p): {
+            print(p.s + " 0");
+        }
+        case N: {
+            print("n");
+        }
+    }
+    switch (c ? e : f) {
+        case V(p): {
+            g = E::N;
+            print(p.s);
+        }
+        case N: {
+            print("n");
+        }
+    }
+    e = E::N;
+    Func<i64, i64> h = own (i64 x) => x + 1;
+    Func<i64, i64> k = own (i64 x) => x * 3;
+    Func<i64, i64> l = own (i64 x) => x + 2;
+    print((c ? h : k)(U::eat(l)).toString());
+    h = own (i64 x) => x + 5;
+    print((c ? h : k)(1).toString());
+    A z = new B();
+    print(((z as B)?.w.length ?? 0).toString() + " " + z.n.toString());
+    z = new A();
+    P p = new P("x");
+    P q = new P("y");
+    print((c ? p : q).s + " " + (c ? q : p).s);
+    bool eq = (c ? p : q) == new P("x");
+    p = new P("z");
+    print(eq.toString() + " " + ((c ? p : q) == new P("x")).toString());
+    return 0;
+}

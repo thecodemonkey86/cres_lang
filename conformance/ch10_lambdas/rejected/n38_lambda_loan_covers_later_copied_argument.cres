@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.7, R-5.26
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Leihe gilt für jeden Typ, auch für kopierbare: n wird im Lambda geschrieben und danach gelesen).
+class U {
+public:
+    static i64 call(Func<i64> f, i64 n) { return f() * 100 + n; }
+}
+
+i32 main(string[] args) {
+    i64 n = 1;
+    i64 m = n;
+    print(U::call(() => { n = 9; return n; }, m).toString());
+    print(U::call(() => { n = 9; return n; }, n).toString()); // FEHLER
+    return 0;
+}

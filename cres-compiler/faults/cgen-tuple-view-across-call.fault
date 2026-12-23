@@ -1,0 +1,15 @@
+id: cgen-tuple-view-across-call
+runtime: native
+fix: 2026-12-23
+found: deep review of 23bc288 (23.12.2026)
+tests: ch05_ownership/runtime/l146_copyable_left_operand_keeps_value
+shows: output
+tool: locks
+cause: The left operand of a comparison was a view of its place when it was a tuple or a T: Copyable: the right operand replaced the tuple, and the comparison read the new or freed elements.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+        i64 lv = copyViewLevel(l);
+====
+        i64 lv = strViewLevel(l);
+>>>>

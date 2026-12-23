@@ -589,8 +589,12 @@ public:
             case 86: {
                 // LOCKSCOPE reg, root, mut + 2 * n, line: keine Sperre, wenn eines der n Register
                 // davor dasselbe Objekt schon hält. line -1: nur das Objekt eintragen, das ein
-                // anderer Befehl gesperrt hat
+                // anderer Befehl gesperrt hat; line < -1 steht für -2 - line: keine Sperre, wenn das
+                // Objekt schon zum Schreiben gesperrt ist
                 shared Obj? o = sharedRoot(it, b, fb, fr);
+                if (x < -1 && o != null && o.lock == -1) {
+                    o = null;
+                }
                 for (i64 k = 1; k <= c / 2 && o != null; k++) {
                     shared Obj? p = it.rv[fb + a - k].o;
                     if (p != null && same(p, o)) {
@@ -598,11 +602,11 @@ public:
                     }
                 }
                 if (o != null) {
-                    if (x >= 0) {
+                    if (x != -1) {
                         try {
                             it.acquire(o, c % 2 != 0);
                         } catch (Unwind u) {
-                            throw ByteRuntime::at(u, cast<i32>(x));
+                            throw ByteRuntime::at(u, cast<i32>(x >= 0 ? x : -2 - x));
                         }
                     }
                     it.rv[fb + a] = Val::borrowOf(o);

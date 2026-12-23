@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.10, R-10.7
+// Aussage: R-5.9/e
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile ((x as C) als Empfänger leiht x, solange die Methode läuft).
+class A {
+public:
+    i64 n = 1;
+}
+
+class B : A {
+public:
+    i64[] w = [1, 2, 3];
+    void each(Func<void> f) {
+        for (i64 x : w) {
+            f();
+            print(x.toString());
+        }
+    }
+}
+
+i32 main(string[] args) {
+    A a = new B();
+    (a as B)?.each(() => { a = new A(); }); // FEHLER
+    return 0;
+}

@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.7, R-5.9
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Lambda liest y; ein späteres own-Argument verschiebt es).
+class B {
+public:
+    i32 v;
+    constructor(i32 x) { v = x; }
+    void set(i32 x) mut { v = x; }
+}
+
+class U {
+public:
+    static i32 call(Func<i32> f, own B b) {
+        i32 a = f();
+        return a * 100 + b.v;
+    }
+}
+
+i32 main(string[] args) {
+    B y = new B(2);
+    print(U::call(() => { return y.v; }, new B(3)).toString());
+    print(U::call(() => { return y.v; }, y).toString()); // FEHLER
+    return 0;
+}

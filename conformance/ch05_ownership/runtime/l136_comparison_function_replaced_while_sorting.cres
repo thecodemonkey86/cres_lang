@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-13.16, R-5.9, V-1, V-2
+// Aussage: R-5.17/l
+// Erwartet: Ausgabe "1\ncompare"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// sortBy(h.f) leiht den Funktionswert wie jedes Argument, bis das Sortieren fertig ist.
+class H {
+public:
+    Func<i64, i64, i32> f = own (i64 a, i64 b) => a < b ? -1 : 1;
+}
+
+i32 main(string[] args) {
+    shared H h = new H();
+    shared H g = h;
+    i64[] v = [3, 1, 2];
+    v.sortBy(h.f);
+    print(v[0].toString());
+    h.f = own (i64 a, i64 b) => {
+        print("compare");
+        g.f = own (i64 c, i64 d) => 1;
+        return a < b ? -1 : 1;
+    };
+    v.sortBy(h.f);
+    print(v[0].toString());
+    return 0;
+}

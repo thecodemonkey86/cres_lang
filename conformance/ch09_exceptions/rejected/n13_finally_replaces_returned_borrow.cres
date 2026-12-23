@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 9 – muss abgelehnt werden.
+// Regel: R-9.17, R-5.23
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der zurückgegebene Borrow gilt über den finally-Block hinaus; dort darf seine Quelle nicht ersetzt werden).
+class I {
+public:
+    string s;
+    constructor(string s) { this.s = s; }
+}
+
+class C {
+public:
+    I it = new I("alt");
+    I other = new I("x");
+    ref I get() mut {
+        try {
+            return it;
+        } finally {
+            other = new I("y");
+            it = new I("neu"); // FEHLER
+        }
+    }
+}
+
+i32 main(string[] args) {
+    C c = new C();
+    print(c.get().s);
+    return 0;
+}

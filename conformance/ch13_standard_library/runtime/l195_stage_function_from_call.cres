@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110, R-5.24, R-10.8
+// Aussage: R-5.10/g
+// Erwartet: Ausgabe "view\n13\nmake 3\nview\n19\nview\n6 7 \nmake 4\n12\nview\n3"; Exit-Code 0
+// Die Funktion einer Stufe kommt aus einem Aufruf: Er läuft einmal, vor dem ersten Element. Ein
+// Ergebnis ref T bleibt geliehen, ein eigener Wert gehört der Kette; danach ist der Empfänger frei.
+class H {
+public:
+    Func<i64, i64> f;
+    constructor(own Func<i64, i64> f) { this.f = f; }
+    ref Func<i64, i64> view() {
+        print("view");
+        return f;
+    }
+    static Func<i64, i64> make(i64 k) {
+        print("make " + k.toString());
+        return own (i64 x) => x * k;
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    H h = new H(own (i64 x) => x + 5);
+    print(v.seq().map(h.view()).sum().toString());
+    print(v.seq().map(H::make(3)).map(h.view()).sum().toString());
+    string s = "";
+    for (i64 x : v.seq().map(h.view())) {
+        s += x.toString() + " ";
+    }
+    print(s);
+    print(v.seq().map((H::make(4))).sum().toString());
+    h = new H(own (i64 x) => x);
+    print(v.seq().map(h.view()).sum().toString());
+    return 0;
+}

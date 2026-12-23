@@ -1,0 +1,22 @@
+id: both-case-choice-lock
+runtime: both
+fix: 2026-12-23
+found: deep review of 23bc288 (23.12.2026)
+tests: ch08_statements/runtime/l135_case_choice_subject_locked, ch08_statements/runtime/l136_case_choice_subject_locks_both_sides, ch08_statements/runtime/l137_case_coalesce_subject_locked
+shows: output
+tool: locks
+cause: switch (c ? h.s : k.s) with a case that binds a borrow locked neither side of the choice: a write in the branch freed the data under the binding.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+                string[] roots = PlaceRt::isChoice(s.kids[0]) ? holdScope(s.kids[0], false) : CGen::oneLock(lockBase(s.kids[0], false));
+====
+                string[] roots = CGen::oneLock(lockBase(s.kids[0], false));
+>>>>
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+        if (lends && PlaceRt::isChoice(s.kids[0])) {
+====
+        if (false && lends && PlaceRt::isChoice(s.kids[0])) {
+>>>>

@@ -27,6 +27,13 @@ Usage (from the repository root or from cres-compiler/):
   python -X utf8 cres-compiler/combos.py --noop-shared      the cases with a copyable type again, declared
                                                             as `shared T`: every verdict and every line of
                                                             output must be the one without `shared` (R-4.52)
+  python -X utf8 cres-compiler/combos.py --loans            loans of a value that is not a place (form x
+                                                            type x use x change x changed place, Chapter 5,
+                                                            4.2): verdict, rule and output everywhere
+  python -X utf8 cres-compiler/combos.py --locks            the same uses with a value inside a shared
+                                                            object that another holder or the called code
+                                                            itself changes: BorrowError or the old value,
+                                                            in every runtime
   options: --cresc EXE --crescc EXE --std DIR (other builds, e.g. an old state for a cross-check)
            --impls cresc,crescc,cresi,native,release,nocompact,nospec   --jobs N   --keep DIR
            --only REGEX (filter by case id "root/access/op/elem/effect")   --report FILE
@@ -1298,6 +1305,683 @@ def shared_check(tools, impls, cases, work):
     return deviations
 
 
+# ---------------------------------------------------------------------------------------------
+# Loans of a value that is not a place (Chapter 5, 4.2 "What a call borrows"): where the value
+# comes from (LN_FORMS) x its type (LN_TYPES) x what uses it (LN_USES) x how a place is changed
+# while the use runs (LN_CHANGES) x which place that is. The model asks two questions: can the
+# value come from the changed place, and does the use hold a loan on a value of this type? Then
+# the program is rejected on that line with the rule of the loan; otherwise it is accepted, and the
+# use sees the value from before the change. The last statement of every case changes all places
+# of the form again: no loan lasts longer than its use. `python combos.py --loans`.
+
+# type: (T, function that makes a value with the number i, number of a value x, copyable (R-5.26))
+LN_TYPES = {
+    "obj":   ("LnB", "new LnB({i})", "x.n", False),
+    "vec":   ("i64[]", "[{i}, {i}]", "x[0]", False),
+    "enum":  ("LnE", "LnE::V(new LnB({i}))", "LnU::num(x)", False),
+    "func":  ("Func<i64, i64>", "own (i64 fq) => {i}", "x(0)", False),
+    "tuple": ("(LnB, i64)", "(new LnB({i}), {i})", "x.0.n", False),
+    "nobj":  ("LnB?", "new LnB({i})", "(x == null ? 0 : x.n)", False),
+    "pair":  ("(i64, i64)", "({i}, {i})", "x.0", True),
+    "i64":   ("i64", "{i}", "x", True),
+    "string": ("string", '{i}', "x.length", True),
+    "ni64":  ("i64?", "{i}", "(x ?? 0)", True),
+}
+# never lent as an argument: primitive types and string, also nullable
+LN_PRIM = ("i64", "string", "ni64")
+
+# form: (expression, places of which the value can come, places that are lent whatever the type is)
+LN_FORMS = {
+    "name":      ("a", ("a",), ()),
+    "paren":     ("(a)", ("a",), ()),
+    "field":     ("h.f", ("h",), ()),
+    "elem":      ("v[0]", ("v",), ()),
+    "cond":      ("({y} ? a : b)", ("a", "b"), ()),
+    "coalesce":  ("(n ?? b)", ("n", "b"), ()),
+    "nested":    ("({y} ? a : {y} ? b : h.f)", ("a", "b", "h"), ()),
+    "condco":    ("({y} ? n ?? b : a)", ("n", "b", "a"), ()),
+    "safe":      ("(g?.f ?? b)", ("g", "b"), ()),
+    "as":        ("((x as {X})?.f ?? b)", ("x", "b"), ()),
+    "condelem":  ("({y} ? v[0] : b)", ("v", "b"), ()),
+    "temp":      ("({y} ? {new1} : b)", ("b",), ()),
+    "result":    ("h.view()", ("h",), ("h",)),
+    "condresult": ("({y} ? h.view() : b)", ("h", "b"), ("h",)),
+    "onchoice":  ("({y} ? h : k).view()", ("h", "k"), ("h", "k")),
+    "choicefield": ("({y} ? h : k).f", ("h", "k"), ()),
+}
+
+# use: (types, line with {S} = the value and {C} = the change, number that r gets, rule of the
+# loan, kind of the position of the change: "expr" i64 expression, "lam" a lambda, "stmt")
+LN_NOPRIM = tuple(t for t in LN_TYPES if t not in LN_PRIM)
+LN_USES = {
+    "arg":      (tuple(LN_TYPES), "r = LnU::use_{t}({S}, {C});", 1, "R-5.9", "expr"),
+    "arglam":   (tuple(LN_TYPES), "r = LnU::useL_{t}({S}, {C});", 1, "R-5.9", "lam"),
+    "lamfirst": (tuple(LN_TYPES), "r = LnU::rev_{t}({C}, {S});", 1, "R-10.7", "lam"),
+    "ctor":     (tuple(LN_TYPES), "r = new LnC_{t}({S}, {C}).r;", 1, "R-5.9", "expr"),
+    "recv":     (("obj",), "r = {S}.add({C});", 1, "R-5.10", "expr"),
+    "recvlam":  (("obj",), "r = {S}.run({C});", 1, "R-5.10", "lam"),
+    "builtin":  (("vec",), "r = {S}.contains(LnU::then_i64({C}, 1)) ? 1 : 0;", 1, "R-5.10", "expr"),
+    "eq":       (("obj", "tuple", "pair", "i64", "string"), "r = {S} == LnU::then_{t}({C}, 1) ? 1 : 0;", 1, "R-5.10", "expr"),
+    "less":     (("obj", "tuple", "pair", "i64", "string"), "r = {S} < LnU::then_{t}({C}, 2) ? 1 : 0;", 1, "R-5.10", "expr"),
+    "same":     (("obj",), "r = same({S}, LnU::then_{t}({C}, 1)) ? 0 : 1;", 1, "R-5.9", "expr"),
+    "call":     (("func",), "r = {S}({C});", 1, "R-5.10", "expr"),
+    "slice":    (("vec",), "r = LnU::slice({S}[0..2], {C});", 1, "R-5.17", "expr"),
+    "loop":     (("vec",), "for (i64 e : {S}) {{ r = e; {C} }}", 1, "R-5.17", "stmt"),
+    "chain":    (("vec",), "r = {S}.seq().map((i64 e) => {{ {C} return e; }}).sum();", 2, "R-5.17", "stmt"),
+    "concat":   (("vec",), "r = zz.seq().concat({S}.seq()).map((i64 e) => {{ {C} return e; }}).sum();", 2, "R-5.17", "stmt"),
+    "zip":      (("vec",), "r = zz.seq().zip({S}.seq()).map((i64 u, i64 e) => {{ {C} return e; }}).sum();", 2, "R-5.17", "stmt"),
+    "stage":    (("func",), "r = zz.seq().map({S}).map((i64 e) => {{ {C} return e; }}).sum();", 2, "R-5.17", "stmt"),
+    "switch":   (("enum",), "switch ({S}) {{ case V(p): {{ {C} r = p.n; }} default: {{ }} }}", 1, "R-8.24", "stmt"),
+}
+LN_CHANGES = ("mutarg", "assign", "move")
+LN_VARS = ("a", "b", "n", "h", "k", "g", "x", "v", "z")
+
+
+def ln_nullable(t):
+    return LN_TYPES[t][0].endswith("?")
+
+
+def ln_new(t, i):
+    if t == "string":
+        return '"' + "x" * i + '"'
+    return LN_TYPES[t][1].replace("{i}", str(i))
+
+
+def ln_vartype(t, var):
+    """Type of a variable of the case; the element type of `v` and the fields have type T."""
+    ty = LN_TYPES[t][0]
+    if var == "n":
+        return ty if ln_nullable(t) else ty + "?"
+    return {"h": f"LnH_{t}", "k": f"LnH_{t}", "g": f"LnH_{t}?", "x": "LnA", "v": f"{ty}[]"}.get(var, ty)
+
+
+def ln_value(t, var, i):
+    return {"n": f"LnU::maybe_{t}({i})", "h": f"new LnH_{t}({ln_new(t, i)})", "k": f"new LnH_{t}({ln_new(t, i)})",
+            "g": f"LnU::maybeH_{t}({i})", "x": f"LnU::base_{t}({i})", "v": f"LnU::vec_{t}({i})"}.get(var, ln_new(t, i))
+
+
+def ln_excluded(c):
+    t, var, ch, use = c["type"], c["target"], c["change"], c["use"]
+    types, _, _, _, pos = LN_USES[use]
+    if t not in types:
+        return "die Verwendung gibt es für diesen Typ nicht"
+    ty = ln_vartype(t, var)
+    if ch == "mutarg" and ty.endswith("?"):
+        return "`mut` vor einem nullbaren Typ ist eine eigene Frage (R-8.19)"
+    if ch == "move" and (pos == "lam" or use in ("chain", "concat", "zip", "stage")):
+        return "ein gewöhnliches Lambda verschiebt nichts (R-10.7)"
+    if ch == "move" and (LN_TYPES[t][3] and var in ("a", "b", "n", "z")):
+        return "ein kopierbarer Wert wird nicht verschoben (R-5.26)"
+    if c["form"] in ("onchoice", "choicefield") and use in ("concat", "zip", "stage"):
+        return "`concat`, `zip` und eine Stufe binden den Ort vorher und nehmen noch keinen unter einer Auswahl"
+    return None
+
+
+def ln_cases():
+    out = []
+    for form, (_, roots, _) in LN_FORMS.items():
+        for t in LN_TYPES:
+            for use in LN_USES:
+                for change in LN_CHANGES:
+                    for target in LN_VARS:
+                        # every place of the form and one that has nothing to do with it
+                        if target != "z" and target not in roots:
+                            continue
+                        c = {"form": form, "type": t, "use": use, "change": change, "target": target}
+                        c["id"] = f"ln/{form}/{t}/{use}/{change}/{target}"
+                        if not ln_excluded(c):
+                            out.append(c)
+    return out
+
+
+def ln_expected(c):
+    """(accepted?, rules one of which has to be named, output)"""
+    _, roots, always = LN_FORMS[c["form"]]
+    t, use = c["type"], c["use"]
+    number, rule = LN_USES[use][2], LN_USES[use][3]
+    if use in ("arg", "arglam", "ctor"):
+        lent = t not in LN_PRIM
+    elif use in ("eq", "less"):
+        lent = not LN_TYPES[t][3]
+    else:
+        lent = True
+    rules = []
+    if c["target"] in roots and lent:
+        rules.append(rule)
+    if c["target"] in always:
+        rules.append("R-5.24")
+    return (not rules, rules, f'{c["id"]} {number}')
+
+
+def ln_name(c):
+    return "ln_" + c["id"][3:].replace("/", "_")
+
+
+def ln_change(c):
+    """Text of the change at the position {C} of the use."""
+    t, var, ch = c["type"], c["target"], c["change"]
+    pos = LN_USES[c["use"]][4]
+    fn = "A" if var == "x" else {"h": f"H_{t}", "k": f"H_{t}", "g": f"NH_{t}", "v": f"V_{t}", "n": f"N_{t}"}.get(var, t)
+    if ch == "mutarg":
+        e = f"LnU::chg{fn}(mut {var})" if fn[0] in "AHNV" and fn != t else f"LnU::chg_{t}(mut {var})"
+    elif ch == "move":
+        e = f"LnU::eat{fn}({var})" if fn[0] in "AHNV" and fn != t else f"LnU::eat_{t}({var})"
+    else:
+        s = f"{var} = {ln_value(t, var, 9)};"
+        if pos == "stmt":
+            return s
+        lam = f"() => {{ {s} return 1; }}"
+        return lam if pos == "lam" else f"({lam})()"
+    if pos == "stmt":
+        return f"q += {e};" + (" break;" if ch == "move" and c["use"] == "loop" else "")
+    return f"() => {e}" if pos == "lam" else e
+
+
+def ln_render(c):
+    """Lines of the case: list of (text, is the line of the operation)."""
+    t = c["type"]
+    form, roots, _ = LN_FORMS[c["form"]]
+    src = form.replace("{y}", "LnU::yes()").replace("{X}", f"LnX_{t}").replace("{new1}", f"LnU::make_{t}(1)")
+    L = [(f"class {ln_name(c)} {{", False), ("public:", False), ("    static void run() {", False)]
+    ind = "        "
+    # the place from which the value comes at run time (yes() is true); in the form "temp" none
+    start = None if c["form"] == "temp" else re.findall(r"\b([abnhkgxv])\b", src)[0]
+    names = [v for v in LN_VARS if v in roots or v == c["target"] or f" {v}" in src and v == "b"]
+    if "b" in re.findall(r"\bb\b", src) and "b" not in names:
+        names.append("b")
+    for var in names:
+        number = 1 if var == start else 5
+        L.append((f"{ind}{ln_vartype(t, var)} {var} = {ln_value(t, var, number)};", False))
+    L.append((f"{ind}i64[] zz = [0, 0];" if c["use"] in ("concat", "zip", "stage") else f"{ind}i64 q = 0;", False))
+    if c["use"] in ("concat", "zip", "stage"):
+        L.append((f"{ind}i64 q = 0;", False))
+    L.append((f"{ind}i64 r = 0;", False))
+    line = LN_USES[c["use"]][1].replace("{t}", t).replace("{S}", src).replace("{C}", ln_change(c)).replace("{{", "{").replace("}}", "}")
+    L.append((ind + line, True))
+    for var in names:
+        L.append((f"{ind}{var} = {ln_value(t, var, 7)};", False))
+    L.append((f'{ind}print("{c["id"]} " + (r + q * 0).toString());', False))
+    L += [("    }", False), ("}", False)]
+    return L
+
+
+def ln_prelude():
+    P = ['''class LnB {
+public:
+    import Equatable<LnB>;
+    import Comparable<LnB>;
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+
+    bool equals(LnB o) {
+        return n == o.n;
+    }
+
+    i32 compareTo(LnB o) {
+        return n < o.n ? -1 : (n == o.n ? 0 : 1);
+    }
+
+    i64 add(i64 q) {
+        return n;
+    }
+
+    i64 run(Func<i64> f) {
+        i64 q = f();
+        return n;
+    }
+}
+
+enum LnE {
+    V(LnB b),
+    N
+}
+
+class LnA {
+public:
+    i64 u = 0;
+    constructor() { }
+}
+''']
+    U = ["class LnU {", "public:",
+         "    static bool yes() { return true; }",
+         "    static i64 num(LnE e) { switch (e) { case V(p): { return p.n; } default: { return 0; } } }",
+         "    static i64 slice(Slice<i64> s, i64 q) { return s[0]; }",
+         "    static i64 chgA(mut LnA x) { x.u = 9; return 1; }",
+         "    static i64 eatA(own LnA x) { return 1; }"]
+    for t, (ty, _, num, _) in LN_TYPES.items():
+        n9 = ln_new(t, 9)
+        nt = ty if ln_nullable(t) else ty + "?"
+        P.append(f'''class LnH_{t} {{
+public:
+    {ty} f;
+    constructor(own {ty} f) {{ this.f = f; }}
+    ref {ty} view() {{ return f; }}
+}}
+
+class LnX_{t} : LnA {{
+public:
+    {ty} f;
+    constructor(own {ty} f) : base() {{ this.f = f; }}
+}}
+
+class LnC_{t} {{
+public:
+    i64 r;
+    constructor({ty} x, i64 q) {{ r = {num}; }}
+}}
+''')
+        U += [f"    static i64 use_{t}({ty} x, i64 q) {{ return {num}; }}",
+              f"    static i64 useL_{t}({ty} x, Func<i64> f) {{ i64 q = f(); return {num}; }}",
+              f"    static i64 rev_{t}(Func<i64> f, {ty} x) {{ i64 q = f(); return {num}; }}",
+              f"    static {ty} then_{t}(i64 q, i64 i) {{ return LnU::make_{t}(i); }}",
+              f"    static {nt} maybe_{t}(i64 i) {{ return LnU::make_{t}(i); }}",
+              f"    static LnH_{t}? maybeH_{t}(i64 i) {{ return new LnH_{t}(LnU::make_{t}(i)); }}",
+              f"    static LnA base_{t}(i64 i) {{ return new LnX_{t}(LnU::make_{t}(i)); }}",
+              f"    static {ty}[] vec_{t}(i64 i) {{ {ty}[] v = []; v.push(LnU::make_{t}(i)); return v; }}",
+              f"    static i64 chgH_{t}(mut LnH_{t} h) {{ h.f = {n9}; return 1; }}",
+              f"    static i64 chgV_{t}(mut {ty}[] v) {{ v.clear(); return 1; }}",
+              f"    static i64 eatH_{t}(own LnH_{t} h) {{ return 1; }}",
+              f"    static i64 eatNH_{t}(own LnH_{t}? h) {{ return 1; }}",
+              f"    static i64 eatV_{t}(own {ty}[] v) {{ return 1; }}",
+              f"    static i64 eatN_{t}(own {nt} x) {{ return 1; }}",
+              f"    static i64 eat_{t}(own {ty} x) {{ return 1; }}"]
+        make = {"obj": "return new LnB(i);", "vec": "return [i, i];", "enum": "return LnE::V(new LnB(i));",
+                "func": "return own (i64 fq) => i;", "tuple": "return (new LnB(i), i);", "nobj": "return new LnB(i);",
+                "pair": "return (i, i);", "i64": "return i;", "ni64": "return i;",
+                "string": 'string s = ""; for (i64 k = 0; k < i; k++) { s += "x"; } return s;'}[t]
+        U.append(f"    static {ty} make_{t}(i64 i) {{ {make} }}")
+        if not ln_nullable(t):
+            chg = {"obj": "x.n = 9;", "vec": "x.clear();", "tuple": "x.1 = 9; x.0.n = 9;", "pair": "x.0 = 9;", "i64": "x = 9;",
+                   "string": 'x = "xxxxxxxxx";'}.get(t, "")
+            U.append(f"    static i64 chg_{t}(mut {ty} x) {{ {chg} return 1; }}")
+    U.append("}")
+    return "\n".join(P) + "\n" + "\n".join(U) + "\n"
+
+
+def ln_program(cases, with_main=True):
+    lines = ln_prelude().split("\n")
+    info = {}
+    for c in cases:
+        lines.append("")
+        first = len(lines) + 1
+        ops = set()
+        for text, is_op in ln_render(c):
+            lines.append(text)
+            if is_op:
+                ops.add(len(lines))
+        info[c["id"]] = {"lines": (first, len(lines)), "op": ops}
+    lines += ["", "i32 main(string[] args) {"]
+    if with_main:
+        lines += [f"    {ln_name(c)}::run();" for c in cases]
+    lines += ["    return 0;", "}"]
+    return "\n".join(lines) + "\n", info
+
+
+def loans_check(tools, impls, cases, work, jobs):
+    """Static and runtime check of the loan cases; returns the deviations."""
+    os.makedirs(work, exist_ok=True)
+    deviations = []
+    want = {c["id"]: ln_expected(c) for c in cases}
+
+    def static(impl, k, part):
+        text, info = ln_program(part, with_main=False)
+        path = os.path.join(work, f"loans_{k:03d}.cres")
+        if impl == static_impls[0]:
+            with open(path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(text)
+        else:
+            path = os.path.join(work, f"loans_{impl}_{k:03d}.cres")
+            with open(path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(text)
+        errs, code, out = tools.static(impl, path)
+        bad = []
+        outside = [e for e in errs if not any(i["lines"][0] <= e[0] <= i["lines"][1] for i in info.values())]
+        if (code != 0 and not errs) or outside:
+            return [("loans", impl, f"file {k}: " + (str(outside[0]) if outside else out.strip()[-300:]))]
+        for c in part:
+            ok, rules, _ = want[c["id"]]
+            got = classify(info[c["id"]], errs)
+            if ok and got["verdict"] != "ok":
+                bad.append((c["id"], impl, f"model accepts, {impl} {got['verdict']} {got['rules']} {got['msg']}"))
+            elif not ok and got["verdict"] != "error":
+                bad.append((c["id"], impl, f"model rejects with {rules}, {impl} {got}"))
+            elif not ok and not set(rules) & set(got["rules"]):
+                bad.append((c["id"], impl, f"model rejects with {rules}, {impl} names {got['rules']}: {got['msg']}"))
+        return bad
+
+    def dynamic(impl, k, part):
+        text, _ = ln_program(part)
+        path = os.path.join(work, f"loans_run_{impl}_{k:03d}.cres")
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        code, out = tools.runtime(impl, path)
+        got = {ln.split(" ", 1)[0]: ln.strip() for ln in out.splitlines() if ln.startswith("ln/")}
+        bad = []
+        if code != 0:
+            tail = out.strip().splitlines()
+            bad.append(("loans", impl, f"run {k}: exit code {code}: {tail[-1][:300] if tail else ''}"))
+        for c in part:
+            line = want[c["id"]][2]
+            if got.get(c["id"]) != line:
+                bad.append((c["id"], impl, f"output: model {line!r}, {impl} {got.get(c['id'])!r}"))
+        return bad
+
+    static_impls = [i for i in impls if i in ("cresc", "crescc")]
+    runtimes = [i for i in impls if i != "crescc"]
+    accepted = [c for c in cases if want[c["id"]][0]]
+    with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
+        futs = [ex.submit(static, i, k, p) for i in static_impls for k, p in enumerate(chunks(cases, 250))]
+        futs += [ex.submit(dynamic, i, k, p) for i in runtimes for k, p in enumerate(chunks(accepted, 150))]
+        for fu in futs:
+            deviations += fu.result()
+    return deviations, len(accepted)
+
+
+# The same uses with a value inside a shared object (Chapter 5, "Locks for paths through `shared`
+# references", R-5.17/g, /l and /m): the checkers accept every case, because the change goes through
+# another holder `o`. If `o` holds the same object and the use lends a value of this type, the
+# runtime stops with BorrowError; otherwise the use sees the value from before the change. After the
+# use the object is free again in every case. Every case is a run of its own (BorrowError ends the
+# program); one program holds many cases and takes the name as its argument.
+# In LK_OWN_USES the change comes from the code that the operation itself calls with the value or
+# as the value: a copy constructor, equals, compareTo, a comparison function, a function value.
+# In LK_INDEX_USES the value stands in the index of an argument or of a loop source whose own
+# object `z` is locked already: its object is locked on its own.
+# `python combos.py --locks`.
+#
+# form: (expression, object that `o` holds in the case "same")
+LK_FORMS = {
+    "field":     "s.f",
+    "elem":      "s.v[0]",
+    "path":      "w.h.f",
+    "pathelem":  "w.hs[0].v[0]",
+    "made":      "w.get().f",
+    "result":    "s.view()",
+    "pathresult": "w.h.view()",
+    "cond":      "({y} ? s.f : b)",
+    "condroot":  "({y} ? s : s2).f",
+    "condpath":  "({y} ? w.h : w2.h).f",
+    "coalesce":  "(g?.f ?? b)",
+    "nested":    "({y} ? w.hs[0].v[0] : s2.f)",
+}
+LK_OBJECTS = ("same", "other")
+
+# type: (Cres type, body of make(i), what arms f and v[0]: their code then changes the object `w`)
+LK_OWN_TYPES = {
+    "hook":  ("LkP", "return new LkP(i);", "f.home = o; v[0].home = o;"),
+    "hookf": ("Func<i64, i64>", "return own (i64 p) => i;",
+              "f = own (i64 p) => { LnW_hookf::hit(w); return 1; }; v[0] = own (i64 p) => { LnW_hookf::hit(w); return 1; };"),
+    "hookc": ("Func<i64, i64, i32>", "return own (i64 p, i64 q) => p < q ? -1 : 1;",
+              "f = own (i64 p, i64 q) => { LnW_hookc::hit(w); return p < q ? -1 : 1; }; "
+              "v[0] = own (i64 p, i64 q) => { LnW_hookc::hit(w); return p < q ? -1 : 1; };"),
+    "hookp": ("Func<i64, bool>", "return own (i64 p) => p < i;",
+              "f = own (i64 p) => { LnW_hookp::hit(w); return p < 1; }; v[0] = own (i64 p) => { LnW_hookp::hit(w); return p < 1; };"),
+}
+# use: (type, line with {S} = the value; r gets 1)
+LK_OWN_USES = {
+    "copy":        ("hook", "r = copy({S}).n;"),
+    "eqleft":      ("hook", "r = {S} == LkU::make_hook(1) ? 1 : 0;"),
+    "eqright":     ("hook", "r = LkU::make_hook(1) == {S} ? 1 : 0;"),
+    "lessleft":    ("hook", "r = {S} < LkU::make_hook(2) ? 1 : 0;"),
+    "lessright":   ("hook", "r = LkU::make_hook(0) < {S} ? 1 : 0;"),
+    "contains":    ("hook", "r = pp.contains({S}) ? 1 : 0;"),
+    "indexof":     ("hook", "r = 1 + (pp.indexOf({S}) ?? 5);"),
+    "lastindexof": ("hook", "r = 1 + (pp.lastIndexOf({S}) ?? 5);"),
+    "callself":    ("hookf", "r = {S}(0);"),
+    "sortby":      ("hookc", "zs.sortBy({S}); r = zs[0];"),
+    "partition":   ("hookp", "r = zs.partitionPoint({S});"),
+}
+# use: (types, line with {S} and {C} as in LN_USES; z.vs holds the numbers 0 and 1)
+LK_INDEX_USES = {
+    "argindex":  (("vec",), "r = LnU::use_obj(z.vs[{S}[{C} - 1..2][0]], 0);"),
+    "mutindex":  (("vec",), "r = LnU::chg_obj(mut z.vs[{S}[{C} - 1..2][0]]);"),
+    "loopindex": (("vec",), "for (LnB e : z.vs[0..{S}[{C} - 1..2][0]]) { r = e.n + 1; }"),
+    "eqindex":   (LN_USES["eq"][0], "r = LnU::use_obj(z.vs[{S} == LnU::then_{t}({C}, 1) ? 1 : 0], 0);"),
+    "sameindex": (LN_USES["same"][0], "r = LnU::use_obj(z.vs[same({S}, LnU::then_{t}({C}, 1)) ? 0 : 1], 0);"),
+}
+
+
+def lk_make(t, i):
+    return f"{'LkU' if t in LK_OWN_TYPES else 'LnU'}::make_{t}({i})"
+
+
+def lk_cases():
+    out = []
+    for form in LK_FORMS:
+        for t in LN_TYPES:
+            for use, (types, _, _, _, _) in LN_USES.items():
+                if t not in types:
+                    continue
+                if form in ("condroot", "condpath") and use in ("concat", "zip", "stage"):
+                    continue        # as in ln_excluded: a place below a choice
+                if form == "made" and use in ("concat", "zip"):
+                    continue        # the same for a place below a value result
+                for obj in LK_OBJECTS:
+                    out.append({"id": f"lk/{form}/{t}/{use}/{obj}", "form": form, "type": t, "use": use, "object": obj})
+        more = [(t, use) for use, (t, _) in LK_OWN_USES.items()]
+        more += [(t, use) for use, (types, _) in LK_INDEX_USES.items() for t in types]
+        for t, use in more:
+            for obj in LK_OBJECTS:
+                out.append({"id": f"lk/{form}/{t}/{use}/{obj}", "form": form, "type": t, "use": use, "object": obj})
+    return out
+
+
+def lk_expected(c):
+    """(BorrowError?, output line)"""
+    t, use = c["type"], c["use"]
+    if use in ("arg", "arglam", "ctor", "lamfirst"):
+        lent = t not in LN_PRIM
+    elif use in ("eq", "less", "eqindex"):
+        lent = not LN_TYPES[t][3]
+    else:
+        lent = True
+    return lent and c["object"] == "same", f'{c["id"]} {LN_USES[use][2] if use in LN_USES else 1}'
+
+
+def lk_name(c):
+    return "lk_" + c["id"][3:].replace("/", "_")
+
+
+def lk_render(c):
+    t = c["type"]
+    src = LK_FORMS[c["form"]].replace("{y}", "LnU::yes()")
+    s = f"shared LnS_{t}"
+    L = [f"class {lk_name(c)} {{", "public:", "    static void run() {",
+         f"        {s} s = new LnS_{t}(1);"]
+    if re.search(r"\bs2\b", src):
+        L.append(f"        {s} s2 = new LnS_{t}(5);")
+    if re.search(r"\bw\b", src):
+        L.append(f"        LnW_{t} w = new LnW_{t}(s);")
+    if re.search(r"\bw2\b", src):
+        L.append(f"        LnW_{t} w2 = new LnW_{t}(new LnS_{t}(5));")
+    if re.search(r"\bg\b", src):
+        L.append(f"        {s}? g = LnW_{t}::maybe(s);")
+    if re.search(r"\bb\b", src):
+        L.append(f"        {(LN_TYPES.get(t) or LK_OWN_TYPES[t])[0]} b = {lk_make(t, 5) if t in LK_OWN_TYPES else ln_new(t, 5)};")
+    L.append(f"        {s} o = " + ("s;" if c["object"] == "same" else f"new LnS_{t}(5);"))
+    if c["use"] in ("concat", "zip", "stage"):
+        L.append("        i64[] zz = [0, 0];")
+    L += ["        i64 q = 0;", "        i64 r = 0;"]
+    if c["use"] in LK_OWN_USES:
+        line = LK_OWN_USES[c["use"]][1].replace("{S}", src)
+        if "pp." in line:
+            L.append("        LkP[] pp = [LkU::make_hook(1)];")
+        if "zs." in line:
+            L.append("        i64[] zs = " + ("[2, 1];" if c["use"] == "sortby" else "[0, 5];"))
+        L.append("        s.arm(o);")
+    elif c["use"] in LK_INDEX_USES:
+        L.append("        shared LnZ z = new LnZ();")
+        line = LK_INDEX_USES[c["use"]][1].replace("{t}", t).replace("{S}", src).replace("{C}", f"LnW_{t}::alter(o)")
+    else:
+        call = f"LnW_{t}::alter(o)"
+        change = {"expr": call, "lam": f"() => {call}", "stmt": f"q += {call};"}[LN_USES[c["use"]][4]]
+        line = LN_USES[c["use"]][1].replace("{t}", t).replace("{S}", src).replace("{C}", change).replace("{{", "{").replace("}}", "}")
+    L += ["        " + line,
+          f"        s.set({lk_make(t, 7)});", f"        o.set({lk_make(t, 7)});"]
+    if c["use"] in LK_INDEX_USES:
+        L.append("        z.vs.clear();")
+    L += [
+          f'        print("{c["id"]} " + (r + q * 0).toString());', "    }", "}"]
+    return "\n".join(L)
+
+
+def lk_prelude():
+    P = [ln_prelude(), '''class LkP {
+public:
+    import Equatable<LkP>;
+    import Comparable<LkP>;
+    i64 n;
+    weak LnS_hook? home = null;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+
+    copy(LkP o) {
+        LkP::hit(o);
+        n = o.n;
+    }
+
+    bool equals(LkP o) {
+        LkP::hit(this);
+        LkP::hit(o);
+        return n == o.n;
+    }
+
+    i32 compareTo(LkP o) {
+        LkP::hit(this);
+        LkP::hit(o);
+        return n < o.n ? -1 : (n == o.n ? 0 : 1);
+    }
+
+    static void hit(LkP p) {
+        shared LnS_hook? x = p.home?.lock();
+        if (x != null) {
+            discard LnW_hook::alter(x);
+        }
+    }
+}
+
+class LnZ {
+public:
+    LnB[] vs = [new LnB(0), new LnB(1)];
+}
+
+class LkU {
+public:
+''' + "\n".join(f"    static {ty} make_{t}(i64 i) {{ {make} }}" for t, (ty, make, _) in LK_OWN_TYPES.items()) + "\n}\n"]
+    for t in list(LN_TYPES) + list(LK_OWN_TYPES):
+        ty = (LN_TYPES.get(t) or LK_OWN_TYPES[t])[0]
+        # the copyable tuple first changes in place: a view of its elements shows the new numbers,
+        # while freed memory mostly still holds the old ones
+        spoil = "f.0 = 9;\n        for (mut (i64, i64) e : mut v) {\n            e.0 = 9;\n        }\n        " if t == "pair" else ""
+        arm = hit = ""
+        if t in LK_OWN_TYPES:
+            arm = f'''
+    void arm(shared LnS_{t} o) mut {{
+        weak LnS_{t} w = o;
+        {LK_OWN_TYPES[t][2]}
+    }}
+'''
+            hit = f'''
+    static void hit(weak LnS_{t} w) {{
+        shared LnS_{t}? x = w.lock();
+        if (x != null) {{
+            discard LnW_{t}::alter(x);
+        }}
+    }}
+'''
+        P.append(f'''class LnS_{t} {{
+public:
+    {ty} f;
+    {ty}[] v = [];
+
+    constructor(i64 i) {{
+        f = {lk_make(t, "i")};
+        v.push({lk_make(t, "i")});
+    }}
+
+    ref {ty} view() {{ return f; }}
+
+    void set(own {ty} x) mut {{
+        {spoil}v.clear();
+        f = x;
+    }}
+{arm}}}
+
+class LnW_{t} {{
+public:
+    shared LnS_{t} h;
+    shared LnS_{t}[] hs = [];
+
+    constructor(shared LnS_{t} s) {{
+        h = s;
+        hs.push(s);
+    }}
+
+    shared LnS_{t} get() {{ return h; }}
+
+    static shared LnS_{t}? maybe(shared LnS_{t} s) {{ return s; }}
+
+    static i64 alter(shared LnS_{t} o) {{
+        o.set({lk_make(t, 9)});
+        return 1;
+    }}
+{hit}}}
+''')
+    return "\n".join(P)
+
+
+def lk_program(cases):
+    L = [lk_prelude()] + [lk_render(c) for c in cases]
+    L.append("i32 main(string[] args) {\n    string name = args[0];\n    switch (name) {")
+    L += [f'        case "{c["id"]}": {{\n            {lk_name(c)}::run();\n        }}' for c in cases]
+    L.append('        default: {\n            print("no such case");\n        }\n    }\n    return 0;\n}')
+    return "\n".join(L) + "\n"
+
+
+def locks_check(tools, impls, cases, work, jobs):
+    """Every lock case as a run of its own; returns the deviations."""
+    os.makedirs(work, exist_ok=True)
+    deviations = []
+
+    def prepare(impl, k, part):
+        path = os.path.join(work, f"locks_{impl}_{k:03d}.cres")
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(lk_program(part))
+        if impl == "cresc":
+            return [tools.cresc, "run", path], None
+        if impl == "cresi":
+            return [tools.crescc, "run", "--interp", path], None
+        exe = path[:-5] + (".exe" if os.name == "nt" else "")
+        code, out = run([tools.crescc, "build"] + (["--release"] if impl == "release" else []) + [path, "-o", exe], timeout=1800)
+        return [exe], (None if code == 0 else out.strip()[-300:])
+
+    def one(impl, cmd, c):
+        code, out = run(cmd + [c["id"]], timeout=60)
+        locked, line = lk_expected(c)
+        lines = [x.strip() for x in out.splitlines() if x.strip()]
+        if locked:
+            if code != 2 or line in lines or "BorrowError" not in out:
+                return (c["id"], impl, f"model: BorrowError, {impl}: exit code {code}, {' | '.join(lines)[:200]!r}")
+        elif code != 0 or lines != [line]:
+            return (c["id"], impl, f"model: {line!r}, {impl}: exit code {code}, {' | '.join(lines)[:200]!r}")
+        return None
+
+    with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
+        # an interpreter reads the program again for every case: small files; a C compiler runs per file
+        parts = [(i, k, p) for i in impls for k, p in enumerate(chunks(cases, 30 if i in ("cresc", "cresi") else 120))]
+        for (impl, k, part), (cmd, bad) in zip(parts, ex.map(lambda x: prepare(*x), parts)):
+            if bad:
+                deviations.append(("locks", impl, f"file {k}: {bad}"))
+                continue
+            deviations += [d for d in ex.map(lambda c: one(impl, cmd, c), part) if d]
+    return deviations
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--stats", action="store_true")
@@ -1311,6 +1995,8 @@ def main():
     ap.add_argument("--static-only", action="store_true")
     ap.add_argument("--shared", action="store_true", help="M63: the shared-value cases (kind x position x form) in every runtime")
     ap.add_argument("--noop-shared", action="store_true", help="copyable types declared as `shared T` (R-4.52: nothing changes)")
+    ap.add_argument("--loans", action="store_true", help="loans of values that are not a place (Chapter 5, 4.2), static and runtime")
+    ap.add_argument("--locks", action="store_true", help="the uses of --loans with a value inside a shared object (Chapter 5, locks), runtime")
     ap.add_argument("--only")
     ap.add_argument("--cresc")
     ap.add_argument("--crescc")
@@ -1342,6 +2028,72 @@ def main():
         os.makedirs(work, exist_ok=True)
         deviations = sorted(shared_check(tools, impls, svc, work))
         print(f"shared values: {len(svc)} cases in {', '.join(impls)}, {len(deviations)} deviations")
+        lines = [f"{cid} [{impl}] {msg}" for cid, impl, msg in deviations]
+        if a.report:
+            with open(a.report, "w", encoding="utf-8", newline="\n") as f:
+                f.write("\n".join(lines) + ("\n" if lines else ""))
+        for ln in lines[:200]:
+            print(ln)
+        if not a.keep:
+            shutil.rmtree(work, ignore_errors=True)
+        return 1 if deviations else 0
+
+    if a.loans:
+        cases = ln_cases()
+        if a.only:
+            rx = re.compile(a.only)
+            cases = [c for c in cases if rx.search(c["id"])]
+        if a.stats:
+            n = sum(1 for c in cases if ln_expected(c)[0])
+            print(f"{len(cases)} loan cases: {len(LN_FORMS)} forms, {len(LN_TYPES)} types, {len(LN_USES)} uses; model: ok {n}, error {len(cases) - n}")
+            return 0
+        if a.show:
+            c = next((c for c in cases if c["id"] == a.show), None)
+            if not c:
+                tool_error("no such case")
+            print("\n".join(ln + ("   // <- operation" if op else "") for ln, op in ln_render(c)))
+            ok, rules, line = ln_expected(c)
+            print("model:", f"accepted, prints {line!r}" if ok else f"rejected with {' or '.join(rules)}")
+            return 0
+        tools = Tools(a)
+        impls = a.impls.split(",")
+        work = a.keep or tempfile.mkdtemp(prefix="combos_")
+        deviations, accepted = loans_check(tools, impls, cases, work, a.jobs)
+        print(f"loans: {len(cases)} cases, {accepted} accepted by the model, in {', '.join(impls)}, {len(deviations)} deviations")
+        lines = [f"{cid} [{impl}] {msg}" for cid, impl, msg in deviations]
+        if a.report:
+            with open(a.report, "w", encoding="utf-8", newline="\n") as f:
+                f.write("\n".join(lines) + ("\n" if lines else ""))
+        for ln in lines[:200]:
+            print(ln)
+        if not a.keep:
+            shutil.rmtree(work, ignore_errors=True)
+        return 1 if deviations else 0
+
+    if a.locks:
+        cases = lk_cases()
+        if a.only:
+            rx = re.compile(a.only)
+            cases = [c for c in cases if rx.search(c["id"])]
+        if a.stats:
+            n = sum(1 for c in cases if lk_expected(c)[0])
+            uses = len(LN_USES) + len(LK_OWN_USES) + len(LK_INDEX_USES)
+            print(f"{len(cases)} lock cases: {len(LK_FORMS)} forms, {len(LN_TYPES) + len(LK_OWN_TYPES)} types, {uses} uses; "
+                  f"model: BorrowError {n}, runs {len(cases) - n}")
+            return 0
+        if a.show:
+            c = next((c for c in cases if c["id"] == a.show), None)
+            if not c:
+                tool_error("no such case")
+            print(lk_render(c))
+            locked, line = lk_expected(c)
+            print("model:", "BorrowError" if locked else f"prints {line!r}")
+            return 0
+        tools = Tools(a)
+        impls = [i for i in a.impls.split(",") if i in ("cresc", "cresi", "native", "release")]
+        work = a.keep or tempfile.mkdtemp(prefix="combos_")
+        deviations = locks_check(tools, impls, cases, work, a.jobs)
+        print(f"locks: {len(cases)} cases in {', '.join(impls)}, {len(deviations)} deviations")
         lines = [f"{cid} [{impl}] {msg}" for cid, impl, msg in deviations]
         if a.report:
             with open(a.report, "w", encoding="utf-8", newline="\n") as f:

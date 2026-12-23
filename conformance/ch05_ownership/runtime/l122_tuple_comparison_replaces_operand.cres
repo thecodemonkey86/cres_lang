@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-4.24, R-4.49, R-5.17, V-1, V-2
+// Aussage: R-5.10/e, R-5.17/l
+// Erwartet: Ausgabe "free true\ncompare"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Der Vergleich zweier Tupel ruft equals ihrer Elemente; das Tupel im geteilten Objekt ist gesperrt.
+class H {
+public:
+    (P, P) t = (new P(1), new P(2));
+}
+
+class P {
+public:
+    import Equatable<P>;
+    i64 n;
+    shared H? home = null;
+    constructor(i64 n) { this.n = n; }
+    bool equals(P o) {
+        shared H? h = home ?? o.home;
+        if (h != null) {
+            print("compare");
+            h.t = (new P(7), new P(8));
+        }
+        return n == o.n;
+    }
+}
+
+i32 main(string[] args) {
+    shared H h = new H();
+    (P, P) q = (new P(1), new P(2));
+    print("free " + (h.t == q).toString());
+    h.t.0.home = h;
+    print((h.t == q).toString());
+    return 0;
+}

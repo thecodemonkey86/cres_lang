@@ -5095,6 +5095,15 @@ private:
         i64 capAt = f.capIds.length;
         pathRefs(init, true, false);
         string v = eval(init);
+        if (PlaceRt::isChoice(init)) {
+            // Nur die Umschreibung von Ketten bindet eine Auswahl ($seq…). Gesperrt ist, was beide
+            // Zweige leihen; ein neuer Wert aus einem Zweig gehört der Variable
+            i64 cx = declare(s.kids[1].text);
+            emit("V[" + cx.toString() + "] = " + v + ";");
+            string[] roots = holdScope(init, mutable);
+            holdRefsScope(capAt, mutable, init.line, roots);
+            return;
+        }
         string root = lockBase(init, mutable);
         holdRefsScope(capAt, mutable, init.line, CGen::oneLock(root));
         tempEmit(v);
@@ -6045,8 +6054,9 @@ private:
             emit("if (" + sel + " == " + ci.toString() + ") {");
             pushScope();
             if (lends && caseLends(cs)) {
-                string root = lockBase(s.kids[0], false);
-                holdRefListScope(lendRefs, lendKeeps, false, s.kids[0].line, CGen::oneLock(root));
+                // von einer Auswahl beide Seiten (R-8.24/h)
+                string[] roots = PlaceRt::isChoice(s.kids[0]) ? holdScope(s.kids[0], false) : CGen::oneLock(lockBase(s.kids[0], false));
+                holdRefListScope(lendRefs, lendKeeps, false, s.kids[0].line, roots);
             }
             // Bindungen (Sichten auf die Daten); die Marken eines case binden dieselben Namen
             // (R-8.24), jeder Name hat einen Platz
@@ -8108,7 +8118,8 @@ private:
         }
         i64 ct0 = typeOf(callee);
         string sig = funcSig(ct0);
-        if (sig == "" || ct0 < 0) {
+        if (sig == "" || ct0 < 0 || mayBeCell(ct0)) {
+            // ein geteilter Funktionswert (M63) ist während des Aufrufs gesperrt (invokeValue)
             return false;
         }
         string rt = sigRet(sig);
@@ -8178,16 +8189,8 @@ private:
             n = "1";
         }
         string sym = nsigSym(sig);
-        if (mayBeCell(ct)) {
-            // M63: ein geteilter Funktionswert liegt in einer Zelle; der Aufruf liest ihren Platz
-            // (rt_call_value öffnet sie selbst, wenn die Signatur nicht passt)
-            emit("{ RFun* fc_ = (RFun*)(" + fv + ").v.p; int isf_ = (" + fv + ").tag == RT_FUNC;");
-            emit("if (rt_is_cell(" + fv + ")) { rv* cs_ = &((RObj*)fc_)->slots[0]; isf_ = cs_->tag == RT_FUNC; fc_ = (RFun*)cs_->v.p; }");
-            emit("if (isf_ && fc_->nsig == " + sym + ") st =((int (*)(" + string::join(", ", cts) + "))fc_->nfn)(" + list + ");");
-        } else {
-            emit("{ RFun* fc_ = (RFun*)(" + fv + ").v.p;");
-            emit("if ((" + fv + ").tag == RT_FUNC && fc_->nsig == " + sym + ") st =((int (*)(" + string::join(", ", cts) + "))fc_->nfn)(" + list + ");");
-        }
+        emit("{ RFun* fc_ = (RFun*)(" + fv + ").v.p;");
+        emit("if ((" + fv + ").tag == RT_FUNC && fc_->nsig == " + sym + ") st =((int (*)(" + string::join(", ", cts) + "))fc_->nfn)(" + list + ");");
         emit("else { rv a_[" + n + "];" + boxed + " rv r_ = rv_void(); st = rt_call_value(&r_, " + fv + ", a_);");
         if (rt != "v") {
             if (rt == "RT_F64" || rt == "RT_BOOL" || rt == "RT_CHAR") {
@@ -9218,14 +9221,15 @@ private:
 
     // ---- Sperren für Bereiche (Kapitel 5, „Sperren für Bereiche")
 
-    // Sperrt die Quellen, die e leiht (whole: auch ohne Bereich); die Nummern in K
-    i64[] lockRanges(Node e, bool whole, bool mutable) mut {
+    // Sperrt die Quellen, die e leiht (whole: auch ohne Bereich); die Nummern in K. soft: Eine
+    // Quelle, die schon zum Schreiben gesperrt ist, bleibt es (beginLock)
+    i64[] lockRanges(Node e, bool whole, bool mutable, bool soft) mut {
         rangeRoots(e, whole);
         string[] roots = replace(mut rangeOut, []);
         i64[] ks = [];
         string[] same = [];
         for (string r : roots) {
-            i64 k = lockObj(r, mutable, e.line, same);
+            i64 k = lockObj(soft ? "rt_unwritten(" + r + ")" : r, mutable, e.line, same);
             ks.push(k);
             same.push("K[" + k.toString() + "]");
         }
@@ -9235,7 +9239,7 @@ private:
     // bis zum Ende des Blocks (lokale Slice, Schleife)
     string[] holdScope(Node e, bool mutable) mut {
         string[] ks = [];
-        for (i64 k : lockRanges(e, true, mutable)) {
+        for (i64 k : lockRanges(e, true, mutable, false)) {
             f.scopes[f.scopes.length - 1].locks.push(k);
             f.scopes[f.scopes.length - 1].lockMut.push(mutable);
             ks.push("K[" + k.toString() + "]");
@@ -9245,8 +9249,12 @@ private:
 
     // für den laufenden Aufruf (beginHold bis endHold); liefert die Sperren (K[…])
     string[] holdRanges(Node e, bool whole, bool mutable) mut {
+        return holdRoots(e, whole, mutable, false);
+    }
+
+    string[] holdRoots(Node e, bool whole, bool mutable, bool soft) mut {
         string[] ks = [];
-        for (i64 k : lockRanges(e, whole, mutable)) {
+        for (i64 k : lockRanges(e, whole, mutable, soft)) {
             f.heldLocks.push(k);
             f.heldMut.push(mutable);
             ks.push("K[" + k.toString() + "]");
@@ -9662,23 +9670,39 @@ private:
     }
 
     // Sperrt lesend, wo der Ort a liegt, solange ein Index oder eine Grenze ausgewertet wird
-    // (bis endHold). In einem Argument und der Quelle einer Schleife ist die Wurzel schon gesperrt
+    // (bis endHold)
     string beginBase(Node a, i64 capAt) mut {
+        // Der Index kann die Variable neu belegen; bis zum Ende der Anweisung lebt das Objekt weiter
+        rangeRoots(a, true);
+        string[] objs = replace(mut rangeOut, []);
+        for (string o : objs) {
+            string h = tmp();
+            emit("{ RObj* h_ = " + o + "; if (h_) { h_->rc++; " + h + " = rt_temp(rv_obj(h_, F_SHARED)); } }");
+            noteTemp();
+        }
+        return beginLock(a, capAt);
+    }
+
+    // Beginnt den Operanden e von ==, < oder same oder die Funktion e vor einem Aufruf e(…): Führt
+    // danach etwas Code aus (runs), sperrt beginLock lesend, was e über einen shared-Verweis leiht,
+    // wie bei einem Empfänger (R-5.10). Ein kopierbarer Wert steht schon fest (R-5.26)
+    bool beginOperand(Node e, bool runs) mut {
+        i64 t = typeOf(e);
+        if (!runs || (t >= 0 && c.p.uncopyable(c.types, c.types.core(t)) == 0) || !hasHold(e, true)) {
+            return false;
+        }
+        pathRefs(e, false, false);
+        return true;
+    }
+
+    // Sperrt lesend, wo der Ort a liegt (seine Verweise sind ab capAt vorgemerkt), bis endHold. In
+    // einem Argument und der Quelle einer Schleife kann eine Wurzel schon zum Schreiben gesperrt
+    // sein; dann ändert sie ohnehin niemand sonst
+    string beginLock(Node a, i64 capAt) mut {
         string lab = newLabel();
         f.targets.push(lab);
-        string[] roots = [];
-        if (!f.binding) {
-            // Der Index kann die Variable neu belegen; bis zum Ende der Anweisung lebt das Objekt
-            // weiter
-            rangeRoots(a, true);
-            string[] objs = replace(mut rangeOut, []);
-            for (string o : objs) {
-                string h = tmp();
-                emit("{ RObj* h_ = " + o + "; if (h_) { h_->rc++; " + h + " = rt_temp(rv_obj(h_, F_SHARED)); } }");
-                noteTemp();
-            }
-            roots = holdRanges(a, true, false);
-        }
+        bool soft = f.binding;
+        string[] roots = holdRoots(a, true, false, soft);
         holdRefs(capAt, false, a.line, roots);
         return lab;
     }
@@ -9690,7 +9714,7 @@ private:
         if (t >= 0 && c.types.isSlice(t)) {
             return true;
         }
-        return !takes && !consumes(a) && (t < 0 || c.types.kind(t) != TK::Prim);
+        return !takes && !consumes(a) && (t < 0 || c.types.kind(c.types.core(t)) != TK::Prim);
     }
 
     // Beginnt einen Aufruf, dessen Argumente Bereiche über shared-Objekte sperren: Jeder Fehler
@@ -10095,13 +10119,19 @@ private:
             return r;
         }
         if (k == "copy") {
+            // Die Quelle ist geliehen, solange ein Kopierkonstruktor läuft (R-7.11)
+            i64 capAt = f.capIds.length;
+            bool lent = beginOperand(e.kids[0], true);
             string v = eval(e.kids[0]);
             tempEmit(v);
+            i64 heldAt = f.heldLocks.length;
+            string lab = lent ? beginLock(e.kids[0], capAt) : "";
             // M63: copy(s) an einem geteilten Wert liefert einen eigenen Wert seines Typs
             i64 cst = typeOf(e.kids[0]);
             v = opened(v, cst);
             string r = tmp();
             call("rt_deep_copy(&" + r + ", " + v + ")");
+            endHold(lab, heldAt);
             return r;
         }
         if (k == "static") {
@@ -10511,25 +10541,40 @@ private:
             }
             return r;
         }
-        string a = eval(e.kids[0]);
-        i64 later = strViewLevel(e.kids[0]) > 0 ? runLevel(e.kids[1]) : 0;
-        holdStr(a, e.kids[0], later);
-        string b = eval(e.kids[1]);
-        tempOf(b, e.kids[1]);
-        if (op == "==" || op == "!=") {
+        ref Node l = e.kids[0];
+        ref Node y = e.kids[1];
+        bool eq = op == "==" || op == "!=";
+        bool cmp = eq || op == "<" || op == ">" || op == "<=" || op == ">=";
+        // R-4.24, R-13.7: Ein Vergleich von Objekten ist ein Aufruf (equals, compareTo). Der linke
+        // Operand ist wie der Empfänger gesperrt, solange der rechte ausgewertet wird, und beide,
+        // solange der Vergleich läuft
+        bool objs = cmp && objectOperand(l) && objectOperand(y);
+        bool runs = cmp && (objs || runsCode(y));
+        i64 capAt = f.capIds.length;
+        i64 heldAt = f.heldLocks.length;
+        bool lentL = beginOperand(l, runs);
+        string a = eval(l);
+        i64 lv = copyViewLevel(l);
+        i64 later = lv > 0 ? runLevel(y) : 0;
+        holdView(a, l, lv, later);
+        string labL = lentL ? beginLock(l, capAt) : "";
+        i64 heldY = f.heldLocks.length;
+        bool lentY = beginOperand(y, objs);
+        string b = eval(y);
+        tempOf(b, y);
+        string labY = lentY ? beginLock(y, capAt) : "";
+        if (cmp) {
             string bi = intTmp();
-            call("rt_equal(&" + bi + ", " + a + ", " + b + ")");
+            call((eq ? "rt_equal(&" : "rt_compare(&") + bi + ", " + a + ", " + b + ")");
             if (op == "==") {
                 emit(r + " = rv_bool(" + bi + ");");
-            } else {
+            } else if (eq) {
                 emit(r + " = rv_bool(!" + bi + ");");
+            } else {
+                emit(r + " = rv_bool(" + bi + " " + op + " 0);");
             }
-            return r;
-        }
-        if (op == "<" || op == ">" || op == "<=" || op == ">=") {
-            string bi = intTmp();
-            call("rt_compare(&" + bi + ", " + a + ", " + b + ")");
-            emit(r + " = rv_bool(" + bi + " " + op + " 0);");
+            endHold(labY, heldY);
+            endHold(labL, heldAt);
             return r;
         }
         call("rt_arith(&" + r + ", " + arithOp(op) + ", " + a + ", " + b + ")");
@@ -10594,6 +10639,11 @@ private:
     // neu erzeugter string bleibt dabei unverändert (rt_promote ändert nur eine Sicht)
     void holdStr(string v, Node e, i64 later) mut {
         i64 lv = later > 0 ? strViewLevel(e) : 0;
+        holdView(v, e, lv, later);
+    }
+
+    // lv: ab welcher Stufe der Platz von v sich ändern kann (0: nie)
+    void holdView(string v, Node e, i64 lv, i64 later) mut {
         if (lv > 0 && later >= lv) {
             emit(v + " = rt_temp(rt_promote(" + v + "));");
             noteTemp();
@@ -10610,6 +10660,18 @@ private:
     i64 strViewLevel(Node e) mut {
         i64 t = typeOf(e);
         if (t < 0 || !isStringType(c.types.core(t))) {
+            return 0;
+        }
+        return viewLevel(e);
+    }
+
+    // strViewLevel für den linken Operanden: Jeder kopierbare Wert steht nach dem Auswerten fest
+    // (R-5.26). Neben einem string sind nativ auch ein Tupel und ein Wert vom Typ T: Copyable nur
+    // eine Sicht auf ihren Platz
+    i64 copyViewLevel(Node e) mut {
+        i64 t = typeOf(e);
+        i64 x = t < 0 ? -1 : c.types.core(t);
+        if (x < 0 || !(isStringType(x) || ((c.types.kind(x) == TK::Tuple || c.types.kind(x) == TK::Param) && c.p.uncopyable(c.types, x) == 0))) {
             return 0;
         }
         return viewLevel(e);
@@ -11041,10 +11103,8 @@ private:
         Target? t = targetOf(e);
         string r = tmp();
         if (t == null) {
-            // direkt aufgerufenes Lambda; M52: der Funktionswert ist ein Zwischenwert
-            string fv = eval(callee);
-            tempEmit(fv);
-            callValue(r, fv, callee, argsNode);
+            // direkt aufgerufenes Lambda
+            invokeValue(r, callee, argsNode);
             return r;
         }
         TargetKind k = t.kind;
@@ -11053,10 +11113,7 @@ private:
             return r;
         }
         if (k == TargetKind::FuncValue) {
-            // M52: ein Funktionswert aus einem Aufruf (f()(x)) ist ein Zwischenwert
-            string fv = eval(callee);
-            tempEmit(fv);
-            callValue(r, fv, callee, argsNode);
+            invokeValue(r, callee, argsNode);
             return r;
         }
         if (k == TargetKind::Variant) {
@@ -11094,7 +11151,7 @@ private:
             // Ein Vektor oder Bereich als Empfänger ist gesperrt, solange Argumente oder die
             // Methode selbst (Vergleiche, Lambdas) etwas aufrufen können
             bool late = lateCall(argsNode, -1);
-            bool calls = callsBack(t.name, o);
+            bool calls = vectorLike(o) && callsBack(t.name, o);
             bool hold = (late || calls) && vectorLike(o) && hasHold(o, true);
             i64 capAt = f.capIds.length;
             if (hold || changes) {
@@ -11151,9 +11208,9 @@ private:
             }
             i64[] none = [];
             if (lab == "") {
-                lab = beginHold(argsNode, t.params, false);
+                lab = beginHold(argsNode, t.params, calls);
             }
-            string arr = args(argsNode, t.params, none, false);
+            string arr = args(argsNode, t.params, none, calls);
             if (changes) {
                 // V-1: Auch eine eingebaute Methode, die den Vektor ändert, verlangt ein freies
                 // Objekt; sort und sortBy rufen Vergleiche auf und sperren es dabei
@@ -11676,7 +11733,21 @@ private:
         }
     }
 
-    // Aufruf eines Funktionswerts (call_value)
+    // Aufruf eines Funktionswerts (R-10.17). Liegt er in einem geteilten Objekt, ist es wie bei
+    // einem Empfänger bis zum Ende des Aufrufs lesend gesperrt (R-5.10): Weder ein Argument noch die
+    // Funktion selbst kann ihn dann ersetzen
+    void invokeValue(string r, Node callee, Node argsNode) mut {
+        i64 capAt = f.capIds.length;
+        bool lent = beginOperand(callee, true);
+        // M52: ein Lambda und ein Funktionswert aus einem Aufruf (f()(x)) sind Zwischenwerte
+        string fv = eval(callee);
+        tempEmit(fv);
+        i64 heldAt = f.heldLocks.length;
+        string lab = lent ? beginLock(callee, capAt) : "";
+        callValue(r, fv, callee, argsNode);
+        endHold(lab, heldAt);
+    }
+
     void callValue(string r, string fv, Node callee, Node argsNode) mut {
         i64 ft = typeOf(callee);
         Mode[] modes = [];
@@ -11806,11 +11877,19 @@ private:
         if (name == "same") {
             // M63: ein geteilter Wert aus einem Aufruf (same(a, h.get())) ist ein eigener Wert; same
             // liest ihn nur, also gibt die Anweisung ihn als Zwischenwert frei
-            string a = eval(argsNode.kids[0].kids[0]);
+            ref Node x = argsNode.kids[0].kids[0];
+            ref Node y = argsNode.kids[1].kids[0];
+            bool runs = runsCode(y);
+            i64 capAt = f.capIds.length;
+            i64 heldAt = f.heldLocks.length;
+            bool lent = beginOperand(x, runs);
+            string a = eval(x);
             tempEmit(a);
-            string b = eval(argsNode.kids[1].kids[0]);
+            string lab = lent ? beginLock(x, capAt) : "";
+            string b = eval(y);
             tempEmit(b);
             emit(r + " = rv_bool(" + a + ".tag == RT_OBJ && " + b + ".tag == RT_OBJ && " + a + ".v.p == " + b + ".v.p);");
+            endHold(lab, heldAt);
             return;
         }
         emit("st = rt_internal(" + cstr("eingebaute Funktion " + name) + "); goto " + target() + ";");

@@ -1,0 +1,22 @@
+id: both-function-value-lock
+runtime: both
+fix: 2026-12-23
+found: deep review of 23bc288 (23.12.2026)
+tests: ch05_ownership/runtime/l133_running_function_value_replaces_itself, ch05_ownership/runtime/l134_running_function_value_removed_from_vector, ch05_ownership/runtime/l135_function_value_replaced_by_its_argument
+shows: output
+tool: locks
+cause: A function value in a shared object was not locked during its call: an argument or the function itself could replace it and free the captures of the running lambda.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+        bool lent = beginOperand(callee, true);
+====
+        bool lent = false && beginOperand(callee, true);
+>>>>
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+        bool lent = beginOperand(callee, true);
+====
+        bool lent = false && beginOperand(callee, true);
+>>>>

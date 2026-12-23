@@ -142,10 +142,11 @@ public:
     i64 preSlot = -1;
     i64 rootSlot = -1;
     i64[] loops = [];
-    // Schleifen in der Wurzel (ab 2 werden Quellen mit Wirkung vorher gebunden)
+    // Schleifen in der Wurzel (ab 2 werden die Quellen vorher gebunden)
     i64 roots = 0;
-    // M45: Zustand der rechten Seiten von zip in diesem Abschnitt
+    // M45: Zustand der rechten Seiten von zip in diesem Abschnitt; ruft er etwas auf?
     Node zipPre = new Node("block", "", 0, 0);
+    bool zipCalls = false;
 
     constructor() { }
 }
@@ -515,6 +516,12 @@ private:
     // Zustand der rechten Seiten von zip (Quelle, Stelle, Zustand ihrer Stufen): nach Quelle und
     // Argumenten der Kette, vor der Schleife (R-13.110)
     Node zipPre = new Node("block", "", 0, 0);
+    // eine rechte Seite von zip ruft vor der Schleife etwas auf, das die Quelle links ändern
+    // könnte: Diese wird dann vorher gebunden
+    bool zipCalls = false;
+    // der Abschnitt vor einer sammelnden Stufe hat eine Quelle, die bis zum Ende der Kette
+    // geliehen bleibt (mit flatMap oder concat; sonst wantLine)
+    bool keepSrc = false;
     // die Stufen der rechten Seite von zip werden umgeschrieben: continue holt das nächste
     // Element, ein Abbruch setzt zend, take setzt zstop
     bool zipMode = false;
@@ -995,6 +1002,7 @@ private:
         parts = p0;
         partsOwned = o0;
         zipPre = blk();
+        zipCalls = false;
         PosPart[] pp0 = [];
         posParts = pp0;
         posLoop = null;
@@ -1679,23 +1687,16 @@ private:
             b.add(ifs(name(stop), blk1(nn("break", "")), null));
         }
         // take(0) liest kein Element (R-13.110): Eine Quelle mit Wirkung wird vor der Schleife
-        // genau einmal ausgewertet und gebunden (var für einen Zwischenwert, ref für einen Ort,
-        // den die Prüfung zurückmeldet, M41); die Schleife läuft nur ohne Abbruchmerker. Mit zip
-        // (M45) wird sie vor der Quelle der rechten Seite ausgewertet.
-        bool bind = Desugar::impureSrc(c);
-        if (bind) {
+        // genau einmal ausgewertet und gebunden (bindNode); die Schleife läuft nur ohne
+        // Abbruchmerker. Mit zip (M45) wird sie vor der Quelle der rechten Seite ausgewertet.
+        if (Desugar::impureSrc(c, zipCalls)) {
             Node? s0 = take(mut c.src);
             Node src = s0 ?? Desugar::dummy();
             counter++;
             string n = "$seqs" + counter.toString();
             i32 kl = c.seqLine > 0 ? c.seqLine : line;
             i32 kc = c.seqLine > 0 ? c.seqCol : col;
-            bool asRef = fb.contains(Desugar::key("b", kl, kc));
-            Node d = nn(asRef ? "ref" : "local", "");
-            d.add(nn("var", ""));
-            d.add(new Node("id", n, kl, kc));
-            d.add(src);
-            pre.add(d);
+            pre.add(bindNode(n, src, kl, kc));
             c.src = name(n);
             needScope = true;
             info.bound = true;
@@ -1708,9 +1709,21 @@ private:
         return ifs(not(name(stop)), blk1(loop), null);
     }
 
-    static bool impureSrc(SeqChain c) {
+    // Wird die Quelle vor der Schleife gebunden? always: auch ohne Wirkung (zip ruft etwas auf)
+    static bool impureSrc(SeqChain c, bool always) {
         ref Node? sn = c.src;
-        return sn != null && !Desugar::pure(sn);
+        return sn != null && (!Desugar::pure(sn) || (always && !Desugar::fixed(sn)));
+    }
+
+    // Bindet eine Quelle bis zum Ende der Kette: ref var für einen Namen, eine Auswahl und einen
+    // Ort, den die Prüfung zurückmeldet (b, M41), var für einen Zwischenwert
+    Node bindNode(string n, own Node src, i32 l, i32 c) {
+        bool asRef = Desugar::byRef(src) || fb.contains(Desugar::key("b", l, c));
+        Node d = nn(asRef ? "ref" : "local", "");
+        d.add(nn("var", ""));
+        d.add(new Node("id", n, l, c));
+        d.add(src);
+        return d;
     }
 
     // Endet die Anweisung auf jedem Weg mit break, continue, return oder throw?
@@ -1740,6 +1753,61 @@ private:
         for (Node k : e.kids) {
             if (!Desugar::pure(k)) {
                 return false;
+            }
+        }
+        return true;
+    }
+
+    // Ausdruck, dessen Wert sich bis zum Ende der Kette nicht ändern kann (Literale, Konstanten)
+    static bool fixed(Node e) {
+        if (e.kind == "paren" || e.kind == "copy" || e.kind == "tuple" || e.kind == "array") {
+            for (Node k : e.kids) {
+                if (!Desugar::fixed(k)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return e.kind == "static" || e.kind == "int" || e.kind == "float" || e.kind == "str" || e.kind == "char" || e.kind == "bool" || e.kind == "null";
+    }
+
+    // Wird mit ref var gebunden, ohne die Rückmeldung b abzuwarten: ein Name, this und eine
+    // Auswahl (c ? a : b, a ?? b), deren Seiten Orte oder Zwischenwerte sind
+    static bool byRef(Node e) {
+        if (e.kind == "paren") {
+            return Desugar::byRef(e.kids[0]);
+        }
+        return e.kind == "name" || e.kind == "this" || e.kind == "cond" || e.kind == "coalesce";
+    }
+
+    // Kann ein Argument der rechten Seite von zip die Quelle links ändern? Ein gewöhnliches Lambda
+    // läuft erst in der Schleife.
+    static bool quiet(Node e) {
+        if (e.kind == "paren") {
+            return Desugar::quiet(e.kids[0]);
+        }
+        return e.kind == "lambda" || Desugar::pure(e);
+    }
+
+    static bool quietChain(SeqChain c) {
+        ref Node? sn = c.src;
+        if (sn != null && !Desugar::quiet(sn)) {
+            return false;
+        }
+        ref Node? fn = c.from;
+        if (fn != null && !Desugar::quiet(fn)) {
+            return false;
+        }
+        for (Node n : c.range) {
+            if (!Desugar::quiet(n)) {
+                return false;
+            }
+        }
+        for (SeqStage s : c.stages) {
+            for (Node n : s.args) {
+                if (!Desugar::quiet(n)) {
+                    return false;
+                }
             }
         }
         return true;
@@ -2243,12 +2311,7 @@ private:
                 string n = (seek ? "$seqk" : "$seqs") + counter.toString();
                 i32 kl = loops[i].keyLine > 0 ? loops[i].keyLine : loops[i].line;
                 i32 kc = loops[i].keyLine > 0 ? loops[i].keyCol : loops[i].col;
-                bool asRef = fb.contains(Desugar::key("b", kl, kc)) || (seek && src.kind == "name");
-                Node d = nn(asRef ? "ref" : "local", "");
-                d.add(nn("var", ""));
-                d.add(new Node("id", n, kl, kc));
-                d.add(src);
-                add.add(d);
+                add.add(bindNode(n, src, kl, kc));
                 loops[i].src = name(n);
                 info.bound = true;
                 if (seek) {
@@ -2281,25 +2344,30 @@ private:
         return fillNode(root);
     }
 
-    // Eine Quelle mit Wirkung wird vor den Schleifen gebunden, wenn eine weitere Schleife ihres
-    // Abschnitts folgt (concat: die Quellen in ihrer Reihenfolge) oder ein Merker die Schleife
-    // vorher ausschließen kann (take(0), R-13.110)
-    // (M45: oder die Quelle einer rechten Seite von zip danach ausgewertet wird)
+    // Eine Quelle wird vor den Schleifen gebunden und bleibt bis zum Ende der Kette geliehen
+    // (R-13.110), wenn ihr Abschnitt mehrere Schleifen hat (concat: die Quellen in ihrer
+    // Reihenfolge) oder eine sammelnde Stufe folgt; eine mit Wirkung auch, wenn ein Merker die
+    // Schleife vorher ausschließen kann (take(0)) oder die Quelle einer rechten Seite von zip
+    // danach ausgewertet wird (M45)
     bool bindLoop(i64 i) {
         // M47: seqFrom wird immer gebunden (der Cursor beginnt bei seek)
         if (loops[i].from != null) {
             return true;
         }
         ref Node? sn = loops[i].src;
-        if (sn == null || Desugar::pure(sn)) {
+        if (sn == null || Desugar::fixed(sn)) {
             return false;
         }
-        if (segs[loops[i].seg].roots >= 2 || flagsOf(i, true).length > 0) {
+        i64 ps = segs[loops[i].seg].preSlot;
+        if (segs[loops[i].seg].roots >= 2 || (keepSrc && ps < 0)) {
             return true;
         }
-        i64 ps = segs[loops[i].seg].preSlot;
+        bool calm = Desugar::pure(sn);
+        if (!calm && flagsOf(i, true).length > 0) {
+            return true;
+        }
         for (SeqSeg g : segs) {
-            if (g.preSlot == ps && g.zipPre.kids.length > 0) {
+            if (g.preSlot == ps && g.zipPre.kids.length > 0 && (g.zipCalls || !calm)) {
                 return true;
             }
         }
@@ -2890,7 +2958,9 @@ private:
         }
         i64 nkeys = keys.length;
         BufPart[] parts = store(op, sl, sc, keys, chunk);
+        keepSrc = true;
         Node loop = makeLoop(mut c);
+        keepSrc = false;
         Desugar::moveKids(mut pre, mut out);
         out.add(loop);
         Desugar::moveKids(mut post, mut out);
@@ -3165,12 +3235,7 @@ private:
 
     // Bindet die Quelle als $seqzN an der Stelle l:c (Art und Ort nach der Rückmeldung)
     void bindSource(string z, own Node src, i32 l, i32 c) mut {
-        bool asRef = src.kind == "name" || fb.contains(Desugar::key("b", l, c));
-        Node d = nn(asRef ? "ref" : "local", "");
-        d.add(nn("var", ""));
-        d.add(new Node("id", z, l, c));
-        d.add(src);
-        pre.add(d);
+        pre.add(bindNode(z, src, l, c));
         needScope = true;
     }
 
@@ -3479,6 +3544,7 @@ private:
                 return;
             }
         }
+        bool calls = !Desugar::quietChain(c);
         Node savedPre = replace(mut pre, blk());
         Node savedBody = replace(mut body, blk());
         string[] savedParts = partNames();
@@ -3535,15 +3601,11 @@ private:
             // seqFrom: an der Stelle von seqFrom (Rückmeldungen s und b wie am Anfang einer Kette)
             i32 zl = from != null ? c.seqLine : sl;
             i32 zc = from != null ? c.seqCol : sc;
-            bool asRef = src.kind == "name" || fb.contains(Desugar::key("b", zl, zc));
-            Node d = nn(asRef ? "ref" : "local", "");
-            d.add(nn("var", ""));
-            d.add(new Node("id", zs.z, zl, zc));
-            d.add(src);
-            pre.add(d);
-            if (asRef) {
+            Node d = bindNode(zs.z, src, zl, zc);
+            if (d.kind == "ref") {
                 needScope = true;
             }
+            pre.add(d);
             if (zs.kind == "g") {
                 zs.chars = fresh("ch");
                 Node[] none = [];
@@ -3650,8 +3712,14 @@ private:
         if (general) {
             i64 si = segStack[segStack.length - 1];
             Desugar::moveKids(mut zp, mut segs[si].zipPre);
+            if (calls) {
+                segs[si].zipCalls = true;
+            }
         } else {
             Desugar::moveKids(mut zp, mut zipPre);
+            if (calls) {
+                zipCalls = true;
+            }
         }
         for (i64 i = 0; i < rightN.length; i++) {
             leftN.push(rightN[i]);
@@ -3728,8 +3796,8 @@ private:
 
     // Aufruf eines Funktionswerts oder Lambdas: (fn)(args). Das Argument der Stufe wird einmal
     // vor der Schleife ausgewertet (R-13.110): ein Aufruf, der den Funktionswert erst liefert,
-    // und ein own-Lambda in eine Variable, jeder andere Ausdruck außer einem Namen als Borrow
-    // auf seinen Ort (ein Funktionswert lässt sich nicht kopieren)
+    // und ein own-Lambda in eine Variable, jeder andere Ausdruck als Borrow auf seinen Ort, der
+    // bis zum Ende der Kette geliehen bleibt (ein Funktionswert lässt sich nicht kopieren)
     Node callFn(own Node fn, own Node[] args) mut {
         Node callee = funValue(fn);
         Node par = nn("paren", "");
@@ -3743,13 +3811,31 @@ private:
     // Der Funktionswert eines Arguments, einmal vor der Schleife ausgewertet (callFn)
     Node funValue(own Node fn) mut {
         Node callee = Desugar::dummy();
-        if (fn.kind == "call" || (fn.kind == "lambda" && fn.text == "own")) {
+        if (fn.kind == "call") {
+            // ein Ergebnis ref T meldet die Prüfung zurück (b, M41): Es bleibt geliehen
+            i32 kl = fn.line;
+            i32 kc = fn.col;
+            counter++;
+            string f = "$seqs" + counter.toString();
+            Node d = bindNode(f, fn, kl, kc);
+            if (d.kind == "ref") {
+                needScope = true;
+            }
+            pre.add(d);
+            info.bound = true;
+            callee = name(f);
+        } else if (fn.kind == "lambda" && fn.text == "own") {
             string f = fresh("fn");
             pre.add(local(nn("var", ""), f, fn));
             callee = name(f);
-        } else if (fn.kind == "name" || fn.kind == "lambda") {
+        } else if (fn.kind == "lambda") {
             callee = fn;
         } else {
+            // Meldungen zum Funktionswert stehen am Argument, nicht am Anfang der Kette
+            i32 l0 = line;
+            i32 c0 = col;
+            line = fn.line;
+            col = fn.col;
             string f = fresh("fn");
             Node d = nn("ref", "");
             d.add(nn("var", ""));
@@ -3758,6 +3844,8 @@ private:
             pre.add(d);
             needScope = true;
             callee = name(f);
+            line = l0;
+            col = c0;
         }
         return callee;
     }

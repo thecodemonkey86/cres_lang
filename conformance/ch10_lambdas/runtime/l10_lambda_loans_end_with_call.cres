@@ -1,0 +1,44 @@
+// Konformitätstest Kapitel 10 – Laufzeit.
+// Regel: R-10.7, R-5.9, R-5.26
+// Erwartet: Ausgabe "102\n102\n9 3\nab!\nab!\n12\n7\n19\n12"; Exit-Code 0
+// Die Leihen eines Lambda-Arguments gelten bis zum Ende des Aufrufs, nicht länger, und nur für das, was
+// das Lambda benutzt: Zwei Lambdas dürfen dasselbe lesen, spätere Argumente dürfen anderes benutzen, und ein
+// kopierbarer Wert, der vor dem Lambda übergeben wird, behält seinen Wert.
+class B {
+public:
+    i32 v;
+    constructor(i32 x) { v = x; }
+}
+
+class U {
+public:
+    static i32 call(Func<i32> f, B b) {
+        i32 a = f();
+        return a * 100 + b.v;
+    }
+    static i32 both(Func<i32> f, Func<Func<i32>, i32> g) { return g(f); }
+    static string late(string s, Func<void> f) {
+        f();
+        return s + "!";
+    }
+    static void run(Func<void> f) { f(); }
+}
+
+i32 main(string[] args) {
+    B x = new B(1);
+    B y = new B(2);
+    print(U::call(() => { x = new B(9); return 1; }, y).toString());
+    print(U::call(() => { return y.v - 1; }, y).toString());
+    y = new B(3);
+    print(x.v.toString() + " " + y.v.toString());
+    string s = "a" + "b";
+    print(U::late(s, () => { s = "x" + "y"; }));
+    s = "a" + "b";
+    U::run(() => { print(U::late(s, () => { s = "x" + "y"; })); });
+    print(U::both(() => x.v, (Func<i32> h) => h() + y.v).toString());
+    i32 before = x.v;
+    print(U::both(() => { x = new B(5); return 1; }, (Func<i32> h) => h() + y.v * 2).toString());
+    print((x.v + before + U::both(() => { x = new B(6); return 2; }, (Func<i32> h) => { y = new B(4); return h() + 3; })).toString());
+    print((x.v + y.v + 2).toString());
+    return 0;
+}

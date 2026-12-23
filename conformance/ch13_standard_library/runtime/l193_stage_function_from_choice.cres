@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110, R-8.4, R-10.17
+// Erwartet: Ausgabe "5\n30\n5\n203\n11 20\n2 10"; Exit-Code 0
+// Das Argument einer Stufe darf jeder Ausdruck vom Funktionstyp sein, auch eine Auswahl aus zwei
+// Funktionsvariablen; er wird einmal vor der Schleife ausgewertet.
+class S {
+public:
+    static own Func<i64, i64> add(i64 k) { return own (i64 x) => x + k; }
+}
+
+i32 main(string[] args) {
+    Func<i64, i64> f = own (i64 x) => x + 1;
+    Func<i64, i64> g = own (i64 x) => x * 10;
+    Func<i64, i64>? n = null;
+    bool c = args.length > 0;
+    i64[] v = [1, 2];
+    print(v.seq().map(c ? g : f).sum().toString());
+    print(v.seq().map((c ? f : g)).sum().toString());
+    print(v.seq().map(n ?? f).sum().toString());
+    print(v.seq().map(n ?? S::add(100)).sum().toString());
+    string s = "";
+    for (i64 x : v.seq().map(c ? f : g).filter((i64 x) => x > 0).map((i64 x) => x == 10 ? 11 : x)) {
+        s += (s == "" ? "" : " ") + x.toString();
+    }
+    print(s);
+    f = own (i64 x) => x + 1;
+    print(f(1).toString() + " " + g(1).toString());
+    return 0;
+}

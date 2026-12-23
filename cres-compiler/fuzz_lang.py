@@ -2396,7 +2396,9 @@ class Gen(Blocks):
     def blk_alias_string(self, env, ind):
         """Strings aus Feldern, Elementen und Maps vor einem Aufruf, der ihren Platz ändert (über
         einen zweiten shared-Verweis oder ein mut-Argument), string-Parameter mit solchen Quellen,
-        und Lambdas, die eine Variable erfassen, die zugleich Argument desselben Aufrufs ist."""
+        und Lambdas, die eine Variable erfassen, die zugleich Argument desselben Aufrufs ist. Steht
+        das Lambda vor dem Argument, ändert es den Platz über den zweiten Verweis: Was es selbst
+        erfasst, darf kein späteres Argument benutzen (R-10.7)."""
         self.need_alias()
         k, j, b, s, i, c, tag = (self.fresh("ak"), self.fresh("aj"), self.fresh("ab"), self.fresh("as"),
                                  self.fresh("ai"), self.fresh("ac"), self.fresh("at"))
@@ -2436,7 +2438,7 @@ class Gen(Blocks):
                 e = f"$\"{{{b}.ss[0]}} {{Au::sw(mut {b})}}\""
             elif r < 0.75:
                 self.mark("alias lambda capture")
-                e = self.pick([f"Au::early(() => {{ {s} = \"x\" + \"y\"; }}, {s}) + {s}",
+                e = self.pick([f"Au::early(() => {{ {j}.ss[0] = \"x\" + \"y\"; }}, {k}.ss[0]) + {k}.ss[0]",
                                f"{s} + Au::late({s}, () => {{ {s} = \"p\" + \"q\"; }}) + {s}",
                                f"Au::join({s}, Au::late(\"l\", () => {{ {s} = \"r\" + \"s\"; }}))"])
             elif r < 0.85:

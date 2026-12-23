@@ -31,7 +31,6 @@ public:
     static string join(string a, string b) { return a + b; }
     static string reset(mut string s) { s = "x" + "y"; return "q"; }
     static string call(Func<string> f) { return f(); }
-    static void both(Func<Func<string>, void> a, Func<string> b) { a(b); }
 }
 
 i32 main(string[] args) {
@@ -58,7 +57,7 @@ i32 main(string[] args) {
     s = "a" + "b";
     print(Util::join(s, Util::reset(mut s)) + "|" + s);
     s = "a" + "b";
-    Util::both((Func<string> f) => { print(s + f() + "|" + s); }, () => { s = "x" + "y"; return "q"; });
+    print($"{s}{Util::call(() => { s = "x" + "y"; return "q"; })}|{s}");
     b = new Box();
     print(b.s + b.renew());
     b = new Box();

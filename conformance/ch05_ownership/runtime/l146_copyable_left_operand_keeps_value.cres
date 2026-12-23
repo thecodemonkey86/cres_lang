@@ -1,0 +1,95 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.26, R-4.49, R-8.2
+// Aussage: R-5.10/f
+// Erwartet: Ausgabe "field true false\nstring true false\nnested true false\ninner true\nelement true\nnullable true\nshared true\nchoice true\nparen true\ncaptured true\nsame ranges 2 2\norder false true"; Exit-Code 0
+// Ein Tupel aus kopierbaren Teilen ist als linker Operand ein Wert: Ersetzt oder ändert die rechte Seite
+// seinen Platz, vergleichen == und != den Wert, den der linke Operand hatte (von links nach rechts).
+class C {
+public:
+    (i32, i32) k = (1, 1);
+    (string, i32) p = ("alt" + 1.toString(), 1);
+    ((string, i32), bool) d = (("alt" + 1.toString(), 1), true);
+    (string, i32)? o = ("alt" + 1.toString(), 1);
+    (string, i32)[] v = [("alt" + 1.toString(), 1)];
+    string s = "alt" + 1.toString();
+
+    (i32, i32) nextK() mut {
+        k = (2, 2);
+        return (1, 1);
+    }
+    (string, i32) nextP() mut {
+        p = ("neu" + 2.toString(), 2);
+        return ("alt1", 1);
+    }
+    ((string, i32), bool) nextD() mut {
+        d = (("neu" + 2.toString(), 2), false);
+        return (("alt1", 1), true);
+    }
+    (string, i32) nextInner() mut {
+        d.0.0 = "neu" + 2.toString();
+        d.0.1 = 2;
+        return ("alt1", 1);
+    }
+    (string, i32) nextV() mut {
+        v.clear();
+        return ("alt1", 1);
+    }
+    string nextS() mut {
+        s = "neu" + 2.toString();
+        return "alt1";
+    }
+
+    void fields() mut {
+        string a = "field " + (k == nextK()).toString();
+        k = (1, 1);
+        print(a + " " + (k != nextK()).toString());
+        a = "string " + (p == nextP()).toString();
+        p = ("alt" + 1.toString(), 1);
+        print(a + " " + (p != nextP()).toString());
+        a = "nested " + (d == nextD()).toString();
+        d = (("alt" + 1.toString(), 1), true);
+        print(a + " " + (d != nextD()).toString());
+        d = (("alt" + 1.toString(), 1), true);
+        print("inner " + (d.0 == nextInner()).toString());
+        print("element " + (v[0] == nextV()).toString());
+    }
+
+    void order() mut {
+        string a = "order " + (s < nextS()).toString();
+        s = "alt" + 1.toString();
+        print(a + " " + (s >= nextS()).toString());
+    }
+}
+
+class U {
+public:
+    static (string, i32) clear(shared C c) {
+        c.o = null;
+        c.p = ("neu" + 2.toString(), 2);
+        return ("alt1", 1);
+    }
+    static (string, i32) call(Func<(string, i32)> f) { return f(); }
+}
+
+i32 main(string[] args) {
+    C c = new C();
+    c.fields();
+    shared C h = new C();
+    (string, i32)? o = h.o;
+    if (o != null) {
+        print("nullable " + (o == U::clear(h)).toString());
+    }
+    h = new C();
+    print("shared " + (h.p == U::clear(h)).toString());
+    h = new C();
+    (string, i32) other = ("x", 1);
+    print("choice " + ((args.length == 0 ? h.p : other) == U::clear(h)).toString());
+    h = new C();
+    print("paren " + (((h.p)) == U::clear(h)).toString());
+    (string, i32) t = ("alt" + 1.toString(), 1);
+    print("captured " + (t == U::call(() => { t = ("neu" + 2.toString(), 2); return ("alt1", 1); })).toString());
+    print("same ranges " + t.1.toString() + " " + h.p.1.toString());
+    c = new C();
+    c.order();
+    return 0;
+}

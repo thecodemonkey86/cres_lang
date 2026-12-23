@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.17, R-4.23
+// Aussage: R-5.9/e
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Pfad hinter (x as C) als Quelle einer Schleife leiht x).
+class P {
+public:
+    string s;
+    constructor(string s) { this.s = s; }
+}
+
+class A {
+public:
+    i64 n = 1;
+}
+
+class B : A {
+public:
+    P[] v = [new P("a")];
+}
+
+i32 main(string[] args) {
+    A a = new B();
+    P[] w = [new P("c")];
+    for (P x : (a as B)?.v ?? w) {
+        a = new A(); // FEHLER
+        print(x.s);
+    }
+    return 0;
+}

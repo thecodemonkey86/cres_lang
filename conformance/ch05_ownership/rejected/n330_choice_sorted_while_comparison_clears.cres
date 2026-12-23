@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.10, R-10.7
+// Aussage: R-5.9/e
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (sortBy leiht beide Seiten der Auswahl veränderbar; der Vergleich leert eine davon).
+class P {
+public:
+    string s;
+    i64 n = 0;
+    constructor(string s) { this.s = s; }
+}
+
+i32 main(string[] args) {
+    P[] v = [new P("a"), new P("b")];
+    P[] w = [new P("c")];
+    bool c = args.length == 0;
+    (c ? v : w).sortBy((P a, P b) => { // FEHLER
+        v.clear();
+        return a.n < b.n ? -1 : 1;
+    });
+    print(w.length.toString());
+    return 0;
+}

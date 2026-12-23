@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.9, R-8.4
+// Aussage: R-5.9/e
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Auswahl leiht a lesend, dasselbe Objekt geht zugleich veränderbar an den zweiten Parameter).
+class A {
+public:
+    i64[] w = [1, 2, 3];
+    i64 sum(i64 q) { return w.length * 10 + q; }
+}
+
+class U {
+public:
+    static i64 two(A x, mut A y) {
+        y.w.clear();
+        return x.w.length;
+    }
+}
+
+i32 main(string[] args) {
+    A a = new A();
+    A b = new A();
+    A d = new A();
+    bool c = args.length == 0;
+    print(U::two(c ? a : b, mut d).toString());
+    print(U::two(c ? a : b, mut a).toString()); // FEHLER
+    return 0;
+}

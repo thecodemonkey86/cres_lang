@@ -1,0 +1,68 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-8.19, R-5.9, R-5.24
+// Aussage: R-8.19/r
+// Erwartet: Ausgabe " 1 3 4 4\n 1 4 5 4\n 1 5 6 4\n 1 50 60 4\n 6 7 6\n 7 8 6\n 8 9 6\n 1 3"; Exit-Code 0
+// Ein Bereich als mut-Argument oder in einer mut-Schleife: Der veränderbaren Leihe weicht nur die
+// lesende Leihe des Bereichs selbst. Andere Leihen desselben Arguments bleiben und stören nicht,
+// auch wenn sie früher entstehen und denselben Pfad an einer anderen Wurzel haben (ws[0] und vs[1])
+// oder einen anderen Pfad an derselben Wurzel (h.w und h.rows[1]).
+class W {
+public:
+    i64[] xs = [1, 0];
+
+    ref i64 first() { return xs[0]; }
+}
+
+class H {
+public:
+    W w = new W();
+    i64[][] rows = [[1, 2, 3], [7, 8, 6]];
+}
+
+class U {
+public:
+    static void raise(mut Slice<i64> s) {
+        for (i64 i = 0; i < s.length; i++) {
+            s[i] = s[i] + 1;
+        }
+    }
+
+    static i64 first(Slice<i64> s) { return s[0]; }
+
+    static void show(i64[] v) {
+        string t = "";
+        for (i64 x : v) {
+            t += " " + x.toString();
+        }
+        print(t);
+    }
+}
+
+i32 main(string[] args) {
+    i64[] a = [1, 2, 3, 4];
+    i64[] b = [1, 3];
+    U::raise(mut a[b[0..1][0]..3]);
+    U::show(a);
+    U::raise(mut a[b[0..2][0]..b[0..2][1]]);
+    U::show(a);
+    U::raise(mut a[U::first(b[0..1])..3]);
+    U::show(a);
+    for (mut i64 x : mut a[b[0..1][0]..3]) {
+        x = x * 10;
+    }
+    U::show(a);
+
+    H h = new H();
+    W[] ws = [new W()];
+    i64[][] vs = [[1, 2, 3], [5, 6, 6]];
+    U::raise(mut vs[ws[0].first()][0..2]);
+    U::show(vs[1]);
+    for (mut i64 x : mut vs[ws[0].first()][0..2]) {
+        x = x + 1;
+    }
+    U::show(vs[1]);
+    U::raise(mut h.rows[h.w.first()][0..2]);
+    U::show(h.rows[1]);
+    U::show(b);
+    return 0;
+}

@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-10.17, R-5.10, V-1, V-2
+// Aussage: R-5.10/g, R-5.17/l
+// Erwartet: Ausgabe "3\nargument"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Schon während der Auswertung der Argumente ist der Funktionswert geliehen.
+class A {
+public:
+    Func<i64, i64> f = own (i64 x) => x + 1;
+}
+
+class U {
+public:
+    static i64 change(shared A a) {
+        print("argument");
+        a.f = own (i64 x) => x + 100;
+        return 1;
+    }
+}
+
+i32 main(string[] args) {
+    shared A a = new A();
+    print(a.f(2).toString());
+    print(a.f(U::change(a)).toString());
+    return 0;
+}

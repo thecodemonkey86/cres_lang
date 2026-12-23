@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.17, R-8.4
+// Aussage: R-5.9/e
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Schleife leiht beide Seiten der Auswahl; der Rumpf ersetzt eine davon).
+class P {
+public:
+    string s;
+    constructor(string s) { this.s = s; }
+}
+
+i32 main(string[] args) {
+    P[] v = [new P("a"), new P("b")];
+    P[] w = [new P("c")];
+    P[] z = [];
+    for (P x : (args.length < 9 ? v : w)) {
+        z = [new P("z")];
+        w = [new P("neu")]; // FEHLER
+        print(x.s + z.length.toString());
+    }
+    return 0;
+}

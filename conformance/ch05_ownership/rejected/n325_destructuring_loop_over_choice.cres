@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.17, R-8.27
+// Aussage: R-5.9/e
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch eine Schleife, die Tupel zerlegt, leiht beide Seiten der Auswahl).
+class P {
+public:
+    string s;
+    constructor(string s) { this.s = s; }
+}
+
+i32 main(string[] args) {
+    (P, i64)[] v = [(new P("a"), 1)];
+    (P, i64)[] w = [(new P("b"), 2)];
+    bool c = args.length == 0;
+    for ((P p, i64 n) : c ? v : w) {
+        v.clear(); // FEHLER
+        print(p.s + n.toString());
+    }
+    return 0;
+}

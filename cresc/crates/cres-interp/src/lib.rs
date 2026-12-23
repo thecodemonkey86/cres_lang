@@ -929,7 +929,23 @@ impl Interp {
         Ok(())
     }
 
-    /// Dasselbe bis zum Ende des aktuellen Blocks (lokale Slice, Schleife).
+    /// Sperrt lesend, was `e` über eine shared-Wurzel leiht, solange danach ein Index, eine Grenze
+    /// oder der zweite Operand ausgewertet wird. In einem Argument und der Quelle einer Schleife kann
+    /// eine Wurzel schon zum Schreiben gesperrt sein; dann ändert sie ohnehin niemand sonst.
+    fn hold_roots(&self, e: &ast::Expr, held: &mut Held) -> R<()> {
+        let mut roots = Vec::new();
+        self.range_roots(e, true, &mut roots);
+        for o in roots {
+            if self.binding.get() && o.lock.get() == -1 {
+                continue;
+            }
+            self.acquire(&o, false).map_err(|f| self.at(f, e))?;
+            held.push((o, false));
+        }
+        Ok(())
+    }
+
+    /// `hold_ranges` bis zum Ende des aktuellen Blocks (lokale Slice, Schleife).
     #[inline(never)]
     fn hold_scope(&mut self, e: &ast::Expr, range: bool, mutable: bool) -> R<Vec<ORef>> {
         let mut held = Vec::new();
@@ -1158,8 +1174,7 @@ impl Interp {
         let v = self.temp(v);
         let refs = self.take_refs(from);
         let mut held = Vec::new();
-        // in einem Argument und der Quelle einer Schleife ist die Wurzel schon gesperrt
-        let mut r = if self.binding.get() { Ok(()) } else { self.hold_ranges(a, true, false, &mut held) };
+        let mut r = self.hold_roots(a, &mut held);
         // der Index kann die Variable neu belegen; bis zum Ende der Anweisung lebt das Objekt weiter
         for (o, _) in &held {
             o.rc.set(o.rc.get() + 1);
@@ -2113,14 +2128,20 @@ impl Interp {
                     _ => self.eval(init)?,
                 };
                 let refs = self.take_refs(from);
-                let root = match borrow_base(target) {
-                    Some(base) => self.lock_scope(base, *mutable)?,
-                    None => None,
+                let base = borrow_base(target);
+                let choice = base.is_some_and(|b| matches!(b.kind, E::Conditional { .. } | E::Coalesce { .. }));
+                let roots = match base {
+                    // beide Seiten einer Auswahl, wie bei einer Schleife über sie
+                    Some(_) if choice => self.hold_scope(init, true, *mutable)?,
+                    Some(base) => self.lock_scope(base, *mutable)?.into_iter().collect(),
+                    None => Vec::new(),
                 };
                 if !refs.is_empty() {
-                    self.hold_refs_scope(refs, init, *mutable, root.into_iter().collect())?;
+                    self.hold_refs_scope(refs, init, *mutable, roots)?;
                 }
-                let v = self.temp(v);
+                // Eine Auswahl (nur in einer umgeschriebenen Kette) kann ein Zwischenwert sein; er
+                // gehört dann der Variablen und lebt bis zum Blockende
+                let v = if choice { v } else { self.temp(v) };
                 // M63: ref X r = t; mit einem geteilten Wert t bindet an den Platz seiner Zelle
                 // (gesperrt ist sie über die Wurzel oder den Pfad wie ein shared-Objekt)
                 let v = match self.decl_ty(name) {
@@ -2593,12 +2614,14 @@ impl Interp {
                 while let E::Paren(x) | E::As { expr: x, .. } = &target.kind {
                     target = x;
                 }
-                let root = match borrow_base(target) {
-                    Some(base) => it.lock_scope(base, false)?,
-                    None => None,
+                let roots = match borrow_base(target) {
+                    // beide Seiten einer Auswahl (R-8.24/h)
+                    Some(base) if matches!(base.kind, E::Conditional { .. } | E::Coalesce { .. }) => it.hold_scope(subject, true, false)?,
+                    Some(base) => it.lock_scope(base, false)?.into_iter().collect(),
+                    None => Vec::new(),
                 };
                 if !refs.is_empty() {
-                    it.hold_refs_scope(refs, subject, false, root.into_iter().collect())?;
+                    it.hold_refs_scope(refs, subject, false, roots)?;
                 }
             }
             for (n, b) in binds {
@@ -3523,10 +3546,13 @@ impl Interp {
                 self.cast(v, t)
             }
             E::Copy(x) => {
-                let v = self.eval(x)?;
+                // Die Quelle ist geliehen, solange ein Kopierkonstruktor läuft (R-7.11)
+                let mut held = Vec::new();
+                let v = self.operand(x, true, &mut held);
                 // M63: copy(s) an einem geteilten Wert liefert einen eigenen Wert vom Typ X
-                let v = self.temp(v).opened();
-                self.deep_copy(&v)
+                let v = v.and_then(|v| self.deep_copy(&v.opened()));
+                Self::release_all(&held);
+                v
             }
             E::Static(_) => match self.expr_info(e).call().map(|c| &c.target) {
                 Some(Target::Variant(d, i)) => Ok(Value::Enum(*d, *i, Vec::new())),
@@ -3740,31 +3766,69 @@ impl Interp {
         match op {
             B::And => Ok(Value::Bool(self.eval(l)?.as_bool() && self.eval(r)?.as_bool())),
             B::Or => Ok(Value::Bool(self.eval(l)?.as_bool() || self.eval(r)?.as_bool())),
+            _ if compares(op) => {
+                let calls = self.compares_objects(l) && self.compares_objects(r);
+                let mut held = Vec::new();
+                let v = self.operands(l, r, calls, &mut held).and_then(|(a, b)| self.compare_values(op, &a, &b));
+                Self::release_all(&held);
+                v
+            }
             _ => {
                 let a = self.eval(l)?;
                 let a = self.temp(a);
                 let b = self.eval(r)?;
                 let b = self.temp(b);
-                match op {
-                    B::Eq => Ok(Value::Bool(self.equal(&a, &b)?)),
-                    B::Ne => Ok(Value::Bool(!self.equal(&a, &b)?)),
-                    B::Lt | B::Gt | B::Le | B::Ge => {
-                        // Vergleiche mit NaN sind falsch (R-4.17), auch <= und >=
-                        if is_nan_value(&a) || is_nan_value(&b) {
-                            return Ok(Value::Bool(false));
-                        }
-                        let c = self.compare(&a, &b)?;
-                        Ok(Value::Bool(match op {
-                            B::Lt => c == std::cmp::Ordering::Less,
-                            B::Gt => c == std::cmp::Ordering::Greater,
-                            B::Le => c != std::cmp::Ordering::Greater,
-                            _ => c != std::cmp::Ordering::Less,
-                        }))
-                    }
-                    _ => self.arith(op, &a, &b),
-                }
+                self.arith(op, &a, &b)
             }
         }
+    }
+
+    fn compare_values(&mut self, op: B, a: &Value, b: &Value) -> R<Value> {
+        if matches!(op, B::Eq | B::Ne) {
+            return Ok(Value::Bool(self.equal(a, b)? == (op == B::Eq)));
+        }
+        // Vergleiche mit NaN sind falsch (R-4.17), auch <= und >=
+        if is_nan_value(a) || is_nan_value(b) {
+            return Ok(Value::Bool(false));
+        }
+        let c = self.compare(a, b)?;
+        Ok(Value::Bool(match op {
+            B::Lt => c == std::cmp::Ordering::Less,
+            B::Gt => c == std::cmp::Ordering::Greater,
+            B::Le => c != std::cmp::Ordering::Greater,
+            _ => c != std::cmp::Ordering::Less,
+        }))
+    }
+
+    /// Wertet die Operanden eines Vergleichs oder die Argumente von `same` aus: Was der erste über
+    /// einen shared-Verweis leiht, ist wie der Empfänger eines Aufrufs lesend gesperrt, solange der
+    /// zweite ausgewertet wird (R-5.10, R-4.24, R-13.7), und beide, solange der Vergleich selbst Code
+    /// des Programms ausführt (`calls`). Ein kopierbarer Wert steht schon fest (R-5.26).
+    fn operands(&mut self, l: &'static ast::Expr, r: &'static ast::Expr, calls: bool, held: &mut Held) -> R<(Value, Value)> {
+        let runs = calls || self.asked(Ask::Runs, r);
+        let a = self.operand(l, runs, held)?;
+        let b = self.operand(r, calls, held)?;
+        Ok((a, b))
+    }
+
+    fn operand(&mut self, e: &'static ast::Expr, hold: bool, held: &mut Held) -> R<Value> {
+        let hold = hold && self.has_hold(e) && self.expr_info(e).ty().is_none_or(|t| self.p.uncopyable(t.core()) != 0);
+        let from = if hold { self.begin_refs(e) } else { 0 };
+        let v = self.eval(e)?;
+        let v = self.temp(v);
+        if hold {
+            self.hold_path(e, from, held)?;
+        }
+        Ok(v)
+    }
+
+    /// Sperrt lesend, was der ausgewertete Ausdruck `e` über shared-Verweise leiht (sie sind ab
+    /// `from` vorgemerkt).
+    fn hold_path(&mut self, e: &'static ast::Expr, from: usize, held: &mut Held) -> R<()> {
+        let refs = self.take_refs(from);
+        let roots = held.len();
+        self.hold_roots(e, held)?;
+        self.hold_refs(&refs, e, false, held, roots, None)
     }
 
     /// Arithmetik, Bitoperationen und Verschiebung (R-4.4 bis R-4.16, R-12.5).
@@ -4238,8 +4302,8 @@ impl Interp {
     // ------------------------------------------------------------ Aufrufe
 
     /// Argumente nach den Parametern: `own` und shared-Ziele übernehmen, sonst leihen.
-    /// Sperren für Bereiche in den Argumenten stehen danach in `pending_held`. `whole`: Auch ein
-    /// Argument ohne Bereich sperrt (nicht bei eingebauten Methoden, die nichts zurückrufen).
+    /// Die Sperren der Argumente stehen danach in `pending_held`. `whole`: Auch ein Argument ohne
+    /// Bereich sperrt (nicht bei eingebauten Methoden, die nichts zurückrufen, siehe `calls_back`).
     fn args(&mut self, args: &'static [ast::Arg], params: &[PInfo], out: &mut [Value], whole: bool) -> R<()> {
         let mut held = Vec::new();
         let r = self.args_held(args, params, out, &mut held, whole);
@@ -4255,7 +4319,7 @@ impl Interp {
     /// ist auch für einen Parameter `own Slice<T>` eine Leihe.
     fn lends(&self, e: &ast::Expr, takes: bool) -> bool {
         let info = self.expr_info(e);
-        info.ty().is_some_and(Ty::is_slice) || !(takes || info.consumes() || matches!(info.ty(), Some(Ty::Prim(_))))
+        info.ty().is_some_and(Ty::is_slice) || !(takes || info.consumes() || info.ty().is_some_and(|t| matches!(t.core(), Ty::Prim(_))))
     }
 
     fn args_held(&mut self, args: &'static [ast::Arg], params: &[PInfo], out: &mut [Value], held: &mut Held, whole: bool) -> R<()> {
@@ -4438,15 +4502,11 @@ impl Interp {
         let key = self.key(e);
         let Some(info) = self.p.rt.expression(key).call() else {
             // direkt aufgerufenes Lambda
-            let f = self.eval(callee)?;
-            return self.call_value(f, args);
+            return self.call_value(callee, args);
         };
         match &info.target {
             Target::Builtin(name) => self.builtin(name, args),
-            Target::FuncValue => {
-                let f = self.eval(callee)?;
-                self.call_value(f, args)
-            }
+            Target::FuncValue => self.call_value(callee, args),
             Target::Variant(d, i) => {
                 let mut vs = Vec::new();
                 for a in args {
@@ -4474,7 +4534,8 @@ impl Interp {
             }
             Target::BuiltinMethod(name) => {
                 let E::Member { object, safe, .. } = &callee.kind else { return Err(self.internal("eingebaute Methode")) };
-                if self.has_hold(object) && !self.expr_info(object).ty().is_some_and(|t| prim_of(t).is_some()) {
+                let text = self.expr_info(object).ty().is_some_and(|t| prim_of(t).is_some());
+                if !text && self.has_hold(object) {
                     return self.held_builtin(object, *safe, name, args, &info.params);
                 }
                 let recv = self.eval(object)?;
@@ -4484,7 +4545,7 @@ impl Interp {
                 let recv = self.temp(recv);
                 let mut buffer = ArgumentBuffer::new(args.len());
                 let vals = buffer.as_mut_slice();
-                self.args(args, &info.params, vals, false)?;
+                self.args(args, &info.params, vals, !text && self.calls_back(name, object))?;
                 let held = std::mem::take(&mut self.pending_held);
                 let r = self.builtin_method(&recv, name, vals);
                 Self::release_all(&held);
@@ -4578,7 +4639,7 @@ impl Interp {
                 r = self.hold_refs(&refs, object, false, &mut held, 0, None);
             }
         }
-        let r = r.and_then(|_| self.args(args, params, vals, false)).and_then(|_| {
+        let r = r.and_then(|_| self.args(args, params, vals, calls)).and_then(|_| {
             if changes {
                 // V-1: Auch eine eingebaute Methode, die den Vektor ändert, verlangt ein freies
                 // Objekt; sort und sortBy rufen Vergleiche auf und sperren es dabei
@@ -4786,13 +4847,19 @@ impl Interp {
         Ok(Value::Func(Rc::new(Closure { own, params: ps, ret, body, file, class, env, this: if own { None } else { this }, mtargs })))
     }
 
-    fn call_value(&mut self, f: Value, args: &'static [ast::Arg]) -> R<Value> {
+    /// Aufruf eines Funktionswerts (R-10.17). Liegt er in einem geteilten Objekt, ist es wie bei einem
+    /// Empfänger bis zum Ende des Aufrufs lesend gesperrt (R-5.10): Weder ein Argument noch die
+    /// Funktion selbst kann ihn dann ersetzen.
+    fn call_value(&mut self, callee: &'static ast::Expr, args: &'static [ast::Arg]) -> R<Value> {
+        let holds = self.has_hold(callee);
+        let from = if holds { self.begin_refs(callee) } else { 0 };
         // M63: Ein geteilter Funktionswert wird durch seine Zelle aufgerufen
-        let Value::Func(c) = f.opened() else { return Err(self.internal("Aufruf eines Werts, der keine Funktion ist")) };
+        let Value::Func(c) = self.eval(callee)?.opened() else { return Err(self.internal("Aufruf eines Werts, der keine Funktion ist")) };
         let mut buffer = ArgumentBuffer::new(args.len());
         let vals = buffer.as_mut_slice();
         let mut held = Vec::new();
-        let r = self.call_value_held(&c, args, vals, &mut held);
+        let r = if holds { self.hold_path(callee, from, &mut held) } else { Ok(()) };
+        let r = r.and_then(|_| self.call_value_held(&c, args, vals, &mut held));
         Self::release_all(&held);
         r
     }
@@ -4916,10 +4983,10 @@ impl Interp {
             "same" => {
                 // M63: Ein Ergebnis eines Aufrufs (same(f(t), u)) ist ein gezählter Zwischenwert und
                 // endet mit der Anweisung; same öffnet eine Zelle nie (Identität, R-4.50)
-                let a = self.eval(&args[0].expr)?;
-                let a = self.temp(a);
-                let b = self.eval(&args[1].expr)?;
-                let b = self.temp(b);
+                let mut held = Vec::new();
+                let r = self.operands(&args[0].expr, &args[1].expr, false, &mut held);
+                Self::release_all(&held);
+                let (a, b) = r?;
                 Ok(Value::Bool(matches!((a.obj(), b.obj()), (Some(x), Some(y)) if Rc::ptr_eq(x, y))))
             }
             _ => Err(self.internal(format!("eingebaute Funktion {name}"))),

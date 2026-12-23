@@ -1,0 +1,22 @@
+id: both-same-operand-lock
+runtime: both
+fix: 2026-12-23
+found: deep review of 23bc288 (23.12.2026)
+tests: ch05_ownership/runtime/l130_same_second_argument_replaces_first, ch05_ownership/runtime/l141_same_in_index_of_shared_argument
+shows: output
+tool: locks
+cause: The first argument of same behind a shared path was not locked while the second one was evaluated.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+            bool lent = beginOperand(x, runs);
+====
+            bool lent = false && beginOperand(x, runs);
+>>>>
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+            bool lent = beginOperand(x, runs);
+====
+            bool lent = false && beginOperand(x, runs);
+>>>>

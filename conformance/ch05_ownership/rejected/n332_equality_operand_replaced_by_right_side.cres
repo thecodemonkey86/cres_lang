@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.10, R-4.24
+// Aussage: R-5.10/e
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (a == b ist a.equals(b): Der linke Operand ist geliehen, bis der Vergleich fertig ist; die rechte Seite ersetzt ihn).
+class I {
+public:
+    import Equatable<I>;
+    import Comparable<I>;
+    string s;
+    constructor(string s) { this.s = s; }
+    bool equals(I o) { return s == o.s; }
+    i32 compareTo(I o) { return s < o.s ? -1 : (s == o.s ? 0 : 1); }
+}
+
+class C {
+public:
+    I it = new I("alt");
+    I other = new I("x");
+    I change() mut {
+        it = new I("neu");
+        return new I("alt");
+    }
+    bool go() mut { return it == change(); } // FEHLER
+}
+
+i32 main(string[] args) {
+    C c = new C();
+    print(c.go().toString());
+    return 0;
+}

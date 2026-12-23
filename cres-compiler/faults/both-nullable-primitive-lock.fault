@@ -1,0 +1,22 @@
+id: both-nullable-primitive-lock
+runtime: both
+fix: 2026-12-23
+found: deep review of 23bc288 (23.12.2026)
+tests: ch05_ownership/runtime/l147_nullable_primitive_argument_is_copied
+shows: output
+tool: locks
+cause: An argument of type i64? or string? behind a shared path locked its object although it is a copy: replacing the object during the call was a BorrowError, or the lock was released in a freed object.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+        return !takes && !consumes(a) && (t < 0 || c.types.kind(c.types.core(t)) != TK::Prim);
+====
+        return !takes && !consumes(a) && (t < 0 || c.types.kind(t) != TK::Prim);
+>>>>
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+        return !takes && !consumes(a.id) && (t < 0 || c.live.kind(c.live.core(t)) != TK::Prim);
+====
+        return !takes && !consumes(a.id) && (t < 0 || c.live.kind(t) != TK::Prim);
+>>>>

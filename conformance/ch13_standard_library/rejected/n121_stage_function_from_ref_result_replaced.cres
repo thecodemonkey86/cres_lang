@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-10.7, R-5.24, R-13.110
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Funktion der ersten Stufe ist ein Ergebnis ref T; der Empfänger bleibt geliehen, solange die Kette läuft).
+class H {
+public:
+    Func<i64, i64> f;
+    constructor(own Func<i64, i64> f) { this.f = f; }
+    ref Func<i64, i64> view() {
+        print("view");
+        return f;
+    }
+    static Func<i64, i64> make(i64 k) {
+        print("make " + k.toString());
+        return own (i64 x) => x * k;
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3];
+    H h = new H(own (i64 x) => x + 5);
+    print(v.seq().map(h.view()).map((i64 x) => { h = new H(own (i64 y) => y); return x; }).sum().toString()); // FEHLER
+    return 0;
+}

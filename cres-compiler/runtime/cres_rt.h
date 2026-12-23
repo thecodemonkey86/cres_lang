@@ -710,6 +710,8 @@ RV_INLINE int rt_check_lock(RObj* o, int mutable, int line) {
     return ST_OK;
 }
 int rt_acquire(RObj* o, int mutable, int line);
+/* NULL, wenn o schon zum Schreiben gesperrt ist: Dann ändert es ohnehin niemand sonst */
+RV_INLINE RObj* rt_unwritten(RObj* o) { return o && o->lock == -1 ? NULL : o; }
 void rt_unlock(RObj* o, int mutable);
 /* V-2: Objekt eines shared-Verweises auf einem Pfad (der Wert ist eine Sicht) */
 RV_INLINE RObj* rt_ref_obj(rv v) { return v.tag == RT_OBJ ? (RObj*)v.v.p : NULL; }

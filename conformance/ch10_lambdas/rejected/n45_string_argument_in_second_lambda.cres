@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.7
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das erste Lambda schreibt ein Feld von this, das zweite übergibt es als string-Argument).
+class U {
+public:
+    static i32 show(string a, Func<i32> f) {
+        i32 r = f();
+        print(a);
+        return r;
+    }
+    static i32 both(Func<i32> f, Func<Func<i32>, i32> g) { return g(f); }
+}
+
+class M {
+public:
+    string s = "lang" + "1";
+    i32 go() mut {
+        return U::both(() => { s = "x" + "2"; return 1; }, (Func<i32> h) => U::show(s, h)); // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    M m = new M();
+    print(m.go().toString());
+    return 0;
+}

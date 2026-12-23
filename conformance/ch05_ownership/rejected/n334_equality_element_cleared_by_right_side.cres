@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.10, R-4.24
+// Aussage: R-5.10/e
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Element als linker Operand leiht den Vektor; die rechte Seite leert ihn).
+class I {
+public:
+    import Equatable<I>;
+    import Comparable<I>;
+    string s;
+    constructor(string s) { this.s = s; }
+    bool equals(I o) { return s == o.s; }
+    i32 compareTo(I o) { return s < o.s ? -1 : (s == o.s ? 0 : 1); }
+}
+
+class U {
+public:
+    static I change(mut I[] v) {
+        v.clear();
+        return new I("a");
+    }
+}
+
+i32 main(string[] args) {
+    I[] v = [new I("a")];
+    I[] w = [new I("a")];
+    print((v[0] == U::change(mut w)).toString());
+    print((v[0] == U::change(mut v)).toString()); // FEHLER
+    return 0;
+}

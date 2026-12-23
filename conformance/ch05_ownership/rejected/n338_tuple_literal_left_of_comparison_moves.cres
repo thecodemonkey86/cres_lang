@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.3, R-8.2
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch vor einem Vergleich wird das linke Tupel-Literal zuerst ausgewertet; es verschiebt f, rechts wird f gelesen).
+class Foo {
+public:
+    i32 v = 3;
+}
+
+class U {
+public:
+    static i32 eat(own Foo f) { return f.v - 2; }
+    static (i32, i32) pair(i32 v) { return (1, v); }
+}
+
+i32 main(string[] args) {
+    Foo g = new Foo();
+    print(((U::eat(new Foo()), 3) == U::pair(g.v)).toString());
+    Foo f = new Foo();
+    print(((U::eat(f), 3) == U::pair(f.v)).toString()); // FEHLER
+    return 0;
+}

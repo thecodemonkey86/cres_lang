@@ -40,7 +40,7 @@ Mixin imports are outside the visibility rules; the methods of a mixin are alway
 
 **R-7.10 (Copy declaration).** `copy(C other) { … }` specifies how a copy of `C` is made. `other` is a reading borrow. The body initializes `this` like a constructor (R-7.7). If the base class has a `copy`, the `copy` is executed first for the base part; if it has none, `copy` is an error in the subclass.
 
-**R-7.11 (Copy is virtual).** `copy(a)` selects the copy declaration according to the actual class of the object; the result has the static type of `a` as a `own` value and is a complete object of the actual class; therefore, if a class has a `copy`, each subclass must have its own `copy`. If the static class of `a` has no `copy`, `copy(a)` is an error.
+**R-7.11 (Copy is virtual).** `copy(a)` selects the copy declaration according to the actual class of the object; the result has the static type of `a` as a `own` value and is a complete object of the actual class; therefore, if a class has a `copy`, each subclass must have its own `copy`. If the static class of `a` has no `copy`, `copy(a)` is an error. `a` is borrowed like an argument while the copy declarations run; if `a` lies in a `shared` object, the object is locked for reading for as long (Chapter 5).
 
 ## 4. Inheritance and overriding
 

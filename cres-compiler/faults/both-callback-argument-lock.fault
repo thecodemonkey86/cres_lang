@@ -1,0 +1,29 @@
+id: both-callback-argument-lock
+runtime: both
+fix: 2026-12-23
+found: deep review of 23bc288 (23.12.2026)
+tests: ch05_ownership/runtime/l123_vector_search_clears_argument_source, ch05_ownership/runtime/l124_vector_search_replaces_shared_field, ch05_ownership/runtime/l136_comparison_function_replaced_while_sorting, ch05_ownership/runtime/l137_predicate_replaced_in_partition_point
+shows: output
+tool: locks
+cause: The argument of a built-in vector method that calls back (contains, indexOf, lastIndexOf with equals; the function of sortBy and partitionPoint) was not locked while the method ran.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+                lab = beginHold(argsNode, t.params, calls);
+====
+                lab = beginHold(argsNode, t.params, false);
+>>>>
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+            string arr = args(argsNode, t.params, none, calls);
+====
+            string arr = args(argsNode, t.params, none, false);
+>>>>
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+        args(list, params, s, calls);
+====
+        args(list, params, s, false);
+>>>>

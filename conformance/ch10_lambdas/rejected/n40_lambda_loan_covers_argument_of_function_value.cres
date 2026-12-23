@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.7, R-10.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (dasselbe beim Aufruf eines Funktionswerts).
+class B {
+public:
+    i32 v;
+    constructor(i32 x) { v = x; }
+    void set(i32 x) mut { v = x; }
+}
+
+i32 main(string[] args) {
+    B x = new B(1);
+    Func<Func<i32>, B, i32> g = own (Func<i32> f, B b) => {
+        i32 a = f();
+        return a * 100 + b.v;
+    };
+    print(g(() => { return x.v; }, x).toString());
+    print(g(() => { x = new B(9); return 1; }, x).toString()); // FEHLER
+    return 0;
+}

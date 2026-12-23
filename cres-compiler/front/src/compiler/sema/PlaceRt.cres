@@ -180,6 +180,11 @@ public:
         return k != "name" && k != "this" && k != "member" && k != "index" && k != "paren" && k != "as" && k != "static";
     }
 
+    // b ? x : y oder x ?? y, auch in Klammern?
+    static bool isChoice(Node e) {
+        return e.kind == "paren" ? PlaceRt::isChoice(e.kids[0]) : e.kind == "cond" || e.kind == "coalesce";
+    }
+
     // Liest e irgendwo einen Bereich?
     static bool hasRange(Node e) {
         string k = e.kind;

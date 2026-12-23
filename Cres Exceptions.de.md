@@ -94,7 +94,7 @@ Eigene Exceptions erben direkt oder indirekt von `Exception` und können weitere
 
 ## 7. Zusammenspiel mit anderen Kapiteln
 
-**R-9.17 (Moves und Zuweisungen im try).** Für die Prüfung von `catch`- und `finally`-Blöcken und der Anweisungen danach gilt eine Variable als verschoben, wenn sie an irgendeiner Stelle des `try`-Blocks verschoben werden kann, und als zugewiesen nur, wenn sie es schon vor dem `try` war. Zur Laufzeit entscheiden Drop-Flags (Kapitel 5, V-5). Für Verengung gilt R-6.12.
+**R-9.17 (Moves und Zuweisungen im try).** Für die Prüfung von `catch`- und `finally`-Blöcken und der Anweisungen danach gilt eine Variable als verschoben, wenn sie an irgendeiner Stelle des `try`-Blocks verschoben werden kann, und als zugewiesen nur, wenn sie es schon vor dem `try` war. Zur Laufzeit entscheiden Drop-Flags (Kapitel 5, V-5). Für Verengung gilt R-6.12. Gibt ein `return` im `try`-Block oder in einem `catch`-Block einen Borrow zurück (Kapitel 5, R-5.23), bleibt sein Ort im `finally`-Block lesend geliehen, weil der Borrow über ihn hinaus gilt: `try { return it; } finally { it = new I(); }` ist ein Fehler (präzisiert am 23.12.2026).
 
 **R-9.18 (Kein try-with-resources).** Es gibt kein `using` und kein try-with-resources. Ressourcen wie Dateien gibt ihr Destruktor frei; er läuft auch beim Unwinding.
 
@@ -141,5 +141,5 @@ Die Testprogramme liegen in `conformance/ch09_exceptions/`; geprüft werden sie 
 | R-9.6 – R-9.8 catch | `a01_throw_and_catch.cres`, `a02_rethrow.cres` | `n03_catch_non_exception_type.cres`, `n04_used_after_rethrow.cres` |
 | R-9.7 unerreichbarer catch | `a04_warning.cres` | – |
 | R-9.9, R-9.10 finally | `a01_throw_and_catch.cres` | `n05_return_in_finally.cres`, `n06_throw_in_finally.cres`, `n07_break_from_finally.cres` |
-| R-9.17 Moves im try | `a02_rethrow.cres` | `n08_move_in_try.cres` |
+| R-9.17 Moves im try | `a02_rethrow.cres` | `n08_move_in_try.cres`, `n13_finally_replaces_returned_borrow.cres` |
 | R-9.19 fail, assert | `a03_fail.cres` | `n09_assert_does_not_exit.cres` |

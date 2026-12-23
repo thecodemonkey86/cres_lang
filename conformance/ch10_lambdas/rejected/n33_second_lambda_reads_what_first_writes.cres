@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.7
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (zwei Lambdas desselben Aufrufs: das erste schreibt x, das zweite liest es).
+class B {
+public:
+    i32 v;
+    constructor(i32 x) { v = x; }
+    void set(i32 x) mut { v = x; }
+}
+
+class U {
+public:
+    static i32 apply(B a, Func<i32> f) {
+        i32 r = f();
+        return r * 100 + a.v;
+    }
+    static i32 both(Func<i32> f, Func<Func<i32>, i32> g) { return g(f); }
+}
+
+i32 main(string[] args) {
+    B x = new B(1);
+    B y = new B(2);
+    print(U::both(() => { return x.v; }, (Func<i32> h) => U::apply(x, h)).toString());
+    print(U::both(() => { x = new B(9); return 1; }, (Func<i32> h) => U::apply(y, h)).toString());
+    print(U::both(() => { x = new B(9); return 1; }, (Func<i32> h) => U::apply(x, h)).toString()); // FEHLER
+    return 0;
+}

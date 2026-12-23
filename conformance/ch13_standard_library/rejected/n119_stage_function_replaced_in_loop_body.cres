@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.17, R-13.110
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine Funktionsvariable als Argument einer Stufe wird einmal vor der Schleife gelesen und ist geliehen, bis die Kette endet).
+i32 main(string[] args) {
+    Func<i64, i64> f = own (i64 x) => x * 10;
+    i64[] v = [1, 2, 3];
+    for (i64 x : v.seq().map(f)) {
+        print(x.toString());
+        f = own (i64 y) => y * 1000; // FEHLER
+    }
+    return 0;
+}

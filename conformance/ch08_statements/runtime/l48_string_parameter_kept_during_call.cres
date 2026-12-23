@@ -6,7 +6,8 @@
 // shared-Verweis auf dasselbe Objekt (Element, Feld, Map-Wert, Tupelelement, ?:, ??, ?., auch
 // für new, base, eine Methode eines anderen Objekts, ein direkt aufgerufenes Lambda, einen
 // Funktionswert und eine generische Methode) oder über ein Lambda, das die Variable erfasst hat
-// (als früheres Argument oder in einem Lambda, das sie selbst erfasst).
+// (als späteres Argument, auch in einem Lambda, das sie selbst erfasst). Nach einem Lambda, das sie
+// schreibt, ist die Variable dagegen bis zum Ende des Aufrufs geliehen (n366).
 using cres.collections.Map;
 
 class K {
@@ -25,8 +26,7 @@ public:
     static void wipe(shared K j) { j.ss = ["n" + "eu"]; j.s = "x" + "y"; j.o = "x" + "y"; j.t = ("x" + "y", 2); j.m.put(1, "x" + "y"); }
     static string f(string x, shared K j) { wipe(j); return x + "!"; }
     static string late(string x, Func<void> l) { l(); return x + "!"; }
-    static string early(Func<void> l, string x) { l(); return x + "!"; }
-    static void both(Func<Func<void>, void> a, Func<void> b) { a(b); }
+    static void run(Func<void> l) { l(); }
     static T same<T : Copyable>(T x, shared K j) { wipe(j); T y = x; return y; }
 }
 
@@ -104,9 +104,9 @@ i32 main(string[] args) {
     print(h.viaHandler(k.s));
     print(h.viaField(h.next));
     string s = "a" + "b";
-    print(U::early(() => { s = "x" + "y"; }, s));
+    print(U::late(s, () => { s = "x" + "y"; }));
     s = "a" + "b";
-    U::both((Func<void> l) => { print(U::late(s, l)); }, () => { s = "x" + "y"; });
+    U::run(() => { print(U::late(s, () => { s = "x" + "y"; })); });
     B b = new B();
     print(B::call((string x, string y) => x + y, mut b));
     k = new K();

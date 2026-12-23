@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.17, R-6.16
+// Aussage: R-5.9/e
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (a?.v ?? w leiht a, solange die Schleife läuft).
+class P {
+public:
+    string s;
+    constructor(string s) { this.s = s; }
+}
+
+class A {
+public:
+    P[] v = [new P("a")];
+}
+
+i32 main(string[] args) {
+    A? a = args.length < 9 ? new A() : null;
+    P[] w = [new P("c")];
+    for (P x : a?.v ?? w) {
+        a = null; // FEHLER
+        print(x.s);
+    }
+    return 0;
+}

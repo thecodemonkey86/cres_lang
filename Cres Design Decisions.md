@@ -644,6 +644,9 @@ Decided on 23.12.2026 while fixing the findings of the in-depth check of state 2
 - [E] R-13.31: `copyFile` onto the same file is an `IOException`. Rejected: leaving the file unchanged and returning its size, because a program would then not notice that it has no copy.
 - [E] T-1.10: `crescc fmt` formats only files with the extension `.cres`. The formatter does not need a syntactically correct file and therefore does not recognise a foreign one; `crescc fmt *` made `cres.yaml` unusable.
 - [E] T-8.4, T-8.5: The build cache counts and deletes only files whose names it gives itself. Before, `crescc cache clean` deleted the whole directory from `CRES_BUILD_CACHE`, and above the size limit even a build could delete other files in it.
+- [E] R-10.7: What an ordinary lambda captures is borrowed until the end of the call, also for the arguments after it and for every type. Before, the loan held only towards the arguments before it; `f(() => { x = new B(9); … }, x)` then read a freed object. Rejected: exempting copyable types, because the order of the arguments would then decide which value a call sees, and two lambdas over the same `string` variable accessed freed text natively.
+- [E] R-10.17, R-5.10: A function value is borrowed like a receiver during its call; in a `shared` object the object is locked for as long. If a running lambda replaces itself, this is a `BorrowError`. Rejected: keeping the running value alive with a reference of its own until it ends, because a method call does not do so either, and the lambda would then go on with values that no longer belong to the program.
+- [E] R-4.24, R-13.7, R-7.11: Comparisons of objects and `copy` are calls; their operands are borrowed and locked like the receiver and the argument of the method they call. This follows from “`a == b` means `a.equals(b)`”; before, only the written-out form locked.
 
 ## 25. Determinations from Chapters 1, 11, 12 and 14
 

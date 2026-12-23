@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-10.17, R-5.10, V-1, V-2
+// Aussage: R-5.10/g, R-5.17/l
+// Erwartet: Ausgabe "1\nrunning"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Ein aufgerufener Funktionswert ist geliehen wie ein Empfänger, bis der Aufruf endet. Hier ersetzt das
+// laufende Lambda sich selbst über einen weak-Verweis auf das Objekt, das es hält.
+class A {
+public:
+    Func<i32> h = own () => 1;
+}
+
+i32 main(string[] args) {
+    string s = "a" + args.length.toString();
+    shared A a = new A();
+    weak A w = a;
+    print(a.h().toString());
+    a.h = own () => {
+        shared A? x = w.lock();
+        print("running");
+        if (x != null) {
+            x.h = own () => 1;
+        }
+        return cast<i32>(s.length);
+    };
+    print(a.h().toString());
+    return 0;
+}

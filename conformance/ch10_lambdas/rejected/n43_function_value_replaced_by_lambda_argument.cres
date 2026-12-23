@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-5.10, R-10.7
+// Aussage: R-5.10/g
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Lambda-Argument darf den Funktionswert nicht ersetzen, der es gerade aufruft).
+i32 main(string[] args) {
+    Func<Func<i32>, i32> f = own (Func<i32> h) => h() + 1;
+    i32 n = 0;
+    print(f(() => { n = 5; return n; }).toString());
+    print(f(() => { f = own (Func<i32> h) => 7; return 1; }).toString()); // FEHLER
+    return 0;
+}

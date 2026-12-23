@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.7, R-6.13
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das erste Lambda setzt x auf null, während das zweite es verengt hat).
+class B {
+public:
+    i32 v;
+    constructor(i32 x) { v = x; }
+    void set(i32 x) mut { v = x; }
+}
+
+class U {
+public:
+    static i32 both(Func<i32> f, Func<Func<i32>, i32> g) { return g(f); }
+}
+
+i32 main(string[] args) {
+    B? x = new B(1);
+    i32 r = U::both(() => { x = null; return 1; }, (Func<i32> h) => { // FEHLER
+        if (x != null) {
+            return h();
+        }
+        return 0;
+    });
+    print(r.toString());
+    return 0;
+}

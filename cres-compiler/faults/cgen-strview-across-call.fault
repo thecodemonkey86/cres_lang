@@ -9,9 +9,7 @@ note: Only the left operand of a binary operator; the other sites of holdStr sta
 
 --- cres-compiler/src/compiler/gen/CGen.cres
 <<<<
-        holdStr(a, e.kids[0], later);
-        string b = eval(e.kids[1]);
+        holdView(a, l, lv, later);
 ====
-        tempOf(a, e.kids[0]);
-        string b = eval(e.kids[1]);
+        tempOf(a, l);
 >>>>

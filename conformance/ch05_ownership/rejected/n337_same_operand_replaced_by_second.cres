@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.9, R-4.24
+// Aussage: R-5.9/g
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (same nimmt zwei Borrows; das zweite Argument ersetzt das erste).
+class I {
+public:
+    import Equatable<I>;
+    import Comparable<I>;
+    string s;
+    constructor(string s) { this.s = s; }
+    bool equals(I o) { return s == o.s; }
+    i32 compareTo(I o) { return s < o.s ? -1 : (s == o.s ? 0 : 1); }
+}
+
+class C {
+public:
+    I it = new I("alt");
+    I spare = new I("x");
+    ref I change() mut {
+        it = new I("neu");
+        return spare;
+    }
+    bool go() mut { return same(it, change()); } // FEHLER
+}
+
+i32 main(string[] args) {
+    C c = new C();
+    print(c.go().toString());
+    return 0;
+}

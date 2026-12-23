@@ -10,6 +10,7 @@ Every file cres-compiler/faults/ID.fault describes a fault of CGen (native code)
     found: audit report                     who found it then
     tests: ch08_statements/runtime/l28_…    conformance tests of the fix (left out of every run)
     shows: output | asan | lsan | tsan | msvc-release | build | none
+    tool: locks                             optional: the tool that finds it; --run asks it first
     cause: one sentence
     note: optional
 
@@ -32,16 +33,19 @@ longer be put back, the entry stays as a record and does not count).
                                            [--first S] [--all] [--report FILE] [--max-time SECONDS]
                                            [--budget SECONDS] [--fault-limit SECONDS] [--parallel N]
                                            [--resume] [--no-cresc]
-        put each fault back and ask the tools, cheapest first, without the tests of its fix;
-        the first tool that finds it ends the run for this fault (--all: every tool)
+        put each fault back and ask the tools without the tests of its fix, first the one its entry
+        names (tool:), then the others, cheapest first; the first tool that finds it ends the run
+        for this fault (--all: every tool)
 
-Tools (--tools, default combos,access,alias,cmp,fuzz; in the order of their cost per finding: the
+Tools (--tools, default combos,access,alias,cmp,fuzz,locks; in the order of their cost per finding: the
 alias profile found most faults of CGen in less time than compare_c.py under the sanitizer):
   combos   combos.py with the runtimes the fault changes (cresi with its access checking)
   access   cresi faults: compare_c.py --interp with the access checking of cresi (CRES_CHECK_ACCESS=1)
   alias    fuzz_lang.py --profile alias, N/4 seeds, natively every seed under the sanitizer
   cmp      compare_c.py over all runtime tests and 50 FCres programs; native under the sanitizer
   fuzz     fuzz_lang.py, N seeds (default 400), natively every fifth under the sanitizer
+  locks    combos.py --locks, the table of runtime locks of operands, arguments and loop sources;
+           the faults it finds name it
   threads  M60: fuzz_lang.py --profile threads, N/2 seeds, natively every second under the
            sanitizer (ThreadSanitizer for a fault that shows: tsan)
   ffi      M60: fuzz_lang.py --profile ffi, N/4 seeds, natively every seed under the sanitizer
@@ -83,7 +87,7 @@ EXE = ".exe" if WIN else ""
 FAULTS = os.path.join(HERE, "faults")
 WORK = os.path.join(HERE, "build", "faults")
 COPY = os.path.join(WORK, "src", "cres-compiler")
-TOOLS = ["combos", "access", "alias", "cmp", "fuzz"]
+TOOLS = ["combos", "access", "alias", "cmp", "fuzz", "locks"]
 # known differences of today's state (as in the CI); since M60 none
 SKIP_ALWAYS = []
 
@@ -231,7 +235,7 @@ def judge(code, out):
 def prerequisites(tools, no_cresc=False):
     """what the tools need and is missing (Review M58-001: a missing program is no finding)"""
     need = [os.path.join(HERE, "build", "crescc" + EXE), os.path.join(HERE, "build", "cresi" + EXE)]
-    if set(tools) & ({"combos", "access"} if no_cresc else {"combos", "access", "fuzz", "alias", "threads", "ffi"}):
+    if set(tools) & ({"combos", "locks", "access"} if no_cresc else {"combos", "locks", "access", "fuzz", "alias", "threads", "ffi"}):
         need.append(os.path.join(ROOT, "cresc", "target", "debug", "cresc" + EXE))
     return [p for p in need if not os.path.isfile(p)]
 
@@ -303,13 +307,14 @@ def tool_cmd(f, d, tool, args):
             return None
         env["CRES_CHECK_ACCESS"] = "1"
         return py + [os.path.join(HERE, "compare_c.py"), "--interp", "--exe", exe, "-j", jobs, "--fr", "50"] + skips, env
-    if tool == "combos":
+    if tool in ("combos", "locks"):
         impls = ",".join((["native", "release"] if native else []) + (["cresi"] if interp else []))
         if interp:
             # cresi mit Zugriffsprüfung wie in der CI und in mutate_codegen.py: Ein zu früh
             # freigegebenes Objekt zeigt sonst meist noch den richtigen Wert (vml-tuple-literal-shared)
             env["CRES_CHECK_ACCESS"] = "1"
-        return py + [os.path.join(HERE, "combos.py"), "--crescc", exe, "--impls", impls, "--jobs", jobs], env
+        table = ["--locks"] if tool == "locks" else []
+        return py + [os.path.join(HERE, "combos.py"), "--crescc", exe, "--impls", impls, "--jobs", jobs] + table, env
     if tool == "cmp":
         if native:
             return py + [os.path.join(HERE, "compare_c.py"), "--exe", exe, "--sanitize", san, "-j", jobs, "--fr", "50"] + skips, env
@@ -382,12 +387,13 @@ def main():
                 os.replace(args.report + ".tmp", args.report)
 
     def tools_of(f, d, r):
-        """the tools one after the other, the cheapest first; in its own thread"""
+        """the tools one after the other, the one the entry names, then the cheapest first; in its
+        own thread"""
         fid = f["id"]
         r["tools"] = {}
         found = None
         began = time.time()
-        for tool in args.tools.split(","):
+        for tool in sorted(args.tools.split(","), key=lambda t: t != f.get("tool")):
             c = tool_cmd(f, d, tool, args)
             if c is None:
                 continue

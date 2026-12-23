@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-10.7, R-13.110
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine Auswahl als Quelle einer Kette ist auf beiden Seiten geliehen, bis die Kette endet).
+class P {
+public:
+    string s;
+    constructor(string s) { this.s = s; }
+}
+
+i32 main(string[] args) {
+    P[] v = [new P("a"), new P("b")];
+    P[] w = [new P("c")];
+    bool c = args.length == 0;
+    string[] r = (c ? v : w).seq().map((P p) => { v.clear(); return p.s; }).toVector(); // FEHLER
+    print(r.length.toString());
+    return 0;
+}

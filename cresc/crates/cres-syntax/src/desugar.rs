@@ -96,6 +96,8 @@ pub fn chains_with(unit: &mut CompilationUnit, fb: &HashSet<String>) -> ChainInf
         root: Vec::new(),
         parts: Vec::new(),
         zip_pre: Vec::new(),
+        zip_calls: false,
+        keep_src: false,
         zip_mode: false,
         zend: String::new(),
         zstop: String::new(),
@@ -372,6 +374,36 @@ fn pure(e: &Expr) -> bool {
     }
 }
 
+/// Ausdruck, dessen Wert sich bis zum Ende der Kette nicht ändern kann (Literale, Konstanten)
+fn fixed(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Literal(_) | ExprKind::Static(_) => true,
+        ExprKind::Paren(x) | ExprKind::Copy(x) => fixed(x),
+        ExprKind::Tuple(xs) | ExprKind::Array(xs) => xs.iter().all(fixed),
+        _ => false,
+    }
+}
+
+/// Wird mit `ref var` gebunden, ohne die Rückmeldung b abzuwarten: ein Name, `this` und eine
+/// Auswahl (`c ? a : b`, `a ?? b`), deren Seiten Orte oder Zwischenwerte sind
+fn by_ref(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Name(_) | ExprKind::This | ExprKind::Conditional { .. } | ExprKind::Coalesce { .. } => true,
+        ExprKind::Paren(x) => by_ref(x),
+        _ => false,
+    }
+}
+
+/// Kann ein Argument der rechten Seite von zip die Quelle links ändern? Ein gewöhnliches Lambda
+/// läuft erst in der Schleife.
+fn quiet(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Lambda { .. } => true,
+        ExprKind::Paren(x) => quiet(x),
+        _ => pure(e),
+    }
+}
+
 // ------------------------------------------------------------------ Umschreibung
 
 struct Stage {
@@ -445,6 +477,12 @@ struct Desugar {
     /// Zustand der rechten Seiten von zip (Quelle, Stelle, Zustand ihrer Stufen): nach Quelle und
     /// Argumenten der Kette, vor der Schleife (R-13.110)
     zip_pre: Vec<Stmt>,
+    /// eine rechte Seite von zip ruft vor der Schleife etwas auf, das die Quelle links ändern
+    /// könnte: Diese wird dann vorher gebunden
+    zip_calls: bool,
+    /// der Abschnitt vor einer sammelnden Stufe hat eine Quelle, die bis zum Ende der Kette
+    /// geliehen bleibt (mit flatMap oder concat; sonst want_pos)
+    keep_src: bool,
     /// die Stufen der rechten Seite von zip werden umgeschrieben: continue holt das nächste
     /// Element, ein Abbruch setzt zend, take setzt zstop
     zip_mode: bool,
@@ -971,6 +1009,7 @@ impl Desugar {
         self.need_scope = false;
         self.parts = Vec::new();
         self.zip_pre = Vec::new();
+        self.zip_calls = false;
         self.pos_parts = Vec::new();
         self.pos_loop = None;
         let want = self.want_pos.take();
@@ -1938,20 +1977,15 @@ impl Desugar {
             self.body.push(s);
         }
         // take(0) liest kein Element (R-13.110): Eine Quelle mit Wirkung wird vor der Schleife
-        // genau einmal ausgewertet und gebunden (var für einen Zwischenwert, ref für einen Ort,
-        // den die Prüfung zurückmeldet, M41); die Schleife läuft nur ohne Abbruchmerker. Mit zip
-        // (M45) wird sie vor der Quelle der rechten Seite ausgewertet.
-        if c.src.as_ref().is_some_and(|s| !pure(s)) {
+        // genau einmal ausgewertet und gebunden (bind); die Schleife läuft nur ohne
+        // Abbruchmerker. Mit zip (M45) wird sie vor der Quelle der rechten Seite ausgewertet.
+        if c.src.as_ref().is_some_and(|s| !pure(s) || (self.zip_calls && !fixed(s))) {
             let src = c.src.take().unwrap();
             let at = c.seq_at.unwrap_or(self.at);
             self.counter += 1;
             let n = format!("$seqs{}", self.counter);
             let name = self.key_ident(&n, at);
-            let d = if self.fb.contains(&key('b', at)) {
-                self.stmt(StmtKind::Ref { ty: VarType::Var, mutable: false, name, init: src })
-            } else {
-                self.stmt(StmtKind::LocalVar(LocalVarDecl { is_const: false, ty: VarType::Var, name, init: Some(src), late: false }))
-            };
+            let d = self.bind(name, src, at);
             self.pre.push(d);
             c.src = Some(self.name(&n));
             self.need_scope = true;
@@ -2135,7 +2169,7 @@ impl Desugar {
         let b = self.block(wrap);
         let s = self.stmt(StmtKind::Block(b));
         self.body.push(s);
-        self.segs.push(Seg { pre_slot: Some(ps), root_slot: Some(rs), loops: Vec::new(), roots: 0, zip_pre: Vec::new() });
+        self.segs.push(Seg { pre_slot: Some(ps), root_slot: Some(rs), loops: Vec::new(), roots: 0, zip_pre: Vec::new(), zip_calls: false });
         self.seg_stack.push(self.segs.len() - 1);
         let outer_pre = std::mem::take(&mut self.pre);
         self.open_sub(inner, at);
@@ -2157,7 +2191,7 @@ impl Desugar {
         let m = self.marker('T', ts);
         self.body.push(m);
         let (pre_slot, root_slot) = (self.segs[si].pre_slot, self.segs[si].root_slot);
-        self.segs.push(Seg { pre_slot, root_slot, loops: Vec::new(), roots: 2, zip_pre: Vec::new() });
+        self.segs.push(Seg { pre_slot, root_slot, loops: Vec::new(), roots: 2, zip_pre: Vec::new(), zip_calls: false });
         self.seg_stack.push(self.segs.len() - 1);
         self.open_sub(q, at);
         let m = self.marker('T', ts);
@@ -2347,11 +2381,7 @@ impl Desugar {
                 let n = format!("{}{}", if seek { "$seqk" } else { "$seqs" }, self.counter);
                 let at = self.loops[i].key_at.unwrap_or(self.loops[i].at);
                 let name = self.key_ident(&n, at);
-                let d = if self.fb.contains(&key('b', at)) || (seek && matches!(src.kind, ExprKind::Name(_))) {
-                    self.stmt(StmtKind::Ref { ty: VarType::Var, mutable: false, name, init: src })
-                } else {
-                    self.stmt(StmtKind::LocalVar(LocalVarDecl { is_const: false, ty: VarType::Var, name, init: Some(src), late: false }))
-                };
+                let d = self.bind(name, src, at);
                 add.push(d);
                 self.loops[i].src = Some(self.name(&n));
                 self.info.bound = true;
@@ -2383,22 +2413,38 @@ impl Desugar {
         self.stmt(StmtKind::Block(b))
     }
 
-    /// Eine Quelle mit Wirkung wird vor den Schleifen gebunden, wenn eine weitere Schleife ihres
-    /// Abschnitts folgt (concat: die Quellen in ihrer Reihenfolge) oder ein Merker die Schleife
-    /// vorher ausschließen kann (take(0), R-13.110), oder die Quelle einer rechten Seite von zip
+    /// Eine Quelle wird vor den Schleifen gebunden und bleibt bis zum Ende der Kette geliehen
+    /// (R-13.110), wenn ihr Abschnitt mehrere Schleifen hat (concat: die Quellen in ihrer
+    /// Reihenfolge) oder eine sammelnde Stufe folgt; eine mit Wirkung auch, wenn ein Merker die
+    /// Schleife vorher ausschließen kann (take(0)) oder die Quelle einer rechten Seite von zip
     /// danach ausgewertet wird (M45)
     fn bind_loop(&self, i: usize) -> bool {
         // M47: seqFrom wird immer gebunden (der Cursor beginnt bei seek)
         if self.loops[i].from.is_some() {
             return true;
         }
-        match &self.loops[i].src {
-            Some(s) if !pure(s) => {
-                let ps = self.segs[self.loops[i].seg].pre_slot;
-                self.segs[self.loops[i].seg].roots >= 2 || !self.flags_of(i, true).is_empty() || self.segs.iter().any(|g| g.pre_slot == ps && !g.zip_pre.is_empty())
-            }
-            _ => false,
+        let Some(s) = &self.loops[i].src else { return false };
+        if fixed(s) {
+            return false;
         }
+        let seg = &self.segs[self.loops[i].seg];
+        if seg.roots >= 2 || (self.keep_src && seg.pre_slot.is_none()) {
+            return true;
+        }
+        let zips = |calls: bool| self.segs.iter().any(|g| g.pre_slot == seg.pre_slot && !g.zip_pre.is_empty() && (g.zip_calls || !calls));
+        if pure(s) {
+            return zips(true);
+        }
+        !self.flags_of(i, true).is_empty() || zips(false)
+    }
+
+    /// Bindet eine Quelle bis zum Ende der Kette: `ref var` für einen Namen, eine Auswahl und einen
+    /// Ort, den die Prüfung zurückmeldet (b, M41), `var` für einen Zwischenwert
+    fn bind(&mut self, name: Ident, src: Expr, at: Span) -> Stmt {
+        if by_ref(&src) || self.fb.contains(&key('b', at)) {
+            return self.stmt(StmtKind::Ref { ty: VarType::Var, mutable: false, name, init: src });
+        }
+        self.stmt(StmtKind::LocalVar(LocalVarDecl { is_const: false, ty: VarType::Var, name, init: Some(src), late: false }))
     }
 
     /// Merker, die das Ende der Schleife i prüft; guard: die vor ihr geprüft werden (take, und
@@ -2921,7 +2967,9 @@ impl Desugar {
         keys.extend(more.iter().map(|m| m.0.clone()));
         let nkeys = keys.len();
         let parts = self.store(&op, at, keys, chunk);
+        self.keep_src = true;
         let lp = self.make_loop(&mut c);
+        self.keep_src = false;
         let mut out = std::mem::take(&mut self.pre);
         out.push(lp);
         out.append(&mut self.post);
@@ -3167,11 +3215,7 @@ impl Desugar {
     /// Bindet die Quelle als `$seqzN` an der Stelle at (Art und Ort nach der Rückmeldung)
     fn bind_source(&mut self, z: &str, src: Expr, at: Span) {
         let name = self.key_ident(z, at);
-        let d = if matches!(src.kind, ExprKind::Name(_)) || self.fb.contains(&key('b', at)) {
-            self.stmt(StmtKind::Ref { ty: VarType::Var, mutable: false, name, init: src })
-        } else {
-            self.stmt(StmtKind::LocalVar(LocalVarDecl { is_const: false, ty: VarType::Var, name, init: Some(src), late: false }))
-        };
+        let d = self.bind(name, src, at);
         self.pre.push(d);
         self.need_scope = true;
     }
@@ -3456,6 +3500,7 @@ impl Desugar {
             self.set_parts(ps);
             return;
         }
+        let calls = c.src.iter().chain(&c.from).chain(&c.range).chain(c.stages.iter().flat_map(|s| &s.args)).any(|e| !quiet(e));
         let saved_pre = std::mem::take(&mut self.pre);
         let saved_body = std::mem::take(&mut self.body);
         let saved_parts = std::mem::take(&mut self.parts);
@@ -3494,12 +3539,10 @@ impl Desugar {
             // seqFrom: an der Stelle von seqFrom (Rückmeldungen s und b wie am Anfang einer Kette)
             let zat = if from.is_some() { c.seq_at.unwrap_or(at) } else { at };
             let name = self.key_ident(&zs.z, zat);
-            let d = if matches!(src.kind, ExprKind::Name(_)) || self.fb.contains(&key('b', zat)) {
+            let d = self.bind(name, src, zat);
+            if matches!(d.kind, StmtKind::Ref { .. }) {
                 self.need_scope = true;
-                self.stmt(StmtKind::Ref { ty: VarType::Var, mutable: false, name, init: src })
-            } else {
-                self.stmt(StmtKind::LocalVar(LocalVarDecl { is_const: false, ty: VarType::Var, name, init: Some(src), late: false }))
-            };
+            }
             self.pre.push(d);
             if zs.kind == 'g' {
                 zs.chars = self.fresh();
@@ -3632,8 +3675,10 @@ impl Desugar {
         if self.general {
             let si = *self.seg_stack.last().unwrap();
             self.segs[si].zip_pre.append(&mut zp);
+            self.segs[si].zip_calls |= calls;
         } else {
             self.zip_pre.append(&mut zp);
+            self.zip_calls |= calls;
         }
         let mut ps = left;
         ps.extend(right);
@@ -3725,8 +3770,8 @@ impl Desugar {
 
     /// `(fun)(args)`. Das Argument der Stufe wird einmal vor der Schleife ausgewertet
     /// (R-13.110): ein Aufruf, der den Funktionswert erst liefert, und ein own-Lambda in eine
-    /// Variable, jeder andere Ausdruck außer einem Namen als Borrow auf seinen Ort (ein
-    /// Funktionswert lässt sich nicht kopieren)
+    /// Variable, jeder andere Ausdruck als Borrow auf seinen Ort, der bis zum Ende der Kette
+    /// geliehen bleibt (ein Funktionswert lässt sich nicht kopieren)
     fn call_fn(&mut self, fun: Expr, args: Vec<Expr>) -> Expr {
         let callee = self.fun_value(fun);
         let par = self.expr(ExprKind::Paren(Box::new(callee)));
@@ -3736,21 +3781,37 @@ impl Desugar {
 
     /// Der Funktionswert eines Arguments, einmal vor der Schleife ausgewertet (call_fn)
     fn fun_value(&mut self, fun: Expr) -> Expr {
-        let hoist = matches!(fun.kind, ExprKind::Call { .. } | ExprKind::Lambda { own: true, .. });
-        if hoist {
+        if matches!(fun.kind, ExprKind::Call { .. }) {
+            // ein Ergebnis ref T meldet die Prüfung zurück (b, M41): Es bleibt geliehen
+            let at = fun.span.real();
+            self.counter += 1;
+            let f = format!("$seqs{}", self.counter);
+            let name = self.key_ident(&f, at);
+            let d = self.bind(name, fun, at);
+            if matches!(d.kind, StmtKind::Ref { .. }) {
+                self.need_scope = true;
+            }
+            self.pre.push(d);
+            self.info.bound = true;
+            self.name(&f)
+        } else if matches!(fun.kind, ExprKind::Lambda { own: true, .. }) {
             let f = self.fresh();
             let d = self.local_var(&f, fun);
             self.pre.push(d);
             self.name(&f)
-        } else if matches!(fun.kind, ExprKind::Name(_) | ExprKind::Lambda { .. }) {
+        } else if matches!(fun.kind, ExprKind::Lambda { .. }) {
             fun
         } else {
+            // Meldungen zum Funktionswert stehen am Argument, nicht am Anfang der Kette
+            let chain = std::mem::replace(&mut self.at, fun.span.real());
             let f = self.fresh();
             let name = self.syn_ident(&f);
             let d = self.stmt(StmtKind::Ref { ty: VarType::Var, mutable: false, name, init: fun });
             self.pre.push(d);
             self.need_scope = true;
-            self.name(&f)
+            let n = self.name(&f);
+            self.at = chain;
+            n
         }
     }
 
@@ -3928,10 +3989,11 @@ struct Seg {
     pre_slot: Option<usize>,
     root_slot: Option<usize>,
     loops: Vec<usize>,
-    /// Schleifen in der Wurzel (ab 2 werden Quellen mit Wirkung vorher gebunden)
+    /// Schleifen in der Wurzel (ab 2 werden die Quellen vorher gebunden)
     roots: u32,
-    /// M45: Zustand der rechten Seiten von zip in diesem Abschnitt
+    /// M45: Zustand der rechten Seiten von zip in diesem Abschnitt; ruft er etwas auf?
     zip_pre: Vec<Stmt>,
+    zip_calls: bool,
 }
 
 /// M45: Quelle der rechten Seite von zip. Art: `r` Seq::range (Zähler idx, Grenzen hi, st, top),

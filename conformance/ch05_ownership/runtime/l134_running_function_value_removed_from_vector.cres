@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-10.17, R-5.10, V-1, V-2
+// Aussage: R-5.10/g, R-5.17/l
+// Erwartet: Ausgabe "running"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Ein Lambda leert den Vektor, in dem es liegt, während es läuft.
+class O {
+public:
+    Func<void>[] v = [];
+}
+
+i32 main(string[] args) {
+    shared O o = new O();
+    weak O w = o;
+    string s = "still " + args.length.toString();
+    o.v.push(own () => {
+        shared O? p = w.lock();
+        print("running");
+        if (p != null) {
+            p.v.clear();
+        }
+        print(s);
+    });
+    o.v[0]();
+    print("end");
+    return 0;
+}

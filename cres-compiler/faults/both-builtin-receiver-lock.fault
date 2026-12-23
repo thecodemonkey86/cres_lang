@@ -25,7 +25,7 @@ note: M59: changesVector is one decision in front (PlaceRt) for CGen and VmLower
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres
 <<<<
-        bool lock = (late || calls) && (recvTy < 0 || c.live.kind(c.live.core(recvTy)) != TK::Prim) && hasHold(recvNode);
+        bool lock = seq && (late || calls) && hasHold(recvNode);
 ====
-        bool lock = false && (late || calls) && (recvTy < 0 || c.live.kind(c.live.core(recvTy)) != TK::Prim) && hasHold(recvNode);
+        bool lock = false && seq && (late || calls) && hasHold(recvNode);
 >>>>

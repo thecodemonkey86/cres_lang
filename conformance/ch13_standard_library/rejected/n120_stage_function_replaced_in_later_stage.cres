@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-10.7, R-13.110
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Lambda einer späteren Stufe ersetzt die Funktionsvariable einer früheren).
+i32 main(string[] args) {
+    Func<i64, i64> f = own (i64 x) => x * 10;
+    i64[] v = [1, 2, 3];
+    print(v.seq().map(f).map((i64 x) => { f = own (i64 y) => y; return x; }).sum().toString()); // FEHLER
+    return 0;
+}

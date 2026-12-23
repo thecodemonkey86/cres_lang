@@ -1,0 +1,22 @@
+id: both-copy-source-lock
+runtime: both
+fix: 2026-12-23
+found: deep review of 23bc288 (23.12.2026)
+tests: ch05_ownership/runtime/l131_copy_constructor_replaces_source, ch05_ownership/runtime/l132_copy_constructor_clears_copied_vector
+shows: output
+tool: locks
+cause: The source of copy(h.p) behind a shared path was not locked while a copy constructor ran.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+            bool lent = beginOperand(e.kids[0], true);
+====
+            bool lent = false && beginOperand(e.kids[0], true);
+>>>>
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+                bool lent = beginOperand(e.kids[0], true);
+====
+                bool lent = false && beginOperand(e.kids[0], true);
+>>>>

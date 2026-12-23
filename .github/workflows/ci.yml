@@ -404,6 +404,22 @@ jobs:
         env:
           CRES_CHECK_ACCESS: '1'
         run: python3 -X utf8 cres-compiler/combos.py --noop-shared --jobs 4 --impls cresc,crescc,cresi
+      - name: Loans of values that are not a place (Chapter 5, 4.2; cresc, crescc, cresi and natively in both modes)
+        # where the value comes from x its type x what uses it x what is changed meanwhile: verdict,
+        # rule and output against a model of two questions (6174 cases)
+        if: matrix.part == 'combos'
+        env:
+          CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
+          CRES_CHECK_ACCESS: '1'
+        run: python3 -X utf8 cres-compiler/combos.py --loans --jobs 4
+      - name: Locks of values in shared objects (Chapter 5; cresc, cresi and natively in both modes)
+        # the same uses with a value inside a shared object that a second holder changes meanwhile:
+        # BorrowError or the value from before the change, one run per case (1952 cases)
+        if: matrix.part == 'combos'
+        env:
+          CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
+          CRES_CHECK_ACCESS: '1'
+        run: python3 -X utf8 cres-compiler/combos.py --locks --jobs 4
       - name: Decision table natively in both modes, all pairs of the dimensions (M59; all cases at night)
         # since M59 the table has all steps of an access path (11280 cases); natively a push takes
         # the pairs of all dimensions (3471 cases), the night all of them
@@ -461,9 +477,10 @@ jobs:
         run: python3 .github/scripts/check.py dap-fuzz --sequences 1000 --seed "$FUZZ_SEED" --jobs 4 --max-time 1200
       - name: Catalogue of old faults of the code generation, a part per night (M58)
         if: matrix.part == 'faults' && github.event_name != 'push' && github.event_name != 'pull_request'
-        # one or two faults a night, each with at most 20 minutes for its tools (goal 1 of M58)
+        # one or two faults a night, each with at most 20 minutes for its tools (goal 1 of M58);
+        # an entry can name the tool that is asked first (locks)
         # M60: also the profiles threads and ffi (TSan for the faults that show: tsan)
-        run: python3 -X utf8 cres-compiler/faults.py --run --part "$(( FUZZ_SEED % 28 ))/28" --tools combos,access,alias,cmp,fuzz,threads,ffi --jobs 4 --seeds 200 --first "$FUZZ_SEED" --max-time 300 --budget 300 --fault-limit 1200 --report cres-compiler/build/faults/report.json
+        run: python3 -X utf8 cres-compiler/faults.py --run --part "$(( FUZZ_SEED % 32 ))/32" --tools combos,access,alias,cmp,fuzz,locks,threads,ffi --jobs 4 --seeds 200 --first "$FUZZ_SEED" --max-time 300 --budget 300 --fault-limit 1200 --report cres-compiler/build/faults/report.json
       - name: Mutants of the code generators, a part per night (M58)
         if: matrix.part == 'codegen-mutants' && github.event_name != 'push' && github.event_name != 'pull_request'
         # VmLower, CGen and PlaceRt (M59: the decisions of both in front; placert in cresi,

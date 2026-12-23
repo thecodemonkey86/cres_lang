@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.7, R-5.9
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Lambda schreibt x, ein späteres Argument übergibt x veränderbar).
+class B {
+public:
+    i32 v;
+    constructor(i32 x) { v = x; }
+    void set(i32 x) mut { v = x; }
+}
+
+class U {
+public:
+    static i32 call(Func<i32> f, mut B b) {
+        b.set(3);
+        i32 a = f();
+        b.set(4);
+        return a * 100 + b.v;
+    }
+}
+
+i32 main(string[] args) {
+    B x = new B(1);
+    print(U::call(() => { return x.v; }, mut x).toString()); // FEHLER
+    return 0;
+}

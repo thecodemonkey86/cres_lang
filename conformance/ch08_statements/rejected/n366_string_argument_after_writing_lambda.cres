@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-10.7, R-8.2
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Lambda schreibt s und leiht es bis zum Ende des Aufrufs veränderbar; auch eine Kopie von s ist danach nicht mehr lesbar).
+class U {
+public:
+    static string early(Func<void> f, string s) {
+        f();
+        return s;
+    }
+}
+
+i32 main(string[] args) {
+    string s = "a" + "b";
+    string t = s;
+    print(U::early(() => { s = "x"; }, t));
+    print(U::early(() => { s = "x"; }, s)); // FEHLER
+    return 0;
+}

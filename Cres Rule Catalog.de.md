@@ -148,6 +148,9 @@ R-4.51/f bis /n stehen in Kapitel 5, Abschnitt „Lokale Slices“. Entscheidung
 | R-5.9/b | Ein veränderbares Borrow-Argument verlangt `schreibbar(p)`. | abgelehnt |
 | R-5.9/c | Die Leihe bleibt bis zum Ende des Aufrufs in der Leihmenge. | abgelehnt |
 | R-5.9/d | Das Argument `x` zu einem Parameter `Foo` ist `&ro x`, das Argument `mut x` zu einem Parameter `mut Foo` ist `&mut x` (Abschnitt 7). | angenommen |
+| R-5.9/e | Ein Argument, das kein Ort ist, leiht jeden Ort, von dem sein Wert kommen kann: beide Seiten von `b ? x : y` und `x ?? y`, bei einem Pfad hinter `(x as C)` den Ort `x`. Dasselbe gilt für Empfänger und Quellen von Schleifen. | abgelehnt, Laufzeit |
+| R-5.9/f | Ein Argument mit primitivem Typ oder `string`, auch nullbar, ist eine Kopie und leiht nichts. | Laufzeit |
+| R-5.9/g | Die beiden Argumente von `same` sind geliehen; das erste, während das zweite ausgewertet wird. | abgelehnt, Laufzeit |
 
 ### R-5.10 Aufruf
 
@@ -157,6 +160,9 @@ R-4.51/f bis /n stehen in Kapitel 5, Abschnitt „Lokale Slices“. Entscheidung
 | R-5.10/b | Der Aufruf einer `mut`-Methode verlangt `erlaubt_L(mut, p)` und `schreibbar(p)` für den Empfänger `p`. | abgelehnt |
 | R-5.10/c | Ausgeschlossen sind damit `p.m(mut p.f)` für eine `mut`-Methode `m`, `f(mut a, a)`, `f(mut a, mut a)`, `f(move a, a)` und `f(a, move a)`; `swap(mut p.links, mut p.rechts)` ist erlaubt. | angenommen, abgelehnt |
 | R-5.10/d | Als Wert liefert nur eine Methode mit Speichertyp ihr Ergebnis; ein Borrow-Ergebnis wird nur über R-5.24 benutzt (Bemerkung nach R-5.24). | angenommen |
+| R-5.10/e | Ein Vergleich von Objekten (`==`, `!=`, Ordnung) leiht den linken Operanden wie einen Empfänger und den rechten wie ein Argument, auch in einem Tupel, das nicht kopierbar ist. | abgelehnt, Laufzeit |
+| R-5.10/f | Ein kopierbarer linker Operand steht fest, sobald er ausgewertet ist: Verglichen wird der Wert, den er da hatte. | Laufzeit |
+| R-5.10/g | Ein Funktionswert ist während seines Aufrufs geliehen wie ein Empfänger, schon solange die Argumente ausgewertet werden (R-10.17). | abgelehnt, Laufzeit |
 
 ### R-5.12 Zuweisung an eine Variable
 
@@ -189,8 +195,10 @@ R-4.51/f bis /n stehen in Kapitel 5, Abschnitt „Lokale Slices“. Entscheidung
 | R-5.17/i | `ref` ohne `mut` darf einen Pfad mit `?.` binden (`ref Item? x = b?.item;`); die Variable ist dann ein Borrow oder `null`, wie nach `as` (F-11). | angenommen |
 | R-5.17/j | Eine statische Konstante und ihre Elemente sind Orte zum lesenden Binden (`ref i64 b = K::SC;`, F-8), auch ein Element mit Index (`ref i64 b = K::SIZES[0];`, M59). | Laufzeit |
 | R-5.17/k | Eine lesende Bindung durch `?.` oder `as` leiht den Ort, an dem der Pfad beginnt, bis zum Blockende: unter einem Ergebnis `ref T` den Empfänger (R-5.24/k), sonst den Ort unter dem `as` (R-4.23/c). Beginnt der Pfad an einem Zwischenwert, ist die Bindung ein Fehler (R-5.24/m), außer es liegt ein Wert vom Typ `shared T` auf dem Pfad (R-5.17/g); das gilt ohne `?.` und `as` ebenso (F-16). | angenommen, abgelehnt, Laufzeit |
+| R-5.17/l | Auch die Operanden eines Vergleichs von Objekten, die Quelle von `copy`, ein aufgerufener Funktionswert und das Argument einer eingebauten Methode, die Code des Programms aufruft, sperren das `shared`-Objekt, in dem sie liegen, lesend, bis die Operation endet, auch durch eine Exception. | Laufzeit |
+| R-5.17/m | Jede Wurzel sperrt für sich: Ein weiterer Pfad mit eigener `shared`-Wurzel in einem Argument oder in der Quelle einer Schleife ist gesperrt, solange sein Index oder seine Grenzen ausgewertet werden. | Laufzeit |
 
-R-5.17/e steht in den Entwurfsentscheidungen §17 („Benannte lokale Borrows“); R-5.17/g und /h in Kapitel 5, Abschnitt „Sperren für Pfade durch `shared`-Verweise“ (§24e, 16.12.2026).
+R-5.17/e steht in den Entwurfsentscheidungen §17 („Benannte lokale Borrows“); R-5.17/g, /h, /l und /m in Kapitel 5, Abschnitt „Sperren für Pfade durch `shared`-Verweise“ (§24e, 16.12.2026; /l und /m §24m, 23.12.2026).
 
 ### R-5.23 Borrow-Methode
 
@@ -385,6 +393,7 @@ Nur die Teile von R-8.23 über Orte; die Quellen der Schleife und die Zerlegung 
 | R-8.24/e | Ist der Gegenstand kein Ort, lebt sein Wert bis zum Ende des `switch`; die Bindungen bleiben so lange gültig. | Laufzeit |
 | R-8.24/f | Derselbe Name steht nicht zweimal in einer Marke. | abgelehnt |
 | R-8.24/g | Eine Konstante ist eine Marke, wenn ihr vereinbarter Typ sich von selbst in den Typ des `switch` umwandelt; ob ihr Wert hineinpasst, zählt nicht. | Laufzeit, abgelehnt |
+| R-8.24/h | Ist der Gegenstand eine Auswahl (`b ? x : y`, `x ?? y`) oder ein Ergebnis `ref T` auf einer Auswahl, gilt R-8.24/a für beide Seiten. | abgelehnt, Laufzeit |
 
 Nur diese Teile von R-8.24; doppelte Marken, Vollständigkeit und gleiche Bindungen mehrerer Marken stehen im Kapitel. Entscheidungen: §24k (F-24, 22.12.2026), §24l (22.12.2026).
 

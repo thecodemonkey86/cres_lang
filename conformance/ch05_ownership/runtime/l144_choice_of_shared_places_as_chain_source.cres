@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-13.110, R-8.4, V-1, V-2
+// Aussage: R-5.9/e
+// Erwartet: Ausgabe "1,2\nwipe"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Dasselbe als Quelle einer Kette: Gesperrt bis zum Ende der Kette.
+class P {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class H {
+public:
+    P[] v = [new P(1), new P(2)];
+    P[] w = [new P(3)];
+    P p = new P(4);
+    P q = new P(5);
+    static i64 wipe(shared H h) {
+        print("wipe");
+        h.v.clear();
+        h.p = new P(9);
+        return 0;
+    }
+    static i64 add(P a, i64 b) { return a.n + b; }
+}
+
+i32 main(string[] args) {
+    shared H h = new H();
+    bool c = args.length == 0;
+    print((c ? h.v : h.w).seq().map((P p) => p.n.toString()).join(","));
+    print((c ? h.v : h.w).seq().map((P p) => { discard H::wipe(h); return p.n.toString(); }).join(","));
+    return 0;
+}

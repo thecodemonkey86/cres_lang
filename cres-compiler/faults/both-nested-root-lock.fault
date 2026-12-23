@@ -1,0 +1,30 @@
+id: both-nested-root-lock
+runtime: both
+fix: 2026-12-23
+found: deep review of 23bc288 (23.12.2026)
+tests: ch05_ownership/runtime/l138_range_in_index_of_shared_argument, ch05_ownership/runtime/l139_range_in_index_of_shared_mut_argument, ch05_ownership/runtime/l140_comparison_in_index_of_shared_argument, ch05_ownership/runtime/l141_same_in_index_of_shared_argument, ch05_ownership/runtime/l142_range_in_bounds_of_shared_loop_source
+shows: output
+tool: locks
+cause: Within an argument or a loop source whose own root was locked, no other path locked its root: a call in the bounds of h.vs[k.ix[f(k)..2][0]] freed the vector k.ix that the range then read.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+        string[] roots = holdRoots(a, true, false, soft);
+====
+        string[] roots = [];
+        if (!soft) {
+            roots = holdRoots(a, true, false, soft);
+        }
+>>>>
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+        bool soft = bound;
+
+====
+        bool soft = bound;
+        if (soft) {
+            roots = [];
+        }
+
+>>>>

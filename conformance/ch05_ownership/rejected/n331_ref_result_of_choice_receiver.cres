@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.24, R-8.4
+// Aussage: R-5.9/e
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Ergebnis ref T einer Methode auf einer Auswahl leiht beide Seiten).
+class A {
+public:
+    string[] l = ["a", "b"];
+    ref string[] list() { return l; }
+}
+
+i32 main(string[] args) {
+    A a = new A();
+    A b = new A();
+    bool c = args.length == 0;
+    for (string s : (c ? a : b).list()) {
+        a = new A(); // FEHLER
+        print(s);
+    }
+    return 0;
+}

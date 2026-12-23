@@ -148,6 +148,9 @@ R-4.51/f to /n stand in Chapter 5, section "Local slices". Decision: §24e (15.1
 | R-5.9/b | A mutable borrow argument requires `schreibbar(p)`. | rejected |
 | R-5.9/c | The loan stays in the loan set until the end of the call. | rejected |
 | R-5.9/d | The argument `x` for a parameter `Foo` is `&ro x`, the argument `mut x` for a parameter `mut Foo` is `&mut x` (Section 7). | accepted |
+| R-5.9/e | An argument that is not a place borrows every place from which its value can come: both sides of `b ? x : y` and `x ?? y`, for a path behind `(x as C)` the place `x`. The same holds for receivers and for sources of loops. | rejected, runtime |
+| R-5.9/f | An argument of a primitive type or `string`, also nullable, is a copy and borrows nothing. | runtime |
+| R-5.9/g | Both arguments of `same` are borrowed, the first one while the second is evaluated. | rejected, runtime |
 
 ### R-5.10 Call
 
@@ -157,6 +160,9 @@ R-4.51/f to /n stand in Chapter 5, section "Local slices". Decision: §24e (15.1
 | R-5.10/b | A call of a `mut` method requires `erlaubt_L(mut, p)` and `schreibbar(p)` for the receiver `p`. | rejected |
 | R-5.10/c | This excludes `p.m(mut p.f)` for a `mut` method `m`, `f(mut a, a)`, `f(mut a, mut a)`, `f(move a, a)` and `f(a, move a)`; `swap(mut p.left, mut p.right)` is allowed. | accepted, rejected |
 | R-5.10/d | Only a method with a storage type returns its result as a value; a borrow result is used only through R-5.24 (remark after R-5.24). | accepted |
+| R-5.10/e | A comparison of objects (`==`, `!=`, ordering) borrows the left operand like a receiver and the right one like an argument, also in a tuple that is not copyable. | rejected, runtime |
+| R-5.10/f | A copyable left operand is fixed as soon as it has been evaluated: the value it had then is compared. | runtime |
+| R-5.10/g | A function value is borrowed like a receiver during its call, already while the arguments are evaluated (R-10.17). | rejected, runtime |
 
 ### R-5.12 Assignment to a variable
 
@@ -189,8 +195,10 @@ R-4.51/f to /n stand in Chapter 5, section "Local slices". Decision: §24e (15.1
 | R-5.17/i | `ref` without `mut` may bind a path with `?.` (`ref Item? x = b?.item;`); the variable is then a borrow or `null`, as after `as` (F-11). | accepted |
 | R-5.17/j | A static constant and its elements are places for a reading binding (`ref i64 b = K::SC;`, F-8), also an element with an index (`ref i64 b = K::SIZES[0];`, M59). | runtime |
 | R-5.17/k | A reading binding through `?.` or `as` borrows the place where the path starts until the end of the block: below a result `ref T` the receiver (R-5.24/k), otherwise the place below the `as` (R-4.23/c). If the path starts at a temporary value, the binding is an error (R-5.24/m), unless a value of type `shared T` lies on the path (R-5.17/g); the same holds without `?.` and `as` (F-16). | accepted, rejected, runtime |
+| R-5.17/l | The operands of a comparison of objects, the source of `copy`, a called function value and the argument of a built-in method that calls code of the program also lock the `shared` object in which they lie for reading until the operation ends, also through an exception. | runtime |
+| R-5.17/m | Every root locks on its own: a further path with a `shared` root of its own in an argument or in the source of a loop is locked while its index or its bounds are evaluated. | runtime |
 
-R-5.17/e stands in the Design Decisions §17 ("named local borrows"); R-5.17/g and /h in Chapter 5, section "Locks for paths through `shared` references" (§24e, 16.12.2026).
+R-5.17/e stands in the Design Decisions §17 ("named local borrows"); R-5.17/g, /h, /l and /m in Chapter 5, section "Locks for paths through `shared` references" (§24e, 16.12.2026; /l and /m §24m, 23.12.2026).
 
 ### R-5.23 Borrow method
 
@@ -385,6 +393,7 @@ Only the parts of R-8.23 about places; the sources of the loop and decomposition
 | R-8.24/e | If the subject is not a place, its value lives until the end of the `switch`; the bindings stay valid for as long. | runtime |
 | R-8.24/f | The same name does not appear twice in one label. | rejected |
 | R-8.24/g | A constant is a label if its declared type converts implicitly to the type of the `switch`; whether its value would fit does not count. | runtime, rejected |
+| R-8.24/h | If the subject is a choice (`b ? x : y`, `x ?? y`) or a result `ref T` on a choice, R-8.24/a holds for both sides. | rejected, runtime |
 
 Only these parts of R-8.24; duplicate labels, exhaustiveness and equal bindings of several labels are in the chapter. Decisions: §24k (F-24, 22.12.2026), §24l (22.12.2026).
 

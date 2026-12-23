@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.17, R-5.9, V-1, V-2
+// Aussage: R-5.17/m
+// Erwartet: Ausgabe "21\nindex"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Dasselbe in einem mut-Argument, dessen Objekt schreibend gesperrt ist.
+class P {
+public:
+    import Equatable<P>;
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    bool equals(P o) { return n == o.n; }
+}
+
+class K {
+public:
+    i64[] ix = [1, 1, 1];
+    P p = new P(5);
+}
+
+class H {
+public:
+    P[] vs = [new P(10), new P(20), new P(30)];
+}
+
+class U {
+public:
+    static i64 index(shared K k) {
+        print("index");
+        i64[] fresh = [0, 0, 0, 0];
+        k.ix = fresh;
+        return 0;
+    }
+    static P part(shared K k) {
+        print("part");
+        k.p = new P(9);
+        return new P(5);
+    }
+    static void show(P p) { print(p.n.toString()); }
+    static void raise(mut P p) {
+        p.n = p.n + 1;
+        print(p.n.toString());
+    }
+}
+
+i32 main(string[] args) {
+    shared K k = new K();
+    shared H h = new H();
+    U::raise(mut h.vs[k.ix[0..2][0]]);
+    U::raise(mut h.vs[k.ix[U::index(k)..2][0]]);
+    print("end");
+    return 0;
+}

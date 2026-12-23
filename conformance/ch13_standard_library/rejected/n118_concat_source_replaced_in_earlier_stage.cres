@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-10.7, R-13.111
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Quelle von concat ist wie die erste Quelle ab dem Beginn der Kette geliehen).
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    i64[] w = [5];
+    i64[] z = [];
+    print(v.seq().map((i64 x) => { z = [9]; return x; }).concat(w.seq()).count().toString());
+    print(v.seq().map((i64 x) => { w = [9, 9]; return x; }).concat(w.seq()).count().toString()); // FEHLER
+    return 0;
+}

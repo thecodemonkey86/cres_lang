@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-13.16, R-5.9, V-1, V-2
+// Aussage: R-5.17/l
+// Erwartet: Ausgabe "2\ntest"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Dasselbe bei partitionPoint.
+class H {
+public:
+    Func<i64, bool> p = own (i64 a) => a < 3;
+}
+
+i32 main(string[] args) {
+    shared H h = new H();
+    shared H g = h;
+    i64[] v = [1, 2, 3, 4];
+    print(v.partitionPoint(h.p).toString());
+    h.p = own (i64 a) => {
+        print("test");
+        g.p = own (i64 c) => false;
+        return a < 3;
+    };
+    print(v.partitionPoint(h.p).toString());
+    return 0;
+}

@@ -1,0 +1,36 @@
+id: both-compare-operand-lock
+runtime: both
+fix: 2026-12-23
+found: deep review of 23bc288 (23.12.2026)
+tests: ch05_ownership/runtime/l119_comparison_replaces_left_operand, ch05_ownership/runtime/l120_comparison_replaces_right_operand, ch05_ownership/runtime/l121_order_comparison_replaces_operand, ch05_ownership/runtime/l122_tuple_comparison_replaces_operand, ch05_ownership/runtime/l125_comparison_right_side_replaces_left_operand, ch05_ownership/runtime/l126_order_right_side_replaces_left_operand, ch05_ownership/runtime/l127_tuple_right_side_replaces_left_operand, ch05_ownership/runtime/l128_comparison_right_side_replaces_shared_operand, ch05_ownership/runtime/l129_comparison_right_side_replaces_choice_operand, ch05_ownership/runtime/l140_comparison_in_index_of_shared_argument
+shows: output
+tool: locks
+cause: The operands of ==, < and so on behind a shared path were not locked while the right operand, equals or compareTo ran: replacing the object freed it under the comparison.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+        bool lentL = beginOperand(l, runs);
+====
+        bool lentL = false && beginOperand(l, runs);
+>>>>
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+        bool lentY = beginOperand(y, objs);
+====
+        bool lentY = false && beginOperand(y, objs);
+>>>>
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+        bool lentL = beginOperand(l, runs);
+====
+        bool lentL = false && beginOperand(l, runs);
+>>>>
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+        bool lentR = beginOperand(r, objs);
+====
+        bool lentR = false && beginOperand(r, objs);
+>>>>

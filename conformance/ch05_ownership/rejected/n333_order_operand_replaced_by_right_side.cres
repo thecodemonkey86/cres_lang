@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.10, R-13.7
+// Aussage: R-5.10/e
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (a < b ruft compareTo; der linke Operand ist bis dahin geliehen).
+class I {
+public:
+    import Equatable<I>;
+    import Comparable<I>;
+    string s;
+    constructor(string s) { this.s = s; }
+    bool equals(I o) { return s == o.s; }
+    i32 compareTo(I o) { return s < o.s ? -1 : (s == o.s ? 0 : 1); }
+}
+
+class C {
+public:
+    I it = new I("alt");
+    I change() mut {
+        it = new I("neu");
+        return new I("b");
+    }
+    bool go() mut { return it < change(); } // FEHLER
+}
+
+i32 main(string[] args) {
+    C c = new C();
+    print(c.go().toString());
+    return 0;
+}

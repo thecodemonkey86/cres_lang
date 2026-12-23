@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.7, R-5.9
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Lambda leert den Vektor, aus dem ein späteres Argument einen Bereich bildet).
+class U {
+public:
+    static i32 call(Func<i32> f, Slice<i32> s) {
+        i32 a = f();
+        return a * 100 + s[0];
+    }
+}
+
+i32 main(string[] args) {
+    i32[] y = [1, 2];
+    i32[] z = [1, 2];
+    print(U::call(() => { z.clear(); return 1; }, y[0..2]).toString());
+    print(U::call(() => { y.clear(); return 1; }, y[0..2]).toString()); // FEHLER
+    return 0;
+}

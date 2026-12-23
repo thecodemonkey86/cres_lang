@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-5.24, R-8.24
+// Aussage: R-8.24/h
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Ergebnis ref T auf einer Auswahl als Gegenstand leiht beide Empfänger).
+class P {
+public:
+    string s;
+    constructor(string s) { this.s = s; }
+}
+
+enum E {
+    V(P p),
+    N
+}
+
+class A {
+public:
+    E e = E::V(new P("e"));
+    ref E get() { return e; }
+}
+
+i32 main(string[] args) {
+    A a = new A();
+    A b = new A();
+    bool c = args.length == 0;
+    switch ((c ? a : b).get()) {
+        case V(p): {
+            a = new A(); // FEHLER
+            print(p.s);
+        }
+        default: {
+            print("d");
+        }
+    }
+    return 0;
+}

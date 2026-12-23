@@ -40,7 +40,7 @@ Mixin-Importe stehen außerhalb der Sichtbarkeitsregeln; die Methoden eines Mixi
 
 **R-7.10 (Kopierdeklaration).** `copy(C other) { … }` legt fest, wie eine Kopie von `C` entsteht. `other` ist ein lesender Borrow. Der Rumpf initialisiert `this` wie ein Konstruktor (R-7.7). Hat die Basisklasse ein `copy`, wird zuerst deren `copy` für den Basisanteil ausgeführt; hat sie keines, ist `copy` in der Unterklasse ein Fehler.
 
-**R-7.11 (Kopie ist virtuell).** `copy(a)` wählt die Kopierdeklaration nach der tatsächlichen Klasse des Objekts. Das Ergebnis hat den statischen Typ von `a` als `own`-Wert und ist ein vollständiges Objekt der tatsächlichen Klasse. Deshalb gilt: Hat eine Klasse ein `copy`, muss jede Unterklasse ein eigenes `copy` haben. Hat die statische Klasse von `a` kein `copy`, ist `copy(a)` ein Fehler.
+**R-7.11 (Kopie ist virtuell).** `copy(a)` wählt die Kopierdeklaration nach der tatsächlichen Klasse des Objekts. Das Ergebnis hat den statischen Typ von `a` als `own`-Wert und ist ein vollständiges Objekt der tatsächlichen Klasse. Deshalb gilt: Hat eine Klasse ein `copy`, muss jede Unterklasse ein eigenes `copy` haben. Hat die statische Klasse von `a` kein `copy`, ist `copy(a)` ein Fehler. `a` ist geliehen wie ein Argument, solange die Kopierdeklarationen laufen; liegt `a` in einem `shared`-Objekt, ist es so lange lesend gesperrt (Kapitel 5).
 
 ## 4. Vererbung und Überschreiben
 

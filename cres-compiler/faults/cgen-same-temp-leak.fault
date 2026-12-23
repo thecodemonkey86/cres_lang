@@ -8,11 +8,13 @@ cause: same(a, h.get()) never released the shared reference a call returned; the
 
 --- cres-compiler/src/compiler/gen/CGen.cres
 <<<<
-            string a = eval(argsNode.kids[0].kids[0]);
+            string a = eval(x);
             tempEmit(a);
-            string b = eval(argsNode.kids[1].kids[0]);
+            string lab = lent ? beginLock(x, capAt) : "";
+            string b = eval(y);
             tempEmit(b);
 ====
-            string a = eval(argsNode.kids[0].kids[0]);
-            string b = eval(argsNode.kids[1].kids[0]);
+            string a = eval(x);
+            string lab = lent ? beginLock(x, capAt) : "";
+            string b = eval(y);
 >>>>

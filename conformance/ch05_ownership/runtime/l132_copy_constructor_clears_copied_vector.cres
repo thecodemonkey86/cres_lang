@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-7.11, R-5.9, V-1, V-2
+// Aussage: R-5.17/l
+// Erwartet: Ausgabe "free b\ncopy"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Beim Kopieren eines Vektors ruft copy den Kopierkonstruktor jedes Elements; der Vektor ist so lange geliehen.
+class H {
+public:
+    P p = new P("a");
+    P[] v = [new P("b")];
+}
+
+class P {
+public:
+    string s;
+    shared H? home = null;
+    constructor(string s) { this.s = s; }
+    copy(P o) {
+        shared H? h = o.home;
+        if (h != null) {
+            print("copy");
+            h.p = new P("x");
+            h.v.clear();
+        }
+        s = o.s;
+    }
+}
+
+i32 main(string[] args) {
+    shared H h = new H();
+    P[] w = copy(h.v);
+    print("free " + w[0].s);
+    h.v[0].home = h;
+    P[] x = copy(h.v);
+    print(x[0].s);
+    return 0;
+}

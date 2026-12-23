@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.7, R-10.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (dasselbe bei einem Lambda, das direkt aufgerufen wird).
+class B {
+public:
+    i32 v;
+    constructor(i32 x) { v = x; }
+    void set(i32 x) mut { v = x; }
+}
+
+i32 main(string[] args) {
+    B x = new B(1);
+    i32 r = ((Func<i32> f, B b) => {
+        i32 a = f();
+        return a * 100 + b.v;
+    })(() => { x = new B(9); return 1; }, x); // FEHLER
+    print(r.toString());
+    return 0;
+}

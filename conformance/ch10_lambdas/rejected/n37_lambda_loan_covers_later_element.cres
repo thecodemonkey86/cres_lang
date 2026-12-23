@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.7, R-5.9
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Lambda leert den Vektor, dessen Element ein späteres Argument ist; ebenso im Konstruktor).
+class B {
+public:
+    i32 v;
+    constructor(i32 x) { v = x; }
+    void set(i32 x) mut { v = x; }
+}
+
+class Q {
+public:
+    i32 r;
+    constructor(Func<i32> f, B b) { r = f() * 100 + b.v; }
+}
+
+i32 main(string[] args) {
+    B[] x = [new B(1)];
+    B[] y = [new B(2)];
+    print(new Q(() => { y.clear(); return 1; }, x[0]).r.toString());
+    print(new Q(() => { x.clear(); return 1; }, x[0]).r.toString()); // FEHLER
+    return 0;
+}

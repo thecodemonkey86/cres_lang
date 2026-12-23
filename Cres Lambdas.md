@@ -36,7 +36,7 @@ The decisions for this chapter appear in Sections 11 and 23 of the design decisi
 - A **mutable borrow** is used if the body assigns to the variable, borrows it with `mut x`, or calls a `mut` method on it. The same applies to operations on its fields.
 - Other captures are **read-only borrows**.
 
-An ordinary lambda may appear only as an argument or in a direct call such as `((i32 v) => v + 1)(3)`. Its borrows last for the call and participate in loan checking alongside borrowed arguments (R-5.9 and R-5.10). `sort(mut list, (Foo a, Foo b) => a.x < list.length)` is an error because `list` would be borrowed both mutably and read-only at the same time. The stages and terminal operations of a chain (chapter 13, R-13.109) take ordinary lambdas as arguments; the compiler inserts them into the fused loop.
+An ordinary lambda may appear only as an argument or in a direct call such as `((i32 v) => v + 1)(3)`. Its borrows last for the call and participate in loan checking alongside borrowed arguments (R-5.9 and R-5.10), also towards the arguments after the lambda and for every type, a copyable one included (decided on 23.12.2026): `f(() => { x = new B(9); return 1; }, x)` is an error like `f(mut x, x)`, and so are two lambdas of one call of which one writes what the other uses. `sort(mut list, (Foo a, Foo b) => a.x < list.length)` is an error because `list` would be borrowed both mutably and read-only at the same time. The stages and terminal operations of a chain (chapter 13, R-13.109) take ordinary lambdas as arguments; the compiler inserts them into the fused loop.
 
 **R-10.8 (`own` lambdas).** An `own` lambda captures by value when the lambda expression is evaluated.
 - Copy primitive values.
@@ -63,7 +63,7 @@ Later assignments to the original variable do not affect the captured value.
 
 **R-10.16 (Parameters of type Func).** A parameter `Func<…> f` takes an ordinary lambda, an `own` lambda, or an existing function value as a read-only borrow. The method may call `f` any number of times or pass it as an argument. It cannot store or return it. An `own Func<…> f` parameter takes ownership and accepts only `own` lambdas and function values. The same holds for parameters of an `extern` method: a `Func` parameter borrows the function value for the duration of the C call, an `own Func` parameter moves it to C until C releases it (R-15.25, R-15.26).
 
-**R-10.17 (Calling a function value).** Use `f(a₁, …, aₙ)` for a variable or parameter, or call a field such as `this.handler(x)`. Arguments follow the method-call rules (Chapters 5 and 8). R-8.13 requires a result to be used or explicitly discarded with `discard`.
+**R-10.17 (Calling a function value).** Use `f(a₁, …, aₙ)` for a variable or parameter, or call a field such as `this.handler(x)`. Arguments follow the method-call rules (Chapters 5 and 8). A call borrows the function value like a receiver, already while the arguments are evaluated (Chapter 5, 4.2; decided on 23.12.2026): `f(eat(f))` with an `own` parameter is an error. If the function value lies in a `shared` object, the object is locked for reading until the call ends; a lambda that replaces or removes itself while it runs throws `BorrowError`. R-8.13 requires a result to be used or explicitly discarded with `discard`.
 
 **R-10.18 (Overloading).** A lambda argument is an exact match for an overload if it matches the parameter type under R-10.14. Otherwise the candidate is inapplicable (R-7.17). Where an overload derives a type parameter from the return type of the lambda (R-7.28), a lambda that returns a value does not match a function type that returns `void`, and vice versa.
 
@@ -111,8 +111,8 @@ The test programs are in `conformance/ch10_lambdas/`; they are tested with `cres
 |---|---|---|
 | R-10.3 R-10.4 Return type, `var` | `a01_basics.cres` | `n01_non_own_lambda_in_var.cres`, `n02_return_type_mismatch.cres` |
 | R-10.5 Tortoise | `a01_basics.cres` | `n03_break_from_lambda.cres` |
-| R-10.7 Normal Lambda | `a02_capture.cres` | `n04_store_non_own_lambda.cres`, `n05_loan_conflict.cres` |
+| R-10.7 Normal Lambda | `a02_capture.cres`, runtime `l10_lambda_loans_end_with_call.cres` | `n04_store_non_own_lambda.cres`, `n05_loan_conflict.cres`, `n31_lambda_loan_covers_later_argument.cres` to `n41_lambda_loan_covers_argument_of_direct_call.cres`, `n45_string_argument_in_second_lambda.cres` |
 | R-10.8 – R-10.11 `own` Lambda | `a02_capture.cres` | `n06_borrow_by_value.cres`, `n07_this_in_own_lambda.cres`, `n08_mutate_captured_value.cres`, `n09_moved_after_capture.cres` |
 | R-10.13 R-10.14 Func | `a03_function_types.cres` | `n10_mut_on_return_type.cres`, `n11_mut_in_other_type.cres`, `n12_parameter_mismatch.cres` |
-| R-10.15 – R-10.17 Functional values | `a03_function_types.cres`, runtime `l06_direct_call_arguments.cres`, `l08_shared_function_value.cres`, `l09_function_types_run.cres` | `n13_copy_func.cres`, `n14_store_parameter.cres`, `n15_unused_result.cres`, `n30_copy_shared_func.cres` |
+| R-10.15 – R-10.17 Functional values | `a03_function_types.cres`, runtime `l06_direct_call_arguments.cres`, `l08_shared_function_value.cres`, `l09_function_types_run.cres`; Chapter 5: runtime `l133_running_function_value_replaces_itself.cres` to `l135_function_value_replaced_by_its_argument.cres` | `n13_copy_func.cres`, `n14_store_parameter.cres`, `n15_unused_result.cres`, `n30_copy_shared_func.cres`, `n42_function_value_moved_by_own_argument.cres` to `n44_function_value_of_choice_moved_by_argument.cres` |
 | R-10.1, R-10.19 Destructuring parameter | `l05_destructuring_parameter.cres` | `n21_destructuring_parameter_mut.cres`, `n22_destructuring_parameter_count.cres`, `n23_destructuring_parameter_widened.cres` |

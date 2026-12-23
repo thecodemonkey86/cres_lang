@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.9, R-8.4
+// Aussage: R-5.9/e
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine Auswahl als Argument leiht beide Seiten bis zum Ende des Aufrufs; das zweite Argument verschiebt eine davon).
+class A {
+public:
+    i64[] w = [1, 2, 3];
+    i64 sum(i64 q) { return w.length * 10 + q; }
+}
+
+class U {
+public:
+    static i64 eat(own A a) { return a.w.length; }
+    static i64 both(A a, i64 q) { return a.w.length * 10 + q; }
+}
+
+i32 main(string[] args) {
+    A a = new A();
+    A b = new A();
+    bool c = args.length == 0;
+    print(U::both(c ? a : b, U::eat(new A())).toString());
+    print(U::both(c ? a : b, U::eat(a)).toString()); // FEHLER
+    return 0;
+}

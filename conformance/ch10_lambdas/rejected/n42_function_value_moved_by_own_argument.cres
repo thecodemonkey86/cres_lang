@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-5.10, R-10.17
+// Aussage: R-5.10/g
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein aufgerufener Funktionswert ist geliehen wie ein Empfänger, schon während der Auswertung der Argumente).
+class U {
+public:
+    static i32 eat(own Func<i32, i32> g) { return g(1); }
+}
+
+i32 main(string[] args) {
+    string s = "a";
+    Func<i32, i32> g = own (i32 x) => x;
+    Func<i32, i32> f = own (i32 x) => x + cast<i32>(s.length);
+    print(f(U::eat(g)).toString());
+    print(f(U::eat(f)).toString()); // FEHLER
+    return 0;
+}
