@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-5.9
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (beide Varianten verlangen mut; gemeldet wird das fehlende mut).
+class U {
+public:
+    static void f(mut i32 x) { }
+    static void f(mut string x) { }
+}
+
+i32 main(string[] args) {
+    i32 n = 1;
+    U::f(mut n);
+    U::f(n); // FEHLER
+    return 0;
+}

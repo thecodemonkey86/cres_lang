@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.17, R-7.26
+// Erwartet: Ausgabe "string T\ni64 T\ntrue\nlist one"; Exit-Code 0
+// Im Rumpf einer generischen Klasse passt zum Typ-Parameter T nur ein Wert vom Typ T; "a" und 3
+// wählen dort die Variante mit string und i64.
+class Box<T> {
+public:
+    string put(T x) { return "T"; }
+    string put(string s) { return "string"; }
+    string num(T x) { return "T"; }
+    string num(i64 n) { return "i64"; }
+
+    string puts(T x) {
+        return put("a") + " " + put(x);
+    }
+
+    string nums(T x) {
+        return num(3) + " " + num(x);
+    }
+}
+
+class Group<T> {
+public:
+    string add(own T[] xs) { return "list"; }
+    string add(own T x) { return "one"; }
+
+    string both(own T a, own T b) {
+        string first = add([a]);
+        return first + " " + add(b);
+    }
+}
+
+i32 main(string[] args) {
+    Box<bool> b = new Box<bool>();
+    print(b.puts(true));
+    print(b.nums(true));
+    print((b.put(false) == "T").toString());
+    Group<string[]> g = new Group<string[]>();
+    print(g.both(["x"], ["y", "z"]));
+    return 0;
+}

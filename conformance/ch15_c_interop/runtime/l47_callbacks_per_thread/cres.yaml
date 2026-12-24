@@ -1,0 +1,14 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.25, R-15.26, R-15.27
+# Erwartet: Ausgabe "10 20 30 40\nThread 15\nfrei Thread\nmain 25\nfrei main"; Exit-Code 0
+# Jeder Thread darf eigene Rückrufe übergeben und sie in späteren Aufrufen auslösen und
+# freigeben lassen, auch mehrere Threads zugleich.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build

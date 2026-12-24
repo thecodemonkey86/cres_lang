@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-4.22
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Fehler steht im Rumpf und nicht in der Wahl der Variante).
+class U {
+public:
+    static void f(Func<i32> g) { }
+    static void f(Func<string> g) { }
+}
+
+i32 main(string[] args) {
+    U::f(() => {
+        i64 n = "a"; // FEHLER
+        return n > 0 ? "x" : "y";
+    });
+    return 0;
+}

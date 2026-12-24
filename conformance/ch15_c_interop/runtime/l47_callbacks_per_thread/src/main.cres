@@ -1,0 +1,65 @@
+using cres.sync.Task;
+using cres.sync.Thread;
+
+extern("crestest") class C {
+public:
+    static i64 tl_cb_sum(Func<i64, i64> f, i64 n);
+    static void tl_cb_store(own Func<i64, i64> f);
+    static i64 tl_cb_call_stored(i64 x);
+    static void tl_cb_release_stored();
+}
+
+class Note {
+public:
+    string name;
+    i64 add;
+
+    constructor(string name, i64 add) {
+        this.name = name;
+        this.add = add;
+    }
+
+    destructor() {
+        print("frei " + name);
+    }
+}
+
+class Use {
+public:
+    static i64 sum(i64 factor) {
+        i64 calls = 0;
+        i64 r = 0;
+        for (i64 i = 0; i < 200; i++) {
+            r = C::tl_cb_sum((i64 x) => {
+                calls++;
+                return x * factor;
+            }, 5);
+        }
+        return calls == 1000 ? r : -1;
+    }
+
+    static void stored(string name, i64 add) {
+        Note n = new Note(name, add);
+        C::tl_cb_store(own (i64 x) => x + n.add);
+        print(name + " " + C::tl_cb_call_stored(5).toString());
+        C::tl_cb_release_stored();
+    }
+}
+
+i32 main(string[] args) {
+    Task<i64>[] tasks = [];
+    for (i64 k = 1; k < 5; k++) {
+        tasks.push(Thread::spawn(own () => Use::sum(k)));
+    }
+    string line = "";
+    for (i64 i = 0; i < tasks.length; i++) {
+        line += (i > 0 ? " " : "") + tasks[i].join().toString();
+    }
+    print(line);
+    Thread t = Thread::spawn(own () => {
+        Use::stored("Thread", 10);
+    });
+    t.join();
+    Use::stored("main", 20);
+    return 0;
+}

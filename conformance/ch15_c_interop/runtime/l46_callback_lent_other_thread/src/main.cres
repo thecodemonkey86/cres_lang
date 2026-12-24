@@ -1,0 +1,24 @@
+using cres.sync.Thread;
+
+extern("crestest") class C {
+public:
+    static void tl_cb_lend(Func<i64, i64> f, Func<void> body);
+    static i64 tl_cb_call_lent(i64 x);
+}
+
+i32 main(string[] args) {
+    i64 sum = 0;
+    C::tl_cb_lend((i64 x) => {
+        sum += x;
+        return sum;
+    }, () => {
+        print(C::tl_cb_call_lent(1).toString());
+        print(C::tl_cb_call_lent(2).toString());
+        Thread other = Thread::spawn(own () => {
+            print(C::tl_cb_call_lent(3).toString());
+        });
+        other.join();
+    });
+    print("ende");
+    return 0;
+}

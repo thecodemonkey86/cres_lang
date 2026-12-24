@@ -1544,37 +1544,45 @@ impl Program {
         }
     }
 
-    /// R-16.7: Erfüllt ein Mixin-Typ `Transferable` wegen einer Klasse nicht, die ihn importiert,
-    /// nennt der Zusatz der Meldung diese Klasse (von mehreren die im Alphabet erste); sonst leer.
+    /// Zusatz der Meldung nach R-7.26, wenn `arg` die Schranke `c` nicht erfüllt
     pub fn transfer_blocker(&self, arg: &Ty, c: &Ty) -> String {
-        let Ty::Named(cd, _) = c else { return String::new() };
-        if !self.is_transferable_mixin(*cd) {
-            return String::new();
+        match c {
+            Ty::Named(cd, _) if self.is_transferable_mixin(*cd) => self.transfer_reason(arg),
+            _ => String::new(),
         }
-        let mut t = arg;
-        while let Ty::Nullable(x) = t {
+    }
+
+    /// R-16.7: Ist ein Typ nur wegen einer anderen Klasse nicht übertragbar, die ihn als Mixin
+    /// importiert oder von ihm abgeleitet ist, nennt der Zusatz der Meldung diese Klasse (von mehreren
+    /// die im Alphabet erste); sonst leer.
+    pub fn transfer_reason(&self, ty: &Ty) -> String {
+        let mut t = ty;
+        while let Ty::Nullable(x) | Ty::Vector(x) | Ty::Array(x, _) | Ty::Slice(x) = t {
             t = x;
         }
         let Ty::Named(d, _) = t else { return String::new() };
-        if self.defs[*d].kind != DefKind::Mixin {
+        let mixin = self.defs[*d].kind == DefKind::Mixin;
+        if !mixin && (self.defs[*d].kind != DefKind::Class || !self.fields_transferable(t, &mut vec![t.clone()])) {
             return String::new();
         }
         let mut first: Option<&str> = None;
         for k in 0..self.defs.len() {
-            if self.defs[k].kind != DefKind::Class {
+            if self.defs[k].kind != DefKind::Class || k == *d {
                 continue;
             }
             let ct = Ty::Named(k, self.defs[k].tparams.iter().map(|&p| Ty::Param(p)).collect());
-            if !self.supertypes(&ct).iter().any(|s| matches!(s, Ty::Named(m, _) if m == d)) {
-                continue;
-            }
+            let blocks = if mixin {
+                self.supertypes(&ct).iter().any(|s| matches!(s, Ty::Named(m, _) if m == d)) && !self.fields_transferable(&ct, &mut vec![t.clone()])
+            } else {
+                self.is_subclass(k, *d) && !self.own_fields_transferable(&self.sub_type_for(&ct, t), &mut vec![t.clone()])
+            };
             let name = self.defs[k].name.as_str();
-            if !self.fields_transferable(&ct, &mut vec![t.clone()]) && first.is_none_or(|f| name < f) {
+            if blocks && first.is_none_or(|f| name < f) {
                 first = Some(name);
             }
         }
         match first {
-            Some(name) => format!(": {name} imports {} and is not transferable", self.defs[*d].name),
+            Some(name) => format!(": {name} {} {} and is not transferable", if mixin { "imports" } else { "is derived from" }, self.defs[*d].name),
             None => String::new(),
         }
     }

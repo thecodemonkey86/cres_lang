@@ -1,0 +1,37 @@
+using cres.sync.Thread;
+
+extern("crestest") class C {
+public:
+    static void tl_cb_store(own Func<i64, i64> f);
+    static i64 tl_cb_call_stored(i64 x);
+    static void tl_cb_release_stored();
+}
+
+class Note {
+public:
+    i64 add = 5;
+
+    destructor() {
+        print("frei");
+    }
+}
+
+class Setup {
+public:
+    static void store() {
+        Note n = new Note();
+        C::tl_cb_store(own (i64 x) => x + n.add);
+    }
+}
+
+i32 main(string[] args) {
+    Setup::store();
+    print(C::tl_cb_call_stored(1).toString());
+    Thread other = Thread::spawn(own () => {
+        C::tl_cb_release_stored();
+        print("freigegeben");
+    });
+    other.join();
+    print("ende");
+    return 0;
+}

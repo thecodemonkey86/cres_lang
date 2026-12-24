@@ -1,0 +1,129 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.10, R-13.109, R-8.23
+// Erwartet: Ausgabe "12\n24\n12\n3\n2 3 4\n9\n12"; Exit-Code 0
+// Auch ein Wert, dessen Typ ein Typ-Parameter mit der Schranke Iterable<T, C> ist, lässt sich mit
+// for und als Kette durchlaufen, mit der Schranke MutIterable<T, C> auch mit mut.
+class Same {
+    import Iterable<i64, i64>;
+public:
+    i64 v = 4;
+
+    i64 begin() {
+        return 0;
+    }
+
+    bool done(i64 cursor) {
+        return cursor >= 3;
+    }
+
+    i64 next(i64 cursor) {
+        return cursor + 1;
+    }
+
+    ref i64 at(i64 cursor) {
+        return v;
+    }
+}
+
+class Three {
+    import MutIterable<i64, i64>;
+public:
+    i64[] v = [1, 2, 3];
+
+    i64 begin() {
+        return 0;
+    }
+
+    bool done(i64 cursor) {
+        return cursor >= v.length;
+    }
+
+    i64 next(i64 cursor) {
+        return cursor + 1;
+    }
+
+    ref i64 at(i64 cursor) {
+        return v[cursor];
+    }
+
+    ref mut i64 atMut(i64 cursor) mut {
+        return mut v[cursor];
+    }
+}
+
+class Sum {
+public:
+    static i64 loop<C : Iterable<i64, i64>>(C c) {
+        i64 s = 0;
+        for (i64 x : c) {
+            s += x;
+        }
+        return s;
+    }
+
+    static i64 chain<C : Iterable<i64, i64>>(C c) {
+        return c.seq().map((i64 x) => x * 2).sum();
+    }
+
+    static i64 count<T, C : Iterable<T, i64>>(C c, T first) {
+        i64 n = 0;
+        for (T x : c) {
+            n++;
+        }
+        return n;
+    }
+
+    static i64 mixin1(Iterable<i64, i64> c) {
+        i64 s = 0;
+        for (i64 x : c) {
+            s += x;
+        }
+        return s;
+    }
+}
+
+class Holder<C : MutIterable<i64, i64>> {
+public:
+    C c;
+
+    constructor(own C c) {
+        this.c = c;
+    }
+
+    void bump() mut {
+        for (mut i64 x : mut c) {
+            x += 1;
+        }
+    }
+
+    string text() {
+        string line = "";
+        for (i64 x : c) {
+            line += (line == "" ? "" : " ") + x.toString();
+        }
+        return line;
+    }
+
+    i64 total() {
+        i64 s = 0;
+        for (i64 x : c) {
+            s += x;
+        }
+        return s;
+    }
+}
+
+i32 main(string[] args) {
+    print(Sum::loop(new Same()).toString());
+    print(Sum::chain(new Same()).toString());
+    print(Sum::mixin1(new Same()).toString());
+    i64 one = 1;
+    print(Sum::count(new Same(), one).toString());
+    var h = new Holder<Three>(new Three());
+    h.bump();
+    print(h.text());
+    print(h.total().toString());
+    shared Same r = new Same();
+    print(Sum::loop(r).toString());
+    return 0;
+}

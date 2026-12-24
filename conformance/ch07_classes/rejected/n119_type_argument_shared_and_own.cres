@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-4.44
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Argument ergibt T = shared P, das andere T = P).
+class P {
+public:
+    i64 n = 1;
+}
+
+class U {
+public:
+    static own T[] both<T>(own T a, own T b) {
+        return [a, b];
+    }
+}
+
+i32 main(string[] args) {
+    shared P s = new P();
+    shared P t = s;
+    shared P[] v = U::both(s, t);
+    var w = U::both(s, new P()); // FEHLER
+    return 0;
+}

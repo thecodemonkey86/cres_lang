@@ -1,0 +1,56 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.17, R-5.9, R-5.3
+// Erwartet: Ausgabe "value mut 4 value\nmut Base Sub\nBase own Sub own Sub Base\nshared 3 other\nBase"; Exit-Code 0
+// Eine Variante, deren mut oder own das Argument nicht erfüllen kann, steht nicht zur Wahl, solange
+// eine andere passt.
+class Base {
+public:
+    i64 k = 3;
+}
+
+class Sub : Base {
+}
+
+class U {
+public:
+    static string m(mut i32 x) {
+        x++;
+        return "mut";
+    }
+    static string m(i64 x) { return "value"; }
+
+    static string n(mut Base x) { return "mut Base"; }
+    static string n(Sub x) { return "Sub"; }
+
+    static string o(Base x) { return "Base"; }
+    static string o(own Sub x) { return "own Sub"; }
+
+    static string s(shared Sub x) { return "shared " + x.k.toString(); }
+    static string s(Base x) { return "other"; }
+
+    static string lent(Sub s) {
+        return U::o(s) + " " + U::o(new Sub());
+    }
+}
+
+class Holder {
+public:
+    Sub item = new Sub();
+
+    string give() {
+        return U::o(item);
+    }
+}
+
+i32 main(string[] args) {
+    i32 i = 3;
+    print(U::m(7) + " " + U::m(mut i) + " " + i.toString() + " " + U::m(i));
+    Sub k = new Sub();
+    print(U::n(mut k) + " " + U::n(k));
+    shared Sub t = new Sub();
+    print(U::lent(k) + " " + U::o(k) + " " + U::o(t));
+    Holder h = new Holder();
+    print(U::s(t) + " " + U::s(h.item));
+    print(h.give());
+    return 0;
+}

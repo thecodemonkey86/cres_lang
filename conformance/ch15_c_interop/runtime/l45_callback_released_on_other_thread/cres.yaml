@@ -1,0 +1,14 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.27, R-15.26
+# Erwartet: Ausgabe "6"; Exit-Code 2; Fehlerausgabe enthält "NativeError"
+# Auch release gehört auf den Thread, der den Rückruf übergeben hat: Der Destruktor des
+# Erfassten liefe sonst auf einem anderen.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build

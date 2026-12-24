@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-16.9, R-16.7
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Named ist von Base abgeleitet, und ihr Typ-Parameter T ohne Transferable gilt als nicht übertragbar).
+using cres.sync.Thread;
+
+class Base {
+public:
+    i64 k = 1;
+
+    virtual void show() {
+        print("base");
+    }
+}
+
+class Named<T> : Base {
+public:
+    T name;
+
+    constructor(own T name) {
+        this.name = name;
+    }
+
+    override void show() {
+        print("named");
+    }
+}
+
+i32 main(string[] args) {
+    Base b = new Named<string>("a");
+    Thread t = Thread::spawn(own () => { b.show(); }); // FEHLER
+    t.join();
+    return 0;
+}

@@ -1,0 +1,14 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.27, R-15.25
+# Erwartet: Ausgabe "1\n3"; Exit-Code 2; Fehlerausgabe enthält "NativeError"
+# Ein geliehener Rückruf gilt nur auf seinem Thread, auch solange der Aufruf läuft, für den er
+# geliehen ist.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build

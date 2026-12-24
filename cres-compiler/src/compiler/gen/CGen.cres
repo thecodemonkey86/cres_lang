@@ -3496,7 +3496,7 @@ private:
                     cargs.push(cb);
                     cargs.push("rt_native_cb_release");
                 } else {
-                    b.append("    RtCb " + cb + ";\n    " + cb + ".f = " + a + ";\n    " + cb + ".live = RT_CB_LIVE;\n");
+                    b.append("    RtCb " + cb + ";\n    rt_native_cb_lend(&" + cb + ", " + a + ");\n");
                     cargs.push("&" + cb);
                     lent.push(cb);
                 }

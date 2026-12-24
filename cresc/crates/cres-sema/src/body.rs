@@ -165,6 +165,11 @@ pub struct Checker<'p> {
     /// Steht der gerade geprüfte Ausdruck direkt als Argument eines Aufrufs?
     as_argument: bool,
     quiet: usize,
+    /// Fehler, die die Probe auf der Stufe `counted` verschluckt hat: Daran sieht die Auflösung einer
+    /// Überladung, ob ein Lambda zu einem Funktionstyp passt (R-10.14). Tiefere Proben zählen nicht;
+    /// ihre Fehler sind keine des Ausdrucks.
+    silenced: usize,
+    counted: usize,
     /// Gedächtnis der Argument-Proben (M53, wie `probeMemo` in `crescc` seit M7): je Ausdruck
     /// (Adresse des Knotens) Typ, Flussstand, Zahl der sichtbaren Variablen und Nummer der
     /// jüngsten. Ein Argument wird für die Auflösung der Überladungen als Probe geprüft und
@@ -303,27 +308,6 @@ fn float_text(e: &ast::Expr) -> &str {
     }
 }
 
-/// Zahlliterale an den Enden von `?:`, `??` und Klammern (R-7.17); `false`, wenn ein Ende
-/// kein Zahlliteral ist
-fn literal_leaves(e: &ast::Expr, out: &mut Vec<ArgShape>) -> bool {
-    match &e.kind {
-        E::Paren(x) => literal_leaves(x, out),
-        E::Conditional { then, otherwise, .. } => literal_leaves(then, out) && literal_leaves(otherwise, out),
-        E::Coalesce { left, right } => literal_leaves(left, out) && literal_leaves(right, out),
-        _ => match literal_info(e) {
-            Some((false, v)) => {
-                out.push(ArgShape::Int(v));
-                true
-            }
-            Some((true, _)) => {
-                out.push(ArgShape::Float(float_text(e).to_string()));
-                true
-            }
-            None => false,
-        },
-    }
-}
-
 fn is_literal(e: &ast::Expr) -> bool {
     literal_info(e).is_some()
 }
@@ -338,6 +322,8 @@ impl<'p> Checker<'p> {
             last_call: None,
             as_argument: false,
             quiet: 0,
+            silenced: 0,
+            counted: 0,
             probe_memo: HashMap::new(),
             lambda_cleared: Vec::new(),
             ctor_fields: Vec::new(),
@@ -381,6 +367,8 @@ impl<'p> Checker<'p> {
     fn err(&mut self, span: Span, rule: &'static str, msg: impl Into<String>) {
         if self.quiet == 0 {
             self.p.error(self.ctx.file, span, rule, msg);
+        } else if self.quiet == self.counted {
+            self.silenced += 1;
         }
     }
 
@@ -406,6 +394,8 @@ impl<'p> Checker<'p> {
     fn err_also(&mut self, span: Span, rule: &'static str, also: Vec<&'static str>, msg: impl Into<String>) {
         if self.quiet == 0 {
             self.p.error_also(self.ctx.file, span, rule, also, msg);
+        } else if self.quiet == self.counted {
+            self.silenced += 1;
         }
     }
 
@@ -453,6 +443,9 @@ impl<'p> Checker<'p> {
         if self.quiet > 0 {
             let n = self.p.diags.len();
             let r = self.p.resolve_type(self.ctx.file, &scope, t);
+            if self.quiet == self.counted {
+                self.silenced += self.p.diags.len() - n;
+            }
             self.p.diags.truncate(n);
             self.p.drop_pending();
             r
@@ -3056,6 +3049,10 @@ impl<'p> Checker<'p> {
                 Ty::Prim(P::Char)
             }
             Ty::Nullable(x) => self.element_type(&x.clone(), mutable, span),
+            // R-13.10: ein Typ-Parameter mit der Schranke Iterable bzw. MutIterable
+            Ty::Param(x) if self.p.constraints_of(*x).iter().any(|c| self.p.iterated_by(c, mutable).is_some()) => {
+                self.p.constraints_of(*x).iter().find_map(|c| self.p.iterated_by(c, mutable)).unwrap()
+            }
             other @ Ty::Named(..) => {
                 if let Some(el) = self.p.iterated_by(other, mutable) {
                     return el;
@@ -4180,12 +4177,12 @@ impl<'p> Checker<'p> {
 
     /// Welches `T` aus `all` nimmt den rechten Operanden an? Entschieden wird wie bei einem Aufruf
     /// von `equals` bzw. `compareTo` (R-7.17); `Err(true)`: mehrere passen gleich gut.
-    fn compare_type(&self, all: &[Ty], y: &ArgShape, leaves: &[ArgShape]) -> Result<Ty, bool> {
+    fn compare_type(&mut self, all: &[Ty], y: &ArgShape, right: Option<&ast::Expr>) -> Result<Ty, bool> {
         let mut fits: Vec<(&Ty, u8)> = Vec::new();
         for t in all {
-            let r = match t {
-                Ty::Param(_) => matches!(y, ArgShape::Ty(y) if y.unformed() == t).then_some(0),
-                _ => self.rank_arg(y, leaves, t),
+            let r = match right {
+                Some(e) => self.rank_arg(e, y, t),
+                None => self.rank(y, t),
             };
             fits.extend(r.map(|r| (t, r)));
         }
@@ -4206,11 +4203,7 @@ impl<'p> Checker<'p> {
             return all.into_iter().next();
         }
         let y = self.shape_of(r);
-        let mut leaves = Vec::new();
-        if !matches!(y, ArgShape::Ty(_)) || !literal_leaves(r, &mut leaves) {
-            leaves.clear();
-        }
-        self.compare_type(&all, &y, &leaves).ok()
+        self.compare_type(&all, &y, Some(r)).ok()
     }
 
     fn compare(&mut self, a: &Ty, b: &Ty, right: &ast::Expr, span: Span) {
@@ -4229,7 +4222,7 @@ impl<'p> Checker<'p> {
             }
         }
         let all = self.compare_types(a.unformed().core(), "cres.core.Comparable");
-        match self.compare_type(&all, &ArgShape::Ty(b.unformed().core().clone()), &[]) {
+        match self.compare_type(&all, &ArgShape::Ty(b.unformed().core().clone()), None) {
             Ok(t) => {
                 self.store_of(right, t);
                 return;
@@ -4267,7 +4260,7 @@ impl<'p> Checker<'p> {
         }
         let (x, y) = (a.unformed().core(), b.unformed().core());
         let all = self.compare_types(x, "cres.core.Equatable");
-        let target = self.compare_type(&all, &ArgShape::Ty(y.clone()), &[]);
+        let target = self.compare_type(&all, &ArgShape::Ty(y.clone()), None);
         let rule_msg: Option<(&'static str, String)> = match (x, y) {
             (Ty::Named(..) | Ty::Param(_), _) if target.is_ok() => {
                 self.store_of(right, target.unwrap_or(Ty::Error));
@@ -5072,20 +5065,111 @@ impl<'p> Checker<'p> {
         t
     }
 
-    /// Rang eines Arguments, dessen Enden alle Zahlliterale sind (`b ? 0 : 1`): Passt sein Typ
-    /// ohne Zusammenhang nicht, zählt der schlechteste Rang seiner Enden (R-7.17).
-    fn rank_arg(&self, a: &ArgShape, leaves: &[ArgShape], p: &Ty) -> Option<u8> {
-        if let Some(r) = self.rank(a, p) {
+    /// Rang des Arguments `e` mit der Form `a` (R-7.17). Ein Vektor- oder Tupelliteral zählt nach
+    /// seinen Elementen, denn es passt sich an den Parameter an; bei `?:`, `??` und Klammern zählen
+    /// die Enden, wenn der Typ des Ganzen ohne Zusammenhang nicht passt (`b ? 0 : 1`). Es gilt jeweils
+    /// der schlechteste Rang.
+    fn rank_arg(&mut self, e: &ast::Expr, a: &ArgShape, p: &Ty) -> Option<u8> {
+        let literal = matches!(e.kind, E::Array(_) | E::Tuple(_));
+        if let Some(r) = self.rank(a, p).filter(|_| !literal) {
             return Some(r);
         }
-        if leaves.is_empty() {
-            return None;
-        }
-        let mut worst = 0;
-        for l in leaves {
-            worst = worst.max(self.rank(l, p)?);
+        let (pt, nullable) = match p.unformed() {
+            Ty::Nullable(x) => (x.unformed().clone(), true),
+            other => (other.clone(), false),
+        };
+        let parts: Vec<(&ast::Expr, Ty)> = match (&e.kind, &pt) {
+            (_, Ty::Error) => return Some(0),
+            (E::Paren(x), _) => vec![(x, p.clone())],
+            (E::Conditional { then, otherwise, .. }, _) => vec![(then, p.clone()), (otherwise, p.clone())],
+            (E::Coalesce { left, right }, _) => vec![(left, p.clone()), (right, p.clone())],
+            (E::Array(xs), Ty::Vector(t) | Ty::Slice(t)) => xs.iter().map(|x| (x, (**t).clone())).collect(),
+            (E::Array(xs), Ty::Array(t, n)) if n.is_none_or(|n| n == xs.len() as u64) => xs.iter().map(|x| (x, (**t).clone())).collect(),
+            (E::Tuple(xs), Ty::Tuple(ts)) if xs.len() == ts.len() => xs.iter().zip(ts.iter().cloned()).collect(),
+            // für einen anderen Typ, etwa ein Mixin, zählt der Typ des Literals; [] hat keinen
+            _ if literal && !matches!(a, ArgShape::Ty(t) if t.is_error()) => return self.rank(a, p),
+            _ => return None,
+        };
+        let mut worst = if nullable && literal { 3 } else { 0 };
+        for (x, t) in parts {
+            let mut s = self.shape_of(x);
+            if let (E::Coalesce { left, .. }, ArgShape::Ty(l)) = (&e.kind, &s) {
+                // links von ?? bleibt nur, was nicht null ist
+                if std::ptr::eq(&**left, x) {
+                    s = ArgShape::Ty(l.unformed().core().clone());
+                }
+            }
+            worst = worst.max(self.rank_arg(x, &s, &t)?);
         }
         Some(worst)
+    }
+
+    /// R-7.17: Lassen die Markierungen der Parameter von `m` diese Argumente zu? `mut` steht am
+    /// Argument genau dann, wenn der Parameter es verlangt (R-5.9), und einen Wert, den der Parameter
+    /// übernimmt, kann das Argument abgeben. Es zählt nur die Form, nicht der Stand an der Stelle.
+    fn modes_hold(&self, m: &MethodInfo, args: &[ast::Arg], shapes: &[ArgShape]) -> bool {
+        m.params.iter().zip(args).zip(shapes).all(|((p, a), s)| {
+            if p.mode == Mode::Mut {
+                return a.borrow_mut || matches!(a.expr.kind, E::Lambda { .. });
+            }
+            let stores = p.mode == Mode::Own || Self::is_shared(&p.ty) || weak_inner(&p.ty).is_some();
+            !a.borrow_mut && (!stores || !matches!(s, ArgShape::Ty(t) if !self.gives(&a.expr, t, &p.ty)))
+        })
+    }
+
+    /// Kann der Ausdruck `e` vom Typ `vt` seinen Wert an ein Ziel vom Typ `dest` abgeben (R-5.3, V-9)?
+    fn gives(&self, e: &ast::Expr, vt: &Ty, dest: &Ty) -> bool {
+        match &e.kind {
+            E::Paren(x) => self.gives(x, vt, dest),
+            E::Conditional { then: a, otherwise: b, .. } | E::Coalesce { left: a, right: b } => self.gives(a, vt, dest) && self.gives(b, vt, dest),
+            _ if self.shared_to_own(vt, dest) => false,
+            _ if !self.movable(vt) => true,
+            E::Name(n) => self.find_local(&n.name).is_some_and(|l| !l.kind.is_borrow() && self.capturing_frames(l.id).is_empty()),
+            E::Member { .. } | E::Index { .. } | E::This | E::As { .. } => false,
+            E::Call { .. } => !self.ref_calls.contains_key(&e.span),
+            _ => true,
+        }
+    }
+
+    /// R-10.14, R-10.18: Zu welchen Varianten passen die Lambdas unter den Argumenten auch mit ihrem
+    /// Ergebnis? Es bleiben die mit den wenigsten Fehlern. `false`: Keine passt, und das Lambda ist
+    /// für sich genommen richtig.
+    fn keep_fitting_lambdas(&mut self, viable: &mut Vec<(MethodInfo, Vec<u8>)>, args: &[ast::Arg]) -> bool {
+        for (i, a) in args.iter().enumerate() {
+            let alike = viable.iter().all(|(m, _)| m.params[i].ty.unformed() == viable[0].0.params[i].ty.unformed());
+            if alike || !matches!(a.expr.kind, E::Lambda { .. }) {
+                continue;
+            }
+            let mut counts: Vec<usize> = Vec::new();
+            for k in 0..viable.len() {
+                let p = viable[k].0.params[i].clone();
+                counts.push(self.errors_in(&a.expr, (!p.open).then_some(&p.ty)));
+            }
+            let least = counts.iter().copied().min().unwrap_or(0);
+            let mut each = counts.iter();
+            viable.retain(|_| *each.next().unwrap() == least);
+            if least > 0 {
+                if self.errors_in(&a.expr, None) == 0 {
+                    return false;
+                }
+                // der Rumpf selbst ist falsch: Die Prüfung mit einer der Varianten meldet es
+                viable.truncate(1);
+            }
+        }
+        true
+    }
+
+    /// Zahl der Fehler im Argument `e`, wenn es gegen `want` geprüft wird
+    fn errors_in(&mut self, e: &ast::Expr, want: Option<&Ty>) -> usize {
+        let level = std::mem::replace(&mut self.counted, self.quiet + 1);
+        let seen = std::mem::take(&mut self.silenced);
+        self.probe(|c| {
+            c.as_argument = true;
+            c.expr(e, want);
+            c.as_argument = false;
+        });
+        self.counted = level;
+        std::mem::replace(&mut self.silenced, seen)
     }
 
     /// Rang eines Arguments für einen Parametertyp (R-7.17); `None`: passt nicht.
@@ -5099,7 +5183,7 @@ impl<'p> Checker<'p> {
             ArgShape::Int(v) => match pt.prim() {
                 Some(q) if q == default_int(*v) => 0,
                 Some(q) if is_numeric(q) && int_fits(*v, q) => 1,
-                _ if pt.is_error() || matches!(pt, Ty::Param(_)) => 0,
+                _ if pt.is_error() => 0,
                 _ => return None,
             },
             // ein Literal, das kein endliches f32 ist, passt nicht zu f32 (R-4.7)
@@ -5107,24 +5191,24 @@ impl<'p> Checker<'p> {
                 Some(P::F64) => 0,
                 Some(P::F32) if text.is_empty() || crate::ty::float_fits(text, P::F32) => 1,
                 Some(P::F32) => return None,
-                _ if pt.is_error() || matches!(pt, Ty::Param(_)) => 0,
+                _ if pt.is_error() => 0,
                 _ => return None,
             },
             ArgShape::Lambda(ps, ret) => match &pt {
                 Ty::Func(fps, fr) => {
                     // R-10.18: Ist der Rückgabetyp des Lambdas bekannt, muss void zu void passen.
                     let ret_ok = match ret {
-                        Some(r) if !r.is_error() && !matches!(**fr, Ty::Param(_) | Ty::Error) => (**fr == Ty::Void) == (*r == Ty::Void),
+                        Some(r) if !r.is_error() && !fr.is_error() => (**fr == Ty::Void) == (*r == Ty::Void),
                         _ => true,
                     };
-                    let ok = ret_ok && fps.len() == ps.len() && fps.iter().zip(ps).all(|(f, l)| f.mode == l.mode && (f.ty.unformed() == l.ty.unformed() || l.ty.is_error() || matches!(f.ty, Ty::Param(_))));
+                    let ok = ret_ok && fps.len() == ps.len() && fps.iter().zip(ps).all(|(f, l)| f.mode == l.mode && (f.ty.unformed() == l.ty.unformed() || l.ty.is_error()));
                     if ok {
                         0
                     } else {
                         return None;
                     }
                 }
-                Ty::Error | Ty::Param(_) => 0,
+                Ty::Error => 0,
                 _ => return None,
             },
             ArgShape::Ty(t) => {
@@ -5132,7 +5216,7 @@ impl<'p> Checker<'p> {
                     Ty::Nullable(x) => x.unformed().clone(),
                     other => other.clone(),
                 };
-                if t.is_error() || pt.is_error() || matches!(pt, Ty::Param(_)) || t == pt {
+                if t.is_error() || pt.is_error() || t == pt {
                     0
                 } else if let (Some(x), Some(y)) = (t.prim(), pt.prim()) {
                     if auto_converts(x, y) {
@@ -5151,7 +5235,7 @@ impl<'p> Checker<'p> {
         };
         let arg_nullable = matches!(a, ArgShape::Ty(t) if matches!(t.unformed(), Ty::Nullable(_)));
         // ein nullbares Argument passt nur zu einem nullbaren Parameter (R-6.1)
-        if arg_nullable && !nullable && !pt.is_error() && !matches!(pt, Ty::Param(_)) {
+        if arg_nullable && !nullable && !pt.is_error() {
             return None;
         }
         Some(if nullable && !arg_nullable { r.max(3) } else { r })
@@ -5168,27 +5252,20 @@ impl<'p> Checker<'p> {
             _ => (self.pending_recv.take(), std::mem::take(&mut self.recv_sources)),
         };
         let mut shapes: Vec<ArgShape> = args.iter().map(|a| self.shape_of(&a.expr)).collect();
-        let leaves: Vec<Vec<ArgShape>> = args
-            .iter()
-            .zip(&shapes)
-            .map(|(a, s)| {
-                let mut out = Vec::new();
-                if matches!(s, ArgShape::Ty(_)) && literal_leaves(&a.expr, &mut out) {
-                    out
-                } else {
-                    Vec::new()
-                }
-            })
-            .collect();
-        // R-7.28: Steht ein Typ-Parameter der Methode nur im Rückgabetyp eines Funktionsparameters,
-        // wird er aus dem Rückgabetyp des übergebenen Lambdas abgeleitet (R-10.3, R-10.4).
+        // R-7.28: Steht ein Typ-Parameter der Methode nur im Rückgabetyp eines Funktionsparameters
+        // oder ist er selbst der Typ des Parameters, wird er aus dem Rückgabetyp des übergebenen
+        // Lambdas abgeleitet (R-10.3, R-10.4).
         for i in 0..shapes.len() {
             if !matches!(shapes[i], ArgShape::Lambda(_, None)) {
                 continue;
             }
             let needed = cands.iter().any(|m| {
                 m.params.len() == args.len() && !m.tparams.is_empty()
-                    && matches!(m.params[i].ty.unformed().core(), Ty::Func(_, r) if ty_mentions(r, &m.tparams))
+                    && match m.params[i].ty.unformed().core() {
+                        Ty::Func(_, r) => ty_mentions(r, &m.tparams),
+                        Ty::Param(x) => m.tparams.contains(x),
+                        _ => false,
+                    }
             });
             if !needed {
                 continue;
@@ -5211,7 +5288,7 @@ impl<'p> Checker<'p> {
             }
             let m = self.instantiate(m0, &shapes);
             let Some(m) = m else { continue };
-            let ranks: Option<Vec<u8>> = shapes.iter().zip(&m.params).enumerate().map(|(i, (a, p))| self.rank_arg(a, &leaves[i], &p.ty)).collect();
+            let ranks: Option<Vec<u8>> = args.iter().zip(&shapes).zip(&m.params).map(|((x, a), p)| self.rank_arg(&x.expr, a, &p.ty)).collect();
             if let Some(r) = ranks {
                 viable.push((m, r));
                 bounds_ok.push(self.bounds_hold(m0, &shapes));
@@ -5222,6 +5299,13 @@ impl<'p> Checker<'p> {
         if bounds_ok.iter().any(|b| *b) {
             let mut keep = bounds_ok.iter();
             viable.retain(|_| *keep.next().unwrap());
+        }
+        // ebenso eine, deren Markierungen (mut, own) das Argument nicht erfüllen kann
+        if viable.len() > 1 && viable.iter().any(|(m, _)| self.modes_hold(m, args, &shapes)) {
+            viable.retain(|(m, _)| self.modes_hold(m, args, &shapes));
+        }
+        if viable.len() > 1 && !self.keep_fitting_lambdas(&mut viable, args) {
+            viable.clear();
         }
         let chosen = match viable.len() {
             0 => {
@@ -5244,7 +5328,7 @@ impl<'p> Checker<'p> {
                             break;
                         }
                         let pty = m.params[i].ty.clone();
-                        if self.rank_arg(&shapes[i], &leaves[i], &pty).is_some() {
+                        if self.rank_arg(&a.expr, &shapes[i], &pty).is_some() {
                             continue;
                         }
                         if !matches!(shapes[i], ArgShape::Ty(_)) {
@@ -5502,10 +5586,14 @@ impl<'p> Checker<'p> {
     /// An den losen Stellen nennen zuerst die Argumente mit festem Typ den Typ: Für einen
     /// Typ-Parameter müssen sie denselben nennen, sonst ist er nicht ableitbar (`f<T>(T a, T b)`
     /// mit `i8` und `i64`, in jeder Reihenfolge). Danach passen sich Literale an.
+    ///
+    /// Übernimmt der Parameter den Wert, gehört `shared` zum Typ (`id<R>(own R a)` mit `shared P`:
+    /// `R = shared P`). Leiht er ihn, genügt `P`; so ein Argument legt `T` deshalb erst fest, wenn es
+    /// kein anderes tut.
     fn infer_map(&self, m: &MethodInfo, shapes: &[ArgShape]) -> HashMap<ParamId, Ty> {
         let mut map: HashMap<ParamId, Ty> = HashMap::new();
         let mut strict: Vec<ParamId> = Vec::new();
-        for pass in 0..3 {
+        for pass in 0..4 {
             if pass == 1 {
                 strict = map.keys().copied().collect();
             }
@@ -5517,20 +5605,25 @@ impl<'p> Checker<'p> {
                 if (pass == 0) == loose {
                     continue;
                 }
-                if loose && (pass == 1) != matches!(a, ArgShape::Ty(_)) {
+                let lent = matches!(a, ArgShape::Ty(t) if Self::is_shared(t)) && p.mode != Mode::Own;
+                let turn = match a {
+                    ArgShape::Ty(_) if lent => 2,
+                    ArgShape::Ty(_) => 1,
+                    _ => 3,
+                };
+                if loose && pass != turn {
                     continue;
                 }
-                if pass == 1 {
-                    let ArgShape::Ty(t) = a else { continue };
+                if let (true, ArgShape::Ty(t)) = (loose, a) {
                     let mut probe: HashMap<ParamId, Ty> = HashMap::new();
-                    unify(self.p, &p.ty, t, &m.tparams, &mut probe);
+                    unify(self.p, &p.ty, t, &m.tparams, !lent, &mut probe);
                     for (k, v) in probe {
                         match map.get(&k) {
                             None => {
                                 map.insert(k, v);
                             }
                             // zwei feste Typen für denselben Typ-Parameter: nicht ableitbar (R-4.42)
-                            Some(old) if !strict.contains(&k) && *old != v => {
+                            Some(old) if !strict.contains(&k) && *old != v && !(lent && old.unformed() == v.unformed()) => {
                                 map.insert(k, Ty::Void);
                             }
                             _ => {}
@@ -5543,9 +5636,11 @@ impl<'p> Checker<'p> {
                     ArgShape::Int(v) => Ty::Prim(default_int(*v)),
                     ArgShape::Float(_) => Ty::Prim(P::F64),
                     ArgShape::Lambda(ps, Some(r)) => lambda_type(ps, r),
+                    // ohne bekannten Rückgabetyp tragen nur die Parametertypen bei
+                    ArgShape::Lambda(ps, None) if !loose => lambda_type(ps, &Ty::Error),
                     _ => continue,
                 };
-                unify(self.p, &p.ty, &at, &m.tparams, &mut map);
+                unify(self.p, &p.ty, &at, &m.tparams, !loose, &mut map);
             }
         }
         map
@@ -5794,7 +5889,7 @@ impl<'p> Checker<'p> {
                 for id in &frame.captures {
                     let Some(l) = self.local_by_id(*id).cloned() else { continue };
                     if !self.p.transferable(&l.ty) {
-                        let msg = format!("{} has type {}, which cannot be transferred to another thread", l.name, self.show(&l.ty));
+                        let msg = format!("{} has type {}, which cannot be transferred to another thread{}", l.name, self.show(&l.ty), self.p.transfer_reason(&l.ty));
                         self.err(span, "R-16.9", msg);
                     }
                 }
@@ -5833,7 +5928,7 @@ impl<'p> Checker<'p> {
                             self.err(span, "R-16.12", format!("A thread of a scope can borrow {} only read-only", l.name));
                             continue;
                         } else if !self.p.transferable(&l.ty) {
-                            let msg = format!("{} has type {}, which cannot be transferred to another thread", l.name, self.show(&l.ty));
+                            let msg = format!("{} has type {}, which cannot be transferred to another thread{}", l.name, self.show(&l.ty), self.p.transfer_reason(&l.ty));
                             self.err(span, "R-16.12", msg);
                         }
                     }
@@ -6784,8 +6879,21 @@ fn op_str(op: B) -> &'static str {
     }
 }
 
-/// Bindet Typ-Parameter einer generischen Methode an die Typen der Argumente.
-fn unify(p: &Program, param: &Ty, arg: &Ty, tps: &[ParamId], map: &mut HashMap<ParamId, Ty>) {
+/// Bindet Typ-Parameter einer generischen Methode an die Typen der Argumente. `formed`: `shared` und
+/// `weak` gehören zum Typ, den `arg` nennt. In einem Teil eines Typs ist das immer so (`T[]` mit
+/// `shared P[]`: `T = shared P`).
+fn unify(p: &Program, param: &Ty, arg: &Ty, tps: &[ParamId], formed: bool, map: &mut HashMap<ParamId, Ty>) {
+    match (param, arg) {
+        (Ty::Nullable(x), Ty::Nullable(y)) if formed => return unify(p, x, y, tps, formed, map),
+        (Ty::Nullable(x), y) if formed => return unify(p, x, y, tps, formed, map),
+        (Ty::Param(x), Ty::Formed(..)) if formed => {
+            if tps.contains(x) {
+                map.entry(*x).or_insert_with(|| arg.clone());
+            }
+            return;
+        }
+        _ => {}
+    }
     let arg = arg.unformed();
     match (param.unformed(), arg) {
         (Ty::Param(x), a) if tps.contains(x) => {
@@ -6794,19 +6902,19 @@ fn unify(p: &Program, param: &Ty, arg: &Ty, tps: &[ParamId], map: &mut HashMap<P
                 map.entry(*x).or_insert_with(|| a.clone());
             }
         }
-        (Ty::Nullable(x), Ty::Nullable(y)) => unify(p, x, y, tps, map),
-        (Ty::Nullable(x), y) => unify(p, x, y, tps, map),
-        (Ty::Vector(x) | Ty::Slice(x) | Ty::Array(x, _), Ty::Vector(y) | Ty::Slice(y) | Ty::Array(y, _)) => unify(p, x, y, tps, map),
+        (Ty::Nullable(x), Ty::Nullable(y)) => unify(p, x, y, tps, formed, map),
+        (Ty::Nullable(x), y) => unify(p, x, y, tps, formed, map),
+        (Ty::Vector(x) | Ty::Slice(x) | Ty::Array(x, _), Ty::Vector(y) | Ty::Slice(y) | Ty::Array(y, _)) => unify(p, x, y, tps, true, map),
         (Ty::Tuple(xs), Ty::Tuple(ys)) if xs.len() == ys.len() => {
             for (x, y) in xs.iter().zip(ys) {
-                unify(p, x, y, tps, map);
+                unify(p, x, y, tps, true, map);
             }
         }
         (Ty::Func(xs, xr), Ty::Func(ys, yr)) if xs.len() == ys.len() => {
             for (x, y) in xs.iter().zip(ys) {
-                unify(p, &x.ty, &y.ty, tps, map);
+                unify(p, &x.ty, &y.ty, tps, true, map);
             }
-            unify(p, xr, yr, tps, map);
+            unify(p, xr, yr, tps, true, map);
         }
         (Ty::Named(d, xs), a @ Ty::Named(..)) => {
             // Importiert die Klasse das Mixin mit verschiedenen Typargumenten (R-7.20), legt das
@@ -6818,7 +6926,7 @@ fn unify(p: &Program, param: &Ty, arg: &Ty, tps: &[ParamId], map: &mut HashMap<P
             for (i, x) in xs.iter().enumerate() {
                 let Some(y) = all.first().and_then(|ys| ys.get(i)) else { continue };
                 if all.iter().all(|ys| ys.get(i) == Some(y)) {
-                    unify(p, x, y, tps, map);
+                    unify(p, x, y, tps, true, map);
                 }
             }
         }

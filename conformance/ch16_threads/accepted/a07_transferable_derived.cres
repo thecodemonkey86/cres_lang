@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7, R-16.9
+// Eine generische Unterklasse lässt ihre Basisklasse übertragbar, wenn ihre Typ-Parameter Transferable
+// verlangen oder ihre eigenen Felder sie nicht benutzen.
+package conformance.ch16;
+
+using cres.sync.Thread;
+using cres.sync.Transferable;
+
+class Base {
+public:
+    i64 k = 1;
+
+    virtual void show() {
+        print("base");
+    }
+}
+
+class Named<T : Transferable> : Base {
+public:
+    T name;
+
+    constructor(own T name) {
+        this.name = name;
+    }
+
+    override void show() {
+        print("named");
+    }
+}
+
+class Counted<T> : Base {
+public:
+    i64 count = 0;
+
+    override void show() {
+        print("counted");
+    }
+}
+
+class Use {
+public:
+    static void run() {
+        Base b = new Named<string>("a");
+        Base c = new Counted<string>();
+        Thread t = Thread::spawn(own () => {
+            b.show();
+            c.show();
+        });
+        t.join();
+    }
+}

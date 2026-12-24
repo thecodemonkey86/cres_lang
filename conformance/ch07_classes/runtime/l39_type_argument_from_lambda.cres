@@ -1,0 +1,39 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.28, R-10.3, R-10.4, R-10.14
+// Erwartet: Ausgabe "2\n3 b\none one two void\n5\nyes 7"; Exit-Code 0
+// Ein Lambda trägt zur Ableitung seine Parametertypen bei. Steht der Typ-Parameter selbst da, ist
+// sein ganzer Funktionstyp das Typargument.
+class G {
+public:
+    static own R id<R>(own R a) {
+        return a;
+    }
+
+    static own T pick<T>(bool first, own T a, own T b) {
+        return first ? a : b;
+    }
+
+    static string one<T>(Func<T, bool> f) { return "one"; }
+    static string two<T, U>(Func<T, U, bool> f) { return "two"; }
+    static string nothing<T>(Func<T, void> f) { return "void"; }
+
+    static R run<R>(Func<R> f) {
+        return f();
+    }
+
+    static string test<T>(Func<T, bool> f, T x) {
+        return f(x) ? "yes" : "no";
+    }
+}
+
+i32 main(string[] args) {
+    var f = G::id(own (i32 b) => b + 1);
+    print(f(1).toString());
+    var g = G::pick(args.length > 0, own (i64 x) => "a", own (i64 x) => (x + 2).toString() + " b");
+    print(g(1));
+    print(G::one((i64 x) => x > 1) + " " + G::one((string s) => s == "") + " " + G::two((i64 x, string s) => x > 1) + " " + G::nothing((i64 x) => { }));
+    print(G::run(() => 5).toString());
+    i32 k = 7;
+    print(G::test((i64 x) => x == 7, k) + " " + k.toString());
+    return 0;
+}

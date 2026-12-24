@@ -230,6 +230,20 @@ API void tl_cb_store(tl_fn_i64 f, void* ctx, void (*release)(void*)) {
 
 API int64_t tl_cb_call_stored(int64_t x) { return stored_fn != NULL ? stored_fn(stored_ctx, x) : -1; }
 
+/* geliehener Rückruf, den C während body bereithält (R-15.27) */
+static tl_fn_i64 lent_fn = NULL;
+static void* lent_ctx = NULL;
+
+API int64_t tl_cb_call_lent(int64_t x) { return lent_fn != NULL ? lent_fn(lent_ctx, x) : -1; }
+
+API void tl_cb_lend(tl_fn_i64 f, void* ctx, void (*body)(void*), void* body_ctx) {
+    lent_fn = f;
+    lent_ctx = ctx;
+    body(body_ctx);
+    lent_fn = NULL;
+    lent_ctx = NULL;
+}
+
 /* ruft den gespeicherten Rückruf von einem Thread, den C gestartet hat (R-15.27) */
 #ifdef _WIN32
 static DWORD WINAPI stored_thread(LPVOID p) {

@@ -416,6 +416,8 @@ fn cb_ctype(k: CbKind) -> ffi::CRet {
 
 /// Kontext eines Rückrufs: C bekommt seine Adresse als `ctx` (R-15.25, R-15.26).
 struct CbData {
+    /// der Thread, der den Rückruf übergeben hat (R-15.27)
+    tid: i64,
     func: RefCell<Option<Rc<Closure>>>,
     params: Vec<CbKind>,
     ret: CbKind,
@@ -426,32 +428,39 @@ struct CbData {
 /// freigegeben werden): Für die Prüfung der Invarianten sind sie Wurzeln wie Variablen.
 static CB_HELD: std::sync::Mutex<Vec<usize>> = std::sync::Mutex::new(Vec::new());
 
-/// Der Interpreter dieses Threads; ein Thread, der in keinem Aufruf einer extern-Methode
-/// steht, beendet das Programm (R-15.27).
-fn current_interp() -> *mut Interp {
+/// Der Interpreter dieses Threads. Steht der Thread in keinem Aufruf einer extern-Methode oder
+/// hat ein anderer den Rückruf übergeben, endet das Programm sofort (R-15.27).
+fn current_interp(data: &CbData, what: &str) -> *mut Interp {
     let p = CURRENT.with(|c| c.get());
-    if p.is_null() {
-        use std::io::Write;
-        let _ = std::io::stdout().flush();
-        eprintln!("NativeError: C called a callback on a thread that is not inside a call of an extern method");
-        std::process::exit(2);
-    }
-    p
+    let wrong = if p.is_null() {
+        "is not inside a call of an extern method"
+    // SAFETY: Der Zeiger stammt aus in_c; der Interpreter ruht dort, bis C zurückkehrt.
+    } else if unsafe { (*p).tid } != data.tid {
+        "did not pass it"
+    } else {
+        return p;
+    };
+    use std::io::Write;
+    let _ = std::io::stdout().flush();
+    eprintln!("NativeError: C {what} a callback on a thread that {wrong}");
+    std::process::exit(2);
 }
 
 /// Einstieg jedes Rückrufs (libffi-Closure).
 unsafe extern "C" fn cb_entry(_cif: &ffi::ffi_cif, result: &mut u64, args: *const *const std::ffi::c_void, data: &CbData) {
     *result = 0;
-    let it = current_interp();
+    let it = current_interp(data, "called");
     // SAFETY: Der Zeiger stammt aus in_c; der Interpreter ruht dort, bis C zurückkehrt.
     unsafe { (*it).run_callback(data, args, result) }
 }
 
 /// `release` eines own-Rückrufs (R-15.26).
 unsafe extern "C" fn cb_release(ctx: *mut std::ffi::c_void) {
-    let it = current_interp();
     // SAFETY: ctx ist der Kontext, den call_c an C gegeben hat; er bleibt bestehen.
-    unsafe { (*it).release_callback(&*(ctx as *const CbData)) }
+    let data = unsafe { &*(ctx as *const CbData) };
+    let it = current_interp(data, "released");
+    // SAFETY: Der Zeiger stammt aus in_c; der Interpreter ruht dort, bis C zurückkehrt.
+    unsafe { (*it).release_callback(data) }
 }
 
 /// Ziel eines virtuellen Aufrufs für eine Klasse des Empfängers
@@ -1605,7 +1614,7 @@ impl Interp {
                         }
                     }
                     let cif = ffi::callback_cif(&ctypes, cb_ctype(ret));
-                    let data = Box::into_raw(Box::new(CbData { func: RefCell::new(Some(c.clone())), params, ret, live: Cell::new(true) }));
+                    let data = Box::into_raw(Box::new(CbData { tid: self.tid, func: RefCell::new(Some(c.clone())), params, ret, live: Cell::new(true) }));
                     // SAFETY: Der Kontext lebt, bis er nach dem Aufruf freigegeben wird (geliehen),
                     // oder für immer (own; so fällt ein Aufruf nach release auf).
                     let closure = ffi::Closure::new(cif, cb_entry, unsafe { &*data });

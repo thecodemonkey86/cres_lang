@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.17, R-10.14, R-10.18
+// Erwartet: Ausgabe "string i32 void string\ni64 string? string?\ns v\npair text\nBase"; Exit-Code 0
+// Ein Lambda passt nur zu einem Funktionstyp, in dessen Rückgabetyp sich sein Ergebnis umwandeln
+// lässt; daran unterscheidet die Auflösung Varianten mit gleichen Parametertypen.
+class Base {
+public:
+    i64 k = 1;
+}
+
+class Sub : Base {
+}
+
+class U {
+public:
+    static string f(Func<i32> g) { return "i32"; }
+    static string f(Func<string> g) { return "string"; }
+    static string f(Func<void> g) { return "void"; }
+
+    static string g(Func<i64, i64> h) { return "i64"; }
+    static string g(Func<i64, string?> h) { return "string?"; }
+
+    static string h(own Func<string> h, i32 x) { return "s"; }
+    static string h(own Func<void> h, i32 x) { return "v"; }
+
+    static string k(Func<(i64, string)> f) { return "pair"; }
+    static string k(Func<string> f) { return "text"; }
+
+    static string m(Func<Base> f) { return "Base"; }
+    static string m(Func<string> f) { return "string"; }
+}
+
+i32 main(string[] args) {
+    print(U::f(() => "a") + " " + U::f(() => 1) + " " + U::f(() => { i64 n = args.length; }) + " " + U::f(() => { return "b"; }));
+    print(U::g((i64 x) => x + 1) + " " + U::g((i64 x) => null) + " " + U::g((i64 x) => {
+        if (x > 1) {
+            return null;
+        }
+        return "a";
+    }));
+    print(U::h(own () => "a", 1) + " " + U::h(own () => { }, 1));
+    print(U::k(() => (1, "a")) + " " + U::k(() => "a"));
+    print(U::m(() => new Sub()));
+    return 0;
+}

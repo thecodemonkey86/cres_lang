@@ -1882,8 +1882,10 @@ int rt_native_end(void);
 #define RT_CB_LIVE 0x43624c76u
 typedef struct RtCb {
     rv f;
+    int64_t tid;                /* der Thread, der ihn übergeben hat (R-15.27) */
     uint32_t live;
 } RtCb;
+void rt_native_cb_lend(RtCb* cb, rv f);
 int rt_native_cb_enter(RtCb* cb);
 void rt_native_cb_leave(int st);
 RtCb* rt_native_cb_own(rv f);

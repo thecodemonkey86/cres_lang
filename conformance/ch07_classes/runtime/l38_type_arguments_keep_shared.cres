@@ -1,0 +1,104 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.28, R-4.42, R-4.44, R-13.17, R-13.27
+// Erwartet: Ausgabe "3 2 1\n9 3\n2 9\ntrue\ntrue true\n1\n3\n2 1\n2\n1 true\n3 3\n9\n4\nnull 9\nyes yes yes\n2 12\n2 2"; Exit-Code 0
+// shared und weak gehören zum Typargument, wo sie in einem Teil des Argumenttyps stehen oder der
+// Parameter den Wert übernimmt; ein nur geliehenes Argument nennt den Typ ohne sie.
+using cres.collections.Map;
+using cres.collections.Maps;
+using cres.collections.SortedMap;
+using cres.collections.Vectors;
+using cres.random.Random;
+
+class P {
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+}
+
+class G {
+public:
+    static own R id<R>(own R a) {
+        return a;
+    }
+
+    static i64 len<T>(T[] v) {
+        return v.length;
+    }
+
+    static own T[] both<T>(own T a, own T b) {
+        return [a, b];
+    }
+
+    static bool alike<T>(T a, T b) {
+        return true;
+    }
+
+    static own T last<T : Copyable>(T[] v) {
+        return v[v.length - 1];
+    }
+
+    static i64 pairs<A, B>((A, B)[] v) {
+        return v.length;
+    }
+
+    static own R[] each<T, R>(T[] v, Func<T, R> f) {
+        R[] out = [];
+        for (T x : v) {
+            out.push(f(x));
+        }
+        return out;
+    }
+
+    static own T? maybe<T>(own T? a) {
+        return a;
+    }
+
+    static string test<T>(Func<T, bool> f, T x) {
+        return f(x) ? "yes" : "no";
+    }
+}
+
+i32 main(string[] args) {
+    shared P[] v = [new P(1), new P(2), new P(3)];
+    Vectors::reverse(mut v);
+    print(v.seq().map((shared P p) => p.n.toString()).join(" "));
+    shared P s = v[1];
+    shared P t = G::id(s);
+    t.n = 9;
+    print(s.n.toString() + " " + G::len(v).toString());
+    shared P[] w = G::both(s, t);
+    print(w.length.toString() + " " + w[1].n.toString());
+    print(G::alike(s, t).toString());
+    P mine = new P(5);
+    print(G::alike(s, mine).toString() + " " + G::alike(mine, s).toString());
+    print(G::last(v).n.toString());
+    Map<i64, shared P> m = v.seq().toMap((shared P p) => p.n, (shared P p) => p);
+    print(m.length().toString());
+    Map<string, shared P> mm = Maps::from([("a", s), ("b", t)]);
+    print(mm.length().toString() + " " + G::pairs([("a", s)]).toString());
+    weak P[] ws = [s, t];
+    print(G::len(ws).toString());
+    i64? at = Vectors::findIndex(v, (shared P p) => p.n == 9);
+    print((at ?? -1).toString() + " " + Vectors::any(v, (shared P p) => p.n == 9).toString());
+    shared P[] back = G::each(v, (shared P p) => p);
+    print(back.length.toString() + " " + back[0].n.toString());
+    i64[] ns = G::each(v, (shared P p) => p.n);
+    print(ns[1].toString());
+    P[] own1 = [new P(4)];
+    P[] gone = G::id(own1);
+    print(gone[0].n.toString());
+    shared P? none = null;
+    shared P? some = G::maybe(s);
+    print((G::maybe(none) == null ? "null" : "value") + " " + (some == null ? "null" : some.n.toString()));
+    print(G::test((P p) => p.n == 9, s) + " " + G::test((shared P p) => p.n == 9, s) + " " + G::test((i64 x) => x == 1, 1));
+    Vectors::retain(mut v, (shared P p) => p.n > 1);
+    print(v.length.toString() + " " + v.seq().map((shared P p) => p.n).sum().toString());
+    SortedMap<i64, shared P> sm = v.seq().toSortedMap((shared P p) => p.n, (shared P p) => p);
+    Random r = new Random(1);
+    r.shuffle(mut v);
+    print(sm.length().toString() + " " + v.length.toString());
+    return 0;
+}

@@ -1,0 +1,69 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.17, R-4.31, R-4.32, R-4.35
+// Erwartet: Ausgabe "i64[]2 i64[]0 i64[]1 i64[]3\nstring\npair 2 one\nBS BS one\ndeep 2 deep 5 strings\nnullable true bool\nslice bool\narray2 array3\ni32[] i64[]\nui8 ui8 string\nvector text null"; Exit-Code 0
+// Ein Array- oder Tupel-Literal zählt beim Überladen nach seinen Elementen: Es passt sich an den
+// Parameter an, auch in ?: und Klammern und beliebig tief.
+class Base {
+public:
+    virtual string name() {
+        return "B";
+    }
+}
+
+class Sub : Base {
+public:
+    override string name() {
+        return "S";
+    }
+}
+
+class U {
+public:
+    static string f(i64[] x) { return "i64[]" + x.length.toString(); }
+    static string f(string x) { return "string"; }
+
+    static string g((i64, i32) t) { return "pair " + (t.0 + 1).toString(); }
+    static string g(i32 t) { return "one"; }
+
+    static string h(own Base[] v) { return "B" + v[0].name(); }
+    static string h(i64 v) { return "one"; }
+
+    static string k(i64[][] v) { return "deep " + v[1][0].toString(); }
+    static string k(string[] v) { return "strings"; }
+
+    static string l(i64?[] v) { return "nullable " + (v[0] == null).toString(); }
+    static string l(bool v) { return "bool"; }
+
+    static string m(Slice<i64> v) { return "slice"; }
+    static string m(bool v) { return "bool"; }
+
+    static string n(i64[3] v) { return "array3"; }
+    static string n(i64[2] v) { return "array2"; }
+
+    static string o(i32[] v) { return "i32[]"; }
+    static string o(i64[] v) { return "i64[]"; }
+
+    static string p(ui8 v) { return "ui8"; }
+    static string p(string v) { return "string"; }
+
+    static string q(i64[]? v) { return v == null ? "null" : "vector"; }
+    static string q(string v) { return "text"; }
+}
+
+i32 main(string[] args) {
+    bool b = args.length == 0;
+    ui8? u = null;
+    print(U::f([1, 1]) + " " + U::f([]) + " " + U::f(b ? [1] : [2, 3]) + " " + U::f(([1, 2, 3])));
+    print(U::f("a"));
+    print(U::g((1, 1)) + " " + U::g(7));
+    print(U::h([new Sub()]) + " " + U::h([new Sub(), new Base()]) + " " + U::h(1));
+    print(U::k([[1], [2, 3]]) + " " + U::k([[], [5]]) + " " + U::k(["a"]));
+    print(U::l([null, 1]) + " " + U::l(true));
+    print(U::m([1, 2]) + " " + U::m(false));
+    print(U::n([1, 2]) + " " + U::n([1, 2, 3]));
+    // Das erste Element allein machte daraus i32[]
+    print(U::o([1, 2]) + " " + U::o([1, 3000000000]));
+    print(U::p(b ? 0 : 1) + " " + U::p(u ?? 3) + " " + U::p("a"));
+    print(U::q([1]) + " " + U::q("a") + " " + U::q(null));
+    return 0;
+}

@@ -129,6 +129,7 @@ static void sync_retarget_fatal(const char* old_name, const char* old_msg, const
 static void abort_now(void);
 static int sync_fatal_reported(void);
 static void sync_input(int entering);
+static int64_t sync_self_id(void);
 static int native_sync(rv* out, const char* name, RObj* o, rv* args);
 static int native_sync_more(rv* out, const char* name, int64_t id, rv* args);
 static int native_child(rv* out, const char* name, RObj* o, rv* args);
@@ -6697,10 +6698,13 @@ static int utf8_valid(const unsigned char* s, int64_t n);
 static RT_TLS int native_depth = 0;         /* laufende extern-Aufrufe dieses Threads (R-15.27) */
 static RT_TLS int native_cb_failed = 0;     /* ein Rückruf ist gescheitert (R-15.28) */
 
-/* R-15.27: ein Thread, der in keinem Aufruf einer extern-Methode steht */
-static void native_cb_foreign(void) {
+/* R-15.27: ein Thread, der in keinem Aufruf einer extern-Methode steht (other = 0) oder den
+ * Rückruf nicht selbst übergeben hat. Was der Rückruf erfasst hat, gehört dem Thread, der ihn
+ * übergeben hat; deshalb läuft hier nichts mehr, auch kein Destruktor. */
+static void native_cb_foreign(const char* what, int other) {
     fflush(stdout);
-    fprintf(stderr, "NativeError: C called a callback on a thread that is not inside a call of an extern method\n");
+    fprintf(stderr, "NativeError: C %s a callback on a thread that %s\n", what,
+            other ? "did not pass it" : "is not inside a call of an extern method");
     fflush(stderr);
     _Exit(2);
 }
@@ -7056,6 +7060,7 @@ enum { CB_VOID = 0, CB_STR = 200, CB_STRN = 201, CB_BYTES = 202, CB_BAD = 255 };
 typedef struct DcCb {
     uint32_t live;
     int own;
+    int64_t tid;                /* der Thread, der ihn übergeben hat (R-15.27) */
     int64_t id;
     int n;                      /* Parameter in Cres */
     uint8_t ret;
@@ -7088,6 +7093,7 @@ static DcCb* dc_cb_new(int64_t id, const char* sig, int own) {
     DcCb* cb = (DcCb*)xmalloc(sizeof(DcCb));
     cb->live = RT_CB_LIVE;
     cb->own = own;
+    cb->tid = sync_self_id();
     cb->id = id;
     cb->n = 0;
     cb->ret = dc_cb_kind(sig, (size_t)(semi - sig));
@@ -7116,7 +7122,8 @@ static DcCb* dc_cb_new(int64_t id, const char* sig, int own) {
 /* v: die Parameter in C nach dem Kontext, der Reihe nach */
 static void dc_cb_run(DcCb* cb, const DcBits* v, DcBits* res) {
     res->u = 0;
-    if (native_depth <= 0 || !dc_cb_on) native_cb_foreign();
+    if (native_depth <= 0 || !dc_cb_on) native_cb_foreign("called", 0);
+    if (cb->tid != sync_self_id()) native_cb_foreign("called", 1);
     if (dc_cb_st != ST_OK) return;
     if (cb->live != RT_CB_LIVE) {
         dc_cb_st = rt_fatal("NativeError", "C called a callback after its release or after the end of the call it was passed to");
@@ -7194,7 +7201,8 @@ static void dc_cb_run(DcCb* cb, const DcBits* v, DcBits* res) {
 /* release eines own-Rückrufs (R-15.26): Der Handler bekommt die Nummer -(id + 1). */
 static void dc_cb_release(void* ctx) {
     DcCb* cb = (DcCb*)ctx;
-    if (native_depth <= 0 || !dc_cb_on) native_cb_foreign();
+    if (native_depth <= 0 || !dc_cb_on) native_cb_foreign("released", 0);
+    if (cb->tid != sync_self_id()) native_cb_foreign("released", 1);
     if (cb->live != RT_CB_LIVE) {
         if (dc_cb_st == ST_OK) dc_cb_st = rt_fatal("NativeError", "C released a callback more than once");
         return;
@@ -8939,6 +8947,7 @@ static int64_t sync_gen = 0;
 static int64_t sync_waiting = 0;
 static int64_t sync_external = 0;   /* Threads, die auf Eingabe warten */
 static RT_TLS int64_t sync_tid = 0;
+static int64_t sync_self_id(void) { return sync_tid; }
 static RT_TLS SyncThread* sync_self = NULL;
 
 /* der erste Programmfehler (R-16.6) */
@@ -12503,8 +12512,16 @@ static void native_cb_fail(const char* msg) {
     native_cb_failed = 1;
 }
 
+/* Func (R-15.25): der Funktionswert ist für die Dauer des Aufrufs geliehen */
+void rt_native_cb_lend(RtCb* cb, rv f) {
+    cb->f = f;
+    cb->tid = sync_tid;
+    cb->live = RT_CB_LIVE;
+}
+
 int rt_native_cb_enter(RtCb* cb) {
-    if (native_depth <= 0) native_cb_foreign();
+    if (native_depth <= 0) native_cb_foreign("called", 0);
+    if (cb->tid != sync_tid) native_cb_foreign("called", 1);
     if (native_cb_failed) return 1;
     if (cb->live != RT_CB_LIVE) {
         native_cb_fail("C called a callback after its release or after the end of the call it was passed to");
@@ -12533,14 +12550,14 @@ void rt_native_cb_leave(int st) {
 /* own Func (R-15.26): C hält den Funktionswert bis release */
 RtCb* rt_native_cb_own(rv f) {
     RtCb* cb = (RtCb*)xmalloc(sizeof(RtCb));
-    cb->f = f;
-    cb->live = RT_CB_LIVE;
+    rt_native_cb_lend(cb, f);
     return cb;
 }
 
 void rt_native_cb_release(void* ctx) {
     RtCb* cb = (RtCb*)ctx;
-    if (native_depth <= 0) native_cb_foreign();
+    if (native_depth <= 0) native_cb_foreign("released", 0);
+    if (cb->tid != sync_tid) native_cb_foreign("released", 1);
     if (cb->live != RT_CB_LIVE) {
         if (!native_cb_failed) native_cb_fail("C released a callback more than once");
         return;
