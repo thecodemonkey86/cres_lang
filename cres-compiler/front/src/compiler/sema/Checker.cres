@@ -7502,6 +7502,10 @@ private:
                 if (f != null) {
                     checkAccess(f.access, f.owner, id.line, id.col);
                     i64 fty = nonNullOperand(f.ty, callee, callee.line, callee.col);
+                    // die Absenkung des Aufrufs liest daran mut und own der Parameter
+                    if (callee.id >= 0) {
+                        setType(callee.id, fty);
+                    }
                     i64 retTy = callValue(fty, callee, args, id.line, id.col);
                     retFacts = 2;
                     return retTy;

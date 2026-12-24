@@ -1,0 +1,86 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.9, R-9.11, R-5.17, R-8.25
+// Erwartet: Ausgabe "3\nt3\nf1\nf2\nf1\nf2\nf3\nf3\n20 -1\ng1\nx2\ng2\ng3\n7\n9"; Exit-Code 0
+// try steht unter Sperren an einem geteilten Objekt (ref, for, Argument): Sie gelten im Rumpf, im
+// catch und im finally weiter und enden erst mit ihrem Block. Der Rumpf endet regulär, mit einer
+// Exception, mit return, break und continue; danach ist das Objekt wieder frei.
+class H {
+public:
+    i64[] v = [1, 2, 3];
+}
+
+class U {
+public:
+    static i64 find(shared H h, i64 x) {
+        for (i64 y : h.v) {
+            try {
+                if (y == x) {
+                    return y * 10;
+                }
+            } finally {
+                print("f" + y.toString());
+            }
+        }
+        return -1;
+    }
+
+    static void loop(shared H h) {
+        for (i64 y : h.v) {
+            try {
+                if (y == 1) {
+                    continue;
+                }
+                if (y == 3) {
+                    break;
+                }
+                throw new Exception("x" + y.toString());
+            } catch (Exception e) {
+                print(e.message);
+            } finally {
+                print("g" + y.toString());
+            }
+        }
+    }
+
+    static void add(mut i64[] v) {
+        try {
+            v.push(4);
+            throw new Exception("add");
+        } catch (Exception e) {
+            v.push(5);
+        }
+    }
+}
+
+i32 main(string[] args) {
+    shared H h = new H();
+    {
+        ref i64[] r = h.v;
+        try {
+            print(r.length.toString());
+        } catch (Exception e) {
+            print("e");
+        }
+        try {
+            throw new Exception("t");
+        } catch (Exception e) {
+            print(e.message + r.length.toString());
+        }
+    }
+    h.v.push(3);
+    print(U::find(h, 2).toString() + " " + U::find(h, 7).toString());
+    U::loop(h);
+    U::add(mut h.v);
+    h.v.push(6);
+    print(h.v.length.toString());
+    {
+        ref mut i64[] w = mut h.v;
+        try {
+            w.push(7);
+        } finally {
+            w.push(8);
+        }
+    }
+    print(h.v.length.toString());
+    return 0;
+}

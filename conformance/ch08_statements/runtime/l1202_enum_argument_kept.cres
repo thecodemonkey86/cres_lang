@@ -1,0 +1,68 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.2, R-4.25, R-8.10
+// Erwartet: Ausgabe "a,ab|ab\nab,abb\nt1,t1\nu1,u1|v\n3,6,1.5|100|1.5\n100,101,1.5\nabb abbb 4\nabbb abbbb abbbb"; Exit-Code 0
+// Auch die Argumente einer Enum-Variante und die Elemente eines Tupels oder Vektors zählen so, wie
+// sie bei ihrer Auswertung waren: Ein späteres ändert die Variable eines früheren.
+enum E {
+    Two(string a, string b),
+    Maybe(string a, string? b),
+    Num(i64 a, i64 b, f64 c),
+    None
+}
+
+class U {
+public:
+    static string app(mut string x) {
+        x = x + "b";
+        return x;
+    }
+
+    static i64 dbl(mut i64 x) {
+        x = x * 2;
+        return x;
+    }
+
+    static f64 set(mut i64 x, mut f64 y) {
+        x = 100;
+        y = y + 1.0;
+        return y;
+    }
+
+    static string? text(string s) {
+        return s + "1";
+    }
+
+    static string show(E e) {
+        switch (e) {
+            case Two(a, b): return a + "," + b;
+            case Maybe(a, b): return a + "," + (b ?? "null");
+            case Num(a, b, c): return a.toString() + "," + b.toString() + "," + c.toString();
+            case None: return "none";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string t = "a";
+    E e = E::Two(t, U::app(mut t));
+    print(U::show(e) + "|" + t);
+    print(U::show(E::Two(t, U::app(mut t))));
+    string? x = U::text("t");
+    if (x != null) {
+        E f = E::Maybe(x, take(mut x));
+        print(U::show(f));
+    }
+    string? y = U::text("u");
+    if (y != null) {
+        print(U::show(E::Two(y, replace(mut y, "v"))) + "|" + y);
+    }
+    i64 n = 3;
+    f64 z = 0.5;
+    print(U::show(E::Num(n, U::dbl(mut n), U::set(mut n, mut z))) + "|" + n.toString() + "|" + z.toString());
+    print(U::show(E::Num(n++, n, z)));
+    (string, string, i64) p = (t, U::app(mut t), t.length);
+    print(p.0 + " " + p.1 + " " + p.2.toString());
+    string[] v = [t, U::app(mut t), t];
+    print(v[0] + " " + v[1] + " " + v[2]);
+    return 0;
+}

@@ -64,14 +64,14 @@ public:
         i64 b = it.baseOf(d);
         shared VmFunc fn = none(it, "constructor");
         if (member < 0) {
-            fn = VmLower::ctor(c, null, d, file, b, it.debug, it.check);
+            fn = VmLower::ctor(c, null, d, member, file, b, it.debug, it.check);
         } else {
             ref Node decl = ws.files[file].unit.kids[c.p.defs[d].decl];
             i64 mi = Program::kidIndex(decl, "members");
             if (mi >= 0 && member < decl.kids[mi].kids.length) {
                 ref Node item = decl.kids[mi].kids[member];
                 if (item.kind == "ctor") {
-                    fn = VmLower::ctor(c, item, d, file, b, it.debug, it.check);
+                    fn = VmLower::ctor(c, item, d, member, file, b, it.debug, it.check);
                 }
             }
         }
@@ -283,7 +283,7 @@ public:
         Unwind? err = null;
         bool baseDone = false;
         try {
-            discard VmExec::exec(mut it, 0);
+            discard VmExec::exec(mut it);
         } catch (Unwind u) {
             err = u;
             baseDone = fn.baseDone >= 0 && it.ri[b + fn.baseDone] != 0;
@@ -301,14 +301,22 @@ public:
             }
         }
         // R-9.13: Destruktoren des fertigen Basisanteils; die gesetzten Felder (V-14) gibt der
-        // Konstruktor der Klasse des Objekts frei, denn die der Unterklassen gehen zuerst
-        if (baseDone && level > 0) {
-            for (i64 i = level - 1; i >= 0; i--) {
-                it.runDestructor(o, lay.levelDef[i]);
+        // Konstruktor der Klasse des Objekts frei, denn die der Unterklassen gehen zuerst. Die
+        // Endwerte der mut-Parameter holt der Aufrufer erst danach
+        shared Val[] finals = VmExec::finals(it, b, fn.paramKind.length);
+        try {
+            if (baseDone && level > 0) {
+                for (i64 i = level - 1; i >= 0; i--) {
+                    it.runDestructor(o, lay.levelDef[i]);
+                }
             }
+            if (cd == o.cls) {
+                it.dropFields(o, lay.levelEnd[level]);
+            }
+        } finally {
+            VmExec::setFinals(mut it, b, finals);
         }
         if (cd == o.cls) {
-            it.dropFields(o, lay.levelEnd[level]);
             o.dying = true;
         }
         throw err;

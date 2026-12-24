@@ -1,0 +1,44 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.40, R-16.42, R-7.9
+// Erwartet: Ausgabe "e\nb\nmutex\n~b\nd\nrwlock\n~d\nende"; Exit-Code 0
+// Ein Tupel mit einem Objekt als Zustand von Mutex und RwLock gehört der Sperre: Ein Block, der es
+// liest, ändert oder mit einer Exception endet, gibt es nicht frei und nimmt es nicht mit; mit der
+// Sperre wird es genau einmal frei.
+using cres.sync.Mutex;
+using cres.sync.RwLock;
+
+class Box {
+public:
+    string s;
+
+    constructor(string s) {
+        this.s = s;
+    }
+
+    destructor() {
+        print("~" + s);
+    }
+}
+
+i32 main(string[] args) {
+    {
+        Mutex<(Box, i32)> m = Mutex<(Box, i32)>::open((new Box("a"), 2));
+        m.lock((mut (Box, i32) x) => { x.1 = 5; });
+        m.lock((mut (Box, i32) x) => { x.0.s = "b"; });
+        try {
+            m.lock((mut (Box, i32) x) => { x.1 = 9; throw new Exception("e"); });
+        } catch (Exception e) {
+            print(e.message);
+        }
+        m.lock((mut (Box, i32) x) => { print(x.0.s); });
+        print("mutex");
+    }
+    {
+        RwLock<(Box, i32)> r = RwLock<(Box, i32)>::open((new Box("c"), 2));
+        r.write((mut (Box, i32) x) => { x.1 = 7; x.0.s = "d"; });
+        r.read(((Box, i32) x) => { print(x.0.s); });
+        print("rwlock");
+    }
+    print("ende");
+    return 0;
+}

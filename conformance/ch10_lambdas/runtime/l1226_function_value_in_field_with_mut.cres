@@ -1,0 +1,91 @@
+// Konformitätstest Kapitel 10 – Laufzeit.
+// Regel: R-10.17, R-8.19, R-10.13
+// Erwartet: Ausgabe "11\n31\na++ 15\n11 12\n41 11\n~6\n6\nx wyyy\n1.5 2"; Exit-Code 0
+// Ein Funktionswert in einem Feld wird mit o.f(…) aufgerufen, und für seine Parameter gelten mut und
+// own wie bei jedem Aufruf: Der Endwert eines mut-Arguments steht danach in der Variablen, im Feld
+// oder im Element, und ein own-Argument gehört dem Lambda. Über this, über ein Feld eines Feldes,
+// über ein geteiltes Objekt und in allgemeinem Code.
+class Box {
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+
+    destructor() {
+        print("~" + n.toString());
+    }
+}
+
+class Ops {
+public:
+    Func<mut i64, void> up = own (mut i64 x) => { x += 10; };
+    Func<mut string, i64, i64> add = own (mut string s, i64 n) => { s = s + "+"; return n + s.length; };
+    Func<own Box, i64> eat = own (own Box b) => b.n;
+    Func<mut Box, void> grow = own (mut Box b) => { b.n = b.n * 2; };
+
+    void viaThis(mut i64 y) {
+        up(mut y);
+        this.up(mut y);
+    }
+}
+
+class Outer {
+public:
+    Ops ops = new Ops();
+    i64 count = 1;
+}
+
+class Cell<T> {
+public:
+    T value;
+    Func<mut T, void> change;
+
+    constructor(own T value, own Func<mut T, void> change) {
+        this.value = value;
+        this.change = change;
+    }
+
+    own T twice(own T x) {
+        T y = x;
+        change(mut y);
+        this.change(mut y);
+        return y;
+    }
+
+    static void at<V>(mut V x, Cell<V> c) {
+        c.change(mut x);
+    }
+}
+
+i32 main(string[] args) {
+    Outer o = new Outer();
+    i64 p = 1;
+    o.ops.up(mut p);
+    print(p.toString());
+    o.ops.viaThis(mut p);
+    print(p.toString());
+    string s = "a";
+    i64 n = o.ops.add(mut s, 5) + o.ops.add(mut s, 5);
+    print(s + " " + n.toString());
+    i64[] v = [1, 2];
+    i64 i = 0;
+    o.ops.up(mut v[i]);
+    o.ops.up(mut v[i + 1]);
+    print(v[0].toString() + " " + v[1].toString());
+    shared Ops t = new Ops();
+    t.up(mut p);
+    t.up(mut o.count);
+    print(p.toString() + " " + o.count.toString());
+    Box b = new Box(3);
+    t.grow(mut b);
+    print(t.eat(b).toString());
+    Cell<string> c = new Cell<string>("x", own (mut string x) => { x = x + "y"; });
+    string w = c.twice("w");
+    Cell<string>::at(mut w, c);
+    print(c.value + " " + w);
+    Cell<f64> d = new Cell<f64>(1.5, own (mut f64 x) => { x = x * 2.0; });
+    print(d.value.toString() + " " + d.twice(0.5).toString());
+    return 0;
+}

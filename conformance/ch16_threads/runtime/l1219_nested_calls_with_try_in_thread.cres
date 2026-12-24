@@ -1,0 +1,120 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.21, R-12.10, R-9.6
+// Erwartet: Ausgabe "9900\n9900\n9900\n9900\n9900"; Exit-Code 0
+// Die zugesagten 10 000 verschachtelten Aufrufe gelten in jedem Thread, auch wenn jeder Aufruf in
+// einem try, einem catch oder einem finally steht und wenn compareTo beim Sortieren weiter ruft.
+using cres.sync.Thread;
+using cres.sync.Task;
+
+class Depth {
+public:
+    i64 now = 0;
+    i64 max = 0;
+}
+
+class S {
+    import Equatable<S>;
+    import Comparable<S>;
+public:
+    i64 n;
+    shared Depth d;
+
+    constructor(i64 n, shared Depth d) {
+        this.n = n;
+        this.d = d;
+    }
+
+    bool equals(S other) {
+        return n == other.n;
+    }
+
+    i32 compareTo(S other) {
+        i64 left = n + other.n;
+        shared Depth e = d;
+        e.now++;
+        if (e.now > e.max) {
+            e.max = e.now;
+        }
+        if (left > 1) {
+            S[] inner = [new S(left - 1, e), new S(0, e)];
+            inner.sort();
+        }
+        e.now--;
+        return n < other.n ? -1 : (n > other.n ? 1 : 0);
+    }
+
+    static i64 depth(i64 n) {
+        shared Depth d = new Depth();
+        S[] v = [new S(n, d), new S(0, d)];
+        v.sort();
+        return d.max;
+    }
+}
+
+class K {
+public:
+    static i64 body(i64 n) {
+        if (n == 0) {
+            return 0;
+        }
+        try {
+            return 1 + K::body(n - 1);
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    static i64 handler(i64 n) {
+        if (n == 0) {
+            return 0;
+        }
+        try {
+            throw new Exception("e");
+        } catch (Exception e) {
+            return 1 + K::handler(n - 1);
+        }
+    }
+
+    static i64 cleanup(i64 n) {
+        i64 r = 0;
+        if (n == 0) {
+            return r;
+        }
+        try {
+            r = 1;
+        } finally {
+            r += K::cleanup(n - 1);
+        }
+        return r;
+    }
+
+    static i64 twice(i64 n) {
+        if (n == 0) {
+            return 0;
+        }
+        i64 left = 0;
+        try {
+            try {
+                return 1 + K::twice(n - 1);
+            } finally {
+                left++;
+            }
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Task<i64> a = Thread::spawn(own () => K::body(9900));
+    print(a.join().toString());
+    Task<i64> b = Thread::spawn(own () => K::handler(9900));
+    print(b.join().toString());
+    Task<i64> c = Thread::spawn(own () => K::cleanup(9900));
+    print(c.join().toString());
+    Task<i64> d = Thread::spawn(own () => K::twice(9900));
+    print(d.join().toString());
+    Task<i64> e = Thread::spawn(own () => S::depth(9900));
+    print(e.join().toString());
+    return 0;
+}

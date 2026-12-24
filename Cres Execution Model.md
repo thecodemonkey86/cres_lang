@@ -81,4 +81,5 @@ The runtime tests are in `conformance/ch12_execution/runtime/` and set the expec
 | R-12.5 Cast | `l02_cast.cres` |
 | R-12.7 floating point | `l03_floating_point.cres` |
 | R-12.9 Exit codes | `l04_exit_code.cres`, `l05_exception_from_main.cres`, `l06_program_error.cres` |
+| R-12.10, R-12.11 depth of calls through `try`, `catch` and `finally`, release of long chains (24.12.2026) | `l1221_nested_calls_with_try.cres`, `l1222_release_of_long_chain.cres` |
 | R-12.11 Release order | `l07_destructors.cres` |

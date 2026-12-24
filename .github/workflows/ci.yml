@@ -209,7 +209,7 @@ jobs:
           }
           python .github/scripts/check.py jobs
           exit $LASTEXITCODE
-      - name: Check the depth of calls (10,000 nested calls per thread, stack overflow in both modes)
+      - name: Check the depth of calls (10,000 nested calls per thread, stack overflow in both modes) and the memory of ended threads
         if: matrix.part != 'tests'
         shell: pwsh
         run: |
@@ -429,6 +429,14 @@ jobs:
           CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
           CRES_CHECK_ACCESS: '1'
         run: python3 -X utf8 cres-compiler/combos.py --inferred --jobs 4
+      - name: Operands that a later operand changes (R-8.2, R-8.4; cresc, crescc, cresi and natively in both modes)
+        # what uses the value x its type x the place it was read from x how a later operand changes that
+        # place: the use sees the value from before the change (12480 cases)
+        if: matrix.part == 'combos'
+        env:
+          CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
+          CRES_CHECK_ACCESS: '1'
+        run: python3 -X utf8 cres-compiler/combos.py --operands --jobs 4
       - name: Locks of values in shared objects (Chapter 5; cresc, cresi and natively in both modes)
         # the same uses with a value inside a shared object that a second holder changes meanwhile:
         # BorrowError or the value from before the change; and what the index of a place may do itself
@@ -499,7 +507,7 @@ jobs:
         # one or two faults a night, each with at most 20 minutes for its tools (goal 1 of M58);
         # an entry can name the tool that is asked first (locks)
         # M60: also the profiles threads and ffi (TSan for the faults that show: tsan)
-        run: python3 -X utf8 cres-compiler/faults.py --run --part "$(( FUZZ_SEED % 32 ))/32" --tools combos,access,alias,cmp,fuzz,locks,threads,ffi --jobs 4 --seeds 200 --first "$FUZZ_SEED" --max-time 300 --budget 300 --fault-limit 1200 --report cres-compiler/build/faults/report.json
+        run: python3 -X utf8 cres-compiler/faults.py --run --part "$(( FUZZ_SEED % 32 ))/32" --tools combos,access,alias,cmp,fuzz,locks,operands,threads,ffi --jobs 4 --seeds 200 --first "$FUZZ_SEED" --max-time 300 --budget 300 --fault-limit 1200 --report cres-compiler/build/faults/report.json
       - name: Mutants of the code generators, a part per night (M58)
         if: matrix.part == 'codegen-mutants' && github.event_name != 'push' && github.event_name != 'pull_request'
         # VmLower, CGen and PlaceRt (M59: the decisions of both in front; placert in cresi,

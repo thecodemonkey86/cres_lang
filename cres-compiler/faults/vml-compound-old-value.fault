@@ -8,7 +8,7 @@ cause: Compound assignment read the variable's register only after the right-han
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres
 <<<<
-        if (PlaceRt::updates(e.kids[1], true, true) && isVarReg(cur)) {
+        cur = settled(cur, PlaceRt::updates(e.kids[1], true, true));
 ====
-        if (false && PlaceRt::updates(e.kids[1], true, true) && isVarReg(cur)) {
+        cur = settled(cur, false);
 >>>>

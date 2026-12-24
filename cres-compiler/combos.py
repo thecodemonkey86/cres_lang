@@ -42,6 +42,10 @@ Usage (from the repository root or from cres-compiler/):
                                                             itself changes, and what the index of a place
                                                             may write (lw/...): BorrowError or the old
                                                             value, in every runtime
+  python -X utf8 cres-compiler/combos.py --operands         a later operand changes the place that an
+                                                            earlier one was read from (use x type x place
+                                                            x change, R-8.2): the use sees the old value,
+                                                            in every runtime
   options: --cresc EXE --crescc EXE --std DIR (other builds, e.g. an old state for a cross-check)
            --impls cresc,crescc,cresi,native,release,nocompact,nospec   --jobs N   --keep DIR
            --only REGEX (filter by case id "root/access/op/elem/effect")   --report FILE
@@ -2626,6 +2630,439 @@ def locks_check(tools, impls, cases, work, jobs):
     return deviations
 
 
+# ---------------------------------------------------------------------------------------------
+# Operands (R-8.2, R-8.4): the value of an operand is fixed when the evaluation reaches it, and so is
+# the place that an index names. A later operand of the same expression may change the place the
+# value came from: the use still sees the old value, and what is read after the change sees the new
+# one. Where the value stands (OP_PLACES) x its type (OP_TYPES) x what uses it (OP_USES) x how a
+# later operand changes the place (OP_CHANGES). Only copyable types: any other value is lent
+# (--loans). `python combos.py --operands`.
+
+# type: (Cres type, the three values 1 before the change, 2 after it, 3 yielded by the change: each
+# (literal, value in the model), text of x, value after `take` or None)
+OP_TYPES = {
+    "i64":    ("i64", (("2", 2), ("5", 5), ("4", 4)), "x.toString()", 0),
+    "i32":    ("i32", (("2", 2), ("5", 5), ("4", 4)), "x.toString()", 0),
+    "f64":    ("f64", (("1.5", 1.5), ("8.5", 8.5), ("2.25", 2.25)), "x.toString()", None),
+    "bool":   ("bool", (("true", True), ("false", False), ("true", True)), "x.toString()", None),
+    "string": ("string", (("OpU::text(\"ab\")", "ab"), ("OpU::text(\"cd\")", "cd"), ("\"a\"", "a")), "\"'\" + x + \"'\"", ""),
+    "ni64":   ("i64?", (("OpU::someNumber()", 2), ("null", None), ("4", 4)), "(x == null ? \"null\" : x.toString())", None),
+    "nstring": ("string?", (("OpU::someText()", "ab"), ("null", None), ("\"a\"", "a")), "(x == null ? \"null\" : \"'\" + x + \"'\")", None),
+    "pair":   ("(i64, string)", (("(2, OpU::text(\"ab\"))", (2, "ab")), ("(5, OpU::text(\"cd\"))", (5, "cd")), ("OpU::third()", (4, "a"))),
+               "x.0.toString() + x.1", None),
+    "enum":   ("OpE", (("OpE::A", "A"), ("OpE::B", "B"), ("OpE::C", "C")), "OpU::name(x)", None),
+    "shared": ("shared OpB", (("new OpB(2)", 2), ("new OpB(5)", 5), ("new OpB(4)", 4)), "x.n.toString()", None),
+}
+OP_INTS = ("i64", "i32")
+OP_NUMS = ("i64", "i32", "f64")
+OP_TEXTS = ("i64", "i32", "f64", "bool", "string")
+
+
+def op_show(t, v):
+    """Text of a value as OpU::s_<t> prints it."""
+    if v is None:
+        return "null"
+    if t in ("string", "nstring"):
+        return f"'{v}'"
+    if t == "pair":
+        return f"{v[0]}{v[1]}"
+    return op_text(v)
+
+
+def op_text(v):
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    return str(int(v)) if isinstance(v, float) and v == int(v) else str(v)
+
+
+def op_two(t, *vs):
+    return "/".join(op_show(t, v) for v in vs)
+
+
+def op_vec(change):
+    """The vector w = [10, .., 17] after a change, as OpU::list prints it."""
+    w = [10 + i for i in range(8)]
+    w = change(w) or w
+    return "".join(f"{x};" for x in w)
+
+
+def op_put(w, i, v):
+    w[i] = v
+
+
+# use: (types, statement(s) with {A} = the operand and {C} = the later operand, result in the model
+# from the values of both and the value of the place after the change)
+OP_USES = {
+    "arg":      (tuple(OP_TYPES), "r = OpU::two_{t}({A}, {C});", lambda t, a, c, p: op_two(t, a, c)),
+    "argagain": (tuple(OP_TYPES), "r = OpU::three_{t}({A}, {C}, {A});", lambda t, a, c, p: op_two(t, a, c, p)),
+    "method":   (tuple(OP_TYPES), "r = u.both_{t}({A}, {C});", lambda t, a, c, p: op_two(t, a, c)),
+    "ctor":     (tuple(OP_TYPES), "r = new OpK_{t}({A}, {C}).r;", lambda t, a, c, p: op_two(t, a, c)),
+    "base":     (tuple(OP_TYPES), "r = new OpL_{t}({A}, {C}).r;", lambda t, a, c, p: op_two(t, a, c)),
+    "variant":  (tuple(OP_TYPES), "r = OpU::en_{t}(OpN_{t}::Two({A}, {C}));", lambda t, a, c, p: op_two(t, a, c)),
+    "fvalue":   (tuple(OP_TYPES), "r = fv({A}, {C});", lambda t, a, c, p: op_two(t, a, c)),
+    "direct":   (tuple(OP_TYPES), "r = (({D} a, {D} b) => OpU::two_{t}(a, b))({A}, {C});", lambda t, a, c, p: op_two(t, a, c)),
+    "generic":  (tuple(OP_TYPES), "r = OpU::gen({A}, {C}, fv);", lambda t, a, c, p: op_two(t, a, c)),
+    "tuple":    (tuple(OP_TYPES), "r = OpU::tup_{t}(({A}, {C}));", lambda t, a, c, p: op_two(t, a, c)),
+    "array":    (tuple(OP_TYPES), "r = OpU::arr_{t}([{A}, {C}]);", lambda t, a, c, p: op_two(t, a, c)),
+    "choice":   (tuple(OP_TYPES), "r = OpU::two_{t}((OpU::yes() ? {A} : {A}), {C});", lambda t, a, c, p: op_two(t, a, c)),
+    "replace":  (tuple(OP_TYPES), "z[1] = replace(mut z[OpU::zero_{t}({C})], {A}); r = OpU::s_{t}(z[0]);", lambda t, a, c, p: op_show(t, a)),
+    "nullarg":  (("i64", "string"), "r = OpU::two_n{t}({A}, {C});", lambda t, a, c, p: op_two(t, a, c)),
+    "widearg":  (("i32",), "r = OpU::two_f64({A}, {C});", lambda t, a, c, p: f"{a}/{c}"),
+    "longarg":  (("i32",), "r = OpU::two_i64({A}, {C});", lambda t, a, c, p: f"{a}/{c}"),
+    "longplus": (("i32",), "r = OpU::s_i64({A} + OpU::long({C}));", lambda t, a, c, p: op_text(a + c)),
+    "prearg":   (OP_INTS, "r = OpU::two_{t}(++{A}, {C});", lambda t, a, c, p: op_two(t, a, c)),
+    "preplus":  (OP_INTS, "r = OpU::s_{t}(++{A} + {C});", lambda t, a, c, p: op_show(t, a + c)),
+    "pretarget": (("i64",), "w[++{A}] = 90 + {C}; r = OpU::list(w[..]);", lambda t, a, c, p: op_vec(lambda w: op_put(w, a, 90 + c))),
+    "coalesce": (("ni64",), "r = OpU::two_ni64({A} ?? 9, {C});", lambda t, a, c, p: op_two(t, a, c)),
+    "plus":     (OP_NUMS + ("string",), "r = OpU::s_{t}({A} + {C});", lambda t, a, c, p: op_show(t, a + c)),
+    "plusagain": (OP_NUMS + ("string",), "r = OpU::s_{t}({A} + {C} + {A});", lambda t, a, c, p: op_show(t, a + c + p)),
+    "wideplus": (("i32",), "r = ({A} + ({C} + OpU::half())).toString();", lambda t, a, c, p: op_text(a + c + 0.5)),
+    "eq":       (("i64", "i32", "f64", "bool", "string", "pair", "enum"), "r = ({A} == {C}).toString();",
+                 lambda t, a, c, p: op_text(a == c)),
+    "less":     (OP_NUMS + ("string",), "r = ({A} <= {C}).toString();", lambda t, a, c, p: op_text(a <= c)),
+    "text":     (OP_TEXTS, 'r = $"{{A}},{{C}}";', lambda t, a, c, p: f"{op_text(a)},{op_text(c)}"),
+    "range":    (("i64",), "for (i64 n : Seq::range({A}, {C})) { r = r + n.toString() + \";\"; }", lambda t, a, c, p: "".join(f"{x};" for x in range(a, c))),
+    "slice":    (("i64",), "r = OpU::list(w[{A}..{C}]);", lambda t, a, c, p: "".join(f"{10 + x};" for x in range(a, c))),
+    "nested":   (("i64",), "r = m[{A}][{C}].toString();", lambda t, a, c, p: str(10 * a + c)),
+    "target":   (("i64",), "w[{A}] = 90 + {C}; r = OpU::list(w[..]);", lambda t, a, c, p: op_vec(lambda w: op_put(w, a, 90 + c))),
+    "targetop": (("i64",), "w[{A}] += {C}; r = OpU::list(w[..]);", lambda t, a, c, p: op_vec(lambda w: op_put(w, a, w[a] + c))),
+    "mutindex": (("i64",), "q = OpU::add(mut w[{A}], {C}); r = OpU::list(w[..]);", lambda t, a, c, p: op_vec(lambda w: op_put(w, a, w[a] + c))),
+    "insert":   (("i64",), "w.insert({A}, {C}); r = OpU::list(w[..]);", lambda t, a, c, p: op_vec(lambda w: w.insert(a, c))),
+    "put":      (("i64",), "k.put({A}, {C}); r = (k.get(2) ?? 0).toString();", lambda t, a, c, p: str(c)),
+    "stages":   (("i64",), "r = w.seq().skip({A}).take({C}).count().toString();", lambda t, a, c, p: str(min(c, 8 - a))),
+    "op":       (OP_NUMS + ("string",), "{P} += {C}; r = OpU::s_{t}({A});", lambda t, a, c, p: op_show(t, a + c)),
+}
+
+OP_LENDS = ("arg", "argagain", "method", "ctor", "base", "fvalue", "direct", "generic", "choice")
+
+# change: (types, expression with {P} = the place, {2} and {3} = the values, value it yields and value
+# of the place after it in the model, from the values 1, 2, 3 and the one after take)
+OP_CHANGES = {
+    "inc":     (OP_INTS, "{P}++", lambda v1, v2, v3, d: (v1, v1 + 1)),
+    "condinc": (OP_INTS, "({P}++ > 0 ? {3} : 0)", lambda v1, v2, v3, d: (v3, v1 + 1)),
+    "replace": (tuple(OP_TYPES), "replace(mut {P}, {2})", lambda v1, v2, v3, d: (v1, v2)),
+    "take":    (("ni64", "nstring"), "take(mut {P})", lambda v1, v2, v3, d: (v1, d)),
+    "cond":    (tuple(OP_TYPES), "(OpU::yes() ? replace(mut {P}, {2}) : {3})", lambda v1, v2, v3, d: (v1, v2)),
+    "mutarg":  (("i64", "i32", "f64", "bool", "string"), "OpU::set_{t}(mut {P})", lambda v1, v2, v3, d: (v3, v2)),
+    "lambda":  (tuple(OP_TYPES), "OpU::run_{t}(() => {{ {P} = {2}; return {3}; }})", lambda v1, v2, v3, d: (v3, v2)),
+}
+
+# place: (declarations before the use, the place, what follows the block with the use). {D} is the
+# declared type, {1} the first value; the use stands in the block at {U}
+OP_PLACES = {
+    "local":    ("{D} x = {1};\n{U}", "x"),
+    "param":    None,
+    "mutparam": None,
+    "refmut":   ("{D} y = {1};\n{ ref mut {D} x = mut y;\n{U} }", "x"),
+    "refelem":  ("{D}[] y = [{1}, {1}];\n{ ref mut {D} x = mut y[1];\n{U} }", "x"),
+    "loop":     ("{D}[] y = [{1}];\nfor (mut {D} x : mut y) {\n{U} }", "x"),
+    "tuple":    ("({D}, i64) y = ({1}, 1);\n{U}", "y.0"),
+    "elem":     ("{D}[] y = [{1}, {1}];\n{U}", "y[1]"),
+    "elemtuple": ("({D}, i64)[] y = [({1}, 1)];\n{U}", "y[0].0"),
+    "field":    ("OpH_{t} y = new OpH_{t}();\n{U}", "y.f"),
+    "sharedfield": ("shared OpH_{t} y = new OpH_{t}();\n{U}", "y.f"),
+    "this":     None,
+}
+# a lambda and the variable at which the place begins: the use stands in the lambda, or after it
+OP_LAMBDAS = {
+    "in":    "OpU::go(() => {\n{U} });",
+    "after": "OpU::go(() => { {D} o = {P}; });\n{U}",
+}
+OP_LAMBDA_USES = ("arg", "tuple", "plus", "eq", "target", "mutindex", "op", "prearg", "variant")
+
+
+def op_cases():
+    out = []
+    for use, (types, _, _) in OP_USES.items():
+        for t, place, lam, (ch, (ctypes, _, _)) in itertools.product(types, OP_PLACES, ("",) + tuple(OP_LAMBDAS), OP_CHANGES.items()):
+            if t in ctypes and not op_excluded(t, use, place) and (lam == "" or use in OP_LAMBDA_USES):
+                where = place + ("+" + lam if lam else "")
+                out.append({"id": f"op/{use}/{t}/{where}/{ch}", "use": use, "type": t, "place": place, "lambda": lam, "change": ch})
+    return out
+
+
+def op_excluded(t, use, place):
+    # such an argument is lent, a later change is an error (--loans)
+    if t in ("pair", "enum", "shared") and use in OP_LENDS:
+        return True
+    # a parameter is written only as `own T`, and there is no `own shared T`
+    if place == "param" and t == "shared":
+        return True
+    # through a borrow, only values of these types can be replaced
+    return t in ("ni64", "nstring", "pair", "enum", "shared") and place in ("mutparam", "refmut", "refelem", "loop")
+
+
+def op_expected(c):
+    """(accepted?, rules one of which has to be named, output)"""
+    t = c["type"]
+    (_, v1), (_, v2), (_, v3) = OP_TYPES[t][1]
+    first = v1 + 1 if c["use"].startswith("pre") else v1
+    value, after = OP_CHANGES[c["change"]][2](first, v2, v3, OP_TYPES[t][3])
+    r = OP_USES[c["use"]][2](t, first, value, after)
+    if c["use"] == "op":
+        after = v1 + value
+    root = v1 if c["place"] == "param" else after
+    return True, [], f'{c["id"]} {r} {op_show(t, after)} {op_show(t, root)}'.strip()
+
+
+def op_name(c):
+    return c["id"].replace("/", "_").replace("+", "_")
+
+
+def op_fill(c, text, place):
+    t = c["type"]
+    (l1, _), (l2, _), (l3, _) = OP_TYPES[t][1]
+    for a, b in (("{t}", t), ("{D}", OP_TYPES[t][0]), ("{P}", place), ("{1}", l1), ("{2}", l2), ("{3}", l3)):
+        text = text.replace(a, b)
+    return text
+
+
+def op_render(c):
+    """Lines of the case: list of (text, is the line of the operation)."""
+    t, use = c["type"], c["use"]
+    ty = OP_TYPES[t][0]
+    place = {"param": "x", "mutparam": "x", "this": "f"}.get(c["place"]) or OP_PLACES[c["place"]][1]
+    change = OP_CHANGES[c["change"]][1].replace("{{", "{").replace("}}", "}")
+    line = OP_USES[use][1].replace("{A}", "{P}").replace("{C}", change)
+    U = []
+    if "w." in line or "w[" in line:
+        U.append("i64[] w = [10, 11, 12, 13, 14, 15, 16, 17];")
+    if "m[" in line:
+        U.append("i64[][] m = OpU::table();")
+    if "k." in line:
+        U.append("Map<i64, i64> k = new Map<i64, i64>();")
+    if "z[" in line:
+        U.append("{D}[] z = [{3}, {3}];")
+    if "u." in line:
+        U.append("OpU u = new OpU();")
+    if "fv" in line:
+        U.append("Func<{D}, {D}, string> fv = own ({D} a, {D} b) => OpU::two_{t}(a, b);")
+    if "q =" in line:
+        U.append("i64 q = 0;")
+    U = [(op_fill(c, x, place), False) for x in U]
+    U += [(op_fill(c, line, place), True), (op_fill(c, "e = OpU::s_{t}({P});", place), False)]
+    if c["lambda"]:
+        text = op_fill(c, OP_LAMBDAS[c["lambda"]], place)
+        before, after = text.split("{U}")
+        U = [(x, False) for x in before.split("\n") if x] + U + [(after.strip(), False)][:1 if after.strip() else 0]
+    ind = "        "
+    L = [(f"class {op_name(c)} {{", False), ("public:", False)]
+    ret = [(ind + 'return r + " " + e;', False), ("    }", False)]
+    head = [(ind + 'string r = "";', False), (ind + 'string e = "";', False)]
+    if c["place"] in ("param", "mutparam", "this"):
+        call, root = "go(y)", "y"
+        if c["place"] == "param":
+            L.append((f"    static string go(own {ty} x) {{", False))
+        elif c["place"] == "mutparam":
+            L.append((f"    static string go(mut {ty} x) {{", False))
+            call = "go(mut y)"
+        else:
+            L += [(op_fill(c, "    {D} f = {1};", ""), False), ("    string go() mut {", False)]
+            call, root = "y.go()", "y.f"
+        L += head + [(ind + x, op) for x, op in U] + ret
+        L.append(("    static void run() {", False))
+        L.append((ind + (op_fill(c, "{D} y = {1};", "") if c["place"] != "this" else f"{op_name(c)} y = new {op_name(c)}();"), False))
+        L.append((f'{ind}string g = {"" if c["place"] == "this" else op_name(c) + "::"}{call};', False))
+        L.append((f'{ind}print("{c["id"]} " + g + " " + OpU::s_{t}({root}));', False))
+    else:
+        L.append(("    static void run() {", False))
+        L += head
+        for x in OP_PLACES[c["place"]][0].split("\n"):
+            if x.strip().startswith("{U}"):
+                L += [(ind + y, op) for y, op in U]
+                x = x.replace("{U}", "").strip()
+            if x:
+                L.append((ind + op_fill(c, x, place), False))
+        root = {"refmut": "y", "refelem": "y[1]", "loop": "y[0]"}.get(c["place"], place)
+        L.append((f'{ind}print("{c["id"]} " + r + " " + e + " " + OpU::s_{t}({root}));', False))
+    L += [("    }", False), ("}", False)]
+    return L
+
+
+def op_prelude():
+    P = ['''using cres.collections.Map;
+
+class OpB {
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+}
+
+enum OpE {
+    A,
+    B,
+    C
+}
+''']
+    for t, (ty, values, _, _) in OP_TYPES.items():
+        # the arguments of base(...) are operands, too
+        own = "own " if t not in ("pair", "enum", "shared") else ""
+        second = f"OpU::first_{t}(b, replace(mut a, {values[1][0]}))" if own else "b"
+        P.append(f'''class OpH_{t} {{
+public:
+    {ty} f = {values[0][0]};
+}}
+
+class OpK_{t} {{
+public:
+    string r;
+
+    constructor({ty} a, {ty} b) {{
+        r = OpU::two_{t}(a, b);
+    }}
+}}
+
+class OpL_{t} : OpK_{t} {{
+public:
+    constructor({own}{ty} a, {ty} b) : base(a, {second}) {{
+    }}
+}}
+
+enum OpN_{t} {{
+    Two({ty} a, {ty} b),
+    None
+}}
+''')
+    U = '''class OpU {
+public:
+    static bool yes() {
+        i64 n = 1;
+        return n > 0;
+    }
+
+    static i64? someNumber() {
+        return 2;
+    }
+
+    static string? someText() {
+        return OpU::text("ab");
+    }
+
+    static i64 long(i64 x) {
+        return x;
+    }
+
+    static f64 half() {
+        return 0.5;
+    }
+
+    static (i64, string) third() {
+        return (4, "a");
+    }
+
+    static string text(string s) {
+        return s + "";
+    }
+
+    static string name(OpE e) {
+        switch (e) {
+            case A:
+                return "A";
+            case B:
+                return "B";
+            case C:
+                return "C";
+        }
+    }
+
+    static string list(Slice<i64> v) {
+        string r = "";
+        for (i64 x : v) {
+            r = r + x.toString() + ";";
+        }
+        return r;
+    }
+
+    static i64[][] table() {
+        i64[][] m = [];
+        for (i64 i = 0; i < 8; i++) {
+            i64[] row = [];
+            for (i64 k = 0; k < 8; k++) {
+                row.push(10 * i + k);
+            }
+            m.push(row);
+        }
+        return m;
+    }
+
+    static i64 add(mut i64 x, i64 y) {
+        x = x + y;
+        return x;
+    }
+
+    static void go(Func<void> f) {
+        f();
+    }
+
+    static string gen<T>(T a, T b, Func<T, T, string> f) {
+        return f(a, b);
+    }
+'''
+    for t, (ty, values, text, _) in OP_TYPES.items():
+        U += f'''
+    static string s_{t}({ty} x) {{
+        return {text};
+    }}
+
+    static string two_{t}({ty} a, {ty} b) {{
+        return OpU::s_{t}(a) + "/" + OpU::s_{t}(b);
+    }}
+
+    static string three_{t}({ty} a, {ty} b, {ty} c) {{
+        return OpU::two_{t}(a, b) + "/" + OpU::s_{t}(c);
+    }}
+
+    string both_{t}({ty} a, {ty} b) {{
+        return OpU::two_{t}(a, b);
+    }}
+
+    static string en_{t}(OpN_{t} e) {{
+        switch (e) {{
+            case Two(a, b):
+                return OpU::two_{t}(a, b);
+            case None:
+                return "";
+        }}
+    }}
+
+    static string tup_{t}(({ty}, {ty}) x) {{
+        return OpU::two_{t}(x.0, x.1);
+    }}
+
+    static string arr_{t}({ty}[] x) {{
+        return OpU::two_{t}(x[0], x[1]);
+    }}
+
+    static {ty} run_{t}(Func<{ty}> f) {{
+        return f();
+    }}
+
+    static i64 zero_{t}({ty} x) {{
+        return OpU::s_{t}(x).length > 0 ? 0 : 1;
+    }}
+
+    static {ty} first_{t}({ty} x, {ty} y) {{
+        return {"copy(x)" if t == "pair" else "x"};
+    }}
+'''
+        if t in OP_CHANGES["mutarg"][0]:
+            U += f'''
+    static {ty} set_{t}(mut {ty} x) {{
+        x = {values[1][0]};
+        return {values[2][0]};
+    }}
+'''
+    P.append(U + "}\n")
+    return "\n".join(P)
+
+
+# table: as for the loans
+OP_TABLE = ("operands", op_expected, op_prelude, op_render, op_name)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--stats", action="store_true")
@@ -2643,6 +3080,7 @@ def main():
     ap.add_argument("--returns", action="store_true", help="where a returned borrow may come from (Chapter 5, R-5.23), static and runtime")
     ap.add_argument("--inferred", action="store_true", help="what a type may contain that is only inferred (R-4.40, R-4.45, R-4.51, R-10.4), static and runtime")
     ap.add_argument("--locks", action="store_true", help="the uses of --loans with a value inside a shared object (Chapter 5, locks), runtime")
+    ap.add_argument("--operands", action="store_true", help="a later operand changes the place of an earlier one (R-8.2, R-8.4), static and runtime")
     ap.add_argument("--only")
     ap.add_argument("--cresc")
     ap.add_argument("--crescc")
@@ -2684,10 +3122,10 @@ def main():
             shutil.rmtree(work, ignore_errors=True)
         return 1 if deviations else 0
 
-    if a.loans or a.returns or a.inferred:
-        table = RT_TABLE if a.returns else IN_TABLE if a.inferred else LN_TABLE
+    if a.loans or a.returns or a.inferred or a.operands:
+        table = RT_TABLE if a.returns else IN_TABLE if a.inferred else OP_TABLE if a.operands else LN_TABLE
         title, expected = table[:2]
-        cases = rt_cases() if a.returns else in_cases() if a.inferred else ln_cases()
+        cases = rt_cases() if a.returns else in_cases() if a.inferred else op_cases() if a.operands else ln_cases()
         if a.only:
             rx = re.compile(a.only)
             cases = [c for c in cases if rx.search(c["id"])]
@@ -2695,6 +3133,7 @@ def main():
             n = sum(1 for c in cases if expected(c)[0])
             what = (f"{len(RT_ORIGINS)} origins, {len(RT_WAYS)} ways, {len(RT_TYPES)} types" if a.returns else
                     f"{len(IN_VALUES)} values, {len(IN_SHELLS)} shells, {len(IN_PLACES)} places" if a.inferred else
+                    f"{len(OP_USES)} uses, {len(OP_TYPES)} types, {len(OP_PLACES)} places, {len(OP_CHANGES)} changes" if a.operands else
                     f"{len(LN_FORMS)} forms, {len(LN_TYPES)} types, {len(LN_USES)} uses")
             print(f"{len(cases)} cases of --{title}: {what}; model: ok {n}, error {len(cases) - n}")
             return 0

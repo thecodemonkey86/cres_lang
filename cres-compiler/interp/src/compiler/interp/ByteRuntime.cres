@@ -116,10 +116,10 @@ public:
     // Register, Register des Ergebnisses mit Art und Typ; dazu die Funktion selbst
     i64[] fnInfo = [];
     shared VmFunc[] fns = [];
+    // leerer Pfad: die Wurzel selbst (VmExec.tupPut)
+    shared VmPath noPath = new VmPath();
     // Zwischenwerte der laufenden Anweisungen (Marken wie rt_tmark in der C-Laufzeit)
     shared Val[] temps = [];
-    // R-8.19: Endwerte der mut-Parameter mit Grundtyp des zuletzt verlassenen Aufrufs
-    shared Val[] back = [];
     shared Lay?[] layouts = [];
     // vorbereitete Literale je Knoten
     shared Val?[] lits = [];
@@ -174,6 +174,9 @@ public:
     shared Val?[] excVals = [];
     // erlaubte Tiefe verschachtelter Aufrufe (R-12.10; Native::callDepth erhöht sie)
     i64 maxDepth = 12000;
+    // Objekte, deren Freigabe gerade läuft (destruct); ab DROP_DEPTH arbeitet dropDeep
+    i64 dropDepth = 0;
+    static const i64 DROP_DEPTH = 64;
     // Runde der Invariantenprüfung
     i64 checkRound = 0;
     // Debugger (crescc dap): Haken vor jeder Anweisung, Ausgabe als Ereignis
@@ -188,8 +191,15 @@ public:
     i64 lastLine = -1;
     i64 lastDepth = -1;
     i64 pollCount = 0;
-    // Klassen der catch-Zweige aller laufenden try-Anweisungen (für „nicht gefangen“)
-    i64[] catchClasses = [];
+    // offene try-Anweisungen, die innerste zuletzt: tries Stück mit je VmTry.OPEN Zahlen in open
+    // (Rahmen, Stelle des Befehls TRY, Nummer in VmFunc.tries, laufender Abschnitt – 0 Rumpf, 1 catch,
+    // 2 finally –, dessen Anfang, im finally der Ausgang davor oder -1 für einen Fehler)
+    i64 tries = 0;
+    i64[] open = [];
+    // Fehler, die nach einem laufenden finally weitergehen, der innerste zuletzt
+    Unwind[] parked = [];
+    // der Befehl, der gescheitert ist (VmExec.recover)
+    i64 errPc = 0;
     // Register-Maschine (M24): Bänke der Register, erstes freies Register, Sperren der
     // laufenden Aufrufe, Methoden für for über Klassen
     // Code aller benutzten Funktionen hintereinander (Abruf ohne shared-Zugriff) und der
@@ -505,10 +515,10 @@ public:
         return c.upcastsTo(namedTy2, namedTy);
     }
 
-    // R-4.23, R-9.7: Hat das Objekt den Klassentyp t (seine Typ-Parameter wie im aktuellen Rahmen
+    // R-4.23, R-9.7: Hat das Objekt den Klassentyp t (seine Typ-Parameter wie im Rahmen fi
     // besetzt) oder einen Untertyp davon? Generische Typen sind invariant (R-4.43): Die
     // Typargumente müssen gleich sein.
-    bool isInstance(shared Obj o, i64 t) {
+    bool isInstance(shared Obj o, i64 t, i64 fi) {
         shared Checker c = this.c;
         shared Types T = c.table();
         i64 want = T.core(t);
@@ -519,7 +529,7 @@ public:
             return true;
         }
         if (T.mentionsParam(want)) {
-            Subst map = tmap();
+            Subst map = tmapOf(fi);
             want = T.subst(want, map);
         }
         i64 seen = T.named(o.cls, o.targs);
@@ -681,19 +691,11 @@ public:
         }
         if (v.k == Tag::FUNC && v.y == Tag::OWN) {
             shared Closure? cc = v.fn;
-            if (cc == null) {
-                return;
-            }
-            if (cc.rc > 0) {
+            if (cc != null && cc.rc <= 1 && cc.isOwn && cc.envCells.length > 0) {
+                // auch ein Lambda kann eine lange Kette beginnen: Es hat ein anderes erfasst
+                dropDeep(v);
+            } else if (cc != null && cc.rc > 0) {
                 cc.rc = cc.rc - 1;
-            }
-            if (cc.rc == 0 && cc.isOwn) {
-                for (i64 i = cc.envCells.length - 1; i >= 0; i--) {
-                    shared Cell cl = cc.envCells[i];
-                    shared Val x = cl.v;
-                    cl.v = vMoved;
-                    dropValue(x);
-                }
             }
         }
     }
@@ -703,6 +705,11 @@ public:
         if (!o.alive || o.dying || fatals >= 2) {
             return;
         }
+        if (dropDepth >= DROP_DEPTH) {
+            dropDeep(Val::ofObj(o, Tag::OWN));
+            return;
+        }
+        dropDepth++;
         o.dying = true;
         Unwind? err = null;
         if (o.cls < 0) {
@@ -732,20 +739,122 @@ public:
                     }
                     dropFields(o, pn);
                 } else {
-                    destructObject(o);
+                    i64 n = runDestructors(o);
+                    dropFields(o, n);
                 }
             } catch (Unwind e) {
                 err = e;
             }
         }
+        dropDepth--;
+        endObject(o);
+        if (err != null) {
+            throw err;
+        }
+    }
+
+    // Die Freigabe von o ist fertig
+    void endObject(shared Obj o) mut {
         o.alive = false;
         o.bv = null;
         if (access) {
             poison(o);
         }
+    }
+
+    // Wie dropValue, mit einem eigenen Stapel statt Aufrufen: Eine Kette aus einer Million Objekten
+    // passt nicht auf den Stapel des Threads. Reihenfolge und Fehler wie dort: Nach einem Fehler
+    // entfällt der Rest eines Werts; nur ein Vektor gibt noch alle Elemente frei
+    void dropDeep(shared Val root) mut {
+        DropStep[] steps = [];
+        Unwind? err = null;
+        shared Val? v = root;
+        while (v != null || steps.length > 0) {
+            if (v != null) {
+                try {
+                    DropStep? s = beginDrop(v);
+                    if (s != null) {
+                        steps.push(s);
+                    }
+                } catch (Unwind e) {
+                    err = e;
+                }
+            }
+            v = null;
+            if (steps.length == 0) {
+                break;
+            }
+            i64 n = steps.length - 1;
+            if (err != null && steps[n].all) {
+                steps[n].err = err;
+                err = null;
+            }
+            if (err == null) {
+                v = steps[n].take(vMoved);
+            }
+            if (v == null) {
+                DropStep s = steps.pop();
+                shared Obj? o = s.obj;
+                if (o != null) {
+                    endObject(o);
+                }
+                Unwind? late = replace(mut s.err, null);
+                if (late != null) {
+                    err = late;
+                }
+            }
+        }
         if (err != null) {
             throw err;
         }
+    }
+
+    // Beginnt die Freigabe von v: Destruktoren laufen, was v besitzt, folgt danach (DropStep). null: v
+    // besitzt nichts mehr, das freizugeben wäre
+    DropStep? beginDrop(shared Val v) mut {
+        if (v.k == Tag::TUPLE || v.k == Tag::ENUM) {
+            DropStep s = new DropStep(null, null, false);
+            for (i64 i = v.count() - 1; i >= 0; i--) {
+                s.vals.push(v.item(i));
+            }
+            return s;
+        }
+        if (v.k == Tag::FUNC && v.y == Tag::OWN) {
+            shared Closure? cc = v.fn;
+            if (cc == null) {
+                return null;
+            }
+            if (cc.rc > 0) {
+                cc.rc = cc.rc - 1;
+            }
+            return cc.rc == 0 && cc.isOwn ? new DropStep(null, cc, false) : null;
+        }
+        shared Obj? oo = v.o;
+        if (v.k != Tag::OBJ || oo == null || (v.y != Tag::OWN && v.y != Tag::SHARED)) {
+            return null;
+        }
+        if (v.y == Tag::SHARED && oo.rc > 0) {
+            oo.rc = oo.rc - 1;
+        }
+        if ((v.y == Tag::SHARED && oo.rc != 0) || !oo.alive || oo.dying || fatals >= 2) {
+            return null;
+        }
+        oo.dying = true;
+        DropStep s = new DropStep(oo, null, oo.cls < 0);
+        if (oo.cls < 0) {
+            for (shared Val x : oo.slots) {
+                s.vals.push(x);
+            }
+            oo.slots.clear();
+            return s;
+        }
+        try {
+            s.next = runDestructors(oo) - 1;
+        } catch (Unwind e) {
+            endObject(oo);
+            throw e;
+        }
+        return s;
     }
 
     // M58: Felder und Elemente eines freigegebenen Objekts vergiften, damit ein Weg ohne
@@ -793,31 +902,24 @@ public:
         }
     }
 
-    void destructObject(shared Obj o) mut {
+    // V-7: Bei der Freigabe von o laufen zuerst die Destruktoren (von der Klasse zur Basis); danach
+    // folgen die Felder in umgekehrter Deklarationsreihenfolge, die der Basisklasse zuletzt. Liefert
+    // die Zahl der Felder
+    i64 runDestructors(shared Obj o) mut {
         shared Lay lay = layout(o.cls);
         if (lay.plain < 0) {
             lay.plain = plainRelease(o.cls, lay) ? 1 : 0;
         }
-        if (lay.plain == 1) {
-            // kein Destruktor in der Klasse und ihren Basisklassen: nur die Felder
-            Natives::dropNative(mut this, o);
-            i64 pn = o.slots.length;
-            if (lay.names.length > pn) {
-                pn = lay.names.length;
+        if (lay.plain != 1) {
+            shared Checker c = this.c;
+            if (c.p.defs[o.cls].isHandle()) {
+                // R-15.10: Freigabefunktion genau einmal
+                Natives::freeHandle(mut this, o);
+                return 0;
             }
-            dropFields(o, pn);
-            return;
-        }
-        shared Checker c = this.c;
-        if (c.p.defs[o.cls].isHandle()) {
-            // R-15.10: Freigabefunktion genau einmal
-            Natives::freeHandle(mut this, o);
-            return;
-        }
-        // V-7: zuerst die Destruktoren (von der Klasse zur Basis), dann die Felder in
-        // umgekehrter Deklarationsreihenfolge, die Felder der Basisklasse zuletzt
-        for (i64 i = lay.levelDef.length - 1; i >= 0; i--) {
-            runDestructor(o, lay.levelDef[i]);
+            for (i64 i = lay.levelDef.length - 1; i >= 0; i--) {
+                runDestructor(o, lay.levelDef[i]);
+            }
         }
         Natives::dropNative(mut this, o);
         // auch eingebaute Inhalte hinter den deklarierten Feldern
@@ -825,7 +927,7 @@ public:
         if (lay.names.length > n) {
             n = lay.names.length;
         }
-        dropFields(o, n);
+        return n;
     }
 
     // R-5.25, F-14: Zerlegen nach der statischen Klasse C mit n Feldern. Hält o ein Objekt
@@ -902,10 +1004,14 @@ public:
 
     // ------------------------------------------------------------ Start
 
+    // Je Aufruf des Programms braucht der Interpreter mehrere eigene (M21)
+    static void wideStack() {
+        Native::callDepth(MAX_DEPTH * 40);
+    }
+
     // Führt main aus; liefert den Exit-Code (R-12.9)
     i32 run(string[] args) mut {
-        // je Aufruf des Programms mehrere Aufrufe des Interpreters
-        Native::callDepth(MAX_DEPTH * 40);
+        ByteRuntime::wideStack();
         if (!RuntimeImage::hasMain(c, ws)) {
             errLine("Missing main");
             return 2;
@@ -1531,14 +1637,18 @@ public:
 
     // ------------------------------------------------------------ Objekte
 
-    // Belegung der Typ-Parameter im aktuellen Rahmen: aus den Typargumenten von this,
-    // gesehen von der Klasse, zu der der Rahmen gehört (auch über Basisklassen).
+    // Belegung der Typ-Parameter im aktuellen Rahmen
     Subst tmap() {
+        return tmapOf(depth - 1);
+    }
+
+    // Belegung der Typ-Parameter im Rahmen fi: aus den Typargumenten von this, gesehen von der
+    // Klasse, zu der der Rahmen gehört (auch über Basisklassen).
+    Subst tmapOf(i64 fi) {
         Subst map = new Subst();
-        if (depth == 0) {
+        if (fi < 0) {
             return map;
         }
-        i64 fi = depth - 1;
         if (fs[fi * 8 + 7] != 0) {
             for (i64 i = 0; i < frames[fi].mtKeys.length; i++) {
                 map.keys.push(frames[fi].mtKeys[i]);

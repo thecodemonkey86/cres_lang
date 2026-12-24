@@ -1,0 +1,15 @@
+id: vml-variant-argument-reg
+runtime: cresi
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch08_statements/runtime/l1202_enum_argument_kept
+shows: output
+tool: operands
+cause: The data of an enum variant stayed in the register of a variable that a later part changes: V::pair(x, x++) held the new value twice.
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+                v = settled(v, argsUpdate(parts, i + 1));
+====
+                v = settled(v, false);
+>>>>

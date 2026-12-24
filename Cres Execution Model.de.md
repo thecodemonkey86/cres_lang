@@ -81,4 +81,5 @@ Die Laufzeittests liegen in `conformance/ch12_execution/runtime/` und legen das 
 | R-12.5 cast | `l02_cast.cres` |
 | R-12.7 Gleitkomma | `l03_floating_point.cres` |
 | R-12.9 Exit-Codes | `l04_exit_code.cres`, `l05_exception_from_main.cres`, `l06_program_error.cres` |
+| R-12.10, R-12.11 Aufruftiefe durch `try`, `catch` und `finally`, Freigabe langer Ketten (24.12.2026) | `l1221_nested_calls_with_try.cres`, `l1222_release_of_long_chain.cres` |
 | R-12.11 Freigabereihenfolge | `l07_destructors.cres` |

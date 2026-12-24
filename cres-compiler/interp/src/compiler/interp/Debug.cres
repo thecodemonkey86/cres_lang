@@ -521,13 +521,7 @@ public:
         if (o == null || o.cls < 0) {
             return;
         }
-        bool caught = false;
-        for (i64 cd : it.catchClasses) {
-            if (cd >= 0 && it.isSubclass(o.cls, cd)) {
-                caught = true;
-            }
-        }
-        if (d.breakAll || (d.breakUncaught && !caught)) {
+        if (d.breakAll || (d.breakUncaught && !VmExec::caught(it, o))) {
             shared Checker c = it.c;
             string name = c.p.defs[o.cls].name;
             string msg = "";

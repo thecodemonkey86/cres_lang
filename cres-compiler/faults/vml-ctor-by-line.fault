@@ -1,0 +1,23 @@
+id: vml-ctor-by-line
+runtime: cresi
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch07_classes/runtime/l1217_constructors_on_one_line
+shows: output
+tool: fuzz
+cause: The types of the parameters of a constructor were looked up by its line: of two constructors on one line the second got those of the first.
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+            if (k.member == member && i < k.params.length) {
+                return k.params[i].ty;
+====
+            i32 at = -1;
+            for (CtorInfo x : c.p.defs[d].ctors) {
+                if (x.member == member) {
+                    at = x.line;
+                }
+            }
+            if (k.line == at && i < k.params.length) {
+                return k.params[i].ty;
+>>>>

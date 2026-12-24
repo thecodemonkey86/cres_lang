@@ -1,0 +1,15 @@
+id: vml-case-binding-no-cell
+runtime: cresi
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch10_lambdas/runtime/l1212_lambda_uses_case_binding
+shows: output
+tool: fuzz
+cause: A binding of case that an ordinary lambda captures got no cell: the lambda found no value and ended with an internal error.
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+                discard declareLent(bound[i], boundRegs[i], boundTys[i]);
+====
+                bindName(bound[i], boundRegs[i], Vk::V, -1, boundTys[i], true);
+>>>>

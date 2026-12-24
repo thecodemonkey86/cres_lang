@@ -1,0 +1,58 @@
+// Konformitätstest Kapitel 10 – Laufzeit.
+// Regel: R-10.7, R-5.17, R-8.19
+// Erwartet: Ausgabe "4\n40\n40\nabc\n7p!\n9\n12 12"; Exit-Code 0
+// Ein gewöhnliches Lambda erfasst eine ref-mut-Bindung an eine lokale Variable: Bindung, Variable und
+// Lambda meinen denselben Ort. Auch über zwei Bindungen, an einen Parameter, an ein Tupel und an ein
+// Tupelelement.
+class S {
+public:
+    static i64 ap(Func<i64, i64> f) {
+        return f(1);
+    }
+
+    static void run(Func<void> f) {
+        f();
+    }
+
+    static i64 param(mut i64 p) {
+        ref mut i64 q = mut p;
+        run(() => { q += 10; });
+        q++;
+        return q;
+    }
+}
+
+i32 main(string[] args) {
+    i64 r = 5;
+    {
+        ref mut i64 q = mut r;
+        q = S::ap((i64 x) => q - x);
+        print(q.toString());
+        S::run(() => { q = q * 10; });
+        print(q.toString());
+    }
+    print(r.toString());
+    string s = "a";
+    {
+        ref mut string t = mut s;
+        ref mut string u = mut t;
+        S::run(() => { u = u + "b"; });
+        u = u + "c";
+    }
+    print(s);
+    (i64, string) p = (1, "p");
+    {
+        ref mut (i64, string) q = mut p;
+        S::run(() => { q.0 = 7; q.1 += "!"; });
+    }
+    print(p.0.toString() + p.1);
+    {
+        ref mut i64 e = mut p.0;
+        S::run(() => { e++; });
+        e++;
+    }
+    print(p.0.toString());
+    i64 n = 1;
+    print(S::param(mut n).toString() + " " + n.toString());
+    return 0;
+}

@@ -53,18 +53,18 @@ cause: Within an argument or a loop source whose own root was locked, no other p
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres
 <<<<
-                v = value(a, false, -1);
-                v = pin(a, v);
-                v = storeConvert(v, storeOf(a.id));
-                if (wantsValue(pt)) {
+        i64 v = value(a, false, -1);
+        v = pin(a, v);
+        v = storeConvert(v, storeOf(a.id));
+        if (wantsValue(pt)) {
 ====
-                bool wasBound = bound;
-                bound = rootOf(a) >= 0;
-                v = value(a, false, -1);
-                bound = wasBound;
-                v = pin(a, v);
-                v = storeConvert(v, storeOf(a.id));
-                if (wantsValue(pt)) {
+        bool wasBound = bound;
+        bound = rootOf(a) >= 0;
+        i64 v = value(a, false, -1);
+        bound = wasBound;
+        v = pin(a, v);
+        v = storeConvert(v, storeOf(a.id));
+        if (wantsValue(pt)) {
 >>>>
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres

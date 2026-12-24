@@ -1,0 +1,85 @@
+// Konformitätstest Kapitel 10 – Laufzeit.
+// Regel: R-10.7, R-5.17, R-8.19
+// Erwartet: Ausgabe "43ab\n43ab\n5 3\n5 8\n70 9\n14\n7\n404\n3"; Exit-Code 0
+// Im Lambda bindet ref mut eine erfasste Variable: Was über die Bindung geschrieben wird, steht in
+// der Variablen. Zahl, Text, Tupel, Tupelelement, als mut-Argument weitergegeben, im inneren Lambda
+// noch einmal erfasst, in einem own-Lambda mit eigener Kopie und an einem Objekt.
+class Box {
+public:
+    i64 n = 1;
+}
+
+class U {
+public:
+    static void run(Func<void> f) {
+        f();
+    }
+
+    static void inc(mut i64 q) {
+        q++;
+    }
+
+    static void tup(mut (i64, i64) q) {
+        q.0 = 70;
+    }
+
+    static i64 twice(Func<i64> f) {
+        return f() * 100 + f();
+    }
+}
+
+i32 main(string[] args) {
+    i64 x = 1;
+    string s = "a";
+    U::run(() => {
+        {
+            ref mut i64 r = mut x;
+            r = 42;
+            U::inc(mut r);
+            ref mut string t = mut s;
+            t = t + "b";
+        }
+        print(x.toString() + s);
+    });
+    print(x.toString() + s);
+    (i64, i64) p = (1, 2);
+    U::run(() => {
+        ref mut (i64, i64) r = mut p;
+        r.0 = 5;
+        U::inc(mut r.1);
+    });
+    print($"{p.0} {p.1}");
+    U::run(() => {
+        ref mut i64 r = mut p.1;
+        r = 8;
+    });
+    print($"{p.0} {p.1}");
+    U::run(() => {
+        p.0++;
+        U::inc(mut p.1);
+        U::tup(mut p);
+    });
+    print($"{p.0} {p.1}");
+    U::run(() => {
+        i64 y = 1;
+        U::run(() => {
+            y++;
+            ref mut i64 r = mut y;
+            r += 5;
+            U::run(() => { r = r * 2; });
+        });
+        print(y.toString());
+    });
+    Box b = new Box();
+    U::run(() => {
+        ref mut Box r = mut b;
+        r.n = 6;
+        ref mut i64 n = mut r.n;
+        n++;
+    });
+    print(b.n.toString());
+    i64 k = 3;
+    print(U::twice(own () => k + 1).toString());
+    U::run(() => { ref i64 r = k; print(r.toString()); });
+    return 0;
+}

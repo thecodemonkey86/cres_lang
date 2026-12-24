@@ -1,0 +1,56 @@
+// Konformitätstest Kapitel 10 – Laufzeit.
+// Regel: R-10.7, R-8.19, R-7.24
+// Erwartet: Ausgabe "5\n7\nsttt\n8\n6\n10\n~10"; Exit-Code 0
+// In allgemeinem Code gibt ein Lambda eine erfasste Variable vom Typ T als mut-Argument weiter: Der
+// Endwert steht danach in der Variablen, im Lambda und außerhalb. T als Zahl, Text und Objekt; auch
+// ein Parameter mit mut.
+class Box {
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+
+    destructor() {
+        print("~" + n.toString());
+    }
+}
+
+class U {
+public:
+    static void run(Func<void> f) {
+        f();
+    }
+
+    static own T inside<T>(own T a, Func<mut T, void> g) {
+        run(() => { g(mut a); });
+        return a;
+    }
+
+    static own T both<T>(own T a, Func<mut T, void> g) {
+        T b = a;
+        run(() => { g(mut b); g(mut b); });
+        g(mut b);
+        return b;
+    }
+
+    static void param<T>(mut T a, Func<mut T, void> g) {
+        run(() => { g(mut a); });
+        g(mut a);
+    }
+}
+
+i32 main(string[] args) {
+    print(U::inside(4, (mut i32 x) => { x++; }).toString());
+    print(U::both(4, (mut i32 x) => { x++; }).toString());
+    print(U::both("s", (mut string x) => { x = x + "t"; }));
+    Box b = U::both(new Box(1), (mut Box x) => { x.n = x.n * 2; });
+    print(b.n.toString());
+    f64 d = 1.5;
+    U::param(mut d, (mut f64 x) => { x = x * 2.0; });
+    print(d.toString());
+    U::param(mut b, (mut Box x) => { x.n++; });
+    print(b.n.toString());
+    return 0;
+}

@@ -434,6 +434,7 @@ Die Laufzeittests sind so geschrieben, dass ihre Ausgabe nicht von der Verzahnun
 | R-16.18 | `l16_order_through_channel` | – |
 | R-16.19 | `l17_deadlock` (Laufzeit: `ThreadError`) | – |
 | R-16.20 bis R-16.22 | `l18_end_waits`, `l19_destructor_thread` | – |
+| R-16.21, R-16.23 (24.12.2026) | `l1219_nested_calls_with_try_in_thread`, `l1220_threads_one_after_another` | – |
 | R-16.24, R-16.25 | `a02_pool_borrowed`, `l20_pool_submit`, `l22_pool_one_worker`, `l29_task_outlives_pool` | `n16_new_pool`, `n17_pool_ordinary_lambda`, `n18_pool_capture_shared` |
 | R-16.25 | `l26_pool_workers_zero` (Laufzeit: `ThreadError`) | – |
 | R-16.26 | `l21_pool_start_wait`, `l23_pool_wait_rethrows`, `l30_pool_wait_in_own_task` (Laufzeit: `ThreadError`) | – |
@@ -448,6 +449,7 @@ Die Laufzeittests sind so geschrieben, dass ihre Ausgabe nicht von der Verzahnun
 | R-16.36, R-16.37 | `l37_select`, `l38_select_within`, `l39_select_without_channel` (Laufzeit: `ThreadError`) | `n19_new_select` |
 | R-16.19 mit R-16.32 und R-16.37 | `l40_select_deadlock` (Laufzeit: `ThreadError`), `l41_timeout_no_deadlock` | – |
 | R-16.38 bis R-16.40, R-16.45 | `l44_mutex_counter`, `l48_lock_exception_releases`, `l55_lock_value_destructor`, `a04_lock_result` | `n21_mutex_not_transferable`, `n22_new_mutex`, `n23_copy_mutex`, `n24_derive_mutex`, `n25_lock_borrow_escapes` |
+| R-16.40, R-16.42 Freigabe des Werts (24.12.2026) | `l1218_lock_value_tuple_released` | – |
 | R-16.41 | `l46_lock_when_queue`, `l47_lock_when_within` | `n26_ready_changes_state` |
 | R-16.42 | `l49_rwlock_readers` | – |
 | R-16.39 mit R-16.12 | `l50_lock_in_scope` | – |

@@ -1,0 +1,18 @@
+id: vml-base-args-no-cells
+runtime: cresi
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch10_lambdas/runtime/l1214_lambda_in_base_arguments
+shows: output
+tool: fuzz
+cause: Only the body of a constructor was searched for captured variables: a lambda in the arguments of the base constructor found its parameters without a cell.
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+            // auch die Lambdas in den Argumenten von : base(…)
+            l.collectCells(node);
+            for
+====
+            l.collectCells(node.kids[node.kids.length - 1]);
+            for
+>>>>

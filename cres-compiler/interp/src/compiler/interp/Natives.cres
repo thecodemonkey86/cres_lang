@@ -1924,7 +1924,7 @@ public:
         return -1;
     }
 
-    // M40 (ref mut V): Ort des Werts, wenn er ein Grundwert oder string ist
+    // M40 (ref mut V): Ort des Werts, wenn er ihn halten kann (Val.placeOf)
     static shared Val entryPlace(mut ByteRuntime it, shared Obj o, i64 i) {
         shared Obj? e = o.slots[i].o;
         if (e != null && e.slots.length > 1) {
@@ -2378,7 +2378,17 @@ public:
                 continue;
             }
             i64 r = rbase + vf.vReg[j];
-            if (vf.vKind[j] == Vk::V) {
+            if (vf.vLent[j]) {
+                // geliehen: Der Wert gehört einer anderen Variablen oder einem Ort
+                if (vf.vKind[j] == Vk::V) {
+                    stack.push(Val::view(it.rv[r]));
+                    where.push("variable " + vf.vName[j] + suffix);
+                } else if (vf.vKind[j] == Vk::C) {
+                    shared Cell lc = it.rc[r];
+                    stack.push(Val::view(lc.v));
+                    where.push("variable " + vf.vName[j] + suffix);
+                }
+            } else if (vf.vKind[j] == Vk::V) {
                 stack.push(it.rv[r]);
                 where.push("variable " + vf.vName[j] + suffix);
             } else if (vf.vKind[j] == Vk::C) {

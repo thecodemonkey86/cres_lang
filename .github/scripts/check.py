@@ -3542,12 +3542,55 @@ i32 main(string[] args) {{
 """
 
 
+STACK_ENDED = """using cres.sync.Thread;
+using cres.sync.Task;
+
+i32 main(string[] args) {
+    i64 n = i64::parse(args[0]);
+    i64 sum = 0;
+    for (i64 i = 0; i < n; i++) {
+        Task<i64> t = Thread::spawn(own () => i + 1);
+        sum += t.join();
+    }
+    print(sum.toString());
+    return 0;
+}
+"""
+
+
+def peak_memory(command):
+    """Exit code and output of a program, and the most memory it used at one time in MB."""
+    process = subprocess.Popen(command, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT)
+    out = process.stdout.read().decode("utf-8", "replace")
+    if WINDOWS:
+        import ctypes
+        from ctypes import wintypes
+
+        class Counters(ctypes.Structure):
+            _fields_ = [("cb", wintypes.DWORD), ("faults", wintypes.DWORD)] + [
+                (name, ctypes.c_size_t) for name in ("peak_set", "set", "peak_paged", "paged", "peak_nonpaged",
+                                                     "nonpaged", "commit", "peak_commit")]
+        code = process.wait()
+        counters = Counters()
+        counters.cb = ctypes.sizeof(counters)
+        query = ctypes.windll.psapi.GetProcessMemoryInfo
+        if not query(wintypes.HANDLE(int(process._handle)), ctypes.byref(counters), counters.cb):
+            raise RuntimeError(f"stack: no memory counters for {command}")
+        return code, out, counters.peak_commit / 2**20
+    _, status, usage = os.wait4(process.pid, 0)
+    process.returncode = code = os.waitstatus_to_exitcode(status)
+    return code, out, usage.ru_maxrss / (2**20 if sys.platform == "darwin" else 2**10)
+
+
 def check_stack(crescc):
     """Depth of calls (R-12.10, R-16.21; M31): 10,000 nested calls succeed on the main thread, in
     a spawned thread and in a pool worker; recursion without end gives StackOverflowError and
     exit code 2 with small and with large frames, on the main thread and in a spawned thread,
     and the destructors on the way run. Debug mode counts calls, release mode compares the
-    stack address with a limit per thread; both must behave the same."""
+    stack address with a limit per thread; both must behave the same.
+    Threads that have ended leave nothing behind in cresi: 16,000 of them one after the other need
+    no more memory than 500 (the conformance tests cannot see that)."""
     with tempfile.TemporaryDirectory(prefix="cres-stack-") as tmp:
         work = Path(tmp)
         programs = {
@@ -3570,6 +3613,18 @@ def check_stack(crescc):
                     raise RuntimeError(f"stack: {name} ({mode}) returned {(code, out[-300:], err[-300:])!r}, "
                                        f"expected exit {exit_code}, stdout starting with {stdout!r} and {message!r} on stderr")
             print(f"stack: {name} behaves as expected in debug and release mode")
+        source = work / "ended.cres"
+        write(source, STACK_ENDED)
+        cresi = Path(crescc).with_name(f"cresi{EXE_SUFFIX}")
+        used = []
+        for count in (500, 16_000):
+            code, out, memory = peak_memory([str(cresi), "run", str(source), "--", str(count)])
+            if code != 0 or out.strip() != str(count * (count + 1) // 2):
+                raise RuntimeError(f"stack: {count} threads one after the other returned {(code, out[-300:])!r}")
+            used.append(memory)
+        if used[1] - used[0] > 20:
+            raise RuntimeError(f"stack: 16,000 ended threads need {used[1]:.0f} MB in cresi, 500 need {used[0]:.0f} MB")
+        print(f"stack: threads that have ended leave nothing behind in cresi ({used[0]:.0f} and {used[1]:.0f} MB)")
 
 
 SAN_PROGRAM = """using cres.collections.Map;

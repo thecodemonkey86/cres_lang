@@ -670,7 +670,8 @@ private:
         }
         if (s.kind == "exprstmt") {
             ref Node x = s.kids[0];
-            if (x.kind == "assign" && x.kids[0].kind == "name") {
+            // op= liest seine Variable vor der rechten Seite (R-8.2): Da bleibt die Kette im Ausdruck
+            if (x.kind == "assign" && x.text == "=" && x.kids[0].kind == "name") {
                 return Desugar::termIs(fb, x.kids[1], false);
             }
             if (x.kind == "eval") {

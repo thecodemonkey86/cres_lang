@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.24, R-5.17
+// Erwartet: Fehlerausgabe enthält "BorrowError"; Exit-Code 2
+// Eine Bindung aus case hält einen geteilten Verweis: Eine Schleife über ein Feld darunter sperrt das
+// Objekt wie bei jeder anderen Variablen; ein zweiter Halter kann es solange nicht ändern.
+class K {
+public:
+    i64[] v = [1, 2];
+}
+
+enum E {
+    V(shared K k),
+    None
+}
+
+i32 main(string[] args) {
+    shared K s = new K();
+    E e = E::V(s);
+    switch (e) {
+        case V(k):
+            for (i64 x : k.v) {
+                s.v = [9];
+                print(x.toString());
+            }
+            break;
+        case None:
+            break;
+    }
+    print("ende");
+    return 0;
+}

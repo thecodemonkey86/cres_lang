@@ -1,0 +1,49 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.20, R-8.2, R-13.110
+// Erwartet: Ausgabe "4\n3\na12\n4\n18\n9\n3.5\ns1-2"; Exit-Code 0
+// x op= Kette liest x vor der Kette, auch wenn ein Lambda darin x ändert oder liest: Feld, lokale
+// Variable, Text, Gleitkommazahl. x = Kette schreibt danach.
+class C {
+public:
+    i64 total = 1;
+    string text = "a";
+
+    i64 bump(i64 x) mut {
+        total = 100;
+        text = "Z";
+        return x;
+    }
+
+    void run(i64[] v) mut {
+        total += v.seq().map((i64 x) => bump(x)).sum();
+        print(total.toString());
+        total = 1;
+        total = v.seq().map((i64 x) => bump(x)).sum();
+        print(total.toString());
+        text = "a";
+        text += v.seq().map((i64 x) => bump(x).toString()).join("");
+        print(text);
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    C c = new C();
+    c.run(v);
+    i64 n = 1;
+    n += v.seq().map((i64 x) => { n = 50; return x; }).sum();
+    print(n.toString());
+    n = 2;
+    n *= v.seq().fold(n, (i64 a, i64 x) => a + x + n);
+    print(n.toString());
+    n = 10;
+    n -= v.seq().filter((i64 x) => { n++; return x > 1; }).count();
+    print(n.toString());
+    f64 d = 0.5;
+    d += v.seq().map((i64 x) => { d = 9.0; return cast<f64>(x); }).sum();
+    print(d.toString());
+    string s = "s";
+    s += v.seq().map((i64 x) => { s = "?"; return x.toString(); }).join("-");
+    print(s);
+    return 0;
+}

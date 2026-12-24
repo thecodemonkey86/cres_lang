@@ -188,10 +188,15 @@ public:
     static const i64 FORLTK = 177;
     // Ende einer for-Schleife über eine Folge: R[a]++, prüfen wie TICK, Sprung nach b
     static const i64 FORSTEP = 178;
-    // R-8.19, mut-Parameter mit Grundtyp: BACKPUT legt R[b] (Art c, Typ x) in den Puffer a;
-    // BACKGET holt den Puffer b nach R[a] (Art c, Typ x)
+    // R-8.19: Der Endwert des mut-Parameters i steht nach dem Aufruf als Wert dort, wo der
+    // Gerufene den Parameter hatte (V[i] seines Rahmens), bis der nächste Rahmen beginnt; so kann
+    // ihn kein anderer Aufruf verwechseln. BACKPUT legt im Gerufenen R[b] (Art c, Typ x: eine Zahl
+    // oder eine Zelle) nach V[a]. BACKSET legt vor dem Aufruf R[b] (Art c, Typ x) an den Platz des
+    // Arguments a: Das gilt, wenn der Aufruf vor dem Rumpf scheitert. BACKGET holt nach dem Aufruf
+    // den Endwert des Arguments b nach R[a] (Art c, Typ x)
     static const i64 BACKPUT = 179;
     static const i64 BACKGET = 180;
+    static const i64 BACKSET = 196;
     // M40, for (mut T x : mut c) über eine Folge: R[a] (Art x / 64, Typ x % 64 - 1) an das
     // Element R[c] der Folge R[b] schreiben
     static const i64 FORBACK = 181;
@@ -205,8 +210,6 @@ public:
     static const i64 PLACESET = 184;
     // wie FOROBJNEXTMUT, behält den Ort aus atMut
     static const i64 FOROBJNEXTPL = 185;
-    // R[a] = R[b], wenn R[b] ein Grundwert oder string ist (mut-Argument in generischem Code)
-    static const i64 MOVPRIM = 186;
     // M44: R[a] = Verkettung von b Strings; die Register stehen in den folgenden ARGS-Befehlen,
     // je vier (ARGS r0, r1, r2, r3; -1 für keins)
     static const i64 STRCAT = 187;
@@ -215,9 +218,10 @@ public:
     static const i64 ITEMI = 188;
     static const i64 ITEMF = 189;
     // M54 (R-4.49), Element eines Tupels als Ort: die Wurzel R[b] (TUPGET) bzw. R[a] (TUPSET)
-    // und der Pfad in x (Va::tupPath; TUPSET mit x < 0: Pfad in I[-x - 1]). TUPGET R[a] (Art
+    // und der Pfad in x (Va::PATHROOT; TUPSET mit x < 0: Pfad in I[-x - 1]). TUPGET R[a] (Art
     // c / 64, Typ c % 64 - 1) = Element ohne Sicht; TUPSET: R[b] (Art und Typ in c) wird das
-    // Element, die Wurzel ein neues Tupel (der alte Wert wird nicht freigegeben)
+    // Element, die Wurzel ein neues Tupel (der alte Wert wird nicht freigegeben). Mit dem leeren
+    // Pfad ist es der Wert an der Wurzel selbst
     static const i64 TUPGET = 190;
     static const i64 TUPSET = 191;
     // M54: R[a] = Ort (Tag PLACE) des Elements mit dem Pfad x im Ort R[b]
@@ -225,6 +229,11 @@ public:
     // M63 (R-4.53): R[a] = der Wert im Platz der Zelle R[b] als Sicht (c = 1: ohne Sicht, für den
     // Aufruf eines geteilten Funktionswerts); ist R[b] keine Zelle, R[b] selbst
     static const i64 OPEN = 193;
+    // C[a] = die Zelle der erfassten Variablen b (ref mut an eine erfasste Variable)
+    static const i64 CELLREF = 194;
+    // Ein Abschnitt des innersten offenen try (Rumpf, catch, finally) endet: a = 0 regulär,
+    // 1 return, 2 break, 3 continue
+    static const i64 TRYEND = 195;
     // Vergleichstyp der folgenden Vergleiche: der Typ a (ByteRuntime.cmpTy)
     static const i64 CMPTY = 200;
 }
@@ -330,6 +339,11 @@ public:
     i64[] vTag = [];
     i64[] vStart = [];
     i64[] vEnd = [];
+    // Der Wert ist geliehen: Er gehört einer anderen Variablen oder einem Ort (mut-Parameter, ref,
+    // case, for); hier zählt er nicht als Besitzer
+    bool[] vLent = [];
+    // Pfade zu Tupelelementen; ein Befehl nennt die Nummer + 1 (Va::PATHROOT)
+    shared VmPath[] paths = [];
     // Lambda: Namen der erfassten Variablen in der Reihenfolge der Umgebung
     string[] envNames = [];
     // Register des Rückgabewerts (-1: keiner)
@@ -355,6 +369,12 @@ public:
     }
 }
 
+// M54 (R-4.49): Pfad eines Tupelelements: die Nummern der Elemente, die äußerste zuerst
+export class VmPath {
+public:
+    i64[] steps = [];
+}
+
 // Aktionen der Aufräumbereiche
 export class Va {
 public:
@@ -367,19 +387,19 @@ public:
     // Zelle einer Variablen freigeben
     static const i64 DROPCELL = 5;
     // Bindungsmarke zurücksetzen
-    // R-8.19: Endwert eines mut-Parameters mit Grundtyp in den Puffer legen bzw. nach einem
-    // gescheiterten Aufruf in die Variable des Aufrufers holen; arg: backArg(Puffer, Art, Typ)
+    // R-8.19: Endwert eines mut-Parameters an seinen Platz legen (Vo::BACKPUT) bzw. nach einem
+    // gescheiterten Aufruf in die Variable des Aufrufers holen; arg: backArg(Argument, Art, Typ)
     static const i64 BACKPUT = 7;
     static const i64 BACKGET = 8;
-    // R-8.19: beim Abwickeln den Puffer an einen Ort schreiben, der kein Register ist (Zelle,
+    // R-8.19: beim Abwickeln den Endwert an einen Ort schreiben, der kein Register ist (Zelle,
     // erfasste Variable, Feld, Element); arg nach backPlaceArg
     static const i64 BACKPLACE = 9;
     // M40: Endwert einer Schleifenvariable an das Element; arg nach forBackArg
     static const i64 FORBACK = 10;
     // M40: Wert der Variablen an den Ort im Register arg / 256 (arg nach backArg)
     static const i64 PLACESET = 11;
-    // M54: beim Abwickeln den Puffer eines mut-Arguments an ein Tupelelement schreiben; Register:
-    // Wurzel, arg: Puffer * 2^43 + Pfad (tupPath)
+    // M54: beim Abwickeln den Endwert eines mut-Arguments an ein Tupelelement oder an seine Wurzel
+    // schreiben; Register: Wurzel, arg: Argument * 2^43 + Pfad (PATHROOT)
     static const i64 BACKTUP = 12;
     // M54: Wert einer ref-mut-Bindung an ein Tupelelement am Ende des Blocks; Register: die
     // Bindung, arg nach tupBackArg
@@ -389,9 +409,8 @@ public:
     // Index * 2 (+1: Index als Wert). Nur beim Abwickeln, ohne Befehl
     static const i64 TARGET = 14;
 
-    // M54: Pfad eines Tupelelements: Art der Wurzel (1 Register, 2 Zelle, 3 erfasste Variable,
-    // 6 Ort) * 2^40 + je Stufe (äußerste zuerst) die Nummer des Elements + 1 zur Basis 256;
-    // höchstens fünf Stufen
+    // M54: Pfad eines Tupelelements in einem Befehl: Art der Wurzel (1 Register, 2 Zelle,
+    // 3 erfasste Variable, 6 Ort) * 2^40 + Nummer in VmFunc.paths + 1 (0: die Wurzel selbst)
     static const i64 PATHROOT = 1099511627776;
 
     // M63: Arten der Wurzel mit Öffnen am Ende des Pfads (mut-Argument vom Typ shared X für
@@ -459,17 +478,16 @@ public:
     }
 }
 
-// try-Anweisung: Bereiche des Rumpfs, der catch-Zweige und von finally
+// try-Anweisung: Anfang der catch-Zweige und von finally; der Rumpf folgt auf den Befehl TRY
 export class VmTry {
 public:
-    i64 bodyStart = 0;
-    i64 bodyEnd = 0;
+    // Zahlen je offenem try in ByteRuntime.open
+    static const i64 OPEN = 6;
+
     i64[] catchStart = [];
-    i64[] catchEnd = [];
     i64[] catchReg = [];
     i64[] catchTy = [];
     i64 finStart = -1;
-    i64 finEnd = -1;
     // Fortsetzung nach dem try: normal, return, break, continue (-1: weiterreichen)
     i64 after = 0;
     i64 onReturn = -1;

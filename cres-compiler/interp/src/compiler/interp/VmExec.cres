@@ -1,10 +1,10 @@
 // Ausführung des Register-Codes (M24).
 //
 // Ein Aufruf einer übersetzten Funktion aus dem Register-Code heraus läuft in derselben
-// Schleife weiter (neuer Rahmen, keine Rekursion des Wirts). Rekursiv über den Wirt laufen nur
-// Konstruktoren, Destruktoren, Feldinitialisierer, Rückrufe aus eingebauten Methoden und die
-// Bereiche einer try-Anweisung. Ein Rahmen hat ein Fenster in den Registerbänken des Threads
-// (ByteRuntime.ri, rf, rv, rc) ab Frame.regBase.
+// Schleife weiter (neuer Rahmen, keine Rekursion des Wirts), ebenso die Abschnitte einer
+// try-Anweisung. Rekursiv über den Wirt laufen nur Konstruktoren, Destruktoren,
+// Feldinitialisierer und Rückrufe aus eingebauten Methoden. Ein Rahmen hat ein Fenster in den
+// Registerbänken des Threads (ByteRuntime.ri, rf, rv, rc) ab Frame.regBase.
 //
 // Abwickeln: Eine Ausnahme (Unwind) führt für jeden Rahmen der Schleife die Aufräumbereiche
 // aus, die den unterbrochenen Befehl enthalten (die zuletzt begonnenen zuerst), und entfernt
@@ -53,11 +53,20 @@ public:
         return it.rv[r];
     }
 
-    static void backPut(mut ByteRuntime it, i64 index, shared Val v) {
-        while (it.back.length <= index) {
-            it.back.push(it.vNull);
+    // R-8.19: Endwerte der ersten n Parameter eines beendeten Rahmens mit der Basis b (Vo::BACKPUT),
+    // solange noch Destruktoren laufen, die ihre eigenen Rahmen dorthin legen
+    static shared Val[] finals(ByteRuntime it, i64 b, i64 n) {
+        shared Val[] out = [];
+        for (i64 i = 0; i < n; i++) {
+            out.push(it.rv[b + i]);
         }
-        it.back[index] = v;
+        return out;
+    }
+
+    static void setFinals(mut ByteRuntime it, i64 b, shared Val[] vals) {
+        for (i64 i = 0; i < vals.length; i++) {
+            it.rv[b + i] = vals[i];
+        }
     }
 
     static shared Val boxInt(ByteRuntime it, i64 tag, i64 x) {
@@ -336,7 +345,7 @@ public:
         }
         i64 st = 0;
         try {
-            st = exec(mut it, 0);
+            st = exec(mut it);
         } catch (Unwind u) {
             pop(mut it);
             throw u;
@@ -674,25 +683,6 @@ public:
                 it.rv[fb + a] = v;
                 break;
             }
-            case 113: {
-                shared VmFunc fn = it.fns[fid];
-                // TRY
-                shared VmTry t = fn.tries[a];
-                i64 st = protect(mut it, t, fb);
-                if (st == 0) {
-                    pc = t.after;
-                } else if (st == 1) {
-                    pc = t.onReturn;
-                } else if (st == 2) {
-                    pc = t.onBreak;
-                } else {
-                    pc = t.onContinue;
-                }
-                if (pc < 0) {
-                    throw it.internal("Ausgang aus try");
-                }
-                break;
-            }
             case 114: {
                 if (it.debug) {
                     it.fs[fr * 8 + 2] = cur;
@@ -703,6 +693,7 @@ public:
             case 115: {
                 if (it.check && it.tid == 0 && it.depth == 1 && !it.w.syncUsed) {
                     it.fs[fr * 8 + 2] = cur + 1;
+                    settleBindings(mut it, fr, fb, cur);
                     Invariants::check(mut it);
                 }
                 break;
@@ -731,7 +722,7 @@ public:
                 shared Val v = it.rv[fb + b];
                 shared Obj? object = v.o;
                 shared Val r = it.vNull;
-                if (c >= 0 && v.k == Tag::OBJ && object != null && it.isInstance(object, fn.types[c])) {
+                if (c >= 0 && v.k == Tag::OBJ && object != null && it.isInstance(object, fn.types[c], it.depth - 1)) {
                     r = Val::view(v);
                 }
                 it.rv[fb + a] = r;
@@ -934,13 +925,29 @@ public:
             case 179: {
                 // BACKPUT index, reg, kind, tag
                 shared Val v = boxed(mut it, fb + b, c, x);
-                backPut(mut it, a, v);
+                it.rv[fb + a] = v;
                 break;
             }
             case 180: {
-                // BACKGET reg, index, kind, tag
-                shared Val v = it.back[b];
+                // BACKGET reg, index, kind, tag: aus dem eben verlassenen Rahmen
+                shared Val v = it.rv[it.vtop + 1 + b];
                 store(mut it, fb + a, c, x, v);
+                break;
+            }
+            case 196: {
+                // BACKSET index, reg, kind, tag: in den Rahmen, der gleich beginnt
+                i64 at = it.vtop + 1 + a;
+                if (it.ri.length <= at) {
+                    ensure(mut it, at + 1);
+                }
+                shared Val v = boxed(mut it, fb + b, c, x);
+                it.rv[at] = v;
+                break;
+            }
+            case 194: {
+                // CELLREF reg, erfasste Variable
+                shared Cell cl = envCell(it, fr, b);
+                it.rc[fb + a] = cl;
                 break;
             }
             case 181: {
@@ -985,8 +992,9 @@ public:
             case 190: {
                 // TUPGET d, Wurzel, Art * 64 + Typ + 1 (in c), Pfad (M54)
                 i64 rk = x / Va::PATHROOT;
+                shared VmFunc fn = it.fns[fid];
                 shared Val t = tupRoot(mut it, fr, fb, rk, b);
-                shared Val e = tupAt(t, x);
+                shared Val e = tupAt(fn, t, x);
                 if (e.k == Tag::OBJ && Va::opensRoot(rk)) {
                     // M63: mut-Argument vom Typ shared X: der Wert im Platz der Zelle
                     e = Val::open(e);
@@ -998,11 +1006,13 @@ public:
                 // TUPSET Wurzel, Wert (Art * 64 + Typ + 1 in c), Pfad (M54)
                 shared Val v = boxed(mut it, fb + b, c / 64, c % 64 - 1);
                 i64 path = x >= 0 ? x : it.ri[fb - x - 1];
-                tupPut(mut it, fr, fb, path, a, v);
+                shared VmFunc fn = it.fns[fid];
+                tupPut(mut it, fn, fr, fb, path, a, v);
                 break;
             }
             case 192: {
                 // TUPPLACE d, Ort, Pfad (M54): Ort des Elements
+                shared VmFunc fn = it.fns[fid];
                 shared Val pv = it.rv[fb + b];
                 if (pv.k == Tag::OBJ && Val::isCell(pv)) {
                     // M63: das Feld oder Element hält ein geteiltes Tupel: der Ort beginnt im
@@ -1013,16 +1023,17 @@ public:
                     }
                 }
                 if (pv.k != Tag::PLACE) {
-                    it.rv[fb + a] = Val::view(tupAt(pv, x));
+                    it.rv[fb + a] = Val::view(tupAt(fn, pv, x));
                     break;
                 }
                 Val np = new Val(Tag::PLACE);
                 np.o = pv.o;
                 np.x = pv.x;
                 np.y = pv.y;
-                np.z = tupJoin(pv.z, x % Va::PATHROOT);
+                np.items = pathBelow(pv, fn, x);
                 shared Val npr = np;
-                it.rv[fb + a] = npr;
+                shared Val held = placeGet(mut it, npr);
+                it.rv[fb + a] = Val::placeable(held) ? npr : Val::view(held);
                 break;
             }
             case 193: {
@@ -1039,14 +1050,6 @@ public:
                 // CMPTY t
                 shared VmFunc fn = it.fns[fid];
                 it.setCmpTy(fn.types[a]);
-                break;
-            }
-            case 186: {
-                // MOVPRIM d, s
-                shared Val v = it.rv[fb + b];
-                if (v.k >= Tag::BOOL && v.k <= Tag::STR) {
-                    it.rv[fb + a] = v;
-                }
                 break;
             }
             case 154: {
@@ -1080,10 +1083,25 @@ public:
         return pc;
     }
 
-    // Liefert 0 (Ende), 1 (return), 2 (break), 3 (continue).
-    static i64 exec(mut ByteRuntime it, i64 startPc) {
+    // Führt den obersten Rahmen von vorn aus, mit allem, was er aufruft; liefert 0 (Ende) oder
+    // 1 (return). Ein Fehler, den kein try darin fängt, verlässt exec; der Rahmen bleibt dann stehen
+    static i64 exec(mut ByteRuntime it) {
         i64 home = it.depth - 1;
-        i64 fr = home;
+        i64 mark = it.tries;
+        i64 pc = 0;
+        while (true) {
+            try {
+                return loop(mut it, home, pc);
+            } catch (Unwind u) {
+                pc = recover(mut it, home, mark, u);
+            }
+        }
+    }
+
+    // Befehlsschleife: läuft im obersten Rahmen ab startPc weiter, bis der Rahmen home endet. Ein
+    // Fehler verlässt sie; seine Stelle steht in it.errPc
+    static i64 loop(mut ByteRuntime it, i64 home, i64 startPc) {
+        i64 fr = it.depth - 1;
         // Funktion des laufenden Rahmens: ihre Nummer; das Objekt fn wird erst geholt, wenn
         // ein Befehl es braucht (fnOf: Nummer, zu der fn gehört)
         i64 fid = it.fs[fr * 8];
@@ -2032,6 +2050,9 @@ public:
                         store(mut it, fb + a, site.retKind, site.retTag, r);
                         break;
                     }
+                    // TRY, TRYEND
+                    case 113: beginTry(mut it, fr, cur, a); break;
+                    case 195: pc = endTry(mut it, fid, a); break;
                     case 90: it.ri[fb + a] = it.temps.length; break;
                     case 91: {
                         i64 mark = it.ri[fb + a];
@@ -2355,7 +2376,8 @@ public:
                 }
             }
         } catch (Unwind u) {
-            throw unwind(mut it, home, startPc, cur, u);
+            it.errPc = cur;
+            throw u;
         }
     }
 
@@ -2665,7 +2687,7 @@ public:
         Unwind? err = null;
         bool baseDone = false;
         try {
-            discard exec(mut it, 0);
+            discard exec(mut it);
         } catch (Unwind u) {
             err = u;
             baseDone = fn.baseDone >= 0 && it.ri[b + fn.baseDone] != 0;
@@ -2674,8 +2696,10 @@ public:
         if (err == null) {
             return o;
         }
-        // R-9.13: Destruktoren des fertigen Basisanteils, dann die gesetzten Felder (V-7)
+        // R-9.13: Destruktoren des fertigen Basisanteils, dann die gesetzten Felder (V-7). Die
+        // Endwerte der mut-Parameter holt der Aufrufer erst danach
         i64 level = lay.levelDef.length - 1;
+        shared Val[] kept = finals(it, b, fn.paramKind.length);
         Unwind? second = null;
         try {
             if (baseDone && level > 0) {
@@ -2687,6 +2711,7 @@ public:
         } catch (Unwind u2) {
             second = u2;
         }
+        setFinals(mut it, b, kept);
         o.dying = true;
         o.alive = false;
         o.bv = null;
@@ -3216,97 +3241,159 @@ public:
 
     // ------------------------------------------------------------ try (Kapitel 9)
 
-    static i64 protect(mut ByteRuntime it, shared VmTry t, i64 fb) {
-        i64 st = 0;
-        Unwind? pending = null;
-        i64 catchMark = it.catchClasses.length;
-        if (it.debug) {
-            for (i64 ct : t.catchTy) {
-                if (ct >= 0) {
-                    it.catchClasses.push(ByteRuntime::classOf(it.c.live, ct));
+    // Die Abschnitte eines try laufen in derselben Befehlsschleife wie der Rest der Methode: Ein
+    // eigener Aufruf je try hielte die 10 000 Aufrufe aus R-12.10 nicht aus
+
+    // Öffnet das try Nummer idx der Funktion im Rahmen fr; sein Befehl TRY steht an der Stelle pc
+    static void beginTry(mut ByteRuntime it, i64 fr, i64 pc, i64 idx) {
+        i64 o = it.tries * VmTry::OPEN;
+        while (it.open.length < o + VmTry::OPEN) {
+            it.open.push(0);
+        }
+        it.open[o] = fr;
+        it.open[o + 1] = pc;
+        it.open[o + 2] = idx;
+        it.open[o + 3] = 0;
+        it.open[o + 4] = pc + 1;
+        it.tries++;
+    }
+
+    // Der laufende Abschnitt des innersten try (in der Funktion fid) endet mit dem Ausgang st
+    // (TRYEND); liefert die Stelle, an der es weitergeht
+    static i64 endTry(mut ByteRuntime it, i64 fid, i64 st) {
+        i64 o = (it.tries - 1) * VmTry::OPEN;
+        shared VmTry t = it.fns[fid].tries[it.open[o + 2]];
+        i64 out = st;
+        if (it.open[o + 3] == 2) {
+            out = it.open[o + 5];
+        } else if (t.finStart >= 0) {
+            enterTry(mut it, 2, t.finStart, st);
+            return t.finStart;
+        }
+        it.tries--;
+        if (out < 0) {
+            throw it.parked.pop();
+        }
+        i64 pc = out == 0 ? t.after : out == 1 ? t.onReturn : out == 2 ? t.onBreak : t.onContinue;
+        if (pc < 0) {
+            throw it.internal("Ausgang aus try");
+        }
+        return pc;
+    }
+
+    // Im innersten try beginnt catch (1) oder finally (2, nach dem Ausgang st) an der Stelle pc
+    static void enterTry(mut ByteRuntime it, i64 phase, i64 pc, i64 st) {
+        i64 o = (it.tries - 1) * VmTry::OPEN;
+        it.open[o + 3] = phase;
+        it.open[o + 4] = pc;
+        it.open[o + 5] = st;
+    }
+
+    // Nummer des catch-Zweigs von t, der u fängt; -1 ohne
+    static i64 catching(ByteRuntime it, shared VmTry t, Unwind u) {
+        if (u.fatal) {
+            return -1;
+        }
+        shared Val? v = it.excVals[u.exc];
+        shared Obj? o = v?.o;
+        return o == null ? -1 : catchOf(it, t, o, it.depth - 1);
+    }
+
+    // Nummer des catch-Zweigs von t (im Rahmen fr) für die Exception ex; -1 ohne
+    static i64 catchOf(ByteRuntime it, shared VmTry t, shared Obj ex, i64 fr) {
+        for (i64 i = 0; i < t.catchTy.length; i++) {
+            if (t.catchTy[i] >= 0 && it.isInstance(ex, t.catchTy[i], fr)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    // Fängt ein offenes try die Exception ex (Debugger)?
+    static bool caught(ByteRuntime it, shared Obj ex) {
+        for (i64 i = 0; i < it.tries; i++) {
+            i64 o = i * VmTry::OPEN;
+            i64 fr = it.open[o];
+            if (it.open[o + 3] == 0) {
+                shared VmTry t = vfAt(it, fr).tries[it.open[o + 2]];
+                if (catchOf(it, t, ex, fr) >= 0) {
+                    return true;
                 }
             }
         }
+        return false;
+    }
+
+    // Der Fehler error hat die Befehlsschleife an der Stelle it.errPc verlassen. Wickelt bis zum
+    // innersten try ab, das seit mark offen ist, und liefert die Stelle, an der es im obersten Rahmen
+    // weitergeht (catch oder finally). Ohne ein solches wickelt es bis zum Rahmen home ab, und der
+    // Fehler geht weiter
+    static i64 recover(mut ByteRuntime it, i64 home, i64 mark, own Unwind error) {
+        Unwind u = error;
+        i64 pc = it.errPc;
+        while (it.tries > mark) {
+            i64 o = (it.tries - 1) * VmTry::OPEN;
+            i64 fr = it.open[o];
+            i64 phase = it.open[o + 3];
+            i64 from = it.open[o + 4];
+            u = unwind(mut it, fr, from, pc, u);
+            shared VmFunc fn = vfAt(it, fr);
+            shared VmTry t = fn.tries[it.open[o + 2]];
+            i64 k = phase == 0 ? catching(it, t, u) : -1;
+            if (k >= 0) {
+                shared Val ex = it.takeExc(u);
+                it.rv[it.fs[fr * 8 + 1] + t.catchReg[k]] = ex;
+                enterTry(mut it, 1, t.catchStart[k], 0);
+                return t.catchStart[k];
+            }
+            // R-9.14: nach dem zweiten Programmfehler kein finally mehr
+            if (phase < 2 && t.finStart >= 0 && !u.abort) {
+                it.parked.push(u);
+                enterTry(mut it, 2, t.finStart, -1);
+                return t.finStart;
+            }
+            it.tries--;
+            pc = it.open[o + 1];
+            if (phase == 2 && it.open[o + 5] < 0) {
+                Unwind before = it.parked.pop();
+                u = replaced(mut it, before, u);
+            }
+        }
+        throw unwind(mut it, home, 0, pc, u);
+    }
+
+    // Der Fehler u verlässt ein finally, nach dem before weitergegangen wäre
+    static Unwind replaced(mut ByteRuntime it, own Unwind before, own Unwind u) {
+        if (before.fatal && u.fatal) {
+            return it.merge(before, u);
+        }
+        if (before.fatal) {
+            // R-9.14: Verlässt beim Aufräumen nach einem Programmfehler eine Exception finally,
+            // endet das Programm sofort
+            shared Val ex = it.takeExc(u);
+            before.message = before.message + "; beim Aufräumen außerdem " + it.excName(ex) + ": " + it.describe(ex);
+            before.abort = true;
+            return before;
+        }
+        // R-9.10: Eine neue Exception ersetzt die laufende; diese kommt in suppressed der neuen
+        shared Val old = it.takeExc(before);
         try {
-            st = exec(mut it, t.bodyStart);
-        } catch (Unwind u) {
-            pending = u;
-        }
-        while (it.catchClasses.length > catchMark) {
-            discard it.catchClasses.pop();
-        }
-        if (pending != null && !pending.fatal) {
-            shared Val exv = it.vNull;
-            shared Val? pv = it.excVals[pending.exc];
-            if (pv != null) {
-                exv = pv;
+            if (u.fatal) {
+                it.dropValue(old);
+            } else {
+                it.suppress(u, old);
             }
-            shared Obj? eo = exv.o;
-            i64 chosen = -1;
-            for (i64 i = 0; i < t.catchTy.length && chosen < 0; i++) {
-                i64 ct = t.catchTy[i];
-                if (ct >= 0 && eo != null && it.isInstance(eo, ct)) {
-                    chosen = i;
-                }
-            }
-            if (chosen >= 0) {
-                discard it.takeExc(pending);
-                pending = null;
-                it.rv[fb + t.catchReg[chosen]] = exv;
-                try {
-                    st = exec(mut it, t.catchStart[chosen]);
-                } catch (Unwind u) {
-                    pending = u;
-                }
-            }
+        } catch (Unwind d) {
+            return it.merge(u, d);
         }
-        if (pending != null && pending.abort) {
-            // R-9.14: kein finally mehr
-            throw pending;
-        }
-        if (t.finStart >= 0) {
-            i64 st2 = 0;
-            try {
-                st2 = exec(mut it, t.finStart);
-            } catch (Unwind e2) {
-                if (pending != null && pending.fatal) {
-                    // R-9.14: Verlässt beim Aufräumen nach einem Programmfehler eine Exception
-                    // finally, endet das Programm sofort.
-                    if (!e2.fatal) {
-                        shared Val ex = it.takeExc(e2);
-                        pending.message = pending.message + "; beim Aufräumen außerdem " + it.excName(ex) + ": " + it.describe(ex);
-                        pending.abort = true;
-                        throw pending;
-                    }
-                    throw it.merge(pending, e2);
-                }
-                // R-9.10: Eine neue Exception ersetzt die laufende; diese kommt in suppressed der neuen.
-                if (pending != null) {
-                    shared Val old = it.takeExc(pending);
-                    if (e2.fatal) {
-                        it.dropValue(old);
-                    } else {
-                        it.suppress(e2, old);
-                    }
-                }
-                throw e2;
-            }
-            if (st2 != 0) {
-                if (pending != null && !pending.fatal) {
-                    shared Val old = it.takeExc(pending);
-                    it.dropValue(old);
-                }
-                return st2;
-            }
-        }
-        if (pending != null) {
-            throw pending;
-        }
-        return st;
+        return u;
     }
 
     // ------------------------------------------------------------ Abwickeln
 
+    // Beendet nach dem Fehler error die Rahmen über home und räumt auf: in ihnen alles, was offen ist,
+    // im Rahmen home die Bereiche ab rangeStart (Anfang eines Abschnitts eines try). cur: der Befehl,
+    // an dem der oberste Rahmen steht
     static Unwind unwind(mut ByteRuntime it, i64 home, i64 rangeStart, i64 cur, own Unwind error) {
         Unwind pending = error;
         i64 top = it.depth - 1;
@@ -3321,32 +3408,15 @@ public:
                 i64 e = fn.rEnd[k];
                 if (!pending.abort && s <= pc && (e < 0 || pc < e) && s >= from) {
                     try {
-                        if (fn.rAct[k] == Va::BACKPLACE) {
+                        if (writeBack(mut it, fn, k, fi, fb)) {
+                            // Endwert einer Bindung an ihrem Ort
+                        } else if (fn.rAct[k] == Va::BACKPLACE) {
                             backPlace(mut it, fi, fb, fn.rReg[k], fn.rArg[k]);
                         } else if (fn.rAct[k] == Va::BACKTUP) {
-                            // M54: Puffer eines mut-Arguments an ein Tupelelement
+                            // M54: Endwert eines mut-Arguments an ein Tupelelement
                             i64 ta = fn.rArg[k];
-                            i64 ai = ta / (Va::PATHROOT * 8);
-                            if (ai < it.back.length) {
-                                shared Val bk = it.back[ai];
-                                tupPut(mut it, fi, fb, ta % (Va::PATHROOT * 8), fn.rReg[k], bk);
-                            }
-                        } else if (fn.rAct[k] == Va::TUPBACK) {
-                            // M54: ref-mut-Bindung an ein Tupelelement
-                            i64 ta = fn.rArg[k];
-                            shared Val tv = boxed(mut it, fb + fn.rReg[k], (ta / 64) % 4, ta % 64 - 1);
-                            i64 regs = ta / 256;
-                            i64 tpath = it.ri[fb + regs / 1048576];
-                            tupPut(mut it, fi, fb, tpath, regs % 1048576, tv);
-                        } else if (fn.rAct[k] == Va::PLACESET) {
-                            i64 fa = fn.rArg[k];
-                            shared Val pv = boxed(mut it, fb + fn.rReg[k], (fa / 64) % 4, fa % 64 - 1);
-                            shared Val pp = it.rv[fb + fa / 256];
-                            placeSet(mut it, pp, pv);
-                        } else if (fn.rAct[k] == Va::FORBACK) {
-                            i64 fa = fn.rArg[k];
-                            i64 regs = fa / 256;
-                            forBack(mut it, fb, fn.rReg[k], regs / 1048576, regs % 1048576, (fa / 64) % 4, fa % 64 - 1);
+                            shared Val bk = it.rv[it.vtop + 1 + ta / (Va::PATHROOT * 8)];
+                            tupPut(mut it, fn, fi, fb, ta % (Va::PATHROOT * 8), fn.rReg[k], bk);
                         } else if (fn.rAct[k] == Va::TARGET) {
                             if (pending.fatal) {
                                 targetFirst(mut it, fb, fn.rReg[k], fn.rArg[k], mut pending);
@@ -3363,11 +3433,47 @@ public:
                 pop(mut it);
             }
         }
-        // ein Abschnitt (try) des Grundrahmens: Rahmen bleibt
-        while (it.depth - 1 > home) {
-            pop(mut it);
-        }
         return pending;
+    }
+
+    // Schreibt der Bereich k von fn den Endwert einer Bindung an ihren Ort zurück (ref mut, for mut),
+    // tut er das jetzt; falsch bei allen anderen Aktionen
+    static bool writeBack(mut ByteRuntime it, shared VmFunc fn, i64 k, i64 fi, i64 fb) {
+        i64 act = fn.rAct[k];
+        if (act != Va::TUPBACK && act != Va::PLACESET && act != Va::FORBACK) {
+            return false;
+        }
+        i64 r = fn.rReg[k];
+        i64 arg = fn.rArg[k];
+        i64 kind = (arg / 64) % 4;
+        i64 tag = arg % 64 - 1;
+        i64 regs = arg / 256;
+        if (act == Va::FORBACK) {
+            forBack(mut it, fb, r, regs / 1048576, regs % 1048576, kind, tag);
+            return true;
+        }
+        shared Val v = boxed(mut it, fb + r, kind, tag);
+        if (act == Va::PLACESET) {
+            shared Val p = it.rv[fb + regs];
+            placeSet(mut it, p, v);
+            return true;
+        }
+        // M54: ref-mut-Bindung an ein Tupelelement
+        i64 path = it.ri[fb + regs / 1048576];
+        tupPut(mut it, fn, fi, fb, path, regs % 1048576, v);
+        return true;
+    }
+
+    // Vor der Prüfung der Invarianten: Der Ort jeder Bindung, die bei pc gilt, bekommt ihren
+    // heutigen Wert, die innerste zuerst; am Ende des Blocks geschieht dasselbe noch einmal
+    static void settleBindings(mut ByteRuntime it, i64 fr, i64 fb, i64 pc) {
+        shared VmFunc fn = vfAt(it, fr);
+        for (i64 k = fn.rStart.length - 1; k >= 0; k--) {
+            i64 e = fn.rEnd[k];
+            if (fn.rStart[k] <= pc && (e < 0 || pc < e)) {
+                discard writeBack(mut it, fn, k, fr, fb);
+            }
+        }
     }
 
     // R-8.4: Die rechte Seite einer Zuweisung an das Element R[arg / 2] (arg % 2: Index als Wert)
@@ -3412,11 +3518,10 @@ public:
     }
 
     // M40: Endwert der Schleifenvariable in R[r] (Art k, Typ tag) an das Element R[cur] der Folge
-    // R[coll] (Vektor oder Bereich) schreiben, wenn es ein Grundwert oder string ist
+    // R[coll] (Vektor oder Bereich) schreiben, wenn ein Ort ihn halten kann
     static void forBack(mut ByteRuntime it, i64 fb, i64 r, i64 coll, i64 cur, i64 k, i64 tag) {
         shared Val v = boxed(mut it, fb + r, k, tag);
-        // M54: auch ein Tupel (for (mut (T₁, …) x : mut c))
-        if ((v.k < Tag::BOOL || v.k > Tag::STR) && v.k != Tag::TUPLE) {
+        if (!Val::placeable(v)) {
             return;
         }
         shared Val cv = it.rv[fb + coll];
@@ -3443,17 +3548,17 @@ public:
         }
     }
 
-    // M40: Wert am Ort v (Tag PLACE); sonst v selbst. M54: z ist der Pfad eines Tupelelements
-    // im Wert am Platz (0: der Wert selbst)
+    // M40: Wert am Ort v (Tag PLACE); sonst v selbst. M54: items ist der Pfad eines Tupelelements
+    // im Wert am Platz (leer: der Wert selbst)
     static shared Val placeGet(mut ByteRuntime it, shared Val v) {
         if (v.k != Tag::PLACE) {
             return v;
         }
-        shared Val bv = placeBase(mut it, v);
-        if (v.z != 0) {
-            return tupAt(bv, v.z);
+        shared Val r = placeBase(mut it, v);
+        for (i64 i = 0; i < v.count(); i++) {
+            r = cellItem(r, v.item(i).x);
         }
-        return bv;
+        return r;
     }
 
     static shared Val placeBase(mut ByteRuntime it, shared Val v) {
@@ -3470,18 +3575,25 @@ public:
         return o.slots[v.y];
     }
 
-    // M40: Grundwert oder string v an den Ort p schreiben (nichts, wenn p kein Ort ist); M54:
-    // auch ein Tupel, und in ein Element (Pfad z) das neue Tupel mit v an seiner Stelle
+    // M40: v an den Ort p schreiben, wenn p ein Ort ist, der v halten kann; M54: in ein Element
+    // (Pfad items) das neue Tupel mit v an seiner Stelle
     static void placeSet(mut ByteRuntime it, shared Val p, shared Val v) {
-        if (p.k != Tag::PLACE || ((v.k < Tag::BOOL || v.k > Tag::STR) && v.k != Tag::TUPLE && p.z == 0)) {
+        if (p.k != Tag::PLACE) {
+            return;
+        }
+        i64[] steps = [];
+        for (i64 i = 0; i < p.count(); i++) {
+            steps.push(p.item(i).x);
+        }
+        if (steps.length == 0 && !Val::placeable(v)) {
             return;
         }
         if (it.access) {
             it.checkPlace(p, "write");
         }
         shared Val nv = v;
-        if (p.z != 0) {
-            nv = tupWith(placeBase(mut it, p), tupSteps(p.z), 0, v, false);
+        if (steps.length > 0) {
+            nv = tupWith(placeBase(mut it, p), steps, 0, v, false);
         }
         shared Obj? o = p.o;
         if (o == null) {
@@ -3495,39 +3607,34 @@ public:
 
     // ---------------------------------------------------------- M54: Tupelelemente als Orte
 
-    // Stufen eines Pfads (Va::PATHROOT): Nummern der Elemente, die äußerste zuerst
-    static i64[] tupSteps(i64 path) {
-        i64[] rev = [];
-        i64 p = path % Va::PATHROOT;
-        while (p > 0) {
-            rev.push(p % 256 - 1);
-            p = p / 256;
+    // Pfad des Orts p, verlängert um den Pfad path eines Befehls von fn (Va::PATHROOT)
+    static shared Items pathBelow(shared Val p, shared VmFunc fn, i64 path) {
+        Items out = new Items();
+        for (i64 i = 0; i < p.count(); i++) {
+            out.list.push(p.item(i));
         }
-        i64[] out = [];
-        for (i64 i = rev.length - 1; i >= 0; i--) {
-            out.push(rev[i]);
+        i64 at = path % Va::PATHROOT;
+        if (at > 0) {
+            shared VmPath vp = fn.paths[at - 1];
+            for (i64 k : vp.steps) {
+                out.list.push(Val::ofInt(Tag::I64, k));
+            }
         }
-        return out;
-    }
-
-    // Pfad inner im Element am Pfad outer (beide ohne Art der Wurzel)
-    static i64 tupJoin(i64 outer, i64 inner) {
-        i64 r = outer;
-        for (i64 k : tupSteps(inner)) {
-            r = r * 256 + k + 1;
-        }
+        shared Items r = out;
         return r;
     }
 
-    // Element am Pfad path von t, ohne Sicht
-    static shared Val tupAt(shared Val t, i64 path) {
+    // Element von t am Pfad path eines Befehls von fn, ohne Sicht; M63: ein geteiltes Tupel auf dem
+    // Pfad (oder als Wurzel) wird in seinem Platz gelesen
+    static shared Val tupAt(shared VmFunc fn, shared Val t, i64 path) {
+        i64 at = path % Va::PATHROOT;
+        if (at == 0) {
+            return t;
+        }
         shared Val v = t;
-        for (i64 k : tupSteps(path)) {
-            if (v.k == Tag::OBJ) {
-                // M63: ein geteiltes Tupel auf dem Pfad (oder als Wurzel): weiter in seinem Platz
-                v = Val::open(v);
-            }
-            v = v.item(k);
+        shared VmPath vp = fn.paths[at - 1];
+        for (i64 k : vp.steps) {
+            v = cellItem(v, k);
         }
         return v;
     }
@@ -3589,11 +3696,14 @@ public:
         return placeGet(mut it, pv);
     }
 
-    // v an das Element am Pfad x (mit Art der Wurzel) der Wurzel r schreiben
-    static void tupPut(mut ByteRuntime it, i64 fr, i64 fb, i64 x, i64 r, shared Val v) {
+    // v an das Element am Pfad x (mit Art der Wurzel) eines Befehls von fn unter der Wurzel r
+    // schreiben; mit dem leeren Pfad wird v der Wert an der Wurzel
+    static void tupPut(mut ByteRuntime it, shared VmFunc fn, i64 fr, i64 fb, i64 x, i64 r, shared Val v) {
         i64 rk0 = x / Va::PATHROOT;
         i64 rk = Va::plainRoot(rk0);
-        shared Val nt = tupWith(tupRoot(mut it, fr, fb, rk, r), tupSteps(x), 0, v, Va::opensRoot(rk0));
+        i64 at = x % Va::PATHROOT;
+        shared VmPath vp = at == 0 ? it.noPath : fn.paths[at - 1];
+        shared Val nt = tupWith(tupRoot(mut it, fr, fb, rk, r), vp.steps, 0, v, Va::opensRoot(rk0));
         if (rk == 1) {
             it.rv[fb + r] = nt;
         } else if (rk == 2) {
@@ -3615,22 +3725,11 @@ public:
         i64 hi = arg / 1048576;
         bool ixV = hi % 2 != 0;
         i64 pk = (hi / 2) % 8;
-        i64 ai = hi / 16;
-        if (ai >= it.back.length) {
-            return;
-        }
-        shared Val v = it.back[ai];
+        shared Val v = it.rv[it.vtop + 1 + hi / 16];
         if (pk == 6) {
             // M40: Ort aus einem Aufruf
             shared Val pp = it.rv[fb + r];
             placeSet(mut it, pp, v);
-            return;
-        }
-        if (pk == 7) {
-            // M40: Variable in generischem Code, nur mit einem Grundwert oder string
-            if (v.k >= Tag::BOOL && v.k <= Tag::STR) {
-                it.rv[fb + r] = v;
-            }
             return;
         }
         if (pk == 2 || pk == 3) {
@@ -3658,7 +3757,13 @@ public:
         } else {
             i = it.ri[fb + idx];
         }
-        if (i >= 0 && i < o.slots.length) {
+        i64 end = o.slots.length;
+        if (ov.k == Tag::SLICE && i >= 0) {
+            // ein Bereich zählt ab seinem Anfang
+            i = ov.y + i;
+            end = ov.z;
+        }
+        if (i >= 0 && i < end) {
             o.slots[i] = v;
         }
     }
@@ -3693,13 +3798,12 @@ public:
                 }
             }
         } else if (act == Va::BACKPUT) {
+            // der Parameter liegt im Register mit seiner Nummer
             shared Val v = boxed(mut it, r, (arg / 64) % 4, arg % 64 - 1);
-            backPut(mut it, arg / 256, v);
+            it.rv[r] = v;
         } else if (act == Va::BACKGET) {
-            if (arg / 256 < it.back.length) {
-                shared Val v = it.back[arg / 256];
-                store(mut it, r, (arg / 64) % 4, arg % 64 - 1, v);
-            }
+            shared Val v = it.rv[it.vtop + 1 + arg / 256];
+            store(mut it, r, (arg / 64) % 4, arg % 64 - 1, v);
         }
     }
 }

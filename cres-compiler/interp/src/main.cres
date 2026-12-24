@@ -83,6 +83,9 @@ public:
 }
 
 i32 main(string[] allArgs) {
+    // vor dem ersten Thread: Auf einem, den schon die Übersetzung gestartet hat, kann später einer des
+    // Programms laufen (R-16.23), und auch der braucht den ganzen Stapel (R-12.10, R-16.21)
+    ByteRuntime::wideStack();
     string usage = "Usage:\n"
         + "  cresi run [--release] [--check-invariants] [--check-access] PATH [-- ARGS...]\n"
         + "  cresi run --bytecode [--release] [--check-invariants] PATH [-- ARGS...]\n"

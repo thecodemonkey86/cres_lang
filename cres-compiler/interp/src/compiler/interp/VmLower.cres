@@ -62,18 +62,20 @@ public:
         return l.finish();
     }
 
-    // Konstruktor (node: Knoten "ctor" oder null für den impliziten); base: Basisklasse oder -1
-    static shared VmFunc ctor(shared Checker c, Node? node, i64 cls, i64 file, i64 baseCls, bool debug, bool check) {
+    // Konstruktor mit der Nummer member (node: Knoten "ctor" oder null für den impliziten); base:
+    // Basisklasse oder -1
+    static shared VmFunc ctor(shared Checker c, Node? node, i64 cls, i64 member, i64 file, i64 baseCls, bool debug, bool check) {
         VmLower l = new VmLower(c, "constructor", cls, cls, file, debug, check);
         l.hasSelf = true;
         l.openScope();
         if (node != null) {
             // auch die Lambdas in den Argumenten von : base(…)
             l.collectCells(node);
-            for (Node p : node.kids[0].kids) {
+            for (i64 i = 0; i < node.kids[0].kids.length; i++) {
+                ref Node p = node.kids[0].kids[i];
                 i64 t = l.declTy(p.kids[1].id);
                 if (t < 0) {
-                    t = l.ctorParamTy(cls, node, p.kids[1].text);
+                    t = l.ctorParamTy(cls, member, i);
                 }
                 l.paramMode(p.kids[1].text, t, p.text.contains("mut"));
             }
@@ -446,13 +448,12 @@ private:
         return c.rt.moves[id];
     }
 
-    i64 ctorParamTy(i64 d, Node node, string name) {
+    // Typ des Parameters i des Konstruktors mit der Nummer member der Klasse d
+    i64 ctorParamTy(i64 d, i64 member, i64 i) {
         shared Checker c = this.c;
         for (CtorInfo k : c.p.defs[d].ctors) {
-            for (PInfo p : k.params) {
-                if (p.name == name && k.line == node.line) {
-                    return p.ty;
-                }
+            if (k.member == member && i < k.params.length) {
+                return k.params[i].ty;
             }
         }
         return -1;
@@ -633,7 +634,9 @@ private:
         }
     }
 
-    void declareVar(string name, i64 r, i64 k, i64 tag, i64 t) mut {
+    // Name für das Register r (Art k) bis zum Ende des Blocks, ohne Freigabe. lent: Der Wert gehört
+    // einer anderen Variablen oder einem Ort (VmFunc.vLent)
+    void bindName(string name, i64 r, i64 k, i64 tag, i64 t, bool lent) mut {
         vNames.push(name);
         vRegs.push(r);
         vKinds.push(k);
@@ -644,13 +647,42 @@ private:
         f.vReg.push(r);
         f.vKind.push(k);
         f.vTag.push(tag);
+        f.vLent.push(lent);
         f.vStart.push(here());
         f.vEnd.push(-1);
+    }
+
+    // Erfasst ein gewöhnliches Lambda den Namen (R-10.7), kommt der Wert in r in eine Zelle. Liefert
+    // die Art, in der die Variable steht. Jede Vereinbarung geht hier vorbei
+    i64 celled(string name, i64 r) mut {
+        i64 k = rk[r];
+        if (!isCellName(name)) {
+            return k;
+        }
+        i64 tag = rtag[r];
+        discard emit(Vo::CELLNEW, r, r, k, tag);
+        return Vk::C;
+    }
+
+    // Variable mit dem Wert in r: Sie besitzt ihn und gibt ihn am Ende des Blocks frei
+    void declare(string name, i64 r, i64 t) mut {
+        i64 k = celled(name, r);
+        i64 tag = rtag[r];
+        bindName(name, r, k, tag, t, false);
         if (k == Vk::C) {
             pushCleanup(Va::DROPCELL, r, 0);
         } else if (k == Vk::V && mayOwn(t)) {
             pushCleanup(Va::DROP, r, 0);
         }
+    }
+
+    // Variable mit einem geliehenen Wert in r (mut-Parameter, ref, case, for): Er gehört weiter seinem
+    // Besitzer. Liefert die Art, in der sie steht
+    i64 declareLent(string name, i64 r, i64 t) mut {
+        i64 k = celled(name, r);
+        i64 tag = rtag[r];
+        bindName(name, r, k, tag, t, true);
+        return k;
     }
 
     i64 lookupVar(string name) {
@@ -680,8 +712,26 @@ private:
         return false;
     }
 
-    // Namen, die ein normales Lambda im Rumpf erfasst (auch verschachtelt)
+    // Namen, die in Zellen stehen (R-10.7): was ein gewöhnliches Lambda in n erfasst (auch
+    // verschachtelt) und die Variable, für die ein erfasster Name aus ref mut nur ein zweiter ist
     void collectCells(Node n) mut {
+        string[] names = [];
+        string[] sources = [];
+        gatherCells(n, mut names, mut sources);
+        bool more = true;
+        while (more) {
+            more = false;
+            for (i64 i = 0; i < names.length; i++) {
+                if (isCellName(names[i]) && !isCellName(sources[i])) {
+                    cells.push(sources[i]);
+                    more = true;
+                }
+            }
+        }
+    }
+
+    // names, sources: die Bindungen ref mut an eine Variable
+    void gatherCells(Node n, mut string[] names, mut string[] sources) mut {
         if (n.kind == "lambda" && n.text != "own" && n.id >= 0) {
             shared Checker c = this.c;
             ref Captures? caps = c.rt.captures[n.id];
@@ -693,91 +743,74 @@ private:
                 }
             }
         }
-        for (Node k : n.kids) {
-            collectCells(k);
+        if (n.kind == "ref" && n.text == "mut") {
+            string source = bareName(n.kids[2]);
+            if (source != "") {
+                names.push(n.kids[1].text);
+                sources.push(source);
+            }
         }
+        for (Node k : n.kids) {
+            gatherCells(k, mut names, mut sources);
+        }
+    }
+
+    // Register des nächsten Parameters: Es trägt seine Nummer
+    i64 paramReg(i64 t) mut {
+        i64 k = kindOf(t);
+        i64 tag = tagOf(t);
+        f.paramKind.push(k);
+        f.paramTag.push(tag);
+        return reg(k, tag);
     }
 
     void param(string name, i64 t) mut {
-        i64 k = kindOf(t);
-        i64 tag = tagOf(t);
-        i64 r = reg(k, tag);
-        f.paramKind.push(k);
-        f.paramTag.push(tag);
-        if (isCellName(name)) {
-            discard emit(Vo::CELLNEW, r, r, k, tag);
-            declareVar(name, r, Vk::C, tag, t);
-        } else {
-            declareVar(name, r, k, tag, t);
-        }
+        i64 r = paramReg(t);
+        declare(name, r, t);
     }
 
-    // R-8.19: Parameter mit mut und Grundtyp; sein Endwert geht auf jedem Weg aus dem Rumpf in
-    // den Puffer, aus dem ihn der Aufrufer an den Ort des Arguments schreibt
+    // Ein Parameter mit mut ist geliehen: Der Gerufene gibt seinen Wert nie frei. R-8.19: Lässt sich
+    // sein Wert ersetzen (placeTy), geht der Endwert auf jedem Weg aus dem Rumpf an den Platz, von dem
+    // ihn der Aufrufer an den Ort des Arguments schreibt (Vo::BACKPUT); in einem Register für Werte
+    // steht er schon dort
     void paramMode(string name, i64 t, bool mutable) mut {
-        i64 index = f.paramKind.length;
-        param(name, t);
-        if (mutable && tupleTy(t)) {
-            i64 pv = vRegs[lookupVar(name)];
-            keepBorrowed(pv);
+        if (!mutable) {
+            param(name, t);
+            return;
         }
-        if (mutable && t >= 0 && (c.live.kind(t) == TK::Prim || isParamTy(t) || tupleTy(t))) {
-            // M40: auch mit einem Typparameter (der Aufrufer schreibt nur Grundwerte zurück)
-            i64 vi = lookupVar(name);
-            i64 pr = vRegs[vi];
-            i64 pa = Va::backArg(index, vKinds[vi], vTags[vi]);
-            pushCleanup(Va::BACKPUT, pr, pa);
+        i64 r = paramReg(t);
+        i64 k = declareLent(name, r, t);
+        if (k != Vk::V && placeTy(t)) {
+            i64 tag = rtag[r];
+            pushCleanup(Va::BACKPUT, r, Va::backArg(r, k, tag));
         }
     }
 
-    // M40: mut-Argument mit einem Typparameter als Typ in generischem Code: ein Ort aus einem
-    // Aufruf oder eine Variable im Register; nach dem Aufruf geht nur ein Grundwert zurück
-    i64 mutDynArg(Node a, i64 i) mut {
-        if (placeCall(a)) {
-            return mutPrimArg(a, i);
-        }
-        string bn = bareName(a);
-        if (bn == "") {
+    // R-8.19: das Argument i für einen mut-Parameter vom Typ pt. Kann der Gerufene den Wert ersetzen
+    // (placeTy), liest es ihn am Ort, der jetzt feststeht, und merkt den Ort vor: Dorthin geht nach
+    // dem Aufruf der Endwert. Was etwas besitzen kann, geht ohne Sicht hinein und als Ganzes zurück
+    // (rawTy). -1: Der Wert wird nur geliehen
+    i64 placeArg(Node list, i64 i, i64 pt, bool lend) mut {
+        ref Node a = list.kids[i].kids[0];
+        i64 aty = typeOf(a.id);
+        i64 want = aty < 0 ? pt : aty;
+        if (want < 0 || !placeTy(want)) {
             return -1;
         }
-        i64 vi = lookupVar(bn);
-        if (vi < 0 || vKinds[vi] != Vk::V) {
+        bool raw = rawTy(want);
+        // ein geliehenes Argument wird erst gelesen und dann gesperrt (args)
+        if (!(raw && lend ? place(a, false) : writePlace(a))) {
             return -1;
         }
-        pKind = 7;
-        pReg = vRegs[vi];
-        pObj = -1;
-        pIdx = -1;
-        pVk = Vk::V;
-        pTag = -1;
-        pTy = vTys[vi];
-        wbArg.push(i);
-        wbK.push(pKind);
-        wbR.push(pReg);
-        wbO.push(pObj);
-        wbI.push(pIdx);
-        wbVk.push(pVk);
-        wbTag.push(pTag);
-        wbTy.push(pTy);
-        return placeRead();
-    }
-
-    // M63: Der Parameter des nächsten mutPrimArg hat den Typ X (nicht shared X)
-    bool openArg = false;
-
-    // Übergibt ein Argument an einen mut-Parameter mit Grundtyp: liest den Ort und merkt ihn
-    // für das Zurückschreiben nach dem Aufruf vor; -1, wenn a kein Ort ist
-    i64 mutPrimArg(Node a, i64 i) mut {
-        // ein Tupel ist ein geliehenes Argument: Sein Ort wird gelesen und erst dann gesperrt (args)
-        bool prim = !tupleTy(typeOf(a.id));
-        if (!(prim ? writePlace(a) : place(a, false))) {
+        if (pKind == 5) {
+            // ein späteres Argument kann den Index ändern (add(mut v[i], ++i)), ein früheres nicht (R-5.9)
+            i64 at = pIdx;
+            pIdx = settled(at, argsUpdate(list, i + 1));
+        }
+        if (raw && !tupRootPlace()) {
             return -1;
         }
-        // M54: ein Tupel geht ohne Sicht hinein und als Ganzes zurück (TUPGET, TUPSET)
-        if (tupleTy(pTy) && !tupRootPlace()) {
-            return -1;
-        }
-        if (openArg && pKind == 8 && cellTy(typeOf(a.id))) {
+        if (pt >= 0 && wantsValue(pt) && pKind == 8 && cellTy(aty)) {
             // M63: ein geteiltes Tupel für einen Parameter mut X: Der Ort ist der Platz der
             // Zelle (Wurzel mit Öffnen am Ende); ihr Verweis ist der gesperrte auf dem Pfad
             if (capIds.length > 0) {
@@ -819,6 +852,42 @@ private:
         TK k = c.live.kind(t);
         if (k == TK::Nullable || k == TK::Shared || k == TK::Weak) {
             return placeTy(c.live.arg(t, 0));
+        }
+        return false;
+    }
+
+    // Kann ein Wert des Typs t, der an einem Ort steht (placeTy), etwas besitzen (Tupel,
+    // Typparameter)? Dann wird er am Ort ohne Sicht gelesen, damit er als Ganzes zurückgehen kann
+    bool rawTy(i64 t) {
+        return t < 0 || (placeTy(t) && c.live.kind(c.live.core(t)) != TK::Prim);
+    }
+
+    // Grundtyp oder string, auch nullbar
+    bool primTy(i64 t) {
+        return t >= 0 && c.live.kind(c.live.core(t)) == TK::Prim;
+    }
+
+    // shared X oder weak X, auch nullbar
+    bool refTy(i64 t) {
+        return t >= 0 && (ByteRuntime::isSharedTy(c.live, t) || ByteRuntime::isWeakTy(c.live, t));
+    }
+
+    // Kann der Aufruf der Methode mi (Ergebnis ref mut, Typ rty) einen Ort liefern? Auch dann, wenn
+    // sie generisch ist und an ihrem Ort gerade null steht (C<Box?>)
+    bool givesPlace(MethodInfo mi, i64 rty) {
+        if (mi.ret.kind != RetKind::Ref || !mi.ret.mutable) {
+            return false;
+        }
+        if (placeTy(rty)) {
+            return true;
+        }
+        if (c.live.kind(rty) != TK::Nullable) {
+            return false;
+        }
+        for (MethodInfo m : c.p.defs[mi.owner].methods) {
+            if (m.member == mi.member) {
+                return placeTy(m.ret.ty);
+            }
         }
         return false;
     }
@@ -915,19 +984,6 @@ private:
         return k ?? -1;
     }
 
-    bool isParamTy(i64 t) {
-        if (t < 0) {
-            return false;
-        }
-        if (c.live.kind(t) == TK::Param) {
-            return true;
-        }
-        if (c.live.kind(t) == TK::Nullable) {
-            return isParamTy(c.live.arg(t, 0));
-        }
-        return false;
-    }
-
     // Aufruf einer Methode mit dem Ergebnis ref mut T (Grundtyp)
     bool placeCall(Node e) {
         if (e.kind == "paren") {
@@ -992,8 +1048,23 @@ private:
             return -1;
         }
         i64 d = reg(Vk::V, -1);
-        discard emit(Vo::TUPPLACE, d, below, 0, 6 * Va::PATHROOT + k + 1);
+        i64 path = pathTo(0, k);
+        discard emit(Vo::TUPPLACE, d, below, 0, 6 * Va::PATHROOT + path);
         return d;
+    }
+
+    // Nummer (VmFunc.paths + 1) des Pfads from (0: die Wurzel), verlängert um das Element k
+    i64 pathTo(i64 from, i64 k) mut {
+        VmPath p = new VmPath();
+        if (from > 0) {
+            shared VmPath base0 = f.paths[from - 1];
+            for (i64 s : base0.steps) {
+                p.steps.push(s);
+            }
+        }
+        p.steps.push(k);
+        f.paths.push(p);
+        return f.paths.length;
     }
 
     // M40: Ort eines Ausdrucks als Register V: Ort (Tag PLACE) aus einem Aufruf, einem Feld oder
@@ -1151,7 +1222,7 @@ private:
             if (k == 3) {
                 i64 xc = xClean[i];
                 cleanupTo(xc);
-                discard emit(Vo::LEAVE, isCont ? 3 : 2, 0, 0, 0);
+                discard emit(Vo::TRYEND, isCont ? 3 : 2, 0, 0, 0);
                 if (isCont) {
                     xCont[i] = true;
                 } else {
@@ -1177,7 +1248,7 @@ private:
             if (xKind[i] == 3) {
                 i64 xc = xClean[i];
                 cleanupTo(xc);
-                discard emit(Vo::LEAVE, 1, 0, 0, 0);
+                discard emit(Vo::TRYEND, 1, 0, 0, 0);
                 xRet[i] = true;
                 return;
             }
@@ -1518,15 +1589,6 @@ private:
         }
     }
 
-    // M54: ein ausgeliehenes Tupel ohne Sicht (mut-Parameter, Bindung, Schleifenvariable) gibt
-    // sein Register am Ende nicht frei; seine Elemente gehören weiter dem Ort
-    void keepBorrowed(i64 r) mut {
-        i64 n = cAct.length;
-        if (n > 0 && cReg[n - 1] == r && (cAct[n - 1] == Va::DROP || cAct[n - 1] == Va::DROPCELL)) {
-            popCleanupSilent();
-        }
-    }
-
     // Den Bereich an der Stelle at des Stapels schließen, ohne Befehl; spätere bleiben offen
     void endCleanupAt(i64 at) mut {
         discard cAct.remove(at);
@@ -1691,11 +1753,8 @@ private:
     void local(Node s) mut {
         ref Node id = s.kids[1];
         i64 t = declTy(id.id);
-        string name = id.text;
-        bool cell = isCellName(name);
         i64 k = kindOf(t);
-        i64 tag = tagOf(t);
-        i64 r = reg(k, tag);
+        i64 r = reg(k, tagOf(t));
         bool slice = s.kids.length > 2 && t >= 0 && c.live.isSlice(t);
         if (s.kids.length > 2) {
             i64 m = markTemps(s.kids[2]);
@@ -1721,12 +1780,7 @@ private:
         } else {
             next = r + 1;
         }
-        if (cell) {
-            discard emit(Vo::CELLNEW, r, r, k, tag);
-            declareVar(name, r, Vk::C, tag, t);
-        } else {
-            declareVar(name, r, k, tag, t);
-        }
+        declare(id.text, r, t);
     }
 
     void tupleDecl(Node s) mut {
@@ -1756,18 +1810,7 @@ private:
         endTemps(m);
         next = top;
         for (i64 i = 0; i < regs.length; i++) {
-            i64 r = regs[i];
-            i64 t = tys[i];
-            if (isCellName(names[i])) {
-                i64 rk2 = rk[r];
-                i64 rt2 = rtag[r];
-                discard emit(Vo::CELLNEW, r, r, rk2, rt2);
-                declareVar(names[i], r, Vk::C, rt2, t);
-            } else {
-                i64 rk3 = rk[r];
-                i64 rt3 = rtag[r];
-                declareVar(names[i], r, rk3, rt3, t);
-            }
+            declare(names[i], regs[i], tys[i]);
         }
     }
 
@@ -1793,11 +1836,7 @@ private:
             discard hold(init, capAt, true, s.text == "mut", true);
             endTemps(m);
             pushWaiting();
-            bool boxed = isCellName(name);
-            if (boxed) {
-                discard emit(Vo::CELLNEW, cr, cr, Vk::V, -1);
-            }
-            declareVar(name, cr, boxed ? Vk::C : Vk::V, -1, dt);
+            declare(name, cr, dt);
             return;
         }
         i64 root = borrowRoot(init);
@@ -1828,27 +1867,7 @@ private:
         }
         pushWaiting();
         next = r + 1;
-        i64 t = declTy(s.kids[1].id);
-        // M46: erfasst ein gewöhnliches Lambda den Borrow, steht er in einer Zelle (wie local);
-        // Sichten werden nicht freigegeben, die Zelle also ohne DROPCELL
-        bool cell = isCellName(name);
-        if (cell) {
-            i64 ck = rk[r];
-            i64 ct = rtag[r];
-            discard emit(Vo::CELLNEW, r, r, ck, ct);
-        }
-        vNames.push(name);
-        vRegs.push(r);
-        vKinds.push(cell ? Vk::C : rk[r]);
-        vTags.push(rtag[r]);
-        vTys.push(t);
-        vInfo.push(f.vName.length);
-        f.vName.push(name);
-        f.vReg.push(r);
-        f.vKind.push(cell ? Vk::C : rk[r]);
-        f.vTag.push(rtag[r]);
-        f.vStart.push(here());
-        f.vEnd.push(-1);
+        discard declareLent(name, r, dt);
     }
 
     i64 lockReg = -1;
@@ -1870,18 +1889,7 @@ private:
                 i64 ar = vRegs[vi];
                 i64 ak = vKinds[vi];
                 i64 ag = vTags[vi];
-                vNames.push(name);
-                vRegs.push(ar);
-                vKinds.push(ak);
-                vTags.push(ag);
-                vTys.push(t);
-                vInfo.push(f.vName.length);
-                f.vName.push(name);
-                f.vReg.push(ar);
-                f.vKind.push(ak);
-                f.vTag.push(ag);
-                f.vStart.push(here());
-                f.vEnd.push(-1);
+                bindName(name, ar, ak, ag, t, true);
                 for (i64 i = oVar.length - 1; i >= 0; i--) {
                     if (oVar[i] == vi) {
                         i64 or1 = oReg[i];
@@ -1890,6 +1898,15 @@ private:
                         break;
                     }
                 }
+                return;
+            }
+            i64 ei = envIndex(srcName);
+            if (ei >= 0) {
+                // eine erfasste Variable steht in einer Zelle; auch sie bekommt einen zweiten Namen
+                i64 et = tagOf(t);
+                i64 er = reg(Vk::V, et);
+                discard emit(Vo::CELLREF, er, ei, 0, 0);
+                bindName(name, er, Vk::C, et, t, true);
                 return;
             }
         }
@@ -1960,27 +1977,7 @@ private:
         }
         pushWaiting();
         next = vr + 1;
-        bool cell = isCellName(name);
-        if (cell) {
-            discard emit(Vo::CELLNEW, vr, vr, k, tag);
-            declareVar(name, vr, Vk::C, tag, t);
-            if (tupleTy(t)) {
-                keepBorrowed(vr);
-            }
-        } else {
-            vNames.push(name);
-            vRegs.push(vr);
-            vKinds.push(k);
-            vTags.push(tag);
-            vTys.push(t);
-            vInfo.push(f.vName.length);
-            f.vName.push(name);
-            f.vReg.push(vr);
-            f.vKind.push(k);
-            f.vTag.push(tag);
-            f.vStart.push(here());
-            f.vEnd.push(-1);
-        }
+        i64 nk = declareLent(name, vr, t);
         if (tr < 0) {
             origin = pr;
         }
@@ -1988,9 +1985,9 @@ private:
             noteOrigin(origin, -1);
         }
         if (tr >= 0) {
-            pushCleanup(Va::TUPBACK, vr, Va::tupBackArg(pr, tr, cell ? Vk::C : k, tag));
+            pushCleanup(Va::TUPBACK, vr, Va::tupBackArg(pr, tr, nk, tag));
         } else {
-            pushCleanup(Va::PLACESET, vr, Va::backArg(pr, cell ? Vk::C : k, tag));
+            pushCleanup(Va::PLACESET, vr, Va::backArg(pr, nk, tag));
         }
     }
 
@@ -2221,7 +2218,7 @@ private:
             i64 arg = waitArg[i];
             if (act == Va::DROP) {
                 // eine Variable, damit die Invarianten den festgehaltenen Verweis zählen
-                declareVar("$keep", r, Vk::V, -1, -1);
+                declare("$keep", r, -1);
             } else {
                 pushCleanup(act, r, arg);
             }
@@ -2629,11 +2626,7 @@ private:
 
     // Wert merken, nicht im Register einer Variablen, die sich ändern kann
     i64 keepReg(Node e, i64 r) mut {
-        i64 d = r;
-        if (isVarReg(r)) {
-            d = regLike(r);
-            convertInto(r, d);
-        }
+        i64 d = settled(r, true);
         keptIds.push(e.id);
         keptRegs.push(d);
         return d;
@@ -2785,12 +2778,9 @@ private:
         if (!tupRootPlace()) {
             return false;
         }
-        i64 path = pIdx % Va::PATHROOT;
-        if (path >= 4294967296 || k > 254) {
-            discard internal("Element eines Tupels zu tief verschachtelt");
-            return false;
-        }
-        pIdx = (pIdx / Va::PATHROOT) * Va::PATHROOT + path * 256 + k + 1;
+        i64 root = pIdx / Va::PATHROOT;
+        i64 above = pIdx % Va::PATHROOT;
+        pIdx = root * Va::PATHROOT + pathTo(above, k);
         pVk = kindOf(tt);
         pTag = tagOf(tt);
         pTy = tt;
@@ -2854,11 +2844,6 @@ private:
             discard emit(Vo::PLACEGET, d, qReg, qVk * 64 + qTag + 1, 1);
             return d;
         }
-        if (qKind == 7) {
-            i64 d = reg(Vk::V, qTag);
-            discard emit(Vo::VIEW, d, qReg, 0, 0);
-            return d;
-        }
         if (qKind == 8) {
             // M54: Element eines Tupels, ohne Sicht
             i64 d = reg(qVk, qTag);
@@ -2894,11 +2879,6 @@ private:
             i64 vk6 = rk[v];
             i64 vt6 = rtag[v];
             discard emit(Vo::PLACESET, qReg, v, vk6 * 64 + vt6 + 1, 0);
-            return;
-        }
-        if (qKind == 7) {
-            i64 x7 = coerce(v, Vk::V, -1);
-            discard emit(Vo::MOVPRIM, qReg, x7, 0, 0);
             return;
         }
         if (qKind == 8) {
@@ -3058,13 +3038,8 @@ private:
         i64 ty0 = pTy;
         i0 = keepIndex(k0, i0, e.kids[1]);
         i64 cur = placeRead();
-        if (PlaceRt::updates(e.kids[1], true, true) && isVarReg(cur)) {
-            // R-8.20: x += x++ liest x vor der rechten Seite; der alte Wert darf nicht im
-            // Register der Variablen bleiben, das die rechte Seite ändert
-            i64 t = regLike(cur);
-            convertInto(cur, t);
-            cur = t;
-        }
+        // R-8.20: x += x++ liest x vor der rechten Seite
+        cur = settled(cur, PlaceRt::updates(e.kids[1], true, true));
         i64 rhs = value(e.kids[1], false, -1);
         i64 hint = (k0 == 1 && vk0 != Vk::V) ? r0 : -1;
         i64 res = arith(opc, cur, rhs, hint, e.id);
@@ -3246,11 +3221,7 @@ private:
                             return;
                         }
                     }
-                    if (PlaceRt::updates(r, true, true) && isVarReg(a)) {
-                        i64 t = regTag(Vk::I, a);
-                        discard emit(Vo::MOVI, t, a, 0, 0);
-                        a = t;
-                    }
+                    a = settled(a, PlaceRt::updates(r, true, true));
                     i64 b = value(r, false, -1);
                     b = sameI(b);
                     out.push(emit(Vo::JCI, a, b, 0, jop));
@@ -3279,12 +3250,7 @@ private:
     // R-8.2: der Index eines Ziels wird vor der rechten Seite gelesen (b[i] = i++, b[i] += f(mut i),
     // m[i][i] = ++i); er darf nicht im Register der Variablen bleiben, das die rechte Seite ändert
     i64 keepIndex(i64 kind, i64 ix, Node rhs) mut {
-        if (kind != 5 || !PlaceRt::updates(rhs, true, true) || !isVarReg(ix)) {
-            return ix;
-        }
-        i64 t = regLike(ix);
-        convertInto(ix, t);
-        return t;
+        return kind == 5 ? settled(ix, PlaceRt::updates(rhs, true, true)) : ix;
     }
 
     // Der letzte Befehl lädt die Ganzzahl k in das Zwischenregister r (dann kann der folgende
@@ -3343,6 +3309,29 @@ private:
         return r == retReg;
     }
 
+    // R-8.2: Ein Operand gilt mit dem Wert, den er bei seiner Auswertung hat. Steht er im Register
+    // einer Variablen, die ein anderer Teil desselben Ausdrucks noch ändern kann (changes), bekommt
+    // er ein eigenes. Jede Stelle, die ein Register über die Auswertung eines weiteren Teils hinweg
+    // hält, holt es sich hier
+    i64 settled(i64 r, bool changes) mut {
+        if (!changes || r < 0 || !isVarReg(r)) {
+            return r;
+        }
+        i64 t = regLike(r);
+        convertInto(r, t);
+        return t;
+    }
+
+    // Ändert eines der Argumente ab from etwas (++, --, mut)?
+    static bool argsUpdate(Node list, i64 from) {
+        for (i64 j = from; j < list.kids.length; j++) {
+            if (PlaceRt::updates(list.kids[j], true, true)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // ---------------------------------------------------------- try
 
     void tryStmt(Node s) mut {
@@ -3351,11 +3340,8 @@ private:
         i64 idx = f.tries.length - 1;
         discard emit(Vo::TRY, idx, 0, 0, 0);
         i64 ctx = pushExit(3);
-        // Rumpf
-        t.bodyStart = here();
         block(s.kids[0]);
-        discard emit(Vo::LEAVE, 0, 0, 0, 0);
-        t.bodyEnd = here();
+        discard emit(Vo::TRYEND, 0, 0, 0, 0);
         for (i64 i = 1; i < s.kids.length; i++) {
             ref Node part = s.kids[i];
             if (part.kind == "catch") {
@@ -3365,21 +3351,14 @@ private:
                 i64 r = reg(Vk::V, -1);
                 t.catchReg.push(r);
                 t.catchTy.push(declTy(name.id));
-                if (isCellName(name.text)) {
-                    discard emit(Vo::CELLNEW, r, r, Vk::V, -1);
-                    declareVar(name.text, r, Vk::C, -1, declTy(name.id));
-                } else {
-                    declareVar(name.text, r, Vk::V, -1, declTy(name.id));
-                }
+                declare(name.text, r, declTy(name.id));
                 block(part.kids[2]);
                 closeScope();
-                discard emit(Vo::LEAVE, 0, 0, 0, 0);
-                t.catchEnd.push(here());
+                discard emit(Vo::TRYEND, 0, 0, 0, 0);
             } else {
                 t.finStart = here();
                 block(part.kids[0]);
-                discard emit(Vo::LEAVE, 0, 0, 0, 0);
-                t.finEnd = here();
+                discard emit(Vo::TRYEND, 0, 0, 0, 0);
             }
         }
         bool usedBreak = xBreak[ctx];
@@ -3469,8 +3448,11 @@ private:
                 }
                 holdList(lendRoots, lendRefs, lendKeeps, lendRoot, s.kids[0].line);
             }
-            // Bindungen der Varianten (Sichten auf die Daten)
+            // Bindungen der Varianten (Sichten auf die Daten); ein Name in mehreren Mustern hat ein
+            // Register und gilt erst nach dem letzten
             string[] bound = [];
+            i64[] boundRegs = [];
+            i64[] boundTys = [];
             for (Node pat : branch.kids[0].kids) {
                 if (pat.kind == "pname" && pat.kids.length > 1) {
                     i64 vi = variantIndexOf(pat, enumDef);
@@ -3478,40 +3460,23 @@ private:
                     discard emit(Vo::VARIANTIS, t, v, vi, 0);
                     i64 skip = emit(Vo::JF, t, 0, 0, 0);
                     for (i64 bi = 0; bi < pat.kids[1].kids.length; bi++) {
-                        string bn = pat.kids[1].kids[bi].text;
-                        i64 at = -1;
-                        for (i64 q = 0; q < bound.length; q++) {
-                            if (bound[q] == bn) {
-                                at = q;
-                            }
+                        ref Node b = pat.kids[1].kids[bi];
+                        i64 at = 0;
+                        while (at < bound.length && bound[at] != b.text) {
+                            at++;
                         }
-                        i64 r = -1;
-                        if (at >= 0) {
-                            r = vRegs[lookupVar(bn)];
-                        } else {
-                            r = reg(Vk::V, -1);
+                        if (at == bound.length) {
+                            bound.push(b.text);
+                            boundRegs.push(reg(Vk::V, -1));
+                            boundTys.push(declTy(b.id));
                         }
-                        i64 item = reg(Vk::V, -1);
-                        discard emit(Vo::ITEM, item, v, bi, 1);
-                        discard emit(Vo::MOVV, r, item, 0, 0);
-                        if (at < 0) {
-                            bound.push(bn);
-                            vNames.push(bn);
-                            vRegs.push(r);
-                            vKinds.push(Vk::V);
-                            vTags.push(-1);
-                            vTys.push(-1);
-                            vInfo.push(f.vName.length);
-                            f.vName.push(bn);
-                            f.vReg.push(r);
-                            f.vKind.push(Vk::V);
-                            f.vTag.push(-1);
-                            f.vStart.push(here());
-                            f.vEnd.push(-1);
-                        }
+                        discard emit(Vo::ITEM, boundRegs[at], v, bi, 1);
                     }
                     patch(skip, 2, here());
                 }
+            }
+            for (i64 i = 0; i < bound.length; i++) {
+                discard declareLent(bound[i], boundRegs[i], boundTys[i]);
             }
             stmtList(branch.kids[1], false);
             closeScope();
@@ -3690,15 +3655,18 @@ private:
         discard pushExit(1);
         i64 start = here();
         openScope();
-        // M40: for (mut T x : mut c) über MutIterable mit Grundtyp: x ist der Ort aus atMut
-        bool objPlace = !seq && mutable && Program::flag(s, "mut") && placeTy(itemTy);
+        // M40: for (mut T x : mut c), und ein Durchlauf kann den Wert ersetzen (placeTy): Der Endwert
+        // von x geht auf jedem Weg aus dem Durchlauf an das Element bzw. an den Ort aus atMut
+        // (MutIterable)
+        bool back = mutable && !str && Program::flag(s, "mut") && placeTy(itemTy);
+        bool objPlace = !seq && back;
         i64 pv = objPlace ? reg(Vk::V, -1) : -1;
         i64 item = reg(ik, itag);
         i64 head = -1;
         if (seq) {
             head = emit(Vo::FORNEXT, item, cv, cursor, ik);
-            if (mutable && !str && Program::flag(s, "mut") && tupleTy(itemTy) && mayOwn(itemTy)) {
-                // M54: ein Tupel mit Besitz ohne Sicht (FORBACK legt es zurück)
+            if (back && rawTy(itemTy)) {
+                // M54: ohne Sicht, was etwas besitzen kann (FORBACK legt es zurück)
                 i64 pl = reg(Vk::V, -1);
                 discard emit(Vo::PLACEAT, pl, cv, cursor, 1);
                 discard emit(Vo::PLACEGET, item, pl, ik * 64 + itag + 1, 0);
@@ -3723,47 +3691,26 @@ private:
             discard emit(Vo::LOCKSCOPE, olr, raw * 8 + 4, mutable ? 1 : 0, s.kids[1].line);
             pushCleanup(Va::UNLOCK, olr, mutable ? 1 : 0);
         }
-        bool cell = isCellName(name);
-        if (cell) {
-            discard emit(Vo::CELLNEW, item, item, ik, itag);
-            declareVar(name, item, Vk::C, itag, itemTy);
-            if (mutable && tupleTy(itemTy)) {
-                keepBorrowed(item);
-            }
-        } else if (seq) {
-            // Elemente eines Vektors sind Sichten
-            vNames.push(name);
-            vRegs.push(item);
-            vKinds.push(ik);
-            vTags.push(itag);
-            vTys.push(itemTy);
-            vInfo.push(f.vName.length);
-            f.vName.push(name);
-            f.vReg.push(item);
-            f.vKind.push(ik);
-            f.vTag.push(itag);
-            f.vStart.push(here());
-            f.vEnd.push(-1);
+        i64 nk = ik;
+        if (seq || objPlace) {
+            // Elemente einer Folge sind geliehen
+            nk = declareLent(name, item, itemTy);
         } else {
-            declareVar(name, item, ik, itag, itemTy);
-            if (objPlace && tupleTy(itemTy)) {
-                keepBorrowed(item);
-            }
+            // was at liefert, kann der Schleife gehören
+            declare(name, item, itemTy);
+            nk = vKinds[vKinds.length - 1];
         }
         if (locksItem(ct, itemTy, mutable)) {
             i64 lr = reg(Vk::V, -1);
-            discard emit(Vo::LOCKSCOPE, lr, item * 8 + 4 + (cell ? 1 : 0), mutable ? 1 : 0, s.kids[1].line);
+            discard emit(Vo::LOCKSCOPE, lr, item * 8 + 4 + (nk == Vk::C ? 1 : 0), mutable ? 1 : 0, s.kids[1].line);
             pushCleanup(Va::UNLOCK, lr, mutable ? 1 : 0);
         }
-        // M40: for (mut T x : mut c) über eine Folge mit Grundtyp oder string als T: der Endwert
-        // von x geht auf jedem Weg aus dem Durchlauf an das Element
-        if (mutable && seq && !str && Program::flag(s, "mut") && itemTy >= 0 && (c.live.kind(c.live.core(itemTy)) == TK::Prim || isParamTy(itemTy) || tupleTy(itemTy))) {
-            pushCleanup(Va::FORBACK, item, Va::forBackArg(cv, cursor, cell ? Vk::C : ik, itag));
-            noteOrigin(cv, cursor);
-        }
         if (objPlace) {
-            pushCleanup(Va::PLACESET, item, Va::backArg(pv, cell ? Vk::C : ik, itag));
+            pushCleanup(Va::PLACESET, item, Va::backArg(pv, nk, itag));
             noteOrigin(pv, -1);
+        } else if (back) {
+            pushCleanup(Va::FORBACK, item, Va::forBackArg(cv, cursor, nk, itag));
+            noteOrigin(cv, cursor);
         }
         statement(s.kids[3]);
         closeScope();
@@ -4161,11 +4108,7 @@ private:
         i64 a = value(l, false, -1);
         a = pin(l, a);
         i64 holds = lentL ? holdPlace(l, from) : 0;
-        if (PlaceRt::updates(r, true, true) && isVarReg(a)) {
-            i64 t = regLike(a);
-            convertInto(a, t);
-            a = t;
-        }
+        a = settled(a, PlaceRt::updates(r, true, true));
         bool lentR = beginOperand(r, objs);
         i64 b = value(r, false, -1);
         i64 to = objs ? storeOf(r.id) : -1;
@@ -4230,11 +4173,7 @@ private:
         i64 v = value(e, false, -1);
         v = pin(e, v);
         v = boxed(v);
-        if (upd && isVarReg(v)) {
-            i64 t = regLike(v);
-            convertInto(v, t);
-            v = t;
-        }
+        v = settled(v, upd);
         regs.push(v);
     }
 
@@ -4312,9 +4251,10 @@ private:
             return d;
         }
         if ((ka == Vk::F || kb == Vk::F) && ka != Vk::V && kb != Vk::V && op != Op::SHL && op != Op::SHR && op < Op::AND || ((ka == Vk::F || kb == Vk::F) && ka != Vk::V && kb != Vk::V && cmp)) {
-            i64 p = Tag::F64;
-            if ((ka == Vk::F && ta == Tag::F32 || ka == Vk::I) && (kb == Vk::F && tb == Tag::F32 || kb == Vk::I) && !(ka == Vk::I && kb == Vk::I)) {
-                p = Tag::F32;
+            // R-4.12: der gemeinsame Typ; für f32 und i32 oder ui32 ist das f64
+            i64 p = ta >= 0 && tb >= 0 ? Tag::common(ta, tb) : Tag::F64;
+            if (!Tag::isFloat(p)) {
+                p = Tag::F64;
             }
             i64 x = coerce(a, Vk::F, ka == Vk::F ? ta : p);
             i64 y = coerce(b, Vk::F, kb == Vk::F ? tb : p);
@@ -4496,11 +4436,7 @@ private:
         }
         r = pin(e.kids[0], r);
         r = coerce(r, Vk::V, -1);
-        if (PlaceRt::updates(e.kids[1], true, true) && isVarReg(r)) {
-            i64 t2 = reg(Vk::V, -1);
-            discard emit(Vo::MOVV, t2, r, 0, 0);
-            r = t2;
-        }
+        r = settled(r, PlaceRt::updates(e.kids[1], true, true));
         i64 holds = hold ? holdBase(e.kids[0], from) : 0;
         i64 ix = indexValue(e.kids[1]);
         release(holds);
@@ -4575,6 +4511,7 @@ private:
         if (e.kids[1].kind != "none") {
             lo = value(e.kids[1], false, -1);
             lo = boxed(lo);
+            lo = settled(lo, PlaceRt::updates(e.kids[2], true, true));
         }
         if (e.kids[2].kind != "none") {
             hi = value(e.kids[2], false, -1);
@@ -4729,14 +4666,16 @@ private:
         ref Node y = e.kids[1].kids[1].kids[0];
         i64 tx = typeOf(x.id);
         i64 ty = typeOf(y.id);
-        if (kindOf(tx) != Vk::I || kindOf(ty) != Vk::I || tagOf(tx) != tagOf(ty) || !Tag::isInt(tagOf(tx)) || tagOf(tx) == Tag::U64 || PlaceRt::updates(y, true, true)) {
+        if (kindOf(tx) != Vk::I || kindOf(ty) != Vk::I || tagOf(tx) != tagOf(ty) || !Tag::isInt(tagOf(tx)) || tagOf(tx) == Tag::U64) {
             return -1;
         }
         i64 va = value(x, false, -1);
         i64 a = sameI(va);
+        a = settled(a, PlaceRt::updates(y, true, true));
         i64 vb = value(y, false, -1);
         i64 b = sameI(vb);
-        i64 d = dest(Vk::I, Tag::I32, dst);
+        // Das Ergebnis steht schon vor dem zweiten Vergleich in d: nicht im Register eines Operanden
+        i64 d = dst == a || dst == b ? reg(Vk::I, Tag::I32) : dest(Vk::I, Tag::I32, dst);
         discard emit(Vo::KI, d, -1, 0, 0);
         i64 j1 = emit(Vo::JCI, a, b, 0, Op::LT);
         discard emit(Vo::KI, d, 1, 0, 0);
@@ -4774,7 +4713,7 @@ private:
             if (mi == null) {
                 return internal("Methode fehlt");
             }
-            if (mi.ret.kind == RetKind::Ref && mi.ret.mutable && placeTy(rty)) {
+            if (givesPlace(mi, rty)) {
                 // M40: das Ergebnis ist ein Ort; gelesen wird sein Wert
                 i64 pv = methodCall(e, mi, k == TargetKind::Method, -1);
                 if (keep) {
@@ -4805,9 +4744,11 @@ private:
             shared VmSite s = newSite(e.id, 5);
             s.def = t.def;
             s.index = t.index;
-            for (Node a : e.kids[1].kids) {
-                i64 v = value(a.kids[0], true, -1);
+            ref Node parts = e.kids[1];
+            for (i64 i = 0; i < parts.kids.length; i++) {
+                i64 v = value(parts.kids[i].kids[0], true, -1);
                 v = boxed(v);
+                v = settled(v, argsUpdate(parts, i + 1));
                 s.args.push(v);
                 s.kinds.push(Vk::V);
                 s.tags.push(-1);
@@ -4877,14 +4818,14 @@ private:
         return d;
     }
 
-    // R-8.19: Puffer mit den übergebenen Werten vorbelegen; scheitert der Aufruf, holt das
-    // Abwickeln den Endwert in eine Registervariable oder an den Ort zurück. Ergebnis: die Zahl
-    // der dafür geöffneten Bereiche
+    // R-8.19: die übergebenen Werte als Endwerte vorbelegen (der Aufruf kann vor dem Rumpf
+    // scheitern); endet er mit einem Fehler, bringt das Abwickeln den Endwert in eine
+    // Registervariable oder an den Ort zurück. Ergebnis: die Zahl der dafür geöffneten Bereiche
     i64 wbPrepare(shared VmSite s, i64 from) mut {
         i64 wbRegions = 0;
         for (i64 j = from; j < wbArg.length; j++) {
             i64 ai = wbArg[j];
-            discard emit(Vo::BACKPUT, ai, s.args[ai], s.kinds[ai], s.tags[ai]);
+            discard emit(Vo::BACKSET, ai, s.args[ai], s.kinds[ai], s.tags[ai]);
         }
         for (i64 j = from; j < wbArg.length; j++) {
             if (wbK[j] == 1) {
@@ -4902,7 +4843,7 @@ private:
                 // Zelle, erfasste Variable, Feld oder Element: das Abwickeln schreibt selbst
                 i64 pk = wbK[j];
                 i64 pi = wbI[j];
-                i64 pr = pk == 2 || pk == 3 || pk == 6 || pk == 7 ? wbR[j] : wbO[j];
+                i64 pr = pk == 2 || pk == 3 || pk == 6 ? wbR[j] : wbO[j];
                 bool ixV = pk == 5 && pi >= 0 && rk[pi] == Vk::V;
                 i64 pa = Va::backPlaceArg(wbArg[j], pk, ixV, pi);
                 pushCleanup(Va::BACKPLACE, pr, pa);
@@ -4912,8 +4853,8 @@ private:
         return wbRegions;
     }
 
-    // R-8.19: nach dem Aufruf die Bereiche aus wbPrepare schließen und die Endwerte aus dem Puffer
-    // an die vorgemerkten Orte schreiben (bk, bt: Art und Typ der Argumente ab from)
+    // R-8.19: nach dem Aufruf die Bereiche aus wbPrepare schließen und die Endwerte an die
+    // vorgemerkten Orte schreiben (bk, bt: Art und Typ der Argumente ab from)
     void wbFinish(i64 from, i64 wbRegions, i64[] bk, i64[] bt) mut {
         for (i64 j = 0; j < wbRegions; j++) {
             popCleanupSilent();
@@ -4931,9 +4872,9 @@ private:
             pVk = wbVk[j];
             pTag = wbTag[j];
             pTy = wbTy[j];
-            // M54: ein Tupel kommt als Ganzes zurück; seine Elemente gehören weiter dazu
-            bool dropOld = !tupleTy(pTy);
-            placeWrite(back, dropOld);
+            // Ein Wert mit Besitz war so lange der Parameter: Was er verloren hat, ist frei, der Rest
+            // kommt als Ganzes zurück
+            placeWrite(back, false);
         }
         while (wbArg.length > from) {
             discard wbArg.pop();
@@ -4983,11 +4924,7 @@ private:
                 nullJump = emit(Vo::JNULL, r, 0, 0, 0);
             }
             r = pin(recv, r);
-            if (hasArgUpdate(e) && isVarReg(r)) {
-                i64 t2 = reg(Vk::V, -1);
-                discard emit(Vo::MOVV, t2, r, 0, 0);
-                r = t2;
-            }
+            r = settled(r, hasArgUpdate(e));
             // M63: Methoden eines geteilten Werts (equals, compareTo, hash) laufen an seinem Inhalt
             r = opened(r, typeOf(recv.id), false);
             s.recv = r;
@@ -5007,12 +4944,7 @@ private:
     }
 
     static bool hasArgUpdate(Node e) {
-        for (Node a : e.kids[1].kids) {
-            if (PlaceRt::updates(a, true, true)) {
-                return true;
-            }
-        }
-        return false;
+        return argsUpdate(e.kids[1], 0);
     }
 
     // Argumente nach den Parametern (args in M22): own-, shared- und weak-Parameter übernehmen
@@ -5024,60 +4956,30 @@ private:
         i64 wbBase = wbArg.length;
         for (i64 i = 0; i < n; i++) {
             ref Node a = list.kids[i].kids[0];
-            bool takes = false;
             i64 pt = -1;
+            Mode mode = Mode::Read;
             if (i < params.length) {
                 pt = params[i].ty;
-                takes = params[i].mode == Mode::Own || ByteRuntime::isSharedTy(c.live, params[i].ty) || ByteRuntime::isWeakTy(c.live, params[i].ty);
+                mode = params[i].mode;
             }
-            i64 v = -1;
-            bool mutArg = i < params.length && params[i].mode == Mode::Mut && pt >= 0 && list.kids[i].text.contains("mut");
-            i64 aty = typeOf(a.id);
-            bool primArg = aty >= 0 && c.live.kind(aty) == TK::Prim;
+            bool mutArg = mode == Mode::Mut && pt >= 0 && list.kids[i].text.contains("mut");
             // ein mut-Argument mit Grundtyp leiht seinen Ort, bis der Endwert zurückgeschrieben ist
-            bool lend = lends(a, takes) || (mutArg && primArg);
+            bool lend = lends(a, mode == Mode::Own || refTy(pt)) || (mutArg && primTy(typeOf(a.id)));
             bool full = whole || lateCall(list, i);
             i64 capAt = capIds.length;
             if (lend && (full || hasRange(a))) {
                 pathRefs(a, false, false);
             }
-            if (mutArg && (c.live.kind(pt) == TK::Prim || tupleTy(pt) || (isParamTy(pt) && primArg))) {
-                openArg = wantsValue(pt);
-                v = mutPrimArg(a, i);
-                openArg = false;
-            } else if (mutArg && isParamTy(pt) && isParamTy(aty)) {
-                v = mutDynArg(a, i);
-            }
-            if (v >= 0) {
-                // R-8.19: Wert des Orts, nach dem Aufruf zurückgeschrieben
-            } else if (takes || consumes(a.id)) {
-                v = value(a, true, -1);
-            } else {
-                v = value(a, false, -1);
-                v = pin(a, v);
-                v = storeConvert(v, storeOf(a.id));
-                if (wantsValue(pt)) {
-                    // M63: ein geteilter Wert für einen Parameter X oder T: die Sicht auf den Platz
-                    v = opened(v, aty, false);
-                }
+            i64 v = mutArg ? placeArg(list, i, pt, lend) : -1;
+            if (v < 0) {
+                v = plainArg(a, pt, mode == Mode::Own || (refTy(pt) && mode != Mode::Mut));
             }
             if (pt >= 0 && rk[v] != Vk::V) {
                 v = coerce(v, kindOf(pt), tagOf(pt));
             } else if (pt >= 0 && kindOf(pt) != Vk::V) {
                 v = coerce(v, kindOf(pt), tagOf(pt));
             }
-            // ein späteres Argument könnte die Variable ändern (++)
-            bool later = false;
-            for (i64 j = i + 1; j < n; j++) {
-                if (PlaceRt::updates(list.kids[j], true, true)) {
-                    later = true;
-                }
-            }
-            if (later && isVarReg(v)) {
-                i64 t2 = regLike(v);
-                convertInto(v, t2);
-                v = t2;
-            }
+            v = settled(v, argsUpdate(list, i + 1));
             if (lend) {
                 s.holds += hold(a, capAt, full, list.kids[i].text.contains("mut"), false);
             }
@@ -5086,6 +4988,22 @@ private:
             s.tags.push(rtag[v]);
         }
         wbFrom = wbBase;
+    }
+
+    // Argument, dessen Wert der Parameter vom Typ pt übernimmt (takes) oder leiht. Ein mut-Parameter
+    // leiht immer, auch einen Verweis shared X
+    i64 plainArg(Node a, i64 pt, bool takes) mut {
+        if (takes || consumes(a.id)) {
+            return value(a, true, -1);
+        }
+        i64 v = value(a, false, -1);
+        v = pin(a, v);
+        v = storeConvert(v, storeOf(a.id));
+        if (wantsValue(pt)) {
+            // M63: ein geteilter Wert für einen Parameter X oder T: die Sicht auf den Platz
+            v = opened(v, typeOf(a.id), false);
+        }
+        return v;
     }
 
     i64 builtinMethod(Node e, string name, PInfo[] params, i64 rty) mut {
@@ -5120,11 +5038,7 @@ private:
             nullJump = emit(Vo::JNULL, r, 0, 0, 0);
         }
         r = pin(recvNode, r);
-        if (hasArgUpdate(e) && isVarReg(r)) {
-            i64 t2 = reg(Vk::V, -1);
-            discard emit(Vo::MOVV, t2, r, 0, 0);
-            r = t2;
-        }
+        r = settled(r, hasArgUpdate(e));
         // M63: eingebaute Methoden eines geteilten Werts laufen an seinem Inhalt
         r = opened(r, recvTy, false);
         s.recv = r;
@@ -5232,42 +5146,22 @@ private:
         i64 fvBase = wbArg.length;
         for (i64 i = 0; i < list.kids.length; i++) {
             ref Node a = list.kids[i].kids[0];
-            bool takes = fc >= 0 && i < c.live.nmodes(fc) && c.live.mode(fc, i) == Mode::Own;
-            i64 v = -1;
-            i64 aty = typeOf(a.id);
-            bool mutArg = fc >= 0 && i < c.live.nmodes(fc) && c.live.mode(fc, i) == Mode::Mut && list.kids[i].text.contains("mut");
-            bool lend = lends(a, takes) || (mutArg && aty >= 0 && c.live.kind(aty) == TK::Prim);
+            i64 pt = fc >= 0 && i < c.live.nargs(fc) - 1 ? c.live.arg(fc, i) : -1;
+            Mode mode = fc >= 0 && i < c.live.nmodes(fc) ? c.live.mode(fc, i) : Mode::Read;
+            bool mutArg = mode == Mode::Mut && list.kids[i].text.contains("mut");
+            bool lend = lends(a, mode == Mode::Own || (mutArg && refTy(pt))) || (mutArg && primTy(typeOf(a.id)));
             i64 capAt = capIds.length;
             if (lend) {
                 pathRefs(a, false, false);
             }
-            i64 fpt = fc >= 0 && i < c.live.nargs(fc) - 1 ? c.live.arg(fc, i) : -1;
-            if (mutArg && aty >= 0 && (c.live.kind(aty) == TK::Prim || tupleTy(aty))) {
-                openArg = wantsValue(fpt);
-                v = mutPrimArg(a, i);
-                openArg = false;
-            } else if (mutArg && isParamTy(aty)) {
-                v = mutDynArg(a, i);
+            i64 v = mutArg ? placeArg(list, i, pt, lend) : -1;
+            if (v < 0) {
+                v = plainArg(a, pt, mode == Mode::Own);
             }
-            if (v >= 0) {
-                // R-8.19
-            } else if (takes || consumes(a.id)) {
-                v = value(a, true, -1);
-            } else {
-                v = value(a, false, -1);
-                v = pin(a, v);
-                v = storeConvert(v, storeOf(a.id));
-                if (wantsValue(fpt)) {
-                    // M63: ein geteilter Wert für einen Parameter X: die Sicht auf den Platz
-                    v = opened(v, aty, false);
-                }
+            if (pt >= 0 && (kindOf(pt) != rk[v] || (rk[v] == Vk::I && tagOf(pt) != rtag[v]))) {
+                v = coerce(v, kindOf(pt), tagOf(pt));
             }
-            if (fc >= 0 && i < c.live.nargs(fc) - 1) {
-                i64 pt = c.live.arg(fc, i);
-                if (kindOf(pt) != rk[v] || (rk[v] == Vk::I && tagOf(pt) != rtag[v])) {
-                    v = coerce(v, kindOf(pt), tagOf(pt));
-                }
-            }
+            v = settled(v, argsUpdate(list, i + 1));
             if (lend) {
                 s.holds += hold(a, capAt, true, list.kids[i].text.contains("mut"), false);
             }
@@ -5311,11 +5205,12 @@ private:
         }
         if (name == "take" || name == "replace") {
             i64 v = -1;
+            ref Node target = list.kids[0].kids[0];
             if (name == "replace") {
                 v = value(list.kids[1].kids[0], true, -1);
                 v = boxed(v);
+                v = settled(v, PlaceRt::updates(target, true, true));
             }
-            ref Node target = list.kids[0].kids[0];
             i64 root = rootOf(target);
             if (root >= 0) {
                 discard emit(Vo::CHECKREAD, root, 1, 0, target.line);

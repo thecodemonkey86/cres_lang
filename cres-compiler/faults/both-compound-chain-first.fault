@@ -1,0 +1,15 @@
+id: both-compound-chain-first
+runtime: both
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch08_statements/runtime/l1209_compound_assign_with_chain
+shows: output
+tool: fuzz
+cause: The rewriting of chains moved a chain on the right of op= before the statement: x += v.map(f).sum() read x after f had run.
+
+--- cres-compiler/front/src/compiler/syntax/Desugar.cres
+<<<<
+            if (x.kind == "assign" && x.text == "=" && x.kids[0].kind == "name") {
+====
+            if (x.kind == "assign" && x.kids[0].kind == "name") {
+>>>>

@@ -1,0 +1,17 @@
+id: vml-ref-mut-to-captured
+runtime: cresi
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch10_lambdas/runtime/l1215_ref_mut_to_captured_variable
+shows: output
+tool: fuzz
+cause: In a lambda, ref mut r = mut x with a captured x bound a copy: what was written through r was lost.
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+            if (ei >= 0) {
+                // eine erfasste Variable steht in einer Zelle; auch sie bekommt einen zweiten Namen
+====
+            if (false && ei >= 0) {
+                // eine erfasste Variable steht in einer Zelle; auch sie bekommt einen zweiten Namen
+>>>>

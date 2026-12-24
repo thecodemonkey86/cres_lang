@@ -1,0 +1,74 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.19, R-5.7, R-4.49
+// Erwartet: Ausgabe "56\nnull\nnull\n5null\n7nullt\nfalse\n~a0\nnach\nleer"; Exit-Code 0
+// take und replace an einem Ort, den ein Aufruf mit ref mut T liefert: Auch null geht an den Ort,
+// und der alte Wert steht danach nicht mehr dort. Map, eigene Methode, Tupel mit einem Objekt.
+using cres.collections.Map;
+
+class P {
+public:
+    string s;
+
+    constructor(string s) {
+        this.s = s;
+    }
+
+    destructor() {
+        print("~" + s);
+    }
+}
+
+class K {
+public:
+    i64? f = 5;
+    (string, i64?) t = ("t", 7);
+
+    ref mut i64? at() mut {
+        return mut f;
+    }
+
+    ref mut i64? second() mut {
+        return mut t.1;
+    }
+}
+
+class U {
+public:
+    static i64? nul() {
+        return null;
+    }
+
+    static string show(i64? n) {
+        return n?.toString() ?? "null";
+    }
+}
+
+i32 main(string[] args) {
+    Map<i64, i64?> m = new Map<i64, i64?>();
+    m.put(1, 5);
+    m.put(2, 6);
+    i64? o = take(mut m.at(1));
+    i64? p = replace(mut m.at(2), U::nul());
+    print(U::show(o) + U::show(p));
+    print(U::show(m.at(1)));
+    print(U::show(m.at(2)));
+    K k = new K();
+    o = take(mut k.at());
+    print(U::show(o) + U::show(k.f));
+    o = take(mut k.second());
+    print(U::show(o) + U::show(k.t.1) + k.t.0);
+    Map<i64, (P, i64)?> q = new Map<i64, (P, i64)?>();
+    q.put(1, (new P("a" + args.length.toString()), 1));
+    {
+        (P, i64)? x = take(mut q.at(1));
+        print((x == null).toString());
+    }
+    print("nach");
+    (P, i64)? y = take(mut q.at(1));
+    if (y != null) {
+        print("noch da " + y.0.s);
+    } else {
+        print("leer");
+    }
+    return 0;
+}

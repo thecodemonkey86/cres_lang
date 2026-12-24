@@ -1,0 +1,58 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.2, R-16.23, R-16.25, R-16.28
+// Erwartet: Ausgabe "210\n235 5\n190\n15\n7"; Exit-Code 0
+// Threads nacheinander, einzeln, in einem Pool, in einem Bereich und mit einer Exception am
+// Ende: Jeder beendete Thread wird weggeräumt, ohne einen anderen zu stören, der noch läuft oder
+// wartet.
+using cres.sync.Thread;
+using cres.sync.ThreadPool;
+using cres.sync.Scope;
+using cres.sync.AtomicI64;
+using cres.sync.Channel;
+using cres.sync.Sender;
+using cres.sync.Receiver;
+using cres.sync.Task;
+
+i32 main(string[] args) {
+    (Sender<i64> tx, Receiver<i64> rx) = Channel<i64>::open(1);
+    // dieser Thread wartet, während die anderen kommen und gehen
+    Task<i64> last = Thread::spawnWith(rx, own (own Receiver<i64> r) => r.receive() ?? -1);
+    i64 sum = 0;
+    for (i64 i = 0; i < 20; i++) {
+        Task<i64> t = Thread::spawn(own () => i + 1);
+        sum += t.join();
+    }
+    print(sum.toString());
+    i64 failed = 0;
+    for (i64 i = 0; i < 10; i++) {
+        Task<i64> t = Thread::spawn(own () => {
+            if (i % 2 == 0) {
+                throw new Exception("e");
+            }
+            return i;
+        });
+        try {
+            sum += t.join();
+        } catch (Exception e) {
+            failed++;
+        }
+    }
+    print(sum.toString() + " " + failed.toString());
+    ThreadPool pool = ThreadPool::open(2);
+    for (i64 i = 0; i < 10; i++) {
+        Task<i64> t = pool.submit(own () => i);
+        sum -= t.join();
+    }
+    print(sum.toString());
+    AtomicI64 hits = AtomicI64::open(0);
+    for (i64 i = 0; i < 5; i++) {
+        Thread::scope((mut Scope s) => {
+            s.spawn(() => { discard hits.add(i); });
+            s.spawn(() => { discard hits.add(1); });
+        });
+    }
+    print(hits.load().toString());
+    discard tx.send(7);
+    print(last.join().toString());
+    return 0;
+}

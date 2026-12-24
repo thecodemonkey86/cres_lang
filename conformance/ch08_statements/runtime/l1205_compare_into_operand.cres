@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.2, R-8.4, R-13.26
+// Erwartet: Ausgabe "1\n-1\n0\n-1 11\n0 1\n-1\n1 0\n0 -1"; Exit-Code 0
+// Das Ergebnis von Vectors::compare geht in eine Variable, die selbst Operand ist, und der zweite
+// Operand ändert den ersten: Verglichen werden die Werte, die bei der Auswertung galten.
+using cres.collections.Vectors;
+
+class U {
+public:
+    static i32 up(mut i32 x) {
+        x += 10;
+        return x;
+    }
+
+    static i32 order<T : Comparable<T>>(T a, T b) {
+        i32 c = 7;
+        c = Vectors::compare(a, b);
+        return c;
+    }
+}
+
+i32 main(string[] args) {
+    i32 x = 5;
+    i32 y = 3;
+    x = Vectors::compare(x, y);
+    print(x.toString());
+    x = 3;
+    y = 5;
+    y = Vectors::compare(x, y);
+    print(y.toString());
+    x = 4;
+    x = Vectors::compare(x, x);
+    print(x.toString());
+    x = 1;
+    print(Vectors::compare(x, U::up(mut x)).toString() + " " + x.toString());
+    print(Vectors::compare(x, x++).toString() + " " + Vectors::compare(x--, x).toString());
+    i32 z = 2;
+    z = Vectors::compare(z, U::up(mut z));
+    print(z.toString());
+    i64 a = 9;
+    i64 b = 8;
+    i32 r = Vectors::compare(a--, b);
+    print(r.toString() + " " + Vectors::compare(a, b).toString());
+    print(U::order(a, b).toString() + " " + U::order("a", "b").toString());
+    return 0;
+}

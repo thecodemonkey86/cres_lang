@@ -1,0 +1,15 @@
+id: vml-mut-argument-index-reg
+runtime: cresi
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch08_statements/runtime/l1206_mut_argument_index_kept
+shows: output
+tool: operands
+cause: The index of a mut argument was read again after the call: add(mut v[i], ++i) wrote the final value to another element, or beyond the end.
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+            pIdx = settled(at, argsUpdate(list, i + 1));
+====
+            pIdx = settled(at, false);
+>>>>

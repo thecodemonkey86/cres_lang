@@ -1,0 +1,95 @@
+// Konformitätstest Kapitel 10 – Laufzeit.
+// Regel: R-10.7, R-7.6, R-8.19
+// Erwartet: Ausgabe "4 3\n7\n9sx\n109 20 sxy\nabc3\nleast 2\n3 2\na,b"; Exit-Code 0
+// Ein Lambda in den Argumenten von base(…) erfasst Parameter des Konstruktors: gelesen, geschrieben
+// (auch als mut-Parameter), danach im Rumpf benutzt und im Rumpf noch einmal erfasst. Ebenso eine
+// Kette an einem Parameter, mit und ohne geschriebenes Lambda.
+class A {
+public:
+    i64 r = 0;
+
+    constructor(Func<i64> f) {
+        r = f();
+    }
+
+    constructor(Func<i64> f, i64 more) {
+        r = f() + more;
+    }
+}
+
+class B : A {
+public:
+    constructor(i64 n, own i64[] w) : base(() => n + w.length) {
+        print(n.toString() + " " + w.length.toString());
+    }
+}
+
+class C : A {
+public:
+    constructor(mut i64 n, mut string s) : base(() => { n = 9; s = s + "x"; return n; }, 100) {
+        print(n.toString() + s);
+        n++;
+        U::run(() => { n = n * 2; s = s + "y"; });
+    }
+}
+
+class D : A {
+public:
+    string t = "";
+
+    constructor(string s) : base(() => s.length) {
+        t = s + r.toString();
+    }
+}
+
+class Num {
+public:
+    i64 v;
+
+    constructor(i64 v) {
+        this.v = v;
+    }
+}
+
+class Many : Num {
+public:
+    constructor(i64[] a) : base(a.seq().count()) {
+    }
+
+    constructor(i64[] a, i64 least) : base(a.seq().filter((i64 x) => x >= least).count()) {
+        print("least " + least.toString());
+    }
+}
+
+class Parts : Exception {
+public:
+    constructor(string[] p) : base(p.seq().join(",")) {
+    }
+}
+
+class U {
+public:
+    static void run(Func<void> f) {
+        f();
+    }
+}
+
+i32 main(string[] args) {
+    B b = new B(4, [1, 2, 3]);
+    print(b.r.toString());
+    i64 z = 1;
+    string s = "s";
+    C c = new C(mut z, mut s);
+    print(c.r.toString() + " " + z.toString() + " " + s);
+    D d = new D("abc");
+    print(d.t);
+    Many m = new Many([1, 2, 3]);
+    Many k = new Many([1, 2, 3], 2);
+    print(m.v.toString() + " " + k.v.toString());
+    try {
+        throw new Parts(["a", "b"]);
+    } catch (Parts e) {
+        print(e.message);
+    }
+    return 0;
+}

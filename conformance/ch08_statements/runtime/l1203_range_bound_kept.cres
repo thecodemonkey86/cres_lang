@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.2, R-8.7
+// Erwartet: Ausgabe "3 2\n2 5\n4 1 2\n4 2 6\nde"; Exit-Code 0
+// Der Anfang eines Bereichs zählt so, wie er bei seiner Auswertung war, auch wenn das Ende dieselbe
+// Variable ändert: mit ++, als mut-Argument oder mit take und replace an einer verengten Variable.
+class U {
+public:
+    static i64? some(i64 x) {
+        return x;
+    }
+
+    static i64 add(mut i64 x) {
+        x += 4;
+        return x;
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [0, 1, 2, 3, 4, 5, 6, 7];
+    i64? n = U::some(2);
+    if (n != null) {
+        Slice<i64> s = v[n..take(mut n) + 3];
+        print(s.length.toString() + " " + s[0].toString());
+    }
+    i64? m = U::some(5);
+    if (m != null) {
+        Slice<i64> s = v[m..replace(mut m, 1) + 2];
+        print(s.length.toString() + " " + s[0].toString());
+    }
+    i64 i = 1;
+    Slice<i64> a = v[i..++i + 3];
+    print(a.length.toString() + " " + a[0].toString() + " " + i.toString());
+    Slice<i64> b = v[i..U::add(mut i)];
+    print(b.length.toString() + " " + b[0].toString() + " " + i.toString());
+    string text = "abcdefgh";
+    i64? k = U::some(3);
+    if (k != null) {
+        print(text.substring(k, take(mut k) + 2));
+    }
+    return 0;
+}

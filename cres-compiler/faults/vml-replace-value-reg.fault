@@ -1,0 +1,15 @@
+id: vml-replace-value-reg
+runtime: cresi
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch08_statements/runtime/l1204_replace_value_kept
+shows: output
+tool: operands
+cause: The new value of replace stayed in the register of its variable, and the index of the place could change it before it was stored.
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+                v = settled(v, PlaceRt::updates(target, true, true));
+====
+                v = settled(v, false);
+>>>>

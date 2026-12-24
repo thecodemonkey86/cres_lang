@@ -91,8 +91,8 @@ public:
     static const i64 FUNC = 21;
     // Bereich eines Vektors (Borrow)
     static const i64 SLICE = 22;
-    // M40: Ort eines Grundwerts (Ergebnis ref mut T): o und Platz y; o == null: Zustand der
-    // Sperre x (Mutex, RwLock)
+    // M40: Ort (Ergebnis ref mut T): o und Platz y; o == null: Zustand der Sperre x (Mutex,
+    // RwLock); items: Pfad zu einem Element des Tupels, das dort steht
     static const i64 PLACE = 23;
 
     // Besitzformen (Val.y bei OBJ)
@@ -180,7 +180,8 @@ public:
     string s = "";
     shared Obj? o = null;
     shared Closure? fn = null;
-    // TUPLE: Elemente; ENUM: Daten der Variante
+    // TUPLE: Elemente; ENUM: Daten der Variante; PLACE: Pfad zum Tupelelement (Nummern, die
+    // äußerste zuerst)
     shared Items? items = null;
 
     constructor(i64 k) {
@@ -324,12 +325,16 @@ public:
         return false;
     }
 
-    // Nicht besitzende Sicht auf denselben Wert
-    // M40: Ort des Platzes i von o, wenn dort ein Grundwert oder string steht; sonst eine Sicht
+    // Kann ein Ort (ref mut T) diesen Wert halten: ein Grundwert, string, null oder ein Tupel, dessen
+    // Elemente selbst Orte sind (R-4.49)? Alles andere wird dort nur geliehen
+    static bool placeable(shared Val v) {
+        return v.k == Tag::NULL || (v.k >= Tag::BOOL && v.k <= Tag::STR) || v.k == Tag::TUPLE;
+    }
+
+    // M40: Ort des Platzes i von o, wenn er seinen Wert halten kann; sonst eine Sicht
     static shared Val placeOf(shared Obj o, i64 i) {
         shared Val v = o.slots[i];
-        // M54: auch ein Tupel, dessen Elemente Orte sind (R-4.49)
-        if ((v.k >= Tag::BOOL && v.k <= Tag::STR) || v.k == Tag::TUPLE) {
+        if (placeable(v)) {
             Val p = new Val(Tag::PLACE);
             p.o = o;
             p.y = i;
@@ -340,6 +345,7 @@ public:
         return view(v);
     }
 
+    // Nicht besitzende Sicht auf denselben Wert
     static shared Val view(shared Val v) {
         if (v.k == Tag::OBJ) {
             if (v.y == Tag::OWN || v.y == Tag::SHARED) {
@@ -517,6 +523,64 @@ public:
         this.isOwn = isOwn;
         this.file = file;
         this.cls = cls;
+    }
+}
+
+// Eine begonnene Freigabe (ByteRuntime.dropDeep): Was der Wert besitzt, folgt Stück für Stück
+export class DropStep {
+public:
+    // Objekt; seine Felder folgen rückwärts ab next
+    shared Obj? obj;
+    // own-Lambda; seine erfassten Variablen folgen rückwärts ab next
+    shared Closure? fn;
+    // Elemente eines Vektors, Teile eines Tupels oder Enums in der Reihenfolge der Freigabe
+    shared Val[] vals = [];
+    i64 next = 0;
+    // Nach einem Fehler folgt trotzdem der Rest (Vektor); err: der letzte
+    bool all;
+    Unwind? err = null;
+
+    constructor(shared Obj? obj, shared Closure? fn, bool all) {
+        this.obj = obj;
+        this.fn = fn;
+        this.all = all;
+        if (fn != null) {
+            next = fn.envCells.length - 1;
+        }
+    }
+
+    // Der nächste Wert, an dessen Stelle moved zurückbleibt; null: keiner mehr
+    shared Val? take(shared Val moved) mut {
+        shared Obj? o = obj;
+        shared Closure? cc = fn;
+        if (cc != null) {
+            if (next < 0) {
+                return null;
+            }
+            shared Cell cl = cc.envCells[next];
+            next--;
+            shared Val x = cl.v;
+            cl.v = moved;
+            return x;
+        }
+        if (o == null || o.cls < 0) {
+            if (next >= vals.length) {
+                return null;
+            }
+            next++;
+            return vals[next - 1];
+        }
+        while (next >= 0) {
+            i64 k = next;
+            next--;
+            // Zahlen und Strings geben nichts frei
+            if (k < o.slots.length && o.slots[k].k >= Tag::OBJ) {
+                shared Val x = o.slots[k];
+                o.slots[k] = moved;
+                return x;
+            }
+        }
+        return null;
     }
 }
 

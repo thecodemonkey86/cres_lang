@@ -1,0 +1,19 @@
+id: vml-common-type-f32
+runtime: cresi
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch04_types/runtime/l1200_int_with_f32_uses_f64
+shows: output
+tool: fuzz
+cause: i32 and ui32 with f32 were calculated in f32 instead of f64, their common type (R-4.12).
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+            i64 p = ta >= 0 && tb >= 0 ? Tag::common(ta, tb) : Tag::F64;
+            if (!Tag::isFloat(p)) {
+                p = Tag::F64;
+====
+            i64 p = Tag::F64;
+            if ((ka == Vk::F && ta == Tag::F32 || ka == Vk::I) && (kb == Vk::F && tb == Tag::F32 || kb == Vk::I) && !(ka == Vk::I && kb == Vk::I)) {
+                p = Tag::F32;
+>>>>

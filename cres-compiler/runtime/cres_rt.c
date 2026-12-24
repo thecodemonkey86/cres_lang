@@ -9309,14 +9309,16 @@ static int sync_start(int64_t* id, RFun* body, rv input, int has_input, int64_t 
     }
     mu_unlock(&sync_mu);
     int ok;
+    /* Nach Native::callDepth (M21) ist der Stapel so gross wie der des Hauptthreads */
+    size_t stack = (size_t)1 << (stack_wide ? 31 : 30);
 #ifdef _WIN32
-    HANDLE h = CreateThread(NULL, (SIZE_T)1 << 30, sync_entry, t, STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
+    HANDLE h = CreateThread(NULL, (SIZE_T)stack, sync_entry, t, STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
     ok = h != NULL;
     if (h) CloseHandle(h);
 #else
     pthread_attr_t a;
     pthread_attr_init(&a);
-    pthread_attr_setstacksize(&a, (size_t)1 << 30);
+    pthread_attr_setstacksize(&a, stack);
     pthread_t th;
     ok = pthread_create(&th, &a, sync_entry, t) == 0;
     pthread_attr_destroy(&a);

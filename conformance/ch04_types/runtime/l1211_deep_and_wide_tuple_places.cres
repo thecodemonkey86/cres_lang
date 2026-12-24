@@ -1,0 +1,55 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.49, R-8.19, R-8.20
+// Erwartet: Ausgabe "51 37 3 7\n102 9 33 3\n8 sx 42\n102 -2\n78"; Exit-Code 0
+// Ein Tupelelement ist ein Ort, gleich wie tief es steckt und wie viele Elemente das Tupel hat:
+// zugewiesen, mit op= und ++, als mut-Argument, mit ref mut und replace, unter einem Feld, einem
+// Vektorelement und einer erfassten Variablen.
+class U {
+public:
+    static void add(mut i32 x, i32 n) {
+        x += n;
+    }
+
+    static void run(Func<void> f) {
+        f();
+    }
+}
+
+class H {
+public:
+    (((((((i32, string), i32), i32), i32), i32), i32), i32) t = (((((((1, "s"), 2), 3), 4), 5), 6), 7);
+}
+
+i32 main(string[] args) {
+    ((((((i32, i32), i32), i32), i32), i32), i32) t = ((((((1, 2), 3), 4), 5), 6), 7);
+    t.0.0.0.0.0.0 = 50;
+    t.0.0.0.0.0.1 += 5;
+    t.0.0.0.0.0.0++;
+    U::add(mut t.0.0.0.0.0.1, 30);
+    print($"{t.0.0.0.0.0.0} {t.0.0.0.0.0.1} {t.0.0.0.0.1} {t.1}");
+    {
+        ref mut i32 r = mut t.0.0.0.0.0.0;
+        r = r * 2;
+    }
+    {
+        ref mut (i32, i32) p = mut t.0.0.0.0.0;
+        p.1 = 9;
+    }
+    i32 old = replace(mut t.0.0.0.0.1, 33);
+    print($"{t.0.0.0.0.0.0} {t.0.0.0.0.0.1} {t.0.0.0.0.1} {old}");
+    H h = new H();
+    h.t.0.0.0.0.0.0.0 = 8;
+    h.t.0.0.0.0.0.0.1 += "x";
+    U::add(mut h.t.0.0.0.0.0.1, 40);
+    print($"{h.t.0.0.0.0.0.0.0} {h.t.0.0.0.0.0.0.1} {h.t.0.0.0.0.0.1}");
+    ((((((i32, i32), i32), i32), i32), i32), i32)[] v = [t, t];
+    v[1].0.0.0.0.0.0 = -1;
+    U::add(mut v[1].0.0.0.0.0.0, -1);
+    print($"{v[0].0.0.0.0.0.0} {v[1].0.0.0.0.0.0}");
+    U::run(() => {
+        t.0.0.0.0.0.1 = 77;
+        U::add(mut t.0.0.0.0.0.1, 1);
+    });
+    print(t.0.0.0.0.0.1.toString());
+    return 0;
+}

@@ -155,8 +155,10 @@ public:
     // Threads, die bei der nächsten Änderung geweckt werden
     i64[] waiters = [];
     Map<i64, shared Wake> wakes = new Map<i64, shared Wake>();
-    // Threads des Wirts; am Ende des Programms wird auf sie gewartet
-    Thread[] hostThreads = [];
+    // Threads des Wirts nach ihrer Nummer (ByteRuntime.hostTid); am Ende des Programms wird auf sie
+    // gewartet. hostDone: Threads, die ihren letzten Job beendet haben
+    Map<i64, Thread> hostThreads = new Map<i64, Thread>();
+    i64[] hostDone = [];
     Thread? keeper = null;
 
     Map<i64, shared ThreadRec> threads = new Map<i64, shared ThreadRec>();
@@ -700,6 +702,10 @@ public:
     // Bereich ein weiterer, läuft dieser im selben Thread des Wirts.
     static void launch(mut ByteRuntime it, own Pending job) {
         shared World w = it.w;
+        while (w.hostDone.length > 0) {
+            // Er hat die Sperre schon abgegeben und endet sofort
+            joinHost(w, w.hostDone.pop());
+        }
         i64 id = job.id;
         (Sender<i64> wtx, Receiver<i64> wrx) = Channel<i64>::open(64);
         Sender<GilMsg>? gtx = null;
@@ -723,7 +729,15 @@ public:
         Thread h = Thread::spawnWith(Parcel<Boot>::wrap(boot), own (own Parcel<Boot> p) => {
             Sync::threadMain(p);
         });
-        w.hostThreads.push(h);
+        w.hostThreads.put(id, h);
+    }
+
+    // Wartet auf das Ende des Threads id des Wirts und vergisst ihn
+    static void joinHost(shared World w, i64 id) {
+        Thread? h = w.hostThreads.remove(id);
+        if (h != null) {
+            h.join();
+        }
     }
 
     // Rumpf eines Threads des Wirts. Alles, was shared-Objekte des Interpreters anfasst (auch
@@ -742,6 +756,7 @@ public:
         }
         runJobs(boot, gil, wake);
         discard last.send(new GilMsg(GilMsg::RELEASE, tid));
+        discard last.send(new GilMsg(GilMsg::UNREGISTER, tid));
     }
 
     static void runJobs(own Boot boot, own Sender<GilMsg> gil, own Receiver<i64> wake) {
@@ -830,6 +845,9 @@ public:
             }
             bump(mut it);
         }
+        // Nichts weckt diesen Thread mehr, und der nächste launch räumt ihn weg
+        shared Wake? wk = w.wakes.remove(boot.tid);
+        w.hostDone.push(boot.tid);
     }
 
     static i64 newGroup(mut ByteRuntime it, i64 limit) {
@@ -1035,12 +1053,9 @@ public:
             return;
         }
         // Alle anderen Threads haben den Interpreter verlassen; die Sperre bleibt bei main.
-        Thread[] hosts = [];
-        while (w.hostThreads.length > 0) {
-            hosts.push(w.hostThreads.pop());
-        }
-        for (mut Thread h : mut hosts) {
-            h.join();
+        i64[] ids = w.hostThreads.keys();
+        for (i64 id : ids) {
+            joinHost(w, id);
         }
         sendGil(mut it, GilMsg::STOP);
         Thread? k = take(mut w.keeper);
@@ -1480,10 +1495,9 @@ public:
             return closeShared(mut it, id, false);
         }
         if (op == "place") {
-            // M40: ein Grundwert oder string als Zustand: sein Ort
+            // M40: Ort des Zustands, wenn er seinen Wert halten kann
             shared Val st = lockRec(mut it, id).state;
-            // M54: auch ein Tupel (R-4.49)
-            if ((st.k >= Tag::BOOL && st.k <= Tag::STR) || st.k == Tag::TUPLE) {
+            if (Val::placeable(st)) {
                 Val p = new Val(Tag::PLACE);
                 p.x = id;
                 shared Val pr = p;

@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 12 – Laufzeit.
+// Regel: R-12.10, R-9.6, R-9.11
+// Erwartet: Ausgabe "9900\n19800\nunten 9900"; Exit-Code 0
+// Mindestens 10 000 verschachtelte Aufrufe, auch wenn jeder in drei try ineinander steht, und eine
+// Exception von ganz unten läuft durch alle finally nach oben.
+class K {
+public:
+    i64 done = 0;
+
+    i64 three(i64 n) mut {
+        if (n == 0) {
+            return 0;
+        }
+        try {
+            try {
+                try {
+                    return 1 + three(n - 1);
+                } finally {
+                    done++;
+                }
+            } catch (Exception e) {
+                return -1;
+            }
+        } finally {
+            done++;
+        }
+    }
+
+    i64 thrown(i64 n) mut {
+        if (n == 0) {
+            throw new Exception("unten");
+        }
+        try {
+            return thrown(n - 1);
+        } finally {
+            done++;
+        }
+    }
+}
+
+i32 main(string[] args) {
+    K k = new K();
+    print(k.three(9900).toString());
+    print(k.done.toString());
+    k.done = 0;
+    try {
+        discard k.thrown(9900);
+    } catch (Exception e) {
+        print(e.message + " " + k.done.toString());
+    }
+    return 0;
+}

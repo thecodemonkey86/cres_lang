@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.5, R-7.17, R-7.6
+// Erwartet: Ausgabe "15\n3 7\nT T[2] T,6\n5 10"; Exit-Code 0
+// Mehrere Konstruktoren auf derselben Zeile, deren Parameter gleich heißen: Jeder Aufruf erzeugt mit
+// dem, den die Auflösung wählt, auch in einer generischen Klasse und über base(…).
+class A { public: i32 k; constructor(i32 x) { k = x; } constructor(own A x) { k = x.k + 10; } constructor(string x) { k = cast<i32>(x.length); } }
+
+class G<T> { public: string s; constructor(own T x) { s = "T"; } constructor(own T[] x) { s = "T[" + x.length.toString() + "]"; } constructor(own T x, i32 y) { s = "T," + y.toString(); } }
+
+class B : A { public: constructor(string x) : base(x) { k++; } constructor(i32 x) : base(new A(x)) { k--; } }
+
+i32 main(string[] args) {
+    print(new A(new A(5)).k.toString());
+    print(new A("abc").k.toString() + " " + new A(7).k.toString());
+    i64 n = 4;
+    i64[] v = [4, 5];
+    G<i64> a = new G<i64>(n);
+    G<i64> b = new G<i64>(v);
+    G<i64> c = new G<i64>(n, 6);
+    print(a.s + " " + b.s + " " + c.s);
+    print(new B("abcd").k.toString() + " " + new B(1).k.toString());
+    return 0;
+}

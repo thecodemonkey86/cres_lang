@@ -747,6 +747,8 @@ private:
                 if (mode == 1) {
                     runArgs.push("--release");
                 }
+                // R-14.8: mit den Invarianten (T-4.5) und den Zugriffen (T-4.8), wie cresc test
+                runArgs.push("--check-invariants");
                 runArgs.push(u.path);
                 runArgs.push("--");
             }

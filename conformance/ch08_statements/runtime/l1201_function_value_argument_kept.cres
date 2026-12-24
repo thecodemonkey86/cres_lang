@@ -1,0 +1,95 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.2, R-8.8, R-10.17
+// Erwartet: Ausgabe "1,2|2,20|20,19|7,19\n2,1|20,2|19,20|19,8\n4,5|5,50\n5,2.5\ntrue,false\nt,t+\nn0,n0\n4,4\n3,3|4,40|40\nu,u+,2|u+"; Exit-Code 0
+// Beim Aufruf eines Funktionswerts zählt jedes Argument so, wie es bei seiner Auswertung war: Ein
+// späteres Argument ändert die Variable mit ++, als mut-Argument oder mit take, das frühere behält
+// den alten Wert. Ganzzahl, Gleitkommazahl, bool, string und verengte nullbare Variablen, ein
+// Parameter, eine lokale Variable, ein Lambda, das weiter ruft, und ein own-Lambda.
+class U {
+public:
+    static i64 bump(mut i64 x) {
+        x = x * 10;
+        return x;
+    }
+
+    static f64 half(mut f64 x) {
+        x = x / 2.0;
+        return x;
+    }
+
+    static bool flip(mut bool x) {
+        x = !x;
+        return x;
+    }
+
+    static string more(mut string x) {
+        x = x + "+";
+        return x;
+    }
+
+    static string pair(i64 a, i64 b) {
+        return a.toString() + "," + b.toString();
+    }
+
+    static string ints(Func<i64, i64, string> f, i64 p) {
+        i64 i = 1;
+        string s = f(i, ++i);
+        s = s + "|" + f(i, bump(mut i));
+        s = s + "|" + f(i--, i);
+        return s + "|" + f(p, i);
+    }
+
+    // der erste Parameter, den ein späteres Argument ändert
+    static string first(own i64 n, Func<i64, i64, string> f) {
+        return f(n, ++n) + "|" + f(n, bump(mut n));
+    }
+
+    static string floats(Func<f64, f64, string> f) {
+        f64 x = 5.0;
+        return f(x, half(mut x));
+    }
+
+    static string bools(Func<bool, bool, string> f) {
+        bool b = true;
+        return f(b, flip(mut b));
+    }
+
+    static string texts(Func<string, string, string> f) {
+        string t = "t";
+        return f(t, more(mut t));
+    }
+
+    static string narrowed(Func<string, string?, string> f, string? s) {
+        string? x = s;
+        if (x != null) {
+            return f(x, take(mut x));
+        }
+        return "leer";
+    }
+
+    static string number(Func<i64, i64?, string> f, i64? n) {
+        i64? x = n;
+        if (x != null) {
+            return f(x, replace(mut x, 9));
+        }
+        return "leer";
+    }
+}
+
+i32 main(string[] args) {
+    print(U::ints((i64 a, i64 b) => a.toString() + "," + b.toString(), 7));
+    print(U::ints((i64 a, i64 b) => U::pair(b, a), 8));
+    print(U::first(4, (i64 a, i64 b) => a.toString() + "," + b.toString()));
+    print(U::floats((f64 a, f64 b) => a.toString() + "," + b.toString()));
+    print(U::bools((bool a, bool b) => a.toString() + "," + b.toString()));
+    print(U::texts((string a, string b) => a + "," + b));
+    print(U::narrowed((string a, string? b) => a + "," + (b ?? "null"), "n" + args.length.toString()));
+    print(U::number((i64 a, i64? b) => a.toString() + "," + (b?.toString() ?? "null"), 4));
+    own Func<i64, i64, string> kept = own (i64 a, i64 b) => a.toString() + "," + b.toString();
+    i64 i = 3;
+    print(kept(i, i++) + "|" + kept(i, U::bump(mut i)) + "|" + i.toString());
+    string t = "u";
+    own Func<string, string, i64, string> three = own (string a, string b, i64 c) => a + "," + b + "," + c.toString();
+    print(three(t, U::more(mut t), t.length) + "|" + t);
+    return 0;
+}

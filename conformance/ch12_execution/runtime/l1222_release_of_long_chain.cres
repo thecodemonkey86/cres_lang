@@ -1,0 +1,118 @@
+// Konformitätstest Kapitel 12 – Laufzeit.
+// Regel: R-12.10, R-12.11, R-7.9
+// Erwartet: Ausgabe "frei\n20000 0\n20000\n40000\n60000\n19999"; Exit-Code 0
+// Die Freigabe einer Kette aus einer Million Objekten mit Destruktor braucht keinen Stapel, der mit
+// ihr wächst. Kürzere Ketten über geteilte Tupel, über shared, als Vektor und über own-Lambdas gehen
+// denselben Weg, und die Reihenfolge bleibt: erst der Destruktor des vorderen Objekts, dann der des
+// nächsten.
+class Link {
+public:
+    Link? next;
+
+    constructor(own Link? next) {
+        this.next = next;
+    }
+
+    destructor() {
+    }
+}
+
+class Log {
+public:
+    i64 count = 0;
+    i64 wrong = 0;
+}
+
+class N {
+public:
+    i64 id;
+    shared Log log;
+    N? next;
+
+    constructor(i64 id, shared Log log, own N? next) {
+        this.id = id;
+        this.log = log;
+        this.next = next;
+    }
+
+    destructor() {
+        log.count++;
+        if (id + log.count != 20000) {
+            log.wrong++;
+        }
+    }
+}
+
+class S {
+public:
+    shared Log log;
+    shared (S?, i64)? pair = null;
+    shared S? link = null;
+    S[] kids = [];
+
+    constructor(shared Log log) {
+        this.log = log;
+    }
+
+    destructor() {
+        log.count++;
+    }
+}
+
+i32 main(string[] args) {
+    {
+        Link? h = null;
+        for (i64 i = 0; i < 1000000; i++) {
+            h = new Link(h);
+        }
+        h = null;
+        print("frei");
+    }
+    i64 n = 20000;
+    shared Log log = new Log();
+    {
+        N? h = null;
+        for (i64 i = 0; i < n; i++) {
+            h = new N(i, log, h);
+        }
+    }
+    print(log.count.toString() + " " + log.wrong.toString());
+    log.count = 0;
+    {
+        S? h = null;
+        for (i64 i = 0; i < n; i++) {
+            S s = new S(log);
+            shared (S?, i64) t = (h, i);
+            s.pair = t;
+            h = s;
+        }
+    }
+    print(log.count.toString());
+    {
+        shared S? h = null;
+        for (i64 i = 0; i < n; i++) {
+            shared S s = new S(log);
+            s.link = h;
+            h = s;
+        }
+    }
+    print(log.count.toString());
+    {
+        S[] h = [];
+        for (i64 i = 0; i < n; i++) {
+            S s = new S(log);
+            s.kids = h;
+            h = [s];
+        }
+    }
+    print(log.count.toString());
+    {
+        Func<i64> f = own () => 1;
+        for (i64 i = 0; i < n; i++) {
+            Func<i64> g = f;
+            f = own () => i > 0 ? i : g();
+        }
+        print(f().toString());
+    }
+    return 0;
+}

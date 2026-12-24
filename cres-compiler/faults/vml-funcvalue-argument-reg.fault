@@ -1,0 +1,18 @@
+id: vml-funcvalue-argument-reg
+runtime: cresi
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch08_statements/runtime/l1201_function_value_argument_kept
+shows: output
+tool: operands
+cause: An argument of a function value stayed in the register of its variable: f(x, x++) and f(x, take(mut x)) passed the value from after the change.
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+            v = settled(v, argsUpdate(list, i + 1));
+            if (lend) {
+                s.holds += hold(a, capAt, true, list.kids[i].text.contains("mut"), false);
+====
+            if (lend) {
+                s.holds += hold(a, capAt, true, list.kids[i].text.contains("mut"), false);
+>>>>

@@ -1,0 +1,70 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.12, R-4.13, R-8.2, R-8.20
+// Erwartet: Ausgabe "16777217 16777217 16777217\n16777217 16777217 1\nfalse true true\ngt ge ne lt le\nge eq le\n1\n4294967295 4294967296\n7.100000001490116 0.7000000104308128\n7.1 7.1\n16777217.5\n16777217.25\n16777217"; Exit-Code 0
+// Der gemeinsame Typ von i32 oder ui32 und f32 ist f64: Gerechnet und verglichen wird in f64, in
+// beiden Reihenfolgen, auch in einer Bedingung und mit op=. i8, i16, ui8 und ui16 passen in f32.
+class U {
+public:
+    static string order(i32 n, f32 x) {
+        string s = "";
+        if (n > x) {
+            s = s + "gt ";
+        }
+        if (n >= x) {
+            s = s + "ge ";
+        }
+        if (n == x) {
+            s = s + "eq ";
+        }
+        if (n != x) {
+            s = s + "ne ";
+        }
+        if (x < n) {
+            s = s + "lt ";
+        }
+        if (x <= n) {
+            s = s + "le ";
+        }
+        return s.trim();
+    }
+
+    // zählt, wie oft die Bedingung gilt: 2 hoch 24 und die Zahl danach sind in f64 verschieden
+    static i64 above(i32[] v, f32 x) {
+        i64 c = 0;
+        for (i32 n : v) {
+            if (n > x) {
+                c++;
+            }
+        }
+        return c;
+    }
+}
+
+i32 main(string[] args) {
+    i32 n = 16777217;
+    f32 zero = 0.0;
+    f32 one = 1.0;
+    f32 e = 16777216.0;
+    f32 tenth = 0.1;
+    print((n + zero).toString() + " " + (zero + n).toString() + " " + (n - zero).toString());
+    print((n * one).toString() + " " + (n / one).toString() + " " + (n % e).toString());
+    print((n == e).toString() + " " + (n != e).toString() + " " + (e < n).toString());
+    print(U::order(n, e));
+    print(U::order(16777216, e));
+    print(U::above([16777215, 16777216, 16777217], e).toString());
+    ui32 u = 4294967295;
+    print((u * one).toString() + " " + (one + u).toString());
+    i32 seven = 7;
+    print((seven + tenth).toString() + " " + (tenth * seven).toString());
+    i16 small = 7;
+    ui8 tiny = 7;
+    print((small + tenth).toString() + " " + (tenth + tiny).toString());
+    f64 sum = 0.5;
+    sum += n * one;
+    print(sum.toString());
+    var kept = n + zero;
+    kept += 0.25;
+    print(kept.toString());
+    print((n > e ? n + zero : zero).toString());
+    return 0;
+}

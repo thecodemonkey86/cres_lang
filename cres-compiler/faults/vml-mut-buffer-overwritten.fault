@@ -1,0 +1,8 @@
+id: vml-mut-buffer-overwritten
+runtime: cresi
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch08_statements/runtime/l1207_mut_argument_of_slice_after_exception, ch08_statements/runtime/l1208_mut_argument_survives_destructors
+shows: none
+note: Not reinsertable: the buffer (Vo::BACKPUT into ByteRuntime) is gone since 24.12.2026; a final value stays in the window of the frame that was called.
+cause: The final values of mut arguments travelled in one buffer of the runtime: a destructor or a finally that ran before the caller read it overwrote them.

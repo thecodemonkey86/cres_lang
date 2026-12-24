@@ -1,0 +1,84 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.19, R-8.2, R-8.7
+// Erwartet: Ausgabe "10 22 30 40 2\n44 4\n2 2 3 6 2\n22 a b1 0\n1 90\n30 45\n1 7 7\n3 2 4 1"; Exit-Code 0
+// Ein mut-Argument mit Grundtyp hat seinen Ort, sobald es ausgewertet ist: Ändert ein anderes
+// Argument danach den Index, geht der Endwert trotzdem an das Element vom Anfang. Vektor, Matrix,
+// Feld, Slice, Funktionswert, Konstruktor und ein Index, der danach außerhalb läge.
+class U {
+public:
+    static void add(mut i64 a, i64 b) {
+        a += b;
+    }
+
+    static void both(mut i64 a, mut string b, i64 c) {
+        a = a * c;
+        b = b + c.toString();
+    }
+
+    static i64 set(mut i64 x, i64 n) {
+        x = n;
+        return n;
+    }
+
+    static void run(Func<mut i64, i64, void> f, mut i64[] v) {
+        i64 i = 0;
+        f(mut v[i], ++i);
+        f(mut v[i], set(mut i, 90));
+    }
+
+    static void part(mut Slice<i64> s) {
+        i64 i = 1;
+        add(mut s[i], i--);
+    }
+}
+
+class N {
+public:
+    i64 seen;
+
+    constructor(mut i64 x, i64 y) {
+        seen = x;
+        x = y;
+    }
+}
+
+class H {
+public:
+    i64[] v = [1, 2, 3];
+    i64 at = 0;
+
+    void run() mut {
+        U::add(mut v[at], U::set(mut at, 2));
+        U::add(mut this.v[at], --at);
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [10, 20, 30, 40];
+    i64 i = 1;
+    U::add(mut v[i], ++i);
+    print($"{v[0]} {v[1]} {v[2]} {v[3]} {i}");
+    i = 3;
+    U::add(mut v[i], ++i);
+    print($"{v[3]} {i}");
+    i64[][] m = [[1, 2], [3, 4]];
+    i = 0;
+    U::add(mut m[i][i], ++i);
+    U::add(mut m[i][i], ++i);
+    print($"{m[0][0]} {m[0][1]} {m[1][0]} {m[1][1]} {i}");
+    string[] t = ["a", "b"];
+    i = 1;
+    U::both(mut v[i], mut t[i], i--);
+    print($"{v[1]} {t[0]} {t[1]} {i}");
+    U::run((mut i64 a, i64 b) => { a = b; }, mut v);
+    print($"{v[0]} {v[1]}");
+    U::part(mut v[2..4]);
+    print($"{v[2]} {v[3]}");
+    i = 0;
+    N n = new N(mut v[i], U::set(mut i, 7));
+    print($"{n.seen} {v[0]} {i}");
+    H h = new H();
+    h.run();
+    print($"{h.v[0]} {h.v[1]} {h.v[2]} {h.at}");
+    return 0;
+}

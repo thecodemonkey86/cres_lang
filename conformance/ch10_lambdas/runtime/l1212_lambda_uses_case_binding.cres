@@ -1,0 +1,68 @@
+// Konformitätstest Kapitel 10 – Laufzeit.
+// Regel: R-10.7, R-8.24, R-13.110
+// Erwartet: Ausgabe "k 5\n30\nk 4\n24\nt6\nb 7\n14\n~7\np 8p\nnone"; Exit-Code 0
+// Ein gewöhnliches Lambda und eine Kette benutzen eine Bindung aus case: Zahl, Text, Objekt, Tupel,
+// ein Name aus zwei Mustern, zwei Zweige mit demselben Namen und ein Lambda im Lambda.
+class Box {
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+
+    destructor() {
+        print("~" + n.toString());
+    }
+}
+
+enum E {
+    Num(i64 k),
+    Also(i64 k),
+    Text(string s, i64 k),
+    Obj(own Box b),
+    Pair((i64, string) p),
+    None
+}
+
+class U {
+public:
+    static void run(Func<void> f) {
+        f();
+    }
+
+    static i64 get(Func<i64> f) {
+        return f() + f();
+    }
+
+    static void show(E e) {
+        switch (e) {
+            case Num(k), Also(k):
+                U::run(() => { print("k " + k.toString()); });
+                print([1, 2, 3].seq().map((i64 x) => x * k).sum().toString());
+                break;
+            case Text(s, k):
+                U::run(() => { print(s + k.toString()); });
+                break;
+            case Obj(b):
+                U::run(() => { U::run(() => { print("b " + b.n.toString()); }); });
+                print(U::get(() => b.n).toString());
+                break;
+            case Pair(k):
+                U::run(() => { print("p " + k.0.toString() + k.1); });
+                break;
+            case None:
+                print("none");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    U::show(E::Num(5));
+    U::show(E::Also(4));
+    U::show(E::Text("t", 6));
+    U::show(E::Obj(new Box(7)));
+    U::show(E::Pair((8, "p")));
+    U::show(E::None);
+    return 0;
+}

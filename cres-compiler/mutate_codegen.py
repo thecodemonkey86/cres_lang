@@ -93,7 +93,9 @@ TARGETS = {
         "funcs": ["storeConvert", "keepRoot", "notePathRef", "noteRangeRoot", "hold", "holdAll", "release", "capture",
                   "checkRefs", "callsBack", "beginKeep", "baseAgain", "keptReg", "keepReg",
                   "firstPlace", "writeAgain", "addSite", "wbFinish", "condTo",
-                  "cellTy", "wantsValue"],
+                  "cellTy", "wantsValue",
+                  # welcher Operand ein eigenes Register bekommt (R-8.2)
+                  "settled", "argsUpdate"],
         "light": ["storeConvert", "release", "addSite", "wbFinish", "condTo", "writeAgain", "firstPlace"],
     },
     # M59: Wirkungen und Entscheidungen über Orte in front (PlaceRt), für beide Laufzeiten dieselben.

@@ -49,18 +49,18 @@ cause: While an argument whose own root was locked was evaluated, no place in it
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres
 <<<<
-                v = value(a, false, -1);
-                v = pin(a, v);
-                v = storeConvert(v, storeOf(a.id));
-                if (wantsValue(pt)) {
+        i64 v = value(a, false, -1);
+        v = pin(a, v);
+        v = storeConvert(v, storeOf(a.id));
+        if (wantsValue(pt)) {
 ====
-                bool wasBound = bound;
-                bound = rootOf(a) >= 0;
-                v = value(a, false, -1);
-                bound = wasBound;
-                v = pin(a, v);
-                v = storeConvert(v, storeOf(a.id));
-                if (wantsValue(pt)) {
+        bool wasBound = bound;
+        bound = rootOf(a) >= 0;
+        i64 v = value(a, false, -1);
+        bound = wasBound;
+        v = pin(a, v);
+        v = storeConvert(v, storeOf(a.id));
+        if (wantsValue(pt)) {
 >>>>
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres

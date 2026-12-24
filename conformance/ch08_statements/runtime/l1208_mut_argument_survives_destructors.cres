@@ -1,0 +1,86 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.19, R-7.9, R-9.11, R-9.13
+// Erwartet: Ausgabe "~a501q!\n42sf\n~b501q!\n43\n~c501q!\nbad43sfb\n~d501q!\n44\n~e501q!\nctor45\n~f501q!\n90\n~g501q!\n142sfbf"; Exit-Code 0
+// Zwischen dem Ende des Rumpfs und dem Zurückschreiben laufen Destruktoren anderer Argumente, die
+// selbst Methoden mit mut-Grundwerten rufen: Der Endwert ist trotzdem der des eigenen Aufrufs. Methode,
+// Konstruktor, own-Lambda, shared-Argument und jeder davon auch mit einer Exception.
+class D {
+public:
+    string name;
+
+    constructor(string name) {
+        this.name = name;
+    }
+
+    destructor() {
+        i32 q = 7;
+        string s = "q";
+        U::g(1, mut q, mut s);
+        print("~" + name + q.toString() + s);
+    }
+}
+
+class U {
+public:
+    static void g(i32 y, mut i32 x, mut string s) {
+        x = 500 + y;
+        s = s + "!";
+    }
+
+    static void f(own D d, mut i32 a, mut string s) {
+        a = 42;
+        s = s + "f";
+    }
+
+    static void h(shared D d, mut i32 a) {
+        a++;
+    }
+
+    static void bad(own D d, mut i32 a, mut string s) {
+        a = 43;
+        s = s + "b";
+        throw new Exception("bad");
+    }
+}
+
+class C {
+public:
+    constructor(own D d, mut i32 a) {
+        a = 44;
+    }
+
+    constructor(own D d, mut i32 a, bool fails) {
+        a = 45;
+        if (fails) {
+            throw new Exception("ctor");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    i32 z = 1;
+    string s = "s";
+    U::f(new D("a"), mut z, mut s);
+    print(z.toString() + s);
+    U::h(new D("b"), mut z);
+    print(z.toString());
+    try {
+        U::bad(new D("c"), mut z, mut s);
+    } catch (Exception e) {
+        print(e.message + z.toString() + s);
+    }
+    C c = new C(new D("d"), mut z);
+    print(z.toString());
+    try {
+        C k = new C(new D("e"), mut z, true);
+    } catch (Exception e) {
+        print(e.message + z.toString());
+    }
+    Func<own D, mut i32, void> f = own (own D d, mut i32 a) => { a = a * 2; };
+    f(new D("f"), mut z);
+    print(z.toString());
+    i32[] v = [1, 2];
+    U::f(new D("g"), mut v[1], mut s);
+    print(v[0].toString() + v[1].toString() + s);
+    return 0;
+}
