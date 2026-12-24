@@ -903,7 +903,8 @@ private:
         return "R-11.12";
     }
 
-    // Sucht einen einfachen Typnamen in einer Datei (R-11.8): eigenes Paket, using, cres.core
+    // Sucht einen einfachen Typnamen in einer Datei (R-11.8): eigenes Paket, using, cres.core;
+    // -1: keiner, -2: mehrere, schon gemeldet
     i64 lookupSimple(i64 file, string name, i32 line, i32 col) mut {
         i64 mine = lookupOwn(file, name);
         if (mine >= 0) {
@@ -920,7 +921,7 @@ private:
         }
         if (found.length > 1) {
             error(file, line, col, "R-11.8", name + " is ambiguous: " + string::join(", ", found));
-            return -1;
+            return -2;
         }
         if (found.length == 1) {
             return lookupFull(found[0]);
@@ -1116,13 +1117,7 @@ private:
             }
         }
         if (def < 0) {
-            bool seen = false;
-            for (Diag d : diags) {
-                if (d.line == first.line && d.col == first.col) {
-                    seen = true;
-                }
-            }
-            if (!seen) {
+            if (def == -1) {
                 error(file, first.line, first.col, "R-11.8", "Unknown type " + full);
             }
             return T.error();

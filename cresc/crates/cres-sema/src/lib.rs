@@ -103,6 +103,7 @@ pub fn analyze(input: &Path, std_dir: &Path, release: bool) -> defs::Program {
     let mut program = defs::Program::build(ws);
     check_bodies(&mut program);
     program.check_non_null();
+    program.require_types();
     for d in &mut program.diags {
         d.span = d.span.real();
     }
@@ -263,7 +264,7 @@ fn check_def(p: &mut defs::Program, def: usize, file: usize) {
                 ClassMember::Destructor(b, span) => Checker::new(p, ctx(false, &[])).ctor_like(&[], None, b, false, *span),
                 ClassMember::Copy(param, b, span) => {
                     let ty = p.resolve_type(file, &class_tps, &param.ty);
-                    let info = defs::PInfo { name: param.name.name.clone(), ty, mode: ty::Mode::Read };
+                    let info = defs::PInfo { name: param.name.name.clone(), ty, mode: ty::Mode::Read, open: false };
                     // R-7.10: der Rumpf initialisiert this wie ein Konstruktor (R-7.7)
                     Checker::new(p, ctx(false, &[])).ctor_like(&[info], None, b, true, *span);
                 }

@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.4, R-10.7
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Vektor überlebte k).
+class Util {
+public:
+    static own R same<R>(own R x) { return x; }
+    static own R make<R>(Func<i64, R> f) { return f(1); }
+}
+
+i32 main(string[] args) {
+    i64 k = 5;
+    var q = Util::same([(i64 b) => b + k]); // FEHLER
+    print(q[0](1).toString());
+    return 0;
+}

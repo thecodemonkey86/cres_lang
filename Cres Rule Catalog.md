@@ -80,8 +80,8 @@ Decision: Design Decisions §24e (tuples as places, M54), made precise on 15 and
 | R-4.51/a | A slice is a borrow and does not become part of another value. | none: principle; checked through R-4.51/b to /e |
 | R-4.51/b | `Slice<T>` and `Slice<T>?` are types of parameters (also of a lambda and in `Func<Slice<T>, R>`) and of local variables. | accepted |
 | R-4.51/c | In every other position they are an error: as an element of a vector, a fixed array, a tuple or a slice, as a field, as data of an enum variant, as a type argument, with `shared` or `weak`, and as a return type, `ref Slice<T>` included. | rejected |
-| R-4.51/d | The same holds when the type is inferred: `var t = (v[0..1], 1);`, `var q = [v[0..1]];`, `f(v[0..1])` with `f<T>(T x)` and a lambda that yields a slice. | rejected |
-| R-4.51/e | The pieces of `chunked` and `windowed` are slices while the chain runs; they are no result of the chain, also not through `first()`, `minBy`, `toVector()` or `groupBy`. | rejected |
+| R-4.51/d | The same holds when the type is inferred, no matter how deep the slice stands in it: `var t = (v[0..1], 1);`, `var q = [v[0..1]];`, `f(v[0..1])` and `f((v[0..1], 1))` with `f<T>(T x)` and a lambda that yields a slice or a tuple with a slice. | rejected |
+| R-4.51/e | The pieces of `chunked` and `windowed` are slices while the chain runs; they are no result of the chain, also not through `first()`, `minBy`, `toVector()` or `groupBy`, nor in a tuple that `map` yields. | rejected |
 | R-4.51/f | A local variable of type `Slice<T>` or `Slice<T>?` is the reading borrow `borrow s = &ro v`, also with `var`, with `const`, as a range of another slice and as a parameter `own Slice<T>`. | accepted |
 | R-4.51/g | Nothing is writable through a local slice: no element and no field below it as a target, no `mut` method, no `mut` argument (not even the slice or a range of it), no `replace` or `take`, no `ref mut` and no `for (mut …)`, also for `shared` elements. | rejected |
 | R-4.51/h | A local slice is set only in its declaration; a later assignment is an error, also the first one after `Slice<T> s;`. | rejected |

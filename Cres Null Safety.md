@@ -16,7 +16,7 @@ A formal proof would require extending the FCres core calculus with `null`. R-6.
 
 **R-6.1 (Non-nullable by default).** A type without `?` excludes `null`. `this`, the result of `new`, literals other than `null`, parameters without `?`, and results of methods with a non-nullable return type are also never `null`.
 
-**R-6.2 (Dereferencing).** Field access `x.f`, method calls `x.m(…)`, indexing `x[i]`, `for (… : x)`, arithmetic and comparisons from Chapter 4, and tuple destructuring require a non-nullable operand. An operand of static type `T?` causes an error unless it is narrowed at that point (Section 3).
+**R-6.2 (Dereferencing).** Field access `x.f`, method calls `x.m(…)`, calls of a function value `x(…)`, indexing `x[i]`, `for (… : x)`, arithmetic and comparisons from Chapter 4, and tuple destructuring require a non-nullable operand. An operand of static type `T?` causes an error unless it is narrowed at that point (Section 3).
 
 **R-6.3 (Comparison with null).** `x == null`, `x != null`, and `null == x` require `x` to have a nullable type. The compiler rejects a comparison for a non-nullable `x` because the result is already known. `null == null` is also an error.
 
@@ -131,7 +131,7 @@ The test programs are in `conformance/ch06_null_safety/`; they are tested with `
 
 | Rules | Accepted | Rejected |
 |---|---|---|
-| R-6.2 Dereferencing | `a01_narrowing.cres` | `n01_unchecked.cres`, `n10_nullable_arithmetic.cres` |
+| R-6.2 Dereferencing | `a01_narrowing.cres`; runtime `l05_checked_function_values.cres` | `n01_unchecked.cres`, `n10_nullable_arithmetic.cres`, `n34_nullable_function_field_called.cres` to `n39_nullable_function_in_tuple_called.cres` |
 | R-6.3 Comparison with zero | `a01_narrowing.cres` | `n06_compare_non_nullable.cres` |
 | R-6.4 Fields, elements | `a03_fields.cres` | `n02_narrow_field.cres`, `n11_narrow_element.cres` |
 | R-6.6 – R-6.8 Conditions, if | `a01_narrowing.cres` | `n04_if_without_exit.cres`, `n05_wrong_side_of_or.cres` |

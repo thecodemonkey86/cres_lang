@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.7, R-10.4
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Element einer Kette ist ein Wert, das innere Lambda bräuchte own).
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    var fs = v.seq().map((i64 a) => (i64 b) => a + b).toVector(); // FEHLER
+    print(fs[0](1).toString());
+    return 0;
+}

@@ -364,6 +364,24 @@ public:
         return false;
     }
 
+    // Steht in t eine Stelle ohne Typ: der Fehlertyp, null oder void? void ist nur als Rückgabetyp
+    // einer Funktion ein Teil eines Typs (R-4.45), null nie (R-4.40)
+    bool unfinished(i64 t) {
+        TK k = kinds[t];
+        if (k == TK::Error || k == TK::Void || k == TK::Null) {
+            return true;
+        }
+        i64 n = argLen[t];
+        for (i64 i = 0; i < n; i++) {
+            i64 a = arg(t, i);
+            bool result = k == TK::Func && i == n - 1;
+            if (!(result && kinds[a] == TK::Void) && unfinished(a)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // Setzt Typargumente ein
     i64 subst(i64 t, Subst m) mut {
         if (m.keys.length == 0) {

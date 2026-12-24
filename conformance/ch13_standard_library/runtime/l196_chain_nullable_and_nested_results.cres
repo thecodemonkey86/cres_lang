@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.104, R-13.119, R-4.40, R-4.51
+// Erwartet: Ausgabe "- 2 -\n1 2\n1:2 2:2\n3 1\n3 5\n0:1 1:3\n5"; Exit-Code 0
+// Eine Stufe darf nullbare Werte, Tupel und Vektoren liefern. Aus einem Abschnitt gibt sie Elemente oder eine
+// Kopie weiter, und mapNotNull lässt null weg. In firstPlusOne steht vor der Kette keine Variable.
+class Util {
+public:
+    static i64[] make() { return [4, 5]; }
+    static i64? firstPlusOne() { return Util::make().seq().map((i64 x) => x + 1).first(); }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3];
+    i64? n = 2;
+    string s = "";
+    for (i64? x : v.seq().map((i64 a) => a == 2 ? n : null)) {
+        s += (x == null ? "-" : x.toString()) + " ";
+    }
+    print(s.trim());
+    var w = v.seq().mapNotNull((i64 a) => { if (a > 2) { return null; } return a; }).toVector();
+    print(w[0].toString() + " " + w[1].toString());
+    var ps = v.seq().windowed(2).map((Slice<i64> p) => (p[0], p.length)).toVector();
+    print(ps[0].0.toString() + ":" + ps[0].1.toString() + " " + ps[1].0.toString() + ":" + ps[1].1.toString());
+    var vs = v.seq().map((i64 a) => [a, a + 1]).toVector();
+    print(vs.length.toString() + " " + vs[0][0].toString());
+    var sums = v.seq().windowed(2).map((Slice<i64> p) => p[0] + p[1]).toVector();
+    print(sums[0].toString() + " " + sums[1].toString());
+    s = "";
+    for ((i64 i, Slice<i64> p) : v.seq().chunked(2).enumerate()) {
+        s += i.toString() + ":" + p[0].toString() + " ";
+    }
+    print(s.trim());
+    print((Util::firstPlusOne() ?? 0).toString());
+    return 0;
+}

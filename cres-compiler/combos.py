@@ -33,6 +33,10 @@ Usage (from the repository root or from cres-compiler/):
   python -X utf8 cres-compiler/combos.py --returns          what a borrow method may return (origin x way
                                                             x type x ref or ref mut, Chapter 5, 4.4):
                                                             verdict, rule and output everywhere
+  python -X utf8 cres-compiler/combos.py --inferred         what a type may contain that is only inferred
+                                                            (value x what it stands in x place): null, a
+                                                            call without a result, a range, a regular
+                                                            lambda; verdict, rule and output everywhere
   python -X utf8 cres-compiler/combos.py --locks            the same uses with a value inside a shared
                                                             object that another holder or the called code
                                                             itself changes, and what the index of a place
@@ -1680,12 +1684,16 @@ def loans_check(tools, impls, cases, work, jobs, table=LN_TABLE):
                 bad.append((c["id"], impl, f"output: model {line!r}, {impl} {got.get(c['id'])!r}"))
         return bad
 
+    def per_file(impl, most):
+        # a debug build of cresc numbers at most 4095 nodes that chains are rewritten to (per program)
+        return 60 if impl == "cresc" and title == "inferred" else most
+
     static_impls = [i for i in impls if i in ("cresc", "crescc")]
     runtimes = [i for i in impls if i != "crescc"]
     accepted = [c for c in cases if want[c["id"]][0]]
     with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
-        futs = [ex.submit(static, i, k, p) for i in static_impls for k, p in enumerate(chunks(cases, 250))]
-        futs += [ex.submit(dynamic, i, k, p) for i in runtimes for k, p in enumerate(chunks(accepted, 150))]
+        futs = [ex.submit(static, i, k, p) for i in static_impls for k, p in enumerate(chunks(cases, per_file(i, 250)))]
+        futs += [ex.submit(dynamic, i, k, p) for i in runtimes for k, p in enumerate(chunks(accepted, per_file(i, 150)))]
         for fu in futs:
             deviations += fu.result()
     return deviations, len(accepted)
@@ -1913,6 +1921,170 @@ public:
 
 
 RT_TABLE = ("returns", rt_expected, rt_prelude, rt_render, rt_name)
+
+
+# ---------------------------------------------------------------------------------------------
+# What a type may contain that is only inferred (R-4.40, R-4.45, R-4.51, R-10.4): a value
+# (IN_VALUES) x what it stands in (IN_SHELLS) x where that is used (IN_PLACES). No place names a
+# type: `var`, the type argument of a generic call, the result of a lambda, an element of a chain.
+# The checkers first try such an expression without a message; one that got lost on the way let the
+# program pass, and the later stages worked with a type that does not exist. The model asks: is it a
+# value at all (null needs a type from the context, a call without a result is none)? And if it is a
+# borrow (a range, a regular lambda): does it stand alone at a place that may hold it (a range in
+# `var`)? `python combos.py --inferred`.
+
+# value: (expression, how the number 6 is read from it, rules that reject it as a part of a value)
+IN_VALUES = {
+    "num":      ("k + 1", "{X}", ()),
+    "obj":      ("new InB(k + 1)", "{X}.n", ()),
+    "vec":      ("[k + 1]", "{X}[0]", ()),
+    "tuple":    ("(k + 1, c)", "{X}.0", ()),
+    "own":      ("own (i64 b) => b + k", "({X})(1)", ()),
+    "opt":      ("(c ? k + 1 : null)", "({X} ?? 0)", ()),
+    "null":     ("null", "", ("R-4.40",)),
+    "void":     ("InU::nop(k)", "", ("R-4.45",)),
+    "voidsafe": ("InU::opt()?.nop()", "", ("R-4.45",)),
+    "slice":    ("v[0..2]", "{X}[0] + {X}[1]", ("R-4.51",)),
+    "optslice": ("(c ? InU::W[0..2] : null)", "({X}?.length ?? 0) * 3", ("R-4.51",)),
+    "lambda":   ("(i64 b) => b + k", "", ("R-10.4", "R-10.7")),
+}
+
+# shell: (expression, how the value is reached, does the value stand alone in it?)
+IN_SHELLS = {
+    "bare":       ("{V}", "{X}", True),
+    "paren":      ("({V})", "{X}", True),
+    "cond":       ("(c ? {V} : {V})", "{X}", True),
+    "first":      ("({V}, 1)", "{X}.0", False),
+    "second":     ("(1, {V})", "{X}.1", False),
+    "deep":       ("((1, {V}), 1)", "{X}.0.1", False),
+    "condfirst":  ("(c ? {V} : {V}, 1)", "{X}.0", False),
+    "vector":     ("[{V}]", "{X}[0]", False),
+    "pairs":      ("[({V}, 1)]", "{X}[0].0", False),
+    "vecfirst":   ("([{V}], 1)", "{X}.0[0]", False),
+    "vecvec":     ("[[{V}]]", "{X}[0][0]", False),
+    "result":     ("own (i64 z) => {V}", "({X})(1)", False),
+    "blockresult": ("own (i64 z) => { return {V}; }", "({X})(1)", False),
+    "resultpair": ("(own (i64 z) => {V}, 1)", "({X}.0)(1)", False),
+}
+
+# place: (statements, the result `n` from the value `{X}` = 6 of the place). The statements are the
+# operation: an error belongs to them.
+IN_PLACES = {
+    "var":       (["var x = {E};"], "x", "{R}"),
+    "id":        (["var x = InU::id({E});"], "x", "{R}"),
+    "count":     (["i64 y = InU::count([{E}]);"], "", "y + 5"),
+    "apply":     (["var x = InU::apply((i64 a) => {E});"], "x", "{R}"),
+    "applyblock": (["var x = InU::apply((i64 a) => { return {E}; });"], "x", "{R}"),
+    "fn":        (["var g = own (i64 a) => {E};", "var x = g(1);"], "x", "{R}"),
+    "fnblock":   (["var g = own (i64 a) => { return {E}; };", "var x = g(1);"], "x", "{R}"),
+    "called":    (["var x = ((i64 a) => {E})(1);"], "x", "{R}"),
+    "map":       (["var xs = w.seq().map((i64 a) => {E}).toVector();"], "xs[1]", "{R}"),
+    "mapblock":  (["var xs = w.seq().map((i64 a) => { return {E}; }).toVector();"], "xs[1]", "{R}"),
+    "mapvalue":  (["var g = own (i64 a) => {E};", "var xs = w.seq().map(g).toVector();"], "xs[1]", "{R}"),
+    "mapcount":  (["i64 y = w.seq().map((i64 a) => {E}).count();"], "", "y * 2"),
+    "mapfirst":  (["var x = w.seq().map((i64 a) => {E}).first();"], "", "x == null ? 0 : 6"),
+    "reversed":  (["var xs = w.seq().map((i64 a) => {E}).reversed().toVector();"], "xs[1]", "{R}"),
+    "enumerate": (["i64 y = w.seq().map((i64 a) => {E}).enumerate().count();"], "", "y * 2"),
+    "zip":       (["i64 y = w.seq().zip(w.seq().map((i64 a) => {E})).count();"], "", "y * 2"),
+    "concat":    (["i64 y = w.seq().map((i64 a) => {E}).concat(w.seq().map((i64 a) => {E})).count();"], "", "y"),
+    "flatmap":   (["i64 y = w.seq().flatMap((i64 a) => w.seq().map((i64 d) => {E})).count();"], "", "y - 3"),
+    "group":     (["var m = w.seq().groupBy((i64 a) => a, (i64 a) => {E});"], "m.at(1)[0]", "{R}"),
+    "notnull":   (["i64 y = w.seq().mapNotNull((i64 a) => {E}).count();"], "", "y * 2"),
+    "loopmap":   (["for (var x : w.seq().map((i64 a) => {E})) {"], "x", None),
+    "loop":      (["for (var x : [{E}, {E}, {E}]) {"], "x", None),
+}
+
+
+def in_excluded(c):
+    v, s, p = c["value"], c["shell"], c["place"]
+    if p == "notnull" and (v not in ("null", "opt", "optslice") or not IN_SHELLS[s][2]):
+        return "mapNotNull verlangt ein nullbares Ergebnis"
+    if v.startswith("void") and s == "blockresult":
+        return "return mit einem Aufruf ohne Ergebnis ist eine eigene Frage"
+    if v == "slice" and "result" in s and p not in ("var", "id", "count", "fn", "fnblock", "called"):
+        return "ein own-Lambda nimmt den Vektor mit, das geht in einer Schleife nur einmal"
+    return None
+
+
+def in_cases():
+    out = []
+    for v in IN_VALUES:
+        for s in IN_SHELLS:
+            for p in IN_PLACES:
+                c = {"value": v, "shell": s, "place": p, "id": f"in/{v}/{s}/{p}"}
+                if not in_excluded(c):
+                    out.append(c)
+    return out
+
+
+def in_expected(c):
+    """(accepted?, rules one of which has to be named, output)"""
+    v, s, p = c["value"], c["shell"], c["place"]
+    rules = list(IN_VALUES[v][2])
+    alone = IN_SHELLS[s][2]
+    line = f'{c["id"]} 6'
+    if p == "id" and (s in ("result", "blockresult") or v == "own" and s in ("bare", "paren")):
+        return False, ["R-4.44"], line      # a lambda as the argument names no type for a parameter R
+    if v.startswith("void") and s in ("result", "resultpair"):
+        return True, [], line               # a function value without a result
+    if v in ("slice", "optslice") and alone and p == "var":
+        return True, [], line               # a local variable may hold a range
+    if rules and alone and (p == "count" or p in ("id", "apply", "applyblock") and "slice" not in v):
+        return False, ["R-4.44"], line      # nothing names the type argument
+    return not rules, rules, line
+
+
+def in_name(c):
+    return "in_" + c["id"][3:].replace("/", "_")
+
+
+def in_render(c):
+    """Lines of the case: list of (text, is a line of the operation)."""
+    value, read, _ = IN_VALUES[c["value"]]
+    shell, reach, _ = IN_SHELLS[c["shell"]]
+    statements, holder, result = IN_PLACES[c["place"]]
+    e = shell.replace("{V}", value)
+    L = [(f"class {in_name(c)} {{", False), ("public:", False), ("    static void run() {", False),
+         ("        i64 k = 5;", False), ("        i64[] v = [2, 4, 9];", False), ("        i64[] w = [1, 2, 3];", False),
+         ("        bool c = w.length == 3;", False), ("        i64 n = 0;", False)]
+    L += [("        " + x.replace("{E}", e), True) for x in statements]
+    ok = in_expected(c)[0]
+    if c["value"].startswith("void"):
+        # a function value without a result: call it
+        r = f"InU::ran({holder}{'.0' if c['shell'] == 'resultpair' else ''})"
+    else:
+        r = read.replace("{X}", reach.replace("{X}", holder))
+    if result is None:
+        L += [(f"            n += {r};", False)] if ok else []
+        L += [("        }", False)]
+        result = "n / 3"
+    if ok:
+        L += [(f'        print("{c["id"]} " + ({result.replace("{R}", r)}).toString());', False)]
+    return L + [("    }", False), ("}", False)]
+
+
+def in_prelude():
+    return """class InB {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    void nop() { }
+}
+
+class InU {
+public:
+    static const i64[] W = [2, 4, 9];
+    static void nop(i64 a) { }
+    static InB? opt() { return new InB(1); }
+    static own R id<R>(own R a) { return a; }
+    static own R apply<R>(Func<i64, R> f) { return f(1); }
+    static i64 count<R>(own R[] a) { return a.length; }
+    static i64 ran(Func<i64, void> f) { f(1); return 6; }
+}
+"""
+
+
+IN_TABLE = ("inferred", in_expected, in_prelude, in_render, in_name)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -2437,6 +2609,7 @@ def main():
     ap.add_argument("--noop-shared", action="store_true", help="copyable types declared as `shared T` (R-4.52: nothing changes)")
     ap.add_argument("--loans", action="store_true", help="loans of values that are not a place (Chapter 5, 4.2), static and runtime")
     ap.add_argument("--returns", action="store_true", help="where a returned borrow may come from (Chapter 5, R-5.23), static and runtime")
+    ap.add_argument("--inferred", action="store_true", help="what a type may contain that is only inferred (R-4.40, R-4.45, R-4.51, R-10.4), static and runtime")
     ap.add_argument("--locks", action="store_true", help="the uses of --loans with a value inside a shared object (Chapter 5, locks), runtime")
     ap.add_argument("--only")
     ap.add_argument("--cresc")
@@ -2479,16 +2652,17 @@ def main():
             shutil.rmtree(work, ignore_errors=True)
         return 1 if deviations else 0
 
-    if a.loans or a.returns:
-        table = RT_TABLE if a.returns else LN_TABLE
+    if a.loans or a.returns or a.inferred:
+        table = RT_TABLE if a.returns else IN_TABLE if a.inferred else LN_TABLE
         title, expected = table[:2]
-        cases = rt_cases() if a.returns else ln_cases()
+        cases = rt_cases() if a.returns else in_cases() if a.inferred else ln_cases()
         if a.only:
             rx = re.compile(a.only)
             cases = [c for c in cases if rx.search(c["id"])]
         if a.stats:
             n = sum(1 for c in cases if expected(c)[0])
             what = (f"{len(RT_ORIGINS)} origins, {len(RT_WAYS)} ways, {len(RT_TYPES)} types" if a.returns else
+                    f"{len(IN_VALUES)} values, {len(IN_SHELLS)} shells, {len(IN_PLACES)} places" if a.inferred else
                     f"{len(LN_FORMS)} forms, {len(LN_TYPES)} types, {len(LN_USES)} uses")
             print(f"{len(cases)} cases of --{title}: {what}; model: ok {n}, error {len(cases) - n}")
             return 0

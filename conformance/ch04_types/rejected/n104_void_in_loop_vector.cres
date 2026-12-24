@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.45
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Vektor steht direkt in der Schleife).
+i32 main(string[] args) {
+    for (var x : [print("x")]) { // FEHLER
+        print("y");
+    }
+    return 0;
+}

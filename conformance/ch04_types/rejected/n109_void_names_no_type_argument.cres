@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.44, R-4.42, R-4.45
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (void ist kein Typargument, auch nicht als Elementtyp).
+class Util {
+public:
+    static i64 count<R>(own R[] a) { return a.length; }
+}
+
+i32 main(string[] args) {
+    print(Util::count([print("x")]).toString()); // FEHLER
+    return 0;
+}

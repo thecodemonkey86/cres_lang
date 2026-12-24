@@ -16,7 +16,7 @@ Der Satz ist hier nicht formal bewiesen. Er folgt aus R-6.2 (nur nicht nullbare 
 
 **R-6.1 (Nicht nullbar als Standard).** Ein Typ ohne `?` enthält `null` nicht. Nie `null` sind außerdem `this`, das Ergebnis von `new`, Literale außer `null`, Parameter ohne `?` und Ergebnisse von Methoden mit nicht nullbarem Rückgabetyp.
 
-**R-6.2 (Dereferenzierung).** Feldzugriff `x.f`, Methodenaufruf `x.m(…)`, Indexzugriff `x[i]`, `for (… : x)`, die Arithmetik und Vergleiche aus Kapitel 4 und das Zerlegen eines Tupels verlangen einen Operanden mit nicht nullbarem Typ. Ist der statische Typ `T?` und der Operand an dieser Stelle nicht verengt (Abschnitt 3), ist das ein Fehler.
+**R-6.2 (Dereferenzierung).** Feldzugriff `x.f`, Methodenaufruf `x.m(…)`, der Aufruf eines Funktionswerts `x(…)`, Indexzugriff `x[i]`, `for (… : x)`, die Arithmetik und Vergleiche aus Kapitel 4 und das Zerlegen eines Tupels verlangen einen Operanden mit nicht nullbarem Typ. Ist der statische Typ `T?` und der Operand an dieser Stelle nicht verengt (Abschnitt 3), ist das ein Fehler.
 
 **R-6.3 (Vergleich mit null).** `x == null` und `x != null` (auch `null == x`) sind nur erlaubt, wenn `x` einen nullbaren Typ hat. Bei nicht nullbarem `x` steht das Ergebnis schon fest; der Compiler lehnt den Vergleich ab. `null == null` ist ebenfalls ein Fehler.
 
@@ -131,7 +131,7 @@ Die Testprogramme liegen in `conformance/ch06_null_safety/`; geprüft werden sie
 
 | Regeln | Akzeptiert | Abgelehnt |
 |---|---|---|
-| R-6.2 Dereferenzierung | `a01_narrowing.cres` | `n01_unchecked.cres`, `n10_nullable_arithmetic.cres` |
+| R-6.2 Dereferenzierung | `a01_narrowing.cres`; Laufzeit `l05_checked_function_values.cres` | `n01_unchecked.cres`, `n10_nullable_arithmetic.cres`, `n34_nullable_function_field_called.cres` bis `n39_nullable_function_in_tuple_called.cres` |
 | R-6.3 Vergleich mit null | `a01_narrowing.cres` | `n06_compare_non_nullable.cres` |
 | R-6.4 Felder, Elemente | `a03_fields.cres` | `n02_narrow_field.cres`, `n11_narrow_element.cres` |
 | R-6.6 – R-6.8 Bedingungen, if | `a01_narrowing.cres` | `n04_if_without_exit.cres`, `n05_wrong_side_of_or.cres` |

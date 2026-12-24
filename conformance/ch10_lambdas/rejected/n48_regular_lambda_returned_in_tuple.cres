@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.4, R-10.7
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das innere Lambda ist weder Argument noch direkt aufgerufen).
+class Util {
+public:
+    static own R same<R>(own R x) { return x; }
+    static own R make<R>(Func<i64, R> f) { return f(1); }
+}
+
+i32 main(string[] args) {
+    var t = Util::make((i64 a) => ((i64 b) => b + a, 1)); // FEHLER
+    print((t.0)(1).toString());
+    return 0;
+}

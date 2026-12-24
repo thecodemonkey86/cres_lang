@@ -421,6 +421,14 @@ jobs:
           CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
           CRES_CHECK_ACCESS: '1'
         run: python3 -X utf8 cres-compiler/combos.py --returns --jobs 4
+      - name: Inferred types (R-4.40, R-4.45, R-4.51, R-10.4; cresc, crescc, cresi and natively in both modes)
+        # which value x what it stands in x where the type is inferred: null, a call without a result,
+        # a slice and an ordinary lambda have to be found at any depth (3450 cases)
+        if: matrix.part == 'combos'
+        env:
+          CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
+          CRES_CHECK_ACCESS: '1'
+        run: python3 -X utf8 cres-compiler/combos.py --inferred --jobs 4
       - name: Locks of values in shared objects (Chapter 5; cresc, cresi and natively in both modes)
         # the same uses with a value inside a shared object that a second holder changes meanwhile:
         # BorrowError or the value from before the change; and what the index of a place may do itself

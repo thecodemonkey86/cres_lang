@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 6 – muss abgelehnt werden.
+// Regel: R-6.2, R-6.4, R-10.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (f?.h ist nullbar, auch wenn h es nicht wäre).
+class Foo {
+public:
+    Func<i64, i64> h = own (i64 a) => a;
+}
+
+i32 main(string[] args) {
+    Foo? f = args.length == 0 ? null : new Foo();
+    print((f?.h)(5).toString()); // FEHLER
+    return 0;
+}

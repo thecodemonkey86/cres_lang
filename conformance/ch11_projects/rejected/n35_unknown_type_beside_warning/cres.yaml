@@ -1,0 +1,9 @@
+# Konformitätstest Kapitel 11 – muss abgelehnt werden.
+# Regel: R-11.8
+# Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Foo gibt es nicht; die Warnung in first.cres steht in derselben Zeile und Spalte, R-8.27).
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src

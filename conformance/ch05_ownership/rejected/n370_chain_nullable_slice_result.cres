@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-4.51
+// Aussage: R-4.51/d
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch eine nullbare Slice ist kein Rückgabetyp).
+class Box {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+}
+
+i32 main(string[] args) {
+    Box[] v = [new Box(1), new Box(2)];
+    var r = [1, 2].seq().map((i32 a) => a == 1 ? v[0..1] : null).toVector(); // FEHLER
+    v.clear();
+    print(r.length.toString());
+    return 0;
+}

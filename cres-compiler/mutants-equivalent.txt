@@ -289,3 +289,9 @@ crescc:shares:+5:relop:1  # P
 # Q: Schutzcode. Einen Eintrag in refCalls (refBitsOf) hat nur ein Methodenaufruf, und dessen Ziel ist
 #    ein Name oder ein Member: Der letzte Zweig von rootSource (R-5.23) ist nicht erreichbar.
 crescc:rootSource:+36:bool-flip:0  # Q
+# R: Nur für die Sicherung (requireTypes, R-1.5). In einem geprüften Programm steht null oder void nie
+#    im Inneren eines abgeleiteten Typs und ist nie Typargument: noValue setzt dafür den Fehlertyp ein,
+#    unify übergeht null, und bei void meldet die Ableitung R-4.44. Ob unfinished beides auch dort
+#    erkennt, zeigt sich erst, wenn eine Meldung verloren geht.
+crescc:unfinished:+2:logic:1  # R
+crescc:unfinished:+8:logic:0  # R

@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-4.40, R-10.3
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (null allein nennt keinen Rückgabetyp, und die Verwendung danach ist kein zweiter Fehler).
+i32 main(string[] args) {
+    var f = own (i64 a) => null; // FEHLER
+    i64 b = f(1);
+    print(b.toString());
+    return 0;
+}

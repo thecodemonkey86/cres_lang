@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.45, R-4.44
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (R wird aus dem Tupel abgeleitet).
+class Util {
+public:
+    static own R same<R>(own R x) { return x; }
+    static own R make<R>(Func<i64, R> f) { return f(1); }
+}
+
+i32 main(string[] args) {
+    var t = Util::same((print("x"), 1)); // FEHLER
+    print(t.1.toString());
+    return 0;
+}

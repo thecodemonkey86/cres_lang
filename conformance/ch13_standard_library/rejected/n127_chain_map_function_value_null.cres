@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.40, R-10.3
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Tupel mit null als Element einer Stufe).
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    var r = v.seq().map((i64 x) => (null, x)).toVector(); // FEHLER
+    print(r.length.toString());
+    return 0;
+}

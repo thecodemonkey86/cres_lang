@@ -190,7 +190,7 @@ The test programs are in `conformance/ch11_projects/`. Because chapter 11 is mai
 
 | Rules | Accepted | Rejected |
 |---|---|---|
-| R-11.4, R-11.7, R-11.8 | `a01_using.cres` | `n01_using_conflict.cres`, `n02_alias_shadowed.cres` |
+| R-11.4, R-11.7, R-11.8 | `a01_using.cres` | `n01_using_conflict.cres`, `n02_alias_shadowed.cres`, `n35_unknown_type_beside_warning` |
 | R-11.11 | `a02_export.cres` | `n03_export_with_internal_type.cres` |
 | R-11.14 | – | `n04_two_main_functions.cres` |
 | R-11.19, R-11.20, R-11.26, R-11.28 | `l02_registry` (runtime: the highest minimum version wins, with `cres.lock`) | `n14_major_versions`, `n16_no_matching_version` |

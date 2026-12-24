@@ -34,6 +34,9 @@ public:
     // M60 (lsp-02 aus Probe (d)): Stelle des Namens, für Verweise im Sprachserver; 0, wenn unbekannt
     i32 line = 0;
     i32 col = 0;
+    // Der Typ enthält ein abgeleitetes Typargument, für das die stille Probe des Arguments keinen
+    // vollständigen Typ fand: Das Argument wird ohne ihn geprüft, damit die Meldung erscheint
+    bool open = false;
     constructor(string name, i64 ty, Mode mode) {
         this.name = name;
         this.ty = ty;
@@ -44,6 +47,7 @@ public:
         PInfo c = new PInfo(name, ty, mode);
         c.line = line;
         c.col = col;
+        c.open = open;
         return c;
     }
 }

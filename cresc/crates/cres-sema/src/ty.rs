@@ -85,6 +85,18 @@ impl Ty {
         matches!(self, Ty::Error)
     }
 
+    /// Steht darin eine Stelle ohne Typ: der Fehlertyp, `null` oder `void`? `void` ist nur als
+    /// Rückgabetyp einer Funktion ein Teil eines Typs (R-4.45), `null` nie (R-4.40).
+    pub fn unfinished(&self) -> bool {
+        match self {
+            Ty::Error | Ty::Null | Ty::Void => true,
+            Ty::Named(_, xs) | Ty::Tuple(xs) => xs.iter().any(Ty::unfinished),
+            Ty::Vector(x) | Ty::Array(x, _) | Ty::Slice(x) | Ty::Nullable(x) | Ty::Formed(_, x) => x.unfinished(),
+            Ty::Func(ps, r) => ps.iter().any(|p| p.ty.unfinished()) || (**r != Ty::Void && r.unfinished()),
+            Ty::Prim(_) | Ty::Param(_) => false,
+        }
+    }
+
     pub fn prim(&self) -> Option<P> {
         match self.unformed() {
             Ty::Prim(p) => Some(*p),
@@ -311,5 +323,26 @@ mod tests {
         assert_eq!(common_numeric(P::I64, P::Ui64), None);
         assert_eq!(common_numeric(P::I64, P::F64), None);
         assert_eq!(common_numeric(P::Ui64, P::F32), None);
+    }
+
+    #[test]
+    fn unfertige_typen() {
+        let i = || Ty::Prim(P::I64);
+        let func = |p: Ty, r: Ty| Ty::Func(vec![FParam { ty: p, mode: Mode::Read }], Box::new(r));
+        for t in [Ty::Error, Ty::Null, Ty::Void] {
+            assert!(t.unfinished());
+            assert!(Ty::Tuple(vec![i(), t.clone()]).unfinished());
+            assert!(Ty::Tuple(vec![Ty::Vector(Box::new(t.clone())), i()]).unfinished());
+            assert!(Ty::Nullable(Box::new(Ty::Slice(Box::new(t.clone())))).unfinished());
+            assert!(Ty::Formed(Form::Shared, Box::new(Ty::Array(Box::new(t.clone()), Some(2)))).unfinished());
+            assert!(Ty::Named(0, vec![i(), t.clone()]).unfinished());
+            assert!(func(t.clone(), i()).unfinished());
+            assert!(func(i(), Ty::Tuple(vec![t.clone(), i()])).unfinished());
+        }
+        assert!(func(i(), Ty::Null).unfinished());
+        // void ist nur als Rückgabetyp einer Funktion ein Teil eines Typs (R-4.45)
+        assert!(!func(i(), Ty::Void).unfinished());
+        assert!(!Ty::Vector(Box::new(func(i(), Ty::Void))).unfinished());
+        assert!(!Ty::Tuple(vec![i(), Ty::Nullable(Box::new(i()))]).unfinished());
     }
 }

@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.40, R-4.32, R-4.44
+// Erwartet: Ausgabe "1 2 2\nleer 1\nf 2\ng -1\nx y\n7 0\n7 -7\n3 5"; Exit-Code 0
+// Der Zusammenhang nennt den Typ: null steht als Element eines Vektors oder Tupels, als Argument, auch
+// eines sofort aufgerufenen Lambdas, und als Ergebnis eines Lambdas; R kommt dabei aus einem anderen
+// Argument.
+class Util {
+public:
+    static void count(i64?[] a) { print("f " + a.length.toString()); }
+    static void pair((i64?, i64) t) { print("g " + (t.0 ?? -1).toString()); }
+    static own R pick<R>(own R? a, Func<R?> f, own R z) {
+        own R? x = a ?? f();
+        return x ?? z;
+    }
+}
+
+i32 main(string[] args) {
+    i64?[] a = [null];
+    i64?[] b = [null, 2];
+    var c = [b[1], null];
+    print(a.length.toString() + " " + b.length.toString() + " " + c.length.toString());
+    (string?, i64) t = (null, 1);
+    print((t.0 ?? "leer") + " " + t.1.toString());
+    Util::count([null, null]);
+    Util::pair((null, 4));
+    string? s = null;
+    print(Util::pick("x", () => null, "z") + " " + Util::pick(s, () => "y", "z"));
+    print(((i64? x) => x ?? 7)(null).toString() + " " + ((i64[] v) => v.length)([]).toString());
+    Func<i64, i64?> f = own (i64 x) => { if (x > 0) { return x; } return null; };
+    print((f(7) ?? 0).toString() + " " + (f(-1) ?? -7).toString());
+    Func<i64, (i64?, i64)> g = own (i64 x) => (null, x);
+    (i64?, i64)[] ps = [];
+    ps.push(g(5));
+    ps.push((null, 1));
+    ps.push((3, 2));
+    print(ps.length.toString() + " " + ps[0].1.toString());
+    return 0;
+}

@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-4.51
+// Aussage: R-4.51/e
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch über first() ist ein Abschnitt kein Teil eines Ergebnisses).
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3];
+    var r = v.seq().windowed(2).map((Slice<i64> w) => (w, 1)).first(); // FEHLER
+    v.clear();
+    print(r == null ? "-" : "da");
+    return 0;
+}

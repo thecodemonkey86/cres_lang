@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 10 – Laufzeit.
+// Regel: R-10.4, R-10.7, R-10.8, R-4.44
+// Erwartet: Ausgabe "6 1\n7\n8\n2 4\n10 20\n3 -1"; Exit-Code 0
+// Mit own ist ein Lambda ein Wert: Es steht in einem Tupel oder Vektor, aus dem R abgeleitet wird, und ist
+// das Ergebnis eines anderen Lambdas und einer Stufe einer Kette.
+class Util {
+public:
+    static own R same<R>(own R x) { return x; }
+    static own R make<R>(Func<i64, R> f) { return f(1); }
+}
+
+i32 main(string[] args) {
+    i64 k = 5;
+    var t = Util::same((own (i64 b) => b + k, 1));
+    print((t.0)(1).toString() + " " + t.1.toString());
+    var q = Util::same([own (i64 b) => b + k]);
+    print(q[0](2).toString());
+    var f = Util::make((i64 a) => own (i64 b) => a + b + k);
+    print(f(2).toString());
+    i64[] v = [1, 2];
+    var fs = v.seq().map((i64 a) => own (i64 b) => a * b).toVector();
+    print(fs[0](2).toString() + " " + fs[1](2).toString());
+    var ps = v.seq().map((i64 a) => (own () => a * 10, a)).toVector();
+    print((ps[0].0)().toString() + " " + (ps[1].0)().toString());
+    var g = own (i64 a) => { if (a > 0) { return a; } return null; };
+    print((g(3) ?? -1).toString() + " " + (g(0) ?? -1).toString());
+    return 0;
+}

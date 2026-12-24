@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.40, R-10.3
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch mit Blockrumpf und in einer Schleife).
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    for (var y : v.seq().map((i64 x) => { return null; })) { // FEHLER
+        print("y");
+    }
+    return 0;
+}

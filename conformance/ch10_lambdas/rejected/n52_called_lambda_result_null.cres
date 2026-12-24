@@ -1,0 +1,8 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-4.40, R-10.3
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Typ des Ergebnisses kommt aus dem Rumpf, nicht aus der Variable).
+i32 main(string[] args) {
+    string? s = ((i64 a) => null)(1); // FEHLER
+    print(s ?? "leer");
+    return 0;
+}

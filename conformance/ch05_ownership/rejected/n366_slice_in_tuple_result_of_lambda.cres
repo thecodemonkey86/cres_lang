@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-4.51
+// Aussage: R-4.51/d
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (R kommt aus dem Ergebnis des Lambdas).
+class Box {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+}
+
+class Util {
+public:
+    static own R same<R>(own R x) { return x; }
+    static own R make<R>(Func<i64, R> f) { return f(1); }
+}
+
+i32 main(string[] args) {
+    Box[] v = [new Box(1), new Box(2)];
+    var t = Util::make((i64 a) => (v[0..1], a)); // FEHLER
+    v.clear();
+    print(t.1.toString());
+    return 0;
+}

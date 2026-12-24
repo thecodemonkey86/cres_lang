@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.40, R-10.3
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Wert der Gruppen hätte keinen Typ, und die Verwendung danach ist kein zweiter Fehler).
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    var m = v.seq().groupBy((i64 x) => x, (i64 x) => null); // FEHLER
+    i64 b = m.at(1)[0];
+    print(b.toString());
+    return 0;
+}

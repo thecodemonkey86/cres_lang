@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.40, R-4.44
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (R wird aus dem Vektor abgeleitet, und null nennt keinen Typ).
+class Util {
+public:
+    static own R same<R>(own R x) { return x; }
+    static own R make<R>(Func<i64, R> f) { return f(1); }
+}
+
+i32 main(string[] args) {
+    var a = Util::same([null]); // FEHLER
+    print(a.length.toString());
+    return 0;
+}

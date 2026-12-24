@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 6 – muss abgelehnt werden.
+// Regel: R-6.2, R-10.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Ergebnis eines Aufrufs ist nicht geprüft).
+class Foo {
+public:
+    Func<i64, i64>? h = null;
+    Func<i64, i64>? make() { return null; }
+}
+
+i32 main(string[] args) {
+    Foo f = new Foo();
+    print(f.make()(5).toString()); // FEHLER
+    return 0;
+}

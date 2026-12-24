@@ -1,0 +1,8 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.45, R-10.3
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch wenn die Endoperation das Element nicht liest).
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    print(v.seq().map((i64 x) => print(x.toString())).count().toString()); // FEHLER
+    return 0;
+}

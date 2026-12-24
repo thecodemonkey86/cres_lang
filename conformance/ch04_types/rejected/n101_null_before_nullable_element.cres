@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.40, R-4.32
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch wenn ein späteres Element einen nullbaren Typ hat).
+i32 main(string[] args) {
+    i64? n = args.length;
+    var a = [null, n]; // FEHLER
+    print(a.length.toString());
+    return 0;
+}

@@ -1,0 +1,8 @@
+// Konformitätstest Kapitel 6 – muss abgelehnt werden.
+// Regel: R-6.2, R-6.4, R-10.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Tupelelement wird nie verengt).
+i32 main(string[] args) {
+    (Func<i64, i64>?, i64) t = (null, 1);
+    print((t.0)(5).toString()); // FEHLER
+    return 0;
+}

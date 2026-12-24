@@ -81,8 +81,11 @@ public:
     i32 line = 0;
     i32 col = 0;
     // M39: Hilfsvariable einer Kette (var x; im umgeschriebenen Code), deren Typ die erste
-    // Zuweisung festlegt; Nummer des Namensknotens, solange der Typ offen ist, sonst -1
+    // Zuweisung festlegt: Nummer des Namensknotens, sonst -1
     i64 lateDecl = -1;
+    // Nummer des Werts dieser ersten Zuweisung; -1, solange der Typ offen ist. Der Rumpf einer
+    // Schleife wird mehrmals geprüft, die Zuweisung bleibt in jedem Durchlauf die erste
+    i64 lateBy = -1;
     // R-5.23: Woher der Borrow kommt, den eine ref-, Schleifen- oder case-Variable oder eine lokale
     // Slice hält; bestimmt nur in Methoden mit einem Ergebnis ref T
     BorrowSource? source = null;
@@ -124,6 +127,9 @@ public:
     Jump[] jumps = [];
     // Vereinigung aller Stände in umgebenden try-Blöcken (R-6.12, R-9.17)
     Flow[] tries = [];
+    // Stelle des ersten return, dessen Wert null ohne Typ ist (R-10.3); Zeile 0: keiner
+    i32 nullLine = 0;
+    i32 nullCol = 0;
     // von diesem Rahmen erfasste Variablen äußerer Rahmen
     i64[] captures = [];
     // Zugriffe auf erfasste Orte (Wurzel, veränderbar)
@@ -473,6 +479,63 @@ public:
         bool[] none = [];
         runUnits(ws, unitsOf(ws, false, none), true);
         p.diags = Checker::mergedDiags(p.diags);
+        requireTypes(ws);
+    }
+
+    // Sicherung (R-1.5): Ein Programm, das gegen eine Regel verstößt, bekommt mindestens eine
+    // Fehlermeldung. Der Fehlertyp passt zu allem, damit einer Meldung keine weiteren folgen; er
+    // steht also nur in einem Programm mit einer Fehlermeldung. Bleibt er ohne eine stehen, auch im
+    // Inneren eines Typs, ist sie in einer Probe verloren gegangen: Das Programm gilt nicht als
+    // geprüft, denn die Absenkung rechnete mit einem Typ, den es nicht gibt.
+    void requireTypes(Workspace ws) mut {
+        for (Diag d : p.diags) {
+            if (!d.warning) {
+                return;
+            }
+        }
+        bool[] open = [];
+        for (i64 t = 0; t < types.count(); t++) {
+            open.push(types.unfinished(t));
+        }
+        i64 voidTy = types.simple(TK::Void);
+        i64 nullTy = types.simple(TK::Null);
+        for (i64 id = 0; id < rt.types.length; id++) {
+            // null und der Aufruf einer Methode ohne Ergebnis sind Ausdrücke mit diesem Typ
+            i64 t = rt.types[id];
+            i64 s = rt.stores[id];
+            i64 d = rt.decls[id];
+            bool typeOpen = t >= 0 && t != voidTy && t != nullTy && open[t];
+            if (typeOpen || (s >= 0 && open[s]) || (d >= 0 && open[d])) {
+                (i64 f, i32 line, i32 col) = Checker::nodeAt(ws, id);
+                string[] none = [];
+                p.report(f, line, col, "R-1.5", none, "Internal error: no complete type was found here, but no error was reported", false);
+                return;
+            }
+        }
+    }
+
+    // Datei und Stelle des Knotens id; die Nummern laufen in Vorordnung durch alle Dateien
+    static (i64, i32, i32) nodeAt(Workspace ws, i64 id) {
+        for (i64 f = 0; f < ws.files.length; f++) {
+            for (Node d : ws.files[f].unit.kids) {
+                if (d.id <= id && id <= Checker::lastId(d)) {
+                    (i32 line, i32 col) = Checker::nodeIn(d, id);
+                    return (f, line, col);
+                }
+            }
+        }
+        return (0, 0, 0);
+    }
+
+    static (i32, i32) nodeIn(Node n, i64 id) {
+        if (n.id == id || n.kids.length == 0) {
+            return (n.line, n.col);
+        }
+        i64 k = n.kids.length - 1;
+        while (k > 0 && n.kids[k].id > id) {
+            k--;
+        }
+        return Checker::nodeIn(n.kids[k], id);
     }
 
     // M54 (Frage aus M53): Meldungen an derselben Stelle mit derselben ersten Regel und demselben
@@ -2475,6 +2538,24 @@ private:
         return true;
     }
 
+    // null hat einen Typ nur aus dem Zusammenhang (R-4.40), und void ist kein Typ eines Werts
+    // (R-4.45). Meldet beides an e, wo kein Zusammenhang einen Typ nennt; true, wenn gemeldet wurde.
+    bool noValue(i64 t, Node e, string what) mut {
+        if (types.kind(t) == TK::Null) {
+            err(e.line, e.col, "R-4.40", "null requires a nullable type from context");
+            return true;
+        }
+        if (types.kind(t) == TK::Void) {
+            string[] also = [];
+            if (hasSafeAccess(e)) {
+                also.push("R-6.17");
+            }
+            errAlso(e.line, e.col, "R-4.45", also, what + " cannot have type void");
+            return true;
+        }
+        return false;
+    }
+
     // Lebt die Quelle eines Bereichs bis zum Blockende (R-5.17)? Eine Variable, this, eine statische
     // Konstante oder ein Ergebnis ref T, das sich binden lässt; kein Zwischenwert. Bei b ? x : y und
     // x ?? y beide Seiten.
@@ -3781,6 +3862,10 @@ private:
             vt = expr(s.kids[0], -1);
             string[] none = [];
             consume(s.kids[0], vt, vt, "R-5.3", none);
+            if (types.kind(vt) == TK::Null && frames[t].nullLine == 0) {
+                frames[t].nullLine = s.kids[0].line;
+                frames[t].nullCol = s.kids[0].col;
+            }
         }
         frames[top()].inferred.push(vt);
     }
@@ -4083,15 +4168,7 @@ private:
                         chainSignal("b", d.kids[1]);
                     }
                 }
-                if (types.kind(t) == TK::Null) {
-                    err(init.line, init.col, "R-4.40", "null requires a nullable type from context");
-                    vt = types.error();
-                } else if (types.kind(t) == TK::Void) {
-                    string[] also = [];
-                    if (hasSafeAccess(init)) {
-                        also.push("R-6.17");
-                    }
-                    errAlso(init.line, init.col, "R-4.45", also, "A variable cannot have type void");
+                if (noValue(t, init, "A variable")) {
                     vt = types.error();
                 } else {
                     ty = t;
@@ -4454,13 +4531,15 @@ private:
             discard requireAt(vt, expected, value.line, value.col);
             return;
         }
+        // Die Probe hat für den Wert keinen vollständigen Typ gefunden (siehe unfinished)
+        bool open = false;
         if (op != "=") {
             // Verbundzuweisung liest das Ziel.
             readTarget(target);
         } else if (target.kind == "name" && target.text.startsWith("$seq")) {
             // M39: nur Hilfsvariablen einer Kette sind spät typisiert
             i64 lli = findLocal(target.text);
-            if (lli >= 0 && locals[lli].lateDecl >= 0) {
+            if (lli >= 0 && locals[lli].lateDecl >= 0 && locals[lli].lateBy < 0) {
                 chainBuffer = target.text.startsWith("$seqv");
                 i64 lt = probeExpr(value);
                 chainBuffer = false;
@@ -4471,11 +4550,15 @@ private:
                     lt = types.error();
                 }
                 locals[lli].ty = lt;
+                locals[lli].lateBy = value.id;
+            }
+            if (lli >= 0 && locals[lli].lateDecl >= 0 && locals[lli].lateBy == value.id) {
+                i64 lt = locals[lli].ty;
                 i64 ldecl = locals[lli].lateDecl;
                 if (quiet == 0) {
                     setDecl(ldecl, lt);
                 }
-                locals[lli].lateDecl = -1;
+                open = types.unfinished(lt);
             }
         }
         // R-7.7: die Zuweisung an ein Feld liest es nicht (die Verbundzuweisung schon)
@@ -4498,12 +4581,18 @@ private:
             // nur der Puffer einer sammelnden Stufe ($seqv) darf aus Slices bestehen
             bool chainVar = target.kind == "name" && target.text.startsWith("$");
             chainBuffer = chainVar && target.text.startsWith("$seqv");
-            i64 vt = expr(value, tt);
+            i64 vt = expr(value, open ? -1 : tt);
             chainBuffer = false;
-            // (nullbar ist erst die Weitergabe eines schon gemeldeten Ergebnisses, etwa von first)
-            if (chainVar && !types.isNullable(vt)) {
+            if (open && noValue(vt, value, "A value in a chain")) {
+                vt = types.error();
+            }
+            if (chainVar) {
+                // Eine nullbare Slice in einer Hilfsvariablen ist die Weitergabe eines schon
+                // gemeldeten Ergebnisses, etwa von first
                 bool result = value.kind == "name" && value.text.startsWith("$");
-                discard sliceStored(vt, result ? "the result of a chain" : "a return type", value.line, value.col);
+                if (!result || !types.isNullable(vt)) {
+                    discard sliceStored(vt, result ? "the result of a chain" : "a return type", value.line, value.col);
+                }
             }
             discard requireE(vt, tt, value);
             string[] also = [];
@@ -5276,6 +5365,10 @@ private:
                     ts.push(et >= 0 ? et : types.error());
                     continue;
                 }
+                if (et < 0 && noValue(xt, x, "An element of a tuple")) {
+                    ts.push(types.error());
+                    continue;
+                }
                 // R-4.36: Ein Tupel besitzt seine Elemente.
                 string[] a = ["R-4.36"];
                 consume(x, xt, et >= 0 ? et : xt, "R-5.3", a);
@@ -5745,7 +5838,8 @@ private:
         i64 first = expr(e.kids[0], -1);
         bool result = e.kids[0].kind == "name" && e.kids[0].text.startsWith("$");
         string what = result ? "the result of a chain" : "an element of an array or vector";
-        if (!buffer && sliceStored(first, what, e.kids[0].line, e.kids[0].col)) {
+        bool bad = noValue(first, e.kids[0], "An element of an array or vector");
+        if (bad || !buffer && sliceStored(first, what, e.kids[0].line, e.kids[0].col)) {
             for (i64 i = 1; i < e.kids.length; i++) {
                 discard expr(e.kids[i], -1);
             }
@@ -6779,7 +6873,8 @@ private:
             retFacts = 2;
             return t;
         }
-        i64 t = expr(callee, -1);
+        i64 t0 = expr(callee, -1);
+        i64 t = nonNullOperand(t0, callee, callee.line, callee.col);
         i64 retTy = callValue(t, callee, args, callee.line, callee.col);
         retFacts = 2;
         return retTy;
@@ -7044,7 +7139,8 @@ private:
                 FieldInfo? f = p.fieldOf(mut types, core, nm);
                 if (f != null) {
                     checkAccess(f.access, f.owner, id.line, id.col);
-                    i64 retTy = callValue(f.ty, callee, args, id.line, id.col);
+                    i64 fty = nonNullOperand(f.ty, callee, callee.line, callee.col);
+                    i64 retTy = callValue(fty, callee, args, id.line, id.col);
                     retFacts = 2;
                     return retTy;
                 }
@@ -7789,7 +7885,7 @@ private:
                     i64 idx = Program::indexOfInt(map.keys, tp);
                     if (idx < 0) { continue; }
                     i64 arg = map.vals[idx];
-                    if (types.isError(arg) || !buffer && sliceStored(arg, "a type argument", line, col)) {
+                    if (types.unfinished(arg) || !buffer && sliceStored(arg, "a type argument", line, col)) {
                         continue;
                     }
                     // R-16.14: die Pflicht eines Typ-Parameters, der Elementtyp eines Kanals wird
@@ -7916,7 +8012,9 @@ private:
             lamIds = [];
             lamMut = [];
             asArgument = true;
-            i64 at = expr(x, pty);
+            // Wo die Ableitung keinen vollständigen Typ fand, wird ohne Zusammenhang geprüft: Der
+            // Fehlertyp im erwarteten Typ verschluckte die Meldung, die in der Probe stumm blieb.
+            i64 at = expr(x, m.params[k].open ? -1 : pty);
             asArgument = false;
             syncNext = 0;
             bool isLambda = x.kind == "lambda";
@@ -8100,8 +8198,16 @@ private:
             }
         }
         MethodInfo r = m.substituted(mut types, map);
+        i64[] open = [];
         for (i64 t : m.tparams) {
-            r.targs.push(map.vals[Program::indexOfInt(map.keys, t)]);
+            i64 arg = map.vals[Program::indexOfInt(map.keys, t)];
+            r.targs.push(arg);
+            if (types.unfinished(arg)) {
+                open.push(t);
+            }
+        }
+        for (i64 i = 0; i < r.params.length && open.length > 0; i++) {
+            r.params[i].open = mentions(m.params[i].ty, open);
         }
         return (true, r);
     }
@@ -8297,7 +8403,9 @@ private:
         i64 arg = types.unformed(arg0);
         i64 param = types.unformed(param0);
         if (types.kind(param) == TK::Param && Program::indexOfInt(tps, types.idOf(param)) >= 0) {
-            if (!types.isError(arg) && Program::indexOfInt(map.keys, types.idOf(param)) < 0) {
+            // null nennt keinen Typ (R-4.40)
+            bool named = !types.isError(arg) && types.kind(arg) != TK::Null;
+            if (named && Program::indexOfInt(map.keys, types.idOf(param)) < 0) {
                 map.keys.push(types.idOf(param));
                 map.vals.push(arg);
             }
@@ -8552,6 +8660,11 @@ private:
                 return types.error();
             }
             i64 r = lambdaBody(isOwn, ps, body, null, line, col);
+            // Nur das Ergebnis eines Arguments nennt ein Typargument (siehe lambdaBody); in jedem
+            // anderen Lambda steckte die Slice unbemerkt im abgeleiteten Funktionstyp
+            if (!asArg && sliceStored(r, "a return type", line, col)) {
+                r = types.error();
+            }
             i64[] pts = [];
             Mode[] modes = [];
             for (PInfo x : ps) {
@@ -8701,6 +8814,11 @@ private:
                 }
                 result = types.simple(TK::Void);
             } else {
+                if (types.kind(t) == TK::Null) {
+                    // R-10.3, R-4.40: null allein nennt keinen Rückgabetyp
+                    discard noValue(t, body, "");
+                    t = types.error();
+                }
                 if (types.kind(t) != TK::Void && !types.isError(t)) {
                     consume(body, t, t, "R-5.3", ["R-5.20"]);
                 }
@@ -8746,6 +8864,12 @@ private:
                 } else if (anyVal && completes && !types.isError(t)) {
                     (i32 el, i32 ec) = blockEnd(body);
                     errAlso(el, ec, "R-8.26", ["R-10.5"], "The lambda ends without returning a value");
+                }
+                if (types.kind(t) == TK::Null) {
+                    i32 nl = frames[top()].nullLine;
+                    i32 nc = frames[top()].nullCol;
+                    err(nl, nc, "R-4.40", "null requires a nullable type from context");
+                    t = types.error();
                 }
                 result = t;
             }

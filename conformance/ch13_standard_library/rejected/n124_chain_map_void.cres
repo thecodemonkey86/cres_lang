@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.45, R-10.3
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine Stufe liefert Werte; ohne Ergebnis passt forEach, und die Verwendung danach ist kein zweiter Fehler).
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    var r = v.seq().map((i64 x) => print(x.toString())).toVector(); // FEHLER
+    i64 b = r[0];
+    print(b.toString());
+    return 0;
+}

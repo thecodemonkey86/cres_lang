@@ -1,0 +1,10 @@
+using app.First;
+
+i32 main(string[] args) {
+    {
+        i32 k = First::one();
+        Foo x = null; // FEHLER
+        print(k.toString());
+    }
+    return 0;
+}

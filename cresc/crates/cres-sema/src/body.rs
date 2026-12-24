@@ -44,6 +44,9 @@ struct Local {
     clit: Option<(bool, ast::Literal)>,
     /// M39: Hilfsvariable einer Kette, deren Typ die erste Zuweisung festlegt (Stelle des Namens)
     late: Option<Span>,
+    /// Wert dieser ersten Zuweisung (`ast::Expr::id`); `None`, solange der Typ offen ist. Der Rumpf
+    /// einer Schleife wird mehrmals geprüft, die Zuweisung bleibt in jedem Durchlauf die erste
+    late_by: Option<u32>,
     /// R-5.23: Woher der Borrow kommt, den eine `ref`-, Schleifen- oder `case`-Variable hält; bestimmt
     /// nur in Methoden mit einem Ergebnis `ref T`
     source: Source,
@@ -78,6 +81,8 @@ struct Jump {
 struct Frame {
     ret: Option<Ret>,
     inferred: Vec<Ty>,
+    /// Stelle des ersten `return`, dessen Wert `null` ohne Typ ist (R-10.3)
+    null_at: Option<Span>,
     loops: usize,
     switches: usize,
     own_lambda: bool,
@@ -104,7 +109,7 @@ struct Frame {
 impl Frame {
     fn new(ret: Option<Ret>, own_lambda: bool) -> Frame {
         Frame {
-            ret, inferred: Vec::new(), loops: 0, switches: 0, own_lambda, in_finally: 0, jumps: Vec::new(), tries: Vec::new(), captures: Vec::new(), capture_access: Vec::new(),
+            ret, inferred: Vec::new(), null_at: None, loops: 0, switches: 0, own_lambda, in_finally: 0, jumps: Vec::new(), tries: Vec::new(), captures: Vec::new(), capture_access: Vec::new(),
             mut_spans: Vec::new(), scope_param: None, scope_shared: Vec::new(), clears: BTreeSet::new(), returned: Vec::new(),
         }
     }
@@ -625,7 +630,7 @@ impl<'p> Checker<'p> {
         let id = self.next_id;
         self.next_id += 1;
         let frame = self.frames.len();
-        self.scopes.last_mut().unwrap().push(Local { name: name.to_string(), ty, kind, id, frame, origin: Vec::new(), clit: None, late: None, source: Source::Other });
+        self.scopes.last_mut().unwrap().push(Local { name: name.to_string(), ty, kind, id, frame, origin: Vec::new(), clit: None, late: None, late_by: None, source: Source::Other });
         id
     }
 
@@ -1141,6 +1146,20 @@ impl<'p> Checker<'p> {
             self.err(span, "R-4.51", msg);
         }
         t.is_slice()
+    }
+
+    /// `null` hat einen Typ nur aus dem Zusammenhang (R-4.40), und `void` ist kein Typ eines Werts
+    /// (R-4.45). Meldet beides an `e`, wo kein Zusammenhang einen Typ nennt; `true`, wenn gemeldet wurde.
+    fn no_value(&mut self, t: &Ty, e: &ast::Expr, what: &str) -> bool {
+        match t {
+            Ty::Null => self.err(e.span, "R-4.40", "null requires a nullable type from context"),
+            Ty::Void => {
+                let also = if has_safe_access(e) { vec!["R-6.17"] } else { Vec::new() };
+                self.err_also(e.span, "R-4.45", also, format!("{what} cannot have type void"));
+            }
+            _ => return false,
+        }
+        true
     }
 
     /// Lebt die Quelle eines Bereichs bis zum Blockende (R-5.17)? Eine Variable, `this`, eine
@@ -1717,6 +1736,7 @@ impl<'p> Checker<'p> {
     fn require(&mut self, from: &Ty, to: &Ty, span: Span, e: Option<&ast::Expr>) -> bool {
         if let (Some(e), 0) = (e, self.quiet) {
             let key = self.key(e);
+            self.p.note_type(self.ctx.file, e.span, to);
             self.p.rt.record_store(key, to.clone());
         }
         if self.assignable(from, to) {
@@ -2091,6 +2111,9 @@ impl<'p> Checker<'p> {
                         };
                         if let Some(v) = v {
                             self.consume(v, &t, &t, "R-5.3", &[]);
+                            if t == Ty::Null {
+                                self.frame().null_at.get_or_insert(v.span);
+                            }
                         }
                         self.frame().inferred.push(t);
                     }
@@ -2339,18 +2362,10 @@ impl<'p> Checker<'p> {
                                 self.chain_signal('b', d.name.span);
                             }
                         }
-                        match t {
-                            Ty::Null => {
-                                self.err(init.span, "R-4.40", "null requires a nullable type from context");
-                                (Ty::Error, Some(Ty::Error))
-                            }
-                            Ty::Void => {
-                                let also = if has_safe_access(init) { vec!["R-6.17"] } else { Vec::new() };
-                                self.err_also(init.span, "R-4.45", also, "A variable cannot have type void");
-                                (Ty::Error, Some(Ty::Error))
-                            }
-                            t => (t.clone(), Some(t)),
+                        if self.no_value(&t, init, "A variable") {
+                            t = Ty::Error;
                         }
+                        (t.clone(), Some(t))
                     }
                 }
             },
@@ -2641,6 +2656,8 @@ impl<'p> Checker<'p> {
             self.require(&vt, &expected, value.span, None);
             return;
         }
+        // Die Probe hat für den Wert keinen vollständigen Typ gefunden (`Ty::unfinished`)
+        let mut open = false;
         if op != ast::AssignOp::Assign {
             // Verbundzuweisung liest das Ziel, auch in Klammern.
             let mut read = target;
@@ -2657,24 +2674,30 @@ impl<'p> Checker<'p> {
             }
         } else if let E::Name(n) = &target.kind {
             // M39: Die erste Zuweisung an eine Hilfsvariable einer Kette legt ihren Typ fest.
-            let late = self.find_local(&n.name).and_then(|l| l.late.map(|sp| (l.id, sp)));
-            if let Some((id, sp)) = late {
-                self.chain_buffer = n.name.starts_with("$seqv");
-                let mut lt = self.probe(|c| c.expr(value, None));
-                self.chain_buffer = false;
-                if matches!(lt, Ty::Null | Ty::Void) {
-                    lt = Ty::Error;
+            let late = self.find_local(&n.name).and_then(|l| l.late.map(|sp| (l.id, sp, l.late_by)));
+            if let Some((id, sp, by)) = late {
+                if by.is_none() {
+                    self.chain_buffer = n.name.starts_with("$seqv");
+                    let mut lt = self.probe(|c| c.expr(value, None));
+                    self.chain_buffer = false;
+                    if matches!(lt, Ty::Null | Ty::Void) {
+                        lt = Ty::Error;
+                    }
+                    if !self.concat_element(&n.name, &lt) {
+                        lt = Ty::Error;
+                    }
+                    if let Some(l) = self.scopes.iter_mut().flat_map(|s| s.iter_mut()).find(|l| l.id == id) {
+                        l.ty = lt;
+                        l.late_by = Some(value.id);
+                    }
                 }
-                if !self.concat_element(&n.name, &lt) {
-                    lt = Ty::Error;
-                }
-                if self.quiet == 0 {
-                    let file = self.ctx.file;
-                    self.p.rt.decls.insert((file, sp), lt.clone());
-                }
-                if let Some(l) = self.scopes.iter_mut().flat_map(|s| s.iter_mut()).find(|l| l.id == id) {
-                    l.ty = lt;
-                    l.late = None;
+                if by.is_none_or(|v| v == value.id) {
+                    let lt = self.local_by_id(id).map_or(Ty::Error, |l| l.ty.clone());
+                    open = lt.unfinished();
+                    if self.quiet == 0 {
+                        let file = self.ctx.file;
+                        self.p.rt.decls.insert((file, sp), lt);
+                    }
                 }
             }
         }
@@ -2695,12 +2718,18 @@ impl<'p> Checker<'p> {
             // nur der Puffer einer sammelnden Stufe ($seqv) darf aus Slices bestehen
             let chain_var = matches!(&target.kind, E::Name(n) if n.name.starts_with('$'));
             self.chain_buffer = matches!(&target.kind, E::Name(n) if n.name.starts_with("$seqv"));
-            let vt = self.expr(value, Some(&tt));
+            let mut vt = self.expr(value, (!open).then_some(&tt));
             self.chain_buffer = false;
-            // (nullbar ist erst die Weitergabe eines schon gemeldeten Ergebnisses, etwa von first)
-            if chain_var && !Self::nullable(&vt) {
-                let what = if matches!(&value.kind, E::Name(n) if n.name.starts_with('$')) { "the result of a chain" } else { "a return type" };
-                self.slice_stored(&vt, what, value.span);
+            if open && self.no_value(&vt, value, "A value in a chain") {
+                vt = Ty::Error;
+            }
+            if chain_var {
+                // Eine nullbare Slice in einer Hilfsvariablen ist die Weitergabe eines schon
+                // gemeldeten Ergebnisses, etwa von first
+                let result = matches!(&value.kind, E::Name(n) if n.name.starts_with('$'));
+                if !result || !Self::nullable(&vt) {
+                    self.slice_stored(&vt, if result { "the result of a chain" } else { "a return type" }, value.span);
+                }
             }
             self.require(&vt, &tt, value.span, Some(value));
             let also: &[&'static str] = if matches!(unparen(target).kind, E::Member { .. }) { &["R-5.13"] } else { &[] };
@@ -3185,6 +3214,10 @@ impl<'p> Checker<'p> {
         self.place_quiet = saved;
         if self.quiet == 0 {
             let key = self.key(e);
+            // null und der Aufruf einer Methode ohne Ergebnis sind Ausdrücke mit diesem Typ
+            if !matches!(t, Ty::Null | Ty::Void) {
+                self.p.note_type(self.ctx.file, e.span, &t);
+            }
             self.p.rt.record_type(key, t.clone());
         }
         t
@@ -3228,6 +3261,10 @@ impl<'p> Checker<'p> {
                     let xt = self.expr(x, et.as_ref());
                     if !et.as_ref().is_some_and(|t| t.is_error()) && self.slice_stored(&xt, "an element of a tuple", x.span) {
                         ts.push(et.unwrap_or(Ty::Error));
+                        continue;
+                    }
+                    if et.is_none() && self.no_value(&xt, x, "An element of a tuple") {
+                        ts.push(Ty::Error);
                         continue;
                     }
                     // R-4.36: Ein Tupel besitzt seine Elemente.
@@ -3573,7 +3610,8 @@ impl<'p> Checker<'p> {
                 let first = self.expr(&items[0], None);
                 let result = matches!(&items[0].kind, E::Name(n) if n.name.starts_with('$'));
                 let what = if result { "the result of a chain" } else { "an element of an array or vector" };
-                if !buffer && self.slice_stored(&first, what, items[0].span) {
+                let bad = self.no_value(&first, &items[0], "An element of an array or vector");
+                if bad || !buffer && self.slice_stored(&first, what, items[0].span) {
                     for x in &items[1..] {
                         self.expr(x, None);
                     }
@@ -4420,6 +4458,7 @@ impl<'p> Checker<'p> {
             }
             _ => {
                 let t = self.expr(callee, None);
+                let t = self.non_null_operand(t, callee, callee.span);
                 (self.call_value(&t, callee, args, callee.span), CallFacts { func_value: true, ..plain })
             }
         }
@@ -4462,7 +4501,7 @@ impl<'p> Checker<'p> {
                 if ps.len() != args.len() {
                     self.err(span, "R-10.17", format!("The function expects {} arguments", ps.len()));
                 }
-                let m = Self::func_value_method(ps.iter().enumerate().map(|(i, p)| PInfo { name: format!("p{i}"), ty: p.ty.clone(), mode: p.mode }).collect());
+                let m = Self::func_value_method(ps.iter().enumerate().map(|(i, p)| PInfo { name: format!("p{i}"), ty: p.ty.clone(), mode: p.mode, open: false }).collect());
                 let id = self.begin_call();
                 self.lend_sources(callee, Until::Call(id), "R-5.10");
                 self.check_args(&m, args, id);
@@ -4487,7 +4526,7 @@ impl<'p> Checker<'p> {
         } else {
             Mode::Read
         };
-        PInfo { name: p.name.name.clone(), ty, mode }
+        PInfo { name: p.name.name.clone(), ty, mode, open: false }
     }
 
     /// Hat der Typ eine eigene Methode `seq()` ohne Parameter (deklariert oder geerbt, bei einem
@@ -4643,7 +4682,8 @@ impl<'p> Checker<'p> {
             if let Ty::Named(..) = core {
                 if let Some((f, owner)) = self.p.field_of(&core, &name.name) {
                     self.check_access(f.access, owner, name.span);
-                    return (self.call_value(&f.ty, callee, args, name.span), CallFacts { func_value: true, ..plain });
+                    let t = self.non_null_operand(f.ty, callee, callee.span);
+                    return (self.call_value(&t, callee, args, name.span), CallFacts { func_value: true, ..plain });
                 }
             }
             let rule = self.unknown_member_rule(&core);
@@ -5078,7 +5118,7 @@ impl<'p> Checker<'p> {
                 let buffer = args.first().is_some_and(|a| matches!(&a.expr.kind, E::Name(n) if n.name.starts_with("$seqv")));
                 for tp in &chosen.tparams {
                     let Some(arg) = map.get(tp) else { continue };
-                    if arg.is_error() || !buffer && self.slice_stored(arg, "a type argument", span) {
+                    if arg.unfinished() || !buffer && self.slice_stored(arg, "a type argument", span) {
                         continue;
                     }
                     // R-16.14: die Pflicht eines Typ-Parameters, der Elementtyp eines Kanals wird
@@ -5189,7 +5229,9 @@ impl<'p> Checker<'p> {
             let mark = self.loans.len();
             self.lambda_access.clear();
             self.as_argument = true;
-            let at = self.expr(&a.expr, Some(&p.ty));
+            // Wo die Ableitung keinen vollständigen Typ fand, wird ohne Zusammenhang geprüft: Der
+            // Fehlertyp im erwarteten Typ verschluckte die Meldung, die in der Probe stumm blieb.
+            let at = self.expr(&a.expr, (!p.open).then_some(&p.ty));
             self.as_argument = false;
             self.sync_next = None;
             let is_lambda = matches!(a.expr.kind, E::Lambda { .. });
@@ -5205,6 +5247,7 @@ impl<'p> Checker<'p> {
                 // M63: Ein Lambda für einen Parameter vom Typ shared Func<…> nimmt den Zieltyp an
                 // (die Laufzeit legt dort die Zelle an); geprüft ist es schon gegen den Parameter
                 let key = self.key(&a.expr);
+                self.p.note_type(self.ctx.file, a.expr.span, &p.ty);
                 self.p.rt.record_store(key, p.ty.clone());
             }
             if p.mode == Mode::Mut && !a.borrow_mut && !is_lambda && !at.is_error() {
@@ -5343,7 +5386,9 @@ impl<'p> Checker<'p> {
         }
         let mut c = m.clone();
         c.targs = m.tparams.iter().map(|t| map[t].clone()).collect();
+        let open: Vec<ParamId> = m.tparams.iter().filter(|t| map[t].unfinished()).copied().collect();
         for p in &mut c.params {
+            p.open = ty_mentions(&p.ty, &open);
             p.ty = p.ty.subst(&map);
         }
         c.ret = match &c.ret {
@@ -5449,7 +5494,7 @@ impl<'p> Checker<'p> {
                     .map(|c| MethodInfo {
                         name: def.name.clone(),
                         owner: *d,
-                        params: c.params.iter().map(|p| PInfo { name: p.name.clone(), ty: p.ty.subst(&map), mode: p.mode }).collect(),
+                        params: c.params.iter().map(|p| PInfo { name: p.name.clone(), ty: p.ty.subst(&map), mode: p.mode, open: false }).collect(),
                         ret: Ret::Val(t.clone()),
                         tparams: Vec::new(),
                         targs: Vec::new(),
@@ -5626,7 +5671,12 @@ impl<'p> Checker<'p> {
                     self.err(span, "R-10.4", "A regular lambda requires a function type from context");
                     return Ty::Error;
                 }
-                let r = self.lambda_body(own, &ps, body, None, span);
+                let mut r = self.lambda_body(own, &ps, body, None, span);
+                // Nur das Ergebnis eines Arguments nennt ein Typargument (siehe lambda_body); in
+                // jedem anderen Lambda steckte die Slice unbemerkt im abgeleiteten Funktionstyp
+                if !as_arg && self.slice_stored(&r, "a return type", span) {
+                    r = Ty::Error;
+                }
                 Ty::Func(ps.iter().map(|p| FParam { ty: p.ty.clone(), mode: p.mode }).collect(), Box::new(r))
             }
             Some(other) => {
@@ -5738,6 +5788,11 @@ impl<'p> Checker<'p> {
                         }
                         Ty::Void
                     }
+                    _ if t == Ty::Null => {
+                        // R-10.3, R-4.40: null allein nennt keinen Rückgabetyp
+                        self.no_value(&t, x, "");
+                        Ty::Error
+                    }
                     _ => {
                         if t != Ty::Void && !t.is_error() {
                             self.consume(x, &t, &t, "R-5.3", &["R-5.20"]);
@@ -5792,6 +5847,11 @@ impl<'p> Checker<'p> {
                         } else if any_val && completes && !t.is_error() {
                             self.err_also(b.end, "R-8.26", vec!["R-10.5"], "The lambda ends without returning a value");
                         }
+                        if t == Ty::Null {
+                            let at = self.frame().null_at.unwrap_or(span);
+                            self.err(at, "R-4.40", "null requires a nullable type from context");
+                            t = Ty::Error;
+                        }
                         t
                     }
                 }
@@ -5840,7 +5900,7 @@ impl<'p> Checker<'p> {
         MethodInfo {
             name: name.into(),
             owner: usize::MAX,
-            params: params.into_iter().enumerate().map(|(i, (ty, mode))| PInfo { name: format!("p{i}"), ty, mode }).collect(),
+            params: params.into_iter().enumerate().map(|(i, (ty, mode))| PInfo { name: format!("p{i}"), ty, mode, open: false }).collect(),
             ret: if ret == Ty::Void { Ret::Void } else { Ret::Val(ret) },
             tparams: Vec::new(),
             targs: Vec::new(),
@@ -6522,7 +6582,8 @@ fn unify(p: &Program, param: &Ty, arg: &Ty, tps: &[ParamId], map: &mut HashMap<P
     let arg = arg.unformed();
     match (param.unformed(), arg) {
         (Ty::Param(x), a) if tps.contains(x) => {
-            if !a.is_error() {
+            // null nennt keinen Typ (R-4.40)
+            if !a.is_error() && *a != Ty::Null {
                 map.entry(*x).or_insert_with(|| a.clone());
             }
         }

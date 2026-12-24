@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.45, R-6.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Aufruf über ?. ohne Ergebnis ist kein nullbarer Wert).
+class Box {
+public:
+    void run() { print("run"); }
+}
+
+i32 main(string[] args) {
+    Box? b = new Box();
+    var a = [b?.run()]; // FEHLER
+    print(a.length.toString());
+    return 0;
+}

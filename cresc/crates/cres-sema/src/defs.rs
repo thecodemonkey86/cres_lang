@@ -30,6 +30,9 @@ pub struct PInfo {
     pub name: String,
     pub ty: Ty,
     pub mode: Mode,
+    /// Der Typ enthält ein abgeleitetes Typargument, für das die stille Probe des Arguments keinen
+    /// vollständigen Typ fand: Das Argument wird ohne ihn geprüft, damit die Meldung erscheint
+    pub open: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -219,6 +222,8 @@ pub struct Program {
     pub diags: Vec<Diag>,
     /// Angaben für die Ausführung (Meilenstein M4)
     pub rt: crate::rt::RuntimeInfo,
+    /// erster Ausdruck außerhalb der Standardbibliothek ohne vollständigen Typ (`note_type`)
+    pub untyped: Option<(usize, Span)>,
     by_full: HashMap<String, DefId>,
     pending: Vec<PendingArgs>,
     /// Ein Typname steht vor `::` oder nach `new`: eine extern-Klasse ist dort erlaubt (R-15.2).
@@ -284,6 +289,33 @@ impl Program {
     pub fn error(&mut self, file: usize, span: Span, rule: &'static str, message: impl Into<String>) {
         let path = self.ws.files[file].path.clone();
         self.diags.push(Diag::error(&path, span, rule, message));
+    }
+
+    /// Hält die Stelle eines Ausdrucks fest, dessen Typ nicht vollständig ist (`Ty::unfinished`),
+    /// für `require_types`.
+    pub fn note_type(&mut self, file: usize, span: Span, t: &Ty) {
+        if t.unfinished() && !self.is_std_file(file) && self.untyped.is_none_or(|at| (file, span) < at) {
+            self.untyped = Some((file, span));
+        }
+    }
+
+    /// Sicherung (R-1.5): Ein Programm, das gegen eine Regel verstößt, bekommt mindestens eine
+    /// Fehlermeldung. Der Fehlertyp passt zu allem, damit einer Meldung keine weiteren folgen; er
+    /// steht also nur in einem Programm mit einer Fehlermeldung. Bleibt er ohne eine stehen, auch im
+    /// Inneren eines Typs, ist sie in einer Probe verloren gegangen: Das Programm gilt nicht als
+    /// geprüft, denn die Ausführung rechnete mit einem Typ, den es nicht gibt.
+    pub fn require_types(&mut self) {
+        if self.diags.iter().any(|d| !d.warning) {
+            return;
+        }
+        let decls: Vec<(usize, Span, Ty)> =
+            self.rt.decls.iter().filter(|(_, t)| t.unfinished()).map(|((file, span), t)| (*file, *span, t.clone())).collect();
+        for (file, span, t) in &decls {
+            self.note_type(*file, *span, t);
+        }
+        if let Some((file, span)) = self.untyped {
+            self.error(file, span, "R-1.5", "Internal error: no complete type was found here, but no error was reported");
+        }
     }
 
     /// Fehler mit weiteren begründenden Regeln.
@@ -361,7 +393,7 @@ impl Program {
     // ------------------------------------------------------------ Aufbau
 
     pub fn build(ws: Workspace) -> Program {
-        let mut p = Program { ws, defs: Vec::new(), tparams: Vec::new(), diags: Vec::new(), rt: Default::default(), by_full: HashMap::new(), pending: Vec::new(), owner_position: false, where_p: Vec::new(), where_c: Vec::new(), chain_signals: None, const_ints: HashMap::new(), const_access: HashMap::new(), size_cls: None, nn_edges: Vec::new(), nn_uses: Vec::new() };
+        let mut p = Program { ws, defs: Vec::new(), tparams: Vec::new(), diags: Vec::new(), rt: Default::default(), untyped: None, by_full: HashMap::new(), pending: Vec::new(), owner_position: false, where_p: Vec::new(), where_c: Vec::new(), chain_signals: None, const_ints: HashMap::new(), const_access: HashMap::new(), size_cls: None, nn_edges: Vec::new(), nn_uses: Vec::new() };
         p.diags.append(&mut p.ws.diags);
         p.collect();
         p.resolve_headers();
@@ -455,11 +487,12 @@ impl Program {
     }
 
     /// Sucht einen einfachen Typnamen in einer Datei (R-11.8): eigenes Paket, using, cres.core.
-    fn lookup_simple(&mut self, file: usize, name: &str, span: Span) -> Option<DefId> {
+    /// `Err`: Mehrere kommen in Frage, und das ist gemeldet.
+    fn lookup_simple(&mut self, file: usize, name: &str, span: Span) -> Result<Option<DefId>, ()> {
         let project = self.ws.files[file].project;
         let package = self.ws.files[file].package();
         if let Some(d) = self.defs.iter().position(|d| d.project == project && d.package == package && d.name == name) {
-            return Some(d);
+            return Ok(Some(d));
         }
         let usings = self.ws.files[file].unit.usings.clone();
         let mut found: Vec<String> = Vec::new();
@@ -474,13 +507,13 @@ impl Program {
         }
         if found.len() > 1 {
             self.error(file, span, "R-11.8", format!("{name} is ambiguous: {}", found.join(", ")));
-            return None;
+            return Err(());
         }
         if let Some(full) = found.first() {
-            return self.by_full.get(full).copied();
+            return Ok(self.by_full.get(full).copied());
         }
         let core = format!("cres.core.{name}");
-        self.by_full.get(&core).copied()
+        Ok(self.by_full.get(&core).copied())
     }
 
     /// Löst einen Typ aus dem AST auf. Fehler werden gemeldet; das Ergebnis ist dann `Ty::Error`.
@@ -851,7 +884,10 @@ impl Program {
             }
         }
         let def = if parts.len() == 1 {
-            self.lookup_simple(file, &parts[0].name, parts[0].span)
+            match self.lookup_simple(file, &parts[0].name, parts[0].span) {
+                Ok(d) => d,
+                Err(()) => return Ty::Error,
+            }
         } else {
             let full = tn.name.to_dotted();
             let d = self.by_full.get(&full).copied();
@@ -865,9 +901,7 @@ impl Program {
             d
         };
         let Some(def) = def else {
-            if !self.diags.iter().any(|d| d.span == parts[0].span) {
-                self.error(file, tn.name.span(), "R-11.8", format!("Unknown type {}", tn.name.to_dotted()));
-            }
+            self.error(file, tn.name.span(), "R-11.8", format!("Unknown type {}", tn.name.to_dotted()));
             return Ty::Error;
         };
         let args: Vec<Ty> = tn.args.iter().map(|a| self.resolve_type_arg(file, scope, a, span)).collect();
@@ -1043,7 +1077,7 @@ impl Program {
                 } else {
                     Mode::Read
                 };
-                PInfo { name: p.name.name.clone(), ty, mode }
+                PInfo { name: p.name.name.clone(), ty, mode, open: false }
             })
             .collect()
     }
@@ -2517,4 +2551,40 @@ pub fn aligned_to(m: &MethodInfo, x: &MethodInfo) -> MethodInfo {
 /// Gleiche Parametertypen und Markierungen.
 pub fn same_params(a: &[PInfo], b: &[PInfo]) -> bool {
     same_param_types(a, b) && a.iter().zip(b).all(|(x, y)| x.mode == y.mode)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Ein gültiges Programm, in dem danach an 9:4 und 7:2 ein Ausdruck vom Typ `t` steht, als wäre
+    /// seine Meldung in einer Probe verloren gegangen: die Fehler, die `require_types` ergänzt
+    fn left_over(t: Ty, reported: bool) -> Vec<(&'static str, u32, u32)> {
+        let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let program = here.join("../../../conformance/ch04_types/accepted/a01_primitive.cres");
+        let mut p = crate::analyze(&program, &here.join("../../std"), false);
+        assert!(p.diags.iter().all(|d| d.warning));
+        p.diags.clear();
+        let file = (0..p.ws.files.len()).find(|&f| !p.is_std_file(f)).unwrap();
+        if reported {
+            p.error(file, Span { line: 5, col: 1 }, "R-4.40", "gemeldet");
+        }
+        p.note_type(file, Span { line: 9, col: 4 }, &t);
+        p.rt.decls.insert((file, Span { line: 7, col: 2 }), t);
+        p.require_types();
+        p.diags.iter().map(|d| (d.rule, d.span.line, d.span.col)).collect()
+    }
+
+    /// R-1.5: Ein unfertiger Typ ohne Meldung ist ein interner Fehler, einmal je Programm und an der
+    /// ersten Stelle; steht schon ein Fehler da, kommt keiner dazu.
+    #[test]
+    fn sicherung_gegen_verlorene_meldungen() {
+        let i = || Ty::Prim(ast::Primitive::I64);
+        for t in [Ty::Error, Ty::Tuple(vec![Ty::Null, i()]), Ty::Vector(Box::new(Ty::Void))] {
+            assert_eq!(left_over(t.clone(), false), [("R-1.5", 7, 2)]);
+            assert_eq!(left_over(t, true), [("R-4.40", 5, 1)]);
+        }
+        assert!(left_over(Ty::Func(Vec::new(), Box::new(Ty::Void)), false).is_empty());
+        assert!(left_over(Ty::Tuple(vec![i(), i()]), false).is_empty());
+    }
 }

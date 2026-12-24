@@ -1,0 +1,40 @@
+// Konformitätstest Kapitel 6 – Laufzeit.
+// Regel: R-6.2, R-6.4, R-6.15, R-10.17
+// Erwartet: Ausgabe "6\nkeine\n12\nkeine\n9 -1"; Exit-Code 0
+// Ein nullbarer Funktionswert aus einem Feld, einem Element, einem Tupel oder einem Ergebnis wird erst in
+// eine lokale Variable geholt, geprüft und dann aufgerufen.
+class Foo {
+public:
+    Func<i64, i64>? h = null;
+    static Func<i64, i64>? make(bool b) {
+        if (b) { return own (i64 a) => a + 4; }
+        return null;
+    }
+}
+
+class Util {
+public:
+    static void show(Func<i64, i64>? f, i64 a) {
+        if (f == null) {
+            print("keine");
+        } else {
+            print(f(a).toString());
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Foo f = new Foo();
+    f.h = own (i64 a) => a + 1;
+    Util::show(f.h, 5);
+    Func<i64, i64>?[] v = [null, own (i64 a) => a * 2];
+    for (Func<i64, i64>? g : v) {
+        Util::show(g, 6);
+    }
+    (Func<i64, i64>?, i64) t = (null, 1);
+    Util::show(t.0, t.1);
+    var p = Foo::make(true);
+    var q = Foo::make(false);
+    print((p == null ? -1 : p(5)).toString() + " " + (q == null ? -1 : q(5)).toString());
+    return 0;
+}
