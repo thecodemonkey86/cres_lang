@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 9 – muss abgelehnt werden.
+// Regel: R-6.2, R-6.12, R-6.11
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (wirft make, ist x schon null und noch nicht neu belegt).
+package conformance.ch09;
+using cres.core.Exception;
+
+class Foo {
+public:
+    i32 v;
+    constructor(i32 v) { this.v = v; }
+}
+
+class T {
+public:
+    static Foo make(own Foo? f) { return f ?? new Foo(1); }
+    static void m(own Foo? a) {
+        Foo? x = a;
+        if (x == null) {
+            return;
+        }
+        try {
+            x = make(take(mut x));
+        } catch (Exception e) {
+            print(x.v.toString()); // FEHLER
+        }
+    }
+}

@@ -313,9 +313,9 @@ R-5.24/d to /p stand in Chapter 5, section "Write permission of a result" (15 an
 | R-8.4/m | A compound assignment calculates with the value that the target had before `e` (R-8.20). | runtime |
 | R-8.4/n | If the target starts at a call result or at a choice (`?:`, `??`), its start stays borrowed until `e` is known: if `e` changes it, that is an error for own values and `BorrowError` for a `shared` object. Likewise during the index in a target (R-8.4/q). | rejected, runtime |
 | R-8.4/o | If `e` moves the variable under which the target lies, the target is no longer valid (R-5.3), also with `op=`. | rejected |
-| R-8.4/p | If a lambda in `e` assigns a nullable value to this variable while it is narrowed, that is an error (R-6.13). | rejected |
+| R-8.4/p | If `e` sets this variable to a nullable value while it is narrowed, in a lambda (R-6.13) or with `take` or `replace` (R-6.11), that is an error. | rejected |
 | R-8.4/q | In `a[i]`, read or written, the container `a` is determined again after an index that calls something; a `string` is a value and stays the old one. If another container starts at a call result or at a choice, its start stays borrowed until the index is known, as in R-8.4/n. | rejected, runtime |
-| R-8.4/r | If the index moves the variable that is read from, or a lambda in the index ends its narrowing, that is an error. | rejected |
+| R-8.4/r | If the index moves the variable that is read from, or ends its narrowing, in a lambda or with `take` or `replace`, that is an error. | rejected |
 | R-8.4/s | The target of an assignment does not lock its object while the right-hand side runs; only when it is written must the object be free. | runtime |
 | R-8.4/t | If the target starts at a result `ref mut T` or at a choice, the object there is locked for reading until then. | runtime |
 | R-8.4/u | The objects on the path of the target stay alive until the end of the statement, also when the right side replaces a reference on the path (F-12). | runtime |
@@ -332,6 +332,7 @@ Decisions: §21 (R-8.4 made precise on 8 and 14.12.2026) and §24e (16.12.2026);
 | R-8.8/c | The operand is evaluated only once. | runtime |
 | R-8.8/d | Overflow follows R-4.14. | runtime |
 | R-8.8/e | The operand is subject to the same restrictions as an assignment target (R-8.19, F-3). | rejected |
+| R-8.8/f | A nullable variable is an operand only while it is narrowed (R-6.23), and it stays so afterwards (R-6.11). | rejected, runtime |
 
 R-8.8/c stands only in the German version (F-7).
 
@@ -393,6 +394,7 @@ Decisions: §21 (R-8.19 made precise on 8.12.2026), §24c (primitive places, M40
 |---|---|---|
 | R-8.20/a | `x op= e;` means `x = x op e;`, the subexpressions of `x` being evaluated only once. | runtime |
 | R-8.20/b | The result of `x op e` must convert automatically to the type of `x`. | rejected |
+| R-8.20/c | A nullable variable `x` must be narrowed (R-6.23); afterwards it is narrowed again, even if `e` ends the narrowing (R-6.11). | rejected, runtime |
 
 ### R-8.23 for-each (parts about places)
 

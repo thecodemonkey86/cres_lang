@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.11, R-10.8
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das äußere Lambda hat v erfasst und kann mehrmals laufen; das innere kann v nicht aus ihm herausverschieben).
+package conformance.ch10;
+
+class T {
+public:
+    static void m() {
+        i32[] v = [1, 2, 3];
+        Func<Func<i32>> f = own () => own () => v[0]; // FEHLER
+        print(f()().toString());
+        print(f()().toString());
+    }
+}

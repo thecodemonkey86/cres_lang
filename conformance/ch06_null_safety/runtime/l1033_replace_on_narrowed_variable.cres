@@ -1,0 +1,86 @@
+// Konformitätstest Kapitel 6 – Laufzeit.
+// Regel: R-6.11, R-5.7
+// Erwartet: Ausgabe "Foo 3 leer\nleer 9\n1 2.5 s\nleer leer leer\n7 8\nshared 4 leer\n5 6 7 8 leer leer\nVektor 3 leer\n1 -1\n1 2"; Exit-Code 0
+class Foo {
+public:
+    i32 v;
+    constructor(i32 v) { this.v = v; }
+}
+
+class T {
+public:
+    static string state(bool empty) { return empty ? "leer" : "voll"; }
+    static i32 eat(own Foo? f) { return f?.v ?? -1; }
+
+    // Eine verengte Variable nimmt wie bei x = e jeden Wert ihres deklarierten Typs auf.
+    static void object(own Foo? a) {
+        Foo? x = a;
+        if (x != null) {
+            Foo old = replace(mut x, null);
+            print("Foo " + old.v.toString() + " " + state(x == null));
+        }
+        if (x == null) {
+            Foo? old = replace(mut x, new Foo(9));
+            print(state(old == null) + " " + x.v.toString());
+        }
+    }
+    static void values(i32? a, f64? b, string? c) {
+        i32? x = a;
+        f64? y = b;
+        string? s = c;
+        if (x != null && y != null && s != null) {
+            i32 oldX = replace(mut x, null);
+            f64 oldY = replace(mut y, null);
+            string oldS = replace(mut s, null);
+            print(oldX.toString() + " " + oldY.toString() + " " + oldS);
+            print(state(x == null) + " " + state(y == null) + " " + state(s == null));
+        }
+        i32? z = null;
+        discard replace(mut z, 7);
+        i32 before = z;
+        z += 1;
+        print(before.toString() + " " + z.toString());
+    }
+    static void sharedObject(shared Foo? a) {
+        shared Foo? x = a;
+        if (x != null) {
+            shared Foo old = replace(mut x, null);
+            print("shared " + old.v.toString() + " " + state(x == null));
+        }
+    }
+    static void tuples(own (Foo, i32)? a, (i32, i32)? b) {
+        (Foo, i32)? x = a;
+        (i32, i32)? y = b;
+        if (x != null && y != null) {
+            (Foo, i32) oldX = replace(mut x, null);
+            (i32, i32) oldY = replace(mut y, null);
+            string s = oldX.0.v.toString() + " " + oldX.1.toString() + " " + oldY.0.toString() + " " + oldY.1.toString();
+            print(s + " " + state(x == null) + " " + state(y == null));
+        }
+    }
+    static void vector(own i32[]? a) {
+        i32[]? x = a;
+        if (x != null) {
+            i32[] old = replace(mut x, null);
+            print("Vektor " + old.length.toString() + " " + state(x == null));
+        }
+    }
+    static void nullable(own Foo? a, own Foo? b) {
+        Foo? x = a;
+        if (x != null) {
+            Foo old = replace(mut x, b);
+            print(old.v.toString() + " " + eat(x).toString());
+        }
+    }
+}
+
+i32 main(string[] args) {
+    T::object(new Foo(3));
+    T::values(1, 2.5, "s");
+    T::sharedObject(new Foo(4));
+    T::tuples((new Foo(5), 6), (7, 8));
+    T::vector([1, 2, 3]);
+    T::nullable(new Foo(1), null);
+    T::nullable(new Foo(1), new Foo(2));
+    return 0;
+}

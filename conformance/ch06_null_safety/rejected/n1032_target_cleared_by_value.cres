@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 6 – muss abgelehnt werden.
+// Regel: R-6.2, R-6.11, R-8.4
+// Aussage: R-8.4/p
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der zugewiesene Wert setzt x auf null, bevor in x.v geschrieben wird).
+package conformance.ch06;
+
+class Foo {
+public:
+    i32 v = 1;
+    constructor() { }
+    void run() { }
+    void put(own Foo? f) { }
+    ref Foo self() { return this; }
+}
+
+class U {
+public:
+    static bool eat(own Foo? f) { return f != null; }
+    static void call(Func<void> f) { f(); }
+}
+
+class T {
+public:
+    static i32 num(own Foo? f) { return f == null ? 0 : f.v; }
+    static void m(bool b) {
+        Foo? x = b ? new Foo() : null;
+        if (x != null) {
+            x.v = T::num(take(mut x)); // FEHLER
+        }
+    }
+}

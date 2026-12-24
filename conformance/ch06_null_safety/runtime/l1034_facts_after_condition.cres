@@ -1,0 +1,57 @@
+// Konformitätstest Kapitel 6 – Laufzeit.
+// Regel: R-6.6, R-6.7, R-6.10, R-6.13, R-6.14
+// Erwartet: Ausgabe "a 1\nb 1\nc 2\nd 2\ne 2\nf 3\ng 4"; Exit-Code 0
+class Foo {
+public:
+    i32 v;
+    constructor(i32 v) { this.v = v; }
+}
+
+class T {
+public:
+    static i32 one(Func<i32> f) { return f(); }
+    static string text(own Foo? f) { return f == null ? "leer" : "voll"; }
+    static bool eat(own Foo? f) { return f != null; }
+
+    static void m(own Foo? a) {
+        Foo? x = a;
+        if (x == null) {
+            return;
+        }
+        // Ein Fakt von vor der Bedingung gilt in ihr und nach ihr weiter.
+        if (x == null || x.v > 0) {
+            print("a " + x.v.toString());
+        }
+        if (!(x == null && x.v > 5)) {
+            print("b " + x.v.toString());
+        }
+        // Ein Lambda, das einen nicht nullbaren Wert zuweist, hebt nichts auf.
+        if (x != null && one(() => { x = new Foo(2); return 1; }) > 0) {
+            print("c " + x.v.toString());
+        }
+        // Die Bedingung prüft x nach dem Lambda noch einmal.
+        if (one(() => { x = null; x = new Foo(2); return 1; }) > 0 && eat(null) == false && x != null) {
+            print("d " + x.v.toString());
+        }
+        // Der Text wird nicht ausgewertet, solange die Bedingung gilt.
+        assert(x != null, text(take(mut x)));
+        print("e " + x.v.toString());
+        // Hebt ein Operand die Verengung auf, zählt nur eine spätere Prüfung.
+        if (x != null && eat(take(mut x)) && x != null) {
+            print("nie " + x.v.toString());
+        }
+        if (x == null) {
+            x = new Foo(3);
+        }
+        print("f " + x.v.toString());
+        // take und replace wirken wie eine Zuweisung.
+        discard take(mut x);
+        discard replace(mut x, new Foo(4));
+        print("g " + x.v.toString());
+    }
+}
+
+i32 main(string[] args) {
+    T::m(new Foo(1));
+    return 0;
+}

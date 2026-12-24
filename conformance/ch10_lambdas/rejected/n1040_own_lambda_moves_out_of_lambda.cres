@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.7, R-10.8
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das äußere Lambda leiht v nur und kann mehrmals laufen; das own-Lambda darin kann v nicht in sich verschieben).
+package conformance.ch10;
+
+class T {
+public:
+    static own R ap<R>(Func<i32, R> f) {
+        discard f(1);
+        return f(2);
+    }
+    static void m() {
+        i32[] v = [1, 2, 3];
+        Func<i32, i32> g = T::ap((i32 a) => own (i32 z) => v[0] + z); // FEHLER
+        print(g(5).toString());
+    }
+}

@@ -8,8 +8,8 @@ in a copy of the sources (own target directory or build cache) and checked with
   1. the cases of combos.py (static verdict, rules and every message of this compiler), compared
      with the unchanged compiler,
   2. the accepted and rejected conformance tests of all chapters, for cresc also the runtime tests
-     of chapters 4, 5, 8, 10 and 12 in its interpreter,
-  3. for crescc, if it survived 1 and 2: the runtime tests of chapters 4, 5, 8, 10 and 12, built
+     of chapters 4, 5, 6, 8, 9, 10 and 12 in its interpreter,
+  3. for crescc, if it survived 1 and 2: the runtime tests of chapters 4, 5, 6, 8, 9, 10 and 12, built
      natively with a fresh build cache (the checker records moves and places for the code generator).
 
 A mutant is killed when a case changes its verdict or a test fails; it survives when everything
@@ -66,7 +66,11 @@ TARGETS = {
                   # R-5.23: woher der Borrow kommt, den eine Methode zurückgibt
                   "borrow_source", "maybe_shared", "note_source", "copied_element",
                   # was ein abgeleiteter Typ enthalten darf (R-4.40, R-4.45, R-4.51)
-                  "no_value", "slice_stored"],
+                  "no_value", "slice_stored",
+                  # Fluss: Verluste und Sprünge durch try und finally (R-9.17), Variablen neu setzen
+                  # (R-6.11), Move aus einem Lambda (R-10.7)
+                  "assigned", "note_loss", "leave", "finally_block", "after_finally", "updated_type",
+                  "captured_move"],
         "more": [{"file": "cresc/crates/cres-sema/src/ty.rs", "funcs": ["unfinished"]}],
     },
     "crescc": {
@@ -78,7 +82,9 @@ TARGETS = {
                   "ctorReturn", "checkFieldsSet", "ctorOpen", "baseCtorCall", "ctorRead", "ctorThis", "noBody",
                   "keep", "shares", "sharesWrite", "pushLoan",
                   "borrowSource", "rootSource", "stepsMayShare", "noteSource", "copiedElement", "hiddenRoot",
-                  "noValue", "sliceStored"],
+                  "noValue", "sliceStored",
+                  "assigned", "noteLoss", "leave", "leaveThrough", "finallyBlock", "afterFinally", "updatedType",
+                  "capturedMove", "andOr"],
         # M59: die Form selbst (weitere Dateien desselben Programms)
         "more": [{"file": "cres-compiler/front/src/compiler/sema/AccessPath.cres",
                   "funcs": ["placeRoot", "namedRoot", "placeLength", "topFrom", "placeUpTo", "startPlace",
@@ -288,7 +294,8 @@ class Worker:
         return self.count(out, code)
 
 
-RUNTIME_CHAPTERS = ("ch04_types", "ch05_ownership", "ch08_statements", "ch10_lambdas", "ch12_execution")
+RUNTIME_CHAPTERS = ("ch04_types", "ch05_ownership", "ch06_null_safety", "ch08_statements", "ch09_exceptions",
+                    "ch10_lambdas", "ch12_execution")
 
 
 def prepare_tests(base, impl="crescc"):

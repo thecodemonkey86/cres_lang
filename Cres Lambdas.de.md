@@ -36,6 +36,8 @@ Alle Festlegungen sind entschieden (siehe „Cres Designentscheidungen“, Absch
 - **veränderbar**, wenn der Rumpf der Variable etwas zuweist, sie veränderbar leiht (`mut x`) oder eine `mut`-Methode auf ihr aufruft, und dasselbe für ihre Felder;
 - sonst **lesend**.
 
+Verschieben kann ein normales Lambda eine erfasste Variable nicht: Es leiht sie nur und kann mehrmals laufen. Das gilt auch für ein `own`-Lambda in seinem Rumpf, das sie in sich verschieben müsste (R-10.8): `f((i32 a) => own (i32 z) => v[0] + z)` ist mit einem `i32[] v` von außen ein Fehler. Kopierbare Werte und Variablen, die erst im äußeren Lambda entstehen, darf es erfassen (präzisiert am 24.12.2026).
+
 Ein normales Lambda darf nur als Argument eines Aufrufs stehen oder geklammert direkt aufgerufen werden (`((i32 v) => v + 1)(3)`). Seine Borrows gelten für die Dauer dieses Aufrufs und gehen in die Loan-Prüfung des Aufrufs ein wie Borrow-Argumente (Kapitel 5, R-5.9 und R-5.10), auch gegenüber den Argumenten nach dem Lambda und für jeden Typ, auch einen kopierbaren (entschieden am 23.12.2026): `f(() => { x = new B(9); return 1; }, x)` ist ein Fehler wie `f(mut x, x)`, ebenso zwei Lambdas eines Aufrufs, von denen eines schreibt, was das andere benutzt. `sort(mut list, (Foo a, Foo b) => a.x < list.length)` ist deshalb ein Fehler, weil `list` zugleich veränderbar und lesend geliehen würde. Die Stufen und Endoperationen einer Kette (Kapitel 13, R-13.109) nehmen normale Lambdas als Argumente; der Compiler setzt sie in die verschmolzene Schleife ein.
 
 **R-10.8 (`own`-Lambda).** Ein `own`-Lambda erfasst per Wert, und zwar in dem Moment, in dem der Lambda-Ausdruck ausgewertet wird:
@@ -49,9 +51,9 @@ Spätere Änderungen an der Variable sieht das Lambda nicht.
 
 **R-10.10 (Kein this in `own`-Lambdas).** Ein `own`-Lambda darf `this` weder direkt noch indirekt (über Member ohne Objekt) verwenden, denn `this` ist ein Borrow. Man holt die benötigten Werte vorher in lokale Variablen.
 
-**R-10.11 (Unveränderlich).** Im Rumpf eines `own`-Lambdas sind die erfassten Werte unveränderlich: keine Zuweisung an eine erfasste Variable, und auf einem erfassten `own`-Objekt weder `mut`-Borrow noch `mut`-Methode. Ein Aufruf verändert das Lambda deshalb nie. Ausgenommen sind Objekte hinter einem erfassten `shared`-Verweis: Sie bleiben veränderbar, wie über jeden `shared`-Verweis (Kapitel 5, V-1 und V-8, mit Laufzeitprüfung). Veränderlichen Zustand hält man deshalb in einem erfassten `shared`-Objekt.
+**R-10.11 (Unveränderlich).** Im Rumpf eines `own`-Lambdas sind die erfassten Werte unveränderlich: keine Zuweisung an eine erfasste Variable, kein Move aus ihr, auch nicht in ein inneres `own`-Lambda (R-10.8), und auf einem erfassten `own`-Objekt weder `mut`-Borrow noch `mut`-Methode. Ein Aufruf verändert das Lambda deshalb nie. Ausgenommen sind Objekte hinter einem erfassten `shared`-Verweis: Sie bleiben veränderbar, wie über jeden `shared`-Verweis (Kapitel 5, V-1 und V-8, mit Laufzeitprüfung). Veränderlichen Zustand hält man deshalb in einem erfassten `shared`-Objekt.
 
-**R-10.12 (Verengung).** Eine verengte Variable ist auch im Lambda verengt, außer das Lambda weist ihr einen nullbaren Wert zu; dann endet ihre Verengung im Rumpf und ab dem Lambda auch außen (Kapitel 6, R-6.13).
+**R-10.12 (Verengung).** Eine verengte Variable ist auch im Lambda verengt, außer das Lambda weist ihr einen nullbaren Wert zu, auch mit `replace` oder `take`; dann endet ihre Verengung im Rumpf und ab dem Lambda auch außen (Kapitel 6, R-6.13).
 
 ## 4. Funktionstypen und Funktionswerte
 
@@ -111,8 +113,8 @@ Die Testprogramme liegen in `conformance/ch10_lambdas/`; geprüft werden sie mit
 |---|---|---|
 | R-10.3, R-10.4 Rückgabetyp, `var` | `a01_basics.cres`; Laufzeit `l11_own_lambdas_in_inferred_types.cres` | `n01_non_own_lambda_in_var.cres`, `n02_return_type_mismatch.cres`, `n46_regular_lambda_in_tuple_argument.cres` bis `n52_called_lambda_result_null.cres` |
 | R-10.5 Rumpf | `a01_basics.cres` | `n03_break_from_lambda.cres` |
-| R-10.7 normales Lambda | `a02_capture.cres`, Laufzeit `l10_lambda_loans_end_with_call.cres` | `n04_store_non_own_lambda.cres`, `n05_loan_conflict.cres`, `n31_lambda_loan_covers_later_argument.cres` bis `n41_lambda_loan_covers_argument_of_direct_call.cres`, `n45_string_argument_in_second_lambda.cres` |
-| R-10.8 – R-10.11 `own`-Lambda | `a02_capture.cres` | `n06_borrow_by_value.cres`, `n07_this_in_own_lambda.cres`, `n08_mutate_captured_value.cres`, `n09_moved_after_capture.cres` |
+| R-10.7 normales Lambda | `a02_capture.cres`, Laufzeit `l10_lambda_loans_end_with_call.cres` | `n04_store_non_own_lambda.cres`, `n05_loan_conflict.cres`, `n31_lambda_loan_covers_later_argument.cres` bis `n41_lambda_loan_covers_argument_of_direct_call.cres`, `n45_string_argument_in_second_lambda.cres`, `n1040_own_lambda_moves_out_of_lambda.cres` |
+| R-10.8 – R-10.11 `own`-Lambda | `a02_capture.cres`; Laufzeit `l1042_own_lambda_inside_lambda.cres` | `n06_borrow_by_value.cres`, `n07_this_in_own_lambda.cres`, `n08_mutate_captured_value.cres`, `n09_moved_after_capture.cres`, `n1041_own_lambda_moves_out_of_own_lambda.cres` |
 | R-10.13, R-10.14 Func | `a03_function_types.cres` | `n10_mut_on_return_type.cres`, `n11_mut_in_other_type.cres`, `n12_parameter_mismatch.cres` |
 | R-10.15 – R-10.17 Funktionswerte | `a03_function_types.cres`, Laufzeit `l06_direct_call_arguments.cres`, `l08_shared_function_value.cres`, `l09_function_types_run.cres`; Kapitel 5: Laufzeit `l133_running_function_value_replaces_itself.cres` bis `l135_function_value_replaced_by_its_argument.cres` | `n13_copy_func.cres`, `n14_store_parameter.cres`, `n15_unused_result.cres`, `n30_copy_shared_func.cres`, `n42_function_value_moved_by_own_argument.cres` bis `n44_function_value_of_choice_moved_by_argument.cres`; Kapitel 6: `n34` bis `n39` |
 | R-10.1, R-10.19 zerlegender Parameter | `l05_destructuring_parameter.cres` | `n21_destructuring_parameter_mut.cres`, `n22_destructuring_parameter_count.cres`, `n23_destructuring_parameter_widened.cres` |

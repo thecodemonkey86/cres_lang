@@ -115,6 +115,25 @@ public:
     }
 }
 
+// Ein try mit finally, dessen Rumpf oder catch gerade geprüft wird: die Stände der Sprünge, die es
+// verlassen. Sie laufen erst durch den finally-Block (R-9.9) und dann weiter zu ihrem Ziel.
+class Final {
+public:
+    // Zahl der Sprungziele um dieses try herum
+    i64 outside;
+    // Variablen ab dieser Nummer entstehen erst im try
+    i64 limit;
+    Flow[] breaks = [];
+    Flow[] continues = [];
+    // Stände, mit denen die Prüfung des finally-Blocks begann und endete
+    Flow start = Flow::deadFlow();
+    Flow end = Flow::deadFlow();
+    constructor(i64 outside, i64 limit) {
+        this.outside = outside;
+        this.limit = limit;
+    }
+}
+
 // Ein Methodenrumpf oder ein Lambda-Rumpf
 class Frame {
 public:
@@ -125,8 +144,9 @@ public:
     bool ownLambda;
     i64 inFinally = 0;
     Jump[] jumps = [];
-    // Vereinigung aller Stände in umgebenden try-Blöcken (R-6.12, R-9.17)
+    // je umgebendem try-Block, was an irgendeiner Stelle darin gelten kann (R-6.12, R-9.17, noteLoss)
     Flow[] tries = [];
+    Final[] finals = [];
     // Stelle des ersten return, dessen Wert null ohne Typ ist (R-10.3); Zeile 0: keiner
     i32 nullLine = 0;
     i32 nullCol = 0;
@@ -365,9 +385,9 @@ private:
     string[] lastCaptures = [];
     // M63: je Eintrag von lastCaptures, ob das own-Lambda die Variable verschiebt
     bool[] lastCapMoves = [];
-    // Variablen, deren Verengung ein Lambda aufgehoben hat, in der Reihenfolge der Lambdas
-    // (R-6.13); eine Bedingung nimmt die ab ihrem Anfang eingetragenen aus ihren Fakten.
-    i64[] lambdaCleared = [];
+    // Verengte Variablen, wenn das zuletzt geprüfte && oder || wahr bzw. falsch ist (R-6.6)
+    IdSet andOrW = new IdSet();
+    IdSet andOrF = new IdSet();
     // das nächste Array-Literal ist der Puffer einer Kette ($seqv, R-4.51)
     bool chainBuffer = false;
     // Proben der Argumente im aktuellen Rumpf, nach Knoten (probeArg)
@@ -2281,7 +2301,8 @@ private:
         return -1;
     }
 
-    // W(c) und F(c) (R-6.6)
+    // W(c) und F(c) (R-6.6), wie sie gelten, nachdem c ausgewertet ist: Gefragt wird direkt nach der
+    // Prüfung von c.
     (IdSet, IdSet) facts(Node e) {
         if (e.kind == "paren") {
             return facts(e.kids[0]);
@@ -2290,15 +2311,8 @@ private:
             (IdSet w, IdSet f) = facts(e.kids[0]);
             return (f, w);
         }
-        if (e.kind == "binary" && e.text == "&&") {
-            (IdSet wa, IdSet fa) = facts(e.kids[0]);
-            (IdSet wb, IdSet fb) = facts(e.kids[1]);
-            return (IdSet::unite(wa, wb), IdSet::inter(fa, fb));
-        }
-        if (e.kind == "binary" && e.text == "||") {
-            (IdSet wa, IdSet fa) = facts(e.kids[0]);
-            (IdSet wb, IdSet fb) = facts(e.kids[1]);
-            return (IdSet::inter(wa, wb), IdSet::unite(fa, fb));
+        if (e.kind == "binary" && (e.text == "&&" || e.text == "||")) {
+            return (andOrW.dup(), andOrF.dup());
         }
         if (e.kind == "binary" && (e.text == "==" || e.text == "!=")) {
             i64 v = -1;
@@ -3179,15 +3193,19 @@ private:
         return it;
     }
 
-    // Zuweisung an eine lokale Variable: zugewiesen, verfügbar, verengt nach R-6.11
+    // Eine lokale Variable bekommt einen Wert, durch eine Zuweisung, replace oder take (dann null):
+    // zugewiesen, verfügbar, verengt nach R-6.11
     void assigned(i64 id, i64 value) mut {
         if (flow.dead) {
             return;
         }
         discard flow.removeUnassigned(id);
         discard flow.takeMoved(id);
-        if (types.isNullable(value) && !types.isError(value)) {
+        // Nimmt die Variable kein null auf, ist der Fehler gemeldet (R-6.1), und mehr folgt daraus nicht.
+        i64 li = localById(id);
+        if ((li < 0 || types.isNullable(locals[li].ty)) && types.isNullable(value)) {
             flow.unnarrow(id, "R-6.11");
+            noteLoss();
             // R-6.13: Die Zuweisung in einem Lambda hebt die Verengung auch außerhalb auf.
             for (i64 f = captureFrom(id); f < frames.length; f++) {
                 frames[f].clears.add(id);
@@ -3258,28 +3276,18 @@ private:
                 errAlso(e.line, e.col, "R-5.3", a, (n.startsWith("$seq") ? "The element of the chain" : n) + " is borrowed and cannot be moved or stored");
                 return;
             }
-            i64 from = captureFrom(id);
-            i64 to = frames.length;
-            if (from < to) {
-                bool isOwn = false;
-                for (i64 f = from; f < to; f++) {
-                    if (frames[f].ownLambda) {
-                        isOwn = true;
-                    }
-                }
-                if (isOwn) {
-                    err(e.line, e.col, "R-10.11", n + " is captured by the own lambda and cannot be moved");
-                } else {
-                    err(e.line, e.col, "R-10.7", "A regular lambda borrows " + n + " and cannot move it");
-                }
+            string[] none = [];
+            if (capturedMove(id, e.line, e.col, none)) {
                 return;
             }
             access(new Place(id), true, e.line, e.col);
             flow.putMoved(id, reason);
+            noteLoss();
             if (quiet == 0 && e.id >= 0) {
                 setMoves(e.id);
             }
-            if (callMoved.length > 0) {
+            // Eine Probe zählt nicht: Die Prüfung danach hielte ihren Move für einen früheren.
+            if (quiet == 0 && callMoved.length > 0) {
                 callMoved[callMoved.length - 1].ids.push(id);
             }
             return;
@@ -3337,6 +3345,21 @@ private:
         }
     }
 
+    // Verschieben einer Variable, die ein umgebendes Lambda nur erfasst (R-10.7, R-10.11): ein Fehler,
+    // denn das Lambda kann mehrmals laufen; true, wenn er gemeldet ist
+    bool capturedMove(i64 id, i32 line, i32 col, string[] also) mut {
+        if (captureFrom(id) >= frames.length) {
+            return false;
+        }
+        string nm = placeName(new Place(id));
+        if (capturedByOwnLambda(id)) {
+            errAlso(line, col, "R-10.11", also, nm + " is captured by the own lambda and cannot be moved");
+        } else {
+            errAlso(line, col, "R-10.7", also, "A regular lambda borrows " + nm + " and cannot move it");
+        }
+        return true;
+    }
+
     // Ein geteilter Wert für ein Ziel, das besitzt (V-9)?
     bool sharedToOwn(i64 from, i64 dest) {
         if (!types.isShared(from)) {
@@ -3364,12 +3387,14 @@ private:
         return t >= 0 && types.isShared(t) != types.isShared(vt) ? t : vt;
     }
 
-    // Stand nach einer Anweisung in alle umgebenden try-Blöcke übernehmen
-    void noteTryState() mut {
+    // Gerade ist eine Variable verschoben oder ihre Verengung aufgehoben worden. Eine Exception kann an
+    // jeder Stelle entstehen; der Stand gilt deshalb für catch und finally jedes umgebenden try, auch
+    // wenn dieselbe Anweisung ihn gleich wieder ändert wie in f = make(f); (R-6.12, R-9.17). Was ein
+    // try-Block zuweist oder verengt, zählt dort nicht; mehr als die Verluste braucht es nicht.
+    void noteLoss() mut {
         if (frames.length == 0) {
             return;
         }
-        // join liest den Stand nur; keine Kopie, auch nicht ohne offenes try (M7)
         i64 t = top();
         for (i64 i = 0; i < frames[t].tries.length; i++) {
             Flow j = frames[t].tries[i].join(flow, "R-6.12", "R-9.17");
@@ -3644,36 +3669,13 @@ private:
 
     // Prüft eine Bedingung und liefert ihre Fakten W(c), F(c) (R-6.6)
     (IdSet, IdSet) cond(Node e) mut {
-        i64 mark = lambdaCleared.length;
         var boolTy = types.ofPrim("bool");
         i64 t = expr(e, boolTy);
         if (!types.isError(t) && !types.isBool(t)) {
             string msg = "Condition has type " + show(t) + ", expected bool";
             err(e.line, e.col, "R-4.3", msg);
         }
-        (IdSet w, IdSet f) = facts(e);
-        // Grund für spätere Meldungen: Die Verengung endete im Lambda, nicht vor der Bedingung.
-        if (!flow.dead) {
-            for (i64 k = mark; k < lambdaCleared.length; k++) {
-                i64 id = lambdaCleared[k];
-                if (!flow.nonnull.has(id)) {
-                    flow.putLost(id, "R-6.13");
-                }
-            }
-        }
-        return factsAfter(mark, w, f);
-    }
-
-    // R-6.13: Weist ein Lambda in der Bedingung einer Variable einen nullbaren Wert zu, gilt
-    // für sie kein Fakt der Bedingung (x != null && f(() => { x = null; })).
-    (IdSet, IdSet) factsAfter(i64 mark, IdSet w, IdSet f) {
-        IdSet w2 = w.dup();
-        IdSet f2 = f.dup();
-        for (i64 k = mark; k < lambdaCleared.length; k++) {
-            discard w2.remove(lambdaCleared[k]);
-            discard f2.remove(lambdaCleared[k]);
-        }
-        return (w2, f2);
+        return facts(e);
     }
 
     bool stmt(Node s) mut {
@@ -3684,7 +3686,6 @@ private:
         if (!completes) {
             flow = Flow::deadFlow();
         }
-        noteTryState();
         return completes;
     }
 
@@ -4065,20 +4066,91 @@ private:
                 rule = "R-9.10";
             }
             err(s.line, s.col, rule, word + " outside a loop");
-        }
-        Flow state = flow.dup();
-        if (isBreak) {
-            if (frames[t].jumps.length > 0) {
-                frames[t].jumps[frames[t].jumps.length - 1].breaks.push(state);
-            }
             return;
         }
-        for (i64 j = frames[t].jumps.length - 1; j >= 0; j--) {
-            if (frames[t].jumps[j].isLoop) {
-                frames[t].jumps[j].continues.push(state);
-                return;
-            }
+        Flow state = flow.dup();
+        leave(isBreak, state);
+    }
+
+    // Ein break oder continue mit dem Stand state: Er gilt am Ziel des Sprungs oder, liegt ein try mit
+    // finally dazwischen, zuerst am Anfang von dessen finally-Block (R-9.9).
+    void leave(bool isBreak, own Flow state) mut {
+        i64 t = top();
+        i64 target = frames[t].jumps.length - 1;
+        while (!isBreak && target >= 0 && !frames[t].jumps[target].isLoop) {
+            target--;
         }
+        if (target < 0) {
+            return;
+        }
+        i64 f = frames[t].finals.length - 1;
+        if (f >= 0 && frames[t].finals[f].outside > target) {
+            if (isBreak) {
+                frames[t].finals[f].breaks.push(state);
+            } else {
+                frames[t].finals[f].continues.push(state);
+            }
+        } else if (isBreak) {
+            frames[t].jumps[target].breaks.push(state);
+        } else {
+            frames[t].jumps[target].continues.push(state);
+        }
+    }
+
+    // Sprünge mit den Ständen states verlassen das try von last; hinter seinem finally-Block f geht es
+    // weiter zu ihrem Ziel.
+    void leaveThrough(Node f, Final last, bool isBreak, Flow[] states) mut {
+        i64 t = top();
+        i64 n = frames[t].jumps.length;
+        bool atLoop = !isBreak || (n > 0 && frames[t].jumps[n - 1].isLoop);
+        Flow state = Flow::deadFlow();
+        for (Flow x : states) {
+            state = state.join(x, atLoop ? "R-6.9" : "R-6.8", atLoop ? "R-5.16" : "R-5.15");
+        }
+        Flow end = afterFinally(f, last, state);
+        if (!end.dead) {
+            leave(isBreak, end);
+        }
+    }
+
+    // Prüft einen finally-Block ab dem Stand start; liefert, ob er normal enden kann.
+    bool finallyBlock(Node f, own Flow start, Place[] returned) mut {
+        flow = start;
+        // R-9.17: Was ein return im try oder catch als Borrow zurückgibt, ist hier noch geliehen
+        i64 depth = scopeMarks.length + 1;
+        for (Place pl : returned) {
+            pushLoan(pl.dup(), false, UntilKind::Block, depth, "R-9.17");
+        }
+        i64 t = top();
+        frames[t].inFinally++;
+        i64 savedLoops = frames[t].loops;
+        i64 savedSwitches = frames[t].switches;
+        frames[t].loops = 0;
+        frames[t].switches = 0;
+        bool completes = block(f);
+        frames[t].loops = savedLoops;
+        frames[t].switches = savedSwitches;
+        frames[t].inFinally--;
+        return completes;
+    }
+
+    // Stand hinter dem finally-Block f auf dem Weg, der ihn mit dem Stand state erreicht (ohne
+    // Meldungen). Meist ändert ein try für die Variablen von vorher nichts: Dann beginnt der Weg wie die
+    // Prüfung in last und endet wie sie. Das spart die Proben, die sich sonst mit jedem finally in einem
+    // finally verdoppeln.
+    Flow afterFinally(Node f, Final last, own Flow state) mut {
+        if (state.dead) {
+            return state;
+        }
+        if (state.sameBelow(last.start, last.limit)) {
+            return last.end.dup();
+        }
+        ProbeState st = beginProbe();
+        Place[] none = [];
+        discard finallyBlock(f, state, none);
+        Flow end = flow.dup();
+        endProbe(mut st);
+        return end;
     }
 
     void throwStmt(Node s) mut {
@@ -4130,10 +4202,14 @@ private:
         i64 t = top();
         Place[] none = [];
         Place[] outerReturned = replace(mut frames[t].returned, none);
+        bool hasFinally = s.kids[s.kids.length - 1].kind == "finally";
+        if (hasFinally) {
+            i64 outside = frames[t].jumps.length;
+            frames[t].finals.push(new Final(outside, nextId));
+        }
         frames[t].tries.push(pre.dup());
         bool completes = block(s.kids[0]);
-        Flow accTry = frames[t].tries.pop();
-        Flow acc = accTry.join(flow, "R-6.12", "R-9.17");
+        Flow acc = frames[t].tries.pop();
         Flow entry = Flow::deadFlow();
         if (!pre.dead) {
             entry = relabel(acc, pre);
@@ -4182,44 +4258,33 @@ private:
             }
             popScope();
             Flow cacc = frames[t].tries.pop();
-            fin = fin.join(cacc, "R-6.12", "R-9.17").join(flow, "R-6.12", "R-9.17");
+            fin = fin.join(cacc, "R-6.12", "R-9.17");
             out = out.join(flow, "R-6.8", "R-5.15");
         }
-        flow = out;
         Place[] none2 = [];
         Place[] returned = replace(mut frames[t].returned, none2);
-        ref Node last = s.kids[s.kids.length - 1];
-        if (last.kind == "finally") {
-            Flow normal = flow.dup();
-            flow = Flow::deadFlow();
+        if (hasFinally) {
+            // Gemeldet wird unter der Vereinigung aller Stände, mit denen der Block beginnen kann.
+            ref Node f = s.kids[s.kids.length - 1].kids[0];
+            Final last = frames[t].finals.pop();
             if (!pre.dead) {
-                flow = relabel(fin, pre);
+                last.start = relabel(fin, pre);
             }
-            // R-9.17: Was ein return im try oder catch als Borrow zurückgibt, ist hier noch geliehen
-            i64 depth = scopeMarks.length + 1;
-            for (Place pl : returned) {
-                pushLoan(pl.dup(), false, UntilKind::Block, depth, "R-9.17");
-            }
-            frames[t].inFinally++;
-            i64 savedLoops = frames[t].loops;
-            i64 savedSwitches = frames[t].switches;
-            frames[t].loops = 0;
-            frames[t].switches = 0;
-            bool fc = block(last.kids[0]);
-            frames[t].loops = savedLoops;
-            frames[t].switches = savedSwitches;
-            frames[t].inFinally--;
-            if (!fc) {
+            if (!finallyBlock(f, last.start.dup(), returned)) {
                 completes = false;
             }
+            last.end = flow.dup();
             // R-7.7: Ein return im try oder catch läuft noch durch diesen Block.
             for (i64 i = exits; i < ctorExits.length; i++) {
                 ctorExits[i].keep(flow);
             }
-            if (normal.dead) {
-                flow = Flow::deadFlow();
-            }
+            // R-9.9: Danach geht es auf jedem Weg so weiter wie ohne finally, mit dem Stand dieses Wegs
+            // und dem, was der Block daran ändert.
+            leaveThrough(f, last, true, last.breaks);
+            leaveThrough(f, last, false, last.continues);
+            out = afterFinally(f, last, out);
         }
+        flow = out;
         // Umgibt noch ein try diese Anweisung, gilt für sein finally dasselbe
         if (frames[t].tries.length > 0) {
             for (Place pl : returned) {
@@ -4790,26 +4855,42 @@ private:
         }
         // Verbundzuweisung (R-8.20)
         string bop = op.substring(0, 1);
-        tt = nonNullOperand(tt, target, target.line, target.col);
+        tt = updatedType(tt, target);
         if (types.isString(tt) && bop == "+") {
             i64 vt = expr(value, tt);
             discard requireAt(vt, tt, value.line, value.col);
             movedTarget(target, narrowed);
-            return;
-        }
-        i64 vt = types.error();
-        if (isLiteral(value)) {
-            vt = expr(value, tt);
         } else {
-            vt = expr(value, -1);
+            i64 vt = types.error();
+            if (isLiteral(value)) {
+                vt = expr(value, tt);
+            } else {
+                vt = expr(value, -1);
+            }
+            vt = nonNullOperand(vt, value, value.line, value.col);
+            movedTarget(target, narrowed);
+            i64 result = arith(bop, tt, vt, target.line, target.col);
+            if (!types.isError(result) && !types.isError(tt) && !assignable(result, tt)) {
+                string msg = show(tt) + " " + bop + "= " + show(vt) + " produces " + show(result) + ", which is incompatible with " + show(tt);
+                err(target.line, target.col, "R-8.20", msg);
+            }
         }
-        vt = nonNullOperand(vt, value, value.line, value.col);
-        movedTarget(target, narrowed);
-        i64 result = arith(bop, tt, vt, target.line, target.col);
-        if (!types.isError(result) && !types.isError(tt) && !assignable(result, tt)) {
-            string msg = show(tt) + " " + bop + "= " + show(vt) + " produces " + show(result) + ", which is incompatible with " + show(tt);
-            err(target.line, target.col, "R-8.20", msg);
+        // Gerechnet wird mit dem Wert von vor der rechten Seite (R-8.4), das Ergebnis ist nie null.
+        i64 id = localIdOf(target);
+        if (id >= 0) {
+            assigned(id, tt);
         }
+    }
+
+    // Typ des Ziels von op=, ++ und --, das gelesen und geschrieben wird: Anders als bei = zählt bei
+    // einer Variable, ob sie verengt ist (R-6.5, R-6.23). Liefert den Typ ohne ?
+    i64 updatedType(i64 declared, Node target) mut {
+        i64 t = declared;
+        i64 id = localIdOf(target);
+        if (id >= 0 && !types.isError(declared)) {
+            t = localType(localById(id));
+        }
+        return nonNullOperand(t, target, target.line, target.col);
     }
 
     // Verengte lokale Variable, unter der ein Ort liegt (n in n.ns[0]); -1: keine
@@ -4821,14 +4902,20 @@ private:
         return -1;
     }
 
-    // R-6.13, R-8.4: Der Ort wird nach what neu bestimmt; hat ein Lambda darin die Verengung
-    // der Variable aufgehoben, unter der er liegt, kann sie jetzt null sein.
+    // R-8.4: Der Ort wird nach what neu bestimmt; hat ein Lambda, take oder replace darin die Verengung
+    // der Variable aufgehoben, unter der er liegt (R-6.11, R-6.13), kann sie jetzt null sein.
     void lostNarrowing(i64 narrowed, i32 line, i32 col, string what) mut {
         if (narrowed < 0 || flow.dead || flow.nonnull.has(narrowed)) {
             return;
         }
         string nm = placeName(new Place(narrowed));
-        errAlso(line, col, "R-6.2", ["R-6.13", "R-8.4"], nm + " may be null after " + what + ", which assigns it in a lambda");
+        string[] a = [];
+        i64 k = flow.lost.find(narrowed);
+        if (k >= 0) {
+            a.push(flow.lost.vals[k]);
+        }
+        a.push("R-8.4");
+        errAlso(line, col, "R-6.2", a, nm + " may be null after " + what + ", which changes it");
     }
 
     // R-5.7, R-5.13: Erst der Wert, dann der Ort; x.f = g(x) verschiebt x vor dem Schreiben.
@@ -6235,11 +6322,16 @@ private:
     i64 incDec(Node x, i32 line, i32 col) mut {
         // ++ und -- lesen das Ziel, bevor sie schreiben (R-4.46).
         readTarget(x);
-        i64 t = lvalue(x);
+        i64 lt = lvalue(x);
+        i64 t = updatedType(lt, x);
         if (!types.isError(t) && !types.isInteger(t)) {
             string msg = "++ and -- require integers, got " + show(t);
             err(line, col, "R-8.8", msg);
             return types.error();
+        }
+        i64 id = localIdOf(x);
+        if (id >= 0) {
+            assigned(id, t);
         }
         return t;
     }
@@ -6408,35 +6500,59 @@ private:
         return (lt, rt);
     }
 
+    // Operand von && und ||: Er hat den Typ bool (R-4.3).
+    void boolOperand(string op, Node x) mut {
+        i64 boolT = types.ofPrim("bool");
+        i64 t = expr(x, boolT);
+        if (!types.isError(t) && !types.isBool(t)) {
+            string msg = op + " requires bool, got " + show(t);
+            err(x.line, x.col, "R-4.3", msg);
+        }
+    }
+
+    // Prüft a && b und a || b und hält ihre Fakten für facts fest (R-6.6, R-6.7).
+    void andOr(string op, Node l, Node r) mut {
+        boolOperand(op, l);
+        (IdSet wa, IdSet fa) = facts(l);
+        // R-6.7: b läuft nur unter W(a) bzw. F(a); mit den Fakten skip läuft es nicht.
+        bool and = op == "&&";
+        IdSet run = and ? wa.dup() : fa.dup();
+        IdSet skip = and ? fa : wa;
+        Flow before = flow.dup();
+        flow.narrow(run);
+        // Grund für Meldungen in b; ein Fakt von vor der Bedingung gilt weiter (R-6.14).
+        for (i64 v : IdSet::minus(skip, flow.nonnull).items) {
+            flow.unnarrow(v, "R-6.7");
+        }
+        boolOperand(op, r);
+        (IdSet wb, IdSet fb) = facts(r);
+        Flow after = replace(mut flow, new Flow());
+        // R-6.6: Danach gilt, was auf jedem Weg gilt, der zu diesem Ergebnis führt. Was b aufhebt,
+        // etwa mit take oder in einem Lambda, fehlt schon in after.
+        IdSet skipped = IdSet::unite(before.nonnull, skip);
+        IdSet w = IdSet::unite(after.nonnull, wb);
+        IdSet f = IdSet::unite(after.nonnull, fb);
+        if (and) {
+            f = IdSet::inter(skipped, f);
+        } else {
+            w = IdSet::inter(skipped, w);
+        }
+        andOrW = w;
+        andOrF = f;
+        flow = before.join(after, "R-6.7", "R-5.15");
+        for (i64 v : IdSet::minus(IdSet::unite(before.nonnull, run), after.nonnull).items) {
+            // Grund für spätere Meldungen: Die Verengung endete in b, nicht schon vorher.
+            i64 k = after.lost.find(v);
+            if (k >= 0) {
+                flow.putLost(v, after.lost.vals[k]);
+            }
+        }
+    }
+
     i64 binary(string op, Node l, Node r, i32 line, i32 col) mut {
         i64 boolT = types.ofPrim("bool");
         if (op == "&&" || op == "||") {
-            // R-6.7: b wird unter W(a) bzw. F(a) geprüft und nur bedingt ausgewertet.
-            i64 mark = lambdaCleared.length;
-            i64 t1 = expr(l, boolT);
-            if (!types.isError(t1) && !types.isBool(t1)) {
-                string msg = op + " requires bool, got " + show(t1);
-                err(l.line, l.col, "R-4.3", msg);
-            }
-            (IdSet w0, IdSet f0) = facts(l);
-            (IdSet w, IdSet f) = factsAfter(mark, w0, f0);
-            Flow baseFlow = flow.dup();
-            IdSet add = w.dup();
-            IdSet drop = f.dup();
-            if (op == "||") {
-                add = f.dup();
-                drop = w.dup();
-            }
-            flow.narrow(add);
-            for (i64 v : IdSet::minus(drop, add).items) {
-                flow.unnarrow(v, "R-6.7");
-            }
-            i64 t2 = expr(r, boolT);
-            if (!types.isError(t2) && !types.isBool(t2)) {
-                string msg = op + " requires bool, got " + show(t2);
-                err(r.line, r.col, "R-4.3", msg);
-            }
-            flow = baseFlow.join(flow, "R-6.7", "R-5.15");
+            andOr(op, l, r);
             return boolT;
         }
         if (op == "+" || op == "-" || op == "*" || op == "/" || op == "%") {
@@ -7009,7 +7125,7 @@ private:
             i64 ot = receiver(ot0, object, safe, callee.line, callee.col);
             // R-6.16: Bei null wird der Rest der Kette übersprungen, auch die Argumente.
             Flow? baseFlow = null;
-            if (safe) {
+            if (safe || Checker::isCont(callee)) {
                 baseFlow = flow.dup();
             }
             pendingRecv = placeOf(object);
@@ -9312,11 +9428,11 @@ private:
         }
         loans = outerLoans;
         flow = outer;
-        if (!flow.dead) {
+        if (!flow.dead && frame.clears.items.length > 0) {
             for (i64 id : frame.clears.items) {
                 flow.unnarrow(id, "R-6.13");
-                lambdaCleared.push(id);
             }
+            noteLoss();
         }
         // R-10.7: Ein Lambda leiht die erfassten Variablen, solange es läuft.
         for (i64 k = 0; k < frame.capIds.length; k++) {
@@ -9356,8 +9472,9 @@ private:
                 if (li < 0) {
                     continue;
                 }
-                if (locals[li].frame <= frames.length && movable(locals[li].ty) && !locals[li].isBorrow() && !flow.dead) {
+                if (locals[li].frame <= frames.length && movable(locals[li].ty) && !locals[li].isBorrow() && !flow.dead && !capturedMove(id, line, col, ["R-10.8"])) {
                     flow.putMoved(id, "R-10.8");
+                    noteLoss();
                     lastCapMoves[ci] = true;
                 }
                 ci++;
@@ -9698,10 +9815,13 @@ private:
                 (IdSet w2, IdSet f2) = cond(args.kids[0].kids[0]);
                 w = w2;
             }
+            Flow after = flow.dup();
             if (n > 1) {
                 i64 t = expr(args.kids[1].kids[0], s);
                 discard requireE(t, s, args.kids[1].kids[0]);
             }
+            // Den Text braucht nur ein Programm, das hier endet: Weiter geht es mit dem Stand davor.
+            flow = after;
             // R-6.10: Nach assert gilt W(c).
             if (n > 0) {
                 flow.narrow(w);
@@ -9726,7 +9846,8 @@ private:
                 noBorrowedObject(args.kids[0].kids[0]);
                 i64 bl = localIdOf(args.kids[0].kids[0]);
                 if (bl >= 0) {
-                    flow.unnarrow(bl, "R-6.11");
+                    i64 nullTy = types.simple(TK::Null);
+                    assigned(bl, nullTy);
                 }
             }
             return (true, t, 0);
@@ -9735,14 +9856,20 @@ private:
             if (n != 2) {
                 err(line, col, "R-8.16", nm + " expects 2 arguments");
             }
+            // Eine Variable nimmt wie bei x = e jeden Wert ihres deklarierten Typs auf, auch wenn sie
+            // verengt ist, und ist danach nach R-6.11 verengt; heraus kommt der alte Wert.
+            i64 bl = n > 0 ? localIdOf(args.kids[0].kids[0]) : -1;
             // R-5.7: zuerst der neue Wert, dann der Ort
             i64 t = types.error();
-            if (n > 0) {
+            if (bl >= 0) {
+                t = locals[localById(bl)].ty;
+            } else if (n > 0) {
                 t = probeExpr(args.kids[0].kids[0]);
             }
+            i64 v = types.error();
             if (n > 1) {
                 ref Node vx = args.kids[1].kids[0];
-                i64 v = expr(vx, t);
+                v = expr(vx, t);
                 discard requireE(v, t, vx);
                 string[] a = ["R-5.7"];
                 consume(vx, v, t, "R-5.3", a);
@@ -9751,6 +9878,9 @@ private:
             if (n > 0) {
                 ft = fieldArg(args.kids[0].kids[0]);
                 noBorrowedObject(args.kids[0].kids[0]);
+            }
+            if (bl >= 0) {
+                assigned(bl, v);
             }
             return (true, ft, 0);
         }

@@ -1,0 +1,70 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.17, R-9.9, R-4.46, R-6.12
+// Erwartet: Ausgabe "f\n1\ng\n2 3\nzwei\n4\n5 6\n7"; Exit-Code 0
+using cres.core.Exception;
+
+class Foo {
+public:
+    i32 v;
+    constructor(i32 v) { this.v = v; }
+}
+
+class T {
+public:
+    static void eat(own Foo f) { }
+    static void fails(string text) { throw new Exception(text); }
+
+    static void m() {
+        // Hinter den finally-Block kommt nur, wer den try-Block zu Ende gebracht hat.
+        i32 y;
+        try {
+            y = 1;
+        } finally {
+            print("f");
+        }
+        print(y.toString());
+
+        Foo? x = null;
+        Foo f = new Foo(1);
+        try {
+            eat(f);
+            x = new Foo(2);
+            f = new Foo(3);
+        } finally {
+            print("g");
+        }
+        print(x.v.toString() + " " + f.v.toString());
+
+        // was der finally-Block selbst zuweist, gilt auf jedem Weg
+        i32 z;
+        try {
+            eat(f);
+            fails("zwei");
+        } catch (Exception e) {
+            print(e.message);
+            x = null;
+        } finally {
+            z = 4;
+            f = new Foo(5);
+            x = new Foo(6);
+        }
+        print(z.toString());
+        print(f.v.toString() + " " + x.v.toString());
+
+        // ein catch, das nicht normal endet, zählt nach dem try nicht
+        try {
+            x = new Foo(7);
+        } catch (Exception e) {
+            x = null;
+            return;
+        } finally {
+            f = new Foo(8);
+        }
+        print(x.v.toString());
+    }
+}
+
+i32 main(string[] args) {
+    T::m();
+    return 0;
+}

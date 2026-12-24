@@ -1,0 +1,49 @@
+// Konformitätstest Kapitel 10 – Laufzeit.
+// Regel: R-10.7, R-10.8, R-10.11
+// Erwartet: Ausgabe "3 4 2 1\n7\n9 9\n14"; Exit-Code 0
+class Box {
+public:
+    i32 v;
+    constructor(i32 v) { this.v = v; }
+}
+
+class T {
+public:
+    static own R ap<R>(Func<i32, R> f) {
+        discard f(1);
+        return f(2);
+    }
+}
+
+i32 main(string[] args) {
+    // kopierbare Werte, geteilte Werte und eigene Variablen des äußeren Lambdas
+    i32 n = 1;
+    shared Box s = new Box(3);
+    Func<i32, i32> f = T::ap((i32 a) => own (i32 z) => n + a + z);
+    Func<i32, i32> g = T::ap((i32 a) => own (i32 z) => s.v + z);
+    Func<i32, i32> h = T::ap((i32 a) => {
+        i32[] own1 = [a, a];
+        return own (i32 z) => own1[0] * z;
+    });
+    Func<i32, i32> k = T::ap((i32 a) => {
+        Box b = new Box(s.v);
+        return own (i32 z) => b.v - a * z;
+    });
+    print(f(0).toString() + " " + g(1).toString() + " " + h(1).toString() + " " + k(1).toString());
+    // ein own-Lambda im own-Lambda erfasst eine Kopie
+    Func<Func<i32>> o = own () => own () => n + 6;
+    print(o()().toString());
+    // außerhalb eines Lambdas wird weiter verschoben
+    i32[] v = [9];
+    Func<i32> p = own () => v[0];
+    print(p().toString() + " " + p().toString());
+    Box b = new Box(14);
+    Func<i32> q = own () => {
+        i32 sum = 0;
+        // ein normales Lambda im own-Lambda leiht nur
+        (() => { sum += b.v; })();
+        return sum;
+    };
+    print(q().toString());
+    return 0;
+}

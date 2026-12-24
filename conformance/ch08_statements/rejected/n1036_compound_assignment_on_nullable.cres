@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-6.23, R-6.2, R-8.20
+// Aussage: R-8.20/c
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (x += 1 liest x, und x kann null sein).
+package conformance.ch08;
+
+class T {
+public:
+    static void m(i32? a) {
+        i32? x = a;
+        x += 1; // FEHLER
+        i32 y = x + 1;
+        print(y.toString());
+    }
+}

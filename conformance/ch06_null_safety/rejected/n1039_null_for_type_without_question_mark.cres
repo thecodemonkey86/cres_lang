@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 6 – muss abgelehnt werden.
+// Regel: R-6.1
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (f nimmt kein null auf; dass f danach null sein könnte, folgt daraus nicht auch noch).
+package conformance.ch06;
+
+class Foo {
+public:
+    i32 v = 1;
+    constructor() { }
+    void run() { }
+    void put(own Foo? f) { }
+    ref Foo self() { return this; }
+}
+
+class T {
+public:
+    static i32 count(Func<void> f) { f(); return 1; }
+    static void m() {
+        Foo f = new Foo();
+        f.v = T::count(() => { f = null; }); // FEHLER
+        f.run();
+    }
+}

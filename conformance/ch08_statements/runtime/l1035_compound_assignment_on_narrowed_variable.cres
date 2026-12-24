@@ -1,0 +1,112 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.20, R-8.8, R-6.5, R-8.4
+// Aussage: R-8.20/c, R-8.8/f
+// Erwartet: Ausgabe "5 4 4\n5000000002 100 -5\n5 1.25\nabcab 5\n3 az\n7 7\n7\n6\n11 21"; Exit-Code 0
+class T {
+public:
+    static i32 one(Func<i32> f) { return f(); }
+
+    static void integers(i32? a, i64? b, i8? c, i16? d) {
+        i32? x = a;
+        i64? w = b;
+        i8? y = c;
+        i16? z = d;
+        if (x != null) {
+            x += 1;
+            x++;
+            ++x;
+            i32 old = x++;
+            i32 now = --x;
+            x *= 2;
+            x -= 3;
+            x %= 7;
+            print(x.toString() + " " + old.toString() + " " + now.toString());
+        }
+        if (w != null && y != null && z != null) {
+            w += 5000000000;
+            w++;
+            y += 1;
+            y--;
+            z -= 1;
+            z++;
+            print(w.toString() + " " + y.toString() + " " + z.toString());
+        }
+    }
+    static void floats(f64? a, f32? b) {
+        f64? x = a;
+        f32? y = b;
+        if (x != null && y != null) {
+            x += 1.5;
+            x *= 2.0;
+            y -= 0.5;
+            y /= 2.0;
+            print(x.toString() + " " + y.toString());
+        }
+    }
+    static void strings(string? a) {
+        string? s = a;
+        if (s != null) {
+            s += "b";
+            s += "c" + s;
+            print(s + " " + s.length.toString());
+        }
+    }
+    static void assigned() {
+        // Nach der Zuweisung eines nicht nullbaren Werts ist die Variable verengt.
+        i32? x = 1;
+        x += 1;
+        x++;
+        string? s = "a";
+        s += "z";
+        print(x.toString() + " " + s);
+    }
+    static void inLambda(i32? a) {
+        i32? x = a;
+        if (x != null) {
+            i32 r = one(() => { x += 2; x++; return x; });
+            print(r.toString() + " " + x.toString());
+        }
+    }
+    static void loops(i32? a) {
+        i32? x = a;
+        if (x == null) {
+            return;
+        }
+        while (x < 10) {
+            x += 3;
+        }
+        for (i32 i = 0; i < 3; i++) {
+            x--;
+        }
+        print(x.toString());
+    }
+    static void rightSideClears(i32? a) {
+        i32? x = a;
+        if (x == null) {
+            return;
+        }
+        // x += e heißt x = x + e: gerechnet wird mit dem Wert von vorher, danach ist x wieder verengt.
+        x += one(() => { x = null; return 1; });
+        print(x.toString());
+    }
+    static void captured() {
+        i32? x = 10;
+        i32 r = one(() => { x++; return 0; });
+        x += r;
+        i32 y = x + 10;
+        print(x.toString() + " " + y.toString());
+    }
+}
+
+i32 main(string[] args) {
+    T::integers(1, 1, 100, -5);
+    T::floats(1.0, 3.0);
+    T::strings("a");
+    T::strings(null);
+    T::assigned();
+    T::inLambda(4);
+    T::loops(1);
+    T::rightSideClears(5);
+    T::captured();
+    return 0;
+}

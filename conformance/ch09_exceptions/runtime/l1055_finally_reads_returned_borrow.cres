@@ -1,0 +1,56 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.17, R-5.23
+// Erwartet: Ausgabe "get 3\n3\nat 9 2\n5\nat 9 2\n4\npick 3 4\n4"; Exit-Code 0
+// Was ein return im try zurückgibt, ist im finally-Block nur lesend geliehen: Lesen darf er es.
+using cres.core.Exception;
+
+class Foo {
+public:
+    i32 v;
+    constructor(i32 v) { this.v = v; }
+}
+
+class Box {
+    Foo it = new Foo(3);
+    Foo[] all = [new Foo(4), new Foo(5)];
+public:
+    constructor() { }
+
+    ref Foo get() {
+        try {
+            return it;
+        } finally {
+            print("get " + it.v.toString());
+        }
+    }
+
+    ref Foo at(i64 i) {
+        try {
+            if (i > 1) { throw new Exception("zu groß"); }
+            return all[i];
+        } catch (Exception e) {
+            return all[0];
+        } finally {
+            i32 sum = 0;
+            for (Foo f : all) { sum += f.v; }
+            print("at " + sum.toString() + " " + all.length.toString());
+        }
+    }
+
+    ref Foo pick(bool first) {
+        try {
+            return first ? it : all[0];
+        } finally {
+            print("pick " + it.v.toString() + " " + all[0].v.toString());
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Box b = new Box();
+    print(b.get().v.toString());
+    print(b.at(1).v.toString());
+    print(b.at(2).v.toString());
+    print(b.pick(false).v.toString());
+    return 0;
+}

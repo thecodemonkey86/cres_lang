@@ -1,0 +1,77 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.17, R-6.12, R-5.4
+// Erwartet: Ausgabe "pass 1\n0 0\n2 1\nswap\n3 4\n5 6\nmake\nleer\n8"; Exit-Code 0
+using cres.core.Exception;
+
+class Foo {
+public:
+    i32 v;
+    constructor(i32 v) { this.v = v; }
+}
+
+class T {
+public:
+    static Foo pass(own Foo f, bool fails) {
+        if (fails) {
+            throw new Exception("pass " + f.v.toString());
+        }
+        return f;
+    }
+    static (Foo, Foo) swap(own Foo a, own Foo b, bool fails) {
+        if (fails) {
+            throw new Exception("swap");
+        }
+        return (b, a);
+    }
+    static Foo make(own Foo? f, bool fails) {
+        if (fails) {
+            throw new Exception("make");
+        }
+        return new Foo((f?.v ?? 0) + 1);
+    }
+
+    // Eine Variable, die der catch-Block neu belegt, gilt danach auf jedem Weg.
+    static void one(bool fails) {
+        Foo f = new Foo(1);
+        i32 n = 0;
+        try {
+            f = pass(f, fails);
+            f.v = 2;
+            n = 1;
+        } catch (Exception e) {
+            print(e.message);
+            f = new Foo(0);
+        }
+        print(f.v.toString() + " " + n.toString());
+    }
+    static void two(bool fails) {
+        Foo a = new Foo(6);
+        Foo b = new Foo(5);
+        try {
+            (a, b) = swap(a, b, fails);
+        } catch (Exception e) {
+            print(e.message);
+            (a, b) = (new Foo(3), new Foo(4));
+        }
+        print(a.v.toString() + " " + b.v.toString());
+    }
+    static void three(bool fails) {
+        Foo? x = new Foo(7);
+        try {
+            x = make(take(mut x), fails);
+        } catch (Exception e) {
+            print(e.message);
+        }
+        print(x == null ? "leer" : x.v.toString());
+    }
+}
+
+i32 main(string[] args) {
+    T::one(true);
+    T::one(false);
+    T::two(true);
+    T::two(false);
+    T::three(true);
+    T::three(false);
+    return 0;
+}

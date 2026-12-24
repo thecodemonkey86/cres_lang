@@ -1,0 +1,101 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.17, R-7.7, R-9.9
+// Erwartet: Ausgabe "fin A\nA 1 2\nfin B\nnach\nfin C\n1 3 5\n~5\n~3\n~1\nfin A\n~1\nA\nfin B\nfin C\nC 5\n~5\n~4\nfin B\n~4\nB"; Exit-Code 0
+using cres.core.Exception;
+
+class Foo {
+public:
+    i32 v;
+    constructor(i32 v) { this.v = v; }
+    destructor() { print("~" + v.toString()); }
+}
+
+// Hinter dem finally-Block sind die Felder gesetzt, die der try-Block gesetzt hat.
+class A {
+public:
+    Foo f;
+    i32 n;
+    constructor(bool fails) {
+        try {
+            f = new Foo(1);
+            if (fails) {
+                throw new Exception("A");
+            }
+            n = 2;
+        } finally {
+            print("fin A");
+        }
+        print("A " + f.v.toString() + " " + n.toString());
+    }
+}
+
+// break und return verlassen den try-Block mit gesetztem Feld.
+class B {
+public:
+    Foo f;
+    constructor(i32 b) {
+        while (true) {
+            try {
+                if (b == 0) {
+                    f = new Foo(3);
+                    break;
+                }
+                f = new Foo(4);
+                if (b == 1) {
+                    return;
+                }
+                throw new Exception("B");
+            } finally {
+                print("fin B");
+            }
+        }
+        print("nach");
+    }
+}
+
+// Der finally-Block setzt das Feld auch für ein return im try-Block.
+class C {
+public:
+    Foo f;
+    constructor(i32 b) {
+        try {
+            if (b == 0) {
+                return;
+            }
+        } finally {
+            print("fin C");
+            f = new Foo(5);
+        }
+        print("C " + f.v.toString());
+    }
+}
+
+class T {
+public:
+    static void a(bool fails) {
+        try {
+            A a = new A(fails);
+            B b = new B(0);
+            C c = new C(0);
+            print(a.f.v.toString() + " " + b.f.v.toString() + " " + c.f.v.toString());
+        } catch (Exception e) {
+            print(e.message);
+        }
+    }
+    static void b(i32 i) {
+        try {
+            B b = new B(i);
+            C c = new C(i);
+        } catch (Exception e) {
+            print(e.message);
+        }
+    }
+}
+
+i32 main(string[] args) {
+    T::a(false);
+    T::a(true);
+    T::b(1);
+    T::b(2);
+    return 0;
+}

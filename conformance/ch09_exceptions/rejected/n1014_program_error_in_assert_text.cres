@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 9 – muss abgelehnt werden.
+// Regel: R-6.2, R-6.12, R-6.10, R-9.14
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ist b falsch, setzt der Text x auf null, und der AssertError läuft durch den finally-Block).
+package conformance.ch09;
+
+class Foo {
+public:
+    i32 v;
+    constructor(i32 v) { this.v = v; }
+}
+
+class T {
+public:
+    static string text(own Foo? f) { return f == null ? "leer" : "voll"; }
+    static void m(bool b) {
+        Foo? x = new Foo(1);
+        try {
+            assert(b, text(take(mut x)));
+            print(x.v.toString());
+        } finally {
+            print(x.v.toString()); // FEHLER
+        }
+    }
+}

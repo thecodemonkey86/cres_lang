@@ -1,0 +1,139 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.17, R-9.9
+// Erwartet: Ausgabe "25\n766 255 255"; Exit-Code 0
+// Die Flussanalyse führt jeden Weg, der einen finally-Block erreicht, durch diesen Block. Sie bleibt
+// dabei sofort fertig, auch wenn 24 finally-Blöcke ineinander stehen oder acht Schleifen, die break und
+// continue durch einen finally-Block verlassen.
+class T {
+public:
+    static void nested() {
+        i32 n = 0;
+        try { n++; } finally {
+            try { n++; } finally {
+                try { n++; } finally {
+                    try { n++; } finally {
+                        try { n++; } finally {
+                            try { n++; } finally {
+                                try { n++; } finally {
+                                    try { n++; } finally {
+                                        try { n++; } finally {
+                                            try { n++; } finally {
+                                                try { n++; } finally {
+                                                    try { n++; } finally {
+                                                        try { n++; } finally {
+                                                            try { n++; } finally {
+                                                                try { n++; } finally {
+                                                                    try { n++; } finally {
+                                                                        try { n++; } finally {
+                                                                            try { n++; } finally {
+                                                                                try { n++; } finally {
+                                                                                    try { n++; } finally {
+                                                                                        try { n++; } finally {
+                                                                                            try { n++; } finally {
+                                                                                                try { n++; } finally {
+                                                                                                    try { n++; } finally {
+                                                                                                        n++;
+                                                                                                    }
+                                                                                                }
+                                                                                            }
+                                                                                        }
+                                                                                    }
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        print(n.toString());
+    }
+    static void jumps() {
+        i32 rounds = 0;
+        i32 breaks = 0;
+        i32 rest = 0;
+        for (i32 a0 = 0; a0 < 2; a0++) {
+            try {
+                rounds++;
+                if (a0 == 1) { breaks++; break; }
+                if (rounds > 0) { rest++; continue; }
+            } finally {
+                for (i32 a1 = 0; a1 < 2; a1++) {
+                    try {
+                        rounds++;
+                        if (a1 == 1) { breaks++; break; }
+                        if (rounds > 0) { rest++; continue; }
+                    } finally {
+                        for (i32 a2 = 0; a2 < 2; a2++) {
+                            try {
+                                rounds++;
+                                if (a2 == 1) { breaks++; break; }
+                                if (rounds > 0) { rest++; continue; }
+                            } finally {
+                                for (i32 a3 = 0; a3 < 2; a3++) {
+                                    try {
+                                        rounds++;
+                                        if (a3 == 1) { breaks++; break; }
+                                        if (rounds > 0) { rest++; continue; }
+                                    } finally {
+                                        for (i32 a4 = 0; a4 < 2; a4++) {
+                                            try {
+                                                rounds++;
+                                                if (a4 == 1) { breaks++; break; }
+                                                if (rounds > 0) { rest++; continue; }
+                                            } finally {
+                                                for (i32 a5 = 0; a5 < 2; a5++) {
+                                                    try {
+                                                        rounds++;
+                                                        if (a5 == 1) { breaks++; break; }
+                                                        if (rounds > 0) { rest++; continue; }
+                                                    } finally {
+                                                        for (i32 a6 = 0; a6 < 2; a6++) {
+                                                            try {
+                                                                rounds++;
+                                                                if (a6 == 1) { breaks++; break; }
+                                                                if (rounds > 0) { rest++; continue; }
+                                                            } finally {
+                                                                for (i32 a7 = 0; a7 < 2; a7++) {
+                                                                    try {
+                                                                        rounds++;
+                                                                        if (a7 == 1) { breaks++; break; }
+                                                                        if (rounds > 0) { rest++; continue; }
+                                                                    } finally {
+                                                                        rounds++;
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        print(rounds.toString() + " " + breaks.toString() + " " + rest.toString());
+    }
+}
+
+i32 main(string[] args) {
+    T::nested();
+    T::jumps();
+    return 0;
+}

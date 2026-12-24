@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 9 – muss abgelehnt werden.
+// Regel: R-5.3, R-9.17, R-9.5
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (throw e verschiebt e, bevor der finally-Block läuft).
+package conformance.ch09;
+using cres.core.Exception;
+
+class T {
+public:
+    static void m() {
+        Exception e = new Exception("x");
+        try {
+            throw e;
+        } finally {
+            print(e.message); // FEHLER
+        }
+    }
+}

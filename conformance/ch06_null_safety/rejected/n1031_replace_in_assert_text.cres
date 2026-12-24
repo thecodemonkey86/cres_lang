@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 6 – muss abgelehnt werden.
+// Regel: R-6.2, R-6.10
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Text von assert wird nur gebraucht, wenn die Bedingung falsch ist).
+package conformance.ch06;
+
+class Foo {
+public:
+    i32 v = 1;
+    constructor() { }
+    void run() { }
+    void put(own Foo? f) { }
+    ref Foo self() { return this; }
+}
+
+class U {
+public:
+    static bool eat(own Foo? f) { return f != null; }
+    static void call(Func<void> f) { f(); }
+}
+
+class T {
+public:
+    static string text(own Foo? f) { return f == null ? "leer" : "voll"; }
+    static void m(bool b) {
+        Foo? x = b ? new Foo() : null;
+        assert(b, T::text(replace(mut x, new Foo())));
+        x.run(); // FEHLER
+    }
+}

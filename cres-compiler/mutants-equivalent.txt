@@ -62,10 +62,13 @@
 # N: Merkmal ?. an einem Bereich oder as (path_of, M59). safe fragen nur safe_step (ab dem Schritt
 #    hinter dem letzten Bereich oder as) und indirect (ab dem Schritt hinter dem letzten Bereich;
 #    as zählt dort ohnehin); der Bereich oder das as selbst liegt nie in diesen Abschnitten.
+# O: Weitere Regeln einer Meldung. callMoved entscheidet nur, ob R-5.3 zusätzlich R-5.10 nennt, weil
+#    derselbe Aufruf die Variable verschoben hat; Urteil, Stelle und erste Regel bleiben gleich.
 
+cresc:assigned:+7:bool-flip:0  # B
 cresc:consume:+18:if-negate:0  # C
 cresc:consume:+4:logic:0  # F (b)
-cresc:consume:+76:logic:0  # D
+cresc:consume:+70:logic:0  # D
 cresc:lvalue:+20:bool-flip:0  # C: Bound(true) entsteht nie; für Bound(false) meldet ein späterer Zweig R-8.19 in derselben Zeile
 cresc:writable:+4:return-flip:0  # A
 cresc:writable:+8:bool-flip:0  # B
@@ -90,7 +93,8 @@ crescc:consume:+4:logic:1  # F (a, b)
 crescc:consume:+4:logic:2  # F (a, b)
 crescc:consume:+4:logic:3  # F (a, b)
 crescc:consume:+4:relop:4  # F (c)
-crescc:consume:+94:logic:0  # D
+crescc:consume:+70:relop:0  # O
+crescc:consume:+84:logic:0  # D
 crescc:lvalue:+1:relop:1  # C: (h?.b) = … meldet über die Klammer dieselbe Regel R-8.19 mit R-6.16, nur der Text nennt die Klammer
 crescc:lvalue:+47:if-negate:0  # E
 crescc:lvalue:+47:logic:0  # E

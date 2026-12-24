@@ -94,7 +94,13 @@ Own exceptions inherit directly or indirectly from `Exception` and may have furt
 
 ## 7. Interaction with other chapters
 
-**R-9.17 (Moves and assignments in try).** For the purpose of checking `catch` and `finally` blocks and the statements thereafter, a variable shall be considered to have been moved if it can be moved anywhere in the `try` block and shall be attributed only if it was before `try`. At runtime, drop flags decide (chapter 5, V-5). For narrowing: R-6.12. If a `return` in the `try` block or in a `catch` block returns a borrow (Chapter 5, R-5.23), the places it starts from stay borrowed for reading in the `finally` block, because the borrow lasts beyond it: `try { return it; } finally { it = new I(); }` is an error. For a loop element this is the source of the loop, for a result the receiver of the call, for a choice both sides (made precise on 23.12.2026).
+**R-9.17 (Moves and assignments in try).** An exception or a program error (R-9.14) can arise at any point of a block, even in the middle of a statement. From this follows what the compiler assumes where execution continues (made precise on 24.12.2026):
+- At the start of a `catch` block, a variable counts as moved if it may have been moved at any point of the `try` block, even if the same statement assigns it again right away: in `try { f = make(f); } catch (Exception e) { … }`, `f` is moved in the `catch` block because `make` can throw. It counts as assigned only if it was assigned before the `try`. For narrowing, R-6.12 applies.
+- At the start of the `finally` block, the same holds for the `try` block and the `catch` blocks together. What a `return e;` or `throw e;` in them moves is already moved there: `try { return f; } finally { print(f.v); }` is an error.
+- After the `try`, what holds is what holds on every path that arrives there: from the normal end of the `try` block and of the `catch` blocks, each with what the `finally` block still changes after it. After `i32 y; try { y = 1; } finally { … }`, `y` is therefore assigned.
+- A `break` or `continue` arrives at its target with the state that every `finally` block it runs through leaves behind (R-9.9): if the `finally` block moves `f`, `f` is moved after the loop, even if the `break` stands before the move.
+
+At runtime, drop flags decide (Chapter 5, V-5). If a `return` in the `try` block or in a `catch` block returns a borrow (Chapter 5, R-5.23), the places it starts from stay borrowed for reading in the `finally` block, because the borrow lasts beyond it: `try { return it; } finally { it = new I(); }` is an error. For a loop element this is the source of the loop, for a result the receiver of the call, for a choice both sides (made precise on 23.12.2026).
 
 **R-9.18 (No try-with resources).** There is no `using` and no try-with-resources. Resources like files free up their destructor; it also runs during unwinding.
 
@@ -141,5 +147,5 @@ The test programs are in `conformance/ch09_exceptions/`; they are tested with `c
 | R-9.6 – R-9.8 catch | `a01_throw_and_catch.cres`, `a02_rethrow.cres`; runtime `l18_catch_type_arguments.cres` | `n03_catch_non_exception_type.cres`, `n04_used_after_rethrow.cres` |
 | R-9.7 Unreachable catch | `a04_warning.cres` | – |
 | R-9.9, R-9.10 finally | `a01_throw_and_catch.cres` | `n05_return_in_finally.cres`, `n06_throw_in_finally.cres`, `n07_break_from_finally.cres` |
-| R-9.17 Moves in try | `a02_rethrow.cres` | `n08_move_in_try.cres`, `n13_finally_replaces_returned_borrow.cres` |
+| R-9.17 State after exceptions and jumps | `a02_rethrow.cres`; runtime `l1050_state_after_finally.cres` to `l1055_finally_reads_returned_borrow.cres` | `n08_move_in_try.cres`, `n13_finally_replaces_returned_borrow.cres`, `n1000_finally_moves_before_break.cres` to `n1015_constructor_break_without_field.cres` |
 | R-9.19 Fail, assert | `a03_fail.cres` | `n09_assert_does_not_exit.cres` |

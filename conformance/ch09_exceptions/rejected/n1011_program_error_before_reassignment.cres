@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 9 – muss abgelehnt werden.
+// Regel: R-5.3, R-9.17, R-9.14
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch bei einem Programmfehler in pass läuft der finally-Block, und f ist verschoben).
+package conformance.ch09;
+
+class Foo {
+public:
+    i32 v;
+    constructor(i32 v) { this.v = v; }
+}
+
+class T {
+public:
+    static Foo pass(own Foo f) {
+        assert(f.v > 1, "zu klein");
+        return f;
+    }
+    static void m(own Foo a) {
+        Foo f = a;
+        try {
+            f = pass(f);
+        } finally {
+            print(f.v.toString()); // FEHLER
+        }
+    }
+}

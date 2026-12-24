@@ -1,0 +1,87 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.9, R-9.17, R-5.16, R-6.9
+// Erwartet: Ausgabe "2 3 5\n2\nnach 0\n10\n11\nnach 2\ninnen\n20\n30\nswitch 0\nEnde 1\n31\n40"; Exit-Code 0
+class Foo {
+public:
+    i32 v;
+    constructor(i32 v) { this.v = v; }
+}
+
+class T {
+public:
+    static void eat(own Foo f) { }
+
+    static Foo m() {
+        Foo f = new Foo(1);
+        Foo? x = null;
+        i32 y;
+        // break: Am Ende der Schleife gilt, was der finally-Block daraus macht.
+        while (true) {
+            try {
+                eat(f);
+                y = 5;
+                break;
+            } finally {
+                f = new Foo(2);
+                x = new Foo(3);
+            }
+        }
+        print(f.v.toString() + " " + x.v.toString() + " " + y.toString());
+        // continue
+        for (i32 i = 0; i < 3; i++) {
+            print(f.v.toString());
+            try {
+                eat(f);
+                if (i == 1) {
+                    continue;
+                }
+                print("nach " + i.toString());
+            } finally {
+                f = new Foo(10 + i);
+            }
+        }
+        // break durch zwei finally-Blöcke
+        while (true) {
+            try {
+                try {
+                    eat(f);
+                    break;
+                } finally {
+                    print("innen");
+                }
+            } finally {
+                f = new Foo(20);
+            }
+        }
+        print(f.v.toString());
+        // break im switch bleibt im try, continue verlässt es
+        f = new Foo(30);
+        for (i32 i = 0; i < 2; i++) {
+            print(f.v.toString());
+            try {
+                eat(f);
+                switch (i) {
+                    case 0:
+                        print("switch 0");
+                        break;
+                    default:
+                        continue;
+                }
+                print("Ende 1");
+            } finally {
+                f = new Foo(31 + i * 9);
+            }
+        }
+        // return: der Wert ist schon verschoben, der finally-Block belegt f neu
+        try {
+            return f;
+        } finally {
+            f = new Foo(50);
+        }
+    }
+}
+
+i32 main(string[] args) {
+    print(T::m().v.toString());
+    return 0;
+}

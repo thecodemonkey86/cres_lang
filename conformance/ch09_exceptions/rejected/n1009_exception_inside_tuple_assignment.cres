@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 9 – muss abgelehnt werden.
+// Regel: R-5.3, R-9.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (wirft swap, sind a und b verschoben und noch nicht neu belegt).
+package conformance.ch09;
+using cres.core.Exception;
+
+class Foo {
+public:
+    i32 v;
+    constructor(i32 v) { this.v = v; }
+}
+
+class T {
+public:
+    static (Foo, Foo) swap(own Foo a, own Foo b) { return (b, a); }
+    static void m(own Foo x, own Foo y) {
+        Foo a = x;
+        Foo b = y;
+        try {
+            (a, b) = swap(a, b);
+        } catch (Exception e) {
+            print(b.v.toString()); // FEHLER
+        }
+    }
+}

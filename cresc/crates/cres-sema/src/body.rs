@@ -77,6 +77,20 @@ struct Jump {
     continues: Vec<Flow>,
 }
 
+/// Ein `try` mit `finally`, dessen Rumpf oder `catch` gerade geprüft wird: die Stände der Sprünge, die es
+/// verlassen. Sie laufen erst durch den `finally`-Block (R-9.9) und dann weiter zu ihrem Ziel.
+struct Final {
+    /// Zahl der Sprungziele um dieses `try` herum
+    outside: usize,
+    /// Variablen ab dieser Nummer entstehen erst im `try`
+    limit: LocalId,
+    breaks: Vec<Flow>,
+    continues: Vec<Flow>,
+    /// Stände, mit denen die Prüfung des `finally`-Blocks begann und endete
+    start: Flow,
+    end: Flow,
+}
+
 /// Ein Methodenrumpf oder ein Lambda-Rumpf.
 struct Frame {
     ret: Option<Ret>,
@@ -88,8 +102,9 @@ struct Frame {
     own_lambda: bool,
     in_finally: usize,
     jumps: Vec<Jump>,
-    /// Vereinigung aller Stände in umgebenden try-Blöcken (R-6.12, R-9.17)
+    /// je umgebendem try-Block, was an irgendeiner Stelle darin gelten kann (R-6.12, R-9.17, `note_loss`)
     tries: Vec<Flow>,
+    finals: Vec<Final>,
     /// von diesem Rahmen erfasste Variablen äußerer Rahmen
     captures: Vec<LocalId>,
     /// Zugriffe auf erfasste Orte (Wurzel, veränderbar) für die Loan-Prüfung an der Erfassungsstelle
@@ -109,11 +124,15 @@ struct Frame {
 impl Frame {
     fn new(ret: Option<Ret>, own_lambda: bool) -> Frame {
         Frame {
-            ret, inferred: Vec::new(), null_at: None, loops: 0, switches: 0, own_lambda, in_finally: 0, jumps: Vec::new(), tries: Vec::new(), captures: Vec::new(), capture_access: Vec::new(),
+            ret, inferred: Vec::new(), null_at: None, loops: 0, switches: 0, own_lambda, in_finally: 0, jumps: Vec::new(), tries: Vec::new(), finals: Vec::new(), captures: Vec::new(), capture_access: Vec::new(),
             mut_spans: Vec::new(), scope_param: None, scope_shared: Vec::new(), clears: BTreeSet::new(), returned: Vec::new(),
         }
     }
 }
+
+/// Fakten `W(c)`, `F(c)` einer Bedingung: die Variablen, die nicht null sind, wenn sie wahr bzw.
+/// falsch ist (R-6.6)
+type Facts = (BTreeSet<LocalId>, BTreeSet<LocalId>);
 
 /// Rolle eines Lambdas als Argument von cres.sync (Kapitel 16)
 #[derive(Clone, Copy, PartialEq)]
@@ -177,9 +196,8 @@ pub struct Checker<'p> {
     /// der Probe und noch einmal in der wirklichen Prüfung. Ohne Gedächtnis verdoppelt jede
     /// Ebene die Arbeit (zwölf `new` ineinander: über 120 s).
     probe_memo: HashMap<usize, (Ty, Flow, usize, Option<LocalId>)>,
-    /// Variablen, deren Verengung ein Lambda aufgehoben hat, in der Reihenfolge der Lambdas
-    /// (R-6.13); eine Bedingung nimmt die ab ihrem Anfang eingetragenen aus ihren Fakten.
-    lambda_cleared: Vec<LocalId>,
+    /// Verengte Variablen, wenn das zuletzt geprüfte `&&` oder `||` wahr bzw. falsch ist (R-6.6)
+    and_or: Facts,
     /// R-7.7 (M53): die Felder, die der Konstruktor setzen muss, mit ihrer Nummer im Fluss
     /// (`unassigned`, bis das Feld auf jedem Weg gesetzt ist). Leer außerhalb eines Konstruktors.
     ctor_fields: Vec<(String, LocalId)>,
@@ -325,7 +343,7 @@ impl<'p> Checker<'p> {
             silenced: 0,
             counted: 0,
             probe_memo: HashMap::new(),
-            lambda_cleared: Vec::new(),
+            and_or: Facts::default(),
             ctor_fields: Vec::new(),
             ctor_exits: Vec::new(),
             ctor_stage: CtorStage::Free,
@@ -1002,25 +1020,17 @@ impl<'p> Checker<'p> {
         }
     }
 
-    /// `W(c)` und `F(c)` (R-6.6).
-    fn facts(&self, e: &ast::Expr) -> (BTreeSet<LocalId>, BTreeSet<LocalId>) {
-        let none = || (BTreeSet::new(), BTreeSet::new());
+    /// `W(c)` und `F(c)` (R-6.6), wie sie gelten, nachdem `c` ausgewertet ist: Gefragt wird direkt
+    /// nach der Prüfung von `c`.
+    fn facts(&self, e: &ast::Expr) -> Facts {
+        let none = Facts::default;
         match &e.kind {
             E::Paren(x) => self.facts(x),
             E::Unary { op: U::Not, expr } => {
                 let (w, f) = self.facts(expr);
                 (f, w)
             }
-            E::Binary { op: B::And, left, right } => {
-                let (wa, fa) = self.facts(left);
-                let (wb, fb) = self.facts(right);
-                (wa.union(&wb).copied().collect(), fa.intersection(&fb).copied().collect())
-            }
-            E::Binary { op: B::Or, left, right } => {
-                let (wa, fa) = self.facts(left);
-                let (wb, fb) = self.facts(right);
-                (wa.intersection(&wb).copied().collect(), fa.union(&fb).copied().collect())
-            }
+            E::Binary { op: B::And | B::Or, .. } => self.and_or.clone(),
             E::Binary { op: op @ (B::Eq | B::Ne), left, right } => {
                 let var = if is_null_lit(right) {
                     self.local_id_of(left)
@@ -1571,15 +1581,19 @@ impl<'p> Checker<'p> {
         it
     }
 
-    /// Zuweisung an eine lokale Variable: zugewiesen, verfügbar, verengt nach R-6.11.
+    /// Eine lokale Variable bekommt einen Wert, durch eine Zuweisung, `replace` oder `take` (dann
+    /// `null`): zugewiesen, verfügbar, verengt nach R-6.11.
     fn assigned(&mut self, id: LocalId, value: &Ty) {
         if self.flow.dead {
             return;
         }
         self.flow.unassigned.remove(&id);
         self.flow.moved.remove(&id);
-        if Self::nullable(value) && !value.is_error() {
+        // Nimmt die Variable kein null auf, ist der Fehler gemeldet (R-6.1), und mehr folgt daraus nicht.
+        let takes_null = self.local_by_id(id).map_or(true, |l| Self::nullable(&l.ty));
+        if takes_null && Self::nullable(value) {
             self.flow.unnarrow(id, "R-6.11");
+            self.note_loss();
             // R-6.13: Die Zuweisung in einem Lambda hebt die Verengung auch außerhalb auf.
             for f in self.capturing_frames(id) {
                 self.frames[f].clears.insert(id);
@@ -1642,25 +1656,19 @@ impl<'p> Checker<'p> {
                     self.err_also(e.span, "R-5.3", a, format!("{} is borrowed and cannot be moved or stored", if n.name.starts_with("$seq") { "The element of the chain" } else { n.name.as_str() }));
                     return;
                 }
-                let frames = self.capturing_frames(l.id);
-                if !frames.is_empty() {
-                    let own = frames.clone().any(|f| self.frames[f].own_lambda);
-                    let (rule, msg) = if own {
-                        ("R-10.11", format!("{} is captured by the own lambda and cannot be moved", n.name))
-                    } else {
-                        ("R-10.7", format!("A regular lambda borrows {} and cannot move it", n.name))
-                    };
-                    self.err(e.span, rule, msg);
+                if self.captured_move(l.id, e.span, Vec::new()) {
                     return;
                 }
                 self.access(&Place::var(l.id), true, e.span);
                 self.flow.moved.insert(l.id, reason);
+                self.note_loss();
+                // Eine Probe zählt nicht: Die Prüfung danach hielte ihren Move für einen früheren.
                 if self.quiet == 0 {
                     let key = self.key(e);
                     self.p.rt.record_move(key);
-                }
-                if let Some(c) = self.call_moved.last_mut() {
-                    c.push(l.id);
+                    if let Some(c) = self.call_moved.last_mut() {
+                        c.push(l.id);
+                    }
                 }
             }
             // V-9: Aus shared wird nie own, auch nicht bei einem Aufrufergebnis, Feld oder Element.
@@ -1706,6 +1714,23 @@ impl<'p> Checker<'p> {
         }
     }
 
+    /// Verschieben einer Variable, die ein umgebendes Lambda nur erfasst (R-10.7, R-10.11): ein Fehler,
+    /// denn das Lambda kann mehrmals laufen; `true`, wenn er gemeldet ist.
+    fn captured_move(&mut self, id: LocalId, span: Span, also: Vec<&'static str>) -> bool {
+        let frames = self.capturing_frames(id);
+        if frames.is_empty() {
+            return false;
+        }
+        let name = self.place_name(&Place::var(id));
+        let (rule, msg) = if self.captured_by_own_lambda(id) {
+            ("R-10.11", format!("{name} is captured by the own lambda and cannot be moved"))
+        } else {
+            ("R-10.7", format!("A regular lambda borrows {name} and cannot move it"))
+        };
+        self.err_also(span, rule, also, msg);
+        true
+    }
+
     /// Ein geteilter Wert für ein Ziel, das besitzt (V-9)?
     fn shared_to_own(&self, from: &Ty, dest: &Ty) -> bool {
         let dest_plain = !matches!(dest, Ty::Formed(..)) && !matches!(dest, Ty::Nullable(x) if matches!(**x, Ty::Formed(..)));
@@ -1730,14 +1755,14 @@ impl<'p> Checker<'p> {
         }
     }
 
-    /// Stand nach einer Anweisung in alle umgebenden try-Blöcke übernehmen.
-    fn note_try_state(&mut self) {
-        if self.frames.is_empty() {
-            return;
-        }
-        let f = self.flow.clone();
-        for acc in &mut self.frames.last_mut().unwrap().tries {
-            *acc = acc.join(&f, "R-6.12", "R-9.17");
+    /// Gerade ist eine Variable verschoben oder ihre Verengung aufgehoben worden. Eine Exception kann an
+    /// jeder Stelle entstehen; der Stand gilt deshalb für `catch` und `finally` jedes umgebenden `try`,
+    /// auch wenn dieselbe Anweisung ihn gleich wieder ändert wie in `f = make(f);` (R-6.12, R-9.17).
+    /// Was ein `try`-Block zuweist oder verengt, zählt dort nicht; mehr als die Verluste braucht es nicht.
+    fn note_loss(&mut self) {
+        let Some(frame) = self.frames.last_mut() else { return };
+        for acc in &mut frame.tries {
+            *acc = acc.join(&self.flow, "R-6.12", "R-9.17");
         }
     }
 
@@ -1919,34 +1944,13 @@ impl<'p> Checker<'p> {
     }
 
     /// Prüft eine Bedingung und liefert ihre Fakten `W(c)`, `F(c)` (R-6.6).
-    fn cond(&mut self, e: &ast::Expr) -> (BTreeSet<LocalId>, BTreeSet<LocalId>) {
-        let mark = self.lambda_cleared.len();
+    fn cond(&mut self, e: &ast::Expr) -> Facts {
         let t = self.expr(e, Some(&Ty::Prim(P::Bool)));
         if !t.is_error() && !t.is_bool() {
             let msg = format!("Condition has type {}, expected bool", self.show(&t));
             self.err(e.span, "R-4.3", msg);
         }
-        let facts = self.facts(e);
-        // Grund für spätere Meldungen: Die Verengung endete im Lambda, nicht vor der Bedingung.
-        if !self.flow.dead {
-            for i in mark..self.lambda_cleared.len() {
-                let id = self.lambda_cleared[i];
-                if !self.flow.nonnull.contains(&id) {
-                    self.flow.lost.insert(id, "R-6.13");
-                }
-            }
-        }
-        self.facts_after(mark, facts)
-    }
-
-    /// R-6.13: Weist ein Lambda in der Bedingung einer Variable einen nullbaren Wert zu, gilt
-    /// für sie kein Fakt der Bedingung (`x != null && f(() => { x = null; })`).
-    fn facts_after(&self, mark: usize, (mut w, mut f): (BTreeSet<LocalId>, BTreeSet<LocalId>)) -> (BTreeSet<LocalId>, BTreeSet<LocalId>) {
-        for id in &self.lambda_cleared[mark.min(self.lambda_cleared.len())..] {
-            w.remove(id);
-            f.remove(id);
-        }
-        (w, f)
+        self.facts(e)
     }
 
     fn stmt(&mut self, s: &ast::Stmt) -> bool {
@@ -1958,7 +1962,6 @@ impl<'p> Checker<'p> {
         if !completes {
             self.flow = Flow::dead();
         }
-        self.note_try_state();
         completes
     }
 
@@ -2266,14 +2269,9 @@ impl<'p> Checker<'p> {
                         "R-8.25"
                     };
                     self.err(s.span, rule, format!("{word} outside a loop"));
-                }
-                let state = self.flow.clone();
-                if is_break {
-                    if let Some(j) = self.frame().jumps.last_mut() {
-                        j.breaks.push(state);
-                    }
-                } else if let Some(j) = self.frame().jumps.iter_mut().rev().find(|j| j.is_loop) {
-                    j.continues.push(state);
+                } else {
+                    let state = self.flow.clone();
+                    self.leave(is_break, state);
                 }
                 false
             }
@@ -2319,9 +2317,14 @@ impl<'p> Checker<'p> {
             }
             e
         };
+        if finally.is_some() {
+            let limit = self.next_id;
+            let fr = self.frame();
+            fr.finals.push(Final { outside: fr.jumps.len(), limit, breaks: Vec::new(), continues: Vec::new(), start: Flow::dead(), end: Flow::dead() });
+        }
         self.frame().tries.push(pre.clone());
         let mut completes = self.block(body);
-        let acc = self.frame().tries.pop().unwrap().join(&self.flow, "R-6.12", "R-9.17");
+        let acc = self.frame().tries.pop().unwrap();
         let entry = if pre.dead { Flow::dead() } else { relabel(&acc, &pre) };
         let mut out = self.flow.clone();
         let mut fin = entry.clone();
@@ -2347,40 +2350,38 @@ impl<'p> Checker<'p> {
             }
             self.pop_scope();
             let cacc = self.frame().tries.pop().unwrap();
-            fin = fin.join(&cacc, "R-6.12", "R-9.17").join(&self.flow, "R-6.12", "R-9.17");
+            fin = fin.join(&cacc, "R-6.12", "R-9.17");
             out = out.join(&self.flow, "R-6.8", "R-5.15");
         }
-        self.flow = out;
         let returned = std::mem::take(&mut self.frame().returned);
         if let Some(f) = finally {
-            let normal = self.flow.clone();
-            self.flow = if pre.dead { Flow::dead() } else { relabel(&fin, &pre) };
-            // R-9.17: Was ein return im try oder catch als Borrow zurückgibt, ist hier noch geliehen
-            let depth = self.scopes.len() + 1;
-            for pl in &returned {
-                self.push_loan(pl.clone(), false, Until::Block(depth), "R-9.17");
+            // Gemeldet wird unter der Vereinigung aller Stände, mit denen der Block beginnen kann.
+            let mut last = self.frame().finals.pop().unwrap();
+            if !pre.dead {
+                last.start = relabel(&fin, &pre);
             }
-            self.frame().in_finally += 1;
-            let saved = (self.frame().loops, self.frame().switches);
-            self.frame().loops = 0;
-            self.frame().switches = 0;
-            let fc = self.block(f);
-            let fr = self.frame();
-            fr.loops = saved.0;
-            fr.switches = saved.1;
-            fr.in_finally -= 1;
-            if !fc {
+            if !self.finally_block(f, last.start.clone(), &returned) {
                 completes = false;
             }
+            last.end = self.flow.clone();
             // R-7.7: Ein return im try oder catch läuft noch durch diesen Block.
-            let after = &self.flow;
             for x in &mut self.ctor_exits[exits..] {
-                x.open.retain(|id| !after.dead && after.unassigned.contains(id));
+                x.open.retain(|id| !last.end.dead && last.end.unassigned.contains(id));
             }
-            if normal.dead {
-                self.flow = Flow::dead();
+            // R-9.9: Danach geht es auf jedem Weg so weiter wie ohne finally, mit dem Stand dieses
+            // Wegs und dem, was der Block daran ändert.
+            for (is_break, states) in [(true, &last.breaks), (false, &last.continues)] {
+                let at_loop = !is_break || self.frame().jumps.last().is_some_and(|j| j.is_loop);
+                let (null_rule, move_rule) = if at_loop { ("R-6.9", "R-5.16") } else { ("R-6.8", "R-5.15") };
+                let state = states.iter().fold(Flow::dead(), |a, b| a.join(b, null_rule, move_rule));
+                let end = self.after_finally(f, &last, state);
+                if !end.dead {
+                    self.leave(is_break, end);
+                }
             }
+            out = self.after_finally(f, &last, out);
         }
+        self.flow = out;
         // Umgibt noch ein try diese Anweisung, gilt für sein finally dasselbe
         let mut all = outer_returned;
         if !self.frame().tries.is_empty() {
@@ -2388,6 +2389,59 @@ impl<'p> Checker<'p> {
         }
         self.frame().returned = all;
         completes
+    }
+
+    /// Prüft einen `finally`-Block ab dem Stand `start`; liefert, ob er normal enden kann.
+    fn finally_block(&mut self, f: &ast::Block, start: Flow, returned: &[Place]) -> bool {
+        self.flow = start;
+        // R-9.17: Was ein return im try oder catch als Borrow zurückgibt, ist hier noch geliehen
+        let depth = self.scopes.len() + 1;
+        for pl in returned {
+            self.push_loan(pl.clone(), false, Until::Block(depth), "R-9.17");
+        }
+        let fr = self.frame();
+        fr.in_finally += 1;
+        let loops = std::mem::replace(&mut fr.loops, 0);
+        let switches = std::mem::replace(&mut fr.switches, 0);
+        let completes = self.block(f);
+        let fr = self.frame();
+        fr.loops = loops;
+        fr.switches = switches;
+        fr.in_finally -= 1;
+        completes
+    }
+
+    /// Stand hinter dem `finally`-Block `f` auf dem Weg, der ihn mit dem Stand `state` erreicht (ohne
+    /// Meldungen). Meist ändert ein `try` für die Variablen von vorher nichts: Dann beginnt der Weg wie
+    /// die Prüfung in `last` und endet wie sie. Das spart die Proben, die sich sonst mit jedem
+    /// `finally` in einem `finally` verdoppeln.
+    fn after_finally(&mut self, f: &ast::Block, last: &Final, state: Flow) -> Flow {
+        if state.dead {
+            return state;
+        }
+        if state.same_below(&last.start, last.limit) {
+            return last.end.clone();
+        }
+        self.probe(|c| {
+            c.finally_block(f, state, &[]);
+            c.flow.clone()
+        })
+    }
+
+    /// Ein `break` oder `continue` mit dem Stand `state`: Er gilt am Ziel des Sprungs oder, liegt ein
+    /// `try` mit `finally` dazwischen, zuerst am Anfang von dessen `finally`-Block (R-9.9).
+    fn leave(&mut self, is_break: bool, state: Flow) {
+        let fr = self.frame();
+        let target = if is_break { fr.jumps.len().checked_sub(1) } else { fr.jumps.iter().rposition(|j| j.is_loop) };
+        let Some(target) = target else { return };
+        let (breaks, continues) = match fr.finals.last_mut() {
+            Some(f) if f.outside > target => (&mut f.breaks, &mut f.continues),
+            _ => {
+                let j = &mut fr.jumps[target];
+                (&mut j.breaks, &mut j.continues)
+            }
+        };
+        if is_break { breaks.push(state) } else { continues.push(state) }
     }
 
     fn is_lambda_frame(&self) -> bool {
@@ -2883,21 +2937,35 @@ impl<'p> Checker<'p> {
             ast::AssignOp::Div => B::Div,
             _ => B::Rem,
         };
-        let tt = self.non_null_operand(tt, target, target.span);
+        let tt = self.updated_type(tt, target);
         if tt.is_string() && bop == B::Add {
             let vt = self.expr(value, Some(&tt));
             self.require(&vt, &tt, value.span, None);
             self.moved_target(target, narrowed);
-            return;
+        } else {
+            let vt = if is_literal(value) { self.expr(value, Some(&tt)) } else { self.expr(value, None) };
+            let vt = self.non_null_operand(vt, value, value.span);
+            self.moved_target(target, narrowed);
+            let result = self.arith(bop, &tt, &vt, target.span);
+            if !result.is_error() && !tt.is_error() && !self.assignable(&result, &tt) {
+                let msg = format!("{} {}= {} produces {}, which is incompatible with {}", self.show(&tt), op_str(bop), self.show(&vt), self.show(&result), self.show(&tt));
+                self.err(target.span, "R-8.20", msg);
+            }
         }
-        let vt = if is_literal(value) { self.expr(value, Some(&tt)) } else { self.expr(value, None) };
-        let vt = self.non_null_operand(vt, value, value.span);
-        self.moved_target(target, narrowed);
-        let result = self.arith(bop, &tt, &vt, target.span);
-        if !result.is_error() && !tt.is_error() && !self.assignable(&result, &tt) {
-            let msg = format!("{} {}= {} produces {}, which is incompatible with {}", self.show(&tt), op_str(bop), self.show(&vt), self.show(&result), self.show(&tt));
-            self.err(target.span, "R-8.20", msg);
+        // Gerechnet wird mit dem Wert von vor der rechten Seite (R-8.4), das Ergebnis ist nie null.
+        if let Some(id) = self.local_id_of(target) {
+            self.assigned(id, &tt);
         }
+    }
+
+    /// Typ des Ziels von `op=`, `++` und `--`, das gelesen und geschrieben wird: Anders als bei `=` zählt
+    /// bei einer Variable, ob sie verengt ist (R-6.5, R-6.23). Liefert den Typ ohne `?`.
+    fn updated_type(&mut self, declared: Ty, target: &ast::Expr) -> Ty {
+        let t = match self.local_id_of(target).and_then(|id| self.local_by_id(id)) {
+            Some(l) if !declared.is_error() => self.local_type(l),
+            _ => declared,
+        };
+        self.non_null_operand(t, target, target.span)
     }
 
     /// Verengte lokale Variable, unter der ein Ort liegt (`n` in `n.ns[0]`).
@@ -2905,15 +2973,17 @@ impl<'p> Checker<'p> {
         self.place_of(e).map(|p| p.root).filter(|r| *r != THIS && self.flow.nonnull.contains(r))
     }
 
-    /// R-6.13, R-8.4: Der Ort wird nach `what` neu bestimmt; hat ein Lambda darin die Verengung
-    /// der Variable aufgehoben, unter der er liegt, kann sie jetzt null sein.
+    /// R-8.4: Der Ort wird nach `what` neu bestimmt; hat ein Lambda, `take` oder `replace` darin die
+    /// Verengung der Variable aufgehoben, unter der er liegt (R-6.11, R-6.13), kann sie jetzt null sein.
     fn lost_narrowing(&mut self, narrowed: Option<LocalId>, span: Span, what: &str) {
         let Some(r) = narrowed else { return };
         if self.flow.dead || self.flow.nonnull.contains(&r) {
             return;
         }
         let name = self.place_name(&Place::var(r));
-        self.err_also(span, "R-6.2", vec!["R-6.13", "R-8.4"], format!("{name} may be null after {what}, which assigns it in a lambda"));
+        let mut also: Vec<&'static str> = self.flow.lost.get(&r).copied().into_iter().collect();
+        also.push("R-8.4");
+        self.err_also(span, "R-6.2", also, format!("{name} may be null after {what}, which changes it"));
     }
 
     /// R-5.7, R-5.13: Erst der Wert, dann der Ort; x.f = g(x) verschiebt x vor dem Schreiben.
@@ -3904,10 +3974,14 @@ impl<'p> Checker<'p> {
             }
         }
         let t = self.lvalue(x);
+        let t = self.updated_type(t, x);
         if !t.is_error() && !t.is_integer() {
             let msg = format!("++ and -- require integers, got {}", self.show(&t));
             self.err(span, "R-8.8", msg);
             return Ty::Error;
+        }
+        if let Some(id) = self.local_id_of(x) {
+            self.assigned(id, &t);
         }
         t
     }
@@ -4059,30 +4133,43 @@ impl<'p> Checker<'p> {
         (lt, rt)
     }
 
+    /// Operand von `&&` und `||`: Er hat den Typ `bool` (R-4.3).
+    fn bool_operand(&mut self, op: B, x: &ast::Expr) {
+        let t = self.expr(x, Some(&Ty::Prim(P::Bool)));
+        if !t.is_error() && !t.is_bool() {
+            let msg = format!("{} requires bool, got {}", op_str(op), self.show(&t));
+            self.err(x.span, "R-4.3", msg);
+        }
+    }
+
     fn binary(&mut self, op: B, l: &ast::Expr, r: &ast::Expr, _expected: Option<&Ty>, span: Span) -> Ty {
         match op {
             B::And | B::Or => {
-                // R-6.7: b wird unter W(a) bzw. F(a) geprüft und nur bedingt ausgewertet.
-                let mut base = Flow::default();
-                let mark = self.lambda_cleared.len();
-                for (i, x) in [l, r].into_iter().enumerate() {
-                    if i == 1 {
-                        let facts = self.facts(l);
-                        let (w, f) = self.facts_after(mark, facts);
-                        base = self.flow.clone();
-                        let (add, drop) = if op == B::And { (w, f) } else { (f, w) };
-                        self.flow.narrow(&add);
-                        for v in drop.difference(&add) {
-                            self.flow.unnarrow(*v, "R-6.7");
-                        }
-                    }
-                    let t = self.expr(x, Some(&Ty::Prim(P::Bool)));
-                    if !t.is_error() && !t.is_bool() {
-                        let msg = format!("{} requires bool, got {}", op_str(op), self.show(&t));
-                        self.err(x.span, "R-4.3", msg);
+                // R-6.7: b läuft nur unter W(a) bzw. F(a); mit den Fakten `skip` läuft es nicht.
+                self.bool_operand(op, l);
+                let (wa, fa) = self.facts(l);
+                let (run, skip) = if op == B::And { (wa, fa) } else { (fa, wa) };
+                let base = self.flow.clone();
+                self.flow.narrow(&run);
+                // Grund für Meldungen in b; ein Fakt von vor der Bedingung gilt weiter (R-6.14).
+                for v in &skip - &self.flow.nonnull {
+                    self.flow.unnarrow(v, "R-6.7");
+                }
+                self.bool_operand(op, r);
+                let (wb, fb) = self.facts(r);
+                let after = std::mem::replace(&mut self.flow, Flow::dead());
+                // R-6.6: Danach gilt, was auf jedem Weg gilt, der zu diesem Ergebnis führt. Was b
+                // aufhebt, etwa mit take oder in einem Lambda, fehlt schon in `after`.
+                let skipped = &base.nonnull | &skip;
+                let (w, f) = (&after.nonnull | &wb, &after.nonnull | &fb);
+                self.and_or = if op == B::And { (w, &skipped & &f) } else { (&skipped & &w, f) };
+                self.flow = base.join(&after, "R-6.7", "R-5.15");
+                for v in base.nonnull.union(&run).filter(|v| !after.nonnull.contains(v)) {
+                    // Grund für spätere Meldungen: Die Verengung endete in b, nicht schon vorher.
+                    if let Some(rule) = after.lost.get(v) {
+                        self.flow.lost.insert(*v, rule);
                     }
                 }
-                self.flow = base.join(&self.flow, "R-6.7", "R-5.15");
                 Ty::Prim(P::Bool)
             }
             B::Add | B::Sub | B::Mul | B::Div | B::Rem => {
@@ -4571,7 +4658,7 @@ impl<'p> Checker<'p> {
                 self.chain_link(object, *cont);
                 let ot = self.receiver(ot, object, *safe, callee.span);
                 // R-6.16: Bei null wird der Rest der Kette übersprungen, auch die Argumente.
-                let base = if *safe { Some(self.flow.clone()) } else { None };
+                let base = if *safe || *cont { Some(self.flow.clone()) } else { None };
                 self.pending_recv = self.place_of(object);
                 // Ein Empfänger, der kein Ort ist: sein Schreibrecht steht vor dem Aufruf fest
                 // (alle Aufrufe einer Kette haben dieselbe Stelle), gebraucht wird es nur bei mut
@@ -6032,11 +6119,11 @@ impl<'p> Checker<'p> {
         }
         self.loans = outer_loans;
         self.flow = outer;
-        if !self.flow.dead {
+        if !self.flow.dead && !frame.clears.is_empty() {
             for id in &frame.clears {
                 self.flow.unnarrow(*id, "R-6.13");
-                self.lambda_cleared.push(*id);
             }
+            self.note_loss();
         }
         self.lambda_captures(own, &frame, span);
         result
@@ -6182,8 +6269,9 @@ impl<'p> Checker<'p> {
             let mut at = 0;
             for &id in &frame.captures {
                 let Some(l) = self.local_by_id(id).cloned() else { continue };
-                if l.frame <= self.frames.len() && self.movable(&l.ty) && !l.kind.is_borrow() && !self.flow.dead {
+                if l.frame <= self.frames.len() && self.movable(&l.ty) && !l.kind.is_borrow() && !self.flow.dead && !self.captured_move(id, span, vec!["R-10.8"]) {
                     self.flow.moved.insert(id, "R-10.8");
+                    self.note_loss();
                     if let Some(m) = self.last_capture_moves.get_mut(at) {
                         *m = true;
                     }
@@ -6406,10 +6494,13 @@ impl<'p> Checker<'p> {
             "assert" => {
                 expect(self, 2);
                 let facts = args.first().map(|a| self.cond(&a.expr));
+                let after = self.flow.clone();
                 if let Some(a) = args.get(1) {
                     let t = self.expr(&a.expr, Some(&s));
                     self.require(&t, &s, a.expr.span, Some(&a.expr));
                 }
+                // Den Text braucht nur ein Programm, das hier endet: Weiter geht es mit dem Stand davor.
+                self.flow = after;
                 // R-6.10: Nach assert gilt W(c).
                 if let Some((w, _)) = facts {
                     self.flow.narrow(&w);
@@ -6436,23 +6527,34 @@ impl<'p> Checker<'p> {
                 if let Some(a) = args.first() {
                     self.no_borrowed_object(&a.expr);
                     if let Some(id) = self.local_id_of(&a.expr) {
-                        self.flow.unnarrow(id, "R-6.11");
+                        self.assigned(id, &Ty::Null);
                     }
                 }
                 Some((t, CallFacts { nodiscard: false, ..plain }))
             }
             "replace" => {
                 expect(self, 2);
+                // Eine Variable nimmt wie bei x = e jeden Wert ihres deklarierten Typs auf, auch wenn sie
+                // verengt ist, und ist danach nach R-6.11 verengt; heraus kommt der alte Wert.
+                let var = args.first().and_then(|a| self.local_id_of(&a.expr));
                 // R-5.7: zuerst der neue Wert, dann der Ort
-                let t = args.first().map(|a| self.probe(|c| c.expr(&a.expr, None))).unwrap_or(Ty::Error);
+                let t = match (args.first(), var) {
+                    (_, Some(id)) => self.local_by_id(id).map_or(Ty::Error, |l| l.ty.clone()),
+                    (Some(a), None) => self.probe(|c| c.expr(&a.expr, None)),
+                    _ => Ty::Error,
+                };
+                let mut v = Ty::Error;
                 if let Some(a) = args.get(1) {
-                    let v = self.expr(&a.expr, Some(&t));
+                    v = self.expr(&a.expr, Some(&t));
                     self.require(&v, &t, a.expr.span, Some(&a.expr));
                     self.consume(&a.expr, &v, &t, "R-5.3", &["R-5.7"]);
                 }
                 let t = args.first().map(|a| self.field_arg(a)).unwrap_or(Ty::Error);
                 if let Some(a) = args.first() {
                     self.no_borrowed_object(&a.expr);
+                }
+                if let Some(id) = var {
+                    self.assigned(id, &v);
                 }
                 Some((t, plain))
             }

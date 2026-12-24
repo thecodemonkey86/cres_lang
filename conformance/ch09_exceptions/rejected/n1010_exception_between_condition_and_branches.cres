@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 9 – muss abgelehnt werden.
+// Regel: R-5.3, R-9.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (zwischen der Bedingung und den Zweigen, die f neu belegen, kann eine Exception entstehen).
+package conformance.ch09;
+using cres.core.Exception;
+
+class Foo {
+public:
+    i32 v;
+    constructor(i32 v) { this.v = v; }
+}
+
+class T {
+public:
+    static bool eat(own Foo f) { return f.v > 1; }
+    static void m(own Foo a) {
+        Foo f = a;
+        try {
+            if (eat(f)) {
+                f = new Foo(1);
+            } else {
+                f = new Foo(2);
+            }
+        } catch (Exception e) {
+            print(f.v.toString()); // FEHLER
+        }
+    }
+}

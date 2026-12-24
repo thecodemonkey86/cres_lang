@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 6 – muss abgelehnt werden.
+// Regel: R-6.2, R-6.11, R-8.4
+// Aussage: R-8.4/r
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Behälter wird nach dem Index bestimmt, und der Index setzt x auf null).
+package conformance.ch06;
+
+class Foo {
+public:
+    i32[] v = [1, 2, 3];
+    constructor() { }
+}
+
+class T {
+public:
+    static i32 at(own Foo? f) { return f == null ? 0 : 1; }
+    static void m(bool b) {
+        Foo? x = b ? new Foo() : null;
+        if (x != null) {
+            print(x.v[T::at(take(mut x))].toString()); // FEHLER
+        }
+    }
+}

@@ -313,9 +313,9 @@ R-5.24/d bis /p stehen in Kapitel 5, Abschnitt „Schreibrecht eines Ergebnisses
 | R-8.4/m | Eine Verbundzuweisung rechnet mit dem Wert, den das Ziel vor `e` hatte (R-8.20). | Laufzeit |
 | R-8.4/n | Beginnt das Ziel an einem Aufrufergebnis oder an einer Auswahl (`?:`, `??`), bleibt sein Anfang geliehen, bis `e` feststeht: Ändert `e` ihn, ist das bei eigenen Werten ein Fehler und bei einem `shared`-Objekt `BorrowError`. Ebenso während des Index in einem Ziel (R-8.4/q). | abgelehnt, Laufzeit |
 | R-8.4/o | Verschiebt `e` die Variable, unter der das Ziel liegt, ist das Ziel nicht mehr gültig (R-5.3), auch bei `op=`. | abgelehnt |
-| R-8.4/p | Weist ein Lambda in `e` dieser Variable einen nullbaren Wert zu, während sie verengt ist, ist das ein Fehler (R-6.13). | abgelehnt |
+| R-8.4/p | Setzt `e` diese Variable, während sie verengt ist, auf einen nullbaren Wert, in einem Lambda (R-6.13) oder mit `take` oder `replace` (R-6.11), ist das ein Fehler. | abgelehnt |
 | R-8.4/q | Bei `a[i]`, gelesen oder geschrieben, wird der Behälter `a` nach einem Index, der etwas aufruft, neu bestimmt; ein `string` ist ein Wert und bleibt der alte. Beginnt ein anderer Behälter an einem Aufrufergebnis oder an einer Auswahl, bleibt sein Anfang geliehen, bis der Index feststeht, wie bei R-8.4/n. | abgelehnt, Laufzeit |
-| R-8.4/r | Verschiebt der Index die Variable, aus der gelesen wird, oder hebt ein Lambda im Index ihre Verengung auf, ist das ein Fehler. | abgelehnt |
+| R-8.4/r | Verschiebt der Index die Variable, aus der gelesen wird, oder hebt er ihre Verengung auf, in einem Lambda oder mit `take` oder `replace`, ist das ein Fehler. | abgelehnt |
 | R-8.4/s | Das Ziel einer Zuweisung sperrt sein Objekt nicht, während die rechte Seite läuft; erst beim Schreiben muss das Objekt frei sein. | Laufzeit |
 | R-8.4/t | Beginnt das Ziel an einem Ergebnis `ref mut T` oder an einer Auswahl, ist das Objekt dort bis dahin lesend gesperrt. | Laufzeit |
 | R-8.4/u | Die Objekte auf dem Pfad des Ziels bleiben bis zum Ende der Anweisung am Leben, auch wenn die rechte Seite einen Verweis auf dem Pfad ersetzt (F-12). | Laufzeit |
@@ -332,6 +332,7 @@ Entscheidungen: §21 (R-8.4 präzisiert am 8. und 14.12.2026) und §24e (16.12.2
 | R-8.8/c | Der Operand wird nur einmal ausgewertet. | Laufzeit |
 | R-8.8/d | Für den Überlauf gilt R-4.14. | Laufzeit |
 | R-8.8/e | Für den Operanden gelten dieselben Einschränkungen wie für ein Zuweisungsziel (R-8.19, F-3). | abgelehnt |
+| R-8.8/f | Eine nullbare Variable ist Operand nur, solange sie verengt ist (R-6.23), und bleibt es danach (R-6.11). | abgelehnt, Laufzeit |
 
 R-8.8/c steht nur in der deutschen Fassung (F-7).
 
@@ -393,6 +394,7 @@ Entscheidungen: §21 (R-8.19 präzisiert am 8.12.2026), §24c (primitive Orte, M
 |---|---|---|
 | R-8.20/a | `x op= e;` bedeutet `x = x op e;`, wobei die Teilausdrücke von `x` nur einmal ausgewertet werden. | Laufzeit |
 | R-8.20/b | Das Ergebnis von `x op e` muss sich automatisch in den Typ von `x` umwandeln lassen. | abgelehnt |
+| R-8.20/c | Eine nullbare Variable `x` muss verengt sein (R-6.23); danach ist sie es wieder, auch wenn `e` die Verengung aufhebt (R-6.11). | abgelehnt, Laufzeit |
 
 ### R-8.23 for-each (Teile über Orte)
 
