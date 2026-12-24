@@ -82,19 +82,9 @@ impl Interp {
         Ok(Value::Obj(self.raw_object(d, slots), Form::Own))
     }
 
-    /// Wartet bis `deadline` (ohne: unbegrenzt) mit abgegebener Sperre; Abbruchstelle (R-16.6).
-    fn pause_until(&mut self, deadline: Option<Instant>, step: &mut Duration) -> R<bool> {
-        if self.w.cancelled() && self.fatals.get() == 0 {
-            return Err(self.cancelled());
-        }
-        let mut wait = *step;
-        if let Some(d) = deadline {
-            let now = Instant::now();
-            if now >= d {
-                return Ok(false);
-            }
-            wait = wait.min(d - now);
-        }
+    /// Pause zwischen zwei Abfragen, höchstens bis `deadline`, mit abgegebener Sperre
+    pub(crate) fn pause(&mut self, deadline: Option<Instant>, step: &mut Duration) {
+        let wait = deadline.map_or(*step, |d| d.saturating_duration_since(Instant::now()).min(*step));
         if self.w.is_active() {
             let seen = self.w.generation();
             self.w.wait_change(seen, Some(wait));
@@ -102,7 +92,27 @@ impl Interp {
             std::thread::sleep(wait);
         }
         *step = (*step * 2).min(Duration::from_millis(20));
-        Ok(true)
+    }
+
+    /// Wartet auf einen Prozess, den nur dieser Aufruf kennt (`Process::run`, `Process::call`).
+    /// Eine Abbruchstelle (R-16.6): Der Abbruch beendet ihn.
+    pub(crate) fn wait_process(&mut self, child: &mut Child) -> R<std::io::Result<std::process::ExitStatus>> {
+        if !self.w.is_active() {
+            return Ok(child.wait());
+        }
+        let mut step = Duration::from_millis(1);
+        loop {
+            if let Err(e) = self.cancel_point() {
+                terminate(child);
+                let _ = child.wait();
+                return Err(e);
+            }
+            match child.try_wait() {
+                Ok(None) => self.pause(None, &mut step),
+                Ok(Some(status)) => return Ok(Ok(status)),
+                Err(e) => return Ok(Err(e)),
+            }
+        }
     }
 
     /// Nicht herausgenommene Enden schließen; Ausgaben liest dann ein Thread und verwirft sie (R-13.64).
@@ -144,6 +154,12 @@ impl Interp {
         let deadline = nanos.and_then(|n| Instant::now().checked_add(Duration::from_nanos(n.max(0) as u64)));
         let mut step = Duration::from_micros(200);
         loop {
+            // Freigabe: nicht abbrechen, sondern beenden und weiter warten (R-13.68)
+            if cancellable {
+                self.cancel_point()?;
+            } else if self.w.cancelled() || self.fatals.get() > 0 {
+                self.child_kill(id);
+            }
             if let Some(code) = self.poll_exit(id) {
                 return Ok(Some(code));
             }
@@ -153,18 +169,7 @@ impl Interp {
             if deadline.is_some_and(|d| Instant::now() >= d) {
                 return Ok(None);
             }
-            if cancellable {
-                if !self.pause_until(deadline, &mut step)? {
-                    return Ok(None);
-                }
-            } else {
-                // Freigabe: nicht abbrechen, sondern beenden und weiter warten (R-13.68)
-                if self.w.cancelled() || self.fatals.get() > 0 {
-                    self.child_kill(id);
-                }
-                std::thread::sleep(step);
-                step = (step * 2).min(Duration::from_millis(20));
-            }
+            self.pause(deadline, &mut step);
         }
     }
 
@@ -192,6 +197,14 @@ impl Interp {
         }
     }
 
+    /// Wartet höchstens ein Stück lang, bis ein anderer Thread zurückgibt, was er gerade benutzt;
+    /// Abbruchstelle
+    fn wait_busy(&mut self) -> R<()> {
+        self.cancel_point()?;
+        self.w.wait_change(self.w.generation(), Some(crate::net::SLICE));
+        Ok(())
+    }
+
     fn pipe_write_bytes(&mut self, id: i64, data: &[u8]) -> R<Value> {
         // Schreibt gerade ein anderer Thread, kommt dieser danach dran (R-13.62, R-13.65).
         let mut pipe = loop {
@@ -201,17 +214,7 @@ impl Interp {
             }
             self.wait_busy()?;
         };
-        let active = self.w.is_active();
-        if active {
-            self.w.st().external.insert(self.tid);
-            self.w.bump();
-            self.w.release();
-        }
-        let ok = pipe.write_all(data).and_then(|_| pipe.flush()).is_ok();
-        if active {
-            self.w.acquire();
-            self.w.st().external.remove(&self.tid);
-        }
+        let ok = self.outside(|| pipe.write_all(data).and_then(|_| pipe.flush()).is_ok());
         if ok {
             if let Some(slot) = self.w.st().procs.writers.get_mut(&id) {
                 *slot = Some(pipe);
@@ -219,12 +222,8 @@ impl Interp {
         } else {
             self.w.st().procs.writers.remove(&id);
         }
-        if active {
-            self.w.bump();
-        }
-        if active && self.w.cancelled() && self.fatals.get() == 0 {
-            return Err(self.cancelled());
-        }
+        self.w.bump();
+        self.cancel_point()?;
         Ok(Value::Bool(ok))
     }
 
@@ -238,23 +237,13 @@ impl Interp {
             }
             let program = r.program.clone();
             let Some(mut src) = r.src.take() else { return empty(self) };
-            let active = self.w.is_active();
-            if active {
-                self.w.st().external.insert(self.tid);
-                self.w.bump();
-                self.w.release();
-            }
             let mut buf = vec![0u8; max.min(65536)];
-            let got = src.read(&mut buf);
-            if active {
-                self.w.acquire();
-                self.w.st().external.remove(&self.tid);
+            let got = self.outside(|| src.read(&mut buf));
+            if let Some(r) = self.w.st().procs.readers.get_mut(&id) {
+                r.src = Some(src);
             }
+            self.cancel_point()?;
             let Some(r) = self.w.st().procs.readers.get_mut(&id) else { return empty(self) };
-            r.src = Some(src);
-            if active && self.w.cancelled() && self.fatals.get() == 0 {
-                return Err(self.cancelled());
-            }
             match got {
                 Ok(0) => r.eof = true,
                 Ok(n) => {
@@ -351,6 +340,7 @@ impl Interp {
                 }
                 let _ = self.child_wait(id, None, false)?;
                 self.w.st().procs.children.remove(&id);
+                self.cancel_after_release();
                 Ok(Value::Void)
             }
             "ProcessWriter.write" => {

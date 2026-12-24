@@ -1,0 +1,36 @@
+// Ein Thread, der in C-Code steckt, hält das Ende des Programms nicht auf: Es wartet kurz auf ihn
+// und endet dann, ohne ihn abzuwickeln.
+using cres.sync.Channel;
+using cres.sync.Receiver;
+using cres.sync.Sender;
+using cres.sync.Thread;
+
+extern("pause") class C {
+public:
+    static void pause_a_minute();
+}
+
+class N {
+public:
+    string name;
+    constructor(string name) {
+        this.name = name;
+    }
+    destructor() {
+        print("~" + name);
+    }
+}
+
+i32 main(string[] args) {
+    N m = new N("main");
+    (Sender<bool> tx, Receiver<bool> rx) = Channel<bool>::open(1);
+    Thread t = Thread::spawn(own () => {
+        N x = new N("thread");
+        discard tx.send(true);
+        C::pause_a_minute();
+        print("back");
+    });
+    discard rx.receive();
+    Thread::sleep(300);
+    fail("stop");
+}

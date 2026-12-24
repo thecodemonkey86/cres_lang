@@ -1,0 +1,59 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.6
+// Erwartet: Ausgabe "finally begins\nfinally ends\ndestructor begins\ndestructor ends\n~main"; Exit-Code 2; Fehlerausgabe enthält "FailError: stop"
+// In einem finally-Block und in einem Destruktor liegt keine Abbruchstelle, auch nicht in dem, was
+// sie aufrufen. Der Abbruch kommt an der ersten Stelle danach.
+using cres.sync.Channel;
+using cres.sync.Receiver;
+using cres.sync.Sender;
+using cres.sync.Thread;
+
+class U {
+public:
+    static void step(string text) {
+        Thread::sleep(100);
+        print(text);
+    }
+}
+
+class Slow {
+public:
+    destructor() {
+        U::step("destructor begins");
+        for (i64 i = 0; i < 3; i++) {
+            Thread::sleep(50);
+        }
+        U::step("destructor ends");
+    }
+}
+
+class N {
+public:
+    string name;
+    constructor(string name) {
+        this.name = name;
+    }
+    destructor() {
+        print("~" + name);
+    }
+}
+
+i32 main(string[] args) {
+    N m = new N("main");
+    (Sender<bool> tx, Receiver<bool> rx) = Channel<bool>::open(1);
+    Thread t = Thread::spawn(own () => {
+        discard rx.receive();
+        fail("stop");
+    });
+    Slow s = new Slow();
+    try {
+        i64 x = 1;
+    } finally {
+        discard tx.send(true);
+        Thread::sleep(500);
+        U::step("finally begins");
+        U::step("finally ends");
+    }
+    print("after finally");
+    return 0;
+}

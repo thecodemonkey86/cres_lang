@@ -71,7 +71,7 @@ There is no function to end the program early (V-13.3). All output is written co
 
 ## 4. Memory and threads
 
-**R-12.11 (Release).** Objects are released deterministically as soon as their owner gives them up (Chapter 5); there is no garbage collection. Destructors run in the fixed order (V-7, also for the parts of a value; for the collections of the library R-13.17, R-13.32 and R-13.123); temporary values of a statement are released at its end, the last one created first (M54); a field initializer and a lambda body made of an expression count as a statement of their own here (added on 24.12.2026). Objects in cycles of `shared` references are never released.
+**R-12.11 (Release).** Objects are released deterministically as soon as their owner gives them up (Chapter 5); there is no garbage collection. Destructors run in the fixed order (V-7, also for the parts of a value; for the collections of the library R-13.17, R-13.32 and R-13.123); temporary values of a statement are released at its end, the last one created first (M54); a field initializer and a lambda body made of an expression count as a statement of their own here (added on 24.12.2026). Objects in cycles of `shared` references or of handles of `cres.sync` (R-16.4; added on 24.12.2026) are never released.
 
 **R-12.12 (Threads).** A program starts in one thread and can start more with `cres.sync` (Chapter 16). Each object belongs to exactly one thread or to a lock (R-16.38 to R-16.45); the state of a lock is used only by the thread holding it. Another thread receives only values of transferable types (R-16.7), whose tree contains no `shared` or `weak` references (Chapter 5, Section 7). Strings are exempt from this and need an atomic counter, as do the handles of locks and atomics.
 

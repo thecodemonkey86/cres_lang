@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.15, V-16.10
+// Erwartet: Ausgabe "300"; Exit-Code 0
+// Höchstdauer: 60 s
+// Viele Threads schlafen zugleich und warten dann auf Platz im Kanal.
+using cres.sync.Channel;
+using cres.sync.Receiver;
+using cres.sync.Sender;
+using cres.sync.Thread;
+
+i32 main(string[] args) {
+    (Sender<i64> tx, Receiver<i64> rx) = Channel<i64>::open(1);
+    Thread[] ts = [];
+    for (i64 i = 0; i < 300; i++) {
+        Sender<i64> c = tx.clone();
+        ts.push(Thread::spawnWith(c, own (own Sender<i64> s) => {
+            Thread::sleep(100);
+            discard s.send(1);
+        }));
+    }
+    i64 sum = 0;
+    for (i64 i = 0; i < 300; i++) {
+        sum += rx.receive() ?? 0;
+    }
+    print(sum.toString());
+    return 0;
+}

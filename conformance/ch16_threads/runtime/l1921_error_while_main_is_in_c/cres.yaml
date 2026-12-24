@@ -1,0 +1,14 @@
+# Konformitätstest Kapitel 16 – Laufzeit.
+# Regel: R-16.6
+# Erwartet: Ausgabe "~thread"; Exit-Code 2; Fehlerausgabe enthält "FailError: stop"
+# Höchstdauer: 40 s
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativeLibraries:
+  - name: pause
+    sources: [native/pause.c]

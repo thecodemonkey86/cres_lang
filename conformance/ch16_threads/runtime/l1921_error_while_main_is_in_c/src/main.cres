@@ -1,0 +1,30 @@
+// Auch der Thread, der main ausführt, hält das Ende nicht auf, wenn er in C-Code steckt.
+using cres.sync.Thread;
+
+extern("pause") class C {
+public:
+    static void pause_a_minute();
+}
+
+class N {
+public:
+    string name;
+    constructor(string name) {
+        this.name = name;
+    }
+    destructor() {
+        print("~" + name);
+    }
+}
+
+i32 main(string[] args) {
+    N m = new N("main");
+    Thread t = Thread::spawn(own () => {
+        N x = new N("thread");
+        Thread::sleep(500);
+        fail("stop");
+    });
+    C::pause_a_minute();
+    print("back");
+    return 0;
+}

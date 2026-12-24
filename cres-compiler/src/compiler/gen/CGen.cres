@@ -3651,7 +3651,8 @@ private:
         string fn = cCallee(d, m.name, "NF_" + d.toString() + "_" + m.member.toString(), ret, cParams(m));
         string sym = cstr(m.name);
         StringBuilder b = new StringBuilder();
-        b.append(header + " {\n    int st = ST_OK;\n    (void)self;\n    *ret = rv_void();\n");
+        // R-16.6: ein Aufruf von C ist vorher und nach der Rückkehr eine Abbruchstelle
+        b.append(header + " {\n    int st = RT_LD32(&rt_cancel) ? rt_cancel_point() : ST_OK;\n    (void)self;\n    *ret = rv_void();\n    if (st) goto XD;\n");
         if (extModes[d] == CGen::EXT_LAZY) {
             // R-15.22: der erste Aufruf lädt die optionale Bibliothek
             string lv = CGen::libVar(c.p.defs[d].extLib);
@@ -3764,6 +3765,7 @@ private:
                 b.append("    if (st == ST_OK) st = rt_native_handle(ret, &cres__CL_" + c.types.idOf(x).toString() + ", r, " + nullable + ", " + sym + ");\n");
             }
         }
+        b.append("    if (st == ST_OK && RT_LD32(&rt_cancel)) st = rt_native_cancel(ret);\n");
         // wie bei jeder Methode in umgekehrter Reihenfolge; nach einer gescheiterten Umwandlung
         // gehören auch die own-Argumente noch Cres (R-15.11)
         b.append("XD:\n");
@@ -6830,12 +6832,13 @@ private:
             // M52: finally nimmt die Spur der laufenden Exception heraus (ein Wurf im Rumpf gäbe
             // sie sonst frei) und setzt sie danach wieder ein oder gibt sie frei
             emit("RTrace " + tr + " = rt_trace_take();");
-            emit("st = ST_OK;");
+            // R-16.6: Der Abbruch durch einen anderen Thread wartet, bis der Block zu Ende ist
+            emit("st = ST_OK; rt_shield++;");
             string afterFin = newLabel();
             f.targets.push(afterFin);
             block(s.kids[fin].kids[0]);
             discard f.targets.pop();
-            emit(afterFin + ":;");
+            emit(afterFin + ":; rt_shield--;");
             // R-9.10: Eine neue Exception ersetzt die laufende, die in suppressed der neuen kommt;
             // R-9.14: verlässt sie finally beim Aufräumen nach einem Programmfehler, endet das
             // Programm sofort

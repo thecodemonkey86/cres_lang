@@ -17,6 +17,7 @@
 mod child;
 mod net;
 mod loopback;
+mod poll;
 mod tls;
 mod console;
 pub mod ffi;
@@ -107,35 +108,32 @@ fn borrow_base(e: &ast::Expr) -> Option<&ast::Expr> {
     }
 }
 
-/// Der zweite Wert sagt, ob mit `main` alle Threads des Programms geendet haben. Nach einem
-/// Programmfehler bleibt einer zurück, der auf Eingabe wartet (R-16.6).
+/// Der zweite Wert sagt, ob mit dem Programm alle seine Threads geendet haben. Nach einem
+/// Programmfehler kann einer zurückbleiben, der in Eingabe oder C-Code steckt (R-16.6).
 fn run_with_console(p: &'static Program, release: bool, check: bool, args: Vec<String>, console: Console) -> (Outcome, bool) {
-    let h = std::thread::Builder::new()
+    // Das Ergebnis liefert der Thread, der das Programm beendet: nach einem Programmfehler auch ein
+    // anderer als der von main (R-16.6)
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::Builder::new()
         .stack_size(2 << 30)
         .spawn(move || {
-            let w = world::World::new(console, literals::prepare(p));
-            w.acquire();
-            let mut it = Interp::new(p, release, w, 0);
-            it.check = check;
-            let exit = memory::ended_by(w, || it.main(&args));
-            w.st().procs.kill_all();
-            let (stdout, stderr) = std::mem::replace(&mut w.st().console, Console::Stdio).into_output();
-            drop(it);
-            let alone = w.st().alive <= 1;
-            if alone {
-                w.st().literals = Vec::new();
+            let outcome = tx.clone();
+            let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+                let w = world::World::new(console, literals::prepare(p), outcome);
+                w.acquire();
+                let mut it = Interp::new(p, release, w, 0);
+                it.check = check;
+                let exit = memory::ended_by(w, || it.main(&args));
+                drop(it);
+                w.end(exit);
+            }));
+            if let Err(e) = run {
+                let msg = e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
+                let _ = tx.send((Outcome { stdout: String::new(), stderr: format!("Internal interpreter error: {msg}"), exit: 3 }, false));
             }
-            w.release();
-            (Outcome { stdout, stderr, exit }, alone)
         })
         .expect("thread for the interpreter");
-    match h.join() {
-        Ok(o) => o,
-        Err(e) => {
-            let msg = e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
-            (Outcome { stdout: String::new(), stderr: format!("Internal interpreter error: {msg}"), exit: 3 }, false)
-        }
-    }
+    rx.recv().expect("result of the interpreter")
 }
 
 /// Dezimalziffern nach Unicode 16.0 (Kategorie Nd, R-13.12): Anfänge der Läufe von je zehn Ziffern
@@ -579,6 +577,10 @@ struct Interp {
     aborting: Cell<bool>,
     /// so viel tiefer liegt die Grenze der Aufrufe nach einem Überlauf (DEPTH_UNWIND)
     depth_over: usize,
+    /// Tiefe der Stellen ohne Abbruch: Freigabe eines Objekts und finally-Block (R-16.6)
+    shield: Cell<usize>,
+    /// Die Freigabe eines Handles hat bis zum Abbruch gewartet; er folgt nach der Freigabe
+    cancel_due: Cell<bool>,
     /// C-Aufruf läuft und die Sperre ist abgegeben; ein Rückruf holt sie zurück
     cb_outside: bool,
     /// ein Rückruf von C ist gescheitert (R-15.28): der Programmfehler für das Ende des Aufrufs
@@ -772,7 +774,7 @@ impl Interp {
             p, release, frames: Vec::new(), scopes: Vec::new(), spare_scopes: Vec::new(),
             spare_bindings: Vec::new(), temps: Vec::new(), layouts: HashMap::new(),
             fields_by_site: vec![Vec::new(); p.ws.files.len()], other_field_indices: HashMap::new(),
-            virtual_methods: HashMap::new(), iter_methods: HashMap::new(), instances: HashMap::new(), comparers: HashMap::new(), order_mixins: ["cres.core.Equatable", "cres.core.Comparable", "cres.core.Hashable"].map(|n| p.std_def(n)), cmp_ty: None, several_cmp: None, via_args: Vec::new(), statics: HashMap::new(), fatals: Cell::new(0), aborting: Cell::new(false), cb_outside: false, cb_failed: None,
+            virtual_methods: HashMap::new(), iter_methods: HashMap::new(), instances: HashMap::new(), comparers: HashMap::new(), order_mixins: ["cres.core.Equatable", "cres.core.Comparable", "cres.core.Hashable"].map(|n| p.std_def(n)), cmp_ty: None, several_cmp: None, via_args: Vec::new(), statics: HashMap::new(), fatals: Cell::new(0), aborting: Cell::new(false), shield: Cell::new(0), cancel_due: Cell::new(false), cb_outside: false, cb_failed: None,
             pending_back: Vec::new(), pending_held: Vec::new(), path_refs: Vec::new(), kept: None, hold_path: None, asked: Vec::new(), check: false,
             pending_targs: Vec::new(), heap: Vec::new(), shared_used: false,
             depth_over: 0,
@@ -805,8 +807,12 @@ impl Interp {
     }
 
     fn fatal(&self, name: &'static str, msg: impl Into<String>) -> Flow {
-        // R-9.14: ein weiterer Programmfehler, während dieser Thread aufräumt
+        // R-9.14: ein weiterer Programmfehler, während dieser Thread aufräumt. Das Programm endet;
+        // mit Threads endet nur die Abwicklung dieses Threads, die anderen räumen weiter auf (R-16.6)
         if self.fatals.get() > 0 {
+            if self.w.is_active() {
+                self.halt();
+            }
             self.aborting.set(true);
         }
         self.fatals.set(self.fatals.get() + 1);
@@ -844,21 +850,6 @@ impl Interp {
         Err(self.fatal("OutputError", msg))
     }
 
-    /// Meldung und Stapel eines Programmfehlers. Liest niemand mehr, was das Programm schreibt,
-    /// endet es ohne Meldung (R-13.21), wenn nicht beim Aufräumen noch etwas dazukam.
-    pub(crate) fn report_fatal(&self, name: &str, msg: &str, trace: &[String]) {
-        if name == "OutputError" && msg == OUTPUT_CLOSED {
-            return;
-        }
-        let console = &mut self.w.st().console;
-        console.write_stderr(&format!("{name}: {msg}\n"));
-        if !self.release {
-            for t in trace {
-                console.write_stderr(&format!("    at {t}\n"));
-            }
-        }
-    }
-
     /// Abbruchstelle (R-16.6): nach einem Programmfehler in einem anderen Thread wird dieser
     /// abgewickelt; sonst gibt er regelmäßig die Sperre ab (R-16.23).
     #[inline]
@@ -871,15 +862,29 @@ impl Interp {
     }
 
     fn tick_slow(&mut self) -> R<()> {
-        if self.w.cancelled() && self.fatals.get() == 0 {
-            return Err(self.cancelled());
-        }
+        self.cancel_point()?;
         self.ticks += 1;
         if self.ticks >= 128 {
             self.ticks = 0;
             self.w.yield_now();
         }
         Ok(())
+    }
+
+    /// Nach einem Programmfehler in einem anderen Thread ein Fehler, außer in Destruktoren und
+    /// finally-Blöcken und in einem Thread, der schon abgewickelt wird (R-16.6).
+    pub(crate) fn cancel_point(&self) -> R<()> {
+        if self.w.cancelled() && self.fatals.get() == 0 && self.shield.get() == 0 {
+            return Err(self.cancelled());
+        }
+        Ok(())
+    }
+
+    /// Die Freigabe eines Handles ist eine Abbruchstelle, läuft aber in seinem Destruktor.
+    pub(crate) fn cancel_after_release(&self) {
+        if self.w.cancelled() && self.fatals.get() == 0 {
+            self.cancel_due.set(true);
+        }
     }
 
     /// Dieser Thread wird wegen eines Programmfehlers in einem anderen abgewickelt (R-16.6).
@@ -1576,7 +1581,10 @@ impl Interp {
             Some(d) => {
                 let lay = self.layout(d);
                 let levels: Vec<usize> = (0..lay.levels.len()).rev().collect();
-                self.destruct_levels(o, &lay, &levels)
+                self.shield.set(self.shield.get() + 1);
+                let r = self.destruct_levels(o, &lay, &levels);
+                self.shield.set(self.shield.get() - 1);
+                if self.shield.get() == 0 && self.cancel_due.take() { Self::combine(r, self.cancel_point()) } else { r }
             }
         };
         o.alive.set(false);
@@ -1591,19 +1599,53 @@ impl Interp {
         let was = self.cb_outside;
         self.cb_outside = threads;
         if threads {
-            self.w.st().external.insert(self.tid);
-            self.w.bump();
-            self.w.release();
+            self.leave_cres();
         }
         let me: *mut Interp = self;
         let prev = CURRENT.with(|c| c.replace(me));
         let r = f();
         CURRENT.with(|c| c.set(prev));
         if threads {
-            self.w.acquire();
-            self.w.st().external.remove(&self.tid);
+            self.enter_cres();
         }
         self.cb_outside = was;
+        r
+    }
+
+    /// Gibt die Sperre vor einem Aufruf ab, den nichts unterbricht (Eingabe, Pipe, C-Code). Der
+    /// Thread steckt solange fest (R-16.6). Aufräumcode zählt nicht als festhängend: Auf ihn wartet
+    /// das Programmende immer; nur nach einem gescheiterten Rückruf kehrt C vielleicht nie zurück.
+    fn leave_cres(&mut self) {
+        if (self.fatals.get() == 0 || self.cb_failed.is_some()) && self.shield.get() == 0 {
+            self.w.st().external.insert(self.tid);
+        }
+        if self.w.cancelled() {
+            self.w.bump();
+        }
+        self.w.release();
+    }
+
+    /// Nimmt die Sperre nach einem solchen Aufruf wieder. Gilt der Thread inzwischen als beendet,
+    /// bleibt er hier stehen.
+    fn enter_cres(&mut self) {
+        self.w.acquire();
+        if self.w.st().halted.contains(&self.tid) {
+            self.w.park();
+        }
+        self.w.st().external.remove(&self.tid);
+        if self.w.cancelled() {
+            self.w.bump();
+        }
+    }
+
+    /// Führt `f` mit abgegebener Sperre aus: ein Aufruf, den nichts unterbricht.
+    pub(crate) fn outside<T>(&mut self, f: impl FnOnce() -> T) -> T {
+        if !self.w.is_active() {
+            return f();
+        }
+        self.leave_cres();
+        let r = f();
+        self.enter_cres();
         r
     }
 
@@ -1622,8 +1664,7 @@ impl Interp {
         let outside = self.cb_outside;
         if outside {
             self.cb_outside = false;
-            self.w.acquire();
-            self.w.st().external.remove(&self.tid);
+            self.enter_cres();
         }
         let mut vals: Vec<Value> = Vec::new();
         let mut owned: Vec<ORef> = Vec::new();
@@ -1722,9 +1763,7 @@ impl Interp {
             Err(_) => {}
         }
         if outside {
-            self.w.st().external.insert(self.tid);
-            self.w.bump();
-            self.w.release();
+            self.leave_cres();
             self.cb_outside = true;
         }
     }
@@ -1748,16 +1787,13 @@ impl Interp {
         let outside = self.cb_outside;
         if outside {
             self.cb_outside = false;
-            self.w.acquire();
-            self.w.st().external.remove(&self.tid);
+            self.enter_cres();
         }
         if let Err(Flow::Fatal(f)) = self.end_callback(data) {
             self.cb_failed = Some(f);
         }
         if outside {
-            self.w.st().external.insert(self.tid);
-            self.w.bump();
-            self.w.release();
+            self.leave_cres();
             self.cb_outside = true;
         }
     }
@@ -1772,10 +1808,10 @@ impl Interp {
         }
     }
 
-    /// Ein Aufruf scheitert, bevor C läuft (R-15.11): Die own-Argumente gehören noch Cres und
-    /// werden wie bei jeder Methode in umgekehrter Reihenfolge freigegeben.
-    fn not_called(&mut self, m: &MethodInfo, args: &mut [Value], msg: String) -> R<Value> {
-        let mut r = Err(self.fatal("NativeError", msg));
+    /// Ein Aufruf scheitert mit `why`, bevor C läuft (R-15.11): Die own-Argumente gehören noch
+    /// Cres und werden wie bei jeder Methode in umgekehrter Reihenfolge freigegeben.
+    fn not_called(&mut self, m: &MethodInfo, args: &mut [Value], why: Flow) -> R<Value> {
+        let mut r = Err(why);
         for (p, a) in m.params.iter().zip(args.iter_mut()).rev() {
             if p.mode == Mode::Own {
                 let d = self.drop_value(take_argument(a));
@@ -1785,8 +1821,23 @@ impl Interp {
         r.map(|_| Value::Void)
     }
 
-    /// Aufruf einer Methode einer extern-Klasse (R-15.11).
+    /// Aufruf einer Methode einer extern-Klasse (R-15.11): eine Abbruchstelle vor dem Aufruf und
+    /// nach der Rückkehr aus C (R-16.6).
     fn call_c(&mut self, m: &MethodInfo, args: &mut [Value]) -> R<Value> {
+        if let Err(e) = self.cancel_point() {
+            return self.not_called(m, args, e);
+        }
+        let v = self.call_c_now(m, args)?;
+        match self.cancel_point() {
+            Ok(()) => Ok(v),
+            Err(e) => {
+                let d = self.drop_value(v);
+                Self::combine(Err(e), d).map(|()| Value::Void)
+            }
+        }
+    }
+
+    fn call_c_now(&mut self, m: &MethodInfo, args: &mut [Value]) -> R<Value> {
         use ffi::{CRet, CResult, CVal};
         let Some(natives) = self.w.st().natives.clone() else { return Err(self.internal("C libraries not loaded")) };
         let addr = match natives.func(self.p, m.owner, &m.name) {
@@ -1795,8 +1846,9 @@ impl Interp {
             Err(problem) => {
                 // R-15.22: Aufruf in eine optionale Bibliothek, die nicht verfügbar ist
                 let lib = self.p.defs[m.owner].ext.as_ref().map(|e| e.lib.clone()).unwrap_or_default();
-                return self.not_called(m, args, format!(
+                let why = self.fatal("NativeError", format!(
                     "{} cannot be called: the optional C library \"{lib}\" is not available ({problem})", m.name));
+                return self.not_called(m, args, why);
             }
         };
         // 2. Argumente nach C umwandeln (R-15.6 bis R-15.10), zuerst prüfen, was scheitern kann
@@ -1804,8 +1856,8 @@ impl Interp {
             matches!(p.ty, Ty::Prim(P::String)) && matches!((*v).clone().opened(), Value::Str(s) if s.contains('\0'))
         });
         if let Some((p, _)) = nul {
-            let msg = format!("The string argument {} of {} contains the character U+0000", p.name, m.name);
-            return self.not_called(m, args, msg);
+            let why = self.fatal("NativeError", format!("The string argument {} of {} contains the character U+0000", p.name, m.name));
+            return self.not_called(m, args, why);
         }
         let mut cargs: Vec<CVal> = Vec::new();
         let mut strings: Vec<std::ffi::CString> = Vec::new();
@@ -2055,9 +2107,15 @@ impl Interp {
         }
         let label = FrameLabel::Member(c, "destructor");
         let file = self.p.defs[c].file;
-        self.enter(Frame { scope_start: self.scopes.len(), env: Vec::new(), this: Some(Value::Obj(o.clone(), Form::Borrow)), class: Some(c), file, label, locks: Vec::new(), mtargs: Vec::new() })?;
-        let r = self.block(body);
-        let r = self.leave(r);
+        // R-16.6: In einem Destruktor liegt keine Abbruchstelle
+        self.shield.set(self.shield.get() + 1);
+        let r = self
+            .enter(Frame { scope_start: self.scopes.len(), env: Vec::new(), this: Some(Value::Obj(o.clone(), Form::Borrow)), class: Some(c), file, label, locks: Vec::new(), mtargs: Vec::new() })
+            .and_then(|()| {
+                let r = self.block(body);
+                self.leave(r)
+            });
+        self.shield.set(self.shield.get() - 1);
         match r {
             Ok(_) => Ok(()),
             // V-11: Eine Exception, die einen Destruktor verlässt, beendet das Programm.
@@ -2146,9 +2204,7 @@ impl Interp {
         let r = self.block(&m.body);
         let mut r = self.leave(r);
         if self.w.is_active() {
-            if let Some(code) = self.end_threads(&r) {
-                return code;
-            }
+            self.end_main();
         }
         if self.check && r.is_ok() && !self.shared_used && !self.w.st().sync_used {
             // M59: Statische Konstanten leben bis zum Ende des Programms; ihre Werte (Vektoren)
@@ -2185,7 +2241,7 @@ impl Interp {
                 3
             }
             Err(Flow::Fatal(f)) => {
-                self.report_fatal(f.name, &f.msg, &f.trace);
+                self.w.report_fatal(f.name, &f.msg, &f.trace, self.release);
                 2
             }
             Err(_) => 0,
@@ -2376,6 +2432,7 @@ impl Interp {
         r
     }
 
+    /// Ein Durchlauf einer Schleife: vorher eine Abbruchstelle (R-16.6)
     fn sub_stmt(&mut self, s: &'static ast::Stmt) -> R<()> {
         self.tick()?;
         self.with_scope(|it| it.stmt(s))
@@ -2457,9 +2514,9 @@ impl Interp {
             }
             S::If { cond, then, otherwise } => {
                 if self.cond(cond)? {
-                    self.sub_stmt(then)
+                    self.with_scope(|it| it.stmt(then))
                 } else if let Some(o) = otherwise {
-                    self.sub_stmt(o)
+                    self.with_scope(|it| it.stmt(o))
                 } else {
                     Ok(())
                 }
@@ -2822,7 +2879,11 @@ impl Interp {
             if self.aborting.get() {
                 return r;
             }
-            match self.block(f) {
+            // R-16.6: In einem finally-Block liegt keine Abbruchstelle
+            self.shield.set(self.shield.get() + 1);
+            let end = self.block(f);
+            self.shield.set(self.shield.get() - 1);
+            match end {
                 Ok(()) => {}
                 Err(Flow::Throw(ex, trace)) => {
                     return match r {

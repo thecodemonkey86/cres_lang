@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.79, R-13.70
+// Erwartet: Ausgabe "lines 6000, sum 617997000, broken 0"; Exit-Code 0
+// Zwei Threads lesen dieselbe Verbindung: Jede Zeile bekommt genau einer von ihnen, und ganz.
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.sync.AtomicI64;
+using cres.sync.Scope;
+using cres.sync.Thread;
+
+class U {
+public:
+    static void work(TcpStream c, AtomicI64 lines, AtomicI64 sum, AtomicI64 broken) {
+        string? x = c.readLine();
+        while (x != null) {
+            if (x.length == 6) {
+                discard lines.add(1);
+                discard sum.add(i64::parse(x));
+            } else {
+                discard broken.add(1);
+            }
+            x = c.readLine();
+        }
+    }
+}
+
+i32 main(string[] args) {
+    TcpListener l = TcpListener::bind("127.0.0.1", 0);
+    AtomicI64 lines = AtomicI64::open(0);
+    AtomicI64 sum = AtomicI64::open(0);
+    AtomicI64 broken = AtomicI64::open(0);
+    TcpStream c = TcpStream::connect("127.0.0.1", l.localAddress().port());
+    Thread::scope((mut Scope s) => {
+        s.spawn(() => {
+            TcpStream a = l.accept();
+            for (i64 i = 0; i < 6000; i++) {
+                discard a.writeLine((100000 + i).toString());
+            }
+        });
+        s.spawn(() => { U::work(c, lines, sum, broken); });
+        s.spawn(() => { U::work(c, lines, sum, broken); });
+    });
+    print("lines " + lines.load().toString() + ", sum " + sum.load().toString() + ", broken " + broken.load().toString());
+    return 0;
+}

@@ -1,0 +1,51 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.26
+// Erwartet: Ausgabe "later task done\nwait returned\nwithin false"; Exit-Code 0
+// Höchstdauer: 60 s
+// wait() wartet, bis keine Aufgabe des Pools mehr läuft oder wartet, auch keine, die der Pool erst
+// währenddessen annimmt. waitWithin hält seine Grenze auch dann ein.
+using cres.sync.AtomicBool;
+using cres.sync.Channel;
+using cres.sync.Receiver;
+using cres.sync.Scope;
+using cres.sync.Sender;
+using cres.sync.Thread;
+using cres.sync.ThreadPool;
+using cres.time.Duration;
+
+i32 main(string[] args) {
+    ThreadPool pool = ThreadPool::open(2);
+    (Sender<bool> tx, Receiver<bool> rx) = Channel<bool>::open(1);
+    pool.start(own () => {
+        discard rx.receive();
+    });
+    Thread::scope((mut Scope s) => {
+        s.spawn(() => {
+            Thread::sleep(200);
+            pool.start(own () => {
+                Thread::sleep(300);
+                print("later task done");
+            });
+            discard tx.send(true);
+        });
+        pool.wait();
+        print("wait returned");
+    });
+    AtomicBool stop = AtomicBool::open(false);
+    pool.start(own () => {
+        Thread::sleep(100);
+    });
+    Thread::scope((mut Scope s) => {
+        s.spawn(() => {
+            while (!stop.load()) {
+                pool.start(own () => {
+                    Thread::sleep(100);
+                });
+                Thread::sleep(20);
+            }
+        });
+        print("within " + pool.waitWithin(Duration::ofMillis(500)).toString());
+        stop.store(true);
+    });
+    return 0;
+}

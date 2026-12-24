@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: V-16.10, R-16.6, R-16.32
+// Erwartet: Ausgabe "still asleep\n~main"; Exit-Code 2; Fehlerausgabe enthält "FailError: stop"
+// Eine Dauer, die nicht in 32 Bit passt oder nahe an der Grenze von i64 liegt, endet nicht sofort.
+using cres.sync.Thread;
+using cres.time.Duration;
+
+class N {
+public:
+    string name;
+    constructor(string name) {
+        this.name = name;
+    }
+    destructor() {
+        print("~" + name);
+    }
+}
+
+i32 main(string[] args) {
+    N m = new N("main");
+    Thread a = Thread::spawn(own () => {
+        Thread::sleep(4294967296);
+        print("woke a");
+    });
+    Thread b = Thread::spawn(own () => {
+        Thread::sleep(9223372036854775807);
+        print("woke b");
+    });
+    Thread c = Thread::spawn(own () => {
+        Thread::sleep(Duration::ofSeconds(4320000));
+        print("woke c");
+    });
+    Thread::sleep(500);
+    print("still asleep");
+    fail("stop");
+}

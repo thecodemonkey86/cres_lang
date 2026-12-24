@@ -131,9 +131,8 @@ public:
     shared World w;
     // Nummer dieses Threads (0: main)
     i64 tid = 0;
-    // Nummer, unter der dieser Thread des Wirts beim Wächter der Sperre und im Weckverzeichnis
-    // angemeldet ist. Ein Worker eines Pools führt nacheinander mehrere Jobs aus; tid wechselt
-    // dabei, hostTid nicht.
+    // Nummer, unter der dieser Thread des Wirts wartet (Waiter.host). Ein Thread des Wirts führt
+    // nacheinander mehrere Jobs eines Pools aus; tid wechselt dabei, hostTid nicht.
     i64 hostTid = 0;
     // Es gibt mehrere Threads: Dieser hält die Sperre nur zeitweise (wie World.active, aber
     // ohne Zugriff auf die World lesbar).
@@ -141,9 +140,12 @@ public:
     // Abbruchstellen seit der letzten Prüfung der Uhr; Zeitpunkt der letzten Abgabe der Sperre
     i64 ticks = 0;
     i64 lastYield = 0;
-    // Kanal zum Wächter der Sperre und eigener Weckkanal (erst mit dem zweiten Thread)
-    Sender<GilMsg>? gil = null;
-    Receiver<i64>? wake = null;
+    // > 0 in einem Destruktor, bei der Freigabe der Felder und in einem finally-Block: Dort liegt keine
+    // Abbruchstelle (R-16.6)
+    i64 shield = 0;
+    // Die Freigabe eines Handles hat bis zum Abbruch gewartet; er folgt, wenn das äußerste Objekt
+    // freigegeben ist (lateCancel)
+    bool cancelDue = false;
     // gewählte Methode eines virtuellen Aufrufs: Stelle * DEFS + Klasse → Besitzer * MEMBERS + Nummer
     // oder SEVERAL
     Map<i64, i64> dispatchCache = new Map<i64, i64>();
@@ -313,6 +315,9 @@ public:
             // im Debugger ausgewertet: ohne Folgen für das Programm
             return new Unwind(true, name, msg);
         }
+        if (mt && fatals > 0) {
+            Sync::halt(mut this);
+        }
         if (debug) {
             Debug::onFatal(mut this, name, msg);
         }
@@ -331,8 +336,10 @@ public:
             w.firstTrace = trace();
         }
         if (w.active) {
-            w.cancel = true;
-            Sync::bump(mut this);
+            Sync::cancelAll(mut this);
+        } else {
+            // Beim Aufräumen beendet die Freigabe eines Child seinen Prozess (R-13.68)
+            Native::stopWaits();
         }
         return u;
     }
@@ -795,6 +802,7 @@ public:
                 err = e;
             }
         } else {
+            shield++;
             i64 n = o.slots.length;
             shared Lay? pl = layouts[o.cls];
             if (pl != null && pl.plain == 1) {
@@ -810,12 +818,27 @@ public:
                 }
             }
             err = dropFields(o, n, 0, err);
+            shield--;
         }
         dropDepth--;
         endObject(o);
+        if (cancelDue && shield == 0) {
+            err = lateCancel(err);
+        }
         if (err != null) {
             throw err;
         }
+    }
+
+    // Der Abbruch, der bei der Freigabe eines Handles kam, wirkt jetzt (R-16.6)
+    Unwind? lateCancel(own Unwind? err) mut {
+        cancelDue = false;
+        try {
+            Sync::checkCancel(mut this);
+        } catch (Unwind u) {
+            return mergeOpt(err, u);
+        }
+        return err;
     }
 
     // Die Freigabe von o ist fertig
@@ -854,7 +877,13 @@ public:
                 DropStep s = steps.pop();
                 shared Obj? o = s.obj;
                 if (o != null) {
+                    if (o.cls >= 0) {
+                        shield--;
+                    }
                     endObject(o);
+                    if (cancelDue && shield == 0) {
+                        err = lateCancel(err);
+                    }
                 }
             }
         }
@@ -902,6 +931,7 @@ public:
             oo.slots.clear();
             return s;
         }
+        shield++;
         s.next = oo.slots.length - 1;
         try {
             s.next = runDestructors(oo) - 1;
@@ -1073,9 +1103,12 @@ public:
     }
 
     void runDestructor(shared Obj o, i64 d) mut {
+        shield++;
         try {
             discard VmCode::runDtor(mut this, o, d);
+            shield--;
         } catch (Unwind r) {
+            shield--;
             if (!r.fatal) {
                 // V-11: Eine Exception, die einen Destruktor verlässt, beendet das Programm.
                 shared Val ex = takeExc(r);
@@ -1137,7 +1170,7 @@ public:
         }
         shared World wd = this.w;
         if (wd.active) {
-            i32 code = Sync::endThreads(mut this, err != null && err.fatal);
+            i32 code = Sync::endMain(mut this);
             if (code >= 0) {
                 Sync::shutdown(mut this);
                 return code;

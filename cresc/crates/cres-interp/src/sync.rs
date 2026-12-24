@@ -7,7 +7,7 @@
 //! (R-16.38 bis R-16.45).
 
 use super::*;
-use crate::world::{Chan, Group, LockRec, Pending, SendBox, State, ThreadRec};
+use crate::world::{Chan, Group, LockRec, Pending, SendBox, State, ThreadRec, GRACE};
 use std::collections::VecDeque;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -24,44 +24,83 @@ impl Interp {
         self.fatal("ThreadError", msg)
     }
 
-    /// Wartet mit abgegebener Sperre, bis `ready` gilt (R-16.19: Warten alle Threads, ohne dass
-    /// sich noch etwas ändern kann, ist das ein Programmfehler). Ein Thread, der schon wegen
-    /// eines Programmfehlers abgewickelt wird, wartet ohne weitere Fehler.
+    /// Wartet mit abgegebener Sperre, bis `ready` gilt; eine Abbruchstelle (R-16.6), auch wenn
+    /// `ready` schon gilt: Die Abwicklung des fehlerhaften Threads macht die Bedingung oft wahr.
+    /// Warten alle Threads, ohne dass sich noch etwas ändern kann, ist das ein Programmfehler
+    /// (R-16.19). Wer nicht abgebrochen werden kann, wartet weiter; steckt dabei der Rest in
+    /// Eingabe oder C-Code, wartet er auf ihn höchstens `GRACE`.
     fn wait_until(&mut self, ready: impl Fn(&State) -> bool) -> R<()> {
+        let mut since: Option<Instant> = None;
         loop {
+            self.cancel_point()?;
             if ready(self.w.st()) {
                 return Ok(());
             }
-            let unwinding = self.fatals.get() > 0;
-            if self.w.cancelled() && !unwinding {
-                return Err(self.cancelled());
-            }
             let seen = self.w.generation();
             let st = self.w.st();
-            if !self.w.cancelled() {
-                st.waiting.insert(self.tid, seen);
-                if st.waiting.len() >= st.alive && st.waiting.values().all(|g| *g == seen) {
+            st.waiting.insert(self.tid, seen);
+            let idle = st.waiting.values().filter(|g| **g == seen).count();
+            let stuck = if self.w.cancelled() { st.external.len() } else { 0 };
+            let mut timeout = None;
+            if idle + stuck < st.alive {
+                since = None;
+            } else if stuck > 0 {
+                let rest = GRACE.saturating_sub(since.get_or_insert_with(Instant::now).elapsed());
+                if rest.is_zero() {
                     st.waiting.remove(&self.tid);
-                    // welcher Thread die Verklemmung bemerkt, ist Zufall: ohne Stacktrace
-                    let mut f = self.thread_error("Deadlock: every thread is waiting for another one");
-                    if let Flow::Fatal(fatal) = &mut f {
-                        fatal.trace.clear();
-                    }
-                    if let Some(first) = self.w.st().first_fatal.as_mut().filter(|first| first.tid == self.tid) {
-                        first.trace.clear();
-                    }
-                    return Err(f);
+                    self.abandon();
+                    continue;
                 }
+                timeout = Some(rest);
+            } else {
+                st.waiting.remove(&self.tid);
+                // welcher Thread die Verklemmung bemerkt, ist Zufall: ohne Stacktrace
+                let mut f = self.thread_error("Deadlock: every thread is waiting for another one");
+                if let Flow::Fatal(fatal) = &mut f {
+                    fatal.trace.clear();
+                }
+                if let Some(first) = self.w.st().first_fatal.as_mut().filter(|first| first.tid == self.tid) {
+                    first.trace.clear();
+                }
+                return Err(f);
             }
-            self.w.wait_change(seen, None);
+            self.w.wait_change(seen, timeout);
             self.w.st().waiting.remove(&self.tid);
         }
     }
 
-    /// Ist der Thread fertig? Beim Abwickeln nach einem Programmfehler gilt auch ein Thread als
-    /// fertig, der auf Eingabe wartet (R-16.6).
-    fn thread_done(st: &State, id: i64, unwinding: bool) -> bool {
-        st.threads.get(&id).is_none_or(|t| t.done) || (unwinding && st.external.contains(&id))
+    /// Nur noch Threads, die in Eingabe oder C-Code stecken, könnten weitermachen. Sie gelten ab
+    /// jetzt als beendet, damit sich die übrigen abwickeln können (R-16.6).
+    fn abandon(&self) {
+        let stuck: Vec<i64> = self.w.st().external.iter().copied().collect();
+        for id in stuck {
+            self.stop(id);
+        }
+    }
+
+    /// Der Thread `id` hält für immer an, ohne weiter abgewickelt zu werden. Sein Platz im Pool
+    /// oder Bereich geht an die nächste Aufgabe.
+    fn stop(&self, id: i64) {
+        self.w.st().halted.insert(id);
+        let mut next = self.w.finish(id, None);
+        while let Some(job) = next {
+            let id = job.id;
+            if self.launch(job).is_ok() {
+                return;
+            }
+            next = self.w.finish(id, None);
+        }
+    }
+
+    /// R-9.14: ein zweiter Programmfehler beim Aufräumen in einem Programm mit Threads. Dieser
+    /// Thread hält an; der letzte, der endet, beendet das Programm (R-16.6).
+    pub(crate) fn halt(&self) -> ! {
+        self.stop(self.tid);
+        self.w.watch(self.release)
+    }
+
+    fn thread_done(st: &State, id: i64) -> bool {
+        st.threads.get(&id).is_none_or(|t| t.done)
     }
 
     /// Nimmt einen Thread an, der `body` ausführt (R-16.2), und liefert seine Nummer. Gehört er
@@ -73,6 +112,11 @@ impl Interp {
         st.next_id += 1;
         st.threads.insert(id, ThreadRec { done: false, result: None, joined: false, group });
         w.active.store(true, Ordering::Relaxed);
+        // Startet ein Destruktor nach einem Programmfehler den ersten Thread, gilt der Fehler von
+        // jetzt an wie einer in einem Programm mit Threads.
+        if st.first_fatal.is_some() {
+            w.cancel.store(true, Ordering::Relaxed);
+        }
         if let Some(g) = group.and_then(|g| st.groups.get_mut(&g)) {
             g.unfinished += 1;
             if g.limit > 0 && g.running >= g.limit {
@@ -97,7 +141,7 @@ impl Interp {
 
     /// Startet einen Thread des Betriebssystems für `job`. Endet sein Thread und wartet in
     /// dessen Pool oder Bereich ein weiterer, läuft dieser im selben Thread des Betriebssystems.
-    fn launch(&mut self, job: Pending) -> std::io::Result<()> {
+    fn launch(&self, job: Pending) -> std::io::Result<()> {
         let w = self.w;
         let (p, release) = (self.p, self.release);
         let pack = SendBox(job);
@@ -108,12 +152,29 @@ impl Interp {
             while let Some(Pending { id, body, input }) = job.take() {
                 let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     let mut it = Interp::new(p, release, w, id);
-                    let mut args: Vec<Value> = input.into_iter().collect();
-                    let r = it.call_closure(&body, &mut args);
+                    // R-16.6: Wer nach dem Programmfehler erst anläuft, führt seinen Rumpf nicht mehr aus
+                    let r = match it.cancel_point() {
+                        Ok(()) => {
+                            let mut args: Vec<Value> = input.into_iter().collect();
+                            it.call_closure(&body, &mut args)
+                        }
+                        Err(e) => {
+                            if let Some(v) = input {
+                                let _ = it.drop_value(v);
+                            }
+                            Err(e)
+                        }
+                    };
                     let d = it.drop_value(Value::Func(body));
-                    it.after_drop(r, d)
+                    match (r, d) {
+                        (Ok(v), Err(e)) => {
+                            // das Ergebnis holt niemand mehr ab
+                            let d = it.drop_value(v);
+                            it.after_drop(Err(e), d)
+                        }
+                        (r, d) => it.after_drop(r, d),
+                    }
                 }));
-                let st = w.st();
                 let result = match run {
                     Ok(Ok(v)) => Some(Ok(v)),
                     Ok(Err(Flow::Throw(ex, trace))) => Some(Err((ex, trace))),
@@ -126,6 +187,7 @@ impl Interp {
                         } else {
                             ("InternalError", e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default())
                         };
+                        let st = w.st();
                         if st.first_fatal.is_none() {
                             st.first_fatal = Some(world::FirstFatal { tid: id, name, msg, trace: Vec::new() });
                         }
@@ -133,28 +195,10 @@ impl Interp {
                         None
                     }
                 };
-                let mut group = None;
-                if let Some(t) = st.threads.get_mut(&id) {
-                    t.result = result;
-                    t.done = true;
-                    group = t.group;
+                job = w.finish(id, result);
+                if job.is_none() && w.cancelled() {
+                    w.watch(release);
                 }
-                st.alive -= 1;
-                st.waiting.remove(&id);
-                if let Some(gid) = group {
-                    if let Some(g) = st.groups.get_mut(&gid) {
-                        g.unfinished -= 1;
-                        g.running -= 1;
-                        if let Some(next) = g.queue.pop_front() {
-                            g.running += 1;
-                            st.alive += 1;
-                            job = Some(next);
-                        } else if g.released && g.unfinished == 0 {
-                            st.groups.remove(&gid);
-                        }
-                    }
-                }
-                w.bump();
             }
             w.release();
         });
@@ -188,24 +232,27 @@ impl Interp {
             }
             return Err(self.thread_error("A task of a pool cannot wait for its own pool"));
         }
-        let mut failed = None;
-        if let Err(e) = self.wait_until(|st| st.groups.get(&gid).is_none_or(|g| g.unfinished == 0)) {
+        let mut failed = Ok(());
+        while let Err(e) = self.wait_until(|st| st.groups.get(&gid).is_none_or(|g| g.unfinished == 0)) {
             if !releasing {
                 return Err(e);
             }
-            failed = Some(e);
-            let _ = self.wait_until(|st| st.groups.get(&gid).is_none_or(|g| g.unfinished == 0));
+            failed = Self::combine(failed, Err(e));
         }
-        // Ein Programmfehler in einer Aufgabe bricht auch diesen Thread ab (R-16.6).
-        if failed.is_none() && self.w.cancelled() && self.fatals.get() == 0 {
-            let e = self.cancelled();
-            if !releasing {
-                return Err(e);
-            }
-            failed = Some(e);
+        if releasing {
+            self.cancel_after_release();
         }
+        let r = self.pool_results(gid, releasing);
+        Self::combine(failed, r).map(|()| Value::Void)
+    }
+
+    /// Die Exceptions der beendeten Aufgaben, die mit `start` angenommen wurden (R-16.26, R-16.27):
+    /// Die erste wird erneut geworfen, beim Freigeben des Pools gemeldet, die anderen werden
+    /// freigegeben; ein Programmfehler dabei geht vor.
+    fn pool_results(&mut self, gid: i64, releasing: bool) -> R<()> {
         let ids = self.w.st().groups.get_mut(&gid).map(|g| std::mem::take(&mut g.ids)).unwrap_or_default();
         let mut first: Option<(Value, Vec<String>)> = None;
+        let mut rest = Vec::new();
         let mut left = Vec::new();
         for id in ids {
             let st = self.w.st();
@@ -213,122 +260,71 @@ impl Interp {
                 left.push(id);
                 continue;
             }
-            let result = st.threads.remove(&id).and_then(|t| t.result);
-            match result {
+            match st.threads.remove(&id).and_then(|t| t.result) {
                 Some(Err(ex)) if first.is_none() => first = Some(ex),
-                Some(Err((ex, _))) | Some(Ok(ex)) => {
-                    let _ = self.drop_value(ex);
-                }
+                Some(Err((v, _))) | Some(Ok(v)) => rest.push(v),
                 None => {}
             }
         }
-        if let Some(g) = self.w.st().groups.get_mut(&gid) {
+        if releasing {
+            self.w.st().groups.remove(&gid);
+        } else if let Some(g) = self.w.st().groups.get_mut(&gid) {
             g.ids = left;
         }
-        if releasing {
-            let st = self.w.st();
-            if st.groups.get(&gid).is_some_and(|g| g.unfinished == 0) {
-                st.groups.remove(&gid);
-            } else if let Some(g) = st.groups.get_mut(&gid) {
-                g.released = true;
-            }
+        let mut r = Ok(());
+        for v in rest {
+            r = Self::combine(r, self.drop_value(v));
         }
-        if let Some(e) = failed {
-            if let Some((ex, _)) = first {
-                let _ = self.drop_value(ex);
-            }
-            return Err(e);
-        }
-        let Some((ex, trace)) = first else { return Ok(Value::Void) };
-        if self.fatals.get() > 0 {
-            let _ = self.drop_value(ex);
-            return Ok(Value::Void);
+        let Some((ex, trace)) = first else { return r };
+        if r.is_err() || (releasing && (self.fatals.get() > 0 || self.cancel_due.get())) {
+            return Self::combine(r, self.drop_value(ex));
         }
         if !releasing {
             return Err(Flow::Throw(ex, trace));
         }
         let name = ex.obj().and_then(|o| o.class).map(|d| self.p.defs[d].name.clone()).unwrap_or_default();
         let msg = self.describe(&ex);
-        let _ = self.drop_value(ex);
-        Err(self.thread_error(format!("A task of a pool ended with an exception that nobody retrieved with wait: {name}: {msg}")))
+        let e = self.thread_error(format!("A task of a pool ended with an exception that nobody retrieved with wait: {name}: {msg}"));
+        Self::combine(Err(e), self.drop_value(ex))
     }
 
-    /// Ende von `main` mit Threads (R-16.6, R-16.20): warten, bis alle Threads geendet haben;
-    /// nach einem Programmfehler in einem anderen Thread dessen Meldung und Exit-Code 2.
-    pub(crate) fn end_threads(&mut self, r: &R<Value>) -> Option<i32> {
-        loop {
-            let st = self.w.st();
-            // Nur nach einem Programmfehler bleibt ein Thread zurück, der auf Eingabe wartet
-            // oder in C-Code steckt (R-16.6); sonst wartet main auf alle (R-16.20).
-            let stuck = if self.w.cancelled() { st.external.iter().filter(|t| **t != self.tid).count() } else { 0 };
-            if st.alive <= 1 + stuck {
-                break;
+    /// Ende von `main` mit Threads (R-16.6, R-16.20): warten, bis alle Threads geendet haben.
+    /// Nach einem Programmfehler in irgendeinem Thread endet das Programm hier mit seiner Meldung.
+    pub(crate) fn end_main(&mut self) {
+        self.w.finish(self.tid, None);
+        while self.w.st().alive > 0 || self.w.cancelled() {
+            if self.w.cancelled() {
+                self.w.watch(self.release);
             }
             let seen = self.w.generation();
-            self.w.wait_change(seen, Some(Duration::from_millis(200)));
+            self.w.wait_change(seen, None);
         }
-        let st = self.w.st();
-        let first = st.first_fatal.as_ref()?;
-        if first.tid == self.tid && matches!(r, Err(Flow::Fatal(_))) {
-            return None;
-        }
-        if first.name == "InvariantViolation" {
-            st.console.write_stderr(&format!("Internal error (invariant checking): {}\n", first.msg));
-            return Some(3);
-        }
-        self.report_fatal(first.name, &first.msg, &first.trace);
-        Some(2)
     }
 
-    /// `Console::readLine` mit mehreren Threads: Die Sperre ist während des Lesens abgegeben.
+    /// Eingabe mit mehreren Threads: Die Sperre ist während des Lesens abgegeben; danach eine
+    /// Abbruchstelle (R-16.6).
+    fn read_threads<T>(&mut self, read: impl FnOnce(&mut console::Console) -> T) -> R<T> {
+        if !matches!(self.w.st().console, console::Console::Stdio) {
+            return Ok(read(&mut self.w.st().console));
+        }
+        let got = self.outside(|| read(&mut console::Console::Stdio));
+        self.cancel_point()?;
+        Ok(got)
+    }
+
+    /// `Console::readLine` (R-13.21)
     pub(crate) fn read_line_threads(&mut self) -> R<Option<String>> {
-        if !self.w.is_active() || !matches!(self.w.st().console, console::Console::Stdio) {
-            return Ok(self.w.st().console.read_line());
-        }
-        self.w.st().external.insert(self.tid);
-        self.w.bump();
-        self.w.release();
-        let line = console::Console::Stdio.read_line();
-        self.w.acquire();
-        self.w.st().external.remove(&self.tid);
-        if self.w.cancelled() && self.fatals.get() == 0 {
-            return Err(self.cancelled());
-        }
-        Ok(line)
+        self.read_threads(|c| c.read_line())
     }
 
-    /// ConsoleReader.readInto with threads: like read_line_threads (R-13.136).
+    /// `ConsoleReader.readInto` (R-13.136)
     pub(crate) fn read_some_threads(&mut self, max: usize) -> R<Vec<u8>> {
-        if !self.w.is_active() || !matches!(self.w.st().console, console::Console::Stdio) {
-            return Ok(self.w.st().console.read_some(max));
-        }
-        self.w.st().external.insert(self.tid);
-        self.w.bump();
-        self.w.release();
-        let bytes = console::Console::Stdio.read_some(max);
-        self.w.acquire();
-        self.w.st().external.remove(&self.tid);
-        if self.w.cancelled() && self.fatals.get() == 0 {
-            return Err(self.cancelled());
-        }
-        Ok(bytes)
+        self.read_threads(|c| c.read_some(max))
     }
 
-    /// Console::read with threads: like read_line_threads (R-13.21, M20).
+    /// `Console::read` (R-13.21, M20)
     pub(crate) fn read_bytes_threads(&mut self, count: usize) -> R<String> {
-        if !self.w.is_active() || !matches!(self.w.st().console, console::Console::Stdio) {
-            return Ok(self.w.st().console.read_bytes(count));
-        }
-        self.w.st().external.insert(self.tid);
-        self.w.bump();
-        self.w.release();
-        let text = console::Console::Stdio.read_bytes(count);
-        self.w.acquire();
-        self.w.st().external.remove(&self.tid);
-        if self.w.cancelled() && self.fatals.get() == 0 {
-            return Err(self.cancelled());
-        }
-        Ok(text)
+        self.read_threads(|c| c.read_bytes(count))
     }
 
     fn sync_object(&mut self, class: &str, id: i64) -> R<Value> {
@@ -336,28 +332,29 @@ impl Interp {
         Ok(Value::Obj(self.raw_object(d, vec![Value::I64(id)]), Form::Own))
     }
 
-    /// Thread- oder Task-Handle freigeben (R-16.4).
+    /// Thread- oder Task-Handle freigeben (R-16.4); gewartet wird auch beim Abbruch.
     fn release_handle(&mut self, id: i64) -> R<Value> {
         let Some(t) = self.w.st().threads.get(&id) else { return Ok(Value::Void) };
+        let mut r = Ok(());
         if !t.joined {
             if id == self.tid {
                 self.w.st().threads.get_mut(&id).unwrap().joined = true;
                 return Err(self.thread_error("A thread cannot wait for itself"));
             }
-            let unwinding = self.fatals.get() > 0;
-            self.wait_until(|st| Self::thread_done(st, id, unwinding))?;
+            while let Err(e) = self.wait_until(|st| Self::thread_done(st, id)) {
+                r = Self::combine(r, Err(e));
+            }
+            self.cancel_after_release();
             let result = self.w.st().threads.get_mut(&id).and_then(|t| t.result.take());
             match result {
-                Some(Ok(v)) => self.drop_value(v)?,
+                Some(Ok(v)) => r = Self::combine(r, self.drop_value(v)),
                 Some(Err((ex, _))) => {
-                    let failed = self.fatals.get() == 0;
-                    let name = ex.obj().and_then(|o| o.class).map(|d| self.p.defs[d].name.clone()).unwrap_or_default();
-                    let msg = if failed { self.describe(&ex) } else { String::new() };
-                    let _ = self.drop_value(ex);
-                    if failed {
-                        self.w.st().threads.remove(&id);
-                        return Err(self.thread_error(format!("A thread ended with an exception that nobody retrieved with join: {name}: {msg}")));
+                    if self.fatals.get() == 0 && !self.cancel_due.get() {
+                        let name = ex.obj().and_then(|o| o.class).map(|d| self.p.defs[d].name.clone()).unwrap_or_default();
+                        let msg = self.describe(&ex);
+                        r = Err(self.thread_error(format!("A thread ended with an exception that nobody retrieved with join: {name}: {msg}")));
                     }
+                    r = Self::combine(r, self.drop_value(ex));
                 }
                 None => {}
             }
@@ -366,10 +363,11 @@ impl Interp {
         if st.threads.get(&id).is_some_and(|t| t.done) {
             st.threads.remove(&id);
         }
-        Ok(Value::Void)
+        r.map(|()| Value::Void)
     }
 
-    fn join(&mut self, id: i64) -> R<Value> {
+    /// `Thread.join` und `Task.join` (R-16.3, R-16.5)
+    fn join(&mut self, id: i64, task: bool) -> R<Value> {
         match self.w.st().threads.get(&id) {
             Some(t) if !t.joined => {}
             _ => return Err(self.thread_error("The thread has already been joined")),
@@ -377,13 +375,16 @@ impl Interp {
         if id == self.tid {
             return Err(self.thread_error("A thread cannot join itself"));
         }
-        self.wait_until(|st| Self::thread_done(st, id, false))?;
+        self.wait_until(|st| Self::thread_done(st, id))?;
         let Some(t) = self.w.st().threads.get_mut(&id) else { return Ok(Value::Void) };
         t.joined = true;
         match t.result.take() {
             Some(Ok(v)) => Ok(v),
             Some(Err((ex, trace))) => Err(Flow::Throw(ex, trace)),
-            None => Err(self.cancelled()),
+            // Hierher kommt nur, wer nicht abgebrochen wird. Ein Ergebnis gibt es nicht; ohne es
+            // endet auch ein Destruktor oder finally-Block hier.
+            None if task => Err(self.thread_error("The thread ended with a program error, there is no result")),
+            None => Ok(Value::Void),
         }
     }
 
@@ -394,47 +395,39 @@ impl Interp {
         let r = self.call_closure(&body, &mut [scope.view()]);
         let ids = self.w.st().groups.get(&sid).map(|g| g.ids.clone()).unwrap_or_default();
         // Alle Threads des Bereichs enden vor seinem Ende; ein Fehler beim Warten (Abbruch,
-        // Verklemmung) wickelt diesen Thread ab, gewartet wird trotzdem.
-        let mut failed = None;
+        // Verklemmung) wickelt diesen Thread ab, gewartet wird trotzdem. Endete ein Thread des
+        // Bereichs mit einem Programmfehler, bricht er auch diesen ab (R-16.6).
+        let mut d = Ok(());
         for id in &ids {
-            let unwinding = self.fatals.get() > 0;
-            if let Err(e) = self.wait_until(|st| Self::thread_done(st, *id, unwinding)) {
-                failed.get_or_insert(e);
-                let _ = self.wait_until(|st| Self::thread_done(st, *id, true));
+            while let Err(e) = self.wait_until(|st| Self::thread_done(st, *id)) {
+                d = Self::combine(d, Err(e));
             }
         }
+        d = Self::combine(d, self.cancel_point());
         let mut first: Option<(Value, Vec<String>)> = None;
+        let mut rest = Vec::new();
         for id in &ids {
-            let done = self.w.st().threads.get(&id).is_some_and(|t| t.done);
-            let result = self.w.st().threads.get_mut(&id).and_then(|t| t.result.take());
-            if done {
-                self.w.st().threads.remove(id);
-            }
-            match result {
-                Some(Err(ex)) if first.is_none() && r.is_ok() && failed.is_none() => first = Some(ex),
-                Some(Err((ex, _))) => {
-                    let _ = self.drop_value(ex);
-                }
-                Some(Ok(v)) => {
-                    let _ = self.drop_value(v);
-                }
+            match self.w.st().threads.remove(id).and_then(|t| t.result) {
+                Some(Err(ex)) if first.is_none() && r.is_ok() && d.is_ok() => first = Some(ex),
+                Some(Err((v, _))) | Some(Ok(v)) => rest.push(v),
                 None => {}
             }
         }
         self.w.st().groups.remove(&sid);
-        let d = self.drop_value(scope);
-        match (r, failed, first) {
-            (Err(Flow::Fatal(f)), _, _) => Err(Flow::Fatal(f)),
-            (r, Some(e), _) => {
-                if let Err(Flow::Throw(ex, _)) = r {
-                    let _ = self.drop_value(ex);
-                }
-                Err(e)
-            }
-            (Err(e), None, _) => Err(e),
-            (Ok(_), None, Some((ex, trace))) => Err(Flow::Throw(ex, trace)),
-            (Ok(_), None, None) => d.map(|_| Value::Void),
+        // R-16.13: Die anderen Exceptions werden freigegeben; ein Programmfehler dabei geht vor.
+        for v in rest {
+            d = Self::combine(d, self.drop_value(v));
         }
+        d = Self::combine(d, self.drop_value(scope));
+        let r = match (r, first) {
+            (Ok(_), Some((ex, trace))) => Err(Flow::Throw(ex, trace)),
+            (r, _) => r.map(|_| ()),
+        };
+        match (r, d) {
+            (Err(Flow::Throw(ex, _)), Err(e)) => Self::combine(Err(e), self.drop_value(ex)),
+            (r, d) => Self::combine(r, d),
+        }
+        .map(|()| Value::Void)
     }
 
     /// Wartet höchstens `nanos`, bis `ready` gilt (R-16.32). Das zählt bei R-16.19 nicht als
@@ -442,11 +435,9 @@ impl Interp {
     fn wait_timed(&mut self, nanos: i64, ready: impl Fn(&State) -> bool) -> R<bool> {
         let deadline = Instant::now().checked_add(Duration::from_nanos(nanos.max(0) as u64));
         loop {
+            self.cancel_point()?;
             if ready(self.w.st()) {
                 return Ok(true);
-            }
-            if self.w.cancelled() && self.fatals.get() == 0 {
-                return Err(self.cancelled());
             }
             let rest = match deadline {
                 Some(d) => match d.checked_duration_since(Instant::now()) {
@@ -506,11 +497,11 @@ impl Interp {
         if id == self.tid {
             return Err(self.thread_error("A thread cannot wait for itself"));
         }
-        let done = self.wait_timed(nanos, |st| Self::thread_done(st, id, false))?;
+        let done = self.wait_timed(nanos, |st| Self::thread_done(st, id))?;
         Ok(Value::Bool(done))
     }
 
-    /// `ThreadPool.waitWithin` (R-16.35): bei `true` wie `wait()`
+    /// `ThreadPool.waitWithin` (R-16.35): bei `true` wie `wait()`, ohne noch einmal zu warten
     fn pool_wait_timed(&mut self, gid: i64, nanos: i64) -> R<Value> {
         if self.in_group(gid) {
             return Err(self.thread_error("A task of a pool cannot wait for its own pool"));
@@ -518,7 +509,7 @@ impl Interp {
         if !self.wait_timed(nanos, |st| st.groups.get(&gid).is_none_or(|g| g.unfinished == 0))? {
             return Ok(Value::Bool(false));
         }
-        self.pool_wait(gid, false)?;
+        self.pool_results(gid, false)?;
         Ok(Value::Bool(true))
     }
 
@@ -534,9 +525,7 @@ impl Interp {
         }
         let start = Instant::now();
         loop {
-            if self.w.cancelled() && self.fatals.get() == 0 {
-                return Err(self.cancelled());
-            }
+            self.cancel_point()?;
             let Some(rest) = total.checked_sub(start.elapsed()) else { return Ok(Value::Void) };
             let seen = self.w.generation();
             self.w.wait_change(seen, Some(rest));
@@ -548,38 +537,36 @@ impl Interp {
     }
 
     fn send(&mut self, id: i64, value: Value) -> R<Value> {
-        let mut value = Some(value);
-        loop {
-            let Some(c) = self.channel(id) else { break };
-            if !c.receiver {
-                break;
-            }
-            if c.queue.len() < c.cap {
-                c.queue.push_back(value.take().unwrap());
-                self.w.bump();
-                return Ok(Value::Bool(true));
-            }
-            if let Err(e) = self.wait_until(|st| st.channels.get(&id).is_none_or(|c| !c.receiver || c.queue.len() < c.cap)) {
-                let _ = self.drop_value(value.take().unwrap());
-                return Err(e);
-            }
+        // Mit einem freien Platz oder ohne Empfänger wartet send nicht.
+        if let Err(e) = self.wait_until(|st| st.channels.get(&id).is_none_or(|c| !c.receiver || c.queue.len() < c.cap)) {
+            let d = self.drop_value(value);
+            return Self::combine(Err(e), d).map(|()| Value::Void);
+        }
+        if let Some(c) = self.channel(id).filter(|c| c.receiver) {
+            c.queue.push_back(value);
+            self.w.bump();
+            return Ok(Value::Bool(true));
         }
         // R-16.15: Der Empfänger ist freigegeben.
-        self.drop_value(value.take().unwrap())?;
+        self.drop_value(value)?;
         Ok(Value::Bool(false))
     }
 
-    fn receive(&mut self, id: i64) -> R<Value> {
-        loop {
-            let Some(c) = self.channel(id) else { return Ok(Value::Null) };
-            if let Some(v) = c.queue.pop_front() {
+    /// `receive`, `tryReceive` (`nanos` 0) und `receiveWithin` (R-16.16, R-16.33)
+    fn receive(&mut self, id: i64, nanos: Option<i64>) -> R<Value> {
+        let ready = move |st: &State| st.channels.get(&id).is_none_or(|c| !c.queue.is_empty() || c.senders == 0);
+        match nanos {
+            None => self.wait_until(ready)?,
+            Some(n) => {
+                self.wait_timed(n, ready)?;
+            }
+        }
+        match self.channel(id).and_then(|c| c.queue.pop_front()) {
+            Some(v) => {
                 self.w.bump();
-                return Ok(v);
+                Ok(v)
             }
-            if c.senders == 0 {
-                return Ok(Value::Null);
-            }
-            self.wait_until(|st| st.channels.get(&id).is_none_or(|c| !c.queue.is_empty() || c.senders == 0))?;
+            None => Ok(Value::Null),
         }
     }
 
@@ -607,21 +594,22 @@ impl Interp {
     /// Sperre zum Schreiben anfordern; mit `nanos` höchstens so lange (R-16.40, R-16.42)
     fn lock_acquire(&mut self, id: i64, nanos: Option<i64>) -> R<bool> {
         self.check_reentry(id)?;
-        if !Self::lock_free(self.w.st(), id) {
-            self.lock_rec(id)?.writers_waiting += 1;
-            let r = match nanos {
-                None => self.wait_until(|st| Self::lock_free(st, id)).map(|_| true),
-                Some(n) => self.wait_timed(n, |st| Self::lock_free(st, id)),
-            };
-            if let Some(l) = self.w.st().locks.get_mut(&id) {
-                l.writers_waiting -= 1;
-            }
-            if !r? {
-                return Ok(false);
+        self.lock_rec(id)?.writers_waiting += 1;
+        let r = match nanos {
+            None => self.wait_until(|st| Self::lock_free(st, id)).map(|_| true),
+            Some(n) => self.wait_timed(n, |st| Self::lock_free(st, id)),
+        };
+        let got = matches!(r, Ok(true));
+        if let Some(l) = self.w.st().locks.get_mut(&id) {
+            l.writers_waiting -= 1;
+            if got {
+                l.holder = Some(self.tid);
+            } else if l.writers_waiting == 0 {
+                // Leser haben auf diesen Schreiber gewartet
+                self.w.bump();
             }
         }
-        self.lock_rec(id)?.holder = Some(self.tid);
-        Ok(true)
+        r
     }
 
     /// Sperre zum Lesen anfordern; wartende Schreiber gehen vor (R-16.42)
@@ -755,7 +743,7 @@ impl Interp {
             "Thread.sleepNanos" => self.sleep_nanos(args.first().and_then(Value::as_i128).unwrap_or(0) as i64),
             "Thread.waitNanos" | "Task.waitNanos" => self.wait_thread_timed(id, args.first().and_then(Value::as_i128).unwrap_or(0) as i64),
             "ThreadPool.waitNanos" => self.pool_wait_timed(id, args.first().and_then(Value::as_i128).unwrap_or(0) as i64),
-            "Thread.join" | "Task.join" => self.join(id),
+            "Thread.join" | "Task.join" => self.join(id, name == "Task.join"),
             "Thread.release" | "Task.release" => self.release_handle(id),
             "Scope.spawn" => {
                 let Some(Value::Func(body)) = args.first().cloned() else { return Err(self.internal("thread without a body")) };
@@ -795,21 +783,9 @@ impl Interp {
                 }
                 Ok(Value::Void)
             }
-            "Receiver.receive" => self.receive(id),
-            "Receiver.tryReceive" | "Receiver.receiveNanos" => {
-                let nanos = if name == "Receiver.tryReceive" { 0 } else { args.first().and_then(Value::as_i128).unwrap_or(0) as i64 };
-                if name == "Receiver.receiveNanos" {
-                    self.wait_timed(nanos, |st| st.channels.get(&id).is_none_or(|c| !c.queue.is_empty() || c.senders == 0))?;
-                }
-                let Some(c) = self.channel(id) else { return Ok(Value::Null) };
-                match c.queue.pop_front() {
-                    Some(v) => {
-                        self.w.bump();
-                        Ok(v)
-                    }
-                    None => Ok(Value::Null),
-                }
-            }
+            "Receiver.receive" => self.receive(id, None),
+            "Receiver.tryReceive" => self.receive(id, Some(0)),
+            "Receiver.receiveNanos" => self.receive(id, Some(args.first().and_then(Value::as_i128).unwrap_or(0) as i64)),
             "Receiver.isClosed" => Ok(Value::Bool(self.channel(id).is_none_or(|c| c.queue.is_empty() && c.senders == 0))),
             "Select.open" => {
                 let st = self.w.st();

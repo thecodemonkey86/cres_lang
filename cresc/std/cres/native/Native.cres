@@ -11,6 +11,25 @@ public:
     // "cres.net.Sockets.resolve". selfClass und selfId beschreiben den Empfänger (Klasse mit
     // der Nummer im ersten Feld) oder sind "" und 0. Ein Ergebnisobjekt kommt zerlegt zurück.
     static own Dyn invoke(string name, string selfClass, i64 selfId, Dyn[] args) { fail("eingebaut"); }
+    // Wie invoke; wartet die Methode (auf einen Prozess oder das Netz), endet sie nach stopWaits
+    // vorzeitig, und das Ergebnis hat kind STOPPED.
+    static own Dyn invokeStoppable(string name, string selfClass, i64 selfId, Dyn[] args) { fail("eingebaut"); }
+    // Beendet jedes Warten in invokeStoppable, auch jedes künftige. Child.release wartet danach
+    // nicht mehr auf den Prozess, sondern beendet ihn.
+    static void stopWaits() { fail("eingebaut"); }
+    // Die Reihe: Von den Threads, die sich hier anstellen, läuft immer nur einer. turnStart macht
+    // den aufrufenden Thread zum ersten. turnTake wartet, bis der Thread an der Reihe ist, in der
+    // Reihenfolge der Bitten; turnGive gibt die Reihe ab.
+    static void turnStart() { fail("eingebaut"); }
+    static void turnTake() { fail("eingebaut"); }
+    static void turnGive() { fail("eingebaut"); }
+    // Gibt die Reihe ab und schläft, bis der Thread an der Reihe turnWake(key) ruft oder nanos
+    // vergangen sind (negativ: ohne Grenze); danach wie turnTake.
+    static void turnWait(i64 key, i64 nanos) { fail("eingebaut"); }
+    static void turnWake(i64 key) { fail("eingebaut"); }
+    // Beendet den Prozess sofort, ohne auf andere Threads zu warten und ohne aufzuräumen; vorher
+    // wird die Ausgabe geschrieben, und laufende Kindprozesse enden.
+    static void exit(i32 code) { fail("eingebaut"); }
     // Zerlegt eine Exception in Klassenname und Felder.
     static own Dyn describe(Exception e) { fail("eingebaut"); }
     // Lädt die C-Bibliothek lib (Dateiname file): zuerst in den Ordnern dirs, dann über die
@@ -49,6 +68,7 @@ public:
     static const i64 CHAR = 10;
     static const i64 BYTE = 11;
     static const i64 CALLBACK = 12;
+    static const i64 STOPPED = 13;
     i64 kind = 0;
     // Ganzzahl (ui64 als Bitmuster), bool, char, byte; Enum: Nummer der Variante
     i64 i = 0;
@@ -66,6 +86,7 @@ public:
 export class Parcel<T> {
 private:
     i64 content = 0;
+    bool filled = false;
     void put(own T value) mut { fail("eingebaut"); }
 public:
     static own Parcel<T> wrap(own T value) {

@@ -1,0 +1,51 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.79, R-13.73, R-13.76
+// Erwartet: Ausgabe "accepted 1, without 1\nreceived 1, without 1"; Exit-Code 0
+// Höchstdauer: 60 s
+// Warten zwei Threads auf dieselbe Verbindung oder dasselbe Datagramm, bekommt es einer; für den
+// anderen gilt seine Zeitgrenze weiter.
+using cres.net.Datagram;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.net.UdpSocket;
+using cres.sync.AtomicI64;
+using cres.sync.Scope;
+using cres.sync.Thread;
+using cres.time.Duration;
+
+class U {
+public:
+    static void accept(TcpListener l, AtomicI64 got, AtomicI64 none) {
+        TcpStream? a = l.acceptWithin(Duration::ofSeconds(4));
+        discard (a == null ? none : got).add(1);
+    }
+    static void receive(UdpSocket u, AtomicI64 got, AtomicI64 none) {
+        Datagram? d = u.receiveWithin(Duration::ofSeconds(4));
+        discard (d == null ? none : got).add(1);
+    }
+}
+
+i32 main(string[] args) {
+    TcpListener l = TcpListener::bind("127.0.0.1", 0);
+    AtomicI64 got = AtomicI64::open(0);
+    AtomicI64 none = AtomicI64::open(0);
+    Thread::scope((mut Scope s) => {
+        s.spawn(() => { U::accept(l, got, none); });
+        s.spawn(() => { U::accept(l, got, none); });
+        Thread::sleep(200);
+        TcpStream c = TcpStream::connect("127.0.0.1", l.localAddress().port());
+    });
+    print("accepted " + got.load().toString() + ", without " + none.load().toString());
+    UdpSocket u = UdpSocket::bind("127.0.0.1", 0);
+    UdpSocket from = UdpSocket::bind("127.0.0.1", 0);
+    got.store(0);
+    none.store(0);
+    Thread::scope((mut Scope s) => {
+        s.spawn(() => { U::receive(u, got, none); });
+        s.spawn(() => { U::receive(u, got, none); });
+        Thread::sleep(200);
+        from.sendTo(u.localAddress(), "A".bytes()[0..]);
+    });
+    print("received " + got.load().toString() + ", without " + none.load().toString());
+    return 0;
+}

@@ -1,0 +1,40 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.71
+// Erwartet: Ausgabe "resolve: NetException\nbind: NetException\nconnect: NetException\nbrackets: NetException\nzero: NetException\nudp: NetException\nplain: true"; Exit-Code 0
+// Ein leerer Name, eine Adresse in Klammern und ein Name mit NUL nennen keinen Rechner.
+using cres.net.Dns;
+using cres.net.NetException;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.net.UdpSocket;
+
+class U {
+public:
+    static void go(string name, i64 kind, string host) {
+        try {
+            if (kind == 0) {
+                discard Dns::resolve(host);
+            } else if (kind == 1) {
+                TcpListener l = TcpListener::bind(host, 0);
+            } else if (kind == 2) {
+                TcpStream c = TcpStream::connect(host, 9);
+            } else {
+                UdpSocket u = UdpSocket::bind(host, 0);
+            }
+            print(name + ": accepted");
+        } catch (NetException e) {
+            print(name + ": NetException");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    U::go("resolve", 0, "");
+    U::go("bind", 1, "");
+    U::go("connect", 2, "");
+    U::go("brackets", 1, "[127.0.0.1]");
+    U::go("zero", 0, "127.0.0.1\0x");
+    U::go("udp", 3, "[::1]");
+    print("plain: " + (Dns::resolve("127.0.0.1").length > 0).toString());
+    return 0;
+}

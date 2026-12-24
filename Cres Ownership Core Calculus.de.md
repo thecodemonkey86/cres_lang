@@ -488,7 +488,7 @@ Folgerungen: Kein Objekt wird nach der Freigabe benutzt (kein Use-after-free), k
 
 Satz 5.3 folgt direkt daraus, dass nur Zugriffe über `shared`-Wurzeln geprüft werden.
 
-Nicht Teil der Garantie ist, dass jedes Objekt freigegeben wird: Zyklen aus `shared`-Verweisen werden nie freigegeben (Leck, aber kein Fehler).
+Nicht Teil der Garantie ist, dass jedes Objekt freigegeben wird: Zyklen aus `shared`-Verweisen oder aus Handles von `cres.sync` (R-12.11, R-16.4) werden nie freigegeben (Leck, aber kein Fehler).
 
 ### 6.2 Beweisskizze
 

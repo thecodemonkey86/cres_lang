@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.72
+// Erwartet: Ausgabe "false\ntrue true"; Exit-Code 0
+// Die Adressen einer Verbindung bleiben bekannt, auch wenn die Gegenseite sie abgebrochen hat.
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.text.Text;
+
+i32 main(string[] args) {
+    TcpListener l = TcpListener::bind("127.0.0.1", 0);
+    i32 port = l.localAddress().port();
+    TcpStream c = TcpStream::connect("127.0.0.1", port);
+    TcpStream? a = l.accept();
+    a = null;
+    // nach dem Ende der Gegenseite weiter zu schreiben, setzt die Verbindung zurück
+    string chunk = Text::repeat("x", 65536);
+    bool ok = true;
+    for (i64 i = 0; i < 2000 && ok; i++) {
+        ok = c.writeText(chunk);
+    }
+    print(ok.toString());
+    print((c.peerAddress().port() == port).toString() + " " + c.localAddress().address().isLoopback().toString());
+    return 0;
+}

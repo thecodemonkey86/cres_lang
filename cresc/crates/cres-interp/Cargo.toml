@@ -11,5 +11,10 @@ cres-sema = { path = "../cres-sema" }
 # C-Anbindung (Kapitel 15): Bibliotheken laden und Funktionen beliebiger Signatur aufrufen
 libffi = "4.1"
 libloading = "0.8"
+
 # TLS (Standardbibliothek, Abschnitt 26): SChannel unter Windows, OpenSSL sonst
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Authentication_Identity", "Win32_Security_Credentials", "Win32_Security_Cryptography"] }
+
+[target.'cfg(not(windows))'.dependencies]
 native-tls = "0.2"

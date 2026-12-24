@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.27, R-9.14
+// Erwartet: Ausgabe "~main"; Exit-Code 2; Fehlerausgabe enthält "FailError: destructor failed"
+// Wie bei einem Bereich, hier beim Warten auf die Aufgaben eines Pools.
+using cres.sync.Thread;
+using cres.sync.ThreadPool;
+
+class E : Exception {
+public:
+    i64 k;
+    constructor(i64 k) : base("e") {
+        this.k = k;
+    }
+    destructor() {
+        if (k == 2) {
+            fail("destructor failed");
+        }
+    }
+}
+
+class N {
+public:
+    string name;
+    constructor(string name) {
+        this.name = name;
+    }
+    destructor() {
+        print("~" + name);
+    }
+}
+
+i32 main(string[] args) {
+    N m = new N("main");
+    ThreadPool p = ThreadPool::open(1);
+    p.start(own () => {
+        throw new E(1);
+    });
+    p.start(own () => {
+        throw new E(2);
+    });
+    try {
+        p.wait();
+    } catch (E e) {
+        print("caught " + e.k.toString());
+    }
+    print("end");
+    return 0;
+}

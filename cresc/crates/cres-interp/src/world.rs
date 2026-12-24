@@ -6,17 +6,28 @@
 //! `send`, `receive`, Bereichsende, `sleep`, Eingabe) und regelmäßig an den Abbruchstellen
 //! (R-16.6), sodass kein Thread die anderen auf Dauer aufhält (R-16.23). Alles in `State` wird
 //! nur mit gehaltener Sperre gelesen und geschrieben.
+//!
+//! Nach einem Programmfehler (R-16.6) wickelt sich jeder Thread an seiner nächsten Abbruchstelle
+//! ab; der letzte beendet das Programm (`watch`), auch wenn `main` selbst feststeckt. Wer in einer
+//! Eingabe, einer Pipe oder C-Code steckt (`external`), lässt sich nicht abbrechen: Können nur noch
+//! solche Threads weitermachen, gelten sie nach `GRACE` als beendet und halten bei der Rückkehr an.
 
 use crate::console::Console;
 use crate::literals::FileLiterals;
 use crate::save_file::SaveFile;
 use crate::value::{Obj, Value};
+use crate::Outcome;
 use std::cell::UnsafeCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::Sender;
 use std::sync::{Condvar, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+/// So lange hat ein Thread, der in Eingabe oder C-Code steckt, nach einem Programmfehler Zeit, um
+/// zurückzukehren und aufzuräumen (R-16.6).
+pub(crate) const GRACE: Duration = Duration::from_millis(200);
 
 struct Gil {
     /// nächste Wartenummer
@@ -116,8 +127,14 @@ pub(crate) struct State {
     pub alive: usize,
     /// wartende Threads mit dem Stand, bei dem sie ihre Bedingung zuletzt geprüft haben (R-16.19)
     pub waiting: HashMap<i64, u64>,
-    /// Threads, die auf Eingabe warten (R-16.6)
+    /// Threads in einem Aufruf, den nichts unterbricht: Eingabe, Pipe, C-Code (R-16.6)
     pub external: HashSet<i64>,
+    /// Threads, die als beendet gelten, ohne abgewickelt zu sein; sie laufen nicht weiter
+    pub halted: HashSet<i64>,
+    /// ein Thread achtet auf das Programmende (`watch`)
+    pub watching: bool,
+    /// nimmt das Ergebnis des Programms entgegen
+    pub outcome: Sender<(Outcome, bool)>,
     /// der erste Programmfehler (R-16.6)
     pub first_fatal: Option<FirstFatal>,
     /// Die Standardausgabe ließ sich nicht schreiben, und das ist gemeldet: Was das Programm beim
@@ -146,7 +163,7 @@ pub(crate) struct SendBox<T>(pub T);
 unsafe impl<T> Send for SendBox<T> {}
 
 impl World {
-    pub fn new(console: Console, literals: Vec<FileLiterals>) -> &'static World {
+    pub fn new(console: Console, literals: Vec<FileLiterals>, outcome: Sender<(Outcome, bool)>) -> &'static World {
         Box::leak(Box::new(World {
             gil: Mutex::new(Gil { next: 0, serving: 0, generation: 0 }),
             cv: Condvar::new(),
@@ -155,7 +172,7 @@ impl World {
             st: UnsafeCell::new(State {
                 console, save_files: HashMap::new(), text_readers: HashMap::new(), file_readers: HashMap::new(), file_writers: HashMap::new(), natives: None, literals,
                 threads: HashMap::new(), groups: HashMap::new(), channels: HashMap::new(), selects: HashMap::new(), locks: HashMap::new(), atomics: HashMap::new(), procs: Default::default(), net: Default::default(), next_id: 1, alive: 1,
-                waiting: HashMap::new(), external: HashSet::new(), first_fatal: None, output_lost: false, sync_used: false,
+                waiting: HashMap::new(), external: HashSet::new(), halted: HashSet::new(), watching: false, outcome, first_fatal: None, output_lost: false, sync_used: false,
             }),
         }))
     }
@@ -222,7 +239,7 @@ impl World {
         let mut g = self.gil.lock().unwrap();
         g.serving += 1;
         self.cv.notify_all();
-        let start = std::time::Instant::now();
+        let start = Instant::now();
         while g.generation == seen {
             match timeout {
                 None => g = self.cv.wait(g).unwrap(),
@@ -233,5 +250,114 @@ impl World {
             }
         }
         self.enter(g);
+    }
+
+    /// Die Sperre abgeben und nichts mehr tun.
+    pub fn park(&self) -> ! {
+        self.release();
+        loop {
+            std::thread::park();
+        }
+    }
+
+    /// Der Thread `id` hat geendet oder hält für immer an. Liefert die wartende Aufgabe seines
+    /// Pools oder Bereichs, die jetzt anläuft (R-16.25, R-16.28).
+    pub fn finish(&'static self, id: i64, result: Option<Result<Value, (Value, Vec<String>)>>) -> Option<Pending> {
+        let st = self.st();
+        let mut next = None;
+        st.alive -= 1;
+        st.waiting.remove(&id);
+        st.external.remove(&id);
+        let mut group = None;
+        if let Some(t) = st.threads.get_mut(&id) {
+            t.result = result;
+            t.done = true;
+            group = t.group;
+        }
+        if let Some(gid) = group {
+            if let Some(g) = st.groups.get_mut(&gid) {
+                g.unfinished -= 1;
+                g.running -= 1;
+                next = g.queue.pop_front();
+                if next.is_some() {
+                    g.running += 1;
+                    st.alive += 1;
+                } else if g.released && g.unfinished == 0 {
+                    st.groups.remove(&gid);
+                }
+            }
+        }
+        self.bump();
+        next
+    }
+
+    /// Nachdem ein Thread bei einem Abbruch geendet hat (R-16.6): Der erste, der hier ankommt,
+    /// beendet das Programm, sobald kein Thread mehr abgewickelt wird.
+    pub fn watch(&'static self, release: bool) -> ! {
+        if std::mem::replace(&mut self.st().watching, true) {
+            self.park();
+        }
+        let mut since: Option<Instant> = None;
+        loop {
+            let seen = self.generation();
+            let st = self.st();
+            if st.alive == 0 {
+                break;
+            }
+            let mut timeout = None;
+            if st.alive <= st.external.len() {
+                let rest = GRACE.saturating_sub(since.get_or_insert_with(Instant::now).elapsed());
+                if rest.is_zero() {
+                    break;
+                }
+                timeout = Some(rest);
+            } else {
+                since = None;
+            }
+            self.wait_change(seen, timeout);
+        }
+        let st = self.st();
+        let mut exit = 2;
+        if let Some(first) = st.first_fatal.as_ref() {
+            if first.name == "InvariantViolation" {
+                exit = 3;
+                st.console.write_stderr(&format!("Internal error (invariant checking): {}\n", first.msg));
+            } else {
+                self.report_fatal(first.name, &first.msg, &first.trace, release);
+            }
+        }
+        self.end(exit);
+        loop {
+            std::thread::park();
+        }
+    }
+
+    /// Meldung und Stapel eines Programmfehlers. Liest niemand mehr, was das Programm schreibt,
+    /// endet es ohne Meldung (R-13.21), wenn nicht beim Aufräumen noch etwas dazukam.
+    pub fn report_fatal(&'static self, name: &str, msg: &str, trace: &[String], release: bool) {
+        if name == "OutputError" && msg == crate::OUTPUT_CLOSED {
+            return;
+        }
+        let console = &mut self.st().console;
+        console.write_stderr(&format!("{name}: {msg}\n"));
+        if !release {
+            for t in trace {
+                console.write_stderr(&format!("    at {t}\n"));
+            }
+        }
+    }
+
+    /// Ende des Programms: liefert sein Ergebnis und ob keiner seiner Threads mehr etwas ausführt.
+    /// Die Sperre bleibt gehalten, damit kein Thread weiterläuft, der jetzt noch aus einem Aufruf
+    /// zurückkehrt.
+    pub fn end(&'static self, exit: i32) {
+        let st = self.st();
+        st.procs.kill_all();
+        let alone = st.alive <= 1 && st.external.is_empty() && st.halted.is_empty();
+        if alone {
+            st.literals = Vec::new();
+        }
+        let (stdout, stderr) = std::mem::replace(&mut st.console, Console::Stdio).into_output();
+        let _ = st.outcome.send((Outcome { stdout, stderr, exit }, alone));
     }
 }

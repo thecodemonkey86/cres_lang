@@ -1,0 +1,60 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.81, R-13.82
+// Erwartet: Ausgabe "with chain: hello\nwithout chain: TlsException\nonly the middle trusted: TlsException"; Exit-Code 0
+// Der Server schickt die Zertifikate, die nach seinem eigenen stehen, als Kette mit. Der Client
+// vertraut nur der Wurzel; ein Zertifikat aus der Mitte ist kein Anker.
+using cres.net.TcpStream;
+using cres.sync.AtomicBool;
+using cres.sync.Thread;
+using cres.time.Duration;
+using cres.tls.Tls;
+using cres.tls.TlsConfig;
+using cres.tls.TlsException;
+using cres.tls.TlsListener;
+
+// BEGIN Testkette (conformance/tls/embed.py)
+class TestChain {
+public:
+    static const string ROOT = "-----BEGIN CERTIFICATE-----\nMIIBhTCCASqgAwIBAgIUTq05HTHOuChYAAjrpkWszm9n/owwCgYIKoZIzj0EAwIw\nHzEdMBsGA1UEAwwUQ3JlcyBUZXN0IENoYWluIFJvb3QwIBcNMjYxMjI0MTQwNjQy\nWhgPMjEyNjExMzAxNDA2NDJaMB8xHTAbBgNVBAMMFENyZXMgVGVzdCBDaGFpbiBS\nb290MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6/xN5Jga3roN4o/xgfHkj0eC\nWcMwxmct3KNVflIarIdgWLD+qUHvUmZDsn89Xx7l9mkyVlxao1xCRfNiC0fhZ6NC\nMEAwDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMCAQYwHQYDVR0OBBYEFFyt\nKtXhXITuKbfv8JS0m7OOD7wUMAoGCCqGSM49BAMCA0kAMEYCIQDULzgMAQE2XxLc\nLwZ2duFm02OnF2d49oHbMhJSJj8FDgIhALOsVxkh5A4LKS+fzBba4PL1BZsF8N20\n/yt3VZRmSNrs\n-----END CERTIFICATE-----\n";
+    static const string MIDDLE = "-----BEGIN CERTIFICATE-----\nMIIBqzCCAVCgAwIBAgIUTytdGCUv2C1UqksZJbFNMPCXFY4wCgYIKoZIzj0EAwIw\nHzEdMBsGA1UEAwwUQ3JlcyBUZXN0IENoYWluIFJvb3QwIBcNMjYxMjI0MTQwNjQz\nWhgPMjEyNjExMzAxNDA2NDNaMCExHzAdBgNVBAMMFkNyZXMgVGVzdCBDaGFpbiBN\naWRkbGUwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAT7z6JPWWMkTfvAcEjA8JxJ\nRGOD6OzWtovAcImOgzbuLA6mkMILUf008LWidba5aL22+RRijzZ0LHAIWmdVHldH\no2YwZDASBgNVHRMBAf8ECDAGAQH/AgEAMA4GA1UdDwEB/wQEAwIBBjAdBgNVHQ4E\nFgQUUVqlVZ8yzalvwMv2F12dB5UnWc0wHwYDVR0jBBgwFoAUXK0q1eFchO4pt+/w\nlLSbs44PvBQwCgYIKoZIzj0EAwIDSQAwRgIhANz6sqiA9Wh5iXUw8CKvAGvj8+PH\n7IaQBZUZbZuNru7TAiEAtXTwYz2Zhs7D2nFtSApnr/59lG7pM62p+aZp4NeyB+I=\n-----END CERTIFICATE-----\n";
+    static const string LEAF = "-----BEGIN CERTIFICATE-----\nMIIClzCCAj2gAwIBAgIUDwDlWVZgjyDcGPAQ4O1EUMrfuwEwCgYIKoZIzj0EAwIw\nITEfMB0GA1UEAwwWQ3JlcyBUZXN0IENoYWluIE1pZGRsZTAgFw0yNjEyMjQxNDA3\nMDhaGA8yMTI2MTEzMDE0MDcwOFowFDESMBAGA1UEAwwJbG9jYWxob3N0MIIBIjAN\nBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtVP1pCdj9NbwubQLwY0cH0kdir7t\n8Gf+rv5cdfRqhDOP8vkJoLlbcViUB/T2HSne9o92T4DNbE4705+Qcgx9Ad5hsDJR\naDscZXtcITbn31VwqSACdiNw8vpi6/L4hFt7q3gZ+pkmPITmR7aRRwHM+3wPe8g9\n79wQ1JW+sN/hGIm7ykqyJCXs4wViY/yl15PTv31RPxKMyWdosPWKbijxQVc8+DbQ\n6yOdFA7+Gg3ttT30NpAFF2zouTQg6LfXVpxLxEfYa3YsxjbhoGPeOg8H7AF4rjKB\nPOw+g84txWAQ40bnTKXKG3y0fatvPgcoO3cSbF/Z37GITzsXQTYUUozEXQIDAQAB\no4GSMIGPMAwGA1UdEwEB/wQCMAAwDgYDVR0PAQH/BAQDAgeAMBMGA1UdJQQMMAoG\nCCsGAQUFBwMBMBoGA1UdEQQTMBGCCWxvY2FsaG9zdIcEfwAAATAdBgNVHQ4EFgQU\n/FnLbdYvpA7Tdyi2k5VF7YAl9iMwHwYDVR0jBBgwFoAUUVqlVZ8yzalvwMv2F12d\nB5UnWc0wCgYIKoZIzj0EAwIDSAAwRQIhAKB8Mb94XcpGk3iG2CU5wgF5WYCTPrPb\nqEg2yOrAcpfPAiBhYnTll0wMUDOs7YfSTq+V6WNQ1A62JZTTXjTucczajg==\n-----END CERTIFICATE-----\n";
+    static const string LEAF_KEY = "-----BEGIN PRIVATE KEY-----\nMIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQC1U/WkJ2P01vC5\ntAvBjRwfSR2Kvu3wZ/6u/lx19GqEM4/y+QmguVtxWJQH9PYdKd72j3ZPgM1sTjvT\nn5ByDH0B3mGwMlFoOxxle1whNuffVXCpIAJ2I3Dy+mLr8viEW3ureBn6mSY8hOZH\ntpFHAcz7fA97yD3v3BDUlb6w3+EYibvKSrIkJezjBWJj/KXXk9O/fVE/EozJZ2iw\n9YpuKPFBVzz4NtDrI50UDv4aDe21PfQ2kAUXbOi5NCDot9dWnEvER9hrdizGNuGg\nY946DwfsAXiuMoE87D6Dzi3FYBDjRudMpcobfLR9q28+Byg7dxJsX9nfsYhPOxdB\nNhRSjMRdAgMBAAECggEACABUVOAiUZK4Q/QwCQ71wipTACw432ujy7YexpRcHnO7\nISjSFEXdKMfNgU99jEbJDK6mX7osSCeE8PnCiEslclMbdmwnUzw5ZY3gTodX0m8q\nZriN37I5xkDKcch/CGrNBB3dKH584cfhSekJc9usmDrz/Un5u3gpRKES9H/Dpq8i\nFcqwYzdL9cL7qCVLDh/ASfSgTyvN+L9cTRyZyp3FqhjJIRk+AVRegSY35ILaMVEk\nG5DMbC1KoXV5SeCURfwfDr0YIn/LH+sTRmLcX5kT0oKC7/EnAZBGFluZ0p4yxeVh\n4QPooU+Djt4a7yLjWtk3HsYb77NuCMHXBHAknb/DFQKBgQDwhRD7JX6iCrvferH7\nkNjjihAG5rOj9/hSb4hvRtmqtGJNQcRdEOLMT/B0cVhVw/qZKpqUkEf/gkZsrmrm\nLqfKuZ5/RxItHhlUJm8MNSA5mLVZp3jvvnBYT33/Do5lwKelaKwMo+mVWF+xeG7H\nz2VMPTvSEzLwD6GtmtWusP2aSwKBgQDA/53oUg+JqW8MMKBWi5vZhgKsxY8r7dSU\nZicGE1oR/Ta/kPBzmu+EN1ytb8Wh9cmguJFwSMAoqKb5+Qp8pgvhXhifogqQcpSU\ndVnWS/AbP9yKxLK3n6fO6nuVE7o5bupicRnJmFXV8T6PG8OSa//RBjj8q+e3FlQ3\nlwIp9Mby9wKBgQCqcuKx2MSBOXIi0eTIDsJlnjX1bhDoppaIdRoPIfqniuYPMghi\nm9DeUdhp7NlZDmXNne+mUQl0/XHDG2gOcAnhFOJJ+Kfc6XOxuvr/f7aympIKUzDV\nVfRv4QW9dyda3Mjx49fprU+f0t0d++cmGsgC23JFUe3LSoidaxj7j9ppOQKBgAGv\n+nR2izY76gGkRzKag+FR/6H9FDRhHvOxNPQjpSz1Fs5z+PY5y5BPX5sQmBzDZmDm\nXDcsG6n/V35mBAZ0+TOeO/7hTtBWgCAQKpnqDg5e75GzCJD8b14qxKvYAU/RPXFg\n5cXSdCWrt01PA9W65gCw2jyzUBJUuqXFxzoQrtCfAoGBAL3wgA3Df2DjixLjbgIT\nMrcKCMWRxUpeMyILeTkXvIK4G9KaSEn65uQec44wDbr7ppEnxugu7K7iRAW9nL++\nHCFnIao/cGdHn6lImXOSWC4+1W6M/x5tN2FV+bFLU9emuGJwvyyHufrEpo9pwKQQ\neDcLfLOff9zYLH4cAyhoeaEN\n-----END PRIVATE KEY-----\n";
+}
+// END Testkette
+
+class U {
+public:
+    // Eine Verbindung, deren Client das Zertifikat ablehnt, übergeht der Server (R-13.83)
+    static void serve(own TlsListener l, AtomicBool done) {
+        while (!done.load()) {
+            TcpStream? s = l.acceptWithin(Duration::ofMillis(100));
+            if (s != null) {
+                discard s.writeLine("hello");
+            }
+        }
+    }
+    static void go(string name, string certificates, string trusted) {
+        TlsListener l = TlsListener::bind("127.0.0.1", 0, TlsConfig::server(certificates, TestChain::LEAF_KEY));
+        i32 port = l.localAddress().port();
+        AtomicBool done = AtomicBool::open(false);
+        AtomicBool end = done.clone();
+        Thread t = Thread::spawnWith(l, own (own TlsListener x) => { U::serve(x, end); });
+        TlsConfig config = TlsConfig::client();
+        config.trust(trusted);
+        try {
+            TcpStream c = Tls::connect("localhost", port, config);
+            print(name + ": " + (c.readLine() ?? "null"));
+        } catch (TlsException e) {
+            print(name + ": TlsException");
+        }
+        done.store(true);
+        t.join();
+    }
+}
+
+i32 main(string[] args) {
+    U::go("with chain", TestChain::LEAF + TestChain::MIDDLE, TestChain::ROOT);
+    U::go("without chain", TestChain::LEAF, TestChain::ROOT);
+    U::go("only the middle trusted", TestChain::LEAF + TestChain::MIDDLE, TestChain::MIDDLE);
+    return 0;
+}

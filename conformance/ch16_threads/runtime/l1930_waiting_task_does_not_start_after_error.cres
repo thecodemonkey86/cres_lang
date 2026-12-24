@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.6, R-16.28
+// Erwartet: Ausgabe "~main"; Exit-Code 2; Fehlerausgabe enthält "FailError: stop"
+// Eine Aufgabe, die beim Programmfehler noch auf einen Platz im Pool wartet, läuft nicht mehr an.
+using cres.sync.Thread;
+using cres.sync.ThreadPool;
+
+class N {
+public:
+    string name;
+    constructor(string name) {
+        this.name = name;
+    }
+    destructor() {
+        print("~" + name);
+    }
+}
+
+i32 main(string[] args) {
+    N m = new N("main");
+    ThreadPool p = ThreadPool::open(1);
+    p.start(own () => {
+        Thread::sleep(200);
+        fail("stop");
+    });
+    for (i64 i = 0; i < 3; i++) {
+        p.start(own () => {
+            print("started");
+        });
+    }
+    p.wait();
+    print("end");
+    return 0;
+}

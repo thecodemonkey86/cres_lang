@@ -1,0 +1,10 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-13.94
+# Erwartet: Ausgabe "-1\n0\ntrue\ntext\nnull"; Exit-Code 2; Fehlerausgabe enthält "NativeError: The parcel is empty"
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true

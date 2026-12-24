@@ -379,10 +379,9 @@ public:
     static Unwind quitting(mut ByteRuntime it) {
         shared World w = it.w;
         if (w.active) {
-            w.cancel = true;
+            Sync::cancelAll(mut it);
         }
-        it.fatals++;
-        return new Unwind(true, "Cancelled", "");
+        return Sync::cancelled(mut it);
     }
 
     // Vor jeder Anweisung: Stelle merken, Nachrichten abfragen, Schritt und Haltepunkt prüfen
@@ -1433,10 +1432,7 @@ public:
         }
         d.rx = rx;
         i32 code = runProgram(d, programArgs);
-        Json ex = Json::newObject();
-        ex.addMember("exitCode", num(cast<i64>(code)));
-        event(d, "exited", ex);
-        event(d, "terminated", Json::newObject());
+        ended(d, code);
         // bis der Editor die Verbindung beendet
         while (!d.quit) {
             string? m = null;
@@ -1465,6 +1461,14 @@ public:
             }
         }
         return 0;
+    }
+
+    // Meldet dem Editor das Ende des Programms
+    static void ended(shared Dbg d, i32 code) {
+        Json ex = Json::newObject();
+        ex.addMember("exitCode", num(cast<i64>(code)));
+        event(d, "exited", ex);
+        event(d, "terminated", Json::newObject());
     }
 
     static Json filter(string id, string label, bool on) {

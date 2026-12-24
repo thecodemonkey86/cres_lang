@@ -9,17 +9,21 @@
 // nur mit gehaltener Sperre gelesen und geschrieben. Über die Threadgrenze trägt die Werte
 // ein cres.native.Parcel.
 //
-// Die Sperre verwaltet ein Wächter-Thread: Ein Thread bittet über den Kanal des Wächters um
-// die Sperre und wartet auf seinem eigenen Weckkanal auf die Zuteilung (GRANT). Derselbe
-// Weckkanal meldet Änderungen, auf die ein Thread wartet (NOTIFY).
+// Die Sperre ist die Reihe aus cres.native (Native::turnTake, turnGive): Sie geht in der
+// Reihenfolge der Bitten weiter. Wer wartet, trägt seine Bedingung in World.waiters ein und
+// schläft (turnWait); wer etwas ändert, weckt nur, wessen Bedingung jetzt gilt (bump).
+//
+// Nach einem Programmfehler (R-16.6) wickelt sich jeder Thread an seiner nächsten Abbruchstelle
+// ab. Wer in einer Eingabe, einer Pipe oder C-Code steckt (World.external), lässt sich nicht
+// abbrechen: Können nur noch solche Threads weitermachen, gelten sie nach GRACE als beendet
+// und halten bei der Rückkehr an. Steckt main selbst fest, beendet der letzte andere Thread
+// das Programm (watch).
 package compiler.interp;
 
 using cres.collections.Map;
+using cres.native.Native;
 using cres.native.Parcel;
 using cres.sync.Thread;
-using cres.sync.Channel;
-using cres.sync.Sender;
-using cres.sync.Receiver;
 using cres.time.Instant;
 using cres.time.Duration;
 using cres.io.Console;
@@ -83,7 +87,6 @@ public:
     i64 start = 0;
 }
 
-// Weckkanal eines Threads
 // Zustand einer Sperre (R-16.39 bis R-16.43)
 export class LockRec {
 public:
@@ -113,53 +116,47 @@ public:
     }
 }
 
-export class Wake {
+// Ein wartender Thread mit seiner Bedingung (Sync.ready)
+export class Waiter {
 public:
-    Sender<i64> tx;
-    constructor(own Sender<i64> tx) {
-        this.tx = tx;
-    }
-}
-
-// Nachricht an den Wächter der Sperre
-export class GilMsg {
-public:
-    static const i64 REGISTER = 0;
-    static const i64 ACQUIRE = 1;
-    static const i64 RELEASE = 2;
-    static const i64 UNREGISTER = 3;
-    static const i64 STOP = 4;
+    // Thread des Wirts, den Native::turnWake weckt
+    i64 host;
     i64 kind;
-    i64 tid;
-    Sender<i64>? wake = null;
-    constructor(i64 kind, i64 tid) {
+    i64 id;
+    i64 extra;
+    // zählt als Warten im Sinne von R-16.19: ohne Zeitgrenze
+    bool plain;
+    // geweckt, aber noch nicht wieder an der Reihe
+    bool woken = false;
+    constructor(i64 host, i64 kind, i64 id, i64 extra, bool plain) {
+        this.host = host;
         this.kind = kind;
-        this.tid = tid;
+        this.id = id;
+        this.extra = extra;
+        this.plain = plain;
     }
 }
 
 // Gemeinsamer Zustand aller Threads eines Programms
 export class World {
 public:
-    static const i64 GRANT = 1;
-    static const i64 NOTIFY = 2;
-
     // Es gab je mehr als einen Thread: Abbruchstellen und Abgabe der Sperre sind aktiv.
     bool active = false;
     // Ein Programmfehler bricht alle Threads ab (R-16.6).
     bool cancel = false;
     // M58: Prüfmodus für Zugriffe in allen Threads
     bool access = false;
-    // zählt jede Änderung, auf die ein Thread warten kann
-    i64 generation = 0;
-    // Threads, die bei der nächsten Änderung geweckt werden
-    i64[] waiters = [];
-    Map<i64, shared Wake> wakes = new Map<i64, shared Wake>();
+    // Die Standardausgabe ließ sich nicht schreiben, und das ist gemeldet: Was das Programm beim
+    // Aufräumen noch ausgibt, geht verloren (R-13.21).
+    bool outputLost = false;
+    // wartende Threads in der Reihenfolge, in der sie zu warten begannen
+    shared Waiter[] waiters = [];
+    // davon ohne Zeitgrenze und noch nicht geweckt (R-16.19)
+    i64 idle = 0;
     // Threads des Wirts nach ihrer Nummer (ByteRuntime.hostTid); am Ende des Programms wird auf sie
     // gewartet. hostDone: Threads, die ihren letzten Job beendet haben
     Map<i64, Thread> hostThreads = new Map<i64, Thread>();
     i64[] hostDone = [];
-    Thread? keeper = null;
 
     Map<i64, shared ThreadRec> threads = new Map<i64, shared ThreadRec>();
     Map<i64, shared Group> groups = new Map<i64, shared Group>();
@@ -170,10 +167,12 @@ public:
     i64 nextId = 1;
     // laufende Threads einschließlich main
     i64 alive = 1;
-    // wartende Threads mit dem Stand, bei dem sie ihre Bedingung zuletzt geprüft haben (R-16.19)
-    Map<i64, i64> waiting = new Map<i64, i64>();
-    // Threads, die auf Eingabe warten oder in C-Code stecken (R-16.6)
+    // Threads in einem Aufruf, den nichts unterbricht: Eingabe, Pipe, C-Code (R-16.6)
     i64[] external = [];
+    // Threads, die als beendet gelten, ohne abgewickelt zu sein; sie laufen nicht weiter
+    i64[] halted = [];
+    // ein Thread achtet auf das Programmende (Sync.watch)
+    bool watching = false;
     // der erste Programmfehler (R-16.6)
     bool hasFirstFatal = false;
     i64 firstTid = 0;
@@ -182,9 +181,6 @@ public:
     string[] firstTrace = [];
     // cres.sync wurde benutzt: Die Prüfung der Invarianten gilt nur ohne Threads und Kanäle.
     bool syncUsed = false;
-    // Die Standardausgabe ließ sich nicht schreiben, und das ist gemeldet: Was das Programm beim
-    // Aufräumen noch ausgibt, geht verloren (R-13.21).
-    bool outputLost = false;
     // erlaubte Aufruftiefe für neue Threads (Native::callDepth)
     i64 maxDepth = 12000;
     // Zustand des Debuggers (crescc dap); null ohne Debugger
@@ -231,9 +227,7 @@ public:
     i64 nodeCount;
     i64 defCount;
     Pending? job;
-    Receiver<i64>? wake;
-    Sender<GilMsg>? gil;
-    constructor(shared World w, shared Checker c, shared Workspace ws, bool release, own Pending job, own Receiver<i64> wake, own Sender<GilMsg> gil) {
+    constructor(shared World w, shared Checker c, shared Workspace ws, bool release, own Pending job) {
         this.w = w;
         this.c = c;
         this.ws = ws;
@@ -242,13 +236,15 @@ public:
         this.nodeCount = 0;
         this.defCount = 0;
         this.job = job;
-        this.wake = wake;
-        this.gil = gil;
     }
 }
 
 export class Sync {
 public:
+    // So lange hat ein Thread, der in Eingabe oder C-Code steckt, nach einem Programmfehler Zeit,
+    // um zurückzukehren und aufzuräumen (R-16.6), in Nanosekunden
+    static const i64 GRACE = 200000000;
+
     static string[] strs(string[] a) {
         string[] out = [];
         for (string s : a) {
@@ -259,98 +255,26 @@ public:
 
     // ------------------------------------------------------------ Sperre
 
-    // Wächter der Sperre: teilt sie in der Reihenfolge der Bitten zu
-    static void keep(own Receiver<GilMsg> rx) {
-        Map<i64, Wake> wakes = new Map<i64, Wake>();
-        i64[] queue = [];
-        bool held = false;
-        while (true) {
-            GilMsg? m = rx.receive();
-            if (m == null || m.kind == GilMsg::STOP) {
-                return;
-            }
-            if (m.kind == GilMsg::REGISTER) {
-                Sender<i64>? s = take(mut m.wake);
-                if (s != null) {
-                    wakes.put(m.tid, new Wake(s));
-                }
-                continue;
-            }
-            if (m.kind == GilMsg::UNREGISTER) {
-                Wake? old = wakes.remove(m.tid);
-                continue;
-            }
-            i64 next = -1;
-            if (m.kind == GilMsg::ACQUIRE) {
-                if (held) {
-                    queue.push(m.tid);
-                } else {
-                    held = true;
-                    next = m.tid;
-                }
-            } else if (m.kind == GilMsg::RELEASE) {
-                if (queue.length > 0) {
-                    next = queue.remove(0);
-                } else {
-                    held = false;
-                }
-            }
-            if (next >= 0) {
-                ref Wake? wk = wakes.get(next);
-                if (wk != null) {
-                    discard wk.tx.send(World::GRANT);
-                }
-            }
-        }
-    }
-
-    // Beim ersten Thread: Wächter starten, main anmelden und die Sperre nehmen
+    // Beim ersten Thread: main ist an der Reihe
     static void activate(mut ByteRuntime it) {
         shared World w = it.w;
         if (w.active) {
             return;
         }
-        (Sender<GilMsg> tx, Receiver<GilMsg> rx) = Channel<GilMsg>::open(4096);
-        w.keeper = Thread::spawnWith(rx, own (own Receiver<GilMsg> r) => {
-            Sync::keep(r);
-        });
-        (Sender<i64> wtx, Receiver<i64> wrx) = Channel<i64>::open(64);
-        GilMsg reg = new GilMsg(GilMsg::REGISTER, it.tid);
-        reg.wake = wtx.clone();
-        discard tx.send(reg);
-        shared Wake wk = new Wake(wtx);
-        w.wakes.put(it.tid, wk);
-        it.gil = tx;
-        it.wake = wrx;
+        Native::turnStart();
         it.mt = true;
         w.active = true;
-        acquire(mut it);
-    }
-
-    static void sendGil(mut ByteRuntime it, i64 kind) {
-        ref Sender<GilMsg>? g = it.gil;
-        if (g != null) {
-            discard g.send(new GilMsg(kind, it.hostTid));
+        it.lastYield = w.clock.elapsed().nanos();
+        if (w.hasFirstFatal) {
+            // Startet ein Destruktor nach einem Programmfehler den ersten Thread, gilt der Fehler
+            // von jetzt an wie einer in einem Programm mit Threads.
+            cancelAll(mut it);
         }
-    }
-
-    // Nächste Nachricht des Weckkanals; 0 nach Ablauf von nanos (nanos < 0: ohne Grenze)
-    static i64 nextWake(mut ByteRuntime it, i64 nanos) {
-        ref Receiver<i64>? r = it.wake;
-        if (r == null) {
-            return 0;
-        }
-        if (nanos < 0) {
-            return r.receive() ?? 0;
-        }
-        return r.receiveWithin(Duration::ofNanos(nanos)) ?? 0;
     }
 
     // Sperre nehmen (in der Reihenfolge der Bitten)
     static void acquire(mut ByteRuntime it) {
-        sendGil(mut it, GilMsg::ACQUIRE);
-        while (nextWake(mut it, -1) != World::GRANT) {
-        }
+        Native::turnTake();
         it.lastYield = it.w.clock.elapsed().nanos();
     }
 
@@ -359,60 +283,124 @@ public:
             // andere Threads zeigen diesen Stapel, solange dieser Thread wartet
             Debug::publish(mut it);
         }
-        sendGil(mut it, GilMsg::RELEASE);
+        Native::turnGive();
     }
 
-    // Etwas hat sich geändert, worauf ein Thread warten kann
-    static void bump(mut ByteRuntime it) {
-        shared World w = it.w;
-        w.generation = w.generation + 1;
-        if (w.waiters.length == 0) {
-            return;
+    static void wake(shared World w, shared Waiter x) {
+        x.woken = true;
+        if (x.plain) {
+            w.idle = w.idle - 1;
         }
-        i64[] ids = [];
-        for (i64 t : w.waiters) {
-            ids.push(t);
-        }
-        w.waiters.clear();
-        for (i64 t : ids) {
-            shared Wake? wk = w.wakes.get(t);
-            if (wk != null) {
-                discard wk.tx.send(World::NOTIFY);
+        Native::turnWake(x.host);
+    }
+
+    // Weckt alle Wartenden: Sie prüfen ihre Lage neu (Abbruch, Verklemmung, Programmende)
+    static void wakeAll(shared World w) {
+        for (i64 i = 0; i < w.waiters.length; i++) {
+            shared Waiter x = w.waiters[i];
+            if (!x.woken) {
+                wake(w, x);
             }
         }
     }
 
-    // Sperre abgeben, warten, bis sich seit seen etwas geändert hat (höchstens nanos; < 0:
-    // ohne Grenze), und die Sperre wieder nehmen
-    static void waitChange(mut ByteRuntime it, i64 seen, i64 nanos) {
-        noWaitWhileStopped(mut it);
+    // An id (Thread, Gruppe, Kanal, Sperre) hat sich etwas geändert: weckt die Wartenden, deren
+    // Bedingung jetzt gilt, aber nicht mehr, als damit weitermachen können. Wer geweckt ist, nimmt
+    // sich, worauf er wartete, oder trägt sich neu ein.
+    static void bump(mut ByteRuntime it, i64 id) {
         shared World w = it.w;
-        if (w.generation != seen) {
-            release(mut it);
-            acquire(mut it);
-            return;
-        }
-        w.waiters.push(it.hostTid);
-        release(mut it);
-        // ohne die Sperre: kein Zugriff auf die World, auch nicht auf ihre Uhr
-        Instant start = Instant::now();
-        while (true) {
-            i64 rest = -1;
-            if (nanos >= 0) {
-                rest = nanos - start.elapsed().nanos();
-                if (rest <= 0) {
-                    break;
+        i64 n = w.waiters.length;
+        // schon geweckt, noch nicht an der Reihe: Empfänger des Kanals und alle anderen
+        i64 data = 0;
+        i64 other = 0;
+        for (i64 i = 0; i < n; i++) {
+            shared Waiter x = w.waiters[i];
+            if (x.woken && x.id == id) {
+                if (x.kind == CHAN_DATA) {
+                    data++;
+                } else {
+                    other++;
                 }
             }
-            i64 m = nextWake(mut it, rest);
-            if (m == World::NOTIFY || m == 0) {
-                break;
+        }
+        for (i64 i = 0; i < n; i++) {
+            shared Waiter x = w.waiters[i];
+            if (x.woken || (x.id != id && x.kind != SELECT_READY) || !ready(w, x.kind, x.id, x.extra)) {
+                continue;
+            }
+            if (x.id == id) {
+                if ((x.kind == CHAN_DATA ? data : other) >= room(w, x.kind, id)) {
+                    continue;
+                }
+                if (x.kind == CHAN_DATA) {
+                    data++;
+                } else {
+                    other++;
+                }
+            }
+            wake(w, x);
+        }
+    }
+
+    // Wie viele Wartende können mit der erfüllten Bedingung weitermachen?
+    static i64 room(shared World w, i64 kind, i64 id) {
+        if (kind == LOCK_FREE || kind == LOCK_CHANGED) {
+            return 1;
+        }
+        if (kind == CHAN_SPACE || kind == CHAN_DATA) {
+            shared Chan? c = w.channels.get(id);
+            if (c != null && kind == CHAN_SPACE && c.receiver) {
+                return c.cap - c.queue.length;
+            }
+            if (c != null && kind == CHAN_DATA && c.queue.length > 0) {
+                return c.queue.length;
             }
         }
-        acquire(mut it);
-        for (i64 i = w.waiters.length - 1; i >= 0; i--) {
-            if (w.waiters[i] == it.hostTid) {
+        return i64::MAX;
+    }
+
+    // Nach dem ersten Programmfehler (R-16.6): Alle Wartenden wachen auf, auch in Aufrufen des Wirts
+    static void cancelAll(mut ByteRuntime it) {
+        shared World w = it.w;
+        if (w.cancel) {
+            return;
+        }
+        w.cancel = true;
+        Native::stopWaits();
+        wakeAll(w);
+    }
+
+    // Warten alle Threads oder können während eines Abbruchs nur noch festhängende weitermachen,
+    // prüfen die Wartenden ihre Lage neu.
+    static void recheck(mut ByteRuntime it) {
+        shared World w = it.w;
+        i64 stuck = w.cancel ? w.external.length : 0;
+        if (w.idle + stuck >= w.alive) {
+            wakeAll(w);
+        }
+    }
+
+    // Gibt die Sperre ab, bis bump oder wakeAll diesen Thread weckt (höchstens nanos; < 0: ohne
+    // Grenze), und nimmt sie wieder
+    static void waitChange(mut ByteRuntime it, i64 kind, i64 id, i64 extra, bool plain, i64 nanos) {
+        shared World w = it.w;
+        shared Waiter me = new Waiter(it.hostTid, kind, id, extra, plain);
+        w.waiters.push(me);
+        if (plain) {
+            w.idle = w.idle + 1;
+        }
+        if (it.debug) {
+            Debug::publish(mut it);
+        }
+        Native::turnWait(it.hostTid, nanos);
+        it.lastYield = w.clock.elapsed().nanos();
+        if (plain && !me.woken) {
+            w.idle = w.idle - 1;
+        }
+        for (i64 i = 0; i < w.waiters.length; i++) {
+            if (w.waiters[i].host == it.hostTid) {
                 discard w.waiters.remove(i);
+                break;
             }
         }
     }
@@ -431,8 +419,8 @@ public:
     // Thread wird dieser abgewickelt; sonst gibt er regelmäßig die Sperre ab (R-16.23).
     static void tickSlow(mut ByteRuntime it) {
         shared World w = it.w;
-        if (w.cancel && it.fatals == 0) {
-            throw cancelled(mut it);
+        if (w.cancel) {
+            checkCancel(mut it);
         }
         it.ticks++;
         if (it.ticks >= 64) {
@@ -455,44 +443,40 @@ public:
         return it.fatal("ThreadError", msg);
     }
 
-    static bool isExternal(shared World w, i64 tid) {
-        for (i64 t : w.external) {
-            if (t == tid) {
-                return true;
-            }
-        }
-        return false;
+    static bool has(i64[] ids, i64 id) {
+        return Program::indexOfInt(ids, id) >= 0;
     }
 
-    static void setExternal(shared World w, i64 tid, bool on) {
-        for (i64 i = w.external.length - 1; i >= 0; i--) {
-            if (w.external[i] == tid) {
-                discard w.external.remove(i);
-            }
-        }
-        if (on) {
-            w.external.push(tid);
+    static void removeExternal(shared World w, i64 tid) {
+        i64 i = Program::indexOfInt(w.external, tid);
+        if (i >= 0) {
+            discard w.external.remove(i);
         }
     }
 
-    // Einen Aufruf des Wirts ausführen, der lange blockieren kann: vorher die Sperre abgeben
-    // und den Thread als außerhalb von Cres melden, danach die Sperre wieder nehmen.
-    // Zwischen leave und comeBack darf der Thread kein shared-Objekt anfassen, auch keinen
-    // Verweis darauf anlegen oder freigeben: Die Zähler der Laufzeit sind nicht atomar.
-    // Im Debugger ausgewertet, behält der Thread die Sperre auch hier: Das Programm ist angehalten.
-    static void leave(mut ByteRuntime it) {
+    // Einen Aufruf des Wirts ausführen, der lange blockieren kann: vorher die Sperre abgeben,
+    // danach wieder nehmen. stuck: Den Aufruf unterbricht nichts (Eingabe, Pipe, C-Code); der
+    // Thread steckt solange fest (R-16.6). Zwischen leave und comeBack darf der Thread kein
+    // shared-Objekt anfassen, auch keinen Verweis darauf anlegen oder freigeben: Die Zähler der
+    // Laufzeit sind nicht atomar. Im Debugger ausgewertet, behält der Thread die Sperre auch hier:
+    // Das Programm ist angehalten.
+    static void leave(mut ByteRuntime it, bool stuck) {
         if (!it.mt || it.evalDepth > 0) {
             return;
         }
-        markExternal(mut it, true);
+        if (stuck) {
+            markStuck(mut it);
+        }
         release(mut it);
     }
 
-    static void markExternal(mut ByteRuntime it, bool on) {
+    // Aufräumcode zählt nicht als festhängend: Auf ihn wartet das Programmende immer. Nur nach einem
+    // gescheiterten Rückruf kehrt C vielleicht nie zurück.
+    static void markStuck(mut ByteRuntime it) {
         shared World w = it.w;
-        setExternal(w, it.tid, on);
-        if (on) {
-            bump(mut it);
+        if ((it.fatals == 0 || it.cbFailed) && it.shield == 0) {
+            w.external.push(it.tid);
+            recheck(mut it);
         }
     }
 
@@ -501,17 +485,25 @@ public:
             return;
         }
         acquire(mut it);
-        markExternal(mut it, false);
+        shared World w = it.w;
+        if (has(w.halted, it.tid)) {
+            park(mut it);
+        }
+        removeExternal(w, it.tid);
     }
 
-    // Nach einem blockierenden Aufruf: Abbruch nach einem Programmfehler in einem anderen Thread
+    // Abbruchstelle: nach einem Programmfehler in einem anderen Thread ein Fehler, außer in
+    // Destruktoren und finally-Blöcken und in einem Thread, der schon abgewickelt wird (R-16.6)
     static void checkCancel(mut ByteRuntime it) {
-        if (!it.mt) {
-            return;
-        }
-        shared World w = it.w;
-        if (w.cancel && it.fatals == 0) {
+        if (it.mt && it.fatals == 0 && it.shield == 0 && it.evalDepth == 0 && it.w.cancel) {
             throw cancelled(mut it);
+        }
+    }
+
+    // Die Freigabe eines Handles ist eine Abbruchstelle, läuft aber in seinem Destruktor.
+    static void cancelAfterRelease(mut ByteRuntime it) {
+        if (it.fatals == 0 && it.w.cancel) {
+            it.cancelDue = true;
         }
     }
 
@@ -525,15 +517,14 @@ public:
     static const i64 LOCK_FREE = 5;
     static const i64 LOCK_READ = 6;
     static const i64 LOCK_CHANGED = 7;
+    // kein Thread läuft mehr
+    static const i64 ALL_DONE = 8;
+    // Thread::sleep: nur die Zeit oder ein Abbruch
+    static const i64 NEVER = 9;
 
-    // Ist der Thread fertig? Beim Abwickeln nach einem Programmfehler gilt auch ein Thread als
-    // fertig, der auf Eingabe wartet (R-16.6).
-    static bool threadDone(shared World w, i64 id, bool unwinding) {
+    static bool threadDone(shared World w, i64 id) {
         shared ThreadRec? t = w.threads.get(id);
-        if (t == null || t.done) {
-            return true;
-        }
-        return unwinding && isExternal(w, id);
+        return t == null || t.done;
     }
 
     // Ist der Kanal für Select bereit (R-16.37)?
@@ -558,9 +549,9 @@ public:
         return -1;
     }
 
-    static bool ready(shared World w, i64 kind, i64 id, bool flag, i64 extra) {
+    static bool ready(shared World w, i64 kind, i64 id, i64 extra) {
         if (kind == THREAD_DONE) {
-            return threadDone(w, id, flag);
+            return threadDone(w, id);
         }
         if (kind == GROUP_DONE) {
             shared Group? g = w.groups.get(id);
@@ -584,93 +575,80 @@ public:
             }
             return l.holder < 0 && l.readers.length == 0 && (kind == LOCK_FREE || l.version != extra);
         }
-        return selectReady(w, id) >= 0;
+        if (kind == SELECT_READY) {
+            return selectReady(w, id) >= 0;
+        }
+        return kind == ALL_DONE && w.alive == 0;
     }
 
-    // Wartet mit abgegebener Sperre, bis die Bedingung gilt (R-16.19: Warten alle Threads, ohne
-    // dass sich noch etwas ändern kann, ist das ein Programmfehler). Ein Thread, der schon wegen
-    // eines Programmfehlers abgewickelt wird, wartet ohne weitere Fehler.
-    static void waitUntil(mut ByteRuntime it, i64 kind, i64 id, bool flag) {
-        waitUntilWith(mut it, kind, id, flag, 0);
+    // Wartet mit abgegebener Sperre, bis die Bedingung gilt; eine Abbruchstelle (R-16.6), auch wenn
+    // sie schon gilt: Die Abwicklung des fehlerhaften Threads macht sie oft wahr. Warten alle
+    // Threads, ohne dass sich noch etwas ändern kann, ist das ein Programmfehler (R-16.19). Wer nicht
+    // abgebrochen werden kann, wartet weiter; steckt dabei der Rest in Eingabe oder C-Code, wartet er
+    // auf ihn höchstens GRACE.
+    static void waitUntil(mut ByteRuntime it, i64 kind, i64 id) {
+        waitUntilWith(mut it, kind, id, 0);
     }
 
-    static void waitUntilWith(mut ByteRuntime it, i64 kind, i64 id, bool flag, i64 extra) {
+    static void waitUntilWith(mut ByteRuntime it, i64 kind, i64 id, i64 extra) {
         shared World w = it.w;
+        i64 since = -1;
         while (true) {
-            if (ready(w, kind, id, flag, extra)) {
+            checkCancel(mut it);
+            if (ready(w, kind, id, extra)) {
                 return;
             }
             noWaitWhileStopped(mut it);
-            bool unwinding = it.fatals > 0;
-            if (w.cancel && !unwinding) {
-                throw cancelled(mut it);
-            }
-            if (!w.active) {
-                // ohne andere Threads kann sich nichts mehr ändern
+            i64 stuck = w.cancel ? w.external.length : 0;
+            i64 nanos = -1;
+            if (w.idle + 1 + stuck < w.alive) {
+                since = -1;
+            } else if (stuck > 0) {
+                i64 now = w.clock.elapsed().nanos();
+                if (since < 0) {
+                    since = now;
+                }
+                nanos = since + GRACE - now;
+                if (nanos <= 0) {
+                    abandon(mut it);
+                    since = -1;
+                    continue;
+                }
+            } else {
+                // welcher Thread die Verklemmung bemerkt, ist Zufall: ohne Stacktrace
                 Unwind u = threadError(mut it, "Deadlock: every thread is waiting for another one");
                 u.trace = [];
-                w.firstTrace = [];
+                if (w.hasFirstFatal && w.firstTid == it.tid) {
+                    w.firstTrace = [];
+                }
                 throw u;
             }
-            i64 seen = w.generation;
-            if (!w.cancel) {
-                w.waiting.put(it.tid, seen);
-                bool all = w.waiting.length() >= w.alive;
-                if (all) {
-                    i64[] stands = [];
-                    for (cres.collections.Entry<i64, i64> e : w.waiting) {
-                        stands.push(e.value);
-                    }
-                    for (i64 g : stands) {
-                        if (g != seen) {
-                            all = false;
-                        }
-                    }
-                }
-                if (all) {
-                    i64? gone = w.waiting.remove(it.tid);
-                    // welcher Thread die Verklemmung bemerkt, ist Zufall: ohne Stacktrace
-                    Unwind u = threadError(mut it, "Deadlock: every thread is waiting for another one");
-                    u.trace = [];
-                    if (w.hasFirstFatal && w.firstTid == it.tid) {
-                        w.firstTrace = [];
-                    }
-                    throw u;
-                }
-            }
-            waitChange(mut it, seen, -1);
-            i64? gone = w.waiting.remove(it.tid);
+            waitChange(mut it, kind, id, extra, true, nanos);
         }
     }
 
     // Wartet höchstens nanos, bis die Bedingung gilt (R-16.32). Das zählt bei R-16.19 nicht als
     // Warten (V-16.19); eine Abbruchstelle ist es (R-16.6).
-    static bool waitTimed(mut ByteRuntime it, i64 nanos, i64 kind, i64 id) {
-        return waitTimedWith(mut it, nanos, kind, id, 0);
-    }
-
-    static bool waitTimedWith(mut ByteRuntime it, i64 nanos, i64 kind, i64 id, i64 extra) {
+    static bool waitTimed(mut ByteRuntime it, i64 nanos, i64 kind, i64 id, i64 extra) {
         shared World w = it.w;
         i64 total = nanos < 0 ? 0 : nanos;
         i64 start = w.clock.elapsed().nanos();
         while (true) {
-            if (ready(w, kind, id, false, extra)) {
+            checkCancel(mut it);
+            if (ready(w, kind, id, extra)) {
                 return true;
-            }
-            noWaitWhileStopped(mut it);
-            if (w.cancel && it.fatals == 0) {
-                throw cancelled(mut it);
             }
             i64 rest = total - (w.clock.elapsed().nanos() - start);
             if (rest <= 0) {
                 return false;
             }
+            noWaitWhileStopped(mut it);
             if (!w.active) {
                 // ohne andere Threads ändert sich nichts außer der Zeit
                 Thread::sleep(Duration::ofNanos(rest));
                 continue;
             }
-            waitChange(mut it, w.generation, rest);
+            waitChange(mut it, kind, id, extra, false, rest);
         }
     }
 
@@ -713,23 +691,7 @@ public:
             joinHost(w, w.hostDone.pop());
         }
         i64 id = job.id;
-        (Sender<i64> wtx, Receiver<i64> wrx) = Channel<i64>::open(64);
-        Sender<GilMsg>? gtx = null;
-        {
-            ref Sender<GilMsg>? g = it.gil;
-            if (g != null) {
-                gtx = g.clone();
-            }
-        }
-        if (gtx == null) {
-            throw it.internal("lock is missing");
-        }
-        GilMsg reg = new GilMsg(GilMsg::REGISTER, id);
-        reg.wake = wtx.clone();
-        discard gtx.send(reg);
-        shared Wake wk = new Wake(wtx);
-        w.wakes.put(id, wk);
-        Boot boot = new Boot(w, it.c, it.ws, it.release, job, wrx, gtx);
+        Boot boot = new Boot(w, it.c, it.ws, it.release, job);
         boot.nodeCount = it.lits.length;
         boot.defCount = it.layouts.length;
         Thread h = Thread::spawnWith(Parcel<Boot>::wrap(boot), own (own Parcel<Boot> p) => {
@@ -750,26 +712,14 @@ public:
     // das Anlegen und Freigeben des ByteRuntime), läuft in runJobs mit gehaltener Sperre.
     static void threadMain(own Parcel<Boot> p) {
         Boot boot = p.open();
-        i64 tid = boot.tid;
-        Sender<GilMsg>? gil = take(mut boot.gil);
-        Receiver<i64>? wake = take(mut boot.wake);
-        if (gil == null || wake == null) {
-            return;
-        }
-        Sender<GilMsg> last = gil.clone();
-        discard gil.send(new GilMsg(GilMsg::ACQUIRE, tid));
-        while ((wake.receive() ?? World::GRANT) != World::GRANT) {
-        }
-        runJobs(boot, gil, wake);
-        discard last.send(new GilMsg(GilMsg::RELEASE, tid));
-        discard last.send(new GilMsg(GilMsg::UNREGISTER, tid));
+        Native::turnTake();
+        runJobs(boot);
+        Native::turnGive();
     }
 
-    static void runJobs(own Boot boot, own Sender<GilMsg> gil, own Receiver<i64> wake) {
+    static void runJobs(own Boot boot) {
         shared World w = boot.w;
         ByteRuntime it = new ByteRuntime(boot.c, boot.ws, boot.release, w, boot.tid, boot.nodeCount, boot.defCount);
-        it.gil = gil;
-        it.wake = wake;
         it.mt = true;
         it.maxDepth = w.maxDepth;
         it.access = w.access;
@@ -780,31 +730,18 @@ public:
             i64 id = job.id;
             it.tid = id;
             it.fatals = 0;
+            it.shield = 0;
+            it.cancelDue = false;
+            it.cbFailed = false;
             i64 kind = 0;
             shared Val? value = null;
             string[] trace = [];
             try {
-                shared Val[] args = [];
-                shared Val? input = job.input;
-                if (input != null) {
-                    args.push(input);
-                }
-                Unwind? err = null;
-                shared Val r = it.vVoid;
-                try {
-                    r = it.callClosure(job.body, args);
-                } catch (Unwind u) {
-                    err = u;
-                }
-                try {
-                    shared Val fv = Val::func(job.body);
-                    it.dropValue(fv);
-                } catch (Unwind u2) {
-                    err = it.mergeOpt(err, u2);
-                }
+                shared Val[] result = [];
+                Unwind? err = runBody(mut it, job, mut result);
                 if (err == null) {
                     kind = 1;
-                    value = r;
+                    value = result.pop();
                 } else if (!err.fatal) {
                     kind = 2;
                     value = it.takeExc(err);
@@ -819,39 +756,171 @@ public:
                     w.firstMsg = e.message;
                     w.firstTrace = [];
                 }
-                w.cancel = true;
+                cancelAll(mut it);
             }
-            i64 group = -1;
-            shared ThreadRec? t = w.threads.get(id);
-            if (t != null) {
-                t.kind = kind;
-                t.value = value;
-                t.trace = trace;
-                t.done = true;
-                group = t.group;
+            job = finish(mut it, id, kind, value, trace);
+        }
+        if (mainStuck(w) && !w.watching) {
+            i32 code = watch(mut it);
+            exitNow(mut it, code);
+        }
+        // Der nächste launch räumt diesen Thread weg
+        w.hostDone.push(boot.tid);
+    }
+
+    // Führt den Rumpf von job aus und gibt ihn frei; das Ergebnis kommt nach result
+    static Unwind? runBody(mut ByteRuntime it, Pending job, mut shared Val[] result) {
+        shared Val? input = job.input;
+        Unwind? err = null;
+        bool started = false;
+        try {
+            // R-16.6: Wer nach dem Programmfehler erst anläuft, führt seinen Rumpf nicht mehr aus
+            checkCancel(mut it);
+            started = true;
+            shared Val[] args = [];
+            if (input != null) {
+                args.push(input);
             }
-            w.alive = w.alive - 1;
-            i64? gone = w.waiting.remove(id);
-            job = null;
-            if (group >= 0) {
-                shared Group? g = w.groups.get(group);
-                if (g != null) {
-                    g.unfinished = g.unfinished - 1;
-                    g.running = g.running - 1;
-                    if (g.queue.length > 0) {
-                        g.running = g.running + 1;
-                        w.alive = w.alive + 1;
-                        job = g.queue.remove(0);
-                    } else if (g.released && g.unfinished == 0) {
-                        shared Group? old = w.groups.remove(group);
-                    }
+            result.push(it.callClosure(job.body, args));
+        } catch (Unwind u) {
+            err = u;
+        }
+        if (!started && input != null) {
+            err = dropInto(mut it, input, err);
+        }
+        try {
+            it.dropValue(Val::func(job.body));
+        } catch (Unwind u) {
+            if (err != null && err.fatal) {
+                return it.merge(err, u);
+            }
+            if (err != null) {
+                shared Val lost = it.takeExc(err);
+                return dropAfter(mut it, lost, u);
+            }
+            return dropAfter(mut it, result.pop(), u);
+        }
+        return err;
+    }
+
+    // Der Thread id hat geendet oder hält für immer an. Liefert die wartende Aufgabe seines Pools
+    // oder Bereichs, die jetzt anläuft (R-16.25, R-16.28).
+    static Pending? finish(mut ByteRuntime it, i64 id, i64 kind, shared Val? value, string[] trace) {
+        shared World w = it.w;
+        Pending? next = null;
+        w.alive = w.alive - 1;
+        removeExternal(w, id);
+        i64 group = -1;
+        shared ThreadRec? t = w.threads.get(id);
+        if (t != null) {
+            t.kind = kind;
+            t.value = value;
+            t.trace = strs(trace);
+            t.done = true;
+            group = t.group;
+        }
+        if (group >= 0) {
+            shared Group? g = w.groups.get(group);
+            if (g != null) {
+                g.unfinished = g.unfinished - 1;
+                g.running = g.running - 1;
+                if (g.queue.length > 0) {
+                    g.running = g.running + 1;
+                    w.alive = w.alive + 1;
+                    next = g.queue.remove(0);
+                } else if (g.released && g.unfinished == 0) {
+                    shared Group? old = w.groups.remove(group);
                 }
             }
-            bump(mut it);
+            bump(mut it, group);
         }
-        // Nichts weckt diesen Thread mehr, und der nächste launch räumt ihn weg
-        shared Wake? wk = w.wakes.remove(boot.tid);
-        w.hostDone.push(boot.tid);
+        bump(mut it, id);
+        recheck(mut it);
+        return next;
+    }
+
+    // Der Thread id hält für immer an, ohne weiter abgewickelt zu werden. Sein Platz im Pool oder
+    // Bereich geht an die nächste Aufgabe.
+    static void stop(mut ByteRuntime it, i64 id) {
+        shared World w = it.w;
+        w.halted.push(id);
+        string[] none = [];
+        Pending? next = finish(mut it, id, 0, null, none);
+        if (next != null) {
+            launch(mut it, next);
+        }
+    }
+
+    // Nur noch Threads, die in Eingabe oder C-Code stecken, könnten weitermachen. Sie gelten ab jetzt
+    // als beendet, damit sich die übrigen abwickeln können (R-16.6).
+    static void abandon(mut ByteRuntime it) {
+        shared World w = it.w;
+        while (w.external.length > 0) {
+            stop(mut it, w.external[0]);
+        }
+    }
+
+    // Dieser Thread des Wirts tut nichts mehr
+    static void park(mut ByteRuntime it) {
+        while (true) {
+            Native::turnWait(-1, -1);
+        }
+    }
+
+    // R-9.14: ein zweiter Programmfehler beim Aufräumen in einem Programm mit Threads. Dieser Thread
+    // hält an, die anderen räumen weiter auf (R-16.6).
+    static void halt(mut ByteRuntime it) {
+        shared World w = it.w;
+        i64 me = it.tid;
+        stop(mut it, me);
+        if (mainStuck(w)) {
+            i32 code = watch(mut it);
+            exitNow(mut it, code);
+        }
+        park(mut it);
+    }
+
+    // Kommt main nach einem Programmfehler nicht mehr selbst an sein Ende?
+    static bool mainStuck(shared World w) {
+        return w.cancel && (has(w.external, 0) || has(w.halted, 0));
+    }
+
+    // Wartet nach einem Programmfehler, bis kein Thread mehr abgewickelt wird, meldet den Fehler und
+    // liefert den Exit-Code (R-16.6)
+    static i32 watch(mut ByteRuntime it) {
+        shared World w = it.w;
+        if (w.watching) {
+            park(mut it);
+        }
+        w.watching = true;
+        i64 since = -1;
+        while (w.alive > 0) {
+            i64 nanos = -1;
+            if (w.alive <= w.external.length) {
+                i64 now = w.clock.elapsed().nanos();
+                if (since < 0) {
+                    since = now;
+                }
+                nanos = since + GRACE - now;
+                if (nanos <= 0) {
+                    break;
+                }
+            } else {
+                since = -1;
+            }
+            waitChange(mut it, ALL_DONE, -1, 0, false, nanos);
+        }
+        return report(mut it);
+    }
+
+    // Ende des Programms, solange Threads feststecken: Auf sie wartet niemand.
+    static void exitNow(mut ByteRuntime it, i32 code) {
+        shared Dbg? d = it.w.dbg;
+        if (d != null) {
+            Debug::ended(d, code);
+            Native::exit(0);
+        }
+        Native::exit(code);
     }
 
     static i64 newGroup(mut ByteRuntime it, i64 limit) {
@@ -878,6 +947,25 @@ public:
             return c.p.defs[o.cls].name;
         }
         return "";
+    }
+
+    // Gibt v frei; ein Programmfehler dabei kommt zu err (R-9.14)
+    static Unwind dropAfter(mut ByteRuntime it, shared Val v, own Unwind err) {
+        try {
+            it.dropValue(v);
+        } catch (Unwind u) {
+            return it.merge(err, u);
+        }
+        return err;
+    }
+
+    static Unwind? dropInto(mut ByteRuntime it, shared Val v, own Unwind? err) {
+        try {
+            it.dropValue(v);
+        } catch (Unwind u) {
+            return it.mergeOpt(err, u);
+        }
+        return err;
     }
 
     static void dropQuiet(mut ByteRuntime it, shared Val v) {
@@ -907,159 +995,128 @@ public:
             throw threadError(mut it, "A task of a pool cannot wait for its own pool");
         }
         Unwind? failed = null;
-        try {
-            waitUntil(mut it, GROUP_DONE, gid, false);
-        } catch (Unwind e) {
-            if (!releasing) {
-                throw e;
-            }
-            failed = e;
-        }
-        if (failed != null) {
+        bool done = false;
+        while (!done) {
             try {
-                waitUntil(mut it, GROUP_DONE, gid, false);
-            } catch (Unwind e2) {
-            }
-        }
-        // Ein Programmfehler in einer Aufgabe bricht auch diesen Thread ab (R-16.6).
-        if (failed == null && w.cancel && it.fatals == 0) {
-            Unwind e = cancelled(mut it);
-            if (!releasing) {
-                throw e;
-            }
-            failed = e;
-        }
-        i64[] ids = [];
-        shared Group? grp = w.groups.get(gid);
-        if (grp != null) {
-            for (i64 x : grp.ids) {
-                ids.push(x);
-            }
-            grp.ids.clear();
-        }
-        shared Val? first = null;
-        string[] firstTrace = [];
-        i64[] left = [];
-        for (i64 id : ids) {
-            shared ThreadRec? t = w.threads.get(id);
-            if (t == null || !t.done) {
-                left.push(id);
-                continue;
-            }
-            shared ThreadRec? gone = w.threads.remove(id);
-            shared Val? v = t.value;
-            if (t.kind == 2 && first == null) {
-                first = v;
-                firstTrace = strs(t.trace);
-            } else if (t.kind != 0 && v != null) {
-                dropQuiet(mut it, v);
-            }
-        }
-        if (grp != null) {
-            for (i64 x : left) {
-                grp.ids.push(x);
-            }
-            if (releasing) {
-                if (grp.unfinished == 0) {
-                    shared Group? old = w.groups.remove(gid);
-                } else {
-                    grp.released = true;
+                waitUntil(mut it, GROUP_DONE, gid);
+                done = true;
+            } catch (Unwind e) {
+                if (!releasing) {
+                    throw e;
                 }
+                failed = it.mergeOpt(failed, e);
             }
         }
-        if (failed != null) {
-            if (first != null) {
-                dropQuiet(mut it, first);
-            }
-            throw failed;
+        if (releasing) {
+            cancelAfterRelease(mut it);
         }
-        if (first == null) {
-            return it.vVoid;
-        }
-        if (it.fatals > 0) {
-            dropQuiet(mut it, first);
-            return it.vVoid;
-        }
-        if (!releasing) {
-            Unwind u = it.thrown(first);
-            u.trace = firstTrace;
-            throw u;
-        }
-        string name = className(mut it, first);
-        string msg = it.describe(first);
-        dropQuiet(mut it, first);
-        throw threadError(mut it, "A task of a pool ended with an exception that nobody retrieved with wait: " + name + ": " + msg);
+        return poolResults(mut it, gid, releasing, failed);
     }
 
-    // Ende von main mit Threads (R-16.6, R-16.20): warten, bis alle Threads geendet haben; nach
-    // einem Programmfehler in einem anderen Thread dessen Meldung und Exit-Code 2 (sonst -1).
-    static i32 endThreads(mut ByteRuntime it, bool mainFatal) {
+    // Die Exceptions der beendeten Aufgaben, die mit start angenommen wurden (R-16.26, R-16.27): Die
+    // erste wird erneut geworfen, beim Freigeben des Pools gemeldet, die anderen werden freigegeben;
+    // ein Programmfehler dabei geht vor. failed: der Fehler beim Warten
+    static shared Val poolResults(mut ByteRuntime it, i64 gid, bool releasing, own Unwind? failed) {
         shared World w = it.w;
-        while (true) {
-            // Nur nach einem Programmfehler bleibt ein Thread zurück, der auf Eingabe wartet
-            // oder in C-Code steckt (R-16.6); sonst wartet main auf alle (R-16.20).
-            i64 stuck = 0;
-            if (w.cancel) {
-                for (i64 t : w.external) {
-                    if (t != it.tid) {
-                        stuck++;
-                    }
+        shared Val? first = null;
+        string[] firstTrace = [];
+        shared Val[] rest = [];
+        shared Group? g = w.groups.get(gid);
+        if (g != null) {
+            i64[] left = [];
+            for (i64 id : g.ids) {
+                shared ThreadRec? t = w.threads.get(id);
+                if (t == null || !t.done) {
+                    left.push(id);
+                    continue;
+                }
+                shared ThreadRec? gone = w.threads.remove(id);
+                shared Val? v = t.value;
+                if (t.kind == 2 && first == null) {
+                    first = v;
+                    firstTrace = strs(t.trace);
+                } else if (t.kind != 0 && v != null) {
+                    rest.push(v);
                 }
             }
-            if (w.alive <= 1 + stuck) {
-                break;
+            g.ids = left;
+            if (releasing) {
+                shared Group? old = w.groups.remove(gid);
             }
-            waitChange(mut it, w.generation, 200000000);
         }
+        Unwind? err = failed;
+        for (shared Val v : rest) {
+            err = dropInto(mut it, v, err);
+        }
+        if (first != null) {
+            if (err != null || (releasing && (it.fatals > 0 || it.cancelDue))) {
+                err = dropInto(mut it, first, err);
+            } else if (!releasing) {
+                Unwind u = it.thrown(first);
+                u.trace = firstTrace;
+                throw u;
+            } else {
+                string name = className(mut it, first);
+                string msg = it.describe(first);
+                Unwind u = threadError(mut it, "A task of a pool ended with an exception that nobody retrieved with wait: " + name + ": " + msg);
+                throw dropAfter(mut it, first, u);
+            }
+        }
+        if (err != null) {
+            throw err;
+        }
+        return it.vVoid;
+    }
+
+    // Ende von main mit Threads (R-16.6, R-16.20): warten, bis alle Threads geendet haben. Nach einem
+    // Programmfehler in irgendeinem Thread endet das Programm mit seiner Meldung: Exit-Code, sonst -1
+    static i32 endMain(mut ByteRuntime it) {
+        shared World w = it.w;
+        string[] none = [];
+        i64 me = it.tid;
+        discard finish(mut it, me, 0, null, none);
+        while (!w.cancel && w.alive > 0) {
+            waitChange(mut it, ALL_DONE, -1, 0, false, -1);
+        }
+        if (!w.cancel) {
+            return -1;
+        }
+        i32 code = watch(mut it);
+        if (w.halted.length > 0 || w.external.length > 0) {
+            exitNow(mut it, code);
+        }
+        return code;
+    }
+
+    // Meldet den ersten Programmfehler; Exit-Code
+    static i32 report(mut ByteRuntime it) {
+        shared World w = it.w;
         if (!w.hasFirstFatal) {
-            return -1;
-        }
-        if (w.firstTid == it.tid && mainFatal) {
-            return -1;
+            // Der Editor hat die Sitzung beendet
+            return 2;
         }
         if (w.firstName == "InvariantViolation") {
             Console::error("Internal error (invariant checking): " + w.firstMsg);
             return 3;
         }
-        if (w.firstName == "AccessViolation") {
+        bool access = w.firstName == "AccessViolation";
+        if (access) {
             Console::error("Internal error (access checking): " + w.firstMsg);
-            string[] at = [];
-            for (string t : w.firstTrace) {
-                at.push(t);
-            }
-            for (string t : at) {
+            for (string t : strs(w.firstTrace)) {
                 it.errLine("    at " + t);
             }
             return 3;
         }
-        string[] tr = [];
-        for (string t : w.firstTrace) {
-            tr.push(t);
-        }
-        it.reportFatal(w.firstName, w.firstMsg, tr);
+        it.reportFatal(w.firstName, w.firstMsg, strs(w.firstTrace));
         return 2;
     }
 
-    // Am Ende des Programms: Sperre abgeben, Wächter beenden, auf die Threads des Wirts warten
+    // Am Ende des Programms: auf die Threads des Wirts warten. Alle haben den Interpreter verlassen.
     static void shutdown(mut ByteRuntime it) {
         shared World w = it.w;
-        if (!w.active) {
-            return;
-        }
-        if (w.external.length > 0) {
-            // ein Thread steckt in einem Aufruf des Wirts: nicht auf ihn warten. Die Sperre
-            // bleibt bei main, damit er nicht mehr in den Interpreter zurückkehrt.
-            return;
-        }
-        // Alle anderen Threads haben den Interpreter verlassen; die Sperre bleibt bei main.
         i64[] ids = w.hostThreads.keys();
         for (i64 id : ids) {
             joinHost(w, id);
-        }
-        sendGil(mut it, GilMsg::STOP);
-        Thread? k = take(mut w.keeper);
-        if (k != null) {
-            k.join();
         }
     }
 
@@ -1069,47 +1126,51 @@ public:
         return Val::ofObj(Natives::rawObject(mut it, d, slots), Tag::OWN);
     }
 
-    // Thread- oder Task-Handle freigeben (R-16.4)
+    // Thread- oder Task-Handle freigeben (R-16.4); gewartet wird auch beim Abbruch
     static shared Val releaseHandle(mut ByteRuntime it, i64 id) {
         shared World w = it.w;
         shared ThreadRec? t = w.threads.get(id);
         if (t == null) {
             return it.vVoid;
         }
+        Unwind? err = null;
         if (!t.joined) {
             if (id == it.tid) {
                 t.joined = true;
                 throw threadError(mut it, "A thread cannot wait for itself");
             }
-            bool unwinding = it.fatals > 0;
-            waitUntil(mut it, THREAD_DONE, id, unwinding);
+            while (!t.done) {
+                try {
+                    waitUntil(mut it, THREAD_DONE, id);
+                } catch (Unwind u) {
+                    err = it.mergeOpt(err, u);
+                }
+            }
+            cancelAfterRelease(mut it);
             i64 kind = t.kind;
             shared Val? v = t.value;
             t.kind = 0;
             t.value = null;
-            if (kind == 1 && v != null) {
-                it.dropValue(v);
-            } else if (kind == 2 && v != null) {
-                bool failed = it.fatals == 0;
+            if (kind == 2 && v != null && it.fatals == 0 && !it.cancelDue) {
                 string name = className(mut it, v);
-                string msg = "";
-                if (failed) {
-                    msg = it.describe(v);
-                }
-                dropQuiet(mut it, v);
-                if (failed) {
-                    shared ThreadRec? gone = w.threads.remove(id);
-                    throw threadError(mut it, "A thread ended with an exception that nobody retrieved with join: " + name + ": " + msg);
-                }
+                string msg = it.describe(v);
+                err = threadError(mut it, "A thread ended with an exception that nobody retrieved with join: " + name + ": " + msg);
+            }
+            if (kind != 0 && v != null) {
+                err = dropInto(mut it, v, err);
             }
         }
         if (t.done) {
             shared ThreadRec? gone = w.threads.remove(id);
         }
+        if (err != null) {
+            throw err;
+        }
         return it.vVoid;
     }
 
-    static shared Val join(mut ByteRuntime it, i64 id) {
+    // Thread.join und Task.join (R-16.3, R-16.5)
+    static shared Val join(mut ByteRuntime it, i64 id, bool task) {
         shared World w = it.w;
         shared ThreadRec? t = w.threads.get(id);
         if (t == null || t.joined) {
@@ -1118,7 +1179,7 @@ public:
         if (id == it.tid) {
             throw threadError(mut it, "A thread cannot join itself");
         }
-        waitUntil(mut it, THREAD_DONE, id, false);
+        waitUntil(mut it, THREAD_DONE, id);
         t.joined = true;
         i64 kind = t.kind;
         shared Val? v = t.value;
@@ -1132,7 +1193,12 @@ public:
             u.trace = strs(t.trace);
             throw u;
         }
-        throw cancelled(mut it);
+        if (task) {
+            // Hierher kommt nur, wer nicht abgebrochen wird. Ein Ergebnis gibt es nicht; ohne es endet
+            // auch ein Destruktor oder finally-Block hier.
+            throw threadError(mut it, "The thread ended with a program error, there is no result");
+        }
+        return it.vVoid;
     }
 
     // Thread::scope (R-16.11, R-16.13)
@@ -1158,63 +1224,60 @@ public:
             }
         }
         // Alle Threads des Bereichs enden vor seinem Ende; ein Fehler beim Warten (Abbruch,
-        // Verklemmung) wickelt diesen Thread ab, gewartet wird trotzdem.
-        Unwind? failed = null;
+        // Verklemmung) wickelt diesen Thread ab, gewartet wird trotzdem. Endete ein Thread des
+        // Bereichs mit einem Programmfehler, bricht er auch diesen ab (R-16.6).
+        Unwind? err = null;
         for (i64 id : ids) {
-            bool unwinding = it.fatals > 0;
-            Unwind? e = null;
-            try {
-                waitUntil(mut it, THREAD_DONE, id, unwinding);
-            } catch (Unwind u) {
-                e = u;
-            }
-            if (e != null) {
-                if (failed == null) {
-                    failed = e;
-                }
+            while (!threadDone(w, id)) {
                 try {
-                    waitUntil(mut it, THREAD_DONE, id, true);
-                } catch (Unwind u2) {
+                    waitUntil(mut it, THREAD_DONE, id);
+                } catch (Unwind u) {
+                    err = it.mergeOpt(err, u);
                 }
             }
+        }
+        try {
+            checkCancel(mut it);
+        } catch (Unwind u) {
+            err = it.mergeOpt(err, u);
         }
         shared Val? first = null;
         string[] firstTrace = [];
+        shared Val[] rest = [];
         for (i64 id : ids) {
-            shared ThreadRec? t = w.threads.get(id);
+            shared ThreadRec? t = w.threads.remove(id);
             if (t == null) {
                 continue;
             }
-            i64 kind = t.kind;
             shared Val? v = t.value;
-            t.kind = 0;
-            t.value = null;
-            if (t.done) {
-                shared ThreadRec? gone = w.threads.remove(id);
-            }
-            if (kind == 2 && first == null && r == null && failed == null) {
+            if (t.kind == 2 && first == null && r == null && err == null) {
                 first = v;
                 firstTrace = strs(t.trace);
-            } else if (kind != 0 && v != null) {
-                dropQuiet(mut it, v);
+            } else if (t.kind != 0 && v != null) {
+                rest.push(v);
             }
         }
         shared Group? old = w.groups.remove(sid);
-        Unwind? d = null;
-        try {
-            it.dropValue(scopeObj);
-        } catch (Unwind u) {
-            d = u;
+        // R-16.13: Die anderen Exceptions werden freigegeben; ein Programmfehler dabei geht vor.
+        for (shared Val v : rest) {
+            err = dropInto(mut it, v, err);
         }
+        err = dropInto(mut it, scopeObj, err);
         if (r != null && r.fatal) {
+            if (err != null) {
+                throw it.merge(r, err);
+            }
             throw r;
         }
-        if (failed != null) {
+        if (err != null) {
             if (r != null) {
-                shared Val ex = it.takeExc(r);
-                dropQuiet(mut it, ex);
+                shared Val lost = it.takeExc(r);
+                throw dropAfter(mut it, lost, err);
             }
-            throw failed;
+            if (first != null) {
+                throw dropAfter(mut it, first, err);
+            }
+            throw err;
         }
         if (r != null) {
             throw r;
@@ -1223,9 +1286,6 @@ public:
             Unwind u = it.thrown(first);
             u.trace = firstTrace;
             throw u;
-        }
-        if (d != null) {
-            throw d;
         }
         return it.vVoid;
     }
@@ -1242,8 +1302,8 @@ public:
             if (n == 0) {
                 throw threadError(mut it, "Select.wait() without a registered channel would wait forever");
             }
-            waitUntil(mut it, SELECT_READY, sid, false);
-        } else if (!waitTimed(mut it, nanos, SELECT_READY, sid)) {
+            waitUntil(mut it, SELECT_READY, sid);
+        } else if (!waitTimed(mut it, nanos, SELECT_READY, sid, 0)) {
             return Val::ofInt(Tag::I64, -1);
         }
         i64 i = selectReady(w, sid);
@@ -1279,60 +1339,42 @@ public:
             Debug::checkDeadline(mut it);
             return it.vVoid;
         }
-        i64 start = w.clock.elapsed().nanos();
-        while (true) {
-            if (w.cancel && it.fatals == 0) {
-                throw cancelled(mut it);
-            }
-            i64 rest = total - (w.clock.elapsed().nanos() - start);
-            if (rest <= 0) {
-                return it.vVoid;
-            }
-            waitChange(mut it, w.generation, rest);
-        }
+        discard waitTimed(mut it, total, NEVER, -1, 0);
+        return it.vVoid;
     }
 
     static shared Val send(mut ByteRuntime it, i64 id, shared Val value) {
         shared World w = it.w;
-        while (true) {
-            shared Chan? c = w.channels.get(id);
-            if (c == null || !c.receiver) {
-                break;
-            }
-            if (c.queue.length < c.cap) {
-                c.queue.push(value);
-                bump(mut it);
-                return it.vTrue;
-            }
-            try {
-                waitUntil(mut it, CHAN_SPACE, id, false);
-            } catch (Unwind e) {
-                dropQuiet(mut it, value);
-                throw e;
-            }
+        try {
+            waitUntil(mut it, CHAN_SPACE, id);
+        } catch (Unwind e) {
+            throw dropAfter(mut it, value, e);
+        }
+        shared Chan? c = w.channels.get(id);
+        if (c != null && c.receiver) {
+            c.queue.push(value);
+            bump(mut it, id);
+            return it.vTrue;
         }
         // R-16.15: Der Empfänger ist freigegeben.
         it.dropValue(value);
         return it.vFalse;
     }
 
-    static shared Val receive(mut ByteRuntime it, i64 id) {
-        shared World w = it.w;
-        while (true) {
-            shared Chan? c = w.channels.get(id);
-            if (c == null) {
-                return it.vNull;
-            }
-            if (c.queue.length > 0) {
-                shared Val v = c.queue.remove(0);
-                bump(mut it);
-                return v;
-            }
-            if (c.senders == 0) {
-                return it.vNull;
-            }
-            waitUntil(mut it, CHAN_DATA, id, false);
+    // receive (nanos < 0), tryReceive (0) und receiveWithin (R-16.16, R-16.33)
+    static shared Val receive(mut ByteRuntime it, i64 id, i64 nanos) {
+        if (nanos < 0) {
+            waitUntil(mut it, CHAN_DATA, id);
+        } else {
+            discard waitTimed(mut it, nanos, CHAN_DATA, id, 0);
         }
+        shared Chan? c = it.w.channels.get(id);
+        if (c == null || c.queue.length == 0) {
+            return it.vNull;
+        }
+        shared Val v = c.queue.remove(0);
+        bump(mut it, id);
+        return v;
     }
 
     static i64 objId(shared Obj? o) {
@@ -1384,19 +1426,25 @@ public:
     static bool lockAcquire(mut ByteRuntime it, i64 id, bool timed, i64 nanos) {
         shared LockRec l = lockRec(mut it, id);
         checkReentry(mut it, l);
+        checkCancel(mut it);
         if (l.holder >= 0 || l.readers.length > 0) {
             l.writersWaiting = l.writersWaiting + 1;
-            bool ok = true;
+            bool got = false;
             try {
                 if (timed) {
-                    ok = waitTimed(mut it, nanos, LOCK_FREE, id);
+                    got = waitTimed(mut it, nanos, LOCK_FREE, id, 0);
                 } else {
-                    waitUntil(mut it, LOCK_FREE, id, false);
+                    waitUntil(mut it, LOCK_FREE, id);
+                    got = true;
                 }
             } finally {
                 l.writersWaiting = l.writersWaiting - 1;
+                if (!got) {
+                    // Leser haben vielleicht nur noch auf diesen Schreiber gewartet
+                    bump(mut it, id);
+                }
             }
-            if (!ok) {
+            if (!got) {
                 return false;
             }
         }
@@ -1413,7 +1461,7 @@ public:
             if (ended) {
                 l.version = l.version + 1;
             }
-            bump(mut it);
+            bump(mut it, id);
         }
     }
 
@@ -1424,11 +1472,11 @@ public:
         i64 seen = l.version;
         lockRelease(mut it, id, false);
         if (timed) {
-            if (!waitTimedWith(mut it, nanos, LOCK_CHANGED, id, seen)) {
+            if (!waitTimed(mut it, nanos, LOCK_CHANGED, id, seen)) {
                 return false;
             }
         } else {
-            waitUntilWith(mut it, LOCK_CHANGED, id, false, seen);
+            waitUntilWith(mut it, LOCK_CHANGED, id, seen);
         }
         l.holder = it.tid;
         return true;
@@ -1530,7 +1578,7 @@ public:
         if (op == "acquireRead") {
             shared LockRec l = lockRec(mut it, id);
             checkReentry(mut it, l);
-            waitUntil(mut it, LOCK_READ, id, false);
+            waitUntil(mut it, LOCK_READ, id);
             l.readers.push(it.tid);
             return it.vVoid;
         }
@@ -1539,7 +1587,7 @@ public:
             i64 i = Program::indexOfInt(l.readers, it.tid);
             if (i >= 0) {
                 discard l.readers.remove(i);
-                bump(mut it);
+                bump(mut it, id);
             }
             return it.vVoid;
         }
@@ -1670,6 +1718,7 @@ public:
         }
         if (name == "Thread.waitNanos" || name == "Task.waitNanos") {
             // Thread.waitWithin und Task.waitWithin (R-16.34)
+            checkCancel(mut it);
             shared ThreadRec? t = w.threads.get(id);
             if (t == null && id != it.tid) {
                 return it.vTrue;
@@ -1680,7 +1729,7 @@ public:
             if (id == it.tid) {
                 throw threadError(mut it, "A thread cannot wait for itself");
             }
-            bool done = waitTimed(mut it, Natives::intArg(args, 0), THREAD_DONE, id);
+            bool done = waitTimed(mut it, Natives::intArg(args, 0), THREAD_DONE, id, 0);
             return it.ofBool(done);
         }
         if (name == "ThreadPool.waitNanos") {
@@ -1688,14 +1737,14 @@ public:
             if (inGroup(mut it, id)) {
                 throw threadError(mut it, "A task of a pool cannot wait for its own pool");
             }
-            if (!waitTimed(mut it, Natives::intArg(args, 0), GROUP_DONE, id)) {
+            if (!waitTimed(mut it, Natives::intArg(args, 0), GROUP_DONE, id, 0)) {
                 return it.vFalse;
             }
-            discard poolWait(mut it, id, false);
+            discard poolResults(mut it, id, false, null);
             return it.vTrue;
         }
         if (name == "Thread.join" || name == "Task.join") {
-            return join(mut it, id);
+            return join(mut it, id, name == "Task.join");
         }
         if (name == "Thread.release" || name == "Task.release") {
             return releaseHandle(mut it, id);
@@ -1746,24 +1795,19 @@ public:
                 if (c.senders == 0 && !c.receiver) {
                     shared Chan? old = w.channels.remove(id);
                 }
-                bump(mut it);
+                bump(mut it, id);
             }
             return it.vVoid;
         }
         if (name == "Receiver.receive") {
-            return receive(mut it, id);
+            return receive(mut it, id, -1);
         }
-        if (name == "Receiver.tryReceive" || name == "Receiver.receiveNanos") {
-            if (name == "Receiver.receiveNanos") {
-                discard waitTimed(mut it, Natives::intArg(args, 0), CHAN_DATA, id);
-            }
-            shared Chan? c = w.channels.get(id);
-            if (c == null || c.queue.length == 0) {
-                return it.vNull;
-            }
-            shared Val v = c.queue.remove(0);
-            bump(mut it);
-            return v;
+        if (name == "Receiver.tryReceive") {
+            return receive(mut it, id, 0);
+        }
+        if (name == "Receiver.receiveNanos") {
+            i64 nanos = Natives::intArg(args, 0);
+            return receive(mut it, id, nanos < 0 ? 0 : nanos);
         }
         if (name == "Receiver.isClosed") {
             shared Chan? c = w.channels.get(id);
@@ -1781,7 +1825,7 @@ public:
                 if (c.senders == 0) {
                     shared Chan? old = w.channels.remove(id);
                 }
-                bump(mut it);
+                bump(mut it, id);
             }
             // Werte, die niemand mehr empfängt, werden freigegeben.
             Unwind? err = null;

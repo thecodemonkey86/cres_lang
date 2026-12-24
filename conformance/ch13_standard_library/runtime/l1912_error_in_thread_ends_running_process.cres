@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43, R-16.6
+// Erwartet: Ausgabe "~main"; Exit-Code 2; Fehlerausgabe enthält "FailError: stop"
+// Höchstdauer: 30 s
+// Process::run ist eine Abbruchstelle: Nach dem Programmfehler eines anderen Threads endet der
+// Prozess, der sonst eine Minute liefe, und das Programm räumt auf.
+using cres.env.Env;
+using cres.env.Os;
+using cres.process.Process;
+using cres.process.ProcessResult;
+using cres.sync.Thread;
+
+class N {
+public:
+    string name;
+    constructor(string name) {
+        this.name = name;
+    }
+    destructor() {
+        print("~" + name);
+    }
+}
+
+i32 main(string[] args) {
+    N m = new N("main");
+    Thread t = Thread::spawn(own () => {
+        Thread::sleep(300);
+        fail("stop");
+    });
+    ProcessResult r = Env::os() == Os::Windows
+        ? Process::run("ping", ["-n", "60", "127.0.0.1"], "", null)
+        : Process::run("sleep", ["60"], "", null);
+    print("ended");
+    return 0;
+}

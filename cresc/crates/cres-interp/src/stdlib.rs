@@ -227,7 +227,7 @@ impl Interp {
             Err(e) => return self.io_error(format!("{program}: {e}"), &program),
         };
         bind_to_caller::after_spawn(&child);
-        match child.wait() {
+        match self.wait_process(&mut child)? {
             Ok(status) => Ok(Value::I32(Self::exit_code(status))),
             Err(e) => self.io_error(format!("{program}: {e}"), &program),
         }
@@ -244,17 +244,22 @@ impl Interp {
             Ok(command) => command,
             Err(v) => return Ok(v),
         };
-        let mut run = || -> std::io::Result<(std::process::ExitStatus, [String; 2])> {
+        let mut start = || -> std::io::Result<(std::process::Child, [std::fs::File; 2])> {
             let mut source = files::temp_file()?;
             source.write_all(input.as_bytes())?;
             source.rewind()?;
             let outputs = [files::temp_file()?, files::temp_file()?];
             command.stdin(source).stdout(outputs[0].try_clone()?).stderr(outputs[1].try_clone()?);
-            let status = command.spawn()?.wait()?;
-            let text = |file| files::content(file).map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
-            Ok((status, [text(&outputs[0])?, text(&outputs[1])?]))
+            Ok((command.spawn()?, outputs))
         };
-        let (status, [stdout, stderr]) = match run() {
+        let done = match start() {
+            Ok((mut child, outputs)) => self.wait_process(&mut child)?.and_then(|status| {
+                let text = |file| files::content(file).map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
+                Ok((status, [text(&outputs[0])?, text(&outputs[1])?]))
+            }),
+            Err(e) => Err(e),
+        };
+        let (status, [stdout, stderr]) = match done {
             Ok(done) => done,
             Err(e) => return self.io_error(format!("{program}: {e}"), &program),
         };
@@ -404,6 +409,11 @@ impl Interp {
         let text = |args: &[Value], i: usize| args.get(i).map(to_text).unwrap_or_default();
         let o = this.as_ref().and_then(|t| t.obj().cloned());
         let int = |args: &[Value], i: usize| args.get(i).and_then(Value::as_i128).unwrap_or(0);
+        // R-16.6: Ein Methodenaufruf ist eine Abbruchstelle. cres.sync prüft an seinen eigenen
+        // Stellen; dort und in cres.native gehen Werte mit own hinein.
+        if self.w.cancelled() && !name.starts_with("cres.sync.") && !name.starts_with("cres.native.") {
+            self.cancel_point()?;
+        }
         if let Some(method) = name.strip_prefix("cres.text.StringView.") {
             return self.string_view(method, m.owner, &o.unwrap(), args);
         }
@@ -433,17 +443,19 @@ impl Interp {
                 // Alle Threads des Interpreters teilen sich dieselben Werte: Das Paket ist ein Fach.
                 let Some(o) = o else { return Err(self.internal("Parcel without an object")) };
                 let value = args.first_mut().map(take_argument).unwrap_or(Value::Null);
-                let old = std::mem::replace(&mut o.slots.borrow_mut()[0], value);
-                self.drop_value(old)?;
+                let mut slots = o.slots.borrow_mut();
+                slots[0] = value;
+                slots[1] = Value::Bool(true);
                 Ok(Value::Void)
             }
             "cres.native.Parcel.open" => {
                 let Some(o) = o else { return Err(self.internal("Parcel without an object")) };
-                if matches!(o.slots.borrow()[0], Value::I64(_)) {
+                if !matches!(o.slots.borrow()[1], Value::Bool(true)) {
                     return Err(self.fatal("NativeError", "The parcel is empty"));
                 }
-                let content = std::mem::replace(&mut o.slots.borrow_mut()[0], Value::I64(0));
-                Ok(content)
+                let mut slots = o.slots.borrow_mut();
+                slots[1] = Value::Bool(false);
+                Ok(std::mem::replace(&mut slots[0], Value::I64(0)))
             }
             "cres.native.Native.callDepth" => {
                 // nie weniger als die garantierten Aufrufe (R-12.10), höchstens eine Million

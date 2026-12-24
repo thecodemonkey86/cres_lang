@@ -69,6 +69,7 @@ extern volatile int rt_cancel;      /* ein Programmfehler bricht alle Threads ab
 extern int rt_max_depth;
 extern int rt_depth_limit;          /* RT_MAX_DEPTH; 0, sobald rt_cancel gesetzt ist */
 int rt_cancel_point(void);          /* Abbruchstelle: ST_FATAL, wenn dieser Thread abgebrochen wird */
+extern RT_TLS int rt_shield;        /* > 0 in Destruktoren und finally-Blöcken: keine Abbruchstelle */
 /* Zähler eines geteilten Werts erhöhen bzw. senken (liefert den neuen Stand) */
 #define RT_RC_INC(p) do { if (rt_mt) (void)RT_AINC(p); else ++*(p); } while (0)
 #define RT_RC_DEC(p) (rt_mt ? (int64_t)RT_ADEC(p) : --*(p))
@@ -1969,6 +1970,7 @@ void* rt_native_sym(void* h, const char* lib, const char* name);
 void rt_native_flush(void);
 void rt_native_done(void);
 int rt_native_end(void);
+int rt_native_cancel(rv* ret);
 /* Rückrufe (R-15.24 bis R-15.28): Kontext eines Funktionswerts, den C aufruft */
 #define RT_CB_LIVE 0x43624c76u
 typedef struct RtCb {

@@ -488,7 +488,7 @@ Consequences: no object is used after its release (no use-after-free), none is r
 
 Theorem 5.3 follows directly from the fact that only accesses through `shared` roots are checked.
 
-The guarantee does not include that every object is released: cycles of `shared` references are never released (a leak, but not an error).
+The guarantee does not include that every object is released: cycles of `shared` references or of handles of `cres.sync` (R-12.11, R-16.4) are never released (a leak, but not an error).
 
 ### 6.2 Proof sketch
 

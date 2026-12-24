@@ -1,0 +1,17 @@
+// Ob ein Paket leer ist, hängt nicht vom Wert ab, der darin lag.
+using cres.native.Parcel;
+
+i32 main(string[] args) {
+    Parcel<i64> a = Parcel<i64>::wrap(-1);
+    print(a.open().toString());
+    Parcel<i64> z = Parcel<i64>::wrap(0);
+    print(z.open().toString());
+    Parcel<bool> b = Parcel<bool>::wrap(true);
+    print(b.open().toString());
+    Parcel<string> t = Parcel<string>::wrap("text");
+    print(t.open());
+    Parcel<i64?> n = Parcel<i64?>::wrap(null);
+    print(n.open() == null ? "null" : "a value");
+    print(a.open().toString());
+    return 0;
+}

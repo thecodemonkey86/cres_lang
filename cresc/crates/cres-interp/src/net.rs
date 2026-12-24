@@ -1,60 +1,122 @@
 //! cres.net: TCP, UDP und Namensauflösung (Standardbibliothek, Abschnitt 25).
 //!
 //! Die eingebaute Klasse `Sockets` legt die Objekte `TcpStream`, `TcpReader`, `TcpWriter`,
-//! `TcpListener` und `UdpSocket` an; ihr Feld `id` ist die Nummer eines Eintrags in
-//! `State::net`. Wer wartet, gibt die Sperre der `World` ab und zählt als extern (R-13.79);
-//! gewartet wird in Stücken von höchstens 20 ms, danach ist jeweils eine Abbruchstelle.
+//! `TcpListener` und `UdpSocket` an; ihr Feld `id` ist die Nummer eines Eintrags in `State::net`.
+//! Alle Sockets sind nicht blockierend. Gewartet wird in Stücken von höchstens 20 ms ohne die
+//! Sperre der `World`; vor und nach jedem liegt eine Abbruchstelle. Wer hier wartet, zählt nicht zu
+//! einer Verklemmung (R-13.79). Ein Lese- oder Schreibvorgang gehört ganz einem Thread (R-13.79):
+//! Er hält so lange das Recht `reading` oder `writing` des Eintrags (`net_take`, `net_give`).
 
 use super::*;
+use crate::poll::{self, Raw};
+use crate::tls::{Acceptor, Half, Link};
 use std::collections::HashMap;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs, UdpSocket};
+use std::sync::Arc;
+use std::sync::mpsc::RecvTimeoutError;
 use std::time::{Duration, Instant};
 
-/// Verbindung: getrennte Handles für Lesen, Schreiben und Adressen, damit ein Thread lesen
-/// kann, während ein anderer schreibt.
 pub(crate) struct Conn {
-    pub(crate) read: Option<TcpStream>,
-    pub(crate) write: Option<TcpStream>,
-    pub(crate) info: TcpStream,
+    pub(crate) sock: Arc<TcpStream>,
+    /// Adresse der Gegenseite (R-13.72); gemerkt, weil das System sie nach einem Abbruch nicht mehr nennt
+    peer: String,
+    /// gelesen, aber noch nicht abgeholt: ab `pos`
     pub(crate) buf: Vec<u8>,
+    pos: usize,
     pub(crate) eof: bool,
-    pub(crate) read_open: bool,
+    /// Fehler der Sitzung, den das nächste Lesen wirft
+    pub(crate) fail: Option<String>,
+    read_open: bool,
     pub(crate) write_open: bool,
     /// Lesegrenze in Nanosekunden, 0 ohne (R-13.142)
-    pub(crate) rlimit: i64,
+    rlimit: i64,
     pub(crate) target: String,
-    /// Verschlüsselung (Standardbibliothek, Abschnitt 26) und ihre noch nicht gesendeten Bytes
-    pub(crate) tls: Option<crate::tls::Session>,
-    pub(crate) pending_out: Vec<u8>,
+    /// Sitzung einer TLS-Verbindung (Standardbibliothek, Abschnitt 26)
+    pub(crate) tls: Option<Link>,
+    /// noch zu senden
+    pub(crate) out: Vec<u8>,
+    /// vergebene Rechte
+    reading: bool,
+    pub(crate) writing: bool,
+    /// das Ende ist gesehen und nichts übrig (`atEnd`)
+    ended: bool,
 }
 
-pub(crate) struct Udp {
-    sock: Option<UdpSocket>,
-    info: UdpSocket,
-    sender: String,
+pub(crate) struct Listener {
+    pub(crate) sock: Arc<TcpListener>,
+    pub(crate) target: String,
+    /// Listener mit TLS (Abschnitt 26): die Serverseite und die Verbindungen, deren Handshake läuft
+    pub(crate) tls: Option<Acceptor>,
+    pub(crate) half: Vec<Half>,
+    accepting: bool,
+}
+
+struct Udp {
+    sock: Arc<UdpSocket>,
     target: String,
 }
 
 #[derive(Default)]
 pub(crate) struct Nets {
     pub(crate) conns: HashMap<i64, Conn>,
-    listeners: HashMap<i64, (Option<TcpListener>, String)>,
+    pub(crate) listeners: HashMap<i64, Listener>,
     udps: HashMap<i64, Udp>,
-    /// Listener mit TLS (Abschnitt 26): die Einstellungen der Serverseite
-    pub(crate) acceptors: HashMap<i64, native_tls::TlsAcceptor>,
+    /// Threads, die auf ein Recht warten
+    waiting: usize,
+}
+
+/// Recht auf das Lesen oder Schreiben einer Verbindung oder auf das Annehmen über TLS
+#[derive(Clone, Copy)]
+pub(crate) enum Right {
+    Read(i64),
+    Write(i64),
+    Accept(i64),
 }
 
 impl Nets {
-    pub(crate) fn listeners_insert(&mut self, id: i64, l: TcpListener, target: String) {
-        self.listeners.insert(id, (Some(l), target));
+    fn right(&mut self, r: Right) -> Option<&mut bool> {
+        match r {
+            Right::Read(id) => self.conns.get_mut(&id).map(|c| &mut c.reading),
+            Right::Write(id) => self.conns.get_mut(&id).map(|c| &mut c.writing),
+            Right::Accept(id) => self.listeners.get_mut(&id).map(|l| &mut l.accepting),
+        }
     }
+}
+
+#[derive(Clone, Copy)]
+enum What {
+    Bytes(usize),
+    Line,
+    All,
+}
+
+/// Ergebnis eines Sendens: alles, die Verbindung ist zu Ende, oder ein Rest bleibt liegen
+#[derive(PartialEq)]
+pub(crate) enum Sent {
+    All,
+    Gone,
+    Rest,
 }
 
 /// längstes Stück, das ein Thread am Stück wartet, bevor er prüft, ob er abgebrochen wird
 pub(crate) const SLICE: Duration = Duration::from_millis(20);
+/// So lange wartet das Schließen einer Verbindung höchstens (R-13.74), ...
+pub(crate) const LINGER: Duration = Duration::from_secs(1);
+/// ... und so lange, wenn nichts mehr kommt.
+const LINGER_IDLE: Duration = Duration::from_millis(200);
 
-pub(crate) fn addr_text(a: &SocketAddr) -> String {
+/// Ende einer Zeitgrenze; `nanos < 0`: ohne Grenze
+pub(crate) fn deadline(nanos: i64) -> Option<Instant> {
+    if nanos < 0 { None } else { Instant::now().checked_add(Duration::from_nanos(nanos as u64)) }
+}
+
+/// Wie lange das nächste Stück eines Wartens bis `end` dauert; 0 nach `end`
+pub(crate) fn slice(end: Option<Instant>) -> Duration {
+    end.map_or(SLICE, |t| t.saturating_duration_since(Instant::now()).min(SLICE))
+}
+
+fn addr_text(a: &SocketAddr) -> String {
     match a {
         SocketAddr::V4(v) => format!("{}:{}", v.ip(), v.port()),
         SocketAddr::V6(v) => format!("[{}]:{}", v.ip(), v.port()),
@@ -65,9 +127,9 @@ pub(crate) fn target_text(host: &str, port: i64) -> String {
     if host.contains(':') { format!("[{host}]:{port}") } else { format!("{host}:{port}") }
 }
 
-/// Bytes als Text; ungültige Folgen werden U+FFFD (R-13.76)
-fn lossy(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).into_owned()
+/// Text aus Bytes; ungültige Folgen werden U+FFFD (R-13.76)
+fn text_value(bytes: &[u8]) -> Value {
+    Value::Str(Rc::from(&*String::from_utf8_lossy(bytes)))
 }
 
 /// Abbruch der Verbindung durch die Gegenseite gilt beim Lesen als Ende (R-13.76)
@@ -75,51 +137,19 @@ pub(crate) fn is_reset(e: &std::io::Error) -> bool {
     matches!(e.kind(), ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted | ErrorKind::BrokenPipe)
 }
 
-pub(crate) fn is_timeout(e: &std::io::Error) -> bool {
-    matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut)
+/// Der Socket hat gerade nichts oder keinen Platz
+pub(crate) fn is_again(e: &std::io::Error) -> bool {
+    matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted)
 }
 
 impl Interp {
-    /// `f` ohne die Sperre der `World` ausführen; der Thread zählt solange als extern.
-    pub(crate) fn net_outside<T>(&mut self, f: impl FnOnce() -> T) -> T {
-        let active = self.w.is_active();
-        if active {
-            self.w.st().external.insert(self.tid);
-            self.w.bump();
-            self.w.release();
-        }
-        let r = f();
-        if active {
-            self.w.acquire();
-            self.w.st().external.remove(&self.tid);
-        }
-        r
-    }
-
-    pub(crate) fn net_cancel_point(&mut self) -> R<()> {
-        if self.w.is_active() && self.w.cancelled() && self.fatals.get() == 0 {
-            return Err(self.cancelled());
-        }
-        Ok(())
-    }
-
-    /// Wartet, bis ein anderer Thread zurückgibt, was er gerade benutzt, höchstens ein Stück lang;
-    /// Abbruchstelle. Wer etwas zurückgibt, meldet es mit `bump`.
-    pub(crate) fn wait_busy(&mut self) -> R<()> {
-        self.net_cancel_point()?;
-        let seen = self.w.generation();
-        self.w.wait_change(seen, Some(SLICE));
-        Ok(())
-    }
-
     pub(crate) fn net_error(&mut self, msg: String, path: &str) -> R<Value> {
         self.std_throw("cres.net.NetException", &mut [Value::Str(Rc::from(msg.as_str())), Value::Str(Rc::from(path))])
     }
 
-    /// Objekt einer Klasse aus cres.net über ihren Konstruktor mit `args.len()` Parametern
-    pub(crate) fn net_object(&mut self, class: &str, args: &mut [Value]) -> R<Value> {
-        let full = format!("cres.net.{class}");
-        let Some(d) = self.p.std_def(&full) else { return Err(self.internal(format!("{full} is missing"))) };
+    /// Objekt einer Klasse der Standardbibliothek über ihren Konstruktor mit `args.len()` Parametern
+    pub(crate) fn net_object(&mut self, full: &str, args: &mut [Value]) -> R<Value> {
+        let Some(d) = self.p.std_def(full) else { return Err(self.internal(format!("{full} is missing"))) };
         let ctor = self.p.defs[d].ctors.iter().find(|c| c.params.len() == args.len()).map(|c| Ctor { ast: c.ast, params: c.params.clone() });
         let o = self.new_object(d, ctor, args)?;
         Ok(Value::Obj(o, Form::Own))
@@ -137,357 +167,449 @@ impl Interp {
         id
     }
 
-    pub(crate) fn add_conn(&mut self, s: TcpStream, target: String) -> R<Value> {
-        self.add_conn_with(s, target, None)
+    pub(crate) fn conn(&self, id: i64) -> R<&'static mut Conn> {
+        self.w.st().net.conns.get_mut(&id).ok_or_else(|| self.internal("Socket is missing"))
     }
 
     /// Verbindung eintragen und ein `TcpStream` anlegen; `tls` liegt dann unter ihr.
-    pub(crate) fn add_conn_with(&mut self, s: TcpStream, target: String, tls: Option<crate::tls::Session>) -> R<Value> {
-        let clones = s.try_clone().and_then(|r| s.try_clone().map(|w| (r, w)));
-        let (r, w) = match clones {
-            Ok(x) => x,
-            Err(e) => return self.net_error(format!("{target}: {e}"), &target),
-        };
-        let _ = s.set_nodelay(true);
+    pub(crate) fn add_conn(&mut self, sock: TcpStream, target: String, peer: String, tls: Option<Link>) -> R<Value> {
+        let _ = sock.set_nodelay(true);
         let id = self.new_net_id();
-        let has_tls = tls.is_some();
-        self.w.st().net.conns.insert(id, Conn { read: Some(r), write: Some(w), info: s, buf: Vec::new(), eof: false, read_open: true, write_open: true, rlimit: 0, target, tls, pending_out: Vec::new() });
-        if has_tls {
-            // Daten, die mit dem Ende des Handshakes kamen
-            self.tls_decrypt(id, &[])?;
-        }
-        self.net_object("TcpStream", &mut [Value::I64(id)])
+        let c = Conn {
+            sock: Arc::new(sock), peer, buf: Vec::new(), pos: 0, eof: false, fail: None, read_open: true, write_open: true, rlimit: 0, target, tls,
+            out: Vec::new(), reading: false, writing: false, ended: false,
+        };
+        self.w.st().net.conns.insert(id, c);
+        // Daten, die mit dem Ende des Handshakes kamen
+        self.tls_feed(id, &[])?;
+        self.net_object("cres.net.TcpStream", &mut [Value::I64(id)])
     }
 
-    /// `Sockets.connect`: die Adressen des Namens der Reihe nach (R-13.72)
-    fn net_connect(&mut self, host: String, port: i64, nanos: i64) -> R<Value> {
-        let target = target_text(&host, port);
-        let deadline = if nanos < 0 { None } else { Instant::now().checked_add(Duration::from_nanos(nanos as u64)) };
-        let h = host.clone();
-        let addrs = self.net_outside(move || (h.as_str(), port as u16).to_socket_addrs().map(|a| a.collect::<Vec<_>>()));
-        let addrs = match addrs {
-            Ok(a) if !a.is_empty() => a,
-            Ok(_) => return self.net_error(format!("{target}: no address"), &target),
-            Err(e) => return self.net_error(format!("{target}: {e}"), &target),
+    /// Wartet, bis der Socket bereit ist (`true`) oder `end` erreicht; Abbruchstelle vor und nach
+    /// jedem Stück, denn ein Abbruch geht dem Ergebnis vor (R-16.6)
+    pub(crate) fn net_wait(&mut self, sock: Raw, write: bool, end: Option<Instant>) -> R<bool> {
+        let (mut first, mut ready) = (true, false);
+        loop {
+            self.cancel_point()?;
+            let rest = slice(end);
+            if ready || (rest.is_zero() && !first) {
+                return Ok(ready);
+            }
+            ready = self.outside(|| poll::wait(&[(sock, write)], rest));
+            first = false;
+        }
+    }
+
+    /// Nimmt ein Recht. Wer wartet, achtet auf seine Zeitgrenze und den Abbruch; `false` nach Ablauf von `end`.
+    pub(crate) fn net_take(&mut self, right: Right, end: Option<Instant>) -> R<bool> {
+        loop {
+            let w = self.w;
+            let nets = &mut w.st().net;
+            let Some(held) = nets.right(right) else { return Err(self.internal("Socket is missing")) };
+            if !std::mem::replace(held, true) {
+                return Ok(true);
+            }
+            let rest = slice(end);
+            if rest.is_zero() {
+                return Ok(false);
+            }
+            nets.waiting += 1;
+            w.wait_change(w.generation(), Some(rest));
+            w.st().net.waiting -= 1;
+            self.cancel_point()?;
+        }
+    }
+
+    pub(crate) fn net_give(&mut self, right: Right) {
+        let nets = &mut self.w.st().net;
+        if let Some(held) = nets.right(right) {
+            *held = false;
+        }
+        if let Right::Read(id) = right {
+            if let Some(c) = nets.conns.get_mut(&id) {
+                c.ended = c.eof && c.pos == c.buf.len();
+            }
+        }
+        if nets.waiting > 0 {
+            self.w.bump();
+        }
+    }
+
+    /// Was kein Rechnername ist, scheitert hier und nicht je nach System anders (R-13.71): Einen
+    /// leeren Namen und eine Adresse in eckigen Klammern nimmt Windows an, Linux nicht. Ohne `port`
+    /// steht der Name allein (`Dns::resolve`).
+    pub(crate) fn net_host_check(&mut self, host: &str, port: Option<i64>) -> R<()> {
+        let why = if host.contains('\0') {
+            "the host name contains a NUL character"
+        } else if host.is_empty() {
+            "the host name is empty"
+        } else if host.starts_with('[') {
+            "a host name has no brackets"
+        } else {
+            return Ok(());
         };
-        let mut last: Option<std::io::Error> = None;
-        let mut timed_out = false;
+        let target = port.map_or_else(|| host.to_string(), |p| target_text(host, p));
+        self.net_error(format!("{target}: {why}"), &target).map(|_| ())
+    }
+
+    /// Baut eine Verbindung auf. Das lässt sich nicht unterbrechen; mit mehreren Threads tut es
+    /// deshalb ein eigener Thread des Systems, und dieser bleibt abbrechbar (R-13.79).
+    fn connect_one(&mut self, a: SocketAddr, limit: Option<Duration>) -> R<std::io::Result<TcpStream>> {
+        if !self.w.is_active() {
+            return Ok(crate::loopback::connect(a, limit));
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || drop(tx.send(crate::loopback::connect(a, limit))));
+        loop {
+            let got = self.outside(|| rx.recv_timeout(SLICE));
+            self.cancel_point()?;
+            match got {
+                Ok(r) => return Ok(r),
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => return Ok(Err(ErrorKind::NotConnected.into())),
+            }
+        }
+    }
+
+    /// Verbindung bis `end`, die Adressen des Namens der Reihe nach (R-13.72), mit der Adresse der
+    /// Gegenseite; `None` nach Ablauf
+    pub(crate) fn tcp_connect(&mut self, host: &str, port: i64, end: Option<Instant>) -> R<Option<(TcpStream, String)>> {
+        let target = target_text(host, port);
+        let addrs = self.outside(|| (host, port as u16).to_socket_addrs().map(|a| a.collect::<Vec<_>>()));
+        let addrs = match addrs {
+            Ok(a) => a,
+            Err(e) => return self.net_error(format!("{target}: {e}"), &target).map(|_| None),
+        };
+        let mut last = "no address".to_string();
         for a in addrs {
-            let r = match deadline {
-                None => self.net_outside(move || crate::loopback::connect(a, None)),
-                Some(d) => {
-                    let rest = d.saturating_duration_since(Instant::now()).max(Duration::from_millis(1));
-                    self.net_outside(move || crate::loopback::connect(a, Some(rest)))
-                }
-            };
-            self.net_cancel_point()?;
-            match r {
-                Ok(s) => return self.add_conn(s, target),
+            let rest = end.map(|t| t.saturating_duration_since(Instant::now()).max(Duration::from_millis(1)));
+            match self.connect_one(a, rest)?.and_then(|s| s.set_nonblocking(true).map(|()| s)) {
+                Ok(s) => return Ok(Some((s, addr_text(&a)))),
                 Err(e) => {
-                    if is_timeout(&e) {
-                        timed_out = true;
+                    if end.is_some_and(|t| Instant::now() >= t) && matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) {
+                        return Ok(None);
                     }
-                    last = Some(e);
-                    if deadline.is_some_and(|d| Instant::now() >= d) {
-                        break;
-                    }
+                    last = e.to_string();
                 }
             }
         }
-        if timed_out && deadline.is_some_and(|d| Instant::now() >= d) {
-            return Ok(Value::Null);
-        }
-        let e = last.map(|e| e.to_string()).unwrap_or_else(|| "no address".into());
-        self.net_error(format!("{target}: {e}"), &target)
+        self.net_error(format!("{target}: {last}"), &target).map(|_| None)
     }
 
-    /// Mehr Bytes in den Puffer der Verbindung lesen. `Ok(false)` nach Ablauf von `deadline`.
-    fn conn_fill(&mut self, id: i64, max: usize, deadline: Option<Instant>) -> R<bool> {
+    /// Mehr Bytes in den Puffer der Verbindung lesen, mit dem Recht zu lesen; `false` nach Ablauf von
+    /// `end`. Kommt nichts Lesbares hinzu (angefangener Datensatz, Ende), ruft der Aufrufer erneut.
+    fn conn_fill(&mut self, id: i64, want: usize, end: Option<Instant>) -> R<bool> {
+        let mut raw = vec![0u8; want.clamp(1, 65536)];
         loop {
-            let Some(c) = self.w.st().net.conns.get_mut(&id) else { return Ok(true) };
+            self.cancel_point()?;
+            let c = self.conn(id)?;
+            if let Some(e) = c.fail.take() {
+                c.eof = true;
+                let target = c.target.clone();
+                self.tls_error(format!("{target}: {e}"), &target)?;
+            }
             if c.eof {
                 return Ok(true);
             }
-            let Some(sock) = c.read.take() else { return Ok(true) };
-            let target = c.target.clone();
-            let slice = match deadline {
-                None => SLICE,
-                Some(d) => d.saturating_duration_since(Instant::now()).clamp(Duration::from_millis(1), SLICE),
-            };
-            let _ = sock.set_read_timeout(Some(slice));
-            let mut tmp = vec![0u8; max.clamp(1, 65536)];
-            let (sock, got) = self.net_outside(move || {
-                let mut s = sock;
-                let got = s.read(&mut tmp).map(|n| {
-                    tmp.truncate(n);
-                    tmp
-                });
-                (s, got)
-            });
-            let Some(c) = self.w.st().net.conns.get_mut(&id) else { return Ok(true) };
-            c.read = Some(sock);
-            match got {
-                Ok(b) if b.is_empty() => {
+            match (&*c.sock).read(&mut raw) {
+                Ok(0) => {
                     c.eof = true;
                     return Ok(true);
                 }
-                Ok(b) if c.tls.is_some() => {
-                    self.tls_decrypt(id, &b)?;
+                Ok(n) => {
+                    c.buf.drain(..c.pos);
+                    c.pos = 0;
+                    if c.tls.is_some() {
+                        self.tls_feed(id, &raw[..n])?;
+                    } else {
+                        c.buf.extend_from_slice(&raw[..n]);
+                    }
                     return Ok(true);
                 }
-                Ok(b) => {
-                    c.buf.extend_from_slice(&b);
-                    return Ok(true);
-                }
-                Err(e) if e.kind() == ErrorKind::Interrupted => {}
-                Err(e) if is_timeout(&e) => {}
+                Err(e) if is_again(&e) => {}
+                // Ein Ende ohne close_notify gilt ebenfalls als Ende (R-13.84)
                 Err(e) if is_reset(&e) => {
                     c.eof = true;
                     return Ok(true);
                 }
                 Err(e) => {
+                    let target = c.target.clone();
                     self.net_error(format!("{target}: {e}"), &target)?;
                 }
             }
-            self.net_cancel_point()?;
-            if deadline.is_some_and(|d| Instant::now() >= d) {
+            let sock = poll::raw(&*c.sock);
+            if !self.net_wait(sock, false, end)? {
                 return Ok(false);
             }
         }
     }
 
-    /// Ende des nächsten Wartens: ohne eigene Zeitangabe (`nanos < 0`) die Lesegrenze der
-    /// Verbindung, je Warten neu gerechnet (R-13.142)
-    fn conn_read_end(&mut self, id: i64, nanos: i64, deadline: Option<Instant>) -> Option<Instant> {
-        if nanos >= 0 {
-            return deadline;
+    /// Ein Lesevorgang; `null` nach Ablauf seiner Zeitgrenze
+    fn conn_read(&mut self, id: i64, what: What, nanos: i64) -> R<Value> {
+        let end = deadline(nanos);
+        if !self.net_take(Right::Read(id), end)? {
+            return Ok(Value::Null);
         }
-        let limit = self.w.st().net.conns.get(&id).map(|c| c.rlimit).unwrap_or(0);
-        if limit > 0 { Instant::now().checked_add(Duration::from_nanos(limit as u64)) } else { None }
+        let r = self.conn_read_held(id, what, nanos, end);
+        self.net_give(Right::Read(id));
+        r
     }
 
-    /// R-13.142: Die Lesegrenze ist abgelaufen. Was schon im Puffer liegt, bleibt.
-    fn conn_timeout(&mut self, id: i64) -> R<Value> {
-        let target = self.w.st().net.conns.get(&id).map(|c| c.target.clone()).unwrap_or_default();
-        self.std_throw("cres.net.TimeoutException", &mut [Value::Str(Rc::from(format!("{target}: no data within the read timeout").as_str())), Value::Str(Rc::from(target.as_str()))])
-    }
-
-    fn conn_read(&mut self, id: i64, max: i64, nanos: i64) -> R<Value> {
-        let deadline = if nanos < 0 { None } else { Instant::now().checked_add(Duration::from_nanos(nanos as u64)) };
-        loop {
-            let Some(c) = self.w.st().net.conns.get_mut(&id) else { return Ok(self.net_bytes(&[])) };
-            if !c.buf.is_empty() {
-                let n = (max as usize).min(c.buf.len());
-                let out: Vec<u8> = c.buf.drain(..n).collect();
-                return Ok(self.net_bytes(&out));
-            }
-            if c.eof {
-                return Ok(self.net_bytes(&[]));
-            }
-            let end = self.conn_read_end(id, nanos, deadline);
-            if !self.conn_fill(id, max as usize, end)? {
-                if nanos < 0 {
-                    return self.conn_timeout(id);
-                }
-                return Ok(Value::Null);
-            }
-        }
-    }
-
-    fn conn_read_line(&mut self, id: i64, nanos: i64) -> R<Value> {
-        let deadline = if nanos < 0 { None } else { Instant::now().checked_add(Duration::from_nanos(nanos as u64)) };
+    fn conn_read_held(&mut self, id: i64, what: What, nanos: i64, end: Option<Instant>) -> R<Value> {
         let mut searched = 0;
         loop {
-            let Some(c) = self.w.st().net.conns.get_mut(&id) else { return Ok(Value::Null) };
-            if let Some(pos) = c.buf[searched..].iter().position(|b| *b == b'\n') {
-                let pos = searched + pos;
-                let mut line: Vec<u8> = c.buf.drain(..=pos).collect();
-                line.pop();
-                if line.last() == Some(&b'\r') {
-                    line.pop();
-                }
-                return Ok(Value::Str(Rc::from(lossy(&line).as_str())));
+            let c = self.conn(id)?;
+            let data = &c.buf[c.pos..];
+            // so viele Bytes gehören zum Ergebnis, so viele davon fallen am Ende weg
+            let found = match what {
+                What::Bytes(max) if !data.is_empty() || c.eof => Some((data.len().min(max), 0)),
+                What::Line => match data[searched..].iter().position(|b| *b == b'\n') {
+                    Some(n) if searched + n > 0 && data[searched + n - 1] == b'\r' => Some((searched + n + 1, 2)),
+                    Some(n) => Some((searched + n + 1, 1)),
+                    None if c.eof && data.is_empty() => return Ok(Value::Null),
+                    None if c.eof => Some((data.len(), 0)),
+                    None => None,
+                },
+                What::All if c.eof => Some((data.len(), 0)),
+                _ => None,
+            };
+            if let Some((n, tail)) = found {
+                let got = &data[..n - tail];
+                let v = if let What::Bytes(_) = what { self.net_bytes(got) } else { text_value(got) };
+                c.pos += n;
+                return Ok(v);
             }
-            searched = c.buf.len();
-            if c.eof {
-                if c.buf.is_empty() {
+            searched = data.len();
+            // Ohne eigene Zeitangabe gilt die Lesegrenze der Verbindung, je Warten neu gerechnet (R-13.142)
+            let until = if nanos < 0 && c.rlimit > 0 { deadline(c.rlimit) } else { end };
+            let target = c.target.clone();
+            if !self.conn_fill(id, if let What::Bytes(max) = what { max } else { 65536 }, until)? {
+                if nanos >= 0 {
                     return Ok(Value::Null);
                 }
-                let rest: Vec<u8> = std::mem::take(&mut c.buf);
-                return Ok(Value::Str(Rc::from(lossy(&rest).as_str())));
-            }
-            let end = self.conn_read_end(id, nanos, deadline);
-            if !self.conn_fill(id, 65536, end)? {
-                if nanos < 0 {
-                    return self.conn_timeout(id);
-                }
-                return Ok(Value::Null);
+                // Was schon im Puffer liegt, bleibt
+                return self.std_throw("cres.net.TimeoutException", &mut [Value::Str(Rc::from(format!("{target}: no data within the read timeout").as_str())), Value::Str(Rc::from(target.as_str()))]);
             }
         }
     }
 
-    fn conn_read_all(&mut self, id: i64) -> R<Value> {
+    /// Sendet `out` der Verbindung, mit dem Recht zu schreiben. Ist kein Platz mehr, wartet es bis
+    /// `wait`; ohne `wait` gar nicht.
+    pub(crate) fn net_flush(&mut self, id: i64, wait: Option<Option<Instant>>) -> R<Sent> {
+        let mut sent = 0;
         loop {
-            let Some(c) = self.w.st().net.conns.get_mut(&id) else { return Ok(Value::Str(Rc::from(""))) };
-            if c.eof {
-                let all: Vec<u8> = std::mem::take(&mut c.buf);
-                return Ok(Value::Str(Rc::from(lossy(&all).as_str())));
+            let c = self.conn(id)?;
+            if sent == c.out.len() {
+                c.out.clear();
+                return Ok(Sent::All);
             }
-            let end = self.conn_read_end(id, -1, None);
-            if !self.conn_fill(id, 65536, end)? {
-                return self.conn_timeout(id);
-            }
-        }
-    }
-
-    /// Schreibt gerade ein anderer Thread an dieselbe Verbindung, kommt dieser danach dran
-    /// (R-13.70, R-13.75). Verschlüsselt wird erst dann: Die Gegenseite braucht die Datensätze in
-    /// ihrer Reihenfolge.
-    fn conn_write(&mut self, id: i64, data: Vec<u8>) -> R<Value> {
-        let (c, sock) = loop {
-            let Some(c) = self.w.st().net.conns.get_mut(&id).filter(|c| c.write_open) else { return Ok(Value::Bool(false)) };
-            if let Some(sock) = c.write.take() {
-                break (c, sock);
-            }
-            self.wait_busy()?;
-        };
-        let data = if let Some(t) = c.tls.as_mut() {
-            let mut out = std::mem::take(&mut c.pending_out);
-            match t.encrypt(&data) {
-                Ok(b) => out.extend_from_slice(b.as_slice()),
+            match (&*c.sock).write(&c.out[sent..]) {
+                Ok(n) => {
+                    sent += n;
+                    continue;
+                }
+                Err(e) if is_again(&e) => {}
                 Err(_) => {
-                    c.write = Some(sock);
-                    return Ok(Value::Bool(false));
+                    c.out.clear();
+                    return Ok(Sent::Gone);
                 }
             }
-            out
-        } else {
-            data
-        };
-        let (sock, ok) = self.net_outside(move || {
-            let mut s = sock;
-            let ok = s.write_all(&data).and_then(|_| s.flush()).is_ok();
-            (s, ok)
-        });
-        if let Some(c) = self.w.st().net.conns.get_mut(&id) {
-            c.write = Some(sock);
+            c.out.drain(..sent);
+            sent = 0;
+            let sock = poll::raw(&*c.sock);
+            let Some(end) = wait else { return Ok(Sent::Rest) };
+            if !self.net_wait(sock, true, end)? {
+                return Ok(Sent::Rest);
+            }
         }
-        self.w.bump();
-        self.net_cancel_point()?;
-        Ok(Value::Bool(ok))
     }
 
-    fn conn_close_end(&mut self, id: i64, writer: bool) {
-        let nets = &mut self.w.st().net;
-        let Some(c) = nets.conns.get_mut(&id) else { return };
-        if writer {
-            if c.write_open {
-                // R-13.84: wer zuletzt das Schreibende schließt, meldet das Ende verschlüsselt
-                if !c.read_open {
-                    if let Some(t) = c.tls.as_mut() {
-                        let mut out = std::mem::take(&mut c.pending_out);
-                        out.extend_from_slice(&t.close());
-                        let _ = c.info.set_write_timeout(Some(Duration::from_millis(200)));
-                        let _ = c.info.write_all(&out);
+    /// Ein Schreibvorgang; `false`, wenn die Schreibrichtung zu Ende ist (R-13.75)
+    fn conn_write(&mut self, id: i64, data: Vec<u8>) -> R<Value> {
+        if !self.net_take(Right::Write(id), None)? {
+            return Ok(Value::Bool(false));
+        }
+        let r = self.conn_write_held(id, &data);
+        self.net_give(Right::Write(id));
+        // Was der Lesende inzwischen zu senden bekam, durfte er nicht selbst senden
+        self.tls_push(id)?;
+        r.map(Value::Bool)
+    }
+
+    fn conn_write_held(&mut self, id: i64, data: &[u8]) -> R<bool> {
+        if !self.conn(id)?.write_open {
+            return Ok(false);
+        }
+        for part in data.chunks(65536) {
+            let c = self.conn(id)?;
+            match c.tls.as_mut() {
+                Some(t) => {
+                    if t.encrypt(part, &mut c.out).is_err() {
+                        return Ok(false);
                     }
                 }
-                c.write_open = false;
-                let _ = c.info.shutdown(Shutdown::Write);
+                None => c.out.extend_from_slice(part),
             }
-        } else {
+            if self.net_flush(id, Some(None))? != Sent::All {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// Schließt ein Ende; mit dem zweiten die Verbindung (R-13.74)
+    fn conn_close_end(&mut self, id: i64, writer: bool) -> R<()> {
+        let mut r = Ok(());
+        let c = self.conn(id)?;
+        if !writer {
             c.read_open = false;
+        } else if c.write_open {
+            // R-13.84: das Ende zuerst verschlüsselt melden
+            if let Some(t) = c.tls.as_mut() {
+                t.close(&mut c.out);
+                let wait = if self.w.cancelled() { None } else { Some(Instant::now().checked_add(LINGER)) };
+                r = self.net_flush(id, wait).map(|_| ());
+            }
+            c.write_open = false;
+            let _ = c.sock.shutdown(Shutdown::Write);
         }
         if !c.read_open && !c.write_open {
-            nets.conns.remove(&id);
+            if let Some(c) = self.w.st().net.conns.remove(&id) {
+                self.net_finish(&c.sock, LINGER, c.tls.is_some_and(|t| t.late()));
+            }
         }
+        r
     }
 
-    fn net_accept(&mut self, id: i64, nanos: i64) -> R<Value> {
-        let deadline = if nanos < 0 { None } else { Instant::now().checked_add(Duration::from_nanos(nanos as u64)) };
-        match self.accept_raw(id, deadline)? {
-            Some((s, peer)) => self.add_conn(s, peer),
-            None => Ok(Value::Null),
-        }
-    }
-
-    /// Nächste Verbindung eines Listeners; `None` nach Ablauf von `deadline`
-    pub(crate) fn accept_raw(&mut self, id: i64, deadline: Option<Instant>) -> R<Option<(TcpStream, String)>> {
+    /// Beendet die Schreibrichtung und verwirft, was ungelesen im Socket liegt (R-13.74). Sonst
+    /// schickte das System beim Schließen ein RST, und die Gegenseite verlöre Bytes, die sie noch
+    /// nicht abgeholt hat. War etwas da oder ist mehr zu erwarten (`more`), wartet es, bis die
+    /// Gegenseite schließt oder schweigt, höchstens `limit`; bricht das Programm ab, gar nicht.
+    pub(crate) fn net_finish(&mut self, s: &TcpStream, limit: Duration, more: bool) {
+        let mut junk = [0u8; 16384];
+        let mut until: Option<(Instant, Instant)> = None;
+        let _ = s.shutdown(Shutdown::Write);
         loop {
-            let Some((slot, target)) = self.w.st().net.listeners.get_mut(&id) else { return Ok(None) };
-            let target = target.clone();
-            let Some(l) = slot.take() else { return Ok(None) };
-            let _ = l.set_nonblocking(true);
-            let (l, got) = self.net_outside(move || {
-                let mut wait = Duration::from_micros(200);
-                let started = Instant::now();
-                loop {
-                    match l.accept() {
-                        Err(e) if is_timeout(&e) || e.kind() == ErrorKind::Interrupted => {
-                            if started.elapsed() >= SLICE || deadline.is_some_and(|d| Instant::now() >= d) {
-                                return (l, Err(e));
-                            }
-                            std::thread::sleep(wait);
-                            wait = (wait * 2).min(Duration::from_millis(5));
-                        }
-                        r => return (l, r),
-                    }
-                }
-            });
-            if let Some((slot, _)) = self.w.st().net.listeners.get_mut(&id) {
-                *slot = Some(l);
-            }
-            match got {
-                Ok((s, _)) => {
-                    let _ = s.set_nonblocking(false);
-                    let peer = s.peer_addr().map(|a| addr_text(&a)).unwrap_or(target);
-                    return Ok(Some((s, peer)));
-                }
-                Err(e) if is_timeout(&e) || e.kind() == ErrorKind::Interrupted || is_reset(&e) => {}
-                Err(e) => {
-                    self.net_error(format!("{target}: {e}"), &target)?;
-                }
-            }
-            self.net_cancel_point()?;
-            if deadline.is_some_and(|d| Instant::now() >= d) {
-                return Ok(None);
-            }
-        }
-    }
-
-    fn net_receive(&mut self, id: i64, nanos: i64) -> R<Value> {
-        let deadline = if nanos < 0 { None } else { Instant::now().checked_add(Duration::from_nanos(nanos as u64)) };
-        loop {
-            let Some(u) = self.w.st().net.udps.get_mut(&id) else { return Ok(Value::Null) };
-            let target = u.target.clone();
-            let Some(sock) = u.sock.take() else { return Ok(Value::Null) };
-            let slice = match deadline {
-                None => SLICE,
-                Some(d) => d.saturating_duration_since(Instant::now()).clamp(Duration::from_millis(1), SLICE),
+            let mut s = s;
+            let quiet = match s.read(&mut junk) {
+                Ok(0) => return,
+                Ok(_) => false,
+                Err(e) if is_again(&e) => true,
+                Err(_) => return,
             };
-            let _ = sock.set_read_timeout(Some(slice));
-            let (sock, got) = self.net_outside(move || {
-                let mut buf = vec![0u8; 65536];
-                let got = sock.recv_from(&mut buf).map(|(n, a)| {
-                    buf.truncate(n);
-                    (buf, a)
-                });
-                (sock, got)
-            });
-            let Some(u) = self.w.st().net.udps.get_mut(&id) else { return Ok(Value::Null) };
-            u.sock = Some(sock);
-            match got {
-                Ok((data, from)) => {
-                    u.sender = addr_text(&from);
-                    return Ok(self.net_bytes(&data));
-                }
-                // ein früheres Datagramm kam nicht an (Windows meldet das hier); weiter warten
-                Err(e) if is_timeout(&e) || is_reset(&e) || e.kind() == ErrorKind::Interrupted => {}
-                Err(e) => return self.net_error(format!("{target}: {e}"), &target),
+            if quiet && until.is_none() && !more {
+                return;
             }
-            self.net_cancel_point()?;
-            if deadline.is_some_and(|d| Instant::now() >= d) {
+            let now = Instant::now();
+            let (end, idle) = until.get_or_insert((now + limit, now + LINGER_IDLE));
+            if !quiet {
+                *idle = now + LINGER_IDLE;
+            }
+            if now >= *end || now >= *idle || self.w.cancelled() {
+                return;
+            }
+            if quiet {
+                let sock = poll::raw(s);
+                self.outside(|| poll::wait(&[(sock, false)], SLICE));
+            }
+        }
+    }
+
+    /// Nimmt eine wartende Verbindung an, ohne zu warten, mit der Adresse der Gegenseite
+    pub(crate) fn net_accept_now(&mut self, l: &TcpListener, target: &str) -> R<Option<(TcpStream, String)>> {
+        loop {
+            match l.accept().and_then(|(s, a)| s.set_nonblocking(true).map(|()| (s, a))) {
+                Ok((s, a)) => return Ok(Some((s, addr_text(&a)))),
+                Err(e) if e.kind() == ErrorKind::WouldBlock => return Ok(None),
+                // die Gegenseite hat schon aufgegeben
+                Err(e) if e.kind() == ErrorKind::Interrupted || is_reset(&e) => {}
+                Err(e) => return self.net_error(format!("{target}: {e}"), target).map(|_| None),
+            }
+        }
+    }
+
+    /// Warten mehrere Threads, nimmt jeder selbst an; welcher die nächste Verbindung bekommt, ist offen.
+    fn net_accept(&mut self, id: i64, nanos: i64) -> R<Value> {
+        let end = deadline(nanos);
+        let Some(l) = self.w.st().net.listeners.get(&id) else { return Err(self.internal("Socket is missing")) };
+        let (l, target) = (l.sock.clone(), l.target.clone());
+        loop {
+            if let Some((s, peer)) = self.net_accept_now(&l, &target)? {
+                return self.add_conn(s, peer.clone(), peer, None);
+            }
+            if !self.net_wait(poll::raw(&*l), false, end)? {
                 return Ok(Value::Null);
             }
+        }
+    }
+
+    /// `Sockets.listen` und `TlsSockets.listen`: Listener eintragen und sein Objekt anlegen
+    pub(crate) fn net_listen(&mut self, host: &str, port: i64, class: &str, tls: Option<Acceptor>) -> R<Value> {
+        let target = target_text(host, port);
+        match self.outside(|| TcpListener::bind((host, port as u16)).and_then(|l| l.set_nonblocking(true).map(|()| l))) {
+            Ok(l) => {
+                let id = self.new_net_id();
+                self.w.st().net.listeners.insert(id, Listener { sock: Arc::new(l), target, tls, half: Vec::new(), accepting: false });
+                self.net_object(class, &mut [Value::I64(id)])
+            }
+            Err(e) => self.net_error(format!("{target}: {e}"), &target),
+        }
+    }
+
+    /// Das nächste Datagramm mit seinem Absender als Tupel, `null` nach Ablauf (R-13.77). Empfangen
+    /// mehrere Threads, bekommt jeder ein eigenes.
+    fn net_receive(&mut self, id: i64, nanos: i64) -> R<Value> {
+        let end = deadline(nanos);
+        let Some(u) = self.w.st().net.udps.get(&id) else { return Err(self.internal("Socket is missing")) };
+        let (sock, target) = (u.sock.clone(), u.target.clone());
+        let mut data = vec![0u8; 65536];
+        loop {
+            match sock.recv_from(&mut data) {
+                Ok((n, from)) => {
+                    let bytes = self.net_bytes(&data[..n]);
+                    return Ok(Value::Tuple(vec![bytes, Value::Str(Rc::from(addr_text(&from).as_str()))]));
+                }
+                // ein früheres Datagramm kam nicht an (Windows meldet das hier)
+                Err(e) if is_reset(&e) => continue,
+                Err(e) if is_again(&e) => {}
+                Err(e) => return self.net_error(format!("{target}: {e}"), &target),
+            }
+            if !self.net_wait(poll::raw(&*sock), false, end)? {
+                return Ok(Value::Null);
+            }
+        }
+    }
+
+    fn net_send_to(&mut self, id: i64, ip: &str, port: i64, data: &[u8]) -> R<Value> {
+        let target = target_text(ip, port);
+        let Some(sock) = self.w.st().net.udps.get(&id).map(|u| u.sock.clone()) else { return Err(self.internal("Socket is missing")) };
+        let Ok(addr) = ip.parse::<IpAddr>() else { return self.net_error(format!("{target}: no address"), &target) };
+        loop {
+            match sock.send_to(data, SocketAddr::new(addr, port as u16)) {
+                Ok(_) => return Ok(Value::Void),
+                Err(e) if is_again(&e) => {
+                    self.net_wait(poll::raw(&*sock), true, None)?;
+                }
+                Err(e) => return self.net_error(format!("{target}: {e}"), &target),
+            }
+        }
+    }
+
+    /// `Dns::resolve`: die Adressen in der Reihenfolge des Systems ohne Doppelte (R-13.71)
+    fn net_resolve(&mut self, host: &str) -> R<Value> {
+        match self.outside(|| (host, 0u16).to_socket_addrs().map(|a| a.collect::<Vec<_>>())) {
+            Ok(addrs) => {
+                let mut seen: Vec<String> = Vec::new();
+                for a in addrs {
+                    let ip = a.ip().to_string();
+                    if !seen.contains(&ip) {
+                        seen.push(ip);
+                    }
+                }
+                let v: Vec<Value> = seen.into_iter().map(|s| Value::Str(Rc::from(s.as_str()))).collect();
+                Ok(Value::Obj(self.new_vec(v), Form::Own))
+            }
+            Err(e) => self.net_error(format!("{host}: {e}"), host),
         }
     }
 
@@ -495,81 +617,46 @@ impl Interp {
         let text = |i: usize| args.get(i).map(to_text).unwrap_or_default();
         let int = |i: usize| args.get(i).and_then(Value::as_i128).unwrap_or(0) as i64;
         let flag = |i: usize| matches!(args.get(i), Some(Value::Bool(true)));
+        if matches!(name, "resolve" | "connect" | "listen" | "bindUdp") {
+            self.net_host_check(&text(0), (name != "resolve").then(|| int(1)))?;
+        }
         match name {
-            "resolve" => {
+            "resolve" => self.net_resolve(&text(0)),
+            "connect" => {
                 let host = text(0);
-                let h = host.clone();
-                let r = self.net_outside(move || (h.as_str(), 0u16).to_socket_addrs().map(|a| a.collect::<Vec<_>>()));
-                match r {
-                    Ok(addrs) => {
-                        let mut seen: Vec<String> = Vec::new();
-                        for a in addrs {
-                            let ip = match a.ip() {
-                                IpAddr::V4(v) => v.to_string(),
-                                IpAddr::V6(v) => v.to_string(),
-                            };
-                            if !seen.contains(&ip) {
-                                seen.push(ip);
-                            }
-                        }
-                        let v: Vec<Value> = seen.into_iter().map(|s| Value::Str(Rc::from(s.as_str()))).collect();
-                        Ok(Value::Obj(self.new_vec(v), Form::Own))
-                    }
-                    Err(e) => self.net_error(format!("{host}: {e}"), &host),
+                match self.tcp_connect(&host, int(1), deadline(int(2)))? {
+                    Some((s, peer)) => self.add_conn(s, target_text(&host, int(1)), peer, None),
+                    None => Ok(Value::Null),
                 }
             }
-            "connect" => self.net_connect(text(0), int(1), int(2)),
-            "listen" => {
-                let host = text(0);
-                let port = int(1);
-                let target = target_text(&host, port);
-                let h = host.clone();
-                match self.net_outside(move || TcpListener::bind((h.as_str(), port as u16))) {
-                    Ok(l) => {
-                        let id = self.new_net_id();
-                        self.w.st().net.listeners.insert(id, (Some(l), target));
-                        self.net_object("TcpListener", &mut [Value::I64(id)])
-                    }
-                    Err(e) => self.net_error(format!("{target}: {e}"), &target),
-                }
-            }
+            "listen" => self.net_listen(&text(0), int(1), "cres.net.TcpListener", None),
             "accept" => self.net_accept(int(0), int(1)),
-            "reader" => self.net_object("TcpReader", &mut [Value::I64(int(0))]),
-            "writer" => self.net_object("TcpWriter", &mut [Value::I64(int(0)), Value::Bool(flag(1))]),
+            "reader" => self.net_object("cres.net.TcpReader", &mut [Value::I64(int(0))]),
+            "writer" => self.net_object("cres.net.TcpWriter", &mut [Value::I64(int(0)), Value::Bool(flag(1))]),
             "address" => {
                 let id = int(0);
-                let peer = flag(1);
                 let nets = &self.w.st().net;
-                let r = if let Some(c) = nets.conns.get(&id) {
-                    Some((if peer { c.info.peer_addr() } else { c.info.local_addr() }, c.target.clone()))
-                } else if let Some((Some(l), t)) = nets.listeners.get(&id) {
-                    Some((l.local_addr(), t.clone()))
-                } else {
-                    nets.udps.get(&id).map(|u| (u.info.local_addr(), u.target.clone()))
+                let (addr, target) = match (nets.conns.get(&id), nets.listeners.get(&id), nets.udps.get(&id)) {
+                    (Some(c), _, _) if flag(1) => return Ok(Value::Str(Rc::from(c.peer.as_str()))),
+                    (Some(c), _, _) => (c.sock.local_addr(), &c.target),
+                    (_, Some(l), _) => (l.sock.local_addr(), &l.target),
+                    (_, _, Some(u)) => (u.sock.local_addr(), &u.target),
+                    _ => return Err(self.internal("Socket is missing")),
                 };
-                match r {
-                    Some((Ok(a), _)) => Ok(Value::Str(Rc::from(addr_text(&a).as_str()))),
-                    Some((Err(e), t)) => self.net_error(format!("{t}: {e}"), &t),
-                    None => Err(self.internal("Socket is missing")),
+                match addr {
+                    Ok(a) => Ok(Value::Str(Rc::from(addr_text(&a).as_str()))),
+                    Err(e) => self.net_error(format!("{target}: {e}"), target),
                 }
             }
             "setReadLimit" => {
-                let limit = int(1).max(0);
-                let Some(c) = self.w.st().net.conns.get_mut(&int(0)) else { return Err(self.internal("Socket is missing")) };
-                c.rlimit = limit;
+                self.conn(int(0))?.rlimit = int(1).max(0);
                 Ok(Value::Void)
             }
-            "readLimit" => {
-                let limit = self.w.st().net.conns.get(&int(0)).map(|c| c.rlimit).unwrap_or(0);
-                Ok(Value::I64(limit))
-            }
-            "read" => self.conn_read(int(0), int(1), int(2)),
-            "readLine" => self.conn_read_line(int(0), int(1)),
-            "readAll" => self.conn_read_all(int(0)),
-            "atEnd" => {
-                let end = self.w.st().net.conns.get(&int(0)).is_none_or(|c| c.eof && c.buf.is_empty());
-                Ok(Value::Bool(end))
-            }
+            "readLimit" => Ok(Value::I64(self.conn(int(0))?.rlimit)),
+            "read" => self.conn_read(int(0), What::Bytes(int(1).max(1) as usize), int(2)),
+            "readLine" => self.conn_read(int(0), What::Line, int(1)),
+            "readAll" => self.conn_read(int(0), What::All, -1),
+            "atEnd" => Ok(Value::Bool(self.w.st().net.conns.get(&int(0)).is_none_or(|c| c.ended))),
             "target" => {
                 let target = self.w.st().net.conns.get(&int(0)).map(|c| c.target.clone()).unwrap_or_default();
                 Ok(Value::Str(Rc::from(target.as_str())))
@@ -578,57 +665,33 @@ impl Interp {
                 let data = args.get(1).map(crate::stdlib::file_data).unwrap_or_default();
                 self.conn_write(int(0), data)
             }
-            "writeText" => {
-                let data = text(1).into_bytes();
-                self.conn_write(int(0), data)
-            }
-            "closeEnd" => {
-                self.conn_close_end(int(0), flag(1));
-                Ok(Value::Void)
-            }
+            "writeText" => self.conn_write(int(0), text(1).into_bytes()),
+            "closeEnd" => self.conn_close_end(int(0), flag(1)).map(|()| Value::Void),
             "bindUdp" => {
-                let host = text(0);
-                let port = int(1);
+                let (host, port) = (text(0), int(1));
                 let target = target_text(&host, port);
-                let h = host.clone();
-                let r = self.net_outside(move || UdpSocket::bind((h.as_str(), port as u16)).and_then(|s| s.try_clone().map(|c| (s, c))));
-                match r {
-                    Ok((s, info)) => {
+                match self.outside(|| UdpSocket::bind((host.as_str(), port as u16)).and_then(|s| s.set_nonblocking(true).map(|()| s))) {
+                    Ok(s) => {
                         let id = self.new_net_id();
-                        self.w.st().net.udps.insert(id, Udp { sock: Some(s), info, sender: String::new(), target });
-                        self.net_object("UdpSocket", &mut [Value::I64(id)])
+                        self.w.st().net.udps.insert(id, Udp { sock: Arc::new(s), target });
+                        self.net_object("cres.net.UdpSocket", &mut [Value::I64(id)])
                     }
                     Err(e) => self.net_error(format!("{target}: {e}"), &target),
                 }
             }
             "sendTo" => {
-                let id = int(0);
-                let ip = text(1);
-                let port = int(2);
                 let data = args.get(3).map(crate::stdlib::file_data).unwrap_or_default();
-                let target = target_text(&ip, port);
-                let Some(u) = self.w.st().net.udps.get(&id) else { return Err(self.internal("Socket is missing")) };
-                let addr: Result<IpAddr, _> = ip.parse();
-                let r = match addr {
-                    Ok(a) => u.info.send_to(&data, SocketAddr::new(a, port as u16)).map(|_| ()),
-                    Err(_) => Err(std::io::Error::new(ErrorKind::InvalidInput, "no address")),
-                };
-                match r {
-                    Ok(()) => Ok(Value::Void),
-                    Err(e) => self.net_error(format!("{target}: {e}"), &target),
-                }
+                self.net_send_to(int(0), &text(1), int(2), &data)
             }
             "receive" => self.net_receive(int(0), int(1)),
-            "sender" => {
-                let s = self.w.st().net.udps.get(&int(0)).map(|u| u.sender.clone()).unwrap_or_default();
-                Ok(Value::Str(Rc::from(s.as_str())))
-            }
             "close" => {
-                let id = int(0);
                 let nets = &mut self.w.st().net;
-                nets.listeners.remove(&id);
-                nets.acceptors.remove(&id);
-                nets.udps.remove(&id);
+                nets.udps.remove(&int(0));
+                if let Some(l) = nets.listeners.remove(&int(0)) {
+                    for h in l.half {
+                        self.tls_half_close(h);
+                    }
+                }
                 Ok(Value::Void)
             }
             _ => Err(self.internal(format!("cres.net.Sockets.{name}"))),

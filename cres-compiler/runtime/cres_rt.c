@@ -73,6 +73,16 @@ static RT_TLS const char* fatal_name = NULL;
 static RT_TLS char* fatal_msg = NULL;
 static RT_TLS RTrace fatal_trace;
 static RT_TLS int fatal_pending = 0;
+/* > 0 in einem Destruktor (samt der Freigabe der Felder) oder einem finally-Block: Dort liegt
+ * keine Abbruchstelle (R-16.6) */
+RT_TLS int rt_shield = 0;
+/* Bei der Freigabe eines Handles kam der Abbruch; er wirkt, wenn die Freigabe des Objekts zu Ende
+ * ist, das es hält (destruct). */
+static RT_TLS int cancel_due = 0;
+/* cresi: Das Programm des Interpreters bricht ab (Native::stopWaits). In Native::invoke ist
+ * guest_call 1, in Native::invokeStoppable 2: Ein Warten dort endet dann. */
+static volatile int guest_stop = 0;
+static RT_TLS int guest_call = 0;
 
 RT_TLS const char* rt_frames[RT_MAX_DEPTH + 16];
 RT_TLS int rt_fdepth = 0;
@@ -90,6 +100,7 @@ static void cv_wait(RtCond* c, RtMutex* m, int64_t ms) {
     SleepConditionVariableSRW(c, m, ms < 0 ? INFINITE : (DWORD)(ms > 0x7FFFFFF ? 0x7FFFFFF : ms), 0);
 }
 static void cv_all(RtCond* c) { WakeAllConditionVariable(c); }
+static void cv_one(RtCond* c) { WakeConditionVariable(c); }
 static int64_t now_ms(void) { return (int64_t)GetTickCount64(); }
 #else
 typedef pthread_mutex_t RtMutex;
@@ -103,6 +114,7 @@ static void cv_wait(RtCond* c, RtMutex* m, int64_t ms) {
         pthread_cond_wait(c, m);
         return;
     }
+    if (ms > 0x7FFFFFF) ms = 0x7FFFFFF;     /* wie unter Windows; wer wartet, rechnet danach neu */
     struct timespec ts;
     clock_gettime(CLOCK_REALTIME, &ts);
     ts.tv_sec += (time_t)(ms / 1000);
@@ -114,6 +126,7 @@ static void cv_wait(RtCond* c, RtMutex* m, int64_t ms) {
     pthread_cond_timedwait(c, m, &ts);
 }
 static void cv_all(RtCond* c) { pthread_cond_broadcast(c); }
+static void cv_one(RtCond* c) { pthread_cond_signal(c); }
 static int64_t now_ms(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -3212,7 +3225,9 @@ static int run_dtor(RObj* o, const RClass* c) {
         running = rt_take_exc();
         trace = rt_trace_take();
     }
+    rt_shield++;
     int st = c->dtor(o);
+    rt_shield--;
     if (st == ST_THROW) {
         rv ex = rt_take_exc();
         rv msg;
@@ -3247,7 +3262,7 @@ static void coll_open(RObj* o);
 static int destruct(RObj* o) {
     if (!o->alive || o->dying) return ST_OK;
     o->dying = 1;
-    int st = ST_OK;
+    int st = ST_OK, shield = 0;
     if (!o->cls) {
         int64_t n = o->len;
         rv* elems = o->slots;
@@ -3264,6 +3279,8 @@ static int destruct(RObj* o) {
             if (c->dtor) st |= run_dtor(o, c);
         }
         if (o->native) coll_open(o);
+        shield = rt_mt;     /* erst hier: Ein Destruktor kann den ersten Thread starten */
+        if (shield) rt_shield++;
         for (int64_t k = o->len - 1; k >= 0; k--) {
             if (k >= o->len) continue;
             rv x = o->slots[k];
@@ -3275,6 +3292,10 @@ static int destruct(RObj* o) {
     }
     o->alive = 0;
     obj_free(o);
+    if (shield && --rt_shield == 0 && cancel_due) {
+        cancel_due = 0;
+        st = rt_combine(st, rt_cancel_point());
+    }
     return st;
 }
 
@@ -6336,21 +6357,38 @@ static int in_fill(void) {
         in_cap = c;
     }
     int64_t n;
-    /* R-16.6: Ein Thread, der auf Eingabe wartet, hält das Programmende nicht auf. */
-    if (rt_mt) sync_input(1);
 #ifdef _WIN32
     if (con_input) n = con_read(in_buf + in_len, in_cap - in_len);
     else n = _read(_fileno(stdin), in_buf + in_len, (unsigned)(in_cap - in_len));
 #else
     do { n = (int64_t)read(0, in_buf + in_len, (size_t)(in_cap - in_len)); } while (n < 0 && errno == EINTR);
 #endif
-    if (rt_mt) sync_input(0);
     if (n <= 0) { in_eof = 1; return 0; }
     in_len += n;
     return 1;
 }
 
-/* Console::readLine; mit mehreren Threads liest immer nur einer (R-16.18) */
+/* Um jedes Lesen der Eingabe: Mit mehreren Threads liest immer nur einer (R-16.18). Auch wer darauf
+ * wartet, bis er an der Reihe ist, steckt in der Eingabe (R-16.6). */
+static int in_begin(void) {
+    if (!rt_mt) return 0;
+    sync_input(1);
+    mu_lock(&in_mu);
+    return 1;
+}
+
+/* mt: Ergebnis von in_begin. Nach dem Lesen liegt eine Abbruchstelle; out: der gelesene Text. */
+static int in_end(int mt, int st, rv* out) {
+    if (!mt) return st;
+    mu_unlock(&in_mu);
+    sync_input(0);
+    if (st) return st;
+    st = rt_cancel_point();
+    if (st && out) rt_drop(*out);
+    return st;
+}
+
+/* Console::readLine */
 static int console_read_line(rv* out) {
     int64_t e = in_pos;
     for (;;) {
@@ -7080,7 +7118,9 @@ static HANDLE call_job(void) {
    und endet mit dem Aufrufer (M32: Job unter Windows, PR_SET_PDEATHSIG unter Linux);
    sonst gehen sie über temporäre Dateien, damit große Ein- und Ausgaben ohne Lese-Thread nicht
    verklemmen und das Warten mit dem Prozess endet, nicht erst mit seinen Kindern (Process::run).
-   0 bei Erfolg, sonst steht der Text des Fehlers in err. */
+   Mit mehreren Threads ist das Warten eine Abbruchstelle (R-16.6): Dann endet der Prozess wie bei
+   der Freigabe eines Child (R-13.68), das Ergebnis ist ST_FATAL.
+   0 bei Erfolg, -1 bei einem Fehler, sein Text steht in err. */
 static int process_run(const ProcCmd* c, const char* input, int64_t input_len, int* code, Buf* out, Buf* errout, Buf* err) {
     out_flush();
     fflush(stderr);
@@ -7120,11 +7160,15 @@ static int process_run(const ProcCmd* c, const char* input, int64_t input_len, i
     }
     if (!r) {
         DWORD ec = 0;
-        WaitForSingleObject(process, INFINITE);
+        while (WaitForSingleObject(process, rt_mt && !r ? 20 : INFINITE) == WAIT_TIMEOUT) {
+            r = rt_cancel_point();
+            if (r) TerminateProcess(process, 137);
+        }
+        if (!r) r = rt_cancel_point();
         GetExitCodeProcess(process, &ec);
         CloseHandle(process);
         *code = (int)ec;
-        if (out) {
+        if (out && !r) {
             temp_text(h[1], out);
             temp_text(h[2], errout);
         }
@@ -7153,7 +7197,16 @@ static int process_run(const ProcCmd* c, const char* input, int64_t input_len, i
             r = -1;
         } else {
             int status = 0;
-            while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+            pid_t got = 0;
+            for (long step = 1; got == 0; step = step * 2 > 20 ? 20 : step * 2) {
+                do { got = waitpid(pid, &status, rt_mt && !r ? WNOHANG : 0); } while (got < 0 && errno == EINTR);
+                if (got) break;
+                r = rt_cancel_point();
+                if (r) kill(pid, SIGKILL);
+                struct timespec ts = { 0, step * 1000000L };
+                if (!r) nanosleep(&ts, NULL);
+            }
+            if (!r) r = rt_cancel_point();
             *code = posix_exit_code(status);
         }
     }
@@ -8210,7 +8263,7 @@ static void native_cb_foreign(const char* what, int other) {
  * Dyn-Objekte (cres.native): kind, i, f, s, items in dieser Reihenfolge der Fächer. Ein
  * Ergebnisobjekt wird in Klassenname und Fächer zerlegt und ohne Destruktor freigegeben; der
  * Interpreter baut daraus sein eigenes Objekt. */
-enum { DY_NULL, DY_VOID, DY_BOOL, DY_INT, DY_FLOAT, DY_STR, DY_VEC, DY_OBJ, DY_TUPLE, DY_ENUM, DY_CHAR, DY_BYTE, DY_CB };
+enum { DY_NULL, DY_VOID, DY_BOOL, DY_INT, DY_FLOAT, DY_STR, DY_VEC, DY_OBJ, DY_TUPLE, DY_ENUM, DY_CHAR, DY_BYTE, DY_CB, DY_STOPPED };
 
 static int dyn_from(rv* out, rv v, int consume);
 
@@ -8345,7 +8398,7 @@ static rv dyn_to(RObj* d, int* owned) {
     }
 }
 
-static int dyn_invoke(rv* out, rv* args) {
+static int dyn_invoke(rv* out, rv* args, int stoppable) {
     RStr* name = rt_s(args[0]);
     RStr* cls = rt_s(args[1]);
     int64_t id = args[2].v.i;
@@ -8362,7 +8415,17 @@ static int dyn_invoke(rv* out, rv* args) {
     int* owned = (int*)xmalloc(sizeof(int) * (size_t)(n + 1));
     for (int k = 0; k < n; k++) a[k] = dyn_to(rv_o(list->slots[k]), &owned[k]);
     rv r = rv_void();
+    guest_call = stoppable ? 2 : 1;
     st = rt_native(&r, name->data, self.tag == RT_OBJ ? rv_view(self) : self, n, a, 0, 0);
+    guest_call = 0;
+    int stopped = st == ST_FATAL && RT_LD32(&guest_stop) && !RT_LD32(&rt_cancel) && !strcmp(fatal_name, "Cancelled");
+    if (stopped) {
+        /* nur das Warten endet, nicht der Interpreter */
+        fatal_pending = 0;
+        xfree(fatal_msg);
+        fatal_msg = NULL;
+        st = ST_OK;
+    }
     for (int k = 0; k < n; k++)
         if (owned[k]) rt_drop(a[k]);
     xfree(a);
@@ -8378,7 +8441,113 @@ static int dyn_invoke(rv* out, rv* args) {
         obj_free(o);
     }
     if (st) return st;
-    return dyn_from(out, r, 1);
+    st = dyn_from(out, r, 1);
+    if (!st && stopped) rv_o(*out)->slots[0] = rv_i64(DY_STOPPED);
+    return st;
+}
+
+/* ---------------------------------------------------------------- Threads des Interpreters
+ * cresi führt jeden Cres-Thread auf einem eigenen Thread aus; an der Reihe ist immer nur einer.
+ * Native::turnTake wartet in der Reihenfolge der Bitten, turnGive gibt weiter. turnWait gibt weiter
+ * und schläft, bis der Thread an der Reihe die Nummer weckt (turnWake) oder die Zeit abläuft. Jeder
+ * Thread wartet an seiner eigenen Bedingung: Ein Wechsel weckt genau einen. */
+static int64_t sync_deadline(int64_t nanos);
+
+typedef struct TurnWait {
+    RtCond* cv;
+    int64_t key;
+    int queued;         /* steht in der Reihe, schläft nicht mehr */
+    int go;             /* ist an der Reihe */
+    struct TurnWait* next;
+} TurnWait;
+
+static RtMutex turn_mu = RT_MUTEX_INIT;
+static int turn_busy = 0;
+static TurnWait* turn_head = NULL;
+static TurnWait* turn_tail = NULL;
+static TurnWait* turn_asleep = NULL;
+static RT_TLS RtCond turn_cv = RT_COND_INIT;
+
+/* Alle folgenden mit gehaltener turn_mu */
+static void turn_enqueue(TurnWait* w) {
+    w->queued = 1;
+    w->next = NULL;
+    if (turn_tail) turn_tail->next = w;
+    else turn_head = w;
+    turn_tail = w;
+}
+
+static void turn_next(void) {
+    TurnWait* w = turn_head;
+    turn_busy = w != NULL;
+    if (!w) return;
+    turn_head = w->next;
+    if (!turn_head) turn_tail = NULL;
+    w->go = 1;
+    cv_one(w->cv);
+}
+
+static void turn_enter(TurnWait* w) {
+    if (!turn_busy) {
+        turn_busy = 1;
+        return;
+    }
+    turn_enqueue(w);
+    while (!w->go) cv_wait(w->cv, &turn_mu, -1);
+}
+
+static void turn_sleep(TurnWait* w, int64_t nanos) {
+    int64_t end = nanos < 0 ? 0 : sync_deadline(nanos);
+    w->next = turn_asleep;
+    turn_asleep = w;
+    turn_next();
+    while (!w->go) {
+        int64_t ms = -1;
+        if (nanos >= 0 && !w->queued) {
+            int64_t rest = end - mono_nanos();
+            if (rest <= 0) {
+                TurnWait** p = &turn_asleep;
+                while (*p != w) p = &(*p)->next;
+                *p = w->next;
+                turn_enter(w);
+                return;
+            }
+            ms = rest / 1000000 + 1;
+        }
+        cv_wait(w->cv, &turn_mu, ms);
+    }
+}
+
+static void turn_wake(int64_t key) {
+    for (TurnWait** p = &turn_asleep; *p; p = &(*p)->next) {
+        TurnWait* w = *p;
+        if (w->key != key) continue;
+        *p = w->next;
+        turn_enqueue(w);
+        return;
+    }
+}
+
+/* Native::turnStart, turnTake, turnGive, turnWait und turnWake */
+static void native_turn(const char* what, rv* args) {
+    TurnWait w;
+    memset(&w, 0, sizeof w);
+    w.cv = &turn_cv;
+    mu_lock(&turn_mu);
+    if (!strcmp(what, "Start")) {
+        RT_ST32(&guest_stop, 0);
+        turn_busy = 1;
+    } else if (!strcmp(what, "Take")) {
+        turn_enter(&w);
+    } else if (!strcmp(what, "Give")) {
+        turn_next();
+    } else if (!strcmp(what, "Wait")) {
+        w.key = args[0].v.i;
+        turn_sleep(&w, args[1].v.i);
+    } else {
+        turn_wake(args[0].v.i);
+    }
+    mu_unlock(&turn_mu);
 }
 
 /* ================================================================ Dynamische C-Aufrufe (M21)
@@ -9244,16 +9413,13 @@ static int native_streams(rv* out, const char* m, rv* args) {
         RObj* v = bytes_arg(args[0], &a, &e);
         int64_t k = 0;
         if (v && e > a) {
-            if (rt_mt) mu_lock(&in_mu);
+            int mt = in_begin();
             if (in_pos >= in_len) in_fill();
             k = in_len - in_pos < e - a ? in_len - in_pos : e - a;
             bytes_put(v, a, in_buf + in_pos, k);
             in_pos += k;
-            if (rt_mt) {
-                mu_unlock(&in_mu);
-                int st = rt_cancel_point();
-                if (st) return st;
-            }
+            int st = in_end(mt, ST_OK, NULL);
+            if (st) return st;
         }
         *out = rv_i64(k);
         return ST_OK;
@@ -9864,6 +10030,12 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         if (!o) return rt_internal("collection without an object");
         return native_collection(out, o, name, args, at_cursor);
     }
+    /* R-16.6: Auch ein eingebauter Aufruf ist eine Abbruchstelle. cres.sync und cres.native prüfen
+     * selbst, weil sie Werte übernehmen, die dann freizugeben sind. */
+    if (RT_LD32(&rt_cancel) && name[5] != 's' && strncmp(name, "cres.native.", 12)) {
+        int st = rt_cancel_point();
+        if (st) return st;
+    }
     if (name[5] == 'i' && name[8] != 'C' && !strncmp(name, "cres.io.", 8)) {
         const char* m = name + 8;
         if (!strncmp(m, "FileReader.", 11)) return native_file_reader(out, m + 11, o, args);
@@ -9906,27 +10078,12 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         return ST_OK;
     }
     if (IS("cres.io.Console.readLine")) {
-        if (!rt_mt) return console_read_line(out);
-        mu_lock(&in_mu);
-        int st = console_read_line(out);
-        mu_unlock(&in_mu);
-        if (st == ST_OK) {
-            st = rt_cancel_point();
-            if (st) rt_drop(*out);
-        }
-        return st;
+        int mt = in_begin();
+        return in_end(mt, console_read_line(out), out);
     }
     if (IS("cres.io.Console.read")) {
-        int64_t n = args[0].v.i;
-        if (!rt_mt) return console_read(out, n);
-        mu_lock(&in_mu);
-        int st = console_read(out, n);
-        mu_unlock(&in_mu);
-        if (st == ST_OK) {
-            st = rt_cancel_point();
-            if (st) rt_drop(*out);
-        }
-        return st;
+        int mt = in_begin();
+        return in_end(mt, console_read(out, args[0].v.i), out);
     }
     if (name[5] == 's' && !strncmp(name, "cres.sync.", 10)) return native_sync(out, name + 10, o, args);
     if (name[5] == 'p' && !strncmp(name, "cres.process.", 13) && (strncmp(name + 13, "Process.", 8) || !strcmp(name + 13, "Process.start")))
@@ -9962,7 +10119,22 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         if (!strcmp(f, "cosh")) { *out = rv_f64(cosh(x)); return ST_OK; }
         if (!strcmp(f, "tanh")) { *out = rv_f64(tanh(x)); return ST_OK; }
     }
-    if (IS("cres.native.Native.invoke")) return dyn_invoke(out, args);
+    if (!strncmp(name, "cres.native.Native.turn", 23)) {
+        native_turn(name + 23, args);
+        return ST_OK;
+    }
+    if (IS("cres.native.Native.stopWaits")) {
+        RT_ST32(&guest_stop, 1);
+        return ST_OK;
+    }
+    if (IS("cres.native.Native.exit")) {
+        fflush(stdout);
+        fflush(stderr);
+        proc_kill_all();
+        _exit((int)args[0].v.i);
+    }
+    if (IS("cres.native.Native.invoke")) return dyn_invoke(out, args, 0);
+    if (IS("cres.native.Native.invokeStoppable")) return dyn_invoke(out, args, 1);
     if (IS("cres.native.Native.describe")) return dyn_from(out, rv_view(args[0]), 0);
     if (IS("cres.native.Native.libOpen")) return dyn_lib_open(out, args);
     if (IS("cres.native.Native.libSymbol")) return dyn_lib_symbol(out, args);
@@ -9973,16 +10145,18 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
     if (IS("cres.native.NativeLibrary.file")) return native_lib_query(out, args, 2);
     if (IS("cres.native.Native.lastError")) { *out = rt_str_c(dyn_last_error ? dyn_last_error : ""); return ST_OK; }
     if (IS("cres.native.Parcel.put")) {
-        /* M21: Der Wert liegt im Fach des Felds content; der Besitz geht an das Paket. */
-        if (!o || o->len < 1) return rt_internal("Parcel without an object");
+        /* M21: Der Wert liegt im Fach des Felds content, daneben filled; der Besitz geht an das Paket. */
+        if (!o || o->len < 2) return rt_internal("Parcel without an object");
         o->slots[0] = args[0];
+        o->slots[1] = rv_bool(1);
         return ST_OK;
     }
     if (IS("cres.native.Parcel.open")) {
-        if (!o || o->len < 1) return rt_internal("Parcel without an object");
-        if (o->slots[0].tag == RT_I64) return rt_fatal("NativeError", "The parcel is empty");
+        if (!o || o->len < 2) return rt_internal("Parcel without an object");
+        if (!o->slots[1].v.i) return rt_fatal("NativeError", "The parcel is empty");
         *out = o->slots[0];
         o->slots[0] = rv_i64(0);
+        o->slots[1] = rv_bool(0);
         return ST_OK;
     }
     if (IS("cres.native.Native.callDepth")) {
@@ -10013,6 +10187,11 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         int r = cmd_make(&cmd, args[0], args[1], args[run ? 3 : 2], &err);
         if (!r) r = process_run(&cmd, run ? rt_s(args[2])->data : "", run ? rt_s(args[2])->len : 0, &code, run ? &o1 : NULL, &o2, &err);
         cmd_free(&cmd);
+        if (r == ST_FATAL) {
+            xfree(o1.p);
+            xfree(o2.p);
+            return ST_FATAL;
+        }
         if (r) return cmd_throw(&cmd, &err);
         if (!run) {
             *out = rv_i32(code);
@@ -10365,7 +10544,17 @@ static void put_fatal(const char* name, const char* msg, const char* more, RTrac
  * beim jetzigen Stand ihre Bedingung geprüft haben und warten. Warten so alle laufenden
  * Threads, kann keiner mehr etwas ändern. Wartende Aufgaben eines vollen Pools oder Bereichs
  * zählen nicht als laufend (R-16.29): Sie laufen erst an, wenn eine laufende endet.
+ *
+ * Abbruch (R-16.6): Der erste Programmfehler setzt rt_cancel. Jeder andere Thread prüft das an
+ * seinen Abbruchstellen (rt_cancel_point) und wird dort abgewickelt; wer wartet, prüft es vor
+ * seiner Bedingung, denn die Abwicklung des fehlerhaften Threads macht sie oft wahr. In
+ * Destruktoren und finally-Blöcken (rt_shield) liegt keine Abbruchstelle. Ein Thread, der in einer
+ * Eingabe, einer Pipe oder C-Code steckt (external), lässt sich nicht abbrechen: Können nur noch
+ * solche Threads weitermachen, gelten sie nach SYNC_GRACE_MS als beendet (sync_abandon) und halten
+ * bei der Rückkehr an. Der letzte Thread, der endet, beendet das Programm (sync_watch), auch wenn
+ * main selbst feststeckt. Ein zweiter Fehler beim Abwickeln (R-9.14) hält nur seinen Thread an.
  */
+#define SYNC_GRACE_MS 200
 
 int rt_mt = 0;
 volatile int rt_cancel = 0;
@@ -10375,7 +10564,9 @@ int rt_max_depth = RT_MAX_DEPTH;
 
 typedef struct SyncThread {
     int64_t id;
-    int done, joined, external;
+    int done, joined;
+    int external;       /* steckt in einem Aufruf, den nichts unterbricht (sync_input) */
+    int halted;         /* gilt als beendet, ohne abgewickelt zu sein; sein Eintrag bleibt */
     int st;             /* ST_OK, ST_THROW oder ST_FATAL */
     rv result;          /* Ergebnis oder Exception */
     RTrace trace;
@@ -10409,6 +10600,12 @@ typedef struct SyncGroup {
     struct SyncGroup* next;
 } SyncGroup;
 
+static int sync_launch(SyncThread* t);
+static void sync_free_group(SyncGroup* g);
+static int sync_wait_timed(int64_t end, int* expired);
+static int sync_sleep(int64_t ns);
+static int64_t sync_deadline(int64_t nanos);
+
 static RtMutex sync_mu = RT_MUTEX_INIT;
 static RtCond sync_cv = RT_COND_INIT;
 /* Threads nach Nummer (Streuspeicher mit Ketten über next) */
@@ -10425,10 +10622,16 @@ static int64_t sync_next = 1;
 static int64_t sync_alive = 1;      /* laufende Threads einschließlich main */
 static int64_t sync_gen = 0;
 static int64_t sync_waiting = 0;
-static int64_t sync_external = 0;   /* Threads, die auf Eingabe warten */
+static int64_t sync_external = 0;   /* Threads, die in Eingabe oder C-Code stecken */
+static int sync_watching = 0;       /* ein Thread des Betriebssystems achtet auf das Programmende */
+static RtCond sync_sleep_cv = RT_COND_INIT;     /* Thread::sleep: geweckt nur vom Abbruch */
+static RtCond sync_park_cv = RT_COND_INIT;      /* angehaltene Threads: nie geweckt */
+static SyncThread sync_main;        /* main; steht nicht im Register */
 static RT_TLS int64_t sync_tid = 0;
 static int64_t sync_self_id(void) { return sync_tid; }
-static RT_TLS SyncThread* sync_self = NULL;
+static RT_TLS SyncThread* sync_self = NULL;     /* NULL in main */
+static RT_TLS int ext_depth = 0;    /* verschachtelte sync_input(1) */
+static RT_TLS int ext_counted = 0;  /* ... davon zählt das äußerste in sync_external */
 
 /* der erste Programmfehler (R-16.6) */
 static int ff_set = 0;
@@ -10444,12 +10647,111 @@ static void sync_bump(void) {
     cv_all(&sync_cv);
 }
 
-/* R-9.14: sofortiges Programmende mit dem ersten Programmfehler; wurde dieser Thread wegen eines
- * Programmfehlers in einem anderen abgewickelt (Cancelled), ist es jener. */
-static void abort_now(void) {
+/* mit gehaltener Sperre: Ende des Programms mit der Meldung des ersten Programmfehlers (R-16.6).
+ * Die Sperre bleibt, damit kein Thread mehr weiterläuft, der jetzt aus C zurückkehrt. */
+static void sync_exit(void) {
     out_flush();
-    if (fatal_name && strcmp(fatal_name, "Cancelled") == 0 && ff_set) put_fatal(ff_name, ff_msg, fatal_msg, ff_trace);
-    else put_fatal(fatal_name, fatal_msg, NULL, fatal_trace);
+    put_fatal(ff_name, ff_msg, NULL, ff_trace);
+    fflush(stderr);
+    proc_kill_all();
+    _exit(2);
+}
+
+/* mit gehaltener Sperre: Dieser Thread des Betriebssystems tut nichts mehr. */
+static void sync_park(void) {
+    for (;;) cv_wait(&sync_park_cv, &sync_mu, -1);
+}
+
+/* mit gehaltener Sperre, nachdem ein Cres-Thread bei gesetztem rt_cancel geendet hat; kehrt nicht
+ * zurück. Beendet das Programm, sobald kein Thread mehr abgewickelt wird. Wer dann noch in
+ * Eingabe oder C-Code steckt, hat SYNC_GRACE_MS Zeit, um zurückzukehren und aufzuräumen. */
+static void sync_watch(void) {
+    if (sync_watching) sync_park();
+    sync_watching = 1;
+    int64_t since = -1;
+    for (;;) {
+        int64_t ms = -1;
+        if (sync_alive == 0) sync_exit();
+        if (sync_alive <= sync_external) {
+            int64_t now = now_ms();
+            if (since < 0) since = now;
+            ms = since + SYNC_GRACE_MS - now;
+            if (ms <= 0) sync_exit();
+        } else {
+            since = -1;
+        }
+        cv_wait(&sync_cv, &sync_mu, ms);
+    }
+}
+
+/* mit gehaltener Sperre: t hat geendet oder hält für immer an. Liefert die wartende Aufgabe seiner
+ * Gruppe, die jetzt anläuft (R-16.25, R-16.28), oder NULL. */
+static SyncThread* sync_finish(SyncThread* t) {
+    SyncGroup* g = t->group;
+    SyncThread* next = NULL;
+    t->done = 1;
+    sync_alive--;
+    if (t->external) {
+        t->external = 0;
+        sync_external--;
+    }
+    if (g) {
+        g->unfinished--;
+        g->running--;
+        if (g->qhead) {
+            next = g->qhead;
+            g->qhead = next->qnext;
+            if (!g->qhead) g->qtail = NULL;
+            next->qnext = NULL;
+            g->running++;
+            sync_alive++;
+        } else if (g->released && g->unfinished == 0) {
+            sync_free_group(g);
+        }
+    }
+    sync_bump();
+    return next;
+}
+
+/* mit gehaltener Sperre, die dabei kurz frei ist: t hält für immer an, ohne weiter abgewickelt zu
+ * werden. Sein Platz in der Gruppe geht an die nächste Aufgabe. */
+static void sync_stop(SyncThread* t) {
+    t->halted = 1;
+    t->st = ST_FATAL;
+    SyncThread* next = sync_finish(t);
+    while (next) {
+        mu_unlock(&sync_mu);
+        int ok = sync_launch(next);
+        mu_lock(&sync_mu);
+        if (ok) break;
+        next->st = ST_FATAL;
+        next = sync_finish(next);
+    }
+}
+
+/* mit gehaltener Sperre: Nur noch Threads, die in Eingabe oder C-Code stecken, könnten
+ * weitermachen. Sie gelten ab jetzt als beendet, damit sich die übrigen abwickeln können (R-16.6). */
+static void sync_abandon(void) {
+    for (;;) {
+        SyncThread* t = sync_main.external ? &sync_main : NULL;
+        for (int64_t i = 0; i < sync_tab_cap && !t; i++)
+            for (t = sync_tab[i]; t && !t->external; t = t->next) {}
+        if (!t) return;
+        sync_stop(t);
+    }
+}
+
+/* R-9.14: Ein zweiter Programmfehler beim Aufräumen, oder eine Exception verlässt dabei einen
+ * Destruktor oder finally-Block. Das Programm endet sofort; mit Threads endet nur die Abwicklung
+ * dieses Threads, die anderen räumen weiter auf (R-16.6). */
+static void abort_now(void) {
+    if (rt_mt) {
+        mu_lock(&sync_mu);
+        sync_stop(sync_self ? sync_self : &sync_main);
+        sync_watch();
+    }
+    out_flush();
+    put_fatal(fatal_name, fatal_msg, NULL, fatal_trace);
     fflush(stderr);
     proc_kill_all();
     _exit(2);
@@ -10475,6 +10777,7 @@ static void sync_first_fatal(const char* name, const char* msg, RTrace trace) {
     }
     RT_ST32(&rt_depth_limit, 0);
     RT_ST32(&rt_cancel, 1);
+    cv_all(&sync_sleep_cv);
     sync_bump();
     mu_unlock(&sync_mu);
 }
@@ -10496,10 +10799,9 @@ static void sync_retarget_fatal(const char* old_name, const char* old_msg, const
     mu_unlock(&sync_mu);
 }
 
-/* Abbruchstelle (R-16.6): Nach einem Programmfehler in einem anderen Thread wird dieser Thread
- * abgewickelt wie bei einem eigenen Programmfehler. */
-int rt_cancel_point(void) {
-    if (!RT_LD32(&rt_cancel) || fatal_pending) return ST_OK;
+/* Dieser Thread wird abgewickelt wie bei einem eigenen Programmfehler (R-16.6). */
+static int cancel_now(void) {
+    if (fatal_pending) return ST_FATAL;
     fatal_pending = 1;
     fatal_name = "Cancelled";
     fatal_msg = (char*)xmalloc(1);
@@ -10509,37 +10811,71 @@ int rt_cancel_point(void) {
     return ST_FATAL;
 }
 
+/* Abbruchstelle (R-16.6): nach einem Programmfehler in einem anderen Thread ST_FATAL, außer in
+ * Destruktoren und finally-Blöcken und in einem Thread, der schon abgewickelt wird. */
+int rt_cancel_point(void) {
+    if (guest_call == 2 && RT_LD32(&guest_stop) && !fatal_pending) return cancel_now();
+    if (!RT_LD32(&rt_cancel) || fatal_pending || rt_shield) return ST_OK;
+    return cancel_now();
+}
+
+/* Die Freigabe eines Handles ist eine Abbruchstelle, läuft aber in seinem Destruktor. */
+static void cancel_after_release(void) {
+    if (RT_LD32(&rt_cancel) && !fatal_pending) cancel_due = 1;
+}
+
+/* Um einen Aufruf, den nichts unterbricht (Eingabe, Pipe, C-Code). Aufräumcode zählt nicht als
+ * festhängend: Auf ihn wartet das Programmende immer. In einem Rückruf aus C ist der Thread wieder
+ * in Cres; scheitert der Rückruf, steckt der Thread in C, bis der Aufruf zurückkehrt. */
 static void sync_input(int entering) {
+    if (entering) {
+        if (ext_depth++ > 0 || (fatal_pending && !native_cb_failed) || rt_shield) return;
+    } else {
+        if (--ext_depth > 0 || !ext_counted) return;
+    }
+    ext_counted = entering;
+    SyncThread* t = sync_self ? sync_self : &sync_main;
     mu_lock(&sync_mu);
+    if (t->halted) sync_park();
+    t->external = entering;
     sync_external += entering ? 1 : -1;
-    if (sync_self) sync_self->external = entering;
-    sync_bump();
+    if (RT_LD32(&rt_cancel)) sync_bump();
     mu_unlock(&sync_mu);
 }
 
-/* mit gehaltener Sperre: wartet auf eine Änderung. ST_FATAL, wenn dieser Thread abgebrochen
- * wird oder alle Threads warten (R-16.19); ein Thread, der schon abgewickelt wird, wartet weiter. */
+/* mit gehaltener Sperre: wartet auf eine Änderung; eine Abbruchstelle. ST_FATAL auch, wenn alle
+ * Threads warten (R-16.19). Wer nicht abgebrochen werden kann, wartet weiter; steckt dabei der
+ * Rest in Eingabe oder C-Code, wartet er auf ihn höchstens SYNC_GRACE_MS. */
 static int sync_wait_change(void) {
-    if (RT_LD32(&rt_cancel)) {
-        if (!fatal_pending) return rt_cancel_point();
-        cv_wait(&sync_cv, &sync_mu, -1);
-        return ST_OK;
-    }
-    int64_t g = sync_gen;
+    int st = rt_cancel_point();
+    if (st) return st;
+    int64_t g = sync_gen, since = -1;
     sync_waiting++;
-    if (sync_waiting >= sync_alive) {
-        sync_waiting--;
-        mu_unlock(&sync_mu);
-        int st = rt_fatal("ThreadError", "Deadlock: every thread is waiting for another one");
-        /* welcher Thread die Verklemmung bemerkt, ist Zufall: ohne Stacktrace */
-        fatal_trace.n = 0;
-        mu_lock(&sync_mu);
-        if (ff_tid == sync_tid) ff_trace.n = 0;
-        return st;
+    for (;;) {
+        int64_t stuck = RT_LD32(&rt_cancel) ? sync_external : 0, ms = -1;
+        if (sync_waiting + stuck < sync_alive) {
+            since = -1;
+        } else if (stuck) {
+            int64_t now = now_ms();
+            if (since < 0) since = now;
+            ms = since + SYNC_GRACE_MS - now;
+            if (ms <= 0) {
+                sync_abandon();
+                return ST_OK;
+            }
+        } else {
+            sync_waiting--;
+            mu_unlock(&sync_mu);
+            st = rt_fatal("ThreadError", "Deadlock: every thread is waiting for another one");
+            /* welcher Thread die Verklemmung bemerkt, ist Zufall: ohne Stacktrace */
+            fatal_trace.n = 0;
+            mu_lock(&sync_mu);
+            if (ff_tid == sync_tid) ff_trace.n = 0;
+            return st;
+        }
+        cv_wait(&sync_cv, &sync_mu, ms);
+        if (sync_gen != g) return ST_OK;    /* sync_bump hat sync_waiting zurückgesetzt */
     }
-    cv_wait(&sync_cv, &sync_mu, -1);
-    if (sync_gen == g) sync_waiting--;
-    return ST_OK;
 }
 
 static SyncThread* sync_find_thread(int64_t id) {
@@ -10583,7 +10919,8 @@ static void sync_remove_thread(SyncThread* t) {
         }
     }
     xfree(t->trace.labels);     /* M52: eine Spur, die niemand übernommen hat */
-    free(t);
+    t->trace.labels = NULL;
+    if (!t->halted) free(t);    /* ein angehaltener Thread prüft seinen Eintrag noch */
 }
 
 static SyncChan* sync_find_chan(int64_t id) {
@@ -10648,6 +10985,10 @@ static void sync_reset_tls(SyncThread* t) {
     sync_tid = t->id;
     sync_self = t;
     rt_exc = rv_null();
+    rt_shield = 0;
+    cancel_due = 0;
+    ext_depth = 0;
+    ext_counted = 0;
     fatal_pending = 0;
     fatal_name = NULL;
     fatal_msg = NULL;
@@ -10659,6 +11000,13 @@ static void sync_reset_tls(SyncThread* t) {
     pending_mtargs = NULL;
 }
 
+/* Vor dem Start des ersten Threads. Startet ihn ein Destruktor nach einem Programmfehler, gilt der
+ * Fehler von jetzt an wie einer in einem Programm mit Threads. */
+static void sync_first_thread(void) {
+    rt_mt = 1;
+    if (fatal_pending) sync_first_fatal(fatal_name, fatal_msg, fatal_trace);
+}
+
 /* Führt den Cres-Thread t aus und liefert den nächsten für diesen Thread des Betriebssystems:
  * eine wartende Aufgabe derselben Gruppe oder NULL. */
 static SyncThread* sync_run(SyncThread* t) {
@@ -10666,7 +11014,10 @@ static SyncThread* sync_run(SyncThread* t) {
     rv ret = rv_void();
     rv args[1];
     args[0] = t->input;
-    int st = t->body->fn(&ret, t->body, args);
+    /* R-16.6: Wer nach dem Programmfehler erst anläuft, führt seinen Rumpf nicht mehr aus */
+    int st = rt_cancel_point();
+    if (st) rt_drop(t->input);
+    else st = t->body->fn(&ret, t->body, args);
     if (st == ST_RET) st = ST_OK;
     rv exc = rv_null();
     RTrace trace;
@@ -10684,28 +11035,11 @@ static SyncThread* sync_run(SyncThread* t) {
     }
     out_flush();
     mu_lock(&sync_mu);
-    SyncGroup* g = t->group;
     t->st = st;
     t->result = st == ST_OK ? ret : (st == ST_THROW ? exc : rv_void());
     t->trace = trace;
-    t->done = 1;
-    sync_alive--;
-    SyncThread* next = NULL;
-    if (g) {
-        g->unfinished--;
-        g->running--;
-        if (g->qhead) {
-            next = g->qhead;
-            g->qhead = next->qnext;
-            if (!g->qhead) g->qtail = NULL;
-            next->qnext = NULL;
-            g->running++;
-            sync_alive++;
-        } else if (g->released && g->unfinished == 0) {
-            sync_free_group(g);
-        }
-    }
-    sync_bump();
+    SyncThread* next = sync_finish(t);
+    if (!next && RT_LD32(&rt_cancel) && !sync_watching) sync_watch();
     mu_unlock(&sync_mu);
     return next;
 }
@@ -10742,13 +11076,44 @@ static void* sync_entry(void* p) {
 }
 #endif
 
+/* t läuft auf einem untätigen oder einem neuen Thread des Betriebssystems; 0, wenn es keinen gibt */
+static int sync_launch(SyncThread* t) {
+    mu_lock(&sync_mu);
+    if (sync_idle > 0) {
+        sync_idle--;
+        if (sync_ready_tail) sync_ready_tail->qnext = t;
+        else sync_ready = t;
+        sync_ready_tail = t;
+        cv_all(&sync_work_cv);
+        mu_unlock(&sync_mu);
+        return 1;
+    }
+    mu_unlock(&sync_mu);
+    /* Nach Native::callDepth (M21) ist der Stapel so gross wie der des Hauptthreads */
+    size_t stack = (size_t)1 << (stack_wide ? 31 : 30);
+#ifdef _WIN32
+    HANDLE h = CreateThread(NULL, (SIZE_T)stack, sync_entry, t, STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
+    if (h) CloseHandle(h);
+    return h != NULL;
+#else
+    pthread_attr_t a;
+    pthread_attr_init(&a);
+    pthread_attr_setstacksize(&a, stack);
+    pthread_t th;
+    int ok = pthread_create(&th, &a, sync_entry, t) == 0;
+    pthread_attr_destroy(&a);
+    if (ok) pthread_detach(th);
+    return ok;
+#endif
+}
+
 /* Nimmt einen Thread an, der body ausführt (R-16.2); er übernimmt body und input. Gehört er zu
  * einer vollen Gruppe, wartet er dort (R-16.25, R-16.28); sonst läuft er auf einem untätigen
  * oder einem neuen Thread des Betriebssystems. */
 static int sync_start(int64_t* id, RFun* body, rv input, int has_input, int64_t gid) {
     /* M52: nur das erste Mal schreiben, also bevor es einen zweiten Thread gibt; andere Threads
      * lesen rt_mt ohne Sperre (ThreadSanitizer meldete das wiederholte Schreiben als Rennen) */
-    if (!rt_mt) rt_mt = 1;
+    if (!rt_mt) sync_first_thread();
     SyncThread* t = (SyncThread*)calloc(1, sizeof(SyncThread));
     if (!t) mem_oom();
     t->body = body;
@@ -10773,33 +11138,8 @@ static int sync_start(int64_t* id, RFun* body, rv input, int has_input, int64_t 
         g->running++;
     }
     sync_alive++;
-    if (sync_idle > 0) {
-        sync_idle--;
-        if (sync_ready_tail) sync_ready_tail->qnext = t;
-        else sync_ready = t;
-        sync_ready_tail = t;
-        cv_all(&sync_work_cv);
-        mu_unlock(&sync_mu);
-        return ST_OK;
-    }
     mu_unlock(&sync_mu);
-    int ok;
-    /* Nach Native::callDepth (M21) ist der Stapel so gross wie der des Hauptthreads */
-    size_t stack = (size_t)1 << (stack_wide ? 31 : 30);
-#ifdef _WIN32
-    HANDLE h = CreateThread(NULL, (SIZE_T)stack, sync_entry, t, STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
-    ok = h != NULL;
-    if (h) CloseHandle(h);
-#else
-    pthread_attr_t a;
-    pthread_attr_init(&a);
-    pthread_attr_setstacksize(&a, stack);
-    pthread_t th;
-    ok = pthread_create(&th, &a, sync_entry, t) == 0;
-    pthread_attr_destroy(&a);
-    if (ok) pthread_detach(th);
-#endif
-    if (!ok) {
+    if (!sync_launch(t)) {
         mu_lock(&sync_mu);
         if (g) {
             g->unfinished--;
@@ -10839,13 +11179,12 @@ static int sync_object(rv* out, const char* full, int64_t id) {
     return ST_OK;
 }
 
-/* Ist der Thread fertig? Beim Abwickeln nach einem Programmfehler gilt auch ein Thread als
- * fertig, der auf Eingabe wartet (R-16.6). */
 static int sync_done(SyncThread* t) {
-    return !t || t->done || (fatal_pending && t->external);
+    return !t || t->done;
 }
 
-static int sync_join(rv* out, int64_t id) {
+/* task: Task.join; ohne Ergebnis endet auch ein Destruktor oder finally-Block hier (R-16.6) */
+static int sync_join(rv* out, int64_t id, int task) {
     mu_lock(&sync_mu);
     SyncThread* t = sync_find_thread(id);
     if (!t || t->joined) {
@@ -10856,11 +11195,13 @@ static int sync_join(rv* out, int64_t id) {
         mu_unlock(&sync_mu);
         return rt_fatal("ThreadError", "A thread cannot join itself");
     }
-    while (!t->done) {
-        int st = sync_wait_change();
-        if (st) {
+    for (;;) {
+        int w = rt_cancel_point();
+        if (!w && t->done) break;
+        if (!w) w = sync_wait_change();
+        if (w) {
             mu_unlock(&sync_mu);
-            return st;
+            return w;
         }
     }
     t->joined = 1;
@@ -10883,11 +11224,12 @@ static int sync_join(rv* out, int64_t id) {
         return ST_THROW;
     }
     rt_trace_free(trace);
-    st = rt_cancel_point();
-    return st ? st : ST_FATAL;
+    *out = rv_void();
+    /* Hierher kommt nur, wer nicht abgebrochen wird. Ein Ergebnis gibt es nicht. */
+    return task ? rt_fatal("ThreadError", "The thread ended with a program error, there is no result") : ST_OK;
 }
 
-/* Thread- oder Task-Handle freigeben (R-16.4) */
+/* Thread- oder Task-Handle freigeben (R-16.4); gewartet wird auch beim Abbruch */
 static int sync_release(int64_t id) {
     mu_lock(&sync_mu);
     SyncThread* t = sync_find_thread(id);
@@ -10906,17 +11248,15 @@ static int sync_release(int64_t id) {
             int w = sync_wait_change();
             if (w && !st) st = w;
         }
-        int ts = t->done ? t->st : ST_FATAL;
+        int ts = t->st;
         rv r = t->result;
         t->result = rv_void();
-        if (t->done) sync_remove_thread(t);
+        sync_remove_thread(t);
         mu_unlock(&sync_mu);
+        cancel_after_release();
         if (ts == ST_OK) return rt_combine(st, rt_drop(r));
         if (ts == ST_THROW) {
-            if (fatal_pending) {
-                rt_drop(r);
-                return st;
-            }
+            if (fatal_pending || cancel_due) return rt_combine(st, rt_drop(r));
             rv msg;
             rt_describe(&msg, r);
             const char* name = (r.tag == RT_OBJ && ((RObj*)r.v.p)->cls) ? ((RObj*)r.v.p)->cls->name : "";
@@ -10946,17 +11286,27 @@ static int sync_scope(rv* out, rv body, int64_t limit) {
         st = rt_call_value(&ret, body, args);
         if (st == ST_RET) st = ST_OK;
     }
+    /* Die Exception des Rumpfs wartet hier: Destruktoren verworfener Exceptions dürfen selbst werfen. */
+    rv thrown = rv_null();
+    RTrace thrown_trace;
+    thrown_trace.n = 0;
+    thrown_trace.labels = NULL;
+    if (st == ST_THROW) {
+        thrown = rt_take_exc();
+        thrown_trace = rt_trace_take();
+    }
     /* Alle Threads des Bereichs enden vor seinem Ende; ein Fehler beim Warten (Abbruch,
-     * Verklemmung) wickelt diesen Thread ab, gewartet wird trotzdem. */
+     * Verklemmung) wickelt diesen Thread ab, gewartet wird trotzdem. Endete ein Thread des
+     * Bereichs mit einem Programmfehler, bricht er auch diesen ab (R-16.6). */
     int failed = ST_OK;
     mu_lock(&sync_mu);
     for (int i = 0; i < sc->n; i++) {
         SyncThread* t = sync_find_thread(sc->ids[i]);
         while (!sync_done(t)) {
-            int w = sync_wait_change();
-            if (w && !failed && st != ST_FATAL) failed = w;
+            if (sync_wait_change()) failed = ST_FATAL;
         }
     }
+    if (rt_cancel_point()) failed = ST_FATAL;
     rv first = rv_null();
     RTrace first_trace;
     first_trace.n = 0;
@@ -10967,7 +11317,7 @@ static int sync_scope(rv* out, rv body, int64_t limit) {
     int nrest = 0;
     for (int i = 0; i < sc->n; i++) {
         SyncThread* t = sync_find_thread(sc->ids[i]);
-        if (!t || !t->done) continue;
+        if (!t) continue;
         if (t->st == ST_THROW && !have && st == ST_OK && !failed) {
             first = t->result;
             first_trace = t->trace;
@@ -10979,21 +11329,24 @@ static int sync_scope(rv* out, rv body, int64_t limit) {
         }
         sync_remove_thread(t);
     }
-    /* nur nach einem Programmfehler kann ein Thread in Eingabe oder C-Code noch laufen (R-16.6) */
-    if (sc->unfinished == 0) sync_free_group(sc);
-    else sc->released = 1;
+    sync_free_group(sc);
     mu_unlock(&sync_mu);
-    for (int i = 0; i < nrest; i++) rt_drop(rest[i]);
+    /* R-16.13: Die anderen Exceptions werden freigegeben; ein Programmfehler dabei geht vor. */
+    int d = failed;
+    for (int i = 0; i < nrest; i++) d = rt_combine(d, rt_drop(rest[i]));
     free(rest);
-    int d = (so.tag == RT_OBJ) ? rt_drop(so) : ST_OK;
+    if (so.tag == RT_OBJ) d = rt_combine(d, rt_drop(so));
     *out = rv_void();
-    if (st == ST_FATAL || failed || st) rt_trace_free(first_trace);
-    if (st == ST_FATAL) return st;
-    if (failed) {
-        if (st == ST_THROW) rt_drop(rt_take_exc());
-        return failed;
+    if (st == ST_THROW) {
+        first = thrown;
+        first_trace = thrown_trace;
+        have = 1;
     }
-    if (st) return st;
+    if (st == ST_FATAL || d == ST_FATAL) {
+        if (have) rt_drop(first);
+        rt_trace_free(first_trace);
+        return ST_FATAL;
+    }
     if (have) {
         rt_exc = first;
         rt_trace_put(first_trace);
@@ -11002,39 +11355,10 @@ static int sync_scope(rv* out, rv body, int64_t limit) {
     return d;
 }
 
-/* ThreadPool.wait und die Freigabe eines Pools (R-16.26, R-16.27) */
-static int sync_pool_wait(int64_t gid, int releasing) {
-    mu_lock(&sync_mu);
-    SyncGroup* g = sync_find_group(gid);
-    if (!g) {
-        mu_unlock(&sync_mu);
-        return ST_OK;
-    }
-    if (sync_self && sync_self->group == g) {
-        if (releasing) g->released = 1;
-        mu_unlock(&sync_mu);
-        if (releasing) return rt_fatal("ThreadError", "A task of a pool cannot release its own pool");
-        return rt_fatal("ThreadError", "A task of a pool cannot wait for its own pool");
-    }
-    int failed = ST_OK;
-    while (g->unfinished > 0) {
-        int w = sync_wait_change();
-        if (w) {
-            if (!releasing) {
-                mu_unlock(&sync_mu);
-                return w;
-            }
-            if (!failed) failed = w;
-        }
-    }
-    /* Ein Programmfehler in einer Aufgabe bricht auch diesen Thread ab (R-16.6). */
-    if (!failed && RT_LD32(&rt_cancel) && !fatal_pending) {
-        failed = rt_cancel_point();
-        if (!releasing) {
-            mu_unlock(&sync_mu);
-            return failed;
-        }
-    }
+/* mit gehaltener Sperre, die danach frei ist: die Exceptions der beendeten Aufgaben, die mit start
+ * angenommen wurden (R-16.26, R-16.27). Die erste wird erneut geworfen, beim Freigeben des Pools
+ * gemeldet, die anderen werden freigegeben. */
+static int sync_pool_results(SyncGroup* g, int releasing) {
     rv first = rv_null();
     RTrace first_trace;
     first_trace.n = 0;
@@ -11062,24 +11386,15 @@ static int sync_pool_wait(int64_t gid, int releasing) {
         sync_remove_thread(t);
     }
     g->n = kept;
-    if (releasing) {
-        if (g->unfinished == 0) sync_free_group(g);
-        else g->released = 1;
-    }
+    if (releasing) sync_free_group(g);
     mu_unlock(&sync_mu);
     int st = ST_OK;
     for (int i = 0; i < nrest; i++) st = rt_combine(st, rt_drop(rest[i]));
     free(rest);
-    if (failed) {
-        if (have) rt_drop(first);
-        rt_trace_free(first_trace);
-        return failed;
-    }
     if (!have) return st;
-    if (fatal_pending) {
-        rt_drop(first);
+    if (st == ST_FATAL || (releasing && (fatal_pending || cancel_due))) {
         rt_trace_free(first_trace);
-        return st;
+        return rt_combine(st, rt_drop(first));
     }
     if (!releasing) {
         rt_exc = first;
@@ -11094,6 +11409,36 @@ static int sync_pool_wait(int64_t gid, int releasing) {
     rt_drop(msg);
     rt_drop(first);
     return st;
+}
+
+/* ThreadPool.wait und die Freigabe eines Pools (R-16.26, R-16.27) */
+static int sync_pool_wait(int64_t gid, int releasing) {
+    mu_lock(&sync_mu);
+    SyncGroup* g = sync_find_group(gid);
+    if (!g) {
+        mu_unlock(&sync_mu);
+        return ST_OK;
+    }
+    if (sync_self && sync_self->group == g) {
+        if (releasing) g->released = 1;
+        mu_unlock(&sync_mu);
+        if (releasing) return rt_fatal("ThreadError", "A task of a pool cannot release its own pool");
+        return rt_fatal("ThreadError", "A task of a pool cannot wait for its own pool");
+    }
+    int failed = ST_OK;
+    for (;;) {
+        int w = rt_cancel_point();
+        if (!w && g->unfinished == 0) break;
+        if (!w) w = sync_wait_change();
+        if (!w) continue;
+        if (!releasing) {
+            mu_unlock(&sync_mu);
+            return w;
+        }
+        failed = w;
+    }
+    if (releasing) cancel_after_release();
+    return rt_combine(failed, sync_pool_results(g, releasing));
 }
 
 /* R-16.30: Prozessoren, auf denen der Prozess laufen darf (seine Affinität) */
@@ -11119,34 +11464,6 @@ static int64_t sync_cores(void) {
     return n < 1 ? 1 : n;
 }
 
-static int sync_sleep(int64_t ms) {
-    if (ms < 0) ms = 0;
-    if (!rt_mt) {
-#ifdef _WIN32
-        Sleep((DWORD)ms);
-#else
-        struct timespec ts;
-        ts.tv_sec = (time_t)(ms / 1000);
-        ts.tv_nsec = (long)(ms % 1000) * 1000000L;
-        nanosleep(&ts, NULL);
-#endif
-        return ST_OK;
-    }
-    int64_t end = now_ms() + ms;
-    mu_lock(&sync_mu);
-    for (;;) {
-        if (RT_LD32(&rt_cancel) && !fatal_pending) {
-            mu_unlock(&sync_mu);
-            return rt_cancel_point();
-        }
-        int64_t rest = end - now_ms();
-        if (rest <= 0) break;
-        cv_wait(&sync_cv, &sync_mu, rest);
-    }
-    mu_unlock(&sync_mu);
-    return ST_OK;
-}
-
 static void sync_chan_put(SyncChan* c, rv value) {
     if (c->n == c->room) {
         int64_t room = c->room ? c->room * 2 : 8;
@@ -11166,16 +11483,19 @@ static void sync_chan_put(SyncChan* c, rv value) {
 static int sync_send(rv* out, int64_t id, rv value) {
     mu_lock(&sync_mu);
     for (;;) {
-        SyncChan* c = sync_find_chan(id);
-        if (!c || !c->receiver) break;
-        if (c->n < c->cap) {
-            sync_chan_put(c, value);
-            sync_bump();
-            mu_unlock(&sync_mu);
-            *out = rv_bool(1);
-            return ST_OK;
+        int st = rt_cancel_point();
+        if (!st) {
+            SyncChan* c = sync_find_chan(id);
+            if (!c || !c->receiver) break;
+            if (c->n < c->cap) {
+                sync_chan_put(c, value);
+                sync_bump();
+                mu_unlock(&sync_mu);
+                *out = rv_bool(1);
+                return ST_OK;
+            }
+            st = sync_wait_change();
         }
-        int st = sync_wait_change();
         if (st) {
             mu_unlock(&sync_mu);
             rt_drop(value);
@@ -11189,21 +11509,28 @@ static int sync_send(rv* out, int64_t id, rv value) {
     return st;
 }
 
-static int sync_receive(rv* out, int64_t id) {
+/* receive, tryReceive und receiveWithin (R-16.16, R-16.33); end: Ende der Zeitgrenze, mit
+ * timed == 0 ohne; mit timed < 0 wird nicht gewartet */
+static int sync_receive(rv* out, int64_t id, int timed, int64_t end) {
     mu_lock(&sync_mu);
     for (;;) {
-        SyncChan* c = sync_find_chan(id);
-        if (!c) break;
-        if (c->n > 0) {
-            *out = c->q[c->head];
-            c->head = (c->head + 1) % c->room;
-            c->n--;
-            sync_bump();
-            mu_unlock(&sync_mu);
-            return ST_OK;
+        int st = rt_cancel_point();
+        if (!st) {
+            SyncChan* c = sync_find_chan(id);
+            if (!c) break;
+            if (c->n > 0) {
+                *out = c->q[c->head];
+                c->head = (c->head + 1) % c->room;
+                c->n--;
+                sync_bump();
+                mu_unlock(&sync_mu);
+                return ST_OK;
+            }
+            if (c->senders == 0 || timed < 0) break;
+            int expired = 0;
+            st = timed ? sync_wait_timed(end, &expired) : sync_wait_change();
+            if (expired) break;
         }
-        if (c->senders == 0) break;
-        int st = sync_wait_change();
         if (st) {
             mu_unlock(&sync_mu);
             return st;
@@ -11264,14 +11591,17 @@ static int native_sync(rv* out, const char* name, RObj* o, rv* args) {
     }
     if (SY("ThreadPool.wait")) return sync_pool_wait(id, 0);
     if (SY("ThreadPool.release")) return sync_pool_wait(id, 1);
-    if (SY("Thread.sleep")) return sync_sleep(args[0].v.i);
-    if (SY("Thread.join") || SY("Task.join")) return sync_join(out, id);
+    if (SY("Thread.sleep")) {
+        int64_t ms = args[0].v.i;
+        return sync_sleep(ms > INT64_MAX / 1000000 ? INT64_MAX : ms * 1000000);
+    }
+    if (SY("Thread.join") || SY("Task.join")) return sync_join(out, id, name[1] == 'a');
     if (SY("Thread.release") || SY("Task.release")) return sync_release(id);
     if (SY("Scope.spawn")) {
         rv f = args[0];
         if (f.tag != RT_FUNC) return rt_internal("thread without a body");
         RFun* body = (RFun*)f.v.p;
-        if (!rt_mt) rt_mt = 1;
+        if (!rt_mt) sync_first_thread();
         RT_RC_INC(&body->rc);      /* der Thread hält einen eigenen Verweis auf den Rumpf */
         int64_t tid;
         int st = sync_start(&tid, body, rv_void(), 0, id);
@@ -11325,7 +11655,7 @@ static int native_sync(rv* out, const char* name, RObj* o, rv* args) {
         mu_unlock(&sync_mu);
         return ST_OK;
     }
-    if (SY("Receiver.receive")) return sync_receive(out, id);
+    if (SY("Receiver.receive")) return sync_receive(out, id, 0, 0);
     if (SY("Receiver.close")) {
         rv* left = NULL;
         int64_t n = 0;
@@ -11377,7 +11707,8 @@ static int64_t sync_deadline(int64_t nanos) {
 /* mit gehaltener Sperre: wartet höchstens bis end auf eine Änderung; *expired nach Ablauf.
  * Eine Abbruchstelle (R-16.6), aber kein Warten im Sinne von R-16.19. */
 static int sync_wait_timed(int64_t end, int* expired) {
-    if (RT_LD32(&rt_cancel) && !fatal_pending) return rt_cancel_point();
+    int st = rt_cancel_point();
+    if (st) return st;
     int64_t rest = end - mono_nanos();
     if (rest <= 0) {
         *expired = 1;
@@ -11387,60 +11718,34 @@ static int sync_wait_timed(int64_t end, int* expired) {
     return ST_OK;
 }
 
-static int sync_sleep_ns(int64_t ns) {
-    if (ns <= 0) return ST_OK;
-    if (!rt_mt) {
-#ifdef _WIN32
-        Sleep((DWORD)((ns + 999999) / 1000000));
-#else
-        struct timespec ts;
-        ts.tv_sec = (time_t)(ns / 1000000000LL);
-        ts.tv_nsec = (long)(ns % 1000000000LL);
-        nanosleep(&ts, NULL);
-#endif
-        return ST_OK;
-    }
+/* Thread::sleep. Das System nimmt nur Zeiten bis zu einer Grenze an (Windows 49 Tage): warten in
+ * Stücken von höchstens einem Tag, bis das Ende erreicht ist. */
+#define SLEEP_STEP_NS 86400000000000LL
+static int sync_sleep(int64_t ns) {
     int64_t end = sync_deadline(ns);
-    int expired = 0;
-    mu_lock(&sync_mu);
-    while (!expired) {
-        int st = sync_wait_timed(end, &expired);
-        if (st) {
-            mu_unlock(&sync_mu);
-            return st;
-        }
-    }
-    mu_unlock(&sync_mu);
-    return ST_OK;
-}
-
-/* tryReceive (nanos < 0) und receiveWithin (R-16.33) */
-static int sync_receive_timed(rv* out, int64_t id, int64_t nanos) {
-    int64_t end = sync_deadline(nanos);
-    mu_lock(&sync_mu);
     for (;;) {
-        SyncChan* c = sync_find_chan(id);
-        if (!c) break;
-        if (c->n > 0) {
-            *out = c->q[c->head];
-            c->head = (c->head + 1) % c->room;
-            c->n--;
-            sync_bump();
+        int st = rt_cancel_point();
+        if (st) return st;
+        int64_t rest = end - mono_nanos();
+        if (rest <= 0) return ST_OK;
+        if (rest > SLEEP_STEP_NS) rest = SLEEP_STEP_NS;
+        int64_t ms = rest / 1000000 + (rest % 1000000 != 0);
+        if (rt_mt) {
+            mu_lock(&sync_mu);
+            /* unter der Sperre geprüft: Danach weckt der Abbruch diesen Thread */
+            if (!RT_LD32(&rt_cancel) || fatal_pending || rt_shield) cv_wait(&sync_sleep_cv, &sync_mu, ms);
             mu_unlock(&sync_mu);
-            return ST_OK;
+        } else {
+#ifdef _WIN32
+            Sleep((DWORD)ms);
+#else
+            struct timespec ts;
+            ts.tv_sec = (time_t)(rest / 1000000000LL);
+            ts.tv_nsec = (long)(rest % 1000000000LL);
+            nanosleep(&ts, NULL);
+#endif
         }
-        if (c->senders == 0 || nanos < 0) break;
-        int expired = 0;
-        int st = sync_wait_timed(end, &expired);
-        if (st) {
-            mu_unlock(&sync_mu);
-            return st;
-        }
-        if (expired) break;
     }
-    mu_unlock(&sync_mu);
-    *out = rv_null();
-    return ST_OK;
 }
 
 /* Thread.waitWithin und Task.waitWithin (R-16.34) */
@@ -11457,8 +11762,10 @@ static int sync_wait_thread_timed(rv* out, int64_t id, int64_t nanos) {
     }
     int64_t end = sync_deadline(nanos);
     int expired = 0;
-    while (!sync_done(t) && !expired) {
-        int st = sync_wait_timed(end, &expired);
+    for (;;) {
+        int st = rt_cancel_point();
+        if (!st && (t->done || expired)) break;
+        if (!st) st = sync_wait_timed(end, &expired);
         if (st) {
             mu_unlock(&sync_mu);
             return st;
@@ -11479,23 +11786,23 @@ static int sync_pool_wait_timed(rv* out, int64_t gid, int64_t nanos) {
     }
     int64_t end = sync_deadline(nanos);
     int expired = 0;
-    while (g && g->unfinished > 0 && !expired) {
-        int st = sync_wait_timed(end, &expired);
+    for (;;) {
+        int st = rt_cancel_point();
+        if (!st && (!g || g->unfinished == 0 || expired)) break;
+        if (!st) st = sync_wait_timed(end, &expired);
         if (st) {
             mu_unlock(&sync_mu);
             return st;
         }
         g = sync_find_group(gid);
     }
-    mu_unlock(&sync_mu);
-    if (expired && g && g->unfinished > 0) {
-        *out = rv_bool(0);
+    int idle = !g || g->unfinished == 0;
+    *out = rv_bool(idle);
+    if (!g || !idle) {
+        mu_unlock(&sync_mu);
         return ST_OK;
     }
-    int st = sync_pool_wait(gid, 0);
-    if (st) return st;
-    *out = rv_bool(1);
-    return ST_OK;
+    return sync_pool_results(g, 0);
 }
 
 static SyncSel* sync_find_sel(int64_t id) {
@@ -11532,15 +11839,18 @@ static int sync_select_wait(rv* out, int64_t sid, int64_t nanos) {
     }
     int64_t end = sync_deadline(nanos);
     for (;;) {
-        int64_t i = sync_sel_ready(s);
-        if (i >= 0) {
-            s->start = (i + 1) % s->n;
-            mu_unlock(&sync_mu);
-            *out = rv_i64(i);
-            return ST_OK;
-        }
         int expired = 0;
-        int st = nanos < 0 ? sync_wait_change() : sync_wait_timed(end, &expired);
+        int st = rt_cancel_point();
+        if (!st) {
+            int64_t i = sync_sel_ready(s);
+            if (i >= 0) {
+                s->start = (i + 1) % s->n;
+                mu_unlock(&sync_mu);
+                *out = rv_i64(i);
+                return ST_OK;
+            }
+            st = nanos < 0 ? sync_wait_change() : sync_wait_timed(end, &expired);
+        }
         if (st) {
             mu_unlock(&sync_mu);
             return st;
@@ -11555,11 +11865,11 @@ static int sync_select_wait(rv* out, int64_t sid, int64_t nanos) {
 
 static int native_sync_more(rv* out, const char* name, int64_t id, rv* args) {
 #define SY(x) (!strcmp(name, x))
-    if (SY("Thread.sleepNanos")) return sync_sleep_ns(args[0].v.i);
+    if (SY("Thread.sleepNanos")) return sync_sleep(args[0].v.i);
     if (SY("Thread.waitNanos") || SY("Task.waitNanos")) return sync_wait_thread_timed(out, id, args[0].v.i);
     if (SY("ThreadPool.waitNanos")) return sync_pool_wait_timed(out, id, args[0].v.i);
-    if (SY("Receiver.tryReceive")) return sync_receive_timed(out, id, -1);
-    if (SY("Receiver.receiveNanos")) return sync_receive_timed(out, id, args[0].v.i < 0 ? 0 : args[0].v.i);
+    if (SY("Receiver.tryReceive")) return sync_receive(out, id, -1, 0);
+    if (SY("Receiver.receiveNanos")) return sync_receive(out, id, 1, sync_deadline(args[0].v.i));
     if (SY("Receiver.isClosed")) {
         mu_lock(&sync_mu);
         SyncChan* c = sync_find_chan(id);
@@ -11767,8 +12077,14 @@ static int lock_acquire(SyncLock* l, int timed, int64_t nanos, int* got) {
         mu_lock(&sync_mu);
     }
     if (RT_ALOAD(&l->holder) == sync_tid) {
+        st = rt_cancel_point();
+        if (st) {
+            (void)RT_AXCHG(&l->holder, -1);
+            if (RT_ALOAD(&l->waiters) > 0) sync_bump();
+            *got = 0;
+        }
         mu_unlock(&sync_mu);
-        return ST_OK;
+        return st;
     }
     int64_t end = timed ? sync_deadline(nanos) : 0;
     int expired = 0;
@@ -11776,7 +12092,7 @@ static int lock_acquire(SyncLock* l, int timed, int64_t nanos, int* got) {
     (void)RT_AINC(&l->waiters);
     /* Wer ohne sync_mu freigibt, liest waiters nach dem Freigeben: Weil waiters vor der
      * Prüfung in lock_take steigt, sieht er diesen Thread und weckt ihn unter sync_mu. */
-    while (!lock_take(l)) {
+    while (!(st = rt_cancel_point()) && !lock_take(l)) {
         st = lock_wait(timed, end, &expired);
         if (st || expired) break;
     }
@@ -11818,7 +12134,7 @@ static int lock_await(SyncLock* l, int timed, int64_t nanos, int* got) {
         (void)RT_AXCHG(&l->holder, -1);
         if (RT_ALOAD(&l->waiters) > 1) sync_bump();
     }
-    while (!(RT_ALOAD(&l->version) != seen && lock_take(l))) {
+    while (!(st = rt_cancel_point()) && !(RT_ALOAD(&l->version) != seen && lock_take(l))) {
         st = lock_wait(timed, end, &expired);
         if (st || expired) break;
     }
@@ -11833,7 +12149,7 @@ static int lock_acquire_read(SyncLock* l) {
     int st = lock_reentry(l);
     if (st) return st;
     (void)RT_AINC(&l->waiters);
-    while (!(RT_ALOAD(&l->holder) < 0 && l->writers_waiting == 0)) {
+    while (!(st = rt_cancel_point()) && !(RT_ALOAD(&l->holder) < 0 && l->writers_waiting == 0)) {
         st = sync_wait_change();
         if (st) break;
     }
@@ -12057,7 +12373,7 @@ typedef struct RtProc {
 
 typedef struct RtPipe {
     int64_t id;
-    RtMutex wmu;            /* Reihenfolge des Geschriebenen */
+    int writing;            /* unter sync_mu: ein Thread schreibt */
     RtFd fd;
     int eof;
     unsigned char carry[4]; /* Bytes eines angefangenen UTF-8-Zeichens */
@@ -12233,11 +12549,6 @@ static RtPipe* pipe_find(int64_t id) {
 static int64_t proc_new_pipe(RtFd* end, const char* program) {
     RtPipe* q = (RtPipe*)calloc(1, sizeof(RtPipe));
     if (!q) mem_oom();
-#ifdef _WIN32
-    InitializeSRWLock(&q->wmu);
-#else
-    pthread_mutex_init(&q->wmu, NULL);
-#endif
     q->fd = *end;
     *end = RT_NO_FD;
     q->program = proc_strdup(program);
@@ -12248,6 +12559,24 @@ static int64_t proc_new_pipe(RtFd* end, const char* program) {
     int64_t id = q->id;
     mu_unlock(&proc_mu);
     return id;
+}
+
+/* Das Recht, in q zu schreiben; das Warten darauf ist eine Abbruchstelle (R-16.6) */
+static int pipe_take(RtPipe* q) {
+    if (!rt_mt) return ST_OK;
+    int st = ST_OK;
+    mu_lock(&sync_mu);
+    while (q->writing && !st) st = sync_wait_change();
+    if (!st) q->writing = 1;
+    mu_unlock(&sync_mu);
+    return st;
+}
+
+static void pipe_give(RtPipe* q) {
+    mu_lock(&sync_mu);
+    q->writing = 0;
+    sync_bump();
+    mu_unlock(&sync_mu);
 }
 
 static void pipe_free(int64_t id) {
@@ -12264,9 +12593,6 @@ static void pipe_free(int64_t id) {
     if (!q) return;
     fd_close(&q->fd);
     xfree(q->program);
-#ifndef _WIN32
-    pthread_mutex_destroy(&q->wmu);
-#endif
     free(q);
 }
 
@@ -12360,12 +12686,10 @@ static int proc_wait(RtProc* p, int64_t nanos, int cancellable, int* timeout) {
     int64_t end = nanos < 0 ? INT64_MAX : sync_deadline(nanos);
     int64_t step = 1;
     for (;;) {
+        int st = cancellable ? rt_cancel_point() : ST_OK;
+        if (st) return st;
         if (proc_poll(p)) return ST_OK;
-        if (cancellable) {
-            if (RT_LD32(&rt_cancel) && !fatal_pending) return rt_cancel_point();
-        } else if (RT_LD32(&rt_cancel) || fatal_pending) {
-            proc_kill(p);
-        }
+        if (!cancellable && (RT_LD32(&rt_cancel) || fatal_pending || (guest_call && RT_LD32(&guest_stop)))) proc_kill(p);
         int64_t rest = end - mono_nanos();
         if (rest <= 0) {
             *timeout = 1;
@@ -12373,7 +12697,7 @@ static int proc_wait(RtProc* p, int64_t nanos, int cancellable, int* timeout) {
         }
         int64_t ms = step;
         if (end != INT64_MAX && ms > rest / 1000000 + 1) ms = rest / 1000000 + 1;
-        if (proc_poll_in(p, ms)) return ST_OK;
+        (void)proc_poll_in(p, ms);
         step = step * 2 > 20 ? 20 : step * 2;
     }
 }
@@ -12478,6 +12802,7 @@ static int native_child(rv* out, const char* name, RObj* o, rv* args) {
         if (fatal_pending) proc_kill(p);
         int timeout = 0;
         proc_wait(p, -1, 0, &timeout);
+        cancel_after_release();
         /* erst nach seinem Ende aus dem Register: bis dahin beendet ihn auch proc_kill_all */
         mu_lock(&proc_mu);
         RtProc** pp = &rt_procs;
@@ -12497,6 +12822,9 @@ static int native_child(rv* out, const char* name, RObj* o, rv* args) {
         RtPipe* q = pipe_find(id);
         int ok = q != NULL;
         if (ok) {
+            /* der Text eines Aufrufs bleibt zusammen, auch wenn ein anderer Thread schreibt (R-13.65) */
+            int st = pipe_take(q);
+            if (st) return st;
             Buf tmp = { 0 };
             const char* p = "";
             int64_t len = 0;
@@ -12509,15 +12837,13 @@ static int native_child(rv* out, const char* name, RObj* o, rv* args) {
                 len = rt_s(args[0])->len;
             }
             if (rt_mt) sync_input(1);
-            /* der Text eines Aufrufs bleibt zusammen, auch wenn ein anderer Thread schreibt (R-13.65) */
-            mu_lock(&q->wmu);
             ok = q->fd != RT_NO_FD && fd_write_all(q->fd, p, len) == 0;
             if (!ok) fd_close(&q->fd);
-            mu_unlock(&q->wmu);
             xfree(tmp.p);
             if (rt_mt) {
                 sync_input(0);
-                int st = rt_cancel_point();
+                pipe_give(q);
+                st = rt_cancel_point();
                 if (st) return st;
             }
         }
@@ -12546,42 +12872,99 @@ static int native_child(rv* out, const char* name, RObj* o, rv* args) {
 
 /* ================================================================ cres.net (Standardbibliothek, Abschnitt 25)
  * Die eingebaute Klasse Sockets legt TcpStream, TcpReader, TcpWriter, TcpListener und
- * UdpSocket an; ihr Feld id ist die Nummer eines Eintrags in rt_nets. Gewartet wird mit poll
- * (WSAPoll) in Stücken von höchstens 20 ms, danach ist jeweils eine Abbruchstelle; wer wartet,
- * zählt als extern (R-13.79). Ein Socket entsteht unter spawn_mu und wird nicht vererbt. */
+ * UdpSocket an; ihr Feld id ist die Nummer eines Eintrags in rt_nets. Alle Sockets sind nicht
+ * blockierend. Gewartet wird mit poll (WSAPoll) in Stücken von höchstens 20 ms; vor und nach
+ * jedem liegt eine Abbruchstelle. Wer hier wartet, zählt nicht zu einer Verklemmung (R-13.79).
+ * Ein Lese- oder Schreibvorgang gehört ganz einem Thread (R-13.79): Er hält so lange das Recht
+ * reading oder writing des Eintrags (net_take, net_give). Ein Socket entsteht unter spawn_mu und
+ * wird nicht vererbt. */
 
 #ifdef _WIN32
 typedef SOCKET RtSock;
 #define RT_NO_SOCK INVALID_SOCKET
+typedef WSAPOLLFD RtPoll;
 #else
 typedef int RtSock;
 #define RT_NO_SOCK (-1)
+typedef struct pollfd RtPoll;
 #endif
+
+/* Puffer mit malloc: Verbindungen und Sitzungen leben über Threads hinweg */
+typedef struct TBuf {
+    unsigned char* p;
+    int64_t n, cap;
+} TBuf;
+
+/* Platz für n weitere Bytes; liefert das Ende des Inhalts */
+static unsigned char* tbuf_room(TBuf* b, int64_t n) {
+    if (b->n + n > b->cap) {
+        int64_t c = b->cap ? b->cap * 2 : 4096;
+        while (c < b->n + n) c *= 2;
+        unsigned char* p = (unsigned char*)realloc(b->p, (size_t)c);
+        if (!p) mem_oom();
+        b->p = p;
+        b->cap = c;
+    }
+    return b->p + b->n;
+}
+
+static void tbuf_add(TBuf* b, const void* s, int64_t n) {
+    if (n <= 0) return;
+    memcpy(tbuf_room(b, n), s, (size_t)n);
+    b->n += n;
+}
+
+static void tbuf_drop(TBuf* b, int64_t n) {
+    if (n >= b->n) {
+        b->n = 0;
+        return;
+    }
+    memmove(b->p, b->p + n, (size_t)(b->n - n));
+    b->n -= n;
+}
+
+static void tbuf_free(TBuf* b) {
+    free(b->p);
+    b->p = NULL;
+    b->n = b->cap = 0;
+}
 
 typedef struct RtTls RtTls;
 typedef struct RtTlsSrv RtTlsSrv;
+typedef struct TlsHalf TlsHalf;
 
 typedef struct RtNet {
     int64_t id;
     int kind;                       /* 0 Verbindung, 1 Listener, 2 UDP */
     RtSock s;
-    unsigned char* buf;             /* gelesen, aber noch nicht abgeholt */
-    int64_t nbuf, cap;
-    int eof, read_open, write_open;
+    TBuf in;                        /* gelesen, aber noch nicht abgeholt: ab pos */
+    int64_t pos;
+    int eof;
+    char* fail;                     /* Fehler der Sitzung, den das nächste Lesen wirft */
     int64_t rlimit;                 /* Lesegrenze in ns, 0 ohne (R-13.142) */
+    int read_open, write_open;
     char* target;
-    char sender[80];
+    char peer[80];                  /* Adresse der Gegenseite (R-13.72) */
     RtTls* tls;                     /* Sitzung einer TLS-Verbindung (Abschnitt 26) */
+    TBuf out;                       /* von der Sitzung verschlüsselt, noch nicht gesendet */
     RtTlsSrv* srv;                  /* Serverseite eines TlsListener */
-    RtMutex tmu, wmu;               /* Sitzung; Reihenfolge des Gesendeten */
+    TlsHalf* half;                  /* seine Verbindungen, deren Handshake läuft (R-13.83) */
+    RtMutex mu;                     /* schützt tls, out und die Felder darunter */
+    RtCond cv;
+    int reading, writing;           /* vergebene Rechte; in, pos, eof, fail und half gehören dem, der liest */
+    int ended;                      /* das Ende ist gesehen und nichts übrig (atEnd) */
     struct RtNet* next;
 } RtNet;
 
-static int tls_feed(RtNet* c, const unsigned char* raw, int64_t n);
-static int tls_write(RtNet* c, const char* p, int64_t n);
-static void tls_close_notify(RtNet* c);
+static void tls_feed(RtNet* c, const unsigned char* raw, int64_t n);
+static int tls_write(RtNet* c, const char* p, int64_t n, int* ok);
+static void tls_push(RtNet* c);
+static int tls_close_notify(RtNet* c);
+static int tls_late(RtNet* c);
+static int tls_throw(const char* target, const char* what);
 static void tls_free(RtTls* t);
 static void tls_srv_free(RtTlsSrv* s);
+static void tls_half_free(TlsHalf* h);
 
 static RtNet* rt_nets = NULL;
 static int64_t net_next = 1;
@@ -12633,13 +13016,12 @@ static void net_close_sock(RtSock s) {
 #endif
 }
 
-static void net_blocking(RtSock s, int blocking) {
+static void net_nonblocking(RtSock s) {
 #ifdef _WIN32
-    u_long nb = blocking ? 0 : 1;
+    u_long nb = 1;
     ioctlsocket(s, FIONBIO, &nb);
 #else
-    int fl = fcntl(s, F_GETFL, 0);
-    fcntl(s, F_SETFL, blocking ? (fl & ~O_NONBLOCK) : (fl | O_NONBLOCK));
+    fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) | O_NONBLOCK);
 #endif
 }
 
@@ -12659,6 +13041,7 @@ static RtSock net_socket(int family, int type, int proto) {
 #endif
 #endif
     mu_unlock(&spawn_mu);
+    if (s != RT_NO_SOCK) net_nonblocking(s);
     return s;
 }
 
@@ -12674,19 +13057,24 @@ static int net_throw(const char* target, const char* what, int code) {
     return throw_path("cres.net.NetException", &m, rt_str_c(target));
 }
 
-/* Einen Rechnernamen mit einem NUL-Zeichen gibt es nicht. Die C-Bibliothek sähe nur den Teil davor
- * und fände womöglich einen anderen Rechner. port < 0: Der Name steht allein (Dns::resolve). */
+/* R-13.71: Was kein Rechnername ist, scheitert hier und nicht je nach System anders. Bei einem
+ * NUL-Zeichen sähe die C-Bibliothek nur den Teil davor; einen leeren Namen und eine Adresse in
+ * eckigen Klammern nimmt Windows an, Linux nicht. port < 0: Der Name steht allein (Dns::resolve). */
 static int net_host_check(rv host, int64_t port) {
     RStr* h = rt_s(host);
-    if (!memchr(h->data, 0, (size_t)h->len)) return ST_OK;
+    const char* why = memchr(h->data, 0, (size_t)h->len) ? "the host name contains a NUL character"
+                    : h->len == 0 ? "the host name is empty"
+                    : h->data[0] == '[' ? "a host name has no brackets"
+                    : NULL;
+    if (!why) return ST_OK;
     Buf target = { 0 }, m = { 0 };
     int v6 = port >= 0 && memchr(h->data, ':', (size_t)h->len) != NULL;
-    if (v6) buf_str(&target, "[");
+    buf_str(&target, v6 ? "[" : "");
     buf_add(&target, h->data, h->len);
     if (v6) buf_str(&target, "]");
     if (port >= 0) buf_fmt(&target, ":%lld", (long long)port);
     buf_add(&m, target.p, target.n);
-    buf_str(&m, ": the host name contains a NUL character");
+    buf_fmt(&m, ": %s", why);
     return throw_path("cres.net.NetException", &m, buf_take(&target));
 }
 
@@ -12735,15 +13123,15 @@ static RtNet* net_find(int64_t id) {
     return p;
 }
 
-static int64_t net_add(int kind, RtSock s, const char* target) {
+static RtNet* net_add(int kind, RtSock s, const char* target) {
     RtNet* p = (RtNet*)calloc(1, sizeof(RtNet));
     if (!p) mem_oom();
 #ifdef _WIN32
-    InitializeSRWLock(&p->tmu);
-    InitializeSRWLock(&p->wmu);
+    InitializeSRWLock(&p->mu);
+    InitializeConditionVariable(&p->cv);
 #else
-    pthread_mutex_init(&p->tmu, NULL);
-    pthread_mutex_init(&p->wmu, NULL);
+    pthread_mutex_init(&p->mu, NULL);
+    pthread_cond_init(&p->cv, NULL);
 #endif
     p->kind = kind;
     p->s = s;
@@ -12754,9 +13142,8 @@ static int64_t net_add(int kind, RtSock s, const char* target) {
     p->id = net_next++;
     p->next = rt_nets;
     rt_nets = p;
-    int64_t id = p->id;
     mu_unlock(&net_mu);
-    return id;
+    return p;
 }
 
 static void net_free(int64_t id) {
@@ -12772,40 +13159,18 @@ static void net_free(int64_t id) {
     mu_unlock(&net_mu);
     if (!q) return;
     net_close_sock(q->s);
+    tls_half_free(q->half);
     if (q->tls) tls_free(q->tls);
     if (q->srv) tls_srv_free(q->srv);
-    free(q->buf);
+    tbuf_free(&q->in);
+    tbuf_free(&q->out);
+    xfree(q->fail);
     xfree(q->target);
 #ifndef _WIN32
-    pthread_mutex_destroy(&q->tmu);
-    pthread_mutex_destroy(&q->wmu);
+    pthread_mutex_destroy(&q->mu);
+    pthread_cond_destroy(&q->cv);
 #endif
     free(q);
-}
-
-/* alle Bytes senden; 1 gut (R-13.75: kein Signal bei geschlossener Verbindung) */
-static int net_send_all(RtSock s, const char* p, int64_t n) {
-    if (rt_mt) sync_input(1);
-    int ok = 1;
-    while (n > 0) {
-        int chunk = n > (1 << 30) ? (1 << 30) : (int)n;
-#ifdef MSG_NOSIGNAL
-        int w = (int)send(s, p, chunk, MSG_NOSIGNAL);
-#else
-        int w = (int)send(s, p, chunk, 0);
-#endif
-        if (w < 0) {
-#ifndef _WIN32
-            if (errno == EINTR) continue;
-#endif
-            ok = 0;
-            break;
-        }
-        p += w;
-        n -= w;
-    }
-    if (rt_mt) sync_input(0);
-    return ok;
 }
 
 /* Ende einer Zeitgrenze; nanos < 0: ohne Grenze */
@@ -12813,8 +13178,36 @@ static int64_t net_deadline(int64_t nanos) {
     return nanos < 0 ? INT64_MAX : sync_deadline(nanos);
 }
 
+/* Wie lange das nächste Stück eines Wartens bis end dauert: höchstens 20 ms, 0 nach end */
+static int64_t net_slice(int64_t end) {
+    if (end == INT64_MAX) return 20;
+    int64_t rest = end - mono_nanos();
+    if (rest <= 0) return 0;
+    return rest > 20000000 ? 20 : (rest + 999999) / 1000000;
+}
+
+/* höchstens ms Millisekunden warten, bis einer der Sockets bereit ist; > 0 bereit */
+static int net_poll_all(RtPoll* p, int n, int64_t ms) {
+#ifdef _WIN32
+    return WSAPoll(p, (ULONG)n, (int)ms);
+#else
+    int r = poll(p, (nfds_t)n, (int)ms);
+    return r < 0 && errno == EINTR ? 0 : r;
+#endif
+}
+
+static void net_poll_set(RtPoll* p, RtSock s, int write) {
+    p->fd = s;
+#ifdef _WIN32
+    p->events = write ? POLLWRNORM : POLLRDNORM;
+#else
+    p->events = write ? POLLOUT : POLLIN;
+#endif
+    p->revents = 0;
+}
+
 /* höchstens ms Millisekunden warten, bis s lesbar (write: schreibbar) ist; > 0 bereit */
-static int net_poll(RtSock s, int write, int ms) {
+static int net_poll(RtSock s, int write, int64_t ms) {
 #ifdef _WIN32
     if (write) {
         /* WSAPoll meldet einen gescheiterten Verbindungsaufbau nicht überall: select */
@@ -12824,51 +13217,167 @@ static int net_poll(RtSock s, int write, int ms) {
         FD_SET(s, &w);
         FD_SET(s, &e);
         struct timeval tv;
-        tv.tv_sec = ms / 1000;
-        tv.tv_usec = (ms % 1000) * 1000;
+        tv.tv_sec = (long)(ms / 1000);
+        tv.tv_usec = (long)(ms % 1000) * 1000;
         return select(0, NULL, &w, &e, &tv);
     }
-    WSAPOLLFD p;
-    p.fd = s;
-    p.events = POLLRDNORM;
-    p.revents = 0;
-    return WSAPoll(&p, 1, ms);
-#else
-    struct pollfd p;
-    p.fd = s;
-    p.events = write ? POLLOUT : POLLIN;
-    p.revents = 0;
-    int r = poll(&p, 1, ms);
-    if (r < 0 && errno == EINTR) r = 0;
-    return r;
 #endif
+    RtPoll p;
+    net_poll_set(&p, s, write);
+    return net_poll_all(&p, 1, ms);
 }
 
-/* wartet in Stücken von 20 ms, bis s bereit ist oder end erreicht; Abbruchstelle */
+/* wartet, bis s bereit ist oder end erreicht; Abbruchstelle vor und nach jedem Stück, denn ein
+ * Abbruch geht dem Ergebnis vor (R-16.6) */
 static int net_wait(RtSock s, int write, int64_t end, int* ready) {
+    int first = 1;
+    *ready = 0;
     for (;;) {
-        int64_t ms = 20;
-        if (end != INT64_MAX) {
-            int64_t rest = end - mono_nanos();
-            ms = rest <= 0 ? 0 : (rest + 999999) / 1000000;
-            if (ms > 20) ms = 20;
-        }
-        if (rt_mt) sync_input(1);
-        int r = net_poll(s, write, (int)ms);
         if (rt_mt) {
-            sync_input(0);
             int st = rt_cancel_point();
             if (st) return st;
         }
-        if (r != 0) {
-            *ready = 1;
+        int64_t ms = net_slice(end);
+        if (*ready || (ms == 0 && !first)) return ST_OK;
+        *ready = net_poll(s, write, ms) != 0;
+        first = 0;
+    }
+}
+
+/* Recht auf das Lesen (right = &c->reading) oder das Schreiben (&c->writing) einer Verbindung.
+ * Wer wartet, achtet auf seine Zeitgrenze und den Abbruch; *got = 0 nach Ablauf von end. */
+static int net_take(RtNet* c, int* right, int64_t end, int* got) {
+    int st = ST_OK;
+    mu_lock(&c->mu);
+    while (*right && !st) {
+        int64_t ms = net_slice(end);
+        if (ms == 0) break;
+        cv_wait(&c->cv, &c->mu, ms);
+        st = rt_cancel_point();
+    }
+    *got = !st && !*right;
+    if (*got) *right = 1;
+    mu_unlock(&c->mu);
+    return st;
+}
+
+static void net_give(RtNet* c, int* right) {
+    mu_lock(&c->mu);
+    *right = 0;
+    if (right == &c->reading) c->ended = c->eof && c->pos == c->in.n;
+    mu_unlock(&c->mu);
+    cv_all(&c->cv);
+}
+
+/* Bricht das Programm ab? Dann wartet das Schließen einer Verbindung auf nichts mehr. */
+static int net_hurry(void) {
+    return RT_LD32(&rt_cancel) || (guest_call && RT_LD32(&guest_stop));
+}
+
+/* Sendet, was ohne Warten geht (höchstens 64 KB): Zahl der Bytes, 0 kein Platz, -1 die Verbindung
+ * ist zu Ende (R-13.75: kein Signal bei geschlossener Verbindung) */
+static int64_t net_send_some(RtSock s, const void* p, int64_t n) {
+    int chunk = n > 65536 ? 65536 : (int)n;
+    for (;;) {
+#ifdef MSG_NOSIGNAL
+        int w = (int)send(s, (const char*)p, chunk, MSG_NOSIGNAL);
+#else
+        int w = (int)send(s, (const char*)p, chunk, 0);
+#endif
+        if (w >= 0) return w;
+#ifndef _WIN32
+        if (errno == EINTR) continue;
+#endif
+        return net_is_again(net_errno()) ? 0 : -1;
+    }
+}
+
+/* alle Bytes senden: *ok = 1 gut, 0 Verbindung zu Ende, -1 end erreicht */
+static int net_send_all(RtSock s, const void* p, int64_t n, int64_t end, int* ok) {
+    const char* q = (const char*)p;
+    *ok = 1;
+    while (n > 0) {
+        int64_t w = net_send_some(s, q, n);
+        if (w < 0) {
+            *ok = 0;
             return ST_OK;
         }
-        if (end != INT64_MAX && mono_nanos() >= end) {
-            *ready = 0;
-            return ST_OK;
+        q += w;
+        n -= w;
+        if (w == 0) {
+            int ready = 0;
+            int st = net_wait(s, 1, end, &ready);
+            if (st) return st;
+            if (!ready) {
+                *ok = -1;
+                return ST_OK;
+            }
         }
     }
+    return ST_OK;
+}
+
+#define NET_LINGER_NS 1000000000LL      /* so lange wartet das Schließen höchstens ... */
+#define NET_LINGER_IDLE_NS 200000000LL  /* ... und so lange, wenn nichts mehr kommt */
+
+/* Beendet die Schreibrichtung und verwirft, was ungelesen im Socket liegt (R-13.74). Sonst schickte
+ * das System beim Schließen ein RST, und die Gegenseite verlöre Bytes, die sie noch nicht abgeholt
+ * hat. War etwas da oder ist mehr zu erwarten (more), wartet es, bis die Gegenseite schließt oder
+ * schweigt, höchstens limit. */
+static void net_finish(RtSock s, int64_t limit, int more) {
+    char junk[16384];
+    int64_t end = 0, idle = 0;
+#ifdef _WIN32
+    shutdown(s, SD_SEND);
+#else
+    shutdown(s, SHUT_WR);
+#endif
+    for (;;) {
+        int got = (int)recv(s, junk, (int)sizeof junk, 0);
+        if (got == 0 || (got < 0 && !net_is_again(net_errno()))) return;
+        if (got < 0 && !end && !more) return;
+        int64_t now = mono_nanos();
+        if (got > 0 || !end) idle = now + NET_LINGER_IDLE_NS;
+        if (!end) end = now + limit;
+        if (now >= end || now >= idle || net_hurry()) return;
+        if (got < 0) net_poll(s, 0, 20);
+    }
+}
+
+/* Schließt ein Ende; mit dem zweiten die Verbindung (R-13.74) */
+static int net_close_end(RtNet* c, int writer) {
+    int st = ST_OK;
+    if (writer) {
+        /* Hier schreibt höchstens noch der Lesende, was seine Sitzung zu sagen hat (tls_push) */
+        mu_lock(&c->mu);
+        while (c->writing) cv_wait(&c->cv, &c->mu, 20);
+        int open = c->write_open;
+        c->writing = 1;
+        mu_unlock(&c->mu);
+        if (open) {
+            /* R-13.84: das Ende zuerst verschlüsselt melden */
+            if (c->tls) st = tls_close_notify(c);
+#ifdef _WIN32
+            shutdown(c->s, SD_SEND);
+#else
+            shutdown(c->s, SHUT_WR);
+#endif
+        }
+    }
+    mu_lock(&c->mu);
+    if (writer) {
+        c->writing = 0;
+        c->write_open = 0;
+    } else {
+        c->read_open = 0;
+    }
+    int done = !c->read_open && !c->write_open;
+    mu_unlock(&c->mu);
+    if (done) {
+        net_finish(c->s, net_hurry() ? 0 : NET_LINGER_NS, tls_late(c));
+        net_free(c->id);
+    }
+    return st;
 }
 
 static int net_lookup(const char* host, int64_t port, int socktype, int flags, struct addrinfo** res) {
@@ -12879,39 +13388,29 @@ static int net_lookup(const char* host, int64_t port, int socktype, int flags, s
     hints.ai_flags = flags;
     char ps[16];
     snprintf(ps, sizeof ps, "%lld", (long long)port);
+    /* unter den Aufrufen des Netzes der einzige, den nichts unterbricht */
     if (rt_mt) sync_input(1);
-    int r = getaddrinfo(host, ps, &hints, res);
+    int r = getaddrinfo(host, port < 0 ? NULL : ps, &hints, res);
     if (rt_mt) sync_input(0);
     return r;
 }
 
 /* Verbindung eintragen und ein TcpStream anlegen; tls liegt dann unter ihr (Abschnitt 26) */
-static int net_conn_object_tls(rv* out, RtSock s, const char* target, RtTls* tls) {
+static int net_conn_object(rv* out, RtSock s, const char* target, const char* peer, RtTls* tls) {
     int one = 1;
     setsockopt(s, IPPROTO_TCP, TCP_NODELAY, (const char*)&one, sizeof one);
-    int64_t id = net_add(0, s, target);
-    if (tls) {
-        RtNet* c = net_find(id);
-        c->tls = tls;
-        /* Daten, die mit dem Ende des Handshakes kamen */
-        int st = tls_feed(c, NULL, 0);
-        if (st) {
-            net_free(id);
-            return st;
-        }
-    }
+    RtNet* c = net_add(0, s, target);
+    snprintf(c->peer, sizeof c->peer, "%s", peer);
+    c->tls = tls;
+    /* Daten, die mit dem Ende des Handshakes kamen */
+    if (tls) tls_feed(c, NULL, 0);
     rv a[1];
-    a[0] = rv_i64(id);
+    a[0] = rv_i64(c->id);
     int st = rt_std_new(out, "cres.net.TcpStream", 1, a);
-    if (st) net_free(id);
+    if (st) net_free(c->id);
     return st;
 }
 
-static int net_conn_object(rv* out, RtSock s, const char* target) {
-    return net_conn_object_tls(out, s, target, NULL);
-}
-
-/* Sockets.connect: die Adressen des Namens der Reihe nach (R-13.72) */
 /* Windows wertet ein RST auf das SYN nicht sofort als Abweisung, sondern wiederholt das SYN; ein
  * abgewiesener Verbindungsaufbau dauert so etwa 2 s, auch über Loopback (unter "localhost" zuerst
  * ::1, auch wenn der Server nur an 127.0.0.1 lauscht). Auf Loopback geht kein Paket verloren:
@@ -12939,8 +13438,9 @@ static void net_loopback_fast(RtSock s, const struct sockaddr* a) {
 #endif
 }
 
-/* Verbindung bis end als roher Socket; *res bleibt RT_NO_SOCK nach Ablauf (R-13.72) */
-static int net_connect_raw(const char* host, int64_t port, int64_t end, const char* target, RtSock* result) {
+/* Verbindung bis end als roher Socket, die Adressen des Namens der Reihe nach (R-13.72); *result
+ * bleibt RT_NO_SOCK nach Ablauf. peer bekommt die Adresse der Gegenseite. */
+static int net_connect_raw(const char* host, int64_t port, int64_t end, const char* target, RtSock* result, char* peer, size_t peer_n) {
     *result = RT_NO_SOCK;
     struct addrinfo* res = NULL;
     int gai = net_lookup(host, port, SOCK_STREAM, 0, &res);
@@ -12953,7 +13453,6 @@ static int net_connect_raw(const char* host, int64_t port, int64_t end, const ch
             last = net_errno();
             continue;
         }
-        net_blocking(s, 0);
         net_loopback_fast(s, ai->ai_addr);
         int r = connect(s, ai->ai_addr, (int)ai->ai_addrlen);
         if (r != 0) {
@@ -12989,7 +13488,7 @@ static int net_connect_raw(const char* host, int64_t port, int64_t end, const ch
                 continue;
             }
         }
-        net_blocking(s, 1);
+        net_addr_text(peer, peer_n, ai->ai_addr);
         ok = s;
     }
     freeaddrinfo(res);
@@ -13007,17 +13506,18 @@ static int net_connect(rv* out, const char* host, int64_t port, int64_t nanos) {
     Buf target = { 0 };
     net_target(&target, host, port);
     RtSock s = RT_NO_SOCK;
-    int st = net_connect_raw(host, port, net_deadline(nanos), target.p, &s);
+    char peer[80] = "";
+    int st = net_connect_raw(host, port, net_deadline(nanos), target.p, &s, peer, sizeof peer);
     if (st == ST_OK) {
         if (s == RT_NO_SOCK) *out = rv_null();
-        else st = net_conn_object(out, s, target.p);
+        else st = net_conn_object(out, s, target.p, peer, NULL);
     }
     xfree(target.p);
     return st;
 }
 
 /* Sockets.listen und Sockets.bindUdp: die erste Adresse, an die sich binden lässt */
-static int net_bind_id(const char* host, int64_t port, int udp, const char* target, int64_t* id_out) {
+static int net_bind_id(const char* host, int64_t port, int udp, const char* target, RtNet** entry) {
     struct addrinfo* res = NULL;
     int gai = net_lookup(host, port, udp ? SOCK_DGRAM : SOCK_STREAM, AI_PASSIVE, &res);
     if (gai != 0 || !res) return net_throw(target, "no address", 0);
@@ -13044,8 +13544,7 @@ static int net_bind_id(const char* host, int64_t port, int udp, const char* targ
     }
     freeaddrinfo(res);
     if (ok == RT_NO_SOCK) return net_throw(target, last ? net_what(last) : "no address", last);
-    if (!udp) net_blocking(ok, 0);
-    *id_out = net_add(udp ? 2 : 1, ok, target);
+    *entry = net_add(udp ? 2 : 1, ok, target);
     return ST_OK;
 }
 
@@ -13053,27 +13552,21 @@ static int net_bind(rv* out, const char* host, int64_t port, int udp) {
     net_init();
     Buf target = { 0 };
     net_target(&target, host, port);
-    int64_t id = 0;
-    int st = net_bind_id(host, port, udp, target.p, &id);
+    RtNet* entry = NULL;
+    int st = net_bind_id(host, port, udp, target.p, &entry);
     xfree(target.p);
     if (st) return st;
     rv a[1];
-    a[0] = rv_i64(id);
+    a[0] = rv_i64(entry->id);
     st = rt_std_new(out, udp ? "cres.net.UdpSocket" : "cres.net.TcpListener", 1, a);
-    if (st) net_free(id);
+    if (st) net_free(entry->id);
     return st;
 }
 
-/* nächste Verbindung bis end als roher Socket; *res bleibt RT_NO_SOCK nach Ablauf */
-static int net_accept_raw(RtNet* l, int64_t end, RtSock* result, char* peer_text, size_t peer_n) {
+/* Nimmt eine wartende Verbindung an, ohne zu warten; *result bleibt RT_NO_SOCK, wenn keine da ist */
+static int net_accept_now(RtNet* l, RtSock* result, char* peer_text, size_t peer_n) {
     *result = RT_NO_SOCK;
-    /* wer auf Verbindungen wartet, hat seine Ausgabe vorher geschrieben (etwa die Adresse eines Servers) */
-    out_flush();
     for (;;) {
-        int ready = 0;
-        int st = net_wait(l->s, 0, end, &ready);
-        if (st) return st;
-        if (!ready) return ST_OK;
         struct sockaddr_storage peer;
         socklen_t len = sizeof peer;
         mu_lock(&spawn_mu);
@@ -13088,10 +13581,11 @@ static int net_accept_raw(RtNet* l, int64_t end, RtSock* result, char* peer_text
         }
         mu_unlock(&spawn_mu);
         if (s == RT_NO_SOCK) {
-            if (net_is_again(e) || net_is_reset(e)) continue;
+            if (net_is_again(e)) return ST_OK;
+            if (net_is_reset(e)) continue;      /* die Gegenseite hat schon aufgegeben */
             return net_throw(l->target, net_what(e), e);
         }
-        net_blocking(s, 1);
+        net_nonblocking(s);
 #ifdef SO_NOSIGPIPE
         int one = 1;
         setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
@@ -13102,86 +13596,101 @@ static int net_accept_raw(RtNet* l, int64_t end, RtSock* result, char* peer_text
     }
 }
 
+/* Warten mehrere Threads, nimmt jeder selbst an; welcher die nächste Verbindung bekommt, ist offen */
 static int net_accept(rv* out, int64_t id, int64_t nanos) {
     RtNet* l = net_find(id);
     if (!l) return rt_internal("Socket is missing");
-    RtSock s = RT_NO_SOCK;
-    char text[80];
-    int st = net_accept_raw(l, net_deadline(nanos), &s, text, sizeof text);
-    if (st) return st;
-    if (s == RT_NO_SOCK) {
-        *out = rv_null();
-        return ST_OK;
+    int64_t end = net_deadline(nanos);
+    /* wer auf Verbindungen wartet, hat seine Ausgabe vorher geschrieben (etwa die Adresse eines Servers) */
+    out_flush();
+    for (;;) {
+        RtSock s;
+        char peer[80];
+        int st = net_accept_now(l, &s, peer, sizeof peer);
+        if (st) return st;
+        if (s != RT_NO_SOCK) return net_conn_object(out, s, peer, peer, NULL);
+        int ready = 0;
+        st = net_wait(l->s, 0, end, &ready);
+        if (st) return st;
+        if (!ready) {
+            *out = rv_null();
+            return ST_OK;
+        }
     }
-    return net_conn_object(out, s, text);
 }
 
-/* mehr Bytes in den Puffer lesen; *timeout nach Ablauf von end */
+/* Mehr Bytes in den Puffer lesen, mit dem Recht zu lesen; *timeout nach Ablauf von end. Kommt
+ * nichts Lesbares hinzu (angefangener Datensatz, Ende), ruft der Aufrufer erneut. */
 static int net_fill(RtNet* c, int64_t want, int64_t end, int* timeout) {
-    if (c->eof) return ST_OK;
-    int ready = 0;
-    int st = net_wait(c->s, 0, end, &ready);
-    if (st) return st;
-    if (!ready) {
-        *timeout = 1;
-        return ST_OK;
-    }
-    if (c->tls) {
-        unsigned char raw[16384];
-        if (rt_mt) sync_input(1);
-        int got = (int)recv(c->s, (char*)raw, (int)sizeof raw, 0);
-        int e = net_errno();
+    for (;;) {
         if (rt_mt) {
-            sync_input(0);
-            st = rt_cancel_point();
+            int st = rt_cancel_point();
             if (st) return st;
         }
-        if (got > 0) return tls_feed(c, raw, got);
-        /* Ende ohne close_notify gilt ebenfalls als Ende (R-13.84) */
+        if (c->fail) {
+            char* what = c->fail;
+            c->fail = NULL;
+            c->eof = 1;
+            int st = tls_throw(c->target, what);
+            xfree(what);
+            return st;
+        }
+        if (c->eof) return ST_OK;
+        int got;
+        if (c->tls) {
+            unsigned char raw[16384];
+            got = (int)recv(c->s, (char*)raw, (int)sizeof raw, 0);
+            if (got > 0) {
+                tls_feed(c, raw, got);
+                return ST_OK;
+            }
+        } else {
+            if (want < 1) want = 1;
+            if (want > 65536) want = 65536;
+            if (c->pos > 0 && c->in.n + want > c->in.cap) {
+                tbuf_drop(&c->in, c->pos);
+                c->pos = 0;
+            }
+            unsigned char* p = tbuf_room(&c->in, want);
+            got = (int)recv(c->s, (char*)p, (int)want, 0);
+            if (got > 0) {
+                c->in.n += got;
+                return ST_OK;
+            }
+        }
+        int e = got < 0 ? net_errno() : 0;
+        /* Ein Ende ohne close_notify gilt ebenfalls als Ende (R-13.84) */
         if (got == 0 || net_is_reset(e)) {
             c->eof = 1;
             return ST_OK;
         }
-        if (net_is_again(e)) return ST_OK;
-        return net_throw(c->target, net_what(e), e);
-    }
-    if (want < 1) want = 1;
-    if (want > 65536) want = 65536;
-    if (c->nbuf + want > c->cap) {
-        int64_t cap = c->cap ? c->cap : 4096;
-        while (cap < c->nbuf + want) cap *= 2;
-        unsigned char* nb = (unsigned char*)realloc(c->buf, (size_t)cap);
-        if (!nb) mem_oom();
-        c->buf = nb;
-        c->cap = cap;
-    }
-    if (rt_mt) sync_input(1);
-    int got = (int)recv(c->s, (char*)c->buf + c->nbuf, (int)want, 0);
-    int e = net_errno();
-    if (rt_mt) {
-        sync_input(0);
-        st = rt_cancel_point();
+        if (!net_is_again(e)) return net_throw(c->target, net_what(e), e);
+        int ready = 0;
+        int st = net_wait(c->s, 0, end, &ready);
         if (st) return st;
+        if (!ready) {
+            *timeout = 1;
+            return ST_OK;
+        }
     }
-    if (got > 0) {
-        c->nbuf += got;
-        return ST_OK;
-    }
-    if (got == 0 || net_is_reset(e)) {
-        c->eof = 1;
-        return ST_OK;
-    }
-    if (net_is_again(e)) return ST_OK;
-    return net_throw(c->target, net_what(e), e);
 }
 
 static void net_consume(RtNet* c, int64_t n) {
-    memmove(c->buf, c->buf + n, (size_t)(c->nbuf - n));
-    c->nbuf -= n;
+    c->pos += n;
+    if (c->pos >= c->in.n) c->pos = c->in.n = 0;
 }
 
 static rv net_byte_vec(const unsigned char* p, int64_t n) {
     return rv_obj(vec_of_bytes((const char*)p, n), F_OWN);
+}
+
+/* Die nächsten n Bytes des Puffers als Text, ohne end Bytes am Ende */
+static rv net_take_text(RtNet* c, int64_t n, int64_t end) {
+    Buf b = { 0 };
+    buf_str(&b, "");
+    utf8_lossy(&b, c->in.p + c->pos, n - end);
+    net_consume(c, n);
+    return buf_take(&b);
 }
 
 /* Bytes eines Arguments vom Typ Slice<byte> */
@@ -13194,86 +13703,144 @@ static void net_arg_bytes(Buf* b, rv d) {
     }
 }
 
-/* Ende des nächsten Wartens: ohne eigene Zeitangabe (nanos < 0) die Lesegrenze der Verbindung,
- * je Warten neu gerechnet (R-13.142) */
-static int64_t net_read_end(RtNet* c, int64_t nanos, int64_t end) {
-    return nanos < 0 && c->rlimit > 0 ? sync_deadline(c->rlimit) : end;
-}
+enum { NET_BYTES, NET_LINE, NET_ALL };
 
-static int net_read(rv* out, int64_t id, int64_t max, int64_t nanos) {
-    RtNet* c = net_find(id);
-    if (!c) return rt_internal("Socket is missing");
-    int64_t end = net_deadline(nanos);
+/* Ein Lesevorgang mit dem Recht zu lesen; *out bleibt null nach Ablauf von end */
+static int net_read_held(rv* out, RtNet* c, int what, int64_t max, int64_t nanos, int64_t end) {
+    int64_t searched = 0;
     for (;;) {
-        if (c->nbuf > 0) {
-            int64_t n = max < c->nbuf ? max : c->nbuf;
-            *out = net_byte_vec(c->buf, n);
+        int64_t have = c->in.n - c->pos;
+        const unsigned char* p = c->in.p + c->pos;
+        if (what == NET_BYTES && (have > 0 || c->eof)) {
+            int64_t n = max < have ? max : have;
+            *out = net_byte_vec(p, n);
             net_consume(c, n);
             return ST_OK;
         }
-        if (c->eof) {
-            *out = net_byte_vec(NULL, 0);
+        if (what == NET_LINE) {
+            const unsigned char* lf = have > searched ? (const unsigned char*)memchr(p + searched, '\n', (size_t)(have - searched)) : NULL;
+            if (lf) {
+                int64_t n = lf - p;
+                *out = net_take_text(c, n + 1, n > 0 && p[n - 1] == '\r' ? 2 : 1);
+                return ST_OK;
+            }
+            searched = have;
+        }
+        if (what != NET_BYTES && c->eof) {
+            if (what == NET_ALL || have > 0) *out = net_take_text(c, have, 0);
             return ST_OK;
         }
+        /* Ohne eigene Zeitangabe gilt die Lesegrenze der Verbindung, je Warten neu gerechnet (R-13.142) */
+        int64_t until = nanos < 0 && c->rlimit > 0 ? sync_deadline(c->rlimit) : end;
         int timeout = 0;
-        int st = net_fill(c, max, net_read_end(c, nanos, end), &timeout);
+        int st = net_fill(c, what == NET_BYTES ? max : 65536, until, &timeout);
         if (st) return st;
-        if (timeout) {
-            if (nanos < 0) return net_timeout(c);
-            *out = rv_null();
-            return ST_OK;
-        }
+        if (timeout) return nanos < 0 ? net_timeout(c) : ST_OK;
     }
 }
 
-static int net_read_line(rv* out, int64_t id, int64_t nanos) {
+static int net_read(rv* out, int64_t id, int what, int64_t max, int64_t nanos) {
     RtNet* c = net_find(id);
     if (!c) return rt_internal("Socket is missing");
     int64_t end = net_deadline(nanos);
-    int64_t searched = 0;
-    for (;;) {
-        unsigned char* lf = c->nbuf > searched ? (unsigned char*)memchr(c->buf + searched, '\n', (size_t)(c->nbuf - searched)) : NULL;
-        if (lf) {
-            int64_t pos = lf - c->buf;
-            int64_t n = pos > 0 && c->buf[pos - 1] == '\r' ? pos - 1 : pos;
-            Buf b = { 0 };
-            buf_str(&b, "");
-            utf8_lossy(&b, c->buf, n);
-            net_consume(c, pos + 1);
-            *out = buf_take(&b);
-            return ST_OK;
-        }
-        searched = c->nbuf;
-        if (c->eof) {
-            if (c->nbuf == 0) {
-                *out = rv_null();
-                return ST_OK;
-            }
-            Buf b = { 0 };
-            buf_str(&b, "");
-            utf8_lossy(&b, c->buf, c->nbuf);
-            c->nbuf = 0;
-            *out = buf_take(&b);
-            return ST_OK;
-        }
-        int timeout = 0;
-        int st = net_fill(c, 65536, net_read_end(c, nanos, end), &timeout);
-        if (st) return st;
-        if (timeout) {
-            if (nanos < 0) return net_timeout(c);
-            *out = rv_null();
-            return ST_OK;
-        }
-    }
+    int got = 0;
+    *out = rv_null();
+    int st = net_take(c, &c->reading, end, &got);
+    if (st || !got) return st;
+    st = net_read_held(out, c, what, max, nanos, end);
+    net_give(c, &c->reading);
+    return st;
 }
 
-static int net_write(RtNet* c, const char* p, int64_t n) {
-    if (!c->write_open) return 0;
-    if (c->tls) return tls_write(c, p, n);
-    mu_lock(&c->wmu);
-    int ok = net_send_all(c->s, p, n);
-    mu_unlock(&c->wmu);
-    return ok;
+/* Ein Schreibvorgang; *ok = 0, wenn die Schreibrichtung zu Ende ist (R-13.75) */
+static int net_write(RtNet* c, const char* p, int64_t n, int* ok) {
+    int got = 0;
+    *ok = 0;
+    int st = net_take(c, &c->writing, INT64_MAX, &got);
+    if (st) return st;
+    if (c->write_open) st = c->tls ? tls_write(c, p, n, ok) : net_send_all(c->s, p, n, INT64_MAX, ok);
+    net_give(c, &c->writing);
+    /* Was der Lesende inzwischen zu senden bekam, durfte er nicht selbst senden */
+    if (c->tls) tls_push(c);
+    return st;
+}
+
+/* Das nächste Datagramm mit seinem Absender als Tupel, null nach Ablauf (R-13.77). Empfangen
+ * mehrere Threads, bekommt jeder ein eigenes. */
+static int net_receive(rv* out, RtNet* u, int64_t end) {
+    unsigned char* data = (unsigned char*)xmalloc(65536);
+    int st = ST_OK, ready = 1;
+    *out = rv_null();
+    while (!st && ready) {
+        struct sockaddr_storage from;
+        socklen_t len = sizeof from;
+        int got = (int)recvfrom(u->s, (char*)data, 65536, 0, (struct sockaddr*)&from, &len);
+        if (got >= 0) {
+            char text[80];
+            net_addr_text(text, sizeof text, (struct sockaddr*)&from);
+            RAgg* a = agg_new(2);
+            a->items[0] = net_byte_vec(data, got);
+            a->items[1] = rt_str_c(text);
+            *out = tup_of(a);
+            break;
+        }
+        int e = net_errno();
+        /* ein früheres Datagramm kam nicht an (Windows meldet das hier) */
+        if (net_is_reset(e)) continue;
+        if (net_is_again(e)) st = net_wait(u->s, 0, end, &ready);
+        else st = net_throw(u->target, net_what(e), e);
+    }
+    xfree(data);
+    return st;
+}
+
+static int net_send_to(RtNet* u, const char* ip, int64_t port, rv bytes) {
+    Buf target = { 0 };
+    net_target(&target, ip, port);
+    struct addrinfo* res = NULL;
+    int st = ST_OK;
+    if (net_lookup(ip, port, SOCK_DGRAM, AI_NUMERICHOST, &res) != 0 || !res) {
+        st = net_throw(target.p, "no address", 0);
+        xfree(target.p);
+        return st;
+    }
+    Buf b = { 0 };
+    net_arg_bytes(&b, bytes);
+    while (!st) {
+        if (sendto(u->s, b.p, (int)b.n, 0, res->ai_addr, (int)res->ai_addrlen) >= 0) break;
+        int e = net_errno(), ready = 0;
+        if (net_is_again(e)) st = net_wait(u->s, 1, INT64_MAX, &ready);
+        else st = net_throw(target.p, net_what(e), e);
+    }
+    freeaddrinfo(res);
+    xfree(b.p);
+    xfree(target.p);
+    return st;
+}
+
+/* Dns::resolve: die Adressen in der Reihenfolge des Systems ohne Doppelte (R-13.71) */
+static int net_resolve(rv* out, const char* host) {
+    net_init();
+    struct addrinfo* res = NULL;
+    if (net_lookup(host, -1, SOCK_STREAM, 0, &res) != 0) return net_throw(host, "no address", 0);
+    RObj* v = rt_vec_new(4);
+    char seen[16][64];
+    int nseen = 0;
+    for (struct addrinfo* ai = res; ai; ai = ai->ai_next) {
+        char ip[64] = "";
+        if (ai->ai_family == AF_INET6) inet_ntop(AF_INET6, (void*)&((struct sockaddr_in6*)ai->ai_addr)->sin6_addr, ip, sizeof ip);
+        else if (ai->ai_family == AF_INET) inet_ntop(AF_INET, (void*)&((struct sockaddr_in*)ai->ai_addr)->sin_addr, ip, sizeof ip);
+        else continue;
+        int dup = 0;
+        for (int i = 0; i < nseen; i++)
+            if (!strcmp(seen[i], ip)) dup = 1;
+        if (dup) continue;
+        if (nseen < 16) strcpy(seen[nseen++], ip);
+        rt_vec_push(v, rt_str_c(ip));
+    }
+    freeaddrinfo(res);
+    *out = rv_obj(v, F_OWN);
+    return ST_OK;
 }
 
 #include "cres_tls.h"
@@ -13284,238 +13851,105 @@ static int native_net(rv* out, const char* name, rv* args) {
     if (named || NN("resolve")) {
         int st = net_host_check(args[0], named ? args[1].v.i : -1);
         if (st) return st;
-    }
-    if (NN("resolve")) {
-        net_init();
         const char* host = rt_s(args[0])->data;
-        struct addrinfo hints;
-        memset(&hints, 0, sizeof hints);
-        hints.ai_family = AF_UNSPEC;
-        hints.ai_socktype = SOCK_STREAM;
-        struct addrinfo* res = NULL;
-        if (rt_mt) sync_input(1);
-        int gai = getaddrinfo(host, NULL, &hints, &res);
-        if (rt_mt) sync_input(0);
-        if (gai != 0) return net_throw(host, "no address", 0);
-        RObj* v = rt_vec_new(4);
-        char seen[16][64];
-        int nseen = 0;
-        for (struct addrinfo* ai = res; ai; ai = ai->ai_next) {
-            char ip[64] = "";
-            if (ai->ai_family == AF_INET6) inet_ntop(AF_INET6, (void*)&((struct sockaddr_in6*)ai->ai_addr)->sin6_addr, ip, sizeof ip);
-            else if (ai->ai_family == AF_INET) inet_ntop(AF_INET, (void*)&((struct sockaddr_in*)ai->ai_addr)->sin_addr, ip, sizeof ip);
-            else continue;
-            int dup = 0;
-            for (int i = 0; i < nseen; i++)
-                if (!strcmp(seen[i], ip)) dup = 1;
-            if (dup) continue;
-            if (nseen < 16) strcpy(seen[nseen++], ip);
-            rt_vec_push(v, rt_str_c(ip));
-        }
-        freeaddrinfo(res);
-        *out = rv_obj(v, F_OWN);
-        return ST_OK;
+        if (!named) return net_resolve(out, host);
+        if (NN("connect")) return net_connect(out, host, args[1].v.i, args[2].v.i);
+        return net_bind(out, host, args[1].v.i, NN("bindUdp"));
     }
-    if (NN("connect")) return net_connect(out, rt_s(args[0])->data, args[1].v.i, args[2].v.i);
-    if (NN("listen")) return net_bind(out, rt_s(args[0])->data, args[1].v.i, 0);
-    if (NN("bindUdp")) return net_bind(out, rt_s(args[0])->data, args[1].v.i, 1);
-    if (NN("accept")) return net_accept(out, args[0].v.i, args[1].v.i);
+    int64_t id = args[0].v.i;
+    if (NN("accept")) return net_accept(out, id, args[1].v.i);
     if (NN("reader")) {
         rv a[1];
-        a[0] = rv_i64(args[0].v.i);
+        a[0] = rv_i64(id);
         return rt_std_new(out, "cres.net.TcpReader", 1, a);
     }
     if (NN("writer")) {
         rv a[2];
-        a[0] = rv_i64(args[0].v.i);
+        a[0] = rv_i64(id);
         a[1] = rv_bool(args[1].v.i != 0);
         return rt_std_new(out, "cres.net.TcpWriter", 2, a);
     }
-    if (NN("address")) {
-        RtNet* c = net_find(args[0].v.i);
-        if (!c) return rt_internal("Socket is missing");
-        struct sockaddr_storage sa;
-        socklen_t len = sizeof sa;
-        int r = args[1].v.i ? getpeername(c->s, (struct sockaddr*)&sa, &len) : getsockname(c->s, (struct sockaddr*)&sa, &len);
-        if (r != 0) {
-            int e = net_errno();
-            return net_throw(c->target, net_what(e), e);
+    if (NN("read")) return net_read(out, id, NET_BYTES, args[1].v.i, args[2].v.i);
+    if (NN("readLine")) return net_read(out, id, NET_LINE, 0, args[1].v.i);
+    if (NN("readAll")) return net_read(out, id, NET_ALL, 0, -1);
+    RtNet* c = net_find(id);
+    if (NN("atEnd")) {
+        int ended = 1;
+        if (c) {
+            mu_lock(&c->mu);
+            ended = c->ended;
+            mu_unlock(&c->mu);
         }
+        *out = rv_bool(ended);
+        return ST_OK;
+    }
+    if (NN("target")) {
+        *out = rt_str_c(c && c->target ? c->target : "");
+        return ST_OK;
+    }
+    *out = rv_void();
+    if (NN("closeEnd")) return c ? net_close_end(c, args[1].v.i != 0) : ST_OK;
+    if (NN("close")) {
+        net_free(id);
+        return ST_OK;
+    }
+    if (!c) return rt_internal("Socket is missing");
+    if (NN("address")) {
         char text[80];
-        net_addr_text(text, sizeof text, (struct sockaddr*)&sa);
+        if (args[1].v.i) {
+            /* gemerkt: Das System nennt sie nicht mehr, wenn die Gegenseite abgebrochen hat */
+            snprintf(text, sizeof text, "%s", c->peer);
+        } else {
+            struct sockaddr_storage sa;
+            socklen_t len = sizeof sa;
+            if (getsockname(c->s, (struct sockaddr*)&sa, &len) != 0) {
+                int e = net_errno();
+                return net_throw(c->target, net_what(e), e);
+            }
+            net_addr_text(text, sizeof text, (struct sockaddr*)&sa);
+        }
         *out = rt_str_c(text);
         return ST_OK;
     }
     if (NN("setReadLimit")) {
-        RtNet* c = net_find(args[0].v.i);
-        if (!c) return rt_internal("Socket is missing");
         c->rlimit = args[1].v.i > 0 ? args[1].v.i : 0;
-        *out = rv_void();
         return ST_OK;
     }
     if (NN("readLimit")) {
-        RtNet* c = net_find(args[0].v.i);
-        *out = rv_i64(c ? c->rlimit : 0);
-        return ST_OK;
-    }
-    if (NN("read")) return net_read(out, args[0].v.i, args[1].v.i, args[2].v.i);
-    if (NN("readLine")) return net_read_line(out, args[0].v.i, args[1].v.i);
-    if (NN("readAll")) {
-        RtNet* c = net_find(args[0].v.i);
-        if (!c) return rt_internal("Socket is missing");
-        while (!c->eof) {
-            int timeout = 0;
-            int st = net_fill(c, 65536, net_read_end(c, -1, INT64_MAX), &timeout);
-            if (st) return st;
-            if (timeout) return net_timeout(c);
-        }
-        Buf b = { 0 };
-        buf_str(&b, "");
-        utf8_lossy(&b, c->buf, c->nbuf);
-        c->nbuf = 0;
-        *out = buf_take(&b);
-        return ST_OK;
-    }
-    if (NN("atEnd")) {
-        RtNet* c = net_find(args[0].v.i);
-        *out = rv_bool(!c || (c->eof && c->nbuf == 0));
-        return ST_OK;
-    }
-    if (NN("target")) {
-        RtNet* c = net_find(args[0].v.i);
-        *out = rt_str_c(c && c->target ? c->target : "");
+        *out = rv_i64(c->rlimit);
         return ST_OK;
     }
     if (NN("write") || NN("writeText")) {
-        RtNet* c = net_find(args[0].v.i);
-        if (!c) {
-            *out = rv_bool(0);
-            return ST_OK;
-        }
-        int ok;
+        int ok = 0, st;
         rv d = args[1];
         if (d.tag == RT_STR) {
-            ok = net_write(c, rt_s(d)->data, rt_s(d)->len);
+            st = net_write(c, rt_s(d)->data, rt_s(d)->len, &ok);
         } else {
             Buf b = { 0 };
             net_arg_bytes(&b, d);
-            ok = net_write(c, b.p, b.n);
+            st = net_write(c, b.p, b.n, &ok);
             xfree(b.p);
         }
-        if (rt_mt) {
-            int st = rt_cancel_point();
-            if (st) return st;
-        }
         *out = rv_bool(ok);
-        return ST_OK;
-    }
-    if (NN("closeEnd")) {
-        RtNet* c = net_find(args[0].v.i);
-        if (!c) return ST_OK;
-        /* R-13.84: wer zuletzt das Schreibende schließt, meldet das Ende verschlüsselt */
-        if (args[1].v.i && c->tls && c->write_open && !c->read_open) tls_close_notify(c);
-        mu_lock(&net_mu);
-        if (args[1].v.i) {
-            if (c->write_open) {
-                c->write_open = 0;
-#ifdef _WIN32
-                shutdown(c->s, SD_SEND);
-#else
-                shutdown(c->s, SHUT_WR);
-#endif
-            }
-        } else {
-            c->read_open = 0;
-        }
-        int done = !c->read_open && !c->write_open;
-        mu_unlock(&net_mu);
-        if (done) net_free(c->id);
-        return ST_OK;
-    }
-    if (NN("sendTo")) {
-        RtNet* u = net_find(args[0].v.i);
-        if (!u) return rt_internal("Socket is missing");
-        const char* ip = rt_s(args[1])->data;
-        int64_t port = args[2].v.i;
-        Buf target = { 0 };
-        net_target(&target, ip, port);
-        struct addrinfo* res = NULL;
-        int gai = net_lookup(ip, port, SOCK_DGRAM, AI_NUMERICHOST, &res);
-        if (gai != 0 || !res) {
-            int st = net_throw(target.p, "no address", 0);
-            xfree(target.p);
-            return st;
-        }
-        Buf b = { 0 };
-        net_arg_bytes(&b, args[3]);
-        int w = (int)sendto(u->s, b.p, (int)b.n, 0, res->ai_addr, (int)res->ai_addrlen);
-        int e = net_errno();
-        freeaddrinfo(res);
-        xfree(b.p);
-        int st = ST_OK;
-        if (w < 0) st = net_throw(target.p, net_what(e), e);
-        xfree(target.p);
         return st;
     }
-    if (NN("receive")) {
-        RtNet* u = net_find(args[0].v.i);
-        if (!u) return rt_internal("Socket is missing");
-        int64_t end = net_deadline(args[1].v.i);
-        unsigned char* data = (unsigned char*)xmalloc(65536);
-        for (;;) {
-            int ready = 0;
-            int st = net_wait(u->s, 0, end, &ready);
-            if (st) {
-                xfree(data);
-                return st;
-            }
-            if (!ready) {
-                xfree(data);
-                *out = rv_null();
-                return ST_OK;
-            }
-            struct sockaddr_storage from;
-            socklen_t len = sizeof from;
-            int got = (int)recvfrom(u->s, (char*)data, 65536, 0, (struct sockaddr*)&from, &len);
-            if (got < 0) {
-                int e = net_errno();
-                /* ein früheres Datagramm kam nicht an (Windows meldet das hier): weiter warten */
-                if (net_is_again(e) || net_is_reset(e)) continue;
-                xfree(data);
-                return net_throw(u->target, net_what(e), e);
-            }
-            net_addr_text(u->sender, sizeof u->sender, (struct sockaddr*)&from);
-            *out = net_byte_vec(data, got);
-            xfree(data);
-            return ST_OK;
-        }
-    }
-    if (NN("sender")) {
-        RtNet* u = net_find(args[0].v.i);
-        *out = rt_str_c(u ? u->sender : "");
-        return ST_OK;
-    }
-    if (NN("close")) {
-        net_free(args[0].v.i);
-        return ST_OK;
-    }
+    if (NN("sendTo")) return net_send_to(c, rt_s(args[1])->data, args[2].v.i, args[3]);
+    if (NN("receive")) return net_receive(out, c, net_deadline(args[1].v.i));
 #undef NN
     return rt_internal("cres.net");
 }
 
-/* Ende von main mit Threads (R-16.6, R-16.20): warten, bis alle Threads geendet haben. Nach
- * einem Programmfehler in einem anderen Thread dessen Meldung; dann liefert es 1. */
-static int sync_end_main(int st) {
+/* Ende von main mit Threads: warten, bis alle geendet haben (R-16.20). Nach einem Programmfehler in
+ * irgendeinem Thread endet das Programm hier mit seiner Meldung (R-16.6). */
+static void sync_end_main(void) {
     mu_lock(&sync_mu);
-    /* Nur nach einem Programmfehler bleibt ein Thread zurück, der auf Eingabe wartet oder in
-     * C-Code steckt (R-16.6); sonst wartet main auf alle (R-16.20). */
-    while (sync_alive - (RT_LD32(&rt_cancel) ? sync_external : 0) > 1) cv_wait(&sync_cv, &sync_mu, 200);
-    int other = ff_set && !(ff_tid == 0 && st == ST_FATAL);
+    (void)sync_finish(&sync_main);
+    for (;;) {
+        if (RT_LD32(&rt_cancel)) sync_watch();
+        if (sync_alive == 0) break;
+        cv_wait(&sync_cv, &sync_mu, -1);
+    }
     mu_unlock(&sync_mu);
-    if (!other) return 0;
-    out_flush();
-    put_fatal(ff_name, ff_msg, NULL, ff_trace);
-    return 1;
 }
 
 /* M52: Unter CRES_SANITIZE (T-8.7) gibt der Thread von main am Ende seine threadlokalen Puffer
@@ -13620,11 +14054,7 @@ static void run_main_body(MainArgs* m) {
     RObj* v = main_args(m);
     rv ret = rv_void();
     int st = m->body(&ret, rv_obj(v, F_OWN));
-    if (rt_mt && sync_end_main(st)) {
-        m->exit = 2;
-        fflush(stderr);
-        return;
-    }
+    if (rt_mt) sync_end_main();
     /* R-12.9: Was das Programm ausgegeben hat, ist vor seinem Ende geschrieben */
     out_flush();
     if (st == ST_OK) st = out_check();
@@ -13657,7 +14087,7 @@ static void run_main_body(MainArgs* m) {
         put_fatal(fatal_name, fatal_msg, NULL, fatal_trace);
         m->exit = 2;
     }
-    fflush(stdout);
+    out_flush();
     fflush(stderr);
 }
 
@@ -13733,7 +14163,7 @@ static int main_end(int code) {
 #endif
 #ifdef CRES_SANITIZE
     if (code != 0) {
-        fflush(stdout);
+        out_flush();
         fflush(stderr);
         _exit(code);
     }
@@ -14077,6 +14507,16 @@ int rt_native_end(void) {
         return ST_FATAL;
     }
     return ST_OK;
+}
+
+/* R-16.6: Wer beim Programmfehler eines anderen Threads in C steckte, wird nach der Rückkehr
+ * abgebrochen; das Ergebnis (etwa ein neues Handle) wird freigegeben. */
+int rt_native_cancel(rv* ret) {
+    int st = rt_cancel_point();
+    if (!st) return ST_OK;
+    rv r = *ret;
+    *ret = rv_void();
+    return rt_combine(st, rt_drop(r));
 }
 
 /* ---------------------------------------------------------------- Rückrufe (R-15.24 bis R-15.28)

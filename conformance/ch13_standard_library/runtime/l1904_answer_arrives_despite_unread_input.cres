@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.74
+// Erwartet: Ausgabe "written true\narrived 100000"; Exit-Code 0
+// Der Server antwortet und gibt die Verbindung frei, ohne die Anfrage gelesen zu haben. Was er
+// geschrieben hat, kommt trotzdem ganz an.
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.sync.Channel;
+using cres.sync.Receiver;
+using cres.sync.Sender;
+using cres.sync.Thread;
+using cres.text.Text;
+
+i32 main(string[] args) {
+    TcpListener l = TcpListener::bind("127.0.0.1", 0);
+    i32 port = l.localAddress().port();
+    (Sender<bool> sent, Receiver<bool> ready) = Channel<bool>::open(1);
+    Thread t = Thread::spawn(own () => {
+        TcpStream a = l.accept();
+        discard ready.receive();
+        Thread::sleep(50);
+        print("written " + a.writeText(Text::repeat("0123456789", 10000)).toString());
+    });
+    TcpStream c = TcpStream::connect("127.0.0.1", port);
+    discard c.writeLine("request");
+    discard sent.send(true);
+    // erst lesen, wenn die Gegenseite die Verbindung freigegeben hat
+    t.join();
+    print("arrived " + c.readAll().length.toString());
+    return 0;
+}

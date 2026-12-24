@@ -55,9 +55,9 @@ public:
     static void closeEnd(i64 id, bool writer) { fail("eingebaut"); }
     static own UdpSocket bindUdp(string host, i32 port) { fail("eingebaut"); }
     static void sendTo(i64 id, string ip, i32 port, Slice<byte> data) { fail("eingebaut"); }
-    // Daten des nächsten Datagramms, null nach Ablauf; den Absender nennt sender
-    static byte[]? receive(i64 id, i64 nanos) { fail("eingebaut"); }
-    static string sender(i64 id) { fail("eingebaut"); }
+    // Daten und Absender des nächsten Datagramms, null nach Ablauf. Beides kommt aus einem
+    // Aufruf: Empfängt ein weiterer Thread, ist das letzte Datagramm danach schon ein anderes.
+    static (byte[], string)? receive(i64 id, i64 nanos) { fail("eingebaut"); }
     static void close(i64 id) { fail("eingebaut"); }
 }
 
@@ -613,6 +613,13 @@ export class UdpSocket {
 private:
     i64 id;
     constructor(i64 id) { this.id = id; }
+
+    own Datagram? next(i64 nanos) {
+        (byte[], string)? got = Sockets::receive(id, nanos);
+        if (got == null) { return null; }
+        (byte[] data, string from) = got;
+        return new Datagram(data, NetText::address(from));
+    }
 public:
     static const i64 MAX_DATAGRAM = 65507;
 
@@ -631,16 +638,12 @@ public:
     }
 
     own Datagram receive() {
-        byte[]? data = Sockets::receive(id, -1);
-        if (data == null) { fail("receive without a time limit returned null"); }
-        return new Datagram(data, NetText::address(Sockets::sender(id)));
+        Datagram? d = next(-1);
+        if (d == null) { fail("receive without a time limit returned null"); }
+        return d;
     }
 
-    own Datagram? receiveWithin(Duration timeout) {
-        byte[]? data = Sockets::receive(id, NetText::nanos(timeout));
-        if (data == null) { return null; }
-        return new Datagram(data, NetText::address(Sockets::sender(id)));
-    }
+    own Datagram? receiveWithin(Duration timeout) { return next(NetText::nanos(timeout)); }
 
     destructor() { Sockets::close(id); }
 }

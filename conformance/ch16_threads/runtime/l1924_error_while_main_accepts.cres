@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.6
+// Erwartet: Ausgabe "~thread\n~main"; Exit-Code 2; Fehlerausgabe enthält "FailError: stop"
+// Höchstdauer: 30 s
+// Auf eine Verbindung zu warten, ist eine Abbruchstelle.
+using cres.net.TcpListener;
+using cres.sync.Thread;
+
+class N {
+public:
+    string name;
+    constructor(string name) {
+        this.name = name;
+    }
+    destructor() {
+        print("~" + name);
+    }
+}
+
+i32 main(string[] args) {
+    N m = new N("main");
+    TcpListener l = TcpListener::bind("127.0.0.1", 0);
+    Thread t = Thread::spawn(own () => {
+        N x = new N("thread");
+        Thread::sleep(300);
+        fail("stop");
+    });
+    discard l.accept();
+    print("accepted");
+    return 0;
+}

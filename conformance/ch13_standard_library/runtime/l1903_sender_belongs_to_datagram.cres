@@ -1,0 +1,47 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.79, R-13.76
+// Erwartet: Ausgabe "wrong 0, received true"; Exit-Code 0
+// Höchstdauer: 60 s
+// Empfangen zwei Threads aus einem UdpSocket, gehört der Absender immer zu seinem Datagramm.
+using cres.net.Datagram;
+using cres.net.SocketAddress;
+using cres.net.UdpSocket;
+using cres.sync.AtomicI64;
+using cres.sync.Scope;
+using cres.sync.Thread;
+using cres.time.Duration;
+
+class U {
+public:
+    static void work(UdpSocket r, i32 portA, AtomicI64 good, AtomicI64 wrong) {
+        Datagram? d = r.receiveWithin(Duration::ofMillis(700));
+        while (d != null) {
+            bool isA = d.data[0] == "A".bytes()[0];
+            discard (isA == (d.sender.port() == portA) ? good : wrong).add(1);
+            d = r.receiveWithin(Duration::ofMillis(700));
+        }
+    }
+}
+
+i32 main(string[] args) {
+    UdpSocket r = UdpSocket::bind("127.0.0.1", 0);
+    UdpSocket a = UdpSocket::bind("127.0.0.1", 0);
+    UdpSocket b = UdpSocket::bind("127.0.0.1", 0);
+    SocketAddress to = r.localAddress();
+    i32 portA = a.localAddress().port();
+    AtomicI64 good = AtomicI64::open(0);
+    AtomicI64 wrong = AtomicI64::open(0);
+    Thread::scope((mut Scope s) => {
+        s.spawn(() => { U::work(r, portA, good, wrong); });
+        s.spawn(() => { U::work(r, portA, good, wrong); });
+        for (i64 i = 0; i < 2000; i++) {
+            a.sendTo(to, "A".bytes()[0..]);
+            b.sendTo(to, "B".bytes()[0..]);
+            if (i % 20 == 0) {
+                Thread::sleep(1);
+            }
+        }
+    });
+    print("wrong " + wrong.load().toString() + ", received " + (good.load() > 0).toString());
+    return 0;
+}

@@ -3260,6 +3260,7 @@ public:
         i64 out = st;
         if (it.open[o + 3] == 2) {
             out = it.open[o + 5];
+            it.shield--;
         } else if (t.finStart >= 0) {
             enterTry(mut it, 2, t.finStart, st);
             return t.finStart;
@@ -3281,6 +3282,10 @@ public:
         it.open[o + 3] = phase;
         it.open[o + 4] = pc;
         it.open[o + 5] = st;
+        if (phase == 2) {
+            // R-16.6: In einem finally-Block liegt keine Abbruchstelle
+            it.shield++;
+        }
     }
 
     // Nummer des catch-Zweigs von t, der u fängt; -1 ohne
@@ -3348,9 +3353,12 @@ public:
             }
             it.tries--;
             pc = it.open[o + 1];
-            if (phase == 2 && it.open[o + 5] < 0) {
-                Unwind before = it.parked.pop();
-                u = replaced(mut it, before, u);
+            if (phase == 2) {
+                it.shield--;
+                if (it.open[o + 5] < 0) {
+                    Unwind before = it.parked.pop();
+                    u = replaced(mut it, before, u);
+                }
             }
         }
         throw unwind(mut it, home, 0, pc, u);
@@ -3363,7 +3371,10 @@ public:
         }
         if (before.fatal) {
             // R-9.14: Verlässt beim Aufräumen nach einem Programmfehler eine Exception finally,
-            // endet das Programm sofort
+            // endet das Programm sofort; mit Threads hält nur dieser an (R-16.6)
+            if (it.mt && it.evalDepth == 0) {
+                Sync::halt(mut it);
+            }
             shared Val ex = it.takeExc(u);
             (string msg, Unwind? bad) = it.described(ex);
             if (bad != null) {

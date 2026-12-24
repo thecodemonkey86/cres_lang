@@ -38,7 +38,6 @@ using cres.fmt.Fmt;
 using cres.math.Math;
 using cres.time.SystemTime;
 using cres.time.DateTime;
-using cres.process.Process;
 using cres.process.ProcessResult;
 using cres.text.StringBuilder;
 using cres.native.Native;
@@ -82,13 +81,6 @@ public:
             return Ops::asF64(args[i]);
         }
         return 0.0;
-    }
-
-    static string? optText(shared Val[] args, i64 i) {
-        if (i < args.length && args[i].k == Tag::STR) {
-            return args[i].s;
-        }
-        return null;
     }
 
     static shared Host hostOf(shared Obj o) {
@@ -174,24 +166,6 @@ public:
         return Val::ofObj(it.newVec(vs), Tag::OWN);
     }
 
-    static string[] strList(shared Val v) {
-        string[] out = [];
-        shared Obj? o = v.o;
-        if (o == null || (v.k != Tag::OBJ && v.k != Tag::SLICE)) {
-            return out;
-        }
-        i64 a = 0;
-        i64 b = o.slots.length;
-        if (v.k == Tag::SLICE) {
-            a = v.y;
-            b = v.z;
-        }
-        for (i64 i = a; i < b; i++) {
-            out.push(Ops::toText(o.slots[i]));
-        }
-        return out;
-    }
-
     // Pfad eines File-, TextReader- oder SaveFile-Objekts (erstes Fach)
     static string pathOf(shared Obj o) {
         if (o.slots.length > 0 && o.slots[0].k == Tag::STR) {
@@ -239,26 +213,32 @@ public:
         if (full.startsWith("cres.sync.")) {
             return Sync::call(mut it, full.substring(10, full.length), m, o, args);
         }
-        if (full.startsWith("cres.net.Sockets.") || full.startsWith("cres.tls.TlsSockets.") || (full.startsWith("cres.process.") && full != "cres.process.Process.run" && full != "cres.process.Process.call")) {
+        if (it.mt && !full.startsWith("cres.native.")) {
+            // R-16.6: vor jeder anderen eingebauten Methode liegt eine Abbruchstelle
+            Sync::checkCancel(mut it);
+        }
+        if (full.startsWith("cres.net.Sockets.") || full.startsWith("cres.tls.TlsSockets.") || full.startsWith("cres.process.")) {
             return Bridge::call(mut it, full, o, args);
         }
         if (full == "cres.native.Parcel.put") {
             // Im Interpreter teilen sich alle Threads dieselben Werte: Das Paket ist ein Fach.
-            if (o == null || o.slots.length < 1) {
+            if (o == null || o.slots.length < 2) {
                 throw it.internal("Parcel without an object");
             }
             o.slots[0] = args[0];
+            o.slots[1] = it.vTrue;
             return it.vVoid;
         }
         if (full == "cres.native.Parcel.open") {
-            if (o == null || o.slots.length < 1) {
+            if (o == null || o.slots.length < 2) {
                 throw it.internal("Parcel without an object");
             }
-            shared Val content = o.slots[0];
-            if (content.k == Tag::I64) {
+            if (o.slots[1].x == 0) {
                 throw it.fatal("NativeError", "The parcel is empty");
             }
+            shared Val content = o.slots[0];
             o.slots[0] = Val::ofInt(Tag::I64, 0);
+            o.slots[1] = it.vFalse;
             return content;
         }
         if (full.startsWith("cres.native.NativeLibrary.")) {
@@ -357,15 +337,6 @@ public:
             DateTime dt = SystemTime::ofEpochSeconds(intArg(args, 0)).toLocal();
             return Val::ofInt(Tag::I64, cast<i64>(dt.offsetMinutes()) * 60);
         }
-        if (full == "cres.process.Process.run" || full == "cres.process.Process.call") {
-            try {
-                return process(mut it, full == "cres.process.Process.run", args);
-            } catch (Unwind u) {
-                throw u;
-            } catch (Exception e) {
-                throw hostError(mut it, e);
-            }
-        }
         throw it.internal(full + " is not built in");
     }
 
@@ -450,7 +421,7 @@ public:
             return Val::ofStr(Debug::read(mut it, intArg(args, 0)));
         }
         if (name == "Console.readLine") {
-            Sync::leave(mut it);
+            Sync::leave(mut it, true);
             string? line = null;
             try {
                 line = Console::readLine();
@@ -469,7 +440,7 @@ public:
                 shared Val[] a = [Val::ofStr("Console::read needs a count of at least 0")];
                 throw stdThrow(mut it, "cres.core.ArgumentException", a);
             }
-            Sync::leave(mut it);
+            Sync::leave(mut it, true);
             string got = "";
             try {
                 got = Console::read(count);
@@ -861,7 +832,7 @@ public:
                 byte[] all = Debug::read(mut it, n < 4 ? 1 : n / 4).bytes();
                 got.addAll(all[0..(all.length < n ? all.length : n)]);
             } else {
-                Sync::leave(mut it);
+                Sync::leave(mut it, true);
                 try {
                     ConsoleReader input = Console::input();
                     got = input.readBytes(n);
@@ -942,21 +913,6 @@ public:
             h.save = null;
         }
         return it.vVoid;
-    }
-
-    static shared Val process(mut ByteRuntime it, bool run, shared Val[] args) {
-        string program = text(args, 0);
-        string[] list = [];
-        if (args.length > 1) {
-            list = strList(args[1]);
-        }
-        if (run) {
-            ProcessResult r = Process::run(program, list, text(args, 2), optText(args, 3));
-            shared Val[] fields = [Val::ofInt(Tag::I32, cast<i64>(r.exitCode)), Val::ofStr(r.output), Val::ofStr(r.errorOutput)];
-            i64 resultClass = stdDef(mut it, "cres.process.ProcessResult");
-            return Val::ofObj(rawObject(mut it, resultClass, fields), Tag::OWN);
-        }
-        return Val::ofInt(Tag::I32, cast<i64>(Process::call(program, list, optText(args, 2))));
     }
 
     // ------------------------------------------------------------ C-Anbindung (Kapitel 15)
@@ -1155,8 +1111,24 @@ public:
         return d;
     }
 
-    // Aufruf einer Methode einer extern-Klasse (R-15.11)
+    // Aufruf einer Methode einer extern-Klasse (R-15.11): vor dem Aufruf und nach der Rückkehr aus C
+    // liegt eine Abbruchstelle (R-16.6)
     static shared Val callC(mut ByteRuntime it, MethodInfo m, shared Val[] args) {
+        try {
+            Sync::checkCancel(mut it);
+        } catch (Unwind u) {
+            throw notCalled(mut it, m, args, u);
+        }
+        shared Val r = callNow(mut it, m, args);
+        try {
+            Sync::checkCancel(mut it);
+        } catch (Unwind u) {
+            throw Sync::dropAfter(mut it, r, u);
+        }
+        return r;
+    }
+
+    static shared Val callNow(mut ByteRuntime it, MethodInfo m, shared Val[] args) {
         shared Checker c = it.c;
         shared World w = it.w;
         i64 addr = w.cFuncs.get(m.owner.toString() + ":" + m.name) ?? 0;
@@ -1165,7 +1137,8 @@ public:
             string lib = c.p.defs[m.owner].extLib;
             if (w.cOptional.contains(lib)) {
                 if (!optional(mut it, lib)) {
-                    throw notCalled(mut it, m, args, m.name + " cannot be called: the optional C library \"" + lib + "\" is not available (" + (w.cProblems.get(lib) ?? "") + ")");
+                    Unwind why = it.fatal("NativeError", m.name + " cannot be called: the optional C library \"" + lib + "\" is not available (" + (w.cProblems.get(lib) ?? "") + ")");
+                    throw notCalled(mut it, m, args, why);
                 }
                 addr = w.cFuncs.get(m.owner.toString() + ":" + m.name) ?? 0;
             }
@@ -1178,7 +1151,8 @@ public:
         for (i64 i = 0; i < m.params.length && i < args.length; i++) {
             shared Val v = Val::open(args[i]);
             if (v.k == Tag::STR && v.s.contains(nul)) {
-                throw notCalled(mut it, m, args, "The string argument " + m.params[i].name + " of " + m.name + " contains the character U+0000");
+                Unwind why = it.fatal("NativeError", "The string argument " + m.params[i].name + " of " + m.name + " contains the character U+0000");
+                throw notCalled(mut it, m, args, why);
             }
         }
         Dyn[] list = [];
@@ -1241,8 +1215,8 @@ public:
         bool nullable = ByteRuntime::isNullableTy(it.c.live, m.ret.ty);
         i64 retClass = ByteRuntime::classOf(it.c.live, m.ret.ty);
         // 3. und 4. Ausgaben leeren (V-15.6) und aufrufen. Mit mehreren Threads ist die Sperre
-        // während des Aufrufs abgegeben; der Thread gilt solange als außerhalb von Cres (R-16.6).
-        Sync::leave(mut it);
+        // während des Aufrufs abgegeben; der Thread steckt solange in C (R-16.6).
+        Sync::leave(mut it, true);
         bool outside = it.outside;
         it.outside = true;
         Dyn? r = null;
@@ -1309,13 +1283,14 @@ public:
         return Bridge::toVal(mut it, r.items[0]);
     }
 
-    // Ein Aufruf scheitert, bevor C läuft (R-15.11): Die own-Argumente gehören noch Cres und werden
-    // wie bei jeder Methode in umgekehrter Reihenfolge freigegeben; der Aufrufer wirft das Ergebnis
-    static Unwind notCalled(mut ByteRuntime it, MethodInfo m, shared Val[] args, string msg) {
-        Unwind u = it.fatal("NativeError", msg);
+    // Ein Aufruf scheitert mit why, bevor C läuft (R-15.11): Die own-Argumente gehören noch Cres und
+    // werden wie bei jeder Methode in umgekehrter Reihenfolge freigegeben; der Aufrufer wirft das
+    // Ergebnis
+    static Unwind notCalled(mut ByteRuntime it, MethodInfo m, shared Val[] args, own Unwind why) {
+        Unwind u = why;
         for (i64 i = args.length - 1; i >= 0; i--) {
             if (i < m.params.length && m.params[i].mode == Mode::Own) {
-                it.dropValue(args[i]);
+                u = Sync::dropAfter(mut it, args[i], u);
             }
         }
         return u;
@@ -1440,7 +1415,7 @@ public:
             }
         } finally {
             if (outside) {
-                Sync::leave(mut it);
+                Sync::leave(mut it, true);
                 it.outside = true;
             }
         }
@@ -1546,13 +1521,13 @@ public:
 }
 
 // Eingebaute Methoden, die der Interpreter unverändert von der Laufzeit des Wirts ausführen
-// lässt (Native::invoke): nebenläufige Prozesse, Sockets und TLS. Ihre Objekte tragen nur eine
+// lässt (Native::invoke): Prozesse, Sockets und TLS. Ihre Objekte tragen nur eine
 // Nummer; der Zustand liegt in der Laufzeit.
 export class Bridge {
 public:
     // Diese Klassen legt die Laufzeit des Wirts an; ihre Namen stehen hier, damit crescc sie
     // für sich selbst übersetzt (CGen.markLive).
-    static void keep(Child? a, ProcessWriter? b, ProcessReader? c, TcpStream? d, TcpListener? e, TcpReader? f, TcpWriter? g, UdpSocket? h, NetException? i, TlsListener? j, TlsException? k, TimeoutException? l) {
+    static void keep(Child? a, ProcessWriter? b, ProcessReader? c, TcpStream? d, TcpListener? e, TcpReader? f, TcpWriter? g, UdpSocket? h, NetException? i, TlsListener? j, TlsException? k, TimeoutException? l, ProcessResult? m) {
     }
 
     static Dyn toDyn(shared Val v) {
@@ -1641,6 +1616,15 @@ public:
         throw it.internal("the result of a built-in method cannot be converted");
     }
 
+    // Methoden, deren Warten nichts unterbricht: Pipes und die Auflösung von Namen (R-16.6)
+    static bool blocks(string full) {
+        if (full.startsWith("cres.process.ProcessReader.") || full.startsWith("cres.process.ProcessWriter.")) {
+            return true;
+        }
+        return full == "cres.net.Sockets.resolve" || full == "cres.net.Sockets.connect" || full == "cres.net.Sockets.listen"
+            || full == "cres.net.Sockets.bindUdp" || full == "cres.tls.TlsSockets.connect" || full == "cres.tls.TlsSockets.listen";
+    }
+
     static shared Val call(mut ByteRuntime it, string full, shared Obj? o, shared Val[] args) {
         shared Checker c = it.c;
         string selfClass = "";
@@ -1653,26 +1637,25 @@ public:
         for (shared Val v : args) {
             list.push(toDyn(v));
         }
-        bool killFirst = full == "cres.process.Child.release" && (it.fatals > 0 || it.w.cancel);
-        // Der Aufruf kann lange warten: ohne die Sperre des Interpreters (R-16.23)
-        Sync::leave(mut it);
+        // Der Aufruf kann lange warten: ohne die Sperre des Interpreters (R-16.23). Wo eine Abbruchstelle
+        // liegen darf, endet er mit dem Programm (R-16.6)
+        bool stoppable = it.fatals == 0 && it.shield == 0 && it.evalDepth == 0;
+        Sync::leave(mut it, blocks(full));
         Dyn? r = null;
         Dyn? failed = null;
         string failedText = "";
         try {
-            if (killFirst) {
-                // R-13.68: Während des Abwickelns nach einem Programmfehler beendet die Freigabe
-                // den Prozess, bevor sie wartet (wie fatal_pending/rt_cancel in proc_wait).
-                Dyn[] none = [];
-                discard Native::invoke("cres.process.Child.kill", selfClass, selfId, none);
-            }
-            r = Native::invoke(full, selfClass, selfId, list);
+            r = stoppable ? Native::invokeStoppable(full, selfClass, selfId, list) : Native::invoke(full, selfClass, selfId, list);
         } catch (Exception e) {
             failed = Native::describe(e);
             failedText = e.message;
         }
         Sync::comeBack(mut it);
-        Sync::checkCancel(mut it);
+        if (full == "cres.process.Child.release") {
+            Sync::cancelAfterRelease(mut it);
+        } else {
+            Sync::checkCancel(mut it);
+        }
         if (failed != null) {
             if (failed.kind == Dyn::OBJ && c.p.lookupFull(failed.s) >= 0) {
                 shared Val ex = toVal(mut it, failed);

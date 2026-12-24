@@ -337,6 +337,7 @@ Die Testprogramme liegen in `conformance/ch15_c_interop/`. Die Tests bringen ein
 | R-15.13 | – | `n12_extern_without_native` |
 | R-15.14, R-15.15 | `l10_allowed_dependency`, `a2102_allow_native_without_c_code` | `n13_not_allowed`, `n14_not_allowed_indirect`, `n30_lock_without_native` |
 | R-15.18 | `l13_native_parcel` | `n15_native_package_without_native` |
+| R-13.94 (24.12.2026) | `l1911_parcel_holds_any_value` (Laufzeit: `NativeError`) | – |
 | R-15.19 | `a2103_native_library_not_used` | `n21_source_outside_project`, `n22_built_and_optional`, `n23_native_libraries_without_native`, `n24_library_listed_twice`, `n26_missing_source`, `n27_unknown_library_entry`, `n2427_source_listed_twice`, `n2428_empty_sources` |
 | R-15.20 | `l14_built_from_sources`, `l2411_sources_with_the_same_name`, `l2412_shared_beside_linked_library` | – |
 | R-15.21 | `l18_file_names` | `n25_file_name_with_path` |
