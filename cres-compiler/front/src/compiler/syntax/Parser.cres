@@ -217,6 +217,12 @@ private:
         if (n >= 20 || (n > 0 && issueLines[n - 1] == l && issueCols[n - 1] == c)) {
             return;
         }
+        // dieselbe Meldung nur einmal, auch wenn andere dazwischen stehen
+        for (i64 i = 0; i < n; i++) {
+            if (issueLines[i] == l && issueCols[i] == c && issueMsgs[i] == msg) {
+                return;
+            }
+        }
         issueLines.push(l);
         issueCols.push(c);
         issueMsgs.push(msg);
@@ -434,11 +440,29 @@ private:
             return n;
         }
         if (lenient && softStop()) {
-            // fehlender Name (etwa nach "a."): ein leerer Name an dieser Stelle
-            issueHere("name");
-            return new Node("id", "", toks[i].line, toks[i].col);
+            return missingName();
         }
         throw failure("name");
+    }
+
+    // Nachsichtig ergänzter Name: leer, direkt hinter dem letzten gelesenen Token. Er liegt damit
+    // in der Zeile, in der er fehlt, nicht in der des nächsten Tokens
+    Node missingName() mut {
+        i64 i = pos;
+        issueHere("name");
+        if (i == 0) {
+            return new Node("id", "", toks[i].line, toks[i].col);
+        }
+        ref Token t = toks[i - 1];
+        return new Node("id", "", t.line, t.col + cast<i32>(t.text.length));
+    }
+
+    // Name hinter '.', '?.' oder '::'; nachsichtig darf er überall fehlen, auch mitten in einer Zeile
+    Node selected() mut {
+        if (lenient && toks[pos].kind != Kind::Ident) {
+            return missingName();
+        }
+        return ident();
     }
 
     Node qualifiedName() mut {
@@ -1909,7 +1933,7 @@ private:
                     n.add(new Node("id", "$" + toks[pos].text, toks[pos].line, toks[pos].col));
                     bump();
                 } else {
-                    n.add(ident());
+                    n.add(selected());
                 }
                 if (chain && !safe) {
                     n.add(new Node("cont", "", 0, 0));
@@ -2014,7 +2038,7 @@ private:
             throw new ParseFail();
         }
         expectP(Sym::ColonColon);
-        s.add(ident());
+        s.add(selected());
         return s;
     }
 

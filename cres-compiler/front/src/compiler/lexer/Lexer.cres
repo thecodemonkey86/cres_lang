@@ -25,6 +25,9 @@ private:
     Map<string, Sym> keywords = new Map<string, Sym>();
     Map<string, Sym> puncts = new Map<string, Sym>();
     string[] texts = Syms::texts();
+    string[] rawMessages = [];
+    // lexRaw: vor dieser Stelle schließt kein Blockkommentar mehr, der bis hierher beginnt
+    i64 noCloseBefore = 0;
     // Zeichen an pos + offset; hinter dem Ende '\0' (dann ist inside(offset) falsch)
     char at(i64 offset) {
         i64 i = pos + offset;
@@ -463,6 +466,55 @@ private:
         return new Token(Kind::Error, "unexpected character " + shown(c), Sym::None, l, k);
     }
 
+    // Zeichen bis zum Ende der Zeile (ohne das Zeilenende)
+    i64 restOfLine() {
+        i64 n = 0;
+        while (inside(n) && at(n) != '\n' && at(n) != '\r') {
+            n++;
+        }
+        return n;
+    }
+
+    // Länge des Blockkommentars, der bei pos beginnt; -1, wenn er nicht endet. branch: er beginnt
+    // in einem #if-Zweig und muss vor dessen Ende schließen (die Zeilen bis #elif, #else oder
+    // #endif gehören zum Zweig, auch wenn ein Kommentar offen ist, R-11.23)
+    i64 commentLength(bool branch) mut {
+        if (pos < noCloseBefore) {
+            return -1;
+        }
+        i64 n = 2;
+        i64 depth = 0;
+        bool lineStart = false;
+        while (inside(n)) {
+            char c = at(n);
+            if (c == '*' && at(n + 1) == '/') {
+                return n + 2;
+            }
+            if (c == '\n') {
+                lineStart = true;
+            } else if (c != ' ' && c != '\t' && c != '\r') {
+                if (branch && lineStart && c == '#') {
+                    if (at(n + 1) == 'i' && at(n + 2) == 'f') {
+                        depth++;
+                    } else if (at(n + 1) == 'e' && (at(n + 2) == 'l' || at(n + 2) == 'n')) {
+                        // #elif, #else, #endif
+                        if (depth == 0) {
+                            noCloseBefore = pos + n;
+                            return -1;
+                        }
+                        if (at(n + 2) == 'n') {
+                            depth--;
+                        }
+                    }
+                }
+                lineStart = false;
+            }
+            n++;
+        }
+        noCloseBefore = pos + n;
+        return -1;
+    }
+
 public:
     // Ein Zeichen für eine Meldung: 'x', unsichtbare als U+XXXX
     static string shown(char c) {
@@ -512,16 +564,43 @@ public:
         return keywords.contains(w);
     }
 
+    // Name einer Direktivzeile: if, elif, else, endif (sonst "")
+    static string directiveName(string text) {
+        string t = text.trim();
+        i64 i = 1;
+        while (i < t.length && t[i].isWhitespace()) {
+            i++;
+        }
+        i64 j = i;
+        while (j < t.length && t[j].isLetter()) {
+            j++;
+        }
+        return i < t.length ? t.substring(i, j) : "";
+    }
+
+    // Meldungen zu den Tokens Error aus lexRaw in deren Reihenfolge (ihr Text ist der Quelltext)
+    string[] rawErrors() {
+        string[] out = [];
+        for (string e : rawMessages) {
+            out.push(e);
+        }
+        return out;
+    }
+
     // Zerlegt den Text samt Kommentaren und Direktivzeilen (M20, für crescc fmt und den
     // Sprachserver). Jedes Token trägt seinen Text wie im Quelltext, Literale also mit
     // Anführungszeichen; Leerraum entfällt, Leerzeilen ergeben sich aus den Positionen. Eine
     // Zeile, deren erstes Zeichen nach Leerraum # ist, wird ein Token Directive bis zum
-    // Zeilenende. Inaktive Zweige werden wie alle anderen Zeilen zerlegt; was sich dort nicht
+    // Zeilenende. Inaktive Zweige werden wie alle anderen Zeilen zerlegt; was sich nicht
     // zerlegen lässt, wird bis zum Zeilenende ein Token Error mit dem Text der Zeile, und die
-    // Zerlegung geht in der nächsten Zeile weiter. Nur ein offener Blockkommentar beendet sie:
-    // Dann ist das letzte Token ein Fehler, sonst Eof.
+    // Zerlegung geht in der nächsten Zeile weiter. Ebenso ein Blockkommentar, der in einem
+    // #if-Zweig beginnt und nicht vor dessen Ende schließt. Nur ein offener Blockkommentar
+    // außerhalb davon beendet sie: Dann ist das letzte Token ein Fehler, sonst Eof.
     Token[] lexRaw() mut {
         Token[] tokens = [];
+        rawMessages = [];
+        // Zahl der offenen #if
+        i64 branches = 0;
         bool lineStart = true;
         // eine BOM am Dateianfang gehört nicht zum Text (R-11.1)
         if (at(0) == '\uFEFF') {
@@ -546,38 +625,42 @@ public:
             char c = at(0);
             if ((lineStart && c == '#') || (c == '/' && at(1) == '/')) {
                 Kind kind = c == '#' ? Kind::Directive : Kind::Comment;
-                i64 n = 0;
-                while (inside(n) && at(n) != '\n' && at(n) != '\r') {
-                    n++;
+                string text = take(restOfLine());
+                if (kind == Kind::Directive) {
+                    string name = Lexer::directiveName(text);
+                    if (name == "if") {
+                        branches++;
+                    } else if (name == "endif" && branches > 0) {
+                        branches--;
+                    }
                 }
-                tokens.push(new Token(kind, take(n), Sym::None, l, k));
+                tokens.push(new Token(kind, text, Sym::None, l, k));
                 lineStart = false;
                 continue;
             }
             lineStart = false;
             if (c == '/' && at(1) == '*') {
-                i64 n = 2;
-                while (inside(n) && !(at(n) == '*' && at(n + 1) == '/')) {
-                    n++;
+                i64 n = commentLength(branches > 0);
+                if (n >= 0) {
+                    tokens.push(new Token(Kind::Comment, take(n), Sym::None, l, k));
+                    continue;
                 }
-                if (!inside(n)) {
+                rawMessages.push("unterminated block comment");
+                if (branches == 0) {
                     tokens.push(new Token(Kind::Error, "unterminated block comment", Sym::None, l, k));
                     return tokens;
                 }
-                tokens.push(new Token(Kind::Comment, take(n + 2), Sym::None, l, k));
+                tokens.push(new Token(Kind::Error, take(restOfLine()), Sym::None, l, k));
                 continue;
             }
             i64 start = pos;
             Token t = next(l, k);
             if (t.kind == Kind::Error) {
+                rawMessages.push(t.text);
                 pos = start;
                 line = l;
                 col = k;
-                i64 n = 0;
-                while (inside(n) && at(n) != '\n' && at(n) != '\r') {
-                    n++;
-                }
-                tokens.push(new Token(Kind::Error, take(n), Sym::None, l, k));
+                tokens.push(new Token(Kind::Error, take(restOfLine()), Sym::None, l, k));
                 continue;
             }
             sb.clear();

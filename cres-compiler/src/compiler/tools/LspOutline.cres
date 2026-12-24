@@ -1,0 +1,205 @@
+// Dokumentsymbole (T-2.6) aus dem Syntaxbaum des aktuellen Texts, auch bei Syntaxfehlern
+package compiler.tools;
+
+using cres.collections.Set;
+using cres.json.Json;
+using compiler.lexer.Kind;
+using compiler.lexer.Lexer;
+using compiler.lexer.Sym;
+using compiler.lexer.Token;
+using compiler.syntax.Node;
+using compiler.syntax.Recovery;
+using compiler.syntax.Source;
+using compiler.syntax.SyntaxError;
+
+class LspOutline {
+private:
+    // Tokens ohne Kommentare
+    Token[] toks = [];
+    string[] lines;
+
+    constructor(string active, own string[] lines) {
+        this.lines = lines;
+        Lexer lx = new Lexer(active);
+        for (Token t : lx.lexRaw()) {
+            if (t.kind != Kind::Comment && t.kind != Kind::Directive && t.kind != Kind::Eof) {
+                toks.push(new Token(t.kind, t.text, t.sym, t.line, t.col));
+            }
+        }
+    }
+
+    // Token an (line, col); -1 ohne
+    i64 at(i32 line, i32 col) {
+        i64 lo = 0;
+        i64 hi = toks.length;
+        while (lo < hi) {
+            i64 mid = (lo + hi) / 2;
+            if (toks[mid].line < line || (toks[mid].line == line && toks[mid].col < col)) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        return lo < toks.length && toks[lo].line == line && toks[lo].col == col ? lo : -1;
+    }
+
+    // Erstes Token der Deklaration mit dem Namen name, frühestens least
+    i64 startOf(i64 name, i64 least) {
+        i64 i = name;
+        while (i > least) {
+            Sym s = toks[i - 1].sym;
+            if (s == Sym::Semi || s == Sym::LBrace || s == Sym::RBrace || s == Sym::Colon) {
+                break;
+            }
+            i--;
+        }
+        return i;
+    }
+
+    // Letztes Token der Deklaration mit dem Namen name vor dem Token limit: das Semikolon oder die
+    // Klammer, die ihren Rumpf schließt. variant: der Name mit seinen Feldern
+    i64 endOf(i64 name, i64 limit, string kind) {
+        i64 braces = 0;
+        i64 parens = 0;
+        for (i64 i = name + 1; i < limit; i++) {
+            Sym s = toks[i].sym;
+            if (s == Sym::LBrace) {
+                braces++;
+            } else if (s == Sym::RBrace) {
+                braces--;
+                if (braces < 0) {
+                    return i - 1;
+                }
+                if (braces == 0 && parens == 0 && kind != "field") {
+                    return i;
+                }
+            } else if (s == Sym::LParen || s == Sym::LBracket) {
+                parens++;
+            } else if (s == Sym::RParen || s == Sym::RBracket) {
+                parens--;
+                if (kind == "variant" && parens == 0) {
+                    return i;
+                }
+            } else if (kind == "variant" && parens == 0) {
+                return i - 1;
+            } else if (s == Sym::Semi && braces == 0 && parens <= 0) {
+                return i;
+            }
+        }
+        return limit > name ? limit - 1 : name;
+    }
+
+    Json range(i64 from, i64 to) {
+        i64 l1 = cast<i64>(toks[from].line) - 1;
+        i64 l2 = cast<i64>(toks[to].line) - 1;
+        string t1 = l1 < lines.length ? lines[l1] : "";
+        string t2 = l2 < lines.length ? lines[l2] : "";
+        return LanguageServer::range(l1, LanguageServer::utf16Col(t1, cast<i64>(toks[from].col)),
+            l2, LanguageServer::utf16Col(t2, cast<i64>(toks[to].col) + toks[to].text.length));
+    }
+
+    Json symbol(i64 name, i64 from, i64 to, i64 kind) {
+        Json s = Json::newObject();
+        s.addMember("name", Json::fromString(toks[name].text));
+        s.addMember("kind", Json::fromNumber(kind.toString()));
+        s.addMember("range", range(from, to));
+        s.addMember("selectionRange", range(name, name));
+        return s;
+    }
+
+    // Art eines Members nach LSP und das Token seines Namens; -1, wenn es kein Symbol ist oder der
+    // Name fehlt
+    (i64, i64) member(Node m) {
+        if ((m.kind == "field" || m.kind == "method") && m.kids.length > 1) {
+            return (m.kind == "field" ? 8 : 6, at(m.kids[1].line, m.kids[1].col));
+        }
+        if (m.kind == "ctor" || m.kind == "dtor" || m.kind == "copy") {
+            return (9, at(m.line, m.col));
+        }
+        if (m.kind == "variant" && m.kids.length > 0) {
+            return (22, at(m.kids[0].line, m.kids[0].col));
+        }
+        return (0, -1);
+    }
+
+    static bool named(Token t) {
+        return t.kind == Kind::Ident || t.sym == Sym::Constructor || t.sym == Sym::Destructor || t.sym == Sym::Copy;
+    }
+
+    // Felder, Methoden und Varianten einer Deklaration, deren Tokens vor limit liegen
+    Json children(Node d, i64 limit) {
+        i64[] names = [];
+        i64[] kinds = [];
+        string[] forms = [];
+        for (Node part : d.kids) {
+            if (part.kind != "members" && part.kind != "variants") {
+                continue;
+            }
+            for (Node m : part.kids) {
+                (i64 kind, i64 name) = member(m);
+                if (name >= 0 && name < limit && LspOutline::named(toks[name]) && (names.length == 0 || name > names[names.length - 1])) {
+                    names.push(name);
+                    kinds.push(kind);
+                    forms.push(m.kind);
+                }
+            }
+        }
+        Json out = Json::newArray();
+        i64[] from = [];
+        for (i64 i = 0; i < names.length; i++) {
+            from.push(forms[i] == "variant" ? names[i] : startOf(names[i], i == 0 ? 0 : names[i - 1] + 1));
+        }
+        for (i64 i = 0; i < names.length; i++) {
+            i64 end = endOf(names[i], i + 1 < names.length ? from[i + 1] : limit, forms[i]);
+            out.append(symbol(names[i], from[i], end, kinds[i]));
+        }
+        return out;
+    }
+
+    Json symbols(Node unit) {
+        i64[] names = [];
+        i64[] from = [];
+        i64[] decls = [];
+        for (i64 i = 0; i < unit.kids.length; i++) {
+            ref Node d = unit.kids[i];
+            i64 name = -1;
+            if (d.kind == "main") {
+                (i32 l, i32 c) = LspFeatures::mainName(d, lines);
+                name = at(l, c);
+            } else if ((d.kind == "class" || d.kind == "mixin" || d.kind == "enum" || d.kind == "handle") && d.kids.length > 0) {
+                name = at(d.kids[0].line, d.kids[0].col);
+            }
+            if (name >= 0 && toks[name].kind == Kind::Ident && (names.length == 0 || name > names[names.length - 1])) {
+                from.push(startOf(name, names.length == 0 ? 0 : names[names.length - 1] + 1));
+                names.push(name);
+                decls.push(i);
+            }
+        }
+        Json out = Json::newArray();
+        for (i64 i = 0; i < names.length; i++) {
+            ref Node d = unit.kids[decls[i]];
+            i64 end = endOf(names[i], i + 1 < names.length ? from[i + 1] : toks.length, d.kind);
+            i64 kind = d.kind == "enum" ? 10 : (d.kind == "mixin" ? 11 : (d.kind == "main" ? 12 : 5));
+            Json s = symbol(names[i], from[i], end, kind);
+            if (d.kind != "main") {
+                s.addMember("children", children(d, end));
+            }
+            out.append(s);
+        }
+        return out;
+    }
+
+public:
+    static Json of(string text, Set<string> syms) {
+        Recovery rec = new Recovery();
+        Node unit = new Node("unit", "", 0, 0);
+        try {
+            unit = Source::parseRecovering(text, syms, mut rec);
+        } catch (SyntaxError e) {
+            // eine fehlerhafte Direktive: kein Baum
+            return Json::newArray();
+        }
+        LspOutline o = new LspOutline(LspNames::activeText(text, syms), LspFeatures::linesOfText(text));
+        return o.symbols(unit);
+    }
+}

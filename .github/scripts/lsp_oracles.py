@@ -8,7 +8,8 @@ Je Anfrage, die `lsp-fuzz` an einer zufälligen Stelle stellt, prüft `Oracles.r
                Parameter)
   rename       die Änderungen ersetzen genau den alten Namen durch den neuen; angewandt urteilt
                `crescc diagnose` wie vorher (dieselben Regeln in denselben Zeilen), und ein
-               angenommenes Programm gibt in `cresi` dasselbe aus
+               angenommenes Programm gibt in `cresi` dasselbe aus. Der neue Name ist frisch oder
+               einer, den die Datei schon hat: Dann lehnt der Server ab, oder nichts ändert sich
   formatting   derselbe Syntaxbaum wie vorher (`crescc ast` ohne Stellen), dasselbe Ergebnis wie
                `crescc fmt`, und ein zweites Formatieren ändert nichts
   rangeFormatting  derselbe Syntaxbaum wie vorher
@@ -308,6 +309,12 @@ class Oracles:
         new = f"zq{k}{old or 'n'}"
         while new in all_text:
             new += "q"
+        if rng.random() < 0.5:
+            # ein Name, den es schon gibt: verdeckt, überlädt oder doppelt er etwas, lehnt der
+            # Server ab (T-2.14)
+            others = sorted({name for _, name in name_tokens(text)} - {old})
+            new = rng.choice(others) if others else new
+            self.note("rename to an existing name")
         result = self.ask("textDocument/rename", dict(self.at(pos), newName=new))
         if result is None:
             return

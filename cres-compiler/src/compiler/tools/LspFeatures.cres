@@ -13,6 +13,7 @@ using cres.json.Json;
 using cres.json.JsonKind;
 using cres.text.StringBuilder;
 using compiler.lexer.Lexer;
+using compiler.lexer.Sym;
 using compiler.lexer.Token;
 using compiler.lexer.Kind;
 using compiler.syntax.Node;
@@ -99,7 +100,7 @@ public:
 
     static string[] linesOfText(string text) {
         string[] out = [];
-        for (string l : text.split("\n")) {
+        for (string l : Formatter::plain(text).split("\n")) {
             out.push(l.endsWith("\r") ? l.substring(0, l.length - 1) : l);
         }
         return out;
@@ -284,8 +285,30 @@ public:
         return init.kind == "member" && init.kids.length > 1 && init.kids[0].kind == "name" && init.kids[0].text.startsWith("$seq");
     }
 
+    // Tokenart einer Variable: Der Parameter eines Lambdas in einer Kette heißt nach der
+    // Umschreibung name$N und steht dort als lokale Variable
+    static i64 localKind(string binder, string name) {
+        return binder == "param" || (name.indexOf("$") ?? 0) > 0 ? T_PARAMETER : T_VARIABLE;
+    }
+
     static bool isBinder(string k) {
         return k == "local" || k == "param" || k == "tvar" || k == "foreach" || k == "catch" || k == "ref";
+    }
+
+    // Stelle des Worts main; der Knoten steht am Rückgabetyp davor
+    static (i32, i32) mainName(Node d, string[] lines) {
+        i64 l = cast<i64>(d.line) - 1;
+        i64 from = cast<i64>(d.col) + 3;
+        while (l >= 0 && l < lines.length) {
+            string rest = from < lines[l].length ? lines[l].substring(from, lines[l].length) : "";
+            i64 at = rest.indexOf("main") ?? -1;
+            if (at >= 0) {
+                return (cast<i32>(l + 1), cast<i32>(from + at));
+            }
+            l++;
+            from = 0;
+        }
+        return (d.line, d.col);
     }
 
     // Lokale Variablen und Parameter einer Datei je Stelle ihres Namens
@@ -295,6 +318,16 @@ public:
             ref Node id = n.kids[0];
             i64 t = id.id >= 0 && id.id < decls.length ? decls[id.id] : -1;
             out.put(LanguageServer::targetNumber(file, id.line, id.col), new LocalDecl(T_PARAMETER * 256 + M_BORROWED, true, t));
+        }
+        // Bindungen einer Marke (die weiterer Marken desselben case sind Verweise)
+        if (k == "bindings") {
+            for (Node id : n.kids) {
+                i64 t = id.id >= 0 && id.id < decls.length ? decls[id.id] : -1;
+                out.put(LanguageServer::targetNumber(file, id.line, id.col), new LocalDecl(T_VARIABLE * 256 + ownership(p, T, t, true), true, t));
+            }
+        } else if (k == "tparam" && n.kids.length > 0) {
+            ref Node id = n.kids[0];
+            out.put(LanguageServer::targetNumber(file, id.line, id.col), new LocalDecl(T_TYPE_PARAMETER * 256, false, -1));
         }
         // Namen mit $ stammen aus der Umschreibung (die Quelle einer Zerlegung, M49) und stehen
         // nicht im Text
@@ -313,7 +346,7 @@ public:
                     syntactic = typeForm(n.kids[0], borrowed);
                 }
             }
-            i64 kind = k == "param" ? T_PARAMETER : T_VARIABLE;
+            i64 kind = localKind(k, id.text);
             i64 form = syntactic >= 0 ? syntactic : ownership(p, T, t, borrowed);
             // M54: ein Teil einer Zerlegung ohne mut ist nur lesbar; die Teile mit mut heben sich ab
             if (LspFeatures::readonlyPart(n)) {
@@ -325,6 +358,40 @@ public:
         for (i64 i = 0; i < n.kids.length; i++) {
             if (!level || !outside(n, i, from, to)) {
                 localDecls(n.kids[i], p, T, decls, file, from, to, mut out);
+            }
+        }
+    }
+
+    // Parameter der Lambdas in Ketten: Der Baum kennt sie nach der Umschreibung als lokale Variablen;
+    // im Text stehen sie in Klammern vor =>
+    static void lambdaParams(string text, i64 file, mut Map<i64, LocalDecl> locals) {
+        Token[] toks = [];
+        LspNames::tokensOf(text, 1, 0, mut toks);
+        for (i64 i = 1; i < toks.length; i++) {
+            if (toks[i].sym != Sym::Arrow || toks[i - 1].sym != Sym::RParen) {
+                continue;
+            }
+            i64 depth = 0;
+            i64 j = i - 1;
+            while (j >= 0) {
+                Sym s = toks[j].sym;
+                if (s == Sym::RParen) {
+                    depth++;
+                } else if (s == Sym::LParen) {
+                    depth--;
+                    if (depth == 0) {
+                        break;
+                    }
+                } else if (depth == 1 && toks[j].kind == Kind::Ident && (toks[j + 1].sym == Sym::Comma || toks[j + 1].sym == Sym::RParen)) {
+                    i64 key = LanguageServer::targetNumber(file, toks[j].line, toks[j].col);
+                    i64 info = locals.get(key)?.info ?? -1;
+                    bool borrowed = locals.get(key)?.borrowed ?? false;
+                    i64 ty = locals.get(key)?.ty ?? -1;
+                    if (info >= 0 && info / 256 == T_VARIABLE) {
+                        locals.put(key, new LocalDecl(T_PARAMETER * 256 + info % 256, borrowed, ty));
+                    }
+                }
+                j--;
             }
         }
     }
@@ -406,12 +473,13 @@ public:
         i64 target = inside && n.text.length > 0 ? targetOf(p, params, n) : -1;
         if (target >= 0) {
             i64? info = kinds.get(target);
+            i64 len = LspNames::sourceName(n.text).length;
             if (info != null) {
-                addToken(mut at, mut keys, mut vals, n.line, n.col, n.text.length, info);
+                addToken(mut at, mut keys, mut vals, n.line, n.col, len, info);
             } else {
                 ref LocalDecl? ld = locals.get(target);
                 if (ld != null) {
-                    addToken(mut at, mut keys, mut vals, n.line, n.col, n.text.length, ld.info);
+                    addToken(mut at, mut keys, mut vals, n.line, n.col, len, ld.info);
                 }
             }
         }
@@ -435,11 +503,15 @@ public:
             if (id.line >= from && id.line <= to) {
                 addToken(mut at, mut keys, mut vals, id.line, id.col, id.text.length, T_ENUM_MEMBER * 256 + M_DECLARATION);
             }
+        } else if (k == "bindings") {
+            for (Node id : n.kids) {
+                if (id.line >= from && id.line <= to) {
+                    addToken(mut at, mut keys, mut vals, id.line, id.col, id.text.length, T_VARIABLE * 256 + M_DECLARATION);
+                }
+            }
         } else if (k == "tparams") {
             for (Node t : n.kids) {
-                if (t.kind == "id" && t.line >= from && t.line <= to) {
-                    addToken(mut at, mut keys, mut vals, t.line, t.col, t.text.length, T_TYPE_PARAMETER * 256 + M_DECLARATION);
-                } else if (t.kids.length > 0 && t.kids[0].kind == "id" && t.kids[0].line >= from && t.kids[0].line <= to) {
+                if (t.kids.length > 0 && t.kids[0].kind == "id" && t.kids[0].line >= from && t.kids[0].line <= to) {
                     ref Node id = t.kids[0];
                     addToken(mut at, mut keys, mut vals, id.line, id.col, id.text.length, T_TYPE_PARAMETER * 256 + M_DECLARATION);
                 }
@@ -481,8 +553,8 @@ public:
         if (isBinder(k) && n.kids.length > 1 && n.kids[1].kind == "id" && n.kids[1].text.length > 0 && !n.kids[1].text.startsWith("$")) {
             ref Node id = n.kids[1];
             if (id.line >= from && id.line <= to) {
-                i64 info = (k == "param" ? T_PARAMETER : T_VARIABLE) * 256 + (LspFeatures::readonlyPart(n) ? M_READONLY : 0);
-                addToken(mut at, mut keys, mut vals, id.line, id.col, id.text.length, info + M_DECLARATION);
+                i64 info = localKind(k, id.text) * 256 + (LspFeatures::readonlyPart(n) ? M_READONLY : 0);
+                addToken(mut at, mut keys, mut vals, id.line, id.col, LspNames::sourceName(id.text).length, info + M_DECLARATION);
             }
         }
         bool level = n.kind == "unit" || n.kind == "members";
@@ -503,6 +575,9 @@ public:
         i64 tKinds = timer?.restart() ?? 0;
         Map<i64, LocalDecl> locals = new Map<i64, LocalDecl>();
         localDecls(a.ws.files[fi].unit, p, T, a.checker.rt.decls, fi, from, to, mut locals);
+        if (a.ws.files[fi].chains.any()) {
+            lambdaParams(string::join("\n", lines), fi, mut locals);
+        }
         i64 tLocals = timer?.restart() ?? 0;
         Map<i64, i64> params = new Map<i64, i64>();
         string[] scopeNames = [];
@@ -513,6 +588,14 @@ public:
         i64[] keys = [];
         i64[] vals = [];
         tokensIn(a.ws.files[fi].unit, p, kinds, locals, params, from, to, mut at, mut keys, mut vals);
+        for (Node d : a.ws.files[fi].unit.kids) {
+            if (d.kind == "main") {
+                (i32 ml, i32 mc) = mainName(d, lines);
+                if (ml >= from && ml <= to) {
+                    addToken(mut at, mut keys, mut vals, ml, mc, 4, T_FUNCTION * 256 + M_DECLARATION);
+                }
+            }
+        }
         i64 tTokens = timer?.restart() ?? 0;
         i64[] sorted = [];
         for (i64 key : keys) {
@@ -538,6 +621,7 @@ public:
             if ((mods & M_DECLARATION) != 0 && (kind == T_PARAMETER || kind == T_VARIABLE)) {
                 ref LocalDecl? ld = locals.get(LanguageServer::targetNumber(fi, cast<i32>(line), cast<i32>(col)));
                 if (ld != null) {
+                    kind = ld.info / 256;
                     mods = M_DECLARATION + ld.info % 256;
                 }
             }
@@ -602,8 +686,79 @@ public:
 
     // ------------------------------------------------------------ Inlay-Hinweise
 
-    static bool literalArg(string k) {
+    // Literal (auch eine negative Zahl) oder new als Argument?
+    static bool literalArg(Node e) {
+        string k = e.kind;
+        if (k == "unary" && e.text == "-" && e.kids.length > 0) {
+            return e.kids[0].kind == "int" || e.kids[0].kind == "float";
+        }
         return k == "int" || k == "float" || k == "str" || k == "char" || k == "bool" || k == "null" || k == "new";
+    }
+
+    // Parameternamen der eingebauten Methoden wie in Kapitel 13; die Prüfung kennt nur p0, p1.
+    // text: der Empfänger ist ein string
+    static string[] builtinParams(string method, bool text) {
+        switch (method) {
+            case "substring": return ["start", "end"];
+            case "replace": return ["old", "new"];
+            case "startsWith": return ["prefix"];
+            case "endsWith": return ["suffix"];
+            case "split": return ["sep"];
+            case "byteAt", "remove": return ["i"];
+            case "equalsIgnoreCase", "compareIgnoreCase", "append", "addAll": return ["other"];
+            case "indexOf", "lastIndexOf", "contains": return [text ? "part" : "x", "start"];
+            case "push": return ["x"];
+            case "insert": return ["i", "x"];
+            case "swap": return ["i", "j"];
+            case "reserve": return ["capacity"];
+            case "sortBy": return ["cmp"];
+            case "partitionPoint": return ["pred"];
+            case "min", "max", "tryAdd", "trySub", "tryMul": return ["b"];
+            case "toString", "digitValue": return ["radix"];
+            case "parse", "tryParse": return ["s", "radix"];
+            case "join": return ["sep", "parts"];
+            case "fromUtf8": return ["b"];
+            default: return [];
+        }
+    }
+
+    // Kopie einer eingebauten Methode mit den Parameternamen aus Kapitel 13
+    static MethodInfo named(MethodInfo m, bool text) {
+        MethodInfo c = m.copied();
+        string[] ns = builtinParams(m.name, text);
+        for (i64 i = 0; i < c.params.length && i < ns.length; i++) {
+            c.params[i].name = ns[i];
+        }
+        return c;
+    }
+
+    // Ist der Empfänger des Aufrufs n ein string?
+    static bool onString(Node n, Analysis a) {
+        if (n.kind != "call" || n.kids.length == 0 || n.kids[0].kind != "member") {
+            return false;
+        }
+        i64 id = n.kids[0].kids[0].id;
+        i64 t = id >= 0 && id < a.checker.rt.types.length ? a.checker.rt.types[id] : -1;
+        return t >= 0 && a.checker.types.isString(a.checker.types.core(t));
+    }
+
+    // Steht der Name, den der Aufruf n nennt, so im Quelltext? Die Umschreibung von Ketten und
+    // Interpolationsliteralen erzeugt Aufrufe, die dort nicht stehen.
+    static bool written(Node n, string[] lines) {
+        (i32 line, i32 col, i64 len) = spotDecode(calleeSpot(n));
+        string name = "";
+        ref Node c = n.kids[0];
+        if (n.kind == "new") {
+            return line > 0;
+        }
+        if (c.kind == "name") {
+            name = c.text;
+        } else if ((c.kind == "member" || c.kind == "sref") && c.kids.length > 1) {
+            name = c.kids[1].text;
+        } else if (c.kind == "static" && c.kids.length > 0 && c.kids[0].kids.length > 1) {
+            name = c.kids[0].kids[1].text;
+        }
+        return name.length > 0 && LspRename::standsAt(lines, line, col, name);
     }
 
     static Json hint(string[] lines, i32 line, i64 col, string label, i64 kind, bool padLeft, bool padRight, string tooltip) {
@@ -654,7 +809,9 @@ public:
         ref Types T = a.checker.types;
         string k = n.kind;
         bool inside = n.line >= from && n.line <= to;
-        if (types && k == "local" && n.kids.length > 1 && n.kids[0].kind == "var" && n.kids[1].kind == "id") {
+        // Namen mit $ stammen aus der Umschreibung von Ketten und stehen nicht im Text
+        if (types && k == "local" && n.kids.length > 1 && n.kids[0].kind == "var" && n.kids[1].kind == "id"
+            && !n.kids[1].text.contains("$")) {
             ref Node id = n.kids[1];
             i64 t = id.id >= 0 && id.id < a.checker.rt.decls.length ? a.checker.rt.decls[id.id] : -1;
             if (t >= 0 && id.line >= from && id.line <= to && !T.isError(t)) {
@@ -670,14 +827,17 @@ public:
             ref Node args = n.kids[1];
             if (t != null && args.kind == "args") {
                 string[] ps = paramNames(t);
-                if (ps.length > 1) {
+                if (ps.length > 1 && (t.kind == TargetKind::BuiltinMethod || t.kind == TargetKind::BuiltinStatic)) {
+                    ps = builtinParams(t.name, onString(n, a));
+                }
+                if (ps.length > 1 && written(n, lines)) {
                     for (i64 i = 0; i < args.kids.length && i < ps.length; i++) {
                         ref Node arg = args.kids[i];
                         if (arg.kids.length == 0 || ps[i].length == 0) {
                             continue;
                         }
                         ref Node e = arg.kids[0];
-                        if (literalArg(e.kind) && e.line >= from && e.line <= to) {
+                        if (literalArg(e) && e.line >= from && e.line <= to) {
                             out.append(hint(lines, e.line, cast<i64>(e.col), ps[i] + ":", 2, false, true, ""));
                         }
                     }
@@ -865,10 +1025,7 @@ public:
     }
 
     // Gilt der Text nach einer Änderung noch als lesbar, wenn er es vorher war?
-    static bool parses(string text) {
-        Set<string> syms = new Set<string>();
-        syms.add("debug");
-        syms.add(LanguageServer::hostOs());
+    static bool parses(string text, Set<string> syms) {
         try {
             Node? unit = Source::parse(text, syms);
             return unit != null;
@@ -971,24 +1128,63 @@ public:
         }
     }
 
-    // Block, dessen direktes Kind an (line, col) beginnt: Ende des Blocks (Zeile, Spalte der '}')
-    static void blockOf(Node n, i32 line, i32 col, mut i32[] out) {
-        if (n.kind == "block" && n.text.startsWith("end=")) {
-            for (Node c : n.kids) {
-                if (c.line == line && c.col == col) {
-                    string[] parts = n.text.substring(4, n.text.length).split(":");
-                    if (parts.length == 2) {
-                        out.push(cast<i32>(i64::tryParse(parts[0]) ?? 0));
-                        out.push(cast<i32>(i64::tryParse(parts[1]) ?? 0));
-                    }
+    // Bereich der Anweisungen von (line, col) bis zum Ende ihres Blocks oder case: Zeile und Zeichen
+    // des Anfangs und des Endes, ab 0; leer, wenn sich der Text dort nicht zerlegen lässt
+    static i64[] restOfBlock(string active, string[] lines, i32 line, i32 col) {
+        i64[] out = [];
+        Lexer lx = new Lexer(active);
+        // Zeile und Ende des letzten Tokens vor der Stelle, Zeile des letzten der Anweisungen
+        i64 prevLine = -1;
+        i64 prevEnd = 0;
+        i64 lastLine = -1;
+        i64 depth = 0;
+        bool here = false;
+        for (Token t : lx.lexRaw()) {
+            if (t.kind == Kind::Comment || t.kind == Kind::Directive) {
+                continue;
+            }
+            i64 l = cast<i64>(t.line) - 1;
+            i64 c = cast<i64>(t.col);
+            here = here || (t.line == line && t.col == col);
+            if (!here) {
+                prevLine = l;
+                prevEnd = c + t.text.length;
+                continue;
+            }
+            bool closing = t.sym == Sym::RBrace || t.sym == Sym::RParen || t.sym == Sym::RBracket;
+            bool label = depth == 0 && lastLine >= 0 && (t.sym == Sym::Case || t.sym == Sym::Default);
+            if (t.kind == Kind::Eof || t.kind == Kind::Error) {
+                return out;
+            }
+            if ((closing && depth == 0) || label) {
+                i64 fromLine = cast<i64>(line) - 1;
+                i64 fromCol = cast<i64>(col);
+                bool alone = blankBefore(lines[fromLine], fromCol);
+                bool next = blankBefore(lines[l], c);
+                if (alone) {
+                    fromCol = 0;
                 }
+                if (!label || !next) {
+                    // bis vor die Klammer oder das case; steht sie allein, bis an ihren Zeilenanfang
+                    i64[] range = [fromLine, fromCol, l, next && alone ? 0 : c];
+                    return range;
+                }
+                // Kommentare vor dem nächsten case gehören zu ihm
+                if (alone) {
+                    i64[] range = [fromLine, 0, lastLine + 1, 0];
+                    return range;
+                }
+                i64[] range = [prevLine, prevEnd, lastLine, lines[lastLine].length];
+                return range;
             }
-        }
-        for (Node c : n.kids) {
-            if (out.length == 0) {
-                blockOf(c, line, col, mut out);
+            if (closing) {
+                depth--;
+            } else if (t.sym == Sym::LBrace || t.sym == Sym::LParen || t.sym == Sym::LBracket) {
+                depth++;
             }
+            lastLine = l;
         }
+        return out;
     }
 
     // catch, das an (line, col) oder dessen Typ dort beginnt: Ende seines Blocks (Zeile, Spalte
@@ -1050,6 +1246,29 @@ public:
         return false;
     }
 
+    // Steht das Wort word in der Zeile an der Stelle col?
+    static bool startsWithWord(string line, i64 col, string word) {
+        i64 e = col + word.length;
+        return e <= line.length && line.substring(col, e) == word && (e == line.length || !LanguageServer::identChar(line[e]));
+    }
+
+    // Anfang und Ende des Namens full in der using-Zeile line; (-1, -1), wenn er nicht in einer
+    // Zeile steht
+    static (i64, i64) usingName(Node unit, i32 line, string full) {
+        for (Node d : unit.kids) {
+            if (d.kind == "using" && d.kids.length > 0) {
+                ref Node q = d.kids[d.kids.length - 1];
+                if (q.kids.length > 0 && q.kids[0].line == line && LspNames::dotted(q) == full) {
+                    ref Node last = q.kids[q.kids.length - 1];
+                    i64 from = cast<i64>(q.kids[0].col);
+                    i64 to = cast<i64>(last.col) + last.text.length;
+                    return last.line == line && to - from == full.length ? (from, to) : (-1, -1);
+                }
+            }
+        }
+        return (-1, -1);
+    }
+
     static bool blankBefore(string line, i64 col) {
         for (i64 i = 0; i < col && i < line.length; i++) {
             if (line[i] != ' ' && line[i] != '\t') {
@@ -1072,12 +1291,11 @@ public:
     }
 
     // Namen an der Stelle (line, col) einer Datei: lokale Variablen, Member der Klasse, Typen
-    static string[] namesAt(mut Analysis a, i64 fi, i32 line, i32 col) {
+    static string[] namesAt(mut Analysis a, i64 fi, string text, i32 line, i32 col) {
+        LspComplete at = new LspComplete(text, LspNames::activeText(text, LspNames::symbolsOf(a.ws.files[fi])), line, col);
+        string[] names = at.localNames(a, fi);
         ref Program p = a.checker.p;
         ref mut Types T = mut a.checker.types;
-        string[] names = [];
-        i64[] ids = [];
-        LanguageServer::visibleLocals(a.ws.files[fi].unit, line, cast<i64>(col), mut names, mut ids);
         i64 inside = LanguageServer::enclosingDef(p, a.ws, fi, line);
         if (inside >= 0) {
             i64[] tps = [];
@@ -1134,6 +1352,7 @@ public:
         }
         i64 col = LanguageServer::charIndex(lines[sl], sc);
         i32 line = cast<i32>(sl + 1);
+        Set<string> syms = LspNames::symbolsOf(a.ws.files[fi]);
         Json[] edits = [];
         string[] titles = [];
         bool[] preferred = [];
@@ -1164,7 +1383,7 @@ public:
         string[] cands = [];
         if (message.endsWith(" is not defined here")) {
             unknown = message.substring(0, message.length - 20);
-            cands = namesAt(mut a, fi, line, cast<i32>(col));
+            cands = namesAt(mut a, fi, text, line, cast<i32>(col));
         } else if (message.contains(" has no static method ")) {
             i64 at = message.indexOf(" has no static method ") ?? 0;
             unknown = message.substring(at + 22, message.length);
@@ -1231,9 +1450,40 @@ public:
                 }
             }
         }
+        // (1) unbekannter Typ in einer using-Zeile: der volle Name eines Typs, der so oder ähnlich heißt
+        if (code.startsWith("R-11.7") && message.startsWith("Unknown type ")) {
+            string full = message.substring(13, message.length);
+            string simple = full.substring((full.lastIndexOf(".") ?? -1) + 1, full.length);
+            string[] names = [];
+            for (i64 d : importable(a.checker.p, fi, simple)) {
+                names.push(a.checker.p.defs[d].fullName());
+            }
+            i64 same = names.length;
+            string[] all = [];
+            i64 proj = a.checker.p.fileInfos[fi].project;
+            for (i64 i = 0; i < a.checker.p.defs.length; i++) {
+                if (a.checker.p.defs[i].pkg.length > 0 && usable(a.checker.p, i, proj)) {
+                    all.push(a.checker.p.defs[i].fullName());
+                }
+            }
+            for (string s : similar(full, all)) {
+                if (!names.contains(s)) {
+                    names.push(s);
+                }
+            }
+            (i64 from, i64 to) = usingName(a.ws.files[fi].unit, line, full);
+            for (i64 i = 0; i < names.length && from >= 0; i++) {
+                Json list = Json::newArray();
+                list.append(textEdit(LanguageServer::range(sl, LanguageServer::utf16Col(lines[sl], from), sl,
+                    LanguageServer::utf16Col(lines[sl], to)), names[i]));
+                edits.push(list);
+                titles.push("Change to '" + names[i] + "'");
+                preferred.push(i == 0 && (same == 1 || names.length == 1));
+            }
+        }
         // (3) unbenutztes Ergebnis eines Aufrufs: discard davor (nicht bei nodiscard, R-8.15)
-        if (code.startsWith("R-8.13") && message.startsWith("The call result is unused") && blankBefore(lines[sl], col)
-            && !nodiscardAt(a, fi, line, cast<i32>(col))) {
+        if ((code.startsWith("R-8.13") || code.startsWith("R-10.17")) && message.startsWith("The call result is unused")
+            && !startsWithWord(lines[sl], col, "for") && !nodiscardAt(a, fi, line, cast<i32>(col))) {
             Json list = Json::newArray();
             list.append(textEdit(LanguageServer::range(sl, sc, sl, sc), "discard "));
             edits.push(list);
@@ -1242,28 +1492,14 @@ public:
         }
         // (4) unerreichbarer Code: bis zum Ende des Blocks entfernen
         if (code.startsWith("R-8.27") && message == "Unreachable code") {
-            i32[] end = [];
-            blockOf(a.ws.files[fi].unit, line, cast<i32>(col), mut end);
-            if (end.length == 2) {
-                i64 bl = cast<i64>(end[0]) - 1;
-                i64 bc = cast<i64>(end[1]);
-                if (bl >= 0 && bl < lines.length) {
-                    i64 fromLine = sl;
-                    i64 fromCol = sc;
-                    if (blankBefore(lines[sl], col)) {
-                        fromCol = 0;
-                    }
-                    i64 toLine = bl;
-                    i64 toCol = LanguageServer::utf16Col(lines[bl], bc);
-                    if (blankBefore(lines[bl], bc) && fromCol == 0) {
-                        toCol = 0;
-                    }
-                    Json list = Json::newArray();
-                    list.append(textEdit(LanguageServer::range(fromLine, fromCol, toLine, toCol), ""));
-                    edits.push(list);
-                    titles.push("Remove unreachable code");
-                    preferred.push(true);
-                }
+            i64[] rest = restOfBlock(LspNames::activeText(text, syms), lines, line, cast<i32>(col));
+            if (rest.length == 4) {
+                Json list = Json::newArray();
+                list.append(textEdit(LanguageServer::range(rest[0], LanguageServer::utf16Col(lines[rest[0]], rest[1]),
+                    rest[2], LanguageServer::utf16Col(lines[rest[2]], rest[3])), ""));
+                edits.push(list);
+                titles.push("Remove unreachable code");
+                preferred.push(true);
             }
         }
         // (4) unerreichbares catch entfernen
@@ -1302,16 +1538,16 @@ public:
                 }
             }
         }
-        // Nur Aktionen, die Anweisungen oder Zweige entfernen, können die Syntax verletzen; ein
-        // Name statt eines Namens, eine using-Zeile oder discard vor einer Anweisung nicht.
-        // Die Datei wird dafür höchstens einmal vorher gelesen.
+        // Ein Name statt eines Namens und eine using-Zeile verletzen die Syntax nicht, wohl aber
+        // discard und das Entfernen von Anweisungen oder Zweigen. Die Datei wird dafür höchstens
+        // einmal vorher gelesen.
         i64 before = -1;
         for (i64 i = 0; i < edits.length; i++) {
-            if (titles[i].startsWith("Remove ")) {
+            if (titles[i].startsWith("Remove ") || titles[i] == "Add 'discard'") {
                 if (before < 0) {
-                    before = parses(text) ? 1 : 0;
+                    before = parses(text, syms) ? 1 : 0;
                 }
-                if (before == 1 && !parses(applyEdits(lines, edits[i]))) {
+                if (before == 1 && !parses(applyEdits(lines, edits[i]), syms)) {
                     continue;
                 }
             }
@@ -1321,8 +1557,9 @@ public:
     }
 
     // using-Zeilen ordnen und nicht verwendete entfernen (source.organizeImports); null, wenn
-    // es nichts zu tun gibt oder die Zeilen nicht allein stehen
-    static Json? organizeImports(Node unit, string text, string[] lines) {
+    // es nichts zu tun gibt oder die Zeilen nicht allein stehen. faulty: Zeilen (ab 1) mit einer
+    // Meldung; eine using-Zeile dort bleibt, damit die Meldung bleibt
+    static Json? organizeImports(Node unit, string text, string[] lines, i32[] faulty) {
         i64[] uls = [];
         string[] names = [];
         for (Node d : unit.kids) {
@@ -1352,19 +1589,25 @@ public:
                 return null;
             }
         }
-        // verwendete Namen: Bezeichner außerhalb der using-Zeilen
+        // verwendete Namen: Bezeichner außerhalb der using-Zeilen, auch in Platzhaltern von
+        // Interpolationsliteralen und in Text, der sich nicht zerlegen lässt
         Set<string> used = new Set<string>();
-        Lexer lx = new Lexer(text);
-        Token[] toks = lx.lexRaw();
+        Token[] toks = [];
+        LspNames::tokensOf(text, 1, 0, mut toks);
         for (Token t : toks) {
-            if (t.kind == Kind::Ident && !(cast<i64>(t.line) - 1 >= first && cast<i64>(t.line) - 1 <= last)) {
+            if (cast<i64>(t.line) - 1 >= first && cast<i64>(t.line) - 1 <= last) {
+                continue;
+            }
+            if (t.kind == Kind::Ident) {
                 used.add(t.text);
+            } else if (t.kind == Kind::Error) {
+                LspNames::words(t.text, mut used);
             }
         }
         string[] kept = [];
         for (i64 i = 0; i < uls.length; i++) {
             string t = lines[uls[i]].trim();
-            if (used.contains(names[i]) && !kept.contains(t)) {
+            if ((used.contains(names[i]) || faulty.contains(cast<i32>(uls[i] + 1))) && !kept.contains(t)) {
                 kept.push(t);
             }
         }
@@ -1602,6 +1845,61 @@ public:
         return (-1, -1);
     }
 
+    // Typ, dessen Konstruktor bei (line, col) steht (das Wort constructor); -1 ohne
+    static i64 ctorAt(Program p, i64 file, i32 line, i32 col) {
+        for (i64 i = 0; i < p.defs.length; i++) {
+            if (p.defs[i].file != file) {
+                continue;
+            }
+            for (CtorInfo c : p.defs[i].ctors) {
+                if (c.line == line && c.col == col) {
+                    return i;
+                }
+            }
+        }
+        return -1;
+    }
+
+    // Erste und letzte Zeile des Members oder von main, in dem (line, col) eine lokale Variable,
+    // einen Parameter oder einen Typparameter einer Methode deklariert; (0, 0) sonst
+    static (i32, i32) localScope(Node n, i32 line, i32 col) {
+        for (i64 i = 0; i < n.kids.length; i++) {
+            ref Node c = n.kids[i];
+            string k = c.kind;
+            if (k == "class" || k == "mixin" || k == "members") {
+                (i32 f, i32 t) = localScope(c, line, col);
+                if (f > 0) {
+                    return (f, t);
+                }
+            } else if (k == "method" || k == "ctor" || k == "dtor" || k == "copy" || k == "main" || k == "field") {
+                // der Name eines Felds oder einer Methode selbst gilt weiter
+                if ((k == "field" || k == "method") && c.kids.length > 1 && c.kids[1].line == line && c.kids[1].col == col) {
+                    return (0, 0);
+                }
+                i64[] found = [];
+                findAt(c, line, col, "id", mut found);
+                if (found.length > 0) {
+                    return (startLine(c), lastLine(c));
+                }
+            }
+        }
+        return (0, 0);
+    }
+
+    // Letzte Zeile eines Teilbaums, das Ende seiner Blöcke eingeschlossen
+    static i32 lastLine(Node n) {
+        i32 last = n.line;
+        if (n.kind == "block" && n.text.startsWith("end=")) {
+            i32 l = cast<i32>(i64::tryParse(n.text.substring(4, n.text.length).split(":")[0]) ?? 0);
+            last = l > last ? l : last;
+        }
+        for (Node k : n.kids) {
+            i32 l = lastLine(k);
+            last = l > last ? l : last;
+        }
+        return last;
+    }
+
     static Json typeItem(Analysis a, Map<string, string> uris, i64 def) {
         ref TypeDef d = a.checker.p.defs[def];
         ref Node decl = a.ws.files[d.file].unit.kids[d.decl];
@@ -1736,6 +2034,17 @@ public:
         } else if (k == "field") {
             here = -1;
         }
+        if (k == "ctor" && n.id >= 0 && n.id < a.checker.rt.baseCtors.length) {
+            // : base(…) ruft den Konstruktor der Basisklasse
+            ref MethodInfo? m = a.checker.rt.baseCtors[n.id];
+            i64 key = m != null && m.owner >= 0 ? LspRename::ctorKey(a.checker.p, m) : -1;
+            (i32 bl, i32 bc) = key >= 0 ? LspRename::baseWord(n, linesOfText(a.ws.files[file].text)) : (0, 0);
+            if (bl > 0) {
+                out.push(here);
+                out.push(key);
+                out.push((cast<i64>(bl) * 65536 + cast<i64>(bc)) * 1024 + 4);
+            }
+        }
         if ((k == "call" || k == "new") && n.id >= 0 && n.id < a.checker.rt.calls.length && here >= 0) {
             ref Target? t = a.checker.rt.calls[n.id];
             if (t != null) {
@@ -1805,11 +2114,55 @@ public:
             for (Node d : a.ws.files[f].unit.kids) {
                 i64 k = LanguageServer::targetNumber(f, d.line, d.col);
                 if (d.kind == "main" && wanted.contains(k)) {
-                    out.put(k, new CallInfo("main", 12, f, d.line, d.col, 3));
+                    (i32 ml, i32 mc) = mainName(d, linesOfText(a.ws.files[f].text));
+                    out.put(k, new CallInfo("main", 12, f, ml, mc, 4));
                 }
             }
         }
         return out;
+    }
+
+    // Schlüssel des Aufrufbaren unter dem Cursor: das Wort constructor, destructor oder copy einer
+    // Deklaration, main oder der Typ in new T(…); -1 sonst
+    static i64 callableAt(Analysis a, i64 fi, i32 line, i32 col, string word) {
+        ref Node unit = a.ws.files[fi].unit;
+        if (word == "main") {
+            string[] lines = linesOfText(a.ws.files[fi].text);
+            for (Node d : unit.kids) {
+                if (d.kind == "main") {
+                    (i32 ml, i32 mc) = mainName(d, lines);
+                    if (ml == line && mc == col) {
+                        return LanguageServer::targetNumber(fi, d.line, d.col);
+                    }
+                }
+            }
+            return -1;
+        }
+        if (word == "constructor" || word == "destructor" || word == "copy") {
+            i64 key = LanguageServer::targetNumber(fi, line, col);
+            Set<i64> wanted = new Set<i64>();
+            wanted.add(key);
+            return callables(a, wanted).contains(key) ? key : -1;
+        }
+        return newAt(unit, a, line, col);
+    }
+
+    // Konstruktor, den new T(…) mit dem Namen T bei (line, col) aufruft; -1 ohne
+    static i64 newAt(Node n, Analysis a, i32 line, i32 col) {
+        if (n.kind == "new" && n.id >= 0 && n.id < a.checker.rt.calls.length) {
+            (i32 l, i32 c, i64 len) = spotDecode(calleeSpot(n));
+            ref Target? t = a.checker.rt.calls[n.id];
+            if (l == line && c == col && t != null && t.kind == TargetKind::Ctor) {
+                return calleeKey(a.checker.p, t);
+            }
+        }
+        for (Node k : n.kids) {
+            i64 key = newAt(k, a, line, col);
+            if (key >= 0) {
+                return key;
+            }
+        }
+        return -1;
     }
 
     static Json callItem(Analysis a, Map<string, string> uris, i64 key) {
@@ -2032,27 +2385,44 @@ public:
         return sb.toString();
     }
 
-    // Ersetzt die Zeilen [a1, a2) von a durch news (auch am Ende des Texts ohne Zeilenende)
-    static Json replaceLines(string[] a, i64 a1, i64 a2, string[] news) {
-        if (a2 < a.length) {
-            StringBuilder sb = new StringBuilder();
-            for (string x : news) {
-                sb.append(x);
-                sb.append("\n");
-            }
-            return textEdit(LanguageServer::range(a1, 0, a2, 0), sb.toString());
-        }
-        string last = a[a.length - 1];
-        i64 endCol = LanguageServer::utf16Col(last, last.length);
-        if (a1 < a.length) {
-            return textEdit(LanguageServer::range(a1, 0, a.length - 1, endCol), string::join("\n", news));
-        }
-        return textEdit(LanguageServer::range(a.length - 1, endCol, a.length - 1, endCol), "\n" + string::join("\n", news));
+    // Zeilenende einer Zeile aus split("\n"): "\r\n" oder "\n", "" für die letzte
+    static string eolOf(string[] a, i64 l) {
+        return l == a.length - 1 ? "" : (a[l].endsWith("\r") ? "\r\n" : "\n");
     }
 
-    static Json lineEdit(string[] a, i64 l, string line) {
-        string[] one = [line];
-        return replaceLines(a, l, l + 1, one);
+    // Inhalt einer Zeile ohne ihr Zeilenende
+    static string bodyOf(string[] a, i64 l) {
+        string s = a[l];
+        return l < a.length - 1 && s.endsWith("\r") ? s.substring(0, s.length - 1) : s;
+    }
+
+    // Ende des Inhalts einer Zeile in UTF-16-Einheiten. Ein \r gehört zum Zeilenende: Eine
+    // Änderung, die dahinter beginnt, ließe es stehen.
+    static i64 endOfLine(string[] a, i64 l) {
+        string s = bodyOf(a, l);
+        return LanguageServer::utf16Col(s, s.length);
+    }
+
+    // Ersetzt die Zeilen [a1, a2) von a durch die Zeilen [b1, b2) von b, jeweils samt Zeilenende
+    static Json replaceLines(string[] a, i64 a1, i64 a2, string[] b, i64 b1, i64 b2) {
+        StringBuilder sb = new StringBuilder();
+        if (a1 == a.length) {
+            // hinter der letzten Zeile, die kein Zeilenende hat
+            for (i64 x = b1; x < b2; x++) {
+                sb.append(b1 > 0 ? eolOf(b, x - 1) : "\n");
+                sb.append(bodyOf(b, x));
+            }
+            i64 e = endOfLine(a, a.length - 1);
+            return textEdit(LanguageServer::range(a.length - 1, e, a.length - 1, e), sb.toString());
+        }
+        for (i64 x = b1; x < b2; x++) {
+            sb.append(bodyOf(b, x));
+            sb.append(eolOf(b, x));
+        }
+        if (a2 < a.length) {
+            return textEdit(LanguageServer::range(a1, 0, a2, 0), sb.toString());
+        }
+        return textEdit(LanguageServer::range(a1, 0, a.length - 1, endOfLine(a, a.length - 1)), sb.toString());
     }
 
     // Löscht die Zeilen [d1, d2); am Ende des Texts mit dem Zeilenende davor
@@ -2060,13 +2430,24 @@ public:
         if (d2 < a.length) {
             return textEdit(LanguageServer::range(d1, 0, d2, 0), "");
         }
-        string last = a[a.length - 1];
-        i64 endCol = LanguageServer::utf16Col(last, last.length);
+        i64 end = endOfLine(a, a.length - 1);
         if (d1 == 0) {
-            return textEdit(LanguageServer::range(0, 0, a.length - 1, endCol), "");
+            return textEdit(LanguageServer::range(0, 0, a.length - 1, end), "");
         }
-        string prev = a[d1 - 1];
-        return textEdit(LanguageServer::range(d1 - 1, LanguageServer::utf16Col(prev, prev.length), a.length - 1, endCol), "");
+        return textEdit(LanguageServer::range(d1 - 1, endOfLine(a, d1 - 1), a.length - 1, end), "");
+    }
+
+    // Zeile ia von a durch Zeile ib von b ersetzen. Hat nur eine der beiden ein Zeilenende, ist
+    // sie die letzte; das fehlende oder überzählige gehört zum Block dahinter.
+    static void replaceLine(string[] a, i64 ia, string[] b, i64 ib, mut Json edits) {
+        string ea = eolOf(a, ia);
+        string eb = eolOf(b, ib);
+        string to = bodyOf(b, ib);
+        if (ea != eb && ea.length > 0 && eb.length > 0) {
+            edits.append(textEdit(LanguageServer::range(ia, 0, ia + 1, 0), to + eb));
+        } else if (bodyOf(a, ia) != to) {
+            edits.append(textEdit(LanguageServer::range(ia, 0, ia, endOfLine(a, ia)), to));
+        }
     }
 
     // Änderungen von crescc fmt, deren Block die Zeilen from bis to (ab 0) berührt (T-2.19)
@@ -2075,7 +2456,7 @@ public:
         string formatted = text;
         try {
             formatted = Formatter::format(text);
-        } catch (Exception e) {
+        } catch (FormatError e) {
             return edits;
         }
         if (formatted == text) {
@@ -2107,8 +2488,8 @@ public:
             i64 b2 = blocks[k + 3];
             // einander zugehörige Zeilen vor dem Block: zeilenweise, nur im Bereich
             while (ia < a1 && ib < b1) {
-                if (ia >= from && ia <= to && a[ia] != b[ib]) {
-                    edits.append(lineEdit(a, ia, b[ib]));
+                if (ia >= from && ia <= to) {
+                    replaceLine(a, ia, b, ib, mut edits);
                 }
                 ia++;
                 ib++;
@@ -2130,11 +2511,7 @@ public:
             // Einfügung an einer Stelle im Bereich, sonst ein Block, der den Bereich berührt
             bool touches = a2 > a1 ? (a1 <= to && a2 - 1 >= from) : (a1 >= from && a1 <= to + 1);
             if (touches) {
-                string[] news = [];
-                for (i64 x = b1; x < b2; x++) {
-                    news.push(b[x]);
-                }
-                edits.append(replaceLines(a, a1, a2, news));
+                edits.append(replaceLines(a, a1, a2, b, b1, b2));
             }
         }
         return edits;

@@ -1230,7 +1230,8 @@ public:
                 File file = File::open(f);
                 text = file.readAllText();
             } catch (Exception e) {
-                Console::error("error " + f + ": " + e.message);
+                // die Meldungen der Dateifunktionen nennen den Pfad selbst
+                Console::error("error " + (e.message.contains(f) ? "" : f + ": ") + e.message);
                 code = 1;
                 continue;
             }

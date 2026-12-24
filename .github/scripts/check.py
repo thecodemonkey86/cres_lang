@@ -712,6 +712,105 @@ def syntax_dump(crescc, symbols, path):
     return POSITION.sub("", out + err)
 
 
+# Samples for `crescc fmt`: input -> output (T-1.3, T-1.6, T-1.7). Every output is stable.
+FMT_SAMPLES = {
+    # a byte order mark at the start is not part of the text (R-11.1) and goes away
+    "byte_order_mark_start": ("\ufeffclass A {\n    i32 x;\n}\n", "class A {\n    i32 x;\n}\n"),
+    # the blank line belongs to the comment, not to the {
+    "comment_blank": ("class A {\n    // section\n\n    i32 x;\n}\n",
+                      "class A {\n    // section\n\n    i32 x;\n}\n"),
+    "block_comment_blank": ("class A {\n\n    /* section\n       two */\n\n\n    i32 x;\n}\n",
+                            "class A {\n    /* section\n       two */\n\n    i32 x;\n}\n"),
+    # a switch that does not start its statement
+    "switch_if": ("class A {\nvoid f(bool a, i32 b) {\nif (a) switch (b) {\ncase 1:\ng();\ndefault:\nh();\n}\ng();\n}\n}\n",
+                  "class A {\n    void f(bool a, i32 b) {\n        if (a) switch (b) {\n            case 1:\n"
+                  "                g();\n            default:\n                h();\n        }\n        g();\n    }\n}\n"),
+    "switch_else": ("class A {\nvoid f(bool a, i32 b) {\nif (a) {\ng();\n} else switch (b) {\ncase 1:\ng();\n}\ng();\n}\n}\n",
+                    "class A {\n    void f(bool a, i32 b) {\n        if (a) {\n            g();\n        } else switch (b) {\n"
+                    "            case 1:\n                g();\n        }\n        g();\n    }\n}\n"),
+    "switch_case": ("class A {\nvoid f(i32 x, i32 y) {\nswitch (x) {\ncase 1: switch (y) {\ncase 2:\ng();\n}\ndefault:\nh();\n}\n}\n}\n",
+                    "class A {\n    void f(i32 x, i32 y) {\n        switch (x) {\n            case 1: switch (y) {\n"
+                    "                case 2:\n                    g();\n            }\n            default:\n"
+                    "                h();\n        }\n    }\n}\n"),
+    # a switch in the condition of an if, in a lambda and before another block
+    "switch_lambda": ("class A {\nvoid f() {\nvar g = (i32 x) => {\nswitch (x) {\ncase 1:\nreturn 1;\n}\nif (x > 1) {\nreturn 2;\n}\nreturn 3;\n};\n}\n}\n",
+                      "class A {\n    void f() {\n        var g = (i32 x) => {\n            switch (x) {\n                case 1:\n"
+                      "                    return 1;\n            }\n            if (x > 1) {\n                return 2;\n            }\n"
+                      "            return 3;\n        };\n    }\n}\n"),
+    # a header over several lines: the body counts from the start of the statement
+    "header": ("class A {\nvoid f() {\nfor (i32 i = 0;\ni < 3;\ni++) {\ng();\n}\n}\n}\n",
+               "class A {\n    void f() {\n        for (i32 i = 0;\n            i < 3;\n            i++) {\n"
+               "            g();\n        }\n    }\n}\n"),
+    # text in an inactive branch: kept from the first line that cannot be split into tokens, and
+    # without influence on the lines after #endif
+    "branch_comment": ("#if release\nthis is /* no comment  \n  kept as { it is\t\n#endif\ni32   main(string[] args) { return 0; }\n",
+                       "#if release\nthis is /* no comment\n  kept as { it is\n#endif\ni32 main(string[] args) { return 0; }\n"),
+    "branch_text": ("class A {\n#if release\nvoid f({\n   \"open {\n     x;\n#else\nvoid f() {\n#endif\ng();\n}\n}\n",
+                    "class A {\n#if release\n    void f({\n   \"open {\n     x;\n#else\n    void f() {\n#endif\n        g();\n    }\n}\n"),
+    # a comment that closes in its branch is one, also over lines that look like directives
+    "branch_closed": ("#if release\n/* a\n   b */ i32   x;\n#endif\nclass A { }\n",
+                      "#if release\n/* a\n   b */ i32 x;\n#endif\nclass A { }\n"),
+    "comment_bracket": ("class A {\nvoid f() {\ng(/* one */1, 2 /* two */);\n}\n}\n",
+                        "class A {\n    void f() {\n        g( /* one */ 1, 2 /* two */ );\n    }\n}\n"),
+}
+# Outside the branches of #if every token must be readable; otherwise the file stays as it is (T-1.10)
+FMT_REFUSED = {
+    "open_text": ("class A {\nvoid f() {\nstring s = \"abc {;\nif (a) {\ng();\n}\n}\n}\n", ":3:11 ", "string literal"),
+    "open_comment": ("class A { /* open\n", ":1:10 ", "unterminated block comment"),
+    "byte_order_mark": ("class A {\n\ufeffi32 x;\n}\n", ":2:0 ", "unexpected character"),
+    "escape": ("class A {\nstring s = \"\\q\";\n}\n", ":2:12 ", "invalid escape sequence"),
+    "after_branch": ("#if release\n\"open\n#endif\nclass A {\nstring s = \"abc;\n}\n", ":5:11 ", "string literal"),
+}
+FMT_ERROR = re.compile(r"error (.+\.cres):\d+:\d+ \S")
+
+
+def check_fmt_samples(crescc, work):
+    """What `crescc fmt` makes of single files, and which ones it leaves alone."""
+    for name, (text, expect) in FMT_SAMPLES.items():
+        for eol in ("\n", "\r\n"):
+            path = work / f"{name}.cres"
+            path.write_bytes(text.replace("\n", eol).encode("utf-8"))
+            for turn in (1, 2):
+                code, out, err = run([str(crescc), "fmt", str(path)])
+                got = path.read_bytes().decode("utf-8")
+                if code != 0 or out or err or got != expect.replace("\n", eol):
+                    raise RuntimeError(f"crescc fmt on {name} (run {turn}): {(code, out, err)!r}, {got!r}")
+    # --check names a file whose only fault is the byte order mark
+    marked = work / "marked.cres"
+    marked.write_bytes("\ufeffclass A { }\n".encode("utf-8"))
+    code, out, err = run([str(crescc), "fmt", "--check", str(marked)])
+    if code != 1 or out.strip() != str(marked) or err:
+        raise RuntimeError(f"crescc fmt --check on a file with a byte order mark returned {(code, out, err)!r}")
+    for name, (text, place, message) in FMT_REFUSED.items():
+        path = work / f"{name}.cres"
+        for mode in ([], ["--check"]):
+            path.write_bytes(text.encode("utf-8"))
+            code, out, err = run([str(crescc), "fmt"] + mode + [str(path)])
+            if code != 1 or out or err.count(f"{path}{place}") != 1 or message not in err \
+                    or path.read_bytes() != text.encode("utf-8"):
+                raise RuntimeError(f"crescc fmt {mode} on {name} returned {(code, out, err)!r}")
+    # Every message names the path once
+    missing = work / "missing.cres"
+    broken = work / "broken.cres"
+    broken.write_bytes(b"class A { } // \xff\n")
+    for path in (missing, broken):
+        code, out, err = run([str(crescc), "fmt", str(path)])
+        if code != 1 or out or err.count(path.name) != 1:
+            raise RuntimeError(f"crescc fmt on {path.name} returned {(code, out, err)!r}")
+    # Large files with characters outside ASCII: the time grows with the size (run() has a limit)
+    line = "Größe über alles, nämlich so"
+    for name, text in {
+        "large_comment": "/*\n" + f"   {line}\n" * 40000 + "*/\nclass A { }\n",
+        "large_lines": "class A {\n" + f"    // {line}\n" * 40000 + "}\n",
+        "large_branch": "#if release\n" + "this /* is ä not to be read\n" * 20000 + "#endif\nclass A { }\n",
+    }.items():
+        path = work / f"{name}.cres"
+        path.write_bytes(text.encode("utf-8"))
+        code, out, err = run([str(crescc), "fmt", "--check", str(path)])
+        if code != 0 or out or err:
+            raise RuntimeError(f"crescc fmt --check on {name} returned {(code, out[:200], err[:200])!r}")
+
+
 SPLICE_USER = """class User {
 public:
     i64 first() {
@@ -869,8 +968,22 @@ def check_fmt(crescc):
             shutil.copytree(source, target)
             pairs += [(p, target / p.relative_to(source)) for p in sorted(source.rglob("*.cres"))]
         code, out, err = run([str(crescc), "fmt"] + [str(work / t) for t in FMT_TREES])
-        if code != 0 or err:
+        # Tests of the lexer: not to be split into tokens, so they stay as they are, and the
+        # parser rejects them as well
+        refused = set()
+        for line in err.splitlines():
+            m = FMT_ERROR.match(line)
+            if m is None:
+                raise RuntimeError(f"crescc fmt failed: {(code, out, err)!r}")
+            refused.add(Path(m.group(1)))
+        if code != (1 if refused else 0) or out:
             raise RuntimeError(f"crescc fmt failed: {(code, out, err)!r}")
+        first_errors = err
+        for before, after in pairs:
+            if after in refused:
+                code, out, err = run([str(crescc), "ast", FMT_SYMBOLS[0], str(before)])
+                if not (out + err).startswith("Line ") or before.read_bytes() != after.read_bytes():
+                    raise RuntimeError(f"crescc fmt refused {before.relative_to(ROOT)}: {(code, out[:200], err)!r}")
         changed = sum(1 for a, b in pairs if a.read_bytes() != b.read_bytes())
 
         def compare(pair):
@@ -887,8 +1000,10 @@ def check_fmt(crescc):
         if problems:
             raise RuntimeError("crescc fmt changed the syntax tree of:\n  " + "\n  ".join(problems))
         code, out, err = run([str(crescc), "fmt", "--check"] + [str(work / t) for t in FMT_TREES])
-        if code != 0 or out or err:
+        if code != (1 if refused else 0) or out or err != first_errors:
             raise RuntimeError(f"crescc fmt is not idempotent: {(code, out, err)!r}")
+        (work / "samples").mkdir()
+        check_fmt_samples(crescc, work / "samples")
         # Zeilenenden, ein offener Kommentar, eine Datei mit Tab und doppelten Leerzeilen, eine BOM (T-1.1)
         samples = {
             "lf.cres": b"class A {\n  i32 x;\n\n\n\tvoid f() {   }\n}\n",
@@ -944,7 +1059,7 @@ def check_fmt(crescc):
     code, out, err = run([str(crescc), "fmt", "--check"] + [str(ROOT / t) for t in COMPILER_SOURCES])
     if code != 0 or out or err:
         raise RuntimeError(f"cres-compiler is not formatted: {(code, out, err)!r}")
-    print(f"crescc fmt: {len(pairs)} files, {changed} changed, syntax trees and tokens unchanged, idempotent")
+    print(f"crescc fmt: {len(pairs)} files, {changed} changed, {len(refused)} refused, syntax trees and tokens unchanged, idempotent")
 
 
 class LspClient:
@@ -1191,6 +1306,8 @@ def check_lsp(crescc):
     check_recovery(crescc)
     check_lsp_comfort(crescc)
     check_lsp_m60(crescc)
+    import lsp_checks
+    lsp_checks.run(sys.modules[__name__], crescc)
 
 
 ERROR_LINE = re.compile(r"^Line \d+:\d+ .*$", re.M)
@@ -2276,7 +2393,8 @@ def check_lsp_comfort(crescc):
             while start > 0 and (text[start - 1].isalnum() or text[start - 1] == "_"):
                 start -= 1
             hover = client.request("textDocument/hover", dict(doc, position={"line": p["line"], "character": start}))["result"]
-            shown = hover["contents"]["value"].split("\n")[1] if hover else ""
+            # hover shows the type and the name (T-2.5), the hint only the type
+            shown = hover["contents"]["value"].split("\n")[1].rsplit(" ", 1)[0] if hover else ""
             label = h["label"][2:]
             if label != shown and label != "own " + shown:
                 raise RuntimeError(f"var hint {label!r} at {path.name}:{p['line'] + 1} differs from hover {shown!r}")

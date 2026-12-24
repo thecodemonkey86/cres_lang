@@ -1,0 +1,560 @@
+// Verweise und Umbenennen (T-2.13, T-2.14): die Stellen einer Deklaration im Quelltext und die
+// Gründe, aus denen ein neuer Name das Programm ändern würde.
+package compiler.tools;
+
+using cres.collections.Entry;
+using cres.collections.Map;
+using cres.collections.Set;
+using cres.text.StringBuilder;
+using compiler.lexer.Kind;
+using compiler.lexer.Lexer;
+using compiler.lexer.Sym;
+using compiler.lexer.Token;
+using compiler.syntax.Node;
+using compiler.project.Diag;
+using compiler.project.Workspace;
+using compiler.sema.CtorInfo;
+using compiler.sema.FieldInfo;
+using compiler.sema.MethodInfo;
+using compiler.sema.Program;
+using compiler.sema.Target;
+using compiler.sema.TargetKind;
+using compiler.sema.TypeDef;
+using compiler.sema.Types;
+using compiler.sema.VariantInfo;
+
+// Stellen von Namen: Datei, Zeile (ab 1), Spalte und Länge in Zeichen; keine doppelt
+class Places {
+private:
+    Set<i64> seen = new Set<i64>();
+public:
+    i64[] files = [];
+    i32[] lines = [];
+    i32[] cols = [];
+    i32[] lens = [];
+    // so viele am Anfang sind die Deklarationen selbst
+    i64 decls = 0;
+    // ihre Namen
+    string[] names = [];
+    // Umbenennen: warum es nicht geht; "" sonst
+    string refusal = "";
+    // Verwendungen ohne den Namen im Quelltext: $"{x}" ruft x.toString()
+    i64[] hiddenFiles = [];
+    i32[] hiddenLines = [];
+
+    void add(i64 file, i32 line, i32 col, i64 len) mut {
+        i64 key = LanguageServer::targetNumber(file, line, col);
+        if (line <= 0 || seen.contains(key)) {
+            return;
+        }
+        seen.add(key);
+        files.push(file);
+        lines.push(line);
+        cols.push(col);
+        lens.push(cast<i32>(len));
+    }
+
+    i64 count() {
+        return files.length;
+    }
+}
+
+class LspRename {
+private:
+    // Vergleich zweier Prüfungen: die umbenannten Spalten je Datei und Zeile (Nummer in cols);
+    // hinter jeder rückt der Rest der Zeile um grow Zeichen
+    Map<i64, i64> slot = new Map<i64, i64>();
+    i32[][] cols = [];
+    i32 grow;
+    // letzte Stelle auf dem Weg durch den Baum (umgeschriebene Ketten haben keine)
+    i32 line = 0;
+    string why = "";
+
+    constructor(Places at, i64 grow) {
+        this.grow = cast<i32>(grow);
+        for (i64 i = 0; i < at.count(); i++) {
+            i64 k = at.files[i] * 4294967296 + cast<i64>(at.lines[i]);
+            if (!slot.contains(k)) {
+                slot.put(k, cols.length);
+                i32[] none = [];
+                cols.push(none);
+            }
+            i64 s = slot.get(k) ?? 0;
+            cols[s].push(at.cols[i]);
+        }
+    }
+
+    i32 moved(i64 file, i32 line, i32 col) {
+        i64 s = slot.get(file * 4294967296 + cast<i64>(line)) ?? -1;
+        i32 n = 0;
+        if (s >= 0) {
+            for (i32 c : cols[s]) {
+                if (c < col) {
+                    n++;
+                }
+            }
+        }
+        return col + n * grow;
+    }
+
+    // Meint ein Name im Baum b (nach der Änderung) etwas anderes als an derselben Stelle in a?
+    bool differs(Node a, Node b, Program p, Program q) mut {
+        if (a.line > 0) {
+            line = a.line;
+        }
+        if (a.kind != b.kind || a.kids.length != b.kids.length) {
+            why = "the program would be read differently";
+            return true;
+        }
+        bool before = a.id >= 0 && a.id < p.refFile.length && p.refFile[a.id] >= 0;
+        bool after = b.id >= 0 && b.id < q.refFile.length && q.refFile[b.id] >= 0;
+        if (before || after) {
+            string shown = LspNames::sourceName(b.text);
+            if (!after) {
+                why = shown + " would no longer mean " + p.refText[a.id];
+                return true;
+            }
+            if (!before || p.refFile[a.id] != q.refFile[b.id] || p.refLine[a.id] != q.refLine[b.id]
+                || moved(p.refFile[a.id], p.refLine[a.id], p.refCol[a.id]) != q.refCol[b.id]) {
+                why = shown + " would mean " + q.refText[b.id];
+                return true;
+            }
+        }
+        for (i64 i = 0; i < a.kids.length; i++) {
+            if (differs(a.kids[i], b.kids[i], p, q)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Name einer Deklaration bei (line, col) in n: der Name selbst oder der erste Name einer
+    // Klasse, eines Mixins oder Enums, die dort beginnt
+    static void declsIn(Node n, i32 line, i32 col, mut i32[] spots, mut string[] names) {
+        if (n.line == line && n.col == col) {
+            if (n.kind == "id" && n.text.length > 0) {
+                string nm = LspNames::sourceName(n.text);
+                spots.push(n.line);
+                spots.push(n.col);
+                spots.push(cast<i32>(nm.length));
+                names.push(nm);
+                return;
+            }
+            if ((n.kind == "class" || n.kind == "mixin" || n.kind == "enum" || n.kind == "handle") && n.kids.length > 0) {
+                ref Node id = n.kids[0];
+                spots.push(id.line);
+                spots.push(id.col);
+                spots.push(cast<i32>(id.text.length));
+                names.push(id.text);
+                return;
+            }
+        }
+        for (Node k : n.kids) {
+            LspRename::declsIn(k, line, col, mut spots, mut names);
+        }
+    }
+
+    // Verwendungen der Ziele keys in n; names: nur unter diesen Namen (leer: unter jedem, ein
+    // Alias heißt anders als seine Deklaration)
+    static void usesIn(Node n, Program p, i64 file, Set<i64> keys, string[] names, string[] lines, mut Places out) {
+        if (n.id >= 0 && n.id < p.refFile.length && p.refFile[n.id] >= 0 && n.text.length > 0
+            && keys.contains(LanguageServer::targetNumber(p.refFile[n.id], p.refLine[n.id], p.refCol[n.id]))) {
+            string name = LspNames::sourceName(n.text);
+            if (names.length == 0 || names.contains(name)) {
+                if (LspRename::standsAt(lines, n.line, n.col, name)) {
+                    out.add(file, n.line, n.col, name.length);
+                } else {
+                    out.hiddenFiles.push(file);
+                    out.hiddenLines.push(n.line);
+                }
+            }
+        }
+        for (Node k : n.kids) {
+            LspRename::usesIn(k, p, file, keys, names, lines, mut out);
+        }
+    }
+
+public:
+    // Steht der Name im Quelltext an dieser Stelle?
+    static bool standsAt(string[] lines, i32 line, i32 col, string name) {
+        i64 l = cast<i64>(line) - 1;
+        if (l < 0 || l >= lines.length) {
+            return false;
+        }
+        i64 c = cast<i64>(col);
+        i64 e = c + name.length;
+        ref string t = lines[l];
+        return e <= t.length && t.substring(c, e) == name && !(e < t.length && LanguageServer::identChar(t[e]));
+    }
+
+private:
+    // Aufrufe des Konstruktors key: new T(…) und : base(…)
+    static void ctorUses(Node n, Analysis a, i64 file, i64 key, string[] lines, mut Places out) {
+        ref Program p = a.checker.p;
+        if (n.kind == "new" && n.id >= 0 && n.id < a.checker.rt.calls.length) {
+            ref Target? t = a.checker.rt.calls[n.id];
+            if (t != null && t.kind == TargetKind::Ctor && LspFeatures::calleeKey(p, t) == key) {
+                (i32 l, i32 c, i64 len) = LspFeatures::spotDecode(LspFeatures::calleeSpot(n));
+                out.add(file, l, c, len);
+            }
+        }
+        if (n.kind == "ctor" && n.id >= 0 && n.id < a.checker.rt.baseCtors.length) {
+            ref MethodInfo? m = a.checker.rt.baseCtors[n.id];
+            if (m != null && m.owner >= 0 && LspRename::ctorKey(p, m) == key) {
+                (i32 l, i32 c) = LspRename::baseWord(n, lines);
+                out.add(file, l, c, 4);
+            }
+        }
+        for (Node k : n.kids) {
+            LspRename::ctorUses(k, a, file, key, lines, mut out);
+        }
+    }
+
+public:
+    // Stelle des Worts base in : base(…) eines Konstruktors; (0, 0) ohne. Der Baum hält sie nicht
+    // fest: Sie ergibt sich aus den Tokens zwischen dem Wort constructor und dem Rumpf.
+    static (i32, i32) baseWord(Node ctor, string[] lines) {
+        ref Node body = ctor.kids[ctor.kids.length - 1];
+        bool calls = false;
+        for (Node b : ctor.kids) {
+            calls = calls || b.kind == "baseargs";
+        }
+        if (!calls || ctor.line <= 0 || body.line < ctor.line || cast<i64>(body.line) > lines.length) {
+            return (0, 0);
+        }
+        string[] head = [];
+        for (i64 l = ctor.line; l <= cast<i64>(body.line); l++) {
+            string text = l == cast<i64>(body.line) ? lines[l - 1].substring(0, cast<i64>(body.col)) : lines[l - 1];
+            head.push(l == cast<i64>(ctor.line) ? text.substring(cast<i64>(ctor.col), text.length) : text);
+        }
+        Token[] toks = [];
+        LspNames::tokensOf(string::join("\n", head), ctor.line, ctor.col, mut toks);
+        for (i64 i = 1; i < toks.length; i++) {
+            if (toks[i].sym == Sym::Base && toks[i - 1].sym == Sym::Colon) {
+                return (toks[i].line, toks[i].col);
+            }
+        }
+        return (0, 0);
+    }
+
+private:
+    // Typen, deren Member einander sehen können: def, seine Ober- und Untertypen und deren
+    // übrige Obertypen
+    static i64[] related(Program p, Types T, i64 def) {
+        i64[] out = [def];
+        for (i64 s : LanguageServer::supertypesOf(p, T, def)) {
+            out.push(s);
+        }
+        for (i64 d = 0; d < p.defs.length; d++) {
+            i64[] sup = LanguageServer::supertypesOf(p, T, d);
+            if (d == def || !sup.contains(def)) {
+                continue;
+            }
+            sup.push(d);
+            for (i64 s : sup) {
+                if (!out.contains(s)) {
+                    out.push(s);
+                }
+            }
+        }
+        return out;
+    }
+
+    // Art und Name eines Members von d mit diesem Namen; "" ohne
+    static string memberNamed(TypeDef d, string name) {
+        for (FieldInfo f : d.fields) {
+            if (f.name == name) {
+                return "a field " + name;
+            }
+        }
+        for (MethodInfo m : d.methods) {
+            if (m.name == name) {
+                return "a method " + name;
+            }
+        }
+        for (VariantInfo v : d.variants) {
+            if (v.name == name) {
+                return "a variant " + name;
+            }
+        }
+        return "";
+    }
+
+    // Deklariert d an (line, col) ein Feld, eine Methode oder eine Variante?
+    static bool declares(TypeDef d, i32 line, i32 col) {
+        for (FieldInfo f : d.fields) {
+            if (f.line == line && f.col == col) {
+                return true;
+            }
+        }
+        for (MethodInfo m : d.methods) {
+            if (m.line == line && m.col == col) {
+                return true;
+            }
+        }
+        for (VariantInfo v : d.variants) {
+            if (v.line == line && v.col == col) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Meldungen einer Prüfung ohne Stellen; der neue Name heißt darin wie der alte
+    static string[] messages(Program p, string oldName, string newName) {
+        string[] out = [];
+        for (Diag d : p.diags) {
+            out.push(Workspace::pathKey(d.file) + "|" + d.rule + "|" + LspRename::replaceWord(d.message, newName, oldName));
+        }
+        return out;
+    }
+
+    // from durch to ersetzen, nur wo from ein ganzer Name ist
+    static string replaceWord(string s, string from, string to) {
+        if (from == to || from.length == 0 || !s.contains(from)) {
+            return s;
+        }
+        StringBuilder b = new StringBuilder();
+        i64 i = 0;
+        while (i < s.length) {
+            i64 rel = s.substring(i, s.length).indexOf(from) ?? -1;
+            if (rel < 0) {
+                break;
+            }
+            i64 at = i + rel;
+            i64 end = at + from.length;
+            bool whole = (at == 0 || !LanguageServer::identChar(s[at - 1])) && (end >= s.length || !LanguageServer::identChar(s[end]));
+            b.append(s.substring(i, at));
+            b.append(whole ? to : from);
+            i = end;
+        }
+        b.append(s.substring(i, s.length));
+        return b.toString();
+    }
+
+    // Erste Meldung aus p, die in others fehlt; "" ohne (jede Meldung zählt so oft, wie sie kommt)
+    static string extra(Program p, string[] mine, string[] others) {
+        Map<string, i64> left = new Map<string, i64>();
+        for (string o : others) {
+            i64 n = left.get(o) ?? 0;
+            left.put(o, n + 1);
+        }
+        for (i64 i = 0; i < mine.length; i++) {
+            i64 n = left.get(mine[i]) ?? 0;
+            if (n == 0) {
+                ref Diag d = p.diags[i];
+                string rule = d.rule.length > 0 ? "[" + d.rule + "] " : "";
+                return rule + d.message + " (" + LspRename::where(d.file, d.line) + ")";
+            }
+            left.put(mine[i], n - 1);
+        }
+        return "";
+    }
+
+public:
+    // Zeile, Spalte und Länge des Namens der Deklaration bei (line, col); ohne sie die Stelle selbst
+    static (i32, i32, i32) nameOf(Node unit, i32 line, i32 col) {
+        i32[] spots = [];
+        string[] names = [];
+        LspRename::declsIn(unit, line, col, mut spots, mut names);
+        if (spots.length < 3) {
+            return (line, col, 0);
+        }
+        return (spots[0], spots[1], spots[2]);
+    }
+
+    static string where(string path, i32 line) {
+        string p = path.replace("\\", "/");
+        i64 slash = p.lastIndexOf("/") ?? -1;
+        return p.substring(slash + 1, p.length) + ", line " + line.toString();
+    }
+
+    // Ein Name, den der Lexer als einen Bezeichner liest
+    static bool validName(string name) {
+        Lexer lx = new Lexer(name);
+        Token[] toks = lx.lex();
+        return toks.length == 2 && toks[0].kind == Kind::Ident && toks[0].text == name;
+    }
+
+    static i64 ctorKey(Program p, MethodInfo m) {
+        for (CtorInfo k : p.defs[m.owner].ctors) {
+            if (k.member == m.member) {
+                return LanguageServer::targetNumber(p.defs[m.owner].file, k.line, k.col);
+            }
+        }
+        return -1;
+    }
+
+    // Alle Stellen der Ziele: Deklarationen und Verwendungen in Dateien, die nicht zur
+    // Standardbibliothek gehören. Eine Verwendung über einen Alias zählt nicht (T-2.13); mit
+    // alias zählen nur die unter diesem Namen in der Datei aliasFile
+    static Places find(mut Analysis a, string[] targets, string alias, i64 aliasFile) {
+        Places out = new Places();
+        Set<i64> keys = new Set<i64>();
+        // Eine Datei, deren Text keinen Namen der Deklarationen enthält, verweist nicht auf sie
+        // (auch ein Alias nennt den Namen in seiner using-Zeile)
+        bool allNamed = true;
+        for (string t : targets) {
+            (i64 f, i32 l, i32 c) = LanguageServer::parseTarget(t);
+            if (f < 0 || f >= a.ws.files.length) {
+                continue;
+            }
+            keys.add(LanguageServer::targetNumber(f, l, c));
+            i32[] sp = [];
+            string[] nm = [];
+            LspRename::declsIn(a.ws.files[f].unit, l, c, mut sp, mut nm);
+            if (sp.length < 3) {
+                allNamed = false;
+                continue;
+            }
+            if (alias.length == 0) {
+                out.add(f, sp[0], sp[1], cast<i64>(sp[2]));
+            }
+            if (!out.names.contains(nm[0])) {
+                out.names.push(nm[0]);
+            }
+        }
+        out.decls = out.count();
+        string[] wanted = [];
+        if (alias.length > 0) {
+            wanted.push(alias);
+        } else if (allNamed) {
+            for (string n : out.names) {
+                wanted.push(n);
+            }
+        }
+        for (i64 f = 0; f < a.ws.files.length; f++) {
+            if (a.checker.p.projStd[a.ws.files[f].project] || (alias.length > 0 && f != aliasFile)) {
+                continue;
+            }
+            bool mentions = !allNamed || out.names.length == 0;
+            for (string n : out.names) {
+                mentions = mentions || a.ws.files[f].text.contains(n);
+            }
+            if (mentions) {
+                LspNames::need(mut a, f);
+                string[] lines = LspFeatures::linesOfText(a.ws.files[f].text);
+                LspRename::usesIn(a.ws.files[f].unit, a.checker.p, f, keys, wanted, lines, mut out);
+            }
+        }
+        return out;
+    }
+
+    // Aufrufe des Konstruktors, der bei (line, col) der Datei fi steht, und seine Deklaration
+    static Places findCtor(Analysis a, i64 fi, i32 line, i32 col) {
+        Places out = new Places();
+        out.add(fi, line, col, 11);
+        out.decls = 1;
+        i64 key = LanguageServer::targetNumber(fi, line, col);
+        for (i64 f = 0; f < a.ws.files.length; f++) {
+            if (!a.checker.p.projStd[a.ws.files[f].project]) {
+                string[] lines = LspFeatures::linesOfText(a.ws.files[f].text);
+                LspRename::ctorUses(a.ws.files[f].unit, a, f, key, lines, mut out);
+            }
+        }
+        return out;
+    }
+
+    // Name des Alias aus using P = …, unter dem die Stelle einen Typ nennt; "" ohne
+    static string aliasOf(Program p, i64 fi, string word, i64 id) {
+        if (id < 0 || id >= p.refFile.length || p.refFile[id] < 0) {
+            return "";
+        }
+        i64 def = LspFeatures::defAt(p, p.refFile[id], p.refLine[id], p.refCol[id]);
+        if (def < 0 || p.defs[def].name == word || !p.fileInfos[fi].usingSimple.contains(word)) {
+            return "";
+        }
+        return word;
+    }
+
+    // Grund, warum die Ziele nicht name heißen können: ein Name einer C-Funktion oder ein Member
+    // eines verwandten Typs, der schon so heißt; "" ohne
+    static string taken(Program p, Types T, string[] targets, string name) {
+        for (string t : targets) {
+            (i64 f, i32 l, i32 c) = LanguageServer::parseTarget(t);
+            for (i64 d = 0; d < p.defs.length; d++) {
+                if (p.defs[d].file != f || !LspRename::declares(p.defs[d], l, c)) {
+                    continue;
+                }
+                for (i64 r : LspRename::related(p, T, d)) {
+                    string has = LspRename::memberNamed(p.defs[r], name);
+                    if (has.length > 0) {
+                        return p.defs[r].name + " already has " + has;
+                    }
+                }
+            }
+        }
+        return "";
+    }
+
+    // Ist eines der Ziele die Methode einer extern-Klasse? Sie heißt wie die C-Funktion
+    static bool foreign(Program p, string[] targets) {
+        for (string t : targets) {
+            (i64 f, i32 l, i32 c) = LanguageServer::parseTarget(t);
+            (i64 d, i64 m) = LspFeatures::methodAt(p, f, l, c);
+            if (d >= 0 && p.defs[d].isExternClass()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Text mit dem Namen name an den Stellen der Datei file
+    static string apply(string text, Places at, i64 file, string name) {
+        string[] lines = Formatter::plain(text).split("\n");
+        // von hinten nach vorn, damit frühere Spalten gelten
+        i64[] order = [];
+        i64 len = 0;
+        for (i64 i = 0; i < at.count(); i++) {
+            if (at.files[i] == file) {
+                order.push(cast<i64>(at.lines[i]) * 4294967296 + cast<i64>(at.cols[i]));
+                len = cast<i64>(at.lens[i]);
+            }
+        }
+        order.sort();
+        for (i64 i = order.length - 1; i >= 0; i--) {
+            i64 l = order[i] / 4294967296 - 1;
+            i64 c = order[i] % 4294967296;
+            if (l < lines.length && c + len <= lines[l].length) {
+                string t = lines[l];
+                lines[l] = t.substring(0, c) + name + t.substring(c + len, t.length);
+            }
+        }
+        return string::join("\n", lines);
+    }
+
+    // Was die Umbenennung am Programm änderte: eine andere Meldung oder ein Name, der etwas anderes
+    // meint; "" wenn nichts. after ist die Prüfung der geänderten Texte.
+    static string change(mut Analysis before, mut Analysis after, Places at, string oldName, string newName) {
+        bool same = before.ws.files.length == after.ws.files.length;
+        for (i64 f = 0; same && f < before.ws.files.length; f++) {
+            same = before.ws.files[f].path == after.ws.files[f].path;
+        }
+        if (!same) {
+            return "the files of the project have changed";
+        }
+        string[] was = LspRename::messages(before.checker.p, oldName, newName);
+        string[] now = LspRename::messages(after.checker.p, oldName, newName);
+        string fresh = LspRename::extra(after.checker.p, now, was);
+        if (fresh.length > 0) {
+            return "it would cause " + fresh;
+        }
+        string gone = LspRename::extra(before.checker.p, was, now);
+        if (gone.length > 0) {
+            return "it would remove the message " + gone;
+        }
+        LspRename walk = new LspRename(at, newName.length - oldName.length);
+        for (i64 f = 0; f < before.ws.files.length; f++) {
+            if (before.checker.p.projStd[before.ws.files[f].project]
+                || !(before.ws.files[f].text.contains(oldName) || before.ws.files[f].text.contains(newName))) {
+                continue;
+            }
+            LspNames::need(mut before, f);
+            LspNames::need(mut after, f);
+            if (walk.differs(before.ws.files[f].unit, after.ws.files[f].unit, before.checker.p, after.checker.p)) {
+                return walk.why + " (" + LspRename::where(before.ws.files[f].path, walk.line) + ")";
+            }
+        }
+        return "";
+    }
+}

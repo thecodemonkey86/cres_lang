@@ -1,0 +1,1218 @@
+// Vervollständigung (T-2.11) und Signaturhilfe (T-2.12). Was am Cursor steht, sagen die Tokens
+// des aktuellen Texts, die Typen die letzte Prüfung.
+package compiler.tools;
+
+using cres.collections.Map;
+using cres.collections.Set;
+using cres.json.Json;
+using compiler.lexer.Kind;
+using compiler.lexer.Lexer;
+using compiler.lexer.Sym;
+using compiler.lexer.Syms;
+using compiler.lexer.Token;
+using compiler.sema.Access;
+using compiler.sema.CtorInfo;
+using compiler.sema.DefKind;
+using compiler.sema.FieldInfo;
+using compiler.sema.MethodInfo;
+using compiler.sema.Num;
+using compiler.sema.PInfo;
+using compiler.sema.Program;
+using compiler.sema.Subst;
+using compiler.sema.TK;
+using compiler.sema.Target;
+using compiler.sema.TypeDef;
+using compiler.sema.Types;
+using compiler.sema.VariantInfo;
+using compiler.syntax.Desugar;
+using compiler.syntax.Node;
+
+class LspComplete {
+private:
+    // Tokens ohne Kommentare; ein Interpolationsliteral steht hier als seine Platzhalter, jeder in
+    // runden Klammern
+    Token[] toks = [];
+    i32 line;
+    i32 col;
+    // Letztes Token vor dem Cursor, ohne das angefangene Wort; -1 ohne
+    i64 before = -1;
+    // Angefangenes Wort vor dem Cursor
+    string prefix = "";
+    // Steht der Cursor in einem Kommentar, einem Text, einer Zahl, einer Direktive oder einem
+    // #if-Zweig, der nicht aktiv ist?
+    bool quiet = false;
+
+    static i64 startKey(Token t) {
+        return LanguageServer::posKey(t.line, cast<i64>(t.col));
+    }
+
+    static i64 endKey(Token t) {
+        i64 nl = t.kind == Kind::Comment ? t.text.lastIndexOf("\n") ?? -1 : -1;
+        if (nl < 0) {
+            return LanguageServer::posKey(t.line, cast<i64>(t.col) + t.text.length);
+        }
+        i32 l = t.line + cast<i32>(t.text.split("\n").length - 1);
+        return LanguageServer::posKey(l, t.text.length - nl - 1);
+    }
+
+    i64 here() {
+        return LanguageServer::posKey(line, cast<i64>(col));
+    }
+
+    // Tokens in den Platzhaltern eines Interpolationsliterals; ruhig bleibt es in seinem Text und
+    // hinter dem Doppelpunkt eines Platzhalters
+    void literal(Token t) mut {
+        i64[] at = LspNames::holes(t.text);
+        i64 cursor = here();
+        bool inside = LspComplete::startKey(t) < cursor && cursor < LspComplete::endKey(t);
+        for (i64 i = 0; i + 1 < at.length; i = i + 2) {
+            i32 from = t.col + cast<i32>(at[i]);
+            i32 to = t.col + cast<i32>(at[i + 1]);
+            toks.push(new Token(Kind::Punct, "(", Sym::LParen, t.line, from - 1));
+            Token[] inner = [];
+            LspNames::tokensOf(t.text.substring(at[i], at[i + 1]), t.line, from, mut inner);
+            for (Token x : inner) {
+                toks.push(new Token(x.kind, x.text, x.sym, x.line, x.col));
+            }
+            toks.push(new Token(Kind::Punct, ")", Sym::RParen, t.line, to));
+            if (t.line == line && from <= col && col <= to) {
+                inside = false;
+            }
+        }
+        if (inside) {
+            quiet = true;
+        }
+    }
+
+    void scan(string text, string active) mut {
+        string[] all = text.split("\n");
+        string[] kept = active.split("\n");
+        i64 l = cast<i64>(line) - 1;
+        if (l < all.length && l < kept.length && all[l].trim().length > 0 && kept[l].trim().length == 0) {
+            // Direktive oder inaktiver Zweig
+            quiet = true;
+        }
+        i64 cursor = here();
+        Lexer lx = new Lexer(active);
+        for (Token t : lx.lexRaw()) {
+            if (t.kind == Kind::Eof || t.kind == Kind::Directive) {
+                continue;
+            }
+            i64 s = LspComplete::startKey(t);
+            i64 e = LspComplete::endKey(t);
+            if (t.kind == Kind::Comment) {
+                if (s < cursor && (cursor < e || (cursor == e && t.text.startsWith("//")))) {
+                    quiet = true;
+                }
+                continue;
+            }
+            if (t.kind == Kind::Interp) {
+                literal(t);
+                continue;
+            }
+            if (s < cursor && ((t.kind == Kind::Error && cursor <= e) || ((t.kind == Kind::Str || t.kind == Kind::Char) && cursor < e))) {
+                quiet = true;
+            }
+            toks.push(new Token(t.kind, t.text, t.sym, t.line, t.col));
+        }
+        for (i64 i = 0; i < toks.length; i++) {
+            i64 s = LspComplete::startKey(toks[i]);
+            i64 e = LspComplete::endKey(toks[i]);
+            if (s >= cursor) {
+                break;
+            }
+            Kind k = toks[i].kind;
+            bool number = k == Kind::Int || k == Kind::Float;
+            if (cursor <= e && (k == Kind::Ident || k == Kind::Keyword || number)) {
+                if (!number || dotAt(i - 1)) {
+                    prefix = toks[i].text.substring(0, cast<i64>(col) - cast<i64>(toks[i].col));
+                    break;
+                }
+                quiet = true;
+            }
+            before = i;
+        }
+    }
+
+    // ------------------------------------------------------------ Klammern und Anweisungen
+
+    Sym symAt(i64 i) {
+        return i >= 0 && i < toks.length ? toks[i].sym : Sym::None;
+    }
+
+    bool dotAt(i64 i) {
+        Sym s = symAt(i);
+        return s == Sym::Dot || s == Sym::SafeDot;
+    }
+
+    bool ident(i64 i) {
+        return i >= 0 && i < toks.length && toks[i].kind == Kind::Ident;
+    }
+
+    static bool opens(Sym s) {
+        return s == Sym::LParen || s == Sym::LBracket || s == Sym::LBrace;
+    }
+
+    static bool closes(Sym s) {
+        return s == Sym::RParen || s == Sym::RBracket || s == Sym::RBrace;
+    }
+
+    // Klammer, die die Klammer an i schließt; toks.length ohne
+    i64 closing(i64 i) {
+        i64 depth = 0;
+        for (i64 j = i; j < toks.length; j++) {
+            if (LspComplete::opens(toks[j].sym)) {
+                depth++;
+            } else if (LspComplete::closes(toks[j].sym)) {
+                depth--;
+                if (depth <= 0) {
+                    return j;
+                }
+            }
+        }
+        return toks.length;
+    }
+
+    // Klammer, die die Klammer an i öffnet; -1 ohne
+    i64 opening(i64 i) {
+        i64 depth = 0;
+        for (i64 j = i; j >= 0; j--) {
+            if (LspComplete::closes(toks[j].sym)) {
+                depth++;
+            } else if (LspComplete::opens(toks[j].sym)) {
+                depth--;
+                if (depth <= 0) {
+                    return j;
+                }
+            }
+        }
+        return -1;
+    }
+
+    // Offene Klammer, in der das Token i steht; -1 ohne
+    i64 enclosing(i64 i) {
+        i64 depth = 0;
+        for (i64 j = i - 1; j >= 0; j--) {
+            if (LspComplete::closes(toks[j].sym)) {
+                depth++;
+            } else if (LspComplete::opens(toks[j].sym)) {
+                if (depth == 0) {
+                    return j;
+                }
+                depth--;
+            }
+        }
+        return -1;
+    }
+
+    // Erstes Semikolon ab i auf derselben Tiefe; ohne eines das Token vor der schließenden Klammer
+    i64 semicolon(i64 i) {
+        i64 depth = 0;
+        for (i64 j = i; j < toks.length; j++) {
+            Sym s = toks[j].sym;
+            if (LspComplete::opens(s)) {
+                depth++;
+            } else if (LspComplete::closes(s)) {
+                if (depth == 0) {
+                    return j - 1;
+                }
+                depth--;
+            } else if (s == Sym::Semi && depth == 0) {
+                return j;
+            }
+        }
+        return toks.length;
+    }
+
+    // Letztes Token der Anweisung, die bei i beginnt; toks.length ohne
+    i64 statementEnd(i64 i) {
+        Sym s = symAt(i);
+        if (s == Sym::LBrace) {
+            return closing(i);
+        }
+        if (s == Sym::If || s == Sym::While || s == Sym::For) {
+            i64 e = statementEnd(closing(i + 1) + 1);
+            while (s == Sym::If && symAt(e + 1) == Sym::Else) {
+                e = statementEnd(e + 2);
+            }
+            return e;
+        }
+        if (s == Sym::Do) {
+            return semicolon(statementEnd(i + 1) + 1);
+        }
+        if (s == Sym::Switch) {
+            return closing(closing(i + 1) + 1);
+        }
+        if (s == Sym::Try) {
+            i64 e = closing(i + 1);
+            while (symAt(e + 1) == Sym::Catch) {
+                e = closing(closing(e + 2) + 1);
+            }
+            return symAt(e + 1) == Sym::Finally ? closing(e + 2) : e;
+        }
+        return semicolon(i);
+    }
+
+    // Ende der Anweisungen ab i: die schließende Klammer oder das nächste case; toks.length ohne
+    i64 listEnd(i64 i) {
+        i64 depth = 0;
+        for (i64 j = i; j < toks.length; j++) {
+            Sym s = toks[j].sym;
+            if (LspComplete::opens(s)) {
+                depth++;
+            } else if (LspComplete::closes(s)) {
+                if (depth == 0) {
+                    return j;
+                }
+                depth--;
+            } else if ((s == Sym::Case || s == Sym::Default) && depth == 0) {
+                return j;
+            }
+        }
+        return toks.length;
+    }
+
+    // Token hinter dem Ausdruck, der bei i beginnt: ein Komma, Semikolon oder die schließende Klammer
+    i64 expressionEnd(i64 i) {
+        i64 depth = 0;
+        i64 j = i;
+        while (j < toks.length) {
+            Sym s = toks[j].sym;
+            if (LspComplete::opens(s)) {
+                depth++;
+            } else if (LspComplete::closes(s)) {
+                if (depth == 0) {
+                    return j;
+                }
+                depth--;
+            } else if ((s == Sym::Comma || s == Sym::Semi) && depth == 0) {
+                return j;
+            } else if (s == Sym::Lt) {
+                i64 gt = angleEnd(j);
+                if (gt > j && typeArguments(j, gt)) {
+                    j = gt;
+                }
+            }
+            j++;
+        }
+        return j;
+    }
+
+    // Kann das Token in Typargumenten stehen?
+    bool inTypes(i64 i) {
+        Token t = new Token(toks[i].kind, toks[i].text, toks[i].sym, 0, 0);
+        if (t.kind == Kind::Ident || t.kind == Kind::Int) {
+            return true;
+        }
+        if (t.kind == Kind::Keyword) {
+            string w = t.text;
+            return Num::isNumeric(w) || w == "bool" || w == "char" || w == "byte" || w == "string" || w == "void" || w == "own"
+                || w == "shared" || w == "weak" || w == "ref" || w == "mut";
+        }
+        Sym s = t.sym;
+        return s == Sym::Dot || s == Sym::Comma || s == Sym::Question || s == Sym::LBracket || s == Sym::RBracket || s == Sym::LParen
+            || s == Sym::RParen || s == Sym::ColonColon;
+    }
+
+    // '>' zu dem '<' an i und umgekehrt; -1, wenn dazwischen nicht nur Typen stehen
+    i64 angleEnd(i64 i) {
+        i64 depth = 0;
+        for (i64 j = i; j < toks.length; j++) {
+            if (toks[j].sym == Sym::Lt) {
+                depth++;
+            } else if (toks[j].sym == Sym::Gt) {
+                depth--;
+                if (depth == 0) {
+                    return j;
+                }
+            } else if (!inTypes(j)) {
+                return -1;
+            }
+        }
+        return -1;
+    }
+
+    i64 angleStart(i64 i) {
+        i64 depth = 0;
+        for (i64 j = i; j >= 0; j--) {
+            if (toks[j].sym == Sym::Gt) {
+                depth++;
+            } else if (toks[j].sym == Sym::Lt) {
+                depth--;
+                if (depth == 0) {
+                    return j;
+                }
+            } else if (!inTypes(j)) {
+                return -1;
+            }
+        }
+        return -1;
+    }
+
+    // Erstes Token des Namens mit Punkten, der mit dem Token i endet
+    i64 pathStart(i64 i) {
+        i64 j = i;
+        while (j >= 2 && symAt(j - 1) == Sym::Dot && ident(j - 2)) {
+            j = j - 2;
+        }
+        return j;
+    }
+
+    string pathText(i64 from, i64 to) {
+        string out = "";
+        for (i64 i = from; i <= to; i++) {
+            out = out + toks[i].text;
+        }
+        return out;
+    }
+
+    // Umschließen die Zeichen an lt und gt Typargumente (nach new, as, cast und vor ::) und keine
+    // Vergleiche?
+    bool typeArguments(i64 lt, i64 gt) {
+        if (symAt(lt - 1) == Sym::Cast || symAt(gt + 1) == Sym::ColonColon) {
+            return true;
+        }
+        Sym s = ident(lt - 1) ? symAt(pathStart(lt - 1) - 1) : Sym::None;
+        return s == Sym::New || s == Sym::As;
+    }
+
+    // ------------------------------------------------------------ Sichtbare Namen
+
+    // Steht die Klammer an open in der Marke eines case?
+    bool inLabel(i64 open) {
+        for (i64 j = open - 1; j >= 0; j--) {
+            Sym s = toks[j].sym;
+            if (s == Sym::Case) {
+                return true;
+            }
+            if (s == Sym::Semi || s == Sym::LBrace || s == Sym::RBrace || s == Sym::Colon) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    // Gültigkeit des Namens, den das Token b deklariert: vom Ende des ersten Tokens bis zum Anfang
+    // des zweiten (toks.length: ohne Ende); (-1, -1), wenn die Deklaration noch nicht vollständig ist
+    (i64, i64) scopeOf(i64 b) {
+        i64 open = enclosing(b);
+        i64 from = b;
+        while (symAt(open) == Sym::LParen) {
+            i64 close = closing(open);
+            Sym word = symAt(open - 1);
+            if (symAt(close + 1) == Sym::Arrow) {
+                // Parameter eines Lambdas
+                i64 body = close + 2;
+                return (close + 1, symAt(body) == Sym::LBrace ? closing(body) : expressionEnd(body));
+            }
+            if (word == Sym::For) {
+                i64 semi = semicolon(open + 1);
+                return (semi < close && symAt(semi) == Sym::Semi ? semi : close, statementEnd(close + 1));
+            }
+            if (word == Sym::Catch) {
+                return (close, closing(close + 1));
+            }
+            if (inLabel(open)) {
+                i64 colon = close + 1;
+                while (colon < toks.length && symAt(colon) != Sym::Colon) {
+                    colon++;
+                }
+                return (colon, listEnd(colon + 1));
+            }
+            if (symAt(close + 1) == Sym::Assign) {
+                // Zerlegung (T a, U b) = …;
+                from = close + 1;
+                open = enclosing(open);
+                break;
+            }
+            if (ident(open - 1) || word == Sym::Gt || word == Sym::Constructor || word == Sym::Copy) {
+                // Parameter einer Methode oder eines Konstruktors
+                i64 j = close + 1;
+                while (j < toks.length && symAt(j) != Sym::LBrace && symAt(j) != Sym::Semi) {
+                    j = symAt(j) == Sym::LParen ? closing(j) + 1 : j + 1;
+                }
+                return symAt(j) == Sym::LBrace ? (close, closing(j)) : (-1, -1);
+            }
+            open = enclosing(open);
+        }
+        i64 end = semicolon(from);
+        if (end >= toks.length) {
+            return (-1, -1);
+        }
+        Sym last = symAt(end);
+        if (last != Sym::Semi && last != Sym::RParen && last != Sym::RBracket && last != Sym::RBrace && toks[end].kind == Kind::Punct) {
+            // T x = | }: der Wert fehlt noch
+            return (-1, -1);
+        }
+        return (end, listEnd(end + 1));
+    }
+
+    // Token an (line, col); -1 ohne
+    i64 tokenAt(i32 l, i32 c) {
+        i64 key = LanguageServer::posKey(l, cast<i64>(c));
+        i64 lo = 0;
+        i64 hi = toks.length;
+        while (lo < hi) {
+            i64 mid = (lo + hi) / 2;
+            if (LspComplete::startKey(toks[mid]) < key) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        return lo < toks.length && LspComplete::startKey(toks[lo]) == key ? lo : -1;
+    }
+
+    // Namen, die der Knoten n deklariert
+    static void declared(Node n, mut i64[] ids, mut i32[] at) {
+        string k = n.kind;
+        if (k == "bindings") {
+            for (Node id : n.kids) {
+                LspComplete::note(id, mut ids, mut at);
+            }
+        } else if (k == "main" && n.kids.length > 0) {
+            LspComplete::note(n.kids[0], mut ids, mut at);
+        } else if (n.kids.length > 1 && LanguageServer::binder(k)) {
+            LspComplete::note(n.kids[1], mut ids, mut at);
+        }
+        for (Node c : n.kids) {
+            LspComplete::declared(c, mut ids, mut at);
+        }
+    }
+
+    static void note(Node id, mut i64[] ids, mut i32[] at) {
+        if (id.kind == "id" && id.line > 0 && id.text.length > 0) {
+            ids.push(id.id);
+            at.push(id.line);
+            at.push(id.col);
+        }
+    }
+
+    // Lokale Namen und Parameter, die am Cursor gelten: Namen und die Nummern ihrer Knoten im
+    // geprüften Baum
+    void visible(Analysis a, i64 fi, mut string[] names, mut i64[] ids) {
+        i64[] all = [];
+        i32[] at = [];
+        ref Node unit = a.ws.files[fi].unit;
+        for (i64 i = 0; i < unit.kids.length; i++) {
+            // nur die Deklaration um den Cursor
+            bool past = i + 1 < unit.kids.length && unit.kids[i + 1].line > 0 && unit.kids[i + 1].line <= line;
+            if (!past && unit.kids[i].line <= line) {
+                LspComplete::declared(unit.kids[i], mut all, mut at);
+            }
+        }
+        i64 cursor = here();
+        Map<i64, i64> seen = new Map<i64, i64>();
+        for (i64 i = 0; i < all.length; i++) {
+            i64 key = LanguageServer::posKey(at[2 * i], cast<i64>(at[2 * i + 1]));
+            if (key >= cursor) {
+                continue;
+            }
+            // dieselbe Deklaration steht nach einer Umschreibung mehrmals im Baum
+            bool typed = all[i] >= 0 && all[i] < a.checker.rt.decls.length && a.checker.rt.decls[all[i]] >= 0;
+            i64 known = seen.get(key) ?? -1;
+            if (known >= 0) {
+                if (typed) {
+                    ids[known] = all[i];
+                }
+                continue;
+            }
+            i64 b = tokenAt(at[2 * i], at[2 * i + 1]);
+            if (!ident(b)) {
+                continue;
+            }
+            (i64 from, i64 to) = scopeOf(b);
+            if (from >= 0 && from < toks.length && LspComplete::endKey(toks[from]) <= cursor
+                && (to >= toks.length || cursor <= LspComplete::startKey(toks[to]))) {
+                seen.put(key, names.length);
+                names.push(toks[b].text);
+                ids.push(all[i]);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ Empfänger
+
+    // Empfänger der Zugriffe, deren Name an (l, c) steht
+    static void receivers(Node n, i32 l, i32 c, mut i64[] out) {
+        if (n.kind == "member" && n.kids.length > 1 && n.kids[1].line == l && n.kids[1].col == c) {
+            out.push(n.kids[0].id);
+        }
+        for (Node k : n.kids) {
+            LspComplete::receivers(k, l, c, mut out);
+        }
+    }
+
+    // Typ des Ausdrucks vor dem Punkt an dot; -1 ohne
+    i64 receiverType(Analysis a, i64 fi, i64 dot) {
+        // der Name dahinter; fehlt er, steht im Baum ein leerer direkt hinter dem Punkt
+        i32 l = toks[dot].line;
+        i32 c = toks[dot].col + cast<i32>(toks[dot].text.length);
+        if (dot + 1 < toks.length && (toks[dot + 1].kind == Kind::Ident || toks[dot + 1].kind == Kind::Int)) {
+            l = toks[dot + 1].line;
+            c = toks[dot + 1].col;
+        }
+        i64[] found = [];
+        LspComplete::receivers(a.ws.files[fi].unit, l, c, mut found);
+        for (i64 id : found) {
+            i64 t = id >= 0 && id < a.checker.rt.types.length ? a.checker.rt.types[id] : -1;
+            if (t >= 0 && !a.checker.types.isError(t)) {
+                return t;
+            }
+        }
+        // Code, den die Prüfung nicht erreicht: der deklarierte Typ einer lokalen Variable
+        if (ident(dot - 1) && !dotAt(dot - 2) && symAt(dot - 2) != Sym::ColonColon) {
+            string[] names = [];
+            i64[] ids = [];
+            visible(a, fi, mut names, mut ids);
+            for (i64 i = 0; i < names.length; i++) {
+                if (names[i] == toks[dot - 1].text && ids[i] >= 0 && ids[i] < a.checker.rt.decls.length) {
+                    return a.checker.rt.decls[ids[i]];
+                }
+            }
+        }
+        return -1;
+    }
+
+    // Name des Typs vor dem '::' an i, ohne Typargumente; "" ohne
+    string ownerBefore(i64 i) {
+        i64 e = i - 1;
+        if (symAt(e) == Sym::Gt) {
+            e = angleStart(e) - 1;
+        }
+        if (e >= 0 && toks[e].kind == Kind::Keyword) {
+            return toks[e].text;
+        }
+        return ident(e) ? pathText(pathStart(e), e) : "";
+    }
+
+    // Typ this in der Klasse def
+    static i64 selfOf(Program p, mut Types T, i64 def) {
+        i64[] tps = [];
+        for (i64 tp : p.defs[def].tparams) {
+            tps.push(T.param(tp));
+        }
+        return T.named(def, tps);
+    }
+
+    // ------------------------------------------------------------ Einträge
+
+    static Json item(string label, i64 kind, string detail) {
+        Json o = Json::newObject();
+        o.addMember("label", Json::fromString(label));
+        o.addMember("kind", Json::fromNumber(kind.toString()));
+        if (detail.length > 0) {
+            o.addMember("detail", Json::fromString(detail));
+        }
+        return o;
+    }
+
+    // Felder und Methoden eines Typs, die Code in der Klasse inside (-1: außerhalb jeder) verwenden
+    // darf; statics: nur statische (T::), sonst nur Instanzmember
+    static void memberItems(Program p, mut Types T, i64 t, bool statics, i64 inside, mut Json items, mut Set<string> seen) {
+        i64[] above = [];
+        if (inside >= 0) {
+            above = LanguageServer::supertypesOf(p, T, inside);
+        }
+        for (FieldInfo f : p.allFields(mut T, t)) {
+            bool open = f.access == Access::Public || f.owner == inside || (f.access == Access::Protected && above.contains(f.owner));
+            if (f.isStatic == statics && open && !seen.contains("f:" + f.name)) {
+                seen.add("f:" + f.name);
+                items.append(item(f.name, f.isConst ? 21 : 5, p.fieldText(T, f)));
+            }
+        }
+        for (MethodInfo m : p.allMethods(mut T, t)) {
+            bool open = m.access == Access::Public || m.owner == inside || (m.access == Access::Protected && above.contains(m.owner));
+            if (m.isStatic != statics || !open) {
+                continue;
+            }
+            string detail = p.methodText(T, m);
+            if (!seen.contains("m:" + detail)) {
+                seen.add("m:" + detail);
+                items.append(item(m.name, 2, detail));
+            }
+        }
+    }
+
+    // Eingebaute Felder und Methoden eines Typs ohne Deklaration (M37)
+    static void builtinItems(mut Analysis a, i64 ct, mut Json items) {
+        TK k = a.checker.types.kind(ct);
+        bool str = k == TK::Prim && a.checker.types.rawPrim(ct) == "string";
+        if (str || k == TK::Vector || k == TK::Array || k == TK::Slice) {
+            items.append(item("length", 5, "i64 length"));
+        }
+        if (str) {
+            items.append(item("byteLength", 5, "i64 byteLength"));
+        }
+        if (k == TK::Tuple) {
+            // M50 (R-4.49): die Elemente 0 bis n − 1 mit ihren Typen
+            for (i64 i = 0; i < a.checker.types.nargs(ct); i++) {
+                i64 et = a.checker.types.arg(ct, i);
+                string shown = a.checker.p.show(a.checker.types, et);
+                Json it = item(i.toString(), 5, shown + " " + i.toString());
+                it.addMember("sortText", Json::fromString("!" + i.toString()));
+                items.append(it);
+            }
+            return;
+        }
+        for (string b : LspFeatures::builtinMethods()) {
+            for (MethodInfo m : a.checker.builtinsOf(ct, b)) {
+                items.append(item(b, 2, a.checker.p.methodText(a.checker.types, LspFeatures::named(m, str))));
+            }
+        }
+    }
+
+    // Statische Member der Grundtypen (R-13.11, R-13.13, R-13.101): Name und Text
+    static string[] primStatics(string q) {
+        string[] out = [];
+        if (q == "string") {
+            out = ["join", "string join(string sep, Slice<string> parts)", "fromUtf8", "string fromUtf8(Slice<byte> b)"];
+        } else if (Num::isNumeric(q)) {
+            out = ["parse", q + " parse(string s)", "tryParse", q + "? tryParse(string s)"];
+            if (Num::isInteger(q)) {
+                string[] more = ["parse", q + " parse(string s, i32 radix)", "tryParse", q + "? tryParse(string s, i32 radix)", "MIN", q + " MIN", "MAX", q + " MAX"];
+                out.addAll(more);
+            } else {
+                string[] more = ["NAN", q + " NAN", "INFINITY", q + " INFINITY", "NEGATIVE_INFINITY", q + " NEGATIVE_INFINITY", "EPSILON", q + " EPSILON"];
+                out.addAll(more);
+            }
+        }
+        return out;
+    }
+
+    // M41: Endet der Ausdruck vor dem Punkt an dot mit dem Anfang einer Kette oder einer Stufe
+    // dahinter (x.seq(), Seq::range(…), ….filter(…))?
+    bool chainBefore(i64 dot) {
+        i64 close = dot - 1;
+        i64 open = symAt(close) == Sym::RParen ? opening(close) : -1;
+        if (open < 2 || !ident(open - 1)) {
+            return false;
+        }
+        string name = toks[open - 1].text;
+        bool empty = open + 1 == close;
+        if (symAt(open - 2) == Sym::ColonColon) {
+            return name == "range" && ident(open - 3) && toks[open - 3].text == "Seq";
+        }
+        if (symAt(open - 2) != Sym::Dot) {
+            return false;
+        }
+        if (name == "seq" || name == "seqFrom") {
+            return empty == (name == "seq");
+        }
+        if (Desugar::isStage(name, 1) || (empty && Desugar::isStage(name, 0))) {
+            return chainBefore(open - 2);
+        }
+        return false;
+    }
+
+    // Stufen (R-13.111) und Endoperationen (R-13.112) einer Kette
+    static void chainItems(mut Json items) {
+        string[] stages = ["filter", "map", "mapNotNull", "takeWhile", "skipWhile", "take", "skip", "flatMap", "concat", "enumerate", "zip", "distinct", "distinctBy", "sorted", "sortedDescending", "sortedBy", "sortedByDescending", "sortedWith", "reversed", "chunked", "windowed", "unpack", "thenBy", "thenByDescending"];
+        string[] terms = ["count", "sum", "min", "max", "first", "last", "toVector", "toSet", "toMap", "toSortedSet", "toSortedMap", "any", "all", "none", "forEach", "find", "join", "fold", "groupBy", "countBy", "partition", "minBy", "maxBy"];
+        for (string x : stages) {
+            items.append(item(x, 2, "stage of a chain"));
+        }
+        for (string x : terms) {
+            items.append(item(x, 2, "terminal operation of a chain"));
+        }
+    }
+
+    // Steht der Cursor in einer using-Zeile, und was steht dort vor dem angefangenen Wort?
+    (bool, string) usingPath() {
+        i64 i = before;
+        while (i >= 0 && (ident(i) || symAt(i) == Sym::Dot)) {
+            i--;
+        }
+        string typed = pathText(i + 1, before);
+        if (symAt(i) == Sym::Assign && ident(i - 1) && symAt(i - 2) == Sym::Using) {
+            return (true, typed);
+        }
+        return (symAt(i) == Sym::Using, typed);
+    }
+
+    // Pakete und Typen, deren voller Name mit typed beginnt: jeweils der nächste Teil
+    static void paths(Program p, i64 fi, string typed, mut Json items) {
+        if (typed.length > 0 && !typed.endsWith(".")) {
+            return;
+        }
+        Set<string> parts = new Set<string>();
+        i64 proj = p.fileInfos[fi].project;
+        for (i64 i = 0; i < p.defs.length; i++) {
+            string full = p.defs[i].fullName();
+            if (p.defs[i].pkg.length == 0 || !full.startsWith(typed) || !LspFeatures::usable(p, i, proj)) {
+                continue;
+            }
+            string rest = full.substring(typed.length, full.length);
+            i64 dot = rest.indexOf(".") ?? -1;
+            string next = dot >= 0 ? rest.substring(0, dot) : rest;
+            if (!parts.contains(next)) {
+                parts.add(next);
+                items.append(item(next, dot >= 0 ? 9 : LspComplete::kindOf(p.defs[i]), dot >= 0 ? typed + next : full));
+            }
+        }
+    }
+
+    static i64 kindOf(TypeDef d) {
+        return d.kind == DefKind::Enum ? 13 : (d.kind == DefKind::Mixin ? 8 : 7);
+    }
+
+    void members(mut Analysis a, i64 fi, i64 inside, mut Json items) {
+        i64 dot = before;
+        if (chainBefore(dot)) {
+            LspComplete::chainItems(mut items);
+            return;
+        }
+        Set<string> seen = new Set<string>();
+        i64 t = -1;
+        if (symAt(dot - 1) == Sym::Base && inside >= 0) {
+            t = a.checker.p.defs[inside].baseType;
+        } else {
+            t = receiverType(a, fi, dot);
+        }
+        if (t >= 0) {
+            i64 ct = a.checker.types.core(t);
+            TK k = a.checker.types.kind(ct);
+            if (k == TK::Named || k == TK::Param) {
+                LspComplete::memberItems(a.checker.p, mut a.checker.types, ct, false, inside, mut items, mut seen);
+            } else {
+                LspComplete::builtinItems(mut a, ct, mut items);
+            }
+            return;
+        }
+        if (ident(dot - 1)) {
+            // paket.Typ
+            LspComplete::paths(a.checker.p, fi, pathText(pathStart(dot - 1), dot), mut items);
+        }
+    }
+
+    void statics(mut Analysis a, i64 fi, i64 inside, mut Json items) {
+        string owner = ownerBefore(before);
+        string[] fixed = LspComplete::primStatics(owner);
+        for (i64 i = 0; i + 1 < fixed.length; i = i + 2) {
+            items.append(item(fixed[i], fixed[i + 1].contains("(") ? 2 : 21, fixed[i + 1]));
+        }
+        i64 def = owner.length > 0 ? LanguageServer::typeNamed(a.checker.p, fi, owner) : -1;
+        if (def < 0) {
+            return;
+        }
+        Set<string> seen = new Set<string>();
+        i64[] none = [];
+        i64 plain = a.checker.types.named(def, none);
+        LspComplete::memberItems(a.checker.p, mut a.checker.types, plain, true, inside, mut items, mut seen);
+        for (VariantInfo v : a.checker.p.defs[def].variants) {
+            items.append(item(v.name, 20, LspComplete::variantText(a.checker.p, a.checker.types, def, v)));
+        }
+    }
+
+    // Lokale Variablen, Member von this, Typen und Schlüsselwörter
+    void names(mut Analysis a, i64 fi, string[] lines, i64 inside, mut Json items) {
+        ref Program p = a.checker.p;
+        Set<string> seen = new Set<string>();
+        string[] found = [];
+        i64[] ids = [];
+        visible(a, fi, mut found, mut ids);
+        for (i64 i = found.length - 1; i >= 0; i--) {
+            if (seen.contains("l:" + found[i])) {
+                continue;
+            }
+            seen.add("l:" + found[i]);
+            string text = LspNames::declText(a, fi, ids[i]);
+            items.append(item(found[i], 6, text.length > 0 ? text : found[i]));
+        }
+        if (inside >= 0) {
+            i64 self = LspComplete::selfOf(a.checker.p, mut a.checker.types, inside);
+            LspComplete::memberItems(a.checker.p, mut a.checker.types, self, false, inside, mut items, mut seen);
+            LspComplete::memberItems(a.checker.p, mut a.checker.types, self, true, inside, mut items, mut seen);
+        }
+        for (i64 i = 0; i < p.defs.length; i++) {
+            ref TypeDef d = p.defs[i];
+            if (seen.contains("t:" + d.name) || LanguageServer::typeNamed(p, fi, d.name) != i) {
+                continue;
+            }
+            seen.add("t:" + d.name);
+            items.append(item(d.name, LspComplete::kindOf(d), p.defText(i)));
+        }
+        // Typen anderer Pakete, die die Datei noch nicht sieht, mit using (M29); erst nach dem
+        // ersten Zeichen des Namens
+        if (prefix.length > 0) {
+            i64 proj = p.fileInfos[fi].project;
+            string first = prefix.substring(0, 1).toLower();
+            for (i64 i = 0; i < p.defs.length; i++) {
+                ref TypeDef d = p.defs[i];
+                if (seen.contains("t:" + d.name) || d.pkg.length == 0 || d.pkg == p.fileInfos[fi].pkg
+                    || !d.name.toLower().startsWith(first) || !LspFeatures::usable(p, i, proj)) {
+                    continue;
+                }
+                Json it = item(d.name, LspComplete::kindOf(d), d.fullName());
+                it.addMember("sortText", Json::fromString("~" + d.name));
+                Json extra = Json::newArray();
+                extra.append(LspFeatures::usingEdit(a.ws.files[fi].unit, lines, d.fullName()));
+                it.addMember("additionalTextEdits", extra);
+                items.append(it);
+            }
+        }
+        for (string w : LspComplete::keywords()) {
+            items.append(item(w, 14, ""));
+        }
+    }
+
+    // Die reservierten Wörter und die beiden, die nur an einer Stelle eines sind
+    static string[] keywords() {
+        string[] out = ["handle", "where"];
+        for (string s : Syms::texts()) {
+            if (s.length > 0 && s[0].isLetter()) {
+                out.push(s);
+            }
+        }
+        return out;
+    }
+
+    // ------------------------------------------------------------ Signaturen
+
+    // Beginnt mit der Klammer an i der Rumpf eines Typs?
+    bool typeBody(i64 i) {
+        for (i64 j = i - 1; j >= 0; j--) {
+            Sym s = toks[j].sym;
+            if (s == Sym::Class || s == Sym::Mixin || s == Sym::Enum) {
+                return true;
+            }
+            if (s == Sym::Semi || s == Sym::LBrace || s == Sym::RBrace) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    // Ist das Token n der Name einer Methode, die dort deklariert wird?
+    bool declares(i64 n) {
+        i64 open = enclosing(n);
+        if (open >= 0 && !(symAt(open) == Sym::LBrace && typeBody(open))) {
+            return false;
+        }
+        for (i64 j = n - 1; j > open; j--) {
+            Sym s = toks[j].sym;
+            if (s == Sym::Semi || s == Sym::RBrace) {
+                return true;
+            }
+            if (s == Sym::Assign) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Name vor der Klammer an open, ohne Typargumente dahinter; -1, wenn sie nichts aufruft
+    i64 calleeOf(i64 open) {
+        i64 n = open - 1;
+        if (symAt(n) == Sym::Gt) {
+            i64 lt = angleStart(n);
+            n = lt > 0 && typeArguments(lt, n) ? lt - 1 : -1;
+        }
+        if (symAt(n) == Sym::Base) {
+            return n;
+        }
+        return ident(n) ? n : -1;
+    }
+
+    // Innerster offener Aufruf vor dem Cursor: seine Klammer und die Kommas davor auf ihrer Ebene;
+    // (-1, 0) ohne
+    (i64, i64) openCall() {
+        i64 commas = 0;
+        i64 i = before;
+        while (i >= 0) {
+            Sym s = toks[i].sym;
+            if (LspComplete::closes(s)) {
+                i = opening(i);
+            } else if (s == Sym::Gt) {
+                i64 lt = angleStart(i);
+                if (lt >= 0 && typeArguments(lt, i)) {
+                    i = lt;
+                }
+            } else if (s == Sym::LParen) {
+                i64 n = calleeOf(i);
+                if (n >= 0) {
+                    return ident(n) && declares(n) ? (-1, 0) : (i, commas);
+                }
+                commas = 0;
+            } else if (s == Sym::LBracket) {
+                commas = 0;
+            } else if (s == Sym::LBrace || s == Sym::Semi) {
+                return (-1, 0);
+            } else if (s == Sym::Comma) {
+                commas++;
+            }
+            i--;
+        }
+        return (-1, 0);
+    }
+
+    // Knoten der Art kind an (l, c)
+    static void nodesAt(Node n, string kind, i32 l, i32 c, mut i64[] out) {
+        if (n.kind == kind && n.line == l && n.col == c && n.id >= 0) {
+            out.push(n.id);
+        }
+        for (Node k : n.kids) {
+            LspComplete::nodesAt(k, kind, l, c, mut out);
+        }
+    }
+
+    // Die Konstruktoren der Klasse def mit den eingesetzten Typargumenten args; chosen ist der, den
+    // die Prüfung gewählt hat
+    static void ctors(Program p, mut Types T, i64 def, i64[] args, i64 chosen, mut Signatures out) {
+        Subst map = p.substMap(def, args);
+        for (CtorInfo k : p.defs[def].ctors) {
+            PInfo[] ps = [];
+            for (PInfo x : k.params) {
+                ps.push(new PInfo(x.name, T.subst(x.ty, map), x.mode));
+            }
+            if (chosen >= 0 && LanguageServer::targetNumber(p.defs[def].file, k.line, k.col) == chosen) {
+                out.chosen = out.labels.length;
+            }
+            out.add(p, T, p.defs[def].name + "(" + p.paramText(T, ps) + ")", ps);
+        }
+    }
+
+    // new T(…) mit dem Namen des Typs in den Tokens from bis n
+    void created(mut Analysis a, i64 fi, i64 from, i64 n, mut Signatures out) {
+        i64 def = LanguageServer::typeNamed(a.checker.p, fi, pathText(from, n));
+        if (def < 0) {
+            return;
+        }
+        i64[] args = [];
+        i64 chosen = -1;
+        i64[] ids = [];
+        LspComplete::nodesAt(a.ws.files[fi].unit, "new", toks[from - 1].line, toks[from - 1].col, mut ids);
+        for (i64 id : ids) {
+            i64 t = id < a.checker.rt.types.length ? a.checker.rt.types[id] : -1;
+            i64 ct = t >= 0 ? a.checker.types.core(t) : -1;
+            if (ct >= 0 && a.checker.types.kind(ct) == TK::Named && a.checker.types.idOf(ct) == def) {
+                args = a.checker.types.args(ct);
+            }
+            if (id >= a.checker.rt.calls.length) {
+                continue;
+            }
+            ref Target? k = a.checker.rt.calls[id];
+            if (k != null) {
+                ref MethodInfo? m = k.m;
+                if (m != null && m.owner >= 0) {
+                    chosen = LspRename::ctorKey(a.checker.p, m);
+                }
+            }
+        }
+        LspComplete::ctors(a.checker.p, mut a.checker.types, def, args, chosen, mut out);
+    }
+
+    // : base(…) im Konstruktor der Klasse inside
+    void basesOf(mut Analysis a, i64 fi, i64 inside, i64 n, mut Signatures out) {
+        i64 bt = inside >= 0 ? a.checker.p.defs[inside].baseType : -1;
+        if (bt < 0 || a.checker.types.kind(bt) != TK::Named) {
+            return;
+        }
+        // der Konstruktor davor: constructor(…) : base
+        i64 chosen = -1;
+        i64 word = symAt(n - 2) == Sym::RParen ? opening(n - 2) - 1 : -1;
+        i64[] ids = [];
+        if (symAt(word) == Sym::Constructor) {
+            LspComplete::nodesAt(a.ws.files[fi].unit, "ctor", toks[word].line, toks[word].col, mut ids);
+        }
+        for (i64 id : ids) {
+            if (id >= a.checker.rt.baseCtors.length) {
+                continue;
+            }
+            ref MethodInfo? m = a.checker.rt.baseCtors[id];
+            if (m != null && m.owner >= 0) {
+                chosen = LspRename::ctorKey(a.checker.p, m);
+            }
+        }
+        i64 def = a.checker.types.idOf(bt);
+        i64[] args = a.checker.types.args(bt);
+        LspComplete::ctors(a.checker.p, mut a.checker.types, def, args, chosen, mut out);
+    }
+
+    // Methoden name eines Typs, auch eingebaute; chosen: Text der gewählten (Verweis des Namens)
+    static void methods(mut Analysis a, i64 t, string name, string chosen, mut Signatures out) {
+        i64 ct = a.checker.types.core(t);
+        TK k = a.checker.types.kind(ct);
+        MethodInfo[] ms = [];
+        bool own1 = k == TK::Named || k == TK::Param;
+        if (own1) {
+            ms = a.checker.p.methodsOf(mut a.checker.types, ct, name);
+        } else {
+            ms = a.checker.builtinsOf(ct, name);
+        }
+        bool str = a.checker.types.isString(ct);
+        for (MethodInfo m : ms) {
+            if (chosen.length > 0 && a.checker.p.methodText(a.checker.types, m) == chosen) {
+                out.chosen = out.labels.length;
+            }
+            MethodInfo shown = own1 ? m.copied() : LspFeatures::named(m, str);
+            out.add(a.checker.p, a.checker.types, a.checker.p.methodText(a.checker.types, shown), shown.params);
+        }
+    }
+
+    // T::name(…): statische Methoden, Varianten und die Methoden der Grundtypen
+    static void staticsNamed(mut Analysis a, i64 fi, string owner, string name, string chosen, mut Signatures out) {
+        string[] fixed = LspComplete::primStatics(owner);
+        for (i64 i = 0; i + 1 < fixed.length; i = i + 2) {
+            string text = fixed[i + 1];
+            i64 open = text.indexOf("(") ?? -1;
+            if (fixed[i] == name && open >= 0) {
+                out.labels.push(text);
+                out.params.push(text.substring(open + 1, text.length - 1).split(", "));
+            }
+        }
+        i64 def = owner.length > 0 ? LanguageServer::typeNamed(a.checker.p, fi, owner) : -1;
+        if (def < 0) {
+            return;
+        }
+        for (VariantInfo v : a.checker.p.defs[def].variants) {
+            if (v.name == name && v.fields.length > 0) {
+                out.add(a.checker.p, a.checker.types, LspComplete::variantText(a.checker.p, a.checker.types, def, v), v.fields);
+            }
+        }
+        i64[] none = [];
+        i64 plain = a.checker.types.named(def, none);
+        LspComplete::methods(mut a, plain, name, chosen, mut out);
+    }
+
+public:
+    // Eine Variante mit ihren Feldern, wie sie in Liste, Signaturhilfe und Hover steht
+    static string variantText(Program p, Types T, i64 def, VariantInfo v) {
+        string head = p.defs[def].name + "::" + v.name;
+        return v.fields.length == 0 ? head : head + "(" + p.paramText(T, v.fields) + ")";
+    }
+
+    // text: aktueller Text der Datei, active: derselbe ohne Direktiven und inaktive Zweige
+    // (Preprocessor::run); der Cursor in Zeichen
+    constructor(string text, string active, i32 line, i32 col) {
+        this.line = line;
+        this.col = col;
+        scan(text, active);
+    }
+
+    // Einträge der Vervollständigung
+    void complete(mut Analysis a, i64 fi, string[] lines, mut Json items) {
+        if (quiet) {
+            return;
+        }
+        i64 inside = LanguageServer::enclosingDef(a.checker.p, a.ws, fi, line);
+        (bool path, string typed) = usingPath();
+        if (path) {
+            LspComplete::paths(a.checker.p, fi, typed, mut items);
+        } else if (dotAt(before)) {
+            members(mut a, fi, inside, mut items);
+        } else if (symAt(before) == Sym::ColonColon) {
+            statics(mut a, fi, inside, mut items);
+        } else {
+            names(mut a, fi, lines, inside, mut items);
+        }
+    }
+
+    // Überladungen des innersten Aufrufs um den Cursor; null-Wert ohne
+    Json signatures(mut Analysis a, i64 fi) {
+        (i64 open, i64 commas) = openCall();
+        if (open < 0) {
+            return Json::newNull();
+        }
+        i64 n = calleeOf(open);
+        i64 inside = LanguageServer::enclosingDef(a.checker.p, a.ws, fi, line);
+        Signatures out = new Signatures();
+        i64 from = ident(n) ? pathStart(n) : n;
+        if (symAt(n) == Sym::Base) {
+            basesOf(mut a, fi, inside, n, mut out);
+        } else if (symAt(from - 1) == Sym::New) {
+            created(mut a, fi, from, n, mut out);
+        } else {
+            string name = toks[n].text;
+            string chosen = "";
+            i64[] ids = [];
+            LspComplete::nodesAt(a.ws.files[fi].unit, "id", toks[n].line, toks[n].col, mut ids);
+            LspComplete::nodesAt(a.ws.files[fi].unit, "name", toks[n].line, toks[n].col, mut ids);
+            for (i64 id : ids) {
+                if (id < a.checker.p.refFile.length && a.checker.p.refFile[id] >= 0) {
+                    chosen = a.checker.p.refText[id];
+                }
+            }
+            if (dotAt(n - 1)) {
+                i64 t = symAt(n - 2) == Sym::Base && inside >= 0 ? a.checker.p.defs[inside].baseType : receiverType(a, fi, n - 1);
+                if (t >= 0) {
+                    LspComplete::methods(mut a, t, name, chosen, mut out);
+                }
+            } else if (symAt(n - 1) == Sym::ColonColon) {
+                LspComplete::staticsNamed(mut a, fi, ownerBefore(n - 1), name, chosen, mut out);
+            } else if (inside >= 0) {
+                i64 self = LspComplete::selfOf(a.checker.p, mut a.checker.types, inside);
+                LspComplete::methods(mut a, self, name, chosen, mut out);
+            }
+        }
+        return out.result(commas);
+    }
+
+    // Lokale Namen am Cursor
+    string[] localNames(Analysis a, i64 fi) {
+        string[] out = [];
+        i64[] ids = [];
+        visible(a, fi, mut out, mut ids);
+        return out;
+    }
+}
+
+// Überladungen einer Methode: Texte, Parameter und die gewählte (-1: unbekannt)
+class Signatures {
+public:
+    string[] labels = [];
+    string[][] params = [];
+    i64 chosen = -1;
+
+    void add(Program p, Types T, string label, PInfo[] ps) mut {
+        string[] list = [];
+        for (PInfo x : ps) {
+            PInfo[] one = [];
+            one.push(new PInfo(x.name, x.ty, x.mode));
+            list.push(p.paramText(T, one));
+        }
+        labels.push(label);
+        params.push(list);
+    }
+
+    Json signature(i64 i) {
+        Json s = Json::newObject();
+        s.addMember("label", Json::fromString(labels[i]));
+        Json list = Json::newArray();
+        for (string x : params[i]) {
+            Json pj = Json::newObject();
+            pj.addMember("label", Json::fromString(x));
+            list.append(pj);
+        }
+        s.addMember("parameters", list);
+        return s;
+    }
+
+    // Die gewählte Überladung zuerst, ohne sie die erste mit genug Parametern
+    Json result(i64 active) {
+        if (labels.length == 0) {
+            return Json::newNull();
+        }
+        i64 first = chosen;
+        for (i64 i = 0; i < labels.length && first < 0; i++) {
+            if (params[i].length > active) {
+                first = i;
+            }
+        }
+        if (first < 0) {
+            first = 0;
+        }
+        Json sigs = Json::newArray();
+        sigs.append(signature(first));
+        for (i64 i = 0; i < labels.length; i++) {
+            if (i != first) {
+                sigs.append(signature(i));
+            }
+        }
+        Json r = Json::newObject();
+        r.addMember("signatures", sigs);
+        r.addMember("activeSignature", Json::fromNumber("0"));
+        r.addMember("activeParameter", Json::fromNumber(active.toString()));
+        return r;
+    }
+}

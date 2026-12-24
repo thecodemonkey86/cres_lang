@@ -6,6 +6,7 @@
   "patterns": [
     { "include": "#comments" },
     { "include": "#directives" },
+    { "include": "#handles" },
     { "include": "#strings" },
     { "include": "#numbers" },
     { "include": "#keywords" },
@@ -24,18 +25,37 @@
         { "name": "meta.preprocessor.cres", "match": "^\\s*#\\s*(?:if|elif|else|endif)\\b.*$" }
       ]
     },
+    "handles": {
+      "patterns": [
+        {
+          "match": "\\b(extern)\\s*\\(\\s*(\"[^\"\\\\]*\")\\s*\\)\\s*(handle)\\b",
+          "captures": {
+            "1": { "name": "storage.type.cres" },
+            "2": { "name": "string.quoted.double.cres" },
+            "3": { "name": "storage.type.cres" }
+          }
+        }
+      ]
+    },
+    "escapes": {
+      "patterns": [
+        { "name": "constant.character.escape.cres", "match": "\\\\(?:[ntr0\\\\\"']|u(?:(?![dD][89A-Fa-f])[0-9A-Fa-f]{4}|\\{(?!0{0,2}[dD][89A-Fa-f][0-9A-Fa-f]{2}\\})(?:0?[0-9A-Fa-f]{1,5}|10[0-9A-Fa-f]{4})\\}))" },
+        { "name": "invalid.illegal.escape.cres", "match": "\\\\." }
+      ]
+    },
     "strings": {
       "patterns": [
         {
           "name": "string.interpolated.cres",
           "begin": "\\$\"",
-          "end": "\"",
+          "end": "\"|$",
           "patterns": [
-            { "name": "constant.character.escape.cres", "match": "\\\\(?:u\\{[0-9A-Fa-f]+\\}|.)|\\{\\{|\\}\\}" },
+            { "include": "#escapes" },
+            { "name": "constant.character.escape.cres", "match": "\\{\\{|\\}\\}" },
             {
               "name": "meta.interpolation.cres",
               "begin": "\\{",
-              "end": "\\}",
+              "end": "\\}|$",
               "beginCaptures": { "0": { "name": "punctuation.section.interpolation.begin.cres" } },
               "endCaptures": { "0": { "name": "punctuation.section.interpolation.end.cres" } },
               "contentName": "source.cres",
@@ -46,19 +66,29 @@
         {
           "name": "string.quoted.double.cres",
           "begin": "\"",
-          "end": "\"",
-          "patterns": [
-            { "name": "constant.character.escape.cres", "match": "\\\\(?:u\\{[0-9A-Fa-f]+\\}|.)" }
-          ]
+          "end": "\"|$",
+          "patterns": [ { "include": "#escapes" } ]
         },
-        { "name": "string.quoted.single.cres", "match": "'(?:\\\\(?:u\\{[0-9A-Fa-f]+\\}|.)|[^'\\\\])'" }
+        {
+          "name": "string.quoted.single.cres",
+          "match": "'(?:(\\\\(?:[ntr0\\\\\"']|u(?:(?![dD][89A-Fa-f])[0-9A-Fa-f]{4}|\\{(?!0{0,2}[dD][89A-Fa-f][0-9A-Fa-f]{2}\\})(?:0?[0-9A-Fa-f]{1,5}|10[0-9A-Fa-f]{4})\\})))|[^'\\\\])'",
+          "captures": { "1": { "name": "constant.character.escape.cres" } }
+        }
       ]
     },
     "numbers": {
       "patterns": [
         {
           "name": "constant.numeric.cres",
-          "match": "\\b(?:0[xX][0-9A-Fa-f_]+|0[bB][01_]+|[0-9][0-9_]*(?:\\.[0-9][0-9_]*)?(?:[eE][+-]?[0-9]+)?)(?:i8|i16|i32|i64|ui8|ui16|ui32|ui64|f32|f64)?\\b"
+          "match": "(?<![A-Za-z0-9_])0x[0-9A-Fa-f](?:[0-9A-Fa-f_]*[0-9A-Fa-f])?"
+        },
+        {
+          "name": "constant.numeric.cres",
+          "match": "(?:(?<![A-Za-z0-9_.])|(?<=\\.\\.))[0-9](?:[0-9_]*[0-9])?\\.[0-9](?:[0-9_]*[0-9])?(?:[eE][+-]?[0-9](?:[0-9_]*[0-9])?)?"
+        },
+        {
+          "name": "constant.numeric.cres",
+          "match": "(?<![A-Za-z0-9_])[0-9](?:[0-9_]*[0-9])?"
         }
       ]
     },

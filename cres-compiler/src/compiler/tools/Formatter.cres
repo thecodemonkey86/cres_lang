@@ -29,6 +29,8 @@ public:
     i32 indent;
     bool isSwitch = false;
     bool caseSeen = false;
+    // hier steht ein switch, dessen { noch folgt
+    bool switchHead = false;
 
     constructor(Sym open, i32 indent) {
         this.open = open;
@@ -39,6 +41,7 @@ public:
         Frame f = new Frame(open, indent);
         f.isSwitch = isSwitch;
         f.caseSeen = caseSeen;
+        f.switchHead = switchHead;
         return f;
     }
 }
@@ -47,13 +50,16 @@ public:
 class Indent {
 public:
     Frame[] frames = [];
-    // Einrückung und erstes Token der Zeile, mit der die laufende Anweisung beginnt
+    // Einrückung der Zeile, mit der die laufende Anweisung beginnt
     i32 stmtLevel = 0;
-    Sym stmtFirst = Sym::None;
     // letztes Token mit Code; Sym::None bei Namen und Literalen
     Sym lastSym = Sym::None;
     bool hasLast = false;
-    // die letzte Codezeile war eine Marke (case, default, public: …)
+    // wie Frame.switchHead, außerhalb aller Klammern
+    bool switchHead = false;
+    // eine Marke (case, default, public …) ist begonnen, ihr Doppelpunkt folgt noch
+    bool inLabel = false;
+    // das letzte Token war der Doppelpunkt einer Marke
     bool lastWasLabel = false;
 
     void copyFrom(Indent o) mut {
@@ -62,9 +68,10 @@ public:
             frames.push(f.dup());
         }
         stmtLevel = o.stmtLevel;
-        stmtFirst = o.stmtFirst;
         lastSym = o.lastSym;
         hasLast = o.hasLast;
+        switchHead = o.switchHead;
+        inLabel = o.inLabel;
         lastWasLabel = o.lastWasLabel;
     }
 
@@ -74,19 +81,22 @@ public:
             s.frames.push(f.dup());
         }
         s.stmtLevel = stmtLevel;
-        s.stmtFirst = stmtFirst;
         s.lastSym = lastSym;
         s.hasLast = hasLast;
+        s.switchHead = switchHead;
+        s.inLabel = inLabel;
         s.lastWasLabel = lastWasLabel;
         return s;
     }
 }
 
-// Eine offene #if-Gruppe: der Stand am #if und der Stand am Ende des ersten Zweigs
+// Eine offene #if-Gruppe: der Stand am #if und der Stand am Ende des ersten Zweigs, der sich
+// ganz zerlegen lässt; broken: im laufenden Zweig steht eine Zeile, die sich nicht zerlegen lässt
 class Cond {
 public:
     Indent atIf;
     Indent? afterFirst = null;
+    bool broken = false;
 
     constructor(own Indent atIf) {
         this.atIf = atIf;
@@ -138,13 +148,12 @@ private:
         if (nl == null) {
             return cast<i64>(t.col) + t.text.length;
         }
-        i64 last = 0;
-        for (i64 i = 0; i < t.text.length; i++) {
-            if (t.text[i] == '\n') {
-                last = i + 1;
-            }
+        // Zeichen zählen statt t.text[i]: Ein Index in Text mit Umlauten sucht von vorn
+        i64 n = 0;
+        for (char c : t.text) {
+            n = c == '\n' ? 0 : n + 1;
         }
-        return t.text.length - last;
+        return n;
     }
 
     static i32 endLine(Token t) {
@@ -159,9 +168,12 @@ private:
         return n;
     }
 
-    // Text eines Kommentars oder einer Direktive in der Ausgabe: Zeilenenden als \n, ohne
-    // Leerraum am Ende jeder Zeile
+    // Text eines Kommentars, einer Direktive oder des nicht zerlegbaren Rests einer Zeile in der
+    // Ausgabe: Zeilenenden als \n, ohne Leerraum am Ende jeder Zeile
     static string cleanText(Token t) {
+        if (t.kind == Kind::Error) {
+            return t.text.trimEnd();
+        }
         string text = t.text.replace("\r\n", "\n");
         if (t.kind == Kind::Directive) {
             text = text.trim();
@@ -217,6 +229,10 @@ private:
         // ??= und ähnliche Folgen ohne eigenes Token bleiben zusammen (ein Fehler, den der
         // Prüfer meldet; das Formatieren soll ihn nicht verwischen)
         if (!had && y == Sym::Assign && a.kind == Kind::Punct) {
+            return false;
+        }
+        // das Ende eines Kommentars, der in einem #if-Zweig beginnt (dort offen)
+        if (!had && x == Sym::Star && y == Sym::Slash) {
             return false;
         }
         if (isBinary(x) || isBinary(y)) {
@@ -307,6 +323,15 @@ private:
         return level;
     }
 
+    static void setSwitchHead(mut Indent st, bool on) {
+        i64 m = st.frames.length;
+        if (m > 0) {
+            st.frames[m - 1].switchHead = on;
+        } else {
+            st.switchHead = on;
+        }
+    }
+
     // Übernimmt eine Codezeile toks[s..e) mit der Einrückung level in den Stand
     static void enterLine(mut Indent st, Token[] toks, i64 s, i64 e, i32 level) {
         ref Token f = toks[s];
@@ -314,12 +339,6 @@ private:
         bool inBlock = n == 0 || st.frames[n - 1].open == Sym::LBrace;
         if (inBlock && (f.sym == Sym::RBrace || !continues(st))) {
             st.stmtLevel = level;
-            st.stmtFirst = f.sym;
-        }
-        bool label = f.sym == Sym::Case || f.sym == Sym::Default
-            || (isAccess(f.sym) && s + 1 < e && toks[s + 1].sym == Sym::Colon);
-        if (n > 0 && st.frames[n - 1].isSwitch && (f.sym == Sym::Case || f.sym == Sym::Default)) {
-            st.frames[n - 1].caseSeen = true;
         }
         for (i64 i = s; i < e; i++) {
             ref Token t = toks[i];
@@ -327,19 +346,32 @@ private:
                 continue;
             }
             Sym y = t.sym;
+            i64 m = st.frames.length;
+            bool caseLabel = y == Sym::Case || y == Sym::Default;
+            if (caseLabel && m > 0 && st.frames[m - 1].isSwitch) {
+                st.frames[m - 1].caseSeen = true;
+            }
+            st.lastWasLabel = st.inLabel && y == Sym::Colon;
+            if (caseLabel || (isAccess(y) && i + 1 < e && toks[i + 1].sym == Sym::Colon)) {
+                st.inLabel = true;
+            } else if (y == Sym::Colon || y == Sym::Semi) {
+                st.inLabel = false;
+            }
+            if (y == Sym::Switch || y == Sym::Semi) {
+                setSwitchHead(mut st, y == Sym::Switch);
+            }
             if (isOpener(y)) {
-                i64 m = st.frames.length;
                 bool block = m == 0 || st.frames[m - 1].open == Sym::LBrace;
                 if (y == Sym::LBrace && block) {
                     Frame fr = new Frame(y, st.stmtLevel);
-                    fr.isSwitch = st.stmtFirst == Sym::Switch;
+                    fr.isSwitch = m > 0 ? st.frames[m - 1].switchHead : st.switchHead;
+                    setSwitchHead(mut st, false);
                     st.frames.push(fr);
                 } else {
                     st.frames.push(new Frame(y, level));
                 }
             } else if (isCloser(y)) {
                 Sym want = openerOf(y);
-                i64 m = st.frames.length;
                 i64 at = -1;
                 for (i64 k = m - 1; k >= 0; k--) {
                     if (at < 0 && st.frames[k].open == want) {
@@ -355,21 +387,6 @@ private:
             st.lastSym = y;
             st.hasLast = true;
         }
-        st.lastWasLabel = label;
-    }
-
-    // Name einer Direktive: if, elif, else, endif (sonst "")
-    static string directiveName(string text) {
-        string t = text.trim();
-        i64 i = 1;
-        while (i < t.length && t[i].isWhitespace()) {
-            i++;
-        }
-        i64 j = i;
-        while (j < t.length && t[j].isLetter()) {
-            j++;
-        }
-        return t.substring(i, j);
     }
 
     static void applyDirective(mut Indent st, mut Cond[] conds, string name) {
@@ -377,15 +394,18 @@ private:
             conds.push(new Cond(st.dup()));
         } else if ((name == "elif" || name == "else") && conds.length > 0) {
             i64 top = conds.length - 1;
-            if (conds[top].afterFirst == null) {
+            if (conds[top].afterFirst == null && !conds[top].broken) {
                 conds[top].afterFirst = st.dup();
             }
+            conds[top].broken = false;
             st.copyFrom(conds[top].atIf);
         } else if (name == "endif" && conds.length > 0) {
             Cond c = conds.pop();
             Indent? first = take(mut c.afterFirst);
             if (first != null) {
                 st.copyFrom(first);
+            } else if (c.broken) {
+                st.copyFrom(c.atIf);
             }
         }
     }
@@ -425,20 +445,44 @@ private:
         return out;
     }
 
+    // Tokens von source. Außerhalb von #if-Zweigen muss sich alles zerlegen lassen: Hinter einem
+    // fehlerhaften Token (etwa einem Text ohne schließendes ") ist offen, welche Klammern Code
+    // sind, und der Rest der Datei bekäme eine falsche Einrückung (T-1.10).
     static Token[] lexChecked(string source) {
         Lexer lx = new Lexer(source);
         Token[] toks = lx.lexRaw();
-        i64 n = toks.length - 1;
-        if (toks[n].kind == Kind::Error) {
-            throw new FormatError(toks[n].line, toks[n].col, toks[n].text);
+        string[] messages = lx.rawErrors();
+        i64 errors = 0;
+        i64 depth = 0;
+        for (Token t : toks) {
+            if (t.kind == Kind::Directive) {
+                string name = Lexer::directiveName(t.text);
+                if (name == "if") {
+                    depth++;
+                } else if (name == "endif" && depth > 0) {
+                    depth--;
+                }
+            } else if (t.kind == Kind::Error) {
+                if (depth == 0) {
+                    throw new FormatError(t.line, t.col, messages[errors]);
+                }
+                errors++;
+            }
         }
         return toks;
     }
 
 public:
-    // Formatiert einen Quelltext; die Zeilenenden (CRLF oder LF) bleiben erhalten. Wirft
-    // FormatError, wenn sich der Text nicht zerlegen lässt.
-    static string format(string source) {
+    // Der Text ohne eine BOM am Anfang: Sie gehört nicht zum Text (R-11.1), und Positionen zählen
+    // ohne sie (T-2.4)
+    static string plain(string text) {
+        return text.startsWith("\uFEFF") ? text.substring(1, text.length) : text;
+    }
+
+    // Formatiert einen Quelltext; die Zeilenenden (CRLF oder LF) bleiben erhalten, eine BOM am
+    // Anfang entfällt. Wirft FormatError, wenn sich der Text nicht zerlegen lässt.
+    static string format(string text) {
+        string source = plain(text);
         Token[] toks = lexChecked(source);
         string eol = source.contains("\r\n") ? "\r\n" : "\n";
         string[] srcLines = source.replace("\r\n", "\n").split("\n");
@@ -456,24 +500,51 @@ public:
         Cond[] conds = [];
         i32 prevEnd = 0;
         bool prevOpens = false;
+        // > 0: der #if-Zweig dieser Tiefe bleibt ab seiner nicht zerlegbaren Zeile, wie er ist
+        i64 frozen = 0;
+        // Einrückung der Kommentarzeilen, die gerade aufeinander folgen; -1 ohne
+        i32 commentLevel = -1;
         for (i64 li = 0; li + 1 < starts.length; li++) {
             i64 s = starts[li];
             i64 e = starts[li + 1];
             ref Token f = toks[s];
+            bool onlyComments = commentLine(toks, s, e);
+            if (!onlyComments) {
+                commentLevel = -1;
+            }
             bool closes = f.sym == Sym::RBrace;
             if (out.length > 0 && f.line > prevEnd + 1 && !prevOpens && !closes) {
                 out.push("");
             }
             prevEnd = endLine(toks[e - 1]);
+            prevOpens = toks[e - 1].sym == Sym::LBrace;
             if (f.kind == Kind::Directive) {
                 out.push(cleanText(f));
-                applyDirective(mut st, mut conds, directiveName(f.text));
-                prevOpens = false;
+                string name = Lexer::directiveName(f.text);
+                if (conds.length == frozen && name != "if") {
+                    frozen = 0;
+                }
+                applyDirective(mut st, mut conds, name);
+                continue;
+            }
+            if (frozen > 0 || hasError(toks, s, e)) {
+                // eine Zeile, die sich nicht zerlegen lässt, und der Rest ihres Zweigs:
+                // unverändert bis auf Leerraum am Ende
+                if (frozen == 0) {
+                    frozen = conds.length;
+                    conds[frozen - 1].broken = true;
+                }
+                string[] parts = [];
+                for (i32 ln = f.line; ln <= prevEnd; ln++) {
+                    parts.push(srcLines[ln - 1].trimEnd());
+                }
+                out.push(string::join("\n", parts));
                 continue;
             }
             i32 level = 0;
-            bool onlyComments = commentLine(toks, s, e);
-            if (onlyComments) {
+            if (commentLevel >= 0) {
+                level = commentLevel;
+            } else if (onlyComments) {
                 level = innerLevel(st);
                 // die Einrückung der nächsten Codezeile, wenn keine Direktive dazwischen steht
                 for (i64 lj = li + 1; lj + 1 < starts.length; lj++) {
@@ -491,19 +562,10 @@ public:
                         break;
                     }
                 }
+                commentLevel = level;
             } else {
                 Sym g = s + 1 < e ? toks[s + 1].sym : Sym::None;
                 level = levelOf(st, f, g);
-            }
-            if (hasError(toks, s, e)) {
-                // eine Zeile, die sich nicht zerlegen lässt (etwa in einem inaktiven Zweig):
-                // unverändert bis auf Leerraum am Ende
-                string[] parts = [];
-                for (i32 ln = f.line; ln <= prevEnd; ln++) {
-                    parts.push(srcLines[ln - 1].trimEnd());
-                }
-                out.push(string::join("\n", parts));
-                continue;
             }
             StringBuilder b = new StringBuilder();
             b.append(spaces(level));
@@ -526,7 +588,6 @@ public:
             out.push(b.toString());
             if (!onlyComments) {
                 enterLine(mut st, toks, s, e, level);
-                prevOpens = toks[e - 1].sym == Sym::LBrace;
             }
         }
         string result = string::join("\n", out) + "\n";

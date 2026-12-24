@@ -1,0 +1,589 @@
+// Verweise, die die Prüfung nicht festhält (T-2.5, T-2.13): Namen in using-Zeilen, Marken von
+// case, Bindungen weiterer Marken, Typparameter und Arraylängen. Sie entstehen, wenn eine Anfrage
+// sie braucht, und verschwinden vor der nächsten Prüfung: Diese übernimmt die Verweise der
+// unveränderten Rümpfe und kennt die hier ergänzten nicht.
+package compiler.tools;
+
+using cres.collections.Set;
+using cres.text.StringBuilder;
+using compiler.lexer.Kind;
+using compiler.lexer.Lexer;
+using compiler.lexer.Token;
+using compiler.pre.DirectiveError;
+using compiler.pre.Preprocessor;
+using compiler.syntax.Node;
+using compiler.project.SourceFile;
+using compiler.project.Workspace;
+using compiler.sema.Checker;
+using compiler.sema.CtorInfo;
+using compiler.sema.DefKind;
+using compiler.sema.FieldInfo;
+using compiler.sema.MethodInfo;
+using compiler.sema.PInfo;
+using compiler.sema.Program;
+using compiler.sema.RtInfo;
+using compiler.sema.TK;
+using compiler.sema.TypeDef;
+using compiler.sema.Types;
+using compiler.sema.VariantInfo;
+
+class LspNames {
+private:
+    i64 file;
+    // Typparameter in Sicht, innere zuletzt: Name, Stelle und Text für Hover
+    string[] names = [];
+    i32[] lines = [];
+    i32[] cols = [];
+    string[] shown = [];
+    // Typ, in dessen Deklaration der Knoten steht; -1 außerhalb
+    i64 cls = -1;
+    // Knoten, die einen Verweis bekommen haben
+    i64[] added = [];
+
+    void put(mut Program p, i64 id, i64 f, i32 line, i32 col, string text) mut {
+        if (id >= 0 && id < p.refFile.length && p.refFile[id] < 0 && line > 0) {
+            p.setRef(id, f, line, col, text);
+            added.push(id);
+        }
+    }
+
+    // Verweis auf die Deklaration eines Typs
+    void putDef(mut Program p, i64 id, i64 def) mut {
+        i64 f = p.defs[def].file;
+        i32 line = p.defs[def].line;
+        i32 col = p.defs[def].col;
+        string text = p.defText(def);
+        put(mut p, id, f, line, col, text);
+    }
+
+    // Verweis auf eine Konstante, die in der Klasse owner oder einem Obertyp deklariert ist
+    bool putConst(mut Program p, mut Types T, i64 id, i64 owner, string name) mut {
+        if (owner < 0 || name.length == 0) {
+            return false;
+        }
+        i64[] tps = [];
+        for (i64 tp : p.defs[owner].tparams) {
+            tps.push(T.param(tp));
+        }
+        i64 self = T.named(owner, tps);
+        FieldInfo? f = p.fieldOf(mut T, self, name);
+        if (f == null || f.owner < 0) {
+            return false;
+        }
+        string text = p.fieldText(T, f);
+        i64 df = p.defs[f.owner].file;
+        put(mut p, id, df, f.line, f.col, text);
+        return true;
+    }
+
+    // Klasse, die ein sref nennt (C in C::N); -1 ohne
+    i64 ownerOf(Program p, Node sref) {
+        ref Node tn = sref.kids[0];
+        if (tn.kind != "typename" || tn.kids.length == 0) {
+            return -1;
+        }
+        i64 f = file;
+        return LanguageServer::typeNamed(p, f, LspNames::dotted(tn.kids[0]));
+    }
+
+    void declare(Node tparams) mut {
+        for (Node t : tparams.kids) {
+            if (t.kids.length == 0) {
+                continue;
+            }
+            ref Node id = t.kids[0];
+            names.push(id.text);
+            lines.push(id.line);
+            cols.push(id.col);
+            shown.push(LspNames::boundText(t));
+        }
+    }
+
+    // Typparameter, den ein Name meint
+    void useParam(mut Program p, Node id) mut {
+        for (i64 i = names.length - 1; i >= 0; i--) {
+            if (names[i] == id.text) {
+                i32 line = lines[i];
+                i32 col = cols[i];
+                string text = shown[i];
+                i64 f = file;
+                put(mut p, id.id, f, line, col, text);
+                return;
+            }
+        }
+    }
+
+    // Marken eines switch über dem Typ st: Varianten, Konstanten und die Bindungen weiterer Marken
+    void labels(Node sw, Node unit, mut Program p, mut Types T, RtInfo rt) mut {
+        i64 id = sw.kids[0].id;
+        i64 st = id >= 0 && id < rt.types.length ? rt.types[id] : -1;
+        i64 en = -1;
+        if (st >= 0) {
+            i64 ct = T.core(st);
+            if (T.kind(ct) == TK::Named && p.defs[T.idOf(ct)].kind == DefKind::Enum) {
+                en = T.idOf(ct);
+            }
+        }
+        for (Node cs : sw.kids) {
+            if (cs.kind != "case" || cs.kids.length == 0) {
+                continue;
+            }
+            // Bindungen der Marken dieses case: der erste Name ist die Variable
+            string[] bound = [];
+            i32[] at = [];
+            i64[] first = [];
+            for (Node pat : cs.kids[0].kids) {
+                if (pat.kind != "pname" || pat.kids.length == 0) {
+                    continue;
+                }
+                ref Node head = pat.kids[0];
+                bool path = head.kind == "sref" && head.kids.length > 1;
+                i64 nid = path ? head.kids[1].id : head.id;
+                string name = path ? head.kids[1].text : head.text;
+                if (en >= 0) {
+                    for (i64 v = 0; v < p.defs[en].variants.length; v++) {
+                        if (p.defs[en].variants[v].name == name) {
+                            i64 f = p.defs[en].file;
+                            i32 line = p.defs[en].variants[v].line;
+                            i32 col = p.defs[en].variants[v].col;
+                            string text = p.defs[en].name + "::" + name;
+                            put(mut p, nid, f, line, col, text);
+                        }
+                    }
+                } else if (path) {
+                    i64 owner = ownerOf(p, head);
+                    discard putConst(mut p, mut T, nid, owner, name);
+                } else {
+                    label(head, unit, mut p, mut T, rt);
+                }
+                if (pat.kids.length > 1) {
+                    for (Node b : pat.kids[1].kids) {
+                        i64 k = bound.indexOf(b.text) ?? -1;
+                        if (k < 0) {
+                            bound.push(b.text);
+                            at.push(b.line);
+                            at.push(b.col);
+                            first.push(b.id);
+                            continue;
+                        }
+                        i64 f = file;
+                        i64 d = first[k] >= 0 && first[k] < rt.decls.length ? rt.decls[first[k]] : -1;
+                        string text = d >= 0 ? p.show(T, d) + " " + b.text : b.text;
+                        put(mut p, b.id, f, at[2 * k], at[2 * k + 1], text);
+                    }
+                }
+            }
+        }
+    }
+
+    // Marke, die eine Konstante mit einfachem Namen nennt: lokal oder ein Feld der Klasse
+    void label(Node head, Node unit, mut Program p, mut Types T, RtInfo rt) mut {
+        string[] seen = [];
+        i64[] ids = [];
+        LanguageServer::visibleLocals(unit, head.line, cast<i64>(head.col), mut seen, mut ids);
+        for (i64 i = seen.length - 1; i >= 0; i--) {
+            if (seen[i] == head.text) {
+                (i32 line, i32 col) = LanguageServer::posOfId(unit, ids[i]);
+                i64 d = ids[i] >= 0 && ids[i] < rt.decls.length ? rt.decls[ids[i]] : -1;
+                string text = d >= 0 ? p.show(T, d) + " " + head.text : head.text;
+                i64 f = file;
+                put(mut p, head.id, f, line, col, text);
+                return;
+            }
+        }
+        i64 owner = cls;
+        discard putConst(mut p, mut T, head.id, owner, head.text);
+    }
+
+    void walk(Node n, Node unit, mut Program p, mut Types T, RtInfo rt) mut {
+        string k = n.kind;
+        i64 mark = names.length;
+        i64 outer = cls;
+        if (k == "class" || k == "mixin" || k == "enum") {
+            i64 f = file;
+            cls = LspFeatures::defAt(p, f, n.line, n.col);
+        }
+        if (k == "using" && n.kids.length > 0) {
+            ref Node q = n.kids[n.kids.length - 1];
+            i64 def = q.kids.length > 0 ? p.lookupFull(LspNames::dotted(q)) : -1;
+            if (def >= 0) {
+                putDef(mut p, q.kids[q.kids.length - 1].id, def);
+                if (n.text == "alias") {
+                    putDef(mut p, n.kids[0].id, def);
+                }
+            }
+            return;
+        }
+        for (Node c : n.kids) {
+            if (c.kind == "tparams") {
+                declare(c);
+            }
+        }
+        if (k == "typename" && n.kids.length > 0 && n.kids[0].kids.length == 1) {
+            useParam(mut p, n.kids[0].kids[0]);
+        } else if (k == "where") {
+            for (Node t : n.kids) {
+                if (t.kids.length > 0) {
+                    useParam(mut p, t.kids[0]);
+                }
+            }
+        } else if (k == "array" && n.kids.length > 0) {
+            // Länge eines Arraytyps; das Arrayliteral heißt ebenso, seine Kinder sind Ausdrücke
+            ref Node size = n.kids[0];
+            if (size.kind == "id") {
+                i64 owner = cls;
+                discard putConst(mut p, mut T, size.id, owner, size.text);
+            } else if (size.kind == "sref" && size.kids.length > 1) {
+                i64 owner = ownerOf(p, size);
+                discard putConst(mut p, mut T, size.kids[1].id, owner, size.kids[1].text);
+            }
+        } else if (k == "switch" && n.kids.length > 1) {
+            labels(n, unit, mut p, mut T, rt);
+        }
+        for (Node c : n.kids) {
+            walk(c, unit, mut p, mut T, rt);
+        }
+        while (names.length > mark) {
+            discard names.pop();
+            discard lines.pop();
+            discard cols.pop();
+            discard shown.pop();
+        }
+        cls = outer;
+    }
+
+public:
+    constructor(i64 file) {
+        this.file = file;
+    }
+
+    // Ergänzt die Verweise der Datei fi; liefert die Knoten, die einen bekommen haben
+    static i64[] complete(Workspace ws, i64 fi, mut Program p, mut Types T, RtInfo rt) {
+        LspNames w = new LspNames(fi);
+        ref Node unit = ws.files[fi].unit;
+        w.walk(unit, unit, mut p, mut T, rt);
+        i64[] none = [];
+        return replace(mut w.added, none);
+    }
+
+    // Der Name im Quelltext: ein Parameter eines eingebetteten Lambdas einer Kette heißt nach der
+    // Umschreibung name$N (Desugar)
+    static string sourceName(string t) {
+        i64 d = t.indexOf("$") ?? -1;
+        return d > 0 ? t.substring(0, d) : t;
+    }
+
+    // Ergänzt die Verweise der Datei fi, wenn sie noch fehlen
+    static void need(mut Analysis a, i64 fi) {
+        if (fi < 0 || fi >= a.ws.files.length || a.named.contains(fi)) {
+            return;
+        }
+        a.named.add(fi);
+        i64[] ids = LspNames::complete(a.ws, fi, mut a.checker.p, mut a.checker.types, a.checker.rt);
+        for (i64 id : ids) {
+            a.added.push(id);
+        }
+    }
+
+    // Nimmt die ergänzten Verweise zurück
+    static void drop(mut Analysis a) {
+        for (i64 id : a.added) {
+            a.checker.p.refFile[id] = -1;
+            a.checker.p.refText[id] = "";
+        }
+        a.added.clear();
+        a.named.clear();
+    }
+
+    // Text für Hover auf dem Namen id einer Deklaration, wie an seinen Verwendungen; "" ohne
+    static string declText(Analysis a, i64 fi, i64 id) {
+        string[] info = [];
+        i32[] pos = [];
+        if (!LanguageServer::locate(a.ws.files[fi].unit, id, mut info, mut pos)) {
+            return "";
+        }
+        ref Program p = a.checker.p;
+        ref Types T = a.checker.types;
+        string kind = info[0];
+        string name = LspNames::sourceName(info[1]);
+        string parent = info[2];
+        i32 line = pos[0];
+        i32 col = pos[1];
+        if (kind == "main") {
+            return "i32 main(string[] args)";
+        }
+        if (kind == "id" && name.length > 0 && !name.startsWith("$")) {
+            i64 d = id < a.checker.rt.decls.length ? a.checker.rt.decls[id] : -1;
+            if (d >= 0) {
+                return p.show(T, d) + " " + name;
+            }
+            if (parent == "main") {
+                return "string[] " + name;
+            }
+            if (parent == "tparam") {
+                return LspNames::paramShown(a.ws.files[fi].unit, line, col);
+            }
+            if (parent == "class" || parent == "mixin" || parent == "enum" || parent == "handle") {
+                line = pos[2];
+                col = pos[3];
+            }
+        }
+        for (i64 i = 0; i < p.defs.length; i++) {
+            ref TypeDef d = p.defs[i];
+            if (d.file != fi) {
+                continue;
+            }
+            if (d.line == line && d.col == col) {
+                return p.defText(i);
+            }
+            for (FieldInfo f : d.fields) {
+                if (f.line == line && f.col == col) {
+                    return p.fieldText(T, f);
+                }
+            }
+            for (VariantInfo v : d.variants) {
+                if (v.line == line && v.col == col) {
+                    return LspComplete::variantText(p, T, i, v);
+                }
+            }
+            for (MethodInfo m : d.methods) {
+                if (m.line == line && m.col == col) {
+                    return p.methodText(T, m);
+                }
+                for (PInfo x : m.params) {
+                    if (x.line == line && x.col == col) {
+                        return p.show(T, x.ty) + " " + x.name;
+                    }
+                }
+            }
+            for (CtorInfo c : d.ctors) {
+                if (c.line == line && c.col == col) {
+                    return d.name + ".constructor(" + p.paramText(T, c.params) + ")";
+                }
+                for (PInfo x : c.params) {
+                    if (x.line == line && x.col == col) {
+                        return p.show(T, x.ty) + " " + x.name;
+                    }
+                }
+            }
+        }
+        // ein Parameter eines Lambdas: sein Typ steht im Funktionstyp
+        i64 t = LspNames::lambdaParam(a.ws.files[fi].unit, line, col, a.checker);
+        return t >= 0 ? p.show(T, t) + " " + name : "";
+    }
+
+    // Deklaration der Variante, die in Datei file bei (line, col) steht; "" ohne
+    static string variantAt(Analysis a, i64 file, i32 line, i32 col) {
+        ref Program p = a.checker.p;
+        for (i64 i = 0; i < p.defs.length; i++) {
+            ref TypeDef d = p.defs[i];
+            if (d.file != file || d.kind != DefKind::Enum) {
+                continue;
+            }
+            for (VariantInfo v : d.variants) {
+                if (v.line == line && v.col == col) {
+                    return LspComplete::variantText(p, a.checker.types, i, v);
+                }
+            }
+        }
+        return "";
+    }
+
+    // Name und Schranken des Typparameters, der bei (line, col) deklariert ist
+    static string paramShown(Node n, i32 line, i32 col) {
+        if (n.kind == "tparam" && n.kids.length > 0 && n.kids[0].line == line && n.kids[0].col == col) {
+            return LspNames::boundText(n);
+        }
+        for (Node k : n.kids) {
+            string s = LspNames::paramShown(k, line, col);
+            if (s.length > 0) {
+                return s;
+            }
+        }
+        return "";
+    }
+
+    static string boundText(Node tparam) {
+        string[] cons = [];
+        for (i64 i = 1; i < tparam.kids.length; i++) {
+            ref Node c = tparam.kids[i];
+            cons.push(c.kind == "new" ? "new()" : LspNames::typeText(c));
+        }
+        string name = tparam.kids[0].text;
+        return cons.length == 0 ? name : name + " : " + string::join(" & ", cons);
+    }
+
+    // Typ des Parameters eines Lambdas, dessen Name bei (line, col) steht; -1 ohne
+    static i64 lambdaParam(Node n, i32 line, i32 col, Checker c) {
+        if (n.kind == "lambda" && n.id >= 0 && n.id < c.rt.types.length) {
+            i64 t = c.rt.types[n.id];
+            i64 core = t >= 0 ? c.types.core(t) : -1;
+            for (Node ps : n.kids) {
+                if (ps.kind != "params" || core < 0 || c.types.kind(core) != TK::Func) {
+                    continue;
+                }
+                for (i64 i = 0; i < ps.kids.length; i++) {
+                    ref Node x = ps.kids[i];
+                    if (x.kids.length > 1 && x.kids[1].line == line && x.kids[1].col == col && i + 1 < c.types.nargs(core)) {
+                        return c.types.arg(core, i);
+                    }
+                }
+            }
+        }
+        for (Node k : n.kids) {
+            i64 t = LspNames::lambdaParam(k, line, col, c);
+            if (t >= 0) {
+                return t;
+            }
+        }
+        return -1;
+    }
+
+    // Name mit Punkten: a.b.C
+    static string dotted(Node qname) {
+        string out = "";
+        for (Node id : qname.kids) {
+            out = out.length == 0 ? id.text : out + "." + id.text;
+        }
+        return out;
+    }
+
+    // Text eines Typs in einer Schranke: Name mit Typargumenten
+    static string typeText(Node n) {
+        if (n.kind == "qname") {
+            return LspNames::dotted(n);
+        }
+        if (n.kind == "prim") {
+            return n.text;
+        }
+        if (n.kind == "typename" && n.kids.length > 1) {
+            string[] args = [];
+            for (Node a : n.kids[1].kids) {
+                args.push(LspNames::typeText(a));
+            }
+            string name = LspNames::typeText(n.kids[0]);
+            return args.length == 0 ? name : name + "<" + string::join(", ", args) + ">";
+        }
+        return n.kids.length > 0 ? LspNames::typeText(n.kids[0]) : n.text;
+    }
+
+    // Tokens eines Texts, der bei (line, col) beginnt; ein Interpolationsliteral zerfällt in die
+    // Tokens seiner Platzhalter
+    static void tokensOf(string text, i32 line, i32 col, mut Token[] out) {
+        Lexer lx = new Lexer(Formatter::plain(text));
+        for (Token t : lx.lexRaw()) {
+            if (t.kind == Kind::Eof) {
+                continue;
+            }
+            i32 l = line + t.line - 1;
+            i32 c = t.line == 1 ? col + t.col : t.col;
+            if (t.kind == Kind::Interp) {
+                LspNames::holeTokens(t.text, l, c, mut out);
+            } else {
+                out.push(new Token(t.kind, t.text, t.sym, l, c));
+            }
+        }
+    }
+
+    // Tokens in den Platzhaltern eines Interpolationsliterals (raw: mit $" und "), das bei
+    // (line, col) beginnt, ohne die Formatangaben
+    static void holeTokens(string raw, i32 line, i32 col, mut Token[] out) {
+        i64[] at = LspNames::holes(raw);
+        for (i64 i = 0; i + 1 < at.length; i = i + 2) {
+            LspNames::tokensOf(raw.substring(at[i], at[i + 1]), line, cast<i32>(cast<i64>(col) + at[i]), mut out);
+        }
+    }
+
+    // Anfang und Ende der Ausdrücke in den Platzhaltern eines Interpolationsliterals (Zeichen in
+    // raw, Ende ausschließlich)
+    static i64[] holes(string raw) {
+        i64[] out = [];
+        char[] cs = LanguageServer::charsOf(raw);
+        Lexer scan = new Lexer(raw);
+        i64 i = 2;
+        while (i + 1 < cs.length) {
+            char ch = cs[i];
+            if (ch == '\\') {
+                i64 len = scan.escapeAt(i);
+                i = i + (len > 0 ? len : 1);
+            } else if ((ch == '{' || ch == '}') && cs[i + 1] == ch) {
+                i = i + 2;
+            } else if (ch != '{') {
+                i++;
+            } else {
+                i64 end = scan.placeholderEnd(i + 1);
+                if (end < 0) {
+                    return out;
+                }
+                i64 colon = LanguageServer::specColon(raw.substring(i + 1, end - 1));
+                out.push(i + 1);
+                out.push(colon >= 0 ? i + 1 + colon : end - 1);
+                i = end;
+            }
+        }
+        return out;
+    }
+
+    // Wörter eines Texts, der sich nicht zerlegen lässt
+    static void words(string text, mut Set<string> out) {
+        StringBuilder b = new StringBuilder();
+        for (char c : text) {
+            if (LanguageServer::identChar(c)) {
+                b.appendChar(c);
+            } else if (b.length() > 0) {
+                out.add(b.toString());
+                b = new StringBuilder();
+            }
+        }
+        if (b.length() > 0) {
+            out.add(b.toString());
+        }
+    }
+
+    // Symbole für #if in dieser Datei
+    static Set<string> symbolsOf(SourceFile sf) {
+        Set<string> syms = LspNames::hostSymbols();
+        for (string s : sf.symbols) {
+            syms.add(s);
+        }
+        return syms;
+    }
+
+    // Symbole für #if in jeder Datei
+    static Set<string> hostSymbols() {
+        Set<string> syms = new Set<string>();
+        syms.add("debug");
+        syms.add(LanguageServer::hostOs());
+        return syms;
+    }
+
+    // Text ohne Direktiven und inaktive Zweige, mit denselben Zeilen; bei einem Fehler einer
+    // Direktive der ganze Text
+    static string activeText(string text, Set<string> syms) {
+        try {
+            return Preprocessor::run(Formatter::plain(text), syms);
+        } catch (DirectiveError e) {
+            return text;
+        }
+    }
+
+    // Stellen des Namens name (Zeile, Spalte) in den #if-Zweigen der Datei, die nicht aktiv sind
+    static i32[] inactive(SourceFile sf, string name) {
+        i32[] out = [];
+        if (!sf.text.contains(name) || !sf.text.contains("#")) {
+            return out;
+        }
+        string active = LspNames::activeText(sf.text, LspNames::symbolsOf(sf));
+        string[] kept = active.split("\n");
+        Token[] toks = [];
+        LspNames::tokensOf(sf.text, 1, 0, mut toks);
+        for (Token t : toks) {
+            i64 l = cast<i64>(t.line) - 1;
+            if (t.kind == Kind::Ident && t.text == name && l < kept.length && kept[l].length == 0) {
+                out.push(t.line);
+                out.push(t.col);
+            }
+        }
+        return out;
+    }
+}
