@@ -1,0 +1,61 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.17, R-7.20, R-7.22
+// Erwartet: Ausgabe "key key position key key\nposition position position key\nposition"; Exit-Code 0
+// Mit K = i64 haben beide Methoden find dieselben Parametertypen. Die eine Anforderung des Mixins
+// erfüllt, tritt zurück, gleich welche zuerst steht; über das Mixin erreicht ein Aufruf sie weiter.
+mixin Named {
+    string find(i64 position);
+    string show() {
+        return find(1);
+    }
+}
+
+class PositionFirst<K> {
+    import Named;
+public:
+    string find(i64 position) {
+        return "position";
+    }
+
+    string find(K key) {
+        return "key";
+    }
+}
+
+class KeyFirst<K> {
+    import Named;
+public:
+    string find(K key) {
+        return "key";
+    }
+
+    string find(i64 position) {
+        return "position";
+    }
+}
+
+class Sub : KeyFirst<i64> {
+public:
+    constructor() : base() {
+    }
+}
+
+class Calls {
+public:
+    static string call<K>(PositionFirst<K> o, K k) {
+        return o.find(k);
+    }
+}
+
+i32 main(string[] args) {
+    PositionFirst<i64> a = new PositionFirst<i64>();
+    KeyFirst<i64> b = new KeyFirst<i64>();
+    KeyFirst<string> c = new KeyFirst<string>();
+    Sub d = new Sub();
+    i64 k = 3;
+    print(a.find(k) + " " + b.find(k) + " " + c.find(k) + " " + c.find("x") + " " + d.find(k));
+    print(a.show() + " " + b.show() + " " + d.show() + " " + Calls::call(a, k));
+    Named n = b;
+    print(n.find(k));
+    return 0;
+}

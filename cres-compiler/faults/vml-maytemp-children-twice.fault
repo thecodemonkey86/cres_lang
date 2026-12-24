@@ -1,0 +1,23 @@
+id: vml-maytemp-children-twice
+runtime: cresi
+fix: d615ec2
+found: deep review of 23bc288 (23.12.2026)
+tests: ch08_statements/runtime/l134_long_operand_chains
+shows: output
+tool: fuzz
+cause: mayTemp visited the operands of a binary expression twice, so its work doubled with every operand and a chain of 30 operands never ended.
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+        // jedes Kind genau einmal: Diese Methode läuft über ganze Ausdrücke
+        for (Node x : e.kids) {
+====
+        if (k == "binary" && (!isPlace(e.kids[0]) || !isPlace(e.kids[1]))) {
+            for (Node x : e.kids) {
+                if (mayTemp(x)) {
+                    return true;
+                }
+            }
+        }
+        for (Node x : e.kids) {
+>>>>

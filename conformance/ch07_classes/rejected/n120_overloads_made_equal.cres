@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (mit K = i64 passen beide Methoden gleich gut, und keine erfüllt eine Anforderung).
+class Both<K> {
+public:
+    string find(K key) {
+        return "key";
+    }
+
+    string find(i64 position) {
+        return "position";
+    }
+}
+
+i32 main(string[] args) {
+    Both<string> a = new Both<string>();
+    print(a.find("x") + a.find(3));
+    Both<i64> b = new Both<i64>();
+    print(b.find(3)); // FEHLER
+    return 0;
+}

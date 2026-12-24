@@ -2938,7 +2938,19 @@ public:
                         break;
                     }
                 }
-                if (k < 0) {
+                if (k >= 0 && out[k].via == ty) {
+                    // R-7.17: Zwei Methoden dieser Klasse, die erst die Typargumente gleich machen. Die
+                    // eine Anforderung erfüllt, tritt hinter die andere zurück (Map<i64, V>.at); sonst
+                    // bleiben beide, und ein Aufruf ist mehrdeutig
+                    i64 cls = T.idOf(ty);
+                    bool first = meetsImport(mut T, cls, out[k].member);
+                    bool second = meetsImport(mut T, cls, m.member);
+                    if (first == second) {
+                        out.push(m);
+                    } else if (first) {
+                        out[k] = m;
+                    }
+                } else if (k < 0) {
                     out.push(m);
                 } else {
                     // nodiscard einer erfüllten Anforderung oder überschriebenen Methode gilt weiter (V-8.2)
@@ -2952,6 +2964,31 @@ public:
             }
         }
         return out;
+    }
+
+    // Erfüllt die Methode member von d eine Anforderung eines Mixins, das d hat? Verglichen wird in der
+    // Sicht von d, vor dem Einsetzen der Typargumente
+    bool meetsImport(mut Types T, i64 d, i64 member) {
+        i64 self = plainOf(mut T, d);
+        MethodInfo? m = methodAt(mut T, self, member);
+        if (m == null) {
+            return false;
+        }
+        for (i64 t : typeAndSupertypes(mut T, self)) {
+            if (T.kind(t) != TK::Named || defs[T.idOf(t)].kind != DefKind::Mixin) {
+                continue;
+            }
+            Subst map = substMap(T.idOf(t), T.args(t));
+            for (MethodInfo r : defs[T.idOf(t)].methods) {
+                if (r.name == m.name && !r.hasBody) {
+                    MethodInfo x = r.substituted(mut T, map);
+                    if (sameSignature(mut T, x, m)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     // d ohne Typargumente: So steht eine Klasse in ihrer eigenen Sicht da, wie in baseType und

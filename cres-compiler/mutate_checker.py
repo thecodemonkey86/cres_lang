@@ -336,7 +336,7 @@ def main():
     ap.add_argument("--report")
     ap.add_argument("--fresh", action="store_true", help="forget earlier results")
     ap.add_argument("--retry", action="store_true", help="run the survivors of earlier runs again (after new tests)")
-    ap.add_argument("--max-time", type=float, default=0, help="start no further mutant after this many seconds")
+    ap.add_argument("--max-time", type=float, default=0, help="start no further mutant after this many seconds, counted from the start with the baseline")
     a = ap.parse_args()
 
     every = mutants(a.impl)
@@ -372,6 +372,7 @@ def main():
 
     workers = [Worker(a.impl, a.work, k, tests) for k in range(max(1, a.jobs))]
     print(f"{a.impl}: {len(ms)} mutants, {len(todo)} to run, {len(workers)} workers; baseline …", flush=True)
+    started = time.time()
     base = None
     for w in workers:
         ok, out = w.build()
@@ -414,14 +415,16 @@ def main():
     queue = list(todo)
     qlock = threading.Lock()
 
-    started = time.time()
-
+    # the time limit counts from the start of the tool, with the baseline (a third of the time of a
+    # nightly part); every worker takes at least one mutant
     def loop(w):
+        first = True
         while True:
             with qlock:
-                if not queue or (a.max_time and time.time() - started > a.max_time):
+                if not queue or (a.max_time and not first and time.time() - started > a.max_time):
                     return
                 m = queue.pop(0)
+            first = False
             t0 = time.time()
             r = one(w, m)
             r.update({"new": m["new"], "old": m["old"].strip(), "secs": round(time.time() - t0, 1)})

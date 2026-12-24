@@ -104,7 +104,7 @@ Borrow variables of a primitive type or `string` behave like `mut` parameters (s
 **R-8.23 (for-each).** `for (T x : c) S` runs over
 - fixed arrays, vectors and slices (elements in index order),
 - strings (characters as `char`),
-- every class that imports the library mixin `Iterable<T, C>` (Chapter 13, R-13.9), and
+- every class that imports the library mixin `Iterable<T, C>` (Chapter 13, R-13.9), and every value whose type is this mixin or a type parameter with this constraint (with `mut` correspondingly `MutIterable<T, C>`; added on 24.12.2026), and
 - chains (Chapter 13, R-13.113; added on 24.12.2026).
 
 `c` is borrowed read-only for the whole loop, `x` is a reading borrow on the element (primitive values and strings: a copy) and read-only (R-8.19). With `for (mut T x : mut c)` the collection and the element are borrowed mutably; `for (mut T x : c)` without `mut` before the source is an error (made precise in M55); with a primitive type or `string` as `T`, `x` is the place of the element: every assignment to `x` (also `x++`, `x += v` and `f(mut x)`) takes effect at the element, on every way out of the iteration, also after `continue`, `break`, `return` and an exception, as with a `mut` parameter (R-8.19). Over a `string`, `for (mut char ch : mut s)` is an error: its characters are not places. During the loop, `c` cannot grow or shrink (Chapter 5, Theorem 5.2).

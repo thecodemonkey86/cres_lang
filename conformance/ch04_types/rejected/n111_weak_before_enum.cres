@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.41
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Color hat keine Daten und ist kopierbar, auch wenn es erst weiter unten steht).
+class Later {
+public:
+    weak Color? c;   // FEHLER
+}
+
+enum Color {
+    Red,
+    Green
+}
+
+i32 main(string[] args) {
+    return 0;
+}

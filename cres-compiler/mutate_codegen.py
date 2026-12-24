@@ -402,7 +402,7 @@ def main():
     ap.add_argument("--fresh", action="store_true", help="forget earlier results")
     ap.add_argument("--retry", action="store_true", help="run the survivors of earlier runs again (after new tests)")
     ap.add_argument("--redo", action="store_true", help="run the chosen mutants (--only, --part) again, whatever their result")
-    ap.add_argument("--max-time", type=float, default=0, help="start no further mutant after this many seconds")
+    ap.add_argument("--max-time", type=float, default=0, help="start no further mutant after this many seconds, counted from the start with the baseline")
     ap.add_argument("--trust-listed", action="store_true",
                     help="do not run mutants listed with a reason in mutants-equivalent.txt (no STALE check for them)")
     a = ap.parse_args()
@@ -449,6 +449,7 @@ def main():
     lock = threading.Lock()
     workers = [Worker(a.impl, a.work, k) for k in range(max(1, a.jobs))]
     print(f"{a.impl}: {len(ms)} mutants, {len(todo)} to run, {len(workers)} workers; baseline …", flush=True)
+    started = time.time()
     # jede Stufe muss mit den unveränderten Quellen bestehen, sonst tötet sie jeden Mutanten
     # (Review M58-002): die schnellen Tests und combos vorher, die teuren Stufen (breite Tests, fuzz)
     # mit den aufbewahrten Programmen der Basislinie, wenn sie zum ersten Mal einen Mutanten töten
@@ -509,14 +510,16 @@ def main():
 
     queue = list(todo)
     qlock = threading.Lock()
-    started = time.time()
-
+    # the time limit counts from the start of the tool, with the baseline (a third of the time of a
+    # nightly part); every worker takes at least one mutant
     def loop(w):
+        first = True
         while True:
             with qlock:
-                if not queue or (a.max_time and time.time() - started > a.max_time):
+                if not queue or (a.max_time and not first and time.time() - started > a.max_time):
                     return
                 m = queue.pop(0)
+            first = False
             t0 = time.time()
             r = one(w, m)
             r.update({"new": m["new"], "old": m["old"].strip(), "secs": round(time.time() - t0, 1)})

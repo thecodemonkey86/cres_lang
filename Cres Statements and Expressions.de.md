@@ -104,7 +104,7 @@ Für Borrow-Variablen mit primitivem Typ oder `string` gilt dasselbe wie für `m
 **R-8.23 (for-each).** `for (T x : c) S` läuft über
 - feste Arrays, Vektoren und Slices (Elemente in Indexreihenfolge),
 - Strings (Zeichen als `char`),
-- jede Klasse, die das Bibliotheks-Mixin `Iterable<T, C>` importiert (Kapitel 13, R-13.9), und
+- jede Klasse, die das Bibliotheks-Mixin `Iterable<T, C>` importiert (Kapitel 13, R-13.9), und jeden Wert, dessen Typ dieses Mixin ist oder ein Typ-Parameter mit dieser Schranke (mit `mut` entsprechend `MutIterable<T, C>`; ergänzt am 24.12.2026), und
 - Ketten (Kapitel 13, R-13.113; ergänzt am 24.12.2026).
 
 `c` wird für die ganze Schleife lesend geliehen, `x` ist ein lesender Borrow auf das Element (primitive Werte und Strings: eine Kopie) und nur lesbar (R-8.19). Mit `for (mut T x : mut c)` sind Sammlung und Element veränderbar geliehen; `for (mut T x : c)` ohne `mut` vor der Quelle ist ein Fehler (präzisiert in M55); mit einem primitiven Typ oder `string` als `T` ist `x` der Ort des Elements: Jede Zuweisung an `x` (auch `x++`, `x += v` und `f(mut x)`) wirkt am Element, und das auf jedem Weg aus dem Durchlauf, auch nach `continue`, `break`, `return` und einer Exception, wie bei einem `mut`-Parameter (R-8.19). Über einen `string` ist `for (mut char ch : mut s)` ein Fehler: Seine Zeichen sind keine Orte. Während der Schleife kann `c` nicht wachsen oder schrumpfen (Kapitel 5, Satz 5.2).

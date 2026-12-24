@@ -35,7 +35,8 @@ Abwandlungen:
           Freigabe hängen an ihr) und stehen danach hinter den Methoden. Kommentare über
           einem Stück wandern mit. Dateien mit Direktiven bleiben unverändert, ebenso eine
           Gruppe, in der die Marke FEHLER oder WARNUNG in der Kopfzeile eines Stücks steht
-          (von zwei gleichen Vereinbarungen wird die spätere gemeldet).
+          (von zwei gleichen Vereinbarungen wird die spätere gemeldet; ebenso von zwei Mixins,
+          die einander importieren).
   fmt     (M53) schickt jede Datei durch `crescc fmt` (--crescc, Vorgabe
           cres-compiler/build/crescc).
 
@@ -410,15 +411,16 @@ def marked_head(nodes, lines):
 
 
 def marked_member(nodes, lines):
-    """Steht die Marke in der Kopfzeile eines der Knoten oder, bei einer extern-Klasse, eines ihrer
-    Member? Zwei extern-Klassen, die dasselbe C-Symbol verschieden vereinbaren: gemeldet wird
-    die spätere."""
+    """Steht die Marke in der Kopfzeile eines der Knoten, eines Members einer extern-Klasse oder am
+    Import eines Mixins? Von zwei extern-Klassen, die dasselbe C-Symbol verschieden vereinbaren, und
+    von zwei Mixins, die einander importieren, wird die spätere gemeldet."""
     for node in nodes:
         depth = 0
-        deep = 1 if "extern" in lines[node.start.line - 1] else 0
+        head = lines[node.start.line - 1]
+        deep = 1 if "extern" in head else 0
         for number in range(node.start.line, node.stop.line + 1):
             line = lines[number - 1]
-            if depth <= deep and MARKED.search(line):
+            if MARKED.search(line) and (depth <= deep or ("mixin" in head and line.lstrip().startswith("import "))):
                 return True
             for kind, tok in scan(line):
                 if kind == "op" and tok in "{}":

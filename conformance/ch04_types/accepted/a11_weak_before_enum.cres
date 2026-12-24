@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 4 – muss übersetzt werden.
+// Regel: R-4.41
+// Aussage: R-4.41/b
+// Ob ein Enum Daten hat, zählt auch dann, wenn es erst weiter unten in der Datei steht.
+package conformance.ch04;
+
+class Later {
+public:
+    weak Shape s;
+    weak (Shape, i64) t;
+
+    constructor(shared Shape s, shared (Shape, i64) t) {
+        this.s = s;
+        this.t = t;
+    }
+}
+
+enum Shape {
+    Dot,
+    Circle(i64 r)
+}

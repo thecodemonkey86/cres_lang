@@ -1512,6 +1512,25 @@ class Blocks:
             env.add(Var(x, vec(STR)))
         return out
 
+    def blk_long(self, env, ind):
+        """A chain of 30 to 80 operands with one operator: work that a compiler does twice per
+        operand grows to 2^30 and more and shows as a hang."""
+        self.mark("long chain")
+        n = self.rng.randint(30, 80)
+        x = self.fresh("x")
+        r = self.rng.random()
+        if r < 0.45:
+            one = lambda: self.to_type(self.fit(self.typed(self.int_leaf(env, "i64")), -1000, 1000), "i64").paren()
+            out = [f"{ind}i64 {x} = {self.pick([' + ', ' - ', ' ^ ']).join(one() for _ in range(n))};"]
+            env.add(Var(x, I64))
+        elif r < 0.75:
+            out = [f"{ind}string {x} = {' + '.join('(' + self.str_expr(env, 0) + ')' for _ in range(n))};"]
+            env.add(Var(x, STR))
+        else:
+            out = [f"{ind}bool {x} = {self.pick([' && ', ' || ']).join('(' + self.bool_expr(env, 0) + ')' for _ in range(n))};"]
+            env.add(Var(x, BOOL))
+        return out
+
 
 class Gen(Blocks):
     def __init__(self, seed, wild=None, profile="default"):
@@ -2190,7 +2209,8 @@ class Gen(Blocks):
         return [f"{ind}print(" + " + \" \" + ".join(parts) + ");"]
 
     BLOCKS = ["vector", "vector", "slice", "array", "map", "map", "set", "chain", "chain", "chain", "lambda", "generic",
-              "mixin", "abstract", "owner", "owner", "ref", "nullable", "tuple", "string", "place", "place", "element", "stages"]
+              "mixin", "abstract", "owner", "owner", "ref", "nullable", "tuple", "string", "place", "place", "element", "stages",
+              "long"]
     # M58: --profile alias gewichtet die Muster des Fehlerkatalogs
     ALIAS_BLOCKS = ["alias_string", "alias_string", "alias_string", "alias_target", "alias_target", "alias_target",
                     "alias_life", "alias_life", "alias_arms", "alias_arms", "place", "element", "stages", "stages",

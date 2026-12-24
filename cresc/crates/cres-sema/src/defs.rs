@@ -231,6 +231,9 @@ pub struct Program {
     pub untyped: Option<(usize, Span)>,
     by_full: HashMap<String, DefId>,
     pending: Vec<PendingArgs>,
+    /// weak vor einem Typ, der kopierbar sein kann (R-4.41): Datei, Stelle, Typ dahinter; geprüft
+    /// wird es wie `pending` erst, wenn die Daten aller Enums bekannt sind
+    pending_weak: Vec<(usize, Span, Ty)>,
     /// Ein Typname steht vor `::` oder nach `new`: eine extern-Klasse ist dort erlaubt (R-15.2).
     pub owner_position: bool,
     /// where-Schranken der Methode, deren Kopf oder Rumpf gerade geprüft wird (R-7.30)
@@ -398,7 +401,7 @@ impl Program {
     // ------------------------------------------------------------ Aufbau
 
     pub fn build(ws: Workspace) -> Program {
-        let mut p = Program { ws, defs: Vec::new(), tparams: Vec::new(), diags: Vec::new(), rt: Default::default(), untyped: None, by_full: HashMap::new(), pending: Vec::new(), owner_position: false, where_p: Vec::new(), where_c: Vec::new(), chain_signals: None, const_ints: HashMap::new(), const_access: HashMap::new(), size_cls: None, nn_edges: Vec::new(), nn_uses: Vec::new() };
+        let mut p = Program { ws, defs: Vec::new(), tparams: Vec::new(), diags: Vec::new(), rt: Default::default(), untyped: None, by_full: HashMap::new(), pending: Vec::new(), pending_weak: Vec::new(), owner_position: false, where_p: Vec::new(), where_c: Vec::new(), chain_signals: None, const_ints: HashMap::new(), const_access: HashMap::new(), size_cls: None, nn_edges: Vec::new(), nn_uses: Vec::new() };
         p.diags.append(&mut p.ws.diags);
         p.collect();
         p.resolve_headers();
@@ -555,9 +558,8 @@ impl Program {
             Some(ast::Ownership::Weak) => {
                 // M63 (F-23, R-4.41): weak vor einem ausgeschriebenen kopierbaren Typ verweist auf
                 // nichts; mit einem Typ-Parameter darunter entscheidet das Typargument
-                if !has_error(&ty) && !ty.mentions_param() && self.copyable(&ty) {
-                    let msg = format!("weak requires a type with identity; {} is copyable", self.show(&ty));
-                    self.error(file, t.span, "R-4.41", msg);
+                if !has_error(&ty) && !ty.mentions_param() {
+                    self.pending_weak.push((file, t.span, ty.clone()));
                 }
                 ty = Ty::Formed(Form::Weak, Box::new(ty));
             }
@@ -1744,6 +1746,7 @@ impl Program {
     /// Verwirft noch nicht geprüfte Verwendungen (nach einer Probeprüfung).
     pub fn drop_pending(&mut self) {
         self.pending.clear();
+        self.pending_weak.clear();
     }
 
     /// Prüft die Constraints aller seit dem letzten Aufruf aufgelösten generischen Typen.
@@ -1805,6 +1808,12 @@ impl Program {
     }
 
     pub fn check_pending(&mut self) {
+        for (file, span, ty) in std::mem::take(&mut self.pending_weak) {
+            if self.copyable(&ty) {
+                let msg = format!("weak requires a type with identity; {} is copyable", self.show(&ty));
+                self.error(file, span, "R-4.41", msg);
+            }
+        }
         let pending = std::mem::take(&mut self.pending);
         for p in pending {
             let tps = self.defs[p.def].tparams.clone();
@@ -1974,10 +1983,19 @@ impl Program {
             for m in self.defs[*d].methods.iter().filter(|m| m.name == name && !(no_mut && m.mut_this)) {
                 let mut m = m.subst(&map);
                 m.via = Some(ty.clone());
-                let dup = out.iter().any(|o| same_signature(o, &m));
-                if !dup {
-                    out.push(m);
-                } else if let Some(o) = out.iter_mut().find(|o| same_signature(o, &m)) {
+                let same = out.iter().position(|o| same_signature(o, &m));
+                // R-7.17: Zwei Methoden dieser Klasse, die erst die Typargumente gleich machen. Die
+                // eine Anforderung erfüllt, tritt hinter die andere zurück (`Map<i64, V>.at`); sonst
+                // bleiben beide, und ein Aufruf ist mehrdeutig
+                if let Some(k) = same.filter(|&k| out[k].via == m.via) {
+                    match (self.meets_import(*d, out[k].ast.2), self.meets_import(*d, m.ast.2)) {
+                        (true, false) => out[k] = m,
+                        (false, true) => {}
+                        _ => out.push(m),
+                    }
+                    continue;
+                }
+                if let Some(o) = same.map(|k| &mut out[k]) {
                     // nodiscard einer erfüllten Anforderung oder überschriebenen Methode gilt weiter (V-8.2)
                     let nodiscard = o.nodiscard || m.nodiscard;
                     // eine Mixin-Methode mit Rumpf erfüllt eine Anforderung
@@ -1985,10 +2003,24 @@ impl Program {
                         *o = m;
                     }
                     o.nodiscard = nodiscard;
+                } else {
+                    out.push(m);
                 }
             }
         }
         out
+    }
+
+    /// Erfüllt die Methode `member` von `d` eine Anforderung eines Mixins, das `d` hat? Verglichen
+    /// wird in der Sicht von `d`, vor dem Einsetzen der Typargumente.
+    fn meets_import(&self, d: DefId, member: usize) -> bool {
+        let Some(m) = self.defs[d].methods.iter().find(|m| m.ast.2 == member) else { return false };
+        self.with_supertypes(&Ty::Named(d, Vec::new())).iter().any(|t| {
+            let Ty::Named(td, targs) = t else { return false };
+            let map = self.subst_map(*td, targs);
+            self.defs[*td].kind == DefKind::Mixin
+                && self.defs[*td].methods.iter().any(|r| r.name == m.name && !r.has_body && same_signature(&r.subst(&map), m))
+        })
     }
 
     /// `t` und alle Obertypen

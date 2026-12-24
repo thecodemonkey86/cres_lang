@@ -320,11 +320,23 @@ jobs:
     # checks as many cases as fit into its time limit (--max-time)
     name: Fuzzing the compiler (${{ matrix.part }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: ${{ matrix.limit || 40 }}
     strategy:
       fail-fast: false
       matrix:
-        part: [programs, mutants, mutants-asan, server, variants-cresi, variants-cresc, combos, locks, checker-mutants, alias, faults, codegen-mutants, threads, world, ffi, debugger]
+        part: [programs, mutants, mutants-asan, server, server-asan, variants-cresi-rename, variants-cresi-order, variants-cresi-fmt, variants-cresc, combos, locks, alias, threads, world, ffi, debugger]
+        include:
+          - { part: locks, limit: 60 }
+          # the mutants of the checkers and of the code generators and the catalogue of old faults run
+          # only at night and by hand (night); a baseline and a single mutant that survives can take 15
+          # to 20 minutes each, so these parts get more time (limit)
+          - { part: checker-mutants-cresc, night: true }
+          - { part: checker-mutants-crescc, night: true, limit: 60 }
+          - { part: codegen-mutants-cresi, night: true, limit: 60 }
+          - { part: codegen-mutants-native, night: true, limit: 60 }
+          - { part: faults-1, night: true }
+          - { part: faults-2, night: true }
+          - { part: faults-3, night: true }
     env:
       FUZZ_SEED: ${{ inputs.fuzz_seed || '0' }}
     steps:
@@ -337,12 +349,10 @@ jobs:
       - name: Allow the sanitizers to map their shadow memory
         run: sudo sysctl vm.mmap_rnd_bits=28
       - name: Bootstrap crescc from the C seed and build cresi
-        # the mutants of the checkers and of the code generators and the catalogue of old faults
-        # run only at night and by hand
-        if: (matrix.part != 'checker-mutants' && matrix.part != 'faults' && matrix.part != 'codegen-mutants') || (github.event_name != 'push' && github.event_name != 'pull_request')
+        if: ${{ !matrix.night || (github.event_name != 'push' && github.event_name != 'pull_request') }}
         run: sh cres-compiler/bootstrap/bootstrap.sh
       - name: Build cresc
-        if: matrix.part == 'programs' || matrix.part == 'mutants' || matrix.part == 'variants-cresc' || matrix.part == 'combos' || matrix.part == 'locks' || matrix.part == 'alias' || matrix.part == 'threads' || matrix.part == 'world' || matrix.part == 'ffi' || ((matrix.part == 'faults' || matrix.part == 'codegen-mutants') && github.event_name != 'push' && github.event_name != 'pull_request')
+        if: matrix.part == 'programs' || matrix.part == 'mutants' || matrix.part == 'variants-cresc' || matrix.part == 'combos' || matrix.part == 'locks' || matrix.part == 'alias' || matrix.part == 'threads' || matrix.part == 'world' || matrix.part == 'ffi' || (matrix.night && github.event_name != 'push' && github.event_name != 'pull_request')
         run: cargo build --locked --manifest-path cresc/Cargo.toml
       - name: Random programs over the whole language (cresc against cresi, every fifth seed natively under the sanitizers)
         if: matrix.part == 'programs'
@@ -358,13 +368,13 @@ jobs:
           python3 -m pip install antlr4-python3-runtime==4.13.2
           python3 -X utf8 cres-grammar/tools/difftest.py 1500 "$((53 + FUZZ_SEED))"
       - name: Build crescc under AddressSanitizer and UndefinedBehaviorSanitizer
-        if: matrix.part == 'mutants-asan'
+        if: matrix.part == 'mutants-asan' || matrix.part == 'server-asan'
         run: sh .github/scripts/sanitized-compiler.sh build-asan
       - name: Mutants against crescc under the sanitizers
         if: matrix.part == 'mutants-asan'
         run: python3 -X utf8 cres-compiler/fuzz_mut.py --n 20000 --seed "$((54 + FUZZ_SEED))" -j 4 --max-time 600 --asan cres-compiler/build/asan/crescc
       - name: Random edit sequences against the language server under the sanitizers
-        if: matrix.part == 'mutants-asan'
+        if: matrix.part == 'server-asan'
         # the oracles of M60 read the names of a program with the ANTLR grammar (lsp_oracles.py)
         run: |
           python3 -m pip install antlr4-python3-runtime==4.13.2
@@ -378,21 +388,24 @@ jobs:
         if: startsWith(matrix.part, 'variants-')
         run: |
           python3 -m pip install antlr4-python3-runtime==4.13.2
-          python3 -X utf8 cres-grammar/tools/variants.py rename
-          python3 -X utf8 cres-grammar/tools/variants.py order
-          python3 -X utf8 cres-grammar/tools/variants.py fmt
+          case "$PART" in
+            variants-cresi-*) python3 -X utf8 cres-grammar/tools/variants.py "${PART#variants-cresi-}" ;;
+            *) for v in rename order fmt; do python3 -X utf8 cres-grammar/tools/variants.py $v; done ;;
+          esac
+        env:
+          PART: ${{ matrix.part }}
       - name: Run the rewritten conformance tests in cresi
-        if: matrix.part == 'variants-cresi'
-        run: |
-          ./cres-compiler/build/crescc test --interp cres-compiler/build/variants/rename
-          ./cres-compiler/build/crescc test --interp cres-compiler/build/variants/order
-          ./cres-compiler/build/crescc test --interp cres-compiler/build/variants/fmt
+        if: startsWith(matrix.part, 'variants-cresi-')
+        env:
+          PART: ${{ matrix.part }}
+        run: ./cres-compiler/build/crescc test --interp "cres-compiler/build/variants/${PART#variants-cresi-}"
       - name: Run the rewritten conformance tests with cresc
         if: matrix.part == 'variants-cresc'
+        # all three, also when one of them has a failed test
         run: |
-          ./cresc/target/debug/cresc test cres-compiler/build/variants/rename
-          ./cresc/target/debug/cresc test cres-compiler/build/variants/order
-          ./cresc/target/debug/cresc test cres-compiler/build/variants/fmt
+          failed=0
+          for v in rename order fmt; do ./cresc/target/debug/cresc test cres-compiler/build/variants/$v || failed=1; done
+          exit $failed
       - name: Decision table for places and write permissions against the reference model (cresc, crescc, cresi)
         if: matrix.part == 'combos'
         # cresi with access checking (M58): a reference that is released too early is a finding even
@@ -502,30 +515,37 @@ jobs:
       - name: Random sessions of the debug adapter (M60; output as without the debugger, stops after T-5.3, shown values)
         if: matrix.part == 'debugger'
         run: python3 .github/scripts/check.py dap-fuzz --sequences 1000 --seed "$FUZZ_SEED" --jobs 4 --max-time 1200
-      - name: Catalogue of old faults of the code generation, a part per night (M58)
-        if: matrix.part == 'faults' && github.event_name != 'push' && github.event_name != 'pull_request'
-        # one or two faults a night, each with at most 20 minutes for its tools (goal 1 of M58);
-        # an entry can name the tool that is asked first (locks)
+      - name: Catalogue of old faults of the code generation, three faults a night in three parts (M58)
+        if: startsWith(matrix.part, 'faults-') && github.event_name != 'push' && github.event_name != 'pull_request'
+        # one fault each, with at most 20 minutes for its tools (goal 1 of M58); an entry can name the
+        # tool that is asked first (locks)
         # M60: also the profiles threads and ffi (TSan for the faults that show: tsan)
-        run: python3 -X utf8 cres-compiler/faults.py --run --part "$(( FUZZ_SEED % 32 ))/32" --tools combos,access,alias,cmp,fuzz,locks,operands,threads,ffi --jobs 4 --seeds 200 --first "$FUZZ_SEED" --max-time 300 --budget 300 --fault-limit 1200 --report cres-compiler/build/faults/report.json
-      - name: Mutants of the code generators, a part per night (M58)
-        if: matrix.part == 'codegen-mutants' && github.event_name != 'push' && github.event_name != 'pull_request'
-        # VmLower, CGen and PlaceRt (M59: the decisions of both in front; placert in cresi,
-        # placert-cgen natively) in turn; a surviving native mutant can take 20 minutes, so no new
-        # one starts after 10
+        env:
+          PART: ${{ matrix.part }}
+        run: python3 -X utf8 cres-compiler/faults.py --run --one "$(( FUZZ_SEED * 3 + ${PART#faults-} ))" --tools combos,access,alias,cmp,fuzz,locks,operands,threads,ffi --jobs 4 --seeds 200 --first "$FUZZ_SEED" --max-time 300 --fault-limit 1200 --report cres-compiler/build/faults/report.json
+      # VmLower, CGen and PlaceRt (M59: the decisions of both in front; placert in cresi, placert-cgen
+      # natively) in turn. --max-time counts from the start of the tool, with its baseline; a surviving
+      # native mutant can take 20 minutes, so no new one starts after 25
+      - name: Mutants of the code generator of cresi, a part per night (M58)
+        if: matrix.part == 'codegen-mutants-cresi' && github.event_name != 'push' && github.event_name != 'pull_request'
         run: |
-          case $(( FUZZ_SEED % 4 )) in
-            0) python3 -X utf8 cres-compiler/mutate_codegen.py --impl vmlower --jobs 2 --part "$(( FUZZ_SEED / 4 % 4 ))/4" --max-time 1200 ;;
-            1) python3 -X utf8 cres-compiler/mutate_codegen.py --impl cgen --jobs 2 --part "$(( FUZZ_SEED / 4 % 30 ))/30" --max-time 600 ;;
-            2) python3 -X utf8 cres-compiler/mutate_codegen.py --impl placert --jobs 2 --part "$(( FUZZ_SEED / 4 % 12 ))/12" --max-time 1200 ;;
-            *) python3 -X utf8 cres-compiler/mutate_codegen.py --impl placert-cgen --jobs 2 --part "$(( FUZZ_SEED / 4 % 30 ))/30" --max-time 600 ;;
+          case $(( FUZZ_SEED % 2 )) in
+            0) python3 -X utf8 cres-compiler/mutate_codegen.py --impl vmlower --jobs 2 --part "$(( FUZZ_SEED / 2 % 6 ))/6" --max-time 1800 ;;
+            *) python3 -X utf8 cres-compiler/mutate_codegen.py --impl placert --jobs 2 --part "$(( FUZZ_SEED / 2 % 24 ))/24" --max-time 1800 ;;
           esac
-      - name: Mutants of the checkers, a part per night (M55)
-        if: matrix.part == 'checker-mutants' && github.event_name != 'push' && github.event_name != 'pull_request'
+      - name: Mutants of the native code generator, a part per night (M58)
+        if: matrix.part == 'codegen-mutants-native' && github.event_name != 'push' && github.event_name != 'pull_request'
         run: |
-          cargo build --locked --manifest-path cresc/Cargo.toml
-          python3 -X utf8 cres-compiler/mutate_checker.py --impl cresc --jobs 2 --part "$(( FUZZ_SEED % 8 ))/8" --max-time 600
-          python3 -X utf8 cres-compiler/mutate_checker.py --impl crescc --jobs 2 --part "$(( FUZZ_SEED % 40 ))/40" --max-time 1200
+          case $(( FUZZ_SEED % 2 )) in
+            0) python3 -X utf8 cres-compiler/mutate_codegen.py --impl cgen --jobs 2 --part "$(( FUZZ_SEED / 2 % 30 ))/30" --max-time 1500 ;;
+            *) python3 -X utf8 cres-compiler/mutate_codegen.py --impl placert-cgen --jobs 2 --part "$(( FUZZ_SEED / 2 % 48 ))/48" --max-time 1500 ;;
+          esac
+      - name: Mutants of the checker in cresc, a part per night (M55)
+        if: matrix.part == 'checker-mutants-cresc' && github.event_name != 'push' && github.event_name != 'pull_request'
+        run: python3 -X utf8 cres-compiler/mutate_checker.py --impl cresc --jobs 2 --part "$(( FUZZ_SEED % 10 ))/10" --max-time 1200
+      - name: Mutants of the checker of crescc, a part per night (M55)
+        if: matrix.part == 'checker-mutants-crescc' && github.event_name != 'push' && github.event_name != 'pull_request'
+        run: python3 -X utf8 cres-compiler/mutate_checker.py --impl crescc --jobs 2 --part "$(( FUZZ_SEED % 80 ))/80" --max-time 2100
   lean:
     # M56/M57: FCres in Lean 4 (fr-model/lean), safety with shared (stage C): build, axioms of
     # the main theorems and no sorry, comparison with fr-model; at night more random programs and

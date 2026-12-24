@@ -29,7 +29,7 @@ longer be put back, the entry stays as a record and does not count).
     python -X utf8 cres-compiler/faults.py --check [--only REGEX]
         put each fault back, build, and run the tests of its fix: they must fail (otherwise the
         entry does not count, because the fault is not really back)
-    python -X utf8 cres-compiler/faults.py --run [--only REGEX] [--part K/N] [--tools LIST] [--seeds N]
+    python -X utf8 cres-compiler/faults.py --run [--only REGEX] [--part K/N] [--one K] [--tools LIST] [--seeds N]
                                            [--first S] [--all] [--report FILE] [--max-time SECONDS]
                                            [--budget SECONDS] [--fault-limit SECONDS] [--parallel N]
                                            [--resume] [--no-cresc]
@@ -60,7 +60,8 @@ leaves for the fault) has no finding; any other exit code or a Python traceback 
 fault that no tool found and where a tool failed is reported as `tool error`, not as `not found`;
 --resume runs it again. Before the run faults.py checks that the programs the tools need exist.
 The sanitizer is AddressSanitizer (with LeakSanitizer outside Windows), ThreadSanitizer for a
-fault that shows: tsan. --part K/N takes every N-th fault from K (for nightly parts); --budget
+fault that shows: tsan. --part K/N takes every N-th fault from K, --one K the K-th fault, counted
+on from the first after the last (one per nightly part, however long the catalogue is); --budget
 ends a run after so many seconds, the faults left are reported as `not reached`. --parallel N
 runs the tools of N faults at the same time (the builds stay one at a time); the report is written
 after every fault, and --resume keeps the faults it already decides.
@@ -345,6 +346,7 @@ def main():
     ap.add_argument("--seeds", type=int, default=400)
     ap.add_argument("--first", type=int, default=0, help="first seed of fuzz_lang.py")
     ap.add_argument("--part", help="K/N: every N-th fault from K")
+    ap.add_argument("--one", type=int, help="only the K-th fault that counts, modulo their number")
     ap.add_argument("--max-time", type=int, default=1200)
     ap.add_argument("--jobs", type=int, default=min(16, os.cpu_count() or 4))
     ap.add_argument("--all", action="store_true")
@@ -360,6 +362,9 @@ def main():
     if args.part:
         k, n = (int(x) for x in args.part.split("/"))
         faults = [f for i, f in enumerate(faults) if i % n == k]
+    if args.one is not None:
+        counted = [f for f in faults if f.get("shows") != "none"]
+        faults = [counted[args.one % len(counted)]] if counted else []
     if args.list:
         for f in faults:
             print(f"{f['id']:36} {f['runtime']:7} {f['fix']:8} {f.get('shows', ''):13} {f.get('found', '')}")
