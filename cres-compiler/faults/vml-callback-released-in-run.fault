@@ -1,0 +1,14 @@
+id: vml-callback-released-in-run
+runtime: cresi
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch15_c_interop/runtime/l2400_callback_releases_itself
+shows: output
+cause: C released an owned callback while it was running, and cresi released its captured values at once instead of at the end of the run (R-15.26).
+
+--- cres-compiler/interp/src/compiler/interp/Natives.cres
+<<<<
+            if (w.cbRuns[k] > 0) {
+====
+            if (false) {
+>>>>

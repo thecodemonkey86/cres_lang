@@ -484,6 +484,8 @@ struct CbData {
     params: Vec<CbKind>,
     ret: CbKind,
     live: Cell<bool>,
+    /// so oft läuft er gerade, geschachtelt (R-15.26)
+    running: Cell<u32>,
 }
 
 /// Kontexte der Funktionswerte, die C nach R-15.26 hält (Adressen von `CbData`, die nie
@@ -1677,6 +1679,7 @@ impl Interp {
             j += 1;
         }
         let func = data.func.borrow().clone();
+        data.running.set(data.running.get() + 1);
         let mut r = match (problem, func) {
             (Some(msg), _) => Err(self.fatal("NativeError", msg)),
             (None, Some(c)) => self.call_closure(&c, &mut vals),
@@ -1685,6 +1688,13 @@ impl Interp {
         for o in owned {
             let d = self.drop_value(Value::Obj(o, Form::Own));
             r = self.after_drop(r, d);
+        }
+        data.running.set(data.running.get() - 1);
+        // R-15.26: Hat C ihn im Lauf freigegeben, endet der Funktionswert mit dem letzten Lauf
+        if r.is_ok() && !data.live.get() && data.running.get() == 0 {
+            if let Err(e) = self.end_callback(data) {
+                r = Err(e);
+            }
         }
         match r {
             Ok(v) => {
@@ -1730,19 +1740,19 @@ impl Interp {
             return;
         }
         data.live.set(false);
-        CB_HELD.lock().unwrap().retain(|a| *a != data as *const CbData as usize);
+        // R-15.28: Nach einem gescheiterten Rückruf läuft kein Cres-Code mehr. R-15.26: Läuft er
+        // gerade, gibt ihn sein Ende frei.
+        if self.cb_failed.is_some() || data.running.get() > 0 {
+            return;
+        }
         let outside = self.cb_outside;
         if outside {
             self.cb_outside = false;
             self.w.acquire();
             self.w.st().external.remove(&self.tid);
         }
-        if let Some(c) = data.func.borrow_mut().take() {
-            if let Err(Flow::Fatal(f)) = self.drop_value(Value::Func(c)) {
-                if self.cb_failed.is_none() {
-                    self.cb_failed = Some(f);
-                }
-            }
+        if let Err(Flow::Fatal(f)) = self.end_callback(data) {
+            self.cb_failed = Some(f);
         }
         if outside {
             self.w.st().external.insert(self.tid);
@@ -1750,6 +1760,29 @@ impl Interp {
             self.w.release();
             self.cb_outside = true;
         }
+    }
+
+    /// Gibt den Funktionswert eines freigegebenen Rückrufs frei; der Kontext bleibt bestehen.
+    fn end_callback(&mut self, data: &CbData) -> R<()> {
+        CB_HELD.lock().unwrap().retain(|a| *a != data as *const CbData as usize);
+        let func = data.func.borrow_mut().take();
+        match func {
+            Some(c) => self.drop_value(Value::Func(c)),
+            None => Ok(()),
+        }
+    }
+
+    /// Ein Aufruf scheitert, bevor C läuft (R-15.11): Die own-Argumente gehören noch Cres und
+    /// werden wie bei jeder Methode in umgekehrter Reihenfolge freigegeben.
+    fn not_called(&mut self, m: &MethodInfo, args: &mut [Value], msg: String) -> R<Value> {
+        let mut r = Err(self.fatal("NativeError", msg));
+        for (p, a) in m.params.iter().zip(args.iter_mut()).rev() {
+            if p.mode == Mode::Own {
+                let d = self.drop_value(take_argument(a));
+                r = Self::combine(r, d);
+            }
+        }
+        r.map(|_| Value::Void)
     }
 
     /// Aufruf einer Methode einer extern-Klasse (R-15.11).
@@ -1762,11 +1795,18 @@ impl Interp {
             Err(problem) => {
                 // R-15.22: Aufruf in eine optionale Bibliothek, die nicht verfügbar ist
                 let lib = self.p.defs[m.owner].ext.as_ref().map(|e| e.lib.clone()).unwrap_or_default();
-                return Err(self.fatal("NativeError", format!(
-                    "{} cannot be called: the optional C library \"{lib}\" is not available ({problem})", m.name)));
+                return self.not_called(m, args, format!(
+                    "{} cannot be called: the optional C library \"{lib}\" is not available ({problem})", m.name));
             }
         };
-        // 2. Argumente nach C umwandeln (R-15.6 bis R-15.10)
+        // 2. Argumente nach C umwandeln (R-15.6 bis R-15.10), zuerst prüfen, was scheitern kann
+        let nul = m.params.iter().zip(args.iter()).find(|(p, v)| {
+            matches!(p.ty, Ty::Prim(P::String)) && matches!((*v).clone().opened(), Value::Str(s) if s.contains('\0'))
+        });
+        if let Some((p, _)) = nul {
+            let msg = format!("The string argument {} of {} contains the character U+0000", p.name, m.name);
+            return self.not_called(m, args, msg);
+        }
         let mut cargs: Vec<CVal> = Vec::new();
         let mut strings: Vec<std::ffi::CString> = Vec::new();
         let mut buffers: Vec<(Vec<u8>, Option<ORef>)> = Vec::new();
@@ -1799,7 +1839,7 @@ impl Interp {
                         }
                     }
                     let cif = ffi::callback_cif(&ctypes, cb_ctype(ret));
-                    let data = Box::into_raw(Box::new(CbData { tid: self.tid, func: RefCell::new(Some(c.clone())), params, ret, live: Cell::new(true) }));
+                    let data = Box::into_raw(Box::new(CbData { tid: self.tid, func: RefCell::new(Some(c.clone())), params, ret, live: Cell::new(true), running: Cell::new(0) }));
                     // SAFETY: Der Kontext lebt, bis er nach dem Aufruf freigegeben wird (geliehen),
                     // oder für immer (own; so fällt ein Aufruf nach release auf).
                     let closure = ffi::Closure::new(cif, cb_entry, unsafe { &*data });
@@ -1812,10 +1852,7 @@ impl Interp {
                     Pending::Callback(callbacks.len() - 1)
                 }
                 (Ty::Prim(P::String), Value::Str(s)) => {
-                    let Ok(c) = std::ffi::CString::new(s.as_bytes()) else {
-                        return Err(self.fatal("NativeError", format!(
-                            "The string argument {} of {} contains the character U+0000", p.name, m.name)));
-                    };
+                    let Ok(c) = std::ffi::CString::new(s.as_bytes()) else { return Err(self.internal("U+0000 in a string for C")) };
                     strings.push(c);
                     Pending::Str(strings.len() - 1)
                 }
@@ -1914,10 +1951,7 @@ impl Interp {
                 drop(unsafe { Box::from_raw(data) });
             }
         }
-        if let Some(f) = self.cb_failed.take() {
-            return Err(Flow::Fatal(f));
-        }
-        // Ergebnis umwandeln, Leihen beenden
+        // Was C geschrieben und übernommen hat, gilt auch nach einem gescheiterten Rückruf (R-15.28)
         for (bytes, target) in &buffers {
             if let Some(o) = target {
                 let mut slots = o.slots.borrow_mut();
@@ -1931,6 +1965,10 @@ impl Interp {
             o.slots.borrow_mut().clear();
             o.alive.set(false);
         }
+        if let Some(f) = self.cb_failed.take() {
+            return Err(Flow::Fatal(f));
+        }
+        // Ergebnis umwandeln
         let nullable = matches!(ret_ty, Ty::Nullable(_));
         Ok(match (ret_ty.core(), r) {
             (Ty::Void, _) => Value::Void,

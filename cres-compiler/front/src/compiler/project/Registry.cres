@@ -87,8 +87,13 @@ private:
         }
     }
 
-    // alle Dateien unter dir (rel: ihr Pfad relativ zur Bibliothek); deep: auch in Unterordnern
-    static void collectAll(string dir, string rel, bool deep, mut string[] out) {
+    // Endungen der C-Quellen und Kopfdateien, die im Projektverzeichnis selbst zählen (R-15.20)
+    static const string[] C_FILES = ["c", "cc", "cpp", "cxx", "h", "hh", "hpp", "hxx"];
+
+    // Die Dateien eines Ordners nach R-15.20 (rel: sein Pfad relativ zum Projektverzeichnis): jede in
+    // und unter ihm, im Projektverzeichnis selbst (rel leer) nur C-Quellen und Kopfdateien direkt
+    // darin; ohne .cres-Dateien und Namen mit führendem Punkt
+    static void collectAll(string dir, string rel, mut string[] out) {
         DirEntry[] entries = [];
         try {
             entries = Dir::entries(dir);
@@ -96,39 +101,103 @@ private:
             return;
         }
         for (DirEntry e : entries) {
-            string r = rel.length == 0 ? e.name : rel + "/" + e.name;
+            if (e.name.startsWith(".")) {
+                continue;
+            }
+            string kind = Path::extension(e.name).toLower();
             if (isDir(e)) {
-                if (deep) {
-                    collectAll(e.path, r, true, mut out);
+                if (rel.length > 0) {
+                    collectAll(e.path, rel + "/" + e.name, mut out);
+                }
+            } else if (rel.length > 0) {
+                if (kind != "cres") {
+                    out.push(rel + "/" + e.name);
                 }
             } else {
-                out.push(r);
+                for (string x : C_FILES) {
+                    if (kind == x) {
+                        out.push(e.name);
+                    }
+                }
             }
         }
     }
 
-    // Pfad aus cres.yaml relativ zur Bibliothek mit /; null, wenn er hinausführt
+    // Pfad aus cres.yaml relativ zur Bibliothek mit /, "" für ihr Verzeichnis selbst; null, wenn er
+    // hinausführt
     static string? inside(string text) {
         string[] parts = [];
         for (string p : text.replace("\\", "/").split("/")) {
             if (p == "" || p == ".") {
                 continue;
             }
-            if (p == ".." || p.contains(":")) {
+            if (p.contains(":") || (p == ".." && parts.length == 0)) {
                 return null;
             }
-            parts.push(p);
+            if (p == "..") {
+                discard parts.pop();
+            } else {
+                parts.push(p);
+            }
         }
-        if (text.startsWith("/") || text.startsWith("\\") || parts.length == 0) {
+        if (text.startsWith("/") || text.startsWith("\\")) {
             return null;
         }
         return string::join("/", parts);
     }
 
+    // Die Einträge der Liste key als Pfade relativ zur Bibliothek, ohne die, die hinausführen; eine
+    // Quelle kann nicht das Verzeichnis selbst sein
+    static void insidePaths(YNode entry, string key, mut string[] out) {
+        i64 i = entry.indexOf(key);
+        if (i < 0 || entry.items[i].kind != YKind::List) {
+            return;
+        }
+        for (YNode x : entry.items[i].items) {
+            string? rel = x.kind == YKind::Str ? inside(x.text) : null;
+            if (rel != null && (rel.length > 0 || key != "sources")) {
+                out.push(rel);
+            }
+        }
+    }
+
 public:
-    // Die C-Dateien einer Bibliothek mit nativeLibraries (R-11.29, R-15.20): jede Quelle, jede
-    // Datei im Ordner einer Quelle und jede Datei unter den include-Ordnern; relative Pfade
-    // mit /, sortiert, ohne Wiederholung. Leer ohne den Eintrag.
+    // Die Dateien, von denen eine C-Bibliothek mit diesen Quellen abhängt (R-15.20): die Quellen, die
+    // Dateien ihrer Ordner und die der include-Ordner. Alle Pfade relativ zum Projektverzeichnis dir
+    // mit /; das Ergebnis ist sortiert, ohne Wiederholung.
+    static string[] nativeFilesOf(string dir, string[] sources, string[] include) {
+        string[] found = copy(sources);
+        string[] dirs = copy(include);
+        for (string s : sources) {
+            string name = Path::fileName(s);
+            dirs.push(name.length < s.length ? s.substring(0, s.length - name.length - 1) : "");
+        }
+        dirs.sort();
+        string[] done = [];
+        for (string d : dirs) {
+            bool covered = false;
+            for (string x : done) {
+                if (x == d || (x.length > 0 && d.startsWith(x + "/"))) {
+                    covered = true;
+                }
+            }
+            if (!covered) {
+                done.push(d);
+                collectAll(d.length == 0 ? dir : Path::join(dir, d), d, mut found);
+            }
+        }
+        found.sort();
+        string[] out = [];
+        for (string f : found) {
+            if (out.length == 0 || out[out.length - 1] != f) {
+                out.push(f);
+            }
+        }
+        return out;
+    }
+
+    // Die C-Dateien einer Bibliothek mit nativeLibraries (R-11.29) nach R-15.20, relativ zu ihrem
+    // Ordner dir; leer ohne den Eintrag
     static string[] nativeFiles(string dir) {
         string[] found = [];
         string yaml = Path::join(dir, "cres.yaml");
@@ -146,56 +215,15 @@ public:
         if (li < 0 || doc.items[li].kind != YKind::List) {
             return found;
         }
-        string[] dirs = [];
+        string[] sources = [];
+        string[] include = [];
         for (YNode e : doc.items[li].items) {
-            if (e.kind != YKind::Map) {
-                continue;
-            }
-            i64 si = e.indexOf("sources");
-            if (si >= 0 && e.items[si].kind == YKind::List) {
-                for (YNode x : e.items[si].items) {
-                    string? rel = x.kind == YKind::Str ? inside(x.text) : null;
-                    if (rel == null) {
-                        continue;
-                    }
-                    found.push(rel);
-                    i64 cut = -1;
-                    for (i64 i = 0; i < rel.length; i++) {
-                        if (rel.substring(i, i + 1) == "/") {
-                            cut = i;
-                        }
-                    }
-                    string d = cut < 0 ? "" : rel.substring(0, cut);
-                    bool known = false;
-                    for (string k : dirs) {
-                        if (k == d) {
-                            known = true;
-                        }
-                    }
-                    if (!known) {
-                        dirs.push(d);
-                        collectAll(d == "" ? dir : Path::join(dir, d), d, false, mut found);
-                    }
-                }
-            }
-            i64 ii = e.indexOf("include");
-            if (ii >= 0 && e.items[ii].kind == YKind::List) {
-                for (YNode x : e.items[ii].items) {
-                    string? rel = x.kind == YKind::Str ? inside(x.text) : null;
-                    if (rel != null) {
-                        collectAll(Path::join(dir, rel), rel, true, mut found);
-                    }
-                }
+            if (e.kind == YKind::Map) {
+                insidePaths(e, "sources", mut sources);
+                insidePaths(e, "include", mut include);
             }
         }
-        found.sort();
-        string[] out = [];
-        for (string f : found) {
-            if (out.length == 0 || out[out.length - 1] != f) {
-                out.push(f);
-            }
-        }
-        return out;
+        return nativeFilesOf(dir, sources, include);
     }
 
     // Vollständige Version, wie sie version in einer cres.yaml verlangt; null, wenn ungültig

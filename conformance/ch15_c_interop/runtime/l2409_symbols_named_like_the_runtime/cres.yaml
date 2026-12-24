@@ -1,0 +1,14 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.3
+# Erwartet: Ausgabe "2 20 2 104\n6"; Exit-Code 0
+# Jeder Name einer C-Funktion ist erlaubt, der kein Schlüsselwort von C und nicht vorbehalten ist,
+# auch wenn die Laufzeit einer Implementierung ihn für etwas anderes benutzt.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build

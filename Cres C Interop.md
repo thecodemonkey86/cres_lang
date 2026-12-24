@@ -15,18 +15,18 @@ All decisions are final (see "Cres Design Decisions", Section 12, and the milest
 | V-15.3 | A parameter `byte[]` or `mut byte[]` becomes **two** parameters in C: a pointer to the first element and the length as `size_t`. |
 | V-15.4 | A `string` returned by C still belongs to C: Cres copies it immediately and never frees the pointer. Strings the caller must free are modeled with handles. |
 | V-15.5 | All C libraries of a program are loaded and all symbols resolved before `main`. If anything is missing, the program does not run: release mode reports it when building, debug mode at start as a program error (exit code 2). This becomes a new permitted difference in R-12.5. |
-| V-15.6 | Before every C call, standard output and standard error of Cres are flushed, so that output from Cres and C appears in the order in which it is produced (R-12.4). |
+| V-15.6 | Before every C call, standard output and standard error of Cres are flushed, so that output from Cres and C appears in the order in which it is produced (R-12.4). For this, C must flush its buffers as well (R-15.11, added on 24.12.2026). |
 | V-15.7 | New entry `nativePaths` in `cres.yaml`: folders relative to the project directory that are searched first for C libraries when building and loading. |
 | V-15.8 | A library "brings C code" if it is `native: true` or depends on a library that brings C code. Every edge to such a library needs `allowNative: true`. The program thus decides, through its direct dependencies, on all C code below them, and every library in between has allowed its own C dependencies. |
 | V-15.9 | New kind of program error `NativeError` (R-9.2) for errors at the boundary: an argument that cannot be converted to C, a result that cannot be converted to Cres, a missing library or a missing symbol at start. |
 | V-15.10 | New entry `nativeLibraries` in the `cres.yaml` of a project with `native: true`: a list of entries with `name` (the name from `extern("…")`). An entry with `sources` (C files relative to the project directory) names a library that the compiler builds; with it `include` (folders), `defines` and `libs` (system libraries to link), the last two also per platform (`definesWindows`, `libsLinux`, `libsMacos` and so on). |
-| V-15.11 | The compiler compiles the sources with the platform's C compiler as C17 with optimization, the same in both modes. A built program contains them directly (no file of its own next to the program); with `shared: true` on the entry a shared library is produced instead. Exactly the symbols that `extern` classes and handle types name are exported; the C code needs no annotation for that. If the C compiler is missing or fails, that is an error when building or before `main`, naming the library and the message of the C compiler. |
-| V-15.12 | The checksum (R-11.29) of a library with `nativeLibraries` also covers every file in `sources`, every other file directly in a folder that contains a source, and every file in and below the folders in `include` (corrected on 24.12.2026). A source or an `include` folder outside the project directory is an error. |
+| V-15.11 | The compiler compiles the sources with the platform's C compiler as C17 with optimization, the same in both modes. A built program contains them directly (no file of its own next to the program); with `shared: true` on the entry a shared library next to the program is produced instead (R-15.20). Exactly the symbols that `extern` classes and handle types name are exported; the C code needs no annotation for that. If the C compiler is missing or fails, that is an error when building or before `main`, naming the library and the message of the C compiler. |
+| V-15.12 | The checksum (R-11.29) of a library with `nativeLibraries` also covers every file in `sources`, every file in and below a folder that contains a source, and every file in and below the folders in `include`; in the project directory itself, only C sources and header files count (R-15.20, corrected on 24.12.2026). A source or an `include` folder outside the project directory is an error. |
 | V-15.13 | An entry without `sources` describes a prebuilt library: `files` (also per platform) names file names that are tried in order instead of the name from R-15.4 (`libmariadb.so.3`, `libmysqlclient.so.21`); `optional: true` exempts the library from R-15.12. |
 | V-15.14 | An optional library is loaded at the first call of one of its methods or at the first question about it, once per program; all its declared symbols are resolved then. `NativeLibrary::isAvailable(name)` in `cres.native` tells whether that succeeded, `NativeLibrary::problem(name)` otherwise gives the message, `NativeLibrary::file(name)` the loaded file. The name names an optional library of the program; any other name is a program error (`NativeError`). A call into a library that is not available is a program error (`NativeError`). In release mode an optional library is not linked when building. |
 | V-15.15 | `Func<P₁, …, Pₙ, R>` is allowed as a parameter of an `extern` method. `Pᵢ` are integer and floating-point types, `bool`, `byte`, `string`, `string?` (copied as in R-15.8) and `byte[]` (pointer and length, copied); `R` is an integer or floating-point type, `bool`, `byte` or `void`. Handles, classes and function types are errors in a callback. |
 | V-15.16 | A borrowed parameter `Func<…> f` becomes two parameters in C: the function pointer `R (*)(void* ctx, P₁, …, Pₙ)` and the context `void* ctx`, which C passes back as the first argument. C may call the function only until the call of the `extern` method ends. |
-| V-15.17 | A parameter `own Func<…> f` moves the function value to C and becomes three parameters: function pointer, context and `void (*release)(void* ctx)`. C may call the function until it has called `release` exactly once; with that Cres releases the function value. |
+| V-15.17 | A parameter `own Func<…> f` moves the function value to C and becomes three parameters: function pointer, context and `void (*release)(void* ctx)`. C may call the function until it has called `release` exactly once; with that Cres releases the function value, or, if the callback is running, after it has returned (R-15.26, added on 24.12.2026). |
 | V-15.18 | C may call a callback and `release` only on the thread that passed the callback, and only while this thread is inside a call of an `extern` method (changed on 23.12.2026; before, any thread inside such a call was enough). A callback from another thread is a program error (`NativeError`). Inside the callback the borrows of the surrounding call continue to hold; the callback may itself call `extern` methods. |
 | V-15.19 | If an exception leaves a callback, that is a program error (`NativeError`, the message names the exception): the frames of C cannot be unwound. The callback returns the value 0 to C, and the program ends as soon as the call of the `extern` method returns. R-15.16 allows C to call Cres code only through callbacks according to V-15.16 to V-15.18. |
 | V-15.20 | An `extern` method has at most 24 parameters in C (a `byte[]` counts two, a `Func` two or three); more is an error at the declaration, in all implementations. |
@@ -45,7 +45,9 @@ The string in parentheses is the name of the library (R-15.4). Like every type d
 
 **R-15.2 (Content).** An `extern` class contains only static methods without a body. Fields, constructors, a destructor, `copy`, instance methods, methods with a body, constants, base classes, mixin imports and type parameters are errors. An `extern` class cannot be instantiated, extended or used as the type of a variable. Visibility labels and `export` apply as for other classes (R-7.2, Chapter 11); methods before the first label are therefore `private`.
 
-**R-15.3 (Symbol names).** The name of a method is the name of the C symbol (V-15.2). Two methods with the same name in one `extern` class are an error. If two `extern` classes of a program declare the same symbol of the same library, both declarations must have the same signature; otherwise this is an error at the second one.
+**R-15.3 (Symbol names).** The name of a method is the name of the C symbol (V-15.2). Two methods with the same name in one `extern` class are an error. If two `extern` classes of a program declare the same symbol of the same library, both declarations must have the same signature; otherwise this is an error at the second one. A handle type declares a symbol as well, its release function (R-15.5): a method with this name must read `static void NAME(own H x)` with a handle type `H`, otherwise this is also an error at the second declaration (added on 24.12.2026).
+
+A keyword of C17 such as `register` cannot be a symbol. `main` and all names that begin with `rt_`, `rn_` or `cres_` are reserved as well: they belong to the compiled program. Each of these names is an error at the declaration. Every other name of a C function is allowed, even if an implementation uses it in its own runtime (added on 24.12.2026).
 
 **R-15.4 (Library name).** The name consists of letters, digits, `_`, `-` and `.`, is not empty and contains no path separators. Per platform it becomes a file name: `lib<name>.so` on Linux, `lib<name>.dylib` on macOS, `<name>.dll` on Windows (`<name>.lib` for linking). The folders from `nativePaths` (V-15.7) are searched first, in their order, then the places the system provides for libraries. An entry in `nativeLibraries` (R-15.19) changes this for one library: the compiler builds it itself (R-15.20), or it has other file names (R-15.21).
 
@@ -55,7 +57,7 @@ The string in parentheses is the name of the library (R-15.4). Like every type d
 externHandleDecl : 'export'? 'extern' '(' STRING ')' 'handle' IDENT '(' IDENT ')' ';' ;
 ```
 
-The name in parentheses is a C function of the same library with the signature `void f(void*)` that releases the object. In C a handle is an opaque pointer (`void*`). A handle type has no members; Cres code can only hold, borrow, pass and release it.
+The name in parentheses is a C function of the same library with the signature `void f(void*)` that releases the object; R-15.3 applies to it. In C a handle is an opaque pointer (`void*`). A handle type has no members; Cres code can only hold, borrow, pass and release it.
 
 ```
 extern("demo") handle Counter(demo_counter_free);
@@ -90,7 +92,9 @@ public:
 | `own Func<P₁, …, Pₙ, R>` | function pointer, context and `release` (R-15.26) | – |
 | `void` | – | `void` |
 
-Other types are an error at the declaration, among them `char`, classes, enums, tuples, function types as return type, arrays of other element types, nullable primitive values, `shared` and `weak`.
+Other types are an error at the declaration, among them `char`, classes, enums, tuples, function types as return type, arrays of other element types, nullable primitive values, `shared` and `weak`. `own` stands only before handles and before `Func`; before any other type (`own string`) it is an error, because no ownership would pass to C (added on 24.12.2026).
+
+A C function with a variable number of arguments, such as `int printf(const char*, ...)`, cannot be declared, not even with a fixed number of parameters: on some platforms it expects its arguments in other places and would read wrong values. The compiler cannot detect this; it is one of the conditions from R-15.16. A program calls such a function through a C function of its own with fixed parameters (R-15.20) (added on 24.12.2026).
 
 **R-15.29 (Number of parameters).** An `extern` method has at most 24 parameters in C (V-15.20): a `byte[]` counts two, a `Func` two, an `own Func` three, every other parameter one. More is an error at the declaration. The same limit applies to a callback (R-15.24), whose context counts as well.
 
@@ -98,7 +102,7 @@ Other types are an error at the declaration, among them `char`, classes, enums, 
 
 **R-15.8 (string as return value).** Cres reads the returned pointer up to the first null byte and copies the content into a new string (V-15.4). Invalid UTF-8 is a program error (`NativeError`). `NULL` yields `null` for `string?` and is a program error (`NativeError`) for `string`.
 
-**R-15.9 (byte[]).** A parameter `byte[]` is borrowed read-only for the duration of the call, `mut byte[]` mutably (Chapter 5); C receives a pointer and the number of elements (V-15.3). Through `mut byte[]`, C may change the elements but not the length. With length 0 the pointer may be anything, including `NULL`.
+**R-15.9 (byte[]).** A parameter `byte[]` is borrowed read-only for the duration of the call, `mut byte[]` mutably (Chapter 5); C receives a pointer and the number of elements (V-15.3). Through `mut byte[]`, C may change the elements but not the length. With length 0 the pointer may be anything, including `NULL`. What C has written into a `mut byte[]` is in it after the call, even if the call ends with a program error (R-15.28) and only `finally` blocks and destructors still read it (added on 24.12.2026).
 
 **R-15.10 (Handles).** A handle type exists only as an `own` value; `shared H`, `weak H` and `copy` of a handle are errors. A parameter `H` borrows the handle read-only, `mut H` mutably, both only for the duration of the call. A parameter `own H` moves the handle to C: Cres no longer releases it. A return value `own H` belongs to Cres; `NULL` is a program error (`NativeError`) there, and becomes `null` for `own H?`. When Cres releases a handle (Chapter 5, R-12.11), it calls the release function from R-15.5 exactly once.
 
@@ -106,12 +110,14 @@ Other types are an error at the declaration, among them `char`, classes, enums, 
 
 **R-15.11 (Sequence).** A call of a method of an `extern` class proceeds as follows:
 1. The arguments are evaluated as for every call (R-8.2).
-2. They are converted according to R-15.6 to R-15.10; if that fails, the program ends with `NativeError` and C is not called.
+2. They are converted according to R-15.6 to R-15.10; if that fails, the program ends with `NativeError` and C is not called. Handles and callbacks that were to be passed with `own` have then not gone to C: Cres releases them during cleanup, the last argument first. The same holds if the optional library is missing (R-15.22) (added on 24.12.2026).
 3. Standard output and standard error are flushed (V-15.6).
 4. The C function is called.
 5. The result is converted (R-15.8, R-15.10); then all borrows of the call end, and the views from R-15.7 become invalid.
 
 A C function throws no exceptions; it reports errors through its return value, which Cres code checks and turns into an exception where needed.
+
+Cres flushes only its own buffers. If a C function itself writes to standard output or standard error, it flushes its buffers (`fflush`) before it returns or calls a callback; otherwise it is not defined when its output appears. A shared library can have a C runtime of its own, with its own buffers, that Cres cannot reach (added on 24.12.2026).
 
 **R-15.12 (Loading).** All libraries named by `extern` classes and handle types of a program are loaded before `main`, and every declared symbol is resolved (V-15.5), even if the program never calls it. If a library or symbol is missing, release mode reports it when building; debug mode ends the program before `main` with `NativeError` and exit code 2. Optional libraries are exempt (R-15.22); a library with `files` (R-15.21) is loaded at start in both modes and is not linked when building.
 
@@ -133,7 +139,7 @@ A missing permission is an error at this requirement, naming the library that co
 **R-15.15 (Visibility).** The output of `project` shows for every library whether it brings C code. In `cres.lock` (R-11.30), every entry of a library with `native: true` has the line `native: true`; since the checksum covers `cres.yaml` (R-11.29), a marking that is added later is detected as well.
 
 **R-15.16 (Guarantees).** The checks of Chapters 4 to 6 apply unchanged to the Cres code of a program, including at calls of `extern` methods. R-12.6 (no undefined behavior) holds for a program with C code only as long as every called C function keeps to its declaration:
-- it has the signature that R-15.6 derives from the declaration;
+- it has the signature that R-15.6 derives from the declaration, and no variable number of arguments;
 - it reads and writes only memory it received, and only within the bounds of R-15.9;
 - it keeps no pointer to passed strings or arrays beyond the call;
 - it frees no memory owned by Cres, and no borrowed handle;
@@ -148,7 +154,7 @@ Calls of C are not locked against each other: if a program calls functions of a 
 
 ## 5. Building and running
 
-**R-15.17 (Both modes).** C calls behave the same in debug and release mode (R-12.5 with the addition from V-15.5). How an implementation connects the library is up to it (made precise on 24.12.2026): `crescc` generates prototypes and direct calls and links the library when building; the interpreter `cresi` loads it at run time and calls through `Native::callC` (R-13.95, Tools T-4.4); the interpreter of `cresc` loads it at run time and calls through `libffi`. How the built program finds the library at run time (search path, copy next to the program) is up to the implementation, as long as R-15.4 holds.
+**R-15.17 (Both modes).** C calls behave the same in debug and release mode (R-12.5 with the addition from V-15.5). How an implementation connects the library is up to it (made precise on 24.12.2026): `crescc` generates prototypes and direct calls and links the library when building; the interpreter `cresi` loads it at run time and calls through `Native::callC` (R-13.95, Tools T-4.4); the interpreter of `cresc` loads it at run time and calls through `libffi`. How the built program finds the library at run time (search path, copy next to the program) is up to the implementation, as long as R-15.4 holds. Besides the executable file, a built program needs only the shared libraries it uses: one built from sources is next to it (R-15.20), a prebuilt one it finds by R-15.4. It does not need the build cache, and a later build into another folder does not change it (added on 24.12.2026).
 
 ## 6. Libraries in cres.yaml
 
@@ -167,7 +173,7 @@ Calls of C are not locked against each other: if a program calls functions of a 
 
 `defines`, `libs` and `files` also exist per platform, with the suffix `Windows`, `Linux` or `Macos` (`definesWindows`, `libsLinux`, `filesMacos`); the entries of the current platform are added to the general ones.
 
-Errors are: `nativeLibraries` without `native: true`; an entry without `name`; an unknown key (R-11.13); two entries with the same name; a source or an `include` folder outside the project directory; a source that does not exist; `sources` together with `optional` or `files`; `include`, `defines`, `libs` or `shared` without `sources`. An entry whose name occurs in no `extern` declaration of the project causes a warning.
+Errors are: `nativeLibraries` without `native: true`; an entry without `name`; an unknown key (R-11.13); two entries with the same name; a source or an `include` folder outside the project directory; a source that does not exist; the same source twice; an empty list `sources`; `sources` together with `optional` or `files`; `include`, `defines`, `libs` or `shared` without `sources`. An entry whose name occurs in no `extern` declaration of the project causes a warning.
 
 ```yaml
 native: true
@@ -183,11 +189,13 @@ nativeLibraries:
     filesLinux: [libmariadb.so.3, libmysqlclient.so.21]
 ```
 
-**R-15.20 (Library built from sources).** The compiler itself compiles a library with `sources`, with the platform's C compiler, as C17 and with optimization, the same in debug and release mode (V-15.11). The C compiler looks for header files in the folder of the source it compiles, in the folders from `include` and in the places of the system. A built program contains the library directly; no file is produced next to the program for it. With `shared: true` a shared library is produced instead, which the program loads like a prebuilt one; it stays in the build cache until `crescc cache clean` deletes it (T-8.4), and on Windows in release mode there is also a copy next to the program (added on 24.12.2026). Exactly the functions that the `extern` classes and handle types of the project name for this library are visible to the program; the C code needs no annotation for that. R-15.12 applies unchanged: a declared symbol that the sources do not define is an error when building or before `main`. If the C compiler is missing or reports an error, that is an error when building, in the interpreter an error before `main`; the message names the library and repeats the message of the C compiler. `diagnose`, `fmt` and the language server never call the C compiler.
+**R-15.20 (Library built from sources).** The compiler itself compiles a library with `sources`, with the platform's C compiler, as C17 and with optimization, the same in debug and release mode (V-15.11). The C compiler looks for header files in the folder of the source it compiles, in the folders from `include` and in the places of the system. A built program contains the library directly; no file is produced next to the program for it. With `shared: true` a shared library is produced instead. In both modes it is next to the program and belongs to it; from there the program loads it like a prebuilt one. The build cache holds the version that is copied and that the interpreter loads (Tools T-8.4) (added on 24.12.2026). Exactly the functions that the `extern` classes and handle types of the project name for this library are visible to the program; the C code needs no annotation for that. R-15.12 applies unchanged: a declared symbol that the sources do not define is an error when building or before `main`. If the C compiler is missing or reports an error, that is an error when building, in the interpreter an error before `main`; the message names the library and repeats the message of the C compiler. `diagnose`, `fmt` and the language server never call the C compiler.
 
-Two libraries of a program that are both linked directly into the program must not define the same C symbol; the linker reports that as an error. `shared: true` on one of them separates them.
+Two libraries of a program that are both linked directly into the program must not define the same C symbol; the linker reports that as an error. `shared: true` on one of them separates them. A library that is linked directly must not collide with the compiled program either: none of its sources defines, visible from outside, `main`, a name that begins with `rt_`, `rn_` or `cres_` (R-15.3), or a function of the C standard library. What only its own source uses is not visible from outside when it is `static` in C (added on 24.12.2026).
 
-The library consists of its sources, every other file directly in a folder that contains a source, and every file in and below the folders from `include`. These files are part of the checksum of the project (R-11.29, V-15.12) and are published with it (R-11.21). If one of them changes, the library is rebuilt.
+The library consists of its sources, every file in and below a folder that contains a source, and every file in and below the folders from `include`. If one of these folders is the project directory itself, only the C sources and header files in it count (extensions `c`, `cc`, `cpp`, `cxx`, `h`, `hh`, `hpp`, `hxx`), not its other files and not its subfolders. Files with the extension `.cres` and everything whose name begins with a dot never count. If a source includes a header file from elsewhere, for example with `#include "../other/e.h"`, that file belongs to the library only if `include` names its folder. The files of the library are part of the checksum of the project (R-11.29, V-15.12) and are published with it (R-11.21) (corrected on 24.12.2026).
+
+If one of these files, the entry in `cres.yaml` or the declared symbols change, the library is rebuilt. An interpreter that does not build by itself rejects a library that does not match its current files: the program ends before `main` with `NativeError` and exit code 2, and the message names the command that builds it (Tools T-4.7). Several runs may build and use the same library at the same time (added on 24.12.2026).
 
 **R-15.21 (File names).** `files` on a prebuilt library names file names without a path that are tried in order instead of the name from R-15.4, in the same places as there (V-15.13); the first file that can be loaded counts. A file name with a path separator is an error. A library with `files` is loaded only at the start of the program in release mode too (R-15.12); if it or one of its symbols is missing, the program ends before `main` with `NativeError` and exit code 2 in both modes.
 
@@ -235,11 +243,11 @@ int64_t demo_each(const uint8_t* data, size_t n, bool (*visit)(void* ctx, uint8_
 }
 ```
 
-**R-15.26 (Owned callback).** A parameter `own Func<P₁, …, Pₙ, R> f` moves the function value to C (V-15.17) and becomes three parameters: function pointer, context and `void (*release)(void* ctx)`. C may call the function, also in later calls of `extern` methods on the same thread (R-15.27), until it has called `release` with the context; `release` is called exactly once. With `release` Cres releases the function value; the destructors of the captured values run at that moment (R-12.11). A call of the callback after `release` and a second `release` are violations of R-15.16; an implementation that notices them ends the program with `NativeError`.
+**R-15.26 (Owned callback).** A parameter `own Func<P₁, …, Pₙ, R> f` moves the function value to C (V-15.17) and becomes three parameters: function pointer, context and `void (*release)(void* ctx)`. C may call the function, also in later calls of `extern` methods on the same thread (R-15.27), until it has called `release` with the context; `release` is called exactly once. With `release` Cres releases the function value; the destructors of the captured values run at that moment (R-12.11). C may also call `release` while the callback is running, for example because it unregisters itself or replaces itself with another one: it then runs to its end and keeps using its captured values, and they are released exactly once, as soon as its outermost run returns and before C continues (added on 24.12.2026). A call of the callback after `release` and a second `release` are violations of R-15.16; an implementation that notices them ends the program with `NativeError`.
 
 **R-15.27 (Threads and nesting).** C may call a callback and `release` only on the thread that passed the callback, and only while this thread is inside a call of an `extern` method (V-15.18). This holds for a borrowed callback (R-15.25) as well as for an owned one (R-15.26). A callback or `release` on another thread is a program error (`NativeError`), whether C itself started the thread or it is a thread of Cres that is inside a call of an `extern` method of its own: the program ends immediately with exit code 2, without the callback running and without destructors running (exception to R-9.14). What a lambda captures therefore need not be transferable (R-16.7): two threads never run the same function value at the same time (made precise on 24.12.2026). Inside the callback the borrows of the surrounding call continue to hold; what this call has lent as `mut`, the lambda cannot capture by the rules of Chapters 5 and 10. A callback may itself call `extern` methods, including ones with callbacks. The output of Cres is flushed before a callback returns to C, as before a C call (R-15.11).
 
-**R-15.28 (Errors in a callback).** The frames of C cannot be unwound (V-15.19). If an exception leaves a callback, that is therefore a program error (`NativeError`) whose message names the class and the message of the exception; no `catch` around the call of the `extern` method catches it. A program error in a callback remains the program error it is. In both cases the callback returns to C with the value 0 of its result type (`false`, `0.0`), further callbacks and `release` of the same program return immediately without Cres code running, and as soon as the call of the `extern` method returns, the program ends with the program error (R-9.2, exit code 2); the destructors run as for every program error. C must therefore expect a callback to return 0.
+**R-15.28 (Errors in a callback).** The frames of C cannot be unwound (V-15.19). If an exception leaves a callback, that is therefore a program error (`NativeError`) whose message names the class and the message of the exception; no `catch` around the call of the `extern` method catches it. A program error in a callback remains the program error it is. In both cases the callback returns to C with the value 0 of its result type (`false`, `0.0`), further callbacks and `release` of the same program return immediately without Cres code running (what an owned callback has captured is then no longer released), and as soon as the call of the `extern` method returns, the program ends with the program error (R-9.2, exit code 2); the destructors run as for every program error. C must therefore expect a callback to return 0.
 
 ## 8. Example
 
@@ -318,25 +326,25 @@ The test programs are in `conformance/ch15_c_interop/`. The tests bring a small 
 | Rules | Accepted or runtime | Rejected |
 |---|---|---|
 | R-15.1, R-15.2 | `l01_call_integers` | `n01_extern_with_body`, `n02_extern_field`, `n03_extern_instance`, `n28_extern_base_class`, `n29_shared_extern_class` |
-| R-15.3 | `l28_same_symbol_two_libraries`, `l29_symbol_named_like_local` | `n04_overloaded_symbol`, `n05_conflicting_signatures` |
+| R-15.3 | `l28_same_symbol_two_libraries`, `l29_symbol_named_like_local`, `l2409_symbols_named_like_the_runtime`, `l2410_free_function_as_method` | `n04_overloaded_symbol`, `n05_conflicting_signatures`, `n2420_c_keyword_as_symbol`, `n2421_reserved_symbol`, `n2422_main_as_symbol`, `n2423_reserved_free_function`, `n2425_free_function_other_signature`, `n2426_free_function_borrows_handle` |
 | R-15.4 | – | `n06_library_name_with_path` |
-| R-15.5, R-15.10 | `l02_handle_release`, `l03_handle_to_c` | `n07_shared_handle`, `n08_handle_copy` |
-| R-15.6 | `l04_floats_and_bool` | `n09_class_parameter`, `n10_char_parameter`, `n17_function_result` |
+| R-15.5, R-15.10 | `l02_handle_release`, `l03_handle_to_c`; `l2408_handle_after_failed_callback` (runtime: `NativeError`) | `n07_shared_handle`, `n08_handle_copy` |
+| R-15.6 | `l04_floats_and_bool` | `n09_class_parameter`, `n10_char_parameter`, `n17_function_result`, `n2424_own_string_parameter` |
 | R-15.7, R-15.8 | `l05_strings`; `l06_null_string`, `l11_invalid_utf8`, `l12_nul_in_string` (runtime: `NativeError`) | – |
-| R-15.9 | `l07_byte_arrays` | `n11_byte_array_return` |
-| R-15.11 | `l08_output_order` | – |
+| R-15.9 | `l07_byte_arrays`; `l2407_bytes_after_failed_callback` (runtime: `NativeError`) | `n11_byte_array_return` |
+| R-15.11 | `l08_output_order`; `l2405_arguments_of_a_failed_call`, `l2406_arguments_for_a_missing_library` (runtime: `NativeError`) | – |
 | R-15.12 | `l09_missing_symbol` (runtime: exit code 2 in debug mode, build error in release mode) | – |
 | R-15.13 | – | `n12_extern_without_native` |
 | R-15.14, R-15.15 | `l10_allowed_dependency`, `a2102_allow_native_without_c_code` | `n13_not_allowed`, `n14_not_allowed_indirect`, `n30_lock_without_native` |
 | R-15.18 | `l13_native_parcel` | `n15_native_package_without_native` |
-| R-15.19 | `a2103_native_library_not_used` | `n21_source_outside_project`, `n22_built_and_optional`, `n23_native_libraries_without_native`, `n24_library_listed_twice`, `n26_missing_source`, `n27_unknown_library_entry` |
-| R-15.20 | `l14_built_from_sources` | – |
+| R-15.19 | `a2103_native_library_not_used` | `n21_source_outside_project`, `n22_built_and_optional`, `n23_native_libraries_without_native`, `n24_library_listed_twice`, `n26_missing_source`, `n27_unknown_library_entry`, `n2427_source_listed_twice`, `n2428_empty_sources` |
+| R-15.20 | `l14_built_from_sources`, `l2411_sources_with_the_same_name`, `l2412_shared_beside_linked_library` | – |
 | R-15.21 | `l18_file_names` | `n25_file_name_with_path` |
 | R-15.22, R-13.97 | `l15_optional_library`, `l30_optional_library_threads`; `l16_optional_missing_call`, `l17_optional_missing_symbol` (runtime: `NativeError`) | – |
 | R-15.24, R-15.25 | `l19_callback_numbers`, `l20_callback_text`, `l26_callback_bad_text` (runtime: `NativeError`) | `n16_handle_in_callback`, `n19_callback_string_result`, `n20_callback_mut_parameter` |
-| R-15.26 | `l22_callback_stored` | – |
+| R-15.26 | `l22_callback_stored`, `l2400_callback_releases_itself`; `l2402_destructor_fails_after_release` (runtime: `DestructorError`) | – |
 | R-15.27 | `l21_callback_nested`, `l47_callbacks_per_thread`; runtime with `NativeError`: `l25_callback_foreign_thread`, `l44_callback_other_cres_thread` to `l46_callback_lent_other_thread` | – |
-| R-15.28 | `l23_callback_exception`, `l24_callback_program_error` (runtime: exit code 2) | – |
+| R-15.28 | `l23_callback_exception`, `l24_callback_program_error`, `l2401_callback_throws_after_release`, `l2404_release_after_failed_callback` (runtime: exit code 2) | – |
 | R-15.29 | `l27_many_parameters` | `n18_too_many_parameters` |
 
 R-15.16 and R-15.17 cannot be checked by individual programs; they are covered by comparing both modes in all runtime tests of this chapter.

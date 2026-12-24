@@ -230,6 +230,52 @@ API void tl_cb_store(tl_fn_i64 f, void* ctx, void (*release)(void*)) {
 
 API int64_t tl_cb_call_stored(int64_t x) { return stored_fn != NULL ? stored_fn(stored_ctx, x) : -1; }
 
+/* ruft f und gibt danach den gespeicherten Rückruf frei (R-15.28) */
+API int64_t tl_cb_call_then_release(tl_fn_i64 f, void* ctx) {
+    int64_t r = f(ctx, 1);
+    tl_cb_release_stored();
+    return r;
+}
+
+/* Handle, dessen Freigabe sich meldet (R-15.11, R-15.28) */
+typedef struct {
+    int64_t number;
+} Slip;
+
+API Slip* tl_slip_new(int64_t number) {
+    Slip* s = (Slip*)malloc(sizeof(Slip));
+    if (s != NULL) s->number = number;
+    return s;
+}
+
+API void tl_slip_free(void* p) {
+    char text[40];
+    snprintf(text, sizeof text, "C: frei %lld", (long long)((Slip*)p)->number);
+    tl_print(text);
+    free(p);
+}
+
+/* übernimmt beide Handles und den Rückruf */
+API void tl_slip_take(Slip* a, tl_fn_i64 f, void* ctx, void (*release)(void*), const char* text, Slip* b) {
+    tl_print(text);
+    tl_slip_free(a);
+    tl_slip_free(b);
+    f(ctx, 1);
+    release(ctx);
+}
+
+/* übernimmt das Handle, gibt es frei und ruft danach f */
+API void tl_slip_consume_then_call(Slip* s, tl_fn_i64 f, void* ctx) {
+    tl_slip_free(s);
+    f(ctx, 1);
+}
+
+/* füllt data und ruft danach f */
+API void tl_fill_then_call(uint8_t* data, size_t n, uint8_t value, tl_fn_i64 f, void* ctx) {
+    for (size_t i = 0; i < n; i++) data[i] = value;
+    f(ctx, (int64_t)n);
+}
+
 /* geliehener Rückruf, den C während body bereithält (R-15.27) */
 static tl_fn_i64 lent_fn = NULL;
 static void* lent_ctx = NULL;
@@ -286,3 +332,9 @@ API int32_t tl_number(void) { return 1; }
 /* Ausnahme von der Regel tl_: ein Symbol mit dem Namen einer lokalen Variablen der Hülle, die
  * crescc um jeden Aufruf legt; die Hülle darf es nicht verdecken (R-15.3) */
 API int32_t st(int32_t x) { return x + 1; }
+
+/* Ebenso Namen, die in der C-Laufzeit von crescc ein Typ, ein Makro oder eine Konstante sind */
+API int64_t rv(int64_t x) { return x + 1; }
+API int64_t RObj(int64_t x) { return x * 10; }
+API int64_t ST_OK(int64_t x) { return x - 1; }
+API int64_t Buf(int64_t x) { return x + 100; }

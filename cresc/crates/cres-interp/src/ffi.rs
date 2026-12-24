@@ -95,95 +95,115 @@ fn plain(p: &Path) -> String {
 }
 
 /// Baut die Bibliothek `n` aus ihren Quellen zu einer gemeinsam genutzten Bibliothek (R-15.20)
-/// und liefert ihren Ordner. Ein Aufruf des C-Compilers (`cl` bzw. `cc` aus der Umgebung);
-/// neu gebaut wird nur, wenn sich Quellen, Kopfdateien, Schalter oder Symbole geändert haben.
+/// und liefert ihren Ordner. Er heißt nach allem, wovon sie abhängt (Quellen, Kopfdateien, Schalter,
+/// Symbole): Neu gebaut wird nur, wenn sich davon etwas geändert hat, und ein Programm, das die alte
+/// Fassung noch benutzt, stört dabei nicht.
 fn build_shared(project_dir: &Path, n: &NativeLib, symbols: &[String]) -> Result<PathBuf, String> {
     use cres_sema::registry::sha256_hex;
-    use std::process::Command;
     static BUILDING: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _guard = BUILDING.lock().unwrap_or_else(|e| e.into_inner());
-    let id = &sha256_hex(project_dir.to_string_lossy().to_lowercase().as_bytes())[..16];
-    let out_dir = std::env::temp_dir().join("cresc-native").join(id).join(&n.name);
-    let mut key = format!("1|defines {}|libs {}|symbols {}", n.defines.join(" "), n.libs.join(" "), symbols.join(" "));
+    let mut key = format!(
+        "2|{}|sources {}|include {}|defines {}|libs {}|symbols {}",
+        project_dir.to_string_lossy().to_lowercase(),
+        n.relative(&n.sources).join(" "),
+        n.relative(&n.include).join(" "),
+        n.defines.join(" "),
+        n.libs.join(" "),
+        symbols.join(" ")
+    );
     for f in n.covered_files() {
-        let sum = std::fs::read(&f).map(|b| sha256_hex(&b)).unwrap_or_default();
-        key.push_str(&format!("|{} {sum}", f.strip_prefix(project_dir).unwrap_or(&f).to_string_lossy().replace('\\', "/")));
+        let sum = std::fs::read(n.project_dir.join(&f)).map(|b| sha256_hex(&b)).unwrap_or_default();
+        key.push_str(&format!("|{f} {sum}"));
     }
-    let key = sha256_hex(key.as_bytes());
-    let stamp = out_dir.join("key.txt");
+    let id = &sha256_hex(key.as_bytes())[..16];
+    let out_dir = std::env::temp_dir().join("cresc-native").join(id).join(&n.name);
     let target = out_dir.join(file_name(&n.name));
-    if target.is_file() && std::fs::read_to_string(&stamp).is_ok_and(|k| k == key) {
+    if target.is_file() {
         return Ok(out_dir);
     }
     let work = out_dir.join(format!("work-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&work);
     std::fs::create_dir_all(&work).map_err(|e| format!("Cannot create {}: {e}", work.display()))?;
     let built = work.join(file_name(&n.name));
-    let cc = if cfg!(windows) { "cl" } else { "cc" };
-    let mut cmd = Command::new(cc);
-    cmd.current_dir(&work);
-    if cfg!(windows) {
-        cmd.args(["/nologo", "/std:c17", "/utf-8", "/O2"]);
-        for x in &n.include {
-            cmd.arg("/I").arg(plain(x));
+    let result = compile_shared(n, symbols, &work, &built).and_then(|()| match std::fs::rename(&built, &target) {
+        // Hat sie ein gleichzeitiger Lauf schon abgelegt und benutzt sie, gilt seine
+        Err(e) if !target.is_file() => Err(format!("Cannot write {} ({e})", target.display())),
+        _ => Ok(()),
+    });
+    let _ = std::fs::remove_dir_all(&work);
+    result.map(|()| out_dir)
+}
+
+/// Ruft den C-Compiler (`cl` bzw. `cc` aus der Umgebung) für die Bibliothek `n` auf.
+fn run_compiler(n: &NativeLib, args: &[String], work: &Path) -> Result<(), String> {
+    let tool = if cfg!(windows) { "cl" } else { "cc" };
+    let o = std::process::Command::new(tool)
+        .current_dir(work)
+        .args(args)
+        .output()
+        .map_err(|e| format!("Cannot run the C compiler {tool} for the C library \"{}\": {e}", n.name))?;
+    if o.status.success() {
+        return Ok(());
+    }
+    let text = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+    Err(format!(
+        "C compiler failed for the C library \"{}\" ({tool}, exit code {}):\n{}",
+        n.name,
+        o.status.code().unwrap_or(-1),
+        text.trim()
+    ))
+}
+
+/// Übersetzt jede Quelle für sich in eine durchgezählte Objektdatei, denn zwei Quellen können gleich
+/// heißen, und bindet sie zu `built`.
+fn compile_shared(n: &NativeLib, symbols: &[String], work: &Path, built: &Path) -> Result<(), String> {
+    let win = cfg!(windows);
+    let words = |list: &[&str]| list.iter().map(|x| x.to_string()).collect::<Vec<String>>();
+    let mut flags = words(if win { &["/nologo", "/std:c17", "/utf-8", "/O2"] } else { &["-std=gnu17", "-O2", "-fPIC"] });
+    for x in &n.include {
+        flags.push(if win { "/I" } else { "-I" }.to_string());
+        flags.push(plain(x));
+    }
+    for x in &n.defines {
+        flags.push(format!("{}{x}", if win { "/D" } else { "-D" }));
+    }
+    let mut args = words(if win { &["/nologo"] } else { &[] });
+    for (k, src) in n.sources.iter().enumerate() {
+        let obj = work.join(format!("{k}{}", if win { ".obj" } else { ".o" })).display().to_string();
+        let mut a = flags.clone();
+        a.push(if win { "/c" } else { "-c" }.to_string());
+        a.push(plain(src));
+        if win {
+            a.push(format!("/Fo{obj}"));
+        } else {
+            a.extend(["-o".to_string(), obj.clone()]);
         }
-        for x in &n.defines {
-            cmd.arg(format!("/D{x}"));
-        }
-        let mut def = String::from("EXPORTS\n");
-        for s in symbols {
-            def.push_str(&format!("    {s}\n"));
-        }
+        run_compiler(n, &a, work)?;
+        args.push(obj);
+    }
+    if win {
+        let def: String = std::iter::once("EXPORTS\n".to_string()).chain(symbols.iter().map(|s| format!("    {s}\n"))).collect();
         let def_file = work.join(format!("{}.def", n.name));
         std::fs::write(&def_file, def).map_err(|e| e.to_string())?;
-        cmd.args(n.sources.iter().map(|x| plain(x)));
-        cmd.arg("/LD").arg(format!("/Fe{}", built.display())).arg(format!("/Fo{}\\", work.display()));
-        cmd.arg("/link").arg(format!("/DEF:{}", def_file.display()));
-        for l in &n.libs {
-            cmd.arg(format!("{l}.lib"));
-        }
+        args.push("/LD".to_string());
+        args.push(format!("/Fe{}", built.display()));
+        args.push("/link".to_string());
+        args.push(format!("/DEF:{}", def_file.display()));
+        args.extend(n.libs.iter().map(|l| format!("{l}.lib")));
     } else {
-        cmd.args(["-std=gnu17", "-O2", "-fPIC"]);
-        for x in &n.include {
-            cmd.arg("-I").arg(plain(x));
+        args.extend(["-shared".to_string(), "-o".to_string(), built.display().to_string()]);
+        if cfg!(target_os = "linux") {
+            // Sichtbar sind nur die Symbole der Deklarationen, und die Bibliothek ruft ihre eigenen
+            // Funktionen, auch wenn der Prozess gleichnamige enthält
+            let shown = if symbols.is_empty() { String::new() } else { format!("global:\n    {};\n", symbols.join(";\n    ")) };
+            let map = work.join(format!("{}.map", n.name));
+            std::fs::write(&map, format!("{{\n{shown}local:\n    *;\n}};\n")).map_err(|e| e.to_string())?;
+            args.push(format!("-Wl,--version-script={}", map.display()));
+            args.push("-Wl,-Bsymbolic".to_string());
         }
-        for x in &n.defines {
-            cmd.arg(format!("-D{x}"));
-        }
-        cmd.arg("-shared").args(n.sources.iter().map(|x| plain(x))).arg("-o").arg(&built);
-        for l in &n.libs {
-            cmd.arg(format!("-l{l}"));
-        }
+        args.extend(n.libs.iter().map(|l| format!("-l{l}")));
     }
-    let result = cmd.output();
-    let finish = |r: Result<PathBuf, String>| {
-        let _ = std::fs::remove_dir_all(&work);
-        r
-    };
-    let output = match result {
-        Ok(o) => o,
-        Err(e) => return finish(Err(format!("Cannot run the C compiler {cc} for the C library \"{}\": {e}", n.name))),
-    };
-    if !output.status.success() {
-        let text = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
-        return finish(Err(format!(
-            "C compiler failed for the C library \"{}\" ({cc}, exit code {}):\n{}",
-            n.name,
-            output.status.code().unwrap_or(-1),
-            text.trim()
-        )));
-    }
-    let _ = std::fs::remove_file(&stamp);
-    let _ = std::fs::remove_file(&target);
-    if let Err(e) = std::fs::copy(&built, &target) {
-        return finish(Err(format!(
-            "Cannot replace {} ({e}); a running program may still use the C library \"{}\"",
-            target.display(),
-            n.name
-        )));
-    }
-    let _ = std::fs::write(&stamp, key);
-    finish(Ok(out_dir))
+    run_compiler(n, &args, work)
 }
 
 /// Lädt alle Bibliotheken und löst jedes deklarierte Symbol auf (R-15.12, V-15.5); optionale

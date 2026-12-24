@@ -1,0 +1,17 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.20
+# Erwartet: Ausgabe "11 21\n12 22"; Exit-Code 0
+# Beide Bibliotheken definieren tw_step und tw_count; shared: true an einer trennt sie.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativeLibraries:
+  - name: tone
+    sources: [native/one.c]
+  - name: ttwo
+    sources: [native/two.c]
+    shared: true

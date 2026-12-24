@@ -1,0 +1,16 @@
+extern("tone") class One {
+public:
+    static i64 tone_next();
+}
+
+extern("ttwo") class Two {
+public:
+    static i64 ttwo_next();
+}
+
+i32 main(string[] args) {
+    for (i64 i = 0; i < 2; i++) {
+        print(One::tone_next().toString() + " " + Two::ttwo_next().toString());
+    }
+    return 0;
+}

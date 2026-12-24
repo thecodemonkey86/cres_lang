@@ -18,7 +18,8 @@ src/main.cres. The building blocks pair a C function with its `extern` declarati
             several times, prints between the calls, and combines the results; the lambda prints
             what it gets and sometimes calls C again (nested, R-15.27)
   stored    own Func in slots of C (R-15.26): stored from a helper so that the captured object
-            moves with it, called later, replaced, released (its destructor prints then)
+            moves with it, called later, replaced, released (its destructor prints then); some
+            release or replace themselves while they run, or call themselves through C first
 
 At most one ending that stops the program follows (probability END): an exception or a program
 error in a callback (R-15.28, also in a nested one or a stored one) or a callback from a thread
@@ -491,6 +492,25 @@ public:
             return x % 1000 + n.add;
         });
     }
+
+    // kind 0: releases itself; 1: replaces itself; 2: calls itself through C, the innermost run releases
+    static void once(i32 s, string name, i64 kind) {
+        Note n = new Note(name, kind);
+        L::fz_store(s, own (i64 x) => {
+            i64 r = 0;
+            if (kind == 0) {
+                L::fz_release(s);
+            } else if (kind == 1) {
+                Setup::store(s, name + "+", 7, true);
+            } else if (x > 0) {
+                r = L::fz_call(s, x - 1);
+            } else {
+                L::fz_release(s);
+            }
+            print("once " + n.text + " " + x.toString());
+            return r + x + n.add;
+        });
+    }
 }
 """)
 
@@ -505,6 +525,12 @@ public:
             self.main.append(f"L::fz_release({s});")
             self.main.append(f'print("call {s} " + L::fz_call({s}, 1).toString());')
         self.used["stored callback"] += 1
+        if self.chance(0.3):
+            kind = self.rng.randint(0, 2)
+            self.main.append(f'Setup::once({s}, "{self.fresh("n")}", {kind});')
+            for _ in range(2):
+                self.main.append(f'print("call {s} " + L::fz_call({s}, {self.rng.randint(0, 3)}).toString());')
+            self.used["stored callback, " + ("releases itself", "replaces itself", "calls itself")[kind]] += 1
 
     # ------------------------------------------------------------------ endings
 

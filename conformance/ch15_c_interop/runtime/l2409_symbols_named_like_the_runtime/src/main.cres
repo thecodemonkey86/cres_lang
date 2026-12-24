@@ -1,0 +1,14 @@
+extern("crestest") class C {
+public:
+    static i64 rv(i64 x);
+    static i64 RObj(i64 x);
+    static i64 ST_OK(i64 x);
+    static i64 Buf(i64 x);
+}
+
+i32 main(string[] args) {
+    print(C::rv(1).toString() + " " + C::RObj(2).toString() + " " + C::ST_OK(3).toString() + " " + C::Buf(4).toString());
+    Func<i64, i64> both = own (i64 rv) => C::rv(rv) + C::ST_OK(rv);
+    print(both(3).toString());
+    return 0;
+}

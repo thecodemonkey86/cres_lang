@@ -1,0 +1,15 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.20
+# Erwartet: Ausgabe "312"; Exit-Code 0
+# Zwei Quellen in verschiedenen Ordnern dürfen gleich heißen; eine Kopfdatei unter dem Ordner
+# einer Quelle gehört zur Bibliothek.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativeLibraries:
+  - name: tsame
+    sources: [native/a/part.c, native/b/part.c]

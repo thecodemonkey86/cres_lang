@@ -296,7 +296,7 @@ private:
 
     // Baut die Programme eines zeitabhängigen Tests in beiden Modi vorab; ausgeführt werden sie
     // danach einzeln im Elternprozess. Scheitert etwas, baut der Elternprozess selbst und meldet es.
-    // C-Bibliotheken, die build neben das Programm gelegt hat (Windows), ziehen mit um.
+    // C-Bibliotheken, die build neben das Programm gelegt hat, ziehen mit um.
     void prebuild(Unit u, i64 index) mut {
         if (interp || prebuilt.length == 0) {
             return;
@@ -991,17 +991,20 @@ private:
         string exe = Path::join(work, tc.exeName("test"));
         // M30: ein unverändertes Testprogramm kommt ganz aus dem Cache (ohne Prüfen, C-Code
         // und Binden). Eigener Schlüssel, weil crescc test auch im Releasemodus mit /O1 baut.
+        // M35: vorher Bibliotheken mit sources bauen (R-15.20)
+        (string[] builtItems, string[] builtMarks) = tc.prepareNative(ws, false, mut cache, work);
         (string[] natNames, string[] natDirs) = tc.nativeLibs(ws);
         beside = [];
+        for (string lib : tc.sharedLibs) {
+            beside.push(tc.libFile(lib));
+        }
         if (release && tc.windows) {
             for (i64 i = 0; i < natNames.length; i++) {
-                if (natDirs[i].length > 0) {
+                if (natDirs[i].length > 0 && natDirs[i] != tc.sharedDir(natNames[i])) {
                     beside.push(tc.libFile(natNames[i]));
                 }
             }
         }
-        // M35: Bibliotheken mit sources bauen (R-15.20)
-        (string[] builtItems, string[] builtMarks) = tc.prepareNative(ws, false, mut cache, work);
         string progKey = "";
         if (cache.on() && natNames.length == 0 && builtItems.length == 0 && ws.diags.length == 0) {
             progKey = Sha256::hexText(tc.programKey(ws, release, cache) + "|crescc test");

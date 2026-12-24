@@ -2392,7 +2392,18 @@ impl Program {
         if !valid {
             self.error(file, ext.lib_span, "R-15.4", format!("Invalid library name \"{}\"", ext.lib));
         }
-        if ext.handle_free.is_some() {
+        if let Some(free) = &ext.handle_free {
+            // R-15.3: Die Freigabefunktion zählt wie die Deklaration `static void NAME(own H)`
+            let span = match self.decl(def) {
+                TopDecl::Class(c) => c.handle_free.as_ref().map_or(d.span, |i| i.span),
+                _ => d.span,
+            };
+            if let Some(why) = symbol_problem(free) {
+                self.error(file, span, "R-15.3", why);
+            } else if symbols.contains_key(&(ext.lib.clone(), format!("{free}\nother"))) {
+                self.error(file, span, "R-15.3", free_problem(free, &ext.lib));
+            }
+            symbols.insert((ext.lib.clone(), format!("{free}\nfree")), String::new());
             return;
         }
         // R-15.2
@@ -2439,12 +2450,23 @@ impl Program {
                 self.error(file, m.span, "R-15.3", format!("The C symbol {} is declared more than once", m.name));
                 continue;
             }
+            if let Some(why) = symbol_problem(&m.name) {
+                self.error(file, m.span, "R-15.3", why);
+                continue;
+            }
             // R-15.6
             if let Some((rule, why)) = self.extern_signature_problem(m) {
                 self.error(file, m.span, rule, format!("Method {}: {why}", m.name));
                 continue;
             }
             let sig = self.extern_signature(m);
+            if !is_free_function(m) {
+                if symbols.contains_key(&(ext.lib.clone(), format!("{}\nfree", m.name))) {
+                    self.error(file, m.span, "R-15.3", free_problem(&m.name, &ext.lib));
+                    continue;
+                }
+                symbols.insert((ext.lib.clone(), format!("{}\nother", m.name)), String::new());
+            }
             match symbols.get(&(ext.lib.clone(), m.name.clone())) {
                 Some(other) if *other != sig => {
                     self.error(file, m.span, "R-15.3", format!(
@@ -2471,7 +2493,7 @@ impl Program {
         for p in &m.params {
             let ok = match &p.ty {
                 Ty::Prim(P::Char) => false,
-                Ty::Prim(_) => p.mode != Mode::Mut,
+                Ty::Prim(_) => p.mode == Mode::Read,
                 Ty::Vector(el) => matches!(el.as_ref(), Ty::Prim(P::Byte)) && p.mode != Mode::Own,
                 Ty::Named(d, _) => self.defs[*d].is_handle(),
                 Ty::Func(ps, r) if p.mode != Mode::Mut => {
@@ -3000,6 +3022,36 @@ impl Program {
             }
         }
     }
+}
+
+/// Schlüsselwörter von C17: So kann keine C-Funktion heißen.
+const C_KEYWORDS: &[&str] = &[
+    "auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else", "enum", "extern", "float",
+    "for", "goto", "if", "inline", "int", "long", "register", "restrict", "return", "short", "signed", "sizeof", "static",
+    "struct", "switch", "typedef", "union", "unsigned", "void", "volatile", "while", "_Alignas", "_Alignof", "_Atomic",
+    "_Bool", "_Complex", "_Generic", "_Imaginary", "_Noreturn", "_Static_assert", "_Thread_local",
+];
+
+/// R-15.3: warum `name` kein Symbol einer `extern`-Deklaration sein kann
+fn symbol_problem(name: &str) -> Option<String> {
+    if C_KEYWORDS.contains(&name) {
+        return Some(format!("The C symbol {name} is a keyword of C"));
+    }
+    if name == "main" || ["rt_", "rn_", "cres_"].iter().any(|p| name.starts_with(p)) {
+        return Some(format!(
+            "The C symbol {name} is reserved: main and names that begin with rt_, rn_ or cres_ belong to the compiled program"));
+    }
+    None
+}
+
+fn free_problem(name: &str, lib: &str) -> String {
+    format!("The C symbol {name} of library \"{lib}\" is the free function of a handle; a method for it must be static void \
+             {name}(own H) with a handle type H")
+}
+
+/// Hat `m` die Signatur einer Freigabefunktion (R-15.5)?
+fn is_free_function(m: &MethodInfo) -> bool {
+    matches!(m.ret, Ret::Void) && m.params.len() == 1 && m.params[0].mode == Mode::Own && matches!(m.params[0].ty, Ty::Named(..))
 }
 
 fn collect_named(t: &Ty, out: &mut Vec<DefId>) {

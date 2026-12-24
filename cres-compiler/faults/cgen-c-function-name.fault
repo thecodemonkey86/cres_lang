@@ -1,0 +1,14 @@
+id: cgen-c-function-name
+runtime: native
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch15_c_interop/runtime/l2409_symbols_named_like_the_runtime
+shows: build
+cause: The generated code declared a C function under its own name, which clashes when the runtime uses the name for a type or a macro (rv, ST_OK).
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+                string decl = "RT_NATIVE_FN(" + ret + ", " + CGen::C_NAME + sym + ", \"" + sym + "\", " + params + ");\n";
+====
+                string decl = "extern " + ret + " " + sym + "(" + params + ");\nstatic " + ret + " (* const " + CGen::C_NAME + sym + ")(" + params + ") = &" + sym + ";\n";
+>>>>

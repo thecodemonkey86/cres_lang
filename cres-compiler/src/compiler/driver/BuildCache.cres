@@ -20,19 +20,16 @@ using cres.io.SaveFile;
 using cres.time.SystemTime;
 
 // Eintrag beim Aufräumen: Pfad, Größe aller seiner Dateien, letzte Benutzung. path ist eine Datei
-// oder der Ordner einer gebauten C-Bibliothek (NativeLib::builtDir). Diese zählt nur mit: Ein
-// gebautes Programm kann sie von dort laden, also löscht sie nur `crescc cache clean`.
+// oder der Ordner einer gebauten C-Bibliothek (NativeLib::builtDir).
 export class CacheEntry {
 public:
     string path;
     i64 size;
     i64 used;
-    bool library;
-    constructor(string path, i64 size, i64 used, bool library) {
+    constructor(string path, i64 size, i64 used) {
         this.path = path;
         this.size = size;
         this.used = used;
-        this.library = library;
     }
 }
 
@@ -43,6 +40,9 @@ public:
     // Ordner im Cache: Objektdateien, Programme, Versionen des C-Compilers, gemeinsam genutzte
     // Bibliotheken (NativeLib::builtDir)
     static const string[] KINDS = ["o", "p", "cc", "native"];
+    // So viele Nanosekunden nach ihrer letzten Benutzung (touch: auf eine Stunde genau) bleibt eine
+    // Bibliothek beim Aufräumen liegen: cresi lädt sie erst nach dem Lauf, der sie gebaut hat
+    static const i64 KEEP_LIBRARY = 7200000000000;
     // "" : abgeschaltet (CRES_BUILD_CACHE=off oder kein Ort)
     string dir = "";
     bool trace = false;
@@ -266,7 +266,7 @@ public:
         }
     }
 
-    // Ordner für die Bibliotheken eines Projekts (NativeLib::builtDir)
+    // Ordner einer Fassung einer Bibliothek (NativeLib::builtDir)
     static bool ownProject(DirEntry e) {
         return e.kind == FileType::Directory && BuildCache::isHex(e.name, 16);
     }
@@ -284,7 +284,8 @@ public:
         return e.name.startsWith(".cres-save-") && e.name.endsWith(".tmp");
     }
 
-    // Die gebauten C-Bibliotheken: je Ordner NAME eines Projekts ein Eintrag
+    // Die gebauten C-Bibliotheken: je Ordner NAME einer Fassung ein Eintrag. Die Zeit der jüngsten
+    // Datei ist die der letzten Benutzung (touch schreibt key.txt neu).
     void addLibraries(mut CacheEntry[] out) {
         string top = Path::join(dir, "native");
         if (!Dir::exists(top)) {
@@ -300,15 +301,20 @@ public:
                         continue;
                     }
                     i64 size = 0;
+                    i64 used = 0;
                     bool any = false;
                     for (DirEntry f : Dir::entries(lib.path)) {
                         if (BuildCache::ownLibraryFile(f, lib.name)) {
                             any = true;
                             size += File::size(f.path);
+                            i64 at = File::modified(f.path).epochNanos();
+                            if (at > used) {
+                                used = at;
+                            }
                         }
                     }
                     if (any) {
-                        out.push(new CacheEntry(lib.path, size, 0, true));
+                        out.push(new CacheEntry(lib.path, size, used));
                     }
                 }
             } catch (Exception x) {
@@ -344,7 +350,7 @@ public:
                                 used = su;
                             }
                         }
-                        out.push(new CacheEntry(e.path, size, used, false));
+                        out.push(new CacheEntry(e.path, size, used));
                     } catch (Exception x) {
                         // gleichzeitig gelöscht
                     }
@@ -388,7 +394,7 @@ public:
     }
 
     // Nach einem Lauf, der etwas abgelegt hat: über der Höchstgröße die am längsten nicht
-    // benutzten Einträge löschen, bis drei Viertel bleiben; Bibliotheken bleiben (CacheEntry)
+    // benutzten Einträge löschen, bis drei Viertel bleiben
     void cleanup() mut {
         if (!on() || !stored) {
             return;
@@ -404,17 +410,21 @@ public:
             }
             all.sortBy((CacheEntry a, CacheEntry b) => a.used < b.used ? -1 : (a.used > b.used ? 1 : 0));
             i64 keep = limit / 4 * 3;
+            i64 now = SystemTime::now().epochNanos();
             for (CacheEntry e : all) {
                 if (total <= keep) {
                     break;
                 }
-                if (e.library) {
-                    continue;
-                }
                 try {
-                    File::delete(e.path);
-                    if (File::exists(e.path + ".sum")) {
-                        File::delete(e.path + ".sum");
+                    if (!Dir::exists(e.path)) {
+                        File::delete(e.path);
+                        if (File::exists(e.path + ".sum")) {
+                            File::delete(e.path + ".sum");
+                        }
+                    } else if (now - e.used > KEEP_LIBRARY) {
+                        BuildCache::removeLibrary(e.path);
+                    } else {
+                        continue;
                     }
                     total -= e.size;
                 } catch (Exception x) {

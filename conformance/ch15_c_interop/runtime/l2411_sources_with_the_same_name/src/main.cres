@@ -1,0 +1,9 @@
+extern("tsame") class Same {
+public:
+    static i64 ts_first();
+}
+
+i32 main(string[] args) {
+    print(Same::ts_first().toString());
+    return 0;
+}

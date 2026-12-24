@@ -1,0 +1,14 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.26, R-15.28
+# Erwartet: Ausgabe "im Rückruf erfasst\nfrei erfasst\nfrei main"; Exit-Code 2; Fehlerausgabe enthält "DestructorError"
+# Wirft ein Destruktor, wenn der abgemeldete Rückruf zurückkehrt, ist das der Programmfehler, der
+# er auch sonst wäre.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build

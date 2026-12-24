@@ -22,6 +22,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -1034,7 +1035,7 @@ i32 main(string[] args) {
 
 
 def check_cached_libraries(crescc, work):
-    """Shared libraries built from C sources: one entry each, deleted only by `cache clean` (T-8.4)."""
+    """Shared libraries built from C sources: one entry each, deleted like any other two hours after its last use (T-8.4)."""
     cache = work / "cache"
     env = {"CRES_BUILD_CACHE": cache}
     apps = []
@@ -1060,12 +1061,25 @@ def check_cached_libraries(crescc, work):
          "directories of the C libraries", folders)
     exe = work / f"app{EXE}"
     expect([crescc, "build", "-o", exe, apps[0]], 0, env=env)
-    # over the limit the libraries stay: the program that was just built loads one of them
+    # over the limit libraries used in the last two hours stay: cresi loads them after the build
     write(work / "hello.cres", HELLO)
     expect([crescc, "run", work / "hello.cres"], 0, out="hello\n", env=dict(env, CRES_BUILD_CACHE_SIZE="1K"))
     need(all((f / "key.txt").is_file() for f in folders), "cleaning up deleted a C library", folders)
     need(entries()[0] == 2, "cleaning up kept other entries", entries())
+    # one of them was last used three hours ago: it goes, and the program has its own copy
+    old = time.time() - 3 * 3600
+    for f in folders[0].iterdir():
+        os.utime(f, (old, old))
+    expect([crescc, "run", work / "hello.cres"], 0, out="hello\n", env=dict(env, CRES_BUILD_CACHE_SIZE="1K"))
+    need(not folders[0].exists() and (folders[1] / "key.txt").is_file(), "cleaning up by the last use", folders)
     expect([exe], 0, out="5\n", err="")
+    # a use refreshes the entry, and a missing library is built again
+    for f in folders[1].iterdir():
+        os.utime(f, (old, old))
+    for k, app in enumerate(apps):
+        expect([crescc, "run", "--interp", app], 0, out=f"{5 + k}\n", err="", env=env)
+    expect([crescc, "run", work / "hello.cres"], 0, out="hello\n", env=dict(env, CRES_BUILD_CACHE_SIZE="1K"))
+    need(all((f / "key.txt").is_file() for f in folders), "a used C library was deleted", folders)
     # cache clean deletes what the cache has put there and nothing else
     write(folders[0] / "mine.txt", "x")
     write(folders[1].parent / "notes/mine.txt", "x")
@@ -1075,4 +1089,4 @@ def check_cached_libraries(crescc, work):
          "files after cache clean", left)
     need(entries()[0] == 0, "entries after cache clean", entries())
     expect([crescc, "run", "--interp", apps[1]], 0, out="6\n", err="", env=env)
-    print("cache: C libraries are counted, stay at the limit and go with cache clean; other files next to them stay")
+    print("cache: C libraries are counted, go by their last use and with cache clean; other files next to them stay")

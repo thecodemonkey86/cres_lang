@@ -1161,6 +1161,7 @@ public:
             if (any) {
                 BuildCache cache = BuildCache::open();
                 (string[] items, string[] marks) = tc.prepareNative(ws, true, mut cache, "");
+                cache.cleanup();
             }
         } catch (ToolchainError e) {
             Console::error(e.message);

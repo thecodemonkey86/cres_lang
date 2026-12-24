@@ -1,0 +1,14 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.9, R-15.28
+# Erwartet: Ausgabe "9 9 9"; Exit-Code 2; Fehlerausgabe enthält "NativeError"
+# Was C in ein mut byte[] geschrieben hat, steht darin, auch wenn der Aufruf mit einem
+# gescheiterten Rückruf endet.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build

@@ -1,0 +1,68 @@
+extern("crestest") class C {
+public:
+    static void tl_cb_store(own Func<i64, i64> f);
+    static i64 tl_cb_call_stored(i64 x);
+    static void tl_cb_release_stored();
+}
+
+class Note {
+public:
+    string text;
+    constructor(string text) {
+        this.text = text;
+    }
+    destructor() {
+        print("frei " + text);
+    }
+}
+
+class Setup {
+public:
+    // meldet sich ab und rechnet danach weiter
+    static void once(string name, i64 add) {
+        Note n = new Note(name);
+        C::tl_cb_store(own (i64 x) => {
+            C::tl_cb_release_stored();
+            print("weiter " + n.text);
+            return x + add;
+        });
+    }
+
+    // ersetzt sich durch einen neuen Rückruf
+    static void replaced(string name) {
+        Note n = new Note(name);
+        C::tl_cb_store(own (i64 x) => {
+            Setup::once("neu", 1000);
+            print("noch " + n.text);
+            return x;
+        });
+    }
+
+    // ruft sich über C selbst auf; der innerste Lauf meldet den Rückruf ab
+    static void factorial(string name) {
+        Note n = new Note(name);
+        C::tl_cb_store(own (i64 x) => {
+            if (x <= 1) {
+                C::tl_cb_release_stored();
+                print("abgemeldet");
+                return 1;
+            }
+            i64 r = x * C::tl_cb_call_stored(x - 1);
+            print(n.text + " " + x.toString());
+            return r;
+        });
+    }
+}
+
+i32 main(string[] args) {
+    Setup::once("a", 100);
+    print(C::tl_cb_call_stored(3).toString());
+    print(C::tl_cb_call_stored(3).toString());
+    Setup::replaced("b");
+    print(C::tl_cb_call_stored(4).toString());
+    print(C::tl_cb_call_stored(5).toString());
+    Setup::factorial("c");
+    print(C::tl_cb_call_stored(4).toString());
+    print("ende");
+    return 0;
+}

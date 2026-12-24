@@ -1,0 +1,10 @@
+name: acme.nat
+version: 1.0.0
+type: library
+sources:
+  - src
+native: true
+nativeLibraries:
+  - name: tlevel
+    sources: [native/level.c, top.c]
+    include: [include]

@@ -11,6 +11,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import library_check
 import project_check
 import system_check
 
@@ -333,6 +334,7 @@ def check_native(compiler):
             print(f"Native {name} test passed.")
     check_callbacks(compiler)
     system_check.check_system(("native",), compiler, None)
+    library_check.check_libraries(compiler, cresc())
     project_check.check_builds(compiler)
 
 
@@ -450,17 +452,20 @@ def check_registry(compiler):
             write(nat / "native/local.h", "#define LOCAL 0\n")
             write(nat / "native/inc/natc.h", "#define FACTOR 3\n")
             write(nat / "native/inc/deep/more.h", "#define MORE 1\n")
-            write(nat / "native/notes/unused.txt", "not part of the library\n")
+            write(nat / "native/notes/size.txt", "below the directory of a source\n")
+            write(nat / "native/.hidden", "not part of the library\n")
+            write(nat / "docs/unused.txt", "not part of the library\n")
             write(nat / "src/acme/nat/Tri.cres", 'package acme.nat;\n\nextern("natc") class NatC {\npublic:\n'
                   "    static i64 nat_triple(i64 x);\n}\n\nexport class Tri {\npublic:\n"
                   "    static i64 of(i64 x) {\n        return NatC::nat_triple(x);\n    }\n}\n")
             expect_any([*crescc, "publish", "--registry", registry, nat], 0, "Published acme.nat 1.0.0")
             published = registry / "acme.nat/1.0.0"
-            for rel in ("native/tri.c", "native/local.h", "native/inc/natc.h", "native/inc/deep/more.h"):
+            for rel in ("native/tri.c", "native/local.h", "native/inc/natc.h", "native/inc/deep/more.h", "native/notes/size.txt"):
                 if not (published / rel).is_file():
                     raise RuntimeError(f"publish did not copy the C file {rel}")
-            if (published / "native/notes/unused.txt").exists():
-                raise RuntimeError("publish copied a file that is not part of the C library")
+            for rel in ("native/.hidden", "docs/unused.txt"):
+                if (published / rel).exists():
+                    raise RuntimeError(f"publish copied {rel}, which is not part of the C library")
             napp = work / "napp"
             write(napp / "cres.yaml", "name: napp\nversion: 0.1.0\ntype: executable\nmain: src/main.cres\n"
                   "sources:\n  - src\nregistry: ../registry\ndependencies:\n  - name: acme.nat\n"

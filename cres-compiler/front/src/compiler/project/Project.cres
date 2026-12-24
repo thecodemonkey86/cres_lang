@@ -13,6 +13,7 @@ using cres.env.Env;
 using cres.env.Os;
 using cres.core.FormatException;
 using cres.hash.Sha256;
+using cres.text.StringBuilder;
 using cres.collections.Set;
 using cres.collections.Map;
 using cres.collections.Entry;
@@ -40,6 +41,7 @@ export class NativeLib {
 public:
     string name;
     i32 line;
+    string projectDir = "";
     // absolute Pfade; die Einträge je Plattform sind schon eingerechnet
     string[] sources = [];
     string[] include = [];
@@ -68,55 +70,108 @@ public:
         return -1;
     }
 
-    static void filesBelow(string dir, bool deep, mut string[] out) {
-        if (!Dir::exists(dir)) {
-            return;
+    // path relativ zum Projektverzeichnis; "" für das Verzeichnis selbst
+    string relative(string path) {
+        if (path == projectDir) {
+            return "";
         }
-        for (DirEntry e : Dir::entries(dir)) {
-            if (e.kind == FileType::File) {
-                out.push(e.path);
-            } else if (deep && e.kind == FileType::Directory) {
-                filesBelow(e.path, true, mut out);
-            }
+        return path.startsWith(projectDir + "/") ? path.substring(projectDir.length + 1, path.length) : path;
+    }
+
+    string[] relatives(string[] paths) {
+        string[] out = [];
+        for (string p : paths) {
+            out.push(relative(p));
+        }
+        return out;
+    }
+
+    // Dateien, von denen die gebaute Bibliothek abhängt (R-15.20), sortiert
+    string[] coveredFiles() {
+        string[] out = [];
+        for (string f : Registry::nativeFilesOf(projectDir, relatives(sources), relatives(include))) {
+            out.push(Path::join(projectDir, f));
+        }
+        return out;
+    }
+
+    // Prüfsumme des Inhalts von path; leer, wenn die Datei nicht zu lesen ist
+    static string contentSum(string path) {
+        try {
+            return Sha256::hex(File::readBytes(path));
+        } catch (Exception e) {
+            return "";
         }
     }
 
-    // Dateien, von denen die gebaute Bibliothek abhängt (R-15.20): die Quellen, jede Datei im
-    // Ordner einer Quelle und jede Datei unter den include-Ordnern; sortiert, ohne Wiederholung
-    string[] coveredFiles() {
-        string[] all = [];
-        string[] dirs = [];
-        for (string s : sources) {
-            all.push(s);
-            string d = Path::parent(s);
-            bool known = false;
-            for (string x : dirs) {
-                if (x == d) {
-                    known = true;
-                }
-            }
-            if (!known) {
-                dirs.push(d);
-                NativeLib::filesBelow(d, false, mut all);
-            }
+    // Fassung der Bibliothek: ihr Eintrag, der Inhalt aller Dateien nach R-15.20 und die Symbole der
+    // extern-Deklarationen, ohne den C-Compiler. crescc und cresi bestimmen sie auf gleiche Weise.
+    string version(string[] symbols) {
+        string[] sorted = copy(symbols);
+        sorted.sort();
+        StringBuilder b = new StringBuilder();
+        b.append(name + "|sources " + string::join(" ", relatives(sources)) + "|include " + string::join(" ", relatives(include)));
+        b.append("|defines " + string::join(" ", defines) + "|libs " + string::join(" ", libs) + "|symbols " + string::join(" ", sorted));
+        for (string f : coveredFiles()) {
+            b.append("|" + relative(f) + ":" + NativeLib::contentSum(f));
         }
-        for (string d : include) {
-            NativeLib::filesBelow(d, true, mut all);
-        }
-        all.sort();
+        return Sha256::hexText(b.toString());
+    }
+
+    // Symbole, die die extern-Deklarationen des Projekts proj für die Bibliothek lib nennen
+    static string[] externSymbols(Workspace ws, i64 proj, string lib) {
         string[] out = [];
-        for (string f : all) {
-            if (out.length == 0 || out[out.length - 1] != f) {
-                out.push(f);
+        string quoted = "\"" + lib + "\"";
+        for (i64 fi = 0; fi < ws.files.length; fi++) {
+            if (ws.files[fi].project != proj) {
+                continue;
+            }
+            for (Node d : ws.files[fi].unit.kids) {
+                if ((d.kind != "class" && d.kind != "handle") || d.kids.length == 0) {
+                    continue;
+                }
+                ref Node last = d.kids[d.kids.length - 1];
+                if (last.kind != "extern" || last.text != quoted) {
+                    continue;
+                }
+                string[] names = [];
+                if (d.kind == "handle") {
+                    if (d.kids.length > 1) {
+                        names.push(d.kids[1].text);
+                    }
+                } else {
+                    for (Node part : d.kids) {
+                        if (part.kind != "members") {
+                            continue;
+                        }
+                        for (Node m : part.kids) {
+                            if (m.kind == "method" && m.kids.length > 1) {
+                                names.push(m.kids[1].text);
+                            }
+                        }
+                    }
+                }
+                for (string s : names) {
+                    bool known = false;
+                    for (string o : out) {
+                        if (o == s) {
+                            known = true;
+                        }
+                    }
+                    if (!known) {
+                        out.push(s);
+                    }
+                }
             }
         }
         return out;
     }
 
     // Ordner, in dem die aus den Quellen gebaute gemeinsam genutzte Bibliothek liegt: unter dem
-    // Ort des Bau-Caches (CRES_BUILD_CACHE, sonst der übliche Ort), je Projektverzeichnis und
-    // Name. crescc baut dorthin, cresi lädt von dort.
-    static string builtDir(string projectDir, string lib) {
+    // Ort des Bau-Caches (CRES_BUILD_CACHE, sonst der übliche Ort), je Projektverzeichnis, Fassung
+    // (version) und Name. crescc baut dorthin, cresi lädt von dort und findet eine veraltete
+    // Bibliothek deshalb nicht; ein Programm, das sie noch benutzt, stört den neuen Bau nicht.
+    static string builtDir(string projectDir, string lib, string version) {
         string? root = Env::get("CRES_BUILD_CACHE");
         if (root == null || root == "" || root.toLower() == "off") {
             root = Env::os() == Os::Windows ? Env::get("LOCALAPPDATA") : Env::get("XDG_CACHE_HOME");
@@ -132,7 +187,7 @@ public:
                 root = Path::join(root, "cres/build");
             }
         }
-        string id = Sha256::hexText(Workspace::pathKey(projectDir)).substring(0, 16);
+        string id = Sha256::hexText(Workspace::pathKey(projectDir) + "|" + version).substring(0, 16);
         return Path::join(Path::absolute(root), "native/" + id + "/" + lib);
     }
 }
@@ -600,10 +655,16 @@ private:
                 continue;
             }
             NativeLib n = new NativeLib(name, e.line);
+            n.projectDir = Path::absolute(dir);
             string[] srcs = listOf(e, "sources", yamlPath);
+            string[] seen = [];
             for (string s : srcs) {
                 string p = under(dir, s);
-                if (!Workspace::pathKey(p).startsWith(root)) {
+                bool again = contains(seen, Workspace::pathKey(p));
+                seen.push(Workspace::pathKey(p));
+                if (again) {
+                    diag(yamlPath, e.lineOf("sources"), "R-15.19", "The C source " + s + " is listed more than once");
+                } else if (!Workspace::pathKey(p).startsWith(root)) {
                     diag(yamlPath, e.lineOf("sources"), "R-15.19", "The C source " + s + " is outside the project directory");
                 } else if (!File::exists(p)) {
                     diag(yamlPath, e.lineOf("sources"), "R-15.19", "The C source " + s + " does not exist");
@@ -626,6 +687,9 @@ private:
             n.isShared = flagOf(e, "shared", yamlPath);
             n.optional = flagOf(e, "optional", yamlPath);
             bool hasSources = e.has("sources");
+            if (hasSources && e.items[e.indexOf("sources")].kind == YKind::List && e.items[e.indexOf("sources")].items.length == 0) {
+                diag(yamlPath, e.lineOf("sources"), "R-15.19", "The C library \"" + name + "\" has an empty list of sources");
+            }
             if (hasSources && n.optional) {
                 diag(yamlPath, e.lineOf("optional"), "R-15.19", "The C library \"" + name + "\" is built from sources and cannot be optional");
                 n.optional = false;

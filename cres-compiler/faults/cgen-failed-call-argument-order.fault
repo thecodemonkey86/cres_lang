@@ -1,0 +1,20 @@
+id: cgen-failed-call-argument-order
+runtime: native
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch15_c_interop/runtime/l2405_arguments_of_a_failed_call
+shows: output
+cause: A C call that failed before C ran released its own arguments from the first to the last instead of the last first.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+        for (i64 i = m.params.length - 1; i >= 0; i--) {
+            i64 t = m.params[i].ty;
+            if (c.types.kind(t) != TK::Prim || c.types.rawPrim(t) == "string") {
+                b.append("    st = rt_combine(st, rt_drop(args[" + i.toString() + "]));\n");
+====
+        for (i64 i = 0; i < m.params.length; i++) {
+            i64 t = m.params[i].ty;
+            if (c.types.kind(t) != TK::Prim || c.types.rawPrim(t) == "string") {
+                b.append("    st = rt_combine(st, rt_drop(args[" + i.toString() + "]));\n");
+>>>>

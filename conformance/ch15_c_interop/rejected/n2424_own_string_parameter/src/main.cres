@@ -1,0 +1,11 @@
+extern("crestest") handle Slip(tl_slip_free);
+
+extern("crestest") class C {
+public:
+    static void tl_slip_take(own Slip a, own Func<i64, i64> f, string text, own Slip b);
+    static i64 tl_byte_length(own string s); // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}

@@ -1,0 +1,15 @@
+extern("crestest") handle Slip(tl_slip_free);
+
+extern("crestest") class C {
+public:
+    static own Slip tl_slip_new(i64 number);
+    static void tl_slip_free(own Slip s);
+}
+
+i32 main(string[] args) {
+    Slip a = C::tl_slip_new(1);
+    Slip b = C::tl_slip_new(2);
+    C::tl_slip_free(b);
+    print("ende");
+    return 0;
+}

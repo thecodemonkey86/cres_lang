@@ -1,0 +1,9 @@
+extern("crestest") class C {
+public:
+    static i64 art_open(i64 x);
+    static i64 rt_open(i64 x); // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}

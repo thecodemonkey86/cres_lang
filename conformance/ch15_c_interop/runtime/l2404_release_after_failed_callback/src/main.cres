@@ -1,0 +1,37 @@
+extern("crestest") class C {
+public:
+    static void tl_cb_store(own Func<i64, i64> f);
+    static i64 tl_cb_call_then_release(Func<i64, i64> f);
+}
+
+class Note {
+public:
+    string text;
+    constructor(string text) {
+        this.text = text;
+    }
+    destructor() {
+        print("frei " + text);
+    }
+}
+
+class Setup {
+public:
+    static void store(string name) {
+        Note n = new Note(name);
+        C::tl_cb_store(own (i64 x) => {
+            print(n.text);
+            return x;
+        });
+    }
+}
+
+i32 main(string[] args) {
+    Setup::store("gespeichert");
+    Note m = new Note("main");
+    print(C::tl_cb_call_then_release((i64 x) => {
+        throw new Exception("boom");
+    }).toString());
+    print("nicht erreicht");
+    return 0;
+}

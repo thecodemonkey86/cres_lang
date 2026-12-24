@@ -1,0 +1,10 @@
+extern("crestest") handle Slip(tl_slip_free);
+
+extern("crestest") class C {
+public:
+    static i64 tl_slip_free(i64 number); // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}

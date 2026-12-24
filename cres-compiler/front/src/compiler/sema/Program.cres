@@ -3403,6 +3403,17 @@ public:
         }
     }
 
+    // R-15.3: warum name kein Symbol einer extern-Deklaration sein kann; "" sonst
+    static string symbolProblem(string name) {
+        if (Program::hasString(C_KEYWORDS, name)) {
+            return "The C symbol " + name + " is a keyword of C";
+        }
+        if (name == "main" || name.startsWith("rt_") || name.startsWith("rn_") || name.startsWith("cres_")) {
+            return "The C symbol " + name + " is reserved: main and names that begin with rt_, rn_ or cres_ belong to the compiled program";
+        }
+        return "";
+    }
+
 private:
     void checkDefs(mut Types T, Workspace ws) mut {
         // R-15.3: Bibliothek und Symbol → Signatur der ersten Deklaration
@@ -3479,7 +3490,19 @@ private:
         if (!valid) {
             error(file, el, ec, "R-15.4", "Invalid library name \"" + lib + "\"");
         }
-        if (defs[def].handleFree != null) {
+        string? free = defs[def].handleFree;
+        if (free != null) {
+            // R-15.3: Die Freigabefunktion zählt wie die Deklaration static void NAME(own H)
+            i32 fl = ws.files[file].unit.kids[defs[def].decl].kids[1].line;
+            i32 fc = ws.files[file].unit.kids[defs[def].decl].kids[1].col;
+            string problem = Program::symbolProblem(free);
+            string key = lib + "\n" + free;
+            if (problem.length > 0) {
+                error(file, fl, fc, "R-15.3", problem);
+            } else if (symbols.contains(key + "\nother")) {
+                error(file, fl, fc, "R-15.3", Program::freeProblem(free, lib));
+            }
+            symbols.put(key + "\nfree", "");
             return;
         }
         // R-15.2
@@ -3547,6 +3570,11 @@ private:
                 error(file, ml, mc, "R-15.3", "The C symbol " + mname + " is declared more than once");
                 continue;
             }
+            string problem = Program::symbolProblem(mname);
+            if (problem.length > 0) {
+                error(file, ml, mc, "R-15.3", problem);
+                continue;
+            }
             // R-15.6, R-15.9
             (string rule, string reason) = externSignatureProblem(T, defs[def].methods[i]);
             if (rule.length > 0) {
@@ -3555,6 +3583,13 @@ private:
             }
             string sig = externSignature(T, defs[def].methods[i]);
             string key = lib + "\n" + mname;
+            if (!isFreeFunction(T, defs[def].methods[i])) {
+                if (symbols.contains(key + "\nfree")) {
+                    error(file, ml, mc, "R-15.3", Program::freeProblem(mname, lib));
+                    continue;
+                }
+                symbols.put(key + "\nother", "");
+            }
             string? other = symbols.get(key);
             if (other == null) {
                 symbols.put(key, sig);
@@ -3563,6 +3598,23 @@ private:
                     + "\" is already declared with a different signature");
             }
         }
+    }
+
+    // Schlüsselwörter von C17: So kann keine C-Funktion heißen
+    static const string[] C_KEYWORDS = ["auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else",
+        "enum", "extern", "float", "for", "goto", "if", "inline", "int", "long", "register", "restrict", "return", "short",
+        "signed", "sizeof", "static", "struct", "switch", "typedef", "union", "unsigned", "void", "volatile", "while",
+        "_Alignas", "_Alignof", "_Atomic", "_Bool", "_Complex", "_Generic", "_Imaginary", "_Noreturn", "_Static_assert",
+        "_Thread_local"];
+
+    static string freeProblem(string name, string lib) {
+        return "The C symbol " + name + " of library \"" + lib + "\" is the free function of a handle; a method for it must be static void "
+            + name + "(own H) with a handle type H";
+    }
+
+    // Hat m die Signatur einer Freigabefunktion (R-15.5)?
+    bool isFreeFunction(Types T, MethodInfo m) {
+        return m.ret.kind == RetKind::Void && m.params.length == 1 && m.params[0].mode == Mode::Own && T.kind(m.params[0].ty) == TK::Named;
     }
 
     // Textform einer Signatur zum Vergleich nach R-15.3
@@ -3593,7 +3645,7 @@ private:
         for (PInfo p : m.params) {
             bool ok = false;
             if (T.kind(p.ty) == TK::Prim) {
-                ok = T.rawPrim(p.ty) != "char" && p.mode != Mode::Mut;
+                ok = T.rawPrim(p.ty) != "char" && p.mode == Mode::Read;
             } else if (T.kind(p.ty) == TK::Vector) {
                 ok = isByteArray(T, p.ty) && p.mode != Mode::Own;
             } else if (T.kind(p.ty) == TK::Named) {

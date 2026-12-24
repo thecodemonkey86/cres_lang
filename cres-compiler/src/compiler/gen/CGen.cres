@@ -327,6 +327,9 @@ private:
     bool[] live = [];
 
 public:
+    // Name einer gebundenen C-Funktion im erzeugten Code: diese Vorsilbe und das Symbol
+    static const string C_NAME = "cres__NS_";
+
     bool lines = false;
     // Name der erzeugten C-Datei für #line nach jeder Funktion
     string cFile = "out.c";
@@ -670,7 +673,7 @@ private:
             // aufruft (sonst entfernte der C-Compiler die unbenutzte Hülle samt Verweis)
             string[] refs = [];
             for (string sym : cSymbols) {
-                refs.push("(void (*)(void))&" + sym);
+                refs.push("(void (*)(void))&" + CGen::C_NAME + sym);
             }
             funcs.append("void (*const cres_native_symbols[])(void) = { " + string::join(", ", refs) + " };\n\n");
         }
@@ -3602,7 +3605,7 @@ private:
         } else {
             b.append("        if (st == ST_OK) { r_ = rt_conv_num(r_, " + rtag + "); nr_ = " + rnRead("r_", rtag) + "; }\n");
         }
-        b.append("    }\n    rt_native_cb_leave(st);\n");
+        b.append("    }\n    st = rt_native_cb_leave(cb, st);\n");
         if (rtag == "") {
             b.append("}\n\n");
         } else if (rtag == "RT_BOOL") {
@@ -3622,19 +3625,18 @@ private:
 
     // Ausdruck für die aufzurufende Funktion: im Releasemodus das Symbol selbst (einmal
     // deklariert), im Debugmodus der beim Start geladene Zeiger; immer mit dem Typ der Deklaration.
-    // Die Adresse des Symbols steht in einer Konstanten auf Dateiebene: in der Hülle könnte eine
-    // lokale Variable gleichen Namens (st, a0, ...) das Symbol verdecken (R-15.3)
+    // RT_NATIVE_FN deklariert das Symbol unter eigenem Namen: Sonst träfe es auf gleiche Namen der
+    // Laufzeit (rv, ST_OK), der Kopfdateien von C und der Hülle (st, a0) (R-15.3)
     string cCallee(i64 d, string sym, string ptrVar, string ret, string params) mut {
         string fnTy = "(" + ret + " (*)(" + params + "))";
-        string addr = "cres__NS_" + sym;
         if (extModes[d] == CGen::EXT_DIRECT) {
             if (!hasStr(cSymbols, sym)) {
                 cSymbols.push(sym);
-                string decl = "extern " + ret + " " + sym + "(" + params + ");\nstatic " + ret + " (* const " + addr + ")(" + params + ") = &" + sym + ";\n";
+                string decl = "RT_NATIVE_FN(" + ret + ", " + CGen::C_NAME + sym + ", \"" + sym + "\", " + params + ");\n";
                 cDecls.push(decl);
                 decls.append(decl);
             }
-            return "(" + fnTy + addr + ")";
+            return "(" + fnTy + CGen::C_NAME + sym + ")";
         }
         data.append("static void* " + ptrVar + ";\n");
         return "(" + fnTy + ptrVar + ")";
@@ -3762,8 +3764,10 @@ private:
                 b.append("    if (st == ST_OK) st = rt_native_handle(ret, &cres__CL_" + c.types.idOf(x).toString() + ", r, " + nullable + ", " + sym + ");\n");
             }
         }
+        // wie bei jeder Methode in umgekehrter Reihenfolge; nach einer gescheiterten Umwandlung
+        // gehören auch die own-Argumente noch Cres (R-15.11)
         b.append("XD:\n");
-        for (i64 i = 0; i < m.params.length; i++) {
+        for (i64 i = m.params.length - 1; i >= 0; i--) {
             i64 t = m.params[i].ty;
             if (c.types.kind(t) != TK::Prim || c.types.rawPrim(t) == "string") {
                 b.append("    st = rt_combine(st, rt_drop(args[" + i.toString() + "]));\n");
@@ -3897,7 +3901,8 @@ private:
                 libs.push(lib);
                 string[] dirs = [];
                 if (ni >= 0 && ws.projects[proj].nativeLibs[ni].built()) {
-                    dirs.push(NativeLib::builtDir(ws.projects[proj].dir, lib));
+                    // der Ordner des Programms (Toolchain::copyLibs)
+                    dirs.push("");
                 }
                 for (string x : ws.projects[proj].nativePaths) {
                     dirs.push(x);

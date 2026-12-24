@@ -310,8 +310,9 @@ RV_INLINE rv rv_i64(int64_t i) { return rv_mk(i, 0, RT_I64, F_OWN); }
 static inline rv rv_i32(int32_t i) { return rv_mk(i, 0, RT_I32, F_OWN); }
 static inline rv rv_enum(int32_t def, int64_t idx) { return rv_mk(idx, def, RT_ENUM, F_OWN); }
 static inline rv rv_obj(RObj* o, uint8_t form) { return rv_mk((int64_t)(intptr_t)o, 0, RT_OBJ, form); }
-rv rv_int_slow(int64_t v, uint8_t tag);
-rv rv_uint_slow(uint64_t v, uint8_t tag);
+/* Nach außen sichtbare Namen der Laufzeit beginnen mit rt_, rn_ oder cres_ (R-15.3, R-15.20) */
+rv rt_int_slow(int64_t v, uint8_t tag);
+rv rt_uint_slow(uint64_t v, uint8_t tag);
 /* make_int für Werte, die in i64 bzw. ui64 passen (Abschneiden auf den Typ) */
 static inline rv rv_int(int64_t v, uint8_t tag) {
     switch (tag) {
@@ -319,7 +320,7 @@ static inline rv rv_int(int64_t v, uint8_t tag) {
     case RT_I16: return rv_mk((int16_t)v, 0, tag, F_OWN);
     case RT_I32: return rv_mk((int32_t)v, 0, tag, F_OWN);
     case RT_I64: return rv_mk(v, 0, tag, F_OWN);
-    default: return rv_int_slow(v, tag);
+    default: return rt_int_slow(v, tag);
     }
 }
 static inline rv rv_uint(uint64_t v, uint8_t tag) {
@@ -332,7 +333,7 @@ static inline rv rv_uint(uint64_t v, uint8_t tag) {
     case RT_U16: return rv_mk((uint16_t)v, 0, tag, F_OWN);
     case RT_U32: return rv_mk((uint32_t)v, 0, tag, F_OWN);
     case RT_U64: return rv_mk((int64_t)v, 0, tag, F_OWN);
-    default: return rv_uint_slow(v, tag);
+    default: return rt_uint_slow(v, tag);
     }
 }
 RV_INLINE int rv_truthy(rv v) { return v.tag == RT_BOOL && v.v.i != 0; }
@@ -1010,7 +1011,7 @@ int rt_describe(rv* out, rv ex);
 
 /* Lambdas */
 RFun* rt_fun_new(RFn fn, int own, int n);
-rv rv_fun(RFun* f, uint8_t form);
+static inline rv rv_fun(RFun* f, uint8_t form) { return rv_mk((int64_t)(intptr_t)f, 0, RT_FUNC, form); }
 int rt_call_value(rv* ret, rv f, rv* args);
 int rt_capture_own(rv* cell, rv* out);          /* own-Lambda: Erfassung per Wert (R-10.8) */
 int rt_capture_copy(rv* cell, rv* out);         /* M63: dasselbe für einen kopierbaren Typ: immer eine Kopie */
@@ -1952,6 +1953,17 @@ void rt_native_register(RtNativeLib* l);
 int rt_native_lazy(RtNativeLib* l, const char* fn);
 int rt_native_load_lib(RtNativeLib* l);
 extern int (*rt_native_load)(void);              /* Debugmodus: lädt die Bibliotheken vor main */
+/* Eine C-Funktion, die das Programm bindet: Der erzeugte Code nennt sie name, das Symbol heißt sym
+ * (R-15.3). So kann sie heißen wie etwas aus dieser Datei oder aus einer Kopfdatei von C. */
+#if defined(_MSC_VER)
+#define RT_NATIVE_FN(ret, name, sym, ...) \
+    __pragma(comment(linker, "/alternatename:" #name "=" sym)) extern ret name(__VA_ARGS__)
+#else
+#define RT_NATIVE_STR1(x) #x
+#define RT_NATIVE_STR(x) RT_NATIVE_STR1(x)
+#define RT_NATIVE_FN(ret, name, sym, ...) \
+    extern ret name(__VA_ARGS__) __asm__(RT_NATIVE_STR(__USER_LABEL_PREFIX__) sym)
+#endif
 void* rt_native_open(const char* lib, const char* file, const char* const* dirs, int ndirs);
 void* rt_native_sym(void* h, const char* lib, const char* name);
 void rt_native_flush(void);
@@ -1963,10 +1975,12 @@ typedef struct RtCb {
     rv f;
     int64_t tid;                /* der Thread, der ihn übergeben hat (R-15.27) */
     uint32_t live;
+    int32_t running;            /* so oft läuft er gerade, geschachtelt (R-15.26) */
+    struct RtCb* next;          /* native_cb_lose */
 } RtCb;
 void rt_native_cb_lend(RtCb* cb, rv f);
 int rt_native_cb_enter(RtCb* cb);
-void rt_native_cb_leave(int st);
+int rt_native_cb_leave(RtCb* cb, int st);
 RtCb* rt_native_cb_own(rv f);
 void rt_native_cb_release(void* ctx);
 int rt_native_cb_str(rv* out, const char* s, int nullable);

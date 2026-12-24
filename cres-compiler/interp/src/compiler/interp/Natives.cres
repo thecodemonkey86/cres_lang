@@ -998,9 +998,11 @@ public:
                 i64 ni = NativeLib::find(ws.projects[proj], lib);
                 if (ni >= 0) {
                     if (ws.projects[proj].nativeLibs[ni].built()) {
-                        string built = NativeLib::builtDir(ws.projects[proj].dir, lib);
+                        // Bauen kann nur crescc; eine Bibliothek aus älteren Quellen zählt nicht
+                        string[] symbols = NativeLib::externSymbols(ws, proj, lib);
+                        string built = NativeLib::builtDir(ws.projects[proj].dir, lib, ws.projects[proj].nativeLibs[ni].version(symbols));
                         if (!File::exists(Path::join(built, libFile(lib)))) {
-                            return "The C library \"" + lib + "\" is built from sources; run the program with crescc run --interp or build it with crescc build first";
+                            return "The C library \"" + lib + "\" is not built from its current sources; crescc run --interp builds it";
                         }
                         dirs.push(built);
                     }
@@ -1163,7 +1165,7 @@ public:
             string lib = c.p.defs[m.owner].extLib;
             if (w.cOptional.contains(lib)) {
                 if (!optional(mut it, lib)) {
-                    throw it.fatal("NativeError", m.name + " cannot be called: the optional C library \"" + lib + "\" is not available (" + (w.cProblems.get(lib) ?? "") + ")");
+                    throw notCalled(mut it, m, args, m.name + " cannot be called: the optional C library \"" + lib + "\" is not available (" + (w.cProblems.get(lib) ?? "") + ")");
                 }
                 addr = w.cFuncs.get(m.owner.toString() + ":" + m.name) ?? 0;
             }
@@ -1171,20 +1173,23 @@ public:
         if (addr == 0) {
             throw it.internal("Symbol " + m.name + " not loaded");
         }
-        // 2. Argumente nach C umwandeln (R-15.6 bis R-15.10)
+        // 2. Argumente nach C umwandeln (R-15.6 bis R-15.10), zuerst prüfen, was scheitern kann
+        string nul = cast<char>(0).toString();
+        for (i64 i = 0; i < m.params.length && i < args.length; i++) {
+            shared Val v = Val::open(args[i]);
+            if (v.k == Tag::STR && v.s.contains(nul)) {
+                throw notCalled(mut it, m, args, "The string argument " + m.params[i].name + " of " + m.name + " contains the character U+0000");
+            }
+        }
         Dyn[] list = [];
         shared Obj?[] buffers = [];
         shared Obj[] moved = [];
         i64[] lent = [];
-        string nul = cast<char>(0).toString();
         for (i64 i = 0; i < m.params.length && i < args.length; i++) {
             // M63: C sieht den Wert, nicht die Zelle eines geteilten Werts
             shared Val v = Val::open(args[i]);
             shared Obj? o = v.o;
             if (v.k == Tag::STR) {
-                if (v.s.contains(nul)) {
-                    throw it.fatal("NativeError", "The string argument " + m.params[i].name + " of " + m.name + " contains the character U+0000");
-                }
                 list.push(Bridge::toDyn(v));
             } else if (v.k == Tag::OBJ && o != null && o.cls < 0) {
                 list.push(Bridge::toDyn(v));
@@ -1214,6 +1219,8 @@ public:
                 w.cbIds.push(d.i);
                 w.cbVals.push(v);
                 w.cbSigs.push(d.s);
+                w.cbRuns.push(0);
+                w.cbDone.push(false);
                 if (m.params[i].mode == Mode::Own) {
                     d.f = 1.0;
                 } else {
@@ -1252,11 +1259,10 @@ public:
                 }
             }
         }
-        checkCallbacks(mut it);
         if (r == null || r.items.length == 0) {
             throw it.internal("Result of " + m.name + " is missing");
         }
-        // Ergebnis umwandeln, Leihen beenden
+        // Was C geschrieben und übernommen hat, gilt auch nach einem gescheiterten Rückruf (R-15.28)
         for (i64 b = 0; b < buffers.length && b + 1 < r.items.length; b++) {
             shared Obj? target = buffers[b];
             if (target != null) {
@@ -1271,6 +1277,8 @@ public:
             o.alive = false;
             o.bv = null;
         }
+        checkCallbacks(mut it);
+        // Ergebnis umwandeln
         i64 rkind = r.items[0].kind;
         i64 rbits = r.items[0].i;
         if (ret == "void") {
@@ -1299,6 +1307,18 @@ public:
             return Val::ofObj(rawObject(mut it, retClass, slots), Tag::OWN);
         }
         return Bridge::toVal(mut it, r.items[0]);
+    }
+
+    // Ein Aufruf scheitert, bevor C läuft (R-15.11): Die own-Argumente gehören noch Cres und werden
+    // wie bei jeder Methode in umgekehrter Reihenfolge freigegeben; der Aufrufer wirft das Ergebnis
+    static Unwind notCalled(mut ByteRuntime it, MethodInfo m, shared Val[] args, string msg) {
+        Unwind u = it.fatal("NativeError", msg);
+        for (i64 i = args.length - 1; i >= 0; i--) {
+            if (i < m.params.length && m.params[i].mode == Mode::Own) {
+                it.dropValue(args[i]);
+            }
+        }
+        return u;
     }
 
     // R-15.10: Freigabefunktion eines Handles genau einmal
@@ -1364,6 +1384,8 @@ public:
         discard w.cbIds.remove(k);
         discard w.cbVals.remove(k);
         discard w.cbSigs.remove(k);
+        discard w.cbRuns.remove(k);
+        discard w.cbDone.remove(k);
     }
 
     // C-Aufruf, in dem C Rückrufe rufen darf: Der Handler bekommt die Laufzeit zurück.
@@ -1430,9 +1452,15 @@ public:
         Dyn none = new Dyn();
         none.kind = Dyn::VOID;
         if (id < 0) {
-            // release: Cres gibt den Funktionswert frei (R-15.26)
+            // release: Cres gibt den Funktionswert frei; läuft er gerade, erst mit dem Ende des
+            // letzten Laufs (R-15.26)
             i64 k = findCallback(w, -id - 1);
-            if (k >= 0) {
+            if (k < 0 || w.cbDone[k]) {
+                throw it.fatal("NativeError", "C released a callback more than once");
+            }
+            if (w.cbRuns[k] > 0) {
+                w.cbDone[k] = true;
+            } else {
                 shared Val f = w.cbVals[k];
                 forgetCallback(w, k);
                 it.dropValue(f);
@@ -1440,7 +1468,7 @@ public:
             return none;
         }
         i64 k = findCallback(w, id);
-        if (k < 0) {
+        if (k < 0 || w.cbDone[k]) {
             throw it.fatal("NativeError", "C called a callback after its release or after the end of the call it was passed to");
         }
         shared Val f = w.cbVals[k];
@@ -1476,11 +1504,24 @@ public:
         if (cl == null) {
             throw it.internal("callback without a function value");
         }
-        shared Val r = it.callClosure(cl, vals);
-        for (shared Val x : owned) {
-            it.dropValue(x);
+        w.cbRuns[k] = w.cbRuns[k] + 1;
+        Dyn res = none;
+        try {
+            shared Val r = it.callClosure(cl, vals);
+            for (shared Val x : owned) {
+                it.dropValue(x);
+            }
+            res = Bridge::toDyn(r);
+        } finally {
+            // im Lauf können andere Rückrufe dazugekommen oder weggefallen sein
+            k = findCallback(w, id);
+            w.cbRuns[k] = w.cbRuns[k] - 1;
         }
-        return Bridge::toDyn(r);
+        if (w.cbDone[k] && w.cbRuns[k] == 0) {
+            forgetCallback(w, k);
+            it.dropValue(f);
+        }
+        return res;
     }
 
     // Eingebauter Zustand eines Objekts beim Freigeben

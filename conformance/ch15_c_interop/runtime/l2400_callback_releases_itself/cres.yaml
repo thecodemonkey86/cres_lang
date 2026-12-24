@@ -1,0 +1,14 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.26, R-15.27
+# Erwartet: Ausgabe "weiter a\nfrei a\n103\n-1\nnoch b\nfrei b\n4\nweiter neu\nfrei neu\n1005\nabgemeldet\nc 2\nc 3\nc 4\nfrei c\n24\nende"; Exit-Code 0
+# C gibt einen Rückruf frei, während er läuft: Er benutzt seine erfassten Werte weiter, und sie
+# werden genau einmal frei, sobald der äußerste Lauf zurückkehrt.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build

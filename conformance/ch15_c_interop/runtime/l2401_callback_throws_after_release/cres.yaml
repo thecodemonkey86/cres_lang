@@ -1,0 +1,14 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.28, R-15.26
+# Erwartet: Ausgabe "wirft erfasst\nfrei main"; Exit-Code 2; Fehlerausgabe enthält "NativeError"
+# Scheitert ein Rückruf, den C schon freigegeben hat, läuft kein Cres-Code mehr für ihn: Seine
+# erfassten Werte werden nicht mehr frei.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build

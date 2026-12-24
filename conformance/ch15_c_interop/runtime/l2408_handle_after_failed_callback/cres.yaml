@@ -1,0 +1,14 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.10, R-15.28
+# Erwartet: Ausgabe "C: frei 7\nfrei main"; Exit-Code 2; Fehlerausgabe enthält "NativeError"
+# C hat das Handle übernommen: Cres gibt es auch dann nicht noch einmal frei, wenn danach ein
+# Rückruf scheitert.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build

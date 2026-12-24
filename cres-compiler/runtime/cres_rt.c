@@ -682,8 +682,8 @@ static rv make_int_w(W v, uint8_t t) {
     return r;
 }
 
-rv rv_int_slow(int64_t v, uint8_t tag) { return make_int_w(w_from_i(v), tag); }
-rv rv_uint_slow(uint64_t v, uint8_t tag) { return make_int_w(w_from_u(v), tag); }
+rv rt_int_slow(int64_t v, uint8_t tag) { return make_int_w(w_from_i(v), tag); }
+rv rt_uint_slow(uint64_t v, uint8_t tag) { return make_int_w(w_from_u(v), tag); }
 
 static const char* prim_name(uint8_t t) {
     switch (t) {
@@ -3613,13 +3613,6 @@ RFun* rt_fun_new(RFn fn, int own, int n) {
     if (own)
         for (int i = 0; i < n; i++) f->cells[i] = &f->vals[i];
     return f;
-}
-
-rv rv_fun(RFun* f, uint8_t form) {
-    rv r = rv_make(RT_FUNC);
-    r.v.p = f;
-    r.form = form;
-    return r;
 }
 
 int rt_call_value(rv* ret, rv f, rv* args) {
@@ -8563,6 +8556,7 @@ enum { CB_VOID = 0, CB_STR = 200, CB_STRN = 201, CB_BYTES = 202, CB_BAD = 255 };
 typedef struct DcCb {
     uint32_t live;
     int own;
+    int running;                /* so oft läuft er gerade, geschachtelt */
     int64_t tid;                /* der Thread, der ihn übergeben hat (R-15.27) */
     int64_t id;
     int n;                      /* Parameter in Cres */
@@ -8596,6 +8590,7 @@ static DcCb* dc_cb_new(int64_t id, const char* sig, int own) {
     DcCb* cb = (DcCb*)xmalloc(sizeof(DcCb));
     cb->live = RT_CB_LIVE;
     cb->own = own;
+    cb->running = 0;
     cb->tid = sync_self_id();
     cb->id = id;
     cb->n = 0;
@@ -8628,15 +8623,14 @@ static void dc_cb_run(DcCb* cb, const DcBits* v, DcBits* res) {
     if (native_depth <= 0 || !dc_cb_on) native_cb_foreign("called", 0);
     if (cb->tid != sync_self_id()) native_cb_foreign("called", 1);
     if (dc_cb_st != ST_OK) return;
-    if (cb->live != RT_CB_LIVE) {
-        dc_cb_st = rt_fatal("NativeError", "C called a callback after its release or after the end of the call it was passed to");
-        return;
-    }
+    /* Nach release (R-15.26) meldet der Interpreter den Aufruf selbst; er kennt die Nummer */
+    int n = cb->live == RT_CB_LIVE ? cb->n : 0;
+    cb->running++;
     if (rt_mt) sync_input(0);
     int st = ST_OK;
     int j = 0;
-    RObj* list = rt_vec_new(cb->n);
-    for (int i = 0; i < cb->n && st == ST_OK; i++) {
+    RObj* list = rt_vec_new(n);
+    for (int i = 0; i < n && st == ST_OK; i++) {
         rv x = rv_void();
         uint8_t k = cb->kinds[i];
         switch (k) {
@@ -8696,20 +8690,20 @@ static void dc_cb_run(DcCb* cb, const DcBits* v, DcBits* res) {
         dc_cb_st = st;
         res->u = 0;
     }
+    cb->running--;
     out_flush();
     fflush(stderr);
     if (rt_mt) sync_input(1);
+    if (cb->live != RT_CB_LIVE && cb->running == 0 && rt_release) xfree(cb);
 }
 
-/* release eines own-Rückrufs (R-15.26): Der Handler bekommt die Nummer -(id + 1). */
+/* release eines own-Rückrufs (R-15.26): Der Handler bekommt die Nummer -(id + 1); er meldet auch
+ * ein zweites release. Läuft der Rückruf noch, bleibt der Kontext bis zum Ende des Laufs. */
 static void dc_cb_release(void* ctx) {
     DcCb* cb = (DcCb*)ctx;
     if (native_depth <= 0 || !dc_cb_on) native_cb_foreign("released", 0);
     if (cb->tid != sync_self_id()) native_cb_foreign("released", 1);
-    if (cb->live != RT_CB_LIVE) {
-        if (dc_cb_st == ST_OK) dc_cb_st = rt_fatal("NativeError", "C released a callback more than once");
-        return;
-    }
+    int first = cb->live == RT_CB_LIVE;
     cb->live = 0;
     if (dc_cb_st != ST_OK) return;
     if (rt_mt) sync_input(0);
@@ -8726,7 +8720,7 @@ static void dc_cb_release(void* ctx) {
     out_flush();
     fflush(stderr);
     if (rt_mt) sync_input(1);
-    if (rt_release) xfree(cb);
+    if (first && cb->running == 0 && rt_release) xfree(cb);
 }
 
 static int dc_cb_float(uint8_t k) { return k == RT_F32 || k == RT_F64; }
@@ -13896,13 +13890,25 @@ static void* native_open_path(const char* path, char** err) {
 #endif
 }
 
+/* Schreibt den Ordner dir und / nach p; "" ist der Ordner des Programms: Dort liegt eine Bibliothek
+ * mit shared: true (R-15.20) */
+static void native_lib_dir(Buf* p, const char* dir) {
+    if (*dir) {
+        buf_str(p, dir);
+    } else {
+        executable_path(p);
+        while (p->n > 0 && p->p[p->n - 1] != '/') p->n--;
+        if (p->n > 0) p->n--;
+    }
+    buf_str(p, "/");
+}
+
 /* Lädt die Bibliothek lib (Dateiname file): zuerst in den Ordnern dirs (nativePaths, R-15.4),
  * dann über die Suche des Systems. NULL mit NativeError, wenn das nicht gelingt. */
 void* rt_native_open(const char* lib, const char* file, const char* const* dirs, int ndirs) {
     for (int i = 0; i < ndirs; i++) {
         Buf p = { 0 };
-        buf_str(&p, dirs[i]);
-        buf_str(&p, "/");
+        native_lib_dir(&p, dirs[i]);
         buf_str(&p, file);
         if (native_exists(p.p)) {
             char* err = NULL;
@@ -13943,8 +13949,7 @@ static void* native_open_any(RtNativeLib* l, char** problem) {
         Buf p = { 0 };
         for (int d = 0; d < l->ndirs && !h; d++) {
             p.n = 0;
-            buf_str(&p, l->dirs[d]);
-            buf_str(&p, "/");
+            native_lib_dir(&p, l->dirs[d]);
             buf_str(&p, l->files[f]);
             if (native_exists(p.p)) {
                 if (err) { xfree(err); err = NULL; }
@@ -14089,6 +14094,7 @@ void rt_native_cb_lend(RtCb* cb, rv f) {
     cb->f = f;
     cb->tid = sync_tid;
     cb->live = RT_CB_LIVE;
+    cb->running = 0;
 }
 
 int rt_native_cb_enter(RtCb* cb) {
@@ -14099,11 +14105,13 @@ int rt_native_cb_enter(RtCb* cb) {
         native_cb_fail("C called a callback after its release or after the end of the call it was passed to");
         return 1;
     }
+    cb->running++;
     if (rt_mt) sync_input(0);
     return 0;
 }
 
-void rt_native_cb_leave(int st) {
+/* Cres-Code, den C gerufen hat, ist zu Ende: Was ihn verlassen will, wird zum Programmfehler */
+static int native_cb_result(int st) {
     if (st == ST_THROW) {
         rv ex = rt_take_exc();
         rv msg;
@@ -14112,11 +14120,49 @@ void rt_native_cb_leave(int st) {
         rt_fatal("NativeError", "An exception left a callback from C: %s: %s", name, rt_s(msg)->data);
         rt_drop(msg);
         rt_drop(ex);
+        st = ST_FATAL;
     }
     if (st != ST_OK) native_cb_failed = 1;
+    return st;
+}
+
+/* Gibt den Funktionswert eines freigegebenen Rückrufs frei (R-15.26). Im Debugmodus bleibt der
+ * Kontext stehen, damit ein später Aufruf auffällt; unter einem Sanitizer wird er freigegeben
+ * (M52), AddressSanitizer meldet einen späten Aufruf selbst. */
+static int native_cb_end(RtCb* cb) {
+    int st = native_cb_result(rt_drop(cb->f));
+#ifdef CRES_SANITIZE
+    xfree(cb);
+#else
+    if (rt_release) xfree(cb);
+#endif
+    return st;
+}
+
+/* Nach einem Fehler läuft kein Cres-Code mehr (R-15.28): Was ein freigegebener Rückruf erfasst hat,
+ * bleibt stehen. Über diese Liste ist es erreichbar, sonst meldete LeakSanitizer es als Leck. */
+static RtCb* native_cb_lost = NULL;
+
+static void native_cb_lose(RtCb* cb) {
+    mu_lock(&native_mu);
+    cb->next = native_cb_lost;
+    native_cb_lost = cb;
+    mu_unlock(&native_mu);
+}
+
+/* Ende eines Laufs; liefert, ob er gelungen ist. Hat C den Rückruf unterdessen freigegeben, endet
+ * der Funktionswert mit dem letzten Lauf (R-15.26). */
+int rt_native_cb_leave(RtCb* cb, int st) {
+    st = native_cb_result(st);
+    cb->running--;
+    if (cb->live != RT_CB_LIVE && cb->running == 0) {
+        if (st == ST_OK) st = native_cb_end(cb);
+        else native_cb_lose(cb);
+    }
     out_flush();
     fflush(stderr);
     if (rt_mt) sync_input(1);
+    return st;
 }
 
 /* own Func (R-15.26): C hält den Funktionswert bis release */
@@ -14135,16 +14181,16 @@ void rt_native_cb_release(void* ctx) {
         return;
     }
     cb->live = 0;
+    if (cb->running > 0) return;    /* das Ende des Laufs gibt ihn frei (R-15.26) */
+    if (native_cb_failed) {
+        native_cb_lose(cb);
+        return;
+    }
     if (rt_mt) sync_input(0);
-    int st = rt_drop(cb->f);
-    rt_native_cb_leave(st);
-    /* im Debugmodus bleibt der Kontext stehen, damit ein später Aufruf auffällt; unter einem
-     * Sanitizer wird er freigegeben (M52), AddressSanitizer meldet einen späten Aufruf selbst */
-#ifdef CRES_SANITIZE
-    xfree(cb);
-#else
-    if (rt_release) xfree(cb);
-#endif
+    native_cb_end(cb);
+    out_flush();
+    fflush(stderr);
+    if (rt_mt) sync_input(1);
 }
 
 /* const char* aus C als string (kopiert); NULL nur bei string? */

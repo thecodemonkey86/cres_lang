@@ -38,7 +38,9 @@ using compiler.project.SourceFile;
 using compiler.project.Home;
 using compiler.project.HomeError;
 using compiler.syntax.Node;
+using compiler.sema.Program;
 using compiler.gen.CText;
+using compiler.gen.CGen;
 
 // Ergebnis der Übersetzung eines Teils (M30): Nummer und Meldung des C-Compilers ("" bei Erfolg)
 export class PartDone {
@@ -72,6 +74,10 @@ public:
     string headersSum = "";
     // M35: die C-Bibliotheken, deren Objektdateien direkt ins Programm gebunden werden
     string[] boundLibs = [];
+    // die gemeinsam genutzten Bibliotheken (shared: true), die prepareNative zuletzt gebaut hat, und
+    // ihre Ordner
+    string[] sharedLibs = [];
+    string[] sharedDirs = [];
     string runtimeSum = "";
     // ohne Cache: zuletzt übersetzte Laufzeit und ihr Verzeichnis und Modus
     string localRt = "";
@@ -288,7 +294,9 @@ public:
                         continue;
                     }
                     if (n.built()) {
-                        search.push(NativeLib::builtDir(ws.projects[proj].dir, lib));
+                        names.push(lib);
+                        dirs.push(sharedDir(lib));
+                        continue;
                     }
                 }
                 for (string x : ws.projects[proj].nativePaths) {
@@ -310,6 +318,16 @@ public:
             }
         }
         return (names, dirs);
+    }
+
+    // Ordner der gemeinsam genutzten Bibliothek lib aus prepareNative; "" sonst
+    string sharedDir(string lib) {
+        for (i64 i = 0; i < sharedLibs.length; i++) {
+            if (sharedLibs[i] == lib) {
+                return sharedDirs[i];
+            }
+        }
+        return "";
     }
 
     // Übersetzt eine erzeugte C-Datei zu einem Programm. runtimeObj ist eine Objektdatei aus
@@ -379,7 +397,9 @@ public:
             if (libDirs[i].length > 0) {
                 args.push("-L" + libDirs[i]);
                 if (!windows) {
-                    args.push("-Wl,-rpath," + libDirs[i]);
+                    // eine Bibliothek mit shared: true liegt neben dem Programm (copyLibs)
+                    string beside = Env::os() == Os::MacOS ? "@executable_path" : "$ORIGIN";
+                    args.push("-Wl,-rpath," + (libDirs[i] == sharedDir(libs[i]) ? beside : libDirs[i]));
                 }
             }
             args.push("-l" + libs[i]);
@@ -404,16 +424,44 @@ public:
         }
     }
 
-    // Unter Windows liegt die DLL neben dem Programm
+    // Neben dem Programm liegen die Bibliotheken mit shared: true, in beiden Modi (R-15.20), und
+    // unter Windows die DLLs, gegen die es gebunden ist
     void copyLibs(string exe, string[] libs, string[] libDirs) {
+        string exeDir = Path::parent(Path::absolute(exe));
+        for (i64 i = 0; i < sharedLibs.length; i++) {
+            copyBeside(sharedDirs[i], sharedLibs[i], exeDir);
+        }
         if (windows) {
-            string exeDir = Path::parent(Path::absolute(exe));
             for (i64 i = 0; i < libs.length; i++) {
-                if (libDirs[i].length > 0 && !libDirs[i].startsWith("*") && Path::absolute(libDirs[i]) != exeDir) {
-                    discard File::copyFile(Path::join(libDirs[i], libFile(libs[i])), Path::join(exeDir, libFile(libs[i])));
+                if (libDirs[i].length > 0 && !libDirs[i].startsWith("*")) {
+                    copyBeside(libDirs[i], libs[i], exeDir);
                 }
             }
         }
+    }
+
+    // Kopiert die Bibliothek lib aus dem Ordner dir nach exeDir. Steht dort schon dieselbe Datei,
+    // bleibt sie, denn ein laufendes Programm kann sie benutzen.
+    void copyBeside(string dir, string lib, string exeDir) {
+        string from = Path::join(dir, libFile(lib));
+        string to = Path::join(exeDir, libFile(lib));
+        if (Path::absolute(dir) == exeDir || (File::exists(to) && Toolchain::fileSum(to) == Toolchain::fileSum(from))) {
+            return;
+        }
+        try {
+            Toolchain::place(from, to);
+        } catch (Exception e) {
+            throw new ToolchainError("Cannot replace " + to + " (" + e.message + "); a running program may still use the C library \"" + lib + "\"");
+        }
+    }
+
+    // Legt eine Kopie der Datei from als to ab, in einem Schritt: Wer to öffnet, findet die alte
+    // oder die neue Datei, nie eine halbe
+    static void place(string from, string to) {
+        byte[] data = File::readBytes(from);
+        SaveFile w = SaveFile::open(to);
+        w.writeBytes(data[0..]);
+        w.commit();
     }
 
     // ================================================================ Teile und Cache (M30)
@@ -691,7 +739,8 @@ public:
             ProcessResult r = startCompiler(args, dir);
             if (r.exitCode != 0) {
                 string where = n > 1 ? " in part " + k.toString() + " (first function " + t.firstName(k) + ")" : "";
-                throw new ToolchainError("C compiler failed" + where + " (" + cc + ", exit code " + r.exitCode.toString() + "):\n" + (r.output + r.errorOutput).trim() + clashHint(r.output + r.errorOutput));
+                string text = Toolchain::messages(r);
+                throw new ToolchainError("C compiler failed" + where + " (" + cc + ", exit code " + r.exitCode.toString() + "):\n" + text.trim() + clashHint(text));
             }
             cache.put("o", keys[k], objExt(), objs[k]);
             copyLibs(exe, libs, libDirs);
@@ -899,6 +948,9 @@ public:
         StringBuilder b = new StringBuilder();
         b.append(BuildCache::FORMAT + "|native|os " + cast<i64>(Env::os()).toString() + "|cc " + compilerIdentity(cache) + "|sanitize " + sanitize);
         b.append("|defines " + string::join(" ", n.defines) + "|libs " + string::join(" ", n.libs));
+        for (string d : n.include) {
+            b.append("|include " + Toolchain::below(d, projectDir));
+        }
         for (string f : n.coveredFiles()) {
             bool isSource = false;
             for (string s : n.sources) {
@@ -909,26 +961,34 @@ public:
             if (isSource && !withSources) {
                 continue;
             }
-            string rel = f.startsWith(projectDir) ? f.substring(projectDir.length, f.length) : f;
-            b.append("|" + rel + ":" + Toolchain::fileSum(f));
+            b.append("|" + Toolchain::below(f, projectDir) + ":" + NativeLib::contentSum(f));
         }
         return b.toString();
     }
 
-    // Objektdateien der Bibliothek n für ein Programm, das sie enthält (R-15.20): jede Quelle
-    // einzeln, aus dem Cache oder frisch übersetzt nach dir
-    string[] nativeObjects(NativeLib n, string projectDir, mut BuildCache cache, string dir) mut {
-        string start = nativeKey(n, projectDir, cache, false);
+    // Pfad ab dem Projektverzeichnis, außerhalb davon der ganze
+    static string below(string path, string projectDir) {
+        return path.startsWith(projectDir) ? path.substring(projectDir.length, path.length) : path;
+    }
+
+    // Objektdateien der Bibliothek ni des Projekts proj (R-15.20), jede Quelle einzeln übersetzt nach
+    // dir und durchgezählt, denn zwei Quellen können gleich heißen. Für ein Programm, das die
+    // Bibliothek enthält, kommen sie aus dem Cache, wenn sie dort liegen; pic: für nativeShared.
+    string[] nativeObjects(Workspace ws, i64 proj, i64 ni, bool pic, mut BuildCache cache, string dir) mut {
+        ref NativeLib n = ws.projects[proj].nativeLibs[ni];
+        string stem = Path::join(dir, "native_" + proj.toString() + "_" + n.name + "_");
+        bool cached = !pic && cache.on();
+        string start = cached ? nativeKey(n, ws.projects[proj].dir, cache, false) : "";
         string[] objs = [];
         string[] keys = [];
         i64[] todo = [];
         string[][] argLists = [];
         for (i64 k = 0; k < n.sources.length; k++) {
             string src = n.sources[k];
-            string key = Sha256::hexText(start + "|source " + Toolchain::fileSum(src));
+            string key = cached ? Sha256::hexText(start + "|source " + Toolchain::fileSum(src)) : "";
             keys.push(key);
-            string obj = Path::join(dir, "native_" + n.name + "_" + k.toString() + objExt());
-            if (cache.fetch("o", key, objExt(), obj)) {
+            string obj = stem + k.toString() + objExt();
+            if (cached && cache.fetch("o", key, objExt(), obj)) {
                 objs.push(obj);
                 if (cache.trace) {
                     Console::error("build cache: C source " + Path::fileName(src) + " of \"" + n.name + "\" hit");
@@ -938,7 +998,7 @@ public:
             if (cache.trace) {
                 Console::error("build cache: C source " + Path::fileName(src) + " of \"" + n.name + "\" compiled");
             }
-            string[] args = nativeFlags(n, false);
+            string[] args = nativeFlags(n, pic);
             if (msvc) {
                 args.push("/c");
                 args.push(native(src));
@@ -959,28 +1019,39 @@ public:
                 throw new ToolchainError("C compiler failed for " + Path::fileName(n.sources[todo[j]]) + " of the C library \"" + n.name + "\" (" + cc + "):\n" + errors[j]);
             }
         }
-        for (i64 k : todo) {
-            cache.put("o", keys[k], objExt(), objs[k]);
+        if (cached) {
+            for (i64 k : todo) {
+                cache.put("o", keys[k], objExt(), objs[k]);
+            }
         }
         return objs;
     }
 
-    // Baut die Bibliothek n als gemeinsam genutzte Bibliothek in NativeLib::builtDir (für die
-    // Interpreter und für shared: true); symbols sind die Symbole der extern-Deklarationen.
-    // Steht dort schon der Bau aus denselben Eingaben, geschieht nichts.
-    void nativeShared(NativeLib n, string projectDir, string[] symbols, mut BuildCache cache) mut {
-        string outDir = NativeLib::builtDir(projectDir, n.name);
+    // Baut die Bibliothek ni des Projekts proj als gemeinsam genutzte Bibliothek in
+    // NativeLib::builtDir (für die Interpreter und für shared: true); symbols sind die Symbole der
+    // extern-Deklarationen. Steht dort schon der Bau aus denselben Eingaben, geschieht nichts.
+    void nativeShared(Workspace ws, i64 proj, i64 ni, string[] symbols, mut BuildCache cache) mut {
+        ref NativeLib n = ws.projects[proj].nativeLibs[ni];
+        string projectDir = ws.projects[proj].dir;
+        string version = n.version(symbols);
+        string outDir = NativeLib::builtDir(projectDir, n.name, version);
+        sharedLibs.push(n.name);
+        sharedDirs.push(outDir);
         string key = Sha256::hexText(nativeKey(n, projectDir, cache, true) + "|symbols " + string::join(" ", symbols));
         string stamp = Path::join(outDir, "key.txt");
-        string target = Path::join(outDir, libFile(n.name));
-        if (File::exists(stamp) && File::exists(target) && File::readText(stamp) == key) {
+        if (File::exists(Path::join(outDir, libFile(n.name))) && Toolchain::holds(stamp, key)) {
+            BuildCache::touch(stamp, key);
             return;
         }
         string work = freshDir("crescc-native");
         try {
             string built = Path::join(work, libFile(n.name));
-            string[] args = nativeFlags(n, true);
+            string[] args = [];
+            for (string o : nativeObjects(ws, proj, ni, true, mut cache, work)) {
+                args.push(native(o));
+            }
             if (msvc) {
+                args.push("/nologo");
                 StringBuilder def = new StringBuilder();
                 def.append("EXPORTS\n");
                 for (string s : symbols) {
@@ -988,12 +1059,8 @@ public:
                 }
                 string defFile = Path::join(work, n.name + ".def");
                 File::writeText(defFile, def.toString());
-                for (string s : n.sources) {
-                    args.push(native(s));
-                }
                 args.push("/LD");
                 args.push("/Fe" + native(built));
-                args.push("/Fo" + native(work) + "\\");
                 args.push("/link");
                 args.push("/DEF:" + native(defFile));
                 for (string l : n.libs) {
@@ -1001,11 +1068,19 @@ public:
                 }
             } else {
                 args.push("-shared");
-                for (string s : n.sources) {
-                    args.push(s);
-                }
                 args.push("-o");
                 args.push(built);
+                if (Env::os() == Os::MacOS) {
+                    args.push("-Wl,-install_name,@rpath/" + libFile(n.name));
+                } else if (Env::os() == Os::Linux) {
+                    // Sichtbar sind nur die Symbole der Deklarationen, und die Bibliothek ruft ihre
+                    // eigenen Funktionen, auch wenn das Programm gleichnamige enthält
+                    string shown = symbols.length > 0 ? "global:\n    " + string::join(";\n    ", symbols) + ";\n" : "";
+                    string map = Path::join(work, n.name + ".map");
+                    File::writeText(map, "{\n" + shown + "local:\n    *;\n};\n");
+                    args.push("-Wl,--version-script=" + map);
+                    args.push("-Wl,-Bsymbolic");
+                }
                 for (string l : n.libs) {
                     args.push("-l" + l);
                 }
@@ -1015,88 +1090,64 @@ public:
                 throw new ToolchainError("C compiler failed for the C library \"" + n.name + "\" (" + cc + ", exit code " + r.exitCode.toString() + "):\n" + (r.output + r.errorOutput).trim());
             }
             Dir::create(outDir);
-            if (File::exists(stamp)) {
-                File::delete(stamp);
-            }
             string[] made = [libFile(n.name)];
             if (msvc) {
                 made.push(n.name + ".lib");
             }
+            bool all = true;
             for (string m : made) {
                 string to = Path::join(outDir, m);
                 try {
-                    if (File::exists(to)) {
-                        File::delete(to);
-                    }
-                    discard File::copyFile(Path::join(work, m), to);
+                    Toolchain::place(Path::join(work, m), to);
                 } catch (Exception e) {
-                    throw new ToolchainError("Cannot replace " + to + " (" + e.message + "); a running program may still use the C library \"" + n.name + "\"");
+                    // Ein gleichzeitiger Lauf hat sie schon abgelegt, und sein Programm benutzt sie:
+                    // Sie gilt, denn in diesem Ordner liegt nur diese Fassung
+                    all = false;
+                    if (!File::exists(to)) {
+                        throw new ToolchainError("Cannot write " + to + " (" + e.message + ")");
+                    }
                 }
             }
-            File::writeText(stamp, key);
+            if (all) {
+                try {
+                    SaveFile w = SaveFile::open(stamp);
+                    w.writeText(key);
+                    w.commit();
+                } catch (Exception e) {
+                    // der nächste Lauf baut noch einmal
+                }
+            }
             cache.stored = true;
         } finally {
             Toolchain::removeWork(work);
         }
     }
 
+    // Hat die Datei path den Inhalt text?
+    static bool holds(string path, string text) {
+        try {
+            return File::exists(path) && File::readText(path) == text;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     // Symbole, die die extern-Deklarationen des Projekts proj für die Bibliothek lib nennen
     static string[] externSymbols(Workspace ws, i64 proj, string lib) {
-        string[] out = [];
-        string quoted = "\"" + lib + "\"";
-        for (i64 fi = 0; fi < ws.files.length; fi++) {
-            if (ws.files[fi].project != proj) {
-                continue;
-            }
-            for (Node d : ws.files[fi].unit.kids) {
-                if ((d.kind != "class" && d.kind != "handle") || d.kids.length == 0) {
-                    continue;
-                }
-                ref Node last = d.kids[d.kids.length - 1];
-                if (last.kind != "extern" || last.text != quoted) {
-                    continue;
-                }
-                string[] names = [];
-                if (d.kind == "handle") {
-                    if (d.kids.length > 1) {
-                        names.push(d.kids[1].text);
-                    }
-                } else {
-                    for (Node part : d.kids) {
-                        if (part.kind != "members") {
-                            continue;
-                        }
-                        for (Node m : part.kids) {
-                            if (m.kind == "method" && m.kids.length > 1) {
-                                names.push(m.kids[1].text);
-                            }
-                        }
-                    }
-                }
-                for (string s : names) {
-                    bool known = false;
-                    for (string o : out) {
-                        if (o == s) {
-                            known = true;
-                        }
-                    }
-                    if (!known) {
-                        out.push(s);
-                    }
-                }
-            }
-        }
-        return out;
+        return NativeLib::externSymbols(ws, proj, lib);
     }
 
     // Baut die Bibliotheken mit sources, die extern-Deklarationen des Programms nennen
     // (R-15.20). Für ein Programm (forInterp falsch) liefert es die Einträge für libs und
     // libDirs, die in beiden Modi gebunden werden: Objektdateien und Systembibliotheken;
-    // Bibliotheken mit shared: true und alle für den Interpreter entstehen in ihrem Ordner.
+    // Bibliotheken mit shared: true und alle für den Interpreter entstehen in ihrem Ordner und
+    // stehen danach in sharedLibs.
     (string[], string[]) prepareNative(Workspace ws, bool forInterp, mut BuildCache cache, string dir) mut {
         string[] items = [];
         string[] marks = [];
         string[] done = [];
+        sharedLibs = [];
+        sharedDirs = [];
         for (i64 fi = 0; fi < ws.files.length; fi++) {
             i64 proj = ws.files[fi].project;
             if (ws.projects[proj].nativeLibs.length == 0) {
@@ -1127,13 +1178,12 @@ public:
                 }
                 done.push(id);
                 ref NativeLib n = ws.projects[proj].nativeLibs[ni];
-                string projectDir = ws.projects[proj].dir;
                 if (forInterp || n.isShared) {
                     string[] symbols = Toolchain::externSymbols(ws, proj, lib);
-                    nativeShared(n, projectDir, symbols, mut cache);
+                    nativeShared(ws, proj, ni, symbols, mut cache);
                 } else {
                     boundLibs.push(n.name);
-                    string[] objs = nativeObjects(n, projectDir, mut cache, dir);
+                    string[] objs = nativeObjects(ws, proj, ni, false, mut cache, dir);
                     for (string o : objs) {
                         items.push(o);
                         marks.push(Toolchain::OBJ);
@@ -1214,8 +1264,45 @@ private:
         args.push("/DCRES_SANITIZE");
     }
 
+    // Ausgabe des C-Compilers für eine Meldung: Gebundene C-Funktionen heißen im erzeugten Code
+    // anders als in der Bibliothek (CGen.cCallee)
+    static string messages(ProcessResult r) {
+        return (r.output + r.errorOutput).replace(CGen::C_NAME, "");
+    }
+
+    // Meldet der Binder einen Namen als doppelt, der dem Programm vorbehalten ist (R-15.20)?
+    static bool definesReserved(string output) {
+        for (string line : output.split("\n")) {
+            for (string marker : ["LNK2005", "multiple definition of", "duplicate symbol"]) {
+                i64 at = line.indexOf(marker) ?? -1;
+                if (at < 0) {
+                    continue;
+                }
+                string name = "";
+                for (char ch : line.substring(at + marker.length, line.length)) {
+                    if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_') {
+                        name += ch.toString();
+                    } else if (name.length > 0) {
+                        break;
+                    }
+                }
+                if (Env::os() == Os::MacOS && name.startsWith("_")) {
+                    name = name.substring(1, name.length);
+                }
+                if (Program::symbolProblem(name).length > 0) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     // Zwei Bibliotheken mit sources bringen dasselbe C-Symbol mit: Hinweis auf shared: true
     string clashHint(string output) {
+        if (boundLibs.length > 0 && Toolchain::definesReserved(output)) {
+            return "\nA C source of nativeLibraries defines main or a name that begins with rt_, rn_ or cres_; these names belong to the "
+                + "compiled program (make the function static or rename it)";
+        }
         if (boundLibs.length < 2 || !(output.contains("LNK2005") || output.contains("multiple definition of") || output.contains("duplicate symbol"))) {
             return "";
         }
@@ -1230,7 +1317,8 @@ private:
     void invoke(string[] args, string dir) {
         ProcessResult r = startCompiler(args, dir);
         if (r.exitCode != 0) {
-            throw new ToolchainError("C compiler failed (" + cc + ", exit code " + r.exitCode.toString() + "):\n" + (r.output + r.errorOutput).trim() + clashHint(r.output + r.errorOutput));
+            string text = Toolchain::messages(r);
+            throw new ToolchainError("C compiler failed (" + cc + ", exit code " + r.exitCode.toString() + "):\n" + text.trim() + clashHint(text));
         }
     }
 

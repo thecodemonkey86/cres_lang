@@ -1,0 +1,30 @@
+extern("crestest") handle Slip(tl_slip_free);
+
+extern("crestest") class C {
+public:
+    static own Slip tl_slip_new(i64 number);
+    static void tl_slip_take(own Slip a, own Func<i64, i64> f, string text, own Slip b);
+}
+
+class Note {
+public:
+    string text;
+    constructor(string text) {
+        this.text = text;
+    }
+    destructor() {
+        print("frei " + text);
+    }
+}
+
+i32 main(string[] args) {
+    Note m = new Note("main");
+    Note n = new Note("erfasst");
+    print("vorher");
+    C::tl_slip_take(C::tl_slip_new(1), own (i64 x) => {
+        print(n.text);
+        return x;
+    }, "a\u{0}b", C::tl_slip_new(2));
+    print("nicht erreicht");
+    return 0;
+}

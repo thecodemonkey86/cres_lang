@@ -1,0 +1,14 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.28
+# Erwartet: Ausgabe "frei main"; Exit-Code 2; Fehlerausgabe enthält "NativeError"
+# Nach einem gescheiterten Rückruf läuft auch durch release kein Cres-Code mehr: Der gespeicherte
+# Rückruf wird nicht mehr frei.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build

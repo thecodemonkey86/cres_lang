@@ -1,0 +1,6 @@
+extern("crestest") handle Slip(tl_slip_free);
+extern("crestest") handle Other(cres_free); // FEHLER
+
+i32 main(string[] args) {
+    return 0;
+}

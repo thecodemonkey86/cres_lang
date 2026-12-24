@@ -54,6 +54,7 @@ pub enum ProjectKind {
 pub struct NativeLib {
     pub name: String,
     pub line: u32,
+    pub project_dir: PathBuf,
     pub sources: Vec<PathBuf>,
     pub include: Vec<PathBuf>,
     pub defines: Vec<String>,
@@ -68,37 +69,15 @@ impl NativeLib {
         !self.sources.is_empty()
     }
 
-    /// Dateien, von denen die gebaute Bibliothek abhängt (R-15.20): die Quellen, jede Datei im
-    /// Ordner einer Quelle und jede Datei unter den include-Ordnern; sortiert, ohne Wiederholung.
-    pub fn covered_files(&self) -> Vec<PathBuf> {
-        fn below(dir: &Path, deep: bool, out: &mut Vec<PathBuf>) {
-            let Ok(rd) = std::fs::read_dir(dir) else { return };
-            for e in rd.flatten() {
-                let p = e.path();
-                if p.is_file() {
-                    out.push(p);
-                } else if deep && p.is_dir() {
-                    below(&p, true, out);
-                }
-            }
-        }
-        let mut all = Vec::new();
-        let mut dirs: Vec<PathBuf> = Vec::new();
-        for s in &self.sources {
-            all.push(s.clone());
-            if let Some(d) = s.parent() {
-                if !dirs.iter().any(|x| x == d) {
-                    dirs.push(d.to_path_buf());
-                    below(d, false, &mut all);
-                }
-            }
-        }
-        for d in &self.include {
-            below(d, true, &mut all);
-        }
-        all.sort();
-        all.dedup();
-        all
+    /// Pfade relativ zum Projektverzeichnis mit `/`; "" für das Verzeichnis selbst
+    pub fn relative(&self, paths: &[PathBuf]) -> Vec<String> {
+        paths.iter().map(|p| p.strip_prefix(&self.project_dir).unwrap_or(p).to_string_lossy().replace('\\', "/")).collect()
+    }
+
+    /// Dateien, von denen die gebaute Bibliothek abhängt (R-15.20), relativ zum Projektverzeichnis
+    /// und sortiert
+    pub fn covered_files(&self) -> Vec<String> {
+        crate::registry::native_files_of(&self.project_dir, &self.relative(&self.sources), &self.relative(&self.include))
     }
 }
 
@@ -1231,6 +1210,7 @@ impl Workspace {
             let mut n = NativeLib {
                 name: name.clone(),
                 line: e.line,
+                project_dir: root.clone(),
                 sources: Vec::new(),
                 include: Vec::new(),
                 defines: Vec::new(),
@@ -1239,9 +1219,18 @@ impl Workspace {
                 shared: false,
                 optional: false,
             };
+            // Windows unterscheidet in Pfaden keine Groß- und Kleinschreibung
+            let same = |a: &Path, b: &Path| {
+                a == b || (cfg!(windows) && a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase())
+            };
+            let mut seen: Vec<PathBuf> = Vec::new();
             for s in self.native_list(e, "sources", yaml_path) {
                 let p = normalize(&dir.join(&s));
-                if !inside(&p) {
+                let again = seen.iter().any(|x| same(x, &p));
+                seen.push(p.clone());
+                if again {
+                    self.diag(yaml_path, line_of("sources"), "R-15.19", format!("The C source {s} is listed more than once"));
+                } else if !inside(&p) {
                     self.diag(yaml_path, line_of("sources"), "R-15.19", format!("The C source {s} is outside the project directory"));
                 } else if !p.is_file() {
                     self.diag(yaml_path, line_of("sources"), "R-15.19", format!("The C source {s} does not exist"));
@@ -1263,6 +1252,9 @@ impl Workspace {
             n.shared = self.native_flag(e, "shared", yaml_path);
             n.optional = self.native_flag(e, "optional", yaml_path);
             let has_sources = e.get("sources").is_some();
+            if e.get("sources").is_some_and(|x| is_list(x) && x.as_list().is_empty()) {
+                self.diag(yaml_path, line_of("sources"), "R-15.19", format!("The C library \"{name}\" has an empty list of sources"));
+            }
             if has_sources && n.optional {
                 self.diag(yaml_path, line_of("optional"), "R-15.19", format!("The C library \"{name}\" is built from sources and cannot be optional"));
                 n.optional = false;

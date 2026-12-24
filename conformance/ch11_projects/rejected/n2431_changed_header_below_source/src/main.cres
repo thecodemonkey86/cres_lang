@@ -1,0 +1,6 @@
+using acme.nat.Level;
+
+i32 main(string[] args) {
+    print(Level::get().toString());
+    return 0;
+}

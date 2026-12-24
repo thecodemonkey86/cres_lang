@@ -1,0 +1,13 @@
+package acme.nat;
+
+extern("tlevel") class LevelC {
+public:
+    static i64 tv_level();
+}
+
+export class Level {
+public:
+    static i64 get() {
+        return LevelC::tv_level();
+    }
+}

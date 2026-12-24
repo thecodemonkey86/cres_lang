@@ -1,0 +1,16 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.11, R-15.22
+# Erwartet: Ausgabe "vorher\nfrei erfasst\nC: frei 1\nfrei main"; Exit-Code 2; Fehlerausgabe enthält "NativeError"
+# Fehlt die optionale Bibliothek, geht der Besitz an den Argumenten nicht an C: Cres gibt sie frei.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build
+nativeLibraries:
+  - name: tl_absent
+    optional: true

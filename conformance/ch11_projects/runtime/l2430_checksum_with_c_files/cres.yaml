@@ -1,0 +1,16 @@
+# Konformitätstest Kapitel 11 – Laufzeit.
+# Regel: R-11.29, R-15.20
+# Erwartet: Ausgabe "21"; Exit-Code 0
+# Zur Prüfsumme gehören die C-Quellen, alles unter ihren Ordnern und den Ordnern aus include und
+# im Verzeichnis der Bibliothek selbst nur C-Quellen und Kopfdateien.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+registry: registry
+dependencies:
+  - name: acme.nat
+    version: "1.0"
+    allowNative: true

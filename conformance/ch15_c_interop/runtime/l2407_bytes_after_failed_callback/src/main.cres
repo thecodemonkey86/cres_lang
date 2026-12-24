@@ -1,0 +1,21 @@
+extern("crestest") class C {
+public:
+    static void tl_fill_then_call(mut byte[] data, byte value, Func<i64, i64> f);
+}
+
+i32 main(string[] args) {
+    byte[] data = [cast<byte>(cast<ui8>(1)), cast<byte>(cast<ui8>(2)), cast<byte>(cast<ui8>(3))];
+    try {
+        C::tl_fill_then_call(mut data, cast<byte>(cast<ui8>(9)), (i64 x) => {
+            throw new Exception("boom");
+        });
+        print("nicht erreicht");
+    } finally {
+        string line = "";
+        for (byte b : data) {
+            line += (line.length > 0 ? " " : "") + cast<ui8>(b).toString();
+        }
+        print(line);
+    }
+    return 0;
+}

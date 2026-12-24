@@ -1,0 +1,9 @@
+extern("crestest") class C {
+public:
+    static i32 main2();
+    static i32 main(); // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}

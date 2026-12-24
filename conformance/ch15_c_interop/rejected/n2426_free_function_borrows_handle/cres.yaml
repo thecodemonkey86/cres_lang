@@ -1,0 +1,12 @@
+# Konformitätstest Kapitel 15 – muss abgelehnt werden.
+# Regel: R-15.3
+# Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Freigabefunktion übernimmt das Handle; geliehen würde es zweimal frei).
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build
