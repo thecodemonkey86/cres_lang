@@ -1,4 +1,4 @@
-// Konformitätstest Kapitel 13 – muss angenommen werden.
+// Konformitätstest Kapitel 13 – muss übersetzt werden.
 // Regel: R-13.142, R-13.143, R-13.144, R-13.146, R-13.147
 // Erwartet: keine Fehler
 package conformance.ch13;

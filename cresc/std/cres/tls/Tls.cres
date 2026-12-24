@@ -28,6 +28,9 @@ public:
     static own TcpStream? accept(i64 id, i64 nanos) { fail("eingebaut"); }
 }
 
+// Ein Teil der Einstellungen (TlsConfig.pem)
+enum TlsPart { Trusted, Cert, Key }
+
 // Einstellungen einer Seite (R-13.81)
 export class TlsConfig {
 private:
@@ -68,9 +71,14 @@ public:
     }
 
     bool isServer() { return server; }
-    string trustedPem() { return trusted; }
-    string certPem() { return cert; }
-    string keyPem() { return key; }
+
+    // nur für die Standardbibliothek: TlsPart ist außerhalb nicht sichtbar, ein Programm kann den
+    // privaten Schlüssel also nicht wieder auslesen
+    string pem(TlsPart part) {
+        if (part == TlsPart::Trusted) { return trusted; }
+        if (part == TlsPart::Cert) { return cert; }
+        return key;
+    }
 }
 
 class TlsText {
@@ -84,24 +92,24 @@ public:
 export class Tls {
 private:
     constructor() { }
-public:
-    static own TcpStream connect(string host, i32 port, TlsConfig config) {
-        Tls::check(port, config);
-        TcpStream? s = TlsSockets::connect(host, port, -1, config.trustedPem());
-        if (s == null) { fail("connect without a time limit returned null"); }
-        return s;
-    }
-
-    static own TcpStream? connectWithin(string host, i32 port, TlsConfig config, Duration timeout) {
-        Tls::check(port, config);
-        return TlsSockets::connect(host, port, NetText::nanos(timeout), config.trustedPem());
-    }
 
     static void check(i32 port, TlsConfig config) {
         NetText::checkPort(port);
         if (config.isServer()) {
             throw new ArgumentException("connect needs a client configuration");
         }
+    }
+public:
+    static own TcpStream connect(string host, i32 port, TlsConfig config) {
+        Tls::check(port, config);
+        TcpStream? s = TlsSockets::connect(host, port, -1, config.pem(TlsPart::Trusted));
+        if (s == null) { fail("connect without a time limit returned null"); }
+        return s;
+    }
+
+    static own TcpStream? connectWithin(string host, i32 port, TlsConfig config, Duration timeout) {
+        Tls::check(port, config);
+        return TlsSockets::connect(host, port, NetText::nanos(timeout), config.pem(TlsPart::Trusted));
     }
 }
 
@@ -116,7 +124,7 @@ public:
         if (!config.isServer()) {
             throw new ArgumentException("bind needs a server configuration");
         }
-        return TlsSockets::listen(host, port, config.certPem(), config.keyPem());
+        return TlsSockets::listen(host, port, config.pem(TlsPart::Cert), config.pem(TlsPart::Key));
     }
 
     nodiscard own SocketAddress localAddress() { return NetText::address(Sockets::address(id, false)); }

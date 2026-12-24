@@ -709,6 +709,16 @@ public:
         return (true, v);
     }
 
+    // Ist an dieser Stelle schon etwas gemeldet?
+    static bool told(Diag[] found, i32 line, i32 col) {
+        for (Diag x : found) {
+            if (x.line == line && x.col == col) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     static i32 accessRank(Access a) {
         if (a == Access::Private) {
             return 0;
@@ -719,25 +729,36 @@ public:
         return 2;
     }
 
-    // Gleiche Parametertypen (ohne Markierungen)
+    // Gleiche Parametertypen (ohne Markierungen und Besitzform)
     bool sameParamTypes(Types T, PInfo[] a, PInfo[] b) {
         if (a.length != b.length) {
             return false;
         }
         for (i64 i = 0; i < a.length; i++) {
-            bool ok = T.unformed(a[i].ty) == T.unformed(b[i].ty) || T.isError(a[i].ty) || T.isError(b[i].ty);
-            if (!ok) {
+            if (!Program::sameButForm(T, a[i].ty, b[i].ty)) {
                 return false;
             }
         }
         return true;
     }
 
-    // Erfüllt die Methode c die Anforderung r (R-7.20)? Genau die Signatur: Parametertypen und
-    // Markierungen, Ergebnis und mut-Modus des Empfängers; eine Methode mit eigenen where-Schranken
-    // (R-7.30) gibt es nicht für jedes Typargument und erfüllt keine Anforderung ohne solche
+    // Gleicher Typ bis auf die Besitzform, auch unter `?`: shared A? und A? unterscheiden sich nur in ihr
+    static bool sameButForm(Types T, i64 a, i64 b) {
+        i64 x = T.unformed(a);
+        i64 y = T.unformed(b);
+        if (T.kind(x) == TK::Nullable && T.kind(y) == TK::Nullable) {
+            x = T.unformed(T.arg(x, 0));
+            y = T.unformed(T.arg(y, 0));
+        }
+        return x == y || T.isError(a) || T.isError(b);
+    }
+
+    // Hat die Methode c genau die Signatur der Anforderung r (R-7.20): Parametertypen, Besitzformen
+    // und Markierungen, Ergebnis und mut-Modus des Empfängers? Eine Methode mit eigenen
+    // where-Schranken (R-7.30) gibt es nicht für jedes Typargument und erfüllt keine Anforderung
+    // ohne solche
     static bool fulfils(Types T, MethodInfo c, MethodInfo r) {
-        if (!c.hasBody || c.mutThis != r.mutThis || !Program::sameParamsStatic(T, c.params, r.params)) {
+        if (!c.hasBody || c.mutThis != r.mutThis || !Program::sameParams(T, c.params, r.params)) {
             return false;
         }
         if (c.wh != null && r.wh == null) {
@@ -746,17 +767,28 @@ public:
         return c.ret.same(r.ret) || T.isError(c.ret.ty);
     }
 
-    static bool sameParamsStatic(Types T, PInfo[] a, PInfo[] b) {
+    // Gleiche Parametertypen, Besitzformen und Markierungen. own vor einem shared- oder weak-Typ zählt
+    // nicht: own T x mit T = shared Foo ist der Parameter shared Foo x (R-7.13)
+    static bool sameParams(Types T, PInfo[] a, PInfo[] b) {
         if (a.length != b.length) {
             return false;
         }
         for (i64 i = 0; i < a.length; i++) {
-            bool ok = T.unformed(a[i].ty) == T.unformed(b[i].ty) || T.isError(a[i].ty) || T.isError(b[i].ty);
-            if (!ok || a[i].mode != b[i].mode) {
+            bool ok = a[i].ty == b[i].ty || T.isError(a[i].ty) || T.isError(b[i].ty);
+            if (!ok || Program::passing(T, a[i]) != Program::passing(T, b[i])) {
                 return false;
             }
         }
         return true;
+    }
+
+    // Wie ein Parameter übergeben wird: Einer vom Typ shared T oder weak T, auch unter ?, behält den
+    // Wert auch ohne own (V-9)
+    static Mode passing(Types T, PInfo p) {
+        if (p.mode == Mode::Own && (T.isShared(p.ty) || T.weakInner(p.ty) >= 0)) {
+            return Mode::Read;
+        }
+        return p.mode;
     }
 
     // m mit den methodeneigenen Typ-Parametern von x an deren Stelle (R-7.13): value<U>(U x)
@@ -816,6 +848,24 @@ public:
         return out;
     }
 
+    // Was der Methode m fehlt, um b zu überschreiben (R-7.13); "" heißt nichts
+    string overrideProblem(mut Types T, MethodInfo m, MethodInfo b) {
+        MethodInfo am = alignedTo(mut T, m, b);
+        if (!Program::sameParams(T, b.params, am.params) || b.mutThis != m.mutThis) {
+            return "overrides a method with different borrowing";
+        }
+        if (!b.ret.same(am.ret) && !T.isError(b.ret.ty) && !T.isError(am.ret.ty)) {
+            return "overrides a method with a different return type";
+        }
+        if (!sameBounds(mut T, m, b)) {
+            return "overrides a method with different type parameter constraints";
+        }
+        if (Program::accessRank(m.access) < Program::accessRank(b.access)) {
+            return "cannot reduce visibility when overriding a method";
+        }
+        return "";
+    }
+
     // Haben die Methoden a und b dieselbe Signatur? Parametertypen und Markierungen wie sameParams,
     // dabei stehen die Typ-Parameter von b für die von a (R-7.13): id<U>(U x) und id<T>(T x)
     bool sameSignature(mut Types T, MethodInfo a, MethodInfo b) {
@@ -823,10 +873,10 @@ public:
             return false;
         }
         if (a.tparams.length == 0 || a.tparams.length != b.tparams.length) {
-            return sameParams(T, a.params, b.params);
+            return Program::sameParams(T, a.params, b.params);
         }
         MethodInfo x = alignedTo(mut T, b, a);
-        return sameParams(T, a.params, x.params);
+        return Program::sameParams(T, a.params, x.params);
     }
 
     // wie sameSignature, ohne die Markierungen (Besitzform und mut)
@@ -839,19 +889,6 @@ public:
         }
         MethodInfo x = alignedTo(mut T, b, a);
         return sameParamTypes(T, a.params, x.params);
-    }
-
-    // Gleiche Parametertypen und Markierungen
-    bool sameParams(Types T, PInfo[] a, PInfo[] b) {
-        if (!sameParamTypes(T, a, b)) {
-            return false;
-        }
-        for (i64 i = 0; i < a.length; i++) {
-            if (a[i].mode != b[i].mode) {
-                return false;
-            }
-        }
-        return true;
     }
 
     void collectNamed(Types T, i64 t, mut i64[] out) {
@@ -3516,21 +3553,22 @@ private:
         return null;
     }
 
-    // R-7.20: Hat die Klasse def eine Methode, die die Anforderung r des Obertyps inst erfüllt?
-    // (mit den Typargumenten von inst; dieselbe Fassung ruft zur Laufzeit ein Aufruf über inst)
-    bool fulfilled(mut Types T, i64 def, i64 inst, MethodInfo r) {
+    // R-7.20: Die Methode der Klasse def, die die Anforderung r des Obertyps inst erfüllt (mit den
+    // Typargumenten von inst; dieselbe Fassung ruft zur Laufzeit ein Aufruf über inst), auch wenn sie
+    // nicht public ist; null ohne
+    MethodInfo? fulfilling(mut Types T, i64 def, i64 inst, MethodInfo r) {
         (i64 via, i64 member) = implOf(mut T, def, inst, r.member);
         if (member < 0) {
-            return false;
+            return null;
         }
         MethodInfo? c = methodAt(mut T, via, member);
         if (c == null) {
-            return false;
+            return null;
         }
         MethodInfo a = alignedTo(mut T, c, r);
         MethodInfo seen = r.copied();
         seen.via = inst;
-        return Program::fulfils(T, a, r) && sameBounds(mut T, c, seen);
+        return Program::fulfils(T, a, r) && sameBounds(mut T, c, seen) ? c : null;
     }
 
     // [t] und alle Obertypen
@@ -3758,22 +3796,19 @@ private:
             // Mixins importiert sind (R-7.21)
             i64 xi = -1;
             // R-7.21: Die eigene Fassung tritt für jede Mixin-Methode mit Rumpf ein und muss deshalb zu
-            // jeder passen wie eine überschreibende Methode (R-7.13)
+            // jeder passen wie eine überschreibende Methode (R-7.13, V-8.2)
             string misfit = "";
+            bool mixinNodiscard = false;
             for (i64 k = 0; k < mixinMethods.length; k++) {
                 ref MethodInfo mx = mixinMethods[k];
                 if (mx.name == m.name && mx.tparams.length == m.tparams.length && sameParamTypesOf(mut T, mx, m)) {
                     if (xi < 0 || (mx.hasBody && !mixinMethods[xi].hasBody)) {
                         xi = k;
                     }
-                    if (mx.hasBody && misfit == "") {
-                        MethodInfo am = alignedTo(mut T, m, mx);
-                        if (!sameParams(T, mx.params, am.params) || mx.mutThis != m.mutThis) {
-                            misfit = " overrides a method with different borrowing";
-                        } else if (!mx.ret.same(am.ret) && !T.isError(mx.ret.ty) && !T.isError(am.ret.ty)) {
-                            misfit = " overrides a method with a different return type";
-                        } else if (!sameBounds(mut T, m, mx)) {
-                            misfit = " overrides a method with different type parameter constraints";
+                    if (mx.hasBody) {
+                        mixinNodiscard = mixinNodiscard || mx.isNodiscard;
+                        if (misfit == "") {
+                            misfit = overrideProblem(mut T, m, mx);
                         }
                     }
                 }
@@ -3781,29 +3816,28 @@ private:
             bool isOverride = m.modifier == "override";
             if (bi >= 0) {
                 ref MethodInfo bm = inherited[bi];
-                MethodInfo am = alignedTo(mut T, m, bm);
-                if (bm.isNodiscard && !m.isNodiscard) {
+                if ((bm.isNodiscard || mixinNodiscard) && !m.isNodiscard) {
                     out.push(mk(file, m.line, m.col, "R-8.15", m.name + " must retain nodiscard"));
                 } else if (!bm.overridable()) {
                     out.push(mk(file, m.line, m.col, "R-7.13", m.name + " is not virtual in the base class"));
                 } else if (!isOverride) {
                     out.push(mk(file, m.line, m.col, "R-7.13", m.name + " overrides an inherited method and requires override"));
-                } else if (!sameParams(T, bm.params, am.params) || bm.mutThis != m.mutThis) {
-                    out.push(mk(file, m.line, m.col, "R-7.13", m.name + " overrides a method with different borrowing"));
-                } else if (!bm.ret.same(am.ret) && !T.isError(bm.ret.ty) && !T.isError(am.ret.ty)) {
-                    out.push(mk(file, m.line, m.col, "R-7.13", m.name + " overrides a method with a different return type"));
-                } else if (!sameBounds(mut T, m, bm)) {
-                    out.push(mk(file, m.line, m.col, "R-7.13", m.name + " overrides a method with different type parameter constraints"));
-                } else if (accessRank(m.access) < accessRank(bm.access)) {
-                    out.push(mk(file, m.line, m.col, "R-7.13", m.name + " cannot reduce visibility when overriding a method"));
-                } else if (misfit != "") {
-                    out.push(mk(file, m.line, m.col, "R-7.13", m.name + misfit));
+                } else {
+                    string problem = overrideProblem(mut T, m, bm);
+                    if (problem == "") {
+                        problem = misfit;
+                    }
+                    if (problem != "") {
+                        out.push(mk(file, m.line, m.col, "R-7.13", m.name + " " + problem));
+                    }
                 }
             } else if (xi >= 0) {
                 if (mixinMethods[xi].hasBody && !isOverride) {
                     out.push(mk(file, m.line, m.col, "R-7.21", m.name + " is also provided by a mixin and requires override"));
+                } else if (mixinNodiscard && !m.isNodiscard) {
+                    out.push(mk(file, m.line, m.col, "R-8.15", m.name + " must retain nodiscard"));
                 } else if (misfit != "") {
-                    out.push(mk(file, m.line, m.col, "R-7.13", m.name + misfit));
+                    out.push(mk(file, m.line, m.col, "R-7.13", m.name + " " + misfit));
                 }
             } else if (isOverride) {
                 out.push(mk(file, m.line, m.col, "R-7.13", m.name + " does not override a method"));
@@ -3903,7 +3937,16 @@ private:
                     continue;
                 }
                 MethodInfo r = r0.substituted(mut T, map);
-                if (!d.isAbstract && !fulfilled(mut T, def, t, r)) {
+                MethodInfo? c = fulfilling(mut T, def, t, r);
+                if (c != null && c.access == Access::Public) {
+                    continue;
+                }
+                if (c != null && c.owner == def) {
+                    // über das Mixin ruft sie jeder, seine Methoden sind public (R-7.18)
+                    if (!Program::told(out, c.line, c.col)) {
+                        out.push(mk(file, c.line, c.col, "R-7.20", c.name + " satisfies a requirement of a mixin and must be public"));
+                    }
+                } else if (!d.isAbstract) {
                     out.push(mk(file, reqLines[ri], reqCols[ri], "R-7.20",
                         "The requirement " + r.name + " of " + defs[T.idOf(t)].name + " is not satisfied"));
                 }

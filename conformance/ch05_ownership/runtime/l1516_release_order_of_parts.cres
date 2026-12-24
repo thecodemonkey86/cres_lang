@@ -1,0 +1,72 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: V-7
+// Erwartet: Ausgabe "vector\n~v1\n~v2\n~v3\nfixed\n~f1\n~f2\nnested\n~n1\n~n2\n~n3\nclear\n~c1\n~c2\ncleared\nreplace\n~r1\n~r2\nreplaced\n~r3\ntuple\n~t2\n~t1\nchanged\n~t4\n~t3\nenum\n~e2\n~e1\nlambda\nabc\n~c\n~a\n~b\nshared\n~s2\n~s1\nend"; Exit-Code 0
+// Freigabe der Teile eines Werts: Die Teile eines Tupels, die Daten einer Enum-Variante und die
+// erfassten Werte eines own-Lambdas (in der Reihenfolge ihrer ersten Nennung) gehen rückwärts wie
+// Felder, die Elemente eines Vektors und eines festen Arrays von vorn nach hinten, auch bei clear()
+// und wenn der ganze Wert ersetzt wird.
+class Part {
+public:
+    string name;
+    constructor(string name) { this.name = name; }
+    destructor() { print("~" + name); }
+}
+
+enum Pair { Both(Part a, Part b), None }
+
+i32 main(string[] args) {
+    {
+        Part[] v = [new Part("v1"), new Part("v2"), new Part("v3")];
+        print("vector");
+    }
+    {
+        Part[2] f = [new Part("f1"), new Part("f2")];
+        print("fixed");
+    }
+    {
+        Part[][] n = [[new Part("n1"), new Part("n2")], [new Part("n3")]];
+        print("nested");
+    }
+    {
+        Part[] c = [new Part("c1"), new Part("c2")];
+        print("clear");
+        c.clear();
+        print("cleared");
+    }
+    {
+        Part[] r = [new Part("r1"), new Part("r2")];
+        print("replace");
+        r = [new Part("r3")];
+        print("replaced");
+    }
+    {
+        (Part, Part) t = (new Part("t1"), new Part("t2"));
+        print("tuple");
+        t = (new Part("t3"), new Part("t4"));
+        print("changed");
+    }
+    {
+        Pair e = Pair::Both(new Part("e1"), new Part("e2"));
+        print("enum");
+    }
+    {
+        Part b = new Part("b");
+        Part a = new Part("a");
+        Part c = new Part("c");
+        Func<void> f = own () => {
+            if (b.name == "x") {
+                print("x");
+            }
+            print(a.name + b.name + c.name);
+        };
+        print("lambda");
+        f();
+    }
+    {
+        shared (Part, Part) s = (new Part("s1"), new Part("s2"));
+        shared (Part, Part) other = s;
+        print("shared");
+    }
+    print("end");
+    return 0;
+}

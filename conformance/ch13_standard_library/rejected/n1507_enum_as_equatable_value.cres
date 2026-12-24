@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.22, R-13.8
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Enum ohne Daten hat ==, wird aber nicht in Equatable umgewandelt).
+enum Color { Red, Green }
+
+i32 main(string[] args) {
+    Color c = Color::Red;
+    print((c == Color::Green).toString());
+    Equatable<Color> e = c; // FEHLER
+    print(e.equals(Color::Red).toString());
+    return 0;
+}

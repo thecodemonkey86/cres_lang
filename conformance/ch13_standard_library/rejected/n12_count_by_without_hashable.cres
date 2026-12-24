@@ -1,4 +1,4 @@
-// Konformitätstest Kapitel 13 – abgelehnt.
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
 // Regel: R-7.26, R-13.9
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile.
 using cres.collections.Deque;

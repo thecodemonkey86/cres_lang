@@ -1,0 +1,3 @@
+// Name: ref mut weak Foo?[3] xs = mut this.seen;
+// Lesart: refDecl
+class T { void m() { ref mut weak Foo?[3] xs = mut this.seen; } }

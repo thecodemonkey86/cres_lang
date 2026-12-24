@@ -1,0 +1,118 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17, R-13.18, R-13.32, R-13.120, R-13.121, R-13.123, V-7
+// Erwartet: Ausgabe "map: v3 k3 v1 k1 v2 k2 \nmap clear: v2 k2 v1 k1 v3 k3 \nset: s3 s1 s2 \nset clear: s2 s1 s3 \nsorted map: v1 k1 v2 k2 v3 k3 \nsorted map clear: v1 k1 v2 k2 v3 k3 \nsorted set: s1 s2 s3 \nsorted set clear: s1 s2 s3 \ndeque: s1 s2 s3 \ndeque clear: s1 s2 s3 \nqueue: s1 s2 s3 \nqueue clear: s1 s2 s3 "; Exit-Code 0
+// Freigabe der Elemente einer Sammlung: Map und Set am Lebensende von hinten nach vorn, mit clear()
+// von vorn nach hinten, die sortierten Sammlungen und Deque immer von vorn nach hinten. In jedem
+// Eintrag geht der Wert vor dem Schlüssel.
+using cres.collections.Map;
+using cres.collections.Set;
+using cres.collections.SortedMap;
+using cres.collections.SortedSet;
+using cres.collections.Deque;
+using cres.collections.PriorityQueue;
+using cres.io.Console;
+
+class Item {
+    import Hashable;
+    import Comparable<Item>;
+public:
+    string kind;
+    i64 n;
+
+    constructor(string kind, i64 n) {
+        this.kind = kind;
+        this.n = n;
+    }
+
+    i64 hash() { return n; }
+    bool equals(Item other) { return n == other.n; }
+    i32 compareTo(Item other) { return n < other.n ? -1 : (n == other.n ? 0 : 1); }
+
+    destructor() { Console::write(kind + n.toString() + " "); }
+}
+
+class Fill {
+public:
+    static void map(bool clear) {
+        Map<Item, Item> m = new Map<Item, Item>();
+        m.put(new Item("k", 2), new Item("v", 2));
+        m.put(new Item("k", 1), new Item("v", 1));
+        m.put(new Item("k", 3), new Item("v", 3));
+        Console::write(clear ? "map clear: " : "map: ");
+        if (clear) { m.clear(); }
+    }
+
+    static void set(bool clear) {
+        Set<Item> s = new Set<Item>();
+        s.add(new Item("s", 2));
+        s.add(new Item("s", 1));
+        s.add(new Item("s", 3));
+        Console::write(clear ? "set clear: " : "set: ");
+        if (clear) { s.clear(); }
+    }
+
+    static void sortedMap(bool clear) {
+        SortedMap<Item, Item> m = new SortedMap<Item, Item>();
+        m.put(new Item("k", 2), new Item("v", 2));
+        m.put(new Item("k", 1), new Item("v", 1));
+        m.put(new Item("k", 3), new Item("v", 3));
+        Console::write(clear ? "sorted map clear: " : "sorted map: ");
+        if (clear) { m.clear(); }
+    }
+
+    static void sortedSet(bool clear) {
+        SortedSet<Item> s = new SortedSet<Item>();
+        s.add(new Item("s", 2));
+        s.add(new Item("s", 1));
+        s.add(new Item("s", 3));
+        Console::write(clear ? "sorted set clear: " : "sorted set: ");
+        if (clear) { s.clear(); }
+    }
+
+    static void deque(bool clear) {
+        Deque<Item> d = new Deque<Item>();
+        d.pushBack(new Item("s", 2));
+        d.pushFront(new Item("s", 1));
+        d.pushBack(new Item("s", 3));
+        Console::write(clear ? "deque clear: " : "deque: ");
+        if (clear) { d.clear(); }
+    }
+
+    static void queue(bool clear) {
+        PriorityQueue<Item> q = new PriorityQueue<Item>();
+        q.push(new Item("s", 1));
+        q.push(new Item("s", 2));
+        q.push(new Item("s", 3));
+        Console::write(clear ? "queue clear: " : "queue: ");
+        if (clear) { q.clear(); }
+    }
+}
+
+i32 main(string[] args) {
+    bool[] both = [false, true];
+    for (bool clear : both) {
+        Fill::map(clear);
+        print("");
+    }
+    for (bool clear : both) {
+        Fill::set(clear);
+        print("");
+    }
+    for (bool clear : both) {
+        Fill::sortedMap(clear);
+        print("");
+    }
+    for (bool clear : both) {
+        Fill::sortedSet(clear);
+        print("");
+    }
+    for (bool clear : both) {
+        Fill::deque(clear);
+        print("");
+    }
+    for (bool clear : both) {
+        Fill::queue(clear);
+        print("");
+    }
+    return 0;
+}

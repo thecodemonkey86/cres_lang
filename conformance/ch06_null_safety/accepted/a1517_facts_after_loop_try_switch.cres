@@ -1,0 +1,93 @@
+// Konformitätstest Kapitel 6 – muss übersetzt werden.
+// Regel: R-6.8, R-6.10, R-8.26
+// Eine Endlosschleife ohne break und ein try, dessen Block und catch-Blöcke alle nicht normal enden,
+// enden nicht normal: Der Zweig trägt nichts zum Stand danach bei, und eine Methode braucht dahinter
+// kein return. Nach einem switch gilt die Schnittmenge der Stände aller Fälle, die normal enden.
+class Node {
+public:
+    i64 id = 0;
+    void run() { }
+}
+
+class Util {
+public:
+    static void forever(own Node? n) {
+        if (n == null) {
+            while (true) {
+                while (true) {
+                    break;
+                }
+            }
+        }
+        n.run();
+    }
+    static void loops(own Node? a, own Node? b) {
+        if (a == null) {
+            for (;;) { }
+        }
+        if (b == null) {
+            do { } while (true);
+        }
+        a.run();
+        b.run();
+    }
+    static void attempt(own Node? n) {
+        if (n == null) {
+            try {
+                throw new Exception("leer");
+            } catch (IOException e) {
+                return;
+            } catch (Exception e) {
+                fail("leer");
+            }
+        }
+        n.run();
+    }
+    static void cleanup(own Node? n) {
+        if (n == null) {
+            try {
+                print("leer");
+            } finally {
+                fail("leer");
+            }
+        }
+        n.run();
+    }
+    static void choose(i64 k, own Node? n) {
+        switch (k) {
+            case 1: n = new Node();
+            case 2:
+                if (n == null) {
+                    n = new Node();
+                    break;
+                }
+            case 3: return;
+            default: assert(k > 3 && n != null, "leer");
+        }
+        n.run();
+    }
+    static i64 endless(i64 k) {
+        while (true) {
+            if (k > 0) {
+                return k;
+            }
+        }
+    }
+    static i64 either(i64 k) {
+        try {
+            return k;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Util::forever(new Node());
+    Util::loops(new Node(), new Node());
+    Util::attempt(new Node());
+    Util::cleanup(new Node());
+    Util::choose(1, null);
+    print((Util::endless(1) + Util::either(2)).toString());
+    return 0;
+}

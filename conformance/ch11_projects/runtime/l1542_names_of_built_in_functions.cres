@@ -1,0 +1,43 @@
+// Konformitätstest Kapitel 11 – Laufzeit.
+// Regel: R-11.8
+// Erwartet: Ausgabe "Zahl 7\ngeerbt 8\n12\n5\ntrue"; Exit-Code 0
+// Member, auch geerbte, und lokale Variablen verdecken eine eingebaute Funktion gleichen Namens; ein
+// Typ dieses Namens verdeckt sie nicht, weil ein Aufruf keinen Typ meint
+using cres.io.Console;
+
+class Out {
+public:
+    void print(i64 n) {
+        Out::line("Zahl " + n.toString());
+    }
+    static void line(string text) {
+        Console::write(text + "\n");
+    }
+}
+
+class Sub : Out {
+public:
+    void show() {
+        print(7);
+        Out::line("geerbt 8");
+    }
+}
+
+class take {
+public:
+    i64 x = 5;
+}
+
+i32 main(string[] args) {
+    new Sub().show();
+    {
+        Func<i64, i64> same = own (i64 a) => a + 2;
+        print(same(10).toString());
+    }
+    take t = new take();
+    i64? n = t.x;
+    i64? old = take(mut n);
+    print((old ?? 0).toString());
+    print((n == null).toString());
+    return 0;
+}

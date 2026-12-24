@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 9 – muss abgelehnt werden.
+// Regel: R-9.10
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (throw im finally-Block, auch wenn das innere catch die Exception fangen würde).
+package conformance.ch09;
+
+class T {
+public:
+    void m() {
+        try {
+            print("x");
+        } finally {
+            try {
+                throw new Exception("y"); // FEHLER
+            } catch (Exception e) {
+                print(e.message);
+            }
+        }
+    }
+}

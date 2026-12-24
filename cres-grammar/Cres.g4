@@ -1,4 +1,5 @@
-// Cres – ausführbare Grammatik (ANTLR4), Stand: Spezifikationsgerüst Entwurf 0.15
+// Cres – ausführbare Grammatik (ANTLR4), normativ (Kapitel 1, R-1.1; Kapitel 2 und 3 stehen im
+// Spezifikationsgerüst)
 //
 // Bedingte Kompilierung (#if / #elif / #else / #endif) wird vor dem Parsen von
 // tools/preprocess.py aufgelöst; die Grammatik sieht keine Direktiven.
@@ -13,16 +14,16 @@
 //   - Die Größe eines festen Arrays (i32[N]) muss zur Compilezeit feststehen.
 //   - Öffentliche Member exportierter Typen verwenden in ihrer Signatur nur
 //     exportierte Typen.
-//   - Der Initialisierer einer ref-Deklaration ist ein Ort (Variable, Feld-
-//     oder Indexzugriff), kein temporärer Wert.
+//   - Der Initialisierer einer ref-Deklaration liefert einen Borrow (R-5.17):
+//     ein Ort oder ein Aufruf mit dem Ergebnis ref T, kein eigener Zwischenwert.
 //   - Bei "e as T" ist T eine Klasse oder ein Mixin ohne "?"; das Ergebnis
 //     ist nullbar.
 //   - Enum-Werte sind eindeutig und liegen im Bereich von i32; ein Enum mit
 //     Zahlwerten hat keine Varianten mit Daten.
-//   - "&" in Typargumenten nur bei den Parametern von Func, nicht beim
+//   - "mut" in Typargumenten nur bei den Parametern von Func, nicht beim
 //     Rückgabetyp und nicht bei anderen generischen Typen.
 //   - Ein zurückgegebener Borrow (Rückgabetyp ref T) geht von this aus;
-//     "return &e;" nur bei ref T&.
+//     "return mut e;" nur bei ref mut T.
 //   - Vor "::" steht ein Typ, vor "." ein Wert oder ein Paketname
 //     (statische Member, Konstanten und Enum-Varianten nur mit "::").
 
@@ -49,7 +50,7 @@ classDecl
     : ABSTRACT? CLASS identifier typeParams? (':' typeName)? '{' classMember* '}'
     ;
 typeParams      : '<' typeParam (',' typeParam)* '>' ;
-// Mehrere Constraints werden mit & verbunden: T : Comparable & Printable.
+// Mehrere Constraints werden mit & verbunden: T : Comparable<T> & Printable.
 // new() verlangt einen parameterlosen Konstruktor und erlaubt new T().
 typeParam       : identifier (':' constraint ('&' constraint)*)? ;
 constraint      : typeName | NEW '(' ')' ;
@@ -66,7 +67,7 @@ classMember
     ;
 accessLabel     : (PUBLIC | PRIVATE | PROTECTED) ':' ;
 fieldDecl       : (STATIC? CONST)? type identifier ('=' expression)? ';' ;
-// Generische Methoden: T max<T : Comparable>(T a, T b). Typargumente werden
+// Generische Methoden: T max<T : Comparable<T>>(T a, T b). Typargumente werden
 // beim Aufruf nur abgeleitet, nie ausgeschrieben.
 // nodiscard: Das Ergebnis darf auch mit discard nicht verworfen werden.
 methodDecl
@@ -118,7 +119,13 @@ param           : MUT? type identifier ;
 // ------------------------------------------------------------------ Typen
 
 // ref T / ref mut T : Die Methode liefert einen Borrow, der von this ausgeht (Kapitel 5, R-5.23).
-returnType      : VOID | type | REF MUT? baseType typeSuffix* ;
+returnType      : VOID | type | REF MUT? borrowType ;
+// Hinter ref steht keine Besitzform, außer shared oder weak vor einem Vektor oder festen Array:
+// Dort ist es die Form der Elemente (Kapitel 5, R-5.17).
+borrowType
+    : baseType typeSuffix*
+    | (SHARED | WEAK) baseType '?'? arraySuffix typeSuffix*
+    ;
 type            : ownership? baseType typeSuffix* ;
 ownership       : OWN | SHARED | WEAK ;
 baseType        : primitiveType | typeName | tupleType ;
@@ -130,7 +137,8 @@ typeArg         : MUT? type | VOID ;
 tupleType       : '(' type ',' type (',' type)* ')' ;
 // T[] ist ein Vektor, T[16], T[N] oder T[Typ::N] ein festes Array (N: static const).
 // Slices sind der Bibliothekstyp Slice<T>.
-typeSuffix      : '?' | '[' arraySize? ']' ;
+typeSuffix      : '?' | arraySuffix ;
+arraySuffix     : '[' arraySize? ']' ;
 arraySize       : IntLiteral | identifier | staticRef ;
 primitiveType
     : BOOL | CHAR | BYTE | STRING
@@ -164,10 +172,10 @@ statement
 
 localVarDecl    : CONST? (type | VAR) identifier ('=' expression)? ;
 // Benannter Borrow, gilt bis zum Ende des Blocks: lesend ohne Markierung,
-// veränderbar mit mut vor Typ und Initialisierer. Keine Besitzform, kein var.
+// veränderbar mit mut vor Typ und Initialisierer. Kein var; zur Besitzform siehe borrowType.
 refDecl
-    : REF baseType typeSuffix* identifier '=' expression
-    | REF MUT baseType typeSuffix* identifier '=' MUT expression
+    : REF borrowType identifier '=' expression
+    | REF MUT borrowType identifier '=' MUT expression
     ;
 tupleDecl       : '(' type identifier (',' type identifier)+ ')' '=' expression ;
 

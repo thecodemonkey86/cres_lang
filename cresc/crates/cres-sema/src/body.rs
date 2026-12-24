@@ -2277,7 +2277,7 @@ impl<'p> Checker<'p> {
             }
             S::Throw(e) => {
                 if self.frame().in_finally > 0 {
-                    self.err(s.span, "R-9.10", "throw would exit a finally block");
+                    self.err(s.span, "R-9.10", "throw is not allowed in a finally block");
                 }
                 let t = self.expr(e, None);
                 self.require_exception(&t, e.span, "R-9.5");

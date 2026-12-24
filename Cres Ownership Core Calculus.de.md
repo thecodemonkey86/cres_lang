@@ -2,7 +2,7 @@
 
 [English](Cres%20Ownership%20Core%20Calculus.md)
 
-Stand: 22.11.2026, Entwurf 0.9. Dieses Dokument füllt Kapitel 5 des „Cres Spezifikationsgerüsts“. Es beschreibt Ownership und Borrowing als kleine Kernsprache **FCres** mit Typregeln, Auswertungsregeln und einem Sicherheitssatz, nach dem Vorbild von Featherweight Java.
+Dieses Dokument ist Kapitel 5 der Sprachspezifikation; alle Kapitel zeigt das „Cres Spezifikationsgerüst“. Es beschreibt Ownership und Borrowing als kleine Kernsprache **FCres** mit Typregeln, Auswertungsregeln und einem Sicherheitssatz, nach dem Vorbild von Featherweight Java.
 
 Die Oberflächensprache wird in Abschnitt 7 auf FCres abgebildet. Die Regeln dort sind normativ für den Compiler; FCres selbst ist ein Hilfsmittel für Spezifikation und Beweis, keine Sprache, die jemand schreibt.
 
@@ -21,13 +21,13 @@ V-1 bis V-11 sind entschieden; V-3 ist gegenüber dem ersten Vorschlag um `take`
 | Nr. | Festlegung | Begründung |
 |---|---|---|
 | V-1 | `shared`-Objekte sind veränderbar. Die Exklusivität wird für sie zur Laufzeit geprüft (Sperrzustand pro Objekt); ein Verstoß wirft `BorrowError` – in **beiden** Modi, weil die Prüfung die Speichersicherheit trägt. | Ohne Prüfung könnte über einen zweiten `shared`-Alias ein Vektor wachsen, über den gerade iteriert wird. Alternative: `shared` nur lesend; dann lassen sich Graphen und Beobachter-Strukturen nicht verändern. |
-| V-2 | Ein Pfad geht nie *durch* ein `shared`- oder `weak`-Feld hindurch. `this.next.name()` übersetzt der Compiler in eine lokale Kopie: `shared Node t = this.next; t.name();` | Die Sperre braucht eine Variable, die das Objekt für die Dauer des Zugriffs am Leben hält. Entspricht der Regel aus Abschnitt 4 der Designentscheidungen, dass nullbare Felder vor dem Zugriff in eine lokale Variable geholt werden. |
+| V-2 | Ein Pfad geht nie *durch* ein `shared`- oder `weak`-Feld hindurch. `this.next.name()` übersetzt der Compiler in eine lokale Kopie: `shared Node t = this.next; t.name();`. Das Schreibrecht richtet sich dabei weiter nach dem geschriebenen Pfad: Ist `this.next` dort nur lesbar (V-8, Tabelle in 3.1), dann ist es auch die Hilfsvariable `t` (präzisiert am 24.12.2026). | Die Sperre braucht eine Variable, die das Objekt für die Dauer des Zugriffs am Leben hält. Entspricht der Regel aus Abschnitt 4 der Designentscheidungen, dass nullbare Felder vor dem Zugriff in eine lokale Variable geholt werden. |
 | V-3 | Aus einem Feld kann nicht herausbewegt werden. Stattdessen gibt es zwei eingebaute Funktionen: `replace(mut x.f, neu)` setzt den neuen Wert ein und gibt den alten zurück; `take(mut x.f)` gibt es nur für nullbare Felder, es setzt das Feld auf `null` und gibt den alten Wert zurück. Seit M54 gilt dasselbe für Tupelelemente: Aus `t.i` wird nicht verschoben, `replace(mut t.i, neu)` und `take(mut t.i)` gehen (Kapitel 4, R-4.49). Allgemein nehmen `replace` und `take` jeden Ort, der `mut`-Argument sein darf und dessen Wert ersetzt werden darf: eine Variable, ein Feld, ein Element, ein Tupelelement, einen Borrow oder ein Ergebnis `ref mut T` mit Grundtyp oder `string`; nicht das Objekt hinter einem `mut`-Parameter, einer `ref mut`-Bindung, einer Schleifenvariable mit `mut` oder einem Ergebnis `ref mut T` (präzisiert am 17.12.2026). Auf eine Variable wirken sie wie eine Zuweisung, auch auf ihre Verengung (Kapitel 6, R-6.11). | Ein Feld ohne Wert wäre ein Loch im Objekt. `take(mut x.f)` ist gleichbedeutend mit `replace(mut x.f, null)` und im Kalkül deshalb kein eigenes Konstrukt. |
 | V-4 | ~~In Version 1 geben Methoden keine Borrows zurück.~~ **Geändert am 21.11.2026:** Eine Methode darf einen Borrow zurückgeben, der von `this` ausgeht (`ref V get(K k)`). An der Aufrufstelle gilt er als Loan auf den Empfänger, bis zum Ende der Anweisung oder, mit `ref` gebunden, bis zum Blockende (R-5.23, R-5.24). | Ohne Borrow-Rückgabe wären `map.get(k)`, `list.first()` und Iteratoren über `own`-Elemente unmöglich. Weil der Borrow nur von `this` ausgehen darf, reicht ein Loan auf den Empfänger; Lifetimes sind weiter nicht nötig. |
 | V-5 | Ein Move darf in nur einem Zweig eines `if` stehen. Danach gilt die Variable als verschoben; ob sie freigegeben werden muss, entscheidet zur Laufzeit ein Drop-Flag. | Wie in Rust; vermeidet unnötige Fehlermeldungen. |
-| V-6 | `weak` entsteht nur aus `shared`. Zugriff über `w.lock()`, das `shared T?` liefert; danach greift die Null-Prüfung aus Kapitel 6. | Kein neues Sprachmittel nötig. |
-| V-7 | Freigabereihenfolge: lokale Variablen am Blockende in umgekehrter Deklarationsreihenfolge. Bei einem Objekt zuerst der Destruktor, dann die Felder in umgekehrter Deklarationsreihenfolge, die Felder der Basisklasse zuletzt. Zwischenwerte einer Anweisung (Ergebnisse von Aufrufen und Ausdrücken, die an nichts gebunden werden) am Ende der Anweisung, der zuletzt entstandene zuerst; das gilt auch für die Bedingung von `if`, `while`, `for`, `do` und `?:` und nach `base(…)` (M54, entschieden am 14.12.2026). | Wie C++. |
-| V-8 | Ein lesender Borrow schützt alles, was über `own`-Kanten erreichbar ist. Über ein `shared`-Feld erreichte Objekte bleiben veränderbar (mit Laufzeitprüfung nach V-1). | Wer ein `shared`-Feld lesen kann, kann sich ohnehin eine eigene `shared`-Kopie holen; ein tieferer Schutz wäre nicht durchsetzbar. `const` bleibt eine reine Oberflächenprüfung. |
+| V-6 | `weak` entsteht nur aus `shared` oder `weak` (V-13). Zugriff über `w.lock()`, das `shared T?` liefert; danach greift die Null-Prüfung aus Kapitel 6. | Kein neues Sprachmittel nötig. |
+| V-7 | Freigabereihenfolge: lokale Variablen am Blockende in umgekehrter Deklarationsreihenfolge. Bei einem Objekt zuerst der Destruktor, dann die Felder in umgekehrter Deklarationsreihenfolge, die Felder der Basisklasse zuletzt. Die Teile eines Tupels, die Daten einer Enum-Variante und die erfassten Werte eines `own`-Lambdas (in der Reihenfolge, in der sein Rumpf sie zuerst nennt) gehen rückwärts wie Felder, die Elemente eines Vektors und eines festen Arrays dagegen von vorn nach hinten, auch bei `clear()` und wenn der ganze Wert ersetzt wird; für die Sammlungen der Standardbibliothek steht die Reihenfolge in Kapitel 13 (ergänzt am 24.12.2026). Zwischenwerte einer Anweisung (Ergebnisse von Aufrufen und Ausdrücken, die an nichts gebunden werden) am Ende der Anweisung, der zuletzt entstandene zuerst; das gilt auch für die Bedingung von `if`, `while`, `for`, `do` und `?:` und nach `base(…)` (M54, entschieden am 14.12.2026). | Wie C++. |
+| V-8 | Ein lesender Borrow schützt alles, was über `own`-Kanten erreichbar ist. Ein über ein `shared`-Feld erreichtes Objekt bleibt veränderbar (mit Laufzeitprüfung nach V-1), aber nur über andere Halter und über eine Kopie des Verweises (`shared Leaf x = this.leaf; x.bump();`). Der Pfad selbst ist nur lesbar: `this.leaf.bump();` ist in einer Methode ohne `mut` ein Fehler (R-5.10), ebenso der Weg über einen Parameter ohne `mut`, eine `ref`-Variable, eine Schleifenvariable ohne `mut` und ein Ergebnis `ref T` (F-10, präzisiert am 24.12.2026). | Wer ein `shared`-Feld lesen kann, kann sich ohnehin eine eigene `shared`-Kopie holen; ein tieferer Schutz wäre nicht durchsetzbar. `const` bleibt eine reine Oberflächenprüfung. |
 | V-9 | Werte vom Typ `shared T` werden bei Zuweisung und Übergabe implizit kopiert (Zähler + 1). Aus `own` wird `shared` nur, wenn das Ziel ausdrücklich den Typ `shared` hat (Variable, Feld oder Parameter): `shared Foo s = f;` verschiebt `f`. Umgekehrt wird aus `shared` nie `own`; dafür gibt es `copy(s)`. Vor einem Tupel mit einem nicht kopierbaren Teil, einem Funktionstyp und einem Enum mit Daten entsteht dabei ein geteilter Wert (Kapitel 4, R-4.53); vor einem kopierbaren Typ ändert `shared` nichts (R-4.52). | Präzisiert „shared wird nie implizit abgeleitet“. |
 | V-10 | Im Konstruktor müssen alle Felder ohne Standardwert gesetzt sein, bevor `this` anders als zum Setzen von Feldern verwendet wird; in einer Unterklasse muss außerdem der Basiskonstruktor gelaufen sein (R-7.6, seit dem 24.12.2026). | Sonst gäbe es halb initialisierte Objekte. |
 | V-11 | Eine Exception, die einen Destruktor verlässt, beendet das Programm. | Wie C++; vermeidet doppelte Ausnahmen beim Unwinding. |
@@ -534,7 +534,7 @@ Der Beweis läuft per Induktion über den Brennstoff gleichzeitig für alle Ausw
 | `shared Foo t = s;` mit `s` vom Typ `shared` | `shared C t = copy s;` | R-5.2 |
 | `weak Foo w = s;` | `weak C w = demote copy s;` | R-5.6 |
 | `shared Foo? p = w.lock(); if (p != null) { … }` | `upgrade p = w { … } else { }` | R-5.18, V-6 |
-| `this.next.name()` mit `shared`-Feld `next` | `shared C t = copy this.next; t.name();` (Hilfsvariable des Compilers) | V-2 |
+| `this.next.name()` mit `shared`-Feld `next` | `shared C t = copy this.next; t.name();` (Hilfsvariable des Compilers, schreibbar nur, wenn der Pfad es ist) | V-2 |
 | `this.payload = p;` | `this.payload = move p;` | R-5.13 |
 | `Foo alt = replace(mut this.payload, neu);` | `own C alt = replace(this.payload, …);` | R-5.7, V-3 |
 | `Foo? alt = take(mut this.cache);` (nur bei nullbarem Feld) | wie `replace(this.cache, null)` | R-5.7, V-3 |
@@ -578,7 +578,7 @@ Der Beweis läuft per Induktion über den Brennstoff gleichzeitig für alle Ausw
 
 ## 9. Konformitätstests
 
-Die Testprogramme liegen in `conformance/ch05_ownership/`. Programme in `accepted/` müssen übersetzt werden, Programme in `rejected/` müssen mit genau dem im Kopfkommentar genannten Fehler abgelehnt werden. Geprüft werden sie mit `crescc test` und als Gegenprobe `cresc test`.
+Die Testprogramme liegen in `conformance/ch05_ownership/`. Programme in `accepted/` müssen übersetzt werden, Programme in `rejected/` müssen mit genau dem im Kopfkommentar genannten Fehler abgelehnt werden, und Programme in `runtime/` laufen und müssen die im Kopfkommentar genannte Ausgabe liefern. Geprüft werden sie mit `crescc test` und als Gegenprobe `cresc test`.
 
 | Regel | Akzeptiert | Abgelehnt |
 |---|---|---|
@@ -589,14 +589,15 @@ Die Testprogramme liegen in `conformance/ch05_ownership/`. Programme in `accepte
 | R-5.16 While | `a01_moves.cres` | `n03_move_in_loop.cres` |
 | R-5.17 Borrow-Block (for, Slice) | `a03_borrows.cres` | `n04_vector_grows_in_loop.cres`, `n11_vector_grows_with_slice.cres` |
 | Was ein Aufruf leiht: Auswahl, `as`, Vergleiche, `same` (4.2) | Laufzeit `l146_copyable_left_operand_keeps_value.cres`, `l147_nullable_primitive_argument_is_copied.cres`, `l148_choice_loans_end_and_spare_others.cres` | `n319_choice_argument_lends_both_sides.cres` bis `n338_tuple_literal_left_of_comparison_moves.cres` |
-| Schreibrecht | `a03_borrows.cres` | `n12_write_through_read_only_borrow.cres` |
+| Schreibrecht | `a03_borrows.cres`, `a12_shared_field_under_ref_result.cres`; Laufzeit `l1515_shared_field_written_through_copy.cres` | `n12_write_through_read_only_borrow.cres`, `n196_shared_field_under_ref_result_written.cres`, `n197_shared_field_under_ref_variable_written.cres`, `n1511_shared_element_written_through_ref.cres` bis `n1514_shared_field_written_through_loop_variable.cres` |
 | Überlappung bei shared-Wurzeln | `a04_shared_weak.cres` | `n13_duplicate_shared_root.cres` |
+| Freigabereihenfolge (V-7) | Laufzeit `l1516_release_order_of_parts.cres` | – |
 | R-5.5 / R-5.6 / R-5.18 shared, weak | `a04_shared_weak.cres` | `n14_shared_as_own.cres` |
 | Lambdas | `a05_lambdas.cres` | `n15_move_out_of_non_own_lambda.cres` |
 | V-13 `own` an `weak` | `a04_shared_weak.cres` | `n21_own_to_weak.cres` |
 | R-5.25 Zerlegen | `a07_destructure.cres`, Laufzeit `l01_destructure.cres`, `l85_destructure_subclass_object.cres` | `n22_destructure_with_destructor.cres`, `n23_destructure_wrong_field_count.cres`, `n24_destructure_borrowed_value.cres`, `n25_destructure_private_fields.cres`, `n26_used_after_destructuring.cres` |
 | R-5.26 Kopierbare Typen | Kapitel 13, Laufzeit `l108_map_keys_values.cres`, `l112_copies_in_generic_body.cres`; Kapitel 7, Laufzeit `l15_copyable_type_parameter.cres`; Laufzeit `l118_copyable_tuple_with_shared_part.cres` | Kapitel 13: `n26_keys_of_owned_keys.cres`, `n30_values_of_enum_with_data.cres`, `n31_keys_of_type_parameter.cres` |
-| `ref`-Deklaration (R-5.17) | `a06_ref.cres` | `n17_ref_lives_to_end_of_block.cres`, `n18_ref_to_temporary.cres`, `n19_mutate_read_only_ref.cres`, `n20_ref_mut_and_direct_access.cres` |
+| `ref`-Deklaration (R-5.17) | `a06_ref.cres`; Laufzeit `l1508_ref_to_vector_of_shared.cres` | `n1509_ref_shared_elements_of_owned_vector.cres`, `n1510_vector_of_shared_grown_while_bound.cres`, `n17_ref_lives_to_end_of_block.cres`, `n18_ref_to_temporary.cres`, `n19_mutate_read_only_ref.cres`, `n20_ref_mut_and_direct_access.cres` |
 | `ref mut` auf ein Tupel mit besitzendem Element (R-5.17, R-4.49, 24.12.2026) | Laufzeit `l1224_ref_mut_to_tuple_with_owner.cres` | – |
 | Schreibrecht eines Ergebnisses (R-5.9, R-5.10, R-5.13, R-5.17, R-5.24) | `a11_bind_under_result.cres`, `a14_ref_binding_through_safe_access_and_downcast.cres`, Laufzeit `l09_write_through_results.cres`, `l10_borrow_of_shared_result.cres`, `l66_bind_under_result.cres`, `l67_bind_under_shared_result_locked.cres`, `l68_bind_element_under_shared_result_locked.cres`, `l69_bind_through_shared_field_of_result.cres`, `l70_bind_under_shared_result_released.cres`, `l110_ref_through_safe_access_of_shared_result.cres` | `n128_field_of_ref_result_bound_mut.cres`, `n129_receiver_read_while_field_bound.cres`, `n130_vector_grown_while_element_bound.cres`, `n131_field_of_shared_value_result_bound.cres`, `n132_element_of_temporary_bound.cres`, `n133_two_elements_of_result_bound_mut.cres`, `n258_ref_through_safe_access_receiver_changed.cres`, `n259_ref_through_downcast_place_changed.cres`, `n260_ref_through_safe_access_of_temporary.cres`, `n261_ref_binding_of_range_under_result.cres`, `n36_mut_method_on_ref_result.cres`, `n37_vector_cleared_through_ref_result.cres`, `n38_ref_mut_of_ref_result.cres`, `n39_field_assigned_through_ref_result.cres`, `n40_element_assigned_through_ref_result.cres`, `n41_mut_argument_of_ref_result.cres`, `n42_mut_loop_over_ref_result.cres`, `n43_mut_method_on_first.cres`, `n44_mut_method_on_either_borrow.cres`, `n45_ref_to_value_behind_borrow.cres`, `n46_ref_from_temporary_receiver.cres`, `n47_mut_slice_argument_overlaps_borrow.cres`, `n48_mut_slice_of_readonly_parameter.cres`, `n49_slice_element_assigned_while_borrowed.cres`, `n50_direct_lambda_readonly_argument.cres` |
 | Herkunft eines zurückgegebenen Borrows (R-5.23, V-13.6) | Laufzeit `l158_returned_borrow_of_variable.cres` bis `l164_borrow_from_collection_loop.cres` | `n339_returned_loop_element_of_parameter.cres` bis `n363_returned_copy_of_ref_variable.cres`; Kapitel 9: `n14` bis `n16` |
@@ -610,43 +611,43 @@ Die Testprogramme liegen in `conformance/ch05_ownership/`. Programme in `accepte
 
 ## 10. Ausführbares Modell
 
-Im Verzeichnis `fr-model/` liegt ein Typprüfer und Interpreter für FCres (Python, ohne weitere Pakete). Er setzt die Regeln aus Abschnitt 3 bis 5 möglichst wörtlich um; die Fehlermeldungen nennen die Regelnummer. Für Testprogramme kommen `print(e);` und die int-Operatoren `+`, `-`, `<` hinzu. Bedienung und Grenzen beschreibt `fr-model/README.md`, den letzten Lauf `fr-model/test-report.txt`.
+Im Verzeichnis `fr-model/` liegt ein Typprüfer und Interpreter für FCres (Python, ohne weitere Pakete). Er setzt die Regeln aus Abschnitt 3 bis 5 möglichst wörtlich um; die Fehlermeldungen nennen die Regelnummer. Für Testprogramme kommen `print(e);` und die int-Operatoren `+`, `-`, `<` hinzu. Bedienung und Grenzen beschreibt `fr-model/README.md`; `fr-model/test-report.txt` ist der Bericht eines frühen Laufs (22.11.2026).
 
 ### 10.1 Handgeschriebene Programme
 
-- 10 Programme, die angenommen werden und ein festgelegtes Ergebnis liefern müssen: Moves mit Drop-Flags, `replace`, disjunkte Borrows, `shared`/`weak`/`upgrade`, Freigabereihenfolge nach V-7, Sperrkonflikt und lesende Mehrfachsperre nach V-1, `upgrade` im Destruktor, Zyklus als Leck, Borrow-Rückgabe (R-5.23, R-5.24).
-- 24 Programme, die mit einer bestimmten Regel in einer bestimmten Zeile abgelehnt werden müssen.
+- 14 Programme, die angenommen werden und ein festgelegtes Ergebnis liefern müssen: Moves mit Drop-Flags, `replace`, disjunkte Borrows, `shared`/`weak`/`upgrade`, Freigabereihenfolge nach V-7, Sperrkonflikt und lesende Mehrfachsperre nach V-1, `upgrade` im Destruktor, Zyklus als Leck, Borrow-Rückgabe (R-5.23, R-5.24), Zerlegen (R-5.25), auch eines Objekts einer Unterklasse (F-14), und die Kopie eines Verweises auf ein gesperrtes Objekt (E-Kopie).
+- 29 Programme, die mit einer bestimmten Regel in einer bestimmten Zeile abgelehnt werden müssen.
 - 11 davon sind **nachweislich unsicher**: Führt man sie ohne Typprüfung aus, laufen 10 in einen Fehlerzustand und eines endet mit `BorrowError`. Damit ist für die Move-Regel, die `if`-Vereinigung, die Schleifenregel, die Loan-Prüfung bei Aufrufen und Borrow-Blöcken, das Schreibrecht und die Borrow-Rückgabe (nur von `this`, Loan auf den Empfänger) belegt, dass sie echte Fehler verhindern.
 
 ### 10.2 Zufallstests
 
 `fr-model/fuzz.py` erzeugt Programme mit fester Klassentabelle und zufälligen Methodenrümpfen, Destruktoren und Hauptprogrammen, prüft sie und führt sie mit Invariantenprüfung aus. Seit dem 21.11.2026 enthält die Klassentabelle Borrow-Methoden, und der Generator erzeugt `borrow x = p.m(…) { … }`.
 
-Lauf vom 21.11.2026, 2000 Programme:
+Lauf vom 24.12.2026, 2000 Programme (Startwerte 0 bis 1999):
 
 | | Anzahl |
 |---|---|
-| angenommen | 644 |
-| davon normal beendet | 384 |
-| davon mit `BorrowError` (zulässig, V-1) | 94 |
-| davon Schrittbudget erschöpft (zulässig) | 166 |
+| angenommen | 650 |
+| davon normal beendet | 406 |
+| davon mit `BorrowError` (zulässig, V-1) | 88 |
+| davon Schrittbudget erschöpft (zulässig) | 156 |
 | **davon Fehlerzustand oder verletzte Invariante** | **0** |
-| abgelehnt | 1356, davon 151 bei Ausführung tatsächlich im Fehlerzustand |
+| abgelehnt | 1350, davon 159 bei Ausführung tatsächlich im Fehlerzustand |
 
-Abgedeckt waren unter anderem 155 954 Freigaben, 13 435 Sperren über `shared`-Wurzeln, 9 084 Borrow-Aufrufe und 110 erfolgreiche bzw. 5 138 fehlgeschlagene `upgrade`s. Gegen Satz 5.1 und 5.3 und gegen „ohne `shared` kein Leck“ gab es keinen Verstoß. Ein früherer Lauf ohne Borrow-Rückgabe (20.11.2026, 2000 Programme, 816 angenommen) war ebenfalls ohne Verstoß.
+Abgedeckt waren unter anderem 171 024 Freigaben, 11 949 Sperren über `shared`-Wurzeln, 9 654 Borrow-Aufrufe und 138 erfolgreiche bzw. 4 180 fehlgeschlagene `upgrade`s. Gegen Satz 5.1 und 5.3 und gegen „ohne `shared` kein Leck“ gab es keinen Verstoß.
 
 ### 10.3 Gegenproben
 
-Für jede Gegenprobe wird eine Regel des Typprüfers abgeschaltet und der Zufallstest mit 600 Programmen wiederholt:
+Für jede Gegenprobe wird eine Regel des Typprüfers abgeschaltet und der Zufallstest mit 600 Programmen wiederholt (Läufe vom 24.12.2026):
 
 | Abgeschaltet | Verstöße | Bewertung |
 |---|---|---|
-| Loan-Prüfung (`erlaubt_L`) | 5 (I-4: Borrow auf freigegebenes Objekt) | Regel nötig, vom Zufallstest erreicht |
-| Zustand ○ nach Move | 12 (Lesen von ⊥) | Regel nötig, vom Zufallstest erreicht |
+| Loan-Prüfung (`erlaubt_L`) | 3 (I-4: Borrow auf freigegebenes Objekt) | Regel nötig, vom Zufallstest erreicht |
+| Zustand ○ nach Move | 19 (Lesen von ⊥) | Regel nötig, vom Zufallstest erreicht |
 | Schreibrecht | 1 (I-4) | Regel nötig, vom Zufallstest erreicht; zusätzlich `n19_write_through_alias.fr` |
 | Loan auf den Empfänger in R-5.24 | 1 (I-4) | Regel nötig, vom Zufallstest erreicht; zusätzlich `n21_receiver_modified.fr` |
 | Vereinigung in R-5.15 | 0 | Zufallstest erreicht das Muster nicht; Beleg durch `n02_conditional_move.fr` |
-| Schleifenbedingung in R-5.16 | 0 | Zufallstest erreicht das Muster nicht; Beleg durch `n03_move_in_loop.fr` |
+| Schleifenbedingung in R-5.16 | 1 (Lesen von ⊥) | Regel nötig, vom Zufallstest erreicht; zusätzlich `n03_move_in_loop.fr` |
 | Überlappung ganzer `shared`-Wurzeln | 0 | Die Regel ist nicht sicherheitsrelevant, die Laufzeitsperre fängt alle Fälle ab (siehe 4.3); `n11_duplicate_shared_root.fr` endet ohne sie mit `BorrowError`. In Lean bewiesen (M57): Satz 5.1 gilt auch für die Relation ohne diese Regel |
 
 Umgekehrt werden die Laufzeitprüfungen gebraucht, auch das ist in Lean bewiesen (M57): Ohne die Prüfung der Sperre bleibt das wohlgetypte Programm `a06_shared_conflict.fr` stecken, weil eine Sperre zweimal gesetzt wird und ihr Aufheben nicht mehr passt. Ohne `rc > 0` bei `upgrade` bleibt `a14_upgrade_in_destructor_keeps.fr` stecken: Der Destruktor holt sein eigenes Objekt zurück und legt einen Verweis darauf ab, der nach der Freigabe auf `†` zeigt.
@@ -655,21 +656,21 @@ Dass Borrows nur von `this` ausgehen dürfen (R-5.23), lässt sich mit dem Zufal
 
 ### 10.4 Befunde
 
-- Am Kalkül war nichts zu korrigieren. Typprüfer und Interpreter ließen sich aus den Regeln ohne zusätzliche Festlegungen bauen; das gilt auch für die Erweiterung um Borrow-Rückgaben.
+- Beim Bau des Modells war am Kalkül nichts zu korrigieren. Typprüfer und Interpreter ließen sich aus den Regeln ohne zusätzliche Festlegungen bauen; das gilt auch für die Erweiterung um Borrow-Rückgaben. Zwei Lücken fand erst der Beweis in Lean (F-14 und F-15, Abschnitt 6.2).
 - Die Annahme aus 4.3, dass die statische Überlappung ganzer `shared`-Wurzeln nur Laufzeitkonflikte vorwegnimmt und die Sicherheit nicht trägt, ist bestätigt.
-- Lücke der Tests: Für Vereinigung und Schleifenregel hängt der Beleg an je einem handgeschriebenen Programm; der Zufallsgenerator erzeugt die nötigen Muster zu selten.
+- Lücke der Tests: Für die Vereinigung in R-5.15 hängt der Beleg in 10.3 an einem handgeschriebenen Programm; der Zufallsgenerator erzeugt das nötige Muster zu selten. Der Vergleich mit dem Compiler (10.5) erreicht sie.
 - Die Oberflächenregel V-13.6 (Borrow-Rückgabe über `ref`-Variablen und Schleifenelemente, die von `this` ausgehen) ist im Modell nicht abgebildet, weil FCres `return` nur am Ende eines Methodenrumpfs kennt. Ihre Fälle prüft `cres-compiler/combos.py --returns` gegen ein eigenes Modell (Herkunft, Weg, Typ und Art des Ergebnisses, 4.911 Fälle).
-- Zufallstests finden Fehler, beweisen aber keine Korrektheit. Satz 5.1 ist seit M56 in Lean für Programme ohne `share` bewiesen (Abschnitt 6.2); mit `shared` bleibt er offen.
+- Zufallstests finden Fehler, beweisen aber keine Korrektheit. Satz 5.1 ist in Lean bewiesen, seit M57 auch für Programme mit `shared` (Abschnitt 6.2).
 
-### 10.5 Vergleich mit der ersten Implementierung
+### 10.5 Vergleich mit dem Compiler
 
-`fr-model/compare.py` übersetzt FCres-Programme nach der Tabelle in Abschnitt 7 rückwärts in Cres (`fcres/to_cres.py`) und prüft, ob `cresc` sie genauso annimmt oder ablehnt wie das Modell. `move x` für eine int-, weak- oder shared-Variable ist an der Oberfläche eine Kopie (V-9); verglichen wird dann die Normalform mit `copy x`. Ohne Entsprechung an der Oberfläche bleiben Pfade durch `shared`-Felder (V-2, dort erlaubt), Zuweisungen an Parameter ohne `own` (R-8.19) und ungebundene Borrow-Rückgaben als Anweisung; diese Programme zählen gesondert.
+`fr-model/compare.py` übersetzt FCres-Programme nach der Tabelle in Abschnitt 7 rückwärts in Cres (`fcres/to_cres.py`) und prüft, ob `crescc` sie genauso annimmt oder ablehnt wie das Modell. `move x` für eine int-, weak- oder shared-Variable ist an der Oberfläche eine Kopie (V-9); verglichen wird dann die Normalform mit `copy x`. Ohne Entsprechung an der Oberfläche bleiben Pfade durch `shared`-Felder (V-2, dort erlaubt), Zuweisungen an Parameter ohne `own` (R-8.19) und ungebundene Borrow-Rückgaben als Anweisung; diese Programme zählen gesondert.
 
-Stand 21.11.2026 (`fr-model/comparison-report.txt`): Alle 32 übersetzbaren handgeschriebenen Programme und 4466 von 5000 Zufallsprogrammen (1564 angenommen, 2902 abgelehnt) werden gleich beurteilt; es gibt keine Abweichung. Zur Gegenprobe wird je eine Regel im Modell abgeschaltet (wie in 10.3); für jede der sieben Abschwächungen findet der Vergleich Abweichungen.
+Stand 24.12.2026: Alle 41 übersetzbaren handgeschriebenen Programme (14 angenommen, 27 abgelehnt) und alle 4488 übersetzbaren von 5000 Zufallsprogrammen (1592 angenommen, 2896 abgelehnt) werden gleich beurteilt; es gibt keine Abweichung. Zur Gegenprobe wird je eine Regel im Modell abgeschaltet (wie in 10.3); für jede der sieben Abschwächungen findet der Vergleich mit 300 Zufallsprogrammen und den Testprogrammen Abweichungen. Der erste Lauf (21.11.2026, noch gegen `cresc`) steht in `fr-model/comparison-report.txt`.
 
-Der Vergleich hat in `cresc` sechs Lücken gefunden, die behoben sind: das fehlende `&` am Argument für `Foo&` (R-5.9), das Ersetzen des Objekts hinter einem `Foo&`-Parameter (R-8.19, Abschnitt 4.4), der fehlende Move eines `own`-Werts an einen `shared`- oder `weak`-Parameter (V-9), die Borrow-Rückgabe auf ein `shared`-Feld (R-5.23, V-2), der Move einer Borrow-Rückgabe (R-5.24) und die Reihenfolge in `x.f = g(x)` (R-5.7). Nach V-13 übersetzt der Vergleich `demote share e` über eine Hilfsmethode, die den Wert erst in eine `shared`-Variable legt.
+Der erste Vergleich hat in `cresc` sechs Lücken gefunden, die behoben sind: das fehlende `mut` am Argument für einen `mut`-Parameter (R-5.9), das Ersetzen des Objekts hinter einem `mut`-Parameter (R-8.19, Abschnitt 4.4), der fehlende Move eines `own`-Werts an einen `shared`- oder `weak`-Parameter (V-9), die Borrow-Rückgabe auf ein `shared`-Feld (R-5.23, V-2), der Move einer Borrow-Rückgabe (R-5.24) und die Reihenfolge in `x.f = g(x)` (R-5.7). Nach V-13 übersetzt der Vergleich `demote share e` über eine Hilfsmethode, die den Wert erst in eine `shared`-Variable legt.
 
-Mit `--run` laufen Programme, die beide annehmen, auch im Modell und im Interpreter von `cresc` (Meilenstein M4, mit Prüfmodus für I-1, I-2, I-4 und I-5). Stand 22.11.2026: alle 10 handgeschriebenen und 466 von 467 ausgeführten Zufallsprogrammen liefern dieselbe Ausgabe einschließlich der Destruktoren bzw. dasselbe Ende mit `BorrowError`; keine Invariante ist verletzt. Der eine Unterschied ist erklärt: Das Modell räumt nach einem Programmfehler nicht auf, R-9.14 verlangt es. Nachtrag 10.12.2026: Ein zweiter Unterschied (`seed118`) lag am Modell. Es prüfte bei `copy x` einer `shared`-Variable den Sperrzustand des Objekts, obwohl dabei nur der Zähler steigt und das Objekt nicht gelesen wird; die Implementierungen prüfen dort nicht. E-Kopie prüft seither nur Pfade durch das Objekt (`copy x.f`).
+Mit `--run` laufen Programme, die beide annehmen, auch im Modell und mit `crescc run --interp --check-invariants` (Prüfmodus für I-1, I-2, I-4 und I-5). Stand 24.12.2026: Alle 14 handgeschriebenen und 487 von 488 vergleichbaren Programmen aus 2000 Zufallsprogrammen liefern dieselbe Ausgabe einschließlich der Destruktoren bzw. dasselbe Ende mit `BorrowError`; keine Invariante ist verletzt. Der eine Unterschied (`seed1070`) ist erklärt: Das Modell räumt nach einem Programmfehler nicht auf, R-9.14 verlangt es, und dabei läuft ein Destruktor des Programms in eine Endlosschleife. Nachtrag 10.12.2026: Ein weiterer Unterschied (`seed118`) lag am Modell. Es prüfte bei `copy x` einer `shared`-Variable den Sperrzustand des Objekts, obwohl dabei nur der Zähler steigt und das Objekt nicht gelesen wird; die Implementierungen prüfen dort nicht. E-Kopie prüft seither nur Pfade durch das Objekt (`copy x.f`).
 
 ### 10.6 Dritter Vergleich: FCres in Lean 4
 

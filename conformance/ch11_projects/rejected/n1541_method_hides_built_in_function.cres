@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 11 – muss abgelehnt werden.
+// Regel: R-4.22, R-11.8
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die eigene Methode print verdeckt print(string), auch mit anderer Signatur).
+package conformance.ch11;
+
+class Counter {
+public:
+    void print(i64 n) { }
+    void run() {
+        print(1);
+        print("x"); // FEHLER
+    }
+}

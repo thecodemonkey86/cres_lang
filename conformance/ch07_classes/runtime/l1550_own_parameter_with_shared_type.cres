@@ -1,0 +1,149 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.13, R-7.20, R-7.21, R-7.22
+// Erwartet: Ausgabe "shelf 1\nshelf 3\nfree 1\nshelf 2\nfree 3\nb 2\nkeeper 1\nkeeper 3\nfree 1\nkeeper 2\nfree 3\nb 2\nbook 1\nfree 1\nbook 3\nbook 2\nbook null\nfree 3\nb 2\nfree 2\nwatch 2\nwatch 2\nb 2\nfree 2\nplain 1\nfree 1\nend\nfree 2\nfree 2"; Exit-Code 0
+// Ein Parameter own T x mit T = shared Item ist der Parameter shared Item x, denn ein Parameter von
+// diesem Typ behält den Verweis auch ohne own; ebenso unter ? und bei weak. Die Fassung mit
+// shared Item x überschreibt ihn deshalb in einer Basisklasse und in einem Mixin und erfüllt ihn als
+// Anforderung, und ein Aufruf über T erreicht sie. Der Verweis wird beim Übergeben kopiert (V-9): In all
+// hält x das Item 3 bis zum Ende der Methode.
+package conformance.ch07;
+
+class Item {
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+
+    destructor() {
+        print("free " + n.toString());
+    }
+}
+
+class Store<T> {
+public:
+    virtual void put(own T x) mut {
+        print("store");
+    }
+
+    void two(own T x, own T y) mut {
+        put(x);
+        put(y);
+    }
+}
+
+class Shelf : Store<shared Item> {
+    shared Item? last = null;
+
+public:
+    override void put(shared Item x) mut {
+        print("shelf " + x.n.toString());
+        last = x;
+    }
+}
+
+mixin Sink<T> {
+    void take(own T x) mut;
+
+    void pair(own T x, own T y) mut {
+        take(x);
+        take(y);
+    }
+}
+
+class Keeper {
+    import Sink<shared Item>;
+    shared Item? last = null;
+
+public:
+    void take(shared Item x) mut {
+        print("keeper " + x.n.toString());
+        last = x;
+    }
+}
+
+mixin Log<T> {
+    void add(own T? x) {
+        print("log");
+    }
+
+    void all(own T x, own T y) {
+        add(x);
+        add(y);
+        add(null);
+    }
+}
+
+class Book {
+    import Log<shared Item>;
+
+public:
+    override void add(shared Item? x) {
+        print("book " + (x == null ? "null" : x.n.toString()));
+    }
+}
+
+class Watch {
+    import Sink<weak Item>;
+
+public:
+    void take(weak Item x) mut {
+        shared Item? s = x.lock();
+        print("watch " + (s == null ? "null" : s.n.toString()));
+    }
+}
+
+class Plain {
+    import Sink<Item>;
+
+public:
+    void take(own Item x) mut {
+        print("plain " + x.n.toString());
+    }
+}
+
+class Use {
+public:
+    static void store(mut Store<shared Item> s) {
+        s.put(new Item(1));
+        shared Item b = new Item(2);
+        s.two(new Item(3), b);
+        print("b " + b.n.toString());
+    }
+
+    static void sink(mut Sink<shared Item> s) {
+        s.take(new Item(1));
+        shared Item b = new Item(2);
+        s.pair(new Item(3), b);
+        print("b " + b.n.toString());
+    }
+
+    static void log(Log<shared Item> s) {
+        s.add(new Item(1));
+        shared Item b = new Item(2);
+        s.all(new Item(3), b);
+        print("b " + b.n.toString());
+    }
+
+    static void weakSink(mut Sink<weak Item> s) {
+        shared Item b = new Item(2);
+        weak Item w = b;
+        s.pair(w, w);
+        print("b " + b.n.toString());
+    }
+}
+
+i32 main(string[] args) {
+    Shelf shelf = new Shelf();
+    Use::store(mut shelf);
+    Keeper keeper = new Keeper();
+    Use::sink(mut keeper);
+    Use::log(new Book());
+    Watch watch = new Watch();
+    Use::weakSink(mut watch);
+    Plain plain = new Plain();
+    plain.take(new Item(1));
+    print("end");
+    return 0;
+}

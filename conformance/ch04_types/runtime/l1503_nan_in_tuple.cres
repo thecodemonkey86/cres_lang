@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.50, R-4.17, R-13.7
+// Erwartet: Ausgabe "false false\nfalse true\nfalse true true\nfalse true true\nfalse true\ntrue false true"; Exit-Code 0
+// Ein Tupel mit NaN: == vergleicht die Elemente wie einzelne Zahlen (NaN ist ungleich NaN), <= und >= folgen
+// compareTo (zwei NaN gleich, NaN hinter allen Zahlen); 0.0 und -0.0 sind für beide gleich.
+i32 main(string[] args) {
+    f64 zero = 0.0;
+    f64 nan = zero / zero;
+    (f64, i32) t = (nan, 1);
+    (f64, i32) u = (1.0, 1);
+    print((nan == nan).toString() + " " + (nan <= nan).toString());
+    print((t == t).toString() + " " + (t != t).toString());
+    print((t < t).toString() + " " + (t <= t).toString() + " " + (t >= t).toString());
+    print((t < u).toString() + " " + (t > u).toString() + " " + (t >= u).toString());
+    (i32, f64) v = (1, nan);
+    print((v == (1, nan)).toString() + " " + (v <= (1, nan)).toString());
+    (f64, i32) p = (0.0, 1);
+    (f64, i32) q = (-0.0, 1);
+    print((p == q).toString() + " " + (p < q).toString() + " " + (p <= q).toString());
+    return 0;
+}

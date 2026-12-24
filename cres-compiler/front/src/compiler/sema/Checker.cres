@@ -4155,7 +4155,7 @@ private:
 
     void throwStmt(Node s) mut {
         if (frames[top()].inFinally > 0) {
-            err(s.line, s.col, "R-9.10", "throw would exit a finally block");
+            err(s.line, s.col, "R-9.10", "throw is not allowed in a finally block");
         }
         ref Node e = s.kids[0];
         i64 t = expr(e, -1);

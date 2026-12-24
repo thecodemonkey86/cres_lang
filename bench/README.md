@@ -28,7 +28,7 @@ Measure without other load and compare old and new builds alternately; results v
 
 ## Numeric bytecode
 
-`crescc run --bytecode FILE` tries the numeric fast path for eligible single source files in debug mode, including `b01_numbers` and `b02_recursion`. Other inputs use the general bytecode runtime. `crescc run --interp` always uses the general runtime.
+`crescc run --bytecode FILE` tries the numeric fast path for eligible single source files in debug mode, including `b01_numbers` and `b02_recursion`. Other inputs run on the register machine (M24). `crescc run --interp` always uses the register machine.
 
 `python bench/bytecode.py` compares standard output, standard error, exit
 status and elapsed time with the bytecode cache disabled. Use `--checks-only`

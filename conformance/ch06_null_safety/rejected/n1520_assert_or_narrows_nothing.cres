@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 6 – muss abgelehnt werden.
+// Regel: R-6.2, R-6.10
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (nach assert(c || x != null) steht nicht fest, dass x nicht null ist).
+class Node {
+public:
+    i64 id = 0;
+    void run() { }
+}
+
+class Util {
+public:
+    static void both(i64 k, own Node? n) {
+        assert(k > 1 && n != null, "leer");
+        n.run();
+    }
+    static void either(i64 k, own Node? n) {
+        assert(k > 1 || n != null, "leer");
+        n.run(); // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    Util::both(2, new Node());
+    Util::either(2, null);
+    return 0;
+}

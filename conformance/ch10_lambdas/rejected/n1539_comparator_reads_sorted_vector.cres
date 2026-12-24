@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.7, Kapitel 5 R-5.10
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (sortBy leiht list veränderbar, das Lambda liest es).
+package conformance.ch10;
+
+class Foo {
+public:
+    i32 x = 0;
+}
+
+class T {
+public:
+    void m(mut Foo[] list) {
+        i32 first = list[0].x;
+        list.sortBy((Foo a, Foo b) => a.x - first);
+        list.sortBy((Foo a, Foo b) => a.x - list[0].x); // FEHLER
+    }
+}

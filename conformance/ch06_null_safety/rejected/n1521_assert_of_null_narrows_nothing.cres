@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 6 – muss abgelehnt werden.
+// Regel: R-6.2, R-6.10
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (nach assert(c) gilt, was c wahr macht: hier, dass x null ist).
+class Node {
+public:
+    i64 id = 0;
+    void run() { }
+}
+
+class Util {
+public:
+    static void present(own Node? n) {
+        assert(!(n == null), "leer");
+        n.run();
+    }
+    static void absent(own Node? n) {
+        assert(n == null, "besetzt");
+        n.run(); // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    Util::present(new Node());
+    Util::absent(null);
+    return 0;
+}

@@ -2,9 +2,9 @@
 
 [English](README.md)
 
-Meilenstein M6 (siehe „Cres Implementierungsplan“): Der Compiler wird Schritt für Schritt in Cres geschrieben, mit der ersten Implementierung `cresc` ausgeführt und mit ihr verglichen, bis er sich selbst übersetzt.
+`crescc` ist der Compiler für Cres, in Cres geschrieben (seit Meilenstein M6, siehe „Cres Implementierungsplan“). Er übersetzt sich selbst; die Rust-Implementierung [`cresc`](../cresc/README.de.md) prüft ihn unabhängig gegen (M23).
 
-Stand 22.11.2026: die ganze Prüfung (Lexer, Präprozessor, Parser, Projekte, Deklarationen, Rümpfe mit Flussanalyse) und ein Codegenerator nach C (`c`).
+Er prüft Programme (Lexer, Präprozessor, Parser, Projekte, Deklarationen, Rümpfe mit Flussanalyse), erzeugt C und baut daraus native Programme. Das Programm `cresi` daneben enthält den Interpreter und den Debugger.
 
 ## Inhalt
 
@@ -18,22 +18,30 @@ Stand 22.11.2026: die ganze Prüfung (Lexer, Präprozessor, Parser, Projekte, De
 | `front/src/compiler/syntax/Node.cres` | Knoten des Syntaxbaums (Art, Text, Position, Kinder) und seine Textform |
 | `front/src/compiler/syntax/Parser.cres` | Parser (rekursiver Abstieg, Vorrangparser, Rücksetzen über eine Exception), mit der Prüfung der Ausdrucksanweisungen (R-8.12) |
 | `front/src/compiler/syntax/Source.cres` | eine Quelldatei lesen (Präprozessor, Lexer, Parser, R-8.12); der erste Fehler als `SyntaxError` |
+| `front/src/compiler/syntax/Desugar.cres`, `FormatSpec.cres`, `Unparen.cres` | Umschreibungen vor der Prüfung: Ketten (R-13.109 ff.), Formatangaben der Interpolation (R-13.115), Gruppierungsklammern (R-8.6) |
 | `front/src/compiler/project/Home.cres`, `Diags.cres` | Suche nach der Wurzel (`CRES_HOME`, sonst aufwärts vom Programm) und Ausgabe der Meldungen, gemeinsam für `crescc` und `cresi` |
 | `front/src/compiler/project/Yaml.cres` | der YAML-Teil aus R-11.13 |
 | `front/src/compiler/project/Project.cres` | Projekte, Quellordner, lokale Abhängigkeiten, Standardbibliothek (R-11.13, R-11.15 bis R-11.17) |
-| `front/src/compiler/sema/Ty.cres` | semantische Typen (unveränderlich, als `shared Ty` geteilt) |
+| `front/src/compiler/project/Registry.cres`, `NetRegistry.cres`, `front/src/compiler/http/` | Verzeichnis im Dateisystem und im Netz, `cres.lock` (R-11.26 bis R-11.38), dazu HTTP als eigene Kopie der Bibliothek `creslib.http` |
+| `front/src/compiler/sema/Ty.cres` | semantische Typen als Nummern in einer Typtabelle (M27) |
 | `front/src/compiler/sema/Defs.cres` | Deklarationstabellen: Typen, Felder, Methoden, Konstruktoren, Varianten |
 | `front/src/compiler/sema/Program.cres` | Deklarationsphase: Typen sammeln, Namen auflösen, Membertabellen, Constraints, Regeln auf Ebene von Dateien und Klassen |
-| `front/src/compiler/sema/Flow.cres` | Zustand der Flussanalyse: Verengung, Initialisierung, Moves, Orte und Loans; |
-| `front/src/compiler/sema/Checker.cres` | Prüfung der Rümpfe: Anweisungen, Ausdrücke, Aufrufe, Lambdas, Eingebautes, Flussanalyse;, dazu die Angaben für die Ausführung |
+| `front/src/compiler/sema/Flow.cres` | Zustand der Flussanalyse: Verengung, Initialisierung, Moves, Orte und Loans |
+| `front/src/compiler/sema/AccessPath.cres`, `PlaceRt.cres` | Zugriffspfade für Schreibrecht und Leihen; Entscheidungen über Orte für beide Laufzeiten (M59) |
+| `front/src/compiler/sema/Checker.cres` | Prüfung der Rümpfe: Anweisungen, Ausdrücke, Aufrufe, Lambdas, Eingebautes, Flussanalyse; dazu die Angaben für die Ausführung |
+| `front/src/compiler/sema/Settle.cres`, `Units.cres` | Abgleich der Ketten nach dem Typ (M41); Prüfeinheiten für die Arbeitsthreads (M27) |
 | `front/src/compiler/sema/Rt.cres` | Angaben für die Ausführung je Knoten: Typen, Zieltypen, Moves, Aufrufziele, Erfassungen der Lambdas, Basiskonstruktoren, Typen der Deklarationen |
-| `src/compiler/gen/CGen.cres` | C-Codegenerator für die Semantik beider Sprachmodi |
+| `src/compiler/gen/` | C-Codegenerator für die Semantik beider Sprachmodi (`CGen.cres`), seine Eingabe, seine Ergebnisse je Einheit und die Aufteilung in Teile (`GenInput.cres`, `GenPiece.cres`, `CText.cres`) |
+| `src/compiler/driver/` | Aufruf des C-Compilers, Bau-Cache und Konformitätstests (`Toolchain.cres`, `BuildCache.cres`, `ConformanceTest.cres`) |
 | `runtime/cres_rt.h`, `runtime/cres_rt.c` | Laufzeit für den erzeugten Code (C17, MSVC und gcc): Werte mit Besitzform des Interpreters, Freigabe, Exceptions und Programmfehler, Zahlen beider Modi, Strings, Vektoren, eingebaute Teile der Standardbibliothek |
-| `src/compiler/tools/` | `crescc fmt` (`Formatter.cres`) und der Sprachserver `crescc lsp` (`LanguageServer.cres`), siehe [Cres Werkzeuge](../Cres%20Tools.de.md) |
-| `src/main.cres` | Befehle `tokens`, `pre`, `ast`, `project`, `defs`, `diagnose`, `c`, `build`, `run`, `test`, `fmt`, `lsp` und die Befehle für das Verzeichnis |
+| `src/compiler/tools/` | `crescc fmt` (`Formatter.cres`) und der Sprachserver `crescc lsp` (`LanguageServer.cres`, `LspFeatures.cres`), siehe [Cres Werkzeuge](../Cres%20Tools.de.md) |
+| `src/main.cres` | Befehle `tokens`, `pre`, `ast`, `project`, `defs`, `diagnose`, `c`, `build`, `run`, `test`, `fmt`, `lsp`, `dap`, `cache` und die Befehle für das Verzeichnis |
 | `interp/src/compiler/interp/` | Register-Maschine des Interpreters (`Vm*.cres`), Objektmodell und Laufzeit (`ByteRuntime.cres`), DAP-Debugger und numerischer Schnellpfad |
-| `compare.py` | Vergleicht die Ausgaben zweier Compiler-Builds |
+| `compare.py` | Vergleicht die Ausgaben von `crescc` mit `cresc` oder mit einem anderen Compiler-Build |
 | `compare_c.py`, `tests_c/` | Vergleicht native Programme mit `crescc run --interp` |
+| `combos.py`, `fuzz_*.py`, `reduce.py` | Kombinationstests und Zufallsprogramme für alle Umsetzungen (V-14.8, M52, M53, M60); Verkleinern eines Befunds |
+| `mutate_checker.py`, `mutate_codegen.py`, `faults.py`, `faults/` | Mutanten der Prüfer und der Codeerzeuger, Katalog alter Fehler: findet die Testsuite sie? (M55, M58) |
+| `samecode.py` | Vergleicht, was zwei Builds von `crescc` aus denselben Eingaben machen |
 
 Die Textform des Syntaxbaums zeigt je Knoten Art, Text und Position.
 
@@ -70,13 +78,13 @@ python cres-compiler/compare.py --baseline /path/to/previous/crescc project lock
 `crescc c [--release] STD PATH OUTPUT.c` prüft das Programm einschließlich der Standardbibliothek und erzeugt eine C-Datei; sie wird zusammen mit `runtime/cres_rt.c` übersetzt:
 
 ```
-cl /std:c17 /O2 /I runtime OUTPUT.c runtime/cres_rt.c /link /STACK:16777216
-gcc -std=c17 -O2 -I runtime OUTPUT.c runtime/cres_rt.c -lm -ldl
+cl /std:c17 /utf-8 /O2 /I runtime OUTPUT.c runtime/cres_rt.c /link /STACK:16777216
+gcc -std=c17 -O2 -D_POSIX_C_SOURCE=200809L -pthread -I runtime OUTPUT.c runtime/cres_rt.c -lm -ldl
 ```
 
-Der Codegenerator folgt der Debug-Semantik nach R-12.3. Jeder Ausdruck wird zu C-Code, der dieselben Schritte in derselben Reihenfolge ausführt (`eval`, `eval_store`, `transfer`, `temp`, `convert`, `args`). Ein Wert (`rv`) trägt wie `Value` im Interpreter seine Art und bei Objekten die Besitzform am Verweis; Freigabe, Destruktoren (V-7), Sperren (V-1), Unwinding mit `finally`, Programmfehler, Stacktrace und Exit-Codes (R-12.9) verhalten sich wie dort. Fehler laufen als Status durch die Aufrufe; jede Anweisung und jeder Gültigkeitsbereich hat eine Aufräummarke. Generics werden nicht vervielfältigt; Typargumente stehen wie im Interpreter am Objekt (R-7.26). Der Modus (debug oder release) wird beim Erzeugen gewählt.
+Der Codegenerator folgt in beiden Modi der Semantik des Interpreters (R-12.1, R-12.3); der Modus wird beim Erzeugen gewählt. Jeder Ausdruck wird zu C-Code, der dieselben Schritte in derselben Reihenfolge ausführt (`eval`, `eval_store`, `transfer`, `temp`, `convert`, `args`). Ein Wert (`rv`) trägt wie `Val` im Interpreter seine Art und bei Objekten die Besitzform am Verweis; Freigabe, Destruktoren (V-7), Sperren (V-1), Unwinding mit `finally`, Programmfehler, Stacktrace und Exit-Codes (R-12.9) verhalten sich wie dort. Fehler laufen als Status durch die Aufrufe; jede Anweisung und jeder Gültigkeitsbereich hat eine Aufräummarke. Generische Klassen und Methoden haben eine allgemeine Fassung, bei der die Typargumente wie im Interpreter am Objekt stehen (R-7.26); für die Belegungen, die ein Programm benutzt, entstehen dazu Fassungen mit nativer Signatur (M34).
 
-`Checker.cres` speichert die Ausführungsdaten in `Program::rt` unter der jeweiligen `Node.id`.
+`Checker.cres` speichert die Angaben für die Ausführung in `Program::rt` unter der jeweiligen `Node.id`.
 
 Vergleich: `python cres-compiler/compare_c.py [--fr N] [--only-fr] [--gcc] [--exe CRESCC] [--cflags "…"] [PATTERN]` erzeugt, übersetzt (MSVC; mit `--gcc` gcc) und startet jeden Laufzeittest der Konformitätstests und jedes Programm in `tests_c/` in beiden Modi in einem frischen Arbeitsverzeichnis und vergleicht Ausgabe, Fehlerausgabe und Exit-Code mit `crescc run --interp`; mit `--fr N` auch die nach Cres übersetzten FCres-Programme. `--only-fr` beschränkt den Vergleich auf FCres-Programme.
 
@@ -86,9 +94,9 @@ Mit `--exe` lässt sich der Compiler-Build auswählen. Bei `--cflags "-DCRES_NAT
 
 Native Grundwerte (M7): Reine Ausdrücke über `i8`–`i64`, `char` und `bool` ohne Aufrufe wertet der Generator direkt in C als `int64_t` aus; der schnelle Fall steht in `cres_rt.h` (`rn_…`), alle anderen Fälle gehen über die rv-Pfade wie im Interpreter. Lokale Variablen und Parameter dieser Typen sind C-Variablen (`int64_t x…`), außer ein Lambda erfasst sie oder `take`/`replace` bzw. eine Tupelzuweisung braucht sie als Ort. Kleine Blöcke verwaltet die Laufzeit selbst (Freilisten je Größenklasse, `xmalloc`/`xfree`).
 
-Umgebungsvariablen der Laufzeit: `CRES_NOFREE=1` gibt keinen Speicher frei (zum Eingrenzen von Fehlern bei der Freigabe); `CRES_PROFILE=DATEI` schreibt jede Millisekunde den Befehlszähler und bis zu sieben Aufrufer als Adressen relativ zum Modul, eine Stichprobe je Zeile (Windows; auflösen mit der Map-Datei des Linkers, `/MAP`); `CRES_MAINTHREAD=1` läuft ohne eigenen Thread mit großem Stack.
+Umgebungsvariablen der Laufzeit: `CRES_NOFREE=1` gibt keinen Speicher frei (zum Eingrenzen von Fehlern bei der Freigabe); `CRES_PROFILE=DATEI` schreibt jede Millisekunde den Befehlszähler und bis zu sieben Aufrufer als Adressen relativ zum Modul, eine Stichprobe je Zeile (Windows; auflösen mit der Map-Datei des Linkers, `/MAP`); `CRES_MAINTHREAD=1` läuft ohne eigenen Thread mit großem Stack. Alle Umgebungsvariablen stehen in [Cres Werkzeuge](../Cres%20Tools.de.md), Abschnitt 9.
 
-Geschwindigkeit (26.11.2026, übersetzter `crescc.exe`, MSVC `/O2`): `diagnose cres-compiler` 0,40 s, Selbstübersetzung 0,62 s (25.11.2026: 1,4 s und 1,7 s; 22.11.2026: 9,2 s und 10,4 s); `cresc diagnose` (Release) 0,47 s. Die einzelnen Schritte stehen im Implementierungsplan, Abschnitt 6.
+Geschwindigkeit (26.11.2026, übersetzter `crescc.exe`, MSVC `/O2`): `diagnose cres-compiler` 0,40 s, Selbstübersetzung 0,62 s (25.11.2026: 1,4 s und 1,7 s; 22.11.2026: 9,2 s und 10,4 s); `cresc diagnose` (Release) 0,47 s. Die einzelnen Schritte und spätere Messungen stehen im Implementierungsplan.
 
 ## Bauen, Ausführen und Testen (M8)
 
@@ -97,12 +105,12 @@ Geschwindigkeit (26.11.2026, übersetzter `crescc.exe`, MSVC `/O2`): `diagnose c
 ```
 crescc build [--release] [-o AUSGABE] PFAD     # prüfen, C erzeugen, mit dem C-Compiler übersetzen
 crescc run [--release] PFAD [-- ARGUMENTE]     # in ein temporäres Verzeichnis bauen und ausführen
-crescc test [-v] [--check-only] [-j N] [WURZEL]
+crescc test [-v] [--check-only] [--interp] [-j N] [WURZEL]  # die Konformitätstests ausführen
 ```
 
 Die Teile stehen in `src/compiler/driver/`: `Toolchain.cres` sucht die Wurzel (das Verzeichnis mit `cresc/std` und `cres-compiler/runtime`: `CRES_HOME`, sonst aufwärts vom Verzeichnis des laufenden `crescc`) und ruft den C-Compiler auf (`CRES_CC`, sonst `cl` unter Windows und `cc` sonst; für `cl` gelten die Schalter von MSVC, sonst die von gcc und clang). `build` ohne `-o` legt das Programm im aktuellen Verzeichnis ab, benannt nach der Datei bzw. dem Projektverzeichnis. `--release` wählt die Cres-Semantik des Releasemodus und übersetzt das C mit `/O2` bzw. `-O2`, sonst mit `/O1` bzw. `-O1`. `run` startet das Programm mit `Process::call`; es erbt die Konsole, und sein Exit-Code wird der von `crescc`.
 
-Die Konformitätstests prüfen Akzeptanz, Fehlerzeilen, Regeln und Warnungen. Laufzeitfälle werden in beiden Sprachmodi in einem frischen Arbeitsverzeichnis ausgeführt. `crescc test --interp` verwendet dafür den Bytecode-Interpreter. `crescc test` verteilt die Tests auf N Prozesse (`-j N`, voreingestellt die Zahl der Prozessoren, höchstens 16; jeder führt mit `--shard I/N` jeden N-ten Test aus und schreibt seine Ergebnisse in eine Datei). Laufzeittests, deren Ergebnis von der Zeit abhängt (Dauern, Zeitgrenzen, Warten mit Frist), laufen danach einzeln im Elternprozess. Die Kopfzeile `// Höchstdauer: N s` begrenzt, wie lange ein Lauf dauern darf (V-14.4).
+Die Konformitätstests prüfen Akzeptanz, Fehlerzeilen, Regeln und Warnungen. Laufzeitfälle werden in beiden Sprachmodi in einem frischen Arbeitsverzeichnis ausgeführt. `crescc test --interp` verwendet dafür den Interpreter `cresi`. `crescc test` verteilt die Tests auf N Prozesse (`-j N`, voreingestellt die Zahl der Prozessoren, höchstens 16; jeder führt mit `--shard I/N` jeden N-ten Test aus und schreibt seine Ergebnisse in eine Datei). Laufzeittests, deren Ergebnis von der Zeit abhängt (Dauern, Zeitgrenzen, Warten mit Frist), laufen danach einzeln im Elternprozess. Die Kopfzeile `// Höchstdauer: N s` begrenzt, wie lange ein Lauf dauern darf (V-14.4).
 
 Dafür kam die Standardbibliothek um `cres.process` (`Process::run`, `Process::call`), `Env::executablePath` und `Dir::removeAll` hinzu (R-13.43 bis R-13.45).
 
@@ -162,7 +170,7 @@ C-Funktionen, die aus mehreren Threads gerufen werden, müssen selbst threadfest
 
 ## Werkzeuge für Entwickler (M20)
 
-`crescc fmt` formatiert auf den Tokens von `Lexer.lexRaw`, die Kommentare und Präprozessorzeilen behalten; er ändert nur Leerraum und vergleicht die Tokens vorher und nachher. `crescc lsp` prüft nach jeder Änderung das ganze Projekt neu, mit den Texten aus dem Editor (`Workspace.loadEdited`); `Program.buildWith(ws, true)` hält für jeden Namensknoten die Deklaration fest, auf die er verweist (Datei, Position, Text für Hover). `crescc build -g` lässt `CGen` vor jede Anweisung ein `#line` setzen und übersetzt mit `/Od /Zi` oder `-O0 -g`. Die Regeln stehen in [Cres Werkzeuge](../Cres%20Tools.de.md); `python .github/scripts/check.py fmt`, `lsp` und `debug` prüfen sie.
+`crescc fmt` formatiert auf den Tokens von `Lexer.lexRaw`, die Kommentare und Präprozessorzeilen behalten; er ändert nur Leerraum und vergleicht die Tokens vorher und nachher. `crescc lsp` prüft nach jeder Änderung mit den Texten aus dem Editor (`Workspace.loadEdited`), seit M26 nur, was die Änderung betrifft (T-2.10); `Program.buildWith(ws, true)` hält für jeden Namensknoten die Deklaration fest, auf die er verweist (Datei, Position, Text für Hover). `crescc build -g` lässt `CGen` vor jede Anweisung ein `#line` setzen und übersetzt mit `/Od /Zi` oder `-O0 -g`. Die Regeln stehen in [Cres Werkzeuge](../Cres%20Tools.de.md); `python .github/scripts/check.py fmt`, `lsp` und `debug` prüfen sie.
 
 ## Interpreter
 
@@ -172,7 +180,7 @@ Der Interpreter und der Debugger sind seit M32 das Programm `cresi` (`interp/`);
 
 ## Bootstrap ohne Rust
 
-`bootstrap/crescc.c` ist der C-Code des Compilers selbst, erzeugt mit `crescc c --release cresc/std cres-compiler cres-compiler/bootstrap/crescc.c` (Startpunkt, ohne Zeilenumwandlung eingecheckt). Die Skripte bauen daraus den Compiler:
+`bootstrap/crescc.c` ist der C-Code des Compilers selbst, erzeugt mit `crescc c --release cresc/std cres-compiler cres-compiler/bootstrap/crescc.c` (Startpunkt, ohne Umwandlung der Zeilenenden eingecheckt). Die Skripte bauen daraus den Compiler:
 
 ```
 sh cres-compiler/bootstrap/bootstrap.sh [--check-seed]       # gcc oder clang ($CC, sonst cc)

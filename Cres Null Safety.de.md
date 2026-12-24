@@ -2,7 +2,7 @@
 
 [English](Cres%20Null%20Safety.md)
 
-Stand: 21.11.2026, Entwurf 0.2. Dieses Dokument füllt Kapitel 6 des „Cres Spezifikationsgerüsts“. Es legt fest, wann ein nullbarer Wert benutzt werden darf, wie der Compiler das prüft (Typverengung) und was die Kurzformen `?.` und `??` bedeuten. Welche Typen nullbar sind, regelt Kapitel 4 (Abschnitt 11); wie Verengung mit Besitz und Borrows zusammenspielt, Kapitel 5.
+Dieses Dokument ist Kapitel 6 der Sprachspezifikation; alle Kapitel zeigt das „Cres Spezifikationsgerüst“. Es legt fest, wann ein nullbarer Wert benutzt werden darf, wie der Compiler das prüft (Typverengung) und was die Kurzformen `?.` und `??` bedeuten. Welche Typen nullbar sind, regelt Kapitel 4 (Abschnitt 11); wie Verengung mit Besitz und Borrows zusammenspielt, Kapitel 5.
 
 Alle Festlegungen dieses Kapitels sind entschieden (siehe „Cres Designentscheidungen“, Abschnitte 4 und 19), einschließlich der Klarstellung V-6.1 aus der ersten Implementierung (Abschnitt 9). Jede normative Regel trägt eine Nummer `R-6.n`. Die Konformitätstests liegen in `conformance/ch06_null_safety/`.
 
@@ -52,14 +52,14 @@ Die Tabelle nennt, was die Prüfungen mit `null` beitragen. Allgemein gilt ein F
 
 ### 3.3 Anweisungen
 
-Eine Anweisung **endet nicht normal**, wenn sie `return`, `throw`, `break` oder `continue` ist, ein Aufruf von `fail` (Kapitel 9, R-9.19), ein Block, dessen letzte erreichbare Anweisung nicht normal endet, ein `if` mit `else`, dessen beide Zweige nicht normal enden, oder ein vollständiges `switch`, dessen Fälle alle nicht normal enden.
+Eine Anweisung **endet nicht normal**, wenn sie `return`, `throw`, `break` oder `continue` ist, ein Aufruf von `fail` (Kapitel 9, R-9.19), ein Block, dessen letzte erreichbare Anweisung nicht normal endet, ein `if` mit `else`, dessen beide Zweige nicht normal enden, ein vollständiges `switch`, dessen Fälle alle nicht normal enden, eine Endlosschleife ohne ein `break`, das sie verlässt, oder ein `try`, dessen Block und `catch`-Blöcke alle nicht normal enden oder dessen `finally` nicht normal endet. Endlosschleifen sind `while (true)`, `do … while (true)` und `for` ohne Bedingung; es zählt nur das Literal `true`, kein anderer Ausdruck, der immer wahr ist. (Schleifen und `try` ergänzt am 24.12.2026.)
 
 **R-6.8 (if).** In `if (c) S₁ else S₂` wird `S₁` unter `W(c)` und `S₂` unter `F(c)` geprüft. Danach gilt:
 - endet `S₁` nicht normal: der Stand nach `S₂` (bei fehlendem `else`: `F(c)`);
 - endet `S₂` nicht normal: der Stand nach `S₁`;
 - sonst: die Schnittmenge beider Stände.
 
-Daraus folgt die bisherige Form: Nach `if (x == null) { return; }` ist `x` für den Rest des Blocks verengt.
+Daraus folgt die bisherige Form: Nach `if (x == null) { return; }` ist `x` für den Rest des Blocks verengt. Für `switch` gilt dasselbe: Jeder Fall wird unter dem Stand vor dem `switch` geprüft, und danach gilt die Schnittmenge der Stände am Ende aller Fälle, die normal enden, und an jedem `break`, das den `switch` verlässt (ergänzt am 24.12.2026).
 
 **R-6.9 (Schleifen).** In `while (c) S` und `for (…; c; …) S` wird `S` unter `W(c)` geprüft. Am Schleifenkopf gilt die größte Menge von Fakten, die vor der Schleife gilt und am Ende jedes Durchlaufs (auch bei `continue`) wieder gilt. Nach der Schleife gilt `F(c)` geschnitten mit den Ständen an allen `break`. Für `do S while (c)` gilt dasselbe, nur wird `S` ohne `W(c)` geprüft.
 
@@ -129,16 +129,16 @@ string describe(Node? n, Shape s) {
 
 ## 8. Konformitätstests
 
-Die Testprogramme liegen in `conformance/ch06_null_safety/`; geprüft werden sie mit `crescc test` und als Gegenprobe `cresc test`.
+Die Testprogramme liegen in `conformance/ch06_null_safety/`. Die Syntax prüft `cres-grammar/tools/run_tests.py`, die Semantik `crescc test` und als Gegenprobe `cresc test`.
 
 | Regeln | Akzeptiert | Abgelehnt |
 |---|---|---|
 | R-6.2 Dereferenzierung | `a01_narrowing.cres`; Laufzeit `l05_checked_function_values.cres` | `n01_unchecked.cres`, `n10_nullable_arithmetic.cres`, `n34_nullable_function_field_called.cres` bis `n39_nullable_function_in_tuple_called.cres` |
 | R-6.3 Vergleich mit null | `a01_narrowing.cres` | `n06_compare_non_nullable.cres` |
 | R-6.4 Felder, Elemente | `a03_fields.cres` | `n02_narrow_field.cres`, `n11_narrow_element.cres` |
-| R-6.6 – R-6.8 Bedingungen, if | `a01_narrowing.cres`; Laufzeit `l1034_facts_after_condition.cres` | `n04_if_without_exit.cres`, `n05_wrong_side_of_or.cres`, `n1022_take_in_and_condition.cres` bis `n1025_take_in_conditional_expression.cres`, `n1027_replace_in_right_operand.cres` bis `n1030_replace_in_fallback.cres` |
+| R-6.6 – R-6.8 Bedingungen, `if`, `switch`, `try` | `a01_narrowing.cres`; Laufzeit `l1034_facts_after_condition.cres`, `a1517_facts_after_loop_try_switch.cres` | `n04_if_without_exit.cres`, `n05_wrong_side_of_or.cres`, `n1022_take_in_and_condition.cres` bis `n1025_take_in_conditional_expression.cres`, `n1027_replace_in_right_operand.cres` bis `n1030_replace_in_fallback.cres`, `n1518_loop_with_break_completes.cres`, `n1519_fact_missing_in_one_case.cres` |
 | R-6.9 Schleifen | `a01_narrowing.cres`, `a08_loop_chain_keeps_facts.cres` | `n12_loop_invalidates_narrowing.cres`, `n33_loop_fact_lost_after_many_passes.cres` |
-| R-6.10 assert | `a01_narrowing.cres`; Laufzeit `l1034_facts_after_condition.cres` | `n1031_replace_in_assert_text.cres`; Kapitel 9: `n1014_program_error_in_assert_text.cres` |
+| R-6.10 `assert` | `a01_narrowing.cres`; Laufzeit `l1034_facts_after_condition.cres` | `n1031_replace_in_assert_text.cres`, `n1520_assert_or_narrows_nothing.cres`, `n1521_assert_of_null_narrows_nothing.cres`; Kapitel 9: `n1014_program_error_in_assert_text.cres` |
 | R-6.11 Zuweisung | `a01_narrowing.cres`; Laufzeit `l1033_replace_on_narrowed_variable.cres` | `n03_assignment_invalidates_narrowing.cres`, `n1026_replace_with_null.cres`, `n1032_target_cleared_by_value.cres`, `n1038_container_cleared_by_index.cres`, `n1039_null_for_type_without_question_mark.cres` |
 | R-6.12 try, catch, finally | Kapitel 9: Laufzeit `l1050_state_after_finally.cres`, `l1052_exception_inside_statement.cres` | Kapitel 9: `n1002_finally_clears_before_break.cres`, `n1008_exception_after_take.cres`, `n1010_exception_between_condition_and_branches.cres` |
 | R-6.15 Holen | `a03_fields.cres` | `n13_move_out_of_field.cres` |

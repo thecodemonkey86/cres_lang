@@ -322,6 +322,15 @@ class CresListener(ParseTreeListener):
         pass
 
 
+    # Enter a parse tree produced by CresParser#borrowType.
+    def enterBorrowType(self, ctx:CresParser.BorrowTypeContext):
+        pass
+
+    # Exit a parse tree produced by CresParser#borrowType.
+    def exitBorrowType(self, ctx:CresParser.BorrowTypeContext):
+        pass
+
+
     # Enter a parse tree produced by CresParser#type.
     def enterType(self, ctx:CresParser.TypeContext):
         pass
@@ -391,6 +400,15 @@ class CresListener(ParseTreeListener):
 
     # Exit a parse tree produced by CresParser#typeSuffix.
     def exitTypeSuffix(self, ctx:CresParser.TypeSuffixContext):
+        pass
+
+
+    # Enter a parse tree produced by CresParser#arraySuffix.
+    def enterArraySuffix(self, ctx:CresParser.ArraySuffixContext):
+        pass
+
+    # Exit a parse tree produced by CresParser#arraySuffix.
+    def exitArraySuffix(self, ctx:CresParser.ArraySuffixContext):
         pass
 
 

@@ -65,6 +65,7 @@ public:
 class NetText {
 public:
     static const string HEX = "0123456789abcdef";
+    static const string CLOSED = "The connection is closed for writing";
 
     // Wert einer Hex-Ziffer oder -1
     static i64 hexDigit(char c) {
@@ -503,7 +504,7 @@ public:
     void writeBytes(Slice<byte> data) mut {
         requireWriter();
         if (writeClosed || !Sockets::write(id, data)) {
-            throw new NetException(TcpWriter::CLOSED, Sockets::target(id));
+            throw new NetException(NetText::CLOSED, Sockets::target(id));
         }
     }
 
@@ -561,11 +562,10 @@ public:
         return Sockets::writeText(id, text);
     }
     bool writeLine(string line) { return writeText(line + "\n"); }
-    static const string CLOSED = "The connection is closed for writing";
     // R-13.137: wirft eine NetException, wo write false liefert
     void writeBytes(Slice<byte> data) mut {
         if (closed || !Sockets::write(id, data)) {
-            throw new NetException(CLOSED, Sockets::target(id));
+            throw new NetException(NetText::CLOSED, Sockets::target(id));
         }
     }
     destructor() {

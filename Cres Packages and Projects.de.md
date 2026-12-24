@@ -2,13 +2,13 @@
 
 [English](Cres%20Packages%20and%20Projects.md)
 
-Stand: 21.11.2026, Entwurf 0.1. Dieses Dokument füllt Kapitel 11 des „Cres Spezifikationsgerüsts“. Es regelt Quelldateien und Pakete, Sichtbarkeit über Paket- und Projektgrenzen, die Projektdatei `cres.yaml`, Abhängigkeiten und das zentrale Verzeichnis sowie die bedingte Kompilierung. Die lexikalische Form der Direktiven steht im Gerüst (Kapitel 2), die Sichtbarkeit innerhalb von Klassen in Kapitel 7.
+Dieses Dokument ist Kapitel 11 der Sprachspezifikation; alle Kapitel zeigt das „Cres Spezifikationsgerüst“. Es legt fest, wie Quelldateien und Pakete aufgebaut sind, was über Paket- und Projektgrenzen sichtbar ist, was in der Projektdatei `cres.yaml` steht, wie Abhängigkeiten und das Verzeichnis der Bibliotheken arbeiten und wie bedingt kompiliert wird. Die lexikalische Form der Direktiven steht im Gerüst (Kapitel 2), die Sichtbarkeit innerhalb von Klassen in Kapitel 7.
 
 Alle Festlegungen sind entschieden (siehe „Cres Designentscheidungen“, Abschnitte 13, 13a, 13b und 25). Jede normative Regel trägt eine Nummer `R-11.n`. Die Konformitätstests liegen in `conformance/ch11_projects/`.
 
 ## 1. Quelldateien und Pakete
 
-**R-11.1 (Quelldateien).** Eine Quelldatei hat die Endung `.cres` und ist in UTF-8 kodiert. Sie beginnt mit einer optionalen `package`-Zeile, gefolgt von `using`-Zeilen und Typdeklarationen (Klassen, Mixins, Enums) sowie höchstens einer `main`-Funktion. Headerdateien gibt es nicht.
+**R-11.1 (Quelldateien).** Eine Quelldatei hat die Endung `.cres` und ist in UTF-8 kodiert. Sie beginnt mit einer optionalen `package`-Zeile, gefolgt von `using`-Zeilen und Typdeklarationen (Klassen, Mixins, Enums, `extern`-Klassen und Handle-Typen, Kapitel 15) sowie höchstens einer `main`-Funktion. Headerdateien gibt es nicht.
 
 **R-11.2 (Paket und Verzeichnis).** Eine Datei im Verzeichnis `a/b` relativ zu einem Quellordner beginnt mit `package a.b;`. Eine Datei direkt im Quellordner hat keine `package`-Zeile und gehört zum **Wurzelpaket** des Projekts. Bibliotheken haben kein Wurzelpaket (R-11.18).
 
@@ -24,21 +24,22 @@ Alle Festlegungen sind entschieden (siehe „Cres Designentscheidungen“, Absch
 
 **R-11.7 (using).** `using a.b.C;` macht den Typ `C` aus dem Paket `a.b` in der Datei unter dem Namen `C` verfügbar. `using X = a.b.C;` macht ihn unter dem Namen `X` verfügbar. `using` nennt immer einen Typ, nie ein ganzes Paket; Platzhalter wie `using a.b.*;` gibt es nicht. Ein `using` auf einen nicht vorhandenen oder nicht sichtbaren Typ ist ein Fehler. `using` gilt nur in der Datei, in der es steht.
 
-**R-11.8 (Namensauflösung).** Ein einfacher Name wird in dieser Reihenfolge gesucht; der erste Treffer gilt:
+**R-11.8 (Namensauflösung).** Ein einfacher Name wird in dieser Reihenfolge gesucht; der erste Treffer gilt (Stufe 7 ergänzt am 24.12.2026):
 1. lokale Variablen und Parameter,
 2. Member der Klasse und ihrer Basisklassen, einschließlich importierter Mixin-Methoden,
 3. Typ-Parameter,
 4. Typen des eigenen Pakets,
 5. Namen aus `using`-Zeilen der Datei,
-6. Typen aus `cres.core` (Kapitel 13, V-13.1).
+6. Typen aus `cres.core` (Kapitel 13, V-13.1),
+7. in einem Aufruf die eingebauten Funktionen `print` (R-13.21), `assert` (R-6.10), `fail` (R-9.19), `same` (R-4.24), `replace` und `take` (Kapitel 5, V-3).
 
-Passen auf derselben Stufe 5 zwei Namen (zwei `using`-Zeilen mit demselben Namen), ist das ein Fehler, sobald der Name verwendet wird. Ein `using`-Alias, der einen Typ des eigenen Pakets verdeckt, ist ein Fehler.
+Passen auf derselben Stufe 5 zwei Namen (zwei `using`-Zeilen mit demselben Namen), ist das ein Fehler, sobald der Name verwendet wird. Ein `using`-Alias, der einen Typ des eigenen Pakets verdeckt, ist ein Fehler. Eine lokale Variable oder ein Member mit dem Namen einer eingebauten Funktion verdeckt sie ganz, auch mit anderer Signatur: In einer Klasse mit einer Methode `void print(i64 n)` ist `print("x")` ein Fehler (R-4.22).
 
 ## 3. Sichtbarkeit über Projektgrenzen
 
 **R-11.9 (Innerhalb eines Projekts).** Jeder Typ ist im ganzen eigenen Projekt sichtbar, in allen Paketen. Ein „paketprivat“ gibt es nicht; innerhalb von Klassen gelten die Sichtbarkeits-Labels (Kapitel 7, R-7.2).
 
-**R-11.10 (export).** `export` vor `class`, `mixin` oder `enum` macht einen Typ in anderen Projekten nutzbar. Dort sichtbar sind seine `public`-Member und, für Unterklassen, seine `protected`-Member. Member werden nicht einzeln exportiert.
+**R-11.10 (export).** `export` vor `class`, `mixin` oder `enum`, auch vor einer `extern`-Klasse oder einem Handle-Typ (Kapitel 15), macht einen Typ in anderen Projekten nutzbar. Dort sichtbar sind seine `public`-Member und, für Unterklassen, seine `protected`-Member. Member werden nicht einzeln exportiert.
 
 **R-11.11 (Vollständige Schnittstelle).** Die Signaturen der in anderen Projekten sichtbaren Member eines exportierten Typs (Feldtypen, Parameter- und Rückgabetypen, Basisklasse, importierte Mixins, Constraints) verwenden nur exportierte Typen, Typen aus `cres.*` und eingebaute Typen; sonst ist das ein Fehler.
 
@@ -56,7 +57,7 @@ Passen auf derselben Stufe 5 zwei Namen (zwei `using`-Zeilen mit demselben Namen
 | `main` | bei `executable` | Datei mit `main`, relativ zum Projektverzeichnis |
 | `sources` | ja | Liste der Quellordner |
 | `dependencies` | nein | Liste von Abhängigkeiten (R-11.15) |
-| `registry` | nein | Adresse eines eigenen oder gespiegelten Verzeichnisses statt des zentralen; ein Ordner im Dateisystem relativ zum Projektverzeichnis (R-11.26) oder eine Adresse (R-11.32) |
+| `registry` | nein | das Verzeichnis der Bibliotheken: ein Ordner im Dateisystem relativ zum Projektverzeichnis (R-11.26) oder eine Adresse (R-11.32) |
 | `symbols` | nein | eigene Symbole für die bedingte Kompilierung, je Modus: `debug: [ … ]`, `release: [ … ]` |
 | `native` | nein | `true`, wenn das Projekt `extern`-Klassen und Handle-Typen deklarieren darf (R-15.13); Standard `false` |
 | `nativePaths` | nein | Liste von Ordnern relativ zum Projektverzeichnis, in denen C-Bibliotheken zuerst gesucht werden (R-15.4) |
@@ -84,19 +85,19 @@ Eine Abhängigkeit auf eine Bibliothek, die C-Code mitbringt, braucht zusätzlic
 
 **R-11.18 (Pakete einer Bibliothek).** Alle Pakete einer Bibliothek beginnen mit ihrem Namen (`acme.json.parser`). Ein Paket gehört zu genau einer Bibliothek: Enthalten zwei Bibliotheken eines Programms dasselbe Paket (möglich, wenn der Name der einen mit dem der anderen beginnt, etwa `alpha` und `alpha.tools` mit dem Paket `alpha.tools`), ist das ein Fehler.
 
-## 5. Versionen und zentrales Verzeichnis
+## 5. Versionen und Verzeichnis
 
 **R-11.19 (Auflösung).** Für jede Bibliothek wird die höchste Mindestversion gewählt, die irgendwo im Abhängigkeitsgraph verlangt wird (Minimal Version Selection). Jede Bibliothek gibt es pro Programm nur in einer Version. Verlangen Abhängigkeiten verschiedene Hauptversionen derselben Bibliothek, ist das ein Fehler.
 
 **R-11.20 (Sperrdatei).** `cres.lock` im Projektverzeichnis hält für jede Bibliothek die gewählte Version und eine Prüfsumme ihres Inhalts fest. Stimmt die Prüfsumme beim Laden nicht, ist das ein Fehler.
 
-**R-11.21 (Veröffentlichen).** Veröffentlicht wird Quelltext. Das Verzeichnis lehnt eine Version ab, wenn sich die exportierte Schnittstelle (R-11.10) gegenüber der Vorversion inkompatibel ändert, ohne dass die Hauptversion steigt, oder wenn neue Teile ohne neue Nebenversion hinzukommen. Veröffentlichte Versionen sind unveränderlich und werden höchstens als zurückgezogen markiert.
+**R-11.21 (Veröffentlichen).** Veröffentlicht wird Quelltext: `cres.yaml`, die Quelldateien und die C-Dateien nach R-15.20. Das Verzeichnis lehnt eine Version ab, wenn sich die exportierte Schnittstelle (R-11.10) gegenüber der Vorversion inkompatibel ändert, ohne dass die Hauptversion steigt, oder wenn neue Teile ohne neue Nebenversion hinzukommen. Veröffentlichte Versionen sind unveränderlich und werden höchstens als zurückgezogen markiert.
 
-**R-11.22 (Zwischenrepräsentation).** Aus dem Quelltext einer Bibliothek entsteht die Zwischenrepräsentation je Modus und Betriebssystem. Das Verzeichnis baut die sechs Standardkombinationen vor; bei eigenen Symbolen oder fehlender Variante baut der Compiler selbst. Generische Typen einer Bibliothek werden aus der Zwischenrepräsentation für neue Typargumente erzeugt.
+**R-11.22 (Zwischenrepräsentation, Ausblick).** Der Compiler übersetzt jede Bibliothek aus ihrem Quelltext; das Verzeichnis liefert nur Quelldateien (R-11.33). Vorgesehen, aber in Version 1 nicht umgesetzt ist, dass das Verzeichnis eine Zwischenrepräsentation je Modus und Betriebssystem vorbaut (die sechs Standardkombinationen), aus der der Compiler auch generische Typen für neue Typargumente erzeugt; bei eigenen Symbolen oder fehlender Variante baut er weiter selbst (als Ausblick gekennzeichnet am 24.12.2026).
 
 ## 5a. Das Verzeichnis im Dateisystem
 
-Bis es den Dienst für das zentrale Verzeichnis gibt, ist ein Verzeichnis ein Ordner im Dateisystem (Implementierungsplan, Meilenstein M9). R-11.19 bis R-11.21 gelten dafür unverändert; R-11.26 bis R-11.31 legen fest, was dort offen bleibt.
+Ein Verzeichnis ist ein Ordner im Dateisystem (Implementierungsplan, Meilenstein M9); ein Server kann ihn im Netz anbieten (Abschnitt 5b). R-11.19 bis R-11.21 gelten dafür unverändert; R-11.26 bis R-11.31 legen fest, was sie offenlassen. Ein zentrales Verzeichnis mit fester Adresse gibt es in Version 1 nicht: Ohne `registry` und `CRES_REGISTRY` ist eine Abhängigkeit mit `version` ein Fehler (R-11.26).
 
 **R-11.26 (Ort und Aufbau).** Welches Verzeichnis gilt, bestimmt das Programm, also das Projekt, das übersetzt wird: der Eintrag `registry` in seiner `cres.yaml` (ein Pfad relativ zum Projektverzeichnis), sonst die Umgebungsvariable `CRES_REGISTRY`. Es gilt für alle Abhängigkeiten mit `version`, auch die von Bibliotheken; `registry` in einer Bibliothek bleibt ohne Wirkung. Die Version `v` der Bibliothek `besitzer.name` liegt im Ordner `besitzer.name/v` als Projekt mit `cres.yaml`; `name` und `version` darin müssen dazu passen. Eine Datei `besitzer.name/v.withdrawn` markiert die Version als zurückgezogen. Fehlen das Verzeichnis, die Bibliothek oder die Version, ist das ein Fehler an der Abhängigkeit.
 
@@ -104,7 +105,7 @@ Bis es den Dienst für das zentrale Verzeichnis gibt, ist ein Verzeichnis ein Or
 
 **R-11.28 (Auswahl).** Zu einer Anforderung (Bibliothek, Mindestversion `m`) gehört die kleinste nicht zurückgezogene Version `≥ m` mit derselben Hauptversion wie `m`. Ausgehend von den Anforderungen des Programms und seiner lokalen Abhängigkeiten werden die Anforderungen jeder so erreichten Version verfolgt, in der Reihenfolge der Einträge (Breitensuche); auch eine Version, die eine höhere überholt, trägt ihre Anforderungen bei. Gewählt wird je Bibliothek die höchste erreichte Version (R-11.19). Nennt eine Anforderung eine andere Hauptversion als die erste Anforderung derselben Bibliothek, ist sie der Fehler. Eine Bibliothek kann nicht zugleich lokal und aus dem Verzeichnis eingebunden sein, und Zyklen sind auch im Verzeichnis ein Fehler (R-11.16). Sichtbar sind die Typen der gewählten Bibliotheken nur über direkte Einträge (R-11.12).
 
-**R-11.29 (Prüfsumme).** Die Prüfsumme einer Bibliothek wird über ihren Ordner gebildet. Für `cres.yaml` und jede Datei mit der Endung `.cres` darunter entsteht eine Zeile: die SHA-256-Prüfsumme des Inhalts als 64 Hexziffern in Kleinbuchstaben, zwei Leerzeichen, der Pfad relativ zum Ordner mit `/` und ein LF. Dabei zählt jedes CR LF im Inhalt als LF; so hängt die Prüfsumme nicht von der Zeilenumwandlung beim Auschecken ab. Die Zeilen werden nach dem Pfad sortiert (Byte-Reihenfolge von UTF-8) und aneinandergehängt. Die Prüfsumme ist `sha256:` gefolgt von der SHA-256-Prüfsumme dieses Texts. Andere Dateien zählen nicht, weil der Compiler sie nicht liest. Hat die `cres.yaml` der Bibliothek den Eintrag `nativeLibraries`, entsteht auch für jede C-Datei nach R-15.20 eine Zeile: für jede Quelle aus `sources`, jede weitere Datei in einem Ordner, in dem eine Quelle liegt, und jede Datei in und unter den Ordnern aus `include`. Diese Dateien werden mit der Bibliothek veröffentlicht (R-11.21). Ohne den Eintrag ändert sich an der Prüfsumme nichts.
+**R-11.29 (Prüfsumme).** Die Prüfsumme einer Bibliothek wird über ihren Ordner gebildet. Für `cres.yaml` und jede Datei mit der Endung `.cres` darunter entsteht eine Zeile: die SHA-256-Prüfsumme des Inhalts als 64 Hexziffern in Kleinbuchstaben, zwei Leerzeichen, der Pfad relativ zum Ordner mit `/` und ein LF. Dabei zählt jedes CR LF im Inhalt als LF; so hängt die Prüfsumme nicht von der Zeilenumwandlung beim Auschecken ab. Die Zeilen werden nach dem Pfad sortiert (Byte-Reihenfolge von UTF-8) und aneinandergehängt. Die Prüfsumme ist `sha256:` gefolgt von der SHA-256-Prüfsumme dieses Texts. Andere Dateien zählen nicht, weil der Compiler sie nicht liest. Hat die `cres.yaml` der Bibliothek den Eintrag `nativeLibraries`, entsteht auch für jede C-Datei nach R-15.20 eine Zeile: für jede Quelle aus `sources`, jede weitere Datei direkt in einem Ordner, in dem eine Quelle liegt (nicht in seinen Unterordnern), und jede Datei in und unter den Ordnern aus `include`. Diese Dateien werden mit der Bibliothek veröffentlicht (R-11.21). Ohne den Eintrag ändert sich an der Prüfsumme nichts.
 
 **R-11.30 (cres.lock).** Die Sperrdatei liegt neben der `cres.yaml` des Programms:
 
@@ -117,7 +118,7 @@ libraries:
 
 Der Befehl `lock` (`cresc lock PROJEKT`, `crescc lock PROJEKT`) wählt nach R-11.28, ohne eine vorhandene Sperrdatei zu lesen, und schreibt sie neu, die Einträge nach Namen sortiert; dieselbe Eingabe ergibt dieselbe Datei. Gibt es beim Übersetzen eine `cres.lock`, gehört zu jeder Anforderung die gesperrte Version, auch wenn sie inzwischen zurückgezogen ist (R-11.21); sie muss die Mindestversion erfüllen und dieselbe Hauptversion haben. Fehler sind dann: eine Anforderung ohne Eintrag oder mit einem Eintrag, der sie nicht erfüllt; ein Eintrag, den keine Anforderung nennt; eine Prüfsumme, die nicht zum Ordner passt (R-11.20); eine Sperrdatei, die nicht diese Form hat. Ohne `cres.lock` wird nach R-11.28 gewählt. Sperrdateien von Bibliotheken werden nicht gelesen. Der Eintrag einer Bibliothek mit `native: true` enthält zusätzlich die Zeile `native: true` nach `checksum` (R-15.15).
 
-**R-11.31 (Veröffentlichen und Zurückziehen).** `crescc publish [--registry VERZEICHNIS] PROJEKT` veröffentlicht eine Bibliothek in das angegebene Verzeichnis, sonst in das aus `registry` des Projekts, sonst in das aus `CRES_REGISTRY`. Verlangt sind der Typ `library`, ein Name `besitzer.name`, eine gültige Version, keine Abhängigkeit mit `path` und eine fehlerfreie Prüfung; eine schon vorhandene Version ist ein Fehler. Die exportierte Schnittstelle (exportierte Typen mit ihren `public`- und `protected`-Teilen, R-11.10) wird mit der nächstniedrigeren veröffentlichten Version verglichen. Entfallen oder ändern sich Teile, muss die Hauptversion steigen; kommen nur Teile hinzu, mindestens die Nebenversion (R-11.21). Kopiert werden `cres.yaml` und die Quelldateien, die der Compiler lädt. `crescc withdraw [--registry VERZEICHNIS] NAME VERSION` legt die Markierung aus R-11.26 an. Beide hängen ihr Ereignis an das Protokoll des Ordners an (R-11.34).
+**R-11.31 (Veröffentlichen und Zurückziehen).** `crescc publish [--registry VERZEICHNIS] PROJEKT` veröffentlicht eine Bibliothek in das angegebene Verzeichnis, sonst in das aus `registry` des Projekts, sonst in das aus `CRES_REGISTRY`. Verlangt sind der Typ `library`, ein Name `besitzer.name`, eine gültige Version, keine Abhängigkeit mit `path` und eine fehlerfreie Prüfung; eine schon vorhandene Version ist ein Fehler. Die exportierte Schnittstelle (exportierte Typen mit ihren `public`- und `protected`-Teilen, R-11.10) wird mit der nächstniedrigeren veröffentlichten Version verglichen. Entfallen oder ändern sich Teile, muss die Hauptversion steigen; kommen nur Teile hinzu, mindestens die Nebenversion (R-11.21). Kopiert werden `cres.yaml`, die Quelldateien, die der Compiler lädt, und die C-Dateien aus R-11.29. `crescc withdraw [--registry VERZEICHNIS] NAME VERSION` legt die Markierung aus R-11.26 an. Beide hängen ihr Ereignis an das Protokoll des Ordners an (R-11.34).
 
 ## 5b. Das Verzeichnis im Netz
 
@@ -186,13 +187,16 @@ symbols:
 
 ## 8. Konformitätstests
 
-Die Testprogramme liegen in `conformance/ch11_projects/`. Weil Kapitel 11 vor allem Projekte und Dateien betrifft, bestehen viele Tests aus mehreren Dateien. Die Tests zum Verzeichnis (Abschnitt 5a) bringen ihr Verzeichnis als Ordner `registry/` im Testverzeichnis mit.
+Die Testprogramme liegen in `conformance/ch11_projects/`. Die Syntax prüft `cres-grammar/tools/run_tests.py`, die Semantik `crescc test` und als Gegenprobe `cresc test`. Weil Kapitel 11 vor allem Projekte und Dateien betrifft, sind viele Tests ein Ordner mit mehreren Dateien; in der Tabelle steht dann sein Name. Die Tests zum Verzeichnis (Abschnitt 5a) bringen ihr Verzeichnis als Ordner `registry/` mit.
 
 | Regeln | Akzeptiert | Abgelehnt |
 |---|---|---|
-| R-11.4, R-11.7, R-11.8 | `a01_using.cres` | `n01_using_conflict.cres`, `n02_alias_shadowed.cres`, `n35_unknown_type_beside_warning` |
-| R-11.11 | `a02_export.cres` | `n03_export_with_internal_type.cres` |
-| R-11.14 | – | `n04_two_main_functions.cres` |
+| R-11.2, R-11.3, R-11.5 | `a03_packages_and_cycles` | `n05_package_mismatch`, `n06_keyword_as_package_name` |
+| R-11.4, R-11.7, R-11.8 | `a01_using`, `l05_using_alias_func_slice` und `l1542_names_of_built_in_functions` (Laufzeit) | `n01_using_conflict`, `n02_alias_shadowed`, `n32_using_unknown_type`, `n33_type_declared_twice`, `n35_unknown_type_beside_warning`, `n1541_method_hides_built_in_function` |
+| R-11.10, R-11.11 | `a02_export` | `n03_export_with_internal_type`, `n26_export_internal_mixin`, `n27_export_internal_constraint`, `n34_type_not_exported` |
+| R-11.12, R-11.16 bis R-11.18 | `a04_library` | `n07_unlisted_dependency`, `n08_dependency_cycle`, `n09_reserved_cres_owner`, `n10_library_wrong_package`, `n31_package_in_two_libraries` |
+| R-11.13, R-11.15 | – | `n11_unknown_entry`, `n28_local_dependency_wrong_name`, `n29_dependency_path_and_version`, `n30_dependency_unknown_entry` |
+| R-11.14 | – | `n04_two_main_functions` |
 | R-11.19, R-11.20, R-11.26, R-11.28 | `l02_registry` (Laufzeit: die höchste Mindestversion gewinnt, mit `cres.lock`) | `n14_major_versions`, `n16_no_matching_version` |
 | R-11.21, R-11.28, R-11.30 | `l03_withdrawn`, `l04_locked_withdrawn` (Laufzeit) | `n18_stale_lock_file`, `n19_unneeded_entry` |
 | R-11.20, R-11.29 | – | `n17_checksum` |
@@ -200,5 +204,6 @@ Die Testprogramme liegen in `conformance/ch11_projects/`. Weil Kapitel 11 vor al
 | R-11.27 | – | `n20_incomplete_version`, `n21_path_in_registry` |
 | R-11.16 und R-11.12 im Verzeichnis | – | `n22_cycle_in_registry`, `n23_direct_dependencies_only` |
 | R-11.32 | – | `n24_http_registry_elsewhere`, `n25_registry_url_with_query` |
+| R-11.23 bis R-11.25 | `l01_conditional_compilation` (Laufzeit) | `n12_unknown_directive`, `n13_if_without_endif` |
 
 `publish` und `withdraw` (R-11.31) sind Befehle, keine Programme; sie prüft `.github/scripts/check.py registry`: Veröffentlichen mit den Regeln für Haupt- und Nebenversion, unveränderliche Versionen, Zurückziehen, eine reproduzierbare `cres.lock`, mit der eine zurückgezogene Version weiter baut, und das Erkennen einer veränderten Bibliothek. `.github/scripts/check.py registry-net` prüft R-11.33 bis R-11.38 mit beiden Compilern als Client: `registry serve` über HTTP und HTTPS, das Protokoll mit seiner Hash-Kette und seiner Wiederherstellung, den Zwischenspeicher, gleichzeitige Clients, Übersetzen ohne Netz und die Fehler für ein umgeschriebenes Protokoll, eine veränderte Datei, ein nicht vertrautes Zertifikat und `http` zu einem anderen Rechner.

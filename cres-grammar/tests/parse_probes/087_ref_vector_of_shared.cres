@@ -1,0 +1,3 @@
+// Name: ref shared Foo[] xs = this.items;
+// Lesart: refDecl
+class T { void m() { ref shared Foo[] xs = this.items; } }

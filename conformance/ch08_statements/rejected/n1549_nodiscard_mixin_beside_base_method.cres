@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.15, V-8.2
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die eigene Fassung ersetzt neben der Methode der Basisklasse auch die nodiscard-Methode des Mixins).
+package conformance.ch08;
+
+class Box {
+public:
+    virtual i64 size() { return 1; }
+}
+
+mixin Sized {
+    nodiscard i64 size() { return 2; }
+}
+
+class Good : Box {
+    import Sized;
+public:
+    nodiscard override i64 size() { return 3; }
+}
+
+class Bad : Box {
+    import Sized;
+public:
+    override i64 size() { return 4; } // FEHLER
+}

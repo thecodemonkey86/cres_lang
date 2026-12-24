@@ -1,0 +1,3 @@
+// Name: Typargumente hinter as, dann Vergleich
+// Lesart: exprStatement
+class T { void m() { x = a as B<c> > d; } }

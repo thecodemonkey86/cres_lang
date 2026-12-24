@@ -876,14 +876,29 @@ private:
         }
         if (eatK(Sym::Ref)) {
             bool mutable = eatK(Sym::Mut);
-            Node t = new Node("type", "", line(), col());
-            t.add(baseType(false));
-            typeSuffixes(mut t, false);
+            Node t = borrowType();
             Node r = node("refret", flag("", mutable, "mut"));
             r.add(t);
             return r;
         }
         return ty(false);
+    }
+
+    // Der Typ hinter ref: shared und weak nur vor einem Vektor oder festen Array, dort gehören sie
+    // zu den Elementen (R-5.17); vor einem Objekt nimmt ref die Form von dem, was es leiht.
+    Node borrowType() mut {
+        Node t = new Node("type", "", line(), col());
+        if (eatK(Sym::Shared)) {
+            t.text = "shared";
+        } else if (eatK(Sym::Weak)) {
+            t.text = "weak";
+        }
+        t.add(baseType(false));
+        typeSuffixes(mut t, false);
+        if (t.text != "" && !t.kids.seq().any((Node s) => s.kind == "vector" || s.kind == "array")) {
+            throw failure("'['");
+        }
+        return t;
     }
 
     Node ty(bool afterAs) mut {
@@ -1224,9 +1239,7 @@ private:
     Node refDecl(i32 l, i32 c) mut {
         expectK(Sym::Ref);
         bool mutable = eatK(Sym::Mut);
-        Node t = new Node("type", "", line(), col());
-        t.add(baseType(false));
-        typeSuffixes(mut t, false);
+        Node t = borrowType();
         Node name = ident();
         expectP(Sym::Assign);
         if (mutable) {

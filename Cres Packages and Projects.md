@@ -1,102 +1,103 @@
-# Cres Packages and Projects (chapter 11)
+# Cres Packages and Projects (Chapter 11)
 
 [Deutsch](Cres%20Packages%20and%20Projects.de.md)
 
-Status: 11.11.2026, Draft 0.1. This document fills Chapter 11 of the Cres Specification Outlines. It regulates source files and packages, visibility across package and project boundaries, the project file `cres.yaml`, dependencies and central directory, and conditional compilation. The lexical form of the directives is in the scaffolding (chapter 2), the visibility within classes in chapter 7.
+This document is Chapter 11 of the language specification; the “Cres Specification Outline” lists all chapters. It defines how source files and packages are built, what is visible across package and project boundaries, what the project file `cres.yaml` contains, how dependencies and the registry of libraries work, and how conditional compilation works. The lexical form of the directives is in the Outline (Chapter 2), the visibility within classes in Chapter 7.
 
-All determinations have been decided (see “Cres Design Decisions”, Sections 13, 13a, 13b and 25). `R-11.n` Conformance tests shall be carried out in: `conformance/ch11_projects/`.
+All decisions are final (see “Cres Design Decisions”, Sections 13, 13a, 13b and 25). Every normative rule has a number `R-11.n`. The conformance tests are in `conformance/ch11_projects/`.
 
 ## 1. Source files and packages
 
-**R-11.1 (Source files).** A source file has the ending `.cres` and is encoded in UTF-8, starting with an optional `package` line followed by `using` lines and type declarations (classes, mixins, enums) and not more than one `main` function. There are no header files.
+**R-11.1 (Source files).** A source file has the extension `.cres` and is encoded in UTF-8. It begins with an optional `package` line, followed by `using` lines and type declarations (classes, mixins, enums, `extern` classes and handle types, Chapter 15) and at most one `main` function. There are no header files.
 
-**R-11.2 (Package and list).** A file in the directory `a/b` relative to a source folder begins with `package a.b;`. A file directly in the source folder does not have a `package` line and belongs to the **root package** of the project. Libraries do not have a root package (R-11.18).
+**R-11.2 (Package and directory).** A file in the directory `a/b` relative to a source folder begins with `package a.b;`. A file directly in the source folder has no `package` line and belongs to the **root package** of the project. Libraries have no root package (R-11.18).
 
-**R-11.3 (Package names).** Packet names consist of identifiers separated by `.`; no part must be a keyword (`package my.package;` is an error).
+**R-11.3 (Package names).** Package names consist of identifiers separated by `.`; no part may be a keyword (`package my.package;` is an error).
 
-**R-11.4 (Types in files).** A file can contain any number of types, and its name is free; only the directory must match the package; type names are unique within a package, even across files.
+**R-11.4 (Types in files).** A file may contain any number of types, and its name is free; only the directory must match the package. Within a package, type names are unique, also across files.
 
-**R-11.5 (Cycles).** Packages from a project can use each other, even in a circle. The compiler reads all the files of a project before it resolves names; the order of the files does not matter.
+**R-11.5 (Cycles).** Packages of a project may use each other, also in a circle. The compiler reads all files of a project before it resolves names; the order of the files does not matter.
 
 ## 2. Names and using
 
-**R-11.6 (Full names).** Each type has a full package name and type name (`cres.collections.Map`), and a full name can be used anywhere a type is expected.
+**R-11.6 (Full names).** Every type has a full name made of the package and the type name (`cres.collections.Map`). A full name may stand wherever a type is expected.
 
-**R-11.7 (Using).** `using a.b.C;` Makes the type `C` from the package `a.b` available in the file under the name `C`. `using X = a.b.C;` Makes it available under the name `X`. `using` Always name a type, never a whole package; placeholders like `using a.b.*;` do not exist. A `using` to a non-existent or invisible type is an error. `using` applies only in the file in which it is written.
+**R-11.7 (using).** `using a.b.C;` makes the type `C` from the package `a.b` available in the file under the name `C`. `using X = a.b.C;` makes it available under the name `X`. `using` always names a type, never a whole package; there are no wildcards such as `using a.b.*;`. A `using` of a type that does not exist or is not visible is an error. `using` applies only in the file in which it stands.
 
-**R-11.8 (Name resolution).** A simple name is searched in this order; the first hit applies:
+**R-11.8 (Name resolution).** A simple name is looked up in this order; the first match applies (level 7 added on 24.12.2026):
 1. local variables and parameters,
-2. Member of the class and its base classes, including imported mixin methods,
+2. members of the class and its base classes, including imported mixin methods,
 3. type parameters,
-4. Types of own package,
-5. Names from `using` lines of the file,
-6. Types from `cres.core` (Chapter 13, V-13.1).
+4. types of the own package,
+5. names from `using` lines of the file,
+6. types from `cres.core` (Chapter 13, V-13.1),
+7. in a call, the built-in functions `print` (R-13.21), `assert` (R-6.10), `fail` (R-9.19), `same` (R-4.24), `replace` and `take` (Chapter 5, V-3).
 
-If two names (two `using` lines with the same name) fit on the same level 5, this is an error once the name is used; a `using` alias covering a type of your package is an error.
+If two names match on the same level 5 (two `using` lines with the same name), this is an error as soon as the name is used. A `using` alias that hides a type of the own package is an error. A local variable or a member with the name of a built-in function hides it completely, also with another signature: in a class with a method `void print(i64 n)`, `print("x")` is an error (R-4.22).
 
 ## 3. Visibility across project boundaries
 
-**R-11.9 (Within a project).** Each type is visible in the whole of its own project, in all packages. A “package private” does not exist; within classes, the visibility labels apply (Chapter 7, R-7.2).
+**R-11.9 (Within a project).** Every type is visible in the whole own project, in all packages. There is no “package-private”; within classes, the visibility labels apply (Chapter 7, R-7.2).
 
-**R-11.10 (Exports).** `export` before `class`, `mixin` or `enum` makes a type usable in other projects where its `public` members and, for subclasses, its `protected` members are visible.
+**R-11.10 (export).** `export` before `class`, `mixin` or `enum`, also before an `extern` class or a handle type (Chapter 15), makes a type usable in other projects. Its `public` members are visible there and, for subclasses, its `protected` members. Members are not exported one by one.
 
-**R-11.11 (Full interface).** The signatures of the members of an exported type visible in other projects (field types, parameter and return types, base class, imported mixins, constraints) only use exported types, types from `cres.*` and built-in types; otherwise this is an error.
+**R-11.11 (Complete interface).** The signatures of the members of an exported type that are visible in other projects (field types, parameter and return types, base class, imported mixins, constraints) use only exported types, types from `cres.*` and built-in types; otherwise this is an error.
 
-**R-11.12 (Only direct dependencies).** A project can only use types from libraries that are in its `cres.yaml`. Types from the dependencies of a library can only be used if the project itself enters them. The libraries at `cres` are available without an entry (V-13.1).
+**R-11.12 (Direct dependencies only).** A project can use only types from libraries that are listed in its `cres.yaml`. Types from the dependencies of a library are usable only if the project lists these itself. The libraries under `cres` are available without an entry (V-13.1).
 
 ## 4. The project file cres.yaml
 
-**R-11.13 (Place and entries).** Each project has in the project directory a file `cres.yaml` with these entries:
+**R-11.13 (Location and entries).** Every project has a file `cres.yaml` in the project directory with these entries:
 
-| Entry | Obligation | Significance |
+| Entry | Required | Meaning |
 |---|---|---|
-| `name` | Yes | Name of the project; for libraries in the directory `besitzer.name` (R-11.17) |
-| `version` | Yes | Version after Semantic Versioning (`1.2.0`) |
-| `type` | Yes | `executable` or `library` |
-| `main` | at `executable` | File with `main`, relative to the project directory |
-| `sources` | Yes | List of source folders |
-| `dependencies` | No | List of dependencies (R-11.15) |
-| `registry` | No | Address of own or mirrored directory instead of the central; a directory in the file system relative to the project directory (R-11.26) or a URL (R-11.32) |
-| `symbols` | No | Specific conditional compilation symbols, per mode: `debug: [ … ]` `release: [ … ]` |
-| `native` | No | `true` if the project may declare `extern` classes and handle types (R-15.13); default `false` |
-| `nativePaths` | No | List of folders relative to the project directory that are searched first for C libraries (R-15.4) |
-| `nativeLibraries` | No | List of C libraries of the project: sources that the compiler builds along, other file names or optional libraries (R-15.19); only with `native: true` |
+| `name` | yes | name of the project; for libraries in the registry `owner.name` (R-11.17) |
+| `version` | yes | version by Semantic Versioning (`1.2.0`) |
+| `type` | yes | `executable` or `library` |
+| `main` | for `executable` | file with `main`, relative to the project directory |
+| `sources` | yes | list of the source folders |
+| `dependencies` | no | list of dependencies (R-11.15) |
+| `registry` | no | the registry of the libraries: a directory in the file system relative to the project directory (R-11.26) or a URL (R-11.32) |
+| `symbols` | no | own symbols for conditional compilation, per mode: `debug: [ … ]`, `release: [ … ]` |
+| `native` | no | `true` if the project may declare `extern` classes and handle types (R-15.13); default `false` |
+| `nativePaths` | no | list of folders relative to the project directory that are searched first for C libraries (R-15.4) |
+| `nativeLibraries` | no | list of the C libraries of the project: sources that the compiler builds along, other file names or optional libraries (R-15.19); only with `native: true` |
 
-Unknown entries are an error, and the file uses only the YAML forms that are necessary for these entries (mappings, lists, simple values and comments).
+Unknown entries are an error. The file uses only the YAML forms that these entries need (mappings, lists, simple values and comments).
 
-**R-11.14 (Maintenance).** A project of the type `executable` has exactly one function `i32 main(string[] args)` in the file which: `main` A library does not have any `main`.
+**R-11.14 (main).** A project of the type `executable` has exactly one function `i32 main(string[] args)`, in the file that `main` names. A library has no `main`.
 
-**R-11.15 (Dependencies).** A dependency is either local or from the directory:
+**R-11.15 (Dependencies).** A dependency is either local or from the registry:
 
 ```yaml
 dependencies:
-  - name: mathlib            # Local dependency
+  - name: mathlib            # local
     path: ../mathlib
-  - name: acme.json          # Minimum version from the registry
+  - name: acme.json          # from the registry, minimum version
     version: "1.4"
 ```
 
 A dependency on a library that brings C code additionally needs `allowNative: true` (R-15.14).
 
-**R-11.16 (Cycle freedom).** The graph of dependencies between projects is cycle-free; a cycle is an error.
+**R-11.16 (No cycles).** The graph of the dependencies between projects has no cycles; a cycle is an error.
 
-**R-11.17 (Library Names).** A library in the directory is called `besitzer.name`; the owner `cres` is reserved; a local library may have any name that does not contain a keyword; before publishing it must have a name with owner.
+**R-11.17 (Library names).** A library in the registry is called `owner.name`; the owner `cres` is reserved. A local library may have any name that contains no keyword; before it is published, it needs a name with an owner.
 
-**R-11.18 (Packages of a library).** All packages in a library start with their name (`acme.json.parser`). A package belongs to exactly one library: if two libraries of a program contain the same package (possible when the name of one starts with that of the other, such as `alpha` and `alpha.tools` with the package `alpha.tools`), this is an error.
+**R-11.18 (Packages of a library).** All packages of a library begin with its name (`acme.json.parser`). A package belongs to exactly one library: if two libraries of a program contain the same package (possible if the name of one begins with the name of the other, such as `alpha` and `alpha.tools` with the package `alpha.tools`), this is an error.
 
-## 5. Versions and central directory
+## 5. Versions and registry
 
-**R-11.19 (Dissolution).** For each library, the highest minimum version is chosen, which is required somewhere in the dependency graph (Minimal Version Selection), each library has only one version per program, and if dependencies require different main versions of the same library, this is an error.
+**R-11.19 (Resolution).** For each library, the highest minimum version is chosen that is required anywhere in the dependency graph (Minimal Version Selection). Each library exists only in one version per program. If dependencies require different major versions of the same library, this is an error.
 
-**R-11.20 (Locked file).** `cres.lock` in the project directory keeps the selected version and a checksum of its content for each library. If the checksum is not correct when loading, this is an error.
+**R-11.20 (Lock file).** `cres.lock` in the project directory records, for each library, the chosen version and a checksum of its content. If the checksum is not correct when loading, this is an error.
 
-**R-11.21 (Publishing).** The directory rejects a version if the exported interface (R-11.10) changes incompatiblely from the previous version without increasing the main version, or if new parts are added without a new minor version. Published versions are immutable and are marked as withdrawn at most.
+**R-11.21 (Publishing).** Source code is published: `cres.yaml`, the source files and the C files by R-15.20. The registry rejects a version if the exported interface (R-11.10) changes incompatibly compared with the previous version although the major version does not increase, or if new parts are added without a new minor version. Published versions are immutable; at most, they are marked as withdrawn.
 
-**R-11.22 (Interim representation).** From the source code of a library, the intermediate representation per mode and operating system is created. The directory builds the six standard combinations; if your own icons or missing variants, the compiler builds itself. Generic types of a library are generated from the intermediate representation for new type arguments.
+**R-11.22 (Intermediate representation, outlook).** The compiler translates every library from its source code; the registry delivers only source files (R-11.33). It is planned, but not implemented in version 1, that the registry prebuilds an intermediate representation per mode and operating system (the six standard combinations), from which the compiler also generates generic types for new type arguments; with own symbols or if a variant is missing, it still builds itself (marked as an outlook on 24.12.2026).
 
 ## 5a. The registry in the file system
 
-Until the service for the central registry exists, a registry is a directory in the file system (Implementation Plan, milestone M9). R-11.19 to R-11.21 apply unchanged; R-11.26 to R-11.31 settle what they leave open.
+A registry is a directory in the file system (Implementation Plan, milestone M9); a server can offer it on the network (Section 5b). R-11.19 to R-11.21 apply to it unchanged; R-11.26 to R-11.31 define what they leave open. Version 1 has no central registry with a fixed address: without `registry` and `CRES_REGISTRY`, a dependency with `version` is an error (R-11.26).
 
 **R-11.26 (Location and layout).** The program, that is the project being compiled, determines which registry applies: the `registry` entry in its `cres.yaml` (a path relative to the project directory), otherwise the environment variable `CRES_REGISTRY`. It applies to all dependencies with `version`, including those of libraries; `registry` in a library has no effect. Version `v` of the library `owner.name` lives in the directory `owner.name/v` as a project with `cres.yaml`; `name` and `version` in it must match. A file `owner.name/v.withdrawn` marks the version as withdrawn. A missing registry, library or version is an error at the dependency.
 
@@ -104,7 +105,7 @@ Until the service for the central registry exists, a registry is a directory in 
 
 **R-11.28 (Selection).** A requirement (library, minimum version `m`) points to the smallest version `≥ m` that is not withdrawn and has the same major version as `m`. Starting from the requirements of the program and its local dependencies, the requirements of every version reached this way are followed in the order of the entries (breadth-first); a version that a higher one overrides still contributes its requirements. For each library, the highest version reached is selected (R-11.19). A requirement that names a different major version than the first requirement of the same library is the error. A library cannot be included both locally and from the registry, and cycles are an error in the registry too (R-11.16). The types of the selected libraries are visible only through direct entries (R-11.12).
 
-**R-11.29 (Checksum).** The checksum of a library is computed over its directory. `cres.yaml` and every file with the extension `.cres` below it give one line: the SHA-256 checksum of the content as 64 lowercase hex digits, two spaces, the path relative to the directory with `/`, and an LF. Every CR LF in the content counts as LF, so the checksum does not depend on line-ending conversion at checkout. The lines are sorted by path (UTF-8 byte order) and concatenated. The checksum is `sha256:` followed by the SHA-256 checksum of this text. Other files do not count because the compiler does not read them. If the `cres.yaml` of the library has the entry `nativeLibraries`, every C file according to R-15.20 gives a line as well: every source from `sources`, every other file in a folder that contains a source, and every file in and below the folders from `include`. These files are published with the library (R-11.21). Without the entry nothing changes in the checksum.
+**R-11.29 (Checksum).** The checksum of a library is computed over its directory. `cres.yaml` and every file with the extension `.cres` below it give one line: the SHA-256 checksum of the content as 64 lowercase hex digits, two spaces, the path relative to the directory with `/`, and an LF. Every CR LF in the content counts as LF, so the checksum does not depend on line-ending conversion at checkout. The lines are sorted by path (UTF-8 byte order) and concatenated. The checksum is `sha256:` followed by the SHA-256 checksum of this text. Other files do not count because the compiler does not read them. If the `cres.yaml` of the library has the entry `nativeLibraries`, every C file according to R-15.20 gives a line as well: every source from `sources`, every other file directly in a folder that contains a source (not in its subfolders), and every file in and below the folders from `include`. These files are published with the library (R-11.21). Without the entry nothing changes in the checksum.
 
 **R-11.30 (cres.lock).** The lock file lies next to the `cres.yaml` of the program:
 
@@ -117,7 +118,7 @@ libraries:
 
 The `lock` command (`cresc lock PROJECT`, `crescc lock PROJECT`) selects according to R-11.28 without reading an existing lock file and rewrites it with the entries sorted by name; the same input gives the same file. If an `cres.lock` exists when compiling, each requirement gets the locked version, even if it has been withdrawn since (R-11.21); it must satisfy the minimum version and have the same major version. Errors are then: a requirement without an entry or with an entry that does not satisfy it; an entry that no requirement names; a checksum that does not match the directory (R-11.20); a lock file that does not have this form. Without `cres.lock`, selection follows R-11.28. Lock files of libraries are not read. The entry of a library with `native: true` additionally contains the line `native: true` after `checksum` (R-15.15).
 
-**R-11.31 (Publishing and withdrawing).** `crescc publish [--registry DIR] PROJECT` publishes a library to the given registry, otherwise to the one from the project's `registry`, otherwise to the one from `CRES_REGISTRY`. It requires the type `library`, a name `owner.name`, a valid version, no dependency with `path`, and a check without errors; a version that already exists is an error. The exported interface (exported types with their `public` and `protected` parts, R-11.10) is compared with the next lower published version. If parts are removed or changed, the major version must increase; if parts are only added, at least the minor version (R-11.21). `cres.yaml` and the source files that the compiler loads are copied. `crescc withdraw [--registry DIR] NAME VERSION` creates the marker from R-11.26. Both append their event to the log of the directory (R-11.34).
+**R-11.31 (Publishing and withdrawing).** `crescc publish [--registry DIR] PROJECT` publishes a library to the given registry, otherwise to the one from the project's `registry`, otherwise to the one from `CRES_REGISTRY`. It requires the type `library`, a name `owner.name`, a valid version, no dependency with `path`, and a check without errors; a version that already exists is an error. The exported interface (exported types with their `public` and `protected` parts, R-11.10) is compared with the next lower published version. If parts are removed or changed, the major version must increase; if parts are only added, at least the minor version (R-11.21). `cres.yaml`, the source files that the compiler loads and the C files from R-11.29 are copied. `crescc withdraw [--registry DIR] NAME VERSION` creates the marker from R-11.26. Both append their event to the log of the directory (R-11.34).
 
 ## 5b. The registry on the network
 
@@ -146,13 +147,13 @@ Every other path is answered with 404, a request with another method than `GET` 
 
 **R-11.38 (Serving).** `crescc registry serve [--host HOST] [--port PORT] [--cert FILE --key FILE] DIR` offers the directory `DIR` read-only according to R-11.33, by default on `127.0.0.1:8080`, with `--cert` and `--key` (PEM, R-13.81) over HTTPS. It prints `Serving DIR at URL` and answers until it is stopped. Eight threads answer requests; a connection that sends nothing within 10 seconds is closed. With HTTPS, the handshake runs while accepting (R-13.83), so a slow client can delay the next connections by at most that time. Files outside the manifest of a version are not served.
 
-## 6. Conditional Compilation
+## 6. Conditional compilation
 
-**R-11.23 (Directives).** A line whose first character is after void `#` is a directive: `#if B`, `#elif B`, `#else`, `#endif`. Conditions `B` consist of symbols, `!`, `&&`, `||` and brackets; `&&` binds stronger than `||`. Any other directive, even `#define`, is an error. After a directive, a line commentary may appear (`#if debug // During testing only`).
+**R-11.23 (Directives).** A line whose first character after white space is `#` is a directive: `#if B`, `#elif B`, `#else`, `#endif`. Conditions `B` consist of symbols, `!`, `&&`, `||` and parentheses; `&&` binds more strongly than `||`. Every other directive, also `#define`, is an error. A line comment may follow a directive (`#if debug // only for testing`).
 
-**R-11.24 (Symbols).** Assuming exactly one of `debug` and `release`, exactly one of `windows`, `linux` and `macos` as well as the own symbols from `symbols` for the selected mode. Symbols in the code cannot be defined. An unset symbol is wrong.
+**R-11.24 (Symbols).** Set are exactly one of `debug` and `release`, exactly one of `windows`, `linux` and `macos`, and the own symbols from `symbols` for the chosen mode. Symbols cannot be defined in the code. A symbol that is not set is false.
 
-**R-11.25 (Evaluation).** Directives are evaluated before parsing; the rows of inactive branches are skipped and checked neither syntactically nor semantically. `#if` and `#endif` must pair within a file.
+**R-11.25 (Evaluation).** Directives are evaluated before parsing. The lines of inactive branches are skipped and checked neither for syntax nor for semantics. `#if` and `#endif` must pair up within a file.
 
 ## 7. Example
 
@@ -161,7 +162,7 @@ hello/
 ├── cres.yaml
 ├── cres.lock
 └── src/
-    ├── main.cres              // Root package containing main
+    ├── main.cres              // root package, contains main
     └── hello/
         └── app/
             └── Greeter.cres   // package hello.app;
@@ -186,13 +187,16 @@ symbols:
 
 ## 8. Conformance tests
 
-The test programs are in `conformance/ch11_projects/`. Because chapter 11 is mainly about projects and files, many tests consist of multiple files. The registry tests (section 5a) bring their registry along as a `registry/` directory inside the test directory.
+The test programs are in `conformance/ch11_projects/`. `cres-grammar/tools/run_tests.py` checks the syntax, `crescc test` and, as a cross-check, `cresc test` check the semantics. Because Chapter 11 is mainly about projects and files, many tests are a folder with several files; the table then gives its name. The tests for the registry (Section 5a) bring their registry along as a folder `registry/`.
 
 | Rules | Accepted | Rejected |
 |---|---|---|
-| R-11.4, R-11.7, R-11.8 | `a01_using.cres` | `n01_using_conflict.cres`, `n02_alias_shadowed.cres`, `n35_unknown_type_beside_warning` |
-| R-11.11 | `a02_export.cres` | `n03_export_with_internal_type.cres` |
-| R-11.14 | – | `n04_two_main_functions.cres` |
+| R-11.2, R-11.3, R-11.5 | `a03_packages_and_cycles` | `n05_package_mismatch`, `n06_keyword_as_package_name` |
+| R-11.4, R-11.7, R-11.8 | `a01_using`, `l05_using_alias_func_slice` and `l1542_names_of_built_in_functions` (runtime) | `n01_using_conflict`, `n02_alias_shadowed`, `n32_using_unknown_type`, `n33_type_declared_twice`, `n35_unknown_type_beside_warning`, `n1541_method_hides_built_in_function` |
+| R-11.10, R-11.11 | `a02_export` | `n03_export_with_internal_type`, `n26_export_internal_mixin`, `n27_export_internal_constraint`, `n34_type_not_exported` |
+| R-11.12, R-11.16 to R-11.18 | `a04_library` | `n07_unlisted_dependency`, `n08_dependency_cycle`, `n09_reserved_cres_owner`, `n10_library_wrong_package`, `n31_package_in_two_libraries` |
+| R-11.13, R-11.15 | – | `n11_unknown_entry`, `n28_local_dependency_wrong_name`, `n29_dependency_path_and_version`, `n30_dependency_unknown_entry` |
+| R-11.14 | – | `n04_two_main_functions` |
 | R-11.19, R-11.20, R-11.26, R-11.28 | `l02_registry` (runtime: the highest minimum version wins, with `cres.lock`) | `n14_major_versions`, `n16_no_matching_version` |
 | R-11.21, R-11.28, R-11.30 | `l03_withdrawn`, `l04_locked_withdrawn` (runtime) | `n18_stale_lock_file`, `n19_unneeded_entry` |
 | R-11.20, R-11.29 | – | `n17_checksum` |
@@ -200,5 +204,6 @@ The test programs are in `conformance/ch11_projects/`. Because chapter 11 is mai
 | R-11.27 | – | `n20_incomplete_version`, `n21_path_in_registry` |
 | R-11.16 and R-11.12 in the registry | – | `n22_cycle_in_registry`, `n23_direct_dependencies_only` |
 | R-11.32 | – | `n24_http_registry_elsewhere`, `n25_registry_url_with_query` |
+| R-11.23 to R-11.25 | `l01_conditional_compilation` (runtime) | `n12_unknown_directive`, `n13_if_without_endif` |
 
 `publish` and `withdraw` (R-11.31) are commands, not programs; `.github/scripts/check.py registry` checks them: publishing with the rules for major and minor versions, immutable versions, withdrawing, a reproducible `cres.lock` with which a withdrawn version still builds, and detecting a changed library. `.github/scripts/check.py registry-net` checks R-11.33 to R-11.38 with both compilers as clients: `registry serve` over HTTP and HTTPS, the log with its hash chain and its reconstruction, the cache, concurrent clients, builds without the network, and the errors for a rewritten log, a changed file, an untrusted certificate and `http` to another machine.

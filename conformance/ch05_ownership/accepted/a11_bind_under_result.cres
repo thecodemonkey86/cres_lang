@@ -1,4 +1,4 @@
-// Konformitätstest Kapitel 5 – muss angenommen werden.
+// Konformitätstest Kapitel 5 – muss übersetzt werden.
 // Regel: R-5.17, R-5.24
 // Unter einem Ergebnis ref T oder ref mut T lassen sich Felder, Elemente und Tupelelemente binden,
 // auch über mehrere Schritte und hinter einem weiteren Ergebnis ref T (§24e, 16.12.2026).

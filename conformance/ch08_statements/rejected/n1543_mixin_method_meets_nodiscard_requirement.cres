@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.15, V-8.3
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine Mixin-Methode, die eine nodiscard-Anforderung erfüllt, muss nodiscard nicht wiederholen; ihr Ergebnis bleibt nodiscard).
+package conformance.ch08;
+
+mixin Sized {
+    nodiscard i64 size();
+}
+
+mixin One {
+    import Sized;
+    i64 size() { return 1; }
+}
+
+class Box {
+    import One;
+}
+
+class User {
+public:
+    static i64 use(Box b) {
+        i64 n = b.size();
+        discard b.size(); // FEHLER
+        return n;
+    }
+}

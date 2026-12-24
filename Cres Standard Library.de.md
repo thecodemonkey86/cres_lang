@@ -2,17 +2,17 @@
 
 [English](Cres%20Standard%20Library.md)
 
-Stand: 29.11.2026, Entwurf 0.14. Dieses Dokument füllt Kapitel 13 des „Cres Spezifikationsgerüsts“ mit einem **ersten Schnitt**: genau dem, was ein Compiler für Cres braucht, der in Cres geschrieben ist und sich selbst übersetzt (Abschnitte 2 bis 7). Abschnitt 9 beschreibt den weiteren Ausbau. Die Abschnitte 10 bis 18 legen `cres.random`, die Vektor-Algorithmen, `cres.math`, die Text- und Datei-Hilfen, `Deque`, `getOrPut`, `cres.json`, synchrone Prozesse (`cres.process`) und SHA-256 (`cres.hash`) fest, Abschnitt 19 Threads (`cres.sync`). Die Abschnitte 20, 22 und 23 legen `cres.time`, `cres.encoding` und Sichten in `cres.iter` fest (angenommen am 28.11.2026, umgesetzt in M13); Abschnitt 21 (`cres.regex`) ist am 8.12.2026 in die externe Bibliothek `creslib.regex` gewandert. Abschnitt 24 legt nebenläufige Prozesse fest (M14), Abschnitt 25 Netzwerk mit `cres.net` (angenommen am 28.11.2026, umgesetzt in M15). Die Abschnitt 26 legt TLS (`cres.tls`) fest, umgesetzt in M18; Abschnitt 27 (`cres.http`) ist am 8.12.2026 in die externe Bibliothek `creslib.http` gewandert.
+Dieses Dokument ist Kapitel 13 der Sprachspezifikation; alle Kapitel zeigt das „Cres Spezifikationsgerüst“. Es legt die Standardbibliothek fest, die Pakete unter `cres`, die mit dem Compiler ausgeliefert werden. Die Abschnitte 2 bis 7 enthalten den **ersten Schnitt**: genau das, was ein Compiler für Cres braucht, der in Cres geschrieben ist. Ab Abschnitt 10 folgt der Ausbau, ein Abschnitt je Paket oder Thema. `cres.regex` (Abschnitt 21) und `cres.http` (Abschnitt 27) gehören seit dem 8.12.2026 nicht mehr dazu; es sind jetzt die externen Bibliotheken `creslib.regex` und `creslib.http`.
 
-Normativ sind in diesem Entwurf die Grundsätze (Abschnitt 1), die Teile, auf die sich andere Kapitel stützen (`Exception`, `Equatable`, `Comparable`, `Hashable`, `Iterable`), und die Ausbau-Pakete in den Abschnitten 10 bis 18. Die übrigen Schnittstellen sind ein Arbeitsstand: Die Bibliotheken unter `cres` bleiben bis zum Abschluss der Selbstübersetzung auf Version 0.x und dürfen sich ändern.
+Normativ sind alle Abschnitte außer 8 und 9 (präzisiert am 24.12.2026). Jede normative Regel hat eine Nummer `R-13.n`; die Regeln stehen nach Themen geordnet, nicht nach Nummern. Die Konformitätstests liegen in `conformance/ch13_standard_library/`.
 
-Grundsätze, die beim Schreiben zusätzlich festgelegt werden mussten, stehen in Abschnitt 0; sie sind am 21.11.2026 alle angenommen worden.
+Grundsätze, die beim Schreiben zusätzlich festgelegt werden mussten, stehen in Abschnitt 0 (V-13.1 bis V-13.12); sie sind alle angenommen. Danach geht es mit V-13.37 weiter, die Nummern dazwischen sind nicht vergeben; diese Festlegungen zum Ausbau stehen in den „Cres Designentscheidungen“.
 
 ## 0. Ergänzende Festlegungen (angenommen am 21.11.2026)
 
 | Nr. | Festlegung |
 |---|---|
-| V-13.1 | Die Standardbibliothek besteht aus mehreren Bibliotheken unter dem Besitzer `cres`: `cres.core`, `cres.text`, `cres.fmt`, `cres.collections`, `cres.io`, `cres.env`. Sie werden mit dem Compiler ausgeliefert und brauchen keinen Eintrag in `cres.yaml`. Die Typen von `cres.core` sind überall ohne `using` sichtbar; die anderen werden mit `using` eingebunden. |
+| V-13.1 | Die Standardbibliothek besteht aus mehreren Paketen unter dem Besitzer `cres`: `cres.core`, `cres.text`, `cres.fmt`, `cres.collections`, `cres.io` und `cres.env` im ersten Schnitt, dazu im Ausbau `cres.encoding`, `cres.hash`, `cres.iter`, `cres.json`, `cres.math`, `cres.native`, `cres.net`, `cres.process`, `cres.random`, `cres.sync`, `cres.time` und `cres.tls` (Liste ergänzt am 24.12.2026). Sie werden mit dem Compiler ausgeliefert und brauchen keinen Eintrag in `cres.yaml`. Die Typen von `cres.core` sind überall ohne `using` sichtbar; die anderen werden mit `using` eingebunden. |
 | V-13.2 | Iteration ist deterministisch: `Map` und `Set` liefern ihre Einträge in Einfügereihenfolge, `Dir::list` liefert sortierte Namen. Damit baut ein Compiler bei gleicher Eingabe immer gleiche Ausgabe. |
 | V-13.3 | Es gibt keine Funktion zum sofortigen Beenden (`exit`). Den Exit-Code liefert `main`; so laufen alle Destruktoren. |
 | V-13.4 | `print(text)` schreibt `text` und einen Zeilenumbruch auf die Standardausgabe. |
@@ -20,18 +20,18 @@ Grundsätze, die beim Schreiben zusätzlich festgelegt werden mussten, stehen in
 | V-13.6 | Eine Borrow-Methode darf jeden Borrow zurückgeben, der von `this` ausgeht: auch über eine `ref`-Variable, ein Schleifenelement (z. B. aus einer Schleife über `this.entries`), einen weiteren Borrow-Aufruf oder eine Auswahl, und bei einem Ergebnis `ref T?` auch `null`. Das erweitert R-5.23 in der Oberflächensprache; die Sicherheitsbegründung ist dieselbe. Einzelheiten stehen in Kapitel 5, Abschnitt 4.4 (präzisiert am 23.12.2026). |
 | V-13.7 | Für Typen mit `Comparable` sind `<`, `<=`, `>`, `>=` erlaubt und rufen `compareTo` auf (Erweiterung von Kapitel 4, R-4.17, analog zu `==` und `Equatable`). |
 | V-13.8 | `File::exists(path)` sagt, ob unter `path` eine gewöhnliche Datei liegt; `Path::absolute(p)` liefert den absoluten Pfad mit `/` als Trenner, `.` und `..` rein textuell aufgelöst (Verweise im Dateisystem werden nicht verfolgt). Beides braucht ein Compiler, der Projekte lädt. |
-| V-13.9 | (angenommen am 23.11.2026) Ausbau-Grundsätze: Neue Pakete unter `cres` ergänzen die Bibliothek, ohne den ersten Schnitt (Abschnitte 2 bis 7) zu ändern; auch sie bleiben bis zur Selbstübersetzung auf 0.x (R-13.2). Beim Portieren aus anderen Sprachen gelten die Übersetzungsregeln in Abschnitt 9: kein `Optional`/`Result` (das leisten `T?`, `try…` und Exceptions), Leihen vor Verbrauchen, Determinismus, und gleiches Verhalten in beiden Modi – die Bibliothek verlässt sich nicht auf das Überlaufverhalten des Releasemodus (R-4.14, R-12.5). Neue Pakete werden, wo möglich, in Cres selbst geschrieben und dienen damit als Lasttest für den Compiler in Cres (M6). |
-| V-13.10 | (angenommen am 23.11.2026) Vektor-Algorithmen, die in Cres schreibbar sind, kommen als statische generische Methoden einer Hilfsklasse (`Vectors`, Abschnitt 11), nicht als eingebaute Methoden auf `T[]`. Eingebaute Methoden müssten im Compiler in Cres (M6) nachgezogen werden und erzeugen bis dahin eine Divergenz; die Hilfsklasse behandeln beide Compiler gleich. Eingebaute Methoden auf `T[]` bleiben, was Cres nicht effizient ausdrücken kann (wie `sort`). Veränderbare Algorithmen nutzen `remove`/`insert` (V-3; `swap` auf zwei Indizes gilt immer als überlappend, Kapitel 5, Abschnitt 7) und sind dadurch quadratisch; das genügt für die Referenz. |
-| V-13.11 | (angenommen am 23.11.2026) `cres.math` (Abschnitt 12) liefert `f64`-Funktionen. Runden (`floor`, `ceil`, `trunc`, `round`) und `clamp` sind reiner Cres-Quelltext; `sqrt` ist eingebaut, weil IEEE 754 korrekt gerundetes Wurzelziehen verlangt und das in Cres nicht effizient ausdrückbar ist (Muster `fail("eingebaut")` wie bei `Fmt`, ohne M6-Divergenz). Transzendente Funktionen (`pow`, `exp`, `log`, `sin`, `cos`) folgen später; sie sind plattformabhängig und nicht bitgleich (Abschnitt 9). |
+| V-13.9 | (angenommen am 23.11.2026) Ausbau-Grundsätze: Neue Pakete unter `cres` ergänzen die Bibliothek, ohne den ersten Schnitt (Abschnitte 2 bis 7) zu ändern; für ihre Version gilt R-13.2. Beim Portieren aus anderen Sprachen gelten die Übersetzungsregeln in Abschnitt 9: kein `Optional`/`Result` (das leisten `T?`, `try…` und Exceptions), Leihen vor Verbrauchen, Determinismus, und gleiches Verhalten in beiden Modi – die Bibliothek verlässt sich nicht auf das Überlaufverhalten des Releasemodus (R-4.14, R-12.5). Neue Pakete werden, wo möglich, in Cres selbst geschrieben und dienen damit als Lasttest für den Compiler in Cres (M6). |
+| V-13.10 | (angenommen am 23.11.2026) Vektor-Algorithmen, die in Cres schreibbar sind, kommen als statische generische Methoden einer Hilfsklasse (`Vectors`, Abschnitt 11), nicht als eingebaute Methoden auf `T[]`. Eingebaute Methoden muss jede Umsetzung einzeln nachziehen; die Hilfsklasse behandeln alle gleich. Eingebaute Methoden auf `T[]` bleiben, was Cres nicht effizient ausdrücken kann (wie `sort`). Algorithmen, die einen Vektor umordnen, nutzen seit V-13.73 die eingebaute Methode `swap` (R-13.99); in der ersten Fassung gingen sie über `remove`/`insert` und waren dadurch quadratisch. |
+| V-13.11 | (angenommen am 23.11.2026) `cres.math` (Abschnitt 12) liefert `f64`-Funktionen. Runden (`floor`, `ceil`, `trunc`, `round`) und `clamp` sind reiner Cres-Quelltext; `sqrt` ist eingebaut, weil IEEE 754 korrekt gerundetes Wurzelziehen verlangt und das in Cres nicht effizient ausdrückbar ist (Muster `fail("eingebaut")` wie bei `Fmt`). Auch die transzendenten Funktionen (`pow`, `exp`, `log`, `sin`, `cos` und weitere; R-13.37, R-13.41) sind eingebaut; sie sind plattformabhängig und nicht bitgleich. |
 | V-13.12 | Eine `IOException` trägt den betroffenen Pfad in `path`; ihr Text (`message`) nennt den Pfad und beschreibt den Fehler. Der genaue Wortlaut der Beschreibung, insbesondere der Teil, der vom Betriebssystem kommt, ist nicht festgelegt und kann sich zwischen Implementierungen und Systemen unterscheiden. Programme und Tests werten ihn nicht aus. (angenommen am 23.11.2026) |
 
 ## 1. Grundsätze
 
-**R-13.1 (Aufbau).** Die Standardbibliothek besteht aus den Bibliotheken in Abschnitt 2 bis 7 und den Ausbau-Bibliotheken in Abschnitt 10 bis 17. Sie stehen unter dem reservierten Besitzer `cres` (Designentscheidungen, Abschnitt 13b); niemand sonst kann unter `cres` veröffentlichen. Eine Klasse der Bibliothek, die nur statische Member hat (etwa `Env`, `Dir`, `Process` oder `Math`), ist eine Sammlung von Funktionen: Objekte davon gibt es nicht, `new` und Ableiten sind Fehler (ergänzt am 24.12.2026).
+**R-13.1 (Aufbau).** Die Standardbibliothek besteht aus den Paketen des ersten Schnitts (Abschnitte 2 bis 7) und denen des Ausbaus (ab Abschnitt 10; Liste in V-13.1). Sie stehen unter dem reservierten Besitzer `cres` (Designentscheidungen, Abschnitt 13b); niemand sonst kann unter `cres` veröffentlichen. Eine Klasse der Bibliothek, die nur statische Member hat (etwa `Env`, `Dir`, `Process` oder `Math`), ist eine Sammlung von Funktionen: Objekte davon gibt es nicht, `new` und Ableiten sind Fehler (ergänzt am 24.12.2026).
 
-**R-13.2 (Version).** Bis ein in Cres geschriebener Compiler sich selbst übersetzt, tragen die Bibliotheken unter `cres` Versionen 0.x. Ihre Schnittstellen dürfen sich in dieser Zeit ohne neue Hauptversion ändern.
+**R-13.2 (Version).** Die Pakete unter `cres` gehören zum Compiler: Sie werden mit ihm ausgeliefert und tragen seine Version. Solange diese mit 0 beginnt, dürfen sich ihre Schnittstellen ohne neue Hauptversion ändern. Zur Schnittstelle gehört, was dieses Kapitel nennt; ein `public`-Member im Quelltext der Bibliothek, das es nicht nennt, kann jederzeit entfallen (präzisiert am 24.12.2026; die erste Fassung nannte als Ende dieser Zeit die Selbstübersetzung, die seit dem 23.11.2026 erreicht ist).
 
-**R-13.3 (Methoden an eingebauten Typen).** Primitive Typen und `string` haben eingebaute Methoden und statische Member; sie sind in den Abschnitten 2 bis 4 aufgeführt und werden am Wert bzw. mit `::` am Typ aufgerufen: `n.toString()`, `i32::parse(s)`, `i64::MAX`.
+**R-13.3 (Methoden an eingebauten Typen).** Primitive Typen und `string` haben eingebaute Methoden und statische Member; sie sind in den Abschnitten 3 und 29 aufgeführt und werden am Wert bzw. mit `::` am Typ aufgerufen: `n.toString()`, `i32::parse(s)`, `i64::MAX`.
 
 **R-13.4 (Fehler).** Ungültige Eingaben, die ein Programm erwarten muss (Text, der keine Zahl ist; Datei fehlt), melden die Bibliotheken mit Exceptions. Wo es eine bequeme Alternative gibt, liefert eine `try…`-Variante stattdessen `null`. Verstöße gegen Vorbedingungen (Index, fehlender Schlüssel bei `at`) sind Programmfehler (Kapitel 9).
 
@@ -86,6 +86,8 @@ export mixin Hashable {
 
 Gleiche Objekte (`equals`) müssen gleiche Hashwerte haben. Primitive Typen, `string`, Enums ohne Daten und Tupel, deren Elemente `Hashable` erfüllen (Kapitel 4, R-4.50), erfüllen `Hashable` von selbst. Hashwerte sind innerhalb eines Programmlaufs stabil; ob sie zwischen Läufen gleich sind, bleibt offen.
 
+Ein Typ, der `Equatable`, `Comparable` oder `Hashable` **von selbst** erfüllt, genügt der Schranke eines Typ-Parameters; im generischen Rumpf lassen sich `equals`, `compareTo`, `less` und `hash` an einem solchen Wert aufrufen. Außerhalb davon hat ein Wert dieses Typs die Methoden nicht: `s.hash()` mit einem `string` und `n.compareTo(7)` mit einem `i64` sind Fehler (R-7.1). Werte primitiver Typen und von `string` werden aber in den Mixin-Typ umgewandelt (R-4.22), Tupel und Enums ohne Daten nicht. Wer in einem eigenen `hash()` den Hashwert eines Textfelds `name` braucht, schreibt also `Hashable h = name; return h.hash();` (präzisiert am 24.12.2026).
+
 `cres.core` deklariert außerdem `Copyable`, die eingebaute Schranke für kopierbare Typen (R-5.26, R-7.29). Sie hat keine Methoden; erfüllt wird sie nicht durch `import`, sondern durch die Form des Typs.
 
 ### 2.3 Iteration
@@ -128,7 +130,7 @@ Das Mixin implementiert die folgenden Methoden in Cursor-Reihenfolge. Der Callba
 }
 ```
 
-`for (mut T x : mut c) S` verlangt `MutIterable<T, C>`, leiht `c` veränderbar und bindet `ref mut T x = mut k.atMut(cur);`. `begin`, `done`, `next`, `at` und `atMut` sind dabei die Methoden, die `Iterable<T, C>` bzw. `MutIterable<T, C>` erfüllen, nicht gleichnamige Überladungen der Klasse (R-7.22). Mit einem primitiven Typ oder `string` als `T` ist `x` damit der Ort, den `atMut` liefert (Kapitel 5, „Primitive Borrows“): Jede Zuweisung an `x` wirkt am Element, auch in generischem Code (R-8.19, R-8.23). `break`, `continue` und `return` in `S` funktionieren wie in jeder Schleife. Während der Schleife kann `c` nicht verändert werden (Kapitel 5, Satz 5.2). Auch eine Kette (R-13.109) kann als `c` stehen (R-13.113).
+Statt eines Behälters kann hier auch eine Kette (R-13.109) als `c` stehen (R-13.113). `for (mut T x : mut c) S` verlangt dagegen `MutIterable<T, C>`, leiht `c` veränderbar und bindet `ref mut T x = mut k.atMut(cur);`. `begin`, `done`, `next`, `at` und `atMut` sind dabei die Methoden, die `Iterable<T, C>` bzw. `MutIterable<T, C>` erfüllen, nicht gleichnamige Überladungen der Klasse (R-7.22). Mit einem primitiven Typ oder `string` als `T` ist `x` damit der Ort, den `atMut` liefert (Kapitel 5, „Primitive Borrows“): Jede Zuweisung an `x` wirkt am Element, auch in generischem Code (R-8.19, R-8.23). `break`, `continue` und `return` in `S` funktionieren wie in jeder Schleife. Während der Schleife kann `c` nicht verändert werden (Kapitel 5, Satz 5.2).
 
 ## 3. Eingebaute Methoden der primitiven Typen und von string
 
@@ -148,7 +150,7 @@ Bei Gleitkommatypen sind `a.min(b)` und `a.max(b)` NaN, sobald einer der beiden 
 
 Für jeden Ganzzahltyp `N` (`i8`, `i16`, `i32`, `i64` sowie `ui8`, `ui16`, `ui32`, `ui64`) gibt es zusätzlich die Instanzmethoden `N? tryAdd(N b)`, `N? trySub(N b)` und `N? tryMul(N b)`. Sie berechnen die mathematische Summe, Differenz bzw. das Produkt von Empfänger und Argument. Liegt das Ergebnis im geschlossenen Bereich von `N::MIN` bis `N::MAX`, liefern sie diesen Wert, andernfalls `null`. Das gilt in Debug und Release gleichermaßen, auch bei einer negativen Differenz für einen vorzeichenlosen Typ.
 
-**R-13.12 (char).** `c.isLetter()`, `c.isDigit()`, `c.isWhitespace()`, `c.isUpper()`, `c.isLower()` nach den Unicode-Eigenschaften; `c.toUpper()`, `c.toLower()`; `c.toString()`. Auch `bool` hat `b.toString()`: `"true"` oder `"false"` (M44).
+**R-13.12 (char).** `c.isLetter()`, `c.isDigit()`, `c.isWhitespace()`, `c.isUpper()`, `c.isLower()` nach den Unicode-Eigenschaften; `c.toUpper()`, `c.toLower()`; `c.toString()`. `toUpper` und `toLower` liefern wieder ein Zeichen: Besteht die Abbildung von Unicode aus mehreren, ist es das erste (`'ß'.toUpper()` ist `'S'`); vollständig rechnen die Methoden von `string` (R-13.13; präzisiert am 24.12.2026). Auch `bool` hat `b.toString()`: `"true"` oder `"false"` (M44).
 
 **R-13.13 (string).** Neben `length`, `s[i]`, `byteLength` und `byteAt` (Kapitel 4, R-4.19):
 
@@ -158,14 +160,14 @@ Für jeden Ganzzahltyp `N` (`i8`, `i16`, `i32`, `i64` sowie `ui8`, `ui16`, `ui32
 | `indexOf(string part)`, `indexOf(string part, i64 start)` | `i64?`, Position des ersten Vorkommens oder `null`; mit `start` wird ab dieser Stelle gesucht, das Ergebnis zählt weiter vom Anfang. `start` außerhalb von `0..length` ist ein `IndexError` |
 | `startsWith`, `endsWith`, `contains` | `bool` |
 | `split(string sep)` | `string[]` |
-| `trim()`, `toUpper()`, `toLower()` | `string` |
-| `replace(string old, string new)` | `string`, alle Vorkommen ersetzt |
+| `trim()`, `toUpper()`, `toLower()` | `string`; `toUpper` und `toLower` nach der vollen Abbildung von Unicode, die Länge kann sich also ändern: `"straße".toUpper()` ist `"STRASSE"`, und ein `Σ` am Wortende wird zu `ς` |
+| `replace(string old, string new)` | `string`, alle Vorkommen ersetzt, von links nach rechts und ohne Überlappung |
 | `bytes()` | `byte[]`, UTF-8-Bytes als Kopie |
 | `string::fromUtf8(Slice<byte> b)` | `string`; wirft `FormatException` bei ungültigem UTF-8 |
 | `string::join(string sep, Slice<string> parts)` | `string` |
 | `toString()` | `string`, der String selbst (M44) |
 
-Strings sind `Equatable`, `Comparable` und `Hashable`.
+Der leere Text kommt an jeder Stelle vor, vor jedem Zeichen und am Ende (ergänzt am 24.12.2026): `contains("")`, `startsWith("")` und `endsWith("")` sind wahr, `indexOf("")` ist 0 und mit `start` diese Stelle, und `"abc".replace("", "-")` ist `"-a-b-c-"`. Strings sind `Equatable`, `Comparable` und `Hashable`.
 
 ## 4. cres.text
 
@@ -198,8 +200,8 @@ Eine Klasse kann von `StringBuilder` ableiten, ebenso von `Map` und `Set` (R-13.
 
 | Funktion | Ergebnis |
 |---|---|
-| `Fmt::padLeft(string s, i64 width)`, `Fmt::padRight(…)` | mit Leerzeichen auf `width` Zeichen aufgefüllt |
-| `Fmt::hex(i64 n)`, `Fmt::hex(ui64 n)` | hexadezimal, ohne Präfix |
+| `Fmt::padLeft(string s, i64 width)`, `Fmt::padRight(…)` | mit Leerzeichen auf `width` Zeichen aufgefüllt; ein Text, der schon so lang ist, bleibt unverändert, auch bei negativem `width` |
+| `Fmt::hex(i64 n)`, `Fmt::hex(ui64 n)` | hexadezimal, ohne Präfix; mit einem Literal ist der Aufruf mehrdeutig (R-7.17), eine Umwandlung wählt die Fassung: `Fmt::hex(cast<i64>(255))` |
 | `Fmt::fixed(f64 x, i32 digits)` | Gleitkomma mit fester Anzahl Nachkommastellen, korrekt gerundet |
 | `Fmt::padZero(string digits, i64 width)` | links mit Nullen auf `width` Zeichen aufgefüllt, hinter einem führenden `-` oder `+`; ein Text, der danach nicht mit einer Ziffer beginnt (`NaN`, `inf`), wird mit Leerzeichen aufgefüllt (M44) |
 | `Fmt::forceSign(string digits)` | `+` vor einem Text, der nicht mit `-` beginnt; `NaN` bleibt unverändert (M44) |
@@ -219,6 +221,7 @@ Vektoren (`T[]`) sind eingebaut. Ihre Methoden und die Sammlungen `Map` und `Set
 | `contains(T x)`, `indexOf(T x)`, `indexOf(T x, i64 start)` | verlangen `T : Equatable<T>`; `indexOf` liefert `i64?`, mit `start` wird ab dieser Stelle gesucht (`start` außerhalb von `0..length`: `IndexError`) |
 | `sort() mut` | aufsteigend, stabil; verlangt `T : Comparable<T>`. Bei `f32` und `f64` steht NaN hinter allen Zahlen, zwei NaN gelten als gleich, ebenso `-0.0` und `0.0` |
 | `sortBy(Func<T, T, i32> cmp) mut` | stabil nach `cmp` |
+| `partitionPoint(Func<T, bool> pred)` | `i64`, die Zahl der Elemente am Anfang, für die `pred` wahr ist; auch an `Slice<T>` (ergänzt am 24.12.2026). Verlangt, dass alle Elemente, für die `pred` wahr ist, vor den anderen stehen, und ruft `pred` nur für logarithmisch viele auf; sonst ist das Ergebnis irgendeine Zahl von 0 bis `length` |
 
 `pop` und `remove` auf einem leeren Vektor bzw. mit ungültigem Index sind Programmfehler.
 
@@ -246,16 +249,19 @@ export class Entry<K, V> {
 public:
     K key;
     V value;
+    constructor(own K key, own V value);
 }
 ```
 
-Einträge werden in Einfügereihenfolge durchlaufen (V-13.2); `put` mit einem vorhandenen Schlüssel behält die Position. Eine Klasse, die von `Map` ableitet, hat keine eigenen Felder (R-13.14).
+Einträge werden in Einfügereihenfolge durchlaufen (V-13.2); `put` mit einem vorhandenen Schlüssel behält die Position. Endet die Lebenszeit der Map, werden die Einträge von hinten nach vorn freigegeben, bei `clear()` von vorn nach hinten; in jedem Eintrag geht der Wert vor dem Schlüssel (ergänzt am 24.12.2026). Eine Klasse, die von `Map` ableitet, hat keine eigenen Felder (R-13.14).
 
 `Maps::from<K : Hashable & Equatable<K>, V>(own (K, V)[] entries)` (Klasse `Maps` in `cres.collections`, M45) liefert eine neue Map mit den Paaren von `entries` in ihrer Reihenfolge, nach der Regel von `put`: Ein späteres Paar mit gleichem Schlüssel ersetzt den Wert, der Schlüssel behält die Position seines ersten Auftretens. Die Typargumente folgen aus dem Argument. Die Endoperation `toMap` einer Kette verwendet sie (R-13.112).
 
-`Map` hat zwei Methoden `at`: die eigene `at(K key) mut` und, aus `Iterable` (R-13.9), `at(i64 cursor)`. Welche ein Aufruf meint, entscheidet die Auflösung nach R-7.17 am Typ des Arguments, nicht daran, ob der Empfänger veränderlich ist: Bei `Map<string, V>` liefert `m.at(c)` mit einem Cursor `c` auch auf einer veränderlichen Map den Eintrag. Ist `K` selbst `i64`, meint `m.at(x)` den Schlüssel (die eigene Methode der Klasse geht der importierten vor) und verlangt eine veränderliche Map; die Einträge durchläuft man dann mit `for`.
+`Map` hat zwei Methoden `at`: die eigene `at(K key) mut` und, aus `Iterable` (R-13.9), `at(i64 cursor)`. Welche ein Aufruf meint, entscheidet die Auflösung nach R-7.17 am Typ des Arguments, nicht daran, ob der Empfänger veränderlich ist: Bei `Map<string, V>` liefert `m.at(c)` mit einem Cursor `c` auch auf einer veränderlichen Map den Eintrag. Ist `K` selbst `i64`, meint `m.at(x)` den Schlüssel (die eigene Methode der Klasse geht der importierten vor) und verlangt eine veränderliche Map; die Einträge durchläuft man dann mit `for`. Ist `K` ein anderer Zahltyp wie `ui64`, passt ein Literal zu beiden, und `m.at(5)` ist mehrdeutig (R-7.17); eine Variable vom Typ `K` oder `cast<ui64>(5)` ist es nicht.
 
-**R-13.18 (Set).** `Set<T : Hashable & Equatable<T>>` mit `add(own T x) mut`, `contains(T x)`, `remove(T x) mut`, `clear() mut`, `length()`; iterierbar in Einfügereihenfolge. Enthält die Menge schon ein gleiches Element, bleibt bei `add` das vorhandene an seinem Platz, und das neue wird sofort freigegeben. `Sets::from<T : Hashable & Equatable<T>>(own T[] items)` (Klasse `Sets` in `cres.collections`) liefert eine neue Menge mit den Elementen von `items` in ihrer Reihenfolge, nach derselben Regel; das Typargument folgt aus dem Argument. Die Endoperation `toSet` einer Kette verwendet sie (R-13.112). Eine Klasse, die von `Set` ableitet, hat keine eigenen Felder (R-13.14).
+`at(K key)` ist eine `mut`-Methode und leiht die Map veränderbar, bis die Anweisung endet (R-5.23). Zwei Zugriffe in einer Anweisung wie `m.at("a") + m.at("b")` sind deshalb ein Fehler (R-5.24); zum Lesen gibt es `get`, dessen Ergebnis nullbar ist: `(m.get("a") ?? 0) + (m.get("b") ?? 0)` (präzisiert am 24.12.2026).
+
+**R-13.18 (Set).** `Set<T : Hashable & Equatable<T>>` mit `add(own T x) mut`, `contains(T x)`, `remove(T x) mut`, `clear() mut`, `length()`; iterierbar in Einfügereihenfolge und freigegeben wie `Map` (R-13.17), am Lebensende von hinten nach vorn, mit `clear()` von vorn nach hinten. Enthält die Menge schon ein gleiches Element, bleibt bei `add` das vorhandene an seinem Platz, und das neue wird sofort freigegeben. `Sets::from<T : Hashable & Equatable<T>>(own T[] items)` (Klasse `Sets` in `cres.collections`) liefert eine neue Menge mit den Elementen von `items` in ihrer Reihenfolge, nach derselben Regel; das Typargument folgt aus dem Argument. Die Endoperation `toSet` einer Kette verwendet sie (R-13.112). Eine Klasse, die von `Set` ableitet, hat keine eigenen Felder (R-13.14).
 
 `Set<T>` implementiert `Equatable<Set<T>>`. Zwei Mengen sind genau dann gleich, wenn sie dieselben Elemente enthalten, unabhängig von der Einfügereihenfolge.
 
@@ -290,11 +296,18 @@ public:
 
 Ein `File` entsteht nur mit `File::open`; `new` und Ableiten sind Fehler. Scheitert Lesen oder Schreiben, ist das eine `IOException` mit dem Pfad, auch mitten in der Datei und auch dann, wenn es sich erst beim Schließen zeigt: Keine Methode liefert den Anfang einer Datei, als wäre er die ganze, und eine Methode, die schreibt, kehrt nur zurück, wenn das System alles angenommen hat. Eine Datei, die das Programm offen hat, auch über einen `TextReader`, `FileReader` oder `FileWriter`, lässt sich auf jedem System löschen, umbenennen und ersetzen; wer sie offen hat, liest und schreibt in ihr weiter (ergänzt am 24.12.2026).
 
-**R-13.20 (Verzeichnisse und Pfade).** `Dir::list(string path)` liefert die Namen der Einträge sortiert (V-13.2). `Dir::exists(path)` sagt, ob unter `path` ein Verzeichnis liegt. `Dir::create(path)` legt es mit allen fehlenden Eltern an; ein vorhandenes Verzeichnis ist kein Fehler, liegt aber dort oder auf dem Weg dorthin etwas anderes, ist es eine `IOException`. `Path::join(a, b)`, `Path::fileName(p)`, `Path::extension(p)`, `Path::parent(p)`, `Path::absolute(p)` (V-13.8). Pfade verwenden `/` als Trenner; die Bibliothek wandelt auf Windows um.
+**R-13.20 (Verzeichnisse und Pfade).** `Dir::list(string path)` liefert die Namen der Einträge sortiert (V-13.2). `Dir::exists(path)` sagt, ob unter `path` ein Verzeichnis liegt. `Dir::create(path)` legt es mit allen fehlenden Eltern an; ein vorhandenes Verzeichnis ist kein Fehler, liegt aber dort oder auf dem Weg dorthin etwas anderes, ist es eine `IOException`. Ein Verzeichnis, das es vorher nicht geben darf, legt `Dir::createNew` an (R-13.96). `Path::join(a, b)`, `Path::fileName(p)`, `Path::extension(p)`, `Path::parent(p)`, `Path::absolute(p)` (V-13.8). Pfade verwenden `/` als Trenner; die Bibliothek wandelt auf Windows um.
 
 Ein Pfad bezeichnet genau das, was sein Text nennt, oder nichts: Die Bibliothek kürzt ihn nicht und deutet ihn nicht um. Welche Namen dieselbe Datei meinen, sagt das System; Windows etwa übergeht Punkte und Leerzeichen am Ende eines Namens und hält `NUL` für ein Gerät. Mit einem Trenner am Ende nennt ein Pfad nur ein Verzeichnis: `a/` ist nicht die Datei `a`. Neben `/` trennt beim Zugriff nur unter Windows auch `\`; sonst gehört das Zeichen zum Namen. Ein Pfad darf beliebig lang sein, auch unter Windows, wo sonst eine Grenze von 260 Zeichen gilt. Nichts liegt unter einem leeren Pfad, unter einem Pfad mit einem NUL-Zeichen und unter Windows unter einem Pfad mit einem Doppelpunkt an anderer Stelle als hinter dem Laufwerk (er trennte dort einen Nebenstrom der Datei ab): `exists` liefert dann `false`, jeder andere Zugriff auf Datei oder Verzeichnis wirft eine `IOException` mit diesem Pfad. Nur `Dir::create("")` tut nichts, denn `""` ist der Elternpfad eines Namens ohne Trenner. Die Funktionen von `Path` arbeiten nur mit dem Text, nehmen jeden an und lesen `\` auf jedem System als Trenner; `Path::absolute("")` ist das Arbeitsverzeichnis (ergänzt am 24.12.2026).
 
-`Path::parent(p)` liefert den Text vor dem letzten Trenner, auf jedem System gleich. Eine Wurzel behält dabei ihren Trenner und ist ihr eigener Elternpfad: `/a` ergibt `/`, `C:/Windows` ergibt `C:/`, `//server/share/a` ergibt `//server/share/`. Ohne Trenner ist das Ergebnis `""` (ergänzt am 24.12.2026).
+Die statischen Methoden `join`, `fileName`, `extension` und `parent` arbeiten auf jedem System gleich und vereinfachen den Text nicht (ergänzt am 24.12.2026):
+
+| Methode | Ergebnis |
+|---|---|
+| `Path::join(a, b)` | `a`, `/` und `b`; das `/` entfällt, wenn `a` leer ist oder schon mit einem Trenner endet. `b` wird immer angehängt, auch ein absolutes: `join("a", "/b")` ist `"a//b"`. Mit leerem `b` endet das Ergebnis mit `/` |
+| `Path::fileName(p)` | der Teil hinter dem letzten Trenner, also `""`, wenn `p` mit einem Trenner endet |
+| `Path::extension(p)` | der Teil von `fileName(p)` hinter seinem letzten Punkt: `"gz"` für `a.tar.gz`. Es ist `""`, wenn es keinen Punkt gibt, wenn er am Ende steht oder wenn der einzige am Anfang steht (`.bashrc`) |
+| `Path::parent(p)` | der Teil vor dem letzten Trenner: `"a"` für `a/b` und `"a/b"` für `a/b/`; `""`, wenn `p` keinen Trenner hat. Eine Wurzel behält ihren Trenner und ist ihr eigener Elternpfad: `/a` ergibt `/`, `C:/Windows` ergibt `C:/`, `//server/share/a` ergibt `//server/share/` |
 
 `Dir::entries(string path)` liefert die unmittelbaren Einträge als `DirEntry[]` in derselben Namensreihenfolge wie `Dir::list`. Jeder Eintrag enthält `name`, den Pfad `path` mit dem übergebenen Verzeichnis als Basis und den Dateityp `kind` (`FileType::File`, `Directory`, `Symlink` oder `Other`). Symbolische Links haben unabhängig vom Ziel den Typ `Symlink`. Ein leeres Verzeichnis ergibt einen leeren Vektor. Ein Lesefehler löst eine `IOException` aus. Ein Name, der kein Text ist (unter Linux beliebige Bytes, unter Windows ein einzelnes Surrogat), enthält U+FFFD, wo er keiner ist; unter dem so gelieferten Namen lässt sich die Datei nicht öffnen. Wie viele Ersatzzeichen entstehen, ist nicht festgelegt. Für das Arbeitsverzeichnis in `Path::absolute` gilt dasselbe (ergänzt am 24.12.2026).
 
@@ -302,9 +315,9 @@ Ein Pfad bezeichnet genau das, was sein Text nennt, oder nichts: Die Bibliothek 
 
 `Path? relativeTo(Path baseDir)` liefert für einen Pfad unterhalb von `baseDir` die verbleibenden Pfadkomponenten und für denselben Pfad `.`. Liegt der Pfad außerhalb der Basis oder sind die Wurzeln verschieden, ist das Ergebnis `null`. Der Vergleich braucht keinen Dateizugriff; er unterscheidet Groß- und Kleinschreibung auf jedem System, nur nicht beim Buchstaben eines Laufwerks. So ergibt `new Path("app/src/main.cres").relativeTo(new Path("app"))` den Pfad `src/main.cres`.
 
-**R-13.21 (Konsole).** `print(text)` schreibt `text` mit Zeilenumbruch auf die Standardausgabe (V-13.4). `Console::write(text)` ohne Zeilenumbruch, `Console::error(text)` auf die Fehlerausgabe, `Console::readLine()` liefert `string?` (`null` am Ende der Eingabe); die Zeile endet an LF oder am Ende der Eingabe, ein CR unmittelbar vor dem LF gehört nicht zur Zeile, jedes andere CR bleibt erhalten, auch eines direkt vor dem Ende der Eingabe (wie bei `TextReader`). `Console::read(count)` (ergänzt in M20) liest genau `count` Bytes, weniger nur am Ende der Eingabe, und liefert sie als Text in UTF-8, ungültige Bytes ersetzt durch U+FFFD wie in `cres.process`; am Ende der Eingabe liefert es `""`. Ein negatives `count` wirft `ArgumentException`. `readLine` und `read` teilen einen Puffer; ein Programm kann also einen Kopf zeilenweise und danach einen Rumpf bekannter Länge lesen, wie es das Language Server Protocol verlangt. Bevor eines von beiden auf Eingabe wartet, ist die bis dahin mit `print` und `Console::write` geschriebene Ausgabe sichtbar, und `Console::write` macht seinen Text sofort sichtbar, auch während ein anderer Thread auf Eingabe wartet; ein Programm darf jede Zeile beantworten, bevor die Eingabe endet. Ist einer der drei Ströme unter Windows eine Konsole, kommen alle Zeichen unabhängig von ihrer Codeseite an, bei der Ausgabe wie bei der Eingabe; umgeleitet in eine Datei oder Pipe sind es Bytes in UTF-8 (ergänzt am 24.12.2026).
+**R-13.21 (Konsole).** `print(text)` schreibt `text` mit Zeilenumbruch auf die Standardausgabe (V-13.4). `Console::write(text)` schreibt ohne Zeilenumbruch, `Console::error(text)` mit Zeilenumbruch auf die Fehlerausgabe. `Console::readLine()` liefert `string?` (`null` am Ende der Eingabe); die Zeile endet an LF oder am Ende der Eingabe, ein CR unmittelbar vor dem LF gehört nicht zur Zeile, jedes andere CR bleibt erhalten, auch eines direkt vor dem Ende der Eingabe (wie bei `TextReader`). `Console::read(count)` (ergänzt in M20) liest genau `count` Bytes, weniger nur am Ende der Eingabe, und liefert sie als Text in UTF-8, ungültige Bytes ersetzt durch U+FFFD wie in `cres.process`; am Ende der Eingabe liefert es `""`. Ein negatives `count` wirft `ArgumentException`. `readLine` und `read` teilen einen Puffer; ein Programm kann also einen Kopf zeilenweise und danach einen Rumpf bekannter Länge lesen, wie es das Language Server Protocol verlangt. Bevor eines von beiden auf Eingabe wartet, ist die bis dahin mit `print` und `Console::write` geschriebene Ausgabe sichtbar, und `Console::write` macht seinen Text sofort sichtbar, auch während ein anderer Thread auf Eingabe wartet; ein Programm darf jede Zeile beantworten, bevor die Eingabe endet. Ist einer der drei Ströme unter Windows eine Konsole, kommen alle Zeichen unabhängig von ihrer Codeseite an, bei der Ausgabe wie bei der Eingabe; umgeleitet in eine Datei oder Pipe sind es Bytes in UTF-8 (ergänzt am 24.12.2026).
 
-**R-13.22 (Umgebung).** `Env::get(string name)` liefert `string?`. `Env::os()` liefert `Os::Windows`, `Os::Linux` oder `Os::MacOS`. Es gibt kein `exit` (V-13.3).
+**R-13.22 (Umgebung).** `Env::get(string name)` liefert `string?`. `Env::os()` liefert `Os::Windows`, `Os::Linux` oder `Os::MacOS`. Es gibt kein `exit` (V-13.3). Zu dieser Regel gehören auch die Klasse für Kommandozeilen und die Stoppuhr in den folgenden Absätzen.
 
 **Kommandozeilen in cres.env.** `new CommandLineParser(befehl, beschreibung)` deklariert einen Befehl. `addPositional(name)` ergänzt ein Pflichtargument, `addFlag("--name", hilfetext)` einen Schalter ohne Wert. Der Name eines Schalters beginnt mit `-` und hat danach noch mindestens ein Zeichen. Ein anderer Name, `--`, `-h`, `--help` und ein schon deklarierter werfen eine `ArgumentException` (ergänzt am 24.12.2026). `helpText()` erzeugt die Hilfe aus diesen Angaben.
 
@@ -312,7 +325,7 @@ Ein Pfad bezeichnet genau das, was sein Text nennt, oder nichts: Die Bibliothek 
 
 `new ElapsedTimer()` aus `cres.env` startet eine monotone Stoppuhr. `elapsed()` liefert die verstrichene Zeit in ganzen Millisekunden als `i64`. `start()` setzt den Startpunkt neu. `restart()` liefert die Dauer des abgeschlossenen Intervalls und verwendet denselben Messpunkt als Beginn des nächsten. Änderungen an Datum, Uhrzeit oder Zeitzone beeinflussen die Messung nicht. Intervalle unter einer Millisekunde ergeben `0`.
 
-## 8. Was ein selbstübersetzender Compiler damit abdeckt
+## 8. Was ein Compiler in Cres davon braucht (nicht normativ)
 
 | Aufgabe im Compiler | Bibliothek |
 |---|---|
@@ -320,12 +333,12 @@ Ein Pfad bezeichnet genau das, was sein Text nennt, oder nichts: Die Bibliothek 
 | Lexer | `string`-Zugriffe, `char.isLetter()` usw., `i64::parse`, `f64::parse` |
 | Symbol- und Typtabellen | `Map`, `Set`, `Hashable` |
 | Fehlermeldungen | `StringBuilder`, `toString()`, `Console::error` |
-| Ausgabe der Zwischenrepräsentation | `File::writeBytes`, `Fmt` |
+| Ausgabe des erzeugten C-Codes | `SaveFile`, `Fmt` |
 | `cres.yaml` lesen | ein kleiner eigener Parser für die benötigte YAML-Teilmenge im Compiler, nicht in der Standardbibliothek |
 
-## 9. Ausbau über den ersten Schnitt hinaus (Arbeitsstand)
+## 9. Ausbau über den ersten Schnitt hinaus (Überblick, nicht normativ)
 
-Der erste Schnitt bleibt unverändert, bis der Compiler sich selbst übersetzt. Darüber hinaus wächst die Bibliothek in Paketen unter `cres` (V-13.9). Dieser Abschnitt beschreibt den Arbeitsstand. Die normativen Festlegungen zum Ausbau stehen in den Abschnitten 10 bis 17.
+Über den ersten Schnitt hinaus wächst die Bibliothek in Paketen unter `cres` (V-13.9). Dieser Abschnitt nennt die Regeln für das Portieren und gibt einen Überblick über die Pakete. Die normativen Festlegungen zum Ausbau stehen in den Abschnitten ab 10.
 
 **Übersetzungsregeln beim Portieren aus anderen Sprachen.** Nicht die API wird kopiert, sondern das Konzept an Cres angepasst:
 
@@ -334,29 +347,29 @@ Der erste Schnitt bleibt unverändert, bis der Compiler sich selbst übersetzt. 
 | `Option`/`Maybe`/`Optional` (Rust, Swift, Java) | nicht portieren: `T?` mit Flussanalyse (Kapitel 6) |
 | `Result<T, E>` (Rust) | nicht portieren: Exceptions für erwartbare Fehler, `try…`-Varianten liefern `null` (R-13.4) |
 | `into_iter` vs. `iter` (Rust) | Methoden leihen (`ref`); verbrauchende Varianten nehmen `own` – die Ownership-Prüfung erzwingt die Korrektheit |
-| Lazy Iteratoren / LINQ / Kotlin Sequences | Adapter über dem Cursor-Protokoll `Iterable<T, C>`; sie halten einen Borrow auf die Quelle, Lebensdauer = Block (R-5.17) |
+| Lazy Iteratoren / LINQ / Kotlin Sequences | Ketten (Abschnitt 30): `c.seq()` mit Stufen und einer Endoperation wird beim Übersetzen zu einer Schleife über das Cursor-Protokoll; Adapterobjekte gibt es nicht (R-13.109) |
 | RAII / `use` / `defer` (C++, Kotlin, Go) | Destruktoren; Muster ist `SaveFile` (R-13.19) |
 | GC-abhängige APIs (Finalizer-Queues, zyklische `WeakRef`s) | nicht portieren: kein Garbage Collector |
 | Determinismus | durchziehen (V-13.2): Einfügereihenfolge, stabile Sortierung, seedbarer Zufall |
 
-**Roadmap.** Phase A läuft neben M6 und ist in Cres schreibbar; Phase B folgt nach der Selbstübersetzung; Phase C erst mit der Thread-Bibliothek (Version 1 ist einfach-threaded, Designentscheidungen Abschnitt 12).
+**Pakete.** Die Phase nennt, wann ein Paket geplant war: A neben M6 und in Cres schreibbar, B nach der Selbstübersetzung, C mit der Thread-Bibliothek (Kapitel 16). Alle drei Phasen sind umgesetzt; was noch offen ist, steht in der Zeile.
 
 | Phase | Paket | Inhalt | Vorbilder |
 |---|---|---|---|
-| A | `cres.collections` (Ausbau) | `Vectors` (Abschnitt 11), `Deque` und `Map.getOrPut` (Abschnitt 15), **festgelegt**; Sichten (`chunked`, `windowed`, `zip`) in `cres.iter` (Abschnitt 23, **festgelegt**, umgesetzt in M13) | Rust `Vec`, Go `slices`, C++ `<algorithm>`, Kotlin, Python |
-| A | `cres.math` | `sqrt`, `floor`/`ceil`/`trunc`/`round`, `clamp`, `PI`/`E` und die transzendenten Funktionen (Abschnitt 12, **festgelegt**; transzendente Funktionen plattformabhängig) | Rust `f64`, Java `Math` |
-| A | `cres.random` | seedbarer Zufall, `shuffle` (Abschnitt 10, **festgelegt**) | Rust `rand`, Go `math/rand` |
-| A | `cres.text` (Ausbau) | `Text`: `lines`, `removePrefix`/`removeSuffix`, `repeat`, `splitLimit`, `isBlank`, `substringBefore`/`substringAfter`, `capitalize`, `toUpperCase`/`toLowerCase` (Abschnitt 13, **festgelegt**) | Kotlin, Python, Java, C# |
-| A | `cres.io` (Ausbau) | Datei-Operationen und gepuffertes Lesen mit `TextReader` (Abschnitt 14, **festgelegt**); Änderungszeit `File::modified` (Abschnitt 20, **festgelegt**, umgesetzt in M13) | Java `BufferedReader`, Go `os` |
-| B | `cres.iter` | `map`, `filter`, `take`, `flatMap`, `chain` über `Slice<shared T>` (Abschnitt 13, **festgelegt**); Sichten (Abschnitt 23, **festgelegt**, umgesetzt in M13) | Rust Iterator, Kotlin Sequence, C++20 ranges |
+| A | `cres.collections` (Ausbau) | `Vectors` (Abschnitt 11), `Deque` und `Map.getOrPut` (Abschnitt 15), sortierte Sammlungen (Abschnitt 32); Sichten (`chunked`, `windowed`, `zip`) in `cres.iter` (Abschnitt 23, umgesetzt in M13) | Rust `Vec`, Go `slices`, C++ `<algorithm>`, Kotlin, Python |
+| A | `cres.math` | `sqrt`, `floor`/`ceil`/`trunc`/`round`, `clamp`, `PI`/`E` und die transzendenten Funktionen (Abschnitt 12; transzendente Funktionen plattformabhängig) | Rust `f64`, Java `Math` |
+| A | `cres.random` | seedbarer Zufall, `shuffle` (Abschnitt 10) | Rust `rand`, Go `math/rand` |
+| A | `cres.text` (Ausbau) | `Text`: `lines`, `removePrefix`/`removeSuffix`, `repeat`, `splitLimit`, `isBlank`, `substringBefore`/`substringAfter`, `capitalize`, `toUpperCase`/`toLowerCase` (Abschnitt 13) | Kotlin, Python, Java, C# |
+| A | `cres.io` (Ausbau) | Datei-Operationen und gepuffertes Lesen mit `TextReader` (Abschnitt 14); Änderungszeit `File::modified` (Abschnitt 20, umgesetzt in M13); Byteströme (Abschnitt 33) | Java `BufferedReader`, Go `os` |
+| B | `cres.iter` | `map`, `filter`, `take`, `flatMap`, `chain` über `Slice<shared T>` und Sichten (Abschnitt 23, umgesetzt in M13); verzögert rechnen Ketten (Abschnitt 30) | Rust Iterator, Kotlin Sequence, C++20 ranges |
 | B | `cres.regex` | lineare Zeit, kein katastrophales Backtracking (Abschnitt 21, umgesetzt in M13; seit 8.12.2026 die externe Bibliothek `creslib.regex`) | RE2 (Go) |
-| B | `cres.json` | Typisierter Baum, `parse` und `stringify`, Parsefehler mit Zeile und Spalte (Abschnitt 16, **festgelegt**). Offen bleibt der Pull-Parser. | Go `encoding/json`, Rust `serde_json` |
-| B | `cres.time` | `Duration`, monotone `Instant`, `SystemTime`, `DateTime` in UTC und lokaler Zeit (Abschnitt 20, **festgelegt**, umgesetzt in M13) | Rust `std::time`, Java `java.time` |
-| B | `cres.encoding` | Base64, Hex, UTF-16 (Abschnitt 22, **festgelegt**, umgesetzt in M13) | Go, Rust |
-| B | `cres.hash` | SHA-256 für die Prüfsummen in `cres.lock` (Abschnitt 18, **festgelegt**, M9); offen: weitere Verfahren | Rust `sha2`, Go `crypto/sha256` |
-| C | `cres.sync` | `Thread`, `Task`, `Scope`, `ThreadPool`, Kanäle; Werte wandern per `own` durch den Kanal; Sperren und atomare Werte (Abschnitt 19, **festgelegt**, M11, M12 und M25) | Go, Rust |
-| A | `cres.process` | synchrones `Process::run` mit Ein- und Ausgabe als Text (Abschnitt 17, **festgelegt**, gebraucht für `crescc build` und `crescc test`, M8) | Go `os/exec`, Rust `std::process` |
-| C | `cres.process` (Ausbau), `cres.net` | nebenläufige Subprozesse mit Strömen (Abschnitt 24, **festgelegt**, M14); TCP, UDP und Namensauflösung (Abschnitt 25, **festgelegt**, M15); TLS (Abschnitt 26, **festgelegt**, M18); HTTP/1.1-Client und -Server (Abschnitt 27, **festgelegt**, M18) | Go `os/exec`, Go `net`, Rust `std::net`, Rust `reqwest` |
+| B | `cres.json` | typisierter Baum, `parse` und `stringify`, Parsefehler mit Zeile und Spalte (Abschnitt 16); offen: ein Pull-Parser | Go `encoding/json`, Rust `serde_json` |
+| B | `cres.time` | `Duration`, monotone `Instant`, `SystemTime`, `DateTime` in UTC und lokaler Zeit (Abschnitt 20, umgesetzt in M13) | Rust `std::time`, Java `java.time` |
+| B | `cres.encoding` | Base64, Hex, UTF-16 (Abschnitt 22, umgesetzt in M13) | Go, Rust |
+| B | `cres.hash` | SHA-256 für die Prüfsummen in `cres.lock` (Abschnitt 18, M9); offen: weitere Verfahren | Rust `sha2`, Go `crypto/sha256` |
+| C | `cres.sync` | `Thread`, `Task`, `Scope`, `ThreadPool`, Kanäle; Werte wandern per `own` durch den Kanal; Sperren und atomare Werte (Abschnitt 19, M11, M12 und M25) | Go, Rust |
+| A | `cres.process` | synchrones `Process::run` mit Ein- und Ausgabe als Text (Abschnitt 17, gebraucht für `crescc build` und `crescc test`, M8) | Go `os/exec`, Rust `std::process` |
+| C | `cres.process` (Ausbau), `cres.net`, `cres.tls` | nebenläufige Subprozesse mit Strömen (Abschnitt 24, M14); TCP, UDP und Namensauflösung (Abschnitt 25, M15); TLS (Abschnitt 26, M18). HTTP/1.1 (M18) liegt seit 8.12.2026 in der externen Bibliothek `creslib.http` (Abschnitt 27) | Go `os/exec`, Go `net`, Rust `std::net`, Rust `reqwest` |
 
 Bewusst nicht portiert werden `Optional`/`Result`-Typen, Reflection, Expression Trees und `exit` (V-13.3). Transzendente Funktionen in `cres.math` sind plattformübergreifend nicht bitgleich; das Determinismusversprechen (V-13.2) gilt für sie nur innerhalb einer Plattform.
 
@@ -413,11 +426,11 @@ und gibt `result` zurück. Gleicher Seed heißt gleiche Folge, auf jeder Plattfo
 
 **R-13.25 (Mischen).** `shuffle<T>(mut T[] v)` mischt einen Vektor mit Fisher-Yates von hinten nach vorn: für `i` von `v.length − 1` bis `1` wird `j = nextInt(i + 1)` gezogen und die Plätze `i` und `j` werden getauscht. Ein leerer Vektor bleibt unverändert. Das Ergebnis ist eine Permutation; bei gleichem Seed dieselbe Reihenfolge.
 
-Der Tausch geschieht über Herausnehmen und Einsetzen (`remove`/`insert`, R-13.16), nicht über einen Tausch zweier Indizes: Aus Elementen wird nicht herausbewegt (V-3), und `swap(mut v[i], mut v[j])` gilt immer als überlappend (Kapitel 5, Abschnitt 7). Die Elemente werden verschoben; `shuffle` funktioniert damit für jeden Elementtyp, auch für `own`-Objekte. Feste Arrays lassen sich in Version 1 nicht mischen, weil ein Slice die Länge nicht ändern darf (Satz 5.2).
+Getauscht wird mit der eingebauten Methode `swap` (R-13.99, V-13.73); kein Element verlässt dabei den Vektor (berichtigt am 24.12.2026, die erste Fassung ging über `remove` und `insert`). `shuffle` funktioniert damit für jeden Elementtyp, auch für `own`-Objekte, und braucht Zeit proportional zur Länge. Feste Arrays nimmt die Methode nicht: Ihr Parameter `mut T[]` verlangt einen Vektor.
 
 ## 11. cres.collections: Vektor-Algorithmen (Ausbau)
 
-Statische generische Methoden der Klasse `Vectors`, eingebunden mit `using cres.collections.Vectors;`. Reiner Cres-Quelltext (V-13.9, V-13.10); die Methoden ergänzen die eingebauten Vektor-Methoden (R-13.16). Sie stehen als Hilfsklasse statt als eingebaute Methoden auf `T[]`, damit beide Compiler sie gleich behandeln (V-13.10).
+Statische generische Methoden der Klasse `Vectors`, eingebunden mit `using cres.collections.Vectors;`. Reiner Cres-Quelltext (V-13.9, V-13.10); die Methoden ergänzen die eingebauten Vektor-Methoden (R-13.16). Sie stehen als Hilfsklasse statt als eingebaute Methoden auf `T[]`, damit alle Umsetzungen sie gleich behandeln (V-13.10).
 
 **R-13.26 (Vectors, Suchen und Vergleichen).**
 
@@ -464,19 +477,17 @@ Beide Grenzen sind relativ zum Slice und erfordern logarithmisch viele Vergleich
 | `retain(v, keep)` | behält nur die Elemente, für die `keep` wahr ist; die anderen werden freigegeben. Die Reihenfolge der behaltenen bleibt erhalten. |
 | `dedup(v)` | entfernt **aufeinanderfolgende** Duplikate (Equatable); nicht aufeinanderfolgende gleiche Elemente bleiben erhalten |
 
-Aus Elementen wird nicht herausbewegt (V-3), und `swap` auf zwei Indizes gilt immer als überlappend (Kapitel 5, Abschnitt 7). `reverse` nimmt deshalb alle Elemente aus dem Vektor und setzt sie wieder ein. `retain` und `dedup` laufen einmal über den Vektor: `keep` bzw. `equals` sieht jedes Element als Sicht, ein verworfenes Element wird sofort freigegeben, noch vor dem nächsten Aufruf, und am Ende rücken die behaltenen zusammen. Dafür hat `Vectors` zwei eingebaute, private Hilfen, weil sich ein Vektor mit leeren Plätzen in der Sprache nicht ausdrücken lässt. Die Elemente werden verschoben; die Methoden funktionieren für jeden Elementtyp, auch für `own`-Objekte, und brauchen Zeit proportional zur Länge. Wirft `keep` in `retain` eine Ausnahme, enthält der Vektor danach die bis dahin behaltenen Elemente, dann das aktuelle Element und alle noch nicht besuchten, in ihrer bisherigen Reihenfolge; die schon verworfenen Elemente sind freigegeben. Dasselbe gilt, wenn `equals` in `dedup` eine Ausnahme wirft. Ein Slice darf seine Länge nicht ändern (Satz 5.2), deshalb nehmen die Methoden `mut T[]` und nicht `mut Slice<T>`; feste Arrays lassen sich so nicht verändern.
+Aus Elementen wird nicht herausbewegt (V-3). `reverse` tauscht sie deshalb paarweise mit der eingebauten Methode `swap` (R-13.99, V-13.73; berichtigt am 24.12.2026). `retain` und `dedup` laufen einmal über den Vektor: `keep` bzw. `equals` sieht jedes Element als Sicht, ein verworfenes Element wird sofort freigegeben, noch vor dem nächsten Aufruf, und am Ende rücken die behaltenen zusammen. Dafür hat `Vectors` zwei eingebaute, private Hilfen, weil sich ein Vektor mit leeren Plätzen in der Sprache nicht ausdrücken lässt. Die Elemente werden verschoben; die Methoden funktionieren für jeden Elementtyp, auch für `own`-Objekte, und brauchen Zeit proportional zur Länge. Wirft `keep` in `retain` eine Ausnahme, enthält der Vektor danach die bis dahin behaltenen Elemente, dann das aktuelle Element und alle noch nicht besuchten, in ihrer bisherigen Reihenfolge; die schon verworfenen Elemente sind freigegeben. Dasselbe gilt, wenn `equals` in `dedup` eine Ausnahme wirft. Ein Slice darf seine Länge nicht ändern (Satz 5.2), deshalb nehmen die Methoden `mut T[]` und nicht `mut Slice<T>`; feste Arrays lassen sich so nicht verändern.
 
 Die Constraints werden am Aufruf geprüft (R-7.26). `binarySearch`, `lowerBound` und `upperBound` verlangen `Comparable`, `equals` und `dedup` verlangen `Equatable`.
 
-**R-13.37 (Transzendente).** `Math.pow(f64 x, f64 y)`, `Math.exp(f64 x)`, `Math.log(f64 x)`, `Math.sin(f64 x)`, `Math.cos(f64 x)` und `Math.tan(f64 x)` liegen als eingebaut vor (`fail("eingebaut")`, Dispatch in `stdlib.rs` über `cres.math.Math`); die Ergebnisse sind plattformabhängig und nicht bitgleich, innerhalb einer Plattform deterministisch; beide Modi laufen gleich.
+**R-13.38 (Zählen).** `Vectors::count<T : Equatable<T>>(Slice<T> s, T x)` liefert die Anzahl der Vorkommen von `x` in `s`; ein leerer Slice ergibt `0`. Voraussetzung: `T : Equatable<T>` (R-7.26).
 
-**R-13.38 (Zählen).** `Vectors.count<T : Equatable<T>>(Slice<T> s, T x)` liefert die Anzahl der Vorkommen von `x` in `s`; ein leerer Slice ergibt `0`. Voraussetzung: `T : Equatable<T>` (R-7.26).
-
-**R-13.39 (Prädikate).** `Vectors.any<T>(Slice<T> s, Func<T, bool> predicate)`, `Vectors.all<T>(…)` und `Vectors.none<T>(…)` prüfen einen Slice auf ein Prädikat; `any` beendet sich beim ersten wahren Ergebnis, `all` liefert das Urteil über alle Elemente. Für einen leeren Slice: `any` → `false`, `all` → `true`, `none` → `true`.
+**R-13.39 (Prädikate).** `Vectors::any<T>(Slice<T> s, Func<T, bool> predicate)`, `Vectors::all<T>(…)` und `Vectors::none<T>(…)` prüfen einen Slice auf ein Prädikat; `any` endet beim ersten Element, für das es wahr ist, `all` beim ersten, für das es falsch ist, und `none` wie `any`. Für einen leeren Slice: `any` → `false`, `all` → `true`, `none` → `true`.
 
 ## 12. cres.math
 
-Gleitkomma-Hilfen für `f64`, eingebunden mit `using cres.math.Math;`. Die Rundungs- und Begrenzungsfunktionen sind reiner Cres-Quelltext, `sqrt` ist eingebaut (V-13.11). Alle Funktionen verhalten sich in beiden Modi gleich (V-13.9). `abs`, `min` und `max` gibt es bereits als Methoden der Zahltypen (R-13.11) und werden hier nicht wiederholt.
+Gleitkomma-Hilfen für `f64`, eingebunden mit `using cres.math.Math;`. Die Rundungs- und Begrenzungsfunktionen sind reiner Cres-Quelltext, `sqrt` und die transzendenten Funktionen sind eingebaut (V-13.11). Alle Funktionen verhalten sich in beiden Modi gleich (V-13.9). `abs`, `min` und `max` gibt es bereits als Methoden der Zahltypen (R-13.11) und werden hier nicht wiederholt.
 
 **R-13.28 (Math, Konstanten und Runden).**
 
@@ -502,13 +513,40 @@ public:
 | `floor(x)` | größte ganze Zahl ≤ x |
 | `ceil(x)` | kleinste ganze Zahl ≥ x |
 | `trunc(x)` | ganzzahliger Anteil Richtung null |
-| `round(x)` | nächste ganze Zahl; bei genau .5 von null weg (2.5 → 3, −2.5 → −3) |
+| `round(x)` | nächstliegende ganze Zahl; bei genau .5 von null weg (2.5 → 3, −2.5 → −3) |
 
 Die Rundungsfunktionen liefern exakte ganzzahlige Werte. Für alle gilt: NaN bleibt NaN, ±∞ bleibt ±∞, und ±0 bleibt ±0 (das Vorzeichen von null bleibt erhalten).
 
 **R-13.29 (clamp).** `clamp(x, lo, hi)` begrenzt x auf das Intervall `[lo, hi]`: kleiner als lo → lo, größer als hi → hi, sonst x. `lo <= hi` wird verlangt; `lo > hi` ist ein Programmfehler (`FailError`). Ist x NaN, bleibt das Ergebnis NaN.
 
-Transzendente Funktionen (`pow`, `exp`, `log`, `sin`, `cos`, `tan`) sind mit R-13.37 festgelegt (Abschnitt 12); das Ergebnis ist plattformabhängig und nicht bitgleich.
+**R-13.37 (Transzendente Funktionen).** `Math::pow(f64 x, f64 y)`, `Math::exp(f64 x)`, `Math::log(f64 x)` (natürlicher Logarithmus), `Math::sin(f64 x)`, `Math::cos(f64 x)` und `Math::tan(f64 x)` sind eingebaut; die Ergebnisse sind plattformabhängig und nicht bitgleich, innerhalb einer Plattform deterministisch; beide Modi rechnen gleich.
+
+**R-13.41 (Math-Ergänzungen).**
+
+```
+export class Math {
+public:
+    static f64 log10(f64 x);
+    static f64 hypot(f64 x, f64 y);
+    static f64 atan2(f64 y, f64 x);
+    static f64 sinh(f64 x);
+    static f64 cosh(f64 x);
+    static f64 tanh(f64 x);
+    static f64 toDegrees(f64 x);
+    static f64 toRadians(f64 x);
+}
+```
+
+| Methode | Verhalten |
+|---|---|
+| `log10(x)` | Logarithmus zur Basis 10 |
+| `hypot(x, y)` | Länge der Hypotenuse, die Wurzel aus `x² + y²` |
+| `atan2(y, x)` | Winkel des Punkts (`x`, `y`) zur x-Achse in Radiant, zwischen −π und π: der Arkustangens von `y / x` im richtigen Quadranten |
+| `sinh(x)`, `cosh(x)`, `tanh(x)` | Hyperbolische Funktionen |
+| `toDegrees(x)` | rechnet Radiant in Grad um: `x * 180 / PI` |
+| `toRadians(x)` | rechnet Grad in Radiant um: `x * PI / 180` |
+
+`toDegrees` und `toRadians` sind reiner Cres-Quelltext (Beschreibung berichtigt am 24.12.2026). Die übrigen sind eingebaut und wie die Funktionen von R-13.37 plattformabhängig und nicht bitgleich.
 
 ## 13. cres.text: Text-Hilfen (Ausbau)
 
@@ -560,63 +598,11 @@ public:
 | `toUpperCase(s)` | liefert s in Großbuchstaben. |
 | `toLowerCase(s)` | liefert s in Kleinbuchstaben. |
 
-`substringBefore` und `substringAfter` sind über `splitLimit` mit `limit = 2` realisiert; ein leerer delimiter oder `limit < 1` ist wie bei `splitLimit` ein Programmfehler (`FailError`). `isBlank` prüft über `trim`.
-
-**R-13.41 (Math-Ergänzungen).**
-
-```
-export class Math {
-public:
-    static f64 log10(f64 x);
-    static f64 hypot(f64 x, f64 y);
-    static f64 atan2(f64 y, f64 x);
-    static f64 sinh(f64 x);
-    static f64 cosh(f64 x);
-    static f64 tanh(f64 x);
-    static f64 toDegrees(f64 x);
-    static f64 toRadians(f64 x);
-}
-```
-
-| Methode | Verhalten |
-|---|---|
-| `log10(x)` | Logarithmus zur Basis 10; plattformabhängig, nicht bitgleich (R-13.37). |
-| `hypot(x, y)` | Länge der Hypotenuse; plattformabhängig, nicht bitgleich. |
-| `atan2(y, x)` | Arkustangensinus; plattformabhängig, nicht bitgleich. |
-| `sinh(x)`, `cosh(x)`, `tanh(x)` | Hyperbolische Funktionen; plattformabhängig, nicht bitgleich. |
-| `toDegrees(x)` | Umrechnung Grad → Radiant: `x * 180 / PI`. |
-| `toRadians(x)` | Umrechnung Radiant → Grad: `x * PI / 180`. |
-
-Die Transzendenten (`log10`, `hypot`, `atan2`, `sinh`, `cosh`, `tanh`) liegen als eingebaut vor (`fail("eingebaut")`, Dispatch in `stdlib.rs` über `cres.math.Math`); `toDegrees` und `toRadians` sind reiner Cres-Quelltext (Arithmetik über `Math::PI`).
-
-**R-13.42 (Iter: Hilfen mit sofortiger Auswertung).** Verzögerte Auswertung ohne Zwischenvektoren bieten Ketten (R-13.109).
-
-```
-export class Iter {
-public:
-    static shared T[] map<T>(Slice<shared T> source, Func<shared T, shared T> f);
-    static shared T[] filter<T>(Slice<shared T> source, Func<shared T, bool> p);
-    static shared T[] take<T>(Slice<shared T> source, i64 n);
-    static shared T[] flatMap<T>(Slice<shared T> source, Func<shared T, shared T[]> f);
-    static shared T[] chain<T>(Slice<shared T> source, Slice<shared T> second);
-}
-```
-
-Die Elemente sind `shared T`: Ein Ergebnis teilt sie mit der Quelle (Zähler + 1, V-9), statt sie aus ihr zu verschieben (R-5.3). Mit `Slice<T>` und `T[]` wäre jedes `push(source[i])` ein Move aus einem Element und abgelehnt. Jede Methode liefert einen neuen Vektor; die Auswertung ist nicht verzögert. Bei Grundwerten und `string` ändert `shared` nichts. Eine Lambda für `flatMap` liefert `shared T[]` (Vektoren unterscheiden die Form ihrer Elemente, R-4.31).
-
-| Methode | Verhalten |
-|---|---|
-| `map(source, f)` | liefert ein neues Element pro Quellelement unter `f`; Reihenfolge und Länge bleiben erhalten. |
-| `filter(source, p)` | liefert die Quellelemente, für die `p` wahr ist. |
-| `take(source, n)` | liefert die ersten `n` Quellelemente (n übersteigt die Länge nicht). |
-| `flatMap(source, f)` | konkateniert die Folge jedes Elements (`f` liefert ein Array); Länge ergibt sich aus den Teilmengen. |
-| `chain(source, second)` | Quelle gefolgt von `second`; die Elemente beider Quellen in Reihenfolge. |
-
-Porte: Rust `Iterator`, Kotlin Sequence, C++20 ranges.
+`substringBefore` und `substringAfter` sind über `splitLimit` mit `limit = 2` realisiert; ein leerer delimiter ist deshalb wie dort ein Programmfehler (`FailError`). `isBlank` prüft über `trim`.
 
 ## 14. cres.io: Datei-Operationen (Ausbau)
 
-Die Klasse `File` (R-13.19) erhält weitere statische Methoden für Datei-Operationen auf Pfaden. Sie sind eingebaut (`fail("eingebaut")`, Dateisystemzugriff wie bei `File`/`Dir`); als Cres-Klasse behandeln beide Compiler die Signaturen gleich, es entsteht keine M6-Divergenz (V-13.10). Fehler werfen `IOException` (R-13.4).
+Die Klasse `File` (R-13.19) erhält weitere statische Methoden für Datei-Operationen auf Pfaden. Sie sind eingebaut (`fail("eingebaut")`, Dateisystemzugriff wie bei `File`/`Dir`); als Cres-Klasse behandeln beide Compiler die Signaturen gleich (V-13.10). Fehler werfen `IOException` (R-13.4).
 
 **R-13.31 (Datei-Operationen).** Zusätzlich zu R-13.19:
 
@@ -642,7 +628,9 @@ static own TextReader openTextReader(string path);
 
 `cres.io.TextReader` hält die Datei bis zur Zerstörung des Readers geöffnet. Die Methode `nodiscard string? readLine() mut` liest die nächste Zeile. Wie bei `Text::lines` (R-13.30) trennt LF die Zeilen. Ein CR unmittelbar vor LF entfällt, jedes andere CR bleibt erhalten, auch am Dateiende. Eine Leerzeile ergibt `""`. Nach der letzten Zeile und bei einer leeren Datei liefert jeder weitere Aufruf `null`. Ein abschließendes LF erzeugt keine zusätzliche Zeile. Ungültiges UTF-8 wirft beim Lesen der betroffenen Zeile eine `FormatException`.
 
-Die Änderungszeit folgt mit `cres.time` als `File::modified` (R-13.52, Abschnitt 20).
+Die Änderungszeit einer Datei liefert `File::modified` (R-13.52, Abschnitt 20).
+
+**R-13.96 (Verzeichnis exklusiv anlegen).** `cres.io.Dir` erhält `static bool createNew(string path)`: Es legt genau das Verzeichnis `path` an und liefert `true`. Gibt es unter `path` schon etwas (Verzeichnis, Datei oder Verweis), ändert es nichts und liefert `false`. Anders als `Dir::create` legt es keine fehlenden Verzeichnisse darüber an; fehlt eines oder scheitert das Anlegen aus einem anderen Grund, wirft `createNew` eine `IOException` mit dem Pfad. Prüfen und Anlegen sind ein Schritt: Rufen mehrere Threads oder Prozesse `createNew` zugleich mit demselben Pfad, erhält genau einer `true`. Damit lässt sich ein Arbeitsverzeichnis belegen, das kein anderer Lauf benutzt.
 
 ## 15. cres.collections: Deque und getOrPut (Ausbau)
 
@@ -672,7 +660,7 @@ public:
 | `front()` / `back()` | Borrow auf das vordere bzw. hintere Element, `null` bei leerer Deque |
 | `length()` / `isEmpty()` / `clear()` | Anzahl, Leeretest, alle Elemente freigeben |
 
-Die Iteration (`Iterable<T, i64>`) läuft von vorne nach hinten in Einfügereihenfolge. Die Elemente werden verschoben; `Deque` funktioniert für jeden Elementtyp, auch für `own`-Objekte. `pushFront`, `popFront`, `pushBack` und `popBack` brauchen im Mittel konstante Zeit (über viele Aufrufe gerechnet, M47): Der vordere Teil liegt umgekehrt in einem Vektor, der hintere in einem zweiten; ist der Teil leer, aus dem ein Element genommen wird, wandert die Hälfte des anderen hinüber. Der Zugriff über den Cursor ist ein Index von vorn. `clear` und das Ende der Deque geben die Elemente von vorn nach hinten frei.
+Die Iteration (`Iterable<T, i64>`) läuft von vorn nach hinten: Was `pushFront` eingefügt hat, kommt vor den älteren Elementen (berichtigt am 24.12.2026). Die Elemente werden verschoben; `Deque` funktioniert für jeden Elementtyp, auch für `own`-Objekte. `pushFront`, `popFront`, `pushBack` und `popBack` brauchen im Mittel konstante Zeit (über viele Aufrufe gerechnet, M47): Der vordere Teil liegt umgekehrt in einem Vektor, der hintere in einem zweiten; ist der Teil leer, aus dem ein Element genommen wird, wandert die Hälfte des anderen hinüber. Der Zugriff über den Cursor ist ein Index von vorn; ein ungültiger Cursor ist ein Programmfehler (`IndexError`), dessen Meldung die Stelle in einem der beiden Vektoren nennt, nicht den Cursor. `clear` und das Ende der Deque geben die Elemente von vorn nach hinten frei.
 
 **R-13.33 (getOrPut).** `Map<K, V>` (R-13.17) erhält:
 
@@ -773,7 +761,7 @@ public:
 | `call` | wie `run`, aber der Prozess erbt Standardeingabe, -ausgabe und Fehlerausgabe des Aufrufers; zurück kommt nur der Exit-Code. Was der Aufrufer vorher ausgegeben hat, steht vor der Ausgabe des Prozesses. Endet der Aufrufer, während er wartet (zum Beispiel weil ihn ein anderes Programm beendet), beendet das System unter Windows und Linux auch den gestarteten Prozess; dessen eigene Kindprozesse sind davon nicht betroffen. |
 | Fehler | Lässt sich der Prozess nicht starten (Programm nicht gefunden, `workDir` fehlt), wirft `run` eine `IOException` mit `program` als Pfad (V-13.12). Ein Exit-Code ungleich 0 ist kein Fehler von `run`. |
 
-**R-13.44 (Programmpfad).** `cres.env.Env` erhält `static string executablePath()`: den absoluten Pfad des laufenden Programms mit `/` als Trenner (R-13.20). Im Debugmodus mit Interpreter ist das der Interpreter, im Releasemodus das übersetzte Programm.
+**R-13.44 (Programmpfad).** `cres.env.Env` erhält `static string executablePath()`: den absoluten Pfad des laufenden Programms mit `/` als Trenner (R-13.20). Führt ein Interpreter das Programm aus (`cresi`, `cresc run`), ist das der Interpreter, sonst das übersetzte Programm selbst, in beiden Modi (R-12.5; berichtigt am 24.12.2026).
 
 **R-13.45 (Verzeichnis entfernen).** `cres.io.Dir` erhält `static void removeAll(string path)`: Es entfernt das Verzeichnis `path` mit seinem ganzen Inhalt. Symbolische Links und Verzeichnisverweise im Baum werden selbst entfernt, ihr Ziel bleibt unberührt. Ist `path` kein Verzeichnis (fehlt, ist eine Datei oder ein Verweis, auch mit einem Trenner dahinter) oder lässt sich etwas nicht entfernen, wirft `removeAll` eine `IOException` mit dem Pfad.
 
@@ -901,7 +889,7 @@ public:
 
 **R-13.51 (ISO 8601).** `DateTime.toString()` schreibt `YYYY-MM-DDThh:mm:ss`, dann einen Bruchteil `.f` mit höchstens neun Ziffern ohne Nullen am Ende, wenn `nano()` nicht 0 ist, dann `Z` für Versatz 0 und sonst `±hh:mm`. `DateTime::parse` nimmt genau diese Form an, mit einem Bruchteil aus einer bis neun Ziffern und `Z` oder `±hh:mm` (`+00:00` und `-00:00` bedeuten Versatz 0); alles andere, auch eine fehlende Sekunde, ein kleines `t` oder `z`, ein Leerzeichen statt `T` und ein Teil außerhalb der Bereiche von R-13.50, ist eine `FormatException`.
 
-**R-13.52 (Änderungszeit).** `cres.io.File` erhält `static own SystemTime modified(string path)`: die letzte Änderungszeit der Datei oder des Verzeichnisses `path`, so genau, wie das Dateisystem sie speichert. Liegt sie außerhalb des Bereichs von `SystemTime` (V-13.44), ist das Ergebnis der nächste Rand, also der früheste oder der späteste Zeitpunkt (ergänzt am 24.12.2026). Fehlt `path`, ist das eine `IOException` (R-13.31). Damit schließt sich die in Abschnitt 14 genannte Lücke.
+**R-13.52 (Änderungszeit).** `cres.io.File` erhält `static own SystemTime modified(string path)`: die letzte Änderungszeit der Datei oder des Verzeichnisses `path`, so genau, wie das Dateisystem sie speichert. Liegt sie außerhalb des Bereichs von `SystemTime` (V-13.44), ist das Ergebnis der nächste Rand, also der früheste oder der späteste Zeitpunkt (ergänzt am 24.12.2026). Fehlt `path`, ist das eine `IOException` (R-13.31).
 
 ## 21. cres.regex: ausgelagert (früher reguläre Ausdrücke)
 
@@ -961,7 +949,32 @@ public:
 
 **R-13.144 (BOM).** `Charsets::detect(head)` liefert den Zeichensatz, dessen BOM am Anfang von `head` steht: `Utf8` für `EF BB BF`, `Utf16Le` für `FF FE`, `Utf16Be` für `FE FF`; sonst `null`, auch wenn `head` zu kurz ist. `Charsets::bom(charset)` liefert diese Bytes, für `Latin1`, `Windows1252` und `Ascii` einen leeren Vektor. `decode` und `encode` behandeln eine BOM nicht: Sie ist dort das Zeichen U+FEFF. UTF-32 erkennt `detect` nicht.
 
-## 23. cres.iter: Sichten (Ausbau)
+## 23. cres.iter: Hilfen und Sichten (Ausbau)
+
+**R-13.42 (Iter: Hilfen mit sofortiger Auswertung).** Verzögerte Auswertung ohne Zwischenvektoren bieten Ketten (R-13.109).
+
+```
+export class Iter {
+public:
+    static shared U[] map<T, U>(Slice<shared T> source, Func<shared T, shared U> f);
+    static shared T[] filter<T>(Slice<shared T> source, Func<shared T, bool> p);
+    static shared T[] take<T>(Slice<shared T> source, i64 n);
+    static shared U[] flatMap<T, U>(Slice<shared T> source, Func<shared T, shared U[]> f);
+    static shared T[] chain<T>(Slice<shared T> source, Slice<shared T> second);
+}
+```
+
+Die Elemente sind `shared T`: Ein Ergebnis teilt sie mit der Quelle (Zähler + 1, V-9), statt sie aus ihr zu verschieben (R-5.3). Mit `Slice<T>` und `T[]` wäre jedes `push(source[i])` ein Move aus einem Element und abgelehnt. Jede Methode liefert einen neuen Vektor; die Auswertung ist nicht verzögert. Bei Grundwerten und `string` ändert `shared` nichts. Eine Lambda für `flatMap` liefert `shared U[]` (Vektoren unterscheiden die Form ihrer Elemente, R-4.31). Weitere Hilfen nennt R-13.104.
+
+| Methode | Verhalten |
+|---|---|
+| `map(source, f)` | liefert zu jedem Quellelement das Ergebnis von `f`; Reihenfolge und Länge bleiben erhalten. |
+| `filter(source, p)` | liefert die Quellelemente, für die `p` wahr ist, in ihrer Reihenfolge. |
+| `take(source, n)` | liefert höchstens die ersten `n` Quellelemente: alle, wenn es weniger sind, keines bei negativem `n`. |
+| `flatMap(source, f)` | hängt die Vektoren aneinander, die `f` zu den Quellelementen liefert. |
+| `chain(source, second)` | die Elemente von `source`, danach die von `second`. |
+
+Vorbilder: Rust `Iterator`, Kotlin Sequence, C++20 ranges.
 
 **R-13.61 (Sichten).** `Iter` erhält:
 
@@ -1044,9 +1057,9 @@ export class TimeoutException : NetException { constructor(string message, strin
 export class IpAddress {                     // Equatable<IpAddress>, Hashable
 public:
     static own IpAddress? parse(string text);
-    bool isV4();
-    bool isLoopback();
-    string toString();
+    nodiscard bool isV4();
+    nodiscard bool isLoopback();
+    nodiscard string toString();
 }
 
 export class SocketAddress {                 // Equatable<SocketAddress>
@@ -1054,8 +1067,8 @@ public:
     static own SocketAddress of(own IpAddress address, i32 port);
     static own SocketAddress? parse(string text);
     ref IpAddress address();
-    i32 port();
-    string toString();
+    nodiscard i32 port();
+    nodiscard string toString();
 }
 
 export class Dns {
@@ -1069,22 +1082,22 @@ public:
     static own TcpStream? connectWithin(string host, i32 port, Duration timeout);
     own TcpReader? takeReader() mut;
     own TcpWriter? takeWriter() mut;
-    own SocketAddress localAddress();
-    own SocketAddress peerAddress();
+    nodiscard own SocketAddress localAddress();
+    nodiscard own SocketAddress peerAddress();
     // die Member von TcpReader und TcpWriter, außerdem:
     void shutdownWrite() mut;
 }
 
 export class TcpReader {
 public:
-    byte[] read(i64 max);
-    byte[]? readWithin(i64 max, Duration timeout);
-    string? readLine();
-    string? readLineWithin(Duration timeout);
-    string readAll();
-    bool atEnd();
+    nodiscard byte[] read(i64 max);
+    nodiscard byte[]? readWithin(i64 max, Duration timeout);
+    nodiscard string? readLine();
+    nodiscard string? readLineWithin(Duration timeout);
+    nodiscard string readAll();
+    nodiscard bool atEnd();
     void setReadTimeout(Duration? timeout) mut;   // R-13.142
-    own Duration? readTimeout();
+    nodiscard own Duration? readTimeout();
 }
 
 export class TcpWriter {
@@ -1097,7 +1110,7 @@ public:
 export class TcpListener {
 public:
     static own TcpListener bind(string host, i32 port);
-    own SocketAddress localAddress();
+    nodiscard own SocketAddress localAddress();
     own TcpStream accept();
     own TcpStream? acceptWithin(Duration timeout);
 }
@@ -1106,7 +1119,7 @@ export class UdpSocket {
 public:
     static const i64 MAX_DATAGRAM = 65507;
     static own UdpSocket bind(string host, i32 port);
-    own SocketAddress localAddress();
+    nodiscard own SocketAddress localAddress();
     void sendTo(SocketAddress target, Slice<byte> data);
     own Datagram receive();
     own Datagram? receiveWithin(Duration timeout);
@@ -1116,6 +1129,7 @@ export class Datagram {
 public:
     byte[] data;
     SocketAddress sender;
+    constructor(own byte[] data, own SocketAddress sender);
 }
 ```
 
@@ -1167,7 +1181,7 @@ public:
 export class TlsListener {
 public:
     static own TlsListener bind(string host, i32 port, TlsConfig config);
-    own SocketAddress localAddress();
+    nodiscard own SocketAddress localAddress();
     own TcpStream accept();
     own TcpStream? acceptWithin(Duration timeout);
 }
@@ -1175,9 +1189,9 @@ public:
 
 `TlsListener` kann nicht mit `new` angelegt oder abgeleitet werden, `copy` ist ein Fehler, und es gibt ihn nur als `own`-Wert; er ist übertragbar und intern synchronisiert wie `TcpListener` (R-13.70). Seine Freigabe schließt seinen Socket.
 
-**R-13.81 (Einstellungen).** `TlsConfig::client()` prüft gegen den Zertifikatsspeicher des Systems. `trust(pem)` nimmt weitere Zertifizierungsstellen als PEM-Text hinzu; die Prüfung gegen den Speicher des Systems gilt weiter, und abschalten lässt sich die Prüfung nicht (V-13.66). `TlsConfig::server(certPem, keyPem)` nimmt Zertifikatskette und privaten Schlüssel (PKCS #8, `-----BEGIN PRIVATE KEY-----`) als PEM-Text. Text ohne Block `CERTIFICATE`, ein Schlüssel ohne Block `PRIVATE KEY`, `trust` auf einer Server-Einstellung und `trust` ohne Zertifikat werfen eine `ArgumentException`.
+**R-13.81 (Einstellungen).** `TlsConfig::client()` prüft gegen den Zertifikatsspeicher des Systems. `trust(pem)` nimmt weitere Zertifizierungsstellen als PEM-Text hinzu; die Prüfung gegen den Speicher des Systems gilt weiter, und abschalten lässt sich die Prüfung nicht (V-13.66). `TlsConfig::server(certPem, keyPem)` nimmt Zertifikatskette und privaten Schlüssel (PKCS #8, `-----BEGIN PRIVATE KEY-----`) als PEM-Text. Text ohne Block `CERTIFICATE`, ein Schlüssel ohne Block `PRIVATE KEY`, `trust` auf einer Server-Einstellung und `trust` ohne Zertifikat werfen eine `ArgumentException`. Den privaten Schlüssel gibt ein `TlsConfig` nicht wieder heraus (präzisiert am 24.12.2026).
 
-**R-13.82 (Verbinden).** `Tls::connect(host, port, config)` verbindet wie `TcpStream::connect` (R-13.72) und führt den Handshake mit TLS 1.2 oder neuer; `host` dient als Servername (SNI). Der Client prüft die Kette bis zu einer vertrauten Zertifizierungsstelle, die Gültigkeitsdauer, die Verwendung zur Serverauthentifizierung und dass das Zertifikat `host` nennt (einen DNS-Namen oder, für eine Adresse, einen IP-Eintrag). Scheitert eine dieser Prüfungen, wirft er eine `TlsException`. `connectWithin` wartet höchstens `timeout` auf Verbindung und Handshake zusammen und liefert nach Ablauf `null`. Eine Server-Einstellung wirft eine `ArgumentException`.
+**R-13.82 (Verbinden).** `Tls::connect(host, port, config)` verbindet wie `TcpStream::connect` (R-13.72) und führt den Handshake mit TLS 1.2 oder neuer; `host` dient als Servername (SNI), außer es ist eine IP-Adresse. Der Client prüft die Kette bis zu einer vertrauten Zertifizierungsstelle, die Gültigkeitsdauer, die Verwendung zur Serverauthentifizierung und dass das Zertifikat `host` nennt (einen DNS-Namen oder, für eine Adresse, einen IP-Eintrag). Scheitert eine dieser Prüfungen, wirft er eine `TlsException`. `connectWithin` wartet höchstens `timeout` auf Verbindung und Handshake zusammen und liefert nach Ablauf `null`. Eine Server-Einstellung wirft eine `ArgumentException`.
 
 **R-13.83 (Lauschen).** `TlsListener::bind(host, port, config)` bindet wie `TcpListener::bind` (R-13.73) und verlangt eine Server-Einstellung (sonst `ArgumentException`); ein Schlüssel, der nicht zum Zertifikat gehört, oder ein Zertifikat, das das System nicht lesen kann, wirft eine `TlsException`. `accept()` und `acceptWithin(timeout)` nehmen die nächste Verbindung an und führen dort den Handshake; eine Verbindung, deren Handshake scheitert oder nicht binnen 10 Sekunden fertig wird, wird geschlossen und übergangen, und der Aufruf wartet auf die nächste. `acceptWithin` liefert `null`, wenn `timeout` abläuft. Ein Client, der das Zertifikat erst nach dem Handshake verwirft (wie SChannel), erscheint dem Server als Verbindung, die ohne Daten endet.
 
@@ -1235,8 +1249,6 @@ public:
 ```
 
 `name` ist der Name aus `extern("…")` einer Bibliothek, die in `nativeLibraries` mit `optional: true` steht. Jede der drei Methoden lädt die Bibliothek, wenn das Programm das noch nicht versucht hat. `isAvailable` liefert, ob sie geladen ist und jedes deklarierte Symbol gefunden wurde. `problem` liefert sonst die Meldung (die Bibliothek fehlt, oder welches Symbol fehlt) und `null`, wenn sie verfügbar ist. `file` liefert die geladene Datei und `null`, wenn sie nicht verfügbar ist. Ein Name, der keine optionale Bibliothek des Programms nennt, ist ein Programmfehler (`NativeError`). Wie alles in `cres.native` verlangt die Klasse `native: true` (R-15.18).
-
-**R-13.96 (Verzeichnis exklusiv anlegen).** `cres.io.Dir` erhält `static bool createNew(string path)`: Es legt genau das Verzeichnis `path` an und liefert `true`. Gibt es unter `path` schon etwas (Verzeichnis, Datei oder Verweis), ändert es nichts und liefert `false`. Anders als `Dir::create` legt es keine fehlenden Verzeichnisse darüber an; fehlt eines oder scheitert das Anlegen aus einem anderen Grund, wirft `createNew` eine `IOException` mit dem Pfad. Prüfen und Anlegen sind ein Schritt: Rufen mehrere Threads oder Prozesse `createNew` zugleich mit demselben Pfad, erhält genau einer `true`. Damit lässt sich ein Arbeitsverzeichnis belegen, das kein anderer Lauf benutzt.
 
 ## 29. Grundfunktionen (Ausbau)
 
@@ -1345,7 +1357,7 @@ for (i64 i : Seq::range(0, 100, 7).skip(1)) { print(i.toString()); }
 
 **R-13.109 (Ketten).** Eine Kette beginnt mit `seq()` ohne Argumente auf einer Quelle, mit `seqFrom(k)` auf einer Quelle mit `SortedIterable` (R-13.122) oder mit `Seq::range(i64 from, i64 to)` oder `Seq::range(from, to, step)` (`Seq` aus `cres.core`, ausgeschrieben auch `cres.core.Seq::range`). Quelle ist alles, was `for` ohne `mut` durchlaufen kann (R-13.10): Vektoren, Abschnitte, feste Arrays, `Map` (Einträge), `Set`, `string` (Zeichen) und Klassen mit `Iterable<T, C>`. Eine Kette ist kein Wert: Sie darf nur Empfänger einer Stufe (R-13.111) oder Endoperation (R-13.112) oder Quelle von `for` sein (R-13.113). Jede andere Verwendung eines Kettenanfangs ist ein Fehler, darunter Speichern, Übergeben, Zurückgeben, `var` und `?:`. Ob ein Aufruf eine Kette beginnt, entscheiden die Namensauflösung und der statische Typ, nicht die Form des Textes: `x.seq()` beginnt genau dann eine Kette, wenn der statische Typ von `x` keine eigene Methode `seq` ohne Parameter hat (deklariert oder geerbt, R-7.13; bei einem Typ-Parameter aus seinen Schranken), `x.seqFrom(k)` genau dann, wenn er keine eigene Methode `seqFrom` mit einem Parameter hat, und `Seq::range` genau dann, wenn `Seq` zu `cres.core.Seq` aufgelöst wird (R-11.8). Sonst ist der Aufruf ein gewöhnlicher Aufruf, was auch immer ihm folgt: Eine eigene Methode `seq()` oder `seqFrom(k)` einer Klasse und eine Klasse `Seq` des Programms (im selben Paket oder über `using`) beginnen keine Kette.
 
-**R-13.110 (Auswertung).** Eine Kette wird verzögert und genau einmal ausgewertet: Jedes Element durchläuft alle Stufen, bevor das nächste gelesen wird, eine Stufe ruft ihr Lambda nur für Elemente, die sie erreichen, und nach `take(n)` oder einer entschiedenen Endoperation (`any`, `first`, `find` …) wird kein weiteres Element gelesen. Die Argumente der Stufen und der Endoperation (Lambdas, `n`, `acc`, `sep`) werden einmal vor der Schleife ausgewertet, in der Reihenfolge der Kette; die Quelle danach, genau einmal, auch wenn die Kette kein Element liest (`take(0)`, ein leerer Bereich). Mit `take(0)` wird die Quelle ausgewertet, aber weder `begin` noch `done` noch `at` einer `Sequence` aufgerufen. Die Quelle bleibt bis zum Ende der Kette geliehen wie in R-13.10, ebenso die Quellen von `concat` und `zip` und ein Funktionswert, der als Argument einer Stufe steht (`map(f)`), bei einer Auswahl (`(b ? v : w).seq()`, `map(b ? f : g)`) beide Seiten; sie in einem Lambda oder im Schleifenrumpf zu ändern ist ein Fehler (Kapitel 5, Satz 5.2). Ein normales Lambda mit Ausdrucksrumpf wird in die Schleife eingesetzt, sein Parameter als `ref T p = element;` gebunden; andere Funktionswerte werden je Element einmal aufgerufen. `Seq::range(from, to, step)` liefert `from`, `from + step`, …, solange der Wert kleiner als `to` ist; bei `step <= 0` ist der Bereich leer; `step` ist ohne Angabe 1. Läge der nächste Wert jenseits von `i64`, endet der Bereich dort; der Schritt läuft nie über (R-4.14 gilt für ihn nicht). Die Quelle von `concat` (R-13.111) wird wie die Quelle der Kette genau einmal ausgewertet, nach ihr und vor dem ersten Element, auch wenn die Kette kein Element aus ihr liest. Der Rumpf des Lambdas von `flatMap` (die innere Quelle mit den Argumenten der inneren Stufen) wird je Element, das `flatMap` erreicht, einmal ausgewertet, bevor das erste innere Element gelesen wird; ein `take`, `skip`, `skipWhile` oder `takeWhile` der inneren Kette beginnt für jedes äußere Element neu. Nach einem `take` hinter `flatMap` oder `concat` oder einer entschiedenen Endoperation wird weder ein weiteres inneres noch ein weiteres äußeres Element gelesen, und die Quelle von `concat` wird nicht mehr durchlaufen. Die Quelle von `zip` und die Argumente ihrer Stufen werden genau einmal ausgewertet, nach Quelle und Argumenten der Kette (in deren Reihenfolge, also auch nach der Quelle von `concat` davor) und vor dem ersten Element, auch wenn die Kette kein Element liest; die Lambdas der rechten Seite werden nur für Elemente gerufen, die sie liest. Je Element, das `zip` erreicht, wird das nächste Element der rechten Seite gelesen und durch ihre Stufen geführt; endet die rechte Seite (auch nach ihrem `take` oder `takeWhile`), wird das schon gelesene Element der Kette verworfen und freigegeben, und keine Seite wird weiter gelesen.
+**R-13.110 (Auswertung).** Eine Kette wird verzögert und genau einmal ausgewertet: Jedes Element durchläuft alle Stufen, bevor das nächste gelesen wird, eine Stufe ruft ihr Lambda nur für Elemente, die sie erreichen, und nach `take(n)` oder einer entschiedenen Endoperation (`any`, `first`, `find` …) wird kein weiteres Element gelesen. Die Argumente der Stufen und der Endoperation (Lambdas, `n`, `acc`, `sep`) werden einmal vor der Schleife ausgewertet, in der Reihenfolge der Kette; die Quelle danach, genau einmal, auch wenn die Kette kein Element liest (`take(0)`, ein leerer Bereich). Mit `take(0)` wird die Quelle ausgewertet, aber keine der Methoden `begin`, `done` und `at` aus `Iterable` (R-13.9) aufgerufen. Die Quelle bleibt bis zum Ende der Kette geliehen wie in R-13.10, ebenso die Quellen von `concat` und `zip` und ein Funktionswert, der als Argument einer Stufe steht (`map(f)`), bei einer Auswahl (`(b ? v : w).seq()`, `map(b ? f : g)`) beide Seiten; sie in einem Lambda oder im Schleifenrumpf zu ändern ist ein Fehler (Kapitel 5, Satz 5.2). Ein normales Lambda mit Ausdrucksrumpf wird in die Schleife eingesetzt, sein Parameter als `ref T p = element;` gebunden; andere Funktionswerte werden je Element einmal aufgerufen. `Seq::range(from, to, step)` liefert `from`, `from + step`, …, solange der Wert kleiner als `to` ist; bei `step <= 0` ist der Bereich leer; `step` ist ohne Angabe 1. Läge der nächste Wert jenseits von `i64`, endet der Bereich dort; der Schritt läuft nie über (R-4.14 gilt für ihn nicht). Die Quelle von `concat` (R-13.111) wird wie die Quelle der Kette genau einmal ausgewertet, nach ihr und vor dem ersten Element, auch wenn die Kette kein Element aus ihr liest. Der Rumpf des Lambdas von `flatMap` (die innere Quelle mit den Argumenten der inneren Stufen) wird je Element, das `flatMap` erreicht, einmal ausgewertet, bevor das erste innere Element gelesen wird; ein `take`, `skip`, `skipWhile` oder `takeWhile` der inneren Kette beginnt für jedes äußere Element neu. Nach einem `take` hinter `flatMap` oder `concat` oder einer entschiedenen Endoperation wird weder ein weiteres inneres noch ein weiteres äußeres Element gelesen, und die Quelle von `concat` wird nicht mehr durchlaufen. Die Quelle von `zip` und die Argumente ihrer Stufen werden genau einmal ausgewertet, nach Quelle und Argumenten der Kette (in deren Reihenfolge, also auch nach der Quelle von `concat` davor) und vor dem ersten Element, auch wenn die Kette kein Element liest; die Lambdas der rechten Seite werden nur für Elemente gerufen, die sie liest. Je Element, das `zip` erreicht, wird das nächste Element der rechten Seite gelesen und durch ihre Stufen geführt; endet die rechte Seite (auch nach ihrem `take` oder `takeWhile`), wird das schon gelesene Element der Kette verworfen und freigegeben, und keine Seite wird weiter gelesen.
 
 **R-13.111 (Stufen).**
 
@@ -1382,7 +1394,7 @@ Vor dem ersten `map` ist das Element ein lesender Borrow auf das Element der Que
 | `count()` | `i64`, Anzahl der Elemente |
 | `any(p)`, `all(p)`, `none(p)` | `bool`; `all` und `none` sind für eine leere Kette wahr |
 | `forEach(Func<T, void> f)` | `void`; ruft `f` je Element |
-| `fold(A acc, Func<own A, T, A> step)` | `A`; `acc` je Element durch `step(acc, element)` ersetzt |
+| `fold(own A acc, Func<own A, T, A> step)` | `A`; `acc` je Element durch `step(acc, element)` ersetzt |
 | `sum()` | Elementtyp (Zahlen); 0 bei leerer Kette; Überlauf nach R-4.14 |
 | `min()`, `max()` | `T?` nach `<` und `>` (Zahlen und `string`); `null` bei leerer Kette; von gleichen Elementen das erste; bei Gleitkommaelementen NaN, sobald ein Element NaN ist, an welcher Stelle auch immer |
 | `minBy(Func<T, K> key)`, `maxBy(Func<T, K> key)` | `T?`: das Element mit dem kleinsten bzw. größten `key(element)` nach `compareTo` (R-13.7), von Elementen mit gleichen Schlüsseln das erste; `null` bei leerer Kette; `key` je Element genau einmal; `K` erfüllt `Comparable<K>`. `minBy(k)` liefert dasselbe Element wie `sortedBy(k).first()` und `maxBy(k)` dasselbe wie `sortedByDescending(k).first()`, auch bei NaN-Schlüsseln (NaN hinter allen Zahlen). Bei n ≥ 2 Teilen hat `key` n Parameter, und das Ergebnis ist `(T₁, …, Tₙ)?` |
@@ -1473,13 +1485,13 @@ public:
 | `lower(k)`, `higher(k)` | der Eintrag mit dem größten Schlüssel < `k`, mit dem kleinsten Schlüssel > `k` |
 | `popFirst()`, `popLast()` | entfernt den ersten bzw. letzten Eintrag und liefert ihn (verschoben), `null` bei leerer Map |
 
-Die Nachbarn, `first` und `last` liefern `null`, wenn es keinen solchen Eintrag gibt. `SortedMaps::from<K : Comparable<K>, V>(own (K, V)[] entries)` (Klasse `SortedMaps`) liefert eine neue Map mit den Paaren aus `entries` in ihrer Reihenfolge, nach den Regeln von `put`; Schlüssel und Werte werden verschoben. Wie `Map` (R-13.17) hat `SortedMap` ein eigenes `at(K key) mut` und `at(i64 cursor)` aus `Iterable`: Für `K = i64` meint `m.at(x)` den Schlüssel; das `at` des Cursors erreicht man über einen Typ-Parameter mit `SortedIterable` als Schranke oder über `for` und Ketten.
+Die Nachbarn, `first` und `last` liefern `null`, wenn es keinen solchen Eintrag gibt. `SortedMaps::from<K : Comparable<K>, V>(own (K, V)[] entries)` (Klasse `SortedMaps`) liefert eine neue Map mit den Paaren aus `entries` in ihrer Reihenfolge, nach den Regeln von `put`; Schlüssel und Werte werden verschoben. Das Ende der Map und `clear` geben die Einträge in der Reihenfolge der Schlüssel frei, je Eintrag zuerst den Wert, dann den Schlüssel (ergänzt am 24.12.2026). Wie `Map` (R-13.17) hat `SortedMap` ein eigenes `at(K key) mut` und `at(i64 cursor)` aus `Iterable`: Für `K = i64` meint `m.at(x)` den Schlüssel; das `at` des Cursors erreicht man über einen Typ-Parameter mit `SortedIterable` als Schranke oder über `for` und Ketten.
 
-**R-13.121 (`SortedSet`).** `SortedSet<T : Comparable<T>>`, eingebunden mit `using cres.collections.SortedSet;`, hält Elemente aufsteigend und ist iterierbar als `SortedIterable<T, i64, T>` und `Equatable<SortedSet<T>>`: `add(own T x) mut` (ein gleiches Element bleibt, das neue wird sofort freigegeben, wie in R-13.18), `contains`, `remove(T x) mut`, `clear`, `length`, `isEmpty`, `first`, `last`, `floor`, `ceiling`, `lower`, `higher` (`ref T?`, wie in R-13.120) sowie `popFirst`, `popLast` (`T?`, verschoben). `SortedSets::from<T : Comparable<T>>(own T[] items)` (Klasse `SortedSets`) liefert eine neue Menge mit den Elementen aus `items` nach der Regel von `add`. Zwei Mengen sind gleich (`==`), wenn sie gleich viele gleiche Elemente enthalten. `a.intersect(b)`, `a.unite(b)` und `a.subtract(b)` liefern neue Mengen in sortierter Reihenfolge (Elemente in beiden; in einer von beiden; in `a` und nicht in `b`); von gleichen Elementen enthält das Ergebnis das aus `a`. Beide Operanden bleiben unverändert; die Elemente werden kopiert, darum verlangen diese drei Methoden `T : Copyable` (R-7.30, `where`). Anders als `Set` (R-13.18) kann eine Menge aus Cres-Quelltext kein Objekt mit einer zweiten Menge teilen.
+**R-13.121 (`SortedSet`).** `SortedSet<T : Comparable<T>>`, eingebunden mit `using cres.collections.SortedSet;`, hält Elemente aufsteigend und ist iterierbar als `SortedIterable<T, i64, T>` und `Equatable<SortedSet<T>>`: `add(own T x) mut` (ein gleiches Element bleibt, das neue wird sofort freigegeben, wie in R-13.18), `contains`, `remove(T x) mut`, `clear`, `length`, `isEmpty`, `first`, `last`, `floor`, `ceiling`, `lower`, `higher` (`ref T?`, wie in R-13.120) sowie `popFirst`, `popLast` (`T?`, verschoben). `SortedSets::from<T : Comparable<T>>(own T[] items)` (Klasse `SortedSets`) liefert eine neue Menge mit den Elementen aus `items` nach der Regel von `add`. Zwei Mengen sind gleich (`==`), wenn sie gleich viele gleiche Elemente enthalten. `a.intersect(b)`, `a.unite(b)` und `a.subtract(b)` liefern neue Mengen in sortierter Reihenfolge (Elemente in beiden; in einer von beiden; in `a` und nicht in `b`); von gleichen Elementen enthält das Ergebnis das aus `a`. Beide Operanden bleiben unverändert; die Elemente werden kopiert, darum verlangen diese drei Methoden `T : Copyable` (R-7.30, `where`). Das Ende der Menge und `clear` geben die Elemente in sortierter Reihenfolge frei (ergänzt am 24.12.2026). Anders als `Set` (R-13.18) kann eine Menge aus Cres-Quelltext kein Objekt mit einer zweiten Menge teilen.
 
 **R-13.122 (`SortedIterable` und `seqFrom`).** Das Mixin `SortedIterable<T, C, K>` in `cres.core` importiert `Iterable<T, C>` (R-13.9) und verlangt `nodiscard C seek(K key)`: den Cursor des ersten Elements, dessen Schlüssel nicht kleiner als `key` ist, einen Cursor mit `done`, wenn es keins gibt. `SortedMap` und `SortedSet` importieren es; eine Klasse des Programms darf es auch. Für eine Quelle `c` mit `SortedIterable<T, C, K>` beginnt `c.seqFrom(k)` eine Kette (R-13.109) wie `c.seq()`, aber beim Cursor `c.seek(k)` statt `c.begin()`. Alle Stufen, Endoperationen, `for` (R-13.113), die rechte Seite von `zip` (R-13.117) und die sammelnden Stufen (R-13.118) gelten unverändert. Die Quelle wird vor der Schleife gebunden wie eine Quelle mit Wirkung (R-13.110) und bleibt bis zum Ende der Kette geliehen; danach wird `k` genau einmal ausgewertet, auch bei `take(0)`. Eine obere Grenze setzt `takeWhile`, das die Kette am ersten Element außerhalb beendet: `m.seqFrom(lo).takeWhile((Entry<K, V> e) => e.key < hi)` braucht die Zeit von `seek` und einen Schritt je geliefertem Element.
 
-**R-13.123 (`PriorityQueue`).** `PriorityQueue<T : Comparable<T>>`, eingebunden mit `using cres.collections.PriorityQueue;`, ist ein binärer Heap. `constructor()` liefert das kleinste Element zuerst, `constructor(bool largestFirst)` mit `true` das größte. `push(own T x) mut`, `pop() mut` (`own T`; auf einer leeren Warteschlange ein Programmfehler `IndexError` wie bei `Deque.popFront`), `peek()` (`ref T?`), `length`, `isEmpty`, `clear`. Elemente gleichen Rangs kommen in keiner festgelegten Reihenfolge heraus, aber in allen Implementierungen in derselben, weil sie aus dem Quelltext der Bibliothek folgt. Die Warteschlange ist iterierbar als `Iterable<T, i64>` in der inneren Reihenfolge des Heaps, die nicht sortiert ist; wer die Elemente geordnet entnehmen will, ruft `pop`.
+**R-13.123 (`PriorityQueue`).** `PriorityQueue<T : Comparable<T>>`, eingebunden mit `using cres.collections.PriorityQueue;`, ist ein binärer Heap. `constructor()` liefert das kleinste Element zuerst, `constructor(bool largestFirst)` mit `true` das größte. `push(own T x) mut`, `pop() mut` (`own T`; auf einer leeren Warteschlange ein Programmfehler `IndexError` wie bei `Deque.popFront`), `peek()` (`ref T?`), `length`, `isEmpty`, `clear`. Elemente gleichen Rangs kommen in keiner festgelegten Reihenfolge heraus, aber in allen Implementierungen in derselben, weil sie aus dem Quelltext der Bibliothek folgt. Die Warteschlange ist iterierbar als `Iterable<T, i64>` in der inneren Reihenfolge des Heaps, die nicht sortiert ist; wer die Elemente geordnet entnehmen will, ruft `pop`. In derselben inneren Reihenfolge geben das Ende der Warteschlange und `clear` die Elemente frei (ergänzt am 24.12.2026).
 
 **R-13.124 (Zusagen rund um den Vergleich).** Wirft `compareTo` während `put`, `getOrPut`, `add`, `push`, `remove`, `pop`, einer Nachbarabfrage, `seek` oder `from` eine Ausnahme, bleibt die Sammlung, wie sie war, und ein schon übergebenes eigenes Argument wird freigegeben; `from` gibt die noch nicht eingefügten Elemente und die Teilsammlung frei. Die Vergleiche geschehen vor jeder Änderung. Ist `compareTo` keine Ordnung (etwa nicht transitiv), ist das kein Programmfehler: Jede Operation endet, und jedes Element wird genau einmal freigegeben; nur die Reihenfolge und welche Elemente gefunden werden, sind dann unbestimmt. `compareTo` erreicht die Sammlung nicht, sie ist während der Operation geliehen (Kapitel 5, Satz 5.2).
 
@@ -1559,7 +1571,7 @@ export mixin Seekable {
 
 **R-13.139 (Freigabe gepufferter Schreiber).** Der Destruktor von `BufferedWriter` schreibt aus, was noch im Puffer liegt, ruft aber nicht `flush()` des inneren Stroms; der wird direkt danach freigegeben und tut dabei, was seine eigene Freigabe tut. Scheitert das Ausschreiben, gehen die Bytes ohne Ausnahme verloren (V-13.91): Eine Ausnahme aus einem Destruktor beendete das Programm (V-11). Dasselbe gilt für `TextWriter` und für den Puffer der Laufzeit in `FileWriter`. Wer Fehler sehen will, ruft vorher `flush()`.
 
-**R-13.140 (`TextReader` über einem Strom).** `TextReader::of(own ByteReader inner)` liefert einen `TextReader` (R-13.31) über jedem Strom. `readLine()` liest wie bei einer Datei: LF trennt die Zeilen, ein CR unmittelbar vor LF entfällt, jedes andere CR bleibt, ein abschließendes LF erzeugt keine weitere Zeile, nach der letzten Zeile liefert jeder Aufruf `null`, und ungültiges UTF-8 wirft beim Lesen der betroffenen Zeile eine `FormatException`; die Zeile ist danach verbraucht. Das Ende ist das des Stroms im Augenblick des Lesens (R-13.128): Über einer Datei, die wächst, liefert `readLine` nach `null` die neuen Zeilen. Eine letzte Zeile ohne LF, die schon geliefert ist, setzt es nicht fort; was dazukommt, ist die nächste Zeile. Der Leser hält Bytes, die er dem Strom schon entnommen hat; der Strom gehört ihm. Jeder `TextReader`, auch der von `File::openTextReader`, erhält `nodiscard string readAll() mut`: alles ab der nächsten ungelesenen Zeile bis zum Ende, unverändert (mit allen CR und LF), `""` am Ende; ungültiges UTF-8 wirft eine `FormatException`, und `readAll` hat dann nichts verbraucht: Der Leser steht wie vor dem Aufruf, ein weiteres `readAll` wirft wieder, und `readLine` liefert die Zeilen einzeln, die davor und die danach (die betroffene wirft und ist verbraucht). Ein `TextReader` entsteht nur über `File::openTextReader` und `TextReader::of`.
+**R-13.140 (`TextReader` über einem Strom).** `TextReader::of(own ByteReader inner)` liefert einen `TextReader` (R-13.31) über jedem Strom. `readLine()` liest wie bei einer Datei: LF trennt die Zeilen, ein CR unmittelbar vor LF entfällt, jedes andere CR bleibt, ein abschließendes LF erzeugt keine weitere Zeile, nach der letzten Zeile liefert jeder Aufruf `null`, und ungültiges UTF-8 wirft beim Lesen der betroffenen Zeile eine `FormatException`; die Zeile ist danach verbraucht. Das Ende ist das des Stroms im Augenblick des Lesens (R-13.128): Über einer Datei, die wächst, liefert `readLine` nach `null` die neuen Zeilen. Eine letzte Zeile ohne LF, die schon geliefert ist, setzt es nicht fort; was dazukommt, ist die nächste Zeile. Der Leser hält Bytes, die er dem Strom schon entnommen hat; der Strom gehört ihm. Jeder `TextReader`, auch der von `File::openTextReader`, erhält `nodiscard string readAll() mut`: alles ab der nächsten ungelesenen Zeile bis zum Ende, unverändert (mit allen CR und LF), `""` am Ende; ungültiges UTF-8 wirft eine `FormatException`, und `readAll` hat dann nichts verbraucht: Der Leser steht wie vor dem Aufruf, ein weiteres `readAll` wirft wieder, und `readLine` liefert die Zeilen einzeln, die davor und die danach (die betroffene wirft und ist verbraucht). Ein `TextReader` entsteht nur über `File::openTextReader`, `TextReader::of` und `TextReader::detect` (R-13.146).
 
 **R-13.141 (`TextWriter`).** `TextWriter::of(own ByteWriter inner)` liefert einen `TextWriter`, der Text als UTF-8 in einen Puffer wie `BufferedWriter` schreibt: `write(text)`, `writeLine(line)` (`line` und ein LF, auf jedem System) und `flush()` wie in R-13.138. Für die Freigabe gilt R-13.139.
 

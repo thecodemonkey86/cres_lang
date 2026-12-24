@@ -216,6 +216,7 @@ PROBES = load_cases("parse_probes")
 EXPECTED_AMBIGUITY = {
     "else gehört zum inneren if": "else bindet an das nächste if (wie in C, Java, C#)",
     "Tupel-Deklaration mit generischen Typen": "die Deklaration geht vor (Typ gefolgt von Name, wie bei a < b > c;)",
+    "Typargumente hinter as, dann Vergleich": "die Typargumente gehen vor: (a as B<c>) > d",
 }
 
 # `(A<B> x, C<D> y) = e;` ließe sich auch als Zuweisung an ein Tupel aus Vergleichen lesen; die

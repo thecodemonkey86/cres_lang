@@ -1,0 +1,49 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.2
+// Aussage: R-8.2/b
+// Erwartet: Ausgabe "box\na\nb\nbody\nref\nc\nd\nbody\nshared\ne\nf\nbody\nindex\ng\nh\nbody\nmixin\ni\nj\nbody\nvector\nk\n1\ntext\nl\n2"; Exit-Code 0
+// Bei einem Methodenaufruf läuft zuerst der Empfänger, dann laufen die Argumente von links nach
+// rechts, dann der Rumpf: bei einem Zwischenwert, einem Ergebnis ref T, einem geteilten Objekt, einem
+// Element, einem Mixin-Typ und bei eingebauten Methoden eines Vektors und eines Texts.
+mixin Joined {
+    void join(string a, string b);
+}
+
+class Box {
+    import Joined;
+public:
+    void join(string a, string b) { print("body"); }
+}
+
+class Shelf {
+    Box box = new Box();
+    shared Box other = new Box();
+    i64[] numbers = [];
+public:
+    ref Box view() { print("ref"); return box; }
+    shared Box get() { print("shared"); return other; }
+    ref mut i64[] all() mut { print("vector"); return mut numbers; }
+    i64 count() { return numbers.length; }
+}
+
+class Say {
+public:
+    static string text(string s) { print(s); return s; }
+    static i32 number(string s, i32 n) { print(s); return n; }
+    static Box box() { print("box"); return new Box(); }
+    static Joined joined() { print("mixin"); return new Box(); }
+}
+
+i32 main(string[] args) {
+    Say::box().join(Say::text("a"), Say::text("b"));
+    Shelf shelf = new Shelf();
+    shelf.view().join(Say::text("c"), Say::text("d"));
+    shelf.get().join(Say::text("e"), Say::text("f"));
+    Box[] boxes = [new Box(), new Box()];
+    boxes[Say::number("index", 1)].join(Say::text("g"), Say::text("h"));
+    Say::joined().join(Say::text("i"), Say::text("j"));
+    shelf.all().push(Say::number("k", 7));
+    print(shelf.count().toString());
+    print((Say::text("text").indexOf(Say::text("l").replace("l", "xt")) ?? 9).toString());
+    return 0;
+}

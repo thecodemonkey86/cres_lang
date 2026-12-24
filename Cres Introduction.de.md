@@ -2,14 +2,14 @@
 
 [English](Cres%20Introduction.md)
 
-Stand: 21.11.2026, Entwurf 0.1. Dieses Dokument füllt Kapitel 1 des „Cres Spezifikationsgerüsts“. Es beschreibt, wofür Cres gedacht ist, wie die Spezifikation aufgebaut ist, welche Begriffe sie verwendet und was Konformität bedeutet.
+Dieses Dokument ist Kapitel 1 der Sprachspezifikation; alle Kapitel zeigt das „Cres Spezifikationsgerüst“. Es beschreibt, wofür Cres gedacht ist, wie die Spezifikation aufgebaut ist, welche Begriffe sie verwendet und was Konformität bedeutet.
 
 ## 1. Was Cres ist
 
 Cres ist eine objektorientierte, statisch typisierte Sprache mit einer Syntax nahe an C, C++, Java und C#, aber einfacher. Sie verfolgt drei Ziele:
 
 1. **Bestimmte Fehlerklassen sind formal ausgeschlossen.** Ein übersetztes Programm greift nie auf freigegebenen Speicher zu, gibt nichts doppelt frei, dereferenziert nie `null`, liest keine uninitialisierten Werte und verwendet keine ungültigen Iteratoren. Möglich macht das ein Besitzmodell mit `own`, `shared`, `weak` und Borrows, das ohne Lifetime-Annotationen auskommt (Kapitel 5), und Typverengung für nullbare Werte (Kapitel 6). Was sich nicht zur Übersetzungszeit prüfen lässt (Index, Überlauf im Debugmodus, Konflikte bei `shared`-Objekten), endet kontrolliert als Programmfehler (Kapitel 9).
-2. **Kurze Entwicklungszyklen und schnelle Programme.** Im Debugmodus wird interpretiert oder per JIT ausgeführt, im Releasemodus nativ übersetzt. Beide Modi zeigen dasselbe beobachtbare Verhalten bis auf eine kleine, festgelegte Liste von Unterschieden (Kapitel 12).
+2. **Kurze Entwicklungszyklen und schnelle Programme.** Ein Interpreter führt Programme ohne Übersetzung nach C aus, der Compiler übersetzt sie nativ. Beides geht im Debugmodus, der mehr Fehler zur Laufzeit meldet, und im Releasemodus. Beide Modi zeigen dasselbe beobachtbare Verhalten bis auf eine kleine, festgelegte Liste von Unterschieden (Kapitel 12).
 3. **Wenig Überraschungen.** Es gibt kein undefiniertes Verhalten, keine Makros, keine Headerdateien, keine implizite Kopie von Objekten und keine impliziten Umwandlungen, die Werte verändern.
 
 ## 2. Aufbau der Spezifikation
@@ -30,12 +30,14 @@ Cres ist eine objektorientierte, statisch typisierte Sprache mit einer Syntax na
 | 12 | Ausführungsmodell | „Cres Ausführungsmodell“ |
 | 13 | Standardbibliothek | „Cres Standardbibliothek“ |
 | 14 | Konformitätstests | „Cres Konformitätstests“ |
+| 15 | C-Anbindung | „Cres C-Anbindung“ |
+| 16 | Threads | „Cres Threads“ |
 
-Die Entscheidungen, auf denen die Kapitel beruhen, stehen mit Datum und Status im Dokument „Cres Designentscheidungen“. Kapitel 5 ist zusätzlich als ausführbares Modell in `fr-model/` umgesetzt.
+Die Entscheidungen, auf denen die Kapitel beruhen, stehen mit Datum und Status im Dokument „Cres Designentscheidungen“. Kapitel 5 ist zusätzlich als ausführbares Modell in `fr-model/` umgesetzt. Die Werkzeuge (Formatierer, Sprachserver, Interpreter, Debugger) beschreibt das Dokument „Cres Werkzeuge“ mit den Regeln `T-x.y`; der „Cres Aussagenkatalog“ zerlegt einige lange Regeln in einzelne prüfbare Aussagen.
 
 ## 3. Konventionen
 
-**R-1.1 (Normativ und informativ).** Normativ sind die nummerierten Regeln `R-x.y`, die Grammatik `Cres.g4` und die Tabellen, auf die eine Regel verweist. Beispiele, Begründungen, Überblickstabellen und Anmerkungen sind informativ.
+**R-1.1 (Normativ und informativ).** Normativ sind die nummerierten Regeln `R-x.y`, die Grammatik `Cres.g4`, die Kapitel 2 und 3 (Abschnitte 2 und 3 des Spezifikationsgerüsts) und die Tabellen, auf die eine Regel verweist. Beispiele, Begründungen, Überblickstabellen und Anmerkungen sind informativ. Die Spezifikation gibt es auf Deutsch und auf Englisch, beide Fassungen sagen dasselbe. Weichen sie voneinander ab, ist das ein Fehler der Spezifikation; bis er behoben ist, gilt die deutsche Fassung.
 
 **R-1.2 (Regelnummern).** Jede normative Regel trägt eine Nummer `R-<Kapitel>.<laufende Nummer>`. Nummern werden nicht neu vergeben; entfällt eine Regel, bleibt ihre Nummer frei.
 
@@ -64,7 +66,7 @@ Die Entscheidungen, auf denen die Kapitel beruhen, stehen mit Datum und Status i
 
 **R-1.5 (Konforme Implementierung).** Eine Implementierung ist konform, wenn sie
 - jedes konforme Programm übersetzt und mit dem festgelegten Verhalten ausführt,
-- jedes nicht konforme Programm mit mindestens einem Fehler ablehnt und dabei die Regelnummer nennt,
+- jedes nicht konforme Programm mit mindestens einem Fehler ablehnt und dabei die Regelnummer nennt; verstößt es gegen Kapitel 2 oder 3, steht dort `[Syntax]` statt einer Regelnummer,
 - die verlangten Warnungen meldet und
 - die Konformitäts-Testsuite besteht (Kapitel 14, R-14.7).
 
@@ -72,4 +74,4 @@ Die Entscheidungen, auf denen die Kapitel beruhen, stehen mit Datum und Status i
 
 ## 6. Stand
 
-Die Kapitel 4 bis 14 liegen als Entwurf vor. Die Grammatik ist ausführbar und getestet, Kapitel 5 ist als Kernkalkül mit ausführbarem Modell und Zufallstests geprüft. Es gibt noch keine Implementierung; die Konformitätstests sind deshalb bisher nur auf Syntax geprüft. Die erste Implementierung entsteht in Rust („Cres Implementierungsplan“). Offen ist außerdem der maschinelle Beweis von Satz 5.1 (Speichersicherheit).
+Die Kapitel beschreiben, was gilt. Was davon wann umgesetzt wurde, Messwerte und offene Arbeiten stehen im „Cres Implementierungsplan“, die Gründe und ihr Datum in den „Cres Designentscheidungen“. Es gibt drei Implementierungen: den Compiler `crescc` und den Interpreter `cresi`, beide in Cres geschrieben, und unabhängig davon `cresc` in Rust. Die Sätze zur Speichersicherheit aus Kapitel 5 sind in Lean bewiesen (Kapitel 5, Abschnitt 10).

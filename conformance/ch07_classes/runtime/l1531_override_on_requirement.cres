@@ -1,0 +1,54 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.13, R-7.14, R-7.20
+// Erwartet: Ausgabe "a\nb\nc\nd"; Exit-Code 0
+// override ist an einer Methode, die nur eine Anforderung erfüllt, erlaubt, aber nicht nötig. Hat eine
+// abstrakte Basisklasse die Anforderung offen gelassen, gilt sie dort als abstrakte Methode, und
+// override ist Pflicht.
+mixin Named {
+    string name();
+}
+
+class Plain {
+    import Named;
+public:
+    string name() { return "a"; }
+}
+
+class Marked {
+    import Named;
+public:
+    override string name() { return "b"; }
+}
+
+abstract class Open {
+    import Named;
+}
+
+class Closed : Open {
+public:
+    override string name() { return "c"; }
+}
+
+class Base {
+public:
+    string name() { return "d"; }
+}
+
+class Inherited : Base {
+    import Named;
+}
+
+class Util {
+public:
+    static void show(Named x) {
+        print(x.name());
+    }
+}
+
+i32 main(string[] args) {
+    Util::show(new Plain());
+    Util::show(new Marked());
+    Util::show(new Closed());
+    Util::show(new Inherited());
+    return 0;
+}

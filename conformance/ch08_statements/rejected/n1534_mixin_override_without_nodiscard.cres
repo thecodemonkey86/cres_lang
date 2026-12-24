@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.15, V-8.2
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die überschriebene Mixin-Methode mit Rumpf ist nodiscard).
+package conformance.ch08;
+
+mixin Sized {
+    nodiscard i64 size() { return 1; }
+}
+
+class Good {
+    import Sized;
+public:
+    nodiscard override i64 size() { return 2; }
+}
+
+class Bad {
+    import Sized;
+public:
+    override i64 size() { return 3; } // FEHLER
+}

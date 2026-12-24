@@ -2122,13 +2122,29 @@ impl Program {
         })
     }
 
-    /// R-7.20: Hat die Klasse `def` eine Methode, die die Anforderung `r` des Obertyps `inst`
-    /// erfüllt (mit den Typargumenten von `inst`; dieselbe Fassung ruft zur Laufzeit ein Aufruf
-    /// über `inst`)?
-    fn fulfilled(&self, def: DefId, inst: &Ty, r: &MethodInfo) -> bool {
-        let Some((via, member)) = self.impl_of(def, inst, r.ast.2) else { return false };
+    /// Was der Methode `m` fehlt, um `b` zu überschreiben (R-7.13).
+    fn override_problem(&self, m: &MethodInfo, b: &MethodInfo) -> Option<&'static str> {
+        let am = aligned_to(m, b);
+        if !same_params(&b.params, &am.params) || b.mut_this != m.mut_this {
+            Some("overrides a method with different borrowing")
+        } else if b.ret != am.ret && !b.ret.ty().is_error() && !am.ret.ty().is_error() {
+            Some("overrides a method with a different return type")
+        } else if !self.same_bounds(m, b) {
+            Some("overrides a method with different type parameter constraints")
+        } else if access_rank(m.access) < access_rank(b.access) {
+            Some("cannot reduce visibility when overriding a method")
+        } else {
+            None
+        }
+    }
+
+    /// R-7.20: Die Methode der Klasse `def`, die die Anforderung `r` des Obertyps `inst` erfüllt
+    /// (mit den Typargumenten von `inst`; dieselbe Fassung ruft zur Laufzeit ein Aufruf über
+    /// `inst`), auch wenn sie nicht `public` ist.
+    fn fulfilling(&self, def: DefId, inst: &Ty, r: &MethodInfo) -> Option<MethodInfo> {
+        let (via, member) = self.impl_of(def, inst, r.ast.2)?;
         let seen = MethodInfo { via: Some(inst.clone()), ..r.clone() };
-        self.method_at(&via, member).is_some_and(|c| fulfils(&aligned_to(&c, r), r) && self.same_bounds(&c, &seen))
+        self.method_at(&via, member).filter(|c| fulfils(&aligned_to(c, r), r) && self.same_bounds(c, &seen))
     }
 
     pub fn field_of(&self, t: &Ty, name: &str) -> Option<(FieldInfo, DefId)> {
@@ -2439,6 +2455,7 @@ impl Program {
     }
 
     fn check_class(&mut self, def: DefId) {
+        let before = self.diags.len();
         let file = self.defs[def].file;
         let d = self.defs[def].clone();
 
@@ -2599,44 +2616,29 @@ impl Program {
             let fits = |b: &&MethodInfo| b.name == m.name && b.tparams.len() == m.tparams.len() && same_param_types_of(b, m);
             let mix_m = mixin_methods.iter().filter(fits).find(|b| b.has_body).or_else(|| mixin_methods.iter().find(fits));
             // R-7.21: Die eigene Fassung tritt für jede Mixin-Methode mit Rumpf ein und muss deshalb
-            // zu jeder passen wie eine überschreibende Methode (R-7.13)
-            let misfit = mixin_methods.iter().filter(fits).filter(|b| b.has_body).find_map(|b| {
-                let am = aligned_to(m, b);
-                if !same_params(&b.params, &am.params) || b.mut_this != m.mut_this {
-                    Some("overrides a method with different borrowing")
-                } else if b.ret != am.ret && !b.ret.ty().is_error() && !am.ret.ty().is_error() {
-                    Some("overrides a method with a different return type")
-                } else if !self.same_bounds(m, b) {
-                    Some("overrides a method with different type parameter constraints")
-                } else {
-                    None
-                }
-            });
+            // zu jeder passen wie eine überschreibende Methode (R-7.13, V-8.2)
+            let replaced = || mixin_methods.iter().filter(fits).filter(|b| b.has_body);
+            let misfit = replaced().find_map(|b| self.override_problem(m, b));
+            let mixin_nodiscard = replaced().any(|b| b.nodiscard);
             let is_override = m.modifier == Some(MethodModifier::Override);
             match base_m {
                 Some(b) => {
-                    let am = aligned_to(m, b);
-                    if b.nodiscard && !m.nodiscard {
+                    if (b.nodiscard || mixin_nodiscard) && !m.nodiscard {
                         self.error(file, m.span, "R-8.15", format!("{} must retain nodiscard", m.name));
                     } else if !b.overridable() {
                         self.error(file, m.span, "R-7.13", format!("{} is not virtual in the base class", m.name));
                     } else if !is_override {
                         self.error(file, m.span, "R-7.13", format!("{} overrides an inherited method and requires override", m.name));
-                    } else if !same_params(&b.params, &am.params) || b.mut_this != m.mut_this {
-                        self.error(file, m.span, "R-7.13", format!("{} overrides a method with different borrowing", m.name));
-                    } else if b.ret != am.ret && !b.ret.ty().is_error() && !am.ret.ty().is_error() {
-                        self.error(file, m.span, "R-7.13", format!("{} overrides a method with a different return type", m.name));
-                    } else if !self.same_bounds(m, b) {
-                        self.error(file, m.span, "R-7.13", format!("{} overrides a method with different type parameter constraints", m.name));
-                    } else if access_rank(m.access) < access_rank(b.access) {
-                        self.error(file, m.span, "R-7.13", format!("{} cannot reduce visibility when overriding a method", m.name));
-                    } else if let Some(why) = misfit {
+                    } else if let Some(why) = self.override_problem(m, b).or(misfit) {
                         self.error(file, m.span, "R-7.13", format!("{} {why}", m.name));
                     }
                 }
                 None => match mix_m {
                     Some(b) if b.has_body && !is_override => {
                         self.error(file, m.span, "R-7.21", format!("{} is also provided by a mixin and requires override", m.name));
+                    }
+                    Some(_) if mixin_nodiscard && !m.nodiscard => {
+                        self.error(file, m.span, "R-8.15", format!("{} must retain nodiscard", m.name));
                     }
                     Some(_) => {
                         if let Some(why) = misfit {
@@ -2710,9 +2712,20 @@ impl Program {
             let map = self.subst_map(*md, args);
             for r in self.defs[*md].methods.clone().into_iter().filter(|m| !m.has_body) {
                 let r = r.subst(&map);
-                if !d.is_abstract && !statics(&r.name) && !self.fulfilled(def, &t, &r) {
-                    self.error(file, ispan, "R-7.20", format!(
-                        "The requirement {} of {} is not satisfied", r.name, self.defs[*md].name));
+                if statics(&r.name) {
+                    continue;
+                }
+                match self.fulfilling(def, &t, &r) {
+                    Some(c) if c.access == Access::Public => {}
+                    // über das Mixin ruft sie jeder, seine Methoden sind public (R-7.18)
+                    Some(c) if c.owner == def => {
+                        if !self.diags[before..].iter().any(|x| x.span == c.span) {
+                            self.error(file, c.span, "R-7.20", format!("{} satisfies a requirement of a mixin and must be public", c.name));
+                        }
+                    }
+                    _ if d.is_abstract => {}
+                    _ => self.error(file, ispan, "R-7.20", format!(
+                        "The requirement {} of {} is not satisfied", r.name, self.defs[*md].name)),
                 }
             }
         }
@@ -2855,14 +2868,24 @@ pub fn access_rank(a: Access) -> u8 {
     }
 }
 
-/// Gleiche Parametertypen (ohne Markierungen).
+/// Gleiche Parametertypen (ohne Markierungen und Besitzform).
 pub fn same_param_types(a: &[PInfo], b: &[PInfo]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.ty.unformed() == y.ty.unformed() || x.ty.is_error() || y.ty.is_error())
+    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| same_but_form(&x.ty, &y.ty))
 }
 
-//// Erfüllt die Methode `c` die Anforderung `r` (R-7.20)? Genau die Signatur: Parametertypen und
-/// Markierungen, Ergebnis und `mut`-Modus des Empfängers; eine Methode mit eigenen where-Schranken
-/// (R-7.30) gibt es nicht für jedes Typargument und erfüllt keine Anforderung ohne solche.
+/// Gleicher Typ bis auf die Besitzform, auch unter `?`: `shared A?` und `A?` unterscheiden sich nur in ihr.
+fn same_but_form(a: &Ty, b: &Ty) -> bool {
+    let (x, y) = match (a.unformed(), b.unformed()) {
+        (Ty::Nullable(x), Ty::Nullable(y)) => (x.unformed(), y.unformed()),
+        xy => xy,
+    };
+    x == y || a.is_error() || b.is_error()
+}
+
+/// Hat die Methode `c` genau die Signatur der Anforderung `r` (R-7.20): Parametertypen, Besitzformen
+/// und Markierungen, Ergebnis und `mut`-Modus des Empfängers? Eine Methode mit eigenen
+/// where-Schranken (R-7.30) gibt es nicht für jedes Typargument und erfüllt keine Anforderung ohne
+/// solche.
 fn fulfils(c: &MethodInfo, r: &MethodInfo) -> bool {
     c.has_body
         && c.mut_this == r.mut_this
@@ -2881,9 +2904,21 @@ pub fn aligned_to(m: &MethodInfo, x: &MethodInfo) -> MethodInfo {
     m.subst(&map)
 }
 
-/// Gleiche Parametertypen und Markierungen.
+/// Gleiche Parametertypen, Besitzformen und Markierungen. `own` vor einem `shared`- oder `weak`-Typ
+/// zählt nicht: `own T x` mit `T = shared Foo` ist der Parameter `shared Foo x` (R-7.13).
 pub fn same_params(a: &[PInfo], b: &[PInfo]) -> bool {
-    same_param_types(a, b) && a.iter().zip(b).all(|(x, y)| x.mode == y.mode)
+    let mode = |p: &PInfo| if p.mode == Mode::Own && keeps_holder(&p.ty) { Mode::Read } else { p.mode };
+    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| mode(x) == mode(y) && (x.ty == y.ty || x.ty.is_error() || y.ty.is_error()))
+}
+
+/// Ist das `shared T` oder `weak T`, auch unter `?`? Ein Parameter dieses Typs behält den Wert auch
+/// ohne `own` (V-9).
+fn keeps_holder(t: &Ty) -> bool {
+    match t {
+        Ty::Formed(Form::Shared | Form::Weak, _) => true,
+        Ty::Nullable(x) => keeps_holder(x),
+        _ => false,
+    }
 }
 
 /// Haben die Methoden `a` und `b` dieselbe Signatur? Parametertypen und Markierungen wie

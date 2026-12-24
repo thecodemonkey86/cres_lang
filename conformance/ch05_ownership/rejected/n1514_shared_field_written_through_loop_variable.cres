@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.10, V-8
+// Aussage: R-5.13/c
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (über eine Schleifenvariable ohne mut ist auch das Objekt hinter einem shared-Feld nur lesbar).
+class Leaf {
+public:
+    i64 n = 1;
+    void bump() mut { n += 1; }
+}
+
+class Box {
+public:
+    shared Leaf leaf = new Leaf();
+}
+
+i32 main(string[] args) {
+    Box[] boxes = [new Box(), new Box()];
+    for (mut Box b : mut boxes) {
+        b.leaf.bump();
+    }
+    for (Box b : boxes) {
+        b.leaf.bump(); // FEHLER
+    }
+    print(boxes[0].leaf.n.toString());
+    return 0;
+}

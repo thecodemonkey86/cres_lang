@@ -1,4 +1,4 @@
-// Konformitätstest Kapitel 5 – muss fehlerfrei übersetzt werden.
+// Konformitätstest Kapitel 5 – muss übersetzt werden.
 // Regel: R-5.3, R-5.9, R-8.9, R-6.18, V-9
 // Ein geteilter Wert geht an ein Ziel, das ausdrücklich shared ist, an var, an copy oder als
 // Argument für die Dauer eines Aufrufs; mit ?: und ?? ist das Ganze shared, sobald eine Seite es ist.

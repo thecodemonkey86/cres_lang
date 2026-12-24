@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.20
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine Anforderung verlangt genau ihre Signatur, auch die Besitzform der Parameter).
+class Item {
+public:
+    i64 n = 1;
+}
+
+mixin Sink {
+    void put(Item x);
+}
+
+mixin Source<T> {
+    void send(T x);
+}
+
+class Good {
+    import Sink;
+    import Source<shared Item>;
+public:
+    void put(Item x) { }
+    void send(shared Item x) { }
+}
+
+class Keeper {
+    import Sink; // FEHLER
+public:
+    shared Item? kept;
+    void put(shared Item x) { }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

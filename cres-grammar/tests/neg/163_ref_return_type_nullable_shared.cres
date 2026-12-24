@@ -1,0 +1,2 @@
+// Name: ref mit Besitzform vor einem nullbaren Objekt als Rückgabetyp
+class T { ref shared Foo? f() { return x; } }

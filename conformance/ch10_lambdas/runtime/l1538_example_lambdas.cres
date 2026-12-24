@@ -1,0 +1,70 @@
+// Konformitätstest Kapitel 10 – Laufzeit.
+// Regel: R-10.7, R-10.8, R-10.11, R-10.16, R-10.17
+// Erwartet: Ausgabe "4 16\n2 21 4\n2"; Exit-Code 0
+// Das Beispiel aus Kapitel 10, Abschnitt 5
+class Foo {
+public:
+    i32 x;
+    constructor(i32 x) {
+        this.x = x;
+    }
+    void bump() mut {
+        this.x += 1;
+    }
+}
+
+class Counter {
+public:
+    i64 n = 0;
+    void increment() mut {
+        this.n += 1;
+    }
+}
+
+class Button {
+private:
+    Func<void>? onClick;
+public:
+    void setHandler(own Func<void> f) mut {
+        this.onClick = f;
+    }
+    void click() {
+        ref Func<void>? h = this.onClick;
+        if (h != null) {
+            h();
+        }
+    }
+}
+
+class Demo {
+public:
+    static void each(mut Foo[] list, Func<mut Foo, void> f) {
+        for (mut Foo x : mut list) {
+            f(mut x);
+        }
+    }
+
+    void run(mut Foo[] list, mut Button b, shared Counter c) {
+        i32 limit = 10;
+        i32 sum = 0;
+        list.seq().forEach((Foo f) => { if (f.x < limit) { sum += f.x; } });
+        Demo::each(mut list, (mut Foo f) => f.bump());
+        b.setHandler(own () => { c.increment(); });
+        var square = own (i32 x) => x * x;
+        i32 n = square(4);
+        print(sum.toString() + " " + n.toString());
+    }
+}
+
+i32 main(string[] args) {
+    Foo[] list = [new Foo(1), new Foo(20), new Foo(3)];
+    Button b = new Button();
+    b.click();
+    shared Counter c = new Counter();
+    new Demo().run(mut list, mut b, c);
+    b.click();
+    b.click();
+    print(list.seq().map((Foo f) => f.x.toString()).join(" "));
+    print(c.n.toString());
+    return 0;
+}

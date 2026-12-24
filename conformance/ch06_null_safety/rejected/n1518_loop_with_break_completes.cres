@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 6 – muss abgelehnt werden.
+// Regel: R-6.2, R-6.8
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine Endlosschleife mit einem break endet normal und verengt nichts).
+class Node {
+public:
+    i64 id = 0;
+    void run() { }
+}
+
+class Util {
+public:
+    static void wait(own Node? n) {
+        if (n == null) {
+            while (true) {
+                break;
+            }
+        }
+        n.run(); // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    Util::wait(new Node());
+    return 0;
+}

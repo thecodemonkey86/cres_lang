@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.8, R-13.6, R-13.7, R-4.22, R-4.42
+// Erwartet: Ausgabe "true true true\ntrue false\n-1 true 1\ntrue\n7 3"; Exit-Code 0
+// Ein primitiver Typ und string erfüllen Equatable, Comparable und Hashable von selbst: als Schranke eines
+// Typ-Parameters und als Wert vom Typ des Mixins; ein Tupel erfüllt sie als Schranke.
+class Id {
+    import Hashable;
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    i64 hash() { return n; }
+}
+
+class U {
+public:
+    static i64 hashOf<T : Hashable>(T x) { return x.hash(); }
+    static i64 hashAny(Hashable x) { return x.hash(); }
+    static bool less<T : Comparable<T>>(T a, T b) { return a.less(b); }
+}
+
+i32 main(string[] args) {
+    Hashable text = "a";
+    Hashable number = 5;
+    print((text.hash() == U::hashOf("a")).toString() + " " + (number.hash() == U::hashOf(5)).toString()
+        + " " + (U::hashAny('c') == U::hashOf('c')).toString());
+    i64 five = 5;
+    Equatable<i64> same = five;
+    print(same.equals(5).toString() + " " + same.equals(6).toString());
+    Comparable<string> word = "a";
+    Comparable<f64> value = 1.5;
+    print(word.compareTo("b").toString() + " " + word.less("b").toString() + " " + value.compareTo(0.5).toString());
+    print(U::less((1, "x"), (1, "y")).toString());
+    Hashable[] mixed = [new Id(7), "b"];
+    print(mixed[0].hash().toString() + " " + U::hashAny(new Id(3)).toString());
+    return 0;
+}

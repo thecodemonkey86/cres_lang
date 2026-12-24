@@ -1,4 +1,4 @@
-# Cres Grammatik und Testlauf
+# Cres-Grammatik und Testlauf
 
 [English](README.md)
 
@@ -11,13 +11,15 @@ Ausführbare Grammatik der Sprache Cres mit Testprogrammen.
 | `Cres.g4` | Grammatik im ANTLR4-Format (normativ) |
 | `tools/preprocess.py` | Bedingte Kompilierung: löst `#if` / `#else` / `#endif` vor dem Parsen auf |
 | `tools/run_tests.py` | Testlauf mit dem ANTLR-Parser |
-| `tools/difftest.py` | Vergleicht ANTLR und `crescc ast` an mutierten Programmen |
+| `tools/difftest.py` | Vergleicht den ANTLR-Parser und `crescc ast` an mutierten Programmen |
+| `tools/spec_check.py` | Prüft die Spezifikation selbst: Verweise auf Regeln, Aussagen und Tests, Gleichheit der beiden Sprachfassungen (M55) |
+| `tools/variants.py` | Schreibt die Konformitätstests in anderer Schreibweise (`parens`, `rename`, `order`, `fmt`); jedes Urteil muss gleich bleiben (Kapitel 14) |
 | `tests/pos/*.cres` | Beispielprogramme, die akzeptiert werden müssen |
 | `tests/neg/*.cres` | Programme, die abgelehnt werden müssen (erste Zeile `// Name: …`) |
 | `tests/parse_probes/*.cres` | Programme, deren erste Anweisung als eine bestimmte Regel gelesen werden muss (`// Lesart: …`) |
 | `../conformance/**/*.cres` | Konformitätstests der Spezifikation; hier wird nur die Syntax geprüft, auch bei den semantisch abzulehnenden Programmen |
 | `gen/` | Aus `Cres.g4` erzeugter Python-Parser |
-| `test-report.txt` | Ausgabe des letzten Testlaufs |
+| [`test-report.txt`](test-report.de.txt) | Ausgabe eines früheren Testlaufs (November 2026); die heutigen Zahlen nennt `run_tests.py` am Ende |
 | `examples/hello/cres.yaml` | Beispiel: Programm mit Abhängigkeit |
 | `examples/mathlib/cres.yaml` | Beispiel: Bibliothek |
 

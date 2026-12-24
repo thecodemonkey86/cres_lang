@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-Typprüfer und Interpreter für die Kernsprache FCres aus „Cres Ownership-Kernkalkül“ (Kapitel 5 der Spezifikation). Das Modell setzt die Regeln R-5.1 bis R-5.22 und die Auswertungsregeln aus Abschnitt 5 möglichst wörtlich um, damit man sie an Programmen ausprobieren und die Sätze 5.1 bis 5.3 mit Zufallstests prüfen kann. Es ist kein Compiler für Cres und ersetzt keinen Beweis.
+Typprüfer und Interpreter für die Kernsprache FCres aus „Cres Ownership-Kernkalkül“ (Kapitel 5 der Spezifikation). Das Modell setzt die Regeln R-5.1 bis R-5.25 und die Auswertungsregeln aus Abschnitt 5 möglichst wörtlich um, damit man sie an Programmen ausprobieren und die Sätze 5.1 bis 5.3 mit Zufallstests prüfen kann. Es ist kein Compiler für Cres und ersetzt keinen Beweis.
 
 Voraussetzung: Python 3.10 oder neuer, keine weiteren Pakete. Alle Befehle laufen in diesem Verzeichnis.
 
@@ -21,17 +21,17 @@ py -X utf8 compare.py 2000 --run        # zusätzlich Ausführung mit crescc run
 |---|---|
 | `fcres/ast.py` | Abstrakte Syntax (Abschnitt 3.1) und Rückübersetzung in Text |
 | `fcres/parser.py` | Parser für die Textform |
-| `fcres/checker.py` | Typprüfer: Orte, Loans, Regeln R-5.1 bis R-5.22 |
+| `fcres/checker.py` | Typprüfer: Orte, Loans, Regeln R-5.1 bis R-5.25 |
 | `fcres/interp.py` | Interpreter: Heap, Drop-Flags, Sperren, Freigabe; Prüfung der Invarianten I-1, I-2, I-4, I-5 |
 | `fcres/gen.py` | Zufallsgenerator für Programme |
 | `run_tests.py` | Testlauf für `tests/` |
 | `fuzz.py` | Zufallstest für die Sätze 5.1 bis 5.3 |
 | `tests/accepted/*.fr` | Programme, die angenommen werden und ein bestimmtes Ergebnis liefern müssen |
 | `tests/rejected/*.fr` | Programme, die mit einer bestimmten Regel in einer bestimmten Zeile abgelehnt werden müssen |
-| `test-report.txt` | Ausgabe des letzten Laufs von `run_tests.py` und `fuzz.py` |
+| [Testbericht](test-report.de.txt) · [English](test-report.txt) | Ausgabe eines frühen Laufs von `run_tests.py` und `fuzz.py` (22.11.2026) |
 | `fcres/to_cres.py` | Übersetzung von FCres in Cres (Kapitel 5, Abschnitt 7, rückwärts) |
 | `compare.py` | Vergleich mit `crescc`: gleiches Urteil für übersetzte Programme |
-| `comparison-report.txt` | Ausgabe des letzten Vergleichs |
+| [Vergleichsbericht](comparison-report.de.txt) · [English](comparison-report.txt) | Ausgabe des ersten Vergleichs (21.11.2026, noch gegen `cresc`) |
 
 ## Textform
 
@@ -81,10 +81,10 @@ Mit `--disable-rule NAME` wird eine Regel des Typprüfers abgeschaltet. Dann mü
 | `loans` | `erlaubt_L` (alle Loan-Prüfungen) |
 | `move` | Zustand ○ nach einem Move |
 | `join` | Vereinigung der Zweige in R-5.15 |
-| `schleife` | Bedingung `Γ₁ ⊒ Γ` in R-5.16 |
-| `schreibrecht` | `schreibbar`: ref-Wurzeln gelten als schreibbar |
-| `empfaenger-loan` | R-5.24 trägt keinen Loan auf den Empfänger eines Borrow-Aufrufs ein |
-| `shared-ueberlappung` | Überlappung ganzer shared-Wurzeln (nur Präfix) |
+| `loop` | Bedingung `Γ₁ ⊒ Γ` in R-5.16 |
+| `write-permission` | `schreibbar`: ref-Wurzeln gelten als schreibbar |
+| `receiver-loan` | R-5.24 trägt keinen Loan auf den Empfänger eines Borrow-Aufrufs ein |
+| `shared-overlap` | Überlappung ganzer shared-Wurzeln (nur Präfix) |
 
 ## Vergleich mit nativem Code
 
@@ -115,4 +115,4 @@ Was bewiesen ist, steht im Kalkül, Abschnitt 6.2; die Vergleiche in Abschnitt 1
 
 - Kein `null`, keine Exceptions, kein `try`; ein `BorrowError` beendet das Programm.
 - Keine Vektoren, Slices, Lambdas und Strings; sie werden in Abschnitt 7 des Kalküls auf die Kernsprache abgebildet, sind hier aber nicht umgesetzt.
-- Zufallstests finden Fehler, beweisen aber keine Korrektheit. Bewiesen ist Satz 5.1 in Lean für Programme ohne `share` (Abschnitt „Lean 4“); mit `shared` steht der Beweis aus.
+- Zufallstests finden Fehler, beweisen aber keine Korrektheit. Bewiesen ist Satz 5.1 in Lean, seit M57 auch für Programme mit `shared` (Abschnitt „Lean 4“).

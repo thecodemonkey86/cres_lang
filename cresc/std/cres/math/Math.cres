@@ -82,12 +82,12 @@ public:
         return x.abs();
     }
 
-    // Umrechnung Grad nach Radiant; reine Arithmetik.
+    // Umrechnung Radiant nach Grad; reine Arithmetik.
     static f64 toDegrees(f64 x) {
         return x * 180.0 / Math::PI;
     }
 
-    // Umrechnung Radiant nach Grad; reine Arithmetik.
+    // Umrechnung Grad nach Radiant; reine Arithmetik.
     static f64 toRadians(f64 x) {
         return x * Math::PI / 180.0;
     }
@@ -116,7 +116,8 @@ public:
     // Hypotenuse; plattformabhängig, nicht bitgleich (V-13.11).
     static f64 hypot(f64 x, f64 y) { fail("eingebaut"); }
 
-    // Arkustangensinus atan2(y, x); plattformabhängig, nicht bitgleich (V-13.11).
+    // Winkel des Punkts (x, y): Arkustangens von y / x im richtigen Quadranten; plattformabhängig, nicht
+    // bitgleich (V-13.11).
     static f64 atan2(f64 y, f64 x) { fail("eingebaut"); }
 
     // Sinus hyperbolicus; plattformabhängig, nicht bitgleich (V-13.11).

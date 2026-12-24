@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.10, V-8
+// Aussage: R-5.13/c
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (in einer Methode ohne mut ist auch das Objekt hinter einem shared-Feld von this nur lesbar).
+class Leaf {
+public:
+    i64 n = 1;
+    void bump() mut { n += 1; }
+}
+
+class Box {
+public:
+    shared Leaf leaf = new Leaf();
+    void copied() {
+        shared Leaf x = this.leaf;
+        x.bump();
+    }
+    void direct() {
+        this.leaf.bump(); // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    Box b = new Box();
+    b.copied();
+    b.direct();
+    print(b.leaf.n.toString());
+    return 0;
+}

@@ -1,0 +1,43 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.10, R-7.6
+// Aussage: R-7.10/a
+// Erwartet: Ausgabe "item init\nbase init\n--\nitem init\nbase init\nbase copy 7\nitem copy 7\n1 2"; Exit-Code 0
+// Vor dem Rumpf einer Kopierdeklaration laufen die Feldinitialisierer der Klasse wie beim Erzeugen. Haben
+// danach alle eigenen Felder einen Wert, folgt gleich die Kopie des Basisanteils, erst dann der Rumpf.
+class Util {
+public:
+    static i64 mark(string name) {
+        print(name + " init");
+        return 7;
+    }
+}
+
+class Base {
+public:
+    i64 a = Util::mark("base");
+    constructor() { }
+    copy(Base o) {
+        print("base copy " + a.toString());
+        a = o.a;
+    }
+}
+
+class Item : Base {
+public:
+    i64 b = Util::mark("item");
+    constructor() { }
+    copy(Item o) {
+        print("item copy " + b.toString());
+        b = o.b;
+    }
+}
+
+i32 main(string[] args) {
+    Item x = new Item();
+    x.a = 1;
+    x.b = 2;
+    print("--");
+    Item y = copy(x);
+    print(y.a.toString() + " " + y.b.toString());
+    return 0;
+}

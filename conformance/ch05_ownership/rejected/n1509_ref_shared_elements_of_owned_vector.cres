@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-4.31, R-5.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (nach ref ist shared vor einem Vektor die Form der Elemente, und die muss übereinstimmen).
+class Box {
+public:
+    i64 n = 1;
+}
+
+i32 main(string[] args) {
+    Box[] owned = [new Box()];
+    ref Box[] a = owned;
+    print(a.length.toString());
+    ref shared Box[] b = owned; // FEHLER
+    print(b.length.toString());
+    return 0;
+}

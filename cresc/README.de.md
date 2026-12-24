@@ -1,8 +1,8 @@
-# cresc – erste Implementierung von Cres
+# cresc – die Rust-Implementierung von Cres
 
 [English](README.md)
 
-Rust-Workspace der ersten Cres-Implementierung (siehe „Cres Implementierungsplan“). Stand: Meilensteine M1 (Syntax), M2 (Namen und Typen), M3 (Flussanalyse; Vergleich mit dem FCres-Modell) M4 (Debug-Interpreter mit Prüfmodus) und M5 (eingebaute Standardbibliothek in `crates/cres-interp/src/stdlib.rs`, Typargumente zur Laufzeit).
+Rust-Workspace mit der ersten Implementierung von Cres (Parser, Prüfung, Interpreter) und der Standardbibliothek in `std/`. Seit M23 ist `cresc` die unabhängige Gegenprobe: Der Compiler [`crescc`](../cres-compiler/README.de.md) ist die primäre Implementierung und sein Interpreter `cresi` die Referenz (R-12.3); jede Funktion von Sprache und Bibliothek wird auch in `cresc` umgesetzt, und die CI vergleicht beide (siehe „Cres Implementierungsplan“).
 
 ## Inhalt
 
@@ -13,19 +13,20 @@ Rust-Workspace der ersten Cres-Implementierung (siehe „Cres Implementierungspl
 | `crates/cres-syntax/src/ast.rs` | abstrakter Syntaxbaum |
 | `crates/cres-syntax/src/parser.rs` | Parser: rekursiver Abstieg, Vorrangparser für Ausdrücke, Rücksetzen wo ANTLR mit voller Vorausschau entscheidet |
 | `crates/cres-syntax/src/lib.rs` | Einstieg `cres_syntax::parse`, Prüfung der Ausdrucksanweisungen (R-8.12), Unit-Tests zum Vorrang |
-| `crates/cres-sema/src/` | Projekte (`project.rs`, `yaml.rs`), Deklarationen und Klassenregeln (`defs.rs`), Typen (`ty.rs`), Rümpfe mit Flussanalyse (`body.rs`), Flusszustand, Orte und Loans (`flow.rs`) |
+| `crates/cres-syntax/src/desugar.rs`, `interp.rs`, `unparen.rs`, `dump.rs` | Umschreibung der Ketten (R-13.109 ff.), Formatangaben der Interpolation (R-13.115), Gruppierungsklammern (R-8.6), Textform des Syntaxbaums |
+| `crates/cres-sema/src/` | Projekte und Verzeichnisse (`project.rs`, `yaml.rs`, `registry.rs`, `netreg.rs`), Deklarationen und Klassenregeln (`defs.rs`), Typen (`ty.rs`), Rümpfe mit Flussanalyse (`body.rs`), Flusszustand, Orte und Loans (`flow.rs`) |
 | `crates/cres-sema/src/rt.rs` | Angaben der Prüfung für die Ausführung (`Program::rt`) |
-| `crates/cres-interp/src/` | Debug-Interpreter: Werte und Besitzformen (`value.rs`), Ausführung, Freigabe, Exceptions, Sperren (`lib.rs`) |
-| `std/cres/…` | Standardbibliothek als Cres-Quelltext (Kapitel 13); eingebaute Teile führen die Methoden mit `fail("eingebaut")` im Interpreter aus (`crates/cres-interp/src/stdlib.rs`), `cres.random`, `cres.collections.Vectors`, `cres.collections.Deque`, `cres.text.Text` und der Rundungs-Teil von `cres.math` sind reiner Cres-Quelltext |
+| `crates/cres-interp/src/` | Interpreter: Werte und Besitzformen (`value.rs`), Ausführung, Freigabe, Exceptions, Sperren (`lib.rs`), Threads (`sync.rs`, `world.rs`), C-Anbindung (`ffi.rs`), Prozesse, Netz und TLS (`child.rs`, `net.rs`, `tls.rs`) |
+| `std/cres/…` | Standardbibliothek als Cres-Quelltext (Kapitel 13), gemeinsam für `cresc` und `crescc`; eingebaute Methoden stehen dort mit dem Rumpf `fail("eingebaut")`, `cresc` führt sie in `crates/cres-interp/src/stdlib.rs` aus |
 | `crates/cresc/src/conftest.rs` | semantischer Konformitätstestlauf `cresc test` |
 | `crates/cresc/src/main.rs` | Kommandozeile |
 | `crates/cresc/src/syntaxtest.rs` | Syntax-Testlauf mit denselben Fällen wie `cres-grammar/tools/run_tests.py` |
-| `test-report.txt` | Ausgabe des letzten Syntax-Testlaufs |
-| `test-run.txt` | Ausgabe des letzten semantischen Testlaufs |
+| [`test-report.txt`](test-report.de.txt) | Ausgabe eines früheren Syntax-Testlaufs (November 2026) |
+| [`test-run.txt`](test-run.de.txt) | Ausgabe eines früheren semantischen Testlaufs (November 2026) |
 
 ## Bauen und testen
 
-Voraussetzung: Rust (getestet mit 1.83). Für Aufrufe in C-Bibliotheken (Kapitel 15) nutzt der Interpreter die Crates `libloading` und `libffi`; `libffi` wird aus den Quellen gebaut und braucht einen C-Compiler.
+Voraussetzung: Rust (getestet mit 1.83). Für Aufrufe in C-Bibliotheken (Kapitel 15) nutzt der Interpreter die Crates `libloading` und `libffi`; `libffi` wird aus den Quellen gebaut und braucht einen C-Compiler. Für TLS (`cres.tls` und Verzeichnisse über HTTPS) dient `native-tls`: SChannel unter Windows, OpenSSL unter Linux; dort müssen beim Bauen die Entwicklungsdateien von OpenSSL installiert sein. Weitere Crates braucht `cresc` nicht.
 
 ```
 cargo build
@@ -57,9 +58,9 @@ Laufzeittests werden dabei in beiden Modi und im Prüfmodus ausgeführt (Ausgabe
 
 Vor den Tests eines Kapitels mit einem Ordner `native/` übersetzt der Testlauf jede Datei `native/*.c` zu einer gemeinsam genutzten Bibliothek in `native/build/` (`cl /LD` unter Windows, sonst `cc -shared`); unter Windows muss `test` deshalb in der MSVC-Umgebung laufen (`vcvars64.bat`). Laufzeittests solcher Projekte laufen als eigener Prozess `cresc run`, damit ein Absturz in C den Testlauf nicht beendet. Der Interpreter lädt vor `main` jede Bibliothek, die `extern`-Deklarationen nennen, und löst alle Symbole auf (R-15.12); im Releasemodus gilt eine fehlende Bibliothek oder ein fehlendes Symbol als Fehler beim Bauen.
 
-Threads (Kapitel 16): Jeder Cres-Thread ist ein Thread des Betriebssystems mit eigenem Interpreter (`cres-interp/src/sync.rs`). Die Werte des Interpreters sind nicht threadfest; deshalb führt nur der Thread Cres-Code aus, der die Sperre des gemeinsamen Zustands hält (`world.rs`), und gibt sie beim Warten und regelmäßig bei Aufrufen und Schleifendurchläufen ab. Threads laufen hier also nicht parallel, anders als in Programmen aus `crescc`. Pools und begrenzte Bereiche halten ihre wartenden Aufgaben im gemeinsamen Zustand; endet eine Aufgabe, läuft die nächste im selben Thread des Betriebssystems. Ein Test mit `cres.sync` läuft dreimal je Modus, und die Invariantenprüfung von `--check-invariants` gilt nur für Programme ohne `cres.sync`. Stand 23.11.2026: 293 bestanden, 0 fehlgeschlagen.
+Threads (Kapitel 16): Jeder Cres-Thread ist ein Thread des Betriebssystems mit eigenem Interpreter (`cres-interp/src/sync.rs`). Die Werte des Interpreters sind nicht threadfest; deshalb führt nur der Thread Cres-Code aus, der die Sperre des gemeinsamen Zustands hält (`world.rs`), und gibt sie beim Warten und regelmäßig bei Aufrufen und Schleifendurchläufen ab. Threads laufen hier also nicht parallel, anders als in Programmen aus `crescc`. Pools und begrenzte Bereiche halten ihre wartenden Aufgaben im gemeinsamen Zustand; endet eine Aufgabe, läuft die nächste im selben Thread des Betriebssystems. Ein Test mit `cres.sync` läuft dreimal je Modus, und die Invariantenprüfung von `--check-invariants` gilt nur für Programme ohne `cres.sync`.
 
-Ein Programm ausführen. `Console::readLine()` liest bei Bedarf von der Standardeingabe, auch aus einer Pipe oder Datei. Argumente nach `--` gehen an das Programm.
+Ein Programm ausführen; die Eingabe ist eine Datei oder ein Projektverzeichnis. `Console::readLine()` liest bei Bedarf von der Standardeingabe, auch aus einer Pipe oder Datei. Argumente nach dem zweiten `--` gehen an das Programm.
 
 ```
 cargo run -- run DATEI.cres|PROJEKTVERZEICHNIS -- eins zwei

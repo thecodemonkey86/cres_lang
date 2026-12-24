@@ -1,0 +1,94 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.17, R-5.23, R-8.16
+// Erwartet: Ausgabe "local 2 1 2\nopen 3 3\nsum 11 4\nweak 2 true\ngroup 5 true\nlog 2 b"; Exit-Code 0
+// Vor einem Vektor oder festen Array stehen shared und weak auch nach ref: Sie sind die Form der
+// Elemente. Geprüft als Variable und als Ergebnis einer Methode, mit mut, nullbar und in einer
+// generischen Klasse. Ein Element bleibt unter dem Borrow nur lesbar, schreibbar ist eine Kopie
+// des Verweises.
+using cres.collections.Map;
+
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    void bump() mut { n += 1; }
+}
+
+class Shelf {
+    shared Box[] items = [];
+    shared Box[2] pair;
+    weak Box[] seen = [];
+    Map<string, shared Box[]> groups = new Map<string, shared Box[]>();
+public:
+    constructor() {
+        pair = [new Box(3), new Box(4)];
+        items.push(new Box(1));
+        items.push(new Box(2));
+        for (shared Box b : items) {
+            seen.push(b);
+        }
+        shared Box[] g = [new Box(5)];
+        groups.put("g", g);
+    }
+    ref shared Box[] all() { return items; }
+    ref mut shared Box[] open() mut { return mut items; }
+    ref weak Box[] watched() { return seen; }
+    ref shared Box[2] both() { return pair; }
+    ref shared Box[]? group(string name) { return groups.get(name); }
+    i64 sum() {
+        ref shared Box[] all = items;
+        i64 s = 0;
+        for (Box b : all) {
+            s += b.n;
+        }
+        return s;
+    }
+}
+
+class Log<T> {
+    shared T[] entries = [];
+public:
+    void add(shared T x) mut { entries.push(x); }
+    ref shared T[] all() { return entries; }
+}
+
+class Name {
+public:
+    string text;
+    constructor(string text) { this.text = text; }
+}
+
+i32 main(string[] args) {
+    Shelf shelf = new Shelf();
+    {
+        ref shared Box[] all = shelf.all();
+        i64 before = all[0].n;
+        shared Box first = all[0];
+        first.bump();
+        print($"local {all.length} {before} {all[0].n}");
+    }
+    {
+        ref mut shared Box[] all = mut shelf.open();
+        all.push(new Box(6));
+        all[1].bump();
+        print($"open {all.length} {all[1].n}");
+    }
+    print($"sum {shelf.sum()} {shelf.both()[1].n}");
+    {
+        ref weak Box[] seen = shelf.watched();
+        shared Box? b = seen[0].lock();
+        print($"weak {seen.length} {b != null}");
+    }
+    {
+        ref shared Box[]? g = shelf.group("g");
+        if (g != null) {
+            print($"group {g[0].n} {shelf.group("x") == null}");
+        }
+    }
+    Log<Name> log = new Log<Name>();
+    log.add(new Name("a"));
+    log.add(new Name("b"));
+    ref shared Name[] names = log.all();
+    print($"log {names.length} {names[1].text}");
+    return 0;
+}

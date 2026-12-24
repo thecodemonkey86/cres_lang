@@ -553,12 +553,28 @@ impl Parser {
         }
         if self.eat_k(K::Ref) {
             let mutable = self.eat_k(K::Mut);
-            let span = self.span();
-            let base = self.base_type(TypeCtx::Plain)?;
-            let suffixes = self.type_suffixes(TypeCtx::Plain)?;
-            return Ok(ReturnType::Ref { ty: Type { ownership: None, base, suffixes, span }, mutable });
+            return Ok(ReturnType::Ref { ty: self.borrow_type()?, mutable });
         }
         Ok(ReturnType::Type(self.ty(TypeCtx::Plain)?))
+    }
+
+    /// Der Typ hinter `ref`: `shared` und `weak` nur vor einem Vektor oder festen Array, dort gehören
+    /// sie zu den Elementen (R-5.17); vor einem Objekt nimmt `ref` die Form von dem, was es leiht.
+    fn borrow_type(&mut self) -> PResult<Type> {
+        let span = self.span();
+        let ownership = if self.eat_k(K::Shared) {
+            Some(Ownership::Shared)
+        } else if self.eat_k(K::Weak) {
+            Some(Ownership::Weak)
+        } else {
+            None
+        };
+        let base = self.base_type(TypeCtx::Plain)?;
+        let suffixes = self.type_suffixes(TypeCtx::Plain)?;
+        if ownership.is_some() && !suffixes.iter().any(|s| matches!(s, TypeSuffix::Vector | TypeSuffix::Array(_))) {
+            return self.fail("'['");
+        }
+        Ok(Type { ownership, base, suffixes, span })
     }
 
     fn ty(&mut self, ctx: TypeCtx) -> PResult<Type> {
@@ -810,10 +826,7 @@ impl Parser {
     fn ref_decl(&mut self) -> PResult<StmtKind> {
         self.expect_k(K::Ref)?;
         let mutable = self.eat_k(K::Mut);
-        let span = self.span();
-        let base = self.base_type(TypeCtx::Plain)?;
-        let suffixes = self.type_suffixes(TypeCtx::Plain)?;
-        let ty = Type { ownership: None, base, suffixes, span };
+        let ty = self.borrow_type()?;
         let name = self.ident()?;
         self.expect_p(P::Assign)?;
         if mutable {

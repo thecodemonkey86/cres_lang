@@ -1,6 +1,6 @@
 [package]
 name = "cres-interp"
-description = "Cres: Debug-Interpreter (Referenzimplementierung, R-12.3)"
+description = "Cres: Interpreter der unabhängigen Gegenprobe cresc (Referenz nach R-12.3 ist cresi)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

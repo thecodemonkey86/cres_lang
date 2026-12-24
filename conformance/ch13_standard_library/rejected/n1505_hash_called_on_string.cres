@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.1, R-13.8
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (string erfüllt Hashable von selbst, hat aber keine Methode hash).
+class Name {
+    import Hashable;
+public:
+    string text;
+    constructor(string text) { this.text = text; }
+    i64 hash() {
+        Hashable h = text;
+        return h.hash() + text.hash(); // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    print((new Name("a").hash() == new Name("a").hash()).toString());
+    return 0;
+}

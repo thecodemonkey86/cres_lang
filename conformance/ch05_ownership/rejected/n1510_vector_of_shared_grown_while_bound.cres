@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine ref-Variable auf einen Vektor geteilter Elemente leiht ihn bis zum Blockende).
+class Box {
+public:
+    i64 n = 1;
+}
+
+i32 main(string[] args) {
+    shared Box[] boxes = [new Box()];
+    ref shared Box[] all = boxes;
+    boxes.push(new Box()); // FEHLER
+    print(all.length.toString());
+    return 0;
+}

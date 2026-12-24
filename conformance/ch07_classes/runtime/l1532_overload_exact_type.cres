@@ -1,0 +1,37 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.16, R-7.17
+// Erwartet: Ausgabe "vector\nvector\nslice\nslice\npair\nshared elements\nelements"; Exit-Code 0
+// Genau passt auch ein Array- oder Tupel-Literal, das ohne Zusammenhang den Typ des Parameters hat, und
+// ein Vektor oder Array zu einem Slice mit demselben Elementtyp; der speziellere Vektor geht vor. Die
+// Besitzform innerhalb eines Typs unterscheidet Varianten.
+class Item {
+public:
+    i64 n = 1;
+}
+
+class Util {
+public:
+    static void first(i32[] x) { print("vector"); }
+    static void first(Slice<i32> x) { print("slice"); }
+    static void second(Slice<i32> x) { print("slice"); }
+    static void second(string x) { print("string"); }
+    static void third((i32, bool) x) { print("pair"); }
+    static void third(string x) { print("string"); }
+    static void fourth(Item[] x) { print("elements"); }
+    static void fourth(shared Item[] x) { print("shared elements"); }
+}
+
+i32 main(string[] args) {
+    i32[] v = [1, 2];
+    i32[2] f = [1, 2];
+    shared Item[] s = [new Item()];
+    Item[] o = [new Item()];
+    Util::first(v);
+    Util::first([1, 2]);
+    Util::first(f);
+    Util::second([1, 2]);
+    Util::third((1, true));
+    Util::fourth(s);
+    Util::fourth(o);
+    return 0;
+}

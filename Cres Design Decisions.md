@@ -2,196 +2,196 @@
 
 [Deutsch](Cres%20Design%20Decisions.de.md)
 
-This document specifies what has been decided for the Cres language and what is still open. It is the basis for the document “Cres Specification Outline”. Until milestone M16 the language was called R++ (Section 28).
+This document is the history of the decisions for the Cres language: it records what was decided, when and why. Where it contradicts a chapter of the specification (overview: “Cres Specification Outline”), the chapter applies. Entries that a later decision has changed carry the note “superseded” (notes of 24.12.2026). Until milestone M16 the language was called R++ (Section 28).
 
-Status abbreviation: **[E]** expressly decided, **[A]** proposed and accepted without objection, **[O]** open.
+Status abbreviations: **[E]** explicitly decided, **[A]** proposed and accepted without objection. There are no open entries (formerly **[O]**) any more.
 
-## 1. Objectives
+## 1. Goals
 
-- [E] Debug Mode: Code is interpreted or executed via JIT in a VM, for short development cycles.
-- [E] Release mode: Compilation to native executables.
-- [E] Certain error classes are formally excluded (see Sections 4 and 5).
-- [E] Object oriented with classes; syntax close to C/C++/Java/C#, but simpler.
+- [E] Debug mode: code is interpreted or executed in a VM with a JIT, for short development cycles.
+- [E] Release mode: compilation to native executables.
+- [E] Certain classes of errors are formally excluded (see Sections 4 and 5).
+- [E] Object-oriented with classes; syntax close to C/C++/Java/C#, but simpler.
 - [E] No macros, but conditional compilation. No header files.
-- [A] Both modes share frontend and intermediate representation. Type and ownership check also run in debug mode.
+- [A] Both modes share the front end and the intermediate representation. Type checking and ownership checking also run in debug mode.
 - [A] The debug interpreter serves as a reference implementation against which the native compiler is tested.
 
-## 2. Base Types
+## 2. Basic types
 
 - [E] `void`, `bool`, `char`, `byte`, `string`
 - [E] Integers: `i8`, `i16`, `i32`, `i64`, `ui8`, `ui16`, `ui32`, `ui64`
-- [E] floating point: `f32`, `f64`
+- [E] Floating point: `f32`, `f64`
 - [E] Primitive values are always copied.
-- [E] Strings are implicitly shared (excluded from the ownership mechanism) and internally UTF-8.
+- [E] Strings are implicitly shared (exempt from the ownership mechanism) and UTF-8 internally.
 - [A] `char` is a 32-bit Unicode scalar value.
-- [A] Lengths and indices are of type `i64`; there is no type of their own like `usize`.
-- [A] Integer overflow: Exception in debug mode, defined wraparound in release mode.
-- [E] Conversion between number types: automatically only if each value of the source type is exactly preserved in the target type, e.g. `i8` → `i32`, `ui32` → `i64`, `i32` → `f64`, `f32` → `f64` Not automatically: all downcasts and `i32` ↔ `ui32`, `i64` → `f64`, `i32` → `f32`.
-- [E] Explicit Casts: `cast<i32>(x)`.
-- [E] Does the value at `cast` not fit into the target type: Exception in debug mode, cutting off the upper bits in release mode (as in the case of integer overflow).
-- [E] Number literals get their type from context; the compiler checks whether the value fits (`i8 b = 300;` is an error); without context: integers `i32`, if too large a value `i64`; floating point numbers `f64`.
-- [E] Numbers may be separated by `_` (`1_000_000`), but not at the beginning or end. Type suffixes like `42i64` do not exist.
-- [E] `bool` is strict: conditions must be `bool`; between numbers and `bool` there is no conversion, even with `cast`.
+- [A] Lengths and indices have the type `i64`; there is no separate type such as `usize`.
+- [A] Integer overflow: exception in debug mode, defined wraparound in release mode.
+- [E] Conversion between number types: automatic only if every value of the source type is preserved exactly in the target type, e.g. `i8` → `i32`, `ui32` → `i64`, `i32` → `f64`, `f32` → `f64`. Not automatic: all downcasts as well as `i32` ↔ `ui32`, `i64` → `f64`, `i32` → `f32`.
+- [E] Explicit casts: `cast<i32>(x)`.
+- [E] If the value does not fit into the target type of a `cast`: exception in debug mode, the upper bits are cut off in release mode (as with integer overflow).
+- [E] Number literals get their type from the context; the compiler checks whether the value fits (`i8 b = 300;` is an error). Without a context: integers are `i32`, or `i64` if the value is too large; floating-point numbers are `f64`.
+- [E] Digits may be separated with `_` (`1_000_000`), but not at the beginning or end. There are no type suffixes such as `42i64`.
+- [E] `bool` is strict: conditions must be `bool`; there is no conversion between numbers and `bool`, not even with `cast`.
 - [E] `byte` is a separate type for raw data: comparisons and bit operations yes, arithmetic no. Conversion to and from `ui8` with `cast`.
-- [E] Mixed arithmetic: both operands are converted to their common type (the smallest type into which both can be automatically converted; `i8 + i32` → `i32`). Integer division and `%` throw by 0 in both modes; division rounds to zero; `%` has the sign of dividend; floating point according to IEEE 754.
-- [E] `cast` from floating point to integer cuts the decimal places. Outside the range or for NaN: Exception in debug mode, saturation in release mode (NaN becomes 0).
-- [E] `string`: `s.length` is the number of signs, `s[i]` The i-te provides the i-te `char`. Additional `s.byteLength` and `s.byteAt(i)` for the UTF-8 bytes.
+- [E] Mixed arithmetic: both operands are converted to their common type (the smallest type to which both can be converted automatically; `i8 + i32` → `i32`). If there is none, the expression is an error. Integer division and `%` by 0 throw in both modes; division rounds towards zero; `%` has the sign of the dividend; floating point follows IEEE 754.
+- [E] `cast` from floating point to an integer type cuts off the decimal places. Outside the range or for NaN: exception in debug mode, saturation in release mode (NaN becomes 0).
+- [E] `string`: `s.length` is the number of characters, `s[i]` yields the i-th `char`. In addition, `s.byteLength` and `s.byteAt(i)` for the UTF-8 bytes.
 
-## 3. Ownership and Borrowing
+## 3. Ownership and borrowing
 
-- [E] Three ownership modes: `own` (clear ownership, handover by move), `shared` (reference count), `weak` (weak reference, against cycles).
-- [E] Parameters without marking are borrowed (borrow) and readable only. Objects are never implicitly copied; copying is explicit.
-- [E] Borrows are not allowed to be stored in fields, so there are no lifetime annotations.
-- [A] Consequence: fields and local variables without marking have their object uniquely. `own` Stands only on parameters and lambdas; `shared` and `weak` can stand anywhere.
-- [E] Loanable is marked with the keyword `mut` before the parameter type: `void rename(mut Foo f)` (changed on 22.11.2026, before `Foo& f`).
-- [A] The call point also says `mut`: `rename(mut foo)`.
-- [A] Only borrowed parameters are marked. Local variables and fields can be changed without marking.
-- [E] Local variables that only borrow are declared as `ref`: `ref Foo f = list[0];`, mutable `ref mut Foo g = mut x;` (see Section 17).
-- [A] Methods that change `this` are marked `mut` after the parameter list: `void setName(string n) mut { ... }`.
-- [A] Exclusivity: As long as a `mut` Borrow exists, no other access to the object is allowed.
+- [E] Three ownership forms: `own` (unique ownership, handed over by a move), `shared` (reference counting), `weak` (weak reference, against cycles). `shared` is never inferred implicitly.
+- [E] Parameters without a marking are borrowed and read-only. Objects are never copied implicitly; copying is explicit.
+- [E] Borrows must not be stored in fields. For this reason there are no lifetime annotations.
+- [A] Consequence: fields and local variables without a marking own their object uniquely. `own` stands only on parameters and lambdas; `shared` and `weak` can stand anywhere. (Superseded on 23.12.2026: `own` may stand wherever a value is owned.)
+- [E] A mutable borrow is marked with the keyword `mut` before the parameter type: `void rename(mut Foo f)` (changed on 22.11.2026, previously `Foo& f`).
+- [A] The call site has `mut` too: `rename(mut foo)`.
+- [A] Only borrowed parameters are marked. Local variables and fields are mutable without a marking.
+- [E] Local variables that only borrow are declared with `ref`: `ref Foo f = list[0];`, mutable `ref mut Foo g = mut x;` (see Section 17).
+- [A] Methods that change `this` are marked with `mut` after the parameter list: `void setName(string n) mut { ... }`. Methods without a marking only read.
+- [A] Exclusivity: as long as a `mut` borrow exists, no other access to the object is allowed.
 
 ## 4. Null safety
 
-- [E] Types are not nullable by default. Nullable types have a question mark: `Foo?`.
-- [E] The compiler reports an error when a nullable value is dereferenced without prior checking, thus excluding null dereferences.
-- [E] Type narrowing test: After `if (x != null)` `x` is considered non-nullable in the block; after `if (x == null) { return; }` this is valid for the rest of the function.
-- [E] Abbreviations: `x?.methode()` Calls only when `x` is not null; `x ?? ersatz` delivers `ersatz` when `x` is null.
-- [E] There is no operator that skips the test (no `x!`).
-- [A] The narrowing applies only to local variables and parameters. A nullable field must be fetched into a local variable before access.
-- [E] Primitive types and tuples can also be nullable (`i32?`, `(i32, string)?`); with ownership `shared Foo?` and `weak Foo?`. `weak Foo` without `?` is a reference whose goal may be released; `lock()` always provides `shared Foo?`.
+- [E] Types are not nullable by default. Nullable types carry a question mark: `Foo?`.
+- [E] The compiler reports an error when a nullable value is dereferenced without a previous check. This excludes null dereferences.
+- [E] Checking by type narrowing: after `if (x != null)`, `x` counts as non-nullable in the block; after `if (x == null) { return; }` this holds for the rest of the function.
+- [E] Short forms: `x?.method()` calls only if `x` is not null; `x ?? replacement` yields `replacement` if `x` is null.
+- [E] There is no operator that skips the check (no `x!`).
+- [A] Narrowing applies only to local variables and parameters. A nullable field must be read into a local variable before it is accessed.
+- [E] Primitive types and tuples can be nullable too (`i32?`, `(i32, string)?`); with ownership forms `shared Foo?` and `weak Foo?`. `weak Foo` without `?` is a reference whose target may already have been released; `lock()` always yields `shared Foo?`.
 
-## 5. Excluded error classes
+## 5. Excluded classes of errors
 
-- [A] At compile time: use-after-free, double-free, zero dereference, invalid iterators.
-- [A] At runtime by exception: Index error for arrays.
-- [E]Clarification (21.11.2026): Such runtime tests of the language do not trigger a catchable exception, but a program error that terminates the program after cleaning up (Section 22).
-- [A] Data Races: excluded in version 1 by the fact that each object belongs to exactly one thread (section 12).
+- [A] At compile time: use-after-free, double free, null dereference, invalid iterators.
+- [A] At run time, by an exception: index errors in arrays.
+- [E] Clarification (21.11.2026): such run-time checks of the language do not throw an exception that can be caught, but cause a program error that ends the program after cleaning up (Section 22).
+- [A] Data races: excluded in version 1 because every object belongs to exactly one thread (Section 12). (Superseded by M25: several threads share state through locks and atomic values, Chapter 16; data races remain excluded.)
 
-## 6. Functions and Return Values
+## 6. Functions and return values
 
-- [E] Classical definition without `fn`: `<Rückgabetyp> name(<Typ> p1, <Typ> p2) { ... }`
-- [E] Multiple return values in tuple lettering: `(i32, string) f()` and `(i32 a, string b) = f();`
-- [E] Tuples are only disassembled in version 1; there is no element access like `t.0`.
-- [E] No freely definable functions outside classes; maximum built-in functions such as: `print` The only exception is `main`.
+- [E] Classic definition without `fn`: `<return type> name(<type> p1, <type> p2) { ... }`
+- [E] Several return values in tuple notation: `(i32, string) f()` and `(i32 a, string b) = f();`
+- [E] In version 1 tuples can only be decomposed; there is no element access such as `t.0`. A tuple owns its elements. (The first sentence is superseded: `t.0` reads an element since M50 and is a place since M54, R-4.49.)
+- [E] No free functions outside classes; at most built-in functions such as `print`. The only exception is `main`.
 - [E] Static methods with the keyword `static`.
-- [E] Static members are addressed with `::` and instance members with `.`: `Math::max(a, b)`, `Shape::PI`, `List<Foo>::create()`; the same applies to enum variants (`Color::Red`, `case Shape::Circle(r):`) and array sizes from other classes (`i32[Limits::N]`). The reason is readability: static access is recognizable at first glance, and packet path and member access are clearly separated (`my.pkg.Registry::count()`).
-- [E] `main` is handled separately: it can also be defined outside of a class and returns the exit code. `main` contains.
+- [E] Static members are accessed with `::`, instance members with `.`: `Math::max(a, b)`, `Shape::PI`, `List<Foo>::create()`. The same holds for enum variants (`Color::Red`, `case Shape::Circle(r):`) and for array sizes from other classes (`i32[Limits::N]`). The reason is readability: a static access can be recognized at first glance, and package path and member access are clearly separated (`my.pkg.Registry::count()`).
+- [E] `main` is treated separately: it may also be defined outside a class and returns the exit code. The project file names the source file that contains `main`.
 - [E] Signature of `main`: `i32 main(string[] args)`.
-- [E] Static fields are only available in version 1 as constants (`static const`). Variable static fields would be global states and do not conform to exclusivity and the thread rule.
+- [E] In version 1 static fields exist only as constants (`static const`). Mutable static fields would be global state and are not compatible with exclusivity and the thread rule.
 
-## 7. Arrays, Vectors and Slices
+## 7. Arrays, vectors and slices
 
 - [E] Three separate types: fixed arrays, dynamic arrays (vectors) and slices.
-- [E] Fixed array: `i32[16]` or `i32[N]` with a `static const` constant `N`. The size is fixed at compile time; the elements are directly in the variable or in the object. No `push` or `pop`.
+- [E] Fixed array: `i32[16]` or `i32[N]` with a `static const` constant `N`. The size is fixed at compile time; the elements lie directly in the variable or in the object. No `push` or `pop`.
 - [E] Vector: `T[]` grows dynamically with methods such as `push`.
-- [E] Array literals `[1, 2, 3]` become the type that the context requires; for fixed arrays, the length must fit.
-- [E] Slice: Library type `Slice<T>`, a borrowed view of a portion of a fixed array or vector. `mut Slice<T> s`.
-- [E]slices are borrows: allowed as parameters and local variables, never as fields.
-- [E] As long as a slice exists on a vector, the vector cannot grow or shrink (exclusivity rule).
-- [E] Areas with `..`, end exclusive: `a[1..3]`, `a[..3]`, `a[1..]`, `a[..]`.
-- [E] Fixed arrays and vectors are automatically borrowed as slices: `sum(fixed)` and `sum(vec)` call the same method `sum(Slice<i32> values)`.
-- [E] All three types have `.length`, tested index access and work in `for (x : a)`.
-- [A] Unified element type; an empty `[]` gets its type from the context.
-- [A] access outside the borders throws an exception; there are no gaps.
-- [A] An array has its elements. `arr[i]` delivers a borrow for objects; taking it out of a vector only via `pop()` / `remove(i)` or by copy.
-- [A] `push` and other altering methods need `mut` access.
+- [E] Array literals `[1, 2, 3]` become the type that the context requires; for fixed arrays the length must match.
+- [E] Slice: library type `Slice<T>`, a borrowed view of a section of a fixed array or vector. Mutable as a parameter `mut Slice<T> s`.
+- [E] Slices are borrows: allowed as parameters and local variables, never as fields. For this reason no lifetimes are needed.
+- [E] As long as a slice of a vector exists, the vector cannot grow or shrink (exclusivity rule).
+- [E] Ranges with `..`, end exclusive: `a[1..3]`, `a[..3]`, `a[1..]`, `a[..]`. Bounds outside the array throw an exception.
+- [E] Fixed arrays and vectors are borrowed as a slice automatically: `sum(fixed)` and `sum(vec)` call the same method `sum(Slice<i32> values)`.
+- [E] All three types have `.length`, checked index access and work in `for (T x : a)`.
+- [A] One element type for all elements; an empty `[]` gets its type from the context.
+- [A] An access outside the bounds throws an exception; there are no gaps.
+- [A] An array owns its elements. `arr[i]` yields a borrow for objects; an element is taken out of a vector only with `pop()` / `remove(i)` or by copying.
+- [A] `push` and other mutating methods need `mut` access.
 
-## 8. Classes and heredity
+## 8. Classes and inheritance
 
-- [E] Classes with `constructor(...)`, visibility over sections `public:`, `private:`, `protected:`.
-- [E] Explicit copy of `copy(MyClass other) { ... }`.
-- [E] Call of the copy: `Foo b = copy(a);` provides a new object with unique ownership, even if `a` `shared` or only borrowed. If the class does not `copy(...)`, this is a compiler error; thus, classes can be blocked against copying.
-- Inheritance in C# spelling: `class A : B`.
-- [E] Object generation with `new`: `Foo f = new Foo(...);`
-- [A] Simple inheritance plus mixins; overwrite only with the keyword `override`.
-- [E] Call of the base constructor as in C#: `constructor(i32 x) : base(x) { ... }`
+- [E] Classes with `constructor(...)`, visibility through the sections `public:`, `private:`, `protected:`.
+- [E] Explicit copy with `copy(MyClass other) { ... }`.
+- [E] Calling the copy: `Foo b = copy(a);` yields a new object with unique ownership, even if `a` is `shared` or only borrowed. If the class has no `copy(...)`, this is a compiler error; in this way classes can be protected against copying.
+- [E] Inheritance in C# notation: `class A : B`.
+- [E] Objects are created with `new`: `Foo f = new Foo(...);`
+- [A] Single inheritance plus mixins; overriding only with the keyword `override`.
+- [E] Calling the base constructor as in C#: `constructor(i32 x) : base(x) { ... }`
 - [E] Destructor: `destructor() { ... }`
-- [E]Classes can have virtual and abstract methods that are overwritten or implemented in subclasses.
-- [E] Spelling as in C#: Keywords `virtual` and `abstract`. Methods without `virtual` are not overwritable. A class with abstract methods is declared `abstract class` and cannot be generated with `new`. `override` is also mandatory when implementing an abstract method.
-- [E] Properties as in C#(`int number {get; set;}`): deferred to a later version.
-- [E] Downcasts as a checking query with the new keyword `as`: `ref Circle? c = s as Circle;` provides `null` when `s` is not `Circle`; then the null check takes effect.
-- [E] `==` on objects is only allowed if the class imports the mixin `Equatable`; then `==` calls the method `equals`. Comparison with `null` is always allowed. Identity checks the built-in function `same(a, b)`.
+- [E] Classes can have virtual and abstract methods, which subclasses override or implement.
+- [E] Notation as in C#: keywords `virtual` and `abstract`. Methods without `virtual` cannot be overridden. A class with abstract methods is declared as `abstract class` and cannot be created with `new`. `override` is mandatory for the implementation of an abstract method too.
+- [E] Properties as in C# (`int number {get; set;}`): deferred to a later version.
+- [E] Downcasts as a checking query with the new keyword `as`: `ref Circle? c = s as Circle;` yields `null` if `s` is not a `Circle`; after that the null check applies.
+- [E] `==` on objects is allowed only if the class imports the mixin `Equatable`; then `==` calls the method `equals`. Comparison with `null` is always allowed. The built-in function `same(a, b)` checks identity.
 
 ## 9. Mixins
 
-- [E] A mixin brings only methods, not its own state. `import MyMixin;` In the class it acts as if the methods were defined directly there.
-- [E] A mixin declares its requirements for the class as methods without a hull. The compiler checks the mixin on the definition and only the requirements when imported.
+- [E] A mixin brings only methods, no state of its own. `import MyMixin;` in the class has the same effect as if the methods were defined directly there.
+- [E] A mixin declares its requirements for the class as methods without a body. The compiler checks the mixin at its definition and, at the import, only the requirements.
 - [E] A mixin is also a type: it replaces interfaces and serves as a constraint for type parameters (`class List<T : Printable>`).
-- [A] Name conflicts between Mixins or with the class are a compiler error that must be explicitly resolved.
-- [E] A conflict is resolved by the class itself defining the method with `override`; in this `Printable::describe()` specifically calls the version of a mixin (section 20).
+- [A] Name conflicts between mixins or with the class are a compiler error that must be resolved explicitly.
+- [E] The class resolves a conflict by defining the method itself with `override`; inside it, `Printable::describe()` calls the version of a particular mixin (Section 20).
 
-## 10. Type 10 parameters
+## 10. Type parameters
 
-- [E] Type parameters are possible without the problems of C++ templates and Java type erasure.
-- [A] Implementation: Generics are checked against their constraints on the definition. Type arguments are retained in the interpreter at runtime, and in the release their own code is generated per type.
-- [E] Several constraints are connected to `&`: `class SortedList<T : Comparable & Printable>`.
-- [E] Static access to a generic type: `List<Foo>::create()`.
-- [E] Generic types are invariant: `List<Circle>` is not `List<Shape>`.
-- [E] Generic methods: `static T max<T : Comparable>(T a, T b) { ... }` Type arguments are only derived from the arguments when called, never written out (`max<i32>(a, b)` would be a comparison).
+- [E] Type parameters are possible, without the problems of C++ templates and of type erasure in Java.
+- [A] Implementation: generics are checked against their constraints at the definition. In the interpreter, type arguments are kept at run time; in release mode separate code is generated for each type.
+- [E] Several constraints are joined with `&`: `class SortedList<T : Comparable<T> & Printable>`.
+- [E] Static access on a generic type: `List<Foo>::create()`.
+- [E] Generic types are invariant: `List<Circle>` is not a `List<Shape>`.
+- [E] Generic methods: `static T max<T : Comparable<T>>(T a, T b) { ... }`. In a call, type arguments are only derived from the arguments and never written (`max<i32>(a, b)` would be a comparison). If a type parameter cannot be derived, this is a compiler error.
 
 ## 11. Control structures, enums, exceptions, lambdas
 
 - [E] `if`, `for`, `while`, `do`-`while`, `switch`-`case` as in the C family.
-- [A] `switch` without fallthrough and with completeness check.
+- [A] `switch` without fallthrough and with a check for completeness.
 - [A] Enums with optional data per variant.
-- [E] variants without data may have a fixed numerical value: `enum Color { Red = 1, Green = 2 }`. `cast<i32>(c)` provides the value (without indication the position), `cast<Color>(n)` flips when no value fits. `==` is available for enums without data.
-- [A] As a stand-alone expression statement, only calls, assignments and `++`/`--` are allowed (such as Java/C#).
-- [E] Assignments (also `+=` etc.) are only statements, not expressions; `++` and `--` may also be in expressions (section 21).
+- [E] Variants without data may carry a fixed integer value: `enum Color { Red = 1, Green = 2 }`. `cast<i32>(c)` yields the value (the position if none is given), `cast<Color>(n)` throws if no value matches. `==` exists for enums without data.
+- [A] As an expression statement of its own, only calls, assignments and `++`/`--` are allowed (as in Java/C#).
+- [E] Assignments (`+=` etc. too) are only statements, not expressions; `++` and `--` may also stand in expressions (Section 21).
 - [E] Exceptions.
-- [A] Exceptions are unchecked (no `throws` lists); `try`/`catch`/`finally`; Destructors run at Unwinding.
-- [E] Only `own` objects of subclasses of `cres.core.Exception` are thrown; program errors are not catchable (Section 22).
-- [E] Lambdas in C# spelling: `(i32 a) => ausdruck` or `(i32 a) => { ... }`.
-- [E] Normal Lambda: captures variables automatically by borrow (reading or changing, depending on the body) and may only be passed as an argument, not saved.
-- [E] `own`-Lambda (`own (i32 x) => x + offset`): recorded by value. Primitive values are copied, strings and `shared` objects are shared, `own` objects are moved in. Only `own`-Lambdas may be returned or stored.
-- [E] Function types: `Func<Param1, ..., Rückgabetyp>` Parameters bear the same markings as method parameters: `Func<mut Foo, void>` borrows variable, `Func<own Foo, void>` adopts (Section 23).
-- [E]Loop over arrays: `for (string c : colors) { ... }`; the element is borrowed. `for (mut Foo f : mut list) { ... }`.
-- [E] Function types without return value: `Func<i32, void>`; without parameters: `Func<void>` or `Func<string>`. `void` is allowed as a type argument only in the last place of `Func`.
+- [A] Exceptions are unchecked (no `throws` lists); `try`/`catch`/`finally`; destructors run during unwinding.
+- [E] Only `own` objects of subclasses of `cres.core.Exception` are thrown; program errors cannot be caught (Section 22).
+- [E] Lambdas in C# notation: `(i32 a) => expression` or `(i32 a) => { ... }`. No capture list.
+- [E] Ordinary lambda: captures variables automatically by borrowing (read-only or mutable, depending on the body) and may only be passed as an argument, not stored.
+- [E] `own` lambda (`own (i32 x) => x + offset`): captures by value. Primitive values are copied, strings and `shared` objects are shared, `own` objects are moved in. Only `own` lambdas may be returned or stored.
+- [E] Function types: `Func<Param1, ..., ReturnType>`. Parameters carry the same markings as method parameters: `Func<mut Foo, void>` borrows mutably, `Func<own Foo, void>` takes ownership (Section 23).
+- [E] Loop over arrays: `for (string c : colors) { ... }`; the element is borrowed. Mutable: `for (mut Foo f : mut list) { ... }`.
+- [E] Function types without a return value: `Func<i32, void>`; without parameters: `Func<void>` or `Func<string>`. As a type argument, `void` is allowed only in the last position of `Func`.
 
-## 12. Threads and C-Connection
+## 12. Threads and C interop
 
-- [A] Version 1: Each object belongs to one thread; transfer to another thread only by `own`.
-- [A] C-link (FFI): reset until the voice core stands.
+- [A] Version 1: every object belongs to one thread; it is handed over to another thread only with `own`. (Superseded by M25, see below.)
+- [A] C interop (FFI): deferred until the core of the language is finished. (Superseded: it exists since M10, Chapter 15.)
 - [E] C interop as milestone M10 (decided on 27.11.2026; the rules follow in a chapter of their own in the specification):
   - Declaration as an `extern` class: `extern("z") class Zlib { static ui32 crc32(ui32 crc, byte[] data); }`. It contains only static methods without a body; the name in parentheses is the C library without prefix and extension (`z` → `libz.so`, `z.dll`). `extern` becomes a reserved word.
-  - Values and handles cross the boundary: integers, `f32`, `f64`, `bool` and `byte`; `string` as copied UTF-8 with a terminating null byte; `byte[]` borrowed for the duration of the call as pointer and length (`mut byte[]` when C writes into it); opaque handles as a type that exists only as `own` and calls a named C function when released. No pointers in Cres, no callbacks, no structs by value, no variadic functions.
+  - Values and handles cross the boundary: integers, `f32`, `f64`, `bool` and `byte`; `string` as copied UTF-8 with a terminating null byte; `byte[]` borrowed for the duration of the call as pointer and length (`mut byte[]` when C writes into it); opaque handles as a type that exists only as `own` and calls a named C function when released. No pointers in Cres, no callbacks, no structs by value, no variadic functions. (Callbacks exist since M35, R-15.24 to R-15.28.)
   - Safety boundary per project: only a project with `native: true` in `cres.yaml` may declare `extern` classes. Whoever uses such a library must allow it explicitly in `dependencies` (`allowNative: true`); otherwise the requirement is an error. `project` and `cres.lock` show which libraries bring C code. R-12.6 (no undefined behavior) holds for everything outside the called C code.
   - Both compilers execute C calls: the `cresc` interpreter remains the reference (R-12.3) and loads the library at run time (`libloading`, calls via `libffi`); `crescc` generates direct C calls and links the library when building.
 - [E] V-15.1 to V-15.9 (Chapter 15, adopted on 27.11.2026): handle types as a declaration of their own `extern("lib") handle H(freeFn);` with `handle` as a keyword only after `extern(…)`; method name equals C symbol, no overloading; `byte[]` becomes pointer and `size_t` in C; a string returned by C still belongs to C and is copied; all libraries are loaded before `main`, a missing one is a build error in release mode and a program error at start in debug mode (new item in R-12.5); standard output and standard error are flushed before every C call; `nativePaths` in `cres.yaml`; permission edge by edge, a library brings C code if it is `native` or depends on such a library; new kind of program error `NativeError`.
 - [E] Threads as milestone M11 (decided on 27.11.2026; the rules follow in a chapter of their own in the specification):
-  - Two ways to start a thread: `Thread::spawn(own lambda)` returns an `own Thread<T>` whose `join()` returns the result as `own T`; a scope starts threads that may borrow data of the enclosing block for reading, and it ends only when all its threads have ended. What crosses to another thread is an `own` value or a read-only borrow whose tree contains no `shared` or `weak` references (R-12.12); strings get an atomic counter.
+  - Two ways to start a thread: `Thread::spawn(own lambda)` returns an `own Thread<T>` whose `join()` returns the result as `own T`; a scope starts threads that may borrow data of the enclosing block for reading, and it ends only when all its threads have ended. What crosses to another thread is an `own` value or a read-only borrow whose tree contains no `shared` or `weak` references (R-12.12); strings get an atomic counter. (`own Thread<T>` is superseded by V-16.1: `Thread` without and `Task<T>` with a result; M25 allows `shared` across threads.)
   - Threads exchange data only through channels: `Channel<T>` with `send(own T)` and `receive()`; values move by `own`. There is no shared mutable state, no mutex and no atomics; every object keeps belonging to exactly one thread. Lifted by M25 (2.12.2026, see below).
   - Both compilers run real operating system threads; the `cresc` interpreter remains the reference (R-12.3) and becomes thread-safe for this. Conformance tests check only what the language fixes (order within a channel, results after `join`), not the interleaving.
   - An exception that leaves a thread ends it; `join()` throws it again in the waiting thread. A program error ends the whole program as before.
 - [E] V-16.1 to V-16.11 (Chapter 16, adopted on 27.11.2026): `Thread` without and `Task<T>` with a result, since `void` is no type argument; `spawnWith(input, body)` for mutable working data; channels as a tuple of `Sender<T>` and `Receiver<T>` with internal synchronization, closing by release, `send` returns `bool`, `receive` returns `T?`; built-in constraint `Transferable`; every exception class must be transferable; new kind of program error `ThreadError`, also for a detected deadlock; several permitted behaviors with threads, ordered only by start, `join`, end of a scope and channels; a program error cancels all other threads at their next cancellation point, and every thread unwinds before the program ends; `Thread::sleep`; `Scope.spawn` without a handle.
-- [E] Thread pools as milestone M12 (decided on 28.11.2026; the rules extend chapter 16):
+- [E] Thread pools as milestone M12 (decided on 28.11.2026; the rules extend Chapter 16):
   - `ThreadPool::open(i64 n)` returns an `own ThreadPool` with at most `n` worker threads (`n < 1` is a `ThreadError`). `start(own lambda)` and `submit(own lambda)` accept tasks and check their lambda like `Thread::spawn` (R-16.9). `submit` returns an ordinary `own Task<T>`, for which `join`, rethrowing an exception and R-16.4 hold unchanged; a task may outlive its pool. `wait()` waits for all accepted tasks; releasing the pool waits likewise and then ends its worker threads. There is no global pool and no discarding of accepted tasks.
   - Bounded scopes: `Thread::scope(n, lambda)` runs at most `n` threads of the scope at the same time; the read-only borrows of R-16.12 hold unchanged, and a scope still has no handle.
   - Deadlock: a queued task counts for R-16.19 as a thread that cannot proceed while all worker threads of its pool or scope are busy. If they all wait, that is a `ThreadError`; the pool does not grow by itself.
   - `Thread::cores()` returns the number of processor cores, at least 1.
   - `crescc` runs `Thread::spawn` and scopes internally on reused worker threads (lightweight threads according to R-16.23); this changes only the performance.
-- [E] Selection, timeouts and concurrent processes as milestone M14 (decided on 28.11.2026; the rules extend chapter 16 and the `cres.process` section of the Standard Library chapter):
-  - Timeouts via `cres.time.Duration`: `Receiver.tryReceive()` and `receiveWithin(d)` return `T?`; after `null`, `isClosed()` tells whether the channel is empty and every sender has been released. That is final, because every channel has exactly one receiver (V-16.3); there is no separate result type. `Thread`, `Task` and `ThreadPool` get `waitWithin(d)`, which returns whether everything has finished; `Thread::sleep(Duration)` complements `sleep(i64)`. Waiting with a timeout does not count as waiting for R-16.19; programs whose output depends on a timeout expiring have several allowed behaviours (V-16.8).
+- [E] Selection, timeouts and concurrent processes as milestone M14 (decided on 28.11.2026; the rules extend Chapter 16 and the `cres.process` section of the Standard Library chapter):
+  - Timeouts via `cres.time.Duration`: `Receiver.tryReceive()` and `receiveWithin(d)` return `T?`; after `null`, `isClosed()` tells whether the channel is empty and every sender has been released. That is final, because every channel has exactly one receiver (V-16.3); there is no separate result type. `Thread`, `Task` and `ThreadPool` get `waitWithin(d)`, which returns whether everything has finished; `Thread::sleep(Duration)` complements `sleep(i64)`. Waiting with a timeout does not count as waiting for R-16.19; programs whose output depends on a timeout expiring have several allowed behaviors (V-16.8).
   - Selection without new syntax: `Select` in `cres.sync`. `add(r)` registers a borrowed receiver and returns its index; `wait()` returns the index of a ready receiver (a value is available or the channel is closed), `waitWithin(d)` the same as `i64?` with `null` on expiry. Afterwards `tryReceive()` takes the value without a race, because nobody else receives from that channel. Which of several ready receivers is reported is unspecified. `Select.wait()` without a timeout counts as waiting for R-16.19.
   - Concurrent processes: `Process::start(program, args, workDir)` returns an `own Child` whose standard input (writing text) and standard and error output (reading text line by line like `TextReader`) can be taken out as separate `own` ends and passed to other threads, so that both outputs can be read at the same time. `wait()` returns the exit code, `waitWithin(d)` returns it as `i32?`, `kill()` terminates the process. Releasing a running `Child` closes its standard input and waits for it to end, like releasing a thread handle (R-16.4); whoever does not want to wait calls `kill()` first. Program, arguments, working directory, exit code and start failures as for `run` (R-13.43). Waiting for a process and reading its outputs do not count as waiting for R-16.19, like reading input.
   - Both compilers execute this: the interpreter `cresc` remains the reference (R-12.3) and lets other threads run while waiting with a timeout, in `Select.wait()` and while reading from a process; `crescc` waits on condition variables with a timeout and reads the streams through the system's pipes.
 - [E] V-16.16 to V-16.22 (Chapter 16, adopted on 28.11.2026): timeouts as a borrowed `Duration` on the monotonic clock, zero or negative means only check; no separate result type, `isClosed()` distinguishes "closed" from "nothing there"; `waitWithin` on handles consumes nothing and does not throw, on pools it acts like `wait()` when `true`; waiting with a timeout, for processes and at their ends does not count as deadlock; `Select.add` borrows the receiver only for the call and remembers the channel, because borrows never live in fields; readiness stays until a receive, which ready channel is reported is unspecified; a channel without a receiver is never ready.
 - [E] Networking with `cres.net` as milestone M15 (decided on 28.11.2026; the rules follow as a new Section 25 of the Standard Library chapter):
-  - Scope: TCP, UDP and name resolution over IPv4 and IPv6, blocking; concurrent connections run in their own threads according to chapter 16. No new syntax, no shared mutable state.
+  - Scope: TCP, UDP and name resolution over IPv4 and IPv6, blocking; concurrent connections run in their own threads according to Chapter 16. No new syntax, no shared mutable state.
   - Addresses: `IpAddress` as a value with `parse`, `toString`, `isV4` and `isLoopback`; `SocketAddress` from address and port. `Dns::resolve(host)` returns `IpAddress[]` in the system's order; a name without an address is a `NetException`.
   - TCP: `TcpStream::connect(host, port)` and `connectWithin(host, port, d)` try the addresses in order and return an `own TcpStream`. As with `Child` (R-13.64), the reading and writing ends can be taken out as separate `own` values with `takeReader()` and `takeWriter()` and given to different threads, so that sending and receiving run at the same time. Bytes and text as UTF-8 are read and written, text also line by line as with `TextReader`. Reading with a timeout (`readWithin`, `readLineWithin`) returns `null` on expiry; afterwards `atEnd()` tells whether the other side has finished, like `isClosed()` on `Receiver`. `shutdownWrite()` or releasing the writing end signals the end to the other side; releasing the last part closes the connection.
   - Server: `TcpListener::bind(host, port)`, port 0 picks a free port, which `localAddress()` reports; `accept()` returns an `own TcpStream`, `acceptWithin(d)` a `TcpStream?`; `peerAddress()` reports the other side.
-  - UDP: `UdpSocket::bind(host, port)`, `sendTo(SocketAddress, Slice<byte>)`, `receive()` returns an `own Datagram` with data and sender, `receiveWithin(d)` a `Datagram?`. A datagram has at most 65,507 bytes; loss, duplication and ordering as on the network; programs whose output depends on them have several allowed behaviours (V-16.8).
+  - UDP: `UdpSocket::bind(host, port)`, `sendTo(SocketAddress, Slice<byte>)`, `receive()` returns an `own Datagram` with data and sender, `receiveWithin(d)` a `Datagram?`. A datagram has at most 65,507 bytes; loss, duplication and ordering as on the network; programs whose output depends on them have several allowed behaviors (V-16.8).
   - Errors: `NetException` is an `IOException`; `path` carries the target as `host:port`, the wording is not fixed (V-13.12).
   - `TcpStream`, its ends, `TcpListener` and `UdpSocket` can be neither created with `new` nor copied, are transferable (R-16.7) and synchronized internally like the ends of a `Child` (R-13.62). Waiting in `connect`, `accept`, while reading and in `receive` does not count as waiting for R-16.19, like reading input.
   - Both compilers execute this: `cresc` remains the reference (R-12.3), builds on `std::net` and releases the interpreter for other threads while waiting; `crescc` uses Winsock 2 on Windows (started on first use) and BSD sockets on POSIX in `cres_rt.c`, name resolution via `getaddrinfo`, timeouts via `poll` or `WSAPoll`. Only sockets, resolution and reading and writing bytes with a deadline are built in; lines, UTF-8 and parsing addresses are Cres source.
-- [E] HTTPS and `cres.http` as milestone M18 (decided on 29.11.2026; the rules follow as new Sections 26 and 27 of the Standard Library chapter):
+- [E] HTTPS and `cres.http` as milestone M18 (decided on 29.11.2026; the rules follow as new Sections 26 and 27 of the Standard Library chapter; HTTP is superseded by V-13.84 and has been in the separate library `creslib.http` since 8.12.2026):
   - TLS: `cres.tls` with `Tls::connect(host, port, config)` and `connectWithin(host, port, config, d)`, which return an `own TcpStream`, over TCP, TLS 1.2 or newer. The client verifies the certificate chain and the host name against the system's certificate store; `TlsConfig.trust(pem)` additionally accepts certificate authorities as PEM text. Verification cannot be switched off. Server: `TlsListener::bind(host, port, config)` with certificate and key as PEM (`TlsConfig::server(certPem, keyPem)`), `accept()` and `acceptWithin(d)` as with `TcpListener`; the handshake runs in `accept`. Reading, writing, ends that can be taken out, `shutdownWrite()` and timeouts as with `TcpStream`.
   - Errors: handshake, verification and broken connections result in a `TlsException`, which is a `NetException`; `path` carries the target as `host:port`, the wording is not fixed (V-13.12).
   - HTTP: `cres.http` with `Url` (`parse`, schemes `http` and `https`), `Headers` (names case-insensitive, order preserved, names may occur several times), `Request` and `Response` with method or status, headers and a body as bytes or as UTF-8 text. `HttpClient` with `get(url)` and `send(own Request)`, timeouts for connecting and for the response, at most 5 redirects and none from `https` to `http`; when reading, `Content-Length` and `chunked`. A status of 400 or above is not an exception; network errors, an expired timeout and malformed responses result in an `HttpException`, which is a `NetException`.
-  - Server: `HttpServer` over a `TcpListener` or `TlsListener`; a handler lambda borrows the `Request` and returns an `own Response`; `accept()` returns a transferable `HttpConnection`, so that a connection can be answered in a thread of its own according to chapter 16. An exception in the handler becomes a 500 response, and the server keeps running. HTTP/1.1 with `Connection: close`.
+  - Server: `HttpServer` over a `TcpListener` or `TlsListener`; a handler lambda borrows the `Request` and returns an `own Response`; `accept()` returns a transferable `HttpConnection`, so that a connection can be answered in a thread of its own according to Chapter 16. An exception in the handler becomes a 500 response, and the server keeps running. HTTP/1.1 with `Connection: close`.
   - Not in M18: HTTP/2, keep-alive, compression, cookies, proxies, client certificates, ALPN.
   - Both compilers execute this: `cresc` remains the reference (R-12.3) and uses `native-tls` (SChannel on Windows, OpenSSL on Linux); `crescc` uses SChannel on Windows in `cres_tls.h` and on Linux OpenSSL 3, which is loaded only on first use (`dlopen` of `libssl.so.3`). Building from the seed thus still needs only a C compiler, and only programs that actually use TLS need the library. Built in are only the handshake, verification and reading and writing of encrypted bytes; `cres.http` is Cres source.
-- [E] Shared state as milestone M25 (decided on 2.12.2026; the rules extend chapter 16), lifts the exclusion from M11:
+- [E] Shared state as milestone M25 (decided on 2.12.2026; the rules extend Chapter 16), lifts the exclusion from M11:
   - `Mutex<T>` and `RwLock<T>` with transferable `T` own their value; code on it runs only in the thread holding the lock. Access only through a lambda that borrows the value for the duration of the call (`lock`, `lockWhen` in place of condition variables, `lockWhenWithin`, `read`, `write`); the lock is never handed out as an object. This needs no new form of borrow and no new syntax.
   - `AtomicI64` and `AtomicBool` with `load`, `store`, `add` (with overflow check), `swap` and `compareSet`, sequentially consistent only.
   - All four are internally synchronized, transferable handles like `Sender`; `clone()` returns another handle to the same state.
@@ -199,249 +199,249 @@ Status abbreviation: **[E]** expressly decided, **[A]** proposed and accepted wi
 
 ## 13. Source files and project structure
 
-- [E] Source files only. `package my.pkg;` At the beginning of the file.
+- [E] Only source files. `package my.pkg;` at the beginning of the file.
 - [E] Package names must not contain keywords (`package my.package;` is an error).
-- [E] Optional `using` statements to use classes without fully qualified names.
-- [E] The package name must correspond to the directory relative to the source folder: `src/my/pkg/Foo.cres` contains `package my.pkg;`.
-- [E] Project file `cres.yaml` in the project directory with entries `name`, `version`, `type` (`executable` or `library`), `main` (for programs only: source file with `main`), `sources` (source folder), `dependencies` and `symbols` (own icons per mode).
-- [E] Dependencies are entered in `dependencies`: local with `name` and `path`, from the central register with `name` and `version` (Section 13b).
-- [E] The packages of a library begin with their name (`mathlib.geometry`), so two libraries can never contain the same package.
-- [E] Only directly entered dependencies can be used. Types from the dependencies of a library can only use a project if it enters them itself.
-- [E] Libraries are shipped in the interim representation, sharing the debug and release modes, so that the release compiler can generate generic types of a library for new type arguments.
-- [E]Clarification (21.11.2026): Because `#if` is resolved before parsing, the intermediate representation depends on the mode and operating system. A library is therefore published as source text; the intermediate representation is built from it for each combination (section 13b). The compiler thus always has the intermediate representation available for generic types.
-- [E] Conditional compilation over lines beginning with `#`: `#if debug`, `#else`, `#endif`. Inactive branches are skipped during parsing, i.e. checked neither syntactically nor semantically.
-- [E] In addition `#elif`; conditions with `!`, `&&`, `||` and brackets, e.g. `#if debug && !windows`.
-- [E] Predefined symbols: exactly one of `debug` or `release` and the operating system ()`windows`, `linux`, `macos` Own icons only in the project file, not in the code; there is no `#define`.
+- [E] Optional `using` declarations to use classes without their fully qualified name.
+- [E] The package name must correspond to the directory relative to the source directory: `src/my/pkg/Foo.cres` contains `package my.pkg;`.
+- [E] Project file `cres.yaml` in the project directory with the entries `name`, `version`, `type` (`executable` or `library`), `main` (only for programs: the source file with `main`), `sources` (source directories), `dependencies` and `symbols` (own symbols per mode).
+- [E] Dependencies are entered in `dependencies`: local ones with `name` and `path`, those from the central registry with `name` and `version` (Section 13b). (Version 1 has no central registry with a fixed address; `registry` or `CRES_REGISTRY` names the registry, R-11.26.)
+- [E] The packages of a library begin with its name (`mathlib.geometry`). In this way two libraries can never contain the same package.
+- [E] Only dependencies that are entered directly can be used. A project can use types from the dependencies of a library only if it enters these dependencies itself.
+- [E] Libraries are delivered in the intermediate representation that debug and release mode share. Only in this way can the release compiler generate generic types of a library for new type arguments. (Superseded: in version 1 the compiler translates every library from its source code; the intermediate representation is an outlook, R-11.22.)
+- [E] Clarification (21.11.2026): because `#if` is resolved before parsing, the intermediate representation depends on the mode and the operating system. A library is therefore published as source code; the intermediate representation is built from it for each combination (Section 13b). The compiler thus always has the intermediate representation available for generic types.
+- [E] Conditional compilation with lines that begin with `#`: `#if debug`, `#else`, `#endif`. Inactive branches are skipped before parsing, so neither their syntax nor their semantics is checked.
+- [E] Also `#elif`; conditions with `!`, `&&`, `||` and parentheses, e.g. `#if debug && !windows`.
+- [E] Predefined symbols: exactly one of `debug` or `release`, and the operating system (`windows`, `linux`, `macos`). Own symbols only in the project file, not in the code; there is no `#define`.
 
 ## 13a. Export
 
-- [E] `export` ahead `class`, `mixin` or `enum` makes one guy usable in other projects. `export` A guy is only visible in his own project.
-- [E] Members are not exported individually. In another project, a member is visible if his type is exported and the member is `public`; for subclasses in other projects, additionally `protected`.
-- [E] Public members of exported types may use only exported types in their signature; otherwise, the compiler will report an error.
+- [E] `export` before `class`, `mixin` or `enum` makes a type usable in other projects. Without `export` a type is visible only in its own project.
+- [E] Members are not exported individually. A member is visible in another project if its type is exported and the member is `public`; for subclasses in other projects also if it is `protected`.
+- [E] Public members of exported types may use only exported types in their signature; otherwise the compiler reports an error.
 
-## Central directory for libraries
+## 13b. Central registry for libraries
 
-Points with [A] are from the proposal and were adopted without objection.
+Decided on 21.11.2026. Points with [A] come from the proposal and were accepted without objection.
 
-- [E] Name with Owner: A library in the directory is called `besitzer.name` (`acme.json`); the owner is a user or organization account; the library's packages begin with this name (`acme.json.parser`). Owner and library names must not contain keywords.
-- [E] Version resolution after Minimal Version Selection (like Go): Each dependency is called a minimum version; for each library, the highest minimum version is taken. per program, each library exists only in one version; if dependencies require different main versions, this is an error. Two main versions side by side are only available under different names (`acme.json2`).
-- [E] Source code is published. The directory reproducibly builds the intermediate representation for the six standard combinations (`debug`/`release` × `windows`/`linux`/`macos`). The compiler loads the appropriate variant; if it has its own symbols or a missing variant, it builds it itself.
-- [A] Versions follow Semantic Versioning. `cres publish` compares the exported interface (exported types with their `public` and `protected` members) to the previous version; removed or modified parts require a new main version, new parts a new minor version. Otherwise, the list shall reject publication.
-- [A] Lock file `cres.lock` with exact version and checksum of each library. A public log of all published checksums makes subsequent exchanges recognizable.
+- [E] Names with an owner: a library in the registry is called `owner.name` (`acme.json`); the owner is a user or organization account. The packages of the library begin with this name (`acme.json.parser`). Owner names and library names must not contain keywords.
+- [E] Version resolution by Minimal Version Selection (like Go): every dependency names a minimum version; for each library the highest minimum version that is named is taken. A program contains every library in only one version; if dependencies require different major versions, this is an error. Two major versions next to each other exist only under different names (`acme.json2`).
+- [E] Source code is published. From it the registry builds the intermediate representation reproducibly for the six standard combinations (`debug`/`release` × `windows`/`linux`/`macos`). The compiler loads the matching variant; with own symbols or if a variant is missing, it builds it itself. (In version 1 the registry delivers only source code, R-11.22.)
+- [A] Versions follow Semantic Versioning. `crescc publish` compares the exported interface (exported types with their `public` and `protected` members) with the previous version; removed or changed parts require a new major version, new parts a new minor version. Otherwise the registry rejects the publication.
+- [A] Lock file `cres.lock` with the exact version and checksum of every library. A public log of all published checksums makes a later replacement detectable.
 - [A] Published versions are immutable; instead of being deleted, they are marked as withdrawn. Existing lock files continue to build.
-- [A] Entry in `cres.yaml`: `dependencies` with `name` and `version` (minimum version) or `path`; optional `registry` for own or mirrored directory.
-- [A] Not in version 1: optional functions of a library (such as `features` in Cargo), multiple versions of the same library in a program, scripts that run when built.
-- [E] The standard library is under the reserved owner `cres` (`cres.collections`, `cres.io`); no one else can publish under `cres`.
-- [E] The directory on the network (decided on 29.11.2026, milestone M18; the rules follow as Section 5b of chapter 11):
+- [A] Entry in `cres.yaml`: `dependencies` with `name` and `version` (minimum version) or `path`; optionally `registry` for an own or mirrored registry.
+- [A] Not in version 1: optional features of a library (such as `features` in Cargo), several versions of the same library in one program, scripts that run during the build.
+- [E] The standard library is under the reserved owner `cres` (`cres.collections`, `cres.io`); nobody else can publish under `cres`. Its scope follows in Chapter 13.
+- [E] The registry on the network (decided on 29.11.2026, milestone M18; the rules follow as Section 5b of Chapter 11):
   - `registry` in `cres.yaml` and `CRES_REGISTRY` accept a URL as well as a folder: `https` always, `http` only for an address on the local machine.
-  - `crescc registry serve <folder>` serves a directory in the file system (R-11.26) read-only over HTTPS (or HTTP on loopback), with port, certificate and key as options. Publishing and withdrawing still happen with `crescc publish` and `withdraw` on the directory's machine; accounts and publishing over the network are not part of M18.
+  - `crescc registry serve <folder>` serves a registry in the file system (R-11.26) read-only over HTTPS (or HTTP on loopback), with port, certificate and key as options. Publishing and withdrawing still happen with `crescc publish` and `withdraw` on the registry's machine; accounts and publishing over the network are not part of M18.
   - Protocol under `/v1/`: the versions of a library with a mark for withdrawn ones, a manifest per version with path and SHA-256 of each file, the individual files and the checksum log.
   - The public checksum log is a sequence of entries (sequence number, library, version, checksum of the library, hash of the previous entry). `publish` and `withdraw` append, nothing is changed. The client remembers the last entry it has seen and rejects a log that does not start with the known one.
   - Downloaded libraries are kept in a cache (`CRES_CACHE`, otherwise a folder in the user directory). A library is used only after it has been checked against the manifest, the log and `cres.lock`. If everything locked is in the cache, the compiler builds without network.
-  - Not in M18: signatures, prebuilt intermediate representations, mirrors and the combination of several directories.
+  - Not in M18: signatures, prebuilt intermediate representations, mirrors and the combination of several registries.
 
-## 14. Variables and Constants
+## 14. Variables and constants
 
-- [E] `const` identifies constants.
-- [E] Type inference with `var`: The type results from the initialization expression.
-- [E] Exactly one variable per declaration; `i32 a, b;` does not exist. Several variables at once are introduced only by Tuple Declaration: `(i32 a, string b) = f();`
-- [E] In the `for` head also a Tuple declaration is allowed: `for ((i32 i, i32 j) = (0, n); i < j; i++, j--) { ... }`
-- [E] Local `const` variables may be calculated at maturity but not reallocated.
-- [E] `const` applies low: No `mut` methods may be invoked on a `const` object.
-- [E] `const` fields are set only in the constructor. `static const` Requires a value that is fixed at compile time.
-- [E] Parameters do not carry `const`; without `mut` they are only legible anyway.
-- [E] Secure initialization: Local variables must be assigned on each path before the first reading; there are no default values. Nullable fields without initializers are `null`; all others are set by the constructor.
+- [E] `const` marks constants.
+- [E] Type inference with `var`: the type follows from the initializer expression.
+- [E] Exactly one variable per declaration; `i32 a, b;` does not exist. Several variables at once are introduced only by a tuple declaration: `(i32 a, string b) = f();`
+- [E] A tuple declaration is also allowed in the `for` header: `for ((i32 i, i32 j) = (0, n); i < j; i++, j--) { ... }`
+- [E] Local `const` variables may be computed at run time but not reassigned.
+- [E] `const` is deep: no `mut` methods may be called on a `const` object.
+- [E] `const` fields are set only in the constructor. `static const` requires a value that is known at compile time.
+- [E] Parameters do not carry `const`; without `mut` they are read-only anyway.
+- [E] Safe initialization: local variables must be assigned on every path before they are first read; there are no default values. Nullable fields without an initializer are `null`; the constructor sets all others.
 
 ## 15. Built-in functions and standard library
 
-- [E] `assert` is tested in both modes and throws at `false` (section 19).
-- [E] Built-in functions in version 1: `print(string)` and `assert(bool, string)`, plus `replace` and `take` for fields (section 17, V-3) and `same(a, b)` for the identity of objects (section 8) and `fail(text)` for a deliberate program error (section 22).
-- [E] Scope of the standard library: first cut, sufficient for a self-translating compiler (section 24).
+- [E] `assert` is checked in both modes and throws on `false` (Section 19).
+- [E] Built-in functions in version 1: `print(string)` and `assert(bool, string)`, also `replace` and `take` for fields (Section 17, V-3), `same(a, b)` for the identity of objects (Section 8) and `fail(text)` for a deliberate program error (Section 22).
+- [E] Scope of the standard library: a first cut that is sufficient for a self-hosting compiler (Section 24).
 
-## 16. Findings from the Grammar Test
+## 16. Findings from the grammar test
 
-The grammar is available as "Cres.g4" and has been tested.
+The grammar exists as "Cres.g4" and has been tested. The following points were fixed during the implementation and then confirmed:
 
-- [E] Lambdas are at the expression level. The hull reaches to the end of the surrounding expression; as an operand or for a direct call, a lambda must be clamped. `(i32 x) => x + 1` Ambiguous.
-- [E] Case marks are literals, constant or variant names and variants with bindings (`case Circle(r):`, qualified `case Shape::Circle(r):`), not any expressions. `Circle(r)` At the same time call and pattern.
-- [E] Shift operators consist of two tokens so that `List<List<i32>>` is readable. side effect: `a > > b` with space is accepted.
-- [E] To the left of `=` is only a name, field, index access or tuple.
+- [E] Lambdas stand at expression level. The body reaches to the end of the surrounding expression; as an operand or for a direct call a lambda must be put in parentheses. Without this rule `(i32 x) => x + 1` is ambiguous.
+- [E] Case labels are literals, names of constants or variants, and variants with bindings (`case Circle(r):`, qualified `case Shape::Circle(r):`), not arbitrary expressions. Otherwise `Circle(r)` would be a call and a pattern at the same time.
+- [E] Shift operators consist of two tokens so that `List<List<i32>>` can be parsed. Side effect: `a > > b` with spaces is accepted.
+- [E] To the left of `=` there is only a name, a field access, an index access or a tuple. (Since M54 also a tuple element such as `t.0`, R-8.19.)
 
-Findings from the test, meanwhile decided:
+Findings from the test that have been decided since:
 
-- [E] Keywords in package names are prohibited (see Section 13).
-- [E] The copy is called `copy(a)` (see Section 8).
-- [E] `List<Foo>::create()` is permitted (see Section 10; originally with `.`, since 20.11.2026 with `::`).
-- [E] All keywords remain reserved, including `shared`, `weak`, `own`, `base` and `cast` The only exception is `main`.
+- [E] Keywords in package names are forbidden (see Section 13).
+- [E] The copy is made with `copy(a)` (see Section 8).
+- [E] `List<Foo>::create()` is allowed (see Section 10; originally with `.`, since 20.11.2026 with `::`).
+- [E] All keywords remain reserved, including `shared`, `weak`, `own`, `base` and `cast`. The only exception is `main`. (Later `where` and `handle` were added, which are keywords only in one place, R-7.30 and V-15.1.)
 
-## 17. Determinations from the Ownership Core calculus
+## 17. Decisions from the ownership core calculus
 
-In the preparation of Chapter 5 (“Cres Ownership Core Calculus”), the following points were raised and decided on 18.11.2026, where the reasons are in Section 2.
+The following points came up while Chapter 5 (“Cres Ownership Core Calculus”) was being written and were decided on 18.11.2026. Section 2 of that chapter gives the reasons.
 
-- [E] V-1: `shared` Objects are mutable. The exclusivity is checked for them at runtime; a conflict throws `BorrowError`, in both modes.
-- [E] V-2: Accesses never go directly through a `shared`- or `weak`-field; the compiler creates a local auxiliary variable for this. `this.next.name()`.
-- [E] V-3: Do not move out of fields, but there are two built-in functions: `replace(mut x.f, neu)` sets the new value and delivers the old one; `take(mut x.f)` is only available for nullable fields, sets the field to `null` and delivers the old value.
-- [E] V-4 (as amended on 21.11.2026): Methods may return Borrows which are `this` date of issue `ref V get(K k)`, mutable `ref mut V at(K k) mut` with `return mut …;` At the call point, the Borrow is considered a loan to the recipient until the end of the statement or, with `ref` until the end of the block. Borrows to return parameters remains forbidden. Nuclear calculus R-5.23, R-5.24; tested in the FCres model.
-- [E] V-5: A move in only one `if` branch is allowed; after that the variable is considered moved, released by drop flag.
-- [E] V-6: `weak` is created only from `shared`; access to `w.lock()` with result `shared T?`.
-- [E] V-7: Sharing order: local variables backwards; for objects first destroyer, then fields backwards, base class last.
-- [E] V-8: A reading borrow only protects what can be reached via `own` edges; objects reached via `shared` remain changeable (with runtime testing according to V-1).
-- [E] V-9: `shared` values are implicitly copied at assignment and handover (counter + 1); from `own` is `shared` only at explicit `shared` target (variable, field or parameter); from `shared` is never `own`, but there is `copy(s)`.
+- [E] V-1: `shared` objects are mutable. Exclusivity is checked for them at run time; a conflict throws `BorrowError`, in both modes.
+- [E] V-2: Accesses never go directly through a `shared` or `weak` field; the compiler creates a local helper variable for this. In the source code one still writes `this.next.name()`.
+- [E] V-3: Nothing is moved out of fields. Two built-in functions serve this purpose: `replace(mut x.f, new)` sets the new value and yields the old one; `take(mut x.f)` exists only for nullable fields, sets the field to `null` and yields the old value.
+- [E] V-4 (changed on 21.11.2026): methods may return borrows that start at `this` (`ref V get(K k)`, mutable `ref mut V at(K k) mut` with `return mut …;`). At the call site the borrow counts as a loan on the receiver until the end of the statement or, bound with `ref`, until the end of the block. Returning borrows of parameters remains forbidden. Core calculus R-5.23, R-5.24; checked in the FCres model.
+- [E] V-5: A move in only one `if` branch is allowed; after it the variable counts as moved, and a drop flag decides about its release.
+- [E] V-6: `weak` is created only from `shared`; access with `w.lock()`, which yields `shared T?`. (Made precise: `weak` is also created from `weak`, R-4.41 and V-13 in Chapter 5.)
+- [E] V-7: Order of release: local variables in reverse order; for objects first the destructor, then the fields in reverse order, the base class last.
+- [E] V-8: A reading borrow protects only what can be reached through `own` edges; objects reached through `shared` remain mutable (with the run-time check of V-1). (Made precise by F-10: a path through a `shared` field under a reading borrow is itself read-only; the object can be changed through a copy of the reference.)
+- [E] V-9: `shared` values are copied implicitly when they are assigned or passed (counter + 1). `own` becomes `shared` only for an explicit `shared` target (variable, field or parameter); `shared` never becomes `own`, for this there is `copy(s)`.
 - [E] V-10: In the constructor, all fields must be set before `this` is used other than for setting fields.
 - [E] V-11: An exception that leaves a destructor terminates the program.
-- [E] Named local borrows (20.11.2026): `ref Foo f = list[0];` borrows reading, `ref mut Foo g = mut x.child;` changeable; `mut` precedes type and initializer as for parameters and calls; the borrow is valid until the end of the surrounding block, as for local slices. The initializer must be a location (variable, field or index access). `ref` Only exists for local variables, not at fields, parameters, `for` header, ownership form, or with `var`. `ref` is a reserved word.
+- [E] Named local borrows (20.11.2026): `ref Foo f = list[0];` borrows read-only, `ref mut Foo g = mut x.child;` mutably; as for parameters and calls, `mut` stands before the type and the initializer. The borrow lasts until the end of the enclosing block, as for local slices. The initializer must be a place (variable, field access or index access). `ref` exists only for local variables, not on fields, on parameters, in the `for` header, with an ownership form or with `var`. `ref` is a reserved word. (The sentence about the initializer is superseded: results, places under results, `?.`, `as` and tuple elements can be bound too, R-5.17.)
 
-## 18. Determinations from Chapter 4 (Types)
+## 18. Decisions from Chapter 4 (types)
 
-When Chapter 4 (“Cres Types”) was formulated, minor points had to be defined in addition; they were decided on 20.11.2026.
+While Chapter 4 (“Cres Types”) was being written, some smaller points had to be decided in addition; this was done on 20.11.2026. Section 0 of that chapter gives the details.
 
-- [E] V-4.0: `i32 + ui32` has the common type `i64` and is not an error (correction of the original example); error only without common type (`i64 + ui64`).
-- [E] V-4.1: `char` has comparisons, no arithmetic; `cast<char>(n)` with invalid scalar value raises in both modes.
-- [E] V-4.2: Shift count outside the range: Exception in the debug, modulo bit width in the release; `>>` arithmetic for signed types.
-- [E] V-4.3: Bit operators for integers only and `byte`; `bool` has only `!`, `&&`, `||`, `==`, `!=`.
-- [E] V-4.4: Strings unchangeable; `+` only between strings; `==` by content, `<` lexicographical by scalar values.
-- [E] V-4.5: Equality over the generic mixin `Equatable<T>` with `bool equals(T other)`; primitive types, `string` and enums without data are self-evident `Equatable`.
-- [E] V-4.6: `as` requires a real subtype; result is a Borrow `C?` or `shared`-target `shared C?`; no downcast with transfer of ownership.
-- [E] V-4.7: Enum variants without value: previous value + 1, the first 0.
-- [E] V-4.8: Tuples, arrays and function types do not have `==`; Tuple literals take element types from context. Changed on 12.12.2026 (M50): tuples have `==`, `<` and `hash` when their elements allow it (R-4.50), an element access `t.0` as a read place (R-4.49) and destructuring lambda parameters (R-10.19).
+- [E] V-4.0: `i32 + ui32` has the common type `i64` and is not an error (correction of the original example); it is an error only without a common type (`i64 + ui64`).
+- [E] V-4.1: `char` has comparisons but no arithmetic; `cast<char>(n)` with an invalid scalar value throws in both modes.
+- [E] V-4.2: Shift count outside the range: exception in debug mode, modulo the bit width in release mode; `>>` is arithmetic for signed types.
+- [E] V-4.3: Bit operators only for integers and `byte`; `bool` has only `!`, `&&`, `||`, `==`, `!=`.
+- [E] V-4.4: Strings are immutable; `+` only between strings; `==` by content, `<` lexicographic by scalar values.
+- [E] V-4.5: Equality through the generic mixin `Equatable<T>` with `bool equals(T other)`; primitive types, `string` and enums without data are `Equatable` by themselves. (Since M50 also tuples whose elements are, R-4.50.)
+- [E] V-4.6: `as` requires a proper subtype; the result is a borrow `C?` or, with a `shared` target, `shared C?`; there is no downcast that hands over ownership.
+- [E] V-4.7: Enum variants without a value: the previous value + 1, the first one 0.
+- [E] V-4.8: Tuples, arrays and function types have no `==`; tuple literals take their element types from the context. Changed on 12.12.2026 (M50): tuples have `==`, `<` and `hash` when their elements allow it (R-4.50), an element access `t.0` as a read-only place (R-4.49) and destructuring lambda parameters (R-10.19).
 - [E] V-4.9: No automatic conversion between `T[N]` and `T[]`; array size ≥ 0.
-- [E] V-4.10: Conversion to floating point rounds to the next value and never throws.
+- [E] V-4.10: Conversion to floating point rounds to the nearest value and never throws.
 - [E] V-4.11: `null` needs a nullable context (`var x = null;` is an error); no `T??`, no `void?`.
 - [E] R-4.16 and R-4.7 (clarified on 14.12.2026, audit report of 14.12.2026): the shift count has the context `i32`; a literal there must fit `i32`, a shift count with a type of its own keeps it. The text said "no context" before, under which `a << 2147483648` would have been valid with a shift count of type `i64`; all three implementations already rejected it. No program changes.
 - [E] R-4.16 and R-4.14 (clarified on 14.12.2026, audit report): `<<` fills with zeros and drops the bits shifted out in both modes; this is not an overflow under R-4.14 (`i8 a = 64; a << 1` is −128). Reason: a shift works on the bit pattern, debug and release mode stay the same, and `cres.random` already relies on it. All three implementations behaved this way.
 - [E] R-4.15 (clarified on 14.12.2026, audit report): `%` on floating point numbers is the remainder of the division rounded toward zero (`fmod`), with the sign of the left operand as for integers, and never throws; `a % 0.0` is NaN. The reference to IEEE 754 alone would have meant its `remainder` (`7.0 % 4.0` would be −1), and the sentence about `%` by 0 did not name the type. All three implementations behaved this way, like C, Java, C# and Rust.
 
-## 19. Determinations from Chapter 6 (null safety)
+## 19. Decisions from Chapter 6 (null safety)
 
 Decided on 20.11.2026; details in "Cres Null Safety".
 
-- [E] Full flow analysis for the narrowing: right side of `&&` and `||`, `!`, `? :`, `else` branches, `while` and `for` conditions and any branch that does not end normally (`return`, `throw`, `break`, `continue`).
-- [E] `assert(c, text)` is active in both modes and then constricts like a fulfilled condition.
+- [E] Full flow analysis for narrowing: the right-hand side of `&&` and `||`, `!`, `? :`, `else` branches, `while` and `for` conditions and every branch that does not end normally (`return`, `throw`, `break`, `continue`).
+- [E] `assert(c, text)` is active in both modes and narrows after it like a condition that is true.
 - [E] `x == null` and `x != null` with non-nullable `x` are errors; likewise `?.` and `??` on non-nullable values.
-- [E] A generic `T?` coincides with `T` when `T` itself is nullable (`T = Foo?` yields `T? = Foo?`).
-- [E] A narrowing ends with the next assignment to the variable, after which the type of the new value applies; after `if` no exit, the intersection of both paths applies.
-- [E] Nullable fields are fetched for testing: `own` fields with `ref` (or removed with `take`), `shared` fields by copy. Array elements are never narrowed, but also fetched with `ref`.
-- [E] `x?.m()` has the type `R?`; for `void` only as statement; for `null`, the rest of the chain is skipped. `a ?? b` is `T` if `b` is not nullable, otherwise `T?`; `b` is evaluated for `null` only.
+- [E] A generic `T?` is the same as `T` if `T` itself is nullable (`T = Foo?` gives `T? = Foo?`).
+- [E] A narrowing ends with the next assignment to the variable; after that the type of the new value applies. After an `if` without an exit, the intersection of both paths applies.
+- [E] Nullable fields are fetched for the check: `own` fields with `ref` (or taken out with `take`), `shared` fields by copy. Array elements are never narrowed; they are fetched with `ref` too.
+- [E] `x?.m()` has the type `R?`; with `void` only as a statement. On `null` the rest of the chain is skipped. `a ?? b` is `T` if `b` is not nullable, otherwise `T?`; `b` is evaluated only on `null`.
 - [E] No `??=` in version 1.
-- [E] `this`, results of `new`, Literals except `null` and parameters without `?` are never `null`.
+- [E] `this`, results of `new`, literals other than `null` and parameters without `?` are never `null`.
 - [E] (16.12.2026, V-6.2) If a lambda assigns a nullable value to a captured variable, its narrowing ends outside from the position of the lambda on, also within the same expression, and in the body already at its start, because the lambda can run more than once. A target or container that is determined again after the value or the index (R-8.4) must not lie under a variable whose narrowing ends in this way. Rejected: refusing every such assignment, and ending the narrowing only at the call the lambda is passed to.
 
-## 20. Determinations from Chapter 7 (classes, mixins, type parameters)
+## 20. Decisions from Chapter 7 (classes, mixins, type parameters)
 
-Decides on 21.11.2026; details in "Cres Classes and Generics".
+Decided on 21.11.2026; details in "Cres Classes and Generics".
 
-- [E] Methods and constructors may be overloaded. Variants may differ not only in return type or only in ownership and borrow markings; a static and an instance method may not be the same.
-- [E] Resolution by order of precedence per argument: exactly the same type, then literal and number adjustment, then upcast, then `T` → `T?`. The variant is chosen which is nowhere worse and at least once better; non-generic variants beat generic; otherwise ambiguity errors.
-- [E] Additional rule (supplemented when formulating, adopted on 21.11.2026): In the case of equal rank, the more special parameter type wins (which can be automatically converted into the other, e.g. `i32` before `i64`, `Circle` before `Shape`). Without it, `f(x)` would be ambiguous with `x : i8` `f(i32)` and `f(i64)`.
-- [E] A mixin conflict is solved by the class itself defining the method as `override`; `M::m()` invoking the version of the mixin `M`, `base.m()` that of the base class.
-- [E] `copy` is virtual: `copy(a)` copied according to the actual class. If a class `copy`, each subclass must have its own `copy`; the base part is copied with the `copy` of the base class.
-- [E] are members before the first visibility label `private`.
-- [E] If a class does not have a constructor, there is a parameterless one if each field has an initializer or is nullable.
-- [E] `override` requires exactly the same parameter types, ownership modes, `mut` mode and return type; visibility must not become narrower. Overwritten methods remain virtual; no `sealed` in version 1.
-- [E] Mixins are allowed to import other mixins. They have no static methods and no constants; all methods are `public`.
-- [E] Generic generation via the constraint `new()` as permitted in C#: `class Pool<T : new()>` `new T()`; the type argument requires a parameterless constructor.
-- [E] Virtual calls are allowed in the constructor only after complete initialization and then dynamic; in the destructor also dynamic.
+- [E] Methods and constructors may be overloaded. Overloads must not differ only in the return type or only in ownership and borrow markings; a static and an instance method must not have the same name.
+- [E] Resolution by rank per argument: exactly the same type, then adaptation of literals and numbers, then upcast, then `T` → `T?`. The overload that is nowhere worse and better at least once is chosen; non-generic overloads beat generic ones; otherwise it is an ambiguity error.
+- [E] Additional rule (added while writing the chapter, accepted on 21.11.2026): with equal rank the more specific parameter type wins (the one that can be converted automatically to the other, e.g. `i32` before `i64`, `Circle` before `Shape`). Without it, `f(x)` with `x : i8` would be ambiguous for `f(i32)` and `f(i64)`.
+- [E] A mixin conflict is resolved by the class defining the method itself with `override`; inside it, `M::m()` calls the version of the mixin `M` and `base.m()` that of the base class.
+- [E] `copy` is virtual: `copy(a)` copies according to the actual class. If a class has `copy`, every subclass must have a `copy` of its own; the base part is copied with the `copy` of the base class.
+- [E] Members before the first visibility label are `private`.
+- [E] If a class has no constructor, there is one without parameters if every field has an initializer or is nullable.
+- [E] `override` requires exactly the same parameter types, ownership forms, `mut` mode and return type; the visibility must not become narrower. Overridden methods remain virtual; no `sealed` in version 1.
+- [E] Mixins may import other mixins. They have no static methods and no constants; all methods are `public`.
+- [E] Generic creation through the constraint `new()` as in C#: `class Pool<T : new()>` allows `new T()`; the type argument needs a constructor without parameters.
+- [E] In a constructor virtual calls are allowed only after the initialization is complete, and they are dynamic then; in a destructor they are dynamic too.
 
-## 21. Determinations from Chapter 8 (Statements and expressions)
+## 21. Decisions from Chapter 8 (statements and expressions)
 
-Decides on 21.11.2026; details in "Cres Statements and Expressions".
+Decided on 21.11.2026; details in "Cres Statements and Expressions".
 
-- [E] Assignments and compound assignments are only statements (and in the `for` head); `x = y = 0;` and `if ((x = f()) != null)` do not exist. `++` and `--` may be expressed in terms: `i++` delivers the old value, `++i` the new value.
-- [E] evaluation from left to right; receiver before arguments; in assignments first the parts of the target, then the right side.
-- [E] `x op= e` means `x = x op e` with a single evaluation of `x`; the result must automatically fit into the type of `x`.
-- [E] Methods with return type must end with `return` or `throw` on each path.
-- [E] `switch` over integers, `char`, `string` and enums; duplicate marks are errors; without `default` only for complete enums.
-- [E] `break` directly in a `case` terminates the `switch` (as in C/Java); `continue` always applies the loop.
-- [E] Type of `c ? a : b`: common number type or the type of branch to which the other automatically merges; no search for common base class.
-- [E] `(a, b) = (b, a);` First evaluates the right side; exchange works.
-- [E] `for (x : c)` runs over arrays, vectors, slices, strings and classes with the library mixin `Iterable<T>`.
-- [E] An unused result of an appeal is an error. Deliberate rejection: `discard list.pop();` Methods with `nodiscard` cannot be discarded with `discard` either.
-- [E] Unreachable code generates a warning; thus, the specification also knows warnings in addition to errors.
-- [E] No jump marks (`break outer;`) and no areas on strings in version 1.
-- [E] V-8.1: Local variables must not obscure other local variables and parameters; fields already (added when formulating, adopted on 21.11.2026).
-- [E] V-8.2: `nodiscard` belongs to the signature and must be adopted when overwriting and fulfilling a requirement; in `void` methods it is an error (added when formulating, adopted on 21.11.2026).
+- [E] Assignments and compound assignments are only statements (and allowed in the `for` header); `x = y = 0;` and `if ((x = f()) != null)` do not exist. `++` and `--` may stand in expressions: `i++` yields the old value, `++i` the new one.
+- [E] Evaluation from left to right; the receiver before the arguments; in assignments first the parts of the target, then the right-hand side.
+- [E] `x op= e` means `x = x op e` with a single evaluation of `x`; the result must fit automatically into the type of `x`.
+- [E] Methods with a return type must end with `return` or `throw` on every path.
+- [E] `switch` over integers, `char`, `string` and enums; duplicate labels are errors; without `default` only for enums that are covered completely. Bound data are borrows.
+- [E] `break` directly in a `case` ends the `switch` (as in C/Java); `continue` always refers to the loop.
+- [E] Type of `c ? a : b`: the common number type, or the type of the branch to which the other one converts automatically; there is no search for a common base class.
+- [E] `(a, b) = (b, a);` evaluates the right-hand side first; swapping works.
+- [E] `for (T x : c)` runs over arrays, vectors, slices, strings and classes with the library mixin `Iterable<T, C>` (R-8.23, R-13.9).
+- [E] An unused result of a call is an error. Deliberate discarding: `discard list.pop();`. The result of a method with `nodiscard` cannot be discarded even with `discard`.
+- [E] Unreachable code causes a warning; with this the specification has warnings as well as errors.
+- [E] No jump labels (`break outer;`) and no ranges on strings in version 1.
+- [E] V-8.1: Local variables must not hide other local variables or parameters, but they may hide fields (added while writing the chapter, accepted on 21.11.2026).
+- [E] V-8.2: `nodiscard` belongs to the signature and must be repeated when a method is overridden and when a requirement is satisfied; on `void` methods it is an error (added while writing the chapter, accepted on 21.11.2026). (Superseded by V-8.3 for requirements: the method that satisfies one need not repeat `nodiscard`.)
 - [E] R-8.4 (clarified on 14.12.2026, audit report of 14.12.2026): with a tuple target the right-hand side is evaluated first; the subexpressions of each target (receiver, index) are evaluated only immediately before it is written, from left to right. With `i == 0`, `(i, a[i]) = (1, 42);` therefore writes to `a[1]`. This is the reverse of the simple assignment, which determines the target first; the rule now says so. Reason: the values must be fixed before the first write (swapping), and determining and writing the targets one after the other needs no remembered places. All three implementations behaved this way.
 
-## 22. Chapter 9 (Exceptions)
+## 22. Decisions from Chapter 9 (exceptions)
 
-Decide on 21.11.2026; details in "Cres Exceptions".
+Decided on 21.11.2026; details in "Cres Exceptions".
 
-- [E] Two types: Exceptions (triggered with `throw` and catchable with `catch`) and program errors (index, overflow, division by 0, invalid `cast`, `assert`, `BorrowError`, exception from a destructor, `fail`). Program errors are not catchable: destructors and `finally` still run, then the program ends.
-- [E] Only `own` objects of subclasses of `cres.core.Exception` (fields `message`, `cause`, `suppressed`) are thrown.
-- [E] A `finally` block must not be left with `return`, `break` or `continue`; a direct `throw` in it is an error.
-- [E] shall make a call in the `finally` while an exception is already underway, the new one replaces the old one; the old one becomes `suppressed` The new ones are stored.
-- [E] The first fitting `catch` catches; a `catch` behind a `catch` of its upper class produces a warning (unreachable).
-- [E] The `catch` variable has the exception; `throw e;` it throws on (move).
-- [E] When a constructor is thrown, set fields and a finished base portion are released; the class destroyer itself does not run.
+- [E] Two kinds: exceptions (raised with `throw`, caught with `catch`) and program errors (index, overflow, division by 0, invalid `cast`, `assert`, `BorrowError`, an exception out of a destructor, `fail`). Program errors cannot be caught: destructors and `finally` still run, then the program ends. In this way debug and release mode never take different branches.
+- [E] Only `own` objects of subclasses of `cres.core.Exception` are thrown (fields `message`, `cause`, `suppressed`).
+- [E] A `finally` block must not be left with `return`, `break` or `continue`; a direct `throw` in it is an error. (Made precise on 24.12.2026: in the whole block, also inside an inner `try`, R-9.10.)
+- [E] If a call in `finally` throws while another exception is already in flight, the new one replaces the old one; the old one is stored in `suppressed` of the new one.
+- [E] The first matching `catch` catches; a `catch` after a `catch` of its superclass causes a warning (unreachable).
+- [E] The `catch` variable owns the exception; `throw e;` throws it again (move).
+- [E] If a constructor throws, the fields already set and a completed base part are released; the destructor of the class itself does not run.
 - [E] Exit codes: uncaught exception 1, program error 2; message on the error output.
-- [E] Stacktrace in debug mode always, left to the implementation in release mode.
-- [E] No `using`/try-with-resources; cleaning up destructors.
-- [E] New built-in function `fail(text)`: triggers a program error and never returns (counts as `throw` for narrowing, return and accessibility).
-- [E] One `try` needs at least one `catch` or one `finally`.
+- [E] Stack trace always in debug mode, in release mode left to the implementation.
+- [E] No `using`/try-with-resources; cleaning up is done by destructors.
+- [E] New built-in function `fail(text)`: causes a program error and never returns (counts like `throw` for narrowing, return and reachability).
+- [E] A `try` needs at least one `catch` or a `finally`.
 
-## 23. Determinations from Chapter 10 (Lambdas)
+## 23. Decisions from Chapter 10 (lambdas)
 
-Decide on 21.11.2026; details in "Cres Lambdas".
+Decided on 21.11.2026; details in "Cres Lambdas".
 
-- [E] Recorded values of a `own` Lambda are immutable; a call never changes the lambda. `shared`-object that remains changeable via the reference (such as V-8).
-- [E] In `Func` parameters bear the markings of method parameters: `Func<Foo, …>` Reading, `Func<mut Foo, …>` modifiable, `Func<own Foo, …>` adopted. `mut` is allowed only there.
-- [E] A `own` lambda must not be used `this`; you get values into local variables beforehand.
-- [E] A `own` lambda without an expected type gets its `Func` type from parameters and hull: `var f = own (i32 x) => x + 1;` is `Func<i32, i32>`.
-- [E] A `own` lambda cannot capture a Borrow variable of an object type; write before `copy(x)`.
-- [E] A normal lambda borrows a variable mutable when the body changes it, otherwise reading; the borrows are valid for the duration of the call.
-- [E] A `own` lambda is detected when the lambda expression is evaluated; `own` values are shifted into it.
-- [E] Function values are `own` objects: Assign moves, `shared` is possible, `copy` is not.
-- [E] Return type from the print-out body or as a common type of all `return` values; an expected `Func` type is tested.
-- [E] Call with `f(args)`, also via fields and parameters; reads only. A `Func` parameter without `own` may be called and passed on as often as desired, but not saved.
-- [E] Lambdas do not provide borrows.
+- [E] Captured values of an `own` lambda are immutable; a call never changes the lambda. Mutable state lies in a captured `shared` object, which remains mutable through the reference (as in V-8).
+- [E] In `Func`, parameters carry the markings of method parameters: `Func<Foo, …>` read-only, `Func<mut Foo, …>` mutable, `Func<own Foo, …>` taking ownership. `mut` is allowed only there.
+- [E] An `own` lambda must not use `this`; values are read into local variables first.
+- [E] An `own` lambda without an expected type gets its `Func` type from its parameters and its body: `var f = own (i32 x) => x + 1;` is `Func<i32, i32>`.
+- [E] An `own` lambda cannot capture a borrow variable of an object type; write `copy(x)` first.
+- [E] An ordinary lambda borrows a variable mutably if the body changes it, otherwise read-only; the borrows last for the duration of the call. Other than as an argument, it may only be called directly in parentheses.
+- [E] An `own` lambda captures when the lambda expression is evaluated; `own` values are moved into it.
+- [E] Function values are `own` objects: assigning moves, `shared` is possible, `copy` is not.
+- [E] The return type comes from the expression body or is the common type of all `return` values; it is checked against an expected `Func` type.
+- [E] Call with `f(args)`, also through fields and parameters; it only reads. A `Func` parameter without `own` may be called and passed on any number of times, but not stored.
+- [E] Lambdas do not return borrows.
 
-## 24. Determinations from Chapter 13 (Standard Library, First Section)
+## 24. Decisions from Chapter 13 (standard library, first cut)
 
 Decided on 21.11.2026; details in "Cres Standard Library".
 
-- [E] The first section covers exactly what a self-translating compiler written in Cres needs, until then the libraries under `cres` remain on version 0.x and are allowed to change.
-- [E] Modules: `cres.core` (Exceptions, `Equatable`, `Comparable`, `Hashable`, `Iterable`), `cres.text` (String methods, `StringBuilder`, character classes), `cres.fmt` (Numbers ↔ Text), `cres.collections` (Vector methods, `Map`, `Set`, sorting), `cres.io` (files, directories, paths, console), `cres.env` (Ambient variables, platform).
-- [E] iteration of own classes via a cursor protocol: `Iterable<T, C>` with `begin`, `done`, `next` and `ref T at(C)`. The cursor is an ordinary value; the loop borrows the collection. Iterator objects do not exist because they would need borrows in fields.
+- [E] The first cut covers exactly what a self-hosting compiler written in Cres needs. Until then the libraries under `cres` remain at version 0.x and may change.
+- [E] Modules: `cres.core` (exceptions, `Equatable`, `Comparable`, `Hashable`, `Iterable`), `cres.text` (string methods, `StringBuilder`, character classes), `cres.fmt` (numbers ↔ text), `cres.collections` (vector methods, `Map`, `Set`, sorting), `cres.io` (files, directories, paths, console), `cres.env` (environment variables, platform).
+- [E] Iteration over own classes through a cursor protocol: `Iterable<T, C>` with `begin`, `done`, `next` and `ref T at(C)`. The cursor is an ordinary value; the loop borrows the collection. There are no iterator objects, because they would need borrows in fields.
 - [E] Primitive types and `string` have built-in methods and static members: `n.toString()`, `s.substring(1, 3)`, `i32::parse(s)`, `i64::MAX`.
-- [E] `N::parse(s)` Throws one `FormatException`; `N::tryParse(s)` delivers `N?`.
-- [E] V-13.1: Several libraries at `cres`, shipped with the compiler, without entry in `cres.yaml`; `cres.core` is visible without `using`.
+- [E] `N::parse(s)` throws a `FormatException`; `N::tryParse(s)` yields `N?`.
+- [E] V-13.1: Several libraries under `cres`, delivered with the compiler, without an entry in `cres.yaml`; `cres.core` is visible without `using`.
 - [E] V-13.2: Deterministic iteration: `Map` and `Set` in insertion order, `Dir::list` sorted.
-- [E] V-13.3: None `exit`; provides the exit code `main`.
-- [E] V-13.4: `print(text)` writes with a break of lines; without a break of lines `Console::write`.
-- [E] V-13.5: `get(k)` provides `ref V?`; `at(k)` requires an existing key, otherwise program error.
-- [E] V-13.6: A Borrow method may also return via `ref` variables, loop elements and other Borrow calls originating from `this` (not yet shown in the FCres model). Extended and implemented on 23.12.2026, §24m.
+- [E] V-13.3: No `exit`; `main` returns the exit code.
+- [E] V-13.4: `print(text)` writes with a line break; `Console::write` writes without one.
+- [E] V-13.5: `get(k)` yields `ref V?`; `at(k)` requires an existing key, otherwise it is a program error.
+- [E] V-13.6: A borrow method may also return through `ref` variables, loop elements and further borrow calls that start at `this` (not yet modeled in FCres). Extended and implemented on 23.12.2026, §24m.
 - [E] V-13.7: `<`, `<=`, `>`, `>=` for types with `Comparable` call `compareTo`.
 
-## 24a. Expansion of the standard library and cres.random
+## 24a. Extension of the standard library and cres.random
 
-Decide on 23.11.2026; details in “Cres Standard Library”, sections 9 and 10.
+Decided on 23.11.2026; details in “Cres Standard Library”, Sections 9 and 10.
 
-- [E] V-13.9: New packages under `cres` add to the library without changing the first cut; they remain on 0.x until self-translation. When porting from other languages: no `Optional`/`Result` (`T?`, `try…`, Exceptions do this), borrowing before consuming, determinism, same behavior in both modes (no reliance on the overflow behavior of the release mode). New packages are written in Cres itself where possible and serve as a load test for M6.
-- [E] The expansion follows a roadmap in three phases (working status): A next to M6 (vector algorithms, `Deque`, `cres.math`, `cres.random`, text and IO expansion), B after self-translation (`cres.iter`, `cres.regex` according to RE2-Art, `cres.json`, `cres.time`, `cres.encoding`, `cres.hash` with SHA-256 for `cres.lock`), C with the threads (`cres.sync` with channels per `own`, `cres.process`, `cres.net`).
-- [E] R-13.23: `cres.random.Random` is a seedable generator with a fixed algorithm: Seeding by SplitMix64, step by `xoshiro256**`; same seed delivers the same sequence on each platform and in both modes. The arithmetic modulo 264 is calculated without overflow.
-- [E] R-13.24: `nextUi64()`, `nextInt(bound)` (uniformly distributed without modulo-bias by discard; `bound ≤ 0` is a `FailError`), `nextFloat()` in `[0, 1)` with 53 bits, `nextBool()` as the uppermost bit.
-- [E] R-13.25: `shuffle<T>(mut T[] v)` mixes with Fisher-Yates over `remove`/`insert`; an exchange of two indices is not possible (V-3, overlap of unknown indices).
-- [E] V-13.10: Vector algorithms that can be written in Cres come up as static generic methods of the auxiliary class `Vectors`, not as built-in methods `T[]` (built-in methods produce a divergence in M6 until redrawing). Built-in methods remain what Cres cannot efficiently express (`sort`). Shiftable algorithms use `remove`/`insert` and are quadratic; this is sufficient for the reference.
-- [E] R-13.26: `Vectors.binarySearch` (Comparable, ascending sorted slice, position or `null`) and `Vectors.equals` (Equatable, elemental comparison; fill the gap that arrays do not have `==`).
-- [E] R-13.27: `Vectors.reverse`, `retain` (predicate) and `dedup` (consecutive duplicates) modify `mut T[]` via `remove`/`insert`; work for any element type, including `own` objects.
-- [E] R-7.26 also enforced for method calls: so far `cresc` Constraints only checked for class instantiation, not generic methods; a call such as `binarySearch` with a type without `Comparable` was accepted and failed only at runtime. When writing to `Vectors` noticed and in `cresc` (`body.rs`) and in the compiler in Cres (`Checker.cres`) Resolved; new test `n08_vectors_ohne_comparable` The specification ()R-7.26) already demanded the exam.
-- [E] V-13.11: `cres.math` provides `f64` functions. Rounds and `clamp` are pure Cres source text; `sqrt` is built-in (correctly rounded to IEEE 754, sample `fail("eingebaut")` without M6 divergence).
-- [E] R-13.28: `Math.PI`/`Math.E`, `sqrt` (correctly rounded, `x < 0` → NaN), `floor`/`ceil`/`trunc`/`round` (exact integer, `round` at .5 away from zero); NaN/±∞/±0 are retained.
-- [E] R-13.29: `Math.clamp(x, lo, hi)` Limited to `[lo, hi]`; `lo > hi` is a `FailError`, NaN remains NaN.
-- [E] R-13.30: `cres.text.Text` (pure Cres source text following the pattern of `Fmt`) supplements the string methods with `lines` (CRLF-capable, not a final blank line element), `removePrefix`/`removeSuffix`, `repeat` (`n < 0` → `FailError`) and `splitLimit` (maximum limit parts, last part is the remainder; `limit < 1` or empty sep → `FailError`).
-- [E] R-13.31: `File` receives `appendText`, `copyFile`, `moveFile`, `delete`, `size` (built-in, file system access; `IOException` in case of errors). `copy` is a keyword, therefore `copyFile`/`moveFile`. `copyFile`/`moveFile` replace an existing target. Mtime and buffered reading follow later (Mtime needs `cres.time`).
-- [E] R-13.32: `Deque<T>` (pure Cres source text, vector-based, `Iterable<T, i64>`) with `pushFront`/`pushBack`, `popFront`/`popBack` (empty → `IndexError`), `front`/`back` (`ref T?`), `length`/`isEmpty`/`clear`. Operations at the beginning are linear; a ring buffer would be a later built-in variant.
-- [E] R-13.33: `Map.getOrPut(own K key, Func<V> factory)` delivers `ref mut V`; if the key is missing, it is inserted `factory()` (only called then). Built-in so that `own` keys can also be used (a pure Cres version would have to reuse the moved key after `put`).
+- [E] V-13.9: New packages under `cres` extend the library without changing the first cut; they stay at 0.x until the compiler compiles itself. When porting from other languages: no `Optional`/`Result` (`T?`, `try…` and exceptions do this), borrow rather than consume, determinism, the same behavior in both modes (no reliance on the overflow behavior of release mode). Where possible, new packages are written in Cres itself and serve as a load test for M6.
+- [E] The extension follows a roadmap in three phases (working status): A next to M6 (vector algorithms, `Deque`, `cres.math`, `cres.random`, extension of text and IO), B after the compiler compiles itself (`cres.iter`, `cres.regex` in the style of RE2, `cres.json`, `cres.time`, `cres.encoding`, `cres.hash` with SHA-256 for `cres.lock`), C with the threads (`cres.sync` with channels by `own`, `cres.process`, `cres.net`).
+- [E] R-13.23: `cres.random.Random` is a generator with a seed and a fixed algorithm: seeding with SplitMix64, step with `xoshiro256**`; the same seed yields the same sequence on every platform and in both modes. The arithmetic modulo 2⁶⁴ is computed without overflow.
+- [E] R-13.24: `nextUi64()`, `nextInt(bound)` (uniformly distributed without modulo bias, by rejection; `bound ≤ 0` is a `FailError`), `nextFloat()` in `[0, 1)` with 53 bits, `nextBool()` as the topmost bit.
+- [E] R-13.25: `shuffle<T>(mut T[] v)` shuffles with Fisher-Yates through `remove`/`insert`; swapping two indices is not possible (V-3, unknown indices may overlap). Fixed arrays cannot be shuffled in version 1. (Superseded by V-13.73: `shuffle` exchanges with `swap` and is linear; the sequence of results is the same.)
+- [E] V-13.10: Vector algorithms that can be written in Cres become static generic methods of the helper class `Vectors`, not built-in methods on `T[]` (built-in methods cause a divergence until M6 follows). Built-in remains what Cres cannot express efficiently (`sort`). Mutating algorithms use `remove`/`insert` and are quadratic; this is sufficient for the reference. (The last sentence is superseded by V-13.73: `reverse` and `shuffle` use `swap`.)
+- [E] R-13.26: `Vectors.binarySearch` (`Comparable`, slice sorted in ascending order, position or `null`) and `Vectors.equals` (`Equatable`, comparison element by element; it fills the gap that arrays have no `==`).
+- [E] R-13.27: `Vectors.reverse`, `retain` (predicate) and `dedup` (consecutive duplicates) change `mut T[]` through `remove`/`insert`; they work for every element type, including `own` objects. (The way through `remove`/`insert` is superseded: `reverse` exchanges with `swap` since V-13.73, `retain` and `dedup` go over the vector once since M33.)
+- [E] R-7.26 is now enforced for method calls too: until now `cresc` checked constraints only when a class was instantiated, not for generic methods; a call such as `binarySearch` with a type without `Comparable` was accepted and failed only at run time. Noticed while writing `Vectors` and fixed in `cresc` (`body.rs`) and in the compiler in Cres (`Checker.cres`); new test `n08_vectors_without_comparable`. The specification (R-7.26) already required the check.
+- [E] V-13.11: `cres.math` provides `f64` functions. Rounding and `clamp` are pure Cres source; `sqrt` is built in (correctly rounded according to IEEE 754, pattern `fail("eingebaut")` without a divergence in M6). Transcendental functions follow later (platform-dependent, not bit-identical; they exist since V-13.37 and V-13.41, R-13.37 and R-13.41).
+- [E] R-13.28: `Math.PI`/`Math.E`, `sqrt` (correctly rounded, `x < 0` → NaN), `floor`/`ceil`/`trunc`/`round` (exact integer values, `round` with .5 away from zero); NaN/±∞/±0 are preserved.
+- [E] R-13.29: `Math.clamp(x, lo, hi)` limits to `[lo, hi]`; `lo > hi` is a `FailError`, NaN stays NaN.
+- [E] R-13.30: `cres.text.Text` (pure Cres source following the pattern of `Fmt`) adds to the string methods `lines` (handles CRLF, no final empty element), `removePrefix`/`removeSuffix`, `repeat` (`n < 0` → `FailError`) and `splitLimit` (at most `limit` parts, the last part is the rest; `limit < 1` or empty `sep` → `FailError`).
+- [E] R-13.31: `File` gets `appendText`, `copyFile`, `moveFile`, `delete`, `size` (built in, file system access; `IOException` on errors). `copy` is a keyword, therefore `copyFile`/`moveFile`. `copyFile`/`moveFile` replace an existing target. The modification time and buffered reading follow later (the modification time needs `cres.time`; both exist now: `File::modified`, R-13.52, `TextReader` and the byte streams from R-13.128 on).
+- [E] R-13.32: `Deque<T>` (pure Cres source, based on vectors, `Iterable<T, i64>`) with `pushFront`/`pushBack`, `popFront`/`popBack` (empty → `IndexError`), `front`/`back` (`ref T?`), `length`/`isEmpty`/`clear`. Operations at the front are linear; a ring buffer would be a later built-in variant. (The last sentence is superseded: two vectors make them amortized constant, R-13.32.)
+- [E] R-13.33: `Map.getOrPut(own K key, Func<V> factory)` yields `ref mut V`; if the key is missing, `factory()` is inserted (it is called only then). Built in, so that `own` keys work too (a pure Cres version would have to use the moved key again after `put`).
 
-- [E] V-13.37 (adopted on 26.11.2026): `Math.pow`, `Math.exp`, `Math.log`, `Math.sin`, `Math.cos`, and `Math.tan` as incorporated (`fail("eingebaut")`, Dispatch in `stdlib.rs`); results platform-dependent, not bit-equal; within a platform deterministic, both modes equal.
-- [E] V-13.38 (adopted on 26.11.2026): `Vectors.count<T : Equatable<T>>(Slice<T> s, T x)` as a static generic method of auxiliary class `Vectors`; counts the occurrences of `x`, yielding empty slice `0`.
-- [E] V-13.39 (adopted 26.11.2026): `Vectors.any<T>(Slice<T> s, Func<T, bool> predicate)`, `Vectors.all<T>(…)` and `Vectors.none<T>(…)` as static generic methods; predicates on the slice, empty slice: `any` → `false`, `all` → `true`, `none` → `true`.
-- [E] V-13.40 (adopted on 26.11.2026): `cres.text.Text` adds `isBlank` (about `trim`), `substringBefore`/`substringAfter` (about `splitLimit` with `limit = 2`) and `capitalize`, `toUpperCase` and `toLowerCase` (about `substring` and the Builtins `toUpper`/`toLower`); pure Cres source text, V-13.10, sample `Fmt`.
-- [E] V-13.41 (adopted on 26.11.2026): `cres.math.Math` supplemented by the transcendents `log10`, `hypot`, `atan2`, `sinh`, `cosh` and `tanh` (built-in, dispatch in `stdlib.rs`, platform-dependent, not bit-like, V-13.11) and the conversions `toDegrees`/`toRadians` (pure Cres source text, arithmetic about `Math::PI`).
-- [E] V-13.42 (adopted on 26.11.2026): `cres.iter.Iter` (pure Cres source text, V-13.10, pattern of `Vectors`) supplemented `cres.iter` with the lazy operations `map`, `filter`, `take`, `flatMap` and `chain` over `Slice<shared T>` with result `shared T[]` (elements divided instead of shifted, R-5.3); Porte: Rust `Iterator`, Kotlin Sequence, C++20 ranges.
+- [E] V-13.37 (adopted on 26.11.2026): `Math.pow`, `Math.exp`, `Math.log`, `Math.sin`, `Math.cos` and `Math.tan` as built-in functions (`fail("eingebaut")`, dispatch in `stdlib.rs`); results are platform-dependent, not bit-identical; deterministic within one platform, both modes the same.
+- [E] V-13.38 (adopted on 26.11.2026): `Vectors.count<T : Equatable<T>>(Slice<T> s, T x)` as a static generic method of the helper class `Vectors`; counts the occurrences of `x`, an empty slice gives `0`.
+- [E] V-13.39 (adopted on 26.11.2026): `Vectors.any<T>(Slice<T> s, Func<T, bool> predicate)`, `Vectors.all<T>(…)` and `Vectors.none<T>(…)` as static generic methods; predicates over the slice, empty slice: `any` → `false`, `all` → `true`, `none` → `true`.
+- [E] V-13.40 (adopted on 26.11.2026): `cres.text.Text` adds to the text helpers `isBlank` (through `trim`), `substringBefore`/`substringAfter` (through `splitLimit` with `limit = 2`) as well as `capitalize`, `toUpperCase` and `toLowerCase` (through `substring` and the built-in `toUpper`/`toLower`); pure Cres source, V-13.10, pattern `Fmt`.
+- [E] V-13.41 (adopted on 26.11.2026): `cres.math.Math` gets the transcendental functions `log10`, `hypot`, `atan2`, `sinh`, `cosh` and `tanh` (built in, dispatch in `stdlib.rs`, platform-dependent, not bit-identical, V-13.11) and the conversions `toDegrees`/`toRadians` (pure Cres source, arithmetic with `Math::PI`).
+- [E] V-13.42 (adopted on 26.11.2026): `cres.iter.Iter` (pure Cres source, V-13.10, pattern of `Vectors`) adds to `cres.iter` the lazy operations `map`, `filter`, `take`, `flatMap` and `chain` over `Slice<shared T>` with the result `shared T[]` (elements are shared instead of moved, R-5.3); ported from Rust `Iterator`, Kotlin Sequence, C++20 ranges. (Superseded is “lazy”: `Iter` evaluates immediately, V-13.79 and R-13.104; the chains of §24b work without intermediate vectors.)
 - [E] Standard library phase B as milestone M13 (decided on 28.11.2026; the rules follow as new sections in the Standard Library chapter):
   - `cres.time`: `Duration` in nanoseconds, monotonic `Instant`, `SystemTime` since 1970 in UTC, `DateTime` in UTC and in the local time zone of the system (only its offset, no time zone database), ISO 8601. Only the clocks and the local offset are built in; programs whose output depends on the clock or the time zone have several permitted behaviors.
-  - `cres.regex`: RE2 subset (classes, greedy and lazy quantifiers, `{m,n}`, alternatives, numbered and named groups, anchors, `\d` `\w` `\s`, Unicode), no backreferences and no lookaround; Pike VM in Cres with running time linear in the length of the input.
+  - `cres.regex`: RE2 subset (classes, greedy and lazy quantifiers, `{m,n}`, alternatives, numbered and named groups, anchors, `\d` `\w` `\s`, Unicode), no backreferences and no lookaround; Pike VM in Cres with running time linear in the length of the input. (Since V-13.85 in the separate library `creslib.regex`.)
   - `cres.encoding`: Base64 (standard and URL, with and without padding), hex and UTF-16 in Cres.
   - In addition `chunked`, `windowed`, `zip` (by V-13.53 in `cres.iter.Iter` instead of `Vectors`) and the modification time of files.
 - [E] V-13.43 (adopted on 28.11.2026): `Duration`, `Instant`, `SystemTime` and `DateTime` are immutable classes; every operation returns a new `own` value. `Duration`, `Instant` and `SystemTime` import `Comparable` and `Hashable`, so they can be keys of a `Map` and be sorted. Version 1 has no value types, so these are ordinary classes with one `i64` field.
@@ -458,31 +458,31 @@ Decide on 23.11.2026; details in “Cres Standard Library”, sections 9 and 10.
 - [E] V-13.54 (adopted on 28.11.2026): The ends of a `Child` are separate `own` values taken out once (`takeInput`, `takeOutput`, `takeErrorOutput`), not fields and not borrows; this lets two threads read standard and error output at the same time, and an end may outlive its `Child`.
 - [E] V-13.55 (adopted on 28.11.2026): An end not taken is closed at `wait`, `waitWithin` or the release; an output is then read and discarded. A process thus cannot hang on a full pipe that nobody reads. Passing the outputs through to the caller's console remains reserved for `call`.
 - [E] V-13.56 (adopted on 28.11.2026): Writing to a closed standard input returns `false` like `send` instead of throwing an exception; on POSIX, `SIGPIPE` is disabled for the program.
-- [E] V-13.57 (adopted on 28.11.2026): Streams are text in UTF-8 with replacement by U+FFFD as with `run`; byte streams are deferred.
+- [E] V-13.57 (adopted on 28.11.2026): Streams are text in UTF-8 with replacement by U+FFFD as with `run`; byte streams are deferred (they exist since M61, R-13.128 ff.).
 - [E] V-13.58 (adopted on 28.11.2026): `kill()` terminates immediately (`SIGKILL`, `TerminateProcess`); the exit code is then 137 everywhere (128 + 9 according to R-13.43, on Windows set as the exit code of `TerminateProcess`). During the unwinding after a program error, releasing a `Child` terminates the process instead of waiting for it.
 - [E] V-13.59 (adopted on 28.11.2026): `IpAddress` and `SocketAddress` are values with one canonical text (IPv4 dotted decimal, IPv6 according to RFC 5952 without embedded IPv4), so that both compilers print the same address whatever the system returns; there is no zone index. `parse` returns `null` instead of throwing, like `tryParse`.
 - [E] V-13.60 (adopted on 28.11.2026): The ends of a `TcpStream` are taken out like those of a `Child` (V-13.54). A stream that keeps its ends reads and writes itself, so that simple clients need no `null` checks; after taking an end out, the matching members of the stream are a program error, because otherwise two owners would use one end.
 - [E] V-13.61 (adopted on 28.11.2026): Writing to a closed connection returns `false` like `send` and `ProcessWriter.write` (V-13.56); a connection reset by the other side counts as its end when reading. Only failures to resolve, connect or bind and unexpected errors of the system are a `NetException`, a subclass of `IOException` whose `path` is the target.
 - [E] V-13.62 (adopted on 28.11.2026): Reading with a timeout returns `null` on expiry; `atEnd()` then tells whether the end had been seen, like `isClosed()` after `receiveWithin` (V-16.17). It does not wait, so it only knows an end a read has seen.
 - [E] V-13.63 (adopted on 28.11.2026): Connecting and binding use the addresses of a name in the order of the system. Conformance tests use only the loopback interface and port 0 and check UDP only where loss on loopback does not change the result; a datagram has at most 65,507 bytes.
-- [E] V-13.64 (adopted on 29.11.2026): A TLS connection is a `TcpStream`, not a class of its own. Code that reads and writes, takes the ends out or sets timeouts works unchanged over TLS, and `cres.http` needs only one path for `http` and `https`. The encryption is a property of the runtime object behind the stream.
+- [E] V-13.64 (adopted on 29.11.2026): A TLS connection is a `TcpStream`, not a class of its own. Code that reads and writes, takes the ends out or sets timeouts works unchanged over TLS, and `cres.http` (today `creslib.http`, V-13.84) needs only one path for `http` and `https`. The encryption is a property of the runtime object behind the stream.
 - [E] V-13.65 (adopted on 29.11.2026): TLS uses the system's implementation: SChannel on Windows, OpenSSL 3 on Linux and macOS, which `crescc` loads only on first use. Cres implements no cryptography itself, the system's certificate store applies, and security updates come with the system. Wording of error messages and the exact list of cipher suites may therefore differ between systems (V-13.12).
 - [E] V-13.66 (adopted on 29.11.2026): Verification cannot be switched off. Test servers and own certificate authorities are trusted with `trust(pem)` instead; a switch would be copied into production code from examples.
-- [E] V-13.67 (adopted on 29.11.2026): `cres.http` is Cres source on top of `cres.net` and `cres.tls` with one request per connection. Parsing HTTP is where mistakes are easy; written in Cres it is checked by the language, behaves the same in both compilers and is a test for the standard library. Keep-alive and HTTP/2 can follow without changing the interfaces.
+- [E] V-13.67 (adopted on 29.11.2026): `cres.http` (today `creslib.http`, V-13.84) is Cres source on top of `cres.net` and `cres.tls` with one request per connection. Parsing HTTP is where mistakes are easy; written in Cres it is checked by the language, behaves the same in both compilers and is a test for the standard library. Keep-alive and HTTP/2 can follow without changing the interfaces.
 - [E] V-13.68 (adopted on 7.12.2026): V-13.10 is stated more precisely: built in is what cannot be expressed in Cres, or not with the right running time (`reserve`, `swap`, `append`, `addAll`, `lastIndexOf`, `isEmpty` on built-in types, the methods of numbers). Everything else is Cres source in `Vectors`, `Fmt`, `Math`, `Iter` and the classes themselves, so that it behaves the same in all implementations.
 - [E] V-13.69 (adopted on 7.12.2026): Methods that copy elements (`addAll`, `chars`) require elements that can be copied: primitive values, `string` and `shared` elements, like `Iter` (R-13.42). For all element types there is the moving form `append(own T[] other) mut`. A call of `addAll` with elements that can only be moved is rejected (R-13.100) instead of copying silently or moving out of a borrowed section.
 - [E] V-13.70 (adopted on 7.12.2026): `string` gets `lastIndexOf` (with and without a start position), `trimStart`, `trimEnd`, `isEmpty`, `chars`, `equalsIgnoreCase` and `compareIgnoreCase`. The last two compare character by character after `char.toLower()`, without language rules and without normalization: the result is the same on every system, and comparisons by language rules stay a separate library.
-- [E] V-13.71 (adopted on 7.12.2026): `StringView` gets `indexOf(part, start)`, `lastIndexOf`, `contains`, `trimStart` and `isEmpty`; `StringBuilder` gets `isEmpty`, `appendInt`, `appendFloat` and `truncate`. `appendInt` and `appendFloat` are Cres source over `toString()`; avoiding the intermediate string is left to a later measurement.
-- [E] V-13.72 (adopted on 7.12.2026, changed while implementing): There is no method `slice` on vectors: the range syntax `v[a..b]` of chapter 4 already yields a borrowed `Slice<T>`, and a second spelling would add nothing. `isEmpty()` and `lastIndexOf(T x)` exist on `T[]`; on `Slice<T>` and `T[N]` they are deferred until a use shows up.
+- [E] V-13.71 (adopted on 7.12.2026): `StringView` gets `indexOf(part, start)`, `lastIndexOf`, `contains`, `trimStart` and `isEmpty`; `StringBuilder` gets `isEmpty`, `appendInt`, `appendFloat` and `truncate`. `appendInt` and `appendFloat` are Cres source over `toString()`; avoiding the intermediate string is left to a later measurement. (Superseded by V-13.83: both are built in.)
+- [E] V-13.72 (adopted on 7.12.2026, changed while implementing): There is no method `slice` on vectors: the range syntax `v[a..b]` of Chapter 4 already yields a borrowed `Slice<T>`, and a second spelling would add nothing. `isEmpty()` and `lastIndexOf(T x)` exist on `T[]`; on `Slice<T>` and `T[N]` they are deferred until a use shows up. (Superseded by V-13.81: they exist there too.)
 - [E] V-13.73 (adopted on 7.12.2026): `T[]` gets `append`, `addAll`, `reserve` and `swap`. `Vectors::reverse` and `Random.shuffle` use `swap`, which makes `shuffle` linear instead of quadratic with unchanged results for the same seed.
 - [E] V-13.74 (adopted on 7.12.2026): `Vectors` gets `minIndex`, `maxIndex`, `sumInt` and `sumFloat`. Positions instead of elements, because a position also works for elements that cannot be copied.
-- [E] V-13.75 (adopted on 7.12.2026, reduced while implementing): `Map` and `Set` get `isEmpty()`. `keys()`, `values()`, `Set.addAll` and `toVector()` are deferred: a generic class cannot yet say "a copy of `K` if `K` can be copied" (a constraint `shared K` does not satisfy `Equatable<shared K>`, R-7.26), and limiting them to primitive keys would need a rule of its own. Iterating with `for` and collecting stays the way.
+- [E] V-13.75 (adopted on 7.12.2026, reduced while implementing): `Map` and `Set` get `isEmpty()`. `keys()`, `values()`, `Set.addAll` and `toVector()` are deferred: a generic class cannot yet say "a copy of `K` if `K` can be copied" (a constraint `shared K` does not satisfy `Equatable<shared K>`, R-7.26), and limiting them to primitive keys would need a rule of its own. Iterating with `for` and collecting stays the way. (Superseded by V-13.80: they exist for copyable types.)
 - [E] V-13.76 (adopted on 7.12.2026): `f32` and `f64` get `isNaN`, `isInfinite`, `isFinite` and the constants `NAN`, `INFINITY`, `NEGATIVE_INFINITY`, `EPSILON`. Integer types get `parse`/`tryParse` with a base, `toString(radix)`, `popCount`, `leadingZeros`, `trailingZeros` and `sign`. A base outside 2 to 36 is an `ArgumentException`, not a program error, because the base often comes from input.
 - [E] V-13.77 (adopted on 7.12.2026): `char` gets `digitValue(radix)`; `Fmt::padLeft`/`padRight` get a fill character; `Math` gets `powInt` and `gcd`. `Text` gets no `padStart`/`padEnd`; `Fmt` stays the one place for padding.
 - [E] V-13.78 (adopted on 7.12.2026): `Env` gets `currentDir`, `tempDir`, `vars`, `set` and `unset`; `File` gets `readText` and `readBytes`, `Dir` gets `remove`, `Path` gets `stem` and `isAbsolute`. `set` and `unset` change the process itself, under a lock of the runtime together with `get`; variables per child process stay deferred. `Path::isAbsolute` is textual and the same on every system, so that programs and tests do not depend on where they run.
-- [E] V-13.79 (adopted on 7.12.2026): `Iter` stays with `shared` elements and immediate evaluation. `map` and `flatMap` get a second type parameter for the result; every existing call stays valid because the types are inferred. New are `skip`, `takeWhile`, `skipWhile`, `sumInt`, `sumFloat`, `minBy`, `maxBy`, `sortedBy` and `groupBy`. Lazy iterators stay deferred.
+- [E] V-13.79 (adopted on 7.12.2026): `Iter` stays with `shared` elements and immediate evaluation. `map` and `flatMap` get a second type parameter for the result; every existing call stays valid because the types are inferred. New are `skip`, `takeWhile`, `skipWhile`, `sumInt`, `sumFloat`, `minBy`, `maxBy`, `sortedBy` and `groupBy`. Lazy iterators stay deferred (since M39 there are the chains of §24b instead).
 - [E] V-13.80 (adopted on 8.12.2026): `Map` receives `keys()` and `values()`, `Set` receives `toVector()` and `addAll(Slice<T>)`. They are built in and return copies; they require a copyable type (R-5.26), otherwise the call is an error by R-13.100. Reason: in Cres source, copying a value of type `K` fails at R-7.24, and the version over `shared K` from M36 did not fit `Map<string, i64>`.
-- [E] R-5.26 (adopted on 8.12.2026): "copyable type" is a term of the language: primitive types, `string`, enums without data, `shared` and `weak` types, and `T?` and tuples of these. It is the set both compilers have not moved so far; the rule changes no program. Which library methods require it stays a fixed list (R-13.100). A constraint `Copyable`, copying values of a type parameter in a generic body and methods with their own constraints on generic classes are a separate, later milestone; the constraint is meant to be satisfied by the same set, so `m.keys()` stays valid then and only the message changes from R-13.100 to R-7.26.
+- [E] R-5.26 (adopted on 8.12.2026): "copyable type" is a term of the language: primitive types, `string`, enums without data, `shared` and `weak` types, and `T?` and tuples of these. It is the set both compilers have not moved so far; the rule changes no program. Which library methods require it stays a fixed list (R-13.100). A constraint `Copyable`, copying values of a type parameter in a generic body and methods with their own constraints on generic classes are a separate, later milestone; the constraint is meant to be satisfied by the same set, so `m.keys()` stays valid then and only the message changes from R-13.100 to R-7.26. (The milestone is M38: constraint `Copyable`, R-7.29.)
 - [E] V-13.81 (adopted on 8.12.2026): `Slice<T>` and `T[N]` receive `isEmpty()` and `lastIndexOf` like `T[]`.
 - [E] V-13.82 (adopted on 8.12.2026): on Windows `Env` uses the wide-character functions (`GetEnvironmentVariableW`, `_wputenv_s`, `GetEnvironmentStringsW`); names and values are arbitrary text without NUL on every system. C libraries that call `getenv` still see the ANSI view on Windows.
 - [E] V-13.83 (adopted on 8.12.2026): `StringBuilder.appendInt` and `appendFloat` are built in. Measured on 8.12.2026 (Windows, MSVC, release, 10 million calls): 255 ms against 582 ms for `append(n.toString())`, 2.3 times faster; the threshold of 1.5 is met.
@@ -500,7 +500,7 @@ Decide on 23.11.2026; details in “Cres Standard Library”, sections 9 and 10.
 
 ## 24b. Chains instead of iterator objects (M39)
 
-Decided on 9.12.2026; details in "Cres Standard Library", section 30.
+Decided on 9.12.2026; details in "Cres Standard Library", Section 30.
 
 - [E] R-13.109: Lazy iteration comes as **chains** (`xs.seq().filter(p).map(f).sum()`) that are not values. An iterator object in the usual sense cannot be written in Cres: it would have to keep a borrow of its source in a field (excluded by principle 2 of the core calculus) and store its lambdas (ordinary lambdas may only be arguments or be called directly, R-10.7; `own` lambdas capture by value and would force `shared` sources). A chain only exists within one expression or loop, so the source stays borrowed as in for-each and the lambdas capture by borrow.
 - [E] R-13.110: The compiler fuses a chain into one loop before checking (a rewrite in both compilers, `Desugar.cres` in `front` and `desugar.rs` in `cresc`), so checking, `CGen`, `cresi` and `cresc` need no node of their own and give the same messages. Ordinary lambdas with an expression body are inserted.
@@ -537,9 +537,9 @@ Decided on 11.12.2026; details in Chapter 2 (specification outline), "Cres State
 Decided on 14.12.2026; details in "Cres Types" (R-4.35, R-4.49), "Cres Statements and Expressions" (R-8.4, R-8.19, R-8.23) and Chapter 5 (V-3, V-7, R-5.23).
 
 - [E] A tuple element is a place like a field; its write permission follows that of the tuple. The lock from M49 that rejected every write through an element is gone. Changing an element thus needs no rebuilt tuple, and an object in a tuple is no longer frozen.
-- [E] A `const` variable and a static constant are immutable with their elements: a path of only elements under them is not writable (R-8.18). The fields of an object in an element stay as writable as those of an object in the variable itself. Changed on 17.12.2026 (F-1, section 24f): `const` applies deeply, also to these fields.
-- [E] A call stays no assignment target, also through an element (`m.at(k).0 = e;`; changed on 17.12.2026, F-9 in section 24f: a tuple element under a call is a target); `mut` arguments and `ref mut` bindings through an element of a call result stay allowed as since M40.
-- [E] Made precise on 15.12.2026 (bug report on cedc0ce): writing through a call result needs the result `ref mut T` or `shared T`; under `ref T` nothing is writable, and a temporary value is neither a `mut` argument nor a target through an element (R-8.19, Chapter 5 "Write permission of a result"). Until then neither checker tested the root of a path that is a call or a literal, so `k.items().clear()` in a loop over the same vector read released objects natively. An object in a temporary value stays changeable (`new B().bump();`). Literally after R-8.19, `f(mut new B())` and a `shared` value result as a `mut` argument are now errors too.
+- [E] A `const` variable and a static constant are immutable with their elements: a path of only elements under them is not writable (R-8.18). The fields of an object in an element stay as writable as those of an object in the variable itself. Changed on 17.12.2026 (F-1, Section 24f): `const` applies deeply, also to these fields.
+- [E] A call stays no assignment target, also through an element (`m.at(k).0 = e;`; changed on 17.12.2026, F-9 in Section 24f: a tuple element under a call is a target); `mut` arguments and `ref mut` bindings through an element of a call result stay allowed as since M40.
+- [E] Made precise on 15.12.2026 (bug report on cedc0ce): writing through a call result needs the result `ref mut T` or `shared T`; under `ref T` nothing is writable, and a temporary value is neither a `mut` argument nor a target through an element (R-8.19, Chapter 5 "Write permission of a result"). Until then neither checker tested the root of a path that is a call or a literal, so `k.items().clear()` in a loop over the same vector read released objects natively. An object in a temporary value stays changeable (`new B().bump();`). Taken literally, R-8.19 now also makes `f(mut new B())` and a `shared` value result as a `mut` argument errors.
 - [E] Decided on 16.12.2026: `ref` and `ref mut` bind every place made of fields, elements and tuple elements below a result `ref T` or `ref mut T` that can itself be bound (`ref mut i64 b = mut m.at(1).id;`, `ref mut i64 c = mut k.items()[0];`; Chapter 5 “Write permission of a result”). As for the result, the loan applies to the receiver until the end of the block; the loan forbids every change to anything reachable via `own` edges and thereby also keeps the place below valid. Until then only the result and tuple elements in it could be bound, although the same was already allowed in two steps (`ref mut Box x = mut m.at(1); ref mut i64 b = mut x.id;`) and as a range (`Slice<i64> s = k.view().ns[0..1];`). Excluded remain places below a temporary value (V-7) and below a result of type `shared T`, which is a value and is bound to a variable first. Staying with the error and only improving the message was considered; but the limit had no reason in safety, and the runtimes implemented the new forms correctly without change.
 - [E] Made precise on 15.12.2026: a local slice is always reading and is set only in its declaration (Chapter 5 "Local slices", R-8.19). Until then both checkers accepted writing through it and a later assignment; `s[0] = new B(2);` released an object that `ref B r = v[0];` still read, and `s = k[0..1]; k.clear(); s[0].id` crashed natively. A writable local form (`ref mut Slice<T> s = mut v[0..2];`) was considered and not introduced: the parameter `mut Slice<T>` serves that purpose.
 - [E] Made precise on 15.12.2026: `Slice<T>` and `Slice<T>?` exist only as parameters and local variables (R-4.51), as decided in Section 7; not as an element, field, type argument or return type, inferred or not. A nullable local slice borrows like any other, and a range of a temporary value cannot be bound (Chapter 5 "Local slices"). Until then both checkers accepted these forms without borrowing the source; `(Slice<B>, i64) t = (v[0..1], 1); v.clear(); t.0[0].id` read a released object. Letting tuples, vectors and nullable variables with slices borrow was considered; without lifetimes on types that would have ended at the first method boundary.
@@ -554,7 +554,7 @@ Decided on 14.12.2026; details in "Cres Types" (R-4.35, R-4.49), "Cres Statement
 
 ## 24f. Questions on the specification from M55
 
-Decided on 17.12.2026; the questions F-1 to F-13 stand with their cases in the statement catalog, section 4. Details in "Cres Types" (R-4.49), "Cres Statements and Expressions" (R-8.8, R-8.16, R-8.18, R-8.19, R-8.27) and Chapter 5 (V-3, "Write permission of a result", "Targets of assignments").
+Decided on 17.12.2026; the questions F-1 to F-13 are listed with their cases in the statement catalog, Section 4. Details in "Cres Types" (R-4.49), "Cres Statements and Expressions" (R-8.8, R-8.16, R-8.18, R-8.19, R-8.27) and Chapter 5 (V-3, "Write permission of a result", "Targets of assignments").
 
 - [E] F-1: `const` applies deeply, also to the fields of an object in an element (`const (B, i64) t; t.0.v = 7;` is an error, R-8.18). On the way it turned out that both checkers also accepted `const B t; t.v = 7;` and `t.v.bump()` through a field, although R-8.18 always forbade it: they checked `const` only for a path of elements. Now every write through a path under a `const` variable is an error, except through a `shared` reference (V-2). Made precise on 22.12.2026: this means the variable itself (`const shared Box b`) or a copy of the reference; a `shared` reference in an element or field below it does not lift `const` (R-8.18, §24l).
 - [E] F-2: A nullable object type `T?` is an object type in the sense of R-8.19: the object behind a `mut` parameter or a `ref mut` variable of type `T?` cannot be replaced, not even by `null`.
@@ -573,7 +573,7 @@ Decided on 17.12.2026; the questions F-1 to F-13 stand with their cases in the s
 
 ## 24g. Questions on the specification from M56
 
-- [E] F-14 (decided on 18.12.2026): if `y : own C` holds an object of a subclass of `C` when it is decomposed with `(S₁ x₁, …) = move y;` (R-5.25), it is released down to `C` as by `drop`: first the destructors of its class run upwards on the complete object (`C` and its base classes have none), then the fields after those of `C` are released in reverse; the fields of `C` pass to the variables (calculus E-Zerlegen, V-15). Until then the remaining fields were lost in the model, crescc and cresc, and a destructor of the subclass never ran (I-1 violated); found during the proof of Theorem 5.1 in Lean. Considered: allowing decomposition only when no class inherits from `C`, purely static, but it rejects safe programs and needs the whole program. A runtime check of the class was rejected because it would bring a runtime error without `shared` (Theorem 5.3).
+- [E] F-14 (decided on 18.12.2026): if `y : own C` holds an object of a subclass of `C` when it is decomposed with `(S₁ x₁, …) = move y;` (R-5.25), it is released down to `C` as by `drop`: first the destructors of its class run upwards on the complete object (`C` and its base classes have none), then the fields after those of `C` are released in reverse; the fields of `C` pass to the variables (calculus E-Decompose, V-15). Until then the remaining fields were lost in the model, crescc and cresc, and a destructor of the subclass never ran (I-1 violated); found during the proof of Theorem 5.1 in Lean. Considered: allowing decomposition only when no class inherits from `C`, purely static, but it rejects safe programs and needs the whole program. A runtime check of the class was rejected because it would bring a runtime error without `shared` (Theorem 5.3).
 
 - [E] F-15 (decided on 18.12.2026): Section 3.1 of the calculus tacitly assumed a well-formed class table. It now states explicitly: class names distinct, every base class known, no cyclic inheritance, the names in `felder(C)` distinct (no inherited field declared again), the method names of a class distinct, every class in a field or parameter type known; R-5.22 reports violations. Without these conditions `felder(C)` and the subclass relation are not well-defined, and the Lean proof of Theorem 5.1 needs them (field access by index in `felder(C)`, finiteness of the base class chain). The model already rejected these programs; the tests `n26` to `n29` are new.
 
@@ -584,10 +584,10 @@ Decided on 17.12.2026; the questions F-1 to F-13 stand with their cases in the s
 ## 24i. Questions on the specification from M61
 
 - [E] F-17 (decided on 20.12.2026): the destructor of `BufferedWriter` and `TextWriter` writes the bytes in its buffer out to the inner stream. If that fails, they are lost without an exception, as with `fclose` and as when writing to a closed connection (V-13.61); an exception from the destructor would end the program (V-11). Whoever wants to see errors calls `flush()` first, which throws. The same holds during unwinding after an exception.
-- [E] F-18 (decided on 20.12.2026): `writeBytes` from `ByteWriter` throws if not everything can be written: a `NetException` on the network (also to a closed or aborted connection and after `shutdownWrite`), an `IOException` to a process that has closed its standard input or ended. Generic code over `ByteWriter` thus sees every error. `write`, `writeText` and `writeLine` keep their behaviour and return `false` (V-13.61 applies only to them).
+- [E] F-18 (decided on 20.12.2026): `writeBytes` from `ByteWriter` throws if not everything can be written: a `NetException` on the network (also to a closed or aborted connection and after `shutdownWrite`), an `IOException` to a process that has closed its standard input or ended. Generic code over `ByteWriter` thus sees every error. `write`, `writeText` and `writeLine` keep their behavior and return `false` (V-13.61 applies only to them).
 - [E] F-19 (decided on 20.12.2026): transferability under R-16.7 is the greatest fixpoint of the rules. A mixin type is transferable as long as no importing class is non-transferable for another reason (a field with `shared` or `weak` or of a non-transferable type, in it, a base class or a subclass); a field of the mixin's own type, also in a cycle through other classes and mixins, does not make it non-transferable. Both checkers compute this the same way; test in `ch16_threads`.
 
-Decisions made while implementing M61 (21.12.2026); details in "Cres Standard Library", section 33.
+Decisions made while implementing M61 (21.12.2026); details in "Cres Standard Library", Section 33.
 
 - [E] V-13.86 (accepted on 21.12.2026): the common interface of the byte streams is a set of mixins (`ByteReader`, `ByteWriter`, `Seekable`), not a base class: the classes of the ends cannot be derived from (R-13.62, R-13.70), but they can import a mixin. The requirements are called `readInto` and `writeBytes` because `read` and `write` already have other signatures at the ends (R-7.21). Text does not belong in the mixins but in `TextReader` and `TextWriter` on top. There is no `close()`; the release closes. Helper classes of the implementation (`Streams`, `LineBuffer`, `StreamLines`, `FileLines`) are not exported (R-11.10).
 - [E] V-13.87 (accepted on 21.12.2026): `FileReader` reads without a buffer in the runtime, deviating from the draft of M61: every `readInto` is one read from the system. Large pieces (`copyTo`, `readToEnd`) need no buffer, small ones get it with `BufferedReader` in Cres source; two buffers in a row would copy twice, and `position()` and `seek` stay free of special cases. `FileWriter` buffers 64 KiB in the runtime, because many small `writeBytes` would otherwise each be a write to the system.
@@ -604,9 +604,9 @@ Decisions made while implementing M61 (21.12.2026); details in "Cres Standard Li
 - [E] V-13.93 (accepted on 21.12.2026, implements F-20): the read limit lives in the runtime at the reading end of the connection, not in a field of the Cres class. That way it applies per wait also in `readLine` and `readAll`, which wait several times inside the runtime, it travels with `takeReader()` without further ado, and all three runtimes throw the `TimeoutException` at the same place. `TimeoutException` is a `NetException`, so that code that catches network errors catches it as well and its `path` is the target. There is no limit for writing, for processes and for the console: there the system waits, and a write that was aborted would already have sent a part. Whether bytes of an incomplete TLS record restart the wait stays open, because the libraries beneath the runtimes differ in it; a program can see the difference only with a peer that spreads one record over more than the limit.
 - [E] V-13.94 (accepted on 21.12.2026): the collecting helpers of the mixin `ByteReader` cannot continue after an exception. `readFully`, `readToEnd` and `skip` deliver their result only at the end; if `readInto` throws before that, it is lost (with `readFully` the bytes are in `buf`, but not their number). An exception that carries the partial result was rejected: it would turn every `IOException` into two kinds and three small helpers into an interface with state. The classes that have state can continue: `BufferedReader` and `TextReader`. The trial for M62 checked for every place of the exception that they lose no byte and deliver none twice (666 cases) and found no error; rule R-13.145 records what the source has done since M61.
 - [E] V-13.95 (accepted on 21.12.2026, implements F-21): Windows-1252 follows the table of the vendor. The five unassigned bytes 0x81, 0x8D, 0x8F, 0x90 and 0x9D are an error, and the control characters U+0080 to U+009F cannot be represented. The standard of the browsers maps them onto each other instead; that would not be strict (V-13.10) and would turn every byte stream into valid text. The codecs of Python do it like Cres, and it is checked against them.
-- [E] V-13.96 (accepted on 21.12.2026): `TextReader::detect` determines the character set on the first read, not on creation. Over a connection with a read limit, reading the first bytes can fail; then the reader stays as it was, and the next attempt recognises the BOM (R-13.145). Without a BOM `detect` reads UTF-8 and does not guess. `of` with a character set leaves a BOM in place: whoever names the character set gets every byte as text, and `Charsets::decode` and the `TextReader` deliver the same for the same bytes. The place in an `EncodingException` counts bytes from the start of the stream, the BOM included, so that it can be found in a file. A `TextWriter` writes no BOM, because for UTF-8 it is mostly unwanted; `Charsets::bom` provides it to whoever wants it.
-- [E] V-13.97 (accepted on 21.12.2026): `TextReader` holds the way with a character set as a third field next to file and stream, and `cres.io` thereby names `cres.encoding`. A program that uses `File` therefore compiles `Charsets`, `Utf16`, `Base64` and `Hex` as well: 124 KB more C code (40 %), the finished program grows by 9 KB (1.3 %), and the cold build takes 0.8 % longer. Splitting `Encoding.cres` would save 0.5 KB of that and was not done. A class of its own next to `TextReader` was rejected: code that reads lines should not have to know in which character set. The branch for the character set is a member of its own in `readLine`; with three borrowed fields in one function the way without a character set read 13 to 17 % slower natively.
-- [E] V-13.98 (decided on 21.12.2026, review of M62): `readAll` of a `TextReader` consumes nothing after invalid bytes. Until then everything was consumed afterwards, in each of the four readers (over a file, over a stream, with a character set, with `detect`), and valid text behind the error could no longer be reached; R-13.146, on the other hand, promised “the next line”. Now the reader stands as before the call, and `readLine` fetches the lines one by one; that fits R-13.142/d and R-13.145, where an exception loses nothing either. A second `readAll` throws again: `readAll` delivers everything or nothing. Rejected: consuming up to the end of the faulty line (the valid lines before it would be lost without the exception carrying them) and fixing the old behaviour in the rule.
+- [E] V-13.96 (accepted on 21.12.2026): `TextReader::detect` determines the character set on the first read, not on creation. Over a connection with a read limit, reading the first bytes can fail; then the reader stays as it was, and the next attempt recognizes the BOM (R-13.145). Without a BOM `detect` reads UTF-8 and does not guess. `of` with a character set leaves a BOM in place: whoever names the character set gets every byte as text, and `Charsets::decode` and the `TextReader` deliver the same for the same bytes. The place in an `EncodingException` counts bytes from the start of the stream, the BOM included, so that it can be found in a file. A `TextWriter` writes no BOM, because for UTF-8 it is mostly unwanted; `Charsets::bom` provides it to whoever wants it.
+- [E] V-13.97 (accepted on 21.12.2026): `TextReader` holds the way with a character set as a third field next to file and stream, and `cres.io` thereby names `cres.encoding`. A program that uses `File` therefore compiles `Charsets`, `Utf16`, `Base64` and `Hex` as well: 124 KB more C code (40 %), the finished program grows by 9 KB (1.3 %), and the cold build takes 0.8 % longer. Splitting `Encoding.cres` would save 0.5 KB of that and was not done. A class of its own next to `TextReader` was rejected: code that reads lines should not have to know in which character set. In `readLine` the branch for the character set stands in a member of its own; with three borrowed fields in one function the way without a character set read 13 to 17 % slower natively.
+- [E] V-13.98 (decided on 21.12.2026, review of M62): `readAll` of a `TextReader` consumes nothing after invalid bytes. Until then everything was consumed afterwards, in each of the four readers (over a file, over a stream, with a character set, with `detect`), and valid text behind the error could no longer be reached; R-13.146, on the other hand, promised “the next line”. Now the reader stands as before the call, and `readLine` fetches the lines one by one; that fits R-13.142/d and R-13.145, where an exception loses nothing either. A second `readAll` throws again: `readAll` delivers everything or nothing. Rejected: consuming up to the end of the faulty line (the valid lines before it would be lost without the exception carrying them) and writing the old behavior down as the rule.
 - [E] V-13.99 (decided on 21.12.2026, review of M62): the end of a file is its end at the moment of reading. R-13.128 demanded 0 forever after the end; but `FileReader` read from the system on every call and delivered appended bytes, and so did `BufferedReader` and `File::openTextReader`, only `TextReader::of` remembered the end. Now all of them follow the file, including `File::openTextReader` on Linux, where the C library otherwise remembers the end. For this the wrappers ask their stream once more on every read after the end; for a connection or a process that changes nothing, they return 0 again. R-13.132 already let `size()` follow a growing file, and after `seek` a stream with a position had to deliver again anyway. Rejected: holding the end everywhere (a flag in `FileReader` that `seek` resets, and no way to follow a file that someone else writes).
 - [E] V-13.100 (accepted on 21.12.2026, review of M62): `TextReader::detect` reads on for the BOM only as long as the bytes it has can still be the start of a BOM. Before, it demanded three bytes or the end of the stream: a first line of one character or an empty one waited over a connection for bytes that did not come, and ran into the read limit. The helpers of `TcpReader` that addressed a connection by its number (`readBytes`, `readBytesWithin`, `readSome`, `setLimit`, `limit`) now live in the non-exported class `TcpEnd`: they were public, and a program could read with a guessed number from an end that someone else owns.
 
@@ -618,9 +618,9 @@ Decisions made while implementing M61 (21.12.2026); details in "Cres Standard Li
 - [E] Chapter 4 calls program errors by their names (`CastError`, `OverflowError`, `DivisionError`, `IndexError`) instead of "throws an exception"; by R-9.3 this was always what was meant. On 22.12.2026 likewise in Chapters 5, 6 and 8.
 - [E] R-7.7 (made precise on 22.12.2026): The fields must also be set at each `return` of the constructor, and the paths are the same as for local variables (R-7.7/a to R-7.7/d). Before, both checkers only searched the text of the body for assignments: a constructor with an early `return` or with a local variable of the same name was accepted and the native program crashed; tuple targets, `switch` and `finally` were wrongly rejected.
 - [E] R-4.52 (22.12.2026): `shared` before primitive types, `string` and enums without data stays allowed and changes nothing. Forbidding it in the source was rejected because programs must write `shared i64[]` for the results of `Iter` (R-4.31, R-13.42).
-- [E] `shared` and `weak` before tuples, function types and enums with data (decided on 22.12.2026): The form stays allowed and is implemented in all three runtimes (milestone M63). A ban was rejected: chapter 4, R-10.15 and R-4.29 promise the form, and general code with `shared T` would otherwise have to check every type argument. Before M63 the second use crashed natively. F-22 and F-23 are decided (the next two entries). Implemented with M63 as R-4.53: a shared value is, in every runtime, a counted object with one slot that is opened at the boundary where `shared X` is used as an `X`. A type with `shared` before it satisfies no constraint `Equatable`, `Hashable` or `Comparable` as a type argument; a shared tuple is therefore not a key of a `Map`, like `shared Key` (the Rust checker accepted the tuple and has been aligned).
-- [E] F-22 (decided on 22.12.2026): Before a copyable type (R-5.26) `shared` changes nothing; R-4.52 thus also holds for tuples and `T?` of copyable parts. Only a tuple with a part that is not copyable, a function value and an enum with data get a counter and a lock. Both checkers and all runtimes already work this way (13 probes: assignment in both directions, parameters, decomposition, `(i64, i64)[]` as `Slice<shared (i64, i64)>`), and tuples behave according to their parts without `shared` too (`(i64, i64)` is copied, `(Box, i64)` is moved). Rejected: an identity for every tuple under `shared`; it would have changed running programs. Since M63 the rule stands in chapter 4 (R-4.52).
-- [E] F-23 (decided on 22.12.2026): `weak` before a copyable type is an error where the type is written out (`weak i64`, `weak (i64, i64)`); through `weak T` in general code the reference holds a copy, and `lock()` always yields it. Before, `lock()` yielded `null` there in all runtimes. Rejected: a copy everywhere, because the typo `weak i64` then goes unnoticed, and an error everywhere, because general code with `weak T` would then have to check every type argument. No test, no library and no benchmark program writes the form. Since M63 the rule stands in chapter 4 (R-4.41).
+- [E] `shared` and `weak` before tuples, function types and enums with data (decided on 22.12.2026): The form stays allowed and is implemented in all three runtimes (milestone M63). A ban was rejected: Chapter 4, R-10.15 and R-4.29 promise the form, and general code with `shared T` would otherwise have to check every type argument. Before M63 the second use crashed natively. F-22 and F-23 are decided (the next two entries). Implemented with M63 as R-4.53: a shared value is, in every runtime, a counted object with one slot that is opened at the boundary where `shared X` is used as an `X`. A type with `shared` before it satisfies no constraint `Equatable`, `Hashable` or `Comparable` as a type argument; a shared tuple is therefore not a key of a `Map`, like `shared Key` (the Rust checker accepted the tuple and has been aligned).
+- [E] F-22 (decided on 22.12.2026): Before a copyable type (R-5.26) `shared` changes nothing; R-4.52 thus also holds for tuples and `T?` of copyable parts. Only a tuple with a part that is not copyable, a function value and an enum with data get a counter and a lock. Both checkers and all runtimes already work this way (13 probes: assignment in both directions, parameters, decomposition, `(i64, i64)[]` as `Slice<shared (i64, i64)>`), and tuples behave according to their parts without `shared` too (`(i64, i64)` is copied, `(Box, i64)` is moved). Rejected: an identity for every tuple under `shared`; it would have changed running programs. Since M63 the rule stands in Chapter 4 (R-4.52).
+- [E] F-23 (decided on 22.12.2026): `weak` before a copyable type is an error where the type is written out (`weak i64`, `weak (i64, i64)`); through `weak T` in general code the reference holds a copy, and `lock()` always yields it. Before, `lock()` yielded `null` there in all runtimes. Rejected: a copy everywhere, because the typo `weak i64` then goes unnoticed, and an error everywhere, because general code with `weak T` would then have to check every type argument. No test, no library and no benchmark program writes the form. Since M63 the rule stands in Chapter 4 (R-4.41).
 - [E] F-24 (decided on 22.12.2026): A `case` branch that binds a borrow on the data of the variant lends the subject of the `switch` read-only until its end, like `ref` (R-8.24, R-5.17). Before, both checkers accepted `switch (s) { case Named(b): s = Shape::Dot; print(b.n); }`, and afterwards `b` pointed to a freed object in all three runtimes; likewise with a field, an element, a field of `this`, with a move and through a second holder of a shared object. For an owned subject changing it is now a compile-time error; if it lies in a shared object, the runtime locks the object for reading for the branch (`BorrowError` through another holder). Branches without bindings, or with copies of primitive values only, stay free. Rejected: the loan in every branch (it forbids `case Idle: state = State::Running;` and `mut` calls on `this` in a `switch` over a field; two places in the compiler would have been affected) and a loan only until the last use of a binding (it would be the first one that depends on the flow; `ref` and `for` lend until the end of the block). No existing test and no place in the compiler, in the standard library or in the five libraries was affected.
 
 ## 24l. Review of 22.12.2026
@@ -642,17 +642,17 @@ Decided on 23.12.2026 while fixing the findings of the in-depth check of state 2
 - [E] R-13.31, R-13.19: `moveFile` and `SaveFile.commit()` replace the target in one step. Before, they deleted it and then renamed; if that failed, the old content was lost.
 - [E] R-13.31: `moveFile` only renames. If source and target are on different drives or file systems, this is an `IOException` everywhere. Before, `cresi` and the native code silently copied on Windows; the target was incomplete for a while, and on a full disk its old content would have been lost. Rejected: copying everywhere and then deleting the source, because that is not a single step and both files can remain after an interruption.
 - [E] R-13.31: `copyFile` onto the same file is an `IOException`. Rejected: leaving the file unchanged and returning its size, because a program would then not notice that it has no copy.
-- [E] T-1.10: `crescc fmt` formats only files with the extension `.cres`. The formatter does not need a syntactically correct file and therefore does not recognise a foreign one; `crescc fmt *` made `cres.yaml` unusable.
+- [E] T-1.10: `crescc fmt` formats only files with the extension `.cres`. The formatter does not need a syntactically correct file and therefore does not recognize a foreign one; `crescc fmt *` made `cres.yaml` unusable.
 - [E] T-8.4, T-8.5: The build cache counts and deletes only files whose names it gives itself. Before, `crescc cache clean` deleted the whole directory from `CRES_BUILD_CACHE`, and above the size limit even a build could delete other files in it.
 - [E] R-10.7: What an ordinary lambda captures is borrowed until the end of the call, also for the arguments after it and for every type. Before, the loan held only towards the arguments before it; `f(() => { x = new B(9); … }, x)` then read a freed object. Rejected: exempting copyable types, because the order of the arguments would then decide which value a call sees, and two lambdas over the same `string` variable accessed freed text natively.
 - [E] R-10.17, R-5.10: A function value is borrowed like a receiver during its call; in a `shared` object the object is locked for as long. If a running lambda replaces itself, this is a `BorrowError`. Rejected: keeping the running value alive with a reference of its own until it ends, because a method call does not do so either, and the lambda would then go on with values that no longer belong to the program.
 - [E] R-4.24, R-13.7, R-7.11: Comparisons of objects and `copy` are calls; their operands are borrowed and locked like the receiver and the argument of the method they call. This follows from “`a == b` means `a.equals(b)`”; before, only the written-out form locked.
 - [E] R-5.9, R-5.17: An argument and the source of a loop lock their `shared` object only when their value is known, as already held for constructors and function values and as the model says (E-call, Chapter 5, 5.4). Before, a method call locked the objects of all arguments before it evaluated the first one, and a loop that of its source. So that an argument could still read its own place, every check was switched off inside it, for other objects too: `f(h.vs[zero(replace(mut k.p, p))])` replaced an object from which something was borrowed at that moment. With the new order `f(k.next(), k.p)` and `f(mut k.bs[0..k.count()])`, which ended with `BorrowError`, run as well. Rejected: to keep locking early and to remember per argument which lock it holds itself. That is more code in every runtime, rejects programs without reason and locks the wrong object if the index changes the variable at the start of the path.
-- [E] R-5.23, V-13.6: A borrow method returns every borrow that starts from `this`: also a loop element, a `ref` variable, the result of another borrow call, a choice with two such sides, and `null` with a result `ref T?`. Of this only a path from `this` on was implemented: a class could not pass on an entry of its `Map` at all, and “not found” needed a field that is always `null`. At the same time both checkers now reject what R-5.23 with V-2 already forbade, a borrow behind a `shared` reference (`return box.item;`); before, only `return this.box;` was noticed, and the caller could read a freed object. Rejected: allowing borrows on parameters, because the call point would then have to know which argument the result borrows (V-4).
+- [E] R-5.23, V-13.6: A borrow method returns every borrow that starts from `this`: also a loop element, a `ref` variable, the result of another borrow call, a choice with two such sides, and `null` with a result `ref T?`. Of this only a path from `this` on was implemented: a class could not pass on an entry of its `Map` at all, and “not found” needed a field that is always `null`. At the same time both checkers now reject what R-5.23 with V-2 already forbade, a borrow behind a `shared` reference (`return box.item;`); before, only `return this.box;` was noticed, and the caller could read a freed object. Rejected: allowing borrows on parameters, because the call site would then have to know which argument the result borrows (V-4).
 
 ## 24n. Questions on the specification from M65
 
-Decided on 24.12.2026 while planning M65. The five rules hold with the implementation; until then the chapters hold in their current wording. The questions stand in the statement catalog, section 4; examples, measurement and drafts of the rule texts stand in the implementation plan at M65.
+Decided on 24.12.2026 while planning M65. The five rules hold with the implementation; until then the chapters hold in their current wording. The questions stand in the statement catalog, Section 4; examples, measurement and drafts of the rule texts stand in the implementation plan at M65.
 
 - [E] F-28 (decided on 24.12.2026): A choice (`b ? x : y`, `x ?? y`) holds and locks at run time only the source the value comes from. At compile time both sides stay borrowed. This changes the decision of 15.12.2026 on ranges (§24e). It locked both, so that it would not depend on the value of the condition whether a program throws `BorrowError`; since 16.12.2026 it depends on it anyway for `(c ? h : k).p` and for paths through a `shared` field. Rejected: locking both everywhere, because a program then fails because of an object that it does not use at all in this pass.
 - [E] F-29 (decided on 24.12.2026): The target of an assignment is determined once, after the value, and likewise for `op=`, `replace` and `take`. Calls and indices of the target still run before the right-hand side. R-8.4 thus agrees with the calculus and with the tuple target, and without a call or an index in the target `ziel = e;` means the same as `T t = e; ziel = t;`. This takes back two decisions: the check before the right-hand side of 16.12.2026 (§24e) and F-12 (§24f); an object that the right-hand side replaces on the path is released as soon as its last reference disappears. The price: an invalid target is noticed only after the right-hand side has run, and if both fail, the right-hand side is reported. Rejected: protecting the target until the value is known. `k.ns[0] = k.nextId();` would then be an error, 34 assignments in the compiler would be invalid, and the check would be stricter than the calculus. This is not the version rejected on 16.12.2026, which evaluated the whole target only after the right-hand side: only determining and checking moves behind it.
@@ -660,69 +660,69 @@ Decided on 24.12.2026 while planning M65. The five rules hold with the implement
 - [E] F-31 (decided on 24.12.2026): A chain begins with its source. After it the arguments of the stages and of the terminal operation run in the order of the text; the source of `concat` and `zip` stands at the position of its stage. So far the arguments run first; this stems from the rewriting in M39 and contradicts the order from left to right (R-8.2). The price: an argument that changes a source to its left (`v.seq().take(H::grow(mut v))`) becomes an error (R-5.17). Rejected: keeping the order so far; outside the tests and benchmark programs there is no chain yet that would change.
 - [E] F-32 (decided on 24.12.2026): All arguments of a chain run before the first element, also those behind a collecting stage (`sorted`, `chunked`). One sentence then suffices for all chains, and nobody has to know which stage collects. This changes R-13.118 from M46. The price: in `v.seq().filter((i64 x) => { n++; return x > 1; }).sorted().take(n)` `take` no longer reads the number of elements read but the value before the chain, and no error points it out. Rejected: evaluating the arguments per section as before.
 
-## 25. Determinations from Chapters 1, 11, 12 and 14
+## 25. Decisions from Chapters 1, 11, 12 and 14
 
-Decide on 21/11/2026; details in “Cres Introduction”, “Cres Packages and Projects”, “Cres Execution Model” and “Cres Conformance Tests”.
+Decided on 21.11.2026; details in “Cres Introduction”, “Cres Packages and Projects”, “Cres Execution Model” and “Cres Conformance Tests”.
 
-- [E] `using` binds individual types (`using a.b.C;`) or under other names (`using X = a.b.C;`); no wildcards.
-- [E] A file can contain any number of types, its name is free; only the directory must fit the package. Files directly in the source folder belong to the root packet without `package` line.
-- [E] Packages of a project may use each other; the dependency graph between projects is cycle-free.
-- [E] Name resolution: local names → Members → Type parameters → own package → `using` → `cres.core` Two of the same names `using` They are a mistake when used.
-- [E] Stack overflow and memory deficiency are program errors (exit code 2).
-- [E] floating point bitaccurate according to IEEE 754 in both modes, without FMA summary and advanced accuracy.
-- [E] Version 1 is simple-threaded; the thread rules remain normative, a thread library comes later.
-- [E] The test suite has runtime tests with expected output and expected exit code per mode in addition to accepted and rejected programs.
-- [E] The test run checks which rules are not mentioned in any test head and reports the gaps.
-- [E] An implementation is compliant if it passes all tests of the suite.
+- [E] `using` brings in single types (`using a.b.C;`) or gives them another name (`using X = a.b.C;`); no wildcards.
+- [E] A file may contain any number of types, and its name is free; only the directory must match the package. Files directly in the source folder belong to the root package, without a `package` line.
+- [E] Packages of one project may use each other; the dependency graph between projects has no cycles.
+- [E] Name resolution: local names → members → type parameters → own package → `using` → `cres.core`. Two `using` with the same name are an error when the name is used. (Made precise on 24.12.2026: for calls, the built-in functions such as `print` come after these, R-11.8.)
+- [E] Stack overflow and running out of memory are program errors (exit code 2).
+- [E] Floating point is bit-exact according to IEEE 754 in both modes, without fusing operations to FMA and without extended precision.
+- [E] Version 1 is single-threaded; the thread rules remain normative, a thread library comes later. (Superseded by Chapter 16: `cres.sync` since M11 and M12, shared state since M25.)
+- [E] Besides accepted and rejected programs, the test suite has runtime tests with the expected output and the expected exit code for each mode.
+- [E] The test run checks which rules no test header names and reports the gaps.
+- [E] An implementation conforms if it passes all tests of the suite.
 - [E] V-12.1: `args` contains the arguments without the program name (adopted on 21.11.2026).
 - [E] V-12.2: At least 10,000 nested method calls are guaranteed (adopted on 21.11.2026).
-- [E] floating pointiterals may have an exponent, but only after digits with point: `1.0e10`, `2.5E-3`; `1e10` a syntax error remains so that each floating pointiteral is recognizable at its point (decided on 21.11.2026).
+- [E] Floating-point literals may have an exponent, but only after digits with a point: `1.0e10`, `2.5E-3`; `1e10` remains a syntax error, so that every floating-point literal can be recognized by its point (decided on 21.11.2026).
 
-## 26. Rule coverage of conformance tests
+## 26. Rule coverage of the conformance tests
 
-On 21.11.2026 when closing the gaps in rule coverage; details in "Cres Conformance Tests".
+Decided on 21.11.2026 while closing the gaps in the rule coverage; details in "Cres Conformance Tests".
 
-- [E] Tests that require multiple files or projects are directories with `cres.yaml` (project tests); in YAML `# FEHLER` marks the error line.
-- [E] A rejected test may fail due to a syntax error or directive if the first error is in the marked line.
-- [E] Rules that cannot be tested with a test program are listed in Chapter 14 with justification and do not count as a gap.
-- [E] After a directive, there may be a line commentary (`#if debug // …`).
-- [E] V-4.12 (assumed on 21.11.2026): Enum values are produced without `new`: `Color::Red`, `Shape::Circle(2.0)`.
-- [E] V-9.1 (adopted on 21.11.2026): Each type of program error has a fixed name for the message (`IndexError`, `OverflowError`, `DivisionError`, `CastError`, `AssertError`, `BorrowError`, `DestructorError`, `FailError`, `StackOverflowError`, `OutOfMemoryError`). Runtime tests test these names; so far, only three of them were mentioned as examples.
-- [E] V-14.1 (assumed on 21.11.2026): Runtime tests can set command line arguments and standard input (`// Argumente: …`, `// Eingabe: "…"`).
+- [E] Tests that need several files or projects are directories with `cres.yaml` (project tests); in YAML, `# FEHLER` marks the error line.
+- [E] A rejected test may fail because of a syntax error or a directive if the first error is in the marked line.
+- [E] Rules that cannot be checked with a test program are listed in Chapter 14 with the reason and do not count as a gap.
+- [E] A directive may be followed by a line comment (`#if debug // …`).
+- [E] V-4.12 (adopted on 21.11.2026): Enum values are created without `new`: `Color::Red`, `Shape::Circle(2.0)`. Until then it was not specified how a value with data is created.
+- [E] V-9.1 (adopted on 21.11.2026): Every kind of program error has a fixed name for the message (`IndexError`, `OverflowError`, `DivisionError`, `CastError`, `AssertError`, `BorrowError`, `DestructorError`, `FailError`, `StackOverflowError`, `OutOfMemoryError`). Runtime tests check these names; until then only three of them were mentioned as examples.
+- [E] V-14.1 (adopted on 21.11.2026): Runtime tests can set command line arguments and standard input (`// Argumente: …`, `// Eingabe: "…"`).
 
 ## 27. First implementation
 
 Decided on 21.11.2026; details in "Cres Implementation Plan".
 
-- [E] The first implementation (frontend, debug interpreter as reference, later JIT and release mode) is written in Rust. It remains the bootstrap compiler until Cres translates itself.
-- [E] Construction and milestones according to “Cres Implementation Plan” (adopted on 21.11.2026 with the start of M1): Cargo-Workspace `cresc/`, Parser by hand (recursive descent and precedence parser), joint interim representation, interpreter with test mode for the invariants from chapter 5, milestones M1 to M6.
-- [E] The negative grammar tests and readings are files in `cres-grammar/tests/neg` and `tests/parse_probes`; the ANTLR test run and the Rust parser read the same files.
-- [E] Milestone M1 is completed: The Rust parser recognizes the same language as `Cres.g4` tested with all grammar and conformance tests and a differential test on mutated programs.
-- [E] Milestone M2 is completed: Projects, name resolution and type testing; pass all conformance tests except those for M3.
-- [E] V-4.13 (adopted on 21.11.2026): Clarification on R-4.12 that for two integers only integer types can be of common type (otherwise would have been `i32`, `ui32` none).
-- [E] V-8.3 (adopted on 21.11.2026): A class method meeting a `nodiscard` requirement need not be repeated `nodiscard`; its result remains `nodiscard`.
-- [E] Milestone M3, first part: flow analysis for narrowing, safe initialization, moves and borrows, and warnings; pass all 242 conformance tests.
-- [E] V-12 (Chapter 5, adopted on 21.11.2026): A branch that does not end normally contributes nothing to the condition after `if`, `switch`, loop or `try`, as in the case of narrowing (R-6.8).
-- [E] V-6.1 (Chapter 6, adopted on 21.11.2026): For R-6.3, R-6.16 and R-6.18 variables count the declared type; a narrowing does not make `v?.m()`, `v ?? w` and `v == null` an error.
-- [E] V-14.2 (Chapter 14, adopted on 21.11.2026): A message may state reasons besides the violated rule; a rejected test is satisfied if one of them is the expected one.
-- [E] Milestone M3 is completed: Flow analysis in `cresc`, pass all conformance tests, and `cresc` assessed translated FCres programs as the model (5000 random programs without deviation).
-- [E] V-13 (Chapter 5, adopted on 21.11.2026): A `own` value at a `weak` target is an error (R-4.41); `weak` arises only from `shared` or `weak`.
-- [E] Milestone M4 has begun: debug interpreters `cres-interp`, `cresc run`; all runtime tests except two that require built-in parts of the library (M5) pass in both modes.
-- [E] V-14 (Chapter 5, adopted on 22.11.2026): Reading of V-7 in case of inheritance – first all destructors (class to base), then all fields in reverse order; also when cleaning up for a throwing constructor.
-- [E] Implementation plan (accepted on 22.11.2026): The interim representation comes only with JIT or release mode; until then, the interpreter executes the tested AST.
-- [E] Milestone M4 is completed: Debug interpreter with test mode for the invariants from Chapter 5; all runtime tests with `print` and `cres.core` pass in both modes; execution the same as in the FCres model except for one explained case.
+- [E] The first implementation (frontend, debug interpreter as the reference, later JIT and release mode) is written in Rust. It remains the bootstrap compiler until Cres compiles itself.
+- [E] Structure and milestones follow “Cres Implementation Plan” (adopted on 21.11.2026 with the start of M1): Cargo workspace `cresc/`, handwritten parser (recursive descent and precedence parser), common intermediate representation, interpreter with a check mode for the invariants from Chapter 5, milestones M1 to M6.
+- [E] The negative grammar tests and the readings are files in `cres-grammar/tests/neg` and `tests/parse_probes`; the ANTLR test run and the Rust parser read the same files.
+- [E] Milestone M1 is complete: the Rust parser recognizes the same language as `Cres.g4`, checked with all grammar and conformance tests and with a differential test on mutated programs.
+- [E] Milestone M2 is complete: projects, name resolution and type checking; all conformance tests except those for M3 pass.
+- [E] V-4.13 (adopted on 21.11.2026): Clarification of R-4.12 that for two integers only an integer type can be the common type (otherwise `i32` and `ui32` would have none).
+- [E] V-8.3 (adopted on 21.11.2026): A class method that satisfies a `nodiscard` requirement need not repeat `nodiscard`; its result stays `nodiscard`.
+- [E] Milestone M3, first part: flow analysis for narrowing, definite initialization, moves and borrows, and warnings; all 242 conformance tests pass. The comparison with the FCres model is still open.
+- [E] V-12 (Chapter 5, adopted on 21.11.2026): A branch that does not end normally contributes nothing to the state after `if`, `switch`, a loop or `try`, as with narrowing (R-6.8).
+- [E] V-6.1 (Chapter 6, adopted on 21.11.2026): For R-6.3, R-6.16 and R-6.18 the declared type counts for variables; a narrowing does not make `v?.m()`, `v ?? w` and `v == null` an error.
+- [E] V-14.2 (Chapter 14, adopted on 21.11.2026): Besides the violated rule, a message may name rules that give the reason; a rejected test passes if one of them is the expected one.
+- [E] Milestone M3 is complete: flow analysis in `cresc`, all conformance tests pass, and `cresc` judges translated FCres programs like the model (5000 random programs without a deviation).
+- [E] V-13 (Chapter 5, adopted on 21.11.2026): An `own` value at a `weak` target is an error (R-4.41); `weak` arises only from `shared` or `weak`.
+- [E] Milestone M4 has begun: debug interpreter `cres-interp`, `cresc run`; all runtime tests except two that need built-in parts of the library (M5) pass in both modes.
+- [E] V-14 (Chapter 5, adopted on 22.11.2026): Reading of V-7 with inheritance: first all destructors (class up to base), then all fields in reverse order; the same when cleaning up after a constructor that throws.
+- [E] Implementation plan (adopted on 22.11.2026): The intermediate representation comes only with the JIT or the release mode; until then the interpreter executes the checked AST.
+- [E] Milestone M4 is complete: debug interpreter with a check mode for the invariants from Chapter 5; all runtime tests with `print` and `cres.core` pass in both modes; execution is the same as in the FCres model except for one explained case.
 - [E] Milestone M5, first part: built-in parts of the standard library in the interpreter; all 245 conformance tests pass in both modes.
-- [E] V-15 (Chapter 5, adopted on 22.11.2026): `own`-Object of a class without a destructor can be `(K k, V v) = e;` cut down into its fields (separated)R-5.25); Moves from individual fields remain prohibited (V-3).
-- [E] Milestone M5 is completed: built-in standard library, type arguments at runtime, hash index; all 255 conformance tests pass in both modes.
-- [E] V-14.3 (Chapter 14, adopted on 22.11.2026): Runtime tests run in a fresh, empty working directory that they may describe.
-- [E] Milestone M6 has begun: The compiler in Cres is created in `cres-compiler/`, step by step and compared against `cresc`; the first part is the Lexer.
-- [E] M6: The parser in Cres builds a uniform syntax tree (type, text, position, children) instead of one class per node type; it is compared via a common text form.
-- [E] M6: The loading of projects is transferred to Cres and equivalent to `cresc`; incorrect forms in `cres.yaml` (no list, no text) are errors after R-11.13.
+- [E] V-15 (Chapter 5, adopted on 22.11.2026): An `own` object of a class without a destructor can be decomposed into its fields with `(K k, V v) = e;` (R-5.25); moves out of single fields remain forbidden (V-3).
+- [E] Milestone M5 is complete: standard library built in, type arguments at run time, hash index; all 255 conformance tests pass in both modes.
+- [E] V-14.3 (Chapter 14, adopted on 22.11.2026): Runtime tests run in a fresh, empty working directory that they may write to.
+- [E] Milestone M6 has begun: the compiler in Cres is built in `cres-compiler/`, step by step and compared with `cresc` each time; the first part is the lexer.
+- [E] M6: The parser in Cres builds a uniform syntax tree (kind, text, position, children) instead of one class per kind of node; it is compared through a common text form.
+- [E] M6: The loading of projects has been carried over to Cres and is equivalent to `cresc`; wrong forms in `cres.yaml` (not a list, not a text) are errors by R-11.13.
 - [E] V-13.8 (Chapter 13, adopted on 22.11.2026): `File::exists(path)` and `Path::absolute(p)` in `cres.io`.
-- [E] M6: The declaration phase is transferred to Cres; types are there immutable, divided values (`shared Ty`).
-- [E] M6: The test of the hulls is carried over to Cres; the inspector owns the program and borrows the syntax trees.
-- [E] Keyword `mut` (adopted on 22.11.2026): variability is marked `mut` as in Rust instead of `&`, which was at the same time bitwise and constraints. `mut` It precedes the type (`mut Foo f`, `Func<mut Foo, void>`, `ref mut Foo g`, `ref mut V at(K k)`), before the expression (`rename(mut foo)`, `= mut x`, `return mut …;`, `for (mut Foo f : mut list)`) and after the parameter list of modifying methods (`void clear() mut`). `mut` is a reserved word. `&` means only bitwise And and connects constraints (`T : A & B`).
-- [E] Milestone M7 (adopted on 24.11.2026): The speed of the translated code is created by removing the C code generator from M6; it becomes the release mode after R-12.1, instead of its own intermediate representation or LLVM. Each step keeps the fixed point of self-translation and all comparisons with `cresc`.
+- [E] M6: The declaration phase has been carried over to Cres; types are immutable, shared values there (`shared Ty`; since M27 numbers in a type table).
+- [E] M6: The checking of the bodies has been carried over to Cres; the checker owns the program and borrows the syntax trees. The information for execution follows with the code generator.
+- [E] Keyword `mut` (adopted on 22.11.2026): As in Rust, mutability is marked with `mut` instead of `&`, which was also bitwise And and joined constraints. `mut` stands before the type (`mut Foo f`, `Func<mut Foo, void>`, `ref mut Foo g`, `ref mut V at(K k)`), before the expression (`rename(mut foo)`, `= mut x`, `return mut …;`, `for (mut Foo f : mut list)`) and after the parameter list of mutating methods (`void clear() mut`). `mut` is a reserved word. `&` now means only bitwise And and joins constraints (`T : A & B`).
+- [E] Milestone M7 (adopted on 24.11.2026): The speed of the compiled code comes from extending the C code generator from M6; it becomes the release mode of R-12.1, instead of an intermediate representation of its own or LLVM. Every step keeps the fixpoint of self-compilation and all comparisons with `cresc`.
 - [E] Milestone M19 (decided on 29.11.2026): The compiler `crescc` itself becomes faster, because its margin over `cresc` in `diagnose` has shrunk from 0.85 (M7) to 0.98. The approach is the generated code for object references, fields, enums, temporaries and memory, plus targeted changes to the compiler source guided by the profile; the target is at most 0.8 times the time of `cresc`. `cresc` stays unchanged. Parallel parsing with threads is deferred. Implemented on 29.11.2026: after enums, index and field accesses and borrowed reference parameters the ratio was 0.90; as planned for this case, parallel parsing was added (a pool of at most eight threads, results in file order, so diagnostics and fixpoint stay unchanged). Result 0.73; `crescc c --release` for the compiler 22 % faster. `-DCRES_NATCHECK` detects accesses after release through overwritten blocks reused only after a delay and a check that the object is alive, instead of a generation number that would have enlarged every object.
 - [E] Milestone M20 (decided on 29.11.2026): developer tools in `crescc`: formatter `crescc fmt` with a fixed style (new document "Cres Tools"), language server `crescc lsp` following the Language Server Protocol (diagnostics, definition, hover, document symbols, formatting), `crescc build -g` with `#line` for debuggers, and a VS Code extension in the repository. The formatter works on tokens instead of the syntax tree, so that comments and inactive `#if` branches are preserved. `cresc` only gets `Console::read`, which the protocol needs. Deferred: error recovery in the parser, incremental checking, completion, rename, a debug adapter.
 - [E] M20 implemented (29.11.2026): the formatting style ("Cres Tools", T-1.1 to T-1.10) changes only whitespace and keeps line breaks as they are; there is no line width and no automatic wrapping. Spaces around operators whose role depends on the context (`<`, `>`, `?`, `:`, `+`, `-`, `*`, `&`, `!`) stay as written, because the formatter works on tokens without a syntax tree. The language server checks the whole project again after each change; with `-g`, `#line` precedes every C line of a statement.
@@ -736,6 +736,6 @@ Decided on 28.11.2026; procedure in [Renaming R++ to Cres](Cres%20Renaming.md).
 - [E] Spelling: "Cres" for the language, lowercase for tools, files and packages.
 - [E] New names: extension `.cres`, manifest `cres.yaml`, lock file `cres.lock`, standard library `cres.*`, tools `cresc` (Rust reference) and `crescc` (self-hosting compiler), directories `cresc/`, `cres-compiler/` and `cres-grammar/`, grammar `Cres.g4`, environment variables and macros `CRES_*`, C runtime `cres_rt.c` with symbols `cres_*`. FR++ becomes FCres, the repository `cres_lang`.
 - [E] The identifiers `R-…` and `V-…` stay; "R" stands for rule.
-- [E] The old names are removed without a transition period. The README and the design decisions mention "formerly Cres".
+- [E] The old names are removed without a transition period. The README and the design decisions mention "formerly R++".
 - [E] Carried out as milestone M16 before further features, in three stages, after each of which the bootstrap from the checked-in seed keeps working.
 - [E] Deviating from this, carried out in a single pass (28.11.2026): `cresc` runs the renamed compiler and so generates the new seed, as the `bootstrap.yml` workflow does. The transition stage with both names and the cleanup after it are dropped; every commit has a matching seed.

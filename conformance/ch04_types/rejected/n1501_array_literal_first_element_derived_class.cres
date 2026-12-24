@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.22, R-4.32
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ohne Kontext bestimmt das erste Element den Elementtyp; ein Shape ist kein Circle).
+class Shape { }
+class Circle : Shape { }
+
+i32 main(string[] args) {
+    Shape[] shapes = [new Circle(), new Shape()];
+    var circles = [new Circle(), new Shape()]; // FEHLER
+    print((shapes.length + circles.length).toString());
+    return 0;
+}

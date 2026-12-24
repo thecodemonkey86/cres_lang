@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.7, R-4.32
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ohne Kontext bestimmt das erste Element den Elementtyp, hier i32; 2.5 passt nicht hinein).
+i32 main(string[] args) {
+    f64[] a = [1, 2.5];
+    var b = [1, 2.5]; // FEHLER
+    print((a.length + b.length).toString());
+    return 0;
+}

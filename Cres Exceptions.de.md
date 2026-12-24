@@ -2,13 +2,13 @@
 
 [English](Cres%20Exceptions.md)
 
-Stand: 21.11.2026, Entwurf 0.2. Dieses Dokument füllt Kapitel 9 des „Cres Spezifikationsgerüsts“. Es regelt, was geworfen und gefangen werden kann, wie `try`, `catch` und `finally` ablaufen, was beim Unwinding passiert und wie Programmfehler das Programm beenden. Für Besitz und Freigabe gilt Kapitel 5, für Verengung Kapitel 6 (R-6.12), für Erreichbarkeit Kapitel 8.
+Dieses Dokument ist Kapitel 9 der Sprachspezifikation; alle Kapitel zeigt das „Cres Spezifikationsgerüst“. Es legt fest, was geworfen und gefangen werden kann, wie `try`, `catch` und `finally` ablaufen, was beim Unwinding passiert und wie Programmfehler das Programm beenden. Für Besitz und Freigabe gilt Kapitel 5, für Verengung Kapitel 6 (R-6.12), für Erreichbarkeit Kapitel 8.
 
 Alle Festlegungen sind entschieden (siehe „Cres Designentscheidungen“, Abschnitte 11 und 22). Jede normative Regel trägt eine Nummer `R-9.n`. Die Konformitätstests liegen in `conformance/ch09_exceptions/`.
 
 ## 0. Ergänzung beim Schreiben der Laufzeittests (angenommen am 21.11.2026)
 
-| Nr. | Vorschlag |
+| Nr. | Festlegung |
 |---|---|
 | V-9.1 | Jede Art von Programmfehler hat einen festen Namen, der in der Meldung erscheint (Tabelle in R-9.2); Laufzeittests prüfen ihn. Stacküberlauf und Speichermangel stehen als Art „Ressourcen“ in der Tabelle. |
 
@@ -32,10 +32,10 @@ Alle Festlegungen sind entschieden (siehe „Cres Designentscheidungen“, Absch
 | Destruktor | eine Exception verlässt einen Destruktor (V-11) | beide | `DestructorError` |
 | Abbruch | Aufruf von `fail(text)` (R-9.19) | beide | `FailError` |
 | Ressourcen | Stacküberlauf, fehlender Speicher (Kapitel 12, R-12.10) | beide | `StackOverflowError`, `OutOfMemoryError` |
-| C-Anbindung | ein Argument oder Ergebnis, das sich nicht umwandeln lässt, eine fehlende Bibliothek oder ein fehlendes Symbol beim Start (Kapitel 15) | beide (fehlende Bibliothek im Releasemodus: Fehler beim Bauen, R-12.5) | `NativeError` |
-| Threads | ein zweites `join`, ein Thread, der auf sich selbst wartet, eine nicht abgeholte Ausnahme bei der Freigabe eines Handles, eine Verklemmung, eine Kanalkapazität unter 1, ein Thread, der sich nicht starten lässt (Kapitel 16) | beide | `ThreadError` |
+| C-Anbindung | ein Argument, Ergebnis oder Rückrufparameter, der sich nicht umwandeln lässt, eine fehlende Bibliothek oder ein fehlendes Symbol, eine Exception aus einem Rückruf, ein Rückruf nach `release` oder auf einem fremden Thread (Kapitel 15), eine unbekannte optionale Bibliothek (R-13.97), ein leeres `Parcel` (R-13.94) | beide (fehlende Bibliothek im Releasemodus: Fehler beim Bauen, R-12.5) | `NativeError` |
+| Threads | ein zweites `join` und jedes Warten nach ihm, ein Thread, der auf sich selbst wartet, eine nicht abgeholte Exception bei der Freigabe eines Handles oder Pools, eine Verklemmung, eine Kanalkapazität, eine Zahl von Workern oder eine Grenze eines Bereichs unter 1, das Warten auf einen Pool oder seine Freigabe in einer seiner Aufgaben, ein `Select` ohne Kanal, das erneute Anfordern einer gehaltenen Sperre, ein Thread, der sich nicht starten lässt (Kapitel 16: R-16.2 bis R-16.4, R-16.14, R-16.19, R-16.25 bis R-16.28, R-16.34, R-16.35, R-16.37, R-16.43) | beide | `ThreadError` |
 
-**R-9.3 (Sprechweise in anderen Kapiteln).** Wo die Kapitel 4 bis 8 für diese Prüfungen sagen, dass „eine Exception geworfen wird“, ist ein Programmfehler nach R-9.2 gemeint. Programmfehler sind keine Klassen; ihre Namen (`IndexError`, `OverflowError`, `BorrowError` usw.) erscheinen nur in der Fehlermeldung.
+**R-9.3 (Sprechweise in anderen Kapiteln).** Sagt ein anderes Kapitel für eine dieser Prüfungen, dass „eine Exception geworfen wird“, ist ein Programmfehler nach R-9.2 gemeint. Programmfehler sind keine Klassen; ihre Namen (`IndexError`, `OverflowError`, `BorrowError` usw.) erscheinen nur in der Fehlermeldung.
 
 Weil ein Programmfehler nicht gefangen werden kann, verzweigen Debug- und Releasemodus nie unterschiedlich, nur weil eine Prüfung im Debugmodus anschlägt.
 
@@ -71,7 +71,7 @@ Eigene Exceptions erben direkt oder indirekt von `Exception` und können weitere
 
 **R-9.9 (finally).** Der `finally`-Block läuft immer, wenn der `try`-Block oder ein `catch`-Block verlassen wird: am normalen Ende, durch `return`, `break` oder `continue` und während eine Exception läuft. Danach geht es so weiter, wie es ohne `finally` weitergegangen wäre.
 
-**R-9.10 (Verlassen von finally).** Ein `finally`-Block darf nicht mit `return` verlassen werden; `break` und `continue` dürfen ihn nicht verlassen (innerhalb einer Schleife im `finally` sind sie erlaubt). Ein `throw` direkt im `finally`-Block ist ein Fehler. Wirft aber ein Aufruf im `finally`-Block, während schon eine Exception läuft, ersetzt die neue Exception die alte; die alte wird an das Feld `suppressed` der neuen angehängt und geht nicht verloren.
+**R-9.10 (Verlassen von finally).** Ein `finally`-Block darf nicht mit `return` verlassen werden; `break` und `continue` dürfen ihn nicht verlassen (innerhalb einer Schleife im `finally` sind sie erlaubt). Ein `throw` im `finally`-Block ist ein Fehler, auch in einem inneren `try`, dessen `catch` die Exception fangen würde (präzisiert am 24.12.2026); der Rumpf eines Lambdas gehört dabei nicht zum Block. Eine Exception aus einem Aufruf im `finally`-Block lässt sich dort fangen. Verlässt sie ihn, während schon eine Exception läuft, ersetzt die neue Exception die alte; die alte wird an das Feld `suppressed` der neuen angehängt und geht nicht verloren.
 
 ## 5. Unwinding
 
@@ -86,7 +86,7 @@ Eigene Exceptions erben direkt oder indirekt von `Exception` und können weitere
 
 ## 6. Programmfehler und Programmende
 
-**R-9.14 (Abbruch).** Bei einem Programmfehler wird wie in R-9.11 aufgeräumt: Variablen werden freigegeben, Destruktoren und `finally`-Blöcke laufen, aber kein `catch` wird gewählt. Danach endet das Programm mit einer Meldung auf der Fehlerausgabe und dem Exit-Code **2**. Entsteht beim Aufräumen ein weiterer Programmfehler oder verlässt eine Exception einen Destruktor oder `finally`-Block, endet das Programm sofort.
+**R-9.14 (Abbruch).** Bei einem Programmfehler wird wie in R-9.11 aufgeräumt: Variablen werden freigegeben, Destruktoren und `finally`-Blöcke laufen, aber kein `catch` wird gewählt. Danach endet das Programm mit einer Meldung auf der Fehlerausgabe und dem Exit-Code **2**. Nur ein Rückruf von C auf einem fremden Thread beendet das Programm, ohne dass aufgeräumt wird (R-15.27). Entsteht beim Aufräumen ein weiterer Programmfehler oder verlässt eine Exception einen Destruktor oder `finally`-Block, endet das Programm sofort.
 
 **R-9.15 (Ungefangene Exception).** Verlässt eine Exception `main`, endet das Programm nach dem Aufräumen mit `describe()` der Exception auf der Fehlerausgabe und dem Exit-Code **1**. Wirft `describe()` dabei selbst eine Exception, steht ersatzweise der Klassenname mit dem Feld `message` der ursprünglichen Exception und dem Zusatz `(describe() threw X)` auf der Fehlerausgabe, wobei `X` der Klassenname der zweiten Exception ist; die zweite Exception wird freigegeben, und der Exit-Code bleibt 1.
 
@@ -122,7 +122,7 @@ public:
     Config load(string path) {
         File f = File::open(path);        // Destruktor schließt die Datei, auch bei Exceptions
         try {
-            return parse(f.readAll());
+            return parse(f.readAllText());
         } catch (ParseError e) {
             throw new Exception("Konfiguration ungültig: " + path, e);   // e wird zur Ursache
         }
@@ -139,14 +139,19 @@ public:
 
 ## 9. Konformitätstests
 
-Die Testprogramme liegen in `conformance/ch09_exceptions/`; geprüft werden sie mit `crescc test` und als Gegenprobe `cresc test`.
+Die Testprogramme liegen in `conformance/ch09_exceptions/`. Die Syntax prüft `cres-grammar/tools/run_tests.py`, die Semantik `crescc test` und als Gegenprobe `cresc test`. Das Beispiel aus Abschnitt 8 ist der Laufzeittest `l1537_example_config_loader`.
 
 | Regeln | Akzeptiert | Abgelehnt |
 |---|---|---|
 | R-9.4, R-9.5 Exception, throw | `a01_throw_and_catch.cres` | `n01_non_exception_type.cres`, `n02_throw_shared.cres` |
-| R-9.6 – R-9.8 catch | `a01_throw_and_catch.cres`, `a02_rethrow.cres`; Laufzeit `l18_catch_type_arguments.cres` | `n03_catch_non_exception_type.cres`, `n04_used_after_rethrow.cres` |
+| R-9.6 – R-9.8 catch | `a01_throw_and_catch.cres`, `a02_rethrow.cres`; Laufzeit `l18_catch_type_arguments.cres` | `n03_catch_non_exception_type.cres`, `n11_catch_nullable_type.cres`, `n12_catch_ownership_mode.cres`, `n04_used_after_rethrow.cres` |
 | R-9.7 unerreichbarer catch | `a04_warning.cres` | – |
-| R-9.9, R-9.10 finally | `a01_throw_and_catch.cres` | `n05_return_in_finally.cres`, `n06_throw_in_finally.cres`, `n07_break_from_finally.cres` |
+| R-9.9, R-9.10 finally | `a01_throw_and_catch.cres`, `l01_finally.cres`, `l09_finally_exception_suppresses.cres`, `l1536_exception_caught_inside_finally.cres` | `n05_return_in_finally.cres`, `n06_throw_in_finally.cres`, `n07_break_from_finally.cres`, `n1535_throw_in_try_inside_finally.cres` |
+| R-9.11, R-9.12 Unwinding | `l02_unwinding.cres`, `l06_exception_from_destructor.cres` | – |
+| R-9.13 Konstruktoren | `l03_constructor_throws.cres` | – |
+| R-9.2, R-9.14 Programmfehler | `l04_uncatchable_program_error.cres`, `l07_exception_leaves_finally_after_program_error.cres`, `l08_second_program_error_during_cleanup.cres` | – |
+| R-9.15, R-9.16 ungefangene Exception, Stacktrace | `l05_stacktrace.cres`, `l12_describe_throws.cres` | – |
 | R-9.9, R-9.11 `try` unter Sperren (24.12.2026) | Laufzeit `l1223_try_under_locks.cres` | – |
-| R-9.17 Stand nach Exceptions und Sprüngen | `a02_rethrow.cres`; Laufzeit `l1050_state_after_finally.cres` bis `l1055_finally_reads_returned_borrow.cres` | `n08_move_in_try.cres`, `n13_finally_replaces_returned_borrow.cres`, `n1000_finally_moves_before_break.cres` bis `n1015_constructor_break_without_field.cres` |
+| R-9.17 Stand nach Exceptions und Sprüngen | `a02_rethrow.cres`; Laufzeit `l1050_state_after_finally.cres` bis `l1055_finally_reads_returned_borrow.cres` | `n08_move_in_try.cres`, `n13_finally_replaces_returned_borrow.cres`, `n1000_finally_moves_before_break.cres` bis `n1015_constructor_break_without_field.cres`, `n14_finally_clears_source_of_returned_loop_element.cres`, `n15_finally_clears_receiver_of_returned_result.cres`, `n16_finally_replaces_side_of_returned_choice.cres` |
+| R-9.18 kein try-with-resources | – | `n10_try_with_resources.cres` |
 | R-9.19 fail, assert | `a03_fail.cres` | `n09_assert_does_not_exit.cres` |

@@ -2,40 +2,40 @@
 
 [Deutsch](README.de.md)
 
-The FCres model checks types and interprets the core language defined in Chapter 5. It implements R-5.1 through R-5.22 and the evaluation rules from Section 5. The random tests exercise Theorems 5.1–5.3. [Ownership core calculus](../Cres%20Ownership%20Core%20Calculus.md)
+Type checker and interpreter for the core language FCres from the [ownership core calculus](../Cres%20Ownership%20Core%20Calculus.md) (Chapter 5 of the specification). The model implements the rules R-5.1 to R-5.25 and the evaluation rules from Section 5 as literally as possible, so that they can be tried out on programs and Theorems 5.1 to 5.3 can be checked with random tests. It is not a compiler for Cres and does not replace a proof.
 
-Run the following commands from this directory with Python 3.10 or later. The model uses only the Python standard library.
+It needs Python 3.10 or later and no further packages. All commands run in this directory.
 
 ```
 py -X utf8 run_tests.py                          # Handwritten test programs
 py -X utf8 fuzz.py 2000 --size 1.0                # Random tests with 2,000 programs
-py -X utf8 fuzz.py 600 --disable-rule loans       # Control run with one rule disabled
-py -X utf8 compare.py 5000                        # Compare against crescc after bootstrapping it
-py -X utf8 compare.py 300 --disable-rule loans     # Expect mismatches in this control run
-py -X utf8 compare.py 2000 --run                   # Also compare execution with invariant checks
+py -X utf8 fuzz.py 600 --disable-rule loans       # Cross-check with one rule disabled
+py -X utf8 compare.py 5000                        # Comparison with crescc (run the bootstrap first)
+py -X utf8 compare.py 300 --disable-rule loans    # Cross-check: now there must be mismatches
+py -X utf8 compare.py 2000 --run                  # Also compare execution with crescc run --interp --check-invariants
 ```
 
 ## Contents
 
 | Path | Purpose |
 |---|---|
-| `fcres/ast.py` | Abstract syntax (section 3.1) and back-translation into text |
+| `fcres/ast.py` | Abstract syntax (Section 3.1) and translation back into text |
 | `fcres/parser.py` | Parser for the text form |
-| `fcres/checker.py` | Type checker: Places, Loans, Rules R-5.1 to R-5.22 |
-| `fcres/interp.py` | Interpreter: heap, drop flags, lock, release; testing of invariants I-1, I-2, I-4, I-5 |
+| `fcres/checker.py` | Type checker: places, loans, rules R-5.1 to R-5.25 |
+| `fcres/interp.py` | Interpreter: heap, drop flags, locks, release; checks the invariants I-1, I-2, I-4, I-5 |
 | `fcres/gen.py` | Random generator for programs |
 | `run_tests.py` | Test run for `tests/` |
-| `fuzz.py` | Random test for theorems 5.1 to 5.3 |
-| `tests/accepted/*.fr` | Programs that are adopted and must deliver a certain result |
-| `tests/rejected/*.fr` | Programs that have to be rejected with a certain rule in a certain line |
-| [Test report](test-report.txt) · [Deutsch](test-report.de.txt) | Historical output from `run_tests.py` and `fuzz.py` |
+| `fuzz.py` | Random test for Theorems 5.1 to 5.3 |
+| `tests/accepted/*.fr` | Programs that must be accepted and produce a certain result |
+| `tests/rejected/*.fr` | Programs that must be rejected with a certain rule in a certain line |
+| [Test report](test-report.txt) · [Deutsch](test-report.de.txt) | Output of an early run of `run_tests.py` and `fuzz.py` (22.11.2026) |
 | `fcres/to_cres.py` | Translation of FCres into Cres (Chapter 5, Section 7, backwards) |
-| `compare.py` | Comparison with `crescc`: same judgment for translated programs |
-| [Comparison report](comparison-report.txt) · [Deutsch](comparison-report.de.txt) | Historical comparison against `cresc` |
+| `compare.py` | Comparison with `crescc`: same verdict for translated programs |
+| [Comparison report](comparison-report.txt) · [Deutsch](comparison-report.de.txt) | Output of the first comparison (21.11.2026, still against `cresc`) |
 
 ## Text form
 
-As in section 3.1 of the calculus, a program consists of classes and a block `main { … }`. Methods with return type `ref C` or `mut C` provide a borrow (`return &ro this.f;`); their result is tied to `borrow x = p.m(…) { … }` (R-5.23, R-5.24).
+As in Section 3.1 of the calculus. A program consists of classes and a block `main { … }`. Methods with the return type `ref C` or `mut C` return a borrow (`return &ro this.f;`); their result is bound with `borrow x = p.m(…) { … }` (R-5.23, R-5.24).
 
 ```
 class A {
@@ -53,38 +53,38 @@ main {
 }
 ```
 
-The model adds `print(e);` and the `int` operators `+`, `-`, and `<` to support tests. Methods always return a value. Use `return 0;` for a method that would otherwise return `void`.
+Extensions of the calculus, only for tests: `print(e);` and the int operators `+`, `-`, `<`. Methods always return a value (`return 0;` for “void”).
 
-## Test Programs
+## Test programs
 
-The first comment line `// erwartet:` sets the result:
+The first comment line `// erwartet:` states the result:
 
-- `// erwartet: Ausgabe 1 2 3` – the consequence of `print` expenditure, including expenditure of destructors
-- `// erwartet: BorrowError` – the program ends with a blocking conflict (V-1)
-- `// erwartet: Fehler R-5.9 …` – the type test rejects with this rule in the line that bears `// FEHLER`
-- `// ohne Typprüfung: Fehlerzustand` (in addition to rejected programs) – the program runs despite rejection and must then really run into an error state (or end with `BorrowError`). This proves that the rule prevents a real error and not only rejects a harmless program.
+- `// erwartet: Ausgabe 1 2 3` – the sequence of `print` outputs, including the outputs of destructors
+- `// erwartet: BorrowError` – the program ends with a lock conflict (V-1)
+- `// erwartet: Fehler R-5.9 …` – the type checker rejects with this rule in the line that carries `// FEHLER`
+- `// ohne Typprüfung: Fehlerzustand` (in addition, for rejected programs) – the program is executed although it was rejected, and must then really reach an error state (or end with `BorrowError`). This shows that the rule prevents a real error and does not only reject a harmless program.
 
-Accepted programs run with invariant checking after each statement. A failure state in the sense of sentence 5.1 is always a failure, as well as an object left at the end, although nothing was ever shared.
+Accepted programs run with a check of the invariants after every statement. An error state in the sense of Theorem 5.1 is always a failure, and so is an object that is left at the end although nothing was ever shared.
 
 ## Random test
 
-`fuzz.py` creates programs with a fixed class table and random method bodies, destructors and main programs. The generator pays rough attention to moves and borrows, but intentionally violates it in about one in ten cases. Each program is tested and executed:
+`fuzz.py` creates programs with a fixed class table and random method bodies, destructors and main programs. The generator roughly respects moves and borrows but violates them on purpose in about one of ten cases. Every program is checked and executed:
 
-- **Programs adopted** You must never run into an error state and not violate an invariant (sentence 5.1). You must only end with `BorrowError` if an object has been divided (sentence 5.3). Each violation is filed with program text in `fuzz-findings/`.
-- **Rejected Programs** And then we count how many of them actually run into a failure state, which shows that the rules intercept real errors.
-- “Budget” means that the program has used up its step budget (endless recursion via random methods), which counts as non-termination and is allowed.
+- **Accepted programs** must never reach an error state or violate an invariant (Theorem 5.1). They may end with `BorrowError` only if an object was shared (Theorem 5.3). Without shared objects, nothing may be left at the end. Every violation is stored with the program text in `fuzz-findings/`.
+- **Rejected programs** are executed nevertheless. The test counts how many of them really reach an error state; this shows that the rules catch real errors.
+- “Budget” means that the program has used up its step budget (endless recursion through random methods). This counts as non-termination and is allowed.
 
-`--disable-rule NAME` switches off a rule of the type checker, then infringements must occur; otherwise the random test does not reach the rule.
+`--disable-rule NAME` switches off one rule of the type checker. Violations must then occur; otherwise the random test does not reach the rule.
 
-| Name of name | Deactivated |
+| Name | Switched off |
 |---|---|
 | `loans` | `erlaubt_L` (all loan checks) |
-| `move` | Condition ○ after a move |
-| `join` | Association of branches in R-5.15 |
+| `move` | State ○ after a move |
+| `join` | Union of the branches in R-5.15 |
 | `loop` | Condition `Γ₁ ⊒ Γ` in R-5.16 |
-| `write-permission` | `schreibbar`: `ref` roots are treated as writable |
-| `receiver-loan` | Does not record a loan for the receiver of a call that returns a borrow (R-5.24) |
-| `shared-overlap` | Overlap checking for whole shared roots, leaving prefix checks enabled |
+| `write-permission` | `schreibbar`: `ref` roots count as writable |
+| `receiver-loan` | R-5.24 records no loan on the receiver of a borrow call |
+| `shared-overlap` | Overlap of whole shared roots (prefix only) |
 
 ## Comparison with native code
 
@@ -111,8 +111,8 @@ Why the third class is compared more weakly: the random generator often produces
 
 What is proven is in the calculus, Section 6.2; the comparisons in Section 10.6.
 
-## Boundaries
+## Limits
 
-- No `null`, no exceptions, no `try`; one `BorrowError` terminates the program.
-- No vectors, slices, lambdas and strings; they are mapped to the core language in section 7 of the calculus, but are not implemented here.
-- Random tests find errors, but do not prove correctness. Theorem 5.1 is proven in Lean for programs without `share` (section "Lean 4"); with `shared` the proof is pending.
+- No `null`, no exceptions, no `try`; a `BorrowError` ends the program.
+- No vectors, slices, lambdas and strings; Section 7 of the calculus maps them to the core language, but they are not implemented here.
+- Random tests find errors but do not prove correctness. Theorem 5.1 is proven in Lean, since M57 also for programs with `shared` (Section “Lean 4”).

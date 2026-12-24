@@ -2,39 +2,39 @@
 
 [Deutsch](Cres%20Ownership%20Core%20Calculus.de.md)
 
-This document fills Chapter 5 of the Cres Specification Outlines, describing ownership and borrowing as a small core language **FCres** with type rules, evaluation rules and a security set modeled on Featherweight Java.
+This document is Chapter 5 of the language specification; the “Cres Specification Outline” lists all chapters. It describes ownership and borrowing as a small core language **FCres** with typing rules, evaluation rules and a safety theorem, modeled on Featherweight Java.
 
-The surface language is mapped on FCres in Section 7; the rules there are normative for the compiler; FCres itself is a tool for specification and proof, not a language that someone writes.
+Section 7 maps the surface language to FCres. The rules there are normative for the compiler; FCres itself is a tool for specification and proof, not a language that anyone writes.
 
-Section 2 contains provisions that have become necessary in the elaboration beyond the previous Design Decisions, which were decided on 18.11.2026 (see “Cres Design Decisions”, Section 17).
+Section 2 contains decisions that became necessary while the details were worked out, beyond the earlier design decisions. They were made on 18.11.2026 (see “Cres Design Decisions”, Section 17).
 
 ## 1. Idea in three sentences
 
-1. **Ownership tree.** Each object has exactly one owner: a local variable, a field of another object or – at `shared` – a reference counter.
-2. **Lexical Borrows.** Borrows are never in fields. A method can return a borrow, but only one that starts from `this` (V-4); at the call point it counts as a loan on the receiver. Each borrow therefore lives exactly as long as a call, a statement or a block, so the compiler manages a simple set of active “loans” instead of lifetimes and prohibits any access that could change the way it is owned.
-3. **Dynamic lock for `shared`.** A `shared` object can show several variables that the compiler cannot distinguish, so the exclusivity rule applies to it at runtime: the object has a locked state, a conflict is a program error (`BorrowError`, R-9.2). Programs without `shared` do not have a runtime test (sentence 5.3).
+1. **Ownership tree.** Every object has exactly one owner: a local variable, a field of another object or, for `shared`, a reference counter. An object is released exactly when its owner gives it up.
+2. **Lexical borrows.** Borrows are never stored in fields. A method can return a borrow, but only one that starts from `this` (V-4); at the call site it counts as a loan on the receiver. Every borrow therefore lives exactly as long as a call, a statement or a block. So instead of lifetimes the compiler manages a simple set of active “loans”, and for their duration it forbids every access that could change the ownership path.
+3. **Dynamic lock for `shared`.** Several variables that the compiler cannot tell apart can refer to the same `shared` object. For them the exclusivity rule therefore applies at run time: the object carries a lock state, and a conflict is a program error (`BorrowError`, R-9.2). Programs without `shared` have no runtime check (Theorem 5.3).
 
-## 2. New definitions
+## 2. New decisions
 
-V-1 to V-11 have been decided; V-3 has been extended by `take` compared with the first proposal. V-12 has been created during implementation in the first implementation and adopted on 21.11.2026; V-13 has been noticed during comparison with the model and adopted on 21.11.2026; V-14 has been created with the interpreter (milestone M4) and adopted on 22.11.2026. V-15 was created in milestone M5 and accepted on 22.11.2026.
+V-1 to V-11 are decided; V-3 was extended by `take` compared with the first proposal. V-12 arose during the first implementation and was accepted on 21.11.2026; V-13 was noticed in the comparison with the model and accepted on 21.11.2026; V-14 arose with the interpreter (milestone M4) and was accepted on 22.11.2026. V-15 arose in milestone M5 and was accepted on 22.11.2026.
 
-| No | Settlement | Justification |
+| No. | Decision | Reason |
 |---|---|---|
-| V-1 | `shared` Objects are mutable. Exclusivity is checked for them at runtime (lock state per object); a breach throws `BorrowError` in **both** modes because the check carries the memory security. | Without testing, a vector could grow over a second `shared` alias, over which iteration is currently taking place. alternative: `shared` only by reading; then graphs and observer structures cannot be changed. |
-| V-2 | A path never passes *through* a `shared` or `weak` field. `this.next.name()` The compiler translates into a local copy: `shared Node t = this.next; t.name();` | The lock requires a variable that keeps the object alive for the duration of access, corresponding to the rule in Section 4 of the Design Decisions that nullable fields are fetched into a local variable before access. |
-| V-3 | There are two built-in functions instead: `replace(mut x.f, neu)` sets the new value and returns the old one; `take(mut x.f)` is only for nullable fields, it sets the field to `null` and returns the old value. Since M54 the same holds for tuple elements: nothing is moved out of `t.i`, `replace(mut t.i, new)` and `take(mut t.i)` work (Chapter 4, R-4.49). In general `replace` and `take` take every place that may be a `mut` argument and whose value may be replaced: a variable, a field, an element, a tuple element, a borrow or a result `ref mut T` of a primitive type or `string`; not the object behind a `mut` parameter, a `ref mut` binding, a loop variable with `mut` or a result `ref mut T` (made precise on 17.12.2026). On a variable they act like an assignment, also on its narrowing (Chapter 6, R-6.11). | A field without value would be a hole in the object. `take(mut x.f)` is synonymous with `replace(mut x.f, null)` and therefore in calculus no construct of its own. |
-| V-4 | ~~In version 1 methods do not return Borrows.~~ **Modified on 21.11.2026:** A method may return a Borrow which has been `this` outgoing ()`ref V get(K k)` At the call point, it is considered a loan to the recipient until the end of the statement or, with `ref` bound up to the end of the block ()R-5.23, R-5.24). | Without Borrow return, `map.get(k)`, `list.first()` and iterators via `own` elements would be impossible. Because the Borrow can only start from `this`, a loan is sufficient for the recipient; lifetimes are still not necessary. |
-| V-5 | A move must be in only one branch of a `if` after which the variable is considered to be moved; whether it has to be released, a drop flag decides at runtime. | As in Rust; avoids unnecessary error messages. |
-| V-6 | `weak` is only produced from: `shared` Access to: `w.lock()`, which `shared T?` Then the zero test from Chapter 6 takes effect. | No new language is needed. |
-| V-7 | Sharing order: local variables at the block end in reverse declaration order, first the destructor for an object, then the fields in reverse declaration order, and the fields of the base class last. Temporaries of a statement (results of calls and expressions bound to nothing) at the end of the statement, the last created first; this also holds for the condition of `if`, `while`, `for`, `do` and `?:` and after `base(…)` (M54, decided on 14.12.2026). | Like C++. |
-| V-8 | A reading borrow protects everything that can be accessed via `own` edges. Objects reached via a `shared` field remain changeable (with runtime check after V-1). | If you can read a `shared` field, you can get your own `shared` copy anyway; a deeper protection would not be enforceable. `const` remains a pure surface inspection. |
-| V-9 | Values of type `shared T` are implicitly copied at assignment and handover (counter + 1); from `own` is moved `shared` only if the target is expressly of type `shared` (variable, field or parameter): `shared Foo s = f;` `f`. Conversely, from `shared` never `own`; for this there is `copy(s)`. Before a tuple with a part that is not copyable, a function type and an enum with data, this creates a shared value (Chapter 4, R-4.53); before a copyable type `shared` changes nothing (R-4.52). | Specifies “shared is never implicitly derived”. |
-| V-10 | In the constructor, all fields without a default value must be set before `this` is used other than for setting fields; in a subclass the base constructor must have run as well (R-7.6, since 24.12.2026). | Otherwise, there would be semi-initialized objects. |
-| V-11 | An exception that leaves a destructor ends the program. | Like C++; avoids double exceptions when unwinding. |
-| V-12 | (adopted on 21.11.2026) Clarification on R-5.15 and R-5.16 for the surface: a branch that does not end normally (Chapter 6, Section 3.3: `return`, `throw`, `break`, `continue`, `fail`), does not contribute to the condition after `if`; likewise `switch`, grinding and `try`. After `if (fehler) { verbrauche(a); return; } a.run();` `a` is available. one `break` brings its state to the end of the loop, one `continue` to the loop head. If a `finally` block lies in between, the state after that block counts (Chapter 9, R-9.17). | FCres has no `return` and no `throw`, so R-5.15 says nothing about it. The rule is the same as for the narrowing (R-6.8) and as in Rust; at runtime there is no move on the continued path, so no drop flag problem. Without them, any move before an early exit would be a mistake. |
-| V-13 | (assumed on 21.11.2026) A `own` value at a `weak` target (variable, field, parameter), such as `weak Foo w = new Foo();` or `n.w = a;`, is an error (R-4.41): `weak` arises only from `shared` or `weak` (V-6). You can write `shared Foo s = a; weak Foo w = s;`. FCres `demote share e` The surface of the surface of the lake is the same as that of the surface of the lake. `shared`-variable. | The object would otherwise be released immediately and the `weak`-Reference dead; something like this is almost always an accident. |
-| V-14 | (adopted on 22.11.2026) Clarification on V-7 in case of inheritance: first all destructors run, from the class of the object to the top base class; after that all fields are released in reverse declaration order, the fields of the subclass first, those of the base class last. If a constructor throws (R-9.13), the destructors of the finished base part run, after which all fields already set are released in the same way, including those of the subclasses if a base constructor throws (R-7.6). | Thus, the runtime tests `l02_destructors.cres` (Chapter 7) and `l03_constructor_throws.cres` (Chapter 9) require it; the other reading (Destructor and fields per class alternately) contradicts the second. |
-| V-15 | (assumed on 22.11.2026) A `own` object of a class without a destructor can be decomposed into its fields: `(K k, V v) = e;` (R-5.25). The object is moved and released without a destructor; its fields pass to the new variables. V-3 remains: From a field is never moved individually, so for example `V? Map.remove(K key)` can be written in Cres. Made precise on 18.12.2026 (F-14): if the variable holds an object of a subclass, it is released down to the static class as by `drop` (destructors of the subclasses, then their fields in reverse); only the fields of the static class pass to the variables. | Moves from individual fields (such as Rust) would have required half-shifted objects, drop flags per field, and extended invariants; the disassembly only needs a new statement, `Γ` and the invariants remain unchanged. A destructor would see an object without fields, so the rule applies only to classes without destructor. |
+| V-1 | `shared` objects are mutable. Exclusivity is checked for them at run time (lock state per object); a violation throws `BorrowError`, in **both** modes, because memory safety depends on the check. | Without the check, a vector that is being iterated over could grow through a second `shared` alias. Alternative: `shared` objects are read-only; then graphs and observer structures cannot be modified. |
+| V-2 | A path never goes *through* a `shared` or `weak` field. The compiler translates `this.next.name()` into a local copy: `shared Node t = this.next; t.name();`. The write permission still follows the path as it is written: if `this.next` is read-only there (V-8, table in 3.1), then the auxiliary variable `t` is read-only too (made precise on 24.12.2026). | The lock needs a variable that keeps the object alive for the duration of the access. This matches the rule in Section 4 of the design decisions that nullable fields are fetched into a local variable before they are accessed. |
+| V-3 | Nothing can be moved out of a field. Instead there are two built-in functions: `replace(mut x.f, newValue)` puts in the new value and returns the old one; `take(mut x.f)` exists only for nullable fields: it sets the field to `null` and returns the old value. Since M54 the same holds for tuple elements: nothing is moved out of `t.i`, `replace(mut t.i, newValue)` and `take(mut t.i)` work (Chapter 4, R-4.49). In general `replace` and `take` take every place that may be a `mut` argument and whose value may be replaced: a variable, a field, an element, a tuple element, a borrow or a result `ref mut T` of a primitive type or `string`; not the object behind a `mut` parameter, a `ref mut` binding, a loop variable with `mut` or a result `ref mut T` (made precise on 17.12.2026). On a variable they act like an assignment, also on its narrowing (Chapter 6, R-6.11). | A field without a value would be a hole in the object. `take(mut x.f)` means the same as `replace(mut x.f, null)`, so the calculus has no construct of its own for it. |
+| V-4 | ~~In version 1, methods do not return borrows.~~ **Changed on 21.11.2026:** A method may return a borrow that starts from `this` (`ref V get(K k)`). At the call site it counts as a loan on the receiver, until the end of the statement or, if bound with `ref`, until the end of the block (R-5.23, R-5.24). | Without returned borrows, `map.get(k)`, `list.first()` and iterators over `own` elements would be impossible. Because the borrow may only start from `this`, a loan on the receiver is enough; lifetimes are still not needed. |
+| V-5 | A move may occur in only one branch of an `if`. After that the variable counts as moved; a drop flag decides at run time whether it has to be released. | As in Rust; avoids unnecessary error messages. |
+| V-6 | `weak` arises only from `shared` or `weak` (V-13). Access goes through `w.lock()`, which returns `shared T?`; after that the null check of Chapter 6 applies. | No new language construct needed. |
+| V-7 | Order of release: local variables at the end of the block, in reverse order of declaration. For an object first the destructor, then the fields in reverse order of declaration, the fields of the base class last. The parts of a tuple, the data of an enum variant and the captured values of an `own` lambda (in the order in which its body first mentions them) go backward like fields; the elements of a vector and of a fixed array, however, go from front to back, also with `clear()` and when the whole value is replaced; Chapter 13 gives the order for the collections of the standard library (added on 24.12.2026). Temporary values of a statement (results of calls and expressions that are not bound to anything) at the end of the statement, the last created first; this also holds for the condition of `if`, `while`, `for`, `do` and `?:` and after `base(…)` (M54, decided on 14.12.2026). | As in C++. |
+| V-8 | A reading borrow protects everything that can be reached over `own` edges. An object reached through a `shared` field stays mutable (with the runtime check of V-1), but only through other holders and through a copy of the reference (`shared Leaf x = this.leaf; x.bump();`). The path itself is read-only: `this.leaf.bump();` is an error in a method without `mut` (R-5.10), and so is the way through a parameter without `mut`, a `ref` variable, a loop variable without `mut` and a result `ref T` (F-10, made precise on 24.12.2026). | Whoever can read a `shared` field can get a `shared` copy of their own anyway; deeper protection could not be enforced. `const` remains a pure check of the surface language. |
+| V-9 | Values of type `shared T` are copied implicitly when they are assigned and passed (counter + 1). `own` becomes `shared` only if the target explicitly has the type `shared` (variable, field or parameter): `shared Foo s = f;` moves `f`. Conversely, `shared` never becomes `own`; use `copy(s)` for that. Before a tuple with a part that is not copyable, a function type or an enum with data, this creates a shared value (Chapter 4, R-4.53); before a copyable type `shared` changes nothing (R-4.52). | Makes “`shared` is never derived implicitly” precise. |
+| V-10 | In a constructor, all fields without a default value must be set before `this` is used for anything other than setting fields; in a subclass the base constructor must have run as well (R-7.6, since 24.12.2026). | Otherwise there would be half-initialized objects. |
+| V-11 | An exception that leaves a destructor ends the program. | As in C++; avoids a second exception during unwinding. |
+| V-12 | (accepted on 21.11.2026) Clarification of R-5.15 and R-5.16 for the surface language: a branch that does not end normally (Chapter 6, Section 3.3: `return`, `throw`, `break`, `continue`, `fail`) contributes nothing to the state after the `if`; the same holds for `switch`, loops and `try`. After `if (error) { consume(a); return; } a.run();`, `a` is available. A `break` carries its state to the end of the loop, a `continue` to the loop head. If a `finally` block lies in between, the state after that block counts (Chapter 9, R-9.17). | FCres has no `return` and no `throw`, so R-5.15 says nothing about them. The rule is the same as for narrowing (R-6.8) and as in Rust; at run time there is no move on the path that continues, so there is no drop flag problem either. Without the rule, every move before an early exit would be an error. |
+| V-13 | (accepted on 21.11.2026) An `own` value at a `weak` target (variable, field, parameter), for example `weak Foo w = new Foo();` or `n.w = a;`, is an error (R-4.41): `weak` arises only from `shared` or `weak` (V-6). Write `shared Foo s = a; weak Foo w = s;`. On the surface, FCres `demote share e` corresponds to this detour through a `shared` variable. | Otherwise the object would be released at once and the `weak` reference would be dead; something like this is almost always a mistake. Noticed in the comparison with the FCres model. |
+| V-14 | (accepted on 22.11.2026) Clarification of V-7 for inheritance: first all destructors run, from the class of the object up to the topmost base class; then all fields are released in reverse order of declaration, the fields of the subclass first, those of the base class last. If a constructor throws (R-9.13), the destructors of the finished base part run, and then all fields that have already been set are released in the same way, including those of the subclasses if a base constructor throws (R-7.6). While the destructors run, the object is complete; virtual calls go to the class of the object. | This is what the runtime tests `l02_destructors.cres` (Chapter 7) and `l03_constructor_throws.cres` (Chapter 9) require; the other reading (destructor and fields alternating per class) contradicts the second one. |
+| V-15 | (accepted on 22.11.2026) An `own` object of a class without a destructor can be decomposed into its fields: `(K k, V v) = e;` (R-5.25). The object is moved and released without a destructor; its fields pass to the new variables. V-3 still holds: nothing is ever moved out of a single field. This makes it possible to write, for example, `V? Map.remove(K key)` in Cres. Made precise on 18.12.2026 (F-14): if the variable holds an object of a subclass, it is released down to the static class as by `drop` (destructors of the subclasses, then their fields in reverse); only the fields of the static class pass to the variables. | Moves out of single fields (as in Rust) would have required half-moved objects, drop flags per field and extended invariants; decomposing needs only one new statement, and `Γ` and the invariants stay the same. A destructor would see an object without fields, so the rule holds only for classes without a destructor. |
 
 ## 3. The core language FCres
 
@@ -73,9 +73,9 @@ Anweisung    s ::= S x = e;              Deklaration
                |  (S₁ x₁, …, Sₙ xₙ) = move y;          own-Objekt zerlegen (R-5.25)
 ```
 
-Corresponding to the surface: `ref C` is a parameter `Foo`, `mut C` a parameter `mut Foo`, `own C` a local variable `Foo` or a parameter `own Foo`; `μ = mut` is a method with `mut` behind the parameter list. Fields have only memory types; the fact that Borrows are not in fields is therefore already syntactically enforced.
+Correspondence to the surface: `ref C` is a parameter `Foo`, `mut C` a parameter `mut Foo`, `own C` a local variable `Foo` or a parameter `own Foo`; `μ = mut` is a method with `mut` after the parameter list. Fields have only storage types; so the syntax alone already ensures that borrows are never stored in fields. (The formulas keep the German names of the model, such as `felder` = fields, `methode` = method, `wurzel` = root, `erlaubt` = allowed, `schreibbar` = writable, `ziel` = target, `wert` = value, `sperre` and `freigabe` = lock and unlock, `frei`, `lesend` and `schreibend` = free, reading and writing.)
 
-Assumptions: All variable names of a method body are different (otherwise renam). `D` is the base class, `Object` has no fields and methods. `felder(C)` and `methode(m, C)` provide the inherited and own fields or signature as in Featherweight Java. The class table is well-formed (F-15): class names are distinct, every base class is known, inheritance has no cycle, the names in `felder(C)` are distinct (an inherited field is not declared again), the method names of a class are distinct, and every class in a field or parameter type is known. R-5.22 reports violations.
+Assumptions: all variable names of a method body are distinct (otherwise rename them). `D` is the base class, `Object` has no fields and no methods. As in Featherweight Java, `felder(C)` yields the inherited and own fields, and `methode(m, C)` the signature. The class table is well-formed (F-15): class names are distinct, every base class is known, inheritance has no cycle, the names in `felder(C)` are distinct (an inherited field is not declared again), the method names of a class are distinct, and every class in a field or parameter type is known. R-5.22 reports violations.
 
 **Access paths of the surface language (M59).** A place `p` of the calculus is a variable with fields. The surface language writes longer places: an **access path** consists of a **root** and **steps** from the root to the place; a parenthesis is not a step (V-14.6). The place of the calculus on which a loan lies is the longest prefix made of a variable, fields, tuple elements and elements (all elements of a container are one place `p[]`); `as` and a range end it. What a step keeps of the write permission of the place below, whether a loan goes through it to the place below, and what the runtime locks at it (V-1, V-2) is given in the two tables. R-4.49, R-5.7, R-5.9, R-5.17, R-5.24, R-8.18 and R-8.19 refer here where they name forms of places.
 
@@ -101,46 +101,46 @@ A query on this form decides in the checkers (`AccessPath` in `crescc` and `cres
 
 ### 3.2 Auxiliary terms
 
-**environment.** `Γ` assigns each variable a type and a state: `Γ(x) = (τ, z)` with `τ` a memory or parameter type; and `z ∈ {●, ○}` (available, moved) For site checks only `●`.
+**Environment.** `Γ` assigns a type and a state to every variable: `Γ(x) = (τ, z)`, where `τ` is a storage or parameter type and `z ∈ {●, ○}` (available, moved). For checks of places only `●` counts.
 
-**Root and prefix.** `wurzel(p)` is the variable at the beginning of `p`. `p ⊑ q` means: `p` is prefix of `q` (`x.a ⊑ x.a.b`).
+**Root and prefix.** `wurzel(p)` is the variable at the beginning of `p`. `p ⊑ q` means that `p` is a prefix of `q` (`x.a ⊑ x.a.b`).
 
-**spatial locations.** `obj(p) = C` applies if `Γ ⊢ p : τ` and
-- `τ ∈ {own C, ref C, mut C}` or
+**Object places.** `obj(p) = C` holds if `Γ ⊢ p : τ` and
+- `τ ∈ {own C, ref C, mut C}`, or
 - `τ = shared C` and `p` is a variable (V-2).
 
-Only via object locations can you go further into fields or take a borrow.
+Only through object places may one go further into fields or take a borrow.
 
-**Location typing** `Γ ⊢ p : τ`:
+**Typing of places** `Γ ⊢ p : τ`:
 
 ```
 (O-Var)   Γ(x) = (τ, ●)                ⟹   Γ ⊢ x : τ
 (O-Feld)  obj(p) = C    S f ∈ felder(C)  ⟹   Γ ⊢ p.f : S
 ```
 
-**Writing right.** `schreibbar(p)` applies if `Γ(wurzel(p))` does not have the type `ref C`.
+**Write permission.** `schreibbar(p)` holds if `Γ(wurzel(p))` does not have the type `ref C`.
 
-**Loans.** `L` is a set of couples `(κ, p)`: In this framework there is just one Borrow of kind `κ` on the place `p`.
+**Loans.** `L` is a set of pairs `(κ, p)`: in this frame there is currently a borrow of kind `κ` on the place `p`.
 
-**overlap.** `p ⋈ q` applies if `wurzel(p) = wurzel(q)` and
-- `p ⊑ q` or `q ⊑ p`; or
-- the common root is of type `shared C` (a `shared` object is locked as a whole, see 4.3). Before a copyable type `shared` changes nothing (R-4.52): `shared (i64, i64) t` has the places and loans of `(i64, i64) t`.
+**Overlap.** `p ⋈ q` holds if `wurzel(p) = wurzel(q)` and
+- `p ⊑ q` or `q ⊑ p`, or
+- the common root has the type `shared C` (a `shared` object is locked as a whole, see 4.3). Before a copyable type `shared` changes nothing (R-4.52): `shared (i64, i64) t` has the places and loans of `(i64, i64) t`.
 
-**Allowed access.** `erlaubt_L(κ, p)` applies if all `(κ', q) ∈ L` applies: `¬(p ⋈ q)` or `κ = κ' = ro`.
+**Permitted access.** `erlaubt_L(κ, p)` holds if for all `(κ', q) ∈ L`: `¬(p ⋈ q)` or `κ = κ' = ro`.
 
-Reading is an access of the species `ro`; writing, moving and `&mut` are accesses of the species `mut`.
+Reading is an access of kind `ro`; writing, moving and `&mut` are accesses of kind `mut`.
 
-**Unification of States.** `Γ₁ ⊔ Γ₂` is point by point `● ⊔ ● = ●`, otherwise `○`. `Γ₁ ⊒ Γ₂` means that every variable available in `Γ₂` is also available in `Γ₁`. `Γ|V` Restricts to the variables `V`.
+**Union of states.** `Γ₁ ⊔ Γ₂` is defined pointwise: `● ⊔ ● = ●`, otherwise `○`. `Γ₁ ⊒ Γ₂` means that every variable available in `Γ₂` is also available in `Γ₁`. `Γ|V` restricts to the variables `V`.
 
-## 4. Static Semantics
+## 4. Static semantics
 
 Judgments:
 
-- `Γ; L ⊢ e : S ⊣ Γ'` – Expression `e` has type `S`; after that applies `Γ'` (moves are registered).
-- `Γ; L ⊢ b : T ⊣ Γ'; L'` – Argument `b` matches parameter type `T`; `L'` additionally contains the loan for the duration of the call.
-- `Γ; L ⊢ s̄ ⊣ Γ'` – Order of statement.
+- `Γ; L ⊢ e : S ⊣ Γ'` – the expression `e` has the type `S`; afterwards `Γ'` holds (moves are recorded in it).
+- `Γ; L ⊢ b : T ⊣ Γ'; L'` – the argument `b` fits the parameter type `T`; `L'` also contains the loan for the duration of the call.
+- `Γ; L ⊢ s̄ ⊣ Γ'` – sequence of statements.
 
-Each rule has the number under which it is listed in the specification and test suite.
+Every rule carries the number under which it is listed in the specification and in the test suite.
 
 ### 4.1 Expressions
 
@@ -180,9 +180,9 @@ R-5.7 (T-Ersetzen)
     Γ; L ⊢ replace(p.f, e) : S ⊣ Γ'
 ```
 
-In case of: R-5.3 Only one variable with a memory type can be moved. `ref C` or `mut C` and `this` have no memory type and are therefore excluded.V-3).
+By R-5.3, only a variable with a storage type can be moved. Parameters of type `ref C` or `mut C` and `this` have no storage type and are therefore excluded. Nothing is ever moved out of a field (V-3).
 
-In case of: R-5.7 shall be: `e` first checked and only then the place; `replace(x.f, f(move x))` It is therefore a mistake.
+For R-5.7, `e` is checked first and only then the place; `replace(x.f, f(move x))` is therefore an error.
 
 ### 4.2 Calls and arguments
 
@@ -207,13 +207,13 @@ R-5.10 (T-Aufruf)
     Γ; L ⊢ p.m(b₁, …, bₙ) : S ⊣ Γₙ
 ```
 
-The recipient and the arguments are checked from left to right; each borrow remains in the loan set until the end of the call, thus excluding:
+The receiver and the arguments are checked from left to right; every borrow stays in the loan set until the end of the call. This rules out:
 
-- `p.m(&mut p.f)` for a `mut` method `m` (recipient and argument overlap),
+- `p.m(&mut p.f)` for a `mut` method `m` (receiver and argument overlap),
 - `f(&mut a, &a)` and `f(&mut a, &mut a)`,
-- `f(move a, &a)` (After the Move) `a` no longer available; and `f(&a, move a)` (Move during a loan).
+- `f(move a, &a)` (after the move, `a` is no longer available) and `f(&a, move a)` (move during a loan).
 
-It is allowed `swap(&mut p.links, &mut p.rechts)` because the places do not overlap.
+`swap(&mut p.links, &mut p.rechts)` is allowed because the places do not overlap.
 
 **What a call borrows (made precise on 23.12.2026).** R-5.9 and R-5.10 hold wherever the surface language calls code of the program:
 
@@ -276,11 +276,11 @@ R-5.19 (T-Folge)
 
 Remarks:
 
-- R-5.12 allows assignment to a moved variable; it is then available again. `x = f(move x)` is allowed.
-- After R-5.15 a variable is considered moved if it has been moved in at least one branch (V-5).
-- R-5.16 requires that at the end of the loop body everything that was previously available be made available again; a move in the loop is only allowed if the variable is reoccupied in the same run.
-- In R-5.17 all access to `p` that contradicts the loan is forbidden during the block: in `&mut` every access, in `&ro` every letter and every move – also on prefixes of `p`.
-- If the root of `p` is a `shared` variable that holds a shared object (by R-4.52 not before a copyable type), all locations overlap with this root after 3.2. What would be a blocking conflict at runtime is therefore already a compiler error within a method.
+- R-5.12 allows assigning to a moved variable; it is then available again. `x = f(move x)` is allowed.
+- By R-5.15, a variable counts as moved if it was moved in at least one branch (V-5).
+- R-5.16 requires that everything that was available before is available again at the end of the loop body. A move inside the loop is allowed only if the variable gets a new value in the same iteration.
+- In R-5.17, every access to `p` that contradicts the loan is forbidden during the block: with `&mut` every access, with `&ro` every write and every move, also on prefixes of `p`.
+- If the root of `p` is a `shared` variable that holds a shared object (by R-4.52 not before a copyable type), then by 3.2 all places with this root overlap. What would be a lock conflict at run time is thus already a compile error within a method.
 
 ### 4.4 Methods and classes
 
@@ -320,7 +320,7 @@ R-5.24 (T-Borrow-Aufruf)
     Γ; L ⊢ borrow x = p.m(b̄) { s̄ } ⊣ Γ''|dom(Γ')
 ```
 
-R-5.10 is considered as a return only for methods with memory type; a Borrow method can only be accessed via R-5.24; the returned Borrow must only originate from `this` (R-5.23); therefore, at the call point, a loan to the recipient `p` is sufficient, using the mode `μ` of the method (where `κ = mut` is `μ = mut`). As long as it exists, `erlaubt_L` prohibits any change to `p` and anything that can be reached via `own` edges of `p`; thus the returned object remains alive (Lemma 5.4). Returning a borrow to a parameter is forbidden: the parameter is not protected at the call point by a loan that applies beyond the call (counterexample `n20_borrow_from_parameter.fr`).
+R-5.10 applies only to methods whose result has a storage type; a borrow method can be called only through R-5.24. The returned borrow may only start from `this` (R-5.23). At the call site a loan on the receiver `p` is therefore enough, namely with the mode `μ` of the method (for `κ = mut`, `μ = mut`). As long as it exists, `erlaubt_L` forbids every change to `p` and to everything that can be reached from `p` over `own` edges; so the returned object stays alive as well (Lemma 5.4). Returning a borrow on a parameter is forbidden: no loan that lasts beyond the call protects the parameter at the call site (counterexample `n20_borrow_from_parameter.fr`).
 
 **Where a returned borrow comes from (V-13.6, made precise on 23.12.2026).** In the calculus a place with the root `this` follows `return &κ`. On the surface every expression may stand there whose borrow starts from `this`:
 
@@ -337,7 +337,7 @@ A borrow does not start from `this` if it points to a parameter, a variable of t
 
 The argument is the same as in the calculus: the place to which the result points can be reached from `this` through `own` edges, so the loan on the receiver protects it (Lemma 5.4).
 
-**Write permission of a result (made precise on 15.12.2026).** In the calculus a borrow result has the mode `κ` and is used through a bound variable `borrow r = p.m(b̄) { … }`. On the surface it can also stand unbound as the root of a path (`k.get().bump()`), and then the same mode decides:
+**Write permission of a result (made precise on 15.12.2026).** In the calculus a borrow result has the mode `κ` and is used through a bound variable (`borrow r = p.m(b̄) { … }`). On the surface it can also stand unbound as the root of a path (`k.get().bump()`), and then the same mode decides:
 
 - Under a result `ref T` (`κ = ro`) nothing is writable: no `mut` method (R-5.10), no field and no element as a target (R-5.13), no `mut` argument (R-5.9), no `replace` or `take` (R-5.7), no `ref mut` and no `for (mut …)` (R-5.17). This also holds through fields, elements, `?.`, `(…)`, `as` and for each branch of `b ? x : y` and `x ?? y`. A `shared` reference on the path starts a place of its own, as for variables (V-2): a copy of the reference (`shared Leaf x = s.peek().leaf;`) is writable (V-8). Directly through the result, however, the object behind a `shared` field stays read-only too (`s.peek().leaf.bump();` is an error), and likewise through a `ref` variable (`r.leaf.bump();`; decided on 17.12.2026).
 - Under a result `ref mut T` (`κ = mut`) and under a result of type `shared T` everything is writable that would be writable under a variable of that kind; only the call itself is no assignment target (R-8.19). A tuple element under it is one, like a field (`m.at(1).0 = 5;`; decided on 17.12.2026).
@@ -395,11 +395,11 @@ In `c ? a : b` and `a ?? b` each side counts on its own: `K x = c ? new K() : ma
 
 **Downcasts and owning targets (made precise on 16.12.2026).** `e as C` borrows the object unless `e` is `shared`; `as` never passes ownership (Chapter 4, R-4.23). In each of the positions above that owns its value such an expression is an error, also with a target of type `shared C?`. Otherwise the object would have two owners (I-1), and one could release or change it while the other still reads it.
 
-Subtypes: From `C <: D` follows `own C <: own D`, `shared C <: shared D`, `weak C <: weak D`, `ref C <: ref D` and `mut C <: mut D`. The last one is certain because you can only put fields over a `mut`-Borrow, but never replace the whole object.
+Subtypes: from `C <: D` follow `own C <: own D`, `shared C <: shared D`, `weak C <: weak D`, `ref C <: ref D` and `mut C <: mut D`. The last one is safe because through a `mut` borrow one can only set fields but never replace the whole object.
 
-## 5. Dynamic Semantics
+## 5. Dynamic semantics
 
-### 5.1 Duration state
+### 5.1 Runtime state
 
 ```
 Wert       v ::= n | own ℓ | sh ℓ | wk ℓ | ref ℓ | ⊥
@@ -410,107 +410,107 @@ Heap       H : ℓ ↦ ⟨C, F, k⟩  oder  †
 Rahmen     E : Variable ↦ Wert
 ```
 
-`†` marks a shared object. Addresses are not reused in the model; a true implementation holds a control block for this as long as `weak` references exist. `⊥` is the value of a shifted variable and also serves as a drop flag.
+`†` marks a released object. The model does not reuse addresses; a real implementation keeps a control block for this as long as `weak` references exist. `⊥` is the value of a moved variable and also serves as its drop flag.
 
-A **error state** is reached when an evaluation accesses an address `ℓ` with `H(ℓ) = †`, releases such an address or reads a location with value `⊥`. The calculation has no rule for this; the evaluation remains stuck.
+An **error state** is reached when an evaluation accesses an address `ℓ` with `H(ℓ) = †`, releases such an address or reads a place with the value `⊥`. The calculus has no rule for this; the evaluation gets stuck.
 
-`⚡` is the result of a blocking conflict (exception `BorrowError`). In FCres there is no `catch`; `⚡` breaks off the evaluation and is a safe result.
+`⚡` is the result of a lock conflict (exception `BorrowError`). FCres has no `catch`; `⚡` aborts the evaluation and is a safe result.
 
-### 5.2 Locations
+### 5.2 Places
 
-`ziel(p)` provides the address of the object at a location:
+`ziel(p)` yields the address of the object at an object place:
 
-- `ziel(x) = ℓ` If `E(x) ∈ {own ℓ, sh ℓ, ref ℓ}` and `H(ℓ) ≠ †`.
-- `ziel(p.f) = ℓ'` If `H(ziel(p)).F(f) = own ℓ'` and `H(ℓ') ≠ †`.
+- `ziel(x) = ℓ` if `E(x) ∈ {own ℓ, sh ℓ, ref ℓ}` and `H(ℓ) ≠ †`.
+- `ziel(p.f) = ℓ'` if `H(ziel(p)).F(f) = own ℓ'` and `H(ℓ') ≠ †`.
 
 `wert(x) = E(x)`, `wert(p.f) = H(ziel(p)).F(f)`.
 
-**Examination of shared roots.** When `E(wurzel(p)) = sh ℓ₀`, each access of the species `κ` checks `p` the restricted state `β` of `ℓ₀`: `ro` required `β ≠ schreibend`, `mut` required `β = frei`; otherwise the result is `⚡`.
+**Check through shared roots.** If `E(wurzel(p)) = sh ℓ₀`, every access of kind `κ` to `p` checks the lock state `β` of `ℓ₀`: `ro` requires `β ≠ schreibend`, `mut` requires `β = frei`. Otherwise the result is `⚡`. For roots of any other kind there is no check.
 
-**Locking.** `sperre(p, κ)` If `E(wurzel(p)) = sh ℓ₀`, after the test `β`, set from `frei` or `lesend(n)` to `lesend(n+1)` (at `ro`) or from `frei` to `schreibend` (at `mut`), respectively. `freigabe(p, κ)` Reverse this. With other roots, both do nothing.
+**Locking.** `sperre(p, κ)`: if `E(wurzel(p)) = sh ℓ₀`, then after the check `β` is set from `frei` or `lesend(n)` to `lesend(n+1)` (for `ro`), or from `frei` to `schreibend` (for `mut`). `freigabe(p, κ)` undoes this. For other roots both do nothing.
 
 ### 5.3 Release
 
 `drop(v)`:
 
-| Value | Effects |
+| Value | Effect |
 |---|---|
-| `n`, `ref ℓ`, `wk ℓ`, `⊥` | Nothing |
-| `own ℓ` | Destructor of `ℓ` with `this = ref ℓ` execute, then `drop` to all fields in reverse order, then `H(ℓ) := †` |
-| `sh ℓ` | `rc` Decrease by 1; is `rc = 0`: as in `own ℓ` |
+| `n`, `ref ℓ`, `wk ℓ`, `⊥` | nothing |
+| `own ℓ` | run the destructor of `ℓ` with `this = ref ℓ`, then `drop` on all fields in reverse order, then `H(ℓ) := †` |
+| `sh ℓ` | decrease `rc` by 1; if this makes `rc = 0`: as for `own ℓ` |
 
-As long as the destructor of a `shared` object is running, `rc = 0`; `upgrade` fails.
+While the destructor of a `shared` object runs, `rc = 0`; `upgrade` then fails.
 
 ### 5.4 Evaluation
 
-Big step judgments `H, E ⊢ e ⇓ v ⊣ H', E'` and `H, E ⊢ s̄ ⇓ H', E'`; each rule can instead deliver `⚡`, which is passed on unchanged.
+Big-step judgments `H, E ⊢ e ⇓ v ⊣ H', E'` and `H, E ⊢ s̄ ⇓ H', E'`; instead, every rule can yield `⚡`, which is passed on unchanged.
 
-| Rules | Constructure | Evaluation |
+| Rule | Construct | Evaluation |
 |---|---|---|
-| E number | `n` | Result `n` |
-| E-copy | `copy p` | for `p = q.f` check read access to `p` (`copy x` reads only the variable, not the object, and checks nothing); `v = wert(p)`; for `v = sh ℓ`, `rc` is incremented by 1 |
-| E-move | `move x` | `v = E(x)`; `E(x) := ⊥` |
+| E-Num | `n` | result `n` |
+| E-Copy | `copy p` | for `p = q.f` check read access to `p` (`copy x` reads only the variable, not the object, and checks nothing); `v = wert(p)`; for `v = sh ℓ`, `rc` is incremented by 1 |
+| E-Move | `move x` | `v = E(x)`; `E(x) := ⊥` |
 | E-New | `new C(ē)` | arguments from left to right to `v̄`; new address `ℓ`; `H(ℓ) := ⟨C, f̄ ↦ v̄, –⟩`; result `own ℓ` |
-| E-share | `share e` | `e ⇓ own ℓ`; `k(ℓ) := ⟨1, frei⟩`; Result `sh ℓ` |
-| E-Demote | `demote e` | `e ⇓ sh ℓ`; result `wk ℓ`; thereafter `drop(sh ℓ)` |
-| E-replacements | `replace(p.f, e)` | `e ⇓ v`; check write access to `p.f`; `v_alt = wert(p.f)`; set field to `v`; result `v_alt` |
-| E-call | `p.m(b̄)` | `sperre(p, μ)`; `ℓ = ziel(p)`; arguments from left to right: expressions to values, `&κ q` to `ref ziel(q)` according to `sperre(q, κ)`; method to choose the class of `H(ℓ)`; new frame `this ↦ ref ℓ, xᵢ ↦ vᵢ`; torso execute `return` expression to `v`; all variables of the frame in reverse order `drop`; release all blocks of the call in reverse order; result `v` |
+| E-Share | `share e` | `e ⇓ own ℓ`; `k(ℓ) := ⟨1, frei⟩`; result `sh ℓ` |
+| E-Demote | `demote e` | `e ⇓ sh ℓ`; result `wk ℓ`; afterwards `drop(sh ℓ)` |
+| E-Replace | `replace(p.f, e)` | `e ⇓ v`; check write access to `p.f`; `v_alt = wert(p.f)`; set the field to `v`; result `v_alt` |
+| E-Call | `p.m(b̄)` | `sperre(p, μ)`; `ℓ = ziel(p)`; arguments from left to right: expressions to values, `&κ q` to `ref ziel(q)` after `sperre(q, κ)`; choose the method by the class of `H(ℓ)`; new frame `this ↦ ref ℓ, xᵢ ↦ vᵢ`; execute the body, the `return` expression to `v`; `drop` all variables of the frame in reverse order; release all locks of the call in reverse order; result `v` |
 | E-Decl | `S x = e;` | `e ⇓ v`; `E(x) := v` |
-| E-Zuw-Var | `x = e;` | `e ⇓ v`; `v_alt = E(x)`; `E(x) := v`; `drop(v_alt)` |
-| E-Zuw field | `p.f = e;` | `replace(p.f, e) ⇓ v_alt`; `drop(v_alt)` |
-| E-expressors | `e;` | `e ⇓ v`; `drop(v)` |
-| E-decomposition | `(S̄ x̄) = move y;` | `E(y) = own ℓ`, `H(ℓ) = ⟨D, f̄ ↦ v̄, –⟩` with `D <: C` (C the static class of `y`, n fields); if `D ≠ C`, first the destructors of `D` upwards run with `this ↦ ref ℓ` (C and its base classes have none), then `drop` of the fields after the first n in reverse order (F-14, "release down to C"); `E(xᵢ) := vᵢ` for the first n fields; `E(y) := ⊥`; `H(ℓ) := †` |
+| E-Assign-Var | `x = e;` | `e ⇓ v`; `v_alt = E(x)`; `E(x) := v`; `drop(v_alt)` |
+| E-Assign-Field | `p.f = e;` | `replace(p.f, e) ⇓ v_alt`; `drop(v_alt)` |
+| E-Expr | `e;` | `e ⇓ v`; `drop(v)` |
+| E-Decompose | `(S̄ x̄) = move y;` | `E(y) = own ℓ`, `H(ℓ) = ⟨D, f̄ ↦ v̄, –⟩` with `D <: C` (C the static class of `y`, n fields); if `D ≠ C`, first the destructors of `D` upwards run with `this ↦ ref ℓ` (C and its base classes have none), then `drop` of the fields after the first n in reverse order (F-14, “release down to C”); `E(xᵢ) := vᵢ` for the first n fields; `E(y) := ⊥`; `H(ℓ) := †` |
 | E-If, E-While | | as usual; condition `≠ 0` |
-| E-Borrow | `borrow x = &κ p { s̄ }` | `sperre(p, κ)`; `E(x) := ref ziel(p)`; Execute block; `freigabe(p, κ)` |
-| E-Borrow call | `borrow x = p.m(b̄) { s̄ }` | as e-call, but the receiver's lock `sperre(p, μ)` remains until the end of the block; the fuselage ends with `return &κ q` being evaluated to `ref ziel(q)`; `E(x) := ref ℓ'`; execute block; then `freigabe(p, μ)` |
-| E-Upgrade | `upgrade x = p { s̄₁ } else { s̄₂ }` | `wert(p) = wk ℓ`; is `H(ℓ) ≠ †` and `rc(ℓ) > 0`: `rc` increase by 1, `E(x) := sh ℓ`, block `s̄₁`, thereafter `drop(E(x))`; otherwise block `s̄₂` |
-| E-block | each block | at the end all variables declared in the block in reverse order `drop` (for `⊥` nothing) |
+| E-Borrow | `borrow x = &κ p { s̄ }` | `sperre(p, κ)`; `E(x) := ref ziel(p)`; execute the block; `freigabe(p, κ)` |
+| E-Borrow-Call | `borrow x = p.m(b̄) { s̄ }` | like E-Call, but the lock `sperre(p, μ)` of the receiver stays until the end of the block; the body ends with `return &κ q`, which is evaluated to `ref ziel(q)`; `E(x) := ref ℓ'`; execute the block; then `freigabe(p, μ)` |
+| E-Upgrade | `upgrade x = p { s̄₁ } else { s̄₂ }` | `wert(p) = wk ℓ`; if `H(ℓ) ≠ †` and `rc(ℓ) > 0`: increase `rc` by 1, `E(x) := sh ℓ`, block `s̄₁`, then `drop(E(x))`; otherwise block `s̄₂` |
+| E-Block | every block | at the end, `drop` all variables declared in the block in reverse order (nothing for `⊥`) |
 
-Assignments use the new value and release the old one, so a destructor running on it never sees an object with a field that has just been released.
+An assignment first puts in the new value and then releases the old one. A destructor that runs in the process therefore never sees an object with a field that has just been released.
 
 ## 6. Safety
 
-### 6.1 Sentences
+### 6.1 Theorems
 
-**Clause 5.1 (Storage security).** If a FCres program is well-typed, its evaluation does not reach an error state; it provides a result, ends with `⚡` or runs infinitely.
+**Theorem 5.1 (memory safety).** If an FCres program is well-typed, its evaluation reaches no error state. It yields a result, ends with `⚡` or runs forever.
 
-Conclusions: No object is used after sharing (no use-after-free), none is released twice (no double-free), and the destructor of each object runs at most once.
+Consequences: no object is used after its release (no use-after-free), none is released twice (no double free), and the destructor of every object runs at most once.
 
-**Sentence 5.2 (Iterators).** As long as a borrow insists on an object, no object reachable by it via `own` edges is released; for vectors (section 7), this means that during an iteration or as long as a slice exists, the vector does not grow or shrink.
+**Theorem 5.2 (iterators).** As long as a borrow on an object exists, no object that can be reached from it over `own` edges is released. For vectors (Section 7) this means: during an iteration, or as long as a slice exists, the vector neither grows nor shrinks.
 
-**Sentence 5.3 (No runtime test without shared).** If a well-typed program does not contain any types `shared C` and `weak C`, `⚡` does not occur.
+**Theorem 5.3 (no runtime check without shared).** If a well-typed program contains no types `shared C` and `weak C`, `⚡` does not occur.
 
-Sentence 5.3 follows directly from the fact that only accesses over `shared` roots are checked.
+Theorem 5.3 follows directly from the fact that only accesses through `shared` roots are checked.
 
-Not part of the guarantee is that every object is released: cycles from `shared` references are never released (leak, but no error).
+The guarantee does not include that every object is released: cycles of `shared` references are never released (a leak, but not an error).
 
-### 6.2 Sketch of evidence
+### 6.2 Proof sketch
 
-The proof shows that the following invariants are preserved at each step, only outlined here; it is machine-checked in Lean 4 (status at the end of this section).
+The proof shows that the following invariants are preserved by every step. It is only sketched here; it is machine-checked in Lean 4 (status at the end of this section). The executable model (Section 10) checks I-1, I-2, I-4 and I-5 after every statement.
 
-- **I-1 Clear ownership.** For each living object `ℓ` with `k = –` there is exactly one value `own ℓ`, either in a frame or in a field of a living object; for each living `shared` object there is no value `own ℓ`, and `rc(ℓ)` is the number of values `sh ℓ` in frames, intermediate values and living fields. The fields of an object whose release is in progress do not count (see below). The proof needs only the lower bound for `rc(ℓ)`, because a counter that is too high is a leak and not an error; the model checks equality.
-- **I-2 Living owners.** Any value `own ℓ` or `sh ℓ` in a frame or living field refers to a living object.
-- **I-3 Consistency of Γ and E.** If it is static `Γ(x) = (τ, ●)`, then `E(x) ≠ ⊥`.
-- **I-4 Justified Borrows.** Each value `ref ℓ` in a frame goes back to an active loan `(κ, p)` in a deeper frame, with `ziel(p) = ℓ` at the time of borrow.
-- **I-5 Locked Objects Live.** If `β(ℓ) ≠ frei`, then a `shared` variable under a loan of a frame holds the object: the lock belongs to that loan (borrow block, argument or receiver of a call), and while it exists the variable can be neither overwritten nor moved. Thus `rc(ℓ) ≥ 1`.
+- **I-1 Unique ownership.** For every live object `ℓ` with `k = –` there is exactly one value `own ℓ`, either in a frame or in a field of a live object. For every live `shared` object there is no value `own ℓ`, and `rc(ℓ)` is the number of values `sh ℓ` in frames, intermediate values and live fields. The fields of an object whose release is in progress do not count (see below). The proof needs only the lower bound for `rc(ℓ)`, because a counter that is too high is a leak and not an error; the model checks equality.
+- **I-2 Live owners.** Every value `own ℓ` or `sh ℓ` in a frame or in a live field refers to a live object.
+- **I-3 Agreement of Γ and E.** If `Γ(x) = (τ, ●)` holds statically, then `E(x) ≠ ⊥`.
+- **I-4 Justified borrows.** Every value `ref ℓ` in a frame goes back to an active loan `(κ, p)` in a frame below it, with `ziel(p) = ℓ` at the time of the borrow.
+- **I-5 Locked objects are alive.** If `β(ℓ) ≠ frei`, then a `shared` variable under a loan of a frame holds the object: the lock belongs to that loan (borrow block, argument or receiver of a call), and while it exists the variable can be neither overwritten nor moved. Thus `rc(ℓ) ≥ 1`.
 
-The core of the evidence is:
+The core of the proof is:
 
-**Lemma 5.4 (path stability).** As long as a loan `(κ, p)` is active in a frame, no ownership edge changes on the way from `wurzel(p)` to `ziel(p)` and no ownership edge below `ziel(p)` – except via the Borrow itself if `κ = mut`.
+**Lemma 5.4 (path stability).** As long as a loan `(κ, p)` is active in a frame, no ownership edge on the way from `wurzel(p)` to `ziel(p)` and no ownership edge below `ziel(p)` changes, except through the borrow itself if `κ = mut`.
 
-Justification by type of root of `p`:
+Reasons, by the kind of the root of `p`:
 
-- *Local `own` variable:* After I-1, no other frame reaches the objects on the way, except via Borrows, which is issued by the same frame, all of these Borrows are compatible with the Loan because of `erlaubt_L` and within the frame itself `erlaubt_L` prohibits any writing, move or contradictory Borrow.
-- *Borrow variable (`this`, parameter, borrow block):* as above, and for the path up to `ziel(wurzel(p))`, the lemma per induction applies to the loan in the calling frame.
-- *`shared` variable:* Other frames can reach the object via their own `shared` references, but each access via a `shared` root checks the locked state (5.2) and the loan holds a suitable lock. A `mut` Loan excludes any foreign access, a `ro` Loan excludes any foreign writing.
+- *Local `own` variable:* by I-1, no other frame reaches the objects on the way, except through borrows that the same frame has given out. All these borrows are compatible with the loan because of `erlaubt_L`, and in the frame itself `erlaubt_L` forbids every write, every move and every contradicting borrow.
+- *Borrow variable (`this`, parameter, borrow block):* as above, and for the way up to `ziel(wurzel(p))` the lemma holds by induction for the loan in the calling frame.
+- *`shared` variable:* other frames can reach the object through `shared` references of their own. But every access through a `shared` root checks the lock state (5.2), and the loan holds a matching lock. A `mut` loan excludes every access by others, a `ro` loan every write by others. Because of I-5, the counter cannot drop to 0 during the loan.
 
-Destructors are common calls: a destructor only gets `this` and does not reach his own object by any other way, because the owner has already abandoned it (I-1) or `rc = 0` is and `upgrade` fails.
+Destructors are ordinary calls here: a destructor receives only `this` and reaches its own object in no other way, because the owner has already given it up (I-1), or because `rc = 0` and `upgrade` fails.
 
 **Objects being released.** `drop` reads the fields of an object and releases them while the cell is still live and still holds the values. A count over all live fields would count these values twice, and after the cascade they would point to `†`. In a big-step evaluation I-1 therefore holds only if the fields of an object being released do not count, like intermediate values: when the release begins, their values `sh ℓ` pass into the outer share (in Lean the set `Z` of objects being released). Because the counter of such an object is 0, nobody changes it from outside; I-2 no longer holds for its fields.
 
-For R-5.25 I-1 is retained: the values of the fields pass from the shared object into the frame, each ownership value is then exactly once; `y` is `⊥` (I-3), and because the class has no destructor, no code sees the empty object. If `y` holds an object of a subclass `D` of `C`, its destructors run on the complete object, and its remaining fields are released before the fields of `C` pass over (F-14); without this step the ownership values in the fields of `D` would be lost (I-1 violated), and a destructor of `D` would never run. This was found during the proof in Lean (M56); until then the model, crescc and cresc lost the fields. A borrow on `y` or a place below it cannot exist because `erlaubt_L(mut, y)` is required (I-4).
+For R-5.25, I-1 is preserved: the values of the fields pass from the released object into the frame, and afterwards every ownership value exists exactly once again; `y` is `⊥` (I-3), and because the class has no destructor, no code sees the empty object. If `y` holds an object of a subclass `D` of `C`, its destructors run on the complete object, and its remaining fields are released before the fields of `C` pass over (F-14); without this step the ownership values in the fields of `D` would be lost (I-1 violated), and a destructor of `D` would never run. This was found during the proof in Lean (M56); until then the model, crescc and cresc lost the fields. A borrow on `y` or a place below it cannot exist because `erlaubt_L(mut, y)` is required (I-4).
 
-From Lemma 5.4, I-2 and I-4 it follows that `ziel(p)` is defined for each location tested. From I-3 it follows that `⊥` is never read. Because `drop(own ℓ)` is only called when the single value `own ℓ` has just been removed from the frame or field (I-1), nothing is released twice. This results in sentence 5.1; sentence 5.2 is Lemma 5.4 for the loan of the iteration or slice.
+From Lemma 5.4, I-2 and I-4 it follows that `ziel(p)` is defined for every checked place. From I-3 it follows that `⊥` is never read. Because `drop(own ℓ)` is called only when the single value `own ℓ` has just been removed from a frame or a field (I-1), nothing is released twice. This gives Theorem 5.1; Theorem 5.2 is Lemma 5.4 for the loan of the iteration or of the slice.
 
 **Status of the Lean 4 proof (M56 and M57, 18.12.2026).** `fr-model/lean/` contains FCres as Lean definitions (syntax, typing rules, checker, evaluation with fuel), written from this chapter alone, and the proofs under `FCres/Proof/`. Proven without `sorry`, with no axioms besides `propext`, `Quot.sound` and `Classical.choice` (`python check_proofs.py`):
 
@@ -518,29 +518,29 @@ From Lemma 5.4, I-2 and I-4 it follows that `ziel(p)` is defined for each locati
 - For every well-typed program (stage C, M57): Theorem 5.1 (`no_stuck`, `safety_shared`: evaluation reaches no error state; `⚡` is a safe outcome), preservation of I-1 to I-4 with counters and locks per statement (`frame_preserved`; `FrameOk` combines the invariants for one frame with its loans, `FrameC` the conditions on the regions, `HeapC` the global invariant with counters and locks), Lemma 5.4 (`path_stability`, also for loans over `shared` roots: the target of every loan stays, and under a `ro` loan no object changes except in counter and lock state), Theorem 5.2 (`borrow_alive`) and I-5 (`lock_held`: if a `shared` object is locked, its counter is positive, and the lock is held by a `shared` variable under a loan of the frame or by a waiting frame).
 - Without `share` (`NoShare`) also Theorem 5.3 (`no_bErr`) and `run_ok_or_oof`: evaluation yields a result or needs more fuel. `checked_safe` combines the theorems with `check_sound`.
 
-The proof is an induction over the fuel, for all evaluation functions at once (expressions, arguments, calls, statements, blocks, releases, destructors). Next to the invariant of a frame there is a global one (`HeapOk`): every live `shared` object is the root of a tree of its own over `own` edges, its region; the regions are disjoint from each other and from the trees of frames and intermediate values. `rc(ℓ)` is at least the number of values `sh ℓ` in live fields, in the own frame, in the intermediate values and in the outer share, which sums up the values and locks of the waiting frames and stays the same during an evaluation. `β(ℓ)` agrees exactly with the locks held: those that follow from the loans of the own frame over `shared` roots, and those of the waiting frames. Releasing the own locks at the end of a block therefore restores the old state and never gets stuck. `sh ℓ` and `wk ℓ` have no footprint; that their target is live or allocated follows from the count. A call leaves holes in the caller's frame: the objects behind `mut` arguments and the regions the caller has not locked; the callee may change them as long as `HeapOk` holds. Everything else, in particular everything under a `ro` loan, stays the same cell by cell, except for counter and lock state. I-1 is proven in the stronger form the proof needs (finding of the probe): the `own` edges form disjoint trees whose roots lie in frames and intermediate values (for example the first argument of `new C(e₁, e₂)` while `e₂` is evaluated); this rules out cycles of `own` edges, which "exactly one value `own ℓ`" alone does not. Safety does not need every live object to have an owner; a tree without an owner is a leak, not an error. The proof found two gaps in the specification: F-14 (decomposing an object of a subclass) and F-15 (well-formed class table, Section 3.1). Stage C found no further one; made precise are I-1 (objects being released, lower bound for `rc`) and I-5 (the variable is under a loan).
+The proof is an induction over the fuel, for all evaluation functions at once (expressions, arguments, calls, statements, blocks, releases, destructors). Next to the invariant of a frame there is a global one (`HeapOk`): every live `shared` object is the root of a tree of its own over `own` edges, its region; the regions are disjoint from each other and from the trees of frames and intermediate values. `rc(ℓ)` is at least the number of values `sh ℓ` in live fields, in the own frame, in the intermediate values and in the outer share, which sums up the values and locks of the waiting frames and stays the same during an evaluation. `β(ℓ)` agrees exactly with the locks held: those that follow from the loans of the own frame over `shared` roots, and those of the waiting frames. Releasing the own locks at the end of a block therefore restores the old state and never gets stuck. `sh ℓ` and `wk ℓ` have no footprint; that their target is live or allocated follows from the count. A call leaves holes in the caller's frame: the objects behind `mut` arguments and the regions the caller has not locked; the callee may change them as long as `HeapOk` holds. Everything else, in particular everything under a `ro` loan, stays the same cell by cell, except for counter and lock state. I-1 is proven in the stronger form the proof needs (finding of the probe): the `own` edges form disjoint trees whose roots lie in frames and intermediate values (for example the first argument of `new C(e₁, e₂)` while `e₂` is evaluated); this rules out cycles of `own` edges, which “exactly one value `own ℓ`” alone does not. Safety does not need every live object to have an owner; a tree without an owner is a leak, not an error. The proof found two gaps in the specification: F-14 (decomposing an object of a subclass) and F-15 (well-formed class table, Section 3.1). Stage C found no further one; made precise are I-1 (objects being released, lower bound for `rc`) and I-5 (the variable is under a loan).
 
-## 7. Reproduction of surface language
+## 7. Mapping the surface language
 
-| Surface surface | FCres | Rules |
+| Surface | FCres | Rules |
 |---|---|---|
 | Local variable `Foo x = e;` | `own C x = e;` | R-5.11 |
-| Use of `x` (type `own`) as value, cell value or `own` argument | `move x` | R-5.3 |
-| Use of `x` as argument for parameters `Foo` | `&ro x` | R-5.9 |
-| Argument `mut x` for parameters `mut Foo` | `&mut x` | R-5.9 |
-| Parameters `Foo` / `mut Foo` / `own Foo` / `shared Foo` | `ref C` / `mut C` / `own C` / `shared C` | R-5.20 |
-| Method with `mut` according to the parameter list | `μ = mut` | R-5.10, R-5.20 |
-| `shared Foo s = f;` with `f` type `own` | `shared C s = share move f;` | R-5.5, V-9 |
-| `shared Foo t = s;` with `s` type `shared` | `shared C t = copy s;` | R-5.2 |
+| Use of `x` (type `own`) as a value, field value or `own` argument | `move x` | R-5.3 |
+| Use of `x` as an argument for a parameter `Foo` | `&ro x` | R-5.9 |
+| Argument `mut x` for a parameter `mut Foo` | `&mut x` | R-5.9 |
+| Parameter `Foo` / `mut Foo` / `own Foo` / `shared Foo` | `ref C` / `mut C` / `own C` / `shared C` | R-5.20 |
+| Method with `mut` after the parameter list | `μ = mut` | R-5.10, R-5.20 |
+| `shared Foo s = f;` with `f` of type `own` | `shared C s = share move f;` | R-5.5, V-9 |
+| `shared Foo t = s;` with `s` of type `shared` | `shared C t = copy s;` | R-5.2 |
 | `weak Foo w = s;` | `weak C w = demote copy s;` | R-5.6 |
 | `shared Foo? p = w.lock(); if (p != null) { … }` | `upgrade p = w { … } else { }` | R-5.18, V-6 |
-| `this.next.name()` with `shared` field `next` | `shared C t = copy this.next; t.name();` (Auxiliary variable of the compiler) | V-2 |
+| `this.next.name()` with a `shared` field `next` | `shared C t = copy this.next; t.name();` (auxiliary variable of the compiler, writable only if the path is) | V-2 |
 | `this.payload = p;` | `this.payload = move p;` | R-5.13 |
 | `Foo alt = replace(mut this.payload, neu);` | `own C alt = replace(this.payload, …);` | R-5.7, V-3 |
-| `Foo? alt = take(mut this.cache);` (only for nullable field) | as `replace(this.cache, null)` | R-5.7, V-3 |
-| `copy(a)` | Calling the copy method with `&ro a`; result `own C` | R-5.10 |
-| `(K k, V v) = e;` with `e` of the type of class | `(own K k, own V v) = move y;` with `y` the local variable or an auxiliary variable for a temporary value; fields in declaration order, inherited first; each field must be visible at the location (R-7.2) | R-5.25 |
-| `new Foo(args)` with constructor | Constructor as a method ending with `new C(…)`; fields previously fully set | V-10 |
+| `Foo? alt = take(mut this.cache);` (only for a nullable field) | like `replace(this.cache, null)` | R-5.7, V-3 |
+| `copy(a)` | call of the copy method with `&ro a`; result `own C` | R-5.10 |
+| `(K k, V v) = e;` with `e` of a class type | `(own K k, own V v) = move y;` where `y` is the local variable or an auxiliary variable for a temporary value; fields in order of declaration, inherited ones first; every field must be visible at that point (R-7.2) | R-5.25 |
+| `new Foo(args)` with a constructor | constructor as a method that ends with `new C(…)`; all fields set before that | V-10 |
 | `for (Foo f : list) { … }` | `borrow l = &ro list { … borrow f = &ro l[i] { … } … }` | R-5.17 |
 | `for (mut Foo f : mut list) { … }` | as above with `&mut` | R-5.17 |
 | `Slice<T> s = v[1..3];` (local) | `borrow s = &ro v { Rest des Blocks }` | R-5.17 |
@@ -550,53 +550,54 @@ The proof is an induction over the fuel, for all evaluation functions at once (e
 | Method `ref V get(K k)` / `ref mut V at(K k) mut` | `brw(ro, V) get(…) ro` / `brw(mut, V) at(…) mut`; body ends with `return this…;` or `return mut this…;`; what else starts from `this` is described in 4.4 | R-5.23 |
 | `ref V v = map.get(k);` | `borrow v = map.get(k) { Rest des Blocks }` | R-5.24 |
 | `ref mut i64 b = mut s.get().id;` | `borrow t = s.get() { borrow b = &mut t.id { Rest des Blocks } }` | R-5.24, R-5.17 |
-| `print(map.get(k).name);` (Result not bound) | `borrow tmp = map.get(k) { print(tmp.name); }`: The loan is valid until the end of the statement | R-5.24 |
-| Parameters `mut Slice<T> s` | `mut` on the vector | R-5.9 |
-| Normal Lambda as an Argument | each variable covered shall be borrowed, read or modifiable for the duration of the call depending on the body | R-5.9, R-5.10 |
+| `print(map.get(k).name);` (result not bound) | `borrow tmp = map.get(k) { print(tmp.name); }`: the loan lasts until the end of the statement | R-5.24 |
+| Parameter `mut Slice<T> s` | `mut` on the vector | R-5.9 |
+| Ordinary lambda as an argument | every captured variable is borrowed for the duration of the call, for reading or mutably, depending on the body | R-5.9, R-5.10 |
 | `own` Lambda | `new Closure(…)` with one field per capture: primitive values and `shared` copied, `own` moved | R-5.4 |
 | `shared (Box, i64) s = t;`, `shared Func<…> f = own …;`, `shared Shape e = …;` (shared value, Chapter 4, R-4.53) | `shared Cell s = share new Cell(move t);` with a class `Cell` with one field `v` for the value; `s.i`, the call, `switch` and decomposition read `s.v`, `s.i = e;` writes `s.v.i` | R-5.5, V-9 |
 
-**Vectors and indices.** A vector has its elements like an object has its fields. `a[i]` is a place with an unknown index: `a[i]` and `a[j]` are always considered to be overlapping, `swap(mut a[i], mut a[j])` is therefore an error. Boundary violations are a program error (`IndexError`, R-9.2). Excluding only goes through `mut` methods such as `pop()` and `remove(i)` that deliver `own T`.
+**Vectors and indices.** A vector owns its elements as an object owns its fields. `a[i]` is a place with an unknown index: `a[i]` and `a[j]` always count as overlapping, so `swap(mut a[i], mut a[j])` is an error. Accesses out of bounds are a program error (`IndexError`, R-9.2). Elements can be taken out only through `mut` methods such as `pop()` and `remove(i)`, which return `own T`.
 
-**Exceptions.** Unwinding releases locks and releases the variables of each abandoned block as at the normal block end; drop flags `⊥` If an exception leaves a destructor, the program ends.V-11).
+**Exceptions.** Unwinding releases the locks and the variables of every block that is left, as at the normal end of a block; drop flags (`⊥`) prevent double releases. If an exception leaves a destructor, the program ends (V-11).
 
-**Threads.** A different thread is provided only with a `own` value whose tree does not contain any `shared` or `weak` fields because the reference counter is not atomic, but strings are excluded and require an atomic counter. Chapter 16 states this as transferable types (R-16.7); threads of a scope may additionally borrow transferable values read-only (R-16.12). The state of a lock (R-16.38 to R-16.45) is owned by the lock; a thread borrows it only for the duration of a lambda call while it holds the lock. That is an ordinary borrow parameter of a lambda, so the calculus needs no new rule for it.
+**Threads.** Only an `own` value whose ownership tree contains no `shared` or `weak` fields can go to another thread, because the reference counter is not atomic. Strings are exempt from this and need an atomic counter. Chapter 16 states this as transferable types (R-16.7); threads of a scope may additionally borrow transferable values read-only (R-16.12). The state of a lock (R-16.38 to R-16.45) is owned by the lock; a thread borrows it only for the duration of a lambda call while it holds the lock. That is an ordinary borrow parameter of a lambda, so the calculus needs no new rule for it.
 
-**Primitive Borrows.** Parameters such as `mut i32 n` and variably recorded primitive variables function like borrows on object locations; the calculation leaves them out for simplification. Every assignment to such a parameter takes effect at the caller's place, also when the call ends with an exception (R-8.19); the place follows the same rules for overlapping borrows as object places (R-5.10), and a `shared` object in which it lies is locked for writing during the call (section “Locks for `mut` arguments with a primitive type”). Since M40 the same holds for every mutable borrow on a primitive value or a `string`: a loop variable in `for (mut T x : mut c)`, a variable `ref mut T x = mut place;` and the result of a method `ref mut T` (`return mut items[i];`, `return mut this.count;`). Such a result is the place, not a copy; it can be bound, passed as a `mut` argument (`f(mut c.at(k))`) or be the element of `for (mut …)` over `MutIterable` (`atMut`). The place lives as long as the loan on the receiver (R-5.23, R-5.24); during that time the receiver can neither grow nor shrink (sentence 5.2), so the place stays valid. A result `ref T` stays a copy. A call is not an assignment target (R-8.19).
+**Primitive borrows.** Parameters such as `mut i32 n` and primitive variables captured mutably by lambdas work like borrows on object places; the calculus leaves them out for simplicity. Nothing changes for safety. Every assignment to such a parameter takes effect at the caller's place, also when the call ends with an exception (R-8.19); the place follows the same rules for overlapping borrows as object places (R-5.10), and a `shared` object in which it lies is locked for writing during the call (section “Locks for `mut` arguments with a primitive type”). Since M40 the same holds for every mutable borrow on a primitive value or a `string`: a loop variable in `for (mut T x : mut c)`, a variable `ref mut T x = mut place;` and the result of a method `ref mut T` (`return mut items[i];`, `return mut this.count;`). Such a result is the place, not a copy; it can be bound, passed as a `mut` argument (`f(mut c.at(k))`) or be the element of `for (mut …)` over `MutIterable` (`atMut`). The place lives as long as the loan on the receiver (R-5.23, R-5.24); during that time the receiver can neither grow nor shrink (Theorem 5.2), so the place stays valid. A result `ref T` stays a copy. A call is not an assignment target (R-8.19).
 
-**Strings** In calculus, they behave as `int`: unchangeable, copyable, without Borrows.
+**Strings** behave like `int` in the calculus: immutable, copyable, without borrows.
 
 **R-5.26 (Copyable types).** A type is *copyable* if assigning, passing and reading from a field or element yield an independent copy and the original value stays available. Copyable are the primitive types, `string`, enums without data, `shared T` and `weak T` (the copy increments the counter, V-9), and `T?` and tuples whose parts are copyable. A type parameter is copyable if it carries the constraint `Copyable` (R-7.29), from its declaration or from a `where` clause of the method (R-7.30); its values are then copied like those of the actual type argument. Not copyable are owned class and mixin types, enums with data, `T[]`, `T[N]`, `Func<…>` and every type parameter without `Copyable`; their values are moved (R-5.3) or copied explicitly with `copy`. The rule names the set whose values have not been moved so far and changes no program. Whether a value is copied or moved is decided by its type, not by the value (M63): a tuple `(shared Box, i64)` is copied element by element, the counter of every shared part goes up by one, and both tuples share the object, as a variable, parameter, field, element and when captured by an `own` lambda. `copy(t)`, in contrast, also copies shared parts deeply (a new `Box`). Before a copyable type `shared` changes nothing (Chapter 4, R-4.52); a shared value (R-4.53) arises only where the value would otherwise be moved. Library methods that copy elements (`addAll`, `Map.keys`, `Map.values`, `Set.toVector`, `Set.addAll`) are declared with `where … : Copyable` (R-13.100, R-13.105).
 
 ## 8. Limits and possible extensions
 
-- **Return Borrows (V-4).** Implemented in R-5.23 and R-5.24, but only for Borrows starting from `this`. Returning Borrows to parameters (such as `ref mut T max(mut T a, mut T b)`) would require Lifetimes or a rule which arguments the loan includes at the call point; this is not part of version 1.
-- **Durability of named borrows.** A `ref` Borrow and a local slice are valid until the block ends, not only until the last use. `ref Foo f = list[0]; f.run(); list.push(x);` is therefore a mistake; you set your own block. A rule “until the last use” (such as Rust’s Non-Lexical Lifetimes) would be more convenient, but requires data flow analysis and an extension of the calculation.
-- **Finer barriers.** A `shared` object is locked as a whole; two borrows on different fields of the same `shared` object are therefore an error as soon as at least one of them is mutable. Two read borrows are compatible as everywhere (R-5.10).
-- **Call back to shared objects.** If a `mut` method of a `shared` object calls a method of the same object via a second reference, this throws `BorrowError`.This is the known weakness of this approach (as `RefCell` in Rust) and the price for V-1.
-- **Leakage through cycles** are not prevented; `weak` is the means against it.
+- **Returning borrows (V-4).** Implemented in R-5.23 and R-5.24, but only for borrows that start from `this`. Returning borrows on parameters (such as `ref mut T max(mut T a, mut T b)`) would require lifetimes or a rule that says which arguments the loan at the call site covers; this is not part of version 1.
+- **Lifetime of named borrows.** A `ref` borrow and a local slice last until the end of the block, not only until their last use. `ref Foo f = list[0]; f.run(); list.push(x);` is therefore an error; put the borrow into a block of its own. A rule “until the last use” (like Rust’s non-lexical lifetimes) would be more convenient, but it requires a data flow analysis and an extension of the calculus.
+- **Finer locks.** A `shared` object is locked as a whole; two borrows on different fields of the same `shared` object are therefore an error as soon as at least one of them is mutable. Two reading borrows are compatible, as everywhere (R-5.10).
+- **Callbacks to shared objects.** If a `mut` method of a `shared` object calls a method of the same object through a second reference, this throws `BorrowError`. This is the known weakness of this approach (as with `RefCell` in Rust) and the price of V-1.
+- **Leaks through cycles** are not prevented; `weak` is the remedy.
 
 ## 9. Conformance tests
 
-The test programs are in `conformance/ch05_ownership/` Programs in `accepted/` must be translated, programs in `rejected/` must be rejected with exactly the error mentioned in the head comment. They are tested with `crescc test` and, as cross-check, `cresc test`.
+The test programs are in `conformance/ch05_ownership/`. Programs in `accepted/` must compile, programs in `rejected/` must be rejected with exactly the error named in the header comment, and programs in `runtime/` run and must produce the output named in the header comment. They are checked with `crescc test` and, as a cross-check, `cresc test`.
 
-| Rules | Accepted | Rejected |
+| Rule | Accepted | Rejected |
 |---|---|---|
 | R-5.3 Move | `a01_moves.cres` | `n01_use_after_move.cres`, `n10_borrow_in_field.cres` |
-| R-5.7 / R-5.13 Place field, `replace`, `take` | `a02_fields.cres` | `n08_move_out_of_field.cres`, `n09_return_field.cres`, `n16_take_non_nullable_field.cres` |
+| R-5.7 / R-5.13 Setting a field, `replace`, `take` | `a02_fields.cres` | `n08_move_out_of_field.cres`, `n09_return_field.cres`, `n16_take_non_nullable_field.cres` |
 | R-5.9 / R-5.10 Arguments | `a03_borrows.cres` | `n05_duplicate_mut_borrow.cres`, `n06_move_and_borrow_in_call.cres`, `n07_overlapping_receiver.cres` |
 | R-5.15 If | `a01_moves.cres` | `n02_conditional_move.cres` |
 | R-5.16 While | `a01_moves.cres` | `n03_move_in_loop.cres` |
 | R-5.17 Borrow-Block (for, Slice) | `a03_borrows.cres` | `n04_vector_grows_in_loop.cres`, `n11_vector_grows_with_slice.cres` |
 | What a call borrows: choice, `as`, comparisons, `same` (4.2) | runtime `l146_copyable_left_operand_keeps_value.cres`, `l147_nullable_primitive_argument_is_copied.cres`, `l148_choice_loans_end_and_spare_others.cres` | `n319_choice_argument_lends_both_sides.cres` to `n338_tuple_literal_left_of_comparison_moves.cres` |
-| Writing right | `a03_borrows.cres` | `n12_write_through_read_only_borrow.cres` |
-| Overlap in shared roots | `a04_shared_weak.cres` | `n13_duplicate_shared_root.cres` |
+| Write permission | `a03_borrows.cres`, `a12_shared_field_under_ref_result.cres`; runtime `l1515_shared_field_written_through_copy.cres` | `n12_write_through_read_only_borrow.cres`, `n196_shared_field_under_ref_result_written.cres`, `n197_shared_field_under_ref_variable_written.cres`, `n1511_shared_element_written_through_ref.cres` to `n1514_shared_field_written_through_loop_variable.cres` |
+| Overlap for `shared` roots | `a04_shared_weak.cres` | `n13_duplicate_shared_root.cres` |
+| Order of release (V-7) | runtime `l1516_release_order_of_parts.cres` | – |
 | R-5.5 / R-5.6 / R-5.18 shared, weak | `a04_shared_weak.cres` | `n14_shared_as_own.cres` |
 | Lambdas | `a05_lambdas.cres` | `n15_move_out_of_non_own_lambda.cres` |
-| V-13 `own` On `weak` | `a04_shared_weak.cres` | `n21_own_to_weak.cres` |
-| R-5.25 Disassembly | `a07_destructure.cres` Duration `l01_destructure.cres`, `l85_destructure_subclass_object.cres` | `n22_destructure_with_destructor.cres`, `n23_destructure_wrong_field_count.cres`, `n24_destructure_borrowed_value.cres`, `n25_destructure_private_fields.cres`, `n26_used_after_destructuring.cres` |
+| V-13 `own` to `weak` | `a04_shared_weak.cres` | `n21_own_to_weak.cres` |
+| R-5.25 Decomposing | `a07_destructure.cres`, runtime `l01_destructure.cres`, `l85_destructure_subclass_object.cres` | `n22_destructure_with_destructor.cres`, `n23_destructure_wrong_field_count.cres`, `n24_destructure_borrowed_value.cres`, `n25_destructure_private_fields.cres`, `n26_used_after_destructuring.cres` |
 | R-5.26 Copyable types | Chapter 13, runtime `l108_map_keys_values.cres`, `l112_copies_in_generic_body.cres`; chapter 7, runtime `l15_copyable_type_parameter.cres`; runtime `l118_copyable_tuple_with_shared_part.cres` | Chapter 13: `n26_keys_of_owned_keys.cres`, `n30_values_of_enum_with_data.cres`, `n31_keys_of_type_parameter.cres` |
-| `ref` Declaration (R-5.17) | `a06_ref.cres` | `n17_ref_lives_to_end_of_block.cres`, `n18_ref_to_temporary.cres`, `n19_mutate_read_only_ref.cres`, `n20_ref_mut_and_direct_access.cres` |
+| `ref` declaration (R-5.17) | `a06_ref.cres`; runtime `l1508_ref_to_vector_of_shared.cres` | `n1509_ref_shared_elements_of_owned_vector.cres`, `n1510_vector_of_shared_grown_while_bound.cres`, `n17_ref_lives_to_end_of_block.cres`, `n18_ref_to_temporary.cres`, `n19_mutate_read_only_ref.cres`, `n20_ref_mut_and_direct_access.cres` |
 | `ref mut` to a tuple with an owning element (R-5.17, R-4.49, 24.12.2026) | runtime `l1224_ref_mut_to_tuple_with_owner.cres` | – |
 | Write permission of a result (R-5.9, R-5.10, R-5.13, R-5.17, R-5.24) | `a11_bind_under_result.cres`, `a14_ref_binding_through_safe_access_and_downcast.cres`, runtime `l09_write_through_results.cres`, `l10_borrow_of_shared_result.cres`, `l66_bind_under_result.cres`, `l67_bind_under_shared_result_locked.cres`, `l68_bind_element_under_shared_result_locked.cres`, `l69_bind_through_shared_field_of_result.cres`, `l70_bind_under_shared_result_released.cres`, `l110_ref_through_safe_access_of_shared_result.cres` | `n128_field_of_ref_result_bound_mut.cres`, `n129_receiver_read_while_field_bound.cres`, `n130_vector_grown_while_element_bound.cres`, `n131_field_of_shared_value_result_bound.cres`, `n132_element_of_temporary_bound.cres`, `n133_two_elements_of_result_bound_mut.cres`, `n258_ref_through_safe_access_receiver_changed.cres`, `n259_ref_through_downcast_place_changed.cres`, `n260_ref_through_safe_access_of_temporary.cres`, `n261_ref_binding_of_range_under_result.cres`, `n36_mut_method_on_ref_result.cres`, `n37_vector_cleared_through_ref_result.cres`, `n38_ref_mut_of_ref_result.cres`, `n39_field_assigned_through_ref_result.cres`, `n40_element_assigned_through_ref_result.cres`, `n41_mut_argument_of_ref_result.cres`, `n42_mut_loop_over_ref_result.cres`, `n43_mut_method_on_first.cres`, `n44_mut_method_on_either_borrow.cres`, `n45_ref_to_value_behind_borrow.cres`, `n46_ref_from_temporary_receiver.cres`, `n47_mut_slice_argument_overlaps_borrow.cres`, `n48_mut_slice_of_readonly_parameter.cres`, `n49_slice_element_assigned_while_borrowed.cres`, `n50_direct_lambda_readonly_argument.cres` |
 | Where a returned borrow comes from (R-5.23, V-13.6) | runtime `l158_returned_borrow_of_variable.cres` to `l164_borrow_from_collection_loop.cres` | `n339_returned_loop_element_of_parameter.cres` to `n363_returned_copy_of_ref_variable.cres`; Chapter 9: `n14` to `n16` |
@@ -610,66 +611,66 @@ The test programs are in `conformance/ch05_ownership/` Programs in `accepted/` m
 
 ## 10. Executable model
 
-In the directory `fr-model/`, there is a type checker and interpreter for FCres (Python, without further packets) and implements the rules from Sections 3 to 5 as literally as possible; the error messages indicate the rule number. For test programs `print(e);` and the int operators `+`, `-`, `<` are added. Operation and limits describes `fr-model/README.md`, the last run `fr-model/test-report.txt`.
+The directory `fr-model/` contains a type checker and interpreter for FCres (Python, without further packages). It implements the rules from Sections 3 to 5 as literally as possible; the error messages name the rule number. For test programs, `print(e);` and the int operators `+`, `-`, `<` are added. `fr-model/README.md` describes its use and limits; `fr-model/test-report.txt` is the report of an early run (22.11.2026).
 
 ### 10.1 Handwritten programs
 
-- 10 programs that are accepted and must deliver a set result: Moves with drop flags, `replace`, disjointed Borrows, `shared`/`weak`/`upgrade`, release order after V-7, lock conflict and multiple reading lock after V-1, `upgrade` in the destructor, cycle as leak, Borrow return (R-5.23, R-5.24).
-- 24 programs that have to be rejected with a certain rule in a certain line.
-- 11 of them are **provenly uncertain**: If they are executed without type check, 10 run into an error state and one ends with `BorrowError`. Thus, for the Move rule, the `if` association, the loop rule, the loan check for calls and Borrow blocks, the write right and the Borrow return (only from `this`, Loan to the receiver) prove that they prevent real errors.
+- 14 programs that are accepted and must produce a fixed result: moves with drop flags, `replace`, disjoint borrows, `shared`/`weak`/`upgrade`, order of release by V-7, lock conflict and several reading locks by V-1, `upgrade` in the destructor, a cycle as a leak, returned borrows (R-5.23, R-5.24), decomposing (R-5.25), also of an object of a subclass (F-14), and the copy of a reference to a locked object (E-Copy).
+- 29 programs that must be rejected with a certain rule in a certain line.
+- 11 of them are **provably unsafe**: if they are executed without type checking, 10 run into an error state and one ends with `BorrowError`. This shows for the move rule, the union of the `if` branches, the loop rule, the loan check for calls and borrow blocks, the write permission and the returned borrows (only from `this`, loan on the receiver) that they prevent real errors.
 
 ### 10.2 Random tests
 
-`fr-model/fuzz.py` creates programs with a fixed class table and random method bodies, destructors and main programs, checks them and executes them with invariant testing; since 21.11.2026 the class table contains Borrow methods, and the generator generates `borrow x = p.m(…) { … }`.
+`fr-model/fuzz.py` creates programs with a fixed class table and random method bodies, destructors and main programs, checks them and executes them while checking the invariants. Since 21.11.2026 the class table contains borrow methods, and the generator produces `borrow x = p.m(…) { … }`.
 
-Run of 21.11.2026, 2000 Programs:
+Run of 24.12.2026, 2000 programs (seeds 0 to 1999):
 
-| | Number |
+| | Count |
 |---|---|
-| Accepted | 644 |
-| of which normally terminated | 384 |
-| of which `BorrowError` (permitted, V-1) | 94 |
-| of which step budget exhausted (permitted) | 166 |
-| **thereof fault state or injured invariant** | **0** |
-| Rejected | 1356, of which 151 are actually in the fault state when executed |
+| accepted | 650 |
+| of which ended normally | 406 |
+| of which ended with `BorrowError` (allowed, V-1) | 88 |
+| of which ran out of the step budget (allowed) | 156 |
+| **of which error state or violated invariant** | **0** |
+| rejected | 1350, of which 159 really reach an error state when executed |
 
-Covered were, among other things, 155 954 releases, 13 435 locks over `shared` Roots, 9 084 Borrow calls and 110 successful and 5 138 failed `upgrade` Against sentence 5.1 and 5.3 and against “without” `shared` No leak, there was no breach. An earlier run without Borrow return (20.11.2026, 2000 programs, 816 accepted) was also without violation.
+Among other things, the run covered 171 024 releases, 11 949 locks through `shared` roots, 9 654 borrow calls, and 138 successful and 4 180 failed `upgrade`s. There was no violation of Theorems 5.1 and 5.3 or of “no leak without `shared`”.
 
 ### 10.3 Cross-checks
 
-For each cross-test, a rule of the type checker is switched off and the random test is repeated with 600 programs:
+For each cross-check, one rule of the type checker is switched off and the random test is repeated with 600 programs (runs of 24.12.2026):
 
-| Deactivated | Infringements | Assessment |
+| Switched off | Violations | Assessment |
 |---|---|---|
-| Loan test (`erlaubt_L`) | 5 (I-4: Borrow on shared object) | Rule required, reached by the random test |
-| Condition ○ after Move | 12 (reading of ⊥) | Rule required, reached by the random test |
-| Writing right | 1 (I-4) | Rule required, reached by the random test; in addition `n19_write_through_alias.fr` |
-| Loan on the recipient in R-5.24 | 1 (I-4) | Rule required, reached by the random test; in addition `n21_receiver_modified.fr` |
-| Union in R-5.15 | 0 | Random test does not reach the sample; evidence by `n02_conditional_move.fr` |
-| Loop condition in R-5.16 | 0 | Random test does not reach the sample; evidence by `n03_move_in_loop.fr` |
-| Overlap of whole `shared` roots | 0 | The rule is not safety-relevant, the runtime lock intercepts all cases (see 4.3); `n11_duplicate_shared_root.fr` ends without it with `BorrowError`. Proven in Lean (M57): Theorem 5.1 also holds for the relation without this rule |
+| Loan check (`erlaubt_L`) | 3 (I-4: borrow of a released object) | rule needed, reached by the random test |
+| State ○ after a move | 19 (reading ⊥) | rule needed, reached by the random test |
+| Write permission | 1 (I-4) | rule needed, reached by the random test; in addition `n19_write_through_alias.fr` |
+| Loan on the receiver in R-5.24 | 1 (I-4) | rule needed, reached by the random test; in addition `n21_receiver_modified.fr` |
+| Union in R-5.15 | 0 | the random test does not reach the pattern; shown by `n02_conditional_move.fr` |
+| Loop condition in R-5.16 | 1 (reading ⊥) | rule needed, reached by the random test; in addition `n03_move_in_loop.fr` |
+| Overlap of whole `shared` roots | 0 | safety does not depend on this rule, the runtime lock catches all cases (see 4.3); without it, `n11_duplicate_shared_root.fr` ends with `BorrowError`. Proven in Lean (M57): Theorem 5.1 also holds for the relation without this rule |
 
 Conversely, the runtime checks are needed, and this too is proven in Lean (M57): without the lock check the well-typed program `a06_shared_conflict.fr` gets stuck, because a lock is set twice and its release no longer fits. Without `rc > 0` at `upgrade`, `a14_upgrade_in_destructor_keeps.fr` gets stuck: the destructor brings back its own object and stores a reference to it, which points to `†` after the release.
 
-The fact that Borrows can only assume from `this` (R-5.23) cannot be switched off with the random test, because the class table must be well-typed; the proof is provided `n20_borrow_from_parameter.fr`.
+That borrows may only start from `this` (R-5.23) cannot be switched off in the random test, because the class table must be well-typed; `n20_borrow_from_parameter.fr` shows it.
 
 ### 10.4 Findings
 
-- There was nothing to correct about the calculation: type testers and interpreters could be built from the rules without additional stipulations; this also applies to the extension to include Borrow returns.
-- The assumption in 4.3 that the static overlap of entire `shared` roots only anticipates runtime conflicts and does not carry safety is confirmed.
-- Gap of the tests: For union and loop rule, the document depends on a handwritten program; the random generator generates the necessary patterns too rarely.
-- The surface rule V-13.6 (Borrow return via `ref` variables and loop elements starting from `this`) is not shown in the model because FCres `return` is only known at the end of a method body. `cres-compiler/combos.py --returns` checks its cases against a model of its own (origin, way, type and kind of the result, 4,911 cases).
-- Random tests find errors, but do not prove correctness. Theorem 5.1 has been proven in Lean for programs without `share` since M56 (Section 6.2); with `shared` it remains open.
+- Building the model showed nothing to correct in the calculus. The type checker and the interpreter could be built from the rules without additional decisions; this also holds for the extension by returned borrows. Two gaps were found only by the proof in Lean (F-14 and F-15, Section 6.2).
+- The assumption from 4.3 is confirmed: the static overlap of whole `shared` roots only anticipates runtime conflicts, and safety does not depend on it.
+- Gap in the tests: for the union in R-5.15, the evidence in 10.3 depends on one handwritten program; the random generator produces the necessary pattern too rarely. The comparison with the compiler (10.5) reaches it.
+- The surface rule V-13.6 (returning a borrow through `ref` variables and loop elements that start from `this`) is not covered by the model, because FCres knows `return` only at the end of a method body. `cres-compiler/combos.py --returns` checks its cases against a model of its own (origin, way, type and kind of the result, 4,911 cases).
+- Random tests find errors but do not prove correctness. Theorem 5.1 is proven in Lean, since M57 also for programs with `shared` (Section 6.2).
 
-### 10.5 Comparison with the first implementation
+### 10.5 Comparison with the compiler
 
-`fr-model/compare.py` translates FCres programs backwards into Cres (`fcres/to_cres.py`) according to the table in Section 7 and checks whether `cresc` accepts or rejects them as the model. `move x` For an int, weak or shared variable, a copy (V-9) is on the surface; then the normal form is compared with `copy x`. Without surface correspondence, paths remain through `shared` fields (V-2 allowed there), assignments to parameters without `own` (R-8.19) and unbound Borrow returns as statement; these programs count separately.
+`fr-model/compare.py` translates FCres programs back into Cres by the table in Section 7 (`fcres/to_cres.py`) and checks whether `crescc` accepts or rejects them like the model. `move x` for an int, weak or shared variable is a copy on the surface (V-9); the normal form with `copy x` is compared then. Paths through `shared` fields (allowed there by V-2), assignments to parameters without `own` (R-8.19) and unbound returned borrows as a statement have no counterpart on the surface; these programs are counted separately.
 
-Status 21.11.2026 (`fr-model/comparison-report.txt`): All 32 translatable handwritten programs and 4466 out of 5000 random programs (1564 adopted, 2902 rejected) are judged equally; there is no deviation. For the cross-check, one rule in the model is switched off (as in 10.3); for each of the seven attenuations, the comparison finds deviations.
+Status 24.12.2026: all 41 translatable handwritten programs (14 accepted, 27 rejected) and all 4488 translatable programs out of 5000 random programs (1592 accepted, 2896 rejected) are judged the same; there is no mismatch. As a cross-check, one rule at a time is switched off in the model (as in 10.3); for each of the seven weakenings, the comparison with 300 random programs and the test programs finds mismatches. The first run (21.11.2026, still against `cresc`) is in `fr-model/comparison-report.txt`.
 
-The comparison has found six gaps in `cresc` that have been fixed: the missing `&` argument for `Foo&` (R-5.9), the replacement of the object behind a `Foo&` parameter (R-8.19, Section 4.4), the missing move of a `own` value to a `shared` or `weak` parameter (V-9), the Borrow return to a `shared` field (R-5.23, V-2), the move of a Borrow return (R-5.24), and the order in `x.f = g(x)` (R-5.7). After V-13 the comparison `demote share e` translates via an auxiliary method, which only puts the value into a `shared` variable.
+The first comparison found six gaps in `cresc`, which are fixed: the missing `mut` at the argument for a `mut` parameter (R-5.9), replacing the object behind a `mut` parameter (R-8.19, Section 4.4), the missing move of an `own` value to a `shared` or `weak` parameter (V-9), returning a borrow of a `shared` field (R-5.23, V-2), moving a returned borrow (R-5.24), and the order in `x.f = g(x)` (R-5.7). Following V-13, the comparison translates `demote share e` through a helper method that first puts the value into a `shared` variable.
 
-With `--run` programs that both accept run also in the model and interpreter of `cresc` (milestone M4, with test mode for I-1, I-2, I-4 and I-5). as of 22.11.2026: all 10 handwritten and 466 of 467 executed random programs deliver the same output including the destructors and the same end with `BorrowError`; no invariant is injured. One difference is explained: the model does not clean up after a program error, R-9.14 it requires. Addendum 10.12.2026: a second difference (`seed118`) was due to the model. For `copy x` of a `shared` variable it checked the lock state of the object, although only the count rises and the object is not read; the implementations do not check there. Since then E-copy checks only paths through the object (`copy x.f`).
+With `--run`, programs that both accept also run in the model and with `crescc run --interp --check-invariants` (checking mode for I-1, I-2, I-4 and I-5). Status 24.12.2026: all 14 handwritten programs and 487 of 488 comparable programs out of 2000 random programs produce the same output including the destructors, or the same end with `BorrowError`; no invariant is violated. The one difference (`seed1070`) is explained: the model does not clean up after a program error, R-9.14 demands it, and in doing so a destructor of the program runs into an endless loop. Addendum 10.12.2026: another difference (`seed118`) was due to the model. For `copy x` of a `shared` variable it checked the lock state of the object, although only the count rises and the object is not read; the implementations do not check there. Since then, E-Copy checks only paths through the object (`copy x.f`).
 
 ### 10.6 Third comparison: FCres in Lean 4
 

@@ -173,7 +173,7 @@ i32 main(string[] args) {
 
 [Example with a pool](conformance/ch16_threads/runtime/l21_pool_start_wait.cres)
 
-Waiting can have a time limit: `receiveWithin`, `tryReceive` and `waitWithin` take an `cres.time.Duration` and return `null` or `false` when nothing came in time. `Select` waits for the first of several receivers ([example](conformance/ch16_threads/runtime/l37_select.cres)). `Process::start` runs a program alongside the caller and hands out its input and outputs as streams:
+Waiting can have a time limit: `receiveWithin`, `tryReceive` and `waitWithin` take a `cres.time.Duration` and return `null` or `false` when nothing came in time. `Select` waits for the first of several receivers ([example](conformance/ch16_threads/runtime/l37_select.cres)). `Process::start` runs a program alongside the caller and hands out its input and outputs as streams:
 
 ```cpp
 using cres.process.Process;
@@ -256,13 +256,14 @@ To generate the C file yourself, use `crescc c [--release] cresc/std hello hello
 | `crescc test [-v] [--check-only] [-j N] [ROOT]` | Run the conformance suite. Runtime cases are built natively and run in debug and release mode. `--check-only` skips them. The cases run in N processes (default: number of processors, at most 16); cases whose result depends on time run afterwards one at a time. |
 | `crescc c [--release] STD PATH OUTPUT.c` | Generate C without compiling it. |
 | `crescc fmt [--check] PATH...` | Format `.cres` files, or with `--check` list the files that are not formatted. |
-| `crescc run --interp [--release] [--check-invariants] PATH [-- ARGS…]` | Run a source file or project in the interpreter, without a C compiler. `crescc test --interp` runs the runtime cases this way. The interpreter and the debugger are the program `cresi` next to `crescc`, which the bootstrap scripts build; `crescc` starts it with the same arguments. |
-| `crescc run --bytecode [--release] [--check-invariants] PATH [-- ARGS…]` | Run bytecode with the numeric fast path available for eligible single files in debug mode. [Fast path and cache settings](bench/README.md#numeric-bytecode) |
+| `crescc run --interp [--release] [--check-invariants] [--check-access] PATH [-- ARGS…]` | Run a source file or project in the interpreter, without a C compiler. `--check-invariants` checks the ownership invariants, `--check-access` checks every access for released objects and lost locks. `crescc test --interp` runs the runtime cases this way. The interpreter and the debugger are the program `cresi` next to `crescc`, which the bootstrap scripts build; `crescc` starts it with the same arguments. |
+| `crescc run --bytecode [--release] [--check-invariants] PATH [-- ARGS…]` | Like `run --interp`, but eligible single files in debug mode run on a numeric fast path. [Fast path and cache settings](bench/README.md#numeric-bytecode) |
 | `crescc dap [--std DIR]` | Run the debugger for editors (Debug Adapter Protocol): breakpoints, stepping, variables and read-only evaluation of expressions. [Tools](Cres%20Tools.md) |
 | `crescc lsp [--std DIR]` | Run the language server for editors; [`editors/vscode`](editors/vscode/README.md) contains a client for VS Code. |
 | `crescc publish [--registry DIR] PROJECT` | Publish a library to a registry directory after checking it and its version number. |
 | `crescc withdraw [--registry DIR] NAME VERSION` | Mark a published version as withdrawn. |
 | `crescc registry serve [--host HOST] [--port PORT] [--cert FILE --key FILE] DIR` | Serve a registry directory over HTTP (loopback) or HTTPS. |
+| `crescc cache info` / `crescc cache clean` | Show or empty the build cache, which holds compiled parts of the generated C code. [Build cache](Cres%20Tools.md) |
 
 Use `crescc --help` to list the commands. With `crescc diagnose --timings STD PATH`, the compiler also reports how long project loading and each checking phase took. Existing scripts can still use the legacy German spellings.
 
@@ -289,7 +290,7 @@ The CI workflow bootstraps `crescc` on Linux and Windows, verifies the seed, and
 
 ### Cross-check with `cresc`
 
-`crescc` is the primary implementation, and its interpreter `cresi` is the reference for program behavior (R-12.3). The Rust implementation `cresc` in [`cresc/`](cresc/README.md) is an independent second implementation that checks it: every language and library feature is implemented in both, and the CI compares them. Build it with Rust and Cargo (no third-party crates), then run the conformance suite and the comparisons from the repository root:
+`crescc` is the primary implementation, and its interpreter `cresi` is the reference for program behavior (R-12.3). The Rust implementation `cresc` in [`cresc/`](cresc/README.md) is an independent second implementation that checks it: every language and library feature is implemented in both, and the CI compares them. Build it with Rust and Cargo (it uses the crates `libffi`, `libloading` and `native-tls`), then run the conformance suite and the comparisons from the repository root:
 
 ```sh
 cargo build --manifest-path cresc/Cargo.toml
@@ -302,7 +303,7 @@ python -X utf8 cres-compiler/compare_c.py --interp --fr 200
 
 ### Sanitizers and the collection fuzzer
 
-With `CRES_SANITIZE` set to `address`, `undefined`, `address,undefined` or `thread`, `crescc build`, `run` and `test` build the program, the runtime and the C sources of `nativeLibraries` with the sanitizers of gcc or clang; with `cl` only `address` exists. A report ends the program with exit code 99. [T-8.7 in the tool chapter](Cres%20Tools.md) The CI job `sanitizers` runs the conformance tests, chapter 16, `compare_c.py --sanitize`, the collection fuzzer and `crescc` and `cresi` themselves under the sanitizers on Linux.
+With `CRES_SANITIZE` set to `address`, `undefined`, `address,undefined` or `thread`, `crescc build`, `run` and `test` build the program, the runtime and the C sources of `nativeLibraries` with the sanitizers of gcc or clang; with `cl` only `address` exists. A report ends the program with exit code 99. [T-8.7 in the tool chapter](Cres%20Tools.md) The CI job `sanitizers` runs the conformance tests, Chapter 16, `compare_c.py --sanitize`, the collection fuzzer and `crescc` and `cresi` themselves under the sanitizers on Linux.
 
 ```sh
 CRES_SANITIZE=address,undefined cres-compiler/build/crescc test
@@ -325,12 +326,12 @@ cres-compiler/build/crescc test --interp cres-compiler/build/variants/rename
 
 `fuzz_lang.py` generates a typed program per seed (classes with inheritance, mixins, generics with bounds, enums, ownership, nullable types, exceptions, lambdas, tuples, collections, chains, interpolation, arithmetic at the limits of the number types; `--show SEED` prints it) and compares `diagnose` of both compilers, `cresc run` with `crescc run --interp` in both modes and, for every K-th seed (`--native K`), native programs in both modes, with `CRES_GEN_NOCOMPACT` and with `CRES_GEN_NOSPEC`, on Linux also under `--sanitize address,undefined`. One seed in ten ignores its own bookkeeping once, so that programs to reject arise too. `fuzz_mut.py` mutates the conformance tests, the programs in `bench/` and the files of the compiler (a token deleted, doubled, swapped or replaced, an ownership or null annotation added or removed, two statements swapped) and runs `ast`, `fmt` and `diagnose` on each mutant, with `--asan EXE` also a `crescc` built under the sanitizers; a mutant of a runtime test that both compilers accept runs in both interpreters. `check.py lsp-fuzz` sends random sequences of edits to two language servers and compares the incremental check with a full one (`CRES_LSP_FULL=1`) after every step and with `crescc diagnose` where the text parses; `--only N` repeats one sequence. `variants.py` writes the conformance tests in another form to `cres-compiler/build/variants/NAME`: `parens` (grouping parentheses), `rename` (other names), `order` (types and members in another order) and `fmt` (through `crescc fmt`). `reduce.py FILE -- COMMAND` shrinks a program while the command still succeeds; the fuzzers call it and keep each finding with the command to repeat it under `cres-compiler/build/fuzz`. The CI job `fuzz` runs all of them with fixed seeds on Linux.
 
-The interpreter `cresi` (a program of its own since M32, in `cres-compiler/interp`) supports `run --interp`, interpreter conformance, and the debugger. M22 compiles statements and expressions to bytecode. DAP uses the same runtime and compiles watch expressions before evaluating them. [M22 in the implementation plan](Cres%20Implementation%20Plan.md#m22-bytecode-interpreter)
+The interpreter `cresi` (a program of its own since M32, in `cres-compiler/interp`) supports `run --interp`, interpreter conformance, and the debugger. Since M24 it compiles every method on first use to the code of a register machine. The debugger uses the same machine and compiles watch expressions before evaluating them. [Interpreter in the compiler README](cres-compiler/README.md#interpreter)
 
 | Where to look | What you will find |
 | --- | --- |
 | [`cresc/std/`](cresc/std/) | Bundled standard library source. |
-| [`cres-compiler/`](cres-compiler/) | Self-hosting compiler, C runtime, and Python scripts that compare compiler builds and check native execution against the bytecode interpreter. |
+| [`cres-compiler/`](cres-compiler/) | Self-hosting compiler, C runtime, and Python scripts that compare compiler builds and check native execution against the interpreter. |
 | [`cres-grammar/`](cres-grammar/README.md) | Normative ANTLR grammar, parser tests, and differential testing against the `crescc` parser. |
 | [`conformance/`](conformance/) | Small Cres examples organized by specification chapter. Start with the `accepted` and `runtime` directories. |
 | [`fr-model/`](fr-model/README.md) | Executable model of the ownership rules, with its own tests and comparison tools. |
@@ -339,7 +340,7 @@ The interpreter `cresi` (a program of its own since M32, in `cres-compiler/inter
 
 See the [language specification](Cres%20Specification%20Outline.md), the [conformance test rules](Cres%20Conformance%20Tests.md), the [tools](Cres%20Tools.md) (formatting style, language server, debug information), and the [implementation plan](Cres%20Implementation%20Plan.md). Each translated document links to its German edition.
 
-Die deutschen Sprachreferenzen sind in der [Spezifikationsübersicht](Cres%20Specification%20Outline.de.md) verlinkt.
+Die deutschen Fassungen aller Kapitel verlinkt das [Spezifikationsgerüst](Cres%20Specification%20Outline.de.md).
 
 ## License
 

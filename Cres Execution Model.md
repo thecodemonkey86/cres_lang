@@ -2,84 +2,88 @@
 
 [Deutsch](Cres%20Execution%20Model.de.md)
 
-Status: 11/21/2026, Draft 0.2. This document fills chapter 12 of the Cres Specification Outlines, which regulates how debug and release modes are related, what behavior a program can observe, what modes may differ, how a program starts and ends, and what happens when resources are exhausted.
+This document is Chapter 12 of the language specification; the “Cres Specification Outline” lists all chapters. It defines how debug and release mode are related, which behavior of a program is observable, in what the modes may differ, how a program starts and ends, and what happens when resources are exhausted.
 
-All determinations have been decided (see “Cres Design Decisions”, Sections 1 and 25). `R-12.n` Conformance tests shall be carried out in: `conformance/ch12_execution/`.
+All decisions are final (see “Cres Design Decisions”, Sections 1 and 25). Every normative rule has a number `R-12.n`. The conformance tests are in `conformance/ch12_execution/`.
 
-## 0. Amendments to the formulation (adopted on 21.11.2026)
+## 0. Additions made while writing the chapter (accepted on 21.11.2026)
 
-| No | Proposal |
+| No. | Decision |
 |---|---|
-| V-12.1 | `args` in `main` contains only the arguments, not the program name (such as Java and C#). |
-| V-12.2 | Each implementation guarantees at least 10,000 nested method calls before a stack overflow is allowed to occur. |
+| V-12.1 | `args` in `main` contains only the arguments, not the name of the program (as in Java and C#). |
+| V-12.2 | Every implementation guarantees at least 10,000 nested method calls before a stack overflow may occur. |
 
 ## 1. Two modes, one language
 
-**R-12.1 (Modes).** A program is executed in **debug mode** (interpreted or translated via JIT in a virtual machine, for short development cycles) or **release mode** to a native program.
+**R-12.1 (Modes).** A program is translated in **debug mode** or in **release mode**; without an option, debug mode applies. The mode decides about checks at run time (R-12.5) and about conditional compilation (R-11.24). The implementation that executes the program is independent of it (made precise on 24.12.2026): `crescc` translates it to a native program, the interpreter `cresi` runs it without a C compiler, and the interpreter in `cresc` serves as a cross-check. Every implementation knows both modes.
 
-**R-12.2 (Working together).** Both modes go through the same frontend: conditional compilation, parsing, name resolution, type checking, ownership and null checking; a program that is rejected in one mode is also rejected in the other, unless the difference lies in a branch that is active only in one mode (`#if debug`). Both modes work with the same intermediate representation.
+**R-12.2 (Common path).** Both modes go through the same front end: conditional compilation, parsing, name resolution, type check, ownership check and null check. A program that is rejected in one mode is also rejected in the other, unless the difference lies in a branch that is active only in one mode (`#if debug`). How an implementation translates the checked program further is left to it; what is required is the same observable behavior (R-12.4, R-12.5; made precise on 24.12.2026).
 
-**R-12.3 (Reference).** The debug interpreter (since M21 the interpreter written in Cres, `crescc run --interp`, since M32 the program `cresi`; before that the one in `cresc`, which remains as a cross-check) is the reference implementation and the release compiler is tested against it; if there is a different observable behavior (R-12.4) outside of the allowed differences (R-12.5), the release compiler is faulty.
+**R-12.3 (Reference).** The interpreter in Cres (since M21; since M32 the program `cresi`, which `crescc run --interp` also starts; before that the one in `cresc`, which remains as a cross-check) is the reference implementation. The code generator of `crescc` is tested against it; if the observable behavior differs (R-12.4) outside the allowed differences (R-12.5), the code generator is at fault.
 
 ## 2. Observable behavior
 
-**R-12.4 (What is Observable).** Observable are:
-- the output to standard and error output in their order,
-- the contents of written files and directories,
-- the read input in its order,
+**R-12.4 (What is observable).** Observable are
+- the output on the standard output and on the error output, in its order,
+- the contents of files and directories that were written,
+- the input that was read, in its order,
 - the exit code and whether the program ends.
 
 A single call that writes to standard output or standard error, or reads from standard input, is not interleaved with such a call of another thread (R-16.18).
 
-Unobservable are runtime, memory usage, addresses of objects, and the sequence of operations that have none of the above effects.
+Not observable are the running time, the memory use, the addresses of objects, and the order of operations that have none of the effects above.
 
-**R-12.5 (Allowed differences).** Debug and release modes must show the same observable behavior, and they may differ only in these points:
+**R-12.5 (Allowed differences).** Debug and release mode must show the same observable behavior. They may differ only in these points:
 
-| Point | Debug | Release | Rules |
+| Point | Debug | Release | Rule |
 |---|---|---|---|
-| Integer overrun | Program error | Invoice modulo 2n | R-4.14 |
-| Moving width outside the area | Program error | modulo bit width | R-4.16 |
-| `cast` between integers outside the target range | Program error | Lower bits | R-4.9 |
-| `cast` from floating point outside of range, NaN | Program error | Saturation, NaN → 0 | R-4.10 |
-| Stacktrace in messages | always | Leave to implementation | R-9.16 |
-| Stack overflow, storage deficiency | Program error | Program error, but possible elsewhere | R-12.10 |
-| Code in `#if debug` or `#if release` | Active | Inactive or vice versa | R-11.24 |
-| Missing C library or missing symbol | Program error before `main` (`NativeError`) | Build error | R-15.12 |
+| Integer overflow | program error | calculation modulo 2ⁿ | R-4.14 |
+| Shift width outside the range | program error | modulo the bit width | R-4.16 |
+| `cast` between integers outside the target range | program error | lower bits | R-4.9 |
+| `cast` from floating point outside the range, NaN | program error | saturation, NaN → 0 | R-4.10 |
+| Stack trace in messages | always | left to the implementation | R-9.16 |
+| Stack overflow, lack of memory | program error | program error, but possibly at another place | R-12.10 |
+| Code in `#if debug` or `#if release` | active or inactive | the other way round | R-11.24 |
+| Missing C library or missing symbol | program error before `main` (`NativeError`) | error when building | R-15.12 |
 
-Because program errors cannot be caught (Chapter 9), none of these differences will cause a program to take different `catch` branches in both modes.
+Because program errors cannot be caught (Chapter 9), none of these differences makes a program take different `catch` branches in the two modes.
 
-**R-12.6 (No undefined behavior).** For each translated program, the specification specifies the observable behavior, except for the points in R-12.5. There is no undefined behavior: no invalid memory accesses (chapter 5), no zero dereference (chapter 6), no uninitialized values (R-4.46), a fixed evaluation order (R-8.2) and defined behavior at overflow. For programs with C code, this holds only under the conditions of R-15.16. A program with several threads may have several permitted behaviors: every interleaving that respects the order of R-16.18 is permitted (Chapter 16, V-16.8).
+What `Env::executablePath()` returns depends not on the mode but on the implementation: in an interpreted program the interpreter, in a compiled one the program itself (R-13.44; added on 24.12.2026).
 
-**R-12.7 (floating-point).** Floating point operations are executed bit-accurately according to IEEE 754 in both modes: each operation individually with rounding to the next value, without summarizing to an FMA operation and without extended intermediate accuracy. Debug and release deliver the same bits. Mathematical functions of the standard library (if available) deliver the same results in both modes.
+**R-12.6 (No undefined behavior).** For every translated program, the specification defines the observable behavior, except for the points in R-12.5. There is no undefined behavior: no invalid memory access (Chapter 5), no null dereference (Chapter 6), no uninitialized values (R-4.46), a fixed order of evaluation (R-8.2) and defined behavior on overflow. For programs with C code, this holds only under the conditions of R-15.16. A program with several threads may have several permitted behaviors: every interleaving that respects the order of R-16.18 is permitted (Chapter 16, V-16.8).
+
+**R-12.7 (Floating point).** Floating-point operations are executed bit for bit by IEEE 754 in both modes: every operation on its own with rounding to the nearest value, without combining operations into an FMA and without extended intermediate precision. Debug and release give the same bits. Mathematical functions of the standard library give the same results in both modes; the transcendental ones may differ between platforms (R-13.37, R-13.41).
 
 ## 3. Program start and end
 
-**R-12.8 (Start).** A program begins by calling `main(args)`. `args` contains the command line arguments without the program name (V-12.1), as `string` values in UTF-8; where an argument is not text, it contains U+FFFD (added on 24.12.2026). There are no global variables and no initialization before `main`: `static const` Values are fixed at compile time.
+**R-12.8 (Start).** A program begins with the call of `main(args)`. `args` contains the command line arguments without the name of the program (V-12.1), as `string` values in UTF-8; where an argument is not text, it contains U+FFFD (added on 24.12.2026). There are no global variables and no initialization before `main`: `static const` values are fixed at compile time.
 
-**R-12.9 (End date).** The Program ends
-- with the return value of `main` as an exit code after the local variables of `main` are released;
-- with exit code 1, if an exception `main` leaves (R-9.15);
-- with exit code 2 in the event of a program error (R-9.14).
+**R-12.9 (End).** The program ends
+- with the return value of `main` as the exit code, after the local variables of `main` have been released;
+- with exit code 1 if an exception leaves `main` (R-9.15);
+- with exit code 2 on a program error (R-9.14).
 
-There is no premature quit function (V-13.3).
+There is no function to end the program early (V-13.3). All output is written completely before the end.
 
-**R-12.10 (Resources).** A stack overflow and missing memory are program errors: The program ends with a message and exit code 2 is cleaned up, as far as it is still possible; after a memory deficiency, the specification does not require unwinding. Each implementation guarantees at least 10,000 nested method calls (V-12.2).
+**R-12.10 (Resources).** A stack overflow and a lack of memory are program errors: the program ends with a message and exit code 2. Cleanup is done as far as it is still possible; after a lack of memory, the specification does not require unwinding. Every implementation guarantees at least 10,000 nested method calls (V-12.2).
 
 ## 4. Memory and threads
 
-**R-12.11 (Release).** Objects are released deterministically as soon as their owner abandons them (chapter 5); there is no garbage collection. Destructors run in the specified order (V-7); temporaries of a statement are released at its end, the last created first (M54); objects in cycles out `shared` references are never released.
+**R-12.11 (Release).** Objects are released deterministically as soon as their owner gives them up (Chapter 5); there is no garbage collection. Destructors run in the fixed order (V-7, also for the parts of a value; for the collections of the library R-13.17, R-13.32 and R-13.123); temporary values of a statement are released at its end, the last one created first (M54). Objects in cycles of `shared` references are never released.
 
 **R-12.12 (Threads).** A program starts in one thread and can start more with `cres.sync` (Chapter 16). Each object belongs to exactly one thread or to a lock (R-16.38 to R-16.45); the state of a lock is used only by the thread holding it. Another thread receives only values of transferable types (R-16.7), whose tree contains no `shared` or `weak` references (Chapter 5, Section 7). Strings are exempt from this and need an atomic counter, as do the handles of locks and atomics.
 
 ## 5. Conformance tests
 
-The runtime tests are in `conformance/ch12_execution/runtime/` and set the expected behavior per mode (format: Chapter 14), as long as there is no implementation, only the syntax can be checked on them.
+The runtime tests are in `conformance/ch12_execution/runtime/` and define the expected behavior per mode (format: Chapter 14). `crescc test` runs them as native programs, `crescc test --interp` with `cresi`, and `cresc test` as a cross-check.
 
-| Rules | Run-time test |
+| Rules | Runtime test |
 |---|---|
-| R-12.5 Overflow | `l01_overflow.cres` |
-| R-12.5 Cast | `l02_cast.cres` |
+| R-12.5 overflow, shift width | `l01_overflow.cres`, `l12_constructor_argument_overflow.cres`; per type and operation `l13_overflow_ui8_add.cres` to `l43_overflow_f32_cast.cres` |
+| R-12.5 cast | `l02_cast.cres` |
 | R-12.7 floating point | `l03_floating_point.cres` |
-| R-12.9 Exit codes | `l04_exit_code.cres`, `l05_exception_from_main.cres`, `l06_program_error.cres` |
+| R-12.8 start | `l08_arguments.cres` |
+| R-12.9 exit codes | `l04_exit_code.cres`, `l05_exception_from_main.cres`, `l06_program_error.cres` |
 | R-12.10, R-12.11 depth of calls through `try`, `catch` and `finally`, release of long chains (24.12.2026) | `l1221_nested_calls_with_try.cres`, `l1222_release_of_long_chain.cres` |
-| R-12.11 Release order | `l07_destructors.cres` |
+| R-12.10 resources | `l09_call_depth.cres`, `l10_stack_overflow.cres` |
+| R-12.11 order of release | `l07_destructors.cres`, `l11_static_initialization.cres`; Chapter 5: `l1516_release_order_of_parts.cres` |

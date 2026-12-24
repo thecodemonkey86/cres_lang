@@ -1,0 +1,57 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: V-8, V-2, R-5.13
+// Aussage: R-5.13/c, R-5.24/f
+// Erwartet: Ausgabe "this 2\nparameter 3\nloop 4 2\nref 5\nconst 6\nholder 7 7"; Exit-Code 0
+// Unter einem lesenden Borrow ist der Pfad durch ein shared-Feld nur lesbar. Das Objekt dahinter
+// bleibt veränderbar: über eine Kopie des Verweises und über einen anderen Halter, auch solange der
+// Borrow besteht.
+class Leaf {
+public:
+    i64 n = 1;
+    void bump() mut { n += 1; }
+}
+
+class Box {
+public:
+    shared Leaf leaf = new Leaf();
+    void touch() {
+        shared Leaf x = this.leaf;
+        x.bump();
+    }
+}
+
+class Util {
+public:
+    static void touch(Box b) {
+        shared Leaf x = b.leaf;
+        x.bump();
+    }
+}
+
+i32 main(string[] args) {
+    Box[] boxes = [new Box(), new Box()];
+    boxes[0].touch();
+    print($"this {boxes[0].leaf.n}");
+    Util::touch(boxes[0]);
+    print($"parameter {boxes[0].leaf.n}");
+    for (Box b : boxes) {
+        shared Leaf x = b.leaf;
+        x.bump();
+    }
+    print($"loop {boxes[0].leaf.n} {boxes[1].leaf.n}");
+    shared Leaf holder = boxes[0].leaf;
+    {
+        ref Box r = boxes[0];
+        shared Leaf x = r.leaf;
+        x.bump();
+        print($"ref {r.leaf.n}");
+    }
+    const Box fixed = boxes.remove(0);
+    shared Leaf y = fixed.leaf;
+    y.bump();
+    print($"const {fixed.leaf.n}");
+    ref Box r = fixed;
+    holder.bump();
+    print($"holder {r.leaf.n} {holder.n}");
+    return 0;
+}

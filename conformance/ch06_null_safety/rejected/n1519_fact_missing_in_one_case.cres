@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 6 – muss abgelehnt werden.
+// Regel: R-6.2, R-6.8
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (nach einem switch gilt nur, was am Ende aller Fälle und an jedem break gilt).
+class Node {
+public:
+    i64 id = 0;
+    void run() { }
+}
+
+class Util {
+public:
+    static void choose(i64 k, own Node? n) {
+        switch (k) {
+            case 1: n = new Node();
+            case 2:
+                if (k > 1) {
+                    break;
+                }
+                n = new Node();
+            default: n = new Node();
+        }
+        n.run(); // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    Util::choose(1, null);
+    return 0;
+}

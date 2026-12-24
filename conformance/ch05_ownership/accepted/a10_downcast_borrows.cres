@@ -1,4 +1,4 @@
-// Konformitätstest Kapitel 5 – muss angenommen werden.
+// Konformitätstest Kapitel 5 – muss übersetzt werden.
 // Regel: R-4.23, R-5.3, R-5.17
 // Aussage: R-4.23/b, R-4.23/c, R-4.23/j
 // Was ein Downcast darf: leihen, prüfen, lesen und bei einem shared-Wert teilen.

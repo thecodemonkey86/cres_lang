@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.1, R-13.81
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine TlsConfig gibt den privaten Schlüssel nicht wieder heraus).
+package conformance.ch13;
+using cres.tls.TlsConfig;
+
+class T {
+public:
+    void m(TlsConfig config) {
+        print(config.isServer().toString());
+        print(config.keyPem()); // FEHLER
+    }
+}

@@ -2,15 +2,15 @@
 
 [Deutsch](Cres%20Null%20Safety.de.md)
 
-Status: 21.11.2026, Draft 0.2. This document fills in Chapter 6 of the Cres Specification Outline. It specifies when a nullable value may be used, how the compiler checks it (type narrowing) and what the abbreviations `?.` and `??` mean. Which types are nullable is governed by Chapter 4 (section 11); how narrowing interacts with ownership and borrows, Chapter 5.
+This document is Chapter 6 of the language specification; the “Cres Specification Outline” lists all chapters. It defines when a nullable value may be used, how the compiler checks this (type narrowing), and what the short forms `?.` and `??` mean. Which types are nullable is defined in Chapter 4 (Section 11); how narrowing interacts with ownership and borrows, in Chapter 5.
 
-All determinations of this chapter have been decided (see “Cres Design Decisions”, sections 4 and 19), including clarification V-6.1 from the first implementation (Section 9). `R-6.n`. The conformance tests are in `conformance/ch06_null_safety/`.
+All decisions of this chapter are final (see “Cres Design Decisions”, Sections 4 and 19), including the clarification V-6.1 from the first implementation (Section 9). Every normative rule has a number `R-6.n`. The conformance tests are in `conformance/ch06_null_safety/`.
 
 ## 1. Objective
 
-**Theorem 6.1 (No null dereferences).** A program that meets the rules of this chapter never calls or reads a member of a value that is `null`; therefore, there are no `NullPointerException` or comparable runtime errors.
+**Theorem 6.1 (no null dereference).** A program that satisfies the rules of this chapter never calls or reads a member of a value that is `null`. There is therefore no `NullPointerException` or comparable runtime error.
 
-A formal proof would require extending the FCres core calculus with `null`. R-6.2 requires a non-nullable operand, and R-6.4 through R-6.14 narrow a value only where it has been checked along every path.
+The theorem is not proven formally here. It follows from R-6.2 (only non-nullable values are dereferenced) and R-6.4 to R-6.14 (narrowing only where the value has been checked on every path). An extension of the core calculus FCres by `null` would make it provable.
 
 ## 2. Basic rules
 
@@ -20,7 +20,7 @@ A formal proof would require extending the FCres core calculus with `null`. R-6.
 
 **R-6.3 (Comparison with null).** `x == null`, `x != null`, and `null == x` require `x` to have a nullable type. The compiler rejects a comparison for a non-nullable `x` because the result is already known. `null == null` is also an error.
 
-There is no operator that skips the test (no `x!`).
+There is no operator that skips the check (no `x!`).
 
 ## 3. Type narrowing
 
@@ -30,7 +30,7 @@ There is no operator that skips the test (no `x!`).
 
 **R-6.5 (Narrowed type).** When a variable `x` of type `T?` is narrowed, it has type `T` at that point. The narrowing preserves its ownership mode and borrow kind. A `ref Foo? c` becomes `ref Foo`, and a `shared Foo? s` becomes `shared Foo`.
 
-### 3.2 Facts from Conditions
+### 3.2 Facts from conditions
 
 For each `bool` expression `c`, the compiler computes two sets of variables. Each member of `W(c)` is non-null when `c` is true. Each member of `F(c)` is non-null when `c` is false.
 
@@ -52,14 +52,14 @@ The table lists what the checks against `null` contribute. In general, a fact ab
 
 ### 3.3 Statements
 
-A statement **does not complete normally** if it is `return`, `throw`, `break`, `continue`, or a call to `fail` (R-9.19). The same applies to a block whose last reachable statement does not complete normally, an `if` with an `else` where neither branch completes normally, or an exhaustive `switch` where no case completes normally.
+A statement **does not complete normally** if it is `return`, `throw`, `break` or `continue`, a call of `fail` (Chapter 9, R-9.19), a block whose last reachable statement does not complete normally, an `if` with an `else` where neither branch completes normally, an exhaustive `switch` where no case completes normally, an endless loop without a `break` that leaves it, or a `try` whose block and `catch` blocks all do not complete normally or whose `finally` does not complete normally. Endless loops are `while (true)`, `do … while (true)` and `for` without a condition; only the literal `true` counts, no other expression that is always true. (Loops and `try` added on 24.12.2026.)
 
-**R-6.8 (if).** In `if (c) S₁ else S₂`, the compiler checks `S₁` under `W(c)` and `S₂` under `F(c)`. The facts after the statement depend on which branches complete normally.
-- If `S₁` does not complete normally, use the facts after `S₂`. For a missing `else`, use `F(c)`.
-- If `S₂` does not complete normally, use the facts after `S₁`.
-- Otherwise, use the intersection of the facts from both branches.
+**R-6.8 (if).** In `if (c) S₁ else S₂`, `S₁` is checked under `W(c)` and `S₂` under `F(c)`. Afterwards the following facts hold:
+- if `S₁` does not complete normally: the facts after `S₂` (with a missing `else`: `F(c)`);
+- if `S₂` does not complete normally: the facts after `S₁`;
+- otherwise: the intersection of both.
 
-From this follows the previous form: After `if (x == null) { return; }` `x` is narrowed for the rest of the block.
+The usual form follows from this: after `if (x == null) { return; }`, `x` is narrowed for the rest of the block. The same holds for `switch`: every case is checked under the facts that hold before the `switch`, and afterwards the intersection of the facts holds at the end of all cases that complete normally and at every `break` that leaves the `switch` (added on 24.12.2026).
 
 **R-6.9 (Loops).** In `while (c) S` and `for (…; c; …) S`, the compiler checks `S` under `W(c)`. At the loop header, it uses the largest set of facts that hold before the loop and at the end of every iteration, including at `continue`. After the loop it intersects `F(c)` with the facts at every `break`. The same rule applies to `do S while (c)`, with `S` checked without `W(c)`.
 
@@ -77,16 +77,16 @@ From this follows the previous form: After `if (x == null) { return; }` `x` is n
 
 **R-6.15 (Reading a field or element).** Bring a nullable field or element into a local variable before checking it. The form depends on its ownership mode.
 
-| Field | Getting to check | Remarks |
+| Field | Fetching it for the check | Remark |
 |---|---|---|
-| `Foo? child` (own) | `ref Foo? c = this.child;` | a normal `Foo? c = this.child;` would be a move from the field (chapter 5, V-3) |
-| `Foo? child` (own), remove | `Foo? c = take(mut this.child);` | the field is afterwards `null` |
+| `Foo? child` (own) | `ref Foo? c = this.child;` | a plain `Foo? c = this.child;` would be a move out of the field (Chapter 5, V-3) |
+| `Foo? child` (own), taking it out | `Foo? c = take(mut this.child);` | the field is `null` afterwards |
 | `shared Foo? next` | `shared Foo? n = this.next;` | copies the reference (counter + 1) |
 | `weak Foo w` | `shared Foo? n = this.w.lock();` | |
 | Element of `Foo?[] list` | `ref Foo? e = list[i];` | |
-| Primitive, e.g. `i32? count` | `i32? c = this.count;` | primitive values are copied |
+| primitive, e.g. `i32? count` | `i32? c = this.count;` | primitive values are copied |
 
-Then the local variable is checked as in Section 3.
+The local variable is then checked as in Section 3.
 
 ## 5. Short forms
 
@@ -94,9 +94,9 @@ Then the local variable is checked as in Section 3.
 
 **R-6.17 (Type of `?.`).** If the chain has type `R` without `?.`, its type with `?.` is `R?`. If `R = S?`, the type remains `S?`. A chain that returns `void` is allowed only as a statement. An `own` field yields a `ref F?` borrow. Like the result of a call returning `ref T` (Chapter 5, R-5.24), bind it with `ref`; an owning variable, a result or a branch of `??` with an owning destination is an error (`Item? y = b?.item;`, correct is `ref Item? y = b?.item;`).
 
-**R-6.18 (Null coalescing `??`).** `a ?? b` requires a nullable `a` of type `T?`. It evaluates `b` only if `a` is `null`. The result has type `T` if `b` has type `T` or can be implicitly converted to it. It has type `T?` if `b` has type `T?`. `??` is right-associative, so `a ?? b ?? c` means `a ?? (b ?? c)`. When `a` is an `own` variable and the destination is an owner, the expression moves `a` (Chapter 5). If `a` or `b` is shared, the result is `shared T` or `shared T?` (as in R-8.9); `Foo f = m.get(1) ?? new Foo();` with `shared Foo` in the map is therefore an error.
+**R-6.18 (Null coalescing `??`).** `a ?? b` requires a nullable `a` of type `T?` (otherwise an error). `b` is evaluated only if `a` is `null`. If `b` has type `T` (or is converted implicitly to `T`), the result is `T`; if `b` has type `T?`, it is `T?`. `??` is right-associative: `a ?? b ?? c` means `a ?? (b ?? c)`. For ownership: if `a` is an `own` variable and the destination is an owner, `a` is moved (Chapter 5). If `a` or `b` is shared, the result is `shared T` or `shared T?` (as in R-8.9); `Foo f = m.get(1) ?? new Foo();` with `shared Foo` in the map is therefore an error.
 
-**R-6.19 (No `??=`).** Version 1 spells null-coalescing assignment `x = x ?? y;`.
+**R-6.19 (No `??=`).** Version 1 has no assignment operator `??=`; write `x = x ?? y;`.
 
 ## 6. Interaction with other chapters
 
@@ -106,7 +106,7 @@ Then the local variable is checked as in Section 3.
 
 **R-6.22 (weak).** `w.lock()` returns `shared T?`. Check the result before accessing the object (Chapter 5, V-6).
 
-**R-6.23 (Primitive values).** Nullable primitive values such as `i32?` allow only comparisons with `null` until narrowed. For `a : i32?`, `a + 1` is an error and `(a ?? 0) + 1` is valid.
+**R-6.23 (Primitive values).** Nullable primitive values (`i32?`) have no arithmetic and no comparisons except with `null` until they are narrowed: `a + 1` with `a : i32?` is an error; `(a ?? 0) + 1` is allowed.
 
 ## 7. Example
 
@@ -129,25 +129,25 @@ string describe(Node? n, Shape s) {
 
 ## 8. Conformance tests
 
-The test programs are in `conformance/ch06_null_safety/`; they are tested with `crescc test` and, as cross-check, `cresc test`.
+The test programs are in `conformance/ch06_null_safety/`. `cres-grammar/tools/run_tests.py` checks the syntax, `crescc test` and, as a cross-check, `cresc test` check the semantics.
 
 | Rules | Accepted | Rejected |
 |---|---|---|
 | R-6.2 Dereferencing | `a01_narrowing.cres`; runtime `l05_checked_function_values.cres` | `n01_unchecked.cres`, `n10_nullable_arithmetic.cres`, `n34_nullable_function_field_called.cres` to `n39_nullable_function_in_tuple_called.cres` |
-| R-6.3 Comparison with zero | `a01_narrowing.cres` | `n06_compare_non_nullable.cres` |
+| R-6.3 Comparison with null | `a01_narrowing.cres` | `n06_compare_non_nullable.cres` |
 | R-6.4 Fields, elements | `a03_fields.cres` | `n02_narrow_field.cres`, `n11_narrow_element.cres` |
-| R-6.6 – R-6.8 Conditions, if | `a01_narrowing.cres`; runtime `l1034_facts_after_condition.cres` | `n04_if_without_exit.cres`, `n05_wrong_side_of_or.cres`, `n1022_take_in_and_condition.cres` to `n1025_take_in_conditional_expression.cres`, `n1027_replace_in_right_operand.cres` to `n1030_replace_in_fallback.cres` |
+| R-6.6 – R-6.8 Conditions, `if`, `switch`, `try` | `a01_narrowing.cres`; runtime `l1034_facts_after_condition.cres`, `a1517_facts_after_loop_try_switch.cres` | `n04_if_without_exit.cres`, `n05_wrong_side_of_or.cres`, `n1022_take_in_and_condition.cres` to `n1025_take_in_conditional_expression.cres`, `n1027_replace_in_right_operand.cres` to `n1030_replace_in_fallback.cres`, `n1518_loop_with_break_completes.cres`, `n1519_fact_missing_in_one_case.cres` |
 | R-6.9 Loops | `a01_narrowing.cres`, `a08_loop_chain_keeps_facts.cres` | `n12_loop_invalidates_narrowing.cres`, `n33_loop_fact_lost_after_many_passes.cres` |
-| R-6.10 assert | `a01_narrowing.cres`; runtime `l1034_facts_after_condition.cres` | `n1031_replace_in_assert_text.cres`; Chapter 9: `n1014_program_error_in_assert_text.cres` |
+| R-6.10 `assert` | `a01_narrowing.cres`; runtime `l1034_facts_after_condition.cres` | `n1031_replace_in_assert_text.cres`, `n1520_assert_or_narrows_nothing.cres`, `n1521_assert_of_null_narrows_nothing.cres`; Chapter 9: `n1014_program_error_in_assert_text.cres` |
 | R-6.11 Assignment | `a01_narrowing.cres`; runtime `l1033_replace_on_narrowed_variable.cres` | `n03_assignment_invalidates_narrowing.cres`, `n1026_replace_with_null.cres`, `n1032_target_cleared_by_value.cres`, `n1038_container_cleared_by_index.cres`, `n1039_null_for_type_without_question_mark.cres` |
 | R-6.12 try, catch, finally | Chapter 9: runtime `l1050_state_after_finally.cres`, `l1052_exception_inside_statement.cres` | Chapter 9: `n1002_finally_clears_before_break.cres`, `n1008_exception_after_take.cres`, `n1010_exception_between_condition_and_branches.cres` |
-| R-6.15 Getting | `a03_fields.cres` | `n13_move_out_of_field.cres` |
+| R-6.15 Fetching | `a03_fields.cres` | `n13_move_out_of_field.cres` |
 | R-6.16 – R-6.18 `?.`, `??` | `a02_shorthand.cres` | `n07_safe_access_on_non_nullable.cres`, `n08_fallback_not_nullable.cres`, `n09_void_as_value.cres`, `n18_coalesce_incompatible_fallback.cres`, `n29_safe_access_own_field_cannot_be_moved.cres`, `n30_safe_access_own_field_of_temporary_cannot_be_moved.cres`, `n31_safe_access_own_field_cannot_be_returned.cres`, `n32_safe_access_own_field_in_coalesce_to_owner.cres`; Chapter 5: `n109_shared_before_fallback.cres` |
-| R-6.13 R-6.20 Lambdas, Generics | `a04_lambdas_generics.cres`, `a07_lambda_assignments.cres`, runtime `l04_lambda_assignments.cres` | `n22_lambda_invalidates_narrowing.cres`, `n23_lambda_body_runs_again.cres`, `n24_lambda_in_assigned_value.cres`, `n25_lambda_in_index.cres`, `n26_lambda_in_condition.cres`, `n27_lambda_before_operand.cres`, `n28_nested_lambda.cres`, `n1020_take_in_lambda.cres`, `n1021_replace_in_lambda.cres` |
+| R-6.13, R-6.20 Lambdas, generics | `a04_lambdas_generics.cres`, `a07_lambda_assignments.cres`, runtime `l04_lambda_assignments.cres` | `n22_lambda_invalidates_narrowing.cres`, `n23_lambda_body_runs_again.cres`, `n24_lambda_in_assigned_value.cres`, `n25_lambda_in_index.cres`, `n26_lambda_in_condition.cres`, `n27_lambda_before_operand.cres`, `n28_nested_lambda.cres`, `n1020_take_in_lambda.cres`, `n1021_replace_in_lambda.cres` |
 
 ## 9. Clarifications from the implementation
 
-| No | Proposal |
+| No. | Proposal |
 |---|---|
-| V-6.1 | (assumed on 21.11.2026) Whether an expression "has a nullable type" (R-6.3, R-6.16, R-6.18), for a variable depends on its declared type, not on the narrowed. `Node? v = new Node();` is: `v` Constricted ()R-6.11), but `v?.run()`, `v ?? w` and `v == null` Remaining allowed. Reason: Otherwise, any narrowing would invalidate adjacent code that was previously correct; the runtime test `l02_safe_access.cres` uses exactly this form. |
+| V-6.1 | (accepted on 21.11.2026) Whether an expression “has a nullable type” (R-6.3, R-6.16, R-6.18) depends, for a variable, on its declared type, not on the narrowed one. After `Node? v = new Node();`, `v` is narrowed (R-6.11), but `v?.run()`, `v ?? w` and `v == null` stay allowed. For fields, elements and calls, their type counts. Reason: otherwise every narrowing would invalidate nearby code that was correct before; the runtime test `l02_safe_access.cres` uses exactly this form. |
 | V-6.2 | (decided on 16.12.2026) R-6.13 only said which facts a lambda sees, not what an assignment in its body does. Both checkers discarded the state of the body entirely: `K? n = new K(); if (n != null) { U::call(() => { n = null; }); print(n.ns[0].toString()); }` was accepted, the native program read address 0, `cresc` and `cresi` ended with `InternalError`. The assignment in the lambda now ends the narrowing like any other (R-6.14), with the additions in R-6.13. Rejected: refusing every assignment to a narrowed captured variable (too strict, since `n = null;` in the lambda is harmless, only the later use is not) and ending the narrowing only at the call the lambda is passed to (more precise for arguments after the lambda, but at a position one cannot see in the text of the lambda). A `mut` argument was not affected: a nullable variable cannot be set to `null` through a borrow (R-5.12). `take(mut x)` and `replace(mut x, null)` on the captured variable itself had been overlooked; since 24.12.2026 they count like the assignment (R-6.11). |

@@ -1,0 +1,47 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.10
+// Erwartet: Ausgabe "block\ngerufen\nim Lambda\nnach dem finally\nzwei\nblock\ngerufen\nim Lambda\naußen: eins, 0 unterdrückt"; Exit-Code 0
+// Eine Exception aus einem Aufruf, die schon im finally-Block gefangen wird, verlässt ihn nicht: Eine
+// laufende Exception läuft danach unverändert weiter. Der Rumpf eines Lambdas zählt nicht zum Block.
+class Cleanup {
+public:
+    static void fails(string text) {
+        throw new Exception(text);
+    }
+
+    static void call(Func<void> f) {
+        f();
+    }
+
+    static void run(bool broken) {
+        try {
+            print("block");
+            if (broken) {
+                throw new Exception("eins");
+            }
+        } finally {
+            try {
+                Cleanup::fails("gerufen");
+            } catch (Exception e) {
+                print(e.message);
+            }
+            try {
+                Cleanup::call(() => { throw new Exception("im Lambda"); });
+            } catch (Exception e) {
+                print(e.message);
+            }
+        }
+        print("nach dem finally");
+    }
+}
+
+i32 main(string[] args) {
+    Cleanup::run(false);
+    print("zwei");
+    try {
+        Cleanup::run(true);
+    } catch (Exception e) {
+        print("außen: " + e.message + ", " + e.suppressed.length.toString() + " unterdrückt");
+    }
+    return 0;
+}

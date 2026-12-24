@@ -1,5 +1,5 @@
 // Konformitätstest Kapitel 16 – Laufzeit.
-// Regel: R-16.5, R-16.6
+// Regel: R-16.7, R-16.9
 // Erwartet: Ausgabe "7\n7"; Exit-Code 0
 // Ob ein Wert übertragbar ist, prüft die Sprache an seinem Untertyp mit den konkreten
 // Typargumenten der Basisklasse.

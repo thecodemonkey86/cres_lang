@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.32, R-4.7, R-4.48
+// Erwartet: Ausgabe "2 true\nb\n7000000000\n2\n4 5\n3\n7000000001"; Exit-Code 0
+// Ohne Elementtyp aus dem Kontext bestimmt das erste Element den Elementtyp, die übrigen werden in ihn
+// umgewandelt: null, ein Untertyp, ein kleinerer Zahltyp, ein Literal; auch in Schleife, Aufruf und Kette.
+class Shape {
+public:
+    string name;
+    constructor(string name) { this.name = name; }
+}
+
+class Circle : Shape {
+public:
+    constructor(string name) : base(name) { }
+}
+
+class U {
+public:
+    static void optional(i64? n) {
+        var a = [n, null];
+        print(a.length.toString() + " " + (a[1] == null).toString());
+    }
+    static i64 count<T>(T[] v) { return v.length; }
+}
+
+i32 main(string[] args) {
+    U::optional(3);
+    var shapes = [new Shape("a"), new Circle("b")];
+    print(shapes[1].name);
+    i64 big = 7000000000;
+    i32 small = 2;
+    var numbers = [big, small];
+    i64 first = numbers[0];
+    print(first.toString());
+    var floats = [1.5, 2];
+    f64 second = floats[1];
+    print(second.toString());
+    string line = "";
+    for ((i32 a, string b) : [(4, "5"), (6, "7")]) {
+        if (line == "") line = a.toString() + " " + b;
+    }
+    print(line);
+    print(U::count([new Shape("c"), new Circle("d"), new Circle("e")]).toString());
+    print([big, 1].seq().sum().toString());
+    return 0;
+}

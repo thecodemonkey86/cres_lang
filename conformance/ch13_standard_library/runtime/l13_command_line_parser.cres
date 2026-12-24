@@ -1,4 +1,5 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.22
 // Erwartet: Ausgabe "tool: missing argument TARGET\ntrue\n--help\ntrue\ntool: unknown option --unknown\ntool: unexpected argument b\nUsage: tool [--long] TARGET\nTest program\n  -h, --help  Show this help\n  --long  Long output"; Exit-Code 0
 using cres.env.CommandLineParser;
 using cres.env.CommandLineResult;

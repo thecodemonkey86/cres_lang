@@ -2,47 +2,49 @@
 
 [Deutsch](Cres%20Specification%20Outline.de.md)
 
-Draft 0.47, 22 November 2026. This document lays out the chapters of the Cres language specification. The executable ANTLR4 grammar and its tests are described in Section 3.4. [Design decisions](Cres%20Design%20Decisions.md) · [Grammar](cres-grammar/Cres.g4)
+This document is the overview of the language specification and contains Chapters 2 (Lexical structure) and 3 (Grammar); all other chapters are documents of their own. The grammar is an executable ANTLR4 file, [`cres-grammar/Cres.g4`](cres-grammar/Cres.g4), and is checked by a test run (see Section 3.4). The reasons for each decision are in the [“Cres Design Decisions”](Cres%20Design%20Decisions.md).
 
 ## Conventions
 
-- Normative rule numbers follow the form `R-<chapter>.<number>`, such as `R-5.3`.
-- The conformance suite pairs each rule with programs that the compiler must accept and programs it must reject.
-- The compiler reports rule violations as **errors** and stops compilation. It also reports **warnings** where the specification requires them. Warnings allow compilation to proceed (Chapter 8, R-8.1).
-- ANTLR4 uses `:` to define a rule, `\|` for alternatives, `?` for optional elements, `*` for zero or more repetitions, `+` for one or more, and `'...'` for terminals.
+- Every normative rule has a number of the form `R-<chapter>.<running number>`, for example `R-5.3`.
+- For every rule there are test programs in the conformance test suite: where it makes sense, one that must be accepted and one that must be rejected, otherwise a runtime test (Chapter 14, R-14.6).
+- The compiler reports violations as **errors** (the program is not compiled). Where the specification requires it, it also reports **warnings**; they do not prevent compilation (Chapter 8, R-8.1).
+- The grammar is written in ANTLR4 notation: `:` definition, `|` alternative, `?` optional, `*` any number of times, `+` at least once, `'...'` terminal.
 
-## Chapter summary
+## Chapter overview
 
-| No | Chapter | Content | Status |
+| No. | Chapter | Content | Rules |
 |---|---|---|---|
-| 1 | [Introduction](Cres%20Introduction.md) | Objectives, definitions, Conformance | Draft 0.1 (“Cres Introduction”) |
-| 2 | Lexical Structure | Characters, identifiers, keywords, literals, comments | Design, tested |
-| 3 | Grammar | Context-free syntax | Executable, tested |
-| 4 | [Types](Cres%20Types.md) | Base types, class, array, tuple, function, nullable types | Draft 0.2 (“Cres Types”), Rules R-4.1 to R-4.48, V-4.0 to V-4.11 decided |
-| 5 | [Ownership Core Calculus](Cres%20Ownership%20Core%20Calculus.md) | Ownership modes, move, borrow, exclusivity; as a core calculus with rules of inference | Draft 0.5 (“Cres Ownership Core Calculus”), Borrow return of `this` (R-5.23, R-5.24) supplemented, V-1 until V-11 decided executable model in `fr-model/` |
-| 6 | [Null Safety](Cres%20Null%20Safety.md) | Nullable types, test, narrowing | Draft 0.1 (“Cres Null Safety”), rules R-6.1 to R-6.23, everything decided |
-| 7 | [Classes and Generics](Cres%20Classes%20and%20Generics.md) | Member, inheritance, import, constraints | Draft 0.1 (“Cres Classes and Generics”), rules R-7.1 to R-7.28, everything decided |
-| 8 | [Statements and Expressions](Cres%20Statements%20and%20Expressions.md) | Semantics, Evaluation Order, Operators | Draft 0.1 (“Cres Statements and Expressions”), rules R-8.1 to R-8.28, everything decided |
-| 9 | [Exceptions](Cres%20Exceptions.md) | Throwing, catching, unwinding | Draft 0.1 (“Cres Exceptions”), rules R-9.1 to R-9.19, everything decided |
-| 10 | [Lambdas](Cres%20Lambdas.md) | Capture by Borrow and by Value, Function Types | Draft 0.1 (“Cres Lambdas”), rules R-10.1 to R-10.18, everything decided |
-| 11 | [Packages and Projects](Cres%20Packages%20and%20Projects.md) | `package`, `using`, `export`, project file, dependencies, central directory, conditional compilation | Draft 0.1 (“Cres Packages and Projects”), Rules R-11.1 to R-11.25 |
-| 12 | [Execution Model](Cres%20Execution%20Model.md) | Debug and release mode, allowed differences | Draft 0.1 (“Cres Execution Model”), Rules R-12.1 to R-12.12 |
-| 13 | [Standard Library](Cres%20Standard%20Library.md) | Minimum size: `string`, Arrays, Exceptions, `Func` | Draft 0.8 ("Cres Standard Library"), first cut for self-translation, everything decided; extension with `cres.random`, `Vectors`, `cres.math`, `Text`, file operations, `Deque`/`getOrPut` (sections 9–15) |
-| 14 | [Conformance Tests](Cres%20Conformance%20Tests.md) | Structure of the test suite, assignment to rules | Draft 0.2 ("Cres Conformance Tests"), all rules named or justified |
-| 15 | [C Interop](Cres%20C%20Interop.md) | `extern` classes, handles, types across the boundary, safety boundary | Draft 0.1 ("Cres C Interop"), rules R-15.1 to R-15.17, amendments V-15.1 to V-15.9 adopted |
-| 16 | [Threads](Cres%20Threads.md) | `cres.sync`: threads, scopes, transfer between threads, channels, order, thread pools | Draft 0.2 ("Cres Threads"), rules R-16.1 to R-16.30, amendments V-16.1 to V-16.15 adopted |
+| 1 | [Introduction](Cres%20Introduction.md) | Goals, terms, conformance | `R-1.n` |
+| 2 | Lexical structure | Characters, identifiers, keywords, literals, comments | Section 2 of this document |
+| 3 | Grammar | Context-free syntax | Section 3 of this document and `Cres.g4` |
+| 4 | [Types](Cres%20Types.md) | Basic types, class, array, tuple, function and nullable types, shared values | `R-4.n` |
+| 5 | [Ownership and Borrowing](Cres%20Ownership%20Core%20Calculus.md) | Ownership forms, moves, borrows, exclusivity; as a core calculus with inference rules, plus an executable model in `fr-model/` and proofs in Lean | `R-5.n` |
+| 6 | [Null Safety](Cres%20Null%20Safety.md) | Nullable types, checks, type narrowing | `R-6.n` |
+| 7 | [Classes, Mixins, Type Parameters](Cres%20Classes%20and%20Generics.md) | Members, inheritance, import, constraints | `R-7.n` |
+| 8 | [Statements and Expressions](Cres%20Statements%20and%20Expressions.md) | Semantics, order of evaluation, operators | `R-8.n` |
+| 9 | [Exceptions](Cres%20Exceptions.md) | Throwing, catching, unwinding, program errors | `R-9.n` |
+| 10 | [Lambdas](Cres%20Lambdas.md) | Capture by borrow and by value, function types | `R-10.n` |
+| 11 | [Packages and Projects](Cres%20Packages%20and%20Projects.md) | `package`, `using`, `export`, project file, dependencies, central registry, conditional compilation | `R-11.n` |
+| 12 | [Execution Model](Cres%20Execution%20Model.md) | Debug and release mode, permitted differences, start and end of a program | `R-12.n` |
+| 13 | [Standard Library](Cres%20Standard%20Library.md) | `string`, arrays, exceptions and `Func`; collections, chains, math, text, files, processes, time, network, TLS | `R-13.n` |
+| 14 | [Conformance Tests](Cres%20Conformance%20Tests.md) | Structure of the test suite, mapping to rules | `R-14.n` |
+| 15 | [C Interop](Cres%20C%20Interop.md) | `extern` classes, handles, types across the boundary, callbacks, safety boundary | `R-15.n` |
+| 16 | [Threads](Cres%20Threads.md) | `cres.sync`: threads, scopes, transfer between threads, channels, order, thread pools, time limits, shared state | `R-16.n` |
+
+Four documents without a chapter number belong to them: [“Cres Tools”](Cres%20Tools.md) with the rules `T-x.y`, the [“Cres Rule Catalog”](Cres%20Rule%20Catalog.md) with single statements `R-x.y/a` and invariants `INV-n`, the [“Cres Design Decisions”](Cres%20Design%20Decisions.md) with the proposals `V-x.y` and questions `F-n`, and the [“Cres Implementation Plan”](Cres%20Implementation%20Plan.md) with the milestones and the state of the implementation.
 
 ## 2. Lexical structure
 
-- The source code is UTF-8.
-- Comments: `// to the end of the line` and `/* ... */`.
-- Identifier: letter or `_`, followed by letters, numbers or `_`.
-- floating point numbers need a digit before and after the point ()`0.5`, not `.5` Optionally, an exponent follows: `e` or `E`, a sign and numbers (`1.0e10`, `2.5E-3` Without a point, there is no exponent: `1e10` is a syntax error.
-- Integers decimal or hexadecimal (`0xFF`).
+- Source text is UTF-8.
+- Comments: `// to the end of the line` and `/* ... */`. Block comments do not nest; the first `*/` ends them. A line ends with LF or CR LF.
+- Identifiers: a letter or `_`, followed by letters, digits or `_`. Letters here are only `A` to `Z` and `a` to `z`; others appear only in comments and in character and string literals.
+- Floating-point numbers need a digit before and after the point (`0.5`, not `.5`). An exponent may follow: `e` or `E`, a sign and digits (`1.0e10`, `2.5E-3`). Without a point there is no exponent: `1e10` is a syntax error. After `.` or `?.`, a sequence of digits is always an integer: `t.0.1` is two element accesses (R-4.49).
+- Integers are decimal, or hexadecimal with the prefix `0x` (`0xFF`, not `0XFF`). Leading zeros are allowed and change nothing: `0777` is 777.
 - Escape sequences in string and character literals: `\n`, `\t`, `\r`, `\0`, `\\`, `\"`, `\'`, `\u` with exactly four hexadecimal digits (`\u00E9`) and `\u{…}` with one to six hexadecimal digits (`\u{1F600}`). The code point is at most `10FFFF` and not a surrogate (`D800` to `DFFF`). Any other sequence after `\`, including `\` before a line break, is a syntax error.
-- Numbers may be separated by `_` (`1_000_000`, `0xFF_FF`), but not at the beginning or end of a sequence of numbers.
-- `..` is a separate token for ranges. `1..3` is read as `1`, `..`, `3`, not as a floating point number.
-- There are no tokens `<<` and `>>`. shift operators consist of two consecutive `<` and `>` respectively, so that `List<List<i32>>` remains readable.
+- Digits may be separated by `_` (`1_000_000`, `0xFF_FF`), also by several in a row (`1__0`), but not at the beginning or end of a sequence of digits. There are no type suffixes.
+- `..` is a token of its own for ranges. `1..3` is read as `1`, `..`, `3`, not as a floating-point number.
+- There are no tokens `<<` and `>>`. Shift operators consist of two consecutive `<` or `>`, so that `List<List<i32>>` stays readable.
 - Interpolated literals (M44): `$"…"` is a string literal with placeholders in `{…}`, such as `$"{name}: {n:5}"`. `{{` and `}}` stand for a single brace, the other escapes are those of ordinary literals; a line break in the literal is a syntax error, also after `\`. A placeholder contains an expression, which may include characters, strings and further interpolated literals; brackets `()`, `[]` and `{}` are counted, and the placeholder ends at the matching `}`. A single `:` (not part of `::`) outside brackets starts a format specifier (Chapter 13, R-13.115); a conditional expression `a ? b : c` must therefore be in parentheses, otherwise it is a syntax error. An empty placeholder and a single `}` outside a placeholder are syntax errors. `$""` and literals without placeholders are allowed. The meaning is governed by Chapter 8, R-8.29.
 
 Reserved words:
@@ -55,139 +57,120 @@ private protected public ref return shared static string switch this throw
 true try ui8 ui16 ui32 ui64 using var virtual void weak while
 ```
 
-`main` is not reserved and may also be used as a name. Neither is `where`: it is a keyword only after the parameter list of a method (R-7.30).
+`main` is not reserved and may also be used as a name. The same holds for `where` and `handle`: `where` is a keyword only after the parameter list of a method (R-7.30), `handle` only after `extern("…")` (V-15.1).
 
-Conditional compilation: A line whose first character is marked after empty space. `#` It is a directive,`#if Bedingung`, `#elif Bedingung`, `#else`, `#endif` Conditions consist of symbols, `!`, `&&`, `||` and brackets; `&&` binds more strongly than `||`. Directives are evaluated before parsing; the lines of inactive branches are skipped and not checked; any other directive is an error, including `#define`.
+Conditional compilation: a line whose first character after whitespace is a `#` is a directive (`#if condition`, `#elif condition`, `#else`, `#endif`). Conditions consist of symbols, `!`, `&&`, `||` and parentheses; `&&` binds more tightly than `||`. Directives are evaluated before parsing; the lines of inactive branches are skipped and not checked. Any other directive is an error, `#define` too.
 
 ## 3. Grammar
 
-Normative is the project document “Cres.g4”. This section records what has been defined in the implementation beyond the design decisions.
+Normative are the grammar `Cres.g4` and this chapter (R-1.1). The section records what was laid down during the implementation beyond the design decisions.
 
-### 3.1 Implementation determinations
+### 3.1 Provisions from the implementation
 
-1. **Printing statements.** Only three forms of statement are allowed: assignment, `++`/`--` and an expression ending with an invocation. `a + b;`, `foo;` and `new Foo();` are errors. Assignments are only available as statement and in the `for` header, not within expressions (`x = y = 0;` is a syntax error); `++`/`--` may also be in expressions.
-2. **Allocation target.** To the left of `=` is a name, field access, index access or tuple, not a computational expression.
-3. **Lambdas.** A lambda stands at the level of expression; its hull extends to the end of the surrounding expression; it must be clamped as an operand or for direct invocation: `((i32 a) => a)(3)`.
-4. **Case marks.** Literals (also negative), names of constants or enum variants and variants with bindings such as `Circle(r)` are allowed.
-5. **One variable per declaration.** `i32 a, b;` does not exist. Several variables are introduced by the Tuple declaration, also in the `for` header: `for ((i32 i, i32 j) = (0, n); i < j; i++, j--)`.
-6. **`else`** It is the nearest `if`.
+1. **Expression statements.** Only three forms are allowed as a statement: an assignment, `++`/`--`, and an expression that ends with a call. `a + b;`, `foo;` and `new Foo();` are errors. Assignments exist only as statements and in the `for` header, not inside expressions (`x = y = 0;` is a syntax error); `++`/`--` may also stand in expressions.
+2. **Assignment target.** To the left of `=` stands a name, an access to a field (`a.f`), an element (`v[i]`) or a tuple element (`t.0`), or a tuple of such targets, not an arithmetic expression (Chapter 8, R-8.19).
+3. **Lambdas.** A lambda stands at expression level; its body reaches to the end of the surrounding expression. As an operand or for a direct call it must be put in parentheses: `((i32 a) => a)(3)`.
+4. **Case labels.** Allowed are literals (also negative ones), names of constants or enum variants, and variants with bindings such as `Circle(r)`. Arbitrary expressions are not allowed.
+5. **One variable per declaration.** There is no `i32 a, b;`. Several variables are introduced with a tuple declaration, also in the `for` header: `for ((i32 i, i32 j) = (0, n); i < j; i++, j--)`.
+6. **`else`** belongs to the nearest `if`.
 7. **Enums** may have a comma after the last variant.
-8. **Copy.** `copy(a)` is an expression of its own; `a.copy()` is a mistake.
-9. **Static access with `::`.** Static methods, constants and enum variants are addressed by `::`: `Math::max(a, b)`, `Shape::PI`, `Color::Red`, `List<Foo>::create()`, `my.pkg.Registry<Foo>::count()`. Type arguments in terms only directly precede `::`; `x = List<Foo>(a);` a comparison remains. Case brands and array sizes also qualify with `::` (`case Color::Blue:`, `i32[Limits::N]`); `case Color.Blue:` and `byte[Buffers.SIZE]` are syntax errors.
-10. **Generic methods** their type parameters are named: `T max<T : Comparable>(T a, T b)`.
-11. **Multiple constraints** are connected to `&`; a comma separates type parameters: `<T : A, B>` declared `T` with constraint `A` and a second parameter `B`.
-12. **`void` as a typical argument** is allowed syntactically everywhere; that it may only be in the last place of `Func` checks a later step.
-13. **Fixed arrays.** The size in `T[...]` is an integer literal or name; expressions such as `i32[2 + 2]` If a name is a constant, check a later step. `List[Foo] x;` syntactically a fixed array.
-14. **Areas** only in index brackets: `a[1..3]`, `a[..3]`, `a[1..]`, `a[..]`. `x = 1..3;` is an error.
+8. **Copy.** `copy(a)` is an expression of its own; `a.copy()` is an error.
+9. **Static access with `::`.** Static methods, constants and enum variants are accessed with `::`: `Math::max(a, b)`, `Shape::PI`, `Color::Red`, `List<Foo>::create()`, `my.pkg.Registry<Foo>::count()`. In expressions, type arguments stand only directly before `::`; `x = List<Foo>(a);` remains a comparison. Case labels and array sizes are qualified with `::` too (`case Color::Blue:`, `i32[Limits::N]`); `case Color.Blue:` and `byte[Buffers.SIZE]` are syntax errors.
+10. **Generic methods** carry their type parameters after the name: `T max<T : Comparable<T>>(T a, T b)`. No type arguments are written in a call.
+11. **Several constraints** are joined with `&`; a comma separates type parameters: `<T : A, B>` declares `T` with the constraint `A` and a second parameter `B`.
+12. **`void` as a type argument** is allowed everywhere by the syntax; a later step checks that it stands only in the last position of `Func`.
+13. **Fixed arrays.** The size in `T[...]` is an integer literal or a name; expressions such as `i32[2 + 2]` are not allowed. A later step checks whether a name is a constant. That is why `List[Foo] x;` is a fixed array for the syntax.
+14. **Ranges** stand only in index brackets: `a[1..3]`, `a[..3]`, `a[1..]`, `a[..]`. `x = 1..3;` is an error.
 15. **Slices** have no syntax of their own; `Slice<T>` is an ordinary generic type.
-16. **`export`** is forward `class`, `mixin` or `enum` For abstract classes, `abstract`: `export abstract class Shape` In methods, fields, `main` and `using` It is not allowed.
+16. **`export`** stands before `class`, `mixin`, `enum` or `extern` (Chapter 15), and before `abstract` for abstract classes: `export abstract class Shape`. It is not allowed on methods, fields, `main` and `using`.
 
-17. **Named Borrows** are declared with `ref`: `ref Foo f = list[0];` (reading) and `ref mut Foo g = mut x.child;` (modifiable, `mut` before type and initializer); without initializer, with ownership form, with `var`, as field, as parameter and in `for` header `ref` is a syntax error. Whether the initializer is a location, checks a later step.
+17. **Named borrows** are declared with `ref`: `ref Foo f = list[0];` (read-only) and `ref mut Foo g = mut x.child;` (mutable, `mut` before the type and the initializer). After `ref` and `ref mut`, `shared` or `weak` stands only before a vector or fixed array and then belongs to the elements: `ref shared Foo[] v = x.items;`. Without an initializer, with any other ownership form, with `var`, as a field, as a parameter and in the `for` header, `ref` is a syntax error. A later step checks whether the initializer yields a borrow (R-5.17).
 
-18. **Downcast with `as`.** `e as T` is a two-digit expression that binds more strongly than comparisons and weaker than shift operators: `s as Circle != null` is `(s as Circle) != null`, `a + b as Foo` is `(a + b) as Foo`.
-19. **Enum values.** A variant carries either data or a value from an integer literal, also negative: `enum Level { Low = 1, Mid, High = 10 }` Expressions and constant names as a value are syntax errors.
+18. **Downcast with `as`.** `e as T` is a binary expression that binds more tightly than comparisons and more loosely than shift operators: `s as Circle != null` is `(s as Circle) != null`, `a + b as Foo` is `(a + b) as Foo`.
+19. **Enum values.** A variant carries either data or a value given by an integer literal, which may be negative: `enum Level { Low = 1, Mid, High = 10 }`. Expressions and names of constants as a value are syntax errors.
 
 20. **Constraint `new()`.** A constraint is a type name or `new()` without parameters: `class Pool<T : Comparable<T> & new()>`.
-21. **Mixines** contain methods, requirements and `import` statements, but not fields, constructors and visibility labels.
+21. **Mixins** contain methods, requirements and `import` declarations, but no fields, constructors or visibility labels.
 
-22. **`discard`** It is an expression of its own statement: `discard list.pop();`.
-23. **`nodiscard`** is before `static`, `virtual`, `override` or `abstract` a method and before mixin requirements, not on fields and constructors.
+22. **`discard`** stands before an expression, as a statement of its own: `discard list.pop();`.
+23. **`nodiscard`** stands before `static`, `virtual`, `override` or `abstract` of a method and before mixin requirements, not on fields and constructors.
 
-24. **try** has at least one `catch` or one `finally`; `finally` after all `catch`.
+24. **try** has at least one `catch` or one `finally`; `finally` comes after all `catch` clauses.
 
-25. **`mut` in Type Arguments** is allowed syntactically anywhere (`Func<mut Foo, void>`); that it may only stand on parameters of `Func`, checks a later step.
+25. **`mut` in type arguments** is allowed everywhere by the syntax (`Func<mut Foo, void>`); a later step checks that it stands only on parameters of `Func`.
 
-26. **Borrow return.** A return type can be `ref T` or `ref mut T` (`ref V? get(K key)`, `ref mut V at(K key) mut`); `return mut e;` provides a modifiable borrow.
-27. **Static members of primitive types** are addressed with `::` as for classes: `i32::MAX`, `i32::parse(s)`, `string::join(sep, parts)`.
+26. **Returning a borrow.** A return type can be `ref T` or `ref mut T` (`ref V? get(K key)`, `ref mut V at(K key) mut`); `return mut e;` returns a mutable borrow.
+27. **Static members of primitive types** are accessed with `::` as for classes: `i32::MAX`, `i32::parse(s)`, `string::join(sep, parts)`.
 
-28. **Using** Names a type (`using a.b.C;`) or assigns another name (`using X = a.b.C;`); `using a.b.*;` is a syntax error.
+28. **using** names a type (`using a.b.C;`) or gives it another name (`using X = a.b.C;`); `using a.b.*;` is a syntax error.
 
 ### 3.2 Operators
 
-Priority from weak to strong binding:
+Precedence from loosest to tightest binding:
 
-| Stage | Operators | Associativeness |
+| Level | Operators | Associativity |
 |---|---|---|
-| 1 | [Introduction](Cres%20Introduction.md) | – |
-| 2 | `? :` | Right right |
-| 3 | `??` | Right right |
-| 4 | `\|\|` | left-hand left |
-| 5 | [Ownership Core Calculus](Cres%20Ownership%20Core%20Calculus.md) | left-hand left |
-| 6 | `\|` | left-hand left |
-| 7 | [Classes and Generics](Cres%20Classes%20and%20Generics.md) | left-hand left |
-| 8 | [Statements and Expressions](Cres%20Statements%20and%20Expressions.md) | left-hand left |
-| 9 | [Exceptions](Cres%20Exceptions.md) | left-hand left |
-| 10 | [Lambdas](Cres%20Lambdas.md) | left-hand left |
-| 10a | `as` | left-hand left |
-| 11 | [Packages and Projects](Cres%20Packages%20and%20Projects.md) | left-hand left |
-| 12 | [Execution Model](Cres%20Execution%20Model.md) | left-hand left |
-| 13 | [Standard Library](Cres%20Standard%20Library.md) | left-hand left |
-| 14 | [Conformance Tests](Cres%20Conformance%20Tests.md) | Right right |
-| 15 | Postfix: `.` `?.` `()` `[]` `++` `--` | left-hand left |
+| 1 | Lambda `=>` | – |
+| 2 | `? :` | right |
+| 3 | `??` | right |
+| 4 | `\|\|` | left |
+| 5 | `&&` | left |
+| 6 | `\|` | left |
+| 7 | `^` | left |
+| 8 | `&` | left |
+| 9 | `==` `!=` | left |
+| 10 | `<` `>` `<=` `>=` | left |
+| 10a | `as` | left |
+| 11 | `<<` `>>` | left |
+| 12 | `+` `-` | left |
+| 13 | `*` `/` `%` | left |
+| 14 | Prefix: `!` `~` `-` `++` `--` | right |
+| 15 | Postfix: `.` `?.` `()` `[]` `++` `--` | left |
 
 ### 3.3 Tested readings
 
-The ambiguities suspected in the draft are resolved as follows. ANTLR reports an ambiguity only for the tuple declaration with generic types and for the last row of the table.
+The ambiguities suspected in the draft are resolved as follows. ANTLR reports real ambiguities only for the three rows that say so in the last column.
 
-| Entry | Less | Reason |
+| Input | Reading | Reason |
 |---|---|---|
-| `a < b > c;` | Declaration of `c` with type `a<b>` | Comparison is not a valid statement |
-| `x = a < b > (c);` | Comparison | In terms, there are no type arguments |
-| `List<List<Foo>> x = ...;` | Declaration | No own token `>>` |
-| `Foo? f = flag ? a : b;` | Conditional expression declaration | `Foo? f` is not an expression |
-| `a?.b();` | Zero call | `?.` is its own token; `.5` is not a literal |
-| `(i32 a, i32 b) = f();` | Tuple Declaration | Type followed by name |
-| `(Box<Foo> a, Box<Bar> b) = f();` | Tuple declaration | Type followed by name; ANTLR reports the reading as an assignment to a tuple of comparisons as an ambiguity, the declaration takes precedence |
-| `(i32, i32) t = f();` | Variable with tuple type | |
-| `(a, b) = f();` | Allocation of existing variables | |
-| `f((i32 x) => x + 1, y);` | Lambda with hull `x + 1`, then second argument | Lambda at expression level |
-| `List<Foo>::create();` | Static call | After `>` follows `::`, this can not be a comparison |
-| `x = flag ? Color::Red : Color::Blue;` | Condition expression with two static accesses | `::` is its own token and is never read as two `:` |
-| `x = a < b > c.d();` | Comparison | After `>` there is no `.` |
-| `x = max < a > (b);` | Comparison | Type arguments are not written on the call |
-| `a[N] b;` | Declaration of a fixed array | Name after type |
-| `a[N] = b;` | Assignment to an element | `=` According to the bracket |
-| `if (a) if (b) f(); else g();` | `else` Belongs to the inner `if` | Only reported ambiguity, usually resolved |
+| `a < b > c;` | Declaration of `c` with the type `a<b>` | A comparison is not a valid statement |
+| `x = a < b > (c);` | Comparison | There are no type arguments in expressions |
+| `List<List<Foo>> x = ...;` | Declaration | There is no token `>>` |
+| `Foo? f = flag ? a : b;` | Declaration with a conditional expression | `Foo? f` is not an expression |
+| `a?.b();` | Call with a null check | `?.` is a token of its own; `.5` is not a literal |
+| `(i32 a, i32 b) = f();` | Tuple declaration | Type followed by a name |
+| `(Box<Foo> a, Box<Bar> b) = f();` | Tuple declaration | Type followed by a name; ANTLR reports the reading as an assignment to a tuple of comparisons as an ambiguity, the declaration takes precedence |
+| `(i32, i32) t = f();` | Variable with a tuple type | |
+| `(a, b) = f();` | Assignment to existing variables | |
+| `f((i32 x) => x + 1, y);` | Lambda with the body `x + 1`, then a second argument | Lambda at expression level |
+| `List<Foo>::create();` | Static call | After `>` comes `::`, which cannot be a comparison |
+| `x = flag ? Color::Red : Color::Blue;` | Conditional expression with two static accesses | `::` is a token of its own and is never read as two `:` |
+| `x = a < b > c.d();` | Comparison | No `.` follows the `>` |
+| `x = max < a > (b);` | Comparison | Type arguments are not written in a call |
+| `x = a as B<c> > d;` | Comparison of `a as B<c>` with `d` | A type follows `as`, and its type arguments take precedence; ANTLR reports the reading `(a as B) < (c >> d)` as an ambiguity |
+| `a[N] b;` | Declaration of a fixed array | A name follows the type |
+| `a[N] = b;` | Assignment to an element | `=` follows the bracket |
+| `if (a) if (b) f(); else g();` | `else` belongs to the inner `if` | `else` belongs to the nearest `if` (3.1, no. 6); ANTLR reports the reading with the outer `if` as an ambiguity |
 
 ### 3.4 Test run
 
-Status of the last run: 18 positive files, 127 negative tests, 80 readings, 258 conformance tests (syntax; called 234 out of 245 rules, 11 justified without test); 0 errors, 0 unexpected ambiguities. The parser was generated with antlr-ng 1.0.10 (Python target); the grammar is not tested with the Java tool of ANTLR. The Rust parser `cresc` (milestone M1) reads the same cases with the same result.
+The test run `cres-grammar/tools/run_tests.py` reads the files in `cres-grammar/tests` (positive, negative and readings) and all conformance tests with the ANTLR parser and checks the rule coverage (Chapter 14, R-14.6). It runs in the CI and must end without a failure and without an unexpected ambiguity. The parser was generated with antlr-ng 1.0.10 (Python target); the grammar has not been tested with the Java tool of ANTLR. `crescc` and `cresc` read the same conformance tests with their own parsers; `cres-grammar/tools/difftest.py` compares `crescc ast` and ANTLR on changed programs.
 
-Rules that the grammar does not express and that a later checking step must adopt:
+Rules that the grammar does not express and that a later checking step must take over:
 
-- A printout statement without assignment must end with call, `++` or `--` (already checked in the test run).
-- `own` Only on parameters and lambdas.
-- `var` Only with initialization.
-- `void` as a type argument only in the last place of `Func`.
-- Package name matches the file directory.
-- The size of a fixed array is a constant that is fixed at compile time.
-- `Slice<T>` Never as a field type.
+- An expression statement without an assignment must end with a call, `++` or `--` (already checked in the test run).
+- `own` only on parameters and lambdas.
+- `var` only with an initializer.
+- `void` as a type argument only in the last position of `Func`.
+- The package name matches the directory of the file.
+- The size of a fixed array is a constant that is known at compile time.
+- `Slice<T>` never as the type of a field.
 - Public members of exported types use only exported types in their signature.
-- Packages of a library start with the library name.
-- At most one `main` in the program.
-- The initializer of a `ref` declaration is a location (variable, field or index access, static constant), not a temporary value.
-- Before `::` is a type; before `.` a value or a package name. `Foo.create()` For a static method, therefore, an error is only at the name resolution because `foo.create()` looks syntactically the same.
+- The packages of a library start with the name of the library.
+- At most one `main` in a program.
+- The initializer of a `ref` declaration yields a borrow (R-5.17): it is a place or a call with the result `ref T`, not an owned temporary value.
+- Before `::` stands a type, before `.` a value or a package name. That is why `Foo.create()` for a static method is an error only at name resolution: `foo.create()` looks the same to the syntax.
 
 ### 3.5 Findings
 
-All points that are noticed during testing have been decided (see “Cres Design Decisions”, Section 16). consciously, it is accepted `a > > b` with space as the shift operator.
-
-## 5. Ownership and Borrowing
-
-Prepared in the document “Cres Ownership Core Calculus” (Draft 0.5):
-
-- Core language FCres with classes, fields, methods, `own`, `shared`, `weak`, reading and changeable borrow.
-- Type rules R-5.1 to R-5.24 as inference rules; R-5.23 and R-5.24 allow Borrows starting from `this` as return. Borrows live lexically (call or block); the compiler carries a lot of active loans instead of lifetimes.
-- Big step semantics with heap, drop flags and a locked state for `shared` objects.
-- Theorems 5.1 to 5.3 (storage security, iterators, no runtime test without `shared`) with sketch of evidence; complete proof is pending.
-- Image of the surface language on FCres.
-- Conformance testing in `conformance/ch05_ownership/` (6 accepted, 20 rejected programs).
-- Executable model in `fr-model/`: Type checker and interpreter for FCres with invariant testing, 28 handwritten programs and random tests. In the last run (2000 programs, 816 adopted) there was no violation of sentence 5.1 or 5.3; cross-checks with switched off rules show that the rules prevent real errors (core calculus, section 10).
-
-The necessary determinations V-1 to V-11 and the spelling `ref` for named local borrows have been decided (see “Cres Design Decisions”, section 17).
-
-## Next steps
-
-1. Continue M7: M6 is complete (the compiler in Cres translates itself). M7 makes the translated code faster by removing the C code generator (implementation plan, Section 6); the proposed target value (translated `crescc` at least as fast as `cresc` at `diagnose cres-compiler`) has been reached since 26.11.2026 (0.40 s against 0.47 s). Open: set the target value and decide whether the changes to the tester (loops and samples) are carried over to `cresc`.
-2. Establish a library directory for the conformance tests to make R-11.19 and R-11.20 auditable.
-3. Prove sentence 5.1 by machine (Coq, Lean or Isabelle); the executable model serves as a reference.
+All points that came up during testing are decided (see “Cres Design Decisions”, Section 16). It is accepted on purpose that `a > > b` with a space is read as the shift operator.

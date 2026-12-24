@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20
+// Erwartet: Ausgabe "a/|b|a//b|a/b|a/../b\n|b.txt||b\n|gz|||c|\n|a|a/b\ntrue true"; Exit-Code 0
+// Die statischen Methoden von Path arbeiten nur auf dem Text und vereinfachen ihn nicht;
+// Dir::create legt fehlende Verzeichnisse darüber an und nimmt ein vorhandenes hin.
+using cres.io.Dir;
+using cres.io.Path;
+
+i32 main(string[] args) {
+    print(Path::join("a", "") + "|" + Path::join("", "b") + "|" + Path::join("a", "/b") + "|" + Path::join("a/", "b") + "|"
+        + Path::join("a", "../b"));
+    print(Path::fileName("a/b/") + "|" + Path::fileName("a/b.txt") + "|" + Path::fileName("") + "|" + Path::fileName("b"));
+    print(Path::extension(".bashrc") + "|" + Path::extension("a.tar.gz") + "|" + Path::extension("a.") + "|"
+        + Path::extension("a.b/c") + "|" + Path::extension("x/.b.c") + "|" + Path::extension("a.txt/"));
+    print(Path::parent("a") + "|" + Path::parent("a/b") + "|" + Path::parent("a/b/"));
+    string root = "l1546_dir";
+    Dir::create(Path::join(root, "y/z"));
+    Dir::create(Path::join(root, "y/z"));
+    print(Dir::exists(Path::join(root, "y")).toString() + " " + Dir::exists(Path::join(root, "y/z")).toString());
+    return 0;
+}

@@ -28,7 +28,7 @@ Ohne Nebenlast messen und alten und neuen Stand abwechselnd vergleichen; die Erg
 
 ## Numerischer Bytecode
 
-`crescc run --bytecode DATEI` versucht für geeignete Einzeldateien im Debugmodus den numerischen Schnellpfad, darunter `b01_numbers` und `b02_recursion`. Andere Eingaben verwenden die allgemeine Bytecode-Laufzeit. `crescc run --interp` wählt immer die allgemeine Laufzeit.
+`crescc run --bytecode DATEI` versucht für geeignete Einzeldateien im Debugmodus den numerischen Schnellpfad, darunter `b01_numbers` und `b02_recursion`. Andere Eingaben laufen auf der Register-Maschine (M24). `crescc run --interp` verwendet immer die Register-Maschine.
 
 `python bench/bytecode.py` vergleicht Standardausgabe, Fehlerausgabe, Exit-Code
 und Laufzeit beider Bytecode-Pfade ohne Bytecode-Cache. `--checks-only` führt die

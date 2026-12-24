@@ -1,25 +1,27 @@
-# Cres Grammar and Test Run
+# Cres grammar and test run
 
 [Deutsch](README.de.md)
 
-The executable ANTLR4 grammar for Cres and its test programs.
+Executable grammar of the Cres language with test programs.
 
 ## Contents
 
 | Path | Purpose |
 |---|---|
 | `Cres.g4` | Grammar in ANTLR4 format (normative) |
-| `tools/preprocess.py` | Resolves `#if`, `#else`, and `#endif` before parsing |
+| `tools/preprocess.py` | Conditional compilation: resolves `#if` / `#else` / `#endif` before parsing |
 | `tools/run_tests.py` | Test run with the ANTLR parser |
-| `tools/difftest.py` | Compares ANTLR and `crescc ast` on mutated programs |
+| `tools/difftest.py` | Compares the ANTLR parser and `crescc ast` on mutated programs |
+| `tools/spec_check.py` | Checks the specification itself: references to rules, statements and tests, and that the two language versions agree (M55) |
+| `tools/variants.py` | Writes the conformance tests in another notation (`parens`, `rename`, `order`, `fmt`); every verdict must stay the same (Chapter 14) |
 | `tests/pos/*.cres` | Example programs that must be accepted |
 | `tests/neg/*.cres` | Programs that must be rejected (first line `// Name: …`) |
-| `tests/parse_probes/*.cres` | The first statement must match the grammar rule named in `// Lesart: …` |
-| `../conformance/**/*.cres` | Syntax checks for the conformance suite, including cases rejected during semantic analysis |
-| `gen/` | Python parser produced from `Cres.g4` |
-| [Test report](test-report.txt) · [Deutsch](test-report.de.txt) | Historical test output |
-| `examples/hello/cres.yaml` | Example program with a dependency |
-| `examples/mathlib/cres.yaml` | Example library |
+| `tests/parse_probes/*.cres` | Programs whose first statement must be read as a certain rule (`// Lesart: …`) |
+| `../conformance/**/*.cres` | Conformance tests of the specification; only the syntax is checked here, also for the programs that must be rejected semantically |
+| `gen/` | Python parser generated from `Cres.g4` |
+| [`test-report.txt`](test-report.txt) | Output of an earlier test run (November 2026); `run_tests.py` prints today's numbers at the end |
+| `examples/hello/cres.yaml` | Example: program with a dependency |
+| `examples/mathlib/cres.yaml` | Example: library |
 
 ## Run the tests
 
@@ -30,21 +32,21 @@ pip install antlr4-python3-runtime==4.13.2
 python3 tools/run_tests.py
 ```
 
-After bootstrapping `crescc`, run `python tools/difftest.py [COUNT] [SEED]` to compare the two parsers.
+After the bootstrap, `python tools/difftest.py [COUNT] [SEED]` compares the two parsers.
 
-## Regenerate the parser
+## Generate the parser again
 
-After editing `Cres.g4`, regenerate the files in `gen/` with Node.js.
+After a change to `Cres.g4`, `gen/` must be generated again. With Node.js:
 
 ```
 npm install antlr-ng
 npx antlr-ng -Dlanguage=Python3 -o gen Cres.g4
 ```
 
-You can also use the official Java tool.
+Alternatively with the official ANTLR tool (Java):
 
 ```
 java -jar antlr-4.13.2-complete.jar -Dlanguage=Python3 -o gen Cres.g4
 ```
 
-The checked-in parser was generated with antlr-ng 1.0.10. The grammar has yet to be verified with the Java tool.
+The parser in `gen/` was generated with antlr-ng 1.0.10. This grammar has not been tested with the Java tool.

@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.13, R-13.12, R-13.15, R-13.16, R-13.42
+// Erwartet: Ausgabe "true true true\n0 2 3 0\n-a-b-c- -\nSTRASSE S\n[abcdef] [abc] [abc]\n3 2 0 5\n2 0 1"; Exit-Code 0
+// Randfälle: Der leere Text kommt an jeder Stelle vor, toUpper von string rechnet mit der
+// vollen Abbildung (auch auf mehrere Zeichen), toUpper von char liefert deren erstes Zeichen,
+// zu lange Texte bleiben beim Auffüllen unverändert, partitionPoint gibt es an Vektor und
+// Abschnitt, und Iter::take nimmt höchstens, was da ist.
+using cres.fmt.Fmt;
+using cres.iter.Iter;
+
+i32 main(string[] args) {
+    print("abc".contains("").toString() + " " + "abc".startsWith("").toString() + " " + "abc".endsWith("").toString());
+    i64 none = -1;
+    print(("abc".indexOf("") ?? none).toString() + " " + ("abc".indexOf("", 2) ?? none).toString() + " "
+        + ("abc".indexOf("", 3) ?? none).toString() + " " + ("".indexOf("") ?? none).toString());
+    print("abc".replace("", "-") + " " + "".replace("", "-"));
+    print("straße".toUpper() + " " + 'ß'.toUpper().toString());
+    print("[" + Fmt::padLeft("abcdef", 3) + "] [" + Fmt::padLeft("abc", -4) + "] [" + Fmt::padRight("abc", 2) + "]");
+    i64[] v = [1, 2, 3, 5, 8];
+    print(v.partitionPoint((i64 x) => x < 4).toString() + " " + v[1..].partitionPoint((i64 x) => x < 4).toString() + " "
+        + v.partitionPoint((i64 x) => x > 100).toString() + " " + v.partitionPoint((i64 x) => x < 100).toString());
+    i64[] two = [1, 2];
+    print(Iter::take(two, 5).length.toString() + " " + Iter::take(two, -1).length.toString() + " "
+        + Iter::take(two, 1).length.toString());
+    return 0;
+}

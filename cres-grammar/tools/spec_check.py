@@ -12,10 +12,13 @@ Geschichte festhält) ohne Compiler:
   2. Sprachfassungen: ein Dokument und seine deutsche Fassung haben dieselben Regeln,
      Vorschläge, Aussagen und Invarianten in derselben Reihenfolge, gleich viele Überschriften
      je Ebene und Tabellenzeilen, und dieselben Codeblöcke (ohne Kommentare und Textliterale).
-  3. Tests: jede Testdatei, die ein Dokument nennt, gibt es unter conformance/ (ein
-     Projekttest als Verzeichnis). Tests, die kein Dokument nennt, zählt der Lauf nur: Die
-     Tabellen der Kapitel nennen Beispiele je Regel, die Zuordnung jedes Tests leistet sein
-     Kopf (R-14.6); mit -v listet er sie.
+     Jeder Abschnitt hat gleich viele Absätze und Listenpunkte, und je Absatz passen die Zahl
+     der Sätze und die Länge ungefähr zusammen. Das findet Sätze, die in einer Fassung fehlen;
+     ob beide dasselbe sagen, zeigt nur das Lesen.
+  3. Tests: jeden Test, den ein Dokument nennt (mit oder ohne Endung), gibt es unter
+     conformance/ (ein Projekttest als Verzeichnis). Tests, die kein Dokument nennt, zählt der
+     Lauf nur: Die Tabellen der Kapitel nennen Beispiele je Regel, die Zuordnung jedes Tests
+     leistet sein Kopf (R-14.6); mit -v listet er sie.
 
 Jeder Befund ist ein Fehlschlag (Exit-Code 1).
 """
@@ -39,8 +42,10 @@ V_REF = re.compile(r"(?<![\w-])(V-\d+(?:\.\d+)?)(?![\d.]*\d)")
 DECISION_DEF = re.compile(r"^## (\d+[a-z]?)\. ", re.M)
 DECISION_REF = re.compile(r"(?:§ ?|\bEntscheidung(?:en)? |\b[Dd]ecisions? )(\d+[a-z]?)\b")
 LINK = re.compile(r"\]\((\./[^)#]+)(?:#L(\d+))?\)")
-TEST_NAME = re.compile(r"`([a-z]\d+[a-z]?_[A-Za-z0-9_]+\.cres)`")
+TEST_NAME = re.compile(r"`([a-z]\d+[a-z]?_[A-Za-z0-9_]+)(?:\.cres)?`")
 CODE = re.compile(r"^```[^\n]*\n(.*?)^```", re.M | re.S)
+SENTENCE_END = re.compile(r"[.!?:;](?=\s|$|[“”\"')*|])")
+ABBREVIATION = re.compile(r"\b(?:z\. ?B|d\. ?h|u\. ?a|s\. ?[ou]|bzw|usw|ff|vgl|ca|Nr|etc|e\.g|i\.e|cf|vs)\.")
 PROPOSAL_NAMES = {"V-x", "V-y", "V-z", "V-w"}
 # Regeln, die eine Entscheidung aus der Standardbibliothek herausgenommen hat; ihre Nummern
 # werden nicht wieder vergeben, und die Entscheidungen nennen sie als „früher“ (V-13.84, V-13.85).
@@ -80,6 +85,44 @@ def structure(t):
         "table rows": len(re.findall(r"^\|", t, re.M)),
         "code": [strip_code(b) for b in CODE.findall(t)],
     }
+
+
+def sections(t):
+    """Absätze, Listenpunkte und Tabellenzeilen je Abschnitt, mit Zeilennummer, ohne Codeblöcke."""
+    out, code = [[]], False
+    for n, line in enumerate(t.splitlines(), start=1):
+        if line.startswith("```"):
+            code = not code
+        elif not code and re.match(r"#+ ", line):
+            out.append([])
+        elif not code and line.strip():
+            out[-1].append((n, line))
+    return out
+
+
+def measure(line):
+    """Zahl der Sätze (grob: Satzzeichen vor Leerraum) und der Wörter; ein Codestück ist ein Wort."""
+    line = re.sub(r"`[^`]*`", "x", line)
+    line = re.sub(r"\]\([^)]*\)", "]", line)
+    line = re.sub(r"\d+(?:\.\d+)+", "1", line)
+    line = ABBREVIATION.sub("x", line)
+    return len(SENTENCE_END.findall(line)), len(re.findall(r"\w+", line))
+
+
+def compare_paragraphs(name, en, de):
+    """Absätze, in denen eine Fassung mindestens zwei Sätze weniger hat oder deutlich kürzer ist."""
+    problems = []
+    for x, y in zip(sections(en), sections(de)):
+        if len(x) != len(y):
+            at = (x or [(0, "")])[0][0]
+            problems.append(f"{name}:{at}: section with {len(x)} paragraphs, German version {len(y)}")
+            continue
+        for (n, u), (_, v) in zip(x, y):
+            (su, wu), (sv, wv) = measure(u), measure(v)
+            if abs(su - sv) > 1 or wv >= 15 and not 0.8 < wu / wv < 2:
+                problems.append(f"{name}:{n}: {su} sentences and {wu} words, German version {sv} and {wv}: "
+                                "is a sentence missing?")
+    return problems
 
 
 def main():
@@ -140,6 +183,8 @@ def main():
                 problems.append(f"{p.name}: {key} differ from the German version ({detail})")
         if a["headings"] != b["headings"]:
             problems.append(f"{p.name}: headings differ from the German version ({len(a['headings'])} against {len(b['headings'])})")
+        else:
+            problems += compare_paragraphs(p.name, text(p), text(de))
         if a["table rows"] != b["table rows"]:
             problems.append(f"{p.name}: {a['table rows']} table rows, German version {b['table rows']}")
         if len(a["code"]) != len(b["code"]):
@@ -155,10 +200,10 @@ def main():
     files = {}
     for f in CONFORMANCE.rglob("*.cres"):
         if f.parent.name in ("accepted", "rejected", "runtime"):
-            files.setdefault(f.name, f)
+            files.setdefault(f.stem, f)
     for f in CONFORMANCE.rglob("cres.yaml"):
         if f.parent.parent.name in ("accepted", "rejected", "runtime"):
-            files.setdefault(f.parent.name + ".cres", f.parent)
+            files.setdefault(f.parent.name, f.parent)
     named = set()
     for p in all_docs:
         for n, line in enumerate(text(p).splitlines(), start=1):
