@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.29
+// Erwartet: Ausgabe "{-}}\n{-}\n{\n}}\n{}|{1}|{{1}}|a{1b}|}{"; Exit-Code 0
+// {{ und }} sind je eine Klammer im Text und beginnen oder beenden nie einen Platzhalter, auch wenn
+// weiter hinten in der Zeile eine passende Klammer oder ein weiteres Literal steht.
+class T {
+public:
+    static void f(string a, string b, string c) { print(a + b + c); }
+    static string id(string s) { return s; }
+}
+
+i32 main(string[] args) {
+    string x = "-";
+    i32 n = 1;
+    T::f($"{{", x, "}}");
+    string s = $"{{" + x + $"}}";
+    print(s);
+    print($"{{"); string i = "}}"; print(i);
+    print($"{{}}" + "|" + $"{{{n}}}" + "|" + $"{{{{{n}}}}}" + "|" + $"a{{{n}b}}" + "|" + $"{T::id("}")}{{");
+    return 0;
+}

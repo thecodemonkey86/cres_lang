@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-8.16
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Borrow besitzt nichts).
+package conformance.ch05;
+
+class B { public: i64 n; constructor() { n = 0; } }
+
+class T {
+public:
+    static i64 f(B b) {
+        ref own B r = b; // FEHLER
+        return r.n;
+    }
+}

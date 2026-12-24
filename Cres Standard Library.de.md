@@ -146,6 +146,8 @@ Das Mixin implementiert die folgenden Methoden in Cursor-Reihenfolge. Der Callba
 
 `parse` liest den ganzen Text, ohne Leerzeichen: ein optionales `-` (kein `+`), dann bei Ganzzahltypen Dezimalziffern oder `0x` und Hexziffern; bei Gleitkommatypen zusätzlich ein Gleitkommaliteral (Ziffern, Punkt, Ziffern, optionaler Exponent) und die Texte `NaN`, `Infinity` und `-Infinity`, die `toString` erzeugt. Ein NUL-Zeichen gehört nie zu einer Zahl. Gleitkomma-Text wird exakt gerundet eingelesen (IEEE 754, zur nächsten darstellbaren Zahl, direkt in `N`); ein Wert, der in `N` nicht endlich ist (`f32::parse("1.0e39")`), passt nicht. Die Meldung der `FormatException` enthält den ganzen Text `s`.
 
+`byte` ist kein Zahltyp (Kapitel 4, R-4.5), hat aber ebenfalls `toString()`: die Dezimaldarstellung seines Werts von 0 bis 255 (ergänzt am 24.12.2026).
+
 Bei Gleitkommatypen sind `a.min(b)` und `a.max(b)` NaN, sobald einer der beiden Werte NaN ist, gleich in welcher Reihenfolge. Sind beide Werte gleich, auch `0.0` und `-0.0`, ist das Ergebnis der Empfänger `a` (V-13.101). So rechnen auch `min()` und `max()` einer Kette (R-13.112).
 
 Für jeden Ganzzahltyp `N` (`i8`, `i16`, `i32`, `i64` sowie `ui8`, `ui16`, `ui32`, `ui64`) gibt es zusätzlich die Instanzmethoden `N? tryAdd(N b)`, `N? trySub(N b)` und `N? tryMul(N b)`. Sie berechnen die mathematische Summe, Differenz bzw. das Produkt von Empfänger und Argument. Liegt das Ergebnis im geschlossenen Bereich von `N::MIN` bis `N::MAX`, liefern sie diesen Wert, andernfalls `null`. Das gilt in Debug und Release gleichermaßen, auch bei einer negativen Differenz für einen vorzeichenlosen Typ.

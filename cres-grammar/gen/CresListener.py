@@ -349,6 +349,15 @@ class CresListener(ParseTreeListener):
         pass
 
 
+    # Enter a parse tree produced by CresParser#unownedType.
+    def enterUnownedType(self, ctx:CresParser.UnownedTypeContext):
+        pass
+
+    # Exit a parse tree produced by CresParser#unownedType.
+    def exitUnownedType(self, ctx:CresParser.UnownedTypeContext):
+        pass
+
+
     # Enter a parse tree produced by CresParser#baseType.
     def enterBaseType(self, ctx:CresParser.BaseTypeContext):
         pass
@@ -814,6 +823,24 @@ class CresListener(ParseTreeListener):
 
     # Exit a parse tree produced by CresParser#literal.
     def exitLiteral(self, ctx:CresParser.LiteralContext):
+        pass
+
+
+    # Enter a parse tree produced by CresParser#numberLiteral.
+    def enterNumberLiteral(self, ctx:CresParser.NumberLiteralContext):
+        pass
+
+    # Exit a parse tree produced by CresParser#numberLiteral.
+    def exitNumberLiteral(self, ctx:CresParser.NumberLiteralContext):
+        pass
+
+
+    # Enter a parse tree produced by CresParser#constLiteral.
+    def enterConstLiteral(self, ctx:CresParser.ConstLiteralContext):
+        pass
+
+    # Exit a parse tree produced by CresParser#constLiteral.
+    def exitConstLiteral(self, ctx:CresParser.ConstLiteralContext):
         pass
 
 

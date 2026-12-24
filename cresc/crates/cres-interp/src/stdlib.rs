@@ -78,7 +78,7 @@ impl Interp {
     fn string_view(&mut self, method: &str, class: DefId, object: &ORef, args: &[Value]) -> R<Value> {
         let fields = object.slots.borrow();
         let [Value::Str(source), Value::I64(start), Value::I64(end), ..] = fields.as_slice() else {
-            return Err(self.internal("ungültige StringView"));
+            return Err(self.internal("invalid StringView"));
         };
         let text = &source[*start as usize..*end as usize];
         let view = |it: &mut Self, offset: usize, len: usize| {
@@ -145,7 +145,7 @@ impl Interp {
     }
 
     pub(crate) fn std_throw(&mut self, class: &str, args: &mut [Value]) -> R<Value> {
-        let Some(d) = self.p.std_def(class) else { return Err(self.internal(format!("{class} fehlt"))) };
+        let Some(d) = self.p.std_def(class) else { return Err(self.internal(format!("{class} is missing"))) };
         let ctor = self.p.defs[d].ctors.iter().find(|c| c.params.len() == args.len()).map(|c| Ctor { ast: c.ast, params: c.params.clone() });
         let o = self.new_object(d, ctor, args)?;
         Err(Flow::Throw(Value::Obj(o, Form::Own), self.trace()))
@@ -258,7 +258,7 @@ impl Interp {
             Ok(done) => done,
             Err(e) => return self.io_error(format!("{program}: {e}"), &program),
         };
-        let Some(d) = self.p.std_def("cres.process.ProcessResult") else { return Err(self.internal("ProcessResult fehlt")) };
+        let Some(d) = self.p.std_def("cres.process.ProcessResult") else { return Err(self.internal("ProcessResult is missing")) };
         let fields = vec![Value::I32(Self::exit_code(status)), str_value(stdout), str_value(stderr)];
         Ok(Value::Obj(self.raw_object(d, fields), Form::Own))
     }
@@ -406,14 +406,14 @@ impl Interp {
             // ---------------------------------------------------------------- cres.native (R-13.94, R-13.95)
             "cres.native.Parcel.put" => {
                 // Alle Threads des Interpreters teilen sich dieselben Werte: Das Paket ist ein Fach.
-                let Some(o) = o else { return Err(self.internal("Parcel ohne Objekt")) };
+                let Some(o) = o else { return Err(self.internal("Parcel without an object")) };
                 let value = args.first_mut().map(take_argument).unwrap_or(Value::Null);
                 let old = std::mem::replace(&mut o.slots.borrow_mut()[0], value);
                 self.drop_value(old)?;
                 Ok(Value::Void)
             }
             "cres.native.Parcel.open" => {
-                let Some(o) = o else { return Err(self.internal("Parcel ohne Objekt")) };
+                let Some(o) = o else { return Err(self.internal("Parcel without an object")) };
                 if matches!(o.slots.borrow()[0], Value::I64(_)) {
                     return Err(self.fatal("NativeError", "The parcel is empty"));
                 }
@@ -462,7 +462,7 @@ impl Interp {
                 Ok(self.read_line_threads()?.map_or(Value::Null, str_value))
             }
             "cres.io.Console.read" => {
-                let Some(Value::I64(count)) = args.first() else { return Err(self.internal("Console.read ohne Anzahl")) };
+                let Some(Value::I64(count)) = args.first() else { return Err(self.internal("Console.read without a count")) };
                 if *count < 0 {
                     return self.std_throw("cres.core.ArgumentException", &mut [str_value("Console::read needs a count of at least 0")]);
                 }
@@ -488,7 +488,7 @@ impl Interp {
                     Ok(file) => file,
                     Err(e) => return self.io_error(format!("{path}: {e}"), &path),
                 };
-                let Some(class) = self.p.std_def("cres.io.FileLines") else { return Err(self.internal("FileLines fehlt")) };
+                let Some(class) = self.p.std_def("cres.io.FileLines") else { return Err(self.internal("FileLines is missing")) };
                 let object = self.raw_object(class, vec![str_value(&path)]);
                 self.w.st().text_readers.insert(Rc::as_ptr(&object), BufReader::new(file));
                 Ok(Value::Obj(object, Form::Own))
@@ -501,7 +501,7 @@ impl Interp {
                 use std::io::{Read, Seek, SeekFrom};
                 let object = o.unwrap();
                 let Some(reader) = self.w.st().text_readers.get_mut(&Rc::as_ptr(&object)) else {
-                    return Err(self.internal("TextReader ohne Datei"));
+                    return Err(self.internal("TextReader without a file"));
                 };
                 let start = reader.stream_position().ok();
                 let mut rest = Vec::new();
@@ -516,14 +516,14 @@ impl Interp {
                         if let Some(start) = start {
                             let _ = reader.seek(SeekFrom::Start(start));
                         }
-                        self.std_throw("cres.core.FormatException", &mut [str_value(format!("{}: kein gültiges UTF-8", Self::sb_text(&object)))])
+                        self.std_throw("cres.core.FormatException", &mut [str_value(format!("{}: Invalid UTF-8", Self::sb_text(&object)))])
                     }
                 }
             }
             "cres.io.FileLines.readLine" => {
                 let object = o.unwrap();
                 let Some(reader) = self.w.st().text_readers.get_mut(&Rc::as_ptr(&object)) else {
-                    return Err(self.internal("TextReader ohne Datei"));
+                    return Err(self.internal("TextReader without a file"));
                 };
                 let mut line = Vec::new();
                 match reader.read_until(b'\n', &mut line) {
@@ -540,7 +540,7 @@ impl Interp {
                 }
                 match String::from_utf8(line) {
                     Ok(s) => Ok(str_value(s)),
-                    Err(_) => self.std_throw("cres.core.FormatException", &mut [str_value(format!("{}: kein gültiges UTF-8", Self::sb_text(&object)))]),
+                    Err(_) => self.std_throw("cres.core.FormatException", &mut [str_value(format!("{}: Invalid UTF-8", Self::sb_text(&object)))]),
                 }
             }
             // ---------------------------------------------------------------- Byteströme (Abschnitt 33)
@@ -550,7 +550,7 @@ impl Interp {
                     Ok(file) => file,
                     Err(e) => return self.io_error(format!("{path}: {e}"), &path),
                 };
-                let Some(class) = self.p.std_def("cres.io.FileReader") else { return Err(self.internal("FileReader fehlt")) };
+                let Some(class) = self.p.std_def("cres.io.FileReader") else { return Err(self.internal("FileReader is missing")) };
                 let object = self.raw_object(class, vec![str_value(&path)]);
                 self.w.st().file_readers.insert(Rc::as_ptr(&object), file);
                 Ok(Value::Obj(object, Form::Own))
@@ -563,7 +563,7 @@ impl Interp {
                     Ok(file) => file,
                     Err(e) => return self.io_error(format!("{path}: {e}"), &path),
                 };
-                let Some(class) = self.p.std_def("cres.io.FileWriter") else { return Err(self.internal("FileWriter fehlt")) };
+                let Some(class) = self.p.std_def("cres.io.FileWriter") else { return Err(self.internal("FileWriter is missing")) };
                 let object = self.raw_object(class, vec![str_value(&path)]);
                 self.w.st().file_writers.insert(Rc::as_ptr(&object), std::io::BufWriter::with_capacity(65536, file));
                 Ok(Value::Obj(object, Form::Own))
@@ -583,7 +583,7 @@ impl Interp {
                     _ => 0,
                 };
                 let Some(file) = self.w.st().file_readers.get_mut(&Rc::as_ptr(&object)) else {
-                    return Err(self.internal("FileReader ohne Datei"));
+                    return Err(self.internal("FileReader without a file"));
                 };
                 let result = match name {
                     "cres.io.FileReader.position" => file.stream_position().map(|n| Value::I64(n as i64)),
@@ -619,7 +619,7 @@ impl Interp {
                 let path = Self::sb_text(&object);
                 let data = args.first().map(file_data).unwrap_or_default();
                 let Some(file) = self.w.st().file_writers.get_mut(&Rc::as_ptr(&object)) else {
-                    return Err(self.internal("FileWriter ohne Datei"));
+                    return Err(self.internal("FileWriter without a file"));
                 };
                 let result = if name.ends_with(".sync") { file.flush() } else { file.write_all(&data) };
                 match result {
@@ -675,11 +675,11 @@ impl Interp {
             }
             "cres.io.Streams.consoleFlush" => Ok(Value::Void),
             "cres.io.Console.input" => {
-                let Some(class) = self.p.std_def("cres.io.ConsoleReader") else { return Err(self.internal("ConsoleReader fehlt")) };
+                let Some(class) = self.p.std_def("cres.io.ConsoleReader") else { return Err(self.internal("ConsoleReader is missing")) };
                 Ok(Value::Obj(self.raw_object(class, Vec::new()), Form::Own))
             }
             "cres.io.Console.output" | "cres.io.Console.errorOutput" => {
-                let Some(class) = self.p.std_def("cres.io.ConsoleWriter") else { return Err(self.internal("ConsoleWriter fehlt")) };
+                let Some(class) = self.p.std_def("cres.io.ConsoleWriter") else { return Err(self.internal("ConsoleWriter is missing")) };
                 Ok(Value::Obj(self.raw_object(class, vec![Value::Bool(name.ends_with("errorOutput"))]), Form::Own))
             }
             "cres.io.File.readAllText" | "cres.io.File.readAllBytes" => {
@@ -694,7 +694,7 @@ impl Interp {
                 }
                 match String::from_utf8(bytes) {
                     Ok(s) => Ok(str_value(s)),
-                    Err(_) => self.std_throw("cres.core.FormatException", &mut [str_value(format!("{path}: kein gültiges UTF-8"))]),
+                    Err(_) => self.std_throw("cres.core.FormatException", &mut [str_value(format!("{path}: Invalid UTF-8"))]),
                 }
             }
             "cres.io.File.writeText" | "cres.io.File.writeBytes" => {
@@ -788,7 +788,7 @@ impl Interp {
                         self.w.st().save_files.remove(&key);
                         self.io_error(format!("{path}: {e}"), &path)
                     }
-                    None => self.io_error(format!("{path}: Schreibvorgang ist beendet"), &path),
+                    None => self.io_error(format!("{path}: the save is already finished"), &path),
                 }
             }
             "cres.io.Dir.list" => {
@@ -803,8 +803,8 @@ impl Interp {
             }
             "cres.io.Dir.entries" => {
                 let dir = text(args, 0);
-                let Some(entry_class) = self.p.std_def("cres.io.DirEntry") else { return Err(self.internal("DirEntry fehlt")) };
-                let Some(kind_enum) = self.p.std_def("cres.io.FileType") else { return Err(self.internal("FileType fehlt")) };
+                let Some(entry_class) = self.p.std_def("cres.io.DirEntry") else { return Err(self.internal("DirEntry is missing")) };
+                let Some(kind_enum) = self.p.std_def("cres.io.FileType") else { return Err(self.internal("FileType is missing")) };
                 let entries = match files::entries(&dir) {
                     Ok(entries) => entries,
                     Err(e) => return self.io_error(format!("{dir}: {e}"), &dir),
@@ -812,7 +812,7 @@ impl Interp {
                 let mut values = Vec::with_capacity(entries.len());
                 for (name, variant) in entries {
                     let Some(i) = self.p.defs[kind_enum].variants.iter().position(|v| v.name == variant) else {
-                        return Err(self.internal(format!("FileType.{variant} fehlt")));
+                        return Err(self.internal(format!("FileType.{variant} is missing")));
                     };
                     let path = files::entry_path(&dir, &name);
                     let fields = vec![str_value(name), str_value(path), Value::Enum(kind_enum, i, Vec::new())];
@@ -897,15 +897,15 @@ impl Interp {
                 let key = text(args, 0);
                 let value = if name.ends_with("unset") { None } else { Some(text(args, 1)) };
                 if key.is_empty() || key.contains(['=', '\0']) {
-                    return self.throw_std("cres.core.ArgumentException", "ungültiger Name einer Umgebungsvariablen");
+                    return self.throw_std("cres.core.ArgumentException", "Invalid name of an environment variable");
                 }
                 if value.as_ref().is_some_and(|v| v.contains('\0')) {
-                    return self.throw_std("cres.core.ArgumentException", "ungültiger Wert einer Umgebungsvariablen");
+                    return self.throw_std("cres.core.ArgumentException", "Invalid value of an environment variable");
                 }
                 // R-13.107: Unter Windows haben Name und Wert höchstens 32 767 Einheiten.
                 let long = |s: &str| cfg!(windows) && s.encode_utf16().count() > 32767;
                 if value.as_ref().is_some_and(|v| long(&key) || long(v)) {
-                    return self.throw_std("cres.core.ArgumentException", "Umgebungsvariable lässt sich nicht setzen");
+                    return self.throw_std("cres.core.ArgumentException", "Could not set the environment variable");
                 }
                 // Der Interpreter führt Cres-Threads mit einer Sperre aus (world.rs); kein anderer
                 // Thread liest die Umgebung, während sie sich ändert.
@@ -945,7 +945,7 @@ impl Interp {
             "cres.time.Clock.systemNanos" => Ok(Value::I64(clock::system_nanos())),
             "cres.time.Clock.localOffsetSeconds" => Ok(Value::I64(clock::local_offset(int(args, 0) as i64))),
             "cres.env.Env.os" => {
-                let Some(d) = self.p.std_def("cres.env.Os") else { return Err(self.internal("Os fehlt")) };
+                let Some(d) = self.p.std_def("cres.env.Os") else { return Err(self.internal("Os is missing")) };
                 let name = if cfg!(windows) {
                     "Windows"
                 } else if cfg!(target_os = "macos") {
@@ -1050,7 +1050,7 @@ impl Interp {
             | "cres.text.StringBuilder.appendFloat"
             | "cres.text.StringBuilder.appendLine"
             | "cres.text.StringBuilder.clear" => {
-                let Some(o) = o else { return Err(self.internal("StringBuilder ohne Objekt")) };
+                let Some(o) = o else { return Err(self.internal("StringBuilder without an object")) };
                 let mut piece = String::new();
                 match name.rsplit('.').next().unwrap_or("") {
                     "clear" => {
@@ -1076,21 +1076,21 @@ impl Interp {
             // R-13.27 (M33): die privaten Hilfen von Vectors::retain und Vectors::dedup. Ein leerer
             // Platz hält Value::Moved, bis closeGap ihn entfernt.
             "cres.collections.Vectors.dropSlot" => {
-                let Some(v) = args[0].obj().cloned() else { return Err(self.internal("dropSlot ohne Vektor")) };
+                let Some(v) = args[0].obj().cloned() else { return Err(self.internal("dropSlot without a vector")) };
                 let i = int(args, 1) as usize;
                 if i >= v.slots.borrow().len() {
-                    return Err(self.internal("dropSlot außerhalb des Vektors"));
+                    return Err(self.internal("dropSlot outside the vector"));
                 }
                 let x = std::mem::replace(&mut v.slots.borrow_mut()[i], Value::Moved);
                 self.drop_value(x)?;
                 Ok(Value::Void)
             }
             "cres.collections.Vectors.closeGap" => {
-                let Some(v) = args[0].obj().cloned() else { return Err(self.internal("closeGap ohne Vektor")) };
+                let Some(v) = args[0].obj().cloned() else { return Err(self.internal("closeGap without a vector")) };
                 let (from, to) = (int(args, 1) as usize, int(args, 2) as usize);
                 let mut slots = v.slots.borrow_mut();
                 if to > slots.len() {
-                    return Err(self.internal("closeGap außerhalb des Vektors"));
+                    return Err(self.internal("closeGap outside the vector"));
                 }
                 if from < to {
                     let tail = slots.split_off(to);
@@ -1101,7 +1101,7 @@ impl Interp {
                 Ok(Value::Void)
             }
             _ if name.starts_with("cres.collections.") => {
-                let Some(o) = o else { return Err(self.internal(format!("{name} ohne Objekt"))) };
+                let Some(o) = o else { return Err(self.internal(format!("{name} without an object"))) };
                 let map = name.starts_with("cres.collections.Map.");
                 let method = name.rsplit('.').next().unwrap_or("");
                 let len = o.index.borrow().count(o.slots.borrow().len());
@@ -1134,13 +1134,13 @@ impl Interp {
                             None => {
                                 let made = match &factory {
                                     Value::Func(c) => self.call_closure(c, &mut []),
-                                    _ => Err(self.internal("getOrPut ohne Factory")),
+                                    _ => Err(self.internal("getOrPut without a factory")),
                                 };
                                 let value = match made {
                                     Ok(value) => value,
                                     Err(e) => { self.drop_value(key)?; return Err(e); }
                                 };
-                                let Some(d) = self.p.std_def("cres.collections.Entry") else { return Err(self.internal("Entry fehlt")) };
+                                let Some(d) = self.p.std_def("cres.collections.Entry") else { return Err(self.internal("Entry is missing")) };
                                 let pos = o.slots.borrow().len();
                                 if let Err(e) = self.add_to_index(&o, &key, pos) {
                                     self.drop_value(value)?;
@@ -1188,7 +1188,7 @@ impl Interp {
                                 self.drop_value(key)?;
                             }
                             None => {
-                                let Some(d) = self.p.std_def("cres.collections.Entry") else { return Err(self.internal("Entry fehlt")) };
+                                let Some(d) = self.p.std_def("cres.collections.Entry") else { return Err(self.internal("Entry is missing")) };
                                 let pos = o.slots.borrow().len();
                                 if let Err(e) = self.add_to_index(&o, &key, pos) {
                                     self.drop_value(value)?;
@@ -1266,10 +1266,10 @@ impl Interp {
                         }
                         Ok(Value::Void)
                     }
-                    _ => Err(self.internal(format!("{name} ist nicht eingebaut"))),
+                    _ => Err(self.internal(format!("{name} is not built in"))),
                 }
             }
-            _ => Err(self.internal(format!("{name} ist nicht eingebaut"))),
+            _ => Err(self.internal(format!("{name} is not built in"))),
         }
     }
 

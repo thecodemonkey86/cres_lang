@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.49
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Tupel hat kein Element 4294967296, auch nicht das Element 0).
+package conformance.ch04;
+
+class T {
+public:
+    static i32 f((i32, i32) t) {
+        return t.4294967296; // FEHLER
+    }
+}

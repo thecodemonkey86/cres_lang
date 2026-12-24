@@ -8,7 +8,7 @@ Alle Festlegungen sind entschieden (siehe „Cres Designentscheidungen“, Absch
 
 ## 1. Quelldateien und Pakete
 
-**R-11.1 (Quelldateien).** Eine Quelldatei hat die Endung `.cres` und ist in UTF-8 kodiert. Sie beginnt mit einer optionalen `package`-Zeile, gefolgt von `using`-Zeilen und Typdeklarationen (Klassen, Mixins, Enums, `extern`-Klassen und Handle-Typen, Kapitel 15) sowie höchstens einer `main`-Funktion. Headerdateien gibt es nicht.
+**R-11.1 (Quelldateien).** Eine Quelldatei hat die Endung `.cres` und ist in UTF-8 kodiert; eine BOM (U+FEFF) am Anfang wird überlesen (ergänzt am 24.12.2026). Sie beginnt mit einer optionalen `package`-Zeile, gefolgt von `using`-Zeilen und Typdeklarationen (Klassen, Mixins, Enums, `extern`-Klassen und Handle-Typen, Kapitel 15) sowie höchstens einer `main`-Funktion. Headerdateien gibt es nicht.
 
 **R-11.2 (Paket und Verzeichnis).** Eine Datei im Verzeichnis `a/b` relativ zu einem Quellordner beginnt mit `package a.b;`. Eine Datei direkt im Quellordner hat keine `package`-Zeile und gehört zum **Wurzelpaket** des Projekts. Bibliotheken haben kein Wurzelpaket (R-11.18).
 
@@ -149,11 +149,11 @@ Jeder andere Pfad wird mit 404 beantwortet, eine Anfrage mit einer anderen Metho
 
 ## 6. Bedingte Kompilierung
 
-**R-11.23 (Direktiven).** Eine Zeile, deren erstes Zeichen nach Leerraum `#` ist, ist eine Direktive: `#if B`, `#elif B`, `#else`, `#endif`. Bedingungen `B` bestehen aus Symbolen, `!`, `&&`, `||` und Klammern; `&&` bindet stärker als `||`. Jede andere Direktive, auch `#define`, ist ein Fehler. Nach einer Direktive darf ein Zeilenkommentar stehen (`#if debug // nur beim Testen`).
+**R-11.23 (Direktiven).** Eine Zeile, deren erstes Zeichen nach Leerraum (Kapitel 2) `#` ist, ist eine Direktive: `#if B`, `#elif B`, `#else`, `#endif`. Zwischen `#` und dem Wort steht kein Leerraum, und hinter `#else` und `#endif` steht nichts mehr (präzisiert am 24.12.2026). Bedingungen `B` bestehen aus Symbolen, `!`, `&&`, `||` und Klammern; `&&` bindet stärker als `||`. Jede andere Direktive, auch `#define`, ist ein Fehler. Nach einer Direktive darf ein Zeilenkommentar stehen (`#if debug // nur beim Testen`).
 
 **R-11.24 (Symbole).** Gesetzt ist genau eines von `debug` und `release`, genau eines von `windows`, `linux` und `macos` sowie die eigenen Symbole aus `symbols` für den gewählten Modus. Symbole im Code zu definieren ist nicht möglich. Ein nicht gesetztes Symbol ist falsch.
 
-**R-11.25 (Auswertung).** Direktiven werden vor dem Parsen ausgewertet. Die Zeilen inaktiver Zweige werden übersprungen und weder syntaktisch noch semantisch geprüft. `#if` und `#endif` müssen sich innerhalb einer Datei paaren.
+**R-11.25 (Auswertung).** Direktiven werden vor dem Parsen und Zeile für Zeile ausgewertet, ohne auf Kommentare zu achten: Auch eine Zeile in einem Blockkommentar, die mit `#` beginnt, ist eine Direktive (präzisiert am 24.12.2026). Die Zeilen inaktiver Zweige werden übersprungen und weder syntaktisch noch semantisch geprüft; nur die Direktiven darin müssen stimmen, auch ihre Bedingungen (präzisiert am 24.12.2026). `#if` und `#endif` müssen sich innerhalb einer Datei paaren.
 
 ## 7. Beispiel
 
@@ -192,6 +192,7 @@ Die Testprogramme liegen in `conformance/ch11_projects/`. Die Syntax prüft `cre
 | Regeln | Akzeptiert | Abgelehnt |
 |---|---|---|
 | R-11.2, R-11.3, R-11.5 | `a03_packages_and_cycles` | `n05_package_mismatch`, `n06_keyword_as_package_name` |
+| R-11.1; Kapitel 1, R-1.5 (24.12.2026) | `l2042_byte_order_mark` (Laufzeit) | `n2040_syntax_error_in_other_file`, `n2041_syntax_error_in_main_file` |
 | R-11.4, R-11.7, R-11.8 | `a01_using`, `l05_using_alias_func_slice` und `l1542_names_of_built_in_functions` (Laufzeit) | `n01_using_conflict`, `n02_alias_shadowed`, `n32_using_unknown_type`, `n33_type_declared_twice`, `n35_unknown_type_beside_warning`, `n1541_method_hides_built_in_function` |
 | R-11.10, R-11.11 | `a02_export` | `n03_export_with_internal_type`, `n26_export_internal_mixin`, `n27_export_internal_constraint`, `n34_type_not_exported` |
 | R-11.12, R-11.16 bis R-11.18 | `a04_library` | `n07_unlisted_dependency`, `n08_dependency_cycle`, `n09_reserved_cres_owner`, `n10_library_wrong_package`, `n31_package_in_two_libraries` |
@@ -205,5 +206,6 @@ Die Testprogramme liegen in `conformance/ch11_projects/`. Die Syntax prüft `cre
 | R-11.16 und R-11.12 im Verzeichnis | – | `n22_cycle_in_registry`, `n23_direct_dependencies_only` |
 | R-11.32 | – | `n24_http_registry_elsewhere`, `n25_registry_url_with_query` |
 | R-11.23 bis R-11.25 | `l01_conditional_compilation` (Laufzeit) | `n12_unknown_directive`, `n13_if_without_endif` |
+| R-11.23, R-11.25 Leerraum, Kommentare und inaktive Zweige (24.12.2026) | `a2049_blanks_around_directives.cres` | `n2043_directive_in_block_comment.cres`, `n2044_text_after_endif.cres`, `n2045_text_after_else.cres`, `n2046_blank_after_number_sign.cres`, `n2047_directive_in_inactive_branch.cres`, `n2048_condition_in_inactive_branch.cres` |
 
 `publish` und `withdraw` (R-11.31) sind Befehle, keine Programme; sie prüft `.github/scripts/check.py registry`: Veröffentlichen mit den Regeln für Haupt- und Nebenversion, unveränderliche Versionen, Zurückziehen, eine reproduzierbare `cres.lock`, mit der eine zurückgezogene Version weiter baut, und das Erkennen einer veränderten Bibliothek. `.github/scripts/check.py registry-net` prüft R-11.33 bis R-11.38 mit beiden Compilern als Client: `registry serve` über HTTP und HTTPS, das Protokoll mit seiner Hash-Kette und seiner Wiederherstellung, den Zwischenspeicher, gleichzeitige Clients, Übersetzen ohne Netz und die Fehler für ein umgeschriebenes Protokoll, eine veränderte Datei, ein nicht vertrautes Zertifikat und `http` zu einem anderen Rechner.

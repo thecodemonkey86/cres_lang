@@ -102,9 +102,12 @@ pub fn check(input: &Path, std_dir: &Path) -> Vec<Diag> {
 pub fn analyze(input: &Path, std_dir: &Path, release: bool) -> defs::Program {
     let ws = project::Workspace::load_mode(input, std_dir, release);
     let mut program = defs::Program::build(ws);
-    check_bodies(&mut program);
-    program.check_non_null();
-    program.require_types();
+    // ohne die Deklarationen aller Dateien ist kein Rumpf zu prüfen (R-1.5)
+    if !program.ws.treeless {
+        check_bodies(&mut program);
+        program.check_non_null();
+        program.require_types();
+    }
     for d in &mut program.diags {
         d.span = d.span.real();
     }

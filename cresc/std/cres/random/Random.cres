@@ -67,7 +67,7 @@ public:
     }
 
     nodiscard i64 nextInt(i64 bound) mut {
-        if (bound <= 0) { fail("bound muss positiv sein"); }
+        if (bound <= 0) { fail("bound must be positive"); }
         ui64 b = cast<ui64>(bound);
         ui64 threshold = (ui64::MAX % b + 1) % b;
         ui64 x = nextUi64();

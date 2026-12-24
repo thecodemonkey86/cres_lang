@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.39
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Typ ist schon nullbar).
+package conformance.ch04;
+
+class T {
+public:
+    static string f() {
+        i32? ? x = null; // FEHLER
+        return x == null ? "null" : x.toString();
+    }
+}

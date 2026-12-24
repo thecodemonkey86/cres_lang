@@ -320,16 +320,16 @@ fn projekt(input: &std::path::Path, std_dir: &std::path::Path, release: bool) ->
     let ws = Workspace::load_mode(input, std_dir, release);
     let mut out = String::new();
     for (i, p) in ws.projects.iter().enumerate() {
-        let kind = if p.kind == ProjectKind::Executable { "programm" } else { "bibliothek" };
+        let kind = if p.kind == ProjectKind::Executable { "executable" } else { "library" };
         let mut flags = String::new();
         if p.is_std {
             flags.push_str(" std");
         }
         if p.single_file {
-            flags.push_str(" einzeldatei");
+            flags.push_str(" single-file");
         }
         if p.registry_version.is_some() {
-            flags.push_str(" verzeichnis");
+            flags.push_str(" registry");
         }
         // R-15.15: native und ob das Projekt C-Code mitbringt
         if p.native {
@@ -339,7 +339,7 @@ fn projekt(input: &std::path::Path, std_dir: &std::path::Path, release: bool) ->
             flags.push_str(" c-code");
         }
         let dir = if p.single_file { input_dir(input) } else { p.dir.clone() };
-        let _ = writeln!(out, "projekt {i} {} {kind}{flags} {}", p.name, slash_path(&dir));
+        let _ = writeln!(out, "project {i} {} {kind}{flags} {}", p.name, slash_path(&dir));
         if let Some(m) = &p.main_file {
             let _ = writeln!(out, "  main {}", display_path(m, &dir));
         }
@@ -348,7 +348,7 @@ fn projekt(input: &std::path::Path, std_dir: &std::path::Path, release: bool) ->
         }
         if !p.deps.is_empty() {
             let deps: Vec<String> = p.deps.iter().map(|d| d.to_string()).collect();
-            let _ = writeln!(out, "  abhängig {}", deps.join(" "));
+            let _ = writeln!(out, "  depends {}", deps.join(" "));
         }
         let allowed: Vec<String> = p.deps.iter().zip(&p.dep_lines).filter(|(_, l)| l.1).map(|(d, _)| d.to_string()).collect();
         if !allowed.is_empty() {
@@ -360,11 +360,11 @@ fn projekt(input: &std::path::Path, std_dir: &std::path::Path, release: bool) ->
         for n in &p.native_libs {
             // R-15.19: gebaut aus Quellen, optional oder fertig
             let kind = if n.built() {
-                if n.shared { "gebaut shared" } else { "gebaut" }
+                if n.shared { "built shared" } else { "built" }
             } else if n.optional {
                 "optional"
             } else {
-                "fertig"
+                "prebuilt"
             };
             let _ = writeln!(out, "  nativeLibrary {} {kind}", n.name);
         }
@@ -386,7 +386,7 @@ fn projekt(input: &std::path::Path, std_dir: &std::path::Path, release: bool) ->
             .collect();
         let _ = writeln!(
             out,
-            "datei {} projekt={} paket={} erwartet={} typen={}{}",
+            "file {} project={} package={} expected={} types={}{}",
             display_path(&f.path, &ws.projects[f.project].dir),
             f.project,
             if pkg.is_empty() { "-" } else { &pkg },
@@ -396,7 +396,7 @@ fn projekt(input: &std::path::Path, std_dir: &std::path::Path, release: bool) ->
         );
     }
     for (name, version, sum, native) in &ws.resolved {
-        let _ = writeln!(out, "gewählt {name} {version} {sum}{}", if *native { " native" } else { "" });
+        let _ = writeln!(out, "selected {name} {version} {sum}{}", if *native { " native" } else { "" });
     }
     let base = input_dir(input);
     for d in &ws.diags {

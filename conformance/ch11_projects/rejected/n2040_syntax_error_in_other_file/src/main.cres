@@ -1,0 +1,8 @@
+using a.Item;
+
+i32 main(string[] args) {
+    Item i = new Item(1);
+    a.Item j = i;
+    print(j.n.toString());
+    return 0;
+}

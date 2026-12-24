@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.23
+// Aussage: R-4.23/k
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Downcast übergibt keinen Besitz).
+package conformance.ch04;
+
+class B { public: constructor() { } }
+class C : B { public: constructor() : base() { } }
+
+class T {
+public:
+    static bool f(B b) {
+        return (b as own C) != null; // FEHLER
+    }
+}

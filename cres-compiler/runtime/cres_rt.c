@@ -814,7 +814,7 @@ static int fatal_v(const char* name, char* msg) {
         } else {
             Buf b = { 0 };
             buf_str(&b, fatal_msg);
-            buf_fmt(&b, "; beim Aufräumen außerdem %s: %s", name, msg);
+            buf_fmt(&b, "; during cleanup also %s: %s", name, msg);
             xfree(fatal_msg);
             xfree(msg);
             fatal_msg = b.p;
@@ -875,7 +875,7 @@ void rt_cleanup_abort(int st) {
         const char* name = (ex.tag == RT_OBJ && ((RObj*)ex.v.p)->cls) ? ((RObj*)ex.v.p)->cls->name : "";
         Buf b = { 0 };
         buf_str(&b, fatal_msg ? fatal_msg : "");
-        buf_fmt(&b, "; beim Aufräumen außerdem %s: %s", name, rt_s(msg)->data);
+        buf_fmt(&b, "; during cleanup also %s: %s", name, rt_s(msg)->data);
         xfree(fatal_msg);
         fatal_msg = b.p;
     }
@@ -1047,7 +1047,7 @@ int rn_len_slow(int64_t* out, rv obj, int bytes) {
 /* CRES_NATCHECK: native Lesezugriffe prüfen die Art des Werts (Prüfung des Generators) */
 int64_t rn_check(const rv* x, uint8_t tag) {
     if (x->tag != tag) {
-        fprintf(stderr, "CRES_NATCHECK: Art %d statt %d\n", (int)x->tag, (int)tag);
+        fprintf(stderr, "CRES_NATCHECK: kind %d instead of %d\n", (int)x->tag, (int)tag);
         fflush(stderr);
         abort();
     }
@@ -1058,7 +1058,7 @@ int64_t rn_check(const rv* x, uint8_t tag) {
  * freigegebener trägt alive 0 oder das Muster aus xfree */
 void rn_check_live(const RObj* o) {
     if (o->alive != 1 || o->freed) {
-        fprintf(stderr, "CRES_NATCHECK: Vektor nicht lebendig (alive %d)\n", (int)o->alive);
+        fprintf(stderr, "CRES_NATCHECK: vector not alive (alive %d)\n", (int)o->alive);
         fflush(stderr);
         abort();
     }
@@ -1066,7 +1066,7 @@ void rn_check_live(const RObj* o) {
 
 double rn_checkf(const rv* x) {
     if (x->tag != RT_F64) {
-        fprintf(stderr, "CRES_NATCHECK: Art %d statt %d\n", (int)x->tag, (int)RT_F64);
+        fprintf(stderr, "CRES_NATCHECK: kind %d instead of %d\n", (int)x->tag, (int)RT_F64);
         fflush(stderr);
         abort();
     }
@@ -1113,7 +1113,7 @@ float rn_gmod(float a, float b) {
 
 float rn_checkg(const rv* x) {
     if (x->tag != RT_F32) {
-        fprintf(stderr, "CRES_NATCHECK: Art %d statt %d\n", (int)x->tag, (int)RT_F32);
+        fprintf(stderr, "CRES_NATCHECK: kind %d instead of %d\n", (int)x->tag, (int)RT_F32);
         fflush(stderr);
         abort();
     }
@@ -2094,7 +2094,7 @@ rv* rt_tup_slot_s(rv* t, int k, rv* cell, int64_t* raw, int64_t* rk) {
     *rk = 0;
     t = rt_open_slot(t);
     if (t->tag != RT_TUP || k < 0 || k >= t->x) {
-        fprintf(stderr, "interner Fehler: Element %d eines Werts der Art %d ist kein Ort\n", k, (int)t->tag);
+        fprintf(stderr, "Internal error: element %d of a value of kind %d is not a place\n", k, (int)t->tag);
         abort();
     }
     uint32_t code = (uint32_t)t->y;
@@ -2110,7 +2110,7 @@ rv* rt_tup_slot_s(rv* t, int k, rv* cell, int64_t* raw, int64_t* rk) {
 rv rt_tup_place(rv t, int k, int dyn) {
     t = rt_open(t);
     if (t.tag != RT_TUP || k < 0 || k >= t.x) {
-        fprintf(stderr, "interner Fehler: Element %d eines Werts der Art %d ist kein Ort\n", k, (int)t.tag);
+        fprintf(stderr, "Internal error: element %d of a value of kind %d is not a place\n", k, (int)t.tag);
         abort();
     }
     uint32_t code = (uint32_t)t.y;
@@ -2142,7 +2142,7 @@ static inline rv tup_peek_next(rv t, int i, int* off) {
 #ifdef CRES_NATCHECK
 char* rt_tupp_check(rv t, int k, int off) {
     if (t.tag != RT_TUP || k < 0 || k >= t.x || (t.y && rt_shp_off((uint32_t)t.y, k) != off)) {
-        fprintf(stderr, "CRES_NATCHECK: Element %d eines Tupels (Art %d, Gestalt %u) erwartet an %d\n", k, (int)t.tag, (unsigned)t.y, off);
+        fprintf(stderr, "CRES_NATCHECK: element %d of a tuple (kind %d, shape %u) expected at %d\n", k, (int)t.tag, (unsigned)t.y, off);
         abort();
     }
     return (char*)t.v.p + (t.y ? off : k * (int)sizeof(rv));
@@ -2153,7 +2153,7 @@ char* rt_tupp_check(rv t, int k, int off) {
  * seiner statischen Gestalt; ein Vektor mit Gestalt muss dieselbe haben. */
 void rn_check_shape(const RObj* o, int k, int off) {
     if (o->ek != RT_TUP || !o->tsc || rt_shp_off(o->tsc, k) == off) return;
-    fprintf(stderr, "CRES_NATCHECK: Element %d eines Tupels der Gestalt %u erwartet an %d\n", k, (unsigned)o->tsc, off);
+    fprintf(stderr, "CRES_NATCHECK: element %d of a tuple of shape %u expected at %d\n", k, (unsigned)o->tsc, off);
     abort();
 }
 
@@ -2162,7 +2162,7 @@ int64_t rt_raw_bits(rv x, uint8_t k) {
     if (x.tag == k) return x.v.i;
     if (is_num_tag(x.tag) && is_num_tag(k)) return rt_conv_num(x, k).v.i;
 #ifdef CRES_NATCHECK
-    fprintf(stderr, "CRES_NATCHECK: Wert der Art %d an einem rohen Platz der Art %d\n", (int)x.tag, (int)k);
+    fprintf(stderr, "CRES_NATCHECK: value of kind %d in a raw slot of kind %d\n", (int)x.tag, (int)k);
     abort();
 #endif
     return x.v.i;
@@ -2331,7 +2331,7 @@ static int is_num_tag(uint8_t t) { return t == RT_BYTE || (t >= RT_I8 && t <= RT
 static int vec_fit(const RObj* o, rv x, int64_t* bits) {
     if (x.tag == o->ek) { *bits = x.v.i; return 1; }
 #ifdef CRES_NATCHECK
-    fprintf(stderr, "CRES_NATCHECK: Wert der Art %d in einem Vektor der Art %d\n", (int)x.tag, (int)o->ek);
+    fprintf(stderr, "CRES_NATCHECK: value of kind %d in a vector of kind %d\n", (int)x.tag, (int)o->ek);
     abort();
 #else
     if (is_num_tag(x.tag) && is_num_tag(o->ek)) { *bits = rt_conv_num(x, o->ek).v.i; return 1; }
@@ -2388,7 +2388,7 @@ static int vec_locate(RObj** out, int64_t* pos, rv ov, rv idx) {
         *pos = a + i;
         return ST_OK;
     }
-    return rt_internal("Index auf diesem Wert");
+    return rt_internal("index on this value");
 }
 
 int rt_index_cell_slow(rv** out, rv* cell, rv** base, int64_t* pos, rv ov, rv idx) {
@@ -2548,7 +2548,7 @@ int rt_place_set(rv pl, rv v) {
 
 rv rt_tup_exchange(rv t, rv v) {
     if (v.tag != RT_TUP || v.x != t.x) {
-        fprintf(stderr, "interner Fehler: ein Wert der Art %d ersetzt ein Tupel\n", (int)v.tag);
+        fprintf(stderr, "Internal error: a value of kind %d replaces a tuple\n", (int)v.tag);
         abort();
     }
     rv old = tup_take((char*)t.v.p, t.x, (uint32_t)t.y);
@@ -2937,7 +2937,7 @@ int rt_unpack(rv v, int n, rv* out) {
         obj_free(o);
         return ST_OK;
     }
-    return rt_internal("Tupel oder own-Objekt erwartet");
+    return rt_internal("tuple or own object expected");
 }
 
 int rt_index_slot_slow(rv** out, rv ov, rv idx) {
@@ -2948,7 +2948,7 @@ int rt_index_slot_slow(rv** out, rv ov, rv idx) {
     if (o->ek) {
         /* ein Ort in einem kompakten Vektor: der erzeugte Code nimmt dafür rt_index_cell */
 #ifdef CRES_NATCHECK
-        fprintf(stderr, "CRES_NATCHECK: Ort in einem kompakten Vektor\n");
+        fprintf(stderr, "CRES_NATCHECK: place in a compact vector\n");
         abort();
 #endif
         rt_vec_widen(o);
@@ -3007,7 +3007,7 @@ void rt_slice_big(rv s, int64_t* a, int64_t* b) {
 #endif
 
 int rt_slice(rv* out, rv ov, int has_from, rv from, int has_to, rv to) {
-    if (ov.tag != RT_OBJ && ov.tag != RT_SLICE) return rt_internal("Bereich auf diesem Wert");
+    if (ov.tag != RT_OBJ && ov.tag != RT_SLICE) return rt_internal("range on this value");
     int64_t first, end;
     RObj* o = rt_span(ov, &first, &end);
     int64_t len = end - first;
@@ -3018,7 +3018,7 @@ int rt_slice(rv* out, rv ov, int has_from, rv from, int has_to, rv to) {
     b += first;
     rv r = rv_mk_xy((int64_t)(intptr_t)o, (int32_t)a, (int32_t)b, RT_SLICE, F_BORROW);
     if (b > SLICE_MAX) {
-        if (b >> SLICE_BITS) return rt_internal("Bereich eines Vektors mit mehr als 2^40 Elementen");
+        if (b >> SLICE_BITS) return rt_internal("range of a vector with more than 2^40 elements");
         r.x = r.y = (int32_t)(uint32_t)b;
         r.meta |= ((uint64_t)(a + 1) << 16) | ((uint64_t)(b >> 32) << (16 + SLICE_BITS));
     }
@@ -3040,13 +3040,13 @@ int rt_member_len_slow(rv* out, rv ov, int bytes) {
         *out = rv_i64(rt_slice_len(ov));
         return ST_OK;
     }
-    return rt_internal("length auf diesem Wert");
+    return rt_internal("length on this value");
 }
 
 /* copy (R-7.10, R-7.11): Eine Kopierdeklaration gibt den Feldern ihre Anfangswerte, ruft die der
  * Basisklasse und räumt auf, wenn sie abbricht (R-9.13). Eine Klasse ohne copy wird nicht kopiert. */
 static int copy_object(RObj* n, const RClass* c, rv src) {
-    if (!c->copy) return rt_internal("copy an einer Klasse ohne copy");
+    if (!c->copy) return rt_internal("copy on a class without copy");
     return c->copy(n, src);
 }
 
@@ -3225,7 +3225,7 @@ rv rv_fun(RFun* f, uint8_t form) {
 
 int rt_call_value(rv* ret, rv f, rv* args) {
     f = rt_open(f);
-    if (f.tag != RT_FUNC) return rt_internal("Aufruf eines Werts, der keine Funktion ist");
+    if (f.tag != RT_FUNC) return rt_internal("call of a value that is not a function");
     RFun* c = (RFun*)f.v.p;
     return c->fn(ret, c, args);
 }
@@ -3357,7 +3357,7 @@ int rt_arith_slow(rv* out, int op, rv a, rv b) {
         *out = make_int_w(r, p);
         return ST_OK;
     }
-    if (!rt_is_num_tag(a.tag) || !rt_is_num_tag(b.tag)) return rt_internal("Arithmetik auf diesen Werten");
+    if (!rt_is_num_tag(a.tag) || !rt_is_num_tag(b.tag)) return rt_internal("arithmetic on these values");
     uint8_t p = common_numeric(a.tag, b.tag);
     if (!p) p = a.tag;
     if (is_float_tag(p)) {
@@ -3565,8 +3565,8 @@ int rt_compare_slow(int* out, rv a, rv b) {
     }
     if (a.tag == RT_OBJ) {
         RObj* o = (RObj*)a.v.p;
-        if (!o->cls) return rt_internal("Vergleich von Vektoren");
-        if (!o->cls->compare) return rt_internal("compareTo fehlt");
+        if (!o->cls) return rt_internal("comparison of vectors");
+        if (!o->cls->compare) return rt_internal("compareTo is missing");
         rv args[1];
         args[0] = rv_view(b);
         rv r;
@@ -3874,7 +3874,7 @@ static int radix_arg(rv a, int64_t* radix) {
     if (w_neg_p(w) || w.hi || w.lo < 2 || w.lo > 36) {
         char t[64], m[128];
         w_text(w, t);
-        snprintf(m, sizeof m, "Basis außerhalb von 2 bis 36: %s", t);
+        snprintf(m, sizeof m, "Base outside 2 to 36: %s", t);
         return rt_throw_std("cres.core.ArgumentException", m);
     }
     *radix = (int64_t)w.lo;
@@ -3916,7 +3916,7 @@ int rt_bm_id(const char* name) {
 /* frühere Schnittstelle mit dem Namen (erzeugter Code vor M7) */
 int rt_builtin_method(rv* out, rv recv, const char* name, int n, rv* args) {
     int id = rt_bm_id(name);
-    if (!id) return rt_fatal("InternalError", "Methode %s", name);
+    if (!id) return rt_fatal("InternalError", "method %s", name);
     return rt_bm(out, recv, id, n, args);
 }
 
@@ -4174,7 +4174,7 @@ int rt_bm(rv* out, rv recv, int id, int n, rv* args) {
         *out = rv_null();
         return ST_OK;
     }
-    if (recv.tag == RT_SLICE) return rt_fatal("InternalError", "Methode %s auf einem Bereich", name);
+    if (recv.tag == RT_SLICE) return rt_fatal("InternalError", "method %s on a range", name);
     if ((id == BM_toString) && n > 0 && rt_is_int_tag(recv.tag)) {
         /* M36 (R-13.101): Ziffern zur Basis 2 bis 36, kleine Buchstaben, kein Präfix */
         int64_t radix;
@@ -4249,7 +4249,7 @@ int rt_bm(rv* out, rv recv, int id, int n, rv* args) {
         *out = take_recv ? recv : args[0];
         return ST_OK;
     }
-    return rt_fatal("InternalError", "Methode %s", name);
+    return rt_fatal("InternalError", "method %s", name);
 }
 
 /* Bytes der Elemente [a, e) eines Vektors an b anhängen. strict: ein Element, das kein byte
@@ -4460,7 +4460,7 @@ static int vec_method(rv* out, RObj* o, int id, int n, rv* args) {
     }
     if ((id == BM_reserve)) {
         W w = w_of(args[0]);
-        if (w_neg_p(w) || w.hi || w.lo > (uint64_t)1 << 40) return rt_throw_std("cres.core.ArgumentException", "reserve: ungültige Kapazität");
+        if (w_neg_p(w) || w.hi || w.lo > (uint64_t)1 << 40) return rt_throw_std("cres.core.ArgumentException", "reserve: invalid capacity");
         vec_reserve(o, (int64_t)w.lo);
         return ST_OK;
     }
@@ -4556,7 +4556,7 @@ static int vec_method(rv* out, RObj* o, int id, int n, rv* args) {
         xfree(idx);
         return st;
     }
-    return rt_fatal("InternalError", "Vektor.%s", name);
+    return rt_fatal("InternalError", "Vector.%s", name);
 }
 
 /* Ganzzahl in der Schreibweise der Literale (R-13.11): ein optionales -, dann Dezimalziffern
@@ -4672,7 +4672,7 @@ int rt_builtin_static(rv* out, uint8_t p, const char* name, int n, rv* args) {
         if (ok) return ST_OK;
         if (!strcmp(name, "tryParse")) { *out = rv_null(); return ST_OK; }
         Buf m = { 0 };
-        buf_str(&m, "keine Zahl: ");
+        buf_str(&m, "Not a number: ");
         buf_add(&m, s->data, s->len);
         int st = throw_std_n("cres.core.FormatException", m.p, m.n);
         xfree(m.p);
@@ -4705,7 +4705,7 @@ int rt_builtin_static(rv* out, uint8_t p, const char* name, int n, rv* args) {
         }
         if (!utf8_valid((const unsigned char*)b.p, b.n)) {
             xfree(b.p);
-            return rt_throw_std("cres.core.FormatException", "kein gültiges UTF-8");
+            return rt_throw_std("cres.core.FormatException", "Invalid UTF-8");
         }
         *out = buf_take(&b);
         return ST_OK;
@@ -5138,7 +5138,7 @@ static void coll_gap(RObj* o, int stride, int64_t pos) {
 static int coll_push(RObj* o, int stride, rv key, rv value, int64_t hv) {
     int64_t pos = coll_end(o, stride);
     if (pos >= COLL_MAX) {
-        if (o->len / stride >= COLL_MAX) return rt_internal("Sammlung zu groß");
+        if (o->len / stride >= COLL_MAX) return rt_internal("collection too large");
         coll_pack(o, stride);
         pos = coll_end(o, stride);
     }
@@ -7332,7 +7332,7 @@ static int coll_clear(RObj* o, int map) {
 #define COLL_SELF(o) \
     RObj* o = self.tag == RT_OBJ ? (RObj*)self.v.p : NULL; \
     *out = rv_void(); \
-    if (!o) return rt_internal("Sammlung ohne Objekt")
+    if (!o) return rt_internal("collection without an object")
 int rt_map_length(rv* out, rv self, rv* args) {
     (void)args;
     COLL_SELF(o);
@@ -7546,7 +7546,7 @@ int rt_vec_drop_slot(rv* out, rv self, rv* args) {
     *out = rv_void();
     RObj* v = args[0].tag == RT_OBJ ? (RObj*)args[0].v.p : NULL;
     int64_t i = argi(args, 1);
-    if (!v || v->cls || i < 0 || i >= v->len) return rt_internal("dropSlot außerhalb des Vektors");
+    if (!v || v->cls || i < 0 || i >= v->len) return rt_internal("dropSlot outside the vector");
     if (v->ek) {
         /* M33: Ein Grundwert braucht keine Freigabe; der leere Platz steht in einer Bitmenge
          * an native, bis closeGap sie auswertet und freigibt. M50: Die Elemente eines Tupels
@@ -7568,7 +7568,7 @@ int rt_vec_close_gap(rv* out, rv self, rv* args) {
     *out = rv_void();
     RObj* v = args[0].tag == RT_OBJ ? (RObj*)args[0].v.p : NULL;
     int64_t from = argi(args, 1), to = argi(args, 2);
-    if (!v || v->cls || from < 0 || to > v->len) return rt_internal("closeGap außerhalb des Vektors");
+    if (!v || v->cls || from < 0 || to > v->len) return rt_internal("closeGap outside the vector");
     if (v->ek) {
         uint8_t* gone = (uint8_t*)v->native;
         if (!gone) return ST_OK;
@@ -7615,7 +7615,7 @@ int rt_vec_close_gap(rv* out, rv self, rv* args) {
 }
 
 static int native_collection(rv* out, RObj* o, const char* name, rv* args, int at_cursor) {
-    if (!o) return rt_internal("Sammlung ohne Objekt");
+    if (!o) return rt_internal("collection without an object");
     int map = !strncmp(name, "cres.collections.Map.", 21);
     const char* m = strrchr(name, '.') + 1;
     int64_t len = map ? o->len / 2 : o->len;
@@ -7682,12 +7682,12 @@ static int native_collection(rv* out, RObj* o, const char* name, rv* args, int a
     }
     if (!strcmp(m, "remove")) return coll_remove(out, o, args, map);
     if (!strcmp(m, "clear")) return coll_clear(o, map);
-    return rt_fatal("InternalError", "%s ist nicht eingebaut", name);
+    return rt_fatal("InternalError", "%s is not built in", name);
 }
 
 /* StringBuilder (cres.text.StringBuilder.*, m ohne Präfix); M7: eigene Funktion */
 static int native_string_builder(rv* out, RObj* o, const char* m, rv* args) {
-    if (!o) return rt_internal("StringBuilder ohne Objekt");
+    if (!o) return rt_internal("StringBuilder without an object");
     if (!o->native) {
         SB* s = (SB*)xmalloc(sizeof(SB));
         memset(s, 0, sizeof *s);
@@ -8687,7 +8687,7 @@ static int stream_object(rv* out, const char* full, FILE* f, rv path) {
     const RClass* c = cls_named(full);
     if (!c) {
         fclose(f);
-        return rt_internal("Klasse der Standardbibliothek fehlt");
+        return rt_internal("class of the standard library is missing");
     }
     RObj* r = rt_obj_new(c, NULL, 0);
     r->native = f;
@@ -8703,7 +8703,7 @@ static int native_file_reader(rv* out, const char* m, RObj* o, rv* args) {
         if (o) o->native = NULL;
         return ST_OK;
     }
-    if (!f) return rt_internal("FileReader ohne Datei");
+    if (!f) return rt_internal("FileReader without a file");
     const char* path = rt_s(o->slots[0])->data;
     if (!strcmp(m, "readInto")) {
         int64_t a, e;
@@ -8754,7 +8754,7 @@ static int native_file_reader(rv* out, const char* m, RObj* o, rv* args) {
         return ST_OK;
     }
 #endif
-    return rt_internal("FileReader: unbekannte Methode");
+    return rt_internal("FileReader: unknown method");
 }
 
 static int native_file_writer(rv* out, const char* m, RObj* o, rv* args) {
@@ -8766,7 +8766,7 @@ static int native_file_writer(rv* out, const char* m, RObj* o, rv* args) {
         if (o) o->native = NULL;
         return ST_OK;
     }
-    if (!f) return rt_internal("FileWriter ohne Datei");
+    if (!f) return rt_internal("FileWriter without a file");
     const char* path = rt_s(o->slots[0])->data;
     if (!strcmp(m, "sync")) {
         if (fflush(f) != 0) return path_io_error(path);
@@ -8785,7 +8785,7 @@ static int native_file_writer(rv* out, const char* m, RObj* o, rv* args) {
         if (!ok) return path_io_error(path);
         return ST_OK;
     }
-    return rt_internal("FileWriter: unbekannte Methode");
+    return rt_internal("FileWriter: unknown method");
 }
 
 static int in_fill(void);
@@ -8879,7 +8879,7 @@ static int native_streams(rv* out, const char* m, rv* args) {
         errno = why;
         return path_io_error(err ? "stderr" : "stdout");
     }
-    return rt_internal("Streams: unbekannte Methode");
+    return rt_internal("Streams: unknown method");
 }
 
 /* ================================================================ cres.io: Dateien, Verzeichnisse, Pfade
@@ -8918,7 +8918,7 @@ static int text_result(rv* out, Buf* b, const char* path) {
     xfree(b->p);
     Buf m = { 0 };
     if (path) buf_fmt(&m, "%s: ", path);
-    buf_str(&m, "kein gültiges UTF-8");
+    buf_str(&m, "Invalid UTF-8");
     int st = rt_throw_std("cres.core.FormatException", m.p);
     xfree(m.p);
     return st;
@@ -9040,7 +9040,7 @@ static int native_file(rv* out, const char* m, RObj* o, rv* args) {
         return ST_OK;
     }
     if (NF("readAllText") || NF("readAllBytes")) {
-        if (!o || o->len < 1) return rt_internal("File ohne Pfad");
+        if (!o || o->len < 1) return rt_internal("File without a path");
         const char* p = rt_s(o->slots[0])->data;
         FILE* f = open_file(p, FM_READ);
         if (!f) return path_io_error(p);
@@ -9124,7 +9124,7 @@ static int native_file(rv* out, const char* m, RObj* o, rv* args) {
         *out = rv_i64(info.size);
         return ST_OK;
     }
-    return rt_internal("File: unbekannte Methode");
+    return rt_internal("File: unknown method");
 }
 
 /* Zeilen einer Datei (R-13.31); der Pfad steht im ersten Fach */
@@ -9146,7 +9146,7 @@ static int native_file_lines(rv* out, const char* m, RObj* o, rv* args) {
         if (o) o->native = NULL;
         return ST_OK;
     }
-    if (!file) return rt_internal("FileLines ohne Datei");
+    if (!file) return rt_internal("FileLines without a file");
     const char* path = rt_s(o->slots[0])->data;
     if (NF("readRest")) {
         Buf b = { 0 };
@@ -9207,7 +9207,7 @@ static int native_file_lines(rv* out, const char* m, RObj* o, rv* args) {
         if (c == '\n' && line.n && line.p[line.n - 1] == '\r') line.n--;
         return text_result(out, &line, NULL);
     }
-    return rt_internal("FileLines: unbekannte Methode");
+    return rt_internal("FileLines: unknown method");
 }
 
 /* Zustand eines SaveFile: temporäre Datei neben dem Ziel, beim commit umbenannt. Beide Pfade
@@ -9277,11 +9277,11 @@ static int save_open(rv* out, rv path) {
 static int native_save_file(rv* out, const char* m, RObj* o, rv* args) {
     if (NF("open")) return save_open(out, args[0]);
     SaveState* s = o ? (SaveState*)o->native : NULL;
-    if (!s) return rt_internal("SaveFile ohne Zustand");
+    if (!s) return rt_internal("SaveFile without a state");
     if (NF("cancel")) { save_cancel(s); return ST_OK; }
     if (s->done) {
         Buf msg = { 0 };
-        buf_fmt(&msg, "%s: Schreibvorgang ist beendet", s->target);
+        buf_fmt(&msg, "%s: the save is already finished", s->target);
         return io_error_text(&msg, rt_str_c(s->target));
     }
     if (NF("commit")) {
@@ -9310,7 +9310,7 @@ static int native_save_file(rv* out, const char* m, RObj* o, rv* args) {
         errno = e;
         return ok ? ST_OK : save_fail(s);
     }
-    return rt_internal("SaveFile: unbekannte Methode");
+    return rt_internal("SaveFile: unknown method");
 }
 
 static int native_dir(rv* out, const char* m, rv* args) {
@@ -9385,7 +9385,7 @@ static int native_dir(rv* out, const char* m, rv* args) {
         errno = e;
         return r != 0 ? path_io_error(p) : ST_OK;
     }
-    return rt_internal("Dir: unbekannte Methode");
+    return rt_internal("Dir: unknown method");
 }
 
 static int native_path(rv* out, const char* m, rv* args) {
@@ -9429,7 +9429,7 @@ static int native_path(rv* out, const char* m, rv* args) {
         if (NF("extension")) cut = dot > cut ? dot + 1 : p->len;
         buf_add(&b, p->data + cut, p->len - cut);
     } else {
-        return rt_internal("Path: unbekannte Methode");
+        return rt_internal("Path: unknown method");
     }
     *out = buf_take(&b);
     return ST_OK;
@@ -9449,7 +9449,7 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
             if (!strcmp(name + 25, "dropSlot")) return rt_vec_drop_slot(out, self, args);
             if (!strcmp(name + 25, "closeGap")) return rt_vec_close_gap(out, self, args);
         }
-        if (!o) return rt_internal("Sammlung ohne Objekt");
+        if (!o) return rt_internal("collection without an object");
         return native_collection(out, o, name, args, at_cursor);
     }
     if (name[5] == 'i' && name[8] != 'C' && !strncmp(name, "cres.io.", 8)) {
@@ -9465,11 +9465,11 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
     }
     if (name[5] == 't' && !strncmp(name, "cres.text.", 10)) {
         if (!strncmp(name + 10, "StringBuilder.", 14)) {
-            if (!o) return rt_internal("StringBuilder ohne Objekt");
+            if (!o) return rt_internal("StringBuilder without an object");
             return native_string_builder(out, o, name + 24, args);
         }
         if (!strncmp(name + 10, "StringView.", 11)) {
-            if (!o) return rt_internal("StringView ohne Objekt");
+            if (!o) return rt_internal("StringView without an object");
             return string_view(out, o, name + 21, args);
         }
     }
@@ -9562,12 +9562,12 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
     if (IS("cres.native.Native.lastError")) { *out = rt_str_c(dyn_last_error ? dyn_last_error : ""); return ST_OK; }
     if (IS("cres.native.Parcel.put")) {
         /* M21: Der Wert liegt im Fach des Felds content; der Besitz geht an das Paket. */
-        if (!o || o->len < 1) return rt_internal("Parcel ohne Objekt");
+        if (!o || o->len < 1) return rt_internal("Parcel without an object");
         o->slots[0] = args[0];
         return ST_OK;
     }
     if (IS("cres.native.Parcel.open")) {
-        if (!o || o->len < 1) return rt_internal("Parcel ohne Objekt");
+        if (!o || o->len < 1) return rt_internal("Parcel without an object");
         if (o->slots[0].tag == RT_I64) return rt_fatal("NativeError", "The parcel is empty");
         *out = o->slots[0];
         o->slots[0] = rv_i64(0);
@@ -9644,10 +9644,10 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         RStr* key = rt_s(args[0]);
         int unset = name[13] == 'u';
         if (key->len == 0 || memchr(key->data, '=', (size_t)key->len) || memchr(key->data, 0, (size_t)key->len))
-            return rt_throw_std("cres.core.ArgumentException", "ungültiger Name einer Umgebungsvariablen");
+            return rt_throw_std("cres.core.ArgumentException", "Invalid name of an environment variable");
         const char* value = unset ? "" : rt_s(args[1])->data;
         if (!unset && memchr(value, 0, (size_t)rt_s(args[1])->len))
-            return rt_throw_std("cres.core.ArgumentException", "ungültiger Wert einer Umgebungsvariablen");
+            return rt_throw_std("cres.core.ArgumentException", "Invalid value of an environment variable");
         int r = 0;
         mu_lock(&env_mu);
 #ifdef _WIN32
@@ -9670,7 +9670,7 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         r = unset ? unsetenv(key->data) : setenv(key->data, value, 1);
 #endif
         mu_unlock(&env_mu);
-        if (r) return rt_throw_std("cres.core.ArgumentException", "Umgebungsvariable lässt sich nicht setzen");
+        if (r) return rt_throw_std("cres.core.ArgumentException", "Could not set the environment variable");
         return ST_OK;
     }
     if (IS("cres.env.Env.varNames")) {
@@ -9765,7 +9765,7 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         return ST_OK;
     }
 #undef IS
-    return rt_fatal("InternalError", "%s ist nicht eingebaut", name);
+    return rt_fatal("InternalError", "%s is not built in", name);
 }
 
 /* ================================================================ Hilfen für den erzeugten Code */
@@ -9881,7 +9881,7 @@ const RTy* rt_targ(rv self, int32_t cls, int idx) {
 
 int rt_new_param(rv* out, const RTy* t) {
     if (!t || t->kind != RTK_NAMED || !rt_classes[t->def])
-        return rt_internal("new T(): T ist zur Laufzeit nicht bekannt (Typargumente generischer Methoden werden noch nicht mitgeführt)");
+        return rt_internal("new T(): T is not known at run time");
     const RClass* c = rt_classes[t->def];
     RObj* o = rt_obj_new(c, t->args, t->n);
     int st = c->dflt(o, NULL);
@@ -9907,7 +9907,7 @@ int rt_no_method(rv* ret, rv self, rv* args) {
     (void)ret;
     (void)self;
     (void)args;
-    return rt_internal("die Klasse ist nicht iterierbar");
+    return rt_internal("the class is not iterable");
 }
 
 RT_TLS const RTy* rt_cmp_ty = NULL;
@@ -10796,7 +10796,7 @@ static int native_sync(rv* out, const char* name, RObj* o, rv* args) {
         int with = name[12] == 'W';
         int task = name[strlen(name) - 1] == 'k';
         rv f = args[with];
-        if (f.tag != RT_FUNC) return rt_internal("Thread ohne Rumpf");
+        if (f.tag != RT_FUNC) return rt_internal("thread without a body");
         int64_t tid;
         int st = sync_start(&tid, (RFun*)f.v.p, with ? args[0] : rv_void(), with, 0);
         if (st) return st;
@@ -10822,11 +10822,11 @@ static int native_sync(rv* out, const char* name, RObj* o, rv* args) {
     }
     if (SY("ThreadPool.start") || SY("ThreadPool.submit")) {
         rv f = args[0];
-        if (f.tag != RT_FUNC) return rt_internal("Aufgabe ohne Rumpf");
+        if (f.tag != RT_FUNC) return rt_internal("task without a body");
         mu_lock(&sync_mu);
         int known = sync_find_group(id) != NULL;
         mu_unlock(&sync_mu);
-        if (!known) return rt_internal("Pool fehlt");
+        if (!known) return rt_internal("pool is missing");
         int64_t tid;
         int st = sync_start(&tid, (RFun*)f.v.p, rv_void(), 0, id);
         if (st) return st;
@@ -10844,7 +10844,7 @@ static int native_sync(rv* out, const char* name, RObj* o, rv* args) {
     if (SY("Thread.release") || SY("Task.release")) return sync_release(id);
     if (SY("Scope.spawn")) {
         rv f = args[0];
-        if (f.tag != RT_FUNC) return rt_internal("Thread ohne Rumpf");
+        if (f.tag != RT_FUNC) return rt_internal("thread without a body");
         RFun* body = (RFun*)f.v.p;
         if (!rt_mt) rt_mt = 1;
         RT_RC_INC(&body->rc);      /* der Thread hält einen eigenen Verweis auf den Rumpf */
@@ -11101,7 +11101,7 @@ static int sync_select_wait(rv* out, int64_t sid, int64_t nanos) {
     SyncSel* s = sync_find_sel(sid);
     if (!s) {
         mu_unlock(&sync_mu);
-        return rt_internal("Select fehlt");
+        return rt_internal("Select is missing");
     }
     if (nanos < 0 && s->n == 0) {
         mu_unlock(&sync_mu);
@@ -11162,7 +11162,7 @@ static int native_sync_more(rv* out, const char* name, int64_t id, rv* args) {
         SyncSel* s = sync_find_sel(id);
         if (!s) {
             mu_unlock(&sync_mu);
-            return rt_internal("Select fehlt");
+            return rt_internal("Select is missing");
         }
         if (s->n == s->cap) {
             int64_t cap = s->cap ? s->cap * 2 : 4;
@@ -12036,7 +12036,7 @@ static int native_child(rv* out, const char* name, RObj* o, rv* args) {
     }
     if (PR("Child.wait") || PR("Child.waitNanos")) {
         RtProc* p = proc_find(id);
-        if (!p) return rt_internal("Child fehlt");
+        if (!p) return rt_internal("Child is missing");
         int timeout = 0;
         int st = proc_wait(p, PR("Child.wait") ? -1 : (args[0].v.i < 0 ? 0 : args[0].v.i), 1, &timeout);
         if (st) return st;
@@ -12681,7 +12681,7 @@ static int net_accept_raw(RtNet* l, int64_t end, RtSock* result, char* peer_text
 
 static int net_accept(rv* out, int64_t id, int64_t nanos) {
     RtNet* l = net_find(id);
-    if (!l) return rt_internal("Socket fehlt");
+    if (!l) return rt_internal("Socket is missing");
     RtSock s = RT_NO_SOCK;
     char text[80];
     int st = net_accept_raw(l, net_deadline(nanos), &s, text, sizeof text);
@@ -12779,7 +12779,7 @@ static int64_t net_read_end(RtNet* c, int64_t nanos, int64_t end) {
 
 static int net_read(rv* out, int64_t id, int64_t max, int64_t nanos) {
     RtNet* c = net_find(id);
-    if (!c) return rt_internal("Socket fehlt");
+    if (!c) return rt_internal("Socket is missing");
     int64_t end = net_deadline(nanos);
     for (;;) {
         if (c->nbuf > 0) {
@@ -12805,7 +12805,7 @@ static int net_read(rv* out, int64_t id, int64_t max, int64_t nanos) {
 
 static int net_read_line(rv* out, int64_t id, int64_t nanos) {
     RtNet* c = net_find(id);
-    if (!c) return rt_internal("Socket fehlt");
+    if (!c) return rt_internal("Socket is missing");
     int64_t end = net_deadline(nanos);
     int64_t searched = 0;
     for (;;) {
@@ -12910,7 +12910,7 @@ static int native_net(rv* out, const char* name, rv* args) {
     }
     if (NN("address")) {
         RtNet* c = net_find(args[0].v.i);
-        if (!c) return rt_internal("Socket fehlt");
+        if (!c) return rt_internal("Socket is missing");
         struct sockaddr_storage sa;
         socklen_t len = sizeof sa;
         int r = args[1].v.i ? getpeername(c->s, (struct sockaddr*)&sa, &len) : getsockname(c->s, (struct sockaddr*)&sa, &len);
@@ -12925,7 +12925,7 @@ static int native_net(rv* out, const char* name, rv* args) {
     }
     if (NN("setReadLimit")) {
         RtNet* c = net_find(args[0].v.i);
-        if (!c) return rt_internal("Socket fehlt");
+        if (!c) return rt_internal("Socket is missing");
         c->rlimit = args[1].v.i > 0 ? args[1].v.i : 0;
         *out = rv_void();
         return ST_OK;
@@ -12939,7 +12939,7 @@ static int native_net(rv* out, const char* name, rv* args) {
     if (NN("readLine")) return net_read_line(out, args[0].v.i, args[1].v.i);
     if (NN("readAll")) {
         RtNet* c = net_find(args[0].v.i);
-        if (!c) return rt_internal("Socket fehlt");
+        if (!c) return rt_internal("Socket is missing");
         while (!c->eof) {
             int timeout = 0;
             int st = net_fill(c, 65536, net_read_end(c, -1, INT64_MAX), &timeout);
@@ -13011,7 +13011,7 @@ static int native_net(rv* out, const char* name, rv* args) {
     }
     if (NN("sendTo")) {
         RtNet* u = net_find(args[0].v.i);
-        if (!u) return rt_internal("Socket fehlt");
+        if (!u) return rt_internal("Socket is missing");
         const char* ip = rt_s(args[1])->data;
         int64_t port = args[2].v.i;
         Buf target = { 0 };
@@ -13036,7 +13036,7 @@ static int native_net(rv* out, const char* name, rv* args) {
     }
     if (NN("receive")) {
         RtNet* u = net_find(args[0].v.i);
-        if (!u) return rt_internal("Socket fehlt");
+        if (!u) return rt_internal("Socket is missing");
         int64_t end = net_deadline(args[1].v.i);
         unsigned char* data = (unsigned char*)xmalloc(65536);
         for (;;) {

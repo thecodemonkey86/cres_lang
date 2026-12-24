@@ -1,0 +1,2 @@
+// Name: - vor einer Zeichenmarke
+class T { void m(char c) { switch (c) { case -'a': f(); } } }

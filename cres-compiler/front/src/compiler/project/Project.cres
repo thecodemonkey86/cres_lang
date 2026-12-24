@@ -329,6 +329,9 @@ public:
     // Dateien mit Fehlererholung lesen (M26, nur der Sprachserver): eine Datei mit Syntaxfehlern
     // gehört dann trotzdem zum Arbeitsbereich, alle ihre Syntaxfehler stehen in diags
     bool recoverSyntax = false;
+    // Eine Datei hat keinen Baum (Syntaxfehler oder nicht lesbar): Ihre Deklarationen fehlen, und
+    // was die Prüfung danach meldete, folgte nur daraus (R-1.5). Im Sprachserver nie gesetzt
+    bool treeless = false;
     // Sprachserver (M26): Bäume der letzten Prüfung je pathKey. Eine Datei mit demselben Text
     // wird nicht neu gelesen, ihr Baum behält seine Knotennummern; neue Bäume werden ab der
     // Nummer idBase nummeriert. Nach dem Laden stehen hier nur noch die Bäume der Dateien,
@@ -770,11 +773,13 @@ private:
     void addParsed(string path, i64 project, string? expected, own ParsedFile r) mut {
         if (r.readFailed) {
             diag(path, 1, "R-11.1", "Could not read file: " + r.message);
+            treeless = !recoverSyntax;
             return;
         }
         Node? unit = take(mut r.unit);
         if (unit == null) {
             diags.push(new Diag(path, r.line, r.col, "Syntax", r.message));
+            treeless = !recoverSyntax;
             return;
         }
         Node u = unit;

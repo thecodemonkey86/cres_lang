@@ -1,0 +1,2 @@
+// Name: own hinter as
+class T { void m() { x = b as own C; } }

@@ -1,0 +1,50 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-8.19
+// Erwartet: Ausgabe "y1 x11 3 1\n7 2 1\nq2 p22\n12 5"; Exit-Code 0
+// Eine Schleife ohne Aufrufe schreibt ihre Felder und Variablen nur über Tupelziele: Der nächste
+// Durchlauf liest die neuen Werte.
+class A {
+public:
+    string a;
+    string b;
+    i64[] v;
+    i64[] w;
+    constructor() { a = "x"; b = "y"; v = [1, 2, 3]; w = [4]; }
+    void run(i64 n) mut {
+        for (i64 i = 0; i < n; i++) {
+            (a, b) = (b, a + "1");
+        }
+    }
+    i64 sum(i64 n) mut {
+        i64 s = 0;
+        for (i64 i = 0; i < n; i++) {
+            s += v.length;
+            (v, w) = ([7, 8], [9]);
+        }
+        return s;
+    }
+    i64 nested(i64 n) mut {
+        i64 s = 0;
+        i64 k = 0;
+        for (i64 i = 0; i < n; i++) {
+            s += v.length;
+            ((k, v), w) = ((k + 1, [1, 2, 3, 4, 5]), [0]);
+        }
+        return s;
+    }
+}
+
+i32 main(string[] args) {
+    A x = new A();
+    x.run(3);
+    print($"{x.a} {x.b} {x.v.length} {x.w.length}");
+    print($"{x.sum(3)} {x.v.length} {x.w.length}");
+    string p = "p";
+    string q = "q";
+    for (i64 i = 0; i < 3; i++) {
+        (p, q) = (q, p + "2");
+    }
+    print(p + " " + q);
+    print($"{x.nested(3)} {x.v.length}");
+    return 0;
+}

@@ -194,14 +194,14 @@ public:
             }
             return args[0];
         }
-        throw it.internal("Methode " + name);
+        throw it.internal("method " + name);
     }
 
     // M36: Basis 2 bis 36 aus einem Argument, sonst ArgumentException
     static i64 radixArg(mut ByteRuntime it, shared Val v) {
         Wide w = Ops::wideOf(v);
         if (w.neg || w.hi != 0 || w.lo < 2 || w.lo > 36) {
-            throw it.stdException("cres.core.ArgumentException", "Basis außerhalb von 2 bis 36: " + w.text());
+            throw it.stdException("cres.core.ArgumentException", "Base outside 2 to 36: " + w.text());
         }
         return cast<i64>(w.lo);
     }
@@ -330,7 +330,7 @@ public:
     static shared Val partitionPoint(mut ByteRuntime it, shared Val recv, shared Val[] args) {
         shared Obj? o = recv.o;
         if (o == null || (recv.k != Tag::OBJ && recv.k != Tag::SLICE)) {
-            throw it.internal("partitionPoint braucht einen Vektor oder Slice");
+            throw it.internal("partitionPoint requires a vector or slice");
         }
         i64 start = 0;
         i64 end = o.slots.length;
@@ -339,11 +339,11 @@ public:
             end = recv.z;
         }
         if (args.length == 0 || args[0].k != Tag::FUNC) {
-            throw it.internal("Prädikat fehlt");
+            throw it.internal("missing predicate");
         }
         shared Closure? pred = args[0].fn;
         if (pred == null) {
-            throw it.internal("Prädikat fehlt");
+            throw it.internal("missing predicate");
         }
         i64 lo = start;
         i64 hi = end;
@@ -502,7 +502,7 @@ public:
         if (name == "reserve") {
             Wide w = Ops::wideOf(args[0]);
             if (w.neg || w.hi != 0 || w.lo > 1099511627776) {
-                throw it.stdException("cres.core.ArgumentException", "reserve: ungültige Kapazität");
+                throw it.stdException("cres.core.ArgumentException", "reserve: invalid capacity");
             }
             return it.vVoid;
         }
@@ -556,7 +556,7 @@ public:
             }
             return it.vVoid;
         }
-        throw it.internal("Vektor." + name);
+        throw it.internal("Vector." + name);
     }
 
     // Stabiles Mergesort über eine Reihenfolge der Indizes (R-13.16, M17); die C-Laufzeit
@@ -697,7 +697,7 @@ public:
             if (name == "tryParse") {
                 return it.vNull;
             }
-            throw it.stdException("cres.core.FormatException", "keine Zahl: " + text);
+            throw it.stdException("cres.core.FormatException", "Not a number: " + text);
         }
         if (name == "join") {
             string sep = argStr(args, 0);
@@ -729,7 +729,7 @@ public:
             } catch (FormatException e) {
             }
             if (s == null) {
-                throw it.stdException("cres.core.FormatException", "kein gültiges UTF-8");
+                throw it.stdException("cres.core.FormatException", "Invalid UTF-8");
             }
             return Val::ofStr(s);
         }

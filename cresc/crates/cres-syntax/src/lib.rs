@@ -94,7 +94,7 @@ mod check {
             ExprStmt::Expr(e) | ExprStmt::Void(e) => {
                 let allowed = matches!(
                     e.kind,
-                    ExprKind::Call { .. }
+                    ExprKind::Call { fmt: None, .. }
                         | ExprKind::PostInc(_)
                         | ExprKind::PostDec(_)
                         | ExprKind::Unary { op: UnaryOp::PreInc | UnaryOp::PreDec, .. }
@@ -287,5 +287,53 @@ mod tests {
         assert_eq!(shape("s as Foo ? a : b"), "((s as T) ? a : b)");
         assert_eq!(shape("x?.y.z()"), "x?.y.z(0)");
         assert_eq!(shape("i32::MAX - 1"), "(::MAX Sub 1)");
+    }
+
+    #[test]
+    fn meldungen() {
+        // Die Anweisung steht in Zeile 3 ab Spalte 8 (ab 0 gezählt): Spalte und Meldung des Fehlers
+        let message = |stmt: &str| {
+            let src = format!("class T {{\n    void m() {{\n        {stmt}\n    }}\n}}\n");
+            let e = parse(&src, &preprocess::default_symbols()).err().unwrap_or_else(|| panic!("{stmt}: no error"));
+            assert_eq!(e.span.line, 3, "{stmt}");
+            format!("{} {}", e.span.col, e.message)
+        };
+        let table = [
+            ("x = $\"{a // b}\";", "17 Expected expression, a placeholder cannot contain a comment"),
+            ("x = $\"{a /* b */}\";", "17 Expected expression, a placeholder cannot contain a comment"),
+            ("x = $\"{a\";", "14 Expected expression, unterminated placeholder in an interpolated string literal"),
+            ("x = $\"a}b\";", "15 Expected expression, unmatched '}' in an interpolated string literal (write '}}' for a brace)"),
+            ("x = $\"a", "12 Expected expression, unterminated interpolated string literal"),
+            ("x = $\"\\q\";", "14 Expected expression, invalid escape sequence"),
+            ("x = $\"{\"a\\q\"}\";", "17 Expected expression, invalid escape sequence"),
+            ("x = $\"{b ? 1 : 2}\";", "17 A conditional expression in a placeholder must be in parentheses"),
+            ("x = $\"{v[0}\";", "18 Expected ']', found '}'"),
+            ("x = \"\\u{110000}\";", "13 Expected expression, invalid escape sequence"),
+            ("x = 'ab';", "12 Expected expression, invalid character literal"),
+            ("x = \"a", "12 Expected expression, invalid string literal"),
+            ("x = \u{A0} 1;", "12 Expected expression, unexpected character U+00A0"),
+            ("x = @1;", "12 Expected expression, unexpected character '@'"),
+            ("x = /* a", "12 Expected expression, unterminated block comment"),
+            ("x = a b;", "14 Expected ';', found 'b'"),
+            ("i32 a = b i32 c = 2;", "18 Expected ';', found 'i32'"),
+            ("return b }", "17 Expected ';', found '}'"),
+            ("if (b = 1) { }", "14 Expected ')', found '='"),
+            ("f(a b);", "12 Expected ')', found 'b'"),
+            ("x = v[a b];", "16 Expected ']', found 'b'"),
+            ("x = $\"{a b}\";", "17 Expected '}', found 'b'"),
+            ("x = 1 + (i32 a) => a;", "17 Expected expression, found 'i32'"),
+            ("x = t.0.1e5;", "17 Expected ';', found 'e5'"),
+            ("switch (a) { case -\"a\": f(); }", "27 Expected number, found '\"a\"'"),
+            ("switch (a) { case $\"a\": f(); }", "26 An interpolated string literal cannot be a case label"),
+            ("for (own B b : v) { }", "13 own is not allowed before a loop variable: the loop keeps the element"),
+            ("x = a as own B;", "17 own is not allowed after as: a downcast does not transfer ownership"),
+            ("x = cast<own i64>(a);", "17 own is not allowed in cast<...>: the values it converts have no owner"),
+            ("ref own B b = v;", "12 own is not allowed after ref: a borrow does not own the value"),
+            ("x = (mut own i64 a) => a;", "17 own is not allowed next to mut: a parameter is either borrowed or owned"),
+            ("x = ((own i64 a, i64 b)) => a;", "14 own is not allowed before a part of a borrowed tuple: write it before the parentheses"),
+        ];
+        for (stmt, expected) in table {
+            assert_eq!(message(stmt), expected, "{stmt}");
+        }
     }
 }

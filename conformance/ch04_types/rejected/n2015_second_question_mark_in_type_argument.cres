@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.39
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch als Typargument gibt es T?? nicht).
+package conformance.ch04;
+
+class B { public: constructor() { } }
+
+class T {
+public:
+    static void f(Func<shared B? ?, i32> g) { } // FEHLER
+}

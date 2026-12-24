@@ -1,10 +1,12 @@
 // Bedingte Kompilierung (Kapitel 11, R-11.23 bis R-11.25), gleichwertig zu
 // cresc/crates/cres-syntax/src/preprocess.rs: Direktiven und die Zeilen inaktiver Zweige
 // werden durch Leerzeilen ersetzt, damit Zeilennummern erhalten bleiben. Inaktive Zweige
-// werden nicht geprüft, die Bedingungen von Direktiven dagegen immer.
+// werden nicht geprüft, die Direktiven darin und ihre Bedingungen dagegen immer. Direktiven
+// werden zeilenweise erkannt, bevor es Kommentare gibt, also auch in einem Blockkommentar.
 package compiler.pre;
 
 using cres.collections.Set;
+using compiler.lexer.Lexer;
 
 export class DirectiveError : Exception {
 public:
@@ -128,14 +130,45 @@ public:
         return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
     }
 
+    // Leerraum in einer Direktivzeile wie im übrigen Quelltext (Kapitel 2), kein anderes
+    // Unicode-Leerzeichen
+    static bool blank(char c) {
+        return c == ' ' || c == '\t' || c == '\r';
+    }
+
+    static string strip(string s) {
+        i64 from = 0;
+        i64 to = s.length;
+        while (from < to && blank(s[from])) {
+            from++;
+        }
+        while (to > from && blank(s[to - 1])) {
+            to--;
+        }
+        return s.substring(from, to);
+    }
+
+    // Eine Direktive ist eine Zeile, deren erstes Zeichen nach Leerraum # ist (R-11.23)
+    static bool isDirective(string line) {
+        for (char c : line) {
+            if (c == '#') {
+                return true;
+            }
+            if (!blank(c)) {
+                return false;
+            }
+        }
+        return false;
+    }
+
     static CondToken[] tokenize(string text, i32 line) {
-        string t = text.trimEnd();
+        string t = strip(text);
         CondToken[] tokens = [];
         i64 i = 0;
         while (i < t.length) {
             char c = t[i];
             bool more = i + 1 < t.length;
-            if (c.isWhitespace()) {
+            if (blank(c)) {
                 i++;
             } else if (c == '&' && more && t[i + 1] == '&') {
                 tokens.push(CondToken::And);
@@ -159,7 +192,7 @@ public:
                 }
                 tokens.push(CondToken::Symbol(t.substring(start, i)));
             } else {
-                throw new DirectiveError(line, "invalid condition \"" + t + "\"");
+                throw new DirectiveError(line, "invalid condition: unexpected character " + Lexer::shown(c));
             }
         }
         return tokens;
@@ -189,16 +222,49 @@ private:
         return true;
     }
 
+    // Länge des Namens am Anfang von s (nur Buchstaben)
+    static i64 nameLength(string s) {
+        i64 n = 0;
+        while (n < s.length && letter(s[n])) {
+            n++;
+        }
+        return n;
+    }
+
+    // Hinter #else und #endif steht höchstens ein Zeilenkommentar (R-11.23)
+    static void noRest(string directive, string rest, i32 line) {
+        if (rest.length > 0) {
+            string hint = directive == "else" && rest.startsWith("if") ? " (use #elif)" : "";
+            throw new DirectiveError(line, "unexpected '" + rest + "' after #" + directive + hint);
+        }
+    }
+
+    // Keine Direktive; bei # if ein Hinweis auf den Leerraum
+    static DirectiveError unknown(string body, i32 line) {
+        i64 n = nameLength(body);
+        if (n > 0) {
+            return new DirectiveError(line, "unknown directive #" + body.substring(0, n));
+        }
+        string inner = strip(body);
+        string word = inner.substring(0, nameLength(inner));
+        string hint = "";
+        if (word == "if" || word == "elif" || word == "else" || word == "endif") {
+            hint = " (write #" + word + " without a space)";
+        }
+        return new DirectiveError(line, "unknown directive #" + body + hint);
+    }
+
 public:
     // Wendet die Direktiven mit den gesetzten Symbolen an (R-11.24); wirft DirectiveError.
     static string run(string source, Set<string> symbols) {
         string[] out = [];
         Level[] stack = [];
         i32 number = 0;
-        for (string line : source.split("\n")) {
+        for (string raw : source.split("\n")) {
             number++;
-            string stripped = line.trim();
-            if (!stripped.startsWith("#")) {
+            // eine BOM am Dateianfang gehört nicht zum Text (R-11.1)
+            string line = number == 1 && raw.startsWith("\uFEFF") ? raw.substring(1, raw.length) : raw;
+            if (!isDirective(line)) {
                 if (allActive(stack)) {
                     out.push(line);
                 } else {
@@ -206,22 +272,17 @@ public:
                 }
                 continue;
             }
+            string stripped = strip(line);
             string body = stripped.substring(1, stripped.length);
-            i64 nameLen = 0;
-            while (nameLen < body.length && letter(body[nameLen])) {
-                nameLen++;
-            }
-            string directive = stripped;
-            string rest = "";
-            if (nameLen > 0) {
-                directive = body.substring(0, nameLen);
-                rest = body.substring(nameLen, body.length).trimStart();
-            }
+            i64 nameLen = nameLength(body);
+            string directive = body.substring(0, nameLen);
+            string rest = body.substring(nameLen, body.length);
             // Zeilenkommentar nach einer Direktive (R-11.23)
             i64? comment = rest.indexOf("//");
             if (comment != null) {
-                rest = rest.substring(0, comment).trimEnd();
+                rest = rest.substring(0, comment);
             }
+            rest = strip(rest);
             if (directive == "if") {
                 bool outer = allActive(stack);
                 bool value = evaluate(rest, symbols, number);
@@ -235,24 +296,22 @@ public:
                 stack[top].active = stack[top].outer && !stack[top].taken && value;
                 stack[top].taken = stack[top].taken || value;
             } else if (directive == "else") {
-                if (stack.length == 0 || stack[stack.length - 1].seenElse || rest.length > 0) {
+                if (stack.length == 0 || stack[stack.length - 1].seenElse) {
                     throw new DirectiveError(number, "#else without a matching #if");
                 }
+                noRest(directive, rest, number);
                 i64 top = stack.length - 1;
                 stack[top].active = stack[top].outer && !stack[top].taken;
                 stack[top].taken = true;
                 stack[top].seenElse = true;
             } else if (directive == "endif") {
-                if (stack.length == 0 || rest.length > 0) {
+                if (stack.length == 0) {
                     throw new DirectiveError(number, "#endif without a matching #if");
                 }
+                noRest(directive, rest, number);
                 Level gone = stack.pop();
             } else {
-                string shown = directive;
-                if (nameLen == 0) {
-                    shown = stripped.substring(1, stripped.length);
-                }
-                throw new DirectiveError(number, "unknown directive #" + shown);
+                throw unknown(body, number);
             }
             out.push("");
         }

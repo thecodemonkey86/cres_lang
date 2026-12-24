@@ -148,9 +148,11 @@ Die Testprogramme liegen in `conformance/ch09_exceptions/`. Die Syntax prüft `c
 | R-9.6 – R-9.8 catch | `a01_throw_and_catch.cres`, `a02_rethrow.cres`; Laufzeit `l18_catch_type_arguments.cres` | `n03_catch_non_exception_type.cres`, `n11_catch_nullable_type.cres`, `n12_catch_ownership_mode.cres`, `n04_used_after_rethrow.cres` |
 | R-9.7 unerreichbarer catch | `a04_warning.cres` | – |
 | R-9.9, R-9.10 finally | `a01_throw_and_catch.cres`, `l01_finally.cres`, `l09_finally_exception_suppresses.cres`, `l1536_exception_caught_inside_finally.cres` | `n05_return_in_finally.cres`, `n06_throw_in_finally.cres`, `n07_break_from_finally.cres`, `n1535_throw_in_try_inside_finally.cres` |
+| R-9.10 `continue` aus `finally` (24.12.2026) | – | `n2058_continue_from_finally.cres` |
 | R-9.11, R-9.12 Unwinding | `l02_unwinding.cres`, `l06_exception_from_destructor.cres` | – |
 | R-9.13 Konstruktoren | `l03_constructor_throws.cres` | – |
 | R-9.2, R-9.14 Programmfehler | `l04_uncatchable_program_error.cres`, `l07_exception_leaves_finally_after_program_error.cres`, `l08_second_program_error_during_cleanup.cres` | – |
+| R-9.14 Meldung bei einem zweiten Programmfehler (24.12.2026) | Laufzeit `l2012_text_of_second_program_error.cres` | – |
 | R-9.15, R-9.16 ungefangene Exception, Stacktrace | `l05_stacktrace.cres`, `l12_describe_throws.cres` | – |
 | R-9.9, R-9.11 `try` unter Sperren (24.12.2026) | Laufzeit `l1223_try_under_locks.cres` | – |
 | R-9.17 Stand nach Exceptions und Sprüngen | `a02_rethrow.cres`; Laufzeit `l1050_state_after_finally.cres` bis `l1055_finally_reads_returned_borrow.cres` | `n08_move_in_try.cres`, `n13_finally_replaces_returned_borrow.cres`, `n1000_finally_moves_before_break.cres` bis `n1015_constructor_break_without_field.cres`, `n14_finally_clears_source_of_returned_loop_element.cres`, `n15_finally_clears_receiver_of_returned_result.cres`, `n16_finally_replaces_side_of_returned_choice.cres` |

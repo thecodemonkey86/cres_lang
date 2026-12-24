@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.18
+// Aussage: R-8.18/h
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine const-Variable wird bei der Deklaration gesetzt).
+package conformance.ch08;
+
+class T {
+public:
+    static i32 f() {
+        const i32 x; // FEHLER
+        return x;
+    }
+}

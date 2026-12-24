@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 4 – muss übersetzt werden.
+// Regel: R-4.39
+// Je Ebene eines Typs steht ein ?: am Element, am Vektor, am Tupel und an seinen Teilen.
+package conformance.ch04;
+
+class T {
+public:
+    static i64 f(i32?[]? v, (i32?, string?)? t, Func<i32?, i32?>? g, i32?[2]?[]? w) {
+        if (v == null || t == null || g == null || w == null) {
+            return 0;
+        }
+        i32? a = g(v[0]);
+        i32? b = t.0;
+        return (a ?? b) == null ? 1 : w.length;
+    }
+}

@@ -1,0 +1,2 @@
+// Name: own vor einem Teil einer zerlegenden Schleife
+class T { void m() { for ((own B b, i64 k) : v) { } } }

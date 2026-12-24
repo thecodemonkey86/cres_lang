@@ -26,6 +26,7 @@ Das Referenzmodell `fr-model/places/model.py` leitet die Urteile der Kombination
 | R-4.23/h | Ist `e` nicht `shared`, steht das Ergebnis an keiner Stelle, die ihren Wert besitzt: weder in einer Variablen `C?` noch mit `var`, in einer Zuweisung, als `own`-Argument, in `return`, als Ergebnis eines Lambdas, als Element eines Literals oder in einem Ziel `shared C?`. | abgelehnt |
 | R-4.23/i | R-4.23/h gilt auch, wenn `e` kein Ort ist (`make() as C`). | abgelehnt |
 | R-4.23/j | Erlaubt sind `ref`, ein geliehener Parameter `C?`, der Vergleich mit `null` und `?.`. | angenommen |
+| R-4.23/k | Vor `C` steht keine Besitzform: `own`, `shared` und `weak` hinter `as` sind Fehler (`own` entschieden am 23.12.2026). | abgelehnt |
 
 ### R-4.41 weak (Teil über kopierbare Typen)
 
@@ -68,8 +69,10 @@ Das Referenzmodell `fr-model/places/model.py` leitet die Urteile der Kombination
 | R-4.49/z | `t?.i` an einem `(T₁, …, Tₙ)?` liefert `Tᵢ₊₁?`. | angenommen |
 | R-4.49/aa | Ein Index außerhalb ist ein Fehler beim Übersetzen. | abgelehnt |
 | R-4.49/ab | Einen berechneten Index gibt es nicht. | abgelehnt |
-| R-4.49/ac | Folgt eine Ziffernfolge direkt auf `.` oder `?.`, ist sie eine Ganzzahl: `t.0.1` ist Element 1 von Element 0. | angenommen |
+| R-4.49/ac | Eine Ziffernfolge hinter `.` oder `?.` ist eine Ganzzahl, auch nach Leerraum oder einem Kommentar: `t.0.1` und `t. 0.1` sind Element 1 von Element 0. | angenommen |
 | R-4.49/ad | Andere Typen als Tupel haben keinen Elementzugriff, auch `Entry` nicht. | abgelehnt |
+| R-4.49/ae | Hinter `.` und `?.` ist ein Exponent ein Fehler: `t.0.1e5` (24.12.2026). | abgelehnt |
+| R-4.49/af | `t.i(…)` ruft einen Funktionswert im Element auf wie in einem Feld (R-10.17; 24.12.2026). | Laufzeit |
 
 Entscheidung: Entwurfsentscheidungen §24e (Tupel als Orte, M54), präzisiert am 15. und 16.12.2026; R-4.49/k und /r geändert am 17.12.2026 (§24f).
 
@@ -313,7 +316,7 @@ R-5.24/d bis /p stehen in Kapitel 5, Abschnitt „Schreibrecht eines Ergebnisses
 | R-8.4/d | `(a, b) = (b, a);` vertauscht die Werte, bei `own`-Werten mit zwei Moves. | Laufzeit |
 | R-8.4/e | Ein Tupelziel steht nur links von `=`; `(a, b) += e;` ist ein Fehler. | abgelehnt |
 | R-8.4/f | Ein Tupel-Literal auf der rechten Seite übernimmt die Elementtypen der Ziele: `(a, b) = (1, 2);` gilt für zwei `i8`. | angenommen |
-| R-8.4/g | Dieselbe Variable oder derselbe Feldpfad kommt in einem Tupelziel nur einmal vor; `(x, x) = e;` ist ein Fehler. | abgelehnt |
+| R-8.4/g | Dieselbe Variable oder derselbe Feldpfad kommt in einem Tupelziel nur einmal vor, auch nicht in zwei inneren Tupeln; `(x, x) = e;` ist ein Fehler. | abgelehnt |
 | R-8.4/h | Elemente mit Index wie in `(a[i], a[j]) = (a[j], a[i]);` bleiben erlaubt und werden von links nach rechts zugewiesen. | Laufzeit |
 | R-8.4/i | Ein Tupelelement darf Ziel sein: `(t.0, t.1) = (t.1, t.0);` vertauscht. | Laufzeit |
 | R-8.4/j | Für Elementpfade gilt dasselbe wie für Feldpfade: Derselbe Pfad kommt nur einmal vor, und ein Pfad und sein Anfang (`(t, t.0) = e;`, `(t.0, t.0.1) = e;`) stehen nicht zusammen in einem Tupelziel. | abgelehnt |
@@ -329,6 +332,7 @@ R-5.24/d bis /p stehen in Kapitel 5, Abschnitt „Schreibrecht eines Ergebnisses
 | R-8.4/t | Beginnt das Ziel an einem Ergebnis `ref mut T` oder an einer Auswahl, ist das Objekt dort bis dahin lesend gesperrt. | Laufzeit |
 | R-8.4/u | Die Objekte auf dem Pfad des Ziels bleiben bis zum Ende der Anweisung am Leben, auch wenn die rechte Seite einen Verweis auf dem Pfad ersetzt (F-12). | Laufzeit |
 | R-8.4/v | Ob eine Variable in den Teilausdrücken eines Tupelziels zugewiesen, verfügbar und verengt ist, richtet sich nach dem Zustand nach `e` und nach den Zuweisungen an die Ziele davor: `(s, a[s.length]) = (null, 1);` ist auch bei verengtem `s` ein Fehler. | abgelehnt, Laufzeit |
+| R-8.4/w | In einem geschachtelten Tupelziel wie `((x, y), z) = e;` gilt die Reihenfolge von links nach rechts über alle Ebenen (24.12.2026). | Laufzeit |
 
 Entscheidungen: §21 (R-8.4 präzisiert am 8. und 14.12.2026) und §24e (16.12.2026); der Anfang vor einem Index (R-8.4/n und /q) ergänzt am 24.12.2026. R-8.4/s bis /u stehen in Kapitel 5, Abschnitt „Ziele von Zuweisungen“.
 
@@ -354,6 +358,7 @@ Entscheidungen: §21 (R-8.4 präzisiert am 8. und 14.12.2026) und §24e (16.12.2
 | R-8.18/e | Das gilt auch über Elemente und Felder darunter: `t.v = 7;`, `t.0.v = 7;` und `t.v.bump();` sind Fehler (F-1), auch durch einen `shared`-Verweis in einem Element oder Feld; die Ausnahme /g gilt nur für die Variable selbst. | abgelehnt |
 | R-8.18/f | Aus einer `const`-Variable darf verschoben werden; der neue Besitzer bestimmt, ob das Objekt veränderbar ist (F-5). | Laufzeit |
 | R-8.18/g | Bei einer `const`-Variable, die ein geteiltes Objekt oder einen geteilten Wert hält, ist nur der Verweis konstant: Er wird nicht neu zugewiesen, das Objekt dahinter bleibt veränderbar (V-8). | Laufzeit, abgelehnt |
+| R-8.18/h | `const i32 x;` ohne Initialisierer ist ein Fehler, auch im Kopf von `for` (24.12.2026). | abgelehnt |
 
 Entscheidungen: §14 (`const` gilt tief), §24e (Elemente einer `const`-Variable), §24f (F-1, F-5; 17.12.2026), §24l (`const shared`; 22.12.2026).
 
@@ -362,7 +367,7 @@ Entscheidungen: §14 (`const` gilt tief), §24e (Elemente einer `const`-Variable
 | Aussage | Inhalt | Pflichten |
 |---|---|---|
 | R-8.19/a | Zuweisungen sind Anweisungen und stehen sonst nur im Kopf einer `for`-Schleife. | abgelehnt |
-| R-8.19/b | Ziel ist eine Variable, ein Feld, ein Element eines Arrays oder Vektors, ein Tupelelement oder ein Tupel aus Zielen. | Laufzeit |
+| R-8.19/b | Ziel ist eine Variable, ein Feld, ein Element eines Arrays oder Vektors, ein Tupelelement oder ein Tupel aus Zielen, auch geschachtelt. | Laufzeit |
 | R-8.19/c | Ein Ort über `?.` ist kein Ziel (R-6.16). | abgelehnt |
 | R-8.19/d | Der Wert wird nach Kapitel 4 umgewandelt; für Besitz gilt Kapitel 5. | angenommen |
 | R-8.19/e | Eine Zuweisung an einen String-Index ist ein Fehler. | abgelehnt |
@@ -422,6 +427,7 @@ Entscheidungen: §21 (R-8.19 präzisiert am 8.12.2026), §24c (primitive Orte, M
 | R-8.23/i | `for (mut T x : c)` ohne `mut` vor der Quelle ist ein Fehler. | abgelehnt |
 | R-8.23/j | Über Elemente einer Sammlung von einem nicht kopierbaren Typ `T` ist eine Schleifenvariable und ein Teil einer Zerlegung mit dem Typ `shared T` ein Fehler; über Elemente vom Typ `shared T` hält eine Schleifenvariable dieses Typs einen eigenen Verweis. | Laufzeit, abgelehnt |
 | R-8.23/k | In `for (mut T x : mut c)` ist `T` bei einem kopierbaren Elementtyp genau dieser Typ (R-5.9/i). | abgelehnt |
+| R-8.23/l | `own` vor `T` oder vor einem Teil der Zerlegung ist ein Fehler (entschieden am 23.12.2026). | abgelehnt |
 
 Nur die Teile von R-8.23 über Orte; die Quellen der Schleife und die Zerlegung ohne `mut` stehen im Kapitel.
 
@@ -438,6 +444,8 @@ Nur die Teile von R-8.23 über Orte; die Quellen der Schleife und die Zerlegung 
 | R-8.24/g | Eine Konstante ist eine Marke, wenn ihr vereinbarter Typ sich von selbst in den Typ des `switch` umwandelt; ob ihr Wert hineinpasst, zählt nicht. | Laufzeit, abgelehnt |
 | R-8.24/h | Ist der Gegenstand eine Auswahl (`b ? x : y`, `x ?? y`) oder ein Ergebnis `ref T` auf einer Auswahl, gilt R-8.24/a für beide Seiten. | abgelehnt, Laufzeit |
 | R-8.24/i | Eine Bindung mit kopierbarem Typ darf der Zweig setzen, auch in einem Element, als `mut`-Argument, mit `ref mut`, `replace` und `take`; der Wert des Enums bleibt, wie er ist. Eine Bindung jedes anderen Typs ist kein Ziel. | Laufzeit, abgelehnt |
+| R-8.24/j | Ein Minuszeichen steht in einer Marke nur vor einer Zahl, nicht vor einem Zeichen oder String (24.12.2026). | Laufzeit, abgelehnt |
+| R-8.24/k | Ein Interpolationsliteral ist keine Marke, auch nicht ohne Platzhalter (24.12.2026). | abgelehnt |
 
 Nur diese Teile von R-8.24; doppelte Marken, Vollständigkeit und gleiche Bindungen mehrerer Marken stehen im Kapitel. Entscheidungen: §24k (F-24, 22.12.2026), §24l (22.12.2026).
 

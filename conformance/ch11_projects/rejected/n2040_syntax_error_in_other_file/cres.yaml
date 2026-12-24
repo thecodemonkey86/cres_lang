@@ -1,0 +1,9 @@
+# Konformitätstest Kapitel 11 – muss abgelehnt werden.
+# Regel: R-1.5
+# Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (was in der Datei mit dem Syntaxfehler steht, gilt nicht als unbekannt).
+name: shapes
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src

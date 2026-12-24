@@ -169,6 +169,9 @@ pub struct Workspace {
     expect_version: Option<Version>,
     /// `lock`: ohne vorhandene Sperrdatei auflösen (R-11.30)
     ignore_lock: bool,
+    /// Eine Datei hat keinen Baum (Syntaxfehler oder nicht lesbar): Ihre Deklarationen fehlen, und
+    /// was die Prüfung danach meldete, folgte nur daraus (R-1.5)
+    pub treeless: bool,
 }
 
 /// Eine Abhängigkeit mit `version` (R-11.15, R-11.19)
@@ -406,6 +409,7 @@ impl Workspace {
             Ok(s) => s,
             Err(e) => {
                 self.diag(path, 1, "R-11.1", format!("Could not read file: {e}"));
+                self.treeless = true;
                 return;
             }
         };
@@ -420,7 +424,10 @@ impl Workspace {
                 let text = if chains.any() { source } else { String::new() };
                 self.files.push(SourceFile { path: path.to_path_buf(), project, unit, expected_package: expected, chains, text, syms })
             }
-            Err(e) => self.diags.push(Diag::error(path, e.span, "Syntax", e.message)),
+            Err(e) => {
+                self.diags.push(Diag::error(path, e.span, "Syntax", e.message));
+                self.treeless = true;
+            }
         }
     }
 

@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 11 – muss übersetzt werden.
+// Regel: R-11.23, R-11.25
+// Vor # und in der Bedingung stehen Leerzeichen und Tabulatoren; ein inaktiver Zweig darf alles
+// enthalten, was keine Direktive ist, auch einen offenen String und einen offenen Kommentar.
+package conformance.ch11;
+
+  #if never_set	&&	( debug||release )   // inaktiv
+class Foo { "offen /* { $"{
+	#elif !never_set
+class Foo {
+public:
+    static i32 f() { return 1; }
+}
+ 	#else
+}}}
+  #endif // Ende
+
+class Bar {
+public:
+    static i32 g() { return Foo::f(); }
+}

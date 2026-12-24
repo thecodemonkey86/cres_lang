@@ -198,7 +198,7 @@ public:
         string[] out = [];
         {
             ref TypeDef d = p.defs[i];
-            string kind = "klasse";
+            string kind = "class";
             if (d.kind == DefKind::Mixin) {
                 kind = "mixin";
             } else if (d.kind == DefKind::Enum) {
@@ -211,13 +211,13 @@ public:
             if (d.isAbstract) {
                 flags = flags + " abstract";
             }
-            out.push("typ " + i.toString() + " " + d.fullName() + " " + kind + flags + " projekt=" + d.project.toString());
+            out.push("type " + i.toString() + " " + d.fullName() + " " + kind + flags + " project=" + d.project.toString());
             if (d.tparams.length > 0) {
                 out.push("  tparams " + tparamList(p, T, d.tparams));
             }
             i64 b = d.baseType;
             if (b >= 0) {
-                out.push("  basis " + p.show(T, b));
+                out.push("  base " + p.show(T, b));
             }
             for (i64 k = 0; k < d.imports.length; k++) {
                 out.push("  import " + p.show(T, d.imports[k]) + pos(d.importLines[k], d.importCols[k]));
@@ -233,7 +233,7 @@ public:
                 if (f.hasInit) {
                     fl = fl + " init";
                 }
-                out.push("  feld " + accessName(f.access) + fl + " " + f.name + ": " + p.show(T, f.ty) + pos(f.line, f.col));
+                out.push("  field " + accessName(f.access) + fl + " " + f.name + ": " + p.show(T, f.ty) + pos(f.line, f.col));
             }
             for (MethodInfo m : d.methods) {
                 string fl = "";
@@ -247,7 +247,7 @@ public:
                     fl = fl + " mut";
                 }
                 if (!m.hasBody) {
-                    fl = fl + " ohne-rumpf";
+                    fl = fl + " no-body";
                 }
                 string ret = "void";
                 if (m.ret.kind == RetKind::Val) {
@@ -262,17 +262,17 @@ public:
                 if (m.tparams.length > 0) {
                     tps = "<" + tparamList(p, T, m.tparams) + ">";
                 }
-                out.push("  methode " + accessName(m.access) + fl + " " + m.name + tps + "(" + paramList(p, T, m.params) + ") -> " + ret + pos(m.line, m.col));
+                out.push("  method " + accessName(m.access) + fl + " " + m.name + tps + "(" + paramList(p, T, m.params) + ") -> " + ret + pos(m.line, m.col));
             }
             for (CtorInfo c : d.ctors) {
                 string bs = "";
                 if (c.callsBase) {
                     bs = " base";
                 }
-                out.push("  konstruktor " + accessName(c.access) + "(" + paramList(p, T, c.params) + ")" + bs + pos(c.line, c.col));
+                out.push("  constructor " + accessName(c.access) + "(" + paramList(p, T, c.params) + ")" + bs + pos(c.line, c.col));
             }
             if (d.hasDtor) {
-                out.push("  destruktor");
+                out.push("  destructor");
             }
             if (d.hasCopy) {
                 out.push("  copy" + pos(d.copyLine, d.copyCol));
@@ -282,7 +282,7 @@ public:
                 if (v.hasValue) {
                     value = " = " + v.value.toString();
                 }
-                out.push("  variante " + v.name + "(" + paramList(p, T, v.fields) + ")" + value);
+                out.push("  variant " + v.name + "(" + paramList(p, T, v.fields) + ")" + value);
             }
         }
         return out;
@@ -388,20 +388,20 @@ public:
         Workspace ws = Workspace::load(input, stdDir, release);
         i64 i = 0;
         for (Project p : ws.projects) {
-            string kind = "bibliothek";
+            string kind = "library";
             if (p.kind == ProjectKind::Executable) {
-                kind = "programm";
+                kind = "executable";
             }
             string flags = "";
             if (p.isStd) {
                 flags = flags + " std";
             }
             if (p.singleFile) {
-                flags = flags + " einzeldatei";
+                flags = flags + " single-file";
             }
             string? rv = p.registryVersion;
             if (rv != null) {
-                flags = flags + " verzeichnis";
+                flags = flags + " registry";
             }
             // R-15.15: native und ob das Projekt C-Code mitbringt
             if (p.native) {
@@ -410,7 +410,7 @@ public:
             if (p.bringsC) {
                 flags = flags + " c-code";
             }
-            print("projekt " + i.toString() + " " + p.name + " " + kind + flags + " " + p.dir);
+            print("project " + i.toString() + " " + p.name + " " + kind + flags + " " + p.dir);
             string? m = p.mainFile;
             if (m != null) {
                 print("  main " + Diags::displayPath(m, new Path(p.dir)));
@@ -423,7 +423,7 @@ public:
                 for (i64 d : p.deps) {
                     deps.push(d.toString());
                 }
-                print("  abhängig " + string::join(" ", deps));
+                print("  depends " + string::join(" ", deps));
             }
             string[] allowed = [];
             for (i64 k = 0; k < p.deps.length; k++) {
@@ -439,9 +439,9 @@ public:
             }
             for (i64 k = 0; k < p.nativeLibs.length; k++) {
                 // R-15.19: gebaut aus Quellen, optional oder fertig
-                string how = "fertig";
+                string how = "prebuilt";
                 if (p.nativeLibs[k].built()) {
-                    how = p.nativeLibs[k].isShared ? "gebaut shared" : "gebaut";
+                    how = p.nativeLibs[k].isShared ? "built shared" : "built";
                 } else if (p.nativeLibs[k].optional) {
                     how = "optional";
                 }
@@ -466,10 +466,10 @@ public:
             if (f.hasMain()) {
                 mainMark = " main";
             }
-            print("datei " + Diags::displayPath(f.path, new Path(ws.projects[f.project].dir)) + " projekt=" + f.project.toString() + " paket=" + pkg + " erwartet=" + exp + " typen=" + f.typeNames() + mainMark);
+            print("file " + Diags::displayPath(f.path, new Path(ws.projects[f.project].dir)) + " project=" + f.project.toString() + " package=" + pkg + " expected=" + exp + " types=" + f.typeNames() + mainMark);
         }
         for (i64 k = 0; k < ws.resolvedNames.length; k++) {
-            print("gewählt " + ws.resolvedNames[k] + " " + ws.resolvedVersions[k] + " " + ws.resolvedSums[k]
+            print("selected " + ws.resolvedNames[k] + " " + ws.resolvedVersions[k] + " " + ws.resolvedSums[k]
                 + (ws.resolvedNative[k] ? " native" : ""));
         }
         Path baseDir = Diags::inputDir(input);
@@ -603,12 +603,12 @@ public:
             string full = p.defs[i].fullName();
             for (string line : defLines(p, T, i)) {
                 string text = line;
-                if (text.startsWith("typ ")) {
-                    // "typ N name art flags projekt=P" -> "art flags"
+                if (text.startsWith("type ")) {
+                    // "type N name art flags project=P" -> "art flags"
                     string[] words = text.split(" ");
                     string[] kept = [];
                     for (i64 k = 3; k < words.length; k++) {
-                        if (!words[k].startsWith("projekt=")) {
+                        if (!words[k].startsWith("project=")) {
                             kept.push(words[k]);
                         }
                     }
@@ -616,7 +616,7 @@ public:
                     continue;
                 }
                 text = text.trim();
-                if (text.startsWith("feld private") || text.startsWith("methode private") || text.startsWith("konstruktor private")) {
+                if (text.startsWith("field private") || text.startsWith("method private") || text.startsWith("constructor private")) {
                     continue;
                 }
                 i64? at = text.indexOf(" @");

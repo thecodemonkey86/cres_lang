@@ -1,0 +1,2 @@
+// Name: own in cast<...>
+class T { void m() { x = cast<own i64>(1); } }

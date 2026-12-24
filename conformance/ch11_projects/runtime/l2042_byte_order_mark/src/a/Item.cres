@@ -1,0 +1,9 @@
+﻿#if debug || release
+package a;
+#endif
+
+export class Item {
+public:
+    static i32 n() { return 1; }
+    static string text() { return "marked"; }
+}

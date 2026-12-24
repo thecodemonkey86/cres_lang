@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.17, R-8.13
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Ergebnis des Aufrufs bleibt unbenutzt).
+package conformance.ch10;
+
+class T {
+public:
+    static void f((Func<i32>, i32) t) {
+        t.0(); // FEHLER
+    }
+}

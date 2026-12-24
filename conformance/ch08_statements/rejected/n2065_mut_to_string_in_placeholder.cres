@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.29
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Platzhalter liest seinen Wert nur; toString() mut zählt nicht).
+package conformance.ch08;
+
+class A {
+    i32 n = 0;
+public:
+    string toString() mut { n++; return n.toString(); }
+}
+
+class T {
+public:
+    static string f(mut A a) {
+        string s = a.toString();
+        return s + $"{a}"; // FEHLER
+    }
+}

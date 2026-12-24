@@ -1,0 +1,2 @@
+// Name: Interpolationsliteral als Marke
+class T { void m(string s) { switch (s) { case $"a": f(); } } }

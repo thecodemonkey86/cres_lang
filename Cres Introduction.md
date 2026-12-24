@@ -70,6 +70,8 @@ The decisions on which the chapters are based are recorded with date and status 
 - reports the required warnings, and
 - passes the conformance test suite (Chapter 14, R-14.7).
 
+If a file violates Chapter 2 or 3 or cannot be read (R-11.1), its declarations are missing. The implementation then reports only the syntax errors of all files and the errors of loading the projects (Chapter 11), but not that something is unknown or that `main` is missing (added on 24.12.2026). The language server goes on checking as far as it has a syntax tree despite the error (Tools, T-2.9).
+
 **R-1.6 (Limits of the implementation).** An implementation may have limits (size of memory, depth of calls) but must meet the minimum values from Chapter 12. If a program exceeds a limit, that is a program error and not undefined behavior.
 
 ## 6. Status

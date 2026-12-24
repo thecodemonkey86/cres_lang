@@ -1,0 +1,2 @@
+// Name: einzelnes } im Text eines Interpolationsliterals
+class T { void m() { x = $"a } b"; } }

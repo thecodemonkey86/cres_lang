@@ -12,6 +12,13 @@ use crate::ast::*;
 use crate::interp::FormatSpec;
 use crate::lexer::{Keyword as K, Punct as P, Span, Token, TokenKind as T};
 
+const NO_OWN_MUT: &str = "own is not allowed next to mut: a parameter is either borrowed or owned";
+const NO_OWN_AS: &str = "own is not allowed after as: a downcast does not transfer ownership";
+const NO_OWN_CAST: &str = "own is not allowed in cast<...>: the values it converts have no owner";
+const NO_OWN_REF: &str = "own is not allowed after ref: a borrow does not own the value";
+const NO_OWN_LOOP: &str = "own is not allowed before a loop variable: the loop keeps the element";
+const NO_OWN_PART: &str = "own is not allowed before a part of a borrowed tuple: write it before the parentheses";
+
 /// Ein Syntaxfehler mit Position.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SyntaxError {
@@ -519,6 +526,7 @@ impl Parser {
 
     fn param(&mut self) -> PResult<Param> {
         let mutable = self.eat_k(K::Mut);
+        self.no_own(mutable, NO_OWN_MUT)?;
         let ty = self.ty(TypeCtx::Plain)?;
         let name = self.ident()?;
         Ok(Param { ty, mutable, name })
@@ -558,9 +566,27 @@ impl Parser {
         Ok(ReturnType::Type(self.ty(TypeCtx::Plain)?))
     }
 
+    /// `own` steht nur, wo ein Wert besessen wird (Grammatik: `unownedType`). `here`: Dies ist
+    /// eine Stelle ohne `own`; der Typ steht noch bevor.
+    fn no_own(&mut self, here: bool, message: &str) -> PResult<()> {
+        if here && self.is_k(K::Own) {
+            return self.hole_failure(self.span(), message.into());
+        }
+        Ok(())
+    }
+
+    /// Wie `no_own` für einen schon gelesenen Typ
+    fn unowned(&mut self, ty: &Type, message: &str) -> PResult<()> {
+        if ty.ownership == Some(Ownership::Own) {
+            return self.hole_failure(ty.span, message.into());
+        }
+        Ok(())
+    }
+
     /// Der Typ hinter `ref`: `shared` und `weak` nur vor einem Vektor oder festen Array, dort gehören
     /// sie zu den Elementen (R-5.17); vor einem Objekt nimmt `ref` die Form von dem, was es leiht.
     fn borrow_type(&mut self) -> PResult<Type> {
+        self.no_own(true, NO_OWN_REF)?;
         let span = self.span();
         let ownership = if self.eat_k(K::Shared) {
             Some(Ownership::Shared)
@@ -634,6 +660,7 @@ impl Parser {
                 args.push(TypeArg::Void);
             } else {
                 let mutable = self.eat_k(K::Mut);
+                self.no_own(mutable, NO_OWN_MUT)?;
                 let ty = self.ty(TypeCtx::Plain)?;
                 args.push(TypeArg::Type { ty, mutable });
             }
@@ -672,8 +699,9 @@ impl Parser {
 
     fn array_size(&mut self) -> PResult<ArraySize> {
         if let T::Int(v) = self.kind(0).clone() {
+            let span = self.span();
             self.bump();
-            return Ok(ArraySize::Int(v));
+            return Ok(ArraySize::Int(v, span));
         }
         if let Some(s) = self.attempt(|p| p.static_ref()) {
             return Ok(ArraySize::Static(s));
@@ -684,7 +712,7 @@ impl Parser {
     /// Kann an `offset` ein Ausdruck beginnen?
     fn starts_expression(&self, offset: usize) -> bool {
         match self.kind(offset) {
-            T::Ident(_) | T::Int(_) | T::Float(_) | T::Str(_) | T::Char(_) => true,
+            T::Ident(_) | T::Int(_) | T::Float(_) | T::Str(_) | T::Char(_) | T::Interp(_) => true,
             T::Keyword(k) => matches!(
                 k,
                 K::This | K::Base | K::New | K::Cast | K::Copy | K::True | K::False | K::Null | K::Own
@@ -910,6 +938,11 @@ impl Parser {
                 p.expect_p(P::Colon)?;
                 Ok((parts, muts))
             }) {
+                for (ty, _) in &parts {
+                    if let VarType::Type(t) = ty {
+                        self.unowned(t, NO_OWN_LOOP)?;
+                    }
+                }
                 let borrow_mut = self.eat_k(K::Mut);
                 let iter = self.expression()?;
                 self.expect_p(P::RParen)?;
@@ -925,6 +958,9 @@ impl Parser {
             p.expect_p(P::Colon)?;
             Ok((ty, mutable, name))
         }) {
+            if let VarType::Type(t) = &ty {
+                self.unowned(t, NO_OWN_LOOP)?;
+            }
             let borrow_mut = self.eat_k(K::Mut);
             let iter = self.expression()?;
             self.expect_p(P::RParen)?;
@@ -997,21 +1033,21 @@ impl Parser {
         Ok(StmtKind::Switch { subject, cases })
     }
 
+    /// pattern : '-'? (IntLiteral | floatLiteral) | caseLiteral | (identifier | staticRef) …
     fn pattern(&mut self) -> PResult<Pattern> {
-        let negative = self.is_p(P::Minus);
-        let lit_at = usize::from(negative);
-        if let Some(lit) = self.literal_at(lit_at) {
-            if negative {
-                self.bump();
-            }
+        if matches!(self.kind(0), T::Interp(_)) {
+            let span = self.span();
+            return self.hole_failure(span, "An interpolated string literal cannot be a case label".into());
+        }
+        let negative = self.eat_p(P::Minus);
+        if negative && !matches!(self.kind(0), T::Int(_) | T::Float(_)) {
+            return self.fail("number");
+        }
+        if let Some(lit) = self.literal_at(0) {
             self.bump();
             let id = self.expr_id();
             self.literals.push(LiteralSite { id, literal: lit.clone(), context: LiteralContext::Pattern { negative } });
             return Ok(Pattern::Literal { id, negative, lit });
-        }
-        if negative {
-            self.bump();
-            return self.fail("literal");
         }
         let name = match self.attempt(|p| p.static_ref()) {
             Some(s) => PatternName::Static(s),
@@ -1149,6 +1185,7 @@ impl Parser {
             return Ok((param, stmts));
         }
         for (i, (ty, name)) in vars.into_iter().enumerate() {
+            self.unowned(&ty, NO_OWN_PART)?;
             let prim = ty.ownership.is_none() && ty.suffixes.is_empty() && matches!(ty.base, BaseType::Primitive(_));
             let at = name.span;
             let obj = Expr { kind: ExprKind::Name(Ident { name: pn.clone(), span: at }), span: at, id: self.expr_id() };
@@ -1232,6 +1269,7 @@ impl Parser {
             }
             left = match op {
                 None => {
+                    self.no_own(true, NO_OWN_AS)?;
                     let ty = self.ty(TypeCtx::AfterAs)?;
                     Expr { kind: ExprKind::As { expr: Box::new(left), ty }, span, id: self.expr_id() }
                 }
@@ -1342,6 +1380,9 @@ impl Parser {
     }
 
     /// staticRef : (qualifiedName typeArgs? | primitiveType) '::' identifier
+    /// Ein Name allein ist auch ein Ausdruck: Fehlt dahinter `::`, scheitert der Versuch, ohne
+    /// dass es als Fehler zählt (sonst hieße jedes fehlende `;` nach einem Namen "Expected
+    /// '::'"). Nach einem einfachen Typ und bei `List<T>.create()` ist `::` gemeint.
     fn static_ref(&mut self) -> PResult<StaticRef> {
         let span = self.span();
         let owner = if let Some(prim) = self.primitive() {
@@ -1350,6 +1391,9 @@ impl Parser {
         } else {
             let name = self.qualified_name()?;
             let args = if self.is_p(P::Lt) { self.attempt(|p| p.type_args()).unwrap_or_default() } else { Vec::new() };
+            if !self.is_p(P::ColonColon) && (args.is_empty() || !self.is_p(P::Dot)) {
+                return Err(Fail);
+            }
             StaticOwner::Named(TypeName { name, args })
         };
         self.expect_p(P::ColonColon)?;
@@ -1381,7 +1425,8 @@ impl Parser {
     /// Schreibt das Interpolationsliteral am aktuellen Token um (R-8.29): Textteile und
     /// Platzhalter werden mit `+` verkettet, jeder Platzhalter wird zu `e.toString()` bzw. zu den
     /// Aufrufen aus `cres.fmt.Fmt`, die seine Formatangabe verlangt. Der Aufruf, der den Wert in
-    /// Text wandelt, trägt `fmt` (für die Prüfung, R-8.29 und R-13.115).
+    /// Text wandelt, trägt `fmt` (für die Prüfung, R-8.29 und R-13.115), die Aufrufe darum
+    /// `$pad`; keiner davon ist ein Aufruf im Sinn von R-8.12 und R-8.14.
     fn interpolation(&mut self, text: &str, at: Span) -> PResult<Expr> {
         let cs: Vec<char> = text.chars().collect();
         let (l, c0) = (at.line, at.col);
@@ -1418,7 +1463,7 @@ impl Parser {
             if i >= n {
                 break;
             }
-            let end = crate::lexer::hole_end(&cs, i + 1).expect("the lexer checked the placeholder");
+            let end = crate::lexer::hole_end(&cs, i + 1).unwrap_or_else(|(why, _)| unreachable!("the lexer checked the placeholder: {why}"));
             holes = true;
             let hole: String = cs[i + 1..end - 1].iter().collect();
             let h = self.placeholder(&hole, l, c0 + 3 + i as u64)?;
@@ -1538,12 +1583,12 @@ impl Parser {
             self.member_call(e, "toString", None, Some(mark), at)
         };
         if fs.plus {
-            v = self.fmt_call("forceSign", v, None, None, at);
+            v = self.fmt_call("forceSign", v, None, Some("$pad".into()), at);
         }
         if !fs.width.is_empty() {
             let w = self.lit(Literal::Int(FormatSpec::number(&fs.width)), Span { line: l, col: sc + fs.width_at as u64 });
             let f = if fs.zero { "padZero" } else if fs.left { "padRight" } else { "padLeft" };
-            v = self.fmt_call(f, v, Some(w), None, at);
+            v = self.fmt_call(f, v, Some(w), Some("$pad".into()), at);
         }
         v
     }
@@ -1635,6 +1680,7 @@ impl Parser {
             T::Keyword(K::Cast) => {
                 self.bump();
                 self.expect_p(P::Lt)?;
+                self.no_own(true, NO_OWN_CAST)?;
                 let ty = self.ty(TypeCtx::Plain)?;
                 self.expect_p(P::Gt)?;
                 let expr = Box::new(self.paren_expr()?);
@@ -1648,7 +1694,10 @@ impl Parser {
                 Some(s) => ExprKind::Static(s),
                 None => ExprKind::Name(self.ident()?),
             },
-            _ if self.primitive().is_some() => ExprKind::Static(self.static_ref()?),
+            // ein einfacher Typ beginnt nur mit '::' einen Ausdruck; i32.parse(s) meint '::'
+            _ if self.primitive().is_some() && (self.is_p_at(1, P::ColonColon) || self.is_p_at(1, P::Dot)) => {
+                ExprKind::Static(self.static_ref()?)
+            }
             _ => return self.fail("expression"),
         };
         Ok(Expr { kind, span, id: self.expr_id() })

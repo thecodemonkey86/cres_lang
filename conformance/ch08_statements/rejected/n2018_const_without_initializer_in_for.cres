@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.18
+// Aussage: R-8.18/h
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch im Kopf von for wird eine const-Variable gesetzt).
+package conformance.ch08;
+
+class T {
+public:
+    static void f(i32 n) {
+        for (const i32 y; n > 5; ) { // FEHLER
+            return;
+        }
+    }
+}

@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.29, R-4.23
+// Erwartet: Ausgabe "C|no C 1|"; Exit-Code 0
+// Hinter `as C ?` beginnt ein Interpolationsliteral den ersten Zweig von ?: wie jeder andere Ausdruck.
+class S { public: constructor() { } }
+class C : S { public: constructor() : base() { } }
+
+i32 main(string[] args) {
+    S s = new C();
+    S o = new S();
+    i32 n = 1;
+    string a = null == s as C ? $"no C {n}" : "C";
+    string b = null == o as C ? $"no C {n}" : "C";
+    string c = null != s as C ? $"" : $"{n}";
+    print(a + "|" + b + "|" + c);
+    return 0;
+}

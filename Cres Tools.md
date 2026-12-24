@@ -19,7 +19,7 @@ The interpreter `cresc` has none of these tools. The source code is in `cres-com
 
 ## 1. Formatting style
 
-**T-1.1 (Only whitespace).** `crescc fmt` changes only whitespace: indentation, the spaces between the tokens of a line, blank lines and spaces at the end of a line. It keeps the order and text of all tokens, comments and preprocessor lines, and it keeps every line break between two tokens. It does not wrap long lines and does not join short ones.
+**T-1.1 (Only whitespace).** `crescc fmt` changes only whitespace: indentation, the spaces between the tokens of a line, blank lines and spaces at the end of a line. It keeps the order and text of all tokens, comments and preprocessor lines, and it keeps every line break between two tokens. It does not wrap long lines and does not join short ones. A BOM at the beginning of the file (Chapter 11, R-11.1) is removed (added on 24.12.2026).
 
 **T-1.2 (Check after formatting).** The formatter splits the result into tokens again and compares them with the tokens of the input: kind and text of every token, comments and directives included. If they differ, it reports an internal error and leaves the file unchanged. Formatting a formatted file changes nothing.
 

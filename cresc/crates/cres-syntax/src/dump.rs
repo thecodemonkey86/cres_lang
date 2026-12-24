@@ -328,7 +328,7 @@ impl D {
                 TypeSuffix::Array(size) => {
                     self.open("array", "", None);
                     match size {
-                        ArraySize::Int(v) => self.line("int", v, None),
+                        ArraySize::Int(v, _) => self.line("int", v, None),
                         ArraySize::Name(i) => self.id(i),
                         ArraySize::Static(s) => self.sref(s),
                     }

@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.14
+// Erwartet: Ausgabe "cleanup"; Exit-Code 2; Fehlerausgabe enthält " during cleanup also FailError: second"
+// Die Meldung nennt beide Programmfehler.
+i32 main(string[] args) {
+    try {
+        if (args.length == 0) {
+            fail("first");
+        }
+    } finally {
+        print("cleanup");
+        if (args.length == 0) {
+            fail("second");
+        }
+    }
+    return 0;
+}

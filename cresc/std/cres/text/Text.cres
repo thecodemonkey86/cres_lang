@@ -35,7 +35,7 @@ public:
 
     // Hängt s n-mal aneinander; n >= 0 wird verlangt, sonst Programmfehler.
     static string repeat(string s, i64 n) {
-        if (n < 0) { fail("repeat verlangt n >= 0"); }
+        if (n < 0) { fail("repeat requires n >= 0"); }
         StringBuilder sb = new StringBuilder();
         for (i64 i = 0; i < n; i++) { sb.append(s); }
         return sb.toString();
@@ -44,8 +44,8 @@ public:
     // Teilt s an sep in höchstens limit Teile; der letzte Teil enthält den
     // ungeteilten Rest. limit >= 1 und ein nicht leerer sep werden verlangt.
     static string[] splitLimit(string s, string sep, i64 limit) {
-        if (limit < 1) { fail("splitLimit verlangt limit >= 1"); }
-        if (sep.length == 0) { fail("splitLimit verlangt einen nicht leeren Trenner"); }
+        if (limit < 1) { fail("splitLimit requires limit >= 1"); }
+        if (sep.length == 0) { fail("splitLimit requires a non-empty separator"); }
         string[] all = s.split(sep);
         if (all.length <= limit) { return all; }
         string[] result = [];

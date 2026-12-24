@@ -204,7 +204,7 @@ fn save<T>(index: &mut Option<NonZeroU32>, values: &mut Vec<T>, value: T) {
         values[i.get() as usize - 1] = value;
     } else {
         values.push(value);
-        let i = u32::try_from(values.len()).expect("Zu viele Ausdruckseinträge");
+        let i = u32::try_from(values.len()).expect("Too many expression entries");
         *index = NonZeroU32::new(i);
     }
 }

@@ -1,0 +1,2 @@
+// Name: Blockkommentar in einem Platzhalter
+class T { void m() { x = $"{a /* : */}"; } }

@@ -1,0 +1,6 @@
+﻿using a.Item;
+
+i32 main(string[] args) {
+    print($"{Item::n()} {Item::text()}");
+    return 0;
+}

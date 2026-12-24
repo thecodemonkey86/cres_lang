@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 11 – muss abgelehnt werden.
+// Regel: R-11.23
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (#else hat keine Bedingung, dafür gibt es #elif).
+package conformance.ch11;
+
+#if debug
+class Foo {
+}
+#else if release // FEHLER
+class Bar {
+}
+#endif

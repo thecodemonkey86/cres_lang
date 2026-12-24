@@ -2285,9 +2285,7 @@ private:
             }
         }
         if (n.kind == "assign" && n.kids.length > 0 && n.kids[0].kind == "tuple") {
-            for (Node t : n.kids[0].kids) {
-                noNatName(t);
-            }
+            noNatName(n.kids[0]);
         }
         if (n.kind == "ref" && n.text == "mut" && n.kids.length > 2) {
             Node tg = CGen::unwrap(n.kids[2]);
@@ -2302,8 +2300,10 @@ private:
     }
 
     void noNatName(Node e) mut {
-        if (e.kind == "paren") {
-            noNatName(e.kids[0]);
+        if (e.kind == "paren" || e.kind == "tuple") {
+            for (Node k : e.kids) {
+                noNatName(k);
+            }
         } else if (e.kind == "name") {
             f.noNat.push(e.text);
         }
@@ -4449,7 +4449,7 @@ private:
         for (i64 i = 1; i <= all.length; i++) {
             i64 t = all[i % all.length];
             (i64 via, i64 k) = c.p.implOf(mut c.types, d, t, m.member);
-            string go = "return rt_internal(" + cstr("Methode " + m.name + " ohne Rumpf") + ");";
+            string go = "return rt_internal(" + cstr("method " + m.name + " without a body") + ");";
             if (k >= 0) {
                 go = enter(d, via, k, m, sig, mt);
             }
@@ -4607,7 +4607,7 @@ private:
             }
             b.append("    return cres__M_" + owner.toString() + "_" + member.toString() + "(ret, self, args);\n");
         } else {
-            b.append("    return rt_internal(" + cstr("Methode " + found.name + " ohne Rumpf") + ");\n");
+            b.append("    return rt_internal(" + cstr("method " + found.name + " without a body") + ");\n");
         }
         b.append("}\n\n");
         addFunc(b.toString(), header);
@@ -4657,7 +4657,7 @@ private:
         if (found.hasBody) {
             b.append("    " + ndCase(owner, member, sig, found) + "\n");
         } else {
-            b.append("    return rt_internal(" + cstr("Methode " + found.name + " ohne Rumpf") + ");\n");
+            b.append("    return rt_internal(" + cstr("method " + found.name + " without a body") + ");\n");
         }
         b.append("}\n\n");
         addFunc(b.toString(), header);
@@ -4869,7 +4869,7 @@ private:
                 t.append("    if (!strcmp(full, " + cstr(full) + ") && nargs == " + k.params.length.toString() + ") { RObj* o = rt_obj_new(&cres__CL_" + d.toString() + ", NULL, 0); st = cres__K_" + d.toString() + "_" + k.member.toString() + "(o, args); if (st) { rt_obj_fail(o); return st; } *out = rv_obj(o, F_OWN); return ST_OK; }\n");
             }
         }
-        t.append("    return rt_internal(\"Klasse der Standardbibliothek fehlt\");\n}\n");
+        t.append("    return rt_internal(\"class of the standard library is missing\");\n}\n");
         string rel = "0";
         if (release) {
             rel = "1";
@@ -5229,7 +5229,7 @@ private:
             tryStmt(s);
             return;
         }
-        emit("st = rt_internal(" + cstr("Anweisung " + k) + "); goto " + target() + ";");
+        emit("st = rt_internal(" + cstr("statement " + k) + "); goto " + target() + ";");
     }
 
     // return e in einer nativen Funktion (M31): ein nativer Wert der Ergebnisart geht direkt
@@ -6046,7 +6046,7 @@ private:
             emit("} else if (" + coll + ".tag == RT_OBJ) {");
             emit("    if (" + i + " >= rv_o(" + coll + ")->len) goto " + end + ";");
             emit("    " + xv + " = " + CGen::natAt(coll, i, etag) + ";");
-            emit("} else { st = rt_internal(\"for über diesen Wert\"); goto " + target() + "; }");
+            emit("} else { st = rt_internal(\"for over this value\"); goto " + target() + "; }");
             emit(i + "++;");
             stmt(body);
             popScope();
@@ -6093,7 +6093,7 @@ private:
                 emit("    if (" + i + " >= rt_slice_len(" + coll + ")) goto " + end + ";");
                 emit("    " + item + " = rt_vec_view(rv_o(" + coll + "), rt_slice_from(" + coll + ") + " + i + ");");
             }
-            emit("} else { st = rt_internal(\"for über diesen Wert\"); goto " + target() + "; }");
+            emit("} else { st = rt_internal(\"for over this value\"); goto " + target() + "; }");
             emit(i + "++;");
             pushScope();
             // M31: die Variable hält eine Sicht; wird sie im Rumpf nicht neu belegt, gibt es am
@@ -6856,34 +6856,16 @@ private:
             i64 n = target.kids.length;
             // M50: (a, b) = (x, y) ohne Tupel: erst alle Werte der Reihe nach, dann die Ziele
             Node lit = CGen::unparen(value);
-            string[] vs = [];
-            string arr = "";
             if (!noCompact && lit.kind == "tuple" && lit.kids.length == n) {
+                string[] vs = [];
                 for (Node x : lit.kids) {
                     vs.push(store(x));
                 }
+                assignParts(target, vs);
             } else {
                 string v = store(value);
-                arr = tmpArray(n);
-                call("rt_unpack(" + v + ", " + n.toString() + ", " + arr + ")");
-            }
-            for (i64 i = 0; i < n; i++) {
-                ref Node t = target.kids[i];
-                i64 cellsAt = f.cellP.length;
-                string s = writeSlot(t);
-                string x = tmp();
-                if (arr == "") {
-                    emit(x + " = " + vs[i] + ";");
-                } else {
-                    emit(x + " = (" + arr + ")[" + i.toString() + "];");
-                }
-                i64 tt = typeOf(t);
-                if (tt >= 0) {
-                    convert(x, tt);
-                }
-                string old = exchange(s, x, tt);
-                cellEnd(cellsAt);
-                call("rt_drop(" + old + ")");
+                string[] vs = unpacked(v, n);
+                assignParts(target, vs);
             }
             return;
         }
@@ -6934,6 +6916,43 @@ private:
         emit(old + " = *" + s + "; *" + s + " = " + res + ";");
         cellEnd(cellsAt);
         emit("if (" + old + ".tag == RT_STR) rt_drop(" + old + ");");
+    }
+
+    // Plätze der n Elemente des Tupels v, das dabei aufgeht
+    string[] unpacked(string v, i64 n) mut {
+        string arr = tmpArray(n);
+        call("rt_unpack(" + v + ", " + n.toString() + ", " + arr + ")");
+        string[] out = [];
+        for (i64 i = 0; i < n; i++) {
+            out.push("(" + arr + ")[" + i.toString() + "]");
+        }
+        return out;
+    }
+
+    // Die Teile eines Tupelziels von links nach rechts, auch die eines geschachtelten (R-8.4, R-8.19);
+    // vs sind ihre Werte
+    void assignParts(Node target, string[] vs) mut {
+        for (i64 i = 0; i < target.kids.length; i++) {
+            ref Node t = target.kids[i];
+            if (t.kind == "tuple") {
+                string inner = tmp();
+                emit(inner + " = " + vs[i] + ";");
+                string[] parts = unpacked(inner, t.kids.length);
+                assignParts(t, parts);
+                continue;
+            }
+            i64 cellsAt = f.cellP.length;
+            string s = writeSlot(t);
+            string x = tmp();
+            emit(x + " = " + vs[i] + ";");
+            i64 tt = typeOf(t);
+            if (tt >= 0) {
+                convert(x, tt);
+            }
+            string old = exchange(s, x, tt);
+            cellEnd(cellsAt);
+            call("rt_drop(" + old + ")");
+        }
     }
 
     // Ort eines Ziels; V-1: Das Objekt, in dem er liegt, ist frei
@@ -7076,7 +7095,7 @@ private:
             string cv = lookup(e.text);
             if (cv.startsWith("x")) {
                 // native C-Variable ohne rv-Ort (darf hier nicht ankommen, M7)
-                emit("st = rt_internal(" + cstr(e.text + ": native Variable als Ort") + "); goto " + target() + ";");
+                emit("st = rt_internal(" + cstr(e.text + ": native variable as a place") + "); goto " + target() + ";");
                 return "((rv*)NULL)";
             }
             if (cv != "") {
@@ -7088,7 +7107,7 @@ private:
                 string fthis = f.thisExpr;
                 return fieldSlot(fcls, idx, fthis);
             }
-            emit("st = rt_internal(" + cstr(e.text + " ist unbekannt") + "); goto " + target() + ";");
+            emit("st = rt_internal(" + cstr(e.text + " is unknown") + "); goto " + target() + ";");
             return "((rv*)NULL)";
         }
         if (e.kind == "member") {
@@ -7146,7 +7165,7 @@ private:
             emit(pc + " = rt_place_slot(&" + pl + ");");
             return pc;
         }
-        emit("st = rt_internal(\"kein Zuweisungsziel\"); goto " + target() + ";");
+        emit("st = rt_internal(\"no assignment target\"); goto " + target() + ";");
         return "((rv*)NULL)";
     }
 
@@ -10828,7 +10847,7 @@ private:
             return cur;
         }
         string r = tmp();
-        emit("st = rt_internal(" + cstr("Ausdruck " + k) + "); goto " + target() + ";");
+        emit("st = rt_internal(" + cstr("expression " + k) + "); goto " + target() + ";");
         emit(r + " = rv_null();");
         return r;
     }
@@ -10971,7 +10990,7 @@ private:
                 return r;
             }
         }
-        emit("st = rt_internal(" + cstr(n.text + " ist unbekannt") + "); goto " + target() + ";");
+        emit("st = rt_internal(" + cstr(n.text + " is unknown") + "); goto " + target() + ";");
         return r;
     }
 
@@ -11014,7 +11033,7 @@ private:
             emit(r + " = rt_minmax(" + ctag(owner.text) + ", " + code + ");");
             return r;
         }
-        emit("st = rt_internal(\"statischer Wert\"); goto " + target() + ";");
+        emit("st = rt_internal(\"static value\"); goto " + target() + ";");
         return r;
     }
 
@@ -11381,7 +11400,7 @@ private:
             }
             call("rt_member_len(&" + r + ", " + ov + ", " + bytes + ")");
         } else {
-            emit("st = rt_internal(" + cstr("Feld " + fname + " auf diesem Wert") + "); goto " + target() + ";");
+            emit("st = rt_internal(" + cstr("field " + fname + " on this value") + "); goto " + target() + ";");
         }
         if (safe) {
             closeIf();
@@ -11496,7 +11515,7 @@ private:
         Target? t = targetOf(e);
         string r = tmp();
         if (t == null) {
-            emit("st = rt_internal(\"new ohne Konstruktor\"); goto " + target() + ";");
+            emit("st = rt_internal(\"new without a constructor\"); goto " + target() + ";");
             return r;
         }
         if (t.kind == TargetKind::Ctor) {
@@ -11553,7 +11572,7 @@ private:
             call("rt_new_param(&" + r + ", " + ta + ")");
             return r;
         }
-        emit("st = rt_internal(\"new ohne Konstruktor\"); goto " + target() + ";");
+        emit("st = rt_internal(\"new without a constructor\"); goto " + target() + ";");
         return r;
     }
 
@@ -11803,7 +11822,7 @@ private:
             }
             return r;
         }
-        emit("st = rt_internal(\"Aufrufziel\"); goto " + target() + ";");
+        emit("st = rt_internal(\"call target\"); goto " + target() + ";");
         return r;
     }
 
@@ -11968,7 +11987,7 @@ private:
     void methodCall(string r, Target t, Node callee, Node argsNode) mut {
         ref MethodInfo? mi = t.m;
         if (mi == null) {
-            emit("st = rt_internal(\"Methode fehlt\"); goto " + target() + ";");
+            emit("st = rt_internal(\"method is missing\"); goto " + target() + ";");
             return;
         }
         if (f.sub.keys.length > 0) {
@@ -12260,17 +12279,25 @@ private:
 
     // Aufruf eines Funktionswerts (R-10.17). Liegt er in einem geteilten Objekt, ist es wie bei
     // einem Empfänger bis zum Ende des Aufrufs lesend gesperrt (R-5.10): Weder ein Argument noch die
-    // Funktion selbst kann ihn dann ersetzen
+    // Funktion selbst kann ihn dann ersetzen. In x?.f(…) und x?.0(…) entfällt der Aufruf mit seinen
+    // Argumenten, wenn x null ist (R-6.16)
     void invokeValue(string r, Node callee, Node argsNode) mut {
         i64 capAt = f.capIds.length;
         bool lent = beginOperand(callee, true);
         // M52: ein Lambda und ein Funktionswert aus einem Aufruf (f()(x)) sind Zwischenwerte
         string fv = eval(callee);
+        bool safe = callee.kind == "member" && callee.text == "safe";
+        if (safe) {
+            openSafe(fv, r);
+        }
         tempEmit(fv);
         i64 heldAt = f.heldLocks.length;
         string lab = lent ? beginLock(callee, capAt) : "";
         callValue(r, fv, callee, argsNode);
         endHold(lab, heldAt);
+        if (safe) {
+            closeIf();
+        }
     }
 
     void callValue(string r, string fv, Node callee, Node argsNode) mut {
@@ -12413,7 +12440,7 @@ private:
             endHold(lab, heldAt);
             return;
         }
-        emit("st = rt_internal(" + cstr("eingebaute Funktion " + name) + "); goto " + target() + ";");
+        emit("st = rt_internal(" + cstr("built-in function " + name) + "); goto " + target() + ";");
     }
 
     // ================================================================ Lambdas

@@ -509,7 +509,7 @@ impl<'p> Checker<'p> {
                 Some(S::Expr(ast::ExprStmt::Expr(e))) if matches!(&e.kind, E::Call { callee, .. } if matches!(&callee.kind, E::Name(n) if n.name == "assert")) => vec!["R-9.19"],
                 _ => Vec::new(),
             };
-            self.err_also(body.end, "R-8.26", also, format!("{} endet ohne return", m.name));
+            self.err_also(body.end, "R-8.26", also, format!("{} ends without returning a value", m.name));
         }
         self.frames.pop();
     }
@@ -2111,7 +2111,8 @@ impl<'p> Checker<'p> {
             }
             S::Expr(es) => self.expr_stmt(es, s.span),
             S::Discard(e) => {
-                let is_call = matches!(e.kind, E::Call { .. });
+                // die Umschreibung eines Interpolationsliterals ist kein Aufruf
+                let is_call = matches!(e.kind, E::Call { fmt: None, .. });
                 self.last_call = None;
                 let t = self.expr(e, None);
                 if !is_call {
@@ -2397,14 +2398,13 @@ impl<'p> Checker<'p> {
                 let f = self.frames.last().unwrap();
                 let ok = if is_break { f.loops + f.switches > 0 } else { f.loops > 0 };
                 if !ok {
-                    let rule = if self.is_lambda_frame() {
-                        "R-10.5"
-                    } else if f.in_finally > 0 {
-                        "R-9.10"
+                    // Steht das Ziel des Sprungs um das finally herum, verließe er dieses (R-9.10)
+                    if f.jumps.iter().any(|j| is_break || j.is_loop) {
+                        self.err(s.span, "R-9.10", format!("{word} would exit a finally block"));
                     } else {
-                        "R-8.25"
-                    };
-                    self.err(s.span, rule, format!("{word} outside a loop"));
+                        let rule = if self.is_lambda_frame() { "R-10.5" } else { "R-8.25" };
+                        self.err(s.span, rule, format!("{word} outside a loop"));
+                    }
                 } else {
                     let state = self.flow.clone();
                     self.leave(is_break, state);
@@ -2638,7 +2638,7 @@ impl<'p> Checker<'p> {
     }
 
     fn local_var(&mut self, d: &ast::LocalVarDecl, span: Span) {
-        let kind = if d.is_const { LocalKind::Const } else { LocalKind::Var };
+        let mut kind = if d.is_const { LocalKind::Const } else { LocalKind::Var };
         let mark = self.loans.len();
         let (ty, vt) = match &d.ty {
             ast::VarType::Type(t) => {
@@ -2648,6 +2648,12 @@ impl<'p> Checker<'p> {
                         let it = self.expr(init, Some(&t));
                         self.require(&it, &t, init.span, Some(init));
                         Some(it)
+                    }
+                    None if d.is_const => {
+                        // danach wie eine gesetzte Variable ohne const, damit keine Meldung folgt
+                        self.err(d.name.span, "R-8.18", format!("The const variable {} requires an initializer", d.name.name));
+                        kind = LocalKind::Var;
+                        Some(t.clone())
                     }
                     None => None,
                 };
@@ -2722,6 +2728,7 @@ impl<'p> Checker<'p> {
         }
         match (&d.init, vt) {
             (Some(init), Some(vt)) => self.init_local(id, init, &vt, &ty),
+            (None, Some(_)) => {}
             _ => {
                 if !self.flow.dead {
                     self.flow.unassigned.insert(id);
@@ -2935,59 +2942,19 @@ impl<'p> Checker<'p> {
             }
             // R-4.35: Ein Tupel-Literal übernimmt die Elementtypen der Ziele.
             let mut want: Option<Ty> = None;
-            let mut inner_value = value;
-            while let E::Paren(x) = &inner_value.kind {
-                inner_value = x;
-            }
-            if let E::Tuple(vals) = &inner_value.kind {
-                if vals.len() == items.len() {
-                    let wts: Vec<Ty> = items.iter().map(|x| self.tuple_target_type(x)).collect();
-                    if wts.iter().all(|t| !t.is_error()) {
-                        want = Some(Ty::Tuple(wts));
-                    }
-                }
+            if matches!(&unparen(value).kind, E::Tuple(vals) if vals.len() == items.len()) {
+                want = Some(self.tuple_target_type(target)).filter(|t| !t.unfinished());
             }
             let vt = self.expr(value, want.as_ref());
             // R-8.4: Die rechte Seite ist ganz ausgewertet und verschoben, bevor die Teilausdrücke
             // des ersten Ziels an der Reihe sind; (a[t.1], b) = t; liest t zu spät.
-            let dest = Ty::Tuple(items.iter().map(|x| self.tuple_target_type(x)).collect());
+            let dest = self.tuple_target_type(target);
             self.consume(value, &vt, &dest, "R-4.36", &[]);
-            let elems: Vec<Ty> = match &vt {
-                Ty::Tuple(ts) if ts.len() == items.len() => ts.clone(),
-                _ => vec![Ty::Error; items.len()],
-            };
-            let mut types: Vec<Ty> = Vec::new();
-            let mut seen_targets: Vec<String> = Vec::new();
-            for (x, et) in items.iter().zip(elems) {
-                self.ctor_target = self.ctor_field_of(x).map(|(n, _)| n);
-                types.push(self.lvalue(x));
-                self.ctor_target = None;
-                // R-8.19: dieselbe Variable oder derselbe Feldpfad nur einmal; Elemente mit Index
-                // bleiben erlaubt und werden von links nach rechts zugewiesen.
-                let xp = self.path_of(x);
-                if !xp.index_step() {
-                    if let Some(pl) = xp.place() {
-                        let pn = self.place_name(&pl);
-                        if seen_targets.contains(&pn) {
-                            self.err(x.span, "R-8.19", format!("{pn} appears more than once in the tuple target"));
-                        } else if let Some(sn) = seen_targets.iter().find(|sn| pn.starts_with(&format!("{sn}.")) || sn.starts_with(&format!("{pn}."))) {
-                            // M54 (R-8.4): ein Pfad und sein Anfang (t und t.0) nicht zusammen
-                            self.err(x.span, "R-8.19", format!("{sn} and {pn} overlap in the tuple target"));
-                        }
-                        seen_targets.push(pn);
-                    }
-                }
-                // R-8.4: Dieses Ziel ist geschrieben, bevor das nächste ausgewertet wird. Ohne die
-                // Zuweisung hier gälte für (s, a[s.length]) = (null, 1); noch die alte Verengung.
-                if let Some(id) = self.local_id_of(x) {
-                    self.assigned(id, &et);
-                }
-                if let Some((_, id)) = self.ctor_field_of(x) {
-                    self.flow.unassigned.remove(&id);
-                }
+            let expected = self.tuple_targets(items, &vt, &mut Vec::new());
+            // ein Teil, der kein Ziel ist, ist schon gemeldet
+            if !expected.unfinished() {
+                self.require(&vt, &expected, value.span, None);
             }
-            let expected = Ty::Tuple(types);
-            self.require(&vt, &expected, value.span, None);
             return;
         }
         // Die Probe hat für den Wert keinen vollständigen Typ gefunden (`Ty::unfinished`)
@@ -3148,10 +3115,54 @@ impl<'p> Checker<'p> {
         }
     }
 
-    /// Typ eines Elements eines Tupelziels für den Kontext der rechten Seite (R-4.35).
+    /// Die Teile eines Tupelziels von links nach rechts, auch die eines geschachtelten (R-8.4, R-8.19);
+    /// `vt` ist der Typ des Werts dafür, `seen` sind die Pfade der Teile davor. Liefert den Typ des Ziels.
+    fn tuple_targets(&mut self, items: &[ast::Expr], vt: &Ty, seen: &mut Vec<String>) -> Ty {
+        let elems: Vec<Ty> = match vt {
+            Ty::Tuple(ts) if ts.len() == items.len() => ts.clone(),
+            _ => vec![Ty::Error; items.len()],
+        };
+        let mut types: Vec<Ty> = Vec::new();
+        for (x, et) in items.iter().zip(elems) {
+            if let E::Tuple(inner) = &x.kind {
+                types.push(self.tuple_targets(inner, &et, seen));
+                continue;
+            }
+            self.ctor_target = self.ctor_field_of(x).map(|(n, _)| n);
+            types.push(self.lvalue(x));
+            self.ctor_target = None;
+            // R-8.19: dieselbe Variable oder derselbe Feldpfad nur einmal; Elemente mit Index
+            // bleiben erlaubt und werden von links nach rechts zugewiesen.
+            let xp = self.path_of(x);
+            if !xp.index_step() {
+                if let Some(pl) = xp.place() {
+                    let pn = self.place_name(&pl);
+                    if seen.contains(&pn) {
+                        self.err(x.span, "R-8.19", format!("{pn} appears more than once in the tuple target"));
+                    } else if let Some(sn) = seen.iter().find(|sn| pn.starts_with(&format!("{sn}.")) || sn.starts_with(&format!("{pn}."))) {
+                        // M54 (R-8.4): ein Pfad und sein Anfang (t und t.0) nicht zusammen
+                        self.err(x.span, "R-8.19", format!("{sn} and {pn} overlap in the tuple target"));
+                    }
+                    seen.push(pn);
+                }
+            }
+            // R-8.4: Dieses Ziel ist geschrieben, bevor das nächste ausgewertet wird. Ohne die
+            // Zuweisung hier gälte für (s, a[s.length]) = (null, 1); noch die alte Verengung.
+            if let Some(id) = self.local_id_of(x) {
+                self.assigned(id, &et);
+            }
+            if let Some((_, id)) = self.ctor_field_of(x) {
+                self.flow.unassigned.remove(&id);
+            }
+        }
+        Ty::Tuple(types)
+    }
+
+    /// Typ eines Tupelziels oder eines Teils davon für den Kontext der rechten Seite (R-4.35).
     fn tuple_target_type(&mut self, x: &ast::Expr) -> Ty {
         let x = unparen(x);
         match &x.kind {
+            E::Tuple(xs) => Ty::Tuple(xs.iter().map(|k| self.tuple_target_type(k)).collect()),
             E::Name(n) if self.find_local(&n.name).is_some() => self.find_local(&n.name).unwrap().ty.clone(),
             E::Name(_) | E::Member { .. } | E::Index { .. } => self.probe(|c| c.expr(x, None)),
             _ => Ty::Error,
@@ -3765,7 +3776,7 @@ impl<'p> Checker<'p> {
             E::Member { object, name, safe, cont } => self.member(object, name, *safe, *cont, e.span),
             E::Call { callee, args, fmt } => {
                 if let Some(mark) = fmt {
-                    if self.fmt_probe == 0 && self.placeholder_fails(e, mark, callee, args) {
+                    if mark != "$pad" && self.fmt_probe == 0 && self.placeholder_fails(e, mark, callee, args) {
                         return Ty::Error;
                     }
                 }
@@ -3873,7 +3884,8 @@ impl<'p> Checker<'p> {
                     Ty::Prim(p)
                 }
                 Some(p) if is_integer(p) => {
-                    self.err(span, "R-4.7", format!("A floating-point literal is outside the range of {}", prim_name(p)));
+                    self.err(span, "R-4.7", format!(
+                        "{v} is a floating-point literal and never takes the integer type {} (convert explicitly with cast<...>)", prim_name(p)));
                     Ty::Error
                 }
                 _ => Ty::Prim(P::F64),
@@ -3973,10 +3985,8 @@ impl<'p> Checker<'p> {
                     }
                 }
                 let by_own = frames.clone().any(|f| self.frames[f].own_lambda);
-                // shared und weak sind kopierbar (R-5.26): das Lambda erfasst eine Kopie des Verweises
-                let weak = matches!(&l.ty, Ty::Formed(Form::Weak, _)) || matches!(&l.ty, Ty::Nullable(x) if matches!(**x, Ty::Formed(Form::Weak, _)));
-                let plain = matches!(l.ty.unformed().core(), Ty::Prim(_)) || Self::is_shared(&l.ty) || weak;
-                if by_own && (l.kind.is_borrow() || Self::is_slice_view(&l)) && !plain {
+                // von einem kopierbaren Wert (R-5.26) erfasst das Lambda eine Kopie
+                if by_own && (l.kind.is_borrow() || Self::is_slice_view(&l)) && !self.p.copyable(&l.ty) {
                     self.err(n.span, "R-10.9", format!("{} is borrowed and cannot be captured by value (use copy)", n.name));
                 }
             }
@@ -4597,6 +4607,8 @@ impl<'p> Checker<'p> {
         // M49 (R-4.35): $i ist das i-te Element eines Tupels, aus der Umschreibung bei einem
         // Entry<K, V> auch key bzw. value; M50 (R-4.49): geschrieben als t.i
         if let Some(num) = name.name.strip_prefix('$').filter(|x| !x.is_empty()) {
+            // nur Ziffern, ohne führende Null (R-4.49)
+            let plain = num.bytes().all(|b| b.is_ascii_digit()) && (num.len() == 1 || !num.starts_with('0'));
             let idx = num.parse::<usize>().ok().filter(|i| name.name.len() <= 4 && i.to_string() == num);
             if let Some(i) = idx {
                 match &core {
@@ -4609,9 +4621,9 @@ impl<'p> Checker<'p> {
                     _ => {}
                 }
             }
-            let msg = match (&core, idx) {
-                (_, None) => format!("The element number {num} must be written without a leading zero and without _"),
-                (Ty::Tuple(ts), _) => format!("{} has no element {num} (elements 0 to {})", self.show(&core), ts.len() - 1),
+            let msg = match &core {
+                _ if !plain => format!("The element number {num} must be written without a leading zero and without _"),
+                Ty::Tuple(ts) => format!("{} has no element {num} (elements 0 to {})", self.show(&core), ts.len() - 1),
                 _ => format!("Only tuples have an element access .{num}, not {}", self.show(&core)),
             };
             self.err(name.span, "R-4.49", msg);
@@ -4690,6 +4702,14 @@ impl<'p> Checker<'p> {
         self.fmt_probe -= 1;
         if vt.is_error() || !vt.core().is_string() {
             let msg = format!("{} cannot be used in a placeholder: it has no public toString() without parameters that returns string", self.show(&xt));
+            self.err(x.span, "R-8.29", msg);
+            self.expr(x, None);
+            return true;
+        }
+        // Ein Platzhalter liest seinen Wert nur
+        let core = xt.unformed().core().clone();
+        if matches!(core, Ty::Named(..)) && self.p.methods_of(&core, "toString").iter().any(|m| m.params.is_empty() && m.mut_this) {
+            let msg = format!("{} cannot be used in a placeholder: its toString() is declared mut, but a placeholder only reads the value", self.show(&xt));
             self.err(x.span, "R-8.29", msg);
             self.expr(x, None);
             return true;
@@ -5070,12 +5090,20 @@ impl<'p> Checker<'p> {
             _ => Vec::new(),
         };
         if cands.is_empty() {
-            if let Ty::Named(..) = core {
+            // Funktionswert in einem Feld oder in einem Element eines Tupels, t.0(…) (R-10.17)
+            let mut held: Option<Ty> = None;
+            if name.name.starts_with('$') && name.name.len() > 1 {
+                let gen = matches!(&callee.kind, E::Member { object, .. } if matches!(&object.kind, E::Name(n) if n.name.starts_with('$')));
+                held = Some(self.field_type(ot, name, gen, span));
+            } else if let Ty::Named(..) = core {
                 if let Some((f, owner)) = self.p.field_of(&core, &name.name) {
                     self.check_access(f.access, owner, name.span);
-                    let t = self.non_null_operand(f.ty, callee, callee.span);
-                    return (self.call_value(&t, callee, args, name.span), CallFacts { func_value: true, ..plain });
+                    held = Some(f.ty);
                 }
+            }
+            if let Some(held) = held {
+                let t = self.non_null_operand(held, callee, callee.span);
+                return (self.call_value(&t, callee, args, name.span), CallFacts { func_value: true, ..plain });
             }
             let rule = self.unknown_member_rule(&core);
             let msg = format!("{} has no method {}", self.show(&core), name.name);
@@ -5132,8 +5160,9 @@ impl<'p> Checker<'p> {
                         for (a, f) in args.iter().zip(&v.fields) {
                             let at = self.expr(&a.expr, Some(&f.ty));
                             self.require(&at, &f.ty, a.expr.span, Some(&a.expr));
-                            // Nutzdatenfelder sind keine veränderlichen Borrows (R-5.9)
-                            if a.borrow_mut {
+                            // Nutzdatenfelder sind keine veränderlichen Borrows (R-5.9); ein mut in der
+                            // Deklaration ist schon gemeldet (R-4.29)
+                            if a.borrow_mut && f.mode != Mode::Mut {
                                 self.err(a.expr.span, "R-5.9", format!("The payload field {} is not a mutable borrow, so mut is not allowed here", f.name));
                             }
                             self.consume(&a.expr, &at, &f.ty, "R-5.3", &["R-4.29"]);
@@ -5390,6 +5419,20 @@ impl<'p> Checker<'p> {
         std::mem::replace(&mut self.silenced, seen)
     }
 
+    /// R-7.17: Ein Argument, das selbst falsch ist, hat keinen Typ, nach dem sich eine Variante wählen
+    /// ließe. Meldet dessen Fehler; `true`, wenn es einen gab.
+    fn args_fail(&mut self, args: &[ast::Arg], shapes: &[ArgShape]) -> bool {
+        let mut any = false;
+        for (a, s) in args.iter().zip(shapes) {
+            if !matches!(s, ArgShape::Ty(t) if t.unfinished()) || ends_empty(&a.expr) || self.errors_in(&a.expr, None) == 0 {
+                continue;
+            }
+            self.expr(&a.expr, None);
+            any = true;
+        }
+        any
+    }
+
     /// Rang eines Arguments für einen Parametertyp (R-7.17); `None`: passt nicht.
     fn rank(&self, a: &ArgShape, p: &Ty) -> Option<u8> {
         let (pt, nullable) = match p.unformed() {
@@ -5533,7 +5576,9 @@ impl<'p> Checker<'p> {
                     // genau eine Variante: den ersten unpassenden Parameter melden
                     let m = same_arity[0].clone();
                     if !m.tparams.is_empty() && self.instantiate(&m, &shapes).is_none() {
-                        self.err(span, "R-4.44", format!("The type arguments for {name} cannot be inferred"));
+                        if !self.args_fail(args, &shapes) {
+                            self.err(span, "R-4.44", format!("The type arguments for {name} cannot be inferred"));
+                        }
                         return (Ty::Error, self.facts_of(&m));
                     }
                     let inst = self.instantiate(&m, &shapes);
@@ -5576,7 +5621,7 @@ impl<'p> Checker<'p> {
                 if same_arity.is_empty() && cands.len() == 1 {
                     let msg = format!("{name} expects {} arguments, got {}", cands[0].params.len(), args.len());
                     self.err(span, "R-7.17", msg);
-                } else {
+                } else if !self.args_fail(args, &shapes) {
                     let rule = if args.iter().any(|a| matches!(a.expr.kind, E::Lambda { .. })) { "R-10.18" } else { "R-7.17" };
                     self.err(span, rule, format!("No overload of {name} matches the arguments"));
                 }
@@ -5590,7 +5635,9 @@ impl<'p> Checker<'p> {
             _ => match self.best(&viable) {
                 Some(i) => viable.swap_remove(i).0,
                 None => {
-                    self.err(span, "R-7.17", format!("The call to {name} is ambiguous"));
+                    if !self.args_fail(args, &shapes) {
+                        self.err(span, "R-7.17", format!("The call to {name} is ambiguous"));
+                    }
                     return (Ty::Error, CallFacts { nodiscard: false, func_value: false, never_returns: false });
                 }
             },
@@ -6996,6 +7043,17 @@ fn runs_code(e: &ast::Expr) -> Option<Span> {
         E::Index { object, index } => sub(object).or_else(|| sub(index)),
         E::Conditional { cond, then, otherwise } => sub(cond).or_else(|| sub(then)).or_else(|| sub(otherwise)),
         E::Slice { object, from, to } => sub(object).or_else(|| from.as_deref().and_then(sub)).or_else(|| to.as_deref().and_then(sub)),
+    }
+}
+
+/// Steht in `e` ein leeres Array-Literal, dessen Elementtyp erst der erwartete Typ vorgibt (R-4.32)?
+fn ends_empty(e: &ast::Expr) -> bool {
+    match &e.kind {
+        E::Array(xs) => xs.is_empty() || xs.iter().any(ends_empty),
+        E::Tuple(xs) => xs.iter().any(ends_empty),
+        E::Paren(x) => ends_empty(x),
+        E::Conditional { then: a, otherwise: b, .. } | E::Coalesce { left: a, right: b } => ends_empty(a) || ends_empty(b),
+        _ => false,
     }
 }
 

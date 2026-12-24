@@ -2164,8 +2164,8 @@ def in_expected(c):
         return True, [], line               # a function value without a result
     if v in ("slice", "optslice") and alone and p == "var":
         return True, [], line               # a local variable may hold a range
-    if rules and alone and (p == "count" or p in ("id", "hold", "apply", "applyblock") and "slice" not in v):
-        return False, ["R-4.44"], line      # nothing names the type argument
+    if rules and alone and p in ("id", "hold", "apply", "applyblock") and "slice" not in v:
+        return False, ["R-4.44"], line      # nothing names the type argument; `[{V}]` is wrong by itself
     return not rules, rules, line
 
 

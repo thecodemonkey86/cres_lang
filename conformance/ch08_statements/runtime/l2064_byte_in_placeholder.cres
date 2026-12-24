@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.29, R-13.11, R-13.115
+// Erwartet: Ausgabe "200  200 x\n0 255"; Exit-Code 0
+// byte steht in einem Platzhalter wie ein Ganzzahltyp: Sein Text ist der von toString().
+class A {
+public:
+    constructor() { }
+    string toString() { return "x"; }
+}
+
+i32 main(string[] args) {
+    byte b = cast<byte>(cast<ui8>(200));
+    A a = new A();
+    print($"{b}{b:5} {a}");
+    byte[] v = [cast<byte>(cast<ui8>(0)), cast<byte>(cast<ui8>(255))];
+    print($"{v[0]} {v[1]}");
+    return 0;
+}

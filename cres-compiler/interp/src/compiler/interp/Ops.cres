@@ -177,7 +177,7 @@ public:
             return shift(mut it, op == Op::SHL, a, b);
         }
         if (!Tag::isNum(a.k) || !Tag::isNum(b.k)) {
-            throw it.internal("Arithmetik auf diesen Werten");
+            throw it.internal("arithmetic on these values");
         }
         i64 p = Tag::common(a.k, b.k);
         if (p < 0) {
@@ -467,11 +467,11 @@ public:
         if (a.k == Tag::OBJ) {
             shared Obj? o = a.o;
             if (o == null || o.cls < 0) {
-                throw it.internal("Vergleich von Vektoren");
+                throw it.internal("comparison of vectors");
             }
             i64 code = it.comparer(o, true);
             if (code < 0) {
-                throw it.internal("compareTo fehlt");
+                throw it.internal("compareTo is missing");
             }
             shared Val[] args = [Val::view(b)];
             i64 ty = it.cmpTy;

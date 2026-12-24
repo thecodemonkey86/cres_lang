@@ -1,0 +1,9 @@
+// own steht, wo ein Wert besessen wird: Parameter, Ergebnisse, Felder, Variablen, Nutzdaten, Typargumente
+class T {
+    own B b;
+    static const own i32 N = 1;
+    own B f(own B b, own i64 n) { own B c = b; (own B d, own i64 k) = g(); return c; }
+    void g(Func<own B, own i64, own B> h) { h((own B b, own i64 k) => b); }
+    void h() { f(own ((B b, i64 k)) => k); f((own (B b, i64 k)) => k); }
+}
+enum E { V(own B b, own i64 k), N }

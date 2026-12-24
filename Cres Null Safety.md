@@ -143,6 +143,7 @@ The test programs are in `conformance/ch06_null_safety/`. `cres-grammar/tools/ru
 | R-6.12 try, catch, finally | Chapter 9: runtime `l1050_state_after_finally.cres`, `l1052_exception_inside_statement.cres` | Chapter 9: `n1002_finally_clears_before_break.cres`, `n1008_exception_after_take.cres`, `n1010_exception_between_condition_and_branches.cres` |
 | R-6.15 Fetching | `a03_fields.cres` | `n13_move_out_of_field.cres` |
 | R-6.16 – R-6.18 `?.`, `??` | `a02_shorthand.cres` | `n07_safe_access_on_non_nullable.cres`, `n08_fallback_not_nullable.cres`, `n09_void_as_value.cres`, `n18_coalesce_incompatible_fallback.cres`, `n29_safe_access_own_field_cannot_be_moved.cres`, `n30_safe_access_own_field_of_temporary_cannot_be_moved.cres`, `n31_safe_access_own_field_cannot_be_returned.cres`, `n32_safe_access_own_field_in_coalesce_to_owner.cres`; Chapter 5: `n109_shared_before_fallback.cres` |
+| R-6.16 function value after `?.` (24.12.2026) | runtime `l2066_function_value_after_safe_access.cres` | – |
 | R-6.13, R-6.20 Lambdas, generics | `a04_lambdas_generics.cres`, `a07_lambda_assignments.cres`, runtime `l04_lambda_assignments.cres` | `n22_lambda_invalidates_narrowing.cres`, `n23_lambda_body_runs_again.cres`, `n24_lambda_in_assigned_value.cres`, `n25_lambda_in_index.cres`, `n26_lambda_in_condition.cres`, `n27_lambda_before_operand.cres`, `n28_nested_lambda.cres`, `n1020_take_in_lambda.cres`, `n1021_replace_in_lambda.cres` |
 
 ## 9. Clarifications from the implementation

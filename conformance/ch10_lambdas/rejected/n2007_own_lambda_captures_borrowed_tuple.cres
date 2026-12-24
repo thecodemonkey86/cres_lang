@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.9
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Tupel mit einem Objekt ist nicht kopierbar, der Parameter ist nur geliehen).
+package conformance.ch10;
+
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class T {
+public:
+    static own Func<i64> f((Box, i64) t) {
+        return own () => t.1; // FEHLER
+    }
+}

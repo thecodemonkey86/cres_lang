@@ -8,7 +8,7 @@ All decisions are final (see “Cres Design Decisions”, Sections 13, 13a, 13b 
 
 ## 1. Source files and packages
 
-**R-11.1 (Source files).** A source file has the extension `.cres` and is encoded in UTF-8. It begins with an optional `package` line, followed by `using` lines and type declarations (classes, mixins, enums, `extern` classes and handle types, Chapter 15) and at most one `main` function. There are no header files.
+**R-11.1 (Source files).** A source file has the extension `.cres` and is encoded in UTF-8; a BOM (U+FEFF) at the beginning is skipped (added on 24.12.2026). It begins with an optional `package` line, followed by `using` lines and type declarations (classes, mixins, enums, `extern` classes and handle types, Chapter 15) and at most one `main` function. There are no header files.
 
 **R-11.2 (Package and directory).** A file in the directory `a/b` relative to a source folder begins with `package a.b;`. A file directly in the source folder has no `package` line and belongs to the **root package** of the project. Libraries have no root package (R-11.18).
 
@@ -149,11 +149,11 @@ Every other path is answered with 404, a request with another method than `GET` 
 
 ## 6. Conditional compilation
 
-**R-11.23 (Directives).** A line whose first character after white space is `#` is a directive: `#if B`, `#elif B`, `#else`, `#endif`. Conditions `B` consist of symbols, `!`, `&&`, `||` and parentheses; `&&` binds more strongly than `||`. Every other directive, also `#define`, is an error. A line comment may follow a directive (`#if debug // only for testing`).
+**R-11.23 (Directives).** A line whose first character after white space (Chapter 2) is `#` is a directive: `#if B`, `#elif B`, `#else`, `#endif`. There is no white space between `#` and the word, and nothing follows `#else` and `#endif` (made precise on 24.12.2026). Conditions `B` consist of symbols, `!`, `&&`, `||` and parentheses; `&&` binds more strongly than `||`. Every other directive, also `#define`, is an error. A line comment may follow a directive (`#if debug // only for testing`).
 
 **R-11.24 (Symbols).** Set are exactly one of `debug` and `release`, exactly one of `windows`, `linux` and `macos`, and the own symbols from `symbols` for the chosen mode. Symbols cannot be defined in the code. A symbol that is not set is false.
 
-**R-11.25 (Evaluation).** Directives are evaluated before parsing. The lines of inactive branches are skipped and checked neither for syntax nor for semantics. `#if` and `#endif` must pair up within a file.
+**R-11.25 (Evaluation).** Directives are evaluated before parsing and line by line, without regard to comments: a line in a block comment that begins with `#` is a directive too (made precise on 24.12.2026). The lines of inactive branches are skipped and checked neither for syntax nor for semantics; only the directives in them must be correct, including their conditions (made precise on 24.12.2026). `#if` and `#endif` must pair up within a file.
 
 ## 7. Example
 
@@ -192,6 +192,7 @@ The test programs are in `conformance/ch11_projects/`. `cres-grammar/tools/run_t
 | Rules | Accepted | Rejected |
 |---|---|---|
 | R-11.2, R-11.3, R-11.5 | `a03_packages_and_cycles` | `n05_package_mismatch`, `n06_keyword_as_package_name` |
+| R-11.1; Chapter 1, R-1.5 (24.12.2026) | `l2042_byte_order_mark` (runtime) | `n2040_syntax_error_in_other_file`, `n2041_syntax_error_in_main_file` |
 | R-11.4, R-11.7, R-11.8 | `a01_using`, `l05_using_alias_func_slice` and `l1542_names_of_built_in_functions` (runtime) | `n01_using_conflict`, `n02_alias_shadowed`, `n32_using_unknown_type`, `n33_type_declared_twice`, `n35_unknown_type_beside_warning`, `n1541_method_hides_built_in_function` |
 | R-11.10, R-11.11 | `a02_export` | `n03_export_with_internal_type`, `n26_export_internal_mixin`, `n27_export_internal_constraint`, `n34_type_not_exported` |
 | R-11.12, R-11.16 to R-11.18 | `a04_library` | `n07_unlisted_dependency`, `n08_dependency_cycle`, `n09_reserved_cres_owner`, `n10_library_wrong_package`, `n31_package_in_two_libraries` |
@@ -205,5 +206,6 @@ The test programs are in `conformance/ch11_projects/`. `cres-grammar/tools/run_t
 | R-11.16 and R-11.12 in the registry | – | `n22_cycle_in_registry`, `n23_direct_dependencies_only` |
 | R-11.32 | – | `n24_http_registry_elsewhere`, `n25_registry_url_with_query` |
 | R-11.23 to R-11.25 | `l01_conditional_compilation` (runtime) | `n12_unknown_directive`, `n13_if_without_endif` |
+| R-11.23, R-11.25 whitespace, comments and inactive branches (24.12.2026) | `a2049_blanks_around_directives.cres` | `n2043_directive_in_block_comment.cres`, `n2044_text_after_endif.cres`, `n2045_text_after_else.cres`, `n2046_blank_after_number_sign.cres`, `n2047_directive_in_inactive_branch.cres`, `n2048_condition_in_inactive_branch.cres` |
 
 `publish` and `withdraw` (R-11.31) are commands, not programs; `.github/scripts/check.py registry` checks them: publishing with the rules for major and minor versions, immutable versions, withdrawing, a reproducible `cres.lock` with which a withdrawn version still builds, and detecting a changed library. `.github/scripts/check.py registry-net` checks R-11.33 to R-11.38 with both compilers as clients: `registry serve` over HTTP and HTTPS, the log with its hash chain and its reconstruction, the cache, concurrent clients, builds without the network, and the errors for a rewritten log, a changed file, an untrusted certificate and `http` to another machine.

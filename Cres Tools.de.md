@@ -19,7 +19,7 @@ Der Interpreter `cresc` hat keines dieser Werkzeuge. Interpreter und Debugger st
 
 ## 1. Formatierstil
 
-**T-1.1 (Nur Leerraum).** `crescc fmt` ändert nur Leerraum: Einrückung, die Abstände zwischen den Tokens einer Zeile, Leerzeilen und Leerzeichen am Zeilenende. Reihenfolge und Text aller Tokens, Kommentare und Präprozessorzeilen bleiben erhalten, ebenso jeder Zeilenumbruch zwischen zwei Tokens. Lange Zeilen werden nicht umbrochen, kurze nicht zusammengefügt.
+**T-1.1 (Nur Leerraum).** `crescc fmt` ändert nur Leerraum: Einrückung, die Abstände zwischen den Tokens einer Zeile, Leerzeilen und Leerzeichen am Zeilenende. Reihenfolge und Text aller Tokens, Kommentare und Präprozessorzeilen bleiben erhalten, ebenso jeder Zeilenumbruch zwischen zwei Tokens. Lange Zeilen werden nicht umbrochen, kurze nicht zusammengefügt. Eine BOM am Dateianfang (Kapitel 11, R-11.1) entfällt (ergänzt am 24.12.2026).
 
 **T-1.2 (Prüfung nach dem Formatieren).** Der Formatierer zerlegt das Ergebnis erneut in Tokens und vergleicht sie mit den Tokens der Eingabe: Art und Text jedes Tokens, Kommentare und Direktiven eingeschlossen. Weichen sie ab, meldet er einen internen Fehler und lässt die Datei unverändert. Eine formatierte Datei bleibt beim erneuten Formatieren gleich.
 

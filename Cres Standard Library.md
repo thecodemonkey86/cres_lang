@@ -146,6 +146,8 @@ The mixin implements the following methods in cursor order. The callback borrows
 
 `parse` reads the whole text, without white space: an optional `-` (no `+`), then for integer types decimal digits or `0x` and hexadecimal digits; for floating point types also a floating point literal (digits, point, digits, optional exponent) and the texts `NaN`, `Infinity` and `-Infinity` that `toString` produces. A NUL character is never part of a number. Floating point text is read with exact rounding (IEEE 754, to the nearest representable number, directly in `N`); a value that is not finite in `N` (`f32::parse("1.0e39")`) does not fit. The message of the `FormatException` contains the whole text `s`.
 
+`byte` is not a number type (Chapter 4, R-4.5) but also has `toString()`: the decimal representation of its value from 0 to 255 (added on 24.12.2026).
+
 For floating point types, `a.min(b)` and `a.max(b)` are NaN as soon as one of the two values is NaN, in whichever order. If both values are equal, including `0.0` and `-0.0`, the result is the receiver `a` (V-13.101). `min()` and `max()` of a chain work the same way (R-13.112).
 
 For every integer type `N` (`i8`, `i16`, `i32`, `i64` and `ui8`, `ui16`, `ui32`, `ui64`) there are also the instance methods `N? tryAdd(N b)`, `N? trySub(N b)` and `N? tryMul(N b)`. They compute the mathematical sum, difference or product of receiver and argument. If the result is in the closed range from `N::MIN` to `N::MAX`, they return this value, otherwise `null`. This holds in debug and release alike, also for a negative difference of an unsigned type.

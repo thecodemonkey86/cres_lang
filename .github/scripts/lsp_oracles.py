@@ -512,17 +512,17 @@ class Oracles:
         types = {}
         cur = None
         for line in out.splitlines():
-            m = re.match(r"typ \d+ (\S+) (\S+)(.*)$", line)
+            m = re.match(r"type \d+ (\S+) (\S+)(.*)$", line)
             if m:
-                cur = {"name": m[1].rsplit(".", 1)[-1], "kind": m[2], "own": "projekt=1" in m[3] or "projekt=0" not in m[3],
+                cur = {"name": m[1].rsplit(".", 1)[-1], "kind": m[2], "own": "project=1" in m[3] or "project=0" not in m[3],
                        "bases": [], "full": m[1]}
                 types.setdefault(cur["name"], []).append(cur)
                 continue
             if cur is None:
                 continue
             s = line.strip()
-            if s.startswith("basis "):
-                cur["bases"].append(re.split(r"[<\s]", s[6:])[0].rsplit(".", 1)[-1])
+            if s.startswith("base "):
+                cur["bases"].append(re.split(r"[<\s]", s[5:])[0].rsplit(".", 1)[-1])
             elif s.startswith("import "):
                 cur["bases"].append(re.split(r"[<\s]", s[7:])[0].rsplit(".", 1)[-1])
         return types

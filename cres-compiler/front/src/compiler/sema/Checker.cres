@@ -536,8 +536,11 @@ public:
     // Prüft alle Rümpfe außerhalb der Standardbibliothek (wie check_bodies in lib.rs)
     void run(Workspace ws) mut {
         rt = new RtInfo(ws.nodeCount);
-        bool[] none = [];
-        runUnits(ws, unitsOf(ws, false, none), true);
+        // ohne die Deklarationen aller Dateien ist kein Rumpf zu prüfen (R-1.5)
+        if (!ws.treeless) {
+            bool[] none = [];
+            runUnits(ws, unitsOf(ws, false, none), true);
+        }
         p.diags = Checker::mergedDiags(p.diags);
         requireTypes(ws);
     }
@@ -1702,7 +1705,7 @@ private:
                 also.push("R-9.19");
             }
             (i32 el, i32 ec) = blockEnd(body);
-            errAlso(el, ec, "R-8.26", also, m.name + " endet ohne return");
+            errAlso(el, ec, "R-8.26", also, m.name + " ends without returning a value");
         }
         discard frames.pop();
     }
@@ -3864,10 +3867,9 @@ private:
         }
         if (k == "discard") {
             ref Node e = s.kids[0];
-            bool isCall = e.kind == "call";
             hasLastCall = false;
             i64 t = expr(e, -1);
-            if (!isCall) {
+            if (!e.isCall()) {
                 err(e.line, e.col, "R-8.14", "discard requires a call");
             } else if (types.kind(t) == TK::Void) {
                 err(e.line, e.col, "R-8.14", "The call returns no value to discard");
@@ -4206,13 +4208,16 @@ private:
             ok = frames[t].loops + frames[t].switches > 0;
         }
         if (!ok) {
-            string rule = "R-8.25";
-            if (isLambdaFrame()) {
-                rule = "R-10.5";
-            } else if (frames[t].inFinally > 0) {
-                rule = "R-9.10";
+            // Steht das Ziel des Sprungs um das finally herum, verließe er dieses (R-9.10)
+            bool leaves = false;
+            for (Jump j : frames[t].jumps) {
+                leaves = leaves || isBreak || j.isLoop;
             }
-            err(s.line, s.col, rule, word + " outside a loop");
+            if (leaves) {
+                err(s.line, s.col, "R-9.10", word + " would exit a finally block");
+            } else {
+                err(s.line, s.col, isLambdaFrame() ? "R-10.5" : "R-8.25", word + " outside a loop");
+            }
             return;
         }
         Flow state = flow.dup();
@@ -4520,6 +4525,11 @@ private:
                 i64 it = expr(d.kids[2], ty);
                 discard requireE(it, ty, d.kids[2]);
                 vt = it;
+            } else if (kind == LK::Const) {
+                // danach wie eine gesetzte Variable ohne const, damit keine Meldung folgt
+                err(d.kids[1].line, d.kids[1].col, "R-8.18", "The const variable " + d.kids[1].text + " requires an initializer");
+                kind = LK::Var;
+                vt = ty;
             }
         } else if (!hasInit && d.text == "late") {
             // M39: Typ folgt aus der ersten Zuweisung (assign)
@@ -4586,7 +4596,7 @@ private:
         }
         if (hasInit && vt >= 0) {
             initLocal(id, d.kids[2], vt, ty);
-        } else if (!flow.dead) {
+        } else if (vt < 0 && !flow.dead) {
             flow.addUnassigned(id);
         }
     }
@@ -4850,77 +4860,23 @@ private:
             // R-4.35: Ein Tupel-Literal übernimmt die Elementtypen der Ziele.
             i64 want = -1;
             if (tupleLength(value) == target.kids.length) {
-                i64[] wts = [];
-                bool known = true;
-                for (Node x : target.kids) {
-                    i64 wt = tupleTargetType(x);
-                    if (types.isError(wt)) {
-                        known = false;
-                    }
-                    wts.push(wt);
-                }
-                if (known) {
-                    want = types.list(TK::Tuple, wts);
+                want = tupleTargetType(target);
+                if (types.unfinished(want)) {
+                    want = -1;
                 }
             }
             i64 vt = expr(value, want);
             // R-8.4: Die rechte Seite ist ganz ausgewertet und verschoben, bevor die Teilausdrücke
             // des ersten Ziels an der Reihe sind; (a[t.1], b) = t; liest t zu spät.
-            i64[] owners = [];
-            for (Node x : target.kids) {
-                owners.push(tupleTargetType(x));
-            }
-            i64 dest = types.list(TK::Tuple, owners);
+            i64 dest = tupleTargetType(target);
             string[] none = [];
             consume(value, vt, dest, "R-4.36", none);
-            bool useVt = types.kind(vt) == TK::Tuple && types.nargs(vt) == target.kids.length;
-            i64[] tys = [];
             string[] seenTargets = [];
-            for (i64 ti = 0; ti < target.kids.length; ti++) {
-                ref Node x = target.kids[ti];
-                ctorTarget = ctorFieldOf(x);
-                tys.push(lvalue(x));
-                ctorTarget = "";
-                // R-8.19: dieselbe Variable oder derselbe Feldpfad nur einmal; Elemente mit Index
-                // bleiben erlaubt und werden von links nach rechts zugewiesen.
-                AccessPath xp = pathOf(x);
-                if (!xp.indexStep()) {
-                    Place? pl = xp.place();
-                    if (pl != null) {
-                        string pn = placeName(pl);
-                        if (Program::hasString(seenTargets, pn)) {
-                            err(x.line, x.col, "R-8.19", pn + " appears more than once in the tuple target");
-                        } else {
-                            // M54 (R-8.4): ein Pfad und sein Anfang (t und t.0) nicht zusammen
-                            for (string sn : seenTargets) {
-                                if (pn.startsWith(sn + ".") || sn.startsWith(pn + ".")) {
-                                    err(x.line, x.col, "R-8.19", sn + " and " + pn + " overlap in the tuple target");
-                                    break;
-                                }
-                            }
-                        }
-                        seenTargets.push(pn);
-                    }
-                }
-                // R-8.4: Dieses Ziel ist geschrieben, bevor das nächste ausgewertet wird. Ohne die
-                // Zuweisung hier gälte für (s, a[s.length]) = (null, 1); noch die alte Verengung.
-                i64 id = localIdOf(x);
-                if (id >= 0) {
-                    if (useVt) {
-                        var vtArg = types.arg(vt, ti);
-                        assigned(id, vtArg);
-                    } else {
-                        var errTy = types.error();
-                        assigned(id, errTy);
-                    }
-                }
-                string sf = ctorFieldOf(x);
-                if (sf != "") {
-                    discard flow.removeUnassigned(ctorId(sf));
-                }
+            i64 expected = tupleTargets(target, vt, mut seenTargets);
+            // ein Teil, der kein Ziel ist, ist schon gemeldet
+            if (!types.unfinished(expected)) {
+                discard requireAt(vt, expected, value.line, value.col);
             }
-            i64 expected = types.list(TK::Tuple, tys);
-            discard requireAt(vt, expected, value.line, value.col);
             return;
         }
         // Die Probe hat für den Wert keinen vollständigen Typ gefunden (siehe unfinished)
@@ -5085,10 +5041,67 @@ private:
         }
     }
 
-    // Typ eines Elements eines Tupelziels für den Kontext der rechten Seite (R-4.35)
+    // Die Teile eines Tupelziels von links nach rechts, auch die eines geschachtelten (R-8.4, R-8.19);
+    // vt ist der Typ des Werts dafür, seen sind die Pfade der Teile davor. Liefert den Typ des Ziels.
+    i64 tupleTargets(Node target, i64 vt, mut string[] seen) mut {
+        bool useVt = types.kind(vt) == TK::Tuple && types.nargs(vt) == target.kids.length;
+        i64[] tys = [];
+        for (i64 ti = 0; ti < target.kids.length; ti++) {
+            ref Node x = target.kids[ti];
+            i64 et = useVt ? types.arg(vt, ti) : types.error();
+            if (x.kind == "tuple") {
+                tys.push(tupleTargets(x, et, mut seen));
+                continue;
+            }
+            ctorTarget = ctorFieldOf(x);
+            tys.push(lvalue(x));
+            ctorTarget = "";
+            // R-8.19: dieselbe Variable oder derselbe Feldpfad nur einmal; Elemente mit Index
+            // bleiben erlaubt und werden von links nach rechts zugewiesen.
+            AccessPath xp = pathOf(x);
+            if (!xp.indexStep()) {
+                Place? pl = xp.place();
+                if (pl != null) {
+                    string pn = placeName(pl);
+                    if (Program::hasString(seen, pn)) {
+                        err(x.line, x.col, "R-8.19", pn + " appears more than once in the tuple target");
+                    } else {
+                        // M54 (R-8.4): ein Pfad und sein Anfang (t und t.0) nicht zusammen
+                        for (string sn : seen) {
+                            if (pn.startsWith(sn + ".") || sn.startsWith(pn + ".")) {
+                                err(x.line, x.col, "R-8.19", sn + " and " + pn + " overlap in the tuple target");
+                                break;
+                            }
+                        }
+                    }
+                    seen.push(pn);
+                }
+            }
+            // R-8.4: Dieses Ziel ist geschrieben, bevor das nächste ausgewertet wird. Ohne die
+            // Zuweisung hier gälte für (s, a[s.length]) = (null, 1); noch die alte Verengung.
+            i64 id = localIdOf(x);
+            if (id >= 0) {
+                assigned(id, et);
+            }
+            string sf = ctorFieldOf(x);
+            if (sf != "") {
+                discard flow.removeUnassigned(ctorId(sf));
+            }
+        }
+        return types.list(TK::Tuple, tys);
+    }
+
+    // Typ eines Tupelziels oder eines Teils davon für den Kontext der rechten Seite (R-4.35)
     i64 tupleTargetType(Node x) mut {
         if (x.kind == "paren") {
             return tupleTargetType(x.kids[0]);
+        }
+        if (x.kind == "tuple") {
+            i64[] parts = [];
+            for (Node k : x.kids) {
+                parts.push(tupleTargetType(k));
+            }
+            return types.list(TK::Tuple, parts);
         }
         i64 li = x.kind == "name" ? findLocal(x.text) : -1;
         if (li >= 0) {
@@ -5944,6 +5957,16 @@ private:
             discard expr(x, -1);
             return true;
         }
+        // Ein Platzhalter liest seinen Wert nur
+        if (types.kind(core) == TK::Named) {
+            for (MethodInfo m : p.methodsOf(mut types, core, "toString")) {
+                if (m.params.length == 0 && m.mutThis) {
+                    err(x.line, x.col, "R-8.29", show(xt) + " cannot be used in a placeholder: its toString() is declared mut, but a placeholder only reads the value");
+                    discard expr(x, -1);
+                    return true;
+                }
+            }
+        }
         return false;
     }
 
@@ -6164,7 +6187,7 @@ private:
                 return types.ofPrim(target);
             }
             if (Num::isInteger(target)) {
-                err(line, col, "R-4.7", "A floating-point literal is outside the range of " + target);
+                err(line, col, "R-4.7", lit.text + " is a floating-point literal and never takes the integer type " + target + " (convert explicitly with cast<...>)");
                 return types.error();
             }
             return types.ofPrim("f64");
@@ -6299,9 +6322,8 @@ private:
                         byOwn = true;
                     }
                 }
-                // shared und weak sind kopierbar (R-5.26): das Lambda erfasst eine Kopie des Verweises
-                bool plain = types.kind(types.core(lty)) == TK::Prim || types.isShared(lty) || types.weakInner(lty) >= 0;
-                if (byOwn && (borrow || isSliceView(li)) && !plain) {
+                // von einem kopierbaren Wert (R-5.26) erfasst das Lambda eine Kopie
+                if (byOwn && (borrow || isSliceView(li)) && !p.copyable(types, lty)) {
                     err(n.line, n.col, "R-10.9", nm + " is borrowed and cannot be captured by value (use copy)");
                 }
             }
@@ -7072,7 +7094,7 @@ private:
                 }
             }
             string num = nm.substring(1, nm.length);
-            if (i < 0) {
+            if (!Checker::plainNumber(num)) {
                 err(id.line, id.col, "R-4.49", "The element number " + num + " must be written without a leading zero and without _");
             } else if (types.kind(core) == TK::Tuple) {
                 string last = (types.nargs(core) - 1).toString();
@@ -7098,6 +7120,16 @@ private:
         string msg = show(core) + " has no field " + nm;
         err(id.line, id.col, rule, msg);
         return types.error();
+    }
+
+    // Nummer eines Elements, wie R-4.49 sie verlangt: nur Ziffern, ohne führende Null
+    static bool plainNumber(string num) {
+        for (char c : num) {
+            if (c < '0' || c > '9') {
+                return false;
+            }
+        }
+        return num.length == 1 || !num.startsWith("0");
     }
 
     // M49: Stelle i aus dem Namen $i, sonst -1; M50: nur Ziffern ohne führende Null (R-4.49)
@@ -7626,19 +7658,27 @@ private:
             }
         }
         if (cands.length == 0) {
-            if (types.kind(core) == TK::Named) {
+            // Funktionswert in einem Feld oder in einem Element eines Tupels, t.0(…) (R-10.17)
+            i64 held = -1;
+            if (nm.startsWith("$") && nm.length > 1) {
+                bool gen = callee.kids[0].kind == "name" && callee.kids[0].text.startsWith("$");
+                held = fieldType(ot, id, gen, line, col);
+            } else if (types.kind(core) == TK::Named) {
                 FieldInfo? f = p.fieldOf(mut types, core, nm);
                 if (f != null) {
                     checkAccess(f.access, f.owner, id.line, id.col);
-                    i64 fty = nonNullOperand(f.ty, callee, callee.line, callee.col);
-                    // die Absenkung des Aufrufs liest daran mut und own der Parameter
-                    if (callee.id >= 0) {
-                        setType(callee.id, fty);
-                    }
-                    i64 retTy = callValue(fty, callee, args, id.line, id.col);
-                    retFacts = 2;
-                    return retTy;
+                    held = f.ty;
                 }
+            }
+            if (held >= 0) {
+                i64 fty = nonNullOperand(held, callee, callee.line, callee.col);
+                // die Absenkung des Aufrufs liest daran mut und own der Parameter
+                if (callee.id >= 0) {
+                    setType(callee.id, fty);
+                }
+                i64 retTy = callValue(fty, callee, args, id.line, id.col);
+                retFacts = 2;
+                return retTy;
             }
             string rule = unknownMemberRule(core);
             string msg = show(core) + " has no method " + nm;
@@ -7729,8 +7769,9 @@ private:
                     ref Node ax = args.kids[i].kids[0];
                     i64 at = expr(ax, fields[i].ty);
                     discard requireE(at, fields[i].ty, ax);
-                    // Nutzdatenfelder sind keine veränderlichen Borrows (R-5.9)
-                    if (args.kids[i].text == "mut") {
+                    // Nutzdatenfelder sind keine veränderlichen Borrows (R-5.9); ein mut in der
+                    // Deklaration ist schon gemeldet (R-4.29)
+                    if (args.kids[i].text == "mut" && fields[i].mode != Mode::Mut) {
                         err(ax.line, ax.col, "R-5.9", "The payload field " + fields[i].name + " is not a mutable borrow, so mut is not allowed here");
                     }
                     string[] a = ["R-4.29"];
@@ -8137,6 +8178,37 @@ private:
         return n;
     }
 
+    // R-7.17: Ein Argument, das selbst falsch ist, hat keinen Typ, nach dem sich eine Variante wählen
+    // ließe. Meldet dessen Fehler; true, wenn es einen gab.
+    bool argsFail(Node args, ArgShape[] shapes) mut {
+        bool any = false;
+        for (i64 i = 0; i < shapes.length; i++) {
+            ref Node x = args.kids[i].kids[0];
+            if (shapes[i].kind != 0 || !types.unfinished(shapes[i].ty) || Checker::endsEmpty(x) || errorsIn(x, -1) == 0) {
+                continue;
+            }
+            discard expr(x, -1);
+            any = true;
+        }
+        return any;
+    }
+
+    // Steht in e ein leeres Array-Literal, dessen Elementtyp erst der erwartete Typ vorgibt (R-4.32)?
+    static bool endsEmpty(Node e) {
+        if (e.kind == "array" && e.kids.length == 0) {
+            return true;
+        }
+        if (e.kind != "paren" && e.kind != "array" && e.kind != "tuple" && e.kind != "cond" && e.kind != "coalesce") {
+            return false;
+        }
+        for (i64 i = e.kind == "cond" ? 1 : 0; i < e.kids.length; i++) {
+            if (Checker::endsEmpty(e.kids[i])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // Rang eines Arguments für einen Parametertyp (R-7.17); -1: passt nicht
     i32 rank(ArgShape a, i64 pty) mut {
         i64 pu = types.unformed(pty);
@@ -8369,7 +8441,9 @@ private:
                 // genau eine Variante: den ersten unpassenden Parameter melden
                 (bool ok, MethodInfo m) = instantiate(cands[single], shapes);
                 if (cands[single].tparams.length > 0 && !ok) {
-                    err(line, col, "R-4.44", "The type arguments for " + nm + " cannot be inferred");
+                    if (!argsFail(args, shapes)) {
+                        err(line, col, "R-4.44", "The type arguments for " + nm + " cannot be inferred");
+                    }
                     retFacts = factsOf(cands[single]);
                     return types.error();
                 }
@@ -8409,7 +8483,7 @@ private:
             if (cands.length == 1 && cands[0].params.length != n) {
                 string msg = nm + " expects " + cands[0].params.length.toString() + " arguments, got " + n.toString();
                 err(line, col, "R-7.17", msg);
-            } else {
+            } else if (!argsFail(args, shapes)) {
                 string rule = "R-7.17";
                 for (Node a : args.kids) {
                     if (a.kids[0].kind == "lambda") {
@@ -8425,7 +8499,9 @@ private:
         if (viable.length > 1) {
             chosenIdx = best(viable, ranks);
             if (chosenIdx < 0) {
-                err(line, col, "R-7.17", "The call to " + nm + " is ambiguous");
+                if (!argsFail(args, shapes)) {
+                    err(line, col, "R-7.17", "The call to " + nm + " is ambiguous");
+                }
                 retFacts = 0;
                 return types.error();
             }

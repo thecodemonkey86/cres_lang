@@ -1,0 +1,3 @@
+// Name: x = null == s as C ? $"a{n}" : "C";
+// Lesart: exprStatement
+class T { void m() { x = null == s as C ? $"a{n}" : "C"; } }

@@ -1,0 +1,59 @@
+// Konformitätstest Kapitel 10 – Laufzeit.
+// Regel: R-10.9, R-5.26
+// Erwartet: Ausgabe "3\nred null set\n12 14\n7 x\na1 b2\nq5\n9 3\n2"; Exit-Code 0
+// Ein kopierbarer Wert wird erfasst wie zugewiesen: kopiert, auch aus einem lesenden Parameter, einer
+// Schleifenvariablen, einer case-Bindung und einer ref-Variablen. Ein geteilter Teil hält sein Objekt.
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+enum Color { Red, Green }
+
+enum E { Pair((string, i64) p), None }
+
+class Make {
+public:
+    static own Func<i64> sum((i64, i64) t) { return own () => t.0 + t.1; }
+    static own Func<string> name(Color c) { return own () => c == Color::Red ? "red" : "green"; }
+    static own Func<string> state(Color? c) { return own () => c == null ? "null" : "set"; }
+    static own Func<i64> count((shared Box, i64) t) { return own () => t.0.n + t.1; }
+    static own Func<T> keep<T : Copyable>(T x) { return own () => x; }
+    static own Func<string> of(E e) {
+        switch (e) {
+            case E::Pair(p): return own () => p.0 + p.1.toString();
+            case E::None: return own () => "none";
+        }
+    }
+    static own Func<i64> bound(i64 n, (i64, i64)[] w) {
+        ref (i64, i64) r = w[0];
+        return own () => r.0 * r.1 + n;
+    }
+}
+
+i32 main(string[] args) {
+    print(Make::sum((1, 2))().toString());
+    print(Make::name(Color::Red)() + " " + Make::state(null)() + " " + Make::state(Color::Green)());
+    shared Box b = new Box(5);
+    Func<i64> f = Make::count((b, 7));
+    string before = f().toString();
+    b.n = 7;
+    b = new Box(100);
+    print(before + " " + f().toString());
+    (i64, string) k = Make::keep((cast<i64>(7), "x"))();
+    print(k.0.toString() + " " + k.1);
+    Func<string>[] fs = [];
+    (string, i64)[] v = [("a", 1), ("b", 2)];
+    for ((string, i64) t : v) {
+        fs.push(own () => t.0 + t.1.toString());
+    }
+    v.clear();
+    print(fs[0]() + " " + fs[1]());
+    print(Make::of(E::Pair(("q", 5)))());
+    Func<i64> g = Make::bound(3, [(2, 3)]);
+    print(g().toString() + " " + Make::keep(cast<i64>(3))().toString());
+    Color? c = Make::keep(Color::Green)();
+    print(c == Color::Green ? "2" : "?");
+    return 0;
+}

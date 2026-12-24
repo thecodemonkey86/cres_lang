@@ -70,6 +70,8 @@ Die Entscheidungen, auf denen die Kapitel beruhen, stehen mit Datum und Status i
 - die verlangten Warnungen meldet und
 - die Konformitäts-Testsuite besteht (Kapitel 14, R-14.7).
 
+Verstößt eine Datei gegen Kapitel 2 oder 3 oder lässt sie sich nicht lesen (R-11.1), fehlen ihre Deklarationen. Die Implementierung meldet dann nur die Syntaxfehler aller Dateien und die Fehler beim Laden der Projekte (Kapitel 11), nicht aber, dass etwas unbekannt sei oder `main` fehle (ergänzt am 24.12.2026). Der Sprachserver prüft weiter, soweit er trotz des Fehlers einen Syntaxbaum hat (Werkzeuge, T-2.9).
+
 **R-1.6 (Grenzen der Implementierung).** Eine Implementierung darf Grenzen haben (Größe des Speichers, Tiefe der Aufrufe), muss aber die Mindestwerte aus Kapitel 12 erfüllen. Überschreitet ein Programm eine Grenze, ist das ein Programmfehler und kein undefiniertes Verhalten.
 
 ## 6. Stand

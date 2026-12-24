@@ -465,6 +465,7 @@ impl Program {
     pub fn build(ws: Workspace) -> Program {
         let mut p = Program { ws, defs: Vec::new(), tparams: Vec::new(), diags: Vec::new(), rt: Default::default(), untyped: None, by_full: HashMap::new(), pending: Vec::new(), pending_weak: Vec::new(), owner_position: false, where_p: Vec::new(), where_c: Vec::new(), chain_signals: None, const_ints: HashMap::new(), const_access: HashMap::new(), size_cls: None, nn_edges: Vec::new(), nn_uses: Vec::new() };
         p.diags.append(&mut p.ws.diags);
+        let loaded = p.diags.len();
         p.collect();
         p.resolve_headers();
         p.resolve_members();
@@ -472,6 +473,10 @@ impl Program {
         p.check_files();
         p.check_defs();
         p.check_consts();
+        if p.ws.treeless {
+            // es bleiben die Syntaxfehler aller Dateien und die Fehler beim Laden (R-1.5)
+            p.diags.truncate(loaded);
+        }
         p
     }
 
@@ -628,9 +633,12 @@ impl Program {
             }
             _ => {}
         }
-        for s in &t.suffixes {
+        for (i, s) in t.suffixes.iter().enumerate() {
             if !matches!(s, TypeSuffix::Nullable) {
                 ty = self.no_slice(file, ty, "an element of an array or vector", t.span);
+            } else if i > 0 && matches!(t.suffixes[i - 1], TypeSuffix::Nullable) {
+                let msg = format!("{} is already nullable, so a second ? is not allowed", self.show(&ty));
+                self.error(file, t.span, "R-4.39", msg);
             }
             ty = match s {
                 TypeSuffix::Nullable => ty.nullable(),
@@ -703,7 +711,13 @@ impl Program {
     /// als `N` in der Klasse `size_cls` oder als `C::N`; `None`, wenn sie nicht feststeht.
     fn array_size(&mut self, file: usize, scope: &[ParamId], size: &ast::ArraySize) -> Option<u64> {
         let (owner, member, shown, span) = match size {
-            ast::ArraySize::Int(v) => return int_value(v).map(|v| v as u64),
+            ast::ArraySize::Int(v, span) => {
+                let n = int_value(v).filter(|&n| int_fits(n, ast::Primitive::I64));
+                if n.is_none() {
+                    self.error(file, *span, "R-4.30", format!("{v} cannot be the length of an array: the value is outside the range of i64"));
+                }
+                return n.map(|n| n as u64);
+            }
             ast::ArraySize::Name(n) => (self.size_cls, n, n.name.clone(), n.span),
             ast::ArraySize::Static(sr) => match &sr.owner {
                 ast::StaticOwner::Named(tn) => {
@@ -1218,6 +1232,10 @@ impl Program {
                                 }
                                 let mut fields = self.params(file, &[], ps, "R-4.25");
                                 for (f, p) in fields.iter_mut().zip(ps) {
+                                    if f.mode == Mode::Mut {
+                                        let msg = format!("The variant {} owns its data, so {} cannot be mut", v.name.name, f.name);
+                                        self.error(file, p.ty.span, "R-4.29", msg);
+                                    }
                                     f.ty = self.no_slice(file, f.ty.clone(), "data of an enum variant", p.ty.span);
                                 }
                                 (fields, None)

@@ -98,7 +98,7 @@ public:
     // Hängt Bytes an die Eingabe an. Nach finishHex ist das ein Programmfehler.
     void update(Slice<byte> data) mut {
         if (finished) {
-            fail("Sha256: update nach finishHex");
+            fail("Sha256: update after finishHex");
         }
         i64 n = data.length;
         i64 i = 0;
@@ -120,7 +120,7 @@ public:
     // Hängt die UTF-8-Darstellung von text an.
     void updateText(string text) mut {
         if (finished) {
-            fail("Sha256: update nach finishHex");
+            fail("Sha256: update after finishHex");
         }
         i64 n = text.byteLength;
         for (i64 i = 0; i < n; i++) {
@@ -132,7 +132,7 @@ public:
     // Schließt die Berechnung ab: die Prüfsumme als 64 Kleinbuchstaben-Hexziffern.
     nodiscard string finishHex() mut {
         if (finished) {
-            fail("Sha256: finishHex zweimal");
+            fail("Sha256: finishHex called twice");
         }
         finished = true;
         ui64 bits = cast<ui64>(total) * 8;

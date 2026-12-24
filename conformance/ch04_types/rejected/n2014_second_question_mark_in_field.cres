@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.39
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Kommentar trennt zwei ?, der Typ ist trotzdem schon nullbar).
+package conformance.ch04;
+
+class B { public: constructor() { } }
+
+class T {
+public:
+    B?/**/? f; // FEHLER
+    constructor() { f = null; }
+    bool has() { return f != null; }
+}

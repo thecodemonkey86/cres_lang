@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 10 – Laufzeit.
+// Regel: R-10.17, R-4.49
+// Aussage: R-4.49/af
+// Erwartet: Ausgabe "7 7\n12 5\n9 9\n8\n3 null\n6\nab"; Exit-Code 0
+// t.0(…) ruft den Funktionswert im Element auf wie ein Feld, auch unter einem Feld, einem Index, einem
+// Aufruf, einem weiteren Element und nach ?.
+class H {
+public:
+    (Func<i64>, i64) t;
+    ((Func<i64, i64>, i64), i64)[] v;
+    constructor() {
+        t = (own () => 9, 1);
+        v = [((own (i64 x) => x + 7, 0), 0)];
+    }
+    i64 run() { return t.0(); }
+    shared (Func<string, string>, i64) s() { return (own (string x) => x + "b", 1); }
+}
+
+class T {
+public:
+    static (Func<i64>, i64) make(i64 n) { return (own () => n, 0); }
+    static i64 twice((Func<i64, i64>, i64) t) { return t.0(t.0(t.1)); }
+    static void visit((Func<i64, void>, i64) t) { t.0(t.1); }
+}
+
+i32 main(string[] args) {
+    (Func<i32>, i32) t = (own () => 7, 1);
+    print($"{t.0()} {(t.0)()}");
+    print($"{T::twice((own (i64 x) => x * 2, 3))} {T::make(5).0()}");
+    H h = new H();
+    print($"{h.t.0()} {h.run()}");
+    print(h.v[0].0.0(1).toString());
+    (Func<i64>, i64)? a = T::make(3);
+    (Func<i64>, i64)? b = null;
+    i64? r = a?.0();
+    i64? q = b?.0();
+    print($"{r ?? -1} {(q == null ? "null" : "set")}");
+    T::visit((own (i64 x) => { print(x.toString()); }, 6));
+    print(h.s().0("a"));
+    return 0;
+}

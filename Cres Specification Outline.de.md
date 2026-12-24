@@ -36,16 +36,17 @@ Dazu gehören vier Dokumente ohne Kapitelnummer: [„Cres Werkzeuge“](Cres%20T
 
 ## 2. Lexikalische Struktur
 
-- Quelltext ist UTF-8.
-- Kommentare: `// bis Zeilenende` und `/* ... */`. Blockkommentare lassen sich nicht schachteln, das erste `*/` beendet sie. Eine Zeile endet mit LF oder CR LF.
+- Quelltext ist UTF-8. Eine Byte-Reihenfolge-Marke (BOM, U+FEFF) am Anfang der Datei wird überlesen (ergänzt am 24.12.2026).
+- Leerraum sind Leerzeichen, Tabulator, CR und LF. Jedes andere Leerzeichen von Unicode, auch ein geschütztes, ist außerhalb von Kommentaren und Literalen ein Syntaxfehler (ergänzt am 24.12.2026).
+- Kommentare: `// bis Zeilenende` und `/* ... */`. Blockkommentare lassen sich nicht schachteln, das erste `*/` beendet sie. Eine Zeile endet mit LF oder CR LF. Ein einzelnes CR beendet einen `//`-Kommentar, zählt aber nicht als Zeilenende (ergänzt am 24.12.2026).
 - Bezeichner: Buchstabe oder `_`, gefolgt von Buchstaben, Ziffern oder `_`. Buchstaben sind hier nur `A` bis `Z` und `a` bis `z`; andere stehen nur in Kommentaren sowie in Zeichen- und String-Literalen.
-- Gleitkommazahlen brauchen eine Ziffer vor und nach dem Punkt (`0.5`, nicht `.5`). Optional folgt ein Exponent: `e` oder `E`, ein Vorzeichen und Ziffern (`1.0e10`, `2.5E-3`). Ohne Punkt gibt es keinen Exponenten: `1e10` ist ein Syntaxfehler. Nach `.` oder `?.` ist eine Ziffernfolge immer eine Ganzzahl: `t.0.1` sind zwei Elementzugriffe (R-4.49).
+- Gleitkommazahlen brauchen eine Ziffer vor und nach dem Punkt (`0.5`, nicht `.5`). Optional folgt ein Exponent: `e` oder `E`, ein Vorzeichen und Ziffern (`1.0e10`, `2.5E-3`). Ohne Punkt gibt es keinen Exponenten: `1e10` ist ein Syntaxfehler. Nach `.` oder `?.` ist eine Ziffernfolge immer eine Ganzzahl, auch wenn Leerraum oder ein Kommentar dazwischen steht: `t.0.1` und `t. 0.1` sind je zwei Elementzugriffe (R-4.49). Einen Exponenten gibt es dort nicht: `t.0.1e5` ist ein Syntaxfehler (präzisiert am 24.12.2026).
 - Ganzzahlen dezimal oder hexadezimal mit dem Präfix `0x` (`0xFF`, nicht `0XFF`). Führende Nullen sind erlaubt und ändern nichts: `0777` ist 777.
 - Escape-Folgen in String- und Zeichenliteralen: `\n`, `\t`, `\r`, `\0`, `\\`, `\"`, `\'`, `\u` mit genau vier Hexziffern (`\u00E9`) und `\u{…}` mit einer bis sechs Hexziffern (`\u{1F600}`). Der Codepunkt ist höchstens `10FFFF` und kein Surrogat (`D800` bis `DFFF`). Jede andere Folge nach `\`, auch `\` vor einem Zeilenumbruch, ist ein Syntaxfehler.
 - Ziffern dürfen mit `_` getrennt werden (`1_000_000`, `0xFF_FF`), auch mit mehreren hintereinander (`1__0`), aber nicht am Anfang oder Ende einer Ziffernfolge. Es gibt keine Typ-Suffixe.
 - `..` ist ein eigenes Token für Bereiche. `1..3` wird als `1`, `..`, `3` gelesen, nicht als Gleitkommazahl.
 - Es gibt keine Tokens `<<` und `>>`. Schiebeoperatoren bestehen aus zwei aufeinanderfolgenden `<` bzw. `>`, damit `List<List<i32>>` lesbar bleibt.
-- Interpolationsliterale (M44): `$"…"` ist ein String-Literal mit Platzhaltern in `{…}`, etwa `$"{name}: {n:5}"`. `{{` und `}}` stehen für eine einzelne Klammer, die übrigen Escapes sind die gewöhnlicher Literale; ein Zeilenumbruch im Literal ist ein Syntaxfehler, auch nach `\`. Ein Platzhalter enthält einen Ausdruck, darin auch Zeichen, Strings und weitere Interpolationsliterale; Klammern `()`, `[]` und `{}` werden gezählt, der Platzhalter endet an der passenden `}`. Ein einzelnes `:` (nicht Teil von `::`) außerhalb von Klammern beginnt eine Formatangabe (Kapitel 13, R-13.115); ein Bedingungsausdruck `a ? b : c` steht deshalb in Klammern, sonst ist er ein Syntaxfehler. Ein leerer Platzhalter und ein einzelnes `}` außerhalb eines Platzhalters sind Syntaxfehler. `$""` und Literale ohne Platzhalter sind erlaubt. Die Bedeutung regelt Kapitel 8, R-8.29.
+- Interpolationsliterale (M44): `$"…"` ist ein String-Literal mit Platzhaltern in `{…}`, etwa `$"{name}: {n:5}"`. `{{` und `}}` stehen für eine einzelne Klammer, gleich was danach folgt: `{{` beginnt nie einen Platzhalter, und `$"{{" + x + $"}}"` sind zwei Literale (präzisiert am 24.12.2026). Die übrigen Escapes sind die gewöhnlicher Literale; ein Zeilenumbruch im Literal ist ein Syntaxfehler, auch nach `\`. Ein Platzhalter enthält einen Ausdruck, darin auch Zeichen, Strings und weitere Interpolationsliterale; Klammern `()`, `[]` und `{}` werden gezählt, der Platzhalter endet an der passenden `}`. Ein einzelnes `:` (nicht Teil von `::`) außerhalb von Klammern beginnt eine Formatangabe (Kapitel 13, R-13.115); ein Bedingungsausdruck `a ? b : c` steht deshalb in Klammern, sonst ist er ein Syntaxfehler. Ein leerer Platzhalter, ein Kommentar in einem Platzhalter und ein einzelnes `}` außerhalb eines Platzhalters sind Syntaxfehler (Kommentar ergänzt am 24.12.2026). `$""` und Literale ohne Platzhalter sind erlaubt. Die Bedeutung regelt Kapitel 8, R-8.29.
 
 Reservierte Wörter:
 
@@ -59,7 +60,7 @@ true try ui8 ui16 ui32 ui64 using var virtual void weak while
 
 `main` ist nicht reserviert und darf auch als Name verwendet werden. Ebenso `where` und `handle`: `where` ist nur nach der Parameterliste einer Methode ein Schlüsselwort (R-7.30), `handle` nur nach `extern("…")` (V-15.1).
 
-Bedingte Kompilierung: Eine Zeile, deren erstes Zeichen nach Leerraum ein `#` ist, ist eine Direktive (`#if Bedingung`, `#elif Bedingung`, `#else`, `#endif`). Bedingungen bestehen aus Symbolen, `!`, `&&`, `||` und Klammern; `&&` bindet stärker als `||`. Direktiven werden vor dem Parsen ausgewertet; die Zeilen inaktiver Zweige werden übersprungen und nicht geprüft. Jede andere Direktive ist ein Fehler, auch `#define`.
+Bedingte Kompilierung: Eine Zeile, deren erstes Zeichen nach Leerraum ein `#` ist, ist eine Direktive (`#if Bedingung`, `#elif Bedingung`, `#else`, `#endif`), auch in einem Blockkommentar. Bedingungen bestehen aus Symbolen, `!`, `&&`, `||` und Klammern; `&&` bindet stärker als `||`. Direktiven werden vor dem Parsen ausgewertet; die Zeilen inaktiver Zweige werden übersprungen und nicht geprüft, außer den Direktiven darin. Jede andere Direktive ist ein Fehler, auch `#define`. Einzelheiten regelt Kapitel 11, R-11.23 bis R-11.25.
 
 ## 3. Grammatik
 
@@ -68,9 +69,9 @@ Normativ sind die Grammatik `Cres.g4` und dieses Kapitel (R-1.1). Der Abschnitt 
 ### 3.1 Festlegungen aus der Umsetzung
 
 1. **Ausdrucksanweisungen.** Als Anweisung sind nur drei Formen erlaubt: Zuweisung, `++`/`--` und ein Ausdruck, der mit einem Aufruf endet. `a + b;`, `foo;` und `new Foo();` sind Fehler. Zuweisungen gibt es nur als Anweisung und im `for`-Kopf, nicht innerhalb von Ausdrücken (`x = y = 0;` ist ein Syntaxfehler); `++`/`--` dürfen auch in Ausdrücken stehen.
-2. **Zuweisungsziel.** Links von `=` steht ein Name, ein Zugriff auf ein Feld (`a.f`), ein Element (`v[i]`) oder ein Tupelelement (`t.0`) oder ein Tupel aus solchen Zielen, kein Rechenausdruck (Kapitel 8, R-8.19).
+2. **Zuweisungsziel.** Links von `=` steht ein Name, ein Zugriff auf ein Feld (`a.f`), ein Element (`v[i]`) oder ein Tupelelement (`t.0`) oder ein Tupel aus Zielen, auch geschachtelt (`((x, y), z) = e;`), kein Rechenausdruck (Kapitel 8, R-8.19).
 3. **Lambdas.** Ein Lambda steht auf Ausdrucksebene; sein Rumpf reicht bis zum Ende des umgebenden Ausdrucks. Als Operand oder für einen direkten Aufruf muss es geklammert werden: `((i32 a) => a)(3)`.
-4. **Case-Marken.** Erlaubt sind Literale (auch negativ), Namen von Konstanten oder Enum-Varianten und Varianten mit Bindungen wie `Circle(r)`. Beliebige Ausdrücke sind nicht erlaubt.
+4. **Case-Marken.** Erlaubt sind Literale, Namen von Konstanten oder Enum-Varianten und Varianten mit Bindungen wie `Circle(r)`. Ein Minuszeichen steht nur vor einer Zahl (`case -1:`), und ein Interpolationsliteral ist keine Marke, auch nicht ohne Platzhalter (präzisiert am 24.12.2026). Beliebige Ausdrücke sind nicht erlaubt.
 5. **Eine Variable pro Deklaration.** `i32 a, b;` gibt es nicht. Mehrere Variablen werden per Tupel-Deklaration eingeführt, auch im `for`-Kopf: `for ((i32 i, i32 j) = (0, n); i < j; i++, j--)`.
 6. **`else`** gehört zum nächstgelegenen `if`.
 7. **Enums** dürfen nach der letzten Variante ein Komma haben.
@@ -103,6 +104,8 @@ Normativ sind die Grammatik `Cres.g4` und dieses Kapitel (R-1.1). Der Abschnitt 
 27. **Statische Member primitiver Typen** werden wie bei Klassen mit `::` angesprochen: `i32::MAX`, `i32::parse(s)`, `string::join(sep, parts)`.
 
 28. **using** nennt einen Typ (`using a.b.C;`) oder vergibt einen anderen Namen (`using X = a.b.C;`); `using a.b.*;` ist ein Syntaxfehler.
+
+29. **`own` in Typen** steht, wo ein Wert besessen wird: an Parametern, Rückgabetypen, Feldern, Variablen, den Daten einer Enum-Variante, den Teilen eines Tupeltyps und Typargumenten. Vor einem kopierbaren Typ ändert es am Wert nichts (R-4.2). Vor einer Schleifenvariable, hinter `ref` und `as`, in `cast<…>`, neben `mut` und vor einem Teil eines zerlegenden Lambda-Parameters ist es ein Syntaxfehler (entschieden am 23.12.2026).
 
 ### 3.2 Operatoren
 
@@ -148,6 +151,7 @@ Die im Entwurf vermuteten Mehrdeutigkeiten sind wie folgt aufgelöst. Echte Mehr
 | `x = a < b > c.d();` | Vergleich | Nach `>` folgt kein `.` |
 | `x = max < a > (b);` | Vergleich | Typargumente werden beim Aufruf nicht geschrieben |
 | `x = a as B<c> > d;` | Vergleich von `a as B<c>` mit `d` | Hinter `as` steht ein Typ, seine Typargumente gehen vor; ANTLR meldet die Lesart `(a as B) < (c >> d)` als Mehrdeutigkeit |
+| `x = null == s as C ? $"{n}" : "b";` | Bedingungsausdruck | Folgt auf `?` hinter dem Typ ein Ausdruck, gehört es nicht zum Typ; auch ein Interpolationsliteral beginnt einen |
 | `a[N] b;` | Deklaration eines festen Arrays | Name nach dem Typ |
 | `a[N] = b;` | Zuweisung an ein Element | `=` nach der Klammer |
 | `if (a) if (b) f(); else g();` | `else` gehört zum inneren `if` | `else` gehört zum nächstgelegenen `if` (3.1, Nr. 6); ANTLR meldet die Lesart mit dem äußeren `if` als Mehrdeutigkeit |
@@ -159,8 +163,11 @@ Der Testlauf `cres-grammar/tools/run_tests.py` liest die Dateien in `cres-gramma
 Regeln, die die Grammatik nicht ausdrückt und die ein späterer Prüfschritt übernehmen muss:
 
 - Eine Ausdrucksanweisung ohne Zuweisung muss mit Aufruf, `++` oder `--` enden (im Testlauf bereits geprüft).
-- `own` nur an Parametern und Lambdas.
-- `var` nur mit Initialisierung.
+- `discard` nur vor einem Aufruf; ein Interpolationsliteral ist keiner (Kapitel 8, R-8.14).
+- Der Inhalt eines Platzhalters in einem Interpolationsliteral ist ein Ausdruck, dahinter höchstens eine Formatangabe (Abschnitt 2).
+- `var` und `const` nur mit Initialisierung.
+- Kein zweites `?` hinter einem nullbaren Typ, auch nicht mit Leerraum oder Kommentar dazwischen (`T? ?`; Kapitel 4, R-4.39).
+- Kein `mut` vor den Daten einer Enum-Variante (Kapitel 4, R-4.29).
 - `void` als Typargument nur an letzter Stelle von `Func`.
 - Paketname passt zum Verzeichnis der Datei.
 - Größe eines festen Arrays ist eine Konstante, die zur Compilezeit feststeht.

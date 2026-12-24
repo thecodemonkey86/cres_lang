@@ -719,7 +719,7 @@ public:
             }
         }
         if (gtx == null) {
-            throw it.internal("Sperre fehlt");
+            throw it.internal("lock is missing");
         }
         GilMsg reg = new GilMsg(GilMsg::REGISTER, id);
         reg.wake = wtx.clone();
@@ -1357,7 +1357,7 @@ public:
         shared World w = it.w;
         shared LockRec? l = w.locks.get(id);
         if (l == null) {
-            throw it.internal("Sperre fehlt");
+            throw it.internal("lock is missing");
         }
         return l;
     }
@@ -1461,7 +1461,7 @@ public:
         shared World w = it.w;
         shared AtomRec? a = w.atomics.get(id);
         if (a == null) {
-            throw it.internal("atomarer Wert fehlt");
+            throw it.internal("atomic value is missing");
         }
         return a;
     }
@@ -1600,7 +1600,7 @@ public:
             if (with) {
                 input = args[0];
             }
-            shared Closure body = closureArg(mut it, args, with ? 1 : 0, "Thread ohne Rumpf");
+            shared Closure body = closureArg(mut it, args, with ? 1 : 0, "thread without a body");
             i64 tid = startThread(mut it, body, input, -1);
             string cls = "cres.sync.Thread";
             i64 rd = ByteRuntime::classOf(it.c.live, m.ret.ty);
@@ -1613,7 +1613,7 @@ public:
             return syncObject(mut it, cls, tid);
         }
         if (name == "Thread.scope") {
-            shared Closure body = closureArg(mut it, args, args.length - 1, "Bereich ohne Rumpf");
+            shared Closure body = closureArg(mut it, args, args.length - 1, "scope without a body");
             i64 limit = 0;
             if (args.length == 2) {
                 Wide n = Ops::wideOf(args[0]);
@@ -1636,9 +1636,9 @@ public:
             return syncObject(mut it, "cres.sync.ThreadPool", gid);
         }
         if (name == "ThreadPool.start" || name == "ThreadPool.submit") {
-            shared Closure body = closureArg(mut it, args, 0, "Aufgabe ohne Rumpf");
+            shared Closure body = closureArg(mut it, args, 0, "task without a body");
             if (!w.groups.contains(id)) {
-                throw it.internal("Pool fehlt");
+                throw it.internal("pool is missing");
             }
             i64 tid = startThread(mut it, body, null, id);
             if (name == "ThreadPool.submit") {
@@ -1700,7 +1700,7 @@ public:
             return releaseHandle(mut it, id);
         }
         if (name == "Scope.spawn") {
-            shared Closure body = closureArg(mut it, args, 0, "Thread ohne Rumpf");
+            shared Closure body = closureArg(mut it, args, 0, "thread without a body");
             // Das Lambda ist nur geliehen: Der Thread hält einen eigenen Verweis.
             body.rc = body.rc + 1;
             i64 tid = startThread(mut it, body, null, id);
@@ -1810,7 +1810,7 @@ public:
             }
             shared Sel? s = w.selects.get(id);
             if (s == null) {
-                throw it.internal("Select fehlt");
+                throw it.internal("Select is missing");
             }
             s.chans.push(cid);
             return Val::ofInt(Tag::I64, s.chans.length - 1);

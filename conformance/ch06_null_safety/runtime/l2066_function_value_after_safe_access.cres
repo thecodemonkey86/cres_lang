@@ -1,0 +1,39 @@
+// Konformitätstest Kapitel 6 – Laufzeit.
+// Regel: R-6.16, R-10.17
+// Erwartet: Ausgabe "noisy\n5\nnoisy\n4\nnoisy\n40\nnoisy\nshow 4\nnoisy\n5\n-1\n-1\n-1\n-1\nend"; Exit-Code 0
+// Steht ein Funktionswert hinter ?., überspringt null auch seinen Aufruf samt den Argumenten.
+class B {
+public:
+    Func<i32, i32> f = own (i32 x) => x;
+    (Func<i32, i32>, i32) t = (own (i32 x) => x * 10, 2);
+}
+
+class A {
+public:
+    B b = new B();
+    Func<i32, i32> g = own (i32 x) => x + 1;
+    Func<i32, void> show = own (i32 x) => { print($"show {x}"); };
+}
+
+class T {
+public:
+    static A? get(bool b) { return b ? new A() : null; }
+    static i32 noisy() { print("noisy"); return 4; }
+}
+
+i32 main(string[] args) {
+    for (i64 k = 0; k < 2; k++) {
+        A? a = T::get(k == 0);
+        i32? r = a?.g(T::noisy());
+        print($"{r ?? -1}");
+        r = a?.b.f(T::noisy());
+        print($"{r ?? -1}");
+        r = a?.b.t.0(T::noisy());
+        print($"{r ?? -1}");
+        a?.show(T::noisy());
+        shared A? s = T::get(k == 0);
+        print($"{s?.g(T::noisy()) ?? -1}");
+    }
+    print("end");
+    return 0;
+}

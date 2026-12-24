@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 4 – muss übersetzt werden.
+// Regel: R-4.30
+// Die größte Länge eines festen Arrays ist der größte Wert von i64; ein Parameter braucht keinen Platz dafür.
+package conformance.ch04;
+
+class T {
+public:
+    static i64 f(i32[9223372036854775807] a) { return a.length; }
+    static i64 g(i32[0x7FFFFFFFFFFFFFFF] a) { return T::f(a); }
+}

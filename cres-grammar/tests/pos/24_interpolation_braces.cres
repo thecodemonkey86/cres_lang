@@ -1,0 +1,12 @@
+// {{ und }} sind Text und beginnen oder beenden keinen Platzhalter, auch wenn weiter hinten in der
+// Zeile die passende Klammer oder ein weiteres Literal steht
+class T {
+    void m(string x, i32 n) {
+        f($"{{", x, "}}");
+        string s = $"{{" + x + $"}}";
+        print($"{{"); string i = "}}";
+        s = $"{{}}" + $"{{{n}}}" + $"{{{{{n}}}}}" + $"a{{{n}b}}" + $"{f("}")}{{";
+        s = $"/* {n} */ // {f("//")}{'}'}{n / 2}";
+        s = $"{ n }{ (n) }{ f(() => { return "{"; }) }";
+    }
+}

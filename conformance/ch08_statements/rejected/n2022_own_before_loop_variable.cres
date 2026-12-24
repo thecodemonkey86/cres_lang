@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.23
+// Aussage: R-8.23/l
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Schleife übergibt ihre Elemente nicht).
+package conformance.ch08;
+
+class B { public: constructor() { } }
+
+class T {
+public:
+    static i32 f(B[] v) {
+        i32 n = 0;
+        for (own B x : v) { // FEHLER
+            n++;
+        }
+        return n;
+    }
+}

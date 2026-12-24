@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.49
+// Aussage: R-4.49/ac
+// Erwartet: Ausgabe "6 2 3 4"; Exit-Code 0
+// Zwischen Punkt und Nummer dürfen Leerraum und Kommentare stehen: 0.1 ist dort nie eine Gleitkommazahl.
+i32 main(string[] args) {
+    ((i32, i32), i32) t = ((1, 2), 3);
+    i32 x = t. 0.1 + t./*c*/0.1 + t
+        .0 . 1;
+    ((i32, i32), i32)? u = t;
+    i32? a = u?.0.1;
+    i32? b = u?. /* 0.5 */ 1;
+    f64 d = 0.1e1 + cast<f64>(t.1);
+    print($"{x} {a ?? 0} {b ?? 0} {d}");
+    return 0;
+}

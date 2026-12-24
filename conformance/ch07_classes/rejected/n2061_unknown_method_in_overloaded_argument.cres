@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.27
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (gemeldet wird die unbekannte Methode im Argument).
+package conformance.ch07;
+
+class A {
+public:
+    constructor(i32 a, string b) { }
+    constructor(string a, i64 b) { }
+    static A g() {
+        return new A(A::missing(), "x"); // FEHLER
+    }
+}

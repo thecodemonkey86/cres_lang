@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.29
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Escape-Folge \q gibt es nicht).
+package conformance.ch08;
+
+class T {
+public:
+    static void f(i32 a) {
+        print($"{a} und \q am Ende"); // FEHLER
+    }
+}

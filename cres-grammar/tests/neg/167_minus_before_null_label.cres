@@ -1,0 +1,2 @@
+// Name: - vor der Marke null
+class T { void m(string? s) { switch (s) { case -null: f(); } } }

@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.7
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (neben m : i32 ist i32 der Kontext, und ein Gleitkommaliteral nimmt nie einen Ganzzahltyp an).
+package conformance.ch04;
+
+class T {
+public:
+    static f64 f(i32 m) {
+        f64 a = cast<f64>(m) + 2.5;
+        f64 b = m + 2.5; // FEHLER
+        return a + b;
+    }
+}

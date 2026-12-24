@@ -1,0 +1,2 @@
+// Name: mut neben own an einem Typargument
+class T { void m(Func<mut own B, void> f) { } }

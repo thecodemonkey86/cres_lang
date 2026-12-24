@@ -88,7 +88,7 @@ public:
     static void store(mut ByteRuntime it, i64 r, i64 k, i64 tag, shared Val v) {
         if (k == Vk::I) {
             if (v.k == Tag::MOVED || v.k == Tag::UNINIT) {
-                throw it.internal("Wert ist nicht verfügbar");
+                throw it.internal("value is not available");
             }
             if (Tag::isFloat(v.k)) {
                 it.ri[r] = cast<i64>(v.f);
@@ -794,7 +794,7 @@ public:
                     shared Val? ov = it.rv[fb + b];
                     shared Obj? o = ov == null ? null : ov.o;
                     if (o == null) {
-                        throw it.internal("kein Objekt für ein Feld");
+                        throw it.internal("no object for a field");
                     }
                     old = o.slots[c];
                     o.slots[c] = v;
@@ -822,7 +822,7 @@ public:
                 shared Val cv = it.rv[fb + b];
                 shared Obj? o = cv.o;
                 if (cv.k != Tag::OBJ || o == null || o.cls < 0) {
-                    throw it.internal("for über diesen Wert");
+                    throw it.internal("for over this value");
                 }
                 i64 begin = iterCode(mut it, o.cls, 0);
                 shared Val[] none = [];
@@ -836,7 +836,7 @@ public:
                 shared Val cv = it.rv[fb + b];
                 shared Obj? o = cv.o;
                 if (o == null) {
-                    throw it.internal("for über diesen Wert");
+                    throw it.internal("for over this value");
                 }
                 shared Val icur = it.rv[fb + c];
                 shared Val[] args = [iterArg(mut it, icur)];
@@ -860,7 +860,7 @@ public:
                 shared Val cv = it.rv[fb + b];
                 shared Obj? o = cv.o;
                 if (o == null) {
-                    throw it.internal("for über diesen Wert");
+                    throw it.internal("for over this value");
                 }
                 shared Val old = it.rv[fb + a];
                 shared Val[] args = [iterArg(mut it, old)];
@@ -900,12 +900,12 @@ public:
                 shared Val? self = selfAt(it, fr);
                 shared Obj? o = self == null ? null : self.o;
                 if (o == null) {
-                    throw it.internal("Konstruktor ohne Objekt");
+                    throw it.internal("constructor without an object");
                 }
                 if (site.index == -3) {
                     // R-7.10: copy der Basisklasse
                     if (!VmCode::copyBody(mut it, o, site.def, args[0])) {
-                        throw it.internal("copy der Basisklasse fehlt");
+                        throw it.internal("copy of the base class is missing");
                     }
                 } else {
                     i64 member = site.index == -2 ? it.defaultCtor(site.def) : site.index;
@@ -918,7 +918,7 @@ public:
                 shared Val? self = selfAt(it, fr);
                 shared Obj? o = self == null ? null : self.o;
                 if (o == null) {
-                    throw it.internal("Konstruktor ohne Objekt");
+                    throw it.internal("constructor without an object");
                 }
                 it.initFields(o, a);
                 break;
@@ -974,7 +974,7 @@ public:
                 if (x == 0) {
                     shared Obj? o = ov.o;
                     if (o == null || c >= o.slots.length) {
-                        throw it.internal("kein Objekt für ein Feld");
+                        throw it.internal("no object for a field");
                     }
                     it.rv[fb + a] = Val::placeOf(o, c);
                 } else {
@@ -1083,7 +1083,7 @@ public:
                 }
                 break;
             }
-            default: throw it.internal("Befehl " + op.toString());
+            default: throw it.internal("instruction " + op.toString());
         }
         return pc;
     }
@@ -1556,11 +1556,11 @@ public:
                                 it.rv[fb + a] = it.vNull;
                                 break;
                             }
-                            throw it.internal("kein Objekt für ein Feld");
+                            throw it.internal("no object for a field");
                         }
                         shared Obj? o = ov.o;
                         if (o == null) {
-                            throw it.internal("kein Objekt für ein Feld");
+                            throw it.internal("no object for a field");
                         }
                         shared Val v = o.slots[c];
                         i64 k = x & 3;
@@ -1587,11 +1587,11 @@ public:
                         }
                         shared Val? ov = it.rv[fb + a];
                         if (ov == null) {
-                            throw it.internal("kein Objekt für ein Feld");
+                            throw it.internal("no object for a field");
                         }
                         shared Obj? o = ov.o;
                         if (o == null) {
-                            throw it.internal("kein Objekt für ein Feld");
+                            throw it.internal("no object for a field");
                         }
                         i64 oldk = 0;
                         if (x != 0) {
@@ -1734,7 +1734,7 @@ public:
                         } else {
                             shared Obj? o = v.o;
                             if (o == null) {
-                                throw it.internal("length auf diesem Wert");
+                                throw it.internal("length on this value");
                             }
                             n = o.slots.length;
                         }
@@ -1746,7 +1746,7 @@ public:
                         shared Val ov = it.rv[fb + a];
                         shared Obj? o = ov.o;
                         if (o == null) {
-                            throw it.internal("push auf diesem Wert");
+                            throw it.internal("push on this value");
                         }
                         o.slots.push(it.rv[fb + b]);
                         if (it.access) {
@@ -2077,7 +2077,7 @@ public:
                         i64 vk = v.k;
                         if (vk == Tag::MOVED || vk == Tag::UNINIT) {
                             if (fnOf != fid) { fn = it.fns[fid]; fnOf = fid; }
-                            throw it.internal(varName(fn, b, cur) + " ist nicht verfügbar");
+                            throw it.internal(varName(fn, b, cur) + " is not available");
                         }
                         if (vk < Tag::OBJ || (vk == Tag::OBJ && v.y == Tag::BORROW)) {
                             it.rv[fb + a] = v;
@@ -2140,7 +2140,7 @@ public:
                         shared Cell cl = op == 102 ? it.rc[fb + b] : envCell(it, fr, b);
                         shared Val v = cl.v;
                         if (v.k == Tag::MOVED || v.k == Tag::UNINIT) {
-                            throw it.internal("Variable ist nicht verfügbar");
+                            throw it.internal("variable is not available");
                         }
                         it.rv[fb + a] = v.k < Tag::OBJ ? v : Val::view(v);
                         break;
@@ -2272,7 +2272,7 @@ public:
                         shared Val cv = it.rv[fb + b];
                         shared Obj? o = cv.o;
                         if (o == null) {
-                            throw it.internal("for über diesen Wert");
+                            throw it.internal("for over this value");
                         }
                         i64 offset = cv.k == Tag::SLICE ? cv.y : 0;
                         i64 end = cv.k == Tag::SLICE ? cv.z : o.slots.length;
@@ -2452,7 +2452,7 @@ public:
             Slot s = it.slotOfIndex(ov, iv);
             shared Obj? so = s.obj;
             if (so == null) {
-                throw it.internal("Index auf diesem Wert");
+                throw it.internal("index on this value");
             }
             return (so, s.index);
         }
@@ -2471,14 +2471,14 @@ public:
             }
             return (o, ov.y + i);
         }
-        throw it.internal("Index auf diesem Wert");
+        throw it.internal("index on this value");
     }
 
     static shared Val slice(mut ByteRuntime it, i64 fb, i64 p, i64 lo, i64 hi) {
         shared Val ov = it.rv[fb + p];
         shared Obj? o = ov.o;
         if (o == null || (ov.k != Tag::OBJ && ov.k != Tag::SLICE)) {
-            throw it.internal("Bereich auf diesem Wert");
+            throw it.internal("range on this value");
         }
         i64 start = 0;
         i64 len = o.slots.length;
@@ -2555,7 +2555,7 @@ public:
             return (it.ownCopy(cur), false);
         }
         if (cur.k == Tag::MOVED || cur.k == Tag::UNINIT) {
-            throw it.internal("Variable ist nicht verfügbar");
+            throw it.internal("variable is not available");
         }
         return (cur, false);
     }
@@ -2566,7 +2566,7 @@ public:
     // bekommt einen Verweis mehr.
     static shared Val copyOut(mut ByteRuntime it, shared Val cur) {
         if (cur.k == Tag::MOVED || cur.k == Tag::UNINIT) {
-            throw it.internal("Variable ist nicht verfügbar");
+            throw it.internal("variable is not available");
         }
         if (cur.k == Tag::OBJ || cur.k == Tag::TUPLE || cur.k == Tag::FUNC) {
             return it.ownCopy(Val::view(cur));
@@ -2609,7 +2609,7 @@ public:
                 vs.push(Val::view(held.item(i)));
             }
         } else {
-            throw it.internal("Tupel oder own-Objekt erwartet");
+            throw it.internal("tuple or own object expected");
         }
         for (i64 i = 0; i < site.args.length && i < vs.length; i++) {
             shared Val x = vs[i];
@@ -2650,7 +2650,7 @@ public:
             code = it.iterMethod(cls, "next");
         }
         if (code < 0) {
-            throw it.internal("die Klasse ist nicht iterierbar");
+            throw it.internal("the class is not iterable");
         }
         it.iterCodes.put(key, code);
         return code;
@@ -2685,7 +2685,7 @@ public:
         shared VmFunc fn = cf;
         if (fn.native) {
             o.alive = false;
-            throw it.internal("Konstruktor ohne Rumpf");
+            throw it.internal("constructor without a body");
         }
         i64 b = push(mut it, fn, Val::borrowOf(o));
         copyArgs(mut it, site, fb, fn, b);
@@ -2763,7 +2763,7 @@ public:
             }
             shared Closure? cl = fv.fn;
             if (fv.k != Tag::FUNC || cl == null) {
-                throw it.internal("Aufruf eines Werts, der keine Funktion ist");
+                throw it.internal("call of a value that is not a function");
             }
             shared VmFunc? tf = cl.vf;
             if (tf == null) {
@@ -2795,11 +2795,11 @@ public:
         shared Checker c = it.c;
         ref Target? t = c.rt.calls[site.id];
         if (t == null) {
-            throw it.internal("Methode fehlt");
+            throw it.internal("method is missing");
         }
         ref MethodInfo? m0 = t.m;
         if (m0 == null) {
-            throw it.internal("Methode fehlt");
+            throw it.internal("method is missing");
         }
         // virtueller Aufruf einer eingebauten Methode auf der zuletzt gesehenen Klasse
         // (StringBuilder, Map, Set): ohne Sicht auf den Empfänger und ohne erneute Wahl
@@ -3160,9 +3160,9 @@ public:
                     }
                 }
             }
-            throw it.internal("new T(): T ist zur Laufzeit nicht bekannt");
+            throw it.internal("new T(): T is not known at run time");
         }
-        throw it.internal("Aufrufziel");
+        throw it.internal("call target");
     }
 
     static shared Val makeLambda(mut ByteRuntime it, shared VmLambda lam, i64 fb, i64 fr) {
@@ -3281,7 +3281,7 @@ public:
         }
         i64 pc = out == 0 ? t.after : out == 1 ? t.onReturn : out == 2 ? t.onBreak : t.onContinue;
         if (pc < 0) {
-            throw it.internal("Ausgang aus try");
+            throw it.internal("exit from try");
         }
         return pc;
     }
@@ -3376,7 +3376,7 @@ public:
             // R-9.14: Verlässt beim Aufräumen nach einem Programmfehler eine Exception finally,
             // endet das Programm sofort
             shared Val ex = it.takeExc(u);
-            before.message = before.message + "; beim Aufräumen außerdem " + it.excName(ex) + ": " + it.describe(ex);
+            before.message = before.message + "; during cleanup also " + it.excName(ex) + ": " + it.describe(ex);
             before.abort = true;
             return before;
         }
@@ -3574,7 +3574,7 @@ public:
             it.checkPlace(v, "read");
         }
         if (v.y < 0 || v.y >= o.slots.length) {
-            throw it.internal("Ort außerhalb des Objekts");
+            throw it.internal("place outside the object");
         }
         return o.slots[v.y];
     }

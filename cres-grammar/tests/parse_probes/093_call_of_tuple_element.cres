@@ -1,0 +1,3 @@
+// Name: t.0(x).1();
+// Lesart: exprStatement
+class T { void m() { t.0(x).1(); } }

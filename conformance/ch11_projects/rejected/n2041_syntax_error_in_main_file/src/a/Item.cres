@@ -1,0 +1,7 @@
+package a;
+
+export class Item {
+public:
+    i32 n;
+    constructor() { n = "x"; }
+}

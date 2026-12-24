@@ -124,7 +124,7 @@ fn run_with_console(p: &'static Program, release: bool, check: bool, args: Vec<S
             w.release();
             (Outcome { stdout, stderr, exit }, alone)
         })
-        .expect("Thread für den Interpreter");
+        .expect("thread for the interpreter");
     match h.join() {
         Ok(o) => o,
         Err(e) => {
@@ -813,7 +813,7 @@ impl Interp {
     fn combine(r: R<()>, d: R<()>) -> R<()> {
         match (r, d) {
             (Err(Flow::Fatal(mut a)), Err(Flow::Fatal(b))) => {
-                a.msg = format!("{}; beim Aufräumen außerdem {}: {}", a.msg, b.name, b.msg);
+                a.msg = format!("{}; during cleanup also {}: {}", a.msg, b.name, b.msg);
                 Err(Flow::Fatal(a))
             }
             (_, Err(e @ Flow::Fatal(_))) => Err(e),
@@ -1579,7 +1579,7 @@ impl Interp {
         let mut r = match (problem, func) {
             (Some(msg), _) => Err(self.fatal("NativeError", msg)),
             (None, Some(c)) => self.call_closure(&c, &mut vals),
-            (None, None) => Err(self.internal("Rückruf ohne Funktionswert")),
+            (None, None) => Err(self.internal("callback without a function value")),
         };
         for o in owned {
             let d = self.drop_value(Value::Obj(o, Form::Own));
@@ -1661,10 +1661,10 @@ impl Interp {
     /// Aufruf einer Methode einer extern-Klasse (R-15.11).
     fn call_c(&mut self, m: &MethodInfo, args: &mut [Value]) -> R<Value> {
         use ffi::{CRet, CResult, CVal};
-        let Some(natives) = self.w.st().natives.clone() else { return Err(self.internal("C-Bibliotheken nicht geladen")) };
+        let Some(natives) = self.w.st().natives.clone() else { return Err(self.internal("C libraries not loaded")) };
         let addr = match natives.func(self.p, m.owner, &m.name) {
             Ok(a) => a,
-            Err(problem) if problem.is_empty() => return Err(self.internal(format!("Symbol {} nicht geladen", m.name))),
+            Err(problem) if problem.is_empty() => return Err(self.internal(format!("Symbol {} not loaded", m.name))),
             Err(problem) => {
                 // R-15.22: Aufruf in eine optionale Bibliothek, die nicht verfügbar ist
                 let lib = self.p.defs[m.owner].ext.as_ref().map(|e| e.lib.clone()).unwrap_or_default();
@@ -1755,7 +1755,7 @@ impl Interp {
                 (_, Value::F64(x)) => Pending::Val(CVal::F64(*x)),
                 (_, Value::Bool(x)) => Pending::Val(CVal::U8(*x as u8)),
                 (_, Value::Byte(x)) => Pending::Val(CVal::U8(*x)),
-                _ => return Err(self.internal(format!("Argument {} von {} lässt sich nicht nach C umwandeln", p.name, m.name))),
+                _ => return Err(self.internal(format!("Argument {} of {} cannot be converted to C", p.name, m.name))),
             };
             pending.push(item);
         }
@@ -1881,7 +1881,7 @@ impl Interp {
             (Ty::Prim(P::I64), CResult::I(x)) => Value::I64(x),
             (Ty::Prim(P::F32), CResult::F32(x)) => Value::F32(x),
             (Ty::Prim(P::F64), CResult::F64(x)) => Value::F64(x),
-            _ => return Err(self.internal(format!("Ergebnis von {} lässt sich nicht umwandeln", m.name))),
+            _ => return Err(self.internal(format!("Result of {} cannot be converted", m.name))),
         })
     }
 
@@ -2455,7 +2455,7 @@ impl Interp {
                     Some(c) => Value::Char(*c),
                     None => break,
                 },
-                _ => return Err(self.internal("for über diesen Wert ist noch nicht umgesetzt (Meilenstein M5)")),
+                _ => return Err(self.internal("for over this value")),
             };
             i += 1;
             // M40, M54: for (mut T x : mut c) mit kopierbarem Typ oder Tupel: x ist der Ort des
@@ -2544,7 +2544,7 @@ impl Interp {
                 let names = ["begin", "done", if mutable { "atMut" } else { "at" }, "next"];
                 let found: Vec<MethodInfo> = names.iter().filter_map(|n| self.p.iter_method_of(d, n)).collect();
                 if found.len() != names.len() {
-                    return Err(self.internal("die Klasse ist nicht iterierbar"));
+                    return Err(self.internal("the class is not iterable"));
                 }
                 let s = Rc::new(found);
                 self.iter_methods.insert((d, mutable), s.clone());
@@ -2626,7 +2626,7 @@ impl Interp {
                 o.alive.set(false);
                 vs
             }
-            _ => return Err(self.internal("Tupel oder own-Objekt erwartet")),
+            _ => return Err(self.internal("tuple or own object expected")),
         };
         for ((_, name), x) in vars.iter().zip(vs) {
             let x = match self.decl_ty(name) {
@@ -2668,7 +2668,7 @@ impl Interp {
                         Err(Flow::Fatal(mut a)) => {
                             let msg = self.describe(&ex);
                             let name = ex.obj().and_then(|o| o.class).map(|d| self.p.defs[d].name.clone()).unwrap_or_default();
-                            a.msg = format!("{}; beim Aufräumen außerdem {name}: {msg}", a.msg);
+                            a.msg = format!("{}; during cleanup also {name}: {msg}", a.msg);
                             self.aborting.set(true);
                             Err(Flow::Fatal(a))
                         }
@@ -2842,7 +2842,7 @@ impl Interp {
                     return Ok(s.inner_place().unwrap_or(s));
                 }
                 let this = self.frames.last().and_then(|f| f.this.clone());
-                let Some(o) = this.as_ref().and_then(Value::obj).cloned() else { return Err(self.internal(format!("{} ist unbekannt", n.name))) };
+                let Some(o) = this.as_ref().and_then(Value::obj).cloned() else { return Err(self.internal(format!("{} is unknown", n.name))) };
                 self.field_slot(self.key(e), o, &n.name)
             }
             E::Member { object, name, .. } => {
@@ -2892,7 +2892,7 @@ impl Interp {
                 }
                 let ov = self.eval(object)?;
                 let ov = self.temp(ov);
-                let Some(o) = ov.obj().cloned() else { return Err(self.internal(format!("kein Objekt für .{}", name.name))) };
+                let Some(o) = ov.obj().cloned() else { return Err(self.internal(format!("no object for .{}", name.name))) };
                 self.field_slot(self.key(e), o, &name.name)
             }
             E::Index { object, index } => {
@@ -2911,7 +2911,7 @@ impl Interp {
                         }
                         Ok(Slot::Field(o, a + i as usize))
                     }
-                    _ => Err(self.internal("Index auf diesem Wert")),
+                    _ => Err(self.internal("index on this value")),
                 }
             }
             // M40: Ergebnis ref mut T eines Grundtyps; ohne Ort eine Kopie in einer eigenen Zelle
@@ -2919,7 +2919,7 @@ impl Interp {
                 Value::Place(p) => Ok(p),
                 v => Ok(Slot::Cell(Rc::new(RefCell::new(v)))),
             },
-            _ => Err(self.internal("kein Zuweisungsziel")),
+            _ => Err(self.internal("no assignment target")),
         }
     }
 
@@ -3135,7 +3135,7 @@ impl Interp {
     }
 
     fn field_slot(&mut self, site: Key, o: ORef, name: &str) -> R<Slot> {
-        let Some(d) = o.class else { return Err(self.internal("Feld eines Vektors")) };
+        let Some(d) = o.class else { return Err(self.internal("field of a vector")) };
         // M49: $i (Umschreibung, Entry) ist das i-te Feld
         if let Some(i) = name.strip_prefix('$').and_then(|x| x.parse::<usize>().ok()) {
             if i < o.slots.borrow().len() {
@@ -3144,7 +3144,7 @@ impl Interp {
         }
         match self.field_index(site, d, name) {
             Some(i) => Ok(Slot::Field(o, i)),
-            None => Err(self.internal(format!("Feld {name} fehlt"))),
+            None => Err(self.internal(format!("missing field {name}"))),
         }
     }
 
@@ -3168,17 +3168,7 @@ impl Interp {
     fn assign(&mut self, target: &'static ast::Expr, op: ast::AssignOp, value: &'static ast::Expr) -> R<()> {
         if let E::Tuple(items) = &target.kind {
             let v = self.eval_store(value)?;
-            let Value::Tuple(vs) = v else { return Err(self.internal("Tupel erwartet")) };
-            for (t, x) in items.iter().zip(vs) {
-                let s = self.target_slot(t)?;
-                let x = match self.expr_info(t).ty() {
-                    Some(tt) => self.convert(x, tt)?,
-                    None => x,
-                };
-                let old = self.set(&s, x);
-                self.drop_value(old)?;
-            }
-            return Ok(());
+            return self.assign_parts(items, v);
         }
         if !matches!(target.kind, E::Name(_)) && self.asked(Ask::Runs, value) {
             return self.assign_run(target, op, value);
@@ -3200,6 +3190,25 @@ impl Interp {
         let rhs = self.eval(value)?;
         let res = self.compound(op, &cur, &rhs, tt)?;
         self.set(&s, res);
+        Ok(())
+    }
+
+    /// Die Teile eines Tupelziels von links nach rechts, auch die eines geschachtelten (R-8.4, R-8.19)
+    fn assign_parts(&mut self, items: &'static [ast::Expr], v: Value) -> R<()> {
+        let Value::Tuple(vs) = v else { return Err(self.internal("tuple expected")) };
+        for (t, x) in items.iter().zip(vs) {
+            if let E::Tuple(inner) = &t.kind {
+                self.assign_parts(inner, x)?;
+                continue;
+            }
+            let s = self.target_slot(t)?;
+            let x = match self.expr_info(t).ty() {
+                Some(tt) => self.convert(x, tt)?,
+                None => x,
+            };
+            let old = self.set(&s, x);
+            self.drop_value(old)?;
+        }
         Ok(())
     }
 
@@ -3342,7 +3351,7 @@ impl Interp {
             _ => match &v {
                 Value::Func(_) => true,
                 Value::Enum(d, _, _) => self.p.defs[*d].variants.iter().any(|x| !x.fields.is_empty()),
-                _ => return Err(self.internal("shared T: T ist zur Laufzeit nicht bekannt")),
+                _ => return Err(self.internal("shared T: T is not known at run time")),
             },
         };
         Ok(if cell { self.new_cell(v) } else { v })
@@ -3617,7 +3626,7 @@ impl Interp {
                 if let Some(c) = self.lookup(&n.name) {
                     let v = unplace(c.borrow().view());
                     if matches!(v, Value::Moved | Value::Uninit) {
-                        return Err(self.internal(format!("{} ist nicht verfügbar", n.name)));
+                        return Err(self.internal(format!("{} is not available", n.name)));
                     }
                     return Ok(v);
                 }
@@ -3638,7 +3647,7 @@ impl Interp {
                         }
                     }
                 }
-                Err(self.internal(format!("{} ist unbekannt", n.name)))
+                Err(self.internal(format!("{} is unknown", n.name)))
             }
             E::This => Ok(self.frames.last().and_then(|f| f.this.clone()).unwrap_or(Value::Null)),
             E::Base => Err(self.internal("base")),
@@ -3711,9 +3720,9 @@ impl Interp {
                             let o = self.new_object(d, ctor, &mut [])?;
                             Ok(Value::Obj(o, Form::Own))
                         }
-                        _ => Err(self.internal("new T(): T ist zur Laufzeit nicht bekannt (Typargumente generischer Methoden werden noch nicht mitgeführt)")),
+                        _ => Err(self.internal("new T(): T is not known at run time")),
                     },
-                    _ => Err(self.internal("new ohne Konstruktor")),
+                    _ => Err(self.internal("new without a constructor")),
                 }
             }
             E::Cast { expr, .. } => {
@@ -3751,7 +3760,7 @@ impl Interp {
                         (ast::StaticOwner::Primitive(P::F64), "INFINITY") => Ok(Value::F64(f64::INFINITY)),
                         (ast::StaticOwner::Primitive(P::F64), "NEGATIVE_INFINITY") => Ok(Value::F64(f64::NEG_INFINITY)),
                         (ast::StaticOwner::Primitive(P::F64), "EPSILON") => Ok(Value::F64(f64::EPSILON)),
-                        _ => Err(self.internal("statischer Wert")),
+                        _ => Err(self.internal("static value")),
                     }
                 }
             },
@@ -3798,14 +3807,14 @@ impl Interp {
                         let i: usize = n[1..].parse().unwrap_or(usize::MAX);
                         match vs.get(i) {
                             Some(v) => Ok(v.view()),
-                            None => Err(self.internal(format!("Tupelelement {n}"))),
+                            None => Err(self.internal(format!("tuple element {n}"))),
                         }
                     }
                     (Value::Obj(o, _), _) => {
                         let s = self.field_slot(self.key(e), o.clone(), &name.name)?;
                         Ok(s.read(Value::view))
                     }
-                    _ => Err(self.internal(format!("Feld {} auf diesem Wert", name.name))),
+                    _ => Err(self.internal(format!("field {} on this value", name.name))),
                 }
             }
             E::Call { callee, args, .. } => self.call(e, callee, args).map(unplace),
@@ -3849,7 +3858,7 @@ impl Interp {
                 let (o, base, len) = match &ov {
                     Value::Obj(o, _) => (o.clone(), 0, o.slots.borrow().len()),
                     Value::Slice(o, a, b) => (o.clone(), *a, b - a),
-                    _ => return Err(self.internal("Bereich auf diesem Wert")),
+                    _ => return Err(self.internal("range on this value")),
                 };
                 let b = b.unwrap_or(len as i128);
                 if a < 0 || b < a || b as usize > len {
@@ -3884,7 +3893,7 @@ impl Interp {
                 }
                 Ok(Slot::Field(o.clone(), a + i as usize))
             }
-            _ => Err(self.internal("Index auf diesem Wert")),
+            _ => Err(self.internal("index on this value")),
         }
     }
 
@@ -3898,7 +3907,7 @@ impl Interp {
             }
             _ => None,
         });
-        let Some((field_name, init)) = field else { return Err(self.internal(format!("statisches Feld {name}"))) };
+        let Some((field_name, init)) = field else { return Err(self.internal(format!("static field {name}"))) };
         let file = self.p.defs[d].file;
         let frame = Frame { scope_start: self.scopes.len(), env: Vec::new(), this: None, class: Some(d), file, label: FrameLabel::Member(d, field_name), locks: Vec::new(), mtargs: Vec::new() };
         let v = self.eval_initializer(frame, init)?;
@@ -4114,7 +4123,7 @@ impl Interp {
             return Ok(make_int(r, p));
         }
         let (Some(pa), Some(pb)) = (prim_of_value(a), prim_of_value(b)) else {
-            return Err(self.internal("Arithmetik auf diesen Werten"));
+            return Err(self.internal("arithmetic on these values"));
         };
         let p = ty::common_numeric(pa, pb).unwrap_or(pa);
         if ty::is_float(p) {
@@ -4252,9 +4261,9 @@ impl Interp {
             }
             (Value::Obj(o, _), _) => {
                 if o.class.is_none() {
-                    return Err(self.internal("Vergleich von Vektoren"));
+                    return Err(self.internal("comparison of vectors"));
                 }
-                let Some(m) = self.compares_with(o, "cres.core.Comparable", "compareTo") else { return Err(self.internal("compareTo fehlt")) };
+                let Some(m) = self.compares_with(o, "cres.core.Comparable", "compareTo") else { return Err(self.internal("compareTo is missing")) };
                 let ty = self.cmp_ty.clone();
                 let r = self.call_method(&m, Some(a.view()), &mut [b.view()]);
                 self.cmp_ty = ty;
@@ -4372,7 +4381,7 @@ impl Interp {
                     let n = Rc::new(Obj { class: Some(d), slots: RefCell::new(vec![Value::Uninit; lay.len]), rc: Cell::new(0), alive: Cell::new(true), dying: Cell::new(false), lock: Cell::new(0), targs: RefCell::new(o.targs.borrow().clone()), index: Default::default(), cell: false });
                     self.register(&n);
                     // R-7.10, R-7.11: Die Kopierdeklaration der Klasse ruft die der Basisklasse
-                    let copied = if self.p.defs[d].copy.is_some() { self.copy_body(&n, d, v) } else { Err(self.internal("copy an einer Klasse ohne copy")) };
+                    let copied = if self.p.defs[d].copy.is_some() { self.copy_body(&n, d, v) } else { Err(self.internal("copy on a class without copy")) };
                     if let Err(e) = copied {
                         n.alive.set(false);
                         return Err(e);
@@ -4809,7 +4818,7 @@ impl Interp {
                 })
             }
             Target::BuiltinMethod(name) => {
-                let E::Member { object, safe, .. } = &callee.kind else { return Err(self.internal("eingebaute Methode")) };
+                let E::Member { object, safe, .. } = &callee.kind else { return Err(self.internal("built-in method")) };
                 let text = self.expr_info(object).ty().is_some_and(|t| prim_of(t).is_some());
                 if !text && self.has_hold(object) {
                     return self.held_builtin(object, *safe, name, args, &info.params);
@@ -4886,7 +4895,7 @@ impl Interp {
                 Self::release_all(&held);
                 r
             }
-            Target::Ctor(..) | Target::NewParam(_) | Target::StaticField(..) => Err(self.internal("Aufrufziel")),
+            Target::Ctor(..) | Target::NewParam(_) | Target::StaticField(..) => Err(self.internal("call target")),
         }
     }
 
@@ -5056,12 +5065,12 @@ impl Interp {
             }
         }
         let Some(ast::ClassMember::Method(md)) = self.member_at(m.ast) else {
-            return Err(self.internal(format!("Methode {} ohne Rumpf", m.name)));
+            return Err(self.internal(format!("method {} without a body", m.name)));
         };
         if let Some(n) = self.native_name(m, md) {
             return self.native(&n, m, this, args);
         }
-        let Some(body) = &md.body else { return Err(self.internal(format!("Methode {} ohne Rumpf", m.name))) };
+        let Some(body) = &md.body else { return Err(self.internal(format!("method {} without a body", m.name))) };
         // Typargumente einer generischen Methode, gesehen vom Aufrufer (R-7.26)
         // M63: Eine statische Methode einer generischen Klasse kennt auch deren Typargumente: vom
         // Aufruf C<A>::m() (sie stehen dann bei denen der Methode) oder, bei einem Aufruf aus der
@@ -5164,14 +5173,19 @@ impl Interp {
 
     /// Aufruf eines Funktionswerts (R-10.17). Liegt er in einem geteilten Objekt, ist es wie bei einem
     /// Empfänger bis zum Ende des Aufrufs lesend gesperrt (R-5.10): Weder ein Argument noch die
-    /// Funktion selbst kann ihn dann ersetzen.
+    /// Funktion selbst kann ihn dann ersetzen. In `x?.f(…)` und `x?.0(…)` entfällt der Aufruf mit
+    /// seinen Argumenten, wenn x null ist (R-6.16).
     fn call_value(&mut self, callee: &'static ast::Expr, args: &'static [ast::Arg]) -> R<Value> {
         let holds = self.has_hold(callee);
-        let from = if holds { self.begin_refs(callee) } else { 0 };
+        let from = if holds { self.begin_refs(callee) } else { self.path_refs.len() };
+        let f = self.eval(callee)?;
+        if f.is_null() && matches!(callee.kind, E::Member { safe: true, .. }) {
+            self.path_refs.truncate(from);
+            return Ok(Value::Null);
+        }
         // Ein Zwischenwert lebt wie jeder andere bis zum Ende der Anweisung (R-12.11).
         // M63: Ein geteilter Funktionswert wird durch seine Zelle aufgerufen
-        let f = self.eval(callee)?;
-        let Value::Func(c) = self.temp(f).opened() else { return Err(self.internal("Aufruf eines Werts, der keine Funktion ist")) };
+        let Value::Func(c) = self.temp(f).opened() else { return Err(self.internal("call of a value that is not a function")) };
         let mut buffer = ArgumentBuffer::new(args.len());
         let vals = buffer.as_mut_slice();
         let mut held = Vec::new();
@@ -5275,7 +5289,7 @@ impl Interp {
                 let (a, b) = r?;
                 Ok(Value::Bool(matches!((a.obj(), b.obj()), (Some(x), Some(y)) if Rc::ptr_eq(x, y))))
             }
-            _ => Err(self.internal(format!("eingebaute Funktion {name}"))),
+            _ => Err(self.internal(format!("built-in function {name}"))),
         }
     }
 
@@ -5304,9 +5318,9 @@ impl Interp {
             let (items, start, end) = match recv {
                 Value::Obj(o, _) => (o, 0, o.slots.borrow().len()),
                 Value::Slice(o, start, end) => (o, *start, *end),
-                _ => return Err(self.internal("partitionPoint braucht einen Vektor oder Slice")),
+                _ => return Err(self.internal("partitionPoint requires a vector or slice")),
             };
-            let Some(Value::Func(predicate)) = args.first() else { return Err(self.internal("Prädikat fehlt")) };
+            let Some(Value::Func(predicate)) = args.first() else { return Err(self.internal("missing predicate")) };
             let (mut lo, mut hi) = (start, end);
             while lo < hi {
                 let mid = lo + (hi - lo) / 2;
@@ -5534,7 +5548,7 @@ impl Interp {
                 };
                 Ok(if take_recv { recv.clone() } else { args[0].clone() })
             }
-            _ => Err(self.internal(format!("Methode {name}"))),
+            _ => Err(self.internal(format!("method {name}"))),
         }
     }
 
@@ -5616,7 +5630,7 @@ impl Interp {
             "reserve" => {
                 let a = args[0].as_i128().unwrap_or(-1);
                 if !(0..=1i128 << 40).contains(&a) {
-                    return self.throw_std("cres.core.ArgumentException", "reserve: ungültige Kapazität");
+                    return self.throw_std("cres.core.ArgumentException", "reserve: invalid capacity");
                 }
                 Ok(Value::Void)
             }
@@ -5701,7 +5715,7 @@ impl Interp {
                 *slots = idx.iter().map(|&i| old[i].take().unwrap_or(Value::Moved)).collect();
                 Ok(Value::Void)
             }
-            _ => Err(self.internal(format!("Vektor.{name}"))),
+            _ => Err(self.internal(format!("Vector.{name}"))),
         }
     }
 
@@ -5727,7 +5741,7 @@ impl Interp {
                 match (parsed, name) {
                     (Some(v), _) => Ok(v),
                     (None, "tryParse") => Ok(Value::Null),
-                    (None, _) => self.throw_std("cres.core.FormatException", &format!("keine Zahl: {text}")),
+                    (None, _) => self.throw_std("cres.core.FormatException", &format!("Not a number: {text}")),
                 }
             }
             "join" => {
@@ -5753,7 +5767,7 @@ impl Interp {
                 };
                 match String::from_utf8(bytes) {
                     Ok(s) => Ok(Value::Str(Rc::from(s.as_str()))),
-                    Err(_) => self.throw_std("cres.core.FormatException", "kein gültiges UTF-8"),
+                    Err(_) => self.throw_std("cres.core.FormatException", "Invalid UTF-8"),
                 }
             }
             _ => Err(self.internal(format!("{}::{name}", ty::prim_name(p)))),
@@ -5764,14 +5778,14 @@ impl Interp {
     fn radix_arg(&mut self, v: &Value) -> R<u32> {
         let a = v.as_i128().unwrap_or(0);
         if !(2..=36).contains(&a) {
-            self.throw_std("cres.core.ArgumentException", &format!("Basis außerhalb von 2 bis 36: {a}"))?;
+            self.throw_std("cres.core.ArgumentException", &format!("Base outside 2 to 36: {a}"))?;
         }
         Ok(a as u32)
     }
 
     /// Exception einer Klasse der Standardbibliothek mit einem Text werfen.
     fn throw_std(&mut self, class: &str, msg: &str) -> R<Value> {
-        let Some(d) = self.p.std_def(class) else { return Err(self.internal(format!("{class} fehlt"))) };
+        let Some(d) = self.p.std_def(class) else { return Err(self.internal(format!("{class} is missing"))) };
         let ctor = self.p.defs[d].ctors.iter().find(|c| c.params.len() == 1).map(|c| Ctor { ast: c.ast, params: c.params.clone() });
         let o = self.new_object(d, ctor, &mut [Value::Str(Rc::from(msg))])?;
         Err(Flow::Throw(Value::Obj(o, Form::Own), self.trace()))

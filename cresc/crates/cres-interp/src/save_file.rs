@@ -38,7 +38,7 @@ impl SaveFile {
                 Err(e) => return Err(e),
             }
         }
-        Err(io::Error::new(io::ErrorKind::AlreadyExists, "kein freier temporärer Dateiname"))
+        Err(io::Error::new(io::ErrorKind::AlreadyExists, "No free temporary file name"))
     }
 
     pub fn write(&mut self, bytes: &[u8]) -> io::Result<()> {

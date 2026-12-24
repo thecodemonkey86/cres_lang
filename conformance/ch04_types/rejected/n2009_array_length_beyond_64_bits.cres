@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.30
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Länge ist 2^64 + 1, nicht 1).
+package conformance.ch04;
+
+class T {
+public:
+    static void f() {
+        i32[18446744073709551617] x = [1]; // FEHLER
+        print(x.length.toString());
+    }
+}

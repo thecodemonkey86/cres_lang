@@ -8,8 +8,8 @@ cause: The function value of f()(x) was evaluated and never released.
 
 --- cres-compiler/src/compiler/gen/CGen.cres
 <<<<
-        string fv = eval(callee);
         tempEmit(fv);
+        i64 heldAt = f.heldLocks.length;
 ====
-        string fv = eval(callee);
+        i64 heldAt = f.heldLocks.length;
 >>>>

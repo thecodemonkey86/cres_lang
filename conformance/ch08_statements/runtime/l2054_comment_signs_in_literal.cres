@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.29
+// Erwartet: Ausgabe "/* 8 */ // x\n/* x */ // } 4\n/2|/\"*"; Exit-Code 0
+// Im Text eines Interpolationsliterals und in einem String oder Zeichen im Platzhalter beginnt kein
+// Kommentar, und eine Division ist keiner.
+class T {
+public:
+    static string id(string s) { return s; }
+}
+
+i32 main(string[] args) {
+    i32 a = 8;
+    print($"/* {a} */ // x");
+    print($"{T::id("/* x */")} {T::id("//")} {'}'} {a / 2}");
+    print($"{'/'}{a / 4}|{T::id("/")}{'"'}*");
+    return 0;
+}

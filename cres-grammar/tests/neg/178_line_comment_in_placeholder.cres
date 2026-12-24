@@ -1,0 +1,2 @@
+// Name: Zeilenkommentar in einem Platzhalter
+class T { void m() { x = $"{a // b}"; } }

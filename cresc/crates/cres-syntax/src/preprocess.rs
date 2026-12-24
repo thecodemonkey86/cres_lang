@@ -2,8 +2,10 @@
 //!
 //! Löst `#if`, `#elif`, `#else` und `#endif` vor dem Lexer auf. Direktiven und die
 //! Zeilen inaktiver Zweige werden durch Leerzeilen ersetzt, damit Zeilennummern
-//! erhalten bleiben. Inaktive Zweige werden nicht geprüft, die Bedingungen von
-//! Direktiven dagegen immer. Entspricht `cres-grammar/tools/preprocess.py`.
+//! erhalten bleiben. Inaktive Zweige werden nicht geprüft, die Direktiven darin und
+//! ihre Bedingungen dagegen immer. Direktiven werden zeilenweise erkannt, bevor es
+//! Kommentare gibt, also auch in einem Blockkommentar. Entspricht
+//! `cres-grammar/tools/preprocess.py`.
 
 use std::collections::HashSet;
 use std::fmt;
@@ -48,13 +50,17 @@ impl fmt::Display for CondToken {
     }
 }
 
+/// Leerraum in einer Direktivzeile wie im übrigen Quelltext (Kapitel 2), kein anderes
+/// Unicode-Leerzeichen
+const BLANK: [char; 3] = [' ', '\t', '\r'];
+
 fn tokenize(text: &str, line: u32) -> Result<Vec<CondToken>, DirectiveError> {
-    let chars: Vec<char> = text.trim_end().chars().collect();
+    let chars: Vec<char> = text.trim_matches(BLANK).chars().collect();
     let mut tokens = Vec::new();
     let mut i = 0;
     while i < chars.len() {
         let c = chars[i];
-        if c.is_whitespace() {
+        if BLANK.contains(&c) {
             i += 1;
             continue;
         }
@@ -81,7 +87,7 @@ fn tokenize(text: &str, line: u32) -> Result<Vec<CondToken>, DirectiveError> {
             }
             tokens.push(CondToken::Symbol(chars[start..i].iter().collect()));
         } else {
-            return err(line, format!("invalid condition {:?}", text.trim_end()));
+            return err(line, format!("invalid condition: unexpected character {}", crate::lexer::shown(c)));
         }
     }
     Ok(tokens)
@@ -161,31 +167,54 @@ struct Level {
     line: u32,
 }
 
+/// Länge des Namens am Anfang von `s` (nur Buchstaben)
+fn name_length(s: &str) -> usize {
+    s.chars().take_while(|c| c.is_ascii_alphabetic()).count()
+}
+
+/// Hinter `#else` und `#endif` steht höchstens ein Zeilenkommentar (R-11.23)
+fn no_rest(directive: &str, rest: &str, line: u32) -> Result<(), DirectiveError> {
+    if rest.is_empty() {
+        return Ok(());
+    }
+    let hint = if directive == "else" && rest.starts_with("if") { " (use #elif)" } else { "" };
+    err(line, format!("unexpected '{rest}' after #{directive}{hint}"))
+}
+
+/// Keine Direktive; bei `# if` ein Hinweis auf den Leerraum
+fn unknown(body: &str, line: u32) -> DirectiveError {
+    let n = name_length(body);
+    if n > 0 {
+        return DirectiveError { line, message: format!("unknown directive #{}", &body[..n]) };
+    }
+    let inner = body.trim_matches(BLANK);
+    let word = &inner[..name_length(inner)];
+    let hint = match word {
+        "if" | "elif" | "else" | "endif" => format!(" (write #{word} without a space)"),
+        _ => String::new(),
+    };
+    DirectiveError { line, message: format!("unknown directive #{body}{hint}") }
+}
+
 /// Wendet die Direktiven mit den gesetzten Symbolen an (R-11.24).
 pub fn preprocess(source: &str, symbols: &HashSet<String>) -> Result<String, DirectiveError> {
     let mut out: Vec<&str> = Vec::new();
     let mut stack: Vec<Level> = Vec::new();
     let all_active = |stack: &Vec<Level>| stack.iter().all(|l| l.active);
 
+    // eine BOM am Dateianfang gehört nicht zum Text (R-11.1)
+    let source = source.strip_prefix('\u{FEFF}').unwrap_or(source);
     for (index, line) in source.split('\n').enumerate() {
         let number = index as u32 + 1;
-        let stripped = line.trim();
+        let stripped = line.trim_matches(BLANK);
         if !stripped.starts_with('#') {
             out.push(if all_active(&stack) { line } else { "" });
             continue;
         }
         let body = &stripped[1..];
-        let name_len = body.chars().take_while(|c| c.is_ascii_alphabetic()).count();
-        let (directive, rest) = if name_len > 0 {
-            (&body[..name_len], body[name_len..].trim_start())
-        } else {
-            (stripped, "")
-        };
+        let (directive, rest) = body.split_at(name_length(body));
         // Zeilenkommentar nach einer Direktive (R-11.23)
-        let rest = match rest.find("//") {
-            Some(i) => rest[..i].trim_end(),
-            None => rest,
-        };
+        let rest = rest.split("//").next().unwrap_or("").trim_matches(BLANK);
         match directive {
             "if" => {
                 let outer = all_active(&stack);
@@ -202,24 +231,23 @@ pub fn preprocess(source: &str, symbols: &HashSet<String>) -> Result<String, Dir
                 level.taken = level.taken || value;
             }
             "else" => {
-                if stack.last().map_or(true, |l| l.seen_else) || !rest.is_empty() {
+                if stack.last().map_or(true, |l| l.seen_else) {
                     return err(number, "#else without a matching #if");
                 }
+                no_rest(directive, rest, number)?;
                 let level = stack.last_mut().unwrap();
                 level.active = level.outer && !level.taken;
                 level.taken = true;
                 level.seen_else = true;
             }
             "endif" => {
-                if stack.is_empty() || !rest.is_empty() {
+                if stack.is_empty() {
                     return err(number, "#endif without a matching #if");
                 }
+                no_rest(directive, rest, number)?;
                 stack.pop();
             }
-            _ => {
-                let shown = if name_len > 0 { directive } else { &stripped[1..] };
-                return err(number, format!("unknown directive #{shown}"));
-            }
+            _ => return Err(unknown(body, number)),
         }
         out.push("");
     }
@@ -255,5 +283,24 @@ mod tests {
         assert_eq!(preprocess("x\n#if debug\ny", &syms(&[])).unwrap_err().line, 2);
         assert!(preprocess("#if (debug && linux\n#endif", &syms(&[])).is_err());
         assert!(preprocess("#if debug && && linux\n#endif", &syms(&[])).is_err());
+    }
+
+    #[test]
+    fn meldungen() {
+        let msg = |s: &str| preprocess(s, &syms(&["debug"])).unwrap_err().message;
+        assert_eq!(msg("#if debug\n#endif foo"), "unexpected 'foo' after #endif");
+        assert_eq!(msg("#if debug\n#else if x\n#endif"), "unexpected 'if x' after #else (use #elif)");
+        assert_eq!(msg("# if x\n#endif"), "unknown directive # if x (write #if without a space)");
+        assert_eq!(msg("/*\n# Titel\n*/"), "unknown directive # Titel");
+        assert_eq!(msg("#if a\\b\n#endif"), "invalid condition: unexpected character '\\'");
+        assert_eq!(msg("#if a\u{A0}\n#endif"), "invalid condition: unexpected character U+00A0");
+        assert_eq!(msg("#if release\n#define X\n#endif"), "unknown directive #define");
+    }
+
+    #[test]
+    fn leerraum() {
+        // nur Leerzeichen, Tabulator und \r vor #; eine BOM am Dateianfang zählt nicht
+        assert_eq!(preprocess("\u{FEFF}#if debug // a\n \t#endif\r\nx", &syms(&["debug"])).unwrap(), "\n\nx");
+        assert_eq!(preprocess("\u{A0}#if debug", &syms(&["debug"])).unwrap(), "\u{A0}#if debug");
     }
 }

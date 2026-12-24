@@ -1,0 +1,2 @@
+// Name: Exponent in der Nummer eines Tupelelements
+class T { void m() { x = t.0.1e5; } }

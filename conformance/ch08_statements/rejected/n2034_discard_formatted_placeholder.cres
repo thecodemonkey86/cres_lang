@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.14
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch mit Formatangabe ist das Literal kein Aufruf).
+package conformance.ch08;
+
+class T {
+public:
+    static void f(i32 a) {
+        discard $"{a:5}"; // FEHLER
+    }
+}

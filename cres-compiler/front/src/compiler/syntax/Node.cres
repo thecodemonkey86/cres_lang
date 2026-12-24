@@ -42,6 +42,12 @@ public:
         kids.push(n);
     }
 
+    // Ist der Knoten ein Aufruf im Quelltext? Die Umschreibung eines Interpolationsliterals
+    // (Text "$fmt…" bzw. "$pad") ist keiner (R-8.12, R-8.14).
+    bool isCall() {
+        return kind == "call" && !text.startsWith("$");
+    }
+
     // Was eine Bindung im Quelltext ist, die der Parser oder die Umschreibung erzeugt hat
     // (local und ref, viertes Kind): "loop": Schleifenvariable von for über einer Kette oder mit
     // Zerlegung, ohne mut (R-8.19, R-13.113); "param": Parameter eines eingesetzten oder

@@ -50,7 +50,7 @@ impl FileLiterals {
     pub(super) fn expression(files: &[Self], key: Key) -> Value {
         match Self::get(files, key) {
             PreparedLiteral::Value(value) => value.clone(),
-            PreparedLiteral::PatternInt(_) => unreachable!("Ganzzahlmuster als Ausdruck"),
+            PreparedLiteral::PatternInt(_) => unreachable!("integer pattern as an expression"),
         }
     }
 }

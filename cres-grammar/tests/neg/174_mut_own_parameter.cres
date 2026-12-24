@@ -1,0 +1,2 @@
+// Name: mut neben own an einem Parameter
+class T { void f(mut own B b) { } }

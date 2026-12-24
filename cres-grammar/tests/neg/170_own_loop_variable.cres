@@ -1,0 +1,2 @@
+// Name: own vor einer Schleifenvariable
+class T { void m() { for (own B x : v) { } } }

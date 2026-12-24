@@ -330,7 +330,7 @@ impl Interp {
     }
 
     fn sync_object(&mut self, class: &str, id: i64) -> R<Value> {
-        let Some(d) = self.p.std_def(class) else { return Err(self.internal(format!("{class} fehlt"))) };
+        let Some(d) = self.p.std_def(class) else { return Err(self.internal(format!("{class} is missing"))) };
         Ok(Value::Obj(self.raw_object(d, vec![Value::I64(id)]), Form::Own))
     }
 
@@ -584,7 +584,7 @@ impl Interp {
     fn lock_rec(&mut self, id: i64) -> R<&'static mut LockRec> {
         match self.w.st().locks.get_mut(&id) {
             Some(l) => Ok(l),
-            None => Err(self.internal("Sperre fehlt")),
+            None => Err(self.internal("lock is missing")),
         }
     }
 
@@ -696,7 +696,7 @@ impl Interp {
     fn atomic(&mut self, id: i64) -> R<&'static mut Value> {
         match self.w.st().atomics.get_mut(&id) {
             Some(a) => Ok(&mut a.0),
-            None => Err(self.internal("atomarer Wert fehlt")),
+            None => Err(self.internal("atomic value is missing")),
         }
     }
 
@@ -707,13 +707,13 @@ impl Interp {
             "Thread.spawn" | "Thread.spawnWith" => {
                 let with = name == "Thread.spawnWith";
                 let input = with.then(|| take_argument(&mut args[0]));
-                let Value::Func(body) = take_argument(&mut args[with as usize]) else { return Err(self.internal("Thread ohne Rumpf")) };
+                let Value::Func(body) = take_argument(&mut args[with as usize]) else { return Err(self.internal("thread without a body")) };
                 let id = self.start_thread(body, input, None)?;
                 let class = if class_of(&m.ret.ty()).is_some_and(|d| self.p.defs[d].name == "Task") { "cres.sync.Task" } else { "cres.sync.Thread" };
                 self.sync_object(class, id)
             }
             "Thread.scope" => {
-                let Some(Value::Func(body)) = args.last().cloned() else { return Err(self.internal("Bereich ohne Rumpf")) };
+                let Some(Value::Func(body)) = args.last().cloned() else { return Err(self.internal("scope without a body")) };
                 let mut limit = 0;
                 if args.len() == 2 {
                     let n = args[0].as_i128().unwrap_or(0);
@@ -734,9 +734,9 @@ impl Interp {
                 self.sync_object("cres.sync.ThreadPool", gid)
             }
             "ThreadPool.start" | "ThreadPool.submit" => {
-                let Value::Func(body) = take_argument(&mut args[0]) else { return Err(self.internal("Aufgabe ohne Rumpf")) };
+                let Value::Func(body) = take_argument(&mut args[0]) else { return Err(self.internal("task without a body")) };
                 if !self.w.st().groups.contains_key(&id) {
-                    return Err(self.internal("Pool fehlt"));
+                    return Err(self.internal("pool is missing"));
                 }
                 let tid = self.start_thread(body, None, Some(id))?;
                 if name == "ThreadPool.submit" {
@@ -756,7 +756,7 @@ impl Interp {
             "Thread.join" | "Task.join" => self.join(id),
             "Thread.release" | "Task.release" => self.release_handle(id),
             "Scope.spawn" => {
-                let Some(Value::Func(body)) = args.first().cloned() else { return Err(self.internal("Thread ohne Rumpf")) };
+                let Some(Value::Func(body)) = args.first().cloned() else { return Err(self.internal("thread without a body")) };
                 let tid = self.start_thread(body, None, Some(id))?;
                 if let Some(g) = self.w.st().groups.get_mut(&id) {
                     g.ids.push(tid);
@@ -818,7 +818,7 @@ impl Interp {
             }
             "Select.add" => {
                 let cid = args.first().and_then(|v| v.obj().map(obj_id)).unwrap_or(0);
-                let Some(s) = self.w.st().selects.get_mut(&id) else { return Err(self.internal("Select fehlt")) };
+                let Some(s) = self.w.st().selects.get_mut(&id) else { return Err(self.internal("Select is missing")) };
                 s.0.push(cid);
                 Ok(Value::I64(s.0.len() as i64 - 1))
             }

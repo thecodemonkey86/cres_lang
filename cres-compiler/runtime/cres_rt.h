@@ -1046,7 +1046,7 @@ static inline void rt_leave(void) {
     if (rt_fdepth > 0) {
         rt_fdepth--;
         if (rt_fdepth < RT_MAX_DEPTH && rt_ntemps > rt_tcheck[rt_fdepth]) {
-            fprintf(stderr, "CRES_TEMPCHECK: %s endet mit %lld Zwischenwerten mehr\n", rt_frames[rt_fdepth], (long long)(rt_ntemps - rt_tcheck[rt_fdepth]));
+            fprintf(stderr, "CRES_TEMPCHECK: %s ends with %lld more temporaries\n", rt_frames[rt_fdepth], (long long)(rt_ntemps - rt_tcheck[rt_fdepth]));
             fflush(stderr);
             abort();
         }

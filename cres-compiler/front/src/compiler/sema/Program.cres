@@ -383,6 +383,7 @@ public:
         for (Diag d : ws.diags) {
             p.diags.push(new Diag(d.file, d.line, d.col, d.rule, d.message));
         }
+        i64 loaded = p.diags.length;
         p.collect(ws);
         p.resolveHeaders(mut T, ws);
         p.resolveMembers(mut T, ws);
@@ -391,6 +392,10 @@ public:
         p.checkFiles(ws);
         p.checkDefs(mut T, ws);
         Consts::check(mut p, mut T, ws);
+        if (ws.treeless) {
+            // es bleiben die Syntaxfehler aller Dateien und die Fehler beim Laden (R-1.5)
+            p.truncateDiags(loaded);
+        }
         return p;
     }
 
@@ -1124,6 +1129,9 @@ public:
                 ty = noSlice(T, file, ty, "an element of an array or vector", t);
             }
             if (s.kind == "nullable") {
+                if (t.kids[i - 1].kind == "nullable") {
+                    error(file, t.line, t.col, "R-4.39", show(T, ty) + " is already nullable, so a second ? is not allowed");
+                }
                 ty = T.nullable(ty);
             } else if (s.kind == "vector") {
                 ty = T.wrap(TK::Vector, ty);
@@ -1373,6 +1381,9 @@ private:
     i64 arraySize(mut Types T, i64 file, i64[] scope, Node n) mut {
         if (n.kind == "int") {
             (bool ok, i64 v) = intValue(n.text);
+            if (!ok) {
+                error(file, n.line, n.col, "R-4.30", n.text + " cannot be the length of an array: the value is outside the range of i64");
+            }
             return ok ? v : -1;
         }
         i64 owner = -1;
@@ -2095,6 +2106,10 @@ private:
                 i64[] none = [];
                 vi.fields = params(mut T, file, none, v.kids[1], "R-4.25");
                 for (i64 k = 0; k < vi.fields.length; k++) {
+                    if (vi.fields[k].mode == Mode::Mut) {
+                        ref Node pt = v.kids[1].kids[k].kids[0];
+                        error(file, pt.line, pt.col, "R-4.29", "The variant " + nm.text + " owns its data, so " + vi.fields[k].name + " cannot be mut");
+                    }
                     vi.fields[k].ty = noSlice(T, file, vi.fields[k].ty, "data of an enum variant", v.kids[1].kids[k].kids[0]);
                 }
             } else if (v.text.length > 0) {

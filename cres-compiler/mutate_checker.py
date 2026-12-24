@@ -75,7 +75,9 @@ TARGETS = {
                   # Fluss: Verluste und Sprünge durch try und finally (R-9.17), Variablen neu setzen
                   # (R-6.11), Move aus einem Lambda (R-10.7)
                   "assigned", "note_loss", "leave", "finally_block", "after_finally", "updated_type",
-                  "captured_move"],
+                  "captured_move",
+                  # R-8.19: geschachtelte Tupelziele, dasselbe Ziel nur einmal
+                  "tuple_targets"],
         # was kopierbar ist (R-7.11)
         "more": [{"file": "cresc/crates/cres-sema/src/ty.rs", "funcs": ["unfinished"]},
                  {"file": "cresc/crates/cres-sema/src/defs.rs", "funcs": ["no_copy", "has_copy"]}],
@@ -93,7 +95,7 @@ TARGETS = {
                   "replaceable", "exactType", "samePlace", "placeType", "exactPlace", "caseRoot", "copiedBinding",
                   "builtinMut", "sharedPart",
                   "assigned", "noteLoss", "leave", "leaveThrough", "finallyBlock", "afterFinally", "updatedType",
-                  "capturedMove", "andOr"],
+                  "capturedMove", "andOr", "tupleTargets"],
         # M59: die Form selbst (weitere Dateien desselben Programms)
         "more": [{"file": "cres-compiler/front/src/compiler/sema/AccessPath.cres",
                   "funcs": ["placeRoot", "namedRoot", "placeLength", "topFrom", "placeUpTo", "startPlace",

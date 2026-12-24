@@ -1,0 +1,9 @@
+# Konformitätstest Kapitel 11 – muss abgelehnt werden.
+# Regel: R-1.5
+# Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (main fehlt nicht, die Datei ist nur nicht lesbar).
+name: shapes
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src

@@ -119,7 +119,7 @@ impl Interp {
     /// Objekt einer Klasse aus cres.net über ihren Konstruktor mit `args.len()` Parametern
     pub(crate) fn net_object(&mut self, class: &str, args: &mut [Value]) -> R<Value> {
         let full = format!("cres.net.{class}");
-        let Some(d) = self.p.std_def(&full) else { return Err(self.internal(format!("{full} fehlt"))) };
+        let Some(d) = self.p.std_def(&full) else { return Err(self.internal(format!("{full} is missing"))) };
         let ctor = self.p.defs[d].ctors.iter().find(|c| c.params.len() == args.len()).map(|c| Ctor { ast: c.ast, params: c.params.clone() });
         let o = self.new_object(d, ctor, args)?;
         Ok(Value::Obj(o, Form::Own))
@@ -550,12 +550,12 @@ impl Interp {
                 match r {
                     Some((Ok(a), _)) => Ok(Value::Str(Rc::from(addr_text(&a).as_str()))),
                     Some((Err(e), t)) => self.net_error(format!("{t}: {e}"), &t),
-                    None => Err(self.internal("Socket fehlt")),
+                    None => Err(self.internal("Socket is missing")),
                 }
             }
             "setReadLimit" => {
                 let limit = int(1).max(0);
-                let Some(c) = self.w.st().net.conns.get_mut(&int(0)) else { return Err(self.internal("Socket fehlt")) };
+                let Some(c) = self.w.st().net.conns.get_mut(&int(0)) else { return Err(self.internal("Socket is missing")) };
                 c.rlimit = limit;
                 Ok(Value::Void)
             }
@@ -607,7 +607,7 @@ impl Interp {
                 let port = int(2);
                 let data = args.get(3).map(crate::stdlib::file_data).unwrap_or_default();
                 let target = target_text(&ip, port);
-                let Some(u) = self.w.st().net.udps.get(&id) else { return Err(self.internal("Socket fehlt")) };
+                let Some(u) = self.w.st().net.udps.get(&id) else { return Err(self.internal("Socket is missing")) };
                 let addr: Result<IpAddr, _> = ip.parse();
                 let r = match addr {
                     Ok(a) => u.info.send_to(&data, SocketAddr::new(a, port as u16)).map(|_| ()),

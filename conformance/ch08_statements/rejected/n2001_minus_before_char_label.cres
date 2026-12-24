@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.24
+// Aussage: R-8.24/j
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Minuszeichen steht in einer Marke nur vor einer Zahl).
+package conformance.ch08;
+
+class T {
+public:
+    static i32 f(char c) {
+        switch (c) {
+            case 'b':
+                return 1;
+            case -'a': // FEHLER
+                return 2;
+            default:
+                return 3;
+        }
+    }
+}

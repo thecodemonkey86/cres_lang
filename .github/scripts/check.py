@@ -868,19 +868,21 @@ def check_fmt(crescc):
         code, out, err = run([str(crescc), "fmt", "--check"] + [str(work / t) for t in FMT_TREES])
         if code != 0 or out or err:
             raise RuntimeError(f"crescc fmt is not idempotent: {(code, out, err)!r}")
-        # Zeilenenden, ein offener Kommentar, eine Datei mit Tab und doppelten Leerzeilen
+        # Zeilenenden, ein offener Kommentar, eine Datei mit Tab und doppelten Leerzeilen, eine BOM (T-1.1)
         samples = {
             "lf.cres": b"class A {\n  i32 x;\n\n\n\tvoid f() {   }\n}\n",
             "crlf.cres": b"class A {\r\n  i32 x;\r\n}\r\n",
+            "bom.cres": b"\xef\xbb\xbfclass A {\n    i32 x;\n}\n",
             "open.cres": b"class A { /* offen\n",
         }
         for name, data in samples.items():
             (work / name).write_bytes(data)
-        code, out, err = run([str(crescc), "fmt", str(work / "lf.cres"), str(work / "crlf.cres")])
+        code, out, err = run([str(crescc), "fmt", str(work / "lf.cres"), str(work / "crlf.cres"), str(work / "bom.cres")])
         if code != 0:
             raise RuntimeError(f"crescc fmt failed on the samples: {(code, out, err)!r}")
         expect = {"lf.cres": b"class A {\n    i32 x;\n\n    void f() { }\n}\n",
-                  "crlf.cres": b"class A {\r\n    i32 x;\r\n}\r\n"}
+                  "crlf.cres": b"class A {\r\n    i32 x;\r\n}\r\n",
+                  "bom.cres": b"class A {\n    i32 x;\n}\n"}
         for name, data in expect.items():
             if (work / name).read_bytes() != data:
                 raise RuntimeError(f"{name}: got {(work / name).read_bytes()!r}, expected {data!r}")

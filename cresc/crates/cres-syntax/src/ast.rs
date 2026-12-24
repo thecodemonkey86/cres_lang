@@ -239,7 +239,7 @@ pub enum BaseType {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ArraySize {
-    Int(String),
+    Int(String, Span),
     Name(Ident),
     Static(StaticRef),
 }
@@ -560,8 +560,10 @@ pub enum ExprKind {
     /// `cont`: Glied hinter einem `?.` derselben Kette, ohne eigenes `?` geschrieben (R-6.16);
     /// es ist `safe`, weil es bei `null` mit übersprungen wird
     Member { object: Box<Expr>, name: Ident, safe: bool, cont: bool },
-    /// `fmt`: der Aufruf wandelt den Wert eines Platzhalters eines Interpolationsliterals in
-    /// Text (M44): `"$fmt"` ohne, `"$fmt:Angabe"` mit Formatangabe (R-8.29, R-13.115)
+    /// `fmt`: der Aufruf stammt aus der Umschreibung eines Interpolationsliterals (M44) und ist
+    /// kein Aufruf im Quelltext (R-8.12, R-8.14): Er wandelt den Wert eines Platzhalters in Text
+    /// (`"$fmt"` ohne, `"$fmt:Angabe"` mit Formatangabe, R-8.29, R-13.115) oder füllt ihn auf
+    /// (`"$pad"`)
     Call { callee: Box<Expr>, args: Vec<Arg>, fmt: Option<String> },
     Index { object: Box<Expr>, index: Box<Expr> },
     /// `a[from..to]`, beide Grenzen optional

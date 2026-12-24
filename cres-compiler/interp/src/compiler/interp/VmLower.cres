@@ -1254,7 +1254,7 @@ private:
                 return;
             }
         }
-        discard internal("break außerhalb einer Schleife");
+        discard internal("break outside a loop");
     }
 
     void exitReturn() mut {
@@ -1571,7 +1571,7 @@ private:
             case "try": tryStmt(s); break;
             case "switch": switchStmt(s); break;
             case "foreach": foreach(s); break;
-            default: discard internal("Anweisung " + s.kind); break;
+            default: discard internal("statement " + s.kind); break;
         }
         next = saved;
     }
@@ -1953,7 +1953,7 @@ private:
         i64 origin = placeRet && tupElem(init) >= 0 ? originPlace(init) : -1;
         if (viaCell || tupElem(init) >= 0) {
             if (!writePlace(init) || !tupRootPlace()) {
-                discard internal("kein Ort für ref mut");
+                discard internal("no place for ref mut");
                 return;
             }
             if (viaCell) {
@@ -2957,18 +2957,7 @@ private:
             // R-8.2 für Tupel: zuerst der Wert, dann die Ziele der Reihe nach
             i64 v = value(e.kids[1], true, -1);
             v = coerce(v, Vk::V, -1);
-            for (i64 i = 0; i < target.kids.length; i++) {
-                ref Node part = target.kids[i];
-                i64 item = reg(Vk::V, -1);
-                discard emit(Vo::ITEM, item, v, i, 0);
-                if (!writePlace(part)) {
-                    discard internal("kein Zuweisungsziel");
-                    continue;
-                }
-                i64 pt0 = pTy;
-                i64 x = storeConvert(item, pt0);
-                placeWrite(x, true);
-            }
+            assignParts(target, v);
             return;
         }
         bool runs = VmLower::bareName(target) == "" && (runsCode(e.kids[1]) || PlaceRt::updates(e.kids[1], true, true));
@@ -2978,7 +2967,7 @@ private:
             i64 mark = keptIds.length;
             i64 holds = firstPlace(target);
             if (holds < 0) {
-                discard internal("kein Zuweisungsziel");
+                discard internal("no assignment target");
                 return;
             }
             if (pKind == 5) {
@@ -2997,7 +2986,7 @@ private:
             bool placed = writePlace(target);
             directObj = false;
             if (!placed) {
-                discard internal("kein Zuweisungsziel");
+                discard internal("no assignment target");
                 return;
             }
             i64 k0 = pKind;
@@ -3038,7 +3027,7 @@ private:
             i64 mark = keptIds.length;
             i64 holds = firstPlace(target);
             if (holds < 0) {
-                discard internal("kein Zuweisungsziel");
+                discard internal("no assignment target");
                 return;
             }
             i64 ty0 = pTy;
@@ -3054,7 +3043,7 @@ private:
         bool placed = writePlace(target);
         directObj = false;
         if (!placed) {
-            discard internal("kein Zuweisungsziel");
+            discard internal("no assignment target");
             return;
         }
         i64 k0 = pKind;
@@ -3080,6 +3069,27 @@ private:
         pTag = t0;
         pTy = ty0;
         placeWrite(res, false);
+    }
+
+    // Die Teile eines Tupelziels von links nach rechts, auch die eines geschachtelten (R-8.4, R-8.19);
+    // v ist das Register mit dem Tupel
+    void assignParts(Node target, i64 v) mut {
+        for (i64 i = 0; i < target.kids.length; i++) {
+            ref Node part = target.kids[i];
+            i64 item = reg(Vk::V, -1);
+            discard emit(Vo::ITEM, item, v, i, 0);
+            if (part.kind == "tuple") {
+                assignParts(part, item);
+                continue;
+            }
+            if (!writePlace(part)) {
+                discard internal("no assignment target");
+                continue;
+            }
+            i64 pt0 = pTy;
+            i64 x = storeConvert(item, pt0);
+            placeWrite(x, true);
+        }
     }
 
     // Ergebnis einer Verbundzuweisung exakt in den Zieltyp (Ops::convertExact)
@@ -3109,7 +3119,7 @@ private:
         bool placed = writePlace(target);
         directObj = false;
         if (!placed) {
-            return internal("kein Zuweisungsziel");
+            return internal("no assignment target");
         }
         i64 k0 = pKind;
         i64 r0 = pReg;
@@ -3885,7 +3895,7 @@ private:
                 }
                 return d;
             }
-            default: return internal("Ausdruck " + e.kind);
+            default: return internal("expression " + e.kind);
         }
     }
 
@@ -3957,7 +3967,7 @@ private:
                 return d;
             }
         }
-        return internal(name + " ist unbekannt");
+        return internal(name + " is unknown");
     }
 
     // Literal; lit: der Literal-Knoten, e: der Knoten mit dem Typ (bei -x der unäre Ausdruck)
@@ -4538,7 +4548,7 @@ private:
             discard emit(Vo::KI, d, v.x, 0, 0);
             return d;
         }
-        return internal("statischer Wert");
+        return internal("static value");
     }
 
     i64 slice(Node e) mut {
@@ -4749,13 +4759,13 @@ private:
         bool keep = keepPlace;
         keepPlace = false;
         if (t == null) {
-            return invokeValue(e, -1);
+            return invokeValue(e);
         }
         TargetKind k = t.kind;
         if (k == TargetKind::Method || k == TargetKind::Exact) {
             ref MethodInfo? mi = t.m;
             if (mi == null) {
-                return internal("Methode fehlt");
+                return internal("method is missing");
             }
             if (givesPlace(mi, rty)) {
                 // M40: das Ergebnis ist ein Ort; gelesen wird sein Wert
@@ -4782,7 +4792,7 @@ private:
             return builtin(e, t.name);
         }
         if (k == TargetKind::FuncValue) {
-            return invokeValue(e, -1);
+            return invokeValue(e);
         }
         if (k == TargetKind::Variant) {
             shared VmSite s = newSite(e.id, 5);
@@ -4820,7 +4830,7 @@ private:
             discard emit(Vo::CALL, d, h11, 0, 0);
             return d;
         }
-        return internal("Aufrufziel");
+        return internal("call target");
     }
 
     // Aufruf mit allen Registern in s; Ergebnis in der Art des Typs rty
@@ -4975,16 +4985,8 @@ private:
             s.recvHolds = hold(recv, capAt, true, m.mutThis, false);
         }
         args(e.kids[1], m.params, s, true);
-        i64 d = finishCall(s, rty);
-        if (nullJump >= 0) {
-            i64 end = emit(Vo::JMP, 0, 0, 0, 0);
-            patch(nullJump, 2, here());
-            if (rk[d] == Vk::V) {
-                emitKV(d, Val::simple(Tag::NULL));
-            }
-            patch(end, 1, here());
-        }
-        return d;
+        i64 r = finishCall(s, rty);
+        return orNull(r, nullJump);
     }
 
     static bool hasArgUpdate(Node e) {
@@ -5161,7 +5163,7 @@ private:
         return d;
     }
 
-    i64 invokeValue(Node e, i64 none) mut {
+    i64 invokeValue(Node e) mut {
         ref Node callee = e.kids[0];
         shared VmSite s = newSite(e.id, 4);
         // Ein Funktionswert in einem geteilten Objekt sperrt es wie ein Empfänger bis zum Ende des
@@ -5174,6 +5176,8 @@ private:
             fv = value(callee, false, -1);
         }
         fv = coerce(fv, Vk::V, -1);
+        // x?.f(…) und x?.0(…): Ist x null, entfällt der Aufruf mit seinen Argumenten (R-6.16)
+        i64 nullJump = callee.kind == "member" && callee.text == "safe" ? emit(Vo::JNULL, fv, 0, 0, 0) : -1;
         i64 p = fv;
         if (!isPlace(callee)) {
             // ein Zwischenwert (Ergebnis eines Aufrufs) lebt bis zum Ende der Anweisung
@@ -5224,7 +5228,22 @@ private:
             s.tags.push(rtag[v]);
         }
         wbFrom = fvBase;
-        return finishCall(s, typeOf(e.id));
+        i64 r = finishCall(s, typeOf(e.id));
+        return orNull(r, nullJump);
+    }
+
+    // Schließt einen Aufruf hinter ?. mit dem Ergebnis in d ab: Der Sprung nullJump (-1: keiner)
+    // führt an ihm vorbei zu null
+    i64 orNull(i64 d, i64 nullJump) mut {
+        if (nullJump >= 0) {
+            i64 end = emit(Vo::JMP, 0, 0, 0, 0);
+            patch(nullJump, 2, here());
+            if (rk[d] == Vk::V) {
+                emitKV(d, Val::simple(Tag::NULL));
+            }
+            patch(end, 1, here());
+        }
+        return d;
     }
 
     i64 builtin(Node e, string name) mut {
@@ -5271,7 +5290,7 @@ private:
                 discard emit(Vo::CHECKREAD, root, 1, 0, target.line);
             }
             if (!writePlace(target)) {
-                return internal("kein Zuweisungsziel");
+                return internal("no assignment target");
             }
             i64 qKind = pKind;
             i64 qReg = pReg;
@@ -5336,7 +5355,7 @@ private:
             release(holds);
             return d;
         }
-        return internal("eingebaute Funktion " + name);
+        return internal("built-in function " + name);
     }
 
     i64 voidReg() mut {
@@ -5349,7 +5368,7 @@ private:
         shared Checker c = this.c;
         ref Target? t = c.rt.calls[e.id];
         if (t == null) {
-            return internal("new ohne Konstruktor");
+            return internal("new without a constructor");
         }
         i64 ty = typeOf(e.id);
         if (t.kind == TargetKind::Ctor) {
@@ -5372,7 +5391,7 @@ private:
             wbFrom = wbArg.length;
             return finishCall(s, -1);
         }
-        return internal("new ohne Konstruktor");
+        return internal("new without a constructor");
     }
 
     // Argumente des Basiskonstruktors, dann der Basisanteil (CTORBASE); in einer Kopierdeklaration

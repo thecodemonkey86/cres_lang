@@ -1,0 +1,10 @@
+# Konformitätstest Kapitel 11 – Laufzeit.
+# Regel: R-11.1, R-11.23
+# Erwartet: Ausgabe "1 marked"; Exit-Code 0
+# Beide Quelldateien beginnen mit einer Byte-Reihenfolge-Marke (U+FEFF); die zweite danach mit einer Direktive.
+name: marks
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src

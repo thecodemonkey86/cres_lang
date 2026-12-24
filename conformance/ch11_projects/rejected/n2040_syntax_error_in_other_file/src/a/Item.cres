@@ -1,0 +1,9 @@
+package a;
+
+export class Item {
+public:
+    i32 n;
+    constructor(i32 n) {
+        this.n = ; // FEHLER
+    }
+}

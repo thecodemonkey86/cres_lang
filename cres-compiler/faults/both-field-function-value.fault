@@ -9,10 +9,10 @@ cause: The checker did not note the type of the function value in o.f(mut x) wit
 
 --- cres-compiler/front/src/compiler/sema/Checker.cres
 <<<<
-                    // die Absenkung des Aufrufs liest daran mut und own der Parameter
-                    if (callee.id >= 0) {
-                        setType(callee.id, fty);
-                    }
+                // die Absenkung des Aufrufs liest daran mut und own der Parameter
+                if (callee.id >= 0) {
+                    setType(callee.id, fty);
+                }
 
 ====
 

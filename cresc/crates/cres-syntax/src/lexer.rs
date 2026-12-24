@@ -135,12 +135,14 @@ struct Lexer<'a> {
     /// M50 (R-4.49): das letzte Token war `.` oder `?.`; dann sind Ziffern eine Ganzzahl ohne
     /// Nachkommastellen (`t.0.1` ist Element 1 von Element 0)
     after_dot: bool,
+    /// Abstand der Fehlerstelle zum Anfang des letzten Tokens, wenn es ein Fehler ist
+    bad_at: usize,
 }
 
 /// Zerlegt den (vorverarbeiteten) Quelltext in Tokens. Ein Zeichen, das kein Token
 /// beginnt, wird zu einem `Error`-Token; danach endet die Zerlegung.
 pub fn lex(source: &str) -> Vec<Token> {
-    let mut lx = Lexer { chars: source.chars().collect(), pos: 0, line: 1, col: 0, _src: source, after_dot: false };
+    let mut lx = Lexer { chars: source.chars().collect(), pos: 0, line: 1, col: 0, _src: source, after_dot: false, bad_at: 0 };
     let mut tokens = Vec::new();
     loop {
         lx.skip_trivia_or_error(&mut tokens);
@@ -155,6 +157,8 @@ pub fn lex(source: &str) -> Vec<Token> {
         let kind = lx.next_token();
         lx.after_dot = matches!(kind, TokenKind::Punct(Punct::Dot | Punct::QuestionDot));
         let stop = matches!(kind, TokenKind::Error(_));
+        // ein Literal liegt bis zur Fehlerstelle in einer Zeile
+        let span = if stop { Span { line: span.line, col: span.col + lx.bad_at as u32 } } else { span };
         tokens.push(Token { kind, span });
         if stop {
             break;
@@ -162,6 +166,12 @@ pub fn lex(source: &str) -> Vec<Token> {
     }
     tokens
 }
+
+/// Grund und Stelle, an der ein Interpolationsliteral scheitert
+type Bad = (&'static str, usize);
+
+const BAD_ESCAPE: &str = "invalid escape sequence";
+const OPEN_HOLE: &str = "unterminated placeholder in an interpolated string literal";
 
 /// Länge der Escape-Folge ab `n` (dort steht `\`); `None`, wenn sie ungültig ist (Kapitel 2):
 /// `\n \t \r \0 \\ \" \'`, `\u` mit genau vier Hexziffern oder `\u{…}` mit einer bis sechs;
@@ -199,16 +209,17 @@ pub(crate) fn escape_len(cs: &[char], n: usize) -> Option<usize> {
     Some(end - n)
 }
 
-/// Ende eines gewöhnlichen Stringliterals ab `start` (dort steht `"`): die Stelle hinter dem
-/// schließenden `"`; `None`, wenn es vor dem Zeilenende nicht endet.
-fn plain_end(cs: &[char], start: usize) -> Option<usize> {
+/// Ende eines gewöhnlichen Stringliterals im Platzhalter ab `start` (dort steht `"`): die Stelle
+/// hinter dem schließenden `"`. Ein Fehler ist eine ungültige Escape-Folge oder das Zeilenende
+/// (dann ist der Platzhalter ab `hole` offen).
+fn plain_end(cs: &[char], start: usize, hole: usize) -> Result<usize, Bad> {
     let mut n = start + 1;
     loop {
         match cs.get(n) {
-            Some('"') => return Some(n + 1),
-            Some('\\') => n += escape_len(cs, n)?,
+            Some('"') => return Ok(n + 1),
+            Some('\\') => n += escape_len(cs, n).ok_or((BAD_ESCAPE, n))?,
             Some(c) if *c != '\r' && *c != '\n' => n += 1,
-            _ => return None,
+            _ => return Err((OPEN_HOLE, hole)),
         }
     }
 }
@@ -224,39 +235,41 @@ fn char_lit_len(cs: &[char], n: usize) -> Option<usize> {
 }
 
 /// Ende eines Interpolationsliterals ab `start` (dort steht `$"`, M44): die Stelle hinter dem
-/// schließenden `"`; `None`, wenn es ungültig ist (Zeilenende, einzelnes `}`). `{{` und `}}`
-/// sind Text; ein Platzhalter endet an der passenden `}`.
-pub(crate) fn interp_end(cs: &[char], start: usize) -> Option<usize> {
+/// schließenden `"`, sonst Grund und Stelle des Fehlers. `{{` und `}}` sind Text; ein
+/// Platzhalter endet an der passenden `}`.
+pub(crate) fn interp_end(cs: &[char], start: usize) -> Result<usize, Bad> {
     let mut n = start + 2;
     loop {
-        let c = *cs.get(n)?;
         let next = cs.get(n + 1).copied();
-        match c {
-            '"' => return Some(n + 1),
-            '\r' | '\n' => return None,
-            '\\' => n += escape_len(cs, n)?,
-            '{' if next == Some('{') => n += 2,
-            '{' => n = hole_end(cs, n + 1)?,
-            '}' if next == Some('}') => n += 2,
-            '}' => return None,
-            _ => n += 1,
+        match cs.get(n) {
+            None | Some('\r' | '\n') => return Err(("unterminated interpolated string literal", start)),
+            Some('"') => return Ok(n + 1),
+            Some('\\') => n += escape_len(cs, n).ok_or((BAD_ESCAPE, n))?,
+            Some('{') if next == Some('{') => n += 2,
+            Some('{') => n = hole_end(cs, n + 1)?,
+            Some('}') if next == Some('}') => n += 2,
+            Some('}') => return Err(("unmatched '}' in an interpolated string literal (write '}}' for a brace)", n)),
+            Some(_) => n += 1,
         }
     }
 }
 
 /// Ende eines Platzhalters, dessen Inhalt bei `start` beginnt: die Stelle hinter der
-/// passenden `}`; `None`, wenn er vor dem Zeilenende nicht endet.
-pub(crate) fn hole_end(cs: &[char], start: usize) -> Option<usize> {
+/// passenden `}`; ein Fehler, wenn er vor dem Zeilenende nicht endet oder einen Kommentar enthält.
+pub(crate) fn hole_end(cs: &[char], start: usize) -> Result<usize, Bad> {
     let mut n = start;
     let mut depth = 1;
     loop {
-        let c = *cs.get(n)?;
         let at = |i: usize| cs.get(i).copied().unwrap_or('\0');
-        if c == '\r' || c == '\n' {
-            return None;
+        let c = match cs.get(n) {
+            None | Some('\r' | '\n') => return Err((OPEN_HOLE, start - 1)),
+            Some(c) => *c,
+        };
+        if c == '/' && matches!(at(n + 1), '/' | '*') {
+            return Err(("a placeholder cannot contain a comment", n));
         }
         if c == '"' {
-            n = plain_end(cs, n)?;
+            n = plain_end(cs, n, start - 1)?;
         } else if c == '$' && at(n + 1) == '"' {
             n = interp_end(cs, n)?;
         } else if let Some(len) = if c == '\'' { char_lit_len(cs, n) } else { None } {
@@ -267,12 +280,19 @@ pub(crate) fn hole_end(cs: &[char], start: usize) -> Option<usize> {
             } else if c == '}' {
                 depth -= 1;
                 if depth == 0 {
-                    return Some(n + 1);
+                    return Ok(n + 1);
                 }
             }
             n += 1;
         }
     }
+}
+
+/// Ein Zeichen für eine Meldung: `'x'`, unsichtbare als `U+XXXX`
+pub(crate) fn shown(c: char) -> String {
+    let hidden = matches!(c, '\0'..=' ' | '\u{7F}'..='\u{A0}' | '\u{AD}' | '\u{2000}'..='\u{200F}'
+        | '\u{2028}'..='\u{202F}' | '\u{205F}'..='\u{206F}' | '\u{3000}' | '\u{FEFF}');
+    if hidden { format!("U+{:04X}", c as u32) } else { format!("'{c}'") }
 }
 
 fn is_ident_start(c: char) -> bool {
@@ -366,6 +386,7 @@ impl Lexer<'_> {
     }
 
     fn next_token(&mut self) -> TokenKind {
+        self.bad_at = 0;
         let c = self.peek(0).unwrap();
         if is_ident_start(c) {
             let mut n = 1;
@@ -389,14 +410,15 @@ impl Lexer<'_> {
         }
         if c == '$' && self.peek(1) == Some('"') {
             return match interp_end(&self.chars, self.pos) {
-                Some(end) => {
+                Ok(end) => {
                     let text = self.take(end - self.pos);
                     let inner: String = text.chars().skip(2).take(text.chars().count() - 3).collect();
                     TokenKind::Interp(inner)
                 }
-                None => {
+                Err((why, at)) => {
+                    self.bad_at = at - self.pos;
                     self.bump();
-                    TokenKind::Error("invalid interpolated string literal".into())
+                    TokenKind::Error(why.into())
                 }
             };
         }
@@ -408,7 +430,7 @@ impl Lexer<'_> {
             }
         }
         self.bump();
-        TokenKind::Error(format!("unexpected character '{c}'"))
+        TokenKind::Error(format!("unexpected character {}", shown(c)))
     }
 
     fn number(&mut self) -> TokenKind {
@@ -463,7 +485,9 @@ impl Lexer<'_> {
                     let bad_escape = self.peek(n) == Some('\\') && element(self, n).is_none();
                     self.bump();
                     if bad_escape {
-                        return TokenKind::Error("invalid escape sequence".to_string());
+                        // an der Escape-Folge, nicht am Anfang des Literals
+                        self.bad_at = n;
+                        return TokenKind::Error(BAD_ESCAPE.to_string());
                     }
                     let what = if many { "string" } else { "character" };
                     return TokenKind::Error(format!("invalid {what} literal"));

@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.19
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (own steht vor der Klammer, nicht vor einem Teil des geliehenen Tupels).
+package conformance.ch10;
+
+class B { public: i64 n; constructor() { n = 0; } }
+
+class T {
+public:
+    static i64 f((B, i64) t) {
+        Func<(B, i64), i64> g = ((own B b, i64 k)) => b.n + k; // FEHLER
+        return g(t);
+    }
+}

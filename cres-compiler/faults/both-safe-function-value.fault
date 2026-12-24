@@ -1,0 +1,20 @@
+id: both-safe-function-value
+runtime: both
+fix: 2026-12-24
+found: work on calls of tuple elements (24.12.2026)
+tests: ch06_null_safety/runtime/l2066_function_value_after_safe_access, ch10_lambdas/runtime/l2036_call_of_tuple_element
+shows: output
+cause: The call of a function value after ?. did not ask whether the receiver is null; it evaluated its arguments and ended with an internal error.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+        bool safe = callee.kind == "member" && callee.text == "safe";
+====
+        bool safe = false;
+>>>>
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+        i64 nullJump = callee.kind == "member" && callee.text == "safe" ? emit(Vo::JNULL, fv, 0, 0, 0) : -1;
+====
+        i64 nullJump = -1;
+>>>>

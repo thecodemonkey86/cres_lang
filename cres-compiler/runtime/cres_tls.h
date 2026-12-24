@@ -1062,7 +1062,7 @@ done:
 /* TlsSockets.accept: Verbindungen, deren Handshake scheitert, werden geschlossen (R-13.83) */
 static int tls_accept(rv* out, int64_t id, int64_t nanos) {
     RtNet* l = net_find(id);
-    if (!l) return rt_internal("Socket fehlt");
+    if (!l) return rt_internal("Socket is missing");
     int64_t end = net_deadline(nanos);
     for (;;) {
         RtSock s = RT_NO_SOCK;

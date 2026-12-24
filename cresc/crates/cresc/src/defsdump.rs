@@ -54,7 +54,7 @@ pub fn defs(input: &std::path::Path, std_dir: &std::path::Path, release: bool) -
     let mut out = String::new();
     for (i, d) in p.defs.iter().enumerate() {
         let kind = match d.kind {
-            DefKind::Class => "klasse",
+            DefKind::Class => "class",
             DefKind::Mixin => "mixin",
             DefKind::Enum => "enum",
         };
@@ -65,12 +65,12 @@ pub fn defs(input: &std::path::Path, std_dir: &std::path::Path, release: bool) -
         if d.is_abstract {
             flags.push_str(" abstract");
         }
-        let _ = writeln!(out, "typ {i} {} {kind}{flags} projekt={}", d.full_name(), d.project);
+        let _ = writeln!(out, "type {i} {} {kind}{flags} project={}", d.full_name(), d.project);
         if !d.tparams.is_empty() {
             let _ = writeln!(out, "  tparams {}", tparams(&p, &d.tparams));
         }
         if let Some(b) = &d.base {
-            let _ = writeln!(out, "  basis {}", p.show(b));
+            let _ = writeln!(out, "  base {}", p.show(b));
         }
         for (t, s) in &d.imports {
             let _ = writeln!(out, "  import {} @{}:{}", p.show(t), s.line, s.col);
@@ -86,7 +86,7 @@ pub fn defs(input: &std::path::Path, std_dir: &std::path::Path, release: bool) -
             if f.has_init {
                 fl.push_str(" init");
             }
-            let _ = writeln!(out, "  feld {}{fl} {}: {} @{}:{}", access(f.access), f.name, p.show(&f.ty), f.span.line, f.span.col);
+            let _ = writeln!(out, "  field {}{fl} {}: {} @{}:{}", access(f.access), f.name, p.show(&f.ty), f.span.line, f.span.col);
         }
         for m in &d.methods {
             let mut fl = String::new();
@@ -104,7 +104,7 @@ pub fn defs(input: &std::path::Path, std_dir: &std::path::Path, release: bool) -
                 fl.push_str(" mut");
             }
             if !m.has_body {
-                fl.push_str(" ohne-rumpf");
+                fl.push_str(" no-body");
             }
             let ret = match &m.ret {
                 Ret::Void => "void".to_string(),
@@ -115,7 +115,7 @@ pub fn defs(input: &std::path::Path, std_dir: &std::path::Path, release: bool) -
             let tps = if m.tparams.is_empty() { String::new() } else { format!("<{}>", tparams(&p, &m.tparams)) };
             let _ = writeln!(
                 out,
-                "  methode {}{fl} {}{tps}({}) -> {ret} @{}:{}",
+                "  method {}{fl} {}{tps}({}) -> {ret} @{}:{}",
                 access(m.access),
                 m.name,
                 params(&p, &m.params),
@@ -125,17 +125,17 @@ pub fn defs(input: &std::path::Path, std_dir: &std::path::Path, release: bool) -
         }
         for c in &d.ctors {
             let base = if c.calls_base { " base" } else { "" };
-            let _ = writeln!(out, "  konstruktor {}({}){base} @{}:{}", access(c.access), params(&p, &c.params), c.span.line, c.span.col);
+            let _ = writeln!(out, "  constructor {}({}){base} @{}:{}", access(c.access), params(&p, &c.params), c.span.line, c.span.col);
         }
         if d.has_dtor {
-            let _ = writeln!(out, "  destruktor");
+            let _ = writeln!(out, "  destructor");
         }
         if let Some(s) = d.copy {
             let _ = writeln!(out, "  copy @{}:{}", s.line, s.col);
         }
         for v in &d.variants {
             let value = v.value.map(|x| format!(" = {x}")).unwrap_or_default();
-            let _ = writeln!(out, "  variante {}({}){value}", v.name, params(&p, &v.fields));
+            let _ = writeln!(out, "  variant {}({}){value}", v.name, params(&p, &v.fields));
         }
     }
     for d in &p.diags {

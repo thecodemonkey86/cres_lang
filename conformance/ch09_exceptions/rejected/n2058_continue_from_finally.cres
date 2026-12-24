@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 9 – muss abgelehnt werden.
+// Regel: R-9.10
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (continue verließe den finally-Block; die innere Schleife darf es fortsetzen).
+package conformance.ch09;
+
+class T {
+public:
+    static void f(i32 n) {
+        for (i32 i = 0; i < n; i++) {
+            try {
+                print("try");
+            } finally {
+                for (i32 k = 0; k < 2; k++) {
+                    if (k == 0) { continue; }
+                }
+                continue; // FEHLER
+            }
+        }
+    }
+}

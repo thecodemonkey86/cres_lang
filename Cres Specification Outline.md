@@ -36,16 +36,17 @@ Four documents without a chapter number belong to them: [“Cres Tools”](Cres%
 
 ## 2. Lexical structure
 
-- Source text is UTF-8.
-- Comments: `// to the end of the line` and `/* ... */`. Block comments do not nest; the first `*/` ends them. A line ends with LF or CR LF.
+- Source text is UTF-8. A byte order mark (BOM, U+FEFF) at the beginning of the file is skipped (added on 24.12.2026).
+- Whitespace is the space, the tab, CR and LF. Any other space character of Unicode, including the no-break space, is a syntax error outside comments and literals (added on 24.12.2026).
+- Comments: `// to the end of the line` and `/* ... */`. Block comments do not nest; the first `*/` ends them. A line ends with LF or CR LF. A single CR ends a `//` comment but does not count as the end of a line (added on 24.12.2026).
 - Identifiers: a letter or `_`, followed by letters, digits or `_`. Letters here are only `A` to `Z` and `a` to `z`; others appear only in comments and in character and string literals.
-- Floating-point numbers need a digit before and after the point (`0.5`, not `.5`). An exponent may follow: `e` or `E`, a sign and digits (`1.0e10`, `2.5E-3`). Without a point there is no exponent: `1e10` is a syntax error. After `.` or `?.`, a sequence of digits is always an integer: `t.0.1` is two element accesses (R-4.49).
+- Floating-point numbers need a digit before and after the point (`0.5`, not `.5`). An exponent may follow: `e` or `E`, a sign and digits (`1.0e10`, `2.5E-3`). Without a point there is no exponent: `1e10` is a syntax error. After `.` or `?.`, a sequence of digits is always an integer, even with whitespace or a comment in between: `t.0.1` and `t. 0.1` are two element accesses each (R-4.49). There is no exponent there: `t.0.1e5` is a syntax error (made precise on 24.12.2026).
 - Integers are decimal, or hexadecimal with the prefix `0x` (`0xFF`, not `0XFF`). Leading zeros are allowed and change nothing: `0777` is 777.
 - Escape sequences in string and character literals: `\n`, `\t`, `\r`, `\0`, `\\`, `\"`, `\'`, `\u` with exactly four hexadecimal digits (`\u00E9`) and `\u{…}` with one to six hexadecimal digits (`\u{1F600}`). The code point is at most `10FFFF` and not a surrogate (`D800` to `DFFF`). Any other sequence after `\`, including `\` before a line break, is a syntax error.
 - Digits may be separated by `_` (`1_000_000`, `0xFF_FF`), also by several in a row (`1__0`), but not at the beginning or end of a sequence of digits. There are no type suffixes.
 - `..` is a token of its own for ranges. `1..3` is read as `1`, `..`, `3`, not as a floating-point number.
 - There are no tokens `<<` and `>>`. Shift operators consist of two consecutive `<` or `>`, so that `List<List<i32>>` stays readable.
-- Interpolated literals (M44): `$"…"` is a string literal with placeholders in `{…}`, such as `$"{name}: {n:5}"`. `{{` and `}}` stand for a single brace, the other escapes are those of ordinary literals; a line break in the literal is a syntax error, also after `\`. A placeholder contains an expression, which may include characters, strings and further interpolated literals; brackets `()`, `[]` and `{}` are counted, and the placeholder ends at the matching `}`. A single `:` (not part of `::`) outside brackets starts a format specifier (Chapter 13, R-13.115); a conditional expression `a ? b : c` must therefore be in parentheses, otherwise it is a syntax error. An empty placeholder and a single `}` outside a placeholder are syntax errors. `$""` and literals without placeholders are allowed. The meaning is governed by Chapter 8, R-8.29.
+- Interpolated literals (M44): `$"…"` is a string literal with placeholders in `{…}`, such as `$"{name}: {n:5}"`. `{{` and `}}` stand for a single brace, whatever follows: `{{` never starts a placeholder, and `$"{{" + x + $"}}"` contains two literals (made precise on 24.12.2026). The other escapes are those of ordinary literals; a line break in the literal is a syntax error, also after `\`. A placeholder contains an expression, which may include characters, strings and further interpolated literals; brackets `()`, `[]` and `{}` are counted, and the placeholder ends at the matching `}`. A single `:` (not part of `::`) outside brackets starts a format specifier (Chapter 13, R-13.115); a conditional expression `a ? b : c` must therefore be in parentheses, otherwise it is a syntax error. An empty placeholder, a comment in a placeholder and a single `}` outside a placeholder are syntax errors (comment added on 24.12.2026). `$""` and literals without placeholders are allowed. The meaning is governed by Chapter 8, R-8.29.
 
 Reserved words:
 
@@ -59,7 +60,7 @@ true try ui8 ui16 ui32 ui64 using var virtual void weak while
 
 `main` is not reserved and may also be used as a name. The same holds for `where` and `handle`: `where` is a keyword only after the parameter list of a method (R-7.30), `handle` only after `extern("…")` (V-15.1).
 
-Conditional compilation: a line whose first character after whitespace is a `#` is a directive (`#if condition`, `#elif condition`, `#else`, `#endif`). Conditions consist of symbols, `!`, `&&`, `||` and parentheses; `&&` binds more tightly than `||`. Directives are evaluated before parsing; the lines of inactive branches are skipped and not checked. Any other directive is an error, `#define` too.
+Conditional compilation: a line whose first character after whitespace is a `#` is a directive (`#if condition`, `#elif condition`, `#else`, `#endif`), also in a block comment. Conditions consist of symbols, `!`, `&&`, `||` and parentheses; `&&` binds more tightly than `||`. Directives are evaluated before parsing; the lines of inactive branches are skipped and not checked, except for the directives in them. Any other directive is an error, `#define` too. The details are governed by Chapter 11, R-11.23 to R-11.25.
 
 ## 3. Grammar
 
@@ -68,9 +69,9 @@ Normative are the grammar `Cres.g4` and this chapter (R-1.1). The section record
 ### 3.1 Provisions from the implementation
 
 1. **Expression statements.** Only three forms are allowed as a statement: an assignment, `++`/`--`, and an expression that ends with a call. `a + b;`, `foo;` and `new Foo();` are errors. Assignments exist only as statements and in the `for` header, not inside expressions (`x = y = 0;` is a syntax error); `++`/`--` may also stand in expressions.
-2. **Assignment target.** To the left of `=` stands a name, an access to a field (`a.f`), an element (`v[i]`) or a tuple element (`t.0`), or a tuple of such targets, not an arithmetic expression (Chapter 8, R-8.19).
+2. **Assignment target.** To the left of `=` stands a name, an access to a field (`a.f`), an element (`v[i]`) or a tuple element (`t.0`), or a tuple of targets, also nested (`((x, y), z) = e;`), not an arithmetic expression (Chapter 8, R-8.19).
 3. **Lambdas.** A lambda stands at expression level; its body reaches to the end of the surrounding expression. As an operand or for a direct call it must be put in parentheses: `((i32 a) => a)(3)`.
-4. **Case labels.** Allowed are literals (also negative ones), names of constants or enum variants, and variants with bindings such as `Circle(r)`. Arbitrary expressions are not allowed.
+4. **Case labels.** Allowed are literals, names of constants or enum variants, and variants with bindings such as `Circle(r)`. A minus sign stands only before a number (`case -1:`), and an interpolated literal is not a label, not even without placeholders (made precise on 24.12.2026). Arbitrary expressions are not allowed.
 5. **One variable per declaration.** There is no `i32 a, b;`. Several variables are introduced with a tuple declaration, also in the `for` header: `for ((i32 i, i32 j) = (0, n); i < j; i++, j--)`.
 6. **`else`** belongs to the nearest `if`.
 7. **Enums** may have a comma after the last variant.
@@ -103,6 +104,8 @@ Normative are the grammar `Cres.g4` and this chapter (R-1.1). The section record
 27. **Static members of primitive types** are accessed with `::` as for classes: `i32::MAX`, `i32::parse(s)`, `string::join(sep, parts)`.
 
 28. **using** names a type (`using a.b.C;`) or gives it another name (`using X = a.b.C;`); `using a.b.*;` is a syntax error.
+
+29. **`own` in types** stands where a value is owned: on parameters, return types, fields, variables, the data of an enum variant, the parts of a tuple type and type arguments. Before a copyable type it changes nothing about the value (R-4.2). Before a loop variable, after `ref` and `as`, in `cast<…>`, next to `mut` and before a part of a destructuring lambda parameter it is a syntax error (decided on 23.12.2026).
 
 ### 3.2 Operators
 
@@ -148,6 +151,7 @@ The ambiguities suspected in the draft are resolved as follows. ANTLR reports re
 | `x = a < b > c.d();` | Comparison | No `.` follows the `>` |
 | `x = max < a > (b);` | Comparison | Type arguments are not written in a call |
 | `x = a as B<c> > d;` | Comparison of `a as B<c>` with `d` | A type follows `as`, and its type arguments take precedence; ANTLR reports the reading `(a as B) < (c >> d)` as an ambiguity |
+| `x = null == s as C ? $"{n}" : "b";` | Conditional expression | If an expression follows `?` after the type, the `?` does not belong to the type; an interpolated literal starts one too |
 | `a[N] b;` | Declaration of a fixed array | A name follows the type |
 | `a[N] = b;` | Assignment to an element | `=` follows the bracket |
 | `if (a) if (b) f(); else g();` | `else` belongs to the inner `if` | `else` belongs to the nearest `if` (3.1, no. 6); ANTLR reports the reading with the outer `if` as an ambiguity |
@@ -159,8 +163,11 @@ The test run `cres-grammar/tools/run_tests.py` reads the files in `cres-grammar/
 Rules that the grammar does not express and that a later checking step must take over:
 
 - An expression statement without an assignment must end with a call, `++` or `--` (already checked in the test run).
-- `own` only on parameters and lambdas.
-- `var` only with an initializer.
+- `discard` only before a call; an interpolated literal is not one (Chapter 8, R-8.14).
+- The content of a placeholder in an interpolated literal is an expression, followed by at most one format specifier (Section 2).
+- `var` and `const` only with an initializer.
+- No second `?` after a nullable type, not even with whitespace or a comment in between (`T? ?`; Chapter 4, R-4.39).
+- No `mut` before the data of an enum variant (Chapter 4, R-4.29).
 - `void` as a type argument only in the last position of `Func`.
 - The package name matches the directory of the file.
 - The size of a fixed array is a constant that is known at compile time.

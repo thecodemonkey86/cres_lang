@@ -269,7 +269,7 @@ public:
     static void construct(mut ByteRuntime it, shared Obj o, i64 cd, i64 ctorMember, shared Val[] args) {
         shared VmFunc fn = ctor(mut it, cd, ctorMember);
         if (fn.native) {
-            throw it.internal("Konstruktor ohne Rumpf");
+            throw it.internal("constructor without a body");
         }
         build(mut it, o, cd, fn, args);
     }
@@ -366,7 +366,7 @@ public:
             }
         }
         if (!found) {
-            throw it.internal("main fehlt");
+            throw it.internal("main is missing");
         }
         shared Val[] args = [argv];
         i64[] keys = [];

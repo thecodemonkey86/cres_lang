@@ -8,8 +8,9 @@
 // übernimmt (im Testlauf: tools/run_tests.py):
 //   - Eine Ausdrucksanweisung der Form postfixExpr muss mit einem Aufruf
 //     oder mit ++ / -- enden.
-//   - "own" ist nur an Parametern und Lambdas erlaubt.
-//   - "var" verlangt eine Initialisierung.
+//   - Eine lokale Variable mit "var" oder "const" verlangt eine Initialisierung.
+//   - Hinter einem "?" im Typ steht kein zweites (T? ? ist ein Fehler wie T??).
+//   - "mut" steht nicht an den Daten einer Enum-Variante.
 //   - "void" ist als Typargument nur an letzter Stelle von Func<...> erlaubt.
 //   - Die Größe eines festen Arrays (i32[N]) muss zur Compilezeit feststehen.
 //   - Öffentliche Member exportierter Typen verwenden in ihrer Signatur nur
@@ -113,8 +114,8 @@ enumVariant
     ;
 
 paramList       : param (',' param)* ;
-// mut: veränderbar geliehen (void rename(mut Foo f)); ohne mut nur lesend.
-param           : MUT? type identifier ;
+// mut: veränderbar geliehen (void rename(mut Foo f)); own: übernommen; ohne beide nur lesend.
+param           : (type | MUT unownedType) identifier ;
 
 // ------------------------------------------------------------------ Typen
 
@@ -128,12 +129,15 @@ borrowType
     ;
 type            : ownership? baseType typeSuffix* ;
 ownership       : OWN | SHARED | WEAK ;
+// Typ ohne own: hier wird der Wert nicht besessen (Schleifenvariable, neben mut) oder nur
+// geprüft und umgewandelt (as, cast)
+unownedType     : (SHARED | WEAK)? baseType typeSuffix* ;
 baseType        : primitiveType | typeName | tupleType ;
 typeName        : qualifiedName typeArgs? ;
 typeArgs        : '<' typeArg (',' typeArg)* '>' ;
 // mut (veränderbarer Borrow-Parameter) ist nur in den Parametern von Func erlaubt:
 // Func<mut Foo, void>. Das prüft ein späterer Schritt.
-typeArg         : MUT? type | VOID ;
+typeArg         : type | MUT unownedType | VOID ;
 tupleType       : '(' type ',' type (',' type)* ')' ;
 // T[] ist ein Vektor, T[16], T[N] oder T[Typ::N] ein festes Array (N: static const).
 // Slices sind der Bibliothekstyp Slice<T>.
@@ -200,17 +204,19 @@ forUpdate       : exprStatement (',' exprStatement)* ;
 // M45: Zerlegung eines mehrteiligen Elements einer Kette (enumerate, zip), R-8.23, R-13.113;
 // M54: mut vor einem Teil und vor der Quelle (R-8.23)
 forEachStmt
-    : FOR '(' MUT? (type | VAR) identifier ':' MUT? expression ')' statement
+    : FOR '(' MUT? (unownedType | VAR) identifier ':' MUT? expression ')' statement
     | FOR '(' '(' forPart (',' forPart)+ ')' ':' MUT? expression ')' statement
     ;
-forPart         : MUT? (type | VAR) identifier ;
+forPart         : MUT? (unownedType | VAR) identifier ;
 
 switchStmt      : SWITCH '(' expression ')' '{' caseClause* '}' ;
 caseClause      : (CASE pattern (',' pattern)* | DEFAULT) ':' statement* ;
-// Case-Marken sind Konstanten oder Enum-Varianten, keine beliebigen Ausdrücke.
+// Case-Marken sind Konstanten oder Enum-Varianten, keine beliebigen Ausdrücke. Ein Vorzeichen
+// steht nur vor einer Zahl; ein Interpolationsliteral ist keine Marke, auch ohne Platzhalter.
 // Qualifiziert nur mit "::": case Color::Blue, case Shape::Circle(r).
 pattern
-    : '-'? literal
+    : '-'? numberLiteral
+    | constLiteral
     | (identifier | staticRef) ('(' identifier (',' identifier)* ')')?
     ;
 
@@ -237,7 +243,7 @@ binaryExpr
     : binaryExpr ('*' | '/' | '%') binaryExpr
     | binaryExpr ('+' | '-') binaryExpr
     | binaryExpr ('<' '<' | '>' '>') binaryExpr
-    | binaryExpr AS type                    // prüfender Downcast: s as Circle
+    | binaryExpr AS unownedType             // prüfender Downcast: s as Circle
     | binaryExpr ('<' | '>' | '<=' | '>=') binaryExpr
     | binaryExpr ('==' | '!=') binaryExpr
     | binaryExpr '&' binaryExpr
@@ -253,10 +259,12 @@ unaryExpr
     | postfixExpr
     ;
 postfixExpr     : primary postfixOp* ;
-// M50 (R-4.49): Elementzugriff t.0; t.0.1 liest der Lexer als t . 0.1 (FloatLiteral), das sind
-// zwei Zugriffe wie in Rust
+// M50 (R-4.49): Elementzugriff t.0. Ziffern hinter . und ?. sind eine Ganzzahl, auch wenn Leerraum
+// oder ein Kommentar dazwischensteht; t.0.1 sind also zwei Zugriffe. Diese Grammatik drückt es
+// über das Token DecimalFloat aus: Sie liest t . 0.1. Ein Exponent gehört nicht dazu (t.0.1e5
+// ist ein Fehler).
 postfixOp
-    : ('.' | '?.') (identifier | IntLiteral | FloatLiteral)
+    : ('.' | '?.') (identifier | IntLiteral | DecimalFloat)
     | '(' argList? ')'
     | '[' expression ']'
     | '[' range ']'
@@ -283,9 +291,12 @@ lambda          : OWN? '(' lambdaParamList? ')' '=>' (expression | block) ;
 // M50 (R-10.19): ein Parameter darf ein Tupel zerlegen: ((T₁ a, T₂ b)) => …, mit own übernommen
 lambdaParamList : lambdaParam (',' lambdaParam)* ;
 lambdaParam     : param | partsParam ;
-partsParam      : (OWN | MUT)? '(' type identifier (',' type identifier)+ ')' ;
+partsParam
+    : OWN '(' type identifier (',' type identifier)+ ')'
+    | MUT? '(' unownedType identifier (',' unownedType identifier)+ ')'
+    ;
 objectCreation  : NEW typeName '(' argList? ')' ;
-castExpr        : CAST '<' type '>' '(' expression ')' ;
+castExpr        : CAST '<' unownedType '>' '(' expression ')' ;
 // Explizite Kopie: liefert ein neues Objekt mit eindeutigem Besitz.
 copyExpr        : COPY '(' expression ')' ;
 // Statischer Zugriff: Methoden, Konstanten und Enum-Varianten eines Typs,
@@ -300,10 +311,9 @@ range           : expression? '..' expression? ;
 argList         : argument (',' argument)* ;
 argument        : MUT? expression ;
 
-literal
-    : IntLiteral | FloatLiteral | StringLiteral | CharLiteral | InterpLiteral
-    | TRUE | FALSE | NULL
-    ;
+literal         : numberLiteral | constLiteral | InterpLiteral ;
+numberLiteral   : IntLiteral | DecimalFloat | ExponentFloat ;
+constLiteral    : StringLiteral | CharLiteral | TRUE | FALSE | NULL ;
 
 // Platzhalter eines Interpolationsliterals (M44): ein Ausdruck bis zum Ende. Der Testlauf liest
 // damit den Ausdruck jedes Platzhalters (tools/run_tests.py, interp_errors).
@@ -337,8 +347,10 @@ MAIN : 'main' ;
 WHERE : 'where' ;
 
 Identifier    : [A-Za-z_] [A-Za-z_0-9]* ;
-// Ziffern dürfen mit _ getrennt werden (1_000_000), aber nicht am Rand.
-FloatLiteral  : Digits '.' Digits ([eE] [+-]? Digits)? ;   // 1.0e10, 2.5E-3; nicht 1e10
+// Ziffern dürfen mit _ getrennt werden (1_000_000), aber nicht am Rand. Eine Gleitkommazahl hat
+// Ziffern auf beiden Seiten des Punkts, auch mit Exponent: 1.0e10, 2.5E-3; nicht 1e10.
+DecimalFloat  : Digits '.' Digits ;
+ExponentFloat : Digits '.' Digits [eE] [+-]? Digits ;
 IntLiteral    : '0x' HexDigits | Digits ;
 fragment Digits    : [0-9] ([0-9_]* [0-9])? ;
 fragment HexDigits : [0-9A-Fa-f] ([0-9A-Fa-f_]* [0-9A-Fa-f])? ;
@@ -359,19 +371,22 @@ fragment CodePoint
     | '10' Hex Hex Hex Hex
     ;
 fragment Hex : [0-9A-Fa-f] ;
-// Interpolationsliteral (M44): Text mit Platzhaltern in { }; {{ und }} sind Klammern. Ein
-// Platzhalter endet an der passenden }, Strings, Zeichen und weitere Interpolationsliterale darin
-// werden übersprungen. Ausdruck und Formatangabe eines Platzhalters liest der Parser danach
-// (Regel placeholder; das erste einzelne : außerhalb von Klammern beginnt die Formatangabe).
+// Interpolationsliteral (M44): Text mit Platzhaltern in { }; {{ und }} sind Klammern, ein
+// Platzhalter beginnt also nie mit {. Er endet an der passenden }, Strings, Zeichen und weitere
+// Interpolationsliterale darin werden übersprungen; ein Kommentar darf nicht darin stehen.
+// Ausdruck und Formatangabe eines Platzhalters liest der Parser danach (Regel placeholder; das
+// erste einzelne : außerhalb von Klammern beginnt die Formatangabe).
 InterpLiteral : '$"' (InterpText | '{{' | '}}' | InterpHole)* '"' ;
 fragment InterpText : ~["\\\r\n{}] | Escape ;
-fragment InterpHole : '{' HoleItem+ '}' ;
-fragment HoleItem
-    : ~["'{}$\r\n] | '$' | InterpLiteral
+fragment InterpHole : '{' HoleStart HoleItem* '}' ;
+fragment HoleStart
+    : ~["'{}$/*\r\n] | InterpLiteral
     | '"' (~["\\\r\n] | Escape)* '"'
     | '\'' (~['\\\r\n] | Escape) '\''
-    | '{' HoleItem* '}'
     ;
+// nach / folgt weder / noch *
+fragment HoleItem  : HoleStart | HoleBlock | '*' | '/' (HoleStart | HoleBlock) ;
+fragment HoleBlock : '{' HoleItem* '}' ;
 
 LineComment   : '//' ~[\r\n]* -> skip ;
 BlockComment  : '/*' .*? '*/' -> skip ;

@@ -106,7 +106,7 @@ public:
         shared Checker c = it.c;
         i64 d = c.p.lookupFull(cls);
         if (d < 0) {
-            return it.internal(cls + " fehlt");
+            return it.internal(cls + " is missing");
         }
         i64 member = -1;
         for (CtorInfo k : c.p.defs[d].ctors) {
@@ -161,7 +161,7 @@ public:
         shared Checker c = it.c;
         i64 d = c.p.lookupFull(full);
         if (d < 0) {
-            throw it.internal(full + " fehlt");
+            throw it.internal(full + " is missing");
         }
         return d;
     }
@@ -220,19 +220,19 @@ public:
         }
         if (full.startsWith("cres.collections.")) {
             if (o == null) {
-                throw it.internal(full + " ohne Objekt");
+                throw it.internal(full + " without an object");
             }
             return Collections::call(mut it, full, m, o, args);
         }
         if (full.startsWith("cres.text.StringBuilder.")) {
             if (o == null) {
-                throw it.internal("StringBuilder ohne Objekt");
+                throw it.internal("StringBuilder without an object");
             }
             return stringBuilder(mut it, m.name, o, args);
         }
         if (full.startsWith("cres.text.StringView.")) {
             if (o == null) {
-                throw it.internal("StringView ohne Objekt");
+                throw it.internal("StringView without an object");
             }
             return StringViews::call(mut it, full.substring(21, full.length), m.owner, o, args);
         }
@@ -245,14 +245,14 @@ public:
         if (full == "cres.native.Parcel.put") {
             // Im Interpreter teilen sich alle Threads dieselben Werte: Das Paket ist ein Fach.
             if (o == null || o.slots.length < 1) {
-                throw it.internal("Parcel ohne Objekt");
+                throw it.internal("Parcel without an object");
             }
             o.slots[0] = args[0];
             return it.vVoid;
         }
         if (full == "cres.native.Parcel.open") {
             if (o == null || o.slots.length < 1) {
-                throw it.internal("Parcel ohne Objekt");
+                throw it.internal("Parcel without an object");
             }
             shared Val content = o.slots[0];
             if (content.k == Tag::I64) {
@@ -369,7 +369,7 @@ public:
                 throw hostError(mut it, e);
             }
         }
-        throw it.internal(full + " ist nicht eingebaut");
+        throw it.internal(full + " is not built in");
     }
 
     static shared Val math(mut ByteRuntime it, string name, shared Val[] args) {
@@ -402,7 +402,7 @@ public:
         } else if (name == "tanh") {
             r = Math::tanh(x);
         } else {
-            throw it.internal("cres.math.Math." + name + " ist nicht eingebaut");
+            throw it.internal("cres.math.Math." + name + " is not built in");
         }
         return Val::ofFloat(Tag::F64, r);
     }
@@ -428,7 +428,7 @@ public:
             h.sb.clear();
             return it.vVoid;
         }
-        throw it.internal("cres.text.StringBuilder." + name + " ist nicht eingebaut");
+        throw it.internal("cres.text.StringBuilder." + name + " is not built in");
     }
 
     // cres.io: Exceptions des Wirts fängt der Aufrufer und wandelt sie um
@@ -570,13 +570,13 @@ public:
         }
         if (name.startsWith("FileReader.")) {
             if (o == null) {
-                throw it.internal("FileReader ohne Objekt");
+                throw it.internal("FileReader without an object");
             }
             return fileReader(mut it, name.substring(11, name.length), o, args);
         }
         if (name.startsWith("FileWriter.")) {
             if (o == null) {
-                throw it.internal("FileWriter ohne Objekt");
+                throw it.internal("FileWriter without an object");
             }
             return fileWriter(mut it, name.substring(11, name.length), o, args);
         }
@@ -612,7 +612,7 @@ public:
         }
         if (name == "FileLines.readRest") {
             if (o == null) {
-                throw it.internal("FileLines ohne Objekt");
+                throw it.internal("FileLines without an object");
             }
             shared Host h = hostOf(o);
             string rest = "";
@@ -625,13 +625,13 @@ public:
                 }
             }
             if (!have) {
-                throw it.internal("FileLines ohne Datei");
+                throw it.internal("FileLines without a file");
             }
             return Val::ofStr(rest);
         }
         if (name == "FileLines.readLine") {
             if (o == null) {
-                throw it.internal("TextReader ohne Objekt");
+                throw it.internal("TextReader without an object");
             }
             shared Host h = hostOf(o);
             string? line = null;
@@ -644,7 +644,7 @@ public:
                 }
             }
             if (!have) {
-                throw it.internal("TextReader ohne Datei");
+                throw it.internal("TextReader without a file");
             }
             if (line == null) {
                 return it.vNull;
@@ -662,7 +662,7 @@ public:
         }
         if (name.startsWith("SaveFile.")) {
             if (o == null) {
-                throw it.internal("SaveFile ohne Objekt");
+                throw it.internal("SaveFile without an object");
             }
             return saveFile(mut it, name.substring(9, name.length), o, args);
         }
@@ -726,7 +726,7 @@ public:
             }
             return Val::ofStr(rel.toString());
         }
-        throw it.internal("cres.io." + name + " ist nicht eingebaut");
+        throw it.internal("cres.io." + name + " is not built in");
     }
 
     // Zahl der Plätze eines Vektors oder Bereichs
@@ -778,7 +778,7 @@ public:
             }
         }
         if (!have) {
-            throw it.internal("FileReader ohne Datei");
+            throw it.internal("FileReader without a file");
         }
         if (name == "readInto") {
             putBytes(args[0], got[0..]);
@@ -810,7 +810,7 @@ public:
             }
         }
         if (!have) {
-            throw it.internal("FileWriter ohne Datei");
+            throw it.internal("FileWriter without a file");
         }
         return it.vVoid;
     }
@@ -900,7 +900,7 @@ public:
         if (name == "consoleFlush") {
             return it.vVoid;
         }
-        throw it.internal("cres.io.Streams." + name + " ist nicht eingebaut");
+        throw it.internal("cres.io.Streams." + name + " is not built in");
     }
 
     static shared Val saveFile(mut ByteRuntime it, string name, shared Obj o, shared Val[] args) {
@@ -939,7 +939,7 @@ public:
             throw hostError(mut it, e);
         }
         if (!have) {
-            throw ioError(mut it, path + ": Schreibvorgang ist beendet", path);
+            throw ioError(mut it, path + ": the save is already finished", path);
         }
         if (name == "commit") {
             h.save = null;
@@ -1172,7 +1172,7 @@ public:
             }
         }
         if (addr == 0) {
-            throw it.internal("Symbol " + m.name + " nicht geladen");
+            throw it.internal("Symbol " + m.name + " not loaded");
         }
         // 2. Argumente nach C umwandeln (R-15.6 bis R-15.10)
         Dyn[] list = [];
@@ -1224,7 +1224,7 @@ public:
                 }
                 list.push(d);
             } else {
-                throw it.internal("Argument " + m.params[i].name + " von " + m.name + " lässt sich nicht nach C umwandeln");
+                throw it.internal("Argument " + m.params[i].name + " of " + m.name + " cannot be converted to C");
             }
         }
         i64 rt = c.live.core(m.ret.ty);
@@ -1257,7 +1257,7 @@ public:
         }
         checkCallbacks(mut it);
         if (r == null || r.items.length == 0) {
-            throw it.internal("Ergebnis von " + m.name + " fehlt");
+            throw it.internal("Result of " + m.name + " is missing");
         }
         // Ergebnis umwandeln, Leihen beenden
         for (i64 b = 0; b < buffers.length && b + 1 < r.items.length; b++) {
@@ -1487,7 +1487,7 @@ public:
         }
         shared Closure? cl = f.fn;
         if (cl == null) {
-            throw it.internal("Rückruf ohne Funktionswert");
+            throw it.internal("callback without a function value");
         }
         shared Val r = it.callClosure(cl, vals);
         for (shared Val x : owned) {
@@ -1610,7 +1610,7 @@ public:
             i64 cls = Natives::stdDef(mut it, d.s);
             return Val::ofObj(Natives::rawObject(mut it, cls, items), Tag::OWN);
         }
-        throw it.internal("Ergebnis einer eingebauten Methode lässt sich nicht umwandeln");
+        throw it.internal("the result of a built-in method cannot be converted");
     }
 
     static shared Val call(mut ByteRuntime it, string full, shared Obj? o, shared Val[] args) {
@@ -1667,7 +1667,7 @@ public:
     static shared Val vectors(mut ByteRuntime it, string method, shared Val[] args) {
         shared Obj? v = args[0].o;
         if (v == null) {
-            throw it.internal("cres.collections.Vectors." + method + " ohne Vektor");
+            throw it.internal("cres.collections.Vectors." + method + " without a vector");
         }
         if (method == "dropSlot") {
             i64 i = Natives::intArg(args, 1);
@@ -1704,7 +1704,7 @@ public:
             }
             return it.vVoid;
         }
-        throw it.internal("cres.collections.Vectors." + method + " ist nicht eingebaut");
+        throw it.internal("cres.collections.Vectors." + method + " is not built in");
     }
 
     // Hashwert eines Schlüssels: eingebaut für primitive Werte und Strings, sonst hash() (R-13.8)
@@ -2251,7 +2251,7 @@ public:
             } else {
                 shared Closure? fc = factory.fn;
                 if (factory.k != Tag::FUNC || fc == null) {
-                    throw it.internal("getOrPut ohne Factory");
+                    throw it.internal("getOrPut without a factory");
                 }
                 shared Val[] none = [];
                 shared Val value = it.vVoid;
@@ -2316,7 +2316,7 @@ public:
         if (method == "appendEntry") {
             shared Obj? source = args[0].o;
             if (source == null) {
-                throw it.internal("appendEntry ohne Quelle");
+                throw it.internal("appendEntry without a source");
             }
             i64 i = placeAt(source, Natives::intArg(args, 1));
             shared Val key = keyAt(mut it, source, i, false);
@@ -2365,7 +2365,7 @@ public:
             }
             return it.vVoid;
         }
-        throw it.internal(full + " ist nicht eingebaut");
+        throw it.internal(full + " is not built in");
     }
 }
 
@@ -2383,7 +2383,7 @@ public:
 
     static shared Val call(mut ByteRuntime it, string method, i64 cls, shared Obj o, shared Val[] args) {
         if (o.slots.length < 3 || o.slots[0].k != Tag::STR) {
-            throw it.internal("ungültige StringView");
+            throw it.internal("invalid StringView");
         }
         shared Val source = o.slots[0];
         i64 start = o.slots[1].x;

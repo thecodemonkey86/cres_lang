@@ -1,0 +1,13 @@
+// Ein Minuszeichen steht nur vor einer Zahl
+class T {
+    void m(i32 n, char c, string s) {
+        switch (n) {
+            case 1: f();
+            case -1: f();
+            case - 0x10: f();
+        }
+        switch (c) { case 'a': f(); }
+        switch (s) { case "a": f(); }
+        switch (e) { case E::A: f(); case E::B(x): f(); }
+    }
+}

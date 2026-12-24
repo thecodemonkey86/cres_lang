@@ -861,6 +861,7 @@ private:
 
     Node param() mut {
         bool mutable = eatK(Sym::Mut);
+        noOwn(mutable, NO_OWN_MUT);
         Node t = ty(false);
         Node p = node("param", flag("", mutable, "mut"));
         p.add(t);
@@ -869,6 +870,29 @@ private:
     }
 
     // ------------------------------------------------------------ Typen
+
+    static const string NO_OWN_MUT = "own is not allowed next to mut: a parameter is either borrowed or owned";
+    static const string NO_OWN_AS = "own is not allowed after as: a downcast does not transfer ownership";
+    static const string NO_OWN_CAST = "own is not allowed in cast<...>: the values it converts have no owner";
+    static const string NO_OWN_REF = "own is not allowed after ref: a borrow does not own the value";
+    static const string NO_OWN_LOOP = "own is not allowed before a loop variable: the loop keeps the element";
+    static const string NO_OWN_PART = "own is not allowed before a part of a borrowed tuple: write it before the parentheses";
+
+    // own steht nur, wo ein Wert besessen wird (Grammatik: unownedType). here: Dies ist eine Stelle
+    // ohne own; der Typ steht noch bevor.
+    void noOwn(bool here, string message) mut {
+        if (here && isK(Sym::Own)) {
+            ownFailure(line(), col(), message);
+        }
+    }
+
+    // Bei der Fehlererholung wird own überlesen, damit der Rest der Anweisung erhalten bleibt
+    void ownFailure(i32 l, i32 c, string message) mut {
+        if (!lenient) {
+            throw holeFailure(l, c, message);
+        }
+        addIssue(l, c, message);
+    }
 
     Node returnType() mut {
         if (eatK(Sym::Void)) {
@@ -887,6 +911,7 @@ private:
     // Der Typ hinter ref: shared und weak nur vor einem Vektor oder festen Array, dort gehören sie
     // zu den Elementen (R-5.17); vor einem Objekt nimmt ref die Form von dem, was es leiht.
     Node borrowType() mut {
+        noOwn(true, NO_OWN_REF);
         Node t = new Node("type", "", line(), col());
         if (eatK(Sym::Shared)) {
             t.text = "shared";
@@ -967,6 +992,7 @@ private:
                 a.add(node("void", ""));
             } else {
                 bool mutable = eatK(Sym::Mut);
+                noOwn(mutable, NO_OWN_MUT);
                 Node t = ty(false);
                 Node x = node("targ", flag("", mutable, "mut"));
                 x.add(t);
@@ -1008,7 +1034,7 @@ private:
     Node arraySize() mut {
         i64 i = pos;
         if (toks[i].kind == Kind::Int) {
-            Node n = node("int", toks[i].text);
+            Node n = new Node("int", toks[i].text, line(), col());
             bump();
             return n;
         }
@@ -1033,6 +1059,7 @@ private:
             case Float: return true;
             case Str: return true;
             case Char: return true;
+            case Interp: return true;
             case Keyword: {
                 Sym w = t.sym;
                 return w == Sym::This || w == Sym::Base || w == Sym::New || w == Sym::Cast || w == Sym::Copy
@@ -1373,6 +1400,11 @@ private:
         expectP(Sym::LParen);
         Node? parts = forPartsHead(l, c);
         if (parts != null) {
+            for (Node v : parts.kids[0].kids) {
+                if (v.kids[0].text == "own") {
+                    ownFailure(v.kids[0].line, v.kids[0].col, NO_OWN_LOOP);
+                }
+            }
             if (eatK(Sym::Mut)) {
                 parts.text = "borrow";
             }
@@ -1383,6 +1415,9 @@ private:
         }
         Node? head = forEachHead(l, c);
         if (head != null) {
+            if (head.kids[0].text == "own") {
+                ownFailure(head.kids[0].line, head.kids[0].col, NO_OWN_LOOP);
+            }
             bool mutable = head.text == "mut";
             bool borrow = eatK(Sym::Mut);
             head.text = flag(flag("", mutable, "mut"), borrow, "borrow");
@@ -1516,25 +1551,21 @@ private:
         }
     }
 
+    // pattern : '-'? (IntLiteral | floatLiteral) | caseLiteral | (identifier | staticRef) …
     Node pattern() mut {
-        bool negative = isP(Sym::Minus);
-        i64 litAt = 0;
-        if (negative) {
-            litAt = 1;
+        if (toks[pos].kind == Kind::Interp) {
+            throw holeFailure(line(), col(), "An interpolated string literal cannot be a case label");
         }
-        Node? lit = literalAt(litAt);
+        bool negative = eatP(Sym::Minus);
+        if (negative && toks[pos].kind != Kind::Int && toks[pos].kind != Kind::Float) {
+            throw failure("number");
+        }
+        Node? lit = literalAt(0);
         if (lit != null) {
-            if (negative) {
-                bump();
-            }
             bump();
             Node p = node("plit", flag("", negative, "-"));
             p.add(lit);
             return p;
-        }
-        if (negative) {
-            bump();
-            throw failure("literal");
         }
         Node p = node("pname", "");
         i64 save = pos;
@@ -1712,6 +1743,9 @@ private:
         for (i64 i = 0; i < ids.length; i++) {
             Node t = replace(mut tys[i], new Node("null", "", 0, 0));
             Node idn = replace(mut ids[i], new Node("null", "", 0, 0));
+            if (t.text == "own") {
+                ownFailure(t.line, t.col, NO_OWN_PART);
+            }
             bool prim = t.text == "" && t.kids.length == 1 && t.kids[0].kind == "prim";
             Node d = new Node(prim ? "local" : "ref", prim ? "const" : "", t.line, t.col);
             Node mem = new Node("member", "", idn.line, idn.col);
@@ -1827,6 +1861,7 @@ private:
                 bump();
             }
             if (op == "as") {
+                noOwn(true, NO_OWN_AS);
                 Node n = new Node("as", "", l, c);
                 n.add(left);
                 n.add(ty(true));
@@ -1946,19 +1981,25 @@ private:
     }
 
     // staticRef : (qualifiedName typeArgs? | primitiveType) '::' identifier
+    // Ein Name allein ist auch ein Ausdruck: Fehlt dahinter '::', scheitert der Versuch, ohne dass
+    // es als Fehler zählt (sonst hieße jedes fehlende ';' nach einem Namen "Expected '::'"). Nach
+    // einem einfachen Typ und bei List<T>.create() ist '::' gemeint.
     Node staticRef() mut {
         Node s = new Node("sref", "", line(), col());
+        bool plainName = false;
         if (isPrim(0)) {
             s.add(node("prim", toks[pos].text));
             bump();
         } else {
             Node owner = node("typename", "");
             owner.add(qualifiedName());
+            plainName = true;
             if (isP(Sym::Lt)) {
                 i64 save = pos;
                 i64 m = mark();
                 try {
                     owner.add(typeArgs());
+                    plainName = !isP(Sym::Dot);
                 } catch (ParseFail e) {
                     rollback(m);
                     pos = save;
@@ -1968,6 +2009,9 @@ private:
                 owner.add(node("targs", ""));
             }
             s.add(owner);
+        }
+        if (plainName && !isP(Sym::ColonColon)) {
+            throw new ParseFail();
         }
         expectP(Sym::ColonColon);
         s.add(ident());
@@ -1993,7 +2037,8 @@ private:
     // Schreibt das Interpolationsliteral am aktuellen Token um (R-8.29): Textteile und
     // Platzhalter werden mit + verkettet, jeder Platzhalter wird zu e.toString() bzw. zu den
     // Aufrufen aus cres.fmt.Fmt, die seine Formatangabe verlangt. Der Aufruf, der den Wert in
-    // Text wandelt, trägt "$fmt" bzw. "$fmt:Angabe" (für die Prüfung, R-8.29 und R-13.115).
+    // Text wandelt, trägt "$fmt" bzw. "$fmt:Angabe" (für die Prüfung, R-8.29 und R-13.115), die
+    // Aufrufe darum "$pad"; keiner davon ist ein Aufruf im Sinn von R-8.12 und R-8.14.
     Node interpolation() mut {
         string text = toks[pos].text;
         i32 l = toks[pos].line;
@@ -2160,12 +2205,12 @@ private:
         }
         Node v = convert(e, fs, mark, l, sc);
         if (fs.plus) {
-            v = fmtCall("forceSign", v, null, "", l, sc);
+            v = fmtCall("forceSign", v, null, "$pad", l, sc);
         }
         if (fs.width.length > 0) {
             Node w = new Node("int", FormatSpec::number(fs.width), l, sc + cast<i32>(fs.widthAt));
             string f = fs.zero ? "padZero" : (fs.left ? "padRight" : "padLeft");
-            v = fmtCall(f, v, w, "", l, sc);
+            v = fmtCall(f, v, w, "$pad", l, sc);
         }
         return v;
     }
@@ -2287,6 +2332,7 @@ private:
         }
         if (eatK(Sym::Cast)) {
             expectP(Sym::Lt);
+            noOwn(true, NO_OWN_CAST);
             Node t = ty(false);
             expectP(Sym::Gt);
             Node n = new Node("cast", "", l, c);
@@ -2302,9 +2348,8 @@ private:
         if (isIdent(0)) {
             i64 save = pos;
             // staticRef liest einen qualifizierten Namen und verlangt danach '::' (nach '<'
-            // erst Typargumente). Steht dort keins von beiden, scheitert der Versuch genau an
-            // dieser Stelle mit "Expected '::'"; das wird festgehalten, ohne den Versuch zu
-            // machen (M7: sonst eine Exception für fast jeden Namen in einem Ausdruck).
+            // erst Typargumente). Steht dort keins von beiden, entfällt der Versuch (M7: sonst
+            // eine Exception für fast jeden Namen in einem Ausdruck).
             i64 after = 1;
             while (isPAt(after, Sym::Dot) && isIdent(after + 1)) {
                 after = after + 2;
@@ -2319,15 +2364,12 @@ private:
                     rollback(m);
                     pos = save;
                 }
-            } else {
-                pos = save + after;
-                noteFailure("'::'");
-                pos = save;
             }
             Node id = ident();
             return new Node("name", id.text, l, c);
         }
-        if (isPrim(0)) {
+        // ein einfacher Typ beginnt nur mit '::' einen Ausdruck; i32.parse(s) meint '::'
+        if (isPrim(0) && (isPAt(1, Sym::ColonColon) || isPAt(1, Sym::Dot))) {
             Node s = new Node("static", "", l, c);
             s.add(staticRef());
             return s;
@@ -2501,7 +2543,7 @@ private:
         i64 bad = 0;
         if (n.kind == "eval") {
             ref Node e = n.kids[0];
-            bool ok = e.kind == "call" || e.kind == "postinc" || e.kind == "postdec"
+            bool ok = e.isCall() || e.kind == "postinc" || e.kind == "postdec"
                 || (e.kind == "unary" && (e.text == "++" || e.text == "--"));
             if (!ok) {
                 bad = at;

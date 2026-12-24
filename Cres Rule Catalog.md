@@ -26,6 +26,7 @@ The reference model `fr-model/places/model.py` derives the verdicts of the combi
 | R-4.23/h | If `e` is not `shared`, the result stands in no position that owns its value: not in a variable `C?`, not with `var`, in an assignment, as an `own` argument, in `return`, as the result of a lambda, as an element of a literal or in a target `shared C?`. | rejected |
 | R-4.23/i | R-4.23/h also holds when `e` is not a place (`make() as C`). | rejected |
 | R-4.23/j | Allowed are `ref`, a borrowed parameter `C?`, the comparison with `null` and `?.`. | accepted |
+| R-4.23/k | No ownership form stands before `C`: `own`, `shared` and `weak` after `as` are errors (`own` decided on 23.12.2026). | rejected |
 
 ### R-4.41 weak (part about copyable types)
 
@@ -68,8 +69,10 @@ The reference model `fr-model/places/model.py` derives the verdicts of the combi
 | R-4.49/z | `t?.i` on a `(T₁, …, Tₙ)?` yields `Tᵢ₊₁?`. | accepted |
 | R-4.49/aa | An index out of range is a compile-time error. | rejected |
 | R-4.49/ab | There is no computed index. | rejected |
-| R-4.49/ac | A sequence of digits directly after `.` or `?.` is an integer: `t.0.1` is element 1 of element 0. | accepted |
+| R-4.49/ac | A sequence of digits after `.` or `?.` is an integer, also after whitespace or a comment: `t.0.1` and `t. 0.1` are element 1 of element 0. | accepted |
 | R-4.49/ad | Types other than tuples have no element access, `Entry` included. | rejected |
+| R-4.49/ae | After `.` and `?.` an exponent is an error: `t.0.1e5` (24.12.2026). | rejected |
+| R-4.49/af | `t.i(…)` calls a function value in the element as in a field (R-10.17; 24.12.2026). | runtime |
 
 Decision: Design Decisions §24e (tuples as places, M54), made precise on 15 and 16.12.2026; R-4.49/k and /r changed on 17.12.2026 (§24f).
 
@@ -313,7 +316,7 @@ R-5.24/d to /p stand in Chapter 5, Section "Write permission of a result" (15 an
 | R-8.4/d | `(a, b) = (b, a);` swaps the values, for `own` values with two moves. | runtime |
 | R-8.4/e | A tuple target stands only to the left of `=`; `(a, b) += e;` is an error. | rejected |
 | R-8.4/f | A tuple literal on the right-hand side takes the element types of the targets: `(a, b) = (1, 2);` is valid for two `i8`. | accepted |
-| R-8.4/g | The same variable or the same field path occurs only once in a tuple target; `(x, x) = e;` is an error. | rejected |
+| R-8.4/g | The same variable or the same field path occurs only once in a tuple target, also not in two inner tuples; `(x, x) = e;` is an error. | rejected |
 | R-8.4/h | Elements with an index as in `(a[i], a[j]) = (a[j], a[i]);` stay allowed and are assigned from left to right. | runtime |
 | R-8.4/i | A tuple element may be a target: `(t.0, t.1) = (t.1, t.0);` swaps. | runtime |
 | R-8.4/j | Element paths follow the rule for field paths: the same path occurs only once, and a path and its prefix (`(t, t.0) = e;`, `(t.0, t.0.1) = e;`) do not stand together in a tuple target. | rejected |
@@ -329,6 +332,7 @@ R-5.24/d to /p stand in Chapter 5, Section "Write permission of a result" (15 an
 | R-8.4/t | If the target starts at a result `ref mut T` or at a choice, the object there is locked for reading until then. | runtime |
 | R-8.4/u | The objects on the path of the target stay alive until the end of the statement, also when the right-hand side replaces a reference on the path (F-12). | runtime |
 | R-8.4/v | Whether a variable in the subexpressions of a tuple target is assigned, available and narrowed depends on the state after `e` and after the assignments to the targets before it: `(s, a[s.length]) = (null, 1);` is an error even when `s` is narrowed. | rejected, runtime |
+| R-8.4/w | In a nested tuple target such as `((x, y), z) = e;` the order from left to right applies across all levels (24.12.2026). | runtime |
 
 Decisions: §21 (R-8.4 made precise on 8 and 14.12.2026) and §24e (16.12.2026); the start before an index (R-8.4/n and /q) added on 24.12.2026. R-8.4/s to /u stand in Chapter 5, Section "Targets of assignments".
 
@@ -354,6 +358,7 @@ Decisions: §21 (R-8.4 made precise on 8 and 14.12.2026) and §24e (16.12.2026);
 | R-8.18/e | This holds through elements and fields below it too: `t.v = 7;`, `t.0.v = 7;` and `t.v.bump();` are errors (F-1), also through a `shared` reference in an element or field; the exception /g applies only to the variable itself. | rejected |
 | R-8.18/f | Moving out of a `const` variable is allowed; the new owner decides whether the object is mutable (F-5). | runtime |
 | R-8.18/g | For a `const` variable that holds a shared object or a shared value only the reference is constant: it is not assigned again, the object behind it stays mutable (V-8). | runtime, rejected |
+| R-8.18/h | `const i32 x;` without an initializer is an error, also in the head of `for` (24.12.2026). | rejected |
 
 Decisions: §14 (`const` applies deeply), §24e (elements of a `const` variable), §24f (F-1, F-5; 17.12.2026), §24l (`const shared`; 22.12.2026).
 
@@ -362,7 +367,7 @@ Decisions: §14 (`const` applies deeply), §24e (elements of a `const` variable)
 | Statement | Content | Obligations |
 |---|---|---|
 | R-8.19/a | Assignments are statements and otherwise stand only in the head of a `for` loop. | rejected |
-| R-8.19/b | A target is a variable, a field, an element of an array or vector, a tuple element or a tuple of targets. | runtime |
+| R-8.19/b | A target is a variable, a field, an element of an array or vector, a tuple element or a tuple of targets, also nested. | runtime |
 | R-8.19/c | A place through `?.` is no target (R-6.16). | rejected |
 | R-8.19/d | The value is converted according to Chapter 4; for ownership, Chapter 5 applies. | accepted |
 | R-8.19/e | An assignment to a string index is an error. | rejected |
@@ -422,6 +427,7 @@ Decisions: §21 (R-8.19 made precise on 8.12.2026), §24c (primitive places, M40
 | R-8.23/i | `for (mut T x : c)` without `mut` before the source is an error. | rejected |
 | R-8.23/j | Over elements of a collection of a type `T` that is not copyable, a loop variable or a part of a decomposition with the type `shared T` is an error; over elements of type `shared T`, a loop variable of this type holds a reference of its own. | runtime, rejected |
 | R-8.23/k | In `for (mut T x : mut c)`, `T` is exactly the element type if that is copyable (R-5.9/i). | rejected |
+| R-8.23/l | `own` before `T` or before a part of the decomposition is an error (decided on 23.12.2026). | rejected |
 
 Only the parts of R-8.23 about places; the sources of the loop and decomposition without `mut` are in the chapter.
 
@@ -438,6 +444,8 @@ Only the parts of R-8.23 about places; the sources of the loop and decomposition
 | R-8.24/g | A constant is a label if its declared type converts implicitly to the type of the `switch`; whether its value would fit does not count. | runtime, rejected |
 | R-8.24/h | If the subject is a choice (`b ? x : y`, `x ?? y`) or a result `ref T` on a choice, R-8.24/a holds for both sides. | rejected, runtime |
 | R-8.24/i | A binding of a copyable type may be set by the branch, also in one element, as a `mut` argument, with `ref mut`, `replace` and `take`; the value of the enum stays as it is. A binding of any other type is no target. | runtime, rejected |
+| R-8.24/j | In a label, a minus sign stands only before a number, not before a character or a string (24.12.2026). | runtime, rejected |
+| R-8.24/k | An interpolated literal is not a label, not even without placeholders (24.12.2026). | rejected |
 
 Only these parts of R-8.24; duplicate labels, exhaustiveness and equal bindings of several labels are in the chapter. Decisions: §24k (F-24, 22.12.2026), §24l (22.12.2026).
 

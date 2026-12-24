@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.19
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Literal ist auch in einem inneren Tupel kein Ziel).
+package conformance.ch08;
+
+class T {
+public:
+    static i32 f() {
+        i32 x = 0;
+        i32 y = 0;
+        ((x, 1), y) = ((1, 2), 3); // FEHLER
+        return x + y;
+    }
+}

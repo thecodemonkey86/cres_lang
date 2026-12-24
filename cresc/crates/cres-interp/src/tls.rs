@@ -371,7 +371,7 @@ impl Interp {
                         st.net.listeners_insert(id, l, target);
                         st.net.acceptors.insert(id, acceptor);
                         let full = "cres.tls.TlsListener";
-                        let Some(d) = self.p.std_def(full) else { return Err(self.internal(format!("{full} fehlt"))) };
+                        let Some(d) = self.p.std_def(full) else { return Err(self.internal(format!("{full} is missing"))) };
                         let ctor = self.p.defs[d].ctors.iter().find(|c| c.params.len() == 1).map(|c| Ctor { ast: c.ast, params: c.params.clone() });
                         let o = self.new_object(d, ctor, &mut [Value::I64(id)])?;
                         Ok(Value::Obj(o, Form::Own))

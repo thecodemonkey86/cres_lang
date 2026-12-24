@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.30
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Länge liegt außerhalb des Bereichs von i64).
+package conformance.ch04;
+
+class T {
+public:
+    static i64 f(i32[99999999999999999999] a) { // FEHLER
+        return a.length;
+    }
+}

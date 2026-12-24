@@ -9,8 +9,9 @@ Symbole können im Quelltext nicht definiert werden (kein #define).
 
 Direktiven und die Zeilen inaktiver Zweige werden durch Leerzeilen ersetzt,
 damit Zeilennummern in Fehlermeldungen stimmen. Inaktive Zweige werden nicht
-geprüft. Die Bedingungen von Direktiven werden immer geprüft, auch in
-inaktiven Zweigen.
+geprüft. Direktiven und ihre Bedingungen werden immer geprüft, auch in
+inaktiven Zweigen. Sie werden zeilenweise erkannt, bevor es Kommentare gibt, also
+auch in einem Blockkommentar.
 """
 
 import re
@@ -20,16 +21,20 @@ class DirectiveError(Exception):
     pass
 
 
-_TOKEN = re.compile(r"\s*(?:(&&|\|\||!|\(|\))|([A-Za-z_][A-Za-z_0-9]*))")
+# Leerraum in einer Direktivzeile wie im übrigen Quelltext (Kapitel 2), kein anderes
+# Unicode-Leerzeichen
+_BLANK = " \t\r"
+_TOKEN = re.compile(r"[ \t\r]*(?:(&&|\|\||!|\(|\))|([A-Za-z_][A-Za-z_0-9]*))")
 
 
 def _tokenize(text, number):
     tokens, pos = [], 0
-    text = text.rstrip()
+    text = text.strip(_BLANK)
     while pos < len(text):
         match = _TOKEN.match(text, pos)
         if not match:
-            raise DirectiveError(f"Line {number}: invalid condition {text!r}")
+            wrong = text[pos:].lstrip(_BLANK)[0]
+            raise DirectiveError(f"Line {number}: invalid condition: unexpected character {wrong!r}")
         tokens.append(match.group(1) or match.group(2))
         pos = match.end()
     return tokens
@@ -95,15 +100,15 @@ def preprocess(source: str, symbols: set[str]) -> str:
     def all_active():
         return all(level["active"] for level in stack)
 
+    source = source.removeprefix("\ufeff")          # BOM am Dateianfang (R-11.1)
     for number, line in enumerate(source.split("\n"), start=1):
-        stripped = line.strip()
+        stripped = line.strip(_BLANK)
         if not stripped.startswith("#"):
             out.append(line if all_active() else "")
             continue
-        match = re.match(r"#([A-Za-z]+)\s*(.*)$", stripped)
-        directive = match.group(1) if match else stripped
-        rest = match.group(2) if match else ""
-        rest = re.sub(r"\s*//.*$", "", rest)        # Zeilenkommentar nach einer Direktive
+        directive = re.match(r"[A-Za-z]*", stripped[1:]).group(0)
+        rest = stripped[1 + len(directive):]
+        rest = rest.split("//", 1)[0].strip(_BLANK)  # Zeilenkommentar nach einer Direktive
         if directive == "if":
             outer = all_active()
             value = evaluate(rest, symbols, number)
@@ -117,18 +122,22 @@ def preprocess(source: str, symbols: set[str]) -> str:
             level["active"] = level["outer"] and not level["taken"] and value
             level["taken"] = level["taken"] or value
         elif directive == "else":
-            if not stack or stack[-1]["else"] or rest:
+            if not stack or stack[-1]["else"]:
                 raise DirectiveError(f"Line {number}: #else without a matching #if")
+            if rest:
+                raise DirectiveError(f"Line {number}: unexpected {rest!r} after #else")
             level = stack[-1]
             level["active"] = level["outer"] and not level["taken"]
             level["taken"] = True
             level["else"] = True
         elif directive == "endif":
-            if not stack or rest:
+            if not stack:
                 raise DirectiveError(f"Line {number}: #endif without a matching #if")
+            if rest:
+                raise DirectiveError(f"Line {number}: unexpected {rest!r} after #endif")
             stack.pop()
         else:
-            raise DirectiveError(f"Line {number}: unknown directive #{directive}")
+            raise DirectiveError(f"Line {number}: unknown directive {stripped}")
         out.append("")
     if stack:
         raise DirectiveError(f"Line {stack[-1]['line']}: #if without #endif")

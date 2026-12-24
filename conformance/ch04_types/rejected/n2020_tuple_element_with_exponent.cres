@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.49
+// Aussage: R-4.49/ae
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Nummer eines Elements hat keinen Exponenten).
+package conformance.ch04;
+
+class T {
+public:
+    static i32 f(((i32, i32), i32) t) {
+        i32 x = t.0.1e5; // FEHLER
+        return x;
+    }
+}

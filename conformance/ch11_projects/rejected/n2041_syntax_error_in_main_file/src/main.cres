@@ -1,0 +1,4 @@
+i32 main(string[] args) {
+    i32 a = ; // FEHLER
+    return 0;
+}

@@ -1,0 +1,40 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.2, R-4.37, R-10.1
+// Erwartet: Ausgabe "1 2 3 4\n6 9 5\nout"; Exit-Code 0
+// own steht vor Parametern, Ergebnissen, Feldern, Variablen, Nutzdaten und Typargumenten. Vor einem
+// kopierbaren Typ ändert es am Wert nichts.
+class B {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { if (n == 100) { print("out"); } }
+}
+
+enum E { V(own B b, own i64 k), N }
+
+class C {
+public:
+    own B b;
+    own i64 k;
+    constructor(own B b, own i64 k) { this.b = b; this.k = k; }
+    static own i64 f(own i64 x) { return x + 1; }
+    static own B g(own B b) { b.n++; return b; }
+}
+
+i32 main(string[] args) {
+    own i64 a = 1;
+    own C c = new C(new B(2), 3);
+    (own B, own i64) t = (new B(4), 5);
+    print($"{a} {c.b.n} {c.k} {t.0.n}");
+    Func<own i64, own i64, own i64> add = own (own i64 acc, own i64 x) => acc + x;
+    Func<own B, own B> h = own (own B b) => C::g(b);
+    own B[] v = [h(new B(8))];
+    E e = E::V(new B(100), 5);
+    i64 k = 0;
+    switch (e) {
+        case E::V(b, n): k = n;
+        case E::N: k = 0;
+    }
+    print($"{add(C::f(1), 4)} {v[0].n} {k}");
+    return 0;
+}

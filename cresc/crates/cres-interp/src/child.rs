@@ -78,7 +78,7 @@ fn terminate(child: &mut Child) {
 
 impl Interp {
     fn end_object(&mut self, class: &str, slots: Vec<Value>) -> R<Value> {
-        let Some(d) = self.p.std_def(class) else { return Err(self.internal(format!("{class} fehlt"))) };
+        let Some(d) = self.p.std_def(class) else { return Err(self.internal(format!("{class} is missing"))) };
         Ok(Value::Obj(self.raw_object(d, slots), Form::Own))
     }
 
@@ -327,7 +327,7 @@ impl Interp {
                 st.next_id += 1;
                 st.procs.readers.insert(rid, PipeReader { src: Some(src), eof: false, program });
                 // über den Konstruktor: der Leser hat außer id weitere Felder
-                let Some(d) = self.p.std_def("cres.process.ProcessReader") else { return Err(self.internal("ProcessReader fehlt")) };
+                let Some(d) = self.p.std_def("cres.process.ProcessReader") else { return Err(self.internal("ProcessReader is missing")) };
                 let ctor = self.p.defs[d].ctors.iter().find(|c| c.params.is_empty()).map(|c| Ctor { ast: c.ast, params: c.params.clone() });
                 let o = self.new_object(d, ctor, &mut [])?;
                 o.slots.borrow_mut()[0] = Value::I64(rid);

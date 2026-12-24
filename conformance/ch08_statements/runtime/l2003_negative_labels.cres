@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.24, R-4.7
+// Aussage: R-8.24/j
+// Erwartet: Ausgabe "abcd?\nmin zero ?"; Exit-Code 0
+// Vor einer Zahl steht in einer Marke ein Minuszeichen, auch mit Abstand und bis zum kleinsten Wert.
+class T {
+public:
+    static string small(i8 n) {
+        switch (n) {
+            case -1: return "a";
+            case - 2: return "b";
+            case -0x10: return "c";
+            case -128: return "d";
+            default: return "?";
+        }
+    }
+    static string big(i64 n) {
+        switch (n) {
+            case -9223372036854775808: return "min";
+            case -0: return "zero";
+            default: return "?";
+        }
+    }
+}
+
+i32 main(string[] args) {
+    print(T::small(-1) + T::small(-2) + T::small(-16) + T::small(-128) + T::small(1));
+    i64 m = -9223372036854775807;
+    print(T::big(m - 1) + " " + T::big(0) + " " + T::big(1));
+    return 0;
+}

@@ -383,7 +383,7 @@ public:
             return a;
         }
         if (a.fatal && b.fatal) {
-            a.message = a.message + "; beim Aufräumen außerdem " + b.name + ": " + b.message;
+            a.message = a.message + "; during cleanup also " + b.name + ": " + b.message;
             a.abort = true;
             return a;
         }
@@ -1286,16 +1286,16 @@ public:
             s.index = ov.y + i;
             return s;
         }
-        throw internal("Index auf diesem Wert");
+        throw internal("index on this value");
     }
 
     Slot fieldSlot(shared Obj o, string name) mut {
         if (o.cls < 0) {
-            throw internal("Feld eines Vektors");
+            throw internal("field of a vector");
         }
         i64 i = fieldIndex(o.cls, name);
         if (i < 0) {
-            throw internal("Feld " + name + " fehlt");
+            throw internal("field " + name + " is missing");
         }
         Slot s = new Slot();
         s.obj = o;
@@ -1530,7 +1530,7 @@ public:
         }
         shared Val? v = VmCode::staticInit(mut this, d, name);
         if (v == null) {
-            throw internal("statisches Feld " + name);
+            throw internal("static field " + name);
         }
         statics.put(key, v);
         return Val::view(v);
@@ -1553,7 +1553,7 @@ public:
         if (ov.k == Tag::OBJ && o != null) {
             if (o.cls == Obj::CELL) {
                 // M63: eine Zelle hat keine Felder
-                throw internal("Feld " + fname + " eines geteilten Werts");
+                throw internal("field " + fname + " of a shared value");
             }
             if (o.cls < 0) {
                 if (fname == "length") {
@@ -1567,7 +1567,7 @@ public:
         if (ov.k == Tag::SLICE && fname == "length") {
             return Val::ofInt(Tag::I64, ov.z - ov.y);
         }
-        throw internal("Feld " + fname + " auf diesem Wert");
+        throw internal("field " + fname + " on this value");
     }
 
     // copy(e) (R-7.11): Ein besessener Wert wird mit seinen Teilen kopiert; für ein Objekt läuft
@@ -1639,7 +1639,7 @@ public:
         // der Basisklasse und räumt auf, wenn sie abbricht (R-9.13)
         try {
             if (!VmCode::copyBody(mut this, n, d, v)) {
-                throw internal("copy an einer Klasse ohne copy");
+                throw internal("copy on a class without copy");
             }
         } catch (Unwind u) {
             n.alive = false;
@@ -2004,7 +2004,7 @@ public:
         if (vf != null) {
             return VmExec::invoke(mut this, vf, cl.self, vals, cl, cl.mtKeys, cl.mtVals);
         }
-        throw internal("Lambda ohne Rumpf");
+        throw internal("lambda without a body");
     }
 
     // ------------------------------------------------------------ Eingebautes
@@ -2015,7 +2015,7 @@ public:
         shared Checker c = this.c;
         i64 d = c.p.lookupFull(cls);
         if (d < 0) {
-            return internal(cls + " fehlt");
+            return internal(cls + " is missing");
         }
         i64 member = -1;
         for (CtorInfo k : c.p.defs[d].ctors) {

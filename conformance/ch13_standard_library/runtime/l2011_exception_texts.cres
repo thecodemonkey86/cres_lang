@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.4, R-13.11, R-13.107
+// Erwartet: Ausgabe "Not a number: x1\nNot a number: \nNot a number: 1e\nBase outside 2 to 36: 37\nInvalid UTF-8\nreserve: invalid capacity\nInvalid name of an environment variable\nInvalid value of an environment variable"; Exit-Code 0
+// Der Wortlaut ist frei (V-13.12), aber in allen Umsetzungen derselbe und englisch wie jede Meldung.
+using cres.env.Env;
+
+class T {
+public:
+    static void show(Func<void> f) {
+        try {
+            f();
+            print("no exception");
+        } catch (Exception e) {
+            print(e.message);
+        }
+    }
+}
+
+i32 main(string[] args) {
+    T::show(() => { print(i32::parse("x1").toString()); });
+    T::show(() => { print(ui64::parse("").toString()); });
+    T::show(() => { print(f64::parse("1e").toString()); });
+    T::show(() => { print(cast<i64>(5).toString(37)); });
+    T::show(() => {
+        byte[] b = [cast<byte>(cast<ui8>(255))];
+        print(string::fromUtf8(b[0..1]));
+    });
+    T::show(() => {
+        i32[] v = [];
+        v.reserve(-1);
+    });
+    T::show(() => { Env::set("A=B", "x"); });
+    T::show(() => { Env::set("CRES_TEXTS", "x\0y"); });
+    return 0;
+}

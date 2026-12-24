@@ -1,0 +1,2 @@
+// Name: - vor der Marke true
+class T { void m(bool b) { switch (b) { case -true: f(); } } }
