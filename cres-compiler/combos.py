@@ -1528,8 +1528,6 @@ def ln_excluded(c):
         return "ein gewöhnliches Lambda verschiebt nichts (R-10.7)"
     if ch == "move" and (LN_TYPES[t][3] and var in ("a", "b", "n", "z")):
         return "ein kopierbarer Wert wird nicht verschoben (R-5.26)"
-    if c["form"] in ("onchoice", "choicefield", "coalescefield") and use in ("concat", "zip", "stage"):
-        return "`concat`, `zip` und eine Stufe binden den Ort vorher und nehmen noch keinen unter einer Auswahl"
     if use in LN_INDEX and use != "index" and c["form"] not in LN_WRITABLE:
         return "ein Element direkt unter einer Auswahl oder einem Ergebnis ist kein Ziel (R-8.19)"
     if use in LN_INDEX and t == "vec" and ch == "mutarg" and var in ("a", "v") and c["form"] not in LN_CHOICES:
@@ -1807,16 +1805,12 @@ def loans_check(tools, impls, cases, work, jobs, table=LN_TABLE):
                 bad.append((c["id"], impl, f"output: model {line!r}, {impl} {got.get(c['id'])!r}"))
         return bad
 
-    def per_file(impl, most):
-        # a debug build of cresc numbers at most 4095 nodes that chains are rewritten to (per program)
-        return 60 if impl == "cresc" and title == "inferred" else most
-
     static_impls = [i for i in impls if i in ("cresc", "crescc")]
     runtimes = [i for i in impls if i != "crescc"]
     accepted = [c for c in cases if want[c["id"]][0]]
     with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
-        futs = [ex.submit(static, i, k, p) for i in static_impls for k, p in enumerate(chunks(cases, per_file(i, 250)))]
-        futs += [ex.submit(dynamic, i, k, p) for i in runtimes for k, p in enumerate(chunks(accepted, per_file(i, 150)))]
+        futs = [ex.submit(static, i, k, p) for i in static_impls for k, p in enumerate(chunks(cases, 250))]
+        futs += [ex.submit(dynamic, i, k, p) for i in runtimes for k, p in enumerate(chunks(accepted, 150))]
         for fu in futs:
             deviations += fu.result()
     return deviations, len(accepted)
@@ -1915,8 +1909,6 @@ def rt_excluded(c):
     body = RT_WAYS[way][1 if mut else 0]
     if body is None or (mut and (RT_TYPES[t] is None or RT_ORIGINS[c["origin"]][1] is None)):
         return "diese Form gibt es nicht"
-    if way == "sorted" and "(" in RT_ORIGINS[c["origin"]][0]:
-        return "eine sammelnde Stufe nimmt noch keine Quelle unter einem Ergebnis oder einer Auswahl"
     if way in ("copied", "constcopied", "constofref") and not LN_TYPES[t][3]:
         return "ein nicht kopierbarer Wert wird dabei verschoben (R-5.3)"
     if way == "coalesce" and ln_nullable(t):
@@ -2311,10 +2303,6 @@ def lk_cases():
             for use, (types, _, _, _, _) in LN_USES.items():
                 if t not in types:
                     continue
-                if form in ("condroot", "condpath") and use in ("concat", "zip", "stage"):
-                    continue        # as in ln_excluded: a place below a choice
-                if form == "made" and use in ("concat", "zip"):
-                    continue        # the same for a place below a value result
                 if form in ("result", "pathresult", "cond", "coalesce", "nested") and use in LN_INDEX and use != "index":
                     continue        # no place to write to
                 for obj in LK_OBJECTS:

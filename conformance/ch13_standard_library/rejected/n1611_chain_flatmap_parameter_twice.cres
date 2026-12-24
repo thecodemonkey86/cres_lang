@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.17, R-13.116
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (zwei Parameter von flatMap heißen a).
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    i64 n = v.seq().enumerate().flatMap((i64 a, i64 a) => [a]).count(); // FEHLER
+    print(n.toString());
+    return 0;
+}

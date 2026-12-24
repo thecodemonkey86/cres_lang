@@ -1,0 +1,50 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.109, R-10.17
+// Erwartet: Ausgabe "5\n6\n5\n8\n5\n9\n6\n5"; Exit-Code 0
+// Hat ein Typ ein Feld seq mit einem Funktionstyp ohne Parameter, ruft x.seq() dieses Feld auf, auch
+// ein geerbtes; mit einem Parameter beginnt x.seq() weiter eine Kette. Ebenso seqFrom mit einem Parameter.
+using cres.core.Iterable;
+
+class Values {
+public:
+    Func<i32> seq;
+    Func<i32> sek;
+    Func<i32, i32> seqFrom;
+    constructor() {
+        seq = own () => 5;
+        sek = own () => 6;
+        seqFrom = own (i32 k) => k + 1;
+    }
+}
+
+class More : Values {
+public:
+    constructor() { }
+}
+
+class Numbers {
+    import Iterable<i64, i64>;
+public:
+    Func<i64, i64> seq;
+    i64[] xs = [1, 2, 3];
+    constructor() { seq = own (i64 x) => x * 3; }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= xs.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { return this.xs[c]; }
+}
+
+i32 main(string[] args) {
+    Values x = new Values();
+    print((x.seq)().toString());
+    print(x.sek().toString());
+    print(x.seq().toString());
+    print(x.seqFrom(7).toString());
+    More m = new More();
+    print(m.seq().toString());
+    Numbers n = new Numbers();
+    print(n.seq(3).toString());
+    print(n.seq().sum().toString());
+    print(n.seq().skip(1).sum().toString());
+    return 0;
+}

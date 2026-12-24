@@ -50,8 +50,53 @@ struct Local {
     /// R-5.23: Woher der Borrow kommt, den eine `ref`-, Schleifen- oder `case`-Variable hält; bestimmt
     /// nur in Methoden mit einem Ergebnis `ref T`
     source: Source,
+    /// Kennzahl dieser und aller davor sichtbaren Variablen mit ihren Typen (`Memo`)
+    sig: u64,
     /// Schleifenvariable oder Parameter im Quelltext, hier eine Deklaration (R-8.19, R-13.113)
     role: ast::Role,
+}
+
+fn local_sig(before: u64, id: LocalId, ty: &Ty) -> u64 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut h = DefaultHasher::new();
+    (before, id, ty).hash(&mut h);
+    h.finish()
+}
+
+/// Zusammenhang einer Probe (`remembered`)
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Context {
+    Plain,
+    /// Argument eines Aufrufs
+    Argument,
+    /// Platzhalter eines Interpolationsliterals (`fmt_probe`)
+    Placeholder,
+}
+
+/// Ergebnis einer Probe. Es gilt, solange Flussstand und sichtbare Variablen dieselben sind.
+struct Memo {
+    flow: Flow,
+    locals: u64,
+    ty: Ty,
+    errors: usize,
+}
+
+/// Zustand vor einem Durchlauf auf Verdacht (`begin_spec`)
+struct Spec {
+    last_call: Option<CallFacts>,
+    flow: Flow,
+    loans: Vec<Loan>,
+    pending: Option<Place>,
+    sources: Vec<Place>,
+    chain_exits: usize,
+    ctor_exits: usize,
+    call_moved: usize,
+    silenced: usize,
+    diags: usize,
+    signals: usize,
+    nn: (usize, usize),
+    untyped: Option<(usize, Span)>,
+    rt: usize,
 }
 
 /// Woher ein Borrow kommt (R-5.23, `borrow_source`)
@@ -88,9 +133,24 @@ struct Final {
     limit: LocalId,
     breaks: Vec<Flow>,
     continues: Vec<Flow>,
+    /// `break` aus `for` über eine Kette (`leave_chain`): ihr Merker und der Stand
+    chains: Vec<(LocalId, Flow)>,
     /// Stände, mit denen die Prüfung des `finally`-Blocks begann und endete
     start: Flow,
     end: Flow,
+}
+
+/// Ein Aufruf `x.m(…)`, dessen Empfänger gerade geprüft wird, oder `for` mit `mut`, dessen Quelle es ist
+/// (`callee` 0). Damit findet eine Kette, die nicht umgeschrieben ist, das Glied, an dem es liegt.
+struct Link {
+    /// Nummer des Aufrufziels im Empfänger und die des eigenen
+    recv: u32,
+    callee: u32,
+    name: String,
+    span: Span,
+    args: usize,
+    /// ein Argument mit `mut`
+    mutable: bool,
 }
 
 /// Ein Methodenrumpf oder ein Lambda-Rumpf.
@@ -191,13 +251,13 @@ pub struct Checker<'p> {
     /// ihre Fehler sind keine des Ausdrucks.
     silenced: usize,
     counted: usize,
-    /// Gedächtnis der Argument-Proben (M53, wie `probeMemo` in `crescc` seit M7): je Ausdruck
-    /// (Adresse des Knotens) Typ, Flussstand, Zahl der sichtbaren Variablen und Nummer der
-    /// jüngsten. Ein Argument wird für die Auflösung der Überladungen als Probe geprüft und
-    /// danach wirklich; ist es selbst ein Aufruf, geschieht mit dessen Argumenten dasselbe, in
-    /// der Probe und noch einmal in der wirklichen Prüfung. Ohne Gedächtnis verdoppelt jede
-    /// Ebene die Arbeit (zwölf `new` ineinander: über 120 s).
-    probe_memo: HashMap<usize, (Ty, Flow, usize, Option<LocalId>)>,
+    /// Gedächtnis der Proben (M53, wie `probeMemo` in `crescc` seit M7): je Ausdruck (Adresse des
+    /// Knotens), Zusammenhang und erwartetem Typ. Ein Argument wird für die Auflösung der
+    /// Überladungen als Probe geprüft und danach wirklich; ist es selbst ein Aufruf, geschieht mit
+    /// dessen Argumenten dasselbe, in der Probe und noch einmal in der wirklichen Prüfung. Ebenso
+    /// Platzhalter, die Werte einer Kette und der Rumpf eines Lambdas. Ohne Gedächtnis verdoppelt
+    /// jede Ebene die Arbeit (zwölf `new` ineinander: über 120 s).
+    probe_memo: HashMap<(usize, Context, Option<Ty>), Memo>,
     /// Verengte Variablen, wenn das zuletzt geprüfte `&&` oder `||` wahr bzw. falsch ist (R-6.6)
     and_or: Facts,
     /// R-7.7 (M53): die Felder, die der Konstruktor setzen muss, mit ihrer Nummer im Fluss
@@ -256,13 +316,21 @@ pub struct Checker<'p> {
     /// Darf `this` verändert werden (`mut`-Methode, Konstruktor, Destruktor, copy)?
     this_mut: bool,
     /// M43: Typ des Elements nach concat je Hilfsname ($seqcN_Zeile_Spalte, R-13.114)
-    concat_types: HashMap<String, Ty>,
+    concat_types: HashMap<String, (Ty, (u32, u64))>,
     /// Rolle des nächsten geprüften Lambdas (Kapitel 16)
     sync_next: Option<SyncLambda>,
     /// Wurzel des Empfängers des gerade geprüften Aufrufs (für `Scope.spawn`)
     sync_recv: Option<LocalId>,
     /// das nächste Array-Literal ist der Puffer einer Kette (`$seqv`, R-4.51)
     chain_buffer: bool,
+    /// je eingesetztem Lambda einer Kette, in dem die Prüfung steht: Variablen unter dieser Nummer
+    /// erfasst es nur (R-10.7)
+    inlined: Vec<LocalId>,
+    /// Merker, den die Anweisung vor dem nächsten `break` gesetzt hat (`leave_chain`)
+    chain_flag: Option<LocalId>,
+    /// Stände an `break` aus `for` über eine Kette, bis zum Ende ihres Blocks
+    chain_exits: Vec<(LocalId, Flow)>,
+    links: Vec<Link>,
 }
 
 /// Ergebnis `ref T` oder `ref mut T` eines Aufrufs
@@ -298,6 +366,14 @@ pub fn unparen(mut e: &ast::Expr) -> &ast::Expr {
         e = x;
     }
     e
+}
+
+/// Nummer des Aufrufziels, wenn der Ausdruck ein Aufruf ist, sonst 0
+fn callee_id(e: &ast::Expr) -> u32 {
+    match &unparen(e).kind {
+        E::Call { callee, .. } => callee.id,
+        _ => 0,
+    }
 }
 
 /// Das Literal `null`, auch in Gruppierungsklammern (R-8.6)
@@ -375,6 +451,10 @@ impl<'p> Checker<'p> {
             sync_next: None,
             sync_recv: None,
             chain_buffer: false,
+            inlined: Vec::new(),
+            chain_flag: None,
+            chain_exits: Vec::new(),
+            links: Vec::new(),
             pending_recv: None,
             recv_sources: Vec::new(),
             lambda_access: Vec::new(),
@@ -434,7 +514,9 @@ impl<'p> Checker<'p> {
         let loans = self.loans.clone();
         let pending = self.pending_recv.take();
         let sources = std::mem::take(&mut self.recv_sources);
+        let exits = self.chain_exits.len();
         let r = f(self);
+        self.chain_exits.truncate(exits);
         self.last_call = saved;
         self.flow = flow;
         self.loans = loans;
@@ -442,6 +524,54 @@ impl<'p> Checker<'p> {
         self.recv_sources = sources;
         self.quiet -= 1;
         r
+    }
+
+    /// Durchlauf auf Verdacht (wie `beginSpec` in `crescc`): Meldungen und Angaben für die Ausführung
+    /// bleiben an. War es der endgültige, bleibt alles stehen (`keep_spec`); nach `undo_spec` ist der
+    /// Zustand wie nach einer Probe.
+    fn begin_spec(&mut self) -> Spec {
+        Spec {
+            last_call: self.last_call,
+            flow: self.flow.clone(),
+            loans: self.loans.clone(),
+            pending: self.pending_recv.clone(),
+            sources: self.recv_sources.clone(),
+            chain_exits: self.chain_exits.len(),
+            ctor_exits: self.ctor_exits.len(),
+            call_moved: self.call_moved.last().map_or(0, Vec::len),
+            silenced: self.silenced,
+            diags: self.p.diags.len(),
+            signals: self.p.chain_signals.as_ref().map_or(0, Vec::len),
+            nn: (self.p.nn_edges.len(), self.p.nn_uses.len()),
+            untyped: self.p.untyped,
+            rt: self.p.rt.tentative(),
+        }
+    }
+
+    fn keep_spec(&mut self) {
+        self.p.rt.keep();
+    }
+
+    fn undo_spec(&mut self, s: Spec) {
+        self.last_call = s.last_call;
+        self.flow = s.flow;
+        self.loans = s.loans;
+        self.pending_recv = s.pending;
+        self.recv_sources = s.sources;
+        self.chain_exits.truncate(s.chain_exits);
+        self.ctor_exits.truncate(s.ctor_exits);
+        if let Some(c) = self.call_moved.last_mut() {
+            c.truncate(s.call_moved);
+        }
+        self.silenced = s.silenced;
+        self.p.diags.truncate(s.diags);
+        if let Some(v) = &mut self.p.chain_signals {
+            v.truncate(s.signals);
+        }
+        self.p.nn_edges.truncate(s.nn.0);
+        self.p.nn_uses.truncate(s.nn.1);
+        self.p.untyped = s.untyped;
+        self.p.rt.undo(s.rt);
     }
 
     fn show(&self, t: &Ty) -> String {
@@ -781,8 +911,14 @@ impl<'p> Checker<'p> {
         let id = self.next_id;
         self.next_id += 1;
         let frame = self.frames.len();
-        self.scopes.last_mut().unwrap().push(Local { name: name.to_string(), ty, kind, id, frame, origin: Vec::new(), clit: None, late: None, late_by: None, source: Source::Other, role: ast::Role::Local });
+        let sig = local_sig(self.locals_sig(), id, &ty);
+        self.scopes.last_mut().unwrap().push(Local { name: name.to_string(), ty, kind, id, frame, origin: Vec::new(), clit: None, late: None, late_by: None, source: Source::Other, sig, role: ast::Role::Local });
         id
+    }
+
+    /// Kennzahl der sichtbaren Variablen (`Local::sig`)
+    fn locals_sig(&self) -> u64 {
+        self.scopes.iter().rev().find_map(|s| s.last()).map_or(0, |l| l.sig)
     }
 
     fn declare(&mut self, name: &ast::Ident, ty: Ty, kind: LocalKind) -> LocalId {
@@ -790,18 +926,21 @@ impl<'p> Checker<'p> {
             let file = self.ctx.file;
             self.p.rt.decls.insert((file, name.span), ty.clone());
         }
-        if self.find_local(&name.name).is_some() {
+        // M43: Der Parameter eines Lambdas von flatMap heißt name$N; auch er verdeckt nichts
+        let plain = plain_name(&name.name);
+        if self.find_local(&name.name).is_some() || plain != name.name && self.find_local(plain).is_some() {
             self.err(name.span, "R-8.17", format!("{} shadows a visible variable", name.name));
         }
-        let ty = if self.concat_element(&name.name, &ty) { ty } else { Ty::Error };
+        let ty = if self.concat_element(&name.name, &ty, (name.span.line, name.span.col)) { ty } else { Ty::Error };
         self.new_local(&name.name, ty, kind)
     }
 
     /// M43 (R-13.114): Das Element nach concat heißt in jedem Teil der Kette
     /// `$seqcN_Zeile_Spalte` (Umschreibung); alle Teile verlangen denselben Elementtyp, gemeldet
     /// an der Stelle von concat. false: der Typ weicht ab (das Element gilt dann als fehlerhaft,
-    /// ohne Folgemeldungen)
-    fn concat_element(&mut self, name: &str, ty: &Ty) -> bool {
+    /// ohne Folgemeldungen). `by` unterscheidet die Teile: Derselbe Teil bestimmt seinen Typ bei
+    /// jedem Durchlauf durch einen Schleifenrumpf neu (Stelle des Namens bzw. Nummer des Werts).
+    fn concat_element(&mut self, name: &str, ty: &Ty, by: (u32, u64)) -> bool {
         // M45: Hilfsformen der Umschreibung für mehrteilige Elemente (R-13.116, R-13.114) und das
         // Argument von zip (R-13.117): $seqp_Zeile_Spalte_Art_Operation_Soll_Ist, $seqy_Zeile_Spalte_Stufe
         if name.starts_with("$seqp_") || name.starts_with("$seqy_") {
@@ -925,9 +1064,12 @@ impl<'p> Checker<'p> {
         if !name.starts_with("$seqc") || ty.is_error() {
             return true;
         }
-        let Some(pt) = self.concat_types.get(name).cloned() else {
-            self.concat_types.insert(name.to_string(), ty.clone());
-            return true;
+        let pt = match self.concat_types.get(name) {
+            Some((pt, first)) if *first != by => pt.clone(),
+            _ => {
+                self.concat_types.insert(name.to_string(), (ty.clone(), by));
+                return true;
+            }
         };
         if pt.unformed() == ty.unformed() {
             return true;
@@ -1834,8 +1976,10 @@ impl<'p> Checker<'p> {
     /// Verschieben einer Variable, die ein umgebendes Lambda nur erfasst (R-10.7, R-10.11): ein Fehler,
     /// denn das Lambda kann mehrmals laufen; `true`, wenn er gemeldet ist.
     fn captured_move(&mut self, id: LocalId, span: Span, also: Vec<&'static str>) -> bool {
-        let frames = self.capturing_frames(id);
-        if frames.is_empty() {
+        // Das Lambda einer Stufe erfasst auch dann nur, wenn sein Rumpf in der Schleife steht
+        // (R-13.110); die Hilfsvariablen der Kette gehören ihr selbst.
+        let inlined = self.inlined.last().is_some_and(|first| id < *first) && self.local_by_id(id).is_some_and(|l| !l.name.starts_with('$'));
+        if self.capturing_frames(id).is_empty() && !inlined {
             return false;
         }
         let name = self.place_name(&Place::var(id));
@@ -1902,20 +2046,20 @@ impl<'p> Checker<'p> {
         // Variablen ab dieser Nummer entstehen erst im Rumpf
         let limit = self.next_id;
         loop {
-            let h = head.clone();
-            let back = self.probe(|c| {
-                c.flow = h;
-                c.loop_pass(&once).0
-            });
+            // Ändert der Durchlauf am Kopf nichts mehr, ist er der endgültige. Mit einer Probe vor dem
+            // endgültigen verdoppelte jede innere Schleife die Arbeit.
+            let spec = self.begin_spec();
+            self.flow = head.clone();
+            let (back, exit) = self.loop_pass(&once);
             let next = head.join(&back, "R-6.9", "R-5.16");
             if next.same(&head) || next.same_below(&head, limit) {
-                break;
+                self.keep_spec();
+                self.flow = exit;
+                return;
             }
+            self.undo_spec(spec);
             head = next;
         }
-        self.flow = head;
-        let (_, exit) = self.loop_pass(&once);
-        self.flow = exit;
     }
 
     fn loop_pass(&mut self, once: &impl Fn(&mut Self) -> (Flow, Flow)) -> (Flow, Flow) {
@@ -2041,10 +2185,39 @@ impl<'p> Checker<'p> {
 
     /// Prüft einen Block; liefert, ob er normal enden kann.
     fn block(&mut self, b: &ast::Block) -> bool {
+        // Ein Ende in Zeile 0 stammt aus der Umschreibung einer Kette (`region`): 1 der Rumpf eines
+        // eingesetzten Lambdas, 2 darin der Rumpf einer Schleife von flatMap, der nicht mehr dazugehört
+        let kind = if b.end.line == 0 { b.end.col } else { 0 };
+        let outside = if kind == 2 { self.inlined.pop() } else { None };
+        if kind == 1 {
+            self.inlined.push(self.next_id);
+        }
         self.push_scope();
         let c = self.stmts(&b.stmts);
+        if !self.chain_exits.is_empty() {
+            self.join_chain_exits();
+        }
         self.pop_scope();
+        if kind == 1 {
+            self.inlined.pop();
+        }
+        self.inlined.extend(outside);
         c
+    }
+
+    /// Hinter den Schleifen einer Kette, die Quelle von `for` ist, geht es auch mit den Ständen an `break`
+    /// weiter (R-13.113). Ihr Merker steht im Block um diese Schleifen, dessen Ende hier erreicht ist.
+    fn join_chain_exits(&mut self) {
+        let mut i = 0;
+        while i < self.chain_exits.len() {
+            let flag = self.chain_exits[i].0;
+            if self.scopes.last().unwrap().iter().any(|l| l.id == flag) {
+                let (_, state) = self.chain_exits.remove(i);
+                self.flow = self.flow.join(&state, "R-6.9", "R-5.16");
+            } else {
+                i += 1;
+            }
+        }
     }
 
     /// Anweisungsfolge; meldet unerreichbaren Code (R-8.27).
@@ -2206,7 +2379,13 @@ impl<'p> Checker<'p> {
             }
             S::ForEach { ty, name, iter, body, mutable, borrow_mut } => {
                 let mark = self.loans.len();
+                if *mutable || *borrow_mut {
+                    self.links.push(Link { recv: callee_id(iter), callee: 0, name: String::new(), span: iter.span, args: 0, mutable: true });
+                }
                 let it = self.expr(iter, None);
+                if *mutable || *borrow_mut {
+                    self.links.pop();
+                }
                 // M54 (R-8.23): eine Zerlegung mit mut-Teilen nur über einem Array, einem Vektor
                 // oder einem Bereich
                 if *mutable && name.name.starts_with("$seqm_") && !it.is_error() && !matches!(Self::strip_null(&it).unformed(), Ty::Array(..) | Ty::Vector(_) | Ty::Slice(_)) {
@@ -2381,6 +2560,10 @@ impl<'p> Checker<'p> {
                             Some(v) => self.expr(v, None),
                             None => Ty::Void,
                         };
+                        if *lam && t == Ty::Void && self.p.chain_signals.is_some() {
+                            // der Rest einer Kette hinter ?. liefert nichts (R-6.17)
+                            self.chain_signal('n', s.span);
+                        }
                         if let Some(v) = v {
                             self.consume(v, &t, &t, "R-5.3", &[]);
                             if t == Ty::Null {
@@ -2407,7 +2590,10 @@ impl<'p> Checker<'p> {
                     }
                 } else {
                     let state = self.flow.clone();
-                    self.leave(is_break, state);
+                    match self.chain_flag.take() {
+                        Some(flag) => self.leave_chain(flag, state),
+                        None => self.leave(is_break, state),
+                    }
                 }
                 false
             }
@@ -2456,7 +2642,7 @@ impl<'p> Checker<'p> {
         if finally.is_some() {
             let limit = self.next_id;
             let fr = self.frame();
-            fr.finals.push(Final { outside: fr.jumps.len(), limit, breaks: Vec::new(), continues: Vec::new(), start: Flow::dead(), end: Flow::dead() });
+            fr.finals.push(Final { outside: fr.jumps.len(), limit, breaks: Vec::new(), continues: Vec::new(), chains: Vec::new(), start: Flow::dead(), end: Flow::dead() });
         }
         self.frame().tries.push(pre.clone());
         let mut completes = self.block(body);
@@ -2513,6 +2699,14 @@ impl<'p> Checker<'p> {
                 let end = self.after_finally(f, &last, state);
                 if !end.dead {
                     self.leave(is_break, end);
+                }
+            }
+            // break verlässt nur die innerste Kette: Alle Stände gehören zu demselben Merker.
+            if let Some(flag) = last.chains.first().map(|c| c.0) {
+                let state = last.chains.iter().fold(Flow::dead(), |a, (_, b)| a.join(b, "R-6.9", "R-5.16"));
+                let end = self.after_finally(f, &last, state);
+                if !end.dead {
+                    self.leave_chain(flag, end);
                 }
             }
             out = self.after_finally(f, &last, out);
@@ -2578,6 +2772,16 @@ impl<'p> Checker<'p> {
             }
         };
         if is_break { breaks.push(state) } else { continues.push(state) }
+    }
+
+    /// `break` aus `for` über eine Kette, die in Schleifen mit dem Merker `flag` umgeschrieben ist: Es geht
+    /// hinter allen ihren Schleifen weiter, nicht hinter der, in der es steht (R-13.113). Der Stand wartet
+    /// bis zum Ende des Blocks, in dem der Merker steht, oder am Anfang eines `finally`-Blocks dazwischen.
+    fn leave_chain(&mut self, flag: LocalId, state: Flow) {
+        match self.frame().finals.last_mut() {
+            Some(f) if f.limit > flag => f.chains.push((flag, state)),
+            _ => self.chain_exits.push((flag, state)),
+        }
     }
 
     fn is_lambda_frame(&self) -> bool {
@@ -2686,23 +2890,11 @@ impl<'p> Checker<'p> {
                         if d.name.name.starts_with("$seqk") && !self.seek_source(&d.name, &t) {
                             t = Ty::Error;
                         }
-                        // M41: gebundene Quelle einer Kette: eigene Methode seq(), Ort statt Zwischenwert?
-                        if self.p.chain_signals.is_some() && (d.name.name.starts_with("$seqs") || d.name.name.starts_with("$seqz") || d.name.name.starts_with("$seqk")) {
-                            if self.has_own_seq(&t) {
-                                self.chain_signal('s', d.name.span);
-                            }
-                            if matches!(init.kind, E::Call { .. }) && self.ref_calls.contains_key(&init.span) {
-                                self.chain_signal('b', d.name.span);
-                            }
-                            // ein Element ohne Aufruf (R-13.110: wird auch bei take(0) ausgewertet) ist ein Ort
-                            if matches!(init.kind, E::Index { .. } | E::Member { .. }) && call_free_place(&self.path_of(init)) {
-                                self.chain_signal('b', d.name.span);
-                            }
-                        }
+                        self.chain_source(&d.name, init, &t);
                         if self.no_value(&t, init, "A variable") {
                             t = Ty::Error;
                         }
-                        (t.clone(), Some(t))
+                        (self.safe_source(&d.name, init, &t), Some(t))
                     }
                 }
             },
@@ -2737,6 +2929,51 @@ impl<'p> Checker<'p> {
         }
     }
 
+    /// M41: gebundene Quelle einer Kette (`var x = init;`): dem Abgleich eine eigene Methode seq()
+    /// melden (`s`) und wie sie sonst zu binden ist; an der Wurzel ihres Pfads mit großem Buchstaben
+    fn chain_source(&mut self, name: &ast::Ident, init: &ast::Expr, t: &Ty) {
+        let k = name.name.strip_prefix("$seq").and_then(|r| r.chars().next()).filter(|k| "szkrg".contains(*k));
+        let Some(k) = k.filter(|_| self.p.chain_signals.is_some()) else { return };
+        if "szk".contains(k) && self.has_own_seq(t) {
+            self.chain_signal('s', name.span);
+        }
+        if let Some(how) = self.source_signal(init, t) {
+            self.chain_signal(if k == 'r' { how.to_ascii_uppercase() } else { how }, name.span);
+        }
+    }
+
+    /// Wie `init` als Quelle einer Kette zu binden ist (R-13.110): `b` mit `ref var`, denn es ist ein
+    /// Ort oder ein Ergebnis `ref T`; `t` ebenso, aber erst nach der Wurzel seines Pfads, denn die ist
+    /// ein Zwischenwert oder eine Auswahl; `None` mit `var`
+    fn source_signal(&mut self, init: &ast::Expr, t: &Ty) -> Option<char> {
+        if let E::Slice { object, .. } = &unparen(init).kind {
+            return if self.range_source_lives(object) { None } else { Some('t') };
+        }
+        let pa = self.path_of(init);
+        let lent = self.ref_bits_of(&pa);
+        if pa.no_range() && (lent.is_some_and(|r| r.bindable) || !pa.steps.is_empty() && call_free_place(&pa)) {
+            return Some('b');
+        }
+        if !self.movable(t) {
+            return None;
+        }
+        // auch mit einem Aufruf im Index: Er läuft beim Binden genau einmal
+        if pa.place().is_some() || self.static_up_to(&pa, pa.steps.len()) {
+            return Some('b');
+        }
+        if pa.steps.is_empty() && lent.is_none() { None } else { Some('t') }
+    }
+
+    /// Der Wert vor `?.` einer Kette (`$seqgN`, R-6.16) hat den deklarierten Typ mit `?`, auch wo er
+    /// verengt ist; der Typ jeder anderen Hilfsvariable ist `t`
+    fn safe_source(&mut self, name: &ast::Ident, init: &ast::Expr, t: &Ty) -> Ty {
+        if !name.name.starts_with("$seqg") || t.is_error() {
+            return t.clone();
+        }
+        self.receiver(t.clone(), init, true, init.span);
+        if Self::nullable(t) { t.clone() } else { t.clone().nullable() }
+    }
+
     /// `ref T x = ort;` (Kapitel 5, Abschnitt 7): Borrow bis zum Blockende (R-5.17, R-5.24).
     fn ref_decl(&mut self, ty: &ast::VarType, mutable: bool, name: &ast::Ident, init: &ast::Expr) {
         let mark = self.loans.len();
@@ -2760,7 +2997,7 @@ impl<'p> Checker<'p> {
                 } else if name.name.starts_with("$seqk") && !self.seek_source(name, &it) {
                     (Ty::Error, it)
                 } else {
-                    (it.clone(), it)
+                    (self.safe_source(name, init, &it), it)
                 }
             }
         };
@@ -2799,6 +3036,9 @@ impl<'p> Checker<'p> {
             // R-13.110: Quelle oder Funktionswert einer Kette ist eine Auswahl; geliehen sind beide
             // Seiten und, was die Auswahl selbst geliehen hat (Bereiche, Ergebnisse ref T)
             None if name.name.starts_with("$seq") && matches!(ip.root, PathRoot::Choice(..)) && ip.steps.is_empty() => {
+                if it.is_slice() {
+                    self.slice_init(init);
+                }
                 self.lend_sources(init, Until::Block(depth), "R-5.17");
                 self.keep_loans(mark);
             }
@@ -2957,8 +3197,8 @@ impl<'p> Checker<'p> {
             }
             return;
         }
-        // Die Probe hat für den Wert keinen vollständigen Typ gefunden (`Ty::unfinished`)
-        let mut open = false;
+        // M39: Die erste Zuweisung an eine Hilfsvariable einer Kette legt ihren Typ fest.
+        let mut late = false;
         if op != ast::AssignOp::Assign {
             // Verbundzuweisung liest das Ziel, auch in Klammern.
             let mut read = target;
@@ -2974,38 +3214,15 @@ impl<'p> Checker<'p> {
                 }
             }
         } else if let E::Name(n) = &target.kind {
-            // M39: Die erste Zuweisung an eine Hilfsvariable einer Kette legt ihren Typ fest.
-            let late = self.find_local(&n.name).and_then(|l| l.late.map(|sp| (l.id, sp, l.late_by)));
-            if let Some((id, sp, by)) = late {
-                if by.is_none() {
-                    self.chain_buffer = n.name.starts_with("$seqv");
-                    let mut lt = self.probe(|c| c.expr(value, None));
-                    self.chain_buffer = false;
-                    if matches!(lt, Ty::Null | Ty::Void) {
-                        lt = Ty::Error;
-                    }
-                    if !self.concat_element(&n.name, &lt) {
-                        lt = Ty::Error;
-                    }
-                    if let Some(l) = self.scopes.iter_mut().flat_map(|s| s.iter_mut()).find(|l| l.id == id) {
-                        l.ty = lt;
-                        l.late_by = Some(value.id);
-                    }
-                }
-                if by.is_none_or(|v| v == value.id) {
-                    let lt = self.local_by_id(id).map_or(Ty::Error, |l| l.ty.clone());
-                    open = lt.unfinished();
-                    if self.quiet == 0 {
-                        let file = self.ctx.file;
-                        self.p.rt.decls.insert((file, sp), lt);
-                    }
-                }
+            late = self.find_local(&n.name).is_some_and(|l| l.late.is_some() && l.late_by.is_none_or(|v| v == value.id));
+            if n.name.starts_with("$seqx") {
+                self.chain_flag = self.find_local(&n.name).map(|l| l.id);
             }
         }
         // R-7.7: die Zuweisung an ein Feld liest es nicht (die Verbundzuweisung schon)
         let set_field = if op == ast::AssignOp::Assign { self.ctor_field_of(target) } else { None };
         self.ctor_target = set_field.as_ref().map(|(n, _)| n.clone());
-        let tt = self.lvalue(target);
+        let mut tt = self.lvalue(target);
         // R-6.13: die verengte Variable, unter der das Ziel liegt (nach dem Wert neu bestimmt, R-8.4)
         let narrowed = self.narrowed_root(target);
         self.ctor_target = None;
@@ -3018,11 +3235,18 @@ impl<'p> Checker<'p> {
             // R-4.51: Hilfsvariablen einer Kette nehmen ihr Ergebnis und die Werte ihrer Lambdas auf;
             // nur der Puffer einer sammelnden Stufe ($seqv) darf aus Slices bestehen
             let chain_var = matches!(&target.kind, E::Name(n) if n.name.starts_with('$'));
+            if late && self.unfit_element(target, value) {
+                self.late_type(target, value, &Ty::Error);
+                return;
+            }
             self.chain_buffer = matches!(&target.kind, E::Name(n) if n.name.starts_with("$seqv"));
-            let mut vt = self.expr(value, (!open).then_some(&tt));
+            let mut vt = self.expr(value, (!late).then_some(&tt));
             self.chain_buffer = false;
-            if open && self.no_value(&vt, value, "A value in a chain") {
-                vt = Ty::Error;
+            if late {
+                if self.no_value(&vt, value, "A value in a chain") {
+                    vt = Ty::Error;
+                }
+                tt = self.late_type(target, value, &vt);
             }
             if chain_var {
                 // Eine nullbare Slice in einer Hilfsvariablen ist die Weitergabe eines schon
@@ -3071,6 +3295,68 @@ impl<'p> Checker<'p> {
         if let Some(id) = self.local_id_of(target) {
             self.assigned(id, &tt);
         }
+    }
+
+    /// M39: Die Hilfsvariable einer Kette bekommt den Typ ihres ersten Werts, bei jedem Durchlauf
+    /// durch einen Schleifenrumpf neu: An seinem Anfang gelten Verengungen, die eine spätere Stufe
+    /// aufhebt, erst im letzten nicht mehr (R-6.11). $seqn (mapNotNull) ist immer nullbar.
+    fn late_type(&mut self, target: &ast::Expr, value: &ast::Expr, vt: &Ty) -> Ty {
+        let E::Name(n) = &target.kind else { return vt.clone() };
+        let mut t = vt.clone();
+        if n.name.starts_with("$seqn") && !t.is_error() {
+            t = t.nullable();
+        }
+        if !self.concat_element(&n.name, &t, (value.id, 0)) {
+            t = Ty::Error;
+        }
+        let Some(l) = self.scopes.iter_mut().rev().flat_map(|s| s.iter_mut().rev()).find(|l| l.name == n.name) else { return t };
+        l.ty = t.clone();
+        l.late_by = Some(value.id);
+        if let Some(at) = l.late.filter(|_| self.quiet == 0) {
+            let file = self.ctx.file;
+            self.p.rt.decls.insert((file, at), t.clone());
+        }
+        let mut sig = 0;
+        for l in self.scopes.iter_mut().flatten() {
+            sig = local_sig(sig, l.id, &l.ty);
+            l.sig = sig;
+        }
+        t
+    }
+
+    /// Passt das Element zur Stufe oder Endoperation von `$seqo_Zeile_Spalte_N_Operation`?
+    /// `distinct` legt eine Kopie ab (R-13.111), `sum`, `min` und `max` rechnen und ordnen, `join`
+    /// verbindet (R-13.112). Gemeldet an der Operation; `true`, wenn gemeldet wurde.
+    fn unfit_element(&mut self, target: &ast::Expr, value: &ast::Expr) -> bool {
+        let E::Name(n) = &target.kind else { return false };
+        let Some((at, op)) = chain_op(&n.name) else { return false };
+        let x = match &value.kind {
+            E::Array(xs) if xs.len() == 1 => &xs[0],
+            _ => value,
+        };
+        let t = self.probe_arg(x);
+        if t.is_error() {
+            return false;
+        }
+        if op == "distinct" {
+            if !self.movable(&t) {
+                return false;
+            }
+            let msg = format!("distinct keeps a copy of each element, but {} cannot be copied", self.show(&t));
+            self.err_also(at, "R-13.111", vec!["R-5.26"], msg);
+            return true;
+        }
+        if op != "join" && t.is_numeric() || op != "sum" && t.is_string() {
+            return false;
+        }
+        let does = match op {
+            "sum" => "adds only numbers",
+            "join" => "concatenates only string",
+            _ => "orders only numbers and string",
+        };
+        let msg = format!("{op} {does}, not {}", self.show(&t));
+        self.err(at, "R-13.112", msg);
+        true
     }
 
     /// Typ des Ziels von `op=`, `++` und `--`, das gelesen und geschrieben wird: Anders als bei `=` zählt
@@ -4029,11 +4315,10 @@ impl<'p> Checker<'p> {
     }
 
     fn join(&self, a: &Ty, b: &Ty, _span: Span) -> Option<Ty> {
-        if a.is_error() {
-            return Some(b.clone());
-        }
-        if b.is_error() {
-            return Some(a.clone());
+        // neben einer fehlerhaften Seite gilt die andere; null allein nennt keinen Typ (R-4.40)
+        if a.is_error() || b.is_error() {
+            let t = if a.is_error() { b } else { a };
+            return Some(if *t == Ty::Null { Ty::Error } else { t.clone() });
         }
         if let (Some(x), Some(y)) = (a.prim(), b.prim()) {
             if is_numeric(x) && is_numeric(y) {
@@ -4342,12 +4627,6 @@ impl<'p> Checker<'p> {
             }
             B::Lt | B::Gt | B::Le | B::Ge => {
                 let (a, b) = self.operands(l, r, "cres.core.Comparable");
-                // min und max einer Kette ordnen nur Zahlen und string (R-13.112)
-                if matches!(&r.kind, ast::ExprKind::Name(n) if n.name.starts_with("$seqo")) && !a.is_error() && !a.is_numeric() && !a.is_string() {
-                    let m = if op == B::Lt { "min" } else { "max" };
-                    self.err(span, "R-13.112", format!("{m} orders only numbers and string, not {}", self.show(&a)));
-                    return Ty::Prim(P::Bool);
-                }
                 self.compare(&a, &b, r, span);
                 Ty::Prim(P::Bool)
             }
@@ -4366,7 +4645,12 @@ impl<'p> Checker<'p> {
                     return Ty::Prim(P::Bool);
                 }
                 let (a, b) = self.operands(l, r, "cres.core.Equatable");
-                self.equality(&a, &b, r, span);
+                // cur != cur aus min und max (NaN): Ein unpassendes Element ist schon an der
+                // Operation gemeldet (R-13.112).
+                let nan = matches!((&l.kind, &r.kind), (E::Name(x), E::Name(y)) if x.name == y.name && x.name.starts_with("$seq"));
+                if !nan || a.is_numeric() || a.is_string() {
+                    self.equality(&a, &b, r, span);
+                }
                 Ty::Prim(P::Bool)
             }
         }
@@ -4672,7 +4956,7 @@ impl<'p> Checker<'p> {
             E::Member { object, .. } => &**object,
             _ => &args[0].expr,
         };
-        let xt = self.probe(|c| c.expr(x, None));
+        let xt = self.probe_arg(x);
         if xt.is_error() {
             return false;
         }
@@ -4706,9 +4990,7 @@ impl<'p> Checker<'p> {
                 return true;
             }
         }
-        self.fmt_probe += 1;
-        let vt = self.probe(|c| c.expr(e, None));
-        self.fmt_probe -= 1;
+        let (vt, _) = self.remembered(e, None, Context::Placeholder);
         if vt.is_error() || !vt.core().is_string() {
             let msg = format!("{} cannot be used in a placeholder: it has no public toString() without parameters that returns string", self.show(&xt));
             self.err(x.span, "R-8.29", msg);
@@ -4745,6 +5027,11 @@ impl<'p> Checker<'p> {
         let plain = CallFacts { nodiscard: false, func_value: false, never_returns: false };
         match &callee.kind {
             E::Name(n) => {
+                if n.name == "$fail" {
+                    // aus der Umschreibung einer Kette: stets die eingebaute Funktion
+                    self.last_target = Some(Target::Builtin("fail".into()));
+                    return self.builtin_function("fail", args, span).unwrap_or((Ty::Error, plain));
+                }
                 if self.find_local(&n.name).is_some() {
                     let t = self.expr(callee, None);
                     let t = self.non_null_operand(t, callee, callee.span);
@@ -4796,7 +5083,15 @@ impl<'p> Checker<'p> {
                     return r;
                 }
                 let mark = self.loans.len();
+                let recv = callee_id(object);
+                if recv != 0 {
+                    let mutable = args.iter().any(|a| a.borrow_mut);
+                    self.links.push(Link { recv, callee: callee.id, name: name.name.clone(), span: name.span, args: args.len(), mutable });
+                }
                 let ot = self.expr(object, None);
+                if recv != 0 {
+                    self.links.pop();
+                }
                 if ot.is_error() {
                     for a in args {
                         self.probe(|c| c.expr(&a.expr, None));
@@ -4851,7 +5146,7 @@ impl<'p> Checker<'p> {
                 }
                 (if *safe { t.nullable() } else { t }, facts)
             }
-            E::Static(sr) => self.static_call(sr, args, span),
+            E::Static(sr) => self.static_call(callee, sr, args, span),
             E::Paren(inner) if matches!(inner.kind, E::Lambda { .. }) => {
                 let E::Lambda { own, params, body } = &inner.kind else { unreachable!() };
                 let ps: Vec<PInfo> = params.iter().map(|p| self.param_info(p)).collect();
@@ -4949,19 +5244,28 @@ impl<'p> Checker<'p> {
         PInfo { name: p.name.name.clone(), ty, mode, open: false }
     }
 
-    /// Hat der Typ eine eigene Methode `seq()` ohne Parameter (deklariert oder geerbt, bei einem
-    /// Typ-Parameter aus einer Schranke)? Dann beginnt `x.seq()` keine Kette (R-13.109, M41).
+    /// Beginnt `x.seq()` an diesem Typ keine Kette (R-13.109, M41)?
     fn has_own_seq(&mut self, t: &Ty) -> bool {
+        self.has_own_start(t, "seq", 0)
+    }
+
+    /// Hat der Typ ein eigenes `name` für `n` Argumente: eine Methode (deklariert oder geerbt, bei
+    /// einem Typ-Parameter aus einer Schranke) oder ein Feld mit einem Funktionstyp?
+    fn has_own_start(&mut self, t: &Ty, name: &str, n: usize) -> bool {
         let core = Self::strip_null(t).unformed().core().clone();
         let ms: Vec<MethodInfo> = match &core {
-            Ty::Named(..) => self.p.methods_of(&core, "seq"),
+            Ty::Named(..) => self.p.methods_of(&core, name),
             Ty::Param(p) => {
                 let cons = self.p.constraints_of(*p);
-                cons.iter().flat_map(|c| self.p.methods_of(c, "seq")).collect()
+                cons.iter().flat_map(|c| self.p.methods_of(c, name)).collect()
             }
             _ => Vec::new(),
         };
-        ms.iter().any(|m| m.params.is_empty())
+        if ms.iter().any(|m| m.params.len() == n) {
+            return true;
+        }
+        let field = if matches!(core, Ty::Named(..)) { self.p.field_of(&core, name) } else { None };
+        field.is_some_and(|(f, _)| matches!(Self::strip_null(&f.ty).unformed().core(), Ty::Func(ps, _) if ps.len() == n))
     }
 
     /// Wird `Seq` hier zu `cres.core.Seq` aufgelöst (R-13.109, M41)?
@@ -5034,19 +5338,30 @@ impl<'p> Checker<'p> {
         false
     }
 
-    /// Hat der Typ (oder eine Schranke des Typ-Parameters) eine eigene Methode `seqFrom` mit einem
-    /// Parameter? Dann beginnt `x.seqFrom(k)` keine Kette (M47).
+    /// Beginnt `x.seqFrom(k)` an diesem Typ keine Kette (M47)?
     fn has_own_seq_from(&mut self, t: &Ty) -> bool {
-        let core = Self::strip_null(t).unformed().core().clone();
-        let ms: Vec<MethodInfo> = match &core {
-            Ty::Named(..) => self.p.methods_of(&core, "seqFrom"),
-            Ty::Param(p) => {
-                let cons = self.p.constraints_of(*p);
-                cons.iter().flat_map(|c| self.p.methods_of(c, "seqFrom")).collect()
-            }
-            _ => Vec::new(),
+        self.has_own_start(t, "seqFrom", 1)
+    }
+
+    /// R-13.111: Der Vergleich von `sortedWith` darf Typen nehmen, in die sich das Element umwandeln lässt.
+    /// Einen Puffer eigener Werte (`$seqv`) sortiert die Umschreibung mit `sortBy`, das genau den Typ des
+    /// Elements verlangt; auf die Rückmeldung `w` ruft sie den Vergleich `f` stattdessen je Paar auf.
+    fn order_types(&mut self, callee: &ast::Expr, buffer: &Ty, f: &ast::Expr, at: Span) {
+        let (E::Member { object, .. }, Ty::Vector(e)) = (&callee.kind, buffer) else { return };
+        if !matches!(&object.kind, E::Name(n) if n.name.starts_with("$seqv")) {
+            return;
+        }
+        let ps: Vec<(Ty, Mode)> = match self.shape_of(f) {
+            ArgShape::Lambda(ps, _) => ps.into_iter().map(|p| (p.ty, p.mode)).collect(),
+            ArgShape::Ty(t) => match t.unformed() {
+                Ty::Func(ps, _) => ps.iter().map(|p| (p.ty.clone(), p.mode)).collect(),
+                _ => return,
+            },
+            _ => return,
         };
-        ms.iter().any(|m| m.params.len() == 1)
+        if ps.len() == 2 && ps.iter().any(|(t, _)| *t != **e) && ps.iter().all(|(t, m)| *m == Mode::Read && self.assignable(e, t)) {
+            self.chain_signal('w', at);
+        }
     }
 
     /// Rückmeldung an den Abgleich der Ketten (M41, `settle_chains`); at ist die Stelle eines
@@ -5056,6 +5371,41 @@ impl<'p> Checker<'p> {
         if let Some(v) = &mut self.p.chain_signals {
             v.push((f, cres_syntax::desugar::key(kind, at)));
         }
+    }
+
+    /// Eine Kette, deren Anfang (`start` an der Stelle `at`, Aufrufziel `callee`) nicht umgeschrieben ist
+    /// (R-13.109): Schuld ist das erste Glied dahinter, das eine Kette nicht kennt. Sind alle recht, steht
+    /// sie als Wert da.
+    fn not_a_chain(&mut self, callee: &ast::Expr, at: Span, start: &str) {
+        let mut id = callee.id;
+        for i in (0..self.links.len()).rev() {
+            let l = &self.links[i];
+            if l.recv != id {
+                break;
+            }
+            let (span, name) = (l.span, l.name.clone());
+            if l.callee == 0 {
+                self.err(span, "R-13.113", "for over a chain borrows the elements read-only; mut is not allowed");
+                return;
+            }
+            let msg = match cres_syntax::desugar::chain_op(&name, l.args) {
+                None => format!("{name} is not a stage or terminal operation of a chain"),
+                Some(false) => format!("{name} does not take {} in a chain", count_of(l.args, "argument")),
+                Some(true) if l.mutable => format!("{name} does not take an argument with mut in a chain"),
+                Some(true) => {
+                    id = l.callee;
+                    continue;
+                }
+            };
+            self.err(span, "R-13.109", msg);
+            return;
+        }
+        let msg = if matches!(callee.kind, E::Member { safe: true, .. }) {
+            format!("A chain is not a value: {start} behind ?. must be followed by stages and a terminal operation")
+        } else {
+            format!("A chain is not a value: {start} must be followed by stages and a terminal operation, or be the source of for")
+        };
+        self.err(at, "R-13.109", msg);
     }
 
     fn method_call(&mut self, ot: &Ty, name: &ast::Ident, callee: &ast::Expr, args: &[ast::Arg], span: Span) -> (Ty, CallFacts) {
@@ -5073,7 +5423,7 @@ impl<'p> Checker<'p> {
         // seq() einer Klasse bleibt ein gewöhnlicher Aufruf
         if name.name == "seq" && args.is_empty() && !core.is_error() {
             if !self.has_own_seq(&core) {
-                self.err(name.span, "R-13.109", "A chain is not a value: seq() must be followed by stages and a terminal operation, or be the source of for");
+                self.not_a_chain(callee, name.span, "seq()");
                 self.pending_recv = None;
                 return (Ty::Error, plain);
             }
@@ -5081,12 +5431,21 @@ impl<'p> Checker<'p> {
         // M47: ebenso seqFrom(k)
         if name.name == "seqFrom" && args.len() == 1 && !core.is_error() {
             if !self.has_own_seq_from(&core) {
-                self.err(name.span, "R-13.109", "A chain is not a value: seqFrom(k) must be followed by stages and a terminal operation, or be the source of for");
+                self.not_a_chain(callee, name.span, "seqFrom(k)");
                 self.pending_recv = None;
                 return (Ty::Error, plain);
             }
         }
         if let Some(cands) = self.builtin_methods(&core, &name.name) {
+            if let ("push", E::Member { object, .. }, Some(E::Binary { right, .. })) = (name.name.as_str(), &callee.kind, args.first().map(|a| &a.expr.kind)) {
+                if self.unfit_element(object, right) {
+                    self.pending_recv = None;
+                    return (Ty::Error, plain);
+                }
+            }
+            if name.name == "sortBy" && args.len() == 1 && self.p.chain_signals.is_some() {
+                self.order_types(callee, &core, &args[0].expr, name.span);
+            }
             return self.invoke(cands, args, span, Receiver::Builtin(core), &name.name);
         }
         let recv = self.pending_recv.take();
@@ -5126,7 +5485,7 @@ impl<'p> Checker<'p> {
         self.invoke(cands, args, span, Receiver::Object, &name.name)
     }
 
-    fn static_call(&mut self, sr: &ast::StaticRef, args: &[ast::Arg], span: Span) -> (Ty, CallFacts) {
+    fn static_call(&mut self, callee: &ast::Expr, sr: &ast::StaticRef, args: &[ast::Arg], span: Span) -> (Ty, CallFacts) {
         let plain = CallFacts { nodiscard: false, func_value: false, never_returns: false };
         let owner = match &sr.owner {
             ast::StaticOwner::Primitive(p) => {
@@ -5152,7 +5511,11 @@ impl<'p> Checker<'p> {
         let d = *d;
         // R-13.109: Seq::range nur als Anfang einer Kette
         if sr.member.name == "range" && self.p.defs[d].package == "cres.core" && self.p.defs[d].name == "Seq" {
-            self.err(sr.member.span, "R-13.109", "A chain is not a value: Seq::range must be followed by stages and a terminal operation, or be the source of for");
+            if args.len() == 2 || args.len() == 3 {
+                self.not_a_chain(callee, sr.member.span, "Seq::range");
+            } else {
+                self.err(sr.member.span, "R-13.109", format!("Seq::range takes two or three arguments, not {}", args.len()));
+            }
             for a in args {
                 self.probe(|c| c.expr(&a.expr, None));
             }
@@ -5301,20 +5664,37 @@ impl<'p> Checker<'p> {
         }
     }
 
-    /// Probe eines Arguments mit Gedächtnis: Die zweite Probe desselben Knotens beim selben
-    /// Stand entfällt.
+    /// Typ eines Ausdrucks auf Probe, mit Gedächtnis
     fn probe_arg(&mut self, x: &ast::Expr) -> Ty {
-        let key = x as *const ast::Expr as usize;
-        let n = self.scopes.iter().map(|s| s.len()).sum::<usize>();
-        let top = self.scopes.iter().rev().find_map(|s| s.last()).map(|l| l.id);
-        if let Some((t, f, n0, top0)) = self.probe_memo.get(&key) {
-            if *n0 == n && *top0 == top && f.identical(&self.flow) {
-                return t.clone();
+        self.remembered(x, None, Context::Plain).0
+    }
+
+    /// Prüft `x` gegen `want` auf Probe und liefert den Typ und die Zahl der Fehler. Eine weitere Probe
+    /// desselben Knotens beim selben Stand entfällt. Die Prüfung nach ihr findet im Inneren eines Lambdas
+    /// dieselben Variablennummern vor (`lambda_result`), also auch dort denselben Stand.
+    fn remembered(&mut self, x: &ast::Expr, want: Option<&Ty>, how: Context) -> (Ty, usize) {
+        let key = (x as *const ast::Expr as usize, how, want.cloned());
+        let locals = self.locals_sig();
+        if let Some(m) = self.probe_memo.get(&key) {
+            if m.locals == locals && m.flow.identical(&self.flow) {
+                return (m.ty.clone(), m.errors);
             }
         }
-        let t = self.probe(|c| c.expr(x, None));
-        self.probe_memo.insert(key, (t.clone(), self.flow.clone(), n, top));
-        t
+        let level = std::mem::replace(&mut self.counted, self.quiet + 1);
+        let seen = std::mem::take(&mut self.silenced);
+        let fmt = usize::from(how == Context::Placeholder);
+        self.fmt_probe += fmt;
+        let ty = self.probe(|c| {
+            c.as_argument = how == Context::Argument;
+            let t = c.expr(x, want);
+            c.as_argument = false;
+            t
+        });
+        self.fmt_probe -= fmt;
+        self.counted = level;
+        let errors = std::mem::replace(&mut self.silenced, seen);
+        self.probe_memo.insert(key, Memo { flow: self.flow.clone(), locals, ty: ty.clone(), errors });
+        (ty, errors)
     }
 
     /// Rang des Arguments `e` mit der Form `a` (R-7.17). Ein Vektor- oder Tupelliteral zählt nach
@@ -5417,23 +5797,20 @@ impl<'p> Checker<'p> {
 
     /// Zahl der Fehler im Argument `e`, wenn es gegen `want` geprüft wird
     fn errors_in(&mut self, e: &ast::Expr, want: Option<&Ty>) -> usize {
-        let level = std::mem::replace(&mut self.counted, self.quiet + 1);
-        let seen = std::mem::take(&mut self.silenced);
-        self.probe(|c| {
-            c.as_argument = true;
-            c.expr(e, want);
-            c.as_argument = false;
-        });
-        self.counted = level;
-        std::mem::replace(&mut self.silenced, seen)
+        self.remembered(e, want, Context::Argument).1
     }
 
     /// R-7.17: Ein Argument, das selbst falsch ist, hat keinen Typ, nach dem sich eine Variante wählen
-    /// ließe. Meldet dessen Fehler; `true`, wenn es einen gab.
+    /// ließe. Meldet dessen Fehler; `true`, wenn es einen gab, auch einen schon gemeldeten (eine Variable,
+    /// deren Wert falsch ist).
     fn args_fail(&mut self, args: &[ast::Arg], shapes: &[ArgShape]) -> bool {
         let mut any = false;
         for (a, s) in args.iter().zip(shapes) {
-            if !matches!(s, ArgShape::Ty(t) if t.unfinished()) || ends_empty(&a.expr) || self.errors_in(&a.expr, None) == 0 {
+            if !matches!(s, ArgShape::Ty(t) if t.unfinished()) || ends_empty(&a.expr) {
+                continue;
+            }
+            if self.errors_in(&a.expr, None) == 0 {
+                any |= matches!(s, ArgShape::Ty(Ty::Error));
                 continue;
             }
             self.expr(&a.expr, None);
@@ -5541,12 +5918,7 @@ impl<'p> Checker<'p> {
             if !needed {
                 continue;
             }
-            let t = self.probe(|c| {
-                c.as_argument = true;
-                let t = c.expr(&args[i].expr, None);
-                c.as_argument = false;
-                t
-            });
+            let (t, _) = self.remembered(&args[i].expr, None, Context::Argument);
             if let (Ty::Func(_, r), ArgShape::Lambda(_, ret)) = (t, &mut shapes[i]) {
                 *ret = Some(*r);
             }
@@ -6311,19 +6683,27 @@ impl<'p> Checker<'p> {
         let outer = self.flow.clone();
         let outer_loans = std::mem::take(&mut self.loans);
         let sync = self.sync_next.take();
-        if !outer.dead && !outer.nonnull.is_empty() {
-            loop {
-                let clears = self.probe(|c| c.lambda_pass(own, ps, body, ret.clone(), span, sync).1.clears);
-                let lost: Vec<LocalId> = clears.into_iter().filter(|id| self.flow.nonnull.contains(id)).collect();
-                if lost.is_empty() {
-                    break;
-                }
-                for id in lost {
-                    self.flow.unnarrow(id, "R-6.13");
-                }
+        let first_id = self.next_id;
+        let (result, frame) = loop {
+            if self.flow.dead || self.flow.nonnull.is_empty() {
+                break self.lambda_pass(own, ps, body, ret, span, sync);
             }
-        }
-        let (result, frame) = self.lambda_pass(own, ps, body, ret, span, sync);
+            // Hebt der Durchlauf keine Verengung vom Anfang auf, ist er der endgültige (wie `looped`).
+            let spec = self.begin_spec();
+            let pass = self.lambda_pass(own, ps, body, ret.clone(), span, sync);
+            let lost: Vec<LocalId> = pass.1.clears.iter().copied().filter(|id| spec.flow.nonnull.contains(id)).collect();
+            if lost.is_empty() {
+                self.keep_spec();
+                break pass;
+            }
+            self.undo_spec(spec);
+            for id in lost {
+                self.flow.unnarrow(id, "R-6.13");
+            }
+        };
+        // Die Variablen des Rumpfs gibt es danach nicht mehr. Ihre Nummern werden wieder frei: Eine Probe
+        // und die Prüfung nach ihr vergeben im Rumpf dieselben (`remembered`).
+        self.next_id = first_id;
         if let Some(role) = sync {
             self.sync_captures(role, &frame, span);
         }
@@ -7333,6 +7713,22 @@ fn contains_break_stmt(s: &ast::Stmt) -> bool {
         // break in inneren Schleifen und switch gehört diesen
         _ => false,
     }
+}
+
+/// Name ohne die Nummer, die die Umschreibung angehängt hat (`name$N`); ein Name, der mit `$`
+/// beginnt, bleibt
+fn plain_name(n: &str) -> &str {
+    match n.rfind('$') {
+        Some(i) if i > 0 => &n[..i],
+        _ => n,
+    }
+}
+
+/// `$seqo_Zeile_Spalte_N_Operation` aus der Umschreibung: Stelle und Name der Operation
+fn chain_op(n: &str) -> Option<(Span, &str)> {
+    let mut fs = n.strip_prefix("$seqo_")?.splitn(4, '_');
+    let at = Span { line: fs.next()?.parse().ok()?, col: fs.next()?.parse().ok()? };
+    Some((at, fs.nth(1)?))
 }
 
 /// „one part“, „2 parts“ (Meldungen zu mehrteiligen Elementen, M45)

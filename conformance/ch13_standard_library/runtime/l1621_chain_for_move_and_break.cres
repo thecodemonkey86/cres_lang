@@ -1,0 +1,61 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-5.16, R-9.9, R-13.113, R-13.114
+// Erwartet: Ausgabe "1\n2\n3\n4\nf\n5\n6\n1\n7"; Exit-Code 0
+// break verlässt for über eine Kette als Ganzes, auch wo die Kette mehrere Schleifen braucht: Was vor dem
+// break verschoben wird, ist kein Move in einem weiteren Durchlauf.
+class P {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class S {
+public:
+    static i64 take(own P p) { return p.n; }
+}
+
+i32 main(string[] args) {
+    i64[] a = [1, 2];
+    P q1 = new P(1);
+    for (i64 x : a.seq().concat(a.seq())) {
+        print(S::take(q1).toString());
+        break;
+    }
+    P q2 = new P(2);
+    for (i64 x : a.seq().flatMap((i64 y) => a.seq())) {
+        print(S::take(q2).toString());
+        break;
+    }
+    P q3 = new P(3);
+    for (i64 x : a.seq().filter((i64 z) => z > 1).concat(a.seq().map((i64 k) => k + 1))) {
+        if (x < 2) {
+            continue;
+        }
+        print(S::take(q3).toString());
+        break;
+    }
+    P q4 = new P(4);
+    for (i64 x : a.seq().concat(a.seq())) {
+        try {
+            print(S::take(q4).toString());
+            break;
+        } finally {
+            print("f");
+        }
+    }
+    P q5 = new P(5);
+    P q6 = new P(6);
+    for (i64 x : a.seq().concat(a.seq())) {
+        for (i64 y : a.seq().flatMap((i64 k) => [k, k])) {
+            print(S::take(q5).toString());
+            break;
+        }
+        print(S::take(q6).toString());
+        break;
+    }
+    // ein Lambda einer Stufe liest q7 nur; danach darf es verschoben werden
+    P q7 = new P(7);
+    print(a.seq().concat(a.seq()).filter((i64 x) => x + 5 >= q7.n).map((i64 x) => q7.n - 6).first()?.toString() ?? "-");
+    print(S::take(q7).toString());
+    return 0;
+}

@@ -66,8 +66,8 @@ public:
     }
 
 private:
-    // Gibt es eine Klasse oder ein Mixin mit einer Methode seq() ohne Parameter, und einen Typ
-    // Seq außerhalb von cres.core?
+    // Gibt es eine Klasse oder ein Mixin mit einer Methode seq() ohne Parameter oder einem Feld
+    // seq, und einen Typ Seq außerhalb von cres.core?
     static (bool, bool) lookalikes(Workspace ws) {
         bool ownSeq = false;
         bool seqType = false;
@@ -80,7 +80,7 @@ private:
                 if (d.kids.length > 0 && d.kids[0].text == "Seq" && !core) {
                     seqType = true;
                 }
-                if (d.kind != "enum" && ChainSettle::hasSeqMethod(d)) {
+                if (d.kind != "enum" && ChainSettle::hasSeqMember(d)) {
                     ownSeq = true;
                 }
             }
@@ -88,15 +88,18 @@ private:
         return (ownSeq, seqType);
     }
 
-    static bool hasSeqMethod(Node n) {
+    static bool hasSeqMember(Node n) {
         if (n.kind == "method") {
             return n.kids.length > 3 && n.kids[1].text == "seq" && n.kids[3].kids.length == 0;
+        }
+        if (n.kind == "field") {
+            return n.kids.length > 1 && n.kids[1].text == "seq";
         }
         if (n.kind != "class" && n.kind != "mixin" && n.kind != "members") {
             return false;
         }
         for (Node k : n.kids) {
-            if (ChainSettle::hasSeqMethod(k)) {
+            if (ChainSettle::hasSeqMember(k)) {
                 return true;
             }
         }

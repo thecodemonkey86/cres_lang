@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.3
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Interpolationsliteral mit Platzhalter ruft toString auf; der Wert einer statischen Konstante führt keinen Code aus).
+class K {
+public:
+    static const i64 LIMIT = 3;
+    static const string TEXT = $"at most {LIMIT}"; // FEHLER
+}
+
+i32 main(string[] args) {
+    print(K::TEXT);
+    return 0;
+}

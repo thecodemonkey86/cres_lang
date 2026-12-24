@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-6.1, R-6.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Ergebnis hat den Typ i64?).
+class Node {
+public:
+    string[] tags = [];
+}
+
+i32 main(string[] args) {
+    Node? n = args.length == 0 ? new Node() : null;
+    i64 k = n?.tags.seq().count(); // FEHLER
+    print(k.toString());
+    return 0;
+}

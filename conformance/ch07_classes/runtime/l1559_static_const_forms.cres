@@ -1,0 +1,32 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.3
+// Erwartet: Ausgabe "ab7 3 2 b true 4\nGreen 12 7 none 9"; Exit-Code 0
+// Was im Wert einer statischen Konstante stehen darf: Literale, andere Konstanten, Varianten ohne Daten,
+// Operatoren, cast, length, Indizes, Tupel, Vektoren und feste Arrays.
+enum Color { Red, Green }
+
+class K {
+public:
+    static const string TEXT = "a" + "b" + $"7";
+    static const i64 LENGTH = TEXT.length;
+    static const i64 SECOND = [1, 2, 3][1];
+    static const char LETTER = TEXT[1];
+    static const bool LONG = LENGTH > 2 && !(LETTER == 'x');
+    static const (i64, string) PAIR = (LENGTH + 1, "p");
+    static const Color COLOR = Color::Green;
+    static const i64[] SIZES = [5, PAIR.0, 3];
+    static const i64[2] FIXED = [cast<i64>(7), 0];
+    static const string? NOTHING = null;
+    static const i64 NUMBER = NOTHING == null && LONG ? 9 : 0;
+}
+
+i32 main(string[] args) {
+    print($"{K::TEXT} {K::LENGTH} {K::SECOND} {K::LETTER} {K::LONG} {K::PAIR.0}");
+    i64 sum = 0;
+    for (i64 s : K::SIZES) {
+        sum += s;
+    }
+    string color = K::COLOR == Color::Green ? "Green" : "Red";
+    print($"{color} {sum} {K::FIXED[0]} {K::NOTHING ?? "none"} {K::NUMBER}");
+    return 0;
+}

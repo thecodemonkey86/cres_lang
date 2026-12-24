@@ -34,9 +34,12 @@ impl ChainInfo {
 }
 
 /// Schlüssel einer Rückmeldung: Art (`s` keine Kette: eigene Methode `seq`, `r` keine Kette:
-/// `Seq` ist nicht `cres.core.Seq`, `b` die gebundene Quelle ist ein Ort; M45, Quelle rechts von
-/// `zip`: `v` Vektor, Abschnitt oder Array, `p` dasselbe mit Grundtyp als Element, `g` `string`,
-/// `c` Cursor nach R-13.9) und Stelle des Bezeichners `seq`, `range` bzw. `zip` im Quelltext
+/// `Seq` ist nicht `cres.core.Seq`, `b` die gebundene Quelle ist ein Ort, `t` sie liegt unter einem
+/// Zwischenwert oder einer Auswahl, `B` und `T` ebenso für die Wurzel ihres Pfads, `n` der Rest hinter
+/// `?.` liefert nichts, `w` der Vergleich von `sortedWith` nimmt andere Typen als den des Elements;
+/// M45, Quelle rechts von `zip`: `v` Vektor, Abschnitt oder Array, `p` dasselbe mit Grundtyp als
+/// Element, `g` `string`, `c` Cursor nach R-13.9) und Stelle des Bezeichners `seq`, `range`,
+/// `sortedWith` bzw. `zip` im Quelltext
 pub fn key(kind: char, at: Span) -> String {
     let at = at.real();
     format!("{kind}{}:{}", at.line, at.col)
@@ -159,6 +162,13 @@ fn is_terminal(m: &str, n: usize) -> bool {
     }
 }
 
+/// Kennt eine Kette `m` mit `n` Argumenten als Stufe oder Endoperation (R-13.111, R-13.112)?
+/// `None`: `m` auch mit keiner anderen Zahl
+pub fn chain_op(m: &str, n: usize) -> Option<bool> {
+    let known = |k| is_stage(m, k) || is_terminal(m, k);
+    (0..3).any(known).then(|| known(n))
+}
+
 /// `x.m(args)` ohne `?.`: (Name, Empfänger, Argumente)
 fn method_of(e: &Expr) -> Option<(&str, &Expr, &[Arg])> {
     if let ExprKind::Call { callee, args, .. } = &e.kind {
@@ -229,6 +239,34 @@ fn is_terminal_chain(fb: &HashSet<String>, e: &Expr) -> bool {
     }
 }
 
+/// Anfang mit Stufen wie [`is_source`] in den Gliedern hinter einem `?.`
+fn is_safe_source(fb: &HashSet<String>, e: &Expr) -> bool {
+    let ExprKind::Call { callee, args, .. } = &e.kind else { return false };
+    let ExprKind::Member { object, name, safe: true, cont } = &callee.kind else { return false };
+    if name.name == "seq" && args.is_empty() || name.name == "seqFrom" && args.len() == 1 && plain_args(args) {
+        return !fb.contains(&key('s', name.span));
+    }
+    *cont && is_stage(&name.name, args.len()) && plain_args(args) && is_safe_source(fb, object)
+}
+
+/// Ausdruck `x?.a.seq()….count().b`: Unter den Gliedern hinter seinem letzten `?.` steht eine Kette mit
+/// Endoperation (R-6.16, R-13.109)
+fn is_safe_chain(fb: &HashSet<String>, e: &Expr) -> bool {
+    let (mut x, mut found) = (e, false);
+    loop {
+        let (member, args) = match &x.kind {
+            ExprKind::Call { callee, args, .. } => (&callee.kind, Some(args)),
+            k => (k, None),
+        };
+        let ExprKind::Member { object, name, safe: true, cont } = member else { return false };
+        found = found || args.is_some_and(|a| is_terminal(&name.name, a.len()) && plain_args(a) && is_safe_source(fb, object));
+        if !cont {
+            return found;
+        }
+        x = object;
+    }
+}
+
 /// R-8.6: Gruppierungsklammern um einen Anfang mit Stufen sind durchsichtig, etwa in
 /// `(xs.seq()).count()`; entfernt werden sie nur, wenn sie eine Kette umschließen (um `x?.f()`
 /// beenden Klammern die sichere Kette).
@@ -285,7 +323,7 @@ fn term_is(fb: &HashSet<String>, e: &Expr, want_for_each: bool) -> bool {
 fn hoistable(fb: &HashSet<String>, s: &Stmt) -> bool {
     match &s.kind {
         StmtKind::LocalVar(d) => d.init.as_ref().is_some_and(|e| term_is(fb, e, false)),
-        StmtKind::Return { borrow_mut: false, lam: false, value: Some(v) } => term_is(fb, v, false),
+        StmtKind::Return { borrow_mut: false, value: Some(v), .. } => term_is(fb, v, false),
         StmtKind::Expr(ExprStmt::Assign { target, op: AssignOp::Assign, value }) if matches!(target.kind, ExprKind::Name(_)) => term_is(fb, value, false),
         StmtKind::Expr(ExprStmt::Expr(e)) => term_is(fb, e, true),
         _ => false,
@@ -392,6 +430,49 @@ fn by_ref(e: &Expr) -> bool {
         ExprKind::Paren(x) => by_ref(x),
         _ => false,
     }
+}
+
+/// Feld, Element oder `as` auf einem Pfad oder ein Name an seinem Anfang; alles andere ist eine Wurzel
+/// (ein Bereich auch, denn seine Elemente bindet nur eine Variable mit ihm)
+fn is_step(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Name(_) | ExprKind::This | ExprKind::Base | ExprKind::Static(_) => true,
+        ExprKind::Member { .. } | ExprKind::Index { .. } | ExprKind::As { .. } => true,
+        ExprKind::Paren(x) => is_step(x),
+        _ => false,
+    }
+}
+
+/// Ein Bereich `v[a..b]` (R-5.21)?
+fn is_range(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Paren(x) => is_range(x),
+        k => matches!(k, ExprKind::Slice { .. }),
+    }
+}
+
+/// Feld oder Element unter einem Zwischenwert oder einer Auswahl, `f().g` oder `(c ? a : b).g`
+fn has_root(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Paren(x) => has_root(x),
+        ExprKind::Member { object, .. } | ExprKind::Index { object, .. } => !is_step(object) || has_root(object),
+        ExprKind::As { expr, .. } => !is_step(expr) || has_root(expr),
+        _ => false,
+    }
+}
+
+/// Stelle, an der die Prüfung zurückmeldet, wie die Wurzel e eines Pfads zu binden ist: der Name der
+/// gerufenen Methode, sonst der Anfang des Ausdrucks
+fn root_at(e: &Expr) -> Span {
+    let span = match &e.kind {
+        ExprKind::Call { callee, .. } => match &callee.kind {
+            ExprKind::Member { name, .. } => name.span,
+            ExprKind::Static(sr) => sr.member.span,
+            _ => callee.span,
+        },
+        _ => e.span,
+    };
+    span.real()
 }
 
 /// Kann ein Argument der rechten Seite von zip die Quelle links ändern? Ein gewöhnliches Lambda
@@ -666,6 +747,10 @@ impl Desugar {
 
     /// Ausdruck mit seinen Teilen; eine Kette mit Endoperation wird ein direkt aufgerufenes Lambda.
     fn walk_expr(&mut self, e: &mut Expr) {
+        if is_safe_chain(&self.fb, e) {
+            let x = std::mem::replace(e, dummy());
+            *e = self.skip_null(x);
+        }
         self.walk_parts(e);
         unparen_source(&self.fb, e);
         if is_terminal_chain(&self.fb, e) {
@@ -761,10 +846,63 @@ impl Desugar {
             let n = self.name(&r);
             inner.push(self.stmt(StmtKind::Return { borrow_mut: false, lam: false, value: Some(n) }));
         }
-        let b = self.block(inner);
+        self.called(inner)
+    }
+
+    /// `(() => { … })()`
+    fn called(&mut self, stmts: Vec<Stmt>) -> Expr {
+        let b = self.block(stmts);
         let lam = self.expr(ExprKind::Lambda { own: false, params: Vec::new(), body: LambdaBody::Block(b) });
         let par = self.expr(ExprKind::Paren(Box::new(lam)));
         self.expr(ExprKind::Call { callee: Box::new(par), args: Vec::new(), fmt: None })
+    }
+
+    /// Kette hinter `?.` ([`is_safe_chain`]): Ist `x` in `x?.a.seq()….count().b` null, entfällt der Rest
+    /// samt seinen Argumenten, und der Wert ist null (R-6.16, R-6.17):
+    /// `(() => { ref var g = x; if (g != null) { return g.a.seq()….count().b; } return null; })()`,
+    /// ohne return, wenn der Rest nichts liefert (forEach, sonst Rückmeldung n)
+    fn skip_null(&mut self, mut e: Expr) -> Expr {
+        let start = e.span.real();
+        self.at = start;
+        let last = matches!(&e.kind, ExprKind::Call { callee, .. } if matches!(&callee.kind, ExprKind::Member { name, .. } if name.name == "forEach"));
+        self.counter += 1;
+        let g = format!("$seqg{}", self.counter);
+        let (x, at) = self.cut_safe(&mut e, &g);
+        let name = self.key_ident(&g, at);
+        let mut out = Vec::new();
+        self.bind(name, x, at, &mut out);
+        self.info.bound = true;
+        let empty = last || self.fb.contains(&key('n', at));
+        self.at = at;
+        let rest = if empty { StmtKind::Expr(ExprStmt::Expr(e)) } else { StmtKind::Return { borrow_mut: false, lam: true, value: Some(e) } };
+        let rest = self.stmt(rest);
+        self.at = start;
+        let rest = self.block1(rest);
+        let (gn, nl) = (self.name(&g), self.lit(Literal::Null));
+        let c = self.bin(BinaryOp::Ne, gn, nl);
+        out.push(self.ifs(c, rest, None));
+        if !empty {
+            let nl = self.lit(Literal::Null);
+            out.push(self.stmt(StmtKind::Return { borrow_mut: false, lam: false, value: Some(nl) }));
+        }
+        self.called(out)
+    }
+
+    /// Macht die Glieder von `x?.a.b()` hinter dem letzten `?.` zu gewöhnlichen Gliedern der Variable g;
+    /// liefert `x` und die Stelle des ersten Glieds dahinter.
+    fn cut_safe(&mut self, e: &mut Expr, g: &str) -> (Expr, Span) {
+        let member = match &mut e.kind {
+            ExprKind::Call { callee, .. } => &mut callee.kind,
+            k => k,
+        };
+        let ExprKind::Member { object, name, safe, cont } = member else { unreachable!() };
+        *safe = false;
+        if std::mem::take(cont) {
+            return self.cut_safe(object, g);
+        }
+        let at = name.span.real();
+        let n = self.name(g);
+        (std::mem::replace(&mut **object, n), at)
     }
 
     /// `for (T x : kette) S` und (M45) `for ((T₁ x₁, …, Tₙ xₙ) : kette) S`
@@ -834,10 +972,7 @@ impl Desugar {
         } else if !self.stop.is_empty() && has_loop_continue(&body) {
             // continue im Rumpf darf die Abbruchprüfung am Ende des Durchlaufs nicht
             // überspringen: bool brk = false; do { S } while (false); if (brk) break;
-            let brk = self.fresh();
-            let f = self.lit(Literal::Bool(false));
-            let d = self.local_prim(Primitive::Bool, &brk, f);
-            self.body.push(d);
+            let brk = self.break_var();
             let mut inner = self.block(vec![*body]);
             let at = self.at;
             for s in &mut inner.stmts {
@@ -929,7 +1064,10 @@ impl Desugar {
             c = fc;
         }
         self.start_chain(&mut c);
+        // was die Endoperation erzeugt, steht an ihrer Stelle wie bei den Stufen
+        let chain = std::mem::replace(&mut self.at, c.term_at.real());
         let r = self.terminal(&mut c);
+        self.at = chain;
         let lp = self.make_loop(&mut c);
         if let Some(mut s) = sec {
             s.append(&mut self.pre);
@@ -1062,8 +1200,20 @@ impl Desugar {
         self.inject_buf();
         let stages = std::mem::take(&mut c.stages);
         for s in stages {
-            self.stage(&s.name, s.args, s.at);
+            self.stage_at(s);
         }
+    }
+
+    /// Eine Stufe; was sie erzeugt, steht an ihrer Stelle, nicht am Anfang der Kette (Meldungen,
+    /// Anhalten im Debugger)
+    fn stage_at(&mut self, s: Stage) {
+        let chain = std::mem::replace(&mut self.at, s.at.real());
+        match s.name.as_str() {
+            "flatMap" => self.flat_map_stage(s.args, s.at),
+            "concat" => self.concat_stage(s.args, s.at),
+            _ => self.stage(&s.name, s.args, s.at),
+        }
+        self.at = chain;
     }
 
     /// Seq::range(from, to[, step]): Grenzen in der Reihenfolge der Argumente, aber erst nach
@@ -1163,7 +1313,8 @@ impl Desugar {
                     self.body.append(&mut tb);
                     v
                 };
-                let r = self.fresh();
+                // distinct legt eine Kopie des Elements ab; der Schlüssel von distinctBy ist ein Wert
+                let r = if m == "distinct" { self.op_var(m, at) } else { self.fresh() };
                 let rs = self.fresh();
                 let f = self.fresh();
                 let d = self.late(&r);
@@ -1233,7 +1384,7 @@ impl Desugar {
             }
             "map" | "mapNotNull" => {
                 let mut tb = Vec::new();
-                let mut v = self.value(fun, &mut tb, m, at);
+                let v = self.value(fun, &mut tb, m, at);
                 self.body.append(&mut tb);
                 if m == "mapNotNull" {
                     let n = self.name(&v);
@@ -1242,19 +1393,12 @@ impl Desugar {
                     let bl = self.cont();
                     let s = self.ifs(c, bl, None);
                     self.body.push(s);
-                    if self.zip_mode {
-                        // rechts von zip gilt die Verengung nach der Schleife nicht mehr: der Wert
-                        // kommt in eine Variable ohne ? (Typ aus der verengten Zuweisung)
-                        let w = self.fresh();
-                        let d = self.late(&w);
-                        self.body.push(d);
-                        let (wn, vn) = (self.name(&w), self.name(&v));
-                        let a = self.assign(wn, vn);
-                        self.body.push(a);
-                        v = w;
-                    }
                 }
                 self.set_parts(vec![(v, true)]);
+                if self.zip_mode {
+                    // rechts von zip gilt die Verengung nach der Schleife nicht mehr
+                    self.non_null_parts();
+                }
             }
             "take" if self.zip_mode => {
                 // M45: take rechts von zip: nach dem n-ten Element wird nichts mehr gelesen
@@ -1475,8 +1619,7 @@ impl Desugar {
                     let rn = self.name(&r);
                     let a = self.assign(rn, *x);
                     stmts.push(a);
-                    let b = self.block(stmts);
-                    let s = self.stmt(StmtKind::Block(b));
+                    let s = self.region(stmts, 1);
                     self.body.push(s);
                 } else {
                     // auch ein Lambda mit Blockrumpf gibt dem Startwert den Typ seines ersten
@@ -1504,7 +1647,7 @@ impl Desugar {
                 r
             }
             "sum" => {
-                let r = self.fresh();
+                let r = self.op_var(&t, at);
                 let f = self.fresh();
                 let d = self.late(&r);
                 self.pre.push(d);
@@ -1533,11 +1676,7 @@ impl Desugar {
                 r
             }
             "min" | "max" | "first" | "last" | "find" => {
-                let mut v = self.fresh();
-                if t == "min" || t == "max" {
-                    // $seqo: die Prüfung erkennt am Namen den Vergleich von min und max (R-13.112)
-                    v = format!("$seqo{}", self.counter);
-                }
+                let v = if t == "min" || t == "max" { self.op_var(&t, at) } else { self.fresh() };
                 let f = self.fresh();
                 let d = self.late(&v);
                 self.pre.push(d);
@@ -1910,10 +2049,11 @@ impl Desugar {
             }
             _ => {
                 // join(sep): sammelt die Teile und verbindet sie am Ende mit string::join, damit der
-                // Aufwand linear bleibt; "" + e verlangt ein Element vom Typ string (R-4.20)
+                // Aufwand linear bleibt; am Namen der Teile erkennt die Prüfung ein Element, das kein
+                // string ist
                 let r = self.fresh();
                 let sep = self.fresh();
-                let parts = self.fresh();
+                let parts = self.op_var(&t, at);
                 let sx = targs.next().unwrap();
                 let d = self.local_prim(Primitive::String, &sep, sx);
                 self.pre.push(d);
@@ -1985,8 +2125,9 @@ impl Desugar {
             self.counter += 1;
             let n = format!("$seqs{}", self.counter);
             let name = self.key_ident(&n, at);
-            let d = self.bind(name, src, at);
-            self.pre.push(d);
+            let mut pre = std::mem::take(&mut self.pre);
+            self.bind(name, src, at, &mut pre);
+            self.pre = pre;
             c.src = Some(self.name(&n));
             self.need_scope = true;
             self.info.bound = true;
@@ -2068,11 +2209,7 @@ impl Desugar {
     fn stages_general(&mut self, c: &mut Chain) {
         let stages = std::mem::take(&mut c.stages);
         for s in stages {
-            match s.name.as_str() {
-                "flatMap" => self.flat_map_stage(s.args, s.at),
-                "concat" => self.concat_stage(s.args, s.at),
-                _ => self.stage(&s.name, s.args, s.at),
-            }
+            self.stage_at(s);
         }
     }
 
@@ -2139,12 +2276,18 @@ impl Desugar {
         } else if inlineable(&fun, ps.len(), false) {
             let ExprKind::Lambda { params, body: LambdaBody::Expr(x), .. } = fun.kind else { unreachable!() };
             let mut x = *x;
+            let mut hidden: Vec<(String, String)> = Vec::new();
             for (mut p, part) in params.into_iter().zip(ps.iter()) {
                 // Der Parameter gilt nur im Rumpf des Lambdas, nicht in den Stufen danach, die im
-                // Rumpf der inneren Schleife stehen: dort heißt er name$N (Meldungen zeigen name)
+                // Rumpf der inneren Schleife stehen: dort heißt er name$N (Meldungen zeigen name).
+                // Zwei gleiche Namen bleiben gleich, damit die Prüfung den zweiten meldet (R-8.17).
                 self.counter += 1;
-                let hid = format!("{}${}", p.name.name, self.counter);
                 let from = p.name.name.clone();
+                let hid = match hidden.iter().find(|h| h.0 == from) {
+                    Some(h) => h.1.clone(),
+                    None => format!("{from}${}", self.counter),
+                };
+                hidden.push((from.clone(), hid.clone()));
                 visit_expr(&mut HideParam { from: &from, to: &hid }, &mut x);
                 p.name.name = hid;
                 let r = self.ref_to(p, part);
@@ -2166,8 +2309,7 @@ impl Desugar {
         wrap.push(m);
         let m = self.marker('S', rs);
         wrap.push(m);
-        let b = self.block(wrap);
-        let s = self.stmt(StmtKind::Block(b));
+        let s = self.region(wrap, 1);
         self.body.push(s);
         self.segs.push(Seg { pre_slot: Some(ps), root_slot: Some(rs), loops: Vec::new(), roots: 0, zip_pre: Vec::new(), zip_calls: false });
         self.seg_stack.push(self.segs.len() - 1);
@@ -2182,6 +2324,7 @@ impl Desugar {
     /// ($seqcN_Zeile_Spalte); die Prüfung verlangt denselben Typ (R-13.114).
     fn concat_stage(&mut self, args: Vec<Expr>, at: Span) {
         let q = args.into_iter().next().unwrap();
+        self.non_null_parts();
         let a = self.elem_parts();
         let si = *self.seg_stack.last().unwrap();
         if self.segs[si].roots < 2 {
@@ -2194,6 +2337,7 @@ impl Desugar {
         self.segs.push(Seg { pre_slot, root_slot, loops: Vec::new(), roots: 2, zip_pre: Vec::new(), zip_calls: false });
         self.seg_stack.push(self.segs.len() - 1);
         self.open_sub(q, at);
+        self.non_null_parts();
         let m = self.marker('T', ts);
         self.body.push(m);
         self.pop_seg();
@@ -2349,7 +2493,10 @@ impl Desugar {
         let brk = has_loop_break(&s);
         let mut inner = self.block(vec![s]);
         if brk {
-            let f = self.flag_for(false);
+            let f = self.break_var();
+            let si = *self.seg_stack.last().unwrap();
+            let loops = self.segs[si].loops.clone();
+            self.flags.push(Flag { name: f.clone(), deferred: false, home: -1, loops });
             let at = self.at;
             for x in &mut inner.stmts {
                 self.mark_breaks(x, &f);
@@ -2364,6 +2511,17 @@ impl Desugar {
         } else {
             self.body.push(inner);
         }
+    }
+
+    /// Merker für break im Rumpf von for über eine Kette, vor ihren Schleifen deklariert. Die
+    /// Prüfung erkennt ihn am Namen: Nach `$seqxN = true; break;` geht es hinter der Kette weiter.
+    fn break_var(&mut self) -> String {
+        self.counter += 1;
+        let n = format!("$seqx{}", self.counter);
+        let f = self.lit(Literal::Bool(false));
+        let d = self.local_prim(Primitive::Bool, &n, f);
+        self.pre.push(d);
+        n
     }
 
     /// Setzt die Schleifen zusammen: Grenzen und gebundene Quellen nach den Argumenten aller
@@ -2381,8 +2539,7 @@ impl Desugar {
                 let n = format!("{}{}", if seek { "$seqk" } else { "$seqs" }, self.counter);
                 let at = self.loops[i].key_at.unwrap_or(self.loops[i].at);
                 let name = self.key_ident(&n, at);
-                let d = self.bind(name, src, at);
-                add.push(d);
+                self.bind(name, src, at, &mut add);
                 self.loops[i].src = Some(self.name(&n));
                 self.info.bound = true;
                 if let Some(k) = self.loops[i].from.take() {
@@ -2439,12 +2596,53 @@ impl Desugar {
     }
 
     /// Bindet eine Quelle bis zum Ende der Kette: `ref var` für einen Namen, eine Auswahl und einen
-    /// Ort, den die Prüfung zurückmeldet (b, M41), `var` für einen Zwischenwert
-    fn bind(&mut self, name: Ident, src: Expr, at: Span) -> Stmt {
-        if by_ref(&src) || self.fb.contains(&key('b', at)) {
+    /// Ort, den die Prüfung zurückmeldet (b, M41), `var` für einen Zwischenwert. Liegt der Ort unter
+    /// einem Zwischenwert oder einer Auswahl (Rückmeldung t), steht die Bindung der Wurzel davor
+    /// (`rooted`). `true`, wenn etwas davon geliehen sein kann.
+    fn bind(&mut self, name: Ident, src: Expr, at: Span, out: &mut Vec<Stmt>) -> bool {
+        let below = self.fb.contains(&key('t', at));
+        let src = if below { self.rooted(src, out) } else { src };
+        let by = by_ref(&src) || self.fb.contains(&key('b', at));
+        let d = self.bound(name, src, by);
+        out.push(d);
+        by || below
+    }
+
+    fn bound(&mut self, name: Ident, src: Expr, by: bool) -> Stmt {
+        if by {
             return self.stmt(StmtKind::Ref { ty: VarType::Var, mutable: false, name, init: src });
         }
         self.stmt(StmtKind::LocalVar(LocalVarDecl { is_const: false, ty: VarType::Var, name, init: Some(src), late: false }))
+    }
+
+    /// Der Pfad e unter einer gebundenen Wurzel: aus `f().v[0]` wird `r.v[0]` nach `var r = f();`, aus
+    /// dem Aufruf `f().view()` mit dem Ergebnis `ref T` wird `r.view()`
+    fn rooted(&mut self, mut e: Expr, out: &mut Vec<Stmt>) -> Expr {
+        let below = match &mut e.kind {
+            ExprKind::Paren(x) | ExprKind::As { expr: x, .. } => x,
+            ExprKind::Member { object, .. } | ExprKind::Index { object, .. } | ExprKind::Slice { object, .. } => object,
+            ExprKind::Call { callee, .. } => match &mut callee.kind {
+                ExprKind::Member { object, .. } => object,
+                _ => return e,
+            },
+            _ => return e,
+        };
+        let x = std::mem::replace(&mut **below, dummy());
+        **below = if is_step(&x) { self.rooted(x, out) } else { self.root(x, out) };
+        e
+    }
+
+    /// Bindet die Wurzel e eines Pfads wie eine Quelle (`bind`, Rückmeldungen B und T)
+    fn root(&mut self, e: Expr, out: &mut Vec<Stmt>) -> Expr {
+        let at = root_at(&e);
+        let e = if self.fb.contains(&key('T', at)) { self.rooted(e, out) } else { e };
+        self.counter += 1;
+        let n = format!("$seqr{}", self.counter);
+        let name = self.key_ident(&n, at);
+        let by = by_ref(&e) || !is_range(&e) && self.fb.contains(&key('B', at));
+        let d = self.bound(name, e, by);
+        out.push(d);
+        self.name(&n)
     }
 
     /// Merker, die das Ende der Schleife i prüft; guard: die vor ihr geprüft werden (take, und
@@ -2539,8 +2737,14 @@ impl Desugar {
     }
 
     fn raw_loop(&mut self, id: usize, stmts: Vec<Stmt>, again: bool) -> Stmt {
-        let b = self.block(stmts);
-        let body = Box::new(self.stmt(StmtKind::Block(b)));
+        // im Lambda von flatMap: Der Rumpf der Schleife gehört nicht mehr zum Lambda
+        let body = if self.segs[self.loops[id].seg].pre_slot.is_some() {
+            self.region(stmts, 2)
+        } else {
+            let b = self.block(stmts);
+            self.stmt(StmtKind::Block(b))
+        };
+        let body = Box::new(body);
         let elem = self.loops[id].elem.clone();
         let iname = match self.loops[id].key_at {
             Some(at) => self.key_ident(&elem, at),
@@ -2630,6 +2834,8 @@ impl Desugar {
 
     /// `ref T p = teil;` für den Parameter p eines eingesetzten Lambdas
     fn ref_to(&mut self, p: Param, part: &str) -> Stmt {
+        // ein Typ, der nicht zum Element passt, wird am Parameter gemeldet
+        let stage = std::mem::replace(&mut self.at, p.name.span.real());
         let cur = self.name(part);
         let kind = if is_prim(&VarType::Type(p.ty.clone())) {
             // ein Grundwert wird als const kopiert statt geliehen (spart den Borrow je Element)
@@ -2637,7 +2843,9 @@ impl Desugar {
         } else {
             StmtKind::Ref { ty: VarType::Type(p.ty), mutable: false, name: p.name, init: cur }
         };
-        Stmt { role: Role::Param, ..self.stmt(kind) }
+        let s = Stmt { role: Role::Param, ..self.stmt(kind) };
+        self.at = stage;
+        s
     }
 
     /// Eingesetztes Lambda: seine Parameter, gebunden an die Teile, und sein Rumpf
@@ -2666,8 +2874,7 @@ impl Desugar {
             let bn = self.name(&b);
             let a = self.assign(bn, x);
             stmts.push(a);
-            let bl = self.block(stmts);
-            let s = self.stmt(StmtKind::Block(bl));
+            let s = self.region(stmts, 1);
             target.push(s);
         } else {
             let args = ps.iter().map(|n| self.name(n)).collect();
@@ -2679,9 +2886,39 @@ impl Desugar {
         b
     }
 
+    /// Ein Teil aus mapNotNull ($seqnN) kommt in eine Variable ohne `?` (Typ aus der verengten
+    /// Zuweisung), wo seine Verengung nicht mehr gilt oder der Typ selbst zählt (R-13.114)
+    fn non_null_parts(&mut self) {
+        let mut ps = self.elem_parts();
+        for p in &mut ps {
+            if p.0.starts_with("$seqn") {
+                let w = self.fresh();
+                let d = self.late(&w);
+                self.body.push(d);
+                let (wn, vn) = (self.name(&w), self.name(&p.0));
+                let a = self.assign(wn, vn);
+                self.body.push(a);
+                p.0 = w;
+            }
+        }
+        self.set_parts(ps);
+    }
+
+    /// Hilfsvariable $seqo_Zeile_Spalte_N_op, an der die Prüfung erkennt, ob die Elemente zur
+    /// Stufe oder Endoperation op passen (R-13.111, R-13.112); gemeldet an der Stelle von op
+    fn op_var(&mut self, op: &str, at: Span) -> String {
+        self.counter += 1;
+        let r = at.real();
+        format!("$seqo_{}_{}_{}_{op}", r.line, r.col, self.counter)
+    }
+
     /// Wert fun(teile) in eine neue Hilfsvariable; liefert ihren Namen
     fn value(&mut self, fun: Expr, target: &mut Vec<Stmt>, op: &str, at: Span) -> String {
-        let v = self.fresh();
+        let mut v = self.fresh();
+        if op == "mapNotNull" {
+            // $seqn: nullbar, auch wenn das Lambda nie null liefert (R-13.111)
+            v = format!("$seqn{}", self.counter);
+        }
         let d = self.late(&v);
         target.push(d);
         let ps = self.part_names();
@@ -2693,8 +2930,7 @@ impl Desugar {
             let vn = self.name(&v);
             let a = self.assign(vn, x);
             stmts.push(a);
-            let bl = self.block(stmts);
-            let s = self.stmt(StmtKind::Block(bl));
+            let s = self.region(stmts, 1);
             target.push(s);
         } else {
             let args = ps.iter().map(|n| self.name(n)).collect();
@@ -2734,8 +2970,7 @@ impl Desugar {
                 LambdaBody::Expr(x) => self.stmt(StmtKind::Expr(ExprStmt::Void(*x))),
             };
             stmts.push(inner);
-            let bl = self.block(stmts);
-            let s = self.stmt(StmtKind::Block(bl));
+            let s = self.region(stmts, 1);
             self.body.push(s);
             return;
         }
@@ -2921,6 +3156,7 @@ impl Desugar {
         self.start_chain(&mut c);
         self.sectioning = false;
         self.want_pos = None;
+        let chain = std::mem::replace(&mut self.at, at.real());
         let one = matches!(op.as_str(), "sorted" | "sortedDescending" | "sortedWith") || chunk;
         let have = self.elem_parts().len();
         let mut bad = one && have != 1;
@@ -2954,7 +3190,9 @@ impl Desugar {
                         continue;
                     }
                     let mut tb = Vec::new();
+                    let first = std::mem::replace(&mut self.at, th.at.real());
                     let k = self.value(fun, &mut tb, &th.name, th.at);
+                    self.at = first;
                     self.body.append(&mut tb);
                     more.push((k, th.name == "thenByDescending"));
                 }
@@ -2977,7 +3215,9 @@ impl Desugar {
         let nkeys = keys.len();
         let parts = self.store(&op, at, keys, chunk);
         self.keep_src = true;
+        let stage = std::mem::replace(&mut self.at, chain);
         let lp = self.make_loop(&mut c);
+        self.at = stage;
         self.keep_src = false;
         let mut out = std::mem::take(&mut self.pre);
         out.push(lp);
@@ -2985,6 +3225,7 @@ impl Desugar {
         let b0 = parts[0].buf.clone();
         if let Some((sz, step)) = sizes {
             let b = self.chunk_count(&op, &b0, sz, step, &mut out);
+            self.at = chain;
             return (out, b);
         }
         let desc = op == "sortedDescending" || op == "sortedByDescending";
@@ -3037,8 +3278,12 @@ impl Desugar {
             let (k, d) = (self.name(&parts[parts.len() - 1].buf.clone()), self.lit(Literal::Bool(desc)));
             perm = Some(self.static_call("Vectors", "sortOrder", vec![k, d]));
         } else if !bad && op != "reversed" {
-            match parts[0].pos.clone() {
-                None => {
+            let pos = parts[0].pos.clone();
+            // Nimmt der Vergleich andere Typen als den des Elements (`w`), wird er je Paar aufgerufen
+            let typed = pos.is_none() && cmp.is_some();
+            self.info.bound |= typed;
+            match pos {
+                None if !(typed && self.fb.contains(&key('w', at))) => {
                     // ein Teil mit Werten: der Puffer selbst wird sortiert, so dass pop() vorn beginnt
                     if desc {
                         let s = self.reverse(&b0);
@@ -3055,8 +3300,9 @@ impl Desugar {
                         out.push(s);
                     }
                 }
-                Some((z, kind)) => {
+                pos => {
                     // Stellen: Reihenfolge über einen Vergleich der Elemente an ihren Stellen
+                    let (z, kind) = pos.unwrap_or_default();
                     let pa = self.fresh();
                     let pb = self.fresh();
                     let ea = self.pos_elem(&z, kind, &b0, &pa);
@@ -3094,6 +3340,7 @@ impl Desugar {
         out.push(d);
         let mut parts = parts;
         parts.truncate(parts.len() - nkeys);
+        self.at = chain;
         (out, BufSrc { count, parts, slices: None })
     }
 
@@ -3187,11 +3434,12 @@ impl Desugar {
         (sz, st)
     }
 
-    /// `if (n < 1) { fail("…"); }`
+    /// `if (n < 1) { fail("…"); }`; `$fail` meint stets die eingebaute Funktion, auch neben einer
+    /// Methode oder Variable `fail` des Programms
     fn below_one(&mut self, n: &str, msg: &str) -> Stmt {
         let (nn, one) = (self.name(n), self.lit(Literal::Int("1".into())));
         let c = self.bin(BinaryOp::Lt, nn, one);
-        let callee = self.name("fail");
+        let callee = self.name("$fail");
         let m = self.lit(Literal::Str(msg.to_string()));
         let call = self.expr(ExprKind::Call { callee: Box::new(callee), args: vec![Arg { borrow_mut: false, expr: m }], fmt: None });
         let s = self.stmt(StmtKind::Expr(ExprStmt::Void(call)));
@@ -3224,8 +3472,9 @@ impl Desugar {
     /// Bindet die Quelle als `$seqzN` an der Stelle at (Art und Ort nach der Rückmeldung)
     fn bind_source(&mut self, z: &str, src: Expr, at: Span) {
         let name = self.key_ident(z, at);
-        let d = self.bind(name, src, at);
-        self.pre.push(d);
+        let mut pre = std::mem::take(&mut self.pre);
+        self.bind(name, src, at, &mut pre);
+        self.pre = pre;
         self.need_scope = true;
     }
 
@@ -3307,10 +3556,13 @@ impl Desugar {
         self.expr(ExprKind::Index { object: Box::new(zn), index: Box::new(pos) })
     }
 
-    /// Das Element an der Stelle `b[i]` des Puffers b von Stellen
+    /// Das Element an der Stelle `b[i]` des Puffers b von Stellen; ohne Quelle z hält b die Werte selbst
     fn pos_elem(&mut self, z: &str, kind: char, b: &str, i: &str) -> Expr {
         let (bn, iname) = (self.name(b), self.name(i));
         let pos = self.expr(ExprKind::Index { object: Box::new(bn), index: Box::new(iname) });
+        if z.is_empty() {
+            return pos;
+        }
         self.elem_at(z, kind, pos)
     }
 
@@ -3550,11 +3802,10 @@ impl Desugar {
             // seqFrom: an der Stelle von seqFrom (Rückmeldungen s und b wie am Anfang einer Kette)
             let zat = if from.is_some() { c.seq_at.unwrap_or(at) } else { at };
             let name = self.key_ident(&zs.z, zat);
-            let d = self.bind(name, src, zat);
-            if matches!(d.kind, StmtKind::Ref { .. }) {
-                self.need_scope = true;
-            }
-            self.pre.push(d);
+            let mut pre = std::mem::take(&mut self.pre);
+            let lent = self.bind(name, src, zat, &mut pre);
+            self.pre = pre;
+            self.need_scope |= lent;
             if zs.kind == 'g' {
                 zs.chars = self.fresh();
                 let zn = self.name(&zs.z.clone());
@@ -3621,7 +3872,7 @@ impl Desugar {
         }
         self.set_parts(vec![(e.clone(), owned)]);
         for s in stages {
-            self.stage(&s.name, s.args, s.at);
+            self.stage_at(s);
         }
         let right = self.elem_parts();
         let mut zp = std::mem::replace(&mut self.pre, saved_pre);
@@ -3792,17 +4043,16 @@ impl Desugar {
 
     /// Der Funktionswert eines Arguments, einmal vor der Schleife ausgewertet (call_fn)
     fn fun_value(&mut self, fun: Expr) -> Expr {
-        if matches!(fun.kind, ExprKind::Call { .. }) {
-            // ein Ergebnis ref T meldet die Prüfung zurück (b, M41): Es bleibt geliehen
+        if matches!(fun.kind, ExprKind::Call { .. }) || has_root(&fun) {
+            // ein Ergebnis ref T und ein Feld unter einem Zwischenwert meldet die Prüfung zurück (b, t)
             let at = fun.span.real();
             self.counter += 1;
             let f = format!("$seqs{}", self.counter);
             let name = self.key_ident(&f, at);
-            let d = self.bind(name, fun, at);
-            if matches!(d.kind, StmtKind::Ref { .. }) {
-                self.need_scope = true;
-            }
-            self.pre.push(d);
+            let mut pre = std::mem::take(&mut self.pre);
+            let lent = self.bind(name, fun, at, &mut pre);
+            self.pre = pre;
+            self.need_scope |= lent;
             self.info.bound = true;
             self.name(&f)
         } else if matches!(fun.kind, ExprKind::Lambda { own: true, .. }) {
@@ -3858,6 +4108,15 @@ impl Desugar {
     fn block(&mut self, stmts: Vec<Stmt>) -> Block {
         let span = self.span();
         Block { stmts, span, end: Span { line: self.at.line, col: self.at.col } }
+    }
+
+    /// Block, dessen Ende in Zeile 0 der Prüfung sagt, was er ist: 1 der Rumpf eines eingesetzten
+    /// Lambdas, das seine Umgebung nur erfasst (R-10.7), 2 darin der Rumpf einer Schleife von
+    /// flatMap, wo die Stufen hinter dem Lambda stehen
+    fn region(&mut self, stmts: Vec<Stmt>, kind: u64) -> Stmt {
+        let mut b = self.block(stmts);
+        b.end = Span { line: 0, col: kind };
+        self.stmt(StmtKind::Block(b))
     }
 
     fn block1(&mut self, s: Stmt) -> Stmt {
@@ -4178,7 +4437,16 @@ impl Visit for Renum<'_> {
         e.span = self.d.resynth(e.span);
         let old = e.id;
         e.id = self.d.id();
-        if let ExprKind::Literal(l) = &e.kind {
+        // die Stelle eines Literals hat die Nummer des Literals, bei `-1` die der Negation
+        let lit = match &e.kind {
+            ExprKind::Literal(l) => Some(l),
+            ExprKind::Unary { op: UnaryOp::Neg, expr } => match &expr.kind {
+                ExprKind::Literal(l) => Some(l),
+                _ => None,
+            },
+            _ => None,
+        };
+        if let Some(l) = lit {
             if let Some(ctx) = self.d.lit_ctx.get(&old).copied() {
                 self.d.sites.push(LiteralSite { id: e.id, literal: l.clone(), context: ctx });
                 self.d.lit_ctx.insert(e.id, ctx);

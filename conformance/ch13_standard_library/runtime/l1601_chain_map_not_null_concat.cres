@@ -1,0 +1,43 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.111, R-13.114
+// Erwartet: Ausgabe "a,b,c\nc,a,b\na,b,a,b\nb,a,c\nc,a,b\n1,2,7\n7,1,2\na1,b2\n3\nc,a,b,c\na/b/c/"; Exit-Code 0
+// mapNotNull liefert Elemente ohne ?: Hinter concat und davor gilt derselbe Elementtyp wie bei map.
+class Text {
+public:
+    static string? word(string x) {
+        if (x == "") {
+            return null;
+        }
+        return x;
+    }
+    static i64? small(i64 x) {
+        if (x < 3) {
+            return x;
+        }
+        return null;
+    }
+}
+
+i32 main(string[] args) {
+    string[] v = ["a", "", "b"];
+    string[] w = ["c"];
+    i64[] n = [1, 2, 3];
+    i64[] m = [7];
+    print(v.seq().mapNotNull((string x) => Text::word(x)).concat(w.seq()).join(","));
+    print(w.seq().concat(v.seq().mapNotNull((string x) => Text::word(x))).join(","));
+    print(v.seq().mapNotNull((string x) => Text::word(x)).concat(v.seq().mapNotNull((string x) => Text::word(x))).join(","));
+    print(v.seq().mapNotNull((string x) => Text::word(x)).sortedBy((string x) => x == "a" ? 1 : 0).concat(w.seq()).join(","));
+    print(w.seq().sorted().concat(v.seq().mapNotNull((string x) => Text::word(x))).join(","));
+    print(n.seq().mapNotNull((i64 x) => Text::small(x)).concat(m.seq()).map((i64 x) => x.toString()).join(","));
+    print(m.seq().concat(n.seq().mapNotNull((i64 x) => Text::small(x))).map((i64 x) => x.toString()).join(","));
+    print(v.seq().mapNotNull((string x) => Text::word(x)).zip(n.seq()).map((string s, i64 i) => s + i.toString()).join(","));
+    string[] both = v.seq().mapNotNull((string x) => Text::word(x)).concat(w.seq()).toVector();
+    print(both.length.toString());
+    print(w.seq().concat(v.seq().mapNotNull((string x) => Text::word(x)).concat(w.seq())).join(","));
+    string all = "";
+    for (string s : v.seq().mapNotNull((string x) => Text::word(x)).concat(w.seq())) {
+        all += s + "/";
+    }
+    print(all);
+    return 0;
+}

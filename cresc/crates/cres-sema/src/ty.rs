@@ -14,7 +14,7 @@ pub enum Mode {
     Own,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FParam {
     pub ty: Ty,
     pub mode: Mode,
@@ -28,7 +28,7 @@ pub enum Form {
     Weak,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Ty {
     /// nach einem gemeldeten Fehler; passt zu allem, damit keine Folgefehler entstehen
     Error,

@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.22, R-13.110
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Element passt nicht zum Parameter; gemeldet am Lambda).
+i32 main(string[] args) {
+    i32[] v = [1, 2, 3];
+    i64 x = v.seq()
+        .filter((i32 a) => a > 1)
+        .map((string a) => a) // FEHLER
+        .count();
+    print(x.toString());
+    return 0;
+}

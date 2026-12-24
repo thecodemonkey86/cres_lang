@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.109
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (map nimmt ein Argument; gemeldet an der Stufe).
+i32 main(string[] args) {
+    i32[] v = [1, 2, 3];
+    i64 x = v.seq()
+        .filter((i32 a) => a > 1)
+        .map((i32 a) => a, 1) // FEHLER
+        .count();
+    print(x.toString());
+    return 0;
+}

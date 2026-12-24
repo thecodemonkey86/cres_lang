@@ -89,6 +89,8 @@ public:
     // R-5.23: Woher der Borrow kommt, den eine ref-, Schleifen- oder case-Variable oder eine lokale
     // Slice hält; bestimmt nur in Methoden mit einem Ergebnis ref T
     BorrowSource? source = null;
+    // Kennzahl dieser und aller davor sichtbaren Variablen mit ihren Typen (ProbeMemo)
+    ui64 sig = 0;
     // Node.role: Schleifenvariable ("loop") oder Parameter ("param") im Quelltext, hier eine
     // Deklaration (R-8.19, R-13.113)
     string role = "";
@@ -128,12 +130,47 @@ public:
     i64 limit;
     Flow[] breaks = [];
     Flow[] continues = [];
+    // break aus for über eine Kette (leaveChain): ihr Merker (-1: keines) und die Stände. Es verlässt nur
+    // die innerste Kette, deshalb ist es immer derselbe Merker.
+    i64 chainFlag = -1;
+    Flow[] chains = [];
     // Stände, mit denen die Prüfung des finally-Blocks begann und endete
     Flow start = Flow::deadFlow();
     Flow end = Flow::deadFlow();
     constructor(i64 outside, i64 limit) {
         this.outside = outside;
         this.limit = limit;
+    }
+}
+
+// break aus for über eine Kette: ihr Merker und der Stand dort
+class ChainExit {
+public:
+    i64 flag;
+    Flow state;
+    constructor(i64 flag, own Flow state) {
+        this.flag = flag;
+        this.state = state;
+    }
+}
+
+// Ein Aufruf x.m(…), dessen Empfänger gerade geprüft wird, oder for mit mut, dessen Quelle es ist
+// (callee -1). Damit findet eine Kette, die nicht umgeschrieben ist, das Glied, an dem es liegt.
+class Link {
+public:
+    // Nummer des Aufrufziels im Empfänger und die des eigenen
+    i64 recv;
+    i64 callee = -1;
+    string name = "";
+    i32 line;
+    i32 col;
+    i64 args = 0;
+    // ein Argument mit mut
+    bool mutable = false;
+    constructor(i64 recv, i32 line, i32 col) {
+        this.recv = recv;
+        this.line = line;
+        this.col = col;
     }
 }
 
@@ -191,8 +228,15 @@ public:
     Loan[] loans = [];
     Place? pending = null;
     Place[] sources = [];
-    // nur beim Durchlauf auf Verdacht (beginSpec): Anzahl der Meldungen und Stände der Journale
+    // Länge von chainExits
+    i64 exits = 0;
+    // nur beim Durchlauf auf Verdacht (beginSpec): Anzahl der Meldungen, Rückmeldungen und Ausgänge des
+    // Konstruktors, die Moves im laufenden Aufruf und Stände der Journale
     i64 diags = 0;
+    i64 signals = 0;
+    i64 ctorExits = 0;
+    i64 moves = 0;
+    i64 silenced = 0;
     i64[] marks = [];
     constructor(bool hasLastCall, i32 lastFacts, own Flow flow) {
         this.hasLastCall = hasLastCall;
@@ -201,34 +245,20 @@ public:
     }
 }
 
-// Ergebnis der Probe eines Arguments mit dem Stand, bei dem sie lief (M7): Die vier Mengen des
-// Flussstands werden nie verändert, nur ersetzt (Flow); sind es noch dieselben Objekte und
-// sind dieselben lokalen Variablen sichtbar, liefert eine neue Probe denselben Typ.
+// Ergebnis einer Probe (M7): der Typ und die Zahl der Fehler. Es gilt, solange der Flussstand und die
+// sichtbaren Variablen (Local.sig) dieselben sind.
 class ProbeMemo {
 public:
     i64 ty;
-    bool dead;
-    shared IdSet nonnull;
-    shared IdMap lost;
-    shared IdSet unassigned;
-    shared IdMap moved;
-    i64 nlocals;
-    i64 topId;
+    i64 errors;
+    Flow flow;
+    ui64 locals;
 
-    constructor(i64 ty, Flow f, i64 nlocals, i64 topId) {
+    constructor(i64 ty, i64 errors, own Flow flow, ui64 locals) {
         this.ty = ty;
-        this.dead = f.dead;
-        this.nonnull = f.nonnull;
-        this.lost = f.lost;
-        this.unassigned = f.unassigned;
-        this.moved = f.moved;
-        this.nlocals = nlocals;
-        this.topId = topId;
-    }
-
-    bool matches(Flow f, i64 n, i64 top) {
-        return nlocals == n && topId == top && dead == f.dead && same(nonnull, f.nonnull)
-            && same(lost, f.lost) && same(unassigned, f.unassigned) && same(moved, f.moved);
+        this.errors = errors;
+        this.flow = flow;
+        this.locals = locals;
     }
 }
 
@@ -393,10 +423,25 @@ private:
     IdSet andOrF = new IdSet();
     // das nächste Array-Literal ist der Puffer einer Kette ($seqv, R-4.51)
     bool chainBuffer = false;
-    // Proben der Argumente im aktuellen Rumpf, nach Knoten (probeArg)
+    // je eingesetztem Lambda einer Kette, in dem die Prüfung steht: Variablen unter dieser Nummer
+    // erfasst es nur (R-10.7)
+    i64[] inlined = [];
+    // Merker, den die Anweisung vor dem nächsten break gesetzt hat (leaveChain); -1: keiner
+    i64 chainFlag = -1;
+    // Stände an break aus for über eine Kette, bis zum Ende ihres Blocks
+    ChainExit[] chainExits = [];
+    Link[] links = [];
+    // Proben im aktuellen Rumpf, nach Knoten und Zusammenhang (remembered)
     Map<i64, ProbeMemo> probeMemo = new Map<i64, ProbeMemo>();
+    // Zusammenhang einer Probe (remembered): ohne, Platzhalter eines Interpolationsliterals (fmtProbe),
+    // Argument eines Aufrufs (dazu kommt der erwartete Typ)
+    static const i64 PLAIN = 0;
+    static const i64 PLACEHOLDER = 1;
+    static const i64 ARGUMENT = 2;
     // M43: Typ des Elements nach concat je Hilfsname ($seqcN_Zeile_Spalte, R-13.114)
     Map<string, i64> concatTypes = new Map<string, i64>();
+    // dazu der Teil, der diesen Typ bestimmt hat (Nummer des Namens bzw. des Werts)
+    Map<string, i64> concatBy = new Map<string, i64>();
     // ---- Durchlauf auf Verdacht (looped): > 0, solange einer läuft. Die Journale halten je
     // geschriebener Angabe den Knoten und den alten Wert, damit sie sich zurücknehmen lässt.
     i64 spec = 0;
@@ -1359,6 +1404,7 @@ private:
         clearJournals();
         probeMemo.clear();
         concatTypes.clear();
+        concatBy.clear();
     }
 
     // ------------------------------------------------------------ Meldungen
@@ -1399,6 +1445,7 @@ private:
         }
         s.pending = take(mut pendingRecv);
         s.sources = takeRecvSources();
+        s.exits = chainExits.length;
         return s;
     }
 
@@ -1417,7 +1464,15 @@ private:
         pendingRecv = take(mut s.pending);
         Place[] none2 = [];
         recvSources = replace(mut s.sources, none2);
+        dropChainExits(s.exits);
         quiet--;
+    }
+
+    // Verwirft Stände an break, die eine Probe hinzugefügt hat
+    void dropChainExits(i64 n) mut {
+        while (chainExits.length > n) {
+            discard chainExits.pop();
+        }
     }
 
     i64 probeExpr(Node e) mut {
@@ -1519,6 +1574,11 @@ private:
         for (Place pl : recvSources) {
             s.sources.push(pl.dup());
         }
+        s.exits = chainExits.length;
+        s.signals = chainSigs.length;
+        s.ctorExits = ctorExits.length;
+        s.moves = callMoved.length > 0 ? callMoved[callMoved.length - 1].ids.length : 0;
+        s.silenced = silenced;
         s.diags = p.diags.length;
         s.marks = [jTypesId.length, jStoresId.length, jDeclsId.length, jConsumesId.length, jCallsId.length, jCapsId.length, jMovesId.length];
         spec++;
@@ -1541,6 +1601,18 @@ private:
         pendingRecv = take(mut s.pending);
         Place[] none2 = [];
         recvSources = replace(mut s.sources, none2);
+        dropChainExits(s.exits);
+        while (chainSigs.length > s.signals) {
+            discard chainSigs.pop();
+        }
+        while (ctorExits.length > s.ctorExits) {
+            discard ctorExits.pop();
+        }
+        i64 calls = callMoved.length;
+        while (calls > 0 && callMoved[calls - 1].ids.length > s.moves) {
+            discard callMoved[calls - 1].ids.pop();
+        }
+        silenced = s.silenced;
         p.truncateDiags(s.diags);
         while (jTypesId.length > s.marks[0]) {
             i64 id = jTypesId.pop();
@@ -1576,34 +1648,62 @@ private:
         }
     }
 
-    // Probe eines Arguments mit Gedächtnis (M7). Ein Argument wird für die Auflösung der
-    // Überladungen als Probe geprüft und danach wirklich; ist es selbst ein Aufruf, geschieht
-    // mit dessen Argumenten dasselbe, in der Probe und noch einmal in der wirklichen Prüfung.
-    // Die zweite Probe desselben Knotens beim selben Stand (ProbeMemo) entfällt.
+    // Typ eines Ausdrucks auf Probe, mit Gedächtnis
     i64 probeArg(Node x) mut {
-        if (x.id < 0) {
-            return probeExpr(x);
-        }
-        i64 n = locals.length;
-        i64 topId = -1;
-        if (n > 0) {
-            topId = locals[n - 1].id;
-        }
-        i64 hit = memoHit(x.id, n, topId);
-        if (hit >= 0) {
-            return hit;
-        }
-        i64 t = probeExpr(x);
-        probeMemo.put(x.id, new ProbeMemo(t, flow, n, topId));
+        (i64 t, i64 errors) = remembered(x, -1, Checker::PLAIN);
         return t;
     }
 
-    i64 memoHit(i64 id, i64 n, i64 topId) {
-        ref ProbeMemo? m = probeMemo.get(id);
-        if (m != null && m.matches(flow, n, topId)) {
-            return m.ty;
+    // Prüft x gegen want (-1: ohne) auf Probe und liefert den Typ und die Zahl der Fehler (M7). Ein
+    // Argument wird für die Auflösung der Überladungen als Probe geprüft und danach wirklich; ist es
+    // selbst ein Aufruf, geschieht mit dessen Argumenten dasselbe, in der Probe und noch einmal in der
+    // wirklichen Prüfung. Ebenso Platzhalter, die Werte einer Kette und der Rumpf eines Lambdas. Eine
+    // weitere Probe desselben Knotens im selben Zusammenhang how und beim selben Stand entfällt. Die
+    // Prüfung nach ihr findet im Inneren eines Lambdas dieselben Variablennummern vor (lambdaResult),
+    // also auch dort denselben Stand.
+    (i64, i64) remembered(Node x, i64 want, i64 how) mut {
+        i64 key = x.id * 4294967296 + how + want + 1;
+        ui64 seen = localsSig();
+        if (x.id >= 0) {
+            ref ProbeMemo? m = probeMemo.get(key);
+            if (m != null && m.locals == seen && m.flow.identical(flow)) {
+                return (m.ty, m.errors);
+            }
         }
-        return -1;
+        i64 level = counted;
+        i64 before = silenced;
+        counted = quiet + 1;
+        silenced = 0;
+        i64 fmt = how == Checker::PLACEHOLDER ? 1 : 0;
+        fmtProbe += fmt;
+        ProbeState st = beginProbe();
+        asArgument = how == Checker::ARGUMENT;
+        i64 t = expr(x, want);
+        asArgument = false;
+        endProbe(mut st);
+        fmtProbe -= fmt;
+        i64 errors = silenced;
+        counted = level;
+        silenced = before;
+        if (x.id >= 0) {
+            probeMemo.put(key, new ProbeMemo(t, errors, flow.dup(), seen));
+        }
+        return (t, errors);
+    }
+
+    // Kennzahl der sichtbaren Variablen (Local.sig)
+    ui64 localsSig() {
+        i64 n = locals.length;
+        return n > 0 ? locals[n - 1].sig : 0;
+    }
+
+    // Kennzahl bis zu einer Variablen mit der Nummer id und dem Typ ty; before ist die der Variablen
+    // davor (xorshift: ohne Überlauf)
+    static ui64 localSig(ui64 before, i64 id, i64 ty) {
+        ui64 h = before ^ (cast<ui64>(id + 1) << 32) ^ cast<ui64>(ty + 1);
+        h = h ^ (h << 13);
+        h = h ^ (h >> 7);
+        return h ^ (h << 17);
     }
 
     string show(i64 t) {
@@ -2063,6 +2163,7 @@ private:
         Local l = new Local(name, ty, kind, id, frames.length);
         l.mode = mode;
         l.mutFlag = mutFlag;
+        l.sig = Checker::localSig(localsSig(), id, ty);
         locals.push(l);
         return id;
     }
@@ -2071,23 +2172,32 @@ private:
         if (quiet == 0 && name.id >= 0) {
             setDecl(name.id, ty);
         }
-        if (findLocal(name.text) >= 0) {
+        // M43: Der Parameter eines Lambdas von flatMap heißt name$N; auch er verdeckt nichts
+        string plain = Checker::plainName(name.text);
+        if (findLocal(name.text) >= 0 || (plain != name.text && findLocal(plain) >= 0)) {
             err(name.line, name.col, "R-8.17", name.text + " shadows a visible variable");
         }
-        i64 id = newLocal(name.text, ty, kind, mode, mutFlag);
+        i64 t = concatElement(name.text, ty, name.id) ? ty : types.error();
+        i64 id = newLocal(name.text, t, kind, mode, mutFlag);
         i64 last = locals.length - 1;
         locals[last].line = name.line;
         locals[last].col = name.col;
-        if (!concatElement(name.text, ty)) {
-            locals[last].ty = types.error();
-        }
         return id;
+    }
+
+    // Name ohne die Nummer, die die Umschreibung angehängt hat (name$N); ein Name, der mit $
+    // beginnt, bleibt
+    static string plainName(string n) {
+        i64 cut = n.lastIndexOf("$") ?? 0;
+        return cut > 0 ? n.substring(0, cut) : n;
     }
 
     // M43 (R-13.114): Das Element nach concat heißt in jedem Teil der Kette $seqcN_Zeile_Spalte
     // (Desugar); alle Teile verlangen denselben Elementtyp, gemeldet an der Stelle von concat.
-    // false: der Typ weicht ab (das Element gilt dann als fehlerhaft, ohne Folgemeldungen)
-    bool concatElement(string name, i64 ty) mut {
+    // false: der Typ weicht ab (das Element gilt dann als fehlerhaft, ohne Folgemeldungen).
+    // by unterscheidet die Teile: Derselbe Teil bestimmt seinen Typ bei jedem Durchlauf durch einen
+    // Schleifenrumpf neu.
+    bool concatElement(string name, i64 ty, i64 by) mut {
         // M45: Hilfsformen der Umschreibung für mehrteilige Elemente (R-13.116, R-13.114) und das
         // Argument von zip (R-13.117): $seqp_Zeile_Spalte_Art_Operation_Soll_Ist, $seqy_Zeile_Spalte_Stufe
         if (name.startsWith("$seqp_") || name.startsWith("$seqy_")) {
@@ -2220,15 +2330,11 @@ private:
         if (!name.startsWith("$seqc") || types.isError(ty)) {
             return true;
         }
-        i64 pt = -1;
-        {
-            ref i64? prev = concatTypes.get(name);
-            if (prev != null) {
-                pt = prev;
-            }
-        }
-        if (pt < 0) {
+        i64 pt = concatTypes.get(name) ?? -1;
+        i64 first = concatBy.get(name) ?? -1;
+        if (pt < 0 || first == by) {
             concatTypes.put(name, ty);
+            concatBy.put(name, by);
             return true;
         }
         if (types.unformed(pt) == types.unformed(ty)) {
@@ -3482,7 +3588,7 @@ private:
     // Verschieben einer Variable, die ein umgebendes Lambda nur erfasst (R-10.7, R-10.11): ein Fehler,
     // denn das Lambda kann mehrmals laufen; true, wenn er gemeldet ist
     bool capturedMove(i64 id, i32 line, i32 col, string[] also) mut {
-        if (captureFrom(id) >= frames.length) {
+        if (captureFrom(id) >= frames.length && !inlineCapture(id)) {
             return false;
         }
         string nm = placeName(new Place(id));
@@ -3492,6 +3598,16 @@ private:
             errAlso(line, col, "R-10.7", also, "A regular lambda borrows " + nm + " and cannot move it");
         }
         return true;
+    }
+
+    // Das Lambda einer Stufe erfasst eine Variable auch dann nur, wenn sein Rumpf in der Schleife steht
+    // (R-13.110); die Hilfsvariablen der Kette gehören ihr selbst
+    bool inlineCapture(i64 id) {
+        if (inlined.length == 0 || id >= inlined[inlined.length - 1]) {
+            return false;
+        }
+        i64 li = localById(id);
+        return li >= 0 && !locals[li].name.startsWith("$");
     }
 
     // Ein geteilter Wert für ein Ziel, das besitzt (V-9)?
@@ -3553,41 +3669,27 @@ private:
         Flow head = flow.dup();
         // Variablen ab dieser Nummer entstehen erst im Rumpf
         i64 limit = nextId;
-        // M7: Der erste Durchlauf läuft auf Verdacht mit Meldungen und Angaben. Erreicht er den
-        // Fixpunkt (head ist dann noch der Eingangsstand), ist er genau der endgültige Durchlauf
-        // und bleibt stehen. Sonst wird er zurückgenommen wie eine Probe, und es geht weiter
-        // wie bisher: Proben bis zum Fixpunkt, dann der endgültige Durchlauf.
+        // M7: Jeder Durchlauf läuft auf Verdacht mit Meldungen und Angaben. Ändert er am Kopf nichts mehr,
+        // ist er der endgültige und bleibt stehen, meist schon der erste. Sonst wird er zurückgenommen wie
+        // eine Probe, und der nächste beginnt mit dem vereinigten Stand.
         //
-        // Fixpunkt ist wie bisher sameFacts. Dazu kommt sameBelow: Stimmen die Stände für alle
-        // Variablen von vor der Schleife ganz überein (auch in den Begründungen), ergibt jeder
-        // weitere Durchlauf für diese Variablen wieder denselben Stand; die Einträge der
-        // Rumpfvariablen, die sameFacts in jedem Durchlauf verschieden halten, wirken auf nichts.
-        // Der endgültige Durchlauf ist damit derselbe wie nach weiteren Proben.
-        ProbeState first = beginSpec();
-        flow = head.dup();
-        (Flow back0, Flow ex0) = loopPass(s);
-        Flow next0 = head.join(back0, "R-6.9", "R-5.16");
-        if (next0.sameFacts(head) || next0.sameBelow(head, limit)) {
-            commitSpec();
-            flow = ex0;
-            return;
-        }
-        rollbackSpec(mut first);
-        head = next0;
+        // Fixpunkt ist sameFacts. Dazu kommt sameBelow: Stimmen die Stände für alle Variablen von vor der
+        // Schleife ganz überein (auch in den Begründungen), ergibt jeder weitere Durchlauf für diese
+        // Variablen wieder denselben Stand; die Einträge der Rumpfvariablen, die sameFacts in jedem
+        // Durchlauf verschieden halten, wirken auf nichts.
         while (true) {
-            ProbeState st = beginProbe();
+            ProbeState st = beginSpec();
             flow = head.dup();
-            (Flow back, Flow ex) = loopPass(s);
-            endProbe(mut st);
+            (Flow back, Flow exit) = loopPass(s);
             Flow next = head.join(back, "R-6.9", "R-5.16");
             if (next.sameFacts(head) || next.sameBelow(head, limit)) {
-                break;
+                commitSpec();
+                flow = exit;
+                return;
             }
+            rollbackSpec(mut st);
             head = next;
         }
-        flow = head;
-        (Flow b2, Flow exit) = loopPass(s);
-        flow = exit;
     }
 
     (Flow, Flow) loopPass(Node s) mut {
@@ -3782,10 +3884,50 @@ private:
 
     // Prüft einen Block; liefert, ob er normal enden kann
     bool block(Node b) mut {
+        // Ein Ende in Zeile 0 stammt aus der Umschreibung einer Kette (Desugar.region): 1 der Rumpf eines
+        // eingesetzten Lambdas, 2 darin der Rumpf einer Schleife von flatMap, der nicht mehr dazugehört
+        bool lambda = b.text == "end=0:1";
+        i64 outside = -1;
+        if (lambda) {
+            inlined.push(nextId);
+        } else if (b.text == "end=0:2" && inlined.length > 0) {
+            outside = inlined.pop();
+        }
         pushScope();
         bool c = stmts(b);
+        if (chainExits.length > 0) {
+            joinChainExits();
+        }
         popScope();
+        if (lambda) {
+            discard inlined.pop();
+        }
+        if (outside >= 0) {
+            inlined.push(outside);
+        }
         return c;
+    }
+
+    // Hinter den Schleifen einer Kette, die Quelle von for ist, geht es auch mit den Ständen an break
+    // weiter (R-13.113). Ihr Merker steht im Block um diese Schleifen, dessen Ende hier erreicht ist.
+    void joinChainExits() mut {
+        i64 from = scopeMarks[scopeMarks.length - 1];
+        i64 i = 0;
+        while (i < chainExits.length) {
+            bool here = false;
+            for (i64 k = from; k < locals.length; k++) {
+                if (locals[k].id == chainExits[i].flag) {
+                    here = true;
+                    break;
+                }
+            }
+            if (here) {
+                ChainExit x = chainExits.remove(i);
+                flow = flow.join(x.state, "R-6.9", "R-5.16");
+            } else {
+                i++;
+            }
+        }
     }
 
     // Anweisungsfolge (Kinder von list); meldet unerreichbaren Code (R-8.27)
@@ -4029,7 +4171,14 @@ private:
         bool borrowMut = Program::flag(s, "borrow");
         ref Node iter = s.kids[2];
         i64 mark = loans.length;
+        bool noChain = mutEl || borrowMut;
+        if (noChain) {
+            links.push(new Link(Checker::calleeId(iter), iter.line, iter.col));
+        }
         i64 it = expr(iter, -1);
+        if (noChain) {
+            discard links.pop();
+        }
         // M41: Schleife über die Quelle einer Kette x.seq(): hat x eine eigene Methode seq()?
         if (collectChains && s.kids[1].text.startsWith("$seq") && hasOwnSeq(it)) {
             chainSignal("s", s.kids[1]);
@@ -4187,6 +4336,10 @@ private:
         i64 vt = types.simple(TK::Void);
         if (hasV) {
             vt = expr(s.kids[0], -1);
+            if (s.text == "lam" && types.kind(vt) == TK::Void && collectChains) {
+                // der Rest einer Kette hinter ?. liefert nichts (R-6.17)
+                chainSignal("n", s);
+            }
             string[] none = [];
             consume(s.kids[0], vt, vt, "R-5.3", none);
             if (types.kind(vt) == TK::Null && frames[t].nullLine == 0) {
@@ -4221,7 +4374,27 @@ private:
             return;
         }
         Flow state = flow.dup();
-        leave(isBreak, state);
+        if (chainFlag >= 0) {
+            i64 flag = chainFlag;
+            chainFlag = -1;
+            leaveChain(flag, state);
+        } else {
+            leave(isBreak, state);
+        }
+    }
+
+    // break aus for über eine Kette, die in Schleifen mit dem Merker flag umgeschrieben ist: Es geht hinter
+    // allen ihren Schleifen weiter, nicht hinter der, in der es steht (R-13.113). Der Stand wartet bis zum
+    // Ende des Blocks, in dem der Merker steht, oder am Anfang eines finally-Blocks dazwischen.
+    void leaveChain(i64 flag, own Flow state) mut {
+        i64 t = top();
+        i64 f = frames[t].finals.length - 1;
+        if (f >= 0 && frames[t].finals[f].limit > flag) {
+            frames[t].finals[f].chainFlag = flag;
+            frames[t].finals[f].chains.push(state);
+        } else {
+            chainExits.push(new ChainExit(flag, state));
+        }
     }
 
     // Ein break oder continue mit dem Stand state: Er gilt am Ziel des Sprungs oder, liegt ein try mit
@@ -4434,6 +4607,16 @@ private:
             // und dem, was der Block daran ändert.
             leaveThrough(f, last, true, last.breaks);
             leaveThrough(f, last, false, last.continues);
+            if (last.chainFlag >= 0) {
+                Flow state = Flow::deadFlow();
+                for (Flow x : last.chains) {
+                    state = state.join(x, "R-6.9", "R-5.16");
+                }
+                Flow end = afterFinally(f, last, state);
+                if (!end.dead) {
+                    leaveChain(last.chainFlag, end);
+                }
+            }
             out = afterFinally(f, last, out);
         }
         flow = out;
@@ -4554,23 +4737,11 @@ private:
                 if (d.kids[1].text.startsWith("$seqk") && !seekSource(d.kids[1], t)) {
                     t = types.error();
                 }
-                // M41: gebundene Quelle einer Kette: eigene Methode seq(), Ort statt Zwischenwert?
-                if (collectChains && (d.kids[1].text.startsWith("$seqs") || d.kids[1].text.startsWith("$seqz") || d.kids[1].text.startsWith("$seqk"))) {
-                    if (hasOwnSeq(t)) {
-                        chainSignal("s", d.kids[1]);
-                    }
-                    if (init.kind == "call" && Program::indexOfInt(refCalls, posKey(init.line, init.col)) >= 0) {
-                        chainSignal("b", d.kids[1]);
-                    }
-                    // ein Element ohne Aufruf (R-13.110: wird auch bei take(0) ausgewertet) ist ein Ort
-                    if ((init.kind == "index" || init.kind == "member") && callFreePlace(init)) {
-                        chainSignal("b", d.kids[1]);
-                    }
-                }
+                chainSource(d.kids[1], init, t);
                 if (noValue(t, init, "A variable")) {
                     vt = types.error();
                 } else {
-                    ty = t;
+                    ty = safeSource(d.kids[1], init, t);
                     vt = t;
                 }
             }
@@ -4612,6 +4783,61 @@ private:
         return -1;
     }
 
+    // M41: gebundene Quelle einer Kette (var x = init;): dem Abgleich eine eigene Methode seq() melden
+    // (s) und wie sie sonst zu binden ist; an der Wurzel ihres Pfads mit großem Buchstaben
+    void chainSource(Node id, Node init, i64 t) mut {
+        if (!collectChains || !id.text.startsWith("$seq")) {
+            return;
+        }
+        bool root = id.text.startsWith("$seqr");
+        bool source = id.text.startsWith("$seqs") || id.text.startsWith("$seqz") || id.text.startsWith("$seqk");
+        if (!source && !root && !id.text.startsWith("$seqg")) {
+            return;
+        }
+        if (source && hasOwnSeq(t)) {
+            chainSignal("s", id);
+        }
+        string how = sourceSignal(init, t);
+        if (how != "") {
+            chainSignal(root ? how.toUpper() : how, id);
+        }
+    }
+
+    // Wie init als Quelle einer Kette zu binden ist (R-13.110): "b" mit ref var, denn es ist ein Ort
+    // oder ein Ergebnis ref T; "t" ebenso, aber erst nach der Wurzel seines Pfads, denn die ist ein
+    // Zwischenwert oder eine Auswahl; "" mit var
+    string sourceSignal(Node init, i64 t) mut {
+        if (init.kind == "paren") {
+            return sourceSignal(init.kids[0], t);
+        }
+        if (init.kind == "slice") {
+            return rangeSourceLives(init.kids[0], "") ? "" : "t";
+        }
+        AccessPath pa = pathOf(init);
+        i64 lent = refBitsOf(pa);
+        if (pa.noRange() && (lent >= 2 || (pa.steps.length > 0 && callFreePlace(init)))) {
+            return "b";
+        }
+        if (!movable(t)) {
+            return "";
+        }
+        // auch mit einem Aufruf im Index: Er läuft beim Binden genau einmal
+        if (pa.placeUpTo(pa.steps.length) || staticPlace(init, pa)) {
+            return "b";
+        }
+        return pa.steps.length == 0 && lent < 0 ? "" : "t";
+    }
+
+    // Der Wert vor ?. einer Kette ($seqgN, R-6.16) hat den deklarierten Typ mit ?, auch wo er verengt
+    // ist; der Typ jeder anderen Hilfsvariable ist t
+    i64 safeSource(Node id, Node init, i64 t) mut {
+        if (!id.text.startsWith("$seqg") || types.isError(t)) {
+            return t;
+        }
+        discard receiver(t, init, true, init.line, init.col);
+        return types.nullable(t);
+    }
+
     // ref T x = ort; (Kapitel 5, Abschnitt 7): Borrow bis zum Blockende (R-5.17, R-5.24)
     void refDecl(Node s) mut {
         bool mutable = s.text == "mut";
@@ -4625,7 +4851,7 @@ private:
             chainSignal("s", s.kids[1]);
         }
         if (inferred) {
-            t = it;
+            t = safeSource(s.kids[1], init, it);
             if (s.kids[1].text.startsWith("$seqz") && !zipSource(s.kids[1], it)) {
                 t = types.error();
             }
@@ -4667,6 +4893,9 @@ private:
         } else if (s.kids[1].text.startsWith("$seq") && ip.root == PathRoot::Choice && ip.steps.length == 0) {
             // R-13.110: Quelle oder Funktionswert einer Kette ist eine Auswahl; geliehen sind beide
             // Seiten und, was die Auswahl selbst geliehen hat (Bereiche, Ergebnisse ref T)
+            if (types.isSlice(it)) {
+                sliceInit(init);
+            }
             lendSources(init, UntilKind::Block, depth, "R-5.17");
             keepLoans(mark);
         } else {
@@ -4879,34 +5108,19 @@ private:
             }
             return;
         }
-        // Die Probe hat für den Wert keinen vollständigen Typ gefunden (siehe unfinished)
-        bool open = false;
+        // M39: Die erste Zuweisung an eine Hilfsvariable einer Kette legt ihren Typ fest.
+        i64 late = -1;
         if (op != "=") {
             // Verbundzuweisung liest das Ziel.
             readTarget(target);
         } else if (target.kind == "name" && target.text.startsWith("$seq")) {
             // M39: nur Hilfsvariablen einer Kette sind spät typisiert
             i64 lli = findLocal(target.text);
-            if (lli >= 0 && locals[lli].lateDecl >= 0 && locals[lli].lateBy < 0) {
-                chainBuffer = target.text.startsWith("$seqv");
-                i64 lt = probeExpr(value);
-                chainBuffer = false;
-                if (types.kind(lt) == TK::Null || types.kind(lt) == TK::Void) {
-                    lt = types.error();
-                }
-                if (!concatElement(target.text, lt)) {
-                    lt = types.error();
-                }
-                locals[lli].ty = lt;
-                locals[lli].lateBy = value.id;
+            if (lli >= 0 && locals[lli].lateDecl >= 0 && (locals[lli].lateBy < 0 || locals[lli].lateBy == value.id)) {
+                late = lli;
             }
-            if (lli >= 0 && locals[lli].lateDecl >= 0 && locals[lli].lateBy == value.id) {
-                i64 lt = locals[lli].ty;
-                i64 ldecl = locals[lli].lateDecl;
-                if (quiet == 0) {
-                    setDecl(ldecl, lt);
-                }
-                open = types.unfinished(lt);
+            if (lli >= 0 && target.text.startsWith("$seqx")) {
+                chainFlag = locals[lli].id;
             }
         }
         // R-7.7: die Zuweisung an ein Feld liest es nicht (die Verbundzuweisung schon)
@@ -4928,11 +5142,19 @@ private:
             // R-4.51: Hilfsvariablen einer Kette nehmen ihr Ergebnis und die Werte ihrer Lambdas auf;
             // nur der Puffer einer sammelnden Stufe ($seqv) darf aus Slices bestehen
             bool chainVar = target.kind == "name" && target.text.startsWith("$");
+            if (late >= 0 && unfitElement(target.text, value)) {
+                var none = types.error();
+                discard lateType(late, value, none);
+                return;
+            }
             chainBuffer = chainVar && target.text.startsWith("$seqv");
-            i64 vt = expr(value, open ? -1 : tt);
+            i64 vt = expr(value, late >= 0 ? -1 : tt);
             chainBuffer = false;
-            if (open && noValue(vt, value, "A value in a chain")) {
-                vt = types.error();
+            if (late >= 0) {
+                if (noValue(vt, value, "A value in a chain")) {
+                    vt = types.error();
+                }
+                tt = lateType(late, value, vt);
             }
             if (chainVar) {
                 // Eine nullbare Slice in einer Hilfsvariablen ist die Weitergabe eines schon
@@ -4986,6 +5208,70 @@ private:
         if (id >= 0) {
             assigned(id, tt);
         }
+    }
+
+    // M39: Die Hilfsvariable li einer Kette bekommt den Typ ihres ersten Werts, bei jedem Durchlauf
+    // durch einen Schleifenrumpf neu: An seinem Anfang gelten Verengungen, die eine spätere Stufe
+    // aufhebt, erst im letzten nicht mehr (R-6.11). $seqn (mapNotNull) ist immer nullbar.
+    i64 lateType(i64 li, Node value, i64 vt) mut {
+        string n = locals[li].name;
+        i64 t = vt;
+        if (n.startsWith("$seqn") && !types.isError(t)) {
+            t = types.nullable(vt);
+        }
+        if (!concatElement(n, t, value.id)) {
+            t = types.error();
+        }
+        locals[li].ty = t;
+        locals[li].lateBy = value.id;
+        ui64 sig = li > 0 ? locals[li - 1].sig : 0;
+        for (i64 i = li; i < locals.length; i++) {
+            sig = Checker::localSig(sig, locals[i].id, locals[i].ty);
+            locals[i].sig = sig;
+        }
+        if (quiet == 0) {
+            i64 decl = locals[li].lateDecl;
+            setDecl(decl, t);
+        }
+        return t;
+    }
+
+    // Passt das Element zur Stufe oder Endoperation von $seqo_Zeile_Spalte_N_Operation? distinct
+    // legt eine Kopie ab (R-13.111), sum, min und max rechnen und ordnen, join verbindet (R-13.112).
+    // Gemeldet an der Operation; true, wenn gemeldet wurde.
+    bool unfitElement(string n, Node value) mut {
+        string[] fs = Checker::chainOp(n);
+        if (fs.length == 0) {
+            return false;
+        }
+        i64 t = value.kind == "array" && value.kids.length == 1 ? probeArg(value.kids[0]) : probeArg(value);
+        if (types.isError(t)) {
+            return false;
+        }
+        i32 l = i32::parse(fs[1]);
+        i32 c = i32::parse(fs[2]);
+        string op = fs[4];
+        if (op == "distinct") {
+            if (!movable(t)) {
+                return false;
+            }
+            errAlso(l, c, "R-13.111", ["R-5.26"], "distinct keeps a copy of each element, but " + show(t) + " cannot be copied");
+            return true;
+        }
+        if (op != "join" && types.isNumeric(t) || (op != "sum" && types.isString(t))) {
+            return false;
+        }
+        string does = op == "sum" ? " adds only numbers" : op == "join" ? " concatenates only string" : " orders only numbers and string";
+        err(l, c, "R-13.112", op + does + ", not " + show(t));
+        return true;
+    }
+
+    // $seqo_Zeile_Spalte_N_Operation aus der Umschreibung, in seine Teile zerlegt; sonst leer
+    static string[] chainOp(string n) {
+        if (n.startsWith("$seqo_")) {
+            return n.split("_");
+        }
+        return [];
     }
 
     // Typ des Ziels von op=, ++ und --, das gelesen und geschrieben wird: Anders als bei = zählt bei
@@ -5916,7 +6202,7 @@ private:
     }
 
     bool placeholderFailsAt(Node e, Node x) mut {
-        i64 xt = probeExpr(x);
+        i64 xt = probeArg(x);
         if (types.isError(xt)) {
             return false;
         }
@@ -5949,9 +6235,7 @@ private:
                 return true;
             }
         }
-        fmtProbe++;
-        i64 vt = probeExpr(e);
-        fmtProbe--;
+        (i64 vt, i64 errors) = remembered(e, -1, Checker::PLACEHOLDER);
         if (types.isError(vt) || !types.isString(types.core(vt))) {
             err(x.line, x.col, "R-8.29", show(xt) + " cannot be used in a placeholder: it has no public toString() without parameters that returns string");
             discard expr(x, -1);
@@ -6373,11 +6657,10 @@ private:
     }
 
     i64 join(i64 a, i64 b) mut {
-        if (types.isError(a)) {
-            return b;
-        }
-        if (types.isError(b)) {
-            return a;
+        // neben einer fehlerhaften Seite gilt die andere; null allein nennt keinen Typ (R-4.40)
+        if (types.isError(a) || types.isError(b)) {
+            i64 o = types.isError(a) ? b : a;
+            return types.kind(o) == TK::Null ? types.error() : o;
         }
         string x = types.prim(a);
         string y = types.prim(b);
@@ -6747,11 +7030,6 @@ private:
         }
         if (op == "<" || op == ">" || op == "<=" || op == ">=") {
             (i64 a, i64 b) = operands(l, r, "cres.core.Comparable");
-            // min und max einer Kette ordnen nur Zahlen und string (R-13.112)
-            if (r.kind == "name" && r.text.startsWith("$seqo") && !types.isError(a) && !types.isNumeric(a) && !types.isString(a)) {
-                err(line, col, "R-13.112", (op == "<" ? "min" : "max") + " orders only numbers and string, not " + show(a));
-                return boolT;
-            }
             compare(a, b, r, line, col);
             return boolT;
         }
@@ -6781,7 +7059,12 @@ private:
             return boolT;
         }
         (i64 a, i64 b) = operands(l, r, "cres.core.Equatable");
-        equality(a, b, r, line, col);
+        // cur != cur aus min und max (NaN): Ein unpassendes Element ist schon an der Operation
+        // gemeldet (R-13.112).
+        bool nan = l.kind == "name" && r.kind == "name" && l.text == r.text && l.text.startsWith("$seq");
+        if (!nan || types.isNumeric(a) || types.isString(a)) {
+            equality(a, b, r, line, col);
+        }
         return boolT;
     }
 
@@ -7202,6 +7485,13 @@ private:
     i64 callInner(Node callee, Node args, i32 line, i32 col) mut {
         if (callee.kind == "name") {
             string nm = callee.text;
+            if (nm == "$fail") {
+                // aus der Umschreibung einer Kette: stets die eingebaute Funktion
+                (bool known, i64 ft, i32 ff) = builtinFunction("fail", args, line, col);
+                lastTarget = Target::named(TargetKind::Builtin, "fail");
+                retFacts = ff;
+                return ft;
+            }
             if (findLocal(nm) >= 0) {
                 i64 t0 = expr(callee, -1);
                 i64 t = nonNullOperand(t0, callee, callee.line, callee.col);
@@ -7285,7 +7575,19 @@ private:
                 return bt;
             }
             i64 mark = loans.length;
+            i64 recvCall = Checker::calleeId(object);
+            if (recvCall >= 0) {
+                Link l = new Link(recvCall, id.line, id.col);
+                l.callee = callee.id;
+                l.name = id.text;
+                l.args = args.kids.length;
+                l.mutable = !Desugar::plainArgs(args);
+                links.push(l);
+            }
             i64 ot0 = expr(object, -1);
+            if (recvCall >= 0) {
+                discard links.pop();
+            }
             if (types.isError(ot0)) {
                 probeArgs(args);
                 retFacts = 0;
@@ -7357,7 +7659,7 @@ private:
             return t;
         }
         if (callee.kind == "static") {
-            return staticCall(callee.kids[0], args, line, col);
+            return staticCall(callee, args, line, col);
         }
         if (callee.kind == "paren" && callee.kids[0].kind == "lambda") {
             ref Node inner = callee.kids[0];
@@ -7465,28 +7767,40 @@ private:
         return x;
     }
 
-    // Hat der Typ eine eigene Methode seq() ohne Parameter (deklariert oder geerbt, bei einem
-    // Typ-Parameter aus einer Schranke)? Dann beginnt x.seq() keine Kette (R-13.109, M41).
+    // Beginnt x.seq() an diesem Typ keine Kette (R-13.109, M41)?
     bool hasOwnSeq(i64 t) mut {
+        return hasOwnStart(t, "seq", 0);
+    }
+
+    // Hat der Typ ein eigenes nm für n Argumente: eine Methode (deklariert oder geerbt, bei einem
+    // Typ-Parameter aus einer Schranke) oder ein Feld mit einem Funktionstyp?
+    bool hasOwnStart(i64 t, string nm, i64 n) mut {
         i64 t0 = types.stripNull(t);
         i64 t1 = types.unformed(t0);
         i64 core = types.core(t1);
         MethodInfo[] ms = [];
         if (types.kind(core) == TK::Named) {
-            ms = p.methodsOf(mut types, core, "seq");
+            ms = p.methodsOf(mut types, core, nm);
         } else if (types.kind(core) == TK::Param) {
             for (i64 c : p.constraintsOf(types.idOf(core))) {
-                for (MethodInfo m : p.methodsOf(mut types, c, "seq")) {
+                for (MethodInfo m : p.methodsOf(mut types, c, nm)) {
                     ms.push(m.copied());
                 }
             }
         }
         for (MethodInfo m : ms) {
-            if (m.params.length == 0) {
+            if (m.params.length == n) {
                 return true;
             }
         }
-        return false;
+        FieldInfo? f = p.fieldOf(mut types, core, nm);
+        if (f == null) {
+            return false;
+        }
+        i64 f0 = types.stripNull(f.ty);
+        i64 f1 = types.unformed(f0);
+        i64 fc = types.core(f1);
+        return types.kind(fc) == TK::Func && types.nmodes(fc) == n;
     }
 
     // Wird Seq hier zu cres.core.Seq aufgelöst (R-13.109, M41)?
@@ -7586,34 +7900,90 @@ private:
         return false;
     }
 
-    // Hat der Typ (oder eine Schranke des Typ-Parameters) eine eigene Methode seqFrom mit einem
-    // Parameter? Dann beginnt x.seqFrom(k) keine Kette (M47).
+    // Beginnt x.seqFrom(k) an diesem Typ keine Kette (M47)?
     bool hasOwnSeqFrom(i64 t) mut {
-        i64 t0 = types.stripNull(t);
-        i64 t1 = types.unformed(t0);
-        i64 core = types.core(t1);
-        MethodInfo[] ms = [];
-        if (types.kind(core) == TK::Named) {
-            ms = p.methodsOf(mut types, core, "seqFrom");
-        } else if (types.kind(core) == TK::Param) {
-            for (i64 c : p.constraintsOf(types.idOf(core))) {
-                for (MethodInfo m : p.methodsOf(mut types, c, "seqFrom")) {
-                    ms.push(m.copied());
+        return hasOwnStart(t, "seqFrom", 1);
+    }
+
+    // R-13.111: Der Vergleich von sortedWith darf Typen nehmen, in die sich das Element umwandeln lässt.
+    // Einen Puffer eigener Werte ($seqv) sortiert die Umschreibung mit sortBy, das genau den Typ des
+    // Elements verlangt; auf die Rückmeldung w ruft sie den Vergleich f stattdessen je Paar auf.
+    void orderTypes(Node callee, i64 buffer, Node f, Node id) mut {
+        if (types.kind(buffer) != TK::Vector || callee.kind != "member" || !callee.kids[0].text.startsWith("$seqv")) {
+            return;
+        }
+        i64 e = types.arg(buffer, 0);
+        ArgShape s = shapeOf(f);
+        i64[] tys = [];
+        bool fits = true;
+        if (s.kind == 4) {
+            for (PInfo x : s.lparams) {
+                tys.push(x.ty);
+                fits = fits && x.mode == Mode::Read;
+            }
+        } else if (s.kind == 0) {
+            i64 ft = types.unformed(s.ty);
+            if (types.kind(ft) == TK::Func) {
+                for (i64 i = 0; i < types.nmodes(ft); i++) {
+                    tys.push(types.arg(ft, i));
+                    fits = fits && types.mode(ft, i) == Mode::Read;
                 }
             }
         }
-        for (MethodInfo m : ms) {
-            if (m.params.length == 1) {
-                return true;
-            }
+        if (!fits || tys.length != 2 || (tys[0] == e && tys[1] == e)) {
+            return;
         }
-        return false;
+        if (assignable(e, tys[0]) && assignable(e, tys[1])) {
+            chainSignal("w", id);
+        }
     }
 
     // Rückmeldung an den Abgleich der Ketten (M41, ChainSettle); id ist ein erzeugter
     // Bezeichner, den die Umschreibung an die Stelle des Anfangs der Kette gesetzt hat
     void chainSignal(string kind, Node id) mut {
         chainSigs.push(file.toString() + "|" + Desugar::key(kind, id.line, id.col));
+    }
+
+    // Nummer des Aufrufziels, wenn der Ausdruck ein Aufruf ist, sonst -1
+    static i64 calleeId(Node e) {
+        if (e.kind == "paren") {
+            return Checker::calleeId(e.kids[0]);
+        }
+        return e.kind == "call" ? e.kids[0].id : -1;
+    }
+
+    // Eine Kette, deren Anfang (start an der Stelle line:col, Aufrufziel callee) nicht umgeschrieben ist
+    // (R-13.109): Schuld ist das erste Glied dahinter, das eine Kette nicht kennt. Sind alle recht, steht
+    // sie als Wert da.
+    void notAChain(Node callee, i32 line, i32 col, string start) mut {
+        i64 id = callee.id;
+        for (i64 i = links.length - 1; i >= 0 && id >= 0; i--) {
+            if (links[i].recv != id) {
+                break;
+            }
+            i32 ll = links[i].line;
+            i32 lc = links[i].col;
+            string nm = links[i].name;
+            i64 n = links[i].args;
+            if (links[i].callee < 0) {
+                err(ll, lc, "R-13.113", "for over a chain borrows the elements read-only; mut is not allowed");
+                return;
+            }
+            string msg = "";
+            if (!Desugar::isLink(nm, n)) {
+                bool known = Desugar::isLink(nm, 0) || Desugar::isLink(nm, 1) || Desugar::isLink(nm, 2);
+                msg = known ? nm + " does not take " + Checker::countOf(n, "argument") + " in a chain" : nm + " is not a stage or terminal operation of a chain";
+            } else if (links[i].mutable) {
+                msg = nm + " does not take an argument with mut in a chain";
+            }
+            if (msg != "") {
+                err(ll, lc, "R-13.109", msg);
+                return;
+            }
+            id = links[i].callee;
+        }
+        string rest = callee.text == "safe" ? " behind ?. must be followed by stages and a terminal operation" : " must be followed by stages and a terminal operation, or be the source of for";
+        err(line, col, "R-13.109", "A chain is not a value: " + start + rest);
     }
 
     i64 methodCall(i64 ot, Node callee, Node id, Node args, i32 line, i32 col) mut {
@@ -7636,7 +8006,7 @@ private:
         // seq() einer Klasse bleibt ein gewöhnlicher Aufruf
         if (nm == "seq" && args.kids.length == 0 && !types.isError(core)) {
             if (!hasOwnSeq(core)) {
-                err(id.line, id.col, "R-13.109", "A chain is not a value: seq() must be followed by stages and a terminal operation, or be the source of for");
+                notAChain(callee, id.line, id.col, "seq()");
                 pendingRecv = null;
                 retFacts = 0;
                 return types.error();
@@ -7645,7 +8015,7 @@ private:
         // M47: ebenso seqFrom(k)
         if (nm == "seqFrom" && args.kids.length == 1 && !types.isError(core)) {
             if (!hasOwnSeqFrom(core)) {
-                err(id.line, id.col, "R-13.109", "A chain is not a value: seqFrom(k) must be followed by stages and a terminal operation, or be the source of for");
+                notAChain(callee, id.line, id.col, "seqFrom(k)");
                 pendingRecv = null;
                 retFacts = 0;
                 return types.error();
@@ -7653,6 +8023,14 @@ private:
         }
         (bool isBuiltin, MethodInfo[] bcands) = builtinMethods(core, nm);
         if (isBuiltin) {
+            if (nm == "push" && callee.kids[0].text.startsWith("$seqo_") && unfitElement(callee.kids[0].text, args.kids[0].kids[0].kids[1])) {
+                pendingRecv = null;
+                retFacts = 0;
+                return types.error();
+            }
+            if (nm == "sortBy" && args.kids.length == 1 && collectChains) {
+                orderTypes(callee, core, args.kids[0].kids[0], id);
+            }
             return invoke(bcands, args, line, col, 3, core, nm);
         }
         Place? recv = take(mut pendingRecv);
@@ -7723,7 +8101,8 @@ private:
         }
     }
 
-    i64 staticCall(Node sr, Node args, i32 line, i32 col) mut {
+    i64 staticCall(Node callee, Node args, i32 line, i32 col) mut {
+        ref Node sr = callee.kids[0];
         ref Node ownerNode = sr.kids[0];
         ref Node mem = sr.kids[1];
         string nm = mem.text;
@@ -7749,7 +8128,12 @@ private:
         i64 owner = resolveTN(ownerNode, sr.line, sr.col);
         // R-13.109: Seq::range nur als Anfang einer Kette
         if (nm == "range" && types.kind(owner) == TK::Named && p.defs[types.idOf(owner)].pkg == "cres.core" && p.defs[types.idOf(owner)].name == "Seq") {
-            err(mem.line, mem.col, "R-13.109", "A chain is not a value: Seq::range must be followed by stages and a terminal operation, or be the source of for");
+            i64 n = args.kids.length;
+            if (n == 2 || n == 3) {
+                notAChain(callee, mem.line, mem.col, "Seq::range");
+            } else {
+                err(mem.line, mem.col, "R-13.109", "Seq::range takes two or three arguments, not " + n.toString());
+            }
             probeArgs(args);
             retFacts = 0;
             return types.error();
@@ -8172,28 +8556,22 @@ private:
 
     // Zahl der Fehler im Argument e, wenn es gegen want geprüft wird
     i64 errorsIn(Node e, i64 want) mut {
-        i64 level = counted;
-        i64 seen = silenced;
-        counted = quiet + 1;
-        silenced = 0;
-        ProbeState st = beginProbe();
-        asArgument = true;
-        discard expr(e, want);
-        asArgument = false;
-        endProbe(mut st);
-        i64 n = silenced;
-        counted = level;
-        silenced = seen;
-        return n;
+        (i64 t, i64 errors) = remembered(e, want, Checker::ARGUMENT);
+        return errors;
     }
 
     // R-7.17: Ein Argument, das selbst falsch ist, hat keinen Typ, nach dem sich eine Variante wählen
-    // ließe. Meldet dessen Fehler; true, wenn es einen gab.
+    // ließe. Meldet dessen Fehler; true, wenn es einen gab, auch einen schon gemeldeten (eine Variable,
+    // deren Wert falsch ist).
     bool argsFail(Node args, ArgShape[] shapes) mut {
         bool any = false;
         for (i64 i = 0; i < shapes.length; i++) {
             ref Node x = args.kids[i].kids[0];
-            if (shapes[i].kind != 0 || !types.unfinished(shapes[i].ty) || Checker::endsEmpty(x) || errorsIn(x, -1) == 0) {
+            if (shapes[i].kind != 0 || !types.unfinished(shapes[i].ty) || Checker::endsEmpty(x)) {
+                continue;
+            }
+            if (errorsIn(x, -1) == 0) {
+                any = any || types.isError(shapes[i].ty);
                 continue;
             }
             discard expr(x, -1);
@@ -8372,11 +8750,7 @@ private:
             if (!needed) {
                 continue;
             }
-            ProbeState st = beginProbe();
-            asArgument = true;
-            i64 lt = expr(args.kids[i].kids[0], -1);
-            asArgument = false;
-            endProbe(mut st);
+            (i64 lt, i64 errors) = remembered(args.kids[i].kids[0], -1, Checker::ARGUMENT);
             if (types.kind(lt) == TK::Func) {
                 shapes[i].lret = types.arg(lt, types.nargs(lt) - 1);
             }
@@ -9435,35 +9809,32 @@ private:
         i32 sync = syncNext;
         i64 syncFrame = syncScope;
         syncNext = 0;
+        i64 firstId = nextId;
         i64 result = types.error();
-        bool needPass = true;
         Frame frame = new Frame(null, isOwn);
-        if (!outer.dead && outer.nonnull.items.length > 0) {
-            // Der erste Durchlauf läuft auf Verdacht (wie bei Schleifen, M7): Hebt er keine Verengung
-            // vom Anfang auf, ist er der endgültige; sonst wird er zurückgenommen.
-            ProbeState first = beginSpec();
-            (i64 r0, Frame f0) = lambdaPass(isOwn, ps, body, hasRet, rk, rty, rmut, sync, line, col);
-            if (!Checker::clearsAny(f0, outer)) {
-                commitSpec();
-                result = r0;
-                frame = f0;
-                needPass = false;
-            } else {
-                rollbackSpec(mut first);
-                bool more = unnarrowClears(f0);
-                while (more) {
-                    ProbeState st = beginProbe();
-                    (i64 r1, Frame f1) = lambdaPass(isOwn, ps, body, hasRet, rk, rty, rmut, sync, line, col);
-                    endProbe(mut st);
-                    more = unnarrowClears(f1);
-                }
+        while (true) {
+            if (flow.dead || flow.nonnull.items.length == 0) {
+                (i64 r, Frame f) = lambdaPass(isOwn, ps, body, hasRet, rk, rty, rmut, sync, line, col);
+                result = r;
+                frame = f;
+                break;
             }
+            // Durchlauf auf Verdacht (wie bei Schleifen, M7): Hebt er keine Verengung vom Anfang auf, ist er
+            // der endgültige; sonst wird er zurückgenommen.
+            ProbeState st = beginSpec();
+            (i64 r, Frame f) = lambdaPass(isOwn, ps, body, hasRet, rk, rty, rmut, sync, line, col);
+            if (!Checker::clearsAny(f, st.flow)) {
+                commitSpec();
+                result = r;
+                frame = f;
+                break;
+            }
+            rollbackSpec(mut st);
+            unnarrowClears(f);
         }
-        if (needPass) {
-            (i64 r2, Frame f2) = lambdaPass(isOwn, ps, body, hasRet, rk, rty, rmut, sync, line, col);
-            result = r2;
-            frame = f2;
-        }
+        // Die Variablen des Rumpfs gibt es danach nicht mehr. Ihre Nummern werden wieder frei: Eine Probe
+        // und die Prüfung nach ihr vergeben im Rumpf dieselben (remembered).
+        nextId = firstId;
         return lambdaCaptures(isOwn, frame, result, sync, syncFrame, outer, outerLoans, line, col);
     }
 
@@ -9477,16 +9848,13 @@ private:
         return false;
     }
 
-    // Verengungen am Anfang des Rumpfs aufheben, die er aufhebt; true: eine fiel weg
-    bool unnarrowClears(Frame f) mut {
-        bool any = false;
+    // Verengungen am Anfang des Rumpfs aufheben, die er aufhebt
+    void unnarrowClears(Frame f) mut {
         for (i64 id : f.clears.items) {
             if (flow.nonnull.has(id)) {
                 flow.unnarrow(id, "R-6.13");
-                any = true;
             }
         }
-        return any;
     }
 
     // Ein Durchlauf durch den Rumpf eines Lambdas ab dem aktuellen Stand; liefert den Typ und den

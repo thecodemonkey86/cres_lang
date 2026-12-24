@@ -35,14 +35,32 @@ pub struct Diag {
 }
 
 /// M43: Der Parameter des Lambdas von flatMap heißt nach der Umschreibung `name$N`
-/// (`cres_syntax::desugar`); Meldungen zeigen `name`.
+/// (`cres_syntax::desugar`); Meldungen zeigen `name`. Die Hilfsvariablen einer Kette haben für den
+/// Leser keinen Namen: `$seqN` steht für ihr Element, `$seqsN`, `$seqzN` und `$seqkN` für ihre Quelle.
+/// Vor dem Rest eines Pfads fällt die Wurzel weg (`$seqrN.items`, `$seqgN.items`).
 pub fn unhide(m: String) -> String {
     if !m.contains('$') {
         return m;
     }
     let mut out = String::new();
     let (mut word, mut held, mut digits) = (false, false, false);
-    for c in m.chars() {
+    let mut from = 0;
+    for (i, c) in m.char_indices() {
+        if i < from {
+            continue;
+        }
+        if c == '$' && !word && !held && m[i..].starts_with("$seq") {
+            let kind = &m[i + 4..];
+            from = m[i..].find(|c: char| c != '$' && c != '_' && !c.is_alphanumeric()).map_or(m.len(), |n| i + n);
+            if kind.starts_with(['r', 'g']) && m[from..].starts_with('.') {
+                from += 1;
+                continue;
+            }
+            out.push_str(if out.is_empty() { "The " } else { "the " });
+            out.push_str(if kind.starts_with(['s', 'z', 'k', 'r', 'g']) { "source" } else { "element" });
+            out.push_str(" of the chain");
+            continue;
+        }
         if digits && c.is_ascii_digit() {
             continue;
         }
@@ -181,8 +199,8 @@ pub fn settle_chains(mut ws: project::Workspace) -> project::Workspace {
     ws
 }
 
-/// Gibt es eine Klasse oder ein Mixin mit einer Methode `seq()` ohne Parameter, und einen Typ
-/// `Seq` außerhalb von `cres.core`?
+/// Gibt es eine Klasse oder ein Mixin mit einer Methode `seq()` ohne Parameter oder einem Feld
+/// `seq`, und einen Typ `Seq` außerhalb von `cres.core`?
 fn seq_lookalikes(ws: &project::Workspace) -> (bool, bool) {
     if !ws.files.iter().any(|f| f.chains.any()) {
         return (false, false);
@@ -201,7 +219,11 @@ fn seq_lookalikes(ws: &project::Workspace) -> (bool, bool) {
                 TopDecl::Main(_) => continue,
             };
             seq_type |= name == "Seq" && !core;
-            own_seq |= members.iter().any(|m| matches!(m, ClassMember::Method(md) if md.name.name == "seq" && md.params.is_empty()));
+            own_seq |= members.iter().any(|m| match m {
+                ClassMember::Method(md) => md.name.name == "seq" && md.params.is_empty(),
+                ClassMember::Field(f) => f.name.name == "seq",
+                _ => false,
+            });
         }
     }
     (own_seq, seq_type)

@@ -1,0 +1,40 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-6.13, R-6.9, R-13.110
+// Erwartet: Ausgabe "5 - - \n1 1 1 - - - \n1\n5 - "; Exit-Code 0
+// Hebt eine spätere Stufe oder die Schleife um die Kette eine Verengung auf, ist das Element schon in
+// der früheren Stufe nullbar.
+class Text {
+public:
+    static string of(i64?[] xs) {
+        string s = "";
+        for (i64? x : xs) {
+            s += (x == null ? "-" : x.toString()) + " ";
+        }
+        return s;
+    }
+}
+
+i32 main(string[] args) {
+    i64[] xs = [1, 2, 3];
+    i64? n = 5;
+    var r = xs.seq().map((i64 x) => n).filter((i64? y) => { n = null; return true; }).toVector();
+    print(Text::of(r));
+    i64? m = 1;
+    string all = "";
+    for (i64 k = 0; k < 2; k++) {
+        var part = xs.seq().map((i64 x) => m).toVector();
+        all += Text::of(part);
+        m = null;
+    }
+    print(all);
+    i64? q = 4;
+    print(xs.seq().map((i64 x) => q).filter((i64? y) => { q = null; return y != null; }).count().toString());
+    i64? p = 5;
+    i64?[] seen = [];
+    for (i64? y : xs.seq().take(2).map((i64 x) => p)) {
+        seen.push(y);
+        p = null;
+    }
+    print(Text::of(seen));
+    return 0;
+}

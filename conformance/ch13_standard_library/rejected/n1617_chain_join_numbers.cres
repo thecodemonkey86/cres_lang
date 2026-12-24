@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.112
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (join verbindet nur Texte).
+i32 main(string[] args) {
+    i64[] v = [1, 1, 2];
+    print(v.seq()
+        .filter((i64 x) => x > 0)
+        .join(",")); // FEHLER
+    return 0;
+}

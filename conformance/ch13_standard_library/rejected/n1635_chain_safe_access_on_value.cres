@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-6.16
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Wert vor ?. ist nie null).
+class Node {
+public:
+    string[] tags = [];
+}
+
+i32 main(string[] args) {
+    Node n = new Node();
+    i64? k = n?.tags.seq().count(); // FEHLER
+    print((k ?? 0).toString());
+    return 0;
+}

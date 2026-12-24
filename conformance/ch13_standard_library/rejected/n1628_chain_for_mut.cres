@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.113
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (for über eine Kette leiht die Elemente nur lesend).
+class P {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class S {
+public:
+    static i64 take(own P p) { return p.n; }
+}
+
+i32 main(string[] args) {
+    P[] v = [new P(1), new P(2)];
+    for (mut P p : mut v.seq().filter((P x) => x.n > 1)) { // FEHLER
+        p.n = 0;
+    }
+    return 0;
+}

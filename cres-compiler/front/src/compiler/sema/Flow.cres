@@ -238,6 +238,19 @@ public:
         return true;
     }
 
+    // gleiche Einträge?
+    bool sameItems(IdMap o) {
+        if (!sameKeys(o)) {
+            return false;
+        }
+        for (i64 i = 0; i < vals.length; i++) {
+            if (vals[i] != o.vals[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     bool sameKeys(IdMap o) {
         if (keys.length != o.keys.length) {
             return false;
@@ -334,6 +347,13 @@ public:
         return dead == o.dead && IdSet::sameBelow(nonnull.items, o.nonnull.items, limit)
             && IdSet::sameBelow(unassigned.items, o.unassigned.items, limit)
             && moved.sameBelow(o.moved, limit) && lost.sameBelow(o.lost, limit);
+    }
+
+    // Derselbe Stand in allen Teilen (für das Gedächtnis der Proben); meist sind es dieselben Mengen
+    bool identical(Flow o) {
+        return dead == o.dead && (same(nonnull, o.nonnull) || nonnull.same(o.nonnull))
+            && (same(unassigned, o.unassigned) || unassigned.same(o.unassigned))
+            && (same(moved, o.moved) || moved.sameItems(o.moved)) && (same(lost, o.lost) || lost.sameItems(o.lost));
     }
 
     // gleiche Fakten (für den Fixpunkt an Schleifenköpfen)

@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-10.7, R-13.113
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Stufe gehört zum Lambda, nicht zum Rumpf der Schleife).
+class P {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class S {
+public:
+    static i64 take(own P p) { return p.n; }
+}
+
+i32 main(string[] args) {
+    i64[] a = [1, 2];
+    P q = new P(7);
+    for (i64 x : a.seq().map((i64 y) => S::take(q))) { // FEHLER
+        print(x.toString());
+        break;
+    }
+    return 0;
+}

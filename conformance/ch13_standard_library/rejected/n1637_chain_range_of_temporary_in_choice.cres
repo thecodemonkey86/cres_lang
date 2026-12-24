@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (den Zwischenwert unter dem Bereich hält nach der Auswahl nichts mehr).
+class Make {
+public:
+    static i64[] list() { return [1, 2, 3]; }
+}
+
+i32 main(string[] args) {
+    i64[] w = [4, 5];
+    bool c = args.length == 0;
+    i64 k = (c ? Make::list()[0..2] : w[0..1]).seq().take(1).sum(); // FEHLER
+    print(k.toString());
+    return 0;
+}

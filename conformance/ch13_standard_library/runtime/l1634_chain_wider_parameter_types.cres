@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-4.6, R-13.111, R-13.112
+// Erwartet: Ausgabe "2\n9\n2\ntrue\n6\n6\n3\n3\n3\n2\n2\n6\n3\na,,b\n7\ny,x\n7\n4\n3\n3\n2"; Exit-Code 0
+// Ein Parameter des Arguments darf jeden Typ haben, in den sich das Element nach R-4.6 umwandeln lässt:
+// ein breiterer Zahlentyp, T? und eine Basisklasse, im Lambda wie im Funktionswert.
+class Animal {
+public:
+    i64 legs = 4;
+    constructor(i64 legs) { this.legs = legs; }
+    copy(Animal other) { this.legs = other.legs; }
+}
+
+class Dog : Animal {
+public:
+    string name;
+    constructor(string name, i64 legs) : base(legs) { this.name = name; }
+    copy(Dog other) { this.name = other.name; }
+}
+
+i32 main(string[] args) {
+    i32[] v = [1, 3, 2];
+    print(v.seq().filter((f64 x) => x / 2.0 > 0.6).count().toString());
+    own Func<i64, i64> f = own (i64 x) => x + 1;
+    print(v.seq().map(f).sum().toString());
+    own Func<i64, bool> big = own (i64 x) => x > 1;
+    print(v.seq().filter(big).count().toString());
+    print(v.seq().any(big).toString());
+    own Func<i64, i64, i64> add = own (i64 a, i64 x) => a + x;
+    i64 zero = 0;
+    print(v.seq().fold(zero, add).toString());
+    print(v.seq().fold(0, (i64 a, i64 x) => a + x).toString());
+    print(v.seq().sortedBy((i64 x) => 0 - x).first()?.toString() ?? "-");
+    own Func<i64, i64> neg = own (i64 x) => 0 - x;
+    print(v.seq().minBy(neg)?.toString() ?? "-");
+    print(v.seq().maxBy((f64 x) => x)?.toString() ?? "-");
+    print(v.seq().takeWhile((i64? x) => (x ?? 0) != 2).count().toString());
+    print(v.seq().groupBy((i64 x) => x % 2).length().toString());
+    print(v.seq().flatMap((i64 x) => Seq::range(0, x)).count().toString());
+    string[] s = ["a", "", "b"];
+    print(s.seq().filter((string? t) => t != null).count().toString());
+    print(s.seq().map((string? t) => t ?? "-").join(","));
+    Dog[] dogs = [new Dog("x", 4), new Dog("y", 3)];
+    print(dogs.seq().map((Animal a) => a.legs).sum().toString());
+    print(dogs.seq().sortedBy((Animal a) => a.legs).map((Dog d) => d.name).join(","));
+    own Func<Animal, i64> legs = own (Animal a) => a.legs;
+    print(dogs.seq().map(legs).sum().toString());
+    dogs.seq().forEach((Animal a) => print(a.legs.toString()));
+    for (i64 x : v.seq().filter((i64 y) => y > 1)) {
+        print(x.toString());
+    }
+    return 0;
+}

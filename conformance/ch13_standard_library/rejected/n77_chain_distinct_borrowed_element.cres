@@ -1,5 +1,5 @@
 // Konformitätstest Kapitel 13 – muss abgelehnt werden.
-// Regel: R-5.3, R-13.111
+// Regel: R-13.111, R-5.26
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Element ist ein Borrow auf die Quelle und nicht kopierbar).
 class Key {
     import Hashable;

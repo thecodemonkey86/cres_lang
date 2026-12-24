@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-8.17, R-13.115
+// Erwartet: Ausgabe "6\n0,0,1,1\n3\n8"; Exit-Code 0
+// Der Parameter von flatMap gilt nur in seinem Lambda: Danach darf eine Stufe, eine weitere Kette oder
+// eine Variable denselben Namen haben.
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    print(v.seq().flatMap((i64 x) => [x, x]).map((i64 x) => x).sum().toString());
+    print(v.seq().enumerate().flatMap((i64 a, i64 b) => [a, a]).map((i64 a) => a.toString()).join(","));
+    i64 x = v.seq().flatMap((i64 y) => [y]).sum();
+    print(x.toString());
+    i64 a = v.seq().flatMap((i64 y) => [y, y]).flatMap((i64 y) => [y, 0]).count();
+    print(a.toString());
+    return 0;
+}

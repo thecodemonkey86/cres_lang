@@ -1,0 +1,133 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-10.14, R-13.110
+// Erwartet: Ausgabe "<1>1<2>1<3>1<4>1<5>1<6>1<7>1<8>1q</8></7></6></5></4></3></2></1>\n16\n16\n1\n21"; Exit-Code 0
+// Die Prüfzeit wächst mit der Tiefe nur linear: Jede Probe eines Ausdrucks gilt für alle weiteren beim selben
+// Stand, und Schleifen und Lambdas werden nicht je Ebene mehrmals geprüft.
+class Once {
+public:
+    static R call<R>(Func<i64, R> f) { return f(1); }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1];
+    string x = "q";
+    print($"{v.seq().map((i64 a1) => $"<1>{a1}{v.seq().map((i64 a2) => $"<2>{a2}{v.seq().map((i64 a3) => $"<3>{a3}{v.seq().map((i64 a4) => $"<4>{a4}{v.seq().map((i64 a5) => $"<5>{a5}{v.seq().map((i64 a6) => $"<6>{a6}{v.seq().map((i64 a7) => $"<7>{a7}{v.seq().map((i64 a8) => $"<8>{a8}{x}</8>").join("")}</7>").join("")}</6>").join("")}</5>").join("")}</4>").join("")}</3>").join("")}</2>").join("")}</1>").join("")}");
+    print(v.seq().map((i64 b0) => b0
+        + v.seq().map((i64 b1) => b1
+        + v.seq().map((i64 b2) => b2
+        + v.seq().map((i64 b3) => b3
+        + v.seq().map((i64 b4) => b4
+        + v.seq().map((i64 b5) => b5
+        + v.seq().map((i64 b6) => b6
+        + v.seq().map((i64 b7) => b7
+        + v.seq().map((i64 b8) => b8
+        + v.seq().map((i64 b9) => b9
+        + v.seq().map((i64 b10) => b10
+        + v.seq().map((i64 b11) => b11
+        + v.seq().map((i64 b12) => b12
+        + v.seq().map((i64 b13) => b13
+        + v.seq().map((i64 b14) => b14
+        + 1).sum()).sum()).sum()).sum()).sum()).sum()).sum()).sum()).sum()).sum()).sum()).sum()).sum()).sum()).sum().toString());
+    print(Once::call((i64 c0) => c0
+        + Once::call((i64 c1) => c1
+        + Once::call((i64 c2) => c2
+        + Once::call((i64 c3) => c3
+        + Once::call((i64 c4) => c4
+        + Once::call((i64 c5) => c5
+        + Once::call((i64 c6) => c6
+        + Once::call((i64 c7) => c7
+        + Once::call((i64 c8) => c8
+        + Once::call((i64 c9) => c9
+        + Once::call((i64 c10) => c10
+        + Once::call((i64 c11) => c11
+        + Once::call((i64 c12) => c12
+        + Once::call((i64 c13) => c13
+        + Once::call((i64 c14) => c14
+        + 1))))))))))))))).toString());
+    i64 n = 0;
+    for (i64 k0 = 0; k0 < 1; k0++) {
+        for (i64 k1 = 0; k1 < 1; k1++) {
+            for (i64 k2 = 0; k2 < 1; k2++) {
+                for (i64 k3 = 0; k3 < 1; k3++) {
+                    for (i64 k4 = 0; k4 < 1; k4++) {
+                        for (i64 k5 = 0; k5 < 1; k5++) {
+                            for (i64 k6 = 0; k6 < 1; k6++) {
+                                for (i64 k7 = 0; k7 < 1; k7++) {
+                                    for (i64 k8 = 0; k8 < 1; k8++) {
+                                        for (i64 k9 = 0; k9 < 1; k9++) {
+                                            for (i64 k10 = 0; k10 < 1; k10++) {
+                                                for (i64 k11 = 0; k11 < 1; k11++) {
+                                                    for (i64 k12 = 0; k12 < 1; k12++) {
+                                                        for (i64 k13 = 0; k13 < 1; k13++) {
+                                                            for (i64 k14 = 0; k14 < 1; k14++) {
+                                                                for (i64 k15 = 0; k15 < 1; k15++) {
+                                                                    for (i64 k16 = 0; k16 < 1; k16++) {
+                                                                        for (i64 k17 = 0; k17 < 1; k17++) {
+                                                                            for (i64 k18 = 0; k18 < 1; k18++) {
+                                                                                for (i64 k19 = 0; k19 < 1; k19++) {
+                                                                                    n++;
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    print(n.toString());
+    while (n < 2) {
+        while (n < 3) {
+            while (n < 4) {
+                while (n < 5) {
+                    while (n < 6) {
+                        while (n < 7) {
+                            while (n < 8) {
+                                while (n < 9) {
+                                    while (n < 10) {
+                                        while (n < 11) {
+                                            while (n < 12) {
+                                                while (n < 13) {
+                                                    while (n < 14) {
+                                                        while (n < 15) {
+                                                            while (n < 16) {
+                                                                while (n < 17) {
+                                                                    while (n < 18) {
+                                                                        while (n < 19) {
+                                                                            while (n < 20) {
+                                                                                while (n < 21) {
+                                                                                    n++;
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    print(n.toString());
+    return 0;
+}

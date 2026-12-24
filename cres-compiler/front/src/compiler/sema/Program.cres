@@ -498,10 +498,15 @@ public:
     }
 
     // M43: Der Parameter des Lambdas von flatMap heißt nach der Umschreibung name$N (Desugar);
-    // Meldungen zeigen name
+    // Meldungen zeigen name. Die Hilfsvariablen einer Kette haben für den Leser keinen Namen: $seqN
+    // steht für ihr Element, $seqsN, $seqzN und $seqkN für ihre Quelle. Vor dem Rest eines Pfads fällt
+    // die Wurzel weg ($seqrN.items, $seqgN.items).
     static string unhide(string m) {
         if (!m.contains("$")) {
             return m;
+        }
+        if (m.contains("$seq")) {
+            return Program::unhide(Program::hideChain(m));
         }
         string out = "";
         bool word = false;
@@ -529,6 +534,31 @@ public:
         }
         if (held) {
             out = out + "$";
+        }
+        return out;
+    }
+
+    // Ersetzt die Namen $seq… in einer Meldung
+    static string hideChain(string m) {
+        string[] ps = m.split("$seq");
+        string out = ps[0];
+        for (i64 i = 1; i < ps.length; i++) {
+            string r = ps[i];
+            i64 at = 0;
+            for (char c : r) {
+                if (!c.isLetter() && !c.isDigit() && c != '_' && c != '$') {
+                    break;
+                }
+                at += c.toString().length;
+            }
+            bool path = r.startsWith("r") || r.startsWith("g");
+            if (path && r.substring(at, r.length).startsWith(".")) {
+                out = out + r.substring(at + 1, r.length);
+                continue;
+            }
+            bool source = path || r.startsWith("s") || r.startsWith("z") || r.startsWith("k");
+            out = out + (out == "" ? "The " : "the ") + (source ? "source" : "element") + " of the chain";
+            out = out + r.substring(at, r.length);
         }
         return out;
     }

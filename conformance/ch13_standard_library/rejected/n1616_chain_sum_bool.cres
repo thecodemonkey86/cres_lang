@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.112
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (sum addiert nur Zahlen).
+i32 main(string[] args) {
+    i64[] v = [1, 1, 2];
+    var n = v.seq()
+        .map((i64 x) => x > 1)
+        .sum(); // FEHLER
+    return 0;
+}

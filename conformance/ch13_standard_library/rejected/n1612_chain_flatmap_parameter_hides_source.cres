@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.17, R-13.115
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Parameter von flatMap verdeckt den der Methode).
+class Sum {
+public:
+    static i64 of(i64[] v) {
+        return v.seq().flatMap((i64 v) => [v]).sum(); // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    print(Sum::of([1, 2]).toString());
+    return 0;
+}

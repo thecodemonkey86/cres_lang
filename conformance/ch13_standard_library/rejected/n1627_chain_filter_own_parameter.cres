@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.3, R-13.111
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (filter reicht das Element weiter; das Lambda darf es nicht übernehmen).
+class P {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class S {
+public:
+    static i64 take(own P p) { return p.n; }
+}
+
+i32 main(string[] args) {
+    P[] v = [new P(1), new P(2)];
+    i64 x = v.seq()
+        .filter((own P p) => p.n > 1) // FEHLER
+        .count();
+    print(x.toString());
+    return 0;
+}

@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.109, R-13.110, R-13.114, R-13.117
+// Erwartet: Ausgabe "4\n4\n12\n12\n11\n5\n6\n3"; Exit-Code 0
+// Dasselbe unter einer Auswahl: Gebunden wird zuerst sie, dann der Ort darunter. Sie bleibt danach
+// benutzbar, denn die Kette leiht nur.
+class Source {
+public:
+    i64[] v = [3, 1, 2];
+    ref i64[] view() { return this.v; }
+    i64 largest() { return this.view().seq().sortedBy((i64 x) => 0 - x).first() ?? 0; }
+}
+
+class Make {
+public:
+    static const i64[][] TABLE = [[4, 5], [6]];
+    static Source source() { return new Source(); }
+    static shared Source common() { return new Source(); }
+    static (i64[], string) pair() { return ([4, 5, 6], "x"); }
+    static i64[] list() { return [7, 8, 9]; }
+    static i64 zero() { return 0; }
+}
+
+i32 main(string[] args) {
+    Source h = new Source();
+    Source k = new Source();
+    bool c = args.length == 0;
+    i64[] w = [1, 2, 3];
+    print((c ? h : k).v.seq().take(2).sum().toString());
+    print((c ? h : k).view().seq().take(2).sum().toString());
+    print(w.seq().concat((c ? h : k).v.seq()).sum().toString());
+    print(w.seq().concat((c ? h : k).view().seq()).sum().toString());
+    print(w.seq().zip((c ? h : k).v.seq()).map((i64 a, i64 b) => a * b).sum().toString());
+    print((c ? h : Make::source()).v.seq().sorted().skip(1).sum().toString());
+    k.v.push(4);
+    print((c ? k : h).v.seq().skip(2).sum().toString());
+    print(h.v.length.toString());
+    return 0;
+}

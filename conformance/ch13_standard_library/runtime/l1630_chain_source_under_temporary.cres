@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.109, R-13.110, R-13.114, R-13.117, R-13.118
+// Erwartet: Ausgabe "12\n4\n4\n1 3 2\n2\n11\n12\n12\n9\n15\n4\n4\n3\n4\n1\n3"; Exit-Code 0
+// Quelle ist, was for ohne mut durchlaufen kann, mit jeder Stufe dahinter: auch ein Feld, ein Element oder
+// ein Ergebnis ref T unter einem Zwischenwert.
+class Source {
+public:
+    i64[] v = [3, 1, 2];
+    ref i64[] view() { return this.v; }
+    i64 largest() { return this.view().seq().sortedBy((i64 x) => 0 - x).first() ?? 0; }
+}
+
+class Make {
+public:
+    static const i64[][] TABLE = [[4, 5], [6]];
+    static Source source() { return new Source(); }
+    static shared Source common() { return new Source(); }
+    static (i64[], string) pair() { return ([4, 5, 6], "x"); }
+    static i64[] list() { return [7, 8, 9]; }
+    static i64 zero() { return 0; }
+}
+
+i32 main(string[] args) {
+    print(Make::source().v.seq().map((i64 x) => x * 2).sum().toString());
+    print(Make::source().v.seq().take(2).sum().toString());
+    print(Make::source().view().seq().take(2).sum().toString());
+    string s = Make::source().v.seq().sorted().first()?.toString() ?? "-";
+    s = s + " " + (Make::source().v.seq().sortedBy((i64 x) => 0 - x).first()?.toString() ?? "-");
+    print(s + " " + (Make::source().v.seq().reversed().first()?.toString() ?? "-"));
+    print(Make::source().v.seq().chunked(2).count().toString());
+    i64[] w = [1, 2, 3];
+    print(w.seq().zip(Make::source().v.seq()).map((i64 a, i64 b) => a * b).sum().toString());
+    print(w.seq().concat(Make::source().v.seq()).sum().toString());
+    print(Make::source().v.seq().concat(Make::source().view().seq()).sum().toString());
+    print(Make::pair().0.seq().take(2).sum().toString());
+    print([Make::list()][0].seq().take(2).sum().toString());
+    print(Make::common().v.seq().take(2).sum().toString());
+    print(Make::common().view().seq().take(2).sum().toString());
+    print(new Source().largest().toString());
+    print(Make::TABLE[0].seq().take(1).sum().toString());
+    i64[][] m = [[1, 2], [3]];
+    print(m[Make::zero()].seq().take(1).sum().toString());
+    print(new Source().v.seq().take(1).sum().toString());
+    return 0;
+}

@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.119, R-8.18
+// Erwartet: Ausgabe "1\neigenes fail: von Hand"; Exit-Code 2; Fehlerausgabe enthält "chunked: size must be at least 1"
+// Ein Abschnitt unter 1 beendet das Programm, auch in einer Klasse mit einer eigenen Methode fail.
+class Report {
+public:
+    static void fail(string m) { print("eigenes fail: " + m); }
+    static i64 pieces(i64[] v, i64 n) {
+        if (n < 1) {
+            fail("von Hand");
+        }
+        return v.seq().chunked(n).count();
+    }
+}
+
+i32 main(string[] args) {
+    print(Report::pieces([1, 2, 3], 3).toString());
+    print(Report::pieces([1, 2, 3], 0).toString());
+    return 0;
+}

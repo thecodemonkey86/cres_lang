@@ -1,0 +1,50 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-6.16, R-6.17, R-13.109
+// Erwartet: Ausgabe "2\nnull\na!,b!\n-\na\nb\n7\n1\nnone\ntrue\n3\n2\n0\n4\n0\n0"; Exit-Code 0
+// Eine Kette hinter ?. hat den Typ R? ihres Ergebnisses R; ist der Wert davor null, wird der Rest samt den
+// Argumenten der Stufen übersprungen.
+class Node {
+public:
+    string[] tags = [];
+    Node? next = null;
+    i64[]? sizes = null;
+}
+
+class Count {
+public:
+    static i64 seen(mut i64[] log) { log.push(1); return 1; }
+    static Node? node(bool some) { return some ? new Node() : null; }
+}
+
+i32 main(string[] args) {
+    bool yes = args.length == 0;
+    string? s = yes ? "a,b" : null;
+    i64? n = s?.split(",").seq().count();
+    print(n?.toString() ?? "null");
+    s = null;
+    i64? none = s?.split(",").seq().count();
+    print(none?.toString() ?? "null");
+    Node? node = Count::node(yes);
+    node?.tags.push("a");
+    node?.tags.push("b");
+    print(node?.tags.seq().map((string t) => t + "!").join(",") ?? "-");
+    print(node?.next?.tags.seq().map((string t) => t + "!").join(",") ?? "-");
+    node?.tags.seq().forEach((string t) => print(t));
+    node?.next?.tags.seq().forEach((string t) => print(t));
+    i64[] log = [];
+    print((node?.next?.tags.seq().take(Count::seen(mut log)).count() ?? 7).toString());
+    print((node?.tags.seq().take(Count::seen(mut log)).count() ?? 7).toString());
+    print(node?.tags.seq().filter((string t) => t == "x").first() ?? "none");
+    print((node?.tags.seq().any((string t) => t == "b") ?? false).toString());
+    // 1 aus log, dazu die Länge des Ergebnisses
+    print((log.length + (node?.tags.seq().toVector().length ?? 0)).toString());
+    if (node != null) {
+        node.sizes = [3, 1];
+    }
+    print((node?.sizes?.seq().sorted().count() ?? 0).toString());
+    print((Count::node(yes)?.tags.seq().sorted().count() ?? 9).toString());
+    print((node?.sizes?.seq().sum() ?? 0).toString());
+    print((node?.next?.sizes?.seq().sum() ?? 0).toString());
+    print((Count::node(!yes)?.tags.seq().count() ?? 0).toString());
+    return 0;
+}

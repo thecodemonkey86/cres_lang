@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.111, R-5.26
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (distinct legt eine Kopie des Elements ab).
+using cres.core.Equatable;
+using cres.core.Hashable;
+
+class P {
+public:
+    import Hashable;
+    import Equatable<P>;
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    nodiscard override i64 hash() { return n; }
+    nodiscard override bool equals(P o) { return n == o.n; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 1, 2];
+    i64 n = v.seq()
+        .map((i64 x) => new P(x))
+        .distinct() // FEHLER
+        .count();
+    print(n.toString());
+    return 0;
+}

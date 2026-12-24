@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.6, R-13.111
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (i64 lässt sich nicht ohne Verlust in i32 umwandeln).
+i32 main(string[] args) {
+    i64[] v = [3, 1, 2];
+    i64 n = v.seq()
+        .map((i64 x) => x * 2)
+        .sortedBy((i32 x) => 0 - x) // FEHLER
+        .count();
+    print(n.toString());
+    return 0;
+}

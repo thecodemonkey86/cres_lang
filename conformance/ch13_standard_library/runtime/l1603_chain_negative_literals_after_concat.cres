@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.114, R-4.26
+// Erwartet: Ausgabe "2\n-2 0\n-1 3 -1 1\n-6\n-1\n2\n-9223372036854775805\n-7 -8 "; Exit-Code 0
+// Die Stufen hinter concat gelten für beide Teile, auch mit negativen Zahlen darin.
+i32 main(string[] args) {
+    i32[] a = [3];
+    i32[] b = [1];
+    print(a.seq().concat(b.seq()).filter((i32 x) => x > -2).count().toString());
+    print(a.seq().concat(b.seq()).map((i32 x) => -x).map((i32 x) => (x - -1).toString()).join(" "));
+    print(a.seq().concat(b.seq()).flatMap((i32 x) => [-1, x]).map((i32 x) => x.toString()).join(" "));
+    print(a.seq().concat(b.seq()).fold(-10, (own i32 s, i32 x) => s + x).toString());
+    i32? first = a.seq().concat(b.seq()).map((i32 x) => {
+        if (x > 2) {
+            return -1;
+        }
+        return x;
+    }).first();
+    print((first ?? 0).toString());
+    print(a.seq().concat(b.seq()).filter((i32 x) => cast<f64>(x) > -1.5).count().toString());
+    i64? least = a.seq().concat(b.seq()).map((i32 x) => cast<i64>(x) + -9223372036854775808).first();
+    print((least ?? 0).toString());
+    string s = "";
+    for (i32 x : a.seq().concat(b.seq())) {
+        s += (x > 1 ? -7 : -8).toString() + " ";
+    }
+    print(s);
+    return 0;
+}

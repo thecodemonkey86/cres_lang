@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-4.6, R-13.111, R-13.118
+// Erwartet: Ausgabe "1 2 3\n6 4 2\n3 6 9\n4 8 12\n5 10 15\na! b! c!\ny x z\nz x y\n15 12 11 21 27\n6\n1"; Exit-Code 0
+// sortedWith nimmt den Vergleich mit demselben Maß wie die anderen Stufen, gleich ob es Stellen der Quelle
+// oder eigene Werte ordnet; die Reihenfolge bleibt stabil.
+using cres.collections.Vectors;
+
+class Animal {
+public:
+    i64 legs = 4;
+    constructor(i64 legs) { this.legs = legs; }
+    copy(Animal other) { this.legs = other.legs; }
+}
+
+class Dog : Animal {
+public:
+    string name;
+    constructor(string name, i64 legs) : base(legs) { this.name = name; }
+    copy(Dog other) { this.name = other.name; }
+}
+
+i32 main(string[] args) {
+    i32[] v = [3, 1, 2];
+    print(v.seq().sortedWith((i64 a, i64 b) => Vectors::compare(a, b)).map((i32 x) => x.toString()).join(" "));
+    print(v.seq().map((i32 x) => x * 2).sortedWith((i64 a, i64 b) => Vectors::compare(b, a)).map((i32 x) => x.toString()).join(" "));
+    print(v.seq().map((i32 x) => x * 3).sortedWith((i32 a, i64 b) => a < b ? -1 : a > b ? 1 : 0).map((i32 x) => x.toString()).join(" "));
+    own Func<i64, i64, i32> f = own (i64 a, i64 b) => Vectors::compare(a, b);
+    print(v.seq().map((i32 x) => x * 4).sortedWith(f).map((i32 x) => x.toString()).join(" "));
+    print(v.seq().map((i32 x) => x * 5).sortedWith((i32 a, i32 b) => Vectors::compare(a, b)).map((i32 x) => x.toString()).join(" "));
+    string[] s = ["b", "c", "a"];
+    print(s.seq().map((string t) => t + "!").sortedWith((string? a, string? b) => Vectors::compare(a ?? "", b ?? "")).join(" "));
+    Dog[] dogs = [new Dog("x", 4), new Dog("y", 3), new Dog("z", 5)];
+    print(dogs.seq().map((Dog d) => copy(d)).sortedWith((Animal a, Animal b) => Vectors::compare(a.legs, b.legs)).map((Dog d) => d.name).join(" "));
+    print(dogs.seq().sortedWith((Animal a, Animal b) => Vectors::compare(b.legs, a.legs)).map((Dog d) => d.name).join(" "));
+    // gleiche Zehner bleiben in der Reihenfolge der Quelle
+    i32[] w = [21, 15, 12, 27, 11];
+    print(w.seq().map((i32 x) => x + 0).sortedWith((i64 a, i64 b) => Vectors::compare(a / 10, b / 10)).map((i32 x) => x.toString()).join(" "));
+    print(v.seq().map((i32 x) => x * 2).sortedWith((i64 a, i64 b) => Vectors::compare(b, a)).first()?.toString() ?? "-");
+    print(v.seq().map((i32 x) => x * 2).filter((i32 x) => x > 2).sortedWith((i64 a, i64 b) => Vectors::compare(a, b)).skip(1).toVector().length.toString());
+    return 0;
+}

@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-4.32
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile ([] braucht einen Typ aus dem Kontext).
+i32 main(string[] args) {
+    i64[] v = [1, 1, 2];
+    var r = v.seq()
+        .map((i64 x) => []) // FEHLER
+        .first();
+    return 0;
+}

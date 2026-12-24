@@ -1,16 +1,14 @@
 // Konformitätstest Kapitel 13 – muss abgelehnt werden.
 // Regel: R-7.26, R-13.111
-// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Point erfüllt Hashable nicht).
-class Point {
-    import Equatable<Point>;
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (T ist kopierbar, erfüllt Hashable aber nicht).
+class Count {
 public:
-    i64 x;
-    constructor(i64 x) { this.x = x; }
-    bool equals(Point other) { return x == other.x; }
+    static i64 different<T : Copyable & Equatable<T>>(T[] xs) {
+        return xs.seq().distinct().count(); // FEHLER
+    }
 }
 
 i32 main(string[] args) {
-    i64[] xs = [1, 2];
-    i64 n = xs.seq().map((i64 i) => new Point(i)).distinct().count(); // FEHLER
+    print(Count::different([1, 2, 1]).toString());
     return 0;
 }

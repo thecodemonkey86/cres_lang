@@ -45,7 +45,7 @@ pub struct CallInfo {
     pub params: Vec<PInfo>,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone, Copy)]
 struct ExprEntry {
     ty: Option<NonZeroU32>,
     store: Option<NonZeroU32>,
@@ -130,6 +130,9 @@ impl<'a> ExpressionInfo<'a> {
 #[derive(Debug, Default)]
 pub struct RuntimeInfo {
     files: Vec<FileRuntimeInfo>,
+    /// laufende Durchläufe auf Verdacht und die Einträge, die sie überschrieben haben (`undo`)
+    tentative: usize,
+    journal: Vec<(Key, ExprEntry)>,
     /// Basiskonstruktor je Konstruktor (Datei, Position der Deklaration)
     pub base_ctors: HashMap<(usize, Span), Option<MethodInfo>>,
     /// R-7.6: je Konstruktor und Kopierdeklaration einer Klasse mit Basisklasse die Zahl der
@@ -153,7 +156,31 @@ impl RuntimeInfo {
         ExpressionInfo { file, entry }
     }
 
-    fn expression_slot(&mut self, (file, id): Key) -> (&mut FileRuntimeInfo, usize) {
+    /// Ab hier gelten die Einträge auf Verdacht; liefert die Stelle für `undo`.
+    pub(crate) fn tentative(&mut self) -> usize {
+        self.tentative += 1;
+        self.journal.len()
+    }
+
+    /// Der Durchlauf auf Verdacht war der endgültige.
+    pub(crate) fn keep(&mut self) {
+        self.tentative -= 1;
+        if self.tentative == 0 {
+            self.journal.clear();
+        }
+    }
+
+    /// Nimmt die Einträge seit `mark` zurück.
+    pub(crate) fn undo(&mut self, mark: usize) {
+        while self.journal.len() > mark {
+            let ((file, id), old) = self.journal.pop().unwrap();
+            self.files[file].expressions[id as usize] = old;
+        }
+        self.keep();
+    }
+
+    fn expression_slot(&mut self, key: Key) -> (&mut FileRuntimeInfo, usize) {
+        let (file, id) = key;
         if file >= self.files.len() {
             self.files.resize_with(file + 1, FileRuntimeInfo::default);
         }
@@ -162,17 +189,22 @@ impl RuntimeInfo {
         if id >= data.expressions.len() {
             data.expressions.resize_with(id + 1, ExprEntry::default);
         }
+        if self.tentative > 0 {
+            self.journal.push((key, data.expressions[id]));
+        }
         (data, id)
     }
 
     pub(crate) fn record_type(&mut self, key: Key, ty: Ty) {
+        let fresh = self.tentative > 0;
         let (data, id) = self.expression_slot(key);
-        save(&mut data.expressions[id].ty, &mut data.types, ty);
+        save(&mut data.expressions[id].ty, &mut data.types, ty, fresh);
     }
 
     pub(crate) fn record_store(&mut self, key: Key, ty: Ty) {
+        let fresh = self.tentative > 0;
         let (data, id) = self.expression_slot(key);
-        save(&mut data.expressions[id].store, &mut data.stores, ty);
+        save(&mut data.expressions[id].store, &mut data.stores, ty, fresh);
     }
 
     pub(crate) fn record_consume(&mut self, key: Key) {
@@ -186,21 +218,24 @@ impl RuntimeInfo {
     }
 
     pub(crate) fn record_call(&mut self, key: Key, call: CallInfo) {
+        let fresh = self.tentative > 0;
         let (data, id) = self.expression_slot(key);
-        save(&mut data.expressions[id].call, &mut data.calls, call);
+        save(&mut data.expressions[id].call, &mut data.calls, call, fresh);
     }
 
     pub(crate) fn record_captures(&mut self, key: Key, captures: Vec<String>, moves: Vec<bool>) {
+        let fresh = self.tentative > 0;
         let (data, id) = self.expression_slot(key);
         // dieselbe Stelle in beiden Listen
         let mut at = data.expressions[id].captures;
-        save(&mut at, &mut data.capture_moves, moves);
-        save(&mut data.expressions[id].captures, &mut data.captures, captures);
+        save(&mut at, &mut data.capture_moves, moves, fresh);
+        save(&mut data.expressions[id].captures, &mut data.captures, captures, fresh);
     }
 }
 
-fn save<T>(index: &mut Option<NonZeroU32>, values: &mut Vec<T>, value: T) {
-    if let Some(i) = index {
+/// `fresh`: Der alte Wert bleibt stehen, `undo` stellt seinen Index wieder her.
+fn save<T>(index: &mut Option<NonZeroU32>, values: &mut Vec<T>, value: T, fresh: bool) {
+    if let Some(i) = index.filter(|_| !fresh) {
         values[i.get() as usize - 1] = value;
     } else {
         values.push(value);

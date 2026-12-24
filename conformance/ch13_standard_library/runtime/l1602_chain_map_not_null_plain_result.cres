@@ -1,0 +1,32 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.111, R-4.40, R-10.14
+// Erwartet: Ausgabe "9\n2 3 4 \n1:2 \nx1,x2\n3\n4\na,b,a"; Exit-Code 0
+// Ein Lambda von mapNotNull, das nie null liefert, passt: Sein Ergebnis wird zu U?, und kein Element
+// fällt weg. In generischem Code hängt das vom Typargument ab.
+class Count {
+public:
+    static i64 known<T>(T[] xs, Func<T, i64> f) {
+        return xs.seq().mapNotNull((T x) => f(x)).count();
+    }
+}
+
+i32 main(string[] args) {
+    i32[] v = [1, 2, 3];
+    print(v.seq().mapNotNull((i32 a) => a + 1).sum().toString());
+    string s = "";
+    for (i32 x : v.seq().mapNotNull((i32 a) => a + 1)) {
+        s += x.toString() + " ";
+    }
+    print(s);
+    s = "";
+    for ((i64 i, i32 x) : v.seq().mapNotNull((i32 a) => a).enumerate().filter((i64 i, i32 x) => i == 1)) {
+        s += i.toString() + ":" + x.toString() + " ";
+    }
+    print(s);
+    print(v.seq().take(2).mapNotNull((i32 a) => { return "x" + a.toString(); }).join(","));
+    print(Count::known(["a", "b", "c"], (string t) => t.length).toString());
+    print((v.seq().mapNotNull((i32 a) => a + 1).last() ?? 0).toString());
+    string[] w = ["a", "b"];
+    print(w.seq().mapNotNull((string t) => t).concat(w.seq().take(1)).join(","));
+    return 0;
+}

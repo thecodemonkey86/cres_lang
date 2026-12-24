@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-5.17, R-13.109, R-13.110
+// Erwartet: Ausgabe "1\n2 3\n1 2\n7\n3\n~Source"; Exit-Code 0
+// Ein Bereich eines Zwischenwerts als Quelle: Der Zwischenwert lebt, bis die Kette zu Ende ist.
+class Source {
+public:
+    i64[] v = [3, 1, 2];
+    destructor() { print("~Source"); }
+}
+
+class Make {
+public:
+    static i64[] list() { return [1, 2, 3]; }
+    static i64[][] table() { return [[3, 1, 2], [4]]; }
+    static string text(i64[] v) { return v.seq().map((i64 x) => x.toString()).join(" "); }
+}
+
+i32 main(string[] args) {
+    print(Make::list()[0..2].seq().take(1).sum().toString());
+    print(Make::text(Make::list()[1..3].seq().sorted().toVector()));
+    print(Make::text(Make::table()[0][1..3].seq().sorted().toVector()));
+    print(Make::list()[0..2].seq().concat(Make::table()[1][0..1].seq()).sum().toString());
+    new Source().v[0..2].seq().take(1).forEach((i64 x) => print(x.toString()));
+    return 0;
+}
