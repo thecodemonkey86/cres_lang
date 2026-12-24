@@ -1,0 +1,197 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: V-2, V-7, R-5.17
+// Erwartet: Ausgabe "swapped\n~old\nfield 2\ncleared\n~elem\nelement 2\n~Q\n~inner\nreplaced\n~inner\npath 2\npart\n~part\ntuple 2\nswapped\n~field\nargument 2\nswapped\nsum\n~argument\nnested 2\nswapped\n~nested\n~tmp\ntemporary 3\nswapped\n~temporary\ncondition\nswapped\n~condition\nbody 0\nswapped\n~loop 0\nbody 1\nswapped\n~loop 1\nassign 2\nswapped\n~assign\ncompound 4\nswapped\n~compound\noperand true\n~other\nswapped\n~operand\ncreated 2\nswapped\n~copy of created\n~created\ncopied 2\nswapped\n~copied\nchosen 2\n~chosen\nswapped\nread 7\nswapped\n~read\nresult 2\n-- shared\nswapped\n~old\nalias 2\nswapped\n~alias\nlambda 2\n-- end\n~part\n~Q\n~inner\n~elem\n~lambda\n~new part\n~Q\n~fresh\n~result"; Exit-Code 0
+// Der Verweis, den ein Aufruf durch ein shared-Feld oder -Element hält, endet mit der Anweisung. Ersetzt der
+// Rest der Anweisung den Verweis an seinem Ort, wird das alte Objekt erst an ihrem Ende freigegeben.
+// Dasselbe gilt für Argumente von new, für copy und für die Operanden eines Vergleichs.
+class Box {
+public:
+    import Equatable<Box>;
+    string n;
+    constructor(string n) { this.n = n; }
+    copy(Box o) { n = "copy of " + o.n; }
+    i64 get() { return 1; }
+    nodiscard override bool equals(Box o) { return n == o.n; }
+    destructor() { print("~" + n); }
+}
+
+class Held {
+public:
+    i64 v;
+    constructor(Box b) { v = b.get(); }
+}
+
+class Q {
+public:
+    shared Box b = new Box("inner");
+    destructor() { print("~Q"); }
+}
+
+class Tmp {
+public:
+    i64 v = 1;
+    destructor() { print("~tmp"); }
+}
+
+class M {
+public:
+    shared Box h = new Box("old");
+    shared Box[] v = [new Box("elem")];
+    shared Q q = new Q();
+    (shared Box, i64) t = (new Box("part"), 1);
+
+    i64 swap(string n) mut {
+        h = new Box(n);
+        print("swapped");
+        return 1;
+    }
+
+    i64 clear() mut {
+        v.clear();
+        print("cleared");
+        return 1;
+    }
+
+    i64 other() mut {
+        q = new Q();
+        q.b = new Box("fresh");
+        print("replaced");
+        return 1;
+    }
+
+    i64 part() mut {
+        t.0 = new Box("new part");
+        print("part");
+        return 1;
+    }
+
+    static i64 sum(i64 a, i64 b) {
+        print("sum");
+        return a + b;
+    }
+
+    static i64 use(Box b) { return b.get(); }
+    static i64 temp(Tmp t) { return t.v; }
+
+    void field() mut {
+        i64 x = h.get() + swap("field");
+        print("field " + x.toString());
+    }
+
+    void element() mut {
+        i64 x = v[0].get() + clear();
+        print("element " + x.toString());
+    }
+
+    void path() mut {
+        i64 x = q.b.get() + other();
+        print("path " + x.toString());
+    }
+
+    void tuplePart() mut {
+        i64 x = t.0.get() + part();
+        print("tuple " + x.toString());
+    }
+
+    void argument() mut {
+        i64 x = M::use(h) + swap("argument");
+        print("argument " + x.toString());
+    }
+
+    void nested() mut {
+        i64 x = M::sum(h.get(), swap("nested"));
+        print("nested " + x.toString());
+    }
+
+    void temporary() mut {
+        i64 x = M::temp(new Tmp()) + h.get() + swap("temporary");
+        print("temporary " + x.toString());
+    }
+
+    void condition() mut {
+        if (h.get() + swap("condition") == 2) {
+            print("condition");
+        }
+        i64 i = 0;
+        while (h.get() + swap("loop " + i.toString()) == 2) {
+            print("body " + i.toString());
+            i++;
+            if (i == 2) { break; }
+        }
+    }
+
+    void assign() mut {
+        i64 x = 0;
+        x = h.get() + swap("assign");
+        print("assign " + x.toString());
+        x += h.get() + swap("compound");
+        print("compound " + x.toString());
+    }
+
+    void operand(Box o) mut {
+        bool b = h == o || swap("operand") == 1;
+        print("operand " + b.toString());
+    }
+
+    void created() mut {
+        i64 x = new Held(h).v + swap("created");
+        print("created " + x.toString());
+    }
+
+    void copied() mut {
+        i64 x = copy(h).get() + swap("copied");
+        print("copied " + x.toString());
+    }
+
+    void chosen() mut {
+        i64 x = (v.length == 0 ? h : v[0]).get() + swap("chosen");
+        print("chosen " + x.toString());
+    }
+
+    // ein Feld hinter dem Verweis ist gelesen: Er wird nicht festgehalten
+    void read() mut {
+        i64 x = h.n.length + swap("read");
+        print("read " + x.toString());
+    }
+
+    i64 result() mut {
+        return h.get() + swap("result");
+    }
+}
+
+class T {
+public:
+    // dieselbe Änderung über einen anderen Verweis auf das Objekt
+    static void alias(shared M m, shared M k) {
+        i64 x = m.h.get() + k.swap("alias");
+        print("alias " + x.toString());
+    }
+
+    static i64 run(Func<i64> f) { return f(); }
+}
+
+i32 main(string[] args) {
+    M m = new M();
+    m.field();
+    m.element();
+    m.path();
+    m.tuplePart();
+    m.argument();
+    m.nested();
+    m.temporary();
+    m.condition();
+    m.assign();
+    m.operand(new Box("other"));
+    m.created();
+    m.copied();
+    m.chosen();
+    m.read();
+    print("result " + m.result().toString());
+    print("-- shared");
+    shared M s = new M();
+    T::alias(s, s);
+    i64 y = T::run(() => s.h.get() + s.swap("lambda"));
+    print("lambda " + y.toString());
+    print("-- end");
+    return 0;
+}

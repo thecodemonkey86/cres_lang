@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.15, R-9.14
+// Erwartet: Ausgabe "start\n~My"; Exit-Code 2; Fehlerausgabe enthält "My: first"; Fehlerausgabe enthält "IndexError: Index 3 is outside 0..0"
+// Ein Programmfehler in describe() der ungefangenen Exception wird zusätzlich gemeldet, der Exit-Code ist 2.
+class My : Exception {
+public:
+    constructor(string m) : base(m) { }
+
+    override string describe() {
+        i32[] v = [];
+        return v[3].toString();
+    }
+
+    destructor() { print("~My"); }
+}
+
+i32 main(string[] args) {
+    print("start");
+    throw new My("first");
+}

@@ -67,7 +67,6 @@
 int rt_release = 0;
 RT_TLS rv rt_exc;
 RT_TLS RTrace rt_exc_trace;
-RT_TLS int rt_fatals = 0;
 static int rt_nofree = 0;
 
 static RT_TLS const char* fatal_name = NULL;
@@ -833,7 +832,6 @@ static void put_fatal_line(const char* name, const char* msg, const char* more) 
 }
 
 static int fatal_v(const char* name, char* msg) {
-    rt_fatals++;
     if (fatal_pending) {
         /* combine (R-9.14): Der erste Programmfehler bleibt die Ursache. Mit Threads werden
          * weitere Programmfehler beim Abwickeln nicht gemeldet (R-16.6, M60: l30). */
@@ -1152,14 +1150,22 @@ double rn_fmod(double a, double b) {
     return fmod(a, b);
 }
 
+/* Stand nach einer Freigabe mit dem Status d, wenn davor st galt. Ersetzt ein Programmfehler die
+ * laufende Exception, wird sie hier freigegeben (R-9.14). */
 int rt_combine(int st, int d) {
-    if (d == ST_FATAL) return ST_FATAL;
+    if (d == ST_FATAL) {
+        if (st == ST_THROW) {
+            rt_trace_free(rt_trace_take());
+            rt_drop(rt_take_exc());
+        }
+        return ST_FATAL;
+    }
     if (st != ST_OK) return st;
     return d;
 }
 
 /* M52: Die Stapelspur der laufenden Exception gehört rt_exc_trace. Ein neuer Wurf gibt die alte
- * frei; wer die Spur aufbewahrt (finally, Threads, Sammlungen), nimmt sie mit rt_trace_take
+ * frei; wer die Spur aufbewahrt (finally, Destruktoren, Threads), nimmt sie mit rt_trace_take
  * heraus und setzt sie mit rt_trace_put wieder ein oder gibt sie mit rt_trace_free frei. */
 void rt_trace_free(RTrace t) {
     xfree(t.labels);
@@ -1225,9 +1231,16 @@ static int io_error(const char* msg, const char* path) {
 /* ================================================================ Rahmen */
 
 /* Der seltene Weg von rt_enter: Stapel voll oder Abbruch (R-16.6). Ein Thread, der schon
- * abgewickelt wird, ruft weiter Destruktoren und finally-Blöcke auf. */
+ * abgewickelt wird, ruft weiter Destruktoren und finally-Blöcke auf. Damit sie auch nach einem
+ * Überlauf laufen, liegt die Grenze danach um RT_DEPTH_UNWIND Aufrufe tiefer (R-12.10). */
+#define RT_DEPTH_UNWIND 1000
+static RT_TLS int depth_over = 0;
+
 int rt_enter_slow(const char* label) {
-    if (rt_fdepth >= rt_max_depth) return rt_fatal("StackOverflowError", "More than %d nested calls", rt_max_depth);
+    if (rt_fdepth >= rt_max_depth + depth_over) {
+        depth_over = RT_DEPTH_UNWIND;
+        return rt_fatal("StackOverflowError", "More than %d nested calls", rt_max_depth);
+    }
     int st = rt_cancel_point();
     if (st) return st;
     /* jenseits von RT_MAX_DEPTH (Native::callDepth, M21) ohne Namen */
@@ -2005,14 +2018,13 @@ static void obj_free(RObj* o) {
     else o->freed = 1;
 }
 
+/* R-9.14: Scheitert die Freigabe eines Teils, enden die übrigen trotzdem; einen zweiten Fehler
+ * erlebt das Programm nicht (fatal_v). */
 static int drop_agg(RAgg* a, uint8_t tag) {
     (void)tag;
     if (RT_RC_DEC(&a->rc) > 0) return ST_OK;
     int st = ST_OK;
-    for (int i = a->n - 1; i >= 0; i--) {
-        int d = rt_drop(a->items[i]);
-        if (d) { st = d; break; }
-    }
+    for (int i = a->n - 1; i >= 0; i--) st |= rt_drop(a->items[i]);
     if (!rt_nofree) xfree(a);
     return st;
 }
@@ -2054,8 +2066,7 @@ int rt_drop_slow(rv v) {
                 for (int i = f->n - 1; i >= 0; i--) {
                     rv x = f->vals[i];
                     f->vals[i] = rv_moved();
-                    st = rt_drop(x);
-                    if (st) break;
+                    st |= rt_drop(x);
                 }
             }
             if (!rt_nofree) {
@@ -2088,13 +2099,11 @@ rv rt_temp_push(rv v) {
 }
 
 int rt_trelease_slow(int64_t mark, int st) {
-    int d = ST_OK;
     while (ntemps > mark) {
         rv t = temps[--ntemps];
-        int x = rt_drop(t);
-        if (x) d = x;
+        st = rt_combine(st, rt_drop(t));
     }
-    return rt_combine(st, d);
+    return st;
 }
 
 void rt_tdiscard(int64_t mark) {
@@ -2105,11 +2114,7 @@ int rt_scope_drop_slow(int st, rv* vars, int n) {
     for (int i = n - 1; i >= 0; i--) {
         rv x = vars[i];
         vars[i] = rv_moved();
-        int d = rt_drop(x);
-        st = rt_combine(st, d);
-        if (st == ST_FATAL && d == ST_FATAL && rt_fatals >= 2) {
-            /* weitere Destruktoren laufen nicht (R-9.14) */
-        }
+        st = rt_combine(st, rt_drop(x));
     }
     return st;
 }
@@ -3186,18 +3191,27 @@ int rt_lock_weak(rv* out, rv w) {
 }
 
 int rt_drop_fields(RObj* o, int64_t upto) {
+    int st = ST_OK;
     for (int64_t k = upto - 1; k >= 0; k--) {
         if (k >= o->len) continue;
         rv x = o->slots[k];
         o->slots[k] = rv_moved();
-        int st = rt_drop(x);
-        if (st) return st;
+        st |= rt_drop(x);
     }
-    return ST_OK;
+    return st;
 }
 
+/* Eine laufende Exception steht so lange hier: Der Destruktor kann selbst eine fangen (R-9.11).
+ * Eine, die ihn verlässt, ist ein Programmfehler (R-9.12) und endet gleich danach. */
 static int run_dtor(RObj* o, const RClass* c) {
     if (!c->dtor) return ST_OK;
+    int unwinding = rt_exc.tag == RT_OBJ;
+    rv running = rv_null();
+    RTrace trace = { 0 };
+    if (unwinding) {
+        running = rt_take_exc();
+        trace = rt_trace_take();
+    }
     int st = c->dtor(o);
     if (st == ST_THROW) {
         rv ex = rt_take_exc();
@@ -3208,25 +3222,30 @@ static int run_dtor(RObj* o, const RClass* c) {
         fatal_text(&t, s->data, s->len);
         st = rt_fatal("DestructorError", "An exception escaped a destructor: %s", t.p);
         xfree(t.p);
-        return st;
+        rt_drop(msg);
+        rt_drop(ex);
+    }
+    if (unwinding) {
+        rt_exc = running;
+        rt_trace_put(trace);
     }
     return st;
 }
 
+/* R-9.14: Scheitert ein Destruktor, laufen die der Basisklassen trotzdem */
 int rt_run_dtors(RObj* o, const RClass* from) {
-    for (const RClass* c = from; c; c = c->base) {
-        int st = run_dtor(o, c);
-        if (st) return st;
-    }
-    return ST_OK;
+    int st = ST_OK;
+    for (const RClass* c = from; c; c = c->base) st |= run_dtor(o, c);
+    return st;
 }
 
 static int native_drop(RObj* o);
 static void coll_open(RObj* o);
 
-/* V-7: Destruktoren von der Klasse zur Basis, dann die Felder rückwärts */
+/* V-7: Destruktoren von der Klasse zur Basis, dann die Felder rückwärts; alle auch dann, wenn
+ * einer scheitert (R-9.14) */
 static int destruct(RObj* o) {
-    if (!o->alive || o->dying || rt_fatals >= 2) return ST_OK;
+    if (!o->alive || o->dying) return ST_OK;
     o->dying = 1;
     int st = ST_OK;
     if (!o->cls) {
@@ -3235,33 +3254,24 @@ static int destruct(RObj* o) {
         o->slots = NULL;
         o->len = o->cap = 0;
         /* M33: Grundwerte eines kompakten Vektors brauchen keine Freigabe */
-        for (int64_t i = 0; i < n && !o->ek; i++) {
-            int d = rt_drop(elems[i]);
-            if (d) st = d;
-        }
+        for (int64_t i = 0; i < n && !o->ek; i++) st |= rt_drop(elems[i]);
         /* M50: Tupel eines Vektors aus Tupeln in derselben Folge wie Tupel mit Kopf */
-        for (int64_t i = 0; i < n && o->ek == RT_TUP; i++) {
-            int d = tup_drop_at((char*)elems + (size_t)i * o->tstep, o->tn, o->tsc);
-            if (d) st = d;
-        }
+        for (int64_t i = 0; i < n && o->ek == RT_TUP; i++) st |= tup_drop_at((char*)elems + (size_t)i * o->tstep, o->tn, o->tsc);
         xfree(elems);
     } else {
         /* wie rt_run_dtors und rt_drop_fields, ohne Aufruf je Stufe und je Feld (M7) */
-        for (const RClass* c = o->cls; c && !st; c = c->base) {
-            if (c->dtor) st = run_dtor(o, c);
+        for (const RClass* c = o->cls; c; c = c->base) {
+            if (c->dtor) st |= run_dtor(o, c);
         }
         if (o->native) coll_open(o);
-        if (!st) {
-            for (int64_t k = o->len - 1; k >= 0; k--) {
-                if (k >= o->len) continue;
-                rv x = o->slots[k];
-                if (x.tag < RT_STR || x.tag == RT_ENUM || x.tag == RT_SLICE) continue;
-                o->slots[k].meta = RT_MOVED;
-                st = rt_drop(x);
-                if (st) break;
-            }
+        for (int64_t k = o->len - 1; k >= 0; k--) {
+            if (k >= o->len) continue;
+            rv x = o->slots[k];
+            if (x.tag < RT_STR || x.tag == RT_ENUM || x.tag == RT_SLICE) continue;
+            o->slots[k].meta = RT_MOVED;
+            st |= rt_drop(x);
         }
-        if (!st && o->native) st = native_drop(o);
+        if (o->native) st |= native_drop(o);
     }
     o->alive = 0;
     obj_free(o);
@@ -3297,10 +3307,10 @@ int rt_unpack(rv v, int n, rv* out) {
         const int32_t* fd = o->cls->fdesc;
         /* F-14: Hält v ein Objekt einer Unterklasse der statischen Klasse C, laufen erst deren
            Destruktoren (C und seine Basisklassen haben keinen), dann werden die übrigen Felder
-           rückwärts freigegeben (unten); die ersten n Felder gehen an die Variablen. */
+           rückwärts freigegeben (unten); die ersten n Felder gehen an die Variablen, außer nach
+           einem Programmfehler: Dann enden sie hier, als letzte. */
         o->dying = 1;
         int st = rt_run_dtors(o, o->cls);
-        if (st) return st;
         for (int i = 0; i < n; i++) {
             if (fd && (fd[i] >> 16)) {
                 out[i] = rt_fld_load(o, i);
@@ -3315,13 +3325,15 @@ int rt_unpack(rv v, int n, rv* out) {
             rv x = o->slots[k];
             if (x.tag < RT_STR || x.tag == RT_ENUM || x.tag == RT_SLICE || x.tag == RT_MOVED) continue;
             o->slots[k] = rv_moved();
-            st = rt_drop(x);
-            if (st) return st;
+            st |= rt_drop(x);
+        }
+        if (st) {
+            for (int i = n - 1; i >= 0; i--) rt_drop(out[i]);
         }
         o->alive = 0;
         /* M52: der Block des Objekts (bisher blieb er liegen) */
         obj_free(o);
-        return ST_OK;
+        return st;
     }
     return rt_internal("tuple or own object expected");
 }
@@ -3550,6 +3562,7 @@ int rt_deep_copy(rv* out, rv v) {
     return ST_OK;
 }
 
+/* ST_FATAL: Ein Programmfehler beendete describe() oder den Destruktor der zweiten Exception */
 int rt_describe(rv* out, rv ex) {
     *out = rt_str_c("");
     if (ex.tag != RT_OBJ) return ST_OK;
@@ -3567,11 +3580,11 @@ int rt_describe(rv* out, rv ex) {
             rv second = rt_take_exc();
             const char* name = (second.tag == RT_OBJ && ((RObj*)second.v.p)->cls) ? ((RObj*)second.v.p)->cls->name : "";
             buf_fmt(&b, " (describe() threw %s)", name);
-            if (rt_drop(second) == ST_THROW) rt_drop(rt_take_exc());
+            st = rt_drop(second);
         }
         *out = rt_str_from(b.p, b.n);
         xfree(b.p);
-        return ST_OK;
+        return st;
     }
     if (r.tag == RT_STR) *out = r;
     return ST_OK;
@@ -4732,7 +4745,11 @@ static int vec_method(rv* out, RObj* o, int id, int n, rv* args) {
     if ((id == BM_insert)) {
         W w = w_of(args[0]);
         int64_t i = (int64_t)w.lo;
-        if (w_neg_p(w) || i > len) return rt_fatal("IndexError", "Index %lld is outside 0..%lld", (long long)i, (long long)(len + 1));
+        if (w_neg_p(w) || i > len) {
+            /* der Wert gehört niemandem mehr */
+            int st = rt_fatal("IndexError", "Index %lld is outside 0..%lld", (long long)i, (long long)(len + 1));
+            return rt_combine(st, rt_drop(args[1]));
+        }
         vec_reserve(o, len + 1);
         if (o->ek == RT_TUP) {
             if (args[1].tag == RT_TUP && args[1].x == o->tn) {
@@ -4795,12 +4812,10 @@ static int vec_method(rv* out, RObj* o, int id, int n, rv* args) {
         o->slots = (rv*)xmalloc(vec_esize(o) * 4);
         o->len = 0;
         o->cap = 4;
-        for (int64_t i = 0; i < m && tn; i++) {
-            int st = tup_drop_at((char*)elems + (size_t)i * o->tstep, tn, o->tsc);
-            if (st) { xfree(elems); return st; }
-        }
+        int st = ST_OK;
+        for (int64_t i = 0; i < m && tn; i++) st |= tup_drop_at((char*)elems + (size_t)i * o->tstep, tn, o->tsc);
         xfree(elems);
-        return ST_OK;
+        return st;
     }
     if ((id == BM_clear)) {
         rv* elems = o->slots;
@@ -4809,12 +4824,10 @@ static int vec_method(rv* out, RObj* o, int id, int n, rv* args) {
         o->len = 0;
         o->cap = 4;
         int own_block = elems != (rv*)(o + 1);
-        for (int64_t i = 0; i < m; i++) {
-            int st = rt_drop(elems[i]);
-            if (st) { if (own_block) xfree(elems); return st; }
-        }
+        int st = ST_OK;
+        for (int64_t i = 0; i < m; i++) st |= rt_drop(elems[i]);
         if (own_block) xfree(elems);
-        return ST_OK;
+        return st;
     }
     if ((id == BM_first)) { *out = len ? rt_vec_view(o, 0) : rv_null(); return ST_OK; }
     if ((id == BM_last)) { *out = len ? rt_vec_view(o, len - 1) : rv_null(); return ST_OK; }
@@ -7572,16 +7585,11 @@ static int string_view(rv* out, RObj* o, const char* m, rv* args) {
 /* Map und Set (cres.collections.*); M7: eigene Funktion, rt_native prüft sie zuerst */
 
 /* Map.put und Set.add scheitern beim Hashen oder Vergleichen: Die übernommenen Werte gehören
- * niemandem mehr und werden freigegeben (R-12.11); eine laufende Exception bleibt erhalten. */
-static int coll_drop_args(int st, rv a, rv b) {
-    rv e = rt_exc;
-    RTrace t = rt_trace_take();
-    rt_exc = rv_null();
-    int d = rt_drop(a);
-    d = rt_combine(d, rt_drop(b));
-    rt_exc = e;
-    rt_trace_put(t);
-    return rt_combine(st, d);
+ * niemandem mehr und werden freigegeben (R-12.11), erst der Wert, dann der Schlüssel, wie die
+ * Parameter einer Methode des Programms (R-13.17). */
+static int coll_drop_args(int st, rv key, rv value) {
+    int d = rt_drop(value);
+    return rt_combine(st, d | rt_drop(key));
 }
 
 /* Map.put und Set.add: auch die direkten Einstiege rt_map_put und rt_set_add (M31) */
@@ -7595,8 +7603,7 @@ static int coll_put(RObj* o, rv* args) {
         rv old = *slot;
         *slot = value;
         st = rt_drop(old);
-        if (st) return st;
-        return rt_drop(key);
+        return st | rt_drop(key);
     }
     return coll_push(o, 2, key, value, hv);
 }
@@ -7691,7 +7698,7 @@ static int coll_remove(rv* out, RObj* o, rv* args, int map) {
     coll_gap(o, stride, pos);
     /* Set: das Element; Map: der Schlüssel, der Wert geht an den Aufrufer */
     st = rt_drop(item);
-    if (st) return st;
+    if (st) return st | rt_drop(value);
     if (map) *out = value;
     return ST_OK;
 }
@@ -7720,12 +7727,12 @@ static int coll_clear(RObj* o, int map) {
     int st = ST_OK;
     if (map) {
         /* je Eintrag erst der Wert, dann der Schlüssel (Felder eines Eintrags rückwärts) */
-        for (int64_t i = 0; i < k && !st; i += 2) {
-            st = rt_drop(items[i + 1]);
-            if (!st) st = rt_drop(items[i]);
+        for (int64_t i = 0; i < k; i += 2) {
+            st |= rt_drop(items[i + 1]);
+            st |= rt_drop(items[i]);
         }
     } else {
-        for (int64_t i = 0; i < k && !st; i++) st = rt_drop(items[i]);
+        for (int64_t i = 0; i < k; i++) st |= rt_drop(items[i]);
     }
     if (own_block) xfree(items);
     return st;
@@ -10499,7 +10506,6 @@ static void sync_retarget_fatal(const char* old_name, const char* old_msg, const
  * abgewickelt wie bei einem eigenen Programmfehler. */
 int rt_cancel_point(void) {
     if (!RT_LD32(&rt_cancel) || fatal_pending) return ST_OK;
-    rt_fatals++;
     fatal_pending = 1;
     fatal_name = "Cancelled";
     fatal_msg = (char*)xmalloc(1);
@@ -10648,13 +10654,13 @@ static void sync_reset_tls(SyncThread* t) {
     sync_tid = t->id;
     sync_self = t;
     rt_exc = rv_null();
-    rt_fatals = 0;
     fatal_pending = 0;
     fatal_name = NULL;
     fatal_msg = NULL;
     fatal_trace.n = 0;
     fatal_trace.labels = NULL;
     rt_fdepth = 0;
+    depth_over = 0;
     rt_slimit = UINTPTR_MAX;
     pending_mtargs = NULL;
 }
@@ -13635,7 +13641,7 @@ static void run_main_body(MainArgs* m) {
         /* M52: genommen, denn describe() darf selbst werfen und ersetzt dann rt_exc_trace */
         RTrace t = rt_trace_take();
         rv msg;
-        rt_describe(&msg, ex);
+        int d = rt_describe(&msg, ex);
         const char* name = (ex.tag == RT_OBJ && ((RObj*)ex.v.p)->cls) ? ((RObj*)ex.v.p)->cls->name : "";
         RStr* ms = rt_s(msg);
         Buf line = { 0 };
@@ -13646,13 +13652,16 @@ static void run_main_body(MainArgs* m) {
         xfree(line.p);
         print_trace(t);
         rt_trace_free(t);
-        rt_drop(ex);
+        rt_drop(msg);
         m->exit = 1;
-    } else if (st == ST_FATAL) {
-        put_fatal(fatal_name, fatal_msg, NULL, fatal_trace);
-        m->exit = 2;
+        /* R-9.14, R-9.15: ein Programmfehler in describe() oder im Destruktor der Exception */
+        st = d | rt_drop(ex);
     } else {
         m->exit = 0;
+    }
+    if (st == ST_FATAL) {
+        put_fatal(fatal_name, fatal_msg, NULL, fatal_trace);
+        m->exit = 2;
     }
     fflush(stdout);
     fflush(stderr);

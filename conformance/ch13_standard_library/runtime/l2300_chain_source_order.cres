@@ -1,0 +1,47 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110, R-13.117
+// Erwartet: Ausgabe "a c b e d 2\na.take c.take take skip a c b b.skip e e.skip d d.take 2\na c e b d f 3\na b b.drop 2\na b in in 4"; Exit-Code 0
+// Vor dem ersten Element laufen erst die Argumente aller Stufen, dann die Quelle der Kette und die von
+// concat, danach die von zip in der Kette selbst, jede mit den Argumenten ihrer Stufen, und zuletzt die
+// von zip in den Argumenten von concat.
+class Log {
+public:
+    string text = "";
+    constructor() { }
+
+    i64[] v(string n, own i64[] x) mut {
+        text = text + n + " ";
+        return x;
+    }
+
+    i64 n(string s, i64 x) mut {
+        text = text + s + " ";
+        return x;
+    }
+
+    void end(i64 count) mut {
+        print(text + count.toString());
+        text = "";
+    }
+}
+
+i32 main(string[] args) {
+    shared Log l = new Log();
+    i64 r = l.v("a", [1]).seq().zip(l.v("b", [2]).seq())
+        .concat(l.v("c", [3]).seq().zip(l.v("d", [4]).seq()))
+        .zip(l.v("e", [1, 2]).seq()).count();
+    l.end(r);
+    r = l.v("a", [1]).seq().take(l.n("a.take", 9)).zip(l.v("b", [2]).seq().skip(l.n("b.skip", 0)))
+        .concat(l.v("c", [3]).seq().take(l.n("c.take", 9)).zip(l.v("d", [4]).seq().take(l.n("d.take", 9))))
+        .take(l.n("take", 9)).zip(l.v("e", [1, 2]).seq().skip(l.n("e.skip", 0))).skip(l.n("skip", 0)).count();
+    l.end(r);
+    r = l.v("a", [1]).seq().zip(l.v("b", [2]).seq())
+        .concat(l.v("c", [3]).seq().zip(l.v("d", [4]).seq()))
+        .concat(l.v("e", [5]).seq().zip(l.v("f", [6]).seq())).count();
+    l.end(r);
+    r = l.v("a", [1, 2]).seq().zip(l.v("b", [2, 3, 4]).seq().skip(l.n("b.drop", 1))).count();
+    l.end(r);
+    r = l.v("a", [1, 2]).seq().flatMap((i64 x) => l.v("in", [x, x]).seq()).zip(l.v("b", [2, 3, 4, 5]).seq()).count();
+    l.end(r);
+    return 0;
+}

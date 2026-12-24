@@ -1,0 +1,114 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.18, R-13.17, R-13.112, R-12.11
+// Erwartet: Ausgabe "add ok\nput ok\ngetOrPut ok\naddAll ok\nunite ok\nintersect ok\nsubtract ok\ntoSet ok\ntoSet own ok\n4\ndistinct ok\ncountBy ok\ngroupBy ok\ntoMap ok\ntrue false\nremove ok\nlive 0"; Exit-Code 0
+// Wirft hash mitten in add, put, getOrPut, remove, addAll, unite, intersect, subtract oder in toSet, distinct,
+// countBy, groupBy und toMap einer Kette, wird jedes Objekt genau einmal freigegeben: Danach lebt nur noch,
+// was vorher schon lebte.
+using cres.collections.Map;
+using cres.collections.Set;
+
+class Gate {
+public:
+    i64 hashes = -1;
+    i64 live = 0;
+}
+
+class P {
+public:
+    import Hashable;
+    import Equatable<P>;
+    i64 n;
+    shared Gate g;
+    constructor(i64 n, shared Gate g) {
+        this.n = n;
+        this.g = g;
+        g.live = g.live + 1;
+    }
+
+    destructor() {
+        shared Gate s = g;
+        s.live = s.live - 1;
+    }
+
+    nodiscard override i64 hash() {
+        shared Gate s = g;
+        if (s.hashes > 0) {
+            s.hashes = s.hashes - 1;
+            if (s.hashes == 0) { throw new Exception("hash"); }
+        }
+        return n % 2;
+    }
+
+    nodiscard override bool equals(P o) { return n == o.n; }
+}
+
+class T {
+public:
+    static (shared P, i64)[] list(shared Gate g, i64 from, i64 to) {
+        (shared P, i64)[] v = [];
+        for (i64 i = from; i < to; i++) { v.push((new P(i, g), i)); }
+        return v;
+    }
+
+    static Set<(shared P, i64)> make(shared Gate g, i64 from, i64 to) {
+        Set<(shared P, i64)> s = new Set<(shared P, i64)>();
+        s.addAll(T::list(g, from, to));
+        return s;
+    }
+
+    static string run(shared Gate g, i64 k, Func<void> f) {
+        i64 before = g.live;
+        g.hashes = k;
+        string r = "ok";
+        try { f(); } catch (Exception e) { r = e.message; }
+        g.hashes = -1;
+        return r + (g.live == before ? "" : " LOST " + (g.live - before).toString());
+    }
+
+    // f mit einer Exception beim ersten, zweiten … Aufruf von hash, bis keine mehr kommt
+    static void all(string name, shared Gate g, Func<void> f) {
+        i64 k = 1;
+        while (true) {
+            string r = run(g, k, f);
+            if (r != "hash") {
+                print(name + " " + r + (k > 1 ? "" : " at once"));
+                return;
+            }
+            k++;
+        }
+    }
+}
+
+i32 main(string[] args) {
+    shared Gate g = new Gate();
+    T::all("add", g, () => {
+        Set<(shared P, i64)> s = new Set<(shared P, i64)>();
+        for (i64 i = 0; i < 6; i++) { s.add((new P(i % 4, g), i % 4)); }
+    });
+    T::all("put", g, () => {
+        Map<(shared P, i64), shared P> m = new Map<(shared P, i64), shared P>();
+        for (i64 i = 0; i < 6; i++) { m.put((new P(i % 4, g), i % 4), new P(i, g)); }
+    });
+    T::all("getOrPut", g, () => {
+        Map<(shared P, i64), shared P> m = new Map<(shared P, i64), shared P>();
+        for (i64 i = 0; i < 6; i++) { discard m.getOrPut((new P(i % 4, g), i % 4), () => new P(i, g)); }
+    });
+    T::all("addAll", g, () => { Set<(shared P, i64)> s = T::make(g, 0, 4); });
+    T::all("unite", g, () => { Set<(shared P, i64)> s = T::make(g, 0, 4).unite(T::make(g, 2, 6)); });
+    T::all("intersect", g, () => { Set<(shared P, i64)> s = T::make(g, 0, 4).intersect(T::make(g, 2, 6)); });
+    T::all("subtract", g, () => { Set<(shared P, i64)> s = T::make(g, 0, 4).subtract(T::make(g, 2, 6)); });
+    T::all("toSet", g, () => { Set<(shared P, i64)> s = T::list(g, 0, 4).seq().toSet(); });
+    T::all("toSet own", g, () => { Set<(shared P, i64)> s = T::list(g, 0, 4).seq().map(((shared P, i64) x) => (x.0, x.1 / 2)).toSet(); });
+    T::all("distinct", g, () => { print(T::list(g, 0, 4).seq().distinct().count().toString()); });
+    T::all("countBy", g, () => { Map<(shared P, i64), i64> m = T::list(g, 0, 4).seq().countBy(((shared P, i64) x) => x); });
+    T::all("groupBy", g, () => { Map<(shared P, i64), i64[]> m = T::list(g, 0, 4).seq().groupBy(((shared P, i64) x) => x, ((shared P, i64) x) => x.1); });
+    T::all("toMap", g, () => { Map<(shared P, i64), shared P> m = T::list(g, 0, 4).seq().toMap(((shared P, i64) x) => x, ((shared P, i64) x) => x.0); });
+    T::all("remove", g, () => {
+        Set<(shared P, i64)> s = T::make(g, 0, 3);
+        s.remove((new P(1, g), 1));
+        s.remove((new P(9, g), 9));
+        print(s.contains((new P(2, g), 2)).toString() + " " + s.contains((new P(1, g), 1)).toString());
+    });
+    print("live " + g.live.toString());
+    return 0;
+}

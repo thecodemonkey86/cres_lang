@@ -2400,6 +2400,7 @@ private:
     }
 
     void beginFn(i64 cls, string thisExpr) mut {
+        clearLongRefs();
         f = new Fn();
         f.cls = cls;
         f.thisExpr = thisExpr;
@@ -4042,6 +4043,7 @@ private:
                 string lab = newLabel();
                 emit("if ((st = " + enterCall(cstr(dn + "." + fname)) + ") != 0) return st;");
                 // M31: eigene Marke, die Zwischenwerte bleiben nicht dem Aufrufer
+                noteLongRefs(m.kids[2]);
                 i64 uses0 = f.tempUses;
                 string mk = openMark();
                 f.targets.push(lab);
@@ -4209,6 +4211,7 @@ private:
             call("cres__Y_" + b.toString() + "(o, src)");
         } else if (bi >= 0 && c.rt.hasBase[decl.id - c.rtBase]) {
             (PInfo[] ps, string kname) = baseCtorOf(decl.id, b);
+            noteLongRefs(decl.kids[bi]);
             i64 uses0 = f.tempUses;
             string mk = openMark();
             string lab = newLabel();
@@ -4302,21 +4305,20 @@ private:
 
     // R-9.13 (V-14): Bricht der Konstruktor der Klasse d ab, laufen die Destruktoren des fertigen
     // Basisanteils. Die schon gesetzten Felder gibt der Konstruktor der Klasse des Objekts frei, denn
-    // die der Unterklassen stehen vor dem Basiskonstruktor fest und gehen zuerst.
+    // die der Unterklassen stehen vor dem Basiskonstruktor fest und gehen zuerst. Scheitert dabei ein
+    // Destruktor, wird der Rest trotzdem freigegeben (R-9.14).
     void ctorCleanup(i64 d) mut {
         emit("if (st) {");
-        emit("    int st0 = st;");
         i64 b = baseOf(d);
         if (b >= 0) {
-            emit("    if (base_done) { int d2 = rt_run_dtors(o, &cres__CL_" + b.toString() + "); if (d2) return d2; }");
+            emit("    if (base_done) st = rt_combine(st, rt_run_dtors(o, &cres__CL_" + b.toString() + "));");
         }
         emit("    if (o->cls == &cres__CL_" + d.toString() + ") {");
         i64 nf = layouts[d].nrv;
-        emit("        int d3 = rt_drop_fields(o, " + nf.toString() + ");");
-        emit("        if (d3) return d3;");
+        emit("        st = rt_combine(st, rt_drop_fields(o, " + nf.toString() + "));");
         emit("        o->dying = 1;");
         emit("    }");
-        emit("    return st0;");
+        emit("    return st;");
         emit("}");
     }
 
@@ -5047,6 +5049,17 @@ private:
             f.arrs = a0;
             return;
         }
+        // was in Rümpfen steht, gehört zu eigenen Anweisungen
+        if (k == "for") {
+            noteLongRefs(s.kids[0]);
+            noteLongRefs(s.kids[2]);
+        } else if (k == "foreach") {
+            noteLongRefs(s.kids[2]);
+        } else if (k == "switch") {
+            noteLongRefs(s.kids[0]);
+        } else if (k != "try") {
+            noteLongRefs(s);
+        }
         i64 uses0 = f.tempUses;
         string mk = openMark();
         string lab = newLabel();
@@ -5110,6 +5123,7 @@ private:
         if (natOk(e)) {
             return "(" + nat(e) + ")";
         }
+        noteLongRefs(e);
         i64 uses0 = f.tempUses;
         string mk = openMark();
         string lab = newLabel();
@@ -6807,7 +6821,7 @@ private:
             string exc = tmp();
             string tr = "TR" + f.labels.toString();
             f.labels++;
-            emit(saved + " = st; " + exc + " = rt_exc;");
+            emit(saved + " = st; " + exc + " = rt_take_exc();");
             // M52: finally nimmt die Spur der laufenden Exception heraus (ein Wurf im Rumpf gäbe
             // sie sonst frei) und setzt sie danach wieder ein oder gibt sie frei
             emit("RTrace " + tr + " = rt_trace_take();");
@@ -9757,8 +9771,30 @@ protected:
         }
         f.capIds.push(e.id);
         f.capTmps.push(t);
-        bool keep = keepRef(e, scope);
+        bool keep = keepRef(e, scope) || (!scope && changesLater(e));
         f.capKeep.push(keep);
+    }
+
+    override i64 callChanges(Node e) mut {
+        for (Node a : e.kids[1].kids) {
+            i64 t = typeOf(a.kids[0]);
+            if (t >= 0 && c.types.kind(c.types.core(t)) == TK::Func) {
+                return 2;
+            }
+        }
+        if (e.id < 0) {
+            return 2;
+        }
+        ref Target? t = c.rt.calls[e.id - c.rtBase];
+        return t == null ? 2 : PlaceRt::targetChanges(t);
+    }
+
+    override bool endsInCode(Node e) mut {
+        i64 t = typeOf(e);
+        while (t >= 0 && c.types.kind(t) == TK::Nullable) {
+            t = c.types.arg(t, 0);
+        }
+        return t < 0 || (c.types.kind(t) != TK::Prim && c.types.kind(t) != TK::Void);
     }
 
     override void noteRangeRoot(Node e) mut {
@@ -10731,7 +10767,9 @@ private:
             return binary(e);
         }
         if (k == "as") {
+            // Das Ergebnis ist eine Sicht; ein Zwischenwert lebt bis zum Ende der Anweisung
             string v = eval(e.kids[0]);
+            tempEmit(v);
             i64 t = typeOf(e);
             i64 d = -1;
             if (t >= 0) {
@@ -11485,6 +11523,17 @@ private:
         return arr;
     }
 
+    // Ende einer Methode ohne Rumpf in Cres: Ein Parameter T x mit T = shared P hält einen eigenen
+    // Verweis und gibt ihn frei wie der einer Methode des Programms (R-5.26). Was die Methode behält
+    // (own T x), hat sie schon übernommen
+    void endArgs(string arr, PInfo[] params, i64 n) mut {
+        for (i64 i = n - 1; i >= 0; i--) {
+            if (i < params.length && params[i].mode == Mode::Read && (isSharedTy(params[i].ty) || isWeakTy(params[i].ty))) {
+                emit("st = rt_combine(st, rt_drop((" + arr + ")[" + i.toString() + "]));");
+            }
+        }
+    }
+
     // M50: ein Tupel-Literal aus Grundwerten als geliehenes Argument: eine Sicht auf ein Feld
     // der Anweisung, ohne Tupel (die Elemente brauchen keine Freigabe); "" sonst
     string tupleView(Node a) mut {
@@ -11800,7 +11849,9 @@ private:
                     i64 et = vc >= 0 && c.types.nargs(vc) == 1 ? c.types.arg(vc, 0) : -1;
                     setCmpTy(et);
                 }
-                call("rt_bm(&" + r + ", " + recv + ", " + bid + ", " + argsNode.kids.length.toString() + ", " + arr + ")");
+                emit("st = rt_bm(&" + r + ", " + recv + ", " + bid + ", " + argsNode.kids.length.toString() + ", " + arr + ");");
+                endArgs(arr, t.params, argsNode.kids.length);
+                chk();
             } else {
                 call("rt_builtin_method(&" + r + ", " + recv + ", " + cstr(t.name) + ", " + argsNode.kids.length.toString() + ", " + arr + ")");
             }
@@ -12274,6 +12325,9 @@ private:
         }
         emit("st = " + fn + "(&" + r + ", " + rview + ", " + arr + ");");
         flushBack(arr);
+        if (isNative(m.owner, m.member)) {
+            endArgs(arr, m.params, argsNode.kids.length);
+        }
         discard f.targets.pop();
         emit(relLab + ":;");
         releaseHeld(heldAt);
@@ -12728,13 +12782,22 @@ private:
     // Hülle für rt_call_value (wie genFastMethod; M17)
     // store mit eigener Marke: für einen Ausdruck, der nicht in einer Anweisung steht (M31)
     string storeMarked(Node e) mut {
+        noteLongRefs(e);
         i64 uses0 = f.tempUses;
         string mk = openMark();
         string lab = newLabel();
         f.targets.push(lab);
         string v = store(e);
         discard f.targets.pop();
-        closeMark(mk, lab, uses0);
+        i64 t = typeOf(e);
+        if (f.tempUses != uses0 && nkindOf(t) == "") {
+            // scheitert die Freigabe eines Zwischenwerts, gehört das Ergebnis noch niemandem (R-9.14)
+            f.markDepth--;
+            emit("if ((st = rt_trelease(" + mk + ", ST_OK)) != 0) st |= rt_drop(" + v + ");");
+            emit("if (0) { " + lab + ": st = rt_trelease(" + mk + ", st); }");
+        } else {
+            closeMark(mk, lab, uses0);
+        }
         chk();
         return v;
     }

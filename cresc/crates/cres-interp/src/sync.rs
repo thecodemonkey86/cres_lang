@@ -111,10 +111,7 @@ impl Interp {
                     let mut args: Vec<Value> = input.into_iter().collect();
                     let r = it.call_closure(&body, &mut args);
                     let d = it.drop_value(Value::Func(body));
-                    match (r, d) {
-                        (Err(Flow::Fatal(f)), _) | (_, Err(Flow::Fatal(f))) => Err(Flow::Fatal(f)),
-                        (r, _) => r,
-                    }
+                    it.after_drop(r, d)
                 }));
                 let st = w.st();
                 let result = match run {

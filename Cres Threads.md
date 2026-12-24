@@ -436,6 +436,7 @@ The runtime tests are written so that their output does not depend on the interl
 | R-16.18 | `l16_order_through_channel` | – |
 | R-16.19 | `l17_deadlock` (runtime: `ThreadError`) | – |
 | R-16.20 to R-16.22 | `l18_end_waits`, `l19_destructor_thread` | – |
+| R-16.5, R-16.13 with R-9.12 (24.12.2026) | `l2302_destructor_catches_in_thread` | – |
 | R-16.21, R-16.23 (24.12.2026) | `l1219_nested_calls_with_try_in_thread`, `l1220_threads_one_after_another` | – |
 | R-16.24, R-16.25 | `a02_pool_borrowed`, `l20_pool_submit`, `l22_pool_one_worker`, `l29_task_outlives_pool`, `l42_pool_capture_string`, `l43_pool_worker_yields`, `l62_generic_new_in_threads` | `n16_new_pool`, `n17_pool_ordinary_lambda`, `n18_pool_capture_shared` |
 | R-16.25 | `l26_pool_workers_zero` (runtime: `ThreadError`) | – |

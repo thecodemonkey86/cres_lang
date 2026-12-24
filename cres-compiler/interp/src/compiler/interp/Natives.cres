@@ -1408,19 +1408,9 @@ public:
                     it.cbMsg = u.message;
                     it.cbTrace = copy(u.trace);
                 } else {
-                    string name = "";
-                    string text = "";
-                    if (u.exc >= 0 && u.exc < it.excVals.length) {
-                        shared Val? ex = it.excVals[u.exc];
-                        if (ex != null) {
-                            shared Obj? o = ex.o;
-                            if (o != null && o.cls >= 0) {
-                                name = it.c.p.defs[o.cls].name;
-                            }
-                            text = it.describe(ex);
-                        }
-                    }
-                    Unwind f = it.fatal("NativeError", "An exception left a callback from C: " + name + ": " + text);
+                    shared Val ex = it.takeExc(u);
+                    string name = it.excName(ex);
+                    Unwind f = it.escaped(ex, "NativeError", "An exception left a callback from C: " + name + ": ");
                     it.cbName = f.name;
                     it.cbMsg = f.message;
                     it.cbTrace = copy(f.trace);
@@ -2055,15 +2045,18 @@ public:
 
     // Set.add: nimmt x auf, wenn es fehlt; sonst wird x freigegeben
     // R-12.11: put und add scheitern beim Hashen oder Vergleichen; die übernommenen Werte gehören
-    // niemandem mehr und werden freigegeben
+    // niemandem mehr und werden freigegeben: erst a, dann b (ein Wert vor seinem Schlüssel)
     static Unwind dropTaken(mut ByteRuntime it, own Unwind u, shared Val a, shared Val b) {
-        try {
-            it.dropValue(a);
-            it.dropValue(b);
-        } catch (Unwind d) {
-            return it.merge(u, d);
+        shared Val[] both = [a, b];
+        Unwind r = u;
+        for (shared Val x : both) {
+            try {
+                it.dropValue(x);
+            } catch (Unwind d) {
+                r = it.merge(r, d);
+            }
         }
-        return u;
+        return r;
     }
 
     static void addOne(mut ByteRuntime it, shared Obj o, shared Val x) {
@@ -2179,7 +2172,7 @@ public:
             try {
                 hv = hashValue(mut it, key);
             } catch (Unwind u) {
-                throw dropTaken(mut it, u, key, value);
+                throw dropTaken(mut it, u, value, key);
             }
             shared Host h = Natives::hostOf(o);
             // ein neuer Hashwert: der Schlüssel fehlt sicher (ein Zugriff auf den Index)
@@ -2193,18 +2186,19 @@ public:
                 try {
                     f = findH(mut it, o, h, hv, key, true);
                 } catch (Unwind u) {
-                    throw dropTaken(mut it, u, key, value);
+                    throw dropTaken(mut it, u, value, key);
                 }
             }
             if (f >= 0) {
                 // R-13.17: ersetzt den Wert, behält die Position; der alte Wert wird freigegeben
                 shared Obj? e = o.slots[f].o;
+                shared Val old = it.vVoid;
                 if (e != null) {
-                    shared Val old = e.slots[1];
+                    old = e.slots[1];
                     e.slots[1] = value;
-                    it.dropValue(old);
                 }
-                it.dropValue(key);
+                shared Val[] both = [old, key];
+                it.dropAll(both);
             } else {
                 i64 pos = o.slots.length;
                 if (fresh) {
@@ -2338,7 +2332,12 @@ public:
                 value = e.slots[1];
                 e.slots[1] = it.vMoved;
             }
-            it.dropValue(item);
+            try {
+                it.dropValue(item);
+            } catch (Unwind u) {
+                shared Val none = it.vVoid;
+                throw dropTaken(mut it, u, value, none);
+            }
             return value;
         }
         if (method == "clear") {
@@ -2351,9 +2350,7 @@ public:
                 items.push(x);
             }
             o.slots.clear();
-            for (shared Val x : items) {
-                it.dropValue(x);
-            }
+            it.dropAll(items);
             return it.vVoid;
         }
         throw it.internal(full + " is not built in");

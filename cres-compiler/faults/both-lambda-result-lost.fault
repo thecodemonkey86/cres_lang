@@ -1,0 +1,29 @@
+id: both-lambda-result-lost
+runtime: both
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch05_ownership/runtime/l2322_lambda_result_released_when_temporary_fails
+shows: output
+cause: If the destructor of a temporary value failed after the body of a lambda had its result, the result was not released.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+        if (f.tempUses != uses0 && nkindOf(t) == "") {
+====
+        if (f.tempUses != uses0 && t < -1) {
+>>>>
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+        if (m < 0 || rk[r] != Vk::V) {
+            endTemps(m);
+            return;
+        }
+        closeTemps(m);
+====
+        if (m >= -1) {
+            endTemps(m);
+            return;
+        }
+        closeTemps(m);
+>>>>

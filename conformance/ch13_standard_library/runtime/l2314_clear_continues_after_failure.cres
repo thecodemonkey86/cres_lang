@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-9.14, R-13.16, V-7
+// Erwartet: Ausgabe "~1\n~2\n~3\n~other"; Exit-Code 2; Fehlerausgabe enthält "DestructorError: An exception escaped a destructor: 2"
+// Scheitert bei clear() eines Vektors der Destruktor eines Elements, werden die übrigen noch freigegeben.
+class P {
+public:
+    string n;
+    constructor(string n) { this.n = n; }
+
+    destructor() {
+        print("~" + n);
+        if (n == "2") { throw new Exception(n); }
+    }
+}
+
+i32 main(string[] args) {
+    P other = new P("other");
+    P[] v = [new P("1"), new P("2"), new P("3")];
+    v.clear();
+    print("no " + v.length.toString());
+    return 0;
+}

@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17, R-9.14, R-5.26
+// Erwartet: Ausgabe "~1\nat 10\n~2\n~1"; Exit-Code 2; Fehlerausgabe enthält "IndexError: The key is missing from the map"
+// Fehlt der Schlüssel bei at, ist das ein Programmfehler. Beim Aufräumen wird der Verweis des Schlüssels
+// vom Typ shared P wie jeder andere genau einmal freigegeben.
+using cres.collections.Map;
+
+class P {
+public:
+    import Hashable;
+    import Equatable<P>;
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    nodiscard override i64 hash() { return n; }
+    nodiscard override bool equals(P o) { return n == o.n; }
+    destructor() { print("~" + n.toString()); }
+}
+
+i32 main(string[] args) {
+    Map<shared P, i64> m = new Map<shared P, i64>();
+    m.put(new P(1), 10);
+    print("at " + m.at(new P(1)).toString());
+    print(m.at(new P(2)).toString());
+    return 0;
+}

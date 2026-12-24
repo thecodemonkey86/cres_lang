@@ -1,0 +1,49 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-4.23, V-7, V-14
+// Erwartet: Ausgabe "3\n~B\n~A\n-- member\nnull\n~A\n-- null\n~B\n~A\nis B\n-- condition\n3 null\n~A\n~B\n~A\n-- argument\n3\n~B\n~A\n-- shared variable\n3\n~B\n~A\nend"; Exit-Code 0
+// (f() as B) leiht das Ergebnis des Aufrufs: Es lebt bis zum Ende der Anweisung und wird dann freigegeben,
+// auch wenn die Umwandlung null liefert.
+class A {
+public:
+    i32 k = 1;
+    virtual i32 n() { return 1; }
+    destructor() { print("~A"); }
+}
+
+class B : A {
+public:
+    override i32 n() { return 2; }
+    i32 m() { return 3; }
+    destructor() { print("~B"); }
+}
+
+class U {
+public:
+    static A make(bool b) {
+        if (b) { return new B(); }
+        return new A();
+    }
+
+    static shared A share() { return new B(); }
+    static string show(B? b) { return b == null ? "null" : b.m().toString(); }
+    static string keep(shared B? b) { return b == null ? "null" : b.m().toString(); }
+}
+
+i32 main(string[] args) {
+    print((U::make(true) as B)?.m().toString() ?? "null");
+    print("-- member");
+    print((U::make(false) as B)?.m().toString() ?? "null");
+    print("-- null");
+    if ((U::make(true) as B) != null) { print("is B"); }
+    print("-- condition");
+    print(U::show(U::make(true) as B) + " " + U::show(U::make(false) as B));
+    print("-- argument");
+    {
+        shared B? b = U::share() as B;
+        print(b?.m().toString() ?? "null");
+    }
+    print("-- shared variable");
+    print(U::keep(U::share() as B));
+    print("end");
+    return 0;
+}

@@ -1,0 +1,23 @@
+id: both-builtin-parameter-kept
+runtime: both
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch05_ownership/runtime/l2303_shared_argument_of_builtin
+shows: output
+cause: A built-in method with a parameter T x got a reference of its own for T = shared P and never released it: contains, indexOf and lastIndexOf kept the object alive.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+            if (i < params.length && params[i].mode == Mode::Read && (isSharedTy(params[i].ty) || isWeakTy(params[i].ty))) {
+                emit("st = rt_combine(st, rt_drop((" + arr + ")[" + i.toString() + "]));");
+====
+            if (i < params.length && params[i].ty < -1) {
+                emit("st = rt_combine(st, rt_drop((" + arr + ")[" + i.toString() + "]));");
+>>>>
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+            if (s.frameless && mode == Mode::Read && refTy(pt)) {
+====
+            if (s.frameless && pt < -1) {
+>>>>

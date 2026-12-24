@@ -1,0 +1,130 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17, R-13.18, R-5.26, R-4.42
+// Erwartet: Ausgabe "found true 10\nat 10\n~1\nother true\n~2\nmissing false\n~3\nmissing -1\n~4\nmissing -1\nremoved 10 -1\n~1\nlength 0 true\n~5\n-- set\n~6\nfound true true\n~7\nmissing false\n~8\n~6\nlength 0 true\n~9\n-- throwing\n~100\ncontains hash\n~101\nget equals\n~100\nat hash\n~101\nremove equals\n~101\ncontains equals\n~100\nremove hash\nput equals\nadd equals\n~201\nlength 1 1 true\n~2\n~1\n~1\n-- generic\nfound true true 5 5\n~21\n~22\n~23\nmissing false false -1\n~100\nhas hash\n~120\nget equals\ntake 5 -1\n~20\ngone true\nown true false\n~30\n~30\n~31\n~30\n~24\nend"; Exit-Code 0
+// contains, get, at und remove von Map und Set geben den Verweis eines Schlüssels vom Typ shared P an ihrem
+// Ende frei: ob er da ist oder nicht, wenn hash oder equals wirft, und beim Aufruf aus allgemeinem Code.
+// Jedes P wird genau einmal freigegeben, sobald sein letzter Halter geht.
+using cres.collections.Map;
+using cres.collections.Set;
+
+class P {
+public:
+    import Hashable;
+    import Equatable<P>;
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+
+    nodiscard override i64 hash() {
+        if (n == 100) { throw new Exception("hash"); }
+        return n % 100;
+    }
+
+    nodiscard override bool equals(P o) {
+        if (n > 100 || o.n > 100) { throw new Exception("equals"); }
+        return n == o.n;
+    }
+
+    destructor() { print("~" + n.toString()); }
+}
+
+class Box<K : Hashable & Equatable<K>> {
+public:
+    Map<K, i64> m = new Map<K, i64>();
+    Set<K> s = new Set<K>();
+    constructor() { }
+
+    void put(own K key, own K item, i64 v) mut {
+        m.put(key, v);
+        s.add(item);
+    }
+
+    bool has(K key) { return m.contains(key); }
+    bool holds(K key) { return s.contains(key); }
+    i64 get(K key) { return m.get(key) ?? -1; }
+    i64 at(K key) mut { return m.at(key); }
+    i64 take(K key) mut { return m.remove(key) ?? -1; }
+    void drop(K key) mut { s.remove(key); }
+}
+
+class T {
+public:
+    static void maps() {
+        Map<shared P, i64> m = new Map<shared P, i64>();
+        shared P k = new P(1);
+        m.put(k, 10);
+        print("found " + m.contains(k).toString() + " " + (m.get(k) ?? -1).toString());
+        print("at " + m.at(k).toString());
+        print("other " + m.contains(new P(1)).toString());
+        print("missing " + m.contains(new P(2)).toString());
+        print("missing " + (m.get(new P(3)) ?? -1).toString());
+        print("missing " + (m.remove(new P(4)) ?? -1).toString());
+        print("removed " + (m.remove(k) ?? -1).toString() + " " + (m.remove(k) ?? -1).toString());
+        weak P w = k;
+        k = new P(5);
+        print("length " + m.length().toString() + " " + (w.lock() == null).toString());
+    }
+
+    static void sets() {
+        Set<shared P> s = new Set<shared P>();
+        shared P k = new P(6);
+        s.add(k);
+        print("found " + s.contains(k).toString() + " " + s.contains(new P(6)).toString());
+        print("missing " + s.contains(new P(7)).toString());
+        s.remove(new P(8));
+        weak P w = k;
+        s.remove(k);
+        k = new P(9);
+        print("length " + s.length().toString() + " " + (w.lock() == null).toString());
+    }
+
+    static string name(Exception e) { return e.message; }
+
+    static void failing() {
+        Map<shared P, i64> m = new Map<shared P, i64>();
+        Set<shared P> s = new Set<shared P>();
+        m.put(new P(1), 1);
+        s.add(new P(1));
+        try { print(m.contains(new P(100)).toString()); } catch (Exception e) { print("contains " + name(e)); }
+        try { print((m.get(new P(101)) ?? -1).toString()); } catch (Exception e) { print("get " + name(e)); }
+        try { print(m.at(new P(100)).toString()); } catch (Exception e) { print("at " + name(e)); }
+        try { print((m.remove(new P(101)) ?? -1).toString()); } catch (Exception e) { print("remove " + name(e)); }
+        try { print(s.contains(new P(101)).toString()); } catch (Exception e) { print("contains " + name(e)); }
+        try { s.remove(new P(100)); } catch (Exception e) { print("remove " + name(e)); }
+        shared P k = new P(201);
+        try { m.put(k, 2); } catch (Exception e) { print("put " + name(e)); }
+        try { s.add(k); } catch (Exception e) { print("add " + name(e)); }
+        weak P w = k;
+        k = new P(2);
+        print("length " + m.length().toString() + " " + s.length().toString() + " " + (w.lock() == null).toString());
+    }
+
+    static void generic() {
+        Box<shared P> b = new Box<shared P>();
+        shared P k = new P(20);
+        b.put(k, k, 5);
+        print("found " + b.has(k).toString() + " " + b.holds(k).toString() + " " + b.get(k).toString() + " " + b.at(k).toString());
+        print("missing " + b.has(new P(21)).toString() + " " + b.holds(new P(22)).toString() + " " + b.get(new P(23)).toString());
+        try { print(b.has(new P(100)).toString()); } catch (Exception e) { print("has " + name(e)); }
+        try { print(b.get(new P(120)).toString()); } catch (Exception e) { print("get " + name(e)); }
+        print("take " + b.take(k).toString() + " " + b.take(k).toString());
+        b.drop(k);
+        weak P w = k;
+        k = new P(24);
+        print("gone " + (w.lock() == null).toString());
+        Box<P> o = new Box<P>();
+        o.put(new P(30), new P(31), 1);
+        print("own " + o.has(new P(30)).toString() + " " + o.holds(new P(30)).toString());
+    }
+}
+
+i32 main(string[] args) {
+    T::maps();
+    print("-- set");
+    T::sets();
+    print("-- throwing");
+    T::failing();
+    print("-- generic");
+    T::generic();
+    print("end");
+    return 0;
+}

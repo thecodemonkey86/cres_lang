@@ -1,0 +1,32 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-9.14, R-13.17
+// Erwartet: Ausgabe "~v1\n~k1\n~v2\n~k2\n~v3\n~k3\n~other"; Exit-Code 2; Fehlerausgabe enthält "DestructorError: An exception escaped a destructor: v2"
+// Scheitert bei clear() einer Map der Destruktor eines Werts, werden sein Schlüssel und die übrigen Einträge
+// noch freigegeben, von vorn nach hinten, der Wert vor dem Schlüssel.
+using cres.collections.Map;
+
+class P {
+public:
+    import Hashable;
+    import Equatable<P>;
+    string n;
+    constructor(string n) { this.n = n; }
+    nodiscard override i64 hash() { return n.length; }
+    nodiscard override bool equals(P o) { return n == o.n; }
+
+    destructor() {
+        print("~" + n);
+        if (n == "v2") { throw new Exception(n); }
+    }
+}
+
+i32 main(string[] args) {
+    P other = new P("other");
+    Map<P, P> m = new Map<P, P>();
+    for (i64 i = 1; i <= 3; i++) {
+        m.put(new P("k" + i.toString()), new P("v" + i.toString()));
+    }
+    m.clear();
+    print("no " + m.length().toString());
+    return 0;
+}

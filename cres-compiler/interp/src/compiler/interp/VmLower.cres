@@ -135,7 +135,7 @@ public:
         i64 r = l.value(value, true, -1);
         i64 rr = l.retReg;
         l.toReg(r, rr);
-        l.endTemps(m);
+        l.endTempsAfter(m, rr);
         l.closeScopeNoEmit();
         discard l.emit(Vo::LEAVE, 1, 0, 0, 0);
         return l.finish();
@@ -1313,6 +1313,7 @@ private:
         if (!mayTemp(e)) {
             return -1;
         }
+        noteLongRefs(e);
         i64 m = reg(Vk::I, -1);
         discard emit(Vo::MARK, m, 0, 0, 0);
         pushCleanup(Va::TEMPS, m, 0);
@@ -1323,6 +1324,33 @@ private:
         if (m >= 0) {
             popCleanup();
         }
+    }
+
+    // endTemps in zwei Schritten für eine Deklaration: Dazwischen beginnen die Variablen. Scheitert
+    // die Freigabe eines Zwischenwerts, enden sie wie jede andere (R-9.14)
+    void closeTemps(i64 m) mut {
+        if (m >= 0) {
+            popCleanupSilent();
+        }
+    }
+
+    void dropTemps(i64 m) mut {
+        if (m >= 0) {
+            discard emit(Vo::REL, m, 0, 0, 0);
+        }
+    }
+
+    // endTemps nach dem Wert in r, der noch niemandem gehört (Feldinitialisierer, Rumpf eines
+    // Lambdas): Scheitert die Freigabe eines Zwischenwerts, endet danach auch er (R-9.14)
+    void endTempsAfter(i64 m, i64 r) mut {
+        if (m < 0 || rk[r] != Vk::V) {
+            endTemps(m);
+            return;
+        }
+        closeTemps(m);
+        pushCleanup(Va::DROP, r, 0);
+        dropTemps(m);
+        popCleanupSilent();
     }
 
     // Zwischenwert festhalten, wenn der Ausdruck einen besitzten Wert liefern kann (temp)
@@ -1770,8 +1798,9 @@ private:
         i64 k = kindOf(t);
         i64 r = reg(k, tagOf(t));
         bool slice = s.kids.length > 2 && t >= 0 && c.live.isSlice(t);
+        i64 m = -1;
         if (s.kids.length > 2) {
-            i64 m = markTemps(s.kids[2]);
+            m = markTemps(s.kids[2]);
             i64 capAt = capIds.length;
             if (slice) {
                 pathRefs(s.kids[2], true, false);
@@ -1785,7 +1814,7 @@ private:
                 // eine lokale Slice leiht ihre Quelle bis zum Blockende
                 discard hold(s.kids[2], capAt, true, false, true);
             }
-            endTemps(m);
+            closeTemps(m);
         } else if (k == Vk::V) {
             discard emit(Vo::CLEARV, r, 0, 0, 0);
         }
@@ -1795,6 +1824,7 @@ private:
             next = r + 1;
         }
         declare(id.text, r, t);
+        dropTemps(m);
     }
 
     void tupleDecl(Node s) mut {
@@ -1821,11 +1851,12 @@ private:
         f.sites.push(site);
         i64 h3 = f.sites.length - 1;
         discard emit(Vo::BINDTUPLE, v, h3, 0, 0);
-        endTemps(m);
+        closeTemps(m);
         next = top;
         for (i64 i = 0; i < regs.length; i++) {
             declare(names[i], regs[i], tys[i]);
         }
+        dropTemps(m);
     }
 
     // ref-Variable (R-5.24): Sicht auf den Wert, Wurzel bis zum Blockende gesperrt
@@ -2096,8 +2127,28 @@ protected:
         }
         capIds.push(e.id);
         capRegs.push(r);
-        bool keep = keepRef(e, scope);
+        bool keep = keepRef(e, scope) || (!scope && changesLater(e));
         capKeep.push(keep);
+    }
+
+    override i64 callChanges(Node e) mut {
+        shared Checker c = this.c;
+        for (Node a : e.kids[1].kids) {
+            i64 t = typeOf(a.kids[0].id);
+            if (t >= 0 && c.live.kind(c.live.core(t)) == TK::Func) {
+                return 2;
+            }
+        }
+        if (e.id < 0) {
+            return 2;
+        }
+        ref Target? t = c.rt.calls[e.id];
+        return t == null ? 2 : PlaceRt::targetChanges(t);
+    }
+
+    override bool endsInCode(Node e) mut {
+        i64 t = typeOf(e.id);
+        return mayOwn(t) && (t < 0 || c.live.kind(t) != TK::Void);
     }
 
     override void noteRangeRoot(Node e) mut {
@@ -3864,8 +3915,10 @@ private:
             case "tuple", "array": return aggregate(e);
             case "cast": return castExpr(e, dst);
             case "as": {
+                // Das Ergebnis ist eine Sicht; ein Zwischenwert lebt bis zum Ende der Anweisung
                 i64 v = value(e.kids[0], false, -1);
                 v = coerce(v, Vk::V, -1);
+                v = pin(e.kids[0], v);
                 i64 d = reg(Vk::V, -1);
                 i64 t = typeOf(e.id);
                 i64 h4 = t < 0 ? -1 : typeIndex(t);
@@ -4690,7 +4743,7 @@ private:
             i64 lr0 = l.retReg;
             i64 r = l.value(body, true, lr0);
             l.toReg(r, lr0);
-            l.endTemps(m);
+            l.endTempsAfter(m, lr0);
             l.exitReturn();
             l.closeScopeNoEmit();
         }
@@ -4962,6 +5015,7 @@ private:
         ref Node callee = e.kids[0];
         shared VmSite s = newSite(e.id, isVirtual ? 0 : 1);
         s.isVirtual = isVirtual && !m.isStatic;
+        s.frameless = c.p.defs[m.owner].pkg == "cres.collections" && (c.p.defs[m.owner].name == "Map" || c.p.defs[m.owner].name == "Set");
         i64 nullJump = -1;
         if (!m.isStatic && callee.kind == "member" && callee.kids[0].kind != "base") {
             ref Node recv = callee.kids[0];
@@ -5071,6 +5125,10 @@ private:
             s.args.push(v);
             s.kinds.push(rk[v]);
             s.tags.push(rtag[v]);
+            if (s.frameless && mode == Mode::Read && refTy(pt)) {
+                pushCleanup(Va::DROP, v, 0);
+                s.holds++;
+            }
         }
         wbFrom = wbBase;
     }
@@ -5094,6 +5152,7 @@ private:
     i64 builtinMethod(Node e, string name, PInfo[] params, i64 rty) mut {
         ref Node callee = e.kids[0];
         shared VmSite s = newSite(e.id, 2);
+        s.frameless = true;
         s.name = name;
         ref Node recvNode = callee.kids[0];
         s.safe = callee.text == "safe";
@@ -5457,6 +5516,7 @@ private:
             i64 bi = Program::kidIndex(node, "baseargs");
             if (bi >= 0 && node.id >= 0 && c.rt.hasBase[node.id]) {
                 ref Node list = node.kids[bi].kids[0];
+                noteLongRefs(list);
                 m = reg(Vk::I, -1);
                 discard emit(Vo::MARK, m, 0, 0, 0);
                 pushCleanup(Va::TEMPS, m, 0);

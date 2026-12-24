@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: V-7, R-9.14, R-12.11
+// Erwartet: Ausgabe "~T\n~r1\n~r0\n~first"; Exit-Code 2; Fehlerausgabe enthält "DestructorError: An exception escaped a destructor: t"
+// Scheitert ein Zwischenwert eines Feldinitialisierers beim Freigeben, geht der Wert des Feldes nicht
+// verloren.
+class R {
+public:
+    string n;
+    constructor(string n) { this.n = n; }
+    destructor() { print("~" + n); }
+}
+
+class T {
+public:
+    R make(string n) { return new R(n); }
+
+    destructor() {
+        print("~T");
+        throw new Exception("t");
+    }
+}
+
+class A {
+public:
+    (R, R) r = (new R("r0"), new T().make("r1"));
+}
+
+i32 main(string[] args) {
+    R first = new R("first");
+    A a = new A();
+    print("no " + a.r.0.n);
+    return 0;
+}

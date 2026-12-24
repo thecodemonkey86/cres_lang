@@ -1000,6 +1000,7 @@ public:
         shared World w = it.w;
         shared Checker saved = it.c;
         i64 savedFatals = it.fatals;
+        i64 savedDepth = it.maxDepth;
         i64 mark = it.temps.length;
         it.c = ec;
         it.evalDepth++;
@@ -1042,6 +1043,7 @@ public:
         it.evalDepth--;
         it.evalDeadline = 0;
         it.fatals = savedFatals;
+        it.maxDepth = savedDepth;
         it.c = saved;
         return (ok, shown, result);
     }

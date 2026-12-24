@@ -1,0 +1,59 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.26, R-13.16, R-13.106
+// Erwartet: Ausgabe "true true true\n0 none 0\n~2\n~1\n-- vector\n~5\n2 1 none\nnone 0\n~4\n~3\n-- array and slice\n~6\ntrue\n~7\nnone\n~10\n~11\n~6\ntrue\nend"; Exit-Code 0
+// Eine eingebaute Methode mit einem Parameter T x gibt bei T = shared P den Verweis des Arguments an ihrem
+// Ende frei: an Vektor, Array und Bereich, mit Startwert, für Variable, Feld, Element und neues Objekt.
+class P {
+public:
+    import Equatable<P>;
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    nodiscard override bool equals(P o) { return n == o.n; }
+    destructor() { print("~" + n.toString()); }
+}
+
+class Box {
+public:
+    shared P p;
+    constructor(shared P p) { this.p = p; }
+}
+
+class T {
+public:
+    static string s(i64? i) { return i == null ? "none" : i.toString(); }
+    static shared P make(i64 n) { return new P(n); }
+    static bool has(shared P[] v, shared P x) { return v.contains(x); }
+}
+
+i32 main(string[] args) {
+    {
+        shared P x = new P(1);
+        shared P[] v = [x, new P(2)];
+        print(v.contains(x).toString() + " " + v.contains(v[1]).toString() + " " + T::has(v, x).toString());
+        print(T::s(v.indexOf(x)) + " " + T::s(v.indexOf(x, 1)) + " " + T::s(v.lastIndexOf(x)));
+    }
+    print("-- vector");
+    {
+        Box b = new Box(new P(3));
+        shared P[3] a = [b.p, new P(4), b.p];
+        print(T::s(a.lastIndexOf(b.p)) + " " + T::s(a.lastIndexOf(a[1])) + " " + T::s(a.lastIndexOf(new P(5))));
+        Slice<shared P> s = a[1..2];
+        print(T::s(s.lastIndexOf(b.p)) + " " + T::s(a[0..2].lastIndexOf(b.p)));
+    }
+    print("-- array and slice");
+    {
+        shared P[] v = [new P(6)];
+        print(v.contains(new P(6)).toString());
+        print(T::s(v.indexOf(T::make(7))));
+        for (i64 i = 0; i < 2; i++) {
+            shared P y = new P(10 + i);
+            if (v.contains(y)) { print("no"); }
+        }
+        weak P w = v[0];
+        discard v.contains(v[0]);
+        v.clear();
+        print((w.lock() == null).toString());
+    }
+    print("end");
+    return 0;
+}

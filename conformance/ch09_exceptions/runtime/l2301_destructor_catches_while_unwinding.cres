@@ -1,0 +1,106 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.12, R-9.10
+// Erwartet: Ausgabe "~a -1\ngot a 7\nquiet in ~My\n~My a\nfin -1\nquiet fin\ngot b 7\nquiet in ~My\n~My b\n~a -1\n~inner -1\nnested n\ngot a 7\nquiet in ~My\n~My a\n~d -1\n5\n~tmp -1\ngot boom\nquiet in ~My\n~My boom\n~t -1\n~v1 -1\n~v2 -1\ngot boom\nquiet in ~My\n~My boom\nin fin boom\nquiet in ~My\n~My boom\ngot one 0\nquiet in ~My\n~My one\n~inner -1\nnested n\nout main"; Exit-Code 0
+// Fängt ein Destruktor oder ein finally-Block beim Abwickeln selbst eine Exception, bleibt die laufende
+// erhalten: ihre Klasse, ihre Felder und ihr Text.
+class U {
+public:
+    static i32 num(string s) {
+        try { return i32::parse(s); } catch (Exception e) { return -1; }
+    }
+
+    static void quiet(string s) {
+        try { throw new Exception(s); } catch (Exception e) { print("quiet " + e.message); }
+    }
+}
+
+class Call {
+public:
+    string n;
+    constructor(string n) { this.n = n; }
+    destructor() { print("~" + n + " " + U::num("x").toString()); }
+}
+
+class Nested {
+public:
+    destructor() {
+        try {
+            Call c = new Call("inner");
+            throw new Exception("n");
+        } catch (Exception e) {
+            print("nested " + e.message);
+        }
+    }
+}
+
+class My : Exception {
+public:
+    i64 code = 7;
+    constructor(string m) : base(m) { }
+    destructor() {
+        U::quiet("in ~My");
+        print("~My " + message);
+    }
+}
+
+class T {
+public:
+    static void a() {
+        Call c = new Call("a");
+        throw new My("a");
+    }
+
+    static void b() {
+        try {
+            throw new My("b");
+        } finally {
+            print("fin " + U::num("y").toString());
+            U::quiet("fin");
+        }
+    }
+
+    static void c() {
+        Nested n = new Nested();
+        a();
+    }
+
+    static i32 d() {
+        Call k = new Call("d");
+        return 5;
+    }
+
+    static Call mk(string s) { return new Call(s); }
+    static i32 boom() { throw new My("boom"); }
+    static i32 use(Call c, i32 x) { return x; }
+}
+
+i32 main(string[] args) {
+    try { T::a(); } catch (My e) { print("got " + e.message + " " + e.code.toString()); }
+    try { T::b(); } catch (My e) { print("got " + e.message + " " + e.code.toString()); }
+    try { T::c(); } catch (My e) { print("got " + e.message + " " + e.code.toString()); }
+    print(T::d().toString());
+    try { print(T::use(T::mk("tmp"), T::boom()).toString()); } catch (My e) { print("got " + e.message); }
+    try {
+        Call[] v = [new Call("v1"), new Call("v2")];
+        (Call, i64) t = (new Call("t"), 1);
+        discard T::boom();
+    } catch (My e) {
+        print("got " + e.message);
+    }
+    try {
+        try {
+            throw new My("one");
+        } finally {
+            try { discard T::boom(); } catch (My e) { print("in fin " + e.message); }
+        }
+    } catch (My e) {
+        print("got " + e.message + " " + e.suppressed.length.toString());
+    }
+    try {
+        Nested n = new Nested();
+        throw new Exception("main");
+    } catch (Exception e) {
+        print("out " + e.message);
+    }
+    return 0;
+}

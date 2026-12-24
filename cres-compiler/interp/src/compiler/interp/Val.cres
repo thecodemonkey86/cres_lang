@@ -547,14 +547,12 @@ public:
     // Elemente eines Vektors, Teile eines Tupels oder Enums in der Reihenfolge der Freigabe
     shared Val[] vals = [];
     i64 next = 0;
-    // Nach einem Fehler folgt trotzdem der Rest (Vektor); err: der letzte
-    bool all;
+    // Fehler der Destruktoren
     Unwind? err = null;
 
-    constructor(shared Obj? obj, shared Closure? fn, bool all) {
+    constructor(shared Obj? obj, shared Closure? fn) {
         this.obj = obj;
         this.fn = fn;
-        this.all = all;
         if (fn != null) {
             next = fn.envCells.length - 1;
         }

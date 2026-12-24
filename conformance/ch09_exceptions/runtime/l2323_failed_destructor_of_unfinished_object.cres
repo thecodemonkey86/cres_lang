@@ -1,0 +1,61 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.13, R-9.14, V-14
+// Erwartet: Ausgabe "constructor\n~B\n~A\n~My\n~c2\n~c1\n~b\n~a\nfinally\n~z"; Exit-Code 2; Fehlerausgabe enthält "DestructorError: An exception escaped a destructor: B"
+// Wirft ein Konstruktor und scheitert danach ein Destruktor des fertigen Basisanteils, laufen die übrigen
+// Destruktoren noch, und alle schon gesetzten Felder werden freigegeben.
+class F {
+public:
+    string n;
+    constructor(string n) { this.n = n; }
+    destructor() { print("~" + n); }
+}
+
+class My : Exception {
+public:
+    constructor(string m) : base(m) { }
+    destructor() { print("~My"); }
+}
+
+class A {
+public:
+    F a = new F("a");
+    destructor() { print("~A"); }
+}
+
+class B : A {
+public:
+    F b = new F("b");
+
+    destructor() {
+        print("~B");
+        throw new Exception("B");
+    }
+}
+
+class C : B {
+public:
+    F c1 = new F("c1");
+    F c2;
+
+    constructor() {
+        c2 = new F("c2");
+        print("constructor");
+        throw new My("C");
+    }
+
+    destructor() { print("~C"); }
+}
+
+i32 main(string[] args) {
+    F z = new F("z");
+    try {
+        C c = new C();
+        print("no");
+    } catch (Exception e) {
+        print("caught");
+    } finally {
+        print("finally");
+    }
+    print("no " + z.n);
+    return 0;
+}

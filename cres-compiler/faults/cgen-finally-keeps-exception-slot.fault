@@ -1,0 +1,14 @@
+id: cgen-finally-keeps-exception-slot
+runtime: native
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch09_exceptions/runtime/l2301_destructor_catches_while_unwinding
+shows: output
+cause: While a finally block ran, the exception that was unwinding stayed in the slot of the thread: a catch inside the block or a method it called took it or replaced it.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+            emit(saved + " = st; " + exc + " = rt_take_exc();");
+====
+            emit(saved + " = st; " + exc + " = rt_exc;");
+>>>>

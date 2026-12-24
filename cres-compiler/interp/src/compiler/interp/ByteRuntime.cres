@@ -174,8 +174,10 @@ public:
     i64[] pendingTargs = [];
     // Werte der Exceptions, die gerade abgewickelt werden (Unwind.exc)
     shared Val?[] excVals = [];
-    // erlaubte Tiefe verschachtelter Aufrufe (R-12.10; Native::callDepth erhöht sie)
+    // erlaubte Tiefe verschachtelter Aufrufe (R-12.10; Native::callDepth erhöht sie), nach dem
+    // ersten Überlauf DEPTH_UNWIND mehr, damit Destruktoren und finally beim Aufräumen laufen
     i64 maxDepth = 12000;
+    static const i64 DEPTH_UNWIND = 1000;
     // Objekte, deren Freigabe gerade läuft (destruct); ab DROP_DEPTH arbeitet dropDeep
     i64 dropDepth = 0;
     static const i64 DROP_DEPTH = 64;
@@ -339,6 +341,14 @@ public:
         return fatal("InternalError", msg);
     }
 
+    // R-12.10: zu viele verschachtelte Aufrufe
+    Unwind tooDeep() mut {
+        shared World w = this.w;
+        i64 limit = w.maxDepth;
+        maxDepth = limit + DEPTH_UNWIND;
+        return fatal("StackOverflowError", "More than " + limit.toString() + " nested calls");
+    }
+
     // Exception des Programms mit ihrem Wert; der Aufrufer wirft das Ergebnis
     Unwind thrown(shared Val v) mut {
         if (debug && evalDepth == 0) {
@@ -376,8 +386,8 @@ public:
     }
 
     // Ergebnis eines Blocks und seines Aufräumens zusammenführen: Ein Programmfehler beim
-    // Aufräumen geht vor; trifft er auf einen schon laufenden Programmfehler, bleibt der
-    // erste die Ursache, der zweite wird angehängt (R-9.14).
+    // Aufräumen geht vor und beendet die laufende Exception; trifft er auf einen schon laufenden
+    // Programmfehler, bleibt der erste die Ursache, der zweite wird angehängt (R-9.14).
     Unwind merge(own Unwind a, own Unwind b) mut {
         if (a.abort) {
             return a;
@@ -388,7 +398,12 @@ public:
             return a;
         }
         if (b.fatal) {
-            discard takeExc(a);
+            shared Val ex = takeExc(a);
+            try {
+                dropValue(ex);
+            } catch (Unwind d) {
+                return merge(b, d);
+            }
             return b;
         }
         if (!a.fatal && !b.fatal) {
@@ -711,7 +726,8 @@ public:
 
     // ------------------------------------------------------------ Freigabe
 
-    // Gibt einen besitzten Wert frei (Kapitel 5, Abschnitt 5.3)
+    // Gibt einen besitzten Wert frei (Kapitel 5, Abschnitt 5.3). Scheitert die Freigabe eines Teils,
+    // enden die übrigen trotzdem; erst nach einem zweiten Fehler läuft kein Destruktor mehr (R-9.14)
     void dropValue(shared Val v) mut {
         if (v.k == Tag::OBJ) {
             shared Obj? oo = v.o;
@@ -731,8 +747,16 @@ public:
             return;
         }
         if (v.k == Tag::TUPLE || v.k == Tag::ENUM) {
+            Unwind? err = null;
             for (i64 i = v.count() - 1; i >= 0; i--) {
-                dropValue(v.item(i));
+                try {
+                    dropValue(v.item(i));
+                } catch (Unwind e) {
+                    err = mergeOpt(err, e);
+                }
+            }
+            if (err != null) {
+                throw err;
             }
             return;
         }
@@ -765,33 +789,27 @@ public:
                 elems.push(x);
             }
             o.slots.clear();
-            for (shared Val x : elems) {
+            try {
+                dropAll(elems);
+            } catch (Unwind e) {
+                err = e;
+            }
+        } else {
+            i64 n = o.slots.length;
+            shared Lay? pl = layouts[o.cls];
+            if (pl != null && pl.plain == 1) {
+                // kein Destruktor und kein Handle: nur Wirtsinhalt und Felder
+                if (o.host != null) {
+                    Natives::dropNative(mut this, o);
+                }
+            } else {
                 try {
-                    dropValue(x);
+                    n = runDestructors(o);
                 } catch (Unwind e) {
                     err = e;
                 }
             }
-        } else {
-            try {
-                shared Lay? pl = layouts[o.cls];
-                if (pl != null && pl.plain == 1) {
-                    // kein Destruktor und kein Handle: nur Wirtsinhalt und Felder
-                    if (o.host != null) {
-                        Natives::dropNative(mut this, o);
-                    }
-                    i64 pn = o.slots.length;
-                    if (pl.names.length > pn) {
-                        pn = pl.names.length;
-                    }
-                    dropFields(o, pn);
-                } else {
-                    i64 n = runDestructors(o);
-                    dropFields(o, n);
-                }
-            } catch (Unwind e) {
-                err = e;
-            }
+            err = dropFields(o, n, 0, err);
         }
         dropDepth--;
         endObject(o);
@@ -810,21 +828,20 @@ public:
     }
 
     // Wie dropValue, mit einem eigenen Stapel statt Aufrufen: Eine Kette aus einer Million Objekten
-    // passt nicht auf den Stapel des Threads. Reihenfolge und Fehler wie dort: Nach einem Fehler
-    // entfällt der Rest eines Werts; nur ein Vektor gibt noch alle Elemente frei
+    // passt nicht auf den Stapel des Threads. Reihenfolge und Fehler wie dort
     void dropDeep(shared Val root) mut {
         DropStep[] steps = [];
         Unwind? err = null;
         shared Val? v = root;
         while (v != null || steps.length > 0) {
             if (v != null) {
-                try {
-                    DropStep? s = beginDrop(v);
-                    if (s != null) {
-                        steps.push(s);
+                DropStep? s = beginDrop(v);
+                if (s != null) {
+                    Unwind? early = replace(mut s.err, null);
+                    if (early != null) {
+                        err = mergeOpt(err, early);
                     }
-                } catch (Unwind e) {
-                    err = e;
+                    steps.push(s);
                 }
             }
             v = null;
@@ -832,22 +849,12 @@ public:
                 break;
             }
             i64 n = steps.length - 1;
-            if (err != null && steps[n].all) {
-                steps[n].err = err;
-                err = null;
-            }
-            if (err == null) {
-                v = steps[n].take(vMoved);
-            }
+            v = steps[n].take(vMoved);
             if (v == null) {
                 DropStep s = steps.pop();
                 shared Obj? o = s.obj;
                 if (o != null) {
                     endObject(o);
-                }
-                Unwind? late = replace(mut s.err, null);
-                if (late != null) {
-                    err = late;
                 }
             }
         }
@@ -856,11 +863,11 @@ public:
         }
     }
 
-    // Beginnt die Freigabe von v: Destruktoren laufen, was v besitzt, folgt danach (DropStep). null: v
-    // besitzt nichts mehr, das freizugeben wäre
+    // Beginnt die Freigabe von v: Destruktoren laufen (DropStep.err: was dabei schiefging), was v
+    // besitzt, folgt danach. null: v besitzt nichts mehr, das freizugeben wäre
     DropStep? beginDrop(shared Val v) mut {
         if (v.k == Tag::TUPLE || v.k == Tag::ENUM) {
-            DropStep s = new DropStep(null, null, false);
+            DropStep s = new DropStep(null, null);
             for (i64 i = v.count() - 1; i >= 0; i--) {
                 s.vals.push(v.item(i));
             }
@@ -874,7 +881,7 @@ public:
             if (cc.rc > 0) {
                 cc.rc = cc.rc - 1;
             }
-            return cc.rc == 0 && cc.isOwn ? new DropStep(null, cc, false) : null;
+            return cc.rc == 0 && cc.isOwn ? new DropStep(null, cc) : null;
         }
         shared Obj? oo = v.o;
         if (v.k != Tag::OBJ || oo == null || (v.y != Tag::OWN && v.y != Tag::SHARED)) {
@@ -887,7 +894,7 @@ public:
             return null;
         }
         oo.dying = true;
-        DropStep s = new DropStep(oo, null, oo.cls < 0);
+        DropStep s = new DropStep(oo, null);
         if (oo.cls < 0) {
             for (shared Val x : oo.slots) {
                 s.vals.push(x);
@@ -895,11 +902,11 @@ public:
             oo.slots.clear();
             return s;
         }
+        s.next = oo.slots.length - 1;
         try {
             s.next = runDestructors(oo) - 1;
         } catch (Unwind e) {
-            endObject(oo);
-            throw e;
+            s.err = e;
         }
         return s;
     }
@@ -951,7 +958,7 @@ public:
 
     // V-7: Bei der Freigabe von o laufen zuerst die Destruktoren (von der Klasse zur Basis); danach
     // folgen die Felder in umgekehrter Deklarationsreihenfolge, die der Basisklasse zuletzt. Liefert
-    // die Zahl der Felder
+    // die Zahl der Felder; wirft erst, wenn alle gelaufen sind
     i64 runDestructors(shared Obj o) mut {
         shared Lay lay = layout(o.cls);
         if (lay.plain < 0) {
@@ -964,39 +971,61 @@ public:
                 Natives::freeHandle(mut this, o);
                 return 0;
             }
-            for (i64 i = lay.levelDef.length - 1; i >= 0; i--) {
-                runDestructor(o, lay.levelDef[i]);
+            Unwind? err = runLevels(o, lay, lay.levelDef.length - 1);
+            if (err != null) {
+                Natives::dropNative(mut this, o);
+                throw err;
             }
         }
         Natives::dropNative(mut this, o);
         // auch eingebaute Inhalte hinter den deklarierten Feldern
-        i64 n = o.slots.length;
-        if (lay.names.length > n) {
-            n = lay.names.length;
+        return o.slots.length;
+    }
+
+    // Destruktoren der Stufen from bis 0 von lay, alle auch nach einem Fehler; liefert ihn
+    Unwind? runLevels(shared Obj o, shared Lay lay, i64 from) mut {
+        Unwind? err = null;
+        for (i64 i = from; i >= 0; i--) {
+            try {
+                runDestructor(o, lay.levelDef[i]);
+            } catch (Unwind e) {
+                err = mergeOpt(err, e);
+            }
         }
-        return n;
+        return err;
+    }
+
+    // R-9.13: Ein Konstruktor bricht mit err ab. Die Destruktoren der Stufen from bis 0 laufen, danach
+    // enden die ersten fields Felder; liefert den Fehler, der weitergeht
+    Unwind undoCtor(shared Obj o, i64 from, i64 fields, own Unwind err) mut {
+        shared Lay lay = layout(o.cls);
+        Unwind u = err;
+        Unwind? d = runLevels(o, lay, from);
+        if (d != null) {
+            u = merge(u, d);
+        }
+        Unwind? f = dropFields(o, fields, 0, null);
+        if (f != null) {
+            u = merge(u, f);
+        }
+        return u;
     }
 
     // R-5.25, F-14: Zerlegen nach der statischen Klasse C mit n Feldern. Hält o ein Objekt
     // einer Unterklasse, laufen deren Destruktoren (C und seine Basisklassen haben keinen),
-    // dann werden die Felder ab n rückwärts freigegeben; die ersten n bleiben für die Variablen.
+    // dann werden die Felder ab n rückwärts freigegeben; die ersten n bleiben für die Variablen,
+    // außer nach einem Fehler: Dann enden auch sie, als letzte.
     void releaseBeyond(shared Obj o, i64 n) mut {
         shared Lay lay = layout(o.cls);
         o.dying = true;
-        for (i64 i = lay.levelDef.length - 1; i >= 0; i--) {
-            runDestructor(o, lay.levelDef[i]);
-        }
-        i64 m = o.slots.length;
-        if (lay.names.length > m) {
-            m = lay.names.length;
-        }
-        for (i64 k = m - 1; k >= n; k--) {
-            if (k >= o.slots.length) {
-                continue;
+        Unwind? d = runLevels(o, lay, lay.levelDef.length - 1);
+        Unwind? err = dropFields(o, o.slots.length, n, d);
+        if (err != null) {
+            Unwind? all = dropFields(o, n, 0, err);
+            endObject(o);
+            if (all != null) {
+                throw all;
             }
-            shared Val x = o.slots[k];
-            o.slots[k] = vMoved;
-            dropValue(x);
         }
     }
 
@@ -1015,8 +1044,11 @@ public:
         return true;
     }
 
-    void dropFields(shared Obj o, i64 upto) mut {
-        for (i64 k = upto - 1; k >= 0; k--) {
+    // Gibt die Felder upto - 1 bis from von o frei, alle auch nach einem Fehler; err0 ist, was davor
+    // schiefging. Liefert den Fehler, der weitergeht
+    Unwind? dropFields(shared Obj o, i64 upto, i64 from, own Unwind? err0) mut {
+        Unwind? err = err0;
+        for (i64 k = upto - 1; k >= from; k--) {
             if (k >= o.slots.length) {
                 continue;
             }
@@ -1031,8 +1063,13 @@ public:
             }
             shared Val x = o.slots[k];
             o.slots[k] = vMoved;
-            dropValue(x);
+            try {
+                dropValue(x);
+            } catch (Unwind e) {
+                err = mergeOpt(err, e);
+            }
         }
+        return err;
     }
 
     void runDestructor(shared Obj o, i64 d) mut {
@@ -1042,11 +1079,24 @@ public:
             if (!r.fatal) {
                 // V-11: Eine Exception, die einen Destruktor verlässt, beendet das Programm.
                 shared Val ex = takeExc(r);
-                string msg = describe(ex);
-                throw fatal("DestructorError", "An exception escaped a destructor: " + msg);
+                throw escaped(ex, "DestructorError", "An exception escaped a destructor: ");
             }
             throw r;
         }
+    }
+
+    // Die Exception ex darf eine Grenze nicht überschreiten: Programmfehler name mit text und ihrer
+    // Beschreibung; danach wird sie selbst freigegeben
+    Unwind escaped(shared Val ex, string name, string text) mut {
+        (string msg, Unwind? bad) = described(ex);
+        Unwind u = fatal(name, text + msg);
+        u = mergeOpt(bad, u);
+        try {
+            dropValue(ex);
+        } catch (Unwind d) {
+            u = merge(u, d);
+        }
+        return u;
     }
 
     // ------------------------------------------------------------ Start
@@ -1138,13 +1188,8 @@ public:
         }
         if (!err.fatal) {
             shared Val ex = takeExc(err);
-            string msg = describe(ex);
-            string name = "";
-            shared Obj? eo = ex.o;
-            if (eo != null && eo.cls >= 0) {
-                name = c.p.defs[eo.cls].name;
-            }
-            errLine(name + ": " + msg);
+            (string msg, Unwind? bad) = described(ex);
+            errLine(excName(ex) + ": " + msg);
             if (!release) {
                 for (string t : err.trace) {
                     errLine("    at " + t);
@@ -1153,8 +1198,13 @@ public:
             try {
                 dropValue(ex);
             } catch (Unwind e2) {
+                bad = mergeOpt(bad, e2);
             }
-            return 1;
+            if (bad == null) {
+                return 1;
+            }
+            // R-9.14, R-9.15: ein Programmfehler in describe() oder im Destruktor der Exception
+            err = bad;
         }
         if (err.name == "InvariantViolation") {
             errLine("Internal error (invariant checking): " + err.message);
@@ -1172,19 +1222,24 @@ public:
     }
 
     string describe(shared Val ex) mut {
+        return described(ex).0;
+    }
+
+    // Dazu der Programmfehler, der describe() oder den Destruktor der zweiten Exception beendet hat
+    (string, Unwind?) described(shared Val ex) mut {
         shared Obj? o = ex.o;
         if (ex.k != Tag::OBJ || o == null || o.cls < 0) {
-            return "";
+            return ("", null);
         }
         i64 code = versionFor(o.cls, "cres.core.Exception", "describe");
         if (code < 0) {
-            return "";
+            return ("", null);
         }
         try {
             shared Val[] noArgs = [];
             shared Val r = callCode(code, Val::borrowOf(o), noArgs);
             if (r.k == Tag::STR) {
-                return r.s;
+                return (r.s, null);
             }
         } catch (Unwind u) {
             // R-9.15: describe() scheitert; ersatzweise das Feld message mit einem
@@ -1194,20 +1249,19 @@ public:
             if (mi >= 0 && mi < o.slots.length && o.slots[mi].k == Tag::STR) {
                 s = o.slots[mi].s;
             }
-            if (!u.fatal) {
-                shared Val second = takeExc(u);
-                s = s + " (describe() threw " + excName(second) + ")";
-                try {
-                    dropValue(second);
-                } catch (Unwind u2) {
-                    if (!u2.fatal) {
-                        discard takeExc(u2);
-                    }
-                }
+            if (u.fatal) {
+                return (s, u);
             }
-            return s;
+            shared Val second = takeExc(u);
+            s = s + " (describe() threw " + excName(second) + ")";
+            try {
+                dropValue(second);
+            } catch (Unwind u2) {
+                return (s, u2);
+            }
+            return (s, null);
         }
-        return "";
+        return ("", null);
     }
 
     // ------------------------------------------------------------ Anweisungen
@@ -1220,7 +1274,37 @@ public:
             try {
                 dropValue(t);
             } catch (Unwind e) {
-                d = e;
+                d = mergeOpt(d, e);
+            }
+        }
+        if (d != null) {
+            throw d;
+        }
+    }
+
+    // Dasselbe beim Abwickeln nach dem Fehler err; liefert den, der weitergeht. Scheitert die Freigabe
+    // eines Zwischenwerts, endet eine Exception hier und nicht erst nach den übrigen (R-9.14)
+    Unwind unwindTemps(i64 mark, own Unwind err) mut {
+        Unwind u = err;
+        while (temps.length > mark) {
+            shared Val t = temps.pop();
+            try {
+                dropValue(t);
+            } catch (Unwind e) {
+                u = merge(u, e);
+            }
+        }
+        return u;
+    }
+
+    // Gibt alle Werte vs der Reihe nach frei, auch nach einem Fehler
+    void dropAll(shared Val[] vs) mut {
+        Unwind? d = null;
+        for (shared Val x : vs) {
+            try {
+                dropValue(x);
+            } catch (Unwind e) {
+                d = mergeOpt(d, e);
             }
         }
         if (d != null) {

@@ -335,14 +335,22 @@ impl Interp {
         }
     }
 
+    /// `hash`, `equals` oder die Factory endet mit `e`: Die übergebenen Werte gehören niemandem mehr
+    /// und werden in der Reihenfolge von `vs` freigegeben (R-12.11), ein Wert vor seinem Schlüssel.
+    fn give_back<T>(&mut self, e: Flow, vs: impl IntoIterator<Item = Value>) -> R<T> {
+        let mut r = Err(e);
+        for x in vs {
+            let d = self.drop_value(x);
+            r = self.after_drop(r, d);
+        }
+        r
+    }
+
     /// Set.add: nimmt `x` auf, wenn es fehlt; sonst wird `x` freigegeben.
     fn set_add(&mut self, o: &ORef, x: Value) -> R<()> {
         let (h, found) = match self.locate(o, &x, false) {
             Ok(found) => found,
-            Err(e) => {
-                self.drop_value(x)?;
-                return Err(e);
-            }
+            Err(e) => return self.give_back(e, [x]),
         };
         if found.is_some() {
             return self.drop_value(x);
@@ -1153,7 +1161,7 @@ impl Interp {
                         // wirft hash, equals oder die Factory, wird der übergebene Schlüssel freigegeben
                         let (h, found) = match self.locate(&o, &key, true) {
                             Ok(found) => found,
-                            Err(e) => { self.drop_value(key)?; return Err(e); }
+                            Err(e) => return self.give_back(e, [key]),
                         };
                         let i = match found {
                             Some(i) => { self.drop_value(key)?; i }
@@ -1164,7 +1172,7 @@ impl Interp {
                                 };
                                 let value = match made {
                                     Ok(value) => value,
-                                    Err(e) => { self.drop_value(key)?; return Err(e); }
+                                    Err(e) => return self.give_back(e, [key]),
                                 };
                                 let Some(d) = self.p.std_def("cres.collections.Entry") else { return Err(self.internal("Entry is missing")) };
                                 Self::add_to_index(&o, h);
@@ -1197,17 +1205,14 @@ impl Interp {
                         // wirft hash oder equals, werden die übergebenen Werte freigegeben
                         let (h, found) = match self.locate(&o, &key, true) {
                             Ok(found) => found,
-                            Err(e) => { self.drop_value(value)?; self.drop_value(key)?; return Err(e); }
+                            Err(e) => return self.give_back(e, [value, key]),
                         };
                         match found {
                             // R-13.17: ersetzt den Wert, behält die Position; der alte Wert wird freigegeben
                             Some(i) => {
                                 let e = o.slots.borrow()[i].obj().cloned();
-                                if let Some(e) = e {
-                                    let old = std::mem::replace(&mut e.slots.borrow_mut()[1], value);
-                                    self.drop_value(old)?;
-                                }
-                                self.drop_value(key)?;
+                                let old = e.map(|e| std::mem::replace(&mut e.slots.borrow_mut()[1], value));
+                                self.drop_values(old.into_iter().chain([key]))?;
                             }
                             None => {
                                 let Some(d) = self.p.std_def("cres.collections.Entry") else { return Err(self.internal("Entry is missing")) };
@@ -1238,12 +1243,14 @@ impl Interp {
                         Ok(Value::Obj(self.new_vec(items), Form::Own))
                     }
                     "addAll" => {
-                        let items: Vec<Value> = match &args[0] {
-                            Value::Obj(so, _) => so.slots.borrow().iter().map(|x| self.own_copy(Value::view(x))).collect(),
-                            Value::Slice(so, a, b) => so.slots.borrow()[*a..*b].iter().map(|x| self.own_copy(Value::view(x))).collect(),
-                            _ => Vec::new(),
+                        let (from, a, b) = match &args[0] {
+                            Value::Obj(so, _) => (so.clone(), 0, so.slots.borrow().len()),
+                            Value::Slice(so, a, b) => (so.clone(), *a, *b),
+                            _ => return Err(self.internal("addAll ohne Bereich")),
                         };
-                        for x in items {
+                        for i in a..b {
+                            // je Element eine Kopie: Wirft hash oder equals, bleibt keine übrig
+                            let x = self.own_copy(from.slots.borrow()[i].view());
                             self.set_add(&o, x)?;
                         }
                         Ok(Value::Void)
@@ -1271,15 +1278,15 @@ impl Interp {
                             Some(e) => std::mem::replace(&mut e.slots.borrow_mut()[1], Value::Moved),
                             None => Value::Null,
                         };
-                        self.drop_value(item)?;
-                        Ok(value)
+                        match self.drop_value(item) {
+                            Ok(()) => Ok(value),
+                            Err(e) => self.give_back(e, [value]),
+                        }
                     }
                     "clear" => {
                         o.index.borrow_mut().clear();
                         let items = std::mem::take(&mut *o.slots.borrow_mut());
-                        for x in items {
-                            self.drop_value(x)?;
-                        }
+                        self.drop_values(items)?;
                         Ok(Value::Void)
                     }
                     _ => Err(self.internal(format!("{name} is not built in"))),

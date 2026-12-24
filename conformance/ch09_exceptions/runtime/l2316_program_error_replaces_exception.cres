@@ -1,0 +1,43 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.14, R-9.12
+// Erwartet: Ausgabe "~D\n~part\n~My\n~c\nfinally\n~b"; Exit-Code 2; Fehlerausgabe enthält "IndexError: Index 0 is outside 0..0"
+// Entsteht beim Aufräumen nach einer Exception der erste Programmfehler, tritt er an ihre Stelle. Die Exception
+// wird freigegeben, sobald die Variable freigegeben ist, an der er entstand; danach geht das Aufräumen weiter.
+class P {
+public:
+    string n;
+    constructor(string n) { this.n = n; }
+    destructor() { print("~" + n); }
+}
+
+class My : Exception {
+public:
+    constructor(string m) : base(m) { }
+    destructor() { print("~My"); }
+}
+
+class D {
+public:
+    P p = new P("part");
+
+    destructor() {
+        print("~D");
+        i64[] v = [];
+        print(v[0].toString());
+    }
+}
+
+i32 main(string[] args) {
+    P b = new P("b");
+    try {
+        P c = new P("c");
+        D d = new D();
+        throw new My("m");
+    } catch (Exception e) {
+        print("caught");
+    } finally {
+        print("finally");
+    }
+    print("no");
+    return 0;
+}

@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: V-7, R-9.14, R-5.25
+// Erwartet: Ausgabe "~T\n~b\n~a\n~first"; Exit-Code 2; Fehlerausgabe enthält "DestructorError: An exception escaped a destructor: t"
+// Bei einer Zerlegung haben alle Variablen ihren Wert, bevor die Zwischenwerte enden: Scheitert dabei ein
+// Destruktor, werden sie rückwärts freigegeben. Eine der Variablen erfasst ein Lambda.
+class R {
+public:
+    string n;
+    constructor(string n) { this.n = n; }
+    destructor() { print("~" + n); }
+}
+
+class T {
+public:
+    R make(string n) { return new R(n); }
+
+    destructor() {
+        print("~T");
+        throw new Exception("t");
+    }
+}
+
+class U {
+public:
+    static void call(Func<void> f) { f(); }
+}
+
+i32 main(string[] args) {
+    R first = new R("first");
+    (R a, R b) = (new R("a"), new T().make("b"));
+    U::call(() => { print(a.n); });
+    print("no " + b.n);
+    return 0;
+}

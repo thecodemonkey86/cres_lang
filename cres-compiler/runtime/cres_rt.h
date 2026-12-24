@@ -254,7 +254,6 @@ extern int rt_std_new(rv* out, const char* full, int nargs, rv* args); /* Except
 /* ---------------------------------------------------------------- Zustand */
 extern int rt_release;          /* Releasemodus */
 extern RT_TLS rv rt_exc;        /* laufende Exception */
-extern RT_TLS int rt_fatals;
 
 typedef struct RTrace {
     int32_t n;

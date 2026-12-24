@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.15, R-9.12, R-9.14
+// Erwartet: Ausgabe "start\n~My\n~part"; Exit-Code 2; Fehlerausgabe enthält "My: first"; Fehlerausgabe enthält "DestructorError: An exception escaped a destructor: late"
+// Scheitert der Destruktor der ungefangenen Exception, stehen beide in der Fehlerausgabe, der Exit-Code ist 2.
+// Die Felder der Exception werden trotzdem freigegeben.
+class Part {
+public:
+    destructor() { print("~part"); }
+}
+
+class My : Exception {
+public:
+    Part p = new Part();
+    constructor(string m) : base(m) { }
+
+    destructor() {
+        print("~My");
+        throw new Exception("late");
+    }
+}
+
+i32 main(string[] args) {
+    print("start");
+    throw new My("first");
+}

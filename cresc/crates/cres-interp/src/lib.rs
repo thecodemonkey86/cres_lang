@@ -43,6 +43,9 @@ use value::{Cellv, Closure, Form, ORef, Obj, Slot, Value};
 
 /// Garantiert sind 10 000 verschachtelte Aufrufe (R-12.10).
 const MAX_DEPTH: usize = 12_000;
+/// So viele Aufrufe tiefer liegt die Grenze nach dem ersten Überlauf eines Threads, damit
+/// Destruktoren und `finally`-Blöcke beim Aufräumen laufen (R-12.10).
+const DEPTH_UNWIND: usize = 1_000;
 /// Erlaubte Tiefe verschachtelter Aufrufe; `Native::callDepth` hebt sie an (R-13.95).
 static CALL_DEPTH: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(MAX_DEPTH);
 const MAX_SPARE_SCOPES: usize = 64;
@@ -572,6 +575,8 @@ struct Interp {
     /// R-9.14: ein weiterer Programmfehler beim Aufräumen; das Programm endet sofort, ohne weitere
     /// Destruktoren und finally-Blöcke
     aborting: Cell<bool>,
+    /// so viel tiefer liegt die Grenze der Aufrufe nach einem Überlauf (DEPTH_UNWIND)
+    depth_over: usize,
     /// C-Aufruf läuft und die Sperre ist abgegeben; ein Rückruf holt sie zurück
     cb_outside: bool,
     /// ein Rückruf von C ist gescheitert (R-15.28): der Programmfehler für das Ende des Aufrufs
@@ -768,6 +773,7 @@ impl Interp {
             virtual_methods: HashMap::new(), iter_methods: HashMap::new(), instances: HashMap::new(), comparers: HashMap::new(), order_mixins: ["cres.core.Equatable", "cres.core.Comparable", "cres.core.Hashable"].map(|n| p.std_def(n)), cmp_ty: None, several_cmp: None, via_args: Vec::new(), statics: HashMap::new(), fatals: Cell::new(0), aborting: Cell::new(false), cb_outside: false, cb_failed: None,
             pending_back: Vec::new(), pending_held: Vec::new(), path_refs: Vec::new(), kept: None, hold_path: None, asked: Vec::new(), check: false,
             pending_targs: Vec::new(), heap: Vec::new(), shared_used: false,
+            depth_over: 0,
         }
     }
 
@@ -895,6 +901,19 @@ impl Interp {
         }
     }
 
+    /// Das Ergebnis `r` nach einer Freigabe mit dem Ergebnis `d`. Ersetzt ein Programmfehler die
+    /// laufende Exception, wird sie hier freigegeben (R-9.14).
+    fn after_drop<T>(&mut self, r: R<T>, d: R<()>) -> R<T> {
+        match (r, d) {
+            (r, Ok(())) => r,
+            (Err(Flow::Throw(ex, _)), Err(f @ Flow::Fatal(_))) => {
+                let d = self.drop_value(ex);
+                self.after_drop(Err(f), d)
+            }
+            (r, d) => Err(Self::combine(r.map(|_| ()), d).unwrap_err()),
+        }
+    }
+
     fn internal(&self, msg: impl Into<String>) -> Flow {
         self.fatal("InternalError", msg)
     }
@@ -998,8 +1017,9 @@ impl Interp {
         self.scopes.push(self.spare_scopes.pop().unwrap_or_default());
     }
 
-    /// Verlässt einen Gültigkeitsbereich: Variablen in umgekehrter Reihenfolge freigeben (V-7).
-    fn pop_scope(&mut self) -> R<()> {
+    /// Verlässt einen Gültigkeitsbereich mit dem Ergebnis `result`: Variablen in umgekehrter
+    /// Reihenfolge freigeben (V-7).
+    fn pop_scope(&mut self, mut result: R<()>) -> R<()> {
         let depth = self.scopes.len();
         let mut held = std::mem::take(&mut self.frame().locks);
         for (_, o, m) in held.iter().filter(|(d, _, _)| *d >= depth) {
@@ -1009,7 +1029,6 @@ impl Interp {
         self.frame().locks = held;
         // Der Block ist während der Destruktoraufrufe bereits verlassen.
         let mut vars = self.scopes.pop().unwrap();
-        let mut result = Ok(());
         while let Some((name, c)) = vars.pop() {
             let v = c.replace(Value::Moved);
             // Erfasste Zellen können in einem Lambda weiterleben.
@@ -1019,7 +1038,7 @@ impl Interp {
                 self.spare_bindings.push((name, c));
             }
             let d = self.drop_value(v);
-            result = Self::combine(result, d);
+            result = self.after_drop(result, d);
         }
         if (1..=MAX_SPARE_SCOPE_CAPACITY).contains(&vars.capacity())
             && self.spare_scopes.len() < MAX_SPARE_SCOPES
@@ -1032,8 +1051,7 @@ impl Interp {
     fn with_scope(&mut self, f: impl FnOnce(&mut Self) -> R<()>) -> R<()> {
         self.push_scope();
         let r = f(self);
-        let d = self.pop_scope();
-        Self::combine(r, d)
+        self.pop_scope(r)
     }
 
     // ------------------------------------------------------------ Sperren (V-1)
@@ -1492,7 +1510,8 @@ impl Interp {
 
     // ------------------------------------------------------------ Freigabe
 
-    /// Gibt einen besitzten Wert frei (Kapitel 5, Abschnitt 5.3).
+    /// Gibt einen besitzten Wert frei (Kapitel 5, Abschnitt 5.3). Scheitert die Freigabe eines
+    /// Teils, enden die übrigen trotzdem (R-9.14).
     fn drop_value(&mut self, v: Value) -> R<()> {
         match v {
             Value::Obj(o, Form::Own) => self.destruct(&o),
@@ -1505,23 +1524,21 @@ impl Interp {
                     Ok(())
                 }
             }
-            Value::Tuple(vs) | Value::Enum(_, _, vs) => {
-                for x in vs.into_iter().rev() {
-                    self.drop_value(x)?;
-                }
-                Ok(())
-            }
-            Value::Func(c) => {
-                if c.own && Rc::strong_count(&c) == 1 {
-                    for (_, cell) in c.env.iter().rev() {
-                        let x = cell.replace(Value::Moved);
-                        self.drop_value(x)?;
-                    }
-                }
-                Ok(())
+            Value::Tuple(vs) | Value::Enum(_, _, vs) => self.drop_values(vs.into_iter().rev()),
+            Value::Func(c) if c.own && Rc::strong_count(&c) == 1 => {
+                self.drop_values(c.env.iter().rev().map(|(_, cell)| cell.replace(Value::Moved)))
             }
             _ => Ok(()),
         }
+    }
+
+    fn drop_values(&mut self, vs: impl IntoIterator<Item = Value>) -> R<()> {
+        let mut r = Ok(());
+        for x in vs {
+            let d = self.drop_value(x);
+            r = self.after_drop(r, d);
+        }
+        r
     }
 
     /// Destruktor, dann Felder in umgekehrter Reihenfolge, Basisklasse zuletzt (V-7).
@@ -1533,13 +1550,7 @@ impl Interp {
         let result = match o.class {
             None => {
                 let elems = std::mem::take(&mut *o.slots.borrow_mut());
-                let mut r = Ok(());
-                for x in elems {
-                    if let Err(e) = self.drop_value(x) {
-                        r = Err(e);
-                    }
-                }
-                r
+                self.drop_values(elems)
             }
             Some(d) if self.p.defs[d].is_handle() => {
                 // R-15.10: Freigabefunktion genau einmal
@@ -1673,11 +1684,7 @@ impl Interp {
         };
         for o in owned {
             let d = self.drop_value(Value::Obj(o, Form::Own));
-            if r.is_ok() {
-                if let Err(e) = d {
-                    r = Err(e);
-                }
-            }
+            r = self.after_drop(r, d);
         }
         match r {
             Ok(v) => {
@@ -1697,10 +1704,7 @@ impl Interp {
                 }
             }
             Err(Flow::Throw(ex, _)) => {
-                let msg = self.describe(&ex);
-                let name = ex.obj().and_then(|o| o.class).map(|d| self.p.defs[d].name.clone()).unwrap_or_default();
-                let _ = self.drop_value(ex);
-                if let Flow::Fatal(f) = self.fatal("NativeError", format!("An exception left a callback from C: {name}: {msg}")) {
+                if let Err(Flow::Fatal(f)) = self.escaped::<()>(ex, "NativeError", |name, msg| format!("An exception left a callback from C: {name}: {msg}")) {
                     self.cb_failed = Some(f);
                 }
             }
@@ -1978,22 +1982,28 @@ impl Interp {
     /// V-7: zuerst die Destruktoren (von der Klasse zur Basis), dann die Felder in
     /// umgekehrter Deklarationsreihenfolge, die Felder der Basisklasse zuletzt.
     /// `levels` sind die Stufen, deren Destruktor läuft; freigegeben werden alle gesetzten Felder.
+    /// Beides geschieht auch dann ganz, wenn ein Destruktor scheitert (R-9.14).
     fn destruct_levels(&mut self, o: &ORef, lay: &Layout, levels: &[usize]) -> R<()> {
+        let mut r = Ok(());
         for &i in levels {
             let c = lay.levels[i].0;
-            self.run_destructor(o, c)?;
+            let d = self.run_destructor(o, c);
+            r = self.after_drop(r, d);
         }
         // auch eingebaute Inhalte hinter den deklarierten Feldern (Map, Set, StringBuilder)
         let n = o.slots.borrow().len().max(lay.len);
-        self.drop_fields(o, n)
+        let d = self.drop_fields(o, n);
+        self.after_drop(r, d)
     }
 
     fn drop_fields(&mut self, o: &ORef, upto: usize) -> R<()> {
+        let mut r = Ok(());
         for k in (0..upto).rev() {
             let x = std::mem::replace(&mut o.slots.borrow_mut()[k], Value::Moved);
-            self.drop_value(x)?;
+            let d = self.drop_value(x);
+            r = self.after_drop(r, d);
         }
-        Ok(())
+        r
     }
 
     fn run_destructor(&mut self, o: &ORef, c: DefId) -> R<()> {
@@ -2013,18 +2023,27 @@ impl Interp {
         match r {
             Ok(_) => Ok(()),
             // V-11: Eine Exception, die einen Destruktor verlässt, beendet das Programm.
-            Err(Flow::Throw(ex, _)) => {
-                let msg = self.describe(&ex);
-                Err(self.fatal("DestructorError", format!("An exception escaped a destructor: {msg}")))
-            }
+            Err(Flow::Throw(ex, _)) => self.escaped(ex, "DestructorError", |_, msg| format!("An exception escaped a destructor: {msg}")),
             Err(e) => Err(e),
         }
+    }
+
+    /// Eine Exception, die eine Grenze nicht überschreiten darf, wird zum Programmfehler `name`;
+    /// sie selbst wird danach freigegeben. `text`: aus Klassenname und Beschreibung
+    fn escaped<T>(&mut self, ex: Value, name: &'static str, text: impl FnOnce(&str, &str) -> String) -> R<T> {
+        let (msg, d) = self.describe_status(&ex);
+        let class = ex.obj().and_then(|o| o.class).map(|d| self.p.defs[d].name.clone()).unwrap_or_default();
+        let e = self.fatal(name, text(&class, &msg));
+        let r = self.after_drop(d, Err(e));
+        let d = self.drop_value(ex);
+        self.after_drop(r, d).and_then(|_| unreachable!())
     }
 
     fn enter(&mut self, f: Frame) -> R<()> {
         self.tick()?;
         let limit = CALL_DEPTH.load(std::sync::atomic::Ordering::Relaxed);
-        if self.frames.len() >= limit {
+        if self.frames.len() >= limit + self.depth_over {
+            self.depth_over = DEPTH_UNWIND;
             return Err(self.fatal("StackOverflowError", format!("More than {limit} nested calls")));
         }
         self.push_scope();
@@ -2034,19 +2053,17 @@ impl Interp {
 
     /// Rahmen verlassen: Parameter freigeben; `return` wird zum Ergebnis.
     fn leave(&mut self, r: R<()>) -> R<Value> {
-        let mut d = Ok(());
-        let scope_start = self.frame().scope_start;
-        while self.scopes.len() > scope_start {
-            let x = self.pop_scope();
-            d = Self::combine(d, x);
-        }
-        self.frames.pop();
-        let (r, v) = match r {
+        let (mut r, v) = match r {
             Ok(()) => (Ok(()), Value::Void),
             Err(Flow::Return(v)) => (Ok(()), v),
             Err(e) => (Err(e), Value::Void),
         };
-        Self::combine(r, d).map(|_| v)
+        let scope_start = self.frame().scope_start;
+        while self.scopes.len() > scope_start {
+            r = self.pop_scope(r);
+        }
+        self.frames.pop();
+        r.map(|_| v)
     }
 
     /// Initialisierer eines Felds; seine Zwischenwerte enden mit ihm wie bei einer Anweisung.
@@ -2112,20 +2129,19 @@ impl Interp {
                 r = Err(self.fatal("InvariantViolation", format!("Leak without shared ownership: {left} objects remain live after main returns")));
             }
         }
+        if let Err(Flow::Throw(ex, trace)) = r {
+            // Die Exception gehört niemandem mehr, und ihr Destruktor läuft als unterster Rahmen: Die
+            // Invariantenprüfung sähe ihre Felder als verloren an
+            self.check = false;
+            let (msg, d) = self.describe_status(&ex);
+            let name = ex.obj().and_then(|o| o.class).map(|d| self.p.defs[d].name.clone()).unwrap_or_default();
+            self.report(&name, &msg, trace);
+            // R-9.14, R-9.15: ein Programmfehler in describe() oder im Destruktor der Exception
+            let x = self.drop_value(ex);
+            r = self.after_drop(d, x).map(|_| Value::I32(1));
+        }
         match r {
             Ok(v) => v.as_i128().unwrap_or(0) as i32,
-            Err(Flow::Throw(ex, trace)) => {
-                let msg = self.describe(&ex);
-                let name = ex.obj().and_then(|o| o.class).map(|d| self.p.defs[d].name.clone()).unwrap_or_default();
-                self.w.st().console.write_stderr(&format!("{name}: {msg}\n"));
-                if !self.release {
-                    for t in trace {
-                        self.w.st().console.write_stderr(&format!("    at {t}\n"));
-                    }
-                }
-                let _ = self.drop_value(ex);
-                1
-            }
             Err(Flow::Fatal(f)) if f.name == "InvariantViolation" => {
                 self.w.st().console.write_stderr(&format!("Internal error (invariant checking): {}\n", f.msg));
                 3
@@ -2138,16 +2154,32 @@ impl Interp {
         }
     }
 
+    /// Meldung einer ungefangenen Exception oder eines Programmfehlers, im Debugmodus mit Stacktrace
+    fn report(&mut self, name: &str, msg: &str, trace: Vec<String>) {
+        let mut text = format!("{name}: {msg}\n");
+        if !self.release {
+            for t in trace {
+                text.push_str(&format!("    at {t}\n"));
+            }
+        }
+        self.w.st().console.write_stderr(&text);
+    }
+
     fn describe(&mut self, ex: &Value) -> String {
-        let Some(o) = ex.obj().cloned() else { return String::new() };
-        let Some(d) = o.class else { return String::new() };
+        self.describe_status(ex).0
+    }
+
+    /// Dazu der Programmfehler, der `describe()` oder den Destruktor der zweiten Exception beendet hat
+    fn describe_status(&mut self, ex: &Value) -> (String, R<()>) {
+        let Some(o) = ex.obj().cloned() else { return (String::new(), Ok(())) };
+        let Some(d) = o.class else { return (String::new(), Ok(())) };
         let m = self.p.methods_of(&Ty::Named(d, Vec::new()), "describe").into_iter().find(|m| m.params.is_empty() && m.has_body);
         // Die Exception gehört hier niemandem mehr (sie ist schon aus dem Programm heraus); die
         // Invariantenprüfung nach jeder Anweisung von describe sähe sie als verloren an.
         let check = std::mem::replace(&mut self.check, false);
         let r = match m {
             Some(m) => match self.call_method(&m, Some(Value::Obj(o.clone(), Form::Borrow)), &mut []) {
-                Ok(v) => v.as_str().unwrap_or("").to_string(),
+                Ok(v) => (v.as_str().unwrap_or("").to_string(), Ok(())),
                 // R-9.15: describe() scheitert; ersatzweise das Feld message mit einem Hinweis
                 // auf die zweite Exception, die freigegeben wird
                 Err(e) => {
@@ -2155,15 +2187,18 @@ impl Interp {
                     let mut s = idx
                         .and_then(|i| o.slots.borrow().get(i).and_then(|v| v.as_str().map(str::to_string)))
                         .unwrap_or_default();
-                    if let Flow::Throw(second, _) = e {
-                        let name = second.obj().and_then(|x| x.class).map(|c| self.p.defs[c].name.clone()).unwrap_or_default();
-                        s.push_str(&format!(" (describe() threw {name})"));
-                        let _ = self.drop_value(second);
+                    match e {
+                        Flow::Throw(second, _) => {
+                            let name = second.obj().and_then(|x| x.class).map(|c| self.p.defs[c].name.clone()).unwrap_or_default();
+                            s.push_str(&format!(" (describe() threw {name})"));
+                            let d = self.drop_value(second);
+                            (s, d)
+                        }
+                        e => (s, Err(e)),
                     }
-                    s
                 }
             },
-            None => String::new(),
+            None => (String::new(), Ok(())),
         };
         self.check = check;
         r
@@ -2289,14 +2324,18 @@ impl Interp {
     fn with_temps(&mut self, f: impl FnOnce(&mut Self) -> R<()>) -> R<()> {
         self.temps.push(Vec::new());
         let r = f(self);
+        self.end_temps(r)
+    }
+
+    /// Gibt die Zwischenwerte einer Anweisung mit dem Ergebnis `r` frei, den zuletzt entstandenen
+    /// zuerst (V-7)
+    fn end_temps<T>(&mut self, mut r: R<T>) -> R<T> {
         let temps = self.temps.pop().unwrap_or_default();
-        let mut d = Ok(());
         for t in temps.into_iter().rev() {
-            if let Err(e) = self.drop_value(t) {
-                d = Err(e);
-            }
+            let d = self.drop_value(t);
+            r = self.after_drop(r, d);
         }
-        Self::combine(r, d)
+        r
     }
 
     fn sub_stmt(&mut self, s: &'static ast::Stmt) -> R<()> {
@@ -2307,12 +2346,8 @@ impl Interp {
     fn cond(&mut self, e: &'static ast::Expr) -> R<bool> {
         self.temps.push(Vec::new());
         let r = self.eval(e).map(|v| v.as_bool());
-        let temps = self.temps.pop().unwrap_or_default();
         // M53: wie am Ende einer Anweisung, der zuletzt entstandene Zwischenwert zuerst
-        for t in temps.into_iter().rev() {
-            self.drop_value(t)?;
-        }
-        r
+        self.end_temps(r)
     }
 
     fn decl_ty(&self, name: &ast::Ident) -> Option<Ty> {
@@ -2459,8 +2494,7 @@ impl Interp {
             S::ForEach { name, iter, body, borrow_mut, .. } => {
                 self.push_scope();
                 let r = self.for_each(name, iter, body, *borrow_mut);
-                let d = self.pop_scope();
-                r.and(d)
+                self.pop_scope(r)
             }
             S::Switch { subject, cases } => self.switch(subject, cases),
             S::Return { value, borrow_mut, .. } => {
@@ -2646,7 +2680,7 @@ impl Interp {
         let mut c = self.call_method(&steps[0], Some(coll.clone()), &mut [])?;
         let r = self.iterable_steps(&coll, &mut c, [&steps[1], &steps[2], &steps[3]], name, body, (mutable, place_ty, lock_item));
         let d = self.drop_value(c);
-        Self::combine(r, d)
+        self.after_drop(r, d)
     }
 
     fn iterable_steps(&mut self, coll: &Value, c: &mut Value, [done, at, next]: [&MethodInfo; 3], name: &'static ast::Ident, body: &'static ast::Stmt, (mutable, place_ty, lock_item): (bool, Option<Ty>, bool)) -> R<()> {
@@ -2696,24 +2730,25 @@ impl Interp {
             // R-5.25: Zerlegen eines own-Objekts der Klasse C ohne Destruktor. F-14: Hält es ein
             // Objekt einer Unterklasse, laufen erst deren Destruktoren (C und die Basisklassen haben
             // keinen), dann werden die übrigen Felder rückwärts freigegeben; die Felder von C gehen
-            // an die Variablen.
+            // an die Variablen, außer nach einem Programmfehler: Dann enden auch sie hier.
             Value::Obj(o, Form::Own) if o.class.is_some() => {
                 let n = vars.len();
                 let lay = self.layout(o.class.unwrap());
                 o.dying.set(true);
+                let mut r = Ok(());
                 for i in (0..lay.levels.len()).rev() {
-                    self.run_destructor(&o, lay.levels[i].0)?;
+                    let d = self.run_destructor(&o, lay.levels[i].0);
+                    r = self.after_drop(r, d);
                 }
-                let upto = o.slots.borrow().len().max(lay.len);
-                for k in (n..upto).rev() {
-                    let x = match o.slots.borrow_mut().get_mut(k) {
-                        Some(s) => std::mem::replace(s, Value::Moved),
-                        None => continue,
-                    };
-                    self.drop_value(x)?;
-                }
-                let vs: Vec<Value> = o.slots.borrow_mut().iter_mut().take(n).map(|x| std::mem::replace(x, Value::Moved)).collect();
+                let mut vs: Vec<Value> = o.slots.borrow_mut().iter_mut().map(|x| std::mem::replace(x, Value::Moved)).collect();
+                let rest = vs.split_off(n.min(vs.len()));
+                let d = self.drop_values(rest.into_iter().rev());
+                r = self.after_drop(r, d);
                 o.alive.set(false);
+                if r.is_err() {
+                    let d = self.drop_values(vs.into_iter().rev());
+                    return self.after_drop(r, d);
+                }
                 vs
             }
             _ => return Err(self.internal("tuple or own object expected")),
@@ -2756,7 +2791,10 @@ impl Interp {
                         // R-9.14: Verlässt beim Aufräumen nach einem Programmfehler eine Exception
                         // finally, endet das Programm sofort.
                         Err(Flow::Fatal(mut a)) => {
-                            let msg = self.describe(&ex);
+                            let (msg, d) = self.describe_status(&ex);
+                            if d.is_err() {
+                                return self.after_drop(Err(Flow::Fatal(a)), d);
+                            }
                             let name = ex.obj().and_then(|o| o.class).map(|d| self.p.defs[d].name.clone()).unwrap_or_default();
                             a.msg = format!("{}; during cleanup also {name}: {msg}", a.msg);
                             self.aborting.set(true);
@@ -2771,16 +2809,8 @@ impl Interp {
                         _ => Err(Flow::Throw(ex, trace)),
                     };
                 }
-                Err(e2) => {
-                    return match r {
-                        Err(Flow::Throw(old, _)) => {
-                            self.drop_value(old)?;
-                            Err(e2)
-                        }
-                        Err(a @ Flow::Fatal(_)) => Self::combine(Err(a), Err(e2)),
-                        _ => Err(e2),
-                    };
-                }
+                // ein Programmfehler: Er ersetzt die laufende Exception
+                Err(e2) => return self.after_drop(r, Err(e2)),
             }
         }
         r
@@ -3366,7 +3396,7 @@ impl Interp {
             // der Wert hat kein Ziel mehr
             Err(f) => {
                 let d = self.drop_value(v);
-                Self::combine(Err(f), d)
+                self.after_drop(Err(f), d)
             }
         }
     }
@@ -3858,7 +3888,9 @@ impl Interp {
             E::Unary { op, expr } => self.unary(e, *op, expr),
             E::Binary { op, left, right } => self.binary(*op, left, right),
             E::As { expr, .. } => {
+                // Das Ergebnis ist eine Sicht; ein Zwischenwert lebt bis zum Ende der Anweisung
                 let v = self.eval(expr)?;
+                let v = self.temp(v);
                 let t = self.expr_info(e).ty().unwrap_or(&Ty::Error);
                 Ok(match &v {
                     Value::Obj(o, _) if self.is_instance(o, t) => v.view(),
@@ -4627,16 +4659,21 @@ impl Interp {
     fn built(&mut self, o: &ORef, level: usize, base_done: bool, left: R<Value>) -> R<()> {
         let Err(e) = left else { return Ok(()) };
         let lay = self.layout(o.class.unwrap());
+        let mut r = Err(e);
         if base_done {
+            let mut d = Ok(());
             for i in (0..level).rev() {
-                self.run_destructor(o, lay.levels[i].0)?;
+                let x = self.run_destructor(o, lay.levels[i].0);
+                d = self.after_drop(d, x);
             }
+            r = self.after_drop(r, d);
         }
         if level + 1 == lay.levels.len() {
-            self.drop_fields(o, lay.levels[level].1.end)?;
+            let d = self.drop_fields(o, lay.levels[level].1.end);
+            r = self.after_drop(r, d);
             o.dying.set(true);
         }
-        Err(e)
+        r
     }
 
     /// Rumpf eines Konstruktors oder einer Kopierdeklaration. R-7.6: Nach `pos` Anweisungen entsteht der
@@ -4680,16 +4717,9 @@ impl Interp {
                 let result = self.args(a, &params, bargs, true);
                 if result.is_err() {
                     bargs.fill_with(|| Value::Void);
+                    return self.end_temps(result);
                 }
-                let temps = self.temps.pop().unwrap_or_default();
-                if result.is_err() {
-                    for t in temps.into_iter().rev() {
-                        self.drop_value(t)?;
-                    }
-                } else {
-                    base_temps = temps;
-                }
-                result?;
+                base_temps = self.temps.pop().unwrap_or_default();
                 k
             }
             None => self.default_ctor(b),
@@ -4699,10 +4729,8 @@ impl Interp {
         let built = self.construct(o, b, bctor, bargs);
         Self::release_all(&base_held);
         self.write_back(base_back, bargs);
-        for t in base_temps.into_iter().rev() {
-            self.drop_value(t)?;
-        }
-        built
+        self.temps.push(base_temps);
+        self.end_temps(built)
     }
 
     /// Kopierdeklaration der Klasse `c` für das neue Objekt `n` mit dem Original `src` (R-7.10): Ablauf wie
@@ -4940,6 +4968,7 @@ impl Interp {
                 let held = std::mem::take(&mut self.pending_held);
                 self.compare_elements(name, object);
                 let r = self.builtin_method(&recv, name, vals);
+                let r = self.end_args(&info.params, vals, r);
                 Self::release_all(&held);
                 r
             }
@@ -5049,9 +5078,24 @@ impl Interp {
             }
             held.append(&mut self.pending_held);
             self.compare_elements(name, object);
-            self.builtin_method(&recv, name, vals)
+            let r = self.builtin_method(&recv, name, vals);
+            self.end_args(params, vals, r)
         });
         Self::release_all(&held);
+        r
+    }
+
+    /// Ende einer Methode ohne Rumpf in Cres: Ein Parameter `T x` mit `T = shared P` hält einen
+    /// eigenen Verweis und gibt ihn frei wie der Parameter einer Methode des Programms (R-5.26). Was
+    /// die Methode behält (`own T x`), hat sie schon herausgenommen. `params` sind die der
+    /// Aufrufstelle, mit eingesetzten Typargumenten: Nach ihnen sind die Argumente ausgewertet.
+    fn end_args<T>(&mut self, params: &[PInfo], args: &mut [Value], mut r: R<T>) -> R<T> {
+        for (p, v) in params.iter().zip(args.iter_mut()).rev() {
+            if p.mode == Mode::Read && (is_shared_ty(&p.ty) || is_weak_ty(&p.ty)) {
+                let d = self.drop_value(take_argument(v));
+                r = self.after_drop(r, d);
+            }
+        }
         r
     }
 
@@ -5098,7 +5142,8 @@ impl Interp {
         let r = self.call_method(target.as_deref().unwrap_or(m), recv.map(|r| r.view()), vals);
         Self::release_all(&lent);
         self.write_back(back, vals);
-        r
+        // Eine Methode mit Rumpf hat ihre Parameter schon herausgenommen
+        self.end_args(&m.params, vals, r)
     }
 
     /// Fassung der Methode in der Klasse des Objekts (virtueller Aufruf, R-7.13, R-7.22): die, die
@@ -5669,10 +5714,13 @@ impl Interp {
             }
             "insert" => {
                 let i = args[0].as_i128().unwrap_or(-1);
-                if i < 0 || i as usize > len {
-                    return Err(self.fatal("IndexError", format!("Index {i} is outside 0..{}", len + 1)));
-                }
                 let v = take_argument(&mut args[1]);
+                if i < 0 || i as usize > len {
+                    // der Wert gehört niemandem mehr
+                    let r = Err(self.fatal("IndexError", format!("Index {i} is outside 0..{}", len + 1)));
+                    let d = self.drop_value(v);
+                    return self.after_drop(r, d);
+                }
                 o.slots.borrow_mut().insert(i as usize, v);
                 Ok(Value::Void)
             }
@@ -5689,9 +5737,7 @@ impl Interp {
             }
             "clear" => {
                 let elems = std::mem::take(&mut *o.slots.borrow_mut());
-                for x in elems {
-                    self.drop_value(x)?;
-                }
+                self.drop_values(elems)?;
                 Ok(Value::Void)
             }
             "first" => Ok(o.slots.borrow().first().map(Value::view).unwrap_or(Value::Null)),

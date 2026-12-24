@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: V-7, R-9.14, R-12.11
+// Erwartet: Ausgabe "~T\n~r\n~first"; Exit-Code 2; Fehlerausgabe enthält "DestructorError: An exception escaped a destructor: t"
+// Die Zwischenwerte einer Deklaration enden erst, wenn die Variable ihren Wert hat. Scheitert dabei ein
+// Destruktor, wird die neue Variable wie jede andere freigegeben.
+class R {
+public:
+    string n;
+    constructor(string n) { this.n = n; }
+    destructor() { print("~" + n); }
+}
+
+class T {
+public:
+    R make(string n) { return new R(n); }
+
+    destructor() {
+        print("~T");
+        throw new Exception("t");
+    }
+}
+
+i32 main(string[] args) {
+    R first = new R("first");
+    R r = new T().make("r");
+    print("no " + r.n);
+    return 0;
+}

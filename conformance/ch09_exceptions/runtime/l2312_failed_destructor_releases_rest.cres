@@ -1,0 +1,59 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.14, R-9.12, V-7, V-14
+// Erwartet: Ausgabe "~temp\n~C\n~B\n~A\n~c2\n~c1\n~b\n~a\n~x\n~y\nfinally\n~z"; Exit-Code 2; Fehlerausgabe enthält "DestructorError: An exception escaped a destructor: B"
+// Scheitert ein Destruktor, laufen die der Basisklassen noch, dann werden alle Felder freigegeben, danach die
+// übrigen Variablen, auch in umgebenden Blöcken, und finally läuft. catch fängt den Programmfehler nicht.
+class F {
+public:
+    string n;
+    constructor(string n) { this.n = n; }
+    destructor() { print("~" + n); }
+}
+
+class A {
+public:
+    F a = new F("a");
+    destructor() { print("~A"); }
+}
+
+class B : A {
+public:
+    F b = new F("b");
+
+    destructor() {
+        print("~B");
+        throw new Exception("B");
+    }
+}
+
+class C : B {
+public:
+    F c1 = new F("c1");
+    F c2 = new F("c2");
+    destructor() { print("~C"); }
+}
+
+class T {
+public:
+    static F make(string n) { return new F(n); }
+    static i64 use(F f) { return f.n.length; }
+}
+
+i32 main(string[] args) {
+    F z = new F("z");
+    try {
+        F y = new F("y");
+        {
+            F x = new F("x");
+            C c = new C();
+            i64 k = T::use(T::make("temp"));
+        }
+        print("no");
+    } catch (Exception e) {
+        print("caught");
+    } finally {
+        print("finally");
+    }
+    print("no");
+    return 0;
+}

@@ -228,8 +228,7 @@ public:
         }
         i64 d = it.depth;
         if (d >= it.maxDepth) {
-            string limit = it.maxDepth.toString();
-            throw it.fatal("StackOverflowError", "More than " + limit + " nested calls");
+            throw it.tooDeep();
         }
         i64 q = d * 8;
         if (it.fs.length < q + 8) {
@@ -2708,25 +2707,12 @@ public:
         // Endwerte der mut-Parameter holt der Aufrufer erst danach
         i64 level = lay.levelDef.length - 1;
         shared Val[] kept = finals(it, b, fn.paramKind.length);
-        Unwind? second = null;
-        try {
-            if (baseDone && level > 0) {
-                for (i64 i = level - 1; i >= 0; i--) {
-                    it.runDestructor(o, lay.levelDef[i]);
-                }
-            }
-            it.dropFields(o, lay.levelEnd[level]);
-        } catch (Unwind u2) {
-            second = u2;
-        }
+        Unwind last = it.undoCtor(o, baseDone ? level - 1 : -1, lay.levelEnd[level], err);
         setFinals(mut it, b, kept);
         o.dying = true;
         o.alive = false;
         o.bv = null;
-        if (second != null) {
-            throw second;
-        }
-        throw err;
+        throw last;
     }
 
     static shared Val[] boxArgs(mut ByteRuntime it, shared VmSite site, i64 fb) {
@@ -3379,7 +3365,11 @@ public:
             // R-9.14: Verlässt beim Aufräumen nach einem Programmfehler eine Exception finally,
             // endet das Programm sofort
             shared Val ex = it.takeExc(u);
-            before.message = before.message + "; during cleanup also " + it.excName(ex) + ": " + it.describe(ex);
+            (string msg, Unwind? bad) = it.described(ex);
+            if (bad != null) {
+                return it.merge(before, bad);
+            }
+            before.message = before.message + "; during cleanup also " + it.excName(ex) + ": " + msg;
             before.abort = true;
             return before;
         }
@@ -3415,6 +3405,13 @@ public:
                 i64 s = fn.rStart[k];
                 i64 e = fn.rEnd[k];
                 if (!pending.abort && s <= pc && (e < 0 || pc < e) && s >= from) {
+                    if (fn.rAct[k] == Va::TEMPS) {
+                        i64 mark = it.ri[fb + fn.rReg[k]];
+                        if (mark >= 0) {
+                            pending = it.unwindTemps(mark, pending);
+                        }
+                        continue;
+                    }
                     try {
                         if (writeBack(mut it, fn, k, fi, fb)) {
                             // Endwert einer Bindung an ihrem Ort
@@ -3789,11 +3786,6 @@ public:
             cl.v = it.vMoved;
             if (v.k >= Tag::OBJ) {
                 it.dropValue(v);
-            }
-        } else if (act == Va::TEMPS) {
-            i64 mark = it.ri[r];
-            if (mark >= 0 && it.temps.length > mark) {
-                it.releaseTemps(mark);
             }
         } else if (act == Va::UNLOCK) {
             shared Val v = it.rv[r];

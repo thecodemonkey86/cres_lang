@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: V-7, R-9.14, R-12.11
+// Erwartet: Ausgabe "~T\n~r\n~first"; Exit-Code 2; Fehlerausgabe enthält "DestructorError: An exception escaped a destructor: t"
+// Der Rumpf eines Lambdas aus einem Ausdruck: Scheitert ein Zwischenwert beim Freigeben, geht das Ergebnis
+// nicht verloren.
+class R {
+public:
+    string n;
+    constructor(string n) { this.n = n; }
+    destructor() { print("~" + n); }
+}
+
+class T {
+public:
+    R make(string n) { return new R(n); }
+
+    destructor() {
+        print("~T");
+        throw new Exception("t");
+    }
+}
+
+class U {
+public:
+    static void call(Func<R> f) {
+        R r = f();
+        print("no " + r.n);
+    }
+}
+
+i32 main(string[] args) {
+    R first = new R("first");
+    U::call(() => new T().make("r"));
+    print("no " + first.n);
+    return 0;
+}

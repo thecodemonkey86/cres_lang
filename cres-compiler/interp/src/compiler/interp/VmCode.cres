@@ -304,22 +304,13 @@ public:
         // Konstruktor der Klasse des Objekts frei, denn die der Unterklassen gehen zuerst. Die
         // Endwerte der mut-Parameter holt der Aufrufer erst danach
         shared Val[] finals = VmExec::finals(it, b, fn.paramKind.length);
-        try {
-            if (baseDone && level > 0) {
-                for (i64 i = level - 1; i >= 0; i--) {
-                    it.runDestructor(o, lay.levelDef[i]);
-                }
-            }
-            if (cd == o.cls) {
-                it.dropFields(o, lay.levelEnd[level]);
-            }
-        } finally {
-            VmExec::setFinals(mut it, b, finals);
-        }
-        if (cd == o.cls) {
+        bool whole = cd == o.cls;
+        Unwind u = it.undoCtor(o, baseDone ? level - 1 : -1, whole ? lay.levelEnd[level] : 0, err);
+        VmExec::setFinals(mut it, b, finals);
+        if (whole) {
             o.dying = true;
         }
-        throw err;
+        throw u;
     }
 
     // Destruktorrumpf der Klasse d für o; false: keiner

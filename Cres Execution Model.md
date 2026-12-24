@@ -88,5 +88,5 @@ The runtime tests are in `conformance/ch12_execution/runtime/` and define the ex
 | R-12.8 start | `l08_arguments.cres` |
 | R-12.9 exit codes | `l04_exit_code.cres`, `l05_exception_from_main.cres`, `l06_program_error.cres` |
 | R-12.10, R-12.11 depth of calls through `try`, `catch` and `finally`, release of long chains (24.12.2026) | `l1221_nested_calls_with_try.cres`, `l1222_release_of_long_chain.cres` |
-| R-12.10 resources | `l09_call_depth.cres`, `l10_stack_overflow.cres`, `l1813_out_of_memory.cres` |
+| R-12.10 resources | `l09_call_depth.cres`, `l10_stack_overflow.cres`, `l1813_out_of_memory.cres`; cleanup after a stack overflow (24.12.2026): `l2317_cleanup_after_stack_overflow.cres` |
 | R-12.11 order of release | `l07_destructors.cres`, `l11_static_initialization.cres`; Chapter 5: `l1516_release_order_of_parts.cres` |

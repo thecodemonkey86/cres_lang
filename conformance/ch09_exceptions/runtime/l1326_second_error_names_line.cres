@@ -1,6 +1,6 @@
 // Konformitätstest Kapitel 9 – Laufzeit.
 // Regel: R-9.14, R-5.14
-// Erwartet: Ausgabe ""; Exit-Code 2; Fehlerausgabe enthält "beim Aufräumen außerdem BorrowError: The shared object is locked for reading (line 20)"
+// Erwartet: Ausgabe ""; Exit-Code 2; Fehlerausgabe enthält "during cleanup also BorrowError: The shared object is locked for reading (line 20)"
 // Ein zweiter Programmfehler beim Aufräumen steht mit derselben Angabe in der Meldung wie der erste.
 class Item {
 public:

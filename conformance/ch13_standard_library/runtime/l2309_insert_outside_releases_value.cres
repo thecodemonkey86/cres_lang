@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16, R-9.14
+// Erwartet: Ausgabe "length 3\n~9\n~1\n~2\n~3"; Exit-Code 2; Fehlerausgabe enthält "IndexError: Index 5 is outside 0..4"
+// insert außerhalb der Grenzen ist ein Programmfehler. Der übergebene Wert gehört dann niemandem mehr und
+// wird freigegeben, danach der Vektor.
+class P {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~" + n.toString()); }
+}
+
+i32 main(string[] args) {
+    P[] v = [new P(1), new P(3)];
+    v.insert(1, new P(2));
+    print("length " + v.length.toString());
+    v.insert(5, new P(9));
+    print("no");
+    return 0;
+}

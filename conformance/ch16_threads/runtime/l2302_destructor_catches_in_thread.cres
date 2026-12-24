@@ -1,0 +1,55 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.13, R-9.12
+// Erwartet: Ausgabe "~t1 -1\njoin t1 7\n~t2 -1\n~main -1\njoin t2\n~t3 -1\n~scope -1\nscope t3\n~again -1\nmain again 7"; Exit-Code 0
+// Fängt ein Destruktor beim Abwickeln eines Threads selbst eine Exception, kommt trotzdem die laufende bei
+// join und am Ende des Bereichs an.
+using cres.sync.Thread;
+using cres.sync.Scope;
+
+class U {
+public:
+    static i32 num(string s) {
+        try { return i32::parse(s); } catch (Exception e) { return -1; }
+    }
+}
+
+class Call {
+public:
+    string n;
+    constructor(string n) { this.n = n; }
+    destructor() { print("~" + n + " " + U::num("x").toString()); }
+}
+
+class My : Exception {
+public:
+    i64 code = 7;
+    constructor(string m) : base(m) { }
+}
+
+class T {
+public:
+    static void a(string s) {
+        Call c = new Call(s);
+        throw new My(s);
+    }
+}
+
+i32 main(string[] args) {
+    Thread t = Thread::spawn(own () => { T::a("t1"); });
+    try { t.join(); } catch (My e) { print("join " + e.message + " " + e.code.toString()); }
+    try {
+        Call k = new Call("main");
+        Thread u = Thread::spawn(own () => { T::a("t2"); });
+        u.join();
+    } catch (My e) {
+        print("join " + e.message);
+    }
+    try {
+        Call k = new Call("scope");
+        Thread::scope((mut Scope s) => { s.spawn(own () => { T::a("t3"); }); });
+    } catch (My e) {
+        print("scope " + e.message);
+    }
+    try { T::a("again"); } catch (My e) { print("main " + e.message + " " + e.code.toString()); }
+    return 0;
+}

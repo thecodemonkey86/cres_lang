@@ -7,6 +7,7 @@
 // das Modell in combos.py und der Prüfmodus von cresi.
 package compiler.sema;
 
+using cres.collections.Set;
 using compiler.syntax.Node;
 
 export abstract class PlaceRt {
@@ -21,6 +22,11 @@ protected:
     abstract bool borrowCall(Node e) mut;
     // keepRef an der Wurzel (Name oder this): Kann dort der Halter wechseln?
     abstract bool keepRoot(Node e) mut;
+    // Was kann der Aufruf e selbst ändern? 1: seinen Empfänger (mut-Methode), 2: jeden Ort (ein
+    // Funktionswert, aufgerufen oder übergeben), sonst 0; -1: Er führt keinen Code des Programms aus
+    abstract i64 callChanges(Node e) mut;
+    // Kann die Freigabe eines Werts vom Typ von e Code des Programms ausführen? Im Zweifel ja
+    abstract bool endsInCode(Node e) mut;
     // Ist e eine Ganzzahl (Division durch null, Überlauf)? Im Zweifel ja
     abstract bool intOperand(Node e) mut;
     // Ist e ein Objekt (ein Vergleich ruft equals oder compareTo)? Im Zweifel ja
@@ -142,10 +148,8 @@ public:
         if (k == "call" || k == "new" || k == "lambda" || k == "copy") {
             return true;
         }
-        if (k == "binary" && (e.text == "==" || e.text == "!=" || e.text == "<" || e.text == "<=" || e.text == ">" || e.text == ">=")) {
-            if (objectOperand(e.kids[0]) && !Checker::isNullLit(e.kids[1])) {
-                return true;
-            }
+        if (comparesObjects(e)) {
+            return true;
         }
         for (Node x : e.kids) {
             if (runsCode(x)) {
@@ -153,6 +157,15 @@ public:
             }
         }
         return false;
+    }
+
+    // Vergleicht e selbst Objekte (equals, compareTo)?
+    bool comparesObjects(Node e) mut {
+        string op = e.text;
+        if (e.kind != "binary" || (op != "==" && op != "!=" && op != "<" && op != "<=" && op != ">" && op != ">=")) {
+            return false;
+        }
+        return objectOperand(e.kids[0]) && !Checker::isNullLit(e.kids[1]);
     }
 
     // Führt ein Argument nach dem i-ten Code aus? Dann muss, was das i-te hält, bis zum Aufruf
@@ -171,6 +184,24 @@ public:
     static bool changesVector(string nm) {
         return nm == "push" || nm == "insert" || nm == "pop" || nm == "remove" || nm == "clear" || nm == "sort" || nm == "sortBy"
             || nm == "append" || nm == "addAll" || nm == "reserve" || nm == "swap";
+    }
+
+    // callChanges für das Ziel t
+    static i64 targetChanges(Target t) {
+        if (t.kind == TargetKind::FuncValue) {
+            return 2;
+        }
+        if (t.kind == TargetKind::BuiltinMethod) {
+            return PlaceRt::changesVector(t.name) ? 1 : 0;
+        }
+        if (t.kind == TargetKind::Builtin) {
+            return t.name == "take" || t.name == "replace" ? 0 : -1;
+        }
+        if (t.kind == TargetKind::BuiltinStatic || t.kind == TargetKind::Variant || t.kind == TargetKind::Lock) {
+            return -1;
+        }
+        ref MethodInfo? m = t.m;
+        return m != null && m.mutThis ? 1 : 0;
     }
 
     // changeLevel, dazu 1, wenn e sonst Code ausführt (runsCode: Vergleiche von Objekten, copy)
@@ -378,6 +409,111 @@ public:
         }
         ref Node b = e.kids[0];
         return isPathRef(b) || keepRef(b, scope);
+    }
+
+    // ---- Lebensdauer festgehaltener Verweise (V-2)
+
+    // Der Verweis auf dem Pfad eines Empfängers, Arguments oder Operanden lebt bis zum Ende der
+    // Anweisung, auch wenn sein Halter vorher einen anderen bekommt. Solange der Aufruf läuft,
+    // entscheidet keepRef; danach kann der Halter an einem geteilten Objekt wechseln, sobald die
+    // Anweisung noch etwas ausführt, an this oder einer eigenen Variable nur, wenn sie ihn dort ändert
+    bool changesLater(Node e) mut {
+        return longRefs.contains(e.id);
+    }
+
+    // Verweise (Node.id), deren Halter bis zum Ende der Anweisung wechseln kann
+    Set<i64> longRefs = new Set<i64>();
+
+    // Am Anfang jeder Funktion: Eine Fassung (M34) hängt sonst davon ab, ob derselbe Thread vorher die
+    // allgemeine erzeugt hat
+    void clearLongRefs() mut { longRefs = new Set<i64>(); }
+
+    // Beginnt der Pfad e an einer Variable vom Typ shared X?
+    bool sharedStart(Node e) mut {
+        if (e.kind == "member" || e.kind == "index" || e.kind == "paren") {
+            return sharedStart(e.kids[0]);
+        }
+        return e.kind == "name" && localName(e.text) && sharedAt(e);
+    }
+
+    // Trägt für die Anweisung oder Bedingung e ein, was changesLater braucht
+    void noteLongRefs(Node e) mut {
+        string[] roots = [];
+        if (changedRoots(e, mut roots) > 1) {
+            markLongRefs(e, roots);
+        }
+    }
+
+    // Wie oft führt e Code des Programms aus (Aufrufe, new, copy, Vergleiche von Objekten, das Ende
+    // eines Ergebnisses oder eines überschriebenen Werts)? roots: die Wurzeln, unter denen e einen Ort
+    // ändern kann (placeRoot). Der Rumpf eines Lambdas hat eigene Anweisungen
+    i64 changedRoots(Node e, mut string[] roots) mut {
+        string k = e.kind;
+        if (k == "lambda") {
+            roots.push("*");
+            return 1;
+        }
+        i64 n = 0;
+        if (k == "call") {
+            i64 how = callChanges(e);
+            // eine Methode eines Grundwerts ruft nichts auf
+            if (how >= 0 && (e.kids[0].kind != "member" || objectOperand(e.kids[0].kids[0]))) {
+                n = 1;
+            }
+            if (endsInCode(e) && !borrowCall(e)) {
+                n++;
+            }
+            if (how == 2) {
+                roots.push("*");
+            } else if (how == 1) {
+                string r = e.kids[0].kind == "member" ? placeRoot(e.kids[0].kids[0]) : "";
+                roots.push(r);
+            }
+        } else if (k == "assign" || (k == "arg" && e.text.contains("mut"))) {
+            n = k == "assign" && endsInCode(e.kids[0]) ? 1 : 0;
+            string r = placeRoot(e.kids[0]);
+            roots.push(r);
+        } else if (k == "new" || k == "copy") {
+            n = 2;
+        } else if (comparesObjects(e)) {
+            n = 1;
+        }
+        for (Node x : e.kids) {
+            n += changedRoots(x, mut roots);
+        }
+        return n;
+    }
+
+    void markLongRefs(Node e, string[] roots) mut {
+        string k = e.kind;
+        if (k == "lambda") {
+            return;
+        }
+        if (k == "name" || k == "member" || k == "index") {
+            string r = placeRoot(e);
+            bool changes = sharedStart(e);
+            for (string x : roots) {
+                changes = changes || x == "*" || x == r;
+            }
+            if (changes) {
+                longRefs.add(e.id);
+            }
+        }
+        for (Node x : e.kids) {
+            markLongRefs(x, roots);
+        }
+    }
+
+    // Variable, an der der Ort e beginnt; "": this oder ein Feld davon, "*": etwas anderes
+    string placeRoot(Node e) mut {
+        string k = e.kind;
+        if (k == "member" || k == "index" || k == "paren" || k == "as") {
+            return placeRoot(e.kids[0]);
+        }
+        if (k == "name" && localName(e.text)) {
+            return e.text;
+        }
+        return k == "name" || k == "this" || k == "base" ? "" : "*";
     }
 
     // Merkt pathRefs(e) etwas vor?

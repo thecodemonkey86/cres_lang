@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 12 – Laufzeit.
+// Regel: R-12.10, R-9.14
+// Erwartet: Ausgabe "start\nrelease 2\nrelease 1\nrelease 0\nfinally\nouter"; Exit-Code 2; Fehlerausgabe enthält "StackOverflowError"
+// Nach einem Stacküberlauf laufen die Destruktoren aller Aufrufe und finally, auch wenn sie selbst Methoden
+// aufrufen: Dafür dürfen sie noch einige Aufrufe tiefer gehen.
+class Log {
+public:
+    static void count(i64 n) { if (n < 3) { put("release " + n.toString()); } }
+    static void put(string s) { print(s); }
+}
+
+class R {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { Log::count(n); }
+}
+
+class T {
+public:
+    static i64 deep(i64 n) {
+        R r = new R(n);
+        return deep(n + 1) + r.n;
+    }
+
+    static void outer() {
+        try {
+            print(deep(0).toString());
+        } catch (Exception e) {
+            print("caught");
+        } finally {
+            Log::put("finally");
+        }
+    }
+}
+
+class Outer {
+public:
+    destructor() { Log::put("outer"); }
+}
+
+i32 main(string[] args) {
+    Outer o = new Outer();
+    print("start");
+    T::outer();
+    print("no");
+    return 0;
+}

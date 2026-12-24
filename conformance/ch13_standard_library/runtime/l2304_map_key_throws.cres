@@ -1,0 +1,98 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17, R-13.18, R-13.33, R-12.11
+// Erwartet: Ausgabe "~v1\n~k1\nput: hash 1\nput\n~v1\n~k1\nput: hash 1\n~v3\n~k3\nput: equals\n~v2\n~k2\nput\n~k4\ngetOrPut: hash 4\n~k3\ngetOrPut: equals\n~k6\ngetOrPut: factory\n~k4\nremove: hash 4\n~k3\nremove: equals\n~k4\ncontains: hash 4\n~k3\nget: equals\n~k4\nat: hash 4\nmap 1\n~v2\n~k2\n~k11\nadd: hash 11\nadd\n~k13\nadd: equals\n~k11\nremove: hash 11\n~k13\ncontains: equals\nset 1\n~k12\nend"; Exit-Code 0
+// Wirft hash oder equals eines Schlüssels oder die Factory von getOrPut, werden die übergebenen Werte
+// freigegeben, erst der Wert, dann der Schlüssel. Die Sammlung bleibt, wie sie war.
+using cres.collections.Map;
+using cres.collections.Set;
+
+// Nummer des Schlüssels, dessen hash wirft, und des Schlüssels, bei dem equals wirft
+class Switch {
+public:
+    i64 hash = -1;
+    i64 equals = -1;
+}
+
+class K {
+public:
+    import Hashable;
+    import Equatable<K>;
+    i64 n;
+    shared Switch s;
+    constructor(i64 n, shared Switch s) {
+        this.n = n;
+        this.s = s;
+    }
+
+    nodiscard override i64 hash() {
+        if (s.hash == n) { throw new Exception("hash " + n.toString()); }
+        return 1;
+    }
+
+    nodiscard override bool equals(K o) {
+        if (s.equals == n || s.equals == o.n) { throw new Exception("equals"); }
+        return n == o.n;
+    }
+
+    destructor() { print("~k" + n.toString()); }
+}
+
+class V {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~v" + n.toString()); }
+}
+
+class T {
+public:
+    static V fail(i64 n) {
+        if (n > 0) { throw new Exception("factory"); }
+        return new V(n);
+    }
+
+    static void put(mut Map<K, V> m, shared Switch s, i64 n) {
+        try { m.put(new K(n, s), new V(n)); print("put"); } catch (Exception e) { print("put: " + e.message); }
+    }
+
+    static void add(mut Set<K> t, shared Switch s, i64 n) {
+        try { t.add(new K(n, s)); print("add"); } catch (Exception e) { print("add: " + e.message); }
+    }
+}
+
+i32 main(string[] args) {
+    shared Switch s = new Switch();
+    {
+        Map<K, V> m = new Map<K, V>();
+        s.hash = 1;
+        T::put(mut m, s, 1);
+        T::put(mut m, s, 2);
+        T::put(mut m, s, 1);
+        s.equals = 3;
+        T::put(mut m, s, 3);
+        T::put(mut m, s, 2);
+        s.hash = 4;
+        try { m.getOrPut(new K(4, s), () => new V(4)).n = 5; } catch (Exception e) { print("getOrPut: " + e.message); }
+        try { m.getOrPut(new K(3, s), () => new V(3)).n = 5; } catch (Exception e) { print("getOrPut: " + e.message); }
+        try { m.getOrPut(new K(6, s), () => T::fail(6)).n = 7; } catch (Exception e) { print("getOrPut: " + e.message); }
+        try { discard m.remove(new K(4, s)); } catch (Exception e) { print("remove: " + e.message); }
+        try { discard m.remove(new K(3, s)); } catch (Exception e) { print("remove: " + e.message); }
+        try { print(m.contains(new K(4, s)).toString()); } catch (Exception e) { print("contains: " + e.message); }
+        try { print((m.get(new K(3, s))?.n ?? 0).toString()); } catch (Exception e) { print("get: " + e.message); }
+        try { print(m.at(new K(4, s)).n.toString()); } catch (Exception e) { print("at: " + e.message); }
+        print("map " + m.length().toString());
+    }
+    {
+        Set<K> t = new Set<K>();
+        s.hash = 11;
+        T::add(mut t, s, 11);
+        T::add(mut t, s, 12);
+        s.equals = 13;
+        T::add(mut t, s, 13);
+        try { t.remove(new K(11, s)); } catch (Exception e) { print("remove: " + e.message); }
+        try { print(t.contains(new K(13, s)).toString()); } catch (Exception e) { print("contains: " + e.message); }
+        print("set " + t.length().toString());
+    }
+    print("end");
+    return 0;
+}

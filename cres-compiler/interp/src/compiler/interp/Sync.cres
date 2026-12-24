@@ -797,9 +797,7 @@ public:
                     shared Val fv = Val::func(job.body);
                     it.dropValue(fv);
                 } catch (Unwind u2) {
-                    if (err == null || !err.fatal) {
-                        err = u2;
-                    }
+                    err = it.mergeOpt(err, u2);
                 }
                 if (err == null) {
                     kind = 1;

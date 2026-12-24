@@ -81,7 +81,7 @@ User-defined exceptions inherit directly or indirectly from `Exception` and may 
 2. the locks of `shared` objects that the block holds are released (Chapter 5, Section 5.2),
 3. a `finally` block, if there is one, runs.
 
-**R-9.12 (Destructors).** During unwinding, destructors run as when a block is left normally. If an exception leaves a destructor, this is a program error (R-9.2).
+**R-9.12 (Destructors).** During unwinding, destructors run as when a block is left normally. If an exception leaves a destructor, this is a program error (R-9.2). If a destructor or a `finally` block itself catches exceptions, also in methods it calls, the running exception or the running program error is not affected (added on 24.12.2026).
 
 **R-9.13 (Constructors).** If a constructor throws, the object was never completed. The fields already set are released and, if the base constructor had already finished, the base part; the destructors of the base classes run for it. The destructor of the class itself does not run. If the base constructor throws, the fields of the subclass are already set (R-7.6) and are released first; if the body throws before that, there is no base part yet. The same applies to `copy`.
 
@@ -89,7 +89,9 @@ User-defined exceptions inherit directly or indirectly from `Exception` and may 
 
 **R-9.14 (Abort).** On a program error, cleanup is done as in R-9.11: variables are released, destructors and `finally` blocks run, but no `catch` is chosen. Then the program ends with a message on the error output and the exit code **2**. Only a lack of memory (Chapter 12, R-12.10) and a callback from C on a foreign thread (R-15.27) end the program without cleanup. If another program error arises during cleanup, or an exception leaves a destructor or a `finally` block, the program ends immediately.
 
-**R-9.15 (Uncaught exception).** If an exception leaves `main`, the program ends after cleaning up with `describe()` of the exception on the error output and the exit code **1**. If `describe()` itself throws an exception, the error output instead shows the class name with the field `message` of the original exception and the addition `(describe() threw X)`, where `X` is the class name of the second exception; the second exception is released, and the exit code stays 1.
+If a release fails while no program error is running yet, this is the first one, and cleanup continues after it as well (added on 24.12.2026): the destructors of the base classes still run, the fields of the object, the remaining parts of a value and the remaining elements of a collection (also with `clear()`) are released, and then the remaining temporary values and variables. If an exception was already running, the program error takes its place; the exception is released as soon as the variable or temporary value in which the error arose has been released completely. Only the second program error ends the program immediately, and the message then names both: `X: …; during cleanup also Y: …`. After a stack overflow, destructors and `finally` blocks may go 1000 nested calls further than the program did before.
+
+**R-9.15 (Uncaught exception).** If an exception leaves `main`, the program ends after cleaning up with `describe()` of the exception on the error output and the exit code **1**. If `describe()` itself throws an exception, the error output instead shows the class name with the field `message` of the original exception and the addition `(describe() threw X)`, where `X` is the class name of the second exception; the second exception is released, and the exit code stays 1. If a program error arises in `describe()` or while the exception is released, the exception is reported (after a program error in `describe()` with its class name and the field `message`) and then the program error; the exit code is then 2 (added on 24.12.2026).
 
 **R-9.16 (Stack trace).** In debug mode, every exception and every program error carries a stack trace that appears in the message. In release mode, a stack trace is left to the implementation.
 
@@ -149,8 +151,8 @@ The test programs are in `conformance/ch09_exceptions/`. `cres-grammar/tools/run
 | R-9.7 unreachable catch | `a04_warning.cres` | – |
 | R-9.9, R-9.10 finally | `a01_throw_and_catch.cres`, `l01_finally.cres`, `l09_finally_exception_suppresses.cres`, `l1536_exception_caught_inside_finally.cres` | `n05_return_in_finally.cres`, `n06_throw_in_finally.cres`, `n07_break_from_finally.cres`, `n1535_throw_in_try_inside_finally.cres` |
 | R-9.10 `continue` out of `finally` (24.12.2026) | – | `n2058_continue_from_finally.cres` |
-| R-9.11, R-9.12 unwinding | `l02_unwinding.cres`, `l06_exception_from_destructor.cres` | – |
-| R-9.13 constructors | `l03_constructor_throws.cres` | – |
+| R-9.11, R-9.12 unwinding | `l02_unwinding.cres`, `l06_exception_from_destructor.cres`, `l2301_destructor_catches_while_unwinding.cres` | – |
+| R-9.13 constructors | `l03_constructor_throws.cres`, `l2323_failed_destructor_of_unfinished_object.cres` | – |
 | R-9.2, R-9.14 program errors | `l04_uncatchable_program_error.cres`, `l07_exception_leaves_finally_after_program_error.cres`, `l08_second_program_error_during_cleanup.cres` | – |
 | R-9.14 message for a second program error (24.12.2026) | runtime `l2012_text_of_second_program_error.cres` | – |
 | R-9.15, R-9.16 uncaught exception, stack trace | `l05_stacktrace.cres`, `l12_describe_throws.cres` | – |
@@ -158,4 +160,6 @@ The test programs are in `conformance/ch09_exceptions/`. `cres-grammar/tools/run
 | R-9.17 state after exceptions and jumps | `a02_rethrow.cres`; runtime `l1050_state_after_finally.cres` to `l1055_finally_reads_returned_borrow.cres` | `n08_move_in_try.cres`, `n13_finally_replaces_returned_borrow.cres`, `n1000_finally_moves_before_break.cres` to `n1015_constructor_break_without_field.cres`, `n14_finally_clears_source_of_returned_loop_element.cres`, `n15_finally_clears_receiver_of_returned_result.cres`, `n16_finally_replaces_side_of_returned_choice.cres` |
 | R-9.18 no try-with-resources | – | `n10_try_with_resources.cres` |
 | R-9.14 Program error during cleanup | runtime `l1326_second_error_names_line.cres` | – |
+| R-9.14 Release of the rest after the first program error (24.12.2026) | runtime `l2312_failed_destructor_releases_rest.cres`, `l2313_failed_destructor_in_nested_values.cres`, `l2316_program_error_replaces_exception.cres`; Chapter 5: `l2318_variable_released_when_temporary_fails.cres`, `l2319_parts_released_when_temporary_fails.cres`; Chapter 13: `l2314_clear_continues_after_failure.cres`, `l2315_map_clear_continues_after_failure.cres` | – |
+| R-9.15 Program error while the exception is reported (24.12.2026) | runtime `l2310_program_error_in_describe.cres`, `l2311_destructor_of_uncaught_exception_throws.cres` | – |
 | R-9.19 fail, assert | `a03_fail.cres` | `n09_assert_does_not_exit.cres` |

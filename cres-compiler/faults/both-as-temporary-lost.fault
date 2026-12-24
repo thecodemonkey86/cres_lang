@@ -1,0 +1,29 @@
+id: both-as-temporary-lost
+runtime: both
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch05_ownership/runtime/l2306_as_keeps_temporary
+shows: output
+cause: The operand of as was not registered as a temporary value: the result of a call converted with as was never released.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+            string v = eval(e.kids[0]);
+            tempEmit(v);
+            i64 t = typeOf(e);
+            i64 d = -1;
+====
+            string v = eval(e.kids[0]);
+            i64 t = typeOf(e);
+            i64 d = -1;
+>>>>
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+                v = pin(e.kids[0], v);
+                i64 d = reg(Vk::V, -1);
+                i64 t = typeOf(e.id);
+====
+                i64 d = reg(Vk::V, -1);
+                i64 t = typeOf(e.id);
+>>>>

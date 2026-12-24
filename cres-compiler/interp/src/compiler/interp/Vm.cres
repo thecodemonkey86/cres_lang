@@ -265,6 +265,9 @@ public:
     // Empfänger und darüber für die Argumente
     i64 recvHolds = 0;
     i64 holds = 0;
+    // nur beim Absenken: Der Aufruf legt keinen Rahmen an, der die Verweise seiner Parameter T x mit
+    // T = shared P freigibt (eingebaute Methoden, Map und Set); das tut die Stelle des Aufrufs
+    bool frameless = false;
     bool isVirtual = false;
     bool safe = false;
     // Empfänger (-1: keiner bzw. this des Rahmens)

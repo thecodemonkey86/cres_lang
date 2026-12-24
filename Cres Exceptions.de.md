@@ -81,7 +81,7 @@ Eigene Exceptions erben direkt oder indirekt von `Exception` und können weitere
 2. werden die Sperren von `shared`-Objekten aufgehoben, die der Block hält (Kapitel 5, Abschnitt 5.2),
 3. läuft ein vorhandener `finally`-Block.
 
-**R-9.12 (Destruktoren).** Destruktoren laufen beim Unwinding wie beim normalen Verlassen eines Blocks. Verlässt eine Exception einen Destruktor, ist das ein Programmfehler (R-9.2).
+**R-9.12 (Destruktoren).** Destruktoren laufen beim Unwinding wie beim normalen Verlassen eines Blocks. Verlässt eine Exception einen Destruktor, ist das ein Programmfehler (R-9.2). Fängt ein Destruktor oder ein `finally`-Block selbst Exceptions, auch in gerufenen Methoden, bleibt die laufende Exception oder der laufende Programmfehler davon unberührt (ergänzt am 24.12.2026).
 
 **R-9.13 (Konstruktoren).** Wirft ein Konstruktor, ist das Objekt nie fertig geworden. Freigegeben werden die bereits gesetzten Felder und, falls der Basiskonstruktor schon fertig war, der Basisanteil; dabei laufen die Destruktoren der Basisklassen. Der Destruktor der Klasse selbst läuft nicht. Wirft der Basiskonstruktor, sind die Felder der Unterklasse schon gesetzt (R-7.6) und werden zuerst freigegeben; wirft der Rumpf vorher, gibt es noch keinen Basisanteil. Für `copy` gilt dasselbe.
 
@@ -89,7 +89,9 @@ Eigene Exceptions erben direkt oder indirekt von `Exception` und können weitere
 
 **R-9.14 (Abbruch).** Bei einem Programmfehler wird wie in R-9.11 aufgeräumt: Variablen werden freigegeben, Destruktoren und `finally`-Blöcke laufen, aber kein `catch` wird gewählt. Danach endet das Programm mit einer Meldung auf der Fehlerausgabe und dem Exit-Code **2**. Nur Speichermangel (Kapitel 12, R-12.10) und ein Rückruf von C auf einem fremden Thread (R-15.27) beenden das Programm, ohne dass aufgeräumt wird. Entsteht beim Aufräumen ein weiterer Programmfehler oder verlässt eine Exception einen Destruktor oder `finally`-Block, endet das Programm sofort.
 
-**R-9.15 (Ungefangene Exception).** Verlässt eine Exception `main`, endet das Programm nach dem Aufräumen mit `describe()` der Exception auf der Fehlerausgabe und dem Exit-Code **1**. Wirft `describe()` dabei selbst eine Exception, steht ersatzweise der Klassenname mit dem Feld `message` der ursprünglichen Exception und dem Zusatz `(describe() threw X)` auf der Fehlerausgabe, wobei `X` der Klassenname der zweiten Exception ist; die zweite Exception wird freigegeben, und der Exit-Code bleibt 1.
+Scheitert eine Freigabe, während noch kein Programmfehler läuft, ist das der erste, und auch nach ihm wird aufgeräumt (ergänzt am 24.12.2026): Die Destruktoren der Basisklassen laufen noch, die Felder des Objekts, die übrigen Teile eines Werts und die übrigen Elemente einer Sammlung (auch bei `clear()`) werden freigegeben, danach die übrigen Zwischenwerte und Variablen. Lief schon eine Exception, tritt der Programmfehler an ihre Stelle; sie wird freigegeben, sobald die Variable oder der Zwischenwert ganz freigegeben ist, an dem er entstand. Erst der zweite Programmfehler beendet das Programm sofort, und die Meldung nennt dann beide: `X: …; during cleanup also Y: …`. Nach einem Stacküberlauf dürfen Destruktoren und `finally`-Blöcke 1000 verschachtelte Aufrufe weiter gehen als das Programm vorher.
+
+**R-9.15 (Ungefangene Exception).** Verlässt eine Exception `main`, endet das Programm nach dem Aufräumen mit `describe()` der Exception auf der Fehlerausgabe und dem Exit-Code **1**. Wirft `describe()` dabei selbst eine Exception, steht ersatzweise der Klassenname mit dem Feld `message` der ursprünglichen Exception und dem Zusatz `(describe() threw X)` auf der Fehlerausgabe, wobei `X` der Klassenname der zweiten Exception ist; die zweite Exception wird freigegeben, und der Exit-Code bleibt 1. Entsteht in `describe()` oder bei der Freigabe der Exception ein Programmfehler, wird die Exception gemeldet (nach einem Programmfehler in `describe()` mit ihrem Klassennamen und dem Feld `message`) und danach der Programmfehler; der Exit-Code ist dann 2 (ergänzt am 24.12.2026).
 
 **R-9.16 (Stacktrace).** Im Debugmodus tragen jede Exception und jeder Programmfehler einen Stacktrace, der in der Meldung erscheint. Im Releasemodus ist ein Stacktrace der Implementierung überlassen.
 
@@ -149,8 +151,8 @@ Die Testprogramme liegen in `conformance/ch09_exceptions/`. Die Syntax prüft `c
 | R-9.7 unerreichbarer catch | `a04_warning.cres` | – |
 | R-9.9, R-9.10 finally | `a01_throw_and_catch.cres`, `l01_finally.cres`, `l09_finally_exception_suppresses.cres`, `l1536_exception_caught_inside_finally.cres` | `n05_return_in_finally.cres`, `n06_throw_in_finally.cres`, `n07_break_from_finally.cres`, `n1535_throw_in_try_inside_finally.cres` |
 | R-9.10 `continue` aus `finally` (24.12.2026) | – | `n2058_continue_from_finally.cres` |
-| R-9.11, R-9.12 Unwinding | `l02_unwinding.cres`, `l06_exception_from_destructor.cres` | – |
-| R-9.13 Konstruktoren | `l03_constructor_throws.cres` | – |
+| R-9.11, R-9.12 Unwinding | `l02_unwinding.cres`, `l06_exception_from_destructor.cres`, `l2301_destructor_catches_while_unwinding.cres` | – |
+| R-9.13 Konstruktoren | `l03_constructor_throws.cres`, `l2323_failed_destructor_of_unfinished_object.cres` | – |
 | R-9.2, R-9.14 Programmfehler | `l04_uncatchable_program_error.cres`, `l07_exception_leaves_finally_after_program_error.cres`, `l08_second_program_error_during_cleanup.cres` | – |
 | R-9.14 Meldung bei einem zweiten Programmfehler (24.12.2026) | Laufzeit `l2012_text_of_second_program_error.cres` | – |
 | R-9.15, R-9.16 ungefangene Exception, Stacktrace | `l05_stacktrace.cres`, `l12_describe_throws.cres` | – |
@@ -158,4 +160,6 @@ Die Testprogramme liegen in `conformance/ch09_exceptions/`. Die Syntax prüft `c
 | R-9.17 Stand nach Exceptions und Sprüngen | `a02_rethrow.cres`; Laufzeit `l1050_state_after_finally.cres` bis `l1055_finally_reads_returned_borrow.cres` | `n08_move_in_try.cres`, `n13_finally_replaces_returned_borrow.cres`, `n1000_finally_moves_before_break.cres` bis `n1015_constructor_break_without_field.cres`, `n14_finally_clears_source_of_returned_loop_element.cres`, `n15_finally_clears_receiver_of_returned_result.cres`, `n16_finally_replaces_side_of_returned_choice.cres` |
 | R-9.18 kein try-with-resources | – | `n10_try_with_resources.cres` |
 | R-9.14 Programmfehler beim Aufräumen | Laufzeit `l1326_second_error_names_line.cres` | – |
+| R-9.14 Freigabe des Übrigen nach dem ersten Programmfehler (24.12.2026) | Laufzeit `l2312_failed_destructor_releases_rest.cres`, `l2313_failed_destructor_in_nested_values.cres`, `l2316_program_error_replaces_exception.cres`; Kapitel 5: `l2318_variable_released_when_temporary_fails.cres`, `l2319_parts_released_when_temporary_fails.cres`; Kapitel 13: `l2314_clear_continues_after_failure.cres`, `l2315_map_clear_continues_after_failure.cres` | – |
+| R-9.15 Programmfehler beim Melden der Exception (24.12.2026) | Laufzeit `l2310_program_error_in_describe.cres`, `l2311_destructor_of_uncaught_exception_throws.cres` | – |
 | R-9.19 fail, assert | `a03_fail.cres` | `n09_assert_does_not_exit.cres` |

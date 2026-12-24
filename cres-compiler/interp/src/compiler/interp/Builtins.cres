@@ -389,7 +389,10 @@ public:
             i64 i = indexArg(args[0]);
             if (i < 0 || i > len) {
                 string shown = Tag::isInt(args[0].k) ? Ops::wideOf(args[0]).text() : "-1";
-                throw it.fatal("IndexError", "Index " + shown + " is outside 0.." + (len + 1).toString());
+                Unwind u = it.fatal("IndexError", "Index " + shown + " is outside 0.." + (len + 1).toString());
+                shared Val none = it.vVoid;
+                // der Wert gehört niemandem mehr
+                throw Collections::dropTaken(mut it, u, args[1], none);
             }
             o.slots.insert(i, args[1]);
             return it.vVoid;
@@ -408,9 +411,7 @@ public:
                 elems.push(x);
             }
             o.slots.clear();
-            for (shared Val x : elems) {
-                it.dropValue(x);
-            }
+            it.dropAll(elems);
             return it.vVoid;
         }
         if (name == "first") {

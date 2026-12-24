@@ -1,0 +1,59 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.14, V-7, R-13.17
+// Erwartet: Ausgabe "~v0\n~l2\n~l1\n~e2\n~e1\n~22\n~23\n~21\n~k2\n~12\n~13\n~11\n~k1\n~t2\n~t1\n~a\n~end"; Exit-Code 2; Fehlerausgabe enthält "DestructorError: An exception escaped a destructor: 22"
+// Scheitert der Destruktor eines Elements tief in Vektor, Tupel und Map, werden die übrigen Elemente jeder
+// Stufe in ihrer gewöhnlichen Reihenfolge freigegeben, danach die übrigen Felder und Variablen.
+using cres.collections.Map;
+
+class P {
+public:
+    string n;
+    constructor(string n) { this.n = n; }
+
+    destructor() {
+        print("~" + n);
+        if (n == "22") { throw new Exception(n); }
+    }
+}
+
+class K {
+public:
+    import Hashable;
+    import Equatable<K>;
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    nodiscard override i64 hash() { return n; }
+    nodiscard override bool equals(K o) { return n == o.n; }
+    destructor() { print("~k" + n.toString()); }
+}
+
+enum Two { Both(P a, P b), None }
+
+class T {
+public:
+    static own Func<string> hold(own P a, own P b) { return own () => a.n + b.n; }
+}
+
+class All {
+public:
+    P a = new P("a");
+    (P, P) t = (new P("t1"), new P("t2"));
+    Map<K, (P, P[])> m = new Map<K, (P, P[])>();
+    Two e = Two::Both(new P("e1"), new P("e2"));
+    Func<string> f = T::hold(new P("l1"), new P("l2"));
+    P[1] v = [new P("v0")];
+
+    constructor() {
+        m.put(new K(1), (new P("11"), [new P("12"), new P("13")]));
+        m.put(new K(2), (new P("21"), [new P("22"), new P("23")]));
+    }
+}
+
+i32 main(string[] args) {
+    P last = new P("end");
+    {
+        All all = new All();
+    }
+    print("no");
+    return 0;
+}
