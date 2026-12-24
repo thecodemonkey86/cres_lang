@@ -1,6 +1,6 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.115, R-13.15, R-13.12, R-13.13
-// Erwartet: Ausgabe "[   42][42   ][  äb][äb  ][  c][true  ][  Näme]\n[42][äb][äb][18446744073709551615]\n[+42][-42][+0][+3.14159][-0.5][+18446744073709551615][-128]\n[00042][-0042][+0042][-00128][-42][0]\n[3][3.14][-0.500][   3.142][3.1     ][00003.14][-0000.50][10000000000.0]\n[ff][-2a][  2a][2a  ][002a][ffffffffffffffff][-80]\n[   NaN][  +inf][-Infinity]\n-007+0077  ab|+3-3NaN+\näbtruefalse"; Exit-Code 0
+// Erwartet: Ausgabe "[   42][42   ][  äb][äb  ][  c][true  ][  Näme]\n[42][äb][äb][18446744073709551615]\n[+42][-42][+0][+3.14159][-0.5][+18446744073709551615][-128]\n[00042][-0042][+0042][-00128][-42][0]\n[3][3.14][-0.500][   3.142][3.1     ][00003.14][-0000.50][10000000000.0]\n[ff][-2a][  2a][2a  ][002a][ffffffffffffffff][-80]\n[   NaN][+Infinity][-Infinity]\n-007+0077  ab|+3-3NaN+\näbtruefalse"; Exit-Code 0
 // Jede Formatangabe und jede erlaubte Kombination: Breite, -, +, 0, .n und x, an Ganzzahlen aller
 // Breiten, Gleitkomma, string, char und bool; Breite kleiner als der Text, Breite in Zeichen;
 // Fmt::padZero und Fmt::forceSign direkt; toString an string und bool.

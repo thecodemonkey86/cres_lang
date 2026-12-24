@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.13, R-9.2
+// Erwartet: Ausgabe "bc"; Exit-Code 2; Fehlerausgabe enthält "IndexError: Range -5..2 is outside 0..3"
+// Die Meldung zu einem Bereich außerhalb des Texts nennt die Grenzen, die das Programm verlangt.
+i32 main(string[] args) {
+    print("abc".substring(1, 3));
+    print("abc".substring(-5, 2));
+    return 0;
+}

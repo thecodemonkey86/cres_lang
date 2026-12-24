@@ -87,7 +87,7 @@ User-defined exceptions inherit directly or indirectly from `Exception` and may 
 
 ## 6. Program errors and the end of the program
 
-**R-9.14 (Abort).** On a program error, cleanup is done as in R-9.11: variables are released, destructors and `finally` blocks run, but no `catch` is chosen. Then the program ends with a message on the error output and the exit code **2**. Only a callback from C on a foreign thread ends the program without cleanup (R-15.27). If another program error arises during cleanup, or an exception leaves a destructor or a `finally` block, the program ends immediately.
+**R-9.14 (Abort).** On a program error, cleanup is done as in R-9.11: variables are released, destructors and `finally` blocks run, but no `catch` is chosen. Then the program ends with a message on the error output and the exit code **2**. Only a lack of memory (Chapter 12, R-12.10) and a callback from C on a foreign thread (R-15.27) end the program without cleanup. If another program error arises during cleanup, or an exception leaves a destructor or a `finally` block, the program ends immediately.
 
 **R-9.15 (Uncaught exception).** If an exception leaves `main`, the program ends after cleaning up with `describe()` of the exception on the error output and the exit code **1**. If `describe()` itself throws an exception, the error output instead shows the class name with the field `message` of the original exception and the addition `(describe() threw X)`, where `X` is the class name of the second exception; the second exception is released, and the exit code stays 1.
 

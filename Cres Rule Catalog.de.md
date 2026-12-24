@@ -36,6 +36,7 @@ Das Referenzmodell `fr-model/places/model.py` leitet die Urteile der Kombination
 | R-4.41/b | Nennt der Typ einen Typ-Parameter, ist `weak` kein Fehler; vor einem Tupel mit einem nicht kopierbaren Teil, einem Funktionstyp und einem Enum mit Daten ist es erlaubt. | angenommen |
 | R-4.41/c | Über `weak T` hält der Verweis eine Kopie, wenn der Typ nach dem Einsetzen aller Typargumente kopierbar ist, und `lock()` liefert sie immer. | Laufzeit |
 | R-4.41/d | `weak X` an einem geteilten Wert verweist auf ihn: `lock()` liefert ihn, solange ein Halter lebt, danach `null`. | Laufzeit |
+| R-4.41/e | Ein Vergleich mit `==` oder einem Ordnungsoperator verlangt vorher `lock()`; mit `null` lässt sich ein nullbarer `weak`-Verweis vergleichen (24.12.2026). | abgelehnt, Laufzeit |
 
 ### R-4.49 Elementzugriff
 
@@ -117,7 +118,7 @@ R-4.51/f bis /n stehen in Kapitel 5, Abschnitt „Lokale Slices“. Entscheidung
 | R-4.53/h | Ein geteiltes Enum wird im `switch` gelesen, ohne es zu verschieben. | Laufzeit |
 | R-4.53/i | Ein geteiltes Tupel wird in `for ((A a, B b) : v)` zerlegt, ohne es zu verschieben. | Laufzeit |
 | R-4.53/j | Die nicht kopierbaren Teile eines geteilten Tupels lassen sich nicht herausnehmen. | abgelehnt |
-| R-4.53/k | `==`, `hash` und `compareTo` eines geteilten Tupels vergleichen die Elemente, auch in allgemeinem Code; die Identität fragt `same`. | Laufzeit |
+| R-4.53/k | `==`, `hash` und `compareTo` eines geteilten Tupels vergleichen die Elemente, auch in allgemeinem Code; die Identität fragt `same`. Ein geteilter Wert erfüllt die Schranken `Equatable`, `Hashable` und `Comparable`, wenn sein Inhalt sie erfüllt (24.12.2026). | Laufzeit |
 | R-4.53/l | `copy(s)` liefert einen eigenen Wert mit kopiertem Inhalt. | Laufzeit |
 | R-4.53/m | In allgemeinem Code mit `shared T` entscheidet das Typargument, ob ein geteilter Wert entsteht, auch in einer statischen Methode der Klasse und in einem `own`-Lambda. | Laufzeit |
 

@@ -126,7 +126,7 @@ Strings are shared internally; implementations count their references atomically
 
 ## 4. Channels
 
-**R-16.14 (Opening).** `Channel<T>::open(capacity)` creates a channel that holds up to `capacity` values and returns its two ends. A capacity below 1 is a program error `ThreadError`. `T` must not be a nullable type (V-16.4). The duty passes to every type parameter that serves as the element type of a channel: if a generic class or method with the type parameter `T` names the type `Channel<T>`, `Sender<T>` or `Receiver<T>` (or a generic type that does so in turn), a nullable type argument for `T` is an error at the place where it is inserted (`Factory<i32?>`). If a version of a generic method carries the duty, so do the method that it overrides and the requirement that it satisfies (R-7.13, R-7.20): a call through the base class or the mixin can reach this version.
+**R-16.14 (Opening).** `Channel<T>::open(capacity)` creates a channel that holds up to `capacity` values and returns its two ends. The capacity is only an upper limit: a channel occupies memory for the values it holds (made precise on 24.12.2026). A capacity below 1 is a program error `ThreadError`. `T` must not be a nullable type (V-16.4). The duty passes to every type parameter that serves as the element type of a channel: if a generic class or method with the type parameter `T` names the type `Channel<T>`, `Sender<T>` or `Receiver<T>` (or a generic type that does so in turn), a nullable type argument for `T` is an error at the place where it is inserted (`Factory<i32?>`). If a version of a generic method carries the duty, so do the method that it overrides and the requirement that it satisfies (R-7.13, R-7.20): a call through the base class or the mixin can reach this version.
 
 **R-16.15 (Sending).** `send(value)` moves `value` into the channel and returns `true`. If the channel is full, the call waits until there is room. If the receiver has been released, `send` releases `value` and returns `false`, also while waiting.
 
@@ -432,7 +432,7 @@ The runtime tests are written so that their output does not depend on the interl
 | R-16.11 to R-16.13 | `l09_scope_borrows`, `l10_scope_exception`, `l56_map_shared_readers`, `l59_map_views_readers`, `l60_string_methods_first_in_threads` | `n09_scope_mut_borrow`, `n10_scope_local_borrow`, `n11_scope_change_borrowed`, `n14_scope_spawn_outside`, `n34_scope_borrows_shared_map` |
 | R-16.11 with R-12.8 | `l1319_constants_first_read_in_threads` | – |
 | R-16.14 to R-16.17 | `l11_channel_order`, `l12_channel_closed`, `l13_receiver_gone`, `l14_clone_sender` | `n12_nullable_element`, `n29_nullable_element_through_parameter`, `n35_nullable_element_through_override` |
-| R-16.14 | `l15_capacity_zero` (runtime: `ThreadError`) | – |
+| R-16.14 | `l15_capacity_zero` (runtime: `ThreadError`), `l1814_channel_with_large_capacity` | – |
 | R-16.18 | `l16_order_through_channel` | – |
 | R-16.19 | `l17_deadlock` (runtime: `ThreadError`) | – |
 | R-16.20 to R-16.22 | `l18_end_waits`, `l19_destructor_thread` | – |

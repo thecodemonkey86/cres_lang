@@ -4985,12 +4985,45 @@ private:
             s.recvHolds = hold(recv, capAt, true, m.mutThis, false);
         }
         args(e.kids[1], m.params, s, true);
+        if (s.isVirtual && s.recv >= 0 && comparesMixin(m.owner)) {
+            lendObject(callee.kids[0], s.recv, s);
+            if (s.args.length > 0 && s.kinds[0] == Vk::V) {
+                lendObject(e.kids[1].kids[0].kids[0], s.args[0], s);
+            }
+        }
         i64 r = finishCall(s, rty);
         return orNull(r, nullJump);
     }
 
     static bool hasArgUpdate(Node e) {
         return argsUpdate(e.kids[1], 0);
+    }
+
+    // Equatable, Comparable oder Hashable: Diese Mixins erfüllt auch ein Verweis shared X
+    bool comparesMixin(i64 d) {
+        shared Checker c = this.c;
+        if (c.p.defs[d].kind != DefKind::Mixin) {
+            return false;
+        }
+        string n = c.p.defs[d].fullName();
+        return n == "cres.core.Equatable" || n == "cres.core.Comparable" || n == "cres.core.Hashable";
+    }
+
+    // equals, compareTo oder hash über einen Typparameter: Das Objekt des Ausdrucks e im Register r
+    // ist für den Aufruf gesperrt, wenn ihm eine Sperre fehlt (Ops.unlent). Eine Variable sperrt
+    // hold schon.
+    void lendObject(Node e, i64 r, shared VmSite s) mut {
+        if (e.kind == "paren") {
+            lendObject(e.kids[0], r, s);
+            return;
+        }
+        if (e.kind == "name" && rootOf(e) >= 0) {
+            return;
+        }
+        i64 lr = reg(Vk::V, -1);
+        discard emit(Vo::LOCKSCOPE, lr, r * 8 + 4, 0, -2);
+        pushCleanup(Va::UNLOCK, lr, 0);
+        s.holds++;
     }
 
     // Argumente nach den Parametern (args in M22): own-, shared- und weak-Parameter übernehmen

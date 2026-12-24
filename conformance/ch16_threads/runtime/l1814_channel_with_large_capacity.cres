@@ -1,0 +1,63 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.14, R-16.16
+// Erwartet: Ausgabe "1\n5050 true\n3 4 5 6 7 8 9 10 11 12\n2 values released"; Exit-Code 0
+// Die Kapazität ist nur eine Obergrenze: Ein Kanal belegt Platz für die Werte, die er hält. Beim
+// Wachsen bleibt die Reihenfolge, auch wenn der Anfang schon weitergerückt ist.
+using cres.sync.Channel;
+using cres.sync.Sender;
+using cres.sync.Receiver;
+
+class V {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    {
+        (Sender<i64> tx, Receiver<i64> rx) = Channel<i64>::open(100000000000);
+        discard tx.send(1);
+        print((rx.receive() ?? 0).toString());
+        for (i64 i = 1; i <= 100; i++) {
+            discard tx.send(i);
+        }
+        i64 sum = 0;
+        bool ordered = true;
+        for (i64 i = 1; i <= 100; i++) {
+            i64 v = rx.receive() ?? -1;
+            ordered = ordered && v == i;
+            sum += v;
+        }
+        print(sum.toString() + " " + ordered.toString());
+    }
+    {
+        // der Ring ist beim Wachsen in der Mitte angebrochen
+        (Sender<i64> tx, Receiver<i64> rx) = Channel<i64>::open(i64::MAX);
+        for (i64 i = 1; i <= 8; i++) {
+            discard tx.send(i);
+        }
+        discard rx.receive();
+        discard rx.receive();
+        for (i64 i = 9; i <= 12; i++) {
+            discard tx.send(i);
+        }
+        string[] all = [];
+        for (i64 i = 0; i < 10; i++) {
+            all.push((rx.receive() ?? -1).toString());
+        }
+        print(string::join(" ", all));
+    }
+    {
+        (Sender<V> tx, Receiver<V> rx) = Channel<V>::open(1000000000000000000);
+        for (i64 i = 0; i < 20; i++) {
+            discard tx.send(new V(i));
+        }
+        i64 k = 0;
+        while (k < 18) {
+            V? v = rx.receive();
+            k++;
+        }
+        print((20 - k).toString() + " values released");
+    }
+    return 0;
+}

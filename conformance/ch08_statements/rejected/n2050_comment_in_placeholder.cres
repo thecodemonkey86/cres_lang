@@ -1,6 +1,6 @@
 // Konformitätstest Kapitel 8 – muss abgelehnt werden.
 // Regel: R-8.29
-// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Platzhalter enthält keinen Kommentar).
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Syntaxfehler: ein Platzhalter enthält keinen Kommentar).
 package conformance.ch08;
 
 class T {

@@ -664,6 +664,14 @@ public:
         }
     }
 
+    // Gegenstück zu acquire
+    void giveBack(shared Obj o, bool mutable) mut {
+        ByteRuntime::unlock(o, mutable);
+        if (access) {
+            noteUnlock(o, mutable);
+        }
+    }
+
     static void unlock(shared Obj o, bool mutable) {
         if (mutable) {
             o.lock = 0;

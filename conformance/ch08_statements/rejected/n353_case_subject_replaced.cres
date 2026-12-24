@@ -18,7 +18,7 @@ i32 main(string[] args) {
     Shape s = Shape::Named(new Box(11));
     switch (s) {
         case Named(b):
-            Shape old = replace(s, Shape::Dot); // FEHLER
+            Shape old = replace(mut s, Shape::Dot); // FEHLER
             print(b.n.toString());
             break;
         default:

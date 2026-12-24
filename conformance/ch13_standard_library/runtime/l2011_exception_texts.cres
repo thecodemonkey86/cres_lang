@@ -1,6 +1,6 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.4, R-13.11, R-13.107
-// Erwartet: Ausgabe "Not a number: x1\nNot a number: \nNot a number: 1e\nBase outside 2 to 36: 37\nInvalid UTF-8\nreserve: invalid capacity\nInvalid name of an environment variable\nInvalid value of an environment variable"; Exit-Code 0
+// Erwartet: Ausgabe "Not a number: x1\nNot a number: \nNot a number: 1e\nBase outside 2 to 36: 37\nInvalid UTF-8\ncapacity must be at least 0: -1\nInvalid name of an environment variable\nInvalid value of an environment variable"; Exit-Code 0
 // Der Wortlaut ist frei (V-13.12), aber in allen Umsetzungen derselbe und englisch wie jede Meldung.
 using cres.env.Env;
 

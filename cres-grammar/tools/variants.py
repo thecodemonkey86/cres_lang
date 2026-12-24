@@ -541,6 +541,8 @@ def write_like(path, text, crlf):
 
 
 def main():
+    # Tief geschachtelte Tests brauchen wie in run_tests.py mehr als 1000 Ebenen
+    sys.setrecursionlimit(20000)
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("variant", choices=sorted([*VARIANTS, *UNIT_VARIANTS, *TOOL_VARIANTS]))
     ap.add_argument("--out", type=pathlib.Path, help="Zielordner (enthält danach conformance/)")

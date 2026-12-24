@@ -1,7 +1,7 @@
 // Konformitätstest Kapitel 8 – muss abgelehnt werden.
 // Regel: R-8.24
 // Aussage: R-8.24/k
-// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Interpolationsliteral ist keine Marke, auch nicht ohne Platzhalter).
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Syntaxfehler: ein Interpolationsliteral ist keine Marke, auch nicht ohne Platzhalter).
 package conformance.ch08;
 
 class T {

@@ -1,6 +1,6 @@
 // Konformitätstest Kapitel 5 – muss abgelehnt werden.
 // Regel: R-8.16
-// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Borrow besitzt nichts).
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Syntaxfehler: ein Borrow besitzt nichts).
 package conformance.ch05;
 
 class B { public: i64 n; constructor() { n = 0; } }

@@ -1,0 +1,14 @@
+id: cgen-dispatcher-shared-value
+runtime: native
+fix: 2026-12-24
+found: work on the deep review of 23bc288 (24.12.2026)
+tests: ch13_standard_library/runtime/l1818_shared_tuple_as_key
+shows: output
+cause: A shared tuple reached through a type parameter with Comparable was not recognised as a value without a method of its own: InternalError instead of a comparison.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+|| self.tag == RT_ENUM || rt_is_cell(self)) {
+====
+|| self.tag == RT_ENUM) {
+>>>>

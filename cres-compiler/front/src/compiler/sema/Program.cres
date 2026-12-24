@@ -2177,9 +2177,29 @@ public:
         if (mname == "cres.core.Copyable") {
             return copyable(T, t);
         }
-        i64 u = T.unformed(t);
-        bool selfArg = T.nargs(m) == 0 || T.isError(T.arg(m, 0)) || (T.arg(m, 0) == u);
         bool eqOrHash = mname == "cres.core.Equatable" || mname == "cres.core.Hashable";
+        if (T.kind(t) == TK::Shared || T.kind(t) == TK::Weak) {
+            // R-4.42: shared X erfüllt Equatable, Comparable und Hashable, wenn X sie erfüllt: Ihre
+            // Methoden leihen nur, verglichen und gehasht wird das Objekt hinter dem Verweis. weak X
+            // erfüllt keine Schranke, das Objekt kann schon freigegeben sein
+            if (T.nargs(m) > 0 && T.isError(T.arg(m, 0))) {
+                return true;
+            }
+            bool self = T.nargs(m) == 0 || T.arg(m, 0) == t;
+            if (T.kind(t) == TK::Weak || !self || !(eqOrHash || mname == "cres.core.Comparable")) {
+                return false;
+            }
+            i64 x = T.arg(t, 0);
+            i64 xm = m;
+            if (T.nargs(m) > 0) {
+                i64[] xargs = [x];
+                i64 mid = T.idOf(m);
+                xm = T.named(mid, xargs);
+            }
+            return satisfies(mut T, x, xm);
+        }
+        i64 u = t;
+        bool selfArg = T.nargs(m) == 0 || T.isError(T.arg(m, 0)) || (T.arg(m, 0) == u);
         if (T.kind(u) == TK::Prim) {
             if (eqOrHash) {
                 return selfArg;
@@ -2205,7 +2225,7 @@ public:
                 return false;
             }
             for (i64 i = 0; i < T.nargs(u); i++) {
-                i64 e = T.unformed(T.arg(u, i));
+                i64 e = T.arg(u, i);
                 i64 em = m;
                 if (T.nargs(m) > 0) {
                     i64[] eargs = [e];

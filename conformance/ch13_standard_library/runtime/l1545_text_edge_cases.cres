@@ -1,8 +1,8 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.13, R-13.12, R-13.15, R-13.16, R-13.42
-// Erwartet: Ausgabe "true true true\n0 2 3 0\n-a-b-c- -\nSTRASSE S\n[abcdef] [abc] [abc]\n3 2 0 5\n2 0 1"; Exit-Code 0
+// Erwartet: Ausgabe "true true true\n0 2 3 0\n-a-b-c- -\nSTRASSE ß\n[abcdef] [abc] [abc]\n3 2 0 5\n2 0 1"; Exit-Code 0
 // Randfälle: Der leere Text kommt an jeder Stelle vor, toUpper von string rechnet mit der
-// vollen Abbildung (auch auf mehrere Zeichen), toUpper von char liefert deren erstes Zeichen,
+// vollen Abbildung (auch auf mehrere Zeichen), toUpper von char mit der einfachen,
 // zu lange Texte bleiben beim Auffüllen unverändert, partitionPoint gibt es an Vektor und
 // Abschnitt, und Iter::take nimmt höchstens, was da ist.
 using cres.fmt.Fmt;

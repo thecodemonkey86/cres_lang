@@ -1,0 +1,21 @@
+id: cgen-float-literal-text
+runtime: native
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch13_standard_library/runtime/l1801_float_parse_exact
+shows: output
+cause: A floating-point literal went to C as its text: The C compiler rounded it itself, for f32 not always to the nearest value, and stopped at very long texts.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+        return hexFloat(cast<f64>(f32::tryParse(s) ?? 0.0));
+====
+        return s.contains(".") || s.contains("e") || s.contains("E") ? s : s + ".0";
+>>>>
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+        return hexFloat(f64::tryParse(s) ?? 0.0);
+====
+        return s.contains(".") || s.contains("e") || s.contains("E") ? s : s + ".0";
+>>>>

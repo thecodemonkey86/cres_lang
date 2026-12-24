@@ -1,0 +1,44 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Objekte hinter weak vergleicht man nach lock(); geteilte Objekte, auch in Vektoren und Tupeln,
+// ohne Weiteres.
+// Regel: R-4.41, R-4.24, R-4.50
+// Aussage: R-4.41/e
+// Erwartet: Ausgabe "equal different\ntrue\n~P2\ngone true\nfalse true\n~P1\n~P1"; Exit-Code 0
+class P {
+    import Equatable<P>;
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~P" + n.toString()); }
+    nodiscard override bool equals(P o) { return n == o.n; }
+
+    static string compare(weak P v, weak P w) {
+        shared P? x = v.lock();
+        shared P? y = w.lock();
+        if (x == null || y == null) {
+            return "gone";
+        }
+        return x == y ? "equal" : "different";
+    }
+}
+
+i32 main(string[] args) {
+    shared P a = new P(1);
+    shared P b = new P(1);
+    weak P v = a;
+    weak P w = b;
+    weak P x = a;
+    {
+        shared P c = new P(2);
+        x = c;
+        print(P::compare(v, w) + " " + P::compare(v, x));
+        weak P? some = x;
+        print((some != null).toString());
+    }
+    print(P::compare(v, x) + " " + (x.lock() == null).toString());
+    shared P[] held = [a];
+    (shared P, i64) t = (a, 1);
+    (shared P, i64) u = (b, 2);
+    print((t == u).toString() + " " + (held[0] == b).toString());
+    return 0;
+}

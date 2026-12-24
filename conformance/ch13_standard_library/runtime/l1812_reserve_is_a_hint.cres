@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.99
+// Erwartet: Ausgabe "ok ok ok ok\ncapacity must be at least 0: -1\n3 1 2 3\n1000 499500\nabc true"; Exit-Code 0
+// reserve ist nur ein Wunsch: Was der Rechner nicht hergibt, bleibt ohne Wirkung; nur eine
+// negative Zahl ist ein Fehler.
+using cres.core.ArgumentException;
+
+class Try {
+public:
+    static string reserve(mut i64[] v, i64 n) {
+        try {
+            v.reserve(n);
+            return "ok";
+        } catch (ArgumentException e) {
+            return e.message;
+        }
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3];
+    print(Try::reserve(mut v, 1099511627776) + " " + Try::reserve(mut v, 2199023255552) + " " + Try::reserve(mut v, i64::MAX) + " "
+        + Try::reserve(mut v, 0));
+    print(Try::reserve(mut v, -1));
+    print(v.length.toString() + " " + v.seq().map((i64 x) => x.toString()).join(" "));
+    i64[] w = [];
+    w.reserve(100000);
+    for (i64 i = 0; i < 1000; i++) {
+        w.push(i);
+        if (i == 500) {
+            w.reserve(9223372036854775807);
+        }
+    }
+    print(w.length.toString() + " " + w.seq().sum().toString());
+    string[] s = ["a"];
+    s.reserve(50000);
+    s.push("b");
+    s.reserve(1125899906842624);
+    s.push("c");
+    (i64, string)[] t = [(1, "x")];
+    t.reserve(20000);
+    t.push((2, "y"));
+    print(string::join("", s) + " " + (t[0].1 + t[1].1 == "xy").toString());
+    return 0;
+}

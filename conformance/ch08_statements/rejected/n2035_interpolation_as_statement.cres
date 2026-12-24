@@ -1,6 +1,6 @@
 // Konformitätstest Kapitel 8 – muss abgelehnt werden.
 // Regel: R-8.12
-// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Interpolationsliteral ist keine Anweisung).
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Syntaxfehler: ein Interpolationsliteral ist keine Anweisung).
 package conformance.ch08;
 
 class T {

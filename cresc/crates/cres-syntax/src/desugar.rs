@@ -1909,34 +1909,34 @@ impl Desugar {
                 rs
             }
             _ => {
-                // join(sep)
+                // join(sep): sammelt die Teile und verbindet sie am Ende mit string::join, damit der
+                // Aufwand linear bleibt; "" + e verlangt ein Element vom Typ string (R-4.20)
                 let r = self.fresh();
                 let sep = self.fresh();
-                let f = self.fresh();
+                let parts = self.fresh();
                 let sx = targs.next().unwrap();
                 let d = self.local_prim(Primitive::String, &sep, sx);
                 self.pre.push(d);
-                let e = self.lit(Literal::Str(String::new()));
-                let d = self.local_prim(Primitive::String, &r, e);
+                let mut vec = self.prim_type(Primitive::String);
+                vec.suffixes.push(TypeSuffix::Vector);
+                let (name, empty) = (self.syn_ident(&parts), self.expr(ExprKind::Array(Vec::new())));
+                let d = LocalVarDecl { is_const: false, ty: VarType::Type(vec), name, init: Some(empty), late: false };
+                let d = self.stmt(StmtKind::LocalVar(d));
                 self.pre.push(d);
-                let tr = self.lit(Literal::Bool(true));
-                let d = self.local_prim(Primitive::Bool, &f, tr);
-                self.pre.push(d);
-                let (rn, rn2, sn) = (self.name(&r), self.name(&r), self.name(&sep));
-                let add = self.bin(BinaryOp::Add, rn2, sn);
-                let a = self.assign(rn, add);
-                let bl = self.block1(a);
-                let fnm = self.name(&f);
-                let c = self.not(fnm);
-                let s = self.ifs(c, bl, None);
-                self.body.push(s);
                 let cur = self.cur.clone();
-                let (rn, rn2, cn) = (self.name(&r), self.name(&r), self.name(&cur));
-                let add = self.bin(BinaryOp::Add, rn2, cn);
-                let a = self.assign(rn, add);
-                self.body.push(a);
-                let s = self.set_false(&f);
+                let (none, cn) = (self.lit(Literal::Str(String::new())), self.name(&cur));
+                let text = self.bin(BinaryOp::Add, none, cn);
+                let pn = self.name(&parts);
+                let push = self.method_call(pn, "push", vec![text]);
+                let s = self.stmt(StmtKind::Expr(ExprStmt::Expr(push)));
                 self.body.push(s);
+                let member = self.syn_ident("join");
+                let span = self.span();
+                let callee = self.expr(ExprKind::Static(StaticRef { owner: StaticOwner::Primitive(Primitive::String), member, span }));
+                let args = [&sep, &parts].map(|n| Arg { borrow_mut: false, expr: self.name(n) }).into();
+                let call = self.expr(ExprKind::Call { callee: Box::new(callee), args, fmt: None });
+                let d = self.local_prim(Primitive::String, &r, call);
+                self.post.push(d);
                 r
             }
         }

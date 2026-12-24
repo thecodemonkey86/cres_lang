@@ -1,7 +1,7 @@
 // Konformitätstest Kapitel 8 – muss abgelehnt werden.
 // Regel: R-8.24
 // Aussage: R-8.24/j
-// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Minuszeichen steht in einer Marke nur vor einer Zahl).
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Syntaxfehler: ein Minuszeichen steht in einer Marke nur vor einer Zahl).
 package conformance.ch08;
 
 class T {

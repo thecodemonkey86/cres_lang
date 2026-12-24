@@ -1,0 +1,97 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.11
+// Erwartet: Ausgabe "0.00000005960464477539063 128.10000610351562 18014398509481984\n100000000000000000000000 0.30000000000000004\n0.000000000000000000000000070385313 0.1 16777216\n959574222 725206086 792039669 830254327\ntrue"; Exit-Code 0
+// Gleitkommazahlen als Text: die kürzeste Dezimalzahl, die wieder denselben Wert ergibt; von gleich
+// kurzen die nächste, von gleich nahen die mit gerader letzter Ziffer. Die Prüfsummen über
+// Zufallswerte und alle Zweierpotenzen sind mit ganzen Zahlen unabhängig ausgerechnet.
+class Rnd {
+    ui64 x = 88172645463325252;
+public:
+    constructor() { }
+    ui64 next() mut {
+        x = x ^ (x << 13);
+        x = x ^ (x >> 7);
+        x = x ^ (x << 17);
+        return x;
+    }
+}
+
+class Sum {
+public:
+    i64 h = 0;
+    bool same = true;
+    constructor() { }
+    void add(string s) mut {
+        for (byte b : s.bytes()) {
+            h = (h * 31 + cast<ui8>(b)) % 1000000007;
+        }
+    }
+    void addF64(f64 x) mut {
+        string s = x.toString();
+        add(s);
+        same = same && f64::parse(s) == x;
+    }
+    void addF32(f32 x) mut {
+        string s = x.toString();
+        add(s);
+        same = same && f32::parse(s) == x;
+    }
+    string take() mut {
+        string s = h.toString();
+        h = 0;
+        return s;
+    }
+
+    static f64 scale(f64 start, i64 exponent) {
+        f64 x = start;
+        i64 e = exponent;
+        while (e != 0) {
+            i64 k = e.abs().min(60);
+            f64 p = cast<f64>(cast<i64>(1) << k);
+            if (e > 0) {
+                x = x * p;
+                e -= k;
+            } else {
+                x = x / p;
+                e += k;
+            }
+        }
+        return x;
+    }
+}
+
+i32 main(string[] args) {
+    print(Sum::scale(1.0, -24).toString() + " " + 128.100006103515625.toString() + " " + 18014398509481986.0.toString());
+    print(1.0e23.toString() + " " + (0.1 + 0.2).toString());
+    f32 a = 7.0385313e-26;
+    f32 b = 0.1;
+    f32 c = 16777216.0;
+    print(a.toString() + " " + b.toString() + " " + c.toString());
+
+    Rnd r = new Rnd();
+    Sum s = new Sum();
+    for (i64 i = 0; i < 800; i++) {
+        f64 m = cast<f64>(r.next() >> 11);
+        s.addF64(Sum::scale(m, cast<i64>(r.next() % 2040) - 1100));
+    }
+    string sums = s.take();
+    for (i64 i = 0; i < 1500; i++) {
+        f64 m = cast<f64>(r.next() >> 40);
+        s.addF32(cast<f32>(Sum::scale(m, cast<i64>(r.next() % 270) - 170)));
+    }
+    sums += " " + s.take();
+    f64 x = Sum::scale(1.0, -1074);
+    while (x.isFinite()) {
+        s.addF64(x);
+        x = x * 2.0;
+    }
+    sums += " " + s.take();
+    f32 y = cast<f32>(Sum::scale(1.0, -149));
+    while (y.isFinite()) {
+        s.addF32(y);
+        y = y * 2.0;
+    }
+    print(sums + " " + s.take());
+    print(s.same.toString());
+    return 0;
+}

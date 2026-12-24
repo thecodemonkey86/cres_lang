@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-4.7, R-7.3
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile: das Literal. Der Wert der
+// Konstanten ist dann unbekannt, und keine Konstante, die ihn benutzt, meldet noch etwas.
+class Limits {
+public:
+    static const ui64 LARGEST = 18446744073709551615;
+    static const f64 POWER = 18446744073709551616;
+    static const i64 LOWEST = cast<i64>(-9223372036854775808.0);
+    static const i64 LONG = 18446744073709551616 - 1; // FEHLER
+    static const i64 USED = Limits::LOWEST + Limits::LONG;
+}
+
+i32 main(string[] args) {
+    print(Limits::USED.toString() + Limits::LARGEST.toString() + Limits::POWER.toString());
+    return 0;
+}

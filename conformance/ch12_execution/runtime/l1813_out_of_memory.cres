@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 12 – Laufzeit.
+// Regel: R-12.10, R-9.2
+// Erwartet: Ausgabe "before"; Exit-Code 2; Fehlerausgabe enthält "OutOfMemoryError"
+// Fehlt Speicher, endet das Programm sofort mit einer Meldung: kein catch, kein finally, kein
+// Destruktor. So viele Zeichen fasst kein Adressraum, deshalb endet es überall gleich.
+using cres.fmt.Fmt;
+
+class Loud {
+public:
+    constructor() { }
+    destructor() { print("destructor"); }
+}
+
+i32 main(string[] args) {
+    Loud l = new Loud();
+    print("before");
+    try {
+        string s = Fmt::padLeft("a", 4611686018427387904);
+        print(s.length.toString());
+    } catch (Exception e) {
+        print("catch");
+    } finally {
+        print("finally");
+    }
+    print("after");
+    return 0;
+}

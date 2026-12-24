@@ -1,6 +1,6 @@
 // Konformitätstest Kapitel 4 – muss abgelehnt werden.
 // Regel: R-4.8
-// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Werte, die cast umwandelt, haben keinen Besitzer).
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Syntaxfehler: die Werte, die cast umwandelt, haben keinen Besitzer).
 package conformance.ch04;
 
 class T {

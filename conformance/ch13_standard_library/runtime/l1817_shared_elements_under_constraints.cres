@@ -1,0 +1,142 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Verweise auf geteilte Objekte in allen Sammlungen und Ketten mit einer Schranke: Verglichen und
+// gehasht wird das Objekt, die Sammlung hält einen Verweis. Mit dem letzten Halter geht das Objekt.
+// Regel: R-4.42, R-7.26, R-13.16, R-13.17, R-13.18, R-13.111
+// Erwartet: Ausgabe "map 2 true P1=a P2=b2\n~P2\nset 2 P1 P2\nsorted P1 P2 P3 | P1 P3 P2\nmap P1=1 P2=4\nqueue P1 P2 P3\nsort 123\nchain 2 3 3\ngroup P1:2 P2:1\ncount P1:2 P2:1\nown P3 true\n~P2\n~P1\nend\n~P3"; Exit-Code 0
+using cres.collections.Entry;
+using cres.collections.Map;
+using cres.collections.PriorityQueue;
+using cres.collections.Set;
+using cres.collections.SortedMap;
+using cres.collections.SortedSet;
+
+class P {
+    import Comparable<P>;
+    import Hashable;
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~" + name()); }
+    nodiscard string name() { return "P" + n.toString(); }
+    nodiscard override bool equals(P o) { return n == o.n; }
+    nodiscard override i64 hash() { return n * 7; }
+    nodiscard override i32 compareTo(P o) { return n < o.n ? -1 : n > o.n ? 1 : 0; }
+}
+
+// eigener Typ mit Schranke
+class Largest<T : Comparable<T>> {
+    T best;
+public:
+    constructor(own T first) { best = first; }
+    void offer(own T x) mut {
+        if (x > best) {
+            best = x;
+        }
+    }
+    ref T get() { return best; }
+    nodiscard bool holds(T x) { return best == x; }
+}
+
+class Main {
+public:
+    static void maps(shared P a, shared P b) {
+        Map<shared P, string> m = new Map<shared P, string>();
+        m.put(a, "a");
+        m.put(b, "b");
+        shared P second = new P(2);
+        m.put(second, "b2");
+        bool kept = false;
+        string t = "";
+        for ((shared P k, string v) : m) {
+            kept = kept || same(k, b);
+            t += " " + k.name() + "=" + v;
+        }
+        print("map " + m.length().toString() + " " + kept.toString() + t);
+    }
+
+    static void sets(shared P a, shared P b) {
+        Set<shared P> s = new Set<shared P>();
+        s.add(a);
+        s.add(b);
+        s.add(a);
+        string t = "set " + s.length().toString();
+        for (shared P p : s) {
+            t += " " + p.name();
+        }
+        print(t);
+    }
+
+    static void sorted(shared P a, shared P b, shared P c) {
+        SortedSet<shared P> s = new SortedSet<shared P>();
+        s.add(c);
+        s.add(a);
+        s.add(b);
+        string t = "sorted";
+        for (shared P p : s) {
+            t += " " + p.name();
+        }
+        print(t + " | " + (s.first()?.name() ?? "-") + " " + (s.last()?.name() ?? "-") + " " + (s.lower(c)?.name() ?? "-"));
+        SortedMap<shared P, i64> m = new SortedMap<shared P, i64>();
+        m.put(b, 2);
+        m.put(a, 1);
+        m.put(b, 4);
+        t = "map";
+        for ((shared P k, i64 v) : m) {
+            t += " " + k.name() + "=" + v.toString();
+        }
+        print(t);
+        PriorityQueue<shared P> q = new PriorityQueue<shared P>();
+        q.push(b);
+        q.push(c);
+        q.push(a);
+        t = "queue";
+        while (q.length() > 0) {
+            shared P p = q.pop();
+            t += " " + p.name();
+        }
+        print(t);
+    }
+
+    static void vectors(shared P a, shared P b, shared P c) {
+        shared P[] v = [c, a, b];
+        v.sort();
+        string t = "sort ";
+        for (shared P p : v) {
+            t += p.n.toString();
+        }
+        print(t);
+        v.push(a);
+        v.push(a);
+        shared P[] w = [a, b, a];
+        print("chain " + w.seq().toSet().length().toString() + " " + v.seq().toSortedSet().length().toString()
+            + " " + w.seq().sorted().count().toString());
+        t = "group";
+        for ((shared P k, shared P[] g) : w.seq().groupBy((shared P x) => x)) {
+            t += " " + k.name() + ":" + g.length.toString();
+        }
+        print(t);
+        t = "count";
+        for ((shared P k, i64 g) : w.seq().countBy((shared P x) => x)) {
+            t += " " + k.name() + ":" + g.toString();
+        }
+        print(t);
+        Largest<shared P> l = new Largest<shared P>(a);
+        l.offer(c);
+        l.offer(b);
+        print("own " + l.get().name() + " " + l.holds(c).toString());
+    }
+}
+
+i32 main(string[] args) {
+    shared P c = new P(3);
+    {
+        shared P a = new P(1);
+        shared P b = new P(2);
+        Main::maps(a, b);
+        Main::sets(a, b);
+        Main::sorted(a, b, c);
+        Main::vectors(a, b, c);
+    }
+    print("end");
+    return 0;
+}

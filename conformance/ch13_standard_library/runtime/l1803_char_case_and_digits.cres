@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.12, R-13.13
+// Erwartet: Ausgabe "ß STRASSE STRAßE\nfi FI ŉ ᾈ ᾼ Ǆ Ä\ni ä σ ς\ntrue true true false false\ntrue true false true false"; Exit-Code 0
+// toUpper und toLower eines Zeichens folgen der einfachen Abbildung von Unicode: Ein Zeichen,
+// dessen Großschreibung aus mehreren besteht, bleibt, wie es ist. string rechnet mit der vollen.
+// isDigit ist die Eigenschaft Nd von Unicode 16.0, auch für Schriften, die erst dort stehen.
+i32 main(string[] args) {
+    print('ß'.toUpper().toString() + " " + "straße".toUpper() + " " + "straße".seq().map((char x) => x.toUpper().toString()).join(""));
+    print("\u{FB01}".seq().map((char x) => x.toUpper().toString()).join("").replace("\u{FB01}", "fi") + " " + "\u{FB01}".toUpper() + " "
+        + '\u{149}'.toUpper().toString() + " " + '\u{1F80}'.toUpper().toString() + " " + '\u{1FB3}'.toUpper().toString() + " "
+        + '\u{1C6}'.toUpper().toString() + " " + 'ä'.toUpper().toString());
+    print('\u{130}'.toLower().toString() + " " + 'Ä'.toLower().toString() + " " + 'Σ'.toLower().toString() + " " + "ΑΣ".toLower().substring(1, 2));
+    print('\u{1D7D8}'.isDigit().toString() + " " + '\u{10D40}'.isDigit().toString() + " " + '\u{1CCF9}'.isDigit().toString() + " "
+        + '\u{10D4A}'.isDigit().toString() + " " + '²'.isDigit().toString());
+    print('\u{2170}'.isLower().toString() + " " + '\u{2160}'.isUpper().toString() + " " + '\u{1C5}'.isUpper().toString() + " "
+        + '\u{345}'.isLetter().toString() + " " + '\u{200B}'.isWhitespace().toString());
+    return 0;
+}

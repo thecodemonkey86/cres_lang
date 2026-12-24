@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Ein geteiltes Tupel ist gesperrt, solange es verglichen wird: equals eines Elements kann es nicht
+// über einen anderen Verweis ändern.
+// Regel: R-4.53, R-4.50, V-1, V-2
+// Erwartet: Ausgabe "start"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+class P {
+    import Equatable<P>;
+    shared (P, string)? all = null;
+public:
+    void link(shared (P, string) t) mut { all = t; }
+    override bool equals(P o) {
+        shared (P, string)? t = all;
+        if (t != null) {
+            t.1 = "changed while comparing";
+        }
+        return true;
+    }
+}
+
+i32 main(string[] args) {
+    shared (P, string) x = (new P(), "text one");
+    shared (P, string) y = (new P(), "text two");
+    shared (P, string) z = x;
+    x.0.link(z);
+    print("start");
+    print((x == y).toString());
+    return 0;
+}

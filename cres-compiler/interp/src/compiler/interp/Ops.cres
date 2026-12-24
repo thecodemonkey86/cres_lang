@@ -353,9 +353,7 @@ public:
             return a.k == b.k;
         }
         if ((a.k == Tag::OBJ || b.k == Tag::OBJ) && (Val::isCell(a) || Val::isCell(b))) {
-            // M63 (R-4.50): ein geteilter Wert vergleicht nach seinem Inhalt; die Identität
-            // fragt nur same
-            return equal(mut it, Val::open(a), Val::open(b));
+            return inCells(mut it, a, b, 0) != 0;
         }
         if (a.k == b.k) {
             if (Tag::isInt(a.k) || a.k == Tag::BOOL || a.k == Tag::CHAR || a.k == Tag::BYTE) {
@@ -395,7 +393,7 @@ public:
             }
             shared Val[] args = [Val::view(b)];
             i64 ty = it.cmpTy;
-            bool eq = it.callCode(code, Val::view(a), args).truthy();
+            bool eq = lentCall(mut it, code, Val::view(a), args).truthy();
             it.cmpTy = ty;
             return eq;
         }
@@ -410,6 +408,94 @@ public:
             return Wide::cmp(Wide::ofVal(a), Wide::ofVal(b)) == 0;
         }
         return false;
+    }
+
+    // Hinter einem Typparameter (Elemente, Schlüssel, T) kann ein Verweis shared X stehen, den der
+    // statische Typ nicht zeigt: Solange equals, compareTo oder hash eines solchen Objekts läuft,
+    // ist es lesend gesperrt, ebenso das Argument. Ist es schon gesperrt, hält die Sperre länger
+    // als der Aufruf. unlent: Fehlt dem Objekt von v eine Sperre?
+    static bool unlent(shared Val v) {
+        if (v.k != Tag::OBJ) {
+            return false;
+        }
+        shared Obj? o = v.o;
+        return o != null && o.rc > 0 && o.lock == 0;
+    }
+
+    // Ruft die Fassung code von equals, compareTo oder hash an self mit gesperrten Objekten
+    static shared Val lentCall(mut ByteRuntime it, i64 code, shared Val self, shared Val[] args) {
+        shared Obj? o = null;
+        if (unlent(self)) {
+            o = self.o;
+        } else if (args.length > 0 && unlent(args[0])) {
+            o = args[0].o;
+        }
+        if (o == null) {
+            return it.callCode(code, self, args);
+        }
+        it.acquire(o, false);
+        try {
+            return lentCall(mut it, code, self, args);
+        } finally {
+            it.giveBack(o, false);
+        }
+    }
+
+    // M63 (R-4.50): Ein geteilter Wert vergleicht und hasht nach seinem Inhalt; die Identität fragt
+    // nur same. Die Zelle ist dabei gesperrt wie ein Objekt (lentCall). kind: 0 ==, 1 Gleichheit
+    // von Schlüsseln, 2 Reihenfolge, 3 Hashwert von a
+    static i64 inCells(mut ByteRuntime it, shared Val a, shared Val b, i64 kind) {
+        shared Obj? o = null;
+        if (unlent(a)) {
+            o = a.o;
+        } else if (unlent(b)) {
+            o = b.o;
+        }
+        if (o != null) {
+            it.acquire(o, false);
+            try {
+                return inCells(mut it, a, b, kind);
+            } finally {
+                it.giveBack(o, false);
+            }
+        }
+        shared Val x = Val::open(a);
+        if (kind == 3) {
+            return Collections::hashValue(mut it, x);
+        }
+        shared Val y = Val::open(b);
+        if (kind == 2) {
+            return compare(mut it, x, y);
+        }
+        bool eq = kind == 1 ? sameKey(mut it, x, y) : equal(mut it, x, y);
+        return eq ? 1 : 0;
+    }
+
+    // Gleichheit zweier Schlüssel (R-13.17): wie ==, nur sind alle NaN gleich, auch in Tupeln
+    static bool sameKey(mut ByteRuntime it, shared Val a, shared Val b) {
+        if ((a.k == Tag::OBJ || b.k == Tag::OBJ) && (Val::isCell(a) || Val::isCell(b))) {
+            return inCells(mut it, a, b, 1) != 0;
+        }
+        if (Tag::isFloat(a.k) && Tag::isFloat(b.k)) {
+            f64 x = asF64(a);
+            f64 y = asF64(b);
+            return x == y || (x != x && y != y);
+        }
+        if (a.k != Tag::TUPLE || b.k != Tag::TUPLE) {
+            return equal(mut it, a, b);
+        }
+        i64 whole = it.cmpTy;
+        for (i64 i = 0; i < a.count(); i++) {
+            if (whole >= 0) {
+                it.cmpTy = it.elementCmpTy(whole, i);
+            }
+            bool eq = sameKey(mut it, a.item(i), b.item(i));
+            it.cmpTy = whole;
+            if (!eq) {
+                return false;
+            }
+        }
+        return true;
     }
 
     // ob einer der Werte NaN ist: dann sind <, <=, > und >= falsch (R-4.17)
@@ -432,8 +518,7 @@ public:
     // -1, 0 oder 1
     static i64 compare(mut ByteRuntime it, shared Val a, shared Val b) {
         if ((a.k == Tag::OBJ || b.k == Tag::OBJ) && (Val::isCell(a) || Val::isCell(b))) {
-            // M63 (R-4.50): ein geteilter Wert ordnet nach seinem Inhalt
-            return compare(mut it, Val::open(a), Val::open(b));
+            return inCells(mut it, a, b, 2);
         }
         if (a.k == b.k) {
             if (a.k == Tag::I32 || a.k == Tag::I64 || a.k == Tag::I8 || a.k == Tag::I16 || a.k == Tag::CHAR || a.k == Tag::BYTE) {
@@ -475,7 +560,7 @@ public:
             }
             shared Val[] args = [Val::view(b)];
             i64 ty = it.cmpTy;
-            shared Val r = it.callCode(code, Val::view(a), args);
+            shared Val r = lentCall(mut it, code, Val::view(a), args);
             it.cmpTy = ty;
             Wide w = wideOf(r);
             if (w.neg) {

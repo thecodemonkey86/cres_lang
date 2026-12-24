@@ -123,9 +123,14 @@ impl Interp {
                     Ok(Err(Flow::Fatal(_))) => None,
                     Ok(Err(_)) => Some(Ok(Value::Void)),
                     Err(e) => {
-                        let msg = e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
+                        let (name, msg) = if e.is::<memory::OutOfMemory>() {
+                            memory::end_process(w);
+                            (memory::NAME, memory::MESSAGE.to_string())
+                        } else {
+                            ("InternalError", e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default())
+                        };
                         if st.first_fatal.is_none() {
-                            st.first_fatal = Some(world::FirstFatal { tid: id, name: "InternalError", msg, trace: Vec::new() });
+                            st.first_fatal = Some(world::FirstFatal { tid: id, name, msg, trace: Vec::new() });
                         }
                         w.cancel.store(true, Ordering::Relaxed);
                         None

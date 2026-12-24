@@ -15,10 +15,12 @@ public:
     // Korrekt gerundete Quadratwurzel (IEEE 754); x < 0 ergibt NaN.
     static f64 sqrt(f64 x) { fail("eingebaut"); }
 
-    // Abrunden zur nächsten ganzen Zahl Richtung null.
+    // Abrunden zur nächsten ganzen Zahl Richtung null. Wie bei ceil und round hat eine Null aus
+    // einem negativen x ein negatives Vorzeichen (IEEE 754).
     static f64 trunc(f64 x) {
         if (unchanged(x)) { return x; }
-        return cast<f64>(cast<i64>(x));
+        f64 t = cast<f64>(cast<i64>(x));
+        return t == 0.0 && x < 0.0 ? -0.0 : t;
     }
 
     // Abrunden Richtung minus unendlich.
@@ -32,7 +34,7 @@ public:
     // Aufrunden Richtung plus unendlich.
     static f64 ceil(f64 x) {
         if (unchanged(x)) { return x; }
-        f64 t = cast<f64>(cast<i64>(x));
+        f64 t = trunc(x);
         if (x > 0.0 && x != t) { return t + 1.0; }
         return t;
     }
@@ -40,7 +42,7 @@ public:
     // Runden zur nächsten ganzen Zahl; bei .5 von null weg (wie Rust f64::round).
     static f64 round(f64 x) {
         if (unchanged(x)) { return x; }
-        f64 t = cast<f64>(cast<i64>(x));
+        f64 t = trunc(x);
         f64 frac = x - t;
         if (frac >= 0.5) { return t + 1.0; }
         if (frac <= -0.5) { return t - 1.0; }

@@ -4426,6 +4426,11 @@ impl<'p> Checker<'p> {
         if a.is_error() || b.is_error() {
             return;
         }
+        if weak_inner(a).is_some() || weak_inner(b).is_some() {
+            // Das Objekt kann schon freigegeben sein; verglichen wird, was lock() liefert
+            self.err(span, "R-4.41", "Use lock() to access a weak reference");
+            return;
+        }
         if let (Some(x), Some(y)) = (a.prim(), b.prim()) {
             if is_numeric(x) && is_numeric(y) {
                 if common_numeric(x, y).is_none() {
@@ -4472,6 +4477,10 @@ impl<'p> Checker<'p> {
             return;
         }
         if matches!(a, Ty::Null) || matches!(b, Ty::Null) {
+            return;
+        }
+        if weak_inner(a).is_some() || weak_inner(b).is_some() {
+            self.err(span, "R-4.41", "Use lock() to access a weak reference");
             return;
         }
         let (x, y) = (a.unformed().core(), b.unformed().core());
@@ -6651,8 +6660,8 @@ impl<'p> Checker<'p> {
             _ => return,
         };
         if let Some(md) = self.p.std_def(mixin) {
-            let m = Ty::Named(md, vec![e.unformed().clone()]);
-            if !self.p.satisfies(e.unformed(), &m) {
+            let m = Ty::Named(md, vec![(**e).clone()]);
+            if !self.p.satisfies(e, &m) {
                 let msg = format!("{name} requires that {} satisfy {}", self.show(e), mixin.trim_start_matches("cres.core."));
                 self.err(span, rule, msg);
             }

@@ -1,0 +1,63 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Ein Element vom Typ T ist hier ein Verweis shared P. equals und hash sperren sein Objekt, auch
+// wenn der Ausdruck ein Pfad durch einen Vektor ist.
+// Regel: R-7.26, V-1, V-2
+// Erwartet: Ausgabe "start"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+class P {
+    import Comparable<P>;
+    import Hashable;
+    string[] parts = [];
+    weak P? me = null;
+public:
+    constructor(i64 n) {
+        for (i64 i = 0; i < 3; i++) {
+            parts.push("part number " + (n * 10 + i).toString());
+        }
+    }
+
+    static shared P make(i64 n) {
+        shared P p = new P(n);
+        shared P q = p;
+        p.link(q);
+        return p;
+    }
+
+    void link(shared P p) mut { me = p; }
+    void clear() mut { parts.clear(); }
+
+    // liest die eigenen Teile und leert sie dabei über einen anderen Verweis
+    string joined() {
+        string t = "";
+        for (string s : parts) {
+            shared P? other = me?.lock();
+            if (other != null) {
+                other.clear();
+            }
+            t += s;
+        }
+        return t;
+    }
+    override bool equals(P o) { return joined() == o.joined(); }
+    override i64 hash() { return joined().length; }
+    override i32 compareTo(P o) {
+        string a = joined();
+        string b = o.joined();
+        return a < b ? -1 : a > b ? 1 : 0;
+    }
+}
+
+class Holder<T : Equatable<T>> {
+    T[] items = [];
+public:
+    void put(own T x) mut { items.push(x); }
+    nodiscard bool first(i64 i) { return items[0].equals(items[i]); }
+}
+
+i32 main(string[] args) {
+    Holder<shared P> h = new Holder<shared P>();
+    h.put(P::make(1));
+    h.put(P::make(1));
+    print("start");
+    print(h.first(1).toString());
+    return 0;
+}

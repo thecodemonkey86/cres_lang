@@ -1,0 +1,55 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// sort sperrt die beiden Objekte, solange compareTo läuft: Wer sein Objekt dort über einen anderen
+// Verweis ändert, bekommt BorrowError.
+// Regel: R-13.16, R-13.7, V-1, V-2
+// Erwartet: Ausgabe "start"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+class P {
+    import Comparable<P>;
+    import Hashable;
+    string[] parts = [];
+    weak P? me = null;
+public:
+    constructor(i64 n) {
+        for (i64 i = 0; i < 3; i++) {
+            parts.push("part number " + (n * 10 + i).toString());
+        }
+    }
+
+    static shared P make(i64 n) {
+        shared P p = new P(n);
+        shared P q = p;
+        p.link(q);
+        return p;
+    }
+
+    void link(shared P p) mut { me = p; }
+    void clear() mut { parts.clear(); }
+
+    // liest die eigenen Teile und leert sie dabei über einen anderen Verweis
+    string joined() {
+        string t = "";
+        for (string s : parts) {
+            shared P? other = me?.lock();
+            if (other != null) {
+                other.clear();
+            }
+            t += s;
+        }
+        return t;
+    }
+    override bool equals(P o) { return joined() == o.joined(); }
+    override i64 hash() { return joined().length; }
+    override i32 compareTo(P o) {
+        string a = joined();
+        string b = o.joined();
+        return a < b ? -1 : a > b ? 1 : 0;
+    }
+}
+
+i32 main(string[] args) {
+    shared P[] v = [P::make(2), P::make(1)];
+    print("start");
+    v.sort();
+    print("sorted");
+    return 0;
+}

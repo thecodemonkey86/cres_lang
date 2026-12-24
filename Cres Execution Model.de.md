@@ -67,7 +67,7 @@ Unter Windows ist der Exit-Code der ganze `i32`. Linux und macOS geben nur seine
 
 Eine Funktion zum vorzeitigen Beenden gibt es nicht (V-13.3). Ausgaben werden vor dem Ende vollständig geschrieben; gelingt das nicht, endet das Programm mit dem Programmfehler `OutputError` (R-13.21), wenn es nicht schon mit einem Fehler endet (ergänzt am 24.12.2026).
 
-**R-12.10 (Ressourcen).** Ein Stacküberlauf und fehlender Speicher sind Programmfehler: Das Programm endet mit einer Meldung und Exit-Code 2. Aufgeräumt wird, soweit es noch möglich ist; nach Speichermangel verlangt die Spezifikation kein Unwinding. Jede Implementierung garantiert mindestens 10 000 verschachtelte Methodenaufrufe (V-12.2).
+**R-12.10 (Ressourcen).** Ein Stacküberlauf und fehlender Speicher sind Programmfehler: Das Programm endet mit einer Meldung und Exit-Code 2. Nach einem Stacküberlauf wird aufgeräumt, soweit es noch möglich ist. Fehlt Speicher (`OutOfMemoryError`), endet es sofort und ohne aufzuräumen, denn auch das brauchte Speicher: Es laufen keine Destruktoren, `catch`- und `finally`-Blöcke mehr, was schon ausgegeben ist, bleibt ausgegeben, und die Meldung hat keinen Stacktrace. Das gilt genauso, wenn ein Programm mit einem einzigen Aufruf mehr verlangt, als es gibt (`Fmt::padLeft("a", 4611686018427387904)`). Eine Kapazität ist kein Bedarf: Mit `reserve` (R-13.99), einem Kanal (R-16.14) und einem Puffer (R-13.138) darf ein Programm jede nennen (präzisiert am 24.12.2026). Jede Implementierung garantiert mindestens 10 000 verschachtelte Methodenaufrufe (V-12.2).
 
 ## 4. Speicher und Threads
 
@@ -88,5 +88,5 @@ Die Laufzeittests liegen in `conformance/ch12_execution/runtime/` und legen das 
 | R-12.8 Start | `l08_arguments.cres` |
 | R-12.9 Exit-Codes | `l04_exit_code.cres`, `l05_exception_from_main.cres`, `l06_program_error.cres` |
 | R-12.10, R-12.11 Aufruftiefe durch `try`, `catch` und `finally`, Freigabe langer Ketten (24.12.2026) | `l1221_nested_calls_with_try.cres`, `l1222_release_of_long_chain.cres` |
-| R-12.10 Ressourcen | `l09_call_depth.cres`, `l10_stack_overflow.cres` |
+| R-12.10 Ressourcen | `l09_call_depth.cres`, `l10_stack_overflow.cres`, `l1813_out_of_memory.cres` |
 | R-12.11 Freigabereihenfolge | `l07_destructors.cres`, `l11_static_initialization.cres`; Kapitel 5: `l1516_release_order_of_parts.cres` |

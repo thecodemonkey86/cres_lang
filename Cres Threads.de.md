@@ -126,7 +126,7 @@ Strings werden intern geteilt; Implementierungen zählen ihre Referenzen atomar 
 
 ## 4. Kanäle
 
-**R-16.14 (Öffnen).** `Channel<T>::open(capacity)` erzeugt einen Kanal, der bis zu `capacity` Werte fasst, und liefert seine beiden Enden. Eine Kapazität unter 1 ist ein Programmfehler `ThreadError`. `T` darf kein nullbarer Typ sein (V-16.4). Die Pflicht geht auf jeden Typ-Parameter über, der als Elementtyp eines Kanals dient: Nennt eine generische Klasse oder Methode mit dem Typ-Parameter `T` den Typ `Channel<T>`, `Sender<T>` oder `Receiver<T>` (oder einen generischen Typ, der es seinerseits tut), ist ein nullbares Typargument für `T` ein Fehler an der Stelle, an der es eingesetzt wird (`Factory<i32?>`). Trägt eine Fassung einer generischen Methode die Pflicht, tragen sie auch die Methode, die sie überschreibt, und die Anforderung, die sie erfüllt (R-7.13, R-7.20): Ein Aufruf über die Basisklasse oder das Mixin kann diese Fassung erreichen.
+**R-16.14 (Öffnen).** `Channel<T>::open(capacity)` erzeugt einen Kanal, der bis zu `capacity` Werte fasst, und liefert seine beiden Enden. Die Kapazität ist nur eine Obergrenze: Speicher belegt ein Kanal für die Werte, die er hält (präzisiert am 24.12.2026). Eine Kapazität unter 1 ist ein Programmfehler `ThreadError`. `T` darf kein nullbarer Typ sein (V-16.4). Die Pflicht geht auf jeden Typ-Parameter über, der als Elementtyp eines Kanals dient: Nennt eine generische Klasse oder Methode mit dem Typ-Parameter `T` den Typ `Channel<T>`, `Sender<T>` oder `Receiver<T>` (oder einen generischen Typ, der es seinerseits tut), ist ein nullbares Typargument für `T` ein Fehler an der Stelle, an der es eingesetzt wird (`Factory<i32?>`). Trägt eine Fassung einer generischen Methode die Pflicht, tragen sie auch die Methode, die sie überschreibt, und die Anforderung, die sie erfüllt (R-7.13, R-7.20): Ein Aufruf über die Basisklasse oder das Mixin kann diese Fassung erreichen.
 
 **R-16.15 (Senden).** `send(value)` verschiebt `value` in den Kanal und liefert `true`. Ist der Kanal voll, wartet der Aufruf, bis Platz frei wird. Ist der Empfänger freigegeben, gibt `send` `value` frei und liefert `false`, auch während des Wartens.
 
@@ -432,7 +432,7 @@ Die Laufzeittests sind so geschrieben, dass ihre Ausgabe nicht von der Verzahnun
 | R-16.11 bis R-16.13 | `l09_scope_borrows`, `l10_scope_exception`, `l56_map_shared_readers`, `l59_map_views_readers`, `l60_string_methods_first_in_threads` | `n09_scope_mut_borrow`, `n10_scope_local_borrow`, `n11_scope_change_borrowed`, `n14_scope_spawn_outside`, `n34_scope_borrows_shared_map` |
 | R-16.11 mit R-12.8 | `l1319_constants_first_read_in_threads` | – |
 | R-16.14 bis R-16.17 | `l11_channel_order`, `l12_channel_closed`, `l13_receiver_gone`, `l14_clone_sender` | `n12_nullable_element`, `n29_nullable_element_through_parameter`, `n35_nullable_element_through_override` |
-| R-16.14 | `l15_capacity_zero` (Laufzeit: `ThreadError`) | – |
+| R-16.14 | `l15_capacity_zero` (Laufzeit: `ThreadError`), `l1814_channel_with_large_capacity` | – |
 | R-16.18 | `l16_order_through_channel` | – |
 | R-16.19 | `l17_deadlock` (Laufzeit: `ThreadError`) | – |
 | R-16.20 bis R-16.22 | `l18_end_waits`, `l19_destructor_thread` | – |

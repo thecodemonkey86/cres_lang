@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.26, R-9.2
+// Erwartet: Ausgabe "30 10 20\n0\n30 10 20"; Exit-Code 2; Fehlerausgabe enthält "FailError"
+// Ist order keine Permutation der Stellen von v, endet permute mit einem Programmfehler, bevor es
+// ein Element bewegt: Beim Aufräumen steht v noch wie vorher.
+using cres.collections.Vectors;
+
+i32 main(string[] args) {
+    i64[] v = [10, 20, 30];
+    i64[] o = [2, 0, 1];
+    Vectors::permute(mut v, o);
+    print(v.seq().map((i64 x) => x.toString()).join(" "));
+    i64[] none = [];
+    i64[] nothing = [];
+    Vectors::permute(mut none, nothing);
+    print(none.length.toString());
+    try {
+        i64[] twice = [2, 1, 1];
+        Vectors::permute(mut v, twice);
+    } finally {
+        print(v.seq().map((i64 x) => x.toString()).join(" "));
+    }
+    print("not reached");
+    return 0;
+}

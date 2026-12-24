@@ -131,6 +131,7 @@ static void sync_first_fatal(const char* name, const char* msg, RTrace trace);
 static void sync_retarget_fatal(const char* old_name, const char* old_msg, const char* name, const char* msg);
 static void abort_now(void);
 static void proc_kill_all(void);
+static int std_write(int err, const char* p, int64_t n);
 static int sync_fatal_reported(void);
 static void sync_input(int entering);
 static int64_t sync_self_id(void);
@@ -209,9 +210,31 @@ static void mem_spill(size_t k) {
     mu_unlock(&mem_mu);
 }
 
+/* Mehr verlangt ein Programm nur aus Versehen: So groß ist kein Adressraum. Gefragt wird das
+ * System dann gar nicht erst; AddressSanitizer bräche dabei selbst ab. */
+#define MEM_MAX ((size_t)1 << 47)
+
+#ifdef _WIN32
+/* Unter Windows braucht auch das Wachsen des Stacks freien Speicher; fehlt er, endet der Prozess
+ * mit dem Code eines Stacküberlaufs. Dieser Vorrat reicht für das Ende in mem_oom. */
+static void* mem_spare;
+#define MEM_SPARE ((size_t)1 << 18)
+#endif
+
+/* R-12.10: Fehlt Speicher, endet das Programm sofort. Aufräumen und Stacktrace brauchten wieder
+ * welchen. Ein zweiter Thread, dem es ebenso geht, wartet hier auf das Ende. */
 static void mem_oom(void) {
-    fputs("Internal error: out of memory\n", stderr);
-    exit(3);
+    static const char msg[] = "OutOfMemoryError: Not enough memory\n";
+    static RtMutex once = RT_MUTEX_INIT;
+    mu_lock(&once);
+#ifdef _WIN32
+    if (mem_spare) VirtualFree(mem_spare, 0, MEM_RELEASE);
+#endif
+    fflush(stdout);
+    std_write(1, msg, (int64_t)sizeof msg - 1);
+    fflush(stderr);
+    proc_kill_all();
+    _exit(2);
 }
 
 static void* mem_carve(size_t total) {
@@ -253,7 +276,7 @@ static void* xmalloc(size_t n) {
         *(uint32_t*)h = (uint32_t)k;
         return h + MEM_HDR;
     }
-    char* h = (char*)malloc(MEM_HDR + n);
+    char* h = n > MEM_MAX ? NULL : (char*)malloc(MEM_HDR + n);
     if (!h) mem_oom();
     *(uint32_t*)h = MEM_LARGE;
     return h + MEM_HDR;
@@ -302,7 +325,7 @@ static void* xrealloc(void* p, size_t n) {
     uint32_t k = *(uint32_t*)h;
     if (k == MEM_LARGE) {
         if (!MEM_POOLED || n > MEM_SMALL) {
-            char* q = (char*)realloc(h, MEM_HDR + n);
+            char* q = n > MEM_MAX ? NULL : (char*)realloc(h, MEM_HDR + n);
             if (!q) mem_oom();
             return q + MEM_HDR;
         }
@@ -326,13 +349,18 @@ typedef struct Buf {
     int64_t n, cap;
 } Buf;
 
-static void buf_add(Buf* b, const char* s, int64_t n) {
+static void buf_need(Buf* b, int64_t n) {
+    if (n > (int64_t)MEM_MAX - b->n - 1) mem_oom();
     if (b->n + n + 1 > b->cap) {
         int64_t c = b->cap ? b->cap * 2 : 64;
         while (c < b->n + n + 1) c *= 2;
         b->p = (char*)xrealloc(b->p, (size_t)c);
         b->cap = c;
     }
+}
+
+static void buf_add(Buf* b, const char* s, int64_t n) {
+    buf_need(b, n);
     memcpy(b->p + b->n, s, (size_t)n);
     b->n += n;
     b->p[b->n] = 0;
@@ -1507,17 +1535,18 @@ static const uint32_t* u_map(const uint32_t (*m)[4], int n, uint32_t c) {
 }
 
 static int u_is_whitespace(uint32_t c) { return u_in(u_space, U_SPACE_N, c); }
-/* Dezimalziffern nach Unicode (Kategorie Nd, R-13.12): Anfänge der Läufe von je zehn Ziffern */
+/* Dezimalziffern nach Unicode 16.0 (Kategorie Nd, R-13.12): Anfänge der Läufe von je zehn Ziffern */
 static const uint32_t u_digit0[] = {
     0x30, 0x660, 0x6F0, 0x7C0, 0x966, 0x9E6, 0xA66, 0xAE6,
     0xB66, 0xBE6, 0xC66, 0xCE6, 0xD66, 0xDE6, 0xE50, 0xED0,
     0xF20, 0x1040, 0x1090, 0x17E0, 0x1810, 0x1946, 0x19D0, 0x1A80,
     0x1A90, 0x1B50, 0x1BB0, 0x1C40, 0x1C50, 0xA620, 0xA8D0, 0xA900,
-    0xA9D0, 0xA9F0, 0xAA50, 0xABF0, 0xFF10, 0x104A0, 0x10D30, 0x11066,
-    0x110F0, 0x11136, 0x111D0, 0x112F0, 0x11450, 0x114D0, 0x11650, 0x116C0,
-    0x11730, 0x118E0, 0x11950, 0x11C50, 0x11D50, 0x11DA0, 0x11F50, 0x16A60,
-    0x16AC0, 0x16B50, 0x1D7CE, 0x1D7D8, 0x1D7E2, 0x1D7EC, 0x1D7F6, 0x1E140,
-    0x1E2F0, 0x1E4F0, 0x1E950, 0x1FBF0,
+    0xA9D0, 0xA9F0, 0xAA50, 0xABF0, 0xFF10, 0x104A0, 0x10D30, 0x10D40,
+    0x11066, 0x110F0, 0x11136, 0x111D0, 0x112F0, 0x11450, 0x114D0, 0x11650,
+    0x116C0, 0x116D0, 0x116DA, 0x11730, 0x118E0, 0x11950, 0x11BF0, 0x11C50,
+    0x11D50, 0x11DA0, 0x11F50, 0x16130, 0x16A60, 0x16AC0, 0x16B50, 0x16D70,
+    0x1CCF0, 0x1D7CE, 0x1D7D8, 0x1D7E2, 0x1D7EC, 0x1D7F6, 0x1E140, 0x1E2F0,
+    0x1E4F0, 0x1E5F1, 0x1E950, 0x1FBF0,
 };
 
 static int u_is_digit(uint32_t c) {
@@ -1535,10 +1564,16 @@ static int u_is_lower(uint32_t c) { return u_in(u_lower, U_LOWER_N, c); }
 static int u_is_cased(uint32_t c) { return u_in(u_cased, U_CASED_N, c); }
 static int u_is_ignorable(uint32_t c) { return u_in(u_ignorable, U_IGNORABLE_N, c); }
 
-/* erstes Zeichen von to_uppercase / to_lowercase (char.toUpper, char.toLower) */
+/* Einfache Abbildungen je Zeichen (char.toUpper, char.toLower; R-13.12). Hat die volle mehrere
+ * Zeichen (ß: SS), bleibt das Zeichen, wie es ist; nur griechische Buchstaben mit Iota darunter
+ * haben daneben eine einfache, ihre Titelform. Klein ist nur die von İ mehrteilig, dort gilt ihr
+ * erstes Zeichen. */
 static uint32_t u_to_upper(uint32_t c) {
     const uint32_t* m = u_map(u_upmap, U_UPMAP_N, c);
-    return m ? m[0] : c;
+    if (!m) return c;
+    if (!m[1]) return m[0];
+    if (c >= 0x1F80 && c <= 0x1FAF && !(c & 8)) return c + 8;
+    return c == 0x1FB3 || c == 0x1FC3 || c == 0x1FF3 ? c + 9 : c;
 }
 
 static uint32_t u_to_lower(uint32_t c) {
@@ -1548,24 +1583,309 @@ static uint32_t u_to_lower(uint32_t c) {
 
 /* ---------------------------------------------------------------- Zahlen als Text */
 
-/* kürzeste Ziffernfolge, die den Wert wiederherstellt (wie Display in Rust) */
-static void shortest(double x, int is32, char* digits, int* exp10) {
-    char tmp[64];
-    for (int p = 1; p <= 17; p++) {
-        snprintf(tmp, sizeof tmp, "%.*e", p - 1, x);
-        int ok;
-        if (is32) ok = (float)strtod(tmp, NULL) == (float)x;
-        else ok = strtod(tmp, NULL) == x;
-        if (ok || p == 17) break;
+/* Gleitkomma lesen und ausgeben (R-4.11, R-13.11, R-13.15) rechnet hier genau, mit ganzen Zahlen:
+ * strtod und printf runden je nach C-Bibliothek verschieden, kürzen lange Texte und hängen vom
+ * Dezimalzeichen der Landeseinstellung ab. */
+
+/* Natürliche Zahl, niedrigste Stelle zuerst, ohne führende Nullen (0: n == 0). Am größten wird
+ * sie beim Lesen: 801 Ziffern oder 5^1131, dazu höchstens 95 Bit, also unter 90 Stellen. */
+#define BIG_N 96
+
+typedef struct Big {
+    int n;
+    uint32_t w[BIG_N];
+} Big;
+
+static int bit_len(uint64_t v) {
+    int n = 0;
+    for (int s = 32; s; s >>= 1)
+        if (v >> s) { v >>= s; n += s; }
+    return n + (int)v;
+}
+
+static int big_bits(const Big* b) { return b->n ? 32 * (b->n - 1) + bit_len(b->w[b->n - 1]) : 0; }
+
+static void big_set(Big* b, uint64_t v) {
+    b->n = v >> 32 ? 2 : v ? 1 : 0;
+    b->w[0] = (uint32_t)v;
+    b->w[1] = (uint32_t)(v >> 32);
+}
+
+/* b = b * f + add */
+static void big_mul(Big* b, uint32_t f, uint32_t add) {
+    uint64_t c = add;
+    for (int i = 0; i < b->n; i++) {
+        c += (uint64_t)b->w[i] * f;
+        b->w[i] = (uint32_t)c;
+        c >>= 32;
     }
-    /* tmp: d.ddde[+-]xx */
-    int k = 0;
-    char* e = strchr(tmp, 'e');
-    for (char* q = tmp; q < e; q++)
-        if (*q >= '0' && *q <= '9') digits[k++] = *q;
-    while (k > 1 && digits[k - 1] == '0') k--;
-    digits[k] = 0;
-    *exp10 = atoi(e + 1);
+    if (c) b->w[b->n++] = (uint32_t)c;
+}
+
+/* b = b * 5^k */
+static void big_mul5(Big* b, int k) {
+    static const uint32_t p5[] = { 1, 5, 25, 125, 625, 3125, 15625, 78125, 390625, 1953125, 9765625, 48828125, 244140625 };
+    for (; k >= 13; k -= 13) big_mul(b, 1220703125u, 0);
+    if (k) big_mul(b, p5[k], 0);
+}
+
+/* r = b * f */
+static void big_times(Big* r, const Big* b, uint64_t f) {
+    uint64_t lo = (uint32_t)f, hi = f >> 32, c = 0;
+    for (int i = 0; i <= b->n; i++) {
+        uint64_t x = i < b->n ? b->w[i] * lo : 0, y = i ? b->w[i - 1] * hi : 0;
+        c += (uint32_t)x;
+        c += (uint32_t)y;
+        r->w[i] = (uint32_t)c;
+        c = (c >> 32) + (x >> 32) + (y >> 32);
+    }
+    r->w[b->n + 1] = (uint32_t)c;
+    r->n = b->n + 2;
+    while (r->n && !r->w[r->n - 1]) r->n--;
+}
+
+static void big_shl(Big* b, int s) {
+    int words = s / 32, bits = s % 32;
+    if (!b->n || !s) return;
+    b->w[b->n] = 0;
+    for (int i = b->n; i >= 0; i--) {
+        uint64_t v = (uint64_t)b->w[i] << 32 | (i ? b->w[i - 1] : 0);
+        b->w[i + words] = (uint32_t)(v << bits >> 32);
+    }
+    memset(b->w, 0, sizeof(uint32_t) * (size_t)words);
+    b->n += words;
+    if (b->w[b->n]) b->n++;
+}
+
+/* b / 2^s, gerundet zur nächsten ganzen Zahl, im Gleichstand zur geraden */
+static void big_shr(Big* b, int s) {
+    int words = s / 32, bits = s % 32, up, rest = 0;
+    if (!s) return;
+    while (b->n <= words) b->w[b->n++] = 0;
+    int at = (s - 1) / 32;
+    uint32_t mid = 1u << ((s - 1) % 32);
+    for (int i = 0; i < at; i++) rest |= b->w[i] != 0;
+    rest |= (b->w[at] & (mid - 1)) != 0;
+    up = (b->w[at] & mid) != 0;
+    b->w[b->n] = 0;
+    for (int i = words; i < b->n; i++)
+        b->w[i - words] = (uint32_t)(((uint64_t)b->w[i + 1] << 32 | b->w[i]) >> bits);
+    b->n -= words;
+    if (up && (rest || (b->w[0] & 1))) big_mul(b, 1, 1);
+    while (b->n && !b->w[b->n - 1]) b->n--;
+}
+
+/* a / b abgerundet für a < b * 2^64; *rest: Bleibt etwas übrig? (Knuth, Algorithmus D) Ändert
+ * beide. */
+static uint64_t big_div(Big* a, Big* b, int* rest) {
+    int s = 32 - bit_len(b->w[b->n - 1]);
+    if (b->n == 1) s += 32;
+    big_shl(a, s);
+    big_shl(b, s);
+    int n = b->n;
+    while (a->n < n + 2) a->w[a->n++] = 0;
+    uint64_t q = 0, top = b->w[n - 1];
+    for (int j = 1; j >= 0; j--) {
+        uint32_t* u = a->w + j;
+        uint64_t v = (uint64_t)u[n] << 32 | u[n - 1], h = v / top, r = v % top, c = 0;
+        while (h >> 32 || h * b->w[n - 2] > (r << 32 | u[n - 2])) {
+            h--;
+            r += top;
+            if (r >> 32) break;
+        }
+        for (int i = 0; i < n; i++) {
+            c += h * b->w[i];
+            uint32_t low = (uint32_t)c;
+            c = (c >> 32) + (u[i] < low);
+            u[i] -= low;
+        }
+        int less = u[n] < c;
+        u[n] -= (uint32_t)c;
+        if (less) {
+            h--;
+            c = 0;
+            for (int i = 0; i < n; i++) {
+                c += (uint64_t)u[i] + b->w[i];
+                u[i] = (uint32_t)c;
+                c >>= 32;
+            }
+            u[n] += (uint32_t)c;
+        }
+        q = q << 32 | h;
+    }
+    *rest = 0;
+    for (int i = 0; i < n; i++) *rest |= a->w[i] != 0;
+    return q;
+}
+
+/* x = *m * 2^*e für ein endliches x > 0; liefert den kleinsten Exponenten der Art */
+static int float_parts(double x, int is32, uint64_t* m, int* e) {
+    uint64_t bits;
+    int prec = 52, emin = -1074;
+    if (is32) {
+        float f = (float)x;
+        uint32_t b;
+        memcpy(&b, &f, 4);
+        bits = b;
+        prec = 23;
+        emin = -149;
+    } else {
+        memcpy(&bits, &x, 8);
+    }
+    int ex = (int)(bits >> prec);
+    *m = bits & (((uint64_t)1 << prec) - 1);
+    if (ex) *m |= (uint64_t)1 << prec;
+    *e = emin + (ex ? ex - 1 : 0);
+    return emin;
+}
+
+/* Kürzeste Ziffernfolge von x > 0, die sich wieder zu x liest; von gleich kurzen die nähere, im
+ * Gleichstand die mit gerader letzter Ziffer (R-13.11). x ist etwa d.ddd * 10^*exp10.
+ * Zu x liest sich alles zwischen den Mitten zu den Nachbarn, bei gerader Mantisse auch die Mitten
+ * selbst. Gerechnet wird in Einheiten von 10^k mit x zwischen 10^17 und 10^19: 17 Ziffern reichen
+ * immer, jeder kürzeste Text ist also ein Vielfaches von 10 Einheiten. */
+static void shortest(double x, int is32, char* digits, int* exp10) {
+    uint64_t m;
+    int e;
+    int emin = float_parts(x, is32, &m, &e);
+    /* x = 4m * 2^(e-2); die Mitten liegen 2 daneben, unter einer Zweierpotenz nur 1 */
+    int below = (m & (m - 1)) == 0 && m >> (is32 ? 23 : 52) && e > emin ? 1 : 2;
+    /* log10(x) abgerundet oder eins weniger; 1292913986 = log10(2) * 2^32 */
+    int64_t lg = (int64_t)(bit_len(m) + e - 1) * 1292913986;
+    int k = (int)((lg < 0 ? lg - 0xffffffffLL : lg) / 0x100000000LL) - 17;
+    Big num, den;
+    big_set(&num, 1);
+    big_set(&den, 1);
+    big_mul5(k < 0 ? &num : &den, k < 0 ? -k : k);
+    if (e - 2 >= k) big_shl(&num, e - 2 - k);
+    else big_shl(&den, k - (e - 2));
+    uint64_t c[3] = { 4 * m - (uint64_t)below, 4 * m, 4 * m + 2 };
+    int rest[3];
+    for (int i = 0; i < 3; i++) {
+        Big a, b;
+        big_times(&a, &num, c[i]);
+        b.n = den.n;
+        memcpy(b.w, den.w, sizeof(uint32_t) * (size_t)den.n);
+        c[i] = big_div(&a, &b, &rest[i]);
+    }
+    /* alle Vielfachen im Bereich: from bis to */
+    int even = (m & 1) == 0;
+    uint64_t from = c[0] + (rest[0] || !even), to = c[2] - (!rest[2] && !even);
+    /* die größte Zehnerpotenz, von der eines ein Vielfaches ist */
+    uint64_t unit = 1;
+    int zeros = 0;
+    while (to / 10 / unit * unit * 10 >= from) { unit *= 10; zeros++; }
+    /* deren Vielfache neben x; liegen beide im Bereich, gilt das nähere (unit ist gerade) */
+    uint64_t v = c[1] / unit, over = c[1] % unit;
+    int up = to / unit > v;
+    if (up && v * unit >= from) up = over > unit - over || (over == unit - over && (rest[1] || (v & 1)));
+    int n = snprintf(digits, 32, "%llu", (unsigned long long)(v + (uint64_t)up));
+    *exp10 = n - 1 + zeros + k;
+}
+
+/* (q + rest) * 2^e mit 0 <= rest < 1, genau auf f64 oder f32 gerundet, im Gleichstand zur geraden
+ * Mantisse (R-4.11). Ein Rest ist nur erlaubt, wenn q mehr Bit hat, als die Mantisse fasst. */
+static double float_round(uint64_t q, int rest, int64_t e, int single) {
+    int64_t drop = bit_len(q) - (single ? 24 : 53), emin = single ? -149 : -1074;
+    if (e + drop < emin) drop = emin - e;
+    if (drop > 64) return 0;
+    if (drop > 0) {
+        uint64_t mid = (uint64_t)1 << (drop - 1), low = q & (mid | (mid - 1));
+        q = drop == 64 ? 0 : q >> drop;
+        q += low > mid || (low == mid && (rest || (q & 1)));
+        e += drop;
+    }
+    if (bit_len(q) + e > (single ? 128 : 1024)) return HUGE_VAL;
+    return q ? ldexp((double)q, (int)e) : 0;
+}
+
+/* Liest Ziffern[.Ziffern[e[+-]Ziffern]] oder 0x und Hexziffern (R-13.11; _ zählt nicht) und rundet
+ * genau auf den Zieltyp (R-4.11); Unendlich, wenn der Wert dort nicht endlich ist */
+static double float_read(const char* s, int single) {
+    uint64_t q = 0;
+    int rest = 0;
+    int64_t e = 0;
+    if (s[0] == '0' && s[1] == 'x') {
+        for (s += 2; *s; s++) {
+            if (*s == '_') continue;
+            if (q >> 60) {
+                rest |= *s != '0';
+                e += 4;
+            } else {
+                q = q << 4 | (uint64_t)(*s <= '9' ? *s - '0' : (*s | 32) - 'a' + 10);
+            }
+        }
+        return float_round(q, rest, e, single);
+    }
+    /* Wert = n * 10^e mit nd Ziffern, bis zu 19 davon in q. Die Mitte zwischen zwei Werten hat
+     * höchstens 767 Ziffern; ab der 801. zählt daher nur noch, ob eine von 0 verschieden ist. */
+    Big n;
+    int nd = 0, point = 0;
+    for (; *s && *s != 'e' && *s != 'E'; s++) {
+        if (*s == '.') { point = 1; continue; }
+        if (*s == '_') continue;
+        uint32_t d = (uint32_t)(*s - '0');
+        if (nd == 800) {
+            rest |= d != 0;
+            e += !point;
+            continue;
+        }
+        if (nd || d) nd++;
+        if (nd <= 19) {
+            q = q * 10 + d;
+        } else {
+            if (nd == 20) big_set(&n, q);
+            big_mul(&n, 10, d);
+        }
+        e -= point;
+    }
+    if (!nd) return 0;
+    if (nd <= 19) big_set(&n, q);
+    if (rest) {
+        big_mul(&n, 10, 1);
+        nd++;
+        e--;
+    }
+    if (*s) {
+        int neg = *++s == '-';
+        int64_t x = 0;
+        for (s += *s == '-' || *s == '+'; *s; s++)
+            if (*s != '_' && !(x >> 50)) x = x * 10 + (*s - '0');
+        e += neg ? -x : x;
+    }
+    /* 10^(nd+e-1) <= Wert < 10^(nd+e) */
+    if (nd + e > 310) return HUGE_VAL;
+    if (nd + e < -330) return 0;
+#if !defined(FLT_EVAL_METHOD) || FLT_EVAL_METHOD == 0
+    if (nd <= 15 && e >= -22 && e <= 22) {
+        /* zwei genaue f64, also nur eine Rundung; für f32 ist die zweite unschädlich, außer das
+         * Ergebnis liegt auf einer Mitte zwischen zwei f32 */
+        static const double p10[] = { 1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22 };
+        double x = e < 0 ? (double)q / p10[-e] : (double)q * p10[e];
+        uint64_t bits;
+        memcpy(&bits, &x, 8);
+        if (!single) return x;
+        if (x >= FLT_MIN && x <= FLT_MAX && (bits & 0x1fffffff) != 0x10000000) return (float)x;
+    }
+#endif
+    Big d;
+    big_set(&d, 1);
+    big_mul5(e < 0 ? &d : &n, (int)(e < 0 ? -e : e));
+    /* so verschoben, dass der Quotient 62 oder 63 Bit hat */
+    int sh = 62 - big_bits(&n) + big_bits(&d);
+    if (sh >= 0) big_shl(&n, sh);
+    else big_shl(&d, -sh);
+    q = big_div(&n, &d, &rest);
+    return float_round(q, rest, e - sh, single);
+}
+
+/* Text mit n-mal dem Zeichen c */
+static void buf_fill(Buf* b, char c, int64_t n) {
+    if (n <= 0) return;
+    buf_need(b, n);
+    memset(b->p + b->n, c, (size_t)n);
+    b->n += n;
+    b->p[b->n] = 0;
 }
 
 static void float_text(Buf* b, double x, int is32) {
@@ -1581,16 +1901,53 @@ static void float_text(Buf* b, double x, int is32) {
     int point = e + 1;
     if (point <= 0) {
         buf_str(b, "0.");
-        for (int i = 0; i < -point; i++) buf_str(b, "0");
+        buf_fill(b, '0', -point);
         buf_str(b, d);
     } else if (point >= n) {
         buf_str(b, d);
-        for (int i = 0; i < point - n; i++) buf_str(b, "0");
+        buf_fill(b, '0', point - n);
     } else {
         buf_add(b, d, point);
         buf_str(b, ".");
         buf_str(b, d + point);
     }
+}
+
+/* x mit d >= 0 Nachkommastellen, genau gerundet, im Gleichstand zur geraden Ziffer (R-13.15) */
+static void fixed_text(Buf* b, double x, int64_t d) {
+    if (x != x || x == HUGE_VAL || x == -HUGE_VAL) { float_text(b, x, 0); return; }
+    if (signbit(x)) { buf_str(b, "-"); x = -x; }
+    uint64_t m = 0;
+    int e = 0;
+    if (x > 0) float_parts(x, 0, &m, &e);
+    /* v = x * 10^places; hinter der -e-ten Stelle kommen nur noch Nullen */
+    int places = (int)(e >= 0 ? 0 : d < -e ? d : -e);
+    Big v;
+    big_set(&v, m);
+    big_mul5(&v, places);
+    if (e + places >= 0) big_shl(&v, e + places);
+    else big_shr(&v, -(e + places));
+    char t[BIG_N * 10 + 1100];
+    int at = (int)sizeof t, from = at - places - 1;
+    while (v.n || at > from) {
+        uint64_t r = 0;
+        for (int i = v.n - 1; i >= 0; i--) {
+            r = r << 32 | v.w[i];
+            v.w[i] = (uint32_t)(r / 1000000000);
+            r %= 1000000000;
+        }
+        while (v.n && !v.w[v.n - 1]) v.n--;
+        for (int i = 0; i < 9; i++) {
+            if (!v.n && !r && at <= from) break;
+            t[--at] = (char)('0' + r % 10);
+            r /= 10;
+        }
+    }
+    int whole = (int)sizeof t - places - at;
+    buf_add(b, t + at, whole);
+    if (d > 0) buf_str(b, ".");
+    buf_add(b, t + at + whole, places);
+    buf_fill(b, '0', d - places);
 }
 
 static void int_text(Buf* b, rv v) {
@@ -2299,6 +2656,24 @@ static void vec_reserve(RObj* v, int64_t n) {
     v->cap = c;
 }
 
+/* reserve(n) ist nur ein Wunsch (R-13.99): Was der Rechner nicht hergibt, bleibt ohne Wirkung. */
+static void vec_hint(RObj* v, uint64_t n) {
+    size_t es = vec_esize(v);
+    if (n <= (uint64_t)v->cap || n > ((uint64_t)1 << 40) / es) return;
+    if (n * es <= 65536) {
+        vec_reserve(v, (int64_t)n);
+        return;
+    }
+    char* h = (char*)malloc(MEM_HDR + es * (size_t)n);
+    if (!h) return;
+    *(uint32_t*)h = MEM_LARGE;
+    rv* s = (rv*)(h + MEM_HDR);
+    if (v->len) memcpy(s, v->slots, es * (size_t)v->len);
+    if (!slots_inline(v)) xfree(v->slots);
+    v->slots = s;
+    v->cap = (int64_t)n;
+}
+
 /* Ein kompakter Vektor wird wieder einer aus rv. Nur dort, wo der Vektor geändert wird (der
  * Aufrufer hält ihn allein); im erzeugten Code kommt das nicht vor, weil die Art der Elemente
  * aus dem statischen Typ stammt. */
@@ -2781,6 +3156,17 @@ int rt_acquire(RObj* o, int mutable, int line) {
 void rt_unlock(RObj* o, int mutable) {
     if (mutable) o->lock = 0;
     else o->lock = o->lock - 1 > 0 ? o->lock - 1 : 0;
+}
+
+int rt_lent_call(int (*f)(rv*, rv, rv*), rv* ret, rv self, rv* args, int n) {
+    RObj* a = rt_unlent(self) ? rv_o(self) : NULL;
+    if (a) a->lock = 1;
+    RObj* b = n > 0 && rt_unlent(args[0]) ? rv_o(args[0]) : NULL;
+    if (b) b->lock = 1;
+    int st = f(ret, self, args);
+    if (b) b->lock = 0;
+    if (a) a->lock = 0;
+    return st;
 }
 
 int rt_lock_weak(rv* out, rv w) {
@@ -3443,10 +3829,23 @@ int rt_incdec_slow(rv* out, rv cur, int d) {
 
 static int sort_compare(int* out, rv a, rv b);
 
+/* M63 (R-4.50): Ein geteilter Wert vergleicht und hasht sich wie sein Inhalt; die Identität fragt
+ * same. Die Zelle ist dabei gesperrt wie ein Objekt (rt_lent_call). op: 0 ==, 1 Reihenfolge,
+ * 2 Hashwert von a (an *hash) */
+static int in_cells(int* out, int64_t* hash, rv a, rv b, int op) {
+    RObj* x = rt_unlent(a) ? rv_o(a) : NULL;
+    if (x) x->lock = 1;
+    RObj* y = rt_unlent(b) ? rv_o(b) : NULL;
+    if (y) y->lock = 1;
+    rv p = rt_open(a), q = rt_open(b);
+    int st = op == 2 ? rt_hash(hash, p) : op == 1 ? rt_compare_slow(out, p, q) : rt_equal_slow(out, p, q);
+    if (y) y->lock = 0;
+    if (x) x->lock = 0;
+    return st;
+}
+
 int rt_equal_slow(int* out, rv a, rv b) {
-    /* M63 (R-4.50): ein geteilter Wert vergleicht sich wie sein Inhalt; die Identität fragt same */
-    a = rt_open(a);
-    b = rt_open(b);
+    if (rt_is_cell(a) || rt_is_cell(b)) return in_cells(out, NULL, a, b, 0);
     if (a.tag == b.tag && ((a.tag >= RT_I8 && a.tag <= RT_I64) || a.tag == RT_CHAR || a.tag == RT_BOOL || a.tag == RT_BYTE || (a.tag >= RT_U8 && a.tag <= RT_U64))) {
         *out = a.v.i == b.v.i;
         return ST_OK;
@@ -3494,7 +3893,7 @@ int rt_equal_slow(int* out, rv a, rv b) {
         args[0] = rv_view(b);
         rv r;
         const RTy* ty = rt_several ? rt_cmp_ty : NULL;
-        int st = o->cls->equals(&r, rv_view(a), args);
+        int st = rt_lent_call(o->cls->equals, &r, rv_view(a), args, 1);
         if (rt_several) rt_cmp_ty = ty;
         if (st) return st;
         *out = rv_truthy(r);
@@ -3512,8 +3911,7 @@ int rt_equal_slow(int* out, rv a, rv b) {
 }
 
 int rt_compare_slow(int* out, rv a, rv b) {
-    a = rt_open(a);
-    b = rt_open(b);
+    if (rt_is_cell(a) || rt_is_cell(b)) return in_cells(out, NULL, a, b, 1);
     if (a.tag == b.tag && a.tag >= RT_I8 && a.tag <= RT_I64) {
         *out = a.v.i < b.v.i ? -1 : a.v.i > b.v.i;
         return ST_OK;
@@ -3571,7 +3969,7 @@ int rt_compare_slow(int* out, rv a, rv b) {
         args[0] = rv_view(b);
         rv r;
         const RTy* ty = rt_several ? rt_cmp_ty : NULL;
-        int st = o->cls->compare(&r, rv_view(a), args);
+        int st = rt_lent_call(o->cls->compare, &r, rv_view(a), args, 1);
         if (rt_several) rt_cmp_ty = ty;
         if (st) return st;
         W w = w_of(r);
@@ -4075,7 +4473,6 @@ int rt_bm(rv* out, rv recv, int id, int n, rv* args) {
         }
         if ((id == BM_substring)) {
             int64_t a = argi(args, 0), b = argi(args, 1), nc = rt_str_chars(st);
-            if (w_neg_p(w_of(args[0]))) a = -1;
             if (a < 0 || b < a || b > nc) return rt_fatal("IndexError", "Range %lld..%lld is outside 0..%lld", (long long)a, (long long)b, (long long)nc);
             int64_t pa = char_pos(st, a), pb = char_pos(st, b);
             *out = rt_str_from(st->data + pa, pb - pa);
@@ -4460,8 +4857,12 @@ static int vec_method(rv* out, RObj* o, int id, int n, rv* args) {
     }
     if ((id == BM_reserve)) {
         W w = w_of(args[0]);
-        if (w_neg_p(w) || w.hi || w.lo > (uint64_t)1 << 40) return rt_throw_std("cres.core.ArgumentException", "reserve: invalid capacity");
-        vec_reserve(o, (int64_t)w.lo);
+        if (w_neg_p(w)) {
+            char t[64];
+            snprintf(t, sizeof t, "capacity must be at least 0: %lld", (long long)w.lo);
+            return rt_throw_std("cres.core.ArgumentException", t);
+        }
+        vec_hint(o, w.lo);
         return ST_OK;
     }
     if ((id == BM_swap)) {
@@ -4579,7 +4980,7 @@ static int parse_int(const char* s, int64_t n, W* out) {
     return 1;
 }
 
-/* Gleitkommatext (R-13.11); single: direkt auf f32 gerundet (über double gäbe es zwei Rundungen).
+/* Gleitkommatext (R-13.11); single: direkt auf f32 gerundet (über f64 gäbe es zwei Rundungen).
  * Lange Texte (R-4.7: jede Länge) kommen in einen Puffer auf dem Heap. */
 static int parse_float_in(char* tmp, double* out, int single);
 
@@ -4626,10 +5027,9 @@ static int parse_float_in(char* tmp, double* out, int single) {
         }
     }
     if (*q) return 0;
-    /* strtod/strtof lesen auch 0x… (C99) und runden direkt auf den Zieltyp */
-    double x = single ? (double)strtof(tmp, NULL) : strtod(tmp, NULL);
+    double x = float_read(p, single);
     if (isinf(x)) return 0;
-    *out = x;
+    *out = neg ? -x : x;
     return 1;
 }
 
@@ -4714,7 +5114,7 @@ int rt_builtin_static(rv* out, uint8_t p, const char* name, int n, rv* args) {
 }
 
 int rt_hash(int64_t* out, rv v) {
-    v = rt_open(v);
+    if (rt_is_cell(v)) return in_cells(NULL, out, v, rv_null(), 2);
     if (rt_is_prim(v)) {
         switch (v.tag) {
         case RT_STR: {
@@ -4728,9 +5128,22 @@ int rt_hash(int64_t* out, rv v) {
             return ST_OK;
         }
         case RT_BOOL: case RT_CHAR: case RT_BYTE: *out = (int64_t)v.v.u; return ST_OK;
-        /* +0 und -0 sind gleich (R-13.6) und haben deshalb denselben Hashwert */
-        case RT_F32: { float f = v.v.f32 == 0.0f ? 0.0f : v.v.f32; uint32_t bits; memcpy(&bits, &f, 4); *out = (int64_t)bits; return ST_OK; }
-        case RT_F64: { double f = v.v.f == 0.0 ? 0.0 : v.v.f; uint64_t bits; memcpy(&bits, &f, 8); *out = (int64_t)bits; return ST_OK; }
+        /* +0 und -0 sind gleich (R-13.6) und haben deshalb denselben Hashwert, ebenso alle NaN
+         * (als Schlüssel gleich, R-13.17) */
+        case RT_F32: {
+            float f = v.v.f32 == 0.0f ? 0.0f : v.v.f32;
+            uint32_t bits;
+            memcpy(&bits, &f, 4);
+            *out = (int64_t)(f != f ? 0x7FC00000u : bits);
+            return ST_OK;
+        }
+        case RT_F64: {
+            double f = v.v.f == 0.0 ? 0.0 : v.v.f;
+            uint64_t bits;
+            memcpy(&bits, &f, 8);
+            *out = (int64_t)(f != f ? 0x7FF8000000000000ull : bits);
+            return ST_OK;
+        }
         default: *out = (int64_t)w_of(v).lo; return ST_OK;
         }
     }
@@ -4763,7 +5176,7 @@ int rt_hash(int64_t* out, rv v) {
         RObj* o = (RObj*)v.v.p;
         if (o->cls && o->cls->hash) {
             rv r;
-            int st = o->cls->hash(&r, rv_view(v), NULL);
+            int st = rt_lent_call(o->cls->hash, &r, rv_view(v), NULL, 0);
             if (st) return st;
             *out = (int64_t)w_of(r).lo;
             return ST_OK;
@@ -5193,27 +5606,30 @@ static int find_key(int64_t* pos, RObj* o, rv key, int map) {
     return find_key_hv(pos, &hv, o, key, map);
 }
 
-/* M51: Der Hash des Schlüssels ruft keinen Code des Programms auf (Grundwerte, Strings und Tupel
- * daraus); put und add dürfen ihn dann aus der Suche übernehmen, statt ihn noch einmal zu
- * berechnen (sonst bleibt es wie im Interpreter bei zwei Aufrufen). */
 #if defined(_MSC_VER)
 #define RT_NOINL __declspec(noinline)
 #else
 #define RT_NOINL __attribute__((noinline))
 #endif
-/* über einen Zeiger und nicht eingebettet: MSVC zerlegte den Schlüssel sonst in coll_put in
- * einzelne Bytes und schrieb ihn vor find_key_hv stückweise zurück (Store-Forwarding-Stau,
- * map_put_existing 34 -> 47 ms) */
-static RT_NOINL int key_hash_quiet(const rv* kp) {
-    rv key = *kp;
-    if (key.tag >= RT_BOOL && key.tag <= RT_STR) return 1;
-    if (key.tag != RT_TUP) return 0;
-    int ok = 0;
-    for (int32_t i = 0; i < rt_tup_n(key); i++) {
-        uint8_t t = tup_peek_next(key, i, &ok).tag;
-        if (t < RT_BOOL || t > RT_STR) return 0;
+
+/* Gleichheit zweier Schlüssel (R-13.17): wie ==, nur sind alle NaN gleich, auch in Tupeln */
+static int key_equal(int* out, rv a, rv b) {
+    a = rt_open(a);
+    b = rt_open(b);
+    if (rt_nan(a) && rt_nan(b)) { *out = 1; return ST_OK; }
+    if (a.tag != RT_TUP || b.tag != RT_TUP) return rt_equal(out, a, b);
+    int32_t n = rt_tup_n(a);
+    int oa = 0, ob = 0;
+    const RTy* ty = rt_several ? rt_cmp_ty : NULL;
+    *out = 1;
+    for (int32_t i = 0; i < n && *out; i++) {
+        rv x = tup_peek_next(a, i, &oa), y = tup_peek_next(b, i, &ob);
+        if (rt_several) rt_cmp_ty = cmp_elem(ty, i);
+        int st = key_equal(out, x, y);
+        if (rt_several) rt_cmp_ty = ty;
+        if (st) return st;
     }
-    return 1;
+    return ST_OK;
 }
 
 /* M51: alle Schlüssel sind Tupel aus Grundwerten mit denselben Arten: Vergleich mit den Elementen
@@ -5344,7 +5760,7 @@ static int find_key_hv(int64_t* pos, int64_t* hvo, RObj* o, rv key, int map) {
         rv stored = key_at(o, cands[k], map);
         if (plain && stored.tag == key.tag) eq = 1;
         else {
-            st = rt_equal(&eq, stored, key);
+            st = key_equal(&eq, stored, key);
             if (st) break;
         }
         if (eq) {
@@ -7182,10 +7598,6 @@ static int coll_put(RObj* o, rv* args) {
         if (st) return st;
         return rt_drop(key);
     }
-    if (!key_hash_quiet(&key)) {
-        st = rt_hash(&hv, key);
-        if (st) return coll_drop_args(st, key, value);
-    }
     return coll_push(o, 2, key, value, hv);
 }
 
@@ -7195,10 +7607,6 @@ static int coll_add(RObj* o, rv* args) {
     int st = find_key_hv(&pos, &hv, o, x, 0);
     if (st) return coll_drop_args(st, x, rv_null());
     if (pos >= 0) return rt_drop(x);
-    if (!key_hash_quiet(&x)) {
-        st = rt_hash(&hv, x);
-        if (st) return coll_drop_args(st, x, rv_null());
-    }
     return coll_push(o, 1, x, rv_null(), hv);
 }
 
@@ -7247,8 +7655,8 @@ static int coll_cursor(rv* out, RObj* o, rv* args, int map) {
 /* R-13.33: Wert zum Schlüssel, sonst factory() einsetzen */
 static int coll_get_or_put(rv* out, RObj* o, rv* args) {
     rv key = args[0];
-    int64_t pos;
-    int st = find_key(&pos, o, key, 1);
+    int64_t pos, hv;
+    int st = find_key_hv(&pos, &hv, o, key, 1);
     /* M52: wirft hash oder equals, gibt getOrPut den eigenen Schlüssel frei (wie put) */
     if (st) return coll_drop_args(st, key, rv_void());
     if (pos >= 0) {
@@ -7258,9 +7666,6 @@ static int coll_get_or_put(rv* out, RObj* o, rv* args) {
         rv value;
         st = rt_call_value(&value, args[1], NULL);
         if (st) return coll_drop_args(st, key, rv_void());
-        int64_t hv;
-        st = rt_hash(&hv, key);
-        if (st) return coll_drop_args(st, key, value);
         st = coll_push(o, 2, key, value, hv);
         if (st) return st;
         pos = coll_end(o, 2) - 1;
@@ -9252,6 +9657,12 @@ static int save_open(rv* out, rv path) {
     s->temp = s->target + n + 1;
     memcpy(s->temp, target, cut);
     uint64_t seed = (uint64_t)mono_nanos() ^ ((uint64_t)(uintptr_t)s << 16);
+#ifndef _WIN32
+    /* Eine neue Datei bekommt ihre Rechte wie bei File::writeText. Gibt es das Ziel schon, liest den
+     * neuen Inhalt bis zum commit nur der Besitzer; dort kommen die Rechte des Ziels hinzu. */
+    struct stat old;
+    int mode = stat(target, &old) == 0 ? 0600 : 0666;
+#endif
     errno = EEXIST;
     for (int attempt = 0; attempt < 128 && !s->f && errno == EEXIST; attempt++) {
         seed = seed * 6364136223846793005ULL + 1442695040888963407ULL;
@@ -9259,7 +9670,7 @@ static int save_open(rv* out, rv path) {
 #ifdef _WIN32
         s->f = open_file(s->temp, FM_NEW);
 #else
-        s->f = open_mode(s->temp, FM_NEW, 0600);
+        s->f = open_mode(s->temp, FM_NEW, mode);
 #endif
     }
     if (!s->f) {
@@ -9736,7 +10147,7 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         Buf r = { 0 };
         buf_str(&r, "");
         if (IS("cres.fmt.Fmt.padRight")) buf_add(&r, s.p, s.n);
-        for (int64_t i = nc; i < w; i++) buf_str(&r, " ");
+        buf_fill(&r, ' ', w - nc);
         if (IS("cres.fmt.Fmt.padLeft")) buf_add(&r, s.p, s.n);
         xfree(s.p);
         *out = buf_take(&r);
@@ -9751,17 +10162,15 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         return ST_OK;
     }
     if (IS("cres.fmt.Fmt.fixed")) {
-        double x = as_f64(args[0]);
         int64_t d = argi(args, 1);
-        if (w_neg_p(w_of(args[1]))) d = 0;
-        if (d > 300) d = 300;
-        if (x != x) { *out = sv("NaN"); return ST_OK; }
-        if (x == HUGE_VAL || x == -HUGE_VAL) { *out = sv(x > 0 ? "inf" : "-inf"); return ST_OK; }
-        int len = snprintf(NULL, 0, "%.*f", (int)d, x);
-        char* t = (char*)xmalloc((size_t)len + 1);
-        snprintf(t, (size_t)len + 1, "%.*f", (int)d, x);
-        *out = rt_str_from(t, len);
-        xfree(t);
+        if (d < 0) {
+            char m[80];
+            snprintf(m, sizeof m, "digits must be at least 0: %lld", (long long)d);
+            return rt_throw_std("cres.core.ArgumentException", m);
+        }
+        Buf s = { 0 };
+        fixed_text(&s, as_f64(args[0]), d);
+        *out = buf_take(&s);
         return ST_OK;
     }
 #undef IS
@@ -9979,8 +10388,8 @@ typedef struct SyncThread {
 
 typedef struct SyncChan {
     int64_t id;
-    rv* q;
-    int64_t head, n, cap, senders;
+    rv* q;              /* Ring mit room Plätzen: wächst bis zur Kapazität cap */
+    int64_t head, n, room, cap, senders;
     int receiver;
     struct SyncChan* next;
 } SyncChan;
@@ -10554,6 +10963,7 @@ static int sync_scope(rv* out, rv body, int64_t limit) {
     first_trace.labels = NULL;
     int have = 0;
     rv* rest = (rv*)calloc((size_t)sc->n + 1, sizeof(rv));
+    if (!rest) mem_oom();
     int nrest = 0;
     for (int i = 0; i < sc->n; i++) {
         SyncThread* t = sync_find_thread(sc->ids[i]);
@@ -10737,14 +11147,29 @@ static int sync_sleep(int64_t ms) {
     return ST_OK;
 }
 
+static void sync_chan_put(SyncChan* c, rv value) {
+    if (c->n == c->room) {
+        int64_t room = c->room ? c->room * 2 : 8;
+        if (room > c->cap) room = c->cap;
+        rv* q = (rv*)malloc(sizeof(rv) * (size_t)room);
+        if (!q) mem_oom();
+        for (int64_t i = 0; i < c->n; i++) q[i] = c->q[(c->head + i) % c->room];
+        free(c->q);
+        c->q = q;
+        c->head = 0;
+        c->room = room;
+    }
+    c->q[(c->head + c->n) % c->room] = value;
+    c->n++;
+}
+
 static int sync_send(rv* out, int64_t id, rv value) {
     mu_lock(&sync_mu);
     for (;;) {
         SyncChan* c = sync_find_chan(id);
         if (!c || !c->receiver) break;
         if (c->n < c->cap) {
-            c->q[(c->head + c->n) % c->cap] = value;
-            c->n++;
+            sync_chan_put(c, value);
             sync_bump();
             mu_unlock(&sync_mu);
             *out = rv_bool(1);
@@ -10771,7 +11196,7 @@ static int sync_receive(rv* out, int64_t id) {
         if (!c) break;
         if (c->n > 0) {
             *out = c->q[c->head];
-            c->head = (c->head + 1) % c->cap;
+            c->head = (c->head + 1) % c->room;
             c->n--;
             sync_bump();
             mu_unlock(&sync_mu);
@@ -10862,8 +11287,6 @@ static int native_sync(rv* out, const char* name, RObj* o, rv* args) {
         if (cap < 1) return rt_fatal("ThreadError", "The capacity of a channel must be at least 1, got %lld", (long long)cap);
         SyncChan* c = (SyncChan*)calloc(1, sizeof(SyncChan));
         if (!c) mem_oom();
-        c->q = (rv*)calloc((size_t)cap, sizeof(rv));
-        if (!c->q) mem_oom();
         c->cap = cap;
         c->senders = 1;
         mu_lock(&sync_mu);
@@ -10913,7 +11336,7 @@ static int native_sync(rv* out, const char* name, RObj* o, rv* args) {
             n = c->n;
             left = (rv*)calloc((size_t)n + 1, sizeof(rv));
             if (!left) mem_oom();
-            for (int64_t i = 0; i < n; i++) left[i] = c->q[(c->head + i) % c->cap];
+            for (int64_t i = 0; i < n; i++) left[i] = c->q[(c->head + i) % c->room];
             c->n = 0;
             if (c->senders == 0) sync_remove_chan(c);
             sync_bump();
@@ -11000,7 +11423,7 @@ static int sync_receive_timed(rv* out, int64_t id, int64_t nanos) {
         if (!c) break;
         if (c->n > 0) {
             *out = c->q[c->head];
-            c->head = (c->head + 1) % c->cap;
+            c->head = (c->head + 1) % c->room;
             c->n--;
             sync_bump();
             mu_unlock(&sync_mu);
@@ -13357,6 +13780,7 @@ int rt_main(int argc, char** argv, int (*body)(rv*, rv), int release) {
     rt_exc = rv_null();
     if (getenv("CRES_NOFREE")) rt_nofree = 1;
 #ifdef _WIN32
+    mem_spare = VirtualAlloc(NULL, MEM_SPARE, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
     _setmode(_fileno(stdout), _O_BINARY);
     _setmode(_fileno(stderr), _O_BINARY);
     _setmode(_fileno(stdin), _O_BINARY);

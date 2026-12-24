@@ -1,0 +1,149 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Wirft hash oder equals eines Schlüssels, bleibt die Sammlung, wie sie war, und das übergebene
+// eigene Argument wird freigegeben. Gehasht wird nur der übergebene Schlüssel.
+// Regel: R-13.17, R-13.18, R-13.33
+// Erwartet: Ausgabe "~k1\nremoved 1 false\n~v1\n~k1\nmap 2=2 3=3\nhash\n~v9\n~k9\nput: hash 9\n~k9\ngetOrPut: hash 9\n~k9\nremove: hash 9\nmap 2=2 3=3\nequals\n~v8\n~k8\nput: equals\n~k8\ngetOrPut: equals\n~k3\nremove: equals\nmap 2=2 3=3\nend of map\n~v3\n~k3\n~v2\n~k2\n~k1\n~k1\n~k9\nadd: hash 9\n~k8\nadd: equals\n~k3\nremove: equals\nset 2 true\n~k3\n~k3\n~k2\nend"; Exit-Code 0
+using cres.collections.Entry;
+using cres.collections.Map;
+using cres.collections.Set;
+
+// welcher Schlüssel in hash und welcher in equals wirft
+class Switch {
+public:
+    i64 hash = -1;
+    i64 equals = -1;
+}
+
+class K {
+    import Hashable;
+    import Equatable<K>;
+public:
+    i64 k;
+    shared Switch s;
+    constructor(i64 k, shared Switch s) {
+        this.k = k;
+        this.s = s;
+    }
+    destructor() { print("~k" + k.toString()); }
+    nodiscard override i64 hash() {
+        if (s.hash == k) {
+            throw new Exception("hash " + k.toString());
+        }
+        return 7;
+    }
+    nodiscard override bool equals(K o) {
+        if (s.equals == k || s.equals == o.k) {
+            throw new Exception("equals");
+        }
+        return k == o.k;
+    }
+}
+
+class V {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~v" + n.toString()); }
+}
+
+class Main {
+public:
+    static void show(Map<K, V> m) {
+        string t = "map";
+        for (Entry<K, V> e : m) {
+            t += " " + e.key.k.toString() + "=" + e.value.n.toString();
+        }
+        print(t);
+    }
+
+    static void maps(shared Switch s) {
+        Map<K, V> m = new Map<K, V>();
+        m.put(new K(1, s), new V(1));
+        m.put(new K(2, s), new V(2));
+        m.put(new K(3, s), new V(3));
+        // hash von 2 wirft, läuft beim Entfernen von 1 aber nicht
+        s.hash = 2;
+        {
+            K q = new K(1, s);
+            V? gone = m.remove(q);
+            print("removed " + (gone?.n ?? 0).toString() + " " + m.contains(q).toString());
+        }
+        show(m);
+        print("hash");
+        s.hash = 9;
+        try {
+            m.put(new K(9, s), new V(9));
+        } catch (Exception e) {
+            print("put: " + e.message);
+        }
+        try {
+            m.getOrPut(new K(9, s), () => new V(9)).n = 5;
+        } catch (Exception e) {
+            print("getOrPut: " + e.message);
+        }
+        try {
+            discard m.remove(new K(9, s));
+        } catch (Exception e) {
+            print("remove: " + e.message);
+        }
+        show(m);
+        print("equals");
+        s.equals = 3;
+        try {
+            m.put(new K(8, s), new V(8));
+        } catch (Exception e) {
+            print("put: " + e.message);
+        }
+        try {
+            m.getOrPut(new K(8, s), () => new V(8)).n = 5;
+        } catch (Exception e) {
+            print("getOrPut: " + e.message);
+        }
+        try {
+            discard m.remove(new K(3, s));
+        } catch (Exception e) {
+            print("remove: " + e.message);
+        }
+        s.equals = -1;
+        show(m);
+        print("end of map");
+    }
+
+    static void sets(shared Switch s) {
+        Set<K> t = new Set<K>();
+        t.add(new K(1, s));
+        t.add(new K(2, s));
+        t.add(new K(3, s));
+        s.hash = 2;
+        t.remove(new K(1, s));
+        s.hash = 9;
+        try {
+            t.add(new K(9, s));
+        } catch (Exception e) {
+            print("add: " + e.message);
+        }
+        s.equals = 3;
+        try {
+            t.add(new K(8, s));
+        } catch (Exception e) {
+            print("add: " + e.message);
+        }
+        try {
+            t.remove(new K(3, s));
+        } catch (Exception e) {
+            print("remove: " + e.message);
+        }
+        s.equals = -1;
+        K q = new K(3, s);
+        print("set " + t.length().toString() + " " + t.contains(q).toString());
+    }
+}
+
+i32 main(string[] args) {
+    shared Switch s = new Switch();
+    Main::maps(s);
+    s.hash = -1;
+    Main::sets(s);
+    print("end");
+    return 0;
+}

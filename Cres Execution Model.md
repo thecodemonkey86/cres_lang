@@ -67,7 +67,7 @@ On Windows the exit code is the whole `i32`. Linux and macOS pass on only its lo
 
 There is no function to end the program early (V-13.3). All output is written completely before the end; if that fails, the program ends with the program error `OutputError` (R-13.21), unless it already ends with an error (added on 24.12.2026).
 
-**R-12.10 (Resources).** A stack overflow and a lack of memory are program errors: the program ends with a message and exit code 2. Cleanup is done as far as it is still possible; after a lack of memory, the specification does not require unwinding. Every implementation guarantees at least 10,000 nested method calls (V-12.2).
+**R-12.10 (Resources).** A stack overflow and a lack of memory are program errors: the program ends with a message and exit code 2. After a stack overflow, cleanup is done as far as it is still possible. If memory is lacking (`OutOfMemoryError`), the program ends at once and without cleanup, because that would need memory as well: no destructors, `catch` blocks and `finally` blocks run any more, what has already been output stays output, and the message has no stack trace. The same holds if a program asks for more than there is with a single call (`Fmt::padLeft("a", 4611686018427387904)`). A capacity is not a demand: with `reserve` (R-13.99), a channel (R-16.14) and a buffer (R-13.138), a program may name any number (made precise on 24.12.2026). Every implementation guarantees at least 10,000 nested method calls (V-12.2).
 
 ## 4. Memory and threads
 
@@ -88,5 +88,5 @@ The runtime tests are in `conformance/ch12_execution/runtime/` and define the ex
 | R-12.8 start | `l08_arguments.cres` |
 | R-12.9 exit codes | `l04_exit_code.cres`, `l05_exception_from_main.cres`, `l06_program_error.cres` |
 | R-12.10, R-12.11 depth of calls through `try`, `catch` and `finally`, release of long chains (24.12.2026) | `l1221_nested_calls_with_try.cres`, `l1222_release_of_long_chain.cres` |
-| R-12.10 resources | `l09_call_depth.cres`, `l10_stack_overflow.cres` |
+| R-12.10 resources | `l09_call_depth.cres`, `l10_stack_overflow.cres`, `l1813_out_of_memory.cres` |
 | R-12.11 order of release | `l07_destructors.cres`, `l11_static_initialization.cres`; Chapter 5: `l1516_release_order_of_parts.cres` |

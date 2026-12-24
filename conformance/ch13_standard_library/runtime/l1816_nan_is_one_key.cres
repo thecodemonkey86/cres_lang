@@ -1,0 +1,97 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Als Schlüssel sind alle NaN gleich, ebenso -0.0 und 0.0, auch in Tupeln und in Ketten; ==,
+// contains und indexOf eines Vektors behalten den IEEE-Vergleich.
+// Regel: R-13.17, R-13.18, R-13.8, R-13.112
+// Erwartet: Ausgabe "2 true 2 NaN=2 0=4\n1 false null\n2 true true false\n1 x3\n2 NaN 1\n2:NaN 2:1\nNaN=2 1=2\n1 NaN\ntrue true\nfalse -1 false\nNaN 1\nobject 2"; Exit-Code 0
+using cres.collections.Entry;
+using cres.collections.Map;
+using cres.collections.Set;
+using cres.collections.SortedSet;
+
+// entscheidet mit ihrem equals selbst
+class Reading {
+    import Equatable<Reading>;
+    import Hashable;
+    f64 v;
+public:
+    constructor(f64 v) { this.v = v; }
+    nodiscard override bool equals(Reading o) { return v == o.v; }
+    nodiscard override i64 hash() { return 1; }
+}
+
+class Counter<K : Hashable & Equatable<K>> {
+    Map<K, i64> m = new Map<K, i64>();
+public:
+    void add(own K k) mut {
+        ref mut i64 n = mut m.getOrPut(k, () => 0);
+        n += 1;
+    }
+    nodiscard i64 length() { return m.length(); }
+    nodiscard i64 first() { return m.at(m.begin()).value; }
+}
+
+i32 main(string[] args) {
+    f64 zero = cast<f64>(args.length);
+    // drei Bitmuster von NaN
+    f64[] nans = [f64::NAN, zero / zero, -(zero / zero)];
+
+    Map<f64, i64> m = new Map<f64, i64>();
+    m.put(nans[0], 1);
+    m.put(nans[1], 2);
+    m.put(0.0, 3);
+    m.put(-0.0, 4);
+    string t = m.length().toString() + " " + m.contains(nans[2]).toString() + " " + (m.get(nans[2]) ?? -1).toString();
+    for ((f64 k, i64 v) : m) {
+        t += " " + k.toString() + "=" + v.toString();
+    }
+    print(t);
+    discard m.remove(nans[1]);
+    i64? gone = m.remove(nans[0]);
+    print(m.length().toString() + " " + m.contains(nans[0]).toString() + " " + (gone == null ? "null" : "value"));
+
+    Set<f32> s = new Set<f32>();
+    for (f64 x : nans) {
+        s.add(cast<f32>(x));
+    }
+    s.add(1.0);
+    Set<f32> o = new Set<f32>();
+    o.add(1.0);
+    o.add(f32::NAN);
+    print(s.length().toString() + " " + s.contains(f32::NAN).toString() + " " + s.equals(o).toString() + " " + s.contains(0.0).toString());
+
+    Map<(f64, string), string> pairs = new Map<(f64, string), string>();
+    pairs.put((nans[0], "a"), "x1");
+    pairs.put((nans[1], "a"), "x2");
+    pairs.put((nans[2], "a"), "x3");
+    print(pairs.length().toString() + " " + (pairs.get((f64::NAN, "a")) ?? "-"));
+
+    f64[] v = [nans[0], 1.0, nans[1], 1.0];
+    print(v.seq().distinct().count().toString() + " " + v.seq().distinct().map((f64 x) => x.toString()).join(" "));
+    t = "";
+    for ((f64 k, f64[] g) : v.seq().groupBy((f64 x) => x)) {
+        t += (t == "" ? "" : " ") + g.length.toString() + ":" + k.toString();
+    }
+    print(t);
+    t = "";
+    for ((f64 k, i64 n) : v.seq().countBy((f64 x) => x)) {
+        t += (t == "" ? "" : " ") + k.toString() + "=" + n.toString();
+    }
+    print(t);
+    Set<f64> u = nans.seq().toSet();
+    print(u.length().toString() + " " + nans.seq().toSortedSet().seq().map((f64 x) => x.toString()).join(" "));
+    print((u.length() == nans.seq().toSortedSet().length()).toString() + " " + (nans.seq().distinct().count() == 1).toString());
+
+    // Vektoren und Operatoren vergleichen nach IEEE
+    print(nans.contains(f64::NAN).toString() + " " + (nans.indexOf(f64::NAN) ?? -1).toString() + " " + (nans[0] == nans[0]).toString());
+
+    Counter<f64> c = new Counter<f64>();
+    c.add(nans[1]);
+    c.add(nans[2]);
+    print((c.first() == 2 ? "NaN" : "-") + " " + c.length().toString());
+
+    Set<Reading> r = new Set<Reading>();
+    r.add(new Reading(nans[0]));
+    r.add(new Reading(nans[0]));
+    print("object " + r.length().toString());
+    return 0;
+}

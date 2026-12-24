@@ -1,6 +1,6 @@
 // Konformitätstest Kapitel 11 – muss abgelehnt werden.
 // Regel: R-11.23
-// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (zwischen # und if steht kein Leerraum).
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Syntaxfehler: zwischen # und if steht kein Leerraum).
 package conformance.ch11;
 
 # if debug // FEHLER

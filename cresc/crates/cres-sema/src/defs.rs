@@ -1402,7 +1402,20 @@ impl Program {
         if mname == "cres.core.Copyable" {
             return self.copyable(t);
         }
-        match t.unformed() {
+        let known = matches!(mname.as_str(), "cres.core.Equatable" | "cres.core.Hashable" | "cres.core.Comparable");
+        match t {
+            // R-4.42: shared X erfüllt Equatable, Comparable und Hashable, wenn X sie erfüllt: Ihre
+            // Methoden leihen nur, verglichen und gehasht wird das Objekt hinter dem Verweis. weak X
+            // erfüllt keine Schranke, das Objekt kann schon freigegeben sein
+            Ty::Formed(form, x) => {
+                if margs.first().is_some_and(Ty::is_error) {
+                    return true;
+                }
+                *form == Form::Shared
+                    && known
+                    && margs.first().is_none_or(|a| a == t)
+                    && self.satisfies(x, &Ty::Named(*md, margs.iter().map(|_| (**x).clone()).collect()))
+            }
             Ty::Prim(p) => {
                 let self_arg = margs.first().is_none_or(|a| a.is_error() || a == &Ty::Prim(*p));
                 match mname.as_str() {
@@ -1413,7 +1426,7 @@ impl Program {
             }
             Ty::Named(d, _) if self.defs[*d].kind == DefKind::Enum => {
                 let plain = self.defs[*d].variants.iter().all(|v| v.fields.is_empty());
-                let self_arg = margs.first().is_none_or(|a| a.is_error() || a == t.unformed());
+                let self_arg = margs.first().is_none_or(|a| a.is_error() || a == t);
                 plain && self_arg && matches!(mname.as_str(), "cres.core.Equatable" | "cres.core.Hashable")
             }
             Ty::Param(p) => self.constraints_of(*p).iter().any(|c| self.mixin_includes(c, m)),
@@ -1421,16 +1434,12 @@ impl Program {
             Ty::Tuple(ts) => {
                 // M50 (R-4.50): ein Tupel erfüllt Equatable, Hashable und Comparable, wenn jedes
                 // Element sie erfüllt
-                // M63 (R-7.26): Das Argument der Schranke ist der Typ ohne Besitzform; ein Typ mit
-                // shared davor erfüllt Equatable<shared (…)> nicht (wie shared K bei einer Klasse)
-                let self_arg = margs.first().is_none_or(|a| a.is_error() || a == t.unformed());
-                let known = matches!(mname.as_str(), "cres.core.Equatable" | "cres.core.Hashable" | "cres.core.Comparable");
+                let self_arg = margs.first().is_none_or(|a| a.is_error() || a == t);
                 self_arg
                     && known
                     && ts.iter().all(|e| {
-                        let e = e.unformed().clone();
                         let em = Ty::Named(*md, if margs.is_empty() { vec![] } else { vec![e.clone()] });
-                        self.satisfies(&e, &em)
+                        self.satisfies(e, &em)
                     })
             }
             _ => false,

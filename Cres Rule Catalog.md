@@ -36,6 +36,7 @@ The reference model `fr-model/places/model.py` derives the verdicts of the combi
 | R-4.41/b | If the type names a type parameter, `weak` is not an error; before a tuple with a part that is not copyable, a function type and an enum with data it is allowed. | accepted |
 | R-4.41/c | Through `weak T` the reference holds a copy if the type is copyable after inserting all type arguments, and `lock()` always yields it. | runtime |
 | R-4.41/d | `weak X` on a shared value refers to it: `lock()` yields it as long as a holder lives, `null` afterwards. | runtime |
+| R-4.41/e | A comparison with `==` or an ordering operator requires `lock()` first; a nullable `weak` reference can be compared with `null` (24.12.2026). | rejected, runtime |
 
 ### R-4.49 Element access
 
@@ -117,7 +118,7 @@ R-4.51/f to /n stand in Chapter 5, Section "Local slices". Decision: §24e (15.1
 | R-4.53/h | A shared enum is read in `switch` without moving it. | runtime |
 | R-4.53/i | A shared tuple is decomposed in `for ((A a, B b) : v)` without moving it. | runtime |
 | R-4.53/j | The parts of a shared tuple that are not copyable cannot be taken out. | rejected |
-| R-4.53/k | `==`, `hash` and `compareTo` of a shared tuple compare the elements, also in generic code; identity is asked by `same`. | runtime |
+| R-4.53/k | `==`, `hash` and `compareTo` of a shared tuple compare the elements, also in generic code; identity is asked by `same`. A shared value satisfies the constraints `Equatable`, `Hashable` and `Comparable` if its content does (24.12.2026). | runtime |
 | R-4.53/l | `copy(s)` yields an owned value with copied content. | runtime |
 | R-4.53/m | In generic code with `shared T` the type argument decides whether a shared value arises, also in a static method of the class and in an `own` lambda. | runtime |
 

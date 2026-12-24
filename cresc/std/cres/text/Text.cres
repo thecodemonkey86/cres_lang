@@ -36,6 +36,7 @@ public:
     // Hängt s n-mal aneinander; n >= 0 wird verlangt, sonst Programmfehler.
     static string repeat(string s, i64 n) {
         if (n < 0) { fail("repeat requires n >= 0"); }
+        if (s.isEmpty()) { return ""; }
         StringBuilder sb = new StringBuilder();
         for (i64 i = 0; i < n; i++) { sb.append(s); }
         return sb.toString();

@@ -36,6 +36,11 @@ public:
         }
         return CHUNK;
     }
+
+    // nächste Größe eines Puffers, der bis limit wächst
+    static i64 doubled(i64 n, i64 limit) {
+        return n > limit - n ? limit : n * 2;
+    }
 }
 
 // Bytes mit Zeilen darin: der Puffer von StreamLines und von ProcessReader. Gültig sind
@@ -621,12 +626,15 @@ export class BufferedReader {
     import ByteReader;
 private:
     own ByteReader inner;
+    i64 capacity;
+    // wächst bis capacity, solange der Strom ihn ganz füllt
     byte[] buf;
     i64 pos;
     i64 len;
 public:
     constructor(own ByteReader inner) {
         this.inner = inner;
+        this.capacity = Streams::CHUNK;
         this.buf = Streams::zeros(Streams::CHUNK);
         this.pos = 0;
         this.len = 0;
@@ -636,7 +644,8 @@ public:
             throw new ArgumentException("capacity must be at least 1: " + capacity.toString());
         }
         this.inner = inner;
-        this.buf = Streams::zeros(capacity);
+        this.capacity = capacity;
+        this.buf = Streams::zeros(Streams::chunkFor(capacity));
         this.pos = 0;
         this.len = 0;
     }
@@ -645,8 +654,11 @@ public:
             return 0;
         }
         if (pos == len) {
-            if (out.length >= buf.length) {
+            if (out.length >= capacity) {
                 return inner.readInto(mut out);
+            }
+            if (len == buf.length && len < capacity) {
+                buf = Streams::zeros(Streams::doubled(len, capacity));
             }
             pos = 0;
             len = 0;
@@ -667,6 +679,8 @@ export class BufferedWriter {
     import ByteWriter;
 private:
     own ByteWriter inner;
+    i64 capacity;
+    // wächst bis capacity mit dem, was sich darin sammelt
     byte[] buf;
     i64 len;
     // Nach einem Fehler ist der Puffer leer: Der Strom darunter hat einen Teil womöglich
@@ -682,6 +696,7 @@ private:
 public:
     constructor(own ByteWriter inner) {
         this.inner = inner;
+        this.capacity = Streams::CHUNK;
         this.buf = Streams::zeros(Streams::CHUNK);
         this.len = 0;
     }
@@ -690,16 +705,22 @@ public:
             throw new ArgumentException("capacity must be at least 1: " + capacity.toString());
         }
         this.inner = inner;
-        this.buf = Streams::zeros(capacity);
+        this.capacity = capacity;
+        this.buf = Streams::zeros(Streams::chunkFor(capacity));
         this.len = 0;
     }
     void writeBytes(Slice<byte> data) mut {
-        if (data.length > buf.length - len) {
+        if (data.length > capacity - len) {
             drain();
-            if (data.length >= buf.length) {
+            if (data.length >= capacity) {
                 inner.writeBytes(data);
                 return;
             }
+        }
+        while (data.length > buf.length - len) {
+            byte[] bigger = Streams::zeros(Streams::doubled(buf.length, capacity));
+            discard Streams::copyBytes(mut bigger[0..], buf[0..len]);
+            buf = bigger;
         }
         len += Streams::copyBytes(mut buf[len..], data);
     }

@@ -1,0 +1,190 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// hash und equals der Schlüssel werfen an zufälligen Stellen, auch wenn der Index durch remove schon
+// Lücken hat und viele Schlüssel denselben Hashwert haben. Nach jeder Ausnahme haben Map und Set
+// dieselben Einträge in derselben Reihenfolge wie vorher, und kein Schlüssel geht verloren.
+// Regel: R-13.17, R-13.18, R-13.33
+// Erwartet: Ausgabe "same after every step\nthrown true true\nlive 0"; Exit-Code 0
+using cres.collections.Entry;
+using cres.collections.Map;
+using cres.collections.Set;
+
+class Gate {
+public:
+    // Aufrufe von hash und equals bis zur nächsten Ausnahme; 0: keine
+    i64 left = 0;
+    i64 live = 0;
+    i64 hashThrown = 0;
+    i64 equalsThrown = 0;
+
+    void pass(bool hashing) mut {
+        if (left == 0) {
+            return;
+        }
+        left -= 1;
+        if (left == 0) {
+            if (hashing) {
+                hashThrown += 1;
+            } else {
+                equalsThrown += 1;
+            }
+            throw new Exception("thrown");
+        }
+    }
+}
+
+class K {
+    import Equatable<K>;
+    import Hashable;
+    shared Gate g;
+public:
+    i64 n;
+    constructor(i64 n, shared Gate g) {
+        this.n = n;
+        this.g = g;
+        g.live += 1;
+    }
+    destructor() { g.live -= 1; }
+    nodiscard override i64 hash() {
+        shared Gate s = g;
+        s.pass(true);
+        return n % 3;
+    }
+    nodiscard override bool equals(K o) {
+        shared Gate s = g;
+        s.pass(false);
+        return n == o.n;
+    }
+}
+
+class Run {
+    ui64 seed = 88172645463325252;
+    shared Gate g = new Gate();
+    Map<K, i64> m = new Map<K, i64>();
+    Set<K> s = new Set<K>();
+    // dieselben Einträge in der Reihenfolge des Einfügens
+    i64[] keys = [];
+    i64[] values = [];
+    i64[] items = [];
+public:
+    constructor() { }
+
+    static void need(bool ok) {
+        if (!ok) {
+            fail("different");
+        }
+    }
+
+    i64 next(i64 n) mut {
+        seed = seed ^ (seed << 13);
+        seed = seed ^ (seed >> 7);
+        seed = seed ^ (seed << 17);
+        return cast<i64>(seed % cast<ui64>(n));
+    }
+
+    void step(i64 value) mut {
+        i64 what = next(8);
+        i64 n = next(14);
+        g.left = next(7);
+        i64 at = keys.indexOf(n) ?? -1;
+        i64 it = items.indexOf(n) ?? -1;
+        switch (what) {
+            case 0, 1: {
+                m.put(new K(n, g), value);
+                if (at < 0) {
+                    keys.push(n);
+                    values.push(value);
+                } else {
+                    values[at] = value;
+                }
+                break;
+            }
+            case 2: {
+                ref mut i64 v = mut m.getOrPut(new K(n, g), () => value);
+                v += 1;
+                if (at < 0) {
+                    keys.push(n);
+                    values.push(value + 1);
+                } else {
+                    values[at] = values[at] + 1;
+                }
+                break;
+            }
+            case 3, 4: {
+                i64 old = m.remove(new K(n, g)) ?? -1;
+                Run::need(old == (at < 0 ? -1 : values[at]));
+                if (at >= 0) {
+                    discard keys.remove(at);
+                    discard values.remove(at);
+                }
+                break;
+            }
+            case 5: {
+                s.add(new K(n, g));
+                if (it < 0) {
+                    items.push(n);
+                }
+                break;
+            }
+            case 6: {
+                s.remove(new K(n, g));
+                if (it >= 0) {
+                    discard items.remove(it);
+                }
+                break;
+            }
+            default: {
+                Run::need((m.get(new K(n, g)) ?? -1) == (at < 0 ? -1 : values[at]));
+                Run::need(s.contains(new K(n, g)) == (it >= 0));
+                break;
+            }
+        }
+    }
+
+    void check() {
+        shared Gate s1 = g;
+        s1.left = 0;
+        Run::need(m.length() == keys.length && s.length() == items.length);
+        i64 i = 0;
+        for ((K k, i64 v) : m) {
+            Run::need(k.n == keys[i] && v == values[i]);
+            i++;
+        }
+        i = 0;
+        for (K k : s) {
+            Run::need(k.n == items[i]);
+            i++;
+        }
+        for (i64 n = 0; n < 14; n++) {
+            i64 at = keys.indexOf(n) ?? -1;
+            Run::need((m.get(new K(n, g)) ?? -1) == (at < 0 ? -1 : values[at]));
+            Run::need(s.contains(new K(n, g)) == items.contains(n));
+        }
+        Run::need(s1.live == keys.length + items.length);
+    }
+
+    shared Gate gate() { return g; }
+}
+
+class Main {
+public:
+    static shared Gate all() {
+        Run r = new Run();
+        for (i64 i = 0; i < 4000; i++) {
+            try {
+                r.step(i * 10);
+            } catch (Exception e) {
+                Run::need(e.message == "thrown");
+            }
+            r.check();
+        }
+        return r.gate();
+    }
+}
+
+i32 main(string[] args) {
+    shared Gate g = Main::all();
+    print("same after every step");
+    print("thrown " + (g.hashThrown > 100).toString() + " " + (g.equalsThrown > 100).toString());
+    print("live " + g.live.toString());
+    return 0;
+}

@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.28
+// Erwartet: Ausgabe "-0 -0 -0 -0 -Infinity\n0 0 0 0 Infinity\n-1 -1 -1 1 -2 2\n-0 -0 -0 -0 0"; Exit-Code 0
+// Was gerundet null ergibt, behält sein Vorzeichen, wie in IEEE 754.
+using cres.math.Math;
+
+i32 main(string[] args) {
+    print(Math::ceil(-0.5).toString() + " " + Math::trunc(-0.3).toString() + " " + Math::round(-0.3).toString() + " "
+        + Math::ceil(-0.0).toString() + " " + (1.0 / Math::ceil(-0.5)).toString());
+    print(Math::floor(0.5).toString() + " " + Math::trunc(0.3).toString() + " " + Math::round(0.3).toString() + " "
+        + Math::ceil(0.0).toString() + " " + (1.0 / Math::floor(0.5)).toString());
+    print(Math::floor(-0.5).toString() + " " + Math::ceil(-1.5).toString() + " " + Math::trunc(-1.5).toString() + " "
+        + Math::ceil(0.5).toString() + " " + Math::round(-1.5).toString() + " " + Math::round(1.5).toString());
+    print(Math::floor(-0.0).toString() + " " + Math::round(-0.0).toString() + " " + Math::trunc(-0.0).toString() + " "
+        + Math::ceil(-0.999).toString() + " " + Math::floor(0.0).toString());
+    return 0;
+}

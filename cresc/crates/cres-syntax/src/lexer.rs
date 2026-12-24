@@ -158,7 +158,7 @@ pub fn lex(source: &str) -> Vec<Token> {
         lx.after_dot = matches!(kind, TokenKind::Punct(Punct::Dot | Punct::QuestionDot));
         let stop = matches!(kind, TokenKind::Error(_));
         // ein Literal liegt bis zur Fehlerstelle in einer Zeile
-        let span = if stop { Span { line: span.line, col: span.col + lx.bad_at as u32 } } else { span };
+        let span = if stop { Span { line: span.line, col: span.col + lx.bad_at as u64 } } else { span };
         tokens.push(Token { kind, span });
         if stop {
             break;

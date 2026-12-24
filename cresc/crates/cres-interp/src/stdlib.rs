@@ -293,16 +293,32 @@ impl Interp {
     fn hash_value(&mut self, v: &Value) -> R<i64> {
         // M63 (R-4.50): Ein geteilter Wert hasht nach seinem Inhalt
         if v.cell().is_some() {
+            let held = self.lend([v]);
             let inner = v.clone().opened();
-            return self.hash_value(&inner);
+            let r = self.hash_value(&inner);
+            Self::release_all(&held);
+            return r;
         }
-        if prim_of_value(v).is_some() || matches!(v, Value::Tuple(_) | Value::Enum(..)) {
+        if let Value::Tuple(xs) = v {
+            // M50 (R-4.50): aus den Hashwerten der Elemente
+            let mut h: i64 = 17;
+            for x in xs {
+                h = h.wrapping_mul(31).wrapping_add(self.hash_value(x)?);
+            }
+            return Ok(h);
+        }
+        if prim_of_value(v).is_some() || matches!(v, Value::Enum(..)) {
             return Ok(self.prim_mixin("hash", v, &[]).and_then(|r| r.ok()).and_then(|x| x.as_i128()).unwrap_or(0) as i64);
         }
         let Some(d) = v.obj().and_then(|o| o.class) else { return Ok(0) };
         let m = self.p.methods_of(&Ty::Named(d, Vec::new()), "hash").into_iter().find(|m| m.params.is_empty() && m.has_body);
         match m {
-            Some(m) => Ok(self.call_method(&m, Some(v.view()), &mut [])?.as_i128().unwrap_or(0) as i64),
+            Some(m) => {
+                let held = self.lend([v]);
+                let r = self.call_method(&m, Some(v.view()), &mut []);
+                Self::release_all(&held);
+                Ok(r?.as_i128().unwrap_or(0) as i64)
+            }
             None => Ok(0),
         }
     }
@@ -321,7 +337,7 @@ impl Interp {
 
     /// Set.add: nimmt `x` auf, wenn es fehlt; sonst wird `x` freigegeben.
     fn set_add(&mut self, o: &ORef, x: Value) -> R<()> {
-        let found = match self.find(o, &x, false) {
+        let (h, found) = match self.locate(o, &x, false) {
             Ok(found) => found,
             Err(e) => {
                 self.drop_value(x)?;
@@ -331,11 +347,7 @@ impl Interp {
         if found.is_some() {
             return self.drop_value(x);
         }
-        let pos = o.slots.borrow().len();
-        if let Err(e) = self.add_to_index(o, &x, pos) {
-            self.drop_value(x)?;
-            return Err(e);
-        }
+        Self::add_to_index(o, h);
         let entry = if self.plain_value(&x) {
             x
         } else {
@@ -349,8 +361,13 @@ impl Interp {
 
     /// Platz des Eintrags mit dem Schlüssel (Map) bzw. des Elements (Set), über den Hash-Index.
     fn find(&mut self, o: &ORef, key: &Value, map: bool) -> R<Option<usize>> {
+        Ok(self.locate(o, key, map)?.1)
+    }
+
+    /// Wie `find`, mit dem Hashwert des Schlüssels: `hash` läuft je Operation einmal (R-13.17)
+    fn locate(&mut self, o: &ORef, key: &Value, map: bool) -> R<(i64, Option<usize>)> {
         let h = self.hash_value(key)?;
-        self.find_hashed(o, h, key, map)
+        Ok((h, self.find_hashed(o, h, key, map)?))
     }
 
     /// Wie `find`, mit dem Hashwert `h` des Schlüssels
@@ -362,17 +379,17 @@ impl Interp {
         }
         for i in cands {
             let k = Self::key_at(o, i, map);
-            if self.equal(&k, key)? {
+            if self.equal_as(&k, key, true)? {
                 return Ok(Some(i));
             }
         }
         Ok(None)
     }
 
-    fn add_to_index(&mut self, o: &ORef, key: &Value, pos: usize) -> R<()> {
-        let h = self.hash_value(key)?;
+    /// Trägt den nächsten Platz unter dem Hashwert `h` ein
+    fn add_to_index(o: &ORef, h: i64) {
+        let pos = o.slots.borrow().len();
         o.index.borrow_mut().at.entry(h).or_default().push(pos);
-        Ok(())
     }
 
     pub(crate) fn native(&mut self, name: &str, m: &MethodInfo, this: Option<Value>, args: &mut [Value]) -> R<Value> {
@@ -961,7 +978,7 @@ impl Interp {
                 let s = text(args, 0);
                 let w = int(args, 1).max(0) as usize;
                 let n = s.chars().count();
-                let pad = " ".repeat(w.saturating_sub(n));
+                let pad = crate::memory::filler(' ', w.saturating_sub(n));
                 Ok(str_value(if name.ends_with("Left") { format!("{pad}{s}") } else { format!("{s}{pad}") }))
             }
             "cres.fmt.Fmt.hex" => Ok(str_value(match args.first() {
@@ -972,8 +989,17 @@ impl Interp {
             })),
             "cres.fmt.Fmt.fixed" => {
                 let x = args.first().and_then(Value::as_f64).unwrap_or(0.0);
-                let d = int(args, 1).clamp(0, 300) as usize;
-                Ok(str_value(format!("{x:.d$}")))
+                let d = int(args, 1);
+                if d < 0 {
+                    return self.throw_std("cres.core.ArgumentException", &format!("digits must be at least 0: {d}"));
+                }
+                if !x.is_finite() {
+                    return Ok(str_value(crate::fmt_f64(x)));
+                }
+                // hinter der 1074. Nachkommastelle hat kein f64 mehr eine Ziffer außer 0
+                let places = d.min(1074) as usize;
+                let zeros = crate::memory::filler('0', d as usize - places);
+                Ok(str_value(format!("{x:.places$}{zeros}")))
             }
             // ---------------------------------------------------------------- cres.math
             "cres.math.Math.sqrt" => {
@@ -1125,7 +1151,7 @@ impl Interp {
                         let factory = args.next().unwrap_or(Value::Null);
                         let key = args.next().unwrap_or(Value::Null);
                         // wirft hash, equals oder die Factory, wird der übergebene Schlüssel freigegeben
-                        let found = match self.find(&o, &key, true) {
+                        let (h, found) = match self.locate(&o, &key, true) {
                             Ok(found) => found,
                             Err(e) => { self.drop_value(key)?; return Err(e); }
                         };
@@ -1141,12 +1167,8 @@ impl Interp {
                                     Err(e) => { self.drop_value(key)?; return Err(e); }
                                 };
                                 let Some(d) = self.p.std_def("cres.collections.Entry") else { return Err(self.internal("Entry is missing")) };
+                                Self::add_to_index(&o, h);
                                 let pos = o.slots.borrow().len();
-                                if let Err(e) = self.add_to_index(&o, &key, pos) {
-                                    self.drop_value(value)?;
-                                    self.drop_value(key)?;
-                                    return Err(e);
-                                }
                                 let e = self.raw_object(d, vec![key, value]);
                                 o.slots.borrow_mut().push(Value::Obj(e, Form::Own));
                                 pos
@@ -1173,7 +1195,7 @@ impl Interp {
                         let value = args.next().unwrap_or(Value::Null);
                         let key = args.next().unwrap_or(Value::Null);
                         // wirft hash oder equals, werden die übergebenen Werte freigegeben
-                        let found = match self.find(&o, &key, true) {
+                        let (h, found) = match self.locate(&o, &key, true) {
                             Ok(found) => found,
                             Err(e) => { self.drop_value(value)?; self.drop_value(key)?; return Err(e); }
                         };
@@ -1189,12 +1211,7 @@ impl Interp {
                             }
                             None => {
                                 let Some(d) = self.p.std_def("cres.collections.Entry") else { return Err(self.internal("Entry is missing")) };
-                                let pos = o.slots.borrow().len();
-                                if let Err(e) = self.add_to_index(&o, &key, pos) {
-                                    self.drop_value(value)?;
-                                    self.drop_value(key)?;
-                                    return Err(e);
-                                }
+                                Self::add_to_index(&o, h);
                                 let e = self.raw_object(d, vec![key, value]);
                                 o.slots.borrow_mut().push(Value::Obj(e, Form::Own));
                             }
@@ -1235,15 +1252,14 @@ impl Interp {
                         let source = args[0].obj().unwrap();
                         let i = source.index.borrow().place(int(args, 1) as usize);
                         let key = Self::key_at(source, i, false);
-                        let pos = o.slots.borrow().len();
-                        self.add_to_index(&o, &key, pos)?;
+                        let h = self.hash_value(&key)?;
+                        Self::add_to_index(&o, h);
                         let entry = self.own_copy(source.slots.borrow()[i].clone());
                         o.slots.borrow_mut().push(entry);
                         Ok(Value::Void)
                     }
                     "remove" => {
-                        let h = self.hash_value(&args[0])?;
-                        let found = self.find_hashed(&o, h, &args[0], map)?;
+                        let (h, found) = self.locate(&o, &args[0], map)?;
                         let Some(i) = found else { return Ok(if map { Value::Null } else { Value::Void }) };
                         let item = o.index.borrow_mut().remove(&mut o.slots.borrow_mut(), h, i);
                         if !map {
@@ -1285,6 +1301,7 @@ impl Interp {
     /// `hash`, `equals`, `compareTo` und `less` für primitive Werte und Strings (R-13.6 bis R-13.8).
     pub(crate) fn prim_mixin(&mut self, name: &str, v: &Value, args: &[Value]) -> Option<R<Value>> {
         Some(match name {
+            "hash" if matches!(v, Value::Tuple(_)) => self.hash_value(v).map(Value::I64),
             "hash" => Ok(Value::I64(match v {
                 Value::Str(s) => {
                     // FNV-1a über die UTF-8-Bytes
@@ -1298,17 +1315,12 @@ impl Interp {
                 Value::Bool(b) => *b as i64,
                 Value::Char(c) => *c as i64,
                 Value::Byte(b) => *b as i64,
-                // +0 und -0 sind gleich (R-13.6) und haben deshalb denselben Hashwert
+                // +0 und -0 sind gleich (R-13.6) und haben deshalb denselben Hashwert, ebenso alle
+                // NaN (als Schlüssel gleich, R-13.17)
+                Value::F32(x) if x.is_nan() => f32::NAN.to_bits() as i64,
+                Value::F64(x) if x.is_nan() => f64::NAN.to_bits() as i64,
                 Value::F32(x) => if *x == 0.0 { 0 } else { x.to_bits() as i64 },
                 Value::F64(x) => if *x == 0.0 { 0 } else { x.to_bits() as i64 },
-                Value::Tuple(xs) => {
-                    // M50 (R-4.50): aus den Hashwerten der Elemente
-                    let mut h: i64 = 17;
-                    for x in xs {
-                        h = h.wrapping_mul(31).wrapping_add(self.hash_value(x).unwrap_or(0));
-                    }
-                    h
-                }
                 // R-13.8: ein Enum ohne Daten nach der Nummer seiner Variante
                 Value::Enum(_, i, _) => *i as i64,
                 other => other.as_i128().unwrap_or(0) as i64,

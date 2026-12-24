@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.15, R-13.115
+// Erwartet: Ausgabe "0.12 0.38 2 4 0 1.00 9.99\n-0.00 -0.0 -2 -0\nInfinity -Infinity NaN\n    Infinity +Infinity\n1001 303 1076\n1.0000000000 494\ndigits must be at least 0: -1\n1000001"; Exit-Code 0
+// Fmt::fixed rundet nach dem genauen Wert, eine Mitte zur geraden Ziffer, behält das Vorzeichen
+// auch vor null und kennt keine Obergrenze für die Zahl der Stellen.
+using cres.fmt.Fmt;
+using cres.core.ArgumentException;
+
+i32 main(string[] args) {
+    print(Fmt::fixed(0.125, 2) + " " + Fmt::fixed(0.375, 2) + " " + Fmt::fixed(2.5, 0) + " " + Fmt::fixed(3.5, 0) + " "
+        + Fmt::fixed(0.5, 0) + " " + Fmt::fixed(1.005, 2) + " " + Fmt::fixed(9.995, 2));
+    print(Fmt::fixed(-0.001, 2) + " " + Fmt::fixed(-0.0, 1) + " " + Fmt::fixed(-2.5, 0) + " " + Fmt::fixed(-0.25, 0));
+    print(Fmt::fixed(f64::INFINITY, 2) + " " + Fmt::fixed(f64::NEGATIVE_INFINITY, 0) + " " + Fmt::fixed(f64::NAN, 3));
+    f64 inf = f64::INFINITY;
+    print($"{inf:12.2} {inf:+.1}");
+
+    f64 one = 1.0;
+    print($"{one:.999}".length.toString() + " " + $"{one:.301}".length.toString() + " " + Fmt::fixed(4.9e-324, 1074).length.toString());
+    // 2^-1074 hat genau 1074 Nachkommastellen, die letzten drei sind 625 mal eine Potenz von fünf
+    string least = Fmt::fixed(4.9e-324, 1080);
+    print(Fmt::fixed(1.0, 10) + " " + least.substring(325, 328));
+    try {
+        print(Fmt::fixed(1.0, -1));
+    } catch (ArgumentException e) {
+        print(e.message);
+    }
+    print((Fmt::fixed(1.5, 1000000).length - 1).toString());
+    return 0;
+}

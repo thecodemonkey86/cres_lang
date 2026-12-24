@@ -6870,6 +6870,11 @@ private:
         if (types.isError(a) || types.isError(b)) {
             return;
         }
+        if (types.weakInner(a) >= 0 || types.weakInner(b) >= 0) {
+            // Das Objekt kann schon freigegeben sein; verglichen wird, was lock() liefert
+            err(line, col, "R-4.41", "Use lock() to access a weak reference");
+            return;
+        }
         string x = types.prim(a);
         string y = types.prim(b);
         if (x != "" && y != "") {
@@ -6921,6 +6926,10 @@ private:
             return;
         }
         if (types.kind(a) == TK::Null || types.kind(b) == TK::Null) {
+            return;
+        }
+        if (types.weakInner(a) >= 0 || types.weakInner(b) >= 0) {
+            err(line, col, "R-4.41", "Use lock() to access a weak reference");
             return;
         }
         i64 x = types.core(a);
@@ -9947,10 +9956,9 @@ private:
         }
         i64 md = p.lookupFull("cres.core." + mixinName);
         if (md >= 0) {
-            i64[] margs = [types.unformed(e)];
+            i64[] margs = [e];
             i64 m = types.named(md, margs);
-            var plainTy = types.unformed(e);
-            if (!p.satisfies(mut types, plainTy, m)) {
+            if (!p.satisfies(mut types, e, m)) {
                 string msg = nm + " requires that " + show(e) + " satisfy " + mixinName;
                 err(line, col, "R-13.16", msg);
             }

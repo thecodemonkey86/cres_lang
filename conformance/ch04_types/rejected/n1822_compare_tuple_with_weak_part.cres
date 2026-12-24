@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.50, R-4.42
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (weak P erfüllt Equatable nicht, also auch kein Tupel mit einem solchen Teil).
+class P {
+    import Equatable<P>;
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    nodiscard override bool equals(P o) { return n == o.n; }
+}
+
+i32 main(string[] args) {
+    shared P a = new P(1);
+    (weak P, i64) t = (a, 1);
+    (weak P, i64) u = (a, 1);
+    print((t == u).toString()); // FEHLER
+    return 0;
+}

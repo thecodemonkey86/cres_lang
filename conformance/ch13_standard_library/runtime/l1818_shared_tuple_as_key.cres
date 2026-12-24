@@ -1,0 +1,69 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Geteilte Tupel als Schlüssel und Elemente: Es zählen die Elemente des Tupels, nicht der Verweis.
+// Regel: R-4.42, R-4.53, R-13.17, R-13.18
+// Aussage: R-4.53/k
+// Erwartet: Ausgabe "1 7 a\n2\na1 a2 b1\nb1 a2 a1\na1 b1\ntrue true false\n~b\n~a\n~a\nend"; Exit-Code 0
+using cres.collections.Map;
+using cres.collections.PriorityQueue;
+using cres.collections.Set;
+using cres.collections.SortedSet;
+
+class Key {
+    import Comparable<Key>;
+    import Hashable;
+public:
+    string name;
+    constructor(string name) { this.name = name; }
+    destructor() { print("~" + name); }
+    nodiscard override bool equals(Key o) { return name == o.name; }
+    nodiscard override i64 hash() { return name.length; }
+    nodiscard override i32 compareTo(Key o) { return name < o.name ? -1 : name > o.name ? 1 : 0; }
+}
+
+class Main {
+public:
+    static void work() {
+        shared (Key, i64) a1 = (new Key("a"), 1);
+        shared (Key, i64) a2 = (new Key("a"), 2);
+        shared (Key, i64) b1 = (new Key("b"), 1);
+        Map<shared (Key, i64), i64> m = new Map<shared (Key, i64), i64>();
+        m.put(a1, 5);
+        m.put(a1, 7);
+        for ((shared (Key, i64) k, i64 v) : m) {
+            print(m.length().toString() + " " + v.toString() + " " + k.0.name);
+        }
+        Set<shared (Key, i64)> s = new Set<shared (Key, i64)>();
+        s.add(a1);
+        s.add(a2);
+        s.add(a1);
+        print(s.length().toString());
+        SortedSet<shared (Key, i64)> o = new SortedSet<shared (Key, i64)>();
+        o.add(b1);
+        o.add(a2);
+        o.add(a1);
+        string t = "";
+        for (shared (Key, i64) k : o) {
+            t += (t == "" ? "" : " ") + k.0.name + k.1.toString();
+        }
+        print(t);
+        shared (Key, i64)[] v = [b1, a2, a1, a1];
+        t = "";
+        for (shared (Key, i64) k : v.seq().toSet()) {
+            t += (t == "" ? "" : " ") + k.0.name + k.1.toString();
+        }
+        print(t);
+        PriorityQueue<shared (Key, i64)> q = new PriorityQueue<shared (Key, i64)>();
+        q.push(b1);
+        q.push(a1);
+        shared (Key, i64) x = q.pop();
+        shared (Key, i64) y = q.pop();
+        print(x.0.name + x.1.toString() + " " + y.0.name + y.1.toString());
+        print((a1 == x).toString() + " " + (a1 < a2).toString() + " " + (a1 == a2).toString());
+    }
+}
+
+i32 main(string[] args) {
+    Main::work();
+    print("end");
+    return 0;
+}

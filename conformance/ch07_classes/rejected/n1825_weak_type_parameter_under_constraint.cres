@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.26, R-4.42
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch weak T mit T : Hashable erfüllt Hashable nicht; shared T erfüllt es).
+class Hashes<T : Hashable> {
+public:
+    i64 sum = 0;
+    void add(T x) mut { sum += x.hash(); }
+}
+
+class Holder<T : Hashable> {
+public:
+    Hashes<shared T>? strong = null;
+    Hashes<weak T>? loose = null; // FEHLER
+}
+
+i32 main(string[] args) {
+    return 0;
+}

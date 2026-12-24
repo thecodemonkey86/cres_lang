@@ -1,0 +1,92 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.138
+// Erwartet: Ausgabe "65536 131072 262144 300000 300000\n1048576 true\n200000 100000\n1 500000 true\n3 abc"; Exit-Code 0
+// capacity ist eine Obergrenze: Der Puffer beginnt mit höchstens 64 KiB und wächst nur mit den
+// Bytes, die er aufnimmt; auch eine Zahl, für die kein Rechner Speicher hat, ist erlaubt.
+using cres.io.BufferedReader;
+using cres.io.BufferedWriter;
+using cres.io.ByteReader;
+using cres.io.ByteWriter;
+using cres.io.BytesReader;
+
+class Log {
+public:
+    i64[] sizes = [];
+    i64 bytes = 0;
+    i64 sum = 0;
+    constructor() { }
+}
+
+// liefert immer den ganzen verlangten Platz und vermerkt seine Größe
+class Source {
+    import ByteReader;
+private:
+    shared Log log;
+    i64 left;
+public:
+    constructor(shared Log log, i64 left) {
+        this.log = log;
+        this.left = left;
+    }
+    nodiscard override i64 readInto(mut Slice<byte> buf) mut {
+        shared Log l = log;
+        l.sizes.push(buf.length);
+        i64 n = buf.length.min(left);
+        left -= n;
+        return n;
+    }
+}
+
+class Sink {
+    import ByteWriter;
+private:
+    shared Log log;
+public:
+    constructor(shared Log log) { this.log = log; }
+    override void writeBytes(Slice<byte> data) mut {
+        shared Log l = log;
+        l.sizes.push(data.length);
+        l.bytes += data.length;
+    }
+}
+
+i32 main(string[] args) {
+    shared Log a = new Log();
+    {
+        BufferedReader r = new BufferedReader(new Source(a, 1048576), 300000);
+        byte[] out = r.readBytes(1);
+        i64 total = out.length;
+        byte[] part = r.readBytes(50000);
+        while (part.length > 0) {
+            total += part.length;
+            part = r.readBytes(50000);
+        }
+        print(a.sizes[0..5].seq().map((i64 n) => n.toString()).join(" "));
+        print(total.toString() + " " + (a.sizes.length < 12).toString());
+    }
+    shared Log b = new Log();
+    byte[] block = [];
+    for (i64 i = 0; i < 100000; i++) {
+        block.push("x".byteAt(0));
+    }
+    {
+        BufferedWriter w = new BufferedWriter(new Sink(b), 250000);
+        w.writeBytes(block);
+        w.writeBytes(block);
+        w.writeBytes(block);
+    }
+    print(b.sizes.seq().map((i64 n) => n.toString()).join(" "));
+    shared Log c = new Log();
+    {
+        BufferedWriter w = new BufferedWriter(new Sink(c), i64::MAX);
+        for (i64 i = 0; i < 5; i++) {
+            w.writeBytes(block);
+        }
+        w.flush();
+        print(c.sizes.length.toString() + " " + c.bytes.toString() + " " + (c.sizes[0] == 500000).toString());
+    }
+    BufferedReader m = new BufferedReader(new BytesReader("abc".bytes()), i64::MAX);
+    byte[] all = m.readToEnd();
+    print(all.length.toString() + " " + string::fromUtf8(all));
+    return 0;
+}

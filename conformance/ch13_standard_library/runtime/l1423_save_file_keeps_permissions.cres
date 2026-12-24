@@ -1,13 +1,31 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.19
-// Erwartet: Ausgabe "neu\npermissions ok"; Exit-Code 0
+// Erwartet: Ausgabe "neu\npermissions kept\nnew file like writeText"; Exit-Code 0
 // commit ersetzt den Inhalt einer Datei, nicht ihre Rechte: In nativem Code durfte sie danach unter
-// Linux nur noch ihr Besitzer lesen.
+// Linux nur noch ihr Besitzer lesen. Eine neue Datei bekam überall nur dessen Rechte, jetzt dieselben
+// wie mit writeText.
 using cres.env.Env;
 using cres.env.Os;
 using cres.io.File;
 using cres.io.SaveFile;
 using cres.process.Process;
+
+class Rights {
+public:
+    // Die Rechte, wie ls sie zeigt; unter Windows gibt es sie nicht
+    static string of(string path) {
+        if (Env::os() == Os::Windows) {
+            return "";
+        }
+        return Process::run("ls", ["-l", path], "", null).output.substring(0, 10);
+    }
+
+    static void save(string path) {
+        SaveFile s = SaveFile::open(path);
+        s.writeText("neu");
+        s.commit();
+    }
+}
 
 i32 main(string[] args) {
     bool posix = Env::os() != Os::Windows;
@@ -15,11 +33,14 @@ i32 main(string[] args) {
     if (posix) {
         discard Process::run("chmod", ["754", "a.txt"], "", null);
     }
-    SaveFile s = SaveFile::open("a.txt");
-    s.writeText("neu");
-    s.commit();
+    Rights::save("a.txt");
     print(File::readText("a.txt"));
-    string shown = posix ? Process::run("ls", ["-l", "a.txt"], "", null).output : "-rwxr-xr--";
-    print(shown.startsWith("-rwxr-xr--") ? "permissions ok" : shown);
+    string kept = posix ? Rights::of("a.txt") : "-rwxr-xr--";
+    print(kept == "-rwxr-xr--" ? "permissions kept" : kept);
+
+    Rights::save("b.txt");
+    File::writeText("c.txt", "neu");
+    string fresh = Rights::of("b.txt");
+    print(fresh == Rights::of("c.txt") ? "new file like writeText" : fresh);
     return 0;
 }

@@ -139,22 +139,34 @@ public:
         return order;
     }
 
-    // M46: stellt v um, so dass danach v[i] das frühere v[order[i]] ist (order ist eine
-    // Permutation von 0 bis v.length - 1); über Zyklen mit swap, ohne Kopien.
+    // M46: stellt v um, so dass danach v[i] das frühere v[order[i]] ist; über Zyklen mit swap,
+    // ohne Kopien. Ist order keine Permutation von 0 bis v.length - 1, ist das ein
+    // Programmfehler, und v bleibt unverändert.
     static void permute<T>(mut T[] v, Slice<i64> order) {
         i64 n = v.length;
-        bool[] seen = [];
+        bool[] open = [];
         for (i64 i = 0; i < n; i++) {
-            seen.push(false);
+            open.push(false);
+        }
+        bool valid = order.length == n;
+        for (i64 i = 0; i < n && valid; i++) {
+            i64 k = order[i];
+            valid = k >= 0 && k < n && !open[k];
+            if (valid) {
+                open[k] = true;
+            }
+        }
+        if (!valid) {
+            fail("permute: order must be a permutation of the indices of v");
         }
         for (i64 i = 0; i < n; i++) {
-            if (seen[i]) {
+            if (!open[i]) {
                 continue;
             }
             i64 j = i;
             while (true) {
                 i64 k = order[j];
-                seen[j] = true;
+                open[j] = false;
                 if (k == i) {
                     break;
                 }

@@ -1,6 +1,6 @@
 // Konformitätstest Kapitel 11 – muss abgelehnt werden.
 // Regel: R-11.25, R-11.23
-// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Direktiven werden auch in einem inaktiven Zweig geprüft).
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Syntaxfehler: Direktiven werden auch in einem inaktiven Zweig geprüft).
 package conformance.ch11;
 
 #if never_set

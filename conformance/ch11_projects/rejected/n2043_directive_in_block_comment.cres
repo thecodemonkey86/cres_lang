@@ -1,6 +1,6 @@
 // Konformitätstest Kapitel 11 – muss abgelehnt werden.
 // Regel: R-11.23, R-11.25
-// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Direktiven werden vor den Kommentaren erkannt, auch in einem Blockkommentar).
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Syntaxfehler: Direktiven werden vor den Kommentaren erkannt, auch in einem Blockkommentar).
 package conformance.ch11;
 
 /*

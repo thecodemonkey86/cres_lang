@@ -1,0 +1,103 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// equals, compareTo und hash dürfen ihr Objekt über andere Verweise lesen. Die Sperre endet mit dem
+// Aufruf, auch nach einer Ausnahme: Danach ist das Objekt wieder änderbar.
+// Regel: R-13.16, R-13.17, R-13.124, V-1, V-2
+// Erwartet: Ausgabe "123\n6 6 6\ntrue 1\n7 7 7\n2 true\n8 8 8\nthrown\n9 9 9\nset 3\n10 10 10"; Exit-Code 0
+using cres.collections.Map;
+using cres.collections.SortedSet;
+
+class Refused : Exception {
+public:
+    constructor() : base("thrown") {}
+}
+
+class P {
+    import Comparable<P>;
+    import Hashable;
+    shared P? me = null;
+    i64 changes = 5;
+public:
+    i64 n;
+    bool refuses = false;
+    constructor(i64 n) { this.n = n; }
+
+    static shared P make(i64 n) {
+        shared P p = new P(n);
+        shared P q = p;
+        p.link(q);
+        return p;
+    }
+
+    void link(shared P? p) mut { me = p; }
+    i64 change() mut { changes += 1; return changes; }
+
+    // über den eigenen Verweis und über this
+    i64 rank() {
+        shared P? other = me;
+        if (refuses) {
+            throw new Refused();
+        }
+        return other == null ? n : (n + other.n) / 2;
+    }
+    override bool equals(P o) { return rank() == o.rank(); }
+    override i64 hash() { return rank(); }
+    override i32 compareTo(P o) {
+        i64 a = rank();
+        i64 b = o.rank();
+        return a < b ? -1 : a > b ? 1 : 0;
+    }
+}
+
+class Main {
+public:
+    static void change(shared P[] v) {
+        string t = "";
+        for (shared P p : v) {
+            t += (t == "" ? "" : " ") + p.change().toString();
+        }
+        print(t);
+    }
+
+    static void run() {
+        shared P[] v = [P::make(3), P::make(1), P::make(2)];
+        shared P two = v[2];
+        v.sort();
+        string t = "";
+        for (shared P p : v) {
+            t += p.n.toString();
+        }
+        print(t);
+        change(v);
+        print((v[1] == two).toString() + " " + v[1].compareTo(v[0]).toString());
+        change(v);
+        Map<shared P, i64> m = new Map<shared P, i64>();
+        m.put(v[0], 1);
+        m.put(v[1], 2);
+        m.put(v[0], 3);
+        print(m.length().toString() + " " + (v[0] == v[0]).toString());
+        change(v);
+        shared P middle = v[1];
+        middle.refuses = true;
+        try {
+            v.sort();
+        } catch (Refused e) {
+            print(e.message);
+        }
+        middle.refuses = false;
+        change(v);
+        SortedSet<shared P> s = new SortedSet<shared P>();
+        for (shared P p : v) {
+            s.add(p);
+        }
+        print("set " + s.length().toString());
+        change(v);
+        for (shared P p : v) {
+            p.link(null);
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Main::run();
+    return 0;
+}

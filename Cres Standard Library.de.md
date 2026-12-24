@@ -84,7 +84,7 @@ export mixin Hashable {
 }
 ```
 
-Gleiche Objekte (`equals`) müssen gleiche Hashwerte haben. Primitive Typen, `string`, Enums ohne Daten und Tupel, deren Elemente `Hashable` erfüllen (Kapitel 4, R-4.50), erfüllen `Hashable` von selbst. Hashwerte sind innerhalb eines Programmlaufs stabil; ob sie zwischen Läufen gleich sind, bleibt offen.
+Gleiche Objekte (`equals`) müssen gleiche Hashwerte haben. Alle NaN haben denselben Hashwert, ebenso `-0.0` und `0.0`, denn als Schlüssel sind sie gleich (R-13.17; ergänzt am 24.12.2026). Primitive Typen, `string`, Enums ohne Daten und Tupel, deren Elemente `Hashable` erfüllen (Kapitel 4, R-4.50), erfüllen `Hashable` von selbst. Hashwerte sind innerhalb eines Programmlaufs stabil; ob sie zwischen Läufen gleich sind, bleibt offen.
 
 Ein Typ, der `Equatable`, `Comparable` oder `Hashable` **von selbst** erfüllt, genügt der Schranke eines Typ-Parameters; im generischen Rumpf lassen sich `equals`, `compareTo`, `less` und `hash` an einem solchen Wert aufrufen. Außerhalb davon hat ein Wert dieses Typs die Methoden nicht: `s.hash()` mit einem `string` und `n.compareTo(7)` mit einem `i64` sind Fehler (R-7.1). Werte primitiver Typen und von `string` werden aber in den Mixin-Typ umgewandelt (R-4.22), Tupel und Enums ohne Daten nicht. Wer in einem eigenen `hash()` den Hashwert eines Textfelds `name` braucht, schreibt also `Hashable h = name; return h.hash();` (präzisiert am 24.12.2026).
 
@@ -139,12 +139,14 @@ Das Mixin implementiert die folgenden Methoden in Cursor-Reihenfolge. Der Callba
 | Member | Bedeutung |
 |---|---|
 | `N::MIN`, `N::MAX` | kleinster und größter Wert (bei Gleitkomma: der kleinste und der größte endliche Wert, `N::MIN` ist `-N::MAX`) |
-| `n.toString()` | Dezimaldarstellung; bei Gleitkomma die kürzeste, die beim Einlesen genau `n` ergibt |
+| `n.toString()` | Dezimaldarstellung; bei Gleitkomma die kürzeste, die beim Einlesen genau `n` ergibt (unten) |
 | `N::parse(string s)` | liest eine Zahl in der Schreibweise der Literale (Kapitel 2), ohne Trennzeichen `_`; wirft `FormatException`, wenn `s` keine gültige Zahl ist oder nicht in `N` passt |
 | `N::tryParse(string s)` | wie `parse`, liefert aber `N?` (`null` statt Exception) |
 | `n.abs()`, `a.min(b)`, `a.max(b)` | Betrag, Minimum, Maximum; `abs` von `N::MIN` ist ein Überlauf (Kapitel 4, R-4.14) |
 
-`parse` liest den ganzen Text, ohne Leerzeichen: ein optionales `-` (kein `+`), dann bei Ganzzahltypen Dezimalziffern oder `0x` und Hexziffern; bei Gleitkommatypen zusätzlich ein Gleitkommaliteral (Ziffern, Punkt, Ziffern, optionaler Exponent) und die Texte `NaN`, `Infinity` und `-Infinity`, die `toString` erzeugt. Ein NUL-Zeichen gehört nie zu einer Zahl. Gleitkomma-Text wird exakt gerundet eingelesen (IEEE 754, zur nächsten darstellbaren Zahl, direkt in `N`); ein Wert, der in `N` nicht endlich ist (`f32::parse("1.0e39")`), passt nicht. Die Meldung der `FormatException` enthält den ganzen Text `s`.
+`parse` liest den ganzen Text, ohne Leerzeichen: ein optionales `-` (kein `+`), dann bei Ganzzahltypen Dezimalziffern oder `0x` und Hexziffern; bei Gleitkommatypen zusätzlich ein Gleitkommaliteral (Ziffern, Punkt, Ziffern, optionaler Exponent) und die Texte `NaN`, `Infinity` und `-Infinity`, die `toString` erzeugt. Ein NUL-Zeichen gehört nie zu einer Zahl. Gleitkomma-Text wird exakt gerundet eingelesen (IEEE 754): zur nächsten darstellbaren Zahl, genau in der Mitte zwischen zweien zu der mit gerader Mantisse, direkt in `N` und mit jeder Ziffer, wie lang der Text auch ist (präzisiert am 24.12.2026); ein Wert, der in `N` nicht endlich ist (`f32::parse("1.0e39")`), passt nicht. Die Meldung der `FormatException` enthält den ganzen Text `s`.
+
+Der Text einer Gleitkommazahl ist damit eindeutig bestimmt (präzisiert am 24.12.2026): Unter allen Dezimalzahlen, die `parse` in `N` zu `n` rundet, nimmt `toString` die mit den wenigsten Ziffern (ohne Nullen am Anfang und am Ende), von mehreren die nächste an `n` und von zwei gleich nahen die mit gerader letzter Ziffer: `128.100006103515625.toString()` ist `"128.10000610351562"`. Der Text hat keinen Exponenten, sondern alle Nullen, die er dann braucht (`1.0e23` ist `"100000000000000000000000"`), mindestens eine Ziffer vor dem Punkt und einen Punkt nur, wenn Ziffern folgen (`2.0` ist `"2"`). −0 ist `"-0"`, dazu kommen `"Infinity"`, `"-Infinity"` und `"NaN"`.
 
 `byte` ist kein Zahltyp (Kapitel 4, R-4.5), hat aber ebenfalls `toString()`: die Dezimaldarstellung seines Werts von 0 bis 255 (ergänzt am 24.12.2026).
 
@@ -152,7 +154,7 @@ Bei Gleitkommatypen sind `a.min(b)` und `a.max(b)` NaN, sobald einer der beiden 
 
 Für jeden Ganzzahltyp `N` (`i8`, `i16`, `i32`, `i64` sowie `ui8`, `ui16`, `ui32`, `ui64`) gibt es zusätzlich die Instanzmethoden `N? tryAdd(N b)`, `N? trySub(N b)` und `N? tryMul(N b)`. Sie berechnen die mathematische Summe, Differenz bzw. das Produkt von Empfänger und Argument. Liegt das Ergebnis im geschlossenen Bereich von `N::MIN` bis `N::MAX`, liefern sie diesen Wert, andernfalls `null`. Das gilt in Debug und Release gleichermaßen, auch bei einer negativen Differenz für einen vorzeichenlosen Typ.
 
-**R-13.12 (char).** `c.isLetter()`, `c.isDigit()`, `c.isWhitespace()`, `c.isUpper()`, `c.isLower()` nach den Unicode-Eigenschaften; `c.toUpper()`, `c.toLower()`; `c.toString()`. `toUpper` und `toLower` liefern wieder ein Zeichen: Besteht die Abbildung von Unicode aus mehreren, ist es das erste (`'ß'.toUpper()` ist `'S'`); vollständig rechnen die Methoden von `string` (R-13.13; präzisiert am 24.12.2026). Auch `bool` hat `b.toString()`: `"true"` oder `"false"` (M44).
+**R-13.12 (char).** `c.isLetter()`, `c.isDigit()`, `c.isWhitespace()`, `c.isUpper()`, `c.isLower()` nach den Eigenschaften `Alphabetic`, Nd (Dezimalziffern), `White_Space`, `Uppercase` und `Lowercase` von Unicode 16.0; `c.toUpper()`, `c.toLower()`; `c.toString()`. `toUpper` und `toLower` liefern wieder ein Zeichen, nach der einfachen Abbildung von Unicode: Besteht die Großschreibung aus mehreren Zeichen, bleibt das Zeichen, wie es ist (`'ß'.toUpper()` ist `'ß'`); die volle Abbildung rechnen die Methoden von `string` (R-13.13; geändert am 24.12.2026). Auch `bool` hat `b.toString()`: `"true"` oder `"false"` (M44).
 
 **R-13.13 (string).** Neben `length`, `s[i]`, `byteLength` und `byteAt` (Kapitel 4, R-4.19):
 
@@ -203,9 +205,9 @@ Eine Klasse kann von `StringBuilder` ableiten, ebenso von `Map` und `Set` (R-13.
 | Funktion | Ergebnis |
 |---|---|
 | `Fmt::padLeft(string s, i64 width)`, `Fmt::padRight(…)` | mit Leerzeichen auf `width` Zeichen aufgefüllt; ein Text, der schon so lang ist, bleibt unverändert, auch bei negativem `width` |
-| `Fmt::hex(i64 n)`, `Fmt::hex(ui64 n)` | hexadezimal, ohne Präfix; mit einem Literal ist der Aufruf mehrdeutig (R-7.17), eine Umwandlung wählt die Fassung: `Fmt::hex(cast<i64>(255))` |
-| `Fmt::fixed(f64 x, i32 digits)` | Gleitkomma mit fester Anzahl Nachkommastellen, korrekt gerundet |
-| `Fmt::padZero(string digits, i64 width)` | links mit Nullen auf `width` Zeichen aufgefüllt, hinter einem führenden `-` oder `+`; ein Text, der danach nicht mit einer Ziffer beginnt (`NaN`, `inf`), wird mit Leerzeichen aufgefüllt (M44) |
+| `Fmt::hex(i64 n)`, `Fmt::hex(ui32 n)`, `Fmt::hex(ui64 n)` | hexadezimal, ohne Präfix, negative Werte im Zweierkomplement mit 64 Bit. Ein Literal ab 0, `ui8`, `ui16` und `ui32` nehmen die Fassung für `ui32` (R-7.17; ergänzt am 24.12.2026): `Fmt::hex(255)` ist `"ff"` |
+| `Fmt::fixed(f64 x, i32 digits)` | Gleitkomma mit genau `digits` Nachkommastellen, ohne Obergrenze; mit 0 ohne Punkt. Gerundet wird der genaue Wert von `x`, eine Mitte zur geraden Ziffer: `Fmt::fixed(0.125, 2)` ist `"0.12"`. Das Vorzeichen bleibt auch vor null (`"-0.00"`); unendliche Werte und NaN schreibt es wie `toString`. Ein negatives `digits` wirft eine `ArgumentException` (präzisiert am 24.12.2026) |
+| `Fmt::padZero(string digits, i64 width)` | links mit Nullen auf `width` Zeichen aufgefüllt, hinter einem führenden `-` oder `+`; ein Text, der danach nicht mit einer Ziffer beginnt (`NaN`, `Infinity`), wird mit Leerzeichen aufgefüllt (M44) |
 | `Fmt::forceSign(string digits)` | `+` vor einem Text, der nicht mit `-` beginnt; `NaN` bleibt unverändert (M44) |
 
 ## 6. cres.collections
@@ -220,14 +222,14 @@ Vektoren (`T[]`) sind eingebaut. Ihre Methoden und die Sammlungen `Map` und `Set
 | `pop() mut`, `remove(i64 i) mut` | `own T`, entfernt das letzte bzw. das `i`-te Element |
 | `clear() mut` | alle Elemente freigeben |
 | `ref T? first()`, `ref T? last()` | Borrow auf das erste bzw. letzte Element, `null` bei leerem Vektor |
-| `contains(T x)`, `indexOf(T x)`, `indexOf(T x, i64 start)` | verlangen `T : Equatable<T>`; `indexOf` liefert `i64?`, mit `start` wird ab dieser Stelle gesucht (`start` außerhalb von `0..length`: `IndexError`) |
+| `contains(T x)`, `indexOf(T x)`, `indexOf(T x, i64 start)` | verlangen `T : Equatable<T>` (auch `shared P` mit `P`, R-4.42); `indexOf` liefert `i64?`, mit `start` wird ab dieser Stelle gesucht (`start` außerhalb von `0..length`: `IndexError`) |
 | `sort() mut` | aufsteigend, stabil; verlangt `T : Comparable<T>`. Bei `f32` und `f64` steht NaN hinter allen Zahlen, zwei NaN gelten als gleich, ebenso `-0.0` und `0.0` |
 | `sortBy(Func<T, T, i32> cmp) mut` | stabil nach `cmp` |
 | `partitionPoint(Func<T, bool> pred)` | `i64`, die Zahl der Elemente am Anfang, für die `pred` wahr ist; auch an `Slice<T>` (ergänzt am 24.12.2026). Verlangt, dass alle Elemente, für die `pred` wahr ist, vor den anderen stehen, und ruft `pred` nur für logarithmisch viele auf; sonst ist das Ergebnis irgendeine Zahl von 0 bis `length` |
 
 `pop` und `remove` auf einem leeren Vektor bzw. mit ungültigem Index sind Programmfehler.
 
-Ruft eine Methode Code des Programms auf (`equals`, `compareTo` oder ihr Funktionsargument), sind der Vektor und das Argument geliehen, bis sie endet, wie bei jedem Aufruf (Kapitel 5, 4.2 und Sperren für Pfade).
+Ruft eine Methode Code des Programms auf (`equals`, `compareTo` oder ihr Funktionsargument), sind der Vektor und das Argument geliehen, bis sie endet, wie bei jedem Aufruf (Kapitel 5, 4.2 und Sperren für Pfade). Sind die Elemente Verweise `shared K`, sind während `equals`, `compareTo` und `hash` auch die beteiligten Objekte lesend gesperrt; das gilt für alle Sammlungen und Ketten (ergänzt am 24.12.2026).
 
 `sort` und `sortBy` mischen von unten nach oben: zuerst Läufe der Länge 1, dann 2, 4 usw., jeweils von links nach rechts. Jeder Vergleich vergleicht das nächste Element des linken Laufs (Empfänger von `compareTo`, erstes Argument von `cmp`) mit dem nächsten Element des rechten Laufs; das rechte Element wird nur genommen, wenn das Ergebnis größer als null ist. Beide Compiler rufen `compareTo` und `cmp` deshalb mit denselben Argumenten in derselben Reihenfolge auf, und Sortieren braucht Zeit proportional zu `n log n`. Wirft ein Vergleich eine Ausnahme, behält der Vektor seine bisherige Reihenfolge.
 
@@ -257,7 +259,11 @@ public:
 
 Einträge werden in Einfügereihenfolge durchlaufen (V-13.2); `put` mit einem vorhandenen Schlüssel behält die Position. Endet die Lebenszeit der Map, werden die Einträge von hinten nach vorn freigegeben, bei `clear()` von vorn nach hinten; in jedem Eintrag geht der Wert vor dem Schlüssel (ergänzt am 24.12.2026). Eine Klasse, die von `Map` ableitet, hat keine eigenen Felder (R-13.14).
 
-Kosten bei n Einträgen (ergänzt am 24.12.2026): `get`, `at(key)`, `contains` und `put` brauchen im Mittel konstante Zeit. `remove` sucht ebenso schnell und verschiebt danach im Mittel höchstens O(√n) Einträge im Speicher, gleich an welcher Stelle der Eintrag steht. `remove` ruft `hash` nur für den übergebenen Schlüssel auf und `equals` nur für Schlüssel mit demselben Hashwert, in der Reihenfolge der Einträge; werfen sie eine Ausnahme, bleibt die Map, wie sie war.
+Kosten bei n Einträgen (ergänzt am 24.12.2026): `get`, `at(key)`, `contains` und `put` brauchen im Mittel konstante Zeit. `remove` sucht ebenso schnell und verschiebt danach im Mittel höchstens O(√n) Einträge im Speicher, gleich an welcher Stelle der Eintrag steht. `remove` ruft `hash` nur für den übergebenen Schlüssel auf und `equals` nur für Schlüssel mit demselben Hashwert, in der Reihenfolge der Einträge.
+
+Dasselbe gilt für die übrigen Methoden mit einem Schlüssel (`contains`, `get`, `at(key)`, `put`, `getOrPut`): `hash` läuft je Aufruf einmal, für den übergebenen Schlüssel, danach `equals`, und beides geschieht vor jeder Änderung. Wirft eines davon oder die Factory von `getOrPut` eine Ausnahme, bleibt die Map, wie sie war, und ein schon übergebenes eigenes Argument wird freigegeben. Ändert sich der Hashwert eines Schlüssels, während er in der Map liegt, oder ist `equals` keine Gleichheit, ist das kein Programmfehler: Jede Operation endet, und jeder Eintrag wird genau einmal freigegeben; nur welche Schlüssel gefunden werden, ist dann unbestimmt (ergänzt am 24.12.2026).
+
+Gleich sind zwei Schlüssel, wenn `equals` es sagt. Nur für `f32` und `f64`, auch als Element eines Tupels, gilt die Ordnung von `compareTo` (R-13.7) statt des IEEE-Vergleichs: Alle NaN sind ein Schlüssel, ebenso `-0.0` und `0.0`. So findet `get` jeden Schlüssel wieder, den `put` abgelegt hat, und `Map` hält dieselben Schlüssel wie `SortedMap`. Eine Klasse mit einem Gleitkommafeld entscheidet in ihrem `equals` selbst, und `==`, `contains` und `indexOf` eines Vektors behalten den IEEE-Vergleich (ergänzt am 24.12.2026).
 
 `Maps::from<K : Hashable & Equatable<K>, V>(own (K, V)[] entries)` (Klasse `Maps` in `cres.collections`, M45) liefert eine neue Map mit den Paaren von `entries` in ihrer Reihenfolge, nach der Regel von `put`: Ein späteres Paar mit gleichem Schlüssel ersetzt den Wert, der Schlüssel behält die Position seines ersten Auftretens. Die Typargumente folgen aus dem Argument. Die Endoperation `toMap` einer Kette verwendet sie (R-13.112).
 
@@ -275,9 +281,9 @@ Kosten bei n Einträgen (ergänzt am 24.12.2026): `get`, `at(key)`, `contains` u
 | `a.unite(b)` | Alle Elemente aus `a`, gefolgt von den zusätzlichen Elementen aus `b` in deren Reihenfolge. |
 | `a.subtract(b)` | Alle Elemente aus `a`, die in `b` fehlen, in der Reihenfolge von `a`. |
 
-Beide Operanden bleiben erhalten. Die Mitgliedschaft lässt sich in jeder Menge unabhängig ändern. Bei gleichen Elementen aus beiden Operanden behält das Ergebnis den Eintrag aus `a`. Die Elemente werden kopiert, darum verlangen diese drei Methoden `T : Copyable` (R-7.30, `where`), wie bei `SortedSet` (R-13.121; ergänzt am 24.12.2026): Eine Menge eigener Objekte, auch in Tupeln, besitzt ihre Elemente allein; eine zweite Menge kann sie nicht mitbenutzen. Ein geteiltes Objekt in einem Tupel (`Set<(shared K, i64)>`) lebt, bis sein letzter Eintrag entfernt ist.
+Beide Operanden bleiben erhalten. Die Mitgliedschaft lässt sich in jeder Menge unabhängig ändern. Bei gleichen Elementen aus beiden Operanden behält das Ergebnis den Eintrag aus `a`. Die Elemente werden kopiert, darum verlangen diese drei Methoden `T : Copyable` (R-7.30, `where`), wie bei `SortedSet` (R-13.121; ergänzt am 24.12.2026): Eine Menge eigener Objekte, auch in Tupeln, besitzt ihre Elemente allein; eine zweite Menge kann sie nicht mitbenutzen. Ein geteiltes Objekt (`Set<shared K>`, R-4.42, oder in einem Tupel `Set<(shared K, i64)>`) lebt, bis sein letzter Eintrag entfernt ist.
 
-Die Kosten sind die von `Map` (R-13.17): `contains` und `add` brauchen im Mittel konstante Zeit, `remove` verschiebt dazu im Mittel höchstens O(√n) Elemente im Speicher; gehasht wird nur das übergebene Element (ergänzt am 24.12.2026).
+Die Kosten sind die von `Map` (R-13.17): `contains` und `add` brauchen im Mittel konstante Zeit, `remove` verschiebt dazu im Mittel höchstens O(√n) Elemente im Speicher; gehasht wird nur das übergebene Element (ergänzt am 24.12.2026). Auch die Zusagen zu Ausnahmen und zur Gleichheit gelten wie dort: Eine Menge hält höchstens ein NaN, und wirft `hash` oder `equals`, bleibt sie, wie sie war.
 
 ## 7. cres.io und cres.env
 
@@ -296,7 +302,7 @@ public:
 }
 ```
 
-`SaveFile::open(string path)` eröffnet einen Schreibvorgang in einer eigenen temporären Datei im Zielverzeichnis. `writeText(string text)` hängt UTF-8-Text an, `writeBytes(Slice<byte> data)` hängt Bytes an. Erst `commit()` macht den vollständigen Inhalt durch atomares Umbenennen am Zielpfad sichtbar. Auch eine zuvor fehlende Zieldatei entsteht erst dabei; eine vorhandene behält unter Linux und macOS ihre Rechte (ergänzt am 24.12.2026).
+`SaveFile::open(string path)` eröffnet einen Schreibvorgang in einer eigenen temporären Datei im Zielverzeichnis. `writeText(string text)` hängt UTF-8-Text an, `writeBytes(Slice<byte> data)` hängt Bytes an. Erst `commit()` macht den vollständigen Inhalt durch atomares Umbenennen am Zielpfad sichtbar. Auch eine zuvor fehlende Zieldatei entsteht erst dabei, mit den Rechten, die `File::writeText` ihr gäbe; eine vorhandene behält unter Linux und macOS ihre Rechte (ergänzt am 24.12.2026).
 
 `cancel()` und der Destruktor verwerfen einen offenen Schreibvorgang. Das gilt auch beim Verlassen eines Blocks durch eine Exception. Ein Schreib- oder Commitfehler beendet den Vorgang mit einer `IOException`; eine vorhandene Zieldatei behält dann ihren Inhalt. Weitere Schreib- oder Commitversuche auf einem beendeten Vorgang werfen ebenfalls eine `IOException`. `cancel()` kann mehrfach aufgerufen werden.
 
@@ -471,7 +477,7 @@ public:
 | `equals(a, b)` | elementweiser Vergleich zweier Slices (Equatable); `true` bei gleicher Länge und gleichen Elementen in gleicher Reihenfolge. Füllt die Lücke, dass Arrays kein `==` haben (V-4.8). |
 | `compare(a, b)` | `a.compareTo(b)`; erlaubt einem Lambda, Werte eines Typparameters oder eines Grundtyps nach R-13.7 zu vergleichen (M46). |
 | `sortOrder(keys, descending)`, `sortOrderWith(n, cmp, descending)` | die Stellen 0 … n − 1 in der Reihenfolge eines stabilen Sortierens nach `keys` bzw. `cmp` auf Stellen, **von hinten**: die letzte Stelle steht vorn, damit `pop()` sie der Reihe nach liefert. Auch absteigend ist es stabil (gleiche Schlüssel behalten die Reihenfolge ihrer Stellen). Die sortierenden Stufen nutzen sie (R-13.118). |
-| `permute(v, order)` | ordnet `v` an Ort und Stelle um, so dass danach `v[i]` das frühere `v[order[i]]` ist; `order` ist eine Permutation von 0 … `v.length` − 1. |
+| `permute(v, order)` | ordnet `v` an Ort und Stelle um, so dass danach `v[i]` das frühere `v[order[i]]` ist; ist `order` keine Permutation von 0 … `v.length` − 1, ist das ein Programmfehler (`FailError`), bevor sich etwas ändert (präzisiert am 24.12.2026). |
 
 Beide Grenzen sind relativ zum Slice und erfordern logarithmisch viele Vergleiche. Bei einem leeren Slice liefern beide `0`. Alle mit `x` gleich vergleichenden Elemente liegen im halboffenen Bereich `[lowerBound(s, x), upperBound(s, x))`. Fehlt `x`, liefern beide dieselbe Einfügeposition.
 
@@ -523,7 +529,7 @@ public:
 | `trunc(x)` | ganzzahliger Anteil Richtung null |
 | `round(x)` | nächstliegende ganze Zahl; bei genau .5 von null weg (2.5 → 3, −2.5 → −3) |
 
-Die Rundungsfunktionen liefern exakte ganzzahlige Werte. Für alle gilt: NaN bleibt NaN, ±∞ bleibt ±∞, und ±0 bleibt ±0 (das Vorzeichen von null bleibt erhalten).
+Die Rundungsfunktionen liefern exakte ganzzahlige Werte. Für alle gilt: NaN bleibt NaN, ±∞ bleibt ±∞, und ±0 bleibt ±0 (das Vorzeichen von null bleibt erhalten). Ein negativer Wert, der zu null gerundet wird, ergibt −0 (`Math::ceil(-0.5)`), wie in IEEE 754 (präzisiert am 24.12.2026).
 
 **R-13.29 (clamp).** `clamp(x, lo, hi)` begrenzt x auf das Intervall `[lo, hi]`: kleiner als lo → lo, größer als hi → hi, sonst x. `lo <= hi` wird verlangt; `lo > hi` ist ein Programmfehler (`FailError`). Ist x NaN, bleibt das Ergebnis NaN.
 
@@ -1283,7 +1289,7 @@ Stellen zählen Zeichen wie überall in `string`. `equalsIgnoreCase` und `compar
 | `isEmpty()` | `bool` | `length == 0` |
 | `lastIndexOf(T x)` | `i64?` | Stelle des letzten Elements, das gleich `x` ist; verlangt `Equatable` wie `indexOf` (R-13.16) |
 | `append(own T[] other) mut` | `void` | Verschiebt alle Elemente von `other` in ihrer Reihenfolge ans Ende; geht für jeden Elementtyp |
-| `reserve(i64 capacity) mut` | `void` | Schafft Platz für `capacity` Elemente; keine sichtbare Wirkung außer Laufzeit und Speicher. Ein negatives `capacity` wirft eine `ArgumentException` |
+| `reserve(i64 capacity) mut` | `void` | Schafft Platz für `capacity` Elemente; keine sichtbare Wirkung außer Laufzeit und Speicher. Mehr, als der Rechner hergibt, bleibt ohne Wirkung und ist kein Speichermangel (R-12.10; präzisiert am 24.12.2026). Ein negatives `capacity` wirft eine `ArgumentException` |
 | `swap(i64 i, i64 j) mut` | `void` | Tauscht die Elemente an `i` und `j`; gleiche Stellen sind erlaubt, eine Stelle außerhalb des Vektors ist ein `IndexError` |
 
 Ein Abschnitt eines Vektors wird mit der Bereichssyntax `v[a..b]` aus Kapitel 4 geschrieben; eine Methode `slice` gibt es nicht (V-13.72).
@@ -1501,7 +1507,7 @@ Die Nachbarn, `first` und `last` liefern `null`, wenn es keinen solchen Eintrag 
 
 **R-13.123 (`PriorityQueue`).** `PriorityQueue<T : Comparable<T>>`, eingebunden mit `using cres.collections.PriorityQueue;`, ist ein binärer Heap. `constructor()` liefert das kleinste Element zuerst, `constructor(bool largestFirst)` mit `true` das größte. `push(own T x) mut`, `pop() mut` (`own T`; auf einer leeren Warteschlange ein Programmfehler `IndexError` wie bei `Deque.popFront`), `peek()` (`ref T?`), `length`, `isEmpty`, `clear`. Elemente gleichen Rangs kommen in keiner festgelegten Reihenfolge heraus, aber in allen Implementierungen in derselben, weil sie aus dem Quelltext der Bibliothek folgt. Die Warteschlange ist iterierbar als `Iterable<T, i64>` in der inneren Reihenfolge des Heaps, die nicht sortiert ist; wer die Elemente geordnet entnehmen will, ruft `pop`. In derselben inneren Reihenfolge geben das Ende der Warteschlange und `clear` die Elemente frei (ergänzt am 24.12.2026).
 
-**R-13.124 (Zusagen rund um den Vergleich).** Wirft `compareTo` während `put`, `getOrPut`, `add`, `push`, `remove`, `pop`, einer Nachbarabfrage, `seek` oder `from` eine Ausnahme, bleibt die Sammlung, wie sie war, und ein schon übergebenes eigenes Argument wird freigegeben; `from` gibt die noch nicht eingefügten Elemente und die Teilsammlung frei. Die Vergleiche geschehen vor jeder Änderung. Ist `compareTo` keine Ordnung (etwa nicht transitiv), ist das kein Programmfehler: Jede Operation endet, und jedes Element wird genau einmal freigegeben; nur die Reihenfolge und welche Elemente gefunden werden, sind dann unbestimmt. `compareTo` erreicht die Sammlung nicht, sie ist während der Operation geliehen (Kapitel 5, Satz 5.2).
+**R-13.124 (Zusagen rund um den Vergleich).** Wirft `compareTo` während `put`, `getOrPut`, `add`, `push`, `remove`, `pop`, einer Nachbarabfrage, `seek` oder `from` eine Ausnahme, bleibt die Sammlung, wie sie war, und ein schon übergebenes eigenes Argument wird freigegeben; `from` gibt die noch nicht eingefügten Elemente und die Teilsammlung frei. Die Vergleiche geschehen vor jeder Änderung. Ist `compareTo` keine Ordnung (etwa nicht transitiv oder mit wechselnden Antworten für dasselbe Paar; präzisiert am 24.12.2026), ist das kein Programmfehler: Jede Operation endet, und jedes Element wird genau einmal freigegeben; nur die Reihenfolge und welche Elemente gefunden werden, sind dann unbestimmt. `compareTo` erreicht die Sammlung nicht, sie ist während der Operation geliehen (Kapitel 5, Satz 5.2).
 
 **R-13.125 (`seqFrom` ohne `SortedIterable`).** `x.seqFrom(k)` auf einer Quelle, deren statischer Typ weder `SortedIterable` noch eine eigene Methode `seqFrom` mit einem Parameter hat (ein Vektor, eine `Map`, ein `Set`, ein `string`), ist ein Fehler an `seqFrom`.
 
@@ -1571,10 +1577,10 @@ export mixin Seekable {
 - `flush()` tut nichts: Diese Klassen puffern nicht.
 - Für ein herausgenommenes Ende gilt R-13.74: Nach `takeReader()` bzw. `takeWriter()` sind `readInto` bzw. `writeBytes` auf dem `TcpStream` ein Programmfehler.
 
-**R-13.138 (Puffer).** `new BufferedReader(own ByteReader inner)` und `new BufferedWriter(own ByteWriter inner)` legen einen Puffer von 64 KiB vor einen Strom, mit einem zweiten Argument `i64 capacity` einen Puffer dieser Größe; `capacity` unter 1 wirft eine `ArgumentException`. Der innere Strom gehört dem Puffer und wird mit ihm freigegeben.
+**R-13.138 (Puffer).** `new BufferedReader(own ByteReader inner)` und `new BufferedWriter(own ByteWriter inner)` legen einen Puffer von 64 KiB vor einen Strom, mit einem zweiten Argument `i64 capacity` einen Puffer bis zu dieser Größe; `capacity` unter 1 wirft eine `ArgumentException`. `capacity` ist eine Obergrenze, kein Bedarf (präzisiert am 24.12.2026): Der Puffer beginnt mit höchstens 64 KiB und wächst nur mit den Bytes, die er aufnimmt. Der innere Strom gehört dem Puffer und wird mit ihm freigegeben.
 
-- `BufferedReader.readInto(out)` liefert aus dem Puffer, solange er Bytes hält, ohne den inneren Strom zu fragen. Ist er leer, füllt ein Aufruf von `readInto` des inneren Stroms ihn; ist `out` dabei nicht kleiner als der Puffer, geht der Aufruf am Puffer vorbei direkt in `out`.
-- `BufferedWriter.writeBytes(data)` sammelt im Puffer. Passt `data` nicht mehr hinein, schreibt es zuerst den Puffer in einem Stück an den inneren Strom; ist `data` nicht kleiner als der Puffer, geht es danach ohne Umweg an den inneren Strom. Die Reihenfolge der Bytes bleibt.
+- `BufferedReader.readInto(out)` liefert aus dem Puffer, solange er Bytes hält, ohne den inneren Strom zu fragen. Ist er leer, füllt ein Aufruf von `readInto` des inneren Stroms ihn; hat die letzte Füllung ihn ganz gebraucht, ist er dabei doppelt so groß, höchstens `capacity`. Ist `out` nicht kleiner als `capacity`, geht der Aufruf stattdessen am Puffer vorbei direkt in `out`.
+- `BufferedWriter.writeBytes(data)` sammelt im Puffer. Enthielte er mit `data` mehr als `capacity` Bytes, schreibt es zuerst den Puffer in einem Stück an den inneren Strom; ist `data` nicht kleiner als `capacity`, geht es danach ohne Umweg an den inneren Strom. Die Reihenfolge der Bytes bleibt.
 - `BufferedWriter.flush()` schreibt den Puffer aus und ruft `flush()` des inneren Stroms. Wirft der innere Strom beim Ausschreiben, ist der Puffer danach leer: Ein Teil ist womöglich schon geschrieben, ein zweiter Versuch schriebe ihn doppelt.
 
 **R-13.139 (Freigabe gepufferter Schreiber).** Der Destruktor von `BufferedWriter` schreibt aus, was noch im Puffer liegt, ruft aber nicht `flush()` des inneren Stroms; der wird direkt danach freigegeben und tut dabei, was seine eigene Freigabe tut. Scheitert das Ausschreiben, gehen die Bytes ohne Ausnahme verloren (V-13.91): Eine Ausnahme aus einem Destruktor beendete das Programm (V-11). Dasselbe gilt für `TextWriter` und für den Puffer der Laufzeit in `FileWriter`. Wer Fehler sehen will, ruft vorher `flush()`.

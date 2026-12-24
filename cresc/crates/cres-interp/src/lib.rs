@@ -22,6 +22,7 @@ mod console;
 pub mod ffi;
 mod files;
 mod literals;
+pub mod memory;
 mod stdlib;
 mod save_file;
 mod sync;
@@ -113,7 +114,7 @@ fn run_with_console(p: &'static Program, release: bool, check: bool, args: Vec<S
             w.acquire();
             let mut it = Interp::new(p, release, w, 0);
             it.check = check;
-            let exit = it.main(&args);
+            let exit = memory::ended_by(w, || it.main(&args));
             w.st().procs.kill_all();
             let (stdout, stderr) = std::mem::replace(&mut w.st().console, Console::Stdio).into_output();
             drop(it);
@@ -134,17 +135,18 @@ fn run_with_console(p: &'static Program, release: bool, check: bool, args: Vec<S
     }
 }
 
-/// Dezimalziffern nach Unicode (Kategorie Nd, R-13.12): Anfänge der Läufe von je zehn Ziffern
-const DIGIT0: [u32; 68] = [
+/// Dezimalziffern nach Unicode 16.0 (Kategorie Nd, R-13.12): Anfänge der Läufe von je zehn Ziffern
+const DIGIT0: [u32; 76] = [
     0x30, 0x660, 0x6F0, 0x7C0, 0x966, 0x9E6, 0xA66, 0xAE6,
     0xB66, 0xBE6, 0xC66, 0xCE6, 0xD66, 0xDE6, 0xE50, 0xED0,
     0xF20, 0x1040, 0x1090, 0x17E0, 0x1810, 0x1946, 0x19D0, 0x1A80,
     0x1A90, 0x1B50, 0x1BB0, 0x1C40, 0x1C50, 0xA620, 0xA8D0, 0xA900,
-    0xA9D0, 0xA9F0, 0xAA50, 0xABF0, 0xFF10, 0x104A0, 0x10D30, 0x11066,
-    0x110F0, 0x11136, 0x111D0, 0x112F0, 0x11450, 0x114D0, 0x11650, 0x116C0,
-    0x11730, 0x118E0, 0x11950, 0x11C50, 0x11D50, 0x11DA0, 0x11F50, 0x16A60,
-    0x16AC0, 0x16B50, 0x1D7CE, 0x1D7D8, 0x1D7E2, 0x1D7EC, 0x1D7F6, 0x1E140,
-    0x1E2F0, 0x1E4F0, 0x1E950, 0x1FBF0,
+    0xA9D0, 0xA9F0, 0xAA50, 0xABF0, 0xFF10, 0x104A0, 0x10D30, 0x10D40,
+    0x11066, 0x110F0, 0x11136, 0x111D0, 0x112F0, 0x11450, 0x114D0, 0x11650,
+    0x116C0, 0x116D0, 0x116DA, 0x11730, 0x118E0, 0x11950, 0x11BF0, 0x11C50,
+    0x11D50, 0x11DA0, 0x11F50, 0x16130, 0x16A60, 0x16AC0, 0x16B50, 0x16D70,
+    0x1CCF0, 0x1D7CE, 0x1D7D8, 0x1D7E2, 0x1D7EC, 0x1D7F6, 0x1E140, 0x1E2F0,
+    0x1E4F0, 0x1E5F1, 0x1E950, 0x1FBF0,
 ];
 
 fn is_unicode_digit(c: char) -> bool {
@@ -154,6 +156,28 @@ fn is_unicode_digit(c: char) -> bool {
 
 /// Meldung von `OutputError`, wenn niemand mehr liest, was das Programm schreibt (geschlossene Pipe)
 const OUTPUT_CLOSED: &str = "standard output is closed";
+
+/// Einfache Abbildung eines Zeichens auf Großschreibung (R-13.12): Hat die volle Abbildung mehrere
+/// Zeichen (`ß` → `SS`), bleibt es, wie es ist; nur griechische Buchstaben mit Iota darunter haben
+/// daneben eine einfache, ihre Titelform.
+fn simple_upper(c: char) -> char {
+    let mut full = c.to_uppercase();
+    let first = full.next().unwrap_or(c);
+    if full.next().is_none() {
+        return first;
+    }
+    match c {
+        '\u{1F80}'..='\u{1FAF}' if c as u32 & 8 == 0 => char::from_u32(c as u32 + 8).unwrap_or(c),
+        '\u{1FB3}' | '\u{1FC3}' | '\u{1FF3}' => char::from_u32(c as u32 + 9).unwrap_or(c),
+        _ => c,
+    }
+}
+
+/// Einfache Abbildung auf Kleinschreibung; mehrteilig ist die volle nur bei `İ`, dessen einfache
+/// Abbildung ihr erstes Zeichen ist.
+fn simple_lower(c: char) -> char {
+    c.to_lowercase().next().unwrap_or(c)
+}
 
 pub struct Fatal {
     pub name: &'static str,
@@ -533,6 +557,8 @@ struct Interp {
     instances: HashMap<(DefId, DefId), Rc<Vec<Ty>>>,
     /// Fassungen von `equals` und `compareTo` je Klasse und Obertyp (`compares_with`)
     comparers: HashMap<(DefId, &'static str), Vec<(Ty, Option<Rc<MethodInfo>>)>>,
+    /// Equatable, Comparable und Hashable: ihre Aufrufe sperren ihr Objekt (`lend`)
+    order_mixins: [Option<DefId>; 3],
     /// Vergleichstyp der laufenden Suche oder des laufenden Operators: das `T` von `Equatable<T>`
     /// bzw. `Comparable<T>`. Gebraucht wird er nur, wenn eine Klasse des Programms eines davon mit
     /// verschiedenen Typargumenten importiert (`several_cmp`).
@@ -660,14 +686,63 @@ fn prim_of_value(v: &Value) -> Option<P> {
     })
 }
 
+/// Text einer Gleitkommazahl (R-13.11)
 fn fmt_f64(x: f64) -> String {
     if x.is_nan() {
         "NaN".into()
     } else if x.is_infinite() {
         if x > 0.0 { "Infinity".into() } else { "-Infinity".into() }
     } else {
-        format!("{x}")
+        let bits = x.to_bits();
+        even_tie(format!("{x}"), bits & ((1 << 52) - 1), (bits >> 52 & 0x7ff) as i32, 52, 1075, |t| t.parse::<f64>() == Ok(x))
     }
+}
+
+fn fmt_f32(x: f32) -> String {
+    if !x.is_finite() {
+        return fmt_f64(x as f64);
+    }
+    let bits = x.to_bits();
+    even_tie(format!("{x}"), (bits & ((1 << 23) - 1)) as u64, (bits >> 23 & 0xff) as i32, 23, 150, |t| t.parse::<f32>() == Ok(x))
+}
+
+/// `text` ist die kürzeste Darstellung eines Werts mit der Mantisse `m` (`prec` Bits) und dem
+/// Exponenten `ex` (um `bias` verschoben). Liegt er genau in der Mitte zwischen zwei gleich kurzen,
+/// rundet Rust auf; hier gilt die mit gerader letzter Ziffer (R-13.11), sofern auch sie sich wieder
+/// zum selben Wert liest (`same`).
+fn even_tie(text: String, m: u64, ex: i32, prec: u32, bias: i32, same: impl Fn(&str) -> bool) -> String {
+    let mut m = if ex > 0 { m | 1 << prec } else { m };
+    let mut e = ex.max(1) - bias;
+    while m != 0 && m & 1 == 0 {
+        m >>= 1;
+        e += 1;
+    }
+    // In der Mitte hat der Wert m * 2^e eine Ziffer mehr als der Text, also höchstens 18, und die
+    // letzte ist eine 5: höchstens 25 Nachkommastellen oder ein Vielfaches von 5^(e+1).
+    if m == 0 || !(-25..=21).contains(&e) {
+        return text;
+    }
+    let digits = text.trim_start_matches('-');
+    let (whole, part) = digits.split_once('.').unwrap_or((digits, ""));
+    let places = part.len().max(-e.min(0) as usize) as u32;
+    let zeros = if part.is_empty() { whole.len() - whole.trim_end_matches('0').len() } else { 0 };
+    // Wert, Text und die letzte Stelle des Texts, alle mal 10^places
+    let value = if e >= 0 { (m as u128) << e } else { m as u128 * 5u128.pow(-e as u32) };
+    let value = value * 10u128.pow(places - -e.min(0) as u32);
+    let unit = 10u128.pow(places - part.len() as u32 + zeros as u32);
+    let shown = format!("{whole}{part}").parse::<u128>().unwrap_or(0) * 10u128.pow(places - part.len() as u32);
+    if shown.abs_diff(value) * 2 != unit || shown / unit % 2 == 0 {
+        return text;
+    }
+    let other = if shown > value { shown - unit } else { shown + unit } / 10u128.pow(places - part.len() as u32);
+    let mut t = format!("{other:0>width$}", width = part.len() + 1);
+    if !part.is_empty() {
+        t.insert(t.len() - part.len(), '.');
+    }
+    if text.starts_with('-') {
+        t.insert(0, '-');
+    }
+    if same(&t) { t } else { text }
 }
 
 fn to_text(v: &Value) -> String {
@@ -675,9 +750,7 @@ fn to_text(v: &Value) -> String {
         Value::Bool(b) => b.to_string(),
         Value::Char(c) => c.to_string(),
         Value::Byte(b) => b.to_string(),
-        Value::F32(x) => {
-            if x.is_finite() { format!("{x}") } else { fmt_f64(*x as f64) }
-        }
+        Value::F32(x) => fmt_f32(*x),
         Value::F64(x) => fmt_f64(*x),
         Value::Str(s) => s.to_string(),
         Value::Null => "null".into(),
@@ -692,7 +765,7 @@ impl Interp {
             p, release, frames: Vec::new(), scopes: Vec::new(), spare_scopes: Vec::new(),
             spare_bindings: Vec::new(), temps: Vec::new(), layouts: HashMap::new(),
             fields_by_site: vec![Vec::new(); p.ws.files.len()], other_field_indices: HashMap::new(),
-            virtual_methods: HashMap::new(), iter_methods: HashMap::new(), instances: HashMap::new(), comparers: HashMap::new(), cmp_ty: None, several_cmp: None, via_args: Vec::new(), statics: HashMap::new(), fatals: Cell::new(0), aborting: Cell::new(false), cb_outside: false, cb_failed: None,
+            virtual_methods: HashMap::new(), iter_methods: HashMap::new(), instances: HashMap::new(), comparers: HashMap::new(), order_mixins: ["cres.core.Equatable", "cres.core.Comparable", "cres.core.Hashable"].map(|n| p.std_def(n)), cmp_ty: None, several_cmp: None, via_args: Vec::new(), statics: HashMap::new(), fatals: Cell::new(0), aborting: Cell::new(false), cb_outside: false, cb_failed: None,
             pending_back: Vec::new(), pending_held: Vec::new(), path_refs: Vec::new(), kept: None, hold_path: None, asked: Vec::new(), check: false,
             pending_targs: Vec::new(), heap: Vec::new(), shared_used: false,
         }
@@ -1346,6 +1419,23 @@ impl Interp {
 
     fn release(o: &ORef, mutable: bool) {
         o.lock.set(if mutable { 0 } else { (o.lock.get() - 1).max(0) });
+    }
+
+    /// Hinter einem Typparameter (Elemente, Schlüssel, `T`) kann ein Verweis `shared X` stehen, den
+    /// der statische Typ nicht zeigt: Solange `equals`, `compareTo` oder `hash` eines solchen
+    /// Objekts läuft, ist es lesend gesperrt, ebenso das Argument. Ist es schon gesperrt, hält die
+    /// Sperre länger als der Aufruf.
+    fn lend<'a>(&self, vs: impl IntoIterator<Item = &'a Value>) -> Held {
+        let mut held = Held::new();
+        for v in vs {
+            if let Value::Obj(o, Form::Own | Form::Borrow | Form::Shared) = v {
+                if o.rc.get() > 0 && o.lock.get() == 0 {
+                    o.lock.set(1);
+                    held.push((o.clone(), false));
+                }
+            }
+        }
+        held
     }
 
     /// Zugriff auf einen Ort mit shared-Wurzel prüfen.
@@ -4182,10 +4272,19 @@ impl Interp {
     }
 
     fn equal(&mut self, a: &Value, b: &Value) -> R<bool> {
+        self.equal_as(a, b, false)
+    }
+
+    /// Wie `==`; mit `key` als Schlüssel einer Sammlung (R-13.17), dann sind alle NaN gleich, auch
+    /// in Tupeln
+    fn equal_as(&mut self, a: &Value, b: &Value, key: bool) -> R<bool> {
         // M63 (R-4.50): Geteilte Werte vergleichen nach dem Inhalt; die Identität fragt same
         if a.cell().is_some() || b.cell().is_some() {
+            let held = self.lend([a, b]);
             let (x, y) = (a.clone().opened(), b.clone().opened());
-            return self.equal(&x, &y);
+            let r = self.equal_as(&x, &y, key);
+            Self::release_all(&held);
+            return r;
         }
         Ok(match (a, b) {
             (Value::Null, Value::Null) => true,
@@ -4200,7 +4299,7 @@ impl Interp {
                 let whole = self.cmp_ty.clone();
                 for (i, (x, y)) in xs.iter().zip(ys).enumerate() {
                     self.cmp_ty = element_ty(&whole, i);
-                    let same = self.equal(x, y);
+                    let same = self.equal_as(x, y, key);
                     self.cmp_ty.clone_from(&whole);
                     if !same? {
                         return Ok(false);
@@ -4212,7 +4311,9 @@ impl Interp {
                 match self.compares_with(o, "cres.core.Equatable", "equals") {
                     Some(m) => {
                         let ty = self.cmp_ty.clone();
+                        let held = self.lend([a, b]);
                         let r = self.call_method(&m, Some(a.view()), &mut [b.view()]);
+                        Self::release_all(&held);
                         self.cmp_ty = ty;
                         r?.as_bool()
                     }
@@ -4224,7 +4325,7 @@ impl Interp {
                 (Some(_), Some(_), Some(pa), Some(pb)) => {
                     let p = ty::common_numeric(pa, pb).unwrap_or(pa);
                     if ty::is_float(p) {
-                        a.as_f64() == b.as_f64()
+                        a.as_f64() == b.as_f64() || key && float_of(a).is_some_and(f64::is_nan) && float_of(b).is_some_and(f64::is_nan)
                     } else {
                         a.as_i128() == b.as_i128()
                     }
@@ -4238,8 +4339,11 @@ impl Interp {
         use std::cmp::Ordering;
         // M63 (R-4.50): Geteilte Werte ordnen nach dem Inhalt
         if a.cell().is_some() || b.cell().is_some() {
+            let held = self.lend([a, b]);
             let (x, y) = (a.clone().opened(), b.clone().opened());
-            return self.compare(&x, &y);
+            let r = self.compare(&x, &y);
+            Self::release_all(&held);
+            return r;
         }
         Ok(match (a, b) {
             (Value::Char(x), Value::Char(y)) => x.cmp(y),
@@ -4265,7 +4369,9 @@ impl Interp {
                 }
                 let Some(m) = self.compares_with(o, "cres.core.Comparable", "compareTo") else { return Err(self.internal("compareTo is missing")) };
                 let ty = self.cmp_ty.clone();
+                let held = self.lend([a, b]);
                 let r = self.call_method(&m, Some(a.view()), &mut [b.view()]);
+                Self::release_all(&held);
                 self.cmp_ty = ty;
                 r?.as_i128().unwrap_or(0).cmp(&0)
             }
@@ -4987,7 +5093,10 @@ impl Interp {
             }
             _ => None,
         };
+        // equals, compareTo und hash über einen Typparameter
+        let lent = if self.order_mixins.contains(&Some(m.owner)) { self.lend(recv.iter().chain(vals.iter())) } else { Held::new() };
         let r = self.call_method(target.as_deref().unwrap_or(m), recv.map(|r| r.view()), vals);
+        Self::release_all(&lent);
         self.write_back(back, vals);
         r
     }
@@ -5352,9 +5461,8 @@ impl Interp {
                 }
                 "equalsIgnoreCase" | "compareIgnoreCase" => {
                     // Zeichen für Zeichen nach char.toLower() (R-13.12), ohne Sprachregeln
-                    let low = |c: char| c.to_lowercase().next().unwrap_or(c);
                     let other = arg_str(0);
-                    let ord = st.chars().map(low).cmp(other.chars().map(low));
+                    let ord = st.chars().map(simple_lower).cmp(other.chars().map(simple_lower));
                     if name == "equalsIgnoreCase" {
                         Value::Bool(ord == std::cmp::Ordering::Equal)
                     } else {
@@ -5439,8 +5547,8 @@ impl Interp {
                 "isWhitespace" => Value::Bool(c.is_whitespace()),
                 "isUpper" => Value::Bool(c.is_uppercase()),
                 "isLower" => Value::Bool(c.is_lowercase()),
-                "toUpper" => Value::Char(c.to_uppercase().next().unwrap_or(*c)),
-                "toLower" => Value::Char(c.to_lowercase().next().unwrap_or(*c)),
+                "toUpper" => Value::Char(simple_upper(*c)),
+                "toLower" => Value::Char(simple_lower(*c)),
                 "digitValue" => {
                     let radix = self.radix_arg(&args[0])?;
                     match c.to_digit(36) {
@@ -5629,8 +5737,8 @@ impl Interp {
             }
             "reserve" => {
                 let a = args[0].as_i128().unwrap_or(-1);
-                if !(0..=1i128 << 40).contains(&a) {
-                    return self.throw_std("cres.core.ArgumentException", "reserve: invalid capacity");
+                if a < 0 {
+                    return self.throw_std("cres.core.ArgumentException", &format!("capacity must be at least 0: {a}"));
                 }
                 Ok(Value::Void)
             }

@@ -87,7 +87,7 @@ Eigene Exceptions erben direkt oder indirekt von `Exception` und können weitere
 
 ## 6. Programmfehler und Programmende
 
-**R-9.14 (Abbruch).** Bei einem Programmfehler wird wie in R-9.11 aufgeräumt: Variablen werden freigegeben, Destruktoren und `finally`-Blöcke laufen, aber kein `catch` wird gewählt. Danach endet das Programm mit einer Meldung auf der Fehlerausgabe und dem Exit-Code **2**. Nur ein Rückruf von C auf einem fremden Thread beendet das Programm, ohne dass aufgeräumt wird (R-15.27). Entsteht beim Aufräumen ein weiterer Programmfehler oder verlässt eine Exception einen Destruktor oder `finally`-Block, endet das Programm sofort.
+**R-9.14 (Abbruch).** Bei einem Programmfehler wird wie in R-9.11 aufgeräumt: Variablen werden freigegeben, Destruktoren und `finally`-Blöcke laufen, aber kein `catch` wird gewählt. Danach endet das Programm mit einer Meldung auf der Fehlerausgabe und dem Exit-Code **2**. Nur Speichermangel (Kapitel 12, R-12.10) und ein Rückruf von C auf einem fremden Thread (R-15.27) beenden das Programm, ohne dass aufgeräumt wird. Entsteht beim Aufräumen ein weiterer Programmfehler oder verlässt eine Exception einen Destruktor oder `finally`-Block, endet das Programm sofort.
 
 **R-9.15 (Ungefangene Exception).** Verlässt eine Exception `main`, endet das Programm nach dem Aufräumen mit `describe()` der Exception auf der Fehlerausgabe und dem Exit-Code **1**. Wirft `describe()` dabei selbst eine Exception, steht ersatzweise der Klassenname mit dem Feld `message` der ursprünglichen Exception und dem Zusatz `(describe() threw X)` auf der Fehlerausgabe, wobei `X` der Klassenname der zweiten Exception ist; die zweite Exception wird freigegeben, und der Exit-Code bleibt 1.
 

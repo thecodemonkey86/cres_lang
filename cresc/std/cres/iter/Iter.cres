@@ -166,10 +166,14 @@ public:
         if (size < 1) { fail("windowed: size must be at least 1"); }
         if (step < 1) { fail("windowed: step must be at least 1"); }
         shared T[][] result = [];
-        for (i64 start = 0; start + size <= source.length; start = start + step) {
+        i64 start = 0;
+        while (source.length - start >= size) {
             shared T[] window = [];
             for (i64 i = start; i < start + size; i++) { window.push(source[i]); }
             result.push(window);
+            // start + step kann über i64 hinausgehen
+            if (step > source.length - start) { break; }
+            start = start + step;
         }
         return result;
     }

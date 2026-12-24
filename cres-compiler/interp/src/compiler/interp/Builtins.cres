@@ -501,8 +501,8 @@ public:
         }
         if (name == "reserve") {
             Wide w = Ops::wideOf(args[0]);
-            if (w.neg || w.hi != 0 || w.lo > 1099511627776) {
-                throw it.stdException("cres.core.ArgumentException", "reserve: invalid capacity");
+            if (w.neg) {
+                throw it.stdException("cres.core.ArgumentException", "capacity must be at least 0: " + w.text());
             }
             return it.vVoid;
         }

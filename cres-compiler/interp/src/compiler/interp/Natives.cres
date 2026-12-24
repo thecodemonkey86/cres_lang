@@ -306,10 +306,7 @@ public:
             if (name == "fixed") {
                 i64 d = intArg(args, 1);
                 if (d < 0) {
-                    d = 0;
-                }
-                if (d > 300) {
-                    d = 300;
+                    throw it.stdException("cres.core.ArgumentException", "digits must be at least 0: " + d.toString());
                 }
                 return Val::ofStr(Fmt::fixed(floatArg(args, 0), cast<i32>(d)));
             }
@@ -1740,8 +1737,8 @@ public:
         }
         shared Obj? o = v.o;
         if (o != null && o.cls == Obj::CELL) {
-            // M63 (R-4.50): ein geteilter Wert hasht nach seinem Inhalt
-            return hashValue(mut it, Val::open(v));
+            shared Val nothing = it.vNull;
+            return Ops::inCells(mut it, v, nothing, 3);
         }
         if (o == null || o.cls < 0) {
             return 0;
@@ -1751,7 +1748,7 @@ public:
             return 0;
         }
         shared Val[] none = [];
-        shared Val r = it.callCode(code, Val::view(v), none);
+        shared Val r = Ops::lentCall(mut it, code, Val::view(v), none);
         if (Tag::isInt(r.k)) {
             return r.x;
         }
@@ -2032,7 +2029,7 @@ public:
                 continue;
             }
             shared Val k = keyAt(mut it, o, i, map);
-            if (Ops::equal(mut it, k, key)) {
+            if (Ops::sameKey(mut it, k, key)) {
                 return i;
             }
         }
@@ -2095,10 +2092,9 @@ public:
         if (f >= 0) {
             it.dropValue(x);
         } else {
+            // hash läuft je Operation einmal (R-13.17)
             i64 pos = o.slots.length;
-            if (x.k >= Tag::OBJ) {
-                addToIndex(mut it, o, x, pos);
-            } else if (fresh) {
+            if (fresh) {
                 h.first.put(hv, pos);
             } else {
                 addH(h, hv, pos);
@@ -2211,11 +2207,7 @@ public:
                 it.dropValue(key);
             } else {
                 i64 pos = o.slots.length;
-                if (key.k >= Tag::OBJ) {
-                    // wie cresc und der native Code: ein neuer Schlüssel mit eigenem hash wird
-                    // beim Eintragen noch einmal gehasht (M33)
-                    addToIndex(mut it, o, key, pos);
-                } else if (fresh) {
+                if (fresh) {
                     h.first.put(hv, pos);
                 } else {
                     addH(h, hv, pos);
@@ -2241,8 +2233,11 @@ public:
             shared Val nothing = it.vVoid;
             // M52: wirft hash, equals oder die Fabrik, wird der eigene Schlüssel freigegeben (wie put)
             i64 f = -1;
+            i64 hv = 0;
+            shared Host h = Natives::hostOf(o);
             try {
-                f = find(mut it, o, key, true);
+                hv = hashValue(mut it, key);
+                f = findH(mut it, o, h, hv, key, true);
             } catch (Unwind u) {
                 throw dropTaken(mut it, u, key, nothing);
             }
@@ -2261,11 +2256,7 @@ public:
                     throw dropTaken(mut it, u, key, nothing);
                 }
                 f = o.slots.length;
-                try {
-                    addToIndex(mut it, o, key, f);
-                } catch (Unwind u) {
-                    throw dropTaken(mut it, u, key, value);
-                }
+                addH(h, hv, f);
                 shared Val[] fields = [key, value];
                 if (it.entryCls < 0) {
                     it.entryCls = Natives::stdDef(mut it, "cres.collections.Entry");

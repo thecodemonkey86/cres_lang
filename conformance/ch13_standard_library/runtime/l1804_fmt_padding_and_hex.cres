@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.15, R-13.101, R-13.30, R-7.17
+// Erwartet: Ausgabe "[abc] [abc] [abc] [abc]\n[xxabc] [abcxx] [-0042] [   NaN]\nff ff ff ff ffffffffffffffff\n[] [] abab"; Exit-Code 0
+// Eine sehr kleine Breite füllt nichts auf und läuft nicht über; hex nimmt ein Literal und jede
+// Ganzzahl; ein leerer Text beliebig oft wiederholt ist sofort fertig.
+using cres.fmt.Fmt;
+using cres.text.Text;
+
+i32 main(string[] args) {
+    print("[" + Fmt::padLeft("abc", i64::MIN, 'x') + "] [" + Fmt::padRight("abc", i64::MIN + 2, 'x') + "] ["
+        + Fmt::padLeft("abc", i64::MIN) + "] [" + Fmt::padZero("abc", i64::MIN) + "]");
+    print("[" + Fmt::padLeft("abc", 5, 'x') + "] [" + Fmt::padRight("abc", 5, 'x') + "] [" + Fmt::padZero("-42", 5) + "] ["
+        + Fmt::padZero("NaN", 6) + "]");
+    ui8 a = 255;
+    ui32 b = 255;
+    ui64 c = 255;
+    i64 d = -1;
+    print(Fmt::hex(255) + " " + Fmt::hex(a) + " " + Fmt::hex(b) + " " + Fmt::hex(c) + " " + Fmt::hex(d));
+    print("[" + Text::repeat("", 4000000000000) + "] [" + Text::repeat("ab", 0) + "] " + Text::repeat("ab", 2));
+    return 0;
+}

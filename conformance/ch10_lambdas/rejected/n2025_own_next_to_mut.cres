@@ -1,6 +1,6 @@
 // Konformitätstest Kapitel 10 – muss abgelehnt werden.
 // Regel: R-10.1
-// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Parameter ist entweder geliehen oder übernommen).
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Syntaxfehler: ein Parameter ist entweder geliehen oder übernommen).
 package conformance.ch10;
 
 class B { public: i64 n; constructor() { n = 0; } }

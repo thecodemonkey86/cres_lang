@@ -1629,16 +1629,27 @@ private:
             post.add(ifs(name(f), empty, null));
             return rs;
         }
-        // join(sep)
+        // join(sep): sammelt die Teile und verbindet sie am Ende mit string::join, damit der Aufwand
+        // linear bleibt; "" + e verlangt ein Element vom Typ string (R-4.20)
         string r = fresh("r");
         string sep = fresh("sep");
-        string f = fresh("f");
+        string parts = fresh("r");
         pre.add(local(primType("string"), sep, replace(mut c.targs[0], Desugar::dummy())));
-        pre.add(local(primType("string"), r, lit("str", "")));
-        pre.add(local(primType("bool"), f, lit("bool", "true")));
-        body.add(ifs(not(name(f)), blk1(assign(name(r), bin("+", name(r), name(sep)))), null));
-        body.add(assign(name(r), bin("+", name(r), name(cur))));
-        body.add(assign(name(f), lit("bool", "false")));
+        Node vec = primType("string");
+        vec.add(nn("vector", ""));
+        pre.add(local(vec, parts, nn("array", "")));
+        Node[] pargs = [bin("+", lit("str", ""), name(cur))];
+        body.add(evalStmt(methodCall(name(parts), "push", pargs)));
+        Node sr = nn("sref", "");
+        sr.add(new Node("prim", "string", 0, 0));
+        sr.add(nn("id", "join"));
+        Node st = nn("static", "");
+        st.add(sr);
+        Node call = nn("call", "");
+        call.add(st);
+        Node[] jargs = [name(sep), name(parts)];
+        call.add(argsOf(jargs));
+        post.add(local(primType("string"), r, call));
         return r;
     }
 

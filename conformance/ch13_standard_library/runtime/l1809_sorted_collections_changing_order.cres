@@ -1,0 +1,80 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.124, R-13.120, R-13.121
+// Erwartet: Ausgabe "set true true\nmap true true\ncursor true\nreleased 0"; Exit-Code 0
+// Ein compareTo, das jedes Mal anders antwortet, ist kein Programmfehler: Jede Operation endet,
+// und jedes Element wird genau einmal freigegeben.
+using cres.collections.SortedSet;
+using cres.collections.SortedMap;
+
+class Dice {
+public:
+    i64 n = 1;
+    i64 alive = 0;
+    constructor() { }
+    i32 next() mut {
+        n = (n * 1103515245 + 12345) % 2147483648;
+        return cast<i32>((n >> 16) % 3) - 1;
+    }
+}
+
+class K {
+    import Comparable<K>;
+public:
+    i64 k;
+    shared Dice d;
+    constructor(i64 k, shared Dice d) {
+        this.k = k;
+        this.d = d;
+        d.alive++;
+    }
+    destructor() {
+        shared Dice x = d;
+        x.alive--;
+    }
+    override bool equals(K o) { return k == o.k; }
+    override i32 compareTo(K o) {
+        shared Dice x = d;
+        return x.next();
+    }
+}
+
+i32 main(string[] args) {
+    shared Dice d = new Dice();
+    {
+        SortedSet<K> s = new SortedSet<K>();
+        bool found = false;
+        for (i64 i = 0; i < 1500; i++) {
+            s.add(new K(i, d));
+            if (i % 3 == 0) {
+                s.remove(new K(i, d));
+                found = s.contains(new K(i, d)) || found;
+            }
+        }
+        print("set " + (s.length() == d.alive).toString() + " " + (found || !found).toString());
+    }
+    {
+        SortedMap<K, i64> m = new SortedMap<K, i64>();
+        i64 hits = 0;
+        for (i64 i = 0; i < 1500; i++) {
+            m.put(new K(i, d), i);
+            {
+                ref mut i64 v = mut m.getOrPut(new K(i, d), () => 7);
+                v = v + 1;
+            }
+            discard m.remove(new K(i / 2, d));
+            if (m.contains(new K(i, d))) {
+                hits++;
+            }
+        }
+        print("map " + (m.length() == d.alive).toString() + " " + (hits <= 1500).toString());
+        i64 seen = 0;
+        i64 c = m.seek(new K(5, d));
+        while (!m.done(c)) {
+            seen += m.at(c).value.min(1).max(1);
+            c = m.next(c);
+        }
+        print("cursor " + (seen <= m.length()).toString());
+    }
+    print("released " + d.alive.toString());
+    return 0;
+}

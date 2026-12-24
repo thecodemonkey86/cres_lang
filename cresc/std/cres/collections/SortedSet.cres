@@ -22,6 +22,8 @@ private:
         return lo;
     }
 
+    // erste Stelle im Block b, deren Element nicht kleiner als x ist. Antwortet compareTo auf
+    // dieselbe Frage nicht immer gleich, kann es die Blocklänge sein (R-13.124).
     nodiscard i64 posIn(i64 b, T x) {
         i64 lo = 0;
         i64 hi = blocks[b].length;
@@ -35,14 +37,15 @@ private:
     nodiscard i64 lowerCursor(T x) {
         i64 b = blockOf(x);
         if (b == blocks.length) { return b << 32; }
-        return (b << 32) | posIn(b, x);
+        i64 i = posIn(b, x);
+        return i < blocks[b].length ? (b << 32) | i : (b + 1) << 32;
     }
 
     nodiscard i64 find(T x) {
         i64 b = blockOf(x);
         if (b == blocks.length) { return -1; }
         i64 i = posIn(b, x);
-        if (blocks[b][i].compareTo(x) != 0) { return -1; }
+        if (i == blocks[b].length || blocks[b][i].compareTo(x) != 0) { return -1; }
         return (b << 32) | i;
     }
 
@@ -108,7 +111,7 @@ public:
             i = blocks[b].length;
         } else {
             i = posIn(b, x);
-            if (blocks[b][i].compareTo(x) == 0) { return; }
+            if (i < blocks[b].length && blocks[b][i].compareTo(x) == 0) { return; }
         }
         insertAt(b, i, x);
     }

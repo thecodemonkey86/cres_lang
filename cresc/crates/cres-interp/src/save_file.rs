@@ -25,7 +25,9 @@ impl SaveFile {
         #[cfg(unix)]
         {
             use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
+            // Eine neue Datei bekommt ihre Rechte wie bei File::writeText. Gibt es das Ziel schon, liest den
+            // neuen Inhalt bis zum commit nur der Besitzer; dort kommen die Rechte des Ziels hinzu.
+            options.mode(if fs::metadata(target).is_ok() { 0o600 } else { 0o666 });
         }
         for attempt in 0..128 {
             let temporary = parent.join(format!(".cres-save-{:016x}.tmp", random.hash_one(attempt)));

@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.112
+// Erwartet: Ausgabe "4799999\nabcdefghijk,abcdefghijk\n0,1,2\n[] [x] [,]\nnull"; Exit-Code 0
+// Höchstdauer: 30 s
+// join einer Kette kopiert jeden Teil einmal: Sein Aufwand wächst mit der Länge des Ergebnisses.
+i32 main(string[] args) {
+    string s = Seq::range(0, 400000).map((i64 i) => "abcdefghijk").join(",");
+    print(s.length.toString());
+    print(s.substring(0, 23));
+    print(Seq::range(0, 3).map((i64 i) => i.toString()).join(","));
+    string[] none = [];
+    string[] one = ["x"];
+    string[] empty = ["", ""];
+    print("[" + none.seq().join(",") + "] [" + one.seq().join(",") + "] [" + empty.seq().join(",") + "]");
+    // der Text eines leeren Teils bleibt leer, auch wenn er der einzige ist
+    string[] single = [""];
+    print(single.seq().join(",") + "null");
+    return 0;
+}

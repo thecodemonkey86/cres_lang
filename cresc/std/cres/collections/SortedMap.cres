@@ -22,7 +22,8 @@ private:
         return lo;
     }
 
-    // erste Stelle im Block b, deren Schlüssel nicht kleiner als key ist
+    // erste Stelle im Block b, deren Schlüssel nicht kleiner als key ist. Antwortet compareTo auf
+    // dieselbe Frage nicht immer gleich, kann es die Blocklänge sein (R-13.124).
     nodiscard i64 posIn(i64 b, K key) {
         i64 lo = 0;
         i64 hi = blocks[b].length;
@@ -37,7 +38,8 @@ private:
     nodiscard i64 lowerCursor(K key) {
         i64 b = blockOf(key);
         if (b == blocks.length) { return b << 32; }
-        return (b << 32) | posIn(b, key);
+        i64 i = posIn(b, key);
+        return i < blocks[b].length ? (b << 32) | i : (b + 1) << 32;
     }
 
     // Cursor eines Eintrags mit genau diesem Schlüssel, -1 sonst
@@ -45,7 +47,7 @@ private:
         i64 b = blockOf(key);
         if (b == blocks.length) { return -1; }
         i64 i = posIn(b, key);
-        if (blocks[b][i].key.compareTo(key) != 0) { return -1; }
+        if (i == blocks[b].length || blocks[b][i].key.compareTo(key) != 0) { return -1; }
         return (b << 32) | i;
     }
 
@@ -133,7 +135,7 @@ public:
             i = blocks[b].length;
         } else {
             i = posIn(b, key);
-            if (blocks[b][i].key.compareTo(key) == 0) {
+            if (i < blocks[b].length && blocks[b][i].key.compareTo(key) == 0) {
                 blocks[b][i].value = value;
                 return;
             }
@@ -152,7 +154,7 @@ public:
                 i = blocks[b].length;
             } else {
                 i = posIn(b, key);
-                if (blocks[b][i].key.compareTo(key) == 0) {
+                if (i < blocks[b].length && blocks[b][i].key.compareTo(key) == 0) {
                     return mut blocks[b][i].value;
                 }
             }

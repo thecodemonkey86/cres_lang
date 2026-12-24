@@ -4589,6 +4589,14 @@ private:
         bool mt = viaMt(owner, found);
         StringBuilder b = new StringBuilder();
         b.append(header + " {\n");
+        // equals, compareTo und hash über einen Typparameter: mit gesperrten Objekten (rt_lent_call),
+        // vor allem anderen, weil der Verteiler dafür noch einmal läuft
+        string over = c.p.defs[owner].fullName();
+        if (over == "cres.core.Comparable" || over == "cres.core.Equatable" || over == "cres.core.Hashable") {
+            i64 np = found.params.length;
+            b.append("    if (rt_unlent(self)" + (np > 0 ? " || rt_unlent(args[0])" : "") + ") return rt_lent_call(cres__D_" + owner.toString() + "_"
+                + member.toString() + ", ret, self, args, " + np.toString() + ");\n");
+        }
         if (mt) {
             b.append("    const RTy** MT = rt_take_mtargs();\n");
         }
@@ -4597,10 +4605,11 @@ private:
         b.append("    default: break;\n    }\n");
         // M50 (R-4.50): Tupel erfüllen Equatable, Hashable und Comparable wie Grundwerte, ebenso
         // Enums ohne Daten (R-13.6, R-13.8). Die Prüfung steht hinter der Verteilung nach der Klasse
-        // (M61): Ein Objekt ist der häufige Fall, und für ein Objekt trifft sie nie zu. Ein Tupel
-        // vergleicht seine Elemente im Typ, über den der Aufruf das Mixin erreicht.
+        // (M61): Ein Objekt ist der häufige Fall, und von den Objekten trifft sie nur die Zelle eines
+        // geteilten Werts (M63). Ein Tupel vergleicht seine Elemente im Typ, über den der Aufruf das
+        // Mixin erreicht.
         string cmpTy = mt && severalCmp ? "rt_cmp_ty = MT ? rt_ty_core(MT[" + found.tparams.length.toString() + "]) : NULL; " : "";
-        b.append("    if (rt_is_prim(self) || self.tag == RT_TUP || self.tag == RT_ENUM) { int h; " + cmpTy + "int st = rt_prim_mixin(ret, " + cstr(found.name) + ", self, args, &h); if (h) return st; }\n");
+        b.append("    if (rt_is_prim(self) || self.tag == RT_TUP || self.tag == RT_ENUM || rt_is_cell(self)) { int h; " + cmpTy + "int st = rt_prim_mixin(ret, " + cstr(found.name) + ", self, args, &h); if (h) return st; }\n");
         if (found.hasBody) {
             if (mt) {
                 b.append("    rt_set_mtargs(MT);\n");
@@ -10915,15 +10924,35 @@ private:
         return r;
     }
 
-    // Gleitkommaliteral für C (immer mit Punkt oder Exponent)
-    // R-4.11: ein f32-Literal als sein schon gerundeter Wert; der C-Compiler darf den Text sonst
-    // über double runden (zwei Rundungen)
+    // Gleitkommaliteral für C mit genau dem Wert, den der Text im Zieltyp hat (R-4.7, R-4.11): Läse
+    // der C-Compiler den Text selbst, rundete er je nach Hersteller zweimal oder eine Mitte nicht
+    // zur geraden Mantisse und bräche bei sehr langen Texten ab
     static string f32C(string s) {
-        f32? g = f32::tryParse(s);
-        if (g == null) {
-            return floatC(s);
+        return hexFloat(cast<f64>(f32::tryParse(s) ?? 0.0));
+    }
+
+    static string floatC(string s) {
+        return hexFloat(f64::tryParse(s) ?? 0.0);
+    }
+
+    // x >= 0 als ganze Zahl mal Zweierpotenz (0x3p-1 für 1.5)
+    static string hexFloat(f64 x) {
+        f64 m = x;
+        i64 e = 0;
+        while (m >= 9007199254740992.0) {
+            m = m / 2.0;
+            e++;
         }
-        return floatC(cast<f64>(g).toString());
+        while (m != 0.0 && m < 4503599627370496.0 && e > -1074) {
+            m = m * 2.0;
+            e--;
+        }
+        ui64 n = cast<ui64>(m);
+        while (n != 0 && n % 2 == 0) {
+            n = n / 2;
+            e++;
+        }
+        return "0x" + n.toString(16) + "p" + e.toString();
     }
 
     // C-Ausdruck für ein Ganzzahlliteral beliebiger Länge im Gleitkommakontext (R-4.7): direkt
@@ -10935,25 +10964,6 @@ private:
             return "(" + sign + f32C(dec) + "f)";
         }
         return "(" + sign + floatC(dec) + ")";
-    }
-
-    static string floatC(string text) {
-        string s = text;
-        if (s.byteLength > 400) {
-            // cl bricht bei Token über rund 2000 Zeichen ab (C1064): der gerundete Wert (R-4.11), sein
-            // Text ist höchstens rund 350 Zeichen lang
-            f64? g = f64::tryParse(s);
-            if (g != null) {
-                s = g.toString();
-            }
-        }
-        if (s.contains(".") || s.contains("e") || s.contains("E")) {
-            if (s.endsWith(".")) {
-                return s + "0";
-            }
-            return s;
-        }
-        return s + ".0";
     }
 
     string name(Node n) mut {

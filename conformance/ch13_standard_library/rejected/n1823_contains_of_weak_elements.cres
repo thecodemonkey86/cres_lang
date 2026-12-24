@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.16, R-4.42
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (contains verlangt T : Equatable<T>; ein weak-Element erfüllt keine Schranke).
+class P {
+    import Equatable<P>;
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    nodiscard override bool equals(P o) { return n == o.n; }
+}
+
+i32 main(string[] args) {
+    shared P a = new P(1);
+    weak P[] v = [a];
+    weak P w = a;
+    print(v.contains(w).toString()); // FEHLER
+    return 0;
+}

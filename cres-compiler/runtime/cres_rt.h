@@ -769,6 +769,12 @@ RV_INLINE rv rt_hold_ref(rv v) {
     return rv_with_form(v, F_SHARED);
 }
 RV_INLINE RObj* rt_shared_root(rv v) { return (v.tag == RT_OBJ && v.form == F_SHARED) ? (RObj*)v.v.p : NULL; }
+/* Hinter einem Typparameter (Elemente, Schlüssel, T) kann ein Verweis shared X stehen, den der
+ * statische Typ nicht zeigt: Solange equals, compareTo oder hash eines solchen Objekts läuft, ist
+ * es lesend gesperrt, ebenso das Argument. Ist es schon gesperrt, hält die Sperre länger als der
+ * Aufruf. rt_unlent: Fehlt dem Objekt von v eine Sperre? rt_lent_call: f(ret, self, args) damit */
+RV_INLINE int rt_unlent(rv v) { return v.tag == RT_OBJ && ((RObj*)v.v.p)->rc > 0 && ((RObj*)v.v.p)->lock == 0; }
+int rt_lent_call(int (*f)(rv*, rv, rv*), rv* ret, rv self, rv* args, int n);
 int rt_lock_weak(rv* out, rv w);                /* w.lock() */
 int rt_unpack(rv v, int n, rv* out);            /* Tupel oder own-Objekt zerlegen (R-5.25) */
 int rt_index_slow(rv* out, rv obj, rv idx);

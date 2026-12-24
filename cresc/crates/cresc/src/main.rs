@@ -288,6 +288,9 @@ fn finish(result: i32) -> ! {
     std::process::exit(code)
 }
 
+#[global_allocator]
+static MEMORY: cres_interp::memory::Memory = cres_interp::memory::Memory;
+
 fn main() -> ExitCode {
     // Großzügiger Stack für tief verschachtelte Ausdrücke im rekursiven Abstieg.
     std::thread::Builder::new()
