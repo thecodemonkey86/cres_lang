@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 13 – muss angenommen werden.
+// Regel: R-13.1, R-13.19
+// Erwartet: keine Fehler
+// Die statischen Methoden bleiben erreichbar, und eine eigene Klasse darf heißen wie eine der
+// Bibliothek, die sie nicht einbindet.
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.Path;
+
+class Env {
+public:
+    string name = "eigene";
+}
+
+class Text : Env {
+}
+
+i32 main(string[] args) {
+    Text t = new Text();
+    print(t.name + Path::join("a", "b") + Dir::exists("a").toString());
+    if (File::exists("a.txt")) {
+        File f = File::open("a.txt");
+        print(f.readAllText());
+    }
+    return 0;
+}

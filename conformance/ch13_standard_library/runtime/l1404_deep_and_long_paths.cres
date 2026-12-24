@@ -1,0 +1,54 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20, R-13.19, R-13.31, R-13.52
+// Erwartet: Ausgabe "2289 2289 true\n600 last 599\n597\ndirectory true false true\nfile 2 ab true\nmoved false 3 abc\nsaved neu\nentries d,x.txt true\nremoved false"; Exit-Code 0
+// Kein Pfad ist zu lang: weder als Text (vorher fielen Teile weg) noch unter Windows für die
+// Dateien (dort gilt sonst eine Grenze von 260 Zeichen).
+using cres.io.Dir;
+using cres.io.DirEntry;
+using cres.io.File;
+using cres.io.Path;
+using cres.io.SaveFile;
+using cres.text.Text;
+
+i32 main(string[] args) {
+    // 600 Teile
+    string[] parts = [];
+    for (i64 i = 0; i < 600; i++) {
+        parts.push(i.toString());
+    }
+    string deep = string::join("/", parts);
+    string normal = new Path(deep).toString();
+    print(deep.length.toString() + " " + normal.length.toString() + " " + (deep == normal).toString());
+    print(normal.split("/").length.toString() + " last " + Path::fileName(normal));
+    Path? below = new Path(deep).relativeTo(new Path("0/1/2"));
+    print(below == null ? "null" : below.toString().split("/").length.toString());
+
+    // ein Verzeichnis mit mehr als 260 Zeichen Pfad
+    string dir = Path::absolute("t");
+    while (dir.length < 400) {
+        dir = Path::join(dir, Text::repeat("lang", 10));
+    }
+    Dir::create(dir);
+    print("directory " + Dir::exists(dir).toString() + " " + Dir::createNew(dir).toString() + " "
+        + Dir::createNew(Path::join(dir, "d")).toString());
+    string file = Path::join(dir, "a.txt");
+    File::writeText(file, "a");
+    File::appendText(file, "b");
+    print("file " + File::size(file).toString() + " " + File::readText(file) + " "
+        + (File::modified(file).epochNanos() > 0).toString());
+    string other = Path::join(dir, "x.txt");
+    File::moveFile(file, other);
+    discard File::copyFile(other, file);
+    File::appendText(other, "c");
+    File::delete(file);
+    print("moved " + File::exists(file).toString() + " " + File::size(other).toString() + " " + File::readText(other));
+    SaveFile s = SaveFile::open(other);
+    s.writeText("neu");
+    s.commit();
+    print("saved " + File::readText(other));
+    DirEntry[] entries = Dir::entries(dir);
+    print("entries " + string::join(",", Dir::list(dir)) + " " + (entries[1].path == other).toString());
+    Dir::removeAll("t");
+    print("removed " + Dir::exists("t").toString());
+    return 0;
+}

@@ -6,6 +6,8 @@
 package cres.math;
 
 export class Math {
+private:
+    constructor() { }
 public:
     static const f64 PI = 3.141592653589793;
     static const f64 E = 2.718281828459045;

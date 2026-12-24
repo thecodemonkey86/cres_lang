@@ -54,7 +54,7 @@ Because program errors cannot be caught (Chapter 9), none of these differences w
 
 ## 3. Program start and end
 
-**R-12.8 (Start).** A program begins by calling `main(args)`. `args` contains the command line arguments without the program name (V-12.1), as `string` values in UTF-8. There are no global variables and no initialization before `main`: `static const` Values are fixed at compile time.
+**R-12.8 (Start).** A program begins by calling `main(args)`. `args` contains the command line arguments without the program name (V-12.1), as `string` values in UTF-8; where an argument is not text, it contains U+FFFD (added on 24.12.2026). There are no global variables and no initialization before `main`: `static const` Values are fixed at compile time.
 
 **R-12.9 (End date).** The Program ends
 - with the return value of `main` as an exit code after the local variables of `main` are released;

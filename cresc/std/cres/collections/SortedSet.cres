@@ -277,6 +277,8 @@ private:
 }
 
 export class SortedSets {
+private:
+    constructor() { }
 public:
     // Eine SortedSet mit den Elementen von items; von gleichen Elementen bleibt das erste
     // (R-13.18). Die Elemente werden verschoben, nicht kopiert.

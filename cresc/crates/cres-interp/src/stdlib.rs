@@ -9,6 +9,7 @@
 //! - `File`: der Pfad.
 
 use super::*;
+use files::slash;
 use std::cmp::Ordering;
 use std::io::{BufRead, BufReader};
 
@@ -71,25 +72,6 @@ pub(crate) fn file_data(value: &Value) -> Vec<u8> {
         Value::Obj(v, _) => bytes(&v.slots.borrow()),
         _ => Vec::new(),
     }
-}
-
-/// Nennen beide Pfade dieselbe Datei, auch über einen Link oder eine andere Schreibweise? Unter
-/// Windows erkennt `fs::copy` einen harten Link selbst: Die offene Quelle sperrt das Schreiben.
-fn same_file(a: &str, b: &str) -> bool {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        matches!((std::fs::metadata(a), std::fs::metadata(b)), (Ok(x), Ok(y)) if x.dev() == y.dev() && x.ino() == y.ino())
-    }
-    #[cfg(not(unix))]
-    {
-        matches!((std::fs::canonicalize(a), std::fs::canonicalize(b)), (Ok(x), Ok(y)) if x == y)
-    }
-}
-
-/// Pfade verwenden `/` als Trenner (R-13.20).
-fn slash(p: &str) -> String {
-    p.replace('\\', "/")
 }
 
 impl Interp {
@@ -180,7 +162,7 @@ impl Interp {
         o
     }
 
-    /// Programm und Argumente für `Process::run` und `Process::call` (R-13.43).
+    /// Programm und Argumente eines Prozesses, vor dem Start geprüft (R-13.43)
     pub(crate) fn process_command(&mut self, args: &[Value], work_index: usize) -> R<Result<std::process::Command, Value>> {
         let program = args.first().map(to_text).unwrap_or_default();
         let list: Vec<String> = match args.get(1) {
@@ -188,18 +170,28 @@ impl Interp {
             Some(Value::Slice(v, a, b)) => v.slots.borrow()[*a..*b].iter().map(to_text).collect(),
             _ => Vec::new(),
         };
-        // Ein Programmpfad mit Trenner gilt relativ zum Arbeitsverzeichnis des Aufrufers.
-        let exe = if program.contains('/') || program.contains('\\') {
-            cres_sema::project::normalize(std::path::Path::new(&program))
+        let work = args.get(work_index).and_then(|v| v.as_str().map(str::to_string));
+        let exe = files::find_program(&program);
+        let fault = if program.contains('\0') || list.iter().any(|a| a.contains('\0')) {
+            "the program or an argument contains a NUL character".to_string()
+        } else if let Some(why) = files::path_fault(&program) {
+            why.to_string()
+        } else if let Some(dir) = work.as_ref().filter(|d| files::path_fault(d).is_some() || !std::path::Path::new(d).is_dir()) {
+            format!("working directory {dir} does not exist")
+        } else if exe.is_none() {
+            "program not found".to_string()
+        } else if exe.as_deref().is_some_and(files::is_batch) && list.iter().any(|a| a.contains(['\r', '\n'])) {
+            // cmd.exe bricht die Zeile dort ab
+            "an argument for a batch file must not contain a line break".to_string()
         } else {
-            std::path::PathBuf::from(&program)
+            String::new()
         };
-        let mut command = std::process::Command::new(&exe);
+        let Some(exe) = exe.filter(|_| fault.is_empty()) else {
+            return self.io_error(format!("{program}: {fault}"), &program).map(Err);
+        };
+        let mut command = std::process::Command::new(exe);
         command.args(&list);
-        if let Some(dir) = args.get(work_index).and_then(|v| v.as_str().map(str::to_string)) {
-            if !std::path::Path::new(&dir).is_dir() {
-                return self.io_error(format!("{program}: working directory {dir} does not exist"), &program).map(Err);
-            }
+        if let Some(dir) = work {
             command.current_dir(dir);
         }
         Ok(Ok(command))
@@ -241,41 +233,33 @@ impl Interp {
         }
     }
 
-    /// `Process::run(program, args, input, workDir)` (R-13.43): Standardein- und -ausgaben
-    /// über Pipes, die Eingabe schreibt ein eigener Thread (keine Verklemmung bei großen Ausgaben).
+    /// `Process::run(program, args, input, workDir)` (R-13.43): Standardein- und -ausgaben über
+    /// temporäre Dateien. Große Ein- und Ausgaben verklemmen so nicht, und das Warten endet mit dem
+    /// Prozess, nicht erst mit seinen Kindprozessen, denen die Ausgabe noch offen steht.
     fn process_run(&mut self, args: &[Value]) -> R<Value> {
-        use std::io::Write;
-        use std::process::Stdio;
+        use std::io::{Seek, Write};
         let program = args.first().map(to_text).unwrap_or_default();
         let input = args.get(2).map(to_text).unwrap_or_default();
         let mut command = match self.process_command(args, 3)? {
             Ok(command) => command,
             Err(v) => return Ok(v),
         };
-        command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-        let mut child = match command.spawn() {
-            Ok(child) => child,
-            Err(e) => return self.io_error(format!("{program}: {e}"), &program),
+        let mut run = || -> std::io::Result<(std::process::ExitStatus, [String; 2])> {
+            let mut source = files::temp_file()?;
+            source.write_all(input.as_bytes())?;
+            source.rewind()?;
+            let outputs = [files::temp_file()?, files::temp_file()?];
+            command.stdin(source).stdout(outputs[0].try_clone()?).stderr(outputs[1].try_clone()?);
+            let status = command.spawn()?.wait()?;
+            let text = |file| files::content(file).map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
+            Ok((status, [text(&outputs[0])?, text(&outputs[1])?]))
         };
-        let writer = child.stdin.take().map(|mut stdin| {
-            std::thread::spawn(move || {
-                let _ = stdin.write_all(input.as_bytes());
-            })
-        });
-        let output = child.wait_with_output();
-        if let Some(writer) = writer {
-            let _ = writer.join();
-        }
-        let output = match output {
-            Ok(output) => output,
+        let (status, [stdout, stderr]) = match run() {
+            Ok(done) => done,
             Err(e) => return self.io_error(format!("{program}: {e}"), &program),
         };
         let Some(d) = self.p.std_def("cres.process.ProcessResult") else { return Err(self.internal("ProcessResult fehlt")) };
-        let fields = vec![
-            Value::I32(Self::exit_code(output.status)),
-            str_value(String::from_utf8_lossy(&output.stdout)),
-            str_value(String::from_utf8_lossy(&output.stderr)),
-        ];
+        let fields = vec![Value::I32(Self::exit_code(status)), str_value(stdout), str_value(stderr)];
         Ok(Value::Obj(self.raw_object(d, fields), Form::Own))
     }
 
@@ -418,6 +402,14 @@ impl Interp {
         if let Some(method) = name.strip_prefix("cres.tls.TlsSockets.") {
             return self.native_tls(method, args);
         }
+        for i in 0..files::path_arguments(name) {
+            let path = text(args, i);
+            match files::path_fault(&path) {
+                Some(_) if name.ends_with(".exists") => return Ok(Value::Bool(false)),
+                Some(why) => return self.io_error(format!("{path}: {why}"), &path),
+                None => {}
+            }
+        }
         match name {
             // ---------------------------------------------------------------- cres.native (R-13.94, R-13.95)
             "cres.native.Parcel.put" => {
@@ -500,15 +492,10 @@ impl Interp {
             }
             "cres.io.FileLines.open" => {
                 let path = text(args, 0);
-                let file = match std::fs::File::open(&path) {
+                let file = match files::open_input(&path) {
                     Ok(file) => file,
                     Err(e) => return self.io_error(format!("{path}: {e}"), &path),
                 };
-                match file.metadata() {
-                    Ok(meta) if meta.is_dir() => return self.io_error(format!("{path}: ist ein Verzeichnis"), &path),
-                    Err(e) => return self.io_error(format!("{path}: {e}"), &path),
-                    _ => {}
-                }
                 let Some(class) = self.p.std_def("cres.io.FileLines") else { return Err(self.internal("FileLines fehlt")) };
                 let object = self.raw_object(class, vec![str_value(&path)]);
                 self.w.st().text_readers.insert(Rc::as_ptr(&object), BufReader::new(file));
@@ -567,15 +554,10 @@ impl Interp {
             // ---------------------------------------------------------------- Byteströme (Abschnitt 33)
             "cres.io.File.openReader" => {
                 let path = text(args, 0);
-                let file = match std::fs::File::open(&path) {
+                let file = match files::open_input(&path) {
                     Ok(file) => file,
                     Err(e) => return self.io_error(format!("{path}: {e}"), &path),
                 };
-                match file.metadata() {
-                    Ok(meta) if meta.is_dir() => return self.io_error(format!("{path}: ist ein Verzeichnis"), &path),
-                    Err(e) => return self.io_error(format!("{path}: {e}"), &path),
-                    _ => {}
-                }
                 let Some(class) = self.p.std_def("cres.io.FileReader") else { return Err(self.internal("FileReader fehlt")) };
                 let object = self.raw_object(class, vec![str_value(&path)]);
                 self.w.st().file_readers.insert(Rc::as_ptr(&object), file);
@@ -740,30 +722,28 @@ impl Interp {
                 }
             }
             "cres.io.File.copyFile" => {
-                let from = text(args, 0);
-                let to = text(args, 1);
-                // vor dem Öffnen des Ziels, denn das leert die Datei
-                if same_file(&from, &to) {
-                    return self.io_error(format!("{from}: source and target are the same file"), &from);
-                }
-                match std::fs::copy(&from, &to) {
-                    Ok(n) => Ok(Value::I64(n as i64)),
-                    Err(e) => self.io_error(format!("{from}: {e}"), &from),
+                let (from, to) = (text(args, 0), text(args, 1));
+                match files::copy(&from, &to) {
+                    Ok(n) => Ok(Value::I64(n)),
+                    Err((at_target, e)) => {
+                        let path = if at_target { to } else { from };
+                        self.io_error(format!("{path}: {e}"), &path)
+                    }
                 }
             }
             "cres.io.File.moveFile" => {
-                let from = text(args, 0);
-                let to = text(args, 1);
-                // rename ersetzt ein vorhandenes Ziel in einem Schritt, auch unter Windows. Es vorher
-                // zu löschen, verlöre seinen Inhalt, wenn das Umbenennen scheitert.
-                match std::fs::rename(&from, &to) {
+                let (from, to) = (text(args, 0), text(args, 1));
+                match files::rename(&from, &to) {
                     Ok(()) => Ok(Value::Void),
-                    Err(e) => self.io_error(format!("{from}: {e}"), &from),
+                    Err((at_target, e)) => {
+                        let path = if at_target { to } else { from };
+                        self.io_error(format!("{path}: {e}"), &path)
+                    }
                 }
             }
             "cres.io.File.delete" => {
                 let path = text(args, 0);
-                match std::fs::remove_file(&path) {
+                match files::delete(&path) {
                     Ok(()) => Ok(Value::Void),
                     Err(e) => self.io_error(format!("{path}: {e}"), &path),
                 }
@@ -778,14 +758,14 @@ impl Interp {
             }
             "cres.io.File.size" => {
                 let path = text(args, 0);
-                match std::fs::metadata(&path) {
-                    Ok(md) => Ok(Value::I64(md.len() as i64)),
+                match files::size(&path) {
+                    Ok(n) => Ok(Value::I64(n)),
                     Err(e) => self.io_error(format!("{path}: {e}"), &path),
                 }
             }
             "cres.io.SaveFile.open" => {
                 let path = text(args, 0);
-                match save_file::SaveFile::open(std::path::Path::new(&path)) {
+                match save_file::SaveFile::open(&path) {
                     Ok(save) => {
                         let object = self.raw_object(m.owner, vec![str_value(&path)]);
                         self.w.st().save_files.insert(Rc::as_ptr(&object), save);
@@ -818,38 +798,28 @@ impl Interp {
             }
             "cres.io.Dir.list" => {
                 let path = text(args, 0);
-                let rd = match std::fs::read_dir(&path) {
-                    Ok(rd) => rd,
-                    Err(e) => return self.io_error(format!("{path}: {e}"), &path),
-                };
-                // R-13.20: sortiert
-                let mut names: Vec<String> = rd.filter_map(|e| e.ok().map(|e| e.file_name().to_string_lossy().to_string())).collect();
-                names.sort();
-                let v = names.into_iter().map(str_value).collect();
-                Ok(Value::Obj(self.new_vec(v), Form::Own))
+                match files::entries(&path) {
+                    Ok(entries) => {
+                        let v = entries.into_iter().map(|(name, _)| str_value(name)).collect();
+                        Ok(Value::Obj(self.new_vec(v), Form::Own))
+                    }
+                    Err(e) => self.io_error(format!("{path}: {e}"), &path),
+                }
             }
             "cres.io.Dir.entries" => {
                 let dir = text(args, 0);
                 let Some(entry_class) = self.p.std_def("cres.io.DirEntry") else { return Err(self.internal("DirEntry fehlt")) };
                 let Some(kind_enum) = self.p.std_def("cres.io.FileType") else { return Err(self.internal("FileType fehlt")) };
-                let read = std::fs::read_dir(&dir).and_then(|rd| rd.map(|entry| {
-                    let entry = entry?;
-                    let kind = entry.file_type()?;
-                    let variant = if kind.is_dir() { "Directory" } else if kind.is_file() { "File" }
-                        else if kind.is_symlink() { "Symlink" } else { "Other" };
-                    Ok((entry.file_name().to_string_lossy().into_owned(),
-                        cres_sema::project::slash_path(&entry.path()), variant))
-                }).collect::<std::io::Result<Vec<_>>>());
-                let mut entries = match read {
+                let entries = match files::entries(&dir) {
                     Ok(entries) => entries,
                     Err(e) => return self.io_error(format!("{dir}: {e}"), &dir),
                 };
-                entries.sort_by(|a, b| a.0.cmp(&b.0));
                 let mut values = Vec::with_capacity(entries.len());
-                for (name, path, variant) in entries {
+                for (name, variant) in entries {
                     let Some(i) = self.p.defs[kind_enum].variants.iter().position(|v| v.name == variant) else {
                         return Err(self.internal(format!("FileType.{variant} fehlt")));
                     };
+                    let path = files::entry_path(&dir, &name);
                     let fields = vec![str_value(name), str_value(path), Value::Enum(kind_enum, i, Vec::new())];
                     values.push(Value::Obj(self.raw_object(entry_class, fields), Form::Own));
                 }
@@ -857,10 +827,7 @@ impl Interp {
             }
             // V-13.8
             "cres.io.File.exists" => Ok(Value::Bool(std::path::Path::new(&text(args, 0)).is_file())),
-            "cres.io.Path.absolute" => {
-                let p = cres_sema::project::normalize(std::path::Path::new(&text(args, 0)));
-                Ok(str_value(cres_sema::project::slash_path(&p)))
-            }
+            "cres.io.Path.absolute" => Ok(str_value(files::absolute(&text(args, 0)))),
             "cres.io.Path.normalizedText" => {
                 let p = cres_sema::project::lexical_path(&text(args, 0));
                 Ok(str_value(if p.as_os_str().is_empty() { ".".into() } else { cres_sema::project::slash_path(&p) }))
@@ -872,7 +839,8 @@ impl Interp {
             // R-13.45
             "cres.io.Dir.removeAll" => {
                 let path = text(args, 0);
-                let p = std::path::Path::new(&path);
+                // ohne Trenner am Ende: "verweis/" wäre unter POSIX das Ziel, und dessen Inhalt bleibt
+                let p = std::path::Path::new(files::bare(&path));
                 let is_dir = std::fs::symlink_metadata(p).map(|m| m.is_dir()).unwrap_or(false);
                 if !is_dir {
                     return self.io_error(format!("{path}: is not a directory"), &path);
@@ -883,6 +851,7 @@ impl Interp {
                 }
             }
             "cres.io.Dir.create" => {
+                // "" ist der Elternpfad eines Namens ohne Trenner; dort legt create_dir_all nichts an
                 let path = text(args, 0);
                 match std::fs::create_dir_all(&path) {
                     Ok(()) => Ok(Value::Void),
@@ -894,7 +863,7 @@ impl Interp {
                 let path = text(args, 0);
                 match std::fs::create_dir(&path) {
                     Ok(()) => Ok(Value::Bool(true)),
-                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(Value::Bool(false)),
+                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists || std::fs::symlink_metadata(&path).is_ok() => Ok(Value::Bool(false)),
                     Err(e) => self.io_error(format!("{path}: {e}"), &path),
                 }
             }
@@ -920,15 +889,14 @@ impl Interp {
                     _ => "",
                 }))
             }
-            "cres.io.Path.parent" => {
-                let p = slash(&text(args, 0));
-                Ok(str_value(match p.rfind('/') {
-                    Some(i) => &p[..i],
-                    None => "",
-                }))
-            }
+            "cres.io.Path.parent" => Ok(str_value(files::parent(&text(args, 0)))),
             // ---------------------------------------------------------------- cres.env
-            "cres.env.Env.get" => Ok(std::env::var(text(args, 0)).map(str_value).unwrap_or(Value::Null)),
+            // R-13.107: Was in einem Wert kein Text ist, wird U+FFFD.
+            "cres.env.Env.get" => {
+                let key = text(args, 0);
+                let value = if key.is_empty() || key.contains('\0') { None } else { std::env::var_os(&key) };
+                Ok(value.map_or(Value::Null, |v| str_value(v.to_string_lossy())))
+            }
             // M36 (R-13.103)
             "cres.env.Env.set" | "cres.env.Env.unset" => {
                 let key = text(args, 0);
@@ -939,17 +907,23 @@ impl Interp {
                 if value.as_ref().is_some_and(|v| v.contains('\0')) {
                     return self.throw_std("cres.core.ArgumentException", "ungültiger Wert einer Umgebungsvariablen");
                 }
+                // R-13.107: Unter Windows haben Name und Wert höchstens 32 767 Einheiten.
+                let long = |s: &str| cfg!(windows) && s.encode_utf16().count() > 32767;
+                if value.as_ref().is_some_and(|v| long(&key) || long(v)) {
+                    return self.throw_std("cres.core.ArgumentException", "Umgebungsvariable lässt sich nicht setzen");
+                }
                 // Der Interpreter führt Cres-Threads mit einer Sperre aus (world.rs); kein anderer
                 // Thread liest die Umgebung, während sie sich ändert.
                 match value {
                     Some(v) => std::env::set_var(&key, v),
+                    None if long(&key) => {}
                     None => std::env::remove_var(&key),
                 }
                 Ok(Value::Void)
             }
             "cres.env.Env.varNames" => {
                 let mut names: Vec<String> = std::env::vars_os()
-                    .filter_map(|(k, _)| k.into_string().ok())
+                    .map(|(k, _)| k.to_string_lossy().into_owned())
                     .filter(|k| !k.is_empty() && !k.starts_with('='))
                     .collect();
                 names.sort();
@@ -958,7 +932,7 @@ impl Interp {
             }
             "cres.io.Dir.remove" => {
                 let path = text(args, 0);
-                match std::fs::remove_dir(&path) {
+                match files::remove_directory(&path) {
                     Ok(()) => Ok(Value::Void),
                     Err(e) => self.io_error(format!("{path}: {e}"), &path),
                 }

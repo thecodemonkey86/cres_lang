@@ -86,6 +86,8 @@ private:
     bool verbose;
     bool runtime;
     string work = "";
+    // Zahl der bisherigen Läufe; sie benennt das Arbeitsverzeichnis des nächsten
+    i64 runs = 0;
     // Bau-Cache für Teile und Laufzeit (M30)
     BuildCache cache = BuildCache::open();
 
@@ -188,10 +190,10 @@ public:
             }
         } finally {
             if (work.length > 0 && Dir::exists(work)) {
-                Dir::removeAll(work);
+                Toolchain::removeWork(work);
             }
             if (shardDir.length > 0 && Dir::exists(shardDir)) {
-                Dir::removeAll(shardDir);
+                Toolchain::removeWork(shardDir);
             }
         }
         print("");
@@ -248,7 +250,7 @@ private:
             }
         } finally {
             if (work.length > 0 && Dir::exists(work)) {
-                Dir::removeAll(work);
+                Toolchain::removeWork(work);
             }
         }
         File::writeText(results, out);
@@ -779,13 +781,15 @@ private:
                 return new Outcome(1, name + ": expected a build error");
             }
             for (i64 round = 0; round < rounds; round++) {
-                // V-14.3: jeder Lauf in einem frischen, leeren Arbeitsverzeichnis, das danach gelöscht wird
-                string dir = Path::join(work, "run-" + name);
+                // V-14.3: jeder Lauf in einem frischen, leeren Arbeitsverzeichnis, das danach gelöscht wird.
+                // Ein Prozess, den der Test hinterlässt, hält es unter Windows mitunter noch fest.
+                runs++;
+                string dir = Path::join(work, "run-" + runs.toString());
                 Dir::create(dir);
                 Instant started = Instant::now();
                 ProcessResult o = Process::run(exe, runArgs, input, dir);
                 i64 took = started.elapsed().nanos();
-                Dir::removeAll(dir);
+                Toolchain::removeWork(dir);
                 string problems = "";
                 if (limit > 0 && took > limit * 1000000000) {
                     problems = problems + "; took " + (took / 1000000000).toString() + "." + (took / 100000000 % 10).toString() + " s, more than " + limit.toString() + " s";

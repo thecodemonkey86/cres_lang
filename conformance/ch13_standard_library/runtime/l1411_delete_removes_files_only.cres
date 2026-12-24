@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.31, R-13.103
+// Erwartet: Ausgabe "IOException dir\ntrue\nfalse\nfalse"; Exit-Code 0
+// File::delete entfernt eine Datei; ein leeres Verzeichnis bleibt (unter Linux entfernte es das
+// native Programm mit). Dafür gibt es Dir::remove.
+using cres.io.Dir;
+using cres.io.File;
+
+i32 main(string[] args) {
+    Dir::create("dir");
+    try {
+        File::delete("dir");
+        print("entfernt");
+    } catch (IOException e) {
+        print("IOException " + e.path);
+    }
+    print(Dir::exists("dir").toString());
+    Dir::remove("dir");
+    print(Dir::exists("dir").toString());
+    File::writeText("a.txt", "x");
+    File::delete("a.txt");
+    print(File::exists("a.txt").toString());
+    return 0;
+}

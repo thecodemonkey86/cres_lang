@@ -1,0 +1,64 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20, R-13.96, R-13.31
+// Erwartet: Ausgabe "true true\ntrue\nIOException file\nIOException file/sub/x\nfile x\ntrue\nempty 11 false false"; Exit-Code 0
+// Dir::create legt fehlende Eltern an, und ein vorhandenes Verzeichnis ist kein Fehler; liegt dort
+// oder auf dem Weg dorthin eine Datei, ist es einer. Der leere Pfad nennt keine Datei und kein
+// Verzeichnis: Dir::list("") lieferte vorher die Wurzel des Laufwerks.
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.Path;
+using cres.io.SaveFile;
+
+class Test {
+public:
+    static void create(string path) {
+        try {
+            Dir::create(path);
+            print("angelegt " + path);
+        } catch (IOException e) {
+            print("IOException " + e.path);
+        }
+    }
+
+    static i64 refused(Func<void> action) {
+        try {
+            action();
+        } catch (IOException e) {
+            if (e.path == "") {
+                return 1;
+            }
+        }
+        return 0;
+    }
+}
+
+i32 main(string[] args) {
+    Dir::create("a/b//c/d/");
+    print(Dir::exists("a/b/c/d").toString() + " " + Dir::exists("a/b/c").toString());
+    Dir::create("a/b");
+    Dir::create("a/b/../b/./c");
+    Dir::create(Path::absolute("."));
+    print(Dir::exists("a/b/c/d").toString());
+    File::writeText("file", "x");
+    Test::create("file");
+    Test::create("file/sub/x");
+    print("file " + File::readText("file"));
+    // der Elternpfad eines Namens ohne Trenner; dort ist nichts anzulegen
+    Dir::create(Path::parent("name.txt"));
+    print((Dir::list(".").length == 2).toString());
+
+    i64 n = 0;
+    n += Test::refused(() => { discard Dir::list(""); });
+    n += Test::refused(() => { discard Dir::entries(""); });
+    n += Test::refused(() => { discard Dir::createNew(""); });
+    n += Test::refused(() => { File f = File::open(""); });
+    n += Test::refused(() => { discard File::openReader(""); });
+    n += Test::refused(() => { File::writeText("", "x"); });
+    n += Test::refused(() => { File::appendText("", "x"); });
+    n += Test::refused(() => { discard File::copyFile("", "y"); });
+    n += Test::refused(() => { File::moveFile("", "y"); });
+    n += Test::refused(() => { discard File::size(""); });
+    n += Test::refused(() => { SaveFile s = SaveFile::open(""); });
+    print("empty " + n.toString() + " " + File::exists("").toString() + " " + Dir::exists("").toString());
+    return 0;
+}

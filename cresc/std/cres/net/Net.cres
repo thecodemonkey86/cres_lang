@@ -331,6 +331,8 @@ public:
 
 // Namensauflösung (R-13.71)
 export class Dns {
+private:
+    constructor() { }
 public:
     static IpAddress[] resolve(string host) {
         string[] found = Sockets::resolve(host);

@@ -1,0 +1,80 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20, R-13.19, R-13.31, R-13.43, R-13.107
+// Erwartet: Ausgabe "files 21\nprocesses 6\nfalse false\ntrue\n3 5 3 5 true\na x"; Exit-Code 0
+// Für das System endete ein Pfad, ein Programmname oder ein Argument am NUL-Zeichen; gemeint ist
+// aber der ganze Text, und so eine Datei oder so ein Programm gibt es nicht. Vorher schrieb
+// File::writeText("a\0b", …) in die Datei a.
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.Path;
+using cres.io.SaveFile;
+using cres.process.Process;
+
+class Test {
+public:
+    // 1, wenn action eine IOException mit dem ganzen Pfad wirft
+    static i64 refused(string path, Func<void> action) {
+        try {
+            action();
+        } catch (IOException e) {
+            if (e.path == path) {
+                return 1;
+            }
+            print("anderer Pfad: " + e.path);
+        }
+        return 0;
+    }
+}
+
+i32 main(string[] args) {
+    File::writeText("a", "x");
+    string bad = "a\0b";
+    i64 n = 0;
+    n += Test::refused(bad, () => { File f = File::open(bad); });
+    n += Test::refused(bad, () => { discard File::readText(bad); });
+    n += Test::refused(bad, () => { discard File::readBytes(bad); });
+    n += Test::refused(bad, () => { discard File::openTextReader(bad); });
+    n += Test::refused(bad, () => { discard File::openReader(bad); });
+    n += Test::refused(bad, () => { discard File::openWriter(bad); });
+    n += Test::refused(bad, () => { discard File::openAppender(bad); });
+    n += Test::refused(bad, () => { File::writeText(bad, "y"); });
+    n += Test::refused(bad, () => { File::writeBytes(bad, "y".bytes()[0..]); });
+    n += Test::refused(bad, () => { File::appendText(bad, "y"); });
+    n += Test::refused(bad, () => { discard File::copyFile(bad, "c"); });
+    n += Test::refused(bad, () => { discard File::copyFile("a", bad); });
+    n += Test::refused(bad, () => { File::moveFile(bad, "c"); });
+    n += Test::refused(bad, () => { File::moveFile("a", bad); });
+    n += Test::refused(bad, () => { discard File::size(bad); });
+    n += Test::refused(bad, () => { discard File::modified(bad); });
+    n += Test::refused(bad, () => { SaveFile s = SaveFile::open(bad); });
+    n += Test::refused("d\0e", () => { Dir::create("d\0e"); });
+    n += Test::refused("d\0e", () => { discard Dir::createNew("d\0e"); });
+    n += Test::refused(".\0e", () => { discard Dir::list(".\0e"); });
+    n += Test::refused(".\0e", () => { discard Dir::entries(".\0e"); });
+    print("files " + n.toString());
+
+    // Programm, Argument und Arbeitsverzeichnis
+    bool windows = Env::os() == Os::Windows;
+    string shell = windows ? "cmd" : "sh";
+    string flag = windows ? "/c" : "-c";
+    string cut = shell + "\0x";
+    n = 0;
+    n += Test::refused(cut, () => { discard Process::run(cut, [flag, "exit 0"], "", null); });
+    n += Test::refused(cut, () => { discard Process::call(cut, [flag, "exit 0"], null); });
+    n += Test::refused(cut, () => { discard Process::start(cut, [flag, "exit 0"], null); });
+    n += Test::refused(shell, () => { discard Process::run(shell, [flag, "exit 0\0x"], "", null); });
+    n += Test::refused(shell, () => { discard Process::start(shell, [flag, "exit 0\0x"], null); });
+    n += Test::refused(shell, () => { discard Process::run(shell, [flag, "exit 0"], "", ".\0x"); });
+    print("processes " + n.toString());
+
+    print(File::exists(bad).toString() + " " + Dir::exists(".\0e").toString());
+    print((Env::get("PATH\0x") == null).toString());
+    // Als Text ist ein solcher Pfad wie jeder andere
+    print(Path::fileName("d/" + bad).length.toString() + " " + Path::join("d", bad).length.toString() + " "
+        + Path::parent("d\0e/f").length.toString() + " " + new Path("d/./" + bad).toString().length.toString() + " "
+        + (Path::absolute(bad) == Path::absolute(".") + "/" + bad).toString());
+    print(string::join(",", Dir::list(".")) + " " + File::readText("a"));
+    return 0;
+}

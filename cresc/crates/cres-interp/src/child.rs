@@ -39,6 +39,18 @@ pub(crate) struct Procs {
     readers: HashMap<i64, PipeReader>,
 }
 
+impl Procs {
+    /// Ende des Programms, solange noch ein Thread ein `Child` hält, der ohne Abwicklung stehen
+    /// bleibt (R-16.6): Kein Prozess überdauert sein `Child` (R-13.68).
+    pub(crate) fn kill_all(&mut self) {
+        for p in self.children.values_mut() {
+            if p.exit.is_none() && !matches!(p.child.try_wait(), Ok(Some(_))) {
+                terminate(&mut p.child);
+            }
+        }
+    }
+}
+
 /// Exit-Code nach `kill` auf allen Systemen (V-13.58)
 #[cfg(windows)]
 const KILLED: i32 = 137;

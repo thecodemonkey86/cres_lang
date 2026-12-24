@@ -1,13 +1,23 @@
 package cres.env;
 
+using cres.core.ArgumentException;
+
 export class CommandLineResult {
 public:
     bool helpRequested = false;
     string? error = null;
     string[] positional = [];
     string[] flags = [];
+    // die deklarierten Schalter
+    string[] options = [];
 
-    bool isSet(string flag) { return flags.contains(flag); }
+    // Nach einem Schalter, den der Parser nicht kennt, fragt nur ein Tippfehler.
+    bool isSet(string flag) {
+        if (!options.contains(flag)) {
+            throw new ArgumentException("undeclared option: " + flag);
+        }
+        return flags.contains(flag);
+    }
 }
 
 export class CommandLineParser {
@@ -26,7 +36,14 @@ public:
 
     void addPositional(string name) mut { arguments.push(name); }
 
+    // Ein Schalter beginnt mit - und hat danach noch ein Zeichen; -- und die Hilfe sind vergeben.
     void addFlag(string option, string help) mut {
+        if (option.length < 2 || !option.startsWith("-") || option == "--") {
+            throw new ArgumentException("not an option: \"" + option + "\"");
+        }
+        if (option == "-h" || option == "--help" || options.contains(option)) {
+            throw new ArgumentException("option " + option + " is already declared");
+        }
         options.push(option);
         optionHelp.push(help);
     }
@@ -44,13 +61,21 @@ public:
 
     CommandLineResult parse(Slice<string> args) {
         CommandLineResult result = new CommandLineResult();
+        result.options.addAll(options[0..]);
+        // Wer nach Hilfe fragt, bekommt sie auch neben falschen Argumenten.
+        for (string arg : args) {
+            if (arg == "--") {
+                break;
+            }
+            if (arg == "--help" || arg == "-h") {
+                result.helpRequested = true;
+                return result;
+            }
+        }
         bool readOptions = true;
         for (string arg : args) {
             if (readOptions && arg == "--") {
                 readOptions = false;
-            } else if (readOptions && (arg == "--help" || arg == "-h")) {
-                result.helpRequested = true;
-                return result;
             } else if (readOptions && arg.length > 1 && arg.startsWith("-")) {
                 if (!options.contains(arg)) {
                     result.error = command + ": unknown option " + arg;

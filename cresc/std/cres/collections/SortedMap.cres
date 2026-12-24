@@ -235,6 +235,8 @@ public:
 }
 
 export class SortedMaps {
+private:
+    constructor() { }
 public:
     // Eine SortedMap mit den Paaren aus entries; ein späteres Paar mit gleichem Schlüssel ersetzt
     // den Wert wie put, der Schlüssel des ersten bleibt. Schlüssel und Werte werden verschoben.

@@ -1,0 +1,71 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20, R-13.19, R-13.31, R-13.103
+// Erwartet: Ausgabe "refused 21\nfalse false\nwichtig andere false false\ntrue 1 d/a.txt\ntrue false\nfalse"; Exit-Code 0
+// Mit einem Trenner am Ende nennt ein Pfad nur ein Verzeichnis: "f/" ist nicht die Datei "f", und
+// "neu/" legt keine an. Vorher überging Windows den Trenner, und moveFile ersetzte die Datei.
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.SaveFile;
+
+class Test {
+public:
+    // 1, wenn der Aufruf den Pfad ablehnt und ihn nennt
+    static i64 refused(string what, Func<void> action) {
+        try {
+            action();
+            print(what + ": ohne Fehler");
+        } catch (IOException e) {
+            if (e.path == "f/" || e.path == "neu/") {
+                return 1;
+            }
+            print(what + ": " + e.path);
+        }
+        return 0;
+    }
+
+    static void save(string path) {
+        SaveFile s = SaveFile::open(path);
+        s.writeText("ersetzt");
+        s.commit();
+    }
+}
+
+i32 main(string[] args) {
+    File::writeText("f", "wichtig");
+    File::writeText("g", "andere");
+    i64 n = Test::refused("readText", () => { discard File::readText("f/"); });
+    n += Test::refused("readBytes", () => { discard File::readBytes("f/"); });
+    n += Test::refused("open", () => { discard File::open("f/"); });
+    n += Test::refused("openTextReader", () => { discard File::openTextReader("f/"); });
+    n += Test::refused("openReader", () => { discard File::openReader("f/"); });
+    n += Test::refused("size", () => { discard File::size("f/"); });
+    n += Test::refused("modified", () => { discard File::modified("f/"); });
+    n += Test::refused("writeText", () => { File::writeText("f/", "ersetzt"); });
+    n += Test::refused("writeText neu", () => { File::writeText("neu/", "ersetzt"); });
+    n += Test::refused("appendText", () => { File::appendText("f/", "ersetzt"); });
+    n += Test::refused("openWriter", () => { discard File::openWriter("f/"); });
+    n += Test::refused("save", () => { Test::save("f/"); });
+    n += Test::refused("save neu", () => { Test::save("neu/"); });
+    n += Test::refused("copyFile von", () => { discard File::copyFile("f/", "k"); });
+    n += Test::refused("copyFile nach", () => { discard File::copyFile("g", "f/"); });
+    n += Test::refused("moveFile von", () => { File::moveFile("f/", "k"); });
+    n += Test::refused("moveFile nach", () => { File::moveFile("g", "f/"); });
+    n += Test::refused("delete", () => { File::delete("f/"); });
+    n += Test::refused("list", () => { discard Dir::list("f/"); });
+    n += Test::refused("create", () => { Dir::create("f/"); });
+    n += Test::refused("remove", () => { Dir::remove("f/"); });
+    print("refused " + n.toString());
+    print(File::exists("f/").toString() + " " + Dir::exists("f/").toString());
+    print(File::readText("f") + " " + File::readText("g") + " " + File::exists("k").toString() + " " + File::exists("neu").toString());
+
+    // ein Verzeichnis nennt der Pfad so oder so
+    Dir::create("d/");
+    File::writeText("d/a.txt", "tief");
+    print(Dir::exists("d/").toString() + " " + Dir::list("d/").length.toString() + " " + Dir::entries("d/")[0].path);
+    File::moveFile("d/", "e/");
+    print(Dir::exists("e").toString() + " " + Dir::createNew("e/").toString());
+    File::delete("e/a.txt");
+    Dir::remove("e/");
+    print(Dir::exists("e").toString());
+    return 0;
+}

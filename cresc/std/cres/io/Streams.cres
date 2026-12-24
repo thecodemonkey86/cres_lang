@@ -63,8 +63,13 @@ public:
 
     nodiscard bool isEmpty() { return pos >= len; }
 
-    // Stelle des nächsten LF in buf[pos..len] oder -1
+    // Stelle des nächsten LF in buf[pos..len] oder -1. indexOf sucht bis zum Ende des Puffers,
+    // auch wenn der Strom ihn erst zu einem Bruchteil gefüllt hat; ein LF hinter dem letzten Byte
+    // hält es dort auf.
     i64 findLf() mut {
+        if (len < buf.length) {
+            buf[len] = lf;
+        }
         i64? k = buf.indexOf(lf, pos + scanned);
         if (k != null && k < len) {
             return k;
@@ -268,6 +273,10 @@ private:
     // Stelle der nächsten Einheit LF in UTF-16 oder -1. Zeilen beginnen an einer Grenze
     // zwischen Einheiten, also zählt nur ein LF-Byte an der richtigen Stelle der Einheit.
     i64 findLf16() mut {
+        // wie in LineBuffer::findLf: hält indexOf hinter dem letzten Byte auf
+        if (lines.len < lines.buf.length) {
+            lines.buf[lines.len] = lines.lf;
+        }
         i64 from = lines.pos + lines.scanned;
         i64 want = big ? 1 : 0;
         while (true) {

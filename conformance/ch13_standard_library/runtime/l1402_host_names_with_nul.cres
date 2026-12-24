@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.78, R-13.71, R-13.72, R-13.75, R-13.80
+// Erwartet: Ausgabe "resolve true\nconnect true\nconnectWithin true\nlisten true\nudp true\ntls true\naccepted"; Exit-Code 0
+// Einen Rechnernamen mit einem NUL-Zeichen gibt es nicht; das System sähe nur den Teil davor.
+using cres.net.Dns;
+using cres.net.NetException;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.net.UdpSocket;
+using cres.time.Duration;
+using cres.tls.Tls;
+using cres.tls.TlsConfig;
+
+class Test {
+public:
+    static void refused(string what, string target, Func<void> action) {
+        try {
+            action();
+            print(what + " angenommen");
+        } catch (NetException e) {
+            print(what + " " + (e.path == target).toString());
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string bad = "127.0.0.1\0x";
+    TcpListener server = TcpListener::bind("127.0.0.1", 0);
+    i32 port = server.localAddress().port();
+    string target = bad + ":" + port.toString();
+    Test::refused("resolve", bad, () => { discard Dns::resolve(bad); });
+    Test::refused("connect", target, () => { discard TcpStream::connect(bad, port); });
+    Test::refused("connectWithin", target, () => {
+        discard TcpStream::connectWithin(bad, port, Duration::ofSeconds(5));
+    });
+    Test::refused("listen", bad + ":0", () => { discard TcpListener::bind(bad, 0); });
+    Test::refused("udp", bad + ":0", () => { discard UdpSocket::bind(bad, 0); });
+    // mit Frist: Der Server hier antwortet auf keinen Handshake
+    Test::refused("tls", target, () => {
+        discard Tls::connectWithin(bad, port, TlsConfig::client(), Duration::ofSeconds(5));
+    });
+    // ohne das NUL-Zeichen ist es der Rechner
+    TcpStream s = TcpStream::connect("127.0.0.1", port);
+    print("accepted");
+    return 0;
+}

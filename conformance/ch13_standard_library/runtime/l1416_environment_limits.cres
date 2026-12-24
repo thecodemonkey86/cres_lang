@@ -1,0 +1,51 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.107, R-13.103
+// Erwartet: Ausgabe "value 32766 true\nvalue 32767 true\nlong ok\nempty true\nnames ok"; Exit-Code 0
+// Windows nimmt Namen und Werte bis 32767 UTF-16-Einheiten an. Darüber wirft set; vorher beendete
+// die C-Laufzeit das Programm ohne Meldung. Groß- und Kleinschreibung eines Namens unterscheidet
+// Windows nicht, behält aber die erste Schreibweise.
+using cres.collections.Map;
+using cres.core.ArgumentException;
+using cres.env.Env;
+using cres.env.Os;
+using cres.text.Text;
+
+class Test {
+public:
+    static bool set(string name, string value) {
+        try {
+            Env::set(name, value);
+        } catch (ArgumentException e) {
+            return false;
+        }
+        return (Env::get(name) ?? "") == value;
+    }
+}
+
+i32 main(string[] args) {
+    bool windows = Env::os() == Os::Windows;
+    for (i64 n : [32766, 32767]) {
+        print("value " + n.toString() + " " + Test::set("CRES_BIG", Text::repeat("x", n)).toString());
+    }
+    // darüber: unter Windows eine Ausnahme, und die Variable behält ihren Wert
+    bool big = Test::set("CRES_BIG", Text::repeat("y", 32768));
+    string now = Env::get("CRES_BIG") ?? "";
+    string name = Text::repeat("n", 40000);
+    bool named = Test::set(name, "x");
+    Env::unset(name);
+    bool gone = Env::get(name) == null;
+    bool kept = now.length == (windows ? 32767 : 32768);
+    print(big == !windows && named == !windows && gone && kept ? "long ok" : "long " + big.toString() + " " + named.toString()
+        + " " + gone.toString() + " " + kept.toString());
+    // ein leerer Wert ist ein Wert
+    print("empty " + (Test::set("CRES_BIG", "") && Env::vars().contains("CRES_BIG")).toString());
+
+    Env::set("Cres_Xy", "1");
+    Env::set("CRES_XY", "2");
+    Map<string, string> all = Env::vars();
+    string seen = (Env::get("Cres_Xy") ?? "null") + (Env::get("CRES_XY") ?? "null") + (all.get("Cres_Xy") ?? "null")
+        + (all.get("CRES_XY") ?? "null");
+    string want = windows ? "222null" : "1212";
+    print(seen == want ? "names ok" : seen);
+    return 0;
+}

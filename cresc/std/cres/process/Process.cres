@@ -21,6 +21,8 @@ public:
 
 // Synchrone Subprozesse (R-13.43)
 export class Process {
+private:
+    constructor() { }
 public:
     static own ProcessResult run(string program, string[] args, string input, string? workDir) { fail("eingebaut"); }
     static i32 call(string program, string[] args, string? workDir) { fail("eingebaut"); }

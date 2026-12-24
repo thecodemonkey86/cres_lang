@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.22
+// Erwartet: Ausgabe "--unknown --help: help\na b --help: help\n-h --unknown: help\n-- -h: -h\na -5: tool: unknown option -5\n-: -\n--verbose a: a verbose\n\nrejected ohne\nrejected \nrejected -\nrejected --\nrejected --verbose\nrejected --help\nrejected -h\naccepted -v\nArgumentException"; Exit-Code 0
+// Wer nach Hilfe fragt, bekommt sie, auch neben einem Fehler. Deklarationen, die nie zutreffen
+// könnten, und Fragen nach einem Schalter, den es nicht gibt, sind Fehler des Programms.
+using cres.core.ArgumentException;
+using cres.env.CommandLineParser;
+using cres.env.CommandLineResult;
+
+i32 main(string[] args) {
+    CommandLineParser p = new CommandLineParser("tool", "Test program");
+    p.addPositional("NAME");
+    p.addFlag("--verbose", "More output");
+    string[] lines = ["--unknown --help", "a b --help", "-h --unknown", "-- -h", "a -5", "-", "--verbose a"];
+    for (string line : lines) {
+        CommandLineResult r = p.parse(line.split(" ")[0..]);
+        string text = r.error ?? string::join(" ", r.positional);
+        if (r.helpRequested) {
+            text = r.error == null ? "help" : "help und Fehler";
+        }
+        print(line + ": " + text + (r.isSet("--verbose") ? " verbose" : ""));
+    }
+    print("");
+    for (string option : ["ohne", "", "-", "--", "--verbose", "--help", "-h", "-v"]) {
+        try {
+            p.addFlag(option, "x");
+            print("accepted " + option);
+        } catch (ArgumentException e) {
+            print("rejected " + option);
+        }
+    }
+    try {
+        print(p.parse(["a"]).isSet("--typo").toString());
+    } catch (ArgumentException e) {
+        print("ArgumentException");
+    }
+    return 0;
+}

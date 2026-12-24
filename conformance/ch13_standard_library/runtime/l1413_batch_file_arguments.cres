@@ -1,0 +1,65 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43, R-13.63
+// Erwartet: Ausgabe "plain true\na b true\n true\n\"&echo INJECTED&\" true\nx&echo INJECTED&y true\nx|echo INJECTED true\n%OS% true\n50% true\n^ (x) ! <y> true\nend\\ true\nstart [one] [t w o]\nline break ok"; Exit-Code 0
+// Eine Batchdatei startet Windows über cmd.exe, und das zerlegt die Kommandozeile nach eigenen
+// Regeln: Vorher lief als Befehl, was in einem Argument hinter einem & stand.
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessReader;
+
+class Test {
+public:
+    // Name des Skripts, das seine beiden ersten Argumente in Klammern ausgibt
+    static string script() {
+        Dir::create("my scripts");
+        if (Env::os() == Os::Windows) {
+            File::writeText("my scripts/show args.bat", "@echo off\r\necho [%1]\r\nif not [%2]==[] echo [%2]\r\n");
+            return "my scripts/show args.bat";
+        }
+        File::writeText("my scripts/show", "#!/bin/sh\nprintf '[%s]\\n' \"$@\"\n");
+        discard Process::run("chmod", ["+x", "my scripts/show"], "", null);
+        return "my scripts/show";
+    }
+
+    // Eine Batchdatei sieht ein Argument so, wie es in der Zeile steht: in Anführungszeichen, wenn
+    // es nicht nur aus harmlosen Zeichen besteht, und mit verdoppelten Anführungszeichen darin.
+    static string shown(string arg, bool plain) {
+        if (Env::os() != Os::Windows || plain) {
+            return "[" + arg + "]";
+        }
+        string end = arg.endsWith("\\") ? "\\" : "";
+        return "[\"" + arg.replace("\"", "\"\"") + end + "\"]";
+    }
+}
+
+i32 main(string[] args) {
+    string script = Test::script();
+    string[] texts = ["plain", "a b", "", "\"&echo INJECTED&\"", "x&echo INJECTED&y", "x|echo INJECTED", "%OS%", "50%",
+        "^ (x) ! <y>", "end\\"];
+    for (string text : texts) {
+        string output = Process::run(script, [text], "", null).output;
+        print(text + " " + (output.trim() == Test::shown(text, text == "plain")).toString());
+    }
+    Child c = Process::start(script, ["one", "t w o"], null);
+    ProcessReader? r = c.takeOutput();
+    string line = "start";
+    if (r != null) {
+        line += " " + (r.readLine() ?? "null") + " " + (r.readLine() ?? "null").replace("\"", "");
+    }
+    print(line);
+    discard c.wait();
+    // Ein Zeilenende beendet für cmd.exe die Zeile; so ein Argument lässt sich nicht übergeben.
+    bool refused = false;
+    string output = "";
+    try {
+        output = Process::run(script, ["a\nb"], "", null).output;
+    } catch (IOException e) {
+        refused = e.path == script;
+    }
+    print(refused || (Env::os() != Os::Windows && output == "[a\nb]\n") ? "line break ok" : "line break: " + output);
+    return 0;
+}

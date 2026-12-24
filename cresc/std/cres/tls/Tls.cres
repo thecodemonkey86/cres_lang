@@ -82,6 +82,8 @@ public:
 
 // Verbindungen aufbauen (R-13.82)
 export class Tls {
+private:
+    constructor() { }
 public:
     static own TcpStream connect(string host, i32 port, TlsConfig config) {
         Tls::check(port, config);

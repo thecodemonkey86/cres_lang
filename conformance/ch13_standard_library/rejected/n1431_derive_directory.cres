@@ -1,0 +1,7 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.2, R-13.1
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Dir hat nur statische Methoden; davon lässt sich nicht ableiten).
+using cres.io.Dir;
+
+class Folder : Dir { // FEHLER
+}

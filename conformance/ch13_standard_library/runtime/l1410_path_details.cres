@@ -1,0 +1,76 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20, R-13.19, R-13.31, R-13.103
+// Erwartet: Ausgabe "true\nIOException s.txt/\nIOException s.txt/.\nx 1\nIOException dir\nIOException device\nplatform ok"; Exit-Code 0
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.Path;
+using cres.io.SaveFile;
+
+class Test {
+public:
+    static string relative(string target, string baseDir) {
+        Path? r = new Path(target).relativeTo(new Path(baseDir));
+        return r == null ? "null" : r.toString();
+    }
+
+    static void save(string path) {
+        try {
+            SaveFile s = SaveFile::open(path);
+            s.commit();
+            print("angenommen " + path);
+        } catch (IOException e) {
+            print("IOException " + e.path);
+        }
+    }
+
+    static void size(string path, string name) {
+        try {
+            print(name + " " + File::size(path).toString());
+        } catch (IOException e) {
+            print(e.path == path ? "IOException " + name : e.path);
+        }
+    }
+
+    static void same(string got, string want) {
+        if (got != want) {
+            print("ergibt " + got + " statt " + want);
+        }
+    }
+}
+
+i32 main(string[] args) {
+    // der leere Pfad als Text ist wie "." das Arbeitsverzeichnis
+    print((Path::absolute("") == Path::absolute(".")).toString());
+    File::writeText("s.txt", "x");
+    // ein Trenner am Ende nennt ein Verzeichnis, keine Datei
+    Test::save("s.txt/");
+    Test::save("s.txt/.");
+    print(File::readText("s.txt") + " " + Dir::list(".").length.toString());
+    // Eine Größe hat nur eine gewöhnliche Datei.
+    Dir::create("dir");
+    Test::size("dir", "dir");
+    Test::size(Env::os() == Os::Windows ? "NUL" : "/dev/null", "device");
+    // Ein Laufwerk steht nur am Anfang; mitten im Pfad ist sein Text ein Name wie jeder andere.
+    Test::same(new Path("a/C:/../C:x").toString(), "a/C:x");
+    Test::same(Path::absolute("a/C:x"), Path::absolute("a") + "/C:x");
+    Test::same(Test::relative("a/b/C:x", "a"), "b/C:x");
+    if (Env::os() == Os::Windows) {
+        // Laufwerke unterscheiden keine Groß- und Kleinschreibung, Namen schon
+        Test::same(Test::relative("C:/a/b", "c:/a"), "b");
+        Test::same(Test::relative("c:/a/b", "C:/"), "a/b");
+        Test::same(Test::relative("C:/A/b", "C:/a"), "null");
+        // \\?\ vor einem Laufwerk ist nur eine andere Schreibweise
+        Test::same(Path::absolute("//?/C:/x"), "C:/x");
+        Test::same(Path::absolute("\\\\?\\C:\\x\\..\\y"), "C:/y");
+        Test::same(Path::absolute("//?/C:/x/.."), "C:/");
+        string here = "\\\\?\\" + Path::absolute(".").replace("/", "\\");
+        Test::same(string::join(",", Dir::list(here)), string::join(",", Dir::list(".")));
+    } else {
+        Test::same(Test::relative("C:/a/b", "c:/a"), "null");
+        Test::same(Path::absolute("//?/C:/x"), "/?/C:/x");
+    }
+    print("platform ok");
+    return 0;
+}

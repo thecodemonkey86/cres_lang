@@ -5,6 +5,8 @@
 package cres.collections;
 
 export class Sets {
+private:
+    constructor() { }
 public:
     // Eine Menge mit den Elementen von items in ihrer Reihenfolge; von gleichen Elementen bleibt
     // das erste (R-13.18). Die Elemente werden verschoben, nicht kopiert.

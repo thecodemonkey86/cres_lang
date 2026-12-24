@@ -37,6 +37,8 @@ public:
     }
     destructor() { }
 private:
+    // R-13.19: Ein File entsteht nur mit open.
+    constructor() { }
     static i64 modifiedNanos(string path) { fail("eingebaut"); }
 }
 
@@ -146,6 +148,8 @@ public:
 }
 
 export class Dir {
+private:
+    constructor() { }
 public:
     static string[] list(string path) { fail("eingebaut"); }
     static DirEntry[] entries(string path) { fail("eingebaut"); }
@@ -176,6 +180,8 @@ public:
     static string join(string a, string b) { fail("eingebaut"); }
     static string fileName(string p) { fail("eingebaut"); }
     static string extension(string p) { fail("eingebaut"); }
+    // Rein textuell, auf jeder Plattform gleich. Über einer Wurzel liegt nichts: "/a" ergibt "/",
+    // "/" sich selbst, ebenso "C:/" und "//server/share/". Ohne Trenner ist das Ergebnis "".
     static string parent(string p) { fail("eingebaut"); }
     // V-13.8: absoluter Pfad mit / als Trenner, . und .. textuell aufgelöst
     static string absolute(string p) { fail("eingebaut"); }
@@ -204,6 +210,8 @@ public:
 }
 
 export class Console {
+private:
+    constructor() { }
 public:
     static void write(string text) { fail("eingebaut"); }
     static void error(string text) { fail("eingebaut"); }

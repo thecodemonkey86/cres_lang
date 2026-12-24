@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.19
+// Erwartet: Ausgabe "neu\npermissions ok"; Exit-Code 0
+// commit ersetzt den Inhalt einer Datei, nicht ihre Rechte: In nativem Code durfte sie danach unter
+// Linux nur noch ihr Besitzer lesen.
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.io.SaveFile;
+using cres.process.Process;
+
+i32 main(string[] args) {
+    bool posix = Env::os() != Os::Windows;
+    File::writeText("a.txt", "alt");
+    if (posix) {
+        discard Process::run("chmod", ["754", "a.txt"], "", null);
+    }
+    SaveFile s = SaveFile::open("a.txt");
+    s.writeText("neu");
+    s.commit();
+    print(File::readText("a.txt"));
+    string shown = posix ? Process::run("ls", ["-l", "a.txt"], "", null).output : "-rwxr-xr--";
+    print(shown.startsWith("-rwxr-xr--") ? "permissions ok" : shown);
+    return 0;
+}

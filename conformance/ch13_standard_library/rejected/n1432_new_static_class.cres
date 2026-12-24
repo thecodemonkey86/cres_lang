@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.2, R-13.1
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Env hat nur statische Methoden; ein Objekt davon gibt es nicht).
+using cres.env.Env;
+
+i32 main(string[] args) {
+    Env e = new Env(); // FEHLER
+    return 0;
+}

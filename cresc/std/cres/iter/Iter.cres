@@ -8,6 +8,8 @@ package cres.iter;
 using cres.collections.Map;
 
 export class Iter {
+private:
+    constructor() { }
 public:
     // map: f für jedes Element; Reihenfolge und Länge bleiben.
     static shared U[] map<T, U>(Slice<shared T> source, Func<shared T, shared U> f) {

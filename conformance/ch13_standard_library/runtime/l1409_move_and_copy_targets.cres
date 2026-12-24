@@ -1,0 +1,72 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.31, R-13.20
+// Erwartet: Ausgabe "copy to missing: nodir/x.txt\ncopy missing: missing.txt\ncopy directory: dir\ncopy onto directory: dir\nmove directory onto file: file.txt\nmove file onto directory: empty\nmove directory onto directory: empty\nmove missing: missing.txt\nmove to missing: nodir/x.txt\nmove onto file/: file.txt/\nmove directory onto file/: file.txt/\nmove to new/: x.txt/\nmove file/: file.txt/\nwichtig true true true\nmoved false true tief\nrenamed Other\ncolon ok"; Exit-Code 0
+// Die IOException nennt den Pfad, an dem es liegt. moveFile ersetzt nur eine Datei durch eine
+// Datei; vorher war eine Datei weg, auf deren Namen man ein Verzeichnis verschob.
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+
+class Test {
+public:
+    static void fails(string what, Func<void> action) {
+        try {
+            action();
+            print(what + ": ohne Fehler");
+        } catch (IOException e) {
+            print(what + ": " + e.path);
+        }
+    }
+
+    // Unter Windows trennte ein Doppelpunkt hinter dem Laufwerk einen Nebenstrom der Datei ab, den
+    // kein Verzeichnis zeigt; so ein Pfad ist deshalb ein Fehler. Sonst ist er ein Name wie jeder
+    // andere.
+    static bool colon() {
+        try {
+            File::writeText("dir/ab:c", "verborgen");
+        } catch (IOException e) {
+            return Env::os() == Os::Windows && e.path == "dir/ab:c" && !File::exists("dir/ab:c") && !File::exists("dir/ab");
+        }
+        return Env::os() != Os::Windows && Dir::list("dir")[0] == "ab:c" && File::readText("dir/ab:c") == "verborgen";
+    }
+}
+
+i32 main(string[] args) {
+    File::writeText("file.txt", "wichtig");
+    Dir::create("dir");
+    Dir::create("empty");
+    Test::fails("copy to missing", () => { discard File::copyFile("file.txt", "nodir/x.txt"); });
+    Test::fails("copy missing", () => { discard File::copyFile("missing.txt", "x.txt"); });
+    Test::fails("copy directory", () => { discard File::copyFile("dir", "x.txt"); });
+    Test::fails("copy onto directory", () => { discard File::copyFile("file.txt", "dir"); });
+    Test::fails("move directory onto file", () => { File::moveFile("dir", "file.txt"); });
+    Test::fails("move file onto directory", () => { File::moveFile("file.txt", "empty"); });
+    Test::fails("move directory onto directory", () => { File::moveFile("dir", "empty"); });
+    Test::fails("move missing", () => { File::moveFile("missing.txt", "x.txt"); });
+    Test::fails("move to missing", () => { File::moveFile("file.txt", "nodir/x.txt"); });
+    // mit einem Trenner am Ende ist es keine Datei
+    File::writeText("new.txt", "neu");
+    Test::fails("move onto file/", () => { File::moveFile("new.txt", "file.txt/"); });
+    Test::fails("move directory onto file/", () => { File::moveFile("dir", "file.txt/"); });
+    Test::fails("move to new/", () => { File::moveFile("new.txt", "x.txt/"); });
+    Test::fails("move file/", () => { File::moveFile("file.txt/", "x.txt"); });
+    print(File::readText("file.txt") + " " + Dir::exists("dir").toString() + " " + Dir::exists("empty").toString() + " "
+        + (!File::exists("x.txt")).toString());
+
+    // auf einen freien Platz geht es, auch mit Inhalt
+    File::writeText("dir/a.txt", "tief");
+    File::moveFile("dir/", "other/");
+    print("moved " + Dir::exists("dir").toString() + " " + Dir::exists("other").toString() + " " + File::readText("other/a.txt"));
+    // nur die Schreibweise ändern: unter Windows ist es dasselbe Verzeichnis
+    File::moveFile("other", "Other");
+    for (string name : Dir::list(".")) {
+        if (name == "Other" || name == "other") {
+            print("renamed " + name);
+        }
+    }
+
+    Dir::create("dir");
+    print(Test::colon() ? "colon ok" : "colon falsch");
+    return 0;
+}

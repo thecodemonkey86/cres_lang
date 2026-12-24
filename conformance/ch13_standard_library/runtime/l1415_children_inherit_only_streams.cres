@@ -1,0 +1,57 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43, R-13.63, R-13.31, R-13.133
+// Erwartet: Ausgabe "same files\ncommitted neu\nmoved abc\ndeleted false"; Exit-Code 0
+// Ein Kindprozess bekommt nur seine drei Ströme. Erbte er die offenen Dateien des Programms, hielte
+// er sie fest, solange er läuft: Unter Windows scheiterte deshalb ein commit.
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.io.FileReader;
+using cres.io.FileWriter;
+using cres.io.SaveFile;
+using cres.process.Child;
+using cres.process.Process;
+
+class Test {
+public:
+    static own Child sleeper() {
+        return Env::os() == Os::Windows
+            ? Process::start("ping", ["-n", "20", "127.0.0.1"], null)
+            : Process::start("sleep", ["20"], null);
+    }
+
+    // Zahl der offenen Dateien eines Kindes; unter Windows gibt es dafür kein Bordmittel
+    static string openFiles() {
+        if (Env::os() == Os::Windows) {
+            return "";
+        }
+        return Process::run("sh", ["-c", "ls /proc/self/fd | wc -l"], "", null).output.trim();
+    }
+}
+
+i32 main(string[] args) {
+    string before = Test::openFiles();
+    File::writeText("target.txt", "alt");
+    SaveFile s = SaveFile::open("target.txt");
+    s.writeText("neu");
+    own Child? a = null;
+    own Child? b = null;
+    {
+        FileWriter w = File::openWriter("written.txt");
+        w.writeBytes("abc".bytes()[0..]);
+        FileReader r = File::openReader("target.txt");
+        a = Test::sleeper();
+        b = Test::sleeper();
+        string now = Test::openFiles();
+        print(now == before ? "same files" : "geerbt: " + now + " statt " + before);
+    }
+    s.commit();
+    print("committed " + File::readText("target.txt"));
+    File::moveFile("written.txt", "moved.txt");
+    print("moved " + File::readText("moved.txt"));
+    File::delete("moved.txt");
+    print("deleted " + File::exists("moved.txt").toString());
+    if (a != null) { a.kill(); }
+    if (b != null) { b.kill(); }
+    return 0;
+}

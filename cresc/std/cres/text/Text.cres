@@ -4,6 +4,8 @@
 package cres.text;
 
 export class Text {
+private:
+    constructor() { }
 public:
     // Zerlegt s in Zeilen: Trenner ist '\n', ein '\r' davor entfällt (CRLF).
     // Leere Zeilen bleiben erhalten; ein abschließendes '\n' erzeugt keine

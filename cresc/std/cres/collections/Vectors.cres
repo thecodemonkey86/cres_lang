@@ -4,6 +4,8 @@
 package cres.collections;
 
 export class Vectors {
+private:
+    constructor() { }
 public:
     // Binäre Suche im aufsteigend sortierten Slice; Position eines Treffers
     // oder null. Comparables vorausgesetzt (R-13.26).

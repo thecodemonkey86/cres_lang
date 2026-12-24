@@ -1,0 +1,47 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20, R-4.18
+// Erwartet: Ausgabe "1\n3 true true false\ntrue true\n0"; Exit-Code 0
+// Ein Dateiname muss kein Text sein: unter Linux beliebige Bytes, unter Windows ein einzelnes
+// Surrogat. Dir::list ersetzt, was keiner ist, durch U+FFFD; ein string bleibt gültiges UTF-8.
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.DirEntry;
+using cres.io.File;
+using cres.io.FileType;
+using cres.process.Process;
+
+class Test {
+public:
+    static bool isText(string s) {
+        try {
+            return string::fromUtf8(s.bytes()[0..]) == s;
+        } catch (FormatException e) {
+            return false;
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Dir::create("d");
+    if (Env::os() == Os::Windows) {
+        string script = "[IO.File]::WriteAllText((Get-Location).Path + '\\d\\a' + [char]0xD83D + 'x', 'y')";
+        discard Process::run("powershell", ["-NoProfile", "-Command", script], "", null);
+    } else {
+        discard Process::run("sh", ["-c", "printf y > \"d/$(printf 'a\\377x')\""], "", null);
+    }
+    string[] names = Dir::list("d");
+    print(names.length.toString());
+    for (string n : names) {
+        print(n.length.toString() + " " + (cast<ui32>(n[1]) == 0xFFFD).toString() + " " + Test::isText(n).toString() + " "
+            + File::exists("d/" + n).toString());
+    }
+    for (DirEntry e : Dir::entries("d")) {
+        print((e.kind == FileType::File).toString() + " " + (e.path == "d/" + e.name).toString());
+    }
+    // entfernen lässt sich die Datei trotzdem
+    Dir::removeAll("d");
+    Dir::create("d");
+    print(Dir::list("d").length.toString());
+    return 0;
+}

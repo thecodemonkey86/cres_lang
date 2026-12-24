@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20, R-13.19
+// Erwartet: Ausgabe "created true\nsaved eins\nentry e zwei\nmoved zwei false\nparent x/a"; Exit-Code 0
+// Nur unter Windows trennt "\" auch Namen auf der Platte; sonst gehört das Zeichen zum Namen, und
+// was Dir::entries als Pfad nennt, führt zu genau diesem Eintrag. Im Text eines Pfads ist "\"
+// überall ein Trenner.
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.DirEntry;
+using cres.io.File;
+using cres.io.Path;
+using cres.io.SaveFile;
+
+i32 main(string[] args) {
+    bool windows = Env::os() == Os::Windows;
+    // nur dieser Eintrag, nicht daneben noch ein Verzeichnis a
+    Dir::create("x/a\\b");
+    print("created " + (string::join(",", Dir::list("x")) == (windows ? "a" : "a\\b")).toString());
+
+    SaveFile s = SaveFile::open("x/a\\c");
+    s.writeText("eins");
+    s.commit();
+    print("saved " + File::readText(windows ? "x/a/c" : "x/a\\c"));
+
+    Dir::create("y/d\\");
+    File::writeText("y/d\\/e", "zwei");
+    DirEntry[] found = Dir::entries("y/d\\");
+    print("entry " + found[0].name + " " + File::readText(found[0].path));
+    string target = windows ? "y/f" : "y/f\\g";
+    File::moveFile(found[0].path, target);
+    print("moved " + File::readText(target) + " " + File::exists(found[0].path).toString());
+
+    print("parent " + Path::parent("x/a\\b"));
+    return 0;
+}

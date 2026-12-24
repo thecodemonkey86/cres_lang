@@ -1,0 +1,62 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43, R-13.63
+// Erwartet: Ausgabe "not found tool-1414.bat\nnot found tool-1414.bat\nlocal\ntools\ntools\nnot found tools/none-1414"; Exit-Code 0
+// Ein Name ohne Trenner bezeichnet ein Programm aus PATH, nie eines, das zufällig im
+// Arbeitsverzeichnis liegt: Windows sähe dort zuerst nach.
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.Path;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessReader;
+
+class Test {
+public:
+    static void tool(string path, string text) {
+        if (Env::os() == Os::Windows) {
+            File::writeText(path, "@echo " + text + "\r\n");
+        } else {
+            File::writeText(path, "#!/bin/sh\necho " + text + "\n");
+            discard Process::run("chmod", ["+x", path], "", null);
+        }
+    }
+
+    static void run(string program) {
+        try {
+            print(Process::run(program, [], "", null).output.trim());
+        } catch (IOException e) {
+            print("not found " + e.path);
+        }
+    }
+
+    static void start(string program) {
+        try {
+            Child c = Process::start(program, [], null);
+            ProcessReader? r = c.takeOutput();
+            if (r != null) {
+                print((r.readLine() ?? "null").trim());
+            }
+        } catch (IOException e) {
+            print("not found " + e.path);
+        }
+    }
+}
+
+i32 main(string[] args) {
+    // Mit dieser Variable ließe schon Windows selbst das Arbeitsverzeichnis aus.
+    Env::unset("NoDefaultCurrentDirectoryInExePath");
+    Dir::create("tools");
+    Test::tool("tool-1414.bat", "local");
+    Test::tool("tools/tool-1414.bat", "tools");
+    Test::run("tool-1414.bat");
+    Test::start("tool-1414.bat");
+    Test::run("./tool-1414.bat");
+    string separator = Env::os() == Os::Windows ? ";" : ":";
+    Env::set("PATH", Path::absolute("tools") + separator + (Env::get("PATH") ?? ""));
+    Test::run("tool-1414.bat");
+    Test::start("tool-1414.bat");
+    Test::run("tools/none-1414");
+    return 0;
+}

@@ -1090,6 +1090,10 @@ static int tls_accept(rv* out, int64_t id, int64_t nanos) {
 }
 
 static int native_tls(rv* out, const char* name, rv* args) {
+    if (strcmp(name, "accept")) {
+        int st = net_host_check(args[0], args[1].v.i);
+        if (st) return st;
+    }
     if (!strcmp(name, "connect")) return tls_connect(out, rt_s(args[0])->data, args[1].v.i, args[2].v.i, rt_s(args[3])->data);
     if (!strcmp(name, "listen")) return tls_listen(out, rt_s(args[0])->data, args[1].v.i, rt_s(args[2])->data, rt_s(args[3])->data);
     if (!strcmp(name, "accept")) return tls_accept(out, args[0].v.i, args[1].v.i);

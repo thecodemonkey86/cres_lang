@@ -5,6 +5,8 @@
 package cres.collections;
 
 export class Maps {
+private:
+    constructor() { }
 public:
     // Eine Map mit den Paaren aus entries in ihrer Reihenfolge; ein gleicher Schlüssel ersetzt den
     // Wert wie put, die Reihenfolge der Schlüssel ist die ihres ersten Auftretens (R-13.17).

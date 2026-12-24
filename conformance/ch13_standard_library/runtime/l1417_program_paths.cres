@@ -1,0 +1,57 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43, R-13.20
+// Erwartet: Ausgabe "0 [hallo]\n0 [hallo]\n0 [hallo]\nlocal\nsame true"; Exit-Code 0
+// Der Programmpfad erreicht das System mit dessen Trenner: cmd.exe las einen Pfad mit / in seiner
+// eigenen Kommandozeile als Schalter. Er bezeichnet dieselbe Datei wie bei File, auch hinter einem
+// Verweis, und gilt ab dem Arbeitsverzeichnis des Aufrufers.
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.Path;
+using cres.process.Process;
+using cres.process.ProcessResult;
+
+class Test {
+public:
+    static void tool(string path, string text) {
+        if (Env::os() == Os::Windows) {
+            File::writeText(path, "@echo " + text + "\r\n");
+        } else {
+            File::writeText(path, "#!/bin/sh\necho " + text + "\n");
+            discard Process::run("chmod", ["+x", path], "", null);
+        }
+    }
+
+    static void link(string name, string target) {
+        if (Env::os() == Os::Windows) {
+            discard Process::run("cmd", ["/d", "/c", "mklink /J " + name + " " + target.replace("/", "\\")], "", null);
+        } else {
+            discard Process::run("ln", ["-s", target, name], "", null);
+        }
+    }
+
+    static string run(string program, string? workDir) {
+        return Process::run(program, [], "", workDir).output.trim();
+    }
+}
+
+i32 main(string[] args) {
+    bool windows = Env::os() == Os::Windows;
+    string shell = windows ? Path::join(Env::get("SystemRoot") ?? "C:/Windows", "System32/cmd.exe") : "/bin/sh";
+    string[] paths = [shell, windows ? shell.replace("/", "\\") : shell, windows ? shell.replace(".exe", "") : shell];
+    for (string path : paths) {
+        ProcessResult r = Process::run(path, [windows ? "/c" : "-c", "echo hallo"], "", null);
+        print(r.exitCode.toString() + " [" + r.output.trim() + "]");
+    }
+
+    Dir::create("real/inner");
+    Test::tool("tool-1417.bat", "local");
+    Test::tool("real/tool-1417.bat", "real");
+    print(Test::run("./tool-1417.bat", "real"));
+    // Windows löst ".." im Text auf, andere Systeme hinter dem Ziel des Verweises.
+    Test::link("link", "real/inner");
+    string path = "link/../tool-1417.bat";
+    print("same " + File::readText(path).contains(Test::run(path, null)).toString());
+    return 0;
+}

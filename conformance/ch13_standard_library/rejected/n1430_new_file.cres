@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.2, R-13.19
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein File entsteht nur mit File::open).
+using cres.io.File;
+
+i32 main(string[] args) {
+    File f = new File(); // FEHLER
+    return 0;
+}

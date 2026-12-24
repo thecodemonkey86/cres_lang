@@ -2,6 +2,8 @@
 package cres.fmt;
 
 export class Fmt {
+private:
+    constructor() { }
 public:
     static string padLeft(string s, i64 width) { fail("eingebaut"); }
     static string padRight(string s, i64 width) { fail("eingebaut"); }

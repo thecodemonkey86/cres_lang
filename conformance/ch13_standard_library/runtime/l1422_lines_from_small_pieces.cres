@@ -1,0 +1,72 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.128, R-13.140, R-13.137
+// Erwartet: Ausgabe "1 true\n2 true\n3 true\n7 true\n65536 true"; Exit-Code 0
+// Der Strom liefert kleine Stücke. Hinter dem, was gelesen ist, stehen im Puffer noch alte Bytes,
+// auch Zeilenenden; sie gehören zu keiner Zeile. Gesucht wird nur bis zum letzten gelesenen Byte.
+using cres.encoding.Charset;
+using cres.encoding.Charsets;
+using cres.io.ByteReader;
+using cres.io.TextReader;
+using cres.text.Text;
+
+// liefert data in Stücken von höchstens step Bytes
+class Pieces {
+    import ByteReader;
+private:
+    byte[] data;
+    i64 step;
+    i64 at = 0;
+public:
+    constructor(own byte[] data, i64 step) {
+        this.data = data;
+        this.step = step;
+    }
+    nodiscard i64 readInto(mut Slice<byte> buf) mut {
+        i64 n = 0;
+        while (n < step && n < buf.length && at < data.length) {
+            buf[n] = data[at];
+            at++;
+            n++;
+        }
+        return n;
+    }
+}
+
+class Test {
+public:
+    // LF nach jedem Zeichen, dann lange Zeilen: Beim Nachrücken bleiben alte LF hinter dem Ende stehen
+    static string[] lines() {
+        string[] all = [];
+        for (i64 i = 0; i < 300; i++) {
+            all.push(i % 3 == 0 ? "" : "x");
+            all.push(Text::repeat("Ă\u010A", i % 11) + i.toString());
+        }
+        return all;
+    }
+
+    static bool same(own TextReader r, string[] want) {
+        i64 i = 0;
+        string? line = r.readLine();
+        while (line != null) {
+            if (i >= want.length || line != want[i]) {
+                return false;
+            }
+            i++;
+            line = r.readLine();
+        }
+        return i == want.length;
+    }
+}
+
+i32 main(string[] args) {
+    string[] want = Test::lines();
+    string text = string::join("\n", want) + "\n";
+    for (i64 step : [1, 2, 3, 7, 65536]) {
+        bool ok = Test::same(TextReader::of(new Pieces(text.bytes(), step)), want);
+        for (Charset set : [Charset::Utf16Le, Charset::Utf16Be]) {
+            ok = ok && Test::same(TextReader::of(new Pieces(Charsets::encode(set, text), step), set), want);
+        }
+        print(step.toString() + " " + ok.toString());
+    }
+    return 0;
+}

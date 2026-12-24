@@ -1,0 +1,72 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.31, R-13.19, R-13.103
+// Erwartet: Ausgabe "readText true\nreadAllBytes true\ncopyFile true\nwriteText true\nwriteBytes true\nappendText true\nwritten 3"; Exit-Code 0
+// Scheitert Lesen oder Schreiben erst mitten in der Datei oder beim Schließen, ist auch das eine
+// IOException mit dem Pfad: readText und copyFile lieferten sonst den Anfang der Datei als Ganzes,
+// und writeText meldete Erfolg, ohne etwas geschrieben zu haben.
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessReader;
+using cres.text.Text;
+
+class Test {
+public:
+    static void expect(string what, string path, Func<void> action) {
+        try {
+            action();
+            print(what + " ohne Fehler");
+        } catch (IOException e) {
+            print(what + " " + (e.path == path).toString());
+        }
+    }
+
+    // Unter Windows sperrt ein zweiter Prozess Bereiche der beiden Dateien; an ihnen scheitern
+    // Lesen und Schreiben, obwohl sich die Dateien öffnen lassen.
+    static own Child lock() {
+        string script = "$r = [IO.File]::Open('read.txt', 'Open', 'Read', 'ReadWrite'); $r.Lock(100000, 1000);"
+            + " $w = [IO.File]::Open('write.txt', 'Open', 'ReadWrite', 'ReadWrite'); $w.Lock(0, 1000000);"
+            + " 'ready'; [void][Console]::In.ReadLine()";
+        Child c = Process::start("powershell", ["-NoProfile", "-Command", script], null);
+        ProcessReader? r = c.takeOutput();
+        if (r != null && r.readLine() == null) {
+            print("keine Sperre");
+        }
+        return c;
+    }
+}
+
+i32 main(string[] args) {
+    // unter Linux scheitert Lesen an /proc/self/mem und Schreiben an /dev/full
+    string source = "/proc/self/mem";
+    string target = "/dev/full";
+    own Child? holder = null;
+    if (Env::os() == Os::Windows) {
+        source = "read.txt";
+        target = "write.txt";
+        File::writeText(source, Text::repeat("0123456789abcdef", 8192));
+        File::writeText(target, "");
+        holder = Test::lock();
+    }
+    Test::expect("readText", source, () => { discard File::readText(source); });
+    Test::expect("readAllBytes", source, () => {
+        File f = File::open(source);
+        print("gelesen " + f.readAllBytes().length.toString());
+    });
+    Test::expect("copyFile", source, () => { discard File::copyFile(source, "copy.txt"); });
+    Test::expect("writeText", target, () => { File::writeText(target, "abc"); });
+    Test::expect("writeBytes", target, () => {
+        byte[] data = "abc".bytes();
+        File::writeBytes(target, data[0..]);
+    });
+    Test::expect("appendText", target, () => { File::appendText(target, "abc"); });
+    if (holder != null) {
+        holder.kill();
+        discard holder.wait();
+    }
+    File::writeText("write.txt", "abc");
+    print("written " + File::size("write.txt").toString());
+    return 0;
+}

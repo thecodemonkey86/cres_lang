@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.52
+// Erwartet: Ausgabe "2262-04-11T23:47:16.854775807Z\ntrue\ntrue"; Exit-Code 0
+// Zeitpunkte, die SystemTime nicht darstellt, bleiben am Rand des Bereichs stehen. Vorher lief die
+// Umrechnung über, und eine Datei aus dem Jahr 2500 galt als eine von 1915.
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.process.Process;
+using cres.time.SystemTime;
+
+class Test {
+public:
+    static void setYear(string file, i64 year) {
+        string day = year.toString() + "-06-01";
+        if (Env::os() == Os::Windows) {
+            string script = "(Get-Item " + file + ").LastWriteTimeUtc = '" + day + "'";
+            discard Process::run("powershell", ["-NoProfile", "-Command", script], "", null);
+        } else {
+            discard Process::run("touch", ["-d", day, file], "", null);
+        }
+    }
+}
+
+i32 main(string[] args) {
+    File::writeText("new.txt", "x");
+    Test::setYear("new.txt", 2500);
+    SystemTime late = File::modified("new.txt");
+    print(late.toString());
+    File::writeText("now.txt", "x");
+    print((File::modified("now.txt").compareTo(late) < 0).toString());
+    // So weit zurück reichen die Zeiten der Dateisysteme unter Linux nicht.
+    if (Env::os() == Os::Windows) {
+        File::writeText("old.txt", "x");
+        Test::setYear("old.txt", 1650);
+        print((File::modified("old.txt").epochNanos() == i64::MIN).toString());
+    } else {
+        print("true");
+    }
+    return 0;
+}

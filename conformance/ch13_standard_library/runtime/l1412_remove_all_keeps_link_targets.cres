@@ -1,0 +1,51 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.45, R-13.103, R-13.31
+// Erwartet: Ausgabe "true true\nfalse\nIOException link\nIOException link/\nIOException link\nfalse\ninside"; Exit-Code 0
+// Ein Verweis im Baum wird selbst entfernt, sein Ziel bleibt. Ein Verweis als Argument ist kein
+// Verzeichnis, auch nicht mit einem Trenner dahinter: Unter Linux verlor so sein Ziel den Inhalt.
+// Einen Verweis entfernt File::delete, auf jedem System.
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Dir;
+using cres.io.File;
+using cres.process.Process;
+
+class Test {
+public:
+    static void link(string name, string target) {
+        if (Env::os() == Os::Windows) {
+            string line = "mklink /J " + name.replace("/", "\\") + " " + target.replace("/", "\\");
+            discard Process::run("cmd", ["/d", "/c", line], "", null);
+        } else {
+            discard Process::run("ln", ["-s", target, name], "", null);
+        }
+    }
+
+    static void refused(string path, Func<string, void> remove) {
+        try {
+            remove(path);
+            print("entfernt " + path);
+        } catch (IOException e) {
+            print("IOException " + e.path);
+        }
+    }
+}
+
+i32 main(string[] args) {
+    string target = Env::currentDir() + "/target";
+    Dir::create(target);
+    File::writeText("target/keep.txt", "inside");
+    Dir::create("tree/a");
+    Test::link("tree/a/link", target);
+    Test::link("link", target);
+    print(File::exists("tree/a/link/keep.txt").toString() + " " + File::exists("link/keep.txt").toString());
+    Dir::removeAll("tree");
+    print(Dir::exists("tree").toString());
+    Test::refused("link", (string p) => { Dir::removeAll(p); });
+    Test::refused("link/", (string p) => { Dir::removeAll(p); });
+    Test::refused("link", (string p) => { Dir::remove(p); });
+    File::delete("link");
+    print(File::exists("link/keep.txt").toString());
+    print(File::readText("target/keep.txt"));
+    return 0;
+}

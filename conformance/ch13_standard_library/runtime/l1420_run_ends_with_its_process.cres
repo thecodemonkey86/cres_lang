@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.43
+// Erwartet: Ausgabe "ready false\nended"; Exit-Code 0
+// Höchstdauer: 60 s
+// run endet mit dem Prozess, den es gestartet hat, auch wenn der ein Kind hinterlässt, das noch in
+// dieselbe Ausgabe schreibt. Das Kind hier wartet auf eine Datei, die erst nach run entsteht:
+// Wartete run auf sein Ende, bliebe das Programm so lange stehen. Unter Windows läuft es in einem
+// anderen Verzeichnis, sonst hielte es das des Tests noch fest, wenn der schon geendet hat.
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.File;
+using cres.process.Process;
+using cres.process.ProcessResult;
+using cres.sync.Thread;
+
+i32 main(string[] args) {
+    own ProcessResult? r = null;
+    if (Env::os() == Os::Windows) {
+        File::writeText("wait.bat", "@echo off\r\n:again\r\nif exist \"%~dp0go.txt\" goto end\r\nset /a n+=1\r\nif %n%==20 goto end\r\n"
+            + "ping -n 2 127.0.0.1 >nul\r\ngoto again\r\n:end\r\necho late\r\necho x>\"%~dp0done.txt\" & exit\r\n");
+        File::writeText("start.bat", "@echo off\r\nstart /b /d \"%SystemRoot%\" cmd /d /c \"%~dp0wait.bat\"\r\necho ready\r\n");
+        r = Process::run("cmd", ["/d", "/c", ".\\start.bat"], "", null);
+    } else {
+        string wait = "n=0; while [ ! -e go.txt ] && [ $n -lt 20 ]; do sleep 1; n=$((n+1)); done; echo late; echo x > done.txt";
+        r = Process::run("sh", ["-c", "(" + wait + ") & echo ready"], "", null);
+    }
+    if (r != null) {
+        print(r.output.trim() + " " + File::exists("done.txt").toString());
+    }
+    File::writeText("go.txt", "");
+    for (i64 i = 0; i < 300 && !File::exists("done.txt"); i++) {
+        Thread::sleep(100);
+    }
+    print(File::exists("done.txt") ? "ended" : "läuft noch");
+    return 0;
+}

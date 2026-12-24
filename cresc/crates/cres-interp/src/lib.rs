@@ -20,6 +20,7 @@ mod loopback;
 mod tls;
 mod console;
 pub mod ffi;
+mod files;
 mod literals;
 mod stdlib;
 mod save_file;
@@ -100,6 +101,7 @@ fn run_with_console(p: &'static Program, release: bool, check: bool, args: Vec<S
             let mut it = Interp::new(p, release, w, 0);
             it.check = check;
             let exit = it.main(&args);
+            w.st().procs.kill_all();
             let (stdout, stderr) = std::mem::replace(&mut w.st().console, Console::Stdio).into_output();
             drop(it);
             w.release();

@@ -3,6 +3,8 @@ use std::hash::{BuildHasher, RandomState};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
+use super::files;
+
 pub(super) struct SaveFile {
     target: PathBuf,
     temporary: Option<PathBuf>,
@@ -10,9 +12,12 @@ pub(super) struct SaveFile {
 }
 
 impl SaveFile {
-    pub fn open(target: &Path) -> io::Result<Self> {
-        let name = target.file_name()
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "Dateiname fehlt"))?;
+    pub fn open(path: &str) -> io::Result<Self> {
+        let target = Path::new(path);
+        // "s.txt/" und "s.txt/." nennen ein Verzeichnis; file_name lieferte trotzdem "s.txt"
+        let last = path.rsplit(files::sys_sep).next().unwrap_or("");
+        let name = target.file_name().filter(|_| !matches!(last, "" | "."))
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "the path has no file name"))?;
         let parent = target.parent().unwrap_or(Path::new("."));
         let random = RandomState::new();
         let mut options = OpenOptions::new();
@@ -53,7 +58,10 @@ impl SaveFile {
         }
         file.sync_all()?;
         drop(file);
-        fs::rename(self.temporary.as_ref().unwrap(), &self.target)?;
+        if fs::symlink_metadata(&self.target).is_ok_and(|m| m.is_dir()) {
+            return Err(io::ErrorKind::IsADirectory.into());
+        }
+        files::replace(self.temporary.as_ref().unwrap(), &self.target)?;
         self.temporary.take();
         Ok(())
     }

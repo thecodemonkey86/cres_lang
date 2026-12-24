@@ -28,6 +28,7 @@ public:
 
 export class Base64 {
 private:
+    constructor() { }
     static const string STANDARD = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     static const string URL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
@@ -136,6 +137,7 @@ public:
 
 export class Hex {
 private:
+    constructor() { }
     static i64 digit(char c) {
         i64 code = cast<i64>(c);
         if (code >= 48 && code <= 57) { return code - 48; }
@@ -172,6 +174,7 @@ public:
 
 export class Utf16 {
 private:
+    constructor() { }
     static void pushUnit(mut byte[] out, i64 unit, bool bigEndian) {
         if (bigEndian) {
             out.push(Bytes::of(unit >> 8));
@@ -264,6 +267,7 @@ export enum Charset { Utf8, Utf16Le, Utf16Be, Latin1, Windows1252, Ascii }
 // bedeutet, und ein Zeichen, das er nicht darstellt, sind eine EncodingException.
 export class Charsets {
 private:
+    constructor() { }
     // Zeichen der Bytes 0x80 bis 0x9F in Windows-1252; 0 heißt unbelegt
     static i64[] high1252() {
         return [0x20AC, 0, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0, 0x017D, 0,

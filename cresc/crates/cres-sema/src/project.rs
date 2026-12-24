@@ -39,7 +39,7 @@ use crate::Diag;
 use cres_syntax::ast::CompilationUnit;
 use cres_syntax::Span;
 use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProjectKind {
@@ -213,62 +213,98 @@ fn canonical(p: &Path) -> PathBuf {
     std::fs::canonicalize(p).unwrap_or_else(|_| normalize(p))
 }
 
-/// Absoluter Pfad ohne `.` und `..`, rein textuell (ohne Verweise aufzulösen).
-pub fn normalize(p: &Path) -> PathBuf {
-    use std::path::Component;
-    let abs = std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf());
-    let mut out = PathBuf::new();
-    for c in abs.components() {
-        match c {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                if matches!(out.components().next_back(), Some(Component::Normal(_))) {
-                    out.pop();
-                }
+/// Die Teile eines Pfads, `.` und `..` rein textuell aufgelöst: Führende `..` bleiben stehen, an einer
+/// Wurzel enden sie.
+fn lexical_parts(p: &Path) -> Vec<Component<'_>> {
+    let mut parts = Vec::new();
+    for part in p.components() {
+        match (part, parts.last()) {
+            (Component::CurDir, _) | (Component::ParentDir, Some(Component::RootDir)) => {}
+            (Component::ParentDir, Some(Component::Normal(_))) => {
+                parts.pop();
             }
-            other => out.push(other.as_os_str()),
+            // Ohne einen Namen dahinter sind "//./" und "//?/" keine Freigabe (R-13.20), ebenso wenig
+            // ist es "//?/UNC/server"; das ist dasselbe wie "//server".
+            (Component::Prefix(x), _) => match x.kind() {
+                Prefix::DeviceNS(n) if n.is_empty() => {}
+                Prefix::Verbatim(n) if n.is_empty() => {
+                    parts.extend([Component::RootDir, Component::Normal("?".as_ref())]);
+                }
+                Prefix::VerbatimUNC(server, share) if share.is_empty() => {
+                    parts.push(Component::RootDir);
+                    if !server.is_empty() {
+                        parts.push(Component::Normal(server));
+                    }
+                }
+                _ => parts.push(part),
+            },
+            // der Trenner hinter einem solchen Anfang
+            (Component::RootDir, Some(Component::RootDir | Component::Normal(_))) => {}
+            _ => parts.push(part),
         }
     }
-    out
+    // Hinter `\\?\` nennt Rust die Wurzel nur, wenn dort ein Trenner steht, etwa nicht bei "//?/C:/a/.."
+    if matches!(parts.first(), Some(Component::Prefix(x)) if x.kind().is_verbatim()) && parts.get(1) != Some(&Component::RootDir) {
+        parts.insert(1, Component::RootDir);
+    }
+    parts
 }
 
-/// Pfad in der Form der Ausgaben: `/` als Trenner, ohne das Windows-Präfix `\\?\`.
+/// Setzt einen Pfad aus Teilen zusammen. `PathBuf::push` finge unter Windows bei einem Teil wie `C:`
+/// mitten im Pfad von vorn an.
+fn join_parts(parts: &[Component]) -> PathBuf {
+    let mut text = std::ffi::OsString::new();
+    let mut open = false;
+    for part in parts {
+        let name = matches!(part, Component::Normal(_) | Component::ParentDir);
+        if open && name {
+            text.push(std::path::MAIN_SEPARATOR_STR);
+        }
+        text.push(part.as_os_str());
+        open = name;
+    }
+    text.into()
+}
+
+/// Absoluter Pfad ohne `.` und `..`, rein textuell (ohne Verweise aufzulösen).
+pub fn normalize(p: &Path) -> PathBuf {
+    let abs = std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf());
+    join_parts(&lexical_parts(&abs))
+}
+
+/// Pfad in der Form der Ausgaben: `/` als Trenner, ohne das Windows-Präfix `\\?\` vor einem
+/// Laufwerk oder einer Freigabe. Vor etwas anderem (`\\?\Volume{…}`) gehört es zum Pfad.
 pub fn slash_path(p: &Path) -> String {
     let s = p.display().to_string();
-    if let Some(unc) = s.strip_prefix(r"\\?\UNC\") {
+    if let Some(unc) = s.strip_prefix(r"\\?\UNC\").filter(|t| !t.is_empty()) {
         return format!("//{}", unc.replace('\\', "/"));
     }
-    s.strip_prefix(r"\\?\").unwrap_or(&s).replace('\\', "/")
+    let drive = |t: &&str| t.as_bytes().first().is_some_and(u8::is_ascii_alphabetic) && t.as_bytes().get(1) == Some(&b':');
+    s.strip_prefix(r"\\?\").filter(drive).unwrap_or(&s).replace('\\', "/")
 }
 
 /// Normalisiert einen Cres-Pfad rein lexikalisch, ohne Arbeitsverzeichnis oder Dateizugriff.
 pub fn lexical_path(text: &str) -> PathBuf {
-    use std::path::Component;
-    let text = text.replace('\\', "/");
-    let mut path = PathBuf::new();
-    for component in Path::new(&text).components() {
-        match component {
-            Component::CurDir => {}
-            Component::ParentDir if matches!(path.components().next_back(), Some(Component::Normal(_))) => {
-                path.pop();
-            }
-            Component::ParentDir if path.has_root() => {}
-            other => path.push(other.as_os_str()),
-        }
-    }
-    path
+    join_parts(&lexical_parts(Path::new(&text.replace('\\', "/"))))
 }
 
 pub fn relative_to(target: &str, base: &str) -> Option<String> {
-    use std::path::Component;
-    let target = lexical_path(target);
-    let base = lexical_path(base);
-    let tail = target.strip_prefix(base).ok()?;
+    // Windows unterscheidet bei Laufwerken keine Groß- und Kleinschreibung (R-13.20).
+    let drive = |text: &str| {
+        let mut text = text.replace('\\', "/");
+        if cfg!(windows) && text.as_bytes().get(1) == Some(&b':') {
+            text[..1].make_ascii_uppercase();
+        }
+        text
+    };
+    let (target, base) = (drive(target), drive(base));
+    let parts = lexical_parts(Path::new(&target));
+    let tail = parts.strip_prefix(&lexical_parts(Path::new(&base))[..])?;
     // Auch bei leerer Basis muss das Ergebnis innerhalb der Basis liegen.
-    if tail.components().any(|c| !matches!(c, Component::Normal(_))) {
+    if tail.iter().any(|c| !matches!(c, Component::Normal(_))) {
         return None;
     }
-    Some(if tail.as_os_str().is_empty() { ".".into() } else { slash_path(tail) })
+    Some(if tail.is_empty() { ".".into() } else { slash_path(&join_parts(tail)) })
 }
 
 impl Workspace {

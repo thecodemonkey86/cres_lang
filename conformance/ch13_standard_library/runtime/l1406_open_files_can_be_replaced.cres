@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.19, R-13.31, R-13.132, R-13.133
+// Erwartet: Ausgabe "deleted eins zwei false\nreplaced alt|neu\ncommitted alt|neu\nrenamed abc|abcdef\ndirectory false"; Exit-Code 0
+// Eine offene Datei lässt sich löschen, umbenennen und ersetzen; wer sie offen hat, liest und
+// schreibt in ihr weiter.
+using cres.io.Dir;
+using cres.io.File;
+using cres.io.FileReader;
+using cres.io.FileWriter;
+using cres.io.SaveFile;
+using cres.io.TextReader;
+
+i32 main(string[] args) {
+    Dir::create("d");
+    File::writeText("d/a.txt", "eins\nzwei\n");
+    {
+        TextReader r = File::openTextReader("d/a.txt");
+        string first = r.readLine() ?? "null";
+        File::delete("d/a.txt");
+        print("deleted " + first + " " + (r.readLine() ?? "null") + " " + File::exists("d/a.txt").toString());
+    }
+    File::writeText("d/a.txt", "neu");
+    File::writeText("d/b.txt", "alt");
+    {
+        TextReader r = File::openTextReader("d/b.txt");
+        File::moveFile("d/a.txt", "d/b.txt");
+        print("replaced " + r.readAll() + "|" + File::readText("d/b.txt"));
+    }
+    File::writeText("d/b.txt", "alt");
+    {
+        FileReader r = File::openReader("d/b.txt");
+        SaveFile s = SaveFile::open("d/b.txt");
+        s.writeText("neu");
+        s.commit();
+        byte[] buf = "xxxxx".bytes();
+        i64 n = r.readInto(mut buf[0..]);
+        print("committed " + string::fromUtf8(buf[0..n]) + "|" + File::readText("d/b.txt"));
+    }
+    {
+        FileWriter w = File::openWriter("d/w.txt");
+        w.writeBytes("abc".bytes()[0..]);
+        w.flush();
+        File::moveFile("d/w.txt", "d/v.txt");
+        string before = File::readText("d/v.txt");
+        w.writeBytes("def".bytes()[0..]);
+        w.flush();
+        print("renamed " + before + "|" + File::readText("d/v.txt"));
+    }
+    Dir::removeAll("d");
+    print("directory " + Dir::exists("d").toString());
+    return 0;
+}

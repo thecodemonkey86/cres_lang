@@ -11,6 +11,8 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import system_check
+
 
 ROOT = Path(__file__).resolve().parents[2]
 WINDOWS = sys.platform == "win32"
@@ -88,6 +90,7 @@ def check_cli(executable):
     print("English help, argument errors, compiler diagnostics, and timings passed.")
     check_forwarding(Path(executable))
     check_live_stdio(executable)
+    system_check.check_system(("cresc", "cresi"), Path(executable), rust)
 
 
 def check_forwarding(crescc):
@@ -327,6 +330,7 @@ def check_native(compiler):
                 raise RuntimeError(f"{name}: unexpected native result {actual!r}")
             print(f"Native {name} test passed.")
     check_callbacks(compiler)
+    system_check.check_system(("native",), compiler, None)
 
 
 GEO_V1 = """package acme.geo;

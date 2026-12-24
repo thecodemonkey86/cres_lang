@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20
+// Erwartet: Ausgabe "text ok"; Exit-Code 0
+// Eine Freigabe //server/share ist unter Windows eine Wurzel wie ein Laufwerk; .. führt nicht über
+// sie hinaus, und sie behält beide Teile, wenn sie allein steht.
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Path;
+
+class Test {
+public:
+    static void same(string got, string want) {
+        if (got != want) {
+            print("ergibt " + got + " statt " + want);
+        }
+    }
+}
+
+i32 main(string[] args) {
+    if (Env::os() == Os::Windows) {
+        Test::same(Path::absolute("//srv/share"), "//srv/share/");
+        Test::same(Path::absolute("//srv/share/"), "//srv/share/");
+        Test::same(Path::absolute("\\\\srv\\share\\a\\..\\..\\b"), "//srv/share/b");
+        Test::same(Path::absolute("//srv/share/a/./b"), "//srv/share/a/b");
+        // \\?\UNC\ davor ist nur eine andere Schreibweise
+        Test::same(Path::absolute("\\\\?\\UNC\\srv\\share"), "//srv/share/");
+        Test::same(Path::absolute("//?/UNC/srv/share/a/.."), "//srv/share/");
+        Test::same(Path::absolute("//?/UNC/srv/share/a/b"), "//srv/share/a/b");
+        // ein Server allein ist keine Freigabe
+        Test::same(Path::absolute("//srv"), "/srv");
+        Test::same(Path::absolute("//?/UNC/srv"), "/srv");
+        Test::same(new Path("//srv/share/../x").toString(), "//srv/share/x");
+        Test::same(new Path("//srv/share").toString(), "//srv/share/");
+        Test::same(Path::parent(Path::absolute("//srv/share/a")), "//srv/share/");
+    } else {
+        Test::same(Path::absolute("//srv/share"), "/srv/share");
+        Test::same(new Path("//srv/share/../x").toString(), "/srv/x");
+    }
+    print("text ok");
+    return 0;
+}

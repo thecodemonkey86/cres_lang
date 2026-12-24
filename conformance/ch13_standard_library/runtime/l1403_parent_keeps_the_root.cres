@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20
+// Erwartet: Ausgabe "/a/b.txt: /a\n/a: /\n/: /\nC:/Windows: C:/\nC:\\Windows\\x: C:/Windows\nC:/: C:/\n//srv/share/a/b: //srv/share/a\n//srv/share/a: //srv/share/\n//srv/share/: //srv/share/\n//srv/share: //srv/share\na/b: a\na/b/: a/b\na: \nC:a: \nC:a/b: C:a\n: \nroot reached"; Exit-Code 0
+// Der Elternpfad unter einer Wurzel ist die Wurzel mit ihrem Trenner: "" wäre das
+// Arbeitsverzeichnis und "C:" das des Laufwerks.
+using cres.io.Path;
+
+i32 main(string[] args) {
+    string[] paths = ["/a/b.txt", "/a", "/", "C:/Windows", "C:\\Windows\\x", "C:/", "//srv/share/a/b", "//srv/share/a",
+        "//srv/share/", "//srv/share", "a/b", "a/b/", "a", "C:a", "C:a/b", ""];
+    for (string p : paths) {
+        print(p + ": " + Path::parent(p));
+    }
+    // aufwärts bis zur Wurzel, die ihr eigener Elternpfad ist
+    string dir = Path::absolute("x/y");
+    i64 steps = 0;
+    while (Path::parent(dir) != dir && steps < 1000) {
+        dir = Path::parent(dir);
+        steps++;
+    }
+    print(steps > 2 && steps < 1000 && Path::absolute(dir) == dir ? "root reached" : "nicht an der Wurzel: " + dir);
+    return 0;
+}
