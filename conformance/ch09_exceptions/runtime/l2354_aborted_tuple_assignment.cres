@@ -1,0 +1,79 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.11, R-8.4, R-8.19
+// Erwartet: Ausgabe "~a\n~3\n~2\nc 1 b\n~b\n~1\n~2\n~1\n~c\nc a b\n~b\n~a\n~a\n~b\nd 1 2\n~2\n~1\nend"; Exit-Code 0
+// Scheitert ein Ziel einer Tupelzuweisung, bleiben die Ziele davor geschrieben, und die Teile, die noch
+// kein Ziel haben, werden freigegeben, der letzte zuerst. Danach enden die Variablen des Blocks.
+class R {
+public:
+    string n;
+
+    constructor(string n) {
+        this.n = n;
+    }
+
+    destructor() {
+        print("~" + n);
+    }
+}
+
+class H {
+public:
+    R a;
+    R b;
+
+    constructor() {
+        a = new R("a");
+        b = new R("b");
+    }
+
+    string text() {
+        return a.n + " " + b.n;
+    }
+}
+
+class U {
+public:
+    static i64 bad() {
+        throw new Exception("bad");
+    }
+
+    static (R, R, R) three() {
+        return (new R("1"), new R("2"), new R("3"));
+    }
+
+    static void second() {
+        H h = new H();
+        R[] v = [];
+        try {
+            (h.a, v[U::bad()], h.b) = U::three();
+        } catch (Exception e) {
+            print("c " + h.text());
+        }
+    }
+
+    static void first() {
+        H h = new H();
+        i64[] w = [0];
+        try {
+            R c = new R("c");
+            (w[U::bad()], h.a, h.b) = (1, new R("1"), new R("2"));
+        } catch (Exception e) {
+            print("c " + h.text());
+        }
+    }
+
+    static void fine() {
+        H h = new H();
+        i64[] w = [0];
+        (w[0], h.a, h.b) = (1, new R("1"), new R("2"));
+        print("d " + h.text());
+    }
+}
+
+i32 main(string[] args) {
+    U::second();
+    U::first();
+    U::fine();
+    print("end");
+    return 0;
+}

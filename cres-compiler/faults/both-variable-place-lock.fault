@@ -17,7 +17,7 @@ cause: replace and take on a variable of type shared T asked for the lock of the
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres
 <<<<
-            i64 root = PlaceRt::isName(target) ? -1 : rootOf(target);
+        i64 root = PlaceRt::isName(target) ? -1 : rootOf(target);
 ====
-            i64 root = rootOf(target);
+        i64 root = rootOf(target);
 >>>>

@@ -22,7 +22,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
-use std::sync::{Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 /// So lange hat ein Thread, der in Eingabe oder C-Code steckt, nach einem Programmfehler Zeit, um
@@ -36,6 +36,18 @@ struct Gil {
     serving: u64,
     /// zählt jede Änderung, auf die ein Thread warten kann
     generation: u64,
+    /// die Wartenden mit den Nummern ab `serving + 1`: Geweckt wird nur, wer an der Reihe ist
+    queue: VecDeque<Arc<Condvar>>,
+}
+
+impl Gil {
+    /// Gibt die Sperre an die nächste Wartenummer weiter.
+    fn pass(&mut self) {
+        self.serving += 1;
+        if let Some(next) = self.queue.pop_front() {
+            next.notify_one();
+        }
+    }
 }
 
 pub(crate) struct ThreadRec {
@@ -146,7 +158,8 @@ pub(crate) struct State {
 
 pub(crate) struct World {
     gil: Mutex<Gil>,
-    cv: Condvar,
+    /// meldet eine neue `generation`
+    changed: Condvar,
     /// Es gab je mehr als einen Thread: Abbruchstellen und Abgabe der Sperre sind aktiv.
     pub active: AtomicBool,
     /// Ein Programmfehler bricht alle Threads ab (R-16.6).
@@ -165,8 +178,8 @@ unsafe impl<T> Send for SendBox<T> {}
 impl World {
     pub fn new(console: Console, literals: Vec<FileLiterals>, outcome: Sender<(Outcome, bool)>) -> &'static World {
         Box::leak(Box::new(World {
-            gil: Mutex::new(Gil { next: 0, serving: 0, generation: 0 }),
-            cv: Condvar::new(),
+            gil: Mutex::new(Gil { next: 0, serving: 0, generation: 0, queue: VecDeque::new() }),
+            changed: Condvar::new(),
             active: AtomicBool::new(false),
             cancel: AtomicBool::new(false),
             st: UnsafeCell::new(State {
@@ -194,8 +207,13 @@ impl World {
     fn enter(&self, mut g: std::sync::MutexGuard<'_, Gil>) {
         let ticket = g.next;
         g.next += 1;
+        if g.serving == ticket {
+            return;
+        }
+        let turn = Arc::new(Condvar::new());
+        g.queue.push_back(turn.clone());
         while g.serving != ticket {
-            g = self.cv.wait(g).unwrap();
+            g = turn.wait(g).unwrap();
         }
     }
 
@@ -206,9 +224,7 @@ impl World {
     }
 
     pub fn release(&self) {
-        let mut g = self.gil.lock().unwrap();
-        g.serving += 1;
-        self.cv.notify_all();
+        self.gil.lock().unwrap().pass();
     }
 
     /// Die Sperre kurz abgeben, damit andere Threads laufen.
@@ -217,8 +233,7 @@ impl World {
         if g.next == g.serving + 1 {
             return; // niemand wartet
         }
-        g.serving += 1;
-        self.cv.notify_all();
+        g.pass();
         self.enter(g);
     }
 
@@ -230,22 +245,21 @@ impl World {
     pub fn bump(&self) {
         let mut g = self.gil.lock().unwrap();
         g.generation += 1;
-        self.cv.notify_all();
+        self.changed.notify_all();
     }
 
     /// Sperre abgeben, warten, bis sich seit `seen` etwas geändert hat (höchstens `timeout`),
     /// und die Sperre wieder nehmen.
     pub fn wait_change(&self, seen: u64, timeout: Option<Duration>) {
         let mut g = self.gil.lock().unwrap();
-        g.serving += 1;
-        self.cv.notify_all();
+        g.pass();
         let start = Instant::now();
         while g.generation == seen {
             match timeout {
-                None => g = self.cv.wait(g).unwrap(),
+                None => g = self.changed.wait(g).unwrap(),
                 Some(t) => {
                     let Some(rest) = t.checked_sub(start.elapsed()) else { break };
-                    g = self.cv.wait_timeout(g, rest).unwrap().0;
+                    g = self.changed.wait_timeout(g, rest).unwrap().0;
                 }
             }
         }

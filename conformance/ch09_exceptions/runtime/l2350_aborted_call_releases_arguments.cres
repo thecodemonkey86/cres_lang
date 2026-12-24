@@ -1,0 +1,172 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.11, R-5.3
+// Erwartet: Ausgabe "static ~2 ~1 ~o c\nmethod ~2 ~1 ~o c\nvirtual ~2 ~1 ~o c\nmixin ~2 ~1 ~o c\ngeneric ~2 ~1 ~o c\nconstructor ~2 ~1 ~o c\nbase ~2 ~1 ~o c\nvalue ~2 ~1 ~o c\nlambda ~2 ~1 ~o c\ninner ~3 ~2 ~1 ~o c\nborrowed ~2 ~t ~1 ~o c\nbuiltin ~2 ~1 ~o c\ncalled in ~2 ~1 end ~o"; Exit-Code 0
+// Scheitert ein späteres Argument, gehören die schon fertigen own-Argumente noch dem Aufrufer: Sie werden
+// freigegeben, das zuletzt ausgewertete zuerst und vor den Variablen des Blocks. Das gilt für jede Art
+// von Aufruf. Beginnt der Aufruf, gibt wie immer der Aufgerufene sie frei.
+class Log {
+public:
+    string text = "";
+
+    void add(string s) mut {
+        text = text + " " + s;
+    }
+}
+
+class R {
+    shared Log log;
+public:
+    string n;
+
+    constructor(shared Log log, string n) {
+        this.log = log;
+        this.n = n;
+    }
+
+    destructor() {
+        log.add("~" + n);
+    }
+}
+
+mixin Taker {
+    void any(own R a, own R b, i64 n);
+}
+
+class A {
+public:
+    void take(own R a, own R b, i64 n) {
+        print("?");
+    }
+
+    virtual void other(own R a, own R b, i64 n) {
+        print("?");
+    }
+}
+
+class B : A {
+    import Taker;
+public:
+    override void other(own R a, own R b, i64 n) {
+        print("??");
+    }
+
+    void any(own R a, own R b, i64 n) {
+        print("???");
+    }
+}
+
+class C {
+public:
+    R a;
+    R b;
+
+    constructor(own R a, own R b, i64 n) {
+        this.a = a;
+        this.b = b;
+    }
+}
+
+class D : C {
+public:
+    constructor(own R a, own R b) : base(a, b, U::bad()) {
+    }
+}
+
+class U {
+public:
+    static i64 bad() {
+        throw new Exception("bad");
+    }
+
+    static i64 num(own R r, i64 n) {
+        return n;
+    }
+
+    static void take(own R a, own R b, i64 n) {
+        print("?");
+    }
+
+    static void mid(own R a, R t, own R b, i64 n) {
+        print("?");
+    }
+
+    static void all<T>(own T a, own T b, i64 n) {
+        print("?");
+    }
+
+    static void show(shared Log log, own R a, own R b) {
+        log.add("in");
+    }
+
+    static void run(string name, Func<shared Log, void> f) {
+        shared Log log = new Log();
+        try {
+            f(log);
+        } catch (Exception e) {
+            log.add("c");
+        }
+        print(name + log.text);
+    }
+}
+
+i32 main(string[] args) {
+    U::run("static", (shared Log l) => {
+        R o = new R(l, "o");
+        U::take(new R(l, "1"), new R(l, "2"), U::bad());
+    });
+    U::run("method", (shared Log l) => {
+        R o = new R(l, "o");
+        A a = new A();
+        R one = new R(l, "1");
+        a.take(one, new R(l, "2"), U::bad());
+    });
+    U::run("virtual", (shared Log l) => {
+        R o = new R(l, "o");
+        A a = new B();
+        a.other(new R(l, "1"), new R(l, "2"), U::bad());
+    });
+    U::run("mixin", (shared Log l) => {
+        R o = new R(l, "o");
+        Taker t = new B();
+        t.any(new R(l, "1"), new R(l, "2"), U::bad());
+    });
+    U::run("generic", (shared Log l) => {
+        R o = new R(l, "o");
+        U::all(new R(l, "1"), new R(l, "2"), U::bad());
+    });
+    U::run("constructor", (shared Log l) => {
+        R o = new R(l, "o");
+        C c = new C(new R(l, "1"), new R(l, "2"), U::bad());
+    });
+    U::run("base", (shared Log l) => {
+        R o = new R(l, "o");
+        D d = new D(new R(l, "1"), new R(l, "2"));
+    });
+    U::run("value", (shared Log l) => {
+        R o = new R(l, "o");
+        Func<own R, own R, i64, void> f = own (own R a, own R b, i64 n) => { print("?"); };
+        f(new R(l, "1"), new R(l, "2"), U::bad());
+    });
+    U::run("lambda", (shared Log l) => {
+        R o = new R(l, "o");
+        ((own R a, own R b, i64 n) => { print("?"); })(new R(l, "1"), new R(l, "2"), U::bad());
+    });
+    U::run("inner", (shared Log l) => {
+        R o = new R(l, "o");
+        U::take(new R(l, "1"), new R(l, "2"), U::num(new R(l, "3"), U::bad()));
+    });
+    U::run("borrowed", (shared Log l) => {
+        R o = new R(l, "o");
+        U::mid(new R(l, "1"), new R(l, "t"), new R(l, "2"), U::bad());
+    });
+    U::run("builtin", (shared Log l) => {
+        R o = new R(l, "o");
+        U::take(new R(l, "1"), new R(l, "2"), i64::parse("x"));
+    });
+    U::run("called", (shared Log l) => {
+        R o = new R(l, "o");
+        U::show(l, new R(l, "1"), new R(l, "2"));
+        l.add("end");
+    });
+    return 0;
+}

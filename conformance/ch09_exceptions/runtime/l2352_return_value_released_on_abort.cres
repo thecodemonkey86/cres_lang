@@ -1,0 +1,90 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.11, R-9.9, R-8.26
+// Erwartet: Ausgabe "~i\n~f\n~ret\n~a\nb\n~2\n~1\nparts\n~x\nc\ny\n~y\ng\n~late\n~o\nend"; Exit-Code 0
+// Der Wert eines return, den ein werfender finally-Block nicht mehr ankommen lässt, wird freigegeben:
+// nach den Variablen, die dort schon enden, und vor denen der Methode. Kommt er an, gehört er dem
+// Aufrufer.
+class R {
+public:
+    string n;
+
+    constructor(string n) {
+        this.n = n;
+    }
+
+    destructor() {
+        print("~" + n);
+    }
+}
+
+class U {
+public:
+    static void bad() {
+        throw new Exception("b");
+    }
+
+    static R go() {
+        R a = new R("a");
+        try {
+            R i = new R("i");
+            return new R("ret");
+        } finally {
+            R f = new R("f");
+            U::bad();
+        }
+    }
+
+    static (R, R) parts() {
+        try {
+            return (new R("1"), new R("2"));
+        } finally {
+            U::bad();
+        }
+    }
+
+    static R inside() {
+        try {
+            try {
+                return new R("x");
+            } finally {
+                U::bad();
+            }
+        } catch (Exception e) {
+            print("c");
+        }
+        return new R("y");
+    }
+
+    static R fine() {
+        R late = new R("late");
+        try {
+            return new R("o");
+        } finally {
+            print("g");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    try {
+        R r = U::go();
+        print("?");
+    } catch (Exception e) {
+        print(e.message);
+    }
+    try {
+        (R, R) r = U::parts();
+        print("?");
+    } catch (Exception e) {
+        print("parts");
+    }
+    {
+        R r = U::inside();
+        print(r.n);
+    }
+    {
+        R r = U::fine();
+    }
+    print("end");
+    return 0;
+}

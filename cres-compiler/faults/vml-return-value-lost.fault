@@ -1,0 +1,15 @@
+id: vml-return-value-lost
+runtime: cresi
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch09_exceptions/runtime/l2352_return_value_released_on_abort, ch09_exceptions/runtime/l2357_program_error_drops_return_value
+shows: output
+tool: aborts
+cause: The computed value of a return was lost when a program error took the place of the return while the block was cleaned up.
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+        i64 region = retOwns ? openRegion(Va::DROP, rr) : -1;
+====
+        i64 region = retOwns && rr < 0 ? openRegion(Va::DROP, rr) : -1;
+>>>>

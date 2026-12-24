@@ -281,7 +281,7 @@ public:
         if (!read || n.kids.length < 3) {
             return false;
         }
-        ref Node init = n.kids[n.kids.length - 1];
+        ref Node init = n.kids[2];
         return init.kind == "member" && init.kids.length > 1 && init.kids[0].kind == "name" && init.kids[0].text.startsWith("$seq");
     }
 

@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.23, R-5.17, V-1
+// Aussage: R-8.23/m
+// Erwartet: Ausgabe "a"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Ein Teil vom Typ D leiht das Objekt hinter dem Verweis: Über einen anderen Verweis lässt es sich im
+// Durchlauf nicht ändern.
+class D {
+public:
+    string n;
+
+    constructor(string n) {
+        this.n = n;
+    }
+
+    void change() mut {
+        n += "m";
+    }
+}
+
+i32 main(string[] args) {
+    shared D a = new D("a");
+    (shared D, i64)[] v = [(a, 1)];
+    for ((D x, i64 k) : v) {
+        print(x.n);
+        a.change();
+        print(x.n);
+    }
+    return 0;
+}

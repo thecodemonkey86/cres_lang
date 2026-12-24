@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-8.16
+// Aussage: R-8.4/x
+// Erwartet: Ausgabe "idx"; Exit-Code 2; Fehlerausgabe enthält "IndexError: Index 5 is outside 0..2"
+// Wie bei der Zuweisung wird der Index des Ziels geprüft, bevor der neue Wert entsteht.
+class U {
+public:
+    static i64 say(string s, i64 v) {
+        print(s);
+        return v;
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    i64 old = replace(mut v[U::say("idx", 5)], U::say("val", 7));
+    print(old.toString());
+    return 0;
+}

@@ -429,6 +429,7 @@ Die Laufzeittests sind so geschrieben, dass ihre Ausgabe nicht von der Verzahnun
 | R-16.2, R-16.11 Zwischenwerte im Rumpf (24.12.2026) | `l1705_temporaries_of_thread_body` | – |
 | R-16.3 | `l04_join_twice` (Laufzeit: `ThreadError`) | – |
 | R-16.4 | `l05_release_waits`, `l06_release_with_exception` (Laufzeit: `ThreadError`) | – |
+| R-16.4 mit R-12.11 und R-16.20 (24.12.2026) | `l1935_cycle_of_handles` | – |
 | R-16.5 | `l07_join_rethrows` | – |
 | R-16.6 | `l08_program_error_in_thread` (Laufzeit: Exit-Code 2; die Destruktoren des anderen Threads laufen), `l1320_program_error_while_scopes_open` (Laufzeit: Exit-Code 2), `l61_cancel_at_loop_end` (Laufzeit: Exit-Code 2) | – |
 | R-16.6 Abbruchstellen (24.12.2026) | `l1922_error_comes_before_awaited_value`, `l1923_error_ends_scope_of_caller`, `l1924_error_while_main_accepts`, `l1925_error_while_main_writes`, `l1929_cleanup_is_not_cancelled`, `l1930_waiting_task_does_not_start_after_error` (Laufzeit: Exit-Code 2); Kapitel 13: `l1912_error_in_thread_ends_running_process` | – |

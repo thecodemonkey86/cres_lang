@@ -1442,7 +1442,7 @@ def check_lsp_tools(crescc):
         if len(lights) < 2:
             raise RuntimeError(f"highlight of a local: {lights!r}")
         # M54: an einer Zuweisung ist die Stelle die Art 3 (Schreiben), sonst 1
-        lights = client.request("textDocument/documentHighlight", dict(doc, position=place("failed = true;", "failed")))["result"]
+        lights = client.request("textDocument/documentHighlight", dict(doc, position=place("placed = RegistryStore", "placed")))["result"]
         if sorted({h.get("kind") for h in lights}) != [1, 3]:
             raise RuntimeError(f"highlight of a written local: {lights!r}")
         # Umbenennen über Dateien: eine Methode, eine Klasse, ein Feld, eine lokale Variable;
@@ -3013,9 +3013,9 @@ class DapClient:
     def _next(self):
         import queue
         try:
-            message = self.messages.get(timeout=60)
+            message = self.messages.get(timeout=60 * TIME_SCALE)
         except queue.Empty:
-            raise RuntimeError("dap: no answer from crescc dap within 60 s (hang)") from None
+            raise RuntimeError("dap: no answer from crescc dap in time (hang)") from None
         if message is None:
             raise RuntimeError("crescc dap ended: " + self.process.stderr.read().decode("utf-8", "replace"))
         return message
@@ -3313,6 +3313,8 @@ def check_dap(crescc):
         dap_expect("exit code with shared values", client.event("exited")["body"]["exitCode"], 0)
         dap_expect("output with shared values", client.output("stdout"), "5 2\n")
         client.close()
+    import dap_checks
+    dap_checks.run(sys.modules[__name__], crescc)
     print("dap: breakpoints, stepping, threads, variables and evaluation passed")
 
 

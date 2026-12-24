@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: V-7, R-7.5, R-9.11
+// Erwartet: Ausgabe "~1\n~2\nbody 3\n~4\n~3\nbad 4\nend"; Exit-Code 0
+// Jeder Anfangswert eines Feldes ist eine eigene Anweisung: Seine Zwischenwerte enden vor dem nächsten
+// Feld und vor dem Rumpf des Konstruktors, auch wenn er scheitert.
+class R {
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+
+    destructor() {
+        print("~" + n.toString());
+    }
+
+    i64 value() {
+        return n;
+    }
+
+    i64 bad() {
+        throw new Exception("bad " + n.toString());
+    }
+}
+
+class A {
+public:
+    i64 a = new R(1).value();
+    i64 b = new R(2).value();
+
+    constructor() {
+        print("body " + (a + b).toString());
+    }
+}
+
+class B {
+public:
+    R r = new R(3);
+    i64 c = new R(4).bad();
+}
+
+i32 main(string[] args) {
+    A a = new A();
+    try {
+        B b = new B();
+    } catch (Exception e) {
+        print(e.message);
+    }
+    print("end");
+    return 0;
+}

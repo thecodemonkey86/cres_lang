@@ -1,0 +1,50 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: V-7, R-8.22, R-9.11
+// Erwartet: Ausgabe "~a\n1\n2\n~b\n~c\nk 1\n~d\nbad d\nv 0\nv 1\n~v\nend"; Exit-Code 0
+// Der Anfangsteil einer for-Schleife ist eine eigene Anweisung: Seine Zwischenwerte enden vor der ersten
+// Prüfung der Bedingung, in einer Liste jeder Ausdruck für sich. Eine Variable, die er deklariert, lebt
+// bis zum Ende der Schleife.
+class T {
+public:
+    string n;
+
+    constructor(string n) {
+        this.n = n;
+    }
+
+    destructor() {
+        print("~" + n);
+    }
+
+    i64 one() {
+        return 1;
+    }
+
+    i64 bad() {
+        throw new Exception("bad " + n);
+    }
+}
+
+i32 main(string[] args) {
+    for (i64 i = new T("a").one(); i < 3; i++) {
+        print(i.toString());
+    }
+    i64 i = 0;
+    i64 k = 0;
+    for (i = new T("b").one(), k = new T("c").one(); i < 2; i++) {
+        print("k " + k.toString());
+    }
+    try {
+        for (i64 j = new T("d").bad(); j < 3; j++) {
+            print("?");
+        }
+    } catch (Exception e) {
+        print(e.message);
+    }
+    i64 n = 0;
+    for (T t = new T("v"); n < 2; n++) {
+        print(t.n + " " + n.toString());
+    }
+    print("end");
+    return 0;
+}

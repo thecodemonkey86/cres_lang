@@ -1,0 +1,44 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.109, R-5.17, R-6.16
+// Erwartet: Ausgabe "a\nb\nc 2"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Eine Kette hinter ?. leiht das Objekt hinter ihrem shared-Verweis wie jede andere Quelle: Über einen
+// zweiten Halter lässt es sich erst nach der Kette ändern.
+class D {
+public:
+    string n;
+
+    constructor(string n) {
+        this.n = n;
+    }
+}
+
+class Box {
+public:
+    shared D[] parts = [new D("a"), new D("b")];
+}
+
+class H {
+public:
+    shared Box? box = new Box();
+}
+
+class U {
+public:
+    static void grow(shared Box b) {
+        b.parts.push(new D("c"));
+    }
+}
+
+i32 main(string[] args) {
+    H h = new H();
+    shared Box? held = h.box;
+    H? x = h;
+    if (held == null) {
+        return 1;
+    }
+    x?.box?.parts.seq().forEach((shared D d) => print(d.n));
+    print("c " + (x?.box?.parts.seq().count() ?? 0).toString());
+    x?.box?.parts.seq().forEach((shared D d) => U::grow(held));
+    print("no");
+    return 0;
+}

@@ -5171,7 +5171,7 @@ private:
                 also.push("R-5.13");
             }
             consume(value, vt, tt, "R-5.3", also);
-            movedTarget(target, narrowed);
+            movedTarget(target, narrowed, "the assigned expression");
             i64 id = localIdOf(target);
             if (id >= 0) {
                 assigned(id, vt);
@@ -5187,7 +5187,7 @@ private:
         if (types.isString(tt) && bop == "+") {
             i64 vt = expr(value, tt);
             discard requireAt(vt, tt, value.line, value.col);
-            movedTarget(target, narrowed);
+            movedTarget(target, narrowed, "the assigned expression");
         } else {
             i64 vt = types.error();
             if (isLiteral(value)) {
@@ -5196,7 +5196,7 @@ private:
                 vt = expr(value, -1);
             }
             vt = nonNullOperand(vt, value, value.line, value.col);
-            movedTarget(target, narrowed);
+            movedTarget(target, narrowed, "the assigned expression");
             i64 result = arith(bop, tt, vt, target.line, target.col);
             if (!types.isError(result) && !types.isError(tt) && !assignable(result, tt)) {
                 string msg = show(tt) + " " + bop + "= " + show(vt) + " produces " + show(result) + ", which is incompatible with " + show(tt);
@@ -5310,19 +5310,20 @@ private:
         errAlso(line, col, "R-6.2", a, nm + " may be null after " + what + ", which changes it");
     }
 
-    // R-5.7, R-5.13: Erst der Wert, dann der Ort; x.f = g(x) verschiebt x vor dem Schreiben.
-    void movedTarget(Node target, i64 narrowed) mut {
+    // R-5.7, R-5.13: Erst der Wert, dann der Austausch; x.f = g(x) verschiebt x vor dem Schreiben.
+    // value nennt den Wert in der Meldung
+    void movedTarget(Node target, i64 narrowed, string value) mut {
         if (Checker::unparenKind(target) == "name") {
             return;
         }
-        lostNarrowing(narrowed, target.line, target.col, "the assigned expression");
+        lostNarrowing(narrowed, target.line, target.col, value);
         Place? pl = placeOf(target);
         if (pl != null && pl.root != -1) {
             string reason = flow.takeMoved(pl.root);
             if (reason != "") {
                 string nm = placeName(new Place(pl.root));
                 string[] a = [reason, "R-5.7", "R-5.13"];
-                errAlso(target.line, target.col, "R-5.3", a, nm + " is moved by the assigned expression and is no longer a valid target");
+                errAlso(target.line, target.col, "R-5.3", a, nm + " is moved by " + value + " and is no longer a valid target");
             }
         }
     }
@@ -10458,13 +10459,20 @@ private:
             // Eine Variable nimmt wie bei x = e jeden Wert ihres deklarierten Typs auf, auch wenn sie
             // verengt ist, und ist danach nach R-6.11 verengt; heraus kommt der alte Wert.
             i64 bl = n > 0 ? localIdOf(args.kids[0].kids[0]) : -1;
-            // R-5.7: zuerst der neue Wert, dann der Ort
-            i64 t = types.error();
-            if (bl >= 0) {
-                t = locals[localById(bl)].ty;
-            } else if (n > 0) {
-                t = probeExpr(args.kids[0].kids[0]);
+            // R-8.4: zuerst das Ziel, dann der neue Wert; eine Variable wird erst beim Austausch gelesen
+            i64 old = types.error();
+            i64 narrowed = -1;
+            if (n > 0 && bl < 0) {
+                old = fieldArg(args.kids[0].kids[0]);
+                noBorrowedObject(args.kids[0].kids[0]);
+                narrowed = narrowedRoot(args.kids[0].kids[0]);
             }
+            i64 t = bl >= 0 ? locals[localById(bl)].ty : old;
+            i64 from = loans.length;
+            if (n > 0) {
+                lendChoice(args.kids[0].kids[0], "");
+            }
+            i64 lent = loans.length - from;
             i64 v = types.error();
             if (n > 1) {
                 ref Node vx = args.kids[1].kids[0];
@@ -10473,15 +10481,17 @@ private:
                 string[] a = ["R-5.7"];
                 consume(vx, v, t, "R-5.3", a);
             }
-            i64 ft = types.error();
-            if (n > 0) {
-                ft = fieldArg(args.kids[0].kids[0]);
-                noBorrowedObject(args.kids[0].kids[0]);
+            for (i64 i = 0; i < lent; i++) {
+                discard loans.remove(from);
             }
             if (bl >= 0) {
+                old = fieldArg(args.kids[0].kids[0]);
+                noBorrowedObject(args.kids[0].kids[0]);
                 assigned(bl, v);
+            } else if (n > 0) {
+                movedTarget(args.kids[0].kids[0], narrowed, "the new value");
             }
-            return (true, ft, 0);
+            return (true, old, 0);
         }
         if (nm == "same") {
             if (n != 2) {

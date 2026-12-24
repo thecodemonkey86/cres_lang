@@ -1,0 +1,14 @@
+id: vml-shared-part-borrowed
+runtime: cresi
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch08_statements/runtime/l2368_shared_part_in_loop, ch13_standard_library/runtime/l2370_shared_part_in_chain
+shows: output
+cause: A part shared D x of a decomposition borrowed and locked the object like D x; the loop could not change it.
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+        if (s.text != "mut" && dt >= 0 && kindOf(dt) == Vk::V && ByteRuntime::isSharedTy(c.live, dt) && !PlaceRt::namesSource(name)) {
+====
+        if (s.text != "mut" && dt < -9 && kindOf(dt) == Vk::V && ByteRuntime::isSharedTy(c.live, dt) && !PlaceRt::namesSource(name)) {
+>>>>

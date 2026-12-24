@@ -1,0 +1,40 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: V-1
+// Erwartet: Ausgabe "plain 2\ntouch"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Steht ein Feld vom Typ shared Box nur mit seinem Namen als Argument, ist sein Objekt gesperrt, bis der Aufruf
+// endet, auch wenn die gerufene Methode nur eine Zahl liefert.
+class Box {
+public:
+    i64 n = 1;
+    void bump() mut { n = 2; }
+}
+
+class M {
+public:
+    shared Box h = new Box();
+
+    static i64 plain(Box b, i64 k) { return b.n + k; }
+
+    static i64 late(Box b, M m) {
+        m.touch();
+        return b.n;
+    }
+
+    void touch() {
+        shared Box k = h;
+        print("touch");
+        k.bump();
+        print("no");
+    }
+
+    void run() {
+        print("plain " + M::plain(h, 1).toString());
+        print("late " + M::late(h, this).toString());
+    }
+}
+
+i32 main(string[] args) {
+    M m = new M();
+    m.run();
+    return 0;
+}

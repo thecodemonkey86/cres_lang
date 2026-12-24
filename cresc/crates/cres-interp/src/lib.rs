@@ -198,6 +198,20 @@ type R<T> = Result<T, Flow>;
 type Binding = (String, Cellv);
 /// gehaltene Sperren (V-1): Objekt, schreibend
 type Held = Vec<(ORef, bool)>;
+/// Eigene Werte, die auf ihre Übergabe warten (`wait`): ihre Stelle unter den Argumenten oder Teilen
+/// und ihr Platz unter den Zwischenwerten der Anweisung
+type Waiting = Vec<(usize, usize)>;
+
+/// Sperre bis zum Ende eines Blocks (V-1). Sie endet mit seinen Variablen in umgekehrter Reihenfolge
+/// der Deklaration (E-Block, R-9.11).
+struct BlockLock {
+    /// Tiefe des Blocks
+    depth: usize,
+    /// So viele Variablen hatte er, als die Sperre begann
+    vars: usize,
+    object: ORef,
+    mutable: bool,
+}
 
 /// Vorgemerkter shared-Verweis auf einem Pfad (`note_refs`): die Stelle, die Tiefe der Aufrufe und
 /// sein Objekt, sobald er ausgewertet ist.
@@ -243,8 +257,7 @@ struct Frame {
     class: Option<DefId>,
     file: usize,
     label: FrameLabel,
-    /// Sperren bis zum Ende eines Blocks (Tiefe, Objekt, schreibend)
-    locks: Vec<(usize, ORef, bool)>,
+    locks: Vec<BlockLock>,
     /// Typargumente der generischen Methode (Typ-Parameter, Typ), R-7.26
     mtargs: Vec<(usize, Ty)>,
 }
@@ -589,6 +602,9 @@ struct Interp {
     pending_back: Vec<(usize, Slot)>,
     /// Sperren für Bereiche in den Argumenten (hold_ranges); der Aufrufer löst sie nach dem Aufruf
     pending_held: Held,
+    /// Argumente, die der Aufruf noch übernehmen muss; scheitert er vorher, gibt der Aufrufer sie
+    /// zurück (`take_back`)
+    pending_wait: Waiting,
     /// Vorgemerkte shared-Verweise der Pfade, die gerade ausgewertet werden (`note_refs`)
     path_refs: Vec<PathRef>,
     /// gemerkte Werte des Ziels, das gerade ausgewertet wird (`keep`, `again`)
@@ -775,7 +791,7 @@ impl Interp {
             spare_bindings: Vec::new(), temps: Vec::new(), layouts: HashMap::new(),
             fields_by_site: vec![Vec::new(); p.ws.files.len()], other_field_indices: HashMap::new(),
             virtual_methods: HashMap::new(), iter_methods: HashMap::new(), instances: HashMap::new(), comparers: HashMap::new(), order_mixins: ["cres.core.Equatable", "cres.core.Comparable", "cres.core.Hashable"].map(|n| p.std_def(n)), cmp_ty: None, several_cmp: None, via_args: Vec::new(), statics: HashMap::new(), fatals: Cell::new(0), aborting: Cell::new(false), shield: Cell::new(0), cancel_due: Cell::new(false), cb_outside: false, cb_failed: None,
-            pending_back: Vec::new(), pending_held: Vec::new(), path_refs: Vec::new(), kept: None, hold_path: None, asked: Vec::new(), check: false,
+            pending_back: Vec::new(), pending_held: Vec::new(), pending_wait: Vec::new(), path_refs: Vec::new(), kept: None, hold_path: None, asked: Vec::new(), check: false,
             pending_targs: Vec::new(), heap: Vec::new(), shared_used: false,
             depth_over: 0,
         }
@@ -909,12 +925,13 @@ impl Interp {
     }
 
     /// Das Ergebnis `r` nach einer Freigabe mit dem Ergebnis `d`. Ersetzt ein Programmfehler die
-    /// laufende Exception, wird sie hier freigegeben (R-9.14).
+    /// laufende Exception oder das Ergebnis eines `return`, wird dieser Wert hier freigegeben, vor
+    /// allem, was noch folgt (R-9.11, R-9.14).
     fn after_drop<T>(&mut self, r: R<T>, d: R<()>) -> R<T> {
         match (r, d) {
             (r, Ok(())) => r,
-            (Err(Flow::Throw(ex, _)), Err(f @ Flow::Fatal(_))) => {
-                let d = self.drop_value(ex);
+            (Err(Flow::Throw(v, _) | Flow::Return(v)), Err(f @ Flow::Fatal(_))) => {
+                let d = self.drop_value(v);
                 self.after_drop(Err(f), d)
             }
             (r, d) => Err(Self::combine(r.map(|_| ()), d).unwrap_err()),
@@ -1024,19 +1041,14 @@ impl Interp {
         self.scopes.push(self.spare_scopes.pop().unwrap_or_default());
     }
 
-    /// Verlässt einen Gültigkeitsbereich mit dem Ergebnis `result`: Variablen in umgekehrter
-    /// Reihenfolge freigeben (V-7).
+    /// Verlässt einen Gültigkeitsbereich mit dem Ergebnis `result`: Variablen und Sperren enden
+    /// gemeinsam in umgekehrter Reihenfolge der Deklaration (V-7, R-9.11).
     fn pop_scope(&mut self, mut result: R<()>) -> R<()> {
         let depth = self.scopes.len();
-        let mut held = std::mem::take(&mut self.frame().locks);
-        for (_, o, m) in held.iter().filter(|(d, _, _)| *d >= depth) {
-            Self::release(o, *m);
-        }
-        held.retain(|(d, _, _)| *d < depth);
-        self.frame().locks = held;
         // Der Block ist während der Destruktoraufrufe bereits verlassen.
         let mut vars = self.scopes.pop().unwrap();
         while let Some((name, c)) = vars.pop() {
+            self.end_locks(depth, vars.len() + 1);
             let v = c.replace(Value::Moved);
             // Erfasste Zellen können in einem Lambda weiterleben.
             if Rc::strong_count(&c) == 1 && name.capacity() <= MAX_SPARE_NAME_CAPACITY
@@ -1047,6 +1059,7 @@ impl Interp {
             let d = self.drop_value(v);
             result = self.after_drop(result, d);
         }
+        self.end_locks(depth, 0);
         if (1..=MAX_SPARE_SCOPE_CAPACITY).contains(&vars.capacity())
             && self.spare_scopes.len() < MAX_SPARE_SCOPES
         {
@@ -1162,9 +1175,26 @@ impl Interp {
     fn hold_scope(&mut self, e: &ast::Expr, range: bool, mutable: bool) -> R<Vec<ORef>> {
         let mut held = Vec::new();
         let r = self.hold_ranges(e, range, mutable, &mut held);
-        let depth = self.scopes.len();
-        self.frame().locks.extend(held.iter().map(|(o, m)| (depth, o.clone(), *m)));
+        for (o, m) in &held {
+            self.hold_block(o, *m);
+        }
         r.map(|_| held.into_iter().map(|(o, _)| o).collect())
+    }
+
+    /// Merkt die eben genommene Sperre auf `o` für das Ende des laufenden Blocks vor.
+    fn hold_block(&mut self, o: &ORef, mutable: bool) {
+        let (depth, vars) = (self.scopes.len(), self.scopes.last().map_or(0, Vec::len));
+        self.frame().locks.push(BlockLock { depth, vars, object: o.clone(), mutable });
+    }
+
+    /// Löst die Sperren des Blocks der Tiefe `depth`, bei deren Beginn er schon `vars` Variablen hatte.
+    #[inline]
+    fn end_locks(&mut self, depth: usize, vars: usize) {
+        while self.frame().locks.last().is_some_and(|l| l.depth >= depth && l.vars >= vars) {
+            if let Some(l) = self.frame().locks.pop() {
+                Self::release(&l.object, l.mutable);
+            }
+        }
     }
 
     // ---- Pfade durch shared-Verweise (V-2): gesperrt ist das Objekt, in dem der Ort liegt
@@ -1357,8 +1387,7 @@ impl Interp {
             self.declare("$held", Value::Obj(o.clone(), Form::Shared));
             if !same.iter().any(|x| Rc::ptr_eq(x, &o)) {
                 self.acquire(&o, mutable).map_err(|f| self.at(f, e))?;
-                let depth = self.scopes.len();
-                self.frame().locks.push((depth, o.clone(), mutable));
+                self.hold_block(&o, mutable);
                 same.push(o);
             }
         }
@@ -1491,8 +1520,7 @@ impl Interp {
     fn lock_scope(&mut self, e: &ast::Expr, mutable: bool) -> R<Option<ORef>> {
         let Some(o) = self.shared_root(e) else { return Ok(None) };
         self.acquire(&o, mutable).map_err(|f| self.at(f, e))?;
-        let depth = self.scopes.len();
-        self.frame().locks.push((depth, o.clone(), mutable));
+        self.hold_block(&o, mutable);
         Ok(Some(o))
     }
 
@@ -2147,26 +2175,41 @@ impl Interp {
         Ok(())
     }
 
+    /// `enter` für einen Aufruf mit den Argumenten `args`. Sie gehören ihm, sobald er an der Reihe ist:
+    /// Kann er nicht beginnen (R-12.10, R-16.6), enden sie hier, das letzte zuerst (R-9.11).
+    fn enter_call(&mut self, f: Frame, args: &mut [Value]) -> R<()> {
+        let r = self.enter(f);
+        if r.is_ok() {
+            return r;
+        }
+        let d = self.drop_values(args.iter_mut().rev().map(take_argument));
+        self.after_drop(r, d)
+    }
+
     /// Rahmen verlassen: Parameter freigeben; `return` wird zum Ergebnis.
-    fn leave(&mut self, r: R<()>) -> R<Value> {
-        let (mut r, v) = match r {
-            Ok(()) => (Ok(()), Value::Void),
-            Err(Flow::Return(v)) => (Ok(()), v),
-            Err(e) => (Err(e), Value::Void),
-        };
+    fn leave(&mut self, mut r: R<()>) -> R<Value> {
         let scope_start = self.frame().scope_start;
         while self.scopes.len() > scope_start {
             r = self.pop_scope(r);
         }
         self.frames.pop();
-        r.map(|_| v)
+        match r {
+            Ok(()) => Ok(Value::Void),
+            Err(Flow::Return(v)) => Ok(v),
+            Err(e) => Err(e),
+        }
     }
 
     /// Initialisierer eines Felds; seine Zwischenwerte enden mit ihm wie bei einer Anweisung.
     fn eval_initializer(&mut self, frame: Frame, expr: &'static ast::Expr) -> R<Value> {
         self.enter(frame)?;
-        let result = self.with_temps(|it| it.eval_store(expr).and_then(|value| Err(Flow::Return(value))));
+        let result = self.return_value(expr);
         self.leave(result)
+    }
+
+    /// Der Rumpf `=> e` eines Lambdas oder ein Initialisierer: eine eigene Anweisung wie `return e;`
+    fn return_value(&mut self, e: &'static ast::Expr) -> R<()> {
+        self.with_temps(|it| it.eval_store(e).and_then(|v| Err(Flow::Return(v))))
     }
 
     // ------------------------------------------------------------ Start
@@ -2408,13 +2451,12 @@ impl Interp {
         }
     }
 
-    /// Eine Anweisung; temporäre Werte werden an ihrem Ende freigegeben.
     fn stmt(&mut self, s: &'static ast::Stmt) -> R<()> {
         self.with_temps(|it| it.stmt_kind(s))
     }
 
-    /// `f` mit eigener Liste der Zwischenwerte; danach werden sie freigegeben, der zuletzt
-    /// entstandene zuerst (R-12.11).
+    /// `f` als eigene Anweisung mit eigener Liste der Zwischenwerte; danach werden sie freigegeben, der
+    /// zuletzt entstandene zuerst (V-7, R-12.11).
     fn with_temps(&mut self, f: impl FnOnce(&mut Self) -> R<()>) -> R<()> {
         self.temps.push(Vec::new());
         let r = f(self);
@@ -2452,22 +2494,23 @@ impl Interp {
     fn stmt_kind(&mut self, s: &'static ast::Stmt) -> R<()> {
         match &s.kind {
             S::Block(b) => self.block(b),
-            S::LocalVar(d) => {
-                let v = match &d.init {
-                    Some(init) => self.local_value(&d.name, init)?,
-                    None => Value::Uninit,
-                };
-                self.declare(&d.name.name, v);
-                Ok(())
-            }
+            S::LocalVar(d) => self.local_var(d),
             S::Ref { name, init, mutable, .. } => {
                 let mut target = init;
                 while let E::Paren(x) | E::As { expr: x, .. } = &target.kind {
                     target = x;
                 }
+                let t = self.decl_ty(name);
+                if !*mutable && t.as_ref().is_some_and(is_shared_ty) && !names_source(&name.name) {
+                    // R-8.23: Ein Teil vom Typ shared D hält einen eigenen Verweis und sperrt nichts,
+                    // wie die Schleifenvariable ohne Zerlegung
+                    let v = self.eval(init)?;
+                    let v = self.own_copy(v);
+                    self.declare(&name.name, v);
+                    return Ok(());
+                }
                 // R-5.24: Nach einer Borrow-Rückgabe bleibt der Empfänger bis zum Blockende gesperrt.
                 // M40: ref mut auf einen kopierbaren Wert bindet den Ort (R-8.19)
-                let t = self.decl_ty(name);
                 let whole = *mutable && t.as_ref().is_some_and(|t| self.replaceable(t));
                 let from = if whole { self.begin_lent(target) } else { self.begin_refs(init) };
                 let v = match (&target.kind, &t) {
@@ -2544,22 +2587,17 @@ impl Interp {
                 }
                 Ok(())
             }
+            // Der Anfangsteil und jeder Ausdruck der Fortschaltung sind eigene Anweisungen (V-7)
             S::For { init, cond, update, body } => self.with_scope(|it| {
                 match init {
-                    Some(ast::ForInit::Var(d)) => {
-                        let v = match &d.init {
-                            Some(x) => it.local_value(&d.name, x)?,
-                            None => Value::Uninit,
-                        };
-                        it.declare(&d.name.name, v);
-                    }
-                    Some(ast::ForInit::Tuple(d)) => {
+                    Some(ast::ForInit::Var(d)) => it.with_temps(|it| it.local_var(d))?,
+                    Some(ast::ForInit::Tuple(d)) => it.with_temps(|it| {
                         let v = it.eval_store(&d.init)?;
-                        it.bind_tuple(&d.vars, v)?;
-                    }
+                        it.bind_tuple(&d.vars, v)
+                    })?,
                     Some(ast::ForInit::Exprs(list)) => {
                         for e in list {
-                            it.expr_stmt(e)?;
+                            it.with_temps(|it| it.expr_stmt(e))?;
                         }
                     }
                     None => {}
@@ -2576,10 +2614,7 @@ impl Interp {
                         Err(e) => return Err(e),
                     }
                     for u in update {
-                        it.temps.push(Vec::new());
-                        let r = it.expr_stmt(u);
-                        it.temps.pop();
-                        r?;
+                        it.with_temps(|it| it.expr_stmt(u))?;
                     }
                 }
                 Ok(())
@@ -2623,6 +2658,15 @@ impl Interp {
             }
             S::Try { body, catches, finally } => self.try_stmt(body, catches, finally.as_ref()),
         }
+    }
+
+    fn local_var(&mut self, d: &'static ast::LocalVarDecl) -> R<()> {
+        let v = match &d.init {
+            Some(init) => self.local_value(&d.name, init)?,
+            None => Value::Uninit,
+        };
+        self.declare(&d.name.name, v);
+        Ok(())
     }
 
     fn for_each(&mut self, name: &'static ast::Ident, iter: &'static ast::Expr, body: &'static ast::Stmt, mutable: bool) -> R<()> {
@@ -2748,8 +2792,7 @@ impl Interp {
     fn lock_item(&mut self, item: &Value, name: &ast::Ident, mutable: bool) -> R<()> {
         let Value::Obj(o, _) = item else { return Ok(()) };
         self.acquire(o, mutable).map_err(|f| Self::at_line(f, name.span.line))?;
-        let depth = self.scopes.len();
-        self.frame().locks.push((depth, o.clone(), mutable));
+        self.hold_block(o, mutable);
         Ok(())
     }
 
@@ -2781,13 +2824,11 @@ impl Interp {
     fn iterable_steps(&mut self, coll: &Value, c: &mut Value, [done, at, next]: [&MethodInfo; 3], name: &'static ast::Ident, body: &'static ast::Stmt, (mutable, place_ty, lock_item): (bool, Option<Ty>, bool)) -> R<()> {
         let number = self.loop_number(name, mutable);
         loop {
-            let a = self.cursor_arg(c);
-            if self.call_method(done, Some(coll.clone()), &mut [a])?.as_bool() {
+            if self.cursor_step(done, coll, c)?.as_bool() {
                 return Ok(());
             }
             // M40: for (mut …) bindet den Ort aus atMut, sonst den Wert
-            let a = self.cursor_arg(c);
-            let item = self.call_method(at, Some(coll.clone()), &mut [a])?;
+            let item = self.cursor_step(at, coll, c)?;
             let item = match (item, &place_ty) {
                 (Value::Place(s), Some(t)) if self.binds_place(t, &s) => Value::Place(s),
                 (item, _) => self.as_number(unplace(item), number),
@@ -2803,20 +2844,22 @@ impl Interp {
                 Err(Flow::Continue) | Ok(()) => {}
                 Err(e) => return Err(e),
             }
-            let a = self.cursor_arg(c);
-            let n = self.call_method(next, Some(coll.clone()), &mut [a])?;
+            let n = self.cursor_step(next, coll, c)?;
             let old = std::mem::replace(c, n);
             self.drop_value(old)?;
         }
     }
 
-    /// Der Cursor als Argument von done, at und next: geliehen, ein shared-Cursor als eigene
-    /// Kopie (der Parameter gibt sie am Ende des Aufrufs frei).
-    fn cursor_arg(&mut self, c: &Value) -> Value {
-        match c {
+    /// Ruft done, at oder next mit dem Cursor auf: geliehen, ein shared-Cursor als eigene Kopie (der
+    /// Parameter gibt sie am Ende des Aufrufs frei; beginnt der Aufruf nicht, endet sie hier).
+    fn cursor_step(&mut self, m: &MethodInfo, coll: &Value, c: &Value) -> R<Value> {
+        let mut args = [match c {
             Value::Obj(_, Form::Shared) => self.own_copy(c.clone()),
             _ => c.view(),
-        }
+        }];
+        let r = self.call_method(m, Some(coll.clone()), &mut args);
+        let d = self.drop_value(take_argument(&mut args[0]));
+        self.after_drop(r, d)
     }
 
     fn bind_tuple(&mut self, vars: &'static [(ast::Type, ast::Ident)], v: Value) -> R<()> {
@@ -2848,12 +2891,20 @@ impl Interp {
             }
             _ => return Err(self.internal("tuple or own object expected")),
         };
-        for ((_, name), x) in vars.iter().zip(vs) {
+        let mut vs = vs.into_iter();
+        for (_, name) in vars {
+            let Some(x) = vs.next() else { break };
             let x = match self.decl_ty(name) {
-                Some(t) => self.convert(x, &t)?,
-                None => x,
+                Some(t) => self.convert(x, &t),
+                None => Ok(x),
             };
-            self.declare(&name.name, x);
+            match x {
+                Ok(x) => self.declare(&name.name, x),
+                Err(e) => {
+                    let d = self.drop_value(Value::Tuple(vs.collect()));
+                    return self.after_drop(Err(e), d);
+                }
+            }
         }
         Ok(())
     }
@@ -2904,6 +2955,11 @@ impl Interp {
                         Err(Flow::Throw(old, _)) => {
                             self.suppress(&ex, old)?;
                             Err(Flow::Throw(ex, trace))
+                        }
+                        // R-9.11: Der Wert eines return kommt nicht mehr an
+                        Err(Flow::Return(v)) => {
+                            let d = self.drop_value(v);
+                            self.after_drop(Err(Flow::Throw(ex, trace)), d)
                         }
                         _ => Err(Flow::Throw(ex, trace)),
                     };
@@ -2963,26 +3019,11 @@ impl Interp {
         }
         let Some((c, binds)) = chosen else { return Ok(()) };
         let r = self.with_scope(|it| {
-            if lends {
-                // wie ref x = gegenstand (R-5.17): die Wurzel und die Objekte auf dem Pfad sind bis
-                // zum Ende des Zweigs lesend gesperrt
-                let mut target = subject;
-                while let E::Paren(x) | E::As { expr: x, .. } = &target.kind {
-                    target = x;
-                }
-                let roots = match borrow_base(target) {
-                    // beide Seiten einer Auswahl (R-8.24/h)
-                    Some(base) if matches!(base.kind, E::Conditional { .. } | E::Coalesce { .. }) => it.hold_scope(subject, true, false)?,
-                    Some(base) => it.lock_scope(base, false)?.into_iter().collect(),
-                    None => Vec::new(),
-                };
-                if !refs.is_empty() {
-                    it.hold_refs_scope(refs, subject, false, roots)?;
-                }
-            }
+            let locked = if lends { it.lock_subject(subject, refs) } else { Ok(()) };
             for (n, b) in binds {
                 it.declare(&n, b);
             }
+            locked?;
             for s in &c.body {
                 it.stmt(s)?;
             }
@@ -2992,6 +3033,23 @@ impl Interp {
             Err(Flow::Break) => Ok(()),
             other => other,
         }
+    }
+
+    /// Sperren eines Zweigs, der einen Borrow auf den Gegenstand bindet: wie `ref x = gegenstand`
+    /// (R-5.17) sind die Wurzel und die Objekte `refs` auf dem Pfad bis zum Ende des Zweigs lesend
+    /// gesperrt.
+    fn lock_subject(&mut self, subject: &'static ast::Expr, refs: Vec<ORef>) -> R<()> {
+        let mut target = subject;
+        while let E::Paren(x) | E::As { expr: x, .. } = &target.kind {
+            target = x;
+        }
+        let roots = match borrow_base(target) {
+            // beide Seiten einer Auswahl (R-8.24/h)
+            Some(base) if matches!(base.kind, E::Conditional { .. } | E::Coalesce { .. }) => self.hold_scope(subject, true, false)?,
+            Some(base) => self.lock_scope(base, false)?.into_iter().collect(),
+            None => Vec::new(),
+        };
+        if refs.is_empty() { Ok(()) } else { self.hold_refs_scope(refs, subject, false, roots) }
     }
 
     fn matches(&mut self, pat: &'static ast::Pattern, v: &Value) -> R<Option<Vec<(String, Value)>>> {
@@ -3389,46 +3447,85 @@ impl Interp {
             let v = self.eval_store(value)?;
             return self.assign_parts(items, v);
         }
-        if !matches!(target.kind, E::Name(_)) && self.asked(Ask::Runs, value) {
-            return self.assign_run(target, op, value);
+        let old = if op == ast::AssignOp::Assign {
+            self.replace(target, value)?
+        } else {
+            let tt = self.expr_info(target).ty();
+            self.store(target, value, |it, s| {
+                let cur = s.read(Value::view);
+                let rhs = it.eval(value)?;
+                it.compound(op, &cur, &rhs, tt)
+            })?
+        };
+        self.drop_value(old)
+    }
+
+    /// `(a, b) = wert;`: erst der Wert, dann die Ziele von links nach rechts (R-8.4). Scheitert
+    /// eines, enden die Teile, die noch keines haben, mit der Anweisung (R-9.11).
+    fn assign_parts(&mut self, items: &'static [ast::Expr], v: Value) -> R<()> {
+        let mut targets = Vec::new();
+        let mut vs = Vec::new();
+        self.tuple_parts(items, v, &mut targets, &mut vs)?;
+        let mut waiting = Waiting::new();
+        for (i, x) in vs.iter().enumerate() {
+            self.wait(i, x, &mut waiting);
         }
-        // R-8.4: erst das Ziel, dann der Wert
-        let s = self.target_slot(target)?;
-        let tt = self.expr_info(target).ty();
-        if op == ast::AssignOp::Assign {
-            let v = self.eval_store(value)?;
-            self.untemp(&v);
-            let v = match tt {
-                Some(t) => self.convert(v, t)?,
-                None => v,
-            };
-            let old = self.set(&s, v);
-            return self.drop_value(old);
+        for (i, t) in targets.into_iter().enumerate() {
+            if let Err(e) = self.assign_part(t, &mut vs[i]) {
+                self.take_back(&waiting, &mut vs);
+                return Err(e);
+            }
         }
-        let cur = s.read(Value::view);
-        let rhs = self.eval(value)?;
-        let res = self.compound(op, &cur, &rhs, tt)?;
-        self.set(&s, res);
         Ok(())
     }
 
-    /// Die Teile eines Tupelziels von links nach rechts, auch die eines geschachtelten (R-8.4, R-8.19)
-    fn assign_parts(&mut self, items: &'static [ast::Expr], v: Value) -> R<()> {
+    /// Die Ziele eines Tupelziels und ihre Teile von `v` von links nach rechts, auch die eines
+    /// geschachtelten (R-8.4, R-8.19)
+    fn tuple_parts(&self, items: &'static [ast::Expr], v: Value, targets: &mut Vec<&'static ast::Expr>, parts: &mut Vec<Value>) -> R<()> {
         let Value::Tuple(vs) = v else { return Err(self.internal("tuple expected")) };
         for (t, x) in items.iter().zip(vs) {
             if let E::Tuple(inner) = &t.kind {
-                self.assign_parts(inner, x)?;
-                continue;
+                self.tuple_parts(inner, x, targets, parts)?;
+            } else {
+                targets.push(t);
+                parts.push(x);
             }
-            let s = self.target_slot(t)?;
-            let x = match self.expr_info(t).ty() {
-                Some(tt) => self.convert(x, tt)?,
-                None => x,
-            };
-            let old = self.set(&s, x);
-            self.drop_value(old)?;
         }
         Ok(())
+    }
+
+    fn assign_part(&mut self, target: &'static ast::Expr, part: &mut Value) -> R<()> {
+        let s = self.target_slot(target)?;
+        let x = take_argument(part);
+        let x = match self.expr_info(target).ty() {
+            Some(t) => self.convert(x, t)?,
+            None => x,
+        };
+        let old = self.set(&s, x);
+        self.drop_value(old)
+    }
+
+    /// `ziel = wert;` und `replace(mut ziel, wert)`: setzt den Wert ein und liefert den bisherigen.
+    fn replace(&mut self, target: &'static ast::Expr, value: &'static ast::Expr) -> R<Value> {
+        let tt = self.expr_info(target).ty();
+        self.store(target, value, |it, _| {
+            let v = it.eval_store(value)?;
+            match tt {
+                Some(t) => it.convert(v, t),
+                None => Ok(v),
+            }
+        })
+    }
+
+    /// Ersetzt den Wert eines Ziels durch das, was `new` aus `value` macht, und liefert den
+    /// bisherigen (R-8.4): erst das Ziel, dann der Wert.
+    fn store(&mut self, target: &'static ast::Expr, value: &'static ast::Expr, new: impl FnOnce(&mut Self, &Slot) -> R<Value>) -> R<Value> {
+        if !matches!(target.kind, E::Name(_)) && self.asked(Ask::Runs, value) {
+            return self.store_run(target, new);
+        }
+        let s = self.target_slot(target)?;
+        let v = new(self, &s)?;
+        Ok(self.set(&s, v))
     }
 
     /// Ergebnis einer Verbundzuweisung, exakt im Zieltyp (R-8.20).
@@ -3447,12 +3544,11 @@ impl Interp {
         }
     }
 
-    /// Zuweisung, deren rechte Seite etwas aufruft (R-8.4): Der Aufruf kann den Behälter des Ziels
+    /// `store` mit einem Wert, der etwas aufruft (R-8.4): Der Aufruf kann den Behälter des Ziels
     /// ersetzen oder leeren. Das Ziel wird davor ausgewertet und geprüft, danach mit denselben Werten
     /// seiner Indizes und Aufrufe neu bestimmt.
     #[inline(never)]
-    fn assign_run(&mut self, target: &'static ast::Expr, op: ast::AssignOp, value: &'static ast::Expr) -> R<()> {
-        let tt = self.expr_info(target).ty();
+    fn store_run(&mut self, target: &'static ast::Expr, new: impl FnOnce(&mut Self, &Slot) -> R<Value>) -> R<Value> {
         // Beginnt das Ziel an einem Ergebnis ref mut T, an ?: oder ??, bleibt dieses geliehen
         let mut root = target;
         while let E::Paren(x) | E::As { expr: x, .. } | E::Member { object: x, .. } | E::Index { object: x, .. } = &root.kind {
@@ -3473,25 +3569,11 @@ impl Interp {
                 r = self.hold_refs(&refs, root, false, &mut held, 0);
             }
         }
-        let v = r.and_then(|_| {
-            if op == ast::AssignOp::Assign {
-                let v = self.eval_store(value)?;
-                return match tt {
-                    Some(t) => self.convert(v, t),
-                    None => Ok(v),
-                };
-            }
-            let cur = s.read(Value::view);
-            let rhs = self.eval(value)?;
-            self.compound(op, &cur, &rhs, tt)
-        });
+        let v = r.and_then(|_| new(self, &s));
         Self::release_all(&held);
         let v = v?;
         match self.again(vals, |it| it.target_slot(target)) {
-            Ok(s) => {
-                let old = self.set(&s, v);
-                self.drop_value(old)
-            }
+            Ok(s) => Ok(self.set(&s, v)),
             // der Wert hat kein Ziel mehr
             Err(f) => {
                 let d = self.drop_value(v);
@@ -3529,6 +3611,49 @@ impl Interp {
 
     /// Ein Wert, der doch weitergegeben wird, ist kein temporärer Wert.
     fn untemp(&mut self, _v: &Value) {}
+
+    /// R-9.11: Der fertige Wert `v` an der Stelle `i` wartet auf seine Übergabe, während noch etwas
+    /// anderes ausgewertet wird. Gehört er dem Programm schon, bekommt er einen Platz unter den
+    /// Zwischenwerten der Anweisung.
+    fn wait(&mut self, i: usize, v: &Value, waiting: &mut Waiting) {
+        if Self::owning(v) {
+            if let Some(t) = self.temps.last_mut() {
+                waiting.push((i, t.len()));
+                t.push(Value::Void);
+            }
+        }
+    }
+
+    /// Zur Übergabe kam es nicht: Was in `vals` noch steht, kommt an seinen Platz, und die Anweisung
+    /// gibt es mit ihren Zwischenwerten frei, den zuletzt entstandenen Wert zuerst.
+    fn take_back(&mut self, waiting: &Waiting, vals: &mut [Value]) {
+        for (i, place) in waiting {
+            if let Some(t) = self.temps.last_mut().and_then(|t| t.get_mut(*place)) {
+                *t = take_argument(&mut vals[*i]);
+            }
+        }
+    }
+
+    /// Die `n` Teile eines Literals: Scheitert einer, werden die fertigen freigegeben (`wait`).
+    fn parts(&mut self, n: usize, part: impl Fn(&mut Self, usize) -> R<Value>) -> R<Vec<Value>> {
+        let mut vs = Vec::with_capacity(n);
+        let mut waiting = Waiting::new();
+        for i in 0..n {
+            match part(self, i) {
+                Ok(v) => {
+                    if i + 1 < n {
+                        self.wait(i, &v, &mut waiting);
+                    }
+                    vs.push(v);
+                }
+                Err(e) => {
+                    self.take_back(&waiting, &mut vs);
+                    return Err(e);
+                }
+            }
+        }
+        Ok(vs)
+    }
 
     fn new_vec(&mut self, elems: Vec<Value>) -> ORef {
         let o = Rc::new(Obj { class: None, slots: RefCell::new(elems), rc: Cell::new(0), alive: Cell::new(true), dying: Cell::new(false), lock: Cell::new(0), targs: RefCell::new(Vec::new()), index: Default::default(), cell: false });
@@ -3879,14 +4004,13 @@ impl Interp {
                     Some(Ty::Tuple(ts)) if ts.len() == items.len() => Some(ts),
                     _ => None,
                 };
-                let mut vs = Vec::new();
-                for (i, x) in items.iter().enumerate() {
-                    let v = self.eval_store(x)?;
-                    vs.push(match places {
-                        Some(ts) => self.convert(v, &ts[i])?,
-                        None => v,
-                    });
-                }
+                let vs = self.parts(items.len(), |it, i| {
+                    let v = it.eval_store(&items[i])?;
+                    match places {
+                        Some(ts) => it.convert(v, &ts[i]),
+                        None => Ok(v),
+                    }
+                })?;
                 Ok(Value::Tuple(vs))
             }
             E::Array(items) => {
@@ -3895,14 +4019,13 @@ impl Interp {
                     Some(Ty::Vector(x) | Ty::Array(x, _)) if is_shared_ty(x) => Some(&**x),
                     _ => None,
                 };
-                let mut vs = Vec::new();
-                for x in items {
-                    let v = self.eval_store(x)?;
-                    vs.push(match elem {
-                        Some(t) => self.convert(v, t)?,
-                        None => v,
-                    });
-                }
+                let vs = self.parts(items.len(), |it, i| {
+                    let v = it.eval_store(&items[i])?;
+                    match elem {
+                        Some(t) => it.convert(v, t),
+                        None => Ok(v),
+                    }
+                })?;
                 Ok(Value::Obj(self.new_vec(vs), Form::Own))
             }
             E::New { .. } => {
@@ -3926,9 +4049,13 @@ impl Interp {
                         self.pending_targs = targs;
                         let back = std::mem::take(&mut self.pending_back);
                         let held = std::mem::take(&mut self.pending_held);
+                        let waiting = std::mem::take(&mut self.pending_wait);
                         let made = self.new_object(d, ctor, vals);
                         Self::release_all(&held);
                         self.write_back(back, vals);
+                        if made.is_err() {
+                            self.take_back(&waiting, vals);
+                        }
                         Ok(Value::Obj(made?, Form::Own))
                     }
                     // new T() (R-7.24): die Klasse ergibt sich aus der Belegung von T
@@ -4582,8 +4709,8 @@ impl Interp {
 
     /// Kopien der Teile eines Werts (R-7.11): `shared` und `weak` behalten ihr Ziel, ein Verweis
     /// kommt hinzu; Eigenes wird kopiert. Wirft ein `copy`, werden die fertigen Kopien
-    /// freigegeben, bei einem Vektor (`vec`) von vorn, sonst von hinten.
-    fn copy_parts(&mut self, parts: &[Value], vec: bool) -> R<Vec<Value>> {
+    /// freigegeben, die letzte zuerst (R-9.11).
+    fn copy_parts(&mut self, parts: &[Value]) -> R<Vec<Value>> {
         let mut out = Vec::new();
         for x in parts {
             let copy = match x {
@@ -4594,9 +4721,8 @@ impl Interp {
             match copy {
                 Ok(y) => out.push(y),
                 Err(e) => {
-                    let done = if vec { Value::Obj(self.new_vec(out), Form::Own) } else { Value::Tuple(out) };
-                    self.drop_value(done)?;
-                    return Err(e);
+                    let d = self.drop_value(Value::Tuple(out));
+                    return self.after_drop(Err(e), d);
                 }
             }
         }
@@ -4610,7 +4736,7 @@ impl Interp {
             Value::Obj(o, _) => match o.class {
                 None => {
                     let elems: Vec<Value> = o.slots.borrow().clone();
-                    let out = self.copy_parts(&elems, true)?;
+                    let out = self.copy_parts(&elems)?;
                     Ok(Value::Obj(self.new_vec(out), Form::Own))
                 }
                 Some(d) => {
@@ -4626,8 +4752,8 @@ impl Interp {
                     Ok(Value::Obj(n, Form::Own))
                 }
             },
-            Value::Tuple(vs) => Ok(Value::Tuple(self.copy_parts(vs, false)?)),
-            Value::Enum(d, i, vs) if !vs.is_empty() => Ok(Value::Enum(*d, *i, self.copy_parts(vs, false)?)),
+            Value::Tuple(vs) => Ok(Value::Tuple(self.copy_parts(vs)?)),
+            Value::Enum(d, i, vs) if !vs.is_empty() => Ok(Value::Enum(*d, *i, self.copy_parts(vs)?)),
             other => Ok(other.clone()),
         }
     }
@@ -4716,7 +4842,7 @@ impl Interp {
             _ => None,
         });
         let file = ctor.as_ref().map(|k| k.ast.0).unwrap_or(self.p.defs[c].file);
-        self.enter(Frame { scope_start: self.scopes.len(), env: Vec::new(), this: Some(Value::Obj(o.clone(), Form::Borrow)), class: Some(c), file, label: FrameLabel::Member(c, "constructor"), locks: Vec::new(), mtargs: Vec::new() })?;
+        self.enter_call(Frame { scope_start: self.scopes.len(), env: Vec::new(), this: Some(Value::Obj(o.clone(), Form::Borrow)), class: Some(c), file, label: FrameLabel::Member(c, "constructor"), locks: Vec::new(), mtargs: Vec::new() }, args)?;
         if let Some(k) = &ctor {
             for (pi, v) in k.params.iter().zip(args.iter_mut()) {
                 self.declare(&pi.name, take_argument(v));
@@ -4815,7 +4941,6 @@ impl Interp {
                 self.temps.push(Vec::new());
                 let result = self.args(a, &params, bargs, true);
                 if result.is_err() {
-                    bargs.fill_with(|| Value::Void);
                     return self.end_temps(result);
                 }
                 base_temps = self.temps.pop().unwrap_or_default();
@@ -4825,10 +4950,14 @@ impl Interp {
         };
         let base_back = std::mem::take(&mut self.pending_back);
         let base_held = if base_args.is_some() { std::mem::take(&mut self.pending_held) } else { Vec::new() };
+        let waiting = if base_args.is_some() { std::mem::take(&mut self.pending_wait) } else { Waiting::new() };
         let built = self.construct(o, b, bctor, bargs);
         Self::release_all(&base_held);
         self.write_back(base_back, bargs);
         self.temps.push(base_temps);
+        if built.is_err() {
+            self.take_back(&waiting, bargs);
+        }
         self.end_temps(built)
     }
 
@@ -4873,7 +5002,10 @@ impl Interp {
     /// die nichts zurückrufen, siehe `calls_back`).
     fn args(&mut self, args: &'static [ast::Arg], params: &[PInfo], out: &mut [Value], whole: bool) -> R<()> {
         let mut held = Vec::new();
-        let r = self.args_held(args, params, out, &mut held, whole);
+        // own- und shared-/weak-Parameter übernehmen den Wert, auch aus `a ?? b`, `c ? a : b`, `(a)`
+        let takes = |i: usize| params.get(i).is_some_and(|p| p.mode == Mode::Own || is_shared_ty(&p.ty) || is_weak_ty(&p.ty));
+        let prim = |i: usize| params.get(i).map(|p| &p.ty).filter(|t| prim_of(t).is_some());
+        let r = self.args_held(args, takes, prim, out, &mut held, whole);
         if r.is_err() {
             Self::release_all(&held);
             held.clear();
@@ -4889,36 +5021,54 @@ impl Interp {
         info.ty().is_some_and(Ty::is_slice) || !(takes || info.consumes() || info.ty().is_some_and(|t| matches!(t.core(), Ty::Prim(_))))
     }
 
-    fn args_held(&mut self, args: &'static [ast::Arg], params: &[PInfo], out: &mut [Value], held: &mut Held, whole: bool) -> R<()> {
+    /// Wertet die Argumente nach `out` aus. `takes`: Der Parameter übernimmt den Wert; `prim`: sein
+    /// Typ, wenn es ein Grundtyp ist. Die Orte der mut-Argumente stehen danach in `pending_back`, die
+    /// eigenen Werte, die auf die Übergabe warten, in `pending_wait`.
+    fn args_held<'t>(&mut self, args: &'static [ast::Arg], takes: impl Fn(usize) -> bool, prim: impl Fn(usize) -> Option<&'t Ty>, out: &mut [Value], held: &mut Held, whole: bool) -> R<()> {
         let mut back: Vec<(usize, Slot)> = Vec::new();
-        for (i, (a, slot)) in args.iter().zip(out.iter_mut()).enumerate() {
-            // own- und shared-/weak-Parameter übernehmen den Wert, auch aus `a ?? b`, `c ? a : b`, `(a)`
-            let takes = !a.borrow_mut && params.get(i).is_some_and(|p| p.mode == Mode::Own || is_shared_ty(&p.ty) || is_weak_ty(&p.ty));
-            let info = self.expr_info(&a.expr);
-            let (hold, from) = self.begin_arg(args, i, takes, whole);
-            let v = if let Some(v) = self.mut_arg(a, i, &mut back)? {
-                v
-            } else if takes || info.consumes() {
-                self.eval_store(&a.expr)?
-            } else {
-                let v = self.eval(&a.expr)?;
-                let v = self.temp(v);
-                match info.store() {
-                    Some(t) => self.convert(v, t)?,
-                    None => v,
+        let mut waiting = Waiting::new();
+        for (i, a) in args.iter().enumerate() {
+            match self.argument(args, i, !a.borrow_mut && takes(i), prim(i), &mut back, held, whole) {
+                Ok(v) => {
+                    self.wait(i, &v, &mut waiting);
+                    out[i] = v;
                 }
-            };
-            let v = match params.get(i) {
-                Some(p) if !a.borrow_mut && prim_of(&p.ty).is_some() => self.convert(v, &p.ty)?,
-                _ => v,
-            };
-            if let Some(whole) = hold {
-                self.hold_arg(a, whole, from, held)?;
+                Err(e) => {
+                    self.take_back(&waiting, out);
+                    return Err(e);
+                }
             }
-            *slot = v;
         }
         self.pending_back = back;
+        self.pending_wait = waiting;
         Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn argument(&mut self, args: &'static [ast::Arg], i: usize, takes: bool, prim: Option<&Ty>, back: &mut Vec<(usize, Slot)>, held: &mut Held, whole: bool) -> R<Value> {
+        let a = &args[i];
+        let info = self.expr_info(&a.expr);
+        let (hold, from) = self.begin_arg(args, i, takes, whole);
+        let v = if let Some(v) = self.mut_arg(a, i, back)? {
+            v
+        } else if takes || info.consumes() {
+            self.eval_store(&a.expr)?
+        } else {
+            let v = self.eval(&a.expr)?;
+            let v = self.temp(v);
+            match info.store() {
+                Some(t) => self.convert(v, t)?,
+                None => v,
+            }
+        };
+        let v = match prim {
+            Some(t) if !a.borrow_mut => self.convert(v, t)?,
+            _ => v,
+        };
+        if let Some(whole) = hold {
+            self.hold_arg(a, whole, from, held)?;
+        }
+        Ok(v)
     }
 
     /// Das i-te Argument, wenn der Aufruf es über einen veränderbaren Borrow ersetzen oder in seine
@@ -5026,10 +5176,7 @@ impl Interp {
             Target::Builtin(name) => self.builtin(name, args),
             Target::FuncValue => self.call_value(callee, args),
             Target::Variant(d, i) => {
-                let mut vs = Vec::new();
-                for a in args {
-                    vs.push(self.eval_store(&a.expr)?);
-                }
+                let vs = self.parts(args.len(), |it, i| it.eval_store(&args[i].expr))?;
                 Ok(Value::Enum(*d, *i, vs))
             }
             Target::Lock => {
@@ -5065,10 +5212,14 @@ impl Interp {
                 let vals = buffer.as_mut_slice();
                 self.args(args, &info.params, vals, !text && self.calls_back(name, object))?;
                 let held = std::mem::take(&mut self.pending_held);
+                let waiting = std::mem::take(&mut self.pending_wait);
                 self.compare_elements(name, object);
                 let r = self.builtin_method(&recv, name, vals);
                 let r = self.end_args(&info.params, vals, r);
                 Self::release_all(&held);
+                if r.is_err() {
+                    self.take_back(&waiting, vals);
+                }
                 r
             }
             Target::BuiltinStatic(p, name) => {
@@ -5159,7 +5310,9 @@ impl Interp {
                 r = self.hold_refs(&refs, object, false, &mut held, 0);
             }
         }
+        let mut waiting = Waiting::new();
         let r = r.and_then(|_| self.args(args, params, vals, calls)).and_then(|_| {
+            waiting = std::mem::take(&mut self.pending_wait);
             if changes {
                 // V-1: Auch eine eingebaute Methode, die den Vektor ändert, verlangt ein freies
                 // Objekt; sort und sortBy rufen Vergleiche auf und sperren es dabei
@@ -5181,6 +5334,9 @@ impl Interp {
             self.end_args(params, vals, r)
         });
         Self::release_all(&held);
+        if r.is_err() {
+            self.take_back(&waiting, vals);
+        }
         r
     }
 
@@ -5223,6 +5379,7 @@ impl Interp {
         self.args(args, &m.params, vals, true)?;
         held.append(&mut self.pending_held);
         let back = std::mem::take(&mut self.pending_back);
+        let waiting = std::mem::take(&mut self.pending_wait);
         let target = match (&recv, virtual_site) {
             (Some(Value::Obj(o, _)), Some(site)) => self.dispatch(site, o, m),
             (Some(Value::Obj(o, _)), None) => {
@@ -5242,7 +5399,11 @@ impl Interp {
         Self::release_all(&lent);
         self.write_back(back, vals);
         // Eine Methode mit Rumpf hat ihre Parameter schon herausgenommen
-        self.end_args(&m.params, vals, r)
+        let r = self.end_args(&m.params, vals, r);
+        if r.is_err() {
+            self.take_back(&waiting, vals);
+        }
+        r
     }
 
     /// Fassung der Methode in der Klasse des Objekts (virtueller Aufruf, R-7.13, R-7.22): die, die
@@ -5344,7 +5505,7 @@ impl Interp {
             own.extend(via);
             own
         };
-        self.enter(Frame { scope_start: self.scopes.len(), env: Vec::new(), this, class: Some(m.owner).filter(|o| *o != usize::MAX), file: m.ast.0, label: FrameLabel::Member(m.owner, &md.name.name), locks: Vec::new(), mtargs })?;
+        self.enter_call(Frame { scope_start: self.scopes.len(), env: Vec::new(), this, class: Some(m.owner).filter(|o| *o != usize::MAX), file: m.ast.0, label: FrameLabel::Member(m.owner, &md.name.name), locks: Vec::new(), mtargs }, args)?;
         for (p, v) in m.params.iter().zip(args.iter_mut()) {
             self.declare(&p.name, take_argument(v));
         }
@@ -5449,41 +5610,26 @@ impl Interp {
     }
 
     fn call_value_held(&mut self, c: &Rc<Closure>, args: &'static [ast::Arg], vals: &mut [Value], held: &mut Held) -> R<Value> {
-        let mut back: Vec<(usize, Slot)> = Vec::new();
-        for (i, (a, slot)) in args.iter().zip(vals.iter_mut()).enumerate() {
-            let takes = c.params.get(i).is_some_and(|(_, m)| *m == Mode::Own);
-            let info = self.expr_info(&a.expr);
-            let (hold, from) = self.begin_arg(args, i, takes, true);
-            let v = if let Some(v) = self.mut_arg(a, i, &mut back)? {
-                v
-            } else if takes || info.consumes() {
-                self.eval_store(&a.expr)?
-            } else {
-                let v = self.eval(&a.expr)?;
-                let v = self.temp(v);
-                match info.store() {
-                    Some(t) => self.convert(v, t)?,
-                    None => v,
-                }
-            };
-            if let Some(whole) = hold {
-                self.hold_arg(a, whole, from, held)?;
-            }
-            *slot = v;
-        }
+        let takes = |i: usize| c.params.get(i).is_some_and(|(_, m)| *m == Mode::Own);
+        self.args_held(args, takes, |_| None, vals, held, true)?;
+        let back = std::mem::take(&mut self.pending_back);
+        let waiting = std::mem::take(&mut self.pending_wait);
         let r = self.call_closure(c, vals);
         self.write_back(back, vals);
+        if r.is_err() {
+            self.take_back(&waiting, vals);
+        }
         r
     }
 
     fn call_closure(&mut self, c: &Rc<Closure>, vals: &mut [Value]) -> R<Value> {
-        self.enter(Frame { scope_start: self.scopes.len(), env: c.env.clone(), this: c.this.clone(), class: c.class, file: c.file, label: FrameLabel::Bare("Lambda"), locks: Vec::new(), mtargs: c.mtargs.clone() })?;
+        self.enter_call(Frame { scope_start: self.scopes.len(), env: c.env.clone(), this: c.this.clone(), class: c.class, file: c.file, label: FrameLabel::Bare("Lambda"), locks: Vec::new(), mtargs: c.mtargs.clone() }, vals)?;
         for ((n, _), v) in c.params.iter().zip(vals.iter_mut()) {
             self.declare(n, take_argument(v));
         }
         let r = match c.body {
             // wie der Rumpf { return x; } (R-10.5)
-            ast::LambdaBody::Expr(x) => self.with_temps(|it| it.eval_store(x).and_then(|v| Err(Flow::Return(v)))),
+            ast::LambdaBody::Expr(x) => self.return_value(x),
             ast::LambdaBody::Block(b) => self.block(b),
         };
         for ((n, m), v) in c.params.iter().zip(vals.iter_mut()) {
@@ -5528,11 +5674,7 @@ impl Interp {
                 let s = self.target_slot(&args[0].expr)?;
                 Ok(self.set(&s, Value::Null))
             }
-            "replace" => {
-                let v = self.eval_store(&args[1].expr)?;
-                let s = self.target_slot(&args[0].expr)?;
-                Ok(self.set(&s, v))
-            }
+            "replace" => self.replace(&args[0].expr, &args[1].expr),
             "same" => {
                 // M63: Ein Ergebnis eines Aufrufs (same(f(t), u)) ist ein gezählter Zwischenwert und
                 // endet mit der Anweisung; same öffnet eine Zelle nie (Identität, R-4.50)
@@ -6066,6 +6208,13 @@ fn has_range(e: &ast::Expr) -> bool {
         E::Conditional { then: a, otherwise: b, .. } | E::Coalesce { left: a, right: b } => has_range(a) || has_range(b),
         _ => false,
     }
+}
+
+/// Hilfsvariable einer umgeschriebenen Kette, die eine Quelle bindet: `seq`, `zip`, `seqFrom`, die
+/// Wurzel des Pfads einer Quelle (`$seqr`) und der Wert vor `?.` (`$seqg`). Anders als die Variablen
+/// für Elemente leiht sie das Objekt dahinter
+fn names_source(name: &str) -> bool {
+    ["$seqs", "$seqz", "$seqk", "$seqr", "$seqg"].iter().any(|p| name.starts_with(p))
 }
 
 fn compares(op: B) -> bool {

@@ -1,0 +1,42 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.14, R-9.11, R-9.12
+// Erwartet: Ausgabe "~c\n~b\n~result\n~a\n~o"; Exit-Code 2
+// Scheitert ein Destruktor, während die Variablen einer Methode nach einem return enden, kommt ihr
+// Wert nicht mehr an: Er wird gleich danach freigegeben, vor den übrigen Variablen.
+class R {
+public:
+    string n;
+
+    constructor(string n) {
+        this.n = n;
+    }
+
+    destructor() {
+        print("~" + n);
+    }
+}
+
+class Bad {
+public:
+    destructor() {
+        print("~b");
+        throw new Exception("destructor");
+    }
+}
+
+class U {
+public:
+    static R go() {
+        R a = new R("a");
+        Bad b = new Bad();
+        R c = new R("c");
+        return new R("result");
+    }
+}
+
+i32 main(string[] args) {
+    R o = new R("o");
+    R r = U::go();
+    print("?");
+    return 0;
+}

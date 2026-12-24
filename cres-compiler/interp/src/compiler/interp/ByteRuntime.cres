@@ -52,8 +52,9 @@ public:
     // Namen und Zellen der erfassten Variablen (nur mit Debugger)
     string[] envNames = [];
     shared Cell[] envCells = [];
-    // Zeile der laufenden Anweisung (nur mit Debugger)
+    // Zeile und Nummer der laufenden Anweisung (nur mit Debugger)
     i32 line = 0;
+    i64 node = -1;
     // Typargumente der generischen Methode (Typ-Parameter, Typ), R-7.26
     i64[] mtKeys = [];
     i64[] mtVals = [];
@@ -206,6 +207,8 @@ public:
     Unwind[] parked = [];
     // der Befehl, der gescheitert ist (VmExec.recover)
     i64 errPc = 0;
+    // Funktion, für die gerade kein Rahmen entstehen konnte (VmExec.pushId); -1: keine
+    i64 refused = -1;
     // Register-Maschine (M24): Bänke der Register, erstes freies Register, Sperren der
     // laufenden Aufrufe, Methoden für for über Klassen
     // Code aller benutzten Funktionen hintereinander (Abruf ohne shared-Zugriff) und der

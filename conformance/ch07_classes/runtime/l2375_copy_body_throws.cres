@@ -1,0 +1,110 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-9.13, R-7.10, R-7.11, R-9.11
+// Erwartet: Ausgabe "~a'\nbad 1\n~b'\n~a'\nbad 2\n~d'\n~b'\n~a'\nbad 3\n~b'\n~a'\n~b'\n~a'\n~x\nbad 2\n~b\n~a\n~b\n~a\nend"; Exit-Code 0
+// Scheitert der Rumpf von copy, enden die Felder, die er schon gesetzt hat, das letzte zuerst, bei einer
+// abgeleiteten Klasse danach der fertige Anteil der Basisklasse. Im Vektor enden dazu die fertigen Kopien
+// davor. Die Quelle bleibt, wie sie war.
+class R {
+public:
+    string n;
+
+    constructor(string n) {
+        this.n = n;
+    }
+
+    copy(R o) {
+        n = o.n + "'";
+    }
+
+    destructor() {
+        if (n != "") {
+            print("~" + n);
+        }
+    }
+}
+
+class P {
+public:
+    R a;
+    R b;
+    i64 stop;
+
+    constructor(i64 stop) {
+        a = new R("a");
+        b = new R("b");
+        this.stop = stop;
+    }
+
+    copy(P o) {
+        a = copy(o.a);
+        if (o.stop == 1) {
+            throw new Exception("bad 1");
+        }
+        b = copy(o.b);
+        stop = o.stop;
+        if (stop == 2) {
+            throw new Exception("bad 2");
+        }
+    }
+}
+
+class Q : P {
+public:
+    R d;
+
+    constructor() : base(0) {
+        d = new R("d");
+    }
+
+    copy(Q o) {
+        d = copy(o.d);
+        throw new Exception("bad 3");
+    }
+}
+
+class S {
+public:
+    static void of(P p) {
+        try {
+            P q = copy(p);
+            print("?");
+        } catch (Exception e) {
+            print(e.message);
+        }
+    }
+}
+
+i32 main(string[] args) {
+    {
+        P one = new P(1);
+        S::of(one);
+        one.a.n = "";
+        one.b.n = "";
+        P two = new P(2);
+        S::of(two);
+        two.a.n = "";
+        two.b.n = "";
+    }
+    {
+        Q q = new Q();
+        try {
+            Q r = copy(q);
+        } catch (Exception e) {
+            print(e.message);
+        }
+        q.a.n = "";
+        q.b.n = "";
+        q.d.n = "";
+    }
+    {
+        P[] v = [new P(0), new P(2)];
+        try {
+            R x = new R("x");
+            P[] w = copy(v);
+        } catch (Exception e) {
+            print(e.message);
+        }
+    }
+    print("end");
+    return 0;
+}

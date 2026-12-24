@@ -224,10 +224,13 @@ public:
     // Rahmen der Funktion mit der Nummer id (schon in fnInfo); this fehlt (Register b - 1)
     static i64 pushId(mut ByteRuntime it, i64 id) {
         if (it.mt || it.evalDepth > 0) {
+            it.refused = id;
             it.tick();
+            it.refused = -1;
         }
         i64 d = it.depth;
         if (d >= it.maxDepth) {
+            it.refused = id;
             throw it.tooDeep();
         }
         i64 q = d * 8;
@@ -307,6 +310,7 @@ public:
             it.frames[d].mtKeys.clear();
             it.frames[d].mtVals.clear();
             it.frames[d].line = 0;
+            it.frames[d].node = -1;
         }
     }
 
@@ -321,7 +325,12 @@ public:
 
     // Funktion über den Wirt aufrufen: neuer Rahmen, Ausführung bis zum Ende, Ergebnis als Val
     static shared Val invoke(mut ByteRuntime it, shared VmFunc fn, shared Val? self, shared Val[] args, shared Closure? clo, i64[] mtKeys, i64[] mtVals) {
-        i64 b = push(mut it, fn, self);
+        i64 b = 0;
+        try {
+            b = push(mut it, fn, self);
+        } catch (Unwind u) {
+            throw refuse(mut it, args, u);
+        }
         i64 fi = it.depth - 1;
         if (clo != null || mtKeys.length > 0) {
             it.fs[fi * 8 + 7] = 3;
@@ -355,6 +364,53 @@ public:
         }
         pop(mut it);
         return r;
+    }
+
+    // R-12.10: Der Aufruf mit den Werten args konnte nicht beginnen (StackOverflowError, Abbruch eines
+    // Threads). Was seinen Parametern gehört, gehörte ihm schon und endet hier, das letzte zuerst
+    static Unwind refuse(mut ByteRuntime it, shared Val[] args, own Unwind error) {
+        Unwind u = error;
+        i64 id = it.refused;
+        it.refused = -1;
+        if (id < 0) {
+            return u;
+        }
+        shared VmFunc fn = it.fns[id];
+        for (i64 r = args.length - 1; r >= 0; r--) {
+            if (r < fn.paramKind.length && dropsParam(fn, r)) {
+                try {
+                    it.dropValue(args[r]);
+                } catch (Unwind d) {
+                    u = it.merge(u, d);
+                }
+            }
+        }
+        return u;
+    }
+
+    // Gibt die Funktion ihren Parameter r frei? Er trägt die Nummer seines Registers
+    static bool dropsParam(shared VmFunc fn, i64 r) {
+        for (i64 k = 0; k < fn.rAct.length; k++) {
+            if (fn.rReg[k] == r && (fn.rAct[k] == Va::DROP || fn.rAct[k] == Va::DROPCELL)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // dasselbe für einen Aufruf in der Befehlsschleife: der Befehl pc des obersten Rahmens
+    static Unwind refuseAt(mut ByteRuntime it, i64 pc, own Unwind error) {
+        i64 fi = it.depth - 1;
+        shared VmFunc fn = vfAt(it, fi);
+        i64 op = fn.code[pc * 5];
+        if (op != Vo::CALLF && op != Vo::CALL && op != Vo::NEW) {
+            it.refused = -1;
+            return error;
+        }
+        shared VmSite site = fn.sites[fn.code[pc * 5 + 2]];
+        i64 fb = it.fs[fi * 8 + 1];
+        shared Val[] args = boxArgs(mut it, site, fb);
+        return refuse(mut it, args, error);
     }
 
     // ------------------------------------------------------------ Schleife
@@ -2689,7 +2745,16 @@ public:
             o.alive = false;
             throw it.internal("constructor without a body");
         }
-        i64 b = push(mut it, fn, Val::borrowOf(o));
+        i64 b = 0;
+        try {
+            b = push(mut it, fn, Val::borrowOf(o));
+        } catch (Unwind u) {
+            // das Objekt ist noch leer; die Argumente gibt refuseAt frei
+            o.dying = true;
+            o.alive = false;
+            o.bv = null;
+            throw u;
+        }
         copyArgs(mut it, site, fb, fn, b);
         Unwind? err = null;
         bool baseDone = false;
@@ -3330,6 +3395,9 @@ public:
     static i64 recover(mut ByteRuntime it, i64 home, i64 mark, own Unwind error) {
         Unwind u = error;
         i64 pc = it.errPc;
+        if (it.refused >= 0) {
+            u = refuseAt(mut it, pc, u);
+        }
         while (it.tries > mark) {
             i64 o = (it.tries - 1) * VmTry::OPEN;
             i64 fr = it.open[o];
@@ -3358,6 +3426,14 @@ public:
                 if (it.open[o + 5] < 0) {
                     Unwind before = it.parked.pop();
                     u = replaced(mut it, before, u);
+                } else if (it.open[o + 5] == 1 && fn.retReg >= 0 && fn.retKind == Vk::V) {
+                    // R-9.11: finally ersetzt den return; dessen schon berechneter Wert endet hier
+                    i64 rr = it.fs[fr * 8 + 1] + fn.retReg;
+                    try {
+                        cleanup(mut it, Va::DROP, rr, 0);
+                    } catch (Unwind d) {
+                        u = it.merge(u, d);
+                    }
                 }
             }
         }
@@ -3411,10 +3487,21 @@ public:
             i64 fb = it.fs[fi * 8 + 1];
             i64 pc = fi == top ? cur : it.fs[fi * 8 + 2];
             i64 from = fi == home ? rangeStart : 0;
-            // die zuletzt begonnenen Bereiche zuerst
+            // R-9.11: zuerst die Sperren der abgebrochenen Aufrufe, dann Zwischenwerte, Variablen und
+            // die Sperren der Blöcke; was zuletzt begonnen hat, zuerst
             for (i64 k = fn.rStart.length - 1; k >= 0; k--) {
                 i64 s = fn.rStart[k];
                 i64 e = fn.rEnd[k];
+                if (fn.rAct[k] == Va::UNLOCK && fn.rArg[k] >= Va::CALLLOCK && !pending.abort && s <= pc && (e < 0 || pc < e) && s >= from) {
+                    cleanup(mut it, Va::UNLOCK, fb + fn.rReg[k], fn.rArg[k]);
+                }
+            }
+            for (i64 k = fn.rStart.length - 1; k >= 0; k--) {
+                i64 s = fn.rStart[k];
+                i64 e = fn.rEnd[k];
+                if (fn.rAct[k] == Va::UNLOCK && fn.rArg[k] >= Va::CALLLOCK) {
+                    continue;
+                }
                 if (!pending.abort && s <= pc && (e < 0 || pc < e) && s >= from) {
                     if (fn.rAct[k] == Va::TEMPS) {
                         i64 mark = it.ri[fb + fn.rReg[k]];
@@ -3803,9 +3890,9 @@ public:
             it.rv[r] = it.vNull;
             shared Obj? o = v.o;
             if (v.k == Tag::OBJ && o != null) {
-                ByteRuntime::unlock(o, arg != 0);
+                ByteRuntime::unlock(o, arg % 2 != 0);
                 if (it.access) {
-                    it.noteUnlock(o, arg != 0);
+                    it.noteUnlock(o, arg % 2 != 0);
                 }
             }
         } else if (act == Va::BACKPUT) {

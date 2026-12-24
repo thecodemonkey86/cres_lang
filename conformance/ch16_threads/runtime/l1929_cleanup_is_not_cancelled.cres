@@ -54,6 +54,7 @@ i32 main(string[] args) {
         U::step("finally begins");
         U::step("finally ends");
     }
-    print("after finally");
+    // der erste Methodenaufruf danach ist eine Abbruchstelle
+    U::step("after finally");
     return 0;
 }

@@ -1,0 +1,14 @@
+id: cgen-refused-call-arguments
+runtime: native
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch09_exceptions/runtime/l2358_argument_of_call_that_does_not_start
+shows: output
+cause: A call that could not begin (stack overflow) returned without releasing the arguments it already owned.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+            if (x.mode != Mode::Mut && ownsSome(x.ty)) {
+====
+            if (x.mode != Mode::Mut && x.ty < -9) {
+>>>>

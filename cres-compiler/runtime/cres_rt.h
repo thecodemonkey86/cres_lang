@@ -497,6 +497,22 @@ RV_INLINE int rt_trelease(int64_t mark, int st) {
 }
 void rt_tdiscard(int64_t mark);
 int rt_combine(int st, int d);
+/* Der Wert *ret eines return, den eine Exception oder ein Programmfehler mit dem Status st ersetzt */
+int rt_drop_ret(int st, rv* ret);
+int rt_combine_ret(int st, int d, rv* ret);
+/* Ein fertiger eigener Wert v, den noch niemand übernommen hat, beim Abbruch mit st (R-9.11): zuerst
+ * die nach ihm entstandenen Zwischenwerte (ab mark), dann er selbst */
+int rt_undo(int64_t mark, rv v, int st);
+/* Argumente eines Aufrufs, der nicht beginnt: Sie gehören dem Aufgerufenen, das letzte endet zuerst.
+ * Die Plätze bleiben, wie sie sind (der Aufrufer schreibt danach mut-Argumente zurück) */
+int rt_drop_args(int st, const rv* args, int n);
+/* wie rt_trelease; Ersetzt ein Programmfehler dabei den laufenden return, endet dessen Wert in *ret
+ * zuerst (R-9.14) */
+int rt_trelease_ret_slow(int64_t mark, int st, rv* ret);
+RV_INLINE int rt_trelease_ret(int64_t mark, int st, rv* ret) {
+    if (rt_ntemps == mark) return st;
+    return rt_trelease_ret_slow(mark, st, ret);
+}
 static inline rv rt_promote(rv v) {
     if (v.tag < RT_STR) return v;
     if (v.tag == RT_STR) {
@@ -624,6 +640,15 @@ static inline int rt_scope_drop(int st, rv* vars, int n) {
         return d ? rt_combine(st, d) : st;
     }
     return rt_scope_drop_slow(st, vars, n);
+}
+/* eine Variable in einem Bereich, den ein return mit einem eigenen Wert verlässt (rt_trelease_ret) */
+static inline int rt_scope_drop_ret(int st, rv* var, rv* ret) {
+    rv x = *var;
+    var->meta = RT_MOVED;
+    if (x.tag < RT_STR || x.tag == RT_ENUM || x.tag == RT_SLICE) return st;
+    if ((x.tag == RT_OBJ || x.tag == RT_STR) && (x.form == F_BORROW || x.form == F_WEAKB)) return st;
+    int d = rt_drop_slow(x);
+    return d ? rt_combine_ret(st, d, ret) : st;
 }
 
 /* ---------------------------------------------------------------- Objekte */

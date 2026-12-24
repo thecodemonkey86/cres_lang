@@ -1,0 +1,66 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: V-2, V-7
+// Erwartet: Ausgabe "swapped\nz 1\nz 1\n~old\nafter foreach\nswapped\ntwo\n~source\nswapped\n~subject\nc 0\nswapped\n~cond\nc 1\nswapped\n~cond\nequals\n~inner\nr true\nequals\n~changed\nthen\n~inner\n~changed\n~cond"; Exit-Code 0
+// Was der Kopf von foreach, switch und for oder ein Vergleich von Objekten durch ein shared-Feld festhält,
+// endet mit der Bedingung oder der Anweisung, nicht schon, wenn das Feld einen anderen Verweis bekommt.
+class Box {
+    import Equatable<Box>;
+public:
+    string n;
+    constructor(string n) { this.n = n; }
+    i64 get() { return 1; }
+    nodiscard override bool equals(Box o) { return n == o.n; }
+    destructor() { print("~" + n); }
+}
+
+class Holder {
+public:
+    shared Box b = new Box("inner");
+}
+
+class Link {
+    import Equatable<Link>;
+public:
+    shared Holder k;
+    constructor(shared Holder k) { this.k = k; }
+    nodiscard override bool equals(Link o) {
+        shared Holder x = k;
+        x.b = new Box("changed");
+        print("equals");
+        return true;
+    }
+}
+
+class M {
+public:
+    shared Box h = new Box("old");
+    i64 swap(string n) mut {
+        h = new Box(n);
+        print("swapped");
+        return 1;
+    }
+
+    static i64[] list(i64 a, i64 b) { return [a, b]; }
+
+    void loops() mut {
+        for (i64 z : M::list(h.get(), swap("source"))) { print("z " + z.toString()); }
+        print("after foreach");
+        switch (h.get() + swap("subject")) {
+            case 2: print("two"); break;
+            default: print("other");
+        }
+        for (i64 k = 0; h.get() + swap("cond") + k < 4; k++) { print("c " + k.toString()); }
+    }
+}
+
+i32 main(string[] args) {
+    M m = new M();
+    m.loops();
+    shared Holder k = new Holder();
+    Link a = new Link(k);
+    Box other = new Box("inner");
+    bool r = k.b == other && a == a;
+    print("r " + r.toString());
+    if (k.b == other || a == a) { print("then"); }
+    return 0;
+}

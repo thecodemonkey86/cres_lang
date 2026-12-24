@@ -1,0 +1,68 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-8.23, R-13.113, R-5.17
+// Aussage: R-8.23/m
+// Erwartet: Ausgabe "0am\n1bm\n1 amm\nzip amm\nzip bmm\neach ammm\nkept 2 bmmmm\nfilter bmmmmm\nvar bmmmmmm\nread 0ammmm\nread 1bmmmmmm\nend"; Exit-Code 0
+// Auch in einer Kette hält ein Teil vom Typ shared D einen eigenen Verweis und sperrt nichts: bei
+// enumerate, unpack und zip, in einem Lambda und als Variable einer Schleife über die Kette. Mit D x
+// wird nur gelesen.
+using cres.collections.Map;
+class D {
+public:
+    string n;
+
+    constructor(string n) {
+        this.n = n;
+    }
+
+    void change() mut {
+        n += "m";
+    }
+}
+
+class U {
+public:
+    static bool bump(shared D x) {
+        x.change();
+        return true;
+    }
+}
+
+i32 main(string[] args) {
+    shared D[] v = [new D("a"), new D("b")];
+    for ((i64 i, shared D x) : v.seq().enumerate()) {
+        x.change();
+        print(i.toString() + x.n);
+    }
+    Map<i64, shared D> m = new Map<i64, shared D>();
+    m.put(1, new D("a"));
+    m.seq().unpack().forEach((i64 k, shared D x) => {
+        x.change();
+        x.change();
+        print(k.toString() + " " + x.n);
+    });
+    shared D[] one = [v[0], v[1]];
+    v.seq().zip(one.seq()).forEach((shared D x, shared D y) => {
+        y.change();
+        print("zip " + x.n);
+    });
+    v.seq().take(1).forEach((shared D x) => {
+        x.change();
+        print("each " + x.n);
+    });
+    i64 n = v.seq().filter((shared D x) => U::bump(x)).count();
+    v[1].change();
+    print("kept " + n.toString() + " " + v[1].n);
+    for (shared D x : v.seq().filter((D x) => x.n.startsWith("b"))) {
+        x.change();
+        print("filter " + x.n);
+    }
+    for (var x : v.seq().filter((D x) => x.n.startsWith("b"))) {
+        x.change();
+        print("var " + x.n);
+    }
+    for ((i64 i, D x) : v.seq().enumerate()) {
+        print("read " + i.toString() + x.n);
+    }
+    print("end");
+    return 0;
+}

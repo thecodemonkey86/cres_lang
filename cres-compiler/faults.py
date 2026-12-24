@@ -37,7 +37,7 @@ longer be put back, the entry stays as a record and does not count).
         names (tool:), then the others, cheapest first; the first tool that finds it ends the run
         for this fault (--all: every tool)
 
-Tools (--tools, default combos,access,alias,cmp,fuzz,locks,operands; in the order of their cost per
+Tools (--tools, default combos,access,alias,cmp,fuzz,locks,operands,aborts; in the order of their cost per
 finding: the alias profile found most faults of CGen in less time than compare_c.py under the
 sanitizer):
   combos   combos.py with the runtimes the fault changes (cresi with its access checking)
@@ -49,6 +49,8 @@ sanitizer):
            the faults it finds name it
   operands combos.py --operands, the table of operands whose place a later operand changes; the
            faults it finds name it
+  aborts   combos.py --aborts, the table of finished values when a later part throws; the faults it
+           finds name it
   threads  M60: fuzz_lang.py --profile threads, N/2 seeds, natively every second under the
            sanitizer (ThreadSanitizer for a fault that shows: tsan)
   ffi      M60: fuzz_lang.py --profile ffi, N/4 seeds, natively every seed under the sanitizer
@@ -91,7 +93,7 @@ EXE = ".exe" if WIN else ""
 FAULTS = os.path.join(HERE, "faults")
 WORK = os.path.join(HERE, "build", "faults")
 COPY = os.path.join(WORK, "src", "cres-compiler")
-TOOLS = ["combos", "access", "alias", "cmp", "fuzz", "locks", "operands"]
+TOOLS = ["combos", "access", "alias", "cmp", "fuzz", "locks", "operands", "aborts"]
 # known differences of today's state (as in the CI); since M60 none
 SKIP_ALWAYS = []
 
@@ -239,7 +241,7 @@ def judge(code, out):
 def prerequisites(tools, no_cresc=False):
     """what the tools need and is missing (Review M58-001: a missing program is no finding)"""
     need = [os.path.join(HERE, "build", "crescc" + EXE), os.path.join(HERE, "build", "cresi" + EXE)]
-    if set(tools) & ({"combos", "locks", "operands", "access"} if no_cresc else {"combos", "locks", "operands", "access", "fuzz", "alias", "threads", "ffi"}):
+    if set(tools) & ({"combos", "locks", "operands", "aborts", "access"} if no_cresc else {"combos", "locks", "operands", "aborts", "access", "fuzz", "alias", "threads", "ffi"}):
         need.append(os.path.join(ROOT, "cresc", "target", "debug", "cresc" + EXE))
     return [p for p in need if not os.path.isfile(p)]
 
@@ -311,7 +313,7 @@ def tool_cmd(f, d, tool, args):
             return None
         env["CRES_CHECK_ACCESS"] = "1"
         return py + [os.path.join(HERE, "compare_c.py"), "--interp", "--exe", exe, "-j", jobs, "--fr", "50"] + skips, env
-    if tool in ("combos", "locks", "operands"):
+    if tool in ("combos", "locks", "operands", "aborts"):
         impls = ",".join((["native", "release"] if native else []) + (["cresi"] if interp else []))
         if interp:
             # cresi mit Zugriffsprüfung wie in der CI und in mutate_codegen.py: Ein zu früh

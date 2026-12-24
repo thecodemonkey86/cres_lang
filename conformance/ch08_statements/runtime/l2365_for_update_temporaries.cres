@@ -1,0 +1,59 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: V-7, R-8.22, R-9.11
+// Erwartet: Ausgabe "0\n~a\n1\n~a\nskip\n~b\n1\n~b\nk 0\n~c\n~d\nk 1\n~c\n~d\n0\n~e\nbad e\n0\n~f\nbad f 1\nend"; Exit-Code 0
+// Die Zwischenwerte der Fortschaltung enden in jedem Durchlauf mit ihr, auch nach continue und wenn sie
+// scheitert. Stehen dort mehrere Ausdrücke, ist jeder für sich zu Ende, bevor der nächste beginnt.
+class T {
+public:
+    string n;
+
+    constructor(string n) {
+        this.n = n;
+    }
+
+    destructor() {
+        print("~" + n);
+    }
+
+    i64 one() {
+        return 1;
+    }
+
+    i64 bad() {
+        throw new Exception("bad " + n);
+    }
+}
+
+i32 main(string[] args) {
+    for (i64 i = 0; i < 2; i += new T("a").one()) {
+        print(i.toString());
+    }
+    for (i64 i = 0; i < 2; i += new T("b").one()) {
+        if (i == 0) {
+            print("skip");
+            continue;
+        }
+        print(i.toString());
+    }
+    i64 k = 0;
+    for (i64 i = 0; i < 2; i += new T("c").one(), k += new T("d").one()) {
+        print("k " + k.toString());
+    }
+    try {
+        for (i64 i = 0; i < 2; i += new T("e").bad()) {
+            print(i.toString());
+        }
+    } catch (Exception e) {
+        print(e.message);
+    }
+    k = 0;
+    try {
+        for (i64 i = 0; i < 2; k++, i += new T("f").bad()) {
+            print(i.toString());
+        }
+    } catch (Exception e) {
+        print(e.message + " " + k.toString());
+    }
+    print("end");
+    return 0;
+}

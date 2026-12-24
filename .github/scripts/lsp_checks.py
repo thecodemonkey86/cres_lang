@@ -14,8 +14,9 @@ MARK = "@@"
 class Cases:
     """Counts the cases of a group and keeps the wrong ones."""
 
-    def __init__(self, group):
+    def __init__(self, group, tool="crescc lsp"):
         self.group = group
+        self.tool = tool
         self.count = 0
         self.wrong = []
 
@@ -40,7 +41,7 @@ class Cases:
 
     def finish(self):
         if self.wrong:
-            raise RuntimeError(f"crescc lsp, {self.group}: {len(self.wrong)} of {self.count} cases are wrong\n  "
+            raise RuntimeError(f"{self.tool}, {self.group}: {len(self.wrong)} of {self.count} cases are wrong\n  "
                                + "\n  ".join(w[:600] for w in self.wrong))
         return f"{self.group} ({self.count} cases)"
 

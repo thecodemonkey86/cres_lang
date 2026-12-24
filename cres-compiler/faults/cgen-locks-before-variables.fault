@@ -1,0 +1,14 @@
+id: cgen-locks-before-variables
+runtime: native
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch05_ownership/runtime/l2360_block_ends_in_reverse_order, ch05_ownership/runtime/l2361_return_ends_in_reverse_order
+shows: output
+cause: A block released all its locks first and then its variables; the destructor of a variable declared after a ref changed the borrowed object.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+            while (l >= 0 && sc.lockVars[l] > i) {
+====
+            while (l >= 0) {
+>>>>

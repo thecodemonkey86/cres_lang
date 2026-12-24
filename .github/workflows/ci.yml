@@ -450,6 +450,14 @@ jobs:
           CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
           CRES_CHECK_ACCESS: '1'
         run: python3 -X utf8 cres-compiler/combos.py --operands --jobs 4
+      - name: Finished values when a later part throws (R-9.11; cresc, crescc, cresi and natively in both modes)
+        # how two owned values are used x what they are x what fails x where the statement stands: what
+        # is not handed over yet is released, the last first, and nothing twice (3386 cases)
+        if: matrix.part == 'combos'
+        env:
+          CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
+          CRES_CHECK_ACCESS: '1'
+        run: python3 -X utf8 cres-compiler/combos.py --aborts --jobs 4
       - name: Locks of values in shared objects (Chapter 5; cresc, cresi and natively in both modes)
         # the same uses with a value inside a shared object that a second holder changes meanwhile:
         # BorrowError or the value from before the change; and what the index of a place may do itself

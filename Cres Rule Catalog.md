@@ -139,7 +139,7 @@ R-4.51/f to /n stand in Chapter 5, Section "Local slices". Decision: §24e (15.1
 |---|---|---|
 | R-5.7/a | `replace(mut p.f, e)` sets the field to the new value and returns the old one. | runtime |
 | R-5.7/b | `replace` requires `schreibbar(p.f)` and `erlaubt_L(mut, p.f)`. | rejected |
-| R-5.7/c | `e` is checked first, then the place: `replace(mut x.f, f(x))` is an error if the parameter of `f` is declared with `own` (in the calculus `replace(x.f, f(move x))`). | rejected |
+| R-5.7/c | After the calls and indices of the place, `e` is checked, then the place itself: `replace(mut x.f, f(x))` is an error if the parameter of `f` is declared with `own` (in the calculus `replace(x.f, f(move x))`). | rejected |
 | R-5.7/d | `take(mut x.f)` exists only for nullable fields; it means `replace(mut x.f, null)`. | runtime, rejected |
 | R-5.7/e | Since M54 the same holds for tuple elements: `replace(mut t.i, new)` and `take(mut t.i)` (V-3). | runtime |
 | R-5.7/f | `replace` and `take` take every place that may be a `mut` argument and whose value may be replaced: a variable, a field, an element, a tuple element, a borrow or a result `ref mut T` of a copyable type (R-5.26); not the object behind a `mut` parameter, a `ref mut` binding, a loop variable with `mut` or a result `ref mut T` (V-3, F-4). | runtime, rejected |
@@ -334,6 +334,7 @@ R-5.24/d to /p stand in Chapter 5, Section "Write permission of a result" (15 an
 | R-8.4/u | The objects on the path of the target stay alive until the end of the statement, also when the right-hand side replaces a reference on the path (F-12). | runtime |
 | R-8.4/v | Whether a variable in the subexpressions of a tuple target is assigned, available and narrowed depends on the state after `e` and after the assignments to the targets before it: `(s, a[s.length]) = (null, 1);` is an error even when `s` is narrowed. | rejected, runtime |
 | R-8.4/w | In a nested tuple target such as `((x, y), z) = e;` the order from left to right applies across all levels (24.12.2026). | runtime |
+| R-8.4/x | `replace(mut target, e)`, like `target = e;`, first evaluates the calls and indices of the target, once, then `e`, and exchanges afterwards; the old value is the one that then stands at the place. `take(mut target)` likewise evaluates the target once. | runtime |
 
 Decisions: §21 (R-8.4 made precise on 8 and 14.12.2026) and §24e (16.12.2026); the start before an index (R-8.4/n and /q) added on 24.12.2026. R-8.4/s to /u stand in Chapter 5, Section "Targets of assignments".
 
@@ -429,6 +430,7 @@ Decisions: §21 (R-8.19 made precise on 8.12.2026), §24c (primitive places, M40
 | R-8.23/j | Over elements of a collection of a type `T` that is not copyable, a loop variable or a part of a decomposition with the type `shared T` is an error; over elements of type `shared T`, a loop variable of this type holds a reference of its own. | runtime, rejected |
 | R-8.23/k | In `for (mut T x : mut c)`, `T` is exactly the element type if that is copyable (R-5.9/i). | rejected |
 | R-8.23/l | `own` before `T` or before a part of the decomposition is an error (decided on 23.12.2026). | rejected |
+| R-8.23/m | A part of a decomposition of type `shared T` over an element of this type holds a reference of its own and locks nothing, also over a chain; a part `T x` borrows the object and locks it for reading during the iteration. | runtime, rejected |
 
 Only the parts of R-8.23 about places; the sources of the loop and decomposition without `mut` are in the chapter.
 

@@ -1,0 +1,17 @@
+id: cgen-return-value-lost
+runtime: native
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch09_exceptions/runtime/l2352_return_value_released_on_abort, ch09_exceptions/runtime/l2357_program_error_drops_return_value
+shows: output
+tool: aborts
+cause: The computed value of a return was lost when a program error took the place of the return while the block was cleaned up.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+    void noteRet(i64 t) mut {
+        if (ownsSome(t)) {
+====
+    void noteRet(i64 t) mut {
+        if (t < -9) {
+>>>>

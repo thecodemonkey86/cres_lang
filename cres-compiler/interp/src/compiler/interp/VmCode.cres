@@ -276,7 +276,12 @@ public:
 
     // Konstruktor oder Kopierdeklaration fn der Klasse cd für o
     static void build(mut ByteRuntime it, shared Obj o, i64 cd, shared VmFunc fn, shared Val[] args) {
-        i64 b = VmExec::push(mut it, fn, Val::borrowOf(o));
+        i64 b = 0;
+        try {
+            b = VmExec::push(mut it, fn, Val::borrowOf(o));
+        } catch (Unwind u) {
+            throw VmExec::refuse(mut it, args, u);
+        }
         for (i64 i = 0; i < fn.paramKind.length && i < args.length; i++) {
             VmExec::store(mut it, b + i, fn.paramKind[i], fn.paramTag[i], args[i]);
         }

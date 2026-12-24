@@ -417,9 +417,6 @@ public:
             }
             return Val::ofStr(line);
         }
-        if (it.debug && name == "Console.read") {
-            return Val::ofStr(Debug::read(mut it, intArg(args, 0)));
-        }
         if (name == "Console.readLine") {
             Sync::leave(mut it, true);
             string? line = null;
@@ -439,6 +436,9 @@ public:
             if (count < 0) {
                 shared Val[] a = [Val::ofStr("Console::read needs a count of at least 0")];
                 throw stdThrow(mut it, "cres.core.ArgumentException", a);
+            }
+            if (it.debug) {
+                return Val::ofStr(Debug::textOf(Debug::nextInput(mut it, count)));
             }
             Sync::leave(mut it, true);
             string got = "";
@@ -828,9 +828,7 @@ public:
             byte[] got = [];
             if (it.debug) {
                 // Die Standardeingabe gehört dem Protokoll; das Programm liest aus launch.input.
-                // Ein Zeichen hat höchstens vier Bytes.
-                byte[] all = Debug::read(mut it, n < 4 ? 1 : n / 4).bytes();
-                got.addAll(all[0..(all.length < n ? all.length : n)]);
+                got = Debug::nextInput(mut it, n);
             } else {
                 Sync::leave(mut it, true);
                 try {
@@ -846,16 +844,14 @@ public:
         }
         if (name == "consoleWrite") {
             bool error = args[0].x != 0;
+            byte[] data = Builtins::bytesOf(args[1]);
             if (it.debug) {
-                shared Val[] data = [args[1]];
-                string shown = Ops::toText(Bridge::call(mut it, "cres.io.Streams.lossy", null, data));
-                Debug::output(mut it, error ? "stderr" : "stdout", shown);
+                Debug::outputBytes(mut it, error, data);
                 return it.vVoid;
             }
             if (!error && it.w.outputLost) {
                 return it.vVoid;
             }
-            byte[] data = Builtins::bytesOf(args[1]);
             if (error) {
                 ConsoleWriter w = Console::errorOutput();
                 w.writeBytes(data[0..]);

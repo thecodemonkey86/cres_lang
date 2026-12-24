@@ -77,9 +77,11 @@ User-defined exceptions inherit directly or indirectly from `Exception` and may 
 ## 5. Unwinding
 
 **R-9.11 (Sequence).** While an exception is running, the surrounding blocks are left from the inside out until a matching `catch` is found. When leaving each block and each method,
-1. the variables declared there are released in reverse order (Chapter 5; moved variables are skipped thanks to the drop flag),
-2. the locks of `shared` objects that the block holds are released (Chapter 5, Section 5.2),
+1. in the statement that is aborted, first the locks of its calls end and then its values, the last created first: the temporary values (V-7) and every finished owned value that has not been handed over yet (added on 24.12.2026). These are the arguments of a call that has not begun (also of a constructor, of `base(…)`, of a built-in method and of a function value), the parts of an unfinished literal or of an unfinished copy, the parts of a tuple that have no target yet in `(a, b) = e;`, and the new value of `replace`; an argument of type `shared T` or `weak T` gives its reference back,
+2. the variables and the locks that the block holds (Chapter 5, Section 5.2) end together in reverse order of their declaration (Chapter 5, E-Block; made precise on 24.12.2026); moved variables are skipped thanks to the drop flag,
 3. a `finally` block, if there is one, runs.
+
+When the call begins, the arguments belong to its parameters. A call that cannot begin because of a stack overflow or because its thread is cancelled releases them as well, the last one first. Item 2 holds for every way out of a block, also at its normal end and through `return`, `break` and `continue`. A `return` computes its value before the block ends; if a program error takes its place afterwards (also from a `finally` block), the value is released first, before whatever is still alive (added on 24.12.2026).
 
 **R-9.12 (Destructors).** During unwinding, destructors run as when a block is left normally. If an exception leaves a destructor, this is a program error (R-9.2). If a destructor or a `finally` block itself catches exceptions, also in methods it calls, the running exception or the running program error is not affected (added on 24.12.2026).
 
@@ -152,6 +154,8 @@ The test programs are in `conformance/ch09_exceptions/`. `cres-grammar/tools/run
 | R-9.9, R-9.10 finally | `a01_throw_and_catch.cres`, `l01_finally.cres`, `l09_finally_exception_suppresses.cres`, `l1536_exception_caught_inside_finally.cres` | `n05_return_in_finally.cres`, `n06_throw_in_finally.cres`, `n07_break_from_finally.cres`, `n1535_throw_in_try_inside_finally.cres` |
 | R-9.10 `continue` out of `finally` (24.12.2026) | – | `n2058_continue_from_finally.cres` |
 | R-9.11, R-9.12 unwinding | `l02_unwinding.cres`, `l06_exception_from_destructor.cres`, `l2301_destructor_catches_while_unwinding.cres` | – |
+| R-9.11 finished values before they are handed over (24.12.2026) | runtime `l2350_aborted_call_releases_arguments.cres` to `l2358_argument_of_call_that_does_not_start.cres`; Chapter 5: `l2382_call_locks_end_before_values.cres`; Chapter 7: `l1160_copy_failure_releases_parts.cres`, `l2375_copy_body_throws.cres`; Chapter 15: `l2380_aborted_call_releases_handle`; Chapter 16: `l2359_aborted_call_closes_channel.cres` | – |
+| R-9.11 variables and locks together (24.12.2026) | Chapter 5, runtime `l2360_block_ends_in_reverse_order.cres` to `l2364_lock_ends_before_older_variable.cres` | – |
 | R-9.13 constructors | `l03_constructor_throws.cres`, `l2323_failed_destructor_of_unfinished_object.cres` | – |
 | R-9.2, R-9.14 program errors | `l04_uncatchable_program_error.cres`, `l07_exception_leaves_finally_after_program_error.cres`, `l08_second_program_error_during_cleanup.cres` | – |
 | R-9.14 message for a second program error (24.12.2026) | runtime `l2012_text_of_second_program_error.cres` | – |

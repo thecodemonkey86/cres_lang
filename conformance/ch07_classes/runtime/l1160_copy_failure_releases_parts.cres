@@ -1,8 +1,8 @@
 // Konformitätstest Kapitel 7 – Laufzeit.
 // Regel: R-7.11, R-9.13, R-9.8
-// Erwartet: Ausgabe "~a'\n~b'\nvector no copy of x\n~a\n~b\n~x\n~b'\n~a'\ntuple no copy of x\n~x\n~b\n~a\n~a'\nenum no copy of x\n~x\n~a\n~b'\n~a'\nnested no copy of x\n~x\n~b\n~a\nend"; Exit-Code 0
-// Wirft das copy eines Teils, werden die schon fertigen Kopien der anderen Teile freigegeben, bei einem
-// Vektor von vorn, bei einem Tupel und einem Enum von hinten; die Quelle bleibt, wie sie war.
+// Erwartet: Ausgabe "~b'\n~a'\nvector no copy of x\n~a\n~b\n~x\n~b'\n~a'\ntuple no copy of x\n~x\n~b\n~a\n~a'\nenum no copy of x\n~x\n~a\n~b'\n~a'\nnested no copy of x\n~x\n~b\n~a\nend"; Exit-Code 0
+// Wirft das copy eines Teils, werden die schon fertigen Kopien der anderen Teile freigegeben, die letzte
+// zuerst, bei einem Vektor wie bei einem Tupel und einem Enum; die Quelle bleibt, wie sie war.
 class D {
 public:
     string n;

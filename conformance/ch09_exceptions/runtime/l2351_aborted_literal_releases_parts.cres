@@ -1,0 +1,105 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.11, R-4.35
+// Erwartet: Ausgabe "~2\n~1\ntuple\n~2\n~1\nvariant\n~2\n~1\nvector\n~2\n~1\narray\n~3\n~2\n~1\nnested\n~2\n~1\npush 0\n~5\n~4\n~3\n~2\n~1\nvalues\n~2\n~1\ncase\n~2\n~1\nend"; Exit-Code 0
+// Wirft ein Teil eines Literals, werden die schon fertigen Teile freigegeben, der zuletzt entstandene
+// zuerst: bei Tupeln, Enum-Varianten, Vektoren und festen Arrays, auch geschachtelt. Ein fertiger Teil
+// endet wie sonst (ein Vektor von vorn, ein Tupel von hinten).
+class R {
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+
+    destructor() {
+        print("~" + n.toString());
+    }
+}
+
+enum E {
+    Two(R a, R b, i64 n),
+    None
+}
+
+class U {
+public:
+    static R bad() {
+        throw new Exception("bad");
+    }
+
+    static i64 num() {
+        throw new Exception("num");
+    }
+
+    static void tuple() {
+        try {
+            (R, R, R) t = (new R(1), new R(2), U::bad());
+        } catch (Exception e) {
+            print("tuple");
+        }
+        try {
+            E v = E::Two(new R(1), new R(2), U::num());
+        } catch (Exception e) {
+            print("variant");
+        }
+    }
+
+    static void vector() {
+        try {
+            R[] v = [new R(1), new R(2), U::bad()];
+        } catch (Exception e) {
+            print("vector");
+        }
+        try {
+            R[3] v = [new R(1), new R(2), U::bad()];
+        } catch (Exception e) {
+            print("array");
+        }
+    }
+
+    static void nested() {
+        try {
+            ((R, i64), (R, (R, i64)))[] v = [((new R(1), 5), (new R(2), (new R(3), U::num())))];
+        } catch (Exception e) {
+            print("nested");
+        }
+        (R, R, i64)[] v = [];
+        try {
+            v.push((new R(1), new R(2), U::num()));
+        } catch (Exception e) {
+            print("push " + v.length.toString());
+        }
+        try {
+            // ein fertiger Vektor endet von vorn, ein fertiges Tupel von hinten
+            ((R, R), R[], i64) w = ((new R(1), new R(2)), [new R(5), new R(4), new R(3)], U::num());
+        } catch (Exception e) {
+            print("values");
+        }
+    }
+
+    static void subject() {
+        try {
+            switch (E::Two(new R(1), new R(2), U::num())) {
+                case Two(a, b, n):
+                    print("?");
+                default:
+                    print("?");
+            }
+        } catch (Exception e) {
+            print("case");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    U::tuple();
+    U::vector();
+    U::nested();
+    U::subject();
+    {
+        (R, R, i64) t = (new R(1), new R(2), 3);
+    }
+    print("end");
+    return 0;
+}

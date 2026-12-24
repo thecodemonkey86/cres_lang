@@ -46,6 +46,10 @@ Usage (from the repository root or from cres-compiler/):
                                                             earlier one was read from (use x type x place
                                                             x change, R-8.2): the use sees the old value,
                                                             in every runtime
+  python -X utf8 cres-compiler/combos.py --aborts           an exception while finished values still wait
+                                                            to be handed over (form x value x what fails x
+                                                            where, R-9.11): which destructors run when, in
+                                                            every runtime
   options: --cresc EXE --crescc EXE --std DIR (other builds, e.g. an old state for a cross-check)
            --impls cresc,crescc,cresi,native,release,nocompact,nospec   --jobs N   --keep DIR
            --only REGEX (filter by case id "root/access/op/elem/effect")   --report FILE
@@ -2806,7 +2810,8 @@ OP_USES = {
     "tuple":    (tuple(OP_TYPES), "r = OpU::tup_{t}(({A}, {C}));", lambda t, a, c, p: op_two(t, a, c)),
     "array":    (tuple(OP_TYPES), "r = OpU::arr_{t}([{A}, {C}]);", lambda t, a, c, p: op_two(t, a, c)),
     "choice":   (tuple(OP_TYPES), "r = OpU::two_{t}((OpU::yes() ? {A} : {A}), {C});", lambda t, a, c, p: op_two(t, a, c)),
-    "replace":  (tuple(OP_TYPES), "z[1] = replace(mut z[OpU::zero_{t}({C})], {A}); r = OpU::s_{t}(z[0]);", lambda t, a, c, p: op_show(t, a)),
+    "replace":  (tuple(OP_TYPES), "z[1] = replace(mut z[OpU::zero_{t}({C})], {A}); r = OpU::s_{t}(z[0]);", lambda t, a, c, p: op_show(t, p)),
+    "replaceat": (("i64",), "q = replace(mut w[{A}], 90 + {C}); r = OpU::list(w[..]);", lambda t, a, c, p: op_vec(lambda w: op_put(w, a, 90 + c))),
     "nullarg":  (("i64", "string"), "r = OpU::two_n{t}({A}, {C});", lambda t, a, c, p: op_two(t, a, c)),
     "widearg":  (("i32",), "r = OpU::two_f64({A}, {C});", lambda t, a, c, p: f"{a}/{c}"),
     "longarg":  (("i32",), "r = OpU::two_i64({A}, {C});", lambda t, a, c, p: f"{a}/{c}"),
@@ -3159,6 +3164,376 @@ public:
 OP_TABLE = ("operands", op_expected, op_prelude, op_render, op_name)
 
 
+# ---------------------------------------------------------------------------------------------
+# Aborted hand-over (R-9.11): two finished owned values wait for a call, a literal, a `return` or a
+# target while a later part is evaluated and throws. What is not handed over is released, the most
+# recent value first and before the variables of the block; nothing is released twice, and without an
+# exception order and time are those of R-12.11. How the values are used (AB_FORMS) x what they are
+# (AB_VALUES) x what fails (AB_FAILS) x where the statement stands (AB_WHERE). Every destructor writes
+# ~number into a log, which each case prints. `python combos.py --aborts`.
+
+# value: type, as a parameter, line before (with # for the number), expression, text of its release
+AB_VALUES = {
+    "new":    ("AbR", "own AbR", "", "new AbR(log, #)", ("~#",)),
+    "var":    ("AbR", "own AbR", "AbR a# = new AbR(log, #);", "a#", ("~#",)),
+    "result": ("AbR", "own AbR", "", "AbU::make(log, #)", ("~#",)),
+    "null":   ("AbR?", "own AbR?", "", "AbU::maybe(log, #)", ("~#",)),
+    "mixin":  ("AbM", "own AbM", "", "new AbR(log, #)", ("~#",)),
+    "sub":    ("AbR", "own AbR", "", "new AbS(log, #)", ("s", "~#")),
+    "shared": ("shared AbR", "shared AbR", "shared AbR a# = new AbR(log, #);", "a#", ("~#",)),
+    "fresh":  ("shared AbR", "shared AbR", "", "new AbR(log, #)", ("~#",)),
+    "weak":   ("weak AbR", "weak AbR", "shared AbR a# = new AbR(log, #);", "a#", ("~#",)),
+    "vector": ("AbR[]", "own AbR[]", "", "[new AbR(log, #), new AbR(log, #+)]", ("~#", "~#+")),
+    "array":  ("AbR[2]", "own AbR[2]", "", "[new AbR(log, #), new AbR(log, #+)]", ("~#", "~#+")),
+    "tuple":  ("(AbR, AbR)", "own (AbR, AbR)", "", "(new AbR(log, #), new AbR(log, #+))", ("~#+", "~#")),
+    "enum":   ("AbE", "own AbE", "", "AbE::Two(new AbR(log, #), new AbR(log, #+))", ("~#+", "~#")),
+    "lambda": ("Func<i64>", "own Func<i64>", "AbR a# = new AbR(log, #);", "own () => a#.n", ("~#",)),
+}
+# what fails: (expression of type i64, text it leaves in the log, exception?)
+AB_FAILS = {
+    "ok":     ("AbU::fine(log, 1)", "x", False),
+    "boom":   ("AbU::boom()", "", True),
+    "inner":  ("AbU::own1(new AbR(log, 7), AbU::boom())", "~7", True),
+    "temp":   ("AbU::look(new AbR(log, 7), AbU::boom())", "~7", True),
+    "std":    ("i64::parse(\"x\")", "", True),
+    "callee": ("AbU::fine(log, 2)", "x", True),
+}
+AB_WHERE = ("plain", "loop", "lambda")
+AB_MADE = tuple(v for v in AB_VALUES if not AB_VALUES[v][2])
+AB_INSIDE = tuple(v for v in AB_VALUES if v not in ("var", "lambda"))
+AB_CALLS = ("static", "method", "virtual", "mixcall", "generic", "ctor", "base", "fvalue", "direct", "cond", "coalesce", "borrow",
+            "update", "loopcond")
+# how the values are used: (values, lines before, statement, log after a success, log of an exception
+# in {X}). {T}: type, {P}: as a parameter, {t}: name of the value, {1}, {3}, {5}, {7}: values, {X}: what
+# fails, {F}: its number. In a log X stands for what {X} writes, i for the body of the callee, D1 for the
+# release of value 1, T1 for the end of the variable a1, e for the end of the statement, c for `catch`.
+AB_ABORT = "X D3 D1 T3 T1 ~9 c"
+AB_CALLED = "X i D3 D1 e T3 T1 ~9"
+AB_BUILT = "X e D3 D1 T3 T1 ~9"
+AB_FORMS = {
+    "static":   (AB_VALUES, "", "discard AbU::take_{t}(log, {1}, {3}, {X});", AB_CALLED, AB_ABORT),
+    "method":   (AB_VALUES, "AbB u = new AbB();", "discard u.meth_{t}(log, {1}, {3}, {X});", AB_CALLED, AB_ABORT),
+    "virtual":  (AB_VALUES, "AbB u = new AbC();", "discard u.virt_{t}(log, {1}, {3}, {X});", AB_CALLED, AB_ABORT),
+    "mixcall":  (AB_VALUES, "AbI u = new AbC();", "discard u.virt_{t}(log, {1}, {3}, {X});", AB_CALLED, AB_ABORT),
+    "generic":  (AB_VALUES, "", "AbU::gen(log, {1}, {3}, {X});", AB_CALLED, AB_ABORT),
+    "ctor":     (AB_VALUES, "", "AbK_{t} k = new AbK_{t}(log, {1}, {3}, {X});", "X i e D3 D1 T3 T1 ~9", AB_ABORT),
+    "base":     (AB_VALUES, "", "AbL_{t} k = new AbL_{t}(log, {1}, {3}, {F});", "X i e D3 D1 T3 T1 ~9", AB_ABORT),
+    "fvalue":   (AB_VALUES, "Func<shared AbLog, {P}, {P}, i64, void> f = own (shared AbLog l, {P} a, {P} b, i64 c) => { AbU::done(l, c); };",
+                 "f(log, {1}, {3}, {X});", AB_CALLED, AB_ABORT),
+    "direct":   (AB_VALUES, "", "((shared AbLog l, {P} a, {P} b, i64 c) => { AbU::done(l, c); })(log, {1}, {3}, {X});", AB_CALLED, AB_ABORT),
+    "cond":     (AB_MADE, "", "discard AbU::take_{t}(log, AbU::yes() ? {1} : {5}, {3}, {X});", AB_CALLED, AB_ABORT),
+    "coalesce": (AB_MADE, "", "discard AbU::take_{t}(log, AbU::none_{t}() ?? {1}, {3}, {X});", AB_CALLED, AB_ABORT),
+    "borrow":   (AB_VALUES, "", "discard AbU::mid_{t}(log, {1}, new AbR(log, 8), {3}, {X});", "X i D3 D1 ~8 e T3 T1 ~9", "X D3 ~8 D1 T3 T1 ~9 c"),
+    "update":   (AB_INSIDE, "i64 q = 1;", "for (; q > 0; q = AbU::take_{t}(log, {1}, {3}, {X}) - 1) { }", AB_CALLED, AB_ABORT),
+    "loopcond": (AB_INSIDE, "", "while (AbU::take_{t}(log, {1}, {3}, {X}) > 1) { }", AB_CALLED, AB_ABORT),
+    "variant":  (AB_VALUES, "", "AbN_{t} k = AbN_{t}::Two({1}, {3}, {X});", AB_BUILT, AB_ABORT),
+    "tuple":    (AB_VALUES, "", "({T}, {T}, i64) k = ({1}, {3}, {X});", AB_BUILT, AB_ABORT),
+    "nested":   (AB_VALUES, "", "(({T}, i64), ({T}, i64)) k = (({1}, 5), ({3}, {X}));", AB_BUILT, AB_ABORT),
+    "vector":   (AB_VALUES, "", "({T}, i64)[] k = [({1}, 5), ({3}, {X})];", "X e D1 D3 T3 T1 ~9", AB_ABORT),
+    "array":    (AB_VALUES, "", "({T}, i64)[2] k = [({1}, 5), ({3}, {X})];", "X e D1 D3 T3 T1 ~9", AB_ABORT),
+    "push":     (AB_VALUES, "({T}, {T}, i64)[] u = [];", "u.push(({1}, {3}, {X}));", "X e T3 T1 D3 D1 ~9", AB_ABORT),
+    "argument": (AB_VALUES, "", "discard AbU::all_{t}(({1}, {3}, {X}));", "X D3 D1 e T3 T1 ~9", AB_ABORT),
+    "chain":    (AB_INSIDE, "", "var k = Seq::range(0, 1).map((i64 y) => ({1}, {3}, {X})).toVector();", AB_BUILT, AB_ABORT),
+    "body":     (AB_INSIDE, "", "discard AbU::call_{t}(() => ({1}, {3}, {X}));", "X D3 D1 e T3 T1 ~9", AB_ABORT),
+    # in a method of its own, whose result belongs to a variable of the caller
+    "return":   (AB_VALUES, "", "return ({1}, {3}, {X});", "X T3 T1 e D3 D1 ~9", AB_ABORT),
+    "finally":  (AB_VALUES, "", "try { return ({1}, {3}, 5); } finally { AbU::see({X}); }", "X T3 T1 e D3 D1 ~9", AB_ABORT),
+    # the first target fails, the values have no target yet
+    "targets":  (AB_VALUES, "i64[] w = [0, 0, 0]; AbH_{t} h = new AbH_{t}({5}, {7});", "(w[{X}], h.a, h.b) = (5, {1}, {3});",
+                 "X D5 D7 e T3 T1 D3 D1 T7 T5 ~9", "X D3 D1 T3 T1 D7 D5 T7 T5 ~9 c"),
+    # the second one fails, the first value is already in its target
+    "between":  (AB_VALUES, "i64[] w = [0, 0, 0]; AbH_{t} h = new AbH_{t}({5}, {7});", "(h.a, w[{X}], h.b) = ({1}, 5, {3});",
+                 "D5 X D7 e T3 T1 D3 D1 T7 T5 ~9", "D5 X D3 T3 T1 D7 D1 T7 T5 ~9 c"),
+}
+
+
+def ab_cases():
+    out = []
+    for (form, (values, *_)), value, fail, where in itertools.product(AB_FORMS.items(), AB_VALUES, AB_FAILS, AB_WHERE):
+        c = {"id": f"ab/{form}/{value}/{fail}/{where}", "form": form, "value": value, "fail": fail, "where": where}
+        if value in values and not ab_excluded(c):
+            out.append(c)
+    return out
+
+
+def ab_excluded(c):
+    # only a call has a body that can throw
+    if c["fail"] == "callee" and c["form"] not in AB_CALLS:
+        return True
+    # these stand in a method of their own
+    if c["form"] in ("return", "finally") and c["where"] == "lambda":
+        return True
+    # the other surroundings only for one failure
+    return c["where"] != "plain" and c["fail"] not in ("ok", "boom")
+
+
+def ab_text(text, i):
+    return text.replace("#+", str(i + 1)).replace("#", str(i))
+
+
+def ab_expected(c):
+    """(accepted?, rules one of which has to be named, output)"""
+    _, _, _, good, bad = AB_FORMS[c["form"]]
+    if c["fail"] == "callee":
+        words = ("X i D3 D1 ~8 T3 T1 ~9 c" if c["form"] == "borrow" else "X i D3 D1 T3 T1 ~9 c").split()
+    else:
+        words = (bad if AB_FAILS[c["fail"]][2] else good).split()
+    release = AB_VALUES[c["value"]][4]
+    log = ""
+    for k, w in enumerate(words):
+        if not re.fullmatch(r"[DT]\d", w):
+            log += AB_FAILS[c["fail"]][1] if w == "X" else w
+            continue
+        i = int(w[1])
+        # a shared object ends with its last reference, whether a variable or the value itself has it
+        last = not any(x[0] in "DT" and x[1:] == w[1:] for x in words[k + 1:])
+        if last if c["value"] == "shared" else w[0] == ("T" if c["value"] == "weak" else "D"):
+            log += "".join(ab_text(x, i) for x in release)
+    return True, [], f'{c["id"]} {log * (2 if c["where"] == "loop" else 1)}'
+
+
+def ab_name(c):
+    return c["id"].replace("/", "_")
+
+
+def ab_fill(c, text):
+    ty, param, _, expr = AB_VALUES[c["value"]][:4]
+    for i in (1, 3, 5, 7):
+        text = text.replace("{%d}" % i, ab_text(expr, i))
+    kinds = list(AB_FAILS)
+    return text.replace("{T}", ty).replace("{P}", param).replace("{t}", c["value"]).replace("{X}", AB_FAILS[c["fail"]][0]).replace("{F}", str(kinds.index(c["fail"])))
+
+
+def ab_render(c):
+    """Lines of the case: list of (text, is the line of the operation)."""
+    _, before, line = AB_FORMS[c["form"]][:3]
+    own = c["form"] in ("return", "finally")
+    var = AB_VALUES[c["value"]][2]
+    lines = [ab_text(var, i) for i in (5, 7) if var and "{%d}" % i in before]
+    lines += [ab_fill(c, before)] * bool(before) + [ab_text(var, i) for i in (1, 3) if var]
+    stmt = ab_fill(c, line)
+    ind = "        "
+    L = [(f"class {ab_name(c)} {{", False), ("public:", False)]
+    T = ab_fill(c, "({T}, {T}, i64)")
+    if own:
+        L += [(f"    static {T} go(shared AbLog log) {{", False)] + [(ind + x, False) for x in lines] + [(ind + stmt, True), ("    }", False)]
+        body = ["AbR o = new AbR(log, 9);", f"{T} k = {ab_name(c)}::go(log);", 'log.add("e");']
+        body = [(x, i == 1) for i, x in enumerate(body)]
+    else:
+        body = [("AbR o = new AbR(log, 9);", False)] + [(x, False) for x in lines] + [(stmt, True)]
+        body.append(('log.add("e");', False))
+    if c["where"] == "lambda":
+        body = [("AbU::go(() => {", False)] + [("    " + x, op) for x, op in body] + [("});", False)]
+    body = [("try {", False)] + [("    " + x, op) for x, op in body] + [("} catch (Exception x) {", False), ('    log.add("c");', False), ("}", False)]
+    if c["where"] == "loop":
+        body = [("for (i64 r = 0; r < 2; r++) {", False)] + [("    " + x, op) for x, op in body] + [("}", False)]
+    L += [("    static void run() {", False), (ind + "shared AbLog log = new AbLog();", False)]
+    L += [(ind + x, op) for x, op in body]
+    L += [(f'{ind}print("{c["id"]} " + log.text);', False), ("    }", False), ("}", False)]
+    return L
+
+
+def ab_prelude():
+    P = ['''class AbLog {
+public:
+    string text = "";
+
+    void add(string s) mut {
+        text = text + s;
+    }
+}
+
+mixin AbM {
+    i64 number();
+}
+
+class AbR {
+    import AbM;
+    shared AbLog log;
+public:
+    i64 n;
+
+    constructor(shared AbLog log, i64 n) {
+        this.log = log;
+        this.n = n;
+    }
+
+    destructor() {
+        log.add("~" + n.toString());
+    }
+
+    i64 number() {
+        return n;
+    }
+
+    void leave(string s) mut {
+        log.add(s);
+    }
+}
+
+class AbS : AbR {
+public:
+    constructor(shared AbLog log, i64 n) : base(log, n) {
+    }
+
+    destructor() {
+        leave("s");
+    }
+}
+
+enum AbE {
+    Two(AbR a, AbR b),
+    None
+}
+
+class AbX : Exception {
+public:
+    constructor() : base("x") {
+    }
+}
+''']
+    abstract, plain, virt, over, statics = [], [], [], [], []
+    for t, (ty, param, *_) in AB_VALUES.items():
+        head = f"(shared AbLog log, {param} a, {param} b, i64 c)"
+        body = " {\n        return AbU::body(log, c);\n    }\n"
+        abstract.append(f"    i64 virt_{t}{head};")
+        plain.append(f"    i64 meth_{t}{head}{body}")
+        virt.append(f"    virtual i64 virt_{t}{head} {{\n        return 0;\n    }}\n")
+        over.append(f"    override i64 virt_{t}{head}{body}")
+        statics.append(f'''    static i64 take_{t}{head}{body}
+    static i64 mid_{t}(shared AbLog log, {param} a, AbR m, {param} b, i64 c) {{
+        return AbU::body(log, c);
+    }}
+
+    static ({ty}, {ty}, i64) call_{t}(Func<({ty}, {ty}, i64)> f) {{
+        return f();
+    }}
+
+    static i64 all_{t}(own ({ty}, {ty}, i64) x) {{
+        return x.2;
+    }}
+''')
+        if t in AB_MADE:
+            statics.append(f'''    static {ty.removesuffix("?")}? none_{t}() {{
+        return null;
+    }}
+''')
+        fields = f"public:\n    {ty} a;\n    {ty} b;\n"
+        sets = "        this.a = a;\n        this.b = b;\n        AbU::done(log, c);\n"
+        P.append(f'''class AbK_{t} {{
+{fields}
+    constructor{head} {{
+{sets}    }}
+}}
+
+class AbL_{t} : AbK_{t} {{
+public:
+    constructor{head} : base(log, a, b, AbU::fail(log, c)) {{
+    }}
+}}
+
+class AbH_{t} {{
+{fields}
+    constructor({param} a, {param} b) {{
+        this.a = a;
+        this.b = b;
+    }}
+}}
+
+enum AbN_{t} {{
+    Two({ty} a, {ty} b, i64 c),
+    None
+}}
+''')
+    fails = "".join(f"            case {k}:\n                return {AB_FAILS[f][0]};\n" for k, f in enumerate(AB_FAILS))
+    nl = "\n"
+    P.append(f'''mixin AbI {{
+{nl.join(abstract)}
+}}
+
+class AbB {{
+public:
+{nl.join(plain + virt)}}}
+
+class AbC : AbB {{
+    import AbI;
+public:
+{nl.join(over)}}}
+
+class AbU {{
+public:
+    static bool yes() {{
+        i64 n = 1;
+        return n > 0;
+    }}
+
+    static own AbR make(shared AbLog log, i64 n) {{
+        return new AbR(log, n);
+    }}
+
+    static own AbR? maybe(shared AbLog log, i64 n) {{
+        return n > 0 ? new AbR(log, n) : null;
+    }}
+
+    static i64 fine(shared AbLog log, i64 n) {{
+        log.add("x");
+        return n;
+    }}
+
+    static i64 boom() {{
+        if (AbU::yes()) {{
+            throw new AbX();
+        }}
+        return 0;
+    }}
+
+    static i64 own1(own AbR r, i64 n) {{
+        return r.n + n;
+    }}
+
+    static i64 look(AbR r, i64 n) {{
+        return r.n + n;
+    }}
+
+    static i64 fail(shared AbLog log, i64 kind) {{
+        switch (kind) {{
+{fails}            default:
+                return 0;
+        }}
+    }}
+
+    static void done(shared AbLog log, i64 c) {{
+        log.add("i");
+        if (c == 2) {{
+            throw new AbX();
+        }}
+    }}
+
+    static i64 body(shared AbLog log, i64 c) {{
+        AbU::done(log, c);
+        return c;
+    }}
+
+    static void see(i64 n) {{
+    }}
+
+    static void go(Func<void> f) {{
+        f();
+    }}
+
+    static void gen<T>(shared AbLog log, own T a, own T b, i64 c) {{
+        AbU::done(log, c);
+    }}
+
+{nl.join(statics)}}}
+''')
+    return "\n".join(P)
+
+
+# table: as for the loans
+AB_TABLE = ("aborts", ab_expected, ab_prelude, ab_render, ab_name)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--stats", action="store_true")
@@ -3177,6 +3552,7 @@ def main():
     ap.add_argument("--inferred", action="store_true", help="what a type may contain that is only inferred (R-4.40, R-4.45, R-4.51, R-10.4), static and runtime")
     ap.add_argument("--locks", action="store_true", help="the uses of --loans with a value inside a shared object (Chapter 5, locks), runtime")
     ap.add_argument("--operands", action="store_true", help="a later operand changes the place of an earlier one (R-8.2, R-8.4), static and runtime")
+    ap.add_argument("--aborts", action="store_true", help="an exception while finished values wait to be handed over (R-9.11), static and runtime")
     ap.add_argument("--only")
     ap.add_argument("--cresc")
     ap.add_argument("--crescc")
@@ -3218,10 +3594,10 @@ def main():
             shutil.rmtree(work, ignore_errors=True)
         return 1 if deviations else 0
 
-    if a.loans or a.returns or a.inferred or a.operands:
-        table = RT_TABLE if a.returns else IN_TABLE if a.inferred else OP_TABLE if a.operands else LN_TABLE
+    if a.loans or a.returns or a.inferred or a.operands or a.aborts:
+        table = RT_TABLE if a.returns else IN_TABLE if a.inferred else OP_TABLE if a.operands else AB_TABLE if a.aborts else LN_TABLE
         title, expected = table[:2]
-        cases = rt_cases() if a.returns else in_cases() if a.inferred else op_cases() if a.operands else ln_cases()
+        cases = rt_cases() if a.returns else in_cases() if a.inferred else op_cases() if a.operands else ab_cases() if a.aborts else ln_cases()
         if a.only:
             rx = re.compile(a.only)
             cases = [c for c in cases if rx.search(c["id"])]
@@ -3230,6 +3606,7 @@ def main():
             what = (f"{len(RT_ORIGINS)} origins, {len(RT_WAYS)} ways, {len(RT_TYPES)} types" if a.returns else
                     f"{len(IN_VALUES)} values, {len(IN_SHELLS)} shells, {len(IN_PLACES)} places" if a.inferred else
                     f"{len(OP_USES)} uses, {len(OP_TYPES)} types, {len(OP_PLACES)} places, {len(OP_CHANGES)} changes" if a.operands else
+                    f"{len(AB_FORMS)} forms, {len(AB_VALUES)} values, {len(AB_FAILS)} failures, {len(AB_WHERE)} surroundings" if a.aborts else
                     f"{len(LN_FORMS)} forms, {len(LN_TYPES)} types, {len(LN_USES)} uses")
             print(f"{len(cases)} cases of --{title}: {what}; model: ok {n}, error {len(cases) - n}")
             return 0

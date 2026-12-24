@@ -1,0 +1,12 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-9.11, R-15.5
+# Erwartet: Ausgabe "live 1\nbad\nlive 0 freed 1\nbad\nlive 0 freed 2\n10\nlive 0 freed 3"; Exit-Code 0
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build

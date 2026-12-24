@@ -1,0 +1,27 @@
+id: vmexec-call-locks-in-order
+runtime: cresi
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch05_ownership/runtime/l2382_call_locks_end_before_values
+shows: output
+cause: When an argument threw, the locks of the call and its finished arguments ended together in reverse order; the destructor of an argument found the lock of an earlier one.
+
+--- cres-compiler/interp/src/compiler/interp/VmExec.cres
+<<<<
+            for (i64 k = fn.rStart.length - 1; k >= 0; k--) {
+                i64 s = fn.rStart[k];
+                i64 e = fn.rEnd[k];
+                if (fn.rAct[k] == Va::UNLOCK && fn.rArg[k] >= Va::CALLLOCK && !pending.abort && s <= pc && (e < 0 || pc < e) && s >= from) {
+====
+            for (i64 k = -1; k >= 0; k--) {
+                i64 s = fn.rStart[k];
+                i64 e = fn.rEnd[k];
+                if (fn.rAct[k] == Va::UNLOCK && fn.rArg[k] >= Va::CALLLOCK && !pending.abort && s <= pc && (e < 0 || pc < e) && s >= from) {
+>>>>
+<<<<
+                if (fn.rAct[k] == Va::UNLOCK && fn.rArg[k] >= Va::CALLLOCK) {
+                    continue;
+====
+                if (fn.rAct[k] == Va::UNLOCK && fn.rArg[k] < 0) {
+                    continue;
+>>>>

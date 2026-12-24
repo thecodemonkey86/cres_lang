@@ -139,7 +139,7 @@ R-4.51/f bis /n stehen in Kapitel 5, Abschnitt „Lokale Slices“. Entscheidung
 |---|---|---|
 | R-5.7/a | `replace(mut p.f, e)` setzt das Feld auf den neuen Wert und liefert den alten. | Laufzeit |
 | R-5.7/b | `replace` verlangt `schreibbar(p.f)` und `erlaubt_L(mut, p.f)`. | abgelehnt |
-| R-5.7/c | Zuerst wird `e` geprüft, dann der Ort: `replace(mut x.f, f(x))` ist ein Fehler, wenn der Parameter von `f` mit `own` deklariert ist (im Kalkül `replace(x.f, f(move x))`). | abgelehnt |
+| R-5.7/c | Nach den Aufrufen und Indizes des Orts wird `e` geprüft, dann der Ort selbst: `replace(mut x.f, f(x))` ist ein Fehler, wenn der Parameter von `f` mit `own` deklariert ist (im Kalkül `replace(x.f, f(move x))`). | abgelehnt |
 | R-5.7/d | `take(mut x.f)` gibt es nur für nullbare Felder; es bedeutet `replace(mut x.f, null)`. | Laufzeit, abgelehnt |
 | R-5.7/e | Seit M54 gilt dasselbe für Tupelelemente: `replace(mut t.i, neu)` und `take(mut t.i)` (V-3). | Laufzeit |
 | R-5.7/f | `replace` und `take` nehmen jeden Ort, der `mut`-Argument sein darf und dessen Wert ersetzt werden darf: Variable, Feld, Element, Tupelelement, einen Borrow oder ein Ergebnis `ref mut T` mit kopierbarem Typ (R-5.26); nicht das Objekt hinter einem `mut`-Parameter, einer `ref mut`-Bindung, einer Schleifenvariable mit `mut` oder einem Ergebnis `ref mut T` (V-3, F-4). | Laufzeit, abgelehnt |
@@ -334,6 +334,7 @@ R-5.24/d bis /p stehen in Kapitel 5, Abschnitt „Schreibrecht eines Ergebnisses
 | R-8.4/u | Die Objekte auf dem Pfad des Ziels bleiben bis zum Ende der Anweisung am Leben, auch wenn die rechte Seite einen Verweis auf dem Pfad ersetzt (F-12). | Laufzeit |
 | R-8.4/v | Ob eine Variable in den Teilausdrücken eines Tupelziels zugewiesen, verfügbar und verengt ist, richtet sich nach dem Zustand nach `e` und nach den Zuweisungen an die Ziele davor: `(s, a[s.length]) = (null, 1);` ist auch bei verengtem `s` ein Fehler. | abgelehnt, Laufzeit |
 | R-8.4/w | In einem geschachtelten Tupelziel wie `((x, y), z) = e;` gilt die Reihenfolge von links nach rechts über alle Ebenen (24.12.2026). | Laufzeit |
+| R-8.4/x | `replace(mut ziel, e)` wertet wie `ziel = e;` zuerst die Aufrufe und Indizes des Ziels aus, einmal, dann `e`, und tauscht danach; der alte Wert ist der, der dann am Ort steht. `take(mut ziel)` wertet das Ziel ebenso einmal aus. | Laufzeit |
 
 Entscheidungen: §21 (R-8.4 präzisiert am 8. und 14.12.2026) und §24e (16.12.2026); der Anfang vor einem Index (R-8.4/n und /q) ergänzt am 24.12.2026. R-8.4/s bis /u stehen in Kapitel 5, Abschnitt „Ziele von Zuweisungen“.
 
@@ -429,6 +430,7 @@ Entscheidungen: §21 (R-8.19 präzisiert am 8.12.2026), §24c (primitive Orte, M
 | R-8.23/j | Über Elemente einer Sammlung von einem nicht kopierbaren Typ `T` ist eine Schleifenvariable und ein Teil einer Zerlegung mit dem Typ `shared T` ein Fehler; über Elemente vom Typ `shared T` hält eine Schleifenvariable dieses Typs einen eigenen Verweis. | Laufzeit, abgelehnt |
 | R-8.23/k | In `for (mut T x : mut c)` ist `T` bei einem kopierbaren Elementtyp genau dieser Typ (R-5.9/i). | abgelehnt |
 | R-8.23/l | `own` vor `T` oder vor einem Teil der Zerlegung ist ein Fehler (entschieden am 23.12.2026). | abgelehnt |
+| R-8.23/m | Ein Teil einer Zerlegung vom Typ `shared T` über einem Element dieses Typs hält einen eigenen Verweis und sperrt nichts, auch über eine Kette; ein Teil `T x` leiht das Objekt und sperrt es für den Durchlauf lesend. | Laufzeit, abgelehnt |
 
 Nur die Teile von R-8.23 über Orte; die Quellen der Schleife und die Zerlegung ohne `mut` stehen im Kapitel.
 

@@ -1,0 +1,16 @@
+id: cgen-replace-value-first
+runtime: native
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch08_statements/runtime/l2367_replace_evaluates_target_first, ch08_statements/runtime/l1204_replace_target_before_value, ch08_statements/runtime/l2369_replace_checks_index_first
+shows: output
+tool: operands
+cause: replace(mut a[i()], f()) evaluated the new value before the index of its target, unlike an assignment.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+        if (up.kind == "name") {
+            // nichts auszuwerten; der Wert kann die Variable selbst ändern
+====
+        if (up.kind == "name" || up.kind == "index") {
+>>>>

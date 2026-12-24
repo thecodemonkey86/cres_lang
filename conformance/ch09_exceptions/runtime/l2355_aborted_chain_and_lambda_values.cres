@@ -1,0 +1,75 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.11, R-13.113, R-10.19
+// Erwartet: Ausgabe "~1\nmap\n~3\n~1\n~2\nsecond\n~4\nbody\n~8\n~7\nstored\n~6\n~5\nreturned\n~9\nend"; Exit-Code 0
+// Dasselbe in den Lambdas einer Kette, im Rumpf eines Lambdas und in einem Funktionswert: Was ein
+// abgebrochener Durchlauf fertig hatte, wird freigegeben, danach die gesammelten Werte der Kette.
+class R {
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+
+    destructor() {
+        print("~" + n.toString());
+    }
+}
+
+class U {
+public:
+    static i64 bad(i64 n) {
+        if (n > 0) {
+            throw new Exception("bad");
+        }
+        return n;
+    }
+
+    static i64 use(Func<(R, i64)> f) {
+        return f().1;
+    }
+
+    static i64 join(own R a, own R b, i64 n) {
+        return n;
+    }
+
+    static (R, R) pair(own R a, i64 n) {
+        return (a, new R(n + U::bad(1)));
+    }
+}
+
+i32 main(string[] args) {
+    try {
+        (R, i64)[] v = Seq::range(1, 3).map((i64 x) => (new R(x), U::bad(x))).toVector();
+    } catch (Exception e) {
+        print("map");
+    }
+    try {
+        // der erste und der zweite Wert sind gesammelt, der dritte ist halb fertig
+        (R, i64)[] v = Seq::range(1, 4).map((i64 x) => (new R(x), U::bad(x - 2))).toVector();
+    } catch (Exception e) {
+        print("second");
+    }
+    try {
+        print(U::use(() => (new R(4), U::bad(1))).toString());
+    } catch (Exception e) {
+        print("body");
+    }
+    Func<i64, i64> f = own (i64 n) => U::join(new R(7), new R(8), U::bad(n));
+    try {
+        print(f(1).toString());
+    } catch (Exception e) {
+        print("stored");
+    }
+    try {
+        R r = new R(5);
+        (R, R) p = U::pair(new R(6), 1);
+    } catch (Exception e) {
+        print("returned");
+    }
+    {
+        (R, i64)[] v = Seq::range(9, 10).map((i64 x) => (new R(x), U::bad(x - 9))).toVector();
+    }
+    print("end");
+    return 0;
+}

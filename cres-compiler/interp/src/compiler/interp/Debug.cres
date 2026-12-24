@@ -8,9 +8,9 @@
 // den Editor, seine Standardeingabe kommt aus der Datei launch.input.
 //
 // Ausdrücke (Watch, Hover, Konsole, Bedingungen) prüft ein zweiter Prüfer desselben Programms
-// (Checker.checkWatch): Die Variablen des Rahmens sind lesend geliehene Parameter mit dem Typ
-// ihres Werts zur Laufzeit. Ausgewertet wird im Interpreter des angehaltenen Threads, mit
-// einer Zeitgrenze und ohne Haltepunkte.
+// (Checker.checkWatch): Die Variablen des Rahmens sind lesend geliehene Parameter, ein Objekt
+// mit der Klasse, die es zur Laufzeit hat (watchTy). Ausgewertet wird im Interpreter des
+// angehaltenen Threads, mit einer Zeitgrenze und ohne Haltepunkte.
 package compiler.interp;
 
 using cres.io.Console;
@@ -18,11 +18,16 @@ using cres.io.File;
 using cres.io.Path;
 using cres.json.Json;
 using cres.json.JsonKind;
+using cres.collections.Entry;
 using cres.collections.Map;
+using cres.core.FormatException;
+using cres.native.Dyn;
+using cres.native.Native;
 using cres.sync.Thread;
 using cres.sync.Channel;
 using cres.sync.Sender;
 using cres.sync.Receiver;
+using compiler.lexer.Lexer;
 using compiler.syntax.Desugar;
 using compiler.syntax.Node;
 using compiler.syntax.Source;
@@ -32,16 +37,22 @@ using compiler.project.Workspace;
 using compiler.project.Diag;
 using compiler.sema.Program;
 using compiler.sema.Checker;
+using compiler.sema.Subst;
 using compiler.sema.Types;
 using compiler.sema.TK;
 
 // Haltepunkt, wie ihn der Editor gesetzt hat
 export class Bp {
 public:
+    // Nummer für den Editor
+    i64 id;
     string path;
     i32 line;
     string condition = "";
-    // > 0: nur beim Treffer mit dieser Nummer halten
+    // hitCondition wie angegeben, als Vergleich der Trefferzahl mit hitLimit: ==, >, >=, <, <=
+    // oder %; "": keine Angabe, "?": keine gültige
+    string hitText = "";
+    string hitOp = "";
     i64 hitLimit = 0;
     // nicht leer: Meldung ausgeben statt anzuhalten ({Ausdruck} wird ausgewertet)
     string log = "";
@@ -49,7 +60,12 @@ public:
     // Nummer der ersten Anweisung, die an dieser Zeile ausgeführt wurde: Nur sie löst den
     // Haltepunkt aus, bei jeder Ausführung (weitere Anweisungen derselben Zeile nicht)
     i64 anchor = -1;
-    constructor(string path, i32 line) {
+    // warum er nie hält; "": Er kann halten
+    string problem = "";
+    // nächster Haltepunkt derselben Zeile (Nummer in Dbg.all, -1: keiner)
+    i64 next = -1;
+    constructor(i64 id, string path, i32 line) {
+        this.id = id;
         this.path = path;
         this.line = line;
     }
@@ -65,13 +81,16 @@ public:
     i64 cls = -1;
     string[] names = [];
     shared Cell[] cells = [];
+    // Typen der Vereinbarungen mit eingesetzten Typargumenten (-1: unbekannt)
+    i64[] types = [];
     shared Val? self = null;
 }
 
 export class Snap {
 public:
-    // innerster Rahmen zuerst
+    // innerster Rahmen zuerst; der Editor kennt sie unter den Nummern ab first (numberFrames)
     shared FrameView[] frames = [];
+    i64 first = 0;
 }
 
 // Was eine variablesReference meint: die Variablen eines Rahmens oder die Teile eines Werts
@@ -86,7 +105,8 @@ public:
     Receiver<string>? rx = null;
     i64 seq = 1;
     shared Bp[] all = [];
-    // Datei * 10000000 + Zeile → Nummer in all
+    i64 bpSeq = 1;
+    // Datei * 10000000 + Zeile → Nummer in all; weitere derselben Zeile über Bp.next
     Map<i64, i64> byLine = new Map<i64, i64>();
     bool breakAll = false;
     bool breakUncaught = true;
@@ -97,13 +117,17 @@ public:
     i64 stepDepth = 0;
     i64 stepLine = 0;
     i64 stepFile = 0;
+    // Anweisung, bei der der Schritt begann
+    i64 stepNode = -1;
     bool pauseRequested = false;
     bool stopOnEntry = false;
     bool quit = false;
     bool started = false;
-    // Standardeingabe des Programms (launch.input)
-    string[] inputLines = [];
+    // Standardeingabe des Programms (launch.input), gelesen bis inputPos
+    byte[] input = [];
     i64 inputPos = 0;
+    // Anfang eines Zeichens, dessen übrige Bytes noch fehlen: Standard- und Fehlerausgabe
+    byte[][] tails = [[], []];
     Map<i64, shared Snap> snaps = new Map<i64, shared Snap>();
     shared VarRef[] refs = [];
     // Ergebnisse von Auswertungen, die bis zum Fortsetzen leben
@@ -228,61 +252,160 @@ public:
             if (m == null) {
                 return;
             }
-            if (!tx.send(m)) {
+            // Nach der letzten Nachricht liest niemand weiter: Der Adapter endet auch, wenn die
+            // Standardeingabe offen bleibt (T-5.7)
+            bool last = isLast(m);
+            if (!tx.send(m) || last) {
                 return;
             }
         }
     }
 
-    // Ausgabe des Programms als Ereignis
+    static bool isLast(string text) {
+        if (!text.contains("disconnect") && !text.contains("terminate")) {
+            return false;
+        }
+        try {
+            Json m = Json::parse(text);
+            string cmd = strOf(m, "command");
+            return cmd == "disconnect" || cmd == "terminate";
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    // Ausgabe des Programms (stdout, stderr) oder des Debuggers (console) als Ereignis
     static void output(mut ByteRuntime it, string category, string text) {
         shared Dbg? d = it.w.dbg;
         if (d == null || d.quit) {
             return;
         }
-        Json b = Json::newObject();
-        b.addMember("category", Json::fromString(category));
-        b.addMember("output", Json::fromString(text));
-        event(d, "output", b);
+        if (category != "console" && d.tails[category == "stderr" ? 1 : 0].length > 0) {
+            outputBytes(mut it, category == "stderr", text.bytes());
+            return;
+        }
+        say(d, category, text);
     }
 
+    // Bytes, die das Programm schreibt. Ein Zeichen geht hinaus, sobald alle seine Bytes da sind
+    static void outputBytes(mut ByteRuntime it, bool error, byte[] data) {
+        shared Dbg? d = it.w.dbg;
+        if (d == null || d.quit) {
+            return;
+        }
+        i64 k = error ? 1 : 0;
+        byte[] all = [];
+        for (byte b : d.tails[k]) {
+            all.push(b);
+        }
+        all.addAll(data[0..]);
+        i64 n = wholeChars(all);
+        d.tails[k].clear();
+        for (i64 i = n; i < all.length; i++) {
+            d.tails[k].push(all[i]);
+        }
+        if (n > 0) {
+            byte[] ready = [];
+            ready.addAll(all[0..n]);
+            say(d, error ? "stderr" : "stdout", textOf(ready));
+        }
+    }
+
+    // Am Ende des Programms: Was von einem Zeichen da ist, geht hinaus
+    static void flush(shared Dbg d) {
+        for (i64 k = 0; k < 2; k++) {
+            byte[] rest = [];
+            for (byte b : d.tails[k]) {
+                rest.push(b);
+            }
+            d.tails[k].clear();
+            if (rest.length > 0) {
+                say(d, k == 1 ? "stderr" : "stdout", textOf(rest));
+            }
+        }
+    }
+
+    // Anzahl der Bytes ohne ein angefangenes Zeichen in UTF-8 am Ende
+    static i64 wholeChars(byte[] data) {
+        i64 n = data.length;
+        for (i64 back = 1; back <= 3 && back <= n; back++) {
+            i64 x = cast<i64>(cast<ui8>(data[n - back]));
+            if (x >= 128 && x < 192) {
+                continue;
+            }
+            i64 need = 1;
+            if (x >= 240 && x < 245) {
+                need = 4;
+            } else if (x >= 224 && x < 240) {
+                need = 3;
+            } else if (x >= 194 && x < 224) {
+                need = 2;
+            }
+            return back < need ? n - back : n;
+        }
+        return n;
+    }
+
+    // Bytes als Text wie an der Konsole (R-13.21): Was kein UTF-8 ist, wird zu U+FFFD
+    static string textOf(byte[] data) {
+        try {
+            return string::fromUtf8(data[0..]);
+        } catch (FormatException e) {
+        }
+        Dyn list = new Dyn();
+        list.kind = Dyn::VEC;
+        for (byte b : data) {
+            Dyn one = new Dyn();
+            one.kind = Dyn::BYTE;
+            one.i = cast<i64>(cast<ui8>(b));
+            list.items.push(one);
+        }
+        Dyn[] args = [];
+        args.push(list);
+        Dyn r = Native::invoke("cres.io.Streams.lossy", "", 0, args);
+        return r.s;
+    }
+
+    // Console::readLine: bis zum nächsten LF, ohne ein CR davor (R-13.21); null am Ende
     static string? readLine(mut ByteRuntime it) {
         shared Dbg? d = it.w.dbg;
-        if (d == null || d.inputPos >= d.inputLines.length) {
+        if (d == null || d.inputPos >= d.input.length) {
             return null;
         }
-        string line = d.inputLines[d.inputPos];
-        d.inputPos = d.inputPos + 1;
-        return line;
+        byte lf = "\n".byteAt(0);
+        byte cr = "\r".byteAt(0);
+        byte[] line = [];
+        bool ended = false;
+        while (!ended && d.inputPos < d.input.length) {
+            byte b = d.input[d.inputPos];
+            d.inputPos = d.inputPos + 1;
+            if (b == lf) {
+                ended = true;
+            } else {
+                line.push(b);
+            }
+        }
+        if (ended && line.length > 0 && line[line.length - 1] == cr) {
+            discard line.pop();
+        }
+        return textOf(line);
     }
 
-    // Console::read im Debugger: der Rest der laufenden Zeilen, höchstens count Zeichen
-    static string read(mut ByteRuntime it, i64 count) {
+    // Die nächsten Bytes der Eingabe, höchstens count (Console::read, Console::input)
+    static byte[] nextInput(mut ByteRuntime it, i64 count) {
+        byte[] out = [];
         shared Dbg? d = it.w.dbg;
-        if (d == null || count <= 0) {
-            return "";
-        }
-        string acc = "";
-        while (acc.length < count && d.inputPos < d.inputLines.length) {
-            acc = acc + d.inputLines[d.inputPos] + "\n";
+        while (d != null && out.length < count && d.inputPos < d.input.length) {
+            out.push(d.input[d.inputPos]);
             d.inputPos = d.inputPos + 1;
         }
-        if (acc.length > count) {
-            string rest = acc.substring(count, acc.length);
-            acc = acc.substring(0, count);
-            if (rest.endsWith("\n")) {
-                rest = rest.substring(0, rest.length - 1);
-            }
-            d.inputPos = d.inputPos - 1;
-            d.inputLines[d.inputPos] = rest;
-        }
-        return acc;
+        return out;
     }
 
     // ------------------------------------------------------------ Haltepunkte
 
     // Nummer der Datei im Arbeitsbereich; -1, wenn sie nicht dazugehört
-    static i64 fileIndex(shared Workspace ws, string path) {
+    static i64 fileIndex(Workspace ws, string path) {
         string key = Workspace::pathKey(Path::absolute(path));
         for (i64 i = 0; i < ws.files.length; i++) {
             if (Workspace::pathKey(Path::absolute(ws.files[i].path)) == key) {
@@ -292,20 +415,117 @@ public:
         return -1;
     }
 
-    // Tabelle Datei und Zeile → Haltepunkt neu aufbauen
-    static void index(shared Dbg d, shared Workspace ws) {
+    // Beginnt unter n an Zeile line eine Anweisung, vor der onStmt läuft (VmLower.statement)?
+    static bool statementAt(Node n, i32 line) {
+        for (i64 i = 0; i < n.kids.length; i++) {
+            if (isStatement(n, i) && n.kids[i].line == line && n.kids[i].kind != "block") {
+                return true;
+            }
+            if (statementAt(n.kids[i], line)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Ist Kind i von n eine Anweisung? Der Anfang einer for-Schleife ist keine eigene
+    static bool isStatement(Node n, i64 i) {
+        switch (n.kind) {
+            case "block", "body": return true;
+            case "if": return i > 0;
+            case "while": return i == 1;
+            case "dowhile": return i == 0;
+            case "for", "foreach": return i == 3;
+            default: return false;
+        }
+    }
+
+    // Trägt ein, warum b nie hält (T-5.3); ws: das Programm, null vor launch
+    static void verify(shared Bp b, Workspace? ws) {
+        if (b.hitOp == "?") {
+            b.problem = "Invalid hit condition " + quote(b.hitText) + ": use N, == N, > N, >= N, < N, <= N or % N with N from 1";
+            return;
+        }
+        if (ws == null) {
+            b.problem = "The program is not loaded yet";
+            return;
+        }
+        i64 f = fileIndex(ws, b.path);
+        if (f < 0) {
+            b.problem = "The file does not belong to the program";
+            return;
+        }
+        b.problem = statementAt(ws.files[f].unit, b.line) ? "" : "No statement starts at this line";
+    }
+
+    // Tabelle Datei und Zeile → Haltepunkte neu aufbauen
+    static void index(shared Dbg d, Workspace ws) {
         d.byLine.clear();
-        for (i64 i = 0; i < d.all.length; i++) {
-            i64 f = fileIndex(ws, d.all[i].path);
-            if (f >= 0) {
-                i64 key = f * 10000000 + cast<i64>(d.all[i].line);
+        for (i64 i = d.all.length - 1; i >= 0; i--) {
+            shared Bp b = d.all[i];
+            b.next = -1;
+            if (b.problem == "") {
+                i64 key = fileIndex(ws, b.path) * 10000000 + cast<i64>(b.line);
+                b.next = d.byLine.get(key) ?? -1;
                 d.byLine.put(key, i);
             }
         }
     }
 
-    // setBreakpoints: ersetzt alle Haltepunkte einer Datei
-    static void setBreakpoints(shared Dbg d, Json req) {
+    // Nach dem Laden: Haltepunkte prüfen, die schon gesetzt sind, und dem Editor melden, welche gelten
+    static void recheck(shared Dbg d, Workspace ws) {
+        for (i64 i = 0; i < d.all.length; i++) {
+            shared Bp b = d.all[i];
+            verify(b, ws);
+            Json body = Json::newObject();
+            body.addMember("reason", Json::fromString("changed"));
+            body.addMember("breakpoint", shown(b));
+            event(d, "breakpoint", body);
+        }
+        index(d, ws);
+    }
+
+    static Json shown(shared Bp b) {
+        Json one = Json::newObject();
+        one.addMember("id", num(b.id));
+        one.addMember("verified", Json::fromBoolean(b.problem == ""));
+        one.addMember("line", num(cast<i64>(b.line)));
+        if (b.problem != "") {
+            one.addMember("message", Json::fromString(b.problem));
+        }
+        return one;
+    }
+
+    // hitCondition: N oder ein Vergleich mit N
+    static void readHit(shared Bp b, Json item) {
+        ref Json? v = item.get("hitCondition");
+        string text = strOf(item, "hitCondition");
+        if (v != null && v.kind() == JsonKind::Number) {
+            text = v.asNumberText();
+        }
+        text = text.trim();
+        b.hitText = text;
+        if (text == "") {
+            return;
+        }
+        b.hitOp = "==";
+        for (string op : ["==", ">=", "<=", ">", "<", "%"]) {
+            if (text.startsWith(op)) {
+                b.hitOp = op;
+                text = text.substring(op.length, text.length).trim();
+                break;
+            }
+        }
+        i64 n = i64::tryParse(text) ?? 0;
+        if (n < 1) {
+            b.hitOp = "?";
+        }
+        b.hitLimit = n;
+    }
+
+    // setBreakpoints: ersetzt alle Haltepunkte einer Datei; ein unveränderter behält seine Nummer
+    // und zählt weiter. ws: das Programm, null vor launch
+    static void setBreakpoints(shared Dbg d, Json req, Workspace? ws) {
         Json result = Json::newArray();
         ref Json? args = req.get("arguments");
         if (args != null) {
@@ -316,26 +536,39 @@ public:
             }
             string key = Workspace::pathKey(Path::absolute(path));
             shared Bp[] kept = [];
+            shared Bp[] old = [];
             for (shared Bp b : d.all) {
                 if (Workspace::pathKey(Path::absolute(b.path)) != key) {
                     kept.push(b);
+                } else {
+                    old.push(b);
                 }
             }
             ref Json? list = args.get("breakpoints");
             if (list != null && list.kind() == JsonKind::Array) {
                 for (i64 i = 0; i < list.length(); i++) {
                     ref Json item = list.at(i);
-                    Bp b = new Bp(path, cast<i32>(intOf(item, "line", 0)));
-                    b.condition = strOf(item, "condition");
-                    b.hitLimit = intOf(item, "hitCondition", 0);
-                    b.log = strOf(item, "logMessage");
-                    i64 shownLine = cast<i64>(b.line);
-                    shared Bp sb = b;
-                    kept.push(sb);
-                    Json one = Json::newObject();
-                    one.addMember("verified", Json::fromBoolean(true));
-                    one.addMember("line", num(shownLine));
-                    result.append(one);
+                    Bp fresh = new Bp(d.bpSeq, path, cast<i32>(intOf(item, "line", 0)));
+                    fresh.condition = strOf(item, "condition");
+                    fresh.log = strOf(item, "logMessage");
+                    shared Bp b = fresh;
+                    readHit(b, item);
+                    i64 same = 0;
+                    while (same < old.length && !(old[same].line == b.line && old[same].condition == b.condition
+                        && old[same].hitText == b.hitText && old[same].log == b.log)) {
+                        same++;
+                    }
+                    if (same < old.length) {
+                        shared Bp was = old.remove(same);
+                        b.id = was.id;
+                        b.hits = was.hits;
+                        b.anchor = was.anchor;
+                    } else {
+                        d.bpSeq = d.bpSeq + 1;
+                    }
+                    verify(b, ws);
+                    result.append(shown(b));
+                    kept.push(b);
                 }
             }
             d.all.clear();
@@ -346,6 +579,9 @@ public:
         Json body = Json::newObject();
         body.addMember("breakpoints", result);
         respond(d, req, true, body, "");
+        if (ws != null) {
+            index(d, ws);
+        }
     }
 
     static void setExceptionBreakpoints(shared Dbg d, Json req) {
@@ -391,6 +627,7 @@ public:
             return;
         }
         it.frames[fi].line = sourceLine;
+        it.frames[fi].node = nodeId;
         it.fs[fi * 8 + 7] = 3;
         if (it.evalDepth > 0 || sourceLine <= 0 || block) {
             return;
@@ -421,7 +658,10 @@ public:
             d.pauseRequested = false;
             reason = "pause";
         } else if (d.stepMode != 0 && d.stepTid == it.tid) {
-            if (d.stepMode == 1) {
+            if (d.stepMode != 3 && depth == d.stepDepth && nodeId == d.stepNode) {
+                // nächster Durchlauf einer Schleife, deren Rumpf auf einer Zeile steht (T-5.5)
+                reason = "step";
+            } else if (d.stepMode == 1) {
                 if (newPos) {
                     reason = "step";
                 }
@@ -434,9 +674,11 @@ public:
             }
         }
         if (reason == "" && d.all.length > 0) {
+            // alle Haltepunkte der Zeile: Jeder zählt seine Treffer und gibt seine Meldung aus
             i64 bi = d.byLine.get(file * 10000000 + line) ?? -1;
-            if (bi >= 0 && bi < d.all.length) {
+            while (bi >= 0 && bi < d.all.length) {
                 shared Bp b = d.all[bi];
+                bi = b.next;
                 if (b.anchor < 0) {
                     b.anchor = nodeId;
                 }
@@ -456,13 +698,17 @@ public:
 
     // Soll der Haltepunkt jetzt halten? Bedingung, Trefferzahl und Logmeldung (T-5.3)
     static bool hit(mut ByteRuntime it, shared Dbg d, shared Bp b) {
-        shared Snap snap = snapshot(mut it);
-        if (snap.frames.length == 0) {
-            return false;
-        }
-        shared FrameView fv = snap.frames[0];
+        // Gebraucht wird nur der oberste Rahmen: Der ganze Stapel je Treffer kostete in einer
+        // tiefen Rekursion quadratisch viel
+        i64 top = it.depth - 1;
+        shared FrameView fv = b.condition == "" && b.log == "" ? new FrameView() : frameView(mut it, top);
         if (b.condition != "") {
             (bool ok, string text, shared Val v) = evaluate(mut it, d, fv, b.condition);
+            if (ok && v.k != Tag::BOOL) {
+                string tn = typeName(mut it, v);
+                ok = false;
+                text = "a condition must be bool, got " + (tn == "" ? text : tn);
+            }
             if (!ok) {
                 output(mut it, "console", "Breakpoint condition: " + text + "\n");
                 return true;
@@ -472,7 +718,7 @@ public:
             }
         }
         b.hits = b.hits + 1;
-        if (b.hitLimit > 0 && b.hits != b.hitLimit) {
+        if (!counts(b)) {
             return false;
         }
         if (b.log != "") {
@@ -483,30 +729,47 @@ public:
         return true;
     }
 
-    // Logmeldung: {Ausdruck} durch seinen Wert ersetzen
-    static string logText(mut ByteRuntime it, shared Dbg d, shared FrameView fv, string log) {
-        string out = "";
-        string rest = log;
-        while (true) {
-            i64? a = rest.indexOf("{");
-            if (a == null) {
-                break;
-            }
-            string tail = rest.substring(a + 1, rest.length);
-            i64? b = tail.indexOf("}");
-            if (b == null) {
-                break;
-            }
-            out = out + rest.substring(0, a);
-            (bool ok, string text, shared Val v) = evaluate(mut it, d, fv, tail.substring(0, b));
-            if (ok && v.k == Tag::STR) {
-                out = out + v.s;
-            } else {
-                out = out + text;
-            }
-            rest = tail.substring(b + 1, tail.length);
+    // hitCondition: Gilt der Treffer mit der Nummer b.hits?
+    static bool counts(shared Bp b) {
+        i64 n = b.hits;
+        i64 k = b.hitLimit;
+        switch (b.hitOp) {
+            case "": return true;
+            case "==": return n == k;
+            case ">": return n > k;
+            case ">=": return n >= k;
+            case "<": return n < k;
+            case "<=": return n <= k;
+            case "%": return n % k == 0;
+            default: return false;
         }
-        return out + rest;
+    }
+
+    // Logmeldung: {Ausdruck} durch seinen Wert ersetzen; die Klammern stehen wie in $"…"
+    // (R-8.29), {{ und }} also für eine einzelne
+    static string logText(mut ByteRuntime it, shared Dbg d, shared FrameView fv, string log) {
+        Lexer scan = new Lexer(log);
+        string out = "";
+        i64 n = log.length;
+        i64 i = 0;
+        while (i < n) {
+            char c = log[i];
+            if ((c == '{' || c == '}') && i + 1 < n && log[i + 1] == c) {
+                out = out + c.toString();
+                i = i + 2;
+                continue;
+            }
+            i64 end = c == '{' ? scan.placeholderEnd(i + 1) : -1;
+            if (end < 0) {
+                out = out + c.toString();
+                i++;
+                continue;
+            }
+            (bool ok, string text, shared Val v) = evaluate(mut it, d, fv, log.substring(i + 1, end - 1));
+            out = out + (ok && v.k == Tag::STR ? v.s : text);
+            i = end;
+        }
+        return out;
     }
 
     // Eine Exception des Programms wird geworfen
@@ -552,56 +815,84 @@ public:
 
     // Stapel dieses Threads mit den sichtbaren Variablen je Rahmen
     static shared Snap snapshot(mut ByteRuntime it) {
-        shared Checker c = it.c;
         Snap snap = new Snap();
         for (i64 i = it.depth - 1; i >= 0; i--) {
-            FrameView fv = new FrameView();
-            shared VmFunc vf = it.fns[it.fs[i * 8]];
-            if (vf.labelCls < 0) {
-                fv.name = vf.label;
-            } else {
-                fv.name = c.p.defs[vf.labelCls].name + "." + vf.label;
-            }
-            fv.file = vf.file;
-            fv.cls = vf.cls;
-            fv.self = it.selfAt(i);
-            bool used = it.fs[i * 8 + 7] != 0;
-            if (used) {
-                fv.line = it.frames[i].line;
-                for (i64 k = it.frames[i].envCells.length - 1; k >= 0; k--) {
-                    fv.names.push(it.frames[i].envNames[k]);
-                    fv.cells.push(it.frames[i].envCells[k]);
-                }
-            }
-            i64 rb = it.fs[i * 8 + 1];
-            i64 fpc = it.fs[i * 8 + 2];
-            registers(mut it, vf, rb, fpc, mut fv);
-            if (used) {
-                shared Closure? clo = it.frames[i].clo;
-                if (clo != null && it.frames[i].envCells.length == 0) {
-                    for (i64 k = clo.envCells.length - 1; k >= 0; k--) {
-                        fv.names.push(clo.envNames[k]);
-                        fv.cells.push(clo.envCells[k]);
-                    }
-                }
-            }
-            shared FrameView sfv = fv;
-            snap.frames.push(sfv);
+            snap.frames.push(frameView(mut it, i));
         }
         shared Snap r = snap;
         return r;
     }
 
+    // Rahmen i dieses Threads
+    static shared FrameView frameView(mut ByteRuntime it, i64 i) {
+        shared Checker c = it.c;
+        FrameView fv = new FrameView();
+        shared VmFunc vf = it.fns[it.fs[i * 8]];
+        if (vf.labelCls < 0) {
+            fv.name = vf.label;
+        } else {
+            fv.name = c.p.defs[vf.labelCls].name + "." + vf.label;
+        }
+        fv.file = vf.file;
+        fv.cls = vf.cls;
+        fv.self = it.selfAt(i);
+        Subst bound = it.tmapOf(i);
+        bool used = it.fs[i * 8 + 7] != 0;
+        if (used) {
+            fv.line = it.frames[i].line;
+            for (i64 k = it.frames[i].envCells.length - 1; k >= 0; k--) {
+                fv.names.push(it.frames[i].envNames[k]);
+                fv.cells.push(it.frames[i].envCells[k]);
+                fv.types.push(boundTy(it, k < vf.envTy.length ? vf.envTy[k] : -1, bound));
+            }
+        }
+        i64 rb = it.fs[i * 8 + 1];
+        i64 fpc = it.fs[i * 8 + 2];
+        registers(mut it, vf, rb, fpc, bound, mut fv);
+        if (used) {
+            shared Closure? clo = it.frames[i].clo;
+            if (clo != null && it.frames[i].envCells.length == 0) {
+                for (i64 k = clo.envCells.length - 1; k >= 0; k--) {
+                    fv.names.push(clo.envNames[k]);
+                    fv.cells.push(clo.envCells[k]);
+                    fv.types.push(boundTy(it, k < vf.envTy.length ? vf.envTy[k] : -1, bound));
+                }
+            }
+        }
+        shared FrameView r = fv;
+        return r;
+    }
+
+    // Typ einer Vereinbarung mit den Typargumenten des Rahmens; -1 bleibt -1
+    static i64 boundTy(ByteRuntime it, i64 t, Subst bound) {
+        return t < 0 || bound.keys.length == 0 ? t : it.c.table().subst(t, bound);
+    }
+
+    // Die Rahmen aller Threads fortlaufend nummerieren, für den Editor ab 1
+    static void numberFrames(shared Dbg d) {
+        i64 next = 1;
+        for (Entry<i64, shared Snap> e : d.snaps) {
+            shared Snap s = e.value;
+            s.first = next;
+            next += s.frames.length;
+        }
+    }
+
     // Variablen eines Rahmens der Register-Maschine, die bei pc gelten (innerste zuerst);
     // Zahlen und Werte als Kopie in einer Zelle, erfasste Variablen mit ihrer Zelle
-    static void registers(mut ByteRuntime it, shared VmFunc vf, i64 rbase, i64 pc, mut FrameView fv) {
+    static void registers(mut ByteRuntime it, shared VmFunc vf, i64 rbase, i64 pc, Subst bound, mut FrameView fv) {
         for (i64 j = vf.vName.length - 1; j >= 0; j--) {
-            if (vf.vStart[j] > pc || (vf.vEnd[j] >= 0 && vf.vEnd[j] <= pc) || vf.vName[j] == "$keep") {
+            // $…: Hilfsvariablen der Übersetzung, etwa aus einer Kette
+            if (vf.vStart[j] > pc || (vf.vEnd[j] >= 0 && vf.vEnd[j] <= pc) || vf.vName[j].startsWith("$")) {
                 continue;
             }
             i64 r = rbase + vf.vReg[j];
             i64 k = vf.vKind[j];
-            if (k == Vk::C) {
+            i64 known = vf.vSet[j];
+            if (known >= 0 && it.ri[rbase + known] == 0) {
+                shared Cell none = new Cell(it.vUninit);
+                fv.cells.push(none);
+            } else if (k == Vk::C) {
                 fv.cells.push(it.rc[r]);
             } else {
                 shared Val v = VmExec::boxed(mut it, r, k, vf.vTag[j]);
@@ -609,6 +900,7 @@ public:
                 fv.cells.push(cl);
             }
             fv.names.push(vf.vName[j]);
+            fv.types.push(boundTy(it, vf.vTy[j], bound));
         }
     }
 
@@ -911,6 +1203,57 @@ public:
         return it.c.live.error();
     }
 
+    // Typ, mit dem eine Auswertung die Variable mit dem Wert v sieht (T-5.4); declared: ihr
+    // vereinbarter Typ, -1: unbekannt. attempt 0: ohne null, ein Objekt mit seiner Klasse zur
+    // Laufzeit; 1: ebenso, aber nullbar, wenn sie so vereinbart ist; 2 und 3: wie vereinbart, erst
+    // ohne null (so sieht sie der Quelltext nach einer Prüfung), dann mit
+    static i64 watchTy(mut ByteRuntime it, shared Val v, i64 declared, i64 attempt) {
+        i64 have = tyOf(mut it, v);
+        shared Types T = it.c.table();
+        if (have < 0 || declared < 0 || T.mentionsParam(declared) || T.unfinished(declared)) {
+            return have;
+        }
+        if (attempt == 3 || v.k == Tag::NULL) {
+            return declared;
+        }
+        bool open = attempt == 1 && T.isNullable(declared);
+        i64 t = T.stripNull(declared);
+        if (attempt == 2) {
+            return t;
+        }
+        i64 was = T.core(t);
+        i64 now = T.core(have);
+        if (was == now || T.kind(was) != TK::Named || T.unfinished(now)) {
+            return open ? declared : t;
+        }
+        // die Klasse des Objekts in der vereinbarten Besitzform
+        TK form = T.kind(t);
+        i64 r = form == TK::Shared || form == TK::Weak ? T.wrap(form, now) : now;
+        return open ? T.nullable(r) : r;
+    }
+
+    // Meldung, wenn n eine Variable ohne Wert liest, sonst ""
+    static string valueless(shared FrameView fv, Node n) {
+        if (n.kind == "name") {
+            i64 i = 0;
+            while (i < fv.names.length && fv.names[i] != n.text) {
+                i++;
+            }
+            i64 k = i < fv.names.length ? fv.cells[i].v.k : Tag::NULL;
+            if (k == Tag::MOVED) {
+                return "[R-5.3] " + n.text + " was moved and is no longer available";
+            }
+            return k == Tag::UNINIT ? "[R-4.46] " + n.text + " is not assigned" : "";
+        }
+        for (Node kid : n.kids) {
+            string s = valueless(fv, kid);
+            if (s != "") {
+                return s;
+            }
+        }
+        return "";
+    }
+
     // Zweiter Prüfer desselben Programms: Der erste ist während des Laufs nur lesbar.
     // Seine Typtabelle beginnt als Kopie der Tabelle des Laufs (M27): Die Typen aus der
     // Deklaration und den Rümpfen finden sich dort wieder, ihre Nummern gelten in beiden.
@@ -936,16 +1279,6 @@ public:
     static (bool, string, shared Val) evaluate(mut ByteRuntime it, shared Dbg d, shared FrameView fv, string text) {
         shared Val none = it.vNull;
         string trimmed = text.trim();
-        // eine verschobene Variable hat keinen Wert mehr
-        for (i64 i = 0; i < fv.names.length; i++) {
-            if (fv.names[i] == trimmed) {
-                if (fv.cells[i].v.k == Tag::MOVED) {
-                    return (false, "moved", none);
-                }
-                break;
-            }
-        }
-        shared Checker ec = evalChecker(d, it.c);
         Node? parsed = null;
         string syntax = "";
         try {
@@ -956,35 +1289,67 @@ public:
         if (parsed == null) {
             return (false, "[Syntax] " + syntax, none);
         }
-        Node n = parsed;
-        Unparen::strip(mut n);
-        discard Desugar::chains(mut n);
-        i64 end = Node::number(mut n, d.evalNext);
-        d.evalNext = end;
+        // Klammern und Ketten schreiben Unparen und Desugar nur unter einem Knoten um
+        Node root = new Node("paren", "", 1, 1);
+        root.add(parsed);
+        Unparen::strip(mut root);
+        string gone = valueless(fv, root);
+        if (gone != "") {
+            // allein steht sie wie in der Liste der Variablen
+            bool alone = root.kids[0].kind == "name";
+            return (false, alone ? (gone.startsWith("[R-5.3]") ? "moved" : "not initialized") : gone, none);
+        }
+        shared Workspace ws = it.ws;
+        discard Desugar::chainsWith(mut root, Desugar::seqAliases(ws.files[fv.file].unit));
+        Node n = root.kids.pop();
+        shared Checker ec = evalChecker(d, it.c);
+        shared Checker main = it.c;
+        // Zuerst mit den Typen der Werte: Felder und Methoden der Klasse, die ein Objekt wirklich
+        // hat. Ein Vergleich mit null, ?., ?? oder as braucht die vereinbarten (R-6.3, R-6.16)
         string[] names = [];
-        i64[] types = [];
         shared Cell[] cells = [];
-        for (i64 i = 0; i < fv.names.length; i++) {
-            if (Program::hasString(names, fv.names[i])) {
+        i64[] types = [];
+        i64 end = d.evalNext;
+        string problem = "";
+        for (i64 attempt = 0; attempt < 4; attempt++) {
+            i64[] before = replace(mut types, []);
+            names.clear();
+            cells.clear();
+            bool same = attempt > 0;
+            for (i64 i = 0; i < fv.names.length; i++) {
+                if (Program::hasString(names, fv.names[i])) {
+                    continue;
+                }
+                i64 t = watchTy(mut it, fv.cells[i].v, fv.types[i], attempt);
+                if (t >= 0) {
+                    names.push(fv.names[i]);
+                    types.push(ec.table().importFrom(main.live, t));
+                    cells.push(fv.cells[i]);
+                    same = same && before[types.length - 1] == types[types.length - 1];
+                }
+            }
+            if (same) {
                 continue;
             }
-            i64 t = tyOf(mut it, fv.cells[i].v);
-            if (t >= 0) {
-                names.push(fv.names[i]);
-                shared Checker main = it.c;
-                types.push(ec.table().importFrom(main.live, t));
-                cells.push(fv.cells[i]);
+            end = Node::number(mut n, d.evalNext);
+            d.evalNext = end;
+            i64 mark = ec.p.diags.length;
+            discard ec.checkWatch(fv.file, fv.cls, fv.self == null, names, types, n, end);
+            string found = "";
+            for (i64 i = mark; i < ec.p.diags.length; i++) {
+                if (!ec.p.diags[i].warning && found == "") {
+                    found = "[" + ec.p.diags[i].rule + "] " + ec.p.diags[i].message;
+                }
+            }
+            ec.p.truncateDiags(mark);
+            if (found == "") {
+                problem = "";
+                break;
+            }
+            if (problem == "") {
+                problem = found;
             }
         }
-        i64 before = ec.p.diags.length;
-        i64 ty = ec.checkWatch(fv.file, fv.cls, fv.self == null, names, types, n, end);
-        string problem = "";
-        for (i64 i = before; i < ec.p.diags.length; i++) {
-            if (!ec.p.diags[i].warning && problem == "") {
-                problem = "[" + ec.p.diags[i].rule + "] " + ec.p.diags[i].message;
-            }
-        }
-        ec.p.truncateDiags(before);
         if (problem != "") {
             return (false, problem, none);
         }
@@ -1050,15 +1415,13 @@ public:
     // ------------------------------------------------------------ Anhalten
 
     static shared FrameView? frameOf(shared Dbg d, i64 frameId) {
-        shared Snap? s = d.snaps.get(frameId / 10000);
-        if (s == null) {
-            return null;
+        for (Entry<i64, shared Snap> e : d.snaps) {
+            shared Snap s = e.value;
+            if (frameId >= s.first && frameId < s.first + s.frames.length) {
+                return s.frames[frameId - s.first];
+            }
         }
-        i64 i = frameId % 10000;
-        if (i < 0 || i >= s.frames.length) {
-            return null;
-        }
-        return s.frames[i];
+        return null;
     }
 
     static void threadsResponse(mut ByteRuntime it, shared Dbg d, Json req) {
@@ -1095,7 +1458,7 @@ public:
             for (i64 i = 0; i < s.frames.length; i++) {
                 shared FrameView fv = s.frames[i];
                 Json f = Json::newObject();
-                f.addMember("id", num(tid * 10000 + i));
+                f.addMember("id", num(s.first + i));
                 f.addMember("name", Json::fromString(fv.name));
                 if (fv.file >= 0 && fv.file < ws.files.length) {
                     string path = Path::absolute(ws.files[fv.file].path);
@@ -1121,7 +1484,9 @@ public:
             respond(d, req, false, Json::newObject(), "The program is running");
             return;
         }
-        shared FrameView? fv = frameOf(d, intOf(args, "frameId", it.tid * 10000));
+        // ohne frameId der oberste Rahmen des angehaltenen Threads
+        shared Snap? mine = d.snaps.get(it.tid);
+        shared FrameView? fv = frameOf(d, intOf(args, "frameId", mine == null ? 0 : mine.first));
         if (fv == null) {
             respond(d, req, false, Json::newObject(), "Unknown frame");
             return;
@@ -1158,8 +1523,7 @@ public:
         Json req = parsed;
         string cmd = strOf(req, "command");
         if (cmd == "setBreakpoints") {
-            setBreakpoints(d, req);
-            index(d, it.ws);
+            setBreakpoints(d, req, it.ws);
             return false;
         }
         if (cmd == "setExceptionBreakpoints") {
@@ -1231,6 +1595,7 @@ public:
             d.stepDepth = it.depth;
             d.stepLine = it.lastLine;
             d.stepFile = it.lastFile;
+            d.stepNode = it.depth > 0 ? it.frames[it.depth - 1].node : -1;
             d.stepMode = 0;
             if (cmd == "next") {
                 d.stepMode = 2;
@@ -1275,6 +1640,7 @@ public:
         d.refs.clear();
         d.stepMode = 0;
         publish(mut it);
+        numberFrames(d);
         Json b = Json::newObject();
         b.addMember("reason", Json::fromString(reason));
         if (text != "") {
@@ -1338,6 +1704,7 @@ public:
         dbg.stdDir = stdDir;
         shared Dbg d = dbg;
         string[] programArgs = [];
+        Workspace? loaded = null;
         bool configured = false;
         bool launched = false;
         // bis zum Start: initialize, launch, Haltepunkte, configurationDone
@@ -1388,13 +1755,7 @@ public:
                     string input = strOf(args, "input");
                     if (input != "") {
                         try {
-                            string all = File::open(input).readAllText();
-                            for (string line : all.replace("\r\n", "\n").split("\n")) {
-                                d.inputLines.push(line);
-                            }
-                            if (d.inputLines.length > 0 && d.inputLines[d.inputLines.length - 1] == "") {
-                                discard d.inputLines.pop();
-                            }
+                            d.input = File::open(input).readAllBytes();
                         } catch (Exception e) {
                             respond(d, req, false, Json::newObject(), "Cannot read input " + input + ": " + e.message);
                             continue;
@@ -1405,10 +1766,13 @@ public:
                     respond(d, req, false, Json::newObject(), "launch needs \"program\": a .cres file or a project directory");
                     continue;
                 }
+                Workspace ws = Workspace::load(d.program, d.stdDir, d.release);
                 launched = true;
                 ack(d, req);
+                recheck(d, ws);
+                loaded = ws;
             } else if (cmd == "setBreakpoints") {
-                setBreakpoints(d, req);
+                setBreakpoints(d, req, loaded);
             } else if (cmd == "setExceptionBreakpoints") {
                 setExceptionBreakpoints(d, req);
             } else if (cmd == "configurationDone") {
@@ -1431,7 +1795,11 @@ public:
             }
         }
         d.rx = rx;
-        i32 code = runProgram(d, programArgs);
+        Workspace? program = take(mut loaded);
+        if (program == null) {
+            return 0;
+        }
+        i32 code = runProgram(d, program, programArgs);
         ended(d, code);
         // bis der Editor die Verbindung beendet
         while (!d.quit) {
@@ -1465,6 +1833,8 @@ public:
 
     // Meldet dem Editor das Ende des Programms
     static void ended(shared Dbg d, i32 code) {
+        // was von einem Zeichen noch übrig ist, kommt vor dem Ende an
+        flush(d);
         Json ex = Json::newObject();
         ex.addMember("exitCode", num(cast<i64>(code)));
         event(d, "exited", ex);
@@ -1487,8 +1857,7 @@ public:
     }
 
     // Prüft das Programm und führt es im Interpreter mit Debugger aus
-    static i32 runProgram(shared Dbg d, string[] programArgs) {
-        Workspace ws = Workspace::load(d.program, d.stdDir, d.release);
+    static i32 runProgram(shared Dbg d, own Workspace ws, string[] programArgs) {
         Types tys_p = new Types();
         Program p = Program::build(ws, mut tys_p);
         Checker c = new Checker(p, tys_p);
@@ -1507,7 +1876,6 @@ public:
         c.shareTypes();
         shared Checker sc = c;
         shared Workspace sw = ws;
-        index(d, sw);
         shared World world = new World();
         world.dbg = d;
         i64 nodeCount = sw.nodeCount;

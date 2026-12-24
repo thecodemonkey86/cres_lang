@@ -1,0 +1,47 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-9.11, R-5.17, V-7
+// Erwartet: Ausgabe "~D\npushed\nbad\nin\n~D\npushed\nend 5"; Exit-Code 0
+// Scheitert ein Argument, enden zuerst die Sperren des Aufrufs, dann seine fertigen Argumente: Ihr
+// Destruktor darf das Objekt ändern, aus dem ein anderes Argument kam.
+class K {
+public:
+    i64[] items = [1, 2, 3];
+}
+
+class D {
+    shared K k;
+
+public:
+    constructor(shared K k) {
+        this.k = k;
+    }
+
+    destructor() {
+        print("~D");
+        k.items.push(9);
+        print("pushed");
+    }
+}
+
+class U {
+public:
+    static i64 bad() {
+        throw new Exception("bad");
+    }
+
+    static void use(Slice<i64> s, D d, i64 n) {
+        print("in");
+    }
+}
+
+i32 main(string[] args) {
+    shared K k = new K();
+    try {
+        U::use(k.items[0..2], new D(k), U::bad());
+    } catch (Exception e) {
+        print(e.message);
+    }
+    U::use(k.items[0..2], new D(k), 1);
+    print("end " + k.items.length.toString());
+    return 0;
+}

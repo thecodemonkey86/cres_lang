@@ -1,0 +1,54 @@
+// Ein Handle, das schon als Argument fertig ist, wird freigegeben, wenn ein späteres Argument scheitert,
+// ebenso als Teil eines Tupels.
+extern("crestest") handle Counter(tl_counter_free);
+
+extern("crestest") class Lib {
+public:
+    static own Counter? tl_counter_new(i64 start);
+    static i64 tl_counter_next(mut Counter c);
+    static i64 tl_live_counters();
+    static i64 tl_freed_counters();
+}
+
+class U {
+public:
+    static void use(own Counter? c, i64 n) {
+        if (c != null) {
+            print(Lib::tl_counter_next(mut c).toString());
+        }
+    }
+
+    static i64 check(bool bad) {
+        if (bad) {
+            throw new Exception("bad");
+        }
+        return 1;
+    }
+
+    static i64 live(bool bad) {
+        print("live " + Lib::tl_live_counters().toString());
+        return check(bad);
+    }
+
+    static void show() {
+        print("live " + Lib::tl_live_counters().toString() + " freed " + Lib::tl_freed_counters().toString());
+    }
+}
+
+i32 main(string[] args) {
+    try {
+        U::use(Lib::tl_counter_new(10), U::live(true));
+    } catch (Exception e) {
+        print(e.message);
+    }
+    U::show();
+    try {
+        (Counter?, i64) t = (Lib::tl_counter_new(10), U::check(true));
+    } catch (Exception e) {
+        print(e.message);
+    }
+    U::show();
+    U::use(Lib::tl_counter_new(10), U::check(false));
+    U::show();
+    return 0;
+}

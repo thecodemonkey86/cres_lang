@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: V-7, R-16.3, R-9.11
+// Erwartet: Ausgabe "run 1\n~1\nrun 5\n~5\njoined\n~2\nsum 2\nend"; Exit-Code 0
+// Auch als Rumpf eines Threads gibt ein Lambda mit einem Ausdruck dessen Zwischenwerte am Ende frei. Was es
+// erfasst hat, endet mit dem Thread.
+using cres.sync.Task;
+using cres.sync.Thread;
+
+class R {
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+
+    destructor() {
+        print("~" + n.toString());
+    }
+
+    i64 value() {
+        return n;
+    }
+}
+
+class U {
+public:
+    static void show(R r) {
+        print("run " + r.n.toString());
+    }
+}
+
+i32 main(string[] args) {
+    Thread t = Thread::spawn(own () => U::show(new R(1)));
+    t.join();
+    R r = new R(5);
+    Thread w = Thread::spawn(own () => U::show(r));
+    w.join();
+    print("joined");
+    Task<i64> s = Thread::spawn(own () => new R(2).value());
+    i64 v = s.join();
+    print("sum " + v.toString());
+    print("end");
+    return 0;
+}

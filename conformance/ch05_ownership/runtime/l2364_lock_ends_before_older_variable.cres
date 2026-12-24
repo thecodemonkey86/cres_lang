@@ -1,0 +1,80 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-9.11, V-7, R-5.17
+// Erwartet: Ausgabe "block 3\n~D\npushed\n~D\npushed\nreturn 4\n~D\npushed\nbad\nbreak 6\n~D\npushed\ncontinue 7\n~D\npushed\nloop 8\n~D\npushed\nend 9"; Exit-Code 0
+// Steht die Variable vor dem ref, ist dessen Sperre schon gelöst, wenn ihr Destruktor läuft. Das gilt
+// für das Ende eines Blocks, für return, eine Exception, break und continue und für die Sperre einer
+// Schleife.
+class K {
+public:
+    i64[] items = [1, 2, 3];
+}
+
+class D {
+    shared K k;
+
+public:
+    constructor(shared K k) {
+        this.k = k;
+    }
+
+    destructor() {
+        print("~D");
+        k.items.push(9);
+        print("pushed");
+    }
+}
+
+class U {
+public:
+    static i64 count(shared K k) {
+        D d = new D(k);
+        ref i64[] r = k.items;
+        return r.length;
+    }
+
+    static i64 bad() {
+        throw new Exception("bad");
+    }
+}
+
+i32 main(string[] args) {
+    shared K k = new K();
+    {
+        D d = new D(k);
+        ref i64[] r = k.items;
+        print("block " + r.length.toString());
+    }
+    i64 n = U::count(k);
+    print("return " + n.toString());
+    try {
+        D d = new D(k);
+        ref i64[] r = k.items;
+        print((r.length + U::bad()).toString());
+    } catch (Exception e) {
+        print(e.message);
+    }
+    while (true) {
+        D d = new D(k);
+        ref i64[] r = k.items;
+        print("break " + r.length.toString());
+        break;
+    }
+    for (i64 i = 0; i < 1; i++) {
+        D d = new D(k);
+        ref i64[] r = k.items;
+        if (r.length > 0) {
+            print("continue " + r.length.toString());
+            continue;
+        }
+    }
+    {
+        D d = new D(k);
+        i64 c = 0;
+        for (i64 x : k.items) {
+            c++;
+        }
+        print("loop " + c.toString());
+    }
+    print("end " + k.items.length.toString());
+    return 0;
+}

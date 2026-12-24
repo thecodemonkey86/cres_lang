@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-9.11, V-7, R-5.17
+// Erwartet: Ausgabe "3\n~D"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Variablen und Sperren eines Blocks enden gemeinsam in umgekehrter Reihenfolge ihrer Deklaration: Der
+// Destruktor einer Variablen, die nach dem ref steht, trifft dessen Sperre noch an.
+class K {
+public:
+    i64[] items = [1, 2, 3];
+}
+
+class D {
+    shared K k;
+
+public:
+    constructor(shared K k) {
+        this.k = k;
+    }
+
+    destructor() {
+        print("~D");
+        k.items.push(9);
+        print("pushed");
+    }
+}
+
+i32 main(string[] args) {
+    shared K k = new K();
+    {
+        ref i64[] r = k.items;
+        D d = new D(k);
+        print(r.length.toString());
+    }
+    print(k.items.length.toString());
+    return 0;
+}

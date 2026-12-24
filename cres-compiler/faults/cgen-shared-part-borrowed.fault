@@ -1,0 +1,14 @@
+id: cgen-shared-part-borrowed
+runtime: native
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch08_statements/runtime/l2368_shared_part_in_loop, ch13_standard_library/runtime/l2370_shared_part_in_chain
+shows: output
+cause: A part shared D x of a decomposition borrowed and locked the object like D x; the loop could not change it.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+        if (!mutable && xt >= 0 && isSharedTy(xt) && !PlaceRt::namesSource(s.kids[1].text)) {
+====
+        if (!mutable && xt < -9 && isSharedTy(xt) && !PlaceRt::namesSource(s.kids[1].text)) {
+>>>>

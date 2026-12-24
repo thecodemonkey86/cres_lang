@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-5.9, R-8.23
+// Aussage: R-8.23/m
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Teil vom Typ D ist nur geliehen, auch wenn das Tupel shared D enthält; als shared D darf er geändert werden).
+class D {
+public:
+    string n;
+
+    constructor(string n) {
+        this.n = n;
+    }
+
+    void change() mut {
+        n += "m";
+    }
+}
+
+i32 main(string[] args) {
+    (shared D, i64)[] v = [(new D("a"), 1)];
+    for ((shared D x, i64 k) : v) {
+        x.change();
+    }
+    for ((D x, i64 k) : v) {
+        x.change(); // FEHLER
+    }
+    return 0;
+}

@@ -265,6 +265,8 @@ public:
     // Empfänger und darüber für die Argumente
     i64 recvHolds = 0;
     i64 holds = 0;
+    // nur beim Absenken: Zahl der Bereiche für Argumente, die auf den Aufruf warten (VmLower.await)
+    i64 waits = 0;
     // nur beim Absenken: Der Aufruf legt keinen Rahmen an, der die Verweise seiner Parameter T x mit
     // T = shared P freigibt (eingebaute Methoden, Map und Set); das tut die Stelle des Aufrufs
     bool frameless = false;
@@ -343,6 +345,10 @@ public:
     i64[] vTag = [];
     i64[] vStart = [];
     i64[] vEnd = [];
+    // für den Debugger: Typ der Vereinbarung (-1: unbekannt) und das Register, in dem steht, ob
+    // eine Zahl ohne Anfangswert schon belegt ist (-1: von Anfang an)
+    i64[] vTy = [];
+    i64[] vSet = [];
     // Der Wert ist geliehen: Er gehört einer anderen Variablen oder einem Ort (mut-Parameter, ref,
     // case, for); hier zählt er nicht als Besitzer
     bool[] vLent = [];
@@ -350,6 +356,8 @@ public:
     shared VmPath[] paths = [];
     // Lambda: Namen der erfassten Variablen in der Reihenfolge der Umgebung
     string[] envNames = [];
+    // und die Typen ihrer Vereinbarungen (-1: unbekannt)
+    i64[] envTy = [];
     // Register des Rückgabewerts (-1: keiner)
     i64 retReg = -1;
     // Rumpf ist eingebaut (Natives) bzw. fehlt
@@ -386,8 +394,11 @@ public:
     static const i64 DROP = 1;
     // Zwischenwerte ab der Marke in Register freigeben
     static const i64 TEMPS = 2;
-    // Sperre eines Blocks lösen (Register mit dem Objekt, arg: schreibend)
+    // Sperre lösen (Register mit dem Objekt, arg: 1 schreibend, dazu CALLLOCK für die eines Aufrufs)
     static const i64 UNLOCK = 3;
+    // Die Sperren eines abgebrochenen Aufrufs enden vor allem anderen (R-9.11), die eines Blocks in
+    // umgekehrter Reihenfolge der Deklaration mit den Variablen
+    static const i64 CALLLOCK = 2;
     // Zelle einer Variablen freigeben
     static const i64 DROPCELL = 5;
     // Bindungsmarke zurücksetzen

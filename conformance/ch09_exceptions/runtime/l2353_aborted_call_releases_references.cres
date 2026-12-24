@@ -1,0 +1,103 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.11, R-5.26, R-12.11
+// Erwartet: Ausgabe "c1\n~a\nblock 1\n~b\n~b\nc2\n~captured\n~d\nc3\nc4 true\n~e\nblock 4 false\nc5\n~g\nblock 5\n~x\nc6\nc7\n~h\nend"; Exit-Code 0
+// Auch ein fertiges Argument vom Typ shared T oder weak T hält einen eigenen Verweis; scheitert ein
+// späteres, wird er zurückgegeben. Das Objekt endet deshalb mit seiner letzten Variable. Ebenso
+// enden ein own-Lambda mit seinen Erfassungen, ein Vektor, ein nullbarer Wert und die Teile eines
+// Tupels mit Verweisen.
+class R {
+public:
+    string n;
+
+    constructor(string n) {
+        this.n = n;
+    }
+
+    destructor() {
+        print("~" + n);
+    }
+}
+
+class U {
+public:
+    static i64 bad() {
+        throw new Exception("bad");
+    }
+
+    static void share(shared R a, shared R b, i64 n) {
+        print("?");
+    }
+
+    static void call(own R? a, own Func<string> f, i64 n) {
+        print("?");
+    }
+
+    static void look(weak R w, shared R a, i64 n) {
+        print("?");
+    }
+
+    static void list(own (shared R, weak R)[] v, i64 n) {
+        print("?");
+    }
+}
+
+i32 main(string[] args) {
+    {
+        shared R a = new R("a");
+        try {
+            U::share(a, a, U::bad());
+        } catch (Exception e) {
+            print("c1");
+        }
+    }
+    print("block 1");
+    try {
+        // das Objekt entsteht für den Parameter und hat keinen anderen Halter
+        U::share(new R("b"), new R("b"), U::bad());
+    } catch (Exception e) {
+        print("c2");
+    }
+    try {
+        R r = new R("captured");
+        U::call(new R("d"), own () => r.n, U::bad());
+    } catch (Exception e) {
+        print("c3");
+    }
+    weak R? last = null;
+    {
+        shared R e = new R("e");
+        last = e;
+        try {
+            U::look(e, e, U::bad());
+        } catch (Exception x) {
+            shared R? up = last?.lock();
+            print("c4 " + (up != null).toString());
+        }
+    }
+    shared R? gone = last?.lock();
+    print("block 4 " + (gone != null).toString());
+    {
+        shared R g = new R("g");
+        try {
+            U::list([(g, g), (g, g)], U::bad());
+        } catch (Exception e) {
+            print("c5");
+        }
+    }
+    print("block 5");
+    try {
+        (shared R, i64) t = (new R("x"), U::bad());
+    } catch (Exception e) {
+        print("c6");
+    }
+    {
+        shared R h = new R("h");
+        try {
+            (shared R, weak R, i64) t = (h, h, U::bad());
+        } catch (Exception e) {
+            print("c7");
+        }
+    }
+    print("end");
+    return 0;
+}

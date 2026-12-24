@@ -1,8 +1,10 @@
 // Konformitätstest Kapitel 8 – Laufzeit.
-// Regel: R-8.2, R-5.7, R-8.7
-// Erwartet: Ausgabe "bsxyz\n3 7 70\n1 0 1\nat0\nbascxyz"; Exit-Code 0
-// replace(mut ziel, wert) wertet zuerst den Wert und dann den Ort aus: Ändert der Index des Orts die
-// Variable, aus der der Wert kam, bleibt es beim alten Wert (Text, Zahl, verengte Variable).
+// Regel: R-8.4, R-8.2, R-8.7
+// Aussage: R-8.4/x
+// Erwartet: Ausgabe "bxyzxyz\n3 70 70\n1 1 1\nat0\nbaxyzcxyz"; Exit-Code 0
+// replace(mut ziel, wert) wertet zuerst die Teilausdrücke des Orts und dann den Wert aus, wie eine
+// Zuweisung: Ändert der Index des Orts die Variable, aus der der Wert kommt, ist es der neue Wert (Text,
+// Zahl, verengte Variable).
 class U {
 public:
     static i64 text(mut string x) {
@@ -45,7 +47,7 @@ i32 main(string[] args) {
     print(was.toString() + " " + n[0].toString() + " " + k.toString());
     string? t = "t" + args.length.toString();
     if (t != null) {
-        o = replace(mut v[U::first(take(mut t))], t);
+        o = replace(mut v[U::first(t)], t);
         print(o + v[0]);
     }
     H h = new H();

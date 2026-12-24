@@ -1,0 +1,14 @@
+id: vmexec-refused-call-arguments
+runtime: cresi
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch09_exceptions/runtime/l2358_argument_of_call_that_does_not_start
+shows: output
+cause: A call that could not begin (stack overflow) left the arguments it already owned in the registers of the caller.
+
+--- cres-compiler/interp/src/compiler/interp/VmExec.cres
+<<<<
+            if (r < fn.paramKind.length && dropsParam(fn, r)) {
+====
+            if (r < 0 && dropsParam(fn, r)) {
+>>>>

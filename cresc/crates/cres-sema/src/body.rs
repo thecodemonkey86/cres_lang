@@ -3259,7 +3259,7 @@ impl<'p> Checker<'p> {
             self.require(&vt, &tt, value.span, Some(value));
             let also: &[&'static str] = if matches!(unparen(target).kind, E::Member { .. }) { &["R-5.13"] } else { &[] };
             self.consume(value, &vt, &tt, "R-5.3", also);
-            self.moved_target(target, narrowed);
+            self.moved_target(target, narrowed, "the assigned expression");
             if let Some(id) = self.local_id_of(target) {
                 self.assigned(id, &vt);
             }
@@ -3280,11 +3280,11 @@ impl<'p> Checker<'p> {
         if tt.is_string() && bop == B::Add {
             let vt = self.expr(value, Some(&tt));
             self.require(&vt, &tt, value.span, None);
-            self.moved_target(target, narrowed);
+            self.moved_target(target, narrowed, "the assigned expression");
         } else {
             let vt = if is_literal(value) { self.expr(value, Some(&tt)) } else { self.expr(value, None) };
             let vt = self.non_null_operand(vt, value, value.span);
-            self.moved_target(target, narrowed);
+            self.moved_target(target, narrowed, "the assigned expression");
             let result = self.arith(bop, &tt, &vt, target.span);
             if !result.is_error() && !tt.is_error() && !self.assignable(&result, &tt) {
                 let msg = format!("{} {}= {} produces {}, which is incompatible with {}", self.show(&tt), op_str(bop), self.show(&vt), self.show(&result), self.show(&tt));
@@ -3387,16 +3387,17 @@ impl<'p> Checker<'p> {
         self.err_also(span, "R-6.2", also, format!("{name} may be null after {what}, which changes it"));
     }
 
-    /// R-5.7, R-5.13: Erst der Wert, dann der Ort; x.f = g(x) verschiebt x vor dem Schreiben.
-    fn moved_target(&mut self, target: &ast::Expr, narrowed: Option<LocalId>) {
+    /// R-5.7, R-5.13: Erst der Wert, dann der Austausch; x.f = g(x) verschiebt x vor dem Schreiben.
+    /// `value` nennt den Wert in der Meldung.
+    fn moved_target(&mut self, target: &ast::Expr, narrowed: Option<LocalId>, value: &str) {
         if matches!(unparen(target).kind, E::Name(_)) {
             return;
         }
-        self.lost_narrowing(narrowed, target.span, "the assigned expression");
+        self.lost_narrowing(narrowed, target.span, value);
         if let Some(pl) = self.place_of(target).filter(|p| p.root != THIS) {
             if let Some(reason) = self.flow.moved.remove(&pl.root) {
                 let name = self.place_name(&Place::var(pl.root));
-                self.err_also(target.span, "R-5.3", vec![reason, "R-5.7", "R-5.13"], format!("{name} is moved by the assigned expression and is no longer a valid target"));
+                self.err_also(target.span, "R-5.3", vec![reason, "R-5.7", "R-5.13"], format!("{name} is moved by {value} and is no longer a valid target"));
             }
         }
     }
@@ -7150,26 +7151,37 @@ impl<'p> Checker<'p> {
                 // Eine Variable nimmt wie bei x = e jeden Wert ihres deklarierten Typs auf, auch wenn sie
                 // verengt ist, und ist danach nach R-6.11 verengt; heraus kommt der alte Wert.
                 let var = args.first().and_then(|a| self.local_id_of(&a.expr));
-                // R-5.7: zuerst der neue Wert, dann der Ort
-                let t = match (args.first(), var) {
-                    (_, Some(id)) => self.local_by_id(id).map_or(Ty::Error, |l| l.ty.clone()),
-                    (Some(a), None) => self.probe(|c| c.expr(&a.expr, None)),
-                    _ => Ty::Error,
-                };
+                // R-8.4: zuerst das Ziel, dann der neue Wert; eine Variable wird erst beim Austausch gelesen
+                let mut old = Ty::Error;
+                let mut narrowed = None;
+                if let (Some(a), None) = (args.first(), var) {
+                    old = self.field_arg(a);
+                    self.no_borrowed_object(&a.expr);
+                    narrowed = self.narrowed_root(&a.expr);
+                }
+                let t = var.and_then(|id| self.local_by_id(id)).map_or_else(|| old.clone(), |l| l.ty.clone());
+                let from = self.loans.len();
+                if let Some(a) = args.first() {
+                    self.lend_choice(&a.expr, false);
+                }
+                let lent = from..self.loans.len();
                 let mut v = Ty::Error;
                 if let Some(a) = args.get(1) {
                     v = self.expr(&a.expr, Some(&t));
                     self.require(&v, &t, a.expr.span, Some(&a.expr));
                     self.consume(&a.expr, &v, &t, "R-5.3", &["R-5.7"]);
                 }
-                let t = args.first().map(|a| self.field_arg(a)).unwrap_or(Ty::Error);
-                if let Some(a) = args.first() {
-                    self.no_borrowed_object(&a.expr);
+                self.loans.drain(lent);
+                match (args.first(), var) {
+                    (Some(a), Some(id)) => {
+                        old = self.field_arg(a);
+                        self.no_borrowed_object(&a.expr);
+                        self.assigned(id, &v);
+                    }
+                    (Some(a), None) => self.moved_target(&a.expr, narrowed, "the new value"),
+                    _ => {}
                 }
-                if let Some(id) = var {
-                    self.assigned(id, &v);
-                }
-                Some((t, plain))
+                Some((old, plain))
             }
             "same" => {
                 expect(self, 2);

@@ -77,9 +77,11 @@ Eigene Exceptions erben direkt oder indirekt von `Exception` und können weitere
 ## 5. Unwinding
 
 **R-9.11 (Ablauf).** Läuft eine Exception, werden die umgebenden Blöcke von innen nach außen verlassen, bis ein passender `catch` gefunden ist. Beim Verlassen jedes Blocks und jeder Methode
-1. werden die dort deklarierten Variablen in umgekehrter Reihenfolge freigegeben (Kapitel 5; verschobene Variablen werden dank Drop-Flag übersprungen),
-2. werden die Sperren von `shared`-Objekten aufgehoben, die der Block hält (Kapitel 5, Abschnitt 5.2),
+1. enden in der Anweisung, die abgebrochen wird, zuerst die Sperren ihrer Aufrufe und dann ihre Werte, der zuletzt entstandene zuerst: die Zwischenwerte (V-7) und jeder fertige eigene Wert, der noch nicht übergeben ist (ergänzt am 24.12.2026). Das sind die Argumente eines Aufrufs, der noch nicht begonnen hat (auch eines Konstruktors, von `base(…)`, einer eingebauten Methode und eines Funktionswerts), die Teile eines unfertigen Literals oder einer unfertigen Kopie, die Teile eines Tupels, die bei `(a, b) = e;` noch kein Ziel haben, und der neue Wert von `replace`; ein Argument vom Typ `shared T` oder `weak T` gibt seinen Verweis zurück,
+2. enden die Variablen und die Sperren, die der Block hält (Kapitel 5, Abschnitt 5.2), gemeinsam in umgekehrter Reihenfolge ihrer Deklaration (Kapitel 5, E-Block; präzisiert am 24.12.2026); verschobene Variablen werden dank Drop-Flag übersprungen,
 3. läuft ein vorhandener `finally`-Block.
+
+Mit dem Beginn des Aufrufs gehören die Argumente seinen Parametern. Auch ein Aufruf, der wegen eines Stacküberlaufs oder des Abbruchs eines Threads nicht beginnen kann, gibt sie frei, das letzte zuerst. Punkt 2 gilt für jedes Verlassen eines Blocks, auch am normalen Ende und durch `return`, `break` und `continue`. Ein `return` berechnet seinen Wert, bevor der Block endet; tritt danach ein Programmfehler an seine Stelle (auch aus einem `finally`-Block), wird der Wert als Erstes freigegeben, vor dem, was noch lebt (ergänzt am 24.12.2026).
 
 **R-9.12 (Destruktoren).** Destruktoren laufen beim Unwinding wie beim normalen Verlassen eines Blocks. Verlässt eine Exception einen Destruktor, ist das ein Programmfehler (R-9.2). Fängt ein Destruktor oder ein `finally`-Block selbst Exceptions, auch in gerufenen Methoden, bleibt die laufende Exception oder der laufende Programmfehler davon unberührt (ergänzt am 24.12.2026).
 
@@ -152,6 +154,8 @@ Die Testprogramme liegen in `conformance/ch09_exceptions/`. Die Syntax prüft `c
 | R-9.9, R-9.10 finally | `a01_throw_and_catch.cres`, `l01_finally.cres`, `l09_finally_exception_suppresses.cres`, `l1536_exception_caught_inside_finally.cres` | `n05_return_in_finally.cres`, `n06_throw_in_finally.cres`, `n07_break_from_finally.cres`, `n1535_throw_in_try_inside_finally.cres` |
 | R-9.10 `continue` aus `finally` (24.12.2026) | – | `n2058_continue_from_finally.cres` |
 | R-9.11, R-9.12 Unwinding | `l02_unwinding.cres`, `l06_exception_from_destructor.cres`, `l2301_destructor_catches_while_unwinding.cres` | – |
+| R-9.11 fertige Werte vor ihrer Übergabe (24.12.2026) | Laufzeit `l2350_aborted_call_releases_arguments.cres` bis `l2358_argument_of_call_that_does_not_start.cres`; Kapitel 5: `l2382_call_locks_end_before_values.cres`; Kapitel 7: `l1160_copy_failure_releases_parts.cres`, `l2375_copy_body_throws.cres`; Kapitel 15: `l2380_aborted_call_releases_handle`; Kapitel 16: `l2359_aborted_call_closes_channel.cres` | – |
+| R-9.11 Variablen und Sperren gemeinsam (24.12.2026) | Kapitel 5, Laufzeit `l2360_block_ends_in_reverse_order.cres` bis `l2364_lock_ends_before_older_variable.cres` | – |
 | R-9.13 Konstruktoren | `l03_constructor_throws.cres`, `l2323_failed_destructor_of_unfinished_object.cres` | – |
 | R-9.2, R-9.14 Programmfehler | `l04_uncatchable_program_error.cres`, `l07_exception_leaves_finally_after_program_error.cres`, `l08_second_program_error_during_cleanup.cres` | – |
 | R-9.14 Meldung bei einem zweiten Programmfehler (24.12.2026) | Laufzeit `l2012_text_of_second_program_error.cres` | – |

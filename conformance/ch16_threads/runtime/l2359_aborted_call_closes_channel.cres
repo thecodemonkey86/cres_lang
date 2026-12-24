@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-9.11, R-13.61, R-12.11
+// Erwartet: Ausgabe "arg\nclosed\n1\nclosed"; Exit-Code 0
+// Ein Sender, der schon als Argument fertig war, endet, wenn ein späteres Argument scheitert: Der
+// Empfänger wartet dann nicht vergeblich, sondern erfährt das Ende des Kanals. Gelingt der Aufruf,
+// kommt der Wert an.
+using cres.sync.Channel;
+using cres.sync.Receiver;
+using cres.sync.Sender;
+
+class U {
+public:
+    static string name(bool bad) {
+        if (bad) {
+            throw new Exception("arg");
+        }
+        return "n";
+    }
+
+    static void work(own Sender<i64> s, string name) {
+        discard s.send(name.length);
+    }
+}
+
+i32 main(string[] args) {
+    for (bool bad : [true, false]) {
+        (Sender<i64> tx, Receiver<i64> rx) = Channel<i64>::open(4);
+        try {
+            U::work(tx, U::name(bad));
+        } catch (Exception e) {
+            print(e.message);
+        }
+        i64? v = rx.receive();
+        while (v != null) {
+            print(v.toString());
+            v = rx.receive();
+        }
+        print("closed");
+    }
+    return 0;
+}

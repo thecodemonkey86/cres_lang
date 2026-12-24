@@ -429,6 +429,7 @@ The runtime tests are written so that their output does not depend on the interl
 | R-16.2, R-16.11 temporaries in the body (24.12.2026) | `l1705_temporaries_of_thread_body` | – |
 | R-16.3 | `l04_join_twice` (runtime: `ThreadError`) | – |
 | R-16.4 | `l05_release_waits`, `l06_release_with_exception` (runtime: `ThreadError`) | – |
+| R-16.4 with R-12.11 and R-16.20 (24.12.2026) | `l1935_cycle_of_handles` | – |
 | R-16.5 | `l07_join_rethrows` | – |
 | R-16.6 | `l08_program_error_in_thread` (runtime: exit code 2; the destructors of the other thread run), `l1320_program_error_while_scopes_open` (runtime: exit code 2), `l61_cancel_at_loop_end` (runtime: exit code 2) | – |
 | R-16.6 cancellation points (24.12.2026) | `l1922_error_comes_before_awaited_value`, `l1923_error_ends_scope_of_caller`, `l1924_error_while_main_accepts`, `l1925_error_while_main_writes`, `l1929_cleanup_is_not_cancelled`, `l1930_waiting_task_does_not_start_after_error` (runtime: exit code 2); Chapter 13: `l1912_error_in_thread_ends_running_process` | – |

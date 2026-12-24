@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.4, R-16.20, R-12.11
+// Erwartet: Ausgabe "main ends\nthread ends"; Exit-Code 0
+// Der Empfänger liegt in seinem eigenen Kanal, zusammen mit dem Handle eines Threads: Niemand gibt
+// die beiden mehr frei. Das Programm wartet trotzdem auf den Thread; seine Exception geht verloren.
+using cres.sync.Channel;
+using cres.sync.Receiver;
+using cres.sync.Sender;
+using cres.sync.Thread;
+
+class Box {
+public:
+    Receiver<Box> receiver;
+    Thread thread;
+    constructor(own Receiver<Box> receiver, own Thread thread) {
+        this.receiver = receiver;
+        this.thread = thread;
+    }
+}
+
+class U {
+public:
+    static void start(own Receiver<bool> go) {
+        (Sender<Box> tx, Receiver<Box> rx) = Channel<Box>::open(1);
+        Thread t = Thread::spawnWith(go, own (own Receiver<bool> r) => {
+            discard r.receive();
+            Thread::sleep(200);
+            print("thread ends");
+            throw new Exception("lost");
+        });
+        discard tx.send(new Box(rx, t));
+    }
+}
+
+i32 main(string[] args) {
+    (Sender<bool> tx, Receiver<bool> rx) = Channel<bool>::open(1);
+    U::start(rx);
+    print("main ends");
+    discard tx.send(true);
+    return 0;
+}

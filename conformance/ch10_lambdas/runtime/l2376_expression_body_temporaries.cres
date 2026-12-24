@@ -1,0 +1,57 @@
+// Konformitätstest Kapitel 10 – Laufzeit.
+// Regel: V-7, R-10.19, R-9.11
+// Erwartet: Ausgabe "~1\n~2\nsum 3\n~3\n~4\ntwice 7\n~7\nmade 7\n~9\n~8\nboth 17\n~5\nbad 5\n~10\n~11\nchain 21\nend"; Exit-Code 0
+// Ein Lambda mit einem Ausdruck als Rumpf gibt dessen Zwischenwerte frei, wenn der Aufruf endet, nicht erst
+// am Ende der Anweisung des Aufrufers. Ein Funktionswert, der selbst ein Zwischenwert ist, endet mit dieser
+// Anweisung und gibt dann frei, was er erfasst hat.
+class R {
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+
+    destructor() {
+        print("~" + n.toString());
+    }
+
+    i64 value() {
+        return n;
+    }
+
+    i64 bad() {
+        throw new Exception("bad " + n.toString());
+    }
+}
+
+class U {
+public:
+    static i64 twice(Func<i64, i64> f) {
+        return f(1) + f(2);
+    }
+
+    static Func<i64> make(own R r) {
+        return own () => r.n;
+    }
+}
+
+i32 main(string[] args) {
+    Func<i64, i64> f = own (i64 x) => new R(x).value();
+    print("sum " + (f(1) + f(2)).toString());
+    print("twice " + U::twice((i64 x) => new R(x + 2).value()).toString());
+    i64 m = U::make(new R(7))();
+    print("made " + m.toString());
+    m = U::make(new R(8))() + U::make(new R(9))();
+    print("both " + m.toString());
+    Func<i64, i64> g = own (i64 x) => new R(x).bad();
+    try {
+        print(g(5).toString());
+    } catch (Exception e) {
+        print(e.message);
+    }
+    i64 sum = Seq::range(10, 12).map((i64 x) => new R(x).value()).sum();
+    print("chain " + sum.toString());
+    print("end");
+    return 0;
+}

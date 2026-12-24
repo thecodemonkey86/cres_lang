@@ -1,0 +1,95 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.23, R-5.17, V-1
+// Aussage: R-8.23/m
+// Erwartet: Ausgabe "map am\nmap bm\nfield af1\nfield bf2\nother cm\nmaybe dm\nmaybe null\nvar e\nmut em\nvar null\ntuple fm6\nlambda gm\nfound hm\nweak km\nend am"; Exit-Code 0
+// Ein Teil einer Zerlegung, der als shared D geschrieben ist (oder mit var diesen Typ bekommt), hält einen
+// eigenen Verweis und sperrt nichts, wie die einfache Schleifenvariable: Das Objekt lässt sich über ihn und
+// über andere Verweise ändern, und er darf den Durchlauf überleben.
+using cres.collections.Map;
+class D {
+public:
+    string n;
+
+    constructor(string n) {
+        this.n = n;
+    }
+
+    void change() mut {
+        n += "m";
+    }
+}
+
+class U {
+public:
+    static void run(Func<void> f) {
+        f();
+    }
+
+    static shared D find((shared D, i64)[] v) {
+        for ((shared D x, i64 k) : v) {
+            if (k == 2) {
+                return x;
+            }
+        }
+        return v[0].0;
+    }
+}
+
+i32 main(string[] args) {
+    Map<i64, shared D> m = new Map<i64, shared D>();
+    m.put(1, new D("a"));
+    m.put(2, new D("b"));
+    for ((i64 k, shared D x) : m) {
+        x.change();
+        print("map " + x.n);
+    }
+    (shared D, i64)[] v = [(new D("a"), 1), (new D("b"), 2)];
+    for ((shared D x, i64 k) : v) {
+        x.n += "f";
+        print("field " + x.n + k.toString());
+    }
+    shared D c = new D("c");
+    (shared D, i64)[] w = [(c, 1)];
+    for ((shared D x, i64 k) : w) {
+        c.change();
+        print("other " + x.n);
+    }
+    (shared D?, i64)[] q = [(new D("d"), 1), (null, 2)];
+    for ((shared D? x, i64 k) : q) {
+        x?.change();
+        print("maybe " + (x?.n ?? "null"));
+    }
+    q = [(new D("e"), 1), (null, 2)];
+    for ((var x, i64 k) : q) {
+        print("var " + (x?.n ?? "null"));
+        if (x != null) {
+            x.change();
+            print("mut " + x.n);
+        }
+    }
+    (shared (D, i64), i64)[] s = [((new D("f"), 5), 1)];
+    for ((shared (D, i64) x, i64 k) : s) {
+        x.1 += k;
+        x.0.change();
+        print("tuple " + x.0.n + x.1.toString());
+    }
+    v = [(new D("g"), 1)];
+    for ((shared D x, i64 k) : v) {
+        U::run(() => { x.change(); });
+        print("lambda " + x.n);
+    }
+    v = [(new D("g"), 1), (new D("h"), 2)];
+    shared D found = U::find(v);
+    v = [];
+    found.change();
+    print("found " + found.n);
+    shared D i = new D("k");
+    (weak D, i64)[] z = [(i, 1)];
+    for ((weak D x, i64 k) : z) {
+        shared D? held = x.lock();
+        held?.change();
+        print("weak " + (held?.n ?? "null"));
+    }
+    print("end " + (m.get(1)?.n ?? "null"));
+    return 0;
+}

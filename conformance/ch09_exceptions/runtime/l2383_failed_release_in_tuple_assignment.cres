@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.11, R-9.14, R-8.4
+// Erwartet: Ausgabe "~1\n~4\n~2\n~3"; Exit-Code 2; Fehlerausgabe enthält "DestructorError"
+// Scheitert die Freigabe des alten Werts eines Ziels, ist dieses Ziel schon geschrieben; der Teil ohne
+// Ziel endet zuerst, danach die Variablen.
+class X {
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+
+    destructor() {
+        print("~" + n.toString());
+        if (n == 1) {
+            throw new Exception("one");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    X a = new X(1);
+    X b = new X(2);
+    (a, b) = (new X(3), new X(4));
+    print("no");
+    return 0;
+}

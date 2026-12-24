@@ -42,7 +42,7 @@ Status abbreviations: **[E]** explicitly decided, **[A]** proposed and accepted 
 - [E] Three ownership forms: `own` (unique ownership, handed over by a move), `shared` (reference counting), `weak` (weak reference, against cycles). `shared` is never inferred implicitly.
 - [E] Parameters without a marking are borrowed and read-only. Objects are never copied implicitly; copying is explicit.
 - [E] Borrows must not be stored in fields. For this reason there are no lifetime annotations.
-- [A] Consequence: fields and local variables without a marking own their object uniquely. `own` stands only on parameters and lambdas; `shared` and `weak` can stand anywhere. (Superseded on 23.12.2026: `own` may stand wherever a value is owned.)
+- [A] Consequence: fields and local variables without a marking own their object uniquely. `own` stands only on parameters and lambdas; `shared` and `weak` can stand anywhere. (Superseded on 23.12.2026: `own` may stand wherever a value is owned. Before a loop variable, after `ref` and `as`, in `cast<…>`, next to `mut` and before a part of a destructuring lambda parameter it is a syntax error since 24.12.2026.)
 - [E] A mutable borrow is marked with the keyword `mut` before the parameter type: `void rename(mut Foo f)` (changed on 22.11.2026, previously `Foo& f`).
 - [A] The call site has `mut` too: `rename(mut foo)`.
 - [A] Only borrowed parameters are marked. Local variables and fields are mutable without a marking.

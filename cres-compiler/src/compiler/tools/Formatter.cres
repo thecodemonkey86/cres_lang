@@ -451,7 +451,6 @@ private:
     static Token[] lexChecked(string source) {
         Lexer lx = new Lexer(source);
         Token[] toks = lx.lexRaw();
-        string[] messages = lx.rawErrors();
         i64 errors = 0;
         i64 depth = 0;
         for (Token t : toks) {
@@ -464,7 +463,8 @@ private:
                 }
             } else if (t.kind == Kind::Error) {
                 if (depth == 0) {
-                    throw new FormatError(t.line, t.col, messages[errors]);
+                    ref Token fault = lx.rawErrors()[errors];
+                    throw new FormatError(fault.line, fault.col, fault.text);
                 }
                 errors++;
             }

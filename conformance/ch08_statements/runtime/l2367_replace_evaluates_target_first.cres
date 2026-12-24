@@ -1,0 +1,66 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-5.7, R-8.19
+// Aussage: R-8.4/x
+// Erwartet: Ausgabe "idx\nval\nb a5\n0 1a5\nidx\nnew\nx ny\nidx\nval\n1 7\nkey\nval\none two\n6 9\nidx\na5 null c\nidx\nval\ny2 z"; Exit-Code 0
+// replace(mut ziel, wert) wertet wie die Zuweisung zuerst die Teilausdrücke des Ziels aus, einmal, dann
+// den Wert; danach wird getauscht. Der alte Wert ist der, der dann im Ziel steht: Der Wert kann den
+// Vektor ersetzen oder das Feld ändern. take wertet das Ziel ebenso einmal aus.
+using cres.collections.Map;
+
+class H {
+public:
+    string[] v = ["a", "b"];
+    i64 n = 1;
+
+    string renew() mut {
+        print("new");
+        v = ["x", "y"];
+        return "n";
+    }
+
+    i64 bump() mut {
+        n += 5;
+        return 9;
+    }
+
+    ref mut i64 at(i64 i) mut {
+        return mut n;
+    }
+}
+
+class U {
+public:
+    static i64 say(string s, i64 v) {
+        print(s);
+        return v;
+    }
+}
+
+i32 main(string[] args) {
+    string[] v = ["a", "b"];
+    string old = replace(mut v[U::say("idx", 1)], v[0] + U::say("val", 5).toString());
+    print(old + " " + v[1]);
+    i64 i = 0;
+    old = replace(mut v[i], (i++).toString());
+    print(v[0] + " " + i.toString() + v[1]);
+    shared H h = new H();
+    old = replace(mut h.v[U::say("idx", 0)], h.renew());
+    print(old + " " + h.v[0] + h.v[1]);
+    H o = new H();
+    i64 was = replace(mut o.at(U::say("idx", 0)), U::say("val", 7));
+    print(was.toString() + " " + o.n.toString());
+    Map<i64, string> m = new Map<i64, string>();
+    m.put(1, "one");
+    old = replace(mut m.at(U::say("key", 1)), U::say("val", 2) == 2 ? "two" : "?");
+    print(old + " " + (m.get(1) ?? "?"));
+    shared H g = new H();
+    was = replace(mut g.n, g.bump());
+    print(was.toString() + " " + g.n.toString());
+    string?[] w = ["a5", "b", "c"];
+    old = take(mut w[U::say("idx", 1)]) ?? "?";
+    print((w[0] ?? "null") + " " + (w[1] ?? "null") + " " + (w[2] ?? "null"));
+    (string, i64)[] t = [("x", 1), ("y", 2)];
+    (string, i64) p = replace(mut t[U::say("idx", 1)], ("z", U::say("val", 3)));
+    print(p.0 + p.1.toString() + " " + t[1].0);
+    return 0;
+}

@@ -25,7 +25,7 @@ private:
     Map<string, Sym> keywords = new Map<string, Sym>();
     Map<string, Sym> puncts = new Map<string, Sym>();
     string[] texts = Syms::texts();
-    string[] rawMessages = [];
+    Token[] rawFaults = [];
     // lexRaw: vor dieser Stelle schließt kein Blockkommentar mehr, der bis hierher beginnt
     i64 noCloseBefore = 0;
     // Zeichen an pos + offset; hinter dem Ende '\0' (dann ist inside(offset) falsch)
@@ -578,13 +578,10 @@ public:
         return i < t.length ? t.substring(i, j) : "";
     }
 
-    // Meldungen zu den Tokens Error aus lexRaw in deren Reihenfolge (ihr Text ist der Quelltext)
-    string[] rawErrors() {
-        string[] out = [];
-        for (string e : rawMessages) {
-            out.push(e);
-        }
-        return out;
+    // Zu jedem Token Error aus lexRaw in deren Reihenfolge die Meldung und ihre Stelle (der Text
+    // des Tokens ist der Quelltext)
+    ref Token[] rawErrors() {
+        return rawFaults;
     }
 
     // Zerlegt den Text samt Kommentaren und Direktivzeilen (M20, für crescc fmt und den
@@ -598,7 +595,7 @@ public:
     // außerhalb davon beendet sie: Dann ist das letzte Token ein Fehler, sonst Eof.
     Token[] lexRaw() mut {
         Token[] tokens = [];
-        rawMessages = [];
+        rawFaults = [];
         // Zahl der offenen #if
         i64 branches = 0;
         bool lineStart = true;
@@ -645,7 +642,7 @@ public:
                     tokens.push(new Token(Kind::Comment, take(n), Sym::None, l, k));
                     continue;
                 }
-                rawMessages.push("unterminated block comment");
+                rawFaults.push(new Token(Kind::Error, "unterminated block comment", Sym::None, l, k));
                 if (branches == 0) {
                     tokens.push(new Token(Kind::Error, "unterminated block comment", Sym::None, l, k));
                     return tokens;
@@ -656,7 +653,7 @@ public:
             i64 start = pos;
             Token t = next(l, k);
             if (t.kind == Kind::Error) {
-                rawMessages.push(t.text);
+                rawFaults.push(t);
                 pos = start;
                 line = l;
                 col = k;

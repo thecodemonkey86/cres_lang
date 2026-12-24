@@ -14,12 +14,18 @@ native programs, since only that step has a C compiler on Windows.
              text (R-12.8, R-13.20, R-13.107)
   children   a process does not outlive the program that started it, even if a program error ends the
              program while a thread reads from the process (R-13.68, R-16.6)
+  input      a program error ends the program although another thread, or the one that runs main,
+             waits for input that never comes (R-16.6)
+  tls        encrypted connections with OpenSSL on the other side, with TLS 1.3 and with TLS 1.2, and
+             the end of the writing direction reported as TLS demands (R-13.82, R-13.84)
 """
 
 import contextlib
 import json
 import os
 import re
+import socket
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -28,6 +34,7 @@ from pathlib import Path
 
 WINDOWS = sys.platform == "win32"
 EXE_SUFFIX = ".exe" if WINDOWS else ""
+CERTIFICATES = Path(__file__).resolve().parents[2] / "conformance" / "tls"
 
 CONSOLE = """using cres.io.Console;
 
@@ -259,6 +266,71 @@ time.sleep(3)
 open("orphan.txt", "w").close()
 """
 
+INPUT = """using cres.io.Console;
+using cres.sync.Thread;
+
+class N {
+public:
+    string name;
+    constructor(string name) {
+        this.name = name;
+    }
+    destructor() {
+        print("~" + name);
+    }
+}
+
+i32 main(string[] args) {
+    N m = new N("main");
+    if (args[0] == "main") {
+        Thread t = Thread::spawn(own () => {
+            N x = new N("thread");
+            Thread::sleep(500);
+            fail("stop");
+        });
+        string? line = Console::readLine();
+        print("main goes on");
+    } else {
+        Thread t = Thread::spawn(own () => {
+            N x = new N("thread");
+            string? line = Console::readLine();
+            print("thread goes on");
+        });
+        Thread::sleep(500);
+        fail("stop");
+    }
+    return 0;
+}
+"""
+
+TLS = """using cres.io.File;
+using cres.net.TcpStream;
+using cres.tls.Tls;
+using cres.tls.TlsConfig;
+using cres.tls.TlsListener;
+
+i32 main(string[] args) {
+    if (args[0] == "server") {
+        TlsListener l = TlsListener::bind("127.0.0.1", 0, TlsConfig::server(File::readText(args[1]), File::readText(args[2])));
+        File::writeText("port.txt", l.localAddress().port().toString() + "\\n");
+        for (i64 i = 0; i < i64::parse(args[3]); i++) {
+            TcpStream s = l.accept();
+            discard s.writeText("answer to " + (s.readLine() ?? "null"));
+            s.shutdownWrite();
+            print("server got " + s.readAll());
+        }
+        return 0;
+    }
+    TlsConfig c = TlsConfig::client();
+    c.trust(File::readText(args[2]));
+    TcpStream s = Tls::connect("localhost", i32::parse(args[1]), c);
+    discard s.writeText("question");
+    s.shutdownWrite();
+    print("client got " + s.readAll());
+    return 0;
+}
+"""
+
 
 def commands(names, crescc, cresc, program):
     """The command that runs a program directly, per implementation; arguments follow it."""
@@ -379,10 +451,102 @@ def check_children(command, work):
         raise RuntimeError(f"{command}: the process it started outlives the program")
 
 
+def check_input(command, work):
+    for who, want in (("main", "~thread"), ("thread", "~main")):
+        process = subprocess.Popen([*command, who], cwd=work, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            # the standard input stays open, so nothing ends the wait for it
+            code = process.wait(timeout=60)
+            out, err = process.stdout.read().decode("utf-8", "replace").split(), process.stderr.read()
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+            for stream in (process.stdin, process.stdout, process.stderr):
+                stream.close()
+        if (code, out) != (2, [want]) or b"FailError: stop" not in err:
+            raise RuntimeError(f"{command} {who} returned {code}, {out} and {err!r}, expected the program error and {want}")
+
+
+def tls_versions():
+    """TLS 1.3 exists on Windows from Windows 11 and Windows Server 2022."""
+    if not WINDOWS or sys.getwindowsversion().build >= 20348:
+        yield ssl.TLSVersion.TLSv1_3
+    yield ssl.TLSVersion.TLSv1_2
+
+
+def check_tls(command, work):
+    versions = list(tls_versions())
+    ca, certificate, key = (str(CERTIFICATES / name) for name in ("ca.pem", "localhost.pem", "localhost.key"))
+
+    def start(*arguments):
+        return subprocess.Popen([*command, *arguments], cwd=work, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+
+    def finish(process, want):
+        out = process.communicate(timeout=60)[0].decode("utf-8", "replace").replace("\r\n", "\n")
+        if (process.returncode, out) != (0, want):
+            raise RuntimeError(f"{command} with TLS returned {process.returncode} and {out!r}, expected {want!r}")
+
+    def read_all(connection):
+        # suppress_ragged_eofs=False below: an end that TLS has not reported raises an exception here
+        data = b""
+        while part := connection.recv(1000):
+            data += part
+        return data
+
+    port, limit = work / "port.txt", time.monotonic() + 60
+    port.unlink(missing_ok=True)
+    process = start("server", certificate, key, str(len(versions)))
+    try:
+        while not (port.exists() and port.read_text().endswith("\n")) and process.poll() is None and time.monotonic() < limit:
+            time.sleep(0.05)
+        if process.poll() is not None:
+            finish(process, "")
+        for version in versions:
+            context = ssl.create_default_context(cafile=ca)
+            context.verify_flags &= ~ssl.VERIFY_X509_STRICT  # the test certificates name no key identifiers
+            context.minimum_version = context.maximum_version = version
+            with socket.create_connection(("127.0.0.1", int(port.read_text())), timeout=60) as raw:
+                with context.wrap_socket(raw, server_hostname="localhost", suppress_ragged_eofs=False) as s:
+                    s.sendall(b"question\nrest")
+                    got = read_all(s)
+                    if got != b"answer to question":
+                        raise RuntimeError(f"{command} as a server answers {got!r} over {version.name}")
+                    s.unwrap()
+        finish(process, "server got rest\n" * len(versions))
+    finally:
+        process.kill()
+        process.wait()
+        process.stdout.close()
+    for version in versions:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(certificate, key)
+        context.minimum_version = context.maximum_version = version
+        with socket.create_server(("127.0.0.1", 0)) as listener:
+            listener.settimeout(60)
+            process = start("client", str(listener.getsockname()[1]), ca)
+            try:
+                raw = listener.accept()[0]
+                raw.settimeout(60)
+                with raw, context.wrap_socket(raw, server_side=True, suppress_ragged_eofs=False) as s:
+                    got = read_all(s)
+                    if got != b"question":
+                        raise RuntimeError(f"{command} as a client sends {got!r} over {version.name}")
+                    s.sendall(b"answer")
+                    s.unwrap()
+                finish(process, "client got answer\n")
+            finally:
+                process.kill()
+                process.wait()
+                process.stdout.close()
+
+
 def check_system(names, crescc, cresc):
     """names: which of cresc, cresi and native to run; cresc is left out if it has not been built."""
     checks = [("reader", READER, check_reader), ("output", OUTPUT, check_output), ("text", TEXT, check_text),
-              ("children", CHILDREN, check_children)]
+              ("children", CHILDREN, check_children), ("input", INPUT, check_input)]
+    if sys.platform in ("win32", "linux"):  # elsewhere the system's library may stop at TLS 1.2
+        checks.append(("tls", TLS, check_tls))
     if WINDOWS:
         checks.insert(0, ("console", CONSOLE, check_console))
     ran = []
@@ -394,8 +558,6 @@ def check_system(names, crescc, cresc):
             program = directory / f"{title}.cres"
             program.write_text(source, encoding="utf-8", newline="\n")
             for name, command in commands(names, crescc, cresc, program):
-                if title == "children" and name == "cresi":
-                    continue  # after a program error it still waits for the thread that reads
                 work = directory / name
                 work.mkdir()
                 check(command, work)

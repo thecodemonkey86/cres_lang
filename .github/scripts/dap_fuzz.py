@@ -8,20 +8,21 @@ once with `crescc run --interp` without the debugger, and then under `crescc dap
 breakpoints and requests. Three kinds of sessions alternate:
 
   count   breakpoints on print lines with a tag of their own (plain, condition `true`, `false`,
-          an expression of the frame, an unknown name, hitCondition K, logMessage) and only
-          continue: a plain breakpoint stops as often as the line printed (T-5.3: every time its
-          first statement runs), hitCondition K once if the line printed at least K times,
-          condition false never, a log message prints its text on the console as often instead
-          of stopping; at every stop the argument of the print, evaluated (T-5.4), is the next
+          an expression of the frame, an unknown name, a number, hitCondition in every form,
+          logMessage) and only continue: a plain breakpoint stops as often as the line printed
+          (T-5.3: every time its first statement runs), one with hitCondition at the hits that
+          fulfil it, condition false never, a log message prints its text on the console as often
+          instead of stopping; at every stop the argument of the print, evaluated (T-5.4), is the next
           line the program prints
-  step    a few breakpoints, then random next, stepIn, stepOut and continue with threads,
+  step    a few breakpoints (one the adapter does not verify never stops), then random next, stepIn, stepOut and continue with threads,
           stackTrace, scopes, variables (one level expanded) and evaluate of the locals: every
           answer arrives within the time limit, a local shows the value evaluate gives
   abort   like step, but disconnect at a random stop while the program still runs
 
 Every session: the output of the program (stdout events) and its exit code are those of the run
 without the debugger (count and step; release mode for one session in four), no crash, no hang
-(TIMEOUT seconds per answer), and after disconnect the adapter ends with exit code 0.
+(TIMEOUT seconds per answer), and after disconnect the adapter ends with exit code 0, in half of
+the sessions although its input stays open.
 
 A finding is written to --keep (default cres-compiler/build/fuzz/dap) as seedN.cres with the
 requests of the session in seedN.txt. --only N repeats session N. Exit code 0 without finding.
@@ -52,6 +53,9 @@ TIMEOUT = 20 * check.TIME_SCALE
 RUN_TIMEOUT = 30
 MAX_STOPS = 150
 SAFE_CALLS = {"toString", "length", "isEmpty", "cast"}
+# the forms of hitCondition (T-5.3)
+HITS = {"": lambda i, k: i == k, "== ": lambda i, k: i == k, "> ": lambda i, k: i > k, ">=": lambda i, k: i >= k,
+        "< ": lambda i, k: i < k, "<=": lambda i, k: i <= k, "%": lambda i, k: i % k == 0}
 TAG = re.compile(r'^print\("([a-z]+\d+)[ "]')
 
 
@@ -230,7 +234,7 @@ def session(crescc, n, seed, work):
         for line in candidates[:rng.randint(1, 8)]:
             tag, arg = prints[line]
             printed = count_of(stdout, tag)
-            choice = rng.choice(("plain", "plain", "true", "false", "frame", "unknown", "hit", "log"))
+            choice = rng.choice(("plain", "plain", "true", "false", "frame", "unknown", "number", "hit", "hit", "log"))
             item = {"line": line}
             if choice == "true":
                 item["condition"] = "true"
@@ -240,10 +244,13 @@ def session(crescc, n, seed, work):
                 item["condition"] = "1 + 1 == 2"
             elif choice == "unknown":
                 item["condition"] = "zz_unknown > 0"
+            elif choice == "number":
+                item["condition"] = "1 + 1"
             elif choice == "hit":
-                k = rng.randint(1, 3)
-                item["hitCondition"] = str(k)
-                choice = f"hit{k}"
+                k, form = rng.randint(1, 3), rng.choice(list(HITS))
+                item["hitCondition"] = f"{form}{k}"
+                choice = f"hit {form}{k}"
+                printed = sum(HITS[form](i, k) for i in range(1, printed + 1))
             elif choice == "log":
                 item["logMessage"] = f"LOG{line} {{1 + 1}}"
             bps[line] = item
@@ -263,6 +270,9 @@ def session(crescc, n, seed, work):
         response = client.request("setBreakpoints", {"source": {"path": str(program)}, "breakpoints": list(bps.values())})
         if not response.get("success") or len(response["body"]["breakpoints"]) != len(bps):
             raise Finding(f"setBreakpoints returned {response!r}")
+        never = {line for line, b in zip(bps, response["body"]["breakpoints"]) if not b["verified"]}
+        if never and kind == "count":
+            raise Finding(f"breakpoints at print lines are not verified: {response!r}")
         client.request("setExceptionBreakpoints", {"filters": ["uncaught", "errors"]})
         client.request("configurationDone")
         stops = {line: 0 for line in bps}
@@ -294,6 +304,8 @@ def session(crescc, n, seed, work):
             top = frames[0]
             if body.get("reason") == "breakpoint":
                 line = top["line"]
+                if line in never and top.get("source", {}).get("name") == program.name:
+                    raise Finding(f"stopped at the breakpoint in line {line}, which is not verified")
                 if kind == "count":
                     if line not in stops:
                         raise Finding(f"stopped at line {line} without a breakpoint there")
@@ -356,18 +368,13 @@ def session(crescc, n, seed, work):
                         if n_log != printed and not (tolerant and n_log >= printed):
                             raise Finding(f"line {line} ({tag}): log message {n_log} times, the line printed {printed} times")
                         continue
-                    if choice == "false":
-                        expect = 0
-                    elif choice.startswith("hit"):
-                        expect = 1 if printed >= int(choice[3:]) else 0
-                    else:
-                        expect = printed
-                    if got < expect or (got > expect and not tolerant and not choice.startswith("hit")) \
-                            or (choice.startswith("hit") and got > 1):
+                    expect = 0 if choice == "false" else printed
+                    if got < expect or (got > expect and not tolerant):
                         raise Finding(f"line {line} ({tag}, {choice}): {got} stops, the line printed {printed} times")
         try:
             client.request("disconnect")
-            client.process.stdin.close()
+            if n % 2:
+                client.process.stdin.close()
             if client.process.wait(timeout=TIMEOUT) != 0:
                 raise Finding(f"crescc dap ended with exit code {client.process.returncode} after disconnect")
         except subprocess.TimeoutExpired:

@@ -42,7 +42,7 @@ Status-Kürzel: **[E]** ausdrücklich entschieden, **[A]** vorgeschlagen und ohn
 - [E] Drei Besitzformen: `own` (eindeutiger Besitz, Übergabe per Move), `shared` (Referenzzählung), `weak` (schwache Referenz, gegen Zyklen). Shared wird nie implizit abgeleitet.
 - [E] Parameter ohne Markierung sind geliehen (Borrow) und nur lesbar. Objekte werden nie implizit kopiert; Kopieren ist explizit.
 - [E] Borrows dürfen nicht in Feldern gespeichert werden. Es gibt deshalb keine Lifetime-Annotationen.
-- [A] Folge daraus: Felder und lokale Variablen ohne Markierung besitzen ihr Objekt eindeutig. `own` steht nur an Parametern und Lambdas; `shared` und `weak` können überall stehen. (Überholt am 23.12.2026: `own` darf überall stehen, wo ein Wert besessen wird.)
+- [A] Folge daraus: Felder und lokale Variablen ohne Markierung besitzen ihr Objekt eindeutig. `own` steht nur an Parametern und Lambdas; `shared` und `weak` können überall stehen. (Überholt am 23.12.2026: `own` darf überall stehen, wo ein Wert besessen wird. Vor einer Schleifenvariable, hinter `ref` und `as`, in `cast<…>`, neben `mut` und vor einem Teil eines zerlegenden Lambda-Parameters ist es seit dem 24.12.2026 ein Syntaxfehler.)
 - [E] Veränderbar geliehen wird mit dem Schlüsselwort `mut` vor dem Parametertyp markiert: `void rename(mut Foo f)` (geändert am 22.11.2026, vorher `Foo& f`).
 - [A] An der Aufrufstelle steht ebenfalls `mut`: `rename(mut foo)`.
 - [A] Nur geliehene Parameter werden markiert. Lokale Variablen und Felder sind ohne Markierung veränderbar.

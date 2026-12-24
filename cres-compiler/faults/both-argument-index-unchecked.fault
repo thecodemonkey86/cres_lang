@@ -76,11 +76,11 @@ cause: While an argument whose own root was locked was evaluated, no place in it
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres
 <<<<
-            i64 root = PlaceRt::isName(target) ? -1 : rootOf(target);
-            if (root >= 0) {
-                discard emit(Vo::CHECKREAD, root, 1, 0, target.line);
+        i64 root = PlaceRt::isName(target) ? -1 : rootOf(target);
+        if (root >= 0) {
+            discard emit(Vo::CHECKREAD, root, 1, 0, target.line);
 ====
-            i64 root = bound || PlaceRt::isName(target) ? -1 : rootOf(target);
-            if (root >= 0) {
-                discard emit(Vo::CHECKREAD, root, 1, 0, target.line);
+        i64 root = bound || PlaceRt::isName(target) ? -1 : rootOf(target);
+        if (root >= 0) {
+            discard emit(Vo::CHECKREAD, root, 1, 0, target.line);
 >>>>

@@ -436,6 +436,17 @@ public:
         return e.kind == "name" && localName(e.text) && sharedAt(e);
     }
 
+    // Bindet die verborgene Variable name (Umschreibung einer Kette) eine Quelle? Sie leiht den Ort
+    // und sperrt ihn; ein als shared D geschriebener Teil hält dagegen einen eigenen Verweis (R-8.23)
+    static bool namesSource(string name) {
+        for (string p : ["$seqs", "$seqz", "$seqk", "$seqr", "$seqg"]) {
+            if (name.startsWith(p)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // Trägt für die Anweisung oder Bedingung e ein, was changesLater braucht
     void noteLongRefs(Node e) mut {
         string[] roots = [];

@@ -1177,6 +1177,29 @@ int rt_combine(int st, int d) {
     return d;
 }
 
+int rt_drop_ret(int st, rv* ret) {
+    rv v = *ret;
+    *ret = rv_void();
+    return rt_combine(st, rt_drop(v));
+}
+
+/* wie rt_combine, während ein return mit dem Wert *ret läuft: Ersetzt ihn ein Programmfehler, endet
+ * der schon berechnete Wert sofort (R-9.11) */
+int rt_combine_ret(int st, int d, rv* ret) {
+    if (st == ST_RET && d == ST_FATAL) return rt_drop_ret(ST_FATAL, ret);
+    return rt_combine(st, d);
+}
+
+int rt_undo(int64_t mark, rv v, int st) {
+    st = rt_trelease(mark, st);
+    return rt_combine(st, rt_drop(v));
+}
+
+int rt_drop_args(int st, const rv* args, int n) {
+    for (int i = n - 1; i >= 0; i--) st = rt_combine(st, rt_drop(args[i]));
+    return st;
+}
+
 /* M52: Die Stapelspur der laufenden Exception gehört rt_exc_trace. Ein neuer Wurf gibt die alte
  * frei; wer die Spur aufbewahrt (finally, Destruktoren, Threads), nimmt sie mit rt_trace_take
  * heraus und setzt sie mit rt_trace_put wieder ein oder gibt sie mit rt_trace_free frei. */
@@ -2119,6 +2142,14 @@ int rt_trelease_slow(int64_t mark, int st) {
     return st;
 }
 
+int rt_trelease_ret_slow(int64_t mark, int st, rv* ret) {
+    while (ntemps > mark) {
+        rv t = temps[--ntemps];
+        st = rt_combine_ret(st, rt_drop(t), ret);
+    }
+    return st;
+}
+
 void rt_tdiscard(int64_t mark) {
     if (ntemps > mark) ntemps = mark;
 }
@@ -2375,7 +2406,16 @@ int rt_to_weak(rv* v) {
         rv old = *v;
         o->weak++;
         v->form = F_WEAK;
-        if (old.form == F_SHARED) return rt_drop(old);
+        if (old.form == F_SHARED) {
+            int st = rt_drop(old);
+            /* der neue Verweis ist noch bei niemandem angekommen (R-9.11) */
+            if (st) {
+                rv w = *v;
+                *v = rv_null();
+                st = rt_combine(st, rt_drop(w));
+            }
+            return st;
+        }
     }
     return ST_OK;
 }
@@ -3225,9 +3265,8 @@ static int run_dtor(RObj* o, const RClass* c) {
         running = rt_take_exc();
         trace = rt_trace_take();
     }
-    rt_shield++;
+    rt_shield++;            /* auch describe() und der Destruktor einer Exception, die ihn verlässt */
     int st = c->dtor(o);
-    rt_shield--;
     if (st == ST_THROW) {
         rv ex = rt_take_exc();
         rv msg;
@@ -3240,6 +3279,7 @@ static int run_dtor(RObj* o, const RClass* c) {
         rt_drop(msg);
         rt_drop(ex);
     }
+    rt_shield--;
     if (unwinding) {
         rt_exc = running;
         rt_trace_put(trace);
