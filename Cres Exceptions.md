@@ -82,7 +82,7 @@ Own exceptions inherit directly or indirectly from `Exception` and may have furt
 
 **R-9.12 (Destructors).** Destructors run unwinding as they normally leave a block, leaving an exception to a destructor is a program error (R-9.2).
 
-**R-9.13 (Constructors).** If a constructor is thrown, the object is never finished; the fields already set and, if the base constructor was already finished, the base part are released; the destructors of the base classes run. The destructor of the class itself does not run. `copy` The same applies.
+**R-9.13 (Constructors).** If a constructor throws, the object was never finished. The fields already set and, if the base constructor had already finished, the base part are released; the destructors of the base classes run. The destructor of the class itself does not run. If the base constructor throws, the fields of the subclass are already set (R-7.6) and are released first; if the body throws before that, there is no base part yet. The same applies to `copy`.
 
 ## 6. Program Error and Program End
 

@@ -1,0 +1,124 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.6, R-7.8, R-7.3
+// Aussage: R-7.6/a, R-7.6/b, R-7.6/c
+// Erwartet: Ausgabe "C.init\nB.init\nB.before\n+pb\nB.arg\nA.init\nA b41! 42\n+pa\nC a=1 b=2 text=b41 d=4 null\nB.after 1\nC.body 4 b41C\n+pc\n~C\n~B a=1 b=2 text=b41C d=4 set\n~A C\n-pc\n-pb\n-pa\n--\nD.init\nC.init\nB.init\nB.before\n+pb\nB.arg\nA.init\nA b41! 42\n+pa\nD5 a=1 b=2 text=b41 d=4 null\nB.after 1\nC.body 4 b41D5\n+pc\n~C\n~B a=1 b=2 text=b41D5 d=4 set\n~A D5\n-pc\n-pb\n-pa"; Exit-Code 0
+// Jede Klasse setzt zuerst ihre eigenen Felder, dann läuft der Basiskonstruktor, dann der Rest des
+// Rumpfs. Eine virtuelle Methode, die ein Basiskonstruktor ruft, findet deshalb gesetzte Felder. Die
+// Argumente von : base(…) werden erst ausgewertet, wenn der Basiskonstruktor läuft.
+class Log {
+public:
+    static i64 log(string s, i64 v) {
+        print(s);
+        return v;
+    }
+}
+
+class Part {
+public:
+    string n;
+
+    constructor(string n) {
+        this.n = n;
+        print("+" + n);
+    }
+
+    destructor() {
+        print("-" + n);
+    }
+}
+
+class A {
+public:
+    i64 a = Log::log("A.init", 1);
+    Part pa;
+
+    constructor(string s, i64 k) {
+        print("A " + s + " " + k.toString());
+        pa = new Part("pa");
+        print(name() + " " + show());
+    }
+
+    virtual string name() {
+        return "A";
+    }
+
+    virtual string show() {
+        return "a=" + a.toString();
+    }
+
+    destructor() {
+        print("~A " + name());
+    }
+}
+
+class B : A {
+public:
+    i64 b = Log::log("B.init", 2);
+    string text;
+    Part pb;
+
+    constructor(i64 x) : base(text + "!", Log::log("B.arg", b + x)) {
+        i64 y = x + 1;
+        text = "b" + y.toString();
+        print("B.before");
+        pb = new Part("pb");
+        print("B.after " + a.toString());
+        text = text + name();
+    }
+
+    override string name() {
+        return "B";
+    }
+
+    override string show() {
+        return base.show() + " b=" + b.toString() + " text=" + text;
+    }
+
+    destructor() {
+        print("~B " + show());
+    }
+}
+
+class C : B {
+public:
+    i64 c = Log::log("C.init", 3);
+    i64 d = c + 1;
+    Part? pc;
+
+    constructor() : base(d * 10) {
+        print("C.body " + d.toString() + " " + text);
+        pc = new Part("pc");
+    }
+
+    override string name() {
+        return "C";
+    }
+
+    override string show() {
+        return base.show() + " d=" + d.toString() + (pc == null ? " null" : " set");
+    }
+
+    destructor() {
+        print("~C");
+    }
+}
+
+class D : C {
+public:
+    i64 e = Log::log("D.init", 5);
+
+    override string name() {
+        return "D" + e.toString();
+    }
+}
+
+i32 main(string[] args) {
+    {
+        C c = new C();
+    }
+    print("--");
+    {
+        D d = new D();
+    }
+    return 0;
+}

@@ -259,6 +259,17 @@ R-5.24/d bis /p stehen in Kapitel 5, Abschnitt „Schreibrecht eines Ergebnisses
 | R-7.4/b | In einer Methode ohne `mut` ist `this` ein lesender Borrow. | abgelehnt |
 | R-7.4/c | In einer `mut`-Methode, im Konstruktor, im Destruktor und in `copy` ist `this` ein veränderbarer Borrow. | Laufzeit |
 
+### R-7.6 Ablauf der Erzeugung
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-7.6/a | Zuerst laufen die Feldinitialisierer der Klasse in Deklarationsreihenfolge, dann der Rumpf bis zum Ende der Anweisung auf seiner obersten Ebene, nach der jedes nicht nullbare Feld der Klasse gesetzt ist, dann der Basiskonstruktor, dann der Rest des Rumpfs. | angenommen, Laufzeit |
+| R-7.6/b | Haben nach den Initialisierern schon alle Felder einen Wert, läuft der Basiskonstruktor vor der ersten Anweisung; ohne `: base(…)` läuft der parameterlose. | angenommen, Laufzeit |
+| R-7.6/c | Die Argumente von `: base(…)` werden erst ausgewertet, wenn der Basiskonstruktor läuft; sie lesen Parameter und eigene Felder. | angenommen, Laufzeit |
+| R-7.6/d | Die Variablen des Rumpfs sehen sie nicht. | abgelehnt |
+| R-7.6/e | Während der Basiskonstruktor läuft, ist kein eigenes Feld geliehen, auch nicht an ein Argument; ein `string` aus einem Feld ist ein Wert und bleibt derselbe, wenn eine virtuelle Methode das Feld ändert. | abgelehnt, Laufzeit |
+| R-7.6/f | Auch der ohne `: base(…)` gerufene Basiskonstruktor muss sichtbar sein (R-7.2). | abgelehnt |
+
 ### R-7.7 Vollständige Initialisierung
 
 | Aussage | Inhalt | Pflichten |
@@ -267,6 +278,15 @@ R-5.24/d bis /p stehen in Kapitel 5, Abschnitt „Schreibrecht eines Ergebnisses
 | R-7.7/b | Ein Weg, der mit `throw` oder `fail` endet, braucht nichts zu setzen. | Laufzeit |
 | R-7.7/c | Ein `finally`-Block um ein `return` herum läuft noch vor dem Ende: Was er setzt, gilt an diesem `return` als gesetzt. | abgelehnt, Laufzeit |
 | R-7.7/d | Ein Feld setzen auch ein Tupelziel, jeder Zweig von `switch`, `try` mit jedem `catch` und eine Zuweisung vor `break` in `while (true)`. | Laufzeit |
+| R-7.7/e | In einem Feldinitialisierer sind nur die Felder der eigenen Klasse gesetzt, die weiter oben stehen und selbst einen haben; ein anderes Feld, ein Methodenaufruf auf `this` und `this` selbst sind ein Fehler (R-7.3). | angenommen, abgelehnt |
+| R-7.7/f | Bevor der Basiskonstruktor gelaufen ist, auch in den Argumenten von `: base(…)`, ist ein geerbtes Feld weder lesbar noch schreibbar, und `this` ist nur der Zugang zu den eigenen Feldern. | abgelehnt |
+| R-7.7/g | Ein `return` vor dem Basiskonstruktor ist ein Fehler. | abgelehnt |
+
+### R-7.10 Kopierdeklaration (Teil über die Reihenfolge)
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-7.10/a | Eine Kopierdeklaration läuft nach denselben Schritten wie ein Konstruktor (R-7.6); an die Stelle des Basiskonstruktors tritt das `copy` der Basisklasse mit demselben `other`. | Laufzeit |
 
 ### R-8.2 Von links nach rechts
 
@@ -413,6 +433,13 @@ Nur diese Teile von R-8.24; doppelte Marken, Vollständigkeit und gleiche Bindun
 | R-8.27/b | In unerreichbarem Code prüft der Compiler Namen und Typen, nicht die Regeln für Besitz und Leihen (F-13). | angenommen |
 
 Entscheidung: §24f (F-13, 17.12.2026).
+
+### R-9.13 Konstruktoren und Exceptions
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-9.13/a | Wirft ein Konstruktor oder eine Kopierdeklaration, laufen die Destruktoren der Basisklassen, deren Konstruktor fertig war; der Destruktor der Klasse selbst läuft nicht. | Laufzeit |
+| R-9.13/b | Danach werden alle schon gesetzten Felder freigegeben, die der Unterklassen zuerst, auch wenn der Basiskonstruktor wirft. | Laufzeit |
 
 ### R-13.142 Lesegrenze einer Verbindung
 

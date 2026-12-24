@@ -2449,6 +2449,12 @@ impl Program {
                     self.error(file, d.span, "R-7.6", format!(
                         "{} has no parameterless constructor. Declare a constructor with : base(…)", self.defs[b].name));
                 }
+            } else if self.defs[b].ctors.iter().any(|c| c.params.is_empty() && c.access == Access::Private) {
+                // R-7.2: Auch der ohne : base(…) gerufene Basiskonstruktor muss sichtbar sein
+                let hidden: Vec<Span> = if d.ctors.is_empty() { vec![d.span] } else { d.ctors.iter().filter(|c| !c.calls_base).map(|c| c.span).collect() };
+                for span in hidden {
+                    self.error(file, span, "R-7.2", format!("The parameterless constructor of {} is private", self.defs[b].name));
+                }
             }
         }
     }

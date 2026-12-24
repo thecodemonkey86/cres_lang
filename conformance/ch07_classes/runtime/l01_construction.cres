@@ -1,6 +1,6 @@
 // Konformitätstest Kapitel 7 – Laufzeit.
 // Regel: R-7.6, R-7.8
-// Erwartet: Ausgabe "Base.feld\nBase.konstruktor\nDerived.feld\nDerived.konstruktor\nDerived"; Exit-Code 0
+// Erwartet: Ausgabe "Derived.feld\nBase.feld\nBase.konstruktor\nDerived.konstruktor\nDerived"; Exit-Code 0
 class Log {
 public:
     static string log(string s) {

@@ -68,7 +68,8 @@ public:
         l.hasSelf = true;
         l.openScope();
         if (node != null) {
-            l.collectCells(node.kids[node.kids.length - 1]);
+            // auch die Lambdas in den Argumenten von : base(…)
+            l.collectCells(node);
             for (Node p : node.kids[0].kids) {
                 i64 t = l.declTy(p.kids[1].id);
                 if (t < 0) {
@@ -78,32 +79,43 @@ public:
             }
         }
         l.setRet(-1);
-        l.f.baseDone = l.reg(Vk::I, Tag::BOOL);
-        i64 bd = l.f.baseDone;
-        discard l.emit(Vo::KI, bd, 0, 0, 0);
-        if (baseCls >= 0) {
-            l.baseCall(node, baseCls);
-        }
+        l.startBase();
         discard l.emit(Vo::INITFIELDS, cls, 0, 0, 0);
         if (node != null) {
-            l.body(node.kids[node.kids.length - 1]);
+            l.ctorBody(node, baseCls, "");
         } else {
+            if (baseCls >= 0) {
+                l.baseCall(null, baseCls, "");
+            }
             l.closeFunc();
         }
         return l.finish();
     }
 
-    // Destruktor- oder copy-Rumpf; arg: Name des Parameters von copy oder ""
-    static shared VmFunc special(shared Checker c, string label, Node bodyNode, string arg, i64 cls, i64 file, bool debug, bool check) {
-        VmLower l = new VmLower(c, label, cls, cls, file, debug, check);
+    // Destruktor
+    static shared VmFunc dtor(shared Checker c, Node bodyNode, i64 cls, i64 file, bool debug, bool check) {
+        VmLower l = new VmLower(c, "destructor", cls, cls, file, debug, check);
         l.hasSelf = true;
         l.collectCells(bodyNode);
         l.openScope();
-        if (arg != "") {
-            l.param(arg, -1);
-        }
         l.setRet(-1);
         l.body(bodyNode);
+        return l.finish();
+    }
+
+    // Kopierdeklaration (Knoten "copy"): Ablauf wie bei einem Konstruktor (R-7.10), statt des
+    // Basiskonstruktors läuft copy der Basisklasse
+    static shared VmFunc copying(shared Checker c, Node decl, i64 cls, i64 file, i64 baseCls, bool debug, bool check) {
+        VmLower l = new VmLower(c, "copy", cls, cls, file, debug, check);
+        l.hasSelf = true;
+        l.collectCells(decl);
+        l.openScope();
+        string arg = decl.kids[0].kids[1].text;
+        l.param(arg, -1);
+        l.setRet(-1);
+        l.startBase();
+        discard l.emit(Vo::INITFIELDS, cls, 0, 0, 0);
+        l.ctorBody(decl, baseCls, arg);
         return l.finish();
     }
 
@@ -1056,6 +1068,44 @@ private:
     void closeFunc() mut {
         closeScope();
         discard emit(Vo::LEAVE, 0, 0, 0, 0);
+    }
+
+    // Register, das festhält, ob der Basisanteil fertig ist (R-9.13)
+    void startBase() mut {
+        i64 bd = reg(Vk::I, Tag::BOOL);
+        f.baseDone = bd;
+        discard emit(Vo::KI, bd, 0, 0, 0);
+    }
+
+    // Rumpf eines Konstruktors oder einer Kopierdeklaration (arg: deren Parameter, sonst "").
+    // R-7.6: Der Basisanteil entsteht nach der Anweisung, die das letzte eigene Feld setzt (basePos
+    // aus der Prüfung); seine Argumente sehen die Variablen des Rumpfs nicht.
+    void ctorBody(Node decl, i64 baseCls, string arg) mut {
+        shared Checker c = this.c;
+        ref Node b = decl.kids[decl.kids.length - 1];
+        i64 pos = baseCls >= 0 && decl.id >= 0 ? c.rt.basePos[decl.id] : -1;
+        i64 mark = vNames.length;
+        i64 n = b.kids.length;
+        line = b.line;
+        for (i64 i = 0; i <= n; i++) {
+            if (i == pos) {
+                string[] names = [];
+                for (i64 k = mark; k < vNames.length; k++) {
+                    names.push(replace(mut vNames[k], ""));
+                }
+                i64 saved = next;
+                line = decl.line;
+                baseCall(decl, baseCls, arg);
+                next = saved;
+                for (i64 k = mark; k < vNames.length; k++) {
+                    vNames[k] = names[k - mark];
+                }
+            }
+            if (i < n) {
+                statement(b.kids[i]);
+            }
+        }
+        closeFunc();
     }
 
     // ---------------------------------------------------------- Ausgänge
@@ -5369,12 +5419,26 @@ private:
         return internal("new ohne Konstruktor");
     }
 
-    // Argumente des Basiskonstruktors, dann der Basisanteil (CTORBASE)
-    void baseCall(Node? node, i64 baseCls) mut {
+    // Argumente des Basiskonstruktors, dann der Basisanteil (CTORBASE); in einer Kopierdeklaration
+    // mit dem Parameter copyArg die der Basisklasse
+    void baseCall(Node? node, i64 baseCls, string copyArg) mut {
         shared Checker c = this.c;
         shared VmSite s = newSite(-1, 7);
         s.def = baseCls;
         s.index = -2;
+        if (copyArg != "") {
+            s.index = -3;
+            i64 vi = lookupVar(copyArg);
+            i64 r = vRegs[vi];
+            if (vKinds[vi] == Vk::C) {
+                i64 cell = r;
+                r = reg(Vk::V, -1);
+                discard emit(Vo::CELLGET, r, cell, 0, 0);
+            }
+            s.args.push(r);
+            s.kinds.push(Vk::V);
+            s.tags.push(-1);
+        }
         i64 m = -1;
         // R-8.19: mut-Argumente mit Grundtyp wie bei einem gewöhnlichen Aufruf zurückschreiben
         i64 from = wbFrom;

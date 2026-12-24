@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.2, R-7.6
+// Aussage: R-7.6/f
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der parameterlose Basiskonstruktor ist privat).
+class Base {
+public:
+    i64 n = 1;
+
+    static Base make() {
+        return new Base();
+    }
+
+private:
+    constructor() {
+        n = 2;
+    }
+}
+
+class Derived : Base {
+public:
+    i64 m;
+
+    constructor(i64 m) { // FEHLER
+        this.m = m;
+    }
+}

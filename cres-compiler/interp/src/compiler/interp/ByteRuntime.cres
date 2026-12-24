@@ -1494,13 +1494,22 @@ public:
         shared Obj n = nb;
         register(n);
         Natives::copyNative(mut this, o, n);
-        // copy-Rümpfe von der Wurzel bis zur Klasse des Objekts (R-7.11)
+        // R-7.10, R-7.11: Die Kopierdeklaration der Klasse gibt den Feldern ihre Anfangswerte, ruft die
+        // der Basisklasse und räumt auf, wenn sie abbricht (R-9.13)
+        bool copied = false;
+        try {
+            copied = VmCode::copyBody(mut this, n, d, v);
+        } catch (Unwind u) {
+            n.alive = false;
+            n.bv = null;
+            throw u;
+        }
+        if (copied) {
+            return Val::ofObj(n, Tag::OWN);
+        }
         for (i64 li = 0; li < lay.levelDef.length; li++) {
-            i64 cd = lay.levelDef[li];
-            initFields(n, cd);
-            if (!VmCode::copyBody(mut this, n, cd, v)) {
-                copyFields(o, n, lay.levelStart[li], lay.levelEnd[li]);
-            }
+            initFields(n, lay.levelDef[li]);
+            copyFields(o, n, lay.levelStart[li], lay.levelEnd[li]);
         }
         return Val::ofObj(n, Tag::OWN);
     }
@@ -1604,7 +1613,7 @@ public:
         return -1;
     }
 
-    // new C(…): Basisanteil, Feldinitialisierer, Konstruktorrumpf (R-7.6, R-9.13)
+    // new C(…): Feldinitialisierer und Konstruktorrumpf mit dem Basisanteil (R-7.6, R-9.13)
     shared Obj newObject(i64 d, i64 ctorMember, shared Val[] args) mut {
         shared Lay lay = layout(d);
         Obj ob = new Obj(d);

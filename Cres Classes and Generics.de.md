@@ -17,7 +17,7 @@ Alle Festlegungen sind entschieden (siehe „Cres Designentscheidungen“, Absch
 
 Mixin-Importe stehen außerhalb der Sichtbarkeitsregeln; die Methoden eines Mixins sind immer `public` (R-7.18).
 
-**R-7.3 (Felder).** Ein Feld kann einen Initialisierer haben (`i32 count = 0;`). Initialisierer werden beim Erzeugen in Deklarationsreihenfolge ausgewertet (R-7.6). `static const`-Felder brauchen einen Wert, der zur Compilezeit feststeht; veränderbare statische Felder gibt es nicht.
+**R-7.3 (Felder).** Ein Feld kann einen Initialisierer haben (`i32 count = 0;`). Initialisierer werden beim Erzeugen in Deklarationsreihenfolge ausgewertet (R-7.6). Ein Initialisierer liest von `this` nur Felder der eigenen Klasse, die weiter oben stehen und selbst einen haben; ein anderes Feld, ein geerbtes, ein Methodenaufruf auf `this` und `this` selbst sind dort ein Fehler (R-7.7). `static const`-Felder brauchen einen Wert, der zur Compilezeit feststeht; veränderbare statische Felder gibt es nicht.
 
 **R-7.4 (this).** In Methoden, Konstruktoren, Destruktor und `copy` bezeichnet `this` das aktuelle Objekt. In einer Methode ohne `mut` ist es ein lesender Borrow, in einer `mut`-Methode, im Konstruktor, im Destruktor und in `copy` ein veränderbarer Borrow (Kapitel 5). Statische Methoden haben kein `this`.
 
@@ -25,20 +25,53 @@ Mixin-Importe stehen außerhalb der Sichtbarkeitsregeln; die Methoden eines Mixi
 
 **R-7.5 (Konstruktoren).** Eine Klasse kann mehrere Konstruktoren mit verschiedenen Parameterlisten haben; `new C(args)` wählt einen nach den Regeln für Überladen (Abschnitt 5). Hat eine Klasse keinen Konstruktor, bekommt sie einen parameterlosen, wenn jedes Feld einen Initialisierer hat oder nullbar ist; sonst ist `new C()` ein Fehler.
 
-**R-7.6 (Ablauf der Erzeugung).** `new C(args)` läuft in dieser Reihenfolge ab:
-1. Der Basiskonstruktor: der mit `: base(…)` genannte, sonst der parameterlose der Basisklasse. Hat die Basisklasse keinen parameterlosen Konstruktor, ist `: base(…)` Pflicht.
-2. Die Feldinitialisierer der Klasse in Deklarationsreihenfolge.
-3. Der Rumpf des Konstruktors.
+**R-7.6 (Ablauf der Erzeugung).** `new C(args)` läuft in dieser Reihenfolge ab (geändert am 24.12.2026):
+1. Die Feldinitialisierer der Klasse in Deklarationsreihenfolge.
+2. Der Rumpf des Konstruktors bis zum Ende der ersten Anweisung auf seiner obersten Ebene, nach der jedes nicht nullbare Feld der Klasse gesetzt ist (R-7.7). Haben schon alle einen Wert, ist das keine Anweisung.
+3. Der Basiskonstruktor nach denselben Schritten: der mit `: base(…)` genannte, sonst der parameterlose der Basisklasse. Hat die Basisklasse keinen parameterlosen Konstruktor, ist `: base(…)` Pflicht; auch der ohne `: base(…)` gerufene muss sichtbar sein (R-7.2).
+4. Der Rest des Rumpfs.
+
+Die Argumente von `: base(…)` werden erst in Schritt 3 ausgewertet. Sie sehen die Parameter und die eigenen Felder, nicht die Variablen des Rumpfs. Der Basiskonstruktor kann über eine virtuelle Methode auch die eigenen Felder ändern (R-7.8); solange er läuft, ist deshalb keines von ihnen geliehen, auch nicht an ein Argument. Ein Argument kann Zahlen und Texte daraus lesen, `: base(box)` mit einem Feld `Box box` ist ein Fehler (R-5.9). Endet der Rumpf in Schritt 2 mit `throw` oder `fail`, läuft der Basiskonstruktor nicht.
+
+```cres
+class Shape {
+public:
+    string text;
+
+    constructor(string name) {
+        text = name;
+        text = $"{name} with area {area()}";
+    }
+
+    virtual i64 area() { return 0; }
+}
+
+class Rect : Shape {
+public:
+    i64 w;
+    i64 h;
+
+    constructor(i64 w, i64 h) : base("rectangle") {
+        this.w = w;
+        this.h = h;      // the last own field: now the constructor of Shape runs, area() reads w and h
+        print(text);     // rectangle with area 12
+    }
+
+    override i64 area() { return w * h; }
+}
+```
 
 **R-7.7 (Vollständige Initialisierung).** Am Ende des Konstruktors und an jedem `return` darin ist jedes nicht nullbare Feld zugewiesen, auf jedem Weg durch den Rumpf (präzisiert am 22.12.2026). Es gelten dieselben Wege wie bei lokalen Variablen (R-4.46, R-9.17): Ein Ziel in einem Tupel, jeder Zweig von `switch` und eine Zuweisung vor `break` zählen, ein Weg über `throw` oder `fail` braucht nichts zu setzen, und ein `finally`-Block um ein `return` herum läuft noch vor dem Ende. Bevor das der Fall ist, darf `this` nur zum Setzen und Lesen bereits gesetzter Felder verwendet werden: keine Methodenaufrufe auf `this`, keine Übergabe von `this` (Kapitel 5, V-10). Nullbare Felder ohne Initialisierer sind `null`.
 
-**R-7.8 (Virtuelle Aufrufe).** Ist `this` vollständig initialisiert, sind Aufrufe virtueller Methoden im Konstruktor dynamisch: Es läuft die Fassung der tatsächlichen Klasse. Im Basiskonstruktor ist die Unterklasse aber noch nicht initialisiert; dort sind Aufrufe auf `this` deshalb nach R-7.7 ohnehin nicht möglich, solange der Basiskonstruktor läuft.
+Der Basisanteil entsteht erst mit dem Basiskonstruktor (R-7.6). Vorher, also auch in den Argumenten von `: base(…)`, darf ein Konstruktor ein geerbtes Feld weder lesen noch setzen und `this` nicht anders verwenden, auch wenn alle eigenen Felder gesetzt sind; ein `return` ist dort ein Fehler. In einem Feldinitialisierer gelten nur die Felder als gesetzt, die R-7.3 nennt.
+
+**R-7.8 (Virtuelle Aufrufe).** Ist `this` vollständig initialisiert, sind Aufrufe virtueller Methoden im Konstruktor dynamisch: Es läuft die Fassung der tatsächlichen Klasse. Das gilt auch im Basiskonstruktor. Er läuft erst, wenn jede Unterklasse ihre Felder gesetzt hat (R-7.6); eine Methode der Unterklasse findet dort also ein vollständiges Objekt vor, nur der Rest des Rumpfs der Unterklasse steht noch aus.
 
 ## 3. Destruktor und Kopie
 
 **R-7.9 (Destruktor).** Ein Destruktor `destructor() { … }` hat keine Parameter und wird nie direkt aufgerufen. Bei der Freigabe laufen die Destruktoren von der tatsächlichen Klasse bis zur obersten Basisklasse, danach werden die Felder freigegeben (Kapitel 5, V-7). Aufrufe virtueller Methoden im Destruktor sind dynamisch, denn die Felder abgeleiteter Klassen leben zu diesem Zeitpunkt noch. Verlässt eine Exception einen Destruktor, endet das Programm (V-11).
 
-**R-7.10 (Kopierdeklaration).** `copy(C other) { … }` legt fest, wie eine Kopie von `C` entsteht. `other` ist ein lesender Borrow. Der Rumpf initialisiert `this` wie ein Konstruktor (R-7.7). Hat die Basisklasse ein `copy`, wird zuerst deren `copy` für den Basisanteil ausgeführt; hat sie keines, ist `copy` in der Unterklasse ein Fehler.
+**R-7.10 (Kopierdeklaration).** `copy(C other) { … }` legt fest, wie eine Kopie von `C` entsteht. `other` ist ein lesender Borrow. Der Rumpf initialisiert `this` wie ein Konstruktor, nach denselben Schritten (R-7.6, R-7.7). An die Stelle des Basiskonstruktors tritt das `copy` der Basisklasse mit demselben `other`: Es läuft, sobald alle eigenen Felder gesetzt sind. Hat die Basisklasse keines, ist `copy` in der Unterklasse ein Fehler.
 
 **R-7.11 (Kopie ist virtuell).** `copy(a)` wählt die Kopierdeklaration nach der tatsächlichen Klasse des Objekts. Das Ergebnis hat den statischen Typ von `a` als `own`-Wert und ist ein vollständiges Objekt der tatsächlichen Klasse. Deshalb gilt: Hat eine Klasse ein `copy`, muss jede Unterklasse ein eigenes `copy` haben. Hat die statische Klasse von `a` kein `copy`, ist `copy(a)` ein Fehler. `a` ist geliehen wie ein Argument, solange die Kopierdeklarationen laufen; liegt `a` in einem `shared`-Objekt, ist es so lange lesend gesperrt (Kapitel 5).
 
@@ -52,9 +85,9 @@ Mixin-Importe stehen außerhalb der Sichtbarkeitsregeln; die Methoden eines Mixi
 - `override` verlangt dieselben Parametertypen einschließlich Besitzformen und `mut`, denselben `mut`-Modus der Methode und denselben Rückgabetyp. Die Sichtbarkeit darf nicht enger werden (`public` bleibt `public`).
 - Statische Methoden sind nie virtuell.
 
-**R-7.14 (Abstrakte Klassen).** Eine Klasse mit mindestens einer abstrakten Methode, ob eigen, geerbt oder als nicht erfüllte Mixin-Anforderung, muss `abstract class` sein. Abstrakte Klassen können Konstruktoren haben, aber nicht mit `new` erzeugt werden.
+**R-7.14 (Abstrakte Klassen).** Eine Klasse mit mindestens einer abstrakten Methode, ob eigen, geerbt oder als nicht erfüllte Mixin-Anforderung, muss `abstract class` sein. Abstrakte Klassen können Konstruktoren haben, die eine Unterklasse mit `: base(…)` ruft, aber nicht mit `new` erzeugt werden, auch nicht in ihren eigenen Methoden.
 
-**R-7.15 (Aufruf von Basis-Fassungen).** In einer Methode der Klasse ruft `base.m(…)` die Fassung von `m` aus der Basisklasse auf und `M::m(…)` die aus dem importierten Mixin `M`, beide jeweils für `this`. Außerhalb der Klasse und für andere Objekte als `this` gibt es diese Aufrufe nicht.
+**R-7.15 (Aufruf von Basis-Fassungen).** In einer Methode der Klasse ruft `base.m(…)` die Fassung von `m` aus der Basisklasse auf und `M::m(…)` die aus dem importierten Mixin `M`, beide jeweils für `this`. Hat die Fassung keinen Rumpf (eine abstrakte Methode oder eine Anforderung des Mixins), ist der Aufruf ein Fehler. Außerhalb der Klasse und für andere Objekte als `this` gibt es diese Aufrufe nicht.
 
 ## 5. Überladen
 
@@ -137,9 +170,9 @@ Die Testprogramme liegen in `conformance/ch07_classes/`; geprüft werden sie mit
 | Regeln | Akzeptiert | Abgelehnt |
 |---|---|---|
 | R-7.2 Sichtbarkeit | `a01_classes.cres` | `n01_private_access_from_outside.cres`, `n02_default_visibility_is_private.cres` |
-| R-7.5 – R-7.7 Konstruktoren | `a01_classes.cres` | `n03_no_default_constructor.cres`, `n04_missing_base_call.cres`, `n05_uninitialized_field.cres`, `n69_constructor_returns_early.cres` bis `n73_constructor_switch_misses_case.cres`; Laufzeit `l25_constructor_sets_fields_on_every_path.cres` |
-| R-7.10, R-7.11 copy | `a03_copy.cres` | `n06_missing_copy_in_subclass.cres` |
-| R-7.13, R-7.14 Überschreiben | `a02_inheritance.cres` | `n07_missing_override.cres`, `n08_non_virtual.cres`, `n09_different_mode.cres`, `n10_narrower_visibility.cres`, `n11_instantiate_abstract_class.cres` |
+| R-7.3, R-7.5 – R-7.8 Konstruktoren | `a01_classes.cres`, `a08_base_constructor_after_fields.cres` | `n03_no_default_constructor.cres`, `n04_missing_base_call.cres`, `n05_uninitialized_field.cres`, `n69_constructor_returns_early.cres` bis `n84_field_lent_to_base_constructor.cres`, `n88_private_base_constructor.cres`, `n89_private_base_constructor_without_call.cres`; Laufzeit `l25_constructor_sets_fields_on_every_path.cres`, `l27_base_constructor_after_own_fields.cres`, `l28_base_constructor_calls_down.cres` |
+| R-7.10, R-7.11 copy | `a03_copy.cres` | `n06_missing_copy_in_subclass.cres`, `n90_copy_reads_inherited_field.cres`; Laufzeit `l29_copy_order.cres` |
+| R-7.13 – R-7.15 Überschreiben | `a02_inheritance.cres` | `n07_missing_override.cres`, `n08_non_virtual.cres`, `n09_different_mode.cres`, `n10_narrower_visibility.cres`, `n11_instantiate_abstract_class.cres`, `n85_base_call_without_body.cres` bis `n87_abstract_class_creates_itself.cres`, `n91_mixin_call_before_fields.cres` |
 | R-7.16, R-7.17 Überladen | `a05_overloading.cres` | `n12_return_type_only.cres`, `n13_ownership_only.cres`, `n14_ambiguous.cres`, `n31_literal_branch_does_not_fit.cres`; Laufzeit `l13_argument_typed_by_parameter.cres`, `l14_literal_branches_overload.cres`, `l19_unmet_bound_drops_candidate.cres`; R-4.44: `n60_inference_fixed_types_differ.cres`, `n61_inference_fixed_types_differ_reversed.cres` |
 | R-7.18 – R-7.21 Mixins | `a04_mixins.cres` | `n15_mixin_conflict.cres`, `n16_missing_requirement.cres`, `n17_static_mixin_member.cres`, `n58_generic_mixin_two_type_arguments.cres`, `n59_generic_mixin_two_type_arguments_reversed.cres` |
 | R-7.23 – R-7.28 Generics | `a06_generics.cres`; Laufzeit `l26_class_type_arguments_static.cres` | `n18_new_without_constraint.cres`, `n19_unsatisfied_constraint.cres`, `n20_method_without_constraint.cres` |

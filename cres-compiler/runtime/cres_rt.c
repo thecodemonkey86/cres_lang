@@ -2777,15 +2777,16 @@ int rt_member_len_slow(rv* out, rv ov, int bytes) {
     return rt_internal("length auf diesem Wert");
 }
 
-/* copy (R-7.11): copy-Rümpfe von der Wurzel bis zur Klasse */
+/* copy (R-7.10, R-7.11): Eine Kopierdeklaration gibt den Feldern ihre Anfangswerte, ruft die der
+ * Basisklasse und räumt auf, wenn sie abbricht (R-9.13). */
 static int copy_levels(RObj* n, const RClass* c, rv src) {
+    if (c->copy) return c->copy(n, src);
     if (c->base) {
         int st = copy_levels(n, c->base, src);
         if (st) return st;
     }
     int st = c->init ? c->init(n) : ST_OK;
     if (st) return st;
-    if (c->copy) return c->copy(n, src);
     RObj* o = (RObj*)src.v.p;
     for (int k = c->rfirst; k < c->nraw; k++) FI(n, k) = FI(o, k);
     for (int k = c->first; k < c->nfields; k++) {
@@ -2872,7 +2873,10 @@ int rt_deep_copy(rv* out, rv v) {
         }
         RObj* n = rt_obj_new(o->cls, o->targs, o->ntargs);
         int st = copy_levels(n, o->cls, rv_view(v));
-        if (st) return st;
+        if (st) {
+            rt_obj_fail(n);
+            return st;
+        }
         *out = rv_obj(n, F_OWN);
         return ST_OK;
     }

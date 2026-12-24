@@ -1,0 +1,128 @@
+// Konformitätstest Kapitel 7 – muss übersetzt werden.
+// Regel: R-7.3, R-7.6, R-7.7, R-7.10, R-7.14
+// Aussage: R-7.6/a, R-7.6/b, R-7.6/c, R-7.7/e
+// Der Basiskonstruktor läuft nach der Anweisung, die das letzte eigene Feld setzt. Danach sind die
+// geerbten Felder und this nutzbar, vorher die eigenen Felder. Ein Weg, der vorher mit throw
+// endet, braucht ihn nicht. Ein Initialisierer liest Felder, die weiter oben einen haben.
+package conformance.ch07;
+
+class Base {
+public:
+    i64 n = 1;
+    string name;
+
+    constructor() {
+        name = "base";
+    }
+
+    constructor(i64 n, string name) {
+        this.n = n;
+        this.name = name;
+    }
+
+    copy(Base other) {
+        name = other.name;
+        n = other.n;
+    }
+
+    i64 size() {
+        return n;
+    }
+}
+
+class AfterIf : Base {
+public:
+    i64 a = 2;
+    i64 b = a * 3;
+    i64 c = AfterIf::twice(() => a + b);
+    i64 d;
+
+    constructor(bool big) : base(d + b, "after if") {
+        if (big) {
+            d = 100;
+        } else {
+            d = c;
+        }
+        n = n + size();
+        print(this.name);
+    }
+
+    copy(AfterIf other) {
+        a = other.a;
+        d = other.d;
+        n = n + other.size();
+    }
+
+    static i64 twice(Func<i64> f) {
+        return 2 * f();
+    }
+}
+
+class NothingToSet : Base {
+public:
+    i64? maybe;
+    i64 k = 4;
+
+    constructor() : base(k, "nothing") {
+        maybe = n + size();
+        if (n > 3) {
+            return;
+        }
+        k = 5;
+    }
+
+    copy(NothingToSet other) {
+        k = other.k + n;
+    }
+}
+
+class Throws : Base {
+public:
+    i64 k;
+
+    constructor(i64 k) {
+        if (k < 0) {
+            throw new Exception("negative");
+        }
+        while (true) {
+            this.k = k;
+            break;
+        }
+        n = this.k;
+    }
+
+    constructor() : base(1, "never") {
+        throw new Exception("never");
+    }
+
+    copy(Throws other) {
+        throw new Exception("no copy");
+    }
+}
+
+abstract class Shape {
+public:
+    string label;
+    i64 cached;
+
+    constructor(string label) {
+        this.label = label;
+        cached = 0;
+        cached = area();
+    }
+
+    abstract i64 area();
+}
+
+class Square : Shape {
+public:
+    i64 side;
+
+    constructor(i64 side) : base("square " + this.side.toString()) {
+        this.side = side;
+    }
+
+    override i64 area() {
+        return side * side;
+    }
+}

@@ -1,0 +1,92 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.13, R-7.6, Kapitel 5 V-14
+// Aussage: R-9.13/a, R-9.13/b
+// Erwartet: Ausgabe "== 0\nok x0\n~C\n~B\n~A\nfrei pc\nfrei pb\nfrei p0\nfrei pa\n== 1\nfrei pc\nfrei pb\nfrei p0\nA vor\n== 2\nfrei pc\nfrei pb\nfrei p0\nfrei pa\nA nach\n== 3\nfrei pc\nfrei p0\nB vor\n== 4\n~A\nfrei pc\nfrei pb\nfrei p0\nfrei pa\nB nach\n== 5\nfrei pc\nC vor\n== 6\n~B\n~A\nfrei pc\nfrei pb\nfrei p0\nfrei pa\nC nach"; Exit-Code 0
+// Wirft ein Konstruktor auf irgendeiner Stufe, laufen die Destruktoren der Klassen, deren
+// Konstruktor fertig war, und alle schon gesetzten Felder werden frei, die der Unterklasse zuerst.
+// Wirft der Rumpf vor der letzten Zuweisung an ein eigenes Feld, lief der Basiskonstruktor nie.
+class Part {
+public:
+    string n;
+
+    constructor(string n) {
+        this.n = n;
+    }
+
+    destructor() {
+        print("frei " + n);
+    }
+}
+
+class A {
+public:
+    Part pa;
+
+    constructor(i64 at) {
+        if (at == 1) {
+            throw new Exception("A vor");
+        }
+        pa = new Part("pa");
+        if (at == 2) {
+            throw new Exception("A nach");
+        }
+    }
+
+    destructor() {
+        print("~A");
+    }
+}
+
+class B : A {
+public:
+    Part p0 = new Part("p0");
+    Part pb;
+
+    constructor(i64 at) : base(at) {
+        if (at == 3) {
+            throw new Exception("B vor");
+        }
+        pb = new Part("pb");
+        if (at == 4) {
+            throw new Exception("B nach");
+        }
+    }
+
+    destructor() {
+        print("~B");
+    }
+}
+
+class C : B {
+public:
+    Part pc;
+    string s;
+
+    constructor(i64 at) : base(at) {
+        pc = new Part("pc");
+        if (at == 5) {
+            throw new Exception("C vor");
+        }
+        s = "x" + at.toString();
+        if (at == 6) {
+            throw new Exception("C nach");
+        }
+    }
+
+    destructor() {
+        print("~C");
+    }
+}
+
+i32 main(string[] args) {
+    for (i64 i = 0; i <= 6; i++) {
+        print("== " + i.toString());
+        try {
+            C c = new C(i);
+            print("ok " + c.s);
+        } catch (Exception e) {
+            print(e.message);
+        }
+    }
+    return 0;
+}

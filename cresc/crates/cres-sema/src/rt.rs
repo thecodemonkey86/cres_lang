@@ -132,6 +132,10 @@ pub struct RuntimeInfo {
     files: Vec<FileRuntimeInfo>,
     /// Basiskonstruktor je Konstruktor (Datei, Position der Deklaration)
     pub base_ctors: HashMap<(usize, Span), Option<MethodInfo>>,
+    /// R-7.6: je Konstruktor und Kopierdeklaration einer Klasse mit Basisklasse die Zahl der
+    /// Anweisungen des Rumpfs, nach denen der Basiskonstruktor (die Kopierdeklaration der
+    /// Basisklasse) läuft; ohne Eintrag führt kein Weg dorthin
+    pub base_pos: HashMap<(usize, Span), usize>,
     /// `return mut e;` in einer Methode, deren Ergebnis kein `ref mut` ist (Datei, Position der
     /// Anweisung): Der Wert wird zurückgegeben, kein Ort (M53).
     pub value_returns: HashSet<(usize, Span)>,

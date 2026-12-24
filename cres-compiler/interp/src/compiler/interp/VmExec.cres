@@ -913,8 +913,15 @@ public:
                 if (o == null) {
                     throw it.internal("Konstruktor ohne Objekt");
                 }
-                i64 member = site.index == -2 ? it.defaultCtor(site.def) : site.index;
-                it.construct(o, site.def, member, args);
+                if (site.index == -3) {
+                    // R-7.10: copy der Basisklasse
+                    if (!VmCode::copyBody(mut it, o, site.def, args[0])) {
+                        throw it.internal("copy der Basisklasse fehlt");
+                    }
+                } else {
+                    i64 member = site.index == -2 ? it.defaultCtor(site.def) : site.index;
+                    it.construct(o, site.def, member, args);
+                }
                 it.ri[fb + b] = 1;
                 break;
             }

@@ -58,8 +58,9 @@ TARGETS = {
                   "sources", "lend_sources",
                   "place_root", "named_root", "place_length", "top_from", "place_up_to", "start_place",
                   "place_below_as", "elems_up_to", "safe_step", "indirect", "index_step",
-                  # R-7.7: die Ausgänge des Konstruktors
-                  "ctor_return", "check_fields_set",
+                  # R-7.6, R-7.7: die Ausgänge des Konstruktors, der Basiskonstruktor, this davor
+                  "ctor_return", "check_fields_set", "ctor_open", "base_ctor_call", "ctor_read", "ctor_this",
+                  "exact_target",
                   # R-4.52: wann shared ein geteiltes Objekt meint
                   "shares", "shares_write", "shares_expr", "push_loan",
                   # R-5.23: woher der Borrow kommt, den eine Methode zurückgibt
@@ -74,7 +75,8 @@ TARGETS = {
         "funcs": ["writable", "writablePath", "lvalue", "consume", "pathInto", "staticName", "staticElement",
                   "staticPlace", "readBase", "rangeSourceLives", "lendRange", "lendBelow", "lendChoice", "indexType",
                   "sourcesOf", "sourcesInto", "hasPlace", "lendSources",
-                  "ctorReturn", "checkFieldsSet", "keep", "shares", "sharesWrite", "pushLoan",
+                  "ctorReturn", "checkFieldsSet", "ctorOpen", "baseCtorCall", "ctorRead", "ctorThis", "noBody",
+                  "keep", "shares", "sharesWrite", "pushLoan",
                   "borrowSource", "rootSource", "stepsMayShare", "noteSource", "copiedElement", "hiddenRoot",
                   "noValue", "sliceStored"],
         # M59: die Form selbst (weitere Dateien desselben Programms)

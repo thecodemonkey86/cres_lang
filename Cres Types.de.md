@@ -242,7 +242,7 @@ Die Konstante steht in der eigenen Klasse oder einer Basisklasse (`N`) oder in e
 
 **R-4.46 (Sichere Initialisierung).** Eine lokale Variable muss auf jedem Weg zugewiesen sein, bevor sie gelesen wird. Es gibt keine Standardwerte; `i32 x; print(x);` ist ein Fehler. `x++` und `x--` lesen die Variable, bevor sie schreiben; vor der ersten Zuweisung sind sie ein Fehler wie `x += 1`.
 
-**R-4.47 (Felder).** Ein nullbares Feld ohne Initialisierer ist `null`. Jedes andere Feld ohne Initialisierer muss im Konstruktor gesetzt werden, bevor `this` anders verwendet wird (V-10 aus Kapitel 5).
+**R-4.47 (Felder).** Ein nullbares Feld ohne Initialisierer ist `null`. Jedes andere Feld ohne Initialisierer muss im Konstruktor gesetzt werden, bevor `this` anders verwendet wird und bevor der Basiskonstruktor läuft (V-10 aus Kapitel 5, R-7.6).
 
 **R-4.48 (var).** `var x = e;` gibt `x` den Typ von `e`, einschließlich Besitzform: `var f = new Foo();` ist `own Foo`, `var s = t;` mit `t : shared Foo` ist `shared Foo`. Ein Literal ohne weiteren Kontext bekommt den Standardtyp aus R-4.7. `var` verlangt einen Initialisierer.
 

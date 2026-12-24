@@ -134,6 +134,27 @@ pub struct Ctx {
     pub tparams: Vec<ParamId>,
 }
 
+/// Welcher Teil von `this` ist schon da?
+#[derive(Clone, Copy, PartialEq)]
+enum CtorStage {
+    /// alles, bis auf die Felder in `ctor_fields`
+    Free,
+    /// Der Basiskonstruktor steht noch aus (R-7.6); nutzbar sind nur die eigenen Felder.
+    BaseOpen,
+    /// ein Feldinitialisierer (R-7.3); nutzbar sind nur eigene Felder mit Initialisierer vor dem
+    /// Feld mit dieser Nummer
+    Init(usize),
+}
+
+/// Ein Ausgang des Konstruktors (`return` oder das Ende)
+struct CtorExit {
+    span: Span,
+    /// die Felder, die dort noch nicht gesetzt sind
+    open: Vec<LocalId>,
+    /// R-7.6: Der Basiskonstruktor lief noch nicht.
+    early: bool,
+}
+
 pub struct Checker<'p> {
     p: &'p mut Program,
     ctx: Ctx,
@@ -157,8 +178,12 @@ pub struct Checker<'p> {
     /// R-7.7 (M53): die Felder, die der Konstruktor setzen muss, mit ihrer Nummer im Fluss
     /// (`unassigned`, bis das Feld auf jedem Weg gesetzt ist). Leer außerhalb eines Konstruktors.
     ctor_fields: Vec<(String, LocalId)>,
-    /// die Ausgänge des Konstruktors (`return`) mit den Feldern, die dort noch nicht gesetzt sind
-    ctor_exits: Vec<(Span, Vec<LocalId>)>,
+    ctor_exits: Vec<CtorExit>,
+    ctor_stage: CtorStage,
+    /// Der nächste `invoke` ruft den Basiskonstruktor: `this` ist erst nach den Argumenten geliehen.
+    base_invoke: bool,
+    /// Ein Argument von `: base(…)` benutzt `this` und ist schon gemeldet.
+    base_uses_this: bool,
     /// das Feld, das die laufende Zuweisung setzt: sein Zugriff im Ziel liest nicht
     ctor_target: Option<String>,
     /// das nächste `this` ist der Empfänger eines Feldzugriffs
@@ -317,6 +342,9 @@ impl<'p> Checker<'p> {
             lambda_cleared: Vec::new(),
             ctor_fields: Vec::new(),
             ctor_exits: Vec::new(),
+            ctor_stage: CtorStage::Free,
+            base_invoke: false,
+            base_uses_this: false,
             ctor_target: None,
             ctor_field_recv: false,
             ref_calls: HashMap::new(),
@@ -499,28 +527,86 @@ impl<'p> Checker<'p> {
                 self.ctor_fields.push((name, id));
             }
         }
-        if let Some(args) = base_args {
-            let base = self.ctx.class.and_then(|d| self.p.defs[d].base.clone());
-            match base {
-                Some(b @ Ty::Named(..)) => {
-                    self.last_target = None;
-                    self.new_object(&b, args, span);
-                    if let Some(Target::Ctor(_, m)) = self.last_target.take() {
-                        let file = self.ctx.file;
-                        self.p.rt.base_ctors.insert((file, span), m);
-                    }
-                }
-                _ => self.err(span, "R-7.6", "The class has no base class"),
+        if !check_fields {
+            self.block(body);
+            self.frames.pop();
+            return;
+        }
+        let base = self.ctx.class.and_then(|d| self.p.defs[d].base.clone()).filter(|b| matches!(b, Ty::Named(..)));
+        if base_args.is_some() && base.is_none() {
+            self.err(span, "R-7.6", "The class has no base class");
+        }
+        self.ctor_stage = if base.is_some() { CtorStage::BaseOpen } else { CtorStage::Free };
+        // R-7.6: Der Basiskonstruktor läuft, sobald alle eigenen Felder gesetzt sind, vor der ersten
+        // Anweisung oder nach einer Anweisung der obersten Ebene
+        self.push_scope();
+        let mark = self.scopes.len() - 1;
+        let mut completes = true;
+        let mut warned = false;
+        for i in 0..=body.stmts.len() {
+            if self.ctor_stage == CtorStage::BaseOpen && !self.flow.dead && !self.ctor_open() {
+                self.base_ctor_call(base.as_ref(), base_args, mark, span);
+                let file = self.ctx.file;
+                self.p.rt.base_pos.insert((file, span), i);
+            }
+            let Some(s) = body.stmts.get(i) else { break };
+            if !completes && !warned {
+                self.warn(s.span, "R-8.27", "Unreachable code");
+                warned = true;
+            }
+            if !self.stmt(s) {
+                completes = false;
             }
         }
-        let completes = self.block(body);
-        if check_fields {
-            self.check_fields_set(body, completes);
+        self.check_fields_set(body, completes);
+        if self.ctor_stage == CtorStage::BaseOpen {
+            // Kein Weg führt zum Basiskonstruktor; geprüft werden seine Argumente trotzdem
+            for (_, id) in &self.ctor_fields {
+                self.flow.unassigned.remove(id);
+            }
+            self.base_ctor_call(base.as_ref(), base_args, mark, span);
         }
+        self.pop_scope();
         self.frames.pop();
     }
 
-    pub fn field_init(&mut self, ty: &Ty, e: &ast::Expr) {
+    /// Fehlt noch ein Feld, das der Konstruktor setzen muss?
+    fn ctor_open(&self) -> bool {
+        self.ctor_fields.iter().any(|(_, id)| self.flow.unassigned.contains(id))
+    }
+
+    /// Der Basiskonstruktor (R-7.6), mit den Argumenten von `: base(…)` oder dem parameterlosen; für
+    /// `copy` die Kopierdeklaration der Basisklasse. Die Argumente sehen die Parameter und die eigenen
+    /// Felder, nicht die Variablen des Rumpfs (`scopes` ab `mark`). Der Aufruf verändert `this` wie
+    /// eine `mut`-Methode (R-5.10): Kein eigenes Feld ist noch geliehen, auch nicht an ein Argument.
+    fn base_ctor_call(&mut self, base: Option<&Ty>, args: Option<&[ast::Arg]>, mark: usize, span: Span) {
+        self.stmt_depth += 1;
+        let names: Vec<String> = self.scopes[mark..].iter_mut().flatten().map(|l| std::mem::take(&mut l.name)).collect();
+        match (base, args) {
+            (Some(b), Some(args)) => {
+                self.last_target = None;
+                self.new_object(b, args, span, true);
+                if let Some(Target::Ctor(_, m)) = self.last_target.take() {
+                    let file = self.ctx.file;
+                    self.p.rt.base_ctors.insert((file, span), m);
+                }
+            }
+            _ => self.access(&Place::var(THIS), true, span),
+        }
+        for (l, name) in self.scopes[mark..].iter_mut().flatten().zip(names) {
+            l.name = name;
+        }
+        let depth = self.stmt_depth;
+        self.loans.retain(|l| !matches!(l.until, Until::Stmt(d) if d >= depth));
+        self.stmt_depth -= 1;
+        self.ctor_stage = CtorStage::Free;
+    }
+
+    /// `at`: die Nummer des Felds in seiner Klasse
+    pub fn field_init(&mut self, ty: &Ty, e: &ast::Expr, at: usize) {
+        if !self.ctx.is_static {
+            self.ctor_stage = CtorStage::Init(at);
+        }
         self.frames.push(Frame::new(None, false));
         let t = self.expr(e, Some(ty));
         self.require(&t, ty, e.span, Some(e));
@@ -540,8 +626,30 @@ impl<'p> Checker<'p> {
         self.p.defs[d].fields.iter().filter(|f| !f.is_static && !f.has_init && !matches!(f.ty, Ty::Nullable(_))).map(|f| f.name.clone()).collect()
     }
 
-    /// R-7.7 (M53): das Feld der eigenen Klasse wird gelesen, bevor der Konstruktor es gesetzt hat.
-    fn ctor_read(&mut self, name: &str, span: Span) {
+    /// R-7.7 (M53): das Feld `f` der Klasse `owner` von `this` wird gelesen, bevor es gesetzt ist: ein
+    /// eigenes, das der Konstruktor noch nicht gesetzt hat, ein geerbtes vor dem Basiskonstruktor
+    /// (R-7.6) oder in einem Feldinitialisierer eines, das nicht weiter oben einen Wert bekommen hat
+    /// (R-7.3).
+    fn ctor_read(&mut self, f: &FieldInfo, owner: DefId, span: Span) {
+        if f.is_static {
+            return;
+        }
+        let name = f.name.as_str();
+        if self.ctor_stage != CtorStage::Free && self.ctx.class != Some(owner) {
+            let when = if self.ctor_stage == CtorStage::BaseOpen {
+                "before the base constructor has run"
+            } else {
+                "in a field initializer, which runs before the base constructor"
+            };
+            self.err(span, "R-7.7", format!("The inherited field {name} is used {when}"));
+            return;
+        }
+        if let CtorStage::Init(at) = self.ctor_stage {
+            if !self.p.defs[owner].fields.iter().take(at).any(|x| x.name == name && x.has_init) {
+                self.err(span, "R-7.7", format!("Field {name} is not set yet here; an initializer reads only fields with an initializer above it"));
+            }
+            return;
+        }
         if self.ctor_fields.is_empty() {
             return;
         }
@@ -560,12 +668,19 @@ impl<'p> Checker<'p> {
     /// R-7.7 (M53): this wird anders verwendet als zum Setzen und Lesen von Feldern, bevor alle
     /// Felder gesetzt sind (Aufruf einer Methode, Weitergabe).
     fn ctor_this(&mut self, span: Span) {
+        if let CtorStage::Init(_) = self.ctor_stage {
+            self.err(span, "R-7.7", "this is used in a field initializer, before the object is complete");
+            return;
+        }
         let open = self.ctor_fields.iter().find(|(_, id)| self.flow.unassigned.contains(id)).map(|(n, _)| n.clone());
         if let Some(name) = open {
             self.err(span, "R-7.7", format!("this is used before the constructor has assigned field {name}"));
             for (_, id) in &self.ctor_fields {
                 self.flow.unassigned.remove(id);
             }
+        } else if self.ctor_stage == CtorStage::BaseOpen {
+            self.err(span, "R-7.7", "this is used before the base constructor has run");
+            self.base_uses_this = true;
         }
     }
 
@@ -589,7 +704,7 @@ impl<'p> Checker<'p> {
             return;
         }
         let open = self.ctor_fields.iter().map(|(_, id)| *id).filter(|id| self.flow.unassigned.contains(id)).collect();
-        self.ctor_exits.push((span, open));
+        self.ctor_exits.push(CtorExit { span, open, early: self.ctor_stage == CtorStage::BaseOpen });
     }
 
     /// R-7.7: jedes nicht nullbare Feld ohne Initialisierer ist an jedem Ausgang des Konstruktors
@@ -598,10 +713,12 @@ impl<'p> Checker<'p> {
         if completes {
             self.ctor_return(body.end);
         }
-        for (span, open) in std::mem::take(&mut self.ctor_exits) {
+        for CtorExit { span, open, early } in std::mem::take(&mut self.ctor_exits) {
             let missing = self.ctor_fields.iter().find(|(_, id)| open.first() == Some(id)).map(|(n, _)| n.clone());
             if let Some(name) = missing {
                 self.err(span, "R-7.7", format!("Field {name} is not initialized on every path through the constructor"));
+            } else if early {
+                self.err(span, "R-7.7", "The constructor returns before the base constructor has run; it runs after the statement that sets the last field");
             }
         }
     }
@@ -2256,8 +2373,8 @@ impl<'p> Checker<'p> {
             }
             // R-7.7: Ein return im try oder catch läuft noch durch diesen Block.
             let after = &self.flow;
-            for (_, open) in &mut self.ctor_exits[exits..] {
-                open.retain(|id| !after.dead && after.unassigned.contains(id));
+            for x in &mut self.ctor_exits[exits..] {
+                x.open.retain(|id| !after.dead && after.unassigned.contains(id));
             }
             if normal.dead {
                 self.flow = Flow::dead();
@@ -3295,7 +3412,7 @@ impl<'p> Checker<'p> {
             E::New { ty, args } => {
                 let t = self.resolve_owner(&ast::Type { ownership: None, base: ast::BaseType::Named(ty.clone()), suffixes: vec![], span: e.span });
                 self.last_target = None;
-                let r = self.new_object(&t, args, e.span);
+                let r = self.new_object(&t, args, e.span, false);
                 self.record_call(e);
                 r
             }
@@ -3691,9 +3808,7 @@ impl<'p> Checker<'p> {
                     return Ty::Error;
                 }
                 self.check_access(f.access, owner, n.span);
-                if !f.is_static && self.ctx.class == Some(owner) {
-                    self.ctor_read(&n.name, n.span);
-                }
+                self.ctor_read(&f, owner, n.span);
                 return f.ty;
             }
         }
@@ -4177,14 +4292,15 @@ impl<'p> Checker<'p> {
 
     fn member(&mut self, object: &ast::Expr, name: &ast::Ident, safe: bool, cont: bool, span: Span) -> Ty {
         // R-7.7: this.f im Konstruktor ist ein Zugriff auf das Feld, keine andere Verwendung von this
-        let own_field = !self.ctor_fields.is_empty() && matches!(unparen(object).kind, E::This) && self.self_ty().is_some_and(|st| self.p.field_of(&st, &name.name).is_some());
-        self.ctor_field_recv = own_field;
+        let building = !self.ctor_fields.is_empty() || self.ctor_stage != CtorStage::Free;
+        let own_field = if building && matches!(unparen(object).kind, E::This) { self.self_ty().and_then(|st| self.p.field_of(&st, &name.name)) } else { None };
+        self.ctor_field_recv = own_field.is_some();
         self.place_quiet += 1;
         let ot = self.expr(object, None);
         self.place_quiet -= 1;
         self.ctor_field_recv = false;
-        if own_field {
-            self.ctor_read(&name.name, span);
+        if let Some((f, owner)) = own_field {
+            self.ctor_read(&f, owner, span);
         }
         self.chain_link(object, cont);
         let ot = self.receiver(ot, object, safe, span);
@@ -4393,9 +4509,7 @@ impl<'p> Checker<'p> {
                     self.ctor_this(callee.span);
                     self.pending_recv = Some(Place::var(THIS));
                     let r = self.invoke(cands, args, span, Receiver::This, &name.name);
-                    if let Some(Target::Method(m)) = self.last_target.take() {
-                        self.last_target = Some(Target::Exact(m));
-                    }
+                    self.exact_target(callee.span);
                     return r;
                 }
                 let mark = self.loans.len();
@@ -4781,11 +4895,10 @@ impl<'p> Checker<'p> {
                 let st = self.self_ty().unwrap();
                 let mt = self.p.supertypes(&st).into_iter().find(|s| matches!(s, Ty::Named(x, _) if *x == d)).unwrap();
                 let cands: Vec<MethodInfo> = self.p.methods_of(&mt, &sr.member.name).into_iter().filter(|m| m.owner == d).collect();
+                self.ctor_this(sr.span);
                 self.pending_recv = Some(Place::var(THIS));
                 let r = self.invoke(cands, args, span, Receiver::This, &sr.member.name);
-                if let Some(Target::Method(m)) = self.last_target.take() {
-                    self.last_target = Some(Target::Exact(m));
-                }
+                self.exact_target(sr.span);
                 r
             }
             DefKind::Class => {
@@ -4993,6 +5106,7 @@ impl<'p> Checker<'p> {
         // R-7.17: Zur Wahl stehen die sichtbaren Varianten; ist keine sichtbar, meldet die Wahl R-7.2
         let visible: Vec<MethodInfo> = cands.iter().filter(|m| m.owner == usize::MAX || self.can_access(m.access, m.owner)).cloned().collect();
         let cands = if visible.is_empty() { cands } else { visible };
+        let to_base = std::mem::take(&mut self.base_invoke);
         let (recv_place, recv_sources) = match recv {
             Receiver::Static => (None, Vec::new()),
             _ => (self.pending_recv.take(), std::mem::take(&mut self.recv_sources)),
@@ -5194,6 +5308,11 @@ impl<'p> Checker<'p> {
         self.sync_recv = recv_place.as_ref().filter(|pl| pl.path.is_empty()).map(|pl| pl.root);
         self.check_args(&chosen, args, id);
         self.sync_recv = None;
+        if to_base && !self.base_uses_this {
+            // R-7.6: Die Argumente lesen noch eigene Felder; geliehen bleibt dem Basiskonstruktor
+            // keines, denn er verändert `this`.
+            self.access(&Place::var(THIS), true, span);
+        }
         self.end_call(id);
         // R-5.24: Eine Borrow-Rückgabe gilt als Loan auf den Empfänger.
         if let Ret::Ref(_, m) = chosen.ret {
@@ -5212,6 +5331,17 @@ impl<'p> Checker<'p> {
         let ret = chosen.ret.ty();
         self.last_chosen = Some(chosen);
         (ret, facts)
+    }
+
+    /// `base.m()` und `M::m()`: genau die gewählte Fassung (nicht virtuell). R-7.15: Eine abstrakte
+    /// Methode und eine Anforderung haben keine.
+    fn exact_target(&mut self, span: Span) {
+        if let Some(Target::Method(m)) = self.last_target.take() {
+            if !m.has_body {
+                self.err(span, "R-7.15", format!("{}.{} has no body to call", self.p.defs[m.owner].name, m.name));
+            }
+            self.last_target = Some(Target::Exact(m));
+        }
     }
 
     fn facts_of(&self, m: &MethodInfo) -> CallFacts {
@@ -5444,7 +5574,8 @@ impl<'p> Checker<'p> {
 
     // ------------------------------------------------------------ new
 
-    fn new_object(&mut self, t: &Ty, args: &[ast::Arg], span: Span) -> Ty {
+    /// `new C(args)`; `to_base`: der Aufruf des Basiskonstruktors C durch `: base(args)` (R-7.6)
+    fn new_object(&mut self, t: &Ty, args: &[ast::Arg], span: Span, to_base: bool) -> Ty {
         match t {
             Ty::Error => {
                 for a in args {
@@ -5488,7 +5619,7 @@ impl<'p> Checker<'p> {
                         return Ty::Error;
                     }
                 }
-                if def.is_abstract && !matches!(self.frames.last(), Some(f) if f.ret == Some(Ret::Void) && self.ctx.class == Some(*d)) {
+                if def.is_abstract && !to_base {
                     self.err(span, "R-7.14", format!("{} is abstract", def.name));
                     return Ty::Error;
                 }
@@ -5498,6 +5629,9 @@ impl<'p> Checker<'p> {
                         self.err(span, "R-7.5", format!("{} has no constructor with parameters", def.name));
                     } else if !self.p.has_default_ctor(*d) {
                         self.err(span, "R-7.5", format!("{} has no parameterless constructor", def.name));
+                    }
+                    if to_base {
+                        self.access(&Place::var(THIS), true, span);
                     }
                     self.last_target = Some(Target::Ctor(*d, None));
                     return t.clone();
@@ -5529,6 +5663,7 @@ impl<'p> Checker<'p> {
                     self.err(span, "R-7.5", format!("{} has no parameterless constructor", def.name));
                     return t.clone();
                 }
+                self.base_invoke = to_base;
                 self.invoke(cands, args, span, Receiver::Static, &def.name);
                 self.last_target = self.last_chosen.clone().map(|m| Target::Ctor(*d, Some(m)));
                 t.clone()

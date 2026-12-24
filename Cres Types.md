@@ -242,7 +242,7 @@ The constant stands in the class itself or in a base class (`N`) or in a named c
 
 **R-4.46 (Secure initialization).** A local variable must be assigned on each path before it is read; there are no default values; `i32 x; print(x);` is an error. `x++` and `x--` read the variable before they write it; before the first assignment they are an error like `x += 1`.
 
-**R-4.47 (Fields).** A nullable field without initializer is `null`.Any other field without initializer must be set in the constructor before `this` is used differently (V-10 from Chapter 5).
+**R-4.47 (Fields).** A nullable field without an initializer is `null`. Any other field without an initializer must be set in the constructor before `this` is used in any other way and before the base constructor runs (V-10 from Chapter 5, R-7.6).
 
 **R-4.48 (var).** `var x = e;` there are `x` the type of `e`, including ownership mode: `var f = new Foo();` is: `own Foo`, `var s = t;` with `t : shared Foo` is: `shared Foo`A literal with no further context gets the standard type from R-4.7. `var` Requires an initializer.
 

@@ -3,9 +3,10 @@
 // Erwartet: Ausgabe "tall102-[tall 2x11][tall 2x11] 27\nflat105-[flat 5x12][flat 5x12] 68"; Exit-Code 0
 // Bevor alle Felder gesetzt sind, dient this im Konstruktor nur zum Setzen von Feldern und zum
 // Lesen schon gesetzter. Erlaubt bleibt: ein gesetztes Feld lesen (auch über this.f und in einer
-// Verbundzuweisung), ein Feld auf beiden Wegen von if setzen und danach lesen, nullbare Felder,
-// Felder mit Initialisierer und geerbte Felder jederzeit lesen, statische Methoden aufrufen, und
-// nach dem letzten Feld Methoden aufrufen, this weitergeben und ein Lambda bilden.
+// Verbundzuweisung), ein Feld auf beiden Wegen von if setzen und danach lesen, nullbare Felder
+// und Felder mit Initialisierer jederzeit lesen, statische Methoden aufrufen, und nach dem letzten
+// Feld (dann lief auch der Basiskonstruktor) geerbte Felder lesen, Methoden aufrufen, this
+// weitergeben und ein Lambda bilden.
 class Base {
 public:
     i64 id;
@@ -50,7 +51,8 @@ public:
             label = "flat";
         }
         h += seen;
-        (area, text) = (this.w * h, label + id.toString());
+        (area, text) = (this.w * h, label);
+        text = text + id.toString();
         if (note == null) {
             text = text + "-";
         }

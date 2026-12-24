@@ -1,0 +1,145 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.6, R-7.8, R-7.14, R-7.25
+// Aussage: R-7.6/c, R-7.6/e
+// Erwartet: Ausgabe "3x4 12\nhook both\n7x1\nhook both\ns21\nabc3d\nabc3d2 neuabc3dneuabc3d\nabc4d\nabc4d neu\nfound"; Exit-Code 0
+// Der Konstruktor einer abstrakten oder generischen Basisklasse ruft eine virtuelle Methode der
+// Unterklasse. Ein Text aus einem eigenen Feld bleibt als Argument derselbe, auch wenn diese
+// Methode das Feld dabei neu belegt.
+abstract class Shape {
+public:
+    string label;
+    i64 cached;
+
+    constructor(string label) {
+        this.label = label;
+        cached = 0;
+        cached = area();
+    }
+
+    abstract i64 area();
+}
+
+class Rect : Shape {
+public:
+    i64 w;
+    i64 h;
+
+    constructor(i64 w, i64 h) : base($"{w}x{h}") {
+        this.w = w;
+        this.h = h;
+    }
+
+    override i64 area() {
+        return w * h;
+    }
+}
+
+class Named<T> {
+public:
+    T value;
+    string name;
+
+    constructor(own T value, string name) {
+        this.value = value;
+        this.name = name;
+        hook();
+    }
+
+    virtual void hook() mut {
+    }
+}
+
+class Both<T, U> : Named<T> {
+public:
+    U second;
+    i64 hooks = 0;
+
+    constructor(own T a, own U b) : base(a, "both") {
+        second = b;
+    }
+
+    override void hook() mut {
+        hooks++;
+        print("hook " + name);
+    }
+}
+
+class Text {
+public:
+    string got;
+
+    constructor(string s, i64[] v) {
+        got = "";
+        change();
+        got = s + v.length.toString();
+        print(s);
+    }
+
+    constructor(string? s) {
+        got = "";
+        change();
+        got = s ?? "null";
+        print(got);
+    }
+
+    virtual void change() mut {
+    }
+}
+
+class OwnText : Text {
+public:
+    string s;
+
+    constructor(i64 n) : base(s, [n, n]) {
+        s = "abc" + n.toString() + "d";
+    }
+
+    override void change() mut {
+        s = "neu" + s;
+        s = s + s;
+    }
+}
+
+class MaybeText : Text {
+public:
+    string? s;
+    i64 k;
+
+    constructor(i64 n) : base(s) {
+        s = "abc" + n.toString() + "d";
+        k = n;
+    }
+
+    override void change() mut {
+        s = "neu";
+    }
+}
+
+class ElementText : Text {
+public:
+    string[] v;
+
+    constructor(string a) : base(v[1]) {
+        v = [a + "a", "fo" + a];
+    }
+
+    override void change() mut {
+        v[1] = "gone";
+        v = [];
+    }
+}
+
+i32 main(string[] args) {
+    Rect r = new Rect(3, 4);
+    print(r.label + " " + r.cached.toString());
+    Both<i64, string> b = new Both<i64, string>(7, "x");
+    print(b.value.toString() + b.second + b.hooks.toString());
+    Both<string, string[]> c = new Both<string, string[]>("s", ["p", "q"]);
+    print(c.value + c.second.length.toString() + c.hooks.toString());
+    OwnText o = new OwnText(3);
+    print(o.got + " " + o.s);
+    MaybeText m = new MaybeText(4);
+    print(m.got + " " + (m.s ?? "-"));
+    ElementText e = new ElementText("und");
+    return 0;
+}

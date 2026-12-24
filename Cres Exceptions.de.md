@@ -82,7 +82,7 @@ Eigene Exceptions erben direkt oder indirekt von `Exception` und können weitere
 
 **R-9.12 (Destruktoren).** Destruktoren laufen beim Unwinding wie beim normalen Verlassen eines Blocks. Verlässt eine Exception einen Destruktor, ist das ein Programmfehler (R-9.2).
 
-**R-9.13 (Konstruktoren).** Wirft ein Konstruktor, ist das Objekt nie fertig geworden. Freigegeben werden die bereits gesetzten Felder und, falls der Basiskonstruktor schon fertig war, der Basisanteil; dabei laufen die Destruktoren der Basisklassen. Der Destruktor der Klasse selbst läuft nicht. Für `copy` gilt dasselbe.
+**R-9.13 (Konstruktoren).** Wirft ein Konstruktor, ist das Objekt nie fertig geworden. Freigegeben werden die bereits gesetzten Felder und, falls der Basiskonstruktor schon fertig war, der Basisanteil; dabei laufen die Destruktoren der Basisklassen. Der Destruktor der Klasse selbst läuft nicht. Wirft der Basiskonstruktor, sind die Felder der Unterklasse schon gesetzt (R-7.6) und werden zuerst freigegeben; wirft der Rumpf vorher, gibt es noch keinen Basisanteil. Für `copy` gilt dasselbe.
 
 ## 6. Programmfehler und Programmende
 

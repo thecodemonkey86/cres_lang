@@ -4035,31 +4035,23 @@ impl Interp {
                     let lay = self.layout(d);
                     let n = Rc::new(Obj { class: Some(d), slots: RefCell::new(vec![Value::Uninit; lay.len]), rc: Cell::new(0), alive: Cell::new(true), dying: Cell::new(false), lock: Cell::new(0), targs: RefCell::new(o.targs.borrow().clone()), index: Default::default(), cell: false });
                     self.register(&n);
-                    // copy-Rümpfe von der Wurzel bis zur Klasse des Objekts (R-7.11)
+                    // R-7.10, R-7.11: Die Kopierdeklaration der Klasse ruft die der Basisklasse
+                    if self.p.defs[d].copy.is_some() {
+                        if let Err(e) = self.copy_body(&n, d, v) {
+                            n.alive.set(false);
+                            return Err(e);
+                        }
+                        return Ok(Value::Obj(n, Form::Own));
+                    }
                     for (c, range) in lay.levels.clone() {
                         self.init_fields(&n, c)?;
-                        let body = self.members(c).iter().find_map(|m| match m {
-                            ast::ClassMember::Copy(param, b, _) => Some((param, b)),
-                            _ => None,
-                        });
-                        match body {
-                            Some((param, b)) => {
-                                let file = self.p.defs[c].file;
-                                self.enter(Frame { scope_start: self.scopes.len(), env: Vec::new(), this: Some(Value::Obj(n.clone(), Form::Borrow)), class: Some(c), file, label: FrameLabel::Member(c, "copy"), locks: Vec::new(), mtargs: Vec::new() })?;
-                                self.declare(&param.name.name, v.view());
-                                let r = self.block(b);
-                                self.leave(r)?;
-                            }
-                            None => {
-                                for k in range {
-                                    let x = o.slots.borrow()[k].clone();
-                                    let x = match &x {
-                                        Value::Obj(_, Form::Own) => self.deep_copy(&x)?,
-                                        _ => self.own_copy(x),
-                                    };
-                                    n.slots.borrow_mut()[k] = x;
-                                }
-                            }
+                        for k in range {
+                            let x = o.slots.borrow()[k].clone();
+                            let x = match &x {
+                                Value::Obj(_, Form::Own) => self.deep_copy(&x)?,
+                                _ => self.own_copy(x),
+                            };
+                            n.slots.borrow_mut()[k] = x;
                         }
                     }
                     Ok(Value::Obj(n, Form::Own))
@@ -4086,7 +4078,6 @@ impl Interp {
 
     // ------------------------------------------------------------ Objekte
 
-    /// `new C(…)`: Basisanteil, Feldinitialisierer, Konstruktorrumpf (R-7.6, R-9.13).
     /// Belegung der Typ-Parameter im aktuellen Rahmen: aus den Typargumenten von `this`,
     /// gesehen von der Klasse, zu der der Rahmen gehört (auch über Basisklassen).
     fn tmap(&self) -> HashMap<usize, Ty> {
@@ -4113,6 +4104,7 @@ impl Interp {
         map
     }
 
+    /// `new C(…)`: Feldinitialisierer und Konstruktorrumpf mit dem Basisanteil (R-7.6, R-9.13)
     fn new_object(&mut self, d: DefId, ctor: Option<Ctor>, args: &mut [Value]) -> R<ORef> {
         let targs = std::mem::take(&mut self.pending_targs);
         let lay = self.layout(d);
@@ -4169,56 +4161,25 @@ impl Interp {
                 self.declare(&pi.name, take_argument(v));
             }
         }
-        // 1. Basisanteil
         let mut base_done = false;
-        let r: R<()> = (|| {
-            if let Some(b) = self.base_of(c) {
-                let base_args = decl.and_then(|cd| cd.base_args.as_ref().map(|a| (cd, a)));
-                let mut buffer = ArgumentBuffer::new(base_args.map_or(0, |(_, args)| args.len()));
-                let bargs = buffer.as_mut_slice();
-                // Zwischenwerte der Argumente leben, bis der Basiskonstruktor zurückkehrt
-                let mut base_temps: Vec<Value> = Vec::new();
-                let bctor = match base_args {
-                    Some((cd, a)) => {
-                        let m = self.p.rt.base_ctors.get(&(file, cd.span)).cloned().flatten();
-                        let k = m.map(|m| Ctor { ast: m.ast, params: m.params });
-                        let params = k.as_ref().map(|k| k.params.clone()).unwrap_or_default();
-                        self.temps.push(Vec::new());
-                        let result = self.args(a, &params, bargs, true);
-                        if result.is_err() {
-                            bargs.fill_with(|| Value::Void);
-                        }
-                        let temps = self.temps.pop().unwrap_or_default();
-                        if result.is_err() {
-                            for t in temps.into_iter().rev() {
-                                self.drop_value(t)?;
-                            }
-                        } else {
-                            base_temps = temps;
-                        }
-                        result?;
-                        k
-                    }
-                    None => self.default_ctor(b),
-                };
-                let base_back = std::mem::take(&mut self.pending_back);
-                let base_held = if base_args.is_some() { std::mem::take(&mut self.pending_held) } else { Vec::new() };
-                let built = self.construct(o, b, bctor, bargs);
-                Self::release_all(&base_held);
-                self.write_back(base_back, bargs);
-                for t in base_temps.into_iter().rev() {
-                    self.drop_value(t)?;
+        let mut r = self.init_fields(o, c);
+        if r.is_ok() {
+            r = match decl {
+                Some(cd) => {
+                    let pos = self.p.rt.base_pos.get(&(file, cd.span)).copied();
+                    self.ctor_block(&cd.body, pos, |it| {
+                        it.base_ctor(o, c, file, Some(cd))?;
+                        base_done = true;
+                        Ok(())
+                    })
                 }
-                built?;
-                base_done = true;
-            }
-            // 2. Feldinitialisierer, 3. Rumpf
-            self.init_fields(o, c)?;
-            if let Some(cd) = decl {
-                self.block(&cd.body)?;
-            }
-            Ok(())
-        })();
+                None => {
+                    let base = self.base_ctor(o, c, file, None);
+                    base_done = base.is_ok();
+                    base
+                }
+            };
+        }
         if let Some(k) = &ctor {
             for (pi, v) in k.params.iter().zip(args.iter_mut()) {
                 if pi.mode == Mode::Mut && matches!(pi.ty, Ty::Prim(_) | Ty::Param(_)) {
@@ -4227,20 +4188,120 @@ impl Interp {
             }
         }
         let left = self.leave(r);
-        if let Err(e) = left {
-            // R-9.13: Destruktoren des fertigen Basisanteils, dann die gesetzten Felder (V-7)
-            if base_done && level > 0 {
-                let levels: Vec<usize> = (0..level).rev().collect();
-                for i in levels {
-                    let c = lay.levels[i].0;
-                    self.run_destructor(o, c)?;
-                }
+        self.built(o, level, base_done, left)
+    }
+
+    /// Ende eines Konstruktors oder einer Kopierdeklaration. R-9.13: Bricht er ab, laufen die
+    /// Destruktoren des fertigen Basisanteils. Die gesetzten Felder (V-14) gibt der Konstruktor der
+    /// Klasse des Objekts frei, denn die der Unterklassen stehen vor dem Basisanteil fest und gehen zuerst.
+    fn built(&mut self, o: &ORef, level: usize, base_done: bool, left: R<Value>) -> R<()> {
+        let Err(e) = left else { return Ok(()) };
+        let lay = self.layout(o.class.unwrap());
+        if base_done {
+            for i in (0..level).rev() {
+                self.run_destructor(o, lay.levels[i].0)?;
             }
+        }
+        if level + 1 == lay.levels.len() {
             self.drop_fields(o, lay.levels[level].1.end)?;
             o.dying.set(true);
-            return Err(e);
         }
-        Ok(())
+        Err(e)
+    }
+
+    /// Rumpf eines Konstruktors oder einer Kopierdeklaration. R-7.6: Nach `pos` Anweisungen entsteht der
+    /// Basisanteil; dessen Argumente sehen die Variablen des Rumpfs nicht.
+    fn ctor_block(&mut self, b: &'static ast::Block, pos: Option<usize>, base: impl FnOnce(&mut Self) -> R<()>) -> R<()> {
+        let mut base = Some(base);
+        self.with_scope(|it| {
+            for i in 0..=b.stmts.len() {
+                if pos == Some(i) {
+                    if let Some(base) = base.take() {
+                        let top = it.scopes.len() - 1;
+                        let vars = std::mem::take(&mut it.scopes[top]);
+                        let r = base(it);
+                        it.scopes[top] = vars;
+                        r?;
+                    }
+                }
+                if let Some(s) = b.stmts.get(i) {
+                    it.stmt(s)?;
+                }
+            }
+            Ok(())
+        })
+    }
+
+    /// Der Basisanteil von `o` in einem Konstruktor der Klasse `c`: mit den Argumenten von `: base(…)`,
+    /// sonst der parameterlose Konstruktor
+    fn base_ctor(&mut self, o: &ORef, c: DefId, file: usize, decl: Option<&'static ast::ConstructorDecl>) -> R<()> {
+        let Some(b) = self.base_of(c) else { return Ok(()) };
+        let base_args = decl.and_then(|cd| cd.base_args.as_ref().map(|a| (cd, a)));
+        let mut buffer = ArgumentBuffer::new(base_args.map_or(0, |(_, args)| args.len()));
+        let bargs = buffer.as_mut_slice();
+        // Zwischenwerte der Argumente leben, bis der Basiskonstruktor zurückkehrt
+        let mut base_temps: Vec<Value> = Vec::new();
+        let bctor = match base_args {
+            Some((cd, a)) => {
+                let m = self.p.rt.base_ctors.get(&(file, cd.span)).cloned().flatten();
+                let k = m.map(|m| Ctor { ast: m.ast, params: m.params });
+                let params = k.as_ref().map(|k| k.params.clone()).unwrap_or_default();
+                self.temps.push(Vec::new());
+                let result = self.args(a, &params, bargs, true);
+                if result.is_err() {
+                    bargs.fill_with(|| Value::Void);
+                }
+                let temps = self.temps.pop().unwrap_or_default();
+                if result.is_err() {
+                    for t in temps.into_iter().rev() {
+                        self.drop_value(t)?;
+                    }
+                } else {
+                    base_temps = temps;
+                }
+                result?;
+                k
+            }
+            None => self.default_ctor(b),
+        };
+        let base_back = std::mem::take(&mut self.pending_back);
+        let base_held = if base_args.is_some() { std::mem::take(&mut self.pending_held) } else { Vec::new() };
+        let built = self.construct(o, b, bctor, bargs);
+        Self::release_all(&base_held);
+        self.write_back(base_back, bargs);
+        for t in base_temps.into_iter().rev() {
+            self.drop_value(t)?;
+        }
+        built
+    }
+
+    /// Kopierdeklaration der Klasse `c` für das neue Objekt `n` mit dem Original `src` (R-7.10): Ablauf wie
+    /// bei einem Konstruktor, statt des Basiskonstruktors läuft `copy` der Basisklasse.
+    fn copy_body(&mut self, n: &ORef, c: DefId, src: &Value) -> R<()> {
+        let body = self.members(c).iter().find_map(|m| match m {
+            ast::ClassMember::Copy(param, b, span) => Some((param, b, *span)),
+            _ => None,
+        });
+        let Some((param, b, span)) = body else { return Ok(()) };
+        let lay = self.layout(n.class.unwrap());
+        let level = lay.levels.iter().position(|(x, _)| *x == c).unwrap_or(0);
+        let file = self.p.defs[c].file;
+        self.enter(Frame { scope_start: self.scopes.len(), env: Vec::new(), this: Some(Value::Obj(n.clone(), Form::Borrow)), class: Some(c), file, label: FrameLabel::Member(c, "copy"), locks: Vec::new(), mtargs: Vec::new() })?;
+        self.declare(&param.name.name, src.view());
+        let mut base_done = false;
+        let mut r = self.init_fields(n, c);
+        if r.is_ok() {
+            let pos = self.p.rt.base_pos.get(&(file, span)).copied();
+            r = self.ctor_block(b, pos, |it| {
+                if let Some(base) = it.base_of(c) {
+                    it.copy_body(n, base, src)?;
+                    base_done = true;
+                }
+                Ok(())
+            });
+        }
+        let left = self.leave(r);
+        self.built(n, level, base_done, left)
     }
 
     fn default_ctor(&self, d: DefId) -> Option<Ctor> {

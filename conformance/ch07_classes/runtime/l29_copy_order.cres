@@ -1,0 +1,98 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.10, R-7.11, R-9.13
+// Aussage: R-7.10/a
+// Erwartet: Ausgabe "== 0\nB.copy vor\ncopy pb'\ncopy pa'\nA.copy B5pb'\nB.copy nach 0 pa'\nok B6pb'\n~B\n~A\nfrei pb'\nfrei pa'\n--\n~B\n~A\nfrei pb\nfrei pa\n== 1\nB.copy vor\ncopy pb'\nfrei pb'\nA.copy\n--\n~B\n~A\nfrei pb\nfrei pa\n== 2\nB.copy vor\ncopy pb'\ncopy pa'\nA.copy B5pb'\nfrei pb'\nfrei pa'\nA.copy nach\n--\n~B\n~A\nfrei pb\nfrei pa\n== 3\nB.copy vor\ncopy pb'\ncopy pa'\nA.copy B5pb'\nB.copy nach 3 pa'\n~A\nfrei pb'\nfrei pa'\nB.copy\n--\n~B\n~A\nfrei pb\nfrei pa"; Exit-Code 0
+// Eine Kopierdeklaration läuft wie ein Konstruktor: erst die eigenen Felder, dann copy der
+// Basisklasse, dann der Rest. Bricht sie ab, werden die schon gesetzten Felder frei, und der
+// Destruktor der Basisklasse läuft, wenn deren copy fertig war.
+class Part {
+public:
+    string n;
+
+    constructor(string n) {
+        this.n = n;
+    }
+
+    copy(Part other) {
+        n = other.n + "'";
+        print("copy " + n);
+    }
+
+    destructor() {
+        print("frei " + n);
+    }
+}
+
+class A {
+public:
+    Part pa;
+    i64 stop;
+
+    constructor(i64 stop) {
+        pa = new Part("pa");
+        this.stop = stop;
+    }
+
+    copy(A other) {
+        stop = other.stop;
+        if (stop == 1) {
+            throw new Exception("A.copy");
+        }
+        pa = copy(other.pa);
+        print("A.copy " + name());
+        if (stop == 2) {
+            throw new Exception("A.copy nach");
+        }
+    }
+
+    virtual string name() {
+        return "A";
+    }
+
+    destructor() {
+        print("~A");
+    }
+}
+
+class B : A {
+public:
+    i64 n = 5;
+    Part pb;
+
+    constructor(i64 stop) : base(stop) {
+        pb = new Part("pb");
+    }
+
+    copy(B other) {
+        print("B.copy vor");
+        pb = copy(other.pb);
+        print("B.copy nach " + stop.toString() + " " + pa.n);
+        n = other.n + 1;
+        if (stop == 3) {
+            throw new Exception("B.copy");
+        }
+    }
+
+    override string name() {
+        return "B" + n.toString() + pb.n;
+    }
+
+    destructor() {
+        print("~B");
+    }
+}
+
+i32 main(string[] args) {
+    for (i64 i = 0; i <= 3; i++) {
+        print("== " + i.toString());
+        A a = new B(i);
+        try {
+            A b = copy(a);
+            print("ok " + b.name());
+        } catch (Exception e) {
+            print(e.message);
+        }
+        print("--");
+    }
+    return 0;
+}

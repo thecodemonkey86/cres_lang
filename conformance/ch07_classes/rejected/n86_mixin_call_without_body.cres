@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.15, R-7.19
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (need ist im Mixin nur eine Anforderung).
+mixin Twice {
+    i64 need();
+
+    i64 twice() {
+        return 2 * need();
+    }
+}
+
+class Number {
+    import Twice;
+public:
+    i64 need() {
+        return Twice::need(); // FEHLER
+    }
+}

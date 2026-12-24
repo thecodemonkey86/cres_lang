@@ -270,8 +270,9 @@ fn check_def(p: &mut defs::Program, def: usize, file: usize) {
                 }
                 ClassMember::Field(f) => {
                     if let Some(init) = &f.init {
-                        let fty = fields.iter().find(|x| x.name == f.name.name).map(|x| x.ty.clone()).unwrap_or(ty::Ty::Error);
-                        Checker::new(p, ctx(f.is_static, &[])).field_init(&fty, init);
+                        let at = fields.iter().position(|x| x.name == f.name.name);
+                        let fty = at.map(|i| fields[i].ty.clone()).unwrap_or(ty::Ty::Error);
+                        Checker::new(p, ctx(f.is_static, &[])).field_init(&fty, init, at.unwrap_or(fields.len()));
                     }
                 }
                 _ => {}

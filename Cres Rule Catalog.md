@@ -259,6 +259,17 @@ R-5.24/d to /p stand in Chapter 5, section "Write permission of a result" (15 an
 | R-7.4/b | In a method without `mut`, `this` is a reading borrow. | rejected |
 | R-7.4/c | In a `mut` method, in the constructor, in the destructor and in `copy`, `this` is a mutable borrow. | runtime |
 
+### R-7.6 Order of construction
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-7.6/a | First the field initializers of the class run in declaration order, then the body up to the end of the statement at its top level after which every non-nullable field of the class is set, then the base constructor, then the rest of the body. | accepted, runtime |
+| R-7.6/b | If all fields already have a value after the initializers, the base constructor runs before the first statement; without `: base(…)` the parameterless one runs. | accepted, runtime |
+| R-7.6/c | The arguments of `: base(…)` are evaluated only when the base constructor runs; they read parameters and the fields of the class itself. | accepted, runtime |
+| R-7.6/d | They do not see the variables of the body. | rejected |
+| R-7.6/e | While the base constructor runs, no field of the class itself is borrowed, not even to an argument; a `string` from a field is a value and stays the same if a virtual method changes the field. | rejected, runtime |
+| R-7.6/f | The base constructor called without `: base(…)` must be visible as well (R-7.2). | rejected |
+
 ### R-7.7 Complete initialization
 
 | Statement | Content | Obligations |
@@ -267,6 +278,15 @@ R-5.24/d to /p stand in Chapter 5, section "Write permission of a result" (15 an
 | R-7.7/b | A path that ends with `throw` or `fail` need not set anything. | runtime |
 | R-7.7/c | A `finally` block around a `return` still runs before the end: what it sets counts as set at this `return`. | rejected, runtime |
 | R-7.7/d | A field is also set by a tuple target, each branch of `switch`, `try` with each `catch`, and an assignment before `break` in `while (true)`. | runtime |
+| R-7.7/e | In a field initializer only those fields of the class itself are set that are declared above it and have an initializer themselves; any other field, a method call on `this` and `this` itself are an error (R-7.3). | accepted, rejected |
+| R-7.7/f | Before the base constructor has run, also in the arguments of `: base(…)`, an inherited field can neither be read nor written, and `this` is only the access to the fields of the class itself. | rejected |
+| R-7.7/g | A `return` before the base constructor is an error. | rejected |
+
+### R-7.10 Copy declaration (part on the order)
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-7.10/a | A copy declaration runs by the same steps as a constructor (R-7.6); the `copy` of the base class with the same `other` takes the place of the base constructor. | runtime |
 
 ### R-8.2 Left to right
 
@@ -413,6 +433,13 @@ Only these parts of R-8.24; duplicate labels, exhaustiveness and equal bindings 
 | R-8.27/b | In unreachable code the compiler checks names and types, not the rules for ownership and borrows (F-13). | accepted |
 
 Decision: §24f (F-13, 17.12.2026).
+
+### R-9.13 Constructors and exceptions
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-9.13/a | If a constructor or a copy declaration throws, the destructors of the base classes run whose constructor had finished; the destructor of the class itself does not run. | runtime |
+| R-9.13/b | After that all fields already set are released, those of the subclasses first, also if the base constructor throws. | runtime |
 
 ### R-13.142 Read limit of a connection
 

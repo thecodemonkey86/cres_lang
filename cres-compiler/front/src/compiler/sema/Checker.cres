@@ -217,6 +217,8 @@ public:
     i32 col;
     // Nummern aus ctorIds
     i64[] open = [];
+    // R-7.6: der Basiskonstruktor lief noch nicht
+    bool early = false;
 
     constructor(i32 line, i32 col) {
         this.line = line;
@@ -319,6 +321,16 @@ private:
     string[] ctorNames = [];
     i64[] ctorIds = [];
     CtorExit[] ctorExits = [];
+    // Welcher Teil von this ist schon da? 0: alles, bis auf die Felder in ctorNames; 1: der
+    // Basiskonstruktor steht noch aus (R-7.6), nutzbar sind nur die eigenen Felder; 2: ein
+    // Feldinitialisierer (R-7.3), nutzbar sind nur eigene Felder mit Initialisierer vor dem Feld
+    // Nummer ctorInitAt
+    i32 ctorStage = 0;
+    i64 ctorInitAt = 0;
+    // Der nächste invoke ruft den Basiskonstruktor: this ist erst nach den Argumenten geliehen
+    bool baseInvoke = false;
+    // Ein Argument von : base(…) benutzt this und ist schon gemeldet
+    bool baseUsesThis = false;
     // das Feld, das die laufende Zuweisung setzt: sein Zugriff im Ziel liest nicht
     string ctorTarget = "";
     // das nächste this ist der Empfänger eines Feldzugriffs
@@ -943,6 +955,7 @@ private:
                 if (r.rt.captures[k] != null) {
                     rt.captures[id] = take(mut r.rt.captures[k]);
                 }
+                rt.basePos[id] = r.rt.basePos[k];
                 if (r.rt.hasBase[k]) {
                     rt.hasBase[id] = true;
                     MethodInfo? bm = take(mut r.rt.baseCtors[k]);
@@ -1204,13 +1217,19 @@ private:
                 ctorLike(ps, false, m, m.kids[1], true, m.line, m.col, m.id);
             } else if (m.kind == "field" && m.kids.length > 2) {
                 i64 fty = types.error();
-                for (FieldInfo x : p.defs[def].fields) {
-                    if (x.name == m.kids[1].text) {
-                        fty = x.ty;
+                i64 fi = 0;
+                while (fi < p.defs[def].fields.length) {
+                    if (p.defs[def].fields[fi].name == m.kids[1].text) {
+                        fty = p.defs[def].fields[fi].ty;
                         break;
                     }
+                    fi++;
                 }
                 reset(f, def, Program::flag(m, "static"), classTps);
+                if (!isStatic) {
+                    ctorStage = 2;
+                    ctorInitAt = fi;
+                }
                 fieldInit(fty, m.kids[2]);
                 if (Program::flag(m, "static")) {
                     // R-7.3, R-12.8: der Wert steht zur Übersetzungszeit fest; kein Code läuft vor main
@@ -1260,6 +1279,9 @@ private:
         nextId = 0;
         ctorNames = [];
         ctorIds = [];
+        ctorStage = 0;
+        baseInvoke = false;
+        baseUsesThis = false;
         ctorTarget = "";
         ctorFieldRecv = false;
         loans = [];
@@ -1657,34 +1679,98 @@ private:
                 ctorIds.push(fid);
             }
         }
-        if (hasBase) {
-            i64 baseFlow = -1;
-            if (cls >= 0) {
-                baseFlow = p.defs[cls].baseType;
+        if (!checkFields) {
+            discard block(body);
+            discard frames.pop();
+            return;
+        }
+        i64 baseTy = cls >= 0 ? p.defs[cls].baseType : -1;
+        if (baseTy >= 0 && types.kind(baseTy) != TK::Named) {
+            baseTy = -1;
+        }
+        if (hasBase && baseTy < 0) {
+            err(line, col, "R-7.6", "The class has no base class");
+        }
+        ctorStage = baseTy >= 0 ? 1 : 0;
+        // R-7.6: Der Basiskonstruktor läuft, sobald alle eigenen Felder gesetzt sind, vor der ersten
+        // Anweisung oder nach einer Anweisung der obersten Ebene
+        pushScope();
+        i64 mark = locals.length;
+        bool completes = true;
+        bool warned = false;
+        i64 n = body.kids.length;
+        for (i64 i = 0; i <= n; i++) {
+            if (ctorStage == 1 && !flow.dead && !ctorOpen()) {
+                baseCtorCall(hasBase, baseArgs, baseTy, mark, line, col, nodeId);
+                rt.basePos[nodeId - rtBase] = i;
             }
-            if (baseFlow >= 0 && types.kind(baseFlow) == TK::Named) {
-                lastTarget = null;
-                discard newObject(baseFlow, baseArgs, line, col);
-                Target? bt = take(mut lastTarget);
-                if (bt != null && bt.kind == TargetKind::Ctor && quiet == 0) {
-                    rt.hasBase[nodeId - rtBase] = true;
-                    MethodInfo? bm = take(mut bt.m);
-                    if (bm != null) {
-                        rt.baseCtors[nodeId - rtBase] = bm.copied();
-                    }
-                }
-            } else {
-                err(line, col, "R-7.6", "The class has no base class");
+            if (i == n) {
+                break;
+            }
+            ref Node s = body.kids[i];
+            if (!completes && !warned) {
+                warn(s.line, s.col, "R-8.27", "Unreachable code");
+                warned = true;
+            }
+            if (!stmt(s)) {
+                completes = false;
             }
         }
-        bool completes = block(body);
-        if (checkFields) {
-            checkFieldsSet(body, completes);
+        checkFieldsSet(body, completes);
+        if (ctorStage == 1) {
+            // Kein Weg führt zum Basiskonstruktor; geprüft werden seine Argumente trotzdem
+            for (i64 id : ctorIds) {
+                discard flow.removeUnassigned(id);
+            }
+            baseCtorCall(hasBase, baseArgs, baseTy, mark, line, col, nodeId);
         }
+        popScope();
         ctorNames = [];
         ctorIds = [];
         ctorExits = [];
         discard frames.pop();
+    }
+
+    // Fehlt noch ein Feld, das der Konstruktor setzen muss?
+    bool ctorOpen() {
+        for (i64 id : ctorIds) {
+            if (flow.unassigned.has(id)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Der Basiskonstruktor (R-7.6), mit den Argumenten von : base(…) oder dem parameterlosen; für
+    // copy die Kopierdeklaration der Basisklasse. Die Argumente sehen die Parameter und die eigenen
+    // Felder, nicht die Variablen des Rumpfs (locals ab mark). Der Aufruf verändert this wie eine
+    // mut-Methode (R-5.10): Kein eigenes Feld ist noch geliehen, auch nicht an ein Argument.
+    void baseCtorCall(bool hasBase, Node baseArgs, i64 baseTy, i64 mark, i32 line, i32 col, i64 nodeId) mut {
+        stmtDepth++;
+        string[] names = [];
+        for (i64 i = mark; i < locals.length; i++) {
+            names.push(replace(mut locals[i].name, ""));
+        }
+        if (hasBase) {
+            lastTarget = null;
+            discard newObject(baseTy, baseArgs, line, col, true);
+            Target? bt = take(mut lastTarget);
+            if (bt != null && bt.kind == TargetKind::Ctor && quiet == 0) {
+                rt.hasBase[nodeId - rtBase] = true;
+                MethodInfo? bm = take(mut bt.m);
+                if (bm != null) {
+                    rt.baseCtors[nodeId - rtBase] = bm.copied();
+                }
+            }
+        } else {
+            access(new Place(-1), true, line, col);
+        }
+        for (i64 i = mark; i < locals.length; i++) {
+            locals[i].name = names[i - mark];
+        }
+        endStmtLoans();
+        stmtDepth--;
+        ctorStage = 0;
     }
 
     void fieldInit(i64 ty, Node e) mut {
@@ -1719,8 +1805,28 @@ private:
         return -1;
     }
 
-    // R-7.7 (M53): das Feld der eigenen Klasse wird gelesen, bevor der Konstruktor es gesetzt hat
-    void ctorRead(string name, i32 line, i32 col) mut {
+    // R-7.7 (M53): das Feld f von this wird gelesen, bevor es gesetzt ist: ein eigenes, das der
+    // Konstruktor noch nicht gesetzt hat, ein geerbtes vor dem Basiskonstruktor (R-7.6) oder in
+    // einem Feldinitialisierer eines, das nicht weiter oben einen Wert bekommen hat (R-7.3)
+    void ctorRead(FieldInfo f, i32 line, i32 col) mut {
+        if (f.isStatic) {
+            return;
+        }
+        string name = f.name;
+        if (ctorStage > 0 && f.owner != cls) {
+            string when = ctorStage == 1 ? "before the base constructor has run" : "in a field initializer, which runs before the base constructor";
+            err(line, col, "R-7.7", "The inherited field " + name + " is used " + when);
+            return;
+        }
+        if (ctorStage == 2) {
+            for (i64 i = 0; i < ctorInitAt; i++) {
+                if (p.defs[cls].fields[i].name == name && p.defs[cls].fields[i].hasInit) {
+                    return;
+                }
+            }
+            err(line, col, "R-7.7", "Field " + name + " is not set yet here; an initializer reads only fields with an initializer above it");
+            return;
+        }
         if (ctorNames.length == 0) {
             return;
         }
@@ -1737,6 +1843,10 @@ private:
     // R-7.7 (M53): this wird anders verwendet als zum Setzen und Lesen von Feldern, bevor alle
     // Felder gesetzt sind (Aufruf einer Methode, Weitergabe)
     void ctorThis(i32 line, i32 col) mut {
+        if (ctorStage == 2) {
+            err(line, col, "R-7.7", "this is used in a field initializer, before the object is complete");
+            return;
+        }
         for (i64 i = 0; i < ctorNames.length; i++) {
             if (flow.unassigned.has(ctorIds[i])) {
                 string open = ctorNames[i];
@@ -1747,6 +1857,10 @@ private:
                 err(line, col, "R-7.7", "this is used before the constructor has assigned field " + open);
                 return;
             }
+        }
+        if (ctorStage == 1) {
+            err(line, col, "R-7.7", "this is used before the base constructor has run");
+            baseUsesThis = true;
         }
     }
 
@@ -1777,6 +1891,7 @@ private:
             return;
         }
         CtorExit x = new CtorExit(line, col);
+        x.early = ctorStage == 1;
         for (i64 id : ctorIds) {
             if (flow.unassigned.has(id)) {
                 x.open.push(id);
@@ -1803,6 +1918,10 @@ private:
                     }
                 }
                 err(line, col, "R-7.7", "Field " + open + " is not initialized on every path through the constructor");
+            } else if (ctorExits[k].early) {
+                i32 line = ctorExits[k].line;
+                i32 col = ctorExits[k].col;
+                err(line, col, "R-7.7", "The constructor returns before the base constructor has run; it runs after the statement that sets the last field");
             }
         }
     }
@@ -3524,6 +3643,17 @@ private:
     bool stmt(Node s) mut {
         stmtDepth++;
         bool completes = stmtKind(s);
+        endStmtLoans();
+        stmtDepth--;
+        if (!completes) {
+            flow = Flow::deadFlow();
+        }
+        noteTryState();
+        return completes;
+    }
+
+    // Ende einer Anweisung: ihre Leihen fallen weg
+    void endStmtLoans() mut {
         i64 depth = stmtDepth;
         Loan[] keep = [];
         for (Loan l : loans) {
@@ -3532,12 +3662,6 @@ private:
             }
         }
         loans = keep;
-        stmtDepth--;
-        if (!completes) {
-            flow = Flow::deadFlow();
-        }
-        noteTryState();
-        return completes;
     }
 
     bool stmtKind(Node s) mut {
@@ -5404,7 +5528,7 @@ private:
         if (k == "new") {
             i64 t = resolveTN(e.kids[0], e.line, e.col);
             lastTarget = null;
-            i64 r = newObject(t, e.kids[1], e.line, e.col);
+            i64 r = newObject(t, e.kids[1], e.line, e.col, false);
             recordCall(e);
             return r;
         }
@@ -5948,9 +6072,7 @@ private:
                     return types.error();
                 }
                 checkAccess(f.access, f.owner, n.line, n.col);
-                if (!f.isStatic && f.owner == cls) {
-                    ctorRead(nm, n.line, n.col);
-                }
+                ctorRead(f, n.line, n.col);
                 refField(n.id, f);
                 return f.ty;
             }
@@ -6523,18 +6645,20 @@ private:
 
     i64 member(Node object, Node id, bool safe, bool cont, i32 line, i32 col) mut {
         // R-7.7: this.f im Konstruktor ist ein Zugriff auf das Feld, keine andere Verwendung von this
-        bool ownField = false;
-        if (ctorNames.length > 0 && Checker::unparenKind(object) == "this") {
+        FieldInfo? own7 = null;
+        if ((ctorNames.length > 0 || ctorStage > 0) && Checker::unparenKind(object) == "this") {
             i64 st7 = selfTy();
-            ownField = st7 >= 0 && p.fieldOf(mut types, st7, id.text) != null;
+            if (st7 >= 0) {
+                own7 = p.fieldOf(mut types, st7, id.text);
+            }
         }
-        ctorFieldRecv = ownField;
+        ctorFieldRecv = own7 != null;
         placeQuiet++;
         i64 ot0 = expr(object, -1);
         placeQuiet--;
         ctorFieldRecv = false;
-        if (ownField) {
-            ctorRead(id.text, line, col);
+        if (own7 != null) {
+            ctorRead(own7, line, col);
         }
         chainLink(object, cont);
         i64 ot = receiver(ot0, object, safe, line, col);
@@ -6728,7 +6852,7 @@ private:
                 retFacts = 0;
                 return types.error();
             }
-            if (ctorNames.length > 0) {
+            if (ctorNames.length > 0 || ctorStage > 0) {
                 bool instance = false;
                 for (MethodInfo cm : cands) {
                     if (!cm.isStatic) {
@@ -6766,6 +6890,7 @@ private:
                 i64 bt = invoke(cands, args, line, col, 0, errTy2, id.text);
                 i32 bf = retFacts;
                 exactTarget();
+                noBody(callee.line, callee.col);
                 retFacts = bf;
                 return bt;
             }
@@ -7288,11 +7413,13 @@ private:
                     cands.push(m.copied());
                 }
             }
+            ctorThis(sr.line, sr.col);
             pendingRecv = new Place(-1);
             var errTy2 = types.error();
             i64 mt2 = invoke(cands, args, line, col, 0, errTy2, nm);
             i32 mf = retFacts;
             exactTarget();
+            noBody(sr.line, sr.col);
             retFacts = mf;
             return mt2;
         }
@@ -7701,6 +7828,7 @@ private:
         }
         Place? recvPlace = null;
         Place[] recvFrom = [];
+        bool toBase = replace(mut baseInvoke, false);
         if (recv != 2) {
             recvPlace = take(mut pendingRecv);
             recvFrom = takeRecvSources();
@@ -7954,6 +8082,11 @@ private:
         }
         checkArgs(chosen, args, id);
         syncRecv = -2;
+        if (toBase && !baseUsesThis) {
+            // R-7.6: Die Argumente lesen noch eigene Felder; geliehen bleibt dem Basiskonstruktor
+            // keines, denn er verändert this
+            access(new Place(-1), true, line, col);
+        }
         endCall(id);
         // R-5.24: Eine Borrow-Rückgabe gilt als Loan auf den Empfänger.
         if (chosen.ret.kind == RetKind::Ref) {
@@ -7985,6 +8118,17 @@ private:
             t.kind = TargetKind::Exact;
         }
         lastTarget = t;
+    }
+
+    // R-7.15: base.m() und M::m() rufen genau diese Fassung; eine abstrakte Methode und eine
+    // Anforderung haben keine
+    void noBody(i32 line, i32 col) mut {
+        MethodInfo? m = take(mut lastChosen);
+        if (m != null && !m.hasBody) {
+            string msg = p.defs[m.owner].name + "." + m.name + " has no body to call";
+            err(line, col, "R-7.15", msg);
+        }
+        lastChosen = m;
     }
 
     static i32 factsOf(MethodInfo m) {
@@ -8534,7 +8678,8 @@ private:
 
     // ------------------------------------------------------------ new
 
-    i64 newObject(i64 t, Node args, i32 line, i32 col) mut {
+    // new C(args); toBase: der Aufruf des Basiskonstruktors C durch : base(args) (R-7.6)
+    i64 newObject(i64 t, Node args, i32 line, i32 col, bool toBase) mut {
         if (types.kind(t) == TK::Error) {
             probeArgs(args);
             return types.error();
@@ -8573,16 +8718,9 @@ private:
             err(line, col, "R-7.5", dn + " is not a class");
             return types.error();
         }
-        if (p.defs[d].isAbstract) {
-            bool inOwnCtor = false;
-            if (frames.length > 0) {
-                i64 tf = top();
-                inOwnCtor = frames[tf].ret != null && (frames[tf].ret?.kind ?? RetKind::Val) == RetKind::Void && cls == d;
-            }
-            if (!inOwnCtor) {
-                err(line, col, "R-7.14", dn + " is abstract");
-                return types.error();
-            }
+        if (p.defs[d].isAbstract && !toBase) {
+            err(line, col, "R-7.14", dn + " is abstract");
+            return types.error();
         }
         Subst map = p.substMap(d, types.args(t));
         if (p.defs[d].ctors.length == 0) {
@@ -8590,6 +8728,9 @@ private:
                 err(line, col, "R-7.5", dn + " has no constructor with parameters");
             } else if (!p.hasDefaultCtor(types, d)) {
                 err(line, col, "R-7.5", dn + " has no parameterless constructor");
+            }
+            if (toBase) {
+                access(new Place(-1), true, line, col);
             }
             lastTarget = Target::ofDef(TargetKind::Ctor, d, -1);
             return t;
@@ -8613,6 +8754,7 @@ private:
             return t;
         }
         var errTy = types.error();
+        baseInvoke = toBase;
         i64 r = invoke(cands, args, line, col, 2, errTy, dn);
         i32 f = retFacts;
         Target ct = Target::ofDef(TargetKind::Ctor, d, -1);

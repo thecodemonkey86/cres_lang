@@ -255,6 +255,9 @@ private:
     // M50: natCallOk nimmt einmal einen Aufruf mit Tupel-Ergebnis (Art T) an; natCall legt die
     // Namen der Ausgabewerte in natTupleOuts
     bool natTupleCall = false;
+    // R-7.6: Die nächste Argumentliste ist die des Basiskonstruktors. Er kann über eine virtuelle
+    // Methode ein eigenes Feld ändern, aus dem ein Argument kam: Ein string daraus wird gezählt.
+    bool baseArgs = false;
     string[] natTupleOuts = [];
     // Signaturen nativer Lambdas (M17): je Signatur ein Symbol NSIG_k, verglichen über den Zeiger
     string[] nsigs = [];
@@ -2405,19 +2408,25 @@ private:
                 emit("return st;");
                 endFn("int cres__Z_" + d.toString() + "(RObj* o)");
             } else if (m.kind == "copy") {
+                // R-7.10: Ablauf wie bei einem Konstruktor, statt des Basiskonstruktors läuft copy
+                // der Basisklasse
                 ref Node param = m.kids[0];
                 beginFn(d, "self");
-                emit("rv self = rv_obj(n, F_BORROW);");
+                emit("rv self = rv_obj(o, F_BORROW);");
+                emit("int base_done = 0; (void)base_done;");
                 emit("if ((st = " + enterCall(cstr(dn + ".copy")) + ") != 0) return st;");
                 pushScope();
                 i64 pv = declare(param.kids[1].text);
                 emit("V[" + pv.toString() + "] = rv_view(src);");
-                block(m.kids[1]);
+                string iname = fieldInitName(d, []);
+                call(iname + "(o)");
+                ctorBlock(d, m, m.kids[1]);
                 popScope();
                 emit("XF: rt_leave();");
                 emit("if (st == ST_RET) st = ST_OK;");
+                ctorCleanup(d);
                 emit("return st;");
-                endFn("int cres__Y_" + d.toString() + "(RObj* n, rv src)");
+                endFn("int cres__Y_" + d.toString() + "(RObj* o, rv src)");
             } else if (m.kind == "field" && Program::flag(m, "static") && m.kids.length > 2) {
                 genStaticField(d, m.kids[1].text, m.kids[2]);
             }
@@ -3864,8 +3873,8 @@ private:
         return "cres__I_" + d.toString();
     }
 
-    // Konstruktor (construct): Basisanteil, Feldinitialisierer, Rumpf; Aufräumen nach R-9.13
-    // descs: Belegung einer Fassung (M34), leer für die allgemeine
+    // Konstruktor (construct): Feldinitialisierer, Rumpf mit dem Basisanteil (R-7.6); Aufräumen
+    // nach R-9.13. descs: Belegung einer Fassung (M34), leer für die allgemeine
     void genCtor(i64 d, Node cd, i64 member, string[] descs) mut {
         string dn = c.p.defs[d].name;
         beginFn(d, "self");
@@ -3911,39 +3920,13 @@ private:
                 emit(cv + " = " + CGen::rnBox("a" + i.toString(), tag) + ";");
             }
         }
-        i64 b = baseOf(d);
-        if (b >= 0) {
-            i64 bi = Program::kidIndex(cd, "baseargs");
-            if (bi >= 0 && cd.id >= 0 && c.rt.hasBase[cd.id - c.rtBase]) {
-                (PInfo[] ps, string kname) = baseCtorOf(cd.id, b);
-                i64 uses0 = f.tempUses;
-                string mk = openMark();
-                string lab = newLabel();
-                f.targets.push(lab);
-                i64 heldAt = f.heldLocks.length;
-                string hold = beginHold(cd.kids[bi].kids[0], ps, true);
-                string arr = args(cd.kids[bi].kids[0], ps, true);
-                // der Aufruf liegt vor der Freigabe: die Zwischenwerte der Argumente leben, bis
-                // der Basiskonstruktor zurückkehrt
-                emit("st = " + kname + "(o, " + arr + ");");
-                flushBack(arr);
-                chk();
-                endHold(hold, heldAt);
-                discard f.targets.pop();
-                closeMark(mk, lab, uses0);
-                chk();
-            } else {
-                call(defaultCtor(b) + "(o, NULL)");
-            }
-            emit("base_done = 1;");
-        }
         string iname = fieldInitName(d, descs);
         call(iname + "(o)");
         // lokale Variablen des Rumpfs mit Grundtyp als C-Variablen wie in Methoden (M19)
         if (!natParams) {
             enableNat(cd.kids[cd.kids.length - 1]);
         }
-        block(cd.kids[cd.kids.length - 1]);
+        ctorBlock(d, cd, cd.kids[cd.kids.length - 1]);
         popScope();
         emit("XF: rt_leave();");
         emit("if (st == ST_RET) st = ST_OK;");
@@ -3964,6 +3947,67 @@ private:
         }
         endFn("int cres__KN_" + suffix + "(RObj* o, " + string::join(", ", ps) + ")");
         addFunc(header + " {\n    return cres__KN_" + suffix + "(o, " + string::join(", ", unboxed) + ");\n}\n\n", header);
+    }
+
+    // Rumpf eines Konstruktors oder einer Kopierdeklaration (decl) der Klasse d. R-7.6: Der
+    // Basisanteil entsteht nach der Anweisung, die das letzte eigene Feld setzt (basePos aus der
+    // Prüfung); seine Argumente sehen die Variablen des Rumpfs nicht.
+    void ctorBlock(i64 d, Node decl, Node body) mut {
+        i64 b = baseOf(d);
+        i64 pos = b >= 0 && decl.id >= 0 ? c.rt.basePos[decl.id - c.rtBase] : -1;
+        pushScope();
+        i64 mark = f.names.length;
+        i64 n = body.kids.length;
+        for (i64 i = 0; i <= n; i++) {
+            if (i == pos) {
+                string[] names = [];
+                for (i64 k = mark; k < f.names.length; k++) {
+                    names.push(replace(mut f.names[k], ""));
+                }
+                baseCtor(b, decl);
+                for (i64 k = mark; k < f.names.length; k++) {
+                    f.names[k] = names[k - mark];
+                }
+            }
+            if (i < n) {
+                stmt(body.kids[i]);
+            }
+        }
+        popScope();
+        chk();
+    }
+
+    // Aufruf des Basiskonstruktors, bei copy der Kopierdeklaration der Basisklasse b
+    void baseCtor(i64 b, Node decl) mut {
+        if (lines && decl.line > 0 && lineFile.length > 0) {
+            f.code.append("#line " + decl.line.toString() + " \"" + lineFile.replace("\\", "/").replace("\"", "\\\"") + "\"\n");
+        }
+        i64 bi = Program::kidIndex(decl, "baseargs");
+        if (decl.kind == "copy") {
+            call("cres__Y_" + b.toString() + "(o, src)");
+        } else if (bi >= 0 && c.rt.hasBase[decl.id - c.rtBase]) {
+            (PInfo[] ps, string kname) = baseCtorOf(decl.id, b);
+            i64 uses0 = f.tempUses;
+            string mk = openMark();
+            string lab = newLabel();
+            f.targets.push(lab);
+            i64 heldAt = f.heldLocks.length;
+            string hold = beginHold(decl.kids[bi].kids[0], ps, true);
+            baseArgs = true;
+            string arr = args(decl.kids[bi].kids[0], ps, true);
+            // der Aufruf liegt vor der Freigabe: die Zwischenwerte der Argumente leben, bis
+            // der Basiskonstruktor zurückkehrt
+            emit("st = " + kname + "(o, " + arr + ");");
+            flushBack(arr);
+            chk();
+            endHold(hold, heldAt);
+            discard f.targets.pop();
+            closeMark(mk, lab, uses0);
+            chk();
+        } else {
+            call(defaultCtor(b) + "(o, NULL)");
+        }
+        emit("base_done = 1;");
     }
 
     // Arten der Parameter eines Konstruktors, wenn alle Grundwerte sind (M31); "" sonst.
@@ -4034,6 +4078,9 @@ private:
         return (ps, kname);
     }
 
+    // R-9.13 (V-14): Bricht der Konstruktor der Klasse d ab, laufen die Destruktoren des fertigen
+    // Basisanteils. Die schon gesetzten Felder gibt der Konstruktor der Klasse des Objekts frei, denn
+    // die der Unterklassen stehen vor dem Basiskonstruktor fest und gehen zuerst.
     void ctorCleanup(i64 d) mut {
         emit("if (st) {");
         emit("    int st0 = st;");
@@ -4041,9 +4088,12 @@ private:
         if (b >= 0) {
             emit("    if (base_done) { int d2 = rt_run_dtors(o, &cres__CL_" + b.toString() + "); if (d2) return d2; }");
         }
+        emit("    if (o->cls == &cres__CL_" + d.toString() + ") {");
         i64 nf = layouts[d].nrv;
-        emit("    { int d3 = rt_drop_fields(o, " + nf.toString() + "); if (d3) return d3; }");
-        emit("    o->dying = 1;");
+        emit("        int d3 = rt_drop_fields(o, " + nf.toString() + ");");
+        emit("        if (d3) return d3;");
+        emit("        o->dying = 1;");
+        emit("    }");
         emit("    return st0;");
         emit("}");
     }
@@ -4067,13 +4117,13 @@ private:
         beginFn(d, "self");
         emit("int base_done = 0; (void)base_done; (void)args;");
         emit("if ((st = " + enterCall(cstr(dn + ".constructor")) + ") != 0) return st;");
+        string iname = fieldInitName(d, descs);
+        call(iname + "(o)");
         i64 b = baseOf(d);
         if (b >= 0) {
             call(defaultCtor(b) + "(o, NULL)");
             emit("base_done = 1;");
         }
-        string iname = fieldInitName(d, descs);
-        call(iname + "(o)");
         emit("XF: rt_leave();");
         ctorCleanup(d);
         emit("return st;");
@@ -10784,6 +10834,7 @@ private:
     // nach dem Aufruf (beginHold, endHold). whole: auch ein Argument ohne Bereich sperrt (nicht bei
     // eingebauten Methoden, die nichts zurückrufen)
     string args(Node argsNode, PInfo[] params, bool whole) mut {
+        bool toBase = replace(mut baseArgs, false);
         i64 n = argsNode.kids.length;
         string[] vs = [];
         string[] back = [];
@@ -10835,7 +10886,7 @@ private:
             } else {
                 v = eval(a);
                 i64 later = strViewLevel(a) > 0 ? argLevel(argsNode, i, whole) : 0;
-                holdStr(v, a, later);
+                holdStr(v, a, toBase && later == 0 ? 1 : later);
                 i64 st = storeOf(a);
                 if (st >= 0) {
                     convertFrom(v, st, a);

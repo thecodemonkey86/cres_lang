@@ -117,6 +117,9 @@ public:
     // Basiskonstruktor je Konstruktor (Knoten des Konstruktors); hasBase: Eintrag vorhanden
     MethodInfo?[] baseCtors = [];
     bool[] hasBase = [];
+    // R-7.6: die Zahl der Anweisungen des Rumpfs, nach denen der Basiskonstruktor (bei copy die
+    // Kopierdeklaration der Basisklasse) läuft; -1: nie, oder keine Basisklasse
+    i64[] basePos = [];
     // Typen lokaler Deklarationen (Knoten des Namens)
     i64[] decls = [];
 
@@ -135,6 +138,7 @@ public:
             captures[i] = null;
             baseCtors[i] = null;
             hasBase[i] = false;
+            basePos[i] = -1;
             decls[i] = -1;
         }
     }
@@ -174,6 +178,7 @@ public:
                 r.baseCtors.push(null);
             }
             r.hasBase.push(o.hasBase[i]);
+            r.basePos.push(o.basePos[i]);
             r.decls.push(o.decls[i]);
         }
         return r;
@@ -190,6 +195,7 @@ public:
             captures.push(null);
             baseCtors.push(null);
             hasBase.push(false);
+            basePos.push(-1);
             decls.push(-1);
         }
     }

@@ -3477,8 +3477,28 @@ private:
                 out.push(mk(file, d.line, d.col, "R-7.6",
                     defs[baseDef].name + " has no parameterless constructor. Declare a constructor with : base(…)"));
             }
+        } else if (baseDef >= 0 && defaultCtorPrivate(baseDef)) {
+            // R-7.2: Auch der ohne : base(…) gerufene Basiskonstruktor muss sichtbar sein
+            string msg = "The parameterless constructor of " + defs[baseDef].name + " is private";
+            if (d.ctors.length == 0) {
+                out.push(mk(file, d.line, d.col, "R-7.2", msg));
+            }
+            for (CtorInfo c : d.ctors) {
+                if (!c.callsBase) {
+                    out.push(mk(file, c.line, c.col, "R-7.2", msg));
+                }
+            }
         }
         return out;
+    }
+
+    bool defaultCtorPrivate(i64 def) {
+        for (CtorInfo c : defs[def].ctors) {
+            if (c.params.length == 0 && c.access == Access::Private) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // R-11.11: Die öffentliche Schnittstelle eines exportierten Typs nennt nur exportierte Typen
