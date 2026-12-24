@@ -1,0 +1,21 @@
+id: both-case-binding-set
+runtime: both
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch08_statements/runtime/l1185_case_binding_is_an_own_value
+shows: output
+cause: A case binding of a copyable type that the branch sets was a view of the data of the variant: the assignment changed or freed the value of the enum.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+        return t >= 0 && c.types.kind(t) != TK::Prim && c.p.uncopyable(c.types, t) == 0 && PlaceRt::valueWritten(body, b.text);
+====
+        return false;
+>>>>
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+        if (t >= 0 && mayOwn(t) && c.p.uncopyable(c.live, t) == 0 && PlaceRt::valueWritten(body, name)) {
+====
+        if (t < -1) {
+>>>>

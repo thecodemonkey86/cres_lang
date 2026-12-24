@@ -2036,7 +2036,7 @@ public:
         return -1;
     }
 
-    // M40 (ref mut V): Ort des Werts, wenn er ihn halten kann (Val.placeOf)
+    // M40 (ref mut V): Ort des Werts, wenn er sich ersetzen lässt (Val::placeOf)
     static shared Val entryPlace(mut ByteRuntime it, shared Obj o, i64 i) {
         shared Obj? e = o.slots[i].o;
         if (e != null && e.slots.length > 1) {

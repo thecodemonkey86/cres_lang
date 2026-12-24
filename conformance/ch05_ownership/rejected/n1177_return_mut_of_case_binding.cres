@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.23
+// Aussage: R-5.23/k
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine case-Bindung ist kein Ort im Objekt).
+enum E { Full(i64 n), Empty }
+
+class K {
+    E e = E::Full(1);
+    i64 other = 2;
+public:
+    constructor() {}
+    ref mut i64 at() mut {
+        switch (e) {
+            case E::Full(n):
+                return mut n; // FEHLER
+            case E::Empty: break;
+        }
+        return mut other;
+    }
+}
+
+i32 main(string[] args) {
+    K k = new K();
+    print(k.at().toString());
+    return 0;
+}

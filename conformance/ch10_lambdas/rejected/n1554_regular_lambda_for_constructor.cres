@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.16
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch in Klammern).
+class Holder {
+public:
+    Func<i64> f;
+    constructor(own Func<i64> f) { this.f = f; }
+}
+
+i32 main(string[] args) {
+    i64 k = 5;
+    Holder h = new Holder((() => k)); // FEHLER
+    print(h.f().toString());
+    return 0;
+}

@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.23
+// Aussage: R-5.23/k
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Zweig setzt t; damit ist t seine eigene Kopie, die am Ende des Zweigs freigegeben wird).
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+enum E { Full((shared Box, i64) t), Empty }
+
+class K {
+    E e;
+    (shared Box, i64) other;
+public:
+    constructor(shared Box b) {
+        e = E::Full((b, 1));
+        other = (b, 2);
+    }
+    ref (shared Box, i64) at() {
+        switch (e) {
+            case E::Full(t):
+                t.1 = 5;
+                return t; // FEHLER
+            case E::Empty: break;
+        }
+        return other;
+    }
+}
+
+i32 main(string[] args) {
+    K k = new K(new Box(7));
+    print(k.at().1.toString());
+    return 0;
+}

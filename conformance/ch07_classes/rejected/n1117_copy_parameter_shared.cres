@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.10
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Original ist ein Borrow, kein geteilter Verweis).
+class C {
+public:
+    i32 v = 0;
+    copy(shared C o) { // FEHLER
+        v = 1;
+    }
+}

@@ -1,0 +1,62 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.19, R-5.24, R-5.26
+// Aussage: R-5.7/f, R-5.24/q
+// Erwartet: Ausgabe "1 2\n~1\n2 3\n~3\n2\n~2\n5 null\n~5\nb a true\n~6\n7\n~7"; Exit-Code 0
+// Ein Ergebnis ref mut T ist der Ort selbst: replace und take ersetzen dort jeden kopierbaren Wert, auch
+// einen shared-Verweis (hier über einen Typparameter), und eine Bindung ref mut setzt ihn mit einer Zuweisung.
+using cres.collections.Map;
+
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~" + n.toString()); }
+    void run(Func<void> f) mut { n++; f(); }
+}
+
+
+class Cell<T : Copyable> {
+    T v;
+public:
+    constructor(T v) { this.v = v; }
+    ref mut T at() mut { return mut v; }
+    ref T get() { return v; }
+    void set(T x) mut {
+        ref mut T r = mut v;
+        r = x;
+    }
+    static void put(mut T x, T y) {
+        ref mut T r = mut x;
+        r = y;
+    }
+}
+
+i32 main(string[] args) {
+    {
+        Cell<shared Box> c = new Cell<shared Box>(new Box(1));
+        {
+            shared Box old = replace(mut c.at(), new Box(2));
+            print(old.n.toString() + " " + c.get().n.toString());
+        }
+        shared Box kept = replace(mut c.at(), new Box(3));
+        print(kept.n.toString() + " " + c.get().n.toString());
+        c.set(kept);
+        print(c.get().n.toString());
+    }
+    {
+        Map<string, shared Box?> m = new Map<string, shared Box?>();
+        m.put("a", new Box(5));
+        shared Box? old = take(mut m.at("a"));
+        print((old == null ? "null" : old.n.toString()) + " " + (m.at("a") == null ? "null" : "da"));
+    }
+    Map<i64, string?> t = new Map<i64, string?>();
+    t.put(1, "a");
+    string? was = replace(mut t.at(1), "b");
+    string? now = take(mut t.at(1));
+    print((now ?? "null") + " " + (was ?? "null") + " " + (t.at(1) == null).toString());
+    shared Box x = new Box(6);
+    shared Box y = new Box(7);
+    Cell<shared Box>::put(mut x, y);
+    print(x.n.toString());
+    return 0;
+}

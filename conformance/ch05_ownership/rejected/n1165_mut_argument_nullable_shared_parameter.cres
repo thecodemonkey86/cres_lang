@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.9, R-8.19
+// Aussage: R-5.9/i
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (mut shared Box? kann null setzen, die Variable hält aber immer ein Objekt).
+class Box {
+public:
+    i64 n = 1;
+}
+
+class U {
+public:
+    static void clear(mut shared Box? x) { x = null; }
+}
+
+i32 main(string[] args) {
+    shared Box a = new Box();
+    U::clear(mut a); // FEHLER
+    print(a.n.toString());
+    return 0;
+}

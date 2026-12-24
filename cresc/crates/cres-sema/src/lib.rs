@@ -6,6 +6,7 @@
 //! Einstieg: [`check`]. Jede Meldung nennt die Regel, gegen die verstoßen wird (R-1.5).
 
 pub mod body;
+mod consts;
 pub mod defs;
 pub mod flow;
 pub mod netreg;
@@ -264,7 +265,17 @@ fn check_def(p: &mut defs::Program, def: usize, file: usize) {
                 ClassMember::Destructor(b, span) => Checker::new(p, ctx(false, &[])).ctor_like(&[], None, b, false, *span),
                 ClassMember::Copy(param, b, span) => {
                     let ty = p.resolve_type(file, &class_tps, &param.ty);
-                    let info = defs::PInfo { name: param.name.name.clone(), ty, mode: ty::Mode::Read, open: false };
+                    let mut own = ty::Ty::Named(def, class_tps.iter().map(|&t| ty::Ty::Param(t)).collect());
+                    if ty.is_error() {
+                        own = ty;
+                    } else if param.mutable || param.ty.ownership.is_some() || ty != own {
+                        // R-7.10: Das Original ist ein lesender Borrow eines Objekts der eigenen Klasse;
+                        // der Rumpf bekommt keine Folgemeldungen
+                        let msg = format!("The parameter of copy is a borrow of the class itself: copy({} {})", p.show(&own), param.name.name);
+                        p.error(file, param.ty.span, "R-7.10", msg);
+                        own = ty::Ty::Error;
+                    }
+                    let info = defs::PInfo { name: param.name.name.clone(), ty: own, mode: ty::Mode::Read, open: false };
                     // R-7.10: der Rumpf initialisiert this wie ein Konstruktor (R-7.7)
                     Checker::new(p, ctx(false, &[])).ctor_like(&[info], None, b, true, *span);
                 }
@@ -272,7 +283,11 @@ fn check_def(p: &mut defs::Program, def: usize, file: usize) {
                     if let Some(init) = &f.init {
                         let at = fields.iter().position(|x| x.name == f.name.name);
                         let fty = at.map(|i| fields[i].ty.clone()).unwrap_or(ty::Ty::Error);
-                        Checker::new(p, ctx(f.is_static, &[])).field_init(&fty, init, at.unwrap_or(fields.len()));
+                        let mut c = Checker::new(p, ctx(f.is_static, &[]));
+                        if f.is_static {
+                            c.static_type(&fty, f.name.span);
+                        }
+                        c.field_init(&fty, init, at.unwrap_or(fields.len()));
                     }
                 }
                 _ => {}

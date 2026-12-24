@@ -9,15 +9,15 @@ cause: In generic code a mut argument of type T was a place only as a variable i
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres
 <<<<
-        bool raw = rawTy(want);
-        // ein geliehenes Argument wird erst gelesen und dann gesperrt (args)
+        bool raw = rawTy(aty < 0 ? pt : aty);
+        // was etwas besitzen kann, wird erst gelesen und dann gesperrt (args)
 ====
-        bool raw = rawTy(want);
-        if (c.live.kind(c.live.core(want)) == TK::Param) {
+        bool raw = rawTy(aty < 0 ? pt : aty);
+        if (aty >= 0 && c.live.kind(c.live.core(aty)) == TK::Param) {
             i64 bv = lookupVar(bareName(a));
             if (bv < 0 || vKinds[bv] != Vk::V) {
                 return -1;
             }
         }
-        // ein geliehenes Argument wird erst gelesen und dann gesperrt (args)
+        // was etwas besitzen kann, wird erst gelesen und dann gesperrt (args)
 >>>>

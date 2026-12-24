@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-8.19, R-5.9, V-1, V-2
+// Aussage: R-8.19/t
+// Erwartet: Ausgabe "8\n8\n~8"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for writing"
+// Dasselbe wie l1120 an einem Funktionswert: Das Lambda hält das geteilte Objekt selbst und ersetzt darin
+// den Verweis, dessen Ort es als Argument bekommen hat.
+class Box {
+public:
+    i64 n = 1;
+    destructor() { print("~" + n.toString()); }
+}
+
+class Hold {
+public:
+    shared Box b = new Box();
+}
+
+i32 main(string[] args) {
+    shared Hold x = new Hold();
+    shared Hold y = x;
+    Func<mut shared Box, bool, void> f = own (mut shared Box q, bool other) => {
+        if (other) {
+            y.b = new Box();
+        }
+        q.n = q.n + 7;
+        print(q.n.toString());
+    };
+    f(mut x.b, false);
+    print(x.b.n.toString());
+    f(mut x.b, true);
+    print("end");
+    return 0;
+}

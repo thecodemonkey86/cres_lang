@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.19, R-5.12
+// Aussage: R-5.7/f
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Funktionswert ist nicht kopierbar).
+class K {
+public:
+    Func<i64> f = own () => 1;
+    constructor() {}
+    ref mut Func<i64> at() mut { return mut f; }
+}
+
+i32 main(string[] args) {
+    K k = new K();
+    Func<i64> old = replace(mut k.at(), own () => 2); // FEHLER
+    print(old().toString());
+    return 0;
+}

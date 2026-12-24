@@ -9,7 +9,11 @@ cause: A binding of case that an ordinary lambda captures got no cell: the lambd
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres
 <<<<
-                discard declareLent(bound[i], boundRegs[i], boundTys[i]);
+            discard declareLent(name, r, t);
+        }
+    }
 ====
-                bindName(bound[i], boundRegs[i], Vk::V, -1, boundTys[i], true);
+            bindName(name, r, Vk::V, -1, t, true);
+        }
+    }
 >>>>

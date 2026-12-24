@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 6 – muss abgelehnt werden.
+// Regel: R-6.11
+// Aussage: R-5.9/k
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Methode kann null in a schreiben).
+class U {
+public:
+    static void clear(mut i64? x) { x = null; }
+}
+
+i32 main(string[] args) {
+    i64? a = 1;
+    if (a != null) {
+        i64 b = a;
+        U::clear(mut a);
+        b = a; // FEHLER
+        print(b.toString());
+    }
+    return 0;
+}

@@ -602,6 +602,11 @@ private:
                 if (pre >= e) {
                     continue;
                 }
+                // R-7.3: Der Wert einer statischen Konstante steht auch in anderen Konstanten und in
+                // Längen von Arrays; ihn berechnet die Prüfung der Deklarationen
+                if (LanguageServer::isConstant(m)) {
+                    return LanguageServer::noSplice("static constant");
+                }
                 // die Änderung liegt hinter der öffnenden Klammer des Rumpfs und vor der letzten
                 // Zeile des Bereichs (die Zeile des nächsten Members), damit sich dahinter nur
                 // Zeilen verschieben, keine Spalten
@@ -980,6 +985,10 @@ private:
         return -1;
     }
 
+    static bool isConstant(Node m) {
+        return m.kind == "field" && Program::flag(m, "static");
+    }
+
     // Kopf gleich: alle Kinder außer dem Rumpf (bei Konstruktoren auch die Argumente für base)
     static bool sameHead(Node a, Node b) {
         if (a.kids.length != b.kids.length || a.text != b.text) {
@@ -1319,8 +1328,12 @@ private:
     }
 
     // Name eines geänderten Members in names; false bei Membern, die ohne Namen wirken (Kopie,
-    // Destruktor, import)
+    // Destruktor, import), und bei statischen Konstanten: Ihr Wert steht auch in anderen
+    // Konstanten und in Längen von Arrays, deren Benutzer den Namen nicht nennen
     static bool memberName(Node m, string cls, mut Set<string> names) {
+        if (LanguageServer::isConstant(m)) {
+            return false;
+        }
         if (m.kind == "method" || m.kind == "field") {
             if (m.kids.length < 2 || m.kids[1].text.length == 0) {
                 return false;

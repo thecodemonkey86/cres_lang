@@ -812,6 +812,7 @@ private:
                     ref mut Node last = mut body.kids[body.kids.length - 1];
                     last.kids[0] = ty;
                     last.kids[1] = idn;
+                    last.kids.push(nn("role", "loop"));
                     continue;
                 }
                 body.add(bindPart(ty, idn, ps[i], os[i]));
@@ -2586,6 +2587,7 @@ private:
         d.add(replace(mut param.kids[0], Desugar::dummy()));
         d.add(replace(mut param.kids[1], Desugar::dummy()));
         d.add(name(part));
+        d.add(nn("role", "param"));
         return d;
     }
 
@@ -2773,6 +2775,7 @@ private:
         d.add(ty);
         d.add(idn);
         d.add(name(part));
+        d.add(nn("role", "loop"));
         return d;
     }
 
@@ -3465,6 +3468,9 @@ private:
             d.add(ty);
             d.add(idn);
             d.add(mem);
+            if (!pm) {
+                d.add(nn("role", "loop"));
+            }
             body.add(d);
         }
     }

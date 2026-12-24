@@ -204,7 +204,8 @@ public:
     // sonst R[b] selbst; M54: x = 1 liest eine Sicht (ein Tupel am Ort behält seinen Besitz)
     static const i64 PLACEGET = 182;
     // PLACEAT R[a] = Ort des Felds c von R[b] (x = 0; b = -1: this) bzw. des Elements R[c]
-    // (x = 1: Index als Zahl, 2: als Wert)
+    // (x = 1: Index als Zahl, 2: als Wert); eine Sicht, wenn dort etwas steht, das sich nicht
+    // ersetzen lässt (Val::placeOf)
     static const i64 PLACEAT = 183;
     // PLACESET: R[b] (Art c / 64, Typ c % 64 - 1) an den Ort R[a], wenn R[a] ein Ort ist
     static const i64 PLACESET = 184;

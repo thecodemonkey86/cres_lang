@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.9, V-3
+// Aussage: R-5.9/h
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (replace verändert sein erstes Argument und verlangt mut).
+class P {
+public:
+    string s = "a";
+}
+
+i32 main(string[] args) {
+    P p = new P();
+    print(replace(p.s, "b")); // FEHLER
+    return 0;
+}

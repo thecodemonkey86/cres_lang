@@ -507,7 +507,7 @@ fn dummy() -> Expr {
 }
 
 fn dummy_stmt() -> Stmt {
-    Stmt { kind: StmtKind::Break, span: Span { line: 0, col: 0 } }
+    Stmt { kind: StmtKind::Break, span: Span { line: 0, col: 0 }, role: Role::Local }
 }
 
 impl Desugar {
@@ -2481,9 +2481,9 @@ impl Desugar {
             match s.kind {
                 StmtKind::Block(b) => {
                     let stmts = self.fill(b.stmts);
-                    out.push(Stmt { kind: StmtKind::Block(Block { stmts, span: b.span, end: b.end }), span: s.span });
+                    out.push(Stmt { kind: StmtKind::Block(Block { stmts, span: b.span, end: b.end }), span: s.span, role: s.role });
                 }
-                kind => out.push(Stmt { kind, span: s.span }),
+                kind => out.push(Stmt { kind, span: s.span, role: s.role }),
             }
         }
         out
@@ -2626,11 +2626,13 @@ impl Desugar {
     /// `ref T p = teil;` für den Parameter p eines eingesetzten Lambdas
     fn ref_to(&mut self, p: Param, part: &str) -> Stmt {
         let cur = self.name(part);
-        if is_prim(&VarType::Type(p.ty.clone())) {
+        let kind = if is_prim(&VarType::Type(p.ty.clone())) {
             // ein Grundwert wird als const kopiert statt geliehen (spart den Borrow je Element)
-            return self.stmt(StmtKind::LocalVar(LocalVarDecl { is_const: true, ty: VarType::Type(p.ty), name: p.name, init: Some(cur), late: false }));
-        }
-        self.stmt(StmtKind::Ref { ty: VarType::Type(p.ty), mutable: false, name: p.name, init: cur })
+            StmtKind::LocalVar(LocalVarDecl { is_const: true, ty: VarType::Type(p.ty), name: p.name, init: Some(cur), late: false })
+        } else {
+            StmtKind::Ref { ty: VarType::Type(p.ty), mutable: false, name: p.name, init: cur }
+        };
+        Stmt { role: Role::Param, ..self.stmt(kind) }
     }
 
     /// Eingesetztes Lambda: seine Parameter, gebunden an die Teile, und sein Rumpf
@@ -2806,10 +2808,11 @@ impl Desugar {
     /// Grundwert als const-Kopie, sonst ein Borrow
     /// Ist die letzte Anweisung `var part = z[a..e];`, wird sie zu `T name = z[a..e];`
     fn retarget_slice(&mut self, part: &str, ty: &VarType, name: &Ident) -> bool {
-        if let Some(Stmt { kind: StmtKind::LocalVar(d), .. }) = self.body.last_mut() {
+        if let Some(Stmt { kind: StmtKind::LocalVar(d), role, .. }) = self.body.last_mut() {
             if d.name.name == part && matches!(d.init.as_ref().map(|e| &e.kind), Some(ExprKind::Slice { .. })) {
                 d.name = name.clone();
                 d.ty = ty.clone();
+                *role = Role::Loop;
                 return true;
             }
         }
@@ -2818,14 +2821,15 @@ impl Desugar {
 
     fn bind_part(&mut self, ty: VarType, name: Ident, part: &str, owned: bool) -> Stmt {
         let cur = self.name(part);
-        if owned {
-            self.stmt(StmtKind::LocalVar(LocalVarDecl { is_const: false, ty, name, init: Some(cur), late: false }))
+        let kind = if owned {
+            StmtKind::LocalVar(LocalVarDecl { is_const: false, ty, name, init: Some(cur), late: false })
         } else if is_prim(&ty) {
             // ein Grundwert wird als const kopiert statt geliehen (spart den Borrow je Element)
-            self.stmt(StmtKind::LocalVar(LocalVarDecl { is_const: true, ty, name, init: Some(cur), late: false }))
+            StmtKind::LocalVar(LocalVarDecl { is_const: true, ty, name, init: Some(cur), late: false })
         } else {
-            self.stmt(StmtKind::Ref { ty, mutable: false, name, init: cur })
-        }
+            StmtKind::Ref { ty, mutable: false, name, init: cur }
+        };
+        Stmt { role: Role::Loop, ..self.stmt(kind) }
     }
 
     // -------------------------------------------------------------- M46: sammelnde Stufen
@@ -3419,15 +3423,17 @@ impl Desugar {
             let pn = self.name(part);
             let fi = self.syn_ident(&format!("${i}"));
             let x = self.expr(ExprKind::Member { object: Box::new(pn), name: fi, safe: false, cont: false });
-            let s = if muts.get(i) == Some(&true) {
-                self.stmt(StmtKind::Ref { ty, mutable: true, name, init: x })
+            let mutable = muts.get(i) == Some(&true);
+            let kind = if mutable {
+                StmtKind::Ref { ty, mutable: true, name, init: x }
             } else if owned {
-                self.stmt(StmtKind::LocalVar(LocalVarDecl { is_const: false, ty, name, init: Some(x), late: false }))
+                StmtKind::LocalVar(LocalVarDecl { is_const: false, ty, name, init: Some(x), late: false })
             } else if is_prim(&ty) {
-                self.stmt(StmtKind::LocalVar(LocalVarDecl { is_const: true, ty, name, init: Some(x), late: false }))
+                StmtKind::LocalVar(LocalVarDecl { is_const: true, ty, name, init: Some(x), late: false })
             } else {
-                self.stmt(StmtKind::Ref { ty, mutable: false, name, init: x })
+                StmtKind::Ref { ty, mutable: false, name, init: x }
             };
+            let s = Stmt { role: if mutable { Role::Local } else { Role::Loop }, ..self.stmt(kind) };
             self.body.push(s);
         }
     }
@@ -3842,7 +3848,7 @@ impl Desugar {
 
     fn stmt(&mut self, kind: StmtKind) -> Stmt {
         let span = self.span();
-        Stmt { kind, span }
+        Stmt { kind, span, role: Role::Local }
     }
 
     fn block(&mut self, stmts: Vec<Stmt>) -> Block {
@@ -4092,6 +4098,39 @@ trait Visit {
     fn expr(&mut self, _e: &mut Expr) {}
     fn span(&mut self, _s: &mut Span) {}
     fn pattern_lit(&mut self, _id: &mut u32, _lit: &Literal, _negative: bool) {}
+    /// Ziel einer Zuweisung, von `++` und `--`, `mut`-Argument, `ref mut` oder Quelle von `for (mut …)`
+    fn target(&mut self, _e: &Expr) {}
+}
+
+/// Setzt `body` einen Wert, der zur Variable `name` gehört: sie selbst oder ein Element ihres Tupels?
+/// Was hinter einem `shared`-Verweis liegt, gehört nicht dazu (R-8.24).
+pub fn value_written(body: &[Stmt], name: &str) -> bool {
+    let mut w = Written { name, hit: false };
+    visit_stmts(&mut w, &mut body.to_vec());
+    w.hit
+}
+
+struct Written<'a> {
+    name: &'a str,
+    hit: bool,
+}
+
+impl Written<'_> {
+    fn own_part(&self, e: &Expr) -> bool {
+        match &e.kind {
+            ExprKind::Name(i) => i.name == self.name,
+            ExprKind::Paren(x) => self.own_part(x),
+            ExprKind::Tuple(xs) => xs.iter().any(|x| self.own_part(x)),
+            ExprKind::Member { object, name, .. } => name.name.starts_with('$') && self.own_part(object),
+            _ => false,
+        }
+    }
+}
+
+impl Visit for Written<'_> {
+    fn target(&mut self, e: &Expr) {
+        self.hit |= self.own_part(e);
+    }
 }
 
 /// Benennt eine Hilfsvariable um (concat)
@@ -4175,6 +4214,7 @@ fn visit_local<V: Visit>(v: &mut V, d: &mut LocalVarDecl) {
 fn visit_es<V: Visit>(v: &mut V, es: &mut ExprStmt) {
     match es {
         ExprStmt::Assign { target, value, .. } => {
+            v.target(target);
             visit_expr(v, target);
             visit_expr(v, value);
         }
@@ -4187,8 +4227,11 @@ fn visit_stmt<V: Visit>(v: &mut V, s: &mut Stmt) {
     match &mut s.kind {
         StmtKind::Block(b) => visit_block(v, b),
         StmtKind::LocalVar(d) => visit_local(v, d),
-        StmtKind::Ref { name, init, .. } => {
+        StmtKind::Ref { name, init, mutable, .. } => {
             v.ident(name);
+            if *mutable {
+                v.target(init);
+            }
             visit_expr(v, init);
         }
         StmtKind::Tuple(d) => {
@@ -4238,8 +4281,11 @@ fn visit_stmt<V: Visit>(v: &mut V, s: &mut Stmt) {
             }
             visit_stmt(v, body);
         }
-        StmtKind::ForEach { name, iter, body, .. } => {
+        StmtKind::ForEach { name, iter, body, borrow_mut, .. } => {
             v.ident(name);
+            if *borrow_mut {
+                v.target(iter);
+            }
             visit_expr(v, iter);
             visit_stmt(v, body);
         }
@@ -4295,6 +4341,15 @@ fn visit_stmt<V: Visit>(v: &mut V, s: &mut Stmt) {
     }
 }
 
+fn visit_args<V: Visit>(v: &mut V, args: &mut [Arg]) {
+    for a in args {
+        if a.borrow_mut {
+            v.target(&a.expr);
+        }
+        visit_expr(v, &mut a.expr);
+    }
+}
+
 fn visit_expr<V: Visit>(v: &mut V, e: &mut Expr) {
     v.expr(e);
     match &mut e.kind {
@@ -4304,18 +4359,18 @@ fn visit_expr<V: Visit>(v: &mut V, e: &mut Expr) {
             v.member(&mut sr.member);
             v.span(&mut sr.span);
         }
-        ExprKind::Paren(x) | ExprKind::Copy(x) | ExprKind::PostInc(x) | ExprKind::PostDec(x) => visit_expr(v, x),
+        ExprKind::PostInc(x) | ExprKind::PostDec(x) | ExprKind::Unary { op: UnaryOp::PreInc | UnaryOp::PreDec, expr: x } => {
+            v.target(x);
+            visit_expr(v, x);
+        }
+        ExprKind::Paren(x) | ExprKind::Copy(x) => visit_expr(v, x),
         ExprKind::Cast { expr, .. } | ExprKind::As { expr, .. } | ExprKind::Unary { expr, .. } => visit_expr(v, expr),
         ExprKind::Tuple(xs) | ExprKind::Array(xs) => {
             for x in xs {
                 visit_expr(v, x);
             }
         }
-        ExprKind::New { args, .. } => {
-            for a in args {
-                visit_expr(v, &mut a.expr);
-            }
-        }
+        ExprKind::New { args, .. } => visit_args(v, args),
         ExprKind::Lambda { params, body, .. } => {
             for p in params {
                 v.ident(&mut p.name);
@@ -4340,9 +4395,7 @@ fn visit_expr<V: Visit>(v: &mut V, e: &mut Expr) {
         }
         ExprKind::Call { callee, args, .. } => {
             visit_expr(v, callee);
-            for a in args {
-                visit_expr(v, &mut a.expr);
-            }
+            visit_args(v, args);
         }
         ExprKind::Index { object, index } => {
             visit_expr(v, object);

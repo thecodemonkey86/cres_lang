@@ -1,0 +1,8 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.3, R-4.10
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (1.0e20 passt nicht in i32).
+class K {
+public:
+    static const f64 BIG = 1.0e20;
+    static const i32 N = cast<i32>(BIG); // FEHLER
+}

@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.19, R-10.19
+// Aussage: R-8.19/ag
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Parameter eines Lambdas ist nur lesbar, auch wenn die Kette es einsetzt).
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    print(v.seq().map((i64 y) => y++).sum().toString()); // FEHLER
+    return 0;
+}

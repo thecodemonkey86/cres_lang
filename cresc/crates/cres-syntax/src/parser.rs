@@ -59,12 +59,12 @@ fn parts_body(mut pro: Vec<Stmt>, body: LambdaBody, span: Span, end: Span) -> Bl
         LambdaBody::Block(b) => {
             let e = b.end;
             let sp = b.span;
-            pro.push(Stmt { kind: StmtKind::Block(b), span: sp });
+            pro.push(Stmt { kind: StmtKind::Block(b), span: sp, role: Role::Local });
             e
         }
         LambdaBody::Expr(x) => {
             let sp = x.span;
-            pro.push(Stmt { kind: StmtKind::Return { borrow_mut: false, lam: true, value: Some(*x) }, span: sp });
+            pro.push(Stmt { kind: StmtKind::Return { borrow_mut: false, lam: true, value: Some(*x) }, span: sp, role: Role::Local });
             end
         }
     };
@@ -716,7 +716,7 @@ impl Parser {
     fn statement(&mut self) -> PResult<Stmt> {
         let span = self.span();
         let kind = self.statement_kind()?;
-        Ok(Stmt { kind, span })
+        Ok(Stmt { kind, span, role: Role::Local })
     }
 
     fn statement_kind(&mut self) -> PResult<StmtKind> {
@@ -1145,7 +1145,7 @@ impl Parser {
         let mut stmts = Vec::new();
         if own {
             let init = Expr { kind: ExprKind::Name(Ident { name: pn, span }), span, id: self.expr_id() };
-            stmts.push(Stmt { kind: StmtKind::Tuple(TupleDecl { vars, init }), span });
+            stmts.push(Stmt { kind: StmtKind::Tuple(TupleDecl { vars, init }), span, role: Role::Local });
             return Ok((param, stmts));
         }
         for (i, (ty, name)) in vars.into_iter().enumerate() {
@@ -1157,9 +1157,9 @@ impl Parser {
             let tspan = ty.span;
             if prim {
                 let d = LocalVarDecl { is_const: true, ty: VarType::Type(ty), name, init: Some(mem), late: false };
-                stmts.push(Stmt { kind: StmtKind::LocalVar(d), span: tspan });
+                stmts.push(Stmt { kind: StmtKind::LocalVar(d), span: tspan, role: Role::Param });
             } else {
-                stmts.push(Stmt { kind: StmtKind::Ref { ty: VarType::Type(ty), mutable: false, name, init: mem }, span: tspan });
+                stmts.push(Stmt { kind: StmtKind::Ref { ty: VarType::Type(ty), mutable: false, name, init: mem }, span: tspan, role: Role::Param });
             }
         }
         Ok((param, stmts))

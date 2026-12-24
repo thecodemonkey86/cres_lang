@@ -1,0 +1,37 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.113, R-8.19, R-5.3
+// Aussage: R-8.19/ag
+// Erwartet: Ausgabe "1 2\n~2\neaten 3\n~3\nend\n~1"; Exit-Code 0
+// Die Schleifenvariable über einer Kette mit eigenen Werten ist nur lesbar, besitzt ihr Element aber
+// für einen Durchlauf: Sie darf es weitergeben.
+class P {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~" + n.toString()); }
+}
+
+class Use {
+public:
+    static void eat(own P p) { print("eaten " + p.n.toString()); }
+
+    static void all() {
+        i64[] v = [1, 2, 3];
+        P[] kept = [];
+        for (P x : v.seq().map((i64 y) => new P(y))) {
+            if (x.n == 1) {
+                kept.push(x);
+            } else if (x.n == 2) {
+                print(kept[0].n.toString() + " " + x.n.toString());
+            } else {
+                Use::eat(x);
+            }
+        }
+        print("end");
+    }
+}
+
+i32 main(string[] args) {
+    Use::all();
+    return 0;
+}

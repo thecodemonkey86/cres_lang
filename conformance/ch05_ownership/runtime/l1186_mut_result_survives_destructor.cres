@@ -1,0 +1,50 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.9, R-9.11
+// Aussage: R-5.24/q
+// Erwartet: Ausgabe "d\n5\nd\n3 5\nd\n6\nd\nx7"; Exit-Code 0
+// Läuft beim Verlassen einer Methode noch ein Destruktor, der selbst mut-Argumente übergibt, kommen die Werte
+// ihrer eigenen mut-Parameter trotzdem unverändert beim Aufrufer an, auch wenn sie mit einer Exception endet.
+class H {
+public:
+    static void two(mut i64 a, mut i64 b) { a = 77; b = 88; }
+    static void f(own D d, mut i64 n) { n = 5; }
+    static void g(mut i64 k, own D d, mut i64 n) { k = 3; n = 5; }
+    static void h(mut i64? n) { D d = new D(); n = 6; }
+    static void t(own D d, mut i64 n) { n = 7; throw new Boom("x"); }
+}
+
+class D {
+public:
+    constructor() {}
+    destructor() {
+        i64 a = 0;
+        i64 b = 0;
+        i64 c = 0;
+        H::two(mut a, mut b);
+        H::two(mut c, mut a);
+        print("d");
+    }
+}
+
+class Boom : Exception {
+public:
+    constructor(string m) : base(m) {}
+}
+
+i32 main(string[] args) {
+    i64 n = 1;
+    i64 k = 2;
+    i64? q = null;
+    H::f(new D(), mut n);
+    print(n.toString());
+    H::g(mut k, new D(), mut n);
+    print(k.toString() + " " + n.toString());
+    H::h(mut q);
+    print((q ?? -1).toString());
+    try {
+        H::t(new D(), mut n);
+    } catch (Boom e) {
+        print(e.message + n.toString());
+    }
+    return 0;
+}

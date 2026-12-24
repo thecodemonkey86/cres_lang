@@ -297,16 +297,29 @@ impl Slot {
     }
 }
 
-/// M40: Ergebnis ref mut V eines Map-Eintrags: der Ort des Werts, wenn er ein Grundwert oder
-/// String ist, sonst eine Sicht auf ihn
-fn entry_place(e: ORef) -> Value {
-    let v = e.slots.borrow()[1].view();
-    // M54: auch ein Tupel, dessen Elemente Orte sind (R-4.49)
-    if prim_of_value(&v).is_some() || matches!(v, Value::Tuple(_)) {
-        Value::Place(Slot::Field(e, 1))
-    } else {
-        v
+/// Kann der Wert in einem Platz einen kopierbaren Typ haben (R-5.26), oder ist er ein Tupel, in dessen
+/// Elemente man schreibt (R-4.49)? `null` steht auch in einem Platz vom Typ `Box?`; ein Ort liest sich
+/// dort wie eine Sicht.
+fn placeable(v: &Value) -> bool {
+    match v {
+        Value::Null | Value::Tuple(_) => true,
+        Value::Enum(_, _, data) => data.is_empty(),
+        Value::Obj(_, form) => matches!(form, Form::Shared | Form::Weak),
+        _ => prim_of_value(v).is_some(),
     }
+}
+
+/// M40: Ergebnis `ref mut T` einer eingebauten Methode: der Ort eines Werts, der sich dort ersetzen
+/// lässt (R-8.19), sonst eine Sicht auf ihn
+fn place_or_view(s: Slot) -> Value {
+    let mut place = false;
+    s.visit(&mut |v| place = placeable(v));
+    if place { Value::Place(s) } else { s.read(Value::view) }
+}
+
+/// Ort des Werts in einem Eintrag einer Map
+fn entry_place(e: ORef) -> Value {
+    place_or_view(Slot::Field(e, 1))
 }
 
 /// M40: Wert hinter einem Ort; andere Werte bleiben
@@ -907,10 +920,13 @@ impl Interp {
         if !self.expr_info(e).ty().is_none_or(may_be_shared) {
             return None;
         }
+        let shared = || self.expr_info(e).ty().is_some_and(is_shared_ty);
         match &*self.lookup(&n.name)?.borrow() {
             Value::Obj(o, Form::Shared) => Some(o.clone()),
             // eine Schleifenvariable vom Typ shared K hält nur eine Sicht auf den Verweis
-            Value::Obj(o, Form::Borrow) if self.expr_info(e).ty().is_some_and(is_shared_ty) => Some(o.clone()),
+            Value::Obj(o, Form::Borrow) if shared() => Some(o.clone()),
+            // ein Borrow auf den Verweis selbst (mut shared K)
+            Value::Place(p) if shared() => p.read(Value::view).obj().cloned(),
             _ => None,
         }
     }
@@ -1140,6 +1156,20 @@ impl Interp {
         match &e.kind {
             E::Member { object, .. } | E::Index { object, .. } => self.begin_refs(object),
             _ => self.path_refs.len(),
+        }
+    }
+
+    /// Dasselbe für einen Ort, der verliehen wird, damit man dort den Wert ersetzt (R-8.19): Geliehen
+    /// ist der Behälter, bei `shared K` nicht das Objekt, auf das der Verweis zeigt. Ein Ergebnis
+    /// `ref mut T` liegt beim Empfänger.
+    fn begin_lent(&mut self, e: &'static ast::Expr) -> usize {
+        let mut e = e;
+        while let E::Paren(x) = &e.kind {
+            e = x;
+        }
+        match self.borrowed_from(e) {
+            Some(o) => self.begin_refs(o),
+            None => self.begin_place(e),
         }
     }
 
@@ -2158,11 +2188,13 @@ impl Interp {
                     target = x;
                 }
                 // R-5.24: Nach einer Borrow-Rückgabe bleibt der Empfänger bis zum Blockende gesperrt.
-                // M40: ref mut auf einen Grundwert oder String bindet den Ort
-                let from = self.begin_refs(init);
-                let v = match &target.kind {
-                    E::Call { .. } if *mutable => self.place_value(target)?,
-                    _ if *mutable && matches!(init.kind, E::Paren(_) | E::Name(_) | E::Member { .. } | E::Index { .. }) => self.place_value(target)?,
+                // M40: ref mut auf einen kopierbaren Wert bindet den Ort (R-8.19)
+                let t = self.decl_ty(name);
+                let whole = *mutable && t.as_ref().is_some_and(|t| self.replaceable(t));
+                let from = if whole { self.begin_lent(target) } else { self.begin_refs(init) };
+                let v = match (&target.kind, &t) {
+                    (E::Call { .. }, Some(t)) if *mutable => self.place_value(target, t)?,
+                    (_, Some(t)) if *mutable && matches!(init.kind, E::Paren(_) | E::Name(_) | E::Member { .. } | E::Index { .. }) => self.place_value(target, t)?,
                     _ => self.eval(init)?,
                 };
                 let refs = self.take_refs(from);
@@ -2171,6 +2203,8 @@ impl Interp {
                 let roots = match base {
                     // beide Seiten einer Auswahl, wie bei einer Schleife über sie
                     Some(_) if choice => self.hold_scope(init, true, *mutable)?,
+                    // die Variable selbst ist der Ort, nicht das Objekt hinter ihrem Verweis
+                    Some(base) if whole && std::ptr::eq(base, target) => Vec::new(),
                     Some(base) => self.lock_scope(base, *mutable)?.into_iter().collect(),
                     None => Vec::new(),
                 };
@@ -2182,7 +2216,7 @@ impl Interp {
                 let v = if choice { v } else { self.temp(v) };
                 // M63: ref X r = t; mit einem geteilten Wert t bindet an den Platz seiner Zelle
                 // (gesperrt ist sie über die Wurzel oder den Pfad wie ein shared-Objekt)
-                let v = match self.decl_ty(name) {
+                let v = match t {
                     Some(t) if v.cell().is_some() => self.open_place(v, &t, *mutable),
                     // Ein lesender Borrow auf einen Grundwert ist eine Kopie, vom Typ der Variable
                     Some(t) if !*mutable && prim_of_value(&v).is_some() => self.convert(v, &t)?,
@@ -2283,11 +2317,11 @@ impl Interp {
             S::Switch { subject, cases } => self.switch(subject, cases),
             S::Return { value, borrow_mut, .. } => {
                 let v = match value {
-                    // M40: return mut liefert den Ort eines Grundwerts oder Strings
+                    // M40: return mut liefert den Ort eines kopierbaren Werts
                     // M53: nur wo das Ergebnis ref mut ist; sonst ist return mut eine gewöhnliche Rückgabe
                     Some(v) if *borrow_mut && !self.p.rt.value_returns.contains(&(self.file(), s.span)) => {
                         let from = self.begin_place(v);
-                        let x = self.place_value(v)?;
+                        let x = self.place_value(v, self.target_ty(v))?;
                         let refs = self.take_refs(from);
                         self.check_refs(&refs, v)?;
                         self.untemp(&x);
@@ -2322,12 +2356,15 @@ impl Interp {
         let roots = if self.may_hold(iter, true) { self.hold_scope(iter, true, mutable)? } else { Vec::new() };
         self.hold_refs_scope(refs, iter, mutable, roots)?;
         let lock_item = self.locks_item(iter, name, mutable);
+        let decl = self.decl_ty(name);
+        // Typ einer Schleifenvariable, die den Ort des Elements binden kann
+        let place_ty = decl.clone().filter(|_| mutable);
         // M63: Typ der Schleifenvariable, wenn sie ein geteiltes Element als Wert bindet
-        let item_ty = self.decl_ty(name).filter(|t| !is_shared_ty(t) && !is_weak_ty(t));
+        let item_ty = decl.filter(|t| !is_shared_ty(t) && !is_weak_ty(t));
         let number = self.loop_number(name, mutable);
         if let Value::Obj(o, _) = &coll {
             if let Some(d) = o.class {
-                return self.for_iterable(d, coll.view(), name, body, mutable, lock_item);
+                return self.for_iterable(d, coll.view(), name, body, (mutable, place_ty), lock_item);
             }
         }
         // Zeichen eines Strings einmal zerlegen statt je Schritt zu suchen
@@ -2363,10 +2400,13 @@ impl Interp {
                 _ => return Err(self.internal("for über diesen Wert ist noch nicht umgesetzt (Meilenstein M5)")),
             };
             i += 1;
-            // M40, M54: for (mut T x : mut c) mit Grundtyp, string oder Tupel: x ist der Ort des
+            // M40, M54: for (mut T x : mut c) mit kopierbarem Typ oder Tupel: x ist der Ort des
             // Elements. Jede Zuweisung wirkt dort (R-8.19), und return mut x liefert ihn (R-5.23)
-            let item = match coll.obj() {
-                Some(o) if mutable && (matches!(item, Value::Tuple(_)) || prim_of_value(&item).is_some()) => Value::Place(Slot::Field(o.clone(), pos)),
+            let item = match (coll.obj(), &place_ty) {
+                (Some(o), Some(t)) => {
+                    let s = Slot::Field(o.clone(), pos);
+                    if self.binds_place(t, &s) { Value::Place(s) } else { item }
+                }
                 _ => item,
             };
             // M63: for (X x : v) über shared X: x leiht den Platz der Zelle wie ref X x = v[i];
@@ -2439,7 +2479,7 @@ impl Interp {
     /// R-13.10: `for (T x : c)` über eine Klasse mit `Iterable<T, C>`:
     /// `begin()`, solange nicht `done(c)`: `at(c)`, dann `next(c)`; `for (mut T x : mut c)`
     /// liest mit `atMut(c)` (`MutIterable`).
-    fn for_iterable(&mut self, d: DefId, coll: Value, name: &'static ast::Ident, body: &'static ast::Stmt, mutable: bool, lock_item: bool) -> R<()> {
+    fn for_iterable(&mut self, d: DefId, coll: Value, name: &'static ast::Ident, body: &'static ast::Stmt, (mutable, place_ty): (bool, Option<Ty>), lock_item: bool) -> R<()> {
         let steps = match self.iter_methods.get(&(d, mutable)) {
             Some(s) => s.clone(),
             None => {
@@ -2456,12 +2496,12 @@ impl Interp {
         // Der Cursor gehört der Schleife (`C cur = k.begin()`): done, at und next leihen ihn,
         // next löst ihn ab, und am Ende wird er auf jedem Weg freigegeben.
         let mut c = self.call_method(&steps[0], Some(coll.clone()), &mut [])?;
-        let r = self.iterable_steps(&coll, &mut c, [&steps[1], &steps[2], &steps[3]], name, body, (mutable, lock_item));
+        let r = self.iterable_steps(&coll, &mut c, [&steps[1], &steps[2], &steps[3]], name, body, (mutable, place_ty, lock_item));
         let d = self.drop_value(c);
         Self::combine(r, d)
     }
 
-    fn iterable_steps(&mut self, coll: &Value, c: &mut Value, [done, at, next]: [&MethodInfo; 3], name: &'static ast::Ident, body: &'static ast::Stmt, (mutable, lock_item): (bool, bool)) -> R<()> {
+    fn iterable_steps(&mut self, coll: &Value, c: &mut Value, [done, at, next]: [&MethodInfo; 3], name: &'static ast::Ident, body: &'static ast::Stmt, (mutable, place_ty, lock_item): (bool, Option<Ty>, bool)) -> R<()> {
         let number = self.loop_number(name, mutable);
         loop {
             let a = self.cursor_arg(c);
@@ -2471,7 +2511,10 @@ impl Interp {
             // M40: for (mut …) bindet den Ort aus atMut, sonst den Wert
             let a = self.cursor_arg(c);
             let item = self.call_method(at, Some(coll.clone()), &mut [a])?;
-            let item = if mutable { item } else { self.as_number(unplace(item), number) };
+            let item = match (item, &place_ty) {
+                (Value::Place(s), Some(t)) if self.binds_place(t, &s) => Value::Place(s),
+                (item, _) => self.as_number(unplace(item), number),
+            };
             let r = self.with_scope(|it| {
                 let locked = if lock_item { it.lock_item(&item, name, mutable) } else { Ok(()) };
                 it.declare(&name.name, item);
@@ -2694,7 +2737,9 @@ impl Interp {
                 match v {
                     Value::Enum(d, idx, data) => {
                         if self.p.defs[*d].variants.get(*idx).is_some_and(|x| &x.name == n) {
-                            let binds = bindings.as_ref().map(|bs| bs.iter().zip(data).map(|(b, x)| (b.name.clone(), x.view())).collect()).unwrap_or_default();
+                            // Ein kopierbarer Wert ist eine eigene Kopie; der Zweig darf die Bindung
+                            // neu belegen, ohne den Enum-Wert zu ändern (R-8.24)
+                            let binds = bindings.as_ref().map(|bs| bs.iter().zip(data).map(|(b, x)| (b.name.clone(), self.own_copy(x.view()))).collect()).unwrap_or_default();
                             Ok(Some(binds))
                         } else {
                             Ok(None)
@@ -2839,10 +2884,15 @@ impl Interp {
         Ok(s)
     }
 
-    /// Ort eines Ziels (Zuweisung, ++, --); V-1: Das Objekt, in dem er liegt, ist frei.
+    /// Ort eines Ziels (Zuweisung, ++, --, replace, take); V-1: Das Objekt, in dem er liegt, ist frei.
+    /// Eine Variable liegt in keinem Objekt, auch wenn sie auf ein geteiltes verweist.
     fn target_slot(&mut self, e: &'static ast::Expr) -> R<Slot> {
-        if matches!(e.kind, E::Name(_)) {
-            return self.slot(e);
+        let mut x = e;
+        while let E::Paren(y) = &x.kind {
+            x = y;
+        }
+        if matches!(x.kind, E::Name(_)) {
+            return self.slot(x);
         }
         self.check_place(e, true)?;
         self.checked_slot(e)
@@ -2942,26 +2992,54 @@ impl Interp {
         }
     }
 
-    /// M40: Ort des Ausdrucks e für ref mut, return mut und mut-Argumente: ein Ort, wenn dort
-    /// ein Grundwert oder String steht, sonst wie bisher eine Sicht auf den Wert.
-    fn place_value(&mut self, e: &'static ast::Expr) -> R<Value> {
-        let v = self.place_of(e)?;
+    /// Zieltyp eines Ausdrucks (Parameter, Ergebnis), sonst sein eigener
+    fn target_ty(&self, e: &ast::Expr) -> &'static Ty {
+        let info = self.expr_info(e);
+        info.store().or(info.ty()).unwrap_or(&Ty::Error)
+    }
+
+    /// Lässt sich über einen veränderbaren Borrow vom Typ `t` der Wert ersetzen (R-8.19)? Dann hat er
+    /// einen kopierbaren Typ (R-5.26).
+    fn replaceable(&self, t: &Ty) -> bool {
+        self.p.uncopyable(&self.runtime_ty(t)) == 0
+    }
+
+    /// Kann ein veränderbarer Borrow vom Typ `t` ein Ort sein? So bei einem kopierbaren Typ, bei einem
+    /// Tupel und bei einem Typ-Parameter, dessen Typargument hier nicht bekannt ist.
+    fn may_bind_place(&self, t: &Ty) -> bool {
+        let t = self.runtime_ty(t);
+        self.p.uncopyable(&t) < 2 || matches!(&*t, Ty::Tuple(_)) || matches!(&*t, Ty::Nullable(x) if matches!(**x, Ty::Tuple(_)))
+    }
+
+    /// Bindet ein veränderbarer Borrow vom Typ `t` den Platz `s` (sonst das Objekt darin)?
+    fn binds_place(&self, t: &Ty, s: &Slot) -> bool {
+        let t = self.runtime_ty(t);
+        if is_shared_ty(&t) || is_weak_ty(&t) {
+            return true;
+        }
+        let (mut cell, mut place) = (false, false);
+        s.visit(&mut |v| (cell, place) = (v.cell().is_some(), placeable(v)));
+        // M63: Den Wert in einer Zelle öffnet der Aufrufer (`open_place`)
+        !cell && self.may_bind_place(&t) && (place || self.p.uncopyable(&t) == 0)
+    }
+
+    /// M40: Veränderbarer Borrow vom Typ `t` auf `e` (ref mut, return mut und mut-Argumente): der Ort,
+    /// wo man den Wert ersetzt (R-8.19) oder in ein Tupel schreibt (R-4.49), sonst eine Sicht.
+    fn place_value(&mut self, e: &'static ast::Expr, t: &Ty) -> R<Value> {
+        let v = match &e.kind {
+            E::Paren(x) => return self.place_value(x, t),
+            E::Call { callee, args, .. } => self.call(e, callee, args)?,
+            E::Name(_) | E::Member { safe: false, .. } | E::Index { .. } => Value::Place(self.slot(e)?),
+            _ => return self.eval(e),
+        };
+        let v = match v {
+            Value::Place(s) if !self.binds_place(t, &s) => s.read(Value::view),
+            v => v,
+        };
         if !self.path_refs.is_empty() {
             self.note_value(e, &v);
         }
         Ok(v)
-    }
-
-    fn place_of(&mut self, e: &'static ast::Expr) -> R<Value> {
-        let s = match &e.kind {
-            E::Paren(x) => return self.place_value(x),
-            E::Call { callee, args, .. } => return self.call(e, callee, args),
-            E::Name(_) | E::Member { safe: false, .. } | E::Index { .. } => self.slot(e)?,
-            _ => return self.eval(e),
-        };
-        let v = s.read(Value::view);
-        // M54: auch ein Tupel ist ein Ort, damit ein Borrow darauf in die Elemente schreibt
-        Ok(if prim_of_value(&v).is_some() || matches!(v, Value::Tuple(_)) { Value::Place(s) } else { v })
     }
 
     fn field_index(&mut self, site: Key, class: DefId, name: &str) -> Option<usize> {
@@ -3325,7 +3403,10 @@ impl Interp {
                     Value::Tuple(_) | Value::Enum(..) if self.plain_value(&cur) => cur,
                     Value::Obj(_, Form::Own) | Value::Tuple(_) | Value::Enum(..) => c.replace(Value::Moved),
                     Value::Func(ref f) if f.own => c.replace(Value::Moved),
-                    Value::Place(p) => p.read(Value::view),
+                    Value::Place(p) => {
+                        let v = p.read(Value::view);
+                        self.own_copy(v)
+                    }
                     other => other,
                 });
             }
@@ -3585,8 +3666,12 @@ impl Interp {
                 // Die Quelle ist geliehen, solange ein Kopierkonstruktor läuft (R-7.11)
                 let mut held = Vec::new();
                 let v = self.operand(x, true, &mut held);
-                // M63: copy(s) an einem geteilten Wert liefert einen eigenen Wert vom Typ X
-                let v = v.and_then(|v| self.deep_copy(&v.opened()));
+                let v = v.and_then(|v| match self.expr_info(x).ty().map(Ty::core) {
+                    // Ein Typ-Parameter ist hier kopierbar (R-7.24): eine Kopie wie beim Zuweisen
+                    Some(Ty::Param(_)) => Ok(self.own_copy(v.view())),
+                    // M63: copy(s) an einem geteilten Wert liefert einen eigenen Wert vom Typ X
+                    _ => self.deep_copy(&v.opened()),
+                });
                 Self::release_all(&held);
                 v
             }
@@ -4189,25 +4274,37 @@ impl Interp {
         }
     }
 
+    /// Kopien der Teile eines Werts (R-7.11): `shared` und `weak` behalten ihr Ziel, ein Verweis
+    /// kommt hinzu; Eigenes wird kopiert. Wirft ein `copy`, werden die fertigen Kopien
+    /// freigegeben, bei einem Vektor (`vec`) von vorn, sonst von hinten.
+    fn copy_parts(&mut self, parts: &[Value], vec: bool) -> R<Vec<Value>> {
+        let mut out = Vec::new();
+        for x in parts {
+            let copy = match x {
+                Value::Obj(_, Form::Shared | Form::Weak) => Ok(self.own_copy(x.clone())),
+                Value::Obj(o, Form::Borrow) if o.rc.get() > 0 => Ok(self.own_copy(x.clone())),
+                _ => self.deep_copy(x),
+            };
+            match copy {
+                Ok(y) => out.push(y),
+                Err(e) => {
+                    let done = if vec { Value::Obj(self.new_vec(out), Form::Own) } else { Value::Tuple(out) };
+                    self.drop_value(done)?;
+                    return Err(e);
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// `copy(e)` (R-7.11): Ein besessener Wert wird mit seinen Teilen kopiert; für ein Objekt läuft
+    /// das `copy` seiner Klasse. `copy(s)` an einem geteilten Wert öffnet ihn vorher.
     fn deep_copy(&mut self, v: &Value) -> R<Value> {
         match v {
-            // M63: Eine Zelle als Teil eines Werts (Element, Tupelteil): eine neue Zelle mit einer
-            // Kopie des Inhalts. copy(s) selbst öffnet die Zelle vorher und liefert einen eigenen Wert.
-            Value::Obj(o, _) if o.cell => {
-                let content = o.slots.borrow().first().map_or(Value::Moved, Value::view);
-                let copy = self.deep_copy(&content)?;
-                Ok(self.new_cell(copy))
-            }
             Value::Obj(o, _) => match o.class {
                 None => {
                     let elems: Vec<Value> = o.slots.borrow().clone();
-                    let mut out = Vec::new();
-                    for x in &elems {
-                        out.push(match x {
-                            Value::Obj(..) | Value::Tuple(_) | Value::Enum(..) => self.deep_copy(x)?,
-                            other => other.clone(),
-                        });
-                    }
+                    let out = self.copy_parts(&elems, true)?;
                     Ok(Value::Obj(self.new_vec(out), Form::Own))
                 }
                 Some(d) => {
@@ -4215,42 +4312,16 @@ impl Interp {
                     let n = Rc::new(Obj { class: Some(d), slots: RefCell::new(vec![Value::Uninit; lay.len]), rc: Cell::new(0), alive: Cell::new(true), dying: Cell::new(false), lock: Cell::new(0), targs: RefCell::new(o.targs.borrow().clone()), index: Default::default(), cell: false });
                     self.register(&n);
                     // R-7.10, R-7.11: Die Kopierdeklaration der Klasse ruft die der Basisklasse
-                    if self.p.defs[d].copy.is_some() {
-                        if let Err(e) = self.copy_body(&n, d, v) {
-                            n.alive.set(false);
-                            return Err(e);
-                        }
-                        return Ok(Value::Obj(n, Form::Own));
-                    }
-                    for (c, range) in lay.levels.clone() {
-                        self.init_fields(&n, c)?;
-                        for k in range {
-                            let x = o.slots.borrow()[k].clone();
-                            let x = match &x {
-                                Value::Obj(_, Form::Own) => self.deep_copy(&x)?,
-                                _ => self.own_copy(x),
-                            };
-                            n.slots.borrow_mut()[k] = x;
-                        }
+                    let copied = if self.p.defs[d].copy.is_some() { self.copy_body(&n, d, v) } else { Err(self.internal("copy an einer Klasse ohne copy")) };
+                    if let Err(e) = copied {
+                        n.alive.set(false);
+                        return Err(e);
                     }
                     Ok(Value::Obj(n, Form::Own))
                 }
             },
-            Value::Tuple(vs) => {
-                let mut out = Vec::new();
-                for x in vs {
-                    out.push(self.deep_copy(x)?);
-                }
-                Ok(Value::Tuple(out))
-            }
-            // M63: die Daten eines Enum-Werts tief, wie die Elemente eines Tupels
-            Value::Enum(d, i, vs) if !vs.is_empty() => {
-                let mut out = Vec::new();
-                for x in vs {
-                    out.push(self.deep_copy(x)?);
-                }
-                Ok(Value::Enum(*d, *i, out))
-            }
+            Value::Tuple(vs) => Ok(Value::Tuple(self.copy_parts(vs, false)?)),
+            Value::Enum(d, i, vs) if !vs.is_empty() => Ok(Value::Enum(*d, *i, self.copy_parts(vs, false)?)),
             other => Ok(other.clone()),
         }
     }
@@ -4519,53 +4590,12 @@ impl Interp {
     fn args_held(&mut self, args: &'static [ast::Arg], params: &[PInfo], out: &mut [Value], held: &mut Held, whole: bool) -> R<()> {
         let mut back: Vec<(usize, Slot)> = Vec::new();
         for (i, (a, slot)) in args.iter().zip(out.iter_mut()).enumerate() {
-            let mutable = a.borrow_mut && params.get(i).is_some_and(|p| p.mode == Mode::Mut);
-            // own- und shared-/weak-Parameter übernehmen den Wert, auch aus `a ?? b`, `c ? a : b`, `(a)`;
-            // vor einem kopierbaren Wert ändert shared nichts (R-4.52), auch nicht an einem mut-Parameter
-            let takes = params
-                .get(i)
-                .is_some_and(|p| p.mode == Mode::Own || ((is_shared_ty(&p.ty) || is_weak_ty(&p.ty)) && !(mutable && self.copied_value(&p.ty))));
+            // own- und shared-/weak-Parameter übernehmen den Wert, auch aus `a ?? b`, `c ? a : b`, `(a)`
+            let takes = !a.borrow_mut && params.get(i).is_some_and(|p| p.mode == Mode::Own || is_shared_ty(&p.ty) || is_weak_ty(&p.ty));
             let info = self.expr_info(&a.expr);
-            // R-8.19: mut-Parameter mit Grundtyp; der Endwert geht nach dem Aufruf an den Ort zurück
-            // M40: auch an einen Typparameter, wenn das Argument einen Grundtyp hat
-            let by_place = mutable
-                && !takes
-                && params.get(i).is_some_and(|p| {
-                    matches!(p.ty.unformed(), Ty::Prim(_)) || (matches!(p.ty.unformed(), Ty::Param(_)) && matches!(info.ty().map(Ty::unformed), Some(Ty::Prim(_))))
-                });
-            // M54: ein mut-Parameter vom Tupeltyp ist ein Ort, durch den der Aufruf in die
-            // Elemente schreibt (wie eine ref-mut-Bindung), auch hinter ? und als Typargument
-            let tuple_place = mutable
-                && !takes
-                && params.get(i).is_some_and(|p| {
-                    matches!(p.ty.core(), Ty::Tuple(_)) || (matches!(p.ty.core(), Ty::Param(_)) && matches!(info.ty().map(Ty::core), Some(Ty::Tuple(_))))
-                });
-            let (hold, from) = self.begin_arg(args, i, takes, by_place, whole);
-            let v = if by_place {
-                let s = self.mut_slot(&a.expr)?;
-                let v = s.read(Value::view);
-                back.push((i, s));
+            let (hold, from) = self.begin_arg(args, i, takes, whole);
+            let v = if let Some(v) = self.mut_arg(a, i, &mut back)? {
                 v
-            } else if tuple_place {
-                // M63: ein geteiltes Tupel für mut (T₁, …): der Ort seines Platzes
-                match (self.place_value(&a.expr)?, params.get(i)) {
-                    (v, Some(p)) if v.cell().is_some() => {
-                        let t = if matches!(p.ty.core(), Ty::Param(_)) { info.store().unwrap_or(&p.ty) } else { &p.ty };
-                        self.open_place(v, t, true)
-                    }
-                    (v, _) => v,
-                }
-            } else if let Some(pv) = self.mut_arg_place(a, takes)? {
-                match pv {
-                    Ok(s) => Self::pass_place(i, s, &mut back),
-                    Err(v) => {
-                        let v = self.temp(v);
-                        match info.store() {
-                            Some(t) => self.convert(v, t)?,
-                            None => v,
-                        }
-                    }
-                }
             } else if takes || info.consumes() {
                 self.eval_store(&a.expr)?
             } else {
@@ -4577,7 +4607,7 @@ impl Interp {
                 }
             };
             let v = match params.get(i) {
-                Some(p) if prim_of(&p.ty).is_some() => self.convert(v, &p.ty)?,
+                Some(p) if !a.borrow_mut && prim_of(&p.ty).is_some() => self.convert(v, &p.ty)?,
                 _ => v,
             };
             if let Some(whole) = hold {
@@ -4589,20 +4619,48 @@ impl Interp {
         Ok(())
     }
 
+    /// Das i-te Argument, wenn der Aufruf es über einen veränderbaren Borrow ersetzen oder in seine
+    /// Elemente schreiben kann (R-8.19, R-4.49); `None`: ein Objekt oder kein `mut`. Ein Grundwert geht
+    /// als Wert hinein und nach dem Aufruf an seinen Ort zurück (`back`); jeder andere kopierbare Wert
+    /// und jedes Tupel ist wie bei `ref mut` ein Ort.
+    fn mut_arg(&mut self, a: &'static ast::Arg, i: usize, back: &mut Vec<(usize, Slot)>) -> R<Option<Value>> {
+        if !a.borrow_mut {
+            return Ok(None);
+        }
+        let t = self.target_ty(&a.expr);
+        if matches!(self.runtime_ty(t).unformed(), Ty::Prim(_)) {
+            let s = self.mut_slot(&a.expr)?;
+            let v = s.read(Value::view);
+            back.push((i, s));
+            return Ok(Some(v));
+        }
+        if !self.may_bind_place(t) {
+            return Ok(None);
+        }
+        let v = self.place_value(&a.expr, t)?;
+        // M63: ein geteiltes Tupel für mut (T₁, …): der Ort seines Platzes
+        Ok(Some(if v.cell().is_some() { self.open_place(v, t, true) } else { v }))
+    }
+
     /// Beginnt das i-te Argument: Sperrt es etwas (`hold_arg`), und wenn ja, auch ohne Bereich?
     #[inline]
-    fn begin_arg(&mut self, args: &'static [ast::Arg], i: usize, takes: bool, by_place: bool, whole: bool) -> (Option<bool>, usize) {
-        let e = &args[i].expr;
+    fn begin_arg(&mut self, args: &'static [ast::Arg], i: usize, takes: bool, whole: bool) -> (Option<bool>, usize) {
+        let a = &args[i];
+        let e = &a.expr;
         let from = self.path_refs.len();
-        // ein mut-Argument mit Grundtyp leiht seinen Ort, bis der Endwert zurückgeschrieben ist (R-8.19)
-        if !self.has_hold(e) || !(by_place || self.lends(e, takes)) {
+        // ein mut-Argument mit kopierbarem Typ leiht seinen Ort bis zum Ende des Aufrufs (R-8.19)
+        if !self.has_hold(e) || !(a.borrow_mut || self.lends(e, takes)) {
             return (None, from);
         }
         let whole = whole || self.late_call(args, i + 1);
         if !whole && !has_range(e) {
             return (None, from);
         }
-        self.begin_refs(e);
+        if a.borrow_mut && self.replaceable(self.target_ty(e)) {
+            self.begin_lent(e);
+        } else {
+            self.begin_refs(e);
+        }
         (Some(whole), from)
     }
 
@@ -4610,6 +4668,12 @@ impl Interp {
     fn hold_arg(&mut self, a: &'static ast::Arg, whole: bool, from: usize, held: &mut Held) -> R<()> {
         let refs = self.take_refs(from);
         let roots = held.len();
+        // mut shared K leiht die Variable selbst, nicht das Objekt, auf das sie verweist
+        let mut x = &a.expr;
+        while let E::Paren(y) = &x.kind {
+            x = y;
+        }
+        let whole = whole && !(a.borrow_mut && matches!(x.kind, E::Name(_)) && self.replaceable(self.target_ty(&a.expr)));
         self.hold_ranges(&a.expr, whole, a.borrow_mut, held)?;
         self.hold_refs(&refs, &a.expr, a.borrow_mut, held, roots)
     }
@@ -4625,82 +4689,6 @@ impl Interp {
         }
         self.check_place(e, true)?;
         self.checked_slot(e)
-    }
-
-    /// Ist ein Wert vom Typ `shared X` oder `weak X` zur Laufzeit ein Grundwert oder ein kopierbares
-    /// Tupel (R-4.52)?
-    fn copied_value(&self, t: &Ty) -> bool {
-        let r = self.runtime_ty(t);
-        match r.core() {
-            Ty::Prim(_) => true,
-            Ty::Tuple(_) => self.p.cell_kind(&r) == 0,
-            _ => false,
-        }
-    }
-
-    /// Das Argument an einem Ort, über den der Aufruf schreiben kann: ein Grundwert als Kopie, deren
-    /// Endwert zurückgeht (R-8.19), ein Tupel als der Ort selbst (R-4.49)
-    fn pass_place(i: usize, s: Slot, back: &mut Vec<(usize, Slot)>) -> Value {
-        match s.read(Value::view) {
-            Value::Tuple(_) => Value::Place(s),
-            v => {
-                back.push((i, s));
-                v
-            }
-        }
-    }
-
-    /// M40: ein mut-Argument, das zur Laufzeit ein Ort ist (auch in generischem Code): ein Aufruf
-    /// mit dem Ergebnis ref mut T, eine Variable, ein Feld oder ein Element, wo ein Grundwert oder ein
-    /// Tupel steht (Ok mit dem Ort, Err mit dem Wert ohne Ort); None für alle anderen Argumente.
-    fn mut_arg_place(&mut self, a: &'static ast::Arg, takes: bool) -> R<Option<Result<Slot, Value>>> {
-        if !a.borrow_mut {
-            return Ok(None);
-        }
-        let mut e = &a.expr;
-        while let E::Paren(x) = &e.kind {
-            e = x;
-        }
-        // Ein Feld oder Element ist erst zur Laufzeit ein solcher Ort, wenn sein Typ ein Typ-Parameter ist
-        let generic = !takes && matches!(self.expr_info(e).ty().map(Ty::core), Some(Ty::Param(_)));
-        match &e.kind {
-            // eine Variable, die einen Ort hält, oder in generischem Code einen Grundwert oder ein Tupel
-            E::Name(n) => match self.lookup(&n.name) {
-                Some(c) => {
-                    let s = Slot::Cell(c);
-                    Ok(s.inner_place()
-                        .or_else(|| {
-                            let v = s.read(Value::view);
-                            (prim_of_value(&v).is_some() || (!takes && matches!(v, Value::Tuple(_)))).then_some(s)
-                        })
-                        .map(Ok))
-                }
-                None if generic => Ok(Some(self.place_arg(e)?)),
-                None => Ok(None),
-            },
-            E::Member { safe: false, .. } | E::Index { .. } if generic => Ok(Some(self.place_arg(e)?)),
-            E::Call { callee, args, .. } => {
-                Ok(Some(match self.call(e, callee, args)? {
-                    Value::Place(p) => Ok(p),
-                    v => {
-                        if !self.path_refs.is_empty() {
-                            self.note_value(e, &v);
-                        }
-                        Err(v)
-                    }
-                }))
-            }
-            _ => Ok(None),
-        }
-    }
-
-    /// Feld oder Element als mut-Argument in generischem Code (siehe `mut_arg_place`)
-    fn place_arg(&mut self, e: &'static ast::Expr) -> R<Result<Slot, Value>> {
-        self.check_place(e, true)?;
-        Ok(match self.place_value(e)? {
-            Value::Place(p) => Ok(p),
-            v => Err(v),
-        })
     }
 
     /// R-8.19: Endwerte der mut-Argumente mit Grundtyp an ihre Orte schreiben (auf jedem Weg
@@ -5083,6 +5071,10 @@ impl Interp {
                     Value::Tuple(_) | Value::Enum(..) if self.plain_value(&cur) => cur,
                     Value::Obj(_, Form::Own) | Value::Tuple(_) | Value::Enum(..) => c.replace(Value::Moved),
                     Value::Func(ref g) if g.own => c.replace(Value::Moved),
+                    Value::Place(p) => {
+                        let v = p.read(Value::view);
+                        self.own_copy(v)
+                    }
                     other => self.own_copy(other),
                 };
                 env.push((n.clone(), Rc::new(RefCell::new(v))));
@@ -5132,33 +5124,9 @@ impl Interp {
         for (i, (a, slot)) in args.iter().zip(vals.iter_mut()).enumerate() {
             let takes = c.params.get(i).is_some_and(|(_, m)| *m == Mode::Own);
             let info = self.expr_info(&a.expr);
-            let mutable = a.borrow_mut && c.params.get(i).is_some_and(|(_, m)| *m == Mode::Mut);
-            let by_place = mutable && matches!(info.ty().map(Ty::unformed), Some(Ty::Prim(_)));
-            // M54: ein mut-Parameter vom Tupeltyp ist ein Ort (siehe args)
-            // M63: auch ein geteiltes Tupel; es wird für einen Parameter, der nicht shared ist, geöffnet
-            let tuple_place = mutable && matches!(info.ty().map(Ty::core), Some(Ty::Tuple(_)));
-            let (hold, from) = self.begin_arg(args, i, takes, by_place, true);
-            let v = if by_place {
-                let s = self.mut_slot(&a.expr)?;
-                let v = s.read(Value::view);
-                back.push((i, s));
+            let (hold, from) = self.begin_arg(args, i, takes, true);
+            let v = if let Some(v) = self.mut_arg(a, i, &mut back)? {
                 v
-            } else if tuple_place {
-                match (self.place_value(&a.expr)?, info.store()) {
-                    (v, Some(t)) if v.cell().is_some() => self.open_place(v, t, true),
-                    (v, _) => v,
-                }
-            } else if let Some(pv) = self.mut_arg_place(a, takes)? {
-                match pv {
-                    Ok(s) => Self::pass_place(i, s, &mut back),
-                    Err(v) => {
-                        let v = self.temp(v);
-                        match info.store() {
-                            Some(t) => self.convert(v, t)?,
-                            None => v,
-                        }
-                    }
-                }
             } else if takes || info.consumes() {
                 self.eval_store(&a.expr)?
             } else {
@@ -5230,14 +5198,12 @@ impl Interp {
                 Err(self.fatal("FailError", to_text(&msg)))
             }
             "take" => {
-                self.check_place(&args[0].expr, true)?;
-                let s = self.checked_slot(&args[0].expr)?;
+                let s = self.target_slot(&args[0].expr)?;
                 Ok(self.set(&s, Value::Null))
             }
             "replace" => {
                 let v = self.eval_store(&args[1].expr)?;
-                self.check_place(&args[0].expr, true)?;
-                let s = self.checked_slot(&args[0].expr)?;
+                let s = self.target_slot(&args[0].expr)?;
                 Ok(self.set(&s, v))
             }
             "same" => {

@@ -258,6 +258,24 @@ public:
     }
 }
 
+// Grund, aus dem copy einen Wert nicht kopieren kann (Program.noCopy)
+export class NoCopy {
+public:
+    // der Teil des Werts, an dem es liegt
+    i64 part;
+    string rule;
+    string[] also = [];
+    string msg;
+    constructor(i64 part, string rule, string also, string msg) {
+        this.part = part;
+        this.rule = rule;
+        this.msg = msg;
+        if (also != "") {
+            this.also.push(also);
+        }
+    }
+}
+
 export class TypeDef {
 public:
     DefKind kind;

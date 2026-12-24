@@ -1,0 +1,53 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.24, R-7.29, R-7.11
+// Erwartet: Ausgabe "4 9\nab abc\ntrue\ntrue 2 7\n3 1\nnull 3\n~box\nend"; Exit-Code 0
+// Mit der Schranke Copyable kopiert copy einen Wert vom Typ T wie eine Zuweisung: Grundwerte und
+// string, bei einem shared-Verweis denselben Verweis (das copy der Klasse läuft nicht) und bei einem
+// Tupel jeden Teil; ebenso als Element eines Vektors.
+class Box {
+public:
+    string n;
+    constructor(string n) { this.n = n; }
+    copy(Box other) { n = other.n + "!"; }
+    destructor() { print("~" + n); }
+}
+
+class Keep<T : Copyable> {
+public:
+    T a;
+    constructor(T a) { this.a = a; }
+    T dup() { return copy(a); }
+    T? maybe(bool some) {
+        T? x = a;
+        return some && x != null ? copy(x) : null;
+    }
+    static T[] all(T[] v) { return copy(v); }
+}
+
+i32 main(string[] args) {
+    Keep<i64> n = new Keep<i64>(4);
+    i64 m = n.dup();
+    m += 5;
+    print(n.a.toString() + " " + m.toString());
+    Keep<string> s = new Keep<string>("ab");
+    string u = s.dup();
+    u += "c";
+    print(s.a + " " + u);
+    {
+        shared Box b = new Box("box");
+        Keep<shared Box> k = new Keep<shared Box>(b);
+        print(same(k.dup(), b).toString());
+        Keep<(shared Box, i64)> p = new Keep<(shared Box, i64)>((b, 2));
+        (shared Box, i64) q = p.dup();
+        q.1 = 7;
+        print(same(q.0, b).toString() + " " + p.a.1.toString() + " " + q.1.toString());
+        shared Box[] v = [b, b, b];
+        shared Box[] w = Keep<shared Box>::all(v);
+        v.clear();
+        print(w.length.toString() + " " + (same(w[2], b) ? "1" : "0"));
+        Keep<i64> z = new Keep<i64>(3);
+        print((z.maybe(false)?.toString() ?? "null") + " " + (z.maybe(true)?.toString() ?? "null"));
+    }
+    print("end");
+    return 0;
+}

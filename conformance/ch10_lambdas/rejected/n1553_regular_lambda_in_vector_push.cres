@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.16
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (push behält das Element).
+i32 main(string[] args) {
+    i64 k = 5;
+    Func<i64>[] all = [];
+    all.push(() => k); // FEHLER
+    print(all[0]().toString());
+    return 0;
+}

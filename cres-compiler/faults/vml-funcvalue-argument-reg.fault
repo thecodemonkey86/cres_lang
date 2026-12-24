@@ -10,9 +10,9 @@ cause: An argument of a function value stayed in the register of its variable: f
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres
 <<<<
             v = settled(v, argsUpdate(list, i + 1));
-            if (lend) {
-                s.holds += hold(a, capAt, true, list.kids[i].text.contains("mut"), false);
+            if (lend && !(lentAs == 1 && PlaceRt::isName(a))) {
+                s.holds += hold(a, capAt, true, mutArg, false);
 ====
-            if (lend) {
-                s.holds += hold(a, capAt, true, list.kids[i].text.contains("mut"), false);
+            if (lend && !(lentAs == 1 && PlaceRt::isName(a))) {
+                s.holds += hold(a, capAt, true, mutArg, false);
 >>>>

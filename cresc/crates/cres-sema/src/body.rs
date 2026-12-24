@@ -50,6 +50,8 @@ struct Local {
     /// R-5.23: Woher der Borrow kommt, den eine `ref`-, Schleifen- oder `case`-Variable hält; bestimmt
     /// nur in Methoden mit einem Ergebnis `ref T`
     source: Source,
+    /// Schleifenvariable oder Parameter im Quelltext, hier eine Deklaration (R-8.19, R-13.113)
+    role: ast::Role,
 }
 
 /// Woher ein Borrow kommt (R-5.23, `borrow_source`)
@@ -613,6 +615,27 @@ impl<'p> Checker<'p> {
         self.ctor_stage = CtorStage::Free;
     }
 
+    /// R-7.3: der Typ der statischen Konstante, die bei `name` steht
+    pub fn static_type(&mut self, ty: &Ty, name: Span) {
+        if self.shared_part(ty) {
+            // Über shared wäre die Konstante veränderbar, und jeder Thread erreicht sie
+            let msg = format!("A static constant cannot contain a shared or weak value ({})", self.p.show(ty));
+            self.err(name, "R-7.3", msg);
+        }
+    }
+
+    /// Enthält ein Wert des Typs einen geteilten Wert oder ein `weak`, auch in einem Teil? `shared`
+    /// vor einem kopierbaren Typ ändert nichts (R-4.52); ein Enum steht hier ohne Daten.
+    fn shared_part(&self, t: &Ty) -> bool {
+        match t {
+            Ty::Formed(Form::Weak, _) => true,
+            Ty::Formed(Form::Shared, x) => self.p.uncopyable(x) != 0,
+            Ty::Nullable(x) | Ty::Vector(x) | Ty::Array(x, _) => self.shared_part(x),
+            Ty::Tuple(xs) => xs.iter().any(|x| self.shared_part(x)),
+            _ => false,
+        }
+    }
+
     /// `at`: die Nummer des Felds in seiner Klasse
     pub fn field_init(&mut self, ty: &Ty, e: &ast::Expr, at: usize) {
         if !self.ctx.is_static {
@@ -758,7 +781,7 @@ impl<'p> Checker<'p> {
         let id = self.next_id;
         self.next_id += 1;
         let frame = self.frames.len();
-        self.scopes.last_mut().unwrap().push(Local { name: name.to_string(), ty, kind, id, frame, origin: Vec::new(), clit: None, late: None, late_by: None, source: Source::Other });
+        self.scopes.last_mut().unwrap().push(Local { name: name.to_string(), ty, kind, id, frame, origin: Vec::new(), clit: None, late: None, late_by: None, source: Source::Other, role: ast::Role::Local });
         id
     }
 
@@ -1154,6 +1177,13 @@ impl<'p> Checker<'p> {
         }
     }
 
+    /// Ist der ganze Ausdruck eine statische Konstante oder ein Element davon?
+    fn static_place(&mut self, e: &ast::Expr) -> bool {
+        let pa = self.path_of(e);
+        let n = pa.steps.len();
+        self.static_up_to(&pa, n)
+    }
+
     /// R-5.17/k, R-4.23/c: Ein lesend gebundener Pfad mit `?.` oder `as` (`ref Item? x = (v as Box)?.item;`)
     /// leiht den Ort, an dem er beginnt, bis zum Blockende; unter einer statischen Konstante braucht er
     /// keine Leihe. Beginnt er an einem Zwischenwert, muss ein Wert vom Typ `shared T` auf ihm liegen:
@@ -1328,11 +1358,66 @@ impl<'p> Checker<'p> {
         }
     }
 
+    /// Lässt sich der Wert an einem Ort vom Typ `t` über einen veränderbaren Borrow ersetzen (R-8.19)?
+    /// Nur ein Wert eines kopierbaren Typs (R-5.26); jedes andere Objekt bleibt an seinem Platz (R-5.12).
+    fn replaceable(&self, t: &Ty) -> bool {
+        self.p.uncopyable(t) == 0
+    }
+
+    /// Verlangt ein veränderbarer Borrow vom Typ `t` einen Ort mit genau diesem Typ (R-8.19)? Ja, wenn
+    /// sich der Wert ersetzen lässt. Bei `T?` steht das erst mit dem Typargument fest: Den Aufruf mit
+    /// `mut T?` beantwortet in einem Mixin für `T = i64` ein Rumpf mit `mut i64?`, der `null` setzen darf.
+    fn exact_type(&self, t: &Ty) -> bool {
+        self.replaceable(t) || (Self::nullable(t) && matches!(t.core(), Ty::Param(_)))
+    }
+
+    /// Haben ein Ort vom Typ `place` und ein Borrow vom Typ `t` denselben Typ? `shared` vor einem
+    /// kopierbaren Typ zählt nicht (R-4.52).
+    fn same_place(&self, place: &Ty, t: &Ty) -> bool {
+        match (place, t) {
+            (Ty::Nullable(a), Ty::Nullable(b)) => self.same_place(a, b),
+            _ => self.same_element(place, t),
+        }
+    }
+
+    /// R-8.19: Über einen veränderbaren Borrow vom kopierbaren Typ `want` lässt sich der Wert ersetzen.
+    /// Der Ort `e` (Typ des Ausdrucks: `at`) hat dann genau diesen Typ, sonst stünde dort danach ein
+    /// Wert, den es in seinem Typ nicht gibt. Bei einer verengten Variable genügt ihr deklarierter Typ;
+    /// ist `want` nullbar, endet ihre Verengung (R-6.11). `false`: gemeldet
+    fn place_type(&mut self, e: &ast::Expr, at: &Ty, want: &Ty, rule: &'static str) -> bool {
+        if at.is_error() || want.is_error() || !self.exact_type(want) || !self.assignable(at, want) {
+            return true;
+        }
+        // (x as C) ist der Ort x mit dessen Typ
+        let mut x = unparen(e);
+        while let E::As { expr, .. } = &x.kind {
+            x = unparen(expr);
+        }
+        let pt = if std::ptr::eq(x, unparen(e)) { at.clone() } else { self.probe(|c| c.expr(x, None)) };
+        let var = self.local_id_of(x);
+        let declared = var.and_then(|id| self.local_by_id(id)).map(|l| l.ty.clone());
+        if !self.same_place(&pt, want) && !declared.is_some_and(|d| self.same_place(&d, want)) {
+            let msg = format!("mut requires a location of type {}, but {} has type {}", self.show(want), expr_text(x), self.show(&pt));
+            self.err_also(e.span, rule, vec!["R-8.19"], msg);
+            return false;
+        }
+        if let Some(id) = var.filter(|_| Self::nullable(want) && !self.flow.dead) {
+            self.flow.unnarrow(id, "R-6.11");
+            // R-6.13: auch außerhalb eines Lambdas und in der Bedingung, in der `e` steht
+            for f in self.capturing_frames(id) {
+                self.frames[f].clears.insert(id);
+            }
+            self.note_loss();
+        }
+        true
+    }
+
     /// Schreibrecht (Kapitel 5, Abschnitt 3.2): Die Wurzel des Orts hält keinen lesenden Borrow.
     /// M54 (R-4.49): Ein Element eines Tupels ist ein Ort wie ein Feld; sein Schreibrecht folgt
     /// dem des Tupels. Nur unter einer const-Variable ist ein Pfad aus lauter Elementen ein Teil
-    /// ihres Werts und nicht schreibbar.
-    fn writable(&mut self, p: &Place, span: Span, rule: &'static str) -> bool {
+    /// ihres Werts und nicht schreibbar. `whole`: Der Wert des Orts lässt sich ersetzen
+    /// (`replaceable`); steht dort ein `shared`-Verweis, geht es um ihn und nicht um das Objekt dahinter.
+    fn writable(&mut self, p: &Place, span: Span, rule: &'static str, whole: bool) -> bool {
         if p.root == THIS {
             if !self.this_mut {
                 self.err(span, rule, "this is borrowed read-only in a method without mut");
@@ -1341,7 +1426,7 @@ impl<'p> Checker<'p> {
             return true;
         }
         let Some(l) = self.local_by_id(p.root).cloned() else { return true };
-        if self.shares_write(&l.ty, rule) {
+        if !(whole && p.path.is_empty()) && self.shares_write(&l.ty, rule) {
             return true;
         }
         if self.captured_by_own_lambda(l.id) {
@@ -1353,7 +1438,11 @@ impl<'p> Checker<'p> {
             return false;
         }
         let ok = match l.kind {
-            LocalKind::Param(Mode::Read) | LocalKind::Ref(false) | LocalKind::Bound(false) | LocalKind::Loop(false) => false,
+            // R-8.24: Eine Bindung mit kopierbarem Typ ist beim Schreiben eine Kopie; ein Ergebnis
+            // `ref mut` wäre der Ort dieser Kopie
+            LocalKind::Bound(false) => rule != "R-5.23" && self.replaceable(&l.ty),
+            LocalKind::Param(Mode::Read) | LocalKind::Ref(false) | LocalKind::Loop(false) => false,
+            _ if l.role != ast::Role::Local => false,
             _ if Self::is_slice_view(&l) => false,
             LocalKind::Const => false,
             _ => true,
@@ -1370,16 +1459,18 @@ impl<'p> Checker<'p> {
     /// `ref mut T` schreibbar. Ein Zwischenwert ist kein Ort: Er taugt nicht als `mut`-Argument, und
     /// ein Pfad nur aus Elementen unter ihm ist kein Ziel. `mut`-Methoden und die Felder eines
     /// Objekts in einem Zwischenwert bleiben erlaubt.
-    fn writable_value(&mut self, e: &ast::Expr, span: Span, rule: &'static str, via: WriteVia) -> bool {
+    fn writable_value(&mut self, e: &ast::Expr, span: Span, rule: &'static str, via: WriteVia, whole: bool) -> bool {
         let pa = self.path_of(e);
         let root_ref = self.ref_bits_of(&pa);
-        self.writable_path(e, &pa, root_ref, span, rule, via)
+        self.writable_path(e, &pa, root_ref, span, rule, via, whole)
     }
 
-    /// `root_ref`: `ref_bits_of` der Wurzel (der Aufrufer einer Methode bestimmt es vor dem Aufruf)
-    fn writable_path(&mut self, e: &ast::Expr, pa: &AccessPath, root_ref: Option<RefCall>, span: Span, rule: &'static str, via: WriteVia) -> bool {
+    /// `root_ref`: `ref_bits_of` der Wurzel (der Aufrufer einer Methode bestimmt es vor dem Aufruf);
+    /// `whole`: siehe `writable`
+    #[allow(clippy::too_many_arguments)]
+    fn writable_path(&mut self, e: &ast::Expr, pa: &AccessPath, root_ref: Option<RefCall>, span: Span, rule: &'static str, via: WriteVia, whole: bool) -> bool {
         if let Some(pl) = pa.start_place() {
-            return self.writable(&pl, span, rule);
+            return self.writable(&pl, span, rule, whole);
         }
         // elements: bis zur Wurzel nur Elemente, kein Feld
         let elements = pa.no_field();
@@ -1389,7 +1480,7 @@ impl<'p> Checker<'p> {
                     return true;
                 }
                 let t = self.probe(|c| c.expr(pa.root_expr, None));
-                if self.shares_write(&t, rule) {
+                if !(whole && pa.steps.is_empty()) && self.shares_write(&t, rule) {
                     return true;
                 }
                 self.err(span, rule, format!("{} is borrowed read-only", expr_text(pa.root_expr)));
@@ -1397,7 +1488,7 @@ impl<'p> Checker<'p> {
             }
             // b ? x : y und x ?? y sind eines der beiden
             PathRoot::Choice(a, b) if via == WriteVia::Borrow || !elements => {
-                return self.writable_value(a, span, rule, WriteVia::Borrow) && self.writable_value(b, span, rule, WriteVia::Borrow);
+                return self.writable_value(a, span, rule, WriteVia::Borrow, false) && self.writable_value(b, span, rule, WriteVia::Borrow, false);
             }
             PathRoot::Static | PathRoot::StaticName | PathRoot::Name => {
                 self.err(span, "R-8.18", format!("{} is part of a static constant", expr_text(e)));
@@ -1511,12 +1602,31 @@ impl<'p> Checker<'p> {
             Source::This(Vec::new())
         } else if self.local_by_id(id).is_some_and(|l| self.shares(vt) > 0 && !Self::is_shared(&l.ty)) || inside && self.maybe_shared(from) {
             Source::Shared
+        } else if self.local_by_id(id).is_some_and(|l| l.kind == LocalKind::Ref(true)) && self.case_root(from) {
+            // R-8.24: ref mut auf eine case-Bindung ist ein Borrow auf eine Kopie der Daten
+            Source::Other
         } else {
             self.borrow_source(from, inside)
         };
+        self.set_source(id, source);
+    }
+
+    fn set_source(&mut self, id: LocalId, source: Source) {
         if let Some(l) = self.scopes.iter_mut().flat_map(|s| s.iter_mut()).find(|l| l.id == id) {
             l.source = source;
         }
+    }
+
+    /// Beginnt der Pfad `e` an einer case-Bindung?
+    fn case_root(&self, e: &ast::Expr) -> bool {
+        let PathRoot::Local(id) = self.path_of(e).root else { return false };
+        self.local_by_id(id).is_some_and(|l| matches!(l.kind, LocalKind::Bound(_)))
+    }
+
+    /// R-8.24: Setzt der Zweig `body` die Bindung `name` mit einem kopierbaren Typ, hält sie einen eigenen
+    /// Wert des Zweigs und keinen Borrow auf die Daten
+    fn copied_binding(&self, t: &Ty, name: &str, body: &[ast::Stmt]) -> bool {
+        self.replaceable(t) && cres_syntax::desugar::value_written(body, name)
     }
 
     /// Lesende Leihe auf allen Orten, von denen der Wert von `e` kommen kann. Gelesen sind sie schon:
@@ -1685,6 +1795,13 @@ impl<'p> Checker<'p> {
             }
             E::Call { .. } if self.ref_calls.contains_key(&e.span) && self.movable(vt) => {
                 self.err_also(e.span, "R-5.24", also.to_vec(), "The call returns a borrow. Bind it with ref; it cannot be moved");
+            }
+            // R-7.3, R-8.18: Eine statische Konstante gehört ihrer Klasse und bleibt für alle gleich;
+            // herausbewegen lässt sich aus ihr so wenig wie aus einem Feld (auch ohne Klasse geschrieben)
+            E::Static(_) | E::Name(_) | E::Member { .. } | E::Index { .. } if self.movable(vt) && self.static_place(e) => {
+                let mut a = vec!["R-8.18"];
+                a.extend_from_slice(also);
+                self.err_also(e.span, "R-5.3", a, format!("Cannot move out of a static constant (use copy({}))", expr_text(e)));
             }
             E::Name(_) | E::Member { .. } | E::Index { .. } | E::This => {
                 if !self.movable(vt) {
@@ -1980,10 +2097,12 @@ impl<'p> Checker<'p> {
             S::Block(b) => self.block(b),
             S::LocalVar(d) => {
                 self.local_var(d, s.span);
+                self.set_role(&d.name, s.role);
                 true
             }
             S::Ref { ty, mutable, name, init } => {
                 self.ref_decl(ty, *mutable, name, init);
+                self.set_role(name, s.role);
                 true
             }
             S::Tuple(d) => {
@@ -2126,12 +2245,12 @@ impl<'p> Checker<'p> {
                 let depth = self.scopes.len();
                 if let Some(pl) = self.place_of(iter) {
                     if *borrow_mut {
-                        self.writable(&pl, iter.span, "R-5.17");
+                        self.writable(&pl, iter.span, "R-5.17", false);
                         self.access(&pl, true, iter.span);
                     }
                     self.push_loan(pl, *borrow_mut, Until::Block(depth), rule);
                 } else if *borrow_mut && !it.is_error() {
-                    self.writable_value(iter, iter.span, "R-5.17", WriteVia::Borrow);
+                    self.writable_value(iter, iter.span, "R-5.17", WriteVia::Borrow, false);
                     self.lend_below(iter, mark, iter.span, Some((Until::Block(depth), "R-5.17")));
                 } else if !it.is_error() {
                     self.lend_sources(iter, Until::Block(depth), rule);
@@ -2143,6 +2262,10 @@ impl<'p> Checker<'p> {
                         if !el.is_error() && !self.assignable(&el, &t) {
                             let msg = format!("Elements of type {} are incompatible with {}", self.show(&el), self.show(&t));
                             self.err(name.span, "R-8.23", msg);
+                        } else if *mutable && !el.is_error() && !t.is_error() && self.exact_type(&t) && !self.same_place(&el, &t) {
+                            // x ist der Ort des Elements und hat dessen Typ
+                            let msg = format!("mut requires the element type {}, not {}", self.show(&el), self.show(&t));
+                            self.err_also(name.span, "R-8.23", vec!["R-8.19"], msg);
                         } else {
                             self.borrowed_to_shared(&el, &t, name.span);
                         }
@@ -2226,8 +2349,9 @@ impl<'p> Checker<'p> {
                             }
                             Source::This(places) => {
                                 // return mut verlangt, was ein mut-Argument verlangt (R-8.19)
-                                if m && *borrow_mut && !t.is_error() {
-                                    self.writable_value(v, v.span, "R-5.23", WriteVia::Arg);
+                                if m && *borrow_mut && !t.is_error() && self.place_type(v, &t, &rt, "R-5.23") {
+                                    let whole = self.replaceable(&rt);
+                                    self.writable_value(v, v.span, "R-5.23", WriteVia::Arg, whole);
                                 }
                                 // Der Borrow gilt über einen umgebenden finally-Block hinaus (R-9.17)
                                 if !self.frame().tries.is_empty() {
@@ -2504,6 +2628,15 @@ impl<'p> Checker<'p> {
         }
     }
 
+    /// Die eben deklarierte Variable ist im Quelltext eine Schleifenvariable oder ein Parameter.
+    fn set_role(&mut self, name: &ast::Ident, role: ast::Role) {
+        if role != ast::Role::Local {
+            if let Some(l) = self.scopes.last_mut().and_then(|s| s.last_mut()).filter(|l| l.name == name.name) {
+                l.role = role;
+            }
+        }
+    }
+
     fn local_var(&mut self, d: &ast::LocalVarDecl, span: Span) {
         let kind = if d.is_const { LocalKind::Const } else { LocalKind::Var };
         let mark = self.loans.len();
@@ -2631,12 +2764,13 @@ impl<'p> Checker<'p> {
         if mutable && ip.safe_step() {
             // M54 (R-6.16): ein Ausdruck mit ?. ist kein Ort
             self.err_also(init.span, "R-5.17", vec!["R-6.16"], format!("{} contains ?. and cannot be borrowed with mut", expr_text(init)));
-        } else {
+        } else if !mutable || self.place_type(init, &it, &t, "R-5.17") {
+        let whole = self.replaceable(&t);
         // (x.f as C) ist für ref der Ort x.f
         match ip.place_below_as() {
             Some(pl) => {
                 if mutable {
-                    self.writable(&pl, init.span, "R-5.17");
+                    self.writable(&pl, init.span, "R-5.17", whole);
                     self.access(&pl, true, init.span);
                 }
                 self.push_loan(pl, mutable, Until::Block(depth), "R-5.17");
@@ -2646,7 +2780,7 @@ impl<'p> Checker<'p> {
             // R-5.17/k); das Ergebnis einer anderen Methode ist ein Zwischenwert, auch hinter einem Borrow
             None if ip.no_range() && self.ref_bits_of(&ip).is_some_and(|r| r.bindable) && self.loans[mark..].iter().any(|l| l.until == Until::Stmt(self.stmt_depth)) => {
                 if mutable {
-                    self.writable_value(init, init.span, "R-5.17", WriteVia::Borrow);
+                    self.writable_value(init, init.span, "R-5.17", WriteVia::Borrow, whole);
                 }
                 self.keep_loans(mark);
             }
@@ -3036,25 +3170,30 @@ impl<'p> Checker<'p> {
             E::Name(n) => {
                 if let Some(l) = self.find_local(&n.name).cloned() {
                     match l.kind {
-                        LocalKind::Const => self.err(e.span, "R-8.18", format!("{} is const", n.name)),
                         LocalKind::Param(Mode::Read) => {
                             self.err(e.span, "R-8.19", format!("Parameter {} is read-only", n.name))
                         }
+                        _ if l.role == ast::Role::Param => {
+                            self.err(e.span, "R-8.19", format!("Parameter {} is read-only", n.name))
+                        }
                         // M40: eine Schleifenvariable ohne mut ist nur lesbar, auch bei einem Grundtyp
+                        // und, wo sie über einer Kette ihr Element besitzt (R-13.113)
                         LocalKind::Loop(false) => {
                             self.err(e.span, "R-8.19", format!("{} is a loop variable without mut and is read-only", n.name))
                         }
-                        // Über einen veränderbaren Borrow setzt man Felder, ersetzt aber nie das Objekt (Kapitel 5, 4.4).
-                        LocalKind::Param(Mode::Mut) | LocalKind::Bound(true) | LocalKind::Loop(true) if !matches!(l.ty.unformed(), Ty::Prim(_)) => {
+                        _ if l.role == ast::Role::Loop => {
+                            self.err(e.span, "R-8.19", format!("{} is a loop variable without mut and is read-only", n.name))
+                        }
+                        LocalKind::Const => self.err(e.span, "R-8.18", format!("{} is const", n.name)),
+                        LocalKind::Ref(false) => self.err(e.span, "R-8.19", format!("{} is a ref variable", n.name)),
+                        // Über einen veränderbaren Borrow setzt man Felder und ersetzt einen kopierbaren
+                        // Wert, aber nie ein anderes Objekt (Kapitel 5, 4.4)
+                        LocalKind::Param(Mode::Mut) | LocalKind::Bound(true) | LocalKind::Loop(true) | LocalKind::Ref(true) if !self.replaceable(&l.ty) => {
                             self.err_also(e.span, "R-8.19", vec!["R-5.12"], format!("{} is a borrow, so the object cannot be replaced", n.name))
                         }
-                        // M40: ref mut auf einen Grundwert oder string ist schreibbar und wirkt am Ort
-                        LocalKind::Ref(m) if !m || !matches!(l.ty.unformed(), Ty::Prim(_)) => {
-                            self.err(e.span, "R-8.19", format!("{} is a ref variable", n.name))
-                        }
                         // M55 (R-8.24): eine Bindung eines case ist ein lesender Borrow auf die Daten
-                        // der Variante, kein eigenes Objekt; ein Grundwert ist eine Kopie
-                        LocalKind::Bound(false) if !matches!(l.ty.unformed(), Ty::Prim(_)) => {
+                        // der Variante, kein eigenes Objekt; ein kopierbarer Wert ist eine Kopie
+                        LocalKind::Bound(false) if !self.replaceable(&l.ty) => {
                             self.err_also(e.span, "R-8.19", vec!["R-8.24"], format!("{} is bound by case and borrows the data of the variant; it cannot be set", n.name))
                         }
                         // Eine spätere Zuweisung würde die neue Quelle nicht leihen. Für die
@@ -3073,7 +3212,7 @@ impl<'p> Checker<'p> {
                 }
                 let t = self.expr(e, None);
                 if let Some(pl) = self.place_of(e) {
-                    self.writable(&pl, e.span, "R-5.13");
+                    self.writable(&pl, e.span, "R-5.13", false);
                     self.access(&pl, true, e.span);
                 }
                 t
@@ -3087,10 +3226,10 @@ impl<'p> Checker<'p> {
                 let mark = self.loans.len();
                 let t = self.expr(e, None);
                 if let Some(pl) = self.place_of(e) {
-                    self.writable(&pl, e.span, "R-5.13");
+                    self.writable(&pl, e.span, "R-5.13", false);
                     self.access(&pl, true, e.span);
                 } else if !t.is_error() {
-                    self.writable_value(e, e.span, "R-5.13", WriteVia::Target);
+                    self.writable_value(e, e.span, "R-5.13", WriteVia::Target, false);
                     self.lend_below(e, mark, e.span, None);
                 }
                 t
@@ -3104,10 +3243,10 @@ impl<'p> Checker<'p> {
                     return t;
                 }
                 if let Some(pl) = ep.place() {
-                    self.writable(&pl, e.span, "R-5.13");
+                    self.writable(&pl, e.span, "R-5.13", false);
                     self.access(&pl, true, e.span);
                 } else if !t.is_error() {
-                    self.writable_value(e, e.span, "R-5.13", WriteVia::Target);
+                    self.writable_value(e, e.span, "R-5.13", WriteVia::Target, false);
                     self.lend_below(e, mark, e.span, None);
                 }
                 // Das Ziel einer Zuweisung ist das Feld selbst, nicht sein verengter Wert.
@@ -3212,9 +3351,12 @@ impl<'p> Checker<'p> {
             // Gegenstand bis zum Ende des Zweigs lesend geliehen, wie durch ref. Eine Bindung auf einen
             // Grundwert ist eine Kopie und leiht nichts.
             let lends = self.scopes.last().is_some_and(|s| s.iter().any(|l| matches!(l.kind, LocalKind::Bound(_)) && !matches!(l.ty.unformed(), Ty::Prim(_))));
-            let bound: Vec<(LocalId, Ty)> = self.scopes.last().map_or(Vec::new(), |s| s.iter().map(|l| (l.id, l.ty.clone())).collect());
-            for (id, ty) in bound {
+            let bound: Vec<(LocalId, Ty, String)> = self.scopes.last().map_or(Vec::new(), |s| s.iter().map(|l| (l.id, l.ty.clone(), l.name.clone())).collect());
+            for (id, ty, name) in bound {
                 self.note_source(id, subject, &ty, true);
+                if self.copied_binding(&ty, &name, &c.body) {
+                    self.set_source(id, Source::Other);
+                }
             }
             if lends {
                 let depth = self.scopes.len();
@@ -3500,42 +3642,16 @@ impl<'p> Checker<'p> {
             E::Copy(x) => {
                 let t = self.expr(x, None);
                 let t = self.non_null_operand(t, x, x.span);
-                match t.unformed().core() {
-                    Ty::Func(..) => {
-                        self.err(e.span, "R-10.15", "Function values cannot be copied");
-                        Ty::Error
-                    }
-                    Ty::Named(d, _) if self.p.defs[*d].is_handle() => {
-                        let name = self.p.defs[*d].name.clone();
-                        self.err(e.span, "R-15.10", format!("The handle type {name} cannot be copied"));
-                        Ty::Error
-                    }
-                    Ty::Named(d, _) if self.p.defs[*d].kind == DefKind::Class => {
-                        let mut cur = Some(*d);
-                        let mut has = false;
-                        while let Some(c) = cur {
-                            if self.p.defs[c].copy.is_some() {
-                                has = true;
-                                break;
-                            }
-                            cur = match &self.p.defs[c].base {
-                                Some(Ty::Named(b, _)) => Some(*b),
-                                _ => None,
-                            };
-                        }
-                        if !has {
-                            let name = self.p.defs[*d].name.clone();
-                            if self.p.is_sync_class(*d) {
-                                let rule = self.p.sync_class_rule(*d);
-                                self.err_also(e.span, rule, vec!["R-7.11"], format!("{name} cannot be copied"));
-                            } else {
-                                self.err(e.span, "R-7.11", format!("{name} has no copy"));
-                            }
-                        }
-                        t.unformed().clone()
-                    }
-                    _ => t.unformed().clone(),
+                // Das Ziel eines weak kann schon freigegeben sein (R-4.41)
+                if matches!(&t, Ty::Formed(Form::Weak, _)) {
+                    self.err(e.span, "R-4.41", "Use lock() to access a weak reference");
+                    return Ty::Error;
                 }
+                let whole = t.unformed().clone();
+                let Some(no) = self.p.no_copy(&whole, &mut Vec::new()) else { return whole };
+                let part = if no.part == whole { String::new() } else { format!(" (part of {})", self.show(&whole)) };
+                self.err_also(e.span, no.rule, no.also, no.msg + &part);
+                Ty::Error
             }
             E::Static(sr) => {
                 self.last_target = None;
@@ -4697,7 +4813,7 @@ impl<'p> Checker<'p> {
                 }
                 if value_recv && self.last_chosen.as_ref().is_some_and(|m| m.mut_this && !m.is_static) {
                     let op = self.path_of(object);
-                    self.writable_path(object, &op, root_ref, span, "R-5.10", WriteVia::Borrow);
+                    self.writable_path(object, &op, root_ref, span, "R-5.10", WriteVia::Borrow, false);
                     self.lend_below(object, mark, span, None);
                 }
                 // R-5.24: Auch hier gilt eine Borrow-Rückgabe als Loan auf den Empfänger.
@@ -5213,9 +5329,13 @@ impl<'p> Checker<'p> {
             if p.mode == Mode::Mut {
                 return a.borrow_mut || matches!(a.expr.kind, E::Lambda { .. });
             }
-            let stores = p.mode == Mode::Own || Self::is_shared(&p.ty) || weak_inner(&p.ty).is_some();
-            !a.borrow_mut && (!stores || !matches!(s, ArgShape::Ty(t) if !self.gives(&a.expr, t, &p.ty)))
+            !a.borrow_mut && (!Self::keeps(p) || !regular_lambda(&a.expr) && !matches!(s, ArgShape::Ty(t) if !self.gives(&a.expr, t, &p.ty)))
         })
+    }
+
+    /// Behält die Methode den Wert dieses Parameters (R-5.3, V-9)?
+    fn keeps(p: &PInfo) -> bool {
+        p.mode == Mode::Own || p.mode == Mode::Read && (Self::is_shared(&p.ty) || weak_inner(&p.ty).is_some())
     }
 
     /// Kann der Ausdruck `e` vom Typ `vt` seinen Wert an ein Ziel vom Typ `dest` abgeben (R-5.3, V-9)?
@@ -5490,6 +5610,14 @@ impl<'p> Checker<'p> {
                     if arg.unfinished() || !buffer && self.slice_stored(arg, "a type argument", span) {
                         continue;
                     }
+                    // Ist das Typargument der ganze Typ eines Lambdas (R-7.28), steckt eine Slice in
+                    // dessen Ergebnis
+                    if let Ty::Func(_, r) = arg.core() {
+                        let from = orig.params.iter().position(|p| matches!(p.ty.core(), Ty::Param(x) if x == tp));
+                        if self.slice_stored(r, "a return type", from.map_or(span, |i| args[i].expr.span)) {
+                            continue;
+                        }
+                    }
                     // R-16.14: die Pflicht eines Typ-Parameters, der Elementtyp eines Kanals wird
                     match arg {
                         Ty::Nullable(_) => self.p.nn_uses.push((self.ctx.file, span, *tp, None)),
@@ -5536,7 +5664,7 @@ impl<'p> Checker<'p> {
         let recv_place = recv_place.filter(|_| !chosen.is_static);
         if let Some(pl) = &recv_place {
             if chosen.mut_this {
-                self.writable(pl, span, "R-5.10");
+                self.writable(pl, span, "R-5.10", false);
                 self.access(pl, true, span);
             }
             self.push_loan(pl.clone(), chosen.mut_this, Until::Call(id), "R-5.10");
@@ -5620,7 +5748,12 @@ impl<'p> Checker<'p> {
             self.as_argument = false;
             self.sync_next = None;
             let is_lambda = matches!(a.expr.kind, E::Lambda { .. });
-            if matches!(unparen(&a.expr).kind, E::Lambda { own: false, .. }) {
+            if regular_lambda(&a.expr) {
+                // R-10.16: Wer den Funktionswert behält, nimmt kein normales Lambda, denn dessen Borrows
+                // enden mit dem Aufruf. Die Funktion eines Threads prüft sync_role.
+                if Self::keeps(p) && !sync.is_some_and(|(index, _)| index == i) {
+                    self.err(a.expr.span, "R-10.16", "The function value is kept after the call, so the lambda requires own");
+                }
                 // R-10.7: Was das Lambda erfasst, ist bis zum Ende des Aufrufs geliehen wie ein Argument
                 for (id, mutable) in std::mem::take(&mut self.lambda_access) {
                     self.push_loan(Place::var(id), mutable, Until::Call(call), "R-10.7");
@@ -5642,9 +5775,8 @@ impl<'p> Checker<'p> {
             }
             // V-9: Ein Parameter vom Typ shared T oder weak T speichert den Wert; ein own-Wert
             // wird dabei verschoben (bei weak wie share mit anschließendem demote).
-            let stores = p.mode == Mode::Own || (p.mode == Mode::Read && (Self::is_shared(&p.ty) || weak_inner(&p.ty).is_some()));
             match p.mode {
-                _ if stores => self.consume(&a.expr, &at, &p.ty, "R-5.3", &["V-9"]),
+                _ if Self::keeps(p) => self.consume(&a.expr, &at, &p.ty, "R-5.3", &["V-9"]),
                 Mode::Own => {}
                 Mode::Mut | Mode::Read => {
                     let mutable = p.mode == Mode::Mut;
@@ -5658,9 +5790,13 @@ impl<'p> Checker<'p> {
                         self.err(a.expr.span, "R-8.18", format!("{} is part of a static constant", expr_text(&a.expr)));
                         continue;
                     }
+                    if mutable && a.borrow_mut && !self.place_type(&a.expr, &at, &p.ty, "R-5.9") {
+                        continue;
+                    }
+                    let whole = mutable && self.replaceable(&p.ty);
                     let Some(pl) = xp.place() else {
                         if mutable && !is_lambda && !at.is_error() {
-                            self.writable_value(&a.expr, a.expr.span, "R-5.9", WriteVia::Arg);
+                            self.writable_value(&a.expr, a.expr.span, "R-5.9", WriteVia::Arg, whole);
                             self.lend_below(&a.expr, mark, a.expr.span, Some((Until::Call(call), "R-5.9")));
                         } else if !mutable && !matches!(at.unformed().core(), Ty::Prim(_)) {
                             self.lend_sources(&a.expr, Until::Call(call), "R-5.9");
@@ -5668,7 +5804,7 @@ impl<'p> Checker<'p> {
                         continue;
                     };
                     if mutable {
-                        self.writable(&pl, a.expr.span, "R-5.9");
+                        self.writable(&pl, a.expr.span, "R-5.9", whole);
                         self.access(&pl, true, a.expr.span);
                     }
                     if mutable || !matches!(at.unformed().core(), Ty::Prim(_)) {
@@ -6486,8 +6622,24 @@ impl<'p> Checker<'p> {
         })
     }
 
+    /// R-5.9 an den eingebauten Funktionen: `take` und `replace` leihen ihren Ort veränderbar, alle
+    /// anderen Argumente werden gelesen oder übernommen.
+    fn builtin_mut(&mut self, name: &str, args: &[ast::Arg]) {
+        for (i, a) in args.iter().enumerate() {
+            let wants = i == 0 && matches!(name, "take" | "replace");
+            if wants && !a.borrow_mut {
+                self.err(a.expr.span, "R-5.9", format!("{name} changes its first argument in place, so the argument requires mut"));
+            } else if a.borrow_mut && !wants {
+                self.err(a.expr.span, "R-5.9", format!("{name} does not change this argument, so mut is not allowed here"));
+            }
+        }
+    }
+
     /// print, assert, fail, take, replace, same (R-13.21, R-6.10, R-9.19, V-3, R-4.24).
     fn builtin_function(&mut self, name: &str, args: &[ast::Arg], span: Span) -> Option<(Ty, CallFacts)> {
+        if matches!(name, "print" | "fail" | "assert" | "take" | "replace" | "same") {
+            self.builtin_mut(name, args);
+        }
         let plain = CallFacts { nodiscard: false, func_value: false, never_returns: false };
         let expect = |c: &mut Self, n: usize| {
             if args.len() != n {
@@ -6591,9 +6743,10 @@ impl<'p> Checker<'p> {
 }
 
 impl Checker<'_> {
-    /// M55: `replace` und `take` ersetzen nie das Objekt hinter einem Borrow, wie eine Zuweisung
-    /// (R-8.19, R-5.12): kein `mut`-Parameter, keine `ref mut`-Variable und keine `mut`-
-    /// Schleifenvariable mit Objekttyp, kein Ergebnis `ref mut C` eines Aufrufs.
+    /// M55: `replace` und `take` ersetzen wie eine Zuweisung hinter einem Borrow nur einen kopierbaren
+    /// Wert (R-8.19, R-5.12): kein Objekt eines `mut`-Parameters, einer `ref mut`-Variable, einer
+    /// `mut`-Schleifenvariable oder eines Ergebnisses `ref mut T`. Auch `x as C` ist ein Borrow auf das
+    /// Objekt (R-4.23) und kein Ort, an dem ein `C?` steht.
     fn no_borrowed_object(&mut self, e: &ast::Expr) {
         let mut x = e;
         while let E::Paren(y) = &x.kind {
@@ -6603,7 +6756,7 @@ impl Checker<'_> {
             E::Name(n) if !n.name.starts_with('$') => {
                 if let Some(l) = self.find_local(&n.name).cloned() {
                     if matches!(l.kind, LocalKind::Param(Mode::Mut) | LocalKind::Bound(true) | LocalKind::Loop(true) | LocalKind::Ref(true))
-                        && !matches!(l.ty.unformed(), Ty::Prim(_))
+                        && !self.replaceable(&l.ty)
                     {
                         self.err_also(x.span, "R-8.19", vec!["R-5.12"], format!("{} is a borrow, so the object cannot be replaced", n.name));
                     }
@@ -6611,10 +6764,11 @@ impl Checker<'_> {
             }
             E::Call { .. } => {
                 let t = self.probe(|c| c.expr(x, None));
-                if matches!(Self::strip_null(t.unformed()), Ty::Named(..)) {
+                if self.ref_calls.get(&x.span).is_some_and(|r| r.mutable) && !self.replaceable(&t) {
                     self.err_also(x.span, "R-8.19", vec!["R-5.12"], format!("the result of {} is a borrow, so the object cannot be replaced", expr_text(x)));
                 }
             }
+            E::As { .. } => self.err_also(x.span, "R-8.19", vec!["R-5.12"], "the result of as is a borrow, so the object cannot be replaced"),
             _ => {}
         }
     }
@@ -6633,10 +6787,10 @@ impl Checker<'_> {
             return t;
         }
         if let Some(pl) = xp.place() {
-            self.writable(&pl, a.expr.span, "R-5.7");
+            self.writable(&pl, a.expr.span, "R-5.7", true);
             self.access(&pl, true, a.expr.span);
         } else if !t.is_error() {
-            self.writable_value(&a.expr, a.expr.span, "R-5.7", WriteVia::Arg);
+            self.writable_value(&a.expr, a.expr.span, "R-5.7", WriteVia::Arg, true);
         }
         t
     }
@@ -6948,6 +7102,11 @@ enum ArgShape {
     Null,
     /// Parameter des Lambdas und, wo eine Variante ihn braucht, sein Rückgabetyp
     Lambda(Vec<PInfo>, Option<Ty>),
+}
+
+/// Ein normales Lambda, auch in Klammern (R-10.7)
+fn regular_lambda(e: &ast::Expr) -> bool {
+    matches!(unparen(e).kind, E::Lambda { own: false, .. })
 }
 
 fn lambda_type(ps: &[PInfo], ret: &Ty) -> Ty {

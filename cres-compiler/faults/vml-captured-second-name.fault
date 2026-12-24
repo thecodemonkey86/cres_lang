@@ -1,0 +1,20 @@
+id: vml-captured-second-name
+runtime: cresi
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch10_lambdas/runtime/l1188_lambda_sets_bound_names
+shows: output
+cause: A lambda that captured the second name of a variable (ref mut T r = mut a) changed a copy, because only names captured directly went into a cell.
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+        bool more = true;
+        while (more) {
+            more = false;
+            for (i64 i = 0; i < names.length; i++) {
+====
+        bool more = false;
+        while (more) {
+            more = false;
+            for (i64 i = 0; i < names.length; i++) {
+>>>>

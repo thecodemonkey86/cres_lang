@@ -1,0 +1,97 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.11, R-5.26, R-4.29
+// Erwartet: Ausgabe "~1\nafter a\n11 2\n~11\nvector 1 5\nin vector 12\n~12\n~2\nin tuple 13 4\n~13\n~3\ntree 3 6\nshared 14 4\n~14\n~4\nend"; Exit-Code 0
+// copy an einem Enum mit Daten kopiert die Daten: Objekte mit ihrem copy, Vektoren mit ihren
+// Elementen; auch als Teil eines Vektors oder Tupels, in einem Enum, das sich selbst enthält, und an
+// einem geteilten Enum.
+class D {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    copy(D other) { n = other.n + 10; }
+    destructor() { print("~" + n.toString()); }
+}
+
+enum E { None, One(D d, i64 k), Many(i64[] v) }
+
+enum Tree { Leaf(i64 n), Node(Tree[] kids) }
+
+class U {
+public:
+    static string show(E e) {
+        switch (e) {
+            case E::One(d, k): return d.n.toString() + " " + k.toString();
+            case E::Many(v): return v.length.toString() + " " + v[0].toString();
+            default: return "none";
+        }
+    }
+
+    static i64 sum(Tree t) {
+        switch (t) {
+            case Tree::Leaf(n): return n;
+            case Tree::Node(kids): {
+                i64 s = 0;
+                for (Tree k : kids) {
+                    s += U::sum(k);
+                }
+                return s;
+            }
+        }
+    }
+
+    static void one() {
+        E a = E::One(new D(1), 2);
+        E b = copy(a);
+        a = E::None;
+        print("after a");
+        print(show(b));
+    }
+
+    static void many() {
+        i64[] v = [5];
+        E a = E::Many(v);
+        E b = copy(a);
+        a = E::None;
+        print("vector " + show(b));
+    }
+
+    static void inVector() {
+        E[] v = [E::One(new D(2), 0), E::None];
+        E[] w = copy(v);
+        switch (w[0]) {
+            case E::One(d, k): print("in vector " + d.n.toString());
+            default: print("?");
+        }
+    }
+
+    static void inTuple() {
+        (E, i64) t = (E::One(new D(3), 4), 5);
+        (E, i64) u = copy(t);
+        print("in tuple " + show(u.0));
+    }
+
+    static void tree() {
+        Tree t = Tree::Node([Tree::Leaf(1), Tree::Node([Tree::Leaf(2)])]);
+        Tree u = copy(t);
+        i64 before = U::sum(u);
+        t = Tree::Leaf(6);
+        print("tree " + before.toString() + " " + U::sum(t).toString());
+    }
+
+    static void sharedEnum() {
+        shared E s = E::One(new D(4), 4);
+        E own1 = copy(s);
+        print("shared " + show(own1));
+    }
+}
+
+i32 main(string[] args) {
+    U::one();
+    U::many();
+    U::inVector();
+    U::inTuple();
+    U::tree();
+    U::sharedEnum();
+    print("end");
+    return 0;
+}

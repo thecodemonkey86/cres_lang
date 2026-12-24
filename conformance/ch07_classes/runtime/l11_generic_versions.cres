@@ -99,7 +99,7 @@ public:
     ref T get() { return value; }
     void set(own T v) mut { value = v; sets++; }
     own T swap(own T v) mut {
-        T old = replace(value, v);
+        T old = replace(mut value, v);
         return old;
     }
     void add(own T x) mut { items.push(x); }
@@ -118,7 +118,7 @@ public:
     }
     nodiscard bool hasSpare() { return spare != null; }
     void stash(own T x) mut { spare = x; }
-    own T? unstash() mut { return take(spare); }
+    own T? unstash() mut { return take(mut spare); }
 }
 
 class Pair<A, B> {

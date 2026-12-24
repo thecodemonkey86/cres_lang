@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.3, R-8.18
+// Aussage: R-5.3/f
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Feld übernähme die statische Konstante).
+class K {
+public:
+    static const string[] NAMES = ["a", "b"];
+    static const (string[], i32) PAIR = (["x"], 1);
+}
+
+
+class Holder {
+public:
+    string[] items = [];
+    void reset() mut {
+        items = K::NAMES; // FEHLER
+    }
+}

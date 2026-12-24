@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.19, R-13.116
+// Aussage: R-8.19/ag
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch der Teil eines mehrteiligen Elements ist nur lesbar).
+i32 main(string[] args) {
+    string[] v = ["a", "b"];
+    for ((i64 i, string s) : v.seq().enumerate()) {
+        i += 1; // FEHLER
+        print(i.toString() + s);
+    }
+    return 0;
+}

@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 6 – muss abgelehnt werden.
+// Regel: R-6.11
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (über r kommt null nach a).
+i32 main(string[] args) {
+    i64? a = 1;
+    if (a != null) {
+        {
+            ref mut i64? r = mut a;
+            r = null;
+        }
+        i64 b = a; // FEHLER
+        print(b.toString());
+    }
+    return 0;
+}

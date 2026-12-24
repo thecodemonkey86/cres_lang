@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-8.19, R-10.19
+// Aussage: R-8.19/ag
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Teil eines zerlegenden Parameters ist nur lesbar).
+class Use {
+public:
+    static i64 call(Func<(i64, string), i64> f) { return f((1, "a")); }
+}
+
+i32 main(string[] args) {
+    print(Use::call(((i64 i, string s)) => {
+        i = s.length; // FEHLER
+        return i;
+    }).toString());
+    return 0;
+}

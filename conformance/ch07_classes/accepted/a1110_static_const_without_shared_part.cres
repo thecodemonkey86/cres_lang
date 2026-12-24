@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 7 – muss übersetzt werden.
+// Regel: R-7.3, R-4.52
+// shared vor einem kopierbaren Typ ändert nichts und ist auch in einer statischen Konstante erlaubt;
+// ein nullbarer besessener Typ enthält keinen geteilten Wert.
+class Box {
+public:
+    i32 v = 0;
+}
+
+
+class K {
+public:
+    static const shared i32 LIMIT = 3;
+    static const (shared string, i32)[] NAMES = [("a", 1)];
+    static const Box? NONE = null;
+    static i32 limit() { return LIMIT + NAMES[0].1; }
+}

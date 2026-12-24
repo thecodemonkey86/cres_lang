@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-8.19, R-5.9, V-1, V-2
+// Aussage: R-8.19/t
+// Erwartet: Ausgabe "nothing\n6\n6\n~6"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for writing"
+// Dasselbe wie l1120 in generischem Code, der den Ort an einen Funktionswert weitergibt.
+class Box {
+public:
+    i64 n = 1;
+    destructor() { print("~" + n.toString()); }
+}
+
+class Hold {
+public:
+    shared Box b = new Box();
+}
+
+class U {
+public:
+    static void both<T>(mut shared T q, Func<void> f, Func<mut shared T, void> g) {
+        f();
+        g(mut q);
+    }
+}
+
+i32 main(string[] args) {
+    shared Hold x = new Hold();
+    shared Hold y = x;
+    Func<mut shared Box, void> add = own (mut shared Box q) => { q.n = q.n + 5; print(q.n.toString()); };
+    U::both(mut x.b, () => { print("nothing"); }, add);
+    print(y.b.n.toString());
+    U::both(mut x.b, () => { y.b = new Box(); }, add);
+    print("end");
+    return 0;
+}

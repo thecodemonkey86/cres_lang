@@ -862,13 +862,8 @@ impl Interp {
                 self.sync_object(if name == "Mutex.clone" { "cres.sync.Mutex" } else { "cres.sync.RwLock" }, id)
             }
             "Mutex.close" | "RwLock.close" => self.close_shared(id, false),
-            // M40: place() liefert bei einem Grundwert oder String den Ort des Zustands
-            "Mutex.place" | "RwLock.place" => {
-                let cell = self.lock_rec(id)?.state.clone();
-                let v = cell.borrow().view();
-                // M54: auch ein Tupel
-                Ok(if prim_of_value(&v).is_some() || matches!(v, Value::Tuple(_)) { Value::Place(Slot::Cell(cell)) } else { v })
-            }
+            // M40: place() liefert bei einem kopierbaren Wert den Ort des Zustands
+            "Mutex.place" | "RwLock.place" => Ok(place_or_view(Slot::Cell(self.lock_rec(id)?.state.clone()))),
             "Mutex.view" | "RwLock.view" => Ok(self.lock_rec(id)?.state.borrow().view()),
             "Mutex.acquire" | "RwLock.acquire" => self.lock_acquire(id, None).map(|_| Value::Void),
             "Mutex.acquireNanos" => {

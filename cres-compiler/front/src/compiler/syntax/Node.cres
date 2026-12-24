@@ -42,6 +42,15 @@ public:
         kids.push(n);
     }
 
+    // Was eine Bindung im Quelltext ist, die der Parser oder die Umschreibung erzeugt hat
+    // (local und ref, viertes Kind): "loop": Schleifenvariable von for über einer Kette oder mit
+    // Zerlegung, ohne mut (R-8.19, R-13.113); "param": Parameter eines eingesetzten oder
+    // zerlegenden Lambdas (R-10.19); "": eine Deklaration wie jede andere. Die Prüfung gibt ihr
+    // dieselben Rechte und nennt sie in Meldungen so
+    string role() {
+        return kids.length > 3 ? kids[3].text : "";
+    }
+
     // Eine Zeile je Knoten: Einrückung, Art, Text, @zeile:spalte
     void dump(mut StringBuilder out, i32 depth) {
         for (i32 i = 0; i < depth; i++) {

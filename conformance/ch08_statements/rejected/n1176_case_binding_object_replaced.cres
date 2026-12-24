@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.19, R-8.24
+// Aussage: R-8.24/i
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Objekt gehört dem Enum-Wert; die Bindung leiht es nur).
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+enum E { Full(Box b), Empty }
+
+i32 main(string[] args) {
+    E e = E::Full(new Box(1));
+    switch (e) {
+        case E::Full(b):
+            b = new Box(2); // FEHLER
+            print(b.n.toString());
+        case E::Empty: print("empty");
+    }
+    return 0;
+}

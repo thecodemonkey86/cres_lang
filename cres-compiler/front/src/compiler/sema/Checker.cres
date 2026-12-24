@@ -89,6 +89,9 @@ public:
     // R-5.23: Woher der Borrow kommt, den eine ref-, Schleifen- oder case-Variable oder eine lokale
     // Slice hält; bestimmt nur in Methoden mit einem Ergebnis ref T
     BorrowSource? source = null;
+    // Node.role: Schleifenvariable ("loop") oder Parameter ("param") im Quelltext, hier eine
+    // Deklaration (R-8.19, R-13.113)
+    string role = "";
 
     constructor(string name, i64 ty, LK kind, i64 id, i64 frame) {
         this.name = name;
@@ -1255,10 +1258,18 @@ private:
                 ctorLike(none2, false, m, m.kids[0], false, m.line, m.col, m.id);
             } else if (m.kind == "copy") {
                 ref Node param = m.kids[0];
-                i64 ty = p.resolveType(mut types, f, classTps, param.kids[0]);
+                ref Node pt = param.kids[0];
+                i64 ty = p.resolveType(mut types, f, classTps, pt);
+                i64 self = p.selfType(mut types, def);
+                reset(f, def, false, classTps);
+                if (!types.isError(ty) && (param.text == "mut" || pt.text != "" || ty != self)) {
+                    // R-7.10: Das Original ist ein lesender Borrow eines Objekts der eigenen Klasse;
+                    // der Rumpf bekommt keine Folgemeldungen
+                    err(pt.line, pt.col, "R-7.10", "The parameter of copy is a borrow of the class itself: copy(" + show(self) + " " + param.kids[1].text + ")");
+                    ty = types.error();
+                }
                 PInfo[] ps = [];
                 ps.push(new PInfo(param.kids[1].text, ty, Mode::Read));
-                reset(f, def, false, classTps);
                 // R-7.10: der Rumpf initialisiert this wie ein Konstruktor (R-7.7)
                 ctorLike(ps, false, m, m.kids[1], true, m.line, m.col, m.id);
             } else if (m.kind == "field" && m.kids.length > 2) {
@@ -1275,6 +1286,10 @@ private:
                 if (!isStatic) {
                     ctorStage = 2;
                     ctorInitAt = fi;
+                }
+                if (Program::flag(m, "static") && sharedPart(fty)) {
+                    // R-7.3: Über shared wäre die Konstante veränderbar, und jeder Thread erreicht sie
+                    err(m.kids[1].line, m.kids[1].col, "R-7.3", "A static constant cannot contain a shared or weak value (" + show(fty) + ")");
                 }
                 fieldInit(fty, m.kids[2]);
                 if (Program::flag(m, "static")) {
@@ -2793,11 +2808,71 @@ private:
         return s == 2 || (s == 1 && rule == "R-5.10");
     }
 
+    // Lässt sich der Wert an einem Ort vom Typ t über einen veränderbaren Borrow ersetzen (R-8.19)?
+    // Nur ein Wert eines kopierbaren Typs (R-5.26); jedes andere Objekt bleibt an seinem Platz (R-5.12).
+    bool replaceable(i64 t) {
+        return p.uncopyable(types, t) == 0;
+    }
+
+    // Verlangt ein veränderbarer Borrow vom Typ t einen Ort mit genau diesem Typ (R-8.19)? Ja, wenn
+    // sich der Wert ersetzen lässt. Bei T? steht das erst mit dem Typargument fest: Den Aufruf mit
+    // mut T? beantwortet in einem Mixin für T = i64 ein Rumpf mit mut i64?, der null setzen darf.
+    bool exactType(i64 t) {
+        return replaceable(t) || (types.isNullable(t) && types.kind(types.core(t)) == TK::Param);
+    }
+
+    // Haben ein Ort vom Typ place und ein Borrow vom Typ t denselben Typ? shared vor einem
+    // kopierbaren Typ zählt nicht (R-4.52).
+    bool samePlace(i64 place, i64 t) {
+        if (types.kind(place) == TK::Nullable && types.kind(t) == TK::Nullable) {
+            return samePlace(types.arg(place, 0), types.arg(t, 0));
+        }
+        return sameElement(place, t);
+    }
+
+    // R-8.19: Über einen veränderbaren Borrow vom kopierbaren Typ want lässt sich der Wert ersetzen.
+    // Der Ort e (Typ des Ausdrucks: at) hat dann genau diesen Typ, sonst stünde dort danach ein Wert,
+    // den es in seinem Typ nicht gibt. Bei einer verengten Variable genügt ihr deklarierter Typ; ist
+    // want nullbar, endet ihre Verengung (R-6.11). false: gemeldet
+    bool placeType(Node e, i64 at, i64 want, string rule) mut {
+        if (types.isError(at) || types.isError(want) || !exactType(want) || !assignable(at, want)) {
+            return true;
+        }
+        return exactPlace(e, at, want, rule, e.line, e.col);
+    }
+
+    bool exactPlace(Node e, i64 at, i64 want, string rule, i32 line, i32 col) mut {
+        if (e.kind == "paren") {
+            return exactPlace(e.kids[0], at, want, rule, line, col);
+        }
+        if (e.kind == "as") {
+            // (x as C) ist der Ort x mit dessen Typ
+            i64 below = probeExpr(e.kids[0]);
+            return exactPlace(e.kids[0], below, want, rule, line, col);
+        }
+        i64 v = localIdOf(e);
+        if (!samePlace(at, want) && !(v >= 0 && samePlace(locals[localById(v)].ty, want))) {
+            string[] a = ["R-8.19"];
+            errAlso(line, col, rule, a, "mut requires a location of type " + show(want) + ", but " + exprText(e) + " has type " + show(at));
+            return false;
+        }
+        if (v >= 0 && types.isNullable(want) && !flow.dead) {
+            flow.unnarrow(v, "R-6.11");
+            // R-6.13: auch außerhalb eines Lambdas und in der Bedingung, in der e steht
+            for (i64 f = captureFrom(v); f < frames.length; f++) {
+                frames[f].clears.add(v);
+            }
+            noteLoss();
+        }
+        return true;
+    }
+
     // Schreibrecht (Kapitel 5, Abschnitt 3.2): Die Wurzel des Orts hält keinen lesenden Borrow.
     // M54 (R-4.49): Ein Element eines Tupels ist ein Ort wie ein Feld; sein Schreibrecht folgt dem
     // des Tupels. Nur unter einer const-Variable ist ein Pfad aus lauter Elementen ein Teil ihres
-    // Werts und nicht schreibbar.
-    bool writable(Place pl, i32 line, i32 col, string rule) mut {
+    // Werts und nicht schreibbar. whole: Der Wert des Orts lässt sich ersetzen (replaceable); steht
+    // dort ein shared-Verweis, geht es um ihn und nicht um das Objekt dahinter.
+    bool writable(Place pl, i32 line, i32 col, string rule, bool whole) mut {
         if (pl.root == -1) {
             if (!thisMut) {
                 err(line, col, rule, "this is borrowed read-only in a method without mut");
@@ -2809,7 +2884,7 @@ private:
         if (i < 0) {
             return true;
         }
-        if (sharesWrite(locals[i].ty, rule)) {
+        if (!(whole && pl.path.length == 0) && sharesWrite(locals[i].ty, rule)) {
             return true;
         }
         string name = locals[i].name;
@@ -2819,7 +2894,13 @@ private:
         }
         LK kind = locals[i].kind;
         bool ok = true;
-        if ((kind == LK::Param && locals[i].mode == Mode::Read) || ((kind == LK::Ref || kind == LK::Bound || kind == LK::Loop) && !locals[i].mutFlag)) {
+        if (kind == LK::Bound && !locals[i].mutFlag) {
+            // R-8.24: Eine Bindung mit kopierbarem Typ ist beim Schreiben eine Kopie; ein Ergebnis
+            // ref mut wäre der Ort dieser Kopie
+            ok = rule != "R-5.23" && replaceable(locals[i].ty);
+        } else if ((kind == LK::Param && locals[i].mode == Mode::Read) || ((kind == LK::Ref || kind == LK::Loop) && !locals[i].mutFlag)) {
+            ok = false;
+        } else if (locals[i].role != "") {
             ok = false;
         } else if (kind == LK::Const) {
             // F-1 (17.12.2026): const gilt tief, über Felder und Elemente (R-8.18)
@@ -2914,18 +2995,18 @@ private:
     // einem Zwischenwert bleiben erlaubt.
     // via: 0 Ziel einer Zuweisung, 1 mut-Argument (auch von take und replace), 2 Empfänger einer
     // mut-Methode, ref mut-Bindung oder Quelle einer Schleife mit mut
-    bool writableValue(Node e, i32 line, i32 col, string rule, i32 via) mut {
-        return writablePath(e, "", -2, line, col, rule, via);
+    bool writableValue(Node e, i32 line, i32 col, string rule, i32 via, bool whole) mut {
+        return writablePath(e, "", -2, line, col, rule, via, whole);
     }
 
     // sel: die Seite einer Auswahl (pathSel); known: refBitsOf der Wurzel, wenn der Aufrufer es
-    // vorab bestimmt hat (-2: hier nachschlagen)
-    bool writablePath(Node e, string sel, i64 known, i32 line, i32 col, string rule, i32 via) mut {
+    // vorab bestimmt hat (-2: hier nachschlagen); whole: siehe writable
+    bool writablePath(Node e, string sel, i64 known, i32 line, i32 col, string rule, i32 via, bool whole) mut {
         AccessPath pa = pathSel(e, sel, 0, 0);
         i64 rootRef = known != -2 ? known : refBitsOf(pa);
         Place? pl = pa.startPlace();
         if (pl != null) {
-            return writable(pl, line, col, rule);
+            return writable(pl, line, col, rule, whole);
         }
         // elements: bis zur Wurzel nur Elemente, kein Feld
         bool elements = pa.noField();
@@ -2934,7 +3015,7 @@ private:
                 return true;
             }
             AccessPath q = pathSel(e, sel, AccessPath::ROOT, 0);
-            if (sharesWrite(q.rootTy, rule)) {
+            if (!(whole && pa.steps.length == 0) && sharesWrite(q.rootTy, rule)) {
                 return true;
             }
             err(line, col, rule, q.rootText + " is borrowed read-only");
@@ -2942,7 +3023,7 @@ private:
         }
         // b ? x : y und x ?? y sind eines der beiden
         if (pa.root == PathRoot::Choice && (via == 2 || !elements)) {
-            return writablePath(e, sel + "a", -2, line, col, rule, 2) && writablePath(e, sel + "b", -2, line, col, rule, 2);
+            return writablePath(e, sel + "a", -2, line, col, rule, 2, false) && writablePath(e, sel + "b", -2, line, col, rule, 2, false);
         }
         if (pa.root == PathRoot::Static || pa.root == PathRoot::StaticName || pa.root == PathRoot::Name) {
             AccessPath q = pathSel(e, sel, AccessPath::TEXT, 0);
@@ -3097,10 +3178,26 @@ private:
             // schon gemeldet
         } else if ((shares(vt) > 0 && !types.isShared(locals[at].ty)) || shares(ft) > 0) {
             src.behind = true;
+        } else if (locals[at].kind == LK::Ref && locals[at].mutFlag && caseRoot(from)) {
+            // R-8.24: ref mut auf eine case-Bindung ist ein Borrow auf eine Kopie der Daten
+            src.other = true;
         } else {
             borrowSource(from, inside, mut src);
         }
         locals[at].source = src;
+    }
+
+    // Beginnt der Pfad e an einer case-Bindung?
+    bool caseRoot(Node e) mut {
+        AccessPath pa = pathOf(e);
+        i64 i = pa.root == PathRoot::Local ? localById(pa.local) : -1;
+        return i >= 0 && locals[i].kind == LK::Bound;
+    }
+
+    // R-8.24: Setzt der Zweig body die Bindung name mit einem kopierbaren Typ, hält sie einen eigenen
+    // Wert des Zweigs und keinen Borrow auf die Daten
+    bool copiedBinding(i64 bt, string name, Node body) {
+        return replaceable(bt) && PlaceRt::valueWritten(body, name);
     }
 
     // Ein Element vom Grundtyp oder string, das die Umschreibung einer Kette oder einer Zerlegung als
@@ -3314,6 +3411,19 @@ private:
             errAlso(e.line, e.col, "R-5.24", also, "The call returns a borrow. Bind it with ref; it cannot be moved");
             return;
         }
+        if ((e.kind == "static" || e.kind == "name" || e.kind == "member" || e.kind == "index") && movable(vt)) {
+            // R-7.3, R-8.18: Eine statische Konstante gehört ihrer Klasse und bleibt für alle gleich;
+            // herausbewegen lässt sich aus ihr so wenig wie aus einem Feld (auch ohne Klasse geschrieben)
+            AccessPath sp = pathOf(e);
+            if (staticPlace(e, sp)) {
+                string[] c = ["R-8.18"];
+                for (string x : also) {
+                    c.push(x);
+                }
+                errAlso(e.line, e.col, "R-5.3", c, "Cannot move out of a static constant (use copy(" + exprText(e) + "))");
+                return;
+            }
+        }
         if (e.kind == "name" || e.kind == "member" || e.kind == "index" || e.kind == "this") {
             if (!movable(vt)) {
                 return;
@@ -3343,6 +3453,27 @@ private:
             }
             errAlso(e.line, e.col, "R-5.3", a, msg);
         }
+    }
+
+    // R-7.3: Enthält ein Wert des Typs t einen geteilten Wert oder ein weak, auch in einem Teil?
+    // shared vor einem kopierbaren Typ ändert nichts (R-4.52); ein Enum steht hier ohne Daten
+    bool sharedPart(i64 t) {
+        TK k = types.kind(t);
+        if (k == TK::Weak) {
+            return true;
+        }
+        if (k == TK::Shared) {
+            return p.uncopyable(types, types.arg(t, 0)) != 0;
+        }
+        if (k != TK::Nullable && k != TK::Tuple && k != TK::Vector && k != TK::Array) {
+            return false;
+        }
+        for (i64 i = 0; i < types.nargs(t); i++) {
+            if (sharedPart(types.arg(t, i))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // Verschieben einer Variable, die ein umgebendes Lambda nur erfasst (R-10.7, R-10.11): ein Fehler,
@@ -3940,12 +4071,12 @@ private:
         Place? pl = placeOf(iter);
         if (pl != null) {
             if (borrowMut) {
-                discard writable(pl, iter.line, iter.col, "R-5.17");
+                discard writable(pl, iter.line, iter.col, "R-5.17", false);
                 access(pl, true, iter.line, iter.col);
             }
             pushLoan(pl.dup(), borrowMut, UntilKind::Block, depth, rule);
         } else if (borrowMut && !types.isError(it)) {
-            discard writableValue(iter, iter.line, iter.col, "R-5.17", 2);
+            discard writableValue(iter, iter.line, iter.col, "R-5.17", 2, false);
             lendBelow(iter, mark, iter.line, iter.col, true, UntilKind::Block, depth, "R-5.17");
         } else if (!types.isError(it)) {
             lendSources(iter, UntilKind::Block, depth, rule);
@@ -3956,6 +4087,10 @@ private:
             if (!types.isError(el) && !assignable(el, t)) {
                 string msg = "Elements of type " + show(el) + " are incompatible with " + show(t);
                 err(s.kids[1].line, s.kids[1].col, "R-8.23", msg);
+            } else if (mutEl && !types.isError(el) && !types.isError(t) && exactType(t) && !samePlace(el, t)) {
+                // x ist der Ort des Elements und hat dessen Typ
+                string[] a = ["R-8.19"];
+                errAlso(s.kids[1].line, s.kids[1].col, "R-8.23", a, "mut requires the element type " + show(el) + ", not " + show(t));
             } else {
                 borrowedToShared(el, t, s.kids[1]);
             }
@@ -4021,8 +4156,8 @@ private:
                 err(v.line, v.col, "R-5.23", "A method can return only borrows derived from this");
             } else {
                 // return mut verlangt, was ein mut-Argument verlangt (R-8.19)
-                if (rmut && s.text == "mut" && !types.isError(vt)) {
-                    discard writableValue(v, v.line, v.col, "R-5.23", 1);
+                if (rmut && s.text == "mut" && !types.isError(vt) && placeType(v, vt, rty, "R-5.23")) {
+                    discard writableValue(v, v.line, v.col, "R-5.23", 1, replaceable(rty));
                 }
                 // Der Borrow gilt über einen umgebenden finally-Block hinaus (R-9.17)
                 if (frames[t].tries.length > 0) {
@@ -4437,6 +4572,7 @@ private:
             keepLoans(mark);
         }
         i64 id = declare(d.kids[1], ty, kind, Mode::Read, false);
+        locals[locals.length - 1].role = d.role();
         bool sliced = types.isSlice(ty);
         if (hasInit && vt >= 0 && (sliced || (kind == LK::Const && Checker::copiedElement(d)))) {
             noteSource(id, d.kids[2], vt, sliced);
@@ -4497,9 +4633,10 @@ private:
             // M54 (R-6.16): ein Ausdruck mit ?. ist kein Ort
             string[] a6 = ["R-6.16"];
             errAlso(init.line, init.col, "R-5.17", a6, exprText(init) + " contains ?. and cannot be borrowed with mut");
+        } else if (mutable && !placeType(init, it, t, "R-5.17")) {
         } else if (pl != null) {
             if (mutable) {
-                discard writable(pl, init.line, init.col, "R-5.17");
+                discard writable(pl, init.line, init.col, "R-5.17", replaceable(t));
                 access(pl, true, init.line, init.col);
             }
             pushLoan(pl.dup(), mutable, UntilKind::Block, depth, "R-5.17");
@@ -4509,7 +4646,7 @@ private:
             // Empfänger, R-5.17/k); das Ergebnis einer anderen Methode ist ein Zwischenwert, auch
             // hinter einem Borrow
             if (mutable) {
-                discard writableValue(init, init.line, init.col, "R-5.17", 2);
+                discard writableValue(init, init.line, init.col, "R-5.17", 2, replaceable(t));
             }
             keepLoans(mark);
         } else if (types.isError(it)) {
@@ -4526,6 +4663,7 @@ private:
             err(init.line, init.col, "R-5.17", "ref requires a location (variable, field, or element), not a temporary value");
         }
         i64 id = declare(s.kids[1], t, LK::Ref, Mode::Read, mutable);
+        locals[locals.length - 1].role = s.role();
         assigned(id, it);
         noteSource(id, init, it, false);
         if (types.isNullable(t)) {
@@ -4979,23 +5117,25 @@ private:
                 bool mf = locals[i].mutFlag;
                 i64 lty = locals[i].ty;
                 i64 id = locals[i].id;
-                if (kind == LK::Const) {
-                    err(e.line, e.col, "R-8.18", n + " is const");
-                } else if (kind == LK::Param && mode == Mode::Read) {
+                string role = locals[i].role;
+                if ((kind == LK::Param && mode == Mode::Read) || role == "param") {
                     err(e.line, e.col, "R-8.19", "Parameter " + n + " is read-only");
-                } else if (kind == LK::Loop && !mf) {
+                } else if ((kind == LK::Loop && !mf) || role == "loop") {
                     // M40: eine Schleifenvariable ohne mut ist nur lesbar, auch bei einem Grundtyp
+                    // und, wo sie über einer Kette ihr Element besitzt (R-13.113)
                     err(e.line, e.col, "R-8.19", n + " is a loop variable without mut and is read-only");
-                } else if (((kind == LK::Param && mode == Mode::Mut) || ((kind == LK::Bound || kind == LK::Loop) && mf)) && types.kind(types.unformed(lty)) != TK::Prim) {
-                    // Über einen veränderbaren Borrow setzt man Felder, ersetzt aber nie das Objekt.
+                } else if (kind == LK::Const) {
+                    err(e.line, e.col, "R-8.18", n + " is const");
+                } else if (kind == LK::Ref && !mf) {
+                    err(e.line, e.col, "R-8.19", n + " is a ref variable");
+                } else if (((kind == LK::Param && mode == Mode::Mut) || ((kind == LK::Bound || kind == LK::Loop || kind == LK::Ref) && mf)) && !replaceable(lty)) {
+                    // Über einen veränderbaren Borrow setzt man Felder und ersetzt einen kopierbaren
+                    // Wert, aber nie ein anderes Objekt.
                     string[] a = ["R-5.12"];
                     errAlso(e.line, e.col, "R-8.19", a, n + " is a borrow, so the object cannot be replaced");
-                } else if (kind == LK::Ref && (!mf || types.kind(types.unformed(lty)) != TK::Prim)) {
-                    // M40: ref mut auf einen Grundwert oder string ist schreibbar und wirkt am Ort
-                    err(e.line, e.col, "R-8.19", n + " is a ref variable");
-                } else if (kind == LK::Bound && !mf && types.kind(types.unformed(lty)) != TK::Prim) {
+                } else if (kind == LK::Bound && !mf && !replaceable(lty)) {
                     // M55 (R-8.24): eine Bindung eines case ist ein lesender Borrow auf die Daten der
-                    // Variante, kein eigenes Objekt; ein Grundwert ist eine Kopie
+                    // Variante, kein eigenes Objekt; ein kopierbarer Wert ist eine Kopie
                     string[] a = ["R-8.24"];
                     errAlso(e.line, e.col, "R-8.19", a, n + " is bound by case and borrows the data of the variant; it cannot be set");
                 } else if (isSliceView(i) && !n.startsWith("$")) {
@@ -5023,7 +5163,7 @@ private:
             i64 t = expr(e, -1);
             Place? pl = placeOf(e);
             if (pl != null) {
-                discard writable(pl, e.line, e.col, "R-5.13");
+                discard writable(pl, e.line, e.col, "R-5.13", false);
                 access(pl, true, e.line, e.col);
             }
             return t;
@@ -5038,10 +5178,10 @@ private:
             i64 t = expr(e, -1);
             Place? pl = placeOf(e);
             if (pl != null) {
-                discard writable(pl, e.line, e.col, "R-5.13");
+                discard writable(pl, e.line, e.col, "R-5.13", false);
                 access(pl, true, e.line, e.col);
             } else if (!types.isError(t)) {
-                discard writableValue(e, e.line, e.col, "R-5.13", 0);
+                discard writableValue(e, e.line, e.col, "R-5.13", 0, false);
                 lendBelow(e, mark, e.line, e.col, false, UntilKind::Stmt, 0, "");
             }
             return t;
@@ -5056,10 +5196,10 @@ private:
             }
             Place? pl = ep.place();
             if (pl != null) {
-                discard writable(pl, e.line, e.col, "R-5.13");
+                discard writable(pl, e.line, e.col, "R-5.13", false);
                 access(pl, true, e.line, e.col);
             } else if (!types.isError(t)) {
-                discard writableValue(e, e.line, e.col, "R-5.13", 0);
+                discard writableValue(e, e.line, e.col, "R-5.13", 0, false);
                 lendBelow(e, mark, e.line, e.col, false, UntilKind::Stmt, 0, "");
             }
             return t;
@@ -5186,6 +5326,9 @@ private:
                 i64 bt = caseTys[i];
                 i64 bound = locals[findLocal(caseNames[i])].id;
                 noteSource(bound, subject, bt, true);
+                if (copiedBinding(bt, caseNames[i], c.kids[1])) {
+                    locals[localById(bound)].source = null;
+                }
             }
             if (lends) {
                 i64 depth = scopeMarks.length;
@@ -5808,42 +5951,20 @@ private:
         ref Node x = e.kids[0];
         i64 t0 = expr(x, -1);
         i64 t = nonNullOperand(t0, x, x.line, x.col);
-        i64 c = types.core(t);
-        if (types.kind(c) == TK::Func) {
-            err(e.line, e.col, "R-10.15", "Function values cannot be copied");
+        // Das Ziel eines weak kann schon freigegeben sein (R-4.41)
+        if (types.kind(t) == TK::Weak) {
+            err(e.line, e.col, "R-4.41", "Use lock() to access a weak reference");
             return types.error();
         }
-        if (types.kind(c) == TK::Named && p.defs[types.idOf(c)].isHandle()) {
-            string hn = p.defs[types.idOf(c)].name;
-            err(e.line, e.col, "R-15.10", "The handle type " + hn + " cannot be copied");
-            return types.error();
+        i64 whole = types.unformed(t);
+        i64[] seen = [];
+        NoCopy? no = p.noCopy(types, whole, mut seen);
+        if (no == null) {
+            return whole;
         }
-        if (types.kind(c) == TK::Named && p.defs[types.idOf(c)].kind == DefKind::Class) {
-            i64 cur = types.idOf(c);
-            bool has = false;
-            while (cur >= 0) {
-                if (p.defs[cur].hasCopy) {
-                    has = true;
-                    break;
-                }
-                i64 b = p.defs[cur].baseType;
-                cur = -1;
-                if (b >= 0) {
-                    cur = types.idOf(b);
-                }
-            }
-            if (!has) {
-                string nm = p.defs[types.idOf(c)].name;
-                if (p.isSyncClass(types.idOf(c))) {
-                    string[] also = ["R-7.11"];
-                    string rule = p.syncClassRule(types.idOf(c));
-                    errAlso(e.line, e.col, rule, also, nm + " cannot be copied");
-                } else {
-                    err(e.line, e.col, "R-7.11", nm + " has no copy");
-                }
-            }
-        }
-        return types.unformed(t);
+        string part = no.part == whole ? "" : " (part of " + show(whole) + ")";
+        errAlso(e.line, e.col, no.rule, no.also, no.msg + part);
+        return types.error();
     }
 
     i64 asExpr(Node e) mut {
@@ -7175,7 +7296,7 @@ private:
                     }
                 }
                 if (Checker::changesThis(lastChosen)) {
-                    discard writablePath(object, "", rootRef, line, col, "R-5.10", 2);
+                    discard writablePath(object, "", rootRef, line, col, "R-5.10", 2, false);
                     lendBelow(object, mark, line, col, false, UntilKind::Stmt, 0, "");
                 }
                 // R-5.24: Auch hier gilt eine Borrow-Rückgabe als Loan auf den Empfänger.
@@ -7953,12 +8074,16 @@ private:
                 }
                 continue;
             }
-            bool stores = q.mode == Mode::Own || types.isShared(q.ty) || types.weakInner(q.ty) >= 0;
-            if (marked || (stores && shapes[i].kind == 0 && !gives(x, shapes[i].ty, q.ty))) {
+            if (marked || keeps(q.mode, q.ty) && (Checker::plainLambda(x) || shapes[i].kind == 0 && !gives(x, shapes[i].ty, q.ty))) {
                 return false;
             }
         }
         return true;
+    }
+
+    // Behält die Methode den Wert eines Parameters mit dieser Markierung und diesem Typ (R-5.3, V-9)?
+    bool keeps(Mode mode, i64 ty) {
+        return mode == Mode::Own || mode == Mode::Read && (types.isShared(ty) || types.weakInner(ty) >= 0);
     }
 
     // Kann der Ausdruck e vom Typ vt seinen Wert an ein Ziel vom Typ dest abgeben (R-5.3, V-9)?
@@ -8389,6 +8514,12 @@ private:
                     if (types.unfinished(arg) || !buffer && sliceStored(arg, "a type argument", line, col)) {
                         continue;
                     }
+                    // Ist das Typargument der ganze Typ eines Lambdas (R-7.28), steckt eine Slice in
+                    // dessen Ergebnis
+                    i64 fn = types.core(arg);
+                    if (types.kind(fn) == TK::Func && lambdaGivesSlice(orig, tp, fn, args, line, col)) {
+                        continue;
+                    }
                     // R-16.14: die Pflicht eines Typ-Parameters, der Elementtyp eines Kanals wird
                     if (p.paramNonNull(tp)) {
                         string tpn = p.paramName(tp);
@@ -8422,7 +8553,7 @@ private:
         }
         if (recvPlace != null) {
             if (chosen.mutThis) {
-                discard writable(recvPlace, line, col, "R-5.10");
+                discard writable(recvPlace, line, col, "R-5.10", false);
                 access(recvPlace, true, line, col);
             }
             pushLoan(recvPlace.dup(), chosen.mutThis, UntilKind::Call, id, "R-5.10");
@@ -8511,6 +8642,23 @@ private:
         discard callMoved.pop();
     }
 
+    // Liefert die Funktion vom Typ fn, die den Typ-Parameter tp festlegt, eine Slice (R-4.51)?
+    // Meldet es am Argument.
+    bool lambdaGivesSlice(MethodInfo m, i64 tp, i64 fn, Node args, i32 line, i32 col) mut {
+        i32 l = line;
+        i32 c = col;
+        for (i64 i = 0; i < m.params.length && i < args.kids.length; i++) {
+            i64 pt = types.core(m.params[i].ty);
+            if (types.kind(pt) == TK::Param && types.idOf(pt) == tp) {
+                l = args.kids[i].kids[0].line;
+                c = args.kids[i].kids[0].col;
+                break;
+            }
+        }
+        i64 r = types.arg(fn, types.nargs(fn) - 1);
+        return sliceStored(r, "a return type", l, c);
+    }
+
     // Argumente nach der Markierung der Parameter (R-5.8, R-5.9)
     void checkArgs(MethodInfo m, Node args, i64 callId) mut {
         i32 sync = syncBody(m);
@@ -8536,6 +8684,11 @@ private:
             syncNext = 0;
             bool isLambda = x.kind == "lambda";
             if (Checker::plainLambda(x)) {
+                // R-10.16: Wer den Funktionswert behält, nimmt kein normales Lambda, denn dessen Borrows
+                // enden mit dem Aufruf. Die Funktion eines Threads prüft syncRole.
+                if (keeps(pm, pty) && !(sync != 0 && k == (sync == 2 || sync == 5 ? 1 : 0))) {
+                    err(x.line, x.col, "R-10.16", "The function value is kept after the call, so the lambda requires own");
+                }
                 // R-10.7: Was das Lambda erfasst, ist bis zum Ende des Aufrufs geliehen wie ein Argument
                 for (i64 i = 0; i < lamIds.length; i++) {
                     Place lp = new Place(lamIds[i]);
@@ -8557,8 +8710,7 @@ private:
                 err(x.line, x.col, "R-5.9", "Parameter " + pn + " is not a mutable borrow, so mut is not allowed here");
             }
             // V-9: Ein Parameter vom Typ shared T oder weak T speichert den Wert.
-            bool stores = pm == Mode::Own || (pm == Mode::Read && (types.isShared(pty) || types.weakInner(pty) >= 0));
-            if (stores) {
+            if (keeps(pm, pty)) {
                 string[] a9 = ["V-9"];
                 consume(x, at, pty, "R-5.3", a9);
             } else if (pm != Mode::Own) {
@@ -8575,11 +8727,15 @@ private:
                         err(x.line, x.col, "R-8.18", exprText(x) + " is part of a static constant");
                         continue;
                     }
+                    if (bm && !placeType(x, at, pty, "R-5.9")) {
+                        continue;
+                    }
                 }
+                bool whole = mutable && replaceable(pty);
                 Place? pl = placeOf(x);
                 if (pl == null) {
                     if (mutable && !isLambda && !types.isError(at)) {
-                        discard writableValue(x, x.line, x.col, "R-5.9", 1);
+                        discard writableValue(x, x.line, x.col, "R-5.9", 1, whole);
                         lendBelow(x, mark, x.line, x.col, true, UntilKind::Call, callId, "R-5.9");
                     } else if (!mutable && types.kind(types.core(at)) != TK::Prim) {
                         lendSources(x, UntilKind::Call, callId, "R-5.9");
@@ -8587,7 +8743,7 @@ private:
                     continue;
                 }
                 if (mutable) {
-                    discard writable(pl, x.line, x.col, "R-5.9");
+                    discard writable(pl, x.line, x.col, "R-5.9", whole);
                     access(pl, true, x.line, x.col);
                 }
                 if (mutable || types.kind(types.core(at)) != TK::Prim) {
@@ -9805,10 +9961,28 @@ private:
         return (false, out);
     }
 
+    // R-5.9 an den eingebauten Funktionen: take und replace leihen ihren Ort veränderbar, alle
+    // anderen Argumente werden gelesen oder übernommen
+    void builtinMut(string nm, Node args) mut {
+        for (i64 i = 0; i < args.kids.length; i++) {
+            ref Node a = args.kids[i];
+            bool given = a.text.contains("mut");
+            bool wants = i == 0 && (nm == "take" || nm == "replace");
+            if (wants && !given) {
+                err(a.kids[0].line, a.kids[0].col, "R-5.9", nm + " changes its first argument in place, so the argument requires mut");
+            } else if (given && !wants) {
+                err(a.kids[0].line, a.kids[0].col, "R-5.9", nm + " does not change this argument, so mut is not allowed here");
+            }
+        }
+    }
+
     // print, assert, fail, take, replace, same (R-13.21, R-6.10, R-9.19, V-3, R-4.24)
     (bool, i64, i32) builtinFunction(string nm, Node args, i32 line, i32 col) mut {
         i64 s = types.ofPrim("string");
         i64 n = args.kids.length;
+        if (nm == "print" || nm == "fail" || nm == "assert" || nm == "take" || nm == "replace" || nm == "same") {
+            builtinMut(nm, args);
+        }
         if (nm == "print" || nm == "fail") {
             if (n != 1) {
                 err(line, col, "R-8.16", nm + " expects 1 argument");
@@ -9918,13 +10092,18 @@ private:
         return (false, types.error(), 0);
     }
 
-    // Das Feld in take(mut x.f) und replace(mut x.f, v): ein Ort, der verändert wird (R-5.7)
-    // M55: replace und take ersetzen nie das Objekt hinter einem Borrow, wie eine Zuweisung
-    // (R-8.19, R-5.12): kein mut-Parameter, keine ref mut-Variable und keine mut-Schleifenvariable
-    // mit Objekttyp, kein Ergebnis ref mut C eines Aufrufs
+    // M55: replace und take ersetzen wie eine Zuweisung hinter einem Borrow nur einen kopierbaren Wert
+    // (R-8.19, R-5.12): kein Objekt eines mut-Parameters, einer ref mut-Variable, einer
+    // mut-Schleifenvariable oder eines Ergebnisses ref mut T. Auch x as C ist ein Borrow auf das
+    // Objekt (R-4.23) und kein Ort, an dem ein C? steht.
     void noBorrowedObject(Node e) mut {
         if (e.kind == "paren") {
             noBorrowedObject(e.kids[0]);
+            return;
+        }
+        if (e.kind == "as") {
+            string[] a = ["R-5.12"];
+            errAlso(e.line, e.col, "R-8.19", a, "the result of as is a borrow, so the object cannot be replaced");
             return;
         }
         if (e.kind == "name" && !e.text.startsWith("$")) {
@@ -9937,7 +10116,7 @@ private:
             Mode mode = locals[i].mode;
             i64 lty = locals[i].ty;
             bool borrow = (kind == LK::Param && mode == Mode::Mut) || ((kind == LK::Bound || kind == LK::Loop || kind == LK::Ref) && mf);
-            if (borrow && types.kind(types.unformed(lty)) != TK::Prim) {
+            if (borrow && !replaceable(lty)) {
                 string[] a = ["R-5.12"];
                 errAlso(e.line, e.col, "R-8.19", a, e.text + " is a borrow, so the object cannot be replaced");
             }
@@ -9945,15 +10124,17 @@ private:
         }
         if (e.kind == "call") {
             i64 t = probeExpr(e);
-            i64 tu = types.unformed(t);
-            i64 tn = types.stripNull(tu);
-            if (types.kind(tn) == TK::Named) {
+            // nur ein Ergebnis ref mut T ist ein Ort
+            AccessPath ep = pathOf(e);
+            i64 bits = refBitsOf(ep);
+            if (bits >= 0 && bits % 2 == 1 && !replaceable(t)) {
                 string[] a = ["R-5.12"];
                 errAlso(e.line, e.col, "R-8.19", a, "the result of " + exprText(e) + " is a borrow, so the object cannot be replaced");
             }
         }
     }
 
+    // Das Feld in take(mut x.f) und replace(mut x.f, v): ein Ort, der verändert wird (R-5.7)
     i64 fieldArg(Node x) mut {
         i64 t = expr(x, -1);
         AccessPath xp = pathOf(x);
@@ -9969,10 +10150,10 @@ private:
         }
         Place? pl = xp.place();
         if (pl != null) {
-            discard writable(pl, x.line, x.col, "R-5.7");
+            discard writable(pl, x.line, x.col, "R-5.7", true);
             access(pl, true, x.line, x.col);
         } else if (!types.isError(t)) {
-            discard writableValue(x, x.line, x.col, "R-5.7", 1);
+            discard writableValue(x, x.line, x.col, "R-5.7", 1, true);
         }
         return t;
     }

@@ -1,0 +1,53 @@
+// Konformitätstest Kapitel 5 – muss übersetzt werden.
+// Regel: R-5.9, R-5.17, R-8.23
+// Aussage: R-5.9/i
+// Ein Objekt lässt sich über mut nicht ersetzen. Deshalb darf der verlangte Typ weiter sein als der Typ am Ort:
+// die Basisklasse, die nullbare Form, und ein shared-Objekt wird wie ein eigenes geliehen. Den genauen Typ
+// verlangt mut nur für Werte, die sich ersetzen lassen, wie hier i32.
+class Base {
+public:
+    i64 n = 1;
+    constructor() {}
+    virtual void inc() mut { n++; }
+}
+
+class Sub : Base {
+public:
+    constructor() : base() {}
+    override void inc() mut { n += 2; }
+}
+
+class U {
+public:
+    static void any(mut Base x) { x.inc(); }
+    static void maybe(mut Base? x) {
+        if (x != null) {
+            x.inc();
+        }
+    }
+    static void list(mut i64[]? v) { v?.push(1); }
+    static void number(mut i32 x) { x++; }
+}
+
+i32 main(string[] args) {
+    Sub a = new Sub();
+    U::any(mut a);
+    U::maybe(mut a);
+    shared Sub s = new Sub();
+    U::any(mut s);
+    U::maybe(mut s);
+    i64[] v = [];
+    U::list(mut v);
+    Sub[] all = [new Sub()];
+    for (mut Base x : mut all) {
+        x.inc();
+    }
+    {
+        ref mut Base r = mut a;
+        r.inc();
+    }
+    i32 n = 1;
+    U::number(mut n);
+    print((a.n + s.n + v.length + all[0].n + cast<i64>(n)).toString());
+    return 0;
+}

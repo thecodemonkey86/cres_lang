@@ -23,7 +23,7 @@ Capabilities of a place P:
   mutate   P may be borrowed mutably as an object: mut method, field writes, mut argument and
            ref mut binding of an object type
   replace  a new value may be stored into the slot of P (assignment, op=, ++, replace, take,
-           tuple target; for a primitive or string also mut argument and ref mut binding)
+           tuple target; for a copyable type, R-5.26, also mut argument and ref mut binding)
   target   P may stand as an assignment target at all (=, op=, ++, tuple target)
   mutarg   P is a place that may be passed as a mut argument (also to replace and take)
   bind     P may be bound by ref
@@ -184,7 +184,8 @@ SIBLING = {
     "choice": (("choice", "elem"), 20), "shared": (("elem",), 20),
 }
 
-OBJ_TYPES = ("obj", "nobj", "vec")
+# types that are not copyable (R-5.26): through a mutable borrow the value is changed, never replaced
+OBJ_TYPES = ("obj", "nobj", "vec", "func", "data", "btup")
 
 
 # ---------------------------------------------------------------------------------------------
@@ -360,18 +361,18 @@ def capabilities(p, obj):
         c["mutate"] = yes(p.stmts, "veränderbarer Borrow")
         if obj:
             c["replace"] = no(("R-8.19", "R-5.12"), ("R-8.19/o", "R-8.19/ac", "R-5.12/a"),
-                              "über einen veränderbaren Borrow mit Objekttyp wird das Objekt nicht ersetzt")
+                              "über einen veränderbaren Borrow wird nur ein kopierbarer Wert ersetzt")
         else:
-            c["replace"] = yes(p.stmts, "ein Borrow mit Grundtyp oder string ist der Ort")
+            c["replace"] = yes(p.stmts, "ein Borrow mit kopierbarem Typ ist der Ort")
         c["mutarg"] = yes(("R-8.19/q",), "eine Variable")
         c["bind"] = yes(("R-5.17/d",), "eine Variable")
     elif k == "call_mut":
         c["mutate"] = yes(("R-5.24/g",), "unter ref mut T ist schreibbar, was unter einer ref mut-Variable wäre")
         if obj:
             c["replace"] = no(("R-5.24", "R-8.19", "R-5.12"), ("R-5.24/g", "R-8.19/ac", "R-5.12/a"),
-                              "unter ref mut T wie unter einer ref mut-Variable: das Objekt wird nicht ersetzt")
+                              "unter ref mut T wie unter einer ref mut-Variable: ein Wert ohne Kopie wird nicht ersetzt")
         else:
-            c["replace"] = yes(("R-5.24/q",), "ein Ergebnis ref mut T mit Grundtyp ist der Ort")
+            c["replace"] = yes(("R-5.24/q",), "ein Ergebnis ref mut T mit kopierbarem Typ ist der Ort")
         c["mutarg"] = yes(("R-8.19/q", "R-5.24/q"), "ein Aufruf mit dem Ergebnis ref mut T")
         c["bind"] = yes(("R-5.24/i", "R-5.24/k"), "ein Ergebnis ref mut T lässt sich binden")
     elif k in ("ro", "call_ro"):
@@ -587,16 +588,21 @@ def check(op, obj, p, caps, label):
 # ---------------------------------------------------------------------------------------------
 # Values (combos.py: INIT, NEW, NEW2, COMPOUND, INC, bump)
 
-V0 = {"i64": 10, "f64": 1.5, "string": "a", "obj": 10, "nobj": 10, "vec": 10}
-NEW = {"i64": 7, "f64": 2.5, "string": "z", "obj": 7, "nobj": 7}
-NEW2 = {"i64": 8, "f64": 4.5, "string": "y", "obj": 8, "nobj": 8}
+V0 = {"i64": 10, "f64": 1.5, "string": "a", "obj": 10, "nobj": 10, "vec": 10,
+      "ni64": 10, "enum": "Red", "sbox": 10, "pair": "10a", "func": 10, "data": 10, "btup": 10}
+NEW = {"i64": 7, "f64": 2.5, "string": "z", "obj": 7, "nobj": 7,
+       "ni64": 7, "enum": "Blue", "sbox": 7, "pair": "7z", "func": 7, "data": 7, "btup": 7}
+NEW2 = {"i64": 8, "f64": 4.5, "string": "y", "obj": 8, "nobj": 8,
+        "ni64": 8, "enum": "Green", "sbox": 8, "pair": "8y"}
 # the value bind_write assigns to the root anew (combos.py: INIT2)
 ROOT2 = {"i64": 11, "f64": 3.5, "string": "c", "obj": 11, "nobj": 11, "vec": 12}
 AFTER = {
     "compound": {"i64": 15, "f64": 2.5, "string": "ab"},
     "incdec": {"i64": 11},
-    "mut_arg": {"i64": 110, "f64": 2.5, "string": "a!", "obj": 110, "nobj": 110},
-    "refmut_bind": {"i64": 7, "f64": 2.5, "string": "z", "obj": 11, "nobj": 110},
+    "mut_arg": {"i64": 110, "f64": 2.5, "string": "a!", "obj": 110, "nobj": 110,
+                "ni64": 110, "enum": "Green", "sbox": 110, "pair": "110a!", "btup": 110},
+    "refmut_bind": {"i64": 7, "f64": 2.5, "string": "z", "obj": 11, "nobj": 110,
+                    "ni64": 7, "enum": "Blue", "sbox": 7, "pair": "7z", "btup": 110},
     "mut_method": {"obj": 11},
     "loop_mut": {"vec": 110},
     "range_mut": {"vec": 110},

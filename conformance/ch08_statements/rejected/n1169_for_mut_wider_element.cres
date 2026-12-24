@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.23, R-8.19
+// Aussage: R-8.23/k
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Elemente sind i32, x wäre der Ort eines i64).
+i32 main(string[] args) {
+    i32[] v = [1, 2];
+    for (mut i64 x : mut v) { // FEHLER
+        x = 5000000000;
+    }
+    print(v[0].toString());
+    return 0;
+}

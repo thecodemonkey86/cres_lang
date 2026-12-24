@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.23
+// Aussage: R-5.23/k
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch bei einem Grundwert ist die gesetzte Bindung ein eigener Wert des Zweigs).
+enum E { Text(string s), Empty }
+
+class K {
+    E e = E::Text("a");
+    string other = "o";
+public:
+    constructor() {}
+    ref string at() {
+        switch (e) {
+            case E::Text(s):
+                s = s + "!";
+                return s; // FEHLER
+            case E::Empty: break;
+        }
+        return other;
+    }
+}
+
+i32 main(string[] args) {
+    K k = new K();
+    print(k.at());
+    return 0;
+}

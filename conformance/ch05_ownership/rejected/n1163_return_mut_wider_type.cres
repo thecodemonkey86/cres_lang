@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.23, R-8.19
+// Aussage: R-5.23/j
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Ergebnis ref mut i64 verlangt ein Feld vom Typ i64).
+class K {
+    i32 n = 1;
+public:
+    constructor() {}
+    ref mut i64 at() mut {
+        return mut n; // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    K k = new K();
+    print(k.at().toString());
+    return 0;
+}

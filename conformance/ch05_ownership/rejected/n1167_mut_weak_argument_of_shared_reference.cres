@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.9, R-8.19
+// Aussage: R-5.9/i
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (am Ort steht ein shared-Verweis, kein schwacher).
+class Box {
+public:
+    i64 n = 1;
+}
+
+class U {
+public:
+    static void set(mut weak Box x, shared Box y) { x = y; }
+}
+
+i32 main(string[] args) {
+    shared Box a = new Box();
+    shared Box b = new Box();
+    U::set(mut a, b); // FEHLER
+    print(a.n.toString());
+    return 0;
+}

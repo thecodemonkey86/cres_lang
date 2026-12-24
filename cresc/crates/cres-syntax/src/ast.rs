@@ -387,10 +387,24 @@ pub enum StmtKind {
     Try { body: Block, catches: Vec<CatchClause>, finally: Option<Block> },
 }
 
+/// Was eine Bindung im Quelltext ist, die der Parser oder die Umschreibung erzeugt hat (`T x = $e;`):
+/// Die Prüfung gibt ihr dieselben Rechte und nennt sie in Meldungen so.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Role {
+    /// eine Deklaration wie jede andere
+    Local,
+    /// Schleifenvariable von `for` über einer Kette oder mit Zerlegung, ohne `mut` (R-8.19, R-13.113)
+    Loop,
+    /// Parameter eines eingesetzten oder zerlegenden Lambdas (R-10.19)
+    Param,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Stmt {
     pub kind: StmtKind,
     pub span: Span,
+    /// bei `LocalVar` und `Ref`
+    pub role: Role,
 }
 
 impl Stmt {

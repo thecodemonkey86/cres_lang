@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.24, R-7.11
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ohne Copyable steht nicht fest, ob sich ein Wert vom Typ T kopieren lässt).
+class Keep<T> {
+public:
+    T a;
+    constructor(own T a) { this.a = a; }
+    T dup() { return copy(a); } // FEHLER
+}

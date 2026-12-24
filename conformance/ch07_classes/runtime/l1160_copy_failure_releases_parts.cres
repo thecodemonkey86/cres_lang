@@ -1,0 +1,76 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.11, R-9.13, R-9.8
+// Erwartet: Ausgabe "~a'\n~b'\nvector no copy of x\n~a\n~b\n~x\n~b'\n~a'\ntuple no copy of x\n~x\n~b\n~a\n~a'\nenum no copy of x\n~x\n~a\n~b'\n~a'\nnested no copy of x\n~x\n~b\n~a\nend"; Exit-Code 0
+// Wirft das copy eines Teils, werden die schon fertigen Kopien der anderen Teile freigegeben, bei einem
+// Vektor von vorn, bei einem Tupel und einem Enum von hinten; die Quelle bleibt, wie sie war.
+class D {
+public:
+    string n;
+    constructor(string n) { this.n = n; }
+    copy(D other) {
+        n = other.n + "'";
+        if (other.n == "x") {
+            n = "";
+            throw new Exception("no copy of x");
+        }
+    }
+    destructor() {
+        if (n != "") {
+            print("~" + n);
+        }
+    }
+}
+
+enum E { One(D a, D b) }
+
+class U {
+public:
+    static void vector() {
+        D[] v = [new D("a"), new D("b"), new D("x")];
+        try {
+            D[] w = copy(v);
+            print("? " + w.length.toString());
+        } catch (Exception e) {
+            print("vector " + e.message);
+        }
+    }
+
+    static void tuple() {
+        (D, D, D) t = (new D("a"), new D("b"), new D("x"));
+        try {
+            (D, D, D) u = copy(t);
+            print("? " + u.0.n);
+        } catch (Exception e) {
+            print("tuple " + e.message);
+        }
+    }
+
+    static void variant() {
+        E v = E::One(new D("a"), new D("x"));
+        try {
+            E w = copy(v);
+            print("?");
+        } catch (Exception e) {
+            print("enum " + e.message);
+        }
+    }
+
+    static void nested() {
+        (D[], (D, D)) t = ([new D("a")], (new D("b"), new D("x")));
+        try {
+            (D[], (D, D)) u = copy(t);
+            print("? " + u.0.length.toString());
+        } catch (Exception e) {
+            print("nested " + e.message);
+        }
+    }
+}
+
+i32 main(string[] args) {
+    U::vector();
+    U::tuple();
+    U::variant();
+    U::nested();
+    print("end");
+    return 0;
+}

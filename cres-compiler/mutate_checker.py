@@ -67,11 +67,18 @@ TARGETS = {
                   "borrow_source", "maybe_shared", "note_source", "copied_element",
                   # was ein abgeleiteter Typ enthalten darf (R-4.40, R-4.45, R-4.51)
                   "no_value", "slice_stored",
+                  # welcher Parameter den Wert behält (R-5.3, V-9, R-10.16)
+                  "keeps",
+                  # was sich über einen Borrow ersetzen lässt (R-8.19) und welchen Typ der Ort dafür hat (R-5.9)
+                  "replaceable", "exact_type", "same_place", "place_type", "case_root", "copied_binding", "builtin_mut",
+                  "shared_part",
                   # Fluss: Verluste und Sprünge durch try und finally (R-9.17), Variablen neu setzen
                   # (R-6.11), Move aus einem Lambda (R-10.7)
                   "assigned", "note_loss", "leave", "finally_block", "after_finally", "updated_type",
                   "captured_move"],
-        "more": [{"file": "cresc/crates/cres-sema/src/ty.rs", "funcs": ["unfinished"]}],
+        # was kopierbar ist (R-7.11)
+        "more": [{"file": "cresc/crates/cres-sema/src/ty.rs", "funcs": ["unfinished"]},
+                 {"file": "cresc/crates/cres-sema/src/defs.rs", "funcs": ["no_copy", "has_copy"]}],
     },
     "crescc": {
         "file": "cres-compiler/front/src/compiler/sema/Checker.cres",
@@ -82,14 +89,18 @@ TARGETS = {
                   "ctorReturn", "checkFieldsSet", "ctorOpen", "baseCtorCall", "ctorRead", "ctorThis", "noBody",
                   "keep", "shares", "sharesWrite", "pushLoan",
                   "borrowSource", "rootSource", "stepsMayShare", "noteSource", "copiedElement", "hiddenRoot",
-                  "noValue", "sliceStored",
+                  "noValue", "sliceStored", "keeps", "lambdaGivesSlice",
+                  "replaceable", "exactType", "samePlace", "placeType", "exactPlace", "caseRoot", "copiedBinding",
+                  "builtinMut", "sharedPart",
                   "assigned", "noteLoss", "leave", "leaveThrough", "finallyBlock", "afterFinally", "updatedType",
                   "capturedMove", "andOr"],
         # M59: die Form selbst (weitere Dateien desselben Programms)
         "more": [{"file": "cres-compiler/front/src/compiler/sema/AccessPath.cres",
                   "funcs": ["placeRoot", "namedRoot", "placeLength", "topFrom", "placeUpTo", "startPlace",
                             "placeBelowAs", "elemsUpTo", "safeStep", "indirect", "indexStep"]},
-                 {"file": "cres-compiler/front/src/compiler/sema/Ty.cres", "funcs": ["unfinished"]}],
+                 {"file": "cres-compiler/front/src/compiler/sema/Ty.cres", "funcs": ["unfinished"]},
+                 {"file": "cres-compiler/front/src/compiler/sema/Program.cres", "funcs": ["noCopy", "hasCopy"]},
+                 {"file": "cres-compiler/front/src/compiler/sema/PlaceRt.cres", "funcs": ["valueWritten", "assigns", "ownPart"]}],
     },
 }
 

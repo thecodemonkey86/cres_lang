@@ -8,12 +8,7 @@ cause: In a version of generic code for a primitive type argument, a mut argumen
 
 --- cres-compiler/src/compiler/gen/CGen.cres
 <<<<
-        i64 aty = typeOf(a);
-        i64 at = plainTy(aty);
+        bool prim = lendOf(pty) == Lend::Prim || (ty >= 0 && c.types.kind(plainTy(ty)) == TK::Prim);
 ====
-        if (pt >= 0) {
-            return -1;
-        }
-        i64 aty = typeOf(a);
-        i64 at = plainTy(aty);
+        bool prim = lendOf(pty) == Lend::Prim;
 >>>>

@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-5.23, R-8.24, R-4.52
+// Aussage: R-4.52/c, R-5.23/k
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Zweig setzt t; damit ist t seine eigene Kopie, auch mit shared vor dem kopierbaren Tupel).
+enum E { Pair(shared (i64, i64) p), None }
+
+class K {
+    E e = E::Pair((1, 2));
+    (i64, i64) other = (3, 4);
+public:
+    ref (i64, i64) at() {
+        switch (e) {
+            case E::Pair(t):
+                t.1 = 5;
+                return t; // FEHLER
+            case E::None: break;
+        }
+        return other;
+    }
+}
+
+i32 main(string[] args) {
+    print(new K().at().1.toString());
+    return 0;
+}

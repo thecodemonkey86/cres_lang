@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.38, R-16.40, R-8.19
+// Erwartet: Ausgabe "true\n10\ntrue\n7ab"; Exit-Code 0
+// Der Zustand eines Mutex oder RwLock lässt sich im Funktionswert ersetzen, wenn sein Typ kopierbar ist: auch
+// i64?, ein Enum ohne Daten, string? und ein Tupel daraus.
+using cres.sync.Mutex;
+using cres.sync.RwLock;
+
+enum Color { Red, Green }
+
+i32 main(string[] args) {
+    Mutex<Color> c = Mutex<Color>::open(Color::Red);
+    c.lock((mut Color x) => { x = Color::Green; });
+    print(c.lock((mut Color x) => x == Color::Green).toString());
+    Mutex<i64?> n = Mutex<i64?>::open(null);
+    n.lock((mut i64? x) => { x = (x ?? 4) + 1; });
+    print(n.lock((mut i64? x) => (x ?? 0) * 2).toString());
+    n.lock((mut i64? x) => { x = null; });
+    print(n.lock((mut i64? x) => x == null).toString());
+    RwLock<(i64, string?)> t = RwLock<(i64, string?)>::open((1, null));
+    t.write((mut (i64, string?) x) => { x = (x.0 + 1, (x.1 ?? "") + "a"); });
+    t.write((mut (i64, string?) x) => {
+        x.0 = 7;
+        x.1 = (x.1 ?? "") + "b";
+    });
+    print(t.read(((i64, string?) x) => x.0.toString() + (x.1 ?? "null")));
+    return 0;
+}

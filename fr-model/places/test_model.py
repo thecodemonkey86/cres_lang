@@ -112,6 +112,9 @@ PLACE_OPS = {"assign", "compound", "incdec", "mut_arg", "refmut_bind", "tuple_ta
 SAFE_ACCESSES = {"safe", "safefield", "as"}
 TEMP_OPS = {"assign", "compound", "incdec", "tuple_target", "mut_arg", "replace", "take", "refmut_bind",
             "ref_bind"}
+# The element types a mutable borrow can replace (R-5.26), and its roots
+COPYABLE = {"i64", "f64", "string", "ni64", "enum", "sbox", "pair"}
+BORROW_ROOTS = {"param_mut", "refmut_bind", "loop_mut", "map_at", "call_refmut"}
 
 
 def check_invariants(all_cases, verdicts, ids):
@@ -150,6 +153,12 @@ def check_invariants(all_cases, verdicts, ids):
                 and c["op"] in TEMP_OPS \
                 and v["verdict"] != "error":
             fail(f"{cid}: temporary used as a place ({v['verdict']})")
+
+        # through a mutable borrow exactly a copyable value is replaced, whatever the borrow is
+        if c["root"] in BORROW_ROOTS and c["access"] == "self" and c["effect"] == "none" \
+                and (c["op"] in ("replace", "take") or c["op"] == "assign" and c["root"] not in ("map_at", "call_refmut")) \
+                and (v["verdict"] == "ok") != (c["elem"] in COPYABLE):
+            fail(f"{cid}: value behind a mutable borrow replaced ({v['verdict']})")
 
         # M59: no write, no mut argument and no ref mut binding reaches through ?.
         if c["access"] in SAFE_ACCESSES and c["op"] in PLACE_OPS and v["verdict"] != "error":

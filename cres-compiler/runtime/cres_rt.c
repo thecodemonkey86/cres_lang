@@ -2396,6 +2396,14 @@ static RObj* place_vec(rv pl, int64_t* pos) {
     return (RObj*)pl.v.p;
 }
 
+/* Ort des Elements i eines kompakten Vektors aus Grundwerten (Form 1) */
+static rv vec_place(RObj* o, int64_t i) {
+    rv r = rv_mk((int64_t)(intptr_t)o, 0, RT_PLACE, 1);
+    r.x = (int32_t)(uint32_t)(uint64_t)i;
+    r.y = (int32_t)((uint64_t)i >> 32);
+    return r;
+}
+
 int rt_place_index(rv* out, rv obj, rv idx, int dyn) {
     RObj* o;
     int64_t i;
@@ -2410,14 +2418,19 @@ int rt_place_index(rv* out, rv obj, rv idx, int dyn) {
         rt_vec_widen(o);
     }
     if (o->ek) {
-        rv r = rv_mk((int64_t)(intptr_t)o, 0, RT_PLACE, 1);
-        r.x = (int32_t)(uint32_t)(uint64_t)i;
-        r.y = (int32_t)((uint64_t)i >> 32);
-        *out = r;
+        *out = vec_place(o, i);
         return ST_OK;
     }
     *out = dyn ? rt_place_dyn(&o->slots[i]) : rt_place_ptr(&o->slots[i]);
     return ST_OK;
+}
+
+rv rt_item_place(rv coll, int64_t i) {
+    RObj* o = (RObj*)coll.v.p;
+    if (coll.tag == RT_SLICE) i += coll.x;
+    if (o->ek == RT_TUP) return rt_vec_view(o, i);
+    if (o->ek) return vec_place(o, i);
+    return rt_place_dyn(&o->slots[i]);
 }
 
 /* M48: rohes Wort der Art tag als Wert und zurück */
@@ -2466,27 +2479,33 @@ int rt_place_set(rv pl, rv v) {
     return rt_mut_back_dyn(p, v);
 }
 
-int rt_mut_back_dyn(rv* p, rv v) {
-    if (v.tag == RT_STR) {
-        /* wie bei einem mut-Parameter mit Grundtyp: nur ein besessener Endwert ersetzt den alten */
-        if (v.form == F_BORROW) return ST_OK;
-        rv old = *p;
-        *p = v;
-        return rt_drop(old);
+rv rt_tup_exchange(rv t, rv v) {
+    if (v.tag != RT_TUP || v.x != t.x) {
+        fprintf(stderr, "interner Fehler: ein Wert der Art %d ersetzt ein Tupel\n", (int)v.tag);
+        abort();
     }
-    if (v.tag > RT_UNINIT && v.tag < RT_STR) *p = v;
-    return ST_OK;
+    rv old = tup_take((char*)t.v.p, t.x, (uint32_t)t.y);
+    tup_store((char*)t.v.p, t.x, (uint32_t)t.y, v);
+    return old;
 }
 
-void rt_mut_out(rv* arg, rv* var) {
-    if (var->tag == RT_STR) {
-        /* ein geliehener String ist unverändert; ein besessener geht an den Aufrufer */
-        if (var->form == F_BORROW) return;
-        *arg = *var;
-        *var = rv_moved();
-        return;
-    }
-    if (var->tag > RT_UNINIT && var->tag < RT_STR) *arg = *var;
+/* Ist v der Endwert einer Zelle, der an den Ort des Arguments gehört? Eine Sicht ist unverändert, ein
+ * Ort hat seinen Wert schon */
+static int mut_final(rv v) {
+    if (v.tag == RT_NULL || v.tag == RT_ENUM || (v.tag > RT_UNINIT && v.tag < RT_STR)) return 1;
+    if (v.tag == RT_STR || v.tag == RT_TUP) return v.form == F_OWN;
+    return v.tag == RT_OBJ && (v.form == F_SHARED || v.form == F_WEAK);
+}
+
+int rt_mut_back_dyn(rv* p, rv v) {
+    if (!mut_final(v)) return ST_OK;
+    return rt_drop(rt_exchange(p, v));
+}
+
+void rt_mut_out(rv* arg, rv* cell) {
+    if (!mut_final(*cell)) return;
+    *arg = *cell;
+    *cell = rv_moved();
 }
 
 rv* rt_place_bind(rv pl, rv* cell) {
@@ -2958,26 +2977,31 @@ int rt_member_len_slow(rv* out, rv ov, int bytes) {
 }
 
 /* copy (R-7.10, R-7.11): Eine Kopierdeklaration gibt den Feldern ihre Anfangswerte, ruft die der
- * Basisklasse und räumt auf, wenn sie abbricht (R-9.13). */
-static int copy_levels(RObj* n, const RClass* c, rv src) {
-    if (c->copy) return c->copy(n, src);
-    if (c->base) {
-        int st = copy_levels(n, c->base, src);
-        if (st) return st;
+ * Basisklasse und räumt auf, wenn sie abbricht (R-9.13). Eine Klasse ohne copy wird nicht kopiert. */
+static int copy_object(RObj* n, const RClass* c, rv src) {
+    if (!c->copy) return rt_internal("copy an einer Klasse ohne copy");
+    return c->copy(n, src);
+}
+
+/* Kopie eines Teils (Element, Tupelteil, Daten einer Variante; R-7.11): shared und weak behalten
+ * ihr Ziel, ein Verweis kommt hinzu; ein besessener Wert wird kopiert */
+static int copy_part(rv* out, rv x) {
+    if (x.tag == RT_OBJ && x.form != F_OWN && (x.form != F_BORROW || ((RObj*)x.v.p)->rc > 0)) {
+        *out = rt_own_copy(x);
+        return ST_OK;
     }
-    int st = c->init ? c->init(n) : ST_OK;
-    if (st) return st;
-    RObj* o = (RObj*)src.v.p;
-    for (int k = c->rfirst; k < c->nraw; k++) FI(n, k) = FI(o, k);
-    for (int k = c->first; k < c->nfields; k++) {
-        rv x = o->slots[k];
-        if (x.tag == RT_OBJ && x.form == F_OWN) {
-            rv y;
-            st = rt_deep_copy(&y, x);
-            if (st) return st;
-            n->slots[k] = y;
-        } else {
-            n->slots[k] = rt_own_copy(x);
+    return rt_deep_copy(out, x);
+}
+
+/* Kopien der Teile eines Tupels oder der Daten einer Variante (v) in n. Wirft ein copy, werden die
+ * fertigen Kopien freigegeben, von hinten wie bei einem Tupel */
+static int copy_agg(RAgg* n, rv v) {
+    for (int i = 0; i < n->n; i++) {
+        rv x = v.tag == RT_ENUMD ? ((RAgg*)v.v.p)->items[i] : v.y ? rt_tup_item(v, i) : rt_tup_items(v)[i];
+        int st = copy_part(&n->items[i], x);
+        if (st) {
+            n->n = i;
+            return rt_combine(st, drop_agg(n, v.tag));
         }
     }
     return ST_OK;
@@ -2986,15 +3010,6 @@ static int copy_levels(RObj* n, const RClass* c, rv src) {
 int rt_deep_copy(rv* out, rv v) {
     if (v.tag == RT_OBJ) {
         RObj* o = (RObj*)v.v.p;
-        if (o->cls == &rt_cell_class) {
-            /* M63: ein geteilter Wert als Teil (Element, Tupelteil): eine neue Zelle mit einer
-             * Kopie des Inhalts; copy(s) selbst öffnet die Zelle vorher und liefert den Inhalt */
-            rv x;
-            int st = rt_deep_copy(&x, rv_view(o->slots[0]));
-            if (st) return st;
-            *out = cell_new(x);
-            return ST_OK;
-        }
         if (!o->cls && o->ek == RT_TUP) {
             /* M50: Vektor aus Tupeln, jedes Element einzeln; M51: rohe Plätze als Bits */
             RObj* n = vec_new_t(o->len, o->tn, o->tsc);
@@ -3007,8 +3022,13 @@ int rt_deep_copy(rv* out, rv v) {
                         *(int64_t*)(dst + off) = *(int64_t*)(src + off);
                         continue;
                     }
-                    int st = rt_deep_copy((rv*)(dst + off), *(rv*)(src + off));
-                    if (st) return st;
+                    int st = copy_part((rv*)(dst + off), *(rv*)(src + off));
+                    if (st) {
+                        while (--k >= 0)
+                            if (!RT_SHP_K(o->tsc, k)) st = rt_combine(st, rt_drop(*(rv*)(dst + rt_shp_off(o->tsc, k))));
+                        n->len = i;
+                        return rt_combine(st, rt_drop(rv_obj(n, F_OWN)));
+                    }
                 }
             }
             n->len = o->len;
@@ -3039,20 +3059,16 @@ int rt_deep_copy(rv* out, rv v) {
                     n->slots[n->len++] = x;
                     continue;
                 }
-                if (x.tag == RT_OBJ || x.tag == RT_TUP || x.tag == RT_ENUM || x.tag == RT_ENUMD) {
-                    rv y;
-                    int st = rt_deep_copy(&y, x);
-                    if (st) return st;
-                    rt_vec_push(n, y);
-                } else {
-                    rt_vec_push(n, share(x));
-                }
+                rv y;
+                int st = copy_part(&y, x);
+                if (st) return rt_combine(st, rt_drop(rv_obj(n, F_OWN)));
+                rt_vec_push(n, y);
             }
             *out = rv_obj(n, F_OWN);
             return ST_OK;
         }
         RObj* n = rt_obj_new(o->cls, o->targs, o->ntargs);
-        int st = copy_levels(n, o->cls, rv_view(v));
+        int st = copy_object(n, o->cls, rv_view(v));
         if (st) {
             rt_obj_fail(n);
             return st;
@@ -3061,13 +3077,20 @@ int rt_deep_copy(rv* out, rv v) {
         return ST_OK;
     }
     if (v.tag == RT_TUP) {
-        int32_t k = rt_tup_n(v);
-        RAgg* n = agg_new(k);
-        for (int i = 0; i < k; i++) {
-            int st = rt_deep_copy(&n->items[i], v.y ? rt_tup_item(v, i) : rt_tup_items(v)[i]);
-            if (st) return st;
-        }
-        *out = tup_of(n);
+        RAgg* n = agg_new(rt_tup_n(v));
+        int st = copy_agg(n, v);
+        if (!st) *out = tup_of(n);
+        return st;
+    }
+    if (v.tag == RT_ENUMD) {
+        RAgg* a = (RAgg*)v.v.p;
+        RAgg* n = agg_new(a->n);
+        n->def = a->def;
+        n->idx = a->idx;
+        int st = copy_agg(n, v);
+        if (st) return st;
+        *out = rv_make(RT_ENUMD);
+        out->v.p = n;
         return ST_OK;
     }
     *out = share(v);
@@ -11343,7 +11366,7 @@ int rt_sync_Mutex_clone(rv* ret, rv self, rv* args) { (void)args; return lock_cl
 int rt_sync_RwLock_clone(rv* ret, rv self, rv* args) { (void)args; return lock_clone(ret, self, "cres.sync.RwLock"); }
 int rt_sync_Mutex_close(rv* ret, rv self, rv* args) { (void)args; return lock_close(ret, self); }
 int rt_sync_RwLock_close(rv* ret, rv self, rv* args) { (void)args; return lock_close(ret, self); }
-/* M40: place() liefert bei einem Grundwert oder String den Ort des Zustands */
+/* M40: place() liefert den Ort des Zustands, wenn sich sein Wert ersetzen lässt */
 int rt_sync_Mutex_place(rv* ret, rv self, rv* args) { (void)args; *ret = rt_place_dyn(&lock_of(self)->state); return ST_OK; }
 int rt_sync_RwLock_place(rv* ret, rv self, rv* args) { (void)args; *ret = rt_place_dyn(&lock_of(self)->state); return ST_OK; }
 int rt_sync_Mutex_view(rv* ret, rv self, rv* args) { (void)args; *ret = rv_view(lock_of(self)->state); return ST_OK; }
@@ -11412,9 +11435,9 @@ int rt_sync_lock_call(rv* ret, rv self, rv body, int result, const char* label) 
     if (st == ST_OK) {
         rv a[1];
         rv r = rv_void();
-        a[0] = rv_view(l->state);
+        a[0] = rt_mut_lend(rt_place_ptr(&l->state));
         st = rt_call_value(&r, body, a);
-        /* M40: der Endwert eines Grundwerts oder Strings geht an den Zustand (R-8.19) */
+        /* M40: der Endwert, der als Wert zurückkommt, geht an den Zustand (R-8.19) */
         {
             int bst = rt_mut_back_dyn(&l->state, a[0]);
             if (!st) st = bst;

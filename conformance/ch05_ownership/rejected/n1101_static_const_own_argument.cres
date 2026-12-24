@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.3, R-8.18, R-5.9
+// Aussage: R-5.3/f
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein own-Parameter übernähme die statische Konstante).
+class K {
+public:
+    static const string[] NAMES = ["a", "b"];
+    static const (string[], i32) PAIR = (["x"], 1);
+}
+
+
+class Eater {
+public:
+    static i64 eat(own string[] x) { return x.length; }
+}
+
+i32 main(string[] args) {
+    print(Eater::eat(K::NAMES).toString()); // FEHLER
+    return 0;
+}

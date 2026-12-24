@@ -2,7 +2,7 @@
 // Regel: R-8.19, R-5.7, R-4.49
 // Erwartet: Ausgabe "56\nnull\nnull\n5null\n7nullt\nfalse\n~a0\nnach\nleer"; Exit-Code 0
 // take und replace an einem Ort, den ein Aufruf mit ref mut T liefert: Auch null geht an den Ort,
-// und der alte Wert steht danach nicht mehr dort. Map, eigene Methode, Tupel mit einem Objekt.
+// und der alte Wert steht danach nicht mehr dort. Map, eigene Methode, Tupel mit einem Verweis.
 using cres.collections.Map;
 
 class P {
@@ -57,14 +57,14 @@ i32 main(string[] args) {
     print(U::show(o) + U::show(k.f));
     o = take(mut k.second());
     print(U::show(o) + U::show(k.t.1) + k.t.0);
-    Map<i64, (P, i64)?> q = new Map<i64, (P, i64)?>();
+    Map<i64, (shared P, i64)?> q = new Map<i64, (shared P, i64)?>();
     q.put(1, (new P("a" + args.length.toString()), 1));
     {
-        (P, i64)? x = take(mut q.at(1));
+        (shared P, i64)? x = take(mut q.at(1));
         print((x == null).toString());
     }
     print("nach");
-    (P, i64)? y = take(mut q.at(1));
+    (shared P, i64)? y = take(mut q.at(1));
     if (y != null) {
         print("noch da " + y.0.s);
     } else {

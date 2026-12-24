@@ -1,0 +1,79 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.24, R-8.19, R-5.26, R-4.52
+// Aussage: R-8.24/i, R-4.52/a
+// Erwartet: Ausgabe "11s!?s!\n1 1s\n3 3 8\n~3\n2 1 2 5\n~2\nend\n~1\n-1 G\n3 4 R\n7 5\n4 1 2"; Exit-Code 0
+// Eine case-Bindung kopierbaren Typs ist im Zweig eine Variable mit eigenem Wert: zuweisen, ++, mut, ref mut,
+// replace und take gehen, der Enum-Wert bleibt, wie er ist, und jeder Verweis wird genau einmal freigegeben.
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~" + n.toString()); }
+}
+
+enum Color { Red, Green }
+
+enum E {
+    One(i64 a, string b),
+    Two(shared Box x, (shared Box, i64) y),
+    Three(i64? n, Color c),
+    Four(shared (i64, i64) p),
+}
+
+class U {
+public:
+    static void inc(mut i64 x) { x++; }
+    static void set(mut shared Box x, i64 n) { x = new Box(n); }
+    static void clear(mut i64? x) { x = null; }
+    static void show(E e) {
+        switch (e) {
+            case E::One(a, b): print("1 " + a.toString() + b);
+            case E::Two(x, y): print("2 " + x.n.toString() + " " + y.0.n.toString() + " " + y.1.toString());
+            case E::Three(n, c): print("3 " + (n ?? -1).toString() + " " + (c == Color::Red ? "R" : "G"));
+            case E::Four(p): print("4 " + p.0.toString() + " " + p.1.toString());
+        }
+    }
+    static void change(E e) {
+        switch (e) {
+            case E::One(a, b):
+                a = 9;
+                a++;
+                U::inc(mut a);
+                {
+                    ref mut string r = mut b;
+                    r = r + "!";
+                }
+                string old = replace(mut b, b + "?");
+                print(a.toString() + b + old);
+            case E::Two(x, y):
+                U::set(mut x, 3);
+                y.0 = x;
+                y.1 = 8;
+                print(x.n.toString() + " " + y.0.n.toString() + " " + y.1.toString());
+            case E::Three(n, c):
+                U::clear(mut n);
+                c = Color::Green;
+                print((n ?? -1).toString() + " " + (c == Color::Red ? "R" : "G"));
+            case E::Four(p):
+                p.1 = 5;
+                {
+                    ref mut i64 r = mut p.0;
+                    r = 7;
+                }
+                print(p.0.toString() + " " + p.1.toString());
+        }
+        U::show(e);
+    }
+}
+
+i32 main(string[] args) {
+    U::change(E::One(1, "s"));
+    {
+        shared Box b = new Box(1);
+        U::change(E::Two(b, (new Box(2), 5)));
+        print("end");
+    }
+    U::change(E::Three(4, Color::Red));
+    U::change(E::Four((1, 2)));
+    return 0;
+}

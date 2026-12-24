@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.9
+// Aussage: R-5.9/h
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (print liest sein Argument nur).
+i32 main(string[] args) {
+    string s = "a";
+    print(mut s); // FEHLER
+    return 0;
+}

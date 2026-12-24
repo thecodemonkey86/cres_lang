@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-16.1, R-7.11
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Thread lässt sich nicht kopieren, auch nicht als Element).
+using cres.sync.Task;
+using cres.sync.Thread;
+
+i32 main(string[] args) {
+    Task<i32>[] v = [];
+    v.push(Thread::spawn(own () => 7));
+    Task<i32>[] w = copy(v); // FEHLER
+    print(w[0].join().toString());
+    return 0;
+}

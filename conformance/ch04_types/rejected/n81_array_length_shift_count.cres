@@ -1,14 +1,14 @@
 // Konformitätstest Kapitel 4 – muss abgelehnt werden.
-// Regel: R-4.30
-// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Schiebeweite 32 ist für i32 zu groß).
+// Regel: R-7.3, R-4.16, R-4.30
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Schiebeweite 32 ist für i32 zu groß; gemeldet wird die Konstante, nicht die Länge).
 class Config {
 public:
-    static const i32 N = 1 << 32;
+    static const i32 N = 1 << 32; // FEHLER
 }
 
 class User {
 public:
-    static void f(i32[Config::N] a) { } // FEHLER
+    static void f(i32[Config::N] a) { }
 }
 
 i32 main(string[] args) {

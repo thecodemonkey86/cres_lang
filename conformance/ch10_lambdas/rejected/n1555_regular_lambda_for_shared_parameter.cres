@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.16, R-10.15
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Parameter mit shared behält den Funktionswert auch).
+class Util {
+public:
+    static i64 twice(shared Func<i64> f) { return f() + f(); }
+}
+
+i32 main(string[] args) {
+    i64 k = 5;
+    print(Util::twice(() => k).toString()); // FEHLER
+    return 0;
+}

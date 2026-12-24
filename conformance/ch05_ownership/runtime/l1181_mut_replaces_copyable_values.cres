@@ -1,0 +1,75 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-8.19, R-5.9, R-5.17, R-5.26, R-4.52
+// Aussage: R-8.19/m, R-8.19/aa
+// Erwartet: Ausgabe "null + G (2, a!)\n1 ++ R (3, a!!)\nnull b+ G\n7 q\n7q 8null\nnull G\n5 z?"; Exit-Code 0
+// Über mut lässt sich ein Wert jedes kopierbaren Typs ersetzen, nicht nur ein Grundwert: i64?, string?,
+// ein Enum ohne Daten, ein Tupel daraus; an Variablen, Feldern, Elementen und Teilen eines Tupels,
+// weitergereicht an einen anderen Aufruf und in einem Funktionswert. shared davor ändert nichts.
+enum Color { Red, Green }
+
+class U {
+public:
+    static void number(mut i64? x) { x = x == null ? 1 : null; }
+    static void text(mut string? x) { x = (x ?? "") + "+"; }
+    static void color(mut Color x) { x = x == Color::Red ? Color::Green : Color::Red; }
+    static void pair(mut (i64, string) x) { x = (x.0 + 1, x.1 + "!"); }
+    static void add(mut shared i64 x) { x++; }
+    static void mark(mut shared string x) { x = x + "?"; }
+    static void outer(mut i64? x) { U::number(mut x); }
+    static void call(Func<mut Color, void> f, mut Color x) { f(mut x); }
+    static string of(i64? x) { return x == null ? "null" : x.toString(); }
+    static string name(Color c) { return c == Color::Red ? "R" : "G"; }
+}
+
+class K {
+public:
+    i64? n = 1;
+    string?[] v = [null, "b"];
+    (i64, Color) t = (1, Color::Red);
+    constructor() {}
+}
+
+i32 main(string[] args) {
+    i64? n = 1;
+    string? s = null;
+    Color c = Color::Red;
+    (i64, string) p = (1, "a");
+    U::number(mut n);
+    U::text(mut s);
+    U::color(mut c);
+    U::pair(mut p);
+    print(U::of(n) + " " + (s ?? "null") + " " + U::name(c) + " (" + p.0.toString() + ", " + p.1 + ")");
+    U::outer(mut n);
+    U::text(mut s);
+    U::call((mut Color x) => { x = Color::Red; }, mut c);
+    U::pair(mut p);
+    print(U::of(n) + " " + (s ?? "null") + " " + U::name(c) + " (" + p.0.toString() + ", " + p.1 + ")");
+    K k = new K();
+    U::number(mut k.n);
+    U::text(mut k.v[1]);
+    U::color(mut k.t.1);
+    print(U::of(k.n) + " " + (k.v[1] ?? "null") + " " + U::name(k.t.1));
+    {
+        ref mut i64? r = mut k.n;
+        r = 7;
+        ref mut string? q = mut k.v[0];
+        q = "q";
+    }
+    print(U::of(k.n) + " " + (k.v[0] ?? "null"));
+    i64? old = replace(mut k.n, 8);
+    string? taken = take(mut k.v[0]);
+    print(U::of(old) + (taken ?? "null") + " " + U::of(k.n) + (k.v[0] ?? "null"));
+    {
+        ref mut i64? r = mut n;
+        ref mut Color d = mut c;
+        r = null;
+        d = Color::Green;
+    }
+    print(U::of(n) + " " + U::name(c));
+    i64 w = 4;
+    string z = "z";
+    U::add(mut w);
+    U::mark(mut z);
+    print(w.toString() + " " + z);
+    return 0;
+}

@@ -8,20 +8,25 @@ cause: In generic code a mut argument of type T went back to its place only if i
 
 --- cres-compiler/src/compiler/gen/CGen.cres
 <<<<
-        return u.kind == "call" || u.kind == "member" || u.kind == "index";
+            back.push("st = rt_combine(st, rt_place_set(" + pl + ", (@A)[" + i.toString() + "]));");
+        }
+        if (held) {
 ====
-        return u.kind == "call";
+            if (PlaceRt::isName(a) || unwrap(a).kind == "call") {
+                back.push("st = rt_combine(st, rt_place_set(" + pl + ", (@A)[" + i.toString() + "]));");
+            }
+        }
+        if (held) {
 >>>>
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres
 <<<<
-        if (want < 0 || !placeTy(want)) {
-            return -1;
-        }
-        bool raw = rawTy(want);
+        bool raw = rawTy(aty < 0 ? pt : aty);
+        // was etwas besitzen kann, wird erst gelesen und dann gesperrt (args)
 ====
-        if (want < 0 || !placeTy(want) || (pt >= 0 && c.live.kind(pt) == TK::Param && !placeCall(a) && bareName(a) == "")) {
+        if (pt >= 0 && c.live.kind(pt) == TK::Param && !placeCall(a) && bareName(a) == "") {
             return -1;
         }
-        bool raw = rawTy(want);
+        bool raw = rawTy(aty < 0 ? pt : aty);
+        // was etwas besitzen kann, wird erst gelesen und dann gesperrt (args)
 >>>>

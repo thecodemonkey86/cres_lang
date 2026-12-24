@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.19, R-5.12
+// Aussage: R-5.7/f
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Teil des Tupels ist ein Objekt, also ist das Tupel nicht kopierbar).
+class Box {
+public:
+    i64 n = 1;
+}
+
+class K {
+public:
+    (Box, i64) f = (new Box(), 1);
+    constructor() {}
+    ref mut (Box, i64) at() mut { return mut f; }
+}
+
+i32 main(string[] args) {
+    K k = new K();
+    k.at().1 = 2;
+    (Box, i64) old = replace(mut k.at(), (new Box(), 3)); // FEHLER
+    print(old.1.toString());
+    return 0;
+}

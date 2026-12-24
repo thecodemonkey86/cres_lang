@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.19, R-5.12
+// Aussage: R-8.19/ai
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (as liefert einen Borrow auf das Objekt, keinen Ort, an dem ein Sub? steht).
+class Base {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    virtual i64 k() { return 0; }
+}
+
+class Sub : Base {
+public:
+    constructor(i64 n) : base(n) {}
+    override i64 k() { return 1; }
+}
+
+i32 main(string[] args) {
+    Base v = new Sub(1);
+    Sub? old = replace(mut (v as Sub), null); // FEHLER
+    print((old == null).toString());
+    return 0;
+}

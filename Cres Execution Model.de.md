@@ -56,7 +56,7 @@ Nicht vom Modus, sondern von der Umsetzung hängt ab, was `Env::executablePath()
 
 ## 3. Programmstart und -ende
 
-**R-12.8 (Start).** Ein Programm beginnt mit dem Aufruf von `main(args)`. `args` enthält die Kommandozeilenargumente ohne den Programmnamen (V-12.1), als `string`-Werte in UTF-8; wo ein Argument kein Text ist, steht darin U+FFFD (ergänzt am 24.12.2026). Es gibt keine globalen Variablen und keine Initialisierung vor `main`: `static const`-Werte stehen zur Compilezeit fest.
+**R-12.8 (Start).** Ein Programm beginnt mit dem Aufruf von `main(args)`. `args` enthält die Kommandozeilenargumente ohne den Programmnamen (V-12.1), als `string`-Werte in UTF-8; wo ein Argument kein Text ist, steht darin U+FFFD (ergänzt am 24.12.2026). Es gibt keine globalen Variablen und keine Initialisierung vor `main`: `static const`-Werte stehen zur Compilezeit fest; ein Programmfehler darin und eine Konstante, die von sich selbst abhängt, sind Übersetzungsfehler (Kapitel 7, R-7.3).
 
 **R-12.9 (Ende).** Das Programm endet
 - mit dem Rückgabewert von `main` als Exit-Code, nachdem die lokalen Variablen von `main` freigegeben sind;

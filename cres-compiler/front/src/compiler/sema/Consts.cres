@@ -1,0 +1,1069 @@
+// Werte der statischen Konstanten (R-7.3): Die Prüfung rechnet jeden Initialisierer aus, mit den
+// Typen und Regeln aus Kapitel 4 und so, wie es der Debugmodus täte. Ein Programmfehler darin
+// (Überlauf, Division durch 0, Schiebeweite, cast, Index) und eine Konstante, die von sich selbst
+// abhängt, fallen so beim Übersetzen auf und nicht erst beim ersten Lesen. Gleichwertig zu
+// consts.rs in cresc/crates/cres-sema/src.
+//
+// Wo ein Ausdruck gegen eine andere Regel verstößt, ist sein Wert unbekannt: Den Fehler meldet die
+// Prüfung des Initialisierers, hier gibt es keine Folgemeldung.
+package compiler.sema;
+
+using cres.collections.Map;
+using compiler.syntax.Node;
+using compiler.project.Workspace;
+
+// Art eines Konstantenwerts
+enum CK {
+    // nicht bestimmt
+    Unknown,
+    // Ganzzahl oder byte
+    Int,
+    Float,
+    Bool,
+    Char,
+    Str,
+    Null,
+    // Variante eines Enums ohne Daten
+    Enum,
+    // Elemente eines Tupels, eines Arrays, eines Vektors oder eines Bereichs
+    List,
+}
+
+// Wert mit seinem statischen Typ; nach dem Bauen unverändert und deshalb geteilt
+class ConstVal {
+public:
+    // Fehlertyp: nicht bestimmt
+    i64 ty;
+    CK kind;
+    // Int: Vorzeichen und Betrag
+    bool neg = false;
+    ui64 mag = 0;
+    // Float; ein f32 steht exakt da
+    f64 num = 0.0;
+    // Bool (0, 1), Char (Skalarwert), Enum (Nummer der Variante)
+    i64 at = 0;
+    string text = "";
+    shared ConstVal[] items = [];
+
+    constructor(i64 ty, CK kind) {
+        this.ty = ty;
+        this.kind = kind;
+    }
+
+    static shared ConstVal unknown(i64 ty) {
+        shared ConstVal r = new ConstVal(ty, CK::Unknown);
+        return r;
+    }
+
+    // Bool, Char, Null, Enum
+    static shared ConstVal of(i64 ty, CK kind, i64 at) {
+        ConstVal v = new ConstVal(ty, kind);
+        v.at = at;
+        shared ConstVal r = v;
+        return r;
+    }
+
+    static shared ConstVal ofInt(i64 ty, bool neg, ui64 mag) {
+        ConstVal v = new ConstVal(ty, CK::Int);
+        v.neg = neg && mag > 0;
+        v.mag = mag;
+        shared ConstVal r = v;
+        return r;
+    }
+
+    static shared ConstVal ofFloat(i64 ty, f64 num) {
+        ConstVal v = new ConstVal(ty, CK::Float);
+        v.num = num;
+        shared ConstVal r = v;
+        return r;
+    }
+
+    static shared ConstVal ofText(i64 ty, string text) {
+        ConstVal v = new ConstVal(ty, CK::Str);
+        v.text = text;
+        shared ConstVal r = v;
+        return r;
+    }
+
+    static shared ConstVal list(i64 ty, shared ConstVal[] items) {
+        ConstVal v = new ConstVal(ty, CK::List);
+        for (shared ConstVal x : items) {
+            v.items.push(x);
+        }
+        shared ConstVal r = v;
+        return r;
+    }
+
+    // derselbe Wert mit einem anderen statischen Typ
+    shared ConstVal typed(i64 t) {
+        ConstVal v = new ConstVal(t, kind);
+        v.neg = neg;
+        v.mag = mag;
+        v.num = num;
+        v.at = at;
+        v.text = text;
+        for (shared ConstVal x : items) {
+            v.items.push(x);
+        }
+        shared ConstVal r = v;
+        return r;
+    }
+}
+
+// Ein Programmfehler beim Rechnen oder ein Kreis: Stelle, die Regel dahinter und die Meldung
+class ConstFail {
+public:
+    i64 file;
+    i32 line;
+    i32 col;
+    string rule;
+    string text;
+
+    constructor(i64 file, i32 line, i32 col, string rule, string text) {
+        this.file = file;
+        this.line = line;
+        this.col = col;
+        this.rule = rule;
+        this.text = text;
+    }
+}
+
+class Consts {
+public:
+    // je Konstante: Klasse, Name, Nummer unter den Membern, Stelle des Namens, Typ
+    i64[] defOf = [];
+    string[] nameOf = [];
+    i64[] memberOf = [];
+    i32[] lineOf = [];
+    i32[] colOf = [];
+    i64[] tyOf = [];
+    // Konstanten, die der Initialisierer nennt
+    i64[][] deps = [];
+    // "Klasse:Name" → Nummer der Konstante
+    Map<string, i64> index = new Map<string, i64>();
+    shared ConstVal?[] vals = [];
+    // wird gerade ausgerechnet
+    bool[] busy = [];
+    // > 0 in einem Zweig, der nicht ausgewertet wird: nur der Typ zählt
+    i64 quiet = 0;
+    ConstFail[] found = [];
+
+    // Prüft die Werte aller statischen Konstanten außerhalb der Standardbibliothek (R-7.3)
+    static void check(mut Program p, mut Types T, Workspace ws) {
+        Consts c = new Consts();
+        c.collect(mut p, mut T, ws);
+        c.loops(p);
+        for (i64 i = 0; i < c.defOf.length; i++) {
+            i64 def = c.defOf[i];
+            if (!Consts::isStd(p, def)) {
+                discard c.value(mut p, mut T, ws, i);
+            }
+        }
+        for (ConstFail f : c.found) {
+            string[] also = [f.rule];
+            p.report(f.file, f.line, f.col, "R-7.3", also, f.text, false);
+        }
+    }
+
+    static bool isStd(Program p, i64 def) {
+        return p.projStd[p.fileInfos[p.defs[def].file].project];
+    }
+
+    void collect(mut Program p, mut Types T, Workspace ws) mut {
+        for (i64 def = 0; def < p.defs.length; def++) {
+            ref Node decl = ws.files[p.defs[def].file].unit.kids[p.defs[def].decl];
+            if (decl.kind != "class" && decl.kind != "mixin") {
+                continue;
+            }
+            ref Node members = decl.kids[Program::kidIndex(decl, "members")];
+            for (i64 m = 0; m < members.kids.length; m++) {
+                ref Node f = members.kids[m];
+                if (f.kind != "field" || f.kids.length < 3 || !Program::flag(f, "static")) {
+                    continue;
+                }
+                string name = f.kids[1].text;
+                string key = def.toString() + ":" + name;
+                i64 ty = -1;
+                for (FieldInfo x : p.defs[def].fields) {
+                    if (ty < 0 && x.name == name) {
+                        ty = x.ty;
+                    }
+                }
+                // Ein zweites Feld dieses Namens ist schon ein Fehler
+                if (ty < 0 || index.contains(key)) {
+                    continue;
+                }
+                index.put(key, defOf.length);
+                defOf.push(def);
+                nameOf.push(name);
+                memberOf.push(m);
+                lineOf.push(f.kids[1].line);
+                colOf.push(f.kids[1].col);
+                tyOf.push(ty);
+                vals.push(null);
+                busy.push(false);
+            }
+        }
+        for (i64 i = 0; i < defOf.length; i++) {
+            i64 def = defOf[i];
+            ref Node decl = ws.files[p.defs[def].file].unit.kids[p.defs[def].decl];
+            ref Node init = decl.kids[Program::kidIndex(decl, "members")].kids[memberOf[i]].kids[2];
+            i64[] ds = [];
+            named(mut p, mut T, def, init, mut ds);
+            deps.push(ds);
+        }
+    }
+
+    // Statische Konstante, die name in der Klasse def oder einem Obertyp nennt; -1: keine
+    i64 field(Program p, mut Types T, i64 def, string name) {
+        i64 t = p.selfType(mut T, def);
+        FieldInfo? f = p.fieldOf(mut T, t, name);
+        if (f == null) {
+            return -1;
+        }
+        return index.get(f.owner.toString() + ":" + name) ?? -1;
+    }
+
+    // Klasse oder Enum vor ::; -1: keine
+    static i64 owner(mut Program p, mut Types T, i64 def, Node sref) {
+        ref Node tn = sref.kids[0];
+        if (tn.kind != "typename") {
+            return -1;
+        }
+        i64 t = p.ownerQuietly(mut T, def, tn, sref.line, sref.col);
+        return T.kind(t) == TK::Named ? T.idOf(t) : -1;
+    }
+
+    // Alle Konstanten, die e nennt, auch in einem Zweig, der nicht ausgewertet wird
+    void named(mut Program p, mut Types T, i64 def, Node e, mut i64[] found) {
+        i64 i = -1;
+        if (e.kind == "name") {
+            i = field(p, mut T, def, e.text);
+        } else if (e.kind == "static") {
+            i64 d = Consts::owner(mut p, mut T, def, e.kids[0]);
+            if (d >= 0) {
+                i = field(p, mut T, d, e.kids[0].kids[1].text);
+            }
+        } else if (e.kind == "cast") {
+            named(mut p, mut T, def, e.kids[1], mut found);
+        } else if (e.kind == "paren" || e.kind == "copy" || e.kind == "unary" || e.kind == "as" || e.kind == "member") {
+            named(mut p, mut T, def, e.kids[0], mut found);
+        } else if (e.kind == "tuple" || e.kind == "array" || e.kind == "binary" || e.kind == "coalesce" || e.kind == "index" || e.kind == "cond" || e.kind == "slice") {
+            for (Node x : e.kids) {
+                named(mut p, mut T, def, x, mut found);
+            }
+        }
+        if (i >= 0) {
+            found.push(i);
+        }
+    }
+
+    // Kürzester Weg von i über die genannten Konstanten zurück zu i, ohne die Enden; null: keiner
+    i64[]? wayBack(i64 i) {
+        Map<i64, i64> from = new Map<i64, i64>();
+        i64[] queue = [i];
+        i64 k = 0;
+        while (k < queue.length) {
+            i64 x = queue[k];
+            k++;
+            for (i64 d : deps[x]) {
+                if (d == i) {
+                    i64[] back = [];
+                    i64 y = x;
+                    while (y != i) {
+                        back.push(y);
+                        y = from.get(y) ?? i;
+                    }
+                    i64[] way = [];
+                    for (i64 j = back.length - 1; j >= 0; j--) {
+                        way.push(back[j]);
+                    }
+                    return way;
+                }
+                if (!from.contains(d)) {
+                    from.put(d, x);
+                    queue.push(d);
+                }
+            }
+        }
+        return null;
+    }
+
+    // Konstanten, die von sich selbst abhängen: je Kreis eine Meldung, an der Konstante, die zuerst
+    // deklariert ist
+    void loops(Program p) mut {
+        bool[] done = [];
+        for (i64 i = 0; i < defOf.length; i++) {
+            done.push(false);
+        }
+        for (i64 i = 0; i < defOf.length; i++) {
+            if (done[i] || deps[i].length == 0 || Consts::isStd(p, defOf[i])) {
+                continue;
+            }
+            i64[]? way = wayBack(i);
+            if (way == null) {
+                continue;
+            }
+            string through = "";
+            for (i64 x : way) {
+                done[x] = true;
+                through = through + (through == "" ? "" : ", ") + shown(p, x);
+            }
+            string msg = "The value of the static constant " + shown(p, i) + " depends on itself";
+            if (through != "") {
+                msg = msg + " (through " + through + ")";
+            }
+            found.push(new ConstFail(p.defs[defOf[i]].file, lineOf[i], colOf[i], "R-12.8", msg));
+        }
+    }
+
+    string shown(Program p, i64 i) {
+        return p.defs[defOf[i]].name + "::" + nameOf[i];
+    }
+
+    shared ConstVal value(mut Program p, mut Types T, Workspace ws, i64 i) mut {
+        shared ConstVal? done = vals[i];
+        if (done != null) {
+            return done;
+        }
+        if (busy[i]) {
+            return ConstVal::unknown(T.error());
+        }
+        busy[i] = true;
+        // Was eine Konstante falsch macht, zählt auch, wenn sie hier in einem Zweig steht, der nicht
+        // ausgewertet wird
+        i64 outer = quiet;
+        quiet = 0;
+        i64 def = defOf[i];
+        i64 ty = tyOf[i];
+        ref Node decl = ws.files[p.defs[def].file].unit.kids[p.defs[def].decl];
+        ref Node init = decl.kids[Program::kidIndex(decl, "members")].kids[memberOf[i]].kids[2];
+        shared ConstVal v = eval(mut p, mut T, ws, def, init, ty);
+        shared ConstVal r = Consts::fit(mut T, v, ty);
+        quiet = outer;
+        busy[i] = false;
+        vals[i] = r;
+        return r;
+    }
+
+    // Programmfehler in e; der Wert vom Typ ty ist damit unbekannt
+    shared ConstVal fail(Program p, i64 def, Node e, i64 ty, string rule, string text) mut {
+        if (quiet == 0 && !Consts::isStd(p, def)) {
+            found.push(new ConstFail(p.defs[def].file, e.line, e.col, rule, "The value of a static constant is computed at compile time: " + text));
+        }
+        return ConstVal::unknown(ty);
+    }
+
+    // Ergebnis einer Ganzzahlrechnung vom Typ ty
+    shared ConstVal checked(Program p, i64 def, Node e, i64 ty, ConstInt r, string rule) mut {
+        if (r.problem != "") {
+            string problem = r.problem;
+            return fail(p, def, e, ty, rule, problem);
+        }
+        return ConstVal::ofInt(ty, r.neg, r.mag);
+    }
+
+    // Zweig von ?: oder ??: Der nicht gewählte trägt nur seinen Typ bei
+    shared ConstVal branch(mut Program p, mut Types T, Workspace ws, i64 def, Node e, i64 want, bool taken) mut {
+        if (!taken) {
+            quiet++;
+        }
+        shared ConstVal v = eval(mut p, mut T, ws, def, e, want);
+        if (!taken) {
+            quiet--;
+        }
+        return v;
+    }
+
+    // Wert von e in der Klasse def; want: der Typ, den der Kontext verlangt (R-4.7), oder -1
+    shared ConstVal eval(mut Program p, mut Types T, Workspace ws, i64 def, Node e, i64 want) mut {
+        string k = e.kind;
+        if (k == "int" || k == "float" || k == "str" || k == "char" || k == "bool" || k == "null") {
+            return Consts::literal(mut T, e, false, want);
+        }
+        if (k == "paren") {
+            return eval(mut p, mut T, ws, def, e.kids[0], want);
+        }
+        if (k == "copy") {
+            return eval(mut p, mut T, ws, def, e.kids[0], -1);
+        }
+        if (k == "unary") {
+            if (e.text == "-" && (e.kids[0].kind == "int" || e.kids[0].kind == "float")) {
+                return Consts::literal(mut T, e.kids[0], true, want);
+            }
+            shared ConstVal v = eval(mut p, mut T, ws, def, e.kids[0], want);
+            return unary(p, mut T, def, e, v);
+        }
+        if (k == "name") {
+            i64 i = field(p, mut T, def, e.text);
+            return i < 0 ? ConstVal::unknown(T.error()) : value(mut p, mut T, ws, i);
+        }
+        if (k == "static") {
+            return staticValue(mut p, mut T, ws, def, e.kids[0]);
+        }
+        if (k == "binary") {
+            return binary(mut p, mut T, ws, def, e);
+        }
+        if (k == "cond") {
+            shared ConstVal c = eval(mut p, mut T, ws, def, e.kids[0], -1);
+            bool known = c.kind == CK::Bool;
+            bool yes = known && c.at == 1;
+            shared ConstVal a = branch(mut p, mut T, ws, def, e.kids[1], want, yes);
+            shared ConstVal b = branch(mut p, mut T, ws, def, e.kids[2], want, known && !yes);
+            i64 ty = Consts::join(mut T, a.ty, b.ty);
+            return known ? Consts::fit(mut T, yes ? a : b, ty) : ConstVal::unknown(ty);
+        }
+        if (k == "coalesce") {
+            shared ConstVal a = eval(mut p, mut T, ws, def, e.kids[0], want);
+            i64 inner = T.unformed(a.ty);
+            if (T.kind(inner) == TK::Nullable) {
+                inner = T.arg(inner, 0);
+            }
+            // R-6.18: Bei Zahlen gibt der Typ links den Kontext und den Typ des Ganzen vor
+            bool numeric = T.isNumeric(inner);
+            i64 ctx = numeric || want < 0 ? inner : want;
+            shared ConstVal b = branch(mut p, mut T, ws, def, e.kids[1], ctx, a.kind == CK::Null);
+            i64 ty = numeric ? Consts::over(mut T, b.ty, inner) : Consts::join(mut T, inner, b.ty);
+            return Consts::fit(mut T, a.kind == CK::Null ? b : a, ty);
+        }
+        if (k == "cast") {
+            shared ConstVal v = eval(mut p, mut T, ws, def, e.kids[1], -1);
+            i64 t = p.typeQuietly(mut T, def, e.kids[0]);
+            t = T.unformed(t);
+            return castTo(p, mut T, def, e, v, t);
+        }
+        if (k == "tuple") {
+            i64 whole = want < 0 ? -1 : T.core(want);
+            bool typed = whole >= 0 && T.kind(whole) == TK::Tuple && T.nargs(whole) == e.kids.length;
+            shared ConstVal[] items = [];
+            i64[] ts = [];
+            for (i64 i = 0; i < e.kids.length; i++) {
+                i64 et = typed ? T.arg(whole, i) : -1;
+                shared ConstVal v = eval(mut p, mut T, ws, def, e.kids[i], et);
+                shared ConstVal x = typed ? Consts::fit(mut T, v, et) : v;
+                ts.push(x.ty);
+                items.push(x);
+            }
+            return ConstVal::list(T.list(TK::Tuple, ts), items);
+        }
+        if (k == "array") {
+            i64 whole = want < 0 ? -1 : T.core(want);
+            bool typed = whole >= 0 && (T.kind(whole) == TK::Vector || T.kind(whole) == TK::Array);
+            i64 el = typed ? T.arg(whole, 0) : -1;
+            shared ConstVal[] items = [];
+            for (Node x : e.kids) {
+                shared ConstVal v = eval(mut p, mut T, ws, def, x, el);
+                // Ohne Kontext gibt das erste Element den Typ vor (R-4.32)
+                if (el < 0) {
+                    el = v.ty;
+                }
+                items.push(Consts::fit(mut T, v, el));
+            }
+            if (el < 0) {
+                el = T.error();
+            }
+            return ConstVal::list(typed ? whole : T.wrap(TK::Vector, el), items);
+        }
+        if (k == "index") {
+            return element(mut p, mut T, ws, def, e);
+        }
+        if (k == "slice") {
+            return range(mut p, mut T, ws, def, e);
+        }
+        if (k == "member") {
+            shared ConstVal v = eval(mut p, mut T, ws, def, e.kids[0], -1);
+            i64 from = T.unformed(v.ty);
+            bool safe = e.text == "safe";
+            if (safe && T.kind(from) == TK::Nullable) {
+                from = T.unformed(T.arg(from, 0));
+            }
+            shared ConstVal r = Consts::member(mut T, from, v, e.kids[1].text);
+            if (!safe) {
+                return r;
+            }
+            i64 ty = T.nullable(r.ty);
+            return v.kind == CK::Null ? ConstVal::of(ty, CK::Null, 0) : r.typed(ty);
+        }
+        return ConstVal::unknown(T.error());
+    }
+
+    // T::MIN, Color::Red, K::N
+    shared ConstVal staticValue(mut Program p, mut Types T, Workspace ws, i64 def, Node sref) mut {
+        string name = sref.kids[1].text;
+        if (sref.kids[0].kind == "prim") {
+            return Consts::limit(mut T, sref.kids[0].text, name);
+        }
+        i64 d = Consts::owner(mut p, mut T, def, sref);
+        if (d < 0) {
+            return ConstVal::unknown(T.error());
+        }
+        if (p.defs[d].kind == DefKind::Enum) {
+            for (i64 v = 0; v < p.defs[d].variants.length; v++) {
+                if (p.defs[d].variants[v].name == name && p.defs[d].variants[v].fields.length == 0) {
+                    i64[] none = [];
+                    return ConstVal::of(T.named(d, none), CK::Enum, v);
+                }
+            }
+            return ConstVal::unknown(T.error());
+        }
+        i64 i = field(p, mut T, d, name);
+        return i < 0 ? ConstVal::unknown(T.error()) : value(mut p, mut T, ws, i);
+    }
+
+    shared ConstVal unary(Program p, mut Types T, i64 def, Node e, shared ConstVal v) mut {
+        string ty = T.prim(v.ty);
+        if (ty == "") {
+            return ConstVal::unknown(T.error());
+        }
+        i64 t = T.ofPrim(ty);
+        if (e.text == "!" && v.kind == CK::Bool) {
+            return ConstVal::of(t, CK::Bool, 1 - v.at);
+        }
+        if (e.text == "-" && v.kind == CK::Float) {
+            return ConstVal::ofFloat(t, -v.num);
+        }
+        if (e.text == "-" && v.kind == CK::Int && Num::isInteger(ty) && !Num::isUnsigned(ty)) {
+            ConstInt r = ConstInt::fitted(ty, !v.neg, v.mag, "");
+            return checked(p, def, e, t, r, "R-4.14");
+        }
+        if (e.text == "~" && v.kind == CK::Int) {
+            ConstInt x = new ConstInt(Consts::whole(ty), v.neg, v.mag, "");
+            return checked(p, def, e, t, x.inverted(), "R-4.16");
+        }
+        return ConstVal::unknown(t);
+    }
+
+    shared ConstVal binary(mut Program p, mut Types T, Workspace ws, i64 def, Node e) mut {
+        string op = e.text;
+        if (op == "&&" || op == "||") {
+            shared ConstVal a = eval(mut p, mut T, ws, def, e.kids[0], -1);
+            if (a.kind != CK::Bool) {
+                return ConstVal::unknown(T.ofPrim("bool"));
+            }
+            return (a.at == 1) == (op == "&&") ? eval(mut p, mut T, ws, def, e.kids[1], -1) : a;
+        }
+        if (op == "<<" || op == ">>") {
+            i64 i32t = T.ofPrim("i32");
+            shared ConstVal a = eval(mut p, mut T, ws, def, e.kids[0], -1);
+            shared ConstVal b = eval(mut p, mut T, ws, def, e.kids[1], i32t);
+            string ty = T.prim(a.ty);
+            if (ty == "") {
+                return ConstVal::unknown(T.error());
+            }
+            i64 t = T.ofPrim(ty);
+            if (a.kind != CK::Int || b.kind != CK::Int) {
+                return ConstVal::unknown(t);
+            }
+            ConstInt x = new ConstInt(Consts::whole(ty), a.neg, a.mag, "");
+            ConstInt by = new ConstInt("i32", b.neg, b.mag, "");
+            return checked(p, def, e, t, x.shifted(op, by), "R-4.16");
+        }
+        // Ein Literal übernimmt den Typ des anderen Operanden (R-4.7), ein Tupel-Literal dessen
+        // Elementtypen (R-4.50)
+        bool lt = e.kids[0].kind == "tuple";
+        bool rt = e.kids[1].kind == "tuple";
+        bool ll = Consts::number(e.kids[0]) || (lt && !rt);
+        bool rl = Consts::number(e.kids[1]) || (rt && !lt);
+        shared ConstVal a = ConstVal::unknown(T.error());
+        shared ConstVal b = a;
+        if (ll && !rl) {
+            b = eval(mut p, mut T, ws, def, e.kids[1], -1);
+            i64 want = Consts::context(T, b.ty, lt);
+            a = eval(mut p, mut T, ws, def, e.kids[0], want);
+        } else {
+            a = eval(mut p, mut T, ws, def, e.kids[0], -1);
+            i64 want = !ll && rl ? Consts::context(T, a.ty, rt) : -1;
+            b = eval(mut p, mut T, ws, def, e.kids[1], want);
+        }
+        if (op == "==" || op == "!=" || op == "<" || op == ">" || op == "<=" || op == ">=") {
+            i64 bt = T.ofPrim("bool");
+            i32 o = Consts::order(T, a, b);
+            if (o == 3) {
+                return ConstVal::unknown(bt);
+            }
+            bool r = o >= 0 && o != 2;
+            if (op == "==") {
+                r = o == 0;
+            } else if (op == "!=") {
+                r = o != 0;
+            } else if (op == "<") {
+                r = o == -1;
+            } else if (op == ">") {
+                r = o == 1;
+            } else if (op == "<=") {
+                r = o == -1 || o == 0;
+            }
+            return ConstVal::of(bt, CK::Bool, r ? 1 : 0);
+        }
+        return arith(p, mut T, def, e, a, b);
+    }
+
+    shared ConstVal arith(Program p, mut Types T, i64 def, Node e, shared ConstVal a, shared ConstVal b) mut {
+        string op = e.text;
+        string x = T.prim(a.ty);
+        string y = T.prim(b.ty);
+        if (x == "string" && y == "string" && op == "+") {
+            // Aus wenigen Konstanten wächst durch A + A sonst beliebig viel Text
+            if (a.kind != CK::Str || b.kind != CK::Str || a.text.byteLength + b.text.byteLength > 1048576) {
+                return ConstVal::unknown(a.ty);
+            }
+            return ConstVal::ofText(a.ty, a.text + b.text);
+        }
+        bool bits = op == "&" || op == "|" || op == "^";
+        string ty = x;
+        if (x != "byte" || y != "byte" || !bits) {
+            ty = Num::isNumeric(x) && Num::isNumeric(y) ? Num::common(x, y) : "";
+            if (ty == "" || (bits && Num::isFloat(ty))) {
+                return ConstVal::unknown(T.error());
+            }
+        }
+        i64 t = T.ofPrim(ty);
+        if (Num::isFloat(ty)) {
+            (bool aok, f64 u) = Consts::number64(a, ty);
+            (bool bok, f64 v) = Consts::number64(b, ty);
+            return aok && bok ? ConstVal::ofFloat(t, Consts::floatOp(op, ty, u, v)) : ConstVal::unknown(t);
+        }
+        if (a.kind != CK::Int || b.kind != CK::Int) {
+            return ConstVal::unknown(t);
+        }
+        ConstInt u = new ConstInt(Consts::whole(ty), a.neg, a.mag, "");
+        ConstInt? r = u.combined(op, new ConstInt(Consts::whole(ty), b.neg, b.mag, ""));
+        if (r == null) {
+            return ConstVal::unknown(t);
+        }
+        return checked(p, def, e, t, r, (op == "/" || op == "%") && b.mag == 0 ? "R-4.15" : "R-4.14");
+    }
+
+    // a[i]
+    shared ConstVal element(mut Program p, mut Types T, Workspace ws, i64 def, Node e) mut {
+        i64 i64t = T.ofPrim("i64");
+        shared ConstVal v = eval(mut p, mut T, ws, def, e.kids[0], -1);
+        shared ConstVal i = eval(mut p, mut T, ws, def, e.kids[1], i64t);
+        i64 from = T.unformed(v.ty);
+        i64 ty = T.error();
+        if (T.isString(from)) {
+            ty = T.ofPrim("char");
+        } else if (T.kind(from) == TK::Vector || T.kind(from) == TK::Array || T.kind(from) == TK::Slice) {
+            ty = T.arg(from, 0);
+        }
+        if ((v.kind != CK::List && v.kind != CK::Str) || i.kind != CK::Int) {
+            return ConstVal::unknown(ty);
+        }
+        i64 len = v.kind == CK::Str ? v.text.length : v.items.length;
+        if (i.neg || i.mag >= cast<ui64>(len)) {
+            return fail(p, def, e, ty, "R-4.33", "the index " + Num::show(i.neg, i.mag) + " is outside a sequence of length " + len.toString());
+        }
+        i64 k = cast<i64>(i.mag);
+        if (v.kind == CK::Str) {
+            return ConstVal::of(ty, CK::Char, cast<i64>(v.text[k]));
+        }
+        return v.items[k].typed(ty);
+    }
+
+    // a[i..j]
+    shared ConstVal range(mut Program p, mut Types T, Workspace ws, i64 def, Node e) mut {
+        shared ConstVal v = eval(mut p, mut T, ws, def, e.kids[0], -1);
+        i64 int = T.ofPrim("i64");
+        i64 len = v.items.length;
+        shared ConstVal from = ConstVal::ofInt(int, false, 0);
+        shared ConstVal to = ConstVal::ofInt(int, false, cast<ui64>(len));
+        if (e.kids[1].kind != "none") {
+            from = eval(mut p, mut T, ws, def, e.kids[1], int);
+        }
+        if (e.kids[2].kind != "none") {
+            to = eval(mut p, mut T, ws, def, e.kids[2], int);
+        }
+        i64 whole = T.unformed(v.ty);
+        if (T.kind(whole) != TK::Vector && T.kind(whole) != TK::Array && T.kind(whole) != TK::Slice) {
+            return ConstVal::unknown(T.error());
+        }
+        i64 el = T.arg(whole, 0);
+        i64 ty = T.wrap(TK::Slice, el);
+        if (v.kind != CK::List || from.kind != CK::Int || to.kind != CK::Int) {
+            return ConstVal::unknown(ty);
+        }
+        if (from.neg || to.neg || to.mag > cast<ui64>(len) || from.mag > to.mag) {
+            string shown = Num::show(from.neg, from.mag) + ".." + Num::show(to.neg, to.mag);
+            return fail(p, def, e, ty, "R-8.7", "the range " + shown + " is outside 0.." + len.toString());
+        }
+        shared ConstVal[] items = [];
+        for (i64 i = cast<i64>(from.mag); i < cast<i64>(to.mag); i++) {
+            items.push(v.items[i]);
+        }
+        return ConstVal::list(ty, items);
+    }
+
+    // cast (R-4.4, R-4.5, R-4.8 bis R-4.11, R-4.27)
+    shared ConstVal castTo(Program p, mut Types T, i64 def, Node e, shared ConstVal v, i64 t) mut {
+        if (T.kind(t) == TK::Named && p.defs[T.idOf(t)].kind == DefKind::Enum) {
+            if (v.kind != CK::Int) {
+                return ConstVal::unknown(t);
+            }
+            i64 d = T.idOf(t);
+            for (i64 i = 0; i < p.defs[d].variants.length; i++) {
+                (bool neg, ui64 mag) = Consts::variantValue(p, d, i);
+                if (neg == v.neg && mag == v.mag) {
+                    return ConstVal::of(t, CK::Enum, i);
+                }
+            }
+            return fail(p, def, e, t, "R-4.27", Num::show(v.neg, v.mag) + " is not a value of " + p.defs[d].name);
+        }
+        if (T.kind(t) != TK::Prim) {
+            return ConstVal::unknown(T.error());
+        }
+        string to = T.rawPrim(t);
+        i64 from = T.unformed(v.ty);
+        if (v.kind == CK::Enum && T.kind(from) == TK::Named && Num::isInteger(to)) {
+            (bool neg, ui64 mag) = Consts::variantValue(p, T.idOf(from), v.at);
+            return checked(p, def, e, t, ConstInt::fitted(to, neg, mag, ""), "R-4.9");
+        }
+        if (T.kind(from) == TK::Prim && T.rawPrim(from) == to) {
+            return v.typed(t);
+        }
+        if (v.kind == CK::Char && Num::isInteger(to)) {
+            return checked(p, def, e, t, ConstInt::fitted(to, false, cast<ui64>(v.at), ""), "R-4.9");
+        }
+        if (v.kind == CK::Int) {
+            if (to == "char") {
+                if (v.neg || v.mag > 0x10FFFF || (v.mag >= 0xD800 && v.mag <= 0xDFFF)) {
+                    return fail(p, def, e, t, "R-4.4", Num::show(v.neg, v.mag) + " is not a Unicode character");
+                }
+                return ConstVal::of(t, CK::Char, cast<i64>(v.mag));
+            }
+            if (to == "byte") {
+                return T.prim(from) == "ui8" ? v.typed(t) : ConstVal::unknown(t);
+            }
+            if (Num::isInteger(to)) {
+                return checked(p, def, e, t, ConstInt::fitted(to, v.neg, v.mag, ""), "R-4.9");
+            }
+            if (Num::isFloat(to)) {
+                return ConstVal::ofFloat(t, Consts::rounded(v.neg, v.mag, to));
+            }
+            return ConstVal::unknown(t);
+        }
+        if (v.kind == CK::Float && Num::isFloat(to)) {
+            return ConstVal::ofFloat(t, to == "f32" ? cast<f64>(cast<f32>(v.num)) : v.num);
+        }
+        if (v.kind == CK::Float && Num::isInteger(to)) {
+            f64 x = v.num < 0.0 ? -v.num : v.num;
+            // 2^64 ist als f64 exakt; darunter schneidet cast die Nachkommastellen ab
+            if (!v.num.isNaN() && x < 18446744073709551616.0) {
+                ui64 mag = cast<ui64>(x);
+                bool neg = v.num < 0.0 && mag > 0;
+                if (Num::fits(neg, mag, to)) {
+                    return ConstVal::ofInt(t, neg, mag);
+                }
+            }
+            return fail(p, def, e, t, "R-4.10", "the number is outside the range of " + to);
+        }
+        return ConstVal::unknown(t);
+    }
+
+    // ------------------------------------------------------------ Hilfen
+
+    // Zahlwert der Variante i des Enums d als Vorzeichen und Betrag
+    static (bool, ui64) variantValue(Program p, i64 d, i64 i) {
+        i64 n = p.defs[d].variants[i].hasValue ? p.defs[d].variants[i].value : i;
+        return n < 0 ? (true, cast<ui64>(-(n + 1)) + 1) : (false, cast<ui64>(n));
+    }
+
+    // Zahlliteral, auch mit Minus oder in Klammern
+    static bool number(Node e) {
+        if (e.kind == "paren") {
+            return number(e.kids[0]);
+        }
+        if (e.kind == "unary" && e.text == "-") {
+            return e.kids[0].kind == "int" || e.kids[0].kind == "float";
+        }
+        return e.kind == "int" || e.kind == "float";
+    }
+
+    // Typ eines Operanden als Kontext für ein Literal auf der anderen Seite; -1: keiner
+    static i64 context(Types T, i64 t, bool tuple) {
+        return T.isNumeric(t) || (tuple && T.kind(T.core(t)) == TK::Tuple) ? t : -1;
+    }
+
+    // byte rechnet wie ui8 (R-4.5, R-4.16)
+    static string whole(string ty) {
+        return ty == "byte" ? "ui8" : ty;
+    }
+
+    // length, byteLength und t.i am Wert v vom Typ t
+    static shared ConstVal member(mut Types T, i64 t, shared ConstVal v, string name) {
+        i64 int = T.ofPrim("i64");
+        if (T.isString(t) && (name == "length" || name == "byteLength")) {
+            if (v.kind != CK::Str) {
+                return ConstVal::unknown(int);
+            }
+            return ConstVal::ofInt(int, false, cast<ui64>(name == "length" ? v.text.length : v.text.byteLength));
+        }
+        if ((T.kind(t) == TK::Vector || T.kind(t) == TK::Array || T.kind(t) == TK::Slice) && name == "length") {
+            return v.kind == CK::List ? ConstVal::ofInt(int, false, cast<ui64>(v.items.length)) : ConstVal::unknown(int);
+        }
+        if (T.kind(t) == TK::Tuple && name.startsWith("$")) {
+            i64 i = i64::tryParse(name.substring(1, name.length)) ?? -1;
+            if (i >= 0 && i < T.nargs(t)) {
+                i64 ty = T.arg(t, i);
+                return v.kind == CK::List ? v.items[i].typed(ty) : ConstVal::unknown(ty);
+            }
+        }
+        return ConstVal::unknown(T.error());
+    }
+
+    // Typ einer Auswahl (R-8.9); Fehlertyp, wo er hier nicht feststeht
+    static i64 join(mut Types T, i64 a, i64 b) {
+        if (T.isError(a) || T.isError(b)) {
+            return T.error();
+        }
+        if (T.kind(a) == TK::Null) {
+            return T.nullable(b);
+        }
+        if (T.kind(b) == TK::Null) {
+            return T.nullable(a);
+        }
+        if (a == b) {
+            return a;
+        }
+        if (T.isNumeric(a) && T.isNumeric(b)) {
+            string c = Num::common(T.prim(a), T.prim(b));
+            return c == "" ? T.error() : T.ofPrim(c);
+        }
+        if (Consts::stores(T, a, b)) {
+            return b;
+        }
+        return Consts::stores(T, b, a) ? a : T.error();
+    }
+
+    // Typ von a ?? b mit einer Zahl vom Typ inner links und t rechts (R-6.18)
+    static i64 over(mut Types T, i64 t, i64 inner) {
+        if (Consts::stores(T, t, inner)) {
+            return inner;
+        }
+        i64 n = T.nullable(inner);
+        return Consts::stores(T, t, n) ? n : T.error();
+    }
+
+    // Lässt sich ein Wert vom Typ a als b speichern: gleich, eine größere Zahl oder ein ? mehr?
+    static bool stores(Types T, i64 a, i64 b) {
+        i64 x = T.unformed(a);
+        i64 y = T.unformed(b);
+        if (T.kind(x) == TK::Null) {
+            return T.kind(y) == TK::Nullable;
+        }
+        if (T.kind(y) == TK::Nullable) {
+            i64 inner = T.arg(y, 0);
+            return T.kind(x) == TK::Nullable ? T.unformed(T.arg(x, 0)) == T.unformed(inner) : stores(T, x, inner);
+        }
+        if (T.kind(x) == TK::Prim && T.kind(y) == TK::Prim) {
+            return Num::convertsOrSame(T.rawPrim(x), T.rawPrim(y));
+        }
+        return x == y;
+    }
+
+    // Wert im Typ, in den er gespeichert wird (R-4.6)
+    static shared ConstVal fit(mut Types T, shared ConstVal v, i64 t) {
+        if (v.ty == t) {
+            return v;
+        }
+        i64 c = T.core(t);
+        if (v.kind == CK::Null) {
+            return T.kind(T.unformed(t)) == TK::Nullable ? ConstVal::of(t, CK::Null, 0) : ConstVal::unknown(t);
+        }
+        if (v.kind == CK::Int || v.kind == CK::Float) {
+            string from = T.prim(T.core(v.ty));
+            string to = T.prim(c);
+            if (from == "" || to == "" || !Num::convertsOrSame(from, to)) {
+                return ConstVal::unknown(t);
+            }
+            return v.kind == CK::Int && Num::isFloat(to) ? ConstVal::ofFloat(t, Consts::rounded(v.neg, v.mag, to)) : v.typed(t);
+        }
+        if (v.kind != CK::List) {
+            return v.typed(t);
+        }
+        bool tuple = T.kind(c) == TK::Tuple && T.nargs(c) == v.items.length;
+        if (!tuple && T.kind(c) != TK::Vector && T.kind(c) != TK::Array && T.kind(c) != TK::Slice) {
+            return ConstVal::unknown(t);
+        }
+        shared ConstVal[] items = [];
+        for (i64 i = 0; i < v.items.length; i++) {
+            shared ConstVal x = v.items[i];
+            i64 part = T.arg(c, tuple ? i : 0);
+            items.push(fit(mut T, x, part));
+        }
+        return ConstVal::list(t, items);
+    }
+
+    // Ganzzahl als Gleitkommazahl des Typs ty, einmal gerundet (R-4.11)
+    static f64 rounded(bool neg, ui64 mag, string ty) {
+        f64 x = ty == "f32" ? cast<f64>(cast<f32>(mag)) : cast<f64>(mag);
+        return neg ? -x : x;
+    }
+
+    static shared ConstVal literal(mut Types T, Node l, bool neg, i64 want) {
+        string target = want < 0 ? "" : T.prim(T.core(want));
+        if (!Num::isNumeric(target)) {
+            target = "";
+        }
+        if (l.kind == "int") {
+            if (Num::isFloat(target)) {
+                // -0 ist als Ganzzahlliteral +0 (R-4.7)
+                string digits = Num::decimal(l.text);
+                return floating(mut T, digits, neg && digits != "0", target);
+            }
+            (bool ok, ui64 mag) = Num::value(l.text);
+            if (!ok) {
+                return ConstVal::unknown(T.error());
+            }
+            string ty = target == "" ? Num::defaultInt(neg, mag) : target;
+            i64 t = T.ofPrim(ty);
+            bool fits = Num::fits(neg, mag, ty) && !(neg && Num::isUnsigned(ty));
+            return fits ? ConstVal::ofInt(t, neg, mag) : ConstVal::unknown(t);
+        }
+        if (l.kind == "float") {
+            if (Num::isInteger(target)) {
+                return ConstVal::unknown(T.error());
+            }
+            return floating(mut T, l.text, neg, target == "" ? "f64" : target);
+        }
+        if (l.kind == "str") {
+            return ConstVal::ofText(T.ofPrim("string"), Checker::unescape(l.text));
+        }
+        if (l.kind == "char") {
+            string s = Checker::unescape(l.text);
+            i64 t = T.ofPrim("char");
+            return s.length == 0 ? ConstVal::unknown(t) : ConstVal::of(t, CK::Char, cast<i64>(s[0]));
+        }
+        if (l.kind == "bool") {
+            return ConstVal::of(T.ofPrim("bool"), CK::Bool, l.text == "true" ? 1 : 0);
+        }
+        return ConstVal::of(T.simple(TK::Null), CK::Null, 0);
+    }
+
+    static shared ConstVal floating(mut Types T, string digits, bool neg, string ty) {
+        string s = (neg ? "-" : "") + digits.replace("_", "");
+        i64 t = T.ofPrim(ty);
+        f64? v = null;
+        if (ty == "f32") {
+            f32? g = f32::tryParse(s);
+            if (g != null) {
+                v = g;
+            }
+        } else {
+            v = f64::tryParse(s);
+        }
+        if (v == null || !v.isFinite()) {
+            return ConstVal::unknown(t);
+        }
+        return ConstVal::ofFloat(t, v);
+    }
+
+    // T::MIN, T::MAX und die Konstanten der Gleitkommatypen (R-13.11, R-13.101)
+    static shared ConstVal limit(mut Types T, string ty, string name) {
+        ConstInt? n = ConstInt::limit(ty, name);
+        if (n != null) {
+            return ConstVal::ofInt(T.ofPrim(ty), n.neg, n.mag);
+        }
+        if (!Num::isFloat(ty)) {
+            return ConstVal::unknown(T.error());
+        }
+        i64 t = T.ofPrim(ty);
+        bool single = ty == "f32";
+        if (name == "MIN" || name == "MAX") {
+            f64 m = single ? cast<f64>(f32::MAX) : f64::MAX;
+            return ConstVal::ofFloat(t, name == "MAX" ? m : -m);
+        }
+        if (name == "NAN") {
+            return ConstVal::ofFloat(t, f64::NAN);
+        }
+        if (name == "INFINITY") {
+            return ConstVal::ofFloat(t, f64::INFINITY);
+        }
+        if (name == "NEGATIVE_INFINITY") {
+            return ConstVal::ofFloat(t, f64::NEGATIVE_INFINITY);
+        }
+        if (name == "EPSILON") {
+            return ConstVal::ofFloat(t, single ? cast<f64>(f32::EPSILON) : f64::EPSILON);
+        }
+        return ConstVal::unknown(T.error());
+    }
+
+    // Zahl als f64 für eine Rechnung im Gleitkommatyp ty; false: nicht bestimmt
+    static (bool, f64) number64(shared ConstVal v, string ty) {
+        if (v.kind == CK::Int) {
+            return (true, Consts::rounded(v.neg, v.mag, ty));
+        }
+        return (v.kind == CK::Float, v.num);
+    }
+
+    static f64 floatOp(string op, string ty, f64 x, f64 y) {
+        if (ty == "f32") {
+            f32 a = cast<f32>(x);
+            f32 b = cast<f32>(y);
+            f32 r = op == "+" ? a + b : (op == "-" ? a - b : (op == "*" ? a * b : (op == "/" ? a / b : a % b)));
+            return r;
+        }
+        return op == "+" ? x + y : (op == "-" ? x - y : (op == "*" ? x * y : (op == "/" ? x / y : x % y)));
+    }
+
+    // Ordnung zweier Werte: -1, 0, 1; 2: nicht geordnet (NaN oder nur einer ist null), 3: nicht
+    // bestimmt
+    static i32 order(Types T, shared ConstVal a, shared ConstVal b) {
+        if (a.kind == CK::Unknown || b.kind == CK::Unknown) {
+            return 3;
+        }
+        if (a.kind == CK::Null || b.kind == CK::Null) {
+            return a.kind == b.kind ? 0 : 2;
+        }
+        string x = T.prim(a.ty);
+        string y = T.prim(b.ty);
+        if (x != "" && y != "") {
+            if (a.kind == CK::Int && b.kind == CK::Int) {
+                if (a.neg != b.neg) {
+                    return a.neg ? -1 : 1;
+                }
+                if (a.mag == b.mag) {
+                    return 0;
+                }
+                return (a.mag < b.mag) != a.neg ? -1 : 1;
+            }
+            if (a.kind == CK::Str && b.kind == CK::Str) {
+                return a.text == b.text ? 0 : (a.text < b.text ? -1 : 1);
+            }
+            if (a.kind == b.kind && (a.kind == CK::Bool || a.kind == CK::Char)) {
+                return a.at == b.at ? 0 : (a.at < b.at ? -1 : 1);
+            }
+            string t = Num::isNumeric(x) && Num::isNumeric(y) ? Num::common(x, y) : "";
+            if (!Num::isFloat(t)) {
+                return 3;
+            }
+            (bool aok, f64 u) = Consts::number64(a, t);
+            (bool bok, f64 v) = Consts::number64(b, t);
+            if (!aok || !bok) {
+                return 3;
+            }
+            return u == v ? 0 : (u < v ? -1 : (u > v ? 1 : 2));
+        }
+        if (a.ty != b.ty) {
+            return 3;
+        }
+        if (a.kind == CK::Enum && b.kind == CK::Enum) {
+            return a.at == b.at ? 0 : (a.at < b.at ? -1 : 1);
+        }
+        if (T.kind(a.ty) != TK::Tuple || a.kind != CK::List || b.kind != CK::List || a.items.length != b.items.length) {
+            return 3;
+        }
+        for (i64 i = 0; i < a.items.length; i++) {
+            shared ConstVal u = a.items[i];
+            shared ConstVal v = b.items[i];
+            // compareTo ordnet NaN und -0 anders als == (R-13.7)
+            if (u.kind == CK::Float && v.kind == CK::Float && (u.num.isNaN() || v.num.isNaN() || (u.num == 0.0 && v.num == 0.0))) {
+                return 3;
+            }
+            i32 o = order(T, u, v);
+            if (o != 0) {
+                return o;
+            }
+        }
+        return 0;
+    }
+}

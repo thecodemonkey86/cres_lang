@@ -1,0 +1,77 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.11, R-5.26, V-9, R-4.41
+// Erwartet: Ausgabe "vector true true\nalive eins\n~eins\ntuple 5 2 true\n~zwei\nweak true\n~drei\ngone true\nfunction true 7\nvalue true 9 9\n~vier\nown vier' vier\n~vier'\n~vier\nend"; Exit-Code 0
+// Ein shared- oder weak-Teil behält bei copy sein Ziel wie bei jeder Zuweisung: Die Kopie hält dasselbe
+// Objekt, das copy seiner Klasse läuft nicht, und freigegeben wird es nach dem letzten Halter.
+// Nur copy(s) an einem geteilten Wert selbst liefert einen eigenen Wert.
+class D {
+public:
+    string n;
+    constructor(string n) { this.n = n; }
+    copy(D other) { n = other.n + "'"; }
+    destructor() { print("~" + n); }
+}
+
+class U {
+public:
+    static void vector() {
+        shared D[] a = [new D("eins")];
+        shared D[] c = copy(a);
+        shared D x = c[0];
+        print("vector " + same(a[0], c[0]).toString() + " " + same(x, a[0]).toString());
+        c.clear();
+        a.clear();
+        print("alive " + x.n);
+    }
+
+    static void tuple() {
+        (shared D, i64) t = (new D("zwei"), 2);
+        (shared D, i64) u = copy(t);
+        u.1 = 5;
+        print("tuple " + u.1.toString() + " " + t.1.toString() + " " + same(t.0, u.0).toString());
+    }
+
+    static void weakPart() {
+        weak D[] w = [];
+        {
+            shared D s = new D("drei");
+            weak D[] v = [s];
+            w = copy(v);
+            shared D? l = w[0].lock();
+            print("weak " + (l != null && same(l, s)).toString());
+        }
+        print("gone " + (w[0].lock() == null).toString());
+    }
+
+    static void function() {
+        i64 n = 7;
+        shared Func<i64>[] v = [own () => n];
+        shared Func<i64>[] w = copy(v);
+        print("function " + same(v[0], w[0]).toString() + " " + w[0]().toString());
+    }
+
+    static void value() {
+        shared (D, i64) s = (new D("vier"), 1);
+        (shared (D, i64), i64) t = (s, 3);
+        (shared (D, i64), i64) u = copy(t);
+        u.0.1 = 9;
+        print("value " + same(t.0, u.0).toString() + " " + s.1.toString() + " " + t.0.1.toString());
+    }
+
+    static void own1() {
+        shared D s = new D("vier");
+        D d = copy(s);
+        print("own " + d.n + " " + s.n);
+    }
+}
+
+i32 main(string[] args) {
+    U::vector();
+    U::tuple();
+    U::weakPart();
+    U::function();
+    U::value();
+    U::own1();
+    print("end");
+    return 0;
+}

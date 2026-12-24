@@ -1,5 +1,5 @@
 // Konformitätstest Kapitel 8 – muss abgelehnt werden.
-// Regel: R-8.18
+// Regel: R-8.19
 // Aussage: R-8.23/f
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Teil ohne mut bleibt lesend, auch mit mut vor der Quelle).
 i32 main(string[] args) {

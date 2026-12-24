@@ -390,6 +390,7 @@ public:
         p.checkPending(mut T);
         p.checkFiles(ws);
         p.checkDefs(mut T, ws);
+        Consts::check(mut p, mut T, ws);
         return p;
     }
 
@@ -1412,7 +1413,7 @@ private:
             return -1;
         }
         if (found.problem != "") {
-            error(file, n.line, n.col, "R-4.30", shown + " cannot be the length of an array: " + found.problem);
+            // Der Wert selbst ist falsch: gemeldet an der Konstante (R-7.3, Consts)
             return -1;
         }
         if (found.neg) {
@@ -1426,6 +1427,36 @@ private:
         return cast<i64>(found.mag);
     }
 
+public:
+    // Typ vor :: in einem Initialisierer von def; einen Fehler darin meldet dessen Prüfung
+    i64 ownerQuietly(mut Types T, i64 def, Node tn, i32 line, i32 col) mut {
+        i64 file = defs[def].file;
+        i64[] scope = [];
+        i64 n = diags.length;
+        i64 k = pending.length;
+        i64 t = resolveNamed(mut T, file, scope, tn, line, col);
+        truncateDiags(n);
+        while (pending.length > k) {
+            discard pending.pop();
+        }
+        return t;
+    }
+
+    // Typ von cast<…> in einem Initialisierer von def; einen Fehler darin meldet dessen Prüfung
+    i64 typeQuietly(mut Types T, i64 def, Node t) mut {
+        i64 file = defs[def].file;
+        i64[] scope = [];
+        i64 n = diags.length;
+        i64 k = pending.length;
+        i64 ty = resolveType(mut T, file, scope, t);
+        truncateDiags(n);
+        while (pending.length > k) {
+            discard pending.pop();
+        }
+        return ty;
+    }
+
+private:
     // Kopie des Werts der Konstante key (Klasse:Name); null: nicht bekannt
     ConstInt? constValue(string key) {
         ref ConstInt? v = constInts.get(key);
@@ -1529,12 +1560,7 @@ private:
             if (s.kids[0].kind != "typename") {
                 return null;
             }
-            // Fehler im Namen meldet der Prüfer am Initialisierer selbst.
-            i64 file = defs[def].file;
-            i64[] scope = [];
-            i64 n = diags.length;
-            i64 t = resolveNamed(mut T, file, scope, s.kids[0], s.line, s.col);
-            truncateDiags(n);
+            i64 t = ownerQuietly(mut T, def, s.kids[0], s.line, s.col);
             if (T.kind(t) != TK::Named) {
                 return null;
             }
@@ -2307,6 +2333,85 @@ public:
         return copyable(T, t) ? 0 : 2;
     }
 
+    // Was copy an einem Wert vom Typ t hindert (R-7.11), mit dem Teil, an dem es liegt. null: Jeder
+    // Teil ist kopierbar (R-5.26; shared und weak behalten ihr Ziel) oder ein Objekt, dessen Klasse
+    // ein copy hat. seen sind die Enums, deren Daten schon geprüft werden; ein Enum darf sich
+    // selbst enthalten.
+    NoCopy? noCopy(Types T, i64 t, mut i64[] seen) {
+        TK k = T.kind(t);
+        if (k == TK::Nullable || k == TK::Vector || k == TK::Array) {
+            return noCopy(T, T.arg(t, 0), mut seen);
+        }
+        if (k == TK::Tuple) {
+            for (i64 x : T.args(t)) {
+                NoCopy? no = noCopy(T, x, mut seen);
+                if (no != null) {
+                    return no;
+                }
+            }
+            return null;
+        }
+        if (k == TK::Slice) {
+            return new NoCopy(t, "R-7.11", "R-4.51", "A slice is a borrow and cannot be copied (use addAll or toVector)");
+        }
+        if (k == TK::Func) {
+            return new NoCopy(t, "R-10.15", "R-7.11", "Function values cannot be copied");
+        }
+        if (k == TK::Param && !paramCopyable(T, T.idOf(t))) {
+            string tp = tparams[T.idOf(t)].name;
+            return new NoCopy(t, "R-7.24", "R-7.11", tp + " can only be copied with " + tp + " : Copyable");
+        }
+        if (k != TK::Named) {
+            return null;
+        }
+        i64 d = T.idOf(t);
+        string name = defs[d].name;
+        if (defs[d].kind == DefKind::Enum) {
+            for (i64 s : seen) {
+                if (s == d) {
+                    return null;
+                }
+            }
+            seen.push(d);
+            for (VariantInfo v : defs[d].variants) {
+                for (PInfo f : v.fields) {
+                    NoCopy? no = noCopy(T, f.ty, mut seen);
+                    if (no != null) {
+                        return no;
+                    }
+                }
+            }
+            return null;
+        }
+        if (defs[d].isHandle()) {
+            return new NoCopy(t, "R-15.10", "R-7.11", "The handle type " + name + " cannot be copied");
+        }
+        if (defs[d].kind == DefKind::Mixin) {
+            return new NoCopy(t, "R-7.11", "", name + " is a mixin; the class of the object may have no copy");
+        }
+        if (hasCopy(T, d)) {
+            return null;
+        }
+        if (isSyncClass(d)) {
+            return new NoCopy(t, syncClassRule(d), "R-7.11", name + " cannot be copied");
+        }
+        return new NoCopy(t, "R-7.11", "", name + " has no copy");
+    }
+
+    // Hat die Klasse oder eine Basisklasse ein copy? (Fehlt es nur der Unterklasse, meldet das ihre
+    // Deklaration, R-7.11.)
+    bool hasCopy(Types T, i64 d) {
+        i64 cur = d;
+        while (cur >= 0) {
+            if (defs[cur].hasCopy) {
+                return true;
+            }
+            i64 b = defs[cur].baseType;
+            cur = b >= 0 ? T.idOf(b) : -1;
+        }
+        return false;
+    }
+
     // R-4.52: Steht an einem Ort vom Typ t (shared X oder weak X, auch hinter ?) ein Verweis? Nicht
     // vor einem kopierbaren Typ: Dort ändert shared nichts, und der Ort hält den Wert. Bei einem
     // Typ-Parameter ohne Copyable kann es einer sein
@@ -2316,17 +2421,6 @@ public:
             return holdsRef(T, T.arg(t, 0));
         }
         return (k == TK::Shared || k == TK::Weak) && uncopyable(T, T.arg(t, 0)) != 0;
-    }
-
-    // R-4.52, R-8.19: Nimmt ein mut-Parameter vom Typ t (shared X, weak X) den Verweis? Sonst geht
-    // der Wert hinein und sein Endwert zurück, wie ohne shared; bei einem Typ-Parameter (shared T)
-    // entscheidet das der Wert
-    bool mutTakes(Types T, i64 t) {
-        TK k = T.kind(t);
-        if (k == TK::Nullable) {
-            return mutTakes(T, T.arg(t, 0));
-        }
-        return (k == TK::Shared || k == TK::Weak) && uncopyable(T, T.arg(t, 0)) == 2;
     }
 
     // M63 (R-4.53): Ist ein Wert vom Typ shared X oder weak X (t, auch hinter ?) eine Zelle, ein

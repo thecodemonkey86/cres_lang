@@ -1,0 +1,81 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.23, R-8.19, R-5.26
+// Aussage: R-8.23/c, R-8.19/z
+// Erwartet: Ausgabe "-1 5 2\nG R\n~1\ntrue 9 3\n~2\n411 912\n~4\n~3\n~9\n7 -1"; Exit-Code 0
+// for (mut T x : mut c) mit jedem kopierbaren T: Der Endwert von x steht nach dem Durchlauf im Element, auch
+// nach continue und break, und der alte Verweis ist freigegeben. Vektor, Array und eine eigene Klasse.
+using cres.core.MutIterable;
+
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~" + n.toString()); }
+    void run(Func<void> f) mut { n++; f(); }
+}
+
+
+enum Color { Red, Green }
+
+class Two {
+    import MutIterable<i64?, i64>;
+    i64? a = null;
+    i64? b = 1;
+public:
+    constructor() {}
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c > 1; }
+    i64 next(i64 c) { return c + 1; }
+    ref i64? at(i64 c) { return c == 0 ? a : b; }
+    ref mut i64? atMut(i64 c) mut {
+        if (c == 0) {
+            return mut a;
+        }
+        return mut b;
+    }
+    string text() { return (a ?? -1).toString() + " " + (b ?? -1).toString(); }
+}
+
+i32 main(string[] args) {
+    i64?[] v = [4, null, 1];
+    for (mut i64? x : mut v) {
+        if ((x ?? 0) == 1) {
+            x = 2;
+            break;
+        }
+        if (x == null) {
+            x = 5;
+            continue;
+        }
+        x = null;
+    }
+    print((v[0] ?? -1).toString() + " " + (v[1] ?? -1).toString() + " " + (v[2] ?? -1).toString());
+    Color[2] c = [Color::Red, Color::Green];
+    for (mut Color x : mut c) {
+        x = x == Color::Red ? Color::Green : Color::Red;
+    }
+    print((c[0] == Color::Green ? "G" : "R") + " " + (c[1] == Color::Green ? "G" : "R"));
+    {
+        shared Box keep = new Box(9);
+        shared Box?[] w = [new Box(1), null, new Box(3)];
+        for (mut shared Box? x : mut w) {
+            if (x == null) {
+                x = keep;
+            } else if (x.n == 1) {
+                x = null;
+            }
+        }
+        print((w[0] == null).toString() + " " + (w[1]?.n ?? 0).toString() + " " + (w[2]?.n ?? 0).toString());
+        (shared Box, i64)[] p = [(keep, 1), (new Box(2), 2)];
+        for (mut (shared Box, i64) x : mut p) {
+            x = (x.1 == 1 ? new Box(4) : keep, x.1 + 10);
+        }
+        print(p[0].0.n.toString() + p[0].1.toString() + " " + p[1].0.n.toString() + p[1].1.toString());
+    }
+    Two t = new Two();
+    for (mut i64? x : mut t) {
+        x = x == null ? 7 : null;
+    }
+    print(t.text());
+    return 0;
+}

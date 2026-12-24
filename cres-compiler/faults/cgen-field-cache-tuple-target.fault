@@ -2,7 +2,7 @@ id: cgen-field-cache-tuple-target
 runtime: native
 fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
-tests: ch08_statements/runtime/l1305_tuple_assignment_to_fields_in_loop
+tests: ch08_statements/runtime/l1305_tuple_assignment_to_fields_in_loop, ch08_statements/runtime/l1191_tuple_target_in_loop
 shows: output
 cause: A loop kept fields in C variables although a tuple assignment in its body changes them: the search for assignments did not look into a tuple target.
 

@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.3, R-8.18, R-7.3
+// Aussage: R-5.3/f
+// Erwartet: Ausgabe "3 a b c\n2 a b\n2 a b\nab a x1\n2 a b"; Exit-Code 0
+// Eine statische Konstante bleibt bei ihrer Klasse: copy gibt einen eigenen Wert, lesen und
+// leihen geht ohne Kopie, und kopierbare Elemente (R-5.26) werden Werte wie überall.
+class K {
+public:
+    static const string[] NAMES = ["a", "b"];
+    static const (string[], i32) PAIR = (["x"], 1);
+
+    static string[] all() { return copy(NAMES); }
+}
+
+class Show {
+public:
+    static void list(string[] x) {
+        string s = x.length.toString();
+        for (string e : x) {
+            s = s + " " + e;
+        }
+        print(s);
+    }
+}
+
+i32 main(string[] args) {
+    string[] own1 = K::all();
+    own1.push("c");
+    Show::list(own1);
+    Show::list(K::NAMES);
+    ref string[] names = K::NAMES;
+    Show::list(names);
+    string s = "";
+    for (string e : K::NAMES) {
+        s = s + e;
+    }
+    string first = K::NAMES[0];
+    ref (string[], i32) pair = K::PAIR;
+    print(s + " " + first + " " + pair.0[0] + pair.1.toString());
+    string[] own2 = [];
+    own2.addAll(K::NAMES);
+    own2[0] = "z";
+    Show::list(K::NAMES);
+    return 0;
+}

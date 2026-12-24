@@ -23,7 +23,7 @@ public:
         return x.hash();
     }
 
-    static i64 distinct<T : Hashable & Equatable<T>>(T[] v) {
+    static i64 distinct<T : Hashable & Equatable<T> & Copyable>(T[] v) {
         Set<T> s = new Set<T>();
         for (T x : v) {
             if (!s.contains(x)) {

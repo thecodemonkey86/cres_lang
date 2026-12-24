@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.24, R-5.17, V-1
+// Erwartet: Ausgabe "1\nin"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for writing"
+// Eine gebundene shared-Referenz ist dieselbe Referenz wie sonst: Eine mut-Methode darauf sperrt das Objekt.
+class Box {
+    i64 n = 0;
+public:
+    constructor() {}
+    void inc() mut { n++; }
+    i64 get() { return n; }
+    void run(Func<void> f) mut { f(); n++; }
+}
+
+enum E { Full(shared Box b), Empty }
+
+i32 main(string[] args) {
+    shared Box x = new Box();
+    E e = E::Full(x);
+    switch (e) {
+        case E::Full(b):
+            b.inc();
+            print(b.get().toString());
+            b.run(() => {
+                print("in");
+                x.inc();
+            });
+        case E::Empty: print("empty");
+    }
+    return 0;
+}

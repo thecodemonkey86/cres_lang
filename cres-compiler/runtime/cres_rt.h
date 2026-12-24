@@ -833,10 +833,19 @@ RV_INLINE rv rt_place_raw(void* p, uint8_t tag) {
 }
 /* M48: Feld i (Reihenfolge der Deklaration) als Wert; rohe Felder werden verpackt */
 rv rt_fld_load(const RObj* o, int i);
-/* Ort für einen Platz, wenn dort ein Grundwert oder String steht (sonst eine Sicht darauf) */
+/* Ort für einen Platz, dessen Wert ein veränderbarer Borrow ersetzen kann (R-8.19): Grundwert, String,
+ * null, Enum-Wert ohne Daten, Tupel, geteilter oder schwacher Verweis; sonst eine Sicht darauf */
 RV_INLINE rv rt_place_dyn(rv* p) {
     if (p->tag >= RT_BOOL && p->tag <= RT_STR) return rt_place_ptr(p);
+    if (p->tag == RT_NULL || p->tag == RT_TUP || (p->tag == RT_ENUM && rt_enums[p->x]->plain)) return rt_place_ptr(p);
+    if (p->tag == RT_OBJ && (p->form == F_SHARED || p->form == F_WEAK)) return rt_place_ptr(p);
     return rv_view(*p);
+}
+/* Ort pl eines Werts vom Typ shared T als T: ein geteiltes Objekt ist selbst gemeint (eine Sicht),
+ * ein Grundwert bleibt ein Ort (R-4.52) */
+RV_INLINE rv rt_place_obj(rv pl) {
+    if (pl.tag == RT_PLACE && pl.form == 0 && ((rv*)(intptr_t)pl.v.i)->tag == RT_OBJ) return rv_view(*(rv*)(intptr_t)pl.v.i);
+    return pl;
 }
 /* M54: rv-Platz eines Orts aus evalPlace (Form 0), sonst der Wert selbst (eine Sicht) */
 RV_INLINE rv* rt_place_slot(rv* pl) {
@@ -860,12 +869,43 @@ int rt_place_set(rv pl, rv v);
  * Vektor oder ohne Ort die Zelle cell mit dem Wert; rt_place_end schreibt die Zelle zurück */
 rv* rt_place_bind(rv pl, rv* cell);
 void rt_place_end(rv pl, rv* cell, rv* bound);
-/* mut-Argument aus generischem Code (M40): Endwert v nach dem Aufruf an den Platz p schreiben,
- * wenn er ein Grundwert oder ein neuer String ist */
+/* R-8.19: v (eigen) an den Platz s legen, der alte Wert kommt zurück. Hinter einem Borrow steht ein
+ * Tupel als Sicht auf seine Elemente da, auch auf die rohen Plätze eines kompakten Vektors; dort
+ * tauschen die Elemente. */
+rv rt_tup_exchange(rv view, rv v);
+RV_INLINE rv rt_exchange(rv* s, rv v) {
+    if (s->tag == RT_TUP && s->form == F_BORROW) return rt_tup_exchange(*s, v);
+    rv old = *s;
+    *s = v;
+    return old;
+}
+/* R-8.19: ein mut-Argument, dessen Wert der Aufgerufene ersetzen kann. Steht der Typ fest und ist er
+ * weder ein Grundtyp noch ein Tupel, kommt der Ort an. Hängt er von einem Typparameter ab, macht
+ * rt_mut_lend aus dem Ort das Argument: ein geteilter oder schwacher Verweis und ein Tupel bleiben ein
+ * Ort, alles andere kommt als Wert an, und rt_place_set schreibt nach dem Aufruf den Endwert zurück. */
+RV_INLINE rv rt_mut_lend(rv pl) {
+    if (pl.tag == RT_PLACE && pl.form == 0) {
+        const rv* p = (const rv*)(intptr_t)pl.v.i;
+        if (p->tag == RT_TUP || (p->tag == RT_OBJ && (p->form == F_SHARED || p->form == F_WEAK))) return pl;
+    }
+    return rt_unplace(pl);
+}
+/* Im Aufgerufenen: der Ort aus dem Argumentfeld oder die Zelle cell mit dem Wert, der dort ankam;
+ * rt_mut_out legt deren Endwert ins Argumentfeld (eine Sicht ist unverändert) */
+RV_INLINE rv* rt_mut_bind(rv* arg, rv* cell) {
+    if (arg->tag == RT_PLACE && arg->form == 0) return (rv*)(intptr_t)arg->v.i;
+    *cell = rt_unplace(*arg);
+    return cell;
+}
+void rt_mut_out(rv* arg, rv* cell);
+/* Endwert v nach dem Aufruf an den Platz p schreiben, wenn er dort hingehört (keine Sicht, kein Ort) */
 int rt_mut_back_dyn(rv* p, rv v);
-/* M40: Endwert eines mut-Parameters mit einem Typparameter als Typ ins Argumentfeld (nur ein
-   Grundwert oder ein neuer String) */
-void rt_mut_out(rv* arg, rv* var);
+/* for (mut T x : mut c) über Elemente, deren Wert sich ersetzen lässt: Zahl der Elemente und Ort des
+ * Elements i; ein Tupel in einem kompakten Vektor ist eine Sicht auf seine Plätze */
+RV_INLINE int64_t rt_items_len(rv coll) {
+    return coll.tag == RT_SLICE ? (int64_t)coll.y - coll.x : rv_o(coll)->len;
+}
+rv rt_item_place(rv coll, int64_t i);
 static inline int rt_index_cell(rv** out, rv* cell, rv** base, int64_t* pos, rv obj, rv idx) {
     if (obj.tag == RT_OBJ && idx.tag >= RT_I8 && idx.tag <= RT_I64) {
         RObj* o = (RObj*)obj.v.p;

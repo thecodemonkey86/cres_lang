@@ -1495,9 +1495,9 @@ public:
             return closeShared(mut it, id, false);
         }
         if (op == "place") {
-            // M40: Ort des Zustands, wenn er seinen Wert halten kann
+            // M40: Lässt sich der Zustand ersetzen (R-8.19) oder ist er ein Tupel: sein Ort
             shared Val st = lockRec(mut it, id).state;
-            if (Val::placeable(st)) {
+            if (Val::replaceable(st)) {
                 Val p = new Val(Tag::PLACE);
                 p.x = id;
                 shared Val pr = p;

@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.19, R-8.23
+// Aussage: R-8.19/ag
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Teil einer Zerlegung ohne mut ist eine Schleifenvariable und nur lesbar).
+i32 main(string[] args) {
+    (i64, string)[] v = [(1, "a")];
+    for ((i64 i, string s) : v) {
+        i = 3; // FEHLER
+        print(i.toString() + s);
+    }
+    return 0;
+}

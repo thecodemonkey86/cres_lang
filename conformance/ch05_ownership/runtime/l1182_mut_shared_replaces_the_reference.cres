@@ -1,0 +1,47 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-8.19, R-5.9, R-5.26, V-1
+// Aussage: R-5.9/j, R-8.19/ah
+// Erwartet: Ausgabe "2 1\n~1\n3 3 2\n~2\ntrue\n~4\ntrue\nin 5\n5\n~5\n6 4 4\n~4\n~6"; Exit-Code 0
+// mut shared Box ist der Ort des Verweises: Der gerufene Code kann ihn ersetzen, und das Objekt dahinter ist
+// dafür nicht gesperrt. Jeder Verweis zählt genau einmal.
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~" + n.toString()); }
+    void run(Func<void> f) mut { n++; f(); }
+}
+
+
+class U {
+public:
+    static void set(mut shared Box x, i64 n) { x = new Box(n); }
+    static void clear(mut shared Box? x) { x = null; }
+    static void point(mut weak Box x, shared Box y) { x = y; }
+    static shared Box swap(mut shared Box x, shared Box y) { return replace(mut x, y); }
+}
+
+i32 main(string[] args) {
+    shared Box a = new Box(1);
+    shared Box b = a;
+    U::set(mut a, 2);
+    print(a.n.toString() + " " + b.n.toString());
+    U::set(mut b, 3);
+    shared Box c = U::swap(mut a, b);
+    print(a.n.toString() + " " + b.n.toString() + " " + c.n.toString());
+    c = a;
+    shared Box? d = a;
+    U::clear(mut d);
+    print((d == null).toString());
+    weak Box w = a;
+    U::point(mut w, new Box(4));
+    print((w.lock() == null).toString());
+    b.run(() => {
+        U::set(mut a, 5);
+        print("in " + a.n.toString());
+        shared Box old = replace(mut a, new Box(6));
+        print(old.n.toString());
+    });
+    print(a.n.toString() + " " + b.n.toString() + " " + c.n.toString());
+    return 0;
+}

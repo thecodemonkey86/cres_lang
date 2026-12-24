@@ -31,16 +31,23 @@ protected:
     abstract void notePathRef(Node e, bool scope, bool arm) mut;
     // rangeRoots: die Variable e ist Wurzel eines Bereichs
     abstract void noteRangeRoot(Node e) mut;
+    // Leiht e etwas über einen shared-Verweis (Variable oder Pfad), das zu sperren ist?
+    abstract bool holdsAny(Node e) mut;
 
 public:
     // ---- Wirkungen
+
+    // Ist e selbst ++, -- oder eine Zuweisung?
+    static bool assigns(Node e) {
+        return e.kind == "postinc" || e.kind == "postdec" || e.kind == "assign" || (e.kind == "unary" && (e.text == "++" || e.text == "--"));
+    }
 
     // Belegt e eine Variable oder einen Ort neu (++, --, Zuweisung als Ausdruck)? args: auch ein
     // Argument mit mut (R-8.19); lambdas: auch im Rumpf eines Lambdas in e. VmLower fragt mit
     // beiden (R-8.2: ein früher gelesener Operand bleibt nicht im Register der Variablen), CGen
     // ohne (M55: ein Platz, den der Ausdruck selbst überschreibt)
     static bool updates(Node e, bool args, bool lambdas) {
-        if (e.kind == "postinc" || e.kind == "postdec" || e.kind == "assign" || (e.kind == "unary" && (e.text == "++" || e.text == "--"))) {
+        if (PlaceRt::assigns(e)) {
             return true;
         }
         if (args && e.kind == "arg" && e.text.contains("mut")) {
@@ -55,6 +62,47 @@ public:
             }
         }
         return false;
+    }
+
+    // Setzt n einen Wert, der zur Variable name gehört: sie selbst oder ein Element ihres Tupels, als
+    // Ziel einer Zuweisung (auch in einem Tupel), mit ++ oder --, als Argument mit mut, mit ref mut oder
+    // als Quelle von for (mut …)? Was hinter einem shared-Verweis liegt, gehört nicht dazu. Eine
+    // case-Bindung, für die das gilt, ist im Zweig eine Kopie der Daten (R-8.24)
+    static bool valueWritten(Node n, string name) {
+        string k = n.kind;
+        i64 at = -1;
+        if (PlaceRt::assigns(n) || (k == "arg" && n.text.contains("mut"))) {
+            at = 0;
+        } else if (k == "foreach" && n.text.contains("borrow")) {
+            at = 2;
+        } else if (k == "ref" && n.text == "mut") {
+            at = n.kids.length - 1;
+        }
+        if (at >= 0 && at < n.kids.length && PlaceRt::ownPart(n.kids[at], name)) {
+            return true;
+        }
+        for (Node x : n.kids) {
+            if (PlaceRt::valueWritten(x, name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Ist der Ort e die Variable name oder ein Element ihres Tupels? Bei (a, b) = … genügt ein Ziel
+    static bool ownPart(Node e, string name) {
+        if (e.kind == "name") {
+            return e.text == name;
+        }
+        if (e.kind == "tuple") {
+            for (Node x : e.kids) {
+                if (PlaceRt::ownPart(x, name)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        return (e.kind == "paren" || (e.kind == "member" && e.kids[1].text.startsWith("$"))) && PlaceRt::ownPart(e.kids[0], name);
     }
 
     // Was kann das Auswerten von e ändern? 2: ++, --, ein mut-Argument oder ein Lambda (kann auch
@@ -273,6 +321,33 @@ public:
         } else if (k == "call" && e.kids[0].kind == "member" && borrowCall(e)) {
             pathRefs(e.kids[0].kids[0], scope, arm);
         }
+    }
+
+    // Ein Borrow, der den Wert am Ort e ersetzen kann (R-8.19), sperrt das Objekt, in dem e liegt, nicht
+    // das hinter einem shared-Verweis, der dort steht: holderRefs und hasHolder sind dafür, was
+    // pathRefs und holdsAny für das Objekt sind. Ein Name liegt in nichts, was zu sperren wäre
+    static bool isName(Node e) {
+        return e.kind == "paren" ? PlaceRt::isName(e.kids[0]) : e.kind == "name";
+    }
+
+    void holderRefs(Node e, bool scope) mut {
+        if (e.kind == "paren") {
+            holderRefs(e.kids[0], scope);
+        } else if (e.kind == "member" || e.kind == "index") {
+            pathRefs(e.kids[0], scope, false);
+        } else if (e.kind == "call" && e.kids[0].kind == "member" && borrowCall(e)) {
+            pathRefs(e.kids[0].kids[0], scope, false);
+        }
+    }
+
+    bool hasHolder(Node e) mut {
+        if (e.kind == "paren") {
+            return hasHolder(e.kids[0]);
+        }
+        if (e.kind == "member" || e.kind == "index") {
+            return holdsAny(e.kids[0]);
+        }
+        return e.kind == "call" && e.kids[0].kind == "member" && borrowCall(e) && holdsAny(e.kids[0].kids[0]);
     }
 
     // shared-Verweis auf einem Pfad, der keine Variable ist (Feld, auch von this ohne this,

@@ -719,71 +719,122 @@ SPLICE_MAIN = """i32 main(string[] args) {
 """
 
 
+def lsp_incremental_as_full(crescc, root, texts, steps):
+    """Two language servers on the project in root (file name -> text, below src), one of them with
+    CRES_LSP_FULL=1. After each step (file name, new text) both must publish the same diagnostics for
+    every file. Returns the diagnostics of each step per file, in the order of the names."""
+    (root / "src").mkdir()
+    (root / "cres.yaml").write_text("name: splice\nversion: 0.1.0\ntype: executable\nmain: src/main.cres\nsources:\n  - src\n",
+                                    encoding="utf-8")
+    for name, text in texts.items():
+        (root / "src" / name).write_text(text, encoding="utf-8", newline="")
+    clients = [LspClient(crescc), LspClient(crescc, env={"CRES_LSP_FULL": "1"})]
+    uris = {}
+    states = [{}, {}]
+
+    def settle(c, state, uri):
+        """Every publication up to the answer to a request, the last one per file."""
+        c.next_id += 1
+        c.raw(c.json.dumps({"jsonrpc": "2.0", "id": c.next_id, "method": "textDocument/hover",
+                            "params": {"textDocument": {"uri": uri}, "position": {"line": 0, "character": 0}}}))
+
+        def accept(m):
+            if m.get("method") == "textDocument/publishDiagnostics":
+                state[m["params"]["uri"]] = diag_set(m["params"]["diagnostics"])
+            return m.get("id") == c.next_id
+        c.wait(accept)
+
+    for c, state in zip(clients, states):
+        c.request("initialize", {"processId": None, "rootUri": file_uri(root), "capabilities": {}})
+        c.notify("initialized", {})
+        for name, text in texts.items():
+            uris[name], _ = lsp_open(c, root / "src" / name, text)
+    version = 1
+    results = []
+    for number, (name, text) in enumerate(steps):
+        version += 1
+        for c, state in zip(clients, states):
+            c.notify("textDocument/didChange", {"textDocument": {"uri": uris[name], "version": version},
+                                                "contentChanges": [{"text": text}]})
+            settle(c, state, uris[name])
+        got = [[state.get(uris[n], []) for n in sorted(texts)] for state in states]
+        if got[0] != got[1]:
+            raise RuntimeError(f"lsp splice: step {number + 1} ({name}): incremental {got[0]!r}, full {got[1]!r}")
+        results.append(got[0])
+    for c in clients:
+        c.request("shutdown", None)
+        c.notify("exit", None)
+        c.process.stdin.close()
+        if c.process.wait(timeout=10 * TIME_SCALE) != 0:
+            raise RuntimeError("crescc lsp did not exit cleanly")
+    return results
+
+
 def check_lsp_splice_reuse(crescc):
     """A method body changed in one file (the server swaps the member alone, M28), then a
     declaration changed in another file that the first one uses: the first file is checked again
     as a whole. Its swapped member carries node numbers behind those of its class; the check of
     the class ended with an IndexError and the server with it (M53, found by lsp-fuzz). Each
     step must give the diagnostics of a server that checks everything anew."""
+    # three classes use Lib, so that no unit is half of the work and they are checked in
+    # parallel, each with its own table over its range of node numbers
+    texts = {"User.cres": SPLICE_USER, "Other.cres": SPLICE_USER.replace("class User", "class Other"),
+             "Third.cres": SPLICE_USER.replace("class User", "class Third"), "Lib.cres": SPLICE_LIB,
+             "main.cres": SPLICE_MAIN}
+    steps = [("User.cres", SPLICE_USER.replace("value() + 1", "value() + 10")),
+             ("Lib.cres", SPLICE_LIB.replace("static i64 value()", "static i32 value()").replace("return 40", "return 4")),
+             ("User.cres", SPLICE_USER.replace("value() + 1", "value() + 100")),
+             ("Lib.cres", SPLICE_LIB.replace("static i64 value()", "static string value()").replace("return 40", 'return "x"')),
+             ("Lib.cres", SPLICE_LIB)]
     with tempfile.TemporaryDirectory(prefix="cres-lsp53-") as tmp:
-        root = Path(tmp)
-        (root / "src").mkdir()
-        (root / "cres.yaml").write_text("name: splice\nversion: 0.1.0\ntype: executable\nmain: src/main.cres\nsources:\n  - src\n",
-                                        encoding="utf-8")
-        # three classes use Lib, so that no unit is half of the work and they are checked in
-        # parallel, each with its own table over its range of node numbers
-        texts = {"User.cres": SPLICE_USER, "Other.cres": SPLICE_USER.replace("class User", "class Other"),
-                 "Third.cres": SPLICE_USER.replace("class User", "class Third"), "Lib.cres": SPLICE_LIB,
-                 "main.cres": SPLICE_MAIN}
-        for name, text in texts.items():
-            (root / "src" / name).write_text(text, encoding="utf-8", newline="")
-        steps = [("User.cres", SPLICE_USER.replace("value() + 1", "value() + 10")),
-                 ("Lib.cres", SPLICE_LIB.replace("static i64 value()", "static i32 value()").replace("return 40", "return 4")),
-                 ("User.cres", SPLICE_USER.replace("value() + 1", "value() + 100")),
-                 ("Lib.cres", SPLICE_LIB.replace("static i64 value()", "static string value()").replace("return 40", 'return "x"')),
-                 ("Lib.cres", SPLICE_LIB)]
-        clients = [LspClient(crescc), LspClient(crescc, env={"CRES_LSP_FULL": "1"})]
-        uris = {}
-        states = [{}, {}]
-
-        def settle(c, state, uri):
-            """Every publication up to the answer to a request, the last one per file."""
-            c.next_id += 1
-            c.raw(c.json.dumps({"jsonrpc": "2.0", "id": c.next_id, "method": "textDocument/hover",
-                                "params": {"textDocument": {"uri": uri}, "position": {"line": 0, "character": 0}}}))
-
-            def accept(m):
-                if m.get("method") == "textDocument/publishDiagnostics":
-                    state[m["params"]["uri"]] = diag_set(m["params"]["diagnostics"])
-                return m.get("id") == c.next_id
-            c.wait(accept)
-
-        for c, state in zip(clients, states):
-            c.request("initialize", {"processId": None, "rootUri": file_uri(root), "capabilities": {}})
-            c.notify("initialized", {})
-            for name, text in texts.items():
-                uris[name], _ = lsp_open(c, root / "src" / name, text)
-        version = 1
-        errors = 0
-        for number, (name, text) in enumerate(steps):
-            version += 1
-            for c, state in zip(clients, states):
-                c.notify("textDocument/didChange", {"textDocument": {"uri": uris[name], "version": version},
-                                                    "contentChanges": [{"text": text}]})
-                settle(c, state, uris[name])
-            got = [[state.get(uris[n], []) for n in sorted(texts)] for state in states]
-            if got[0] != got[1]:
-                raise RuntimeError(f"lsp splice: step {number + 1} ({name}): incremental {got[0]!r}, full {got[1]!r}")
-            errors += sum(len(d) for d in got[0])
-        if errors == 0:
-            raise RuntimeError("lsp splice: the step that makes Lib.value a string must give errors in User.cres")
-        for c in clients:
-            c.request("shutdown", None)
-            c.notify("exit", None)
-            c.process.stdin.close()
-            if c.process.wait(timeout=10 * TIME_SCALE) != 0:
-                raise RuntimeError("crescc lsp did not exit cleanly")
+        results = lsp_incremental_as_full(crescc, Path(tmp), texts, steps)
+    if not any(d for step in results for d in step):
+        raise RuntimeError("lsp splice: the step that makes Lib.value a string must give errors in User.cres")
     print(f"crescc lsp splice: {len(steps)} changes of a body and of a declaration it uses, incremental as full")
+
+
+CONST_LIB = """class Lib {
+public:
+    static const i64 SIZE = 6 / 2;
+}
+"""
+CONST_NEXT = """class Next {
+public:
+    static const i64 COUNT = Lib::SIZE + 1;
+}
+"""
+CONST_USER = """class User {
+public:
+    i64 last() {
+        i64[Next::COUNT] xs = [1, 2, 3, 4];
+        return xs[3];
+    }
+}
+"""
+
+
+def check_lsp_constants(crescc):
+    """The value of a static constant is part of other constants and of array lengths (R-7.3,
+    R-4.32), also in files that do not name it: a change of the value alone checks the whole
+    project again. The server swapped the member alone and kept the old messages."""
+    texts = {"Lib.cres": CONST_LIB, "Next.cres": CONST_NEXT, "User.cres": CONST_USER,
+             "main.cres": "i32 main(string[] args) {\n    print(new User().last().toString());\n    return 0;\n}\n"}
+    # expected codes per step, over all files: a cycle, no value, another length, two more lengths
+    steps = [("Lib.cres", CONST_LIB.replace("6 / 2", "6 / 0"), ["R-7.3"]),
+             ("Lib.cres", CONST_LIB, []),
+             ("Lib.cres", CONST_LIB.replace("6 / 2", "6 / 1"), ["R-4.32"]),
+             ("Next.cres", CONST_NEXT.replace("+ 1", "- 2"), []),
+             ("Lib.cres", CONST_LIB, ["R-4.32"]),
+             ("Next.cres", CONST_NEXT, []),
+             ("Lib.cres", CONST_LIB.replace("6 / 2", "Next::COUNT"), ["R-4.30", "R-7.3"]),
+             ("Lib.cres", CONST_LIB, [])]
+    with tempfile.TemporaryDirectory(prefix="cres-lspconst-") as tmp:
+        results = lsp_incremental_as_full(crescc, Path(tmp), texts, [(n, t) for n, t, _ in steps])
+    for number, (step, got) in enumerate(zip(steps, results)):
+        codes = sorted({str(code).split(",")[0] for file in got for _, _, code, _ in file})
+        if codes != step[2]:
+            raise RuntimeError(f"lsp constants: step {number + 1} ({step[0]}): {got!r}, expected {step[2]!r}")
+    print(f"crescc lsp constants: {len(steps)} changes of the value of a constant, incremental as full")
 
 
 def check_fmt(crescc):
@@ -1110,6 +1161,7 @@ def check_lsp(crescc):
     check_lsp_builtins(crescc)
     check_lsp_where(crescc)
     check_lsp_splice_reuse(crescc)
+    check_lsp_constants(crescc)
     check_lsp_chains(crescc)
     check_lsp_tuples(crescc)
     check_lsp_interp(crescc)

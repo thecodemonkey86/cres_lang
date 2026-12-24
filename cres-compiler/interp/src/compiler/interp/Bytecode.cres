@@ -221,7 +221,7 @@ private:
                 statement(child);
             }
             clearLocals(mark);
-        } else if (node.kind == "local" && node.kids.length == 3) {
+        } else if (node.kind == "local" && node.kids.length > 2) {
             ref Node id = node.kids[1];
             i64 ty = checker.rt.decls[id.id];
             if (ty < 0) {

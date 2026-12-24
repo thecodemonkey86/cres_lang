@@ -1536,57 +1536,55 @@ public:
         throw internal("Feld " + fname + " auf diesem Wert");
     }
 
-    // cast eines i64 für deepCopy u. a.
+    // copy(e) (R-7.11): Ein besessener Wert wird mit seinen Teilen kopiert; für ein Objekt läuft
+    // das copy seiner Klasse. copy(s) an einem geteilten Wert öffnet ihn vorher (Vo::OPEN)
     shared Val deepCopy(shared Val v) mut {
         if (v.k == Tag::OBJ) {
             shared Obj? o = v.o;
             if (o == null) {
                 return v;
             }
-            if (o.cls == Obj::CELL) {
-                // M63: eine Zelle als Teil eines Werts (Element, Tupelteil): eine neue Zelle
-                // mit einer Kopie des Inhalts. copy(s) selbst öffnet vorher (Vo::OPEN)
-                if (o.slots.length == 0) {
-                    return v;
-                }
-                shared Val held = o.slots[0];
-                shared Val dup = held.k == Tag::FUNC ? ownCopy(held) : deepCopy(held);
-                return newCell(dup);
+            if (o.cls >= 0) {
+                return copyObject(o, v);
             }
-            if (o.cls < 0) {
-                shared Val[] elems = [];
-                for (shared Val x : o.slots) {
-                    elems.push(x);
-                }
-                shared Val[] out = [];
-                for (shared Val x : elems) {
-                    if (x.k == Tag::OBJ || x.k == Tag::TUPLE || x.k == Tag::ENUM) {
-                        out.push(deepCopy(x));
-                    } else {
-                        out.push(x);
-                    }
-                }
-                return Val::ofObj(newVec(out), Tag::OWN);
+            shared Val[] elems = [];
+            for (shared Val x : o.slots) {
+                elems.push(x);
             }
-            return copyObject(o, v);
+            shared Val[] out = copyParts(elems, true);
+            return Val::ofObj(newVec(out), Tag::OWN);
         }
-        if (v.k == Tag::TUPLE) {
-            shared Val[] out = [];
+        if ((v.k == Tag::TUPLE || v.k == Tag::ENUM) && v.count() > 0) {
+            shared Val[] parts = [];
             for (i64 i = 0; i < v.count(); i++) {
-                out.push(deepCopy(v.item(i)));
+                parts.push(v.item(i));
             }
-            return Val::tuple(out);
-        }
-        if (v.k == Tag::ENUM && v.owning()) {
-            // M63: die Daten einer Variante, die etwas besitzen, werden mitkopiert (der Inhalt
-            // einer Zelle mit einem Enum)
-            shared Val[] out = [];
-            for (i64 i = 0; i < v.count(); i++) {
-                out.push(deepCopy(v.item(i)));
-            }
-            return Val::variant(v.x, v.y, out);
+            shared Val[] out = copyParts(parts, false);
+            return v.k == Tag::TUPLE ? Val::tuple(out) : Val::variant(v.x, v.y, out);
         }
         return v;
+    }
+
+    // Kopien der Teile eines Werts (R-7.11): shared und weak behalten ihr Ziel, ein Verweis kommt
+    // hinzu; Eigenes wird kopiert. Wirft ein copy, werden die fertigen Kopien freigegeben, bei einem
+    // Vektor (vec) von vorn, sonst von hinten.
+    shared Val[] copyParts(shared Val[] parts, bool vec) mut {
+        shared Val[] out = [];
+        try {
+            for (shared Val x : parts) {
+                shared Obj? o = x.o;
+                if (x.k == Tag::OBJ && o != null && x.y != Tag::OWN && (x.y != Tag::BORROW || o.rc > 0)) {
+                    out.push(ownCopy(x));
+                } else {
+                    out.push(deepCopy(x));
+                }
+            }
+        } catch (Unwind u) {
+            shared Val done = vec ? Val::ofObj(newVec(out), Tag::OWN) : Val::tuple(out);
+            dropValue(done);
+            throw u;
+        }
+        return out;
     }
 
     shared Val copyObject(shared Obj o, shared Val v) mut {
@@ -1605,34 +1603,16 @@ public:
         Natives::copyNative(mut this, o, n);
         // R-7.10, R-7.11: Die Kopierdeklaration der Klasse gibt den Feldern ihre Anfangswerte, ruft die
         // der Basisklasse und räumt auf, wenn sie abbricht (R-9.13)
-        bool copied = false;
         try {
-            copied = VmCode::copyBody(mut this, n, d, v);
+            if (!VmCode::copyBody(mut this, n, d, v)) {
+                throw internal("copy an einer Klasse ohne copy");
+            }
         } catch (Unwind u) {
             n.alive = false;
             n.bv = null;
             throw u;
         }
-        if (copied) {
-            return Val::ofObj(n, Tag::OWN);
-        }
-        for (i64 li = 0; li < lay.levelDef.length; li++) {
-            initFields(n, lay.levelDef[li]);
-            copyFields(o, n, lay.levelStart[li], lay.levelEnd[li]);
-        }
         return Val::ofObj(n, Tag::OWN);
-    }
-
-    void copyFields(shared Obj o, shared Obj n, i64 from, i64 to) mut {
-        for (i64 k = from; k < to; k++) {
-            shared Val x = o.slots[k];
-            if (x.k == Tag::OBJ && x.y == Tag::OWN) {
-                x = deepCopy(x);
-            } else {
-                x = ownCopy(x);
-            }
-            n.slots[k] = x;
-        }
     }
 
     // ------------------------------------------------------------ Objekte

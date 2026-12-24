@@ -772,7 +772,7 @@ private:
     // Ein Parameter mit mut ist geliehen: Der Gerufene gibt seinen Wert nie frei. R-8.19: Lässt sich
     // sein Wert ersetzen (placeTy), geht der Endwert auf jedem Weg aus dem Rumpf an den Platz, von dem
     // ihn der Aufrufer an den Ort des Arguments schreibt (Vo::BACKPUT); in einem Register für Werte
-    // steht er schon dort
+    // steht er schon dort. Ein Aufrufer mit einem Typparameter holt ihn auch bei looksWhole
     void paramMode(string name, i64 t, bool mutable) mut {
         if (!mutable) {
             param(name, t);
@@ -780,26 +780,47 @@ private:
         }
         i64 r = paramReg(t);
         i64 k = declareLent(name, r, t);
-        if (k != Vk::V && placeTy(t)) {
+        if (k != Vk::V && (placeTy(t) || looksWhole(t))) {
             i64 tag = rtag[r];
             pushCleanup(Va::BACKPUT, r, Va::backArg(r, k, tag));
         }
     }
 
-    // R-8.19: das Argument i für einen mut-Parameter vom Typ pt. Kann der Gerufene den Wert ersetzen
-    // (placeTy), liest es ihn am Ort, der jetzt feststeht, und merkt den Ort vor: Dorthin geht nach
-    // dem Aufruf der Endwert. Was etwas besitzen kann, geht ohne Sicht hinein und als Ganzes zurück
-    // (rawTy). -1: Der Wert wird nur geliehen
-    i64 placeArg(Node list, i64 i, i64 pt, bool lend) mut {
+    // Steht an einem Ort dieses Typs manchmal etwas, das sich ersetzen ließe, wäre der Typ kopierbar
+    // (null, ein Enum)? Generischer Code entscheidet nach dem Wert (Val::replaceable) und behandelt es
+    // dann so
+    bool looksWhole(i64 t) {
+        i64 d = classOf(t);
+        return t >= 0 && (c.live.kind(t) == TK::Nullable || (d >= 0 && c.p.defs[d].kind == DefKind::Enum));
+    }
+
+    // Leiht ein Borrow vom Typ want an einem Ort vom Typ at das Objekt hinter dem shared-Verweis
+    // (R-5.7)? Ist want kopierbar, ist der Verweis selbst gemeint (R-4.52)
+    bool lendsObject(i64 at, i64 want) {
+        return at >= 0 && want >= 0 && isShared(at) && !isShared(want) && c.p.uncopyable(c.live, want) != 0;
+    }
+
+    // Was leiht ein mut-Argument vom Typ aty für einen Parameter vom Typ pt (R-8.19)? 1: seinen Ort,
+    // dessen Wert der Gerufene ersetzen kann; 2: den Platz in der Zelle hinter dem Verweis dort (M63);
+    // 0: das Objekt, das dort oder hinter dem Verweis steht
+    i64 lentPlace(i64 aty, i64 pt) {
+        if (lendsObject(aty, pt)) {
+            return cellTy(aty) && placeTy(pt) ? 2 : 0;
+        }
+        i64 t = aty < 0 ? pt : aty;
+        return t >= 0 && placeTy(t) ? 1 : 0;
+    }
+
+    // R-8.19: das Argument i für einen mut-Parameter vom Typ pt, der den Ort leiht (lentPlace): liest
+    // den Wert am Ort, der jetzt feststeht, und merkt den Ort vor: Dorthin geht nach dem Aufruf der
+    // Endwert. Was etwas besitzen kann, geht ohne Sicht hinein und als Ganzes zurück (rawTy). -1: Der
+    // Wert wird nur geliehen
+    i64 placeArg(Node list, i64 i, i64 pt) mut {
         ref Node a = list.kids[i].kids[0];
         i64 aty = typeOf(a.id);
-        i64 want = aty < 0 ? pt : aty;
-        if (want < 0 || !placeTy(want)) {
-            return -1;
-        }
-        bool raw = rawTy(want);
-        // ein geliehenes Argument wird erst gelesen und dann gesperrt (args)
-        if (!(raw && lend ? place(a, false) : writePlace(a))) {
+        bool raw = rawTy(aty < 0 ? pt : aty);
+        // was etwas besitzen kann, wird erst gelesen und dann gesperrt (args)
+        if (!(raw ? place(a, false) : writePlace(a))) {
             return -1;
         }
         if (pKind == 5) {
@@ -837,27 +858,20 @@ private:
         f.retReg = retReg;
     }
 
-    // M40: Kann ein Wert des Typs t an einem Ort stehen, den ref mut als Ort weitergibt
-    // (Grundtyp, string, Typparameter, auch nullbar)?
+    // R-8.19: Ein mut-Borrow dieses Typs kann den Wert an seinem Ort ersetzen: Er geht als Ganzes
+    // hinein und zurück, sein Besitz bleibt am Ort, und ref mut gibt den Ort weiter. Das gilt für alles
+    // Kopierbare (R-5.26), für ein Tupel (seine Elemente sind Orte, R-4.49) und für einen
+    // Typparameter, der eines davon sein kann
     bool placeTy(i64 t) {
         if (t < 0) {
             return true;
         }
-        // M54: auch ein Tupel, dessen Elemente Orte sind (R-4.49)
-        if (c.live.kind(t) == TK::Prim || c.live.kind(t) == TK::Param || c.live.kind(t) == TK::Tuple) {
-            return true;
-        }
-        // shared ändert bei einem Grundwert nichts (R-4.52): for ((mut shared i64 k) : mut v)
-        // schreibt k zurück, ebenso mit shared T und T = i64
-        TK k = c.live.kind(t);
-        if (k == TK::Nullable || k == TK::Shared || k == TK::Weak) {
-            return placeTy(c.live.arg(t, 0));
-        }
-        return false;
+        TK k = c.live.kind(c.live.core(t));
+        return k == TK::Tuple || k == TK::Param || c.p.uncopyable(c.live, t) == 0;
     }
 
-    // Kann ein Wert des Typs t, der an einem Ort steht (placeTy), etwas besitzen (Tupel,
-    // Typparameter)? Dann wird er am Ort ohne Sicht gelesen, damit er als Ganzes zurückgehen kann
+    // Kann ein Wert des Typs t, der an einem Ort steht (placeTy), etwas besitzen? Dann wird er am Ort
+    // ohne Sicht gelesen, damit er als Ganzes zurückgehen kann
     bool rawTy(i64 t) {
         return t < 0 || (placeTy(t) && c.live.kind(c.live.core(t)) != TK::Prim);
     }
@@ -873,7 +887,7 @@ private:
     }
 
     // Kann der Aufruf der Methode mi (Ergebnis ref mut, Typ rty) einen Ort liefern? Auch dann, wenn
-    // sie generisch ist und an ihrem Ort gerade null steht (C<Box?>)
+    // sie generisch ist und an ihrem Ort gerade null oder ein Enum steht (C<Box?>)
     bool givesPlace(MethodInfo mi, i64 rty) {
         if (mi.ret.kind != RetKind::Ref || !mi.ret.mutable) {
             return false;
@@ -881,7 +895,7 @@ private:
         if (placeTy(rty)) {
             return true;
         }
-        if (c.live.kind(rty) != TK::Nullable) {
+        if (!looksWhole(rty)) {
             return false;
         }
         for (MethodInfo m : c.p.defs[mi.owner].methods) {
@@ -984,7 +998,7 @@ private:
         return k ?? -1;
     }
 
-    // Aufruf einer Methode mit dem Ergebnis ref mut T (Grundtyp)
+    // Aufruf einer Methode, deren Ergebnis ref mut T ein Ort ist (placeTy)
     bool placeCall(Node e) {
         if (e.kind == "paren") {
             return placeCall(e.kids[0]);
@@ -1876,16 +1890,18 @@ private:
 
     i64 lockReg = -1;
 
-    // M40: ref mut T x mit Grundtyp (oder Typparameter): eine lokale Variable bekommt einen
-    // zweiten Namen; sonst steht der Wert in einem Register, das am Ende des Blocks (auf jedem
-    // Weg) an den Ort zurückgeht
+    // M40: ref mut T x auf einen Wert, der sich ersetzen lässt (placeTy): eine lokale Variable
+    // bekommt einen zweiten Namen; sonst steht der Wert in einem Register, das am Ende des Blocks
+    // (auf jedem Weg) an den Ort zurückgeht
     void borrowPlace(Node s, i64 t) mut {
         ref Node init = s.kids[2];
         string name = s.kids[1].text;
+        i64 at = typeOf(init.id);
         // M63: ref mut X r = mut t mit t : shared X bindet an den Platz der Zelle: Der Wert steht
         // für den Block in einem Register und geht am Ende in den Platz zurück; die Zelle ist
-        // so lange schreibend gesperrt (kein zweiter Name für die Variable, die den Verweis hält)
-        bool viaCell = wantsValue(t) && cellTy(typeOf(init.id));
+        // so lange schreibend gesperrt (kein zweiter Name für die Variable, die den Verweis hält).
+        // Ist T dabei eine Klasse, steht im Register die Sicht auf das Objekt
+        bool viaCell = wantsValue(t) && cellTy(at);
         string srcName = viaCell ? "" : bareName(init);
         if (srcName != "") {
             i64 vi = lookupVar(srcName);
@@ -1916,8 +1932,15 @@ private:
         }
         i64 m = markTemps(init);
         i64 capAt = capIds.length;
-        pathRefs(init, true, false);
-        i64 root = borrowRoot(init);
+        // R-8.19: Geliehen ist der Ort. Gesperrt ist, worin er liegt, das Objekt hinter einem Verweis,
+        // der dort steht, nur, wenn es selbst geliehen ist
+        bool object = lendsObject(at, t);
+        if (object) {
+            pathRefs(init, true, false);
+        } else {
+            holderRefs(init, true);
+        }
+        i64 root = object || !PlaceRt::isName(init) ? borrowRoot(init) : -1;
         i64 lr = -1;
         if (root >= 0) {
             lr = reg(Vk::V, -1);
@@ -1928,10 +1951,16 @@ private:
         i64 tr = -1;
         i64 tx = 0;
         i64 origin = placeRet && tupElem(init) >= 0 ? originPlace(init) : -1;
-        if (tupElem(init) >= 0) {
-            if (!writePlace(init) || pKind != 8) {
+        if (viaCell || tupElem(init) >= 0) {
+            if (!writePlace(init) || !tupRootPlace()) {
                 discard internal("kein Ort für ref mut");
                 return;
+            }
+            if (viaCell) {
+                if (capIds.length > capAt) {
+                    captureAt(init);
+                }
+                pIdx = Va::openRoot(pIdx / Va::PATHROOT) * Va::PATHROOT + pIdx % Va::PATHROOT;
             }
             if (pIdx / Va::PATHROOT == 6) {
                 pv = reg(Vk::V, -1);
@@ -1942,16 +1971,6 @@ private:
                 tr = pReg;
                 tx = pIdx;
             }
-        } else if (viaCell) {
-            if (!writePlace(init) || !tupRootPlace()) {
-                discard internal("kein Ort für ref mut");
-                return;
-            }
-            if (capIds.length > capAt) {
-                captureAt(init);
-            }
-            tr = pReg;
-            tx = Va::openRoot(pIdx / Va::PATHROOT) * Va::PATHROOT + pIdx % Va::PATHROOT;
         } else {
             pv = evalPlace(init);
         }
@@ -2118,6 +2137,10 @@ protected:
         }
         ref MethodInfo? m = t.m;
         return m != null && m.ret.kind == RetKind::Ref;
+    }
+
+    override bool holdsAny(Node e) mut {
+        return hasHold(e);
     }
 
 private:
@@ -2446,8 +2469,9 @@ private:
     bool keepPath = false;
 
     // Ort: 1 Register, 2 Zelle, 3 Umgebung, 4 Feld (Empfänger obj, -1 this), 5 Element
-    // R-8.19: Orte der mut-Argumente mit Grundtyp noch nicht abgeschlossener Aufrufe (Nummer des
-    // Arguments und der Ort wie pKind …); wbFrom: Beginn der Einträge des nächsten finishCall
+    // R-8.19: Orte der mut-Argumente noch nicht abgeschlossener Aufrufe, deren Endwert zurückkommt
+    // (Nummer des Arguments und der Ort wie pKind …); wbFrom: Beginn der Einträge des nächsten
+    // finishCall
     i64[] wbArg = [];
     i64[] wbK = [];
     i64[] wbR = [];
@@ -2849,7 +2873,7 @@ private:
             return d;
         }
         if (qKind == 8) {
-            // M54: Element eines Tupels, ohne Sicht
+            // M54: Element eines Tupels oder ein ganzer Ort, ohne Sicht
             i64 d = reg(qVk, qTag);
             discard emit(Vo::TUPGET, d, qReg, qVk * 64 + qTag + 1, qIdx);
             return d;
@@ -3480,7 +3504,7 @@ private:
                 }
             }
             for (i64 i = 0; i < bound.length; i++) {
-                discard declareLent(bound[i], boundRegs[i], boundTys[i]);
+                bindCase(bound[i], boundRegs[i], boundTys[i], branch.kids[1]);
             }
             stmtList(branch.kids[1], false);
             closeScope();
@@ -3497,6 +3521,18 @@ private:
         }
         popExit(end, end);
         endTemps(m);
+    }
+
+    // Vereinbart die case-Bindung name vom Typ t, deren Sicht auf die Daten in r steht. Setzt der Zweig
+    // eine Bindung kopierbaren Typs (R-8.24), gehört ihr eine Kopie, die er wieder freigibt; der
+    // Enum-Wert bleibt, wie er ist
+    void bindCase(string name, i64 r, i64 t, Node body) mut {
+        if (t >= 0 && mayOwn(t) && c.p.uncopyable(c.live, t) == 0 && PlaceRt::valueWritten(body, name)) {
+            discard emit(Vo::PROMOTE, r, r, 0, 0);
+            declare(name, r, t);
+        } else {
+            discard declareLent(name, r, t);
+        }
     }
 
     // F-24 (R-8.24): Bindet der Zweig einen Borrow auf die Daten der Variante? Eine Bindung auf
@@ -3659,17 +3695,19 @@ private:
         discard pushExit(1);
         i64 start = here();
         openScope();
-        // M40: for (mut T x : mut c), und ein Durchlauf kann den Wert ersetzen (placeTy): Der Endwert
-        // von x geht auf jedem Weg aus dem Durchlauf an das Element bzw. an den Ort aus atMut
-        // (MutIterable)
-        bool back = mutable && !str && Program::flag(s, "mut") && placeTy(itemTy);
+        // M40, R-8.23: for (mut T x : mut c), und ein Durchlauf kann den Wert ersetzen (placeTy): Der
+        // Endwert von x geht auf jedem Weg aus dem Durchlauf an das Element bzw. an den Ort aus atMut
+        // (MutIterable). Leiht x das Objekt hinter einem Verweis dort (object), ist es eine Sicht
+        bool byMut = mutable && !str && Program::flag(s, "mut");
+        bool object = byMut && lendsObject(elemTy(ct), itemTy);
+        bool back = byMut && placeTy(itemTy);
         bool objPlace = !seq && back;
         i64 pv = objPlace ? reg(Vk::V, -1) : -1;
         i64 item = reg(ik, itag);
         i64 head = -1;
         if (seq) {
             head = emit(Vo::FORNEXT, item, cv, cursor, ik);
-            if (back && rawTy(itemTy)) {
+            if (back && !object && rawTy(itemTy)) {
                 // M54: ohne Sicht, was etwas besitzen kann (FORBACK legt es zurück)
                 i64 pl = reg(Vk::V, -1);
                 discard emit(Vo::PLACEAT, pl, cv, cursor, 1);
@@ -3677,7 +3715,7 @@ private:
             }
         } else if (objPlace) {
             head = emit(Vo::FOROBJNEXTPL, pv, cv, cursor, site * 4 + Vk::V);
-            discard emit(Vo::PLACEGET, item, pv, ik * 64 + itag + 1, 0);
+            discard emit(Vo::PLACEGET, item, pv, ik * 64 + itag + 1, object ? 1 : 0);
         } else {
             head = emit(mutable ? Vo::FOROBJNEXTMUT : Vo::FOROBJNEXT, item, cv, cursor, site * 4 + ik);
         }
@@ -3685,10 +3723,9 @@ private:
             // M63: for (X x : v) über geteilte Werte: x ist die Sicht auf den Platz, und die
             // Zelle ist für den Durchlauf gesperrt (wie ref X x = v[i]). Mit mut X x bleibt x
             // der Verweis: Geschrieben wird über den Pfad im Platz der Zelle
-            bool wr = mutable && Program::flag(s, "mut");
             i64 raw = reg(Vk::V, -1);
             discard emit(Vo::MOVV, raw, item, 0, 0);
-            if (!wr) {
+            if (!byMut) {
                 discard emit(Vo::OPEN, item, raw, 0, 0);
             }
             i64 olr = reg(Vk::V, -1);
@@ -3835,9 +3872,12 @@ private:
                 discard emit(Vo::TEMP, p, v, 0, 0);
                 i64 holds = lent ? holdPlace(e.kids[0], from) : 0;
                 // M63: copy(s) eines geteilten Werts liefert einen eigenen Wert vom Typ X
-                p = opened(p, typeOf(e.kids[0].id), false);
+                i64 st = typeOf(e.kids[0].id);
+                p = opened(p, st, false);
                 i64 d = reg(Vk::V, -1);
-                discard emit(Vo::COPY, d, p, 0, 0);
+                // Ein Typ-Parameter ist hier kopierbar (R-7.24): eine Kopie wie beim Zuweisen
+                bool open = st >= 0 && c.types.kind(c.types.core(st)) == TK::Param;
+                discard emit(Vo::COPY, d, p, open ? 1 : 0, 0);
                 release(holds);
                 i64 t = typeOf(e.id);
                 if (kindOf(t) != Vk::V) {
@@ -4967,14 +5007,20 @@ private:
                 mode = params[i].mode;
             }
             bool mutArg = mode == Mode::Mut && pt >= 0 && list.kids[i].text.contains("mut");
-            // ein mut-Argument mit Grundtyp leiht seinen Ort, bis der Endwert zurückgeschrieben ist
-            bool lend = lends(a, mode == Mode::Own || refTy(pt)) || (mutArg && primTy(typeOf(a.id)));
+            // R-8.19: Lässt sich der Wert ersetzen, leiht das Argument seinen Ort, bis der Endwert
+            // zurückgeschrieben ist, und nicht das Objekt hinter einem Verweis, der dort steht
+            i64 lentAs = mutArg ? lentPlace(typeOf(a.id), pt) : 0;
+            bool lend = lends(a, mode == Mode::Own || refTy(pt)) || lentAs > 0;
             bool full = whole || lateCall(list, i);
             i64 capAt = capIds.length;
             if (lend && (full || hasRange(a))) {
-                pathRefs(a, false, false);
+                if (lentAs == 1) {
+                    holderRefs(a, false);
+                } else {
+                    pathRefs(a, false, false);
+                }
             }
-            i64 v = mutArg ? placeArg(list, i, pt, lend) : -1;
+            i64 v = lentAs > 0 ? placeArg(list, i, pt) : -1;
             if (v < 0) {
                 v = plainArg(a, pt, mode == Mode::Own || (refTy(pt) && mode != Mode::Mut));
             }
@@ -4984,8 +5030,8 @@ private:
                 v = coerce(v, kindOf(pt), tagOf(pt));
             }
             v = settled(v, argsUpdate(list, i + 1));
-            if (lend) {
-                s.holds += hold(a, capAt, full, list.kids[i].text.contains("mut"), false);
+            if (lend && !(lentAs == 1 && PlaceRt::isName(a))) {
+                s.holds += hold(a, capAt, full, mutArg, false);
             }
             s.args.push(v);
             s.kinds.push(rk[v]);
@@ -5153,12 +5199,16 @@ private:
             i64 pt = fc >= 0 && i < c.live.nargs(fc) - 1 ? c.live.arg(fc, i) : -1;
             Mode mode = fc >= 0 && i < c.live.nmodes(fc) ? c.live.mode(fc, i) : Mode::Read;
             bool mutArg = mode == Mode::Mut && list.kids[i].text.contains("mut");
-            bool lend = lends(a, mode == Mode::Own || (mutArg && refTy(pt))) || (mutArg && primTy(typeOf(a.id)));
+            // wie in args
+            i64 lentAs = mutArg ? lentPlace(typeOf(a.id), pt) : 0;
+            bool lend = lends(a, mode == Mode::Own || (mutArg && refTy(pt))) || lentAs > 0;
             i64 capAt = capIds.length;
-            if (lend) {
+            if (lentAs == 1) {
+                holderRefs(a, false);
+            } else if (lend) {
                 pathRefs(a, false, false);
             }
-            i64 v = mutArg ? placeArg(list, i, pt, lend) : -1;
+            i64 v = lentAs > 0 ? placeArg(list, i, pt) : -1;
             if (v < 0) {
                 v = plainArg(a, pt, mode == Mode::Own);
             }
@@ -5166,8 +5216,8 @@ private:
                 v = coerce(v, kindOf(pt), tagOf(pt));
             }
             v = settled(v, argsUpdate(list, i + 1));
-            if (lend) {
-                s.holds += hold(a, capAt, true, list.kids[i].text.contains("mut"), false);
+            if (lend && !(lentAs == 1 && PlaceRt::isName(a))) {
+                s.holds += hold(a, capAt, true, mutArg, false);
             }
             s.args.push(v);
             s.kinds.push(rk[v]);
@@ -5215,7 +5265,8 @@ private:
                 v = boxed(v);
                 v = settled(v, PlaceRt::updates(target, true, true));
             }
-            i64 root = rootOf(target);
+            // Der Verweis in einer Variable lässt sich ersetzen, auch wenn sein Objekt gesperrt ist
+            i64 root = PlaceRt::isName(target) ? -1 : rootOf(target);
             if (root >= 0) {
                 discard emit(Vo::CHECKREAD, root, 1, 0, target.line);
             }

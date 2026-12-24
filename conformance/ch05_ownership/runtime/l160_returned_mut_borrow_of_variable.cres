@@ -5,6 +5,7 @@
 // return mut x; gibt den Ort zurück, den eine veränderbare Schleifen- oder ref-Variable hält: Wer über
 // das Ergebnis schreibt, schreibt in das Element, auch bei Grundtyp, string und Tupel und in einer
 // eigenen Klasse mit MutIterable. Der Index gilt, wie er beim Binden war, und wird einmal ausgewertet.
+// Bei einem kopierbaren Typ hat der Ort genau den Typ des Ergebnisses, auch in ?.
 using cres.core.MutIterable;
 
 class Item {
@@ -31,7 +32,10 @@ public:
     Item[] items = [new Item("a", 1), new Item("b", 2)];
     i64[] ns = [1, 2, 3];
     string[] ss = ["eins", "zwei"];
-    (i64, i64)[] pairs = [(1, 10), (2, 20)];
+    i64?[] ms = [null, 1, 2];
+    string?[] ts = ["eins", "zwei"];
+    (i64, i64)?[] pairs = [(1, 10), (2, 20)];
+    (i64, i64?)[] parts = [(1, 10), (2, null)];
     (i64, Item)[] rows = [(5, new Item("a", 1))];
     Ring ring = new Ring();
     i64 calls = 0;
@@ -46,8 +50,8 @@ public:
     }
 
     ref mut i64? int(i64 n) mut {
-        for (mut i64 x : mut ns) {
-            if (x == n) {
+        for (mut i64? x : mut ms) {
+            if (x != null && x == n) {
                 return mut x;
             }
         }
@@ -55,8 +59,8 @@ public:
     }
 
     ref mut string? text(i64 len) mut {
-        for (mut string s : mut ss) {
-            if (s.length == len && s.startsWith("z")) {
+        for (mut string? s : mut ts) {
+            if (s != null && s.length == len && s.startsWith("z")) {
                 s += "!";
                 return mut s;
             }
@@ -76,8 +80,8 @@ public:
     }
 
     ref mut (i64, i64)? pair(i64 k) mut {
-        for (mut (i64, i64) p : mut pairs) {
-            if (p.0 == k) {
+        for (mut (i64, i64)? p : mut pairs) {
+            if (p != null && p.0 == k) {
                 return mut p;
             }
         }
@@ -85,7 +89,7 @@ public:
     }
 
     ref mut i64? part(i64 key) mut {
-        for ((i64 k, mut i64 x) : mut pairs) {
+        for ((i64 k, mut i64? x) : mut parts) {
             if (k == key) {
                 return mut x;
             }
@@ -147,7 +151,7 @@ i32 main(string[] args) {
         print("int " + (x ?? 0).toString());
     }
     string text = "text " + (s.text(4) ?? "?");
-    print(text + " " + s.ss[1]);
+    print(text + " " + (s.ts[1] ?? "?"));
     U::set(mut s.bound(1), 21);
     print("bound " + s.ns[1].toString());
     U::add(mut s.boundText(0), "?");
@@ -156,7 +160,7 @@ i32 main(string[] args) {
         ref mut (i64, i64)? p = mut s.pair(2);
         if (p != null) { p.1 = 99; }
     }
-    print("pair " + s.pairs[1].0.toString() + " " + s.pairs[1].1.toString());
+    print("pair " + (s.pairs[1]?.0 ?? 0).toString() + " " + (s.pairs[1]?.1 ?? 0).toString());
     string part = "part " + (s.part(1) ?? 0).toString();
     print(part + " " + (s.part(9) ?? 0).toString());
     s.row(0).n = 8;

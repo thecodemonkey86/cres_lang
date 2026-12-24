@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.19, R-5.12
+// Aussage: R-5.7/f
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch ein nullbares Objekt gehört der Map; einen Wert ersetzt put).
+using cres.collections.Map;
+
+class Box {
+public:
+    i64 n = 1;
+}
+
+i32 main(string[] args) {
+    Map<string, Box?> m = new Map<string, Box?>();
+    m.put("a", new Box());
+    Box? old = take(mut m.at("a")); // FEHLER
+    print((old == null).toString());
+    return 0;
+}

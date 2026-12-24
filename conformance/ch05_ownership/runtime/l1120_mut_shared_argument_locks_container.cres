@@ -1,0 +1,40 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-8.19, R-5.9, V-1, V-2
+// Aussage: R-8.19/t
+// Erwartet: Ausgabe "~1\n7 7\nset 8\n~8"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for writing"
+// mut shared Box leiht den Ort des Verweises. Liegt er in einem geteilten Objekt, ist dieses für den Aufruf
+// schreibend gesperrt: Der gerufene Code kann den Verweis über den Parameter ersetzen, aber nicht über einen
+// anderen Halter; sonst gäbe er das Objekt frei, das er gerade benutzt.
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~" + n.toString()); }
+}
+
+class Hold {
+public:
+    shared Box b = new Box(1);
+}
+
+class U {
+public:
+    static void set(mut shared Box q, i64 n) { q = new Box(n); }
+    static void both(mut shared Box q, shared Hold h) {
+        q.n = 8;
+        print("set " + q.n.toString());
+        h.b = new Box(3);
+        q.n = q.n + 1;
+        print("after " + q.n.toString());
+    }
+}
+
+i32 main(string[] args) {
+    shared Hold x = new Hold();
+    shared Hold y = x;
+    U::set(mut x.b, 7);
+    print(x.b.n.toString() + " " + y.b.n.toString());
+    U::both(mut x.b, y);
+    print("end");
+    return 0;
+}

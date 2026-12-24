@@ -100,7 +100,7 @@ R-4.51/f to /n stand in Chapter 5, Section "Local slices". Decision: §24e (15.1
 |---|---|---|
 | R-4.52/a | Before a copyable type `shared` changes nothing: assignment, passing, field and element copy the value, also for `T?` and tuples of copyable parts (F-22). | runtime |
 | R-4.52/b | `same` of two such values is `false`. | runtime |
-| R-4.52/c | This holds for the write permission of a place too: below a `const` variable, an ordinary parameter, a loop variable without `mut`, a `case` binding, a variable captured by an `own` lambda and a value result an element is not writable, even if the type is `shared` before a copyable tuple. | rejected |
+| R-4.52/c | This holds for the write permission of a place too: below a `const` variable, an ordinary parameter, a loop variable without `mut`, a variable captured by an `own` lambda and a value result an element is not writable, even if the type is `shared` before a copyable tuple; a `case` binding is a value of its own, as without `shared` (R-8.24/i). | rejected |
 | R-4.52/d | Likewise for the loans: a borrow of `t.i` does not lock `t.j`; where the element is a place without `shared`, the assignment writes to it. | runtime |
 | R-4.52/e | If the type names a type parameter, generic code may do with a place only what is allowed with and without a shared value: writing to an element requires the write permission without `shared`, a borrow of one element locks all of them. | rejected |
 | R-4.52/f | A `mut` method on a value of type `shared T` is allowed in generic code, also through a parameter, a `const` variable and a loop variable; every holder sees the change. | runtime |
@@ -127,6 +127,7 @@ R-4.51/f to /n stand in Chapter 5, Section "Local slices". Decision: §24e (15.1
 | R-5.3/c | `ref C`, `mut C` and `this` have no storage type and are not moved. | rejected |
 | R-5.3/d | Nothing is moved out of fields; `replace` and `take` serve instead (V-3). | rejected |
 | R-5.3/e | Elements are taken out of a vector only through `mut` methods such as `pop()` and `remove(i)` that return `own T` (Chapter 5, Section 7). | rejected |
+| R-5.3/f | Nothing is moved out of a static constant or its parts (R-7.3, R-8.18); `copy` yields a value of its own, `ref` and a parameter without `own` borrow it. | rejected, runtime |
 
 ### R-5.7 Replace
 
@@ -137,7 +138,7 @@ R-4.51/f to /n stand in Chapter 5, Section "Local slices". Decision: §24e (15.1
 | R-5.7/c | `e` is checked first, then the place: `replace(mut x.f, f(x))` is an error if the parameter of `f` is declared with `own` (in the calculus `replace(x.f, f(move x))`). | rejected |
 | R-5.7/d | `take(mut x.f)` exists only for nullable fields; it means `replace(mut x.f, null)`. | runtime, rejected |
 | R-5.7/e | Since M54 the same holds for tuple elements: `replace(mut t.i, new)` and `take(mut t.i)` (V-3). | runtime |
-| R-5.7/f | `replace` and `take` take every place that may be a `mut` argument and whose value may be replaced: a variable, a field, an element, a tuple element, a borrow or a result `ref mut T` of a primitive type or `string`; not the object behind a `mut` parameter, a `ref mut` binding, a loop variable with `mut` or a result `ref mut T` (V-3, F-4). | runtime |
+| R-5.7/f | `replace` and `take` take every place that may be a `mut` argument and whose value may be replaced: a variable, a field, an element, a tuple element, a borrow or a result `ref mut T` of a copyable type (R-5.26); not the object behind a `mut` parameter, a `ref mut` binding, a loop variable with `mut` or a result `ref mut T` (V-3, F-4). | runtime, rejected |
 | R-5.7/g | An expression with `?.` is no place for `replace` and `take`, as for a `mut` argument (R-6.16): `take(mut a?.f)` and `replace(mut a?.f, e)` are errors, also under parentheses, an element or behind `as` (M59). | rejected |
 
 ### R-5.9 Borrow argument
@@ -151,6 +152,10 @@ R-4.51/f to /n stand in Chapter 5, Section "Local slices". Decision: §24e (15.1
 | R-5.9/e | An argument that is not a place borrows every place from which its value can come: both sides of `b ? x : y` and `x ?? y`, for a path behind `(x as C)` the place `x`. The same holds for receivers and for sources of loops. | rejected, runtime |
 | R-5.9/f | An argument of a primitive type or `string`, also nullable, is a copy and borrows nothing. | runtime |
 | R-5.9/g | Both arguments of `same` are borrowed, the first one while the second is evaluated. | rejected, runtime |
+| R-5.9/h | `replace` and `take` require `mut` at their first argument; at every other argument of a built-in function `mut` is an error. | rejected |
+| R-5.9/i | The place of a `mut` argument of a copyable type has exactly the type of the parameter, also in `?` and in the form of ownership; for another type, the type at the place may be narrower (subclass, without `?`, `shared P` for `mut P`). | rejected, accepted |
+| R-5.9/j | `mut shared P` borrows the place of the reference and does not lock the object; `mut P` borrows the object behind it and locks it (V-1). | runtime |
+| R-5.9/k | A narrowed variable fits `mut` with its narrow and with its declared type; with the declared one its narrowing ends (R-6.11). | runtime, rejected |
 
 ### R-5.10 Call
 
@@ -198,6 +203,7 @@ R-4.51/f to /n stand in Chapter 5, Section "Local slices". Decision: §24e (15.1
 | R-5.17/l | The operands of a comparison of objects, the source of `copy`, a called function value and the argument of a built-in method that calls code of the program also lock the `shared` object in which they lie for reading until the operation ends, also through an exception. | runtime |
 | R-5.17/m | Every root locks on its own: a further path with a `shared` root of its own in an argument or in the source of a loop is locked while its index or its bounds are evaluated. | runtime |
 | R-5.17/n | An argument, a receiver and the source of a loop lock their `shared` object as soon as their value is known, arguments thus from left to right. Writing and reading in their index and their bounds check the locks as in any other expression. | runtime |
+| R-5.17/o | The place of `ref mut T x = mut p;` with a copyable `T` has exactly the type `T` (R-5.9/i). | rejected |
 
 R-5.17/e stands in Chapter 8 (R-8.16; Design Decisions §17, "Named local borrows"); R-5.17/g, /h, /l and /m in Chapter 5, Section "Locks for paths through `shared` references" (§24e, 16.12.2026; /l and /m §24m, 23.12.2026), R-5.17/n in Section "Locks for ranges" (§24m, 23.12.2026).
 
@@ -214,9 +220,10 @@ R-5.17/e stands in Chapter 8 (R-8.16; Design Decisions §17, "Named local borrow
 | R-5.23/g | Likewise a result `ref T` whose receiver starts from `this`, and a place below it (V-13.6). | runtime, rejected |
 | R-5.23/h | A choice `b ? x : y` or `x ?? y` starts from `this` if both sides do; `null` is allowed with a result `ref T?`, except in a static method. | runtime, rejected |
 | R-5.23/i | Behind a `shared` reference no borrow starts from `this` any more, not even the reference itself (V-2). | rejected |
-| R-5.23/j | `return mut e;` requires of `e` what a `mut` argument requires: no choice, no `null`, no read-only binding. A mutable variable of a primitive type or `string` returns its place, not a copy. | runtime, rejected |
+| R-5.23/j | `return mut e;` requires of `e` what a `mut` argument requires: no choice, no `null`, no read-only binding. A mutable variable of a copyable type returns its place, not a copy, and the place has exactly the type of the result (R-5.9/i). | runtime, rejected |
+| R-5.23/k | A `case` binding that the branch sets is a value of its own of the branch and no longer starts from `this`; for `return mut` a `case` binding is never a place (R-8.24). | rejected |
 
-R-5.23/a and /f to /j stand in Chapter 5, Section 4.4 ("Where a returned borrow comes from", §24m, 23.12.2026).
+R-5.23/a and /f to /k stand in Chapter 5, Section 4.4 ("Where a returned borrow comes from", §24m, 23.12.2026), R-5.9/i to /k and R-5.17/o in the section "The type at the place" (24.12.2026).
 
 ### R-5.24 Borrow call and write permission of a result
 
@@ -238,7 +245,7 @@ R-5.23/a and /f to /j stand in Chapter 5, Section 4.4 ("Where a returned borrow 
 | R-5.24/n | If there is a `shared` reference on the path below the result, the binding also locks the object behind it until the end of the block and keeps it alive. | runtime |
 | R-5.24/o | A range as a `mut` argument (`f(mut v[0..2])`) borrows `v` mutably while the call runs and requires a writable `v`. | rejected |
 | R-5.24/p | The arguments of a lambda that is called directly follow the same rules as those of a method (R-10.17). | rejected |
-| R-5.24/q | A result `ref mut T` with a primitive type or `string` is the place, not a copy; it can be bound, passed as a `mut` argument or be the element of `for (mut …)` over `MutIterable`. | runtime |
+| R-5.24/q | A result `ref mut T` of a copyable type is the place, not a copy; it can be bound, passed as a `mut` argument, replaced with `replace` and `take` or be the element of `for (mut …)` over `MutIterable`. | runtime |
 | R-5.24/r | The place lives as long as the loan on the receiver; during that time the receiver can neither grow nor shrink. | rejected |
 | R-5.24/s | A result `ref T` with a primitive type or `string` stays a copy. | runtime |
 | R-5.24/t | Directly through a result `ref T` and through a `ref` variable, the object behind a `shared` field stays read-only too (`s.peek().leaf.bump();`); a copy of the reference is writable (F-10). | rejected |
@@ -366,9 +373,9 @@ Decisions: §14 (`const` applies deeply), §24e (elements of a `const` variable)
 | R-8.19/j | An assignment to a local slice after its declaration is an error. | rejected |
 | R-8.19/k | An assignment to a call is an error. | rejected |
 | R-8.19/l | An ordinary parameter (without `mut` and `own`) is read-only, also a primitive one. | rejected |
-| R-8.19/m | A `mut` parameter of a primitive type or `string` is writable, and every assignment takes effect at the caller's place. | runtime |
+| R-8.19/m | A `mut` parameter of a copyable type (R-5.26) is writable, and every assignment takes effect at the caller's place. | runtime |
 | R-8.19/n | The caller sees the value assigned last on every way out of the call, also after a `return` in the middle of the body and after an exception. | runtime |
-| R-8.19/o | A `mut` parameter of an object type, also nullable (`T?`, F-2), changes the object through its fields and `mut` methods; the object itself cannot be replaced, not even by `null` (R-5.12). | runtime, rejected |
+| R-8.19/o | A `mut` parameter of a type that is not copyable (object, vector, array, function value, enum with data, tuple with such a part), also nullable (`T?`, F-2), changes the object through its fields and `mut` methods; the object itself cannot be replaced, not even by `null` (R-5.12). | runtime, rejected |
 | R-8.19/p | An `own` parameter is writable and belongs to the method. | accepted |
 | R-8.19/q | The argument for a `mut` parameter is a writable place: a variable, a field, an element or a call with the result `ref mut T`. | runtime, rejected |
 | R-8.19/r | For a parameter `mut Slice<T>` the argument may also be a range of a writable source; it borrows the source mutably for the duration of the call. | runtime |
@@ -382,10 +389,13 @@ Decisions: §14 (`const` applies deeply), §24e (elements of a `const` variable)
 | R-8.19/z | In `for (mut T x : mut c)`, `x` is writable, and every assignment takes effect at the element, on every way out of the iteration. | runtime |
 | R-8.19/aa | `ref mut T x = mut place;` is writable: `x = v;`, `x += v;`, `x++` and `f(mut x)` change the place, also when the block ends with an exception. | runtime |
 | R-8.19/ab | `ref T x = place;` stays read-only. | rejected |
-| R-8.19/ac | With an object type, also nullable (`T?`, F-2), a `ref mut` variable changes the object through its fields and `mut` methods; the object cannot be replaced, not even by `null` (R-5.12). | runtime, rejected |
+| R-8.19/ac | With a type that is not copyable, also nullable (`T?`, F-2), a `ref mut` variable changes the object through its fields and `mut` methods; the object cannot be replaced, not even by `null` (R-5.12). | runtime, rejected |
 | R-8.19/ad | A call is not an assignment target, also not with the result `ref mut T`: `counts.at(key) += 1;` is an error. | rejected |
 | R-8.19/ae | The place is bound first (`ref mut i64 n = mut counts.at(key); n += 1;`) or passed as a `mut` argument (`inc(mut counts.at(key))`). | runtime |
-| R-8.19/af | In generic code R-8.19/m holds for `mut T x` if the type argument is a primitive type or `string`: what `f(mut x)` changes is afterwards at the caller's place. | runtime |
+| R-8.19/af | In generic code R-8.19/m holds for `mut T x` with every copyable type argument: what `f(mut x)` changes is afterwards at the caller's place. | runtime |
+| R-8.19/ag | A loop variable over a chain and the name of a part are read-only, also when they own the value; they can be moved (R-13.113, R-13.116). | rejected, runtime |
+| R-8.19/ah | `mut shared P x` is the place of the reference: `x = e;` and `replace(mut x, e)` replace the caller's reference and not the object. | runtime |
+| R-8.19/ai | The result of `as` is a borrow or `null` and no place for `replace` and `take`. | rejected |
 
 Decisions: §21 (R-8.19 made precise on 8.12.2026), §24c (primitive places, M40), §24e (tuples as places and temporary values, 15.12.2026).
 
@@ -403,14 +413,15 @@ Decisions: §21 (R-8.19 made precise on 8.12.2026), §24c (primitive places, M40
 |---|---|---|
 | R-8.23/a | `c` is borrowed read-only for the whole loop; `x` is a reading borrow on the element (primitive values and strings: a copy) and read-only. | rejected |
 | R-8.23/b | With `for (mut T x : mut c)` the collection and the element are borrowed mutably. | runtime |
-| R-8.23/c | With a primitive type or `string` as `T`, `x` is the place of the element: every assignment to `x` takes effect at the element, on every way out of the iteration. | runtime |
+| R-8.23/c | With a copyable type as `T`, `x` is the place of the element: every assignment to `x` takes effect at the element, on every way out of the iteration. | runtime |
 | R-8.23/d | Over a `string`, `for (mut char ch : mut s)` is an error: its characters are not places. | rejected |
 | R-8.23/e | During the loop, `c` cannot grow or shrink. | rejected |
-| R-8.23/f | In a decomposition with `mut` over a fixed array, a vector or a slice of tuples, a part with `mut` is the place of its element (primitive type, `string`) or a `ref mut` borrow; parts without `mut` stay read-only. | runtime, rejected |
+| R-8.23/f | In a decomposition with `mut` over a fixed array, a vector or a slice of tuples, a part with `mut` is the place of its element (copyable type) or a `ref mut` borrow; parts without `mut` stay read-only. | runtime, rejected |
 | R-8.23/g | `mut` before a part requires `mut` before the source. | rejected |
 | R-8.23/h | Over a chain, over entries, over a class with `Iterable` or `MutIterable` and in a decomposing lambda parameter, `mut` is an error. | rejected |
 | R-8.23/i | `for (mut T x : c)` without `mut` before the source is an error. | rejected |
 | R-8.23/j | Over elements of a collection of a type `T` that is not copyable, a loop variable or a part of a decomposition with the type `shared T` is an error; over elements of type `shared T`, a loop variable of this type holds a reference of its own. | runtime, rejected |
+| R-8.23/k | In `for (mut T x : mut c)`, `T` is exactly the element type if that is copyable (R-5.9/i). | rejected |
 
 Only the parts of R-8.23 about places; the sources of the loop and decomposition without `mut` are in the chapter.
 
@@ -426,6 +437,7 @@ Only the parts of R-8.23 about places; the sources of the loop and decomposition
 | R-8.24/f | The same name does not appear twice in one label. | rejected |
 | R-8.24/g | A constant is a label if its declared type converts implicitly to the type of the `switch`; whether its value would fit does not count. | runtime, rejected |
 | R-8.24/h | If the subject is a choice (`b ? x : y`, `x ?? y`) or a result `ref T` on a choice, R-8.24/a holds for both sides. | rejected, runtime |
+| R-8.24/i | A binding of a copyable type may be set by the branch, also in one element, as a `mut` argument, with `ref mut`, `replace` and `take`; the value of the enum stays as it is. A binding of any other type is no target. | runtime, rejected |
 
 Only these parts of R-8.24; duplicate labels, exhaustiveness and equal bindings of several labels are in the chapter. Decisions: §24k (F-24, 22.12.2026), §24l (22.12.2026).
 
@@ -562,6 +574,13 @@ The combination tests (`cres-compiler/combos.py`) build small cases from five di
 | elem | `obj` | own object `Box` |
 | elem | `nobj` | nullable object `Box?` |
 | elem | `vec` | vector `i64[]` (source of a loop or a range; M59) |
+| elem | `ni64` | nullable primitive type `i64?` (copyable; with the six below only the write permission of the whole value, 24.12.2026) |
+| elem | `enum` | enum without data `Color` (copyable) |
+| elem | `sbox` | reference `shared Box` (copyable) |
+| elem | `pair` | tuple `(i64, string)` (copyable) |
+| elem | `func` | function value `Func<i64>` |
+| elem | `data` | enum with data `Blob` |
+| elem | `btup` | tuple with an owned part `(Box, i64)` |
 | effect | `none` | none |
 | effect | `index` | index with an effect `v[k++]` |
 | effect | `rhs_same` | the right-hand side changes the same place (`P = P++ + 1;`, `P += P++;`) |
@@ -604,7 +623,7 @@ F-1 to F-13 were decided on 17.12.2026 (Design Decisions §24f), F-14 and F-15 o
 | F-1 | R-4.49/k against R-8.18/b, R-8.18/c; cases `const_local/field/*` with a writing operation and `const_local/{elem,paren,nested}/{mut_method,mut_arg,refmut_bind}/{obj,nobj}` (model: open) | laid down contradictorily | R-8.18 says `const` applies deeply: no fields are set and no `mut` methods are called through the variable. R-4.49 says the fields of an object in an element of a `const` variable "stay writable like those of an object in the variable itself", §24e "as writable as". By R-8.18/c the fields of an object in the variable itself are exactly not writable. Is `t.0.v = 7;` (and `t.0.bump()`, `inc(mut t.0)` with an object) allowed for `const (HI, i64) t`? | Align R-4.49 with R-8.18: "The fields of an object in an element of a `const` variable are as little writable as those of an object in the variable itself (R-8.18: `const` applies deeply)." If it is meant otherwise, R-8.18 must name the exception itself. | Adopted: `const` applies deeply, also to fields of an object in an element (R-4.49/k, R-8.18/e). Both checkers also accepted `t.v = 7;` through a field of a `const` variable; fixed. |
 | F-2 | `*/*/refmut_bind/nobj/*` (model: error on the line `b = null;`); `*/*/assign/nobj/*` and `take` with `self` under `param_mut`, `refmut_bind`, `loop_mut`, `map_at`, `call_refmut` (model: error); R-8.19/o, R-8.19/ac, R-5.12/a | not laid down | R-8.19/o and R-8.19/ac forbid replacing the object behind a `mut` parameter or a `ref mut` variable "of an object type"; Chapter 5 gives the reason with subtyping (through a `mut` borrow only fields are set, the whole object is never replaced). The chapters do not say explicitly that a nullable object type `Box?` is an object type in this sense; the model assumes it, because the reason holds just as well. Then `b = null;` after `ref mut Box? b = mut P;` is an error in every case, and the cases `refmut_bind/nobj` check only that line. (The helper `U::incN` in `combos.py` no longer replaces the object since 16.12.2026.) | Write "object type, also nullable (`T?`)" in R-8.19. In `combos.py` make the write line of `refmut_bind` for `nobj` `if (b != null) { b.n += 100; }`, so that the cases check the place `P` again. | Adopted: R-8.19/o and R-8.19/ac say "also nullable"; `combos.py` writes through `b` with `if (b != null) { b.n += 100; }`. |
 | F-3 | `map_at`, `call_refmut` with `incdec` on `R.0`; `S++` under a call or a temporary value with `rhs_sibling`; R-8.8/a, R-5.24/h, R-4.49/r, R-8.19/v (model: error) | not laid down | R-8.8 allows "an element" as the operand of `++`, and R-4.49/g counts `t.i++` among the write forms. R-5.24/h, R-4.49/r and R-8.19/v speak only of "assignment targets" or "targets". Is `m.at(1).0++` or `h.get().1++` an error? The model treats the operand of `++`/`--` like an assignment target (R-8.12 names both side by side, R-4.46 treats `x++` like `x += 1`). | Add to R-8.8: "The operand is subject to the same restrictions as an assignment target (R-8.19)." | Adopted (R-8.8/e). |
-| F-4 | `replace`/`take` with a variable, a vector element, a borrow with a primitive type or a result `ref mut T` as the argument (`replace(mut t, 7)`, `take(mut v[0])`, `replace(mut h.at(), 7)`); R-5.7, V-3, R-8.19/q (model: allowed, except for the object behind a borrow) | not laid down | V-3 and R-5.7 name only fields and, since M54, tuple elements. R-8.13 calls `replace` and `take` built-in functions whose argument is `mut`, and R-8.19/q says what a `mut` argument may be. Does `replace` apply to every place that may be a `mut` argument? | State in R-5.7 (or V-3): "`replace` and `take` take every place that may be a `mut` argument and whose value may be replaced: a variable, a field, an element, a tuple element, a borrow or a result `ref mut T` with a primitive type or `string`; not the object behind a `mut` parameter, a `ref mut` binding, a loop variable with `mut` or a result `ref mut T`." As of M55: both checkers now reject replacing the object behind a borrow with `replace` or `take` (R-8.19/o, R-8.19/ac; tests `n142`–`n146` in Chapter 5); before, they accepted it and the object then had two owners. The rest of the question stays open. | Adopted (V-3, R-5.7/f). |
+| F-4 | `replace`/`take` with a variable, a vector element, a borrow with a primitive type or a result `ref mut T` as the argument (`replace(mut t, 7)`, `take(mut v[0])`, `replace(mut h.at(), 7)`); R-5.7, V-3, R-8.19/q (model: allowed, except for the object behind a borrow) | not laid down | V-3 and R-5.7 name only fields and, since M54, tuple elements. R-8.13 calls `replace` and `take` built-in functions whose argument is `mut`, and R-8.19/q says what a `mut` argument may be. Does `replace` apply to every place that may be a `mut` argument? | State in R-5.7 (or V-3): "`replace` and `take` take every place that may be a `mut` argument and whose value may be replaced: a variable, a field, an element, a tuple element, a borrow or a result `ref mut T` with a primitive type or `string`; not the object behind a `mut` parameter, a `ref mut` binding, a loop variable with `mut` or a result `ref mut T`." As of M55: both checkers now reject replacing the object behind a borrow with `replace` or `take` (R-8.19/o, R-8.19/ac; tests `n142`–`n146` in Chapter 5); before, they accepted it and the object then had two owners. The rest of the question stays open. | Adopted (V-3, R-5.7/f); since 24.12.2026 for every copyable type instead of only a primitive type and `string`. |
 | F-5 | `const_local/self/move/obj/none` (model: accepted) | not laid down | May one move out of a `const` variable (`const Box t = …; Box o = t;`)? R-8.18 forbids only reassignment, `mut` methods and setting fields; afterwards the object would be changeable through `o`. | Allow it explicitly: "Moving out of a `const` variable is allowed; the new owner decides about mutability." Or forbid it explicitly if `const` is to protect the value for its whole lifetime. | Allowed (R-8.18/f). |
 | F-6 | `map_at/*/ref_bind/*`, `call_refmut/*/ref_bind/*`; R-5.24/i (model: allowed) | not laid down | R-5.24/i: "`ref` and `ref mut` bind a result `ref T` or `ref mut T` respectively". May `ref` bind a result `ref mut T` for reading (`ref i64 b = m.at(1);`)? "respectively" can be read as a pairing. | "`ref` binds a result `ref T` or `ref mut T`, `ref mut` only a result `ref mut T`; the loan on the receiver has the mode of the method." | Adopted (R-5.24/i). |
 | F-7 | R-8.8/c | laid down contradictorily | The German version of R-8.8 says "Der Operand wird nur einmal ausgewertet" (the operand is evaluated only once), the English one does not. The model follows the German one (`v[k++]++` increments `k` once). | Add the sentence to the English version. As of M55: done, the sentence is now in the English version too. | Done in M55. |

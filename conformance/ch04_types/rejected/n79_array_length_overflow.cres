@@ -1,15 +1,15 @@
 // Konformitätstest Kapitel 4 – muss abgelehnt werden.
-// Regel: R-4.30
-// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (200 passt nicht in i8).
+// Regel: R-7.3, R-4.14, R-4.30
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (200 passt nicht in i8; gemeldet wird die Konstante, nicht die Länge).
 class Config {
 public:
     static const i8 A = 100;
-    static const i8 N = A + A;
+    static const i8 N = A + A; // FEHLER
 }
 
 class User {
 public:
-    static void f(i32[Config::N] a) { } // FEHLER
+    static void f(i32[Config::N] a) { }
 }
 
 i32 main(string[] args) {

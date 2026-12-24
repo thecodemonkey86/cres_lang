@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 6 – Laufzeit.
+// Regel: R-6.11, R-6.14, R-5.9
+// Aussage: R-5.9/k
+// Erwartet: Ausgabe "2\ntrue\n22"; Exit-Code 0
+// Eine verengte Variable lässt sich mit ihrem engen und mit ihrem weiten Typ als mut übergeben. Mit dem engen
+// bleibt sie verengt, mit dem weiten endet die Verengung, und eine neue Prüfung verengt sie wieder.
+class U {
+public:
+    static void inc(mut i64 x) { x++; }
+    static void flip(mut i64? x) { x = x == null ? 10 : null; }
+}
+
+i32 main(string[] args) {
+    i64? a = 1;
+    if (a != null) {
+        U::inc(mut a);
+        i64 b = a;
+        print(b.toString());
+        U::flip(mut a);
+        print((a == null).toString());
+        U::flip(mut a);
+        if (a != null) {
+            U::inc(mut a);
+            {
+                ref mut i64 r = mut a;
+                r = r * 2;
+            }
+            b = a;
+            print(b.toString());
+        }
+    }
+    return 0;
+}

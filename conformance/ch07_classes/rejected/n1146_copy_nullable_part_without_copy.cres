@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.11
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch unter ? und in einem inneren Array braucht der Teil ein copy).
+class A {
+public:
+    string s;
+    constructor(string s) { this.s = s; }
+}
+
+
+i32 main(string[] args) {
+    A?[2][] v = [[null, new A("a")]];
+    A?[2][] w = copy(v); // FEHLER
+    print(w.length.toString());
+    return 0;
+}

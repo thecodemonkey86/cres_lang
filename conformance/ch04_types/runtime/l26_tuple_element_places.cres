@@ -28,6 +28,7 @@ public:
 class U {
 public:
     static void inc(mut i64 x) { x += 1; }
+    static void incShort(mut i16 x) { x += 1; }
     static void grow(mut string s) { s = s + "+"; }
     static void touch(mut Box b) { b.n += 100; }
 }
@@ -69,7 +70,7 @@ i32 main(string[] args) {
     w[1].2 = w[1].2 + w[0].2;
     w[1].3 = 'c';
     w[0].4 = !w[0].4;
-    U::inc(mut w[1].1);
+    U::incShort(mut w[1].1);
     print($"{w[0].0} {w[0].1} {w[1].2} {w[1].3} {w[0].4} {w[1].1}");
     (i64, i64) acc = (0, 0);
     i64[] xs = [1, 2, 3];

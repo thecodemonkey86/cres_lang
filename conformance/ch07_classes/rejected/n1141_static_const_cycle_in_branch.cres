@@ -1,0 +1,8 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.3, R-12.8
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch ein Zweig, der nicht ausgewertet wird, zählt für den Kreis).
+class K {
+public:
+    static const bool SMALL = true;
+    static const i32 N = SMALL ? 1 : N * 2; // FEHLER
+}

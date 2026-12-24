@@ -1,0 +1,72 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.9, R-7.24, V-1
+// Erwartet: Ausgabe "3\n5\n113\n711\n~5"; Exit-Code 0
+// mut T mit T = Box leiht das Objekt, nicht den Ort: Die konkrete Methode hinter der Schnittstelle und der
+// Funktionswert ändern es, auch wenn sie dazwischen selbst Grundwerte mit mut übergeben. Mit T = i64 ist
+// dasselbe mut T der Ort des Werts.
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~" + n.toString()); }
+    void run(Func<void> f) mut { n++; f(); }
+}
+
+
+mixin Op<T> {
+    void f(mut T x);
+}
+
+class Boxes {
+    import Op<Box>;
+public:
+    constructor() {}
+    void g(mut i64 n) { n = n + 40; }
+    void f(mut Box x) {
+        i64 n = 1;
+        g(mut n);
+        x.n++;
+        g(mut n);
+    }
+}
+
+class Numbers {
+    import Op<i64>;
+public:
+    constructor() {}
+    void f(mut i64 x) { x = x * 10 + 1; }
+}
+
+class Run {
+public:
+    static void go<T>(Op<T> op, mut T x) {
+        op.f(mut x);
+        op.f(mut x);
+    }
+    static void call<T>(Func<mut T, void> f, mut T x) {
+        f(mut x);
+        f(mut x);
+    }
+}
+
+i32 main(string[] args) {
+    Box b = new Box(1);
+    Boxes a = new Boxes();
+    Run::go(a, mut b);
+    print(b.n.toString());
+    Run::call((mut Box x) => {
+        i64 k = 2;
+        a.g(mut k);
+        x.n++;
+        a.g(mut k);
+    }, mut b);
+    print(b.n.toString());
+    i64 n = 1;
+    Run::go(new Numbers(), mut n);
+    Run::call((mut i64 x) => { x++; }, mut n);
+    print(n.toString());
+    shared i64[] v = [7];
+    Run::go(new Numbers(), mut v[0]);
+    print(v[0].toString());
+    return 0;
+}

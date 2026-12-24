@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.19, R-13.113
+// Aussage: R-8.19/ag
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (x++ änderte nur die Kopie, nicht den Lauf der Kette).
+i32 main(string[] args) {
+    for (i64 x : Seq::range(0, 2)) {
+        x++; // FEHLER
+        print(x.toString());
+    }
+    return 0;
+}

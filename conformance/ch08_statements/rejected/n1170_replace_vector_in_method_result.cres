@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.19, R-5.12
+// Aussage: R-5.7/f
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (über das Ergebnis ref mut i64[] darf der Vektor verändert, aber nicht ersetzt werden).
+class K {
+public:
+    i64[] f = [1];
+    constructor() {}
+    ref mut i64[] at() mut { return mut f; }
+}
+
+i32 main(string[] args) {
+    K k = new K();
+    k.at().push(2);
+    i64[] old = replace(mut k.at(), [3]); // FEHLER
+    print(old.length.toString());
+    return 0;
+}

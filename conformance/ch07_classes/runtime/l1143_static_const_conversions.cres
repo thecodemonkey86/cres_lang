@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.3, R-4.5, R-4.9, R-4.10, R-4.12, R-4.14
+// Erwartet: Ausgabe "127 10000 200 2000000 1.1 true 8 3 6 100 100 9223372036854775807 c -2147483648 -9223372036854775808 Infinity 5 2"; Exit-Code 0
+// Der Wert einer Konstante wird mit den Typen und Regeln der Laufzeit bestimmt: Weitung,
+// gemeinsamer Typ beider Zweige, cast, Grenzwerte der Typen, Längen und Elemente.
+enum Color { Red = 1, Green = 5 }
+enum Plain { A, B, C }
+
+class K {
+public:
+    static const i8 A = 100;
+    static const i8 B = 27;
+    static const i8 SUM = A + B;
+    static const i32 WIDE = cast<i32>(A) * 100;
+    static const i64 CHOICE = (true ? A : WIDE) * 2;
+    static const i64 BOTH = (A == 100 ? WIDE : A) * 200;
+    static const f32 SHORT = cast<f32>(0.1) + 1;
+    static const bool SAME = SHORT == cast<f32>(1.1);
+    static const byte MASK = cast<byte>(cast<ui8>(200)) & cast<byte>(cast<ui8>(15));
+    static const i64 CHARS = "äöü".length;
+    static const i64 BYTES = "äöü".byteLength;
+    static const (i64, f64) PAIR = (A, A);
+    static const i64 MAX = i64::MAX / 2 * 2 + 1;
+    static const char LAST = "abc"[2];
+    static const i32 LOW = -2147483648;
+    static const i64 LOWEST = cast<i64>(-9223372036854775808.0);
+    static const f64 ENDLESS = 1.0 / 0.0;
+    static const i32 GREEN = cast<i32>(Color::Green);
+    static const i32 PLACE = cast<i32>(Plain::C);
+}
+
+i32 main(string[] args) {
+    print($"{K::SUM} {K::WIDE} {K::CHOICE} {K::BOTH} {K::SHORT} {K::SAME} {cast<ui8>(K::MASK)} {K::CHARS} {K::BYTES} "
+        + $"{K::PAIR.0} {K::PAIR.1} {K::MAX} {K::LAST} {K::LOW} {K::LOWEST} {K::ENDLESS} {K::GREEN} {K::PLACE}");
+    return 0;
+}

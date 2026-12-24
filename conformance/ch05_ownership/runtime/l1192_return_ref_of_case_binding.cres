@@ -1,0 +1,69 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.23, R-8.24
+// Erwartet: Ausgabe "1 10 o 0 111\nabcabc abco!abco! 44 90\n~9\n~9\n~1"; Exit-Code 0
+// Eine Bindung, die der Zweig nicht setzt, ist eine Ansicht der Daten und darf als ref zurückgegeben werden; ob ein
+// anderer Zweig dieselbe Bindung setzt, spielt keine Rolle. Ein gesetzter Wert lässt sich als Kopie zurückgeben.
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~" + n.toString()); }
+    void run(Func<void> f) mut { n++; f(); }
+}
+
+
+enum E { Pair((shared Box, i64) p), Text(string s, i64 n), Empty }
+
+class K {
+    E e;
+    (shared Box, i64) spare;
+    string other = "o";
+    i64 none = 0;
+public:
+    constructor(own E e) {
+        this.e = e;
+        spare = (new Box(9), 90);
+    }
+    ref (shared Box, i64) pair() {
+        switch (e) {
+            case E::Pair(p): return p;
+            default: return spare;
+        }
+    }
+    ref string text() {
+        switch (e) {
+            case E::Text(s, n): return s;
+            default: return other;
+        }
+    }
+    ref i64 number() {
+        switch (e) {
+            case E::Text(s, n):
+                s = s + "!";
+                return n;
+            default: return none;
+        }
+    }
+    string changed() {
+        switch (e) {
+            case E::Text(s, n):
+                s = s + other + "!";
+                return s;
+            case E::Pair(p):
+                p.1 = p.1 + 1;
+                return p.0.n.toString() + p.1.toString();
+            default: return other;
+        }
+    }
+}
+
+i32 main(string[] args) {
+    K a = new K(E::Pair((new Box(1), 10)));
+    ref (shared Box, i64) r = a.pair();
+    print(r.0.n.toString() + " " + r.1.toString() + " " + a.text() + " " + a.number().toString() + " " + a.changed());
+    K b = new K(E::Text("abc", 4));
+    ref string s = b.text();
+    string c = b.changed();
+    print(s + s + " " + c + c + " " + b.number().toString() + b.number().toString() + " " + b.pair().1.toString());
+    return 0;
+}

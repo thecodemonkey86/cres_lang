@@ -143,7 +143,19 @@ ELEMS = {
     "obj":    "eigenes Objekt `Box`",
     "nobj":   "nullbares Objekt `Box?`",
     "vec":    "Vektor `i64[]` (Quelle einer Schleife oder eines Bereichs)",
+    # Über einen `mut`-Borrow lässt sich jeder kopierbare Wert ersetzen (R-5.26)
+    "ni64":   "nullbarer Grundtyp `i64?` (kopierbar)",
+    "enum":   "Enum ohne Daten `Color` (kopierbar)",
+    "sbox":   "Verweis `shared Box` (kopierbar)",
+    "pair":   "Tupel `(i64, string)` (kopierbar)",
+    "func":   "Funktionswert `Func<i64>`",
+    "data":   "Enum mit Daten `Blob`",
+    "btup":   "Tupel mit eigenem Teil `(Box, i64)`",
 }
+
+# element types whose question is only the write permission of the whole value
+VALUE_ELEMS = ("ni64", "enum", "sbox", "pair", "func", "data", "btup")
+VALUE_ACCESSES = ("self", "elem", "nested", "field", "index", "shared")
 
 EFFECTS = {
     "none":        "keine",
@@ -166,6 +178,13 @@ OPS_FOR_ELEM = {
     "obj":    {"read", "assign", "mut_arg", "ref_bind", "refmut_bind", "mut_method", "tuple_target", "replace", "move", "bind_write"},
     "nobj":   {"read", "assign", "mut_arg", "ref_bind", "refmut_bind", "replace", "take"},
     "vec":    {"read", "loop", "loop_mut", "range_bind", "range_mut"},
+    "ni64":   {"assign", "mut_arg", "refmut_bind", "tuple_target", "replace", "take"},
+    "enum":   {"assign", "mut_arg", "refmut_bind", "tuple_target", "replace"},
+    "sbox":   {"assign", "mut_arg", "refmut_bind", "tuple_target", "replace"},
+    "pair":   {"assign", "mut_arg", "refmut_bind", "tuple_target", "replace"},
+    "func":   {"assign", "replace"},
+    "data":   {"assign", "replace"},
+    "btup":   {"assign", "mut_arg", "refmut_bind", "replace"},
 }
 
 # M59: the statement that assigns the root anew after `ref E b = P;` (bind_write); roots without an
@@ -182,6 +201,12 @@ def excluded(c):
     r, a, o, e, f = c["root"], c["access"], c["op"], c["elem"], c["effect"]
     if o not in OPS_FOR_ELEM[e]:
         return "Operation passt nicht zum Typ (Typfehler, nicht Gegenstand der Tabelle)"
+    if e in VALUE_ELEMS and a not in VALUE_ACCESSES:
+        return "der Zugriff hängt nicht vom Typ des Werts ab; ihn prüfen die übrigen Typen"
+    if r == "literal" and e in ("sbox", "func", "data", "btup"):
+        return "ein Tupelliteral hat ohne Zieltyp kein `shared`-Element; Werte ohne Kopie prüft `obj`"
+    if e == "sbox" and (o == "refmut_bind" or a in ("self", "index") and r in ("ref_bind", "refmut_bind", "call_ref", "call_refmut")):
+        return "`ref` nennt keine Besitzform (Grammatik); auf einen `shared`-Verweis zeigt es nur über einen Typ-Parameter"
     if r == "literal" and a == "self" and e != "vec":
         return "ein Literal eines Grundtyps oder Objekts ist kein Tupel; das Literal als Ziel prüft die Grammatik"
     if r == "literal" and a in ("safe", "safefield", "as", "shared"):
@@ -194,9 +219,9 @@ def excluded(c):
         return "ein Vektorliteral hat ohne Zieltyp den Elementtyp `i32` (Typfehler, nicht Gegenstand der Tabelle)"
     if o == "bind_write" and r not in WRITE_ROOT:
         return "die Wurzel lässt sich an dieser Stelle nicht neu belegen; die Bindung selbst prüft `ref_bind`"
-    if r == "literal" and e == "nobj":
+    if r == "literal" and e in ("nobj", "ni64"):
         return "ein Tupelliteral hat ohne Zieltyp keinen nullbaren Elementtyp"
-    if r == "static_const" and (e in ("obj", "nobj") or a in ("field", "safefield", "as", "shared")):
+    if r == "static_const" and (e in ("obj", "nobj", "sbox", "func", "data", "btup") or a in ("field", "safefield", "as", "shared")):
         return "eine statische Konstante braucht einen Wert, der beim Übersetzen feststeht (R-7.3)"
     if f == "index" and r != "vec_elem":
         return "ein Index mit Wirkung braucht einen Index (nur Vektorelemente)"
@@ -235,15 +260,26 @@ def short_name(cid):
 # ---------------------------------------------------------------------------------------------
 # Rendering
 
-ETYPE = {"i64": "i64", "f64": "f64", "string": "string", "obj": "Box", "nobj": "Box?", "vec": "i64[]"}
-HOLDER = {"i64": "HI", "f64": "HF", "string": "HS", "obj": "HB", "nobj": "HN", "vec": "HV"}
+ETYPE = {"i64": "i64", "f64": "f64", "string": "string", "obj": "Box", "nobj": "Box?", "vec": "i64[]",
+         "ni64": "i64?", "enum": "Color", "sbox": "shared Box", "pair": "(i64, string)",
+         "func": "Func<i64>", "data": "Blob", "btup": "(Box, i64)"}
+HOLDER = {"i64": "HI", "f64": "HF", "string": "HS", "obj": "HB", "nobj": "HN", "vec": "HV",
+          "ni64": "HJ", "enum": "HE", "sbox": "HR", "pair": "HP", "func": "HC", "data": "HD", "btup": "HT"}
 DOWN = {"i64": "XI", "f64": "XF", "string": "XS", "obj": "XB", "nobj": "XN"}
-INIT = {"i64": "10", "f64": "1.5", "string": '"a"', "obj": "new Box(10)", "nobj": "new Box(10)", "vec": "[10, 11]"}
-INIT2 = {"i64": "11", "f64": "3.5", "string": '"c"', "obj": "new Box(11)", "nobj": "new Box(11)", "vec": "[12, 13]"}
-NEW = {"i64": "7", "f64": "2.5", "string": '"z"', "obj": "new Box(7)", "nobj": "new Box(7)"}
-NEW2 = {"i64": "8", "f64": "4.5", "string": '"y"', "obj": "new Box(8)", "nobj": "new Box(8)"}
+INIT = {"i64": "10", "f64": "1.5", "string": '"a"', "obj": "new Box(10)", "nobj": "new Box(10)", "vec": "[10, 11]",
+        "ni64": "10", "enum": "Color::Red", "sbox": "new Box(10)", "pair": '(10, "a")',
+        "func": "own () => 10", "data": "Blob::Some(new Box(10))", "btup": "(new Box(10), 1)"}
+INIT2 = {"i64": "11", "f64": "3.5", "string": '"c"', "obj": "new Box(11)", "nobj": "new Box(11)", "vec": "[12, 13]",
+         "ni64": "11", "enum": "Color::Green", "sbox": "new Box(11)", "pair": '(11, "c")',
+         "func": "own () => 11", "data": "Blob::Some(new Box(11))", "btup": "(new Box(11), 2)"}
+NEW = {"i64": "7", "f64": "2.5", "string": '"z"', "obj": "new Box(7)", "nobj": "new Box(7)",
+       "ni64": "7", "enum": "Color::Blue", "sbox": "new Box(7)", "pair": '(7, "z")',
+       "func": "own () => 7", "data": "Blob::Some(new Box(7))", "btup": "(new Box(7), 3)"}
+NEW2 = {"i64": "8", "f64": "4.5", "string": '"y"', "obj": "new Box(8)", "nobj": "new Box(8)",
+        "ni64": "8", "enum": "Color::Green", "sbox": "new Box(8)", "pair": '(8, "y")'}
 COMPOUND = {"i64": "5", "f64": "1.0", "string": '"b"'}
-INC = {"i64": "incI", "f64": "incF", "string": "incS", "obj": "incB", "nobj": "incN"}
+INC = {"i64": "incI", "f64": "incF", "string": "incS", "obj": "incB", "nobj": "incN",
+       "ni64": "incJ", "enum": "incE", "sbox": "incR", "pair": "incP", "btup": "incT"}
 
 PRELUDE = """using cres.collections.Map;
 
@@ -254,12 +290,22 @@ public:
     void bump() mut { n++; }
 }
 
+enum Color { Red, Green, Blue }
+enum Blob { Empty, Some(Box b) }
+
 class HI { public: i64 v; constructor(i64 v) { this.v = v; } }
 class HF { public: f64 v; constructor(f64 v) { this.v = v; } }
 class HS { public: string v; constructor(string v) { this.v = v; } }
 class HB { public: Box v; constructor(own Box v) { this.v = v; } }
 class HN { public: Box? v; constructor(own Box? v) { this.v = v; } }
 class HV { public: i64[] v; constructor(own i64[] v) { this.v = v; } }
+class HJ { public: i64? v; constructor(i64? v) { this.v = v; } }
+class HE { public: Color v; constructor(Color v) { this.v = v; } }
+class HR { public: shared Box v; constructor(shared Box v) { this.v = v; } }
+class HP { public: (i64, string) v; constructor((i64, string) v) { this.v = v; } }
+class HC { public: Func<i64> v; constructor(own Func<i64> v) { this.v = v; } }
+class HD { public: Blob v; constructor(own Blob v) { this.v = v; } }
+class HT { public: (Box, i64) v; constructor(own (Box, i64) v) { this.v = v; } }
 
 class XA { public: constructor() { } }
 class XI : XA { public: i64 v; constructor(i64 v) { this.v = v; } }
@@ -276,7 +322,20 @@ public:
     static void incB(mut Box b) { b.n += 100; }
     static void incN(mut Box? b) { if (b != null) { b.n += 100; } }
     static void incAll(mut Slice<i64> s) { for (mut i64 x : mut s) { x += 100; } }
+    static void incJ(mut i64? a) { a = (a ?? 0) + 100; }
+    static void incE(mut Color a) { a = a == Color::Red ? Color::Green : Color::Red; }
+    static void incR(mut shared Box b) { b = new Box(b.n + 100); }
+    static void incP(mut (i64, string) p) { p = (p.0 + 100, p.1 + "!"); }
+    static void incT(mut (Box, i64) t) { t.0.n += 100; }
     static bool yes() { return true; }
+    static string color(Color c) { return c == Color::Red ? "Red" : c == Color::Green ? "Green" : "Blue"; }
+    static string pair((i64, string) p) { return p.0.toString() + p.1; }
+    static string blob(Blob b) {
+        switch (b) {
+            case Blob::Some(x): return x.n.toString();
+            case Blob::Empty: return "-";
+        }
+    }
 }
 """
 
@@ -295,8 +354,16 @@ def show(e, x, nullable=False):
         return f"({x}).toString()"
     if e == "string":
         return f"({x})"
-    if e == "obj":
+    if e in ("obj", "sbox"):
         return f"({x}).n.toString()"
+    if e == "ni64":
+        return f"(({x}) ?? -1).toString()"
+    if e in ("enum", "pair", "data"):
+        return {"enum": "U::color", "pair": "U::pair", "data": "U::blob"}[e] + f"({x})"
+    if e == "func":
+        return f"({x})().toString()"
+    if e == "btup":
+        return f"({x}).0.n.toString()"
     if e == "vec":
         return f"({x})[0].toString()"
     return f"(({x})?.n ?? -1).toString()"
@@ -344,7 +411,10 @@ def copyable(c):
     a = c["access"]
     if a == "shared":
         return True             # (shared H, i64): copied element by element, whatever H holds
-    return c["elem"] in ("i64", "f64", "string") and a in ("self", "elem", "paren", "nested", "choice", "safe")
+    if c["elem"] == "sbox":
+        return a in ("elem", "nested")      # `shared shared Box` gibt es nicht
+    return c["elem"] in ("i64", "f64", "string", "ni64", "enum", "pair") \
+        and a in ("self", "elem", "paren", "nested", "choice", "safe")
 
 
 def noop_case(c):
@@ -357,8 +427,16 @@ def dtype(c):
     return ("shared " if NOOP_SHARED and copyable(c) else "") + ttype(c)
 
 
+def typed(c, v):
+    """A literal as root takes no type from a declaration: where an operation needs the exact type
+    of the place (R-8.19), its numbers state it."""
+    if c["root"] != "literal" or c["elem"] not in ("vec", "pair"):
+        return v
+    return re.sub(r"\d+", lambda m: f"cast<i64>({m[0]})", v)
+
+
 def tinit(c, second=False):
-    v = (INIT2 if second else INIT)[c["elem"]]
+    v = typed(c, (INIT2 if second else INIT)[c["elem"]])
     a = c["access"]
     if a == "self":
         return v
@@ -371,7 +449,7 @@ def tinit(c, second=False):
     if a == "as":
         return f"new {DOWN[c['elem']]}({v})"
     if a in ("index", "range"):
-        w = (INIT if second else INIT2)[c["elem"]]
+        w = typed(c, (INIT if second else INIT2)[c["elem"]])
         return f"[{v}, {w}]"
     return f"(new {HOLDER[c['elem']]}({v}), {21 if second else 20})"
 
@@ -429,7 +507,8 @@ def op_lines(c, tag, p, s, wroot=None):
         return [f"ref {NE} b = {p};", f'print("{tag} r " + {show(e, "b", nl)});']
     if o == "refmut_bind":
         w = {"i64": "b = 7;", "f64": "b = 2.5;", "string": 'b = "z";', "obj": "b.bump();",
-             "nobj": "if (b != null) { b.n += 100; }"}[e]
+             "nobj": "if (b != null) { b.n += 100; }", "ni64": "b = 7;", "enum": "b = Color::Blue;",
+             "sbox": "b = new Box(7);", "pair": 'b = (7, "z");', "btup": "b.0.n += 100;"}[e]
         return [f"ref mut {NE} b = mut {p};", w]
     if o == "mut_method":
         return [f"{p}.bump();"]
@@ -438,7 +517,7 @@ def op_lines(c, tag, p, s, wroot=None):
     if o == "replace":
         return [f"{E} old = replace(mut {p}, {NEW[e]});", f'print("{tag} o " + {show(e, "old")});']
     if o == "take":
-        return [f"Box? old = take(mut {p});", f'print("{tag} o " + {show(e, "old")});']
+        return [f"{E} old = take(mut {p});", f'print("{tag} o " + {show(e, "old")});']
     if o == "move":
         # hinter `?.` und `as` ist der Wert nullbar: `Box? o = P;` (R-6.17)
         return [f"{NE} o = {p};", f'print("{tag} m " + {show(e, "o", nl)});']
@@ -1738,14 +1817,15 @@ def loans_check(tools, impls, cases, work, jobs, table=LN_TABLE):
 # begins (RT_ORIGINS) x the way from there to `return` (RT_WAYS) x its type (RT_TYPES) x the result
 # (`ref T` or `ref mut T`). The model asks: does every place the borrow can come from belong to
 # `this`, without a `shared` reference on the way? Is it a borrow at all and not a copy or a value
-# of the method's own? And for `return mut`: is it a writable place? The accepted cases run: the
-# caller reads through the result after memory has been reused, or writes through it and then reads
-# the place itself. `python combos.py --returns`.
+# of the method's own? And for `return mut`: is it a writable place, and does it have the type of the
+# result (R-5.23: a copyable value can be replaced through the result, so `ref mut T?` needs a place
+# of type `T?`)? The accepted cases run: the caller reads through the result after memory has been
+# reused, or writes through it and then reads the place itself. `python combos.py --returns`.
 
 # type: statement that writes the number 9 through `x`, None: no `return mut` for this type
 RT_TYPES = {
     "obj": "x.n = 9;", "vec": "x[0] = 9;", "tuple": "x.0.n = 9;", "pair": "x.0 = 9;", "i64": "x = 9;",
-    "string": 'x = "xxxxxxxxx";', "enum": None, "nobj": None, "ni64": None, "func": None,
+    "string": 'x = "xxxxxxxxx";', "ni64": "x = 9;", "enum": None, "nobj": None, "func": None,
 }
 
 # origin: (expression, expression for `ref mut` or None, does it belong to `this`?, number of its
@@ -1769,7 +1849,9 @@ RT_ORIGINS = {
 # way: (body for `ref T`, body for `ref mut T`, is the result `T?`, what is returned: "borrow",
 # "readonly" (a borrow, but nothing for `return mut`) or "value", place below the origin, the
 # number that is added to the first value). None: this way does not exist for this result.
-# {O} is the origin, {T} the type, {N} the nullable type.
+# {O} is the origin, {T} the type, {N} the nullable type. A loop ends with `return null;`; for
+# `ref mut` and a copyable type it ends with a place of `this`, the result is `T`, and the ways
+# `null…` keep the `T?` (rt_replaceable).
 RT_LOOP = "i64 k = 0; for ({D} : {S}) { if (k == i) { return {R}; } k++; } return null;"
 
 
@@ -1779,6 +1861,7 @@ def rt_loop(d, s, r="x"):
 
 RT_WAYS = {
     "elem":     ("return {O}.v[i];", "return mut {O}.v[i];", False, "borrow", ".v[1]", 1),
+    "nullelem": ("return {O}.v[i];", "return mut {O}.v[i];", True, "borrow", ".v[1]", 1),
     "field":    ("return {O}.a;", "return mut {O}.a;", False, "borrow", ".a", 0),
     "part":     ("return {O}.ps[i].1;", "return mut {O}.ps[i].1;", False, "borrow", ".ps[1].1", 1),
     "call":     ("return {O}.at(i);", "return mut {O}.atMut(i);", False, "borrow", ".v[1]", 1),
@@ -1790,6 +1873,7 @@ RT_WAYS = {
     "refcall":  ("ref {T} x = {O}.at(i); return x;", "ref mut {T} x = mut {O}.atMut(i); return mut x;", False, "borrow", ".v[1]", 1),
     "refread":  ("ref mut {T} x = mut {O}.v[i]; return x;", "ref {T} x = {O}.v[i]; return mut x;", False, "readonly", "", 1),
     "loop":     (rt_loop("{T} x", "{O}.v"), rt_loop("mut {T} x", "mut {O}.v", "mut x"), True, "borrow", ".v[1]", 1),
+    "nullloop": (rt_loop("{T} x", "{O}.v"), rt_loop("mut {T} x", "mut {O}.v", "mut x"), True, "borrow", ".v[1]", 1),
     "loopcall": (rt_loop("{T} x", "{O}.all()"), rt_loop("mut {T} x", "mut {O}.allMut()", "mut x"), True, "borrow", ".v[1]", 1),
     "looprange": (rt_loop("{T} x", "{O}.v[0..2]"), rt_loop("mut {T} x", "mut {O}.v[0..2]", "mut x"), True, "borrow", ".v[1]", 1),
     "loopread": (rt_loop("mut {T} x", "mut {O}.v"), rt_loop("{T} x", "{O}.v", "mut x"), True, "readonly", "", 1),
@@ -1809,6 +1893,11 @@ RT_WAYS = {
     "condleft": ("return i == 1 ? {O}.v[i] : this.a;", None, False, "readonly", "", 1),
     "coalesce": ("return this.q ?? {O}.v[i];", "return mut (this.q ?? {O}.v[i]);", False, "readonly", "", 1),
 }
+
+
+def rt_replaceable(c):
+    """Can the caller replace the value through the result, and is its type `T` without `?`?"""
+    return c["mode"] == "mut" and LN_TYPES[c["type"]][3] and not ln_nullable(c["type"])
 
 
 def rt_excluded(c):
@@ -1851,6 +1940,8 @@ def rt_expected(c):
     if c["origin"].startswith("choice") and c["way"] in ("refvar", "refcall", "refread"):
         return False, ["R-5.17"], ""
     ok = mine and (kind == "borrow" or (kind == "readonly" and c["mode"] == "ref"))
+    if ok and c["way"].startswith("null") and rt_replaceable(c):
+        return False, ["R-8.19"], ""
     return ok, [] if ok else ["R-5.23", *more], f'{c["id"]} {9 if c["mode"] == "mut" else first + add}'
 
 
@@ -1863,7 +1954,9 @@ def rt_render(c):
     t, way, mut = c["type"], c["way"], c["mode"] == "mut"
     ty = LN_TYPES[t][0]
     nt = ty if ln_nullable(t) else ty + "?"
-    ro, wr, nullable, _, place, _ = RT_WAYS[way]
+    ro, wr, nullable, kind, place, _ = RT_WAYS[way]
+    if nullable and kind == "borrow" and rt_replaceable(c) and not way.startswith("null"):
+        wr, nullable = wr.replace("return null;", "return mut this.a;"), False
     origin = RT_ORIGINS[c["origin"]][1 if mut else 0]
     # a body that binds with `mut` needs a method with `mut`, also for the result `ref T`
     body = (wr if mut else ro)
@@ -1960,12 +2053,14 @@ RT_TABLE = ("returns", rt_expected, rt_prelude, rt_render, rt_name)
 # ---------------------------------------------------------------------------------------------
 # What a type may contain that is only inferred (R-4.40, R-4.45, R-4.51, R-10.4): a value
 # (IN_VALUES) x what it stands in (IN_SHELLS) x where that is used (IN_PLACES). No place names a
-# type: `var`, the type argument of a generic call, the result of a lambda, an element of a chain.
+# type (except `keep`): `var`, the type argument of a generic call, the result of a lambda, an
+# element of a chain.
 # The checkers first try such an expression without a message; one that got lost on the way let the
 # program pass, and the later stages worked with a type that does not exist. The model asks: is it a
 # value at all (null needs a type from the context, a call without a result is none)? And if it is a
 # borrow (a range, a regular lambda): does it stand alone at a place that may hold it (a range in
-# `var`)? `python combos.py --inferred`.
+# `var`, a regular lambda as an argument that the method only borrows, R-10.16)?
+# `python combos.py --inferred`.
 
 # value: (expression, how the number 6 is read from it, rules that reject it as a part of a value)
 IN_VALUES = {
@@ -2006,6 +2101,8 @@ IN_SHELLS = {
 IN_PLACES = {
     "var":       (["var x = {E};"], "x", "{R}"),
     "id":        (["var x = InU::id({E});"], "x", "{R}"),
+    "hold":      (["i64 y = InU::hold({E});"], "", "y + 5"),
+    "keep":      (["var x = InU::keep({E});"], "x", "{R}"),
     "count":     (["i64 y = InU::count([{E}]);"], "", "y + 5"),
     "apply":     (["var x = InU::apply((i64 a) => {E});"], "x", "{R}"),
     "applyblock": (["var x = InU::apply((i64 a) => { return {E}; });"], "x", "{R}"),
@@ -2033,6 +2130,8 @@ def in_excluded(c):
     v, s, p = c["value"], c["shell"], c["place"]
     if p == "notnull" and (v not in ("null", "opt", "optslice") or not IN_SHELLS[s][2]):
         return "mapNotNull verlangt ein nullbares Ergebnis"
+    if p == "keep" and (v not in ("own", "lambda") or not IN_SHELLS[s][2]):
+        return "der Parameter verlangt einen Funktionswert"
     if v.startswith("void") and s == "blockresult":
         return "return mit einem Aufruf ohne Ergebnis ist eine eigene Frage"
     if v == "slice" and "result" in s and p not in ("var", "id", "count", "fn", "fnblock", "called"):
@@ -2057,13 +2156,15 @@ def in_expected(c):
     rules = list(IN_VALUES[v][2])
     alone = IN_SHELLS[s][2]
     line = f'{c["id"]} 6'
-    if p == "id" and (s in ("result", "blockresult") or v == "own" and s in ("bare", "paren")):
-        return False, ["R-4.44"], line      # a lambda as the argument names no type for a parameter R
+    if v == "lambda" and s in ("bare", "paren") and p in ("id", "keep"):
+        return False, ["R-10.16"], line     # the parameter keeps the function value
+    if v == "lambda" and s in ("bare", "paren") and p == "hold":
+        return True, [], line               # R is the type of the lambda, and the parameter only borrows it
     if v.startswith("void") and s in ("result", "resultpair"):
         return True, [], line               # a function value without a result
     if v in ("slice", "optslice") and alone and p == "var":
         return True, [], line               # a local variable may hold a range
-    if rules and alone and (p == "count" or p in ("id", "apply", "applyblock") and "slice" not in v):
+    if rules and alone and (p == "count" or p in ("id", "hold", "apply", "applyblock") and "slice" not in v):
         return False, ["R-4.44"], line      # nothing names the type argument
     return not rules, rules, line
 
@@ -2111,6 +2212,8 @@ public:
     static void nop(i64 a) { }
     static InB? opt() { return new InB(1); }
     static own R id<R>(own R a) { return a; }
+    static i64 hold<R>(R a) { return 1; }
+    static own Func<i64, i64> keep(own Func<i64, i64> f) { return f; }
     static own R apply<R>(Func<i64, R> f) { return f(1); }
     static i64 count<R>(own R[] a) { return a.length; }
     static i64 ran(Func<i64, void> f) { f(1); return 6; }
@@ -2743,7 +2846,7 @@ OP_CHANGES = {
     "replace": (tuple(OP_TYPES), "replace(mut {P}, {2})", lambda v1, v2, v3, d: (v1, v2)),
     "take":    (("ni64", "nstring"), "take(mut {P})", lambda v1, v2, v3, d: (v1, d)),
     "cond":    (tuple(OP_TYPES), "(OpU::yes() ? replace(mut {P}, {2}) : {3})", lambda v1, v2, v3, d: (v1, v2)),
-    "mutarg":  (("i64", "i32", "f64", "bool", "string"), "OpU::set_{t}(mut {P})", lambda v1, v2, v3, d: (v3, v2)),
+    "mutarg":  (tuple(OP_TYPES), "OpU::set_{t}(mut {P})", lambda v1, v2, v3, d: (v3, v2)),
     "lambda":  (tuple(OP_TYPES), "OpU::run_{t}(() => {{ {P} = {2}; return {3}; }})", lambda v1, v2, v3, d: (v3, v2)),
 }
 
@@ -2785,11 +2888,8 @@ def op_excluded(t, use, place):
     # such an argument is lent, a later change is an error (--loans)
     if t in ("pair", "enum", "shared") and use in OP_LENDS:
         return True
-    # a parameter is written only as `own T`, and there is no `own shared T`
-    if place == "param" and t == "shared":
-        return True
-    # through a borrow, only values of these types can be replaced
-    return t in ("ni64", "nstring", "pair", "enum", "shared") and place in ("mutparam", "refmut", "refelem", "loop")
+    # a parameter is written only as `own T`, and there is no `own shared T` and no `ref mut shared T`
+    return t == "shared" and place in ("param", "refmut", "refelem")
 
 
 def op_expected(c):
@@ -3003,6 +3103,11 @@ public:
 '''
     for t, (ty, values, text, _) in OP_TYPES.items():
         U += f'''
+    static {ty} set_{t}(mut {ty} x) {{
+        x = {values[1][0]};
+        return {values[2][0]};
+    }}
+
     static string s_{t}({ty} x) {{
         return {text};
     }}
@@ -3046,13 +3151,6 @@ public:
 
     static {ty} first_{t}({ty} x, {ty} y) {{
         return {"copy(x)" if t == "pair" else "x"};
-    }}
-'''
-        if t in OP_CHANGES["mutarg"][0]:
-            U += f'''
-    static {ty} set_{t}(mut {ty} x) {{
-        x = {values[1][0]};
-        return {values[2][0]};
     }}
 '''
     P.append(U + "}\n")

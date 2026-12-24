@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.19, R-5.12
+// Aussage: R-8.19/o
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Enum mit Daten ist nicht kopierbar).
+enum E { Full(string s), Empty }
+
+class U {
+public:
+    static void clear(mut E e) {
+        e = E::Empty; // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    E e = E::Full("a");
+    U::clear(mut e);
+    print("end");
+    return 0;
+}

@@ -1,0 +1,62 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.19, R-4.33
+// Erwartet: Ausgabe "xyxy 1212 101\n101 1203"; Exit-Code 0
+// Ein Feld oder eine Variable als Teil eines Tupelziels ist in der Schleife geändert: Der nächste Durchlauf
+// liest den neuen Wert und die neue Länge.
+class K {
+    string a = "x";
+    string b = "y";
+    i64? c = 1;
+    i64? d = 2;
+    i64[] v = [1, 2, 3];
+    i64[] w = [4];
+public:
+    constructor() {}
+    string go() mut {
+        string r = "";
+        for (i64 i = 0; i < 4; i++) {
+            r += a;
+            (a, b) = (b, a);
+        }
+        return r;
+    }
+    i64 sum() mut {
+        i64 r = 0;
+        for (i64 i = 0; i < 4; i++) {
+            r = r * 10 + (c ?? 0);
+            (c, d) = (d, c);
+        }
+        return r;
+    }
+    i64 fields() mut {
+        i64 r = 0;
+        for (i64 i = 0; i < v.length; i++) {
+            r += v[i];
+            if (i == 0) {
+                i64[] x = replace(mut v, []);
+                i64[] y = replace(mut w, []);
+                (v, w) = (y, x);
+            }
+        }
+        return r * 100 + v.length;
+    }
+    static i64 locals(own i64[] v0, own i64[] w0) {
+        i64[] v = v0;
+        i64[] w = w0;
+        i64 r = 0;
+        for (i64 i = 0; i < v.length; i++) {
+            r += v[i];
+            if (i == 0) {
+                (v, w) = (w, v);
+            }
+        }
+        return r * 100 + v.length;
+    }
+}
+
+i32 main(string[] args) {
+    K k = new K();
+    print(k.go() + " " + k.sum().toString() + " " + k.fields().toString());
+    print(K::locals([1, 2, 3], [4]).toString() + " " + K::locals([1], [4, 5, 6]).toString());
+    return 0;
+}

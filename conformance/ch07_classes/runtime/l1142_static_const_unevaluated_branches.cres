@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.3, R-8.8, R-6.7
+// Erwartet: Ausgabe "1 0 false true 3 7 5"; Exit-Code 0
+// Was in einem Zweig steht, der nicht ausgewertet wird, ist kein Programmfehler der Konstante:
+// der andere Zweig von ?:, die rechte Seite von ??, && und ||.
+class K {
+public:
+    static const i32 ZERO = 0;
+    static const i32 ONE = true ? 1 : 1 / ZERO;
+    static const i32 NONE = ZERO == 0 ? 0 : 100 / ZERO;
+    static const bool AND = ZERO != 0 && 1 / ZERO == 1;
+    static const bool OR = ZERO == 0 || 1 / ZERO == 1;
+    static const i32? THREE = 3;
+    static const i32 LEFT = THREE ?? 1 / ZERO;
+    static const i32? EMPTY = null;
+    static const i32 RIGHT = EMPTY ?? 7;
+    static const i32[] PARTS = [ZERO != 0 ? 1 / ZERO : 5];
+}
+
+i32 main(string[] args) {
+    print($"{K::ONE} {K::NONE} {K::AND} {K::OR} {K::LEFT} {K::RIGHT} {K::PARTS[0]}");
+    return 0;
+}

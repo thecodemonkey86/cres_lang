@@ -1,0 +1,66 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.11, R-5.26, V-7
+// Erwartet: Ausgabe "~a\n~b\nvector a' b'\n~a'\n~b'\narray c' 2\n~c'\n~c\ntuple d' 1 true\n~d'\n~d\n~e\nnullable e' null\n~e'\nnested f' 7 5\n~f'\n~f\nend"; Exit-Code 0
+// copy an einem Vektor, Array und Tupel kopiert jeden Teil: ein Objekt mit dem copy seiner Klasse,
+// einen kopierbaren Wert wie beim Zuweisen. Quelle und Kopie sind danach unabhängig, und jedes Objekt
+// wird genau einmal freigegeben.
+class D {
+public:
+    string n;
+    constructor(string n) { this.n = n; }
+    copy(D other) { n = other.n + "'"; }
+    destructor() { print("~" + n); }
+}
+
+
+class U {
+public:
+    static void vector() {
+        D[] v = [new D("a"), new D("b")];
+        D[] w = copy(v);
+        v.clear();
+        print("vector " + w[0].n + " " + w[1].n);
+    }
+
+    static void array() {
+        D[1] v = [new D("c")];
+        D[1] w = copy(v);
+        i64[3] a = [1, 2, 3];
+        i64[3] b = copy(a);
+        a[1] = 9;
+        print("array " + w[0].n + " " + b[1].toString());
+    }
+
+    static void tuple() {
+        (D, i64) t = (new D("d"), 1);
+        (D, i64) u = copy(t);
+        t.1 = 5;
+        print("tuple " + u.0.n + " " + u.1.toString() + " " + (t.0.n == "d").toString());
+    }
+
+    static void nullable() {
+        D?[] v = [new D("e"), null];
+        D?[] w = copy(v);
+        v.clear();
+        D? none = replace(mut w[1], null);
+        print("nullable " + (w[0]?.n ?? "?") + " " + (none == null ? "null" : "?"));
+    }
+
+    static void nested() {
+        ((D, i64)[], i64[][]) t = ([(new D("f"), 7)], [[1], [2]]);
+        ((D, i64)[], i64[][]) u = copy(t);
+        t.1[1][0] = 8;
+        u.1[1][0] += 3;
+        print("nested " + u.0[0].0.n + " " + u.0[0].1.toString() + " " + u.1[1][0].toString());
+    }
+}
+
+i32 main(string[] args) {
+    U::vector();
+    U::array();
+    U::tuple();
+    U::nullable();
+    U::nested();
+    print("end");
+    return 0;
+}

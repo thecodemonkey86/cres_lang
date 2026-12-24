@@ -730,7 +730,7 @@ public:
             }
             case 132: {
                 shared Val v = it.rv[fb + b];
-                { shared Val nv = it.deepCopy(v); it.rv[fb + a] = nv; }
+                { shared Val nv = c != 0 ? it.ownCopy(Val::view(v)) : it.deepCopy(v); it.rv[fb + a] = nv; }
                 break;
             }
             case 133, 134: {
@@ -849,7 +849,8 @@ public:
                 i64 atCode = iterCode(mut it, o.cls, op == 147 ? 2 : 4);
                 shared Val item = it.callCode(atCode, cv, atArgs);
                 if (op == 157) {
-                    item = placeGet(mut it, item);
+                    // atMut einer generischen Klasse liefert auch für null und ein Enum einen Ort
+                    item = Val::view(placeGet(mut it, item));
                 }
                 store(mut it, fb + a, x % 4, -1, item);
                 break;
@@ -996,8 +997,9 @@ public:
                 shared Val t = tupRoot(mut it, fr, fb, rk, b);
                 shared Val e = tupAt(fn, t, x);
                 if (e.k == Tag::OBJ && Va::opensRoot(rk)) {
-                    // M63: mut-Argument vom Typ shared X: der Wert im Platz der Zelle
-                    e = Val::open(e);
+                    // M63: mut-Argument vom Typ shared X: der Wert im Platz der Zelle; ist es mit
+                    // einem Typparameter ein Objekt, dessen Sicht (R-5.7)
+                    e = Val::isCell(e) ? Val::open(e) : Val::view(e);
                 }
                 store(mut it, fb + a, c / 64, c % 64 - 1, e);
                 break;
@@ -1007,7 +1009,10 @@ public:
                 shared Val v = boxed(mut it, fb + b, c / 64, c % 64 - 1);
                 i64 path = x >= 0 ? x : it.ri[fb - x - 1];
                 shared VmFunc fn = it.fns[fid];
-                tupPut(mut it, fn, fr, fb, path, a, v);
+                if (x >= 0 || !Val::isView(v)) {
+                    // eine Bindung (x < 0) an ein Objekt hinter einem Verweis hat keinen Endwert
+                    tupPut(mut it, fn, fr, fb, path, a, v);
+                }
                 break;
             }
             case 192: {
@@ -1033,7 +1038,7 @@ public:
                 np.items = pathBelow(pv, fn, x);
                 shared Val npr = np;
                 shared Val held = placeGet(mut it, npr);
-                it.rv[fb + a] = Val::placeable(held) ? npr : Val::view(held);
+                it.rv[fb + a] = Val::replaceable(held) ? npr : Val::view(held);
                 break;
             }
             case 193: {
@@ -3458,9 +3463,12 @@ public:
             placeSet(mut it, p, v);
             return true;
         }
-        // M54: ref-mut-Bindung an ein Tupelelement
-        i64 path = it.ri[fb + regs / 1048576];
-        tupPut(mut it, fn, fi, fb, path, regs % 1048576, v);
+        // M54: ref-mut-Bindung an ein Tupelelement; an ein Objekt hinter einem Verweis hat keinen
+        // Endwert
+        if (!Val::isView(v)) {
+            i64 path = it.ri[fb + regs / 1048576];
+            tupPut(mut it, fn, fi, fb, path, regs % 1048576, v);
+        }
         return true;
     }
 
@@ -3518,10 +3526,11 @@ public:
     }
 
     // M40: Endwert der Schleifenvariable in R[r] (Art k, Typ tag) an das Element R[cur] der Folge
-    // R[coll] (Vektor oder Bereich) schreiben, wenn ein Ort ihn halten kann
+    // R[coll] (Vektor oder Bereich) schreiben; eine Sicht (auf ein Objekt oder den Platz einer
+    // Zelle) hat keinen Endwert
     static void forBack(mut ByteRuntime it, i64 fb, i64 r, i64 coll, i64 cur, i64 k, i64 tag) {
         shared Val v = boxed(mut it, fb + r, k, tag);
-        if (!Val::placeable(v)) {
+        if (Val::isView(v)) {
             return;
         }
         shared Val cv = it.rv[fb + coll];
@@ -3539,11 +3548,6 @@ public:
             return;
         }
         if (idx >= 0 && idx < o.slots.length) {
-            if (Val::isCell(o.slots[idx])) {
-                // M63: das Element ist ein geteiltes Tupel; geschrieben wird in seinem Platz,
-                // der Verweis bleibt
-                return;
-            }
             o.slots[idx] = v;
         }
     }
@@ -3575,24 +3579,21 @@ public:
         return o.slots[v.y];
     }
 
-    // M40: v an den Ort p schreiben, wenn p ein Ort ist, der v halten kann; M54: in ein Element
-    // (Pfad items) das neue Tupel mit v an seiner Stelle
+    // M40: den Wert v an den Ort p schreiben (nichts, wenn p kein Ort oder v nur eine Sicht ist);
+    // M54: in ein Element (Pfad items) das neue Tupel mit v an seiner Stelle
     static void placeSet(mut ByteRuntime it, shared Val p, shared Val v) {
-        if (p.k != Tag::PLACE) {
-            return;
-        }
-        i64[] steps = [];
-        for (i64 i = 0; i < p.count(); i++) {
-            steps.push(p.item(i).x);
-        }
-        if (steps.length == 0 && !Val::placeable(v)) {
+        if (p.k != Tag::PLACE || Val::isView(v)) {
             return;
         }
         if (it.access) {
             it.checkPlace(p, "write");
         }
         shared Val nv = v;
-        if (steps.length > 0) {
+        if (p.count() > 0) {
+            i64[] steps = [];
+            for (i64 i = 0; i < p.count(); i++) {
+                steps.push(p.item(i).x);
+            }
             nv = tupWith(placeBase(mut it, p), steps, 0, v, false);
         }
         shared Obj? o = p.o;
@@ -3697,9 +3698,13 @@ public:
     }
 
     // v an das Element am Pfad x (mit Art der Wurzel) eines Befehls von fn unter der Wurzel r
-    // schreiben; mit dem leeren Pfad wird v der Wert an der Wurzel
+    // schreiben; mit dem leeren Pfad wird v der Wert an der Wurzel. M63: Steht hinter dem Verweis, der
+    // am Ende zu öffnen ist, ein Objekt, hat der Aufruf nur eine Sicht darauf bekommen: Es bleibt dort
     static void tupPut(mut ByteRuntime it, shared VmFunc fn, i64 fr, i64 fb, i64 x, i64 r, shared Val v) {
         i64 rk0 = x / Va::PATHROOT;
+        if (Va::opensRoot(rk0) && Val::isView(v)) {
+            return;
+        }
         i64 rk = Va::plainRoot(rk0);
         i64 at = x % Va::PATHROOT;
         shared VmPath vp = at == 0 ? it.noPath : fn.paths[at - 1];

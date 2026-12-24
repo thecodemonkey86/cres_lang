@@ -436,7 +436,7 @@ jobs:
         run: python3 -X utf8 cres-compiler/combos.py --returns --jobs 4
       - name: Inferred types (R-4.40, R-4.45, R-4.51, R-10.4; cresc, crescc, cresi and natively in both modes)
         # which value x what it stands in x where the type is inferred: null, a call without a result,
-        # a slice and an ordinary lambda have to be found at any depth (3450 cases)
+        # a slice and an ordinary lambda have to be found at any depth (3619 cases)
         if: matrix.part == 'combos'
         env:
           CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache

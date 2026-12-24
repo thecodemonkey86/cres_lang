@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.19, R-13.113
+// Aussage: R-8.19/ag
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (dieselbe Regel gilt für ein geliehenes Element).
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    for (i64 x : v.seq().filter((i64 y) => y > 0)) {
+        x = 3; // FEHLER
+        print(x.toString());
+    }
+    return 0;
+}

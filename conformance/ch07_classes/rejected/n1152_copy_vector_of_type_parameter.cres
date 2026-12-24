@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.24, R-7.11
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch als Element braucht T die Schranke Copyable).
+class Lists<T> {
+public:
+    static T[] twice(T[] v) {
+        T[] w = copy(v); // FEHLER
+        return w;
+    }
+}

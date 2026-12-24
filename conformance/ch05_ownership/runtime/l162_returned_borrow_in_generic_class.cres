@@ -36,13 +36,13 @@ public:
     ref T pick(bool b) { return b ? items[0] : second(); }
     ref T other() { return spare ?? items[1]; }
 
-    ref mut T? findMut(Func<T, bool> f) mut {
+    ref mut T findMut(Func<T, bool> f) mut {
         for (mut T x : mut this.items) {
             if (f(x)) {
                 return mut x;
             }
         }
-        return null;
+        return mut this.items[0];
     }
 
     ref mut T atMut(i64 i) mut {
@@ -78,10 +78,8 @@ i32 main(string[] args) {
     c.add(new Item(2));
     print("item " + (c.find((Item v) => v.n == 2)?.n ?? 0).toString() + " " + c.at(0).n.toString() + " " + c.second().n.toString() + " " + c.pick(false).n.toString() + " " + c.other().n.toString());
     {
-        ref mut Item? y = mut c.findMut((Item v) => v.n == 1);
-        if (y != null) {
-            y.n = 9;
-        }
+        ref mut Item y = mut c.findMut((Item v) => v.n == 1);
+        y.n = 9;
     }
     print("item " + c.items[0].n.toString());
 

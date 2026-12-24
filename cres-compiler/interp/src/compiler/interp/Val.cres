@@ -325,24 +325,33 @@ public:
         return false;
     }
 
-    // Kann ein Ort (ref mut T) diesen Wert halten: ein Grundwert, string, null oder ein Tupel, dessen
-    // Elemente selbst Orte sind (R-4.49)? Alles andere wird dort nur geliehen
-    static bool placeable(shared Val v) {
-        return v.k == Tag::NULL || (v.k >= Tag::BOOL && v.k <= Tag::STR) || v.k == Tag::TUPLE;
+    // R-8.19: Lässt sich der Wert v an seinem Ort über einen mut-Borrow ersetzen? Nicht ein eigenes
+    // Objekt, eine Sicht oder ein Funktionswert. Bei null und einem Enum weiß es nur der Typ
+    static bool replaceable(shared Val v) {
+        if (v.k == Tag::OBJ) {
+            return v.y == Tag::SHARED || v.y == Tag::WEAK;
+        }
+        return v.k != Tag::FUNC && v.k != Tag::SLICE;
     }
 
-    // M40: Ort des Platzes i von o, wenn er seinen Wert halten kann; sonst eine Sicht
+    // Leiht v nur (Sicht auf ein Objekt, Bereich, geliehener Funktionswert)?
+    static bool isView(shared Val v) {
+        return v.k == Tag::SLICE || ((v.k == Tag::OBJ || v.k == Tag::FUNC) && v.y == Tag::BORROW);
+    }
+
+    // M40: Ort des Platzes i von o, wenn sich der Wert dort ersetzen lässt oder er ein Tupel ist,
+    // dessen Elemente Orte sind (R-4.49); sonst eine Sicht
     static shared Val placeOf(shared Obj o, i64 i) {
         shared Val v = o.slots[i];
-        if (placeable(v)) {
-            Val p = new Val(Tag::PLACE);
-            p.o = o;
-            p.y = i;
-            p.x = o.gen;
-            shared Val r = p;
-            return r;
+        if (!replaceable(v)) {
+            return view(v);
         }
-        return view(v);
+        Val p = new Val(Tag::PLACE);
+        p.o = o;
+        p.y = i;
+        p.x = o.gen;
+        shared Val r = p;
+        return r;
     }
 
     // Nicht besitzende Sicht auf denselben Wert

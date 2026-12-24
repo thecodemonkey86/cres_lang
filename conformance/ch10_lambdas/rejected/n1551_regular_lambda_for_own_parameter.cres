@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.16
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Knopf behielte ein Lambda, das w nur geliehen hat).
+class Button {
+private:
+    Func<i64>? onClick = null;
+public:
+    void setHandler(own Func<i64> f) mut { this.onClick = f; }
+    i64 click() {
+        ref Func<i64>? h = this.onClick;
+        return h != null ? h() : 0;
+    }
+}
+
+class Util {
+public:
+    static void fill(mut Button b) {
+        i64[] w = [41, 42, 43];
+        b.setHandler(() => w[1]); // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    Button b = new Button();
+    Util::fill(mut b);
+    print(b.click().toString());
+    return 0;
+}

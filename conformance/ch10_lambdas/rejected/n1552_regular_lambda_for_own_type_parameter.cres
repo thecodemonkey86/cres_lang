@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.16, R-7.28
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Typ-Parameter ist der ganze Funktionstyp, und own behält ihn).
+class Util {
+public:
+    static own R same<R>(own R x) { return x; }
+}
+
+i32 main(string[] args) {
+    i64[] w = [41, 42, 43];
+    var f = Util::same((i64 b) => b + w[0]); // FEHLER
+    print(f(1).toString());
+    return 0;
+}

@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-8.19, R-13.113
+// Aussage: R-8.19/ag
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch ein Element, das die Schleifenvariable besitzt, ist ohne mut nur lesbar).
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    for (i64 x : v.seq().map((i64 y) => y + 1)) {
+        x = 3; // FEHLER
+        print(x.toString());
+    }
+    return 0;
+}

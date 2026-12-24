@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-4.51, R-7.28
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der abgeleitete Funktionstyp hätte eine Slice als Ergebnis).
+class Util {
+public:
+    static own R same<R>(own R x) { return x; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [2, 4, 9];
+    var f = Util::same(
+        own (i64 b) => v[0..b]); // FEHLER
+    print(f(1).length.toString());
+    return 0;
+}

@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.3, R-12.8
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Konstante hängt über eine andere Klasse von sich selbst ab).
+class K {
+public:
+    static const i32 FIRST = 1;
+    static const i32 A = Other::B; // FEHLER
+}
+
+class Other {
+public:
+    static const i32 B = C + K::FIRST;
+    static const i32 C = K::A;
+}

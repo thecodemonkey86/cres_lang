@@ -56,7 +56,7 @@ What `Env::executablePath()` returns depends not on the mode but on the implemen
 
 ## 3. Program start and end
 
-**R-12.8 (Start).** A program begins with the call of `main(args)`. `args` contains the command line arguments without the name of the program (V-12.1), as `string` values in UTF-8; where an argument is not text, it contains U+FFFD (added on 24.12.2026). There are no global variables and no initialization before `main`: `static const` values are fixed at compile time.
+**R-12.8 (Start).** A program begins with the call of `main(args)`. `args` contains the command line arguments without the name of the program (V-12.1), as `string` values in UTF-8; where an argument is not text, it contains U+FFFD (added on 24.12.2026). There are no global variables and no initialization before `main`: `static const` values are fixed at compile time; a program error in them and a constant that depends on itself are compile errors (Chapter 7, R-7.3).
 
 **R-12.9 (End).** The program ends
 - with the return value of `main` as the exit code, after the local variables of `main` have been released;

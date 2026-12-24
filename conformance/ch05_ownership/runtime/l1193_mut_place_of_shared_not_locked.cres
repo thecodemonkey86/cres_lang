@@ -1,0 +1,37 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.9, R-8.19, V-1
+// Aussage: R-5.9/j
+// Erwartet: Ausgabe "~5\nin 6 false true\n6 2\n~2\n~6"; Exit-Code 0
+// Der Ort einer shared-Referenz ist keine Sperre des Objekts: Während das Objekt gesperrt ist, lässt sich die
+// Referenz weitergeben, ersetzen und herausnehmen, auch über einen Typparameter.
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~" + n.toString()); }
+    void run(Func<void> f) mut { n++; f(); }
+}
+
+
+class Holder<T : Copyable> {
+public:
+    constructor() {}
+    void peek(mut T x) {}
+    void put(mut T x, T y) { x = y; }
+}
+
+i32 main(string[] args) {
+    shared Box b = new Box(1);
+    shared Box c = b;
+    shared Box? d = b;
+    Holder<shared Box> h = new Holder<shared Box>();
+    c.run(() => {
+        h.peek(mut b);
+        shared Box old = replace(mut b, new Box(5));
+        shared Box? was = take(mut d);
+        h.put(mut b, new Box(6));
+        print("in " + b.n.toString() + " " + (was == null).toString() + " " + (d == null).toString());
+    });
+    print(b.n.toString() + " " + c.n.toString());
+    return 0;
+}

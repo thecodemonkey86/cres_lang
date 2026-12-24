@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.9, R-8.19
+// Aussage: R-5.9/i
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (für T = i64 könnte die Methode null in v schreiben).
+mixin Sink<T> {
+    void clear(mut T? x);
+}
+
+class Clear {
+    import Sink<i64>;
+public:
+    constructor() {}
+    void clear(mut i64? x) { x = null; }
+}
+
+class Run {
+public:
+    static void both<T>(Sink<T> s, mut T v) {
+        s.clear(mut v); // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    Clear c = new Clear();
+    i64 a = 5;
+    Run::both(c, mut a);
+    print(a.toString());
+    return 0;
+}

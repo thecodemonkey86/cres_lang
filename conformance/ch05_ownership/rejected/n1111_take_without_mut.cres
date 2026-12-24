@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.9, V-3
+// Aussage: R-5.9/h
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (take verändert sein Argument und verlangt mut wie jeder mut-Parameter).
+class P {
+public:
+    string? s = "a";
+}
+
+i32 main(string[] args) {
+    P p = new P();
+    string? s = take(p.s); // FEHLER
+    print(s ?? "");
+    return 0;
+}

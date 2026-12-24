@@ -1,0 +1,50 @@
+// Konformitätstest Kapitel 10 – Laufzeit.
+// Regel: R-10.8, R-8.24, R-5.17
+// Aussage: R-8.24/i
+// Erwartet: Ausgabe "13abb\n1a\n3\n3xyy\n5 9xzz"; Exit-Code 0
+// Ein Lambda ändert dieselbe Variable wie der Code darum, gleich unter welchem Namen: eine case-Bindung, eine
+// ref-mut-Variable, die auf eine andere zeigt, und eine ref-mut-Variable im Lambda auf einen erfassten Wert.
+enum E { One(i64 n, string s), Two }
+
+class U {
+public:
+    static void twice(Func<void> f) { f(); f(); }
+}
+
+i32 main(string[] args) {
+    E e = E::One(1, "a");
+    switch (e) {
+        case E::One(n, s):
+            U::twice(() => { n = n + 1; s = s + "b"; });
+            n = n + 10;
+            print(n.toString() + s);
+        case E::Two: print("two");
+    }
+    switch (e) {
+        case E::One(n, s): print(n.toString() + s);
+        case E::Two: print("two");
+    }
+    i64 a = 1;
+    string s = "x";
+    {
+        ref mut i64 r = mut a;
+        ref mut string q = mut s;
+        ref mut string q2 = mut q;
+        U::twice(() => { r = r + 1; q2 = q2 + "y"; });
+        print(r.toString());
+    }
+    print(a.toString() + s);
+    (i64, string) t = (1, "x");
+    U::twice(() => {
+        ref mut i64 r = mut a;
+        r = r + 1;
+        {
+            ref mut i64 f = mut t.0;
+            f = f * 3;
+        }
+        ref mut (i64, string) w = mut t;
+        w.1 = w.1 + "z";
+    });
+    print(a.toString() + " " + t.0.toString() + t.1);
+    return 0;
+}

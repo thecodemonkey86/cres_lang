@@ -1,15 +1,15 @@
 // Konformitätstest Kapitel 4 – muss abgelehnt werden.
-// Regel: R-4.30
-// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Wert teilt durch 0).
+// Regel: R-7.3, R-4.15, R-4.30
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Wert teilt durch 0; gemeldet wird die Konstante, nicht die Länge).
 class Config {
 public:
     static const i64 ZERO = 0;
-    static const i64 N = 4 / ZERO;
+    static const i64 N = 4 / ZERO; // FEHLER
 }
 
 class User {
 public:
-    static void f(i32[Config::N] a) { } // FEHLER
+    static void f(i32[Config::N] a) { }
 }
 
 i32 main(string[] args) {

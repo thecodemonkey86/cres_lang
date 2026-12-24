@@ -60,7 +60,7 @@ i32 main(string[] args) {
     Shape s = Shape::Count(7);
     switch (s) {
         case Count(k):
-            s = replace(h.shape, Shape::Dot);
+            s = replace(mut h.shape, Shape::Dot);
             print("k " + k.toString());
             break;
         default:

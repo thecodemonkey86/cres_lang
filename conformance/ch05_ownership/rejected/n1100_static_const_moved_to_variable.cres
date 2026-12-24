@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.3, R-8.18
+// Aussage: R-5.3/f
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine statische Konstante lässt sich nicht verschieben, nur kopieren).
+class K {
+public:
+    static const string[] NAMES = ["a", "b"];
+    static const (string[], i32) PAIR = (["x"], 1);
+}
+
+
+i32 main(string[] args) {
+    string[] names = K::NAMES; // FEHLER
+    print(names.length.toString());
+    return 0;
+}

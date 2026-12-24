@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.16, R-10.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Parameter des Funktionstyps verlangt own).
+i32 main(string[] args) {
+    i64 k = 5;
+    Func<own Func<i64>, i64> run = own (own Func<i64> f) => f();
+    print(run(() => k).toString()); // FEHLER
+    return 0;
+}

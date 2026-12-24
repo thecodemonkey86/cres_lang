@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.17, R-8.19
+// Aussage: R-5.17/o
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (über r ließe sich ein i64 in den i32 schreiben).
+i32 main(string[] args) {
+    i32 a = 1;
+    {
+        ref mut i64 r = mut a; // FEHLER
+        r = 5000000000;
+    }
+    print(a.toString());
+    return 0;
+}

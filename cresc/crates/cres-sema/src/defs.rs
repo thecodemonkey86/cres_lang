@@ -151,6 +151,14 @@ pub struct VariantInfo {
     pub value: Option<i64>,
 }
 
+/// Grund, aus dem `copy` einen Wert nicht kopieren kann (`Program::no_copy`)
+pub struct NoCopy {
+    pub part: Ty,
+    pub rule: &'static str,
+    pub also: Vec<&'static str>,
+    pub msg: String,
+}
+
 #[derive(Debug, Clone)]
 pub struct TypeDef {
     pub kind: DefKind,
@@ -272,6 +280,60 @@ fn const_literal(e: &ast::Expr) -> Option<(bool, i128)> {
         ast::ExprKind::Paren(x) => const_literal(x),
         _ => None,
     }
+}
+
+/// `x op y` für zwei Ganzzahlen: gerechnet im gemeinsamen Typ (R-4.12); `None`: `op` rechnet nicht
+/// mit Ganzzahlen, oder die Typen haben keinen gemeinsamen.
+pub(crate) fn const_int_op(op: ast::BinaryOp, x: ConstInt, y: ConstInt) -> Option<ConstInt> {
+    use ast::BinaryOp as B;
+    let ty = common_numeric(x.0, y.0)?;
+    if !matches!(op, B::Add | B::Sub | B::Mul | B::Div | B::Rem | B::BitAnd | B::BitOr | B::BitXor) {
+        return None;
+    }
+    let (x, y) = match (x.1, y.1) {
+        (Ok(x), Ok(y)) => (x, y),
+        (Err(p), _) | (_, Err(p)) => return Some((ty, Err(p))),
+    };
+    let v = match op {
+        B::Add => x + y,
+        B::Sub => x - y,
+        // Beträge bis 2^64: Ein Produkt außerhalb von i128 liegt auch außerhalb jedes Typs
+        B::Mul => match x.checked_mul(y) {
+            Some(v) => v,
+            None => return Some((ty, Err(format!("the value is outside the range of {}", prim_name(ty))))),
+        },
+        B::Div | B::Rem if y == 0 => return Some((ty, Err("division by zero".to_string()))),
+        B::Div => x / y,
+        B::Rem => x % y,
+        B::BitAnd => x & y,
+        B::BitOr => x | y,
+        _ => x ^ y,
+    };
+    // Ein Betrag ab 2^64 bleibt ungenannt, wie in crescc
+    if v.unsigned_abs() > u64::MAX as u128 {
+        return Some((ty, Err(format!("the value is outside the range of {}", prim_name(ty)))));
+    }
+    Some(const_fitted(ty, Ok(v)))
+}
+
+/// `x << y` und `x >> y` im Typ von `x` (R-4.16)
+pub(crate) fn const_shift(op: ast::BinaryOp, x: ConstInt, y: ConstInt) -> ConstInt {
+    let ty = x.0;
+    let (x, y) = match (x.1, y.1) {
+        (Ok(x), Ok(y)) => (x, y),
+        (Err(p), _) | (_, Err(p)) => return (ty, Err(p)),
+    };
+    let (lo, hi) = int_range(ty).unwrap_or((0, 0));
+    let bits = 128 - (hi - lo).leading_zeros() as i128;
+    if y < 0 || y >= bits {
+        return (ty, Err(format!("the shift count {y} is outside 0..{}", bits - 1)));
+    }
+    if op == ast::BinaryOp::Shr {
+        return (ty, Ok(x >> y));
+    }
+    // herausgeschobene Bits entfallen (R-4.16)
+    let low = (x << y) & (hi - lo);
+    (ty, Ok(if low > hi { low - (hi - lo) - 1 } else { low }))
 }
 
 /// Was im Rumpf einer Methode als Typ-Parameter sichtbar ist.
@@ -409,6 +471,7 @@ impl Program {
         p.check_pending();
         p.check_files();
         p.check_defs();
+        p.check_consts();
         p
     }
 
@@ -673,7 +736,8 @@ impl Program {
             return None;
         }
         let problem = match value {
-            Err(problem) => problem,
+            // Der Wert selbst ist falsch: gemeldet an der Konstante (R-7.3, check_consts)
+            Err(_) => return None,
             Ok(v) if v < 0 => {
                 self.error(file, span, "R-4.30", format!("The length of an array cannot be negative ({shown} = {v})"));
                 return None;
@@ -780,11 +844,7 @@ impl Program {
                     }
                 }
                 ast::StaticOwner::Named(tn) => {
-                    // Fehler im Namen meldet der Prüfer am Initialisierer selbst.
-                    let n = self.diags.len();
-                    let t = self.resolve_named(self.defs[def].file, &[], tn, sr.span);
-                    self.diags.truncate(n);
-                    let Ty::Named(d, _) = t else { return None };
+                    let Ty::Named(d, _) = self.owner_quietly(def, tn, sr.span) else { return None };
                     let at = self.const_owner(d, &sr.member.name)?;
                     self.const_ints.get(&(at, sr.member.name.clone())).cloned()
                 }
@@ -808,23 +868,9 @@ impl Program {
                 }
             }
             E::Binary { op: op @ (B::Shl | B::Shr), left, right } => {
-                let (ty, x) = self.const_eval(def, left, None)?;
-                let (_, y) = self.const_eval(def, right, Some(ast::Primitive::I32))?;
-                let (x, y) = match (x, y) {
-                    (Ok(x), Ok(y)) => (x, y),
-                    (Err(p), _) | (_, Err(p)) => return Some((ty, Err(p))),
-                };
-                let (lo, hi) = int_range(ty)?;
-                let bits = 128 - (hi - lo).leading_zeros() as i128;
-                if y < 0 || y >= bits {
-                    return Some((ty, Err(format!("the shift count {y} is outside 0..{}", bits - 1))));
-                }
-                if *op == B::Shr {
-                    return Some((ty, Ok(x >> y)));
-                }
-                // herausgeschobene Bits entfallen (R-4.16)
-                let low = (x << y) & (hi - lo);
-                Some((ty, Ok(if low > hi { low - (hi - lo) - 1 } else { low })))
+                let x = self.const_eval(def, left, None)?;
+                let y = self.const_eval(def, right, Some(ast::Primitive::I32))?;
+                Some(const_shift(*op, x, y))
             }
             E::Binary { op, left, right } => {
                 // R-4.7: Ein Literal neben einem Wert anderen Typs übernimmt dessen Typ.
@@ -838,37 +884,28 @@ impl Program {
                     let y = self.const_eval(def, right, ctx)?;
                     (x, y)
                 };
-                let ty = common_numeric(x.0, y.0)?;
-                if !matches!(op, B::Add | B::Sub | B::Mul | B::Div | B::Rem | B::BitAnd | B::BitOr | B::BitXor) {
-                    return None;
-                }
-                let (x, y) = match (x.1, y.1) {
-                    (Ok(x), Ok(y)) => (x, y),
-                    (Err(p), _) | (_, Err(p)) => return Some((ty, Err(p))),
-                };
-                let v = match op {
-                    B::Add => x + y,
-                    B::Sub => x - y,
-                    // Beträge bis 2^64: Ein Produkt außerhalb von i128 liegt auch außerhalb jedes Typs
-                    B::Mul => match x.checked_mul(y) {
-                        Some(v) => v,
-                        None => return Some((ty, Err(format!("the value is outside the range of {}", prim_name(ty))))),
-                    },
-                    B::Div | B::Rem if y == 0 => return Some((ty, Err("division by zero".to_string()))),
-                    B::Div => x / y,
-                    B::Rem => x % y,
-                    B::BitAnd => x & y,
-                    B::BitOr => x | y,
-                    _ => x ^ y,
-                };
-                // Ein Betrag ab 2^64 bleibt ungenannt, wie in crescc
-                if v.unsigned_abs() > u64::MAX as u128 {
-                    return Some((ty, Err(format!("the value is outside the range of {}", prim_name(ty)))));
-                }
-                Some(const_fitted(ty, Ok(v)))
+                const_int_op(*op, x, y)
             }
             _ => None,
         }
+    }
+
+    /// Typ vor `::` in einem Initialisierer von `def`; einen Fehler darin meldet dessen Prüfung
+    pub(crate) fn owner_quietly(&mut self, def: DefId, tn: &ast::TypeName, span: Span) -> Ty {
+        let (n, k) = (self.diags.len(), self.pending.len());
+        let t = self.resolve_named(self.defs[def].file, &[], tn, span);
+        self.diags.truncate(n);
+        self.pending.truncate(k);
+        t
+    }
+
+    /// Typ von `cast<…>` in einem Initialisierer von `def`; einen Fehler darin meldet dessen Prüfung
+    pub(crate) fn type_quietly(&mut self, def: DefId, t: &ast::Type) -> Ty {
+        let (n, k) = (self.diags.len(), self.pending.len());
+        let ty = self.resolve_type(self.defs[def].file, &[], t);
+        self.diags.truncate(n);
+        self.pending.truncate(k);
+        ty
     }
 
     fn resolve_type_arg(&mut self, file: usize, scope: &[ParamId], a: &TypeArg, span: Span) -> Ty {
@@ -988,7 +1025,7 @@ impl Program {
 
     // ------------------------------------------------------------ Phase 2
 
-    fn decl(&self, def: DefId) -> TopDecl {
+    pub(crate) fn decl(&self, def: DefId) -> TopDecl {
         let d = &self.defs[def];
         self.ws.files[d.file].unit.decls[d.decl].clone()
     }
@@ -1461,6 +1498,56 @@ impl Program {
             }
             _ => 2,
         }
+    }
+
+    /// Was `copy` an einem Wert vom Typ `t` hindert (R-7.11), mit dem Teil, an dem es liegt.
+    /// `None`: Jeder Teil ist kopierbar (R-5.26; `shared` und `weak` behalten ihr Ziel) oder ein
+    /// Objekt, dessen Klasse ein `copy` hat. `seen` sind die Enums, deren Daten schon geprüft
+    /// werden; ein Enum darf sich selbst enthalten.
+    pub fn no_copy(&self, t: &Ty, seen: &mut Vec<DefId>) -> Option<NoCopy> {
+        let no = |rule, also, msg| Some(NoCopy { part: t.clone(), rule, also, msg });
+        match t {
+            Ty::Nullable(x) | Ty::Vector(x) | Ty::Array(x, _) => self.no_copy(x, seen),
+            Ty::Tuple(xs) => xs.iter().find_map(|x| self.no_copy(x, seen)),
+            Ty::Slice(_) => no("R-7.11", vec!["R-4.51"], "A slice is a borrow and cannot be copied (use addAll or toVector)".into()),
+            Ty::Func(..) => no("R-10.15", vec!["R-7.11"], "Function values cannot be copied".into()),
+            Ty::Param(p) if !self.param_copyable(*p) => {
+                let name = &self.tparams[*p].name;
+                no("R-7.24", vec!["R-7.11"], format!("{name} can only be copied with {name} : Copyable"))
+            }
+            Ty::Named(d, _) => {
+                let def = &self.defs[*d];
+                match def.kind {
+                    DefKind::Enum if seen.contains(d) => None,
+                    DefKind::Enum => {
+                        seen.push(*d);
+                        def.variants.iter().flat_map(|v| &v.fields).find_map(|f| self.no_copy(&f.ty, seen))
+                    }
+                    _ if def.is_handle() => no("R-15.10", vec!["R-7.11"], format!("The handle type {} cannot be copied", def.name)),
+                    DefKind::Mixin => no("R-7.11", Vec::new(), format!("{} is a mixin; the class of the object may have no copy", def.name)),
+                    _ if self.has_copy(*d) => None,
+                    _ if self.is_sync_class(*d) => no(self.sync_class_rule(*d), vec!["R-7.11"], format!("{} cannot be copied", def.name)),
+                    _ => no("R-7.11", Vec::new(), format!("{} has no copy", def.name)),
+                }
+            }
+            _ => None,
+        }
+    }
+
+    /// Hat die Klasse oder eine Basisklasse ein `copy`? (Fehlt es nur der Unterklasse, meldet das
+    /// ihre Deklaration, R-7.11.)
+    fn has_copy(&self, d: DefId) -> bool {
+        let mut cur = Some(d);
+        while let Some(c) = cur {
+            if self.defs[c].copy.is_some() {
+                return true;
+            }
+            cur = match &self.defs[c].base {
+                Some(Ty::Named(b, _)) => Some(*b),
+                _ => None,
+            };
+        }
+        false
     }
 
     /// where-Klausel einer Methode der Klasse `def` (R-7.30): nicht an virtual, override und
