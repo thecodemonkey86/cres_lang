@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-16.14, R-7.13
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Aufruf erreicht Queued.send, dort wird T Elementtyp eines Kanals).
+package conformance.ch16;
+
+using cres.sync.Channel;
+using cres.sync.Receiver;
+using cres.sync.Sender;
+using cres.sync.Transferable;
+
+abstract class Line {
+public:
+    abstract void send<T : Transferable>(own T value);
+}
+
+class Queued : Line {
+public:
+    override void send<U : Transferable>(own U value) {
+        (Sender<U> tx, Receiver<U> rx) = Channel<U>::open(1);
+        discard tx.send(value);
+    }
+}
+
+class Use {
+public:
+    static void run() {
+        i64 n = 4;
+        i64? none = null;
+        Line line = new Queued();
+        line.send(n);
+        line.send(none);   // FEHLER
+    }
+}

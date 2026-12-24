@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.1
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (zwei Parameter mit demselben Namen).
+class Sum {
+public:
+    static i32 of(i32 a, i32 b,
+                  i32 a) { // FEHLER
+        return a + b;
+    }
+}

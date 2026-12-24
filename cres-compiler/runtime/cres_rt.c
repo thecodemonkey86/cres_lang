@@ -1799,16 +1799,19 @@ rv rt_to_shared_c(rv v, int cp) {
 
 int rt_ty_cp(const RTy* t) {
     if (!t) return -1;
-    if (t->kind & 2) return 1;
-    if (t->kind & 4) {
+    switch (t->kind) {
+    /* unter shared oder weak ist jeder Typ kopierbar */
+    case RTK_PRIM: case RTK_SHARED: case RTK_WEAK: return 1;
+    case RTK_NULLABLE: return rt_ty_cp(t->args[0]);
+    case RTK_TUPLE:
         for (int i = 0; i < t->n; i++) {
             int c = rt_ty_cp(t->args[i]);
             if (c <= 0) return c;
         }
         return 1;
+    case RTK_NAMED: return t->def >= 0 && t->def < rt_def_count && rt_enums[t->def] ? rt_enums[t->def]->plain : 0;
+    default: return 0;
     }
-    if ((t->kind & 1) && t->def >= 0 && t->def < rt_def_count && rt_enums[t->def]) return rt_enums[t->def]->plain;
-    return 0;
 }
 
 int rt_to_weak(rv* v) {
@@ -2474,30 +2477,26 @@ int rt_is_subclass(const RClass* c, int32_t def) {
     return 0;
 }
 
-/* Laufzeittypen werden geteilt; einfache Liste */
+/* Laufzeittypen: Grundtypen stehen fest, die übrigen legt rt_ty beim ersten Mal an; Streutabelle
+ * mit Listen */
+#define TY_PRIM(tag) { RTK_PRIM, 0, (tag), NULL }
+const RTy rt_ty_prims[RT_STR + 1] = {
+    TY_PRIM(0), TY_PRIM(1), TY_PRIM(2), TY_PRIM(3), TY_PRIM(4), TY_PRIM(5), TY_PRIM(6), TY_PRIM(7), TY_PRIM(8),
+    TY_PRIM(9), TY_PRIM(10), TY_PRIM(11), TY_PRIM(12), TY_PRIM(13), TY_PRIM(14), TY_PRIM(15), TY_PRIM(16), TY_PRIM(17)
+};
 typedef struct TyNode {
     RTy t;
     struct TyNode* next;
 } TyNode;
-static TyNode* tys = NULL;
+#define TYS_TAB 256
+static TyNode* tys[TYS_TAB];
 
-static const RTy* rt_ty_locked(int32_t kind, int32_t def, int32_t n, const RTy** args);
-
-const RTy* rt_ty(int32_t kind, int32_t def, int32_t n, const RTy** args) {
-    if (!rt_mt) return rt_ty_locked(kind, def, n, args);
-    mu_lock(&tab_mu);
-    const RTy* t = rt_ty_locked(kind, def, n, args);
-    mu_unlock(&tab_mu);
-    return t;
-}
-
-static const RTy* rt_ty_locked(int32_t kind, int32_t def, int32_t n, const RTy** args) {
-    for (TyNode* p = tys; p; p = p->next) {
+static const RTy* rt_ty_locked(TyNode** head, int32_t kind, int64_t def, int32_t n, const RTy** args) {
+    for (TyNode* p = *head; p; p = p->next) {
         if (p->t.kind != kind || p->t.def != def || p->t.n != n) continue;
-        int same = 1;
-        for (int i = 0; i < n; i++)
-            if (p->t.args[i] != args[i]) same = 0;
-        if (same) return &p->t;
+        int i = 0;
+        while (i < n && p->t.args[i] == args[i]) i++;
+        if (i == n) return &p->t;
     }
     TyNode* q = (TyNode*)xmalloc(sizeof(TyNode));
     q->t.kind = kind;
@@ -2505,9 +2504,68 @@ static const RTy* rt_ty_locked(int32_t kind, int32_t def, int32_t n, const RTy**
     q->t.n = n;
     q->t.args = (const RTy**)xmalloc(sizeof(RTy*) * (size_t)(n + 1));
     for (int i = 0; i < n; i++) q->t.args[i] = args[i];
-    q->next = tys;
-    tys = q;
+    q->next = *head;
+    *head = q;
     return &q->t;
+}
+
+const RTy* rt_ty(int32_t kind, int64_t def, int32_t n, const RTy** args) {
+    uintptr_t h = (uintptr_t)kind * 31 + (uintptr_t)def;
+    for (int i = 0; i < n; i++) h = h * 31 + ((uintptr_t)args[i] >> 3);
+    TyNode** head = &tys[(h ^ (h >> 8)) % TYS_TAB];
+    if (!rt_mt) return rt_ty_locked(head, kind, def, n, args);
+    mu_lock(&tab_mu);
+    const RTy* t = rt_ty_locked(head, kind, def, n, args);
+    mu_unlock(&tab_mu);
+    return t;
+}
+
+const RTy* rt_ty_nullable(const RTy* t) {
+    if (t && t->kind == RTK_NULLABLE) return t;
+    return rt_ty(RTK_NULLABLE, 0, 1, &t);
+}
+
+const RTy* rt_ty_core(const RTy* t) {
+    while (t && (t->kind == RTK_NULLABLE || t->kind == RTK_SHARED || t->kind == RTK_WEAK)) t = t->args[0];
+    return t;
+}
+
+/* Derselbe Typ? Ein unbekannter passt zu jedem. */
+static int ty_fits(const RTy* a, const RTy* b) {
+    if (a == b || !a || !b) return 1;
+    if (a->kind != b->kind || a->def != b->def || a->n != b->n) return 0;
+    for (int i = 0; i < a->n; i++)
+        if (!ty_fits(a->args[i], b->args[i])) return 0;
+    return 1;
+}
+
+/* Generische Typen sind invariant (R-4.43): Die Typargumente müssen gleich sein, auch die, mit
+ * denen die Klasse des Objekts von t erbt. Importiert sie ein Mixin mit verschiedenen, stehen sie
+ * in supers und tmap hintereinander. */
+int rt_has_type(rv v, const RTy* t) {
+    if (v.tag != RT_OBJ || !t || t->kind != RTK_NAMED) return 0;
+    RObj* o = (RObj*)v.v.p;
+    const RClass* c = o->cls;
+    if (!c) return 0;
+    if (c->id == t->def) {
+        for (int i = 0; i < t->n && i < o->ntargs; i++)
+            if (!ty_fits(o->targs[i], t->args[i])) return 0;
+        return 1;
+    }
+    int from = 0;
+    for (int k = 0; k < c->nsupers; k++) {
+        if (c->supers[k] != t->def) continue;
+        int i = 0;
+        while (i < t->n && ty_fits(c->tmap ? c->tmap(o->targs, o->ntargs, c->supers[k], from + i) : NULL, t->args[i])) i++;
+        if (i == t->n) return 1;
+        from += t->n;
+    }
+    return 0;
+}
+
+/* Vergleichstyp (rt_cmp_ty) für das Element i eines Tupels mit dem Vergleichstyp t */
+static const RTy* cmp_elem(const RTy* t, int i) {
+    return t && t->kind == RTK_TUPLE && i < t->n ? rt_ty_core(t->args[i]) : NULL;
 }
 
 int rt_check_lock_fail(RObj* o, int line) {
@@ -3197,22 +3255,27 @@ int rt_equal_slow(int* out, rv a, rv b) {
         /* M50 (R-4.50): Elemente von links mit ==, Ende beim ersten Unterschied */
         int32_t n = rt_tup_n(a);
         int oa = 0, ob = 0;
+        const RTy* ty = rt_several ? rt_cmp_ty : NULL;
         for (int32_t i = 0; i < n; i++) {
             rv x = tup_peek_next(a, i, &oa), y = tup_peek_next(b, i, &ob);
+            if (rt_several) rt_cmp_ty = cmp_elem(ty, i);
             int st = rt_equal(out, x, y);
+            if (rt_several) rt_cmp_ty = ty;
             if (st || !*out) return st;
         }
         *out = 1;
         return ST_OK;
     }
-    if (a.tag == RT_OBJ && b.tag == RT_OBJ) {
+    if (a.tag == RT_OBJ) {
+        /* R-4.24: a.equals(b); b ist vom Typ T aus Equatable<T>, also nicht immer ein Objekt */
         RObj* o = (RObj*)a.v.p;
-        RObj* q = (RObj*)b.v.p;
-        if (!o->cls || !o->cls->equals) { *out = o == q; return ST_OK; }
+        if (!o->cls || !o->cls->equals) { *out = b.tag == RT_OBJ && o == (RObj*)b.v.p; return ST_OK; }
         rv args[1];
         args[0] = rv_view(b);
         rv r;
+        const RTy* ty = rt_several ? rt_cmp_ty : NULL;
         int st = o->cls->equals(&r, rv_view(a), args);
+        if (rt_several) rt_cmp_ty = ty;
         if (st) return st;
         *out = rv_truthy(r);
         return ST_OK;
@@ -3269,9 +3332,12 @@ int rt_compare_slow(int* out, rv a, rv b) {
             }
             ob = oa;
         }
+        const RTy* ty = rt_several ? rt_cmp_ty : NULL;
         for (; i < n; i++) {
             rv x = tup_peek_next(a, i, &oa), y = tup_peek_next(b, i, &ob);
+            if (rt_several) rt_cmp_ty = cmp_elem(ty, i);
             int st = sort_compare(out, x, y);
+            if (rt_several) rt_cmp_ty = ty;
             if (st || *out) return st;
         }
         *out = 0;
@@ -3284,7 +3350,9 @@ int rt_compare_slow(int* out, rv a, rv b) {
         rv args[1];
         args[0] = rv_view(b);
         rv r;
+        const RTy* ty = rt_several ? rt_cmp_ty : NULL;
         int st = o->cls->compare(&r, rv_view(a), args);
+        if (rt_several) rt_cmp_ty = ty;
         if (st) return st;
         W w = w_of(r);
         *out = w_neg_p(w) ? -1 : (w.lo != 0 || w.hi != 0);
@@ -4414,6 +4482,8 @@ int rt_hash(int64_t* out, rv v) {
         *out = (int64_t)h;
         return ST_OK;
     }
+    /* R-13.8: ein Enum ohne Daten nach der Nummer seiner Variante */
+    if (v.tag == RT_ENUM) { *out = v.v.i; return ST_OK; }
     if (v.tag == RT_OBJ) {
         RObj* o = (RObj*)v.v.p;
         if (o->cls && o->cls->hash) {
@@ -4901,6 +4971,7 @@ static int find_key_hv(int64_t* pos, int64_t* hvo, RObj* o, rv key, int map) {
         cands[nc++] = p;
     }
     if (!sorted) qsort(cands, (size_t)nc, sizeof(int64_t), cmp_i64);
+    if (rt_several) rt_cmp_ty = rt_ty_core(rt_targ(rv_obj(o, F_BORROW), map ? rt_map_def : rt_set_def, 0));
     int st = ST_OK;
     for (int64_t k = 0; k < nc; k++) {
         int eq;
@@ -8745,32 +8816,8 @@ const RTy* rt_targ(rv self, int32_t cls, int idx) {
     return NULL;
 }
 
-const RTy* rt_tyv(int32_t def, int32_t n, ...) {
-    const RTy* a[16];
-    va_list ap;
-    va_start(ap, n);
-    for (int i = 0; i < n && i < 16; i++) a[i] = va_arg(ap, const RTy*);
-    va_end(ap);
-    return rt_ty(1, def, n, a);
-}
-
-const RTy* rt_tyt(int32_t n, ...) {
-    const RTy* a[16];
-    va_list ap;
-    va_start(ap, n);
-    for (int i = 0; i < n && i < 16; i++) a[i] = va_arg(ap, const RTy*);
-    va_end(ap);
-    return rt_ty(4, 0, n, a);
-}
-
-const RTy* rt_ty_formed(const RTy* t) {
-    if (!t) return rt_ty(2, 0, 0, NULL);
-    if (t->kind & 2) return t;
-    return rt_ty(t->kind | 2, t->def, t->n, t->args);
-}
-
 int rt_new_param(rv* out, const RTy* t) {
-    if (!t || !(t->kind & 1) || (t->kind & 2) || !rt_classes[t->def])
+    if (!t || t->kind != RTK_NAMED || !rt_classes[t->def])
         return rt_internal("new T(): T ist zur Laufzeit nicht bekannt (Typargumente generischer Methoden werden noch nicht mitgeführt)");
     const RClass* c = rt_classes[t->def];
     RObj* o = rt_obj_new(c, t->args, t->n);
@@ -8799,6 +8846,8 @@ int rt_no_method(rv* ret, rv self, rv* args) {
     (void)args;
     return rt_internal("die Klasse ist nicht iterierbar");
 }
+
+RT_TLS const RTy* rt_cmp_ty = NULL;
 
 /* ================================================================ Start */
 

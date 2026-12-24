@@ -170,12 +170,28 @@ struct RFun {
     const char* nsig;       /* M17: Signatur von nfn (Symbol NSIG_k der erzeugten Datei) */
 };
 
-/* Laufzeittypen (für Typargumente und new T()) */
+/* Laufzeittypen: Typargumente (R-7.26), new T() und die Frage, ob ein Objekt einen generischen
+ * Typ hat (R-4.23, R-9.7). Gebaut wie die Typen der Prüfung; jeden gibt es nur einmal (rt_ty),
+ * gleiche Typen sind also derselbe Zeiger. NULL: ein Typ, der zur Laufzeit nicht bekannt ist. */
+enum {
+    RTK_PRIM,       /* Grundtyp; def: seine Art (rt_ty_prims) */
+    RTK_NAMED,      /* Klasse, Mixin oder Enum def mit den Typargumenten args */
+    RTK_TUPLE,
+    RTK_NULLABLE,
+    RTK_SHARED,
+    RTK_WEAK,
+    RTK_VECTOR,
+    RTK_ARRAY,      /* def: Länge */
+    RTK_SLICE,
+    RTK_FUNC,       /* Typen der Parameter, zuletzt der des Ergebnisses */
+    RTK_MUT,        /* in RTK_FUNC: ein Parameter mut bzw. own */
+    RTK_OWN,
+    RTK_VOID
+};
 typedef struct RTy {
-    int32_t kind;   /* Bit 0: Klasse oder Enum (def); M63: Bit 1: kopierbar (R-5.26), Bit 2: Tupel
-                     * (kopierbar, wenn es alle args sind); 0: sonst, nicht kopierbar */
-    int32_t def;
+    int32_t kind;
     int32_t n;
+    int64_t def;
     const struct RTy** args;
 } RTy;
 
@@ -696,10 +712,17 @@ RV_INLINE rv rt_vec_view(const RObj* o, int64_t i) {
 rv rt_tuple(int n, rv* items);
 rv rt_enumd(int32_t def, int32_t idx, int n, rv* items);
 int rt_is_subclass(const RClass* c, int32_t def);
-const RTy* rt_ty(int32_t kind, int32_t def, int32_t n, const RTy** args);
-const RTy* rt_tyv(int32_t def, int32_t n, ...);
-const RTy* rt_tyt(int32_t n, ...);              /* M63: Tupeltyp aus n Laufzeittypen */
-const RTy* rt_ty_formed(const RTy* t);          /* M63: derselbe Typ unter shared oder weak (kopierbar) */
+extern const RTy rt_ty_prims[];                 /* je Art eines Grundtyps (RT_BOOL bis RT_STR) sein Typ */
+const RTy* rt_ty(int32_t kind, int64_t def, int32_t n, const RTy** args);
+const RTy* rt_ty_nullable(const RTy* t);        /* t? (ist t schon nullbar, t selbst) */
+const RTy* rt_ty_core(const RTy* t);            /* ohne ?, shared und weak */
+int rt_has_type(rv v, const RTy* t);            /* ist v ein Objekt mit dem Klassentyp t? */
+/* Vergleichstyp der laufenden Suche oder des laufenden Operators: das T von Equatable<T> bzw.
+ * Comparable<T>, ohne ?, shared und weak. Er entscheidet, wenn eine Klasse das Mixin mit
+ * verschiedenen Typargumenten importiert (R-7.20); nur dann (rt_several) setzt ihn jemand. */
+extern const int rt_several;
+extern RT_TLS const RTy* rt_cmp_ty;
+extern const int32_t rt_map_def, rt_set_def;    /* cres.collections.Map und Set, -1 ohne */
 int rt_field_index(RObj* o, int idx);
 void rt_cleanup_abort(int st);
 int rt_suppress(rv old, int idx);

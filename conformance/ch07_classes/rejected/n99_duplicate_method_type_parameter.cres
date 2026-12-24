@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.23
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch die Typ-Parameter einer Methode heißen verschieden).
+class Pairs {
+public:
+    static i32 count<T, T>(T a) { // FEHLER
+        return 1;
+    }
+}

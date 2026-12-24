@@ -62,7 +62,7 @@ export mixin Equatable<T> {
 }
 ```
 
-`a == b` and `a != b` call `equals` (Chapter 4, R-4.24). Primitive types, `string`, enums without data and tuples whose elements satisfy `Equatable` (Chapter 4, R-4.50) fulfill `Equatable` by themselves.
+`a == b` and `a != b` call `equals` (Chapter 4, R-4.24). Generic code with `T : Equatable<T>` and the library (`contains`, `indexOf`, `Set`, `Map` and the comparisons of vectors and tuples) call the version that satisfies `Equatable<T>` for their `T`, even if the class imports `Equatable` with other type arguments as well (R-7.22); the same holds for `Comparable` and `Hashable`. Primitive types, `string`, enums without data and tuples whose elements satisfy `Equatable` (Chapter 4, R-4.50) fulfill `Equatable` by themselves.
 
 **R-13.7 (Comparable).**
 
@@ -74,7 +74,7 @@ export mixin Comparable<T> {
 }
 ```
 
-For types with `Comparable` are: `<`, `<=`, `>`, `>=` allowed and call `compareTo` (V-13.7); the operands are borrowed as for `==` (R-4.24). Number types, `char`, `string`, `byte` and tuples whose elements satisfy `Comparable` (lexicographically, Chapter 4, R-4.50) fulfill `Comparable` by themselves. For `f32` and `f64`, `compareTo` (and `less`) follows the order of `sort` (R-13.16): NaN after all numbers, two NaN equal, `-0.0` equal to `0.0`; the operators `<`, `<=`, `>`, `>=` keep the IEEE comparison (false with NaN). The sorting stages of a chain (R-13.118) use `compareTo`.
+For types with `Comparable`, `<`, `<=`, `>`, `>=` are allowed and call `compareTo` (V-13.7); the right operand is the argument of `compareTo`, and both are borrowed, as for `==` (R-4.24). Number types, `char`, `string`, `byte` and tuples whose elements satisfy `Comparable` (lexicographically, Chapter 4, R-4.50) fulfill `Comparable` by themselves. For `f32` and `f64`, `compareTo` (and `less`) follows the order of `sort` (R-13.16): NaN after all numbers, two NaN equal, `-0.0` equal to `0.0`; the operators `<`, `<=`, `>`, `>=` keep the IEEE comparison (false with NaN). The sorting stages of a chain (R-13.118) use `compareTo`.
 
 **R-13.8 (Hashable).**
 
@@ -128,7 +128,7 @@ The mixin implements the following methods in cursor order, and the callback bor
 }
 ```
 
-`for (mut T x : mut c) S` requires `MutIterable<T, C>`, lends `c` modifiable and binds `ref mut T x = mut k.atMut(cur);`. With a primitive type or `string` as `T`, `x` is thus the place that `atMut` returns (Chapter 5, "Primitive Borrows"): every assignment to `x` takes effect at the element, also in generic code (R-8.19, R-8.23). `break`, `continue` and `return` in `S` function as in any loop. `c` During the loop cannot be changed (Chapter 5, sentence 5.2). A chain (R-13.109) can stand as `c` as well (R-13.113).
+`for (mut T x : mut c) S` requires `MutIterable<T, C>`, lends `c` modifiable and binds `ref mut T x = mut k.atMut(cur);`. `begin`, `done`, `next`, `at` and `atMut` are the methods that satisfy `Iterable<T, C>` or `MutIterable<T, C>`, not overloads of the class with the same name (R-7.22). With a primitive type or `string` as `T`, `x` is thus the place that `atMut` returns (Chapter 5, "Primitive Borrows"): every assignment to `x` takes effect at the element, also in generic code (R-8.19, R-8.23). `break`, `continue` and `return` in `S` function as in any loop. `c` During the loop cannot be changed (Chapter 5, sentence 5.2). A chain (R-13.109) can stand as `c` as well (R-13.113).
 
 ## 3. Built-in methods of primitive types and string
 
@@ -190,6 +190,8 @@ public:
 }
 ```
 
+A class can derive from `StringBuilder`, and also from `Map` and `Set` (R-13.17, R-13.18). The runtime creates their objects; such a class, even if it derives indirectly, therefore has no fields of its own. Constants, methods, constructors and imports are allowed.
+
 ## 5. Cres.fmt
 
 **R-13.15.** Help for text output, if it goes beyond `toString()`:
@@ -247,13 +249,13 @@ public:
 }
 ```
 
-Entries are passed through in insert order (V-13.2); `put` with an existing key retains the position.
+Entries are passed through in insert order (V-13.2); `put` with an existing key retains the position. A class that derives from `Map` has no fields of its own (R-13.14).
 
 `Maps::from<K : Hashable & Equatable<K>, V>(own (K, V)[] entries)` (class `Maps` in `cres.collections`, M45) returns a new map with the pairs of `entries` in their order, by the rule of `put`: a later pair with an equal key replaces the value, and the key keeps the position of its first occurrence. The type arguments follow from the argument. The terminal operation `toMap` of a chain uses it (R-13.112).
 
 `Map` has two methods `at`: its own `at(K key) mut` and, from `Iterable` (R-13.9), `at(i64 cursor)`. Which one a call means is decided by the resolution of R-7.17 from the type of the argument, not from whether the receiver is mutable: for `Map<string, V>`, `m.at(c)` with a cursor `c` yields the entry on a mutable map as well. If `K` itself is `i64`, `m.at(x)` means the key (the class's own method takes precedence over the imported one) and requires a mutable map; the entries are then traversed with `for`.
 
-**R-13.18 (Set).** `Set<T : Hashable & Equatable<T>>` with `add(own T x) mut`, `contains(T x)`, `remove(T x) mut`, `clear() mut`, `length()`; iterable in insertion order. If the set already contains an equal element, `add` keeps the existing one in its place and releases the new one at once. `Sets::from<T : Hashable & Equatable<T>>(own T[] items)` (class `Sets` in `cres.collections`) returns a new set with the elements of `items` in their order, by the same rule; the type argument follows from the argument. The terminal operation `toSet` of a chain uses it (R-13.112).
+**R-13.18 (Set).** `Set<T : Hashable & Equatable<T>>` with `add(own T x) mut`, `contains(T x)`, `remove(T x) mut`, `clear() mut`, `length()`; iterable in insertion order. If the set already contains an equal element, `add` keeps the existing one in its place and releases the new one at once. `Sets::from<T : Hashable & Equatable<T>>(own T[] items)` (class `Sets` in `cres.collections`) returns a new set with the elements of `items` in their order, by the same rule; the type argument follows from the argument. The terminal operation `toSet` of a chain uses it (R-13.112). A class that derives from `Set` has no fields of its own (R-13.14).
 
 `Set<T>` Implemented `Equatable<Set<T>>` Two sets are exactly the same if they contain the same elements, irrespective of the order of insertion.
 

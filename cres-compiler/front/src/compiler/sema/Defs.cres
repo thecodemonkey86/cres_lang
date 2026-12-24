@@ -126,6 +126,10 @@ public:
     i64 member;
     // where-Schranken (R-7.30); null ohne where, damit gewöhnliche Methoden nichts kosten
     WhereInfo? wh = null;
+    // Der Typ, über den die Methode gefunden wurde: owner mit seinen Typargumenten aus Sicht des
+    // Empfängers (Program.methodsOf). Eine Klasse kann dasselbe Mixin mit verschiedenen
+    // Typargumenten importieren (R-7.20); welches davon ein Aufruf meint, sagt nur dieser Typ.
+    i64 via = -1;
 
     constructor(string name, i64 owner, own Ret ret, Access access, i32 line, i32 col, i64 member) {
         this.name = name;
@@ -155,6 +159,7 @@ public:
             c.targs.push(t);
         }
         c.copyFlags(this);
+        c.via = via;
         return c;
     }
 
@@ -197,6 +202,7 @@ public:
         c.isNodiscard = isNodiscard;
         c.mutThis = mutThis;
         c.hasBody = hasBody;
+        c.via = via < 0 ? via : types.subst(via, m);
         ref WhereInfo? ow = wh;
         if (ow != null) {
             WhereInfo w = new WhereInfo();

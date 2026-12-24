@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine Klasse, die von Map ableitet, hat keine eigenen Felder).
+using cres.collections.Map;
+
+class Counts : Map<string, i64> {
+public:
+    static const i64 LIMIT = 10;
+    i64 total = 0; // FEHLER
+
+    constructor() : base() {
+    }
+}

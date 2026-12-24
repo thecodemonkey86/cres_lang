@@ -143,7 +143,20 @@ public:
     Sender<GilMsg>? gil = null;
     Receiver<i64>? wake = null;
     // gewählte Methode eines virtuellen Aufrufs: Stelle * DEFS + Klasse → Besitzer * MEMBERS + Nummer
+    // oder SEVERAL
     Map<i64, i64> dispatchCache = new Map<i64, i64>();
+    // Die Klasse importiert das Mixin der Methode mit verschiedenen Typargumenten (R-7.20): Es
+    // entscheiden die des Aufrufs, bei equals und compareTo der Vergleichstyp
+    static const i64 SEVERAL = -2;
+    // Vergleichstyp der laufenden Suche oder des laufenden Operators: das T von Equatable<T> bzw.
+    // Comparable<T>; -1 ohne. Gesetzt wird er nur, wenn Checker.severalCmp gilt
+    i64 cmpTy = -1;
+    // Fassungen von equals und compareTo: Klasse * 2 (+ 1 für compareTo) → wie dispatchCache;
+    // Fassungen von hash je Klasse
+    Map<i64, i64> comparers = new Map<i64, i64>();
+    Map<i64, i64> hashers = new Map<i64, i64>();
+    // Mixin mit den Typargumenten, über die der nächste Aufruf seinen Rumpf erreicht; -1 ohne
+    i64 viaTy = -1;
     // Anzahl der Programmfehler; ab dem zweiten (beim Aufräumen) endet das Programm sofort (R-9.14)
     i64 fatals = 0;
     // C-Aufruf läuft und die Sperre ist abgegeben; ein Rückruf holt sie zurück
@@ -490,6 +503,27 @@ public:
         var namedTy = c.table().named(sup, none);
         var namedTy2 = c.table().named(sub, none);
         return c.upcastsTo(namedTy2, namedTy);
+    }
+
+    // R-4.23, R-9.7: Hat das Objekt den Klassentyp t (seine Typ-Parameter wie im aktuellen Rahmen
+    // besetzt) oder einen Untertyp davon? Generische Typen sind invariant (R-4.43): Die
+    // Typargumente müssen gleich sein.
+    bool isInstance(shared Obj o, i64 t) {
+        shared Checker c = this.c;
+        shared Types T = c.table();
+        i64 want = T.core(t);
+        if (o.cls < 0 || T.kind(want) != TK::Named || !isSubclass(o.cls, T.idOf(want))) {
+            return false;
+        }
+        if (T.nargs(want) == 0 || o.targs.length < c.p.defs[o.cls].tparams.length) {
+            return true;
+        }
+        if (T.mentionsParam(want)) {
+            Subst map = tmap();
+            want = T.subst(want, map);
+        }
+        i64 seen = T.named(o.cls, o.targs);
+        return seen == want || c.supertypesOf(seen).contains(want);
     }
 
     static i64 classOf(Types T, i64 t) {
@@ -994,41 +1028,36 @@ public:
         if (ex.k != Tag::OBJ || o == null || o.cls < 0) {
             return "";
         }
-        shared Checker c = this.c;
-        i64[] none = [];
-        var namedTy = c.table().named(o.cls, none);
-        MethodInfo[] ms = c.methodsOf(namedTy, "describe");
-        for (MethodInfo m : ms) {
-            if (m.params.length == 0 && m.hasBody) {
-                try {
-                    shared Val[] noArgs = [];
-                    shared Val r = callMethod(m, m.targs, Val::borrowOf(o), noArgs);
-                    if (r.k == Tag::STR) {
-                        return r.s;
-                    }
-                } catch (Unwind u) {
-                    // R-9.15: describe() scheitert; ersatzweise das Feld message mit einem
-                    // Hinweis auf die zweite Exception, die freigegeben wird
-                    string s = "";
-                    i64 mi = fieldIndex(o.cls, "message");
-                    if (mi >= 0 && mi < o.slots.length && o.slots[mi].k == Tag::STR) {
-                        s = o.slots[mi].s;
-                    }
-                    if (!u.fatal) {
-                        shared Val second = takeExc(u);
-                        s = s + " (describe() threw " + excName(second) + ")";
-                        try {
-                            dropValue(second);
-                        } catch (Unwind u2) {
-                            if (!u2.fatal) {
-                                discard takeExc(u2);
-                            }
-                        }
-                    }
-                    return s;
-                }
-                return "";
+        i64 code = versionFor(o.cls, "cres.core.Exception", "describe");
+        if (code < 0) {
+            return "";
+        }
+        try {
+            shared Val[] noArgs = [];
+            shared Val r = callCode(code, Val::borrowOf(o), noArgs);
+            if (r.k == Tag::STR) {
+                return r.s;
             }
+        } catch (Unwind u) {
+            // R-9.15: describe() scheitert; ersatzweise das Feld message mit einem
+            // Hinweis auf die zweite Exception, die freigegeben wird
+            string s = "";
+            i64 mi = fieldIndex(o.cls, "message");
+            if (mi >= 0 && mi < o.slots.length && o.slots[mi].k == Tag::STR) {
+                s = o.slots[mi].s;
+            }
+            if (!u.fatal) {
+                shared Val second = takeExc(u);
+                s = s + " (describe() threw " + excName(second) + ")";
+                try {
+                    dropValue(second);
+                } catch (Unwind u2) {
+                    if (!u2.fatal) {
+                        discard takeExc(u2);
+                    }
+                }
+            }
+            return s;
         }
         return "";
     }
@@ -1051,37 +1080,11 @@ public:
         }
     }
 
-    // Methode für for über eine Klasse: Besitzer * 100000 + Nummer in methods; -1 ohne. Unter
-    // Überladungen (R-7.17) die mit dem Cursortyp (Ergebnis von begin) als Parameter, sonst die
-    // erste mit passender Zahl; nur atMut darf mut sein (R-13.10)
-    i64 iterMethod(i64 d, string name, i64 nparams) {
+    // Methode für for über eine Klasse (R-13.10): Besitzer * 100000 + Nummer in methods; -1 ohne
+    i64 iterMethod(i64 d, string name) {
         shared Checker c = this.c;
-        i64[] none = [];
-        var namedTy = c.table().named(d, none);
-        i64 cursorTy = -1;
-        if (nparams > 0) {
-            MethodInfo[] bs = c.methodsOf(namedTy, "begin");
-            for (MethodInfo b : bs) {
-                if (b.params.length == 0 && b.ret.kind != RetKind::Void) {
-                    cursorTy = c.table().core(b.ret.ty);
-                    break;
-                }
-            }
-        }
-        MethodInfo[] ms = c.methodsOf(namedTy, name);
-        i64 first = -1;
-        for (MethodInfo m : ms) {
-            if (m.params.length != nparams || (m.mutThis && name != "atMut")) {
-                continue;
-            }
-            if (nparams == 0 || cursorTy < 0 || c.table().core(m.params[0].ty) == cursorTy) {
-                return methodCode(m.owner, m.member);
-            }
-            if (first < 0) {
-                first = methodCode(m.owner, m.member);
-            }
-        }
-        return first;
+        MethodInfo? m = c.iterMethodOf(d, name);
+        return m == null ? -1 : methodCode(m.owner, m.member);
     }
 
     // Stelle einer Methode in den Tabellen: Besitzer * 100000 + Nummer in defs[owner].methods
@@ -1646,8 +1649,9 @@ public:
 
     // ------------------------------------------------------------ Aufrufe
 
-    // Fassung der Methode in der Klasse des Objekts (virtueller Aufruf, R-7.13, R-7.22):
-    // Besitzer * 100000 + Nummer in methods; -1 ohne
+    // Fassung der Methode in der Klasse des Objekts (virtueller Aufruf, R-7.13, R-7.22): die, die
+    // auch die Prüfung bestimmt (Program.implOf). Besitzer * 100000 + Nummer in methods; -1 ohne,
+    // SEVERAL: siehe dispatchSeveral
     i64 dispatch(i64 site, i64 d, MethodInfo m) mut {
         shared Checker c = this.c;
         i64 key = site * 100000 + d;
@@ -1655,56 +1659,191 @@ public:
         if (have != null) {
             return have;
         }
+        i64[] all = c.instancesOf(d, m.owner);
         i64 code = -1;
-        i64[] none = [];
-        var namedTy = c.table().named(d, none);
-        MethodInfo[] ms = c.methodsOf(namedTy, m.name);
-        // erst Fassungen mit gleich vielen Typ-Parametern und gleicher Art von Ergebnis
-        // (void- und Ergebnisform von Mutex.lock), dann alle
-        for (i32 pass = 0; pass < 2 && code < 0; pass++) {
-            for (MethodInfo x : ms) {
-                // gleiche Parameterzahl und gleicher mut-Modus (Map.at(i64) neben Map.at(K) mut, M34)
-                if (!x.hasBody || x.params.length != m.params.length || x.mutThis != m.mutThis) {
-                    continue;
-                }
-                if (pass == 0 && !Program::sameShape(x, m)) {
-                    continue;
-                }
-                bool ok = true;
-                for (i64 i = 0; i < x.params.length; i++) {
-                    if (x.params[i].mode != m.params[i].mode) {
-                        ok = false;
-                        break;
-                    }
-                    i64 a = c.live.unformed(x.params[i].ty);
-                    i64 b = c.live.unformed(m.params[i].ty);
-                    if (!((a == b) || c.live.mentionsParam(a) || c.live.mentionsParam(b))) {
-                        ok = false;
-                        break;
-                    }
-                }
-                if (ok) {
-                    code = methodCode(x.owner, x.member);
-                    break;
-                }
-            }
+        if (all.length > 1) {
+            code = SEVERAL;
+        } else if (all.length == 1) {
+            code = versionOf(d, all[0], m.member);
         }
         dispatchCache.put(key, code);
         return code;
     }
 
+    // Fassung der Methode member des Obertyps inst in der Klasse d, wie dispatch
+    i64 versionOf(i64 d, i64 inst, i64 member) {
+        shared Checker c = this.c;
+        (i64 via, i64 k) = c.implOf(d, inst, member);
+        if (k < 0) {
+            return -1;
+        }
+        i64 owner = c.table().idOf(via);
+        return methodCode(owner, k);
+    }
+
+    // Fassung der ersten Methode name des Obertyps over in der Klasse d; -1 ohne, SEVERAL: Die
+    // Klasse importiert over mit verschiedenen Typargumenten
+    i64 versionFor(i64 d, string over, string name) {
+        shared Checker c = this.c;
+        i64 od = c.p.lookupFull(over);
+        if (od < 0) {
+            return -1;
+        }
+        i64[] all = c.instancesOf(d, od);
+        if (all.length != 1) {
+            return all.length == 0 ? -1 : SEVERAL;
+        }
+        return versionOf(d, all[0], memberOf(od, name));
+    }
+
+    i64 memberOf(i64 od, string name) {
+        shared Checker c = this.c;
+        for (i64 i = 0; i < c.p.defs[od].methods.length; i++) {
+            if (c.p.defs[od].methods[i].name == name) {
+                return c.p.defs[od].methods[i].member;
+            }
+        }
+        return -1;
+    }
+
+    // Die Klasse des Objekts importiert das Mixin von m mit verschiedenen Typargumenten: Es
+    // entscheiden die, über die der Aufruf es erreicht (aus Sicht des aktuellen Rahmens)
+    i64 dispatchSeveral(shared Obj o, MethodInfo m) mut {
+        shared Checker c = this.c;
+        i64[] all = c.instancesOf(o.cls, m.owner);
+        i64 want = -1;
+        if (m.via >= 0) {
+            Subst map = tmap();
+            want = c.table().subst(m.via, map);
+        }
+        Subst of = c.p.substMap(o.cls, o.targs);
+        i64 inst = all[0];
+        for (i64 t : all) {
+            if (c.table().subst(t, of) == want) {
+                inst = t;
+                break;
+            }
+        }
+        return pickVersion(o, inst, m.member, of);
+    }
+
+    // Fassung der Methode member des Obertyps inst für das Objekt o (of: seine Typargumente); ein
+    // Mixin-Rumpf bekommt die Typargumente, mit denen die Klasse ihn importiert
+    i64 pickVersion(shared Obj o, i64 inst, i64 member, Subst of) mut {
+        shared Checker c = this.c;
+        (i64 via, i64 k) = c.implOf(o.cls, inst, member);
+        if (k < 0) {
+            return -1;
+        }
+        i64 owner = c.table().idOf(via);
+        if (c.p.defs[owner].kind == DefKind::Mixin) {
+            viaTy = c.table().subst(via, of);
+        }
+        return methodCode(owner, k);
+    }
+
+    // hash() der Klasse d für Hashable, wie dispatch
+    i64 hasher(i64 d) mut {
+        i64? have = hashers.get(d);
+        if (have != null) {
+            return have;
+        }
+        i64 code = versionFor(d, "cres.core.Hashable", "hash");
+        hashers.put(d, code);
+        return code;
+    }
+
+    // Erstes Typargument, mit dem das Objekt von der Klasse name erbt; -1 ohne
+    i64 firstArgOf(shared Obj o, string name) {
+        shared Checker c = this.c;
+        i64 d = c.p.lookupFull(name);
+        if (o.cls == d) {
+            return o.targs.length > 0 ? o.targs[0] : -1;
+        }
+        i64 seen = c.table().named(o.cls, o.targs);
+        for (i64 t : c.supertypesOf(seen)) {
+            if (c.live.kind(t) == TK::Named && c.live.idOf(t) == d && c.live.nargs(t) > 0) {
+                return c.live.arg(t, 0);
+            }
+        }
+        return -1;
+    }
+
+    // Fassung von equals (over cres.core.Equatable) bzw. compareTo (cres.core.Comparable) für das
+    // Objekt: die der Klasse für das Mixin (R-4.24, V-13.7). Importiert die Klasse es mit
+    // verschiedenen Typargumenten, die zum Vergleichstyp cmpTy. Wie dispatch
+    i64 comparer(shared Obj o, bool order) mut {
+        i64 key = o.cls * 2 + (order ? 1 : 0);
+        i64? have = comparers.get(key);
+        i64 code = -1;
+        string over = order ? "cres.core.Comparable" : "cres.core.Equatable";
+        string name = order ? "compareTo" : "equals";
+        if (have != null) {
+            code = have;
+        } else {
+            code = versionFor(o.cls, over, name);
+            comparers.put(key, code);
+        }
+        if (code != SEVERAL) {
+            return code;
+        }
+        shared Checker c = this.c;
+        i64 od = c.p.lookupFull(over);
+        i64[] all = c.instancesOf(o.cls, od);
+        i64 inst = all[0];
+        Subst of = c.p.substMap(o.cls, o.targs);
+        if (cmpTy >= 0) {
+            i64 want = c.table().core(cmpTy);
+            for (i64 t : all) {
+                i64 seen = c.table().subst(t, of);
+                if (c.table().nargs(seen) > 0 && c.table().core(c.table().arg(seen, 0)) == want) {
+                    inst = t;
+                    break;
+                }
+            }
+        }
+        i64 member = memberOf(od, name);
+        return pickVersion(o, inst, member, of);
+    }
+
+    // Vergleichstyp aus einem Typ des laufenden Rahmens (CMPTY und die Suche in Behältern)
+    void setCmpTy(i64 t) mut {
+        shared Checker c = this.c;
+        cmpTy = t;
+        if (t >= 0 && c.live.mentionsParam(t)) {
+            Subst map = tmap();
+            cmpTy = c.table().subst(t, map);
+        }
+    }
+
+    // Vergleichstyp des Elements i eines Tupels mit dem Vergleichstyp t
+    i64 elementCmpTy(i64 t, i64 i) {
+        shared Checker c = this.c;
+        if (t < 0) {
+            return -1;
+        }
+        i64 k = c.live.core(t);
+        return c.live.kind(k) == TK::Tuple && i < c.live.nargs(k) ? c.live.arg(k, i) : -1;
+    }
+
     shared Val callMethod(MethodInfo m, i64[] targs, shared Val? self, shared Val[] args) mut {
         shared Checker c = this.c;
         i64 d = m.owner;
+        i64 via = viaTy;
+        viaTy = -1;
         if (c.p.defs[d].isExternClass()) {
             return Natives::callC(mut this, m, args);
         }
         if (self != null && self.k == Tag::OBJ && Val::isCell(self)) {
             // M63 (R-4.50): Methoden eines geteilten Werts (equals, compareTo, hash) laufen an
             // seinem Inhalt
+            viaTy = via;
             return callMethod(m, targs, Val::view(Val::open(self)), args);
         }
-        if (self != null && (self.k < Tag::OBJ || self.k == Tag::TUPLE)) {
+        if (self != null && (self.k < Tag::OBJ || self.k == Tag::TUPLE || self.k == Tag::ENUM)) {
+            if (self.k == Tag::TUPLE && m.via >= 0 && c.live.nargs(m.via) > 0 && c.severalCmp) {
+                setCmpTy(c.live.arg(m.via, 0));
+            }
             shared Val? r = Builtins::primMixin(mut this, m.name, self, args);
             if (r != null) {
                 return r;
@@ -1721,6 +1860,12 @@ public:
             for (i64 i = 0; i < m.tparams.length && i < targs.length; i++) {
                 keys.push(m.tparams[i]);
                 vals.push(c.table().subst(targs[i], outer));
+            }
+        }
+        if (via >= 0) {
+            for (i64 i = 0; i < c.p.defs[d].tparams.length && i < c.live.nargs(via); i++) {
+                keys.push(c.p.defs[d].tparams[i]);
+                vals.push(c.live.arg(via, i));
             }
         }
         shared Val r = VmExec::invoke(mut this, fn, self, args, null, keys, vals);

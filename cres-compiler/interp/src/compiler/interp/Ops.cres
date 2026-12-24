@@ -348,20 +348,6 @@ public:
         return v;
     }
 
-    // Methode name mit nparams Parametern und Rumpf in der Klasse d; Stelle wie ByteRuntime.methodCode
-    static i64 findMethod(mut ByteRuntime it, i64 d, string name, i64 nparams) {
-        shared compiler.sema.Checker c = it.c;
-        i64[] none = [];
-        i64 nd = c.plainNamed(d);
-        MethodInfo[] ms = c.methodsOf(nd, name);
-        for (MethodInfo m : ms) {
-            if (m.params.length == nparams && m.hasBody) {
-                return it.methodCode(m.owner, m.member);
-            }
-        }
-        return -1;
-    }
-
     static bool equal(mut ByteRuntime it, shared Val a, shared Val b) {
         if (a.k == Tag::NULL || b.k == Tag::NULL) {
             return a.k == b.k;
@@ -383,29 +369,35 @@ public:
             }
             if (a.k == Tag::TUPLE) {
                 // M50 (R-4.50): Elemente von links mit ==, Ende beim ersten Unterschied
+                i64 whole = it.cmpTy;
                 for (i64 i = 0; i < a.count(); i++) {
-                    if (!equal(mut it, a.item(i), b.item(i))) {
+                    if (whole >= 0) {
+                        it.cmpTy = it.elementCmpTy(whole, i);
+                    }
+                    bool eq = equal(mut it, a.item(i), b.item(i));
+                    it.cmpTy = whole;
+                    if (!eq) {
                         return false;
                     }
                 }
                 return true;
             }
-            if (a.k == Tag::OBJ) {
-                shared Obj? o = a.o;
-                shared Obj? q = b.o;
-                if (o == null || q == null) {
-                    return false;
-                }
-                if (o.cls < 0) {
-                    return same(o, q);
-                }
-                i64 code = findMethod(mut it, o.cls, "equals", 1);
-                if (code < 0) {
-                    return same(o, q);
-                }
-                shared Val[] args = [Val::view(b)];
-                return it.callCode(code, Val::view(a), args).truthy();
+        }
+        if (a.k == Tag::OBJ) {
+            shared Obj? o = a.o;
+            if (o == null) {
+                return false;
             }
+            i64 code = o.cls < 0 ? -1 : it.comparer(o, false);
+            if (code < 0) {
+                shared Obj? q = b.o;
+                return b.k == Tag::OBJ && q != null && same(o, q);
+            }
+            shared Val[] args = [Val::view(b)];
+            i64 ty = it.cmpTy;
+            bool eq = it.callCode(code, Val::view(a), args).truthy();
+            it.cmpTy = ty;
+            return eq;
         }
         if (Tag::isNum(a.k) && Tag::isNum(b.k)) {
             i64 p = Tag::common(a.k, b.k);
@@ -458,8 +450,13 @@ public:
             }
             if (a.k == Tag::TUPLE) {
                 // M50 (R-4.50): lexikographisch nach compareTo der Elemente (R-13.7)
+                i64 whole = it.cmpTy;
                 for (i64 i = 0; i < a.count(); i++) {
+                    if (whole >= 0) {
+                        it.cmpTy = it.elementCmpTy(whole, i);
+                    }
                     i64 c = Builtins::sortOrder(mut it, a.item(i), b.item(i));
+                    it.cmpTy = whole;
                     if (c != 0) {
                         return c;
                     }
@@ -472,12 +469,14 @@ public:
             if (o == null || o.cls < 0) {
                 throw it.internal("Vergleich von Vektoren");
             }
-            i64 code = findMethod(mut it, o.cls, "compareTo", 1);
+            i64 code = it.comparer(o, true);
             if (code < 0) {
                 throw it.internal("compareTo fehlt");
             }
             shared Val[] args = [Val::view(b)];
+            i64 ty = it.cmpTy;
             shared Val r = it.callCode(code, Val::view(a), args);
+            it.cmpTy = ty;
             Wide w = wideOf(r);
             if (w.neg) {
                 return -1;

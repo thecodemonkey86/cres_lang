@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.16
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (gleiche Parametertypen, auch in einem Mixin).
+mixin Doubled {
+    i32 twice(i32 a) {
+        return a + a;
+    }
+
+    i32 twice(i32 b) { // FEHLER
+        return 2 * b;
+    }
+}

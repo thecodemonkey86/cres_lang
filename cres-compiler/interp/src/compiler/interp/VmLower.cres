@@ -2351,8 +2351,8 @@ private:
         return hold(a, from, true, false, false);
     }
 
-    // M63: Typ der Elemente einer Folge (Vektor, Array, Bereich) oder dessen, was at() einer
-    // iterierbaren Klasse liefert; -1 sonst
+    // M63: Typ der Elemente einer Folge (Vektor, Array, Bereich) oder einer iterierbaren Klasse;
+    // -1 sonst
     i64 elemTy(i64 seqTy) {
         if (seqTy < 0) {
             return -1;
@@ -2365,12 +2365,7 @@ private:
             return -1;
         }
         shared Checker c = this.c;
-        for (MethodInfo m : c.methodsOf(t, "at")) {
-            if (m.params.length == 1 && m.ret.kind != RetKind::Void) {
-                return m.ret.ty;
-            }
-        }
-        return -1;
+        return c.iteratedBy(t, false);
     }
 
     // for (K x : ks) über shared-Elemente: x leiht das Objekt wie ref K x = ks[i] und sperrt es für
@@ -2387,12 +2382,8 @@ private:
             return false;
         }
         shared Checker c = this.c;
-        for (MethodInfo m : c.methodsOf(t, mutable ? "atMut" : "at")) {
-            if (m.params.length == 1 && m.ret.kind != RetKind::Void && isShared(m.ret.ty)) {
-                return true;
-            }
-        }
-        return false;
+        i64 el = c.iteratedBy(t, mutable);
+        return el >= 0 && isShared(el);
     }
 
     // Leiht das Argument a für den Aufruf (sonst übernimmt der Parameter den Wert)? Eine Slice ist
@@ -4160,9 +4151,10 @@ private:
         }
         // R-4.24, R-13.7: Ein Vergleich von Objekten ist ein Aufruf (equals, compareTo). Der linke
         // Operand ist wie der Empfänger gesperrt, solange der rechte ausgewertet wird, und beide,
-        // solange der Vergleich läuft
+        // solange der Vergleich läuft. Der rechte ist das Argument: Er wird in den Typ
+        // umgewandelt, den die Prüfung bestimmt hat (das T von Equatable<T> bzw. Comparable<T>)
         bool cmp = op >= Op::EQ && op <= Op::GE;
-        bool objs = cmp && objectOperand(l) && objectOperand(r);
+        bool objs = cmp && objectOperand(l);
         bool runs = cmp && (objs || runsCode(r));
         i64 from = capIds.length;
         bool lentL = beginOperand(l, runs);
@@ -4176,8 +4168,16 @@ private:
         }
         bool lentR = beginOperand(r, objs);
         i64 b = value(r, false, -1);
+        i64 to = objs ? storeOf(r.id) : -1;
+        if (to >= 0 && c.live.kind(to) == TK::Prim) {
+            b = storeConvert(b, to);
+        }
         b = pin(r, b);
         holds += lentR ? holdPlace(r, from) : 0;
+        if (objs && c.severalCmp) {
+            i64 ht = typeIndex(to >= 0 ? to : typeOf(l.id));
+            discard emit(Vo::CMPTY, ht, 0, 0, 0);
+        }
         // ein Operand, der nach der Verengung eine Zahl ist (etwa i64? nach != null), wird
         // ausgepackt: die Operation läuft dann auf den Zahlenregistern
         i64 lt0 = typeOf(l.id);
@@ -5178,6 +5178,12 @@ private:
                 s.args[i] = v;
                 s.kinds[i] = Vk::V;
             }
+        }
+        i64 et = calls && c.severalCmp ? elemTy(recvTy) : -1;
+        if (et >= 0) {
+            // die Suche und sort vergleichen Elemente (R-13.16): Vergleichstyp ist ihr Typ
+            i64 ht = typeIndex(et);
+            discard emit(Vo::CMPTY, ht, 0, 0, 0);
         }
         i64 d = finishCall(s, rty);
         if (nullJump >= 0) {

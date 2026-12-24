@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.14
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine Klasse, die von StringBuilder ableitet, hat keine eigenen Felder).
+using cres.text.StringBuilder;
+
+class Indented : StringBuilder {
+public:
+    string indent = "    "; // FEHLER
+
+    constructor() : base() {
+    }
+}

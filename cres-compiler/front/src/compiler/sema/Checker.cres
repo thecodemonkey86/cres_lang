@@ -449,8 +449,17 @@ public:
     shared Types live = new Types();
 
     void shareTypes() mut {
+        twice = p.importedTwice(mut types);
+        i64 eq = p.lookupFull("cres.core.Equatable");
+        i64 cmp = p.lookupFull("cres.core.Comparable");
+        severalCmp = twice.contains(eq) || twice.contains(cmp);
         live = copy(types);
     }
+
+    // Mixins, die eine Klasse mit verschiedenen Typargumenten importiert (R-7.20); severalCmp:
+    // Equatable oder Comparable ist darunter (von shareTypes bestimmt, Interpreter)
+    i64[] twice = [];
+    bool severalCmp = false;
 
     // live als eigener Wert: Ein Aufruf wie c.table().named(…) sperrt nur die Tabelle, nicht c
     shared Types table() {
@@ -476,6 +485,26 @@ public:
     FieldInfo? fieldOf(i64 t, string name) {
         shared Types T = live;
         return p.fieldOf(mut T, t, name);
+    }
+
+    i64[] instancesOf(i64 d, i64 owner) {
+        shared Types T = live;
+        return p.instancesOf(mut T, d, owner);
+    }
+
+    i64 iteratedBy(i64 t, bool mutable) {
+        shared Types T = live;
+        return p.iteratedBy(mut T, t, mutable);
+    }
+
+    MethodInfo? iterMethodOf(i64 d, string name) {
+        shared Types T = live;
+        return p.iterMethodOf(mut T, d, name);
+    }
+
+    (i64, i64) implOf(i64 d, i64 inst, i64 member) {
+        shared Types T = live;
+        return p.implOf(mut T, d, inst, member);
     }
 
     // Named-Typ ohne Typargumente
@@ -1041,7 +1070,7 @@ public:
 
     // Nennt m einen Typ mit Nummer n oder höher?
     static bool methodAbove(MethodInfo m, i64 n) {
-        if (m.ret.ty >= n) {
+        if (m.ret.ty >= n || m.via >= n) {
             return true;
         }
         for (PInfo x : m.params) {
@@ -1106,6 +1135,7 @@ private:
             x.ty = imp(o, mut memo, x.ty);
         }
         m.ret.ty = imp(o, mut memo, m.ret.ty);
+        m.via = imp(o, mut memo, m.via);
         for (i64 k = 0; k < m.targs.length; k++) {
             m.targs[k] = imp(o, mut memo, m.targs[k]);
         }
@@ -4956,22 +4986,9 @@ private:
             return elementType(uArg, mutable, line, col);
         }
         if (types.kind(u) == TK::Named) {
-            string name = "cres.core.Iterable";
-            if (mutable) {
-                name = "cres.core.MutIterable";
-            }
-            i64 it = p.lookupFull(name);
-            if (it >= 0) {
-                i64[] all = [];
-                all.push(u);
-                for (i64 s : p.supertypes(mut types, u)) {
-                    all.push(s);
-                }
-                for (i64 s : all) {
-                    if (types.kind(s) == TK::Named && types.idOf(s) == it && types.nargs(s) > 0) {
-                        return types.arg(s, 0);
-                    }
-                }
+            i64 el = p.iteratedBy(mut types, u, mutable);
+            if (el >= 0) {
+                return el;
             }
         }
         string msg = show(t) + " is not iterable";
@@ -6326,15 +6343,17 @@ private:
         return types.stripNull(t);
     }
 
-    // Prüft beide Operanden; ein Literal bekommt den Typ des anderen Operanden (R-4.7)
-    (i64, i64) operands(Node l, Node r) mut {
-        (i64 a, i64 b) = operandsRaw(l, r);
+    // Prüft beide Operanden; ein Literal bekommt den Typ des anderen Operanden (R-4.7). over: das
+    // Mixin, über das ein Vergleich von Objekten läuft (R-4.24, V-13.7); leer bei den übrigen
+    // Operatoren
+    (i64, i64) operands(Node l, Node r, string over) mut {
+        (i64 a, i64 b) = operandsRaw(l, r, over);
         i64 na = nonNullOperand(a, l, l.line, l.col);
         i64 nb = nonNullOperand(b, r, r.line, r.col);
         return (na, nb);
     }
 
-    (i64, i64) operandsRaw(Node l, Node r) mut {
+    (i64, i64) operandsRaw(Node l, Node r, string over) mut {
         // M50 (R-4.50): ein Tupel-Literal übernimmt die Elementtypen von der anderen Seite
         bool ll = isLiteral(l) || (l.kind == "tuple" && r.kind != "tuple");
         bool rl = isLiteral(r) || (r.kind == "tuple" && l.kind != "tuple");
@@ -6357,6 +6376,8 @@ private:
         i64 right = -1;
         if (!ll && rl && (types.isNumeric(lt) || (r.kind == "tuple" && types.kind(types.core(lt)) == TK::Tuple))) {
             right = lt;
+        } else {
+            right = compareWant(lt, r, over);
         }
         // R-5.10: a == b ist a.equals(b) (R-4.24) und a < b ist a.compareTo(b) (R-13.7): Der linke
         // Operand ist wie ein Empfänger geliehen, solange der rechte ausgewertet wird. Ein
@@ -6404,7 +6425,7 @@ private:
             return boolT;
         }
         if (op == "+" || op == "-" || op == "*" || op == "/" || op == "%") {
-            (i64 a, i64 b) = operands(l, r);
+            (i64 a, i64 b) = operands(l, r, "");
             return arith(op, a, b, line, col);
         }
         if (op == "<<" || op == ">>") {
@@ -6423,7 +6444,7 @@ private:
             return a;
         }
         if (op == "&" || op == "|" || op == "^") {
-            (i64 a, i64 b) = operands(l, r);
+            (i64 a, i64 b) = operands(l, r, "");
             if (types.isError(a) || types.isError(b)) {
                 return types.error();
             }
@@ -6443,13 +6464,13 @@ private:
             return types.error();
         }
         if (op == "<" || op == ">" || op == "<=" || op == ">=") {
-            (i64 a, i64 b) = operands(l, r);
+            (i64 a, i64 b) = operands(l, r, "cres.core.Comparable");
             // min und max einer Kette ordnen nur Zahlen und string (R-13.112)
             if (r.kind == "name" && r.text.startsWith("$seqo") && !types.isError(a) && !types.isNumeric(a) && !types.isString(a)) {
                 err(line, col, "R-13.112", (op == "<" ? "min" : "max") + " orders only numbers and string, not " + show(a));
                 return boolT;
             }
-            compare(a, b, line, col);
+            compare(a, b, r, line, col);
             return boolT;
         }
         // == und !=
@@ -6477,12 +6498,98 @@ private:
             }
             return boolT;
         }
-        (i64 a, i64 b) = operands(l, r);
-        equality(a, b, line, col);
+        (i64 a, i64 b) = operands(l, r, "cres.core.Equatable");
+        equality(a, b, r, line, col);
         return boolT;
     }
 
-    void compare(i64 a, i64 b, i32 line, i32 col) mut {
+    // Vermerkt für die Laufzeit den Zieltyp eines Ausdrucks
+    void storeOf(Node e, i64 to) mut {
+        if (quiet == 0 && e.id >= 0) {
+            setStore(e.id, to);
+        }
+    }
+
+    // R-4.24, V-13.7: Ein Wert vom Typ x0 (eine Klasse, ein Mixin oder ein Typ-Parameter) lässt sich
+    // über Equatable<T> bzw. Comparable<T> (over) vergleichen: alle diese T
+    i64[] compareTypes(i64 x0, string over) mut {
+        i64[] all = [];
+        i64 x = types.unformed(x0);
+        if (types.kind(x) != TK::Param && types.kind(x) != TK::Named) {
+            return all;
+        }
+        i64 m = p.lookupFull(over);
+        i64[] tops = [];
+        if (types.kind(x) == TK::Param) {
+            for (i64 c : p.constraintsOf(types.idOf(x))) {
+                for (i64 s : p.typeAndSupertypes(mut types, c)) {
+                    tops.push(s);
+                }
+            }
+        } else {
+            tops = p.typeAndSupertypes(mut types, x);
+        }
+        for (i64 t : tops) {
+            if (types.kind(t) != TK::Named || types.idOf(t) != m || types.nargs(t) == 0) {
+                continue;
+            }
+            i64 arg = types.arg(t, 0);
+            i64 u = types.unformed(arg);
+            if (!all.contains(u)) {
+                all.push(u);
+            }
+        }
+        return all;
+    }
+
+    // Welches T aus all nimmt den rechten Operanden an? Entschieden wird wie bei einem Aufruf von
+    // equals bzw. compareTo (R-7.17); -1: keines, -2: mehrere passen gleich gut
+    i64 compareType(i64[] all, ArgShape y) mut {
+        i64[] fits = [];
+        i32[] ranks = [];
+        for (i64 t : all) {
+            i32 r = -1;
+            if (types.kind(t) != TK::Param) {
+                r = rank(y, t);
+            } else if (y.kind == 0 && types.unformed(y.ty) == t) {
+                r = 0;
+            }
+            if (r >= 0) {
+                fits.push(t);
+                ranks.push(r);
+            }
+        }
+        for (i64 i = 0; i < fits.length; i++) {
+            bool best = true;
+            for (i64 j = 0; best && j < fits.length; j++) {
+                best = i == j || ranks[i] < ranks[j]
+                    || (ranks[i] == ranks[j] && assignable(fits[i], fits[j]) && !assignable(fits[j], fits[i]));
+            }
+            if (best) {
+                return fits[i];
+            }
+        }
+        return fits.length == 0 ? -1 : -2;
+    }
+
+    // Der Typ, den ein Vergleich über over seinem rechten Operanden vorgibt, wie ein Aufruf seinem
+    // Argument (R-4.44); -1 bei anderen Operatoren und Typen
+    i64 compareWant(i64 l, Node r, string over) mut {
+        if (over == "") {
+            return -1;
+        }
+        i64 x = types.core(l);
+        i64[] all = compareTypes(x, over);
+        if (all.length < 2) {
+            return all.length == 0 ? -1 : all[0];
+        }
+        ArgShape y = shapeOf(r);
+        i64 t = compareType(all, y);
+        return t < 0 ? -1 : t;
+    }
+
+    // right: der rechte Operand
+    void compare(i64 a, i64 b, Node right, i32 line, i32 col) mut {
         if (types.isError(a) || types.isError(b)) {
             return;
         }
@@ -6498,6 +6605,18 @@ private:
             if (x == y && (x == "char" || x == "byte" || x == "string")) {
                 return;
             }
+        }
+        i64 ca = types.core(a);
+        i64 cb = types.core(b);
+        i64[] all = compareTypes(ca, "cres.core.Comparable");
+        i64 ct = compareType(all, new ArgShape(0, cb));
+        if (ct >= 0) {
+            storeOf(right, ct);
+            return;
+        }
+        if (ct == -2) {
+            err(line, col, "R-7.17", "The call to compareTo is ambiguous");
+            return;
         }
         i64 cmp = p.lookupFull("cres.core.Comparable");
         if (cmp >= 0) {
@@ -6520,7 +6639,7 @@ private:
         err(line, col, rule, msg);
     }
 
-    void equality(i64 a, i64 b, i32 line, i32 col) mut {
+    void equality(i64 a, i64 b, Node right, i32 line, i32 col) mut {
         if (types.isError(a) || types.isError(b)) {
             return;
         }
@@ -6531,7 +6650,14 @@ private:
         i64 y = types.core(b);
         string rule = "";
         string msg = "";
-        if (types.kind(x) == TK::Prim && types.kind(y) == TK::Prim && Num::isNumeric(types.rawPrim(x)) && Num::isNumeric(types.rawPrim(y))) {
+        i64[] all = compareTypes(x, "cres.core.Equatable");
+        i64 ct = compareType(all, new ArgShape(0, y));
+        if (ct >= 0) {
+            storeOf(right, ct);
+        } else if (ct == -2) {
+            rule = "R-7.17";
+            msg = "The call to equals is ambiguous";
+        } else if (types.kind(x) == TK::Prim && types.kind(y) == TK::Prim && Num::isNumeric(types.rawPrim(x)) && Num::isNumeric(types.rawPrim(y))) {
             if (Num::common(types.rawPrim(x), types.rawPrim(y)) == "") {
                 rule = "R-4.12";
                 msg = types.rawPrim(x) + " and " + types.rawPrim(y) + " have no common type";
@@ -6563,46 +6689,14 @@ private:
                 msg = "Use switch to compare enums with payloads";
             } else if (!(x == y)) {
                 rule = "R-4.28";
-                msg = "verschiedene Enums";
+                msg = show(x) + " and " + show(y) + " are different enums";
             }
-        } else if (types.kind(x) == TK::Named || types.kind(x) == TK::Param) {
-            i64 eq = p.lookupFull("cres.core.Equatable");
-            bool ok = false;
-            if (eq >= 0) {
-                i64[] margs = [];
-                margs.push(y);
-                var namedTy = types.named(eq, margs);
-                ok = p.satisfies(mut types, x, namedTy);
-                if (!ok) {
-                    // Equatable<T> mit einer Oberklasse T
-                    i64[] outer = [];
-                    outer.push(x);
-                    for (i64 s : p.supertypes(mut types, x)) {
-                        outer.push(s);
-                    }
-                    for (i64 s : outer) {
-                        i64[] inner = p.supertypes(mut types, s);
-                        inner.push(s);
-                        for (i64 t : inner) {
-                            if (types.kind(t) == TK::Named && types.idOf(t) == eq && types.nargs(t) > 0) {
-                                i64 a0 = types.arg(t, 0);
-                                if (assignable(y, a0)) {
-                                    ok = true;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if (!ok) {
-                if (types.kind(x) == TK::Param) {
-                    rule = "R-4.42";
-                    msg = "== requires " + show(x) + " : Equatable";
-                } else {
-                    rule = "R-4.24";
-                    msg = show(x) + " does not import Equatable";
-                }
-            }
+        } else if (types.kind(x) == TK::Param) {
+            rule = "R-4.42";
+            msg = "== requires " + show(x) + " : Equatable";
+        } else if (types.kind(x) == TK::Named) {
+            rule = "R-4.24";
+            msg = all.length > 0 ? show(a) + " and " + show(b) + " cannot be compared with ==" : show(x) + " does not import Equatable";
         } else {
             rule = "R-4.17";
             msg = show(a) + " and " + show(b) + " cannot be compared";
@@ -7596,8 +7690,7 @@ private:
         return literalKind(e) != 0;
     }
 
-    ArgShape argShape(Node a) mut {
-        ref Node x = a.kids[0];
+    ArgShape shapeOf(Node x) mut {
         if (x.kind == "lambda") {
             ArgShape s = new ArgShape(4, types.error());
             ProbeState st = beginProbe();
@@ -7835,7 +7928,7 @@ private:
         }
         ArgShape[] shapes = [];
         for (Node a : args.kids) {
-            shapes.push(argShape(a));
+            shapes.push(shapeOf(a.kids[0]));
         }
         i64 n = args.kids.length;
         // R-7.28: Steht ein Typ-Parameter der Methode nur im Rückgabetyp eines Funktionsparameters,
@@ -8608,19 +8701,23 @@ private:
             return;
         }
         if (types.kind(param) == TK::Named && types.kind(arg) == TK::Named) {
-            i64[] all = [];
-            all.push(arg);
+            // Importiert die Klasse das Mixin mit verschiedenen Typargumenten (R-7.20), legt das
+            // Argument einen Typ-Parameter nur an einer Stelle fest, die in allen gleich ist (R-7.28)
+            i64[] all = types.idOf(arg) == types.idOf(param) ? [arg] : [];
             for (i64 s : p.supertypes(mut types, arg)) {
-                all.push(s);
-            }
-            for (i64 s : all) {
                 if (types.kind(s) == TK::Named && types.idOf(s) == types.idOf(param)) {
-                    for (i64 i = 0; i < types.nargs(param) && i < types.nargs(s); i++) {
-                        var sArg = types.arg(s, i);
-                        var paramArg6 = types.arg(param, i);
-                        unify(paramArg6, sArg, tps, mut map);
-                    }
-                    return;
+                    all.push(s);
+                }
+            }
+            for (i64 i = 0; all.length > 0 && i < types.nargs(param) && i < types.nargs(all[0]); i++) {
+                i64 sArg = types.arg(all[0], i);
+                bool same = true;
+                for (i64 s : all) {
+                    same = same && types.arg(s, i) == sArg;
+                }
+                if (same) {
+                    i64 paramArg6 = types.arg(param, i);
+                    unify(paramArg6, sArg, tps, mut map);
                 }
             }
         }

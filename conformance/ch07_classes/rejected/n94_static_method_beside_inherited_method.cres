@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.16, R-7.13
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine statische Methode kann eine geerbte weder überschreiben noch verdecken).
+class Shape {
+public:
+    virtual i32 corners(i32 scale) {
+        return 0;
+    }
+}
+
+class Square : Shape {
+public:
+    static i32 corners(i32 scale) { // FEHLER
+        return 4;
+    }
+}

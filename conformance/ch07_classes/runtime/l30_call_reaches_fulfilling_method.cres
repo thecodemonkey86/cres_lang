@@ -1,0 +1,200 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.13, R-7.17, R-7.20, R-7.22
+// Erwartet: Ausgabe "s x\ni5\nsq\nderived t\nT 3\ntext q\ntext r\nbox 7 kept 7\nn1\nv2\ngo k\nstore w"; Exit-Code 0
+// Ein Aufruf über einen Obertyp erreicht die Methode, die nach dem Einsetzen der Typargumente
+// dessen Methode erfüllt oder überschreibt, auch wenn die Klasse davor eine andere Überladung
+// mit gleich vielen Parametern deklariert.
+mixin Sink<T> {
+    void put(T x);
+
+    void twice(T x) {
+        put(x);
+    }
+}
+
+class Texts {
+    import Sink<string>;
+public:
+    void put(string x) {
+        print("s " + x);
+    }
+}
+
+class TextsAndNumbers : Texts {
+public:
+    void put(i64 x) {
+        print("wrong " + x.toString());
+    }
+}
+
+mixin Handler<T> {
+    string handle(T x);
+}
+
+class Both {
+    import Handler<i32>;
+    import Handler<string>;
+public:
+    string handle(i32 x) {
+        return "i" + x.toString();
+    }
+
+    string handle(string s) {
+        return "s" + s;
+    }
+}
+
+class Base<T> {
+public:
+    virtual string f(T x) {
+        return "base";
+    }
+
+    string call(T x) {
+        return f(x);
+    }
+}
+
+class Derived : Base<string> {
+public:
+    string f(i64 x) {
+        return "wrong";
+    }
+
+    override string f(string x) {
+        return "derived " + x;
+    }
+}
+
+class Overloads<T> {
+public:
+    string f(T x) {
+        return "T 3";
+    }
+
+    string f(string x) {
+        return "text " + x;
+    }
+}
+
+class Box<T> {
+public:
+    T value;
+
+    constructor(own T value) {
+        this.value = value;
+    }
+
+    virtual void set(own T x) mut {
+        value = x;
+    }
+}
+
+class NumberBox : Box<i32> {
+public:
+    string kept = "";
+
+    constructor() : base(0) {
+    }
+
+    void set(own string s) mut {
+        kept = "wrong " + s;
+    }
+
+    override void set(own i32 x) mut {
+        value = x;
+        kept = "kept " + x.toString();
+    }
+}
+
+class Lists<T> {
+public:
+    string f(i32 x) {
+        return "n" + x.toString();
+    }
+
+    string f(T[] v) {
+        return "v" + v.length.toString();
+    }
+}
+
+class Store<T, S : Sink<T>> {
+public:
+    S sink;
+
+    constructor(own S sink) {
+        this.sink = sink;
+    }
+
+    void add(T x) {
+        sink.put(x);
+    }
+}
+
+class Calls {
+public:
+    static string number(Handler<i32> h) {
+        return h.handle(5);
+    }
+
+    static string text(Handler<string> h) {
+        return h.handle("q");
+    }
+
+    static void fill(mut Box<i32> b) {
+        b.set(7);
+    }
+
+    static void go<T>(T x, Sink<T> s) {
+        s.put(x);
+    }
+}
+
+class GoTexts {
+    import Sink<string>;
+public:
+    void put(i64 x) {
+        print("wrong " + x.toString());
+    }
+
+    void put(string x) {
+        print("go " + x);
+    }
+}
+
+class StoreTexts {
+    import Sink<string>;
+public:
+    void put(bool x) {
+        print("wrong");
+    }
+
+    void put(string x) {
+        print("store " + x);
+    }
+}
+
+i32 main(string[] args) {
+    TextsAndNumbers d = new TextsAndNumbers();
+    d.twice("x");
+    Both h = new Both();
+    print(Calls::number(h));
+    print(Calls::text(h));
+    Base<string> b = new Derived();
+    print(b.call("t"));
+    Overloads<i32> o = new Overloads<i32>();
+    print(o.f(3));
+    print(o.f("q"));
+    Overloads<bool> p = new Overloads<bool>();
+    print(p.f("r"));
+    NumberBox n = new NumberBox();
+    Calls::fill(mut n);
+    print($"box {n.value} {n.kept}");
+    Lists<string> l = new Lists<string>();
+    print(l.f(1));
+    print(l.f(["a", "b"]));
+    Calls::go("k", new GoTexts());
+    Store<string, StoreTexts> s = new Store<string, StoreTexts>(new StoreTexts());
+    s.add("w");
+    return 0;
+}

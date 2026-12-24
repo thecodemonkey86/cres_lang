@@ -1,0 +1,140 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.23, R-4.43, R-7.26
+// Aussage: R-4.23/a, R-4.23/g
+// Erwartet: Ausgabe "string: string\ni64: i64\nSmall: Small\nBig: Big\nstring?: string?\nshared Small: shared Small\ni64[]: i64[]\ni64[3]: i64[3]\n(i64, string): (i64, string)\nHolder<i64>: Holder<i64>\nFunc: Func mut\nsub string: string\nsub i64: i64\ntrue false\nmixin true false\nbase Pair<string, i64>\n7 big"; Exit-Code 0
+// Ein Downcast auf eine generische Klasse gelingt nur, wenn auch die Typargumente des Objekts die
+// des Ziels sind, eingesetzt über die Basisklassen. Generische Typen sind invariant.
+class Any {
+public:
+    virtual string kind() {
+        return "any";
+    }
+}
+
+class Of<T> : Any {
+public:
+    T value;
+
+    constructor(own T value) {
+        this.value = value;
+    }
+}
+
+class Small {
+public:
+    i64 v = 1;
+}
+
+class Big {
+public:
+    i64 v = 1;
+    i64 a = 2;
+    i64 b = 7;
+    string s = "big";
+    i64[] w = [1, 2];
+}
+
+class Holder<T> {
+public:
+    T inner;
+
+    constructor(own T inner) {
+        this.inner = inner;
+    }
+}
+
+class OfString : Of<string> {
+public:
+    constructor() : base("s") {
+    }
+}
+
+class OfOther<T> : Of<T> {
+public:
+    constructor(own T value) : base(value) {
+    }
+}
+
+mixin Marked {
+    string mark();
+}
+
+class Mark<T> {
+    import Marked;
+public:
+    i64 n = 1;
+
+    string mark() {
+        return "m";
+    }
+}
+
+class Pair<A, B> : Any {
+public:
+    i64 n = 1;
+}
+
+class Swapped<A, B> : Pair<B, A> {
+}
+
+class Show {
+public:
+    static void types(string name, Any a) {
+        string r = "";
+        if (a as Of<string> != null) { r = r + " string"; }
+        if (a as Of<i64> != null) { r = r + " i64"; }
+        if (a as Of<Small> != null) { r = r + " Small"; }
+        if (a as Of<Big> != null) { r = r + " Big"; }
+        if (a as Of<string?> != null) { r = r + " string?"; }
+        if (a as Of<shared Small> != null) { r = r + " shared Small"; }
+        if (a as Of<i64[]> != null) { r = r + " i64[]"; }
+        if (a as Of<i64[3]> != null) { r = r + " i64[3]"; }
+        if (a as Of<i64[4]> != null) { r = r + " i64[4]"; }
+        if (a as Of<(i64, string)> != null) { r = r + " (i64, string)"; }
+        if (a as Of<(string, i64)> != null) { r = r + " (string, i64)"; }
+        if (a as Of<Holder<i64>> != null) { r = r + " Holder<i64>"; }
+        if (a as Of<Holder<string>> != null) { r = r + " Holder<string>"; }
+        if (a as Of<Func<i64[], i64>> != null) { r = r + " Func"; }
+        if (a as Of<Func<mut i64[], i64>> != null) { r = r + " Func mut"; }
+        print(name + ":" + r);
+    }
+}
+
+i32 main(string[] args) {
+    Show::types("string", new Of<string>("a"));
+    Show::types("i64", new Of<i64>(1));
+    Show::types("Small", new Of<Small>(new Small()));
+    Show::types("Big", new Of<Big>(new Big()));
+    Show::types("string?", new Of<string?>(null));
+    shared Small s = new Small();
+    Show::types("shared Small", new Of<shared Small>(s));
+    Show::types("i64[]", new Of<i64[]>([1]));
+    Show::types("i64[3]", new Of<i64[3]>([1, 2, 3]));
+    Show::types("(i64, string)", new Of<(i64, string)>((1, "x")));
+    Show::types("Holder<i64>", new Of<Holder<i64>>(new Holder<i64>(1)));
+    Show::types("Func", new Of<Func<mut i64[], i64>>(own (mut i64[] v) => v.length));
+    Show::types("sub string", new OfString());
+    Show::types("sub i64", new OfOther<i64>(1));
+    Any other = new OfOther<i64>(1);
+    ref OfOther<string>? text = other as OfOther<string>;
+    ref OfOther<i64>? number = other as OfOther<i64>;
+    print($"{text == null} {number == null}");
+    Marked m = new Mark<string>();
+    ref Mark<i64>? mi = m as Mark<i64>;
+    ref Mark<string>? ms = m as Mark<string>;
+    print($"mixin {mi == null} {ms == null}");
+    Any p = new Swapped<i64, string>();
+    if (p as Pair<i64, string> != null) {
+        print("wrong");
+    }
+    if (p as Pair<string, i64> != null) {
+        print("base Pair<string, i64>");
+    }
+    Any b = new Of<Big>(new Big());
+    ref mut Of<Big>? g = mut b as Of<Big>;
+    if (g != null) {
+        g.value.w.push(3);
+        print(g.value.b.toString() + " " + g.value.s);
+    }
+    return 0;
+}

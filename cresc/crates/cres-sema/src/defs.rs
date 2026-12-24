@@ -111,6 +111,10 @@ pub struct MethodInfo {
     pub wcons: Vec<Option<Ty>>,
     /// nach dem Einsetzen der Typargumente des Empfängers: das Typargument je Eintrag
     pub wargs: Vec<Ty>,
+    /// Der Typ, über den die Methode gefunden wurde: `owner` mit seinen Typargumenten aus Sicht
+    /// des Empfängers (`methods_of`). Eine Klasse kann dasselbe Mixin mit verschiedenen
+    /// Typargumenten importieren (R-7.20); welches davon ein Aufruf meint, sagt nur dieser Typ.
+    pub via: Option<Ty>,
 }
 
 impl MethodInfo {
@@ -126,6 +130,7 @@ impl MethodInfo {
         c.ret = c.ret.subst(m);
         c.wcons = self.wcons.iter().map(|w| w.as_ref().map(|t| t.subst(m))).collect();
         c.wargs = self.wparams.iter().enumerate().map(|(i, wp)| self.wargs.get(i).cloned().unwrap_or(Ty::Param(*wp)).subst(m)).collect();
+        c.via = self.via.as_ref().map(|t| t.subst(m));
         c
     }
 }
@@ -409,6 +414,14 @@ impl Program {
         self.tparams.len() - 1
     }
 
+    /// R-7.23: Die Typ-Parameter einer Deklaration heißen verschieden, auch die einer Methode und
+    /// ihrer Klasse.
+    fn tparam_twice(&mut self, scope: &[ParamId], file: usize, name: &ast::Ident) {
+        if scope.iter().any(|&p| self.tparams[p].name == name.name) {
+            self.error(file, name.span, "R-7.23", format!("Type parameter {} is already declared", name.name));
+        }
+    }
+
     /// Phase 1: alle Typdeklarationen mit Namen erfassen.
     fn collect(&mut self) {
         for f in 0..self.ws.files.len() {
@@ -430,7 +443,11 @@ impl Program {
                     TopDecl::Enum(e) => (DefKind::Enum, &e.name, e.export, false, &[][..], e.span),
                     TopDecl::Main(_) => continue,
                 };
-                let tparams = tps.iter().map(|t| self.new_tparam(&t.name.name)).collect();
+                let mut tparams = Vec::new();
+                for t in tps {
+                    self.tparam_twice(&tparams, f, &t.name);
+                    tparams.push(self.new_tparam(&t.name.name));
+                }
                 let def = TypeDef {
                     kind,
                     name: name.name.clone(),
@@ -1064,9 +1081,49 @@ impl Program {
                 cur = b;
             }
         }
+        // Import-Zyklen zwischen Mixins (R-7.12)
+        let mut state = vec![0u8; self.defs.len()];
+        for def in 0..self.defs.len() {
+            if self.defs[def].kind == DefKind::Mixin && state[def] == 0 {
+                self.cut_imports(def, &mut state);
+            }
+        }
     }
 
-    fn params(&mut self, file: usize, scope: &[ParamId], ps: &[ast::Param]) -> Vec<PInfo> {
+    /// Verfolgt die Importe des Mixins `def`. Ein Import, der zu einem Mixin zurückführt, dessen
+    /// Importe gerade verfolgt werden, schließt einen Zyklus: Er wird gemeldet und entfernt, damit
+    /// spätere Durchläufe enden. Die Typargumente zählen nicht: `mixin A<T> { import A<T[]>; }`
+    /// hätte unendlich viele Obertypen. `state`: 0 neu, 1 auf dem Weg, 2 fertig.
+    fn cut_imports(&mut self, def: DefId, state: &mut [u8]) {
+        state[def] = 1;
+        let mut i = 0;
+        while i < self.defs[def].imports.len() {
+            let (t, span) = self.defs[def].imports[i].clone();
+            let Ty::Named(m, _) = t else {
+                i += 1;
+                continue;
+            };
+            if state[m] == 1 {
+                let file = self.defs[def].file;
+                self.error(file, span, "R-7.12", format!("Import cycle through {}", self.defs[m].name));
+                self.defs[def].imports.remove(i);
+                continue;
+            }
+            if state[m] == 0 {
+                self.cut_imports(m, state);
+            }
+            i += 1;
+        }
+        state[def] = 2;
+    }
+
+    /// `rule`: die Regel, nach der die Namen verschieden sind (R-7.1, bei Enum-Daten R-4.25)
+    fn params(&mut self, file: usize, scope: &[ParamId], ps: &[ast::Param], rule: &'static str) -> Vec<PInfo> {
+        for (i, p) in ps.iter().enumerate() {
+            if ps[..i].iter().any(|o| o.name.name == p.name.name) {
+                self.error(file, p.name.span, rule, format!("{} is declared more than once", p.name.name));
+            }
+        }
         ps.iter()
             .map(|p| {
                 let ty = self.resolve_type(file, scope, &p.ty);
@@ -1120,7 +1177,7 @@ impl Program {
                                 if has_value {
                                     self.error(file, v.name.span, "R-4.25", "An enum with numeric values cannot have variants with payloads");
                                 }
-                                let mut fields = self.params(file, &[], ps);
+                                let mut fields = self.params(file, &[], ps, "R-4.25");
                                 for (f, p) in fields.iter_mut().zip(ps) {
                                     f.ty = self.no_slice(file, f.ty.clone(), "data of an enum variant", p.ty.span);
                                 }
@@ -1178,8 +1235,13 @@ impl Program {
                             }
                             ClassMember::Method(md) => {
                                 let mut scope = class_scope.clone();
-                                let tps: Vec<ParamId> = md.type_params.iter().map(|t| self.new_tparam(&t.name.name)).collect();
-                                scope.extend(&tps);
+                                let mut tps: Vec<ParamId> = Vec::new();
+                                for t in &md.type_params {
+                                    self.tparam_twice(&scope, file, &t.name);
+                                    let id = self.new_tparam(&t.name.name);
+                                    tps.push(id);
+                                    scope.push(id);
+                                }
                                 for (i, tp) in md.type_params.iter().enumerate() {
                                     for c in &tp.constraints {
                                         match c {
@@ -1200,7 +1262,7 @@ impl Program {
                                 }
                                 self.where_p = wps.clone();
                                 self.where_c = wcs.clone();
-                                let params = self.params(file, &scope, &md.params);
+                                let params = self.params(file, &scope, &md.params, "R-7.1");
                                 let ret = self.resolve_ret(file, &scope, &md.ret);
                                 if !self.where_p.is_empty() {
                                     self.check_pending();
@@ -1225,10 +1287,11 @@ impl Program {
                                     wparams: wps,
                                     wcons: wcs,
                                     wargs: Vec::new(),
+                                    via: None,
                                 });
                             }
                             ClassMember::Constructor(c) => {
-                                let params = self.params(file, &class_scope, &c.params);
+                                let params = self.params(file, &class_scope, &c.params, "R-7.1");
                                 self.defs[def].ctors.push(CtorInfo {
                                     params,
                                     access,
@@ -1680,7 +1743,25 @@ impl Program {
     /// besetzt werden. Die Pflicht tragen die Typ-Parameter von Channel, Sender und Receiver und
     /// jeder Typ-Parameter, der als Typargument für einen solchen geschrieben steht. Nach der
     /// Prüfung aller Rümpfe: Pflichten weiterreichen und die gemerkten Verwendungen prüfen.
+    /// Zwischen einer generischen Methode und der Fassung, die ein Aufruf an ihrer Stelle erreicht
+    /// (R-7.13, R-7.20), gilt die Pflicht in beide Richtungen.
     pub fn check_non_null(&mut self) {
+        for d in 0..self.defs.len() {
+            if self.defs[d].kind != DefKind::Class || self.defs[d].package == "cres.core" {
+                continue;
+            }
+            for t in self.supertypes(&Ty::Named(d, Vec::new())) {
+                let Ty::Named(o, _) = &t else { continue };
+                for x in self.defs[*o].methods.iter().filter(|x| !x.is_static && !x.tparams.is_empty()) {
+                    let Some(m) = self.impl_of(d, &t, x.ast.2).and_then(|(via, k)| self.method_at(&via, k)) else { continue };
+                    if m.tparams.len() == x.tparams.len() {
+                        for (&a, &b) in x.tparams.iter().zip(&m.tparams).filter(|(a, b)| a != b) {
+                            self.nn_edges.extend([(a, b), (b, a)]);
+                        }
+                    }
+                }
+            }
+        }
         for d in 0..self.defs.len() {
             let def = &self.defs[d];
             if def.package == "cres.sync" && matches!(def.name.as_str(), "Channel" | "Sender" | "Receiver") {
@@ -1883,11 +1964,12 @@ impl Program {
             let Ty::Named(d, args) = &ty else { continue };
             let map = self.subst_map(*d, args);
             for m in self.defs[*d].methods.iter().filter(|m| m.name == name && !(no_mut && m.mut_this)) {
-                let m = m.subst(&map);
-                let dup = out.iter().any(|o| same_params(&o.params, &m.params));
+                let mut m = m.subst(&map);
+                m.via = Some(ty.clone());
+                let dup = out.iter().any(|o| same_signature(o, &m));
                 if !dup {
                     out.push(m);
-                } else if let Some(o) = out.iter_mut().find(|o| same_params(&o.params, &m.params)) {
+                } else if let Some(o) = out.iter_mut().find(|o| same_signature(o, &m)) {
                     // nodiscard einer erfüllten Anforderung oder überschriebenen Methode gilt weiter (V-8.2)
                     let nodiscard = o.nodiscard || m.nodiscard;
                     // eine Mixin-Methode mit Rumpf erfüllt eine Anforderung
@@ -1899,6 +1981,146 @@ impl Program {
             }
         }
         out
+    }
+
+    /// `t` und alle Obertypen
+    pub fn with_supertypes(&self, t: &Ty) -> Vec<Ty> {
+        let mut ts = vec![t.clone()];
+        ts.extend(self.supertypes(t));
+        ts
+    }
+
+    /// Die Obertypen von `d` mit der Definition `owner`, aus Sicht von `d` (auch `d` selbst, ohne
+    /// Typargumente: die Typ-Parameter meinen sich selbst). Mehrere gibt es nur, wenn eine Klasse
+    /// dasselbe Mixin mit verschiedenen Typargumenten importiert (R-7.20).
+    pub fn instances_of(&self, d: DefId, owner: DefId) -> Vec<Ty> {
+        self.with_supertypes(&Ty::Named(d, Vec::new())).into_iter().filter(|t| matches!(t, Ty::Named(x, _) if *x == owner)).collect()
+    }
+
+    /// Die Fassung, die ein Aufruf der Methode `member` des Obertyps `inst` an einem Objekt der
+    /// Klasse `d` erreicht (R-7.13, R-7.20, R-7.22). `inst` steht aus Sicht von `d` da, also `d`
+    /// selbst (ohne Typargumente) oder einer seiner Obertypen. Ergebnis: der Obertyp von `d`, der
+    /// die Fassung deklariert, und ihre Nummer; `None`, wenn `d` keine Fassung mit Rumpf hat.
+    ///
+    /// Verglichen wird Stufe für Stufe in der Sicht der Klasse, die die Fassung deklariert, nicht
+    /// nach dem Einsetzen aller Typargumente: In `class A<T> { void put(T x); void put(string x); }`
+    /// sind es zwei Methoden, auch in einer Unterklasse von `A<string>`.
+    pub fn impl_of(&self, d: DefId, inst: &Ty, member: usize) -> Option<(Ty, usize)> {
+        let Ty::Named(od, oargs) = inst else { return None };
+        let r0 = self.defs[*od].methods.iter().find(|m| m.ast.2 == member)?;
+        if *od == d {
+            return r0.has_body.then(|| (inst.clone(), member));
+        }
+        let r = r0.subst(&self.subst_map(*od, oargs));
+        // Erreicht ein Aufruf von r die Methode m (R-7.13, R-7.20)? gleicher Name, gleiche
+        // Signatur, gleicher mut-Modus
+        let meets = |m: &MethodInfo| {
+            m.name == r.name && m.has_body && !m.is_static && m.mut_this == r.mut_this && m.tparams.len() == r.tparams.len() && same_signature(&r, m)
+        };
+        // die eigene Fassung der Klasse
+        if let Some(m) = self.defs[d].methods.iter().find(|m| meets(m)) {
+            return Some((Ty::Named(d, Vec::new()), m.ast.2));
+        }
+        let of_mixin = self.defs[*od].kind == DefKind::Mixin;
+        let base = self.defs[d].base.clone();
+        if of_mixin {
+            // aus einem Mixin, das d selbst importiert; eines, das schon die Basisklasse hat, zählt
+            // dort (R-7.20: auf mehreren Wegen importiert zählt es einmal)
+            let inherited = base.as_ref().map(|b| self.with_supertypes(b)).unwrap_or_default();
+            for (i, _) in &self.defs[d].imports {
+                for t in self.with_supertypes(i) {
+                    let Ty::Named(td, targs) = &t else { continue };
+                    if inherited.contains(&t) {
+                        continue;
+                    }
+                    let map = self.subst_map(*td, targs);
+                    for m in self.defs[*td].methods.iter().filter(|m| m.name == r.name && m.has_body) {
+                        if (t == *inst && m.ast.2 == member) || meets(&m.subst(&map)) {
+                            return Some((t.clone(), m.ast.2));
+                        }
+                    }
+                }
+            }
+        }
+        let b = base?;
+        let Ty::Named(bd, bargs) = &b else { return None };
+        // die Basisklasse, die inst selbst als Obertyp hat, in ihrer eigenen Sicht
+        let bm = self.subst_map(*bd, bargs);
+        let bself = Ty::Named(*bd, Vec::new());
+        let out = |t: &Ty| if *t == bself { b.clone() } else { t.subst(&bm) };
+        for tb in self.instances_of(*bd, *od) {
+            if out(&tb) != *inst {
+                continue;
+            }
+            if let Some((bv, bk)) = self.impl_of(*bd, &tb, member) {
+                return Some((out(&bv), bk));
+            }
+        }
+        // eine Anforderung, die eine geerbte Methode erfüllt
+        if of_mixin {
+            for m in self.methods_of(&b, &r.name) {
+                if meets(&m) {
+                    return Some((m.via.clone()?, m.ast.2));
+                }
+            }
+        }
+        None
+    }
+
+    /// Die Methode `member` des Obertyps `via`, mit dessen Typargumenten.
+    pub fn method_at(&self, via: &Ty, member: usize) -> Option<MethodInfo> {
+        let Ty::Named(d, args) = via else { return None };
+        let mut m = self.defs[*d].methods.iter().find(|m| m.ast.2 == member)?.subst(&self.subst_map(*d, args));
+        m.via = Some(via.clone());
+        Some(m)
+    }
+
+    /// Typ der Elemente, die `for` über einen Wert vom Typ `t` liest (R-13.10): das Typargument von
+    /// `Iterable` bzw. `MutIterable` (`mutable`)
+    pub fn iterated_by(&self, t: &Ty, mutable: bool) -> Option<Ty> {
+        let md = self.std_def(if mutable { "cres.core.MutIterable" } else { "cres.core.Iterable" })?;
+        self.with_supertypes(t).into_iter().find_map(|s| match s {
+            Ty::Named(d, args) if d == md => args.into_iter().next(),
+            _ => None,
+        })
+    }
+
+    /// R-13.10: die Fassung der Methode `name` aus `Iterable` (`begin`, `done`, `next`, `at`) bzw.
+    /// `MutIterable` (`atMut`), die `for` an einem Objekt der Klasse `d` ruft, aus Sicht von `d`
+    pub fn iter_method_of(&self, d: DefId, name: &str) -> Option<MethodInfo> {
+        let md = self.std_def(if name == "atMut" { "cres.core.MutIterable" } else { "cres.core.Iterable" })?;
+        let inst = self.instances_of(d, md).into_iter().next()?;
+        let m = self.defs[md].methods.iter().find(|m| m.name == name)?;
+        let (via, member) = self.impl_of(d, &inst, m.ast.2)?;
+        self.method_at(&via, member)
+    }
+
+    /// Haben die Typ-Parameter der Methoden `m` und `x` (gleich viele) dieselben Schranken
+    /// (R-7.13)? Verglichen wird aus der Sicht, aus der beide dastehen (`via`).
+    fn same_bounds(&self, m: &MethodInfo, x: &MethodInfo) -> bool {
+        let names: HashMap<ParamId, Ty> = m.tparams.iter().zip(&x.tparams).map(|(&a, &b)| (a, Ty::Param(b))).collect();
+        let bounds = |m: &MethodInfo, p: ParamId| -> Vec<Ty> {
+            let view = match &m.via {
+                Some(Ty::Named(d, args)) => self.subst_map(*d, args),
+                _ => HashMap::new(),
+            };
+            self.tparams[p].constraints.iter().map(|c| c.subst(&view)).collect()
+        };
+        m.tparams.iter().zip(&x.tparams).all(|(&p, &q)| {
+            let a: Vec<Ty> = bounds(m, p).iter().map(|c| c.subst(&names)).collect();
+            let b = bounds(x, q);
+            let within = |a: &[Ty], b: &[Ty]| a.iter().all(|c| b.contains(c) || c.is_error());
+            self.tparams[p].needs_new == self.tparams[q].needs_new && within(&a, &b) && within(&b, &a)
+        })
+    }
+
+    /// R-7.20: Hat die Klasse `def` eine Methode, die die Anforderung `r` des Obertyps `inst`
+    /// erfüllt (mit den Typargumenten von `inst`; dieselbe Fassung ruft zur Laufzeit ein Aufruf
+    /// über `inst`)?
+    fn fulfilled(&self, def: DefId, inst: &Ty, r: &MethodInfo) -> bool {
+        let Some((via, member)) = self.impl_of(def, inst, r.ast.2) else { return false };
+        let seen = MethodInfo { via: Some(inst.clone()), ..r.clone() };
+        self.method_at(&via, member).is_some_and(|c| fulfils(&aligned_to(&c, r), r) && self.same_bounds(&c, &seen))
     }
 
     pub fn field_of(&self, t: &Ty, name: &str) -> Option<(FieldInfo, DefId)> {
@@ -2177,12 +2399,40 @@ impl Program {
                 self.error(file, m.span, "R-8.15", "nodiscard is not allowed on a void method");
             }
         }
+        self.check_overloads(def);
+    }
+
+    /// R-7.16: gleichnamige Methoden einer Klasse oder eines Mixins
+    fn check_overloads(&mut self, def: DefId) {
+        let file = self.defs[def].file;
+        let methods = self.defs[def].methods.clone();
+        for (i, m) in methods.iter().enumerate() {
+            for o in methods[..i].iter().filter(|o| o.name == m.name) {
+                if o.is_static != m.is_static {
+                    if self.defs[def].kind == DefKind::Class {
+                        self.error(file, m.span, "R-7.16", format!("A static and an instance method share the name {}", m.name));
+                    }
+                    break;
+                }
+                if !same_param_types_of(o, m) {
+                    continue;
+                }
+                let msg = if !same_signature(o, m) {
+                    "differs only in the ownership or borrowing of its parameters"
+                } else if o.ret != aligned_to(m, o).ret {
+                    "differs only in return type"
+                } else {
+                    "is declared more than once"
+                };
+                self.error(file, m.span, "R-7.16", format!("Method {} {msg}", m.name));
+                break;
+            }
+        }
     }
 
     fn check_class(&mut self, def: DefId) {
         let file = self.defs[def].file;
         let d = self.defs[def].clone();
-        let self_ty = Ty::Named(def, d.tparams.iter().map(|&p| Ty::Param(p)).collect());
 
         // R-7.1: eindeutige Namen
         let mut seen_fields: HashMap<String, Span> = HashMap::new();
@@ -2203,15 +2453,38 @@ impl Program {
                 }
             }
         }
-        // geerbte Felder gegen eigene Methoden, geerbte Methoden gegen eigene Felder
+        // die Mixins, die erst diese Klasse mitbringt, mit der Stelle des Imports: Ein Mixin, das
+        // schon die Basisklasse hat, zählt dort (R-7.20)
+        let inherited_tys: Vec<Ty> = d.base.as_ref().map(|b| self.with_supertypes(b)).unwrap_or_default();
+        let mut fresh: Vec<(Ty, DefId, Span)> = Vec::new();
+        let mut mixin_names: HashSet<String> = HashSet::new();
+        for (it, ispan) in &d.imports {
+            for t in self.with_supertypes(it) {
+                let Ty::Named(md, _) = &t else { continue };
+                if inherited_tys.contains(&t) || fresh.iter().any(|(x, _, _)| *x == t) {
+                    continue;
+                }
+                mixin_names.extend(self.defs[*md].methods.iter().map(|m| m.name.clone()));
+                fresh.push((t.clone(), *md, *ispan));
+            }
+        }
+        // geerbte Felder gegen eigene Methoden, geerbte und importierte Methoden gegen eigene
+        // Felder, importierte Methoden gegen geerbte Felder
         for m in &d.methods {
             if seen_fields.contains_key(&m.name) {
                 self.error(file, m.span, "R-7.1", format!("A field and a method share the name {}", m.name));
             }
         }
         for f in &d.fields {
-            if base_methods.contains(&f.name) {
+            if base_methods.contains(&f.name) || mixin_names.contains(&f.name) {
                 self.error(file, f.span, "R-7.1", format!("A field and a method share the name {}", f.name));
+            }
+        }
+        for (_, md, ispan) in &fresh {
+            for m in self.defs[*md].methods.clone() {
+                if seen_fields.contains_key(&m.name) {
+                    self.error(file, *ispan, "R-7.1", format!("A field and a method share the name {}", m.name));
+                }
             }
         }
         for f in &d.fields {
@@ -2224,6 +2497,17 @@ impl Program {
             if let Some(fs) = d.fields.iter().find(|f| f.name == m.name) {
                 let at = if fs.span > m.span { fs.span } else { m.span };
                 self.error(file, at, "R-7.1", format!("A field and a method share the name {}", m.name));
+            }
+        }
+
+        // R-13.14, R-13.17, R-13.18: Diese Klassen halten ihren Inhalt im Platz der Felder des Objekts
+        if d.kind == DefKind::Class && d.base.is_some() {
+            for (full, rule) in [("cres.collections.Map", "R-13.17"), ("cres.collections.Set", "R-13.18"), ("cres.text.StringBuilder", "R-13.14")] {
+                let Some(kd) = self.std_def(full).filter(|&kd| self.is_subclass(def, kd)) else { continue };
+                let base = self.defs[kd].name.clone();
+                for f in d.fields.iter().filter(|f| !f.is_static) {
+                    self.error(file, f.span, rule, format!("A class derived from {base} cannot have fields of its own"));
+                }
             }
         }
 
@@ -2248,21 +2532,28 @@ impl Program {
             }
         }
 
-        // R-7.16: Überladen
-        for (i, m) in d.methods.iter().enumerate() {
-            for o in &d.methods[..i] {
-                if o.name != m.name || o.is_static != m.is_static || !same_param_types(&o.params, &m.params) {
-                    continue;
+        // R-7.16: Überladen, auch zusammen mit geerbten und importierten Methoden
+        self.check_overloads(def);
+        let mut base_statics: HashSet<String> = HashSet::new();
+        let mut base_instances: HashSet<String> = HashSet::new();
+        for t in &inherited_tys {
+            if let Ty::Named(bd, _) = t {
+                for m in &self.defs[*bd].methods {
+                    if m.is_static { base_statics.insert(m.name.clone()) } else { base_instances.insert(m.name.clone()) };
                 }
-                let msg = if !same_params(&o.params, &m.params) {
-                    "differs only in the ownership or borrowing of its parameters"
-                } else if o.ret != m.ret {
-                    "differs only in return type"
-                } else {
-                    "is declared more than once"
-                };
-                self.error(file, m.span, "R-7.16", format!("Method {} {msg}", m.name));
-                break;
+            }
+        }
+        for m in &d.methods {
+            let clash = if m.is_static { base_instances.contains(&m.name) || mixin_names.contains(&m.name) } else { base_statics.contains(&m.name) };
+            if clash {
+                self.error(file, m.span, "R-7.16", format!("A static and an instance method share the name {}", m.name));
+            }
+        }
+        for (_, md, ispan) in &fresh {
+            for m in self.defs[*md].methods.clone() {
+                if base_statics.contains(&m.name) {
+                    self.error(file, *ispan, "R-7.16", format!("A static and an instance method share the name {}", m.name));
+                }
             }
         }
         for (i, c) in d.ctors.iter().enumerate() {
@@ -2287,17 +2578,32 @@ impl Program {
             .flat_map(|t| match &t {
                 Ty::Named(md, args) => {
                     let map = self.subst_map(*md, args);
-                    self.defs[*md].methods.iter().map(|m| m.subst(&map)).collect::<Vec<_>>()
+                    self.defs[*md].methods.iter().map(|m| MethodInfo { via: Some(t.clone()), ..m.subst(&map) }).collect::<Vec<_>>()
                 }
                 _ => Vec::new(),
             })
             .collect();
         for m in d.methods.iter().filter(|m| !m.is_static) {
-            let base_m = inherited.iter().find(|b| b.name == m.name && b.tparams.len() == m.tparams.len() && same_param_types(&b.params, &aligned_to(m, b).params));
+            // eine statische ist schon gemeldet (R-7.16)
+            let base_m = inherited.iter().find(|b| !b.is_static && b.name == m.name && b.tparams.len() == m.tparams.len() && same_param_types(&b.params, &aligned_to(m, b).params));
             // eine Fassung mit Rumpf geht einer Anforderung vor, gleich in welcher Reihenfolge die
             // Mixins importiert sind (R-7.21)
-            let fits = |b: &&MethodInfo| b.name == m.name && same_param_types(&b.params, &m.params);
+            let fits = |b: &&MethodInfo| b.name == m.name && b.tparams.len() == m.tparams.len() && same_param_types_of(b, m);
             let mix_m = mixin_methods.iter().filter(fits).find(|b| b.has_body).or_else(|| mixin_methods.iter().find(fits));
+            // R-7.21: Die eigene Fassung tritt für jede Mixin-Methode mit Rumpf ein und muss deshalb
+            // zu jeder passen wie eine überschreibende Methode (R-7.13)
+            let misfit = mixin_methods.iter().filter(fits).filter(|b| b.has_body).find_map(|b| {
+                let am = aligned_to(m, b);
+                if !same_params(&b.params, &am.params) || b.mut_this != m.mut_this {
+                    Some("overrides a method with different borrowing")
+                } else if b.ret != am.ret && !b.ret.ty().is_error() && !am.ret.ty().is_error() {
+                    Some("overrides a method with a different return type")
+                } else if !self.same_bounds(m, b) {
+                    Some("overrides a method with different type parameter constraints")
+                } else {
+                    None
+                }
+            });
             let is_override = m.modifier == Some(MethodModifier::Override);
             match base_m {
                 Some(b) => {
@@ -2312,15 +2618,23 @@ impl Program {
                         self.error(file, m.span, "R-7.13", format!("{} overrides a method with different borrowing", m.name));
                     } else if b.ret != am.ret && !b.ret.ty().is_error() && !am.ret.ty().is_error() {
                         self.error(file, m.span, "R-7.13", format!("{} overrides a method with a different return type", m.name));
+                    } else if !self.same_bounds(m, b) {
+                        self.error(file, m.span, "R-7.13", format!("{} overrides a method with different type parameter constraints", m.name));
                     } else if access_rank(m.access) < access_rank(b.access) {
                         self.error(file, m.span, "R-7.13", format!("{} cannot reduce visibility when overriding a method", m.name));
+                    } else if let Some(why) = misfit {
+                        self.error(file, m.span, "R-7.13", format!("{} {why}", m.name));
                     }
                 }
                 None => match mix_m {
                     Some(b) if b.has_body && !is_override => {
                         self.error(file, m.span, "R-7.21", format!("{} is also provided by a mixin and requires override", m.name));
                     }
-                    Some(_) => {}
+                    Some(_) => {
+                        if let Some(why) = misfit {
+                            self.error(file, m.span, "R-7.13", format!("{} {why}", m.name));
+                        }
+                    }
                     None if is_override => {
                         self.error(file, m.span, "R-7.13", format!("{} does not override a method", m.name));
                     }
@@ -2342,13 +2656,21 @@ impl Program {
                 let map = self.subst_map(*md, args);
                 for m in self.defs[*md].methods.clone().into_iter().filter(|m| m.has_body) {
                     let m = m.subst(&map);
-                    let same = |o: &MethodInfo| o.name == m.name && same_param_types(&o.params, &m.params);
+                    let same = |o: &MethodInfo| o.name == m.name && same_param_types_of(o, &m);
                     let conflict = bodies.iter().zip(&body_tys).any(|((o, _), ot)| (o.owner != m.owner || *ot != t) && same(o));
-                    let resolved = d.methods.iter().any(|c| c.name == m.name && same_param_types(&c.params, &m.params) && c.modifier == Some(MethodModifier::Override));
+                    let resolved = d.methods.iter().any(|c| same(c) && c.modifier == Some(MethodModifier::Override));
                     if conflict && !resolved {
                         self.error(file, *ispan, "R-7.21", format!("{} is provided by two mixins", m.name));
                     }
-                    if !bodies.iter().zip(&body_tys).any(|((o, _), ot)| o.owner == m.owner && *ot == t && same(o)) {
+                    let known = bodies.iter().zip(&body_tys).any(|((o, _), ot)| o.owner == m.owner && *ot == t && same(o));
+                    // eine geerbte Methode mit Rumpf ebenso; ein Mixin, das schon die Basisklasse
+                    // hat, bringt nichts Neues mit (R-7.20)
+                    if let (false, false, Some(b)) = (known, resolved, &d.base) {
+                        if !inherited_tys.contains(&t) && self.methods_of(b, &m.name).iter().any(|c| c.has_body && !c.is_static && same_param_types_of(c, &m)) {
+                            self.error(file, *ispan, "R-7.21", format!("{} is provided by a mixin and inherited from the base class", m.name));
+                        }
+                    }
+                    if !known {
                         bodies.push((m, *ispan));
                         body_tys.push(t.clone());
                     }
@@ -2373,13 +2695,14 @@ impl Program {
                 }
             }
         }
+        // eine statische Methode mit dem Namen ist schon gemeldet (R-7.16)
+        let statics = |name: &str| d.methods.iter().any(|m| m.is_static && m.name == name);
         for (t, ispan) in reqs {
             let Ty::Named(md, args) = &t else { continue };
             let map = self.subst_map(*md, args);
             for r in self.defs[*md].methods.clone().into_iter().filter(|m| !m.has_body) {
                 let r = r.subst(&map);
-                let ok = self.methods_of(&self_ty, &r.name).iter().any(|c| fulfils(c, &r)) || d.is_abstract;
-                if !ok {
+                if !d.is_abstract && !statics(&r.name) && !self.fulfilled(def, &t, &r) {
                     self.error(file, ispan, "R-7.20", format!(
                         "The requirement {} of {} is not satisfied", r.name, self.defs[*md].name));
                 }
@@ -2391,19 +2714,15 @@ impl Program {
             let own_abstract = d.methods.iter().find(|m| m.modifier == Some(MethodModifier::Abstract));
             if let Some(m) = own_abstract {
                 self.error(file, m.span, "R-7.14", format!("{} is abstract, but its class is not", m.name));
-            } else if let Some(b) = &d.base {
-                let mut names: Vec<String> = Vec::new();
-                for t in std::iter::once(b.clone()).chain(self.supertypes(b)) {
-                    if let Ty::Named(bd, _) = t {
-                        names.extend(self.defs[bd].methods.iter().filter(|m| m.modifier == Some(MethodModifier::Abstract)).map(|m| m.name.clone()));
-                    }
-                }
-                for n in names {
-                    let implemented = self.methods_of(&self_ty, &n).iter().all(|m| m.has_body);
-                    if !implemented {
-                        self.error(file, d.span, "R-7.14", format!("{n} is abstract, so the class must be abstract"));
-                        break;
-                    }
+            } else {
+                let open = inherited_tys.iter().find_map(|t| {
+                    let Ty::Named(bd, _) = t else { return None };
+                    self.defs[*bd].methods.iter().find(|m| {
+                        m.modifier == Some(MethodModifier::Abstract) && !statics(&m.name) && self.impl_of(def, t, m.ast.2).is_none()
+                    })
+                });
+                if let Some(n) = open.map(|m| m.name.clone()) {
+                    self.error(file, d.span, "R-7.14", format!("{n} is abstract, so the class must be abstract"));
                 }
             }
         }
@@ -2557,6 +2876,24 @@ pub fn aligned_to(m: &MethodInfo, x: &MethodInfo) -> MethodInfo {
 /// Gleiche Parametertypen und Markierungen.
 pub fn same_params(a: &[PInfo], b: &[PInfo]) -> bool {
     same_param_types(a, b) && a.iter().zip(b).all(|(x, y)| x.mode == y.mode)
+}
+
+/// Haben die Methoden `a` und `b` dieselbe Signatur? Parametertypen und Markierungen wie
+/// `same_params`, dabei stehen die Typ-Parameter von `b` für die von `a` (R-7.13): `id<U>(U x)`
+/// und `id<T>(T x)`.
+pub fn same_signature(a: &MethodInfo, b: &MethodInfo) -> bool {
+    if a.tparams.is_empty() || a.tparams.len() != b.tparams.len() {
+        return same_params(&a.params, &b.params);
+    }
+    a.params.len() == b.params.len() && same_params(&a.params, &aligned_to(b, a).params)
+}
+
+/// wie `same_signature`, ohne die Markierungen (Besitzform und `mut`)
+pub fn same_param_types_of(a: &MethodInfo, b: &MethodInfo) -> bool {
+    if a.tparams.is_empty() || a.tparams.len() != b.tparams.len() {
+        return same_param_types(&a.params, &b.params);
+    }
+    a.params.len() == b.params.len() && same_param_types(&a.params, &aligned_to(b, a).params)
 }
 
 #[cfg(test)]

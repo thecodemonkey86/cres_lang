@@ -1,0 +1,99 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.24
+// Erwartet: Ausgabe "true false true\ntrue false\nequals i32 7\ntrue\nequals i32 7\nfalse\nequals i64 7\ntrue\ntrue false true\nfalse true\ntrue false\ntrue\nfalse"; Exit-Code 0
+// a == b ruft a.equals(b), auch wenn b kein Objekt ist, sondern ein Text, eine Zahl, ein Enum
+// oder ein Tupel. Der rechte Operand wird in den Typ T aus Equatable<T> umgewandelt.
+enum Color {
+    Red, Green
+}
+
+class Number {
+    import Equatable<string>;
+public:
+    i32 n;
+
+    constructor(i32 n) {
+        this.n = n;
+    }
+
+    bool equals(string s) {
+        return s == n.toString();
+    }
+}
+
+class Both {
+    import Equatable<i32>;
+    import Equatable<Both>;
+public:
+    i32 n;
+
+    constructor(i32 n) {
+        this.n = n;
+    }
+
+    bool equals(i32 x) {
+        print($"equals i32 {x}");
+        return n == x;
+    }
+
+    bool equals(Both o) {
+        return n == o.n;
+    }
+}
+
+class Wide {
+    import Equatable<i64>;
+public:
+    i64 n = 7;
+
+    bool equals(i64 x) {
+        print($"equals i64 {x}");
+        return n == x;
+    }
+}
+
+class Painted {
+    import Equatable<Color>;
+    import Equatable<(i64, string)>;
+public:
+    Color c = Color::Green;
+
+    bool equals(Color o) {
+        return c == o;
+    }
+
+    bool equals((i64, string) o) {
+        return o.1 == "green";
+    }
+}
+
+class Generic {
+public:
+    static bool same<T, U : Equatable<T>>(U a, T b) {
+        return a == b;
+    }
+}
+
+i32 main(string[] args) {
+    Number a = new Number(1);
+    print($"{a == "1"} {a != "1"} {a.equals("1")}");
+    string one = "1";
+    string? maybe = args.length > 5 ? null : "1";
+    if (maybe != null) {
+        print($"{a == one} {a != maybe}");
+    }
+    Both b = new Both(7);
+    print((b == 7).toString());
+    print((b != 7).toString());
+    i8 seven = 7;
+    print((new Wide() == seven).toString());
+    print($"{b == new Both(7)} {b != new Both(7)} {b != new Both(8)}");
+    Painted p = new Painted();
+    print($"{p == Color::Red} {p == Color::Green}");
+    (i64, string) green = (1, "green");
+    (i64, string) red = (1, "red");
+    print($"{p == green} {p == red}");
+    print(Generic::same(a, "1").toString());
+    print(Generic::same(a, "2").toString());
+    return 0;
+}

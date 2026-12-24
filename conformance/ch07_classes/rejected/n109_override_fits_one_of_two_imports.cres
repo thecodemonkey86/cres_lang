@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.13, R-7.21
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (values() passt zu Source<i32>, aber nicht zu Source<string>).
+mixin Source<T> {
+    T[] values() {
+        T[] r = [];
+        return r;
+    }
+}
+
+class Numbers {
+    import Source<i32>;
+    import Source<string>;
+public:
+    override i32[] values() { // FEHLER
+        return [1];
+    }
+}

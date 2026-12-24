@@ -225,6 +225,8 @@ public:
     // M63 (R-4.53): R[a] = der Wert im Platz der Zelle R[b] als Sicht (c = 1: ohne Sicht, für den
     // Aufruf eines geteilten Funktionswerts); ist R[b] keine Zelle, R[b] selbst
     static const i64 OPEN = 193;
+    // Vergleichstyp der folgenden Vergleiche: der Typ a (ByteRuntime.cmpTy)
+    static const i64 CMPTY = 200;
 }
 
 // Felder einer Klasse, die beim Anlegen eines Objekts zu setzen sind (einmal je Klasse des

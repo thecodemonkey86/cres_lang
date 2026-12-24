@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.21
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine geerbte Methode und die des Mixins sind zwei Fassungen).
+mixin Named {
+    string name() {
+        return "mixin";
+    }
+}
+
+class Base {
+public:
+    string name() {
+        return "base";
+    }
+}
+
+class Middle : Base {
+}
+
+class Derived : Middle {
+    import Named; // FEHLER
+}

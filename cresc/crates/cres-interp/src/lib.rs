@@ -30,7 +30,7 @@ mod world;
 use console::Console;
 use literals::{FileLiterals, PreparedLiteral};
 use cres_sema::body::unescape;
-use cres_sema::defs::{AstRef, MethodInfo, PInfo, Program, Ret};
+use cres_sema::defs::{AstRef, DefKind, MethodInfo, PInfo, Program, Ret};
 use cres_sema::rt::{ExpressionInfo, Key, Target};
 use cres_sema::ty::{self, DefId, Form as TForm, Mode, Ty};
 use cres_syntax::ast::{self, BinaryOp as B, ExprKind as E, Primitive as P, StmtKind as S, UnaryOp as U};
@@ -454,6 +454,15 @@ unsafe extern "C" fn cb_release(ctx: *mut std::ffi::c_void) {
     unsafe { (*it).release_callback(&*(ctx as *const CbData)) }
 }
 
+/// Ziel eines virtuellen Aufrufs für eine Klasse des Empfängers
+#[derive(Clone)]
+enum Pick {
+    One(Option<Rc<MethodInfo>>),
+    /// Die Klasse importiert das Mixin der Methode mit verschiedenen Typargumenten (R-7.20): Es
+    /// entscheiden die des Aufrufs.
+    Several,
+}
+
 struct Interp {
     /// gemeinsamer Zustand aller Threads (Kapitel 16): Konsole, Dateien, C-Bibliotheken, Kanäle
     w: &'static world::World,
@@ -473,7 +482,20 @@ struct Interp {
     fields_by_site: Vec<Vec<Option<CachedField>>>,
     other_field_indices: HashMap<(Key, DefId), Option<usize>>,
     // Eine Aufrufstelle bestimmt Signatur und Typargumente, die Empfängerklasse den Rumpf.
-    virtual_methods: HashMap<(Key, DefId), Option<Rc<MethodInfo>>>,
+    virtual_methods: HashMap<(Key, DefId), Pick>,
+    /// begin, done, at (atMut) und next für `for` je Klasse (R-13.10)
+    iter_methods: HashMap<(DefId, bool), Rc<Vec<MethodInfo>>>,
+    /// Obertypen einer Klasse mit einer Definition (`Program::instances_of`)
+    instances: HashMap<(DefId, DefId), Rc<Vec<Ty>>>,
+    /// Fassungen von `equals` und `compareTo` je Klasse und Obertyp (`compares_with`)
+    comparers: HashMap<(DefId, &'static str), Vec<(Ty, Option<Rc<MethodInfo>>)>>,
+    /// Vergleichstyp der laufenden Suche oder des laufenden Operators: das `T` von `Equatable<T>`
+    /// bzw. `Comparable<T>`. Gebraucht wird er nur, wenn eine Klasse des Programms eines davon mit
+    /// verschiedenen Typargumenten importiert (`several_cmp`).
+    cmp_ty: Option<Ty>,
+    several_cmp: Option<bool>,
+    /// Typargumente eines Mixins für den nächsten Aufruf (`dispatch`, `mixin_args`)
+    via_args: Vec<(usize, Ty)>,
     statics: HashMap<(DefId, String), Value>,
     /// Anzahl der Programmfehler; ab dem zweiten (beim Aufräumen) endet das Programm sofort (R-9.14)
     fatals: Cell<usize>,
@@ -558,6 +580,14 @@ fn min_max_value(p: P, max: bool) -> Value {
     }
 }
 
+/// Vergleichstyp des Elements `i` eines Tupels mit dem Vergleichstyp `t`
+fn element_ty(t: &Option<Ty>, i: usize) -> Option<Ty> {
+    match t.as_ref().map(Ty::core) {
+        Some(Ty::Tuple(es)) => es.get(i).cloned(),
+        _ => None,
+    }
+}
+
 fn is_nan_value(v: &Value) -> bool {
     match v {
         Value::F32(x) => x.is_nan(),
@@ -618,7 +648,7 @@ impl Interp {
             p, release, frames: Vec::new(), scopes: Vec::new(), spare_scopes: Vec::new(),
             spare_bindings: Vec::new(), temps: Vec::new(), layouts: HashMap::new(),
             fields_by_site: vec![Vec::new(); p.ws.files.len()], other_field_indices: HashMap::new(),
-            virtual_methods: HashMap::new(), statics: HashMap::new(), fatals: Cell::new(0), aborting: Cell::new(false), cb_outside: false, cb_failed: None,
+            virtual_methods: HashMap::new(), iter_methods: HashMap::new(), instances: HashMap::new(), comparers: HashMap::new(), cmp_ty: None, several_cmp: None, via_args: Vec::new(), statics: HashMap::new(), fatals: Cell::new(0), aborting: Cell::new(false), cb_outside: false, cb_failed: None,
             pending_back: Vec::new(), pending_held: Vec::new(), path_refs: Vec::new(), kept: None, hold_path: None, asked: Vec::new(), check: false,
             pending_targs: Vec::new(), heap: Vec::new(), shared_used: false,
         }
@@ -764,6 +794,29 @@ impl Interp {
 
     fn is_subclass(&self, sub: DefId, sup: DefId) -> bool {
         sub == sup || self.p.is_subclass(sub, sup) || self.p.upcasts(&Ty::Named(sub, Vec::new()), &Ty::Named(sup, Vec::new()))
+    }
+
+    /// R-4.23, R-9.7: Hat das Objekt den Klassentyp `t` (seine Typ-Parameter wie im aktuellen
+    /// Rahmen besetzt) oder einen Untertyp davon? Generische Typen sind invariant (R-4.43): Die
+    /// Typargumente müssen gleich sein.
+    fn is_instance(&self, o: &ORef, t: &Ty) -> bool {
+        let Some(d) = o.class else { return false };
+        let t = self.runtime_ty(t.core());
+        let Ty::Named(c, args) = &*t else { return false };
+        if !self.is_subclass(d, *c) {
+            return false;
+        }
+        let own = o.targs.borrow().clone();
+        args.is_empty() || own.len() < self.p.defs[d].tparams.len() || self.p.with_supertypes(&Ty::Named(d, own)).contains(&*t)
+    }
+
+    /// Typargumente, mit denen das Objekt von `def` erbt
+    fn args_of(&self, o: &ORef, def: DefId) -> Vec<Ty> {
+        let own = Ty::Named(o.class.unwrap_or(def), o.targs.borrow().clone());
+        self.p.with_supertypes(&own).into_iter().find_map(|t| match t {
+            Ty::Named(d, args) if d == def => Some(args),
+            _ => None,
+        }).unwrap_or_default()
     }
 
     fn lookup(&self, name: &str) -> Option<Cellv> {
@@ -958,7 +1011,7 @@ impl Interp {
             E::Lambda { .. } | E::Call { .. } | E::New { .. } | E::Copy(_) => true,
             E::PostInc(x) | E::PostDec(x) | E::Paren(x) | E::Cast { expr: x, .. } | E::Unary { expr: x, .. } | E::As { expr: x, .. } | E::Member { object: x, .. } => self.may_run(x),
             E::Tuple(xs) | E::Array(xs) => xs.iter().any(|x| self.may_run(x)),
-            E::Binary { op, left: a, right: b } => self.may_run(a) || self.may_run(b) || (compares(*op) && self.compares_objects(a) && self.compares_objects(b)),
+            E::Binary { op, left: a, right: b } => self.may_run(a) || self.may_run(b) || (compares(*op) && self.compares_objects(a) && !self.is_null_lit(b)),
             E::Coalesce { left: a, right: b } | E::Index { object: a, index: b } => self.may_run(a) || self.may_run(b),
             E::Conditional { cond, then, otherwise } => self.may_run(cond) || self.may_run(then) || self.may_run(otherwise),
             E::Slice { object, from, to } => self.may_run(object) || from.as_deref().is_some_and(|x| self.may_run(x)) || to.as_deref().is_some_and(|x| self.may_run(x)),
@@ -969,6 +1022,10 @@ impl Interp {
     /// Vergleicht `==` oder `<` Werte dieses Ausdrucks mit einer Methode des Programms? (`null` nicht)
     fn compares_objects(&self, e: &ast::Expr) -> bool {
         self.expr_info(e).ty().is_none_or(|t| prim_of(t).is_none() && !matches!(t, Ty::Null))
+    }
+
+    fn is_null_lit(&self, e: &ast::Expr) -> bool {
+        matches!(self.expr_info(e).ty(), Some(Ty::Null))
     }
 
     #[cold]
@@ -2336,7 +2393,7 @@ impl Interp {
         if !self.p.rt.decls.get(&(self.file(), name.span)).is_some_and(|d| !is_shared_ty(d) && class_of(d).is_some()) {
             return false;
         }
-        !matches!(t, Ty::Named(..)) || self.p.methods_of(t, if mutable { "atMut" } else { "at" }).iter().any(|m| m.params.len() == 1 && is_shared_ty(&m.ret.ty()))
+        !matches!(t, Ty::Named(..)) || self.p.iterated_by(t, mutable).is_some_and(|x| is_shared_ty(&x))
     }
 
     fn lock_item(&mut self, item: &Value, name: &ast::Ident, mutable: bool) -> R<()> {
@@ -2351,23 +2408,23 @@ impl Interp {
     /// `begin()`, solange nicht `done(c)`: `at(c)`, dann `next(c)`; `for (mut T x : mut c)`
     /// liest mit `atMut(c)` (`MutIterable`).
     fn for_iterable(&mut self, d: DefId, coll: Value, name: &'static ast::Ident, body: &'static ast::Stmt, mutable: bool, lock_item: bool) -> R<()> {
-        let ty = Ty::Named(d, Vec::new());
-        // Unter Überladungen (R-7.17) die mit dem Cursortyp (Ergebnis von begin) als Parameter,
-        // sonst die erste mit passender Zahl; nur atMut darf mut sein
-        let cursor = self.p.methods_of(&ty, "begin").into_iter().find(|m| m.params.is_empty() && !matches!(m.ret, Ret::Void)).map(|m| m.ret.ty());
-        let find = |it: &Self, n: &str, params: usize| {
-            let ms: Vec<MethodInfo> = it.p.methods_of(&ty, n).into_iter().filter(|m| m.params.len() == params && (!m.mut_this || n == "atMut")).collect();
-            let exact = ms.iter().position(|m| params == 0 || cursor.as_ref().is_none_or(|c| m.params[0].ty == *c));
-            ms.into_iter().nth(exact.unwrap_or(0))
-        };
-        let at_name = if mutable { "atMut" } else { "at" };
-        let (Some(begin), Some(done), Some(next), Some(at)) = (find(self, "begin", 0), find(self, "done", 1), find(self, "next", 1), find(self, at_name, 1)) else {
-            return Err(self.internal("die Klasse ist nicht iterierbar"));
+        let steps = match self.iter_methods.get(&(d, mutable)) {
+            Some(s) => s.clone(),
+            None => {
+                let names = ["begin", "done", if mutable { "atMut" } else { "at" }, "next"];
+                let found: Vec<MethodInfo> = names.iter().filter_map(|n| self.p.iter_method_of(d, n)).collect();
+                if found.len() != names.len() {
+                    return Err(self.internal("die Klasse ist nicht iterierbar"));
+                }
+                let s = Rc::new(found);
+                self.iter_methods.insert((d, mutable), s.clone());
+                s
+            }
         };
         // Der Cursor gehört der Schleife (`C cur = k.begin()`): done, at und next leihen ihn,
         // next löst ihn ab, und am Ende wird er auf jedem Weg freigegeben.
-        let mut c = self.call_method(&begin, Some(coll.clone()), &mut [])?;
-        let r = self.iterable_steps(&coll, &mut c, [&done, &at, &next], name, body, (mutable, lock_item));
+        let mut c = self.call_method(&steps[0], Some(coll.clone()), &mut [])?;
+        let r = self.iterable_steps(&coll, &mut c, [&steps[1], &steps[2], &steps[3]], name, body, (mutable, lock_item));
         let d = self.drop_value(c);
         Self::combine(r, d)
     }
@@ -2453,10 +2510,8 @@ impl Interp {
         // Vormerkungen des abgebrochenen Ausdrucks
         self.path_refs.truncate(refs);
         if let Err(Flow::Throw(ex, trace)) = r {
-            let class = ex.obj().and_then(|o| o.class);
             let chosen = catches.iter().find(|c| {
-                let ct = self.decl_ty(&c.name).and_then(|t| class_of(&t));
-                matches!((class, ct), (Some(a), Some(b)) if self.is_subclass(a, b))
+                matches!((ex.obj(), self.decl_ty(&c.name)), (Some(o), Some(t)) if self.is_instance(o, &t))
             });
             r = match chosen {
                 Some(c) => self.with_scope(|it| {
@@ -3529,9 +3584,8 @@ impl Interp {
             E::As { expr, .. } => {
                 let v = self.eval(expr)?;
                 let t = self.expr_info(e).ty().unwrap_or(&Ty::Error);
-                let target = class_of(t);
-                Ok(match (&v, target) {
-                    (Value::Obj(o, _), Some(d)) if o.class.is_some_and(|c| self.is_subclass(c, d)) => v.view(),
+                Ok(match &v {
+                    Value::Obj(o, _) if self.is_instance(o, t) => v.view(),
                     _ => Value::Null,
                 })
             }
@@ -3715,9 +3769,12 @@ impl Interp {
             B::And => Ok(Value::Bool(self.eval(l)?.as_bool() && self.eval(r)?.as_bool())),
             B::Or => Ok(Value::Bool(self.eval(l)?.as_bool() || self.eval(r)?.as_bool())),
             _ if compares(op) => {
-                let calls = self.compares_objects(l) && self.compares_objects(r);
+                let calls = self.compares_objects(l) && !self.is_null_lit(r);
                 let mut held = Vec::new();
-                let v = self.operands(l, r, calls, &mut held).and_then(|(a, b)| self.compare_values(op, &a, &b));
+                let v = self.operands(l, r, calls, &mut held).and_then(|(a, b)| {
+                    let b = self.compare_operand(l, r, &a, b)?;
+                    self.compare_values(op, &a, &b)
+                });
                 Self::release_all(&held);
                 v
             }
@@ -3729,6 +3786,74 @@ impl Interp {
                 self.arith(op, &a, &b)
             }
         }
+    }
+
+    /// Importiert eine Klasse des Programms `Equatable` oder `Comparable` mit verschiedenen
+    /// Typargumenten?
+    fn several_cmp(&mut self) -> bool {
+        if let Some(x) = self.several_cmp {
+            return x;
+        }
+        let mixins: Vec<DefId> = ["cres.core.Equatable", "cres.core.Comparable"].iter().filter_map(|m| self.p.std_def(m)).collect();
+        let x = (0..self.p.defs.len()).any(|d| self.p.defs[d].kind == DefKind::Class && mixins.iter().any(|&m| self.p.instances_of(d, m).len() > 1));
+        self.several_cmp = Some(x);
+        x
+    }
+
+    /// Merkt den Vergleichstyp einer Suche oder Sortierung in dem Vektor `object`
+    fn compare_elements(&mut self, name: &str, object: &ast::Expr) {
+        if matches!(name, "contains" | "indexOf" | "lastIndexOf" | "sort") && self.several_cmp() {
+            self.cmp_ty = match self.expr_info(object).ty().map(Ty::core) {
+                Some(Ty::Vector(x) | Ty::Array(x, _) | Ty::Slice(x)) => Some(self.runtime_ty(x).into_owned()),
+                _ => None,
+            };
+        }
+    }
+
+    /// R-4.24, V-13.7: Vergleicht ein Operator ein Objekt, ist sein rechter Operand das Argument
+    /// von `equals(T)` bzw. `compareTo(T)`: Er wird in das `T` umgewandelt, das die Prüfung
+    /// vermerkt hat, und `T` ist der Vergleichstyp.
+    fn compare_operand(&mut self, l: &'static ast::Expr, r: &'static ast::Expr, a: &Value, b: Value) -> R<Value> {
+        if !matches!(a, Value::Obj(..) | Value::Tuple(_)) {
+            return Ok(b);
+        }
+        let to = self.expr_info(r).store();
+        if self.several_cmp() {
+            self.cmp_ty = to.or(self.expr_info(l).ty()).map(|t| self.runtime_ty(t.core()).into_owned());
+        }
+        match to {
+            Some(t) if prim_of(t).is_some() => self.convert(b, t),
+            _ => Ok(b),
+        }
+    }
+
+    /// Die Fassung von `equals` bzw. `compareTo` (`name`) für ein Objekt: die der Klasse für das
+    /// Mixin `mixin` (R-7.20). Importiert die Klasse es mit verschiedenen Typargumenten, die zum
+    /// Vergleichstyp `cmp_ty`.
+    fn compares_with(&mut self, o: &ORef, mixin: &'static str, name: &'static str) -> Option<Rc<MethodInfo>> {
+        let d = o.class?;
+        if !self.comparers.contains_key(&(d, name)) {
+            let mut all = Vec::new();
+            if let Some(md) = self.p.std_def(mixin) {
+                let member = self.p.defs[md].methods.iter().find(|m| m.name == name).map(|m| m.ast.2);
+                for i in self.instances(d, md).iter() {
+                    let found = member.and_then(|k| self.p.impl_of(d, i, k)).and_then(|(via, k)| self.p.method_at(&via, k));
+                    all.push((i.clone(), found.map(Rc::new)));
+                }
+            }
+            self.comparers.insert((d, name), all);
+        }
+        let all = &self.comparers[&(d, name)];
+        if let (true, Some(want)) = (all.len() > 1, &self.cmp_ty) {
+            let of = self.p.subst_map(d, &o.targs.borrow());
+            let hit = all.iter().find(|(i, _)| matches!(i, Ty::Named(_, a) if a.first().is_some_and(|x| x.subst(&of).core() == want.core())));
+            let m = hit.or(all.first()).and_then(|(_, m)| m.clone());
+            if let Some(m) = m.as_ref().filter(|m| self.p.defs[m.owner].kind == DefKind::Mixin) {
+                self.via_args = self.mixin_args(m, &of);
+            }
+            return m;
+        }
+        all.first().and_then(|(_, m)| m.clone())
     }
 
     fn compare_values(&mut self, op: B, a: &Value, b: &Value) -> R<Value> {
@@ -3880,21 +4005,29 @@ impl Interp {
             (Value::Enum(d1, i1, _), Value::Enum(d2, i2, _)) => d1 == d2 && i1 == i2,
             (Value::Tuple(xs), Value::Tuple(ys)) => {
                 // M50 (R-4.50): Elemente von links mit ==, Ende beim ersten Unterschied
-                for (x, y) in xs.iter().zip(ys) {
-                    if !self.equal(x, y)? {
+                let whole = self.cmp_ty.clone();
+                for (i, (x, y)) in xs.iter().zip(ys).enumerate() {
+                    self.cmp_ty = element_ty(&whole, i);
+                    let same = self.equal(x, y);
+                    self.cmp_ty.clone_from(&whole);
+                    if !same? {
                         return Ok(false);
                     }
                 }
                 true
             }
-            (Value::Obj(o, _), Value::Obj(q, _)) => {
-                let Some(d) = o.class else { return Ok(Rc::ptr_eq(o, q)) };
-                let m = self.p.methods_of(&Ty::Named(d, Vec::new()), "equals").into_iter().find(|m| m.params.len() == 1 && m.has_body);
-                match m {
-                    Some(m) => self.call_method(&m, Some(a.view()), &mut [b.view()])?.as_bool(),
-                    None => Rc::ptr_eq(o, q),
+            (Value::Obj(o, _), _) if o.class.is_some() => {
+                match self.compares_with(o, "cres.core.Equatable", "equals") {
+                    Some(m) => {
+                        let ty = self.cmp_ty.clone();
+                        let r = self.call_method(&m, Some(a.view()), &mut [b.view()]);
+                        self.cmp_ty = ty;
+                        r?.as_bool()
+                    }
+                    None => matches!(b, Value::Obj(q, _) if Rc::ptr_eq(o, q)),
                 }
             }
+            (Value::Obj(o, _), Value::Obj(q, _)) => Rc::ptr_eq(o, q),
             _ => match (a.as_f64(), b.as_f64(), prim_of_value(a), prim_of_value(b)) {
                 (Some(_), Some(_), Some(pa), Some(pb)) => {
                     let p = ty::common_numeric(pa, pb).unwrap_or(pa);
@@ -3922,8 +4055,12 @@ impl Interp {
             (Value::Str(x), Value::Str(y)) => x.cmp(y),
             (Value::Tuple(xs), Value::Tuple(ys)) => {
                 // M50 (R-4.50): lexikographisch nach compareTo der Elemente (R-13.7)
-                for (x, y) in xs.iter().zip(ys) {
-                    let o = self.order(x, y)?;
+                let whole = self.cmp_ty.clone();
+                for (i, (x, y)) in xs.iter().zip(ys).enumerate() {
+                    self.cmp_ty = element_ty(&whole, i);
+                    let o = self.order(x, y);
+                    self.cmp_ty.clone_from(&whole);
+                    let o = o?;
                     if o != Ordering::Equal {
                         return Ok(o);
                     }
@@ -3931,11 +4068,14 @@ impl Interp {
                 Ordering::Equal
             }
             (Value::Obj(o, _), _) => {
-                let Some(d) = o.class else { return Err(self.internal("Vergleich von Vektoren")) };
-                let m = self.p.methods_of(&Ty::Named(d, Vec::new()), "compareTo").into_iter().find(|m| m.params.len() == 1 && m.has_body);
-                let Some(m) = m else { return Err(self.internal("compareTo fehlt")) };
-                let r = self.call_method(&m, Some(a.view()), &mut [b.view()])?.as_i128().unwrap_or(0);
-                r.cmp(&0)
+                if o.class.is_none() {
+                    return Err(self.internal("Vergleich von Vektoren"));
+                }
+                let Some(m) = self.compares_with(o, "cres.core.Comparable", "compareTo") else { return Err(self.internal("compareTo fehlt")) };
+                let ty = self.cmp_ty.clone();
+                let r = self.call_method(&m, Some(a.view()), &mut [b.view()]);
+                self.cmp_ty = ty;
+                r?.as_i128().unwrap_or(0).cmp(&0)
             }
             _ => {
                 let (pa, pb) = (prim_of_value(a).unwrap_or(P::I32), prim_of_value(b).unwrap_or(P::I32));
@@ -4081,11 +4221,16 @@ impl Interp {
     /// Belegung der Typ-Parameter im aktuellen Rahmen: aus den Typargumenten von `this`,
     /// gesehen von der Klasse, zu der der Rahmen gehört (auch über Basisklassen).
     fn tmap(&self) -> HashMap<usize, Ty> {
+        let Some(f) = self.frames.last() else { return HashMap::new() };
+        // Die des Rahmens gehen vor: Ein Mixin, das die Klasse mehrfach importiert, bekommt seine am
+        // Aufruf (via_args)
+        let mut map = self.class_map(f);
+        map.extend(f.mtargs.iter().map(|(p, t)| (*p, t.clone())));
+        map
+    }
+
+    fn class_map(&self, f: &Frame) -> HashMap<usize, Ty> {
         let mut map = HashMap::new();
-        let Some(f) = self.frames.last() else { return map };
-        for (p, t) in &f.mtargs {
-            map.insert(*p, t.clone());
-        }
         let (Some(c), Some(Value::Obj(o, _))) = (f.class, &f.this) else { return map };
         let params = &self.p.defs[c].tparams;
         if params.is_empty() {
@@ -4542,6 +4687,7 @@ impl Interp {
                 let vals = buffer.as_mut_slice();
                 self.args(args, &info.params, vals, !text && self.calls_back(name, object))?;
                 let held = std::mem::take(&mut self.pending_held);
+                self.compare_elements(name, object);
                 let r = self.builtin_method(&recv, name, vals);
                 Self::release_all(&held);
                 r
@@ -4651,6 +4797,7 @@ impl Interp {
                 }
             }
             held.append(&mut self.pending_held);
+            self.compare_elements(name, object);
             self.builtin_method(&recv, name, vals)
         });
         Self::release_all(&held);
@@ -4683,7 +4830,16 @@ impl Interp {
         held.append(&mut self.pending_held);
         let back = std::mem::take(&mut self.pending_back);
         let target = match (&recv, virtual_site) {
-            (Some(Value::Obj(o, _)), Some(site)) => o.class.and_then(|d| self.dispatch(site, d, m)),
+            (Some(Value::Obj(o, _)), Some(site)) => self.dispatch(site, o, m),
+            (Some(Value::Obj(o, _)), None) => {
+                // M::m(): Importiert die Klasse M mehrfach, meint der Aufruf eine der Fassungen
+                let several = o.class.is_some_and(|d| m.owner != usize::MAX && self.p.defs[m.owner].kind == DefKind::Mixin && self.instances(d, m.owner).len() > 1);
+                if several {
+                    let map = self.tmap();
+                    self.via_args = self.mixin_args(m, &map);
+                }
+                None
+            }
             _ => None,
         };
         let r = self.call_method(target.as_deref().unwrap_or(m), recv.map(|r| r.view()), vals);
@@ -4691,29 +4847,58 @@ impl Interp {
         r
     }
 
-    /// Fassung der Methode in der Klasse des Objekts (virtueller Aufruf, R-7.13, R-7.22).
-    fn dispatch(&mut self, site: Key, d: DefId, m: &MethodInfo) -> Option<Rc<MethodInfo>> {
-        self.virtual_methods.entry((site, d)).or_insert_with(|| {
-            // gleicher mut-Modus: Map.at(i64) steht neben Map.at(K) mut (M34)
-            let fits = |c: &MethodInfo| {
-                c.has_body
-                    && c.mut_this == m.mut_this
-                    && c.params.len() == m.params.len()
-                    && c.params.iter().zip(&m.params).all(|(a, b)| a.mode == b.mode && (a.ty.unformed() == b.ty.unformed() || a.ty.mentions_param() || b.ty.mentions_param()))
-            };
-            // Überladungen, die sich nur in Typ-Parametern unterscheiden (etwa void- und
-            // Ergebnisform von Mutex.lock): die mit gleich vielen Typ-Parametern und gleicher
-            // Art von Ergebnis zuerst.
-            let same_shape = |c: &MethodInfo| c.tparams.len() == m.tparams.len() && matches!(c.ret.ty(), Ty::Void) == matches!(m.ret.ty(), Ty::Void);
-            let all = self.p.methods_of(&Ty::Named(d, Vec::new()), &m.name);
-            let pick = all.iter().position(|c| fits(c) && same_shape(c)).or_else(|| all.iter().position(fits))?;
-            let mut target = all.into_iter().nth(pick)?;
-            // Die statischen Typargumente des Aufrufs gelten auch für den gewählten Rumpf.
-            if target.targs.is_empty() && target.tparams.len() == m.targs.len() {
-                target.targs.clone_from(&m.targs);
+    /// Fassung der Methode in der Klasse des Objekts (virtueller Aufruf, R-7.13, R-7.22): die, die
+    /// auch die Prüfung bestimmt (`Program::impl_of`).
+    fn dispatch(&mut self, site: Key, o: &ORef, m: &MethodInfo) -> Option<Rc<MethodInfo>> {
+        let d = o.class?;
+        let pick = match self.virtual_methods.get(&(site, d)) {
+            Some(p) => p.clone(),
+            None => {
+                let all = self.instances(d, m.owner);
+                let p = if all.len() > 1 { Pick::Several } else { Pick::One(all.first().and_then(|i| self.version(d, i, m)).map(Rc::new)) };
+                self.virtual_methods.insert((site, d), p.clone());
+                p
             }
-            Some(Rc::new(target))
-        }).clone()
+        };
+        if let Pick::One(target) = pick {
+            return target;
+        }
+        let of = self.p.subst_map(d, &o.targs.borrow());
+        let want = m.via.as_ref().map(|t| t.subst(&self.tmap()));
+        let all = self.instances(d, m.owner);
+        let inst = all.iter().find(|i| want.as_ref().is_some_and(|w| i.subst(&of) == *w)).or(all.first())?;
+        let target = self.version(d, inst, m)?;
+        if self.p.defs[target.owner].kind == DefKind::Mixin {
+            self.via_args = self.mixin_args(&target, &of);
+        }
+        Some(Rc::new(target))
+    }
+
+    fn version(&self, d: DefId, inst: &Ty, m: &MethodInfo) -> Option<MethodInfo> {
+        let (via, member) = self.p.impl_of(d, inst, m.ast.2)?;
+        let mut target = self.p.method_at(&via, member)?;
+        // Die statischen Typargumente des Aufrufs gelten auch für den gewählten Rumpf.
+        if target.targs.is_empty() && target.tparams.len() == m.targs.len() {
+            target.targs.clone_from(&m.targs);
+        }
+        Some(target)
+    }
+
+    /// Obertypen der Klasse `d` mit der Definition `owner`; mehrere nur bei einem Mixin, das sie
+    /// mit verschiedenen Typargumenten importiert (R-7.20)
+    fn instances(&mut self, d: DefId, owner: DefId) -> Rc<Vec<Ty>> {
+        if owner == usize::MAX {
+            return Rc::new(Vec::new());
+        }
+        self.instances.entry((d, owner)).or_insert_with(|| Rc::new(self.p.instances_of(d, owner))).clone()
+    }
+
+    /// Typ-Parameter des Mixins von `m` mit den Typargumenten, über die der Aufruf es erreicht
+    fn mixin_args(&self, m: &MethodInfo, map: &HashMap<usize, Ty>) -> Vec<(usize, Ty)> {
+        match m.via.as_ref().map(|t| t.subst(map)) {
+            Some(Ty::Named(d, args)) => self.p.defs[d].tparams.iter().copied().zip(args).collect(),
+            _ => Vec::new(),
+        }
     }
 
     fn call_method(&mut self, m: &MethodInfo, this: Option<Value>, args: &mut [Value]) -> R<Value> {
@@ -4721,8 +4906,15 @@ impl Interp {
             return self.call_c(m, args);
         }
         // M63: equals, compareTo und hash an einem geteilten Wert gelten seinem Inhalt (R-4.50)
+        let via = std::mem::take(&mut self.via_args);
         let this = this.map(Value::opened);
-        if let Some(v) = this.as_ref().filter(|v| prim_of_value(v).is_some() || matches!(v, Value::Tuple(_))) {
+        if let Some(v) = this.as_ref().filter(|v| prim_of_value(v).is_some() || matches!(v, Value::Tuple(_) | Value::Enum(..))) {
+            if matches!(v, Value::Tuple(_)) && self.several_cmp() {
+                self.cmp_ty = match &m.via {
+                    Some(Ty::Named(_, args)) => args.first().map(|t| self.runtime_ty(t).into_owned()),
+                    _ => None,
+                };
+            }
             if let Some(r) = self.prim_mixin(&m.name, v, args) {
                 return r;
             }
@@ -4740,7 +4932,7 @@ impl Interp {
         // Klasse selbst, aus dem Rahmen des Aufrufers
         let class_params: &[usize] = if m.is_static && m.owner != usize::MAX { &self.p.defs[m.owner].tparams } else { &[] };
         let mtargs = if (m.targs.is_empty() || m.tparams.is_empty()) && class_params.is_empty() {
-            Vec::new()
+            via
         } else {
             let outer = self.tmap();
             let mut own: Vec<(usize, Ty)> = if m.targs.is_empty() { Vec::new() } else { m.tparams.iter().zip(&m.targs).map(|(p, t)| (*p, t.subst(&outer))).collect() };
@@ -4751,6 +4943,7 @@ impl Interp {
                     }
                 }
             }
+            own.extend(via);
             own
         };
         self.enter(Frame { scope_start: self.scopes.len(), env: Vec::new(), this, class: Some(m.owner).filter(|o| *o != usize::MAX), file: m.ast.0, label: FrameLabel::Member(m.owner, &md.name.name), locks: Vec::new(), mtargs })?;

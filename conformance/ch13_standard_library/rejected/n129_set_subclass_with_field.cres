@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.18
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch weiter unten in der Klassenhierarchie hat eine Set-Klasse keine eigenen Felder).
+using cres.collections.Set;
+
+class Names : Set<string> {
+public:
+    constructor() : base() {
+    }
+
+    bool has(string s) {
+        return contains(s);
+    }
+}
+
+class LabelledNames : Names {
+public:
+    string label = ""; // FEHLER
+
+    constructor() : base() {
+    }
+}

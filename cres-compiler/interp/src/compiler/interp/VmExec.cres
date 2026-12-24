@@ -731,11 +731,8 @@ public:
                 shared Val v = it.rv[fb + b];
                 shared Obj? object = v.o;
                 shared Val r = it.vNull;
-                if (c >= 0 && v.k == Tag::OBJ && object != null && object.cls >= 0) {
-                    i64 d = ByteRuntime::classOf(it.c.live, fn.types[c]);
-                    if (d >= 0 && it.isSubclass(object.cls, d)) {
-                        r = Val::view(v);
-                    }
+                if (c >= 0 && v.k == Tag::OBJ && object != null && it.isInstance(object, fn.types[c])) {
+                    r = Val::view(v);
                 }
                 it.rv[fb + a] = r;
                 break;
@@ -1036,6 +1033,12 @@ public:
                     v = c != 0 ? held : Val::view(held);
                 }
                 it.rv[fb + a] = v;
+                break;
+            }
+            case 200: {
+                // CMPTY t
+                shared VmFunc fn = it.fns[fid];
+                it.setCmpTy(fn.types[a]);
                 break;
             }
             case 186: {
@@ -2609,15 +2612,15 @@ public:
         }
         i64 code = -1;
         if (which == 0) {
-            code = it.iterMethod(cls, "begin", 0);
+            code = it.iterMethod(cls, "begin");
         } else if (which == 1) {
-            code = it.iterMethod(cls, "done", 1);
+            code = it.iterMethod(cls, "done");
         } else if (which == 2) {
-            code = it.iterMethod(cls, "at", 1);
+            code = it.iterMethod(cls, "at");
         } else if (which == 4) {
-            code = it.iterMethod(cls, "atMut", 1);
+            code = it.iterMethod(cls, "atMut");
         } else {
-            code = it.iterMethod(cls, "next", 1);
+            code = it.iterMethod(cls, "next");
         }
         if (code < 0) {
             throw it.internal("die Klasse ist nicht iterierbar");
@@ -2843,6 +2846,11 @@ public:
                     site.lastCode = code;
                     site.lastFn = null;
                     site.natV = null;
+                    if (code == ByteRuntime::SEVERAL) {
+                        // jeder Aufruf wählt neu
+                        site.lastCls = -2;
+                        code = it.dispatchSeveral(ro, m0);
+                    }
                 }
             }
         }
@@ -2887,7 +2895,14 @@ public:
     static shared VmFunc? enterMethod(mut ByteRuntime it, shared VmFunc fn, i64 fb, i64 fr, shared VmSite site, MethodInfo m, bool useStatic, MethodInfo m0, shared Val? self, bool isVirt) {
         shared Checker c = it.c;
         i64 d = m.owner;
-        bool plain = !c.p.defs[d].isExternClass() && !(self != null && (self.k < Tag::OBJ || self.k == Tag::TUPLE));
+        // M::m() an einem Mixin, das eine Klasse mehrfach importiert: seine Typargumente am Aufruf
+        i64 via = it.viaTy;
+        it.viaTy = -1;
+        if (via < 0 && !isVirt && self != null && self.k == Tag::OBJ && m.via >= 0 && c.live.nargs(m.via) > 0 && c.p.defs[d].kind == DefKind::Mixin && c.twice.contains(d)) {
+            Subst map = it.tmap();
+            via = c.table().subst(m.via, map);
+        }
+        bool plain = !c.p.defs[d].isExternClass() && !(self != null && (self.k < Tag::OBJ || self.k == Tag::TUPLE || self.k == Tag::ENUM));
         shared VmFunc? tf = null;
         if (plain) {
             if (isVirt) {
@@ -2938,6 +2953,7 @@ public:
         }
         if (tf == null) {
             shared Val[] margs = boxArgs(mut it, site, fb);
+            it.viaTy = via;
             shared Val r = it.callMethod(m, targs, self, margs);
             finishHost(mut it, fn, fb, site, r);
             return null;
@@ -2970,11 +2986,17 @@ public:
                 vals.push(c.table().subst(cta[i], couter));
             }
         }
-        if (!isVirt && !site.isVirtual && targs.length == 0 && m.tparams.length == 0 && cta.length == 0 && site.kind != 4) {
+        if (via >= 0) {
+            for (i64 i = 0; i < c.p.defs[d].tparams.length && i < c.live.nargs(via); i++) {
+                keys.push(c.p.defs[d].tparams[i]);
+                vals.push(c.live.arg(via, i));
+            }
+        }
+        if (!isVirt && !site.isVirtual && targs.length == 0 && m.tparams.length == 0 && cta.length == 0 && via < 0 && site.kind != 4) {
             site.direct = tf;
             site.directSelf = m0.isStatic ? 0 : (site.recv >= 0 ? 1 : 2);
         }
-        if (isVirt && targs.length == 0 && m.tparams.length == 0 && self != null) {
+        if (isVirt && site.lastCls >= 0 && targs.length == 0 && m.tparams.length == 0 && self != null) {
             shared Obj? so = self.o;
             if (so != null) {
                 site.vCls = so.cls;
@@ -3220,18 +3242,11 @@ public:
                 exv = pv;
             }
             shared Obj? eo = exv.o;
-            i64 cls = -1;
-            if (eo != null) {
-                cls = eo.cls;
-            }
             i64 chosen = -1;
             for (i64 i = 0; i < t.catchTy.length && chosen < 0; i++) {
                 i64 ct = t.catchTy[i];
-                if (ct >= 0 && cls >= 0) {
-                    i64 cd = ByteRuntime::classOf(it.c.live, ct);
-                    if (cd >= 0 && it.isSubclass(cls, cd)) {
-                        chosen = i;
-                    }
+                if (ct >= 0 && eo != null && it.isInstance(eo, ct)) {
+                    chosen = i;
                 }
             }
             if (chosen >= 0) {

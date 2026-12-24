@@ -1,0 +1,89 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.13, R-7.17, R-7.20, R-7.21, R-7.28
+// Erwartet: Ausgabe "C one 3\nC one a\nC two 1 b\nB one x\nB one 7\nA two 1 2\nmixin: own 5\nmixin: own s\n5 5\n[a, b]\n[1, 2]"; Exit-Code 0
+// Eine generische Methode erfüllt eine Anforderung und überschreibt wie jede andere; ihre
+// Typ-Parameter dürfen dabei anders heißen. Die Zahl der Typ-Parameter gehört zur Signatur.
+mixin Shows {
+    string show<T : Equatable<T>>(T a, T b);
+    string pair<T>(T x);
+    string pair<S, T>(S x, T y);
+}
+
+class C {
+    import Shows;
+public:
+    string show<U : Equatable<U>>(U a, U b) {
+        return (a == b).toString();
+    }
+
+    string pair<U>(U x) {
+        return "C one";
+    }
+
+    string pair<A, B>(A x, B y) {
+        return "C two";
+    }
+}
+
+class A {
+public:
+    virtual string one<T>(T x) {
+        return "A one";
+    }
+
+    virtual string two<S, T>(S x, T y) {
+        return "A two";
+    }
+}
+
+class B : A {
+public:
+    override string one<U>(U x) {
+        return "B one";
+    }
+}
+
+mixin Wraps {
+    string wrap<T>(T x) {
+        return "mixin";
+    }
+
+    T[] twice<T : Copyable>(T x) {
+        return [x, x];
+    }
+}
+
+class W {
+    import Wraps;
+public:
+    override string wrap<X>(X x) {
+        return Wraps::wrap(x) + ": own";
+    }
+}
+
+class Joiner {
+public:
+    static string join(string[] parts) {
+        return "[" + parts.seq().join(", ") + "]";
+    }
+}
+
+i32 main(string[] args) {
+    Shows s = new C();
+    print(s.pair(3) + " 3");
+    print(s.pair("a") + " a");
+    print(s.pair(1, "b") + " 1 b");
+    A a = new B();
+    print(a.one("x") + " x");
+    print(a.one(7) + " 7");
+    print(a.two(1, 2) + " 1 2");
+    W w = new W();
+    print(w.wrap(5) + " 5");
+    Wraps m = w;
+    print(m.wrap("s") + " s");
+    i32[] both = m.twice(5);
+    print($"{both[0]} {both[1]}");
+    print(Joiner::join(["a", "b"]));
+    print(Joiner::join(["1", "2"]));
+    return 0;
+}

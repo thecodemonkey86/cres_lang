@@ -62,7 +62,7 @@ export mixin Equatable<T> {
 }
 ```
 
-`a == b` und `a != b` rufen `equals` auf (Kapitel 4, R-4.24). Primitive Typen, `string`, Enums ohne Daten und Tupel, deren Elemente `Equatable` erfüllen (Kapitel 4, R-4.50), erfüllen `Equatable` von selbst.
+`a == b` und `a != b` rufen `equals` auf (Kapitel 4, R-4.24). Generischer Code mit `T : Equatable<T>` und die Bibliothek (`contains`, `indexOf`, `Set`, `Map` und die Vergleiche von Vektoren und Tupeln) rufen die Fassung, die `Equatable<T>` für ihr `T` erfüllt, auch wenn die Klasse `Equatable` noch mit anderen Typargumenten importiert (R-7.22); für `Comparable` und `Hashable` gilt dasselbe. Primitive Typen, `string`, Enums ohne Daten und Tupel, deren Elemente `Equatable` erfüllen (Kapitel 4, R-4.50), erfüllen `Equatable` von selbst.
 
 **R-13.7 (Comparable).**
 
@@ -74,7 +74,7 @@ export mixin Comparable<T> {
 }
 ```
 
-Für Typen mit `Comparable` sind `<`, `<=`, `>`, `>=` erlaubt und rufen `compareTo` auf (V-13.7); die Operanden sind dabei geliehen wie bei `==` (R-4.24). Zahltypen, `char`, `string`, `byte` und Tupel, deren Elemente `Comparable` erfüllen (lexikographisch, Kapitel 4, R-4.50), erfüllen `Comparable` von selbst. Für `f32` und `f64` folgt `compareTo` (und `less`) der Ordnung von `sort` (R-13.16): NaN hinter allen Zahlen, zwei NaN gleich, `-0.0` gleich `0.0`; die Operatoren `<`, `<=`, `>`, `>=` behalten den IEEE-Vergleich (falsch mit NaN). Die sortierenden Stufen einer Kette (R-13.118) nutzen `compareTo`.
+Für Typen mit `Comparable` sind `<`, `<=`, `>`, `>=` erlaubt und rufen `compareTo` auf (V-13.7); der rechte Operand ist dabei das Argument von `compareTo`, und beide sind geliehen, wie bei `==` (R-4.24). Zahltypen, `char`, `string`, `byte` und Tupel, deren Elemente `Comparable` erfüllen (lexikographisch, Kapitel 4, R-4.50), erfüllen `Comparable` von selbst. Für `f32` und `f64` folgt `compareTo` (und `less`) der Ordnung von `sort` (R-13.16): NaN hinter allen Zahlen, zwei NaN gleich, `-0.0` gleich `0.0`; die Operatoren `<`, `<=`, `>`, `>=` behalten den IEEE-Vergleich (falsch mit NaN). Die sortierenden Stufen einer Kette (R-13.118) nutzen `compareTo`.
 
 **R-13.8 (Hashable).**
 
@@ -128,7 +128,7 @@ Das Mixin implementiert die folgenden Methoden in Cursor-Reihenfolge. Der Callba
 }
 ```
 
-`for (mut T x : mut c) S` verlangt `MutIterable<T, C>`, leiht `c` veränderbar und bindet `ref mut T x = mut k.atMut(cur);`. Mit einem primitiven Typ oder `string` als `T` ist `x` damit der Ort, den `atMut` liefert (Kapitel 5, „Primitive Borrows“): Jede Zuweisung an `x` wirkt am Element, auch in generischem Code (R-8.19, R-8.23). `break`, `continue` und `return` in `S` funktionieren wie in jeder Schleife. Während der Schleife kann `c` nicht verändert werden (Kapitel 5, Satz 5.2). Auch eine Kette (R-13.109) kann als `c` stehen (R-13.113).
+`for (mut T x : mut c) S` verlangt `MutIterable<T, C>`, leiht `c` veränderbar und bindet `ref mut T x = mut k.atMut(cur);`. `begin`, `done`, `next`, `at` und `atMut` sind dabei die Methoden, die `Iterable<T, C>` bzw. `MutIterable<T, C>` erfüllen, nicht gleichnamige Überladungen der Klasse (R-7.22). Mit einem primitiven Typ oder `string` als `T` ist `x` damit der Ort, den `atMut` liefert (Kapitel 5, „Primitive Borrows“): Jede Zuweisung an `x` wirkt am Element, auch in generischem Code (R-8.19, R-8.23). `break`, `continue` und `return` in `S` funktionieren wie in jeder Schleife. Während der Schleife kann `c` nicht verändert werden (Kapitel 5, Satz 5.2). Auch eine Kette (R-13.109) kann als `c` stehen (R-13.113).
 
 ## 3. Eingebaute Methoden der primitiven Typen und von string
 
@@ -190,6 +190,8 @@ public:
 }
 ```
 
+Eine Klasse kann von `StringBuilder` ableiten, ebenso von `Map` und `Set` (R-13.17, R-13.18). Ihre Objekte legt die Laufzeit an; eine solche Klasse hat deshalb, auch mittelbar abgeleitet, keine eigenen Felder. Konstanten, Methoden, Konstruktoren und Importe sind erlaubt.
+
 ## 5. cres.fmt
 
 **R-13.15.** Hilfen für Textausgabe, soweit sie über `toString()` hinausgehen:
@@ -247,13 +249,13 @@ public:
 }
 ```
 
-Einträge werden in Einfügereihenfolge durchlaufen (V-13.2); `put` mit einem vorhandenen Schlüssel behält die Position.
+Einträge werden in Einfügereihenfolge durchlaufen (V-13.2); `put` mit einem vorhandenen Schlüssel behält die Position. Eine Klasse, die von `Map` ableitet, hat keine eigenen Felder (R-13.14).
 
 `Maps::from<K : Hashable & Equatable<K>, V>(own (K, V)[] entries)` (Klasse `Maps` in `cres.collections`, M45) liefert eine neue Map mit den Paaren von `entries` in ihrer Reihenfolge, nach der Regel von `put`: Ein späteres Paar mit gleichem Schlüssel ersetzt den Wert, der Schlüssel behält die Position seines ersten Auftretens. Die Typargumente folgen aus dem Argument. Die Endoperation `toMap` einer Kette verwendet sie (R-13.112).
 
 `Map` hat zwei Methoden `at`: die eigene `at(K key) mut` und, aus `Iterable` (R-13.9), `at(i64 cursor)`. Welche ein Aufruf meint, entscheidet die Auflösung nach R-7.17 am Typ des Arguments, nicht daran, ob der Empfänger veränderlich ist: Bei `Map<string, V>` liefert `m.at(c)` mit einem Cursor `c` auch auf einer veränderlichen Map den Eintrag. Ist `K` selbst `i64`, meint `m.at(x)` den Schlüssel (die eigene Methode der Klasse geht der importierten vor) und verlangt eine veränderliche Map; die Einträge durchläuft man dann mit `for`.
 
-**R-13.18 (Set).** `Set<T : Hashable & Equatable<T>>` mit `add(own T x) mut`, `contains(T x)`, `remove(T x) mut`, `clear() mut`, `length()`; iterierbar in Einfügereihenfolge. Enthält die Menge schon ein gleiches Element, bleibt bei `add` das vorhandene an seinem Platz, und das neue wird sofort freigegeben. `Sets::from<T : Hashable & Equatable<T>>(own T[] items)` (Klasse `Sets` in `cres.collections`) liefert eine neue Menge mit den Elementen von `items` in ihrer Reihenfolge, nach derselben Regel; das Typargument folgt aus dem Argument. Die Endoperation `toSet` einer Kette verwendet sie (R-13.112).
+**R-13.18 (Set).** `Set<T : Hashable & Equatable<T>>` mit `add(own T x) mut`, `contains(T x)`, `remove(T x) mut`, `clear() mut`, `length()`; iterierbar in Einfügereihenfolge. Enthält die Menge schon ein gleiches Element, bleibt bei `add` das vorhandene an seinem Platz, und das neue wird sofort freigegeben. `Sets::from<T : Hashable & Equatable<T>>(own T[] items)` (Klasse `Sets` in `cres.collections`) liefert eine neue Menge mit den Elementen von `items` in ihrer Reihenfolge, nach derselben Regel; das Typargument folgt aus dem Argument. Die Endoperation `toSet` einer Kette verwendet sie (R-13.112). Eine Klasse, die von `Set` ableitet, hat keine eigenen Felder (R-13.14).
 
 `Set<T>` implementiert `Equatable<Set<T>>`. Zwei Mengen sind genau dann gleich, wenn sie dieselben Elemente enthalten, unabhängig von der Einfügereihenfolge.
 

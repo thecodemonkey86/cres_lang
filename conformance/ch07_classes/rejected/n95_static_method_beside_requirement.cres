@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.16, R-7.20
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine statische Methode erfüllt keine Anforderung und darf nicht heißen wie sie).
+mixin Cornered {
+    i32 corners();
+}
+
+class Square {
+    import Cornered;
+public:
+    static i32 corners() { // FEHLER
+        return 4;
+    }
+}

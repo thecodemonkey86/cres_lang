@@ -818,6 +818,9 @@ public:
             } else if (v.k == Tag::TUPLE) {
                 // M50 (R-4.50): aus den Hashwerten der Elemente (Collections.tupleHash)
                 h = Collections::tupleHash(mut it, v);
+            } else if (v.k == Tag::ENUM) {
+                // R-13.8: ein Enum ohne Daten nach der Nummer seiner Variante
+                h = v.y;
             }
             return Val::ofInt(Tag::I64, h);
         }

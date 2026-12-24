@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.16
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine Anforderung und eine Methode mit gleichen Parametertypen).
+mixin Sized {
+    i64 size();
+
+    i64 size() { // FEHLER
+        return 0;
+    }
+}

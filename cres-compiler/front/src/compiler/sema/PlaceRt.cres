@@ -95,7 +95,7 @@ public:
             return true;
         }
         if (k == "binary" && (e.text == "==" || e.text == "!=" || e.text == "<" || e.text == "<=" || e.text == ">" || e.text == ">=")) {
-            if (objectOperand(e.kids[0]) && objectOperand(e.kids[1])) {
+            if (objectOperand(e.kids[0]) && !Checker::isNullLit(e.kids[1])) {
                 return true;
             }
         }

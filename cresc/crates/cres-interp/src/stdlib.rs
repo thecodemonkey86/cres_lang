@@ -312,7 +312,7 @@ impl Interp {
             let inner = v.clone().opened();
             return self.hash_value(&inner);
         }
-        if prim_of_value(v).is_some() || matches!(v, Value::Tuple(_)) {
+        if prim_of_value(v).is_some() || matches!(v, Value::Tuple(_) | Value::Enum(..)) {
             return Ok(self.prim_mixin("hash", v, &[]).and_then(|r| r.ok()).and_then(|x| x.as_i128()).unwrap_or(0) as i64);
         }
         let Some(d) = v.obj().and_then(|o| o.class) else { return Ok(0) };
@@ -380,6 +380,10 @@ impl Interp {
     fn find(&mut self, o: &ORef, key: &Value, map: bool) -> R<Option<usize>> {
         let h = self.hash_value(key)?;
         let cands = o.index.borrow().get(&h).cloned().unwrap_or_default();
+        if self.several_cmp() {
+            let def = self.p.std_def(if map { "cres.collections.Map" } else { "cres.collections.Set" });
+            self.cmp_ty = def.and_then(|d| self.args_of(o, d).into_iter().next());
+        }
         for i in cands {
             let k = Self::key_at(o, i, map);
             if self.equal(&k, key)? {
@@ -1334,6 +1338,8 @@ impl Interp {
                     }
                     h
                 }
+                // R-13.8: ein Enum ohne Daten nach der Nummer seiner Variante
+                Value::Enum(_, i, _) => *i as i64,
                 other => other.as_i128().unwrap_or(0) as i64,
             })),
             "equals" => self.equal(v, args.first()?).map(Value::Bool),

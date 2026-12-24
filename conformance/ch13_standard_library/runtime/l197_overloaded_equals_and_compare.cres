@@ -1,0 +1,172 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.6, R-13.7, R-13.16, R-13.17, R-13.18, R-4.24
+// Erwartet: Ausgabe "false true\ntrue false\ntrue false true false\ntrue\ntrue 1 1 3 true\n1 2 2 3\n3 2 2 1\n1 2 3\n1 3\nb 2\ntrue false 2\n1:a 2:c 3:b\n1 2 3\ntrue false true\ntrue false true false\ntrue true\ntrue true\ntrue false\ntrue 0\n1 2"; Exit-Code 0
+// Hat eine Klasse mehrere Fassungen von equals und compareTo, rufen die Operatoren und die
+// Bibliothek die, die Equatable<T> und Comparable<T> meinen, auch wenn eine Unterklasse eine
+// weitere Fassung mit ihrem eigenen Typ deklariert.
+using cres.collections.Entry;
+using cres.collections.Map;
+using cres.collections.Set;
+using cres.collections.SortedMap;
+using cres.collections.SortedSet;
+using cres.collections.Vectors;
+
+class Point {
+    import Comparable<Point>;
+    import Hashable;
+public:
+    i64 x;
+
+    constructor(i64 x) {
+        this.x = x;
+    }
+
+    bool equals(i64 other) {
+        print("wrong");
+        return true;
+    }
+
+    bool equals(string other) {
+        print("wrong");
+        return true;
+    }
+
+    bool equals(Point other) {
+        return x == other.x;
+    }
+
+    i32 compareTo(string other) {
+        print("wrong");
+        return 0;
+    }
+
+    nodiscard virtual i32 compareTo(Point other) {
+        return x < other.x ? -1 : x > other.x ? 1 : 0;
+    }
+
+    i64 hash(i64 seed) {
+        print("wrong");
+        return seed;
+    }
+
+    i64 hash() {
+        return x % 2;
+    }
+}
+
+class Named : Point {
+public:
+    string name;
+
+    constructor(i64 x, string name) : base(x) {
+        this.name = name;
+    }
+
+    bool equals(Named other) {
+        print("wrong " + other.name);
+        return name == other.name;
+    }
+
+    i32 compareTo(Named other) {
+        print("wrong " + other.name);
+        return 0;
+    }
+}
+
+class Reversed : Point {
+public:
+    constructor(i64 x) : base(x) {
+    }
+
+    i32 compareTo(Reversed other) {
+        print("wrong");
+        return 0;
+    }
+
+    nodiscard override i32 compareTo(Point other) {
+        return x < other.x ? 1 : x > other.x ? -1 : 0;
+    }
+}
+
+class Show {
+public:
+    static string all(Point[] v) {
+        return v.seq().map((Point p) => p.x.toString()).join(" ");
+    }
+
+    static bool same<T : Equatable<T>>(T a, T b) {
+        return a == b && a.equals(b);
+    }
+
+    static bool less<T : Comparable<T>>(T a, T b) {
+        return a < b && a.less(b) && a.compareTo(b) < 0;
+    }
+
+    static i64 key<T : Hashable>(T a) {
+        return a.hash();
+    }
+
+    static Point make(i64 x) {
+        return x % 2 == 0 ? new Named(x, "n") : new Point(x);
+    }
+}
+
+i32 main(string[] args) {
+    Point a = new Named(1, "a");
+    Point b = new Point(2);
+    print($"{a == b} {a != b}");
+    print($"{a == new Point(1)} {a != new Point(1)}");
+    print($"{a < b} {a > b} {a <= b} {a >= b}");
+    print(a.less(b).toString());
+    Point[] v = [Show::make(3), Show::make(2), Show::make(2), Show::make(1)];
+    print($"{v.contains(b)} {v.indexOf(b) ?? -1} {v.indexOf(b, 1) ?? -1} {v.indexOf(a) ?? -1} {v.indexOf(new Point(9)) == null}");
+    v.sort();
+    print(Show::all(v));
+    Point[] back = [new Reversed(2), new Reversed(3), new Reversed(1), new Reversed(2)];
+    back.sort();
+    print(Show::all(back));
+    Vectors::dedup(mut v);
+    print(Show::all(v));
+    Point[] unsorted = [Show::make(3), Show::make(1)];
+    print(unsorted.seq().sorted().map((Point p) => p.x.toString()).join(" "));
+    Map<Point, string> m = new Map<Point, string>();
+    m.put(new Named(1, "a"), "a");
+    m.put(new Point(3), "c");
+    m.put(new Point(1), "b");
+    ref string? s = m.get(a);
+    print($"{s ?? "?"} {m.length()}");
+    Set<Point> set = new Set<Point>();
+    set.add(new Named(4, "x"));
+    set.add(new Point(4));
+    set.add(new Point(6));
+    print($"{set.contains(new Point(4))} {set.contains(a)} {set.length()}");
+    SortedMap<Point, string> sm = new SortedMap<Point, string>();
+    sm.put(new Point(3), "b");
+    sm.put(new Named(1, "q"), "a");
+    sm.put(new Point(2), "c");
+    print(sm.seq().map((Entry<Point, string> e) => $"{e.key.x}:{e.value}").join(" "));
+    SortedSet<Point> ss = new SortedSet<Point>();
+    ss.add(new Point(3));
+    ss.add(new Named(1, "q"));
+    ss.add(new Point(2));
+    ss.add(new Named(2, "q"));
+    print(ss.seq().map((Point k) => k.x.toString()).join(" "));
+    (Point, i64) t = (new Named(1, "t"), 5);
+    (Point, i64) u = (new Point(1), 5);
+    (Point, i64) w = (new Point(2), 0);
+    print($"{t == u} {t == w} {t < w}");
+    Point? p = new Named(1, "p");
+    Point? q = new Point(1);
+    Point? none = null;
+    if (p != null && q != null) {
+        print($"{p == q} {p != q} {p <= q} {p < q}");
+    }
+    print($"{Show::same(a, new Point(1))} {Show::less(a, b)}");
+    print($"{Show::same(t, u)} {Show::less(t, w)}");
+    print($"{none == null} {q == null}");
+    Point[] two = [Show::make(1), Show::make(2)];
+    Point[] same = [new Point(1), new Point(2)];
+    print($"{Vectors::equals(two, same)} {Vectors::binarySearch(two, a) ?? -1}");
+    print($"{Show::key(a)} {Vectors::upperBound(two, b)}");
+    return 0;
+}

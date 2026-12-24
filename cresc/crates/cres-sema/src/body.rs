@@ -1863,6 +1863,14 @@ impl<'p> Checker<'p> {
         }
     }
 
+    /// Vermerkt für die Laufzeit den Zieltyp eines Ausdrucks.
+    fn store_of(&mut self, e: &ast::Expr, to: Ty) {
+        if self.quiet == 0 {
+            let key = self.key(e);
+            self.p.rt.record_store(key, to);
+        }
+    }
+
     /// Meldet einen Fehler, wenn `from` nicht in `to` umgewandelt werden kann.
     fn require(&mut self, from: &Ty, to: &Ty, span: Span, e: Option<&ast::Expr>) -> bool {
         if let (Some(e), 0) = (e, self.quiet) {
@@ -3049,17 +3057,8 @@ impl<'p> Checker<'p> {
             }
             Ty::Nullable(x) => self.element_type(&x.clone(), mutable, span),
             other @ Ty::Named(..) => {
-                let name = if mutable { "cres.core.MutIterable" } else { "cres.core.Iterable" };
-                if let Some(it) = self.p.std_def(name) {
-                    let found = std::iter::once(other.clone())
-                        .chain(self.p.supertypes(other))
-                        .find_map(|s| match s {
-                            Ty::Named(d, args) if d == it => args.first().cloned(),
-                            _ => None,
-                        });
-                    if let Some(el) = found {
-                        return el;
-                    }
+                if let Some(el) = self.p.iterated_by(other, mutable) {
+                    return el;
                 }
                 let msg = format!("{} is not iterable", self.show(t));
                 self.err(span, "R-8.23", msg);
@@ -4026,12 +4025,14 @@ impl<'p> Checker<'p> {
     }
 
     /// Prüft beide Operanden; ein Literal bekommt den Typ des anderen Operanden (R-4.7).
-    fn operands(&mut self, l: &ast::Expr, r: &ast::Expr) -> (Ty, Ty) {
-        let (a, b) = self.operands_raw(l, r);
+    /// `over`: das Mixin, über das ein Vergleich von Objekten läuft (R-4.24, V-13.7); leer bei den
+    /// übrigen Operatoren
+    fn operands(&mut self, l: &ast::Expr, r: &ast::Expr, over: &str) -> (Ty, Ty) {
+        let (a, b) = self.operands_raw(l, r, over);
         (self.non_null_operand(a, l, l.span), self.non_null_operand(b, r, r.span))
     }
 
-    fn operands_raw(&mut self, l: &ast::Expr, r: &ast::Expr) -> (Ty, Ty) {
+    fn operands_raw(&mut self, l: &ast::Expr, r: &ast::Expr, over: &str) -> (Ty, Ty) {
         // M50 (R-4.50): ein Tupel-Literal übernimmt die Elementtypen von der anderen Seite
         let lt_lit = matches!(l.kind, E::Tuple(_));
         let rt_lit = matches!(r.kind, E::Tuple(_));
@@ -4046,7 +4047,7 @@ impl<'p> Checker<'p> {
         // Tupel-Literal, liefert eine Probe des rechten dessen Elementtypen.
         let left = if ll && !rl { Some(self.probe_arg(r)).filter(|t| matches!(t.core(), Ty::Tuple(_))) } else { None };
         let lt = self.expr(l, left.as_ref());
-        let right = if !ll && rl && (lt.is_numeric() || (rt_lit && matches!(lt.core(), Ty::Tuple(_)))) { Some(lt.clone()) } else { None };
+        let right = if !ll && rl && (lt.is_numeric() || (rt_lit && matches!(lt.core(), Ty::Tuple(_)))) { Some(lt.clone()) } else { self.compare_want(&lt, r, over) };
         // R-5.10: a == b ist a.equals(b) (R-4.24) und a < b ist a.compareTo(b) (R-13.7): Der linke
         // Operand ist wie ein Empfänger geliehen, solange der rechte ausgewertet wird. Ein
         // kopierbarer Wert steht schon fest.
@@ -4088,7 +4089,7 @@ impl<'p> Checker<'p> {
                 Ty::Prim(P::Bool)
             }
             B::Add | B::Sub | B::Mul | B::Div | B::Rem => {
-                let (a, b) = self.operands(l, r);
+                let (a, b) = self.operands(l, r, "");
                 self.arith(op, &a, &b, span)
             }
             B::Shl | B::Shr => {
@@ -4106,7 +4107,7 @@ impl<'p> Checker<'p> {
                 a
             }
             B::BitAnd | B::BitOr | B::BitXor => {
-                let (a, b) = self.operands(l, r);
+                let (a, b) = self.operands(l, r, "");
                 if a.is_error() || b.is_error() {
                     return Ty::Error;
                 }
@@ -4127,14 +4128,14 @@ impl<'p> Checker<'p> {
                 Ty::Error
             }
             B::Lt | B::Gt | B::Le | B::Ge => {
-                let (a, b) = self.operands(l, r);
+                let (a, b) = self.operands(l, r, "cres.core.Comparable");
                 // min und max einer Kette ordnen nur Zahlen und string (R-13.112)
                 if matches!(&r.kind, ast::ExprKind::Name(n) if n.name.starts_with("$seqo")) && !a.is_error() && !a.is_numeric() && !a.is_string() {
                     let m = if op == B::Lt { "min" } else { "max" };
                     self.err(span, "R-13.112", format!("{m} orders only numbers and string, not {}", self.show(&a)));
                     return Ty::Prim(P::Bool);
                 }
-                self.compare(&a, &b, span);
+                self.compare(&a, &b, r, span);
                 Ty::Prim(P::Bool)
             }
             B::Eq | B::Ne => {
@@ -4151,14 +4152,68 @@ impl<'p> Checker<'p> {
                     }
                     return Ty::Prim(P::Bool);
                 }
-                let (a, b) = self.operands(l, r);
-                self.equality(&a, &b, span);
+                let (a, b) = self.operands(l, r, "cres.core.Equatable");
+                self.equality(&a, &b, r, span);
                 Ty::Prim(P::Bool)
             }
         }
     }
 
-    fn compare(&mut self, a: &Ty, b: &Ty, span: Span) {
+    /// R-4.24, V-13.7: Ein Wert vom Typ `x` (eine Klasse, ein Mixin oder ein Typ-Parameter) lässt sich
+    /// über `Equatable<T>` bzw. `Comparable<T>` (`over`) vergleichen: alle diese `T`
+    fn compare_types(&self, x: &Ty, over: &str) -> Vec<Ty> {
+        let tops: Vec<Ty> = match x.unformed() {
+            Ty::Param(p) => self.p.constraints_of(*p).iter().flat_map(|c| self.p.with_supertypes(c)).collect(),
+            Ty::Named(..) => self.p.with_supertypes(x.unformed()),
+            _ => Vec::new(),
+        };
+        let mut all: Vec<Ty> = Vec::new();
+        for t in &tops {
+            let Ty::Named(d, args) = t else { continue };
+            let Some(u) = args.first().filter(|_| Some(*d) == self.p.std_def(over)).map(|a| a.unformed()) else { continue };
+            if !all.contains(u) {
+                all.push(u.clone());
+            }
+        }
+        all
+    }
+
+    /// Welches `T` aus `all` nimmt den rechten Operanden an? Entschieden wird wie bei einem Aufruf
+    /// von `equals` bzw. `compareTo` (R-7.17); `Err(true)`: mehrere passen gleich gut.
+    fn compare_type(&self, all: &[Ty], y: &ArgShape, leaves: &[ArgShape]) -> Result<Ty, bool> {
+        let mut fits: Vec<(&Ty, u8)> = Vec::new();
+        for t in all {
+            let r = match t {
+                Ty::Param(_) => matches!(y, ArgShape::Ty(y) if y.unformed() == t).then_some(0),
+                _ => self.rank_arg(y, leaves, t),
+            };
+            fits.extend(r.map(|r| (t, r)));
+        }
+        let best = fits.iter().find(|(t, r)| {
+            fits.iter().all(|(u, s)| u == t || r < s || (r == s && self.assignable(t, u) && !self.assignable(u, t)))
+        });
+        best.map(|(t, _)| (*t).clone()).ok_or(!fits.is_empty())
+    }
+
+    /// Der Typ, den ein Vergleich über `over` seinem rechten Operanden vorgibt, wie ein Aufruf seinem
+    /// Argument (R-4.44); `None` bei anderen Operatoren und Typen
+    fn compare_want(&mut self, l: &Ty, r: &ast::Expr, over: &str) -> Option<Ty> {
+        if over.is_empty() {
+            return None;
+        }
+        let all = self.compare_types(l.unformed().core(), over);
+        if all.len() < 2 {
+            return all.into_iter().next();
+        }
+        let y = self.shape_of(r);
+        let mut leaves = Vec::new();
+        if !matches!(y, ArgShape::Ty(_)) || !literal_leaves(r, &mut leaves) {
+            leaves.clear();
+        }
+        self.compare_type(&all, &y, &leaves).ok()
+    }
+
+    fn compare(&mut self, a: &Ty, b: &Ty, right: &ast::Expr, span: Span) {
         if a.is_error() || b.is_error() {
             return;
         }
@@ -4172,6 +4227,18 @@ impl<'p> Checker<'p> {
             if x == y && matches!(x, P::Char | P::Byte | P::String) {
                 return;
             }
+        }
+        let all = self.compare_types(a.unformed().core(), "cres.core.Comparable");
+        match self.compare_type(&all, &ArgShape::Ty(b.unformed().core().clone()), &[]) {
+            Ok(t) => {
+                self.store_of(right, t);
+                return;
+            }
+            Err(true) => {
+                self.err(span, "R-7.17", "The call to compareTo is ambiguous");
+                return;
+            }
+            Err(false) => {}
         }
         if let Some(cmp) = self.p.std_def("cres.core.Comparable") {
             let m = Ty::Named(cmp, vec![b.unformed().clone()]);
@@ -4191,7 +4258,7 @@ impl<'p> Checker<'p> {
         self.err(span, rule, msg);
     }
 
-    fn equality(&mut self, a: &Ty, b: &Ty, span: Span) {
+    fn equality(&mut self, a: &Ty, b: &Ty, right: &ast::Expr, span: Span) {
         if a.is_error() || b.is_error() {
             return;
         }
@@ -4199,7 +4266,14 @@ impl<'p> Checker<'p> {
             return;
         }
         let (x, y) = (a.unformed().core(), b.unformed().core());
+        let all = self.compare_types(x, "cres.core.Equatable");
+        let target = self.compare_type(&all, &ArgShape::Ty(y.clone()), &[]);
         let rule_msg: Option<(&'static str, String)> = match (x, y) {
+            (Ty::Named(..) | Ty::Param(_), _) if target.is_ok() => {
+                self.store_of(right, target.unwrap_or(Ty::Error));
+                None
+            }
+            (Ty::Named(..) | Ty::Param(_), _) if target == Err(true) => Some(("R-7.17", "The call to equals is ambiguous".into())),
             (Ty::Prim(p), Ty::Prim(q)) if is_numeric(*p) && is_numeric(*q) => {
                 if common_numeric(*p, *q).is_none() {
                     Some(("R-4.12", format!("{} and {} have no common type", prim_name(*p), prim_name(*q))))
@@ -4226,33 +4300,14 @@ impl<'p> Checker<'p> {
                 if self.p.defs[*d].variants.iter().any(|v| !v.fields.is_empty()) {
                     Some(("R-4.28", "Use switch to compare enums with payloads".into()))
                 } else if x != y {
-                    Some(("R-4.28", "verschiedene Enums".into()))
+                    Some(("R-4.28", format!("{} and {} are different enums", self.show(x), self.show(y))))
                 } else {
                     None
                 }
             }
-            (Ty::Named(..) | Ty::Param(_), _) => {
-                let eq = self.p.std_def("cres.core.Equatable");
-                let ok = eq.is_some_and(|eq| {
-                    let m = Ty::Named(eq, vec![y.clone()]);
-                    self.p.satisfies(x, &m) || {
-                        // Equatable<T> mit einer Oberklasse T
-                        std::iter::once(x.clone()).chain(self.p.supertypes(x)).any(|s| {
-                            self.p.supertypes(&s).iter().chain(std::iter::once(&s)).any(|t| match t {
-                                Ty::Named(d, args) if *d == eq => args.first().is_some_and(|a| self.assignable(y, a)),
-                                _ => false,
-                            })
-                        })
-                    }
-                });
-                if ok {
-                    None
-                } else if matches!(x, Ty::Param(_)) {
-                    Some(("R-4.42", format!("== requires {} : Equatable", self.show(x))))
-                } else {
-                    Some(("R-4.24", format!("{} does not import Equatable", self.show(x))))
-                }
-            }
+            (Ty::Param(_), _) => Some(("R-4.42", format!("== requires {} : Equatable", self.show(x)))),
+            (Ty::Named(..), _) if !all.is_empty() => Some(("R-4.24", format!("{} and {} cannot be compared with ==", self.show(a), self.show(b)))),
+            (Ty::Named(..), _) => Some(("R-4.24", format!("{} does not import Equatable", self.show(x)))),
             _ => Some(("R-4.17", format!("{} and {} cannot be compared", self.show(a), self.show(b)))),
         };
         if let Some((rule, msg)) = rule_msg {
@@ -4612,6 +4667,7 @@ impl<'p> Checker<'p> {
             wparams: Vec::new(),
             wcons: Vec::new(),
             wargs: Vec::new(),
+            via: None,
         }
     }
 
@@ -4985,17 +5041,17 @@ impl<'p> Checker<'p> {
     }
 
     /// Typ eines Arguments ohne Zusammenhang, für die Auflösung von Überladungen.
-    fn arg_shape(&mut self, a: &ast::Arg) -> ArgShape {
-        match &a.expr.kind {
+    fn shape_of(&mut self, e: &ast::Expr) -> ArgShape {
+        match &e.kind {
             E::Lambda { params, .. } => {
                 let ps: Vec<PInfo> = self.probe(|c| params.iter().map(|p| c.param_info(p)).collect());
                 ArgShape::Lambda(ps, None)
             }
             E::Literal(ast::Literal::Null) => ArgShape::Null,
-            _ => match literal_info(&a.expr) {
+            _ => match literal_info(e) {
                 Some((false, v)) => ArgShape::Int(v),
-                Some((true, _)) => ArgShape::Float(float_text(&a.expr).to_string()),
-                None => ArgShape::Ty(self.probe_arg(&a.expr)),
+                Some((true, _)) => ArgShape::Float(float_text(e).to_string()),
+                None => ArgShape::Ty(self.probe_arg(e)),
             },
         }
     }
@@ -5111,7 +5167,7 @@ impl<'p> Checker<'p> {
             Receiver::Static => (None, Vec::new()),
             _ => (self.pending_recv.take(), std::mem::take(&mut self.recv_sources)),
         };
-        let mut shapes: Vec<ArgShape> = args.iter().map(|a| self.arg_shape(a)).collect();
+        let mut shapes: Vec<ArgShape> = args.iter().map(|a| self.shape_of(&a.expr)).collect();
         let leaves: Vec<Vec<ArgShape>> = args
             .iter()
             .zip(&shapes)
@@ -5657,6 +5713,7 @@ impl<'p> Checker<'p> {
                         wparams: Vec::new(),
                         wcons: Vec::new(),
                         wargs: Vec::new(),
+                        via: None,
                     })
                     .collect();
                 if args.is_empty() && !cands.iter().any(|c| c.params.is_empty()) {
@@ -6064,6 +6121,7 @@ impl<'p> Checker<'p> {
             wparams: Vec::new(),
             wcons: Vec::new(),
             wargs: Vec::new(),
+            via: None,
         }
     }
 
@@ -6751,9 +6809,15 @@ fn unify(p: &Program, param: &Ty, arg: &Ty, tps: &[ParamId], map: &mut HashMap<P
             unify(p, xr, yr, tps, map);
         }
         (Ty::Named(d, xs), a @ Ty::Named(..)) => {
-            let found = std::iter::once(a.clone()).chain(p.supertypes(a)).find(|s| matches!(s, Ty::Named(e, _) if e == d));
-            if let Some(Ty::Named(_, ys)) = found {
-                for (x, y) in xs.iter().zip(ys.iter()) {
+            // Importiert die Klasse das Mixin mit verschiedenen Typargumenten (R-7.20), legt das
+            // Argument einen Typ-Parameter nur an einer Stelle fest, die in allen gleich ist (R-7.28)
+            let all: Vec<Vec<Ty>> = p.with_supertypes(a).into_iter().filter_map(|s| match s {
+                Ty::Named(e, ys) if e == *d => Some(ys),
+                _ => None,
+            }).collect();
+            for (i, x) in xs.iter().enumerate() {
+                let Some(y) = all.first().and_then(|ys| ys.get(i)) else { continue };
+                if all.iter().all(|ys| ys.get(i) == Some(y)) {
                     unify(p, x, y, tps, map);
                 }
             }

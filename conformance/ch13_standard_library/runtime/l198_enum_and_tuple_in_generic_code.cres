@@ -1,0 +1,77 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.6, R-13.8, R-4.50, R-7.26
+// Erwartet: Ausgabe "true false\ntrue false\ntrue false\ntrue\ntrue true false\ntrue false\n2 1\ntrue true"; Exit-Code 0
+// Enums ohne Daten und Tupel aus ihnen erfüllen Equatable und Hashable von selbst, auch wenn der
+// Aufruf in generischem Code über das Mixin läuft.
+using cres.collections.Set;
+
+enum Color {
+    Red, Green, Blue
+}
+
+enum Level {
+    Low = 10, High = 20
+}
+
+class Generic {
+public:
+    static bool same<T : Equatable<T>>(T x, T y) {
+        return x.equals(y);
+    }
+
+    static i64 key<T : Hashable>(T x) {
+        return x.hash();
+    }
+
+    static i64 distinct<T : Hashable & Equatable<T>>(T[] v) {
+        Set<T> s = new Set<T>();
+        for (T x : v) {
+            if (!s.contains(x)) {
+                s.add(copy(x));
+            }
+        }
+        return s.length();
+    }
+
+    static bool through(Equatable<Color> a, Color b) {
+        return a.equals(b);
+    }
+}
+
+class Painted {
+    import Equatable<Color>;
+public:
+    Color c = Color::Blue;
+
+    bool equals(Color o) {
+        return c == o;
+    }
+}
+
+class Cell<T : Hashable & Equatable<T>> {
+public:
+    T value;
+
+    constructor(own T value) {
+        this.value = value;
+    }
+
+    bool matches(T other) {
+        return value.hash() == other.hash() && value.equals(other);
+    }
+}
+
+i32 main(string[] args) {
+    print($"{Generic::same(Color::Red, Color::Red)} {Generic::same(Color::Red, Color::Blue)}");
+    print($"{Generic::same(Level::High, Level::High)} {Generic::same(Level::Low, Level::High)}");
+    print($"{Generic::same((Color::Red, 1), (Color::Red, 1))} {Generic::same((Color::Red, 1), (Color::Green, 1))}");
+    print((Generic::key(Color::Green) == Generic::key(Color::Green)).toString());
+    Cell<Color> c = new Cell<Color>(Color::Blue);
+    Cell<(Level, string)> t = new Cell<(Level, string)>((Level::Low, "x"));
+    print($"{c.matches(Color::Blue)} {t.matches((Level::Low, "x"))} {t.matches((Level::High, "x"))}");
+    print($"{Generic::through(new Painted(), Color::Blue)} {Generic::through(new Painted(), Color::Red)}");
+    Color[] v = [Color::Red, Color::Blue, Color::Red];
+    print($"{Generic::distinct(v)} {Generic::distinct([Level::Low, Level::Low])}");
+    print($"{Generic::key((Color::Red, Level::Low)) == Generic::key((Color::Red, Level::Low))} {Generic::key(Color::Red) == Generic::key(copy(v[0]))}");
+    return 0;
+}

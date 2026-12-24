@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.12, R-7.20
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch mit anderen Typargumenten importiert sich ein Mixin nicht selbst).
+mixin Layer<T> {
+    import Layer<T[]>; // FEHLER
+    i32 depth() {
+        return 1;
+    }
+}
+
+class Bottom {
+    import Layer<i32>;
+public:
+    i32 n = 1;
+}

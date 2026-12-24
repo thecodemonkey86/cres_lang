@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.13, R-7.20, R-7.22
+// Erwartet: Ausgabe "A\nA\nA\nC\nC"; Exit-Code 0
+// Importiert eine Unterklasse ein Mixin, das schon ihre Basisklasse importiert, zählt es einmal:
+// Es gilt die Fassung der Basisklasse, nicht wieder der Rumpf des Mixins.
+mixin Named {
+    virtual string name() {
+        return "Named";
+    }
+}
+
+class A {
+    import Named;
+public:
+    override string name() {
+        return "A";
+    }
+}
+
+class B : A {
+    import Named;
+public:
+    i32 n = 1;
+}
+
+class C : B {
+    import Named;
+public:
+    override string name() {
+        return "C";
+    }
+}
+
+i32 main(string[] args) {
+    B b = new B();
+    print(b.name());
+    Named m = new B();
+    print(m.name());
+    A a = new B();
+    print(a.name());
+    Named c = new C();
+    print(c.name());
+    A d = new C();
+    print(d.name());
+    return 0;
+}

@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.20, R-7.26
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Anforderung verlangt Sink<i64>, die Methode Sink<string>).
+mixin Sink<T> {
+    void put(T x);
+}
+
+mixin Source<T> {
+    void drain<S : Sink<T>>(S to);
+}
+
+class Numbers {
+    import Source<i64>; // FEHLER
+
+public:
+    void drain<S : Sink<string>>(S to) {
+        to.put("one");
+    }
+}
+
+class Texts {
+    import Source<string>;
+
+public:
+    void drain<S : Sink<string>>(S to) {
+        to.put("one");
+    }
+}

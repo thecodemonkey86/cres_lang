@@ -660,12 +660,6 @@ public:
         return false;
     }
 
-    // gleich viele Typ-Parameter und gleiche Art von Ergebnis: unterscheidet Überladungen, deren
-    // Parameter nur über Typ-Parameter verschieden sind, beim virtuellen Aufruf
-    static bool sameShape(MethodInfo x, MethodInfo m) {
-        return x.tparams.length == m.tparams.length && (x.ret.kind == RetKind::Void) == (m.ret.kind == RetKind::Void);
-    }
-
     static i64 indexOfInt(i64[] list, i64 x) {
         for (i64 i = 0; i < list.length; i++) {
             if (list[i] == x) {
@@ -778,6 +772,75 @@ public:
         return m.substituted(mut T, s);
     }
 
+    // Haben die Typ-Parameter der Methoden m und x (gleich viele) dieselben Schranken (R-7.13)?
+    // Verglichen wird aus der Sicht, aus der beide dastehen (via)
+    bool sameBounds(mut Types T, MethodInfo m, MethodInfo x) {
+        Subst names = new Subst();
+        for (i64 i = 0; i < m.tparams.length; i++) {
+            names.keys.push(m.tparams[i]);
+            names.vals.push(T.param(x.tparams[i]));
+        }
+        for (i64 i = 0; i < m.tparams.length; i++) {
+            if (tparams[m.tparams[i]].needsNew != tparams[x.tparams[i]].needsNew) {
+                return false;
+            }
+            i64[] a = [];
+            for (i64 c : boundsAt(mut T, m, i)) {
+                a.push(T.subst(c, names));
+            }
+            i64[] b = boundsAt(mut T, x, i);
+            for (i64 c : a) {
+                if (!b.contains(c) && !T.isError(c)) {
+                    return false;
+                }
+            }
+            for (i64 c : b) {
+                if (!a.contains(c) && !T.isError(c)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    // Schranken des i-ten Typ-Parameters der Methode m aus der Sicht, aus der m dasteht
+    i64[] boundsAt(mut Types T, MethodInfo m, i64 i) {
+        Subst view = new Subst();
+        if (m.via >= 0) {
+            view = substMap(T.idOf(m.via), T.args(m.via));
+        }
+        i64[] out = [];
+        for (i64 c : tparams[m.tparams[i]].constraints) {
+            out.push(T.subst(c, view));
+        }
+        return out;
+    }
+
+    // Haben die Methoden a und b dieselbe Signatur? Parametertypen und Markierungen wie sameParams,
+    // dabei stehen die Typ-Parameter von b für die von a (R-7.13): id<U>(U x) und id<T>(T x)
+    bool sameSignature(mut Types T, MethodInfo a, MethodInfo b) {
+        if (a.params.length != b.params.length) {
+            return false;
+        }
+        if (a.tparams.length == 0 || a.tparams.length != b.tparams.length) {
+            return sameParams(T, a.params, b.params);
+        }
+        MethodInfo x = alignedTo(mut T, b, a);
+        return sameParams(T, a.params, x.params);
+    }
+
+    // wie sameSignature, ohne die Markierungen (Besitzform und mut)
+    bool sameParamTypesOf(mut Types T, MethodInfo a, MethodInfo b) {
+        if (a.params.length != b.params.length) {
+            return false;
+        }
+        if (a.tparams.length == 0 || a.tparams.length != b.tparams.length) {
+            return sameParamTypes(T, a.params, b.params);
+        }
+        MethodInfo x = alignedTo(mut T, b, a);
+        return sameParamTypes(T, a.params, x.params);
+    }
+
     // Gleiche Parametertypen und Markierungen
     bool sameParams(Types T, PInfo[] a, PInfo[] b) {
         if (!sameParamTypes(T, a, b)) {
@@ -831,6 +894,17 @@ private:
         return tparams.length - 1;
     }
 
+    // R-7.23: Die Typ-Parameter einer Deklaration heißen verschieden, auch die einer Methode und
+    // ihrer Klasse
+    void tparamTwice(i64[] scope, i64 file, Node name) mut {
+        for (i64 p : scope) {
+            if (tparams[p].name == name.text) {
+                error(file, name.line, name.col, "R-7.23", "Type parameter " + name.text + " is already declared");
+                return;
+            }
+        }
+    }
+
     // ------------------------------------------------------------ Phase 1
 
     // alle Typdeklarationen mit Namen erfassen
@@ -865,6 +939,7 @@ private:
                     def.handleFree = decl.kids[1].text;
                 } else if (kind != DefKind::Enum) {
                     for (Node tp : decl.kids[1].kids) {
+                        tparamTwice(def.tparams, f, tp.kids[0]);
                         def.tparams.push(newTParam(tp.kids[0].text));
                     }
                 }
@@ -1584,11 +1659,56 @@ private:
                 cur = T.idOf(b);
             }
         }
+        // Import-Zyklen zwischen Mixins (R-7.12)
+        i32[] state = [];
+        for (i64 def = 0; def < defs.length; def++) {
+            state.push(0);
+        }
+        for (i64 def = 0; def < defs.length; def++) {
+            if (defs[def].kind == DefKind::Mixin && state[def] == 0) {
+                cutImports(T, def, mut state);
+            }
+        }
     }
 
-    PInfo[] params(mut Types T, i64 file, i64[] scope, Node ps) mut {
+    // Verfolgt die Importe des Mixins def. Ein Import, der zu einem Mixin zurückführt, dessen Importe
+    // gerade verfolgt werden, schließt einen Zyklus: Er wird gemeldet und entfernt, damit spätere
+    // Durchläufe enden. Die Typargumente zählen nicht: mixin A<T> { import A<T[]>; } hätte
+    // unendlich viele Obertypen. state: 0 neu, 1 auf dem Weg, 2 fertig
+    void cutImports(Types T, i64 def, mut i32[] state) mut {
+        state[def] = 1;
+        i64 i = 0;
+        while (i < defs[def].imports.length) {
+            i64 m = T.idOf(defs[def].imports[i]);
+            if (state[m] == 1) {
+                i64 df = defs[def].file;
+                i32 dl = defs[def].importLines[i];
+                i32 dc = defs[def].importCols[i];
+                string msg = "Import cycle through " + defs[m].name;
+                error(df, dl, dc, "R-7.12", msg);
+                discard defs[def].imports.remove(i);
+                discard defs[def].importLines.remove(i);
+                discard defs[def].importCols.remove(i);
+                continue;
+            }
+            if (state[m] == 0) {
+                cutImports(T, m, mut state);
+            }
+            i++;
+        }
+        state[def] = 2;
+    }
+
+    // rule: die Regel, nach der die Namen verschieden sind (R-7.1, bei Enum-Daten R-4.25)
+    PInfo[] params(mut Types T, i64 file, i64[] scope, Node ps, string rule) mut {
         PInfo[] out = [];
         for (Node p : ps.kids) {
+            for (PInfo o : out) {
+                if (o.name == p.kids[1].text) {
+                    error(file, p.kids[1].line, p.kids[1].col, rule, p.kids[1].text + " is declared more than once");
+                    break;
+                }
+            }
             ref Node t = p.kids[0];
             i64 ty = resolveType(mut T, file, scope, t);
             Mode mode = Mode::Read;
@@ -1679,6 +1799,7 @@ private:
                     }
                     i64[] tps = [];
                     for (Node tp : m.kids[2].kids) {
+                        tparamTwice(scope, file, tp.kids[0]);
                         i64 id = newTParam(tp.kids[0].text);
                         tps.push(id);
                         scope.push(id);
@@ -1703,7 +1824,7 @@ private:
                         }
                         wi = w;
                     }
-                    PInfo[] ps = params(mut T, file, scope, m.kids[3]);
+                    PInfo[] ps = params(mut T, file, scope, m.kids[3], "R-7.1");
                     Ret ret = resolveRet(mut T, file, scope, m.kids[0]);
                     if (whereP.length > 0) {
                         checkPending(mut T);
@@ -1726,7 +1847,7 @@ private:
                     defs[def].methods.push(info);
                 } else if (m.kind == "ctor") {
                     CtorInfo c = new CtorInfo(access, m.line, m.col, mi);
-                    c.params = params(mut T, file, classScope, m.kids[0]);
+                    c.params = params(mut T, file, classScope, m.kids[0], "R-7.1");
                     c.callsBase = kidIndex(m, "baseargs") >= 0;
                     defs[def].ctors.push(c);
                 } else if (m.kind == "dtor") {
@@ -1748,17 +1869,22 @@ private:
             }
         }
         sizeCls = -1;
-        markNonNull(ws);
+        markNonNull(mut T, ws);
     }
 
     // R-16.14: Ein Typ-Parameter, der als Elementtyp eines Kanals dient, darf nicht nullbar
     // besetzt werden. Die Pflicht tragen die Typ-Parameter von Channel, Sender und Receiver und
     // jeder Typ-Parameter, der in seiner Deklaration als Typargument für einen solchen
     // geschrieben steht (Channel<T>, Factory<T> mit Factory<U>, das Channel<U> nennt).
-    void markNonNull(Workspace ws) mut {
+    // Zwischen einer generischen Methode und der Fassung, die ein Aufruf an ihrer Stelle erreicht
+    // (R-7.13, R-7.20), gilt die Pflicht in beide Richtungen.
+    void markNonNull(mut Types T, Workspace ws) mut {
         i64[] from = [];
         i64[] to = [];
         for (i64 d = 0; d < defs.length; d++) {
+            if (defs[d].kind == DefKind::Class && defs[d].pkg != "cres.core") {
+                sameDuty(mut T, d, mut from, mut to);
+            }
             string dn = defs[d].name;
             if (defs[d].pkg == "cres.sync" && (dn == "Channel" || dn == "Sender" || dn == "Receiver") && defs[d].tparams.length > 0) {
                 tparams[defs[d].tparams[0]].nonNull = true;
@@ -1780,6 +1906,35 @@ private:
                 if (tparams[to[k]].nonNull && !tparams[from[k]].nonNull) {
                     tparams[from[k]].nonNull = true;
                     changed = true;
+                }
+            }
+        }
+    }
+
+    // Kanten für markNonNull: Typ-Parameter der generischen Methoden aller Obertypen von d und die der
+    // Fassungen, die ein Aufruf an einem Objekt von d erreicht
+    void sameDuty(mut Types T, i64 d, mut i64[] from, mut i64[] to) {
+        i64 self = plainOf(mut T, d);
+        for (i64 t : supertypes(mut T, self)) {
+            if (T.kind(t) != TK::Named) {
+                continue;
+            }
+            for (MethodInfo x : defs[T.idOf(t)].methods) {
+                if (x.isStatic || x.tparams.length == 0) {
+                    continue;
+                }
+                (i64 via, i64 k) = implOf(mut T, d, t, x.member);
+                MethodInfo? m = k < 0 ? null : methodAt(mut T, via, k);
+                if (m == null || m.tparams.length != x.tparams.length) {
+                    continue;
+                }
+                for (i64 i = 0; i < x.tparams.length; i++) {
+                    if (m.tparams[i] != x.tparams[i]) {
+                        from.push(x.tparams[i]);
+                        to.push(m.tparams[i]);
+                        from.push(m.tparams[i]);
+                        to.push(x.tparams[i]);
+                    }
                 }
             }
         }
@@ -1875,7 +2030,7 @@ private:
                     error(file, nm.line, nm.col, "R-4.25", "An enum with numeric values cannot have variants with payloads");
                 }
                 i64[] none = [];
-                vi.fields = params(mut T, file, none, v.kids[1]);
+                vi.fields = params(mut T, file, none, v.kids[1], "R-4.25");
                 for (i64 k = 0; k < vi.fields.length; k++) {
                     vi.fields[k].ty = noSlice(T, file, vi.fields[k].ty, "data of an enum variant", v.kids[1].kids[k].kids[0]);
                 }
@@ -2724,9 +2879,10 @@ public:
                     continue;
                 }
                 MethodInfo m = defs[T.idOf(ty)].methods[mi].substituted(mut T, map);
+                m.via = ty;
                 i64 k = -1;
                 for (i64 j = 0; j < out.length; j++) {
-                    if (sameParams(T, out[j].params, m.params)) {
+                    if (sameSignature(mut T, out[j], m)) {
                         k = j;
                         break;
                     }
@@ -2745,6 +2901,183 @@ public:
             }
         }
         return out;
+    }
+
+    // d ohne Typargumente: So steht eine Klasse in ihrer eigenen Sicht da, wie in baseType und
+    // imports (ihre Typ-Parameter meinen sich selbst)
+    i64 plainOf(mut Types T, i64 d) {
+        i64[] none = [];
+        return T.named(d, none);
+    }
+
+    // Die Obertypen von d mit der Definition owner, aus Sicht von d (auch d selbst). Mehrere gibt es
+    // nur, wenn eine Klasse dasselbe Mixin mit verschiedenen Typargumenten importiert (R-7.20).
+    i64[] instancesOf(mut Types T, i64 d, i64 owner) {
+        i64[] out = [];
+        i64 self = plainOf(mut T, d);
+        for (i64 t : typeAndSupertypes(mut T, self)) {
+            if (T.kind(t) == TK::Named && T.idOf(t) == owner) {
+                out.push(t);
+            }
+        }
+        return out;
+    }
+
+    // Typ der Elemente, die for über einen Wert vom Typ t liest (R-13.10): das Typargument von
+    // Iterable bzw. MutIterable (mutable); -1 ohne
+    i64 iteratedBy(mut Types T, i64 t, bool mutable) {
+        i64 md = lookupFull(mutable ? "cres.core.MutIterable" : "cres.core.Iterable");
+        for (i64 s : typeAndSupertypes(mut T, t)) {
+            if (md >= 0 && T.kind(s) == TK::Named && T.idOf(s) == md && T.nargs(s) > 0) {
+                return T.arg(s, 0);
+            }
+        }
+        return -1;
+    }
+
+    // R-13.10: die Fassung der Methode name aus Iterable (begin, done, next, at) bzw. MutIterable
+    // (atMut), die for an einem Objekt der Klasse d ruft, aus Sicht von d; ohne Rumpf (d ist ein
+    // Mixin) die Anforderung selbst. null, wenn d das Mixin nicht hat
+    MethodInfo? iterMethodOf(mut Types T, i64 d, string name) {
+        i64 md = lookupFull(name == "atMut" ? "cres.core.MutIterable" : "cres.core.Iterable");
+        i64[] all = instancesOf(mut T, d, md);
+        if (all.length == 0) {
+            return null;
+        }
+        for (MethodInfo m : defs[md].methods) {
+            if (m.name == name) {
+                (i64 via, i64 k) = implOf(mut T, d, all[0], m.member);
+                return k < 0 ? methodAt(mut T, all[0], m.member) : methodAt(mut T, via, k);
+            }
+        }
+        return null;
+    }
+
+    // Mixins, die eine Klasse mit verschiedenen Typargumenten importiert (R-7.20)
+    i64[] importedTwice(mut Types T) {
+        i64[] out = [];
+        for (i64 d = 0; d < defs.length; d++) {
+            if (defs[d].kind != DefKind::Class) {
+                continue;
+            }
+            i64[] seen = [];
+            i64 self = plainOf(mut T, d);
+            for (i64 t : typeAndSupertypes(mut T, self)) {
+                if (T.kind(t) != TK::Named) {
+                    continue;
+                }
+                i64 m = T.idOf(t);
+                if (!seen.contains(m)) {
+                    seen.push(m);
+                } else if (!out.contains(m)) {
+                    out.push(m);
+                }
+            }
+        }
+        return out;
+    }
+
+    // Erreicht ein Aufruf der Methode r die Methode m (mit Rumpf, aus derselben Sicht)?
+    // R-7.13, R-7.20: gleicher Name, gleiche Signatur, gleicher mut-Modus
+    bool meets(mut Types T, MethodInfo m, MethodInfo r) {
+        return m.hasBody && !m.isStatic && m.mutThis == r.mutThis && m.tparams.length == r.tparams.length && sameSignature(mut T, r, m);
+    }
+
+    // Die Fassung, die ein Aufruf der Methode member des Obertyps inst an einem Objekt der Klasse d
+    // erreicht (R-7.13, R-7.20, R-7.22). inst steht aus Sicht von d da, also d selbst (plainOf) oder
+    // einer seiner Obertypen. Ergebnis: der Obertyp von d, der die Fassung deklariert, und ihre
+    // Nummer; (-1, -1), wenn d keine Fassung mit Rumpf hat.
+    //
+    // Verglichen wird Stufe für Stufe in der Sicht der Klasse, die die Fassung deklariert, nicht nach
+    // dem Einsetzen aller Typargumente: In class A<T> { void put(T x); void put(string x); } sind es
+    // zwei Methoden, auch in einer Unterklasse von A<string>.
+    (i64, i64) implOf(mut Types T, i64 d, i64 inst, i64 member) {
+        i64 od = T.idOf(inst);
+        i64 mi = -1;
+        for (i64 k = 0; k < defs[od].methods.length; k++) {
+            if (defs[od].methods[k].member == member) {
+                mi = k;
+                break;
+            }
+        }
+        if (mi < 0) {
+            return (-1, -1);
+        }
+        if (od == d) {
+            if (defs[od].methods[mi].hasBody) {
+                return (inst, member);
+            }
+            return (-1, -1);
+        }
+        Subst rm = substMap(od, T.args(inst));
+        MethodInfo r = defs[od].methods[mi].substituted(mut T, rm);
+        // die eigene Fassung der Klasse
+        for (MethodInfo m : defs[d].methods) {
+            if (m.name == r.name && meets(mut T, m, r)) {
+                return (plainOf(mut T, d), m.member);
+            }
+        }
+        bool ofMixin = defs[od].kind == DefKind::Mixin;
+        i64 b = defs[d].baseType;
+        if (ofMixin) {
+            // aus einem Mixin, das d selbst importiert; eines, das schon die Basisklasse hat, zählt
+            // dort (R-7.20: auf mehreren Wegen importiert zählt es einmal)
+            i64[] inherited = [];
+            if (b >= 0) {
+                inherited = withSupertypes(mut T, b);
+            }
+            for (i64 i : defs[d].imports) {
+                for (i64 t : withSupertypes(mut T, i)) {
+                    if (T.kind(t) != TK::Named || hasTy(inherited, t)) {
+                        continue;
+                    }
+                    i64 td = T.idOf(t);
+                    for (i64 k = 0; k < defs[td].methods.length; k++) {
+                        ref MethodInfo m0 = defs[td].methods[k];
+                        if (m0.name != r.name || !m0.hasBody) {
+                            continue;
+                        }
+                        if (t == inst && m0.member == member) {
+                            return (t, member);
+                        }
+                        Subst tm = substMap(td, T.args(t));
+                        MethodInfo m = m0.substituted(mut T, tm);
+                        if (meets(mut T, m, r)) {
+                            return (t, m.member);
+                        }
+                    }
+                }
+            }
+        }
+        if (b < 0) {
+            return (-1, -1);
+        }
+        // die Basisklasse, die inst selbst als Obertyp hat, in ihrer eigenen Sicht
+        i64 bd = T.idOf(b);
+        Subst bm = substMap(bd, T.args(b));
+        i64 bself = plainOf(mut T, bd);
+        for (i64 tb : typeAndSupertypes(mut T, bself)) {
+            if (T.kind(tb) != TK::Named || T.idOf(tb) != od) {
+                continue;
+            }
+            i64 seen = tb == bself ? b : T.subst(tb, bm);
+            if (seen != inst) {
+                continue;
+            }
+            (i64 bv, i64 bk) = implOf(mut T, bd, tb, member);
+            if (bk >= 0) {
+                return (bv == bself ? b : T.subst(bv, bm), bk);
+            }
+        }
+        // eine Anforderung, die eine geerbte Methode erfüllt
+        if (ofMixin) {
+            for (MethodInfo m : methodsOf(mut T, b, r.name)) {
+                if (meets(mut T, m, r)) {
+                    return (m.via, m.member);
+                }
+            }
+        }
+        return (-1, -1);
     }
 
     // Nächste Methode von def mit diesem Namen nach Nummer k (k = -1: die erste); die Anzahl der
@@ -2843,7 +3176,7 @@ private:
             if (defs[def].kind == DefKind::Class) {
                 found = classFindings(mut T, def);
             } else if (defs[def].kind == DefKind::Mixin) {
-                found = mixinFindings(def);
+                found = mixinFindings(mut T, def);
             }
             flush(found);
             if (defs[def].exported) {
@@ -3109,7 +3442,7 @@ private:
         return "";
     }
 
-    Diag[] mixinFindings(i64 def) {
+    Diag[] mixinFindings(mut Types T, i64 def) {
         Diag[] out = [];
         i64 file = defs[def].file;
         for (MethodInfo m : defs[def].methods) {
@@ -3120,7 +3453,70 @@ private:
                 out.push(mk(file, m.line, m.col, "R-8.15", "nodiscard is not allowed on a void method"));
             }
         }
+        overloadFindings(mut T, def, mut out);
         return out;
+    }
+
+    // R-7.16: gleichnamige Methoden einer Klasse oder eines Mixins
+    void overloadFindings(mut Types T, i64 def, mut Diag[] out) {
+        ref TypeDef d = defs[def];
+        for (i64 i = 0; i < d.methods.length; i++) {
+            ref MethodInfo m = d.methods[i];
+            for (i64 j = 0; j < i; j++) {
+                ref MethodInfo o = d.methods[j];
+                if (o.name != m.name) {
+                    continue;
+                }
+                if (o.isStatic != m.isStatic) {
+                    if (d.kind == DefKind::Class) {
+                        out.push(mk(d.file, m.line, m.col, "R-7.16", "A static and an instance method share the name " + m.name));
+                    }
+                    break;
+                }
+                if (!sameParamTypesOf(mut T, o, m)) {
+                    continue;
+                }
+                string msg = "is declared more than once";
+                if (!sameSignature(mut T, o, m)) {
+                    msg = "differs only in the ownership or borrowing of its parameters";
+                } else if (!o.ret.same(alignedTo(mut T, m, o).ret)) {
+                    msg = "differs only in return type";
+                }
+                out.push(mk(d.file, m.line, m.col, "R-7.16", "Method " + m.name + " " + msg));
+                break;
+            }
+        }
+    }
+
+    // Die Methode member des Obertyps via, mit dessen Typargumenten
+    MethodInfo? methodAt(mut Types T, i64 via, i64 member) {
+        i64 d = T.idOf(via);
+        Subst map = substMap(d, T.args(via));
+        for (MethodInfo m : defs[d].methods) {
+            if (m.member == member) {
+                MethodInfo x = m.substituted(mut T, map);
+                x.via = via;
+                return x;
+            }
+        }
+        return null;
+    }
+
+    // R-7.20: Hat die Klasse def eine Methode, die die Anforderung r des Obertyps inst erfüllt?
+    // (mit den Typargumenten von inst; dieselbe Fassung ruft zur Laufzeit ein Aufruf über inst)
+    bool fulfilled(mut Types T, i64 def, i64 inst, MethodInfo r) {
+        (i64 via, i64 member) = implOf(mut T, def, inst, r.member);
+        if (member < 0) {
+            return false;
+        }
+        MethodInfo? c = methodAt(mut T, via, member);
+        if (c == null) {
+            return false;
+        }
+        MethodInfo a = alignedTo(mut T, c, r);
+        MethodInfo seen = r.copied();
+        seen.via = inst;
+        return Program::fulfils(T, a, r) && sameBounds(mut T, c, seen);
     }
 
     // [t] und alle Obertypen
@@ -3164,15 +3560,48 @@ private:
                 }
             }
         }
-        // geerbte Felder gegen eigene Methoden, geerbte Methoden gegen eigene Felder
+        // die Mixins, die erst diese Klasse mitbringt, mit der Stelle des Imports: Ein Mixin, das schon
+        // die Basisklasse hat, zählt dort (R-7.20)
+        i64[] inheritedTys = [];
+        if (b >= 0) {
+            inheritedTys = withSupertypes(mut T, b);
+        }
+        i64[] freshTys = [];
+        i64[] freshAt = [];
+        string[] mixinNames = [];
+        for (i64 ii = 0; ii < d.imports.length; ii++) {
+            for (i64 t : withSupertypes(mut T, d.imports[ii])) {
+                if (T.kind(t) != TK::Named || hasTy(inheritedTys, t) || hasTy(freshTys, t)) {
+                    continue;
+                }
+                freshTys.push(t);
+                freshAt.push(ii);
+                for (MethodInfo m : defs[T.idOf(t)].methods) {
+                    if (!hasString(mixinNames, m.name)) {
+                        mixinNames.push(m.name);
+                    }
+                }
+            }
+        }
+        // geerbte Felder gegen eigene Methoden, geerbte und importierte Methoden gegen eigene Felder,
+        // importierte Methoden gegen geerbte Felder
         for (MethodInfo m : d.methods) {
             if (hasString(seenFields, m.name)) {
                 out.push(mk(file, m.line, m.col, "R-7.1", "A field and a method share the name " + m.name));
             }
         }
         for (FieldInfo f : d.fields) {
-            if (hasString(baseMethods, f.name)) {
+            if (hasString(baseMethods, f.name) || hasString(mixinNames, f.name)) {
                 out.push(mk(file, f.line, f.col, "R-7.1", "A field and a method share the name " + f.name));
+            }
+        }
+        for (i64 k = 0; k < freshTys.length; k++) {
+            i32 il = d.importLines[freshAt[k]];
+            i32 ic = d.importCols[freshAt[k]];
+            for (MethodInfo m : defs[T.idOf(freshTys[k])].methods) {
+                if (hasString(seenFields, m.name)) {
+                    out.push(mk(file, il, ic, "R-7.1", "A field and a method share the name " + m.name));
+                }
             }
         }
         for (FieldInfo f : d.fields) {
@@ -3197,6 +3626,23 @@ private:
             }
         }
 
+        // R-13.14, R-13.17, R-13.18: Diese Klassen halten ihren Inhalt im Platz der Felder des Objekts
+        if (d.kind == DefKind::Class && b >= 0) {
+            string[] kept = ["cres.collections.Map", "cres.collections.Set", "cres.text.StringBuilder"];
+            string[] rules = ["R-13.17", "R-13.18", "R-13.14"];
+            for (i64 k = 0; k < kept.length; k++) {
+                i64 kd = lookupFull(kept[k]);
+                if (kd < 0 || !isSubclass(T, def, kd)) {
+                    continue;
+                }
+                for (FieldInfo f : d.fields) {
+                    if (!f.isStatic) {
+                        out.push(mk(file, f.line, f.col, rules[k], "A class derived from " + defs[kd].name + " cannot have fields of its own"));
+                    }
+                }
+            }
+        }
+
         // R-16.10: Eine Exception kann mit join() in einen anderen Thread gelangen.
         if (d.kind == DefKind::Class) {
             i64 ex = lookupFull("cres.core.Exception");
@@ -3217,22 +3663,34 @@ private:
             }
         }
 
-        // R-7.16: Überladen
-        for (i64 i = 0; i < d.methods.length; i++) {
-            ref MethodInfo m = d.methods[i];
-            for (i64 j = 0; j < i; j++) {
-                ref MethodInfo o = d.methods[j];
-                if (o.name != m.name || o.isStatic != m.isStatic || !sameParamTypes(T, o.params, m.params)) {
-                    continue;
+        // R-7.16: Überladen, auch zusammen mit geerbten und importierten Methoden
+        overloadFindings(mut T, def, mut out);
+        string[] baseStatics = [];
+        string[] baseInstances = [];
+        for (i64 t : inheritedTys) {
+            if (T.kind(t) == TK::Named) {
+                for (MethodInfo m : defs[T.idOf(t)].methods) {
+                    if (m.isStatic && !hasString(baseStatics, m.name)) {
+                        baseStatics.push(m.name);
+                    }
+                    if (!m.isStatic && !hasString(baseInstances, m.name)) {
+                        baseInstances.push(m.name);
+                    }
                 }
-                string msg = "is declared more than once";
-                if (!sameParams(T, o.params, m.params)) {
-                    msg = "differs only in the ownership or borrowing of its parameters";
-                } else if (!o.ret.same(m.ret)) {
-                    msg = "differs only in return type";
+            }
+        }
+        for (MethodInfo m : d.methods) {
+            if (m.isStatic ? hasString(baseInstances, m.name) || hasString(mixinNames, m.name) : hasString(baseStatics, m.name)) {
+                out.push(mk(file, m.line, m.col, "R-7.16", "A static and an instance method share the name " + m.name));
+            }
+        }
+        for (i64 k = 0; k < freshTys.length; k++) {
+            i32 il = d.importLines[freshAt[k]];
+            i32 ic = d.importCols[freshAt[k]];
+            for (MethodInfo m : defs[T.idOf(freshTys[k])].methods) {
+                if (hasString(baseStatics, m.name)) {
+                    out.push(mk(file, il, ic, "R-7.16", "A static and an instance method share the name " + m.name));
                 }
-                out.push(mk(file, m.line, m.col, "R-7.16", "Method " + m.name + " " + msg));
-                break;
             }
         }
         for (i64 i = 0; i < d.ctors.length; i++) {
@@ -3259,7 +3717,9 @@ private:
                 if (T.kind(t) == TK::Named) {
                     Subst map = substMap(T.idOf(t), T.args(t));
                     for (MethodInfo m : defs[T.idOf(t)].methods) {
-                        mixinMethods.push(m.substituted(mut T, map));
+                        MethodInfo x = m.substituted(mut T, map);
+                        x.via = t;
+                        mixinMethods.push(x);
                     }
                 }
             }
@@ -3270,7 +3730,8 @@ private:
             }
             i64 bi = -1;
             for (i64 k = 0; k < inherited.length; k++) {
-                if (inherited[k].name != m.name || inherited[k].tparams.length != m.tparams.length) {
+                // eine statische ist schon gemeldet (R-7.16)
+                if (inherited[k].isStatic || inherited[k].name != m.name || inherited[k].tparams.length != m.tparams.length) {
                     continue;
                 }
                 MethodInfo ak = alignedTo(mut T, m, inherited[k]);
@@ -3282,10 +3743,24 @@ private:
             // eine Fassung mit Rumpf geht einer Anforderung vor, gleich in welcher Reihenfolge die
             // Mixins importiert sind (R-7.21)
             i64 xi = -1;
+            // R-7.21: Die eigene Fassung tritt für jede Mixin-Methode mit Rumpf ein und muss deshalb zu
+            // jeder passen wie eine überschreibende Methode (R-7.13)
+            string misfit = "";
             for (i64 k = 0; k < mixinMethods.length; k++) {
-                if (mixinMethods[k].name == m.name && sameParamTypes(T, mixinMethods[k].params, m.params)) {
-                    if (xi < 0 || (mixinMethods[k].hasBody && !mixinMethods[xi].hasBody)) {
+                ref MethodInfo mx = mixinMethods[k];
+                if (mx.name == m.name && mx.tparams.length == m.tparams.length && sameParamTypesOf(mut T, mx, m)) {
+                    if (xi < 0 || (mx.hasBody && !mixinMethods[xi].hasBody)) {
                         xi = k;
+                    }
+                    if (mx.hasBody && misfit == "") {
+                        MethodInfo am = alignedTo(mut T, m, mx);
+                        if (!sameParams(T, mx.params, am.params) || mx.mutThis != m.mutThis) {
+                            misfit = " overrides a method with different borrowing";
+                        } else if (!mx.ret.same(am.ret) && !T.isError(mx.ret.ty) && !T.isError(am.ret.ty)) {
+                            misfit = " overrides a method with a different return type";
+                        } else if (!sameBounds(mut T, m, mx)) {
+                            misfit = " overrides a method with different type parameter constraints";
+                        }
                     }
                 }
             }
@@ -3303,12 +3778,18 @@ private:
                     out.push(mk(file, m.line, m.col, "R-7.13", m.name + " overrides a method with different borrowing"));
                 } else if (!bm.ret.same(am.ret) && !T.isError(bm.ret.ty) && !T.isError(am.ret.ty)) {
                     out.push(mk(file, m.line, m.col, "R-7.13", m.name + " overrides a method with a different return type"));
+                } else if (!sameBounds(mut T, m, bm)) {
+                    out.push(mk(file, m.line, m.col, "R-7.13", m.name + " overrides a method with different type parameter constraints"));
                 } else if (accessRank(m.access) < accessRank(bm.access)) {
                     out.push(mk(file, m.line, m.col, "R-7.13", m.name + " cannot reduce visibility when overriding a method"));
+                } else if (misfit != "") {
+                    out.push(mk(file, m.line, m.col, "R-7.13", m.name + misfit));
                 }
             } else if (xi >= 0) {
                 if (mixinMethods[xi].hasBody && !isOverride) {
                     out.push(mk(file, m.line, m.col, "R-7.21", m.name + " is also provided by a mixin and requires override"));
+                } else if (misfit != "") {
+                    out.push(mk(file, m.line, m.col, "R-7.13", m.name + misfit));
                 }
             } else if (isOverride) {
                 out.push(mk(file, m.line, m.col, "R-7.13", m.name + " does not override a method"));
@@ -3335,7 +3816,7 @@ private:
                     bool known = false;
                     for (i64 oi = 0; oi < bodies.length; oi++) {
                         ref MethodInfo o = bodies[oi];
-                        if (o.name == m.name && sameParamTypes(T, o.params, m.params)) {
+                        if (o.name == m.name && sameParamTypesOf(mut T, o, m)) {
                             if (o.owner != m.owner || bodyTys[oi] != t) {
                                 conflict = true;
                             } else {
@@ -3345,12 +3826,22 @@ private:
                     }
                     bool resolved = false;
                     for (MethodInfo c : d.methods) {
-                        if (c.name == m.name && sameParamTypes(T, c.params, m.params) && c.modifier == "override") {
+                        if (c.name == m.name && sameParamTypesOf(mut T, c, m) && c.modifier == "override") {
                             resolved = true;
                         }
                     }
                     if (conflict && !resolved) {
                         out.push(mk(file, d.importLines[ii], d.importCols[ii], "R-7.21", m.name + " is provided by two mixins"));
+                    }
+                    // eine geerbte Methode mit Rumpf ebenso; ein Mixin, das schon die Basisklasse hat,
+                    // bringt nichts Neues mit (R-7.20)
+                    if (!known && !resolved && b >= 0 && !hasTy(inheritedTys, t)) {
+                        for (MethodInfo c : methodsOf(mut T, b, m.name)) {
+                            if (c.hasBody && !c.isStatic && sameParamTypesOf(mut T, c, m)) {
+                                out.push(mk(file, d.importLines[ii], d.importCols[ii], "R-7.21", m.name + " is provided by a mixin and inherited from the base class"));
+                                break;
+                            }
+                        }
                     }
                     if (!known) {
                         bodies.push(m);
@@ -3380,6 +3871,13 @@ private:
                 }
             }
         }
+        // eine statische Methode mit dem Namen ist schon gemeldet (R-7.16)
+        string[] statics = [];
+        for (MethodInfo m : d.methods) {
+            if (m.isStatic) {
+                statics.push(m.name);
+            }
+        }
         for (i64 ri = 0; ri < reqTys.length; ri++) {
             i64 t = reqTys[ri];
             if (T.kind(t) != TK::Named) {
@@ -3387,17 +3885,11 @@ private:
             }
             Subst map = substMap(T.idOf(t), T.args(t));
             for (MethodInfo r0 : defs[T.idOf(t)].methods) {
-                if (r0.hasBody) {
+                if (r0.hasBody || hasString(statics, r0.name)) {
                     continue;
                 }
                 MethodInfo r = r0.substituted(mut T, map);
-                bool ok = d.isAbstract;
-                for (MethodInfo c : methodsOf(mut T, selfTy, r.name)) {
-                    if (Program::fulfils(T, c, r)) {
-                        ok = true;
-                    }
-                }
-                if (!ok) {
+                if (!d.isAbstract && !fulfilled(mut T, def, t, r)) {
                     out.push(mk(file, reqLines[ri], reqCols[ri], "R-7.20",
                         "The requirement " + r.name + " of " + defs[T.idOf(t)].name + " is not satisfied"));
                 }
@@ -3415,27 +3907,21 @@ private:
             if (ai >= 0) {
                 out.push(mk(file, d.methods[ai].line, d.methods[ai].col, "R-7.14", d.methods[ai].name + " is abstract, but its class is not"));
             } else if (b >= 0) {
-                string[] names = [];
-                for (i64 t : withSupertypes(mut T, b)) {
-                    if (T.kind(t) == TK::Named) {
+                string open = "";
+                for (i64 t : inheritedTys) {
+                    if (T.kind(t) == TK::Named && open == "") {
                         for (MethodInfo m : defs[T.idOf(t)].methods) {
-                            if (m.modifier == "abstract") {
-                                names.push(m.name);
+                            if (m.modifier == "abstract" && open == "" && !hasString(statics, m.name)) {
+                                (i64 av, i64 am) = implOf(mut T, def, t, m.member);
+                                if (am < 0) {
+                                    open = m.name;
+                                }
                             }
                         }
                     }
                 }
-                for (string n : names) {
-                    bool implemented = true;
-                    for (MethodInfo m : methodsOf(mut T, selfTy, n)) {
-                        if (!m.hasBody) {
-                            implemented = false;
-                        }
-                    }
-                    if (!implemented) {
-                        out.push(mk(file, d.line, d.col, "R-7.14", n + " is abstract, so the class must be abstract"));
-                        break;
-                    }
+                if (open != "") {
+                    out.push(mk(file, d.line, d.col, "R-7.14", open + " is abstract, so the class must be abstract"));
                 }
             }
         }

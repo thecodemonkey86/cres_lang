@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.1, R-7.20
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Methoden eines importierten Mixins zählen wie eigene).
+mixin Runs {
+    i32 run(i32 x) {
+        return 1;
+    }
+}
+
+class Job {
+    import Runs;
+public:
+    Func<i32, i32> run = own (i32 x) => 7; // FEHLER
+}

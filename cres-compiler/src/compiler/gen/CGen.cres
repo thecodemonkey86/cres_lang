@@ -268,6 +268,11 @@ private:
     bool subclassesDone = false;
     // Ergebnisse von fastSig (Schlüssel owner * 1000000 + member; M17)
     Map<i64, string> fastVals = new Map<i64, string>();
+    // Mixins, die eine Klasse mit verschiedenen Typargumenten importiert (R-7.20): Ihre Methoden
+    // nehmen die Typargumente, über die der Aufruf sie erreicht, wie die einer generischen Methode
+    // entgegen (ownerMt). severalCmp: Equatable oder Comparable ist darunter
+    i64[] twice = [];
+    bool severalCmp = false;
     // ganzzahlige static const mit Literal: Schlüssel "Def_Name" → C-Literal (M24)
     Map<string, string> constInts = new Map<string, string>();
     // C-Anbindung (Kapitel 15): schon deklarierte C-Symbole (Releasemodus), Funktion zum
@@ -817,6 +822,8 @@ private:
     void prepare(Workspace ws) mut {
         noSpec = Env::get("CRES_GEN_NOSPEC") != null;
         noCompact = Env::get("CRES_GEN_NOCOMPACT") != null;
+        twice = c.p.importedTwice(mut c.types);
+        severalCmp = twice.contains(c.p.lookupFull("cres.core.Equatable")) || twice.contains(c.p.lookupFull("cres.core.Comparable"));
         for (i64 d = 0; d < c.p.defs.length; d++) {
             layouts.push(computeLayout(d));
             bool[] nat = [];
@@ -2603,6 +2610,16 @@ private:
         return !isNative(d, m.member) && !c.p.defs[d].isExternClass() && !c.p.defs[d].isHandle();
     }
 
+    // Eine Methode eines mehrfach importierten Mixins (twice): Die Typargumente des Mixins stehen
+    // hinter denen der Methode in MT, denn this allein sagt nicht, welche gemeint sind
+    bool viaMt(i64 d, MethodInfo m) {
+        return !m.isStatic && twice.contains(d);
+    }
+
+    bool ownerMt(i64 d, MethodInfo m) {
+        return classMt(d, m) || viaMt(d, m);
+    }
+
     // allgemeiner Rumpf über rv-Werte; sub ersetzt in einer Spezialisierung die Typ-Parameter
     void genPlain(i64 d, MethodInfo m, Node body, string header, string label, string thisExpr, own Subst sub) mut {
         beginFn(d, thisExpr);
@@ -2611,12 +2628,12 @@ private:
         if (m.ret.kind == RetKind::Ref && m.ret.mutable) {
             f.placeRet = substOf(m.ret.ty);
         }
-        if (m.tparams.length > 0 || classMt(d, m)) {
+        if (m.tparams.length > 0 || ownerMt(d, m)) {
             emit("const RTy** MT = rt_take_mtargs(); (void)MT;");
             for (i64 tp : m.tparams) {
                 f.mparams.push(tp);
             }
-            if (classMt(d, m)) {
+            if (ownerMt(d, m)) {
                 // M63: dahinter die Typargumente der Klasse
                 for (i64 tp : c.p.defs[d].tparams) {
                     f.mparams.push(tp);
@@ -2908,7 +2925,7 @@ private:
         if (no == 0 && m.targs.length == 0) {
             return descs;
         }
-        if (isNative(m.owner, m.member) || c.p.defs[m.owner].isExternClass() || c.p.defs[m.owner].isHandle() || lockBody(m.owner, m.name)) {
+        if (isNative(m.owner, m.member) || c.p.defs[m.owner].isExternClass() || c.p.defs[m.owner].isHandle() || lockBody(m.owner, m.name) || viaMt(m.owner, m)) {
             return descs;
         }
         i64[] tps = versionParams(m.owner, m.member, 0);
@@ -2956,8 +2973,16 @@ private:
         if (c.p.defs[d].kind != DefKind::Class || m.owner == d || c.p.defs[m.owner].kind == DefKind::Class) {
             return none;
         }
-        (bool ok, i64 o2, i64 m2) = dispatch(d, m);
-        if (!ok || c.p.defs[o2].kind != DefKind::Class || c.p.defs[o2].tparams.length > 0) {
+        i64[] all = c.p.instancesOf(mut c.types, d, m.owner);
+        if (all.length != 1) {
+            return none;
+        }
+        (i64 via, i64 m2) = c.p.implOf(mut c.types, d, all[0], m.member);
+        if (m2 < 0) {
+            return none;
+        }
+        i64 o2 = c.types.idOf(via);
+        if (c.p.defs[o2].kind != DefKind::Class || c.p.defs[o2].tparams.length > 0) {
             return none;
         }
         for (MethodInfo x : c.p.defs[o2].methods) {
@@ -4190,36 +4215,89 @@ private:
         return "cres__D_" + m.owner.toString() + "_" + m.member.toString();
     }
 
-    // Fassung der Methode in der Klasse d (dispatch im Interpreter)
-    (bool, i64, i64) dispatch(i64 d, MethodInfo m) mut {
-        i64[] none = [];
-        var namedTy = c.types.named(d, none);
-        MethodInfo[] ms = c.p.methodsOf(mut c.types, namedTy, m.name);
-        // erst Fassungen mit gleich vielen Typ-Parametern und gleicher Art von Ergebnis
-        // (void- und Ergebnisform von Mutex.lock), dann alle
-        for (i32 pass = 0; pass < 2; pass++) {
-            for (MethodInfo x : ms) {
-                // gleiche Parameterzahl und gleicher mut-Modus (Map.at(i64) neben Map.at(K) mut)
-                if (!x.hasBody || x.params.length != m.params.length || x.mutThis != m.mutThis) {
-                    continue;
-                }
-                if (pass == 0 && !Program::sameShape(x, m)) {
-                    continue;
-                }
-                bool ok = true;
-                for (i64 i = 0; i < x.params.length; i++) {
-                    if (x.params[i].mode != m.params[i].mode) {
-                        ok = false;
-                    } else if (!((c.types.unformed(x.params[i].ty) == c.types.unformed(m.params[i].ty)) || c.types.mentionsParam(x.params[i].ty) || c.types.mentionsParam(m.params[i].ty))) {
-                        ok = false;
-                    }
-                }
-                if (ok) {
-                    return (true, x.owner, x.member);
-                }
+    // Landet ein Aufruf der Methode m an einem Objekt der Klasse d in einer anderen Fassung als m
+    // selbst (Program.implOf, wie die Prüfung)?
+    bool redirects(i64 d, MethodInfo m) mut {
+        for (i64 t : c.p.instancesOf(mut c.types, d, m.owner)) {
+            (i64 via, i64 k) = c.p.implOf(mut c.types, d, t, m.member);
+            if (k >= 0 && (via != t || k != m.member)) {
+                return true;
             }
         }
-        return (false, -1, -1);
+        return false;
+    }
+
+    // Die Fälle eines Verteilers der Methode m: je lebender Klasse, deren Aufruf nicht in m selbst
+    // landet. sig: native Signatur des Verteilers (ND_…), "" für D_…; mt: Die Typargumente des
+    // Aufrufs stehen in MT
+    void dispatchCases(mut StringBuilder b, MethodInfo m, string sig, bool mt) mut {
+        if (!subclassesDone) {
+            computeSubclasses();
+        }
+        for (i64 si = 0; si < subclasses[m.owner].length; si++) {
+            i64 d = subclasses[m.owner][si];
+            i64[] all = c.p.instancesOf(mut c.types, d, m.owner);
+            if (all.length > 1 || redirects(d, m)) {
+                b.append("    case " + d.toString() + ": " + choose(d, all, m, sig, mt, false) + "\n");
+            }
+        }
+    }
+
+    // Aufruf der Fassung von m in der Klasse d über einen ihrer Obertypen all, die alle zum Mixin von
+    // m gehören. Bei mehreren entscheiden die Typargumente des Aufrufs (MT), in der Klassentabelle
+    // (table) der Vergleichstyp; passt keiner, gilt der erste.
+    string choose(i64 d, i64[] all, MethodInfo m, string sig, bool mt, bool table) mut {
+        string s = "";
+        for (i64 i = 1; i <= all.length; i++) {
+            i64 t = all[i % all.length];
+            (i64 via, i64 k) = c.p.implOf(mut c.types, d, t, m.member);
+            string go = "return rt_internal(" + cstr("Methode " + m.name + " ohne Rumpf") + ");";
+            if (k >= 0) {
+                go = enter(d, via, k, m, sig, mt);
+            }
+            if (i == all.length) {
+                s = s + go;
+                break;
+            }
+            string[] same = [];
+            for (i64 j = 0; j < c.types.nargs(t); j++) {
+                string x = rtTy(c.types.arg(t, j), d);
+                same.push(table ? "rt_cmp_ty == rt_ty_core(" + x + ")" : "MT[" + (m.tparams.length + j).toString() + "] == " + x);
+            }
+            s = s + "if (" + (table ? "" : "MT && ") + string::join(" && ", same) + ") " + go + " ";
+        }
+        return all.length > 1 ? "{ " + CGen::OBJ_TARGS + s + " }" : s;
+    }
+
+    // Typargumente des Objekts self für rtTy(…, d)
+    static const string OBJ_TARGS = "const RTy** targs = rv_o(self)->targs; int n = rv_o(self)->ntargs; (void)targs; (void)n; ";
+
+    // Aufruf der Fassung k, die der Obertyp via der Klasse d deklariert, aus einem Verteiler der
+    // Methode m. Der Rumpf eines mehrfach importierten Mixins bekommt dessen Typargumente (viaMt).
+    string enter(i64 d, i64 via, i64 k, MethodInfo m, string sig, bool mt) mut {
+        i64 io = c.types.idOf(via);
+        string go = "return cres__M_" + io.toString() + "_" + k.toString() + "(ret, self, args);";
+        if (sig != "") {
+            go = ndCase(io, k, sig, m);
+        }
+        i64 nm = m.tparams.length;
+        if (!twice.contains(io)) {
+            return mt && nm > 0 ? "{ rt_set_mtargs(MT); " + go + " }" : go;
+        }
+        string[] parts = [];
+        for (i64 i = 0; i < nm; i++) {
+            parts.push("(MT ? MT[" + i.toString() + "] : NULL)");
+        }
+        for (i64 a : c.types.args(via)) {
+            parts.push(rtTy(a, d));
+        }
+        string take = mt || nm == 0 ? "" : "const RTy** MT = rt_take_mtargs(); ";
+        return "{ " + CGen::OBJ_TARGS + take + "rt_set_mtargs(" + CGen::targsOf(parts) + "); " + go + " }";
+    }
+
+    // Feld von Laufzeittypen, wie Objekte und Aufrufe es tragen (rt_targs_copy, M48)
+    static string targsOf(string[] parts) {
+        return "rt_targs_copy((const RTy*[]){" + string::join(", ", parts) + "}, " + parts.length.toString() + ")";
     }
 
     // Empfänger ist sicher ein Objekt einer Klasse (kein Grundwert über ein Mixin, kein Typ-Parameter)
@@ -4290,17 +4368,9 @@ private:
         if (!subclassesDone) {
             computeSubclasses();
         }
-        // wie vorher alle lebenden Klassen d mit owner als Obertyp oder d == owner, aufsteigend
-        if (c.p.defs[owner].kind == DefKind::Class && live[owner]) {
-            (bool ok, i64 io, i64 im) = dispatch(owner, found);
-            if (ok && !(io == owner && im == member)) {
-                return true;
-            }
-        }
         for (i64 si = 0; si < subclasses[owner].length; si++) {
             i64 d = subclasses[owner][si];
-            (bool ok, i64 io, i64 im) = dispatch(d, found);
-            if (ok && !(io == owner && im == member)) {
+            if (redirects(d, found)) {
                 return true;
             }
         }
@@ -4318,36 +4388,25 @@ private:
             return;
         }
         string header = "int cres__D_" + owner.toString() + "_" + member.toString() + "(rv* ret, rv self, rv* args)";
+        bool mt = viaMt(owner, found);
         StringBuilder b = new StringBuilder();
         b.append(header + " {\n");
-        b.append("    if (self.tag == RT_OBJ && rv_o(self)->cls) switch (rv_o(self)->cls->id) {\n");
-        i64[] none = [];
-        i64 ownerTy = c.types.named(owner, none);
-        for (i64 d = 0; d < c.p.defs.length; d++) {
-            if (c.p.defs[d].kind != DefKind::Class || !live[d]) {
-                continue;
-            }
-            i64 dt = c.types.named(d, none);
-            bool sub = d == owner;
-            for (i64 s : c.p.supertypes(mut c.types, dt)) {
-                if (c.types.kind(s) == TK::Named && c.types.idOf(s) == owner) {
-                    sub = true;
-                }
-            }
-            if (!sub) {
-                continue;
-            }
-            (bool ok, i64 io, i64 im) = dispatch(d, found);
-            if (ok && !(io == owner && im == member)) {
-                b.append("    case " + d.toString() + ": return cres__M_" + io.toString() + "_" + im.toString() + "(ret, self, args);\n");
-            }
+        if (mt) {
+            b.append("    const RTy** MT = rt_take_mtargs();\n");
         }
+        b.append("    if (self.tag == RT_OBJ && rv_o(self)->cls) switch (rv_o(self)->cls->id) {\n");
+        dispatchCases(mut b, found, "", mt);
         b.append("    default: break;\n    }\n");
-        // M50 (R-4.50): Tupel erfüllen Equatable, Hashable und Comparable wie Grundwerte. Die
-        // Prüfung steht hinter der Verteilung nach der Klasse (M61): Ein Objekt ist der
-        // häufige Fall, und für ein Objekt trifft sie nie zu.
-        b.append("    if (rt_is_prim(self) || self.tag == RT_TUP) { int h; int st = rt_prim_mixin(ret, " + cstr(found.name) + ", self, args, &h); if (h) return st; }\n");
+        // M50 (R-4.50): Tupel erfüllen Equatable, Hashable und Comparable wie Grundwerte, ebenso
+        // Enums ohne Daten (R-13.6, R-13.8). Die Prüfung steht hinter der Verteilung nach der Klasse
+        // (M61): Ein Objekt ist der häufige Fall, und für ein Objekt trifft sie nie zu. Ein Tupel
+        // vergleicht seine Elemente im Typ, über den der Aufruf das Mixin erreicht.
+        string cmpTy = mt && severalCmp ? "rt_cmp_ty = MT ? rt_ty_core(MT[" + found.tparams.length.toString() + "]) : NULL; " : "";
+        b.append("    if (rt_is_prim(self) || self.tag == RT_TUP || self.tag == RT_ENUM) { int h; " + cmpTy + "int st = rt_prim_mixin(ret, " + cstr(found.name) + ", self, args, &h); if (h) return st; }\n");
         if (found.hasBody) {
+            if (mt) {
+                b.append("    rt_set_mtargs(MT);\n");
+            }
             b.append("    return cres__M_" + owner.toString() + "_" + member.toString() + "(ret, self, args);\n");
         } else {
             b.append("    return rt_internal(" + cstr("Methode " + found.name + " ohne Rumpf") + ");\n");
@@ -4395,26 +4454,7 @@ private:
         StringBuilder b = new StringBuilder();
         b.append(header + " {\n");
         b.append("    if (self.tag == RT_OBJ && rv_o(self)->cls) switch (rv_o(self)->cls->id) {\n");
-        i64[] none = [];
-        for (i64 d = 0; d < c.p.defs.length; d++) {
-            if (c.p.defs[d].kind != DefKind::Class || !live[d]) {
-                continue;
-            }
-            i64 dt = c.types.named(d, none);
-            bool sub = d == owner;
-            for (i64 s : c.p.supertypes(mut c.types, dt)) {
-                if (c.types.kind(s) == TK::Named && c.types.idOf(s) == owner) {
-                    sub = true;
-                }
-            }
-            if (!sub) {
-                continue;
-            }
-            (bool ok, i64 io, i64 im) = dispatch(d, found);
-            if (ok && !(io == owner && im == member)) {
-                b.append("    case " + d.toString() + ": " + ndCase(io, im, sig, found) + "\n");
-            }
-        }
+        dispatchCases(mut b, found, sig, false);
         b.append("    default: break;\n    }\n");
         if (found.hasBody) {
             b.append("    " + ndCase(owner, member, sig, found) + "\n");
@@ -4469,16 +4509,39 @@ private:
 
     // ================================================================ Tabellen
 
-    string methodRef(i64 d, string name, i64 nparams) mut {
-        i64[] none = [];
-        var namedTy = c.types.named(d, none);
-        MethodInfo[] ms = c.p.methodsOf(mut c.types, namedTy, name);
-        for (MethodInfo m : ms) {
-            if (m.params.length == nparams && m.hasBody) {
-                return "cres__M_" + m.owner.toString() + "_" + m.member.toString();
+    // Eintrag der Klasse d für die Methode name des Obertyps over (equals, compareTo, hash,
+    // describe): die Fassung, die auch ein Aufruf über diesen Obertyp erreicht; NULL ohne. Importiert
+    // d das Mixin mit verschiedenen Typargumenten, wählt eine eigene Funktion nach dem Vergleichstyp.
+    string methodRef(i64 d, string over, string name) mut {
+        i64 od = c.p.lookupFull(over);
+        if (od < 0) {
+            return "NULL";
+        }
+        MethodInfo? r = null;
+        for (MethodInfo x : c.p.defs[od].methods) {
+            if (r == null && x.name == name) {
+                r = x.copied();
             }
         }
-        return "NULL";
+        i64[] all = c.p.instancesOf(mut c.types, d, od);
+        if (r == null || all.length == 0) {
+            return "NULL";
+        }
+        if (all.length == 1) {
+            (i64 via, i64 k) = c.p.implOf(mut c.types, d, all[0], r.member);
+            if (k < 0) {
+                return "NULL";
+            }
+            i64 io = c.types.idOf(via);
+            if (!twice.contains(io)) {
+                return "cres__M_" + io.toString() + "_" + k.toString();
+            }
+        }
+        string fn = "cres__T_" + d.toString() + "_" + name;
+        string header = "int " + fn + "(rv* ret, rv self, rv* args)";
+        string body = choose(d, all, r, "", false, true);
+        addFunc(header + " {\n    " + body + "\n}\n\n", header);
+        return fn;
     }
 
     void genTables() mut {
@@ -4557,7 +4620,7 @@ private:
                 t.append("static const int32_t FD_" + d.toString() + "[] = { " + fd + "0 };\n");
                 fdRef = "FD_" + d.toString();
             }
-            t.append("const RClass cres__CL_" + d.toString() + " = { " + d.toString() + ", " + cstr(dn) + ", " + cstr(full) + ", " + baseRef + ", " + layouts[d].nrv.toString() + ", " + layouts[d].rvFirst.toString() + ", " + ns.toString() + ", SU_" + d.toString() + ", " + dtor + ", cres__I_" + d.toString() + ", " + copyRef + ", " + methodRef(d, "equals", 1) + ", " + methodRef(d, "compareTo", 1) + ", " + methodRef(d, "hash", 0) + ", " + methodRef(d, "describe", 0) + ", " + nat + ", " + fdRef + ", " + defaultCtor(d) + ", " + tmapFn(d) + ", " + layouts[d].nraw.toString() + ", " + layouts[d].rawFirst.toString() + ", " + layouts[d].names.length.toString() + " };\n");
+            t.append("const RClass cres__CL_" + d.toString() + " = { " + d.toString() + ", " + cstr(dn) + ", " + cstr(full) + ", " + baseRef + ", " + layouts[d].nrv.toString() + ", " + layouts[d].rvFirst.toString() + ", " + ns.toString() + ", SU_" + d.toString() + ", " + dtor + ", cres__I_" + d.toString() + ", " + copyRef + ", " + methodRef(d, "cres.core.Equatable", "equals") + ", " + methodRef(d, "cres.core.Comparable", "compareTo") + ", " + methodRef(d, "cres.core.Hashable", "hash") + ", " + methodRef(d, "cres.core.Exception", "describe") + ", " + nat + ", " + fdRef + ", " + defaultCtor(d) + ", " + tmapFn(d) + ", " + layouts[d].nraw.toString() + ", " + layouts[d].rawFirst.toString() + ", " + layouts[d].names.length.toString() + " };\n");
         }
         // Verzeichnisse
         t.append("const REnumDef* const rt_enums[] = {\n");
@@ -4579,6 +4642,10 @@ private:
         }
         t.append("    NULL };\n");
         t.append("const int32_t rt_def_count = " + n.toString() + ";\n");
+        t.append("const int rt_several = " + (severalCmp ? "1" : "0") + ";\n");
+        i64 mapDef = c.p.lookupFull("cres.collections.Map");
+        i64 setDef = c.p.lookupFull("cres.collections.Set");
+        t.append("const int32_t rt_map_def = " + mapDef.toString() + ", rt_set_def = " + setDef.toString() + ";\n");
         i64 entry = c.p.lookupFull("cres.collections.Entry");
         i64 file = c.p.lookupFull("cres.io.File");
         i64 os = c.p.lookupFull("cres.env.Os");
@@ -4619,7 +4686,9 @@ private:
     }
 
     // Typargumente einer Basisklasse oder eines Mixins aus Sicht der Klasse d (tmap im
-    // Interpreter): Funktion TM_d(targs, n, c, idx); NULL, wenn d keine generischen Obertypen hat
+    // Interpreter): Funktion TM_d(targs, n, c, idx); NULL, wenn d keine generischen Obertypen hat.
+    // Importiert d ein Mixin mit verschiedenen Typargumenten, stehen sie hintereinander, in der
+    // Reihenfolge von supers (rt_has_type).
     string tmapFn(i64 d) mut {
         i64[] ownArgs = [];
         for (i64 tp : c.p.defs[d].tparams) {
@@ -4628,14 +4697,25 @@ private:
         StringBuilder b = new StringBuilder();
         bool any = false;
         i64 self = c.types.named(d, ownArgs);
-        for (i64 s : c.p.supertypes(mut c.types, self)) {
-            if (c.types.kind(s) != TK::Named || c.types.nargs(s) == 0) {
+        i64[] sups = c.p.supertypes(mut c.types, self);
+        i64[] seen = [];
+        for (i64 s : sups) {
+            i64 sd = c.types.kind(s) == TK::Named && c.types.nargs(s) > 0 ? c.types.idOf(s) : -1;
+            if (sd < 0 || seen.contains(sd)) {
                 continue;
             }
             any = true;
-            b.append("    if (c == " + c.types.idOf(s).toString() + ") switch (idx) {\n");
-            for (i64 i = 0; i < c.types.nargs(s); i++) {
-                b.append("    case " + i.toString() + ": return " + tyFrom(c.types.arg(s, i), d) + ";\n");
+            seen.push(sd);
+            b.append("    if (c == " + sd.toString() + ") switch (idx) {\n");
+            i64 at = 0;
+            for (i64 t : sups) {
+                if (c.types.kind(t) != TK::Named || c.types.idOf(t) != sd) {
+                    continue;
+                }
+                for (i64 a : c.types.args(t)) {
+                    b.append("    case " + at.toString() + ": return " + rtTy(a, d) + ";\n");
+                    at++;
+                }
             }
             b.append("    default: return NULL;\n    }\n");
         }
@@ -4647,42 +4727,57 @@ private:
         return "cres__TM_" + d.toString();
     }
 
-    // Laufzeittyp aus den Typargumenten (targs, n) der Klasse d
-    string tyFrom(i64 t0, i64 d) {
-        i64 fm = t0;
-        while (c.types.kind(fm) == TK::Nullable) {
-            fm = c.types.arg(fm, 0);
+    // C-Ausdruck für den Laufzeittyp zu t. from >= 0: Die Typ-Parameter gehören der Klasse from und
+    // stehen in targs (n Stück); sonst sind es die der laufenden Funktion (paramTy)
+    string rtTy(i64 t, i64 from) {
+        TK k = c.types.kind(t);
+        if (k == TK::Prim) {
+            return "&rt_ty_prims[" + CGen::ctag(c.types.rawPrim(t)) + "]";
         }
-        if (c.types.kind(fm) == TK::Shared || c.types.kind(fm) == TK::Weak) {
-            return "rt_ty_formed(" + tyFrom(c.types.arg(fm, 0), d) + ")";
-        }
-        i64 t = c.types.core(t0);
-        if (c.types.kind(t) == TK::Prim) {
-            return "rt_ty(2, 0, 0, NULL)";
-        }
-        if (c.types.kind(t) == TK::Tuple && c.types.nargs(t) <= 16) {
-            string targs = "";
-            for (i64 a : c.types.args(t)) {
-                targs = targs + ", " + tyFrom(a, d);
+        if (k == TK::Param) {
+            i64 id = c.types.idOf(t);
+            if (from < 0) {
+                return paramTy(id);
             }
-            return "rt_tyt(" + c.types.nargs(t).toString() + targs + ")";
+            i64 at = Program::indexOfInt(c.p.defs[from].tparams, id);
+            return at < 0 ? "NULL" : "(" + at.toString() + " < n ? targs[" + at.toString() + "] : NULL)";
         }
-        if (c.types.kind(t) == TK::Param) {
-            for (i64 i = 0; i < c.p.defs[d].tparams.length; i++) {
-                if (c.p.defs[d].tparams[i] == c.types.idOf(t)) {
-                    return "(" + i.toString() + " < n ? targs[" + i.toString() + "] : NULL)";
-                }
-            }
+        if (k == TK::Nullable) {
+            return "rt_ty_nullable(" + rtTy(c.types.arg(t, 0), from) + ")";
+        }
+        string kind = CGen::rtKind(k);
+        if (kind == "") {
             return "NULL";
         }
-        if (c.types.kind(t) == TK::Named) {
-            string args = "";
-            for (i64 a : c.types.args(t)) {
-                args = args + ", " + tyFrom(a, d);
-            }
-            return "rt_tyv(" + c.types.idOf(t).toString() + ", " + c.types.nargs(t).toString() + args + ")";
+        string def = "0";
+        if (k == TK::Named) {
+            def = c.types.idOf(t).toString();
+        } else if (k == TK::Array) {
+            def = c.types.size(t).toString() + "LL";
         }
-        return "rt_ty(0, 0, 0, NULL)";
+        string[] parts = [];
+        for (i64 i = 0; i < c.types.nargs(t); i++) {
+            string x = rtTy(c.types.arg(t, i), from);
+            Mode md = k == TK::Func && i < c.types.nmodes(t) ? c.types.mode(t, i) : Mode::Read;
+            if (md != Mode::Read) {
+                x = CGen::rtTyOf(md == Mode::Mut ? "RTK_MUT" : "RTK_OWN", "0", [x]);
+            }
+            parts.push(x);
+        }
+        return CGen::rtTyOf(kind, def, parts);
+    }
+
+    // Art des Laufzeittyps; "" für einen Typ, den es zur Laufzeit nicht gibt
+    static string rtKind(TK k) {
+        TK[] kinds = [TK::Named, TK::Tuple, TK::Shared, TK::Weak, TK::Vector, TK::Array, TK::Slice, TK::Func, TK::Void];
+        string[] names = ["RTK_NAMED", "RTK_TUPLE", "RTK_SHARED", "RTK_WEAK", "RTK_VECTOR", "RTK_ARRAY", "RTK_SLICE", "RTK_FUNC", "RTK_VOID"];
+        i64? at = kinds.indexOf(k);
+        return at != null ? names[at] : "";
+    }
+
+    static string rtTyOf(string kind, string def, string[] parts) {
+        string args = parts.length == 0 ? "NULL" : "(const RTy*[]){" + string::join(", ", parts) + "}";
+        return "rt_ty(" + kind + ", " + def + ", " + parts.length.toString() + ", " + args + ")";
     }
 
     string clsRef(i64 d) {
@@ -5761,12 +5856,8 @@ private:
         if (c.types.kind(t) == TK::Vector || c.types.kind(t) == TK::Array || c.types.kind(t) == TK::Slice) {
             return isSharedTy(c.types.arg(t, 0));
         }
-        for (MethodInfo m : c.p.methodsOf(mut c.types, t, mutable ? "atMut" : "at")) {
-            if (m.params.length == 1 && m.ret.kind != RetKind::Void && isSharedTy(m.ret.ty)) {
-                return true;
-            }
-        }
-        return false;
+        i64 el = c.p.iteratedBy(mut c.types, t, mutable);
+        return el >= 0 && isSharedTy(el);
     }
 
     // M40: Elemente eines Vektors, Arrays oder Bereichs mit Grundtyp oder string
@@ -5808,10 +5899,10 @@ private:
     void forIterable(i64 d, string coll, Node nameNode, Node body, string end, bool mutable, i64 elemTy, i64 recvTy) mut {
         string name = nameNode.text;
         i64 cursorTy = iterCursor(d);
-        string begin = iterMethod(d, "begin", 0, -1);
-        string done = iterMethod(d, "done", 1, cursorTy);
-        string next = iterMethod(d, "next", 1, cursorTy);
-        string at = iterMethod(d, mutable ? "atMut" : "at", 1, cursorTy);
+        string begin = iterMethod(d, "begin");
+        string done = iterMethod(d, "done");
+        string next = iterMethod(d, "next");
+        string at = iterMethod(d, mutable ? "atMut" : "at");
         string cur = tmp();
         string res = tmp();
         string a1 = tmp();
@@ -5855,12 +5946,12 @@ private:
         string ndone = "";
         string nnext = "";
         if (!noCompact && recvTy >= 0 && c.types.kind(recvTy) == TK::Named && cursorTy >= 0 && nkindOf(cursorTy) == "i" && c.types.rawPrim(cursorTy) == "i64") {
-            nbegin = iterDirect(d, recvTy, "begin", 0, -1, "i");
-            ndone = iterDirect(d, recvTy, "done", 1, cursorTy, "ib");
-            nnext = iterDirect(d, recvTy, "next", 1, cursorTy, "ii");
+            nbegin = iterDirect(d, recvTy, "begin", "i");
+            ndone = iterDirect(d, recvTy, "done", "ib");
+            nnext = iterDirect(d, recvTy, "next", "ii");
         }
         if (nbegin != "" && ndone != "" && nnext != "") {
-            string atv = iterDirect(d, recvTy, mutable ? "atMut" : "at", 1, cursorTy, "");
+            string atv = iterDirect(d, recvTy, mutable ? "atMut" : "at", "");
             if (atv != "") {
                 at = atv;
             }
@@ -5951,15 +6042,11 @@ private:
         if (cn != "Map" && cn != "Set") {
             return "";
         }
-        i64[] none = [];
-        var namedTy = c.types.named(d, none);
         string[] names = ["begin", "done", "next", "at"];
         for (string nm : names) {
-            MethodInfo[] ms = c.p.methodsOf(mut c.types, namedTy, nm);
-            for (i64 i = 0; i < ms.length; i++) {
-                if (!isNative(ms[i].owner, ms[i].member) || overridden(ms[i].owner, ms[i].member)) {
-                    return "";
-                }
+            MethodInfo? m = c.p.iterMethodOf(mut c.types, d, nm);
+            if (m == null || !isNative(m.owner, m.member) || overridden(m.owner, m.member)) {
+                return "";
             }
         }
         return cn;
@@ -5968,29 +6055,9 @@ private:
     // M48: Cursor-Methode name der Klasse d am Empfänger mit dem Typ recvTy ohne Verteiler:
     // mit want die native Fassung (cres__N_…), wenn ihre Signatur want ist; mit want == "" die
     // Fassung zur Belegung der Typ-Parameter (cres__M_…_S_…). "" ohne solche Fassung.
-    string iterDirect(i64 d, i64 recvTy, string name, i64 nparams, i64 cursorTy, string want) mut {
-        i64[] none = [];
-        var namedTy = c.types.named(d, none);
-        MethodInfo[] ms = c.p.methodsOf(mut c.types, namedTy, name);
-        i64 pick = -1;
-        for (i64 i = 0; i < ms.length; i++) {
-            ref MethodInfo m = ms[i];
-            if (m.params.length != nparams || (m.mutThis && name != "atMut")) {
-                continue;
-            }
-            if (nparams == 0 || cursorTy < 0 || c.types.core(m.params[0].ty) == c.types.core(cursorTy)) {
-                pick = i;
-                break;
-            }
-            if (pick < 0) {
-                pick = i;
-            }
-        }
-        if (pick < 0) {
-            return "";
-        }
-        ref MethodInfo m = ms[pick];
-        if (!m.hasBody || m.isStatic || m.tparams.length > 0 || m.targs.length > 0 || overridden(m.owner, m.member) || isNative(m.owner, m.member)) {
+    string iterDirect(i64 d, i64 recvTy, string name, string want) mut {
+        MethodInfo? m = c.p.iterMethodOf(mut c.types, d, name);
+        if (m == null || !m.hasBody || overridden(m.owner, m.member) || isNative(m.owner, m.member)) {
             return "";
         }
         string[] vd = versionDescsTy(m, recvTy);
@@ -6018,42 +6085,16 @@ private:
 
     // Cursortyp der Klasse d: Ergebnis von begin(); -1 ohne
     i64 iterCursor(i64 d) mut {
-        i64[] none = [];
-        var namedTy = c.types.named(d, none);
-        MethodInfo[] ms = c.p.methodsOf(mut c.types, namedTy, "begin");
-        for (MethodInfo m : ms) {
-            if (m.params.length == 0 && m.ret.kind != RetKind::Void) {
-                return m.ret.ty;
-            }
-        }
-        return -1;
+        MethodInfo? m = c.p.iterMethodOf(mut c.types, d, "begin");
+        return m == null ? -1 : m.ret.ty;
     }
 
-    // Methode name der Klasse d für for (R-13.10) mit nparams Parametern: unter Überladungen
-    // (R-7.17) die mit dem Cursortyp als Parameter, sonst die erste mit passender Zahl. Nur
-    // atMut darf mut sein.
-    string iterMethod(i64 d, string name, i64 nparams, i64 cursorTy) mut {
-        i64[] none = [];
-        var namedTy = c.types.named(d, none);
-        MethodInfo[] ms = c.p.methodsOf(mut c.types, namedTy, name);
-        i64 pick = -1;
-        for (i64 i = 0; i < ms.length; i++) {
-            ref MethodInfo m = ms[i];
-            if (m.params.length != nparams || (m.mutThis && name != "atMut")) {
-                continue;
-            }
-            if (nparams == 0 || cursorTy < 0 || c.types.core(m.params[0].ty) == c.types.core(cursorTy)) {
-                pick = i;
-                break;
-            }
-            if (pick < 0) {
-                pick = i;
-            }
-        }
-        if (pick < 0) {
+    // Methode name der Klasse d für for (R-13.10)
+    string iterMethod(i64 d, string name) mut {
+        MethodInfo? m = c.p.iterMethodOf(mut c.types, d, name);
+        if (m == null) {
             return "rt_no_method";
         }
-        ref MethodInfo m = ms[pick];
         // Ohne Rumpf (statischer Typ ist ein Mixin, etwa this in Iterable.any) und bei einer
         // überschriebenen Methode über den Verteiler: die Klasse des Werts entscheidet, wie im
         // Interpreter (for_iterable)
@@ -6394,7 +6435,12 @@ private:
                 pre = "if (st == ST_THROW) { if";
                 first = false;
             }
-            emit(pre + " (rt_catch_matches(" + cd.toString() + ")) {");
+            string fits = "rt_catch_matches(" + cd.toString() + ")";
+            if (genericClass(ct)) {
+                // R-9.7: auch die Typargumente müssen passen
+                fits = "rt_has_type(rt_exc, " + rtTyExpr(ct) + ")";
+            }
+            emit(pre + " (" + fits + ") {");
             emit("st = ST_OK;");
             pushScope();
             i64 x = declare(cc.kids[1].text);
@@ -7919,7 +7965,7 @@ private:
         if (found == null || (needBody && !found.hasBody) || found.tparams.length > 0) {
             return "";
         }
-        if (classMt(owner, found)) {
+        if (ownerMt(owner, found)) {
             return "";
         }
         return sigOf(found);
@@ -10196,7 +10242,13 @@ private:
                 d = classOf(t);
             }
             string r = tmp();
-            emit(r + " = (" + v + ".tag == RT_OBJ && rt_is_subclass(rv_o(" + v + ")->cls, " + d.toString() + ")) ? rv_view(" + v + ") : rv_null();");
+            string fits = "(" + v + ".tag == RT_OBJ && rt_is_subclass(rv_o(" + v + ")->cls, " + d.toString() + "))";
+            if (genericClass(t)) {
+                // R-4.23, R-4.43: auch die Typargumente müssen passen
+                i64 ct = c.types.core(t);
+                fits = "rt_has_type(" + v + ", " + rtTyExpr(ct) + ")";
+            }
+            emit(r + " = " + fits + " ? rv_view(" + v + ") : rv_null();");
             return r;
         }
         if (k == "coalesce") {
@@ -10589,8 +10641,8 @@ private:
         bool cmp = eq || op == "<" || op == ">" || op == "<=" || op == ">=";
         // R-4.24, R-13.7: Ein Vergleich von Objekten ist ein Aufruf (equals, compareTo). Der linke
         // Operand ist wie der Empfänger gesperrt, solange der rechte ausgewertet wird, und beide,
-        // solange der Vergleich läuft
-        bool objs = cmp && objectOperand(l) && objectOperand(y);
+        // solange der Vergleich läuft. Der rechte ist das Argument, nicht immer selbst ein Objekt.
+        bool objs = cmp && objectOperand(l) && !Checker::isNullLit(y);
         bool runs = cmp && (objs || runsCode(y));
         i64 capAt = f.capIds.length;
         i64 heldAt = f.heldLocks.length;
@@ -10603,9 +10655,18 @@ private:
         i64 heldY = f.heldLocks.length;
         bool lentY = beginOperand(y, objs);
         string b = eval(y);
+        i64 to = objs ? storeOf(y) : -1;
+        if (to >= 0 && c.types.kind(to) == TK::Prim) {
+            // das T von Equatable<T> bzw. Comparable<T>, wie die Prüfung es bestimmt hat
+            convertFrom(b, to, y);
+        }
         tempOf(b, y);
         string labY = lentY ? beginLock(y, capAt) : "";
         if (cmp) {
+            if (objs && severalCmp) {
+                i64 lt = typeOf(l);
+                setCmpTy(to >= 0 ? to : lt);
+            }
             string bi = intTmp();
             call((eq ? "rt_equal(&" : "rt_compare(&") + bi + ", " + a + ", " + b + ")");
             if (op == "==") {
@@ -10621,6 +10682,13 @@ private:
         }
         call("rt_arith(&" + r + ", " + arithOp(op) + ", " + a + ", " + b + ")");
         return r;
+    }
+
+    // Vergleichstyp für den nächsten Vergleich der Laufzeit (rt_cmp_ty); nur nötig, wenn eine Klasse
+    // Equatable oder Comparable mit verschiedenen Typargumenten importiert
+    void setCmpTy(i64 t) mut {
+        string x = t < 0 ? "NULL" : rtTyExpr(t);
+        emit("rt_cmp_ty = rt_ty_core(" + x + ");");
     }
 
     bool isStringType(i64 t) {
@@ -11043,77 +11111,31 @@ private:
         for (i64 a : c.types.args(t)) {
             parts.push(rtTyExpr(a));
         }
-        i64 n = parts.length;
-        string arr = "TA" + f.labels.toString();
-        f.labels++;
-        // M52: ein lokales Feld (rt_targs_copy kopiert es); ein static-Feld beschrieben Threads,
-        // die dasselbe new ausführen, zugleich (ThreadSanitizer)
-        emit("const RTy* " + arr + "[" + n.toString() + "];");
-        for (i64 i = 0; i < n; i++) {
-            emit(arr + "[" + i.toString() + "] = " + parts[i] + ";");
-        }
-        return "(const RTy**)rt_targs_copy(" + arr + ", " + n.toString() + "), " + n.toString();
+        return CGen::targsOf(parts) + ", " + parts.length.toString();
     }
 
-    // Laufzeittyp; Typ-Parameter über die Typargumente von this
-    string rtTyExpr(i64 t0) mut {
-        i64 ts = substOf(t0);
-        // M63: unter shared oder weak ist jeder Typ kopierbar (R-5.26); ? ändert daran nichts
-        i64 fm = ts;
-        while (c.types.kind(fm) == TK::Nullable) {
-            fm = c.types.arg(fm, 0);
+    // Laufzeittyp zu t in der laufenden Funktion, in einer Fassung mit deren Belegung
+    string rtTyExpr(i64 t) mut {
+        i64 ts = substOf(t);
+        return rtTy(ts, -1);
+    }
+
+    // Laufzeittyp des Typ-Parameters id: aus den Typargumenten, die der laufenden Funktion übergeben
+    // wurden (mtExpr), sonst aus denen von this
+    string paramTy(i64 id) {
+        i64 pi = paramIndex(id);
+        string ofThis = pi < 0 || f.thisExpr == "" ? "NULL" : "rt_targ(" + f.thisExpr + ", " + f.cls.toString() + ", " + pi.toString() + ")";
+        i64 at = f.mtExpr == "" ? -1 : Program::indexOfInt(f.mparams, id);
+        return at < 0 ? ofThis : "(" + f.mtExpr + " ? " + f.mtExpr + "[" + at.toString() + "] : " + ofThis + ")";
+    }
+
+    // Klasse mit Typargumenten (auch nullbar oder geliehen)?
+    bool genericClass(i64 t) {
+        if (t < 0) {
+            return false;
         }
-        if (c.types.kind(fm) == TK::Shared || c.types.kind(fm) == TK::Weak) {
-            var inner = c.types.arg(fm, 0);
-            string ix = rtTyExpr(inner);
-            return "rt_ty_formed(" + ix + ")";
-        }
-        i64 t = c.types.core(ts);
-        if (c.types.kind(t) == TK::Prim) {
-            return "rt_ty(2, 0, 0, NULL)";
-        }
-        if (c.types.kind(t) == TK::Tuple) {
-            string tarr = "TB" + f.labels.toString();
-            f.labels++;
-            string tlen = c.types.nargs(t).toString();
-            emit("const RTy* " + tarr + "[" + tlen + "];");
-            for (i64 i = 0; i < c.types.nargs(t); i++) {
-                var tArg = c.types.arg(t, i);
-                string x = rtTyExpr(tArg);
-                emit(tarr + "[" + i.toString() + "] = " + x + ";");
-            }
-            return "rt_ty(4, 0, " + tlen + ", " + tarr + ")";
-        }
-        if (c.types.kind(t) == TK::Param && f.mtExpr != "") {
-            for (i64 i = 0; i < f.mparams.length; i++) {
-                if (f.mparams[i] == c.types.idOf(t)) {
-                    return "(" + f.mtExpr + " ? " + f.mtExpr + "[" + i.toString() + "] : NULL)";
-                }
-            }
-        }
-        if (c.types.kind(t) == TK::Param) {
-            string self0 = f.thisExpr;
-            if (self0 == "") {
-                self0 = "rv_null()";
-            }
-            return "rt_targ(" + self0 + ", " + f.cls.toString() + ", " + paramIndex(c.types.idOf(t)).toString() + ")";
-        }
-        if (c.types.kind(t) == TK::Named) {
-            if (c.types.nargs(t) == 0) {
-                return "rt_ty(1, " + c.types.idOf(t).toString() + ", 0, NULL)";
-            }
-            string arr = "TB" + f.labels.toString();
-            f.labels++;
-            string len = c.types.nargs(t).toString();
-            emit("const RTy* " + arr + "[" + len + "];");
-            for (i64 i = 0; i < c.types.nargs(t); i++) {
-                var tArg = c.types.arg(t, i);
-                string x = rtTyExpr(tArg);
-                emit(arr + "[" + i.toString() + "] = " + x + ";");
-            }
-            return "rt_ty(1, " + c.types.idOf(t).toString() + ", " + c.types.nargs(t).toString() + ", " + arr + ")";
-        }
-        return "rt_ty(0, 0, 0, NULL)";
+        i64 k = c.types.core(t);
+        return c.types.kind(k) == TK::Named && c.types.nargs(k) > 0;
     }
 
     i64 paramIndex(i64 pid) {
@@ -11270,6 +11292,13 @@ private:
                 // M31: wie push
                 call("rt_bm_pop(&" + r + ", " + recv + ", " + arr + ")");
             } else if (bid != "") {
+                if (severalCmp && calls) {
+                    // die Suche und sort vergleichen Elemente (R-13.16)
+                    i64 vt = typeOf(o);
+                    i64 vc = vt < 0 ? -1 : c.types.core(vt);
+                    i64 et = vc >= 0 && c.types.nargs(vc) == 1 ? c.types.arg(vc, 0) : -1;
+                    setCmpTy(et);
+                }
                 call("rt_bm(&" + r + ", " + recv + ", " + bid + ", " + argsNode.kids.length.toString() + ", " + arr + ")");
             } else {
                 call("rt_builtin_method(&" + r + ", " + recv + ", " + cstr(t.name) + ", " + argsNode.kids.length.toString() + ", " + arr + ")");
@@ -11716,7 +11745,8 @@ private:
         // Eine eingebaute statische Methode nimmt die Typargumente nicht entgegen (M33: sonst
         // bliebe je Aufruf von Vectors::dropSlot eine Kopie liegen)
         bool withCls = classMt(m.owner, m);
-        if ((m.targs.length > 0 || withCls) && !(m.isStatic && isNative(m.owner, m.member))) {
+        bool withVia = viaMt(m.owner, m);
+        if ((m.targs.length > 0 || withCls || withVia) && !(m.isStatic && isNative(m.owner, m.member))) {
             // Typargumente der generischen Methode für den Aufruf (R-7.26)
             string[] parts = [];
             for (i64 ta : m.targs) {
@@ -11734,13 +11764,14 @@ private:
                     }
                 }
             }
-            string ma = "MA" + f.labels.toString();
-            f.labels++;
-            emit("const RTy* " + ma + "[" + parts.length.toString() + "];");
-            for (i64 i = 0; i < parts.length; i++) {
-                emit(ma + "[" + i.toString() + "] = " + parts[i] + ";");
+            if (withVia) {
+                // dahinter die, mit denen der Empfänger das Mixin importiert (R-7.20)
+                for (i64 i = 0; i < c.p.defs[m.owner].tparams.length; i++) {
+                    i64 a = m.via >= 0 && i < c.types.nargs(m.via) ? c.types.arg(m.via, i) : -1;
+                    parts.push(a < 0 ? "NULL" : rtTyExpr(a));
+                }
             }
-            emit("rt_set_mtargs(rt_targs_copy(" + ma + ", " + parts.length.toString() + "));");
+            emit("rt_set_mtargs(" + CGen::targsOf(parts) + ");");
         }
         emit("st = " + fn + "(&" + r + ", " + rview + ", " + arr + ");");
         flushBack(arr);

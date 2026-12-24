@@ -1726,7 +1726,7 @@ public:
         if (v.k == Tag::TUPLE) {
             return tupleHash(mut it, v);
         }
-        if (v.k < Tag::OBJ || v.k == Tag::TUPLE) {
+        if (v.k < Tag::OBJ || v.k == Tag::TUPLE || v.k == Tag::ENUM) {
             shared Val[] none = [];
             shared Val? r = Builtins::primMixin(mut it, "hash", v, none);
             if (r != null) {
@@ -1742,7 +1742,7 @@ public:
         if (o == null || o.cls < 0) {
             return 0;
         }
-        i64 code = Ops::findMethod(mut it, o.cls, "hash", 0);
+        i64 code = it.hasher(o.cls);
         if (code < 0) {
             return 0;
         }
@@ -1893,6 +1893,9 @@ public:
             if (hit >= 0) {
                 return hit;
             }
+        }
+        if (it.c.severalCmp) {
+            it.cmpTy = it.firstArgOf(o, map ? "cres.collections.Map" : "cres.collections.Set");
         }
         i64[] cands = [];
         {

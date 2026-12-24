@@ -16,7 +16,7 @@ Das Referenzmodell `fr-model/places/model.py` leitet die Urteile der Kombination
 
 | Aussage | Inhalt | Pflichten |
 |---|---|---|
-| R-4.23/a | `e as C` prüft zur Laufzeit, ob das Objekt, das `e` bezeichnet, den Typ `C` oder einen Untertyp davon hat. | Laufzeit |
+| R-4.23/a | `e as C` prüft zur Laufzeit, ob das Objekt, das `e` bezeichnet, den Typ `C` mit dessen Typargumenten oder einen Untertyp davon hat. | Laufzeit |
 | R-4.23/b | `C` ist ein Klassen- oder Mixin-Typ ohne `?` und echter Untertyp des statischen Typs von `e`; sonst ist der Ausdruck ein Fehler. | angenommen, abgelehnt |
 | R-4.23/c | Ist `e` ein Ort, ist das Ergebnis ein Borrow vom Typ `C?`; es gilt für Kapitel 5 als Borrow auf `e`. | angenommen, abgelehnt |
 | R-4.23/d | Hat `e` den Typ `shared D`, ist das Ergebnis `shared C?`; ein ausdrücklich `shared`-Ziel oder `var` erhöht den Zähler. | Laufzeit |

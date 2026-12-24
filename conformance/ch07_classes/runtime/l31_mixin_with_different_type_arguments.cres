@@ -1,0 +1,220 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.20, R-7.21, R-7.22, R-7.26
+// Erwartet: Ausgabe "tx\n3\ni1i2\nsasb\nsub 1 2\nsasb\ni3i4\nsqsq\nsrsr\nsub 5 5\nt5t5\nv2v2\ntext x number 7\nnumber 8 text y\ni9 1\nsz 2\ntx\n3\nany text\nany number"; Exit-Code 0
+// Eine Klasse importiert ein Mixin mit zwei verschiedenen Typargumenten. Eine Methode mit Rumpf
+// kennt darin die Typargumente, über die der Aufruf sie erreicht: für new T(), für den Aufruf
+// einer Anforderung, für eine generische Methode und für einen Downcast.
+class Text {
+public:
+    string s = "x";
+    string t = "tx";
+}
+
+class Three {
+public:
+    i64 a = 1;
+    i64 b = 2;
+    i64 c = 3;
+}
+
+mixin Maker<T : new()> {
+    T make(T like) {
+        return new T();
+    }
+
+    T again(T like) {
+        return make(like);
+    }
+}
+
+class Factory {
+    import Maker<Text>;
+    import Maker<Three>;
+public:
+    i32 n = 1;
+}
+
+mixin Handler<T> {
+    string handle(T x);
+
+    virtual string both(T x, T y) {
+        return handle(x) + handle(y);
+    }
+}
+
+class Pair {
+    import Handler<i32>;
+    import Handler<string>;
+public:
+    string handle(i32 x) {
+        return "i" + x.toString();
+    }
+
+    string handle(string s) {
+        return "s" + s;
+    }
+}
+
+class SubPair : Pair {
+public:
+    override string both(i32 x, i32 y) {
+        return $"sub {x} {y}";
+    }
+}
+
+class OfParam<T> {
+    import Handler<T>;
+    import Handler<T[]>;
+public:
+    string shown;
+
+    constructor(string shown) {
+        this.shown = shown;
+    }
+
+    string handle(T x) {
+        return shown;
+    }
+
+    string handle(T[] v) {
+        return "v" + v.length.toString();
+    }
+}
+
+mixin Named<T> {
+    string nameOf(T x);
+
+    string with<U>(T x, Handler<U> h, U y) {
+        return nameOf(x) + h.handle(y);
+    }
+}
+
+class Names {
+    import Named<string>;
+    import Named<i64>;
+    import Handler<i64>;
+    import Handler<string>;
+public:
+    string nameOf(string x) {
+        return "text " + x + " ";
+    }
+
+    string nameOf(i64 x) {
+        return "number " + x.toString() + " ";
+    }
+
+    string handle(i64 x) {
+        return "number " + x.toString();
+    }
+
+    string handle(string x) {
+        return "text " + x;
+    }
+}
+
+mixin Counted<T> {
+    string handle(T x);
+
+    string counted(T x, i64 n) {
+        return Calls::show(() => handle(x) + " " + n.toString());
+    }
+}
+
+class Counts {
+    import Counted<i32>;
+    import Counted<string>;
+public:
+    string handle(i32 x) {
+        return "i" + x.toString();
+    }
+
+    string handle(string s) {
+        return "s" + s;
+    }
+}
+
+class Any {
+public:
+    virtual string kind() {
+        return "any";
+    }
+}
+
+class Of<T> : Any {
+public:
+    T value;
+
+    constructor(own T value) {
+        this.value = value;
+    }
+}
+
+mixin Finder<T> {
+    string label(T like);
+
+    string find(T like, Any a) {
+        ref Of<T>? o = a as Of<T>;
+        return o != null ? "any " + label(o.value) : "none";
+    }
+}
+
+class Finds {
+    import Finder<string>;
+    import Finder<i64>;
+public:
+    string label(string x) {
+        return "text";
+    }
+
+    string label(i64 x) {
+        return "number";
+    }
+}
+
+class Calls {
+public:
+    static string show(Func<string> f) {
+        return f();
+    }
+
+    static string go<T>(Handler<T> h, T x) {
+        return h.both(x, x);
+    }
+
+    static T made<T : new()>(Maker<T> m, T like) {
+        return m.again(like);
+    }
+}
+
+i32 main(string[] args) {
+    Factory f = new Factory();
+    print(f.make(new Text()).t);
+    print(f.make(new Three()).c.toString());
+    Pair p = new Pair();
+    print(p.both(1, 2));
+    print(p.both("a", "b"));
+    Pair q = new SubPair();
+    print(q.both(1, 2));
+    print(q.both("a", "b"));
+    ref Handler<i32> hi = p;
+    print(hi.both(3, 4));
+    print(Calls::go(p, "q"));
+    print(Calls::go(q, "r"));
+    print(Calls::go(q, 5));
+    OfParam<bool> o = new OfParam<bool>("t5");
+    print(o.both(true, false));
+    print(o.both([true, true], [false, false]));
+    Names n = new Names();
+    i64 seven = 7;
+    print(n.with("x", n, seven));
+    print(n.with(8, n, "y"));
+    Counts c = new Counts();
+    print(c.counted(9, 1));
+    print(c.counted("z", 2));
+    print(Calls::made(f, new Text()).t);
+    print(Calls::made(f, new Three()).c.toString());
+    Finds s = new Finds();
+    print(s.find("a", new Of<string>("b")));
+    print(s.find(1, new Of<i64>(2)));
+    return 0;
+}

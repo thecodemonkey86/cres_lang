@@ -1,0 +1,8 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.25
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (zwei Daten einer Variante mit demselben Namen).
+enum Shape {
+    Circle(f64 radius),
+    Ring(f64 radius, f64 radius), // FEHLER
+    Empty
+}

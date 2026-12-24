@@ -1,0 +1,157 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.14, R-13.17, R-13.18, R-7.12, R-7.20
+// Erwartet: Ausgabe "1=one 2=two 3=three\n3 two\n0\ntrue false 2\na b\n13 x\nfirst\nsecond\nx 3 4\nany true\n1:one 5:five 2"; Exit-Code 0
+// Klassen, die von Map, Set, StringBuilder und SortedMap ableiten: Auch mit dem Schlüsseltyp i64
+// laufen for und die Methoden aus Iterable über at(i64 cursor), m.at(k) über den Schlüssel.
+using cres.collections.Entry;
+using cres.collections.Map;
+using cres.collections.Set;
+using cres.collections.SortedMap;
+using cres.text.StringBuilder;
+
+class Registry : Map<i64, string> {
+public:
+    static const i64 FIRST = 1;
+
+    constructor() : base() {
+    }
+
+    void next(string name) mut {
+        put(length() + FIRST, name);
+    }
+
+    string show() {
+        string r = "";
+        for (Entry<i64, string> e : this) {
+            r = r + $" {e.key}={e.value}";
+        }
+        return r.trim();
+    }
+}
+
+class Names : Set<string> {
+public:
+    constructor() : base() {
+    }
+
+    bool both(string a, string b) {
+        return contains(a) && contains(b);
+    }
+}
+
+class Lines : StringBuilder {
+public:
+    constructor() : base() {
+    }
+
+    void line(string s) mut {
+        append(s);
+        append("\n");
+    }
+}
+
+class Changes : SortedMap<i64, string> {
+public:
+    i64 changes = 0;
+
+    constructor() : base() {
+    }
+
+    void change(i64 k, string v) mut {
+        changes++;
+        put(k, v);
+    }
+}
+
+class Key {
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+}
+
+class OwnTwice<K> {
+    import Iterable<string, i64>;
+public:
+    Key key;
+    string name = "x";
+
+    constructor(i64 n) {
+        key = new Key(n);
+    }
+
+    ref mut Key at(K k) mut {
+        return mut key;
+    }
+
+    ref string at(i64 cursor) {
+        return name;
+    }
+
+    nodiscard i64 begin() {
+        return 0;
+    }
+
+    nodiscard bool done(i64 cursor) {
+        return cursor > 0;
+    }
+
+    nodiscard i64 next(i64 cursor) {
+        return cursor + 1;
+    }
+}
+
+class OwnTwiceNumbers : OwnTwice<i64> {
+public:
+    constructor() : base(3) {
+    }
+}
+
+class Generic {
+public:
+    static bool anyLong<C>(Iterable<string, C> s) {
+        return s.any((string x) => x.length > 0);
+    }
+}
+
+i32 main(string[] args) {
+    Registry m = new Registry();
+    m.next("one");
+    m.next("two");
+    m.next("three");
+    print(m.show());
+    print($"{m.length()} {m.at(2)}");
+    m.clear();
+    print(m.length().toString());
+    Names n = new Names();
+    n.add("a");
+    n.add("b");
+    n.add("a");
+    print($"{n.both("a", "b")} {n.both("a", "c")} {n.length()}");
+    string all = "";
+    for (string s : n) {
+        all = all + " " + s;
+    }
+    print(all.trim());
+    Lines l = new Lines();
+    l.line("first");
+    l.line("second");
+    print(l.length().toString() + " x");
+    print(l.toString().trim());
+    OwnTwiceNumbers o = new OwnTwiceNumbers();
+    string r = "";
+    for (string s : o) {
+        r = r + s;
+    }
+    i64 before = o.key.n;
+    o.at(7).n = 4;
+    print($"{r} {before} {o.key.n}");
+    print($"any {Generic::anyLong(o)}");
+    Changes c = new Changes();
+    c.change(5, "five");
+    c.change(1, "one");
+    print(c.seq().map((Entry<i64, string> e) => $"{e.key}:{e.value}").join(" ") + " " + c.changes.toString());
+    return 0;
+}

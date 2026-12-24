@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.12, R-7.20
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (zwei Mixins importieren einander).
+mixin First {
+    import Second;
+    i32 a() {
+        return 1;
+    }
+}
+
+mixin Second {
+    import First; // FEHLER
+    i32 b() {
+        return 2;
+    }
+}
+
+class Both {
+    import First;
+public:
+    i32 n = 1;
+}

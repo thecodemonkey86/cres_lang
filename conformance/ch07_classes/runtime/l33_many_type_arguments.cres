@@ -1,0 +1,76 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.23, R-7.26
+// Erwartet: Ausgabe "7\n18 5\nfalse 2\ntrue false"; Exit-Code 0
+// Die Zahl der Typ-Parameter und der Elemente eines Tupels ist nicht begrenzt; ein Objekt kennt
+// auch das siebzehnte Typargument.
+class Item {
+public:
+    i64 n = 7;
+}
+
+class Many<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, T : new()> {
+public:
+    i64 k = 0;
+
+    T make() {
+        return new T();
+    }
+}
+
+class Make<T : new()> {
+public:
+    i64 k = 0;
+
+    T make() {
+        return new T();
+    }
+}
+
+class Derived<X : new()> : Make<Many<i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, X>> {
+}
+
+class Keep<T> {
+public:
+    shared T a;
+    shared T b;
+
+    constructor(own T x, own T y) {
+        a = x;
+        b = y;
+    }
+}
+
+class Wide<T> : Keep<(T, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, string)> {
+public:
+    constructor(own T x, own T y) : base((x, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, "18"),
+                                         (y, 2, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, "18")) {
+    }
+}
+
+class Any {
+public:
+    virtual string kind() {
+        return "any";
+    }
+}
+
+class Of<T> : Any {
+public:
+    i64 n = 1;
+}
+
+i32 main(string[] args) {
+    Derived<Item> d = new Derived<Item>();
+    print(d.make().make().n.toString());
+    Wide<string> w = new Wide<string>("x", "y");
+    w.a.9 = 5;
+    print(w.a.17 + " " + w.a.9.toString());
+    print(same(w.a, w.b).toString() + " " + w.b.1.toString());
+    Any o = new Of<(i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64)>();
+    ref Of<(i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, string)>? s =
+        o as Of<(i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, string)>;
+    ref Of<(i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64)>? i =
+        o as Of<(i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64)>;
+    print($"{s == null} {i == null}");
+    return 0;
+}

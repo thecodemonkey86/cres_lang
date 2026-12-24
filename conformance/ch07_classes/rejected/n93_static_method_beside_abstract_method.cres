@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.16, R-7.13, R-7.14
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine statische Methode setzt keine abstrakte um und darf nicht heißen wie sie).
+abstract class Shape {
+public:
+    abstract i32 corners(i32 scale);
+}
+
+class Square : Shape {
+public:
+    static i32 corners(i32 scale) { // FEHLER
+        return 4;
+    }
+}

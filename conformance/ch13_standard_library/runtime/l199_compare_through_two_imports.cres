@@ -1,0 +1,80 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.6, R-13.7, R-13.16, R-4.24, R-7.20
+// Erwartet: Ausgabe "version 2 1\nfalse\ntext 2 3\ntrue\ntext 2 3\ntrue\neq text 2\ntrue\neq version\nfalse\ntext 2 1\nfalse\ntext 2 1\nfalse\nversion 2 1\nfalse\nversion 3 1\nversion 1 2\nversion 3 2\n1 2 3\neq version\neq version\n1\neq text 1\neq text 1\ntrue\nversion 1 2\ntrue\neq version\ntrue\neq version\ntrue\nversion 1 2\ntrue"; Exit-Code 0
+// Importiert eine Klasse Comparable mit zwei Typargumenten, entscheidet der Typ des rechten
+// Operanden. In Vektoren, Tupeln und generischem Code gilt der Typ, über den verglichen wird.
+class Version {
+    import Comparable<Version>;
+    import Comparable<string>;
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+
+    bool equals(Version o) {
+        print("eq version");
+        return n == o.n;
+    }
+
+    bool equals(string s) {
+        print("eq text " + s);
+        return s == n.toString();
+    }
+
+    nodiscard i32 compareTo(string s) {
+        print($"text {n} {s}");
+        return n.toString() < s ? -1 : 1;
+    }
+
+    nodiscard i32 compareTo(Version o) {
+        print($"version {n} {o.n}");
+        return n < o.n ? -1 : n > o.n ? 1 : 0;
+    }
+}
+
+class Generic {
+public:
+    static bool less<T : Comparable<T>>(T a, T b) {
+        return a < b;
+    }
+
+    static bool same<T : Equatable<T>>(T a, T b) {
+        return a == b;
+    }
+
+    static bool lessThanText<T : Comparable<string>>(T a, string b) {
+        return a.less(b);
+    }
+}
+
+i32 main(string[] args) {
+    Version a = new Version(2);
+    Version b = new Version(1);
+    print((a < b).toString());
+    print((a < "3").toString());
+    print(a.less("3").toString());
+    print((a == "2").toString());
+    print((a == b).toString());
+    ref Comparable<string> t = a;
+    print((t <= "1").toString());
+    print(Generic::lessThanText(a, "1").toString());
+    ref Comparable<Version> v = a;
+    print(v.less(b).toString());
+    Version[] all = [new Version(3), new Version(1), new Version(2)];
+    all.sort();
+    print($"{all[0].n} {all[1].n} {all[2].n}");
+    print((all.indexOf(a) ?? -1).toString());
+    ref Equatable<string> e = b;
+    print((e == "1" && e.equals("1")).toString());
+    print(Generic::less(b, a).toString());
+    print(Generic::same(b, all[0]).toString());
+    (Version, i64) x = (new Version(1), 5);
+    (Version, i64) y = (new Version(1), 5);
+    print((x == y).toString());
+    (Version, string) p = (new Version(1), "z");
+    (Version, string) q = (new Version(2), "a");
+    print((p < q).toString());
+    return 0;
+}

@@ -1,0 +1,106 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.7, R-4.43, R-7.26
+// Erwartet: Ausgabe "small 1\nbig 4\nsub of string\nbase\nother\nin T\nnot T"; Exit-Code 0
+// Ein catch für eine generische Klasse fängt nur Exceptions mit denselben Typargumenten,
+// eingesetzt über die Basisklassen. In einer generischen Klasse gelten ihre Typargumente.
+class Small {
+public:
+    i64 v = 1;
+}
+
+class Big {
+public:
+    i64 v = 1;
+    i64 a = 2;
+    i64 b = 3;
+    i64 c = 4;
+}
+
+class Failure<T : new()> : Exception {
+public:
+    constructor() : base("failure") {
+    }
+
+    T make() {
+        return new T();
+    }
+}
+
+class Tagged<T> : Exception {
+public:
+    constructor(string message) : base(message) {
+    }
+}
+
+class OfText : Tagged<string> {
+public:
+    constructor() : base("sub of string") {
+    }
+}
+
+class Runs<T> {
+public:
+    i64 n = 0;
+
+    string run(Func<void> f) {
+        try {
+            f();
+        } catch (Tagged<T> e) {
+            return "in T";
+        } catch (Exception e) {
+            return "not T";
+        }
+        return "none";
+    }
+}
+
+class Raise {
+public:
+    static void failure(bool big) {
+        if (big) {
+            throw new Failure<Big>();
+        }
+        throw new Failure<Small>();
+    }
+}
+
+i32 main(string[] args) {
+    for (i32 i = 0; i < 2; i++) {
+        try {
+            Raise::failure(i == 1);
+        } catch (Failure<Big> e) {
+            print("big " + e.make().c.toString());
+        } catch (Failure<Small> e) {
+            print("small " + e.make().v.toString());
+        }
+    }
+    try {
+        throw new OfText();
+    } catch (Tagged<i64> e) {
+        print("wrong");
+    } catch (Tagged<string> e) {
+        print(e.message);
+    }
+    try {
+        try {
+            throw new Tagged<i64>("base");
+        } catch (Tagged<string> e) {
+            print("wrong");
+        }
+    } catch (Exception e) {
+        print(e.message);
+    }
+    try {
+        throw new Tagged<i64[]>("x");
+    } catch (Tagged<i64> e) {
+        print("wrong");
+    } catch (Tagged<string[]> e) {
+        print("wrong");
+    } catch (Tagged<i64[]> e) {
+        print("other");
+    }
+    Runs<string> r = new Runs<string>();
+    print(r.run(() => { throw new OfText(); }));
+    print(r.run(() => { throw new Tagged<i64>("n"); }));
+    return 0;
+}

@@ -1,0 +1,88 @@
+// Konformitätstest Kapitel 13 – muss übersetzt werden.
+// Regel: R-13.14, R-13.17, R-13.18, R-7.12, R-7.20
+// Von Map, Set, SortedMap und StringBuilder lässt sich ableiten. Auch mit dem Schlüsseltyp i64
+// erfüllt die geerbte Methode at(i64 cursor) die Anforderung von Iterable.
+package conformance.ch13;
+
+using cres.collections.Map;
+using cres.collections.Set;
+using cres.collections.SortedMap;
+using cres.text.StringBuilder;
+
+class Registry : Map<i64, string> {
+public:
+    static const i64 FIRST = 1;
+
+    constructor() : base() {
+    }
+
+    void next(string name) mut {
+        put(length() + FIRST, name);
+    }
+}
+
+class Names : Set<string> {
+public:
+    constructor() : base() {
+    }
+
+    bool both(string a, string b) {
+        return contains(a) && contains(b);
+    }
+}
+
+class Ordered : SortedMap<i64, string> {
+public:
+    i64 changes = 0;
+
+    constructor() : base() {
+    }
+}
+
+class Lines : StringBuilder {
+public:
+    constructor() : base() {
+    }
+
+    void line(string s) mut {
+        append(s);
+        append("\n");
+    }
+}
+
+class OwnTwice<K> {
+    import Iterable<string, i64>;
+public:
+    K key;
+    string name = "x";
+
+    constructor(own K key) {
+        this.key = key;
+    }
+
+    ref mut K at(K k) mut {
+        return mut key;
+    }
+
+    ref string at(i64 cursor) {
+        return name;
+    }
+
+    i64 begin() {
+        return 0;
+    }
+
+    bool done(i64 cursor) {
+        return cursor > 0;
+    }
+
+    i64 next(i64 cursor) {
+        return cursor + 1;
+    }
+}
+
+class OwnTwiceNumbers : OwnTwice<i64> {
+public:
+    constructor() : base(3) {
+    }
+}

@@ -16,7 +16,7 @@ The reference model `fr-model/places/model.py` derives the verdicts of the combi
 
 | Statement | Content | Obligations |
 |---|---|---|
-| R-4.23/a | `e as C` checks at run time whether the object that `e` denotes has the type `C` or a subtype of it. | runtime |
+| R-4.23/a | `e as C` checks at run time whether the object that `e` denotes has the type `C` with its type arguments or a subtype of it. | runtime |
 | R-4.23/b | `C` is a class or mixin type without `?` and a true subtype of the static type of `e`; otherwise the expression is an error. | accepted, rejected |
 | R-4.23/c | If `e` is a place, the result is a borrow of type `C?`; for Chapter 5 it counts as a borrow on `e`. | accepted, rejected |
 | R-4.23/d | If `e` has the type `shared D`, the result is `shared C?`; a target that is explicitly `shared`, or `var`, increments the counter. | runtime |

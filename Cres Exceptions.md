@@ -65,7 +65,7 @@ Own exceptions inherit directly or indirectly from `Exception` and may have furt
 
 **R-9.6 (Construction).** One `try` has at least one `catch` or one or more `finally` The type in `catch (C e)` is a class `C <: Exception`, without `?` and without ownership mode.
 
-**R-9.7 (Selection).** Formed in `try`-block an exception, the first `catch` whose type is an upper class of the actual class of the exception. `catch (Exception e)` Catch every exception. `catch` The one behind one `catch` stands for one of its upper classes, can never be chosen; the compiler reports it as an unattainable code (warning, R-8.27). Does not fit `catch`, the exception continues.
+**R-9.7 (Selection).** If an exception arises in the `try` block, the first `catch` is chosen whose type is the actual class of the exception or one of its base classes. The type arguments count (R-4.43): `catch (Failed<i32> e)` does not catch an exception of type `Failed<string>`. `catch (Exception e)` catches every exception. `catch` The one behind one `catch` stands for one of its upper classes, can never be chosen; the compiler reports it as an unattainable code (warning, R-8.27). Does not fit `catch`, the exception continues.
 
 **R-9.8 (Catch variable).** The variable of a `catch` has the exception (`own`). `throw e;` throws it further (move); otherwise it is released at the end of the `catch` block.
 
@@ -138,7 +138,7 @@ The test programs are in `conformance/ch09_exceptions/`; they are tested with `c
 | Rules | Accepted | Rejected |
 |---|---|---|
 | R-9.4 R-9.5 Exception, throw | `a01_throw_and_catch.cres` | `n01_non_exception_type.cres`, `n02_throw_shared.cres` |
-| R-9.6 – R-9.8 catch | `a01_throw_and_catch.cres`, `a02_rethrow.cres` | `n03_catch_non_exception_type.cres`, `n04_used_after_rethrow.cres` |
+| R-9.6 – R-9.8 catch | `a01_throw_and_catch.cres`, `a02_rethrow.cres`; runtime `l18_catch_type_arguments.cres` | `n03_catch_non_exception_type.cres`, `n04_used_after_rethrow.cres` |
 | R-9.7 Unreachable catch | `a04_warning.cres` | – |
 | R-9.9, R-9.10 finally | `a01_throw_and_catch.cres` | `n05_return_in_finally.cres`, `n06_throw_in_finally.cres`, `n07_break_from_finally.cres` |
 | R-9.17 Moves in try | `a02_rethrow.cres` | `n08_move_in_try.cres`, `n13_finally_replaces_returned_borrow.cres` |
