@@ -1,0 +1,21 @@
+class Guard {
+public:
+    destructor() { print("frei"); }
+}
+
+extern("tthrow") class C {
+public:
+    static i32 tthrow_run(i32 how);
+}
+
+i32 main(string[] args) {
+    Guard g = new Guard();
+    print(C::tthrow_run(0).toString());
+    try {
+        print(C::tthrow_run(1).toString());
+    } catch (Exception e) {
+        print("gefangen");
+    }
+    print("nicht erreicht");
+    return 0;
+}

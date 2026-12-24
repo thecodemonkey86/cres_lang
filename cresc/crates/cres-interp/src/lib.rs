@@ -454,6 +454,21 @@ unsafe extern "C" fn cb_release(ctx: *mut std::ffi::c_void) {
     unsafe { (*it).release_callback(&*(ctx as *const CbData)) }
 }
 
+/// R-15.31: Eine C++-Exception hat die Funktion `name` einer Bibliothek verlassen; ihre Hülle hat
+/// sie gefangen. `text` ist die Meldung der Exception, falls sie eine hat.
+pub(crate) unsafe extern "C" fn cpp_failed(name: *const std::ffi::c_char, text: *const std::ffi::c_char) {
+    let it = current_interp();
+    // SAFETY: Beide Zeiger gelten während des Aufrufs, der Interpreter ruht in in_c.
+    unsafe {
+        let mut msg = format!("A C++ exception left {}", std::ffi::CStr::from_ptr(name).to_string_lossy());
+        if !text.is_null() {
+            msg.push_str(": ");
+            msg.push_str(&ffi::clean_text(std::ffi::CStr::from_ptr(text).to_bytes()));
+        }
+        (*it).cpp_failed = Some(msg);
+    }
+}
+
 struct Interp {
     /// gemeinsamer Zustand aller Threads (Kapitel 16): Konsole, Dateien, C-Bibliotheken, Kanäle
     w: &'static world::World,
@@ -484,6 +499,8 @@ struct Interp {
     cb_outside: bool,
     /// ein Rückruf von C ist gescheitert (R-15.28): der Programmfehler für das Ende des Aufrufs
     cb_failed: Option<Fatal>,
+    /// Meldung einer C++-Exception, die den laufenden C-Aufruf verlassen hat (R-15.31)
+    cpp_failed: Option<String>,
     /// R-8.19: Orte der mut-Argumente mit Grundtyp des gerade vorbereiteten Aufrufs
     pending_back: Vec<(usize, Slot)>,
     /// Sperren für Bereiche in den Argumenten (hold_ranges); der Aufrufer löst sie nach dem Aufruf
@@ -618,7 +635,7 @@ impl Interp {
             p, release, frames: Vec::new(), scopes: Vec::new(), spare_scopes: Vec::new(),
             spare_bindings: Vec::new(), temps: Vec::new(), layouts: HashMap::new(),
             fields_by_site: vec![Vec::new(); p.ws.files.len()], other_field_indices: HashMap::new(),
-            virtual_methods: HashMap::new(), statics: HashMap::new(), fatals: Cell::new(0), aborting: Cell::new(false), cb_outside: false, cb_failed: None,
+            virtual_methods: HashMap::new(), statics: HashMap::new(), fatals: Cell::new(0), aborting: Cell::new(false), cb_outside: false, cb_failed: None, cpp_failed: None,
             pending_back: Vec::new(), pending_held: Vec::new(), path_refs: Vec::new(), kept: None, hold_path: None, asked: Vec::new(), check: false,
             pending_targs: Vec::new(), heap: Vec::new(), shared_used: false,
         }
@@ -1344,6 +1361,13 @@ impl Interp {
             self.w.st().external.remove(&self.tid);
         }
         self.cb_outside = was;
+        if let Some(msg) = self.cpp_failed.take() {
+            if self.cb_failed.is_none() {
+                if let Flow::Fatal(f) = self.fatal("NativeError", msg) {
+                    self.cb_failed = Some(f);
+                }
+            }
+        }
         r
     }
 

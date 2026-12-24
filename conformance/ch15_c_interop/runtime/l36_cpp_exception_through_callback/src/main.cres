@@ -1,0 +1,14 @@
+extern("tcall") class C {
+public:
+    static i64 tcall_run(Func<i64, i64> f, i64 x);
+}
+
+i32 main(string[] args) {
+    print(C::tcall_run((i64 x) => x * 3, 4).toString());
+    i64 r = C::tcall_run((i64 x) => {
+        print("Rückruf");
+        throw new Exception("innen");
+    }, 4);
+    print("nicht erreicht");
+    return 0;
+}

@@ -1,0 +1,13 @@
+package acme.one;
+
+extern("tutil") class Util {
+public:
+    static i64 tutil_get();
+}
+
+export class One {
+public:
+    static i64 get() {
+        return Util::tutil_get();
+    }
+}

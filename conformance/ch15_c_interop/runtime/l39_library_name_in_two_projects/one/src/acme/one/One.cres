@@ -1,0 +1,13 @@
+package acme.one;
+
+extern("util") class UtilC {
+public:
+    static i32 tone_value();
+}
+
+export class One {
+public:
+    static i32 value() {
+        return UtilC::tone_value();
+    }
+}

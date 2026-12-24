@@ -1,0 +1,13 @@
+# Konformitätstest Kapitel 15 – muss abgelehnt werden.
+# Regel: R-15.30
+# Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Endung nennt weder C noch C++).
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativeLibraries:
+  - name: tnative
+    sources: [native/one.m]   # FEHLER

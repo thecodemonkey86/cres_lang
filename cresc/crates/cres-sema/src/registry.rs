@@ -205,9 +205,14 @@ pub fn native_files(dir: &Path) -> Vec<(String, PathBuf)> {
                 dirs.push(d);
             }
         }
-        for x in e.get("include").map(|n| n.as_list()).unwrap_or(&[]) {
-            if let Some(rel) = x.as_str().and_then(inside) {
-                collect_all(&dir.join(&rel), &rel, true, &mut found);
+        // die Einträge aller Plattformen; Ordner mit ${NAME} gehören nicht zum Paket (R-15.32)
+        for key in ["include", "libPaths", "binPaths"] {
+            for os in ["", "Windows", "Linux", "Macos"] {
+                for x in e.get(&format!("{key}{os}")).map(|n| n.as_list()).unwrap_or(&[]) {
+                    if let Some(rel) = x.as_str().filter(|t| !t.contains("${")).and_then(inside) {
+                        collect_all(&dir.join(&rel), &rel, true, &mut found);
+                    }
+                }
             }
         }
     }

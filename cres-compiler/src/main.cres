@@ -442,6 +442,9 @@ public:
                 string how = "fertig";
                 if (p.nativeLibs[k].built()) {
                     how = p.nativeLibs[k].isShared ? "gebaut shared" : "gebaut";
+                    if (p.nativeLibs[k].hasCpp()) {
+                        how += " C++" + p.nativeLibs[k].cppStandard;
+                    }
                 } else if (p.nativeLibs[k].optional) {
                     how = "optional";
                 }
@@ -1023,7 +1026,14 @@ public:
                 if (code != 0) {
                     return code;
                 }
-                return Process::call(exe, programArgs, null);
+                tc.useBinDirs();
+                i32 exit = Process::call(exe, programArgs, null);
+                // Exit-Codes von Windows, wenn eine DLL oder eine Funktion darin fehlt
+                if (tc.windows && (exit == -1073741515 || exit == -1073741511)) {
+                    Console::error("The program did not start: a DLL that it or one of its C libraries needs was not found or does not fit; "
+                        + "binPaths in nativeLibraries names directories with DLLs");
+                }
+                return exit;
             } finally {
                 Dir::removeAll(dir);
             }

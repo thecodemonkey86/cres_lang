@@ -1,0 +1,11 @@
+using acme.one.One;
+
+extern("tutil") class Util {
+public:
+    static i64 tutil_get();
+}
+
+i32 main(string[] args) {
+    print($"{One::get()} {Util::tutil_get()}");
+    return 0;
+}

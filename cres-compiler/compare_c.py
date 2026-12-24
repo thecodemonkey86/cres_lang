@@ -388,13 +388,16 @@ def fr_problems(fr, res):
 
 
 def builds_c_sources(path):
-    """Hat das Projekt eine C-Bibliothek mit sources in nativeLibraries (R-15.20)?"""
-    yaml = path / "cres.yaml"
-    if not path.is_dir() or not yaml.is_file():
+    """Hat das Projekt oder eine Abhängigkeit in seinem Ordner eine C- oder C++-Bibliothek mit
+    sources in nativeLibraries (R-15.20, R-15.30)?"""
+    if not path.is_dir():
         return False
-    text = yaml.read_text(encoding="utf-8", errors="replace")
-    at = text.find("\nnativeLibraries:")
-    return at >= 0 and "sources:" in text[at:]
+    for yaml in path.rglob("cres.yaml"):
+        text = yaml.read_text(encoding="utf-8", errors="replace")
+        at = text.find("\nnativeLibraries:")
+        if at >= 0 and "sources:" in text[at:]:
+            return True
+    return False
 
 
 def alone(path):

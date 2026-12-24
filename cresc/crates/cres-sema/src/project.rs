@@ -61,11 +61,69 @@ pub struct NativeLib {
     pub files: Vec<String>,
     pub shared: bool,
     pub optional: bool,
+    /// Standard der C++-Quellen (R-15.30): "17", "20" oder "latest"
+    pub cpp_standard: String,
+    /// R-15.33: unter Windows mit der dynamischen Laufzeit (`/MD`)
+    pub dynamic_runtime: bool,
+    /// Ordner für `libs` und für DLLs zur Laufzeit (R-15.32). Wie in `include` steht ein Eintrag
+    /// mit `${NAME}` so da wie in cres.yaml; `expand` setzt ihn erst beim Bauen ein.
+    pub lib_paths: Vec<PathBuf>,
+    pub bin_paths: Vec<PathBuf>,
+}
+
+/// Ist die Quelle C++ (R-15.30)?
+pub fn is_cpp(path: &Path) -> bool {
+    path.extension().is_some_and(|e| ["cpp", "cc", "cxx"].iter().any(|x| e.eq_ignore_ascii_case(x)))
+}
+
+/// Name der Umgebungsvariable eines Eintrags, der mit `${NAME}` beginnt; leer ohne Variable,
+/// `None`, wenn `${` falsch geschrieben ist oder an anderer Stelle steht (R-15.32).
+pub fn variable(entry: &str) -> Option<&str> {
+    if !entry.contains("${") {
+        return Some("");
+    }
+    let (name, rest) = entry.strip_prefix("${")?.split_once('}')?;
+    let ok = !name.is_empty()
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        && !rest.contains("${")
+        && (rest.is_empty() || rest.starts_with(['/', '\\']));
+    ok.then_some(name)
 }
 
 impl NativeLib {
     pub fn built(&self) -> bool {
         !self.sources.is_empty()
+    }
+
+    pub fn has_cpp(&self) -> bool {
+        self.sources.iter().any(|s| is_cpp(s))
+    }
+
+    /// Die Ordner aus `list` (dem Schlüssel `key`) mit eingesetzten Umgebungsvariablen (R-15.32).
+    pub fn expand(&self, list: &[PathBuf], key: &str) -> Result<Vec<PathBuf>, String> {
+        let mut out = Vec::new();
+        for e in list {
+            let text = e.to_string_lossy();
+            let v = variable(&text).unwrap_or_default();
+            if v.is_empty() {
+                out.push(e.clone());
+                continue;
+            }
+            let head = format!("The C library \"{}\": {key} names {text}, but ", self.name);
+            let value = std::env::var(v).unwrap_or_default();
+            if value.is_empty() {
+                return Err(format!("{head}the environment variable {v} is not set"));
+            }
+            if !Path::new(&value).is_absolute() {
+                return Err(format!("{head}the environment variable {v} is not an absolute path ({value})"));
+            }
+            let dir = normalize(Path::new(&format!("{value}{}", &text[v.len() + 3..])));
+            if !dir.is_dir() {
+                return Err(format!("{head}the directory {} does not exist", dir.to_string_lossy().replace('\\', "/")));
+            }
+            out.push(dir);
+        }
+        Ok(out)
     }
 
     /// Dateien, von denen die gebaute Bibliothek abhängt (R-15.20): die Quellen, jede Datei im
@@ -93,7 +151,7 @@ impl NativeLib {
                 }
             }
         }
-        for d in &self.include {
+        for d in self.include.iter().chain(&self.lib_paths).chain(&self.bin_paths) {
             below(d, true, &mut all);
         }
         all.sort();
@@ -1057,6 +1115,17 @@ impl Workspace {
         }
     }
 
+    /// Kennung der Bibliothek `name`, die das Projekt `proj` deklariert: Ein Eintrag gilt nur für
+    /// sein Projekt (R-15.19), zwei Projekte dürfen also denselben Namen für verschiedene
+    /// Bibliotheken verwenden. Ohne Eintrag ist es überall dieselbe des Systems (R-15.4).
+    pub fn library_id(&self, proj: usize, name: &str) -> String {
+        if self.projects[proj].native_libs.iter().any(|n| n.name == name) {
+            format!("{proj}:{name}")
+        } else {
+            name.to_string()
+        }
+    }
+
     /// nativeLibraries (R-15.19 bis R-15.22)
     fn read_native_libs(&mut self, list: &Node, yaml_path: &Path, dir: &Path, native: bool) -> Vec<NativeLib> {
         let mut out: Vec<NativeLib> = Vec::new();
@@ -1067,8 +1136,8 @@ impl Workspace {
             self.diag(yaml_path, list.line, "R-11.13", "nativeLibraries must be a list of entries with a name");
             return out;
         }
-        const PLAIN: &[&str] = &["name", "sources", "include", "shared", "optional"];
-        const PER_OS: &[&str] = &["defines", "libs", "files"];
+        const PLAIN: &[&str] = &["name", "sources", "cppStandard", "shared", "dynamicRuntime", "optional"];
+        const PER_OS: &[&str] = &["include", "defines", "libs", "libPaths", "binPaths", "files"];
         let root = normalize(dir);
         let inside = |p: &Path| {
             if cfg!(windows) {
@@ -1109,6 +1178,10 @@ impl Workspace {
                 files: Vec::new(),
                 shared: false,
                 optional: false,
+                cpp_standard: "17".to_string(),
+                dynamic_runtime: false,
+                lib_paths: Vec::new(),
+                bin_paths: Vec::new(),
             };
             for s in self.native_list(e, "sources", yaml_path) {
                 let p = normalize(&dir.join(&s));
@@ -1116,16 +1189,31 @@ impl Workspace {
                     self.diag(yaml_path, line_of("sources"), "R-15.19", format!("The C source {s} is outside the project directory"));
                 } else if !p.is_file() {
                     self.diag(yaml_path, line_of("sources"), "R-15.19", format!("The C source {s} does not exist"));
+                } else if !p.extension().is_some_and(|x| x.eq_ignore_ascii_case("c")) && !is_cpp(&p) {
+                    self.diag(yaml_path, line_of("sources"), "R-15.30", format!("The source {s} is neither C (.c) nor C++ (.cpp, .cc, .cxx)"));
                 } else {
                     n.sources.push(p);
                 }
             }
-            for s in self.native_list(e, "include", yaml_path) {
-                let p = normalize(&dir.join(&s));
-                if !inside(&p) && p != root {
-                    self.diag(yaml_path, line_of("include"), "R-15.19", format!("The include directory {s} is outside the project directory"));
-                } else {
-                    n.include.push(p);
+            // Ordner: im Projekt als absoluter Pfad, mit ${NAME} wie geschrieben (R-15.32)
+            for (key, what) in [("include", "include directory"), ("libPaths", "library directory"), ("binPaths", "DLL directory")] {
+                let mut found = Vec::new();
+                for s in self.native_list(e, key, yaml_path) {
+                    let p = normalize(&dir.join(&s));
+                    match variable(&s) {
+                        None => self.diag(yaml_path, line_of(key), "R-15.32", format!(
+                            "The {what} {s} must start with ${{NAME}} (letters, digits and _) followed by / or the end")),
+                        Some(v) if !v.is_empty() => found.push(PathBuf::from(&s)),
+                        _ if !inside(&p) && p != root => {
+                            self.diag(yaml_path, line_of(key), "R-15.19", format!("The {what} {s} is outside the project directory"));
+                        }
+                        _ => found.push(p),
+                    }
+                }
+                match key {
+                    "include" => n.include = found,
+                    "libPaths" => n.lib_paths = found,
+                    _ => n.bin_paths = found,
                 }
             }
             n.defines = self.native_list(e, "defines", yaml_path);
@@ -1133,7 +1221,22 @@ impl Workspace {
             n.files = self.native_list(e, "files", yaml_path);
             n.shared = self.native_flag(e, "shared", yaml_path);
             n.optional = self.native_flag(e, "optional", yaml_path);
+            n.dynamic_runtime = self.native_flag(e, "dynamicRuntime", yaml_path);
             let has_sources = e.get("sources").is_some();
+            if let Some(node) = e.get("cppStandard") {
+                let std = node.as_str().unwrap_or_default().to_string();
+                if !["17", "20", "latest"].contains(&std.as_str()) {
+                    self.diag(yaml_path, node.line, "R-15.30", "cppStandard must be 17, 20 or latest");
+                } else if n.built() && !n.has_cpp() {
+                    self.diag(yaml_path, node.line, "R-15.30", "cppStandard requires a C++ source (.cpp, .cc, .cxx)");
+                } else {
+                    n.cpp_standard = std;
+                }
+            }
+            if n.dynamic_runtime && has_sources && !n.shared {
+                self.diag(yaml_path, line_of("dynamicRuntime"), "R-15.33", "dynamicRuntime requires shared: true");
+                n.dynamic_runtime = false;
+            }
             if has_sources && n.optional {
                 self.diag(yaml_path, line_of("optional"), "R-15.19", format!("The C library \"{name}\" is built from sources and cannot be optional"));
                 n.optional = false;
@@ -1142,8 +1245,11 @@ impl Workspace {
                 self.diag(yaml_path, e.line, "R-15.19", format!("The C library \"{name}\" is built from sources and cannot name files"));
                 n.files.clear();
             }
-            if !has_sources && (n.shared || e.get("include").is_some() || !n.defines.is_empty() || !n.libs.is_empty()) {
-                self.diag(yaml_path, e.line, "R-15.19", "include, defines, libs and shared require sources");
+            if !has_sources
+                && (n.shared || n.dynamic_runtime || e.get("cppStandard").is_some() || !n.include.is_empty() || !n.lib_paths.is_empty()
+                    || !n.bin_paths.is_empty() || !n.defines.is_empty() || !n.libs.is_empty())
+            {
+                self.diag(yaml_path, e.line, "R-15.19", "include, defines, libs, libPaths, binPaths, cppStandard, shared and dynamicRuntime require sources");
             }
             for f in &n.files {
                 if f.contains('/') || f.contains('\\') {

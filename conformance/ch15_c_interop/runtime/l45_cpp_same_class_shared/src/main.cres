@@ -1,0 +1,17 @@
+extern("tfirst") class First {
+public:
+    static string tfirst_text();
+}
+
+extern("tsecond") class Second {
+public:
+    static string tsecond_text();
+}
+
+i32 main(string[] args) {
+    print(First::tfirst_text());
+    discard Second::tsecond_text();
+    print(Second::tsecond_text());
+    print(First::tfirst_text());
+    return 0;
+}

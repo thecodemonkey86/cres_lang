@@ -1,0 +1,7 @@
+using acme.one.One;
+using acme.two.Two;
+
+i32 main(string[] args) {
+    print(One::value().toString() + " " + Two::value().toString());
+    return 0;
+}

@@ -9,6 +9,7 @@ using cres.collections.Set;
 using compiler.syntax.Node;
 using compiler.project.Workspace;
 using compiler.project.Project;
+using compiler.project.NativeLib;
 using compiler.project.ProjectKind;
 using compiler.project.SourceFile;
 using compiler.project.Diag;
@@ -2974,7 +2975,7 @@ private:
                 continue;
             }
             string sig = externSignature(T, defs[def].methods[i]);
-            string key = lib + "\n" + mname;
+            string key = NativeLib::identity(ws, defs[def].project, lib) + "\n" + mname;
             string? other = symbols.get(key);
             if (other == null) {
                 symbols.put(key, sig);

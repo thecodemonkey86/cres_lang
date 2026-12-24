@@ -178,12 +178,18 @@ public:
                     }
                 }
             }
-            i64 ii = e.indexOf("include");
-            if (ii >= 0 && e.items[ii].kind == YKind::List) {
-                for (YNode x : e.items[ii].items) {
-                    string? rel = x.kind == YKind::Str ? inside(x.text) : null;
-                    if (rel != null) {
-                        collectAll(Path::join(dir, rel), rel, true, mut found);
+            // die Einträge aller Plattformen; Ordner mit ${NAME} gehören nicht zum Paket (R-15.32)
+            for (string key : ["include", "libPaths", "binPaths"]) {
+                for (string os : ["", "Windows", "Linux", "Macos"]) {
+                    i64 ii = e.indexOf(key + os);
+                    if (ii < 0 || e.items[ii].kind != YKind::List) {
+                        continue;
+                    }
+                    for (YNode x : e.items[ii].items) {
+                        string? rel = x.kind == YKind::Str && !x.text.contains("${") ? inside(x.text) : null;
+                        if (rel != null) {
+                            collectAll(Path::join(dir, rel), rel, true, mut found);
+                        }
                     }
                 }
             }

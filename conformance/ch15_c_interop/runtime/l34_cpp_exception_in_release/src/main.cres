@@ -1,0 +1,21 @@
+extern("tfree") handle File(tfree_free);
+
+extern("tfree") class C {
+public:
+    static own File? tfree_new();
+}
+
+class Guard {
+public:
+    destructor() { print("frei"); }
+}
+
+i32 main(string[] args) {
+    Guard g = new Guard();
+    {
+        File? f = C::tfree_new();
+        print("vorher");
+    }
+    print("nicht erreicht");
+    return 0;
+}

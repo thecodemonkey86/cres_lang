@@ -1,0 +1,74 @@
+extern("ttypes") handle Box(tt_free);
+
+extern("ttypes") class T {
+public:
+    static i8 tt_i8(i8 x);
+    static i16 tt_i16(i16 x);
+    static i32 tt_i32(i32 x);
+    static i64 tt_i64(i64 x);
+    static ui8 tt_ui8(ui8 x);
+    static ui16 tt_ui16(ui16 x);
+    static ui32 tt_ui32(ui32 x);
+    static ui64 tt_ui64(ui64 x);
+    static f32 tt_f32(f32 x);
+    static f64 tt_f64(f64 x);
+    static bool tt_bool(bool x);
+    static byte tt_byte(byte x);
+    static string tt_text(string s, byte[] a, i64 after);
+    static string? tt_null(bool none);
+    static void tt_double(mut byte[] a, ui8 by);
+    static f64 tt_many(i8 a, f32 b, i16 c, f64 d, ui8 e, f32 f, byte[] g, i64 h, f64 i, ui16 j, bool k, ui32 l);
+    static i64 tt_call(i64 before, Func<i64, i64> f, i64 after);
+    static own Box tt_new(own Func<i64, i64> f, i64 n);
+    static i64 tt_fire(Box b, i64 x);
+    static void tt_drop(mut Box b);
+    static i64 tt_take(own Box b);
+}
+
+class Noisy {
+public:
+    i64 add;
+
+    constructor(i64 add) {
+        this.add = add;
+    }
+
+    destructor() {
+        print("released");
+    }
+}
+
+class Make {
+public:
+    static byte octet(ui8 x) {
+        return cast<byte>(x);
+    }
+}
+
+i32 main(string[] args) {
+    print(T::tt_i8(-128).toString() + " " + T::tt_i16(-32768).toString() + " " + T::tt_i32(-2147483648).toString()
+        + " " + T::tt_i64(i64::MIN).toString());
+    print(T::tt_ui8(255).toString() + " " + T::tt_ui16(65535).toString() + " " + T::tt_ui32(4294967295).toString()
+        + " " + T::tt_ui64(ui64::MAX).toString());
+    print(T::tt_f32(1.5).toString() + " " + T::tt_f64(-2.25).toString() + " " + T::tt_bool(true).toString() + " "
+        + T::tt_bool(false).toString() + " " + cast<ui8>(T::tt_byte(Make::octet(200))).toString());
+    byte[] data = [Make::octet(0), Make::octet(1), Make::octet(2)];
+    print(T::tt_text("ab", data, 3) + "|" + (T::tt_null(false) ?? "null") + " " + (T::tt_null(true) ?? "null"));
+    byte[] more = [Make::octet(1), Make::octet(2), Make::octet(4)];
+    T::tt_double(mut data, 2);
+    print(cast<ui8>(more[0]).toString() + " " + cast<ui8>(data[1]).toString() + " " + cast<ui8>(data[2]).toString());
+    print(T::tt_many(1, 2.5, 3, 4.5, 5, 6.5, more, 100, 8.0, 9, true, 84).toString());
+    i64 start = 5;
+    print(T::tt_call(1, (i64 x) => x + start, 5).toString() + " " + T::tt_call(10, (i64 x) => x + start, 6).toString());
+    {
+        Noisy n = new Noisy(4);
+        Box b = T::tt_new(own (i64 x) => x + n.add, 7);
+        if (T::tt_fire(b, 1) != 12) {
+            print("wrong");
+        }
+        T::tt_drop(mut b);
+        discard T::tt_take(b);
+    }
+    print("ok");
+    return 0;
+}

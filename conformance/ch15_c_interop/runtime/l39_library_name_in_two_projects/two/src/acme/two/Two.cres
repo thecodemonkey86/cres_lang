@@ -1,0 +1,13 @@
+package acme.two;
+
+extern("util") class UtilC {
+public:
+    static i32 ttwo_value();
+}
+
+export class Two {
+public:
+    static i32 value() {
+        return UtilC::ttwo_value();
+    }
+}

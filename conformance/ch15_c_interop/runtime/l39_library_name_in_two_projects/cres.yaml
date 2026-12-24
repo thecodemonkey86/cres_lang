@@ -1,0 +1,18 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.19
+# Erwartet: Ausgabe "11 22"; Exit-Code 0
+# Ein Eintrag in nativeLibraries gilt für sein Projekt: Zwei Projekte bauen je eine eigene
+# Bibliothek mit demselben Namen.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+dependencies:
+  - name: acme.one
+    path: one
+    allowNative: true
+  - name: acme.two
+    path: two
+    allowNative: true

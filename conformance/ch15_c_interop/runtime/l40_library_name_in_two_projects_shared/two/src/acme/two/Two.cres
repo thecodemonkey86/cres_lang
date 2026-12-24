@@ -1,0 +1,13 @@
+package acme.two;
+
+extern("util") class UtilC {
+public:
+    static i64 util_value();
+}
+
+export class Two {
+public:
+    static i64 value() {
+        return UtilC::util_value();
+    }
+}

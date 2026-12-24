@@ -853,6 +853,7 @@ private:
         }
         // M35: Bibliotheken mit sources bauen (R-15.20)
         (string[] builtItems, string[] builtMarks) = tc.prepareNative(ws, false, mut cache, work);
+        tc.useBinDirs();
         string progKey = "";
         if (cache.on() && natNames.length == 0 && builtItems.length == 0 && ws.diags.length == 0) {
             progKey = Sha256::hexText(tc.programKey(ws, release, cache) + "|crescc test");

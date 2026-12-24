@@ -1,0 +1,151 @@
+// Fangnetz für C++-Exceptions (R-15.31): Zu jeder Bibliothek mit C++-Quellen schreibt der
+// Compiler zwei C++-Quellen. Die erste hat je deklarierter Funktion f eine Hülle cres_cpp_f mit
+// derselben Signatur, die f in einem try aufruft; Cres ruft nur die Hüllen. Verlässt eine
+// Exception f, meldet die zweite Quelle Name und Text an die Funktion, die die Laufzeit mit
+// cres_cpp_init angemeldet hat, und die Hülle kehrt mit 0 zurück, wie ein gescheiterter Rückruf
+// (R-15.28). Die erste Quelle bindet keine Kopfdatei ein: Sie deklariert die Funktionen nur mit
+// ihren Typen in C, eine Kopfdatei könnte dieselbe Funktion anders deklarieren.
+// Gleichwertig zu guard_source und report_source in cresc/crates/cres-interp/src/ffi.rs.
+package compiler.driver;
+
+using cres.text.StringBuilder;
+using compiler.syntax.Node;
+using compiler.project.Workspace;
+
+export class CppGuard {
+public:
+    // Quelle mit den Hüllen aller Funktionen, die das Projekt proj für die Bibliothek lib deklariert
+    static string calls(Workspace ws, i64 proj, string lib, string id) {
+        StringBuilder b = new StringBuilder();
+        b.append("#ifdef _WIN32\n#define CRES_API\n#else\n#define CRES_API __attribute__((visibility(\"default\")))\n#endif\n");
+        b.append("extern \"C\" void cres_cpp_failed_" + id + "(const char* fn);\n");
+        string[] done = [];
+        string quoted = "\"" + lib + "\"";
+        for (i64 fi = 0; fi < ws.files.length; fi++) {
+            if (ws.files[fi].project != proj) {
+                continue;
+            }
+            for (Node d : ws.files[fi].unit.kids) {
+                if ((d.kind != "class" && d.kind != "handle") || d.kids.length == 0) {
+                    continue;
+                }
+                ref Node last = d.kids[d.kids.length - 1];
+                if (last.kind != "extern" || last.text != quoted) {
+                    continue;
+                }
+                if (d.kind == "handle") {
+                    b.append(CppGuard::wrap(d.kids[1].text, "void", ["void*"], id, mut done));
+                    continue;
+                }
+                for (Node part : d.kids) {
+                    if (part.kind != "members") {
+                        continue;
+                    }
+                    for (Node m : part.kids) {
+                        if (m.kind == "method" && m.kids.length > 3) {
+                            string[] params = [];
+                            for (Node p : m.kids[3].kids) {
+                                if (p.kind == "param" && p.kids.length > 0) {
+                                    CppGuard::paramTypes(p.kids[0], mut params);
+                                }
+                            }
+                            b.append(CppGuard::wrap(m.kids[1].text, CppGuard::valueType(m.kids[0]), params, id, mut done));
+                        }
+                    }
+                }
+            }
+        }
+        return b.toString();
+    }
+
+    static string wrap(string name, string ret, string[] params, string id, mut string[] done) {
+        for (string x : done) {
+            if (x == name) {
+                return "";
+            }
+        }
+        done.push(name);
+        string[] decl = [];
+        string[] args = [];
+        for (i64 i = 0; i < params.length; i++) {
+            decl.push(params[i] + " a" + i.toString());
+            args.push("a" + i.toString());
+        }
+        string call = "::" + name + "(" + string::join(", ", args) + ")";
+        bool isVoid = ret == "void";
+        return "extern \"C\" " + ret + " " + name + "(" + string::join(", ", params) + ");\n"
+            + "extern \"C\" CRES_API " + ret + " cres_cpp_" + name + "(" + string::join(", ", decl) + ") {\n"
+            + "    try {\n        " + (isVoid ? call : "return " + call) + ";\n    } catch (...) {\n"
+            + "        cres_cpp_failed_" + id + "(\"" + name + "\");\n" + (isVoid ? "" : "        return 0;\n") + "    }\n}\n";
+    }
+
+    // Typen in C zu einem Parameter (R-15.6): byte[] sind zwei, Func zwei, own Func drei. Alle
+    // Zeiger sind hier void*, denn für den Aufruf zählt nur ihre Größe.
+    static void paramTypes(Node ty, mut string[] out) {
+        for (Node k : ty.kids) {
+            if (k.kind == "vector") {
+                out.push("void*");
+                out.push("decltype(sizeof 0)");
+                return;
+            }
+        }
+        if (ty.kids.length > 0 && ty.kids[0].kind == "typename" && ty.kids[0].kids.length > 1 && ty.kids[0].kids[1].kids.length > 0) {
+            out.push("void*");
+            out.push("void*");
+            if (ty.text.contains("own")) {
+                out.push("void*");
+            }
+            return;
+        }
+        out.push(CppGuard::valueType(ty));
+    }
+
+    static string valueType(Node ty) {
+        if (ty.kind == "void") {
+            return "void";
+        }
+        if (ty.kids.length > 0 && ty.kids[0].kind == "prim") {
+            string p = ty.kids[0].text;
+            if (p == "i8") { return "signed char"; }
+            if (p == "i16") { return "short"; }
+            if (p == "i32") { return "int"; }
+            if (p == "i64") { return "long long"; }
+            if (p == "ui8" || p == "byte") { return "unsigned char"; }
+            if (p == "ui16") { return "unsigned short"; }
+            if (p == "ui32") { return "unsigned int"; }
+            if (p == "ui64") { return "unsigned long long"; }
+            if (p == "f32") { return "float"; }
+            if (p == "f64") { return "double"; }
+            if (p == "bool") { return "bool"; }
+        }
+        return "void*";
+    }
+
+    // Quelle, die den Text der Exception bestimmt und meldet. Eine gemeinsam genutzte Bibliothek
+    // (CRES_CPP_SHARED) hat die Anmeldung auch unter dem Namen cres_cpp_init, den die Laufzeit
+    // nach dem Laden sucht. Ungültiges UTF-8 im Text wird zu '?'.
+    static string report(string id) {
+        return "#include <exception>\n"
+            + "#ifdef _WIN32\n#define CRES_API\n#else\n#define CRES_API __attribute__((visibility(\"default\")))\n#endif\n"
+            + "typedef void (*cres_report_fn)(const char* fn, const char* text);\n"
+            + "static cres_report_fn cres_report = 0;\n"
+            + "extern \"C\" CRES_API void cres_cpp_init_" + id + "(cres_report_fn f) { cres_report = f; }\n"
+            + "#ifdef CRES_CPP_SHARED\nextern \"C\" CRES_API void cres_cpp_init(cres_report_fn f) { cres_report = f; }\n#endif\n"
+            + "static int cres_utf8(const unsigned char* p) {\n"
+            + "    if (p[0] < 0x80) return 1;\n"
+            + "    int n = p[0] >= 0xC2 && p[0] <= 0xDF ? 2 : (p[0] & 0xF0) == 0xE0 ? 3 : p[0] >= 0xF0 && p[0] <= 0xF4 ? 4 : 0;\n"
+            + "    for (int i = 1; i < n; i++) if ((p[i] & 0xC0) != 0x80) return 0;\n"
+            + "    if ((p[0] == 0xE0 && p[1] < 0xA0) || (p[0] == 0xED && p[1] > 0x9F) || (p[0] == 0xF0 && p[1] < 0x90) || (p[0] == 0xF4 && p[1] > 0x8F)) return 0;\n"
+            + "    return n;\n}\n"
+            + "extern \"C\" void cres_cpp_failed_" + id + "(const char* fn) {\n"
+            + "    char text[1001];\n    bool known = false;\n"
+            + "    try {\n        throw;\n    } catch (const std::exception& e) {\n"
+            + "        const char* w = e.what();\n        known = w != 0;\n        int n = 0;\n"
+            + "        for (; w && w[n] && n < 1000; n++) text[n] = w[n];\n        text[n] = 0;\n"
+            + "    } catch (...) {\n    }\n"
+            + "    for (int i = 0; known && text[i];) {\n"
+            + "        int n = cres_utf8((const unsigned char*)text + i);\n"
+            + "        if (n == 0) { text[i] = '?'; n = 1; }\n        i += n;\n    }\n"
+            + "    if (cres_report) cres_report(fn, known ? text : 0);\n}\n";
+    }
+}

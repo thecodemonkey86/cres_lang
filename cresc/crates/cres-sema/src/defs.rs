@@ -2041,14 +2041,15 @@ impl Program {
                 continue;
             }
             let sig = self.extern_signature(m);
-            match symbols.get(&(ext.lib.clone(), m.name.clone())) {
+            let key = (self.ws.library_id(d.project, &ext.lib), m.name.clone());
+            match symbols.get(&key) {
                 Some(other) if *other != sig => {
                     self.error(file, m.span, "R-15.3", format!(
                         "The C symbol {} of library \"{}\" is already declared with a different signature", m.name, ext.lib));
                 }
                 Some(_) => {}
                 None => {
-                    symbols.insert((ext.lib.clone(), m.name.clone()), sig);
+                    symbols.insert(key, sig);
                 }
             }
         }

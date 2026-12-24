@@ -512,10 +512,10 @@ Jede Nummer führt zum Befund in Abschnitt 4. Die Titel sind hier teils gekürzt
 
 | Nr. | Schwere | Betrifft | Befund |
 |---|---|---|---|
-| [PB-264](#pb-264) | schwer | alle | Zwei Projekte mit gleichnamigem Eintrag in `nativeLibraries`: Aufrufe gehen an die falsche C-Funktion |
+| [PB-264](#pb-264) | schwer | alle | **[behoben]** Zwei Projekte mit gleichnamigem Eintrag in `nativeLibraries`: Aufrufe gehen an die falsche C-Funktion |
 | [PB-265](#pb-265) | schwer | alle | `release`, während der Rückruf selbst läuft: drei verschiedene Verhalten, nativ Zugriff auf Freigegebenes |
 | [PB-266](#pb-266) | mittel | alle | Kopfdateien unterhalb des Ordners einer C-Quelle gehören nicht zur Bibliothek: veraltete Ergebnisse |
-| [PB-267](#pb-267) | mittel | nativ | Rückruf oder `release` in der Freigabefunktion eines Handles: nativ `NativeError`, sonst erlaubt |
+| [PB-267](#pb-267) | mittel | nativ | **[behoben]** Rückruf oder `release` in der Freigabefunktion eines Handles: nativ `NativeError`, sonst erlaubt |
 | [PB-268](#pb-268) | mittel | nativ, cresc | `release` nach einem gescheiterten Rückruf führt nativ und in cresc Cres-Code aus |
 | [PB-269](#pb-269) | mittel | nativ | `shared: true` im Debugmodus: älteres Programm rechnet nach dem nächsten Bau mit dem neuen C-Code |
 | [PB-270](#pb-270) | niedrig | cresc, cresi | `own`-Argumente eines C-Aufrufs, dessen Umwandlung scheitert, werden in cresc und cresi nicht freigegeben |
@@ -7472,6 +7472,7 @@ int64_t one(void) { return 1; }
 <a id="pb-264"></a>
 #### PB-264 Zwei Projekte mit je einem Eintrag gleichen Namens in `nativeLibraries`: Aufrufe gehen still an die falsche C-Funktion oder der Bau scheitert
 
+- **Stand 24.12.2026: behoben mit M64.** Eine Bibliothek mit Eintrag ist durch Projekt und Name bestimmt (R-15.3, R-15.19); Objektdateien, gebaute Bibliotheken und die Tabellen der Laufzeiten richten sich danach. Nennt ein Projekt den Namen ohne Eintrag, meint es die Bibliothek des Systems. Direkt gebunden bleibt ein doppeltes Symbol ein Fehler des Binders (R-15.20); die Meldung nennt jetzt die Projekte. Tests: ch15 `l39`, `l40`, `l43`.
 - Schwere: **schwer** · Betrifft: alle
 - Art: Implementierungsfehler (alle drei, verschieden) und Lücke
 - Regel/Stelle: R-15.19 („Jeder Eintrag der Liste hat einen `name` … und gilt für die `extern`-Klassen und Handle-Typen des eigenen Projekts“), R-15.20 (gleiches Symbol zweier gebundener Bibliotheken: „der Binder meldet das als
@@ -7659,6 +7660,7 @@ int64_t h_get(void) { return A * 10000 + B * 1000 + C * 100 + D * 10 + E; }
 <a id="pb-267"></a>
 #### PB-267 Rückruf oder `release` in der Freigabefunktion eines Handles: nativ `NativeError`, cresc/cresi erlauben es
 
+- **Stand 24.12.2026: behoben mit M64.** Der Aufruf der Freigabefunktion zählt als Aufruf einer `extern`-Methode (R-15.27); nativ ist er jetzt ebenso geklammert, auch für R-15.28. Test: ch15 `l41`.
 - Schwere: **mittel** · Betrifft: nativ
 - Art: Umsetzungen verschieden / Lücke
 - Regel/Stelle: R-15.27 (nur auf einem Thread, „der gerade in einem Aufruf einer `extern`-Methode steht“) – ob der Aufruf der Freigabefunktion (R-15.5, R-15.10) dazu zählt,

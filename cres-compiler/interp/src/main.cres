@@ -21,6 +21,7 @@ using compiler.sema.Types;
 using compiler.interp.ByteRuntime;
 using compiler.interp.World;
 using compiler.interp.Debug;
+using compiler.interp.Natives;
 using compiler.interp.Bytecode;
 using compiler.interp.BytecodeCache;
 using compiler.interp.ByteProgram;
@@ -74,7 +75,14 @@ public:
             ByteRuntime it = new ByteRuntime(sc, sw, release, world, 0, nodeCount, sc.p.defs.length);
             it.check = check;
             it.access = world.access;
-            return it.run(programArgs);
+            i32 code = it.run(programArgs);
+            if (world.external.length > 0) {
+                // R-16.6: Nach einem Programmfehler steckt noch ein Thread in C-Code oder wartet auf
+                // Eingabe. Ohne diesen Aufruf wartete der Wirt am Ende von main auf ihn, vielleicht
+                // ohne Ende.
+                Natives::endProcess(code);
+            }
+            return code;
         } catch (HomeError e) {
             Console::error(e.message);
             return 1;
