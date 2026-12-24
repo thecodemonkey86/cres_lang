@@ -159,6 +159,8 @@ Der Interpreter führt diese Anweisungen direkt aus. In einem **Prüfmodus** kon
 | M60 | Absicherung, Stufe 3 (geplant am 20.12.2026, umgesetzt am 21.12.2026): Profile `threads`, `world`, `packages` und `ffi` des Generators (Threads, Kanäle, Pools und Sperren deterministisch nach Bauart; Dateien in einem eigenen Verzeichnis; Projekte aus mehreren Paketen; C-Quellen mit Rückrufen), verglichen zwischen `cresc`, `cresi` und nativ, nativ unter ThreadSanitizer, AddressSanitizer und UndefinedBehaviorSanitizer; `lsp-fuzz` mit allen Anfragen, mehreren Dateien und Orakeln außerhalb des Servers; `dap-fuzz` für den Debug-Adapter; der ganze Katalog alter Fehler unter allen Sanitizern; Tests in eigenen Arbeitsverzeichnissen, `l30` und Zeitgrenzen unter Last; F-16 umgesetzt | alle 40 Einträge des Katalogs von einem Werkzeug gefunden, jeder mit Test; 5.000 Programme `threads` ohne Unterschied, 1.000 davon unter ThreadSanitizer ohne Befund; je 2.000 Programme `world` und `packages` und 1.000 `ffi` ohne Unterschied, `cgen-callback-double-free` gefunden; 2.000 Folgen gegen den Sprachserver und 1.000 Sitzungen gegen den Debug-Adapter ohne Befund; kein Test hinterlässt Dateien, `l30` ohne Abweichung; jede Ursache mit Konformitätstest behoben; F-16 umgesetzt; CI grün, bei jedem Push höchstens 10 Minuten länger |
 | M61 | Byteströme (entworfen am 20.12.2026, umgesetzt am 21.12.2026): Mixins `ByteReader` (`readInto`), `ByteWriter` (`writeBytes`, `flush`) und `Seekable` in `cres.io`; `FileReader` und `FileWriter` als offene Dateien, `BytesReader` und `BytesWriter` im Speicher, `BufferedReader`, `BufferedWriter`, `TextReader::of` und `TextWriter::of` über jedem Strom; TCP, TLS, Prozesse (mit Bytepuffer), Konsole und `SaveFile` erfüllen die Mixins ohne geänderte Signatur; F-17 bis F-19 entschieden (§24i) | 14 Klassen erfüllen die Mixins in beiden Prüfern; eine Funktion über `ByteReader`/`ByteWriter` läuft über alle in drei Laufzeiten gleich; 10 MB Zufallsbytes byte-genau durch Prozess, TCP, TLS und Datei, 4 GB mit höchstens 16 MB Speicher; Kopie über `copyTo` höchstens das 1,2-Fache von `File::copyFile`, Aufruf über den Mixin-Typ höchstens das 1,1-Fache; keine vorhandene Signatur geändert, Tempo unverändert; F-17 bis F-19 umgesetzt; CI grün |
 | M62 | Ströme, Stufe 2 (geplant und umgesetzt am 21.12.2026): eine einstellbare Lesegrenze an Verbindungen (`setReadTimeout`, `TimeoutException`; F-20) und ausnahmefeste Hüllen; Zeichensätze UTF-8, UTF-16 LE und BE, Latin-1, Windows-1252 und ASCII über `Charsets`, `TextReader` und `TextWriter` (F-21); `creslib.http` und `compiler.http` über die Mixins mit Körpern als Strömen (`ResponseStream`, `sendFrom`, `Response::stream`); die Bibliothek `creslib.compress` in Cres-Quelltext mit CRC-32, Adler-32, deflate, zlib und gzip als Strömen (V-13.92), dazu ZIP und tar (abtrennbar); das Profil `world` mit Strömen über Prozesse und TCP | 1 MB mit Pausen über und unter der Lesegrenze byte-genau durch Puffer, Text, gzip und HTTP; sechs Zeichensätze stimmen mit den strengen Codecs von Python überein; 256 MB über HTTP hinauf und herunter mit höchstens 16 MB Speicher, beide Kopien gleich; Kompression in beiden Richtungen gleich mit `zlib` und `gzip`, dieselben Bytes in drei Laufzeiten, 100.000 abgewandelte Eingaben ohne Programmfehler, nativ höchstens das 2,5-Fache von `zlib`; ZIP und tar in beiden Richtungen gegen Python oder zurückgestellt; 2.000 Programme des Profils `world` ohne Befund; keine vorhandene Signatur geändert, Tempo unverändert; F-20 und F-21 umgesetzt; CI grün |
+| M65 | Orte einmal bestimmen (geplant am 24.12.2026): Aufrufe, Indizes und Grenzen eines Pfads laufen zuerst, bei einer Zuweisung danach die rechte Seite, dann wird der Ort einmal bestimmt, geprüft und gesperrt; eine Auswahl sperrt nur die gewählte Quelle; eine Kette beginnt mit ihrer Quelle; F-28 bis F-32 (§24n) | kein Ort wird für denselben Zugriff zweimal bestimmt; nur die 19 benannten Tests ändern ihre Erwartung; drei Laufzeiten gleich; Tempo höchstens 1 % schlechter; CI grün |
+| M66 | Ein Ablauf je Ausdruck (geplant am 24.12.2026): Reihenfolge, Festhalten, Halten, Sperren, Umwandeln, Zurückschreiben und Freigeben einmal in `front`, mit eigenem Prüfer; Stufe 1 vergleicht beide Backends damit, Stufe 2 stellt `VmLower` und `CGen` je Ausdrucksart um; die Sprache ändert sich nicht | Stufe 1: jede Abweichung erklärt, erzeugter Code gleich; Stufe 2: kein Backend entscheidet selbst über Halten, Sperren oder Festhalten; CI grün |
 
 Der Releasemodus entsteht aus dem C-Codegenerator (entschieden am 24.11.2026); seit M8 prüft `crescc test` die Konformität auch für ihn (R-14.7). Ein JIT für den Debugmodus ist zurückgestellt.
 
@@ -5784,3 +5786,234 @@ Offen:
 - **Tempo.** Der C-Code des Compilers und von 26 der 27 Messprogramme ist unverändert. In `p13_chain_pairs` ist die Hilfsvariable von `distinct` jetzt ein `i64` statt eines allgemeinen Werts, weil ihr Typ auch in einer Schleife festgehalten wird; die Phase liegt bei 1,02 (vier Lagen, Streuung 6 bis 7 %). Prüfzeit des Compilers, Prozessorzeit, Median aus sieben Läufen: `crescc diagnose` 1,02, `cresc check` 1,03, also im Rahmen der Messgenauigkeit unverändert.
 - **Geprüft mit dem Endstand.** Bootstrap `--check-seed` unter Windows und mit gcc unter Linux (WSL): Fixpunkt, Startpunkt neu erzeugt und aktuell. Konformitätstests unter Windows nativ, mit `--interp` und `CRES_CHECK_ACCESS=1` und mit `cresc test`, unter Linux nativ und mit `--interp` und `CRES_CHECK_ACCESS=1`: je 1.877, 0 Fehler. Unter Linux mit `address,undefined`: 67 Laufzeittests (Kapitel 4, 6 und 10 ganz, aus 13 der neue), keine Meldung. `combos.py`: `--inferred`, `--returns`, `--loans` und `--locks` in allen Umsetzungen, die volle Tabelle, `--noop-shared` und `--shared` in den Prüfern und Interpretern, `--pairwise` nativ in beiden Modi: überall 0 Abweichungen. `fuzz_lang.py` mit neuen Startwerten und nativ mit `address`: 181 Programme mit dem Grundprofil (172 angenommen) und 33 mit dem Profil `alias`: kein Fund. `compare.py --cresc --fr 100` 2.280 gleiche Urteile, 0 Abweichungen, `compare_c.py --interp --fr 50` 1.427 gleich; die abgewandelten Tests `parens` 1.877, 0 Fehler in `cresi`, und die neuen Tests in allen vier Abwandlungen in `cresi` und `cresc`; `run_tests.py`, `syntaxtest`, `spec_check.py` und `cargo test --workspace` ohne Fehler. `check.py`: `cli`, `fmt`, `native`, `dap`, `stack`, `registry`, `registry-net`, `lsp`, `cache` und `jobs`. Compiler, Standardbibliothek, Messprogramme und die fünf Bibliotheken: kein neuer Fehler in beiden Prüfern; die Tests von `cres_regex`, `cres_compress` und `cres_http` bestehen.
 - **Nicht gelaufen und offen.** Beide Prüfer nehmen noch an, dass ein `own`-Lambda im Rumpf eines gewöhnlichen Lambdas eine Variable der Methode mitnimmt; beim zweiten Aufruf ist sie leer (R-10.7). Welchen Elementtyp ein Array-Literal ohne Kontext hat, sagt R-4.32 nicht; beide Prüfer nehmen den des ersten Elements. Hebt eine Stufe die Verengung einer Variable auf, die eine frühere Stufe derselben Kette benutzt, dann lehnen beide die gültige Kette ab (R-6.13). Zu einem Fehler auf einer Seite von `b ? null : x` kommt eine zweite Meldung an der Auswahl. Ein Debug-Bau von `cresc` bricht bei mehr als 4.095 erzeugten Knoten in einer Datei ab, das sind rund 79 Ketten; `--inferred` verteilt seine Fälle deshalb auf kleinere Dateien. `mutate_codegen.py`, `mutate_checker.py` mit allen Funktionen, `faults.py`, `lsp-fuzz`, `dap-fuzz` und die Profile `world`, `packages`, `ffi` und `threads` des Fuzzers liefen für diesen Nachtrag nicht. Der Lauf in der CI steht aus.
+
+### M65. Orte einmal bestimmen: Ziel nach dem Wert, Behälter nach dem Index, Sperre nur auf der gewählten Quelle, Ketten ab ihrer Quelle
+
+**M65 geplant (24.12.2026).** Welcher Ort gemeint ist und was dabei geschützt wird, hängt heute davon ab, wo ein Ausdruck steht. M65 ersetzt diese Fälle durch eine Regel. Anlass ist ein Vorschlag zur Konsolidierung der Sprachsemantik vom 23.12.2026 (hier „der Vorschlag“): Auswahl, Zuweisungsziel und Reihenfolge der Ketten stehen in M65, die gemeinsame Zwischenform in M66. Der Nutzer hat am 24.12.2026 die fünf Fragen dazu wie empfohlen entschieden (F-28 bis F-32, Entwurfsentscheidungen §24n). Was heute gilt (Stand 0769920):
+
+- **Ein Zuweisungsziel wird zweimal bestimmt (R-8.4).** Vor der rechten Seite wird der Ort bestimmt und geprüft, nach einem Aufruf rechts mit denselben Indizes noch einmal. In `CGen` und `VmLower` braucht das 22 Funktionen mit rund 340 Zeilen, und beide lösen es verschieden (`fixedPlace` gegen `baseAgain` und `writeAgain`, offen seit M59). Neun der 61 Einträge im Katalog alter Fehler liegen an dieser Stelle.
+- **Ein fehlendes Ziel meldet sich vor jedem Fehler der rechten Seite.** `v[9] = a / b;` nennt den Index, auch wenn `b` null ist. Dafür fragt `mayFail`, ob die rechte Seite scheitern kann. `cresi` legt einen eigenen Aufräumeintrag an (`TARGET`), und die C-Laufzeit ersetzt einen schon gemeldeten Fehler nachträglich, auch den ersten unter mehreren Threads (`rn_target`, `sync_retarget_fatal`).
+- **Für den Behälter vor `[` gelten drei Regeln.** Ruft der Index etwas auf, wird ein eigener Behälter danach neu bestimmt, ein geteilter ist solange gesperrt. `p.toks[p.advance()]` läuft deshalb mit eigenem `p` und endet mit `shared P p` in `BorrowError`; ebenso `p.name[p.advance()]` mit einem `string`, obwohl der Text da schon gelesen ist. Bei einem Bereich ist die Quelle schon geliehen, während die Grenzen laufen: `f(x.ns[0..x.fresh()])` ist ein Fehler, `i64 n = x.fresh(); f(x.ns[0..n]);` ist keiner.
+- **Bei einer Auswahl zählt auch, was nicht gewählt ist.** `f(c ? h.p : k.p, H::change(j))` sperrt beide `shared`-Variablen und wirft `BorrowError`, auch wenn `j` nur das nicht gewählte Objekt hält. `f((c ? h : k).p, H::change(j))` und `f(c ? g.h.p : g.k.p, H::change(j))` sperren nur das gewählte.
+- **Hinter einer Auswahl fehlt ein Schutz.** `(c ? x : y).ns[H::eat(x)]` wird angenommen und liest freigegebenen Speicher. Bei einer Zuweisung ist der Anfang des Pfads geliehen, bis die rechte Seite fertig ist, beim Index ist er es nicht. Diese Leihe kommt vor M65 als eigene Behebung.
+- **Ketten beginnen hinten.** `src().seq().take(limit()).sum()` ruft zuerst `limit`, dann `src` (R-13.110). Die Quelle von `zip` kommt nach allen Argumenten der Kette. Das stammt aus der Umschreibung in M39 und steht dort unter den Abweichungen. Es erlaubt auch `v.seq().take(H::grow(mut v))`: Ein Argument ändert die Quelle, die links davon steht.
+- **Das Kalkül rechnet schon anders als R-8.4.** In FCres wertet `replace(p.f, e)` zuerst `e` aus und bestimmt und prüft danach `p.f` (E-Ersetzen); `p.f = e;` ist darauf zurückgeführt (E-Zuw-Feld). Auch ein Tupelziel wird erst nach der rechten Seite bestimmt.
+
+Der Kern von M65 ist **eine Regel**:
+
+> **Erst rechnen, dann den Ort bestimmen.** Zuerst läuft von links nach rechts, was in einem Pfad gerechnet wird: ein Aufruf oder eine Auswahl an seinem Anfang, jeder Index und jede Grenze. Bei einer Zuweisung folgt die rechte Seite. Danach wird der Ort einmal bestimmt, geprüft und, wenn er geliehen wird, gesperrt.
+
+Ein Aufrufergebnis oder eine Auswahl am Anfang des Pfads steht damit schon fest und bleibt geliehen, bis der Ort benutzt ist. Bei einem Tupelziel laufen wie bisher auch die Aufrufe und Indizes erst nach der rechten Seite.
+
+| Beispiel | heute | mit M65 |
+|---|---|---|
+| `k.ns[0] = k.nextId();` | läuft, der Ort wird zweimal bestimmt | läuft mit demselben Ergebnis, der Ort wird einmal bestimmt |
+| `v[9] = f();` bei drei Elementen | `IndexError`, `f` läuft nicht | `f` läuft, dann `IndexError` |
+| `k.inner.ns[0] = swap(k);`, `swap` ersetzt `k.inner` | der Wert geht in das neue Objekt, das alte lebt bis zum Ende der Anweisung | der Wert geht in das neue Objekt, das alte wird frei, sobald `swap` es ersetzt |
+| `replace(mut v[i()], e())` | `e`, dann `i` | `i`, dann `e`, wie bei der Zuweisung (entschieden am 23.12.2026) |
+| `p.toks[p.advance()]` | eigenes `p`: läuft; geteiltes `p`: `BorrowError` | läuft in beiden Fällen |
+| `f(x.ns[0..x.fresh()])` | Fehler beim Übersetzen | läuft wie mit einer eigenen Variable für die Grenze |
+| `(c ? x : y).ns[H::eat(x)]` | angenommen, liest freigegebenen Speicher | Fehler beim Übersetzen (schon vor M65, eigene Behebung) |
+| `replace(mut (c ? x : y).n, H::change(mut x))` | läuft, weil der Wert zuerst ausgewertet wird | Fehler beim Übersetzen: `x` ist geliehen |
+| `f(c ? h.p : k.p, H::change(j))`, `j` hält das nicht gewählte Objekt | `BorrowError` | läuft |
+| `src().seq().take(limit()).sum()` | `limit`, dann `src` | `src`, dann `limit` |
+| `v.seq().take(H::grow(mut v)).sum()` | läuft | Fehler beim Übersetzen: `v` ist geliehen |
+
+Statisch bleibt es bei der vorsichtigen Prüfung: Bei `f(c ? x : y, mut x)` sind beide Seiten geliehen, und das Programm ist ein Fehler.
+
+**Gemessen** (24.12.2026, Prototyp aller Teile in einer Kopie von `cresc`; 771 Laufzeittests und Projekte, davon bis zu vier von selbst schwankende ausgenommen, und 1.149 abgelehnte Tests):
+
+| Änderung | Laufzeittests mit anderem Ergebnis | abgelehnte Tests | `combos.py` mit `cresc` |
+|---|---|---|---|
+| Auswahl sperrt nur das Gewählte | 3: ch05 `l20`, `l42`, ch08 `l136` | 0 | `--locks`: 0 von 3.664; kein Fall deckt die Auswahl ab |
+| Ziel nach dem Wert, auch bei `op=`, `replace` und `take` | 8: ch08 `l38`, `l40`, `l41`, `l47`, `l65`, `l67`, `l68`, ch05 `l49` | 0 | `--locks`: 0 |
+| Behälter nach dem Index | 2: ch05 `l48`, `l49` | 0 | `--locks`: 204 |
+| dazu nach den Grenzen eines Bereichs | 7: außerdem ch05 `l26`, `l138`, `l139`, `l142`, `l156` | 0 | `--locks`: 244 |
+| Kette ab ihrer Quelle, alle Argumente vor dem ersten Element | 2: ch13 `l114`, `l124` | 1 mit verschobener Stelle (`n45`) | – |
+| alles zusammen | 19 | 1 | `--locks` 244; 0 bei allen anderen Familien (11.280 Urteile und 5.674 Läufe der Hauptfamilie, `--loans`, `--returns`, `--inferred`, `--shared`, `--noop-shared`) |
+
+- In allen 244 Fällen war `BorrowError` erwartet. 232 davon laufen jetzt, zwölf enden mit `IndexError`, weil der Index den Behälter verkürzt hat.
+- Compiler, Standardbibliothek und die fünf Bibliotheken unter `cres_libraries` bleiben ohne Meldung. Auch zur Laufzeit ändert sich am Compiler nichts: `cresi`, im Prototyp ausgeführt, liefert für 81 von 82 Programmen dasselbe wie bisher; eines schwankt von selbst.
+- Ungültig wird nur, was einen feststehenden Anfang ändert: ein `replace` an einem Aufrufergebnis oder einer Auswahl, dessen Wert dasselbe Objekt ändert, und ein Kettenargument, das eine Quelle links davon ändert. In Tests, Compiler und Bibliotheken kommt beides nicht vor. Für `replace` fehlt dem Prototyp die Leihe noch; dort ist nachgesehen: Von 261 Aufrufen beginnen 21 so, alle in Tests, und keiner ihrer Werte ändert das Ziel.
+- Ein Programm, das heute ohne Programmfehler endet und gültig bleibt, liefert dasselbe Ergebnis, außer in drei Fällen: Der Destruktor eines ersetzten Objekts läuft früher; bei `replace` beeinflussen sich Index und Wert; in einer Kette beeinflussen sich Quelle, Argumente und Lambdas.
+- Nicht gemessen sind Tempo und Umfang in `crescc` und `cresi`.
+
+**Entschieden am 24.12.2026** (kürzer auch in den Entwurfsentscheidungen, §24n):
+
+- **F-28 (Auswahl).** Nur die Quelle, aus der der Wert kommt, wird gehalten und gesperrt. Am 15.12.2026 fiel die Entscheidung für Bereiche anders, damit nicht vom Wert der Bedingung abhängt, ob ein Programm `BorrowError` wirft. Seit dem 16.12.2026 hängt es bei `(c ? h : k).p` und bei Pfaden durch ein `shared`-Feld ohnehin davon ab. Heute kann ein Programm an einem Objekt scheitern, das es in diesem Durchlauf gar nicht benutzt.
+- **F-29 (Ziel einer Zuweisung).** Das Ziel wird einmal bestimmt, nach dem Wert.
+  - *Warum:* `ziel = e;` bedeutet dann dasselbe wie `T t = e; ziel = t;`, solange im Ziel kein Aufruf und kein Index steht. Die Regel deckt sich mit dem Kalkül und mit dem Tupelziel. Java prüft einen Index in dieser Lage ebenfalls erst nach der rechten Seite.
+  - *Preis:* Ein ungültiges Ziel fällt erst auf, wenn `e` gelaufen ist. Weil `IndexError` und `BorrowError` nicht gefangen werden können (R-9.1), endet das Programm in beiden Fällen; anders ist nur, was vorher noch lief und welcher von zwei Fehlern gemeldet wird. Das nimmt zwei Entscheidungen zurück: die Prüfung vor `e` vom 16.12.2026 und F-12 vom 17.12.2026, nach der die Objekte auf dem Pfad bis zum Ende der Anweisung leben.
+  - *Anders als im Vorschlag:* Er lehnt `x.v = k.keep(replace(mut x, new X(0)), 5);` ab. Hier bleibt die Zeile erlaubt und schreibt in das neue `x`, genau wie die Zerlegung in zwei Anweisungen, die er dafür angibt.
+  - *Verworfen: das Ziel schützen,* bis der Wert feststeht. Das ändert 16 Tests und macht 34 Zuweisungen im Compiler ungültig; eine engere Fassung ändert 14 Tests und trifft 15 Zuweisungen. Es braucht eine neue Art von Leihe in beiden Prüfern und eine zusätzliche Sperre zur Laufzeit und urteilt strenger als FCres, bei 1.500 Zufallsprogrammen 80-mal, in der engeren Fassung 4-mal. `k.ns[0] = k.nextId();` wäre ein Fehler; das wurde am 16.12.2026 verworfen.
+  - *Nicht dasselbe wie die am 16.12.2026 verworfene Fassung* „das Ziel erst nach der rechten Seite auswerten“: Aufrufe und Indizes des Ziels laufen weiter vor der rechten Seite. Nur das Bestimmen und Prüfen rückt dahinter.
+- **F-30 (Behälter vor `[`).** Er wird einmal bestimmt, nach dem Index und nach den Grenzen eines Bereichs, für eigene und geteilte Objekte gleich. Ein `string` ist ein Wert: Er wird vor dem Index gelesen, danach ist nichts gesperrt. Das ändert die Entscheidung vom 16.12.2026, das Objekt während des Index zu sperren, und führt die vom 23.12.2026 weiter, nach der ein Argument sein Objekt erst sperrt, wenn sein Wert feststeht. Verworfen: nur nach dem Index (2 statt 7 Tests), weil der Bereich dann eine Ausnahme von der Regel bliebe; und den Behälter auch bei eigenen Objekten während des Index zu schützen, wie im Vorschlag, weil 3 Tests zu Übersetzungsfehlern würden.
+- **F-31 (Quelle der Kette).** Zuerst läuft die Quelle, danach die Argumente in Textreihenfolge; die Quelle von `concat` und `zip` steht mit den Argumenten ihrer eigenen Stufen an der Stelle ihrer Stufe. Ein Argument, das eine Quelle links davon ändert, ist ein Fehler (R-5.17). Einen Diagnosemodus für den Übergang, wie ihn der Vorschlag vorsieht, braucht es nicht: Außerhalb der Tests und Messprogramme gibt es noch keine Kette.
+- **F-32 (sammelnde Stufen).** Alle Argumente der Kette laufen vor dem ersten Element, auch die hinter `sorted` oder `chunked`. Dann genügt ein Satz für alle Ketten, und niemand muss wissen, welche Stufe sammelt. Java-Streams und LINQ halten es ebenso.
+  - *Preis:* In `v.seq().filter((i64 x) => { n++; return x > 1; }).sorted().take(n)` liest `take` heute die Zahl der gelesenen Elemente, dann aber den Stand davor. Der Unterschied ist still.
+  - *Verworfen:* je Abschnitt wie heute (R-13.118). Das ändert dieselben zwei Tests und lässt dieses Beispiel, wie es ist, verlangt aber für sammelnde Stufen eine eigene Regel.
+
+| Teil | Inhalt |
+|---|---|
+| Ablauf | Nach dem festen Ablauf aus M55: (1) Entwurf: die Regel oben, F-28 bis F-32 und die Regeltexte unten; (2) die sieben Fragen an alle geänderten Regeln, mit Gegenbeispielen; (3) Aussagen und Entscheidungstabellen im Katalog; (4) Gegenprüfung: ein eigener Kontext, der nur die neuen Regeln sieht, schreibt für die Beispiele, die 19 Tests und die neuen Tests Urteil und Ausgabe auf, bevor er Code oder Ergebnisse sieht; (5) Tests; (6) Umsetzung in beiden Prüfern und allen Laufzeiten; (7) Mutanten der geänderten Prüffunktionen; (8) Abnahme, jede Abweichung bewertet. |
+| Spezifikation | Kapitel 8: R-8.4 neu gefasst, dazu R-8.7, R-8.20 und R-8.24 (Auswahl als Gegenstand: „beide Seiten“ nur noch statisch). Kapitel 5: Tabelle der Wurzeln (Auswahl), „Sperren für Bereiche“, „Sperren für Pfade durch `shared`-Verweise“, „Ziele von Zuweisungen“. Kapitel 13: R-13.110, R-13.118, R-13.119, R-13.122. Aussagenkatalog: R-5.17/m, R-8.4/a und /k bis /u, R-8.24/h, INV-9, F-12. In den Entwurfsentscheidungen verweisen die Einträge vom 15., 16., 17. und 23.12.2026, die sich ändern, auf §24n. Alles deutsch und englisch, `spec_check.py` ohne Befund. Entwürfe der Regeltexte stehen unten. |
+| Prüfer | `Checker.cres` und `body.rs`. Ziel und Index: Die Urteile bleiben; „verschoben“ und „Verengung aufgehoben“ werden schon heute nach der rechten Seite und nach dem Index geprüft. Bereich: Die Leihe beginnt nach den Grenzen, mit denselben drei Prüfungen; solange die Grenzen laufen, sind wie beim Index nur beide Seiten einer Auswahl am Anfang geliehen. `replace` prüft Aufrufe und Indizes des Ziels vor dem Wert; beginnt das Ziel an einem Aufruf oder einer Auswahl, ist dieser Anfang geliehen, bis der Wert feststeht. |
+| `cresc` | `assign_run`, `indexed_run`, der Zweig für Bereiche und `replace`: erst Aufrufe und Indizes, bei einer Zuweisung dann der Wert, dann der Ort. `with_base` bleibt für einen Anfang, der schon feststeht. Das Halten der Objekte auf dem Pfad entfällt. `range_roots` läuft nur in den gewählten Zweig. |
+| `cresi` | `VmLower`: `firstPlace`, `checkElement`, `baseAgain` und der Aufräumeintrag `TARGET` entfallen, `writeAgain` bestimmt den Ort zum ersten Mal statt noch einmal. `lendStart` und `holdStart` bleiben für einen Anfang an einem Aufruf oder einer Auswahl. `assign`, `update`, `place`, `slice`, `replace` und `take` benutzen denselben Weg. `switchStmt` und `lockAll` sperren den gewählten Zweig. |
+| Nativ | `CGen`: `fixedPlace`, `rebinds`, `mentions` und `sharedRoot` entfallen, `assignRuns` wird auf drei Schritte gekürzt: Indizes merken, Wert auswerten, Ort bestimmen. `natExprStmt` prüft das Element nach dem Wert wie jede andere Zuweisung; die eigenen Sprungmarken dafür entfallen, in der C-Laufzeit auch `rn_target` und `sync_retarget_fatal`. |
+| `front` | `PlaceRt.rangeRoots` meldet die Variable je Zweig, wie `pathRefs` es für Verweise auf dem Pfad schon tut. `mayFail`, `quietOp` und `intOperand` entfallen. |
+| Ketten | `Desugar.cres` und `desugar.rs`: Jede Quelle bekommt einen Platz an ihrer Stelle im Text. Gebunden wird sie dort nur, wenn die Reihenfolge zu sehen ist: Die Quelle hat eine Wirkung und ein Argument ist nicht fest, oder ein Argument hat eine Wirkung und die Quelle ist nicht fest. Sonst bleibt die Umschreibung gleich. Bei sammelnden Stufen stehen die Argumente späterer Abschnitte vor der ersten Schleife. Je Kette entstehen damit etwas mehr Knoten; der Debug-Bau von `cresc` bricht heute bei mehr als 4.095 erzeugten Knoten je Datei ab, das wird vorher behoben. |
+| Modell und Kombinationen | `fr-model/places` beschreibt die neue Reihenfolge. `combos.py --locks` bekommt die Auswahl als Dimension (Änderung am gewählten, am anderen und an einem dritten Objekt, beide Halter auf demselben Objekt) und neue Erwartungen für Index und Grenzen. Dazu Fälle mit ungültigem Ziel und einer rechten Seite mit Wirkung und ein Index hinter einer Auswahl. FCres und Lean bleiben, wie sie sind. |
+| Tests | Die 19 Tests behalten ihr Programm und bekommen die neue Erwartung mit einem Satz zur früheren. Neu: ein Wert, der freizugeben ist, wenn sein Ziel fehlt (Destruktor genau einmal); `replace` und `take` mit Wirkung in Ziel und Wert; eigener und geteilter Behälter mit demselben Index; Auswahl in Argument, Bindung, Schleife, `switch`, Index und Kette; Ketten in allen Formen mit einem Protokoll der Aufrufe, auch `take(0)`, `flatMap`, frühes Ende und eine Exception in einem Argument; ein Argument, das die Quelle ändert, als Fehler. |
+| Werkzeuge | `faults.py`: Die Einträge zu Ziel und Behälter werden auf den neuen Code gesetzt oder mit Grund gestrichen. `mutate_codegen.py`: neue Namen. `fuzz_lang.py --profile alias`: Ziele und Indizes mit Wirkung ohne die heutigen Ausnahmen. |
+
+Reihenfolge: Spezifikation und Gegenprüfung; dann drei Schritte, die einzeln eingecheckt werden können: Auswahl, Orte (`cresc`, Modell, `cresi`, nativ), Ketten; zuletzt Startpunkt und Messung. In jedem Schritt gehen `cresc` und das Modell voran, damit die Gegenprobe vor `crescc` steht. Vor M65 kommen die offenen Befunde der Tiefenprüfung zur Flussanalyse, weil beide `replace`, `take` und die Zuweisung in den Prüfern ändern.
+
+Ziele:
+
+| Messung | Ausgangswert | Ziel |
+|---|---|---|
+| (1) Ein Ort je Zugriff | Ziel und Behälter werden zweimal bestimmt | einmal je Zugriff; eine Verbundzuweisung liest einmal und schreibt einmal; `fixedPlace`, `firstPlace`, `checkElement`, `baseAgain`, `mayFail`, `TARGET` und `rn_target` gibt es nicht mehr |
+| (2) Verträglichkeit | – | außer den 19 benannten Tests ändert keiner seine Erwartung; Compiler, Standardbibliothek und die Bibliotheken unter `cres_libraries` ohne neue Meldung |
+| (3) Drei Laufzeiten gleich | – | alle Tests in `cresc`, `cresi` und nativ in beiden Modi; `combos.py` in allen Familien 0 Abweichungen; 1.500 FCres-Programme 0; 10.000 Programme des Profils `alias` 0, auch unter AddressSanitizer und `cresi --check-access` |
+| (4) Tempo | `bench.py`, `phases.py` mit `p10` bis `p17`, `diagnose` und `c --release` am Stand davor | geometrisches Mittel höchstens 1 % schlechter |
+| (5) Umfang | 340 Zeilen zum Merken und Wiederholen, dazu `mayFail`, `TARGET` und `rn_target` | `CGen`, `VmLower`, `PlaceRt` und die C-Laufzeit zusammen kleiner als vorher |
+| (6) Fragen | F-28 bis F-32 entschieden | in Kapiteln, Aussagenkatalog, Modell, beiden Prüfern und allen Laufzeiten umgesetzt, jede mit Tests |
+| (7) Mutanten | – | mindestens 90 % der Mutanten in den geänderten Prüffunktionen gefunden, der Rest begründet |
+| (8) CI | – | grün unter Ubuntu und Windows |
+
+| Risiko | Gegenmaßnahme |
+|---|---|
+| Ein Weg im nativen Code benutzt den Behälter doch schon vor dem Index; ohne die Sperre wäre das ein Zugriff auf Freigegebenes | `combos.py --locks` und das Profil `alias` unter AddressSanitizer, bevor die Sperre entfällt; ein Eintrag im Fehlerkatalog, der genau das zurückbringt |
+| Der Code jeder Elementzuweisung ändert sich; einzelne Messprogramme schwanken allein durch die Lage des Codes | `phases.py --layouts` und das geometrische Mittel; ein Ausreißer über 5 % wird am Maschinencode erklärt |
+| Ein Wert ohne Ziel wird nicht freigegeben | eigener Test je Art des Werts; Lecks unter AddressSanitizer |
+| Jemand verlässt sich darauf, dass `e` bei ungültigem Ziel nicht läuft oder dass ein Kettenargument mitzählt | Kapitel 8 und 13 zeigen beide Beispiele; der Bericht nennt sie |
+| Eine andere Sitzung ändert dieselben Funktionen | M65 beginnt auf einem eingecheckten Stand und in einem eigenen Arbeitsverzeichnis |
+
+Nicht in M65: Empfänger und Argumente eines Aufrufs (sie bleiben ab ihrer Auswertung geliehen, bis der Aufruf endet; `k.ns.push(k.nextId());` ist weiter ein Fehler, R-5.10); aus dem Vorschlag `++` und `--` ohne Ergebnis, `const` auch für das Objekt hinter `shared` und `weak` nur auf Typen mit Identität (die beiden letzten kehrten Entscheidungen vom 22.12.2026 um); die Rückgabe von Borrows über ihre Herkunft (mit 7ee07de erledigt); ein Ziel an einem Aufrufergebnis oder einer Auswahl ohne Leihe; Leihen, die vor dem Ende ihres Blocks enden; die Zwischenform (M66).
+
+**Regeltexte (Entwurf).** Sie gelten erst mit der Umsetzung; bis dahin gelten die Kapitel in ihrer heutigen Fassung.
+
+**R-8.4 (Zuweisung und Orte), neue Fassung bis zum Tupelziel.** Ein Pfad besteht aus einem Anfang und Schritten dahinter: Feld, Element, Bereich, Tupelelement, `as`. Er wird in zwei Schritten ausgewertet:
+
+1. Von links nach rechts läuft, was in ihm gerechnet wird: ein Anfang, der ein Aufruf, eine Auswahl (`? :`, `??`) oder ein Literal ist, jeder Index und jede Grenze, jeweils genau einmal.
+2. Danach wird der Ort bestimmt und geprüft. Fehlt ein Element, wird `IndexError` geworfen; ist sein Objekt für diesen Zugriff gesperrt, `BorrowError` (Kapitel 5).
+
+Bei `ziel = e;` wird `e` zwischen beiden Schritten ausgewertet: In `a[i()].f = g();` laufen `i()`, dann `g()`, dann wird der Ort bestimmt und geschrieben. Der Wert geht an den Ort, den das Ziel in diesem Moment bezeichnet; `k.ns[0] = k.nextId();` schreibt in den neuen Vektor, wenn `nextId` den alten ersetzt hat. Stehen im Ziel weder Aufrufe noch Indizes, bedeutet `ziel = e;` dasselbe wie `T t = e; ziel = t;`.
+
+- `ziel op= e;` liest das Ziel, wertet dann `e` aus und schreibt danach an den Ort, den das Ziel jetzt bezeichnet. Aufrufe und Indizes des Ziels laufen einmal (R-8.20).
+- `replace(mut ziel, e)` hält dieselbe Reihenfolge ein und liefert den alten Wert, `take(mut ziel)` ebenso ohne `e`.
+- Ein Anfang, der ein Aufrufergebnis `ref T` oder `ref mut T` oder eine Auswahl ist, steht nach Schritt 1 fest und bleibt geliehen, bis der Ort benutzt ist. Ändert ihn ein Index, eine Grenze oder `e`, ist das bei eigenen Werten ein Fehler und bei einem `shared`-Objekt `BorrowError` (Kapitel 5).
+- Ob die Variable am Anfang verfügbar und verengt ist, richtet sich nach dem Zustand in Schritt 2: Verschiebt `e`, ein Index oder eine Grenze sie, ist das ein Fehler (R-5.3), ebenso, wenn ein Lambda darin ihre Verengung aufhebt (R-6.13).
+- Ein `string` vor `[` ist ein Wert und kein Behälter: Er wird vor dem Index gelesen und bleibt der alte. Danach ist nichts mehr geliehen oder gesperrt.
+
+Der Teil zum Tupelziel bleibt, wie er ist.
+
+**Kapitel 5, Tabelle der Wurzeln, Auswahl, Spalte „Leihe“.** Der letzte Teil wird zu: als Anfang eines Pfads lesend, solange ein Index, eine Grenze oder bei einem Ziel die rechte Seite läuft.
+
+**Kapitel 5, „Sperren für Bereiche“.** Zweiter Punkt, letzter Satz: Bei `(b ? v : w)[a..b]`, `b ? v[a..b] : w[a..b]` und `(v ?? w)[a..b]` ist nur die Quelle gesperrt, aus der der Wert kommt; statisch sind beide geliehen. Vierter Punkt: Der letzte Satz („Ruft der Index etwas auf …“) entfällt.
+
+**Kapitel 5, „Sperren für Pfade durch `shared`-Verweise“.** Zweiter Punkt, letzter Satz: Bei `b ? h.k.bs : g.k.bs` und `x ?? y` ist das Objekt auf dem Pfad des ausgewerteten Zweigs gesperrt, auch wenn der Zweig an einer `shared`-Variable beginnt; ein Zweig, der nicht läuft, hält und sperrt nichts. Der Punkt „Ruft ein Index oder eine Grenze etwas auf …“ wird zu: Indizes und Grenzen laufen, bevor der Ort bestimmt wird (Kapitel 8, R-8.4). Das Objekt davor ist solange frei; `p.toks[p.advance()]` läuft mit eigenem und mit geteiltem `p` gleich. Gesperrt ist danach das Objekt, aus dem der Wert kommt. Nur ein Anfang, der schon feststeht, bleibt währenddessen gesperrt. Der Punkt „Jede Wurzel sperrt für sich …“ entfällt: Auch ein weiterer Pfad im Index oder in den Grenzen ist erst gesperrt, wenn sein Ort bestimmt ist.
+
+**Kapitel 5, „Ziele von Zuweisungen“.** Das Ziel einer Zuweisung leiht und sperrt nichts, während die rechte Seite läuft: Sein Ort wird erst danach bestimmt (Kapitel 8, R-8.4), und dann muss das Objekt frei sein. Beginnt das Ziel an einem Ergebnis `ref mut T` oder an einer Auswahl, ist das Objekt dort bis dahin lesend gesperrt. Ersetzt die rechte Seite einen `shared`-Verweis auf dem Pfad, geht der Wert in das neue Objekt; das alte wird frei, sobald sein letzter Verweis verschwindet.
+
+**R-8.24, Auswahl als Gegenstand.** „Dann gilt es für beide Seiten“ gilt für die Prüfung beim Übersetzen. Zur Laufzeit ist nur das Objekt gesperrt, aus dem der Gegenstand kommt.
+
+**R-13.110, Reihenfolge.** Zuerst wird die Quelle ausgewertet, genau einmal, auch wenn die Kette kein Element liest. Danach folgen in der Reihenfolge des Textes die Argumente der Stufen und der Endoperation, jedes einmal. Die Quelle von `concat` oder `zip` steht mit den Argumenten ihrer eigenen Stufen an der Stelle dieser Stufe. Erst dann wird das erste Element gelesen, auch wenn die Kette sammelnde Stufen enthält: In `v.seq().filter((i64 x) => { n++; return x > 1; }).sorted().take(n)` liest `take` den Wert, den `n` vor der Kette hatte. Ab ihrer Auswertung ist eine Quelle geliehen; ein Argument, das sie ändert, ist ein Fehler (R-5.17). Der Rumpf des Lambdas von `flatMap` läuft weiter je Element, darin mit derselben Reihenfolge.
+
+**R-13.118 und R-13.119.** Ein Abschnitt wird ganz gelesen, bevor das erste Element des nächsten gelesen wird; Argumente gehören nicht mehr dazu. `size` und `step` werden wie jedes Argument vor dem ersten Element ausgewertet; ein Wert unter 1 ist dort ein Programmfehler, auch bei einer leeren Kette.
+
+**R-13.122.** Bei `c.seqFrom(k)` wird zuerst `c` ausgewertet, dann `k`, beide vor den Argumenten der Stufen und genau einmal, auch bei `take(0)`.
+
+### M66. Ein Ablauf je Ausdruck: Reihenfolge, Festhalten, Sperren, Umwandeln und Freigeben einmal in `front`, für `CGen` und `VmLower`
+
+**M66 geplant (24.12.2026).** M59 hat die einzelne Entscheidung über einen Ort nach `front` geholt (`PlaceRt`): was ein Ausdruck anrichten kann und welcher Verweis zu sperren ist. In welcher Reihenfolge das geschieht, bis wann es gilt und was dabei feststehen muss, schreibt jedes Backend weiter selbst. M66 legt auch das an eine Stelle. Was heute gilt (Stand 0769920, `CGen` 12.233 und `VmLower` 5.431 Zeilen):
+
+- **Fast jede Hilfe hat im anderen Backend ein Gegenstück.** `beginBase` und `beginOperand` gibt es in beiden; `beginLock` entspricht `holdBase` und `holdPlace`, `placeRefs` entspricht `writePlace`, `mutPrimArg` und `flushBack` entsprechen `wbPrepare` und `wbFinish`. Der Ablauf darum herum ist zweimal geschrieben und nicht gleich.
+- **„Ein gelesener Operand ändert sich nicht mehr“ steht je Ausdrucksart einzeln im Code.** `VmLower` beachtet es bei Argumenten, zweistelligen Operatoren, Textverkettung, Verbundzuweisung und Index. Es fehlt beim Aufruf eines Funktionswerts, bei den Werten einer Enum-Variante, bei den Grenzen eines Bereichs, bei `replace` und beim Index eines `mut`-Arguments.
+- **Der native Code hat zwei Wege für Ausdrücke.** Der kurze Weg (`nat`) entscheidet mit eigenen Funktionen, ob er gilt (`natOk`, `idxPlaceOk`, `natCallOk`, `natHasCall`). Jede zählt Knotenarten auf, und ein vergessener Fall ist ein falscher Wert: `natOk` prüft bei `c ? a : b` die Zweige, aber nicht die Bedingung.
+- **Ein Teil der schweren Fehler hat diese Ursache, nicht alle.** Die Tiefenprüfung vom 23.12.2026 hat 105 schwere Befunde. 54 betreffen nur die nativen Programme oder `cresi`. 17 der offenen gehören nach dem Lesen hierher (aufgezählt in „Pruefbefunde 2026-12-23.de.md“, Abschnitt 2); erprobt ist das nicht. Es sind fünf Arten: Ein späterer Operand ändert einen früheren; ein Funktionswert in einem Feld wird erst nach den Argumenten gelesen; die Umwandlung in den Zieltyp fehlt; der Endwert eines `mut`-Arguments geht verloren oder an den falschen Ort; ein Ergebnis `ref T` gilt als eigener Wert.
+- **Zwei Voraussetzungen.** Seit 0769920 hat jeder Ausdruck nach der Prüfung einen vollständigen Typ, sonst endet der Compiler mit einem internen Fehler (`requireTypes`). Mit M65 wird jeder Ort einmal bestimmt; ein Ablauf muss kein „noch einmal mit denselben Werten“ kennen.
+
+Der Kern von M66 sind **vier Teile**:
+
+1. **Der Ablauf.** `front` liefert zu einer Anweisung oder einem Ausdruck eine Liste von Schritten in der Reihenfolge der Sprachregeln. Es gibt acht Arten:
+
+   | Schritt | Bedeutung |
+   |---|---|
+   | Wert | einen Operanden auswerten, mit seiner Verwendung: Sicht, feststehender Wert, Übernahme oder weiterer Halter |
+   | Umwandeln | in den Zieltyp, einmal und an einer Stelle |
+   | Halten, Sperren | einen starken Verweis halten, sein Objekt lesend oder schreibend sperren, jeweils mit dem Schritt, an dem es endet, bei einer Bindung bis zum Blockende |
+   | Ort | aus feststehenden Indizes bestimmen und prüfen |
+   | Schreiben | neuen Wert einsetzen, alten liefern oder freigeben |
+   | Aufruf | Methode, Konstruktor, `base(…)`, Funktionswert, eingebaute Operation |
+   | Zurückschreiben | Endwert eines `mut`-Arguments an den Ort seines Arguments |
+   | Auswahl | Bedingung und je Zweig eine eigene Liste |
+
+   Ob ein Operand als Sicht genügt oder feststehen muss, folgt aus den Schritten danach: Er muss feststehen, wenn einer von ihnen seinen Platz ändern kann. Was bei einem Abbruch nach Schritt n freizugeben und aufzuheben ist, folgt aus der Liste bis n, in umgekehrter Reihenfolge. Braucht ein Ausdruck nichts davon, ist sein Ablauf *einfach*; dafür gibt es ein gemeinsames Objekt und keine Liste.
+
+   ```text
+   k.ps[i()] = g();                     Elemente vom Typ P
+     1  Wert       i()                  feststehend
+     2  Wert       g()                  Übernahme
+     3  Ort        k.ps[#1]             Element vorhanden, Objekt frei?
+     4  Schreiben  #3 := #2             alten Wert freigeben
+     Abbruch in 3: #2 freigeben
+
+   H::add(c ? h.p : k.p, H::change(j))
+     1  Auswahl    c
+          ja       h halten und lesend sperren bis nach 3; Sicht auf h.p
+          nein     k halten und lesend sperren bis nach 3; Sicht auf k.p
+     2  Wert       H::change(j)         feststehend
+     3  Aufruf     H::add(#1, #2)
+     Ende, auch bei einem Abbruch: Sperre und Halter aus 1 aufheben
+   ```
+
+2. **Ein Prüfer für den Ablauf.** Er liest nur die fertige Liste, nicht den Code, der sie baut, und prüft: Jeder Operand wird genau einmal ausgewertet. Jedes Halten und Sperren endet auf jedem Weg genau einmal. Eine Sperre hat einen Halter, der sie überlebt. Eine Sicht wird nach einem Schritt, der ihren Platz ändern kann, nicht mehr benutzt. Ein eigener Wert wird auf jedem Weg genau einmal übergeben oder freigegeben. Er läuft in allen Tests und Generatoren mit, nicht im ausgelieferten Compiler. Damit übernimmt er die Aufgabe des kleinen ausführbaren Modells aus dem Vorschlag vom 23.12.2026.
+3. **Schattenbetrieb (Stufe 1).** Die Backends erzeugen Code wie bisher und melden dabei, was sie halten, sperren, festhalten, umwandeln, zurückschreiben und freigeben. Der Vergleich mit dem Ablauf liefert je Ausdruck die Unterschiede. Jeder wird erklärt: Fehler im Backend, Fehler im Ablauf oder erlaubte Auslassung. Eine erlaubte Auslassung wandert mit ihrer Begründung in den Ablauf, damit beide Backends sie gleich benutzen.
+4. **Umstellung (Stufe 2).** Beide Backends setzen den Ablauf um, je Gruppe zuerst `VmLower`, dann `CGen`. Danach entfällt der alte Code der Gruppe. Das Backend entscheidet, *wo* ein Wert liegt (Register, C-Variable, C-Ausdruck), nicht mehr, *ob* er gehalten, gesperrt oder festgehalten wird. Der kurze Weg `nat` gilt genau dann, wenn der Ablauf einfach ist und der Weg die Typen kennt.
+
+**Nach Stufe 1 wird entschieden, ob Stufe 2 folgt.** Sie lohnt sich, wenn der Vergleich mindestens die bekannten Fehler zeigt und die Unterschiede zwischen den Backends überwiegend Fehler sind und keine begründeten Eigenheiten. Folgt sie nicht, bleibt der Vergleich als Prüfwerkzeug, und die Fehler werden einzeln behoben. Bis dahin ändert M66 am erzeugten Code nichts.
+
+Erwogen und verworfen:
+
+- *Eine Zwischenform für ganze Rümpfe mit Kontrollfluss* (nach Art von MIR; Abschnitt 3.3 sah sie als `cres-ir` vor, gebaut wurde sie nie). Beide Backends müssten auf einen Schlag wechseln, und `CGen` verlöre die geschachtelten C-Ausdrücke, von denen sein Tempo abhängt. Die Fehler liegen im Ausdruck; für Schleifen, Sprünge und `finally` spricht kein Befund dafür. Der Ablauf je Ausdruck schließt den Schritt später nicht aus.
+- *Weiter einzeln beheben.* Das ist billiger für die 17 Fehler, aber jede neue Ausdrucksform wird wieder zweimal geschrieben. F-24 und die geteilten Werte aus M63 haben das zuletzt gezeigt.
+- *`cresc` auf denselben Ablauf stellen.* Dann gäbe es keine unabhängige Gegenprobe mehr.
+
+| Teil | Inhalt |
+|---|---|
+| Ablauf | neue Datei in `front/src/compiler/sema` neben `PlaceRt.cres`; `PlaceRt` bleibt die Stelle für Wirkungen und Wurzeln. Ausgabe zum Lesen und für Tests: `crescc steps DATEI` |
+| Prüfer | eigene Datei, eingeschaltet über eine Umgebungsvariable in `crescc test`, `combos.py`, `fuzz_lang.py` und in der CI |
+| Vergleich | je Backend eine Meldung an den Stellen, die heute halten, sperren, festhalten, umwandeln und freigeben; Ausgabe je Ausdruck mit Stelle; gelaufen über alle Tests, den Compiler selbst, die Bibliotheken, `combos.py` und 10.000 Zufallsprogramme |
+| Gruppen | (a) Operanden: Aufrufe aller Art, Werte einer Enum-Variante, Tupel und Vektoren, Operatoren, Textverkettung, Bereiche, Bindungen mit `ref`; (b) Ziele: Zuweisung, Verbundzuweisung, `++`, `replace`, `take`; (c) Endwerte von `mut`-Argumenten; (d) Vergleiche und Gegenstand von `switch`; (e) Quelle und Element von Schleifen; (f) Freigabe beim Abbruch |
+| Freigabe | Gruppe (f) setzt drei Entscheidungen vom 23.12.2026 um: Fertige eigene Werte werden bei einem Abbruch freigegeben, der zuletzt entstandene zuerst und vor den Variablen des Blocks; Variablen und Sperren enden gemeinsam in umgekehrter Reihenfolge der Deklaration; der Anfangsteil von `for` ist eine eigene Anweisung. `cresc` zieht für sich nach. |
+| Tests | je Gruppe die bekannten Fehler als Konformitätstest in allen drei Laufzeiten; die Prüffälle des Vorschlags: `a == b` gegen `a.equals(b)`, Fehler im zweiten Argument, `finally`, Destruktor mit Rückruf |
+| Werkzeuge | `faults.py`: Doppelte Einträge für `CGen` und `VmLower` werden zu einem am Ablauf, neue Einträge für jede Gruppe. `mutate_codegen.py`: Ablauf als eigenes Ziel. `samecode.py`: C-Code und Bytecode vor und nach jeder Gruppe |
+
+Reihenfolge: M65; Datenform und Ausgabe; Prüfer; Vergleich mit Gruppe (a), dann (b) bis (e); Entscheidung; Umstellung in derselben Reihenfolge, jede Gruppe einzeln eingecheckt; zuletzt (f). Neben M66 laufen die Prüfer- und Bibliotheksbefunde weiter wie bisher. Die Befunde zu nativem Code und `cresi`, die hierher gehören, warten auf die Entscheidung nach Stufe 1; alle übrigen sind Einzelfehler und warten nicht.
+
+Ziele:
+
+| Messung | Ausgangswert | Ziel |
+|---|---|---|
+| (1) Vergleich (Stufe 1) | – | 0 ungeklärte Unterschiede über alle Tests, Compiler, Bibliotheken, `combos.py` und 10.000 Zufallsprogramme; von den 17 zugeordneten Fehlern zeigt er jeden, oder es steht dabei, warum nicht |
+| (2) Erzeugter Code in Stufe 1 | – | Byte für Byte gleich (`samecode.py`) |
+| (3) Entscheidungen (Stufe 2) | je Ausdrucksart zweimal | keine Funktion in `CGen` oder `VmLower` entscheidet über Halten, Sperren, Festhalten oder Umwandeln; die Liste der entfallenen Funktionen steht im Bericht |
+| (4) Fehler (Stufe 2) | 17 offen | behoben und mit Test, ohne Sonderfall im Backend |
+| (5) Prüfer des Ablaufs | – | 0 Verstöße; mindestens 95 % der Mutanten des Ablaufs gefunden |
+| (6) Gleicher Code (Stufe 2) | – | einfache Abläufe ergeben denselben C-Code und Bytecode wie vorher; jeder andere Unterschied ist erklärt |
+| (7) Tempo | Stand nach M65 | Mittel von `bench.py` nativ höchstens 1 %, in `cresi` höchstens 2 % schlechter; `c --release` höchstens 3 % langsamer |
+| (8) Umfang (Stufe 2) | 17.664 Zeilen in beiden Backends | sie schrumpfen um mindestens so viel, wie der Ablauf braucht |
+| (9) CI | – | grün unter Ubuntu und Windows |
+
+| Risiko | Gegenmaßnahme |
+|---|---|
+| Ein Fehler im Ablauf trifft beide Backends gleich | `cresc` bleibt unabhängig; dazu der Prüfer des Ablaufs, `combos.py` mit dem Modell und die Zufallsprogramme |
+| Der Ablauf kostet Zeit beim Übersetzen | ein gemeinsames Objekt für einfache Abläufe; Messung nach Gruppe (a); über 3 % wird erst der Aufbau verbessert |
+| Mehr Zwischenwerte machen den nativen Code langsamer | festgehalten wird nur, was ein späterer Schritt ändern kann; `bench.py` nach jeder Gruppe |
+| 17 schwere Fehler bleiben bis nach Stufe 1 offen | wird einer davon früher gebraucht, wird er einzeln behoben; sein Programm bleibt Prüffall für den Vergleich |
+| Der Umbau wird zu groß | Entscheidung nach Stufe 1; jede Gruppe steht für sich |
+| Erfasste Variablen (Zelle, Bindung oder Wert) passen nicht in die acht Schritte | sie gehören zunächst nicht dazu; ob sie eine eigene Gruppe werden, zeigt der Vergleich |
+
+Nicht in M66: eine Zwischenform für ganze Rümpfe; ein JIT; eine Änderung der Sprache; `cresc`, FCres und Lean; ein Beweis, dass der Ablauf dem Kalkül entspricht; Optimierungen auf dem Ablauf.

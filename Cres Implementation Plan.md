@@ -159,6 +159,8 @@ The interpreter executes these statements directly. In a **check mode**, he addi
 | M60 | Hardening, stage 3 (planned on 20.12.2026, implemented on 21.12.2026): profiles `threads`, `world`, `packages` and `ffi` of the generator (threads, channels, pools and locks deterministic by construction; files in a directory of their own; projects of several packages; C sources with callbacks), compared between `cresc`, `cresi` and native, natively under ThreadSanitizer, AddressSanitizer and UndefinedBehaviorSanitizer; `lsp-fuzz` with all requests, several files and oracles outside the server; `dap-fuzz` for the debug adapter; the whole catalogue of old faults under all sanitizers; tests in working directories of their own, `l30` and time limits under load; F-16 implemented | all 40 entries of the catalogue found by a tool, each with a test; 5,000 `threads` programs without difference, 1,000 of them under ThreadSanitizer without finding; 2,000 programs each of `world` and `packages` and 1,000 of `ffi` without difference, `cgen-callback-double-free` found; 2,000 sequences against the language server and 1,000 sessions against the debug adapter without finding; no test leaves files behind, `l30` without difference; every cause fixed with a conformance test; F-16 implemented; CI green, on every push at most 10 minutes longer |
 | M61 | Byte streams (drafted on 20.12.2026, implemented on 21.12.2026): mixins `ByteReader` (`readInto`), `ByteWriter` (`writeBytes`, `flush`) and `Seekable` in `cres.io`; `FileReader` and `FileWriter` as open files, `BytesReader` and `BytesWriter` in memory, `BufferedReader`, `BufferedWriter`, `TextReader::of` and `TextWriter::of` over every stream; TCP, TLS, processes (with a byte buffer), console and `SaveFile` meet the mixins without a changed signature; F-17 to F-19 decided (§24i) | 14 classes meet the mixins in both checkers; a function over `ByteReader`/`ByteWriter` runs the same over all of them in three runtimes; 10 MB of random bytes byte for byte through process, TCP, TLS and file, 4 GB with at most 16 MB of memory; copy through `copyTo` at most 1.2 times `File::copyFile`, a call through the mixin type at most 1.1 times; no existing signature changed, speed unchanged; F-17 to F-19 implemented; CI green |
 | M62 | Streams, stage 2 (planned and implemented on 21.12.2026): a settable read limit on connections (`setReadTimeout`, `TimeoutException`; F-20) and exception-safe wrappers; character sets UTF-8, UTF-16 LE and BE, Latin-1, Windows-1252 and ASCII through `Charsets`, `TextReader` and `TextWriter` (F-21); `creslib.http` and `compiler.http` over the mixins with bodies as streams (`ResponseStream`, `sendFrom`, `Response::stream`); the library `creslib.compress` in Cres source with CRC-32, Adler-32, deflate, zlib and gzip as streams (V-13.92), plus ZIP and tar (separable); the profile `world` with streams over processes and TCP | 1 MB with pauses above and below the read limit byte for byte through buffer, text, gzip and HTTP; six character sets agree with the strict codecs of Python; 256 MB up and down over HTTP with at most 16 MB of memory, both copies the same; compression in both directions the same as `zlib` and `gzip`, the same bytes in three runtimes, 100,000 mutated inputs without a program error, natively at most 2.5 times `zlib`; ZIP and tar in both directions against Python or deferred; 2,000 programs of the profile `world` without a finding; no existing signature changed, speed unchanged; F-20 and F-21 implemented; CI green |
+| M65 | Determining places once (planned on 24.12.2026): calls, indices and bounds of a path run first, for an assignment then the right-hand side, then the place is determined, checked and locked once; a choice locks only the chosen source; a chain begins with its source; F-28 to F-32 (§24n) | no place is determined twice for the same access; only the 19 named tests change their expectation; three runtimes the same; speed at most 1 % worse; CI green |
+| M66 | One sequence per expression (planned on 24.12.2026): order, fixing, holding, locking, converting, writing back and releasing once in `front`, with a checker of its own; stage 1 compares both backends with it, stage 2 switches `VmLower` and `CGen` over one kind of expression at a time; the language does not change | stage 1: every deviation explained, generated code the same; stage 2: no backend decides on its own about holding, locking or fixing; CI green |
 
 The release mode is created from the C code generator (decided on 24.11.2026); since M8 checks `crescc test` the Conformance also for it (R-14.7).
 
@@ -5784,3 +5786,234 @@ Open:
 - **Speed.** The C code of the compiler and of 26 of the 27 benchmark programs is unchanged. In `p13_chain_pairs` the helper variable of `distinct` is now an `i64` instead of a general value, because its type is recorded in a loop as well; the phase is at 1.02 (four layouts, spread 6 to 7 %). Time to check the compiler, processor time, median of seven runs: `crescc diagnose` 1.02, `cresc check` 1.03, unchanged within the accuracy of the measurement.
 - **Checked with the final state.** Bootstrap `--check-seed` under Windows and with gcc under Linux (WSL): fixed point, seed regenerated and up to date. Conformance tests under Windows natively, with `--interp` and `CRES_CHECK_ACCESS=1` and with `cresc test`, under Linux natively and with `--interp` and `CRES_CHECK_ACCESS=1`: 1,877 each, 0 failures. Under Linux with `address,undefined`: 67 runtime tests (Chapters 4, 6 and 10 in full, from 13 the new one), no report. `combos.py`: `--inferred`, `--returns`, `--loans` and `--locks` in all implementations, the full table, `--noop-shared` and `--shared` in the checkers and interpreters, `--pairwise` natively in both modes: 0 deviations everywhere. `fuzz_lang.py` with new seeds and natively with `address`: 181 programs with the default profile (172 accepted) and 33 with the profile `alias`: nothing found. `compare.py --cresc --fr 100` 2,280 equal verdicts, 0 deviations, `compare_c.py --interp --fr 50` 1,427 equal; the rewritten tests `parens` 1,877, 0 failures in `cresi`, and the new tests in all four rewritten forms in `cresi` and `cresc`; `run_tests.py`, `syntaxtest`, `spec_check.py` and `cargo test --workspace` without an error. `check.py`: `cli`, `fmt`, `native`, `dap`, `stack`, `registry`, `registry-net`, `lsp`, `cache` and `jobs`. Compiler, standard library, benchmark programs and the five libraries: no new error in either checker; the tests of `cres_regex`, `cres_compress` and `cres_http` pass.
 - **Not run and open.** Both checkers still accept an `own` lambda in the body of a regular lambda that takes a variable of the method along; at the second call it is empty (R-10.7). R-4.32 does not say which element type an array literal without context has; both checkers take that of the first element. If a stage lifts the narrowing of a variable that an earlier stage of the same chain uses, both reject the valid chain (R-6.13). An error on one side of `b ? null : x` is followed by a second message at the choice. A debug build of `cresc` stops when one file has more than 4,095 generated nodes, which is about 79 chains; `--inferred` therefore spreads its cases over smaller files. `mutate_codegen.py`, `mutate_checker.py` with all functions, `faults.py`, `lsp-fuzz`, `dap-fuzz` and the profiles `world`, `packages`, `ffi` and `threads` of the fuzzer did not run for this addendum. The run in the CI is pending.
+
+### M65. Determining places once: target after the value, container after the index, lock only on the chosen source, chains from their source on
+
+**M65 planned (24.12.2026).** Which place is meant and what is protected meanwhile depends today on where an expression stands. M65 replaces these cases by one rule. The occasion is a proposal for consolidating the semantics of the language of 23.12.2026 (here "the proposal"): choice, target of an assignment and order of the chains are in M65, the common intermediate form is in M66. On 24.12.2026 the user decided the five questions about it as recommended (F-28 to F-32, Design Decisions §24n). What holds today (state 0769920):
+
+- **The target of an assignment is determined twice (R-8.4).** Before the right-hand side the place is determined and checked, after a call on the right it is determined again with the same indices. In `CGen` and `VmLower` this takes 22 functions with about 340 lines, and the two solve it differently (`fixedPlace` against `baseAgain` and `writeAgain`, open since M59). Nine of the 61 entries in the catalogue of old faults lie at this point.
+- **A missing target is reported before every fault of the right-hand side.** `v[9] = a / b;` names the index even if `b` is zero. For this `mayFail` asks whether the right-hand side can fail. `cresi` creates a cleanup entry of its own (`TARGET`), and the C runtime replaces a fault that has already been reported afterwards, even the first one among several threads (`rn_target`, `sync_retarget_fatal`).
+- **Three rules hold for the container before `[`.** If the index calls something, an own container is determined again afterwards, a shared one is locked meanwhile. `p.toks[p.advance()]` therefore runs with an own `p` and ends in `BorrowError` with `shared P p`; so does `p.name[p.advance()]` with a `string`, although the text has already been read by then. With a range the source is already borrowed while the bounds run: `f(x.ns[0..x.fresh()])` is an error, `i64 n = x.fresh(); f(x.ns[0..n]);` is not.
+- **With a choice, what is not chosen counts too.** `f(c ? h.p : k.p, H::change(j))` locks both `shared` variables and throws `BorrowError` even if `j` holds only the object that was not chosen. `f((c ? h : k).p, H::change(j))` and `f(c ? g.h.p : g.k.p, H::change(j))` lock only the chosen one.
+- **Behind a choice a protection is missing.** `(c ? x : y).ns[H::eat(x)]` is accepted and reads freed memory. For an assignment the start of the path is borrowed until the right-hand side has finished, for an index it is not. This loan comes before M65 as a fix of its own.
+- **Chains begin at the end.** `src().seq().take(limit()).sum()` calls `limit` first, then `src` (R-13.110). The source of `zip` comes after all arguments of the chain. This stems from the rewriting in M39 and is listed there among the deviations. It also allows `v.seq().take(H::grow(mut v))`: an argument changes the source that stands to its left.
+- **The calculus already computes differently from R-8.4.** In FCres `replace(p.f, e)` evaluates `e` first and then determines and checks `p.f` (E-replacements); `p.f = e;` is reduced to it (E-Zuw field). A tuple target, too, is determined only after the right-hand side.
+
+The core of M65 is **one rule**:
+
+> **Compute first, then determine the place.** First, from left to right, runs whatever is computed in a path: a call or a choice at its start, every index and every bound. For an assignment the right-hand side follows. Then the place is determined once, checked and, if it is borrowed, locked.
+
+A call result or a choice at the start of the path is thus already fixed and stays borrowed until the place has been used. For a tuple target the calls and indices, too, run only after the right-hand side, as before.
+
+| Example | today | with M65 |
+|---|---|---|
+| `k.ns[0] = k.nextId();` | runs, the place is determined twice | runs with the same result, the place is determined once |
+| `v[9] = f();` with three elements | `IndexError`, `f` does not run | `f` runs, then `IndexError` |
+| `k.inner.ns[0] = swap(k);`, `swap` replaces `k.inner` | the value goes into the new object, the old one lives until the end of the statement | the value goes into the new object, the old one is released as soon as `swap` replaces it |
+| `replace(mut v[i()], e())` | `e`, then `i` | `i`, then `e`, as for the assignment (decided on 23.12.2026) |
+| `p.toks[p.advance()]` | own `p`: runs; shared `p`: `BorrowError` | runs in both cases |
+| `f(x.ns[0..x.fresh()])` | compile error | runs as with a variable of its own for the bound |
+| `(c ? x : y).ns[H::eat(x)]` | accepted, reads freed memory | compile error (already before M65, a fix of its own) |
+| `replace(mut (c ? x : y).n, H::change(mut x))` | runs because the value is evaluated first | compile error: `x` is borrowed |
+| `f(c ? h.p : k.p, H::change(j))`, `j` holds the object that was not chosen | `BorrowError` | runs |
+| `src().seq().take(limit()).sum()` | `limit`, then `src` | `src`, then `limit` |
+| `v.seq().take(H::grow(mut v)).sum()` | runs | compile error: `v` is borrowed |
+
+Statically the cautious check stays: with `f(c ? x : y, mut x)` both sides are borrowed, and the program is an error.
+
+**Measured** (24.12.2026, prototype of all parts in a copy of `cresc`; 771 runtime tests and projects, of which up to four that fluctuate by themselves are left out, and 1,149 rejected tests):
+
+| Change | runtime tests with another result | rejected tests | `combos.py` with `cresc` |
+|---|---|---|---|
+| Choice locks only what was chosen | 3: ch05 `l20`, `l42`, ch08 `l136` | 0 | `--locks`: 0 of 3,664; no case covers the choice |
+| Target after the value, also for `op=`, `replace` and `take` | 8: ch08 `l38`, `l40`, `l41`, `l47`, `l65`, `l67`, `l68`, ch05 `l49` | 0 | `--locks`: 0 |
+| Container after the index | 2: ch05 `l48`, `l49` | 0 | `--locks`: 204 |
+| also after the bounds of a range | 7: in addition ch05 `l26`, `l138`, `l139`, `l142`, `l156` | 0 | `--locks`: 244 |
+| Chain from its source on, all arguments before the first element | 2: ch13 `l114`, `l124` | 1 with a shifted position (`n45`) | – |
+| all together | 19 | 1 | `--locks` 244; 0 in all other families (11,280 verdicts and 5,674 runs of the main family, `--loans`, `--returns`, `--inferred`, `--shared`, `--noop-shared`) |
+
+- In all 244 cases `BorrowError` was expected. 232 of them run now, twelve end with `IndexError` because the index shortened the container.
+- The compiler, the standard library and the five libraries under `cres_libraries` stay without a message. At run time nothing changes for the compiler either: `cresi`, executed in the prototype, yields the same as before for 81 of 82 programs; one fluctuates by itself.
+- Only what changes a fixed start becomes invalid: a `replace` on a call result or a choice whose value changes the same object, and a chain argument that changes a source to its left. Neither occurs in tests, compiler and libraries. For `replace` the prototype still lacks the loan; there the sources were looked through: 21 of 261 calls start like this, all of them in tests, and none of their values changes the target.
+- A program that ends without a program error today and stays valid yields the same result, except in three cases: the destructor of a replaced object runs earlier; in `replace` index and value influence each other; in a chain source, arguments and lambdas influence each other.
+- Not measured are speed and size in `crescc` and `cresi`.
+
+**Decided on 24.12.2026** (in a shorter form also in the Design Decisions, §24n):
+
+- **F-28 (choice).** Only the source the value comes from is held and locked. On 15.12.2026 the decision for ranges was different, so that it would not depend on the value of the condition whether a program throws `BorrowError`. Since 16.12.2026 it depends on it anyway for `(c ? h : k).p` and for paths through a `shared` field. Today a program can fail because of an object that it does not use at all in this pass.
+- **F-29 (target of an assignment).** The target is determined once, after the value.
+  - *Why:* `ziel = e;` then means the same as `T t = e; ziel = t;`, as long as the target contains no call and no index. The rule agrees with the calculus and with the tuple target. Java, too, checks an index in this position only after the right-hand side.
+  - *Price:* An invalid target is noticed only after `e` has run. Since `IndexError` and `BorrowError` cannot be caught (R-9.1), the program ends in both cases; the only differences are what still ran before that and which of two faults is reported. This takes back two decisions: the check before `e` of 16.12.2026 and F-12 of 17.12.2026, by which the objects on the path live until the end of the statement.
+  - *Unlike the proposal:* It rejects `x.v = k.keep(replace(mut x, new X(0)), 5);`. Here the line stays allowed and writes into the new `x`, exactly like the split into two statements that it gives for it.
+  - *Rejected: protecting the target* until the value is known. That changes 16 tests and makes 34 assignments in the compiler invalid; a narrower version changes 14 tests and hits 15 assignments. It needs a new kind of loan in both checkers and an additional lock at run time, and it judges more strictly than FCres, 80 times in 1,500 random programs, 4 times in the narrower version. `k.ns[0] = k.nextId();` would be an error; that was rejected on 16.12.2026.
+  - *Not the same as the version rejected on 16.12.2026,* "evaluating the target only after the right-hand side": calls and indices of the target still run before the right-hand side. Only determining and checking moves behind it.
+- **F-30 (container before `[`).** It is determined once, after the index and after the bounds of a range, the same for own and shared objects. A `string` is a value: it is read before the index, and after that nothing is locked. This changes the decision of 16.12.2026 to lock the object during the index, and carries on the one of 23.12.2026, by which an argument locks its object only once its value is known. Rejected: only after the index (2 instead of 7 tests), because the range would then stay an exception to the rule; and protecting the container during the index for own objects as well, as in the proposal, because 3 tests would become compile errors.
+- **F-31 (source of the chain).** First the source runs, then the arguments in the order of the text; the source of `concat` and `zip` stands, with the arguments of its own stages, at the position of its stage. An argument that changes a source to its left is an error (R-5.17). A diagnostic mode for the transition, as the proposal plans it, is not needed: outside the tests and benchmark programs there is no chain yet.
+- **F-32 (collecting stages).** All arguments of the chain run before the first element, also those behind `sorted` or `chunked`. One sentence then suffices for all chains, and nobody has to know which stage collects. Java streams and LINQ do the same.
+  - *Price:* In `v.seq().filter((i64 x) => { n++; return x > 1; }).sorted().take(n)` today `take` reads the number of elements read, afterwards the value before that. The difference is silent.
+  - *Rejected:* per section as today (R-13.118). That changes the same two tests and leaves this example as it is, but demands a rule of its own for collecting stages.
+
+| Part | Content |
+|---|---|
+| Procedure | By the fixed procedure from M55: (1) design: the rule above, F-28 to F-32 and the rule texts below; (2) the seven questions on all changed rules, with counterexamples; (3) statements and decision tables in the catalog; (4) cross-check: a context of its own that sees only the new rules writes down verdict and output for the examples, the 19 tests and the new tests before it sees code or results; (5) tests; (6) implementation in both checkers and all runtimes; (7) mutants of the changed checking functions; (8) acceptance, every deviation assessed. |
+| Specification | Chapter 8: R-8.4 rewritten, also R-8.7, R-8.20 and R-8.24 (choice as the subject: "both sides" only statically from now on). Chapter 5: table of roots (choice), "Locks for ranges", "Locks for paths through `shared` references", "Targets of assignments". Chapter 13: R-13.110, R-13.118, R-13.119, R-13.122. Rule catalog: R-5.17/m, R-8.4/a and /k to /u, R-8.24/h, INV-9, F-12. In the Design Decisions the entries of 15, 16, 17 and 23.12.2026 that change refer to §24n. Everything in German and English, `spec_check.py` without a finding. Drafts of the rule texts are below. |
+| Checkers | `Checker.cres` and `body.rs`. Target and index: the verdicts stay; "moved" and "narrowing ended" are already checked after the right-hand side and after the index today. Range: the loan begins after the bounds, with the same three checks; while the bounds run, only both sides of a choice at the start are borrowed, as for an index. `replace` checks calls and indices of the target before the value; if the target begins at a call or a choice, this start is borrowed until the value is known. |
+| `cresc` | `assign_run`, `indexed_run`, the branch for ranges and `replace`: first calls and indices, for an assignment then the value, then the place. `with_base` stays for a start that is already fixed. Holding the objects on the path goes away. `range_roots` runs only into the chosen branch. |
+| `cresi` | `VmLower`: `firstPlace`, `checkElement`, `baseAgain` and the cleanup entry `TARGET` go away, `writeAgain` determines the place for the first time instead of once more. `lendStart` and `holdStart` stay for a start at a call or a choice. `assign`, `update`, `place`, `slice`, `replace` and `take` use the same way. `switchStmt` and `lockAll` lock the chosen branch. |
+| Native | `CGen`: `fixedPlace`, `rebinds`, `mentions` and `sharedRoot` go away, `assignRuns` is cut down to three steps: keep the indices, evaluate the value, determine the place. `natExprStmt` checks the element after the value like every other assignment; its own jump labels for this go away, and in the C runtime `rn_target` and `sync_retarget_fatal`. |
+| `front` | `PlaceRt.rangeRoots` reports the variable per branch, as `pathRefs` already does for references on the path. `mayFail`, `quietOp` and `intOperand` go away. |
+| Chains | `Desugar.cres` and `desugar.rs`: every source gets a slot at its position in the text. It is bound there only if the order can be seen: the source has an effect and an argument is not fixed, or an argument has an effect and the source is not fixed. Otherwise the rewriting stays the same. With collecting stages the arguments of later sections stand before the first loop. This creates slightly more nodes per chain; the debug build of `cresc` aborts today at more than 4,095 generated nodes per file, which is fixed beforehand. |
+| Model and combinations | `fr-model/places` describes the new order. `combos.py --locks` gets the choice as a dimension (a change to the chosen, the other and a third object, both holders on the same object) and new expectations for index and bounds. Also cases with an invalid target and a right-hand side with an effect, and an index behind a choice. FCres and Lean stay as they are. |
+| Tests | The 19 tests keep their program and get the new expectation with a sentence on the earlier one. New: a value that has to be released if its target is missing (destructor exactly once); `replace` and `take` with effects in target and value; own and shared container with the same index; choice in argument, binding, loop, `switch`, index and chain; chains in all forms with a log of the calls, also `take(0)`, `flatMap`, early end and an exception in an argument; an argument that changes the source, as an error. |
+| Tools | `faults.py`: the entries on target and container are put onto the new code or struck with a reason. `mutate_codegen.py`: new names. `fuzz_lang.py --profile alias`: targets and indices with effects without today's exceptions. |
+
+Order: specification and cross-check; then three steps that can be committed one at a time: choice, places (`cresc`, model, `cresi`, native), chains; finally the seed and the measurement. In every step `cresc` and the model go first, so that the cross-check is in place before `crescc`. Before M65 come the open findings of the in-depth check on flow analysis, because both change `replace`, `take` and the assignment in the checkers.
+
+Goals:
+
+| Measurement | Baseline | Goal |
+|---|---|---|
+| (1) One place per access | target and container are determined twice | once per access; a compound assignment reads once and writes once; `fixedPlace`, `firstPlace`, `checkElement`, `baseAgain`, `mayFail`, `TARGET` and `rn_target` no longer exist |
+| (2) Compatibility | – | apart from the 19 named tests none changes its expectation; compiler, standard library and the libraries under `cres_libraries` without a new message |
+| (3) Three runtimes the same | – | all tests in `cresc`, `cresi` and natively in both modes; `combos.py` 0 deviations in all families; 1,500 FCres programs 0; 10,000 programs of the profile `alias` 0, also under AddressSanitizer and `cresi --check-access` |
+| (4) Speed | `bench.py`, `phases.py` with `p10` to `p17`, `diagnose` and `c --release` at the state before | geometric mean at most 1 % worse |
+| (5) Size | 340 lines for keeping and repeating, plus `mayFail`, `TARGET` and `rn_target` | `CGen`, `VmLower`, `PlaceRt` and the C runtime together smaller than before |
+| (6) Questions | F-28 to F-32 decided | implemented in chapters, rule catalog, model, both checkers and all runtimes, each with tests |
+| (7) Mutants | – | at least 90 % of the mutants in the changed checking functions found, the rest justified |
+| (8) CI | – | green on Ubuntu and Windows |
+
+| Risk | Countermeasure |
+|---|---|
+| Some path in the native code does use the container before the index after all; without the lock that would be an access to freed memory | `combos.py --locks` and the profile `alias` under AddressSanitizer before the lock goes away; an entry in the catalogue of faults that brings back exactly this |
+| The code of every element assignment changes; single benchmark programs fluctuate through the layout of the code alone | `phases.py --layouts` and the geometric mean; an outlier above 5 % is explained from the machine code |
+| A value without a target is not released | a test of its own per kind of value; leaks under AddressSanitizer |
+| Somebody relies on `e` not running with an invalid target, or on a chain argument counting along | chapters 8 and 13 show both examples; the report names them |
+| Another session changes the same functions | M65 begins on a committed state and in a working directory of its own |
+
+Not in M65: receiver and arguments of a call (they stay borrowed from their evaluation until the call ends; `k.ns.push(k.nextId());` remains an error, R-5.10); from the proposal `++` and `--` without a result, `const` also for the object behind `shared` and `weak` only on types with identity (the last two would reverse decisions of 22.12.2026); returning borrows by their origin (done with 7ee07de); a target at a call result or a choice without a loan; loans that end before the end of their block; the intermediate form (M66).
+
+**Rule texts (draft).** They hold only from the implementation on; until then the chapters hold in their present version.
+
+**R-8.4 (assignment and places), new version up to the tuple target.** A path consists of a start and steps behind it: field, element, range, tuple element, `as`. It is evaluated in two steps:
+
+1. From left to right runs what is computed in it: a start that is a call, a choice (`? :`, `??`) or a literal, every index and every bound, each exactly once.
+2. After that the place is determined and checked. If an element is missing, `IndexError` is thrown; if its object is locked for this access, `BorrowError` (Chapter 5).
+
+For `ziel = e;` `e` is evaluated between the two steps: in `a[i()].f = g();` first `i()` runs, then `g()`, then the place is determined and written. The value goes to the place that the target denotes at this moment; `k.ns[0] = k.nextId();` writes into the new vector if `nextId` has replaced the old one. If the target contains neither calls nor indices, `ziel = e;` means the same as `T t = e; ziel = t;`.
+
+- `ziel op= e;` reads the target, then evaluates `e` and afterwards writes to the place that the target denotes now. Calls and indices of the target run once (R-8.20).
+- `replace(mut ziel, e)` keeps the same order and yields the old value, `take(mut ziel)` likewise without `e`.
+- A start that is a call result `ref T` or `ref mut T` or a choice is fixed after step 1 and stays borrowed until the place has been used. If an index, a bound or `e` changes it, that is an error for own values and `BorrowError` for a `shared` object (Chapter 5).
+- Whether the variable at the start is available and narrowed depends on the state in step 2: if `e`, an index or a bound moves it, that is an error (R-5.3), and likewise if a lambda in it ends its narrowing (R-6.13).
+- A `string` before `[` is a value and not a container: it is read before the index and stays the old one. After that nothing is borrowed or locked any more.
+
+The part on the tuple target stays as it is.
+
+**Chapter 5, table of roots, choice, column "Loan".** The last part becomes: as the start of a path for reading, while an index, a bound or, for a target, the right-hand side runs.
+
+**Chapter 5, "Locks for ranges".** Second point, last sentence: For `(b ? v : w)[a..b]`, `b ? v[a..b] : w[a..b]` and `(v ?? w)[a..b]` only the source the value comes from is locked; statically both are borrowed. Fourth point: the last sentence ("If the index calls something …") goes away.
+
+**Chapter 5, "Locks for paths through `shared` references".** Second point, last sentence: With `b ? h.k.bs : g.k.bs` and `x ?? y` the object on the path of the branch that was evaluated is locked, also if the branch begins at a `shared` variable; a branch that does not run holds and locks nothing. The point "If an index or a bound calls something …" becomes: Indices and bounds run before the place is determined (Chapter 8, R-8.4). The object before them is free meanwhile; `p.toks[p.advance()]` runs the same with an own and with a shared `p`. Locked afterwards is the object the value comes from. Only a start that is already fixed stays locked during this time. The point "Every root locks on its own …" goes away: a further path in the index or in the bounds, too, is locked only once its place has been determined.
+
+**Chapter 5, "Targets of assignments".** The target of an assignment borrows and locks nothing while the right-hand side runs: its place is determined only afterwards (Chapter 8, R-8.4), and then the object must be free. If the target starts at a result `ref mut T` or at a choice, the object there is locked for reading until then. If the right-hand side replaces a `shared` reference on the path, the value goes into the new object; the old one is released as soon as its last reference disappears.
+
+**R-8.24, choice as the subject.** "It then applies to both sides" holds for the check at compile time. At run time only the object the subject comes from is locked.
+
+**R-13.110, order.** First the source is evaluated, exactly once, even if the chain reads no element. Then follow, in the order of the text, the arguments of the stages and of the terminal operation, each once. The source of `concat` or `zip` stands, with the arguments of its own stages, at the position of this stage. Only then is the first element read, even if the chain contains collecting stages: in `v.seq().filter((i64 x) => { n++; return x > 1; }).sorted().take(n)` `take` reads the value that `n` had before the chain. From its evaluation on a source is borrowed; an argument that changes it is an error (R-5.17). The body of the lambda of `flatMap` still runs per element, with the same order inside it.
+
+**R-13.118 and R-13.119.** A section is read completely before the first element of the next one is read; arguments no longer belong to it. `size` and `step` are evaluated before the first element like every argument; a value below 1 is a program error there, also for an empty chain.
+
+**R-13.122.** For `c.seqFrom(k)` `c` is evaluated first, then `k`, both before the arguments of the stages and exactly once, also with `take(0)`.
+
+### M66. One sequence per expression: order, fixing, locking, converting and releasing once in `front`, for `CGen` and `VmLower`
+
+**M66 planned (24.12.2026).** M59 brought the single decision about a place into `front` (`PlaceRt`): what an expression can do and which reference is to be locked. In which order this happens, how long it holds and what has to be fixed meanwhile is still written by each backend on its own. M66 puts that in one place, too. What holds today (state 0769920, `CGen` 12,233 and `VmLower` 5,431 lines):
+
+- **Almost every helper has a counterpart in the other backend.** `beginBase` and `beginOperand` exist in both; `beginLock` corresponds to `holdBase` and `holdPlace`, `placeRefs` to `writePlace`, `mutPrimArg` and `flushBack` to `wbPrepare` and `wbFinish`. The sequence around them is written twice and is not the same.
+- **"An operand that has been read does not change any more" is written separately for each kind of expression.** `VmLower` observes it for arguments, binary operators, text concatenation, compound assignment and index. It is missing for the call of a function value, the values of an enum variant, the bounds of a range, `replace` and the index of a `mut` argument.
+- **The native code has two ways for expressions.** The short way (`nat`) decides with functions of its own whether it applies (`natOk`, `idxPlaceOk`, `natCallOk`, `natHasCall`). Each lists kinds of nodes, and a forgotten case is a wrong value: for `c ? a : b`, `natOk` checks the branches but not the condition.
+- **Part of the severe faults has this cause, not all.** The in-depth check of 23.12.2026 has 105 severe findings. 54 concern only the native programs or `cresi`. By reading, 17 of the open ones belong here (listed in "Pruefbefunde 2026-12-23.de.md", section 2); that has not been tried out. There are five kinds: a later operand changes an earlier one; a function value in a field is read only after the arguments; the conversion to the target type is missing; the final value of a `mut` argument gets lost or goes to the wrong place; a result `ref T` counts as a value of its own.
+- **Two prerequisites.** Since 0769920 every expression has a complete type after the check, otherwise the compiler ends with an internal error (`requireTypes`). With M65 every place is determined once; a sequence does not have to know "once more with the same values".
+
+The core of M66 is **four parts**:
+
+1. **The sequence.** For a statement or an expression `front` yields a list of steps in the order of the language rules. There are eight kinds:
+
+   | Step | Meaning |
+   |---|---|
+   | Value | evaluate an operand, with its use: view, fixed value, taken over or a further holder |
+   | Convert | to the target type, once and in one place |
+   | Hold, lock | hold a strong reference, lock its object for reading or writing, each with the step at which it ends, for a binding until the end of the block |
+   | Place | determine and check it from fixed indices |
+   | Write | put in the new value, return the old one or release it |
+   | Call | method, constructor, `base(…)`, function value, built-in operation |
+   | Write back | final value of a `mut` argument to the place of its argument |
+   | Choice | condition, and a list of its own per branch |
+
+   Whether a view suffices for an operand or it has to be fixed follows from the steps after it: it has to be fixed if one of them can change its slot. What is to be released and undone when aborting after step n follows from the list up to n, in reverse order. If an expression needs none of this, its sequence is *simple*; for that there is one common object and no list.
+
+   ```text
+   k.ps[i()] = g();                     elements of type P
+     1  Value      i()                  fixed
+     2  Value      g()                  taken over
+     3  Place      k.ps[#1]             element present, object free?
+     4  Write      #3 := #2             release the old value
+     Abort in 3: release #2
+
+   H::add(c ? h.p : k.p, H::change(j))
+     1  Choice     c
+          yes      hold h and lock it for reading until after 3; view of h.p
+          no       hold k and lock it for reading until after 3; view of k.p
+     2  Value      H::change(j)         fixed
+     3  Call       H::add(#1, #2)
+     End, also on an abort: undo the lock and the holder from 1
+   ```
+
+2. **A checker for the sequence.** It reads only the finished list, not the code that builds it, and checks: Every operand is evaluated exactly once. Every hold and every lock ends exactly once on every path of execution. A lock has a holder that outlives it. A view is no longer used after a step that can change its slot. An own value is handed over or released exactly once on every path of execution. It runs along in all tests and generators, not in the delivered compiler. It thus takes over the task of the small executable model of the proposal of 23.12.2026.
+3. **Shadow mode (stage 1).** The backends generate code as before and report meanwhile what they hold, lock, fix, convert, write back and release. The comparison with the sequence yields the differences per expression. Each is explained: fault in the backend, fault in the sequence or permitted omission. A permitted omission moves into the sequence together with its reason, so that both backends use it alike.
+4. **Switching over (stage 2).** Both backends carry out the sequence, per group first `VmLower`, then `CGen`. After that the old code of the group goes away. The backend decides *where* a value lies (register, C variable, C expression), no longer *whether* it is held, locked or fixed. The short way `nat` applies exactly if the sequence is simple and the way knows the types.
+
+**After stage 1 it is decided whether stage 2 follows.** It pays off if the comparison shows at least the known faults and if the differences between the backends are mostly faults and not justified peculiarities. If it does not follow, the comparison stays as a testing tool, and the faults are fixed one by one. Until then M66 changes nothing in the generated code.
+
+Considered and rejected:
+
+- *An intermediate form for whole bodies with control flow* (in the manner of MIR; section 3.3 planned it as `cres-ir`, it was never built). Both backends would have to switch at one stroke, and `CGen` would lose the nested C expressions on which its speed depends. The faults lie in the expression; no finding on loops, jumps and `finally` speaks for it. The sequence per expression does not rule out this step later.
+- *Continuing to fix one by one.* That is cheaper for the 17 faults, but every new form of expression is then written twice again. F-24 and the shared values of M63 were the latest to show this.
+- *Putting `cresc` on the same sequence.* There would then be no independent cross-check any more.
+
+| Part | Content |
+|---|---|
+| Sequence | a new file in `front/src/compiler/sema` next to `PlaceRt.cres`; `PlaceRt` stays the place for effects and roots. Output for reading and for tests: `crescc steps FILE` |
+| Checker | a file of its own, switched on through an environment variable in `crescc test`, `combos.py`, `fuzz_lang.py` and in the CI |
+| Comparison | per backend a report at the places that hold, lock, fix, convert and release today; output per expression with its position; run over all tests, the compiler itself, the libraries, `combos.py` and 10,000 random programs |
+| Groups | (a) operands: calls of every kind, values of an enum variant, tuples and vectors, operators, text concatenation, ranges, bindings with `ref`; (b) targets: assignment, compound assignment, `++`, `replace`, `take`; (c) final values of `mut` arguments; (d) comparisons and the subject of `switch`; (e) source and element of loops; (f) release on an abort |
+| Release | Group (f) implements three decisions of 23.12.2026: own values that are already complete are released on an abort, the most recent one first and before the variables of the block; variables and locks end together in the reverse order of declaration; the initial part of `for` is a statement of its own. `cresc` follows on its own. |
+| Tests | per group the known faults as conformance tests in all three runtimes; the test cases of the proposal: `a == b` against `a.equals(b)`, a fault in the second argument, `finally`, a destructor with a callback |
+| Tools | `faults.py`: double entries for `CGen` and `VmLower` become one at the sequence, new entries for every group. `mutate_codegen.py`: the sequence as a target of its own. `samecode.py`: C code and bytecode before and after every group |
+
+Order: M65; data form and output; checker; comparison with group (a), then (b) to (e); decision; switching over in the same order, every group committed on its own; (f) last. Beside M66 the findings on the checkers and the libraries go on as before. The findings on native code and `cresi` that belong here wait for the decision after stage 1; all others are single faults and do not wait.
+
+Goals:
+
+| Measurement | Baseline | Goal |
+|---|---|---|
+| (1) Comparison (stage 1) | – | 0 unexplained differences over all tests, compiler, libraries, `combos.py` and 10,000 random programs; of the 17 assigned faults it shows every one, or it is stated why not |
+| (2) Generated code in stage 1 | – | the same byte for byte (`samecode.py`) |
+| (3) Decisions (stage 2) | twice per kind of expression | no function in `CGen` or `VmLower` decides about holding, locking, fixing or converting; the list of the functions that went away is in the report |
+| (4) Faults (stage 2) | 17 open | fixed and with a test, without a special case in the backend |
+| (5) Checker of the sequence | – | 0 violations; at least 95 % of the mutants of the sequence found |
+| (6) Same code (stage 2) | – | simple sequences result in the same C code and bytecode as before; every other difference is explained |
+| (7) Speed | state after M65 | mean of `bench.py` natively at most 1 %, in `cresi` at most 2 % worse; `c --release` at most 3 % slower |
+| (8) Size (stage 2) | 17,664 lines in both backends | they shrink at least by as much as the sequence needs |
+| (9) CI | – | green on Ubuntu and Windows |
+
+| Risk | Countermeasure |
+|---|---|
+| A fault in the sequence hits both backends alike | `cresc` stays independent; in addition the checker of the sequence, `combos.py` with the model and the random programs |
+| The sequence costs time when compiling | one common object for simple sequences; measurement after group (a); above 3 % its construction is improved first |
+| More temporary values make the native code slower | only what a later step can change is fixed; `bench.py` after every group |
+| 17 severe faults stay open until after stage 1 | if one of them is needed earlier, it is fixed on its own; its program stays a test case for the comparison |
+| The rebuild becomes too large | decision after stage 1; every group stands on its own |
+| Captured variables (cell, binding or value) do not fit into the eight steps | they do not belong to it at first; the comparison shows whether they become a group of their own |
+
+Not in M66: an intermediate form for whole bodies; a JIT; a change of the language; `cresc`, FCres and Lean; a proof that the sequence corresponds to the calculus; optimizations on the sequence.

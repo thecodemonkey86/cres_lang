@@ -117,9 +117,16 @@ An diesen Punkten legt die Spezifikation das Verhalten nicht oder widersprüchli
 1. Die Fragen oben, weil sie die Prüfer, beide Laufzeiten und den Lean-Teil betreffen können. **Entschieden am 23.12.2026.**
 2. Kleine Eingriffe gegen große Schäden, voneinander unabhängig: [PB-207](#pb-207), [PB-211](#pb-211), [PB-321](#pb-321), [PB-335](#pb-335), [PB-130](#pb-130), [PB-143](#pb-143), [PB-030](#pb-030), [PB-072](#pb-072). **Erledigt am 23.12.2026, zusammen mit [PB-208](#pb-208); eingecheckt als d615ec2.**
 3. Die Prüfer: A1, A2 und A4, danach A5 bis A8. Jede Änderung zugleich in `cresc`, mit neuen Tests in `conformance` und neuen Mustern in `combos.py`. **A1 behoben am 23.12.2026 ([PB-001](#pb-001) bis [PB-011](#pb-011), dazu [PB-081](#pb-081), [PB-094](#pb-094), [PB-095](#pb-095), [PB-096](#pb-096), [PB-125](#pb-125)), eingecheckt als 9cb3353. [PB-423](#pb-423) (dabei neu gefunden) behoben, eingecheckt als 64586c6. [PB-012](#pb-012) mit [PB-425](#pb-425) und [PB-399](#pb-399) behoben, eingecheckt als 7ee07de. A2 behoben am 24.12.2026 ([PB-013](#pb-013) bis [PB-019](#pb-019)), eingecheckt als 0769920. Als Nächstes der Rest von A4 ([PB-027](#pb-027) bis [PB-035](#pb-035)).**
-4. Nativer Code (C1, C2) und `cresi` (Teil D), am besten je Ursache statt je Befund (Abschnitt 5).
+4. Nativer Code (C1, C2) und `cresi` (Teil D), am besten je Ursache statt je Befund (Abschnitt 5). **Geteilt am 24.12.2026: Ein Teil wartet auf M66, siehe unter dieser Liste.**
 5. Freigabe und Sperren (Teil B), Dateien und Prozesse (F3, F4), Threads und C (Teil G).
 6. Werkzeuge (Teil I), Gegenprobe (Teil E), Meldungen (Teil H) und Text (Teil J).
+
+**M65 und M66 (24.12.2026).** Beide Meilensteine stehen im Umsetzungsplan; die Regeln F-28 bis F-32 sind entschieden (Entwurfsentscheidungen §24n). Die Zuordnung folgt aus dem Lesen, erprobt ist sie nicht:
+
+- **M65** behebt [PB-085](#pb-085) und [PB-300](#pb-300) und beginnt nach dem Rest von A4, weil beide `replace`, `take` und die Zuweisung in den Prüfern ändern. Zu beachten sind dabei [PB-427](#pb-427) und [PB-428](#pb-428). [PB-431](#pb-431) kommt als eigene Behebung davor.
+- **Auf die Entscheidung nach Stufe 1 von M66** warten 17 schwere Befunde, hier nach den Gruppen aus M66: (a) Operanden: [PB-037](#pb-037), [PB-114](#pb-114), [PB-115](#pb-115), [PB-116](#pb-116), [PB-117](#pb-117), [PB-124](#pb-124), [PB-144](#pb-144), [PB-148](#pb-148), [PB-149](#pb-149) und [PB-158](#pb-158); (b) Ziele: [PB-159](#pb-159); (c) Endwerte von `mut`-Argumenten: [PB-119](#pb-119), [PB-121](#pb-121), [PB-152](#pb-152), [PB-153](#pb-153) und [PB-154](#pb-154); (e) Schleifen: [PB-122](#pb-122). Dazu kommt Gruppe (f), die Freigabe beim Abbruch: [PB-090](#pb-090), [PB-098](#pb-098), [PB-099](#pb-099), [PB-100](#pb-100) und [PB-101](#pb-101).
+- **Offen** ist, ob [PB-145](#pb-145), [PB-146](#pb-146), [PB-147](#pb-147) und [PB-150](#pb-150) (erfasste Variablen) dazugehören; das zeigt der Vergleich in Stufe 1.
+- Alle übrigen Befunde zu nativem Code und `cresi` sind Einzelfehler und warten nicht.
 
 ## 3. Übersicht
 
