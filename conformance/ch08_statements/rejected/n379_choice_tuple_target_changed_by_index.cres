@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.4
+// Aussage: R-8.4/q
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ebenso in einem Tupelziel).
+class Box {
+public:
+    i64[] ns = [1, 2];
+    i64 refill() mut { ns = [3, 4]; return 1; }
+}
+
+class Util {
+public:
+    static i64 one(own Box b) { return 1; }
+}
+
+i32 main(string[] args) {
+    Box a = new Box();
+    Box b = new Box();
+    i64 n = 0;
+    ((args.length == 0 ? a : b).ns[Util::one(replace(mut a, new Box()))], n) = (5, 6); // FEHLER
+    print(n.toString());
+    return 0;
+}

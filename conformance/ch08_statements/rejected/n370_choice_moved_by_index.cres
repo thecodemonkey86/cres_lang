@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.4
+// Aussage: R-8.4/q
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Index verschiebt eine Seite der Auswahl).
+class Box {
+public:
+    i64[] ns = [1, 2];
+    i64 refill() mut { ns = [3, 4]; return 1; }
+}
+
+class Util {
+public:
+    static i64 one(own Box b) { return 1; }
+}
+
+i32 main(string[] args) {
+    Box a = new Box();
+    Box b = new Box();
+    print((args.length == 0 ? a : b).ns[Util::one(a)].toString()); // FEHLER
+    return 0;
+}

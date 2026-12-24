@@ -123,7 +123,7 @@ An diesen Punkten legt die Spezifikation das Verhalten nicht oder widersprüchli
 
 **M65 und M66 (24.12.2026).** Beide Meilensteine stehen im Umsetzungsplan; die Regeln F-28 bis F-32 sind entschieden (Entwurfsentscheidungen §24n). Die Zuordnung folgt aus dem Lesen, erprobt ist sie nicht:
 
-- **M65** behebt [PB-085](#pb-085) und [PB-300](#pb-300) und beginnt nach dem Rest von A4, weil beide `replace`, `take` und die Zuweisung in den Prüfern ändern. Zu beachten sind dabei [PB-427](#pb-427) und [PB-428](#pb-428). [PB-431](#pb-431) kommt als eigene Behebung davor.
+- **M65** behebt [PB-085](#pb-085) und [PB-300](#pb-300) und beginnt nach dem Rest von A4, weil beide `replace`, `take` und die Zuweisung in den Prüfern ändern. Zu beachten sind dabei [PB-427](#pb-427) und [PB-428](#pb-428). [PB-431](#pb-431) ist davor eigens behoben (24.12.2026).
 - **Auf die Entscheidung nach Stufe 1 von M66** warten 17 schwere Befunde, hier nach den Gruppen aus M66: (a) Operanden: [PB-037](#pb-037), [PB-114](#pb-114), [PB-115](#pb-115), [PB-116](#pb-116), [PB-117](#pb-117), [PB-124](#pb-124), [PB-144](#pb-144), [PB-148](#pb-148), [PB-149](#pb-149) und [PB-158](#pb-158); (b) Ziele: [PB-159](#pb-159); (c) Endwerte von `mut`-Argumenten: [PB-119](#pb-119), [PB-121](#pb-121), [PB-152](#pb-152), [PB-153](#pb-153) und [PB-154](#pb-154); (e) Schleifen: [PB-122](#pb-122). Dazu kommt Gruppe (f), die Freigabe beim Abbruch: [PB-090](#pb-090), [PB-098](#pb-098), [PB-099](#pb-099), [PB-100](#pb-100) und [PB-101](#pb-101).
 - **Offen** ist, ob [PB-145](#pb-145), [PB-146](#pb-146), [PB-147](#pb-147) und [PB-150](#pb-150) (erfasste Variablen) dazugehören; das zeigt der Vergleich in Stufe 1.
 - Alle übrigen Befunde zu nativem Code und `cresi` sind Einzelfehler und warten nicht.
@@ -10376,6 +10376,11 @@ i32 main(string[] args) {
 <a id="pb-431"></a>
 #### PB-431 Ein Index hinter einer Auswahl darf die Variable ersetzen, an der der Pfad beginnt: Zugriff nach der Freigabe
 
+- **Stand 24.12.2026: behoben, eingecheckt zusammen mit diesem Eintrag.** Beide Prüfer leihen beide Seiten einer Auswahl lesend, solange der Index dahinter ausgewertet wird (`indexType` in `Checker.cres`, `index_type` in `body.rs`): beim Lesen, als Ziel, mit `++`, als `mut`-Argument und bei `replace` und `take`. Die Meldung ist dieselbe wie bei einer Zuweisung (R-8.4, im Lambda R-10.7 mit R-8.4). Nicht geliehen ist ein `string` vor `[` und ein Pfad, der an der Variable selbst beginnt.
+  - R-8.4 ergänzt (Kapitel 8 und Tabelle der Wurzeln in Kapitel 5), Aussagen R-8.4/n und /q.
+  - Tests: ch08 `n367` bis `n380` und `l139`, ch05 `l165` (geteiltes Objekt, das ein anderer Halter ändert: `BorrowError` zur Laufzeit, wie vorher).
+  - `combos.py --loans` hat dazu die Form `(g ?? h).f` und fünf Verwendungen mit einem Index (lesen, zuweisen, `++`, `mut`-Argument, `replace`), 774 Fälle mehr; davon nahm jeder Prüfer vorher 106 zu Unrecht an. `--locks` hat 104 Fälle mehr.
+  - Abgelehnt werden jetzt auch `(c ? x : y).ns[x.redo()]`, `(c ? x : y).ns[x.k++]` und Änderungen an der nicht gewählten Seite, wie bei einer Zuweisung. Kein vorhandener Test, kein `combos.py`-Fall, der Compiler, die Standardbibliothek und die Bibliotheken bekommen keine neue Meldung.
 - Schwere: **schwer** · Betrifft: Prüfer
 - Art: Fehler in beiden Prüfern; Speicherfehler in allen Umsetzungen; gefunden am 24.12.2026 beim Ausarbeiten des Plans zu den Zuweisungszielen, Stand 0769920
 - Regel/Stelle: R-8.4 („Beginnt das Ziel an … einer Auswahl …, bleibt [es] geliehen“) gilt dort nur für die rechte Seite einer Zuweisung; für den Index sagt der Text nichts. Ursache: `lendChoice` (`Checker.cres:2991`) wird nur aus `assign` gerufen (`:4574`), nicht aus `indexExpr` (`:5663`); ebenso `lend_choice` in `body.rs:1434` und `:2711`. Zur Laufzeit wird eine Auswahl nach dem Index nicht neu bestimmt, sondern behalten.

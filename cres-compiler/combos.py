@@ -1321,6 +1321,9 @@ def shared_check(tools, impls, cases, work):
 # the program is rejected on that line with the rule of the loan; otherwise it is accepted, and the
 # use sees the value from before the change. The last statement of every case changes all places
 # of the form again: no loan lasts longer than its use. `python combos.py --loans`.
+# An index behind the value (LN_INDEX) asks a third question (R-8.4): the container before `[` is
+# determined again after the index, but the choice at which it begins is not. So only a choice is
+# lent; from any other place the use sees the container that stands there after the change.
 
 # type: (T, function that makes a value with the number i, number of a value x, copyable (R-5.26))
 LN_TYPES = {
@@ -1356,7 +1359,12 @@ LN_FORMS = {
     "condresult": ("({y} ? h.view() : b)", ("h", "b"), ("h",)),
     "onchoice":  ("({y} ? h : k).view()", ("h", "k"), ("h", "k")),
     "choicefield": ("({y} ? h : k).f", ("h", "k"), ()),
+    "coalescefield": ("(g ?? h).f", ("g", "h"), ()),
 }
+# the forms that begin at a choice, and those that an index behind them may write to
+LN_CHOICES = ("cond", "coalesce", "nested", "condco", "safe", "as", "condelem", "temp", "condresult", "choicefield",
+              "coalescefield")
+LN_WRITABLE = ("name", "paren", "field", "elem", "choicefield", "coalescefield")
 
 # use: (types, line with {S} = the value and {C} = the change, number that r gets, rule of the
 # loan, kind of the position of the change: "expr" i64 expression, "lam" a lambda, "stmt")
@@ -1380,7 +1388,14 @@ LN_USES = {
     "zip":      (("vec",), "r = zz.seq().zip({S}.seq()).map((i64 u, i64 e) => {{ {C} return e; }}).sum();", 2, "R-5.17", "stmt"),
     "stage":    (("func",), "r = zz.seq().map({S}).map((i64 e) => {{ {C} return e; }}).sum();", 2, "R-5.17", "stmt"),
     "switch":   (("enum",), "switch ({S}) {{ case V(p): {{ {C} r = p.n; }} default: {{ }} }}", 1, "R-8.24", "stmt"),
+    "index":    (("vec", "string"), "r = LnU::el_{t}({S}[{C} - 1]);", 1, "R-8.4", "expr"),
+    "indexset": (("vec",), "{S}[{C} - 1] = 3; r = {S}[0];", 3, "R-8.4", "expr"),
+    "indexinc": (("vec",), "{S}[{C} - 1]++; r = {S}[0];", 2, "R-8.4", "expr"),
+    "indexmut": (("vec",), "q += LnU::chg_i64(mut {S}[{C} - 1]); r = {S}[0];", 9, "R-8.4", "expr"),
+    "indexrepl": (("vec",), "r = replace(mut {S}[{C} - 1], 3);", 1, "R-8.4", "expr"),
 }
+# an index behind the value: the number that r gets when the use sees a container of the number 9
+LN_INDEX = {"index": 9, "indexset": 3, "indexinc": 10, "indexmut": 9, "indexrepl": 9}
 LN_CHANGES = ("mutarg", "assign", "move")
 LN_VARS = ("a", "b", "n", "h", "k", "g", "x", "v", "z")
 
@@ -1420,8 +1435,12 @@ def ln_excluded(c):
         return "ein gewöhnliches Lambda verschiebt nichts (R-10.7)"
     if ch == "move" and (LN_TYPES[t][3] and var in ("a", "b", "n", "z")):
         return "ein kopierbarer Wert wird nicht verschoben (R-5.26)"
-    if c["form"] in ("onchoice", "choicefield") and use in ("concat", "zip", "stage"):
+    if c["form"] in ("onchoice", "choicefield", "coalescefield") and use in ("concat", "zip", "stage"):
         return "`concat`, `zip` und eine Stufe binden den Ort vorher und nehmen noch keinen unter einer Auswahl"
+    if use in LN_INDEX and use != "index" and c["form"] not in LN_WRITABLE:
+        return "ein Element direkt unter einer Auswahl oder einem Ergebnis ist kein Ziel (R-8.19)"
+    if use in LN_INDEX and t == "vec" and ch == "mutarg" and var in ("a", "v") and c["form"] not in LN_CHOICES:
+        return "der Index leert den Behälter, aus dem danach gelesen wird (IndexError)"
     return None
 
 
@@ -1451,6 +1470,14 @@ def ln_expected(c):
         lent = t not in LN_PRIM
     elif use in ("eq", "less"):
         lent = not LN_TYPES[t][3]
+    elif use in LN_INDEX:
+        # a string is a value and stays the old one; only a choice cannot be determined again
+        lent = t != "string" and c["form"] in LN_CHOICES
+        if c["target"] in roots and c["form"] not in LN_CHOICES:
+            if c["change"] == "move":
+                rule, lent = "R-5.3", True
+            elif t != "string":
+                number = LN_INDEX[use]
     else:
         lent = True
     rules = []
@@ -1596,6 +1623,9 @@ public:
               f"    static i64 eatV_{t}(own {ty}[] v) {{ return 1; }}",
               f"    static i64 eatN_{t}(own {nt} x) {{ return 1; }}",
               f"    static i64 eat_{t}(own {ty} x) {{ return 1; }}"]
+        if t in LN_USES["index"][0]:
+            el = {"vec": "i64 e) { return e;", "string": "char e) { return e == 'x' ? 1 : 0;"}[t]
+            U.append(f"    static i64 el_{t}({el} }}")
         make = {"obj": "return new LnB(i);", "vec": "return [i, i];", "enum": "return LnE::V(new LnB(i));",
                 "func": "return own (i64 fq) => i;", "tuple": "return (new LnB(i), i);", "nobj": "return new LnB(i);",
                 "pair": "return (i, i);", "i64": "return i;", "ni64": "return i;",
@@ -2168,6 +2198,8 @@ def lk_cases():
                     continue        # as in ln_excluded: a place below a choice
                 if form == "made" and use in ("concat", "zip"):
                     continue        # the same for a place below a value result
+                if form in ("result", "pathresult", "cond", "coalesce", "nested") and use in LN_INDEX and use != "index":
+                    continue        # no place to write to
                 for obj in LK_OBJECTS:
                     out.append({"id": f"lk/{form}/{t}/{use}/{obj}", "form": form, "type": t, "use": use, "object": obj})
         more = [(t, use) for use, (t, _) in LK_OWN_USES.items()]

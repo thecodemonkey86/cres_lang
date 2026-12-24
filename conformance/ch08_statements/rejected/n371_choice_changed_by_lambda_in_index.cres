@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-10.7, R-8.4
+// Aussage: R-8.4/q
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Lambda im Index belegt eine Seite der Auswahl neu).
+class Box {
+public:
+    i64[] ns = [1, 2];
+    i64 refill() mut { ns = [3, 4]; return 1; }
+}
+
+class Util {
+public:
+    static i64 run(Func<i64> f) { return f(); }
+}
+
+i32 main(string[] args) {
+    Box a = new Box();
+    Box b = new Box();
+    print((args.length == 0 ? a : b).ns[Util::run(() => { a = new Box(); return 1; })].toString()); // FEHLER
+    return 0;
+}

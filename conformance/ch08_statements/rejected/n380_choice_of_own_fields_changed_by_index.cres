@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.4
+// Aussage: R-8.4/q
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Seiten sind Felder von this, und eine mut-Methode im Index ersetzt eines davon).
+class Box {
+public:
+    i64[] ns = [1, 2];
+}
+
+class Pair {
+public:
+    Box left = new Box();
+    Box right = new Box();
+    i64 renew() mut { right = new Box(); return 1; }
+    i64 read(bool c) mut {
+        return (c ? left : right).ns[renew()]; // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    Pair p = new Pair();
+    print(p.read(args.length == 0).toString());
+    return 0;
+}

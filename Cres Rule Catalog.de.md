@@ -291,17 +291,17 @@ R-5.24/d bis /p stehen in Kapitel 5, Abschnitt „Schreibrecht eines Ergebnisses
 | R-8.4/k | Bei `ziel = e;` und `ziel op= e;` werden vor `e` die Aufrufe und Indizes des Ziels ausgewertet und der Ort geprüft: Fehlt das Element schon dann, wird `IndexError` geworfen, und `e` läuft nicht. | Laufzeit |
 | R-8.4/l | Nach `e` wird der Ort mit denselben Werten neu bestimmt, ohne etwas noch einmal auszuwerten; der Wert geht in den Behälter, der jetzt dort steht; gibt es das Element nicht mehr, wird `IndexError` geworfen. | Laufzeit |
 | R-8.4/m | Eine Verbundzuweisung rechnet mit dem Wert, den das Ziel vor `e` hatte (R-8.20). | Laufzeit |
-| R-8.4/n | Beginnt das Ziel an einem Aufrufergebnis oder an einer Auswahl (`?:`, `??`), bleibt sein Anfang geliehen, bis `e` feststeht: Ändert `e` ihn, ist das bei eigenen Werten ein Fehler und bei einem `shared`-Objekt `BorrowError`. | abgelehnt, Laufzeit |
+| R-8.4/n | Beginnt das Ziel an einem Aufrufergebnis oder an einer Auswahl (`?:`, `??`), bleibt sein Anfang geliehen, bis `e` feststeht: Ändert `e` ihn, ist das bei eigenen Werten ein Fehler und bei einem `shared`-Objekt `BorrowError`. Ebenso während des Index in einem Ziel (R-8.4/q). | abgelehnt, Laufzeit |
 | R-8.4/o | Verschiebt `e` die Variable, unter der das Ziel liegt, ist das Ziel nicht mehr gültig (R-5.3), auch bei `op=`. | abgelehnt |
 | R-8.4/p | Weist ein Lambda in `e` dieser Variable einen nullbaren Wert zu, während sie verengt ist, ist das ein Fehler (R-6.13). | abgelehnt |
-| R-8.4/q | Bei `a[i]`, gelesen oder geschrieben, wird der Behälter `a` nach einem Index, der etwas aufruft, neu bestimmt; ein `string` ist ein Wert und bleibt der alte. | Laufzeit |
+| R-8.4/q | Bei `a[i]`, gelesen oder geschrieben, wird der Behälter `a` nach einem Index, der etwas aufruft, neu bestimmt; ein `string` ist ein Wert und bleibt der alte. Beginnt ein anderer Behälter an einem Aufrufergebnis oder an einer Auswahl, bleibt sein Anfang geliehen, bis der Index feststeht, wie bei R-8.4/n. | abgelehnt, Laufzeit |
 | R-8.4/r | Verschiebt der Index die Variable, aus der gelesen wird, oder hebt ein Lambda im Index ihre Verengung auf, ist das ein Fehler. | abgelehnt |
 | R-8.4/s | Das Ziel einer Zuweisung sperrt sein Objekt nicht, während die rechte Seite läuft; erst beim Schreiben muss das Objekt frei sein. | Laufzeit |
 | R-8.4/t | Beginnt das Ziel an einem Ergebnis `ref mut T` oder an einer Auswahl, ist das Objekt dort bis dahin lesend gesperrt. | Laufzeit |
 | R-8.4/u | Die Objekte auf dem Pfad des Ziels bleiben bis zum Ende der Anweisung am Leben, auch wenn die rechte Seite einen Verweis auf dem Pfad ersetzt (F-12). | Laufzeit |
 | R-8.4/v | Ob eine Variable in den Teilausdrücken eines Tupelziels zugewiesen, verfügbar und verengt ist, richtet sich nach dem Zustand nach `e` und nach den Zuweisungen an die Ziele davor: `(s, a[s.length]) = (null, 1);` ist auch bei verengtem `s` ein Fehler. | abgelehnt, Laufzeit |
 
-Entscheidungen: §21 (R-8.4 präzisiert am 8. und 14.12.2026) und §24e (16.12.2026). R-8.4/s bis /u stehen in Kapitel 5, Abschnitt „Ziele von Zuweisungen“.
+Entscheidungen: §21 (R-8.4 präzisiert am 8. und 14.12.2026) und §24e (16.12.2026); der Anfang vor einem Index (R-8.4/n und /q) ergänzt am 24.12.2026. R-8.4/s bis /u stehen in Kapitel 5, Abschnitt „Ziele von Zuweisungen“.
 
 ### R-8.8 `++` und `--`
 

@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.4
+// Aussage: R-8.4/q
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Methode im Index ersetzt nur den Behälter unter der Auswahl; wie bei der rechten Seite einer Zuweisung genügt das).
+class Box {
+public:
+    i64[] ns = [1, 2];
+    i64 refill() mut { ns = [3, 4]; return 1; }
+}
+
+i32 main(string[] args) {
+    Box a = new Box();
+    Box b = new Box();
+    print((args.length == 0 ? a : b).ns[a.refill()].toString()); // FEHLER
+    return 0;
+}

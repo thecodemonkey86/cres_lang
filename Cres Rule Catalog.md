@@ -291,17 +291,17 @@ R-5.24/d to /p stand in Chapter 5, section "Write permission of a result" (15 an
 | R-8.4/k | For `target = e;` and `target op= e;` the calls and indices of the target are evaluated before `e`, and the place is checked: if the element is missing at that point, `IndexError` is thrown and `e` does not run. | runtime |
 | R-8.4/l | After `e` the place is determined again with the same values, without evaluating anything a second time; the value goes into the container that stands there now; if the element no longer exists, `IndexError` is thrown. | runtime |
 | R-8.4/m | A compound assignment calculates with the value that the target had before `e` (R-8.20). | runtime |
-| R-8.4/n | If the target starts at a call result or at a choice (`?:`, `??`), its start stays borrowed until `e` is known: if `e` changes it, that is an error for own values and `BorrowError` for a `shared` object. | rejected, runtime |
+| R-8.4/n | If the target starts at a call result or at a choice (`?:`, `??`), its start stays borrowed until `e` is known: if `e` changes it, that is an error for own values and `BorrowError` for a `shared` object. Likewise during the index in a target (R-8.4/q). | rejected, runtime |
 | R-8.4/o | If `e` moves the variable under which the target lies, the target is no longer valid (R-5.3), also with `op=`. | rejected |
 | R-8.4/p | If a lambda in `e` assigns a nullable value to this variable while it is narrowed, that is an error (R-6.13). | rejected |
-| R-8.4/q | In `a[i]`, read or written, the container `a` is determined again after an index that calls something; a `string` is a value and stays the old one. | runtime |
+| R-8.4/q | In `a[i]`, read or written, the container `a` is determined again after an index that calls something; a `string` is a value and stays the old one. If another container starts at a call result or at a choice, its start stays borrowed until the index is known, as in R-8.4/n. | rejected, runtime |
 | R-8.4/r | If the index moves the variable that is read from, or a lambda in the index ends its narrowing, that is an error. | rejected |
 | R-8.4/s | The target of an assignment does not lock its object while the right-hand side runs; only when it is written must the object be free. | runtime |
 | R-8.4/t | If the target starts at a result `ref mut T` or at a choice, the object there is locked for reading until then. | runtime |
 | R-8.4/u | The objects on the path of the target stay alive until the end of the statement, also when the right side replaces a reference on the path (F-12). | runtime |
 | R-8.4/v | Whether a variable in the subexpressions of a tuple target is assigned, available and narrowed depends on the state after `e` and after the assignments to the targets before it: `(s, a[s.length]) = (null, 1);` is an error even when `s` is narrowed. | rejected, runtime |
 
-Decisions: §21 (R-8.4 made precise on 8 and 14.12.2026) and §24e (16.12.2026). R-8.4/s to /u stand in Chapter 5, section "Targets of assignments".
+Decisions: §21 (R-8.4 made precise on 8 and 14.12.2026) and §24e (16.12.2026); the start before an index (R-8.4/n and /q) added on 24.12.2026. R-8.4/s to /u stand in Chapter 5, section "Targets of assignments".
 
 ### R-8.8 `++` and `--`
 

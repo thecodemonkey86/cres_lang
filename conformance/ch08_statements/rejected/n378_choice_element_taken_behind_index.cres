@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.4
+// Aussage: R-8.4/q
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ebenso für take auf das Element).
+class Box {
+public:
+    i64 n = 1;
+}
+
+class Row {
+public:
+    Box?[] cells = [new Box()];
+}
+
+class Util {
+public:
+    static i64 zero(own Row r) { return 0; }
+}
+
+i32 main(string[] args) {
+    Row a = new Row();
+    Row b = new Row();
+    Box? x = take(mut (args.length == 0 ? a : b).cells[Util::zero(replace(mut a, new Row()))]); // FEHLER
+    print((x == null).toString());
+    return 0;
+}

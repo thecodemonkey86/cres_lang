@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-8.4, R-5.17, V-1
+// Aussage: R-8.4/q
+// Erwartet: Ausgabe "3\n2 0"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Beginnt der Pfad vor [ an einer Auswahl, ist das gewählte Objekt lesend gesperrt, solange der Index läuft:
+// Ändert ihn ein anderer Halter, sehen es die Prüfer nicht, und die Laufzeit bricht ab.
+class Box {
+public:
+    i64[] ns = [1, 2, 3];
+}
+
+class Util {
+public:
+    static i64 clear(shared Box b) { b.ns.clear(); return 1; }
+    static i64 last(shared Box b) { return b.ns.length - 1; }
+}
+
+i32 main(string[] args) {
+    shared Box a = new Box();
+    shared Box b = new Box();
+    shared Box c = a;
+    shared Box z = new Box();
+    bool first = args.length == 0;
+    print((first ? a : b).ns[Util::last(c)].toString());
+    i64 n = (first ? a : b).ns[Util::clear(z)];
+    print(n.toString() + " " + z.ns.length.toString());
+    n = (first ? a : b).ns[Util::clear(c)];
+    print("nie");
+    return 0;
+}

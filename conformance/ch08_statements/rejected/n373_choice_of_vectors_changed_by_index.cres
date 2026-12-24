@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.4
+// Aussage: R-8.4/q
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Behälter vor [ ist selbst die Auswahl).
+class Util {
+public:
+    static i64 one(own i64[] v) { return 1; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    i64[] w = [3, 4];
+    print((args.length == 0 ? v : w)[Util::one(replace(mut v, [7]))].toString()); // FEHLER
+    return 0;
+}

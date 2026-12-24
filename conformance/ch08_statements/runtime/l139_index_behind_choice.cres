@@ -1,0 +1,67 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-8.7
+// Aussage: R-8.4/q
+// Erwartet: Ausgabe "string 1 3\nvariable 30\nread 12\nother 10 60\nlambda 12 80\nsibling 21\nfields 22\nparameter 42\nwrite 5 12 7 11 12\nafter 5 70\nnested 71"; Exit-Code 0
+// Beginnt der Pfad vor [ an einer Auswahl, sind ihre Seiten nur geliehen, solange der Index läuft. Erlaubt
+// bleibt alles, was sie nicht ändert. Ein string steht schon vor dem Index fest, und ein Pfad, der an der
+// Variable selbst beginnt, wird nach dem Index neu bestimmt: Dort darf der Index sie ersetzen.
+class Box {
+public:
+    i64[] ns;
+    string name;
+    constructor(i64 n) { ns = [n, n + 1, n + 2]; name = "n" + n.toString(); }
+    i64 last() { return ns.length - 1; }
+}
+
+class Pair {
+public:
+    Box left = new Box(20);
+    Box right = new Box(30);
+    i64 count = 0;
+    i64 next() { return count + 1; }
+    i64 read(bool c) { return (c ? left : right).ns[next()]; }
+}
+
+class Util {
+public:
+    static i64 zero(own Box b) { return 0; }
+    static i64 step(mut i64 n) { n += 1; return n; }
+    static i64 run(Func<i64> f) { return f(); }
+    static i64 pick(bool c, own Box a, Box b) { return (c ? a : b).ns[a.last()]; }
+}
+
+i32 main(string[] args) {
+    bool c = args.length == 0;
+    Box a = new Box(10);
+    Box b = new Box(20);
+    Box? n = null;
+    // Der Index ersetzt oder verschiebt den Besitzer des string; gelesen wird im alten
+    string s = (c ? a : b).name[1 + Util::zero(replace(mut a, new Box(30)))].toString();
+    print("string " + s + " " + (n ?? a).name[1 + Util::zero(a)].toString());
+    // Der Pfad beginnt an der Variable; gelesen wird im neuen Objekt
+    a = new Box(10);
+    print("variable " + a.ns[Util::zero(replace(mut a, new Box(30)))].toString());
+    // Der Index liest die Auswahl oder ändert etwas anderes
+    a = new Box(10);
+    Box z = new Box(50);
+    print("read " + (c ? a : b).ns[(c ? a : b).last()].toString());
+    i64 other = (c ? a : b).ns[Util::zero(replace(mut z, new Box(60)))];
+    print("other " + other.toString() + " " + z.ns[0].toString());
+    other = (c ? a : b).ns[Util::run(() => { z = new Box(80); return 2; })];
+    print("lambda " + other.toString() + " " + z.ns[0].toString());
+    Pair p = new Pair();
+    print("sibling " + (c ? p.left : p.right).ns[Util::step(mut p.count)].toString());
+    print("fields " + p.read(c).toString());
+    print("parameter " + Util::pick(c, new Box(40), b).toString());
+    // Schreiben über die Auswahl
+    i64 k = -1;
+    (c ? a : b).ns[Util::step(mut k)] = 5;
+    i64 old = (c ? a : b).ns[Util::step(mut k)]++;
+    i64 last = replace(mut (n ?? a).ns[Util::step(mut k)], 7);
+    print("write " + a.ns[0].toString() + " " + a.ns[1].toString() + " " + a.ns[2].toString() + " " + old.toString() + " " + last.toString());
+    // Nach dem Index sind beide Seiten wieder frei, auch in derselben Anweisung
+    i64 sum = (c ? a : b).ns[Util::step(mut k) - 3] + Util::zero(replace(mut a, new Box(70)));
+    print("after " + sum.toString() + " " + a.ns[0].toString());
+    print("nested " + (c ? a : b).ns[(c ? b : a).ns[0] - 19].toString());
+    return 0;
+}

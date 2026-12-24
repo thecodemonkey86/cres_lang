@@ -53,6 +53,7 @@ TARGETS = {
         # M59: der Zugriffspfad (path_of, AccessPath) und die Abfragen darauf
         "funcs": ["writable", "writable_value", "writable_path", "lvalue", "consume", "path_of", "static_element",
                   "static_up_to", "read_base", "range_source_lives", "lend_range", "lend_below", "lend_choice",
+                  "index_type",
                   # die Orte, von denen ein geliehener Wert kommen kann (Argumente, Quellen, Operanden)
                   "sources", "lend_sources",
                   "place_root", "named_root", "place_length", "top_from", "place_up_to", "start_place",
@@ -71,7 +72,7 @@ TARGETS = {
         "file": "cres-compiler/front/src/compiler/sema/Checker.cres",
         "lang": "cres",
         "funcs": ["writable", "writablePath", "lvalue", "consume", "pathInto", "staticName", "staticElement",
-                  "staticPlace", "readBase", "rangeSourceLives", "lendRange", "lendBelow", "lendChoice",
+                  "staticPlace", "readBase", "rangeSourceLives", "lendRange", "lendBelow", "lendChoice", "indexType",
                   "sourcesOf", "sourcesInto", "hasPlace", "lendSources",
                   "ctorReturn", "checkFieldsSet", "keep", "shares", "sharesWrite", "pushLoan",
                   "borrowSource", "rootSource", "stepsMayShare", "noteSource", "copiedElement", "hiddenRoot",

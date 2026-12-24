@@ -1429,8 +1429,9 @@ impl<'p> Checker<'p> {
     }
 
     /// R-8.4: Beginnt ein Ziel an `b ? x : y` oder `x ?? y`, sind beide lesend geliehen, solange die
-    /// rechte Seite ausgewertet wird: Die Auswahl gilt, und nur der Rest des Orts wird danach neu
-    /// bestimmt. `arm`: `e` ist eine der beiden Seiten.
+    /// rechte Seite ausgewertet wird, und vor `[` ebenso, solange der Index ausgewertet wird: Die
+    /// Auswahl gilt, und nur der Rest des Orts wird danach neu bestimmt. `arm`: `e` ist eine der
+    /// beiden Seiten.
     fn lend_choice(&mut self, e: &ast::Expr, arm: bool) {
         let pa = self.path_of(e);
         if !pa.no_range() {
@@ -1445,6 +1446,19 @@ impl<'p> Checker<'p> {
             self.lend_choice(a, true);
             self.lend_choice(b, true);
         }
+    }
+
+    /// Typ des Index hinter `object` (Typ `ot`). R-8.4: Eine Auswahl, an der `object` beginnt, ist
+    /// dabei geliehen; ein `string` steht schon vor dem Index fest.
+    fn index_type(&mut self, object: &ast::Expr, ot: &Ty, index: &ast::Expr) -> Ty {
+        let from = self.loans.len();
+        if !ot.is_string() {
+            self.lend_choice(object, false);
+        }
+        let lent = from..self.loans.len();
+        let it = self.expr(index, Some(&Ty::Prim(P::I64)));
+        self.loans.drain(lent);
+        it
     }
 
     /// Zuweisung an eine lokale Variable: zugewiesen, verfügbar, verengt nach R-6.11.
@@ -3461,7 +3475,7 @@ impl<'p> Checker<'p> {
                 let saved = std::mem::replace(&mut self.place_quiet, 0);
                 let root = self.place_of(object).map(|p| p.root).filter(|r| *r != THIS && !self.flow.moved.contains_key(r));
                 let narrowed = self.narrowed_root(object);
-                let it = self.expr(index, Some(&Ty::Prim(P::I64)));
+                let it = self.index_type(object, &ot, index);
                 self.place_quiet = saved;
                 // R-6.13: a[f(() => { a = null; })] liest a nach dem Index
                 self.lost_narrowing(narrowed, object.span, "the index");
