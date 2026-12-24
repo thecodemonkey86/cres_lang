@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.7
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile. Die Summe hat keinen Kontext; neben
+// einem f64 wäre dasselbe Literal erlaubt.
+i32 main(string[] args) {
+    f64 x = 1.0;
+    print((x + 99999999999999999999999).toString());
+    print((1 + 99999999999999999999999).toString()); // FEHLER
+    return 0;
+}

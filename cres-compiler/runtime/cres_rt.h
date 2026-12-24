@@ -1722,7 +1722,7 @@ RN_INLINE float rn_i2g(int64_t x) { return (float)x; }
 RN_INLINE float rn_u2g(int64_t x) { return (float)(uint64_t)x; }
 
 /* eingebaute Funktionen und Methoden */
-void rt_print(rv v);
+int rt_print(rv v);
 int rt_builtin_method(rv* out, rv recv, const char* name, int n, rv* args);
 /* Nummern der eingebauten Methoden (M7); dieselbe Liste steht in CGen.cres (builtinMethodIds) */
 #define BM_LIST(X) \

@@ -591,7 +591,8 @@ public:
         return "";
     }
 
-    // Wert eines Ganzzahlliterals ohne Vorzeichen (ohne Trenner, auch hexadezimal)
+    // Wert eines Ganzzahlliterals ohne Vorzeichen (ohne Trenner, auch hexadezimal); über ui64
+    // (false, ui64::MAX), bei einem ungültigen Literal (false, 0)
     static (bool, ui64) value(string text) {
         string clean = text.replace("_", "");
         ui64 radix = 10;
@@ -614,8 +615,11 @@ public:
             } else if (radix == 16 && c >= 'A' && c <= 'F') {
                 d = cast<ui64>(cast<i64>(c) - cast<i64>('A') + 10);
             }
-            if (d >= radix || v > (ui64::MAX - d) / radix) {
+            if (d >= radix) {
                 return (false, 0);
+            }
+            if (v > (ui64::MAX - d) / radix) {
+                return (false, ui64::MAX);
             }
             v = v * radix + d;
         }
@@ -725,7 +729,8 @@ public:
         return true;
     }
 
-    // Typ eines Ganzzahlliterals ohne Zusammenhang (R-4.7)
+    // Typ eines Ganzzahlliterals ohne Zusammenhang; passt der Wert auch nicht in i64, ist das ein
+    // Fehler (R-4.7)
     static string defaultInt(bool neg, ui64 mag) {
         if (fits(neg, mag, "i32")) {
             return "i32";

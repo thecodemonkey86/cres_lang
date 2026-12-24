@@ -2617,8 +2617,13 @@ impl Desugar {
 
     /// Dieselbe Stelle mit neuer laufender Nummer (Kopie eines gemeinsamen Rumpfs)
     fn resynth(&mut self, s: Span) -> Span {
+        Span { line: s.line, col: s.real().col + self.synth_bits() }
+    }
+
+    /// Die nächste laufende Nummer in den oberen Bits einer Spalte, nie 0
+    fn synth_bits(&mut self) -> u64 {
         self.synth += 1;
-        Span { line: s.line, col: s.real().col + SPAN_SYNTH * (self.synth % 0xFFFF + 1) }
+        SPAN_SYNTH * u64::from(self.synth)
     }
 
     // -------------------------------------------------------------- Lambdas der Stufen
@@ -3830,8 +3835,7 @@ impl Desugar {
 
     /// Eindeutige Stelle an der Position der Kette
     fn span(&mut self) -> Span {
-        self.synth += 1;
-        Span { line: self.at.line, col: self.at.col + SPAN_SYNTH * (self.synth % 0xFFFF + 1) }
+        Span { line: self.at.line, col: self.at.col + self.synth_bits() }
     }
 
     fn id(&mut self) -> u32 {
@@ -3864,8 +3868,7 @@ impl Desugar {
     /// Bezeichner an der Stelle at (Schlüssel einer Rückmeldung, [`key`]) mit eigener Nummer in
     /// den oberen Bits der Spalte
     fn key_ident(&mut self, n: &str, at: Span) -> Ident {
-        self.synth += 1;
-        Ident { name: n.to_string(), span: Span { line: at.line, col: at.real().col + SPAN_SYNTH * (self.synth % 0xFFFF + 1) } }
+        Ident { name: n.to_string(), span: self.resynth(at) }
     }
 
     fn syn_ident(&mut self, n: &str) -> Ident {

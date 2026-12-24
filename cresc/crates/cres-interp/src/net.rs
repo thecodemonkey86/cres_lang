@@ -103,6 +103,15 @@ impl Interp {
         Ok(())
     }
 
+    /// Wartet, bis ein anderer Thread zurückgibt, was er gerade benutzt, höchstens ein Stück lang;
+    /// Abbruchstelle. Wer etwas zurückgibt, meldet es mit `bump`.
+    pub(crate) fn wait_busy(&mut self) -> R<()> {
+        self.net_cancel_point()?;
+        let seen = self.w.generation();
+        self.w.wait_change(seen, Some(SLICE));
+        Ok(())
+    }
+
     pub(crate) fn net_error(&mut self, msg: String, path: &str) -> R<Value> {
         self.std_throw("cres.net.NetException", &mut [Value::Str(Rc::from(msg.as_str())), Value::Str(Rc::from(path))])
     }
@@ -331,22 +340,30 @@ impl Interp {
         }
     }
 
+    /// Schreibt gerade ein anderer Thread an dieselbe Verbindung, kommt dieser danach dran
+    /// (R-13.70, R-13.75). Verschlüsselt wird erst dann: Die Gegenseite braucht die Datensätze in
+    /// ihrer Reihenfolge.
     fn conn_write(&mut self, id: i64, data: Vec<u8>) -> R<Value> {
-        let Some(c) = self.w.st().net.conns.get_mut(&id) else { return Ok(Value::Bool(false)) };
-        if !c.write_open {
-            return Ok(Value::Bool(false));
-        }
+        let (c, sock) = loop {
+            let Some(c) = self.w.st().net.conns.get_mut(&id).filter(|c| c.write_open) else { return Ok(Value::Bool(false)) };
+            if let Some(sock) = c.write.take() {
+                break (c, sock);
+            }
+            self.wait_busy()?;
+        };
         let data = if let Some(t) = c.tls.as_mut() {
             let mut out = std::mem::take(&mut c.pending_out);
             match t.encrypt(&data) {
                 Ok(b) => out.extend_from_slice(b.as_slice()),
-                Err(_) => return Ok(Value::Bool(false)),
+                Err(_) => {
+                    c.write = Some(sock);
+                    return Ok(Value::Bool(false));
+                }
             }
             out
         } else {
             data
         };
-        let Some(sock) = c.write.take() else { return Ok(Value::Bool(false)) };
         let (sock, ok) = self.net_outside(move || {
             let mut s = sock;
             let ok = s.write_all(&data).and_then(|_| s.flush()).is_ok();
@@ -355,6 +372,7 @@ impl Interp {
         if let Some(c) = self.w.st().net.conns.get_mut(&id) {
             c.write = Some(sock);
         }
+        self.w.bump();
         self.net_cancel_point()?;
         Ok(Value::Bool(ok))
     }

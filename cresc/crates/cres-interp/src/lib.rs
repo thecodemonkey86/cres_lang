@@ -65,14 +65,25 @@ pub struct Outcome {
     pub exit: i32,
 }
 
-/// Führt `main` des Programms aus (in einem eigenen Thread mit großem Stack).
-pub fn run(p: &'static Program, opts: Options) -> Outcome {
-    run_with_console(p, opts.release, opts.check, opts.args, Console::captured(opts.input))
+/// Führt `main` des Programms aus (in einem eigenen Thread mit großem Stack) und gibt das Programm
+/// danach frei: `cresc test` führt in einem Prozess Tausende aus, und jedes enthält die ganze
+/// Standardbibliothek.
+pub fn run(program: Box<Program>, opts: Options) -> Outcome {
+    let raw = Box::into_raw(program);
+    // SAFETY: raw lebt, bis es unten freigegeben wird.
+    let p: &'static Program = unsafe { &*raw };
+    let (outcome, alone) = run_with_console(p, opts.release, opts.check, opts.args, Console::captured(opts.input));
+    if alone {
+        // SAFETY: Der Thread von main ist zu Ende, und kein anderer Thread des Programms führt noch
+        // etwas aus; außer ihnen verweist nichts auf das Programm.
+        drop(unsafe { Box::from_raw(raw) });
+    }
+    outcome
 }
 
 /// Runs the program with live standard input and output.
 pub fn run_stdio(p: &'static Program, release: bool, check: bool, args: Vec<String>) -> i32 {
-    let outcome = run_with_console(p, release, check, args, Console::Stdio);
+    let (outcome, _) = run_with_console(p, release, check, args, Console::Stdio);
     if !outcome.stderr.is_empty() {
         eprint!("{}", outcome.stderr);
     }
@@ -92,7 +103,9 @@ fn borrow_base(e: &ast::Expr) -> Option<&ast::Expr> {
     }
 }
 
-fn run_with_console(p: &'static Program, release: bool, check: bool, args: Vec<String>, console: Console) -> Outcome {
+/// Der zweite Wert sagt, ob mit `main` alle Threads des Programms geendet haben. Nach einem
+/// Programmfehler bleibt einer zurück, der auf Eingabe wartet (R-16.6).
+fn run_with_console(p: &'static Program, release: bool, check: bool, args: Vec<String>, console: Console) -> (Outcome, bool) {
     let h = std::thread::Builder::new()
         .stack_size(2 << 30)
         .spawn(move || {
@@ -104,15 +117,19 @@ fn run_with_console(p: &'static Program, release: bool, check: bool, args: Vec<S
             w.st().procs.kill_all();
             let (stdout, stderr) = std::mem::replace(&mut w.st().console, Console::Stdio).into_output();
             drop(it);
+            let alone = w.st().alive <= 1;
+            if alone {
+                w.st().literals = Vec::new();
+            }
             w.release();
-            Outcome { stdout, stderr, exit }
+            (Outcome { stdout, stderr, exit }, alone)
         })
         .expect("Thread für den Interpreter");
     match h.join() {
         Ok(o) => o,
         Err(e) => {
             let msg = e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
-            Outcome { stdout: String::new(), stderr: format!("Internal interpreter error: {msg}"), exit: 3 }
+            (Outcome { stdout: String::new(), stderr: format!("Internal interpreter error: {msg}"), exit: 3 }, false)
         }
     }
 }
@@ -134,6 +151,9 @@ fn is_unicode_digit(c: char) -> bool {
     let c = c as u32;
     DIGIT0.iter().any(|&z| c >= z && c < z + 10)
 }
+
+/// Meldung von `OutputError`, wenn niemand mehr liest, was das Programm schreibt (geschlossene Pipe)
+const OUTPUT_CLOSED: &str = "standard output is closed";
 
 pub struct Fatal {
     pub name: &'static str,
@@ -720,6 +740,42 @@ impl Interp {
             self.w.bump();
         }
         Flow::Fatal(f)
+    }
+
+    /// `print` und `Console::write`: Lässt sich die Standardausgabe nicht schreiben, ist das ein
+    /// Programmfehler, einmal; danach geht weitere Ausgabe verloren, damit das Programm noch
+    /// aufräumen kann (R-13.21).
+    pub(crate) fn output(&mut self, text: &str) -> R<()> {
+        let st = self.w.st();
+        if st.output_lost {
+            return Ok(());
+        }
+        let Err(e) = st.console.write_stdout(text) else { return Ok(()) };
+        st.output_lost = true;
+        // Räumt das Programm schon nach einem Programmfehler auf, geht die Ausgabe nur verloren
+        if self.fatals.get() > 0 {
+            return Ok(());
+        }
+        let msg = match e.kind() {
+            std::io::ErrorKind::BrokenPipe => OUTPUT_CLOSED.to_string(),
+            _ => format!("cannot write to standard output: {e}"),
+        };
+        Err(self.fatal("OutputError", msg))
+    }
+
+    /// Meldung und Stapel eines Programmfehlers. Liest niemand mehr, was das Programm schreibt,
+    /// endet es ohne Meldung (R-13.21), wenn nicht beim Aufräumen noch etwas dazukam.
+    pub(crate) fn report_fatal(&self, name: &str, msg: &str, trace: &[String]) {
+        if name == "OutputError" && msg == OUTPUT_CLOSED {
+            return;
+        }
+        let console = &mut self.w.st().console;
+        console.write_stderr(&format!("{name}: {msg}\n"));
+        if !self.release {
+            for t in trace {
+                console.write_stderr(&format!("    at {t}\n"));
+            }
+        }
     }
 
     /// Abbruchstelle (R-16.6): nach einem Programmfehler in einem anderen Thread wird dieser
@@ -1903,9 +1959,10 @@ impl Interp {
         Self::combine(r, d).map(|_| v)
     }
 
+    /// Initialisierer eines Felds; seine Zwischenwerte enden mit ihm wie bei einer Anweisung.
     fn eval_initializer(&mut self, frame: Frame, expr: &'static ast::Expr) -> R<Value> {
         self.enter(frame)?;
-        let result = self.eval_store(expr).and_then(|value| Err(Flow::Return(value)));
+        let result = self.with_temps(|it| it.eval_store(expr).and_then(|value| Err(Flow::Return(value))));
         self.leave(result)
     }
 
@@ -1984,12 +2041,7 @@ impl Interp {
                 3
             }
             Err(Flow::Fatal(f)) => {
-                self.w.st().console.write_stderr(&format!("{}: {}\n", f.name, f.msg));
-                if !self.release {
-                    for t in f.trace {
-                        self.w.st().console.write_stderr(&format!("    at {t}\n"));
-                    }
-                }
+                self.report_fatal(f.name, &f.msg, &f.trace);
                 2
             }
             Err(_) => 0,
@@ -2139,8 +2191,14 @@ impl Interp {
 
     /// Eine Anweisung; temporäre Werte werden an ihrem Ende freigegeben.
     fn stmt(&mut self, s: &'static ast::Stmt) -> R<()> {
+        self.with_temps(|it| it.stmt_kind(s))
+    }
+
+    /// `f` mit eigener Liste der Zwischenwerte; danach werden sie freigegeben, der zuletzt
+    /// entstandene zuerst (R-12.11).
+    fn with_temps(&mut self, f: impl FnOnce(&mut Self) -> R<()>) -> R<()> {
         self.temps.push(Vec::new());
-        let r = self.stmt_kind(s);
+        let r = f(self);
         let temps = self.temps.pop().unwrap_or_default();
         let mut d = Ok(());
         for t in temps.into_iter().rev() {
@@ -3216,12 +3274,13 @@ impl Interp {
 
     // ------------------------------------------------------------ Werte
 
-    /// Besitzt der Wert etwas, das freigegeben werden muss?
+    /// Besitzt der Wert etwas, das freigegeben werden muss? Einem Funktionswert sieht man nicht an,
+    /// ob er eine Sicht ist: Hat ihn noch jemand, gehört er dem.
     fn owning(v: &Value) -> bool {
         match v {
             Value::Obj(_, Form::Own | Form::Shared) => true,
             Value::Tuple(vs) | Value::Enum(_, _, vs) => vs.iter().any(Self::owning),
-            Value::Func(c) => c.own,
+            Value::Func(c) => c.own && Rc::strong_count(c) == 1,
             _ => false,
         }
     }
@@ -4252,7 +4311,8 @@ impl Interp {
                 match v {
                     Value::F32(_) | Value::F64(_) => {
                         let x = v.as_f64().unwrap_or(0.0);
-                        if x.is_nan() || x.trunc() < lo as f64 || x.trunc() > hi as f64 {
+                        // hi eines 64-Bit-Typs ist als f64 nicht darstellbar, hi + 1 schon
+                        if x.is_nan() || x.trunc() < lo as f64 || x.trunc() >= (hi + 1) as f64 {
                             if !self.release {
                                 return Err(self.fatal("CastError", format!("{} is outside the range of {}", fmt_f64(x), ty::prim_name(p))));
                             }
@@ -5108,8 +5168,10 @@ impl Interp {
     fn call_value(&mut self, callee: &'static ast::Expr, args: &'static [ast::Arg]) -> R<Value> {
         let holds = self.has_hold(callee);
         let from = if holds { self.begin_refs(callee) } else { 0 };
+        // Ein Zwischenwert lebt wie jeder andere bis zum Ende der Anweisung (R-12.11).
         // M63: Ein geteilter Funktionswert wird durch seine Zelle aufgerufen
-        let Value::Func(c) = self.eval(callee)?.opened() else { return Err(self.internal("Aufruf eines Werts, der keine Funktion ist")) };
+        let f = self.eval(callee)?;
+        let Value::Func(c) = self.temp(f).opened() else { return Err(self.internal("Aufruf eines Werts, der keine Funktion ist")) };
         let mut buffer = ArgumentBuffer::new(args.len());
         let vals = buffer.as_mut_slice();
         let mut held = Vec::new();
@@ -5153,10 +5215,8 @@ impl Interp {
             self.declare(n, take_argument(v));
         }
         let r = match c.body {
-            ast::LambdaBody::Expr(x) => match self.eval_store(x) {
-                Ok(v) => Err(Flow::Return(v)),
-                Err(e) => Err(e),
-            },
+            // wie der Rumpf { return x; } (R-10.5)
+            ast::LambdaBody::Expr(x) => self.with_temps(|it| it.eval_store(x).and_then(|v| Err(Flow::Return(v)))),
             ast::LambdaBody::Block(b) => self.block(b),
         };
         for ((n, m), v) in c.params.iter().zip(vals.iter_mut()) {
@@ -5183,7 +5243,7 @@ impl Interp {
         match name {
             "print" => {
                 let v = self.eval(&args[0].expr)?;
-                self.w.st().console.write_stdout(&format!("{}\n", to_text(&v)));
+                self.output(&format!("{}\n", to_text(&v)))?;
                 Ok(Value::Void)
             }
             "assert" => {
@@ -5299,7 +5359,12 @@ impl Interp {
                         }
                         limit = st.char_indices().nth(a as usize).map_or(st.len(), |(b, _)| b);
                     }
-                    match st.rmatch_indices(part.as_str()).map(|(b, _)| b).find(|b| *b <= limit) {
+                    // bis dahin reicht ein Treffer an der Startstelle; auch überlappende zählen
+                    let mut end = limit.saturating_add(part.len()).min(st.len());
+                    while !st.is_char_boundary(end) {
+                        end -= 1;
+                    }
+                    match st[..end].rfind(part.as_str()) {
                         Some(b) => Value::I64(st[..b].chars().count() as i64),
                         None => Value::Null,
                     }

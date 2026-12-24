@@ -319,11 +319,11 @@ fn literal_info(e: &ast::Expr) -> Option<(bool, i128)> {
     }
 }
 
-/// Text eines Gleitkommaliterals ohne Vorzeichen und Klammern; leer bei einem anderen Ausdruck
-fn float_text(e: &ast::Expr) -> &str {
+/// Text eines Zahlliterals ohne Vorzeichen und Klammern; leer bei einem anderen Ausdruck
+fn number_text(e: &ast::Expr) -> &str {
     match &e.kind {
-        E::Literal(ast::Literal::Float(v)) => v,
-        E::Unary { op: U::Neg, expr } | E::Paren(expr) => float_text(expr),
+        E::Literal(ast::Literal::Int(v) | ast::Literal::Float(v)) => v,
+        E::Unary { op: U::Neg, expr } | E::Paren(expr) => number_text(expr),
         _ => "",
     }
 }
@@ -3663,13 +3663,7 @@ impl<'p> Checker<'p> {
                 self.last_captures.clear();
                 self.last_capture_moves.clear();
                 let t = self.lambda(*own, params, body, expected, as_arg, e.span);
-                if *own && self.quiet == 0 {
-                    let key = self.key(e);
-                    let caps = std::mem::take(&mut self.last_captures);
-                    let mut moves = std::mem::take(&mut self.last_capture_moves);
-                    moves.resize(caps.len(), false);
-                    self.p.rt.record_captures(key, caps, moves);
-                }
+                self.record_lambda(e, *own);
                 t
             }
             E::Unary { op, expr } => self.unary(*op, expr, expected, e.span),
@@ -3859,22 +3853,17 @@ impl<'p> Checker<'p> {
                 Ty::Prim(p)
             }
             ast::Literal::Int(v) => {
-                let Some(mut value) = int_value(v) else {
-                    self.err(span, "R-4.7", "Invalid literal");
-                    return Ty::Error;
-                };
-                if negative {
-                    value = -value;
+                let value = int_value(v).unwrap_or(0);
+                let value = if negative { -value } else { value };
+                let wanted = target.filter(|p| is_integer(*p));
+                let p = wanted.unwrap_or(default_int(value));
+                if int_fits(value, p) {
+                    return Ty::Prim(p);
                 }
-                match target {
-                    Some(p) if is_numeric(p) => {
-                        if !int_fits(value, p) {
-                            self.err(span, "R-4.7", format!("{value} is outside the range of {}", prim_name(p)));
-                        }
-                        Ty::Prim(p)
-                    }
-                    _ => Ty::Prim(default_int(value)),
-                }
+                let sign = if negative { "-" } else { "" };
+                let digits = int_decimal(v).unwrap_or_default();
+                self.err(span, "R-4.7", format!("{sign}{digits} is outside the range of {}", prim_name(p)));
+                if wanted.is_some() { Ty::Prim(p) } else { Ty::Error }
             }
             ast::Literal::Float(v) => match target {
                 Some(p) if is_float(p) => {
@@ -4847,6 +4836,14 @@ impl<'p> Checker<'p> {
                 }
                 let t = self.lambda_body(*own, &ps, body, None, inner.span);
                 self.end_call(id);
+                // Der Aufruf geht an self.expr vorbei: Das Lambda braucht trotzdem seine Erfassungen
+                // und seinen Typ (Umwandlung des Ergebnisses)
+                self.record_lambda(inner, *own);
+                if self.quiet == 0 {
+                    let ty = Ty::Func(ps.into_iter().map(|p| FParam { ty: p.ty, mode: p.mode }).collect(), Box::new(t.clone()));
+                    let key = self.key(inner);
+                    self.p.rt.record_type(key, ty);
+                }
                 (t, CallFacts { func_value: true, ..plain })
             }
             _ => {
@@ -5259,8 +5256,8 @@ impl<'p> Checker<'p> {
             }
             E::Literal(ast::Literal::Null) => ArgShape::Null,
             _ => match literal_info(e) {
-                Some((false, v)) => ArgShape::Int(v),
-                Some((true, _)) => ArgShape::Float(float_text(e).to_string()),
+                Some((false, v)) => ArgShape::Int(v, int_decimal(number_text(e)).unwrap_or_default()),
+                Some((true, _)) => ArgShape::Float(number_text(e).to_string()),
                 None => ArgShape::Ty(self.probe_arg(e)),
             },
         }
@@ -5401,9 +5398,10 @@ impl<'p> Checker<'p> {
         };
         let r = match a {
             ArgShape::Null => return if nullable || p.is_error() { Some(0) } else { None },
-            ArgShape::Int(v) => match pt.prim() {
-                Some(q) if q == default_int(*v) => 0,
-                Some(q) if is_numeric(q) && int_fits(*v, q) => 1,
+            // auch der Typ ohne Kontext passt nur, wenn der Wert in ihm liegt (R-4.7)
+            ArgShape::Int(v, text) => match pt.prim() {
+                Some(q) if is_float(q) && crate::ty::float_fits(text, q) => 1,
+                Some(q) if is_integer(q) && int_fits(*v, q) => u8::from(q != default_int(*v)),
                 _ if pt.is_error() => 0,
                 _ => return None,
             },
@@ -5870,7 +5868,7 @@ impl<'p> Checker<'p> {
                 }
                 let at = match a {
                     ArgShape::Ty(t) => t.clone(),
-                    ArgShape::Int(v) => Ty::Prim(default_int(*v)),
+                    ArgShape::Int(v, _) => Ty::Prim(default_int(*v)),
                     ArgShape::Float(_) => Ty::Prim(P::F64),
                     ArgShape::Lambda(ps, Some(r)) => lambda_type(ps, r),
                     // ohne bekannten Rückgabetyp tragen nur die Parametertypen bei
@@ -6225,6 +6223,17 @@ impl<'p> Checker<'p> {
         }
     }
 
+    /// Vermerkt die Erfassungen des zuletzt geprüften own-Lambdas `e` für die Ausführung (R-10.8)
+    fn record_lambda(&mut self, e: &ast::Expr, own: bool) {
+        if own && self.quiet == 0 {
+            let key = self.key(e);
+            let caps = std::mem::take(&mut self.last_captures);
+            let mut moves = std::mem::take(&mut self.last_capture_moves);
+            moves.resize(caps.len(), false);
+            self.p.rt.record_captures(key, caps, moves);
+        }
+    }
+
     /// Prüft den Rumpf eines Lambdas; liefert den (abgeleiteten) Rückgabetyp.
     fn lambda_body(&mut self, own: bool, ps: &[PInfo], body: &ast::LambdaBody, ret: Option<Ret>, span: Span) -> Ty {
         let inferred = ret.is_none();
@@ -6290,8 +6299,10 @@ impl<'p> Checker<'p> {
             }
             if let Some(rest) = p.name.strip_prefix("$lpm_") {
                 // M50 (R-10.19): ein zerlegender Parameter ist lesend oder übernimmt (own)
-                let mut it = rest.split('_').map(|x| x.parse::<u32>().unwrap_or(0));
-                let at = Span { line: it.next().unwrap_or(0), col: it.next().unwrap_or(0) };
+                let mut it = rest.split('_');
+                let line = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
+                let col = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
+                let at = Span { line, col };
                 self.err(at, "R-10.19", "A destructuring parameter cannot be mut; it is borrowed for reading or taken with own");
             }
             self.new_local(&p.name, p.ty.clone(), LocalKind::Param(p.mode));
@@ -7096,7 +7107,8 @@ fn has_safe_access(e: &ast::Expr) -> bool {
 
 enum ArgShape {
     Ty(Ty),
-    Int(i128),
+    /// Wert und Dezimalziffern des Literals
+    Int(i128, String),
     /// Text des Literals ohne Vorzeichen
     Float(String),
     Null,

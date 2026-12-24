@@ -268,7 +268,7 @@ public:
     i64 ty;
     bool neg = false;
     ui64 mag = 0;
-    // Gleitkommaliteral: sein Text ohne Vorzeichen
+    // Gleitkommaliteral und Ganzzahlliteral über ui64: sein Text ohne Vorzeichen
     string ftext = "";
     PInfo[] lparams = [];
     // Lambda: sein Rückgabetyp, wo eine Variante ihn braucht (R-7.28)
@@ -6148,17 +6148,13 @@ private:
                 }
                 return types.ofPrim(target);
             }
-            if (!ok) {
-                err(line, col, "R-4.7", "Invalid literal");
-                return types.error();
+            bool wanted = Num::isInteger(target);
+            string ty = wanted ? target : Num::defaultInt(negative, mag);
+            if (ok && Num::fits(negative, mag, ty)) {
+                return types.ofPrim(ty);
             }
-            if (Num::isNumeric(target)) {
-                if (!Num::fits(negative, mag, target)) {
-                    err(line, col, "R-4.7", Num::show(negative, mag) + " is outside the range of " + target);
-                }
-                return types.ofPrim(target);
-            }
-            return types.ofPrim(Num::defaultInt(negative, mag));
+            err(line, col, "R-4.7", (negative ? "-" : "") + Num::decimal(lit.text) + " is outside the range of " + ty);
+            return wanted ? types.ofPrim(ty) : types.error();
         }
         if (k == "float") {
             if (Num::isFloat(target)) {
@@ -7885,66 +7881,31 @@ private:
         return types.error();
     }
 
-    // Literal mit Vorzeichen: 0 kein Literal, 1 Ganzzahl, 2 Gleitkomma (wie literal_info)
-    static (i32, bool, ui64) literalInfo(Node e) {
-        if (e.kind == "int") {
-            (bool ok, ui64 v) = Num::value(e.text);
-            if (ok) {
-                return (1, false, v);
-            }
-            return (0, false, 0);
-        }
-        if (e.kind == "float") {
-            return (2, false, 0);
-        }
-        if (e.kind == "unary" && e.text == "-") {
-            ref Node x = e.kids[0];
-            if (x.kind == "int") {
-                (bool ok, ui64 v) = Num::value(x.text);
-                if (ok) {
-                    return (1, true, v);
-                }
-                return (0, false, 0);
-            }
-            if (x.kind == "float") {
-                return (2, false, 0);
-            }
-            return (0, false, 0);
-        }
+    // Ganzzahlliteral mit Vorzeichen (wie literal_info). Ein Wert über ui64 zählt als -ui64::MAX: Er
+    // passt wie dieser in keinen Ganzzahltyp.
+    static (bool, ui64) literalInfo(Node e) {
         if (e.kind == "paren") {
             return literalInfo(e.kids[0]);
         }
-        return (0, false, 0);
+        bool neg = e.kind == "unary";
+        (bool ok, ui64 v) = Num::value(neg ? e.kids[0].text : e.text);
+        return (neg || !ok, v);
     }
 
-    // Nur die Art aus literalInfo, ohne Tupel (M7-Nachtrag)
+    // Literal mit Vorzeichen: 0 kein Literal, 1 Ganzzahl beliebiger Länge, 2 Gleitkomma
     static i32 literalKind(Node e) {
         if (e.kind == "int") {
-            return intLiteralKind(e.text);
+            return 1;
         }
         if (e.kind == "float") {
             return 2;
         }
         if (e.kind == "unary" && e.text == "-") {
             ref Node x = e.kids[0];
-            if (x.kind == "int") {
-                return intLiteralKind(x.text);
-            }
-            if (x.kind == "float") {
-                return 2;
-            }
-            return 0;
+            return x.kind == "paren" ? 0 : literalKind(x);
         }
         if (e.kind == "paren") {
             return literalKind(e.kids[0]);
-        }
-        return 0;
-    }
-
-    static i32 intLiteralKind(string text) {
-        (bool ok, ui64 v) = Num::value(text);
-        if (ok) {
-            return 1;
         }
         return 0;
     }
@@ -7968,15 +7929,18 @@ private:
         }
         i32 k = literalKind(x);
         if (k == 1) {
-            (i32 k1, bool neg, ui64 mag) = literalInfo(x);
+            (bool neg, ui64 mag) = literalInfo(x);
             ArgShape s = new ArgShape(1, types.error());
             s.neg = neg;
             s.mag = mag;
+            if (mag == ui64::MAX) {
+                s.ftext = Num::decimal(Checker::numberText(x));
+            }
             return s;
         }
         if (k == 2) {
             ArgShape s = new ArgShape(2, types.error());
-            s.ftext = Checker::floatText(x);
+            s.ftext = Checker::numberText(x);
             return s;
         }
         // Lokaler Name, den kein Lambda erfasst: Die Probe liefert localType und hinterlässt
@@ -7995,15 +7959,9 @@ private:
         return new ArgShape(0, probeArg(x));
     }
 
-    // Text eines Gleitkommaliterals ohne Vorzeichen und Klammern; leer bei einem anderen Ausdruck
-    static string floatText(Node e) {
-        if (e.kind == "float") {
-            return e.text;
-        }
-        if ((e.kind == "unary" && e.text == "-") || e.kind == "paren") {
-            return Checker::floatText(e.kids[0]);
-        }
-        return "";
+    // Text eines Zahlliterals ohne Vorzeichen und Klammern
+    static string numberText(Node e) {
+        return e.kind == "unary" || e.kind == "paren" ? Checker::numberText(e.kids[0]) : e.text;
     }
 
     // Rang des Arguments e mit der Form a (R-7.17); -1: passt nicht. Ein Vektor- oder Tupelliteral
@@ -8196,14 +8154,13 @@ private:
             return -1;
         } else if (a.kind == 1) {
             string q = types.prim(pt);
-            if (q != "" && q == Num::defaultInt(a.neg, a.mag)) {
+            if (types.isError(pt)) {
                 r = 0;
-            } else if (Num::isNumeric(q) && Num::fits(a.neg, a.mag, q)) {
-                r = 1;
-            } else if (types.isError(pt)) {
-                r = 0;
-            } else {
+            } else if (!Num::fits(a.neg, a.mag, q) || (Num::isFloat(q) && a.ftext != "" && !Num::floatFits(a.ftext, q))) {
+                // auch der Typ ohne Zusammenhang passt nur, wenn der Wert in ihm liegt (R-4.7)
                 return -1;
+            } else {
+                r = q == Num::defaultInt(a.neg, a.mag) ? 0 : 1;
             }
         } else if (a.kind == 2) {
             string q = types.prim(pt);

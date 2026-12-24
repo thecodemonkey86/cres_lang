@@ -6,12 +6,17 @@ native programs, since only that step has a C compiler on Windows.
              (R-13.21). Redirected, the bytes are UTF-8 and every other test passes.
   reader     the reader of the standard output goes away: writing throws an IOException, the
              destructors run and the exit code is that of main (R-13.136, V-13.56)
+  output     the standard output cannot be written, because nobody reads it or the disk is full: print
+             and Console::write end the program with exit code 2, the destructors run, and only a
+             full disk is reported. Without a standard output, the text is lost and nothing else
+             happens (R-13.21, R-12.9)
   text       arguments, variables and the working directory of the system that are not text arrive as
              text (R-12.8, R-13.20, R-13.107)
   children   a process does not outlive the program that started it, even if a program error ends the
              program while a thread reads from the process (R-13.68, R-16.6)
 """
 
+import contextlib
 import json
 import os
 import re
@@ -128,6 +133,73 @@ i32 main(string[] args) {
 }
 """
 
+OUTPUT = """using cres.io.Console;
+using cres.io.ConsoleWriter;
+using cres.io.File;
+using cres.io.FileWriter;
+using cres.sync.Thread;
+
+class Cleanup {
+public:
+    bool more;
+    constructor(bool more) { this.more = more; }
+    destructor() {
+        if (more) {
+            print("lost");
+        }
+        Console::error("cleaned up");
+    }
+}
+
+class Fill {
+public:
+    static void output(bool write) {
+        string line = "0123456789012345678901234567890123456789012345678901234567890123456789";
+        for (i32 i = 0; i < 200000; i++) {
+            if (write) {
+                Console::write(line);
+            } else {
+                print(line);
+            }
+        }
+        Console::error("no error");
+    }
+}
+
+i32 main(string[] args) {
+    string how = args[0];
+    Cleanup c = new Cleanup(how != "caught");
+    if (how == "print" || how == "write") {
+        Fill::output(how == "write");
+    }
+    if (how == "thread") {
+        Thread t = Thread::spawn(own () => { Fill::output(false); });
+        t.join();
+    }
+    if (how == "fail") {
+        fail("stop");
+    }
+    if (how == "caught") {
+        ConsoleWriter w = Console::output();
+        try {
+            w.writeBytes("text".bytes()[0..]);
+        } catch (IOException e) {
+            Console::error("IOException [" + e.path + "]");
+        }
+        return 7;
+    }
+    if (how == "none") {
+        FileWriter f = File::openWriter("none.txt");
+        print("nowhere");
+        f.writeBytes("text".bytes()[0..]);
+        Console::write("nowhere");
+        return 7;
+    }
+    print("last line");
+    return 7;
+}
+"""
+
 TEXT = """using cres.env.Env;
 using cres.io.Path;
 
@@ -233,6 +305,47 @@ def check_reader(command, work):
         raise RuntimeError(f"{command} without a reader returned {code}, {err!r} and left {left}")
 
 
+def check_output(command, work):
+    ways = {"print": (2, []), "write": (2, []), "thread": (2, []), "late": (2, []),
+            "fail": (2, ["FailError: stop"]), "caught": (7, ["IOException [stdout]"])}
+    sinks = ["closed"] + (["/dev/full"] if os.path.exists("/dev/full") else [])
+    for sink in sinks:
+        for how, (exit_code, lines) in ways.items():
+            with open(sink, "wb") if sink != "closed" else contextlib.nullcontext(subprocess.PIPE) as out:
+                process = subprocess.Popen([*command, how], cwd=work, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.PIPE)
+            if sink == "closed":
+                process.stdout.close()
+            try:
+                err = process.stderr.read().decode("utf-8", "replace").replace("\r\n", "\n")
+                code = process.wait(timeout=60)
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                    process.wait()
+                process.stderr.close()
+            got = [re.sub(r"(cannot write to standard output): .+", r"\1", line) for line in err.splitlines() if not line.startswith("    at ")]
+            want = [*lines, "cleaned up"] if how == "caught" else ["cleaned up", *lines]
+            if exit_code == 2 and not lines and sink != "closed":
+                want.append("OutputError: cannot write to standard output")
+            if (code, got) != (exit_code, want):
+                raise RuntimeError(f"{command} {how} with a standard output that is {sink} returned {code} and {err!r}, expected {exit_code} and {want}")
+    # started without the three streams; elsewhere than on Windows also without the standard output
+    # alone, whose number the first file opened would get
+    if WINDOWS:
+        without = subprocess.STARTUPINFO()
+        without.dwFlags = subprocess.STARTF_USESTDHANDLES
+        starts = [{"startupinfo": without, "creationflags": subprocess.DETACHED_PROCESS}]
+    else:
+        starts = [{"stderr": subprocess.DEVNULL, "preexec_fn": lambda missing=missing: [os.close(fd) for fd in missing]}
+                  for missing in (range(3), [1])]
+    for options in starts:
+        (work / "none.txt").unlink(missing_ok=True)
+        code = subprocess.run([*command, "none"], cwd=work, timeout=120, **options).returncode
+        text = (work / "none.txt").read_text(encoding="utf-8")
+        if (code, text) != (7, "text"):
+            raise RuntimeError(f"{command} without standard streams returned {code} and wrote {text!r} to its file")
+
+
 def check_text(command, work):
     # one byte respectively one code unit in the middle that belongs to no character; a cut-off
     # character may become more than one U+FFFD
@@ -268,7 +381,8 @@ def check_children(command, work):
 
 def check_system(names, crescc, cresc):
     """names: which of cresc, cresi and native to run; cresc is left out if it has not been built."""
-    checks = [("reader", READER, check_reader), ("text", TEXT, check_text), ("children", CHILDREN, check_children)]
+    checks = [("reader", READER, check_reader), ("output", OUTPUT, check_output), ("text", TEXT, check_text),
+              ("children", CHILDREN, check_children)]
     if WINDOWS:
         checks.insert(0, ("console", CONSOLE, check_console))
     ran = []

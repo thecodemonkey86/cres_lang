@@ -63,13 +63,13 @@ What `Env::executablePath()` returns depends not on the mode but on the implemen
 - with exit code 1 if an exception leaves `main` (R-9.15);
 - with exit code 2 on a program error (R-9.14).
 
-There is no function to end the program early (V-13.3). All output is written completely before the end.
+There is no function to end the program early (V-13.3). All output is written completely before the end; if that fails, the program ends with the program error `OutputError` (R-13.21), unless it already ends with an error (added on 24.12.2026).
 
 **R-12.10 (Resources).** A stack overflow and a lack of memory are program errors: the program ends with a message and exit code 2. Cleanup is done as far as it is still possible; after a lack of memory, the specification does not require unwinding. Every implementation guarantees at least 10,000 nested method calls (V-12.2).
 
 ## 4. Memory and threads
 
-**R-12.11 (Release).** Objects are released deterministically as soon as their owner gives them up (Chapter 5); there is no garbage collection. Destructors run in the fixed order (V-7, also for the parts of a value; for the collections of the library R-13.17, R-13.32 and R-13.123); temporary values of a statement are released at its end, the last one created first (M54). Objects in cycles of `shared` references are never released.
+**R-12.11 (Release).** Objects are released deterministically as soon as their owner gives them up (Chapter 5); there is no garbage collection. Destructors run in the fixed order (V-7, also for the parts of a value; for the collections of the library R-13.17, R-13.32 and R-13.123); temporary values of a statement are released at its end, the last one created first (M54); a field initializer and a lambda body made of an expression count as a statement of their own here (added on 24.12.2026). Objects in cycles of `shared` references are never released.
 
 **R-12.12 (Threads).** A program starts in one thread and can start more with `cres.sync` (Chapter 16). Each object belongs to exactly one thread or to a lock (R-16.38 to R-16.45); the state of a lock is used only by the thread holding it. Another thread receives only values of transferable types (R-16.7), whose tree contains no `shared` or `weak` references (Chapter 5, Section 7). Strings are exempt from this and need an atomic counter, as do the handles of locks and atomics.
 
@@ -81,6 +81,7 @@ The runtime tests are in `conformance/ch12_execution/runtime/` and define the ex
 |---|---|
 | R-12.5 overflow, shift width | `l01_overflow.cres`, `l12_constructor_argument_overflow.cres`; per type and operation `l13_overflow_ui8_add.cres` to `l43_overflow_f32_cast.cres` |
 | R-12.5 cast | `l02_cast.cres` |
+| R-12.5 cast at the limits of `i64` and `ui64` (24.12.2026) | `l1700_cast_float_at_i64_limit.cres`, `l1701_cast_float_at_ui64_limit.cres` |
 | R-12.7 floating point | `l03_floating_point.cres`, `l1327_product_and_sum_rounded_separately.cres` |
 | R-12.8 start | `l08_arguments.cres` |
 | R-12.9 exit codes | `l04_exit_code.cres`, `l05_exception_from_main.cres`, `l06_program_error.cres` |

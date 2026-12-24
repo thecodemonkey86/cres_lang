@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 10 – Laufzeit.
+// Regel: R-12.11, R-10.5, R-8.2
+// Erwartet: Ausgabe "~1\nb1\n~2\nb2\nnach\n~11\n~1\nb1b11\n~12\n~2\nb2b12\nnach\nsay1\n~1\ndazwischen\nsay2\n~2\nvor\n~6\n~5\n~6\n~5\n11 11\n~3\n~1\ntrue\n~3\n~1\n~2\nb3,b1,b2\n~9\nb9\n~7\nb7"; Exit-Code 0
+// Zwischenwerte im Rumpf eines Lambdas werden am Ende dieses Rumpfs freigegeben, der zuletzt
+// entstandene zuerst, auch wenn der Rumpf nur ein Ausdruck ist: bevor der Aufrufer weiterläuft.
+using cres.collections.Vectors;
+
+class B {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~" + n.toString()); }
+    string show() { return "b" + n.toString(); }
+    i64 get() { return n; }
+}
+
+class U {
+public:
+    static void run(Func<i64, string> f) {
+        print(f(1));
+        print(f(2));
+        print("nach");
+    }
+    static void act(Func<i64, void> f) {
+        f(1);
+        print("dazwischen");
+        f(2);
+    }
+    static i64 sum(B a, B b) { return a.n + b.n; }
+    static void say(B b) { print("say" + b.n.toString()); }
+}
+
+i32 main(string[] args) {
+    U::run((i64 i) => new B(i).show());
+    U::run((i64 i) => new B(i).show() + new B(i + 10).show());
+    U::act((i64 i) => U::say(new B(i)));
+    Func<i64> own1 = own () => U::sum(new B(5), new B(6));
+    print("vor");
+    print(own1().toString() + " " + own1().toString());
+    i64[] v = [3, 1, 2];
+    print(Vectors::any(v[0..], (i64 a) => new B(a).get() == 1).toString());
+    print(v.seq().map((i64 i) => new B(i).show()).join(","));
+    print((() => new B(9).show())());
+    print((() => { return new B(7).show(); })());
+    return 0;
+}

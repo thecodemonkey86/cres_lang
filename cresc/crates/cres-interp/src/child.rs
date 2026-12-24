@@ -33,6 +33,7 @@ pub(crate) struct PipeReader {
 #[derive(Default)]
 pub(crate) struct Procs {
     children: HashMap<i64, ProcRec>,
+    /// ohne Handle, solange ein Thread schreibt; ohne Eintrag, wenn niemand mehr liest
     writers: HashMap<i64, Option<ChildStdin>>,
     /// Programm je Schreibende, für die Meldung von writeBytes
     writer_programs: HashMap<i64, String>,
@@ -192,8 +193,14 @@ impl Interp {
     }
 
     fn pipe_write_bytes(&mut self, id: i64, data: &[u8]) -> R<Value> {
-        let Some(slot) = self.w.st().procs.writers.get_mut(&id) else { return Ok(Value::Bool(false)) };
-        let Some(mut pipe) = slot.take() else { return Ok(Value::Bool(false)) };
+        // Schreibt gerade ein anderer Thread, kommt dieser danach dran (R-13.62, R-13.65).
+        let mut pipe = loop {
+            let Some(slot) = self.w.st().procs.writers.get_mut(&id) else { return Ok(Value::Bool(false)) };
+            if let Some(pipe) = slot.take() {
+                break pipe;
+            }
+            self.wait_busy()?;
+        };
         let active = self.w.is_active();
         if active {
             self.w.st().external.insert(self.tid);
@@ -209,6 +216,11 @@ impl Interp {
             if let Some(slot) = self.w.st().procs.writers.get_mut(&id) {
                 *slot = Some(pipe);
             }
+        } else {
+            self.w.st().procs.writers.remove(&id);
+        }
+        if active {
+            self.w.bump();
         }
         if active && self.w.cancelled() && self.fatals.get() == 0 {
             return Err(self.cancelled());

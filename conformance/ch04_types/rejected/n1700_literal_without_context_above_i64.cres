@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.7
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile. Ein Ganzzahlliteral ohne Kontext ist
+// i32, sonst i64; passt der Wert auch dort nicht, gibt es keinen Typ für ihn, auch wenn ui64 ihn fasst.
+i32 main(string[] args) {
+    var a = 9223372036854775807;
+    var b = -9223372036854775808;
+    ui64 c = 9223372036854775808;
+    var d = 9223372036854775808; // FEHLER
+    print(a.toString() + b.toString() + c.toString() + d.toString());
+    return 0;
+}

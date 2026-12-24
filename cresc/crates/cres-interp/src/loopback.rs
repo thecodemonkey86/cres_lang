@@ -75,6 +75,21 @@ mod win {
         fn select(n: i32, r: *mut FdSet, w: *mut FdSet, e: *mut FdSet, t: *const TimeVal) -> i32;
         fn getsockopt(s: Socket, level: i32, name: i32, val: *mut c_void, len: *mut i32) -> i32;
         fn WSAGetLastError() -> i32;
+        fn WSAStartup(version: u16, data: *mut c_void) -> i32;
+    }
+
+    /// WSADATA (408 Bytes), mit Reserve
+    #[repr(C, align(8))]
+    struct WsaData([u8; 512]);
+
+    /// Winsock starten: std tut es bei seinem ersten eigenen Socket, und eine Adresse als Text löst
+    /// es ohne Winsock auf. Wiederholt schadet es nicht, zurückgenommen wird es nie.
+    fn start() {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| {
+            let mut data = WsaData([0; 512]);
+            unsafe { WSAStartup(0x0202, &mut data as *mut WsaData as *mut c_void) };
+        });
     }
 
     fn last() -> io::Error {
@@ -103,7 +118,7 @@ mod win {
     }
 
     pub(super) fn connect(addr: SocketAddr, timeout: Option<Duration>) -> io::Result<TcpStream> {
-        // std hat Winsock beim Auflösen der Adresse schon gestartet (to_socket_addrs).
+        start();
         let af = if addr.is_ipv4() { AF_INET } else { AF_INET6 };
         let s = unsafe { WSASocketW(af, SOCK_STREAM, IPPROTO_TCP, std::ptr::null_mut(), 0, WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT) };
         if s == INVALID_SOCKET {
@@ -156,5 +171,39 @@ mod win {
         }
         stream.set_nonblocking(false)?;
         Ok(stream)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::connect;
+    use std::io::{Read, Write};
+    use std::net::{SocketAddr, TcpListener};
+    use std::time::Duration;
+
+    /// Winsock läuft erst, wenn es jemand startet. Meist hat das schon ein Listener oder das Auflösen
+    /// eines Namens getan; hier ist der Verbindungsaufbau der erste Netzaufruf des Prozesses. Er steht
+    /// deshalb vor jedem anderen, und kein weiterer Test dieses Crates darf vorher das Netz benutzen.
+    /// Port 0 nimmt nie eine Verbindung an.
+    #[test]
+    fn first_network_call_of_the_process() {
+        const WSANOTINITIALISED: i32 = 10093;
+        for a in ["127.0.0.1:0", "[::1]:0"] {
+            let a: SocketAddr = a.parse().unwrap();
+            for t in [None, Some(Duration::from_secs(5))] {
+                let e = connect(a, t).unwrap_err();
+                assert_ne!(e.raw_os_error(), Some(WSANOTINITIALISED), "{a}: {e}");
+            }
+        }
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let a = l.local_addr().unwrap();
+        for t in [None, Some(Duration::from_secs(5))] {
+            let mut c = connect(a, t).unwrap();
+            c.write_all(b"hallo").unwrap();
+            drop(c);
+            let mut got = String::new();
+            l.accept().unwrap().0.read_to_string(&mut got).unwrap();
+            assert_eq!(got, "hallo");
+        }
     }
 }

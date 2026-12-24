@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 12 – Laufzeit.
+// Regel: R-4.10, R-12.5
+// Erwartet (debug): Ausgabe "18446744073709549568\n0"; Exit-Code 2; Fehlerausgabe enthält "CastError"
+// Erwartet (release): Ausgabe "18446744073709549568\n0\n18446744073709551615\n18446744073709551615\n0"; Exit-Code 0
+// 2⁶⁴ ist in f64 und f32 genau darstellbar und liegt eins über dem größten ui64.
+i32 main(string[] args) {
+    f64 limit = 18446744073709551616.0;
+    print(cast<ui64>(18446744073709549568.0).toString());
+    print(cast<ui64>(-0.9).toString());
+    print(cast<ui64>(limit).toString());
+    f32 single = 18446744073709551616.0;
+    print(cast<ui64>(single).toString());
+    print(cast<ui64>(-1.0).toString());
+    return 0;
+}

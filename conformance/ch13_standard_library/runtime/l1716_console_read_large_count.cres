@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.21, R-13.136
+// Eingabe: "abc\ndef"
+// Erwartet: Ausgabe "[abc]\n[def]\n[]\n[]"; Exit-Code 0
+// Console::read(count) liest bis zum Ende der Eingabe, wenn count größer ist als sie, und legt für
+// count nichts vorab an: Auch der größte i64 ist erlaubt.
+using cres.io.Console;
+
+i32 main(string[] args) {
+    print("[" + (Console::readLine() ?? "null") + "]");
+    print("[" + Console::read(i64::MAX) + "]");
+    print("[" + Console::read(i64::MAX) + "]");
+    print("[" + Console::read(1000000000000) + "]");
+    return 0;
+}

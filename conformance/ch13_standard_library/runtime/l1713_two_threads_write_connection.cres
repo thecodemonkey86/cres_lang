@@ -1,0 +1,60 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.75, R-13.70, R-13.79
+// Erwartet: Ausgabe "rejected 0\nlines 4000\nsum 407998000\nlong 40"; Exit-Code 0
+// Zwei Threads schreiben an dieselbe Verbindung: Jeder Aufruf wartet, bis der andere fertig ist, und
+// liefert true, keine Zeile fehlt und keine wird mit einer anderen verzahnt, auch keine lange.
+using cres.sync.Thread;
+using cres.sync.Scope;
+using cres.sync.AtomicI64;
+using cres.net.TcpListener;
+using cres.net.TcpStream;
+using cres.text.Text;
+
+class W {
+public:
+    static void work(TcpStream c, i64 first, AtomicI64 lost) {
+        string long = Text::repeat("x", 100000);
+        for (i64 i = 0; i < 2000; i++) {
+            if (!c.writeLine((first + i).toString())) {
+                discard lost.add(1);
+            }
+            if (i % 100 == 0 && !c.writeLine(long)) {
+                discard lost.add(1);
+            }
+        }
+    }
+}
+
+i32 main(string[] args) {
+    TcpListener l = TcpListener::bind("127.0.0.1", 0);
+    i32 port = l.localAddress().port();
+    AtomicI64 lost = AtomicI64::open(0);
+    Thread::scope((mut Scope s) => {
+        s.spawn(() => {
+            TcpStream a = l.accept();
+            i64 lines = 0;
+            i64 sum = 0;
+            i64 long = 0;
+            string? x = a.readLine();
+            while (x != null) {
+                if (x.length == 6) {
+                    lines++;
+                    sum += i64::parse(x);
+                } else if (x == Text::repeat("x", 100000)) {
+                    long++;
+                }
+                x = a.readLine();
+            }
+            print("rejected " + lost.load().toString());
+            print("lines " + lines.toString());
+            print("sum " + sum.toString());
+            print("long " + long.toString());
+        });
+        TcpStream c = TcpStream::connect("127.0.0.1", port);
+        Thread::scope((mut Scope t) => {
+            t.spawn(() => { W::work(c, 101000, lost); });
+            t.spawn(() => { W::work(c, 101000, lost); });
+        });
+    });
+    return 0;
+}

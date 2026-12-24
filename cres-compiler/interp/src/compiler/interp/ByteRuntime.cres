@@ -20,7 +20,9 @@
 // Programms laufen als Ausnahme Unwind durch den Interpreter.
 package compiler.interp;
 
+using cres.core.IOException;
 using cres.io.Console;
+using cres.io.ConsoleWriter;
 using cres.collections.Map;
 using cres.native.Native;
 using cres.sync.Sender;
@@ -584,11 +586,48 @@ public:
         return false;
     }
 
+    // Meldung von OutputError, wenn niemand mehr liest, was das Programm schreibt (geschlossene Pipe)
+    static const string OUTPUT_CLOSED = "standard output is closed";
+
+    // Standardausgabe des Programms. Lässt sie sich nicht schreiben, ist das ein Programmfehler,
+    // einmal; danach geht weitere Ausgabe verloren, damit das Programm noch aufräumen kann (R-13.21).
     void out(string text) mut {
         if (debug) {
             Debug::output(mut this, "stdout", text);
-        } else {
-            Console::write(text);
+            return;
+        }
+        shared World w = this.w;
+        if (w.outputLost) {
+            return;
+        }
+        string problem = "";
+        try {
+            ConsoleWriter c = Console::output();
+            c.writeBytes(text.bytes()[0..]);
+        } catch (IOException e) {
+            // Eine geschlossene Pipe hat auf jedem System die Nummer 32 (EPIPE); vor dem Text steht "stdout: "
+            problem = e.message.endsWith("(os error 32)") ? OUTPUT_CLOSED : "cannot write to standard output: " + e.message.substring(8, e.message.length);
+        }
+        if (problem != "") {
+            w.outputLost = true;
+            // Räumt das Programm schon nach einem Programmfehler auf, geht die Ausgabe nur verloren
+            if (fatals == 0) {
+                throw fatal("OutputError", problem);
+            }
+        }
+    }
+
+    // Meldung und Stapel eines Programmfehlers. Liest niemand mehr, was das Programm schreibt, endet
+    // es ohne Meldung (R-13.21), wenn nicht beim Aufräumen noch etwas dazukam.
+    void reportFatal(string name, string msg, string[] trace) mut {
+        if (name == "OutputError" && msg == OUTPUT_CLOSED) {
+            return;
+        }
+        errLine(name + ": " + msg);
+        if (!release) {
+            for (string t : trace) {
+                errLine("    at " + t);
+            }
         }
     }
 
@@ -1120,12 +1159,7 @@ public:
             }
             return 3;
         }
-        errLine(err.name + ": " + err.message);
-        if (!release) {
-            for (string t : err.trace) {
-                errLine("    at " + t);
-            }
-        }
+        reportFatal(err.name, err.message, err.trace);
         return 2;
     }
 

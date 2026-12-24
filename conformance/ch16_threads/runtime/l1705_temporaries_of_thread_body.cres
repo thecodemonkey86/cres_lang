@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-12.11, R-16.2, R-16.11
+// Erwartet: Ausgabe "~1\nb1\nb2\n~2\nende"; Exit-Code 0
+// Zwischenwerte im Rumpf eines Threads werden an dessen Ende freigegeben, auch wenn er nur ein
+// Ausdruck ist: vor join und vor dem Ende des Bereichs.
+using cres.sync.Thread;
+using cres.sync.Task;
+using cres.sync.Scope;
+
+class B {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~" + n.toString()); }
+    string show() { return "b" + n.toString(); }
+}
+
+i32 main(string[] args) {
+    Task<string> t = Thread::spawn(own () => new B(1).show());
+    print(t.join());
+    Thread::scope((mut Scope s) => {
+        s.spawn(() => print(new B(2).show()));
+    });
+    print("ende");
+    return 0;
+}

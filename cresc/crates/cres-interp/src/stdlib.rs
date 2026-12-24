@@ -451,7 +451,7 @@ impl Interp {
             }
             // ---------------------------------------------------------------- cres.io
             "cres.io.Console.write" => {
-                self.w.st().console.write_stdout(&text(args, 0));
+                self.output(&text(args, 0))?;
                 Ok(Value::Void)
             }
             "cres.io.Console.error" => {
@@ -661,8 +661,11 @@ impl Interp {
             }
             "cres.io.Streams.consoleWrite" => {
                 let error = matches!(args.first(), Some(Value::Bool(true)));
-                let data = file_data(&args[1]);
-                match self.w.st().console.write_bytes(error, &data) {
+                let st = self.w.st();
+                if !error && st.output_lost {
+                    return Ok(Value::Void);
+                }
+                match st.console.write_bytes(error, &file_data(&args[1])) {
                     Ok(()) => Ok(Value::Void),
                     Err(e) => {
                         let which = if error { "stderr" } else { "stdout" };

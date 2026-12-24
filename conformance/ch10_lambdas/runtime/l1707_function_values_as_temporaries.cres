@@ -1,0 +1,58 @@
+// Konformitätstest Kapitel 10 – Laufzeit.
+// Regel: R-12.11, R-10.15
+// Erwartet: Ausgabe "b1\n~1\nb2b3b4\n~4\n~3\n~2\n19\n~7\n~6\n~5\nb8\n~8\nnach\nb10\n~H\n~10\nb11\n~11\n~21\nbad\nende"; Exit-Code 0
+// Ein Funktionswert, den ein Ausdruck liefert und gleich aufruft, ist ein Zwischenwert: Er und was er
+// erfasst hat, werden am Ende der Anweisung freigegeben. own, shared, mit Argumenten, geschachtelt,
+// Feld eines Zwischenwerts, durchgereicht und mit einer Exception aus dem Rumpf.
+class B {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~" + n.toString()); }
+    string show() { return "b" + n.toString(); }
+    i64 get() { return n; }
+    i64 bad() { throw new Exception("bad"); }
+}
+
+class U {
+public:
+    static Func<string> make(i64 n) {
+        B b = new B(n);
+        return own () => b.show();
+    }
+    static shared Func<string> common(i64 n) { return U::make(n); }
+    static Func<i64, i64> add(i64 n) {
+        B b = new B(n);
+        return own (i64 x) => b.get() + x;
+    }
+    static Func<Func<string>> nested(i64 n) { return own () => U::make(n); }
+    static Func<string> id(own Func<string> f) { return f; }
+    static Func<i64> bad(i64 n) {
+        B b = new B(n);
+        return own () => b.bad();
+    }
+}
+
+class H {
+public:
+    Func<string> f;
+    constructor(own Func<string> f) { this.f = f; }
+    destructor() { print("~H"); }
+}
+
+i32 main(string[] args) {
+    print(U::common(1)());
+    print(U::make(2)() + U::make(3)() + new B(4).show());
+    print((U::add(5)(new B(6).get()) + U::add(7)(1)).toString());
+    print(U::nested(8)()());
+    print("nach");
+    print(new H(U::make(10)).f());
+    print(U::id(U::make(11))());
+    try {
+        print(U::bad(21)().toString());
+    } catch (Exception e) {
+        print(e.message);
+    }
+    print("ende");
+    return 0;
+}

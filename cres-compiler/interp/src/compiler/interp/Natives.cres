@@ -884,6 +884,9 @@ public:
                 Debug::output(mut it, error ? "stderr" : "stdout", shown);
                 return it.vVoid;
             }
+            if (!error && it.w.outputLost) {
+                return it.vVoid;
+            }
             byte[] data = Builtins::bytesOf(args[1]);
             if (error) {
                 ConsoleWriter w = Console::errorOutput();

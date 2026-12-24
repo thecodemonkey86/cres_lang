@@ -422,6 +422,7 @@ Die Laufzeittests sind so geschrieben, dass ihre Ausgabe nicht von der Verzahnun
 |---|---|---|
 | R-16.1 bis R-16.3 | `l01_spawn_join`, `l02_task_result` | `n01_new_thread`, `n02_copy_task`, `n15_derive_thread` |
 | R-16.2, V-16.2 | `l03_spawn_with_input` | – |
+| R-16.2, R-16.11 Zwischenwerte im Rumpf (24.12.2026) | `l1705_temporaries_of_thread_body` | – |
 | R-16.3 | `l04_join_twice` (Laufzeit: `ThreadError`) | – |
 | R-16.4 | `l05_release_waits`, `l06_release_with_exception` (Laufzeit: `ThreadError`) | – |
 | R-16.5 | `l07_join_rethrows` | – |
@@ -451,6 +452,7 @@ Die Laufzeittests sind so geschrieben, dass ihre Ausgabe nicht von der Verzahnun
 | R-16.19 mit R-16.32 und R-16.37 | `l40_select_deadlock` (Laufzeit: `ThreadError`), `l41_timeout_no_deadlock` | – |
 | R-16.38 bis R-16.40, R-16.45 | `l44_mutex_counter`, `l48_lock_exception_releases`, `l55_lock_value_destructor`, `l1194_lock_state_copyable_values`, `a04_lock_result` | `n21_mutex_not_transferable`, `n22_new_mutex`, `n23_copy_mutex`, `n24_derive_mutex`, `n25_lock_borrow_escapes`, `n27_shared_thread`, `n28_shared_atomic` |
 | R-16.40, R-16.42 Freigabe des Werts (24.12.2026) | `l1218_lock_value_tuple_released` | – |
+| R-16.38, R-16.40, R-16.42 ein Tupel als Zustand (24.12.2026) | `l1703_tuple_as_lock_state` | – |
 | R-16.41 | `l46_lock_when_queue`, `l47_lock_when_within` | `n26_ready_changes_state` |
 | R-16.42 | `l49_rwlock_readers` | – |
 | R-16.39 mit R-16.12 | `l50_lock_in_scope` | – |

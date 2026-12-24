@@ -1,0 +1,70 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.26, R-5.17, R-4.49, R-5.21
+// Erwartet: Ausgabe "~h\n~z\n~n\n~h1\nown alt\n2alt\nalt\naltaltaltalt\nnur h\n~alt\ngeleert\nab1\n~a\n~b\nende\n~h2\n~n2\n~z2\n~neu"; Exit-Code 0
+// Ein Tupel mit geteiltem Teil, gelesen über einen Namen für einen Ort (ref mut, mut-Parameter,
+// Schleifenvariable mit mut), wird elementweise kopiert: Zuweisung, push, Tupelelement, Tupel- und
+// Vektorliteral, Feld, Argument, ?:, Enumdaten und return. Das Objekt lebt bis zur letzten Kopie.
+class P {
+public:
+    string s;
+    constructor(string s) { this.s = s; }
+    destructor() { print("~" + s); }
+}
+
+class H {
+public:
+    (shared P, i64) t;
+    constructor(own (shared P, i64) t) { this.t = t; }
+}
+
+enum E { A(shared P p), N((shared P, i64) t) }
+
+class U {
+public:
+    static void show(own (shared P, i64) t) { print("own " + t.0.s); }
+    static (shared P, i64) back(mut (shared P, i64) t) { return t; }
+}
+
+i32 main(string[] args) {
+    (shared P, i64) y = (new P("alt"), 1);
+    (shared P, i64) z = (new P("z"), 0);
+    (shared P, i64)[] v = [];
+    ((shared P, i64), i64) n = ((new P("n"), 0), 0);
+    H h = new H((new P("h"), 0));
+    h.t = (new P("h1"), 0);
+    {
+        ref mut (shared P, i64) x = mut y;
+        z = x;
+        v.push(x);
+        n.0 = x;
+        n = (x, 5);
+        h.t = x;
+        U::show(x);
+        (shared P, i64) w = args.length > 0 ? z : x;
+        (shared P, i64)[] l = [x, x];
+        print(l.length.toString() + w.0.s);
+        E e = E::N(x);
+        (shared P, i64) r = U::back(mut x);
+        print(r.0.s);
+    }
+    y = (new P("neu"), 2);
+    print(z.0.s + v[0].0.s + n.0.0.s + h.t.0.s);
+    v.clear();
+    z = (new P("z2"), 0);
+    n = ((new P("n2"), 0), 0);
+    print("nur h");
+    h.t = (new P("h2"), 0);
+
+    (shared P, i64)[] from = [(new P("a"), 1), (new P("b"), 2)];
+    (shared P, i64)[] to = [];
+    for (mut (shared P, i64) x : mut from) {
+        to.push(x);
+        x.1 = 9;
+    }
+    from.clear();
+    print("geleert");
+    print(to[0].0.s + to[1].0.s + to[0].1.toString());
+    to.clear();
+    print("ende");
+    return 0;
+}

@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.17, R-4.7
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile: Der Wert passt in keinen der beiden
+// Parametertypen, auch nicht in den, den ein kleineres Literal ohne Kontext hätte.
+class U {
+public:
+    static string f(i64 x) { return "i64"; }
+    static string f(i32 x) { return "i32"; }
+}
+
+i32 main(string[] args) {
+    print(U::f(9223372036854775807) + U::f(-9223372036854775808));
+    print(U::f(9223372036854775808)); // FEHLER
+    return 0;
+}

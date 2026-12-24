@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-12.11, R-7.6/a, R-7.6/b
+// Erwartet: Ausgabe "+1\n~1\n+2\n~2\nrumpf\n3\n+1\n~1\n+2\n~2\nrumpf\n+3\n4\n~3\n+3\n~3\n+1\n~1\n+2\n~2\nrumpf\nd\nende"; Exit-Code 0
+// Zwischenwerte im Initialisierer eines Feldes werden an dessen Ende freigegeben, vor dem nächsten
+// Feld, dem Rumpf des Konstruktors und dem Basiskonstruktor, der nach den eigenen Feldern läuft.
+class B {
+public:
+    i64 n;
+    constructor(i64 n) {
+        this.n = n;
+        print("+" + n.toString());
+    }
+    destructor() { print("~" + n.toString()); }
+    i64 get() { return n; }
+}
+
+class C {
+public:
+    i64 a = new B(1).get();
+    i64 b = new B(2).get();
+    constructor() { print("rumpf"); }
+}
+
+class D : C {
+public:
+    i64 c = new B(3).get();
+    i64 d = 1;
+    constructor() : base() { print("d"); }
+}
+
+i32 main(string[] args) {
+    C c = new C();
+    print((c.a + c.b).toString());
+    print((new C().a + new B(3).get()).toString());
+    D d = new D();
+    print("ende");
+    return 0;
+}

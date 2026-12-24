@@ -44,6 +44,9 @@
 #include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef __linux__
+#include <stdio_ext.h>
+#endif
 #include <sys/wait.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -418,27 +421,91 @@ static int con_write(StdConsole* c, const char* p, int64_t n) {
 static int out_tty = 0;             /* die Standardausgabe ist ein Terminal */
 #endif
 
-/* Schreibt n Bytes auf die Standardausgabe oder die Fehlerausgabe; 0 bei einem Fehler. Was früher
- * auf die Standardausgabe ging, steht vor der Fehlerausgabe (R-12.4, R-13.136); an einem Terminal
- * steht jede Ausgabe sofort da. */
+/* Fehler beim Schreiben der Standardausgabe (R-13.21). Sie hat einen Puffer, und ein Fehler zeigt
+ * sich erst, wenn er geleert wird. out_err hält den ersten fest, den noch niemand gemeldet hat (als
+ * errno); out_check macht daraus den Programmfehler OutputError, einmal: Was das Programm danach beim
+ * Aufräumen ausgibt, geht verloren (out_lost). */
+static int out_err = 0;
+static int out_lost = 0;
+/* Meldung, wenn niemand mehr liest (geschlossene Pipe); put_fatal zeigt sie nicht */
+static const char out_closed[] = "standard output is closed";
+
+static void std_reset(void) {
+    errno = 0;
+#ifdef _WIN32
+    _set_doserrno(0);
+#endif
+}
+
+/* errno nach einem gescheiterten Schreiben auf einen Standardstrom. 0, wenn es ihn nicht gibt: Ein
+ * Programm, das ohne ihn gestartet ist, verliert, was es dorthin schreibt; das ist kein Fehler. */
+static int std_errno(void) {
+    int e = errno;
+#ifdef _WIN32
+    /* In eine geschlossene Pipe zu schreiben scheitert mit ERROR_NO_DATA; für die C-Laufzeit ist das EINVAL. */
+    unsigned long os = 0;
+    _get_doserrno(&os);
+    if (os == ERROR_NO_DATA || os == ERROR_BROKEN_PIPE) e = EPIPE;
+#endif
+    return e == EBADF ? 0 : e ? e : EIO;
+}
+
+static void out_fail(void) {
+    int e = std_errno();
+    /* Was noch im Puffer steht, ginge sonst beim nächsten Leeren wieder hinaus; die C-Laufzeit von
+     * Windows hat es schon verworfen. */
+#if defined(__linux__)
+    __fpurge(stdout);
+#elif !defined(_WIN32)
+    fpurge(stdout);
+#endif
+    clearerr(stdout);
+    if (e && !RT_LD32(&out_err)) RT_ST32(&out_err, e);
+}
+
+/* Leert den Puffer der Standardausgabe; einen Fehler meldet das nächste out_check */
+static void out_flush(void) {
+    std_reset();
+    if (fflush(stdout) != 0) out_fail();
+}
+
+/* Nach print, Console::write und main. Räumt das Programm schon nach einem Programmfehler auf, geht
+ * die Ausgabe nur verloren. */
+static int out_check(void) {
+    int e = RT_LD32(&out_err);
+    if (!e || RT_LD32(&out_lost)) return ST_OK;
+    RT_ST32(&out_lost, 1);
+    if (fatal_pending) return ST_OK;
+    if (e == EPIPE) return rt_fatal("OutputError", "%s", out_closed);
+    return rt_fatal("OutputError", "cannot write to standard output: %s (os error %d)", strerror(e), e);
+}
+
+/* Schreibt n Bytes auf die Standardausgabe oder die Fehlerausgabe; 0 bei einem Fehler, dann sagt
+ * std_errno, welcher es war, und den der Standardausgabe hält out_err fest. Was früher auf die
+ * Standardausgabe ging, steht vor der Fehlerausgabe (R-12.4, R-13.136); an einem Terminal steht jede
+ * Ausgabe sofort da. */
 static int std_write(int err, const char* p, int64_t n) {
     FILE* f = err ? stderr : stdout;
-    if (err) fflush(stdout);
+    int ok;
+    if (err) out_flush();
+    else if (RT_LD32(&out_lost)) return 1;
+    std_reset();
 #ifdef _WIN32
     if (std_con[err].h) {
         mu_lock(&std_mu);
         /* was C-Code mit printf geschrieben hat, steht noch im Puffer von f */
         fflush(f);
-        int ok = con_write(&std_con[err], p, n);
+        ok = con_write(&std_con[err], p, n);
         mu_unlock(&std_mu);
-        return ok;
-    }
-    return n <= 0 || fwrite(p, 1, (size_t)n, f) == (size_t)n;
-#else
-    int ok = n <= 0 || fwrite(p, 1, (size_t)n, f) == (size_t)n;
-    if (!err && out_tty && fflush(stdout) != 0) ok = 0;
-    return ok;
+        if (!ok) errno = EIO;
+    } else
 #endif
+    ok = n <= 0 || fwrite(p, 1, (size_t)n, f) == (size_t)n;
+#ifndef _WIN32
+    if (ok && !err && out_tty && fflush(stdout) != 0) ok = 0;
+#endif
+    if (!ok && !err) out_fail();
+    return ok;
 }
 
 /* ================================================================ Zahlen */
@@ -3644,12 +3711,13 @@ rv rt_int_lit(const char* text, int negative, uint8_t tag) {
 
 /* ================================================================ Ausgabe */
 
-void rt_print(rv v) {
+int rt_print(rv v) {
     Buf b = { 0 };
     text_of(&b, v);
     buf_str(&b, "\n");
     std_write(0, b.p, b.n);
     xfree(b.p);
+    return out_check();
 }
 
 /* ================================================================ Eingebaute Methoden */
@@ -5834,7 +5902,7 @@ static int64_t con_read(char* p, int64_t cap) {
    geschrieben, damit eine Frage vor dem Warten auf die Antwort sichtbar ist (R-13.21). */
 static int in_fill(void) {
     if (in_eof) return 0;
-    fflush(stdout);
+    out_flush();
     if (in_pos > 0) {
         memmove(in_buf, in_buf + in_pos, (size_t)(in_len - in_pos));
         in_len -= in_pos;
@@ -6592,7 +6660,7 @@ static HANDLE call_job(void) {
    verklemmen und das Warten mit dem Prozess endet, nicht erst mit seinen Kindern (Process::run).
    0 bei Erfolg, sonst steht der Text des Fehlers in err. */
 static int process_run(const ProcCmd* c, const char* input, int64_t input_len, int* code, Buf* out, Buf* errout, Buf* err) {
-    fflush(stdout);
+    out_flush();
     fflush(stderr);
 #ifdef _WIN32
     HANDLE h[3] = { INVALID_HANDLE_VALUE, INVALID_HANDLE_VALUE, INVALID_HANDLE_VALUE };
@@ -7724,7 +7792,7 @@ static RT_TLS int native_cb_failed = 0;     /* ein Rückruf ist gescheitert (R-1
  * Rückruf nicht selbst übergeben hat. Was der Rückruf erfasst hat, gehört dem Thread, der ihn
  * übergeben hat; deshalb läuft hier nichts mehr, auch kein Destruktor. */
 static void native_cb_foreign(const char* what, int other) {
-    fflush(stdout);
+    out_flush();
     fprintf(stderr, "NativeError: C %s a callback on a thread that %s\n", what,
             other ? "did not pass it" : "is not inside a call of an extern method");
     fflush(stderr);
@@ -8216,7 +8284,7 @@ static void dc_cb_run(DcCb* cb, const DcBits* v, DcBits* res) {
         dc_cb_st = st;
         res->u = 0;
     }
-    fflush(stdout);
+    out_flush();
     fflush(stderr);
     if (rt_mt) sync_input(1);
 }
@@ -8243,7 +8311,7 @@ static void dc_cb_release(void* ctx) {
     if (st == ST_OK) st = rt_drop(r);
     st = rt_combine(st, rt_drop(lv));
     if (st != ST_OK) dc_cb_st = st;
-    fflush(stdout);
+    out_flush();
     fflush(stderr);
     if (rt_mt) sync_input(1);
     if (rt_release) xfree(cb);
@@ -8786,22 +8854,30 @@ static int native_streams(rv* out, const char* m, rv* args) {
     }
     if (!strcmp(m, "consoleWrite") || !strcmp(m, "consoleFlush")) {
         int err = args[0].v.i != 0;
-        int ok = 1;
-        if (err) fflush(stdout);
+        int why = 0;
+        if (err) out_flush();
         if (m[7] == 'W') {
             int64_t a, e;
             RObj* v = bytes_arg(args[1], &a, &e);
             if (v && e > a) {
                 Buf tmp = { 0 };
                 const char* p = bytes_ptr(v, a, e, &tmp);
-                ok = std_write(err, p, e - a);
+                if (!std_write(err, p, e - a) && err) why = std_errno();
                 xfree(tmp.p);
             }
         }
         /* wie Console::write sofort sichtbar und in der Reihenfolge von print (R-13.136) */
-        if (fflush(err ? stderr : stdout) != 0) ok = 0;
-        if (!ok) return path_io_error(err ? "stderr" : "stdout");
-        return ST_OK;
+        if (err) {
+            fflush(stderr);
+        } else if (!RT_LD32(&out_lost)) {
+            /* Den Fehler meldet die Exception, auch den von früherer Ausgabe im Puffer */
+            out_flush();
+            why = RT_LD32(&out_err);
+            RT_ST32(&out_err, 0);
+        }
+        if (!why) return ST_OK;
+        errno = why;
+        return path_io_error(err ? "stderr" : "stdout");
     }
     return rt_internal("Streams: unbekannte Methode");
 }
@@ -9405,9 +9481,9 @@ int rt_native(rv* out, const char* name, rv self, int n, rv* args, int mut_this,
         text_of(&b, args[0]);
         std_write(0, b.p, b.n);
         /* R-13.21: Console::write ist sofort sichtbar, auch wenn ein anderer Thread auf Eingabe wartet */
-        fflush(stdout);
+        out_flush();
         xfree(b.p);
-        return ST_OK;
+        return out_check();
     }
     if (IS("cres.io.Console.error")) {
         Buf b = { 0 };
@@ -9857,6 +9933,14 @@ static void print_trace(RTrace t) {
     xfree(b.p);
 }
 
+/* Meldung und Stapel eines Programmfehlers. Liest niemand mehr, was das Programm schreibt, endet es
+ * ohne Meldung (R-13.21), wenn nicht beim Aufräumen noch etwas dazukam. */
+static void put_fatal(const char* name, const char* msg, const char* more, RTrace t) {
+    if (name && msg && !strcmp(name, "OutputError") && !strcmp(msg, out_closed) && !(more && *more)) return;
+    put_fatal_line(name, msg, more);
+    print_trace(t);
+}
+
 /* ================================================================ Threads (Kapitel 16)
  *
  * cres.sync: Thread, Task, Scope, ThreadPool und Kanäle. Jeder Cres-Thread läuft auf einem Thread
@@ -9953,14 +10037,9 @@ static void sync_bump(void) {
 /* R-9.14: sofortiges Programmende mit dem ersten Programmfehler; wurde dieser Thread wegen eines
  * Programmfehlers in einem anderen abgewickelt (Cancelled), ist es jener. */
 static void abort_now(void) {
-    fflush(stdout);
-    if (fatal_name && strcmp(fatal_name, "Cancelled") == 0 && ff_set) {
-        put_fatal_line(ff_name, ff_msg, fatal_msg);
-        print_trace(ff_trace);
-    } else {
-        put_fatal_line(fatal_name, fatal_msg, NULL);
-        print_trace(fatal_trace);
-    }
+    out_flush();
+    if (fatal_name && strcmp(fatal_name, "Cancelled") == 0 && ff_set) put_fatal(ff_name, ff_msg, fatal_msg, ff_trace);
+    else put_fatal(fatal_name, fatal_msg, NULL, fatal_trace);
     fflush(stderr);
     proc_kill_all();
     _exit(2);
@@ -10194,7 +10273,7 @@ static SyncThread* sync_run(SyncThread* t) {
         if (st == ST_THROW) rt_drop(exc);
         st = ST_FATAL;
     }
-    fflush(stdout);
+    out_flush();
     mu_lock(&sync_mu);
     SyncGroup* g = t->group;
     t->st = st;
@@ -11555,6 +11634,7 @@ typedef struct RtProc {
 
 typedef struct RtPipe {
     int64_t id;
+    RtMutex wmu;            /* Reihenfolge des Geschriebenen */
     RtFd fd;
     int eof;
     unsigned char carry[4]; /* Bytes eines angefangenen UTF-8-Zeichens */
@@ -11659,7 +11739,7 @@ static void proc_drain_start(RtFd* end) {
 
 /* Prozess mit drei Pipes starten (R-13.63); 0 bei Erfolg, sonst steht der Fehler in err */
 static int proc_spawn(const ProcCmd* c, RtProc* p, Buf* err) {
-    fflush(stdout);
+    out_flush();
     fflush(stderr);
     /* je Strom das Ende des Aufrufers und das des Kindes */
     RtFd mine[3] = { RT_NO_FD, RT_NO_FD, RT_NO_FD }, its[3] = { RT_NO_FD, RT_NO_FD, RT_NO_FD };
@@ -11730,6 +11810,11 @@ static RtPipe* pipe_find(int64_t id) {
 static int64_t proc_new_pipe(RtFd* end, const char* program) {
     RtPipe* q = (RtPipe*)calloc(1, sizeof(RtPipe));
     if (!q) mem_oom();
+#ifdef _WIN32
+    InitializeSRWLock(&q->wmu);
+#else
+    pthread_mutex_init(&q->wmu, NULL);
+#endif
     q->fd = *end;
     *end = RT_NO_FD;
     q->program = proc_strdup(program);
@@ -11756,6 +11841,9 @@ static void pipe_free(int64_t id) {
     if (!q) return;
     fd_close(&q->fd);
     xfree(q->program);
+#ifndef _WIN32
+    pthread_mutex_destroy(&q->wmu);
+#endif
     free(q);
 }
 
@@ -11984,7 +12072,7 @@ static int native_child(rv* out, const char* name, RObj* o, rv* args) {
         /* write liefert false, writeBytes wirft eine IOException, wenn niemand mehr liest (R-13.137) */
         int bytes = name[19] == 'B';
         RtPipe* q = pipe_find(id);
-        int ok = q && q->fd != RT_NO_FD;
+        int ok = q != NULL;
         if (ok) {
             Buf tmp = { 0 };
             const char* p = "";
@@ -11998,14 +12086,17 @@ static int native_child(rv* out, const char* name, RObj* o, rv* args) {
                 len = rt_s(args[0])->len;
             }
             if (rt_mt) sync_input(1);
-            ok = fd_write_all(q->fd, p, len) == 0;
+            /* der Text eines Aufrufs bleibt zusammen, auch wenn ein anderer Thread schreibt (R-13.65) */
+            mu_lock(&q->wmu);
+            ok = q->fd != RT_NO_FD && fd_write_all(q->fd, p, len) == 0;
+            if (!ok) fd_close(&q->fd);
+            mu_unlock(&q->wmu);
             xfree(tmp.p);
             if (rt_mt) {
                 sync_input(0);
                 int st = rt_cancel_point();
                 if (st) return st;
             }
-            if (!ok) fd_close(&q->fd);
         }
         if (!bytes) {
             *out = rv_bool(ok);
@@ -12554,7 +12645,7 @@ static int net_bind(rv* out, const char* host, int64_t port, int udp) {
 static int net_accept_raw(RtNet* l, int64_t end, RtSock* result, char* peer_text, size_t peer_n) {
     *result = RT_NO_SOCK;
     /* wer auf Verbindungen wartet, hat seine Ausgabe vorher geschrieben (etwa die Adresse eines Servers) */
-    fflush(stdout);
+    out_flush();
     for (;;) {
         int ready = 0;
         int st = net_wait(l->s, 0, end, &ready);
@@ -12999,9 +13090,8 @@ static int sync_end_main(int st) {
     int other = ff_set && !(ff_tid == 0 && st == ST_FATAL);
     mu_unlock(&sync_mu);
     if (!other) return 0;
-    fflush(stdout);
-    put_fatal_line(ff_name, ff_msg, NULL);
-    print_trace(ff_trace);
+    out_flush();
+    put_fatal(ff_name, ff_msg, NULL, ff_trace);
     return 1;
 }
 
@@ -13109,11 +13199,12 @@ static void run_main_body(MainArgs* m) {
     int st = m->body(&ret, rv_obj(v, F_OWN));
     if (rt_mt && sync_end_main(st)) {
         m->exit = 2;
-        fflush(stdout);
         fflush(stderr);
         return;
     }
-    fflush(stdout);
+    /* R-12.9: Was das Programm ausgegeben hat, ist vor seinem Ende geschrieben */
+    out_flush();
+    if (st == ST_OK) st = out_check();
     if (st == ST_OK) {
         m->exit = rt_is_int_tag(ret.tag) ? (int32_t)w_of(ret).lo : 0;
     } else if (st == ST_THROW) {
@@ -13135,8 +13226,7 @@ static void run_main_body(MainArgs* m) {
         rt_drop(ex);
         m->exit = 1;
     } else if (st == ST_FATAL) {
-        put_fatal_line(fatal_name, fatal_msg, NULL);
-        print_trace(fatal_trace);
+        put_fatal(fatal_name, fatal_msg, NULL, fatal_trace);
         m->exit = 2;
     } else {
         m->exit = 0;
@@ -13269,6 +13359,10 @@ int rt_main(int argc, char** argv, int (*body)(rv*, rv), int release) {
     std_con[1].h = console_of(STD_ERROR_HANDLE);
     con_input = console_of(STD_INPUT_HANDLE);
 #else
+    /* Fehlt einer der drei Ströme, bekäme sonst die nächste geöffnete Datei oder Verbindung seine
+     * Nummer, und print schriebe hinein (R-13.21) */
+    for (int fd = 0; fd < 3; fd++)
+        if (fcntl(fd, F_GETFD) < 0 && open("/dev/null", O_RDWR) < 0) break;
     /* V-13.56: Schreiben in eine geschlossene Pipe oder Verbindung ist ein Fehler, kein Signal */
     signal(SIGPIPE, SIG_IGN);
     out_tty = isatty(1);
@@ -13521,7 +13615,7 @@ void* rt_native_sym(void* h, const char* lib, const char* name) {
 /* V-15.6: Ausgaben vor jedem Aufruf leeren. Mit mehreren Threads gilt der Thread bis
  * rt_native_done als außerhalb von Cres (R-16.6). */
 void rt_native_flush(void) {
-    fflush(stdout);
+    out_flush();
     fflush(stderr);
     native_depth++;
     if (rt_mt) sync_input(1);
@@ -13582,7 +13676,7 @@ void rt_native_cb_leave(int st) {
         rt_drop(ex);
     }
     if (st != ST_OK) native_cb_failed = 1;
-    fflush(stdout);
+    out_flush();
     fflush(stderr);
     if (rt_mt) sync_input(1);
 }

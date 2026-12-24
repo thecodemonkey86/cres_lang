@@ -1,0 +1,67 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.65
+// Erwartet: Ausgabe "rejected 0\n4000 4000 0"; Exit-Code 0
+// Zwei Threads schreiben große Texte an denselben ProcessWriter: Der Text jedes Aufrufs bleibt
+// zusammen, auch wenn er nicht auf einmal in die Pipe passt.
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessReader;
+using cres.process.ProcessWriter;
+using cres.sync.AtomicI64;
+using cres.sync.Scope;
+using cres.sync.Thread;
+using cres.text.Text;
+
+i32 main(string[] args) {
+    Child c = Process::start("sort", [], null);
+    ProcessWriter? input = c.takeInput();
+    ProcessReader? output = c.takeOutput();
+    if (input == null || output == null) {
+        return 1;
+    }
+    string a = Text::repeat("a", 1000);
+    string b = Text::repeat("b", 1000);
+    string manyA = Text::repeat(a + "\n", 100);
+    string manyB = Text::repeat(b + "\n", 100);
+    AtomicI64 lost = AtomicI64::open(0);
+    {
+        ProcessWriter w = take(mut input);
+        Thread::scope((mut Scope s) => {
+            s.spawn(() => {
+                for (i32 i = 0; i < 40; i++) {
+                    if (!w.write(manyA)) {
+                        discard lost.add(1);
+                    }
+                }
+            });
+            s.spawn(() => {
+                for (i32 i = 0; i < 40; i++) {
+                    if (!w.write(manyB)) {
+                        discard lost.add(1);
+                    }
+                }
+            });
+        });
+    }
+    print("rejected " + lost.load().toString());
+    ProcessReader r = take(mut output);
+    i64 wholeA = 0;
+    i64 wholeB = 0;
+    i64 other = 0;
+    while (true) {
+        string? line = r.readLine();
+        if (line == null) {
+            break;
+        }
+        if (line == a) {
+            wholeA++;
+        } else if (line == b) {
+            wholeB++;
+        } else {
+            other++;
+        }
+    }
+    discard c.wait();
+    print(wholeA.toString() + " " + wholeB.toString() + " " + other.toString());
+    return 0;
+}

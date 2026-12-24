@@ -1,0 +1,42 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.7, R-4.12, R-7.17
+// Erwartet: Ausgabe "100000000000000000000000\n10141204801825835000000000000000\ntrue\ntrue\n100000000000000000000000\n-100000000000000000000000\n18446744073709552000\n18446744073709552000\nui64\nui64\ni64\nf64\nf32\n9223372036854775807\ntrue\n100000000000000000000000"; Exit-Code 0
+// Ein Ganzzahlliteral beliebiger Länge gilt überall, wo ein Gleitkommatyp der Kontext ist: neben einem
+// Operanden, bei zusammengesetzter Zuweisung, im Vergleich und bei Überladungen. Passt ein Literal nicht
+// in i64, wählt eine Überladung den Typ, in den es passt.
+class U {
+public:
+    static string o(i64 x) { return "i64"; }
+    static string o(ui64 x) { return "ui64"; }
+    static string p(i32 x) { return "i32"; }
+    static string p(f64 x) { return "f64"; }
+    static string q(ui64 x) { return "ui64"; }
+    static string q(f32 x) { return "f32"; }
+}
+
+i32 main(string[] args) {
+    f64 z = 0.0;
+    print((z + 99999999999999999999999).toString());
+    print((0x7FFFFFFFFFFFFFFFFFFFFFFFFF + z).toString());
+    print((z < 99999999999999999999999).toString());
+    print((-99999999999999999999999 < z).toString());
+    f64 y = 0.0;
+    y += 99999999999999999999999;
+    print(y.toString());
+    y = args.length > 0 ? z : -99999999999999999999999;
+    print(y.toString());
+    f64[] v = [1.5, 18446744073709551615];
+    print(v[1].toString());
+    f64? n = null;
+    print((n ?? 18446744073709551616).toString());
+    print(U::o(9223372036854775808));
+    print(U::o(18446744073709551615));
+    print(U::o(9223372036854775807));
+    print(U::p(18446744073709551616));
+    print(U::q(18446744073709551616));
+    print((18446744073709551615 / cast<ui64>(2)).toString());
+    ui64 u = 18446744073709551615;
+    print((u == 18446744073709551615).toString());
+    print((own (f64 a) => a + 99999999999999999999999)(z).toString());
+    return 0;
+}

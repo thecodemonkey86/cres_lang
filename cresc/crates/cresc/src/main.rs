@@ -21,6 +21,23 @@
 //!
 //! WURZEL ist das Verzeichnis, das `cres-grammar/` und `conformance/` enthält.
 
+/// Gibt `text` aus. Liest niemand mehr (`cresc diagnose … | head`), endet der Prozess still mit
+/// Exit-Code 2 wie `crescc`, statt wie bei den Makros der Standardbibliothek abzustürzen.
+fn put(text: std::fmt::Arguments) {
+    use std::io::Write;
+    if std::io::stdout().lock().write_fmt(text).is_err() {
+        std::process::exit(2);
+    }
+}
+
+macro_rules! print {
+    ($($text:tt)*) => { crate::put(format_args!($($text)*)) };
+}
+
+macro_rules! println {
+    ($($text:tt)*) => { crate::put(format_args!("{}\n", format_args!($($text)*))) };
+}
+
 mod conftest;
 mod defsdump;
 mod syntaxtest;

@@ -12343,8 +12343,9 @@ private:
     void builtin(string r, string name, Node argsNode) mut {
         if (name == "print") {
             string v = eval(argsNode.kids[0].kids[0]);
-            emit("rt_print(" + v + "); " + v + " = rt_temp_str(" + v + ");");
+            emit("st = rt_print(" + v + "); " + v + " = rt_temp_str(" + v + ");");
             noteTemp();
+            chk();
             emit(r + " = rv_void();");
             return;
         }

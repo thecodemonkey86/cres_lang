@@ -271,11 +271,12 @@ pub fn run(root: &Path, verbose: bool) -> ExitCode {
 
 /// Prüft und führt ein Programm aus. Bei Fehlern der Prüfung: die Meldungen.
 pub fn execute_stdio(input: &Path, release: bool, check: bool, args: Vec<String>) -> Result<i32, Vec<Diag>> {
-    let program = checked_program(input, release)?;
+    // Das Programm lebt bis zum Ende des Prozesses; der Interpreter verweist in seinen Text.
+    let program = Box::leak(checked_program(input, release)?);
     Ok(cres_interp::run_stdio(program, release, check, args))
 }
 
-fn checked_program(input: &Path, release: bool) -> Result<&'static cres_sema::defs::Program, Vec<Diag>> {
+fn checked_program(input: &Path, release: bool) -> Result<Box<cres_sema::defs::Program>, Vec<Diag>> {
     let program = cres_sema::analyze(input, &std_dir(), release);
     if program.diags.iter().any(|d| !d.warning) {
         return Err(program.diags);
@@ -289,8 +290,7 @@ fn checked_program(input: &Path, release: bool) -> Result<&'static cres_sema::de
             return Err(vec![Diag::error(&path, span, "R-15.12", msg)]);
         }
     }
-    // Das Programm lebt bis zum Ende des Prozesses; der Interpreter verweist in seinen Text.
-    Ok(Box::leak(Box::new(program)))
+    Ok(Box::new(program))
 }
 
 /// Deklariert das Programm C-Funktionen (Kapitel 15)?
@@ -415,7 +415,7 @@ fn run_runtime(u: &Unit) -> Outcome {
             Ok(()) => match checked_program(&path, mode == 1) {
                 Ok(p) => {
                     let started = std::time::Instant::now();
-                    let r = if has_natives(p) {
+                    let r = if has_natives(&p) {
                         execute_process(&path, mode == 1, &args, &input).map_err(|e| {
                             vec![Diag::error(&path, Default::default(), "Intern", format!("cannot start cresc: {e}"))]
                         })

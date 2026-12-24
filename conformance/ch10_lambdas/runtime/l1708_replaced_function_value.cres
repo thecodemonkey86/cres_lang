@@ -1,0 +1,57 @@
+// Konformitätstest Kapitel 10 – Laufzeit.
+// Regel: R-10.15, R-12.11
+// Erwartet: Ausgabe "b1\nin arg\nb1\n~1\nersetzt\nnach 2\nb2\n~2\nersetzt\nb3\nnach 1\nb4\n~4\nende\n~5\n~3"; Exit-Code 0
+// Ein gespeicherter Funktionswert, der gelesen, aufgerufen oder verliehen war, gehört weiter seinem
+// Feld: Wird er in derselben Anweisung ersetzt, wird er sofort freigegeben.
+class B {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~" + n.toString()); }
+    string show() { return "b" + n.toString(); }
+}
+
+class U {
+public:
+    static Func<string> make(i64 n) {
+        B b = new B(n);
+        return own () => b.show();
+    }
+    static void arg(Func<string> f) {
+        print(f());
+        print("in arg");
+    }
+    static i64 two(Func<string> f, i64 k) {
+        print(f());
+        return k;
+    }
+}
+
+class H {
+public:
+    Func<string> f;
+    constructor(own Func<string> f) { this.f = f; }
+    i64 set(own Func<string> g) mut {
+        f = g;
+        print("ersetzt");
+        return 1;
+    }
+    i64 call() {
+        print(f());
+        return 0;
+    }
+}
+
+i32 main(string[] args) {
+    H h = new H(U::make(1));
+    U::arg(h.f);
+    i64 k = U::two(h.f, 1) + h.set(U::make(2));
+    print("nach " + k.toString());
+    k = h.call() + h.set(U::make(3)) + h.call();
+    print("nach " + k.toString());
+    (Func<string>, i64) t = (U::make(4), 1);
+    print((t.0)());
+    t.0 = U::make(5);
+    print("ende");
+    return 0;
+}

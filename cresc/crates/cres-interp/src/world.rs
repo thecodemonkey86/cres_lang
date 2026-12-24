@@ -120,6 +120,9 @@ pub(crate) struct State {
     pub external: HashSet<i64>,
     /// der erste Programmfehler (R-16.6)
     pub first_fatal: Option<FirstFatal>,
+    /// Die Standardausgabe ließ sich nicht schreiben, und das ist gemeldet: Was das Programm beim
+    /// Aufräumen noch ausgibt, geht verloren (R-13.21).
+    pub output_lost: bool,
     /// cres.sync wurde benutzt: Die Prüfung der Invarianten (Prüfmodus) gilt nur ohne Threads und Kanäle.
     pub sync_used: bool,
 }
@@ -152,7 +155,7 @@ impl World {
             st: UnsafeCell::new(State {
                 console, save_files: HashMap::new(), text_readers: HashMap::new(), file_readers: HashMap::new(), file_writers: HashMap::new(), natives: None, literals,
                 threads: HashMap::new(), groups: HashMap::new(), channels: HashMap::new(), selects: HashMap::new(), locks: HashMap::new(), atomics: HashMap::new(), procs: Default::default(), net: Default::default(), next_id: 1, alive: 1,
-                waiting: HashMap::new(), external: HashSet::new(), first_fatal: None, sync_used: false,
+                waiting: HashMap::new(), external: HashSet::new(), first_fatal: None, output_lost: false, sync_used: false,
             }),
         }))
     }

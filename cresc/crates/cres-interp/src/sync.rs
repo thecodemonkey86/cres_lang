@@ -274,12 +274,7 @@ impl Interp {
             st.console.write_stderr(&format!("Internal error (invariant checking): {}\n", first.msg));
             return Some(3);
         }
-        st.console.write_stderr(&format!("{}: {}\n", first.name, first.msg));
-        if !self.release {
-            for t in &first.trace {
-                st.console.write_stderr(&format!("    at {t}\n"));
-            }
-        }
+        self.report_fatal(first.name, &first.msg, &first.trace);
         Some(2)
     }
 

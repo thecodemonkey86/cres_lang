@@ -63,13 +63,13 @@ Nicht vom Modus, sondern von der Umsetzung hängt ab, was `Env::executablePath()
 - mit Exit-Code 1, wenn eine Exception `main` verlässt (R-9.15);
 - mit Exit-Code 2 bei einem Programmfehler (R-9.14).
 
-Eine Funktion zum vorzeitigen Beenden gibt es nicht (V-13.3). Ausgaben werden vor dem Ende vollständig geschrieben.
+Eine Funktion zum vorzeitigen Beenden gibt es nicht (V-13.3). Ausgaben werden vor dem Ende vollständig geschrieben; gelingt das nicht, endet das Programm mit dem Programmfehler `OutputError` (R-13.21), wenn es nicht schon mit einem Fehler endet (ergänzt am 24.12.2026).
 
 **R-12.10 (Ressourcen).** Ein Stacküberlauf und fehlender Speicher sind Programmfehler: Das Programm endet mit einer Meldung und Exit-Code 2. Aufgeräumt wird, soweit es noch möglich ist; nach Speichermangel verlangt die Spezifikation kein Unwinding. Jede Implementierung garantiert mindestens 10 000 verschachtelte Methodenaufrufe (V-12.2).
 
 ## 4. Speicher und Threads
 
-**R-12.11 (Freigabe).** Objekte werden deterministisch freigegeben, sobald ihr Besitzer sie aufgibt (Kapitel 5); es gibt keine Garbage Collection. Destruktoren laufen in der festgelegten Reihenfolge (V-7, auch für die Teile eines Werts; für die Sammlungen der Bibliothek R-13.17, R-13.32 und R-13.123); Zwischenwerte einer Anweisung werden an ihrem Ende freigegeben, der zuletzt entstandene zuerst (M54). Objekte in Zyklen aus `shared`-Verweisen werden nie freigegeben.
+**R-12.11 (Freigabe).** Objekte werden deterministisch freigegeben, sobald ihr Besitzer sie aufgibt (Kapitel 5); es gibt keine Garbage Collection. Destruktoren laufen in der festgelegten Reihenfolge (V-7, auch für die Teile eines Werts; für die Sammlungen der Bibliothek R-13.17, R-13.32 und R-13.123); Zwischenwerte einer Anweisung werden an ihrem Ende freigegeben, der zuletzt entstandene zuerst (M54); ein Feldinitialisierer und ein Lambda-Rumpf aus einem Ausdruck zählen dabei als eigene Anweisung (ergänzt am 24.12.2026). Objekte in Zyklen aus `shared`-Verweisen werden nie freigegeben.
 
 **R-12.12 (Threads).** Ein Programm beginnt in einem Thread und kann mit `cres.sync` weitere starten (Kapitel 16). Jedes Objekt gehört zu genau einem Thread oder zu einer Sperre (R-16.38 bis R-16.45); den Zustand einer Sperre benutzt nur der Thread, der sie hält. An einen anderen Thread gehen nur Werte übertragbarer Typen (R-16.7), deren Besitzbaum keine `shared`- oder `weak`-Verweise enthält (Kapitel 5, Abschnitt 7). Strings sind davon ausgenommen und brauchen einen atomaren Zähler, ebenso die Handles von Sperren und atomaren Werten.
 
@@ -81,6 +81,7 @@ Die Laufzeittests liegen in `conformance/ch12_execution/runtime/` und legen das 
 |---|---|
 | R-12.5 Überlauf, Schiebeweite | `l01_overflow.cres`, `l12_constructor_argument_overflow.cres`; je Typ und Operation `l13_overflow_ui8_add.cres` bis `l43_overflow_f32_cast.cres` |
 | R-12.5 cast | `l02_cast.cres` |
+| R-12.5 cast am Rand von `i64` und `ui64` (24.12.2026) | `l1700_cast_float_at_i64_limit.cres`, `l1701_cast_float_at_ui64_limit.cres` |
 | R-12.7 Gleitkomma | `l03_floating_point.cres`, `l1327_product_and_sum_rounded_separately.cres` |
 | R-12.8 Start | `l08_arguments.cres` |
 | R-12.9 Exit-Codes | `l04_exit_code.cres`, `l05_exception_from_main.cres`, `l06_program_error.cres` |

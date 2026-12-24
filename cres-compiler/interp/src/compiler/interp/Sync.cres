@@ -182,6 +182,9 @@ public:
     string[] firstTrace = [];
     // cres.sync wurde benutzt: Die Prüfung der Invarianten gilt nur ohne Threads und Kanäle.
     bool syncUsed = false;
+    // Die Standardausgabe ließ sich nicht schreiben, und das ist gemeldet: Was das Programm beim
+    // Aufräumen noch ausgibt, geht verloren (R-13.21).
+    bool outputLost = false;
     // erlaubte Aufruftiefe für neue Threads (Native::callDepth)
     i64 maxDepth = 12000;
     // Zustand des Debuggers (crescc dap); null ohne Debugger
@@ -1028,16 +1031,11 @@ public:
             }
             return 3;
         }
-        it.errLine(w.firstName + ": " + w.firstMsg);
-        if (!it.release) {
-            string[] tr = [];
-            for (string t : w.firstTrace) {
-                tr.push(t);
-            }
-            for (string t : tr) {
-                it.errLine("    at " + t);
-            }
+        string[] tr = [];
+        for (string t : w.firstTrace) {
+            tr.push(t);
         }
+        it.reportFatal(w.firstName, w.firstMsg, tr);
         return 2;
     }
 

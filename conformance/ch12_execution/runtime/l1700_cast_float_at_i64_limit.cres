@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 12 – Laufzeit.
+// Regel: R-4.10, R-12.5
+// Erwartet (debug): Ausgabe "9223372036854774784\n-9223372036854775808"; Exit-Code 2; Fehlerausgabe enthält "CastError"
+// Erwartet (release): Ausgabe "9223372036854774784\n-9223372036854775808\n9223372036854775807\n9223372036854775807\n-9223372036854775808"; Exit-Code 0
+// 2⁶³ ist in f64 und f32 genau darstellbar und liegt eins über dem größten i64: Der cast ist im
+// Debugmodus ein Programmfehler und sättigt im Releasemodus. -2⁶³ passt noch.
+i32 main(string[] args) {
+    f64 limit = 9223372036854775808.0;
+    print(cast<i64>(9223372036854774784.0).toString());
+    print(cast<i64>(-limit).toString());
+    print(cast<i64>(limit).toString());
+    f32 single = 9223372036854775808.0;
+    print(cast<i64>(single).toString());
+    print(cast<i64>(-9223372036854777856.0).toString());
+    return 0;
+}

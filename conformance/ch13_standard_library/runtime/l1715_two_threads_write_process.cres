@@ -1,0 +1,58 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.65, R-13.62
+// Erwartet: Ausgabe "rejected 0\n2000 2000 0"; Exit-Code 0
+// Zwei Threads schreiben an denselben ProcessWriter: Jeder Aufruf wartet, bis der andere fertig ist,
+// und liefert true, und keine Zeile fehlt.
+using cres.process.Child;
+using cres.process.Process;
+using cres.process.ProcessReader;
+using cres.process.ProcessWriter;
+using cres.sync.AtomicI64;
+using cres.sync.Scope;
+using cres.sync.Thread;
+
+i32 main(string[] args) {
+    Child c = Process::start("sort", [], null);
+    ProcessWriter? input = c.takeInput();
+    ProcessReader? output = c.takeOutput();
+    if (input == null || output == null) {
+        return 1;
+    }
+    AtomicI64 lost = AtomicI64::open(0);
+    {
+        ProcessWriter w = take(mut input);
+        Thread::scope((mut Scope s) => {
+            s.spawn(() => {
+                for (i64 i = 0; i < 2000; i++) {
+                    if (!w.writeLine("a" + (1000 + i).toString())) {
+                        discard lost.add(1);
+                    }
+                }
+            });
+            s.spawn(() => {
+                for (i64 i = 0; i < 2000; i++) {
+                    if (!w.write("b" + (1000 + i).toString() + "\n")) {
+                        discard lost.add(1);
+                    }
+                }
+            });
+        });
+    }
+    i64 a = 0;
+    i64 b = 0;
+    i64 other = 0;
+    string? line = output.readLine();
+    while (line != null) {
+        if (line.length == 5 && line.startsWith("a")) {
+            a++;
+        } else if (line.length == 5 && line.startsWith("b")) {
+            b++;
+        } else {
+            other++;
+        }
+        line = output.readLine();
+    }
+    print("rejected " + lost.load().toString());
+    print(a.toString() + " " + b.toString() + " " + other.toString());
+    return 0;
+}

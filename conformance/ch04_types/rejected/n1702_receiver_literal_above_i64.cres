@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.7
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile. Ein Literal, an dem eine Methode
+// gerufen wird, hat keinen Kontext; hexadezimal gilt dasselbe.
+i32 main(string[] args) {
+    print(0x7FFFFFFFFFFFFFFF.toString());
+    print((-0x8000000000000000).toString());
+    print(0x8000000000000000.toString()); // FEHLER
+    return 0;
+}

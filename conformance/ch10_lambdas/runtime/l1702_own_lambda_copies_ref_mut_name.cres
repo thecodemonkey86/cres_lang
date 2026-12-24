@@ -1,0 +1,78 @@
+// Konformitätstest Kapitel 10 – Laufzeit.
+// Regel: R-10.8, R-10.9, R-5.17, R-5.26
+// Erwartet: Ausgabe "2\na\n1\na1 b2 3 4 \nwert\nab"; Exit-Code 0
+// Ein own-Lambda erfasst den Wert eines Namens, der einen Ort bezeichnet (ref mut, Schleifenvariable
+// mit mut): Was danach mit dem Ort geschieht, ändert die Kopie nicht. Element eines Vektors, Feld,
+// Schleifenvariable, Wert einer Map, erfasst vom inneren own-Lambda.
+using cres.collections.Map;
+
+class C {
+public:
+    string s = "a";
+    i64 n = 1;
+    constructor() { }
+}
+
+i32 main(string[] args) {
+    i64[] numbers = [1, 2];
+    Func<i64> f = own () => 0;
+    {
+        ref mut i64 x = mut numbers[1];
+        f = own () => x;
+        x = 7;
+    }
+    numbers.clear();
+    print(f().toString());
+
+    C c = new C();
+    Func<string> g = own () => "";
+    {
+        ref mut string x = mut c.s;
+        g = own () => x;
+    }
+    c.s = "neu";
+    print(g());
+    {
+        ref mut i64 x = mut c.n;
+        g = own () => x.toString();
+    }
+    c.n = 9;
+    print(g());
+
+    string[] texts = ["a" + "1", "b" + "2"];
+    numbers = [3, 4];
+    Func<string>[] all = [];
+    for (mut string x : mut texts) {
+        all.push(own () => x);
+    }
+    for (mut i64 x : mut numbers) {
+        all.push(own () => x.toString());
+        x = 9;
+    }
+    texts.clear();
+    numbers.clear();
+    string line = "";
+    for (Func<string> h : all) {
+        line += h() + " ";
+    }
+    print(line);
+
+    Map<string, string> m = new Map<string, string>();
+    m.put("k", "w" + "ert");
+    {
+        ref mut string x = mut m.at("k");
+        g = own () => x;
+    }
+    m.clear();
+    print(g());
+
+    texts.push("a" + "b");
+    Func<Func<string>> outer = own () => own () => "";
+    {
+        ref mut string x = mut texts[0];
+        outer = own () => own () => x;
+    }
+    texts.clear();
+    print(outer()());
+    return 0;
+}

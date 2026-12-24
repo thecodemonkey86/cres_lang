@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 10 – Laufzeit.
+// Regel: R-10.3, R-4.6, R-4.12
+// Erwartet: Ausgabe "0.10000000149011612\n0.10000000149011612\n0.10000000149011612\n0.10000000149011612\n2true\nende\n~2\n~1"; Exit-Code 0
+// Liefern die return eines Lambdas verschiedene Typen, hat sein Aufruf ihren gemeinsamen Typ, auch wenn
+// es an Ort und Stelle aufgerufen wird: Aus f32 wird f64, aus own ein geteilter Verweis.
+class P {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~" + n.toString()); }
+}
+
+i32 main(string[] args) {
+    bool first = args.length == 0;
+    f32 g = 0.1;
+    f64 d = 2.5;
+    print(((bool x) => {
+        if (x) {
+            return g;
+        }
+        return d;
+    })(first).toString());
+    print((own (bool x) => {
+        if (x) {
+            return g;
+        }
+        return d;
+    })(first).toString());
+    print(((bool x) => x ? g : d)(first).toString());
+    var h = ((bool x) => {
+        if (x) {
+            return g;
+        }
+        return d;
+    })(first);
+    print(h.toString());
+    shared P s = new P(1);
+    var q = ((bool x) => {
+        if (x) {
+            return new P(2);
+        }
+        return s;
+    })(first);
+    shared P r = q;
+    print(q.n.toString() + same(q, r).toString());
+    print("ende");
+    return 0;
+}

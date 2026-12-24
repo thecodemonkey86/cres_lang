@@ -1412,7 +1412,7 @@ impl Parser {
             }
             if i > start {
                 all.push_str(&part);
-                let s = self.lit(Literal::Str(part), Span { line: l, col: c0 + 2 + start as u32 });
+                let s = self.lit(Literal::Str(part), Span { line: l, col: c0 + 2 + start as u64 });
                 acc = Some(self.concat_part(acc, s, at));
             }
             if i >= n {
@@ -1421,7 +1421,7 @@ impl Parser {
             let end = crate::lexer::hole_end(&cs, i + 1).expect("the lexer checked the placeholder");
             holes = true;
             let hole: String = cs[i + 1..end - 1].iter().collect();
-            let h = self.placeholder(&hole, l, c0 + 3 + i as u32)?;
+            let h = self.placeholder(&hole, l, c0 + 3 + i as u64)?;
             acc = Some(self.concat_part(acc, h, at));
             i = end;
         }
@@ -1442,8 +1442,8 @@ impl Parser {
     }
 
     /// Ein Platzhalter: Ausdruck und Formatangabe; `hc` ist die Spalte seines ersten Zeichens
-    fn placeholder(&mut self, hole: &str, l: u32, hc: u32) -> PResult<Expr> {
-        let len = hole.chars().count() as u32;
+    fn placeholder(&mut self, hole: &str, l: u32, hc: u64) -> PResult<Expr> {
+        let len = hole.chars().count() as u64;
         let mut ht = crate::lexer::lex(hole);
         for t in &mut ht {
             t.span = Span { line: l, col: t.span.col + hc };
@@ -1517,7 +1517,7 @@ impl Parser {
     }
 
     /// Wandelt den Wert eines Platzhalters nach seiner Formatangabe in Text
-    fn placeholder_value(&mut self, e: Expr, has_spec: bool, spec: &str, l: u32, sc: u32) -> Expr {
+    fn placeholder_value(&mut self, e: Expr, has_spec: bool, spec: &str, l: u32, sc: u64) -> Expr {
         let espan = e.span;
         if !has_spec {
             return self.member_call(e, "toString", None, Some("$fmt".into()), espan);
@@ -1529,10 +1529,10 @@ impl Parser {
             return self.member_call(e, "toString", None, Some(mark), at);
         }
         let mut v = if fs.dot {
-            let d = self.lit(Literal::Int(FormatSpec::number(&fs.digits)), Span { line: l, col: sc + fs.digits_at as u32 });
+            let d = self.lit(Literal::Int(FormatSpec::number(&fs.digits)), Span { line: l, col: sc + fs.digits_at as u64 });
             self.fmt_call("fixed", e, Some(d), Some(mark), at)
         } else if fs.hex {
-            let b = self.lit(Literal::Int("16".into()), Span { line: l, col: sc + fs.hex_at as u32 });
+            let b = self.lit(Literal::Int("16".into()), Span { line: l, col: sc + fs.hex_at as u64 });
             self.member_call(e, "toString", Some(b), Some(mark), at)
         } else {
             self.member_call(e, "toString", None, Some(mark), at)
@@ -1541,7 +1541,7 @@ impl Parser {
             v = self.fmt_call("forceSign", v, None, None, at);
         }
         if !fs.width.is_empty() {
-            let w = self.lit(Literal::Int(FormatSpec::number(&fs.width)), Span { line: l, col: sc + fs.width_at as u32 });
+            let w = self.lit(Literal::Int(FormatSpec::number(&fs.width)), Span { line: l, col: sc + fs.width_at as u64 });
             let f = if fs.zero { "padZero" } else if fs.left { "padRight" } else { "padLeft" };
             v = self.fmt_call(f, v, Some(w), None, at);
         }

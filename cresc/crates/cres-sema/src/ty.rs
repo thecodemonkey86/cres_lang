@@ -205,13 +205,15 @@ pub fn common_numeric(a: P, b: P) -> Option<P> {
     candidates.iter().copied().find(|&t| candidates.iter().all(|&o| converts_or_same(t, o)))
 }
 
-/// Wert eines Ganzzahlliterals (ohne Trenner, auch hexadezimal).
+/// Wert eines Ganzzahlliterals (ohne Trenner, auch hexadezimal). Über i128 zählt der größte Wert: Er
+/// passt wie der geschriebene in keinen Ganzzahltyp.
 pub fn int_value(text: &str) -> Option<i128> {
     let clean: String = text.chars().filter(|&c| c != '_').collect();
-    match clean.strip_prefix("0x") {
-        Some(hex) => i128::from_str_radix(hex, 16).ok(),
-        None => clean.parse().ok(),
-    }
+    let value = match clean.strip_prefix("0x") {
+        Some(hex) => i128::from_str_radix(hex, 16),
+        None => clean.parse(),
+    };
+    value.or_else(|e| if *e.kind() == std::num::IntErrorKind::PosOverflow { Ok(i128::MAX) } else { Err(e) }).ok()
 }
 
 /// Betrag eines Ganzzahlliterals beliebiger Länge als Dezimalziffern ohne führende Nullen
@@ -282,7 +284,8 @@ pub fn float_fits(text: &str, p: P) -> bool {
     }
 }
 
-/// Typ eines Ganzzahlliterals ohne Kontext (R-4.7).
+/// Typ eines Ganzzahlliterals ohne Kontext; passt der Wert auch nicht in i64, ist das ein Fehler
+/// (R-4.7).
 pub fn default_int(v: i128) -> P {
     if int_fits(v, P::I32) {
         P::I32

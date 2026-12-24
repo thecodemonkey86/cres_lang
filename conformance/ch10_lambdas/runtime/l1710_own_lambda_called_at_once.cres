@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 10 – Laufzeit.
+// Regel: R-10.2, R-10.8, R-12.11
+// Erwartet: Ausgabe "6\nabab\n1\n~1\nnach b\n2\n2\n3tt\n10\n7\ni0\ni5\n6\nende\n~2"; Exit-Code 0
+// Ein own-Lambda, das an Ort und Stelle aufgerufen wird, erfasst wie jedes andere: Grundwerte, Text und
+// Tupel als Kopie, geteilte Objekte mit eigenem Verweis, eigene Objekte verschoben. Auch geschachtelt,
+// in einem generischen Rumpf und in einer Schleife.
+class B {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~" + n.toString()); }
+    i64 get() { return n; }
+}
+
+class U<T : Copyable> {
+public:
+    static T twice(own T x) {
+        T y = x;
+        return (own () => y)();
+    }
+}
+
+i32 main(string[] args) {
+    i64 k = 5;
+    string s = "a" + "b";
+    B b = new B(1);
+    shared B c = new B(2);
+    (i64, string) t = (3, "t");
+    print((own (i64 a) => a + k)(1).toString());
+    print((own () => s + s)());
+    print((own () => b.get())().toString());
+    print("nach b");
+    print((own () => c.get())().toString());
+    print(c.get().toString());
+    print((own () => t.0.toString() + t.1)() + t.1);
+    print((own () => (own () => k * 2)())().toString());
+    print(U<i64>::twice(7).toString());
+    for (i64 i = 0; i < 2; i++) {
+        print((own (string x) => {
+            i64 j = i * k;
+            return x + j.toString();
+        })("i"));
+    }
+    k = 6;
+    i64 m = (own () => {
+        i64 q = k;
+        return q;
+    })();
+    print(m.toString());
+    print("ende");
+    return 0;
+}

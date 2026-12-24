@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.38, R-16.40, R-16.42, R-16.43, R-4.49
+// Erwartet: Ausgabe "16\n36\ntrue\n20\n20ab\n8\n8,8"; Exit-Code 0
+// Ein Tupel als Zustand einer Sperre: Was der Rumpf an seinen Elementen ändert, bleibt nach dem
+// Aufruf stehen, in allen Methoden mit mut-Rumpf, mit und ohne Ergebnis.
+using cres.sync.Mutex;
+using cres.sync.RwLock;
+using cres.time.Duration;
+
+i32 main(string[] args) {
+    Mutex<(i64, string)> m = Mutex<(i64, string)>::open((1, "a"));
+    m.lock((mut (i64, string) x) => { x.0 += 5; x.1 += "b"; });
+    i64 r = m.lock((mut (i64, string) x) => { x.0 += 10; return x.0; });
+    print(r.toString());
+    m.lockWhen(((i64, string) x) => x.0 == 16, (mut (i64, string) x) => { x.0++; });
+    i64 q = m.lockWhen(((i64, string) x) => x.0 == 17, (mut (i64, string) x) => { x.0++; return x.0 * 2; });
+    print(q.toString());
+    bool done = m.lockWhenWithin(Duration::ofSeconds(5), ((i64, string) x) => x.0 == 18, (mut (i64, string) x) => { x.0++; });
+    print(done.toString());
+    i64? p = m.lockWhenWithin(Duration::ofSeconds(5), ((i64, string) x) => x.0 == 19, (mut (i64, string) x) => { x.0++; return x.0; });
+    print(p == null ? "null" : p.toString());
+    m.lock((mut (i64, string) x) => { print(x.0.toString() + x.1); });
+
+    RwLock<(i64, i64)> w = RwLock<(i64, i64)>::open((1, 2));
+    w.write((mut (i64, i64) x) => { x.0 = 7; x.1 *= 4; });
+    i64 s = w.write((mut (i64, i64) x) => { x.0++; return x.0; });
+    print(s.toString());
+    w.read(((i64, i64) x) => { print(x.0.toString() + "," + x.1.toString()); });
+    return 0;
+}

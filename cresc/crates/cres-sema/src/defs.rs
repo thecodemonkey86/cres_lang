@@ -3064,7 +3064,7 @@ mod tests {
 
     /// Ein gültiges Programm, in dem danach an 9:4 und 7:2 ein Ausdruck vom Typ `t` steht, als wäre
     /// seine Meldung in einer Probe verloren gegangen: die Fehler, die `require_types` ergänzt
-    fn left_over(t: Ty, reported: bool) -> Vec<(&'static str, u32, u32)> {
+    fn left_over(t: Ty, reported: bool) -> Vec<(&'static str, u32, u64)> {
         let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         let program = here.join("../../../conformance/ch04_types/accepted/a01_primitive.cres");
         let mut p = crate::analyze(&program, &here.join("../../std"), false);

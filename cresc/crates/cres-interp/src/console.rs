@@ -42,7 +42,8 @@ impl Console {
     /// Exactly `count` bytes, fewer at the end of the input, decoded as UTF-8 with U+FFFD
     /// (R-13.21). Shares the buffer of `read_line`.
     pub(crate) fn read_bytes(&mut self, count: usize) -> String {
-        let mut bytes = Vec::with_capacity(count);
+        // ohne den Platz vorab: count darf beliebig groß sein, die Eingabe endet früher
+        let mut bytes = Vec::new();
         let mut fill = |reader: &mut dyn BufRead| {
             while bytes.len() < count {
                 let available = match reader.fill_buf() {
@@ -103,25 +104,27 @@ impl Console {
         }
     }
 
-    pub(crate) fn write_stdout(&mut self, text: &str) {
+    /// An error is a program error (R-13.21, `Interp::output`).
+    pub(crate) fn write_stdout(&mut self, text: &str) -> io::Result<()> {
         match self {
-            Self::Captured { stdout, .. } => stdout.push_str(text),
+            Self::Captured { stdout, .. } => {
+                stdout.push_str(text);
+                Ok(())
+            }
             Self::Stdio => {
                 // Show prompts even if they do not end in a newline.
                 let mut stdout = io::stdout().lock();
-                stdout.write_all(text.as_bytes())
-                    .and_then(|()| stdout.flush())
-                    .expect("could not write to stdout");
+                stdout.write_all(text.as_bytes()).and_then(|()| stdout.flush())
             }
         }
     }
 
+    /// An error has no effect: there is nowhere left to report it (R-13.21).
     pub(crate) fn write_stderr(&mut self, text: &str) {
         match self {
             Self::Captured { stderr, .. } => stderr.push_str(text),
             Self::Stdio => {
-                io::stderr().lock().write_all(text.as_bytes())
-                    .expect("could not write to stderr");
+                let _ = io::stderr().lock().write_all(text.as_bytes());
             }
         }
     }

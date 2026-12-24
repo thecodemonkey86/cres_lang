@@ -6,12 +6,12 @@ use std::fmt;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Hash)]
 pub struct Span {
     pub line: u32,
-    pub col: u32,
+    pub col: u64,
 }
 
 /// Erzeugte Stellen (Umschreibung von Ketten, M39) tragen in den Spalten ab diesem Bit
-/// eine laufende Nummer.
-pub const SPAN_SYNTH: u32 = 1 << 20;
+/// eine laufende Nummer. Darunter hat jede Spalte des Quelltexts Platz.
+pub const SPAN_SYNTH: u64 = 1 << 32;
 
 impl Span {
     /// Die Stelle im Quelltext (ohne die Nummer einer erzeugten Stelle)
@@ -130,7 +130,7 @@ struct Lexer<'a> {
     chars: Vec<char>,
     pos: usize,
     line: u32,
-    col: u32,
+    col: u64,
     _src: &'a str,
     /// M50 (R-4.49): das letzte Token war `.` oder `?.`; dann sind Ziffern eine Ganzzahl ohne
     /// Nachkommastellen (`t.0.1` ist Element 1 von Element 0)
@@ -507,5 +507,18 @@ mod tests {
             TokenKind::Ident("a".into()), T(P::QuestionDot), TokenKind::Ident("b".into()),
             T(P::QuestionQuestion), TokenKind::Ident("c".into()), TokenKind::Eof]);
         assert_eq!(kinds(">>"), vec![T(P::Gt), T(P::Gt), TokenKind::Eof]);
+    }
+
+    /// Spalten über 2^20 bleiben erhalten, auch in Platzhaltern und an erzeugten Stellen.
+    #[test]
+    fn weite_spalten() {
+        let blank = " ".repeat(1_048_595);
+        let tokens = super::lex(&format!("i32 main(string[] args) {{{blank}x; return 0; }}\n"));
+        let x = tokens.iter().find(|t| t.kind == TokenKind::Ident("x".into())).expect("x");
+        assert_eq!(x.span.to_string(), "1:1048620");
+        let made = super::Span { line: 1, col: x.span.col + super::SPAN_SYNTH * 70_000 };
+        assert_eq!(made.to_string(), "1:1048620");
+        assert_eq!(made.real(), x.span);
+        assert_ne!(made, x.span);
     }
 }
