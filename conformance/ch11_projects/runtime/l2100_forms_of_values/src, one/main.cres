@@ -1,0 +1,8 @@
+using tools.A;
+using two.B;
+
+i32 main(string[] args) {
+    print("one " + B::name());
+    print(A::name());
+    return 0;
+}

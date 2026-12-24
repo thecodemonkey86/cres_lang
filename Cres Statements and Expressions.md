@@ -16,7 +16,7 @@ All decisions are final (see “Cres Design Decisions”, Sections 11 and 21). T
 
 ## 1. Diagnostics
 
-**R-8.1 (Errors and warnings).** A compiler reports violations of the specification as **errors**; a program with errors is not translated. In addition there are **warnings**: they must be reported but do not prevent the translation. The specification defines where a warning is mandatory; in version 1 only for unreachable code (R-8.27).
+**R-8.1 (Errors and warnings).** A compiler reports violations of the specification as **errors**; a program with errors is not translated. In addition there are **warnings**: they must be reported but do not prevent the translation. The specification defines where a warning is mandatory: for unreachable code (R-8.27), also for a `catch` that can never be chosen (R-9.7), for `allowNative: true` on a dependency without C code (R-15.14) and for an entry in `nativeLibraries` that no `extern` declaration names (R-15.19). Every command that checks a program reports them. If it then builds or runs the program, they go to standard error, so that they do not get into the output of the program (made precise on 24.12.2026).
 
 ## 2. Order of evaluation
 

@@ -1,0 +1,8 @@
+package tools;
+
+export class A {
+public:
+    static string name() {
+        return "lib";
+    }
+}

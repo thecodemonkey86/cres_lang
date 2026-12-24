@@ -1,0 +1,11 @@
+# Konformitätstest Kapitel 11 – muss abgelehnt werden.
+# Regel: R-11.24
+# Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (release setzt nur der Compiler).
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+symbols:
+  debug: [TRACE, release]   # FEHLER

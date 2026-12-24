@@ -6,6 +6,6 @@ package conformance.ch04;
 class T {
 public:
     void m(i32 n, i64 big, ui32 u, ui64 uu, f32 f, f64 d, byte b, char c, string s) {
-        Func<void, i32> f = null; // FEHLER
+        Func<void, i32>? g = null; // FEHLER
     }
 }

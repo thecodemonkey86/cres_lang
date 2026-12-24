@@ -60,7 +60,7 @@ Before the tests of a chapter with a folder `native/`, the test run compiles eve
 
 Threads (Chapter 16): every Cres thread is an operating system thread with an interpreter of its own (`cres-interp/src/sync.rs`). The interpreter's values are not thread-safe, so only the thread holding the lock of the shared state (`world.rs`) runs Cres code; the lock is handed over at waits and regularly at calls and loop iterations. Threads therefore do not run in parallel here, unlike in programs from `crescc`. Pools and bounded scopes keep their waiting tasks in the shared state; when a task ends, the next one runs on the same operating system thread. A test that uses `cres.sync` runs three times in each mode, and the invariant checks of `--check-invariants` apply only to programs without `cres.sync`.
 
-Run a program; `PATH` is a source file or a project directory. `Console::readLine()` reads from standard input when it needs to, also from a pipe or a file. Arguments after the second `--` go to the program.
+Run a program; `PATH` is a source file or a project directory. `Console::readLine()` reads from standard input when it needs to, also from a pipe or a file. Arguments after the second `--` go to the program; without this `--`, only words that do not begin with `-`. `cresc --help` shows all commands, `cresc --version` the version. `check` writes warnings to standard output, `run` and `lock` to standard error (R-8.1).
 
 ```
 cargo run -- run PATH -- one two

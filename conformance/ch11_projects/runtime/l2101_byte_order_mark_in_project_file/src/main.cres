@@ -1,0 +1,6 @@
+using marked.A;
+
+i32 main(string[] args) {
+    print(A::one().toString());
+    return 0;
+}

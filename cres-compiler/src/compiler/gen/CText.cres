@@ -197,11 +197,14 @@ public:
         return "";
     }
 
+    // So beginnt eine Datei von render; crescc c ersetzt keine andere
+    static const string MARK = "/* erzeugt von cres-compiler";
+
     // Eine Datei: Kopf, dann jeder Teil k in #if !defined(CRES_PART) || CRES_PART == k.
     // Ohne CRES_PART übersetzt ergibt sie das ganze Programm.
     string render() {
         StringBuilder b = new StringBuilder();
-        b.append("/* erzeugt von cres-compiler (crescc c); Teile: " + starts.length.toString() + " */\n");
+        b.append(MARK + " (crescc c); Teile: " + starts.length.toString() + " */\n");
         b.append(head);
         for (i64 k = 0; k < starts.length; k++) {
             b.append("\n#if !defined(CRES_PART) || CRES_PART == " + k.toString() + "\n");

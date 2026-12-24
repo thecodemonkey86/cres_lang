@@ -50,14 +50,16 @@ impl fmt::Display for Version {
 /// ASCII-Bezeichner und keine Schlüsselwörter (R-11.17, R-11.27).
 pub fn valid_registry_name(name: &str) -> bool {
     let parts: Vec<&str> = name.split('.').collect();
-    parts.len() == 2
-        && parts.iter().all(|p| {
-            let b = p.as_bytes();
-            !b.is_empty()
-                && (b[0].is_ascii_alphabetic() || b[0] == b'_')
-                && b.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_')
-                && cres_syntax::lexer::Keyword::lookup(p).is_none()
-        })
+    parts.len() == 2 && parts.iter().all(|p| ascii_name(p))
+}
+
+/// Bezeichner aus ASCII-Zeichen, der kein Schlüsselwort ist
+pub fn ascii_name(p: &str) -> bool {
+    let b = p.as_bytes();
+    !b.is_empty()
+        && (b[0].is_ascii_alphabetic() || b[0] == b'_')
+        && b.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_')
+        && cres_syntax::lexer::Keyword::lookup(p).is_none()
 }
 
 /// Die veröffentlichten Versionen einer Bibliothek, aufsteigend; `true` heißt zurückgezogen.

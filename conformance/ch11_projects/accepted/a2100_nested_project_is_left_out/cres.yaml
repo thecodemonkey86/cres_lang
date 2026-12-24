@@ -1,0 +1,9 @@
+# Konformitätstest Kapitel 11 – muss übersetzt werden.
+# Regel: R-11.2
+# Erwartet: src/inner ist ein eigenes Projekt; sein Fehler zählt hier nicht
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src

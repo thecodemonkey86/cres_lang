@@ -1,7 +1,7 @@
 // Konformitätstest Kapitel 5 – muss abgelehnt werden.
 // Regel: R-8.19, R-5.17
 // Aussage: R-4.51/h, R-8.19/j
-// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine lokale Slice ist auch in einem Tupelziel kein Ziel).
+// Erwartet: je ein Fehler am Ziel und am Wert, in der mit FEHLER markierten Zeile (eine lokale Slice ist auch in einem Tupelziel kein Ziel).
 class Box {
 public:
     i64 id;

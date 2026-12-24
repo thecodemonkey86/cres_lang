@@ -1,7 +1,7 @@
 // Konformitätstest Kapitel 8 – muss abgelehnt werden.
 // Regel: R-8.19, R-5.24, R-8.4, R-5.13
 // Aussage: R-8.19/k, R-8.19/ad, R-5.24/h, R-5.24/d, R-5.24/e, R-8.19/x, R-5.13/a, R-8.4/b, R-8.4/c, R-8.4/i
-// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (P: ein Aufruf ist kein Zuweisungsziel; P: kein Schreibrecht: Ergebnis ref T: darunter ist nichts schreibbar).
+// Erwartet: je ein Fehler am Ziel und an den Typen, in der mit FEHLER markierten Zeile (P: ein Aufruf ist kein Zuweisungsziel; P: kein Schreibrecht: Ergebnis ref T: darunter ist nichts schreibbar).
 // Erzeugt von cres-compiler/combos.py (M55), Fall call_ref/self/tuple_target/i64/none.
 using cres.collections.Map;
 

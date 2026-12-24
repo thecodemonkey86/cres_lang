@@ -1,6 +1,6 @@
 // Konformitätstest Kapitel 8 – Laufzeit.
 // Regel: R-8.29
-// Erwartet: Ausgabe "-8 65535 9007199254740993\n0.1 0.3333333333333333 1500\nßtruefalse Ada\n(3, -4) (0, 1)\n42 10 3 ADA\n7 pos [Ada]\n{ -8 } {} "Ada"\t|\näöü € 😀ß\nnur Text\n||\n-8-8-8"; Exit-Code 0
+// Erwartet: Ausgabe "-8 65535 9007199254740993\n0.1 0.3333333333333333 1500\nßtruefalse Ada\n(3, -4) (0, 1)\n42 10 3 ADA\n7 pos [Ada]\n{ -8 } {} \"Ada\"\t|\näöü € 😀ß\nnur Text\n||\n-8-8-8"; Exit-Code 0
 // Ein Interpolationsliteral setzt den Text jedes Platzhalters ein: Zahlen, Zeichen, bool, string,
 // Objekte mit toString(), geschachtelte Literale, statische Zugriffe, Aufrufe und ein
 // Bedingungsausdruck in Klammern; {{ und }} sind Klammern, Escapes gelten wie sonst.

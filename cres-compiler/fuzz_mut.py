@@ -250,6 +250,15 @@ def program_crash(res):
     return m.group(0) if m else None
 
 
+WARNING = re.compile(r"^(?:warning .+?:\d+:\d+ |.+?:\d+:\d+: Warning )\[[^\]\n]+\] .*\n", re.M)
+
+
+def without_warnings(err):
+    """The error output of a run without the warnings of the compiler, which cresc writes in a form
+    of its own."""
+    return WARNING.sub("", err)
+
+
 def tail(res, n=600):
     code, out, err = res
     return f"exit {code_text(code)}\n{out[-n:]}{err[-n:]}"

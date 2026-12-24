@@ -59,45 +59,93 @@ Usage:
   cresc defs [--release] STD PATH
   cresc diagnose STD PATH
   cresc syntaxtest [ROOT]
-  cresc test [-v] [ROOT]";
+  cresc test [-v] [ROOT]
+  cresc --version";
+
+/// Zusatz zur Meldung über einen unbekannten Schalter hinter dem Programm, wie in `crescc`
+const ARGUMENT_HINT: &str = " after the program; arguments that begin with - follow --";
 
 fn usage() -> ExitCode {
     eprintln!("{USAGE}");
     ExitCode::from(2)
 }
 
+/// Falscher Aufruf: was daran falsch ist, die Übersicht und der Exit-Code 2
+fn wrong(message: &str) -> ExitCode {
+    eprintln!("{message}");
+    usage()
+}
+
+/// Beginnt das Argument wie ein Schalter?
+fn is_option(a: &str) -> bool {
+    a.len() > 1 && a.starts_with('-')
+}
+
+/// Trennt die Argumente eines Befehls in seine Schalter (aus `known`) und `min` bis `max` andere;
+/// `Err`: Der Aufruf ist falsch, die Meldung ist ausgegeben
+fn split<'a>(args: &'a [String], known: &[&str], min: usize, max: usize) -> Result<(Vec<&'a str>, Vec<&'a str>), ExitCode> {
+    let (options, plain): (Vec<&str>, Vec<&str>) = args.iter().skip(1).map(String::as_str).partition(|a| is_option(a));
+    if let Some(a) = options.iter().find(|a| !known.contains(a)) {
+        return Err(wrong(&format!("unexpected argument {a}")));
+    }
+    if plain.len() < min || plain.len() > max {
+        return Err(wrong("wrong number of arguments"));
+    }
+    Ok((options, plain))
+}
+
+/// Wie `split` für `[--release] STD PATH`; STD muss die Standardbibliothek sein (T-2.1). Ohne sie
+/// gälte ein Programm ohne `using` als richtig, und in jedem anderen fehlten Typen
+fn std_and_path<'a>(args: &'a [String], known: &[&str]) -> Result<(bool, &'a std::path::Path, &'a std::path::Path), ExitCode> {
+    let (options, plain) = split(args, known, 2, 2)?;
+    if !std::path::Path::new(plain[0]).join("cres/core").is_dir() {
+        eprintln!("cresc {}: {} is not the standard library; it has no directory cres/core", args[0], plain[0]);
+        return Err(ExitCode::from(2));
+    }
+    Ok((options.contains(&"--release"), std::path::Path::new(plain[0]), std::path::Path::new(plain[1])))
+}
+
 fn run() -> ExitCode {
     // Was kein Text ist, wird U+FFFD (R-12.8).
     let args: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
-    match args.first().map(String::as_str) {
-        Some("-h" | "--help") => {
-            println!("{USAGE}");
-            ExitCode::SUCCESS
-        }
+    if args.first().is_some_and(|a| a == "--version") {
+        println!("cresc {}", env!("CARGO_PKG_VERSION"));
+        return ExitCode::SUCCESS;
+    }
+    if args.iter().take_while(|a| *a != "--").any(|a| a == "-h" || a == "--help") {
+        println!("{USAGE}");
+        return ExitCode::SUCCESS;
+    }
+    match command(&args) {
+        Ok(code) | Err(code) => code,
+    }
+}
+
+/// Führt den Befehl aus; `Err` nur bei einem falschen Aufruf
+fn command(args: &[String]) -> Result<ExitCode, ExitCode> {
+    Ok(match args.first().map(String::as_str) {
         Some("parse") => {
             let mut symbols = cres_syntax::preprocess::default_symbols();
             let mut files = Vec::new();
             let mut rest = args[1..].iter();
             while let Some(a) = rest.next() {
                 if a == "--symbols" {
-                    let Some(list) = rest.next() else { return usage() };
+                    let Some(list) = rest.next() else { return Err(usage()) };
                     symbols = list.split(',').filter(|s| !s.is_empty()).map(str::to_string).collect::<HashSet<_>>();
+                } else if is_option(a) {
+                    return Err(wrong(&format!("unexpected argument {a}")));
                 } else {
                     files.push(PathBuf::from(a));
                 }
             }
             if files.is_empty() {
-                return usage();
+                return Err(usage());
             }
             let mut failed = false;
             for f in files {
-                let source = match std::fs::read_to_string(&f) {
-                    Ok(s) => s,
-                    Err(e) => {
-                        eprintln!("{}: could not read file: {e}", f.display());
-                        failed = true;
-                        continue;
-                    }
+                let Some(source) = source(&f.to_string_lossy()) else {
+                    failed = true;
+                    continue;
                 };
                 match cres_syntax::parse(&source, &symbols) {
                     Ok(_) => println!("{}: ok", f.display()),
@@ -126,131 +174,118 @@ fn run() -> ExitCode {
                     "--" => {
                         prog_args.extend(rest.by_ref().cloned());
                     }
+                    _ if a.starts_with('-') && (input.is_none() || is_option(a)) => {
+                        return Err(wrong(&format!("unexpected argument {a}{}", if input.is_some() { ARGUMENT_HINT } else { "" })));
+                    }
                     _ if input.is_none() => input = Some(PathBuf::from(a)),
                     _ => prog_args.push(a.clone()),
                 }
             }
-            let Some(input) = input else { return usage() };
+            let Some(input) = input else { return Err(wrong("missing argument PATH")) };
             match conftest::execute_stdio(&input, release, check, prog_args) {
-                Ok(exit) => ExitCode::from(exit as u8),
-                Err(diags) => {
-                    print_diags(&input, diags);
-                    ExitCode::from(1)
-                }
+                Some(result) => finish(result),
+                None => ExitCode::from(1),
             }
         }
-        Some("pre") => match (args.get(1), args.get(2)) {
-            (Some(list), Some(p)) => {
-                let symbols: HashSet<String> = list.split(',').filter(|s| !s.is_empty()).map(str::to_string).collect();
-                let source = match std::fs::read_to_string(p) {
-                    Ok(s) => s,
-                    Err(e) => {
-                        eprintln!("{p}: could not read file: {e}");
-                        return ExitCode::from(1);
-                    }
-                };
-                // dieselbe Form wie cres-compiler (crescc pre): Text oder "Line N: message"
-                match cres_syntax::preprocess::preprocess(&source, &symbols) {
-                    Ok(text) => println!("{text}"),
-                    Err(e) => println!("Line {}: {}", e.line, e.message),
-                }
-                ExitCode::SUCCESS
+        Some("pre") => {
+            let (_, plain) = split(args, &[], 2, 2)?;
+            let symbols: HashSet<String> = plain[0].split(',').filter(|s| !s.is_empty()).map(str::to_string).collect();
+            let Some(source) = source(plain[1]) else { return Ok(ExitCode::from(1)) };
+            // dieselbe Form wie cres-compiler (crescc pre): Text oder "Line N: message"
+            match cres_syntax::preprocess::preprocess(&source, &symbols) {
+                Ok(text) => println!("{text}"),
+                Err(e) => println!("Line {}: {}", e.line, e.message),
             }
-            _ => usage(),
-        },
+            ExitCode::SUCCESS
+        }
         Some("project" | "projekt") => {
             // geladene Projekte, Dateien und Meldungen; dieselbe Form wie cres-compiler (crescc project)
-            let release = args.get(1).is_some_and(|a| a == "--release");
-            let rest = &args[if release { 2 } else { 1 }..];
-            let (Some(std_dir), Some(input)) = (rest.first(), rest.get(1)) else { return usage() };
-            print!("{}", projekt(std::path::Path::new(input), std::path::Path::new(std_dir), release));
+            let (release, std_dir, input) = std_and_path(args, &["--release"])?;
+            print!("{}", projekt(input, std_dir, release));
             ExitCode::SUCCESS
         }
         Some("diagnose" | "pruefe") => {
             // alle Meldungen der Prüfung (crescc diagnose)
-            let (Some(std_dir), Some(input)) = (args.get(1), args.get(2)) else { return usage() };
-            print!("{}", defsdump::pruefe(std::path::Path::new(input), std::path::Path::new(std_dir)));
+            let (_, std_dir, input) = std_and_path(args, &[])?;
+            print!("{}", defsdump::pruefe(input, std_dir));
             ExitCode::SUCCESS
         }
         Some("defs") => {
             // Deklarationstabellen und Meldungen der Deklarationsphase (crescc defs)
-            let release = args.get(1).is_some_and(|a| a == "--release");
-            let rest = &args[if release { 2 } else { 1 }..];
-            let (Some(std_dir), Some(input)) = (rest.first(), rest.get(1)) else { return usage() };
-            print!("{}", defsdump::defs(std::path::Path::new(input), std::path::Path::new(std_dir), release));
+            let (release, std_dir, input) = std_and_path(args, &["--release"])?;
+            print!("{}", defsdump::defs(input, std_dir, release));
             ExitCode::SUCCESS
         }
-        Some("ast") => match (args.get(1), args.get(2)) {
-            (Some(list), Some(p)) => {
-                let symbols: HashSet<String> = list.split(',').filter(|s| !s.is_empty()).map(str::to_string).collect();
-                let source = match std::fs::read_to_string(p) {
-                    Ok(s) => s,
-                    Err(e) => {
-                        eprintln!("{p}: could not read file: {e}");
-                        return ExitCode::from(1);
-                    }
-                };
-                // dieselbe Form wie cres-compiler (crescc ast): Syntaxbaum oder "Line l:c message"
-                match cres_syntax::parse(&source, &symbols) {
-                    Ok(u) => print!("{}", cres_syntax::dump::unit(&u)),
-                    Err(e) => println!("{e}"),
-                }
-                ExitCode::SUCCESS
+        Some("ast") => {
+            let (_, plain) = split(args, &[], 2, 2)?;
+            let symbols: HashSet<String> = plain[0].split(',').filter(|s| !s.is_empty()).map(str::to_string).collect();
+            let Some(source) = source(plain[1]) else { return Ok(ExitCode::from(1)) };
+            // dieselbe Form wie cres-compiler (crescc ast): Syntaxbaum oder "Line l:c message"
+            match cres_syntax::parse(&source, &symbols) {
+                Ok(u) => print!("{}", cres_syntax::dump::unit(&u)),
+                Err(e) => println!("{e}"),
             }
-            _ => usage(),
-        },
-        Some("tokens") => match args.get(1) {
-            Some(p) => {
-                let source = match std::fs::read_to_string(p) {
-                    Ok(s) => s,
-                    Err(e) => {
-                        eprintln!("{p}: could not read file: {e}");
-                        return ExitCode::from(1);
-                    }
-                };
-                // eine Zeile je Token, dieselbe Form wie cres-compiler (crescc tokens)
-                for t in cres_syntax::lexer::lex(&source) {
-                    use cres_syntax::lexer::TokenKind as K;
-                    let pos = format!("{}:{}", t.span.line, t.span.col);
-                    match t.kind {
-                        K::Keyword(k) => println!("{pos} kw {}", k.as_str()),
-                        K::Ident(s) => println!("{pos} id {s}"),
-                        K::Int(s) => println!("{pos} int {s}"),
-                        K::Float(s) => println!("{pos} float {s}"),
-                        K::Str(s) => println!("{pos} str {s}"),
-                        K::Char(s) => println!("{pos} char {s}"),
-                        K::Interp(s) => println!("{pos} interp {s}"),
-                        K::Punct(p) => println!("{pos} punct {}", p.as_str()),
-                        K::Error(s) => println!("{pos} error {s}"),
-                        K::Eof => println!("{pos} eof"),
-                    }
-                }
-                ExitCode::SUCCESS
-            }
-            None => usage(),
-        },
-        Some("lock") => {
-            let stdout = args.iter().any(|a| a == "--stdout");
-            match args.iter().skip(1).find(|a| *a != "--stdout") {
-                Some(p) => lock(std::path::Path::new(p), stdout),
-                None => usage(),
-            }
+            ExitCode::SUCCESS
         }
-        Some("check") => match args.get(1) {
-            Some(p) => conftest::check(&PathBuf::from(p)),
-            None => usage(),
-        },
+        Some("tokens") => {
+            let (_, plain) = split(args, &[], 1, 1)?;
+            let Some(source) = source(plain[0]) else { return Ok(ExitCode::from(1)) };
+            // eine Zeile je Token, dieselbe Form wie cres-compiler (crescc tokens)
+            for t in cres_syntax::lexer::lex(&source) {
+                use cres_syntax::lexer::TokenKind as K;
+                let pos = format!("{}:{}", t.span.line, t.span.col);
+                match t.kind {
+                    K::Keyword(k) => println!("{pos} kw {}", k.as_str()),
+                    K::Ident(s) => println!("{pos} id {s}"),
+                    K::Int(s) => println!("{pos} int {s}"),
+                    K::Float(s) => println!("{pos} float {s}"),
+                    K::Str(s) => println!("{pos} str {s}"),
+                    K::Char(s) => println!("{pos} char {s}"),
+                    K::Interp(s) => println!("{pos} interp {s}"),
+                    K::Punct(p) => println!("{pos} punct {}", p.as_str()),
+                    K::Error(s) => println!("{pos} error {s}"),
+                    K::Eof => println!("{pos} eof"),
+                }
+            }
+            ExitCode::SUCCESS
+        }
+        Some("lock") => {
+            let (options, plain) = split(args, &["--stdout"], 1, 1)?;
+            lock(std::path::Path::new(plain[0]), !options.is_empty())
+        }
+        Some("check") => {
+            let (_, plain) = split(args, &[], 1, 1)?;
+            conftest::check(&PathBuf::from(plain[0]))
+        }
         Some("test") => {
-            let verbose = args.iter().any(|a| a == "-v");
-            let root = args.iter().skip(1).find(|a| *a != "-v").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(".."));
-            conftest::run(&root, verbose)
+            let (options, plain) = split(args, &["-v"], 0, 1)?;
+            conftest::run(std::path::Path::new(plain.first().unwrap_or(&"..")), !options.is_empty())
         }
         Some("syntaxtest") => {
-            let root = args.get(1).map(PathBuf::from).unwrap_or_else(|| PathBuf::from(".."));
-            syntaxtest::run(&root)
+            let (_, plain) = split(args, &[], 0, 1)?;
+            syntaxtest::run(std::path::Path::new(plain.first().unwrap_or(&"..")))
         }
-        _ => usage(),
+        Some(other) => return Err(wrong(&format!("unknown command {other}"))),
+        None => return Err(usage()),
+    })
+}
+
+/// Liest eine Quelldatei für einen Befehl, der nur sie ansieht; `None`: Die Meldung ist ausgegeben
+fn source(path: &str) -> Option<String> {
+    match std::fs::read_to_string(path) {
+        Ok(s) => Some(s),
+        Err(e) => {
+            eprintln!("{path}: could not read file: {}", cres_sema::project::io_problem(&e));
+            None
+        }
     }
+}
+
+/// Beendet `cresc` mit dem Ergebnis von `main` (R-12.9): unter Windows mit dem ganzen `i32`, sonst mit
+/// seinen niedrigen 8 Bit; ein Ergebnis, das nicht 0 ist, erscheint auch dann nicht als Erfolg
+fn finish(result: i32) -> ! {
+    let code = if cfg!(windows) || result == 0 || result & 0xff != 0 { result } else { 1 };
+    std::process::exit(code)
 }
 
 fn main() -> ExitCode {
@@ -278,12 +313,34 @@ fn display_path(file: &std::path::Path, base: &std::path::Path) -> String {
     relative_to(&file, &slash_path(&normalize(base))).unwrap_or(file)
 }
 
-fn print_diags(input: &std::path::Path, diags: Vec<cres_sema::Diag>) {
+/// Meldungen mit Pfaden relativ zur Eingabe
+fn shown(input: &std::path::Path, diags: Vec<cres_sema::Diag>) -> Vec<cres_sema::Diag> {
     let base = input_dir(input);
-    for mut diag in diags {
+    let mut diags = diags;
+    for diag in &mut diags {
         diag.file = PathBuf::from(display_path(&diag.file, &base));
+    }
+    diags
+}
+
+fn print_diags(input: &std::path::Path, diags: Vec<cres_sema::Diag>) {
+    for diag in shown(input, diags) {
         println!("{diag}");
     }
+}
+
+/// Meldungen vor dem Ausführen oder Schreiben (R-8.1): mit einem Fehler alle auf der Standardausgabe
+/// und `true`, sonst die Warnungen auf der Fehlerausgabe, wo sie die Ausgabe des Programms nicht stören
+fn report(input: &std::path::Path, diags: Vec<cres_sema::Diag>) -> bool {
+    let failed = diags.iter().any(|d| !d.warning);
+    if failed {
+        print_diags(input, diags);
+    } else {
+        for diag in shown(input, diags) {
+            eprintln!("{diag}");
+        }
+    }
+    failed
 }
 
 /// `lock`: löst die Abhängigkeiten aus dem Verzeichnis ohne die vorhandene Sperrdatei auf
@@ -294,9 +351,8 @@ fn lock(input: &std::path::Path, stdout: bool) -> ExitCode {
         eprintln!("lock requires a project directory with cres.yaml");
         return ExitCode::from(2);
     }
-    let ws = Workspace::load_for_lock(input, &conftest::std_dir());
-    if !ws.diags.is_empty() {
-        print_diags(input, ws.diags);
+    let mut ws = Workspace::load_for_lock(input, &conftest::std_dir());
+    if report(input, std::mem::take(&mut ws.diags)) {
         return ExitCode::from(1);
     }
     let text = cres_sema::registry::format_lock(&ws.resolved);

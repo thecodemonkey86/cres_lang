@@ -1,0 +1,9 @@
+# Konformitätstest Kapitel 11 – muss abgelehnt werden.
+# Regel: R-11.17
+# Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile in src/cres/math/Math.cres (cres.math gehört der Standardbibliothek).
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src

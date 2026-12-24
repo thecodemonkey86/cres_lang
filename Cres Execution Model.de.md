@@ -63,6 +63,8 @@ Nicht vom Modus, sondern von der Umsetzung hängt ab, was `Env::executablePath()
 - mit Exit-Code 1, wenn eine Exception `main` verlässt (R-9.15);
 - mit Exit-Code 2 bei einem Programmfehler (R-9.14).
 
+Unter Windows ist der Exit-Code der ganze `i32`. Linux und macOS geben nur seine niedrigen 8 Bit weiter, dort endet `return 300;` also mit 44. Ein Rückgabewert, der nicht 0 ist, erscheint aber nirgends als 0: Sind seine niedrigen 8 Bit 0, wie bei 256, ist der Exit-Code dort 1 (ergänzt am 24.12.2026).
+
 Eine Funktion zum vorzeitigen Beenden gibt es nicht (V-13.3). Ausgaben werden vor dem Ende vollständig geschrieben; gelingt das nicht, endet das Programm mit dem Programmfehler `OutputError` (R-13.21), wenn es nicht schon mit einem Fehler endet (ergänzt am 24.12.2026).
 
 **R-12.10 (Ressourcen).** Ein Stacküberlauf und fehlender Speicher sind Programmfehler: Das Programm endet mit einer Meldung und Exit-Code 2. Aufgeräumt wird, soweit es noch möglich ist; nach Speichermangel verlangt die Spezifikation kein Unwinding. Jede Implementierung garantiert mindestens 10 000 verschachtelte Methodenaufrufe (V-12.2).

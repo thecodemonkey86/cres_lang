@@ -1,0 +1,10 @@
+# Konformitätstest Kapitel 11 – muss abgelehnt werden.
+# Regel: R-11.32
+# Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (nur https und http, auch ohne Abhängigkeit mit version).
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+registry: ftp://127.0.0.1/registry   # FEHLER

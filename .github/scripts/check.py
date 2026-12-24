@@ -11,6 +11,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import project_check
 import system_check
 
 
@@ -91,6 +92,7 @@ def check_cli(executable):
     check_forwarding(Path(executable))
     check_live_stdio(executable)
     system_check.check_system(("cresc", "cresi"), Path(executable), rust)
+    project_check.check_command_line(executable, rust)
 
 
 def check_forwarding(crescc):
@@ -331,6 +333,7 @@ def check_native(compiler):
             print(f"Native {name} test passed.")
     check_callbacks(compiler)
     system_check.check_system(("native",), compiler, None)
+    project_check.check_builds(compiler)
 
 
 GEO_V1 = """package acme.geo;
@@ -477,6 +480,7 @@ def check_registry(compiler):
             expect_any([*crescc, "run", napp], 1, "the library has changed")
             if rust:
                 expect_any([rust, "run", napp], 1, "the library has changed")
+        project_check.check_publish(compiler, rust)
     finally:
         if env_backup is not None:
             os.environ["CRES_REGISTRY"] = env_backup
@@ -485,6 +489,11 @@ def check_registry(compiler):
 
 TLS_DIR = CONFORMANCE / "tls"
 REGISTRY_ENV = ("CRES_REGISTRY", "CRES_CACHE", "CRES_REGISTRY_TRUST")
+
+
+def cache_folder(url):
+    """Name of the directory of a registry in the cache (R-11.35)."""
+    return re.sub(r"[^A-Za-z0-9.-]", "_", url)[:100] + "-" + hashlib.sha256(url.encode("utf-8")).hexdigest()[:16]
 
 
 def start_registry(crescc, directory, *extra):
@@ -605,7 +614,7 @@ def check_registry_net(compiler):
             os.environ["CRES_CACHE"] = str(work / "cache-crescc")
             expect_any([*crescc, "lock", app], 0, "cres.lock: 1 libraries")
             each(["run", app], 0, "42")
-            if not (work / "cache-crescc" / "http___127.0.0.1_" f"{url.rsplit(':', 1)[1]}" / "acme.geo/1.1.0/cres.yaml").is_file():
+            if not (work / "cache-crescc" / cache_folder(url) / "acme.geo/1.1.0/cres.yaml").is_file():
                 raise RuntimeError("the cache does not hold acme.geo 1.1.0")
             concurrent_fetches(url, log.encode("utf-8"))
             stop_registry(process)
@@ -623,8 +632,8 @@ def check_registry_net(compiler):
             process, url2 = serve()
             write(app / "cres.yaml", (app / "cres.yaml").read_text(encoding="utf-8").replace(url, url2))
             for label, _ in clients:
-                old = work / f"cache-{label}" / ("http___127.0.0.1_" + url.rsplit(":", 1)[1])
-                new = work / f"cache-{label}" / ("http___127.0.0.1_" + url2.rsplit(":", 1)[1])
+                old = work / f"cache-{label}" / cache_folder(url)
+                new = work / f"cache-{label}" / cache_folder(url2)
                 if old != new:
                     shutil.copytree(old, new)
             each(["lock", "--stdout", app], 1, "has been rewritten")
@@ -666,6 +675,13 @@ def check_registry_net(compiler):
             # http nur auf dieser Maschine
             write(app / "cres.yaml", (app / "cres.yaml").read_text(encoding="utf-8").replace(secure, "http://example.org"))
             each(["lock", "--stdout", app], 1, "only allowed for a registry on this machine")
+
+        def serve_directory(folder):
+            process, url = start_registry(crescc, folder)
+            servers.append(process)
+            return url
+
+        project_check.check_network(compiler, rust, serve_directory)
     finally:
         for process in servers:
             if process.poll() is None:
@@ -3269,6 +3285,7 @@ def check_cache(crescc):
     the size limit, small parts."""
     import copy
     import random
+    project_check.check_switches(crescc)
     rng = random.Random(30)
     with tempfile.TemporaryDirectory(prefix="cres-cache-") as tmp:
         work = Path(tmp)

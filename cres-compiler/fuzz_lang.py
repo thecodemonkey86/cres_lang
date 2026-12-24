@@ -3655,7 +3655,7 @@ def differences(res):
             part = "exit code" if r[0] != ref[0] else "output"
             out.append(fm.finding("run", f"{who} against cresi: {part} ({mode})",
                                   f"cresi: {fm.tail(ref)}\n{who}: {fm.tail(r)}"))
-        elif name in ("again", "cresc") and r[2] != ref[2]:
+        elif name in ("again", "cresc") and fm.without_warnings(r[2]) != fm.without_warnings(ref[2]):
             out.append(fm.finding("run", f"{who} against cresi: error output ({mode})",
                                   f"cresi: {fm.tail(ref)}\n{who}: {fm.tail(r)}"))
     return out

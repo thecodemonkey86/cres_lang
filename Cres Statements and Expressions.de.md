@@ -16,7 +16,7 @@ Alle Festlegungen sind entschieden (siehe „Cres Designentscheidungen“, Absch
 
 ## 1. Diagnosen
 
-**R-8.1 (Fehler und Warnungen).** Ein Compiler meldet Verstöße gegen die Spezifikation als **Fehler**; ein Programm mit Fehlern wird nicht übersetzt. Zusätzlich gibt es **Warnungen**: Sie müssen gemeldet werden, verhindern die Übersetzung aber nicht. Die Spezifikation legt fest, wo eine Warnung Pflicht ist; in Version 1 nur bei unerreichbarem Code (R-8.27).
+**R-8.1 (Fehler und Warnungen).** Ein Compiler meldet Verstöße gegen die Spezifikation als **Fehler**; ein Programm mit Fehlern wird nicht übersetzt. Zusätzlich gibt es **Warnungen**: Sie müssen gemeldet werden, verhindern die Übersetzung aber nicht. Die Spezifikation legt fest, wo eine Warnung Pflicht ist: bei unerreichbarem Code (R-8.27), auch bei einem `catch`, der nie gewählt werden kann (R-9.7), bei `allowNative: true` an einer Abhängigkeit ohne C-Code (R-15.14) und bei einem Eintrag in `nativeLibraries`, den keine `extern`-Deklaration nennt (R-15.19). Jeder Befehl, der ein Programm prüft, meldet sie. Baut er es danach oder führt er es aus, stehen sie auf der Standardfehlerausgabe, damit sie nicht in die Ausgabe des Programms geraten (präzisiert am 24.12.2026).
 
 ## 2. Auswertungsreihenfolge
 

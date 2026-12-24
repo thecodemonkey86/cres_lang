@@ -1,6 +1,6 @@
 // Konformitätstest Kapitel 7 – muss abgelehnt werden.
 // Regel: R-7.25
-// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (i32 erfüllt new() nicht).
+// Erwartet: je ein Fehler an beiden Stellen von Pool<i32>, in der mit FEHLER markierten Zeile (i32 erfüllt new() nicht).
 package conformance.ch07;
 
 class Pool<T : new()> {

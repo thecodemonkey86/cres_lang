@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 11 – muss übersetzt werden.
+// Regel: R-11.8
+// Dasselbe using zweimal ist überflüssig, aber eindeutig.
+using cres.math.Math;
+using cres.math.Math;
+
+i32 main(string[] args) {
+    print(Math::sqrt(4.0).toString());
+    return 0;
+}

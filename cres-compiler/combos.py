@@ -940,8 +940,9 @@ def emit_tests(cases, verdicts, directory, chapter="4"):
         ln = min(info[c["id"]]["op"])
         lines = text.split("\n")
         lines[ln - 1] += " // FEHLER"
+        # R-14.4: Die erste Regel ist die der erwarteten Meldung, kein Vorschlag V-n
         head = [f"// Konformitätstest Kapitel {chapter} – muss abgelehnt werden (erzeugt von combos.py, M55).",
-                f"// Regel: {', '.join(v['rules'])}",
+                f"// Regel: {', '.join(sorted(v['rules'], key=lambda r: not r.startswith('R-')))}",
                 f"// Aussage: {', '.join(v['statements'])}" if v.get("statements") else None,
                 f"// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Fall {c['id']})."]
         name = f"g_{c['root']}_{c['access']}_{c['op']}.cres"
@@ -1036,10 +1037,12 @@ def write_rejected(chosen, verdicts, prefix="", floor=1):
         ln = sorted(info[c["id"]]["op"])[c.get("opidx", 0)]
         lines[ln - 1] += " // FEHLER"
         rules = [c["expect"]] + [r for r in m["rules"] if r != c["expect"]]
+        # R-14.4: mehrere Fehler in der markierten Zeile muss der Kopf ankündigen
+        count = "je ein Fehler für jeden Verstoß" if c["errors"] > 1 else "genau ein Fehler"
         head = [f"// Konformitätstest Kapitel {cdir[2:4].lstrip('0')} – muss abgelehnt werden.",
                 f"// Regel: {', '.join(rules)}",
                 f"// Aussage: {', '.join(m['statements'])}",
-                f"// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile ({m.get('reason', '')}).",
+                f"// Erwartet: {count}, in der mit FEHLER markierten Zeile ({m.get('reason', '')}).",
                 f"// Erzeugt von cres-compiler/combos.py (M55), Fall {c['id']}."]
         with open(os.path.join(d, name), "w", encoding="utf-8", newline="\n") as f:
             f.write("\n".join(head + lines))
@@ -1080,6 +1083,11 @@ def preference(c):
     return tuple(list(DIMENSIONS[i][1]).index(c[DIMENSIONS[i][0]]) for i in (1, 3, 4))
 
 
+def common_rules(m, a, b):
+    """The rules R-n.m that the model and both compilers name; a test header begins with one (R-14.4)"""
+    return [r for r in m.get("rules", []) if r.startswith("R-") and r in a.get("rules", []) and r in b.get("rules", [])]
+
+
 def represent_tests(cases, verdicts, tools, work):
     """M55, goal (3): one conformance test per pair (root, operation) and verdict: a rejected test for
     each pair with a rejected case, the accepted cases in a few runtime tests."""
@@ -1094,11 +1102,12 @@ def represent_tests(cases, verdicts, tools, work):
         a, b = st["cresc"].get(c["id"], {}), st["crescc"].get(c["id"], {})
         if a.get("verdict") != "error" or b.get("verdict") != "error":
             continue
-        common = [r for r in m.get("rules", []) if r in a.get("rules", []) and r in b.get("rules", [])]
+        common = common_rules(m, a, b)
         if not common or len(a.get("lines", [])) != 1 or a.get("lines") != b.get("lines"):
             continue
         c = dict(c)
         c["expect"] = common[0]
+        c["errors"] = max(len(a["msgs"]), len(b["msgs"]))
         c["opidx"] = a.get("opidx", 0)
         rej.append(c)
         seen.add(k)
@@ -1152,12 +1161,13 @@ def cover_tests(cases, verdicts, tools, work, dry=False):
         a, b = st["cresc"].get(c["id"], {}), st["crescc"].get(c["id"], {})
         if a.get("verdict") != "error" or b.get("verdict") != "error":
             continue
-        common = [r for r in m.get("rules", []) if r in a.get("rules", []) and r in b.get("rules", [])]
+        common = common_rules(m, a, b)
         # genau eine Zeile mit Fehlern in beiden Compilern, dieselbe: die markierte Zeile
         one_line = len(a.get("lines", [])) == 1 and a.get("lines") == b.get("lines")
         if common and one_line:
             c = dict(c)
             c["expect"] = common[0]
+            c["errors"] = max(len(a["msgs"]), len(b["msgs"]))
             c["opidx"] = a.get("opidx", 0)
             rej_pool.append(c)
     rejected = pick(rej_pool, gain_rej)

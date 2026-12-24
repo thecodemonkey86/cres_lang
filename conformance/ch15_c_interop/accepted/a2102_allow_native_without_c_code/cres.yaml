@@ -1,0 +1,13 @@
+# Konformitätstest Kapitel 15 – muss übersetzt werden und eine Warnung erzeugen.
+# Regel: R-15.14, R-8.1
+# Erwartet: genau eine Warnung, in der mit WARNUNG markierten Zeile (plain bringt keinen C-Code mit)
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+dependencies:
+  - name: plain   # WARNUNG
+    path: plain
+    allowNative: true

@@ -11,6 +11,7 @@ using cres.io.FileType;
 using cres.io.Path;
 using cres.env.Env;
 using cres.env.Os;
+using cres.core.FormatException;
 using cres.hash.Sha256;
 using cres.collections.Set;
 using cres.collections.Map;
@@ -282,6 +283,7 @@ public:
 class ParsedFile {
 public:
     Node? unit = null;
+    // ließ sich nicht lesen oder beginnt mit einer Bytereihenfolge-Marke (R-11.1); message sagt es
     bool readFailed = false;
     string message = "";
     i32 line = 0;
@@ -410,8 +412,9 @@ public:
     }
 
     // Für publish: mit einem vorgegebenen Verzeichnis statt registry und CRES_REGISTRY
-    static Workspace loadIn(string input, string stdDir, string registry) {
+    static Workspace loadIn(string input, string stdDir, string registry, bool release) {
         Workspace ws = new Workspace();
+        ws.release = release;
         ws.registryOverride = registry;
         ws.ignoreLock = true;
         ws.loadStd(stdDir);
@@ -430,6 +433,8 @@ private:
     string registryYaml = "";
     i32 registryLine = 0;
     string? registryText = null;
+    // registry nennt eine ungültige Adresse, und das ist gemeldet (R-11.32)
+    bool registryBad = false;
     // lädt gerade eine Bibliothek aus dem Verzeichnis
     bool inRegistry = false;
     string? expectVersion = null;
@@ -496,9 +501,19 @@ private:
     }
 
     // Pfad aus cres.yaml: relativ zum Projektverzeichnis; ein absoluter Pfad bleibt, wie er ist
+    // (R-11.13)
     static string under(string dir, string text) {
-        bool abs = text.startsWith("/") || text.startsWith("\\") || (text.length > 2 && text.substring(1, 2) == ":");
+        bool abs = Env::os() == Os::Windows ? Path::isAbsolute(text) : text.startsWith("/");
         return Path::absolute(abs ? text : Path::join(dir, text));
+    }
+
+    // Warum name kein eigenes Symbol sein kann (R-11.24); "" , wenn er es kann
+    static string symbolProblem(string name) {
+        string[] fixed = ["debug", "release", "windows", "linux", "macos"];
+        if (contains(fixed, name)) {
+            return "The symbol " + name + " is set by the compiler";
+        }
+        return Registry::asciiName(name) ? "" : "'" + name + "' is not a name for a symbol";
     }
 
     // Texte der Liste zum Schlüssel key und zum Schlüssel dieser Plattform (keyWindows, keyLinux,
@@ -719,9 +734,13 @@ private:
             try {
                 File f = File::open(path);
                 source = f.readAllText();
+            } catch (FormatException e) {
+                r.readFailed = true;
+                r.message = "Could not read file: the file is not text in UTF-8";
+                return r;
             } catch (Exception e) {
                 r.readFailed = true;
-                r.message = e.message;
+                r.message = "Could not read file: " + (File::exists(path) ? e.message : "the file does not exist");
                 return r;
             }
         }
@@ -772,7 +791,7 @@ private:
     // Quelldatei oder Meldung
     void addParsed(string path, i64 project, string? expected, own ParsedFile r) mut {
         if (r.readFailed) {
-            diag(path, 1, "R-11.1", "Could not read file: " + r.message);
+            diag(path, 1, "R-11.1", r.message);
             treeless = !recoverSyntax;
             return;
         }
@@ -915,8 +934,9 @@ private:
     // die Stelle in der cres.yaml, die sie einträgt.
     i64 loadProject(string dirIn, mut Set<string> stack, bool expected, string want, string wantFile, i32 wantLine) mut {
         string dir = Path::absolute(dirIn);
+        string dirKey = Workspace::pathKey(dir);
         for (i64 i = 0; i < projects.length; i++) {
-            if (!projects[i].isStd && projects[i].dir == dir) {
+            if (!projects[i].isStd && Workspace::pathKey(projects[i].dir) == dirKey) {
                 // R-11.15: jeder Eintrag nennt den Namen des Projekts, auch ein zweiter auf dasselbe Verzeichnis
                 string have = projects[i].name;
                 if (expected && want != have) {
@@ -926,16 +946,19 @@ private:
             }
         }
         string yamlPath = Path::join(dir, "cres.yaml");
-        string text = "";
-        try {
-            File f = File::open(yamlPath);
-            text = f.readAllText();
-        } catch (Exception e) {
+        if (!File::exists(yamlPath)) {
             if (expected) {
                 diag(wantFile, wantLine, "R-11.15", dir + " does not contain cres.yaml");
+            } else {
+                diag(yamlPath, 1, "R-11.13", "The project directory does not contain cres.yaml");
             }
             return -1;
         }
+        string? content = readYaml(yamlPath);
+        if (content == null) {
+            return -1;
+        }
+        string text = content;
         YNode doc = new YNode(YKind::Map, "", 1);
         try {
             doc = Yaml::parse(text);
@@ -967,9 +990,12 @@ private:
         }
         string name = doc.strOf("name");
         i32 nameLine = doc.lineOf("name");
-        if (name == "cres" || name.startsWith("cres.")) {
+        bool named = doc.isStrAt("name");
+        if (doc.has("name") && !named) {
+            diag(yamlPath, nameLine, "R-11.13", "name must be a text");
+        } else if (name == "cres" || name.startsWith("cres.")) {
             diag(yamlPath, nameLine, "R-11.17", "The owner name cres is reserved for the standard library");
-        } else {
+        } else if (named) {
             Lexer words = new Lexer("");
             bool bad = false;
             for (string part : name.split(".")) {
@@ -981,8 +1007,17 @@ private:
                 diag(yamlPath, nameLine, "R-11.17", "Invalid name '" + name + "'");
             }
         }
-        if (expected && want != name) {
+        if (expected && named && want != name) {
             diag(wantFile, wantLine, "R-11.15", "The project in " + dir + " is named '" + name + "', expected '" + want + "'");
+        } else if (expected && named) {
+            // R-11.19: dieselbe Bibliothek aus einem zweiten Ordner; es bleibt beim ersten
+            for (i64 i = 0; i < projects.length; i++) {
+                if (!projects[i].isStd && projects[i].name == name && projects[i].kind == ProjectKind::Library) {
+                    string other = projects[i].dir;
+                    diag(wantFile, wantLine, "R-11.19", "'" + name + "' is included from two directories: " + other + " and " + dir);
+                    return stack.contains(Workspace::pathKey(other)) ? -1 : i;
+                }
+            }
         }
         ProjectKind kind = ProjectKind::Library;
         if (doc.has("type")) {
@@ -994,10 +1029,15 @@ private:
             }
         }
         string? mainFile = null;
-        if (doc.isStrAt("main")) {
-            mainFile = Path::absolute(Path::join(dir, doc.strOf("main")));
-        }
-        if (kind == ProjectKind::Executable && mainFile == null) {
+        if (doc.has("main")) {
+            if (doc.strOf("main").length == 0) {
+                diag(yamlPath, doc.lineOf("main"), "R-11.13", "main must be a file path");
+            } else if (kind == ProjectKind::Executable) {
+                mainFile = under(dir, doc.strOf("main"));
+            } else if (doc.strOf("type") == "library") {
+                diag(yamlPath, doc.lineOf("main"), "R-11.14", "A library has no main entry");
+            }
+        } else if (kind == ProjectKind::Executable) {
             diag(yamlPath, 1, "R-11.13", "An executable requires a main entry");
         }
         i64 idx = projects.length;
@@ -1038,10 +1078,20 @@ private:
             hasRegistryEntry = true;
             registryYaml = yamlPath;
             registryLine = doc.lineOf("registry");
-            registryText = doc.isStrAt("registry") ? doc.strOf("registry") : null;
+            string? address = doc.isStrAt("registry") ? doc.strOf("registry") : null;
+            registryText = address;
+            // R-11.32: eine ungültige Adresse ist auch ohne Abhängigkeit mit version ein Fehler
+            if (address != null && NetRegistry::isUrl(address)) {
+                try {
+                    discard NetRegistry::checkBase(address);
+                } catch (RegistryError e) {
+                    diag(yamlPath, doc.lineOf("registry"), "R-11.32", e.message);
+                    registryBad = true;
+                }
+            }
         }
 
-        stack.add(dir);
+        stack.add(dirKey);
         i64[] deps = [];
         i32[] depLines = [];
         bool[] depAllow = [];
@@ -1051,6 +1101,7 @@ private:
         }
         if (di >= 0 && doc.items[di].kind == YKind::List) {
             string[] depKnown = ["name", "path", "version", "allowNative"];
+            string[] depNames = [];
             for (YNode dep : doc.items[di].items) {
                 string depName = dep.strOf("name");
                 // R-11.13: nur bekannte Einträge; R-11.15: lokal (path) oder aus dem Verzeichnis (version)
@@ -1070,6 +1121,11 @@ private:
                         diag(yamlPath, dep.lineOf("allowNative"), "R-11.13", "allowNative must be true or false");
                     }
                 }
+                if (depName.length > 0 && contains(depNames, depName)) {
+                    diag(yamlPath, dep.line, "R-11.15", "The dependency '" + depName + "' is listed more than once");
+                    continue;
+                }
+                depNames.push(depName);
                 i64 before = deps.length;
                 if (inRegistry && dep.has("path")) {
                     // schon bei der Auflösung gemeldet (R-11.27)
@@ -1081,8 +1137,8 @@ private:
                         diag(yamlPath, pl, "R-11.15", "path must be a file path");
                         continue;
                     }
-                    string target = Path::absolute(Path::join(dir, dep.strOf("path")));
-                    if (stack.contains(target)) {
+                    string target = under(dir, dep.strOf("path"));
+                    if (stack.contains(Workspace::pathKey(target))) {
                         diag(yamlPath, pl, "R-11.16", "Dependency cycle through '" + depName + "'");
                         continue;
                     }
@@ -1114,7 +1170,7 @@ private:
                 }
             }
         }
-        stack.remove(dir);
+        stack.remove(dirKey);
         projects[idx].deps = deps;
         projects[idx].depLines = depLines;
         projects[idx].depAllow = depAllow;
@@ -1138,12 +1194,15 @@ private:
                     diag(yamlPath, list.line, "R-11.13", "Unknown mode '" + key + "'");
                 } else if (!allStr) {
                     diag(yamlPath, list.line, "R-11.13", key + " must be a list of symbols");
-                } else if (key == mode) {
-                    string[] empty = [];
-                    symbols = list.fold(empty, (own string[] names, YNode s) => {
-                        names.push(s.text);
-                        return names;
-                    });
+                } else {
+                    for (YNode s : list.items) {
+                        string problem = symbolProblem(s.text);
+                        if (problem.length > 0) {
+                            diag(yamlPath, s.line, "R-11.24", problem);
+                        } else if (key == mode) {
+                            symbols.push(s.text);
+                        }
+                    }
                 }
             }
         }
@@ -1152,20 +1211,48 @@ private:
             diag(yamlPath, doc.items[sx].line, "R-11.13", "sources must be a list of source directories");
         }
         if (sx >= 0 && doc.items[sx].kind == YKind::List) {
+            string sep = Env::os() == Os::Windows ? "\\" : "/";
+            string[] roots = [];
+            string[] shown = [];
             for (YNode s : doc.items[sx].items) {
-                if (s.kind != YKind::Str) {
+                if (s.kind != YKind::Str || s.text.length == 0) {
                     diag(yamlPath, s.line, "R-11.13", "A source directory must be a path");
                     continue;
                 }
-                string src = Path::join(dir, s.text);
+                string src = under(dir, s.text);
                 if (!Dir::exists(src)) {
                     diag(yamlPath, s.line, "R-11.13", "Source directory " + src + " is missing");
                     continue;
                 }
-                loadSources(Path::absolute(src), idx, symbols);
+                // R-11.13: Eine Datei gehört zu genau einem Quellordner
+                string root = Workspace::pathKey(src) + sep;
+                i64 clash = -1;
+                for (i64 i = 0; i < roots.length; i++) {
+                    if (root.startsWith(roots[i]) || roots[i].startsWith(root)) {
+                        clash = i;
+                    }
+                }
+                if (clash >= 0) {
+                    diag(yamlPath, s.line, "R-11.13", roots[clash] == root ? "The source directory " + s.text + " is listed more than once"
+                        : "The source directories " + shown[clash] + " and " + s.text + " overlap");
+                    continue;
+                }
+                roots.push(root);
+                shown.push(s.text);
+                loadSources(src, idx, symbols);
             }
         }
         return idx;
+    }
+
+    // Text einer cres.yaml; null, wenn sie sich nicht lesen lässt, und das ist gemeldet
+    string? readYaml(string yamlPath) mut {
+        try {
+            return File::readText(yamlPath);
+        } catch (Exception e) {
+            diag(yamlPath, 1, "R-11.13", "cres.yaml cannot be read; it must be a text file in UTF-8");
+        }
+        return null;
     }
 
     // Das Verzeichnis des Programms (R-11.26); meldet einen Fehler, wenn es fehlt.
@@ -1175,6 +1262,9 @@ private:
             return forced;
         }
         if (hasRegistryEntry) {
+            if (registryBad) {
+                return null;
+            }
             string ry = registryYaml;
             i32 rl = registryLine;
             string? text = registryText;
@@ -1185,7 +1275,7 @@ private:
             if (NetRegistry::isUrl(text)) {
                 return text;
             }
-            string d = Path::absolute(Path::join(projects[1].dir, text));
+            string d = under(projects[1].dir, text);
             if (Dir::exists(d)) {
                 return d;
             }
@@ -1227,7 +1317,7 @@ private:
                 dropPending();
                 return;
             } catch (Exception e) {
-                diag(lockPath, 1, "R-11.20", "Could not read cres.lock: " + e.message);
+                diag(lockPath, 1, "R-11.20", "cres.lock cannot be read; it must be a text file in UTF-8");
                 dropPending();
                 return;
             }
@@ -1421,15 +1511,17 @@ private:
             nodeDir = Path::absolute(nodeDir);
             dirs.put(key, nodeDir);
             string yamlPath = Path::join(nodeDir, "cres.yaml");
-            string text = "";
-            try {
-                File f = File::open(yamlPath);
-                text = f.readAllText();
-            } catch (Exception e) {
+            if (!File::exists(yamlPath)) {
                 diag(reqYaml, reqLine, "R-11.26", nodeDir + " does not contain cres.yaml");
                 failed.add(key);
                 continue;
             }
+            string? content = readYaml(yamlPath);
+            if (content == null) {
+                failed.add(key);
+                continue;
+            }
+            string text = content;
             YNode doc = new YNode(YKind::Map, "", 1);
             try {
                 doc = Yaml::parse(text);

@@ -183,7 +183,7 @@ nativeLibraries:
     filesLinux: [libmariadb.so.3, libmysqlclient.so.21]
 ```
 
-**R-15.20 (Mitgebaute Bibliothek).** Eine Bibliothek mit `sources` übersetzt der Compiler selbst, mit dem C-Compiler der Plattform, als C17 und mit Optimierung, im Debug- wie im Releasemodus gleich (V-15.11). Der C-Compiler sucht Kopfdateien im Ordner der jeweiligen Quelle, in den Ordnern aus `include` und an den Orten des Systems. Ein gebautes Programm enthält die Bibliothek direkt; neben dem Programm entsteht dafür keine Datei. Mit `shared: true` entsteht stattdessen eine gemeinsam genutzte Bibliothek, die das Programm wie eine fertige lädt. Sichtbar für das Programm sind genau die Funktionen, die die `extern`-Klassen und Handle-Typen des Projekts für diese Bibliothek nennen; der C-Code braucht dafür keine Markierung. R-15.12 gilt unverändert: Ein deklariertes Symbol, das die Quellen nicht definieren, ist ein Fehler beim Bauen bzw. vor `main`. Fehlt der C-Compiler oder meldet er einen Fehler, ist das ein Fehler beim Bauen, im Interpreter ein Fehler vor `main`; die Meldung nennt die Bibliothek und gibt die Meldung des C-Compilers wieder. `diagnose`, `fmt` und der Sprachserver rufen den C-Compiler nie auf.
+**R-15.20 (Mitgebaute Bibliothek).** Eine Bibliothek mit `sources` übersetzt der Compiler selbst, mit dem C-Compiler der Plattform, als C17 und mit Optimierung, im Debug- wie im Releasemodus gleich (V-15.11). Der C-Compiler sucht Kopfdateien im Ordner der jeweiligen Quelle, in den Ordnern aus `include` und an den Orten des Systems. Ein gebautes Programm enthält die Bibliothek direkt; neben dem Programm entsteht dafür keine Datei. Mit `shared: true` entsteht stattdessen eine gemeinsam genutzte Bibliothek, die das Programm wie eine fertige lädt; sie liegt im Bau-Cache, bis `crescc cache clean` sie löscht (T-8.4), unter Windows im Releasemodus außerdem als Kopie neben dem Programm (ergänzt am 24.12.2026). Sichtbar für das Programm sind genau die Funktionen, die die `extern`-Klassen und Handle-Typen des Projekts für diese Bibliothek nennen; der C-Code braucht dafür keine Markierung. R-15.12 gilt unverändert: Ein deklariertes Symbol, das die Quellen nicht definieren, ist ein Fehler beim Bauen bzw. vor `main`. Fehlt der C-Compiler oder meldet er einen Fehler, ist das ein Fehler beim Bauen, im Interpreter ein Fehler vor `main`; die Meldung nennt die Bibliothek und gibt die Meldung des C-Compilers wieder. `diagnose`, `fmt` und der Sprachserver rufen den C-Compiler nie auf.
 
 Zwei Bibliotheken eines Programms, die beide direkt in das Programm gebunden werden, dürfen dasselbe C-Symbol nicht definieren; der Binder meldet das als Fehler. `shared: true` an einer der beiden trennt sie.
 
@@ -327,9 +327,9 @@ Die Testprogramme liegen in `conformance/ch15_c_interop/`. Die Tests bringen ein
 | R-15.11 | `l08_output_order` | – |
 | R-15.12 | `l09_missing_symbol` (Laufzeit: Exit-Code 2 im Debugmodus, Fehler beim Bauen im Releasemodus) | – |
 | R-15.13 | – | `n12_extern_without_native` |
-| R-15.14, R-15.15 | `l10_allowed_dependency` | `n13_not_allowed`, `n14_not_allowed_indirect`, `n30_lock_without_native` |
+| R-15.14, R-15.15 | `l10_allowed_dependency`, `a2102_allow_native_without_c_code` | `n13_not_allowed`, `n14_not_allowed_indirect`, `n30_lock_without_native` |
 | R-15.18 | `l13_native_parcel` | `n15_native_package_without_native` |
-| R-15.19 | – | `n21_source_outside_project`, `n22_built_and_optional`, `n23_native_libraries_without_native`, `n24_library_listed_twice`, `n26_missing_source`, `n27_unknown_library_entry` |
+| R-15.19 | `a2103_native_library_not_used` | `n21_source_outside_project`, `n22_built_and_optional`, `n23_native_libraries_without_native`, `n24_library_listed_twice`, `n26_missing_source`, `n27_unknown_library_entry` |
 | R-15.20 | `l14_built_from_sources` | – |
 | R-15.21 | `l18_file_names` | `n25_file_name_with_path` |
 | R-15.22, R-13.97 | `l15_optional_library`, `l30_optional_library_threads`; `l16_optional_missing_call`, `l17_optional_missing_symbol` (Laufzeit: `NativeError`) | – |

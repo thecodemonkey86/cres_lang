@@ -19,16 +19,20 @@ using cres.io.Path;
 using cres.io.SaveFile;
 using cres.time.SystemTime;
 
-// Eintrag beim Aufräumen: Pfad, Größe beider Dateien, letzte Benutzung
+// Eintrag beim Aufräumen: Pfad, Größe aller seiner Dateien, letzte Benutzung. path ist eine Datei
+// oder der Ordner einer gebauten C-Bibliothek (NativeLib::builtDir). Diese zählt nur mit: Ein
+// gebautes Programm kann sie von dort laden, also löscht sie nur `crescc cache clean`.
 export class CacheEntry {
 public:
     string path;
     i64 size;
     i64 used;
-    constructor(string path, i64 size, i64 used) {
+    bool library;
+    constructor(string path, i64 size, i64 used, bool library) {
         this.path = path;
         this.size = size;
         this.used = used;
+        this.library = library;
     }
 }
 
@@ -176,17 +180,25 @@ public:
                 BuildCache::removeQuietly(dest);
                 return false;
             }
-            // Benutzung festhalten: die Prüfsummendatei neu schreiben, höchstens einmal je Stunde
-            i64 now = SystemTime::now().epochNanos();
-            if (now - File::modified(s).epochNanos() > 3600000000000) {
-                SaveFile w = SaveFile::open(s);
-                w.writeText(sum);
-                w.commit();
-            }
+            BuildCache::touch(s, sum);
             return true;
         } catch (Exception e) {
             BuildCache::removeQuietly(dest);
             return false;
+        }
+    }
+
+    // Hält die Benutzung eines Eintrags fest: schreibt die Datei path mit ihrem Inhalt text neu,
+    // höchstens einmal je Stunde
+    static void touch(string path, string text) {
+        try {
+            if (SystemTime::now().epochNanos() - File::modified(path).epochNanos() > 3600000000000) {
+                SaveFile w = SaveFile::open(path);
+                w.writeText(text);
+                w.commit();
+            }
+        } catch (Exception e) {
+            // die Benutzung bleibt unvermerkt
         }
     }
 
@@ -254,6 +266,57 @@ public:
         }
     }
 
+    // Ordner für die Bibliotheken eines Projekts (NativeLib::builtDir)
+    static bool ownProject(DirEntry e) {
+        return e.kind == FileType::Directory && BuildCache::isHex(e.name, 16);
+    }
+
+    // Eine Datei, die Toolchain::nativeShared in den Ordner der Bibliothek lib legt
+    static bool ownLibraryFile(DirEntry e, string lib) {
+        if (e.kind != FileType::File) {
+            return false;
+        }
+        for (string name : ["key.txt", lib + ".dll", lib + ".lib", "lib" + lib + ".so", "lib" + lib + ".dylib"]) {
+            if (e.name == name) {
+                return true;
+            }
+        }
+        return e.name.startsWith(".cres-save-") && e.name.endsWith(".tmp");
+    }
+
+    // Die gebauten C-Bibliotheken: je Ordner NAME eines Projekts ein Eintrag
+    void addLibraries(mut CacheEntry[] out) {
+        string top = Path::join(dir, "native");
+        if (!Dir::exists(top)) {
+            return;
+        }
+        for (DirEntry project : Dir::entries(top)) {
+            if (!BuildCache::ownProject(project)) {
+                continue;
+            }
+            try {
+                for (DirEntry lib : Dir::entries(project.path)) {
+                    if (lib.kind != FileType::Directory) {
+                        continue;
+                    }
+                    i64 size = 0;
+                    bool any = false;
+                    for (DirEntry f : Dir::entries(lib.path)) {
+                        if (BuildCache::ownLibraryFile(f, lib.name)) {
+                            any = true;
+                            size += File::size(f.path);
+                        }
+                    }
+                    if (any) {
+                        out.push(new CacheEntry(lib.path, size, 0, true));
+                    }
+                }
+            } catch (Exception x) {
+                // gleichzeitig gelöscht
+            }
+        }
+    }
+
     // alle Einträge: Datei, Größe mit Prüfsummendatei, letzte Benutzung
     CacheEntry[] entries() {
         CacheEntry[] out = [];
@@ -281,14 +344,37 @@ public:
                                 used = su;
                             }
                         }
-                        out.push(new CacheEntry(e.path, size, used));
+                        out.push(new CacheEntry(e.path, size, used, false));
                     } catch (Exception x) {
                         // gleichzeitig gelöscht
                     }
                 }
             }
         }
+        addLibraries(mut out);
         return out;
+    }
+
+    // Löscht die gebaute C-Bibliothek im Ordner path, und zwar nur, was der Cache dort angelegt
+    // hat. Die geladene Datei geht voran: Benutzt ein laufendes Programm sie noch, scheitert das
+    // unter Windows, und der Eintrag bleibt ganz.
+    static void removeLibrary(string path) {
+        string[] others = [];
+        for (DirEntry f : Dir::entries(path)) {
+            if (!BuildCache::ownLibraryFile(f, Path::fileName(path))) {
+                continue;
+            }
+            if (f.name.endsWith(".dll") || f.name.endsWith(".so") || f.name.endsWith(".dylib")) {
+                File::delete(f.path);
+            } else {
+                others.push(f.path);
+            }
+        }
+        for (string p : others) {
+            File::delete(p);
+        }
+        BuildCache::removeEmpty(path);
+        BuildCache::removeEmpty(Path::parent(path));
     }
 
     // Größe und Zahl der Einträge
@@ -302,7 +388,7 @@ public:
     }
 
     // Nach einem Lauf, der etwas abgelegt hat: über der Höchstgröße die am längsten nicht
-    // benutzten Einträge löschen, bis drei Viertel bleiben
+    // benutzten Einträge löschen, bis drei Viertel bleiben; Bibliotheken bleiben (CacheEntry)
     void cleanup() mut {
         if (!on() || !stored) {
             return;
@@ -322,6 +408,9 @@ public:
                 if (total <= keep) {
                     break;
                 }
+                if (e.library) {
+                    continue;
+                }
                 try {
                     File::delete(e.path);
                     if (File::exists(e.path + ".sum")) {
@@ -329,7 +418,7 @@ public:
                     }
                     total -= e.size;
                 } catch (Exception x) {
-                    // ein anderer Lauf hat ihn schon gelöscht
+                    // ein anderer Lauf hat ihn schon gelöscht oder ein Programm benutzt ihn
                 }
             }
             if (trace) {
@@ -367,8 +456,13 @@ public:
             }
             for (DirEntry e : Dir::entries(top)) {
                 if (kind == "native") {
-                    if (e.kind == FileType::Directory && BuildCache::isHex(e.name, 16)) {
-                        ok = BuildCache::removed(e) && ok;
+                    if (BuildCache::ownProject(e)) {
+                        for (DirEntry lib : Dir::entries(e.path)) {
+                            if (lib.kind == FileType::Directory) {
+                                ok = BuildCache::removed(lib) && ok;
+                            }
+                        }
+                        BuildCache::removeEmpty(e.path);
                     }
                 } else if (kind == "cc") {
                     if (BuildCache::ownFile(e)) {
@@ -396,12 +490,12 @@ public:
         return 0;
     }
 
-    // Löscht eine Datei oder einen Ordner mit Inhalt; false nach einer Meldung. Was ein anderer
-    // Lauf inzwischen gelöscht hat, gilt als gelöscht.
+    // Löscht eine Datei oder im Ordner einer Bibliothek diese; false nach einer Meldung. Was ein
+    // anderer Lauf inzwischen gelöscht hat, gilt als gelöscht.
     static bool removed(DirEntry e) {
         try {
             if (e.kind == FileType::Directory) {
-                Dir::removeAll(e.path);
+                BuildCache::removeLibrary(e.path);
             } else {
                 File::delete(e.path);
             }

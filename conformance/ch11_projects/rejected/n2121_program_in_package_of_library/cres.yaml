@@ -1,0 +1,12 @@
+# Konformitätstest Kapitel 11 – muss abgelehnt werden.
+# Regel: R-11.18
+# Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile in src/tools/A.cres (das Paket tools gehört der Bibliothek).
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+dependencies:
+  - name: tools
+    path: tools

@@ -1,0 +1,291 @@
+// Die exportierte Schnittstelle einer Bibliothek (R-11.10) für den Vergleich zweier Versionen
+// (R-11.21, R-11.31): je exportiertem Typ, was ein Projekt nutzen kann, das ihn verwendet. Die
+// Namen von Parametern und Typ-Parametern gehören nicht dazu, kein Nutzer kann sie nennen.
+package compiler.driver;
+
+using cres.collections.Set;
+using compiler.sema.Program;
+using compiler.sema.Types;
+using compiler.sema.TK;
+using compiler.sema.Subst;
+using compiler.sema.Mode;
+using compiler.sema.Access;
+using compiler.sema.DefKind;
+using compiler.sema.FieldInfo;
+using compiler.sema.MethodInfo;
+using compiler.sema.CtorInfo;
+using compiler.sema.VariantInfo;
+using compiler.sema.WhereInfo;
+using compiler.sema.PInfo;
+using compiler.sema.RetKind;
+
+class InterfacePart {
+public:
+    string owner;
+    // für die Meldung
+    string shown;
+    // für den Vergleich: mit Nummern statt der Namen der Typ-Parameter
+    string key = "";
+    // Wer den Typ nutzt, muss den Teil erfüllen, etwa eine Variante in jedem switch oder eine
+    // abstrakte Methode in jeder Unterklasse
+    bool demand;
+
+    constructor(string owner, string text, bool demand) {
+        this.owner = owner;
+        this.shown = owner + ": " + text;
+        this.demand = demand;
+    }
+}
+
+export class ExportedInterface {
+private:
+    InterfacePart[] parts = [];
+
+    constructor() { }
+
+    static string accessName(Access a) {
+        return a == Access::Public ? "public " : "protected ";
+    }
+
+    static string paramList(Program p, Types T, PInfo[] ps) {
+        string[] out = [];
+        for (PInfo x : ps) {
+            string mode = x.mode == Mode::Mut ? "mut " : (x.mode == Mode::Own ? "own " : "");
+            out.push(mode + p.show(T, x.ty));
+        }
+        return "(" + string::join(", ", out) + ")";
+    }
+
+    static string tparamList(Program p, Types T, i64[] ids) {
+        string[] out = [];
+        for (i64 id : ids) {
+            string[] bounds = [];
+            for (i64 c : p.tparams[id].constraints) {
+                bounds.push(p.show(T, c));
+            }
+            if (p.tparams[id].needsNew) {
+                bounds.push("new()");
+            }
+            out.push(p.tparams[id].name + (bounds.length > 0 ? " : " : "") + string::join(" & ", bounds));
+        }
+        return "<" + string::join(", ", out) + ">";
+    }
+
+    static string signature(Program p, Types T, MethodInfo m) {
+        string ret = "void";
+        if (m.ret.kind == RetKind::Val) {
+            ret = p.show(T, m.ret.ty);
+        } else if (m.ret.kind == RetKind::Ref) {
+            ret = (m.ret.mutable ? "ref mut " : "ref ") + p.show(T, m.ret.ty);
+        }
+        string text = ret + " " + m.name + (m.tparams.length > 0 ? tparamList(p, T, m.tparams) : "") + paramList(p, T, m.params);
+        if (m.mutThis) {
+            text += " mut";
+        }
+        ref WhereInfo? w = m.wh;
+        if (w != null) {
+            for (i64 k = 0; k < w.params.length; k++) {
+                text += (k == 0 ? " where " : ", ") + p.tparams[w.params[k]].name + " : "
+                    + (w.cons[k] < 0 ? "new()" : p.show(T, w.cons[k]));
+            }
+        }
+        return text;
+    }
+
+    // Die Feldtypen, in die sich ein Objekt außerhalb der Bibliothek zerlegen lässt (R-5.25), mit
+    // denen der Basisklassen; "", wenn ein Feld nicht public ist, es einen Destruktor oder weniger
+    // als zwei Felder gibt
+    static string fieldTypes(Program p, mut Types T, i64 self) {
+        string[] out = [];
+        i64 cur = self;
+        while (cur >= 0) {
+            i64 c = T.idOf(cur);
+            if (p.defs[c].hasDtor || p.defs[c].isExtern) {
+                return "";
+            }
+            Subst map = p.substMap(c, T.args(cur));
+            string[] level = [];
+            for (FieldInfo f : p.defs[c].fields) {
+                if (f.isStatic) {
+                    continue;
+                }
+                if (f.access != Access::Public) {
+                    return "";
+                }
+                i64 t = T.subst(f.ty, map);
+                level.push(p.show(T, t));
+            }
+            level.addAll(out);
+            out = level;
+            i64 b = p.defs[c].baseType;
+            cur = b >= 0 ? T.subst(b, map) : -1;
+        }
+        return out.length < 2 ? "" : string::join(", ", out);
+    }
+
+    // die Teile des Typs def
+    static void collect(Program p, mut Types T, i64 def, mut InterfacePart[] out) {
+        string full = p.defs[def].fullName();
+        DefKind kind = p.defs[def].kind;
+        i64[] tps = [];
+        i64[] plain = [];
+        for (i64 tp : p.defs[def].tparams) {
+            tps.push(tp);
+            plain.push(T.ofPrim("i32"));
+        }
+        i64 self = p.selfType(mut T, def);
+
+        out.push(new InterfacePart(full, (p.defs[def].isAbstract ? "abstract " : "")
+            + (kind == DefKind::Mixin ? "mixin" : (kind == DefKind::Enum ? "enum" : "class")), false));
+        if (tps.length > 0) {
+            out.push(new InterfacePart(full, "type parameters " + tparamList(p, T, tps), true));
+        }
+        if (p.defs[def].baseType >= 0) {
+            out.push(new InterfacePart(full, "derived from " + p.show(T, p.defs[def].baseType), false));
+        }
+        for (i64 m : p.defs[def].imports) {
+            out.push(new InterfacePart(full, "imports " + p.show(T, m), false));
+        }
+        for (FieldInfo f : p.defs[def].fields) {
+            if (f.access != Access::Private) {
+                out.push(new InterfacePart(full, accessName(f.access) + (f.isStatic ? "static " : "") + (f.isConst ? "const " : "")
+                    + p.show(T, f.ty) + " " + f.name, false));
+            }
+        }
+        for (MethodInfo m : p.defs[def].methods) {
+            if (m.access != Access::Private) {
+                out.push(new InterfacePart(full, accessName(m.access) + (m.isNodiscard ? "nodiscard " : "")
+                    + m.modifier + (m.modifier.length > 0 ? " " : "") + signature(p, T, m), false));
+            }
+        }
+        for (CtorInfo c : p.defs[def].ctors) {
+            if (c.access != Access::Private) {
+                out.push(new InterfacePart(full, accessName(c.access) + "constructor" + paramList(p, T, c.params), false));
+            }
+        }
+        if (kind == DefKind::Class && !p.defs[def].isExtern) {
+            // R-7.5: der parameterlose Konstruktor einer Klasse, die selbst keinen hat
+            if (p.defs[def].ctors.length == 0 && p.hasDefaultCtor(T, def)) {
+                out.push(new InterfacePart(full, "public constructor()", false));
+            }
+            string fields = fieldTypes(p, mut T, self);
+            if (fields.length > 0) {
+                out.push(new InterfacePart(full, "destructured into (" + fields + ")", false));
+            }
+            // R-7.11: Dann braucht jede Unterklasse ein eigenes copy
+            if (p.defs[def].hasCopy) {
+                out.push(new InterfacePart(full, "copy", true));
+            }
+        }
+        for (VariantInfo v : p.defs[def].variants) {
+            out.push(new InterfacePart(full, "variant " + v.name + (v.fields.length > 0 ? paramList(p, T, v.fields) : "")
+                + (v.hasValue ? " = " + v.value.toString() : ""), true));
+        }
+        // R-7.14, R-7.20: was eine Unterklasse oder eine Klasse mit dem Mixin selbst mitbringen muss
+        if (p.defs[def].isAbstract || kind == DefKind::Mixin) {
+            for (i64 t : p.typeAndSupertypes(mut T, self)) {
+                if (T.kind(t) != TK::Named) {
+                    continue;
+                }
+                i64 o = T.idOf(t);
+                Subst map = p.substMap(o, T.args(t));
+                for (MethodInfo m0 : p.defs[o].methods) {
+                    if (m0.hasBody || m0.isStatic) {
+                        continue;
+                    }
+                    (i64 at, i64 found) = p.implOf(mut T, def, t, m0.member);
+                    if (found < 0) {
+                        MethodInfo m = m0.substituted(mut T, map);
+                        out.push(new InterfacePart(full, "requires " + signature(p, T, m), true));
+                    }
+                }
+            }
+        }
+        // R-16.7: ein Wert darf in einen anderen Thread; das hängt auch an privaten Feldern
+        i64 instance = T.named(def, plain);
+        if (p.transferable(mut T, instance)) {
+            out.push(new InterfacePart(full, "transferable to other threads", false));
+        }
+    }
+
+    static InterfacePart[] all(Program p, mut Types T, i64 project) {
+        InterfacePart[] out = [];
+        for (i64 i = 0; i < p.defs.length; i++) {
+            if (p.defs[i].project == project && p.defs[i].exported) {
+                collect(p, mut T, i, mut out);
+            }
+        }
+        return out;
+    }
+
+public:
+    // Die Schnittstelle des Projekts; die Typ-Parameter in p heißen danach T1, T2 …
+    static own ExportedInterface of(mut Program p, mut Types T, i64 project) {
+        ExportedInterface e = new ExportedInterface();
+        e.parts = all(p, mut T, project);
+        for (i64 i = 0; i < p.defs.length; i++) {
+            if (p.defs[i].project != project) {
+                continue;
+            }
+            i64 n = 0;
+            i64[] ids = [];
+            for (i64 tp : p.defs[i].tparams) {
+                ids.push(tp);
+            }
+            for (MethodInfo m : p.defs[i].methods) {
+                for (i64 tp : m.tparams) {
+                    ids.push(tp);
+                }
+            }
+            for (i64 tp : ids) {
+                n++;
+                p.tparams[tp].name = "T" + n.toString();
+            }
+        }
+        InterfacePart[] keys = all(p, mut T, project);
+        for (i64 i = 0; i < keys.length; i++) {
+            e.parts[i].key = keys[i].shown;
+        }
+        return e;
+    }
+
+    // Was ein Programm, das mit dieser Fassung übersetzt, mit next ablehnen lassen kann: entfallene
+    // und geänderte Teile und alles, was ein Nutzer eines vorhandenen Typs neu erfüllen muss
+    string[] brokenBy(ExportedInterface next) {
+        Set<string> later = new Set<string>();
+        for (InterfacePart x : next.parts) {
+            later.add(x.key);
+        }
+        Set<string> now = new Set<string>();
+        Set<string> owners = new Set<string>();
+        string[] out = [];
+        for (InterfacePart x : parts) {
+            now.add(x.key);
+            owners.add(x.owner);
+            if (!later.contains(x.key)) {
+                out.push("- " + x.shown);
+            }
+        }
+        for (InterfacePart x : next.parts) {
+            if (x.demand && owners.contains(x.owner) && !now.contains(x.key)) {
+                out.push("+ " + x.shown);
+            }
+        }
+        return out;
+    }
+
+    // Was in next hinzukommt
+    string[] addedBy(ExportedInterface next) {
+        Set<string> now = new Set<string>();
+        for (InterfacePart x : parts) {
+            now.add(x.key);
+        }
+        string[] out = [];
+        for (InterfacePart x : next.parts) {
+            if (!now.contains(x.key)) {
+                out.push("+ " + x.shown);
+            }
+        }
+        return out;
+    }
+}

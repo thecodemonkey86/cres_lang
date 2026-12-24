@@ -1,0 +1,6 @@
+name: tools
+version: 1.0.0
+type: library
+sources:
+  - src
+main: src/tools/A.cres   # FEHLER

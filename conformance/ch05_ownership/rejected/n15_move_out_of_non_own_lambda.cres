@@ -1,5 +1,5 @@
 // Konformitätstest Kapitel 5 – muss abgelehnt werden.
-// Regel: Lambdas (Abschnitt 7), R-5.3
+// Regel: R-10.7, R-5.3, Lambdas (Abschnitt 7)
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein normales Lambda erfasst a nur geliehen).
 package conformance.ch05;
 

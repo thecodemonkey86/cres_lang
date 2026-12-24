@@ -416,6 +416,13 @@ public:
         return HttpWire::collect(follow(request, true));
     }
 
+    // Nur in dieser Kopie: wie send, ohne Weiterleitungen zu folgen; NetRegistry prüft sie selbst
+    // (R-11.33)
+    own Response sendOnce(Request request) {
+        Url url = Url::parse(request.url.toString());
+        return HttpWire::collect(HttpWire::exchange(request.method, url, request.headers, request.body, true, tls, limit));
+    }
+
     // H-9: wie send, aber der Körper der Antwort bleibt in der Verbindung und kommt als Strom
     own ResponseStream open(Request request) {
         return follow(request, false);

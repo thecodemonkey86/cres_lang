@@ -18,6 +18,12 @@ public:
 
 export class Home {
 public:
+    // Stand von crescc und cresi; derselbe steht in ihren cres.yaml und in cresc/Cargo.toml
+    static const string VERSION = "0.1.0";
+
+    // Zusatz zur Meldung über einen unbekannten Schalter hinter dem Programm
+    static const string ARGUMENT_HINT = " after the program; arguments that begin with - follow --";
+
     // Stand der Schnittstelle zwischen crescc und cresi (Argumente der Weiterleitung und ihr
     // Verhalten). crescc reicht ihn bei der Weiterleitung mit; cresi lehnt einen anderen ab.
     // Bei jeder Änderung an dieser Schnittstelle erhöhen.
@@ -52,6 +58,17 @@ public:
             dir = up;
         }
         throw new HomeError("Cannot find cresc/std and cres-compiler/runtime above " + Env::executablePath() + "; set CRES_HOME");
+    }
+
+    // Beginnt das Argument wie ein Schalter?
+    static bool isOption(string argument) {
+        return argument.length > 1 && argument.startsWith("-");
+    }
+
+    // Warum dir nicht die Standardbibliothek ist ("": Er ist es). Ohne sie gälte ein Programm ohne
+    // using als richtig, und in jedem anderen fehlten Typen
+    static string stdProblem(string dir) {
+        return Dir::exists(Path::join(dir, "cres/core")) ? "" : dir + " is not the standard library; it has no directory cres/core";
     }
 
     // Standardbibliothek unter der Wurzel

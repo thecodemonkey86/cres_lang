@@ -1,0 +1,3 @@
+class Broken {
+    Missing m;
+}

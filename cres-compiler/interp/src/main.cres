@@ -11,7 +11,6 @@ using cres.io.Dir;
 using cres.io.Console;
 using cres.env.Env;
 using compiler.project.Workspace;
-using compiler.project.Diag;
 using compiler.project.Diags;
 using compiler.project.Home;
 using compiler.project.HomeError;
@@ -46,22 +45,18 @@ public:
             Checker c = new Checker(p, tys_p);
             c.withStd = true;
             c.run(ws);
-            bool failed = false;
-            for (Diag d : c.p.diags) {
-                if (!d.warning) {
-                    failed = true;
-                }
-            }
-            if (failed) {
-                for (string line : Diags::sorted(c.p.diags, Diags::inputDir(input))) {
-                    print(line);
-                }
+            if (Diags::report(c.p.diags, input)) {
                 return 1;
             }
+            bool warned = c.p.diags.length > 0;
             c.shareTypes();
             shared Checker sc = c;
             shared Workspace sw = ws;
             if (numeric) {
+                // eine Warnung soll jeder Lauf zeigen (T-8.4)
+                if (warned) {
+                    cache = null;
+                }
                 i32? exitCode = Bytecode::tryRun(sc, sw, cache);
                 if (exitCode != null) {
                     return exitCode;
@@ -89,7 +84,8 @@ i32 main(string[] allArgs) {
     string usage = "Usage:\n"
         + "  cresi run [--release] [--check-invariants] [--check-access] PATH [-- ARGS...]\n"
         + "  cresi run --bytecode [--release] [--check-invariants] PATH [-- ARGS...]\n"
-        + "  cresi dap [--std DIR]";
+        + "  cresi dap [--std DIR]\n"
+        + "  cresi --version";
     // Weiterleitung von crescc: Beide Programme müssen aus demselben Stand gebaut sein
     string[] args = [];
     for (i64 i = 0; i < allArgs.length; i++) {
@@ -104,11 +100,20 @@ i32 main(string[] allArgs) {
             args.push(allArgs[i]);
         }
     }
-    if (args.length == 1 && (args[0] == "--help" || args[0] == "-h")) {
-        print(usage);
+    string command = args.length > 0 ? args[0] : "";
+    if (command == "--version") {
+        print("cresi " + Home::VERSION);
         return 0;
     }
-    string command = args.length > 0 ? args[0] : "";
+    for (string a : args) {
+        if (a == "--") {
+            break;
+        }
+        if (a == "-h" || a == "--help") {
+            print(usage);
+            return 0;
+        }
+    }
     if (command == "run") {
         bool release = false;
         bool debugInfo = false;
@@ -140,15 +145,12 @@ i32 main(string[] allArgs) {
                 checkAccess = true;
             } else if (a == "--") {
                 rest = true;
-            } else if (a == "-h" || a == "--help") {
-                print(usage);
-                return 0;
             } else if (input == null && !a.startsWith("-")) {
                 input = a;
-            } else if (input != null) {
+            } else if (input != null && !Home::isOption(a)) {
                 programArgs.push(a);
             } else {
-                Console::error("unexpected argument " + a + "\n" + usage);
+                Console::error("unexpected argument " + a + (input != null ? Home::ARGUMENT_HINT : "") + "\n" + usage);
                 return 2;
             }
         }
@@ -165,6 +167,11 @@ i32 main(string[] allArgs) {
         while (i < args.length) {
             if (args[i] == "--std" && i + 1 < args.length) {
                 stdDir = args[i + 1];
+                string problem = Home::stdProblem(stdDir);
+                if (problem.length > 0) {
+                    Console::error("cresi dap: " + problem);
+                    return 2;
+                }
                 i = i + 2;
             } else {
                 Console::error("unexpected argument " + args[i] + "\n" + usage);
@@ -181,6 +188,6 @@ i32 main(string[] allArgs) {
         }
         return Debug::serve(stdDir);
     }
-    Console::error(usage);
+    Console::error((args.length > 0 ? "unknown command " + command + "\n" : "") + usage);
     return 2;
 }

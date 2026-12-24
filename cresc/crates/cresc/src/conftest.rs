@@ -2,11 +2,12 @@
 //! Implementierung reicht: übersetzen oder ablehnen. Laufzeittests werden außerdem in
 //! beiden Modi ausgeführt; verglichen werden Ausgabe, Exit-Code und Fehlerausgabe (R-14.5).
 //!
-//! Ein abgelehnter Test ist bestanden, wenn alle Fehler in der markierten Zeile liegen
-//! und einer davon die erste Regel aus dem Testkopf nennt, als Hauptregel oder als
-//! Begründung (bei Syntaxfehlern zählt nur die Zeile). Ein akzeptierter Test ist
-//! bestanden, wenn es keine Fehler gibt und Warnungen genau in den mit `WARNUNG`
-//! markierten Zeilen.
+//! Ein abgelehnter Test ist bestanden, wenn sein Fehler in der markierten Zeile liegt und die
+//! erste Regel aus dem Testkopf nennt, als Hauptregel oder als Begründung; mehrere Fehler oder
+//! einen Syntaxfehler muss der Kopf ankündigen. Ein akzeptierter Test ist bestanden, wenn es
+//! keine Fehler gibt und Warnungen genau in den mit `WARNUNG` markierten Zeilen. Ein Test, dessen
+//! Kopf oder Marken nicht die Form aus R-14.3 bis R-14.5 haben, ist nicht bestanden: Sonst
+//! prüfte er womöglich nichts, ohne dass es jemand merkt.
 
 use cres_sema::Diag;
 use std::collections::BTreeMap;
@@ -49,6 +50,14 @@ struct Unit {
     files: Vec<PathBuf>,
 }
 
+/// Heißt die Datei nur bis auf Groß- und Kleinschreibung wie eine Quelldatei oder eine Projektdatei?
+/// Dann liest sie kein Compiler (R-11.1, R-11.13), und der Test fiele still weg
+fn misnamed(p: &Path) -> bool {
+    let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let lower = name.to_ascii_lowercase();
+    (lower.ends_with(".cres") && !name.ends_with(".cres")) || (lower == "cres.yaml" && name != "cres.yaml")
+}
+
 fn units(root: &Path) -> Vec<Unit> {
     let kinds = ["accepted", "rejected", "runtime"];
     let mut all = Vec::new();
@@ -64,8 +73,8 @@ fn units(root: &Path) -> Vec<Unit> {
         .filter(|d| kinds.contains(&kind_of(d).as_str()))
         .collect();
     let mut out = Vec::new();
-    for p in all.iter().filter(|p| p.extension().is_some_and(|e| e == "cres")) {
-        if !projects.iter().any(|d| p.starts_with(d)) {
+    for p in &all {
+        if misnamed(p) || (p.extension().is_some_and(|e| e == "cres") && !projects.iter().any(|d| p.starts_with(d))) {
             out.push(Unit { path: p.clone(), chapter: chapter_of(p), kind: kind_of(p), header: p.clone(), files: vec![p.clone()] });
         }
     }
@@ -77,19 +86,100 @@ fn units(root: &Path) -> Vec<Unit> {
     out
 }
 
-/// Regeln aus der Kopfzeile `Regel:` (die erste ist die erwartete, R-14.4).
-fn header_rules(header: &Path) -> (Option<String>, String) {
-    let text = fs::read_to_string(header).unwrap_or_default();
-    let line = text
-        .lines()
-        .take(6)
-        .find_map(|l| l.strip_prefix("// Regel: ").or_else(|| l.strip_prefix("# Regel: ")))
-        .unwrap_or("")
-        .to_string();
-    let first = line.split(',').next().map(str::trim).filter(|r| r.starts_with("R-")).map(|r| {
-        r.split_whitespace().next().unwrap_or(r).to_string()
-    });
-    (first, line)
+/// Kopf eines Tests (R-14.3 bis R-14.5): die Kommentarzeilen am Anfang der Datei
+#[derive(Default)]
+struct Header {
+    /// erste Regel eines abgelehnten Tests, sonst leer
+    rule: String,
+    /// `je ein Fehler …`: Die markierte Zeile hat mehrere Fehler
+    several: bool,
+    /// Der erwartete Fehler ist ein Syntaxfehler oder ein Fehler einer Direktive
+    syntax: bool,
+    /// Erwartung eines Laufzeittests je Modus
+    expect: [Option<Expect>; 2],
+    args: Vec<String>,
+    input: String,
+    /// Höchstdauer eines Laufs in Sekunden
+    limit: Option<u64>,
+}
+
+/// Regelnummer `R-n.m` am Anfang des Texts, dahinter das Ende, ein Komma oder Leerraum
+fn first_rule(text: &str) -> Option<String> {
+    let word = text.split([',', ' ', '\t']).next().unwrap_or("");
+    let (chapter, number) = word.strip_prefix("R-")?.split_once('.')?;
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    (digits(chapter) && digits(number)).then(|| word.to_string())
+}
+
+/// Liest und prüft Kopf und Marken eines Tests; `Err`: was daran falsch ist
+fn read_header(u: &Unit) -> Result<Header, String> {
+    if misnamed(&u.path) {
+        return Err("The name must be in lower case (.cres, cres.yaml)".into());
+    }
+    if !["accepted", "rejected", "runtime"].contains(&u.kind.as_str()) {
+        return Err("A test lies directly in accepted, rejected or runtime".into());
+    }
+    let text = fs::read_to_string(&u.header).map_err(|e| format!("Could not read the header: {e}"))?;
+    let sign = if u.header.extension().is_some_and(|e| e == "yaml") { "#" } else { "//" };
+    let mut h = Header::default();
+    let mut seen: Vec<&str> = Vec::new();
+    for line in text.lines().map_while(|l| l.strip_prefix(sign)) {
+        let keys = ["Regel", "Erwartet", "Erwartet (debug)", "Erwartet (release)", "Argumente", "Eingabe", "Höchstdauer"];
+        let line = line.trim();
+        let Some((key, value)) = keys.iter().find_map(|k| Some((*k, line.strip_prefix(k)?.strip_prefix(':')?.trim()))) else { continue };
+        if seen.contains(&key) {
+            return Err(format!("The header has '{key}' twice"));
+        }
+        seen.push(key);
+        match key {
+            "Regel" if u.kind == "rejected" => {
+                h.rule = first_rule(value).ok_or("'Regel' of a rejected test begins with the rule of the expected error, such as R-4.7")?;
+            }
+            "Erwartet" if u.kind == "rejected" => {
+                h.several = value.starts_with("je ein Fehler");
+                h.syntax = value.contains("Syntaxfehler");
+                if !h.several && !value.starts_with("genau ein Fehler") {
+                    return Err("'Erwartet' of a rejected test begins with 'genau ein Fehler' or 'je ein Fehler'".into());
+                }
+            }
+            _ if u.kind != "runtime" => {}
+            "Erwartet" | "Erwartet (debug)" | "Erwartet (release)" => {
+                for (mode, other) in ["Erwartet (release)", "Erwartet (debug)"].into_iter().enumerate() {
+                    if key != other {
+                        if h.expect[mode].is_some() {
+                            return Err("The header has two expectations for the same mode".into());
+                        }
+                        h.expect[mode] = Some(parse_expect(value)?);
+                    }
+                }
+            }
+            "Argumente" => h.args = value.split([' ', '\t']).filter(|a| !a.is_empty()).map(str::to_string).collect(),
+            "Eingabe" => h.input = unquote(value).ok_or("'Eingabe' must be a text in double quotes; \\ stands only before n, r, t, \\ and \"")?,
+            "Höchstdauer" => {
+                let seconds = value.strip_suffix(" s").filter(|n| !n.is_empty() && n.len() < 10 && n.bytes().all(|b| b.is_ascii_digit()));
+                h.limit = seconds.and_then(|n| n.parse().ok()).filter(|n| *n > 0);
+                if h.limit.is_none() {
+                    return Err("'Höchstdauer' must be a whole number of seconds from 1, such as 10 s".into());
+                }
+            }
+            _ => {}
+        }
+    }
+    if !seen.contains(&"Regel") {
+        return Err("The header has no line 'Regel: …'".into());
+    }
+    let expected = if u.kind == "runtime" { h.expect.iter().all(Option::is_some) } else { u.kind != "rejected" || seen.contains(&"Erwartet") };
+    if !expected {
+        return Err(if h.expect.iter().any(Option::is_some) { "The header has an expectation for one mode only" } else { "The header has no line 'Erwartet: …'" }.into());
+    }
+    let marks = markers(&u.files, "FEHLER");
+    if u.kind == "rejected" && marks.len() != 1 {
+        return Err(format!("A rejected test has exactly one line with FEHLER, not {}", marks.len()));
+    }
+    match marks.first() {
+        Some((f, l)) if u.kind != "rejected" => Err(format!("A test that must compile contains FEHLER at {}:{l}", f.display())),
+        _ => Ok(h),
+    }
 }
 
 fn markers(files: &[PathBuf], word: &str) -> Vec<(PathBuf, u32)> {
@@ -113,7 +203,7 @@ enum Outcome {
     Open(String),
 }
 
-fn judge(u: &Unit, diags: &[Diag]) -> Outcome {
+fn judge(u: &Unit, h: &Header, diags: &[Diag]) -> Outcome {
     let errors: Vec<&Diag> = diags.iter().filter(|d| !d.warning).collect();
     let show = |ds: &[&Diag]| ds.iter().map(|d| format!("{d}")).collect::<Vec<_>>().join("\n         ");
     match u.kind.as_str() {
@@ -137,7 +227,6 @@ fn judge(u: &Unit, diags: &[Diag]) -> Outcome {
         }
         _ => {
             let marks = markers(&u.files, "FEHLER");
-            let (rule, _) = header_rules(&u.header);
             if errors.is_empty() {
                 return Outcome::Fail("No error reported".into());
             }
@@ -146,15 +235,14 @@ fn judge(u: &Unit, diags: &[Diag]) -> Outcome {
                 return Outcome::Fail(format!("Error outside the marked line:\n         {}", show(&errors)));
             }
             let syntax = errors.iter().any(|d| d.rule == "Syntax");
-            let rule_ok = match &rule {
-                Some(r) => syntax || errors.iter().any(|d| d.names(r)),
-                None => true,
-            };
-            if rule_ok {
-                Outcome::Pass
-            } else {
-                Outcome::Fail(format!("Expected {}, got:\n         {}", rule.unwrap_or_default(), show(&errors)))
+            if h.syntax != syntax || (!syntax && !errors.iter().any(|d| d.names(&h.rule))) {
+                let expected = if h.syntax { "a syntax error" } else { h.rule.as_str() };
+                return Outcome::Fail(format!("Expected {expected}, got:\n         {}", show(&errors)));
             }
+            if errors.len() > 1 && !h.several {
+                return Outcome::Fail(format!("Expected one error (otherwise the header says 'je ein Fehler'), got:\n         {}", show(&errors)));
+            }
+            Outcome::Pass
         }
     }
 }
@@ -224,10 +312,12 @@ pub fn run(root: &Path, verbose: bool) -> ExitCode {
     let mut lines = Vec::new();
     let mut failures = 0;
     for u in units(&conformance) {
-        let diags = cres_sema::check(&u.path, &std);
-        let outcome = match judge(&u, &diags) {
-            Outcome::Pass if u.kind == "runtime" && run_runtime_enabled() => run_runtime(&u),
-            other => other,
+        let outcome = match read_header(&u) {
+            Err(why) => Outcome::Fail(format!("Malformed test: {why}")),
+            Ok(h) => match judge(&u, &h, &cres_sema::check(&u.path, &std)) {
+                Outcome::Pass if u.kind == "runtime" && run_runtime_enabled() => run_runtime(&u, &h),
+                other => other,
+            },
         };
         let label = u.path.strip_prefix(&conformance).unwrap_or(&u.path).to_string_lossy().replace('\\', "/");
         let entry = stats.entry(u.chapter.clone()).or_default();
@@ -269,11 +359,19 @@ pub fn run(root: &Path, verbose: bool) -> ExitCode {
     }
 }
 
-/// Prüft und führt ein Programm aus. Bei Fehlern der Prüfung: die Meldungen.
-pub fn execute_stdio(input: &Path, release: bool, check: bool, args: Vec<String>) -> Result<i32, Vec<Diag>> {
-    // Das Programm lebt bis zum Ende des Prozesses; der Interpreter verweist in seinen Text.
-    let program = Box::leak(checked_program(input, release)?);
-    Ok(cres_interp::run_stdio(program, release, check, args))
+/// Prüft ein Programm, gibt die Meldungen aus und führt es aus; `None` bei Fehlern der Prüfung
+pub fn execute_stdio(input: &Path, release: bool, check: bool, args: Vec<String>) -> Option<i32> {
+    match checked_program(input, release) {
+        Ok(program) => {
+            crate::report(input, program.diags.clone());
+            // Das Programm lebt bis zum Ende des Prozesses; der Interpreter verweist in seinen Text.
+            Some(cres_interp::run_stdio(Box::leak(program), release, check, args))
+        }
+        Err(diags) => {
+            crate::report(input, diags);
+            None
+        }
+    }
 }
 
 fn checked_program(input: &Path, release: bool) -> Result<Box<cres_sema::defs::Program>, Vec<Diag>> {
@@ -329,75 +427,75 @@ struct Expect {
     build_error: bool,
 }
 
-fn unquote(s: &str) -> String {
-    let s = s.trim();
-    let inner = s.strip_prefix('"').and_then(|x| x.strip_suffix('"')).unwrap_or(s);
+/// Text in doppelten Anführungszeichen mit den Folgen `\n`, `\r`, `\t`, `\\` und `\"`; `None`, wenn er
+/// diese Form nicht hat
+fn unquote(s: &str) -> Option<String> {
+    let mut it = s.trim().strip_prefix('"')?.chars();
     let mut out = String::new();
-    let mut it = inner.chars();
-    while let Some(c) = it.next() {
-        if c == '\\' {
-            match it.next() {
-                Some('n') => out.push('\n'),
-                Some('t') => out.push('\t'),
-                Some('r') => out.push('\r'),
-                Some(o) => out.push(o),
-                None => {}
-            }
-        } else {
-            out.push(c);
+    loop {
+        match it.next()? {
+            '"' => return it.next().is_none().then_some(out),
+            '\\' => out.push(match it.next()? {
+                'n' => '\n',
+                'r' => '\r',
+                't' => '\t',
+                c @ ('\\' | '"') => c,
+                _ => return None,
+            }),
+            c => out.push(c),
         }
     }
+}
+
+/// Teilt den Text an jedem `;` außerhalb von Anführungszeichen
+fn expect_parts(spec: &str) -> Vec<&str> {
+    let (mut out, mut start, mut quoted, mut escaped) = (Vec::new(), 0, false, false);
+    for (i, c) in spec.char_indices() {
+        if escaped {
+            escaped = false;
+        } else if c == '\\' && quoted {
+            escaped = true;
+        } else if c == '"' {
+            quoted = !quoted;
+        } else if c == ';' && !quoted {
+            out.push(&spec[start..i]);
+            start = i + 1;
+        }
+    }
+    out.push(&spec[start..]);
     out
 }
 
-fn parse_expect(spec: &str) -> Expect {
+fn parse_expect(spec: &str) -> Result<Expect, String> {
     let mut e = Expect::default();
-    for part in spec.split(';') {
+    for part in expect_parts(spec) {
         let part = part.trim();
-        if let Some(x) = part.strip_prefix("Ausgabe ") {
-            e.stdout = Some(unquote(x));
+        let number = |x: &str| x.strip_prefix('-').unwrap_or(x).bytes().all(|b| b.is_ascii_digit());
+        let known = if let Some(x) = part.strip_prefix("Ausgabe ") {
+            let first = e.stdout.is_none();
+            e.stdout = unquote(x);
+            first && e.stdout.is_some()
         } else if let Some(x) = part.strip_prefix("Exit-Code ") {
-            e.exit = x.trim().parse().ok();
+            let first = e.exit.is_none();
+            e.exit = x.parse().ok().filter(|_| number(x));
+            first && e.exit.is_some()
         } else if let Some(x) = part.strip_prefix("Fehlerausgabe enthält ") {
-            e.stderr_contains.push(unquote(x));
-        } else if part == "Fehler beim Bauen" {
+            e.stderr_contains.extend(unquote(x));
+            unquote(x).is_some()
+        } else {
             e.build_error = true;
+            part == "Fehler beim Bauen"
+        };
+        if !known {
+            return Err(format!("'Erwartet' contains something unknown: {part}"));
         }
     }
-    e
-}
-
-/// Kopfzeilen eines Laufzeittests: Erwartung je Modus, Argumente, Eingabe, Höchstdauer in Sekunden.
-fn runtime_header(header: &Path) -> ([Option<Expect>; 2], Vec<String>, String, Option<u64>) {
-    let text = fs::read_to_string(header).unwrap_or_default();
-    let mut exp: [Option<Expect>; 2] = [None, None];
-    let mut args = Vec::new();
-    let mut input = String::new();
-    let mut limit = None;
-    for l in text.lines().take(12) {
-        let l = l.trim_start_matches("//").trim_start_matches('#').trim();
-        if let Some(x) = l.strip_prefix("Erwartet (debug):") {
-            exp[0] = Some(parse_expect(x));
-        } else if let Some(x) = l.strip_prefix("Erwartet (release):") {
-            exp[1] = Some(parse_expect(x));
-        } else if let Some(x) = l.strip_prefix("Erwartet:") {
-            exp[0] = Some(parse_expect(x));
-            exp[1] = Some(parse_expect(x));
-        } else if let Some(x) = l.strip_prefix("Argumente:") {
-            args = x.split_whitespace().map(str::to_string).collect();
-        } else if let Some(x) = l.strip_prefix("Eingabe:") {
-            input = unquote(x);
-        } else if let Some(x) = l.strip_prefix("Höchstdauer:") {
-            // V-14.4: `Höchstdauer: N s`
-            limit = x.trim().trim_end_matches('s').trim().parse().ok();
-        }
-    }
-    (exp, args, input, limit)
+    Ok(e)
 }
 
 /// Führt einen Laufzeittest in beiden Modi aus (R-14.7).
-fn run_runtime(u: &Unit) -> Outcome {
-    let (exp, args, input, limit) = runtime_header(&u.header);
+fn run_runtime(u: &Unit, h: &Header) -> Outcome {
+    let (exp, args, input, limit) = (&h.expect, &h.args, &h.input, h.limit);
     // Kapitel 16: Ein Test mit Threads muss bei jedem Lauf dasselbe liefern; er läuft dreimal je Modus.
     let threads = u.files.iter().any(|f| fs::read_to_string(f).is_ok_and(|s| s.contains("cres.sync")));
     let rounds = if threads { 3 } else { 1 };
@@ -416,7 +514,7 @@ fn run_runtime(u: &Unit) -> Outcome {
                 Ok(p) => {
                     let started = std::time::Instant::now();
                     let r = if has_natives(&p) {
-                        execute_process(&path, mode == 1, &args, &input).map_err(|e| {
+                        execute_process(&path, mode == 1, args, input).map_err(|e| {
                             vec![Diag::error(&path, Default::default(), "Intern", format!("cannot start cresc: {e}"))]
                         })
                     } else {

@@ -1,6 +1,6 @@
 // Konformitätstest Kapitel 6 – muss abgelehnt werden.
 // Regel: R-6.19
-// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (??= gibt es nicht).
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Syntaxfehler: ??= gibt es nicht).
 package conformance.ch06;
 
 class Node {

@@ -541,13 +541,18 @@ impl Program {
                     ext,
                 };
                 let full = def.full_name();
-                if let Some(&other) = self.by_full.get(&full) {
-                    if self.defs[other].project == project {
+                match self.by_full.get(&full) {
+                    Some(&other) if self.defs[other].project == project => {
                         self.error(f, name.span, "R-11.4", format!("Type {full} is already declared"));
                         continue;
                     }
+                    // Zwei Projekte mit demselben Paket sind ein Fehler (R-11.17, R-11.18); der Name
+                    // meint dann den Typ des zuerst geladenen: Standardbibliothek, Bibliothek, Programm
+                    Some(_) => {}
+                    None => {
+                        self.by_full.insert(full, self.defs.len());
+                    }
                 }
-                self.by_full.insert(full, self.defs.len());
                 self.defs.push(def);
             }
         }
@@ -1977,6 +1982,17 @@ impl Program {
 
     fn check_files(&mut self) {
         let mut mains: HashMap<usize, Vec<(usize, Span)>> = HashMap::new();
+        // Bibliothek, der ein Paket gehört (R-11.18): die mit dem längsten Namen
+        let mut owners: HashMap<String, String> = HashMap::new();
+        for g in &self.ws.files {
+            let q = &self.ws.projects[g.project];
+            if q.kind == ProjectKind::Library && !q.is_std {
+                let best = owners.entry(g.package()).or_insert_with(|| q.name.clone());
+                if q.name.len() > best.len() {
+                    best.clone_from(&q.name);
+                }
+            }
+        }
         for f in 0..self.ws.files.len() {
             let project = self.ws.files[f].project;
             let proj_single = self.ws.projects[project].single_file;
@@ -1986,27 +2002,23 @@ impl Program {
             let unit = self.ws.files[f].unit.clone();
             let package = self.ws.files[f].package();
             let pspan = unit.package.as_ref().map_or(Span { line: 1, col: 0 }, |q| q.span());
-            if let Some(expected) = self.ws.files[f].expected_package.clone() {
-                if expected != package {
-                    let shown = if expected.is_empty() { "no package declaration (root package)".to_string() } else { format!("package {expected};") };
-                    self.error(f, pspan, "R-11.2", format!("The file requires {shown}"));
-                } else if lib && !is_std && !(package == pname || package.starts_with(&format!("{pname}."))) {
-                    self.error(f, pspan, "R-11.18", format!("Packages in library {pname} must start with {pname}"));
-                }
-            } else if lib && !proj_single && !is_std && package != pname && !package.starts_with(&format!("{pname}.")) {
+            let prefix_ok = package == pname || package.starts_with(&format!("{pname}."));
+            let expected = self.ws.files[f].expected_package.clone().filter(|e| *e != package);
+            if let Some(expected) = expected {
+                let shown = if expected.is_empty() { "no package declaration (root package)".to_string() } else { format!("package {expected};") };
+                self.error(f, pspan, "R-11.2", format!("The file requires {shown}"));
+            } else if !is_std && (package == "cres" || package.starts_with("cres.")) && !(lib && prefix_ok) {
+                // R-11.17: Pakete unter cres gehören der Standardbibliothek, in jedem Projekt; heißt
+                // eine Bibliothek selbst so, ist das schon an ihrem Namen gemeldet
+                self.error(f, pspan, "R-11.17", format!("The package {package} is reserved for the standard library"));
+            } else if lib && !proj_single && !is_std && !prefix_ok {
                 self.error(f, pspan, "R-11.18", format!("Packages in library {pname} must start with {pname}"));
             }
-            // R-11.18: Ein Paket gehört zu genau einer Bibliothek (alpha und alpha.tools können
-            // beide alpha.tools beginnen); es gehört der mit dem längeren Namen, gemeldet wird bei
-            // der anderen
-            if lib && !is_std && (package == pname || package.starts_with(&format!("{pname}."))) {
-                let other = self.ws.files.iter()
-                    .filter(|g| g.project != project && g.package() == package)
-                    .map(|g| &self.ws.projects[g.project])
-                    .filter(|q| q.kind == ProjectKind::Library && !q.is_std && q.name.len() > pname.len())
-                    .map(|q| q.name.clone())
-                    .max_by_key(|n| n.len());
-                if let Some(other) = other {
+            // R-11.18: Ein Paket gehört zu genau einem Projekt. Es gehört der Bibliothek mit dem
+            // längeren Namen (alpha und alpha.tools können beide alpha.tools beginnen), nie dem
+            // Programm; gemeldet wird beim anderen
+            if !package.is_empty() && !is_std && (prefix_ok || !lib) {
+                if let Some(other) = owners.get(&package).filter(|n| !lib || n.len() > pname.len()) {
                     self.error(f, pspan, "R-11.18", format!("The package {package} belongs to library {other}"));
                 }
             }

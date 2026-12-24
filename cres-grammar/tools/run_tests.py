@@ -370,6 +370,46 @@ MARKER = re.compile(r"(//|#) FEHLER\s*$")
 ERROR_LINE = re.compile(r"Line (\d+)")
 
 
+HEADER_KEYS = ("Regel", "Erwartet", "Erwartet (debug)", "Erwartet (release)", "Argumente", "Eingabe", "Höchstdauer")
+QUOTED = r'"(?:[^"\\]|\\[nrt"\\])*"'
+EXPECT_PART = rf"(?:Ausgabe {QUOTED}|Exit-Code -?[0-9]+|Fehlerausgabe enthält {QUOTED}|Fehler beim Bauen)"
+RUNTIME_VALUE = {
+    "Erwartet": re.compile(rf"{EXPECT_PART}(?:\s*;\s*{EXPECT_PART})*"),
+    "Eingabe": re.compile(QUOTED),
+    "Höchstdauer": re.compile(r"0*[1-9][0-9]* s"),
+}
+
+
+def header_problems(kind, text, sign):
+    """Die Form des Testkopfs (R-14.3 bis R-14.5), wie `crescc test` und `cresc test` sie verlangen:
+    die Kommentarzeilen am Anfang der Datei, jeder Schlüssel höchstens einmal."""
+    values, problems = {}, []
+    for line in text.splitlines():
+        if not line.startswith(sign):
+            break
+        line = line[len(sign):].strip()
+        key = next((k for k in HEADER_KEYS if line.startswith(k + ":")), None)
+        if key in values:
+            problems.append(f"the header has '{key}' twice")
+        if key:
+            values[key] = line[len(key) + 1:].strip()
+    if "Regel" not in values:
+        problems.append("the header has no line 'Regel: …'")
+    elif kind == "rejected" and not re.match(r"R-\d+\.\d+(?=[,\s]|$)", values["Regel"]):
+        problems.append("'Regel' of a rejected test does not begin with a rule such as R-4.7")
+    if kind == "rejected" and not re.match(r"(genau|je) ein Fehler", values.get("Erwartet", "")):
+        problems.append("'Erwartet' of a rejected test does not begin with 'genau ein Fehler' or 'je ein Fehler'")
+    if kind == "runtime":
+        modes = {"Erwartet (debug)", "Erwartet (release)"} & values.keys()
+        if len(modes) != (0 if "Erwartet" in values else 2):
+            problems.append("a runtime test needs either 'Erwartet: …' or one expectation for each mode")
+        for key, value in values.items():
+            form = RUNTIME_VALUE.get(key.split(" ")[0])
+            if form and not form.fullmatch(value):
+                problems.append(f"'{key}' does not have the form of R-14.5: {value}")
+    return problems
+
+
 def check_unit(path, kind, sources, header, files):
     """Prüft einen Konformitätstest, soweit das ohne Implementierung geht."""
     problems, ambiguities = [], []
@@ -390,9 +430,7 @@ def check_unit(path, kind, sources, header, files):
         problems.append(f"expected one 'FEHLER' marker, found {len(markers)}")
     if kind != "rejected" and markers:
         problems.append(f"test in '{kind}' contains a 'FEHLER' marker")
-    head = "\n".join(header.read_text(encoding="utf-8").splitlines()[:8])
-    if kind == "runtime" and not re.search(r"^(//|#) Erwartet( \((debug|release)\))?: ", head, re.M):
-        problems.append("runtime test is missing the 'Erwartet: …' header")
+    problems.extend(header_problems(kind, header.read_text(encoding="utf-8"), "#" if header.suffix == ".yaml" else "//"))
     return problems[:6], ambiguities
 
 

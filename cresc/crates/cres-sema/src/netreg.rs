@@ -4,7 +4,7 @@
 //! in einen Zwischenspeicher; dort liegt jede Version wie in einem Verzeichnis im Dateisystem.
 
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{Ipv4Addr, TcpStream, ToSocketAddrs};
+use std::net::{IpAddr, TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -14,9 +14,13 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_REDIRECTS: usize = 5;
 const ZERO: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
-/// Ist der Eintrag `registry` eine Adresse statt eines Pfads? (R-11.32)
+/// Nennt der Text eine Adresse statt eines Ordners? `schema://` nach RFC 3986 mit mindestens zwei
+/// Zeichen, damit `C://ordner` ein Pfad bleibt (R-11.32)
 pub fn is_url(text: &str) -> bool {
-    text.starts_with("https://") || text.starts_with("http://")
+    let Some((scheme, _)) = text.split_once("://") else { return false };
+    scheme.len() >= 2
+        && scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+        && scheme.bytes().all(|b| b.is_ascii_alphanumeric() || b"+-.".contains(&b))
 }
 
 struct Url {
@@ -38,12 +42,10 @@ impl Url {
 }
 
 fn parse_url(text: &str) -> Result<Url, String> {
-    let (https, rest) = if let Some(r) = text.strip_prefix("https://") {
-        (true, r)
-    } else if let Some(r) = text.strip_prefix("http://") {
-        (false, r)
-    } else {
-        return Err(format!("{text}: the URL must begin with https:// or http://"));
+    let (https, rest) = match text.split_once("://") {
+        Some((s, r)) if s.eq_ignore_ascii_case("https") => (true, r),
+        Some((s, r)) if s.eq_ignore_ascii_case("http") => (false, r),
+        _ => return Err(format!("{text}: the URL must begin with https:// or http://")),
     };
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let authority = &rest[..end];
@@ -78,23 +80,29 @@ fn parse_url(text: &str) -> Result<Url, String> {
     let port = if port_text.is_empty() {
         if https { 443 } else { 80 }
     } else {
+        // parse nähme auch ein + davor
         match port_text.parse::<u16>() {
-            Ok(p) if !port_text.starts_with('0') || port_text == "0" => p,
+            Ok(p) if port_text.starts_with(|c: char| c.is_ascii_digit()) && (!port_text.starts_with('0') || port_text == "0") => p,
             _ => return Err(format!("{text}: invalid port")),
         }
     };
-    if path.bytes().any(|b| b <= 32 || b == 127) {
+    if host.bytes().chain(path.bytes()).any(|b| b <= 32 || b == 127) {
         return Err(format!("{text}: the URL contains spaces or control characters"));
     }
     Ok(Url { https, host: host.to_ascii_lowercase(), port, path })
 }
 
 fn is_loopback(host: &str) -> bool {
-    host == "localhost" || host == "::1" || host.parse::<Ipv4Addr>().is_ok_and(|a| a.is_loopback())
+    host == "localhost" || host.parse::<IpAddr>().is_ok_and(|a| a.is_loopback())
 }
 
-/// Prüft eine Adresse aus `registry` oder `CRES_REGISTRY` und liefert sie ohne `/` am Ende.
+/// Prüft eine Adresse aus `registry` oder `CRES_REGISTRY`; liefert sie mit Schema und Rechner in
+/// Kleinbuchstaben, ohne den üblichen Port und ohne `/` am Ende: eine Adresse, eine Schreibweise.
 pub fn check_base(text: &str) -> Result<String, String> {
+    let scheme = text.split_once("://").map_or("", |(s, _)| s);
+    if !scheme.eq_ignore_ascii_case("https") && !scheme.eq_ignore_ascii_case("http") {
+        return Err(format!("{text}: the URL must begin with https:// or http://"));
+    }
     let url = parse_url(text).map_err(|_| format!("{text}: invalid URL"))?;
     if !url.https && !is_loopback(&url.host) {
         return Err(format!("{text}: http:// is only allowed for a registry on this machine (loopback); use https://"));
@@ -102,7 +110,7 @@ pub fn check_base(text: &str) -> Result<String, String> {
     if text.contains('?') || text.contains('#') {
         return Err(format!("{text}: the registry URL must not contain a query or fragment"));
     }
-    Ok(text.trim_end_matches('/').to_string())
+    Ok(format!("{}{}", url.origin(), url.path).trim_end_matches('/').to_string())
 }
 
 // ---------------------------------------------------------------- HTTP/1.1 GET
@@ -232,6 +240,8 @@ fn resolve(base: &Url, location: &str) -> String {
     format!("{}{dir}{location}", base.origin())
 }
 
+/// Liest eine Adresse und folgt höchstens fünf Weiterleitungen (R-11.33), zu `http` nur von `http`
+/// auf diesem Rechner nach `http` auf diesem Rechner
 fn get(url: &str, trust: &[native_tls::Certificate]) -> Fetch {
     let mut current = url.to_string();
     for _ in 0..=MAX_REDIRECTS {
@@ -245,11 +255,14 @@ fn get(url: &str, trust: &[native_tls::Certificate]) -> Fetch {
         };
         if matches!(status, 301 | 302 | 303 | 307 | 308) {
             if let Some((_, loc)) = headers.iter().find(|(k, _)| k == "location") {
-                let next = resolve(&u, loc);
-                if u.https && !next.starts_with("https://") {
-                    return Fetch::Unreachable(format!("{current}: refusing redirect from https to http"));
+                let Ok(next) = parse_url(&resolve(&u, loc)) else {
+                    return Fetch::Bad(format!("{current}: redirect to an invalid address"));
+                };
+                let text = format!("{}{}", next.origin(), next.path);
+                if !next.https && (u.https || !is_loopback(&next.host)) {
+                    return Fetch::Bad(format!("{current}: refusing redirect to {text}"));
                 }
-                current = next;
+                current = text;
                 continue;
             }
         }
@@ -260,7 +273,7 @@ fn get(url: &str, trust: &[native_tls::Certificate]) -> Fetch {
             _ => Fetch::Bad(format!("{current}: HTTP {status}")),
         };
     }
-    Fetch::Unreachable(format!("{url}: too many redirects"))
+    Fetch::Bad(format!("{url}: too many redirects"))
 }
 
 // ---------------------------------------------------------------- Protokoll (R-11.34)
@@ -350,15 +363,67 @@ fn cache_root() -> Result<PathBuf, String> {
     Err("No cache directory: set CRES_CACHE".into())
 }
 
-/// Ordnername einer Adresse im Zwischenspeicher
+/// Ordnername einer Adresse im Zwischenspeicher: lesbar durch ihren Anfang, eindeutig durch ihre
+/// Prüfsumme
 pub fn site_name(base: &str) -> String {
-    base.chars().map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' { c } else { '_' }).collect()
+    let start: String =
+        base.chars().take(100).map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' { c } else { '_' }).collect();
+    format!("{start}-{}", &sha256_hex(base.as_bytes())[..16])
 }
 
-fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
-    let tmp = path.with_extension(format!("tmp{}", std::process::id()));
-    std::fs::write(&tmp, data)?;
-    std::fs::rename(&tmp, path)
+/// Unter Windows halten andere Programme frisch geschriebene Dateien mitunter kurz offen
+const ATTEMPTS: usize = 40;
+const PAUSE: Duration = Duration::from_millis(25);
+
+/// Legt das Protokoll im Zwischenspeicher ab. Compiler, die zugleich laufen, schreiben dieselbe
+/// Datei, und unter Windows scheitert das Ersetzen, solange ein anderer sie liest.
+fn store_log(site: &Path, path: &Path, text: &str) -> Result<(), String> {
+    let part = |i: usize| path.with_extension(format!("tmp{}-{i}", std::process::id()));
+    for i in 0..ATTEMPTS {
+        if std::fs::read_to_string(path).is_ok_and(|now| now.starts_with(text)) {
+            return Ok(());
+        }
+        let tmp = part(i);
+        if std::fs::create_dir_all(site).is_ok() && std::fs::write(&tmp, text).is_ok() && std::fs::rename(&tmp, path).is_ok() {
+            return Ok(());
+        }
+        let _ = std::fs::remove_file(&tmp);
+        std::thread::sleep(PAUSE);
+    }
+    Err(format!("Could not write the cached log {}", registry_slash(path)))
+}
+
+/// Legt unter `parent` einen neuen Ordner an, dessen Name mit `prefix` beginnt.
+fn fresh(parent: &Path, prefix: &str) -> std::io::Result<PathBuf> {
+    let mut i = 0;
+    loop {
+        let dir = parent.join(format!("{prefix}{i}"));
+        match std::fs::create_dir(&dir) {
+            Ok(()) => return Ok(dir),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => i += 1,
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+/// Verschiebt den vollständigen Ordner `part` nach `dir`. War ein anderer Compiler schneller, gilt
+/// seine Fassung; ein Ordner ohne `cres.yaml` ist ein Rest und wird ersetzt.
+fn place(part: &Path, dir: &Path) -> bool {
+    let complete = || dir.join("cres.yaml").is_file();
+    for _ in 0..ATTEMPTS {
+        if dir.exists() && !complete() {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+        if !dir.exists() && std::fs::rename(part, dir).is_ok() {
+            return true;
+        }
+        if complete() {
+            let _ = std::fs::remove_dir_all(part);
+            return true;
+        }
+        std::thread::sleep(PAUSE);
+    }
+    false
 }
 
 fn crlf_to_lf(bytes: &[u8]) -> Vec<u8> {
@@ -375,10 +440,24 @@ fn crlf_to_lf(bytes: &[u8]) -> Vec<u8> {
     out
 }
 
+/// Ein Pfad mit `/` unterhalb der Version: keine leeren Teile, kein `.` und `..`, kein `\`, kein
+/// `:` und keine Steuerzeichen (R-11.29)
 fn valid_rel_path(p: &str) -> bool {
-    let segs: Vec<&str> = p.split('/').collect();
-    (p == "cres.yaml" || p.ends_with(".cres"))
-        && segs.iter().all(|s| !s.is_empty() && *s != "." && *s != ".." && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b)))
+    p.split('/').all(|s| !s.is_empty() && s != "." && s != "..") && !p.bytes().any(|b| b < 32 || b == 127 || b == b'\\' || b == b':')
+}
+
+/// In einer Adresse steht jedes Byte außer Buchstaben, Ziffern und `-._~/` als `%` mit zwei
+/// Hexziffern (R-11.33).
+fn encode_path(p: &str) -> String {
+    let mut out = String::new();
+    for b in p.bytes() {
+        if b.is_ascii_alphanumeric() || b"-._~/".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
 }
 
 pub struct NetRegistry {
@@ -437,8 +516,7 @@ impl NetRegistry {
                         }
                     }
                     if cached.as_deref() != Some(text.as_str()) {
-                        std::fs::create_dir_all(&self.site).map_err(|e| format!("{}: {e}", registry_slash(&self.site)))?;
-                        write_atomic(&path, text.as_bytes()).map_err(|e| format!("{}: {e}", registry_slash(&path)))?;
+                        store_log(&self.site, &path, &text)?;
                     }
                     entries
                 }
@@ -473,17 +551,27 @@ impl NetRegistry {
         Ok(Some(out))
     }
 
-    /// Ordner einer Version im Zwischenspeicher, wenn nötig geladen; `None`, wenn sie fehlt.
+    /// Ordner einer Version im Zwischenspeicher, wenn nötig geladen; `None`, wenn sie fehlt. Ist das
+    /// Protokoll schon gelesen, muss auch eine gespeicherte Version dazu passen (R-11.36); mit
+    /// `cres.lock` wird es dafür nicht geladen, dort gilt die Prüfsumme der Sperrdatei.
     pub fn version_dir(&mut self, name: &str, v: Version) -> Result<Option<PathBuf>, String> {
         let dir = self.site.join(name).join(v.to_string());
-        if dir.join("cres.yaml").is_file() {
+        let cached = dir.join("cres.yaml").is_file();
+        if cached && self.log.is_none() {
             return Ok(Some(dir));
         }
         let Some(sum) = self.ensure_log()?.iter().find(|e| e.publish && e.name == name && e.version == v).map(|e| e.checksum.clone())
         else {
             return Ok(None);
         };
-        self.download(name, v, &sum, &dir)?;
+        if !cached {
+            self.download(name, v, &sum, &dir)?;
+        } else if registry::checksum(&dir).ok() != Some(sum) {
+            return Err(format!(
+                "The cached copy of {name} {v} does not match the checksum in the registry log; delete the directory {}",
+                registry_slash(&dir)
+            ));
+        }
         Ok(Some(dir))
     }
 
@@ -502,44 +590,48 @@ impl NetRegistry {
         if format!("sha256:{}", sha256_hex(manifest.as_bytes())) != sum {
             return Err(format!("The manifest of {name} {v} does not match the checksum in the registry log"));
         }
-        let parent = dir.parent().unwrap_or(dir).to_path_buf();
-        let part = parent.join(format!(".part-{v}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&part);
-        let io = |e: std::io::Error| format!("{}: {e}", registry_slash(&part));
-        let mut has_yaml = false;
+        let mut files: Vec<(&str, &str)> = Vec::new();
         for line in manifest.split_terminator('\n') {
-            let (hex, rel) = match line.split_once("  ") {
-                Some((h, r)) if is_hex64(h) && valid_rel_path(r) => (h, r),
+            match line.split_once("  ") {
+                Some((h, r)) if is_hex64(h) && valid_rel_path(r) => files.push((h, r)),
                 _ => return Err(format!("The manifest of {name} {v} is malformed")),
-            };
-            has_yaml |= rel == "cres.yaml";
-            let body = self.fetch(format!("{at}/files/{rel}"), &format!("{rel} of {name} {v}"))?;
-            if sha256_hex(&crlf_to_lf(&body)) != hex {
-                return Err(format!("{rel} of {name} {v} does not match its manifest"));
             }
-            let target = part.join(rel);
-            std::fs::create_dir_all(target.parent().unwrap_or(&part)).map_err(io)?;
-            std::fs::write(&target, &body).map_err(io)?;
         }
-        if !has_yaml {
-            let _ = std::fs::remove_dir_all(&part);
+        if !files.iter().any(|(_, rel)| *rel == "cres.yaml") {
             return Err(format!("The manifest of {name} {v} lists no cres.yaml"));
         }
-        // die Prüfsumme des Ordners muss die aus dem Protokoll sein (R-11.29)
-        match registry::checksum(&part) {
-            Ok(s) if s == sum => {}
-            _ => {
-                let _ = std::fs::remove_dir_all(&part);
-                return Err(format!("{name} {v} does not match the checksum in the registry log"));
+        // Alles laden und prüfen, bevor etwas in den Zwischenspeicher kommt
+        let mut bodies = Vec::new();
+        for (hex, rel) in &files {
+            let body = self.fetch(format!("{at}/files/{}", encode_path(rel)), &format!("{rel} of {name} {v}"))?;
+            if sha256_hex(&crlf_to_lf(&body)) != *hex {
+                return Err(format!("{rel} of {name} {v} does not match its manifest"));
             }
+            bodies.push(body);
         }
-        if std::fs::rename(&part, dir).is_err() {
+        // in einem vorläufigen Ordner zusammenstellen und erst dann an den Platz verschieben (R-11.35)
+        let failed = || format!("Could not store {name} {v} in {}", registry_slash(dir));
+        let parent = dir.parent().unwrap_or(dir);
+        let part = std::fs::create_dir_all(parent).and_then(|()| fresh(parent, &format!(".part-{v}-"))).map_err(|_| failed())?;
+        let write = |rel: &str, body: &[u8]| -> std::io::Result<()> {
+            let target = part.join(rel);
+            std::fs::create_dir_all(target.parent().unwrap_or(&part))?;
+            std::fs::write(&target, body)
+        };
+        let result = if files.iter().zip(&bodies).any(|((_, rel), body)| write(rel, body).is_err()) {
+            Err(failed())
+        } else if registry::checksum(&part).ok().as_deref() != Some(sum) {
+            // die Prüfsumme des Ordners muss die aus dem Protokoll sein (R-11.29)
+            Err(format!("{name} {v} does not match the checksum in the registry log"))
+        } else if !place(&part, dir) {
+            Err(failed())
+        } else {
+            Ok(())
+        };
+        if result.is_err() {
             let _ = std::fs::remove_dir_all(&part);
-            if !dir.join("cres.yaml").is_file() {
-                return Err(format!("Could not store {name} {v} in {}", registry_slash(dir)));
-            }
         }
-        Ok(())
+        result
     }
 }
 
@@ -570,9 +662,29 @@ mod tests {
 
     #[test]
     fn bases() {
-        assert!(check_base("https://example.org/reg/").is_ok());
-        assert!(check_base("http://127.0.0.1:8080").is_ok());
-        assert!(check_base("http://example.org").is_err());
-        assert_eq!(site_name("https://localhost:8443"), "https___localhost_8443");
+        assert_eq!(check_base("HTTPS://Example.org:443/Reg//").unwrap(), "https://example.org/Reg");
+        assert_eq!(check_base("http://127.0.0.1:8080").unwrap(), "http://127.0.0.1:8080");
+        assert_eq!(check_base("http://[0:0:0:0:0:0:0:1]:80/").unwrap(), "http://[0:0:0:0:0:0:0:1]");
+        for bad in ["http://example.org", "http://127.0.0.1:+80", "https://a:080/", "https://a b/", "ftp://127.0.0.1/", "https://a/?q"] {
+            assert!(check_base(bad).is_err(), "{bad}");
+        }
+        assert!(is_url("ftp://x") && is_url("HTTP://x") && is_url("a+b://x"));
+        assert!(!is_url("C://x") && !is_url("../reg") && !is_url("/a/b://x"));
+    }
+
+    #[test]
+    fn site_names() {
+        assert_eq!(site_name("https://localhost:8443"), format!("https___localhost_8443-{}", &sha256_hex(b"https://localhost:8443")[..16]));
+        assert_ne!(site_name("http://127.0.0.1:1/team/x"), site_name("http://127.0.0.1:1/team_x"));
+        assert_eq!(site_name(&format!("https://a/{}", "x".repeat(300))).len(), 117);
+    }
+
+    #[test]
+    fn paths() {
+        assert_eq!(encode_path("src/a b/Größe+1.cres"), "src/a%20b/Gr%C3%B6%C3%9Fe%2B1.cres");
+        assert!(valid_rel_path("c/tiny.c") && valid_rel_path("src/Mein Typ.cres"));
+        for bad in ["", "/a", "a//b", "a/", "../a", "a/./b", "a\\b", "C:/a", "a\tb"] {
+            assert!(!valid_rel_path(bad), "{bad}");
+        }
     }
 }

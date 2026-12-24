@@ -1,5 +1,5 @@
 // Konformitätstest Kapitel 8 – muss abgelehnt werden.
-// Regel: V-3, R-4.49, R-5.3
+// Regel: R-5.3, V-3, R-4.49
 // Aussage: R-4.49/m
 // Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (P: aus t.i wird nicht verschoben).
 // Erzeugt von cres-compiler/combos.py (M55), Fall local/elem/move/obj/none.

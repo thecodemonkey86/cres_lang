@@ -60,7 +60,7 @@ Vor den Tests eines Kapitels mit einem Ordner `native/` übersetzt der Testlauf 
 
 Threads (Kapitel 16): Jeder Cres-Thread ist ein Thread des Betriebssystems mit eigenem Interpreter (`cres-interp/src/sync.rs`). Die Werte des Interpreters sind nicht threadfest; deshalb führt nur der Thread Cres-Code aus, der die Sperre des gemeinsamen Zustands hält (`world.rs`), und gibt sie beim Warten und regelmäßig bei Aufrufen und Schleifendurchläufen ab. Threads laufen hier also nicht parallel, anders als in Programmen aus `crescc`. Pools und begrenzte Bereiche halten ihre wartenden Aufgaben im gemeinsamen Zustand; endet eine Aufgabe, läuft die nächste im selben Thread des Betriebssystems. Ein Test mit `cres.sync` läuft dreimal je Modus, und die Invariantenprüfung von `--check-invariants` gilt nur für Programme ohne `cres.sync`.
 
-Ein Programm ausführen; die Eingabe ist eine Datei oder ein Projektverzeichnis. `Console::readLine()` liest bei Bedarf von der Standardeingabe, auch aus einer Pipe oder Datei. Argumente nach dem zweiten `--` gehen an das Programm.
+Ein Programm ausführen; die Eingabe ist eine Datei oder ein Projektverzeichnis. `Console::readLine()` liest bei Bedarf von der Standardeingabe, auch aus einer Pipe oder Datei. Argumente nach dem zweiten `--` gehen an das Programm; ohne dieses `--` nur Wörter, die nicht mit `-` beginnen. `cresc --help` zeigt alle Befehle, `cresc --version` die Version. `check` schreibt Warnungen auf die Standardausgabe, `run` und `lock` auf die Standardfehlerausgabe (R-8.1).
 
 ```
 cargo run -- run DATEI.cres|PROJEKTVERZEICHNIS -- eins zwei

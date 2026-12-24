@@ -3,12 +3,15 @@
 // Compiler im selben Prozess; Laufzeittests werden in beiden Modi zu C erzeugt, mit dem
 // C-Compiler übersetzt und in einem frischen, leeren Arbeitsverzeichnis ausgeführt (V-14.3).
 //
-// Ein abgelehnter Test ist bestanden, wenn alle Fehler in der markierten Zeile liegen und
-// einer davon die erste Regel aus dem Testkopf nennt, als Hauptregel oder als Begründung
-// (bei Syntaxfehlern zählt nur die Zeile). Ein akzeptierter Test ist bestanden, wenn es keine
-// Fehler gibt und Warnungen genau in den mit `WARNUNG` markierten Zeilen.
+// Ein abgelehnter Test ist bestanden, wenn sein Fehler in der markierten Zeile liegt und die
+// erste Regel aus dem Testkopf nennt, als Hauptregel oder als Begründung; mehrere Fehler oder
+// einen Syntaxfehler muss der Kopf ankündigen. Ein akzeptierter Test ist bestanden, wenn es
+// keine Fehler gibt und Warnungen genau in den mit `WARNUNG` markierten Zeilen. Ein Test, dessen
+// Kopf oder Marken nicht die Form aus R-14.3 bis R-14.5 haben, ist nicht bestanden: Sonst
+// prüfte er womöglich nichts, ohne dass es jemand merkt.
 package compiler.driver;
 
+using cres.core.Exception;
 using cres.env.Env;
 using cres.io.File;
 using cres.hash.Sha256;
@@ -68,6 +71,29 @@ public:
     string[] stderrContains = [];
     // Fehler beim Bauen: das Programm lässt sich in diesem Modus nicht bauen (R-15.12)
     bool buildError = false;
+}
+
+// Der Kopf oder die Marken eines Tests haben nicht die verlangte Form
+class Malformed : Exception {
+public:
+    constructor(string message) : base(message) { }
+}
+
+// Kopf eines Tests (R-14.3 bis R-14.5): die Kommentarzeilen am Anfang der Datei
+class Header {
+public:
+    // erste Regel eines abgelehnten Tests, sonst leer
+    string rule = "";
+    // "je ein Fehler …": Die markierte Zeile hat mehrere Fehler
+    bool several = false;
+    // Der erwartete Fehler ist ein Syntaxfehler oder ein Fehler einer Direktive
+    bool syntax = false;
+    // Erwartung eines Laufzeittests im Debug- und im Releasemodus
+    Expect[] expect = [new Expect(), new Expect()];
+    string[] args = [];
+    string input = "";
+    // V-14.4: Höchstdauer eines Laufs in Sekunden, 0 ohne Grenze
+    i64 limit = 0;
 }
 
 class Marker {
@@ -211,11 +237,22 @@ public:
 
 private:
     own Outcome execute(Unit u) mut {
-        Outcome o = judge(u);
+        Outcome o = examine(u);
         if (o.kind == 0 && u.kind == "runtime" && runtime) {
-            o = runRuntime(u);
+            Header h = readHeader(u);
+            o = runRuntime(u, h);
         }
         return o;
+    }
+
+    // Form des Tests, dann Annahme, Ablehnung und Warnungen; nichts wird ausgeführt
+    own Outcome examine(Unit u) {
+        try {
+            Header h = readHeader(u);
+            return judge(u, h);
+        } catch (Malformed e) {
+            return new Outcome(1, "Malformed test: " + e.message);
+        }
     }
 
     // Ein Laufzeittest, dessen Ergebnis von der Zeit abhängt (Zeitgrenzen, Warten, Dauern),
@@ -264,7 +301,7 @@ private:
         if (interp || prebuilt.length == 0) {
             return;
         }
-        if (judge(u).kind != 0) {
+        if (examine(u).kind != 0) {
             return;
         }
         for (i64 mode = 0; mode < 2; mode++) {
@@ -333,7 +370,7 @@ private:
                 i64? at = i64::tryParse(parts[0]);
                 i64? kind = i64::tryParse(parts[1]);
                 if (at != null && kind != null && at >= 0 && at < all.length) {
-                    outcomes[at] = new Outcome(cast<i32>(kind), unquote(parts[2]));
+                    outcomes[at] = new Outcome(cast<i32>(kind), unquote(parts[2]) ?? parts[2]);
                 }
             }
         }
@@ -402,6 +439,14 @@ private:
         return pa.length < pb.length;
     }
 
+    // Heißt die Datei nur bis auf Groß- und Kleinschreibung wie eine Quelldatei oder eine
+    // Projektdatei? Dann liest sie kein Compiler (R-11.1, R-11.13), und der Test fiele still weg
+    static bool misnamed(string path) {
+        string name = Path::fileName(path);
+        string lower = name.toLower();
+        return (lower.endsWith(".cres") && !name.endsWith(".cres")) || (lower == "cres.yaml" && name != "cres.yaml");
+    }
+
     static Unit[] units(string root) {
         string[] all = [];
         walk(root, mut all);
@@ -416,7 +461,8 @@ private:
         }
         Unit[] out = [];
         for (string p : all) {
-            if (Path::extension(p) != "cres") {
+            bool odd = misnamed(p);
+            if (!odd && Path::extension(p) != "cres") {
                 continue;
             }
             bool inProject = false;
@@ -425,7 +471,7 @@ private:
                     inProject = true;
                 }
             }
-            if (!inProject) {
+            if (odd || !inProject) {
                 Unit u = new Unit(p, chapterOf(p, root), parentName(p), p);
                 u.files.push(p);
                 out.push(u);
@@ -490,27 +536,220 @@ private:
         return false;
     }
 
-    // erste Regel aus der Kopfzeile `Regel:` (R-14.4), "" wenn keine
-    static string headerRule(string header) {
-        string[] lines = fileLines(header);
-        for (i64 i = 0; i < lines.length && i < 6; i++) {
-            string l = lines[i];
-            string rest = "";
-            if (l.startsWith("// Regel: ")) {
-                rest = l.substring(10, l.length);
-            } else if (l.startsWith("# Regel: ")) {
-                rest = l.substring(9, l.length);
-            } else {
+    // ================================================================ Testkopf
+
+    static bool allDigits(string s) {
+        for (i64 i = 0; i < s.length; i++) {
+            if (s[i] < '0' || s[i] > '9') {
+                return false;
+            }
+        }
+        return s.length > 0;
+    }
+
+    // Wörter des Texts, getrennt durch Leerzeichen und Tabulatoren
+    static string[] words(string text) {
+        string[] out = [];
+        for (string w : text.replace("\t", " ").split(" ")) {
+            if (w.length > 0) {
+                out.push(w);
+            }
+        }
+        return out;
+    }
+
+    // Regelnummer R-n.m am Anfang des Texts, dahinter das Ende, ein Komma oder Leerraum; sonst ""
+    static string firstRule(string text) {
+        string[] all = words(text.replace(",", " "));
+        if (all.length == 0 || !all[0].startsWith("R-")) {
+            return "";
+        }
+        string[] parts = all[0].substring(2, all[0].length).split(".");
+        return parts.length == 2 && allDigits(parts[0]) && allDigits(parts[1]) ? all[0] : "";
+    }
+
+    // Text in doppelten Anführungszeichen mit den Folgen \n, \r, \t, \\ und \"; null, wenn er
+    // diese Form nicht hat
+    static string? unquote(string text) {
+        string s = text.trim();
+        if (!s.startsWith("\"")) {
+            return null;
+        }
+        StringBuilder out = new StringBuilder();
+        i64 i = 1;
+        while (i < s.length) {
+            char c = s[i];
+            i++;
+            if (c == '"') {
+                return i == s.length ? out.toString() : null;
+            }
+            if (c == '\\') {
+                char e = i < s.length ? s[i] : ' ';
+                i++;
+                if (e == 'n') {
+                    c = '\n';
+                } else if (e == 'r') {
+                    c = '\r';
+                } else if (e == 't') {
+                    c = '\t';
+                } else if (e == '\\' || e == '"') {
+                    c = e;
+                } else {
+                    return null;
+                }
+            }
+            out.append(c.toString());
+        }
+        return null;
+    }
+
+    // Teilt den Text an jedem ; außerhalb von Anführungszeichen
+    static string[] expectParts(string spec) {
+        string[] out = [];
+        i64 start = 0;
+        bool quoted = false;
+        for (i64 i = 0; i < spec.length; i++) {
+            char c = spec[i];
+            if (c == '\\' && quoted) {
+                i++;
+            } else if (c == '"') {
+                quoted = !quoted;
+            } else if (c == ';' && !quoted) {
+                out.push(spec.substring(start, i).trim());
+                start = i + 1;
+            }
+        }
+        out.push(spec.substring(start, spec.length).trim());
+        return out;
+    }
+
+    static own Expect parseExpect(string spec) {
+        Expect e = new Expect();
+        e.given = true;
+        for (string part : expectParts(spec)) {
+            bool known = false;
+            if (part.startsWith("Ausgabe ")) {
+                string? text = unquote(part.substring(8, part.length));
+                known = text != null && e.stdout == null;
+                e.stdout = text;
+            } else if (part.startsWith("Exit-Code ")) {
+                string number = part.substring(10, part.length);
+                i32? code = allDigits(number.startsWith("-") ? number.substring(1, number.length) : number) ? i32::tryParse(number) : null;
+                known = code != null && e.exit == null;
+                e.exit = code;
+            } else if (part.startsWith("Fehlerausgabe enthält ")) {
+                string? text = unquote(part.substring(22, part.length));
+                if (text != null) {
+                    e.stderrContains.push(text);
+                    known = true;
+                }
+            } else if (part == "Fehler beim Bauen") {
+                e.buildError = true;
+                known = true;
+            }
+            if (!known) {
+                throw new Malformed("'Erwartet' contains something unknown: " + part);
+            }
+        }
+        return e;
+    }
+
+    // Liest und prüft Kopf und Marken eines Tests; wirft Malformed
+    static own Header readHeader(Unit u) {
+        if (misnamed(u.path)) {
+            throw new Malformed("The name must be in lower case (.cres, cres.yaml)");
+        }
+        if (!isTestKind(u.kind)) {
+            throw new Malformed("A test lies directly in accepted, rejected or runtime");
+        }
+        Header h = new Header();
+        string sign = Path::extension(u.header) == "yaml" ? "#" : "//";
+        string[] keys = ["Regel", "Erwartet", "Erwartet (debug)", "Erwartet (release)", "Argumente", "Eingabe", "Höchstdauer"];
+        string[] seen = [];
+        for (string raw : fileLines(u.header)) {
+            if (!raw.startsWith(sign)) {
+                break;
+            }
+            string line = raw.substring(sign.length, raw.length).trim();
+            string key = "";
+            for (string k : keys) {
+                if (line.startsWith(k + ":")) {
+                    key = k;
+                }
+            }
+            if (key.length == 0) {
                 continue;
             }
-            string first = rest.split(",")[0].trim();
-            if (!first.startsWith("R-")) {
-                return "";
+            string value = line.substring(key.length + 1, line.length).trim();
+            if (seen.contains(key)) {
+                throw new Malformed("The header has '" + key + "' twice");
             }
-            return first.split(" ")[0];
+            seen.push(key);
+            if (u.kind == "rejected") {
+                if (key == "Regel") {
+                    h.rule = firstRule(value);
+                    if (h.rule.length == 0) {
+                        throw new Malformed("'Regel' of a rejected test begins with the rule of the expected error, such as R-4.7");
+                    }
+                } else if (key == "Erwartet") {
+                    h.several = value.startsWith("je ein Fehler");
+                    h.syntax = value.contains("Syntaxfehler");
+                    if (!h.several && !value.startsWith("genau ein Fehler")) {
+                        throw new Malformed("'Erwartet' of a rejected test begins with 'genau ein Fehler' or 'je ein Fehler'");
+                    }
+                }
+            }
+            if (u.kind != "runtime") {
+                continue;
+            }
+            if (key.startsWith("Erwartet")) {
+                for (i64 mode = 0; mode < 2; mode++) {
+                    // nur der Schlüssel des anderen Modus gilt nicht für diesen
+                    if (key != (mode == 0 ? "Erwartet (release)" : "Erwartet (debug)")) {
+                        if (h.expect[mode].given) {
+                            throw new Malformed("The header has two expectations for the same mode");
+                        }
+                        h.expect[mode] = parseExpect(value);
+                    }
+                }
+            } else if (key == "Argumente") {
+                h.args = words(value);
+            } else if (key == "Eingabe") {
+                string? text = unquote(value);
+                if (text == null) {
+                    throw new Malformed("'Eingabe' must be a text in double quotes; \\ stands only before n, r, t, \\ and \"");
+                }
+                h.input = text;
+            } else if (key == "Höchstdauer") {
+                string number = value.endsWith(" s") ? value.substring(0, value.length - 2) : "";
+                h.limit = allDigits(number) && number.length < 10 ? i64::tryParse(number) ?? 0 : 0;
+                if (h.limit == 0) {
+                    throw new Malformed("'Höchstdauer' must be a whole number of seconds from 1, such as 10 s");
+                }
+            }
         }
-        return "";
+        if (!seen.contains("Regel")) {
+            throw new Malformed("The header has no line 'Regel: …'");
+        }
+        bool debugGiven = h.expect[0].given;
+        bool releaseGiven = h.expect[1].given;
+        if (debugGiven != releaseGiven) {
+            throw new Malformed("The header has an expectation for one mode only");
+        }
+        if ((u.kind == "runtime" && !debugGiven) || (u.kind == "rejected" && !seen.contains("Erwartet"))) {
+            throw new Malformed("The header has no line 'Erwartet: …'");
+        }
+        Marker[] marks = markers(u.files[0..], "FEHLER");
+        if (u.kind == "rejected" && marks.length != 1) {
+            throw new Malformed("A rejected test has exactly one line with FEHLER, not " + marks.length.toString());
+        }
+        if (u.kind != "rejected" && marks.length > 0) {
+            throw new Malformed("A test that must compile contains FEHLER at " + marks[0].file + ":" + marks[0].line.toString());
+        }
+        return h;
     }
+
+    // ================================================================ Annahme, Ablehnung, Warnungen
 
     static string show(Diag d) {
         string rules = d.rule;
@@ -532,7 +771,7 @@ private:
         return false;
     }
 
-    own Outcome judge(Unit u) {
+    own Outcome judge(Unit u, Header h) {
         Workspace ws = Workspace::load(u.path, tc.stdDir, false);
         Types tys_p = new Types();
         Program p = Program::build(ws, mut tys_p);
@@ -575,12 +814,11 @@ private:
             return new Outcome(0, "");
         }
         Marker[] marks = markers(u.files[0..], "FEHLER");
-        string rule = headerRule(u.header);
         if (errorCount == 0) {
             return new Outcome(1, "No error reported");
         }
         bool syntax = false;
-        bool ruleOk = rule.length == 0;
+        bool ruleOk = false;
         for (Diag d : c.p.diags) {
             if (d.warning) {
                 continue;
@@ -591,114 +829,22 @@ private:
             if (d.rule == "Syntax") {
                 syntax = true;
             }
-            if (rule.length > 0 && names(d, rule)) {
+            if (names(d, h.rule)) {
                 ruleOk = true;
             }
         }
-        if (syntax || ruleOk) {
-            return new Outcome(0, "");
+        if (h.syntax != syntax || (!syntax && !ruleOk)) {
+            return new Outcome(1, "Expected " + (h.syntax ? "a syntax error" : h.rule) + ", got:\n         " + errors);
         }
-        return new Outcome(1, "Expected " + rule + ", got:\n         " + errors);
+        if (errorCount > 1 && !h.several) {
+            return new Outcome(1, "Expected one error (otherwise the header says 'je ein Fehler'), got:\n         " + errors);
+        }
+        return new Outcome(0, "");
     }
 
     // ================================================================ Laufzeittests
 
-    static string unquote(string text) {
-        string s = text.trim();
-        if (s.length >= 2 && s.startsWith("\"") && s.endsWith("\"")) {
-            s = s.substring(1, s.length - 1);
-        }
-        string out = "";
-        i64 i = 0;
-        while (i < s.length) {
-            char c = s[i];
-            if (c == '\\') {
-                i++;
-                if (i < s.length) {
-                    char e = s[i];
-                    if (e == 'n') {
-                        out = out + "\n";
-                    } else if (e == 't') {
-                        out = out + "\t";
-                    } else if (e == 'r') {
-                        out = out + "\r";
-                    } else {
-                        out = out + e.toString();
-                    }
-                }
-            } else {
-                out = out + c.toString();
-            }
-            i++;
-        }
-        return out;
-    }
-
-    static own Expect parseExpect(string spec) {
-        Expect e = new Expect();
-        e.given = true;
-        for (string raw : spec.split(";")) {
-            string part = raw.trim();
-            if (part.startsWith("Ausgabe ")) {
-                e.stdout = unquote(part.substring(8, part.length));
-            } else if (part.startsWith("Exit-Code ")) {
-                e.exit = i32::tryParse(part.substring(10, part.length).trim());
-            } else if (part.startsWith("Fehlerausgabe enthält ")) {
-                e.stderrContains.push(unquote(part.substring(22, part.length)));
-            } else if (part == "Fehler beim Bauen") {
-                e.buildError = true;
-            }
-        }
-        return e;
-    }
-
-    // Kopfzeile ohne führende // und #
-    static string headerText(string line) {
-        string l = line;
-        while (l.startsWith("//")) {
-            l = l.substring(2, l.length);
-        }
-        while (l.startsWith("#")) {
-            l = l.substring(1, l.length);
-        }
-        return l.trim();
-    }
-
-    own Outcome runRuntime(Unit u) mut {
-        Expect[] exp = [new Expect(), new Expect()];
-        string[] args = [];
-        string input = "";
-        // V-14.4: Höchstdauer eines Laufs in Sekunden, 0 ohne Grenze
-        i64 limit = 0;
-        string[] lines = fileLines(u.header);
-        for (i64 i = 0; i < lines.length && i < 12; i++) {
-            string l = headerText(lines[i]);
-            if (l.startsWith("Erwartet (debug):")) {
-                exp[0] = parseExpect(l.substring(17, l.length));
-            } else if (l.startsWith("Erwartet (release):")) {
-                exp[1] = parseExpect(l.substring(19, l.length));
-            } else if (l.startsWith("Erwartet:")) {
-                exp[0] = parseExpect(l.substring(9, l.length));
-                exp[1] = parseExpect(l.substring(9, l.length));
-            } else if (l.startsWith("Argumente:")) {
-                for (string a : l.substring(10, l.length).split(" ")) {
-                    if (a.trim().length > 0) {
-                        args.push(a.trim());
-                    }
-                }
-            } else if (l.startsWith("Eingabe:")) {
-                input = unquote(l.substring(8, l.length));
-            } else if (l.startsWith("Höchstdauer:")) {
-                string n = l.substring("Höchstdauer:".length, l.length).trim();
-                if (n.endsWith("s")) {
-                    n = n.substring(0, n.length - 1).trim();
-                }
-                i64? x = i64::tryParse(n);
-                if (x != null) {
-                    limit = x;
-                }
-            }
-        }
+    own Outcome runRuntime(Unit u, Header h) mut {
         // Kapitel 16: Ein Test mit Threads muss bei jedem Lauf dasselbe liefern; er läuft dreimal je Modus.
         i64 rounds = 1;
         for (string f : u.files) {
@@ -707,10 +853,7 @@ private:
             }
         }
         for (i64 mode = 0; mode < 2; mode++) {
-            ref Expect e = exp[mode];
-            if (!e.given) {
-                continue;
-            }
+            ref Expect e = h.expect[mode];
             string name = mode == 0 ? "debug" : "release";
             string exe = "";
             bool buildError = e.buildError;
@@ -754,7 +897,7 @@ private:
                 runArgs.push(u.path);
                 runArgs.push("--");
             }
-            for (string a : args) {
+            for (string a : h.args) {
                 runArgs.push(a);
             }
             try {
@@ -787,12 +930,12 @@ private:
                 string dir = Path::join(work, "run-" + runs.toString());
                 Dir::create(dir);
                 Instant started = Instant::now();
-                ProcessResult o = Process::run(exe, runArgs, input, dir);
+                ProcessResult o = Process::run(exe, runArgs, h.input, dir);
                 i64 took = started.elapsed().nanos();
                 Toolchain::removeWork(dir);
                 string problems = "";
-                if (limit > 0 && took > limit * 1000000000) {
-                    problems = problems + "; took " + (took / 1000000000).toString() + "." + (took / 100000000 % 10).toString() + " s, more than " + limit.toString() + " s";
+                if (h.limit > 0 && took > h.limit * 1000000000) {
+                    problems = problems + "; took " + (took / 1000000000).toString() + "." + (took / 100000000 % 10).toString() + " s, more than " + h.limit.toString() + " s";
                 }
                 string? want = e.stdout;
                 if (want != null) {
@@ -890,7 +1033,7 @@ private:
             libDirs.push(builtMarks[i]);
         }
         // M30: wie crescc build in Teilen, mit der Laufzeit und den Teilen aus dem Cache
-        tc.buildParts(text, "test", exe, work, false, libs, libDirs, mut cache);
+        tc.buildParts(text, exe, work, false, libs, libDirs, mut cache);
         if (progKey.length > 0) {
             cache.put("p", progKey, tc.exeName(""), exe);
         }

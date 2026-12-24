@@ -1,6 +1,6 @@
 // Konformitätstest Kapitel 10 – Laufzeitverhalten.
 // Regel: R-7.28, R-10.4, R-10.16
-// Erwartet: Ausgabe "15 7 1 24 8 own borrowed"; Exit-Code 0.
+// Erwartet: Ausgabe "15 7 1 24 8 own borrowed"; Exit-Code 0
 // (Ein Lambda legt einen Parameter vom Typ T auf seinen ganzen Funktionstyp fest. Mit own muss es ein own-Lambda
 // sein, ohne Markierung darf es leihen, und von zwei Varianten bleibt für ein leihendes die ohne own.)
 class Keep<T> {

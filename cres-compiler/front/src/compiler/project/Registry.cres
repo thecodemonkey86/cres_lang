@@ -238,24 +238,36 @@ public:
     // ASCII-Bezeichner und keine Schlüsselwörter (R-11.17, R-11.27)
     static bool validName(string name) {
         string[] parts = name.split(".");
-        if (parts.length != 2) {
+        return parts.length == 2 && asciiName(parts[0]) && asciiName(parts[1]);
+    }
+
+    // Bezeichner aus ASCII-Zeichen, der kein Schlüsselwort ist
+    static bool asciiName(string p) {
+        Lexer words = new Lexer("");
+        if (p.length == 0 || words.isKeyword(p)) {
             return false;
         }
-        Lexer words = new Lexer("");
-        for (string p : parts) {
-            if (p.length == 0 || words.isKeyword(p)) {
+        for (i64 i = 0; i < p.length; i++) {
+            char c = p[i];
+            bool letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
+            bool digit = c >= '0' && c <= '9';
+            if (!letter && !(digit && i > 0)) {
                 return false;
-            }
-            for (i64 i = 0; i < p.length; i++) {
-                char c = p[i];
-                bool letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
-                bool digit = c >= '0' && c <= '9';
-                if (!letter && !(digit && i > 0)) {
-                    return false;
-                }
             }
         }
         return true;
+    }
+
+    // Die Bibliotheken eines Verzeichnisses: seine Ordner mit gültigem Namen, sortiert
+    static string[] libraryNames(string reg) {
+        string[] out = [];
+        for (DirEntry e : Dir::entries(reg)) {
+            if (validName(e.name) && isDir(e)) {
+                out.push(e.name);
+            }
+        }
+        out.sort();
+        return out;
     }
 
     // Die veröffentlichten Versionen einer Bibliothek, aufsteigend

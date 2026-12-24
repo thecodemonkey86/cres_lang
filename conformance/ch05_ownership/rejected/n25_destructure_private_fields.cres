@@ -1,6 +1,6 @@
 // Konformitätstest Kapitel 5 – muss abgelehnt werden.
 // Regel: R-7.2, R-5.25
-// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Felder von Secret sind privat).
+// Erwartet: je ein Fehler an beiden Feldern, in der mit FEHLER markierten Zeile (die Felder von Secret sind privat).
 package conformance.ch05;
 
 class Secret {

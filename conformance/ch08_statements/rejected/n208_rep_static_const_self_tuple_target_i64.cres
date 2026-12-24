@@ -1,7 +1,7 @@
 // Konformitätstest Kapitel 8 – muss abgelehnt werden.
 // Regel: R-8.19, R-8.18, R-5.13, R-8.4
 // Aussage: R-8.18/d, R-5.13/a, R-8.4/b, R-8.4/c, R-8.4/i
-// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (P: statische Konstante).
+// Erwartet: je ein Fehler am Ziel und an den Typen, in der mit FEHLER markierten Zeile (P: statische Konstante).
 // Erzeugt von cres-compiler/combos.py (M55), Fall static_const/self/tuple_target/i64/none.
 using cres.collections.Map;
 

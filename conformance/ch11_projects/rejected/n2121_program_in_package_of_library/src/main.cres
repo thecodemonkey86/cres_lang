@@ -1,0 +1,6 @@
+using tools.A;
+
+i32 main(string[] args) {
+    A a = new A();
+    return 0;
+}

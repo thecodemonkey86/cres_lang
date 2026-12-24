@@ -1,0 +1,12 @@
+# Konformitätstest Kapitel 11 – muss abgelehnt werden.
+# Regel: R-11.15
+# Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Ordner enthält keine cres.yaml).
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+dependencies:
+  - name: tools
+    path: tools   # FEHLER

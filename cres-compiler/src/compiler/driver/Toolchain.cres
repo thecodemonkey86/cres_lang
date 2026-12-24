@@ -14,6 +14,10 @@ using cres.env.Env;
 using cres.env.Os;
 using cres.process.Process;
 using cres.process.ProcessResult;
+using cres.process.ProcessReader;
+using cres.process.Child;
+using cres.encoding.Charset;
+using cres.encoding.Charsets;
 using cres.hash.Sha256;
 using cres.io.SaveFile;
 using cres.io.Console;
@@ -22,6 +26,7 @@ using cres.core.Exception;
 using cres.text.StringBuilder;
 using cres.sync.Thread;
 using cres.sync.Scope;
+using cres.sync.Task;
 using cres.sync.Channel;
 using cres.sync.Sender;
 using cres.sync.Receiver;
@@ -577,14 +582,22 @@ public:
         return obj;
     }
 
-    // Schlüssel eines gebundenen Programms (M30): crescc, Modus, C-Compiler und Laufzeit, die
-    // Texte aller Quelldateien des Arbeitsbereichs und cres.yaml/cres.lock der Projekte
+    // Schalter der Codeerzeugung aus der Umgebung (CGen, CText); sie ändern das Programm
+    static const string[] GEN_SWITCHES = ["CRES_GEN_NOSPEC", "CRES_GEN_NOCOMPACT", "CRES_PART_SIZE"];
+
+    // Schlüssel eines gebundenen Programms (M30): crescc, Modus, Schalter der Codeerzeugung,
+    // C-Compiler und Laufzeit, die Texte aller Quelldateien des Arbeitsbereichs und
+    // cres.yaml/cres.lock der Projekte
     string programKey(Workspace ws, bool release, BuildCache cache) mut {
         StringBuilder b = new StringBuilder();
         string exe = Env::executablePath();
         b.append(keyBase(cache, release) + "|runtime " + runtimeFiles(true));
         b.append("|crescc " + exe + "|" + File::size(exe).toString() + "|" + File::modified(exe).epochNanos().toString());
         b.append("|mode " + (release ? "release" : "debug"));
+        for (string name : GEN_SWITCHES) {
+            string? value = Env::get(name);
+            b.append("|" + name + (value != null ? "=" + value : ""));
+        }
         for (Project p : ws.projects) {
             for (string name : ["cres.yaml", "cres.lock"]) {
                 string path = Path::join(p.dir, name);
@@ -604,8 +617,9 @@ public:
     }
 
     // Übersetzt den C-Code t in Teilen (parallel, fehlende Teile; die übrigen aus dem Cache)
-    // und bindet sie mit der Laufzeit zu exe (M30). libs wie bei link.
-    void buildParts(CText t, string stem, string exe, string dir, bool optimize, string[] libs, string[] libDirs, mut BuildCache cache) mut {
+    // und bindet sie mit der Laufzeit zu exe (M30). libs wie bei link. Quellen und Objekte in dir
+    // heißen unabhängig vom Programm: cl und link lesen Antwortdateien nicht als UTF-8.
+    void buildParts(CText t, string exe, string dir, bool optimize, string[] libs, string[] libDirs, mut BuildCache cache) mut {
         i64 n = t.count();
         string keyStart = cache.on() ? keyBase(cache, optimize) : "";
         string headSum = "";
@@ -620,7 +634,7 @@ public:
         i64[] sizes = [];
         for (i64 k = 0; k < n; k++) {
             string text = n > 1 ? "#include \"cres_head.h\"\n" + t.part(k) : t.head + t.part(0);
-            string name = n > 1 ? stem + "_" + k.toString() : stem;
+            string name = "part_" + k.toString();
             string source = Path::join(dir, name + ".c");
             string key = "";
             if (cache.on()) {
@@ -659,16 +673,14 @@ public:
             }
             args.push(native(sources[k]));
             args.push("/Fo" + native(objs[k]));
-            StringBuilder rsp = new StringBuilder();
+            string[] others = [];
             for (i64 j = 0; j < n; j++) {
                 if (j != k) {
-                    rsp.append("\"" + native(objs[j]) + "\"\n");
+                    others.push(objs[j]);
                 }
             }
-            rsp.append("\"" + native(rt) + "\"\n");
-            string rspFile = Path::join(dir, "objects.rsp");
-            File::writeText(rspFile, rsp.toString());
-            args.push("@" + native(rspFile));
+            others.push(rt);
+            args.push("@" + native(Toolchain::objectList(others, dir)));
             args.push("/Fe" + native(exe));
             args.push("/link");
             args.push("/STACK:16777216");
@@ -776,7 +788,7 @@ public:
                         }
                         string error = "";
                         try {
-                            ProcessResult r = Process::run(cc, argLists[j], "", dir);
+                            ProcessResult r = Toolchain::execute(cc, msvc, argLists[j], dir);
                             if (r.exitCode != 0) {
                                 error = (r.output + r.errorOutput).trim();
                                 if (error.length == 0) {
@@ -801,15 +813,21 @@ public:
         return errors;
     }
 
-    // Bindet Objektdateien zu exe; die Liste steht in einer Antwortdatei (Länge der Befehlszeile)
-    void linkObjects(string[] objs, string exe, string dir, bool optimize, string[] libs, string[] libDirs) {
+    // Antwortdatei mit den Objektdateien objs, die alle in dir liegen: Dort läuft der C-Compiler,
+    // es genügen die Namen ohne Ordner
+    static string objectList(string[] objs, string dir) {
         StringBuilder rsp = new StringBuilder();
         for (string o : objs) {
-            string p = msvc ? native(o) : o.replace("\\", "/");
-            rsp.append("\"" + p + "\"\n");
+            rsp.append("\"" + Path::fileName(o) + "\"\n");
         }
-        string rspFile = Path::join(dir, "objects.rsp");
-        File::writeText(rspFile, rsp.toString());
+        string file = Path::join(dir, "objects.rsp");
+        File::writeText(file, rsp.toString());
+        return file;
+    }
+
+    // Bindet Objektdateien zu exe; die Liste steht in einer Antwortdatei (Länge der Befehlszeile)
+    void linkObjects(string[] objs, string exe, string dir, bool optimize, string[] libs, string[] libDirs) {
+        string rspFile = Toolchain::objectList(objs, dir);
         string[] args = [];
         if (msvc) {
             args = ["/nologo", "@" + native(rspFile), "/Fe" + native(exe)];
@@ -950,16 +968,13 @@ public:
     // Baut die Bibliothek n als gemeinsam genutzte Bibliothek in NativeLib::builtDir (für die
     // Interpreter und für shared: true); symbols sind die Symbole der extern-Deklarationen.
     // Steht dort schon der Bau aus denselben Eingaben, geschieht nichts.
-    void nativeShared(NativeLib n, string projectDir, string[] symbols, BuildCache cache) mut {
+    void nativeShared(NativeLib n, string projectDir, string[] symbols, mut BuildCache cache) mut {
         string outDir = NativeLib::builtDir(projectDir, n.name);
         string key = Sha256::hexText(nativeKey(n, projectDir, cache, true) + "|symbols " + string::join(" ", symbols));
         string stamp = Path::join(outDir, "key.txt");
         string target = Path::join(outDir, libFile(n.name));
-        if (File::exists(stamp) && File::exists(target)) {
-            File f = File::open(stamp);
-            if (f.readAllText() == key) {
-                return;
-            }
+        if (File::exists(stamp) && File::exists(target) && File::readText(stamp) == key) {
+            return;
         }
         string work = freshDir("crescc-native");
         try {
@@ -1019,6 +1034,7 @@ public:
                 }
             }
             File::writeText(stamp, key);
+            cache.stored = true;
         } finally {
             Toolchain::removeWork(work);
         }
@@ -1114,7 +1130,7 @@ public:
                 string projectDir = ws.projects[proj].dir;
                 if (forInterp || n.isShared) {
                     string[] symbols = Toolchain::externSymbols(ws, proj, lib);
-                    nativeShared(n, projectDir, symbols, cache);
+                    nativeShared(n, projectDir, symbols, mut cache);
                 } else {
                     boundLibs.push(n.name);
                     string[] objs = nativeObjects(n, projectDir, mut cache, dir);
@@ -1218,9 +1234,59 @@ private:
         }
     }
 
+    // Startet den C-Compiler in dir und wartet auf ihn. cl schreibt seine Meldungen in der
+    // Codepage der Konsole statt in UTF-8; deshalb liest crescc sie als Bytes.
+    static own ProcessResult execute(string cc, bool msvc, string[] args, string dir) {
+        if (!msvc) {
+            return Process::run(cc, args, "", dir);
+        }
+        Child child = Process::start(cc, args, dir);
+        discard child.takeInput();
+        ProcessReader? output = child.takeOutput();
+        ProcessReader? errors = child.takeErrorOutput();
+        if (output == null || errors == null) {
+            return new ProcessResult(child.wait(), "", "");
+        }
+        // beide zugleich lesen, sonst kann cl an einer vollen Pipe hängen bleiben
+        Task<byte[]> rest = Thread::spawnWith(errors, own (own ProcessReader r) => r.readToEnd());
+        string text = Toolchain::consoleText(output.readToEnd());
+        string errorText = Toolchain::consoleText(rest.join());
+        return new ProcessResult(child.wait(), text, errorText);
+    }
+
+    // Zeichen der Bytes ab 0x80 in den Codepages 437 und 850 (858 bis auf ein Zeichen)
+    static const string CP437 = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u{A0}";
+    static const string CP850 = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿®¬½¼¡«»░▒▓│┤ÁÂÀ©╣║╗╝¢¥┐└┴┬├─┼ãÃ╚╔╩╦╠═╬¤ðÐÊËÈıÍÎÏ┘┌█▄¦Ì▀ÓßÔÒõÕµþÞÚÛÙýÝ¯´\u{AD}±‗¾¶§÷¸°¨·¹³²■\u{A0}";
+
+    // Text aus der Ausgabe eines Programms, das für die Konsole schreibt: UTF-8 oder, wenn sie das
+    // nicht ist, ihre Codepage, soweit hier bekannt; sonst steht U+FFFD für ein Byte ab 0x80
+    static string consoleText(byte[] data) {
+        try {
+            return Charsets::decode(Charset::Utf8, data[0..]);
+        } catch (Exception e) {
+        }
+        string page = "";
+        try {
+            for (char c : Process::run("cmd", ["/c", "chcp"], "", null).output) {
+                page += c >= '0' && c <= '9' ? c.toString() : "";
+            }
+            if (page == "1252") {
+                return Charsets::decode(Charset::Windows1252, data[0..]);
+            }
+        } catch (Exception e) {
+        }
+        string high = page == "437" ? CP437 : (page == "850" || page == "858" ? CP850 : "");
+        StringBuilder b = new StringBuilder();
+        for (byte x : data) {
+            i64 v = cast<i64>(cast<ui8>(x));
+            b.appendChar(v < 128 ? cast<char>(v) : (high.length > 0 ? high[v - 128] : '\u{FFFD}'));
+        }
+        return b.toString();
+    }
+
     own ProcessResult startCompiler(string[] args, string dir) {
         try {
-            return Process::run(cc, args, "", dir);
+            return Toolchain::execute(cc, msvc, args, dir);
         } catch (IOException e) {
             string hint = msvc ? "; run from a developer command prompt (vcvars64.bat) or set CRES_CC" : "; install a C compiler or set CRES_CC";
             throw new ToolchainError("Cannot start the C compiler " + cc + hint + " (" + e.message + ")");

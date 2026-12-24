@@ -1,7 +1,7 @@
 // Konformitätstest Kapitel 8 – muss abgelehnt werden.
 // Regel: R-8.19, R-5.9
 // Aussage: R-8.19/u, R-8.19/r, R-5.24/o
-// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (P: eine Auswahl ist ein berechneter Wert, kein Ort).
+// Erwartet: je ein Fehler für jeden Verstoß, in der mit FEHLER markierten Zeile (P: eine Auswahl ist ein berechneter Wert, kein Ort).
 // Erzeugt von cres-compiler/combos.py (M55), Fall local/choice/range_mut/vec/none.
 using cres.collections.Map;
 

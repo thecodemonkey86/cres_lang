@@ -1,0 +1,10 @@
+# Konformitätstest Kapitel 11 – muss abgelehnt werden.
+# Regel: R-11.13
+# Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (version steht zweimal da).
+name: app
+version: 0.1.0
+version: 0.2.0   # FEHLER
+type: executable
+main: src/main.cres
+sources:
+  - src

@@ -1,7 +1,7 @@
 // Konformitätstest Kapitel 5 – muss abgelehnt werden.
 // Regel: R-5.10 (T-Aufruf)
 // Aussage: R-5.10/a, R-5.10/c
-// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (h ist als Empfänger veränderbar geliehen).
+// Erwartet: je ein Fehler für Lesen und Ändern, in der mit FEHLER markierten Zeile (h ist als Empfänger veränderbar geliehen).
 package conformance.ch05;
 
 class Foo {

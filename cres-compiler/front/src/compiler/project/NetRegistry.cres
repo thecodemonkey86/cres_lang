@@ -14,6 +14,7 @@ using cres.hash.Sha256;
 using cres.collections.Set;
 using cres.net.NetException;
 using cres.net.IpAddress;
+using cres.sync.Thread;
 using compiler.http.Url;
 using compiler.http.Request;
 using compiler.http.Response;
@@ -25,6 +26,74 @@ using cres.sync.Receiver;
 export class RegistryError : Exception {
 public:
     constructor(string message) : base(message) { }
+}
+
+// Pfade der Dateien einer Version im Manifest und in Adressen (R-11.29, R-11.33)
+export class RegistryPath {
+private:
+    static const string HEX = "0123456789ABCDEF";
+    static const string PLAIN = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~/";
+
+    static i64 digit(string c) {
+        return HEX.indexOf(c.toUpper()) ?? -1;
+    }
+
+public:
+    // Ein Pfad mit / unterhalb der Version: keine leeren Teile, kein "." und "..", kein "\",
+    // kein ":" und keine Steuerzeichen
+    static bool valid(string p) {
+        for (string s : p.split("/")) {
+            if (s.length == 0 || s == "." || s == "..") {
+                return false;
+            }
+        }
+        for (char c : p) {
+            if (c < ' ' || cast<i64>(c) == 127 || c == '\\' || c == ':') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // In einer Adresse steht jedes Byte außer Buchstaben, Ziffern und "-._~/" als % mit zwei Hexziffern
+    static string encode(string path) {
+        string out = "";
+        for (char c : path) {
+            string one = c.toString();
+            if (PLAIN.contains(one)) {
+                out += one;
+                continue;
+            }
+            for (byte b : one.bytes()) {
+                i64 v = cast<i64>(cast<ui8>(b));
+                out += "%" + HEX.substring(v / 16, v / 16 + 1) + HEX.substring(v % 16, v % 16 + 1);
+            }
+        }
+        return out;
+    }
+
+    // Umkehrung von encode; null, wenn auf % keine zwei Hexziffern folgen oder kein UTF-8 entsteht
+    static string? decode(string text) {
+        string[] parts = text.split("%");
+        byte[] out = parts[0].bytes();
+        for (i64 i = 1; i < parts.length; i++) {
+            string p = parts[i];
+            i64 high = p.length < 2 ? -1 : digit(p.substring(0, 1));
+            i64 low = p.length < 2 ? -1 : digit(p.substring(1, 2));
+            if (high < 0 || low < 0) {
+                return null;
+            }
+            out.push(cast<byte>(cast<ui8>(high * 16 + low)));
+            for (byte b : p.substring(2, p.length).bytes()) {
+                out.push(b);
+            }
+        }
+        try {
+            return string::fromUtf8(out);
+        } catch (Exception e) {
+            return null;
+        }
+    }
 }
 
 // Ein Ereignis im Protokoll (R-11.34)
@@ -136,33 +205,24 @@ public:
         return n.toString() + (publish ? " publish " : " withdraw ") + name + " " + version + " " + checksum + " " + prev + "\n";
     }
 
-    // Ergänzt das Protokoll eines Ordners um fehlende Veröffentlichungen und Rückzüge, nach
-    // Namen und Versionen geordnet (R-11.34); liefert die Zahl der neuen Zeilen
-    static i64 sync(string reg) {
+    static string read(string reg) {
         string path = Path::join(reg, "log");
-        string text = "";
-        if (File::exists(path)) {
-            File f = File::open(path);
-            text = f.readAllText();
-        }
+        return File::exists(path) ? File::readText(path) : "";
+    }
+
+    // Zeilen für Veröffentlichungen und Rückzüge, die dem Protokoll text des Ordners fehlen, nach
+    // Namen und Versionen geordnet (R-11.34)
+    static string missingLines(string reg, string text) {
         LogEntry[] entries = [];
         try {
             entries = parse(text);
         } catch (RegistryError e) {
-            throw new RegistryError(path + ": " + e.message);
+            throw new RegistryError(Path::join(reg, "log") + ": " + e.message);
         }
-        string[] names = [];
-        for (DirEntry e : Dir::entries(reg)) {
-            if (Registry::validName(e.name) && Dir::exists(e.path)) {
-                names.push(e.name);
-            }
-        }
-        names.sort();
         i64 n = entries.length;
         string prev = lastHash(text);
         string added = "";
-        i64 count = 0;
-        for (string name : names) {
+        for (string name : Registry::libraryNames(reg)) {
             string libDir = Path::join(reg, name);
             for (string v : Registry::versions(libDir)) {
                 string sum = "";
@@ -182,23 +242,52 @@ public:
                     string line = format(n, true, name, v, sum, prev);
                     added += line;
                     prev = Sha256::hexText(line);
-                    count++;
                 }
                 if (Registry::withdrawn(libDir, v) && !withdrawnLogged) {
                     n++;
                     string line = format(n, false, name, v, sum, prev);
                     added += line;
                     prev = Sha256::hexText(line);
-                    count++;
                 }
             }
         }
-        if (count > 0) {
-            SaveFile out = SaveFile::open(path);
-            out.writeText(text + added);
-            out.commit();
+        return added;
+    }
+
+    // Nennt das Protokoll eine Veröffentlichung dieser Version?
+    static bool lists(string reg, string name, string version) {
+        for (LogEntry e : parse(read(reg))) {
+            if (e.publish && e.name == name && e.version == version) {
+                return true;
+            }
         }
-        return count;
+        return false;
+    }
+
+    static bool incomplete(string reg) {
+        return missingLines(reg, read(reg)).length > 0;
+    }
+
+    // Ergänzt das Protokoll eines Ordners um die fehlenden Zeilen; mit always wird es auch ohne
+    // neue Zeilen geschrieben und zeigt so, dass es sich schreiben lässt. Unter der Sperre
+    // (RegistryStore::lock): lesen und ersetzen sind zwei Schritte
+    static void sync(string reg, bool always) {
+        string text = read(reg);
+        string added = missingLines(reg, text);
+        // Unter Windows scheitert das Ersetzen, solange ein anderes Programm die Datei liest
+        for (i64 attempt = 1; always || added.length > 0; attempt++) {
+            try {
+                SaveFile out = SaveFile::open(Path::join(reg, "log"));
+                out.writeText(text + added);
+                out.commit();
+                return;
+            } catch (IOException e) {
+                if (attempt == RegistryStore::ATTEMPTS) {
+                    throw new RegistryError(e.message);
+                }
+            }
+            Thread::sleep(RegistryStore::PAUSE);
+        }
     }
 }
 
@@ -233,25 +322,40 @@ private:
         this.loaded = false;
     }
 
-    own Fetched fetch(string url) {
-        try {
-            Response r = client.get(url);
-            if (r.status == 200) {
-                Fetched f = new Fetched(0, "");
-                byte[] none = [];
-                f.body = replace(mut r.body, none);
-                return f;
+    // Liest eine Adresse und folgt höchstens fünf Weiterleitungen (R-11.33), zu http nur von http
+    // auf diesem Rechner nach http auf diesem Rechner
+    own Fetched fetch(string start) {
+        string url = start;
+        for (i32 hop = 0; hop <= HttpClient::MAX_REDIRECTS; hop++) {
+            try {
+                Url u = Url::parse(url);
+                Response r = client.sendOnce(new Request("GET", Url::parse(url)));
+                i32 status = r.status;
+                bool redirect = status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
+                string? location = redirect ? r.headers.get("Location") : null;
+                if (location != null) {
+                    Url next = u.resolve(location);
+                    if (next.scheme() == "http" && (u.scheme() == "https" || !isLoopback(next.host()))) {
+                        return new Fetched(3, url + ": refusing redirect to " + next.toString());
+                    }
+                    url = next.toString();
+                    continue;
+                }
+                if (status == 200) {
+                    Fetched f = new Fetched(0, "");
+                    byte[] none = [];
+                    f.body = replace(mut r.body, none);
+                    return f;
+                }
+                i32 kind = status == 404 || status == 410 ? 1 : (status >= 500 ? 2 : 3);
+                return new Fetched(kind, url + ": HTTP " + status.toString());
+            } catch (NetException e) {
+                return new Fetched(2, e.message);
+            } catch (Exception e) {
+                return new Fetched(3, url + ": redirect to an invalid address");
             }
-            if (r.status == 404 || r.status == 410) {
-                return new Fetched(1, url + ": HTTP " + r.status.toString());
-            }
-            if (r.status >= 500) {
-                return new Fetched(2, url + ": HTTP " + r.status.toString());
-            }
-            return new Fetched(3, url + ": HTTP " + r.status.toString());
-        } catch (NetException e) {
-            return new Fetched(2, e.message);
         }
+        return new Fetched(3, start + ": too many redirects");
     }
 
     // erhaltener Inhalt oder RegistryError
@@ -273,24 +377,6 @@ private:
         } catch (Exception e) {
             throw new RegistryError(what + " is not UTF-8");
         }
-    }
-
-    static bool validRel(string p) {
-        if (p != "cres.yaml" && !p.endsWith(".cres")) {
-            return false;
-        }
-        for (string s : p.split("/")) {
-            if (s.length == 0 || s == "." || s == "..") {
-                return false;
-            }
-            for (char c : s) {
-                bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '-';
-                if (!ok) {
-                    return false;
-                }
-            }
-        }
-        return true;
     }
 
     static own byte[] crlfToLf(Slice<byte> bytes) {
@@ -323,7 +409,7 @@ private:
             }
             string line = lines[i];
             i64? sep = line.indexOf("  ");
-            if (sep == null || !RegistryLog::isHex64(line.substring(0, sep)) || !validRel(line.substring(sep + 2, line.length))) {
+            if (sep == null || !RegistryLog::isHex64(line.substring(0, sep)) || !RegistryPath::valid(line.substring(sep + 2, line.length))) {
                 throw new RegistryError("The manifest of " + name + " " + v + " is malformed");
             }
             string rel = line.substring(sep + 2, line.length);
@@ -339,43 +425,95 @@ private:
         // Alles laden und prüfen, bevor etwas in den Zwischenspeicher kommt
         byte[][] bodies = [];
         for (i64 i = 0; i < rels.length; i++) {
-            byte[] body = need(at + "/files/" + rels[i], rels[i] + " of " + name + " " + v);
+            byte[] body = need(at + "/files/" + RegistryPath::encode(rels[i]), rels[i] + " of " + name + " " + v);
             if (Sha256::hex(crlfToLf(body)) != hexes[i]) {
                 throw new RegistryError(rels[i] + " of " + name + " " + v + " does not match its manifest");
             }
             bodies.push(body);
         }
-        if (Dir::exists(dir)) {
-            Dir::removeAll(dir);
-        }
-        // cres.yaml zuletzt: eine Version ist vollständig, wenn ihre cres.yaml da ist
-        i64 yaml = -1;
-        for (i64 i = 0; i < rels.length; i++) {
-            if (rels[i] == "cres.yaml") {
-                yaml = i;
-                continue;
+        // in einem vorläufigen Ordner zusammenstellen und erst dann an den Platz verschieben (R-11.35)
+        string parent = Path::parent(dir);
+        string part = "";
+        bool matches = false;
+        try {
+            Dir::create(parent);
+            part = RegistryStore::fresh(parent, ".part-" + v + "-");
+            for (i64 i = 0; i < rels.length; i++) {
+                string to = Path::join(part, rels[i]);
+                Dir::create(Path::parent(to));
+                File::writeBytes(to, bodies[i]);
             }
-            string to = Path::join(dir, rels[i]);
-            Dir::create(Path::parent(to));
-            File::writeBytes(to, bodies[i]);
+            matches = Registry::checksum(part) == sum;
+        } catch (Exception e) {
+            RegistryStore::drop(part);
+            throw new RegistryError("Could not store " + name + " " + v + " in " + dir.replace("\\", "/"));
         }
-        Dir::create(dir);
-        SaveFile y = SaveFile::open(Path::join(dir, "cres.yaml"));
-        y.writeBytes(bodies[yaml]);
-        y.commit();
-        if (Registry::checksum(dir) != sum) {
-            Dir::removeAll(dir);
+        if (!matches) {
+            RegistryStore::drop(part);
             throw new RegistryError(name + " " + v + " does not match the checksum in the registry log");
+        }
+        if (!RegistryStore::place(part, dir)) {
+            RegistryStore::drop(part);
+            throw new RegistryError("Could not store " + name + " " + v + " in " + dir.replace("\\", "/"));
         }
     }
 
+    // Das gespeicherte Protokoll; null, wenn es fehlt oder sich nicht lesen lässt
+    static string? cachedLog(string path) {
+        try {
+            return File::readText(path);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    // Legt das Protokoll im Zwischenspeicher ab. Compiler, die zugleich laufen, schreiben dieselbe
+    // Datei, und unter Windows scheitert das Ersetzen, solange ein anderer sie liest
+    void storeLog(string path, string text) {
+        for (i64 attempt = 0; attempt < RegistryStore::ATTEMPTS; attempt++) {
+            string? now = cachedLog(path);
+            if (now != null && now.startsWith(text)) {
+                return;
+            }
+            try {
+                Dir::create(site);
+                SaveFile out = SaveFile::open(path);
+                out.writeText(text);
+                out.commit();
+                return;
+            } catch (Exception e) {
+            }
+            Thread::sleep(RegistryStore::PAUSE);
+        }
+        throw new RegistryError("Could not write the cached log " + path.replace("\\", "/"));
+    }
+
 public:
+    static bool isLoopback(string host) {
+        IpAddress? ip = IpAddress::parse(host);
+        return host == "localhost" || (ip != null && ip.isLoopback());
+    }
+
+    // Nennt der Text eine Adresse statt eines Ordners? "schema://" nach RFC 3986 mit mindestens
+    // zwei Zeichen, damit "C://ordner" ein Pfad bleibt (R-11.32)
     static bool isUrl(string text) {
-        return text.startsWith("https://") || text.startsWith("http://");
+        i64 end = text.indexOf("://") ?? -1;
+        for (i64 i = 0; i < end; i++) {
+            char c = text[i];
+            bool letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+            if (!letter && (i == 0 || !"0123456789+-.".contains(c.toString()))) {
+                return false;
+            }
+        }
+        return end >= 2;
     }
 
     // Prüft eine Adresse aus registry oder CRES_REGISTRY (R-11.32); ohne "/" am Ende
     static string checkBase(string text) {
+        string scheme = text.substring(0, text.indexOf("://") ?? 0).toLower();
+        if (scheme != "https" && scheme != "http") {
+            throw new RegistryError(text + ": the URL must begin with https:// or http://");
+        }
         Url? url = null;
         try {
             url = Url::parse(text);
@@ -385,19 +523,14 @@ public:
         if (url == null) {
             throw new RegistryError(text + ": invalid URL");
         }
-        string host = url.host();
-        bool loopback = host == "localhost";
-        IpAddress? ip = IpAddress::parse(host);
-        if (ip != null && ip.isLoopback()) {
-            loopback = true;
-        }
-        if (url.scheme() == "http" && !loopback) {
+        if (url.scheme() == "http" && !isLoopback(url.host())) {
             throw new RegistryError(text + ": http:// is only allowed for a registry on this machine (loopback); use https://");
         }
         if (text.contains("?") || text.contains("#")) {
             throw new RegistryError(text + ": the registry URL must not contain a query or fragment");
         }
-        string root = text;
+        // Schema und Rechner klein, ohne den üblichen Port: eine Adresse, eine Schreibweise
+        string root = url.toString();
         while (root.endsWith("/")) {
             root = root.substring(0, root.length - 1);
         }
@@ -428,13 +561,15 @@ public:
         throw new RegistryError("No cache directory: set CRES_CACHE");
     }
 
+    // Ordnername einer Adresse im Zwischenspeicher (R-11.35): lesbar durch ihren Anfang, eindeutig
+    // durch ihre Prüfsumme
     static string siteName(string root) {
         string out = "";
-        for (char c : root) {
+        for (char c : root.substring(0, root.length < 100 ? root.length : 100)) {
             bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '-';
             out += ok ? c.toString() : "_";
         }
-        return out;
+        return out + "-" + Sha256::hexText(root).substring(0, 16);
     }
 
     static own NetRegistry open(string text) {
@@ -467,11 +602,7 @@ public:
             return;
         }
         string path = Path::join(site, "log");
-        string? cached = null;
-        if (File::exists(path)) {
-            File f = File::open(path);
-            cached = f.readAllText();
-        }
+        string? cached = cachedLog(path);
         string b = baseUrl;
         Fetched got = fetch(b + "/v1/log");
         if (got.kind == 0) {
@@ -487,10 +618,7 @@ public:
                     + path.replace("\\", "/"));
             }
             if (cached == null || cached != text) {
-                Dir::create(site);
-                SaveFile out = SaveFile::open(path);
-                out.writeText(text);
-                out.commit();
+                storeLog(path, text);
             }
             entries = parsed;
         } else if (got.kind == 1) {
@@ -535,10 +663,13 @@ public:
         return false;
     }
 
-    // Ordner einer Version im Zwischenspeicher, wenn nötig geladen; null, wenn sie fehlt
+    // Ordner einer Version im Zwischenspeicher, wenn nötig geladen; null, wenn sie fehlt. Ist das
+    // Protokoll schon gelesen, muss auch eine gespeicherte Version dazu passen (R-11.36); mit
+    // cres.lock wird es dafür nicht geladen, dort gilt die Prüfsumme der Sperrdatei.
     string? versionDir(string name, string v) mut {
         string dir = Path::join(Path::join(site, name), v);
-        if (File::exists(Path::join(dir, "cres.yaml"))) {
+        bool cached = File::exists(Path::join(dir, "cres.yaml"));
+        if (cached && !loaded) {
             return dir;
         }
         ensureLog();
@@ -551,8 +682,101 @@ public:
         if (sum.length == 0) {
             return null;
         }
-        download(name, v, sum, dir);
+        if (!cached) {
+            download(name, v, sum, dir);
+            return dir;
+        }
+        bool matches = false;
+        try {
+            matches = Registry::checksum(dir) == sum;
+        } catch (Exception e) {
+            matches = false;
+        }
+        if (!matches) {
+            throw new RegistryError("The cached copy of " + name + " " + v + " does not match the checksum in the registry log; delete the directory "
+                + dir.replace("\\", "/"));
+        }
         return dir;
+    }
+}
+
+// Ordner, die in einem Schritt an ihren Platz kommen, und die Sperre eines Verzeichnisses
+export class RegistryStore {
+public:
+    // Unter Windows halten andere Programme frisch geschriebene Dateien mitunter kurz offen
+    static const i64 ATTEMPTS = 40;
+    static const i64 PAUSE = 25;
+
+    // legt unter parent einen neuen Ordner an, dessen Name mit prefix beginnt
+    static string fresh(string parent, string prefix) {
+        for (i64 i = 0; ; i++) {
+            string dir = Path::join(parent, prefix + i.toString());
+            if (Dir::createNew(dir)) {
+                return dir;
+            }
+        }
+    }
+
+    // löscht einen Ordner, soweit es geht
+    static void drop(string dir) {
+        for (i64 attempt = 0; attempt < ATTEMPTS && dir.length > 0 && Dir::exists(dir); attempt++) {
+            try {
+                Dir::removeAll(dir);
+            } catch (Exception e) {
+                Thread::sleep(PAUSE);
+            }
+        }
+    }
+
+    // Sperrt ein Verzeichnis für publish, withdraw und registry serve (R-11.31): Wer den Ordner
+    // .lock angelegt hat, darf es ändern; die anderen warten bis zu 30 Sekunden
+    static void lock(string reg) {
+        string dir = Path::join(reg, ".lock");
+        string problem = "";
+        i64 failed = 0;
+        for (i64 i = 0; i < 1200 && failed < ATTEMPTS; i++) {
+            try {
+                if (Dir::createNew(dir)) {
+                    return;
+                }
+                failed = 0;
+            } catch (Exception e) {
+                problem = e.message;
+                failed++;
+            }
+            Thread::sleep(PAUSE);
+        }
+        if (failed > 0) {
+            throw new RegistryError("The registry cannot be changed: " + problem);
+        }
+        throw new RegistryError("The registry is in use by another publish or withdraw; if none is running, delete the directory " + dir);
+    }
+
+    static void unlock(string reg) {
+        drop(Path::join(reg, ".lock"));
+    }
+
+    // Verschiebt den vollständigen Ordner part nach dir. War ein anderer Compiler schneller, gilt
+    // seine Fassung; ein Ordner ohne cres.yaml ist ein Rest und wird ersetzt.
+    static bool place(string part, string dir) {
+        for (i64 attempt = 0; attempt < ATTEMPTS; attempt++) {
+            try {
+                if (Dir::exists(dir) && !File::exists(Path::join(dir, "cres.yaml"))) {
+                    Dir::removeAll(dir);
+                }
+                if (!Dir::exists(dir)) {
+                    File::moveFile(part, dir);
+                    return true;
+                }
+            } catch (Exception e) {
+            }
+            if (File::exists(Path::join(dir, "cres.yaml"))) {
+                drop(part);
+                return true;
+            }
+            Thread::sleep(PAUSE);
+        }
+        return false;
     }
 }
 
@@ -584,9 +808,6 @@ public:
             return no;
         }
         string path = r.url.path();
-        if (path == "/" || path == "/v1" || path == "/v1/") {
-            return text(200, "Cres registry\n");
-        }
         if (path == "/v1/log") {
             string log = Path::join(reg, "log");
             if (!File::exists(log)) {
@@ -599,13 +820,11 @@ public:
             return text(404, "Not found\n");
         }
         string[] parts = path.substring(4, path.length).split("/");
-        if (parts.length < 2 || !Registry::validName(parts[0])) {
+        // genau dieser Name, auch wenn das Dateisystem Groß- und Kleinschreibung nicht unterscheidet
+        if (parts.length < 2 || !Registry::validName(parts[0]) || !Registry::libraryNames(reg).contains(parts[0])) {
             return text(404, "Not found\n");
         }
         string libDir = Path::join(reg, parts[0]);
-        if (!Dir::exists(libDir)) {
-            return text(404, "Not found\n");
-        }
         if (parts.length == 2 && parts[1] == "versions") {
             string out = "";
             for (string v : Registry::versions(libDir)) {
@@ -623,7 +842,7 @@ public:
             return text(200, manifest);
         }
         if (parts.length >= 4 && parts[2] == "files") {
-            string rel = string::join("/", RegistryServer::tail(parts, 3));
+            string rel = RegistryPath::decode(string::join("/", RegistryServer::tail(parts, 3))) ?? "";
             for (string line : manifest.split("\n")) {
                 if (line.length > 66 && line.substring(66, line.length) == rel) {
                     File f = File::open(Path::join(dir, rel));

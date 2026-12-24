@@ -63,6 +63,8 @@ What `Env::executablePath()` returns depends not on the mode but on the implemen
 - with exit code 1 if an exception leaves `main` (R-9.15);
 - with exit code 2 on a program error (R-9.14).
 
+On Windows the exit code is the whole `i32`. Linux and macOS pass on only its low 8 bits, so `return 300;` ends with 44 there. But a return value other than 0 appears nowhere as 0: if its low 8 bits are 0, as for 256, the exit code there is 1 (added on 24.12.2026).
+
 There is no function to end the program early (V-13.3). All output is written completely before the end; if that fails, the program ends with the program error `OutputError` (R-13.21), unless it already ends with an error (added on 24.12.2026).
 
 **R-12.10 (Resources).** A stack overflow and a lack of memory are program errors: the program ends with a message and exit code 2. Cleanup is done as far as it is still possible; after a lack of memory, the specification does not require unwinding. Every implementation guarantees at least 10,000 nested method calls (V-12.2).

@@ -1,6 +1,7 @@
 // Ausgabe von Meldungen in der Reihenfolge von cresc; gemeinsam für crescc und cresi (M32)
 package compiler.project;
 
+using cres.io.Console;
 using cres.io.Dir;
 using cres.io.Path;
 
@@ -48,6 +49,31 @@ public:
         Path? relative = path.relativeTo(baseDir);
         if (relative != null) { return relative.toString(); }
         return path.toString();
+    }
+
+    // Ist ein Fehler dabei?
+    static bool failed(Diag[] ds) {
+        for (Diag d : ds) {
+            if (!d.warning) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Gibt die Meldungen aus; true, wenn ein Fehler dabei ist. Dann stehen alle auf der
+    // Standardausgabe. Warnungen allein halten nicht auf (R-8.1) und stehen auf der Fehlerausgabe,
+    // getrennt von dem, was der Befehl oder das Programm danach ausgibt.
+    static bool report(Diag[] ds, string input) {
+        bool stop = failed(ds);
+        for (string line : sorted(ds, inputDir(input))) {
+            if (stop) {
+                print(line);
+            } else {
+                Console::error(line);
+            }
+        }
+        return stop;
     }
 
     // Meldungen in der Reihenfolge von cresc: nach Datei und Position, stabil, ohne Duplikate

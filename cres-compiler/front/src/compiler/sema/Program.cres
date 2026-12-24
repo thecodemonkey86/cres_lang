@@ -381,7 +381,9 @@ public:
             p.projDeps.push(d);
         }
         for (Diag d : ws.diags) {
-            p.diags.push(new Diag(d.file, d.line, d.col, d.rule, d.message));
+            Diag kept = new Diag(d.file, d.line, d.col, d.rule, d.message);
+            kept.warning = d.warning;
+            p.diags.push(kept);
         }
         i64 loaded = p.diags.length;
         p.collect(ws);
@@ -992,10 +994,13 @@ private:
                     error(f, nameNode.line, nameNode.col, "R-11.4", "Type " + full + " is already declared");
                     continue;
                 }
+                // Zwei Projekte mit demselben Paket sind ein Fehler (R-11.17, R-11.18); der Name
+                // meint dann den Typ des zuerst geladenen: Standardbibliothek, Bibliothek, Programm
                 if (other >= 0) {
                     sharedFull.add(full);
+                } else {
+                    byFull.put(full, defs.length);
                 }
-                byFull.put(full, defs.length);
                 defs.push(def);
             }
         }
@@ -2899,6 +2904,18 @@ private:
         i64[] mainFile = [];
         i32[] mainLine = [];
         i32[] mainCol = [];
+        // Bibliothek, der ein Paket gehört (R-11.18): die mit dem längsten Namen
+        Map<string, i64> owners = new Map<string, i64>();
+        for (i64 f = 0; f < ws.files.length; f++) {
+            i64 p = ws.files[f].project;
+            if (ws.projects[p].kind == ProjectKind::Library && !ws.projects[p].isStd) {
+                string pkg = ws.files[f].packageName();
+                i64 best = owners.get(pkg) ?? -1;
+                if (best < 0 || ws.projects[p].name.length > ws.projects[best].name.length) {
+                    owners.put(pkg, p);
+                }
+            }
+        }
         for (i64 f = 0; f < ws.files.length; f++) {
             i64 project = ws.files[f].project;
             ref Project proj = ws.projects[project];
@@ -2914,35 +2931,26 @@ private:
             string pname = proj.name;
             bool prefixOk = pkg == pname || pkg.startsWith(pname + ".");
             string? expected = ws.files[f].expected;
-            if (expected != null) {
-                if (expected != pkg) {
-                    string shown = "package " + expected + ";";
-                    if (expected.length == 0) {
-                        shown = "no package declaration (root package)";
-                    }
-                    error(f, pl, pc, "R-11.2", "The file requires " + shown);
-                } else if (lib && !proj.isStd && !prefixOk) {
-                    error(f, pl, pc, "R-11.18", "Packages in library " + pname + " must start with " + pname);
+            if (expected != null && expected != pkg) {
+                string shown = "package " + expected + ";";
+                if (expected.length == 0) {
+                    shown = "no package declaration (root package)";
                 }
+                error(f, pl, pc, "R-11.2", "The file requires " + shown);
+            } else if (!proj.isStd && (pkg == "cres" || pkg.startsWith("cres.")) && !(lib && prefixOk)) {
+                // R-11.17: Pakete unter cres gehören der Standardbibliothek, in jedem Projekt; heißt
+                // eine Bibliothek selbst so, ist das schon an ihrem Namen gemeldet
+                error(f, pl, pc, "R-11.17", "The package " + pkg + " is reserved for the standard library");
             } else if (lib && !proj.singleFile && !proj.isStd && !prefixOk) {
                 error(f, pl, pc, "R-11.18", "Packages in library " + pname + " must start with " + pname);
             }
-            // R-11.18: Ein Paket gehört zu genau einer Bibliothek (alpha und alpha.tools können
-            // beide alpha.tools beginnen); es gehört der mit dem längeren Namen, gemeldet wird bei
-            // der anderen
-            if (lib && !proj.isStd && prefixOk) {
-                string other = "";
-                for (i64 g = 0; g < ws.files.length; g++) {
-                    i64 gp = ws.files[g].project;
-                    if (gp == project || ws.projects[gp].kind != ProjectKind::Library || ws.projects[gp].isStd) {
-                        continue;
-                    }
-                    if (ws.files[g].packageName() == pkg && ws.projects[gp].name.length > pname.length && ws.projects[gp].name.length > other.length) {
-                        other = ws.projects[gp].name;
-                    }
-                }
-                if (other != "") {
-                    error(f, pl, pc, "R-11.18", "The package " + pkg + " belongs to library " + other);
+            // R-11.18: Ein Paket gehört zu genau einem Projekt. Es gehört der Bibliothek mit dem
+            // längeren Namen (alpha und alpha.tools können beide alpha.tools beginnen), nie dem
+            // Programm; gemeldet wird beim anderen
+            if (pkg.length > 0 && !proj.isStd && (prefixOk || !lib)) {
+                i64 owner = owners.get(pkg) ?? -1;
+                if (owner >= 0 && (!lib || ws.projects[owner].name.length > pname.length)) {
+                    error(f, pl, pc, "R-11.18", "The package " + pkg + " belongs to library " + ws.projects[owner].name);
                 }
             }
             // using (R-11.7, R-11.8, R-11.12)
@@ -3000,7 +3008,7 @@ private:
                     diags.push(new Diag(path, mainLine[j], mainCol[j], "R-11.14", "An executable must declare exactly one main"));
                 } else {
                     string? mf = proj.mainFile;
-                    if (mf != null && !proj.singleFile && mf != path) {
+                    if (mf != null && !proj.singleFile && Workspace::pathKey(mf) != Workspace::pathKey(path)) {
                         diags.push(new Diag(path, mainLine[j], mainCol[j], "R-11.14", "main is not in the file specified by cres.yaml"));
                     }
                 }

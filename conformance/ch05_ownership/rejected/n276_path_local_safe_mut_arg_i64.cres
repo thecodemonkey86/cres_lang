@@ -1,7 +1,7 @@
 // Konformitätstest Kapitel 5 – muss abgelehnt werden.
 // Regel: R-5.9, R-6.16, R-5.7
 // Aussage: R-8.19/c, R-5.24/j, R-8.19/q, R-4.49/g
-// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (P: ein Ausdruck mit ?. ist kein Ort für ein mut-Argument).
+// Erwartet: je ein Fehler für jeden Verstoß, in der mit FEHLER markierten Zeile (P: ein Ausdruck mit ?. ist kein Ort für ein mut-Argument).
 // Erzeugt von cres-compiler/combos.py (M55), Fall local/safe/mut_arg/i64/none.
 using cres.collections.Map;
 

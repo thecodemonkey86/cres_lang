@@ -1,0 +1,13 @@
+# Konformitätstest Kapitel 11 – Laufzeit.
+# Regel: R-11.13
+# Erwartet: Ausgabe "1"; Exit-Code 0
+# Die cres.yaml der Bibliothek beginnt mit einer Bytereihenfolge-Marke; sie gehört nicht zum Text.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+dependencies:
+  - name: marked
+    path: marked

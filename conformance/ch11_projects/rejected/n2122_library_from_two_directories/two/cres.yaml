@@ -1,0 +1,8 @@
+name: two
+version: 1.0.0
+type: library
+sources:
+  - src
+dependencies:
+  - name: tools
+    path: ../second   # FEHLER

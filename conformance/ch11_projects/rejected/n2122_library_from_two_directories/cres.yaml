@@ -1,0 +1,14 @@
+# Konformitätstest Kapitel 11 – muss abgelehnt werden.
+# Regel: R-11.19
+# Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile in two/cres.yaml (tools kommt schon aus dem Ordner first).
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+dependencies:
+  - name: one
+    path: one
+  - name: two
+    path: two

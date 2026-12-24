@@ -12,6 +12,6 @@ public:
 i32 main(string[] args) {
     Deque<i32> numbers = new Deque<i32>();
     Func<i32, Key> selector = own (i32 n) => new Key();
-    discard numbers.countBy(selector);   // FEHLER
+    var counts = numbers.countBy(selector);   // FEHLER
     return 0;
 }

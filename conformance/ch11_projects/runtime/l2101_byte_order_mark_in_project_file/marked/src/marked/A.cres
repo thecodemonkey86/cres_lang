@@ -1,0 +1,8 @@
+package marked;
+
+export class A {
+public:
+    static i64 one() {
+        return 1;
+    }
+}

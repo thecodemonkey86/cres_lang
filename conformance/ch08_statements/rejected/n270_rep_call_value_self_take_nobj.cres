@@ -1,7 +1,7 @@
 // Konformitätstest Kapitel 8 – muss abgelehnt werden.
 // Regel: R-8.19, R-5.9, R-5.7
 // Aussage: R-8.19/u, R-8.19/k, R-5.7/b, R-5.7/d, R-5.7/e
-// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (P: ein Zwischenwert ist kein mut-Argument; P: ein Zwischenwert und seine Elemente nehmen keinen Wert auf).
+// Erwartet: je ein Fehler für jeden Verstoß, in der mit FEHLER markierten Zeile (P: ein Zwischenwert ist kein mut-Argument; P: ein Zwischenwert und seine Elemente nehmen keinen Wert auf).
 // Erzeugt von cres-compiler/combos.py (M55), Fall call_value/self/take/nobj/none.
 using cres.collections.Map;
 

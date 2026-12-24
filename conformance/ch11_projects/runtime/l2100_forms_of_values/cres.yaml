@@ -1,0 +1,17 @@
+# Konformitätstest Kapitel 11 – Laufzeit.
+# Regel: R-11.13
+# Erwartet: Ausgabe "one two\nlib"; Exit-Code 0
+# Schreibweisen von Werten; ein	Tabulator steht nur in Kommentaren und in Anführungszeichen.
+name:   'app'      # Leerzeichen nach dem Doppelpunkt
+version: "0.1.0"
+
+type: executable	# Kommentar nach einem Tabulator
+main: 'src, one/main.cres'
+sources: ['src, one' , "src # two",src]   # Komma und # in Anführungszeichen
+symbols:
+  debug: []
+  release:
+  - FAST
+dependencies:
+-   name: tools
+    path: "lib/it's here"

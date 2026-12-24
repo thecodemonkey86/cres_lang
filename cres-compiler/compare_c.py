@@ -437,6 +437,15 @@ def sanitizer_env(fr):
     return env
 
 
+WARNING = re.compile(r"^(?:warning .+?:\d+:\d+ |.+?:\d+:\d+: Warning )\[[^\]\r\n]+\] .*\n", re.M)
+
+
+def without_warnings(stderr):
+    """Die Fehlerausgabe von `run` ohne die Warnungen des Übersetzers (R-8.1): cresc schreibt sie in
+    seiner eigenen Form, ein fertiges Programm gar nicht."""
+    return WARNING.sub("", stderr)
+
+
 def stack_overflow_text(stderr):
     """Die Meldung eines Stapelüberlaufs ohne ihren Text: Der Interpreter und der Debugmodus
     zählen Aufrufe, der erzeugte Code im Releasemodus misst den Stapel (M31); R-12.10 legt nur
@@ -463,8 +472,8 @@ def compare_one(path, mode, compiler, comp, check, interp, build, verbose, fr=No
             return None
         got = run_in_fresh_dir([compiler, "run", "--interp"] + flag + check + [str(path.resolve()), "--"] + args, stdin)
         want = run_in_fresh_dir([str(CRESC), "run"] + flag + check + [str(path.resolve()), "--"] + args, stdin)
-        got = (got[0].replace("\r\n", "\n"), got[1].replace("\r\n", "\n"), got[2])
-        want = (want[0].replace("\r\n", "\n"), want[1].replace("\r\n", "\n"), want[2])
+        got = (got[0].replace("\r\n", "\n"), without_warnings(got[1].replace("\r\n", "\n")), got[2])
+        want = (want[0].replace("\r\n", "\n"), without_warnings(want[1].replace("\r\n", "\n")), want[2])
         problems = fr_problems(fr, want) if fr is not None else []
         if got == want and not problems:
             if verbose:
@@ -514,6 +523,7 @@ def compare_one(path, mode, compiler, comp, check, interp, build, verbose, fr=No
             lines += ["    " + line for line in got[1].replace("\r\n", "\n").splitlines()[:60]]
             return False, lines
         want = run_in_fresh_dir([compiler, "run", "--interp"] + flag + [str(path.resolve()), "--"] + args, stdin)
+        want = (want[0], without_warnings(want[1]), want[2])
         if fr is not None and mode == "release" and (fr[0] == "deep" or fr[0] == "borrow" and "StackOverflowError" in want[1]):
             # jenseits der Garantie aus R-12.10 (auch beim Aufräumen nach einem BorrowError):
             # nativer Code hält erst an, wenn der Stapel voll ist; verglichen wird nur, dass

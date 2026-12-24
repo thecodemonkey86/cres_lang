@@ -10,6 +10,6 @@ public:
         if (n > 0) {
             x = 1;
         }
-        print(x); // FEHLER
+        print(x.toString()); // FEHLER
     }
 }

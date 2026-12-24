@@ -164,6 +164,8 @@ pub struct Workspace {
     links: Vec<Link>,
     /// `registry` aus der `cres.yaml` des Programms: Datei, Zeile, Pfad (None: kein Text)
     registry_entry: Option<(PathBuf, u32, Option<String>)>,
+    /// `registry` nennt eine ungültige Adresse, und das ist gemeldet (R-11.32)
+    registry_bad: bool,
     /// lädt gerade eine Bibliothek aus dem Verzeichnis
     in_registry: bool,
     expect_version: Option<Version>,
@@ -214,6 +216,14 @@ fn is_keyword(s: &str) -> bool {
 
 fn canonical(p: &Path) -> PathBuf {
     std::fs::canonicalize(p).unwrap_or_else(|_| normalize(p))
+}
+
+/// Warum `name` kein eigenes Symbol sein kann (R-11.24)
+fn symbol_problem(name: &str) -> Option<String> {
+    if ["debug", "release", "windows", "linux", "macos"].contains(&name) {
+        return Some(format!("The symbol {name} is set by the compiler"));
+    }
+    (!registry::ascii_name(name)).then(|| format!("'{name}' is not a name for a symbol"))
 }
 
 /// Die Teile eines Pfads, `.` und `..` rein textuell aufgelöst: Führende `..` bleiben stehen, an einer
@@ -273,6 +283,15 @@ fn join_parts(parts: &[Component]) -> PathBuf {
 pub fn normalize(p: &Path) -> PathBuf {
     let abs = std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf());
     join_parts(&lexical_parts(&abs))
+}
+
+/// Grund eines Lesefehlers auf Englisch wie die übrigen Meldungen; der Text des Systems hat dessen Sprache
+pub fn io_problem(e: &std::io::Error) -> String {
+    match e.kind() {
+        std::io::ErrorKind::NotFound => "the file does not exist".into(),
+        std::io::ErrorKind::InvalidData => "the file is not text in UTF-8".into(),
+        _ => e.to_string(),
+    }
 }
 
 /// Pfad in der Form der Ausgaben: `/` als Trenner, ohne das Windows-Präfix `\\?\` vor einem
@@ -408,7 +427,7 @@ impl Workspace {
         let source = match std::fs::read_to_string(path) {
             Ok(s) => s,
             Err(e) => {
-                self.diag(path, 1, "R-11.1", format!("Could not read file: {e}"));
+                self.diag(path, 1, "R-11.1", format!("Could not read file: {}", io_problem(&e)));
                 self.treeless = true;
                 return;
             }
@@ -456,15 +475,14 @@ impl Workspace {
             return Some(i);
         }
         let yaml_path = dir.join("cres.yaml");
-        let text = match std::fs::read_to_string(&yaml_path) {
-            Ok(t) => t,
-            Err(_) => {
-                if let Some((_, file, line)) = expected_name {
-                    self.diag(file, line, "R-11.15", format!("{} does not contain cres.yaml", slash_path(&dir)));
-                }
-                return None;
+        if !yaml_path.is_file() {
+            match expected_name {
+                Some((_, file, line)) => self.diag(file, line, "R-11.15", format!("{} does not contain cres.yaml", slash_path(&dir))),
+                None => self.diag(&yaml_path, 1, "R-11.13", "The project directory does not contain cres.yaml"),
             }
-        };
+            return None;
+        }
+        let text = self.read_yaml(&yaml_path)?;
         let doc = match yaml::parse(&text) {
             Ok(d) => d,
             Err(e) => {
@@ -496,14 +514,23 @@ impl Workspace {
         let name_node = doc.get("name");
         let name = name_node.and_then(Node::as_str).unwrap_or("").to_string();
         let name_line = name_node.map_or(1, |n| n.line);
-        if name == "cres" || name.starts_with("cres.") {
+        let named = name_node.is_some_and(|n| n.as_str().is_some());
+        if name_node.is_some() && !named {
+            self.diag(&yaml_path, name_line, "R-11.13", "name must be a text");
+        } else if name == "cres" || name.starts_with("cres.") {
             self.diag(&yaml_path, name_line, "R-11.17", "The owner name cres is reserved for the standard library");
-        } else if name.split('.').any(|p| p.is_empty() || is_keyword(p)) {
+        } else if named && name.split('.').any(|p| p.is_empty() || is_keyword(p)) {
             self.diag(&yaml_path, name_line, "R-11.17", format!("Invalid name '{name}'"));
         }
-        if let Some((want, file, line)) = expected_name {
+        if let Some((want, file, line)) = expected_name.filter(|_| named) {
             if want != name {
                 self.diag(file, line, "R-11.15", format!("The project in {} is named '{name}', expected '{want}'", slash_path(&dir)));
+            } else if let Some(i) = self.projects.iter().position(|p| !p.is_std && p.name == name && p.kind == ProjectKind::Library) {
+                // R-11.19: dieselbe Bibliothek aus einem zweiten Ordner; es bleibt beim ersten
+                let other = self.projects[i].dir.clone();
+                self.diag(file, line, "R-11.19", format!(
+                    "'{name}' is included from two directories: {} and {}", slash_path(&other), slash_path(&dir)));
+                return (!stack.contains(&other)).then_some(i);
             }
         }
         let kind = match doc.get("type").and_then(Node::as_str) {
@@ -516,9 +543,19 @@ impl Workspace {
                 ProjectKind::Library
             }
         };
-        let main_file = doc.get("main").and_then(Node::as_str).map(|m| canonical(&dir.join(m)));
-        if kind == ProjectKind::Executable && main_file.is_none() {
-            self.diag(&yaml_path, 1, "R-11.13", "An executable requires a main entry");
+        let mut main_file = None;
+        match doc.get("main") {
+            Some(m) => match m.as_str().filter(|t| !t.is_empty()) {
+                None => self.diag(&yaml_path, m.line, "R-11.13", "main must be a file path"),
+                Some(t) if kind == ProjectKind::Executable => main_file = Some(canonical(&dir.join(t))),
+                Some(_) => {
+                    if doc.get("type").and_then(Node::as_str) == Some("library") {
+                        self.diag(&yaml_path, m.line, "R-11.14", "A library has no main entry");
+                    }
+                }
+            },
+            None if kind == ProjectKind::Executable => self.diag(&yaml_path, 1, "R-11.13", "An executable requires a main entry"),
+            None => {}
         }
         let idx = self.projects.len();
         self.projects.push(Project {
@@ -567,11 +604,19 @@ impl Workspace {
         if idx == 1 && !self.in_registry {
             self.registry_entry =
                 doc.get("registry").map(|r| (yaml_path.clone(), r.line, r.as_str().map(str::to_string)));
+            // R-11.32: eine ungültige Adresse ist auch ohne Abhängigkeit mit version ein Fehler
+            if let Some((_, line, Some(text))) = self.registry_entry.clone().filter(|e| e.2.as_deref().is_some_and(crate::netreg::is_url)) {
+                if let Err(e) = crate::netreg::check_base(&text) {
+                    self.diag(&yaml_path, line, "R-11.32", e);
+                    self.registry_bad = true;
+                }
+            }
         }
 
         stack.push(dir.clone());
         let mut deps = Vec::new();
         let mut dep_lines = Vec::new();
+        let mut dep_names: Vec<String> = Vec::new();
         if let Some(list) = doc.get("dependencies") {
             if !is_list(list) {
                 self.diag(&yaml_path, list.line, "R-11.13", "dependencies must be a list");
@@ -600,6 +645,11 @@ impl Workspace {
                         }
                     },
                 };
+                if !dep_name.is_empty() && dep_names.contains(&dep_name) {
+                    self.diag(&yaml_path, dep.line, "R-11.15", format!("The dependency '{dep_name}' is listed more than once"));
+                    continue;
+                }
+                dep_names.push(dep_name.clone());
                 let before = deps.len();
                 if self.in_registry && dep.get("path").is_some() {
                     // schon bei der Auflösung gemeldet (R-11.27)
@@ -657,8 +707,15 @@ impl Workspace {
                     self.diag(&yaml_path, list.line, "R-11.13", format!("Unknown mode '{key}'"));
                 } else if !is_list(list) || list.as_list().iter().any(|s| s.as_str().is_none()) {
                     self.diag(&yaml_path, list.line, "R-11.13", format!("{key} must be a list of symbols"));
-                } else if key == mode {
-                    symbols = list.as_list().iter().filter_map(Node::as_str).map(str::to_string).collect();
+                } else {
+                    for s in list.as_list() {
+                        let text = s.as_str().unwrap_or("");
+                        if let Some(problem) = symbol_problem(text) {
+                            self.diag(&yaml_path, s.line, "R-11.24", problem);
+                        } else if key == mode {
+                            symbols.push(text.to_string());
+                        }
+                    }
                 }
             }
         }
@@ -666,26 +723,51 @@ impl Workspace {
             if !is_list(sources) {
                 self.diag(&yaml_path, sources.line, "R-11.13", "sources must be a list of source directories");
             }
+            let mut roots: Vec<(PathBuf, String)> = Vec::new();
             for s in sources.as_list() {
-                let Some(rel) = s.as_str() else {
+                let Some(rel) = s.as_str().filter(|t| !t.is_empty()) else {
                     self.diag(&yaml_path, s.line, "R-11.13", "A source directory must be a path");
                     continue;
                 };
-                let src = dir.join(rel);
+                let src = normalize(&dir.join(rel));
                 if !src.is_dir() {
                     self.diag(&yaml_path, s.line, "R-11.13", format!("Source directory {} is missing", slash_path(&src)));
                     continue;
                 }
-                self.load_sources(&canonical(&src), idx, &symbols);
+                // R-11.13: Eine Datei gehört zu genau einem Quellordner
+                let src = canonical(&src);
+                if let Some((other, shown)) = roots.iter().rev().find(|(r, _)| r.starts_with(&src) || src.starts_with(r)) {
+                    let message = if *other == src {
+                        format!("The source directory {rel} is listed more than once")
+                    } else {
+                        format!("The source directories {shown} and {rel} overlap")
+                    };
+                    self.diag(&yaml_path, s.line, "R-11.13", message);
+                    continue;
+                }
+                roots.push((src.clone(), rel.to_string()));
+                self.load_sources(&src, idx, &symbols);
             }
         }
         Some(idx)
+    }
+
+    /// Text einer `cres.yaml`; `None`, wenn sie sich nicht lesen lässt, und das ist gemeldet
+    fn read_yaml(&mut self, path: &Path) -> Option<String> {
+        let text = std::fs::read_to_string(path).ok();
+        if text.is_none() {
+            self.diag(path, 1, "R-11.13", "cres.yaml cannot be read; it must be a text file in UTF-8");
+        }
+        text
     }
 }
 
 impl Workspace {
     /// Das Verzeichnis des Programms (R-11.26); meldet einen Fehler, wenn es fehlt.
     fn registry_dir(&mut self, req: &Req) -> Option<Reg> {
+        if self.registry_bad {
+            return None;
+        }
         match self.registry_entry.clone() {
             Some((yaml, line, Some(text))) if crate::netreg::is_url(&text) => match NetRegistry::open(&text) {
                 Ok(n) => Some(Reg::Net(n)),
@@ -750,8 +832,8 @@ impl Workspace {
                         return;
                     }
                 },
-                Err(e) => {
-                    self.diag(&lock_path, 1, "R-11.20", format!("Could not read cres.lock: {e}"));
+                Err(_) => {
+                    self.diag(&lock_path, 1, "R-11.20", "cres.lock cannot be read; it must be a text file in UTF-8");
                     self.drop_pending();
                     return;
                 }
@@ -885,8 +967,12 @@ impl Workspace {
             let node_dir = canonical(&node_dir);
             dirs.insert((name.clone(), node), node_dir.clone());
             let yaml_path = node_dir.join("cres.yaml");
-            let Ok(text) = std::fs::read_to_string(&yaml_path) else {
+            if !yaml_path.is_file() {
                 self.diag(&req.yaml, req.line, "R-11.26", format!("{} does not contain cres.yaml", slash_path(&node_dir)));
+                failed.insert((name, node));
+                continue;
+            }
+            let Some(text) = self.read_yaml(&yaml_path) else {
                 failed.insert((name, node));
                 continue;
             };

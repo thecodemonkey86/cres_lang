@@ -1,6 +1,6 @@
 // Konformitätstest Kapitel 5 – muss abgelehnt werden.
-// Regel: Überlappung bei shared-Wurzeln (3.2), V-1
-// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Borrows auf ein shared-Objekt überlappen immer).
+// Regel: R-5.9, V-1, Überlappung bei shared-Wurzeln (3.2)
+// Erwartet: je ein Fehler für Lesen und Ändern, in der mit FEHLER markierten Zeile (Borrows auf ein shared-Objekt überlappen immer).
 package conformance.ch05;
 
 class Foo {

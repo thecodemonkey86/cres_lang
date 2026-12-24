@@ -1,6 +1,6 @@
 // Konformitätstest Kapitel 8 – muss abgelehnt werden.
 // Regel: R-8.12
-// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (new ist keine erlaubte Ausdrucksanweisung).
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Syntaxfehler: new ist keine erlaubte Ausdrucksanweisung).
 package conformance.ch08;
 
 class Foo {

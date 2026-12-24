@@ -1,0 +1,8 @@
+package cres.math;   // FEHLER
+
+class Math {
+public:
+    static i32 max(i32 a, i32 b) {
+        return -1;
+    }
+}

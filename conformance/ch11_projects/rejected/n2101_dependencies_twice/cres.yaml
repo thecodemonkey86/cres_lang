@@ -1,0 +1,15 @@
+# Konformitätstest Kapitel 11 – muss abgelehnt werden.
+# Regel: R-11.13
+# Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein zweiter Block dependencies).
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+dependencies:
+  - name: one
+    path: one
+dependencies:   # FEHLER
+  - name: two
+    path: two

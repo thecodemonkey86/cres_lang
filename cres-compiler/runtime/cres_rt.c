@@ -13300,6 +13300,11 @@ static void* main_thread(void* p) {
  * aufgeräumt wird, legt M52 nicht fest. _exit überspringt die Prüfung am Ende (atexit). */
 static int main_end(int code) {
     proc_kill_all();
+#ifndef _WIN32
+    /* R-12.9: Der Aufrufer sieht nur die niedrigen 8 Bit; sind sie 0, obwohl main etwas anderes
+     * lieferte, soll das nicht als Erfolg gelten */
+    if (code != 0 && (code & 0xff) == 0) code = 1;
+#endif
 #ifdef CRES_SANITIZE
     if (code != 0) {
         fflush(stdout);
