@@ -1244,7 +1244,7 @@ public:
             return s;
         }
         if (ov.k == Tag::SLICE && o != null) {
-            if (bad || ov.y + i >= ov.z) {
+            if (bad || i >= ov.z - ov.y) {
                 throw fatal("IndexError", "Index " + i.toString() + " is outside 0.." + (ov.z - ov.y).toString());
             }
             Slot s = new Slot();

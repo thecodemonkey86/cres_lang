@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.20, R-8.4
+// Erwartet: Ausgabe "field f0z\nobject g0z\nlocal a0y\nlambda b0y\nelement c0y\npart d0y"; Exit-Code 0
+// s += f() verlängert den Text, der vor f() dort stand, auch wenn f() die Variable, das Feld oder das
+// Element neu belegt und der alte Text sonst nirgends mehr steht.
+class Holder {
+public:
+    string f;
+    constructor(string f) { this.f = f; }
+    string change() mut { f = "neu" + f; return "z"; }
+    void run() mut { f += change(); }
+}
+
+class Util {
+public:
+    static string change(mut string s) { s = "neu" + s; return "y"; }
+    static string call(Func<string> f) { return f(); }
+}
+
+i32 main(string[] args) {
+    string n = args.length.toString();
+    Holder h = new Holder("f" + n);
+    h.run();
+    print("field " + h.f);
+    Holder g = new Holder("g" + n);
+    g.f += g.change();
+    print("object " + g.f);
+    string s = "a" + n;
+    s += Util::change(mut s);
+    print("local " + s);
+    string t = "b" + n;
+    t += Util::call(() => { t = "neu" + t; return "y"; });
+    print("lambda " + t);
+    string[] v = ["c" + n];
+    v[0] += Util::change(mut v[0]);
+    print("element " + v[0]);
+    (string, i64) p = ("d" + n, 1);
+    p.0 += Util::change(mut p.0);
+    print("part " + p.0);
+    return 0;
+}

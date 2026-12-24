@@ -1,0 +1,63 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.105, R-13.100, R-5.26
+// Erwartet: Ausgabe "values 2 1\ncleared\nvalue 1 2 x0\nkeys 3\nset 4 5\nadded 6 7 6 7\n~4\n~3\n~6\n~1\ndone"; Exit-Code 0
+// keys, values, toVector und addAll kopieren jedes Element: Ein Tupel mit geteilten Teilen ist danach ein
+// eigenes und hält seine Objekte, auch wenn die Sammlung sie freigibt.
+using cres.collections.Map;
+using cres.collections.Set;
+
+class Loud {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~" + n.toString()); }
+}
+
+class Key {
+    import Hashable;
+    import Equatable<Key>;
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    i64 hash() { return n; }
+    bool equals(Key other) { return n == other.n; }
+    destructor() { print("~" + n.toString()); }
+}
+
+class Util {
+public:
+    static void append<T : Copyable>(mut T[] to, T[] from) { to.addAll(from); }
+}
+
+i32 main(string[] args) {
+    {
+        Map<string, ((shared Loud, i64), string)> m = new Map<string, ((shared Loud, i64), string)>();
+        m.put("a", ((new Loud(1), 2), "x" + args.length.toString()));
+        ((shared Loud, i64), string)[] v = m.values();
+        m.at("a").0.1 = 77;
+        print($"values {v[0].0.1} {v[0].0.0.n}");
+        m.clear();
+        print("cleared");
+        print($"value {v[0].0.0.n} {v[0].0.1} {v[0].1}");
+        (shared Loud, i64)[] to = [];
+        {
+            (shared Loud, i64)[] from = [(new Loud(6), 7)];
+            Util::append(mut to, from);
+            Util::append(mut to, from);
+            from[0].1 = 70;
+        }
+        Map<(shared Key, i64), i64> k = new Map<(shared Key, i64), i64>();
+        k.put((new Key(3), 1), 1);
+        (shared Key, i64)[] keys = k.keys();
+        k.clear();
+        print($"keys {keys[0].0.n}");
+        Set<(shared Key, i64)> s = new Set<(shared Key, i64)>();
+        s.add((new Key(4), 5));
+        (shared Key, i64)[] items = s.toVector();
+        s.clear();
+        print($"set {items[0].0.n} {items[0].1}");
+        print($"added {to[0].0.n} {to[0].1} {to[1].0.n} {to[1].1}");
+    }
+    print("done");
+    return 0;
+}

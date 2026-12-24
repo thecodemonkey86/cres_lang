@@ -189,6 +189,11 @@ public:
     i64 tempUses = 0;
     i64 markDepth = 0;
     i64 loose = 0;
+    // offene bedingte Blöcke (openIf): "" für einen C-Block, sonst die Marke dahinter
+    string[] blocks = [];
+    // Zwischenwerte vor der laufenden Anweisung; far: ab hier gelten die Hilfen als Funktionen (farText)
+    i64 held = 0;
+    bool far = false;
     constructor() {
     }
 }
@@ -1678,7 +1683,55 @@ private:
 
     // ================================================================ Funktionsrahmen
 
+    // Ab so vielen Zwischenwerten ruft eine Anweisung die Hilfen der Laufzeit auf, statt sie einzubetten
+    // (cres_rt.h, rv_view_f): die Bauzeit von cl wächst mit dem Quadrat ihrer Zahl
+    static const i64 FAR_TEMPS = 64;
+
+    // Ebenso ein Block ab so vielen Anweisungen und ein if ab so vielen else if
+    static const i64 FAR_BLOCK = 128;
+
+    // Und eine ganze Funktion ab so vielen Bytes C-Code; cl optimiert sie dann auch nicht. Im
+    // Releasemodus liegt die Grenze über den größten Funktionen des Compilers selbst
+    static const i64 FAR_DEBUG = 65536;
+    static const i64 FAR_RELEASE = 524288;
+
+    // Schaltet im C-Code auf die Hilfen als Funktionen um (on) und zurück
+    static string farText(bool on) {
+        string[] names = [
+            "rv_view", "rv_uint", "rv_bool", "rv_truthy", "rt_lit", "rt_promote", "rt_temp", "rt_drop",
+            "rt_trelease", "rt_copy_var", "rt_transfer_var", "rt_own_str", "rt_check_lock", "rt_ref_obj",
+            "rt_scope_drop", "rt_equal", "rt_compare", "rt_arith", "rt_index", "rt_index_slot",
+            "rt_member_len", "rt_conv_num", "rn_box", "rn_arith", "rn_arith_u", "rn_arith_rel",
+            "rn_arith_u_rel", "rn_len", "rn_index_k", "rn_index_fk", "rn_index_ref", "rn_set_index_k",
+            "rt_bm_push", "rn_push_k"
+        ];
+        StringBuilder b = new StringBuilder();
+        for (string n : names) {
+            b.append(on ? "#define " + n + " " + n + "_f\n" : "#undef " + n + "\n");
+        }
+        return b.toString();
+    }
+
+    void beginFar() mut {
+        if (!f.far) {
+            f.code.append(CGen::farText(true));
+            f.far = true;
+        }
+    }
+
+    // Ende einer Anweisung, eines Blocks oder einer Funktion: zurück, wenn nicht schon etwas
+    // Äußeres umgeschaltet hat
+    void endFar(bool outer) mut {
+        if (f.far && !outer) {
+            f.code.append(CGen::farText(false));
+            f.far = false;
+        }
+    }
+
     void emit(string line) mut {
+        if (f.temps + f.nats - f.held > FAR_TEMPS) {
+            beginFar();
+        }
         f.code.append("    ");
         f.code.append(line);
         f.code.append("\n");
@@ -1833,6 +1886,52 @@ private:
         chk();
     }
 
+    // So viele bedingte Blöcke stehen im C-Code ineinander. cl bricht bei rund 250 Ebenen ab (C1061),
+    // clang bei 256; tiefer springt der Code an eine Marke statt über einen Block
+    static const i64 MAX_BLOCKS = 100;
+
+    // Beginnt, was nur unter der Bedingung b läuft; dazu openElse (höchstens einmal) und closeIf
+    void openIf(string b) mut {
+        if (f.blocks.length < MAX_BLOCKS) {
+            emit("if (" + b + ") {");
+            f.blocks.push("");
+            return;
+        }
+        string l = newLabel();
+        emit("if (!(" + b + ")) goto " + l + ";");
+        f.blocks.push(l);
+    }
+
+    void openElse() mut {
+        string l = f.blocks.pop();
+        if (l == "") {
+            emit("} else {");
+            f.blocks.push("");
+            return;
+        }
+        string end = newLabel();
+        emit("goto " + end + ";");
+        emit(l + ":;");
+        f.blocks.push(end);
+    }
+
+    void closeIf() mut {
+        string l = f.blocks.pop();
+        emit(l == "" ? "}" : l + ":;");
+    }
+
+    // Beginnt den Zugriff hinter v?.: Ist v null, dann ist r null und der Rest bis closeIf entfällt
+    void openSafe(string v, string r) mut {
+        if (f.blocks.length < MAX_BLOCKS) {
+            emit("if (rv_isnull(" + v + ")) " + r + " = rv_null(); else {");
+            f.blocks.push("");
+            return;
+        }
+        string l = newLabel();
+        emit("if (rv_isnull(" + v + ")) { " + r + " = rv_null(); goto " + l + "; }");
+        f.blocks.push(l);
+    }
+
     void pushScope() mut {
         i64 l = f.labels;
         f.labels++;
@@ -1893,8 +1992,9 @@ private:
 
     // R-8.19: Der Endwert eines mut-Parameters mit Grundtyp geht beim Verlassen des Rumpfs ins
     // Argumentfeld zurück; der Aufrufer schreibt ihn an den Ort des Arguments (mutPrimArg).
-    void noteMutBack(string cv, i64 i, i64 ty) mut {
+    void noteMutBack(string cv, i64 i, i64 pty) mut {
         string a = "args[" + i.toString() + "]";
+        i64 ty = plainTy(pty);
         if (ty >= 0 && c.types.kind(ty) == TK::Param) {
             // M40: mit einem Typparameter entscheidet der Wert zur Laufzeit
             f.mutBack.push("rt_mut_out(&" + a + ", &" + cv + ");");
@@ -1962,18 +2062,91 @@ private:
         return v;
     }
 
-    // M40: mut-Argument mit einem Typ-Parameter als statischem Typ, das zur Laufzeit ein Ort
-    // sein kann: ein Aufruf mit Ergebnis ref mut oder eine an einen Ort gebundene Variable
+    // R-4.52: Vor einem Grundtyp ändert shared nichts: der Grundtyp oder Typ-Parameter hinter shared
+    // und weak; sonst t selbst
+    i64 plainTy(i64 t) {
+        i64 u = t;
+        while (u >= 0 && (c.types.kind(u) == TK::Shared || c.types.kind(u) == TK::Weak)) {
+            u = c.types.arg(u, 0);
+        }
+        return u >= 0 && (c.types.kind(u) == TK::Prim || c.types.kind(u) == TK::Param) ? u : t;
+    }
+
+    // Grundtyp eines mut-Arguments, dessen Endwert an seinen Ort zurückgeht (R-8.19): der Typ pty des
+    // Parameters oder, wenn der ein Typ-Parameter oder nicht bekannt ist (-1), der des Arguments. In
+    // einer Fassung (M34) ist T dort schon der Grundtyp. -1 ohne
+    i64 mutPrimTy(Node a, i64 pty) mut {
+        i64 pt = plainTy(pty);
+        if (pt >= 0 && c.types.kind(pt) != TK::Param) {
+            return c.types.kind(pt) == TK::Prim ? pt : -1;
+        }
+        i64 aty = typeOf(a);
+        i64 at = plainTy(aty);
+        return at >= 0 && c.types.kind(at) == TK::Prim ? at : -1;
+    }
+
+    // Übernimmt der Parameter p den Wert (own, shared, weak)? mutArg: das Argument steht mit mut; vor
+    // einem kopierbaren Typ und einem Typ-Parameter geht es dann wie ohne shared hinein und zurück
+    bool takesArg(PInfo p, bool mutArg) {
+        if (p.mode == Mode::Own) {
+            return true;
+        }
+        if (p.ty < 0 || (!isSharedTy(p.ty) && !isWeakTy(p.ty))) {
+            return false;
+        }
+        return !(mutArg && p.mode == Mode::Mut) || c.p.mutTakes(c.types, p.ty);
+    }
+
+    // Was ein mut-Argument für den Aufruf sperrt, dessen Endwert an seinen Ort zurückgeht: das
+    // Objekt, in dem der Ort liegt. Kann dort ein Verweis stehen (shared T), ist das der Behälter,
+    // nicht das Objekt, auf das er zeigt
+    bool ownerHold(Node a) mut {
+        if (a.kind == "paren") {
+            return ownerHold(a.kids[0]);
+        }
+        if (!sharedAt(a)) {
+            return hasHold(a, true);
+        }
+        return (a.kind == "member" || a.kind == "index") && hasHold(a.kids[0], true);
+    }
+
+    void ownerRefs(Node a) mut {
+        if (a.kind == "paren") {
+            ownerRefs(a.kids[0]);
+        } else if (!sharedAt(a)) {
+            pathRefs(a, false, false);
+        } else if (a.kind == "member" || a.kind == "index") {
+            pathRefs(a.kids[0], false, false);
+        }
+    }
+
+    string[] ownerRanges(Node a) mut {
+        if (a.kind == "paren") {
+            return ownerRanges(a.kids[0]);
+        }
+        if (!sharedAt(a)) {
+            return holdRanges(a, true, true);
+        }
+        if (a.kind == "member" || a.kind == "index") {
+            return holdRanges(a.kids[0], true, true);
+        }
+        string[] none = [];
+        return none;
+    }
+
+    // M40: mut-Argument mit einem Typ-Parameter als statischem Typ, dessen Ort zur Laufzeit einen
+    // Grundwert oder string halten kann: ein Aufruf mit Ergebnis ref mut, eine Variable, ein Feld,
+    // ein Element oder ein Teil eines Tupels
     bool dynPlaceArg(Node a) mut {
         i64 t = typeOf(a);
         if (t < 0 || c.types.kind(c.types.core(t)) != TK::Param) {
             return false;
         }
         Node u = unwrap(a);
-        if (u.kind == "call") {
-            return true;
+        if (u.kind == "name") {
+            return !lookup(u.text).startsWith("x");
         }
-        return u.kind == "name" && lookup(u.text) != "" && !lookup(u.text).startsWith("x");
+        return u.kind == "call" || u.kind == "member" || u.kind == "index";
     }
 
     // M40: übergibt den Wert am Ort; nach dem Aufruf geht der Endwert dorthin, wenn er ein
@@ -1982,13 +2155,13 @@ private:
         string at = "(@A)[" + i.toString() + "]";
         Node u = unwrap(a);
         string v = tmp();
-        if (u.kind == "call") {
+        string cv = u.kind == "name" ? lookup(u.text) : "";
+        if (cv == "") {
             string pv = evalPlace(a, true);
             emit(v + " = rt_unplace(" + pv + ");");
             back.push("st = rt_combine(st, rt_place_set(" + pv + ", " + at + "));");
             return v;
         }
-        string cv = lookup(u.text);
         emit(v + " = rv_view(" + cv + ");");
         back.push("st = rt_combine(st, rt_mut_back_dyn(&" + cv + ", " + at + "));");
         return v;
@@ -2243,6 +2416,7 @@ private:
 
     // Funktion fertigstellen: Kopf, Felder, Rumpf
     void endFn(string header) mut {
+        endFar(false);
         StringBuilder b = new StringBuilder();
         b.append(header);
         b.append(" {\n    int st = ST_OK;\n");
@@ -2342,11 +2516,15 @@ private:
             b.append(f.code.toString());
         }
         b.append("}\n\n");
+        string text = b.toString();
+        if (text.byteLength > (release ? FAR_RELEASE : FAR_DEBUG)) {
+            text = "RT_LONG_BEGIN\n" + CGen::farText(true) + text + CGen::farText(false) + "RT_LONG_END\n\n";
+        }
         // Lambdas (static) stehen vor ihrer Funktion und brauchen keinen Prototyp (M30)
         if (header.startsWith("static ")) {
-            funcs.append(b.toString());
+            funcs.append(text);
         } else {
-            addFunc(b.toString(), header);
+            addFunc(text, header);
         }
     }
 
@@ -3173,19 +3351,10 @@ private:
     // Wird der Name name im Rumpf n neu belegt: Ziel einer Zuweisung (auch in einem Tupel),
     // Argument mit mut, ++ oder --? Vorsichtig: gleich benannte Variablen innerer Bereiche zählen mit.
     static bool nameWritten(Node n, string name) {
-        if (n.kind == "assign" && n.kids.length > 0 && rootName(n.kids[0]) == name) {
+        if (CGen::isTargetNode(n) && rootIs(n.kids[0], name)) {
             return true;
         }
-        if (n.kind == "arg" && n.text.contains("mut") && n.kids.length > 0 && rootName(n.kids[0]) == name) {
-            return true;
-        }
-        if ((n.kind == "postinc" || n.kind == "postdec" || (n.kind == "unary" && (n.text == "++" || n.text == "--"))) && n.kids.length > 0 && rootName(n.kids[0]) == name) {
-            return true;
-        }
-        if (n.kind == "foreach" && n.text.contains("borrow") && n.kids.length > 2 && rootName(n.kids[2]) == name) {
-            return true;
-        }
-        if (n.kind == "ref" && n.text == "mut" && n.kids.length > 0 && rootName(n.kids[n.kids.length - 1]) == name) {
+        if (nameLent(n, name)) {
             return true;
         }
         for (Node k : n.kids) {
@@ -3199,30 +3368,10 @@ private:
     // M34: wie nameWritten, aber name[i] = x, name[i] += x und name[i]++ zählen nicht: sie ändern
     // ein Element, weder den Ort noch die Länge der Folge
     static bool nameRebound(Node n, string name) {
-        bool target = n.kind == "assign" || n.kind == "postinc" || n.kind == "postdec" || (n.kind == "unary" && (n.text == "++" || n.text == "--"));
-        if (target && n.kids.length > 0 && n.kids[0].kind == "index" && n.kids[0].kids[0].kind == "name") {
-            for (Node k : n.kids[0].kids) {
-                if (k.kind != "name" && nameRebound(k, name)) {
-                    return true;
-                }
-            }
-            for (i64 i = 1; i < n.kids.length; i++) {
-                if (nameRebound(n.kids[i], name)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-        if (target && n.kids.length > 0 && rootName(n.kids[0]) == name) {
+        if (CGen::isTargetNode(n) && targetRebinds(n.kids[0], name)) {
             return true;
         }
-        if (n.kind == "arg" && n.text.contains("mut") && n.kids.length > 0 && rootName(n.kids[0]) == name) {
-            return true;
-        }
-        if (n.kind == "foreach" && n.text.contains("borrow") && n.kids.length > 2 && rootName(n.kids[2]) == name) {
-            return true;
-        }
-        if (n.kind == "ref" && n.text == "mut" && n.kids.length > 0 && rootName(n.kids[n.kids.length - 1]) == name) {
+        if (nameLent(n, name)) {
             return true;
         }
         for (Node k : n.kids) {
@@ -3233,15 +3382,58 @@ private:
         return false;
     }
 
-    // Name an der Wurzel eines Orts (Klammern, Felder, Indizes, Tupel: erster Treffer); "" sonst
-    static string rootName(Node e) {
-        if (e.kind == "name") {
-            return e.text;
+    // Zuweisung, ++ oder --: Kind 0 ist der Ort, der sich ändert
+    static bool isTargetNode(Node n) {
+        return n.kids.length > 0 && (n.kind == "assign" || n.kind == "postinc" || n.kind == "postdec" || (n.kind == "unary" && (n.text == "++" || n.text == "--")));
+    }
+
+    // Leiht n selbst den Ort name zum Ändern: Argument mit mut, for über mut, ref mut?
+    static bool nameLent(Node n, string name) {
+        if (n.kids.length == 0) {
+            return false;
         }
-        if ((e.kind == "paren" || e.kind == "member" || e.kind == "index") && e.kids.length > 0) {
-            return rootName(e.kids[0]);
+        if (n.kind == "arg") {
+            return n.text.contains("mut") && rootIs(n.kids[0], name);
         }
-        return "";
+        if (n.kind == "foreach") {
+            return n.text.contains("borrow") && n.kids.length > 2 && rootIs(n.kids[2], name);
+        }
+        return n.kind == "ref" && n.text == "mut" && rootIs(n.kids[n.kids.length - 1], name);
+    }
+
+    // Belegt eine Zuweisung an t den Ort name neu? Ein Tupelziel, wenn es eines seiner Ziele tut
+    static bool targetRebinds(Node t, string name) {
+        if (t.kind == "tuple") {
+            for (Node x : t.kids) {
+                if (targetRebinds(x, name)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        return !(t.kind == "index" && t.kids[0].kind == "name") && rootIs(t, name);
+    }
+
+    // Steht name an der Wurzel des Orts e (Klammern, as, Felder, Indizes, Bereiche)? Bei einem
+    // Tupelziel und einer Auswahl an der Wurzel eines der Orte darin
+    static bool rootIs(Node e, string name) {
+        string k = e.kind;
+        if (k == "name") {
+            return e.text == name;
+        }
+        if (k == "tuple") {
+            for (Node x : e.kids) {
+                if (rootIs(x, name)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (k == "cond" || k == "coalesce") {
+            i64 n = e.kids.length;
+            return rootIs(e.kids[n - 2], name) || rootIs(e.kids[n - 1], name);
+        }
+        return (k == "paren" || k == "as" || k == "member" || k == "index" || k == "slice") && e.kids.length > 0 && rootIs(e.kids[0], name);
     }
 
     // ================================================================ C-Anbindung (Kapitel 15)
@@ -3980,6 +4172,10 @@ private:
     void ctorBlock(i64 d, Node decl, Node body) mut {
         i64 b = baseOf(d);
         i64 pos = b >= 0 && decl.id >= 0 ? c.rt.basePos[decl.id - c.rtBase] : -1;
+        bool far0 = f.far;
+        if (body.kids.length > FAR_BLOCK) {
+            beginFar();
+        }
         pushScope();
         i64 mark = f.names.length;
         i64 n = body.kids.length;
@@ -4000,6 +4196,7 @@ private:
         }
         popScope();
         chk();
+        endFar(far0);
     }
 
     // Aufruf des Basiskonstruktors, bei copy der Kopierdeklaration der Basisklasse b
@@ -4161,14 +4358,15 @@ private:
         // (extern war die Interpretation in crescc messbar langsamer, b04 --interp +7 %)
         funcs.append("static rv cres__SV_" + key + ";\nstatic int cres__SI_" + key + " = 0;\n");
         beginFn(d, "");
-        emit("if (cres__SI_" + key + ") { *out = rv_view(cres__SV_" + key + "); return ST_OK; }");
+        emit("if (RT_LDACQ32(&cres__SI_" + key + ")) { *out = rv_view(cres__SV_" + key + "); return ST_OK; }");
         string lbl = cstr(c.p.defs[d].name + "." + name);
         emit("if ((st = " + enterCall(lbl) + ") != 0) return st;");
         i64 uses0 = f.tempUses;
         string mk = openMark();
         string v = store(init);
         f.markDepth--;
-        emit("cres__SV_" + key + " = " + v + "; cres__SI_" + key + " = 1;");
+        // Threads können den Wert zugleich anlegen; der erste gilt (rt_static_set)
+        emit("rt_static_set(&cres__SV_" + key + ", &cres__SI_" + key + ", " + v + ");");
         if (f.tempUses != uses0) {
             emit("st = rt_trelease(" + mk + ", st);");
             emit("rt_leave();");
@@ -4661,7 +4859,7 @@ private:
         t.append("const RClass* rt_cls_text_reader = " + clsRef(textReader) + ";\n");
         t.append("int32_t rt_file_type_def = " + fileType.toString() + ";\n");
         // Exceptions der Standardbibliothek (std_throw)
-        t.append("int rt_std_new(rv* out, const char* full, int nargs, rv* args) {\n    int st;\n");
+        t.append("int rt_std_new(rv* out, const char* full, int nargs, rv* args) {\n    int st;\n    *out = rv_void();\n");
         for (i64 d = 0; d < n; d++) {
             if (c.p.defs[d].kind != DefKind::Class || !c.p.projStd[c.p.defs[d].project] || !live[d]) {
                 continue;
@@ -4790,19 +4988,37 @@ private:
     // ================================================================ Anweisungen
 
     void block(Node b) mut {
+        bool far0 = f.far;
+        if (b.kids.length > FAR_BLOCK) {
+            beginFar();
+        }
         pushScope();
         for (Node s : b.kids) {
             stmt(s);
         }
         popScope();
         chk();
+        endFar(far0);
+    }
+
+    void lineOf(Node s) mut {
+        if (lines && s.line > 0 && lineFile.length > 0) {
+            f.code.append("#line " + s.line.toString() + " \"" + lineFile.replace("\\", "/").replace("\"", "\\\"") + "\"\n");
+        }
     }
 
     // Eine Anweisung; temporäre Werte werden an ihrem Ende freigegeben (stmt)
     void stmt(Node s) mut {
-        if (lines && s.line > 0 && lineFile.length > 0) {
-            f.code.append("#line " + s.line.toString() + " \"" + lineFile.replace("\\", "/").replace("\"", "\\\"") + "\"\n");
-        }
+        lineOf(s);
+        bool far0 = f.far;
+        i64 held0 = f.held;
+        f.held = f.temps + f.nats;
+        stmtIn(s);
+        f.held = held0;
+        endFar(far0);
+    }
+
+    void stmtIn(Node s) mut {
         i64 t0 = f.temps;
         i64 i0 = f.ints;
         i64 p0 = f.ptrs;
@@ -4842,6 +5058,42 @@ private:
         pushScope();
         stmt(s);
         popScope();
+    }
+
+    // Zahl der if in einer Kette if … else if …
+    static i64 chainLength(Node s) {
+        return s.kids.length > 2 && s.kids[2].kind == "if" ? 1 + CGen::chainLength(s.kids[2]) : 1;
+    }
+
+    // if; ein else if gehört zu derselben Anweisung: Seine Bedingung hat eine eigene Marke (cond), und
+    // was die vorige brauchte, ist frei
+    void ifStmt(Node s) mut {
+        i64 t0 = f.temps;
+        i64 i0 = f.ints;
+        i64 p0 = f.ptrs;
+        i64 n0 = f.nats;
+        i64 dn0 = f.dnats;
+        i64 a0 = f.arrs;
+        string b = cond(s.kids[0]);
+        openIf(b);
+        subStmt(s.kids[1]);
+        openElse();
+        if (s.kids.length > 2) {
+            ref Node other = s.kids[2];
+            if (other.kind == "if") {
+                f.temps = t0;
+                f.ints = i0;
+                f.ptrs = p0;
+                f.nats = n0;
+                f.dnats = dn0;
+                f.arrs = a0;
+                lineOf(other);
+                ifStmt(other);
+            } else {
+                subStmt(other);
+            }
+        }
+        closeIf();
     }
 
     // Bedingung mit eigenen temporären Werten (cond); liefert einen C-Ausdruck
@@ -4890,14 +5142,10 @@ private:
             return;
         }
         if (k == "if") {
-            string b = cond(s.kids[0]);
-            emit("if (" + b + ") {");
-            subStmt(s.kids[1]);
-            emit("} else {");
-            if (s.kids.length > 2) {
-                subStmt(s.kids[2]);
+            if (CGen::chainLength(s) > FAR_BLOCK) {
+                beginFar();
             }
-            emit("}");
+            ifStmt(s);
             chk();
             return;
         }
@@ -5148,21 +5396,22 @@ private:
 
     // ref T x = e: Sperre bis zum Blockende (R-5.24), Sicht auf den Wert
     // Kann ein lesender ref auf e als Zeiger auf den Platz geführt werden (M24)? Nur für
-    // shared-Werte (sie werden nie aus dem Platz verschoben): Element eines Vektors mit
-    // nativem Index oder Feld, jeweils über einen Ort ohne Aufruf.
+    // Verweise vom Typ shared (sie werden nie aus dem Platz verschoben; vor einem Grundtyp ändert
+    // shared nichts, R-4.52): Element eines Vektors mit nativem Index oder Feld, jeweils über
+    // einen Ort ohne Aufruf.
     bool aliasOk(Node e) mut {
         if (e.kind == "paren") {
             return aliasOk(e.kids[0]);
         }
         i64 t = typeOf(e);
-        if (t < 0 || !isSharedTy(t)) {
+        if (t < 0 || !isSharedTy(t) || primOf(t) != "") {
             return false;
         }
         if (e.kind == "index") {
             ref Node obj = e.kids[0];
             ref Node ix = e.kids[1];
             i64 ot = typeOf(obj);
-            if (ot < 0 || c.types.kind(ot) != TK::Vector || !natIdx(ix) || !natOk(ix) || natHasCall(ix)) {
+            if (ot < 0 || c.types.kind(ot) != TK::Vector || !natIdx(ix) || !natOk(ix) || natRuns(ix)) {
                 return false;
             }
             return aliasBaseOk(obj);
@@ -5263,6 +5512,9 @@ private:
         string root = lockBase(init, mutable);
         holdRefsScope(capAt, mutable, init.line, CGen::oneLock(root));
         tempEmit(v);
+        // R-4.6: ein Ort mit einem engeren Zahltyp; die Variable hält den umgewandelten Wert, der Ort
+        // ändert sich nicht, solange er geliehen ist
+        itemConv(v, rit, xt);
         if (cellInit) {
             // M63: ref auf einen geteilten Wert: die Zelle ist gesperrt, gebunden wird ihr Platz
             string ov = tmp();
@@ -5650,6 +5902,29 @@ private:
         f.backLines.push(line);
     }
 
+    // Element vom Typ et (-1 unbekannt) für eine Variable vom Typ dt: Zahlen in dessen Art (R-4.6,
+    // R-8.23), auch unter ? und in einem Eintrag, den die Laufzeit liefert
+    void itemConv(string v, i64 et, i64 dt) mut {
+        string p = dt < 0 ? "" : primOf(dt);
+        if (Num::isNumeric(p) && (et < 0 || primOf(et) != p)) {
+            emit(v + " = rt_conv_num(" + v + ", " + CGen::ctag(p) + ");");
+        }
+    }
+
+    // Typ der Elemente, die for aus einer Folge oder einer Klasse mit Iterable liest; -1 unbekannt
+    i64 itemTy(i64 seqTy, bool mutable) mut {
+        i64 t = seqTy < 0 ? -1 : c.types.core(seqTy);
+        if (t < 0) {
+            return -1;
+        }
+        TK k = c.types.kind(t);
+        if (k == TK::Vector || k == TK::Array || k == TK::Slice) {
+            return c.types.nargs(t) > 0 ? c.types.arg(t, 0) : -1;
+        }
+        // nicht über at: Map<i64, V> hat auch at(K)
+        return c.p.iteratedBy(mut c.types, t, mutable);
+    }
+
     void foreachStmt(Node s) mut {
         bool borrowMut = s.text.contains("borrow");
         // M40: for (mut T x : mut c): der Endwert von x geht an das Element zurück
@@ -5728,8 +6003,8 @@ private:
                 emit("} else");
             }
             emit("if (" + coll + ".tag == RT_SLICE) {");
-            emit("    if (" + coll + ".x + " + i + " >= " + coll + ".y) goto " + end + ";");
-            emit("    " + xv + " = " + CGen::natAt(coll, coll + ".x + " + i, etag) + ";");
+            emit("    if (" + i + " >= rt_slice_len(" + coll + ")) goto " + end + ";");
+            emit("    " + xv + " = " + CGen::natAt(coll, "rt_slice_from(" + coll + ") + " + i, etag) + ";");
             emit("} else if (" + coll + ".tag == RT_OBJ) {");
             emit("    if (" + i + " >= rv_o(" + coll + ")->len) goto " + end + ";");
             emit("    " + xv + " = " + CGen::natAt(coll, i, etag) + ";");
@@ -5773,8 +6048,8 @@ private:
                 emit("    if (" + i + " >= rv_o(" + coll + ")->len) goto " + end + ";");
                 emit("    " + item + " = rt_vec_view(rv_o(" + coll + "), " + i + ");");
                 emit("} else if (" + coll + ".tag == RT_SLICE) {");
-                emit("    if (" + coll + ".x + " + i + " >= " + coll + ".y) goto " + end + ";");
-                emit("    " + item + " = rt_vec_view(rv_o(" + coll + "), " + coll + ".x + " + i + ");");
+                emit("    if (" + i + " >= rt_slice_len(" + coll + ")) goto " + end + ";");
+                emit("    " + item + " = rt_vec_view(rv_o(" + coll + "), rt_slice_from(" + coll + ") + " + i + ");");
             }
             emit("} else { st = rt_internal(\"for über diesen Wert\"); goto " + target() + "; }");
             emit(i + "++;");
@@ -5789,15 +6064,11 @@ private:
             }
             // die Variable hat den deklarierten Typ: for (i64 x : [1, 2]) liest Elemente vom
             // Typ i32 (R-4.22); ohne Umwandlung rechnete der Rumpf mit der Art der Elemente
-            string conv = "";
             i64 dty = declOf(nameNode);
-            if (!borrowMut && dty >= 0 && it >= 0 && c.types.kind(dty) == TK::Prim && nkindOf(dty) != "") {
-                i64 itc = c.types.core(it);
-                if ((c.types.kind(itc) == TK::Vector || c.types.kind(itc) == TK::Array || c.types.kind(itc) == TK::Slice) && c.types.nargs(itc) > 0) {
-                    i64 ety = c.types.arg(itc, 0);
-                    if (c.types.kind(ety) == TK::Prim && nkindOf(ety) != "" && c.types.rawPrim(ety) != c.types.rawPrim(dty)) {
-                        conv = CGen::ctag(c.types.rawPrim(dty));
-                    }
+            if (!borrowMut && it >= 0) {
+                i64 ety = itemTy(it, false);
+                if (ety >= 0) {
+                    itemConv(item, ety, dty);
                 }
             }
             // M63: Elemente sind geteilte Werte, die Variable hat den Typ darunter (for ((Box, i64) x
@@ -5815,8 +6086,6 @@ private:
                 i64 ck = lockObj("rt_ref_obj(" + item + ")", borrowMut, nameNode.line, []);
                 f.scopes[f.scopes.length - 1].locks.push(ck);
                 f.scopes[f.scopes.length - 1].lockMut.push(borrowMut);
-            } else if (conv != "") {
-                emit("V[" + x.toString() + "] = rt_conv_num(" + item + ", " + conv + ");");
             } else {
                 emit("V[" + x.toString() + "] = " + item + ";");
             }
@@ -5907,6 +6176,7 @@ private:
         string res = tmp();
         string a1 = tmp();
         string view = "rv_view(" + coll + ")";
+        i64 itTy = itemTy(recvTy, mutable);
         // M49: for über Map und Set: der Cursor ist ein C-Wert, done und next sind C-Ausdrücke,
         // at liest den Eintrag ohne Hülle und Argumentfeld
         string bc = builtinCursor(d, cursorTy, mutable);
@@ -5928,6 +6198,7 @@ private:
             }
             pushScope();
             i64 bx = declare(name);
+            itemConv(bitem, itTy, elemTy);
             emit("V[" + bx.toString() + "] = " + bitem + ";");
             lockItem("V[" + bx.toString() + "]", recvTy, elemTy, mutable, nameNode.line);
             stmt(body);
@@ -5971,6 +6242,7 @@ private:
                 bindPlace(name, nitem);
             } else {
                 i64 nx = declare(name);
+                itemConv(nitem, itTy, elemTy);
                 emit("V[" + nx.toString() + "] = " + nitem + ";");
                 lockItem("V[" + nx.toString() + "]", recvTy, elemTy, mutable, nameNode.line);
             }
@@ -6014,6 +6286,7 @@ private:
             bindPlace(name, item);
         } else {
             i64 x = declare(name);
+            itemConv(item, itTy, elemTy);
             emit("V[" + x.toString() + "] = " + item + ";");
             lockItem("V[" + x.toString() + "]", recvTy, elemTy, mutable, nameNode.line);
         }
@@ -6150,7 +6423,7 @@ private:
         string end = newLabel();
         for (i64 ci = 1; ci < s.kids.length; ci++) {
             ref Node cs = s.kids[ci];
-            emit("if (" + sel + " == " + ci.toString() + ") {");
+            openIf(sel + " == " + ci.toString());
             pushScope();
             if (lends && caseLends(cs)) {
                 // von einer Auswahl beide Seiten (R-8.24/h)
@@ -6206,7 +6479,7 @@ private:
             emit("if (st == ST_BRK) st = ST_OK;");
             chk();
             emit("goto " + end + ";");
-            emit("}");
+            closeIf();
         }
         emit(end + ":;");
     }
@@ -6321,7 +6594,6 @@ private:
         for (i64 ci = 1; ci < s.kids.length; ci++) {
             ref Node cs = s.kids[ci];
             emit(labels[ci - 1] + ":;");
-            emit("{");
             pushScope();
             for (Node st : cs.kids[1].kids) {
                 stmt(st);
@@ -6330,7 +6602,6 @@ private:
             emit("if (st == ST_BRK) st = ST_OK;");
             chk();
             emit("goto " + end + ";");
-            emit("}");
         }
         emit(end + ":;");
         return true;
@@ -6418,7 +6689,7 @@ private:
         string afterCatch = newLabel();
         f.targets.push(afterCatch);
         i64 fin = -1;
-        bool first = true;
+        i64 catches = 0;
         for (i64 i = 1; i < s.kids.length; i++) {
             ref Node cc = s.kids[i];
             if (cc.kind == "finally") {
@@ -6430,17 +6701,18 @@ private:
             if (ct >= 0) {
                 cd = classOf(ct);
             }
-            string pre = "} else if";
-            if (first) {
-                pre = "if (st == ST_THROW) { if";
-                first = false;
+            if (catches == 0) {
+                openIf("st == ST_THROW");
+            } else {
+                openElse();
             }
             string fits = "rt_catch_matches(" + cd.toString() + ")";
             if (genericClass(ct)) {
                 // R-9.7: auch die Typargumente müssen passen
                 fits = "rt_has_type(rt_exc, " + rtTyExpr(ct) + ")";
             }
-            emit(pre + " (" + fits + ") {");
+            openIf(fits);
+            catches++;
             emit("st = ST_OK;");
             pushScope();
             i64 x = declare(cc.kids[1].text);
@@ -6449,8 +6721,11 @@ private:
             popScope();
             chk();
         }
-        if (!first) {
-            emit("} }");
+        for (i64 i = 0; i < catches; i++) {
+            closeIf();
+        }
+        if (catches > 0) {
+            closeIf();
         }
         discard f.targets.pop();
         emit(afterCatch + ":;");
@@ -6565,6 +6840,11 @@ private:
         }
         string cur = tmp();
         emit(cur + " = rv_view(*" + s + ");");
+        // R-8.20: gerechnet wird mit dem alten Wert; ein string bleibt gezählt, wenn der rechte
+        // Operand seinen Platz ändern kann
+        i64 lv = strViewLevel(target);
+        i64 later = lv > 0 ? runLevel(value) : 0;
+        holdView(cur, target, lv, later);
         string rhs = eval(value);
         // M52: ein eigener Wert rechts (s += a + b) ist ein Zwischenwert; rt_arith liest ihn nur
         tempEmit(rhs);
@@ -6670,8 +6950,27 @@ private:
     // M54 (R-4.49): Ort (rv*) von Element $k des Tupels am Ort object. Ein roher Platz (Sicht in
     // einen kompakten Vektor mit Gestalt) kommt in eine Zelle, die cellEnd zurückschreibt
     string tupSlot(Node object, string ename) mut {
-        string ts = slot(object);
+        string k = ename.substring(1, ename.length);
         i64 ot = typeOf(object);
+        Node io = CGen::unparen(object);
+        i64 vt = io.kind == "index" ? typeOf(io.kids[0]) : -1;
+        if (vt >= 0 && mayCompact(vt) && !(ot >= 0 && mayBeCell(ot))) {
+            // Element eines Tupels in einem kompakten Vektor: der Platz im Vektor selbst. Eine Kopie
+            // des ganzen Tupels schriebe seine übrigen Elemente mit zurück und löschte, was ein
+            // anderes Argument oder die rechte Seite dort inzwischen geändert hat
+            (string ov, string iv) = indexed(io);
+            string ic = tmp();
+            string ir = natTmp();
+            string ik = natTmp();
+            string ip = ptrTmp();
+            call("rt_index_tup(&" + ip + ", &" + ic + ", &" + ir + ", &" + ik + ", " + ov + ", " + iv + ", " + k + ")");
+            f.cellP.push(ip);
+            f.cellC.push(ic);
+            f.cellB.push("");
+            f.cellI.push("rt_tup_raw_end(" + ir + ", &" + ic + ", " + ik + ");");
+            return ip;
+        }
+        string ts = slot(object);
         if (ot >= 0 && mayBeCell(ot)) {
             // M63: Der Träger ist ein geteilter Wert: der Ort liegt im Platz der Zelle. Für die
             // Prüfung der Sperre (placeRefs, checkRefs) ist die Zelle der Verweis auf dem Pfad
@@ -6682,7 +6981,6 @@ private:
             emit(cs + " = rt_open_slot(" + ts + ");");
             ts = cs;
         }
-        string k = ename.substring(1, ename.length);
         string cell = tmp();
         string raw = natTmp();
         string rk = natTmp();
@@ -7319,14 +7617,14 @@ private:
     }
 
     // Ort über einen Index (v[i], v[i].f, v[i].f.g), den placeEx mit Prüfung der Grenze
-    // ausgibt; ohne Aufruf im Index, damit der Ort bis zum Lesen gilt (M19)
+    // ausgibt; ohne Wirkung im Index, damit der Ort bis zum Lesen gilt (M19)
     bool idxPlaceOk(Node e) mut {
         if (e.kind == "paren") {
             return idxPlaceOk(e.kids[0]);
         }
         if (e.kind == "index") {
             ref Node ix = e.kids[1];
-            return refSeq(e.kids[0]) && natIdx(ix) && natOk(ix) && !natHasCall(ix);
+            return refSeq(e.kids[0]) && natIdx(ix) && natOk(ix) && !natRuns(ix);
         }
         if (e.kind == "member" && e.text != "safe" && e.kids[1].text.startsWith("$")) {
             // M50 (R-4.49): Element eines Tupels in einem Vektor über einen Ort mit Index,
@@ -7346,7 +7644,7 @@ private:
             if (st < 0 || (c.types.kind(st) != TK::Vector && c.types.kind(st) != TK::Array)) {
                 return false;
             }
-            return rootVar(seq) == "" && (rvPlace(seq) != "" || idxPlaceOk(seq)) && natIdx(tix) && natOk(tix) && !natHasCall(tix);
+            return rootVar(seq) == "" && (rvPlace(seq) != "" || idxPlaceOk(seq)) && natIdx(tix) && natOk(tix) && !natRuns(tix);
         }
         if (e.kind == "member" && e.text != "safe") {
             ref Node object = e.kids[0];
@@ -7456,7 +7754,7 @@ private:
         if (variantConst(e) >= 0) {
             return true;
         }
-        if (natHasCall(e)) {
+        if (natRuns(e)) {
             return false;
         }
         if (e.kind == "name" && natVar(e.text) != "") {
@@ -7534,13 +7832,14 @@ private:
         }
         if (k == "index") {
             ref Node ix = e.kids[1];
-            return natSeq(e.kids[0]) && natIdx(ix) && natOk(ix) && !natHasCall(ix);
+            return natSeq(e.kids[0]) && natIdx(ix) && natOk(ix) && !natRuns(ix);
         }
         if (k == "cast") {
             return natCastOk(e);
         }
         if (k == "cond") {
-            // a ? b : c mit zwei nativen Zweigen derselben Art (M24)
+            // a ? b : c mit zwei nativen Zweigen derselben Art (M24); a darf etwas ändern, wer den
+            // Ausdruck braucht, fragt danach (natRuns, natHold)
             return natArmOk(e, e.kids[1]) && natArmOk(e, e.kids[2]);
         }
         if (k == "call") {
@@ -7590,6 +7889,9 @@ private:
             if (op == "&&" || op == "||") {
                 return ka == "b" && kb == "b";
             }
+            if ((op == "==" || op == "!=" || isCmpOp(op)) && doubleCmp(a, b)) {
+                return true;
+            }
             if (op == "==" || op == "!=") {
                 return ka == kb && (ka != "i" || cmpU64Ok(a, b));
             }
@@ -7617,6 +7919,22 @@ private:
             return false;
         }
         return false;
+    }
+
+    // Vergleich von Gleitkomma mit einer anderen Zahlenart in double, das beide genau darstellt
+    // (R-4.12: f32 mit f64, mit Ganzzahlen bis 32 Bit)
+    bool doubleCmp(Node a, Node b) mut {
+        string ka = nkind(a);
+        string kb = nkind(b);
+        if (ka == kb || !(CGen::isFloatKind(ka) || CGen::isFloatKind(kb))) {
+            return false;
+        }
+        return (CGen::isFloatKind(ka) || smallInt(a)) && (CGen::isFloatKind(kb) || smallInt(b));
+    }
+
+    bool smallInt(Node e) mut {
+        string p = natPrim(e);
+        return nkind(e) == "i" && p != "i64" && p != "ui64" && p != "byte";
     }
 
     // M34: v.push(x) bzw. v.pop() auf einem Vektor mit Grundwerten als Elementen, dessen Ort
@@ -7651,7 +7969,7 @@ private:
                 return false;
             }
             ref Node ri = argsNode.kids[0].kids[0];
-            return natIdx(ri) && natOk(ri) && !natHasCall(ri);
+            return natIdx(ri) && natOk(ri) && !natRuns(ri);
         }
         if (name == "insert") {
             if (argsNode.kids.length != 2) {
@@ -7659,13 +7977,13 @@ private:
             }
             ref Node ii = argsNode.kids[0].kids[0];
             ref Node iv = argsNode.kids[1].kids[0];
-            return natIdx(ii) && natOk(ii) && !natHasCall(ii) && natOk(iv) && !natHasCall(iv) && natFits(iv, et);
+            return natIdx(ii) && natOk(ii) && !natRuns(ii) && natOk(iv) && !natRuns(iv) && natFits(iv, et);
         }
         if (argsNode.kids.length != 1) {
             return false;
         }
         ref Node a = argsNode.kids[0].kids[0];
-        return natOk(a) && !natHasCall(a) && natFits(a, et);
+        return natOk(a) && !natRuns(a) && natFits(a, et);
     }
 
     // M46: v.swap(i, j) auf einem Vektor mit beliebigem Element (auch T[] in generischem Code)
@@ -7690,7 +8008,7 @@ private:
         }
         ref Node a = argsNode.kids[0].kids[0];
         ref Node b = argsNode.kids[1].kids[0];
-        return natIdx(a) && natOk(a) && !natHasCall(a) && natIdx(b) && natOk(b) && !natHasCall(b);
+        return natIdx(a) && natOk(a) && !natRuns(a) && natIdx(b) && natOk(b) && !natRuns(b);
     }
 
     void natPush(Node e) mut {
@@ -7764,7 +8082,7 @@ private:
         ref Node x = callee.kids[0];
         ref Node y = argsNode.kids[0].kids[0];
         string kx = nkind(x);
-        if (kx == "" || kx != nkind(y) || natPrim(x) != natPrim(y) || natHasCall(y)) {
+        if (kx == "" || kx != nkind(y) || natPrim(x) != natPrim(y) || natRuns(y)) {
             return "";
         }
         if (name == "equals") {
@@ -7795,7 +8113,7 @@ private:
         }
         ref Node x = e.kids[1].kids[0].kids[0];
         ref Node y = e.kids[1].kids[1].kids[0];
-        return !natHasCall(y) && natOk(x) && natOk(y);
+        return !natRuns(y) && natOk(x) && natOk(y);
     }
 
     // M49: e ist Vectors::compare(x, y) auf Grundwerten desselben Typs (ohne Wirkung auf Vektoren
@@ -7842,15 +8160,16 @@ private:
     }
 
     string natPrimCmpOf(Node x, Node y, string name) mut {
+        // beide Operanden stehen mehrmals im Vergleich
         string kx = nkind(x);
         string a = nat(x);
-        if (!a.startsWith("x")) {
+        if (natLevel(x) == 2) {
             string n = natTmpOf(kx);
             emit(n + " = " + a + ";");
             a = n;
         }
         string b = nat(y);
-        if (!b.startsWith("x")) {
+        if (natLevel(y) == 2) {
             string n = natTmpOf(kx);
             emit(n + " = " + b + ";");
             b = n;
@@ -7884,17 +8203,69 @@ private:
         return natPrim(arm) == natPrim(whole);
     }
 
-    // enthält e einen Aufruf (dann müssen vorher gelesene Orte vorher feststehen; M17)
-    static bool natHasCall(Node e) {
-        if (e.kind == "call") {
-            return true;
+    // Kann das Auswerten von e etwas ändern (runLevel: Aufruf, new, copy, Vergleich von Objekten,
+    // ++, --, mut-Argument, auch in der Bedingung von ?:)? Dann stehen vorher gelesene Orte vorher
+    // fest, und ein Ort, der erst danach gelesen oder beschrieben wird, geht nicht nativ (R-8.2)
+    bool natRuns(Node e) mut {
+        return runLevel(e) > 0;
+    }
+
+    // Was liest der C-Ausdruck nat(e) erst dort, wo er eingesetzt wird? 0: nichts (Literal,
+    // Konstante); 1: eine native lokale Variable, die nur ++, -- und ein mut-Argument ändern
+    // (runLevel 2); 2: sonst (Felder, Elemente, Variablen in V, zusammengesetzte Ausdrücke).
+    // Entschieden wird am Knoten, nie am Text des Ausdrucks
+    i64 natLevel(Node e) mut {
+        string k = e.kind;
+        if (k == "paren") {
+            return natLevel(e.kids[0]);
         }
-        for (Node k : e.kids) {
-            if (natHasCall(k)) {
-                return true;
-            }
+        if (k == "int" || k == "float" || k == "char" || k == "bool") {
+            return 0;
         }
-        return false;
+        if (k == "unary" && e.text == "-") {
+            return e.kids[0].kind == "int" || e.kids[0].kind == "float" ? 0 : 2;
+        }
+        if (k == "name" && natVar(e.text) != "") {
+            return 1;
+        }
+        if (k == "name" || k == "static") {
+            return constOf(e) != "" ? 0 : 2;
+        }
+        return k == "cast" && natCastPlain(e) ? natLevel(e.kids[1]) : 2;
+    }
+
+    // cast, bei dem der C-Wert derselbe bleibt (gleiche Gleitkommaart, Verbreiterung, ui8 und byte)
+    bool natCastPlain(Node e) mut {
+        ref Node x = e.kids[1];
+        string sk = nkind(x);
+        string tk = nkind(e);
+        if (CGen::isFloatKind(sk) || CGen::isFloatKind(tk)) {
+            return sk == tk;
+        }
+        string sp = natPrim(x);
+        string tp = natPrim(e);
+        return CGen::intFits(sp, tp) || (sp == "byte" && tp == "ui8") || (sp == "ui8" && tp == "byte");
+    }
+
+    // R-8.2: Der Operand e mit dem C-Ausdruck x steht fest, bevor ein späterer Teil mit der Wirkung
+    // later (runLevel) läuft: in einem Zwischenwert, wenn dieser Teil ändern kann, was x liest
+    string natHold(string x, Node e, i64 later) mut {
+        i64 lv = natLevel(e);
+        if (lv == 0 || later == 0 || (lv == 1 && later == 1)) {
+            return x;
+        }
+        string nk = nkind(e);
+        string n = natTmpOf(nk);
+        emit(n + " = " + x + ";");
+        return n;
+    }
+
+    // Argument i als C-Wert, festgehalten in der Reihenfolge der Argumente (R-8.2)
+    string natArg(Node argsNode, i64 i) mut {
+        ref Node a = argsNode.kids[i].kids[0];
+        string x = nat(a);
+        i64 later = natLevel(a) == 1 ? laterArgLevel(argsNode, i) : 1;
+        return natHold(x, a, later);
     }
 
     // cast zwischen Ganzzahlen, f64 und f32 (R-4.9, R-4.10; M17, M34); byte nur von und nach ui8
@@ -8173,7 +8544,7 @@ private:
             if (vm != null && i < vm.params.length) {
                 pty = vm.params[i].ty;
             }
-            if (!natOk(a) || !natFits(a, pty) || (hasR && natHasCall(a))) {
+            if (!natOk(a) || !natFits(a, pty) || (hasR && natRuns(a))) {
                 return false;
             }
         }
@@ -8260,15 +8631,15 @@ private:
         string rt = sigRet(sig);
         string[] ptags = sigParams(sig);
         ref Node argsNode = e.kids[1];
+        if (laterArgLevel(argsNode, -1) > 0) {
+            // R-8.2: der Funktionswert steht vor den Argumenten fest
+            string held = tmp();
+            emit(held + " = rv_view(" + fv + ");");
+            fv = held;
+        }
         string[] xs = [];
         for (i64 i = 0; i < argsNode.kids.length; i++) {
-            ref Node a = argsNode.kids[i].kids[0];
-            string x = nat(a);
-            if (!x.startsWith("x") && !x.startsWith("((int64_t)")) {
-                string n = natTmpOf(tagKind(ptags[i]));
-                emit(n + " = " + x + ";");
-                x = n;
-            }
+            string x = natArg(argsNode, i);
             xs.push(x);
         }
         string r = "";
@@ -8356,19 +8727,13 @@ private:
         }
         string rk = sig.substring(sig.length - 1, sig.length);
         // der Empfänger steht vor den Argumenten fest (R-8.2): als Sicht in einem Zwischenwert,
-        // wenn ein Argument einen Aufruf enthält
+        // wenn ein Argument etwas ändern kann
         string self0 = "rv_null()";
         if (!m.isStatic) {
             self0 = "rv_view(" + f.thisExpr + ")";
             if (callee.kind == "member" && callee.kids[0].kind != "base" && !CGen::isThisNode(callee.kids[0])) {
                 self0 = "rv_view(" + rvPlace(callee.kids[0]) + ")";
-                bool anyCall = false;
-                for (i64 i = 0; i < argsNode.kids.length; i++) {
-                    if (CGen::natHasCall(argsNode.kids[i].kids[0])) {
-                        anyCall = true;
-                    }
-                }
-                if (anyCall) {
+                if (laterArgLevel(argsNode, -1) > 0) {
                     string tv = tmp();
                     emit(tv + " = " + self0 + ";");
                     self0 = tv;
@@ -8382,13 +8747,7 @@ private:
                 xs.push(rArg(a));
                 continue;
             }
-            string x = nat(a);
-            // Argumente in ihrer Reihenfolge festhalten (R-8.2), ein späterer Aufruf kann Felder ändern
-            if (!x.startsWith("x") && !x.startsWith("((int64_t)")) {
-                string n = natTmpOf(sig.substring(i, i + 1));
-                emit(n + " = " + x + ";");
-                x = n;
-            }
+            string x = natArg(argsNode, i);
             xs.push(x);
         }
         string fn = "cres__N_" + m.owner.toString() + "_" + m.member.toString();
@@ -8449,6 +8808,39 @@ private:
 
     static bool unsignedTag(string tag) {
         return tag == "RT_U8" || tag == "RT_U16" || tag == "RT_U32" || tag == "RT_U64" || tag == "RT_BYTE";
+    }
+
+    // So viele Knoten stehen höchstens in einem C-Ausdruck ohne Zwischenwert: cl bricht bei tief
+    // geschachtelten Klammern ab (C1026), clang bei 256
+    static const i64 NAT_NODES = 100;
+
+    // Der C-Ausdruck x zu e, bei einem langen Ausdruck in einem Zwischenwert. Was höchstens NAT_NODES
+    // Knoten hat, bleibt ohne Anweisung (natFlat hinter && und ||)
+    string natShort(string x, Node e) mut {
+        if (x.byteLength <= 1000 || !CGen::bigger(e, NAT_NODES)) {
+            return x;
+        }
+        string nk = nkind(e);
+        string n = natTmpOf(nk);
+        emit(n + " = " + x + ";");
+        return n;
+    }
+
+    // Hat e mehr als n Knoten?
+    static bool bigger(Node e, i64 n) {
+        return CGen::nodesTo(e, n) > n;
+    }
+
+    // Zahl der Knoten, höchstens n + 1
+    static i64 nodesTo(Node e, i64 n) {
+        i64 r = 1;
+        for (Node k : e.kids) {
+            if (r > n) {
+                return r;
+            }
+            r += CGen::nodesTo(k, n - r);
+        }
+        return r;
     }
 
     // nativer Ausdruck ohne eigene Anweisungen (nichts, was scheitern kann)
@@ -8621,13 +9013,13 @@ private:
             string cb = cond(e.kids[0]);
             string nk = nkind(e);
             string n = natTmpOf(nk);
-            emit("if (" + cb + ") {");
+            openIf(cb);
             string ca = nat(e.kids[1]);
             emit(n + " = " + ca + ";");
-            emit("} else {");
+            openElse();
             string cx = nat(e.kids[2]);
             emit(n + " = " + cx + ";");
-            emit("}");
+            closeIf();
             return n;
         }
         if (k == "cast") {
@@ -8637,8 +9029,7 @@ private:
             string tk = nkind(e);
             string tag = ctag(natPrim(e));
             string sp = natPrim(x);
-            string tp = natPrim(e);
-            if (sk == tk && isFloatKind(sk)) {
+            if (natCastPlain(e)) {
                 return xa;
             }
             if (sk == "g" && tk == "f") {
@@ -8660,9 +9051,6 @@ private:
                 }
                 call("rn_f2i(&" + n + ", " + xa + ", " + tag + ")");
                 return n;
-            }
-            if (intFits(sp, tp) || (sp == "byte" && tp == "ui8") || (sp == "ui8" && tp == "byte")) {
-                return xa;
             }
             string n = natTmp();
             if (sp == "ui64") {
@@ -8716,30 +9104,27 @@ private:
             return op == "==" ? "(rv_isnull(" + np + ") != 0)" : "(rv_isnull(" + np + ") == 0)";
         }
         string xa = nat(lhs);
+        xa = natShort(xa, lhs);
         if (op == "&&" || op == "||") {
-            if (natFlat(rhs)) {
+            if (natFlat(rhs) && !CGen::bigger(rhs, NAT_NODES)) {
                 return "(" + xa + " " + op + " " + nat(rhs) + ")";
             }
             string n = natTmp();
             emit(n + " = (" + xa + ") != 0;");
-            if (op == "&&") {
-                emit("if (" + n + ") {");
-            } else {
-                emit("if (!" + n + ") {");
-            }
+            openIf(op == "&&" ? n : "!" + n);
             string xb = nat(rhs);
             emit(n + " = (" + xb + ") != 0;");
-            emit("}");
+            closeIf();
             return n;
         }
-        if (natHasCall(rhs) && !xa.startsWith("x") && !xa.startsWith("((int64_t)")) {
-            // R-8.2: der linke Operand steht fest, bevor rechts ein Aufruf läuft
-            string nk = nkind(lhs);
-            string n = natTmpOf(nk);
-            emit(n + " = " + xa + ";");
-            xa = n;
-        }
+        // R-8.2: der linke Operand steht fest, bevor rechts etwas läuft, das ihn ändern kann
+        i64 later = natLevel(lhs) > 0 ? runLevel(rhs) : 0;
+        xa = natHold(xa, lhs, later);
         string xb = nat(rhs);
+        xb = natShort(xb, rhs);
+        if (nkind(lhs) != nkind(rhs) && doubleCmp(lhs, rhs)) {
+            return "((double)" + xa + " " + op + " (double)" + xb + ")";
+        }
         if (isFloatKind(nkind(lhs))) {
             string fl = nkind(lhs) == "g" ? "g" : "f";
             if (op == "%") {
@@ -8821,11 +9206,11 @@ private:
             }
             // M54: w[i] op= v an einem Vektor mit primitiven Elementen und v[i].k = v bzw. op= v an
             // einem Element nativen Typs eines kompakten Vektors aus Tupeln: über den Ort, den
-            // placeEx zum Lesen liefert; Index und Wert ohne Aufruf und ohne Wirkung (natOk)
+            // placeEx zum Lesen liefert; Index und Wert ohne Wirkung (natRuns)
             if (es.text != "=" && natIndexSetOk(t, v) && natOk(t) && natCompoundOk(es.text, t, v)) {
                 return true;
             }
-            if ((natTupTargetOk(t) || natSharedTupOk(t)) && natOk(v) && !natHasCall(v)) {
+            if ((natTupTargetOk(t) || natSharedTupOk(t)) && natOk(v) && !natRuns(v)) {
                 if (es.text == "=") {
                     i64 tt = typeOf(t);
                     return natFits(v, tt);
@@ -8836,13 +9221,13 @@ private:
                 return false;
             }
             string op = es.text;
-            bool hasCall = natHasCall(v);
+            bool runs = natRuns(v);
             if (op == "=") {
-                // mit einem Aufruf im Wert nur an eine lokale C-Variable (R-8.2: Ziel vor Wert; M17)
+                // mit einer Wirkung im Wert nur an eine lokale C-Variable (R-8.2: Ziel vor Wert; M17)
                 i64 tt = typeOf(t);
-                return natFits(v, tt) && (!hasCall || natPlace(t).startsWith("x"));
+                return natFits(v, tt) && (!runs || natVarOf(t) != "");
             }
-            if (hasCall || op.length != 2 || !op.endsWith("=")) {
+            if (runs || op.length != 2 || !op.endsWith("=")) {
                 return false;
             }
             string o1 = op.substring(0, 1);
@@ -8928,7 +9313,7 @@ private:
     }
 
     // a[i] = v auf einem Vektor, Array oder Bereich mit primitiven Elementen (M17): ohne
-    // Aufruf in Index und Wert, damit die Reihenfolge der Auswertung (R-8.2) nichts ändert
+    // Wirkung in Index und Wert, damit die Reihenfolge der Auswertung (R-8.2) nichts ändert
     bool natIndexSetOk(Node t, Node v) mut {
         if (t.kind != "index") {
             return false;
@@ -8940,10 +9325,10 @@ private:
             return false;
         }
         string nk = nkind(t);
-        if (nk == "" || !natSeq(o) || !natIdx(ix) || !natOk(ix) || natHasCall(ix)) {
+        if (nk == "" || !natSeq(o) || !natIdx(ix) || !natOk(ix) || natRuns(ix)) {
             return false;
         }
-        if (!natOk(v) || natHasCall(v)) {
+        if (!natOk(v) || natRuns(v)) {
             return false;
         }
         i64 tt = typeOf(t);
@@ -9241,7 +9626,7 @@ protected:
 
     override bool sharedAt(Node e) mut {
         i64 t = typeOf(e);
-        return t >= 0 && isSharedTy(t);
+        return t >= 0 && isSharedTy(t) && c.p.holdsRef(c.types, t);
     }
 
     override bool localName(string name) mut {
@@ -9296,8 +9681,9 @@ protected:
         if (CGen::unparen(e).kind == "null") {
             return false;
         }
+        // ein Enum ohne Daten vergleicht die Laufzeit selbst
         i64 t = typeOf(e);
-        return t < 0 || c.types.kind(c.types.core(t)) != TK::Prim;
+        return t < 0 || (c.types.kind(c.types.core(t)) != TK::Prim && !plainEnumTy(t));
     }
 
     // Ergebnis ref T oder ref mut T einer Methode (R-5.24)
@@ -9811,7 +10197,7 @@ private:
         bool any = false;
         for (i64 i = 0; i < argsNode.kids.length; i++) {
             ref Node a = argsNode.kids[i].kids[0];
-            bool takes = i < params.length && (params[i].mode == Mode::Own || (params[i].ty >= 0 && (isSharedTy(params[i].ty) || isWeakTy(params[i].ty))));
+            bool takes = i < params.length && takesArg(params[i], argsNode.kids[i].text.contains("mut"));
             bool mutPrim = !takes && argsNode.kids[i].text.contains("mut");
             bool full = whole || lateCall(argsNode, i);
             if ((mutPrim || lends(a, takes)) && hasHold(a, full)) {
@@ -10019,15 +10405,15 @@ private:
         if (e.kind == "cond") {
             string b = cond(e.kids[0]);
             string r = tmp();
-            emit("if (" + b + ") {");
+            openIf(b);
             string a = store(e.kids[1]);
             emit(r + " = " + a + ";");
             condArm(r, e, e.kids[1]);
-            emit("} else {");
+            openElse();
             string x = store(e.kids[2]);
             emit(r + " = " + x + ";");
             condArm(r, e, e.kids[2]);
-            emit("}");
+            closeIf();
             storeWhole(r, e);
             return r;
         }
@@ -10035,11 +10421,11 @@ private:
             string l = store(e.kids[0]);
             string r = tmp();
             emit(r + " = " + l + ";");
-            emit("if (rv_isnull(" + r + ")) {");
+            openIf("rv_isnull(" + r + ")");
             string x = store(e.kids[1]);
             emit(r + " = " + x + ";");
             condArm(r, e, e.kids[1]);
-            emit("}");
+            closeIf();
             storeWhole(r, e);
             return r;
         }
@@ -10255,25 +10641,25 @@ private:
             string l = eval(e.kids[0]);
             string r = tmp();
             emit(r + " = " + l + ";");
-            emit("if (rv_isnull(" + r + ")) {");
+            openIf("rv_isnull(" + r + ")");
             string x = eval(e.kids[1]);
             emit(r + " = " + x + ";");
             condArm(r, e, e.kids[1]);
-            emit("}");
+            closeIf();
             return r;
         }
         if (k == "cond") {
             string b = cond(e.kids[0]);
             string r = tmp();
-            emit("if (" + b + ") {");
+            openIf(b);
             string a = eval(e.kids[1]);
             emit(r + " = " + a + ";");
             condArm(r, e, e.kids[1]);
-            emit("} else {");
+            openElse();
             string x = eval(e.kids[2]);
             emit(r + " = " + x + ";");
             condArm(r, e, e.kids[2]);
-            emit("}");
+            closeIf();
             return r;
         }
         if (k == "member") {
@@ -10450,7 +10836,16 @@ private:
         return "(" + sign + floatC(dec) + ")";
     }
 
-    static string floatC(string s) {
+    static string floatC(string text) {
+        string s = text;
+        if (s.byteLength > 400) {
+            // cl bricht bei Token über rund 2000 Zeichen ab (C1064): der gerundete Wert (R-4.11), sein
+            // Text ist höchstens rund 350 Zeichen lang
+            f64? g = f64::tryParse(s);
+            if (g != null) {
+                s = g.toString();
+            }
+        }
         if (s.contains(".") || s.contains("e") || s.contains("E")) {
             if (s.endsWith(".")) {
                 return s + "0";
@@ -10610,14 +11005,10 @@ private:
         if (op == "&&" || op == "||") {
             string a = eval(e.kids[0]);
             emit(r + " = rv_bool(rv_truthy(" + a + "));");
-            if (op == "&&") {
-                emit("if (rv_truthy(" + r + ")) {");
-            } else {
-                emit("if (!rv_truthy(" + r + ")) {");
-            }
+            openIf((op == "&&" ? "rv_truthy(" : "!rv_truthy(") + r + ")");
             string b = eval(e.kids[1]);
             emit(r + " = rv_bool(rv_truthy(" + b + "));");
-            emit("}");
+            closeIf();
             return r;
         }
         i64 et = typeOf(e);
@@ -10627,12 +11018,9 @@ private:
             string[] parts = [];
             i64[] runs = [];
             concatRuns(e, mut runs);
-            concatParts(e, runs, mut parts);
-            if (parts.length == 2) {
-                call("rt_arith(&" + r + ", OP_ADD, " + parts[0] + ", " + parts[1] + ")");
-            } else {
-                call("rt_str_concat(&" + r + ", " + parts.length.toString() + ", (rv[]){" + string::join(", ", parts) + "})");
-            }
+            i64 done = 0;
+            concatParts(e, runs, mut parts, mut done);
+            joinParts(r, parts);
             return r;
         }
         ref Node l = e.kids[0];
@@ -10674,7 +11062,9 @@ private:
             } else if (eq) {
                 emit(r + " = rv_bool(!" + bi + ");");
             } else {
-                emit(r + " = rv_bool(" + bi + " " + op + " 0);");
+                // R-4.17: NaN ist weder kleiner noch gleich; rt_compare nennt es gleich
+                string ord = (op == "<=" || op == ">=") && (mayNan(l) || mayNan(y)) ? " && !rt_nan(" + a + ") && !rt_nan(" + b + ")" : "";
+                emit(r + " = rv_bool(" + bi + " " + op + " 0" + ord + ");");
             }
             endHold(labY, heldY);
             endHold(labL, heldAt);
@@ -10695,23 +11085,46 @@ private:
         return t >= 0 && c.types.kind(t) == TK::Prim && c.types.rawPrim(t) == "string";
     }
 
+    // Kann der Wert von e ein NaN sein (f64, f32 oder ein Typ-Parameter)?
+    bool mayNan(Node e) mut {
+        i64 t = typeOf(e);
+        i64 u = t < 0 ? -1 : c.types.core(t);
+        return u < 0 || c.types.kind(u) == TK::Param || CGen::isFloatKind(nkindOf(u));
+    }
+
+    void joinParts(string r, string[] parts) mut {
+        if (parts.length == 2) {
+            call("rt_arith(&" + r + ", OP_ADD, " + parts[0] + ", " + parts[1] + ")");
+        } else {
+            call("rt_str_concat(&" + r + ", " + parts.length.toString() + ", (rv[]){" + string::join(", ", parts) + "})");
+        }
+    }
+
     // Teile einer Kette von + über string (M44), ausgewertet von links nach rechts. Eine Sicht
     // wird festgehalten, wenn ein späterer Teil ihren Ort ändern kann (holdStr); runs: je Teil
-    // runLevel
-    void concatParts(Node e, i64[] runs, mut string[] parts) mut {
+    // runLevel, done: Zahl der ausgewerteten Teile. Eine lange Kette wird in Stücken verkettet
+    void concatParts(Node e, i64[] runs, mut string[] parts, mut i64 done) mut {
         i64 et = typeOf(e);
         if (e.kind == "binary" && e.text == "+" && isStringType(et)) {
-            concatParts(e.kids[0], runs, mut parts);
-            concatParts(e.kids[1], runs, mut parts);
+            concatParts(e.kids[0], runs, mut parts, mut done);
+            concatParts(e.kids[1], runs, mut parts, mut done);
             return;
         }
         if (stringToString(e)) {
-            concatParts(e.kids[0].kids[0], runs, mut parts);
+            concatParts(e.kids[0].kids[0], runs, mut parts, mut done);
             return;
         }
+        if (parts.length == 64) {
+            string r = tmp();
+            joinParts(r, parts);
+            tempEmit(r);
+            parts.clear();
+            parts.push(r);
+        }
         string v = eval(e);
-        holdStr(v, e, laterLevel(runs, parts.length));
+        holdStr(v, e, laterLevel(runs, done));
         parts.push(v);
+        done++;
     }
 
     // Höchste Stufe (runLevel) der Teile nach dem i-ten
@@ -10843,7 +11256,7 @@ private:
         string ov = eval(object);
         string r = tmp();
         if (safe) {
-            emit("if (rv_isnull(" + ov + ")) " + r + " = rv_null(); else {");
+            openSafe(ov, r);
         }
         tempEmit(ov);
         i64 d = -1;
@@ -10889,7 +11302,7 @@ private:
             emit("st = rt_internal(" + cstr("Feld " + fname + " auf diesem Wert") + "); goto " + target() + ";");
         }
         if (safe) {
-            emit("}");
+            closeIf();
         }
         return r;
     }
@@ -10910,16 +11323,17 @@ private:
             ref Node a = argsNode.kids[i].kids[0];
             bool takes = false;
             if (i < params.length) {
-                takes = params[i].mode == Mode::Own || isSharedTy(params[i].ty) || isWeakTy(params[i].ty);
+                takes = takesArg(params[i], argsNode.kids[i].text.contains("mut"));
             }
-            if (i < params.length && params[i].mode == Mode::Mut && params[i].ty >= 0 && c.types.kind(params[i].ty) == TK::Prim && argsNode.kids[i].text.contains("mut")) {
+            i64 mty = i < params.length && params[i].mode == Mode::Mut && params[i].ty >= 0 && argsNode.kids[i].text.contains("mut") ? mutPrimTy(a, params[i].ty) : -1;
+            if (mty >= 0) {
                 // der Ort ist gesperrt, bis der Endwert zurückgeschrieben ist
                 bool held = (whole || lateCall(argsNode, i)) && hasHold(a, true);
                 i64 from = f.capIds.length;
                 if (held) {
                     pathRefs(a, false, false);
                 }
-                vs.push(mutPrimArg(a, params[i].ty, i, mut back));
+                vs.push(mutPrimArg(a, mty, i, mut back));
                 if (held) {
                     string[] roots = holdRanges(a, true, true);
                     holdRefs(from, true, a.line, roots);
@@ -10927,14 +11341,14 @@ private:
                 continue;
             }
             if (i < params.length && params[i].mode == Mode::Mut && argsNode.kids[i].text.contains("mut") && dynPlaceArg(a)) {
-                bool held = (whole || lateCall(argsNode, i)) && hasHold(a, true);
+                bool held = (whole || lateCall(argsNode, i)) && ownerHold(a);
                 i64 from = f.capIds.length;
                 if (held) {
-                    pathRefs(a, false, false);
+                    ownerRefs(a);
                 }
                 vs.push(dynMutArg(a, i, mut back));
                 if (held) {
-                    string[] roots = holdRanges(a, true, true);
+                    string[] roots = ownerRanges(a);
                     holdRefs(from, true, a.line, roots);
                 }
                 continue;
@@ -11050,14 +11464,8 @@ private:
             if (m != null && natCtorOk(d, m, e.kids[1], kd)) {
                 // M31: Argumente als C-Werte an KN_…, in ihrer Reihenfolge festgehalten (R-8.2)
                 ref Node argsNode = e.kids[1];
-                string ksig = ctorSigV(d, m.member, kd);
                 for (i64 i = 0; i < argsNode.kids.length; i++) {
-                    string x = nat(argsNode.kids[i].kids[0]);
-                    if (!x.startsWith("x") && !x.startsWith("((int64_t)")) {
-                        string n = natTmpOf(ksig.substring(i, i + 1));
-                        emit(n + " = " + x + ";");
-                        x = n;
-                    }
+                    string x = natArg(argsNode, i);
                     if (i > 0) {
                         arr = arr + ", ";
                     }
@@ -11217,7 +11625,7 @@ private:
             (string[] refs, bool[] keeps) = takeRefs(capAt);
             bool safe = callee.text == "safe";
             if (safe) {
-                emit("if (rv_isnull(" + recv + ")) " + r + " = rv_null(); else {");
+                openSafe(recv, r);
             }
             if (!vectorLike(o) && strViewLevel(o) > 0) {
                 // ein string als Empfänger: Argumente können seinen Platz ändern
@@ -11305,7 +11713,7 @@ private:
             }
             endHold(lab, heldAt);
             if (safe) {
-                emit("}");
+                closeIf();
             }
             return r;
         }
@@ -11533,7 +11941,7 @@ private:
         if (rootVar(o) != "" || hasPathRef(o) || rootVar(a) != "" || kt < 0 || nkindOf(kt) != "i" || !f.natVars) {
             return false;
         }
-        if (!natOk(a) || CGen::natHasCall(a) || !natFits(a, kt)) {
+        if (!natOk(a) || natRuns(a) || !natFits(a, kt)) {
             return false;
         }
         string rv0 = eval(o);
@@ -11629,7 +12037,7 @@ private:
         }
         ref Node a = argsNode.kids[0].kids[0];
         i64 kt = substOf(m.params[0].ty);
-        if (rootVar(a) != "" || kt < 0 || !natOk(a) || CGen::natHasCall(a) || !natFits(a, kt)) {
+        if (rootVar(a) != "" || kt < 0 || !natOk(a) || natRuns(a) || !natFits(a, kt)) {
             return false;
         }
         string rv0 = eval(o);
@@ -11697,7 +12105,7 @@ private:
                 string rv0 = eval(callee.kids[0]);
                 safe = callee.text == "safe";
                 if (safe) {
-                    emit("if (rv_isnull(" + rv0 + ")) " + r + " = rv_null(); else {");
+                    openSafe(rv0, r);
                 }
                 tempEmit(rv0);
                 recv = rv0;
@@ -11780,9 +12188,10 @@ private:
         releaseHeld(heldAt);
         chk();
         if (safe) {
-            emit("}");
-        } else if (fn.startsWith("cres__M_") && !isNative(m.owner, m.member)) {
-            // erzeugte Methoden liefern immer besitzende Werte (Rückgabe über store)
+            closeIf();
+        } else if (fn.startsWith("cres__M_") && !isNative(m.owner, m.member) && m.ret.kind != RetKind::Ref) {
+            // erzeugte Methoden liefern besitzende Werte (Rückgabe über store); ein Ergebnis ref T ist
+            // eine Sicht, die ein Besitzer kopiert (R-5.26)
             markOwned(r);
         }
     }
@@ -11825,8 +12234,8 @@ private:
         for (i64 i = 0; i < n; i++) {
             ref Node a = argsNode.kids[i].kids[0];
             bool takes = i < modes.length && modes[i] == Mode::Own;
-            i64 argTy = typeOf(a);
-            if (i < modes.length && modes[i] == Mode::Mut && argTy >= 0 && c.types.kind(argTy) == TK::Prim && argsNode.kids[i].text.contains("mut")) {
+            i64 argTy = mutPrimTy(a, -1);
+            if (i < modes.length && modes[i] == Mode::Mut && argTy >= 0 && argsNode.kids[i].text.contains("mut")) {
                 i64 from = f.capIds.length;
                 pathRefs(a, false, false);
                 vs.push(mutPrimArg(a, argTy, i, mut back));
@@ -11836,9 +12245,9 @@ private:
             }
             if (i < modes.length && modes[i] == Mode::Mut && argsNode.kids[i].text.contains("mut") && dynPlaceArg(a)) {
                 i64 from = f.capIds.length;
-                pathRefs(a, false, false);
+                ownerRefs(a);
                 vs.push(dynMutArg(a, i, mut back));
-                string[] roots = holdRanges(a, true, true);
+                string[] roots = ownerRanges(a);
                 holdRefs(from, true, a.line, roots);
                 continue;
             }
@@ -11887,10 +12296,10 @@ private:
         }
         if (name == "assert") {
             string v = eval(argsNode.kids[0].kids[0]);
-            emit("if (!rv_truthy(" + v + ")) {");
+            openIf("!rv_truthy(" + v + ")");
             string msg = eval(argsNode.kids[1].kids[0]);
             emit("st = rt_fatal_text(\"AssertError\", " + msg + "); goto " + target() + ";");
-            emit("}");
+            closeIf();
             emit(r + " = rv_void();");
             return;
         }

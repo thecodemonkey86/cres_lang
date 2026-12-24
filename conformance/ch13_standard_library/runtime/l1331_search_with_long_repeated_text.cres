@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.13, R-13.16, R-13.98
+// Erwartet: Ausgabe "missing -1 false 1\nfound 1048576 524288\nlast 1048576\nreplace 1572867\nsplit 2 524288\nbytes 1048576 -1"; Exit-Code 0
+// Höchstdauer: 30 s
+// Die Suche nach einem langen Text, der fast überall fast passt, bleibt linear.
+using cres.text.Text;
+
+i32 main(string[] args) {
+    i64 half = 524288;
+    string text = Text::repeat("a", half * 2);
+    string b = Text::repeat("a", half) + "b";
+    print($"missing {text.indexOf(b) ?? -1} {text.contains(b)} {text.split(b).length}");
+    string end = text + "b";
+    print($"found {end.indexOf("b") ?? -1} {end.indexOf(b) ?? -1}");
+    print("last " + (end.lastIndexOf("b") ?? -1).toString());
+    print("replace " + (text + text + "b").replace(b, "xyz").length.toString());
+    string[] parts = (text + "b" + text).split(b);
+    print($"split {parts.length} {parts[0].length}");
+    byte[] data = end.bytes();
+    print($"bytes {data.indexOf("b".byteAt(0)) ?? -1} {text.indexOf(b, 5) ?? -1}");
+    return 0;
+}

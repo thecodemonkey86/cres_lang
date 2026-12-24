@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-7.26, R-13.18
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Ergebnis hält Kopien der Elemente; Key ist nicht kopierbar).
+using cres.collections.Set;
+
+class Key {
+    import Hashable;
+    import Equatable<Key>;
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    i64 hash() { return n; }
+    bool equals(Key other) { return n == other.n; }
+}
+
+i32 main(string[] args) {
+    Set<Key> a = new Set<Key>();
+    Set<Key> b = new Set<Key>();
+    a.add(new Key(1));
+    b.add(new Key(2));
+    Set<Key> c = a.unite(b); // FEHLER
+    print(c.length().toString());
+    return 0;
+}

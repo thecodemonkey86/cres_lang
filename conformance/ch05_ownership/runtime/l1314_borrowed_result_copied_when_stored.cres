@@ -1,0 +1,108 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.26, R-5.24
+// Erwartet: Ausgabe "front a\nreturned a0\nfield a b\ntuple 1 9\nset true 1/2\nown b a a b 1 1\ntext x1 x2\npart 5 6 8\n~5\nnullable a\ndone"; Exit-Code 0
+// Ein kopierbarer Wert aus einer Methode mit dem Ergebnis ref T wird beim Speichern kopiert: Ein
+// geteilter Verweis zählt mit, und ein Tupel ist danach ein eigenes.
+using cres.collections.Deque;
+using cres.collections.SortedSet;
+
+class Item {
+public:
+    string s;
+    constructor(string s) { this.s = s; }
+}
+
+class Loud {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~" + n.toString()); }
+}
+
+class Box<T : Copyable> {
+    T v;
+public:
+    constructor(own T v) { this.v = v; }
+    ref T get() { return v; }
+    ref mut T place() mut { return mut v; }
+    T swapIn(own T n) mut { T old = get(); v = n; return old; }
+    T[] three() { return [get(), get(), get()]; }
+}
+
+class Queue {
+public:
+    shared Item? current = null;
+    Deque<shared Item> waiting = new Deque<shared Item>();
+    void step() mut { current = waiting.front(); discard waiting.popFront(); }
+    string name() { return current?.s ?? "null"; }
+}
+
+class Util {
+public:
+    static shared Item? make() {
+        Deque<shared Item> d = new Deque<shared Item>();
+        i64 n = d.length();
+        d.pushBack(new Item("a" + n.toString()));
+        return d.front();
+    }
+}
+
+class Pairs {
+public:
+    (i64, i64) f = (1, 2);
+    (string, i64) t = ("x", 1);
+    ref (i64, i64) get() { return f; }
+    ref (string, i64) text() { return t; }
+}
+
+i32 main(string[] args) {
+    Deque<shared Item> d = new Deque<shared Item>();
+    d.pushBack(new Item("a"));
+    shared Item? x = d.front();
+    d.clear();
+    print("front " + (x?.s ?? "null"));
+    shared Item? y = Util::make();
+    print("returned " + (y?.s ?? "null"));
+    Queue q = new Queue();
+    q.waiting.pushBack(new Item("a"));
+    q.waiting.pushBack(new Item("b"));
+    q.step();
+    string first = q.name();
+    q.step();
+    print("field " + first + " " + q.name());
+    Pairs k = new Pairs();
+    (i64, i64) c = k.get();
+    c.0 = 9;
+    print($"tuple {k.f.0} {c.0}");
+    SortedSet<(i64, i64)> set = new SortedSet<(i64, i64)>();
+    set.add((1, 2));
+    (i64, i64)? low = set.first();
+    if (low != null) { low.0 = 100; }
+    string inSet = "";
+    for ((i64 a, i64 b) : set) { inSet = inSet + a.toString() + "/" + b.toString(); }
+    print("set " + set.contains((1, 2)).toString() + " " + inSet);
+    Box<shared Item> b = new Box<shared Item>(new Item("a"));
+    shared Item old = b.swapIn(new Item("b"));
+    shared Item[] v = b.three();
+    discard b.swapIn(new Item("c"));
+    Box<(i64, i64)> e = new Box<(i64, i64)>((1, 2));
+    (i64, i64)[] w = e.three();
+    w[0].0 = 7;
+    print($"own {v[0].s} {old.s} {old.s} {v[2].s} {w[1].0} {e.get().0}");
+    (string, i64) t = k.text();
+    t.0 = t.0 + "2";
+    k.t.0 = k.t.0 + "1";
+    print($"text {k.t.0} {t.0}");
+    {
+        Box<(shared Loud, i64)> g = new Box<(shared Loud, i64)>((new Loud(5), 6));
+        (shared Loud, i64) h = g.place();
+        h.1 = 8;
+        print($"part {h.0.n} {g.get().1} {h.1}");
+    }
+    Box<shared Item?> n = new Box<shared Item?>(new Item("a"));
+    shared Item? m = n.get();
+    discard n.swapIn(null);
+    print("nullable " + (m?.s ?? "null"));
+    print("done");
+    return 0;
+}

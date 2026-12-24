@@ -79,7 +79,7 @@ python cres-compiler/compare.py --baseline /path/to/previous/crescc project lock
 
 ```
 cl /std:c17 /utf-8 /O2 /I runtime OUTPUT.c runtime/cres_rt.c /link /STACK:16777216
-gcc -std=c17 -O2 -D_POSIX_C_SOURCE=200809L -pthread -I runtime OUTPUT.c runtime/cres_rt.c -lm -ldl
+gcc -std=c17 -O2 -ffp-contract=off -D_POSIX_C_SOURCE=200809L -pthread -I runtime OUTPUT.c runtime/cres_rt.c -lm -ldl
 ```
 
 In both modes the code generator follows the semantics of the interpreter (R-12.1, R-12.3); the mode is chosen when the code is generated. Every expression becomes C code that performs the same steps in the same order (`eval`, `eval_store`, `transfer`, `temp`, `convert`, `args`). Like `Val` in the interpreter, a value (`rv`) carries its kind, and for objects the ownership form at the reference; release, destructors (V-7), locks (V-1), unwinding with `finally`, program errors, stack trace and exit codes (R-12.9) behave as there. Errors pass through the calls as a status; every statement and every scope has a cleanup mark. Generic classes and methods have a general version in which the type arguments are kept at the object, as in the interpreter (R-7.26); for the type arguments that a program uses, versions with a native signature are generated as well (M34).

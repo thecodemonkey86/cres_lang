@@ -23,6 +23,11 @@ the warning of AddressSanitizer about a program error ending the program deep in
 removed from stderr. Under
 Windows the native programs are built with cl (or with MinGW gcc after --gcc), elsewhere with cc.
 
+--cflags FLAGS are passed on to the C compiler, such as the check switches of the runtime:
+-DCRES_NATCHECK (freed blocks are overwritten and held back, forms of compact values are checked),
+-DCRES_TEMPCHECK (every function ends with as many temporaries as it began with) and
+-DCRES_BIGSLICE (every range has the form that vectors with 2^31 elements and more need).
+
 Cases run in N threads (-j, default: number of processors, at most 16); cases whose result
 depends on time run afterwards one at a time. --skip PATTERN (also several times) leaves out the
 runtime tests whose path contains PATTERN, such as a known difference in the CI.
@@ -192,8 +197,8 @@ class Compiler:
 
     def gcc_flags(self):
         if WIN:
-            return ["-std=c17", "-O1", "-w", *self.cflags.split(), *sanitize_flags(False), "-I", str(RUNTIME)]
-        return ["-std=c17", "-O1", "-w", "-D_POSIX_C_SOURCE=200809L", "-pthread", *self.cflags.split(),
+            return ["-std=c17", "-O1", "-ffp-contract=off", "-w", *self.cflags.split(), *sanitize_flags(False), "-I", str(RUNTIME)]
+        return ["-std=c17", "-O1", "-ffp-contract=off", "-w", "-D_POSIX_C_SOURCE=200809L", "-pthread", *self.cflags.split(),
                 *sanitize_flags(False), "-I", str(RUNTIME)]
 
     def prepare(self):

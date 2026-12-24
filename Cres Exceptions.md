@@ -154,4 +154,5 @@ The test programs are in `conformance/ch09_exceptions/`. `cres-grammar/tools/run
 | R-9.9, R-9.11 `try` under locks (24.12.2026) | runtime `l1223_try_under_locks.cres` | – |
 | R-9.17 state after exceptions and jumps | `a02_rethrow.cres`; runtime `l1050_state_after_finally.cres` to `l1055_finally_reads_returned_borrow.cres` | `n08_move_in_try.cres`, `n13_finally_replaces_returned_borrow.cres`, `n1000_finally_moves_before_break.cres` to `n1015_constructor_break_without_field.cres`, `n14_finally_clears_source_of_returned_loop_element.cres`, `n15_finally_clears_receiver_of_returned_result.cres`, `n16_finally_replaces_side_of_returned_choice.cres` |
 | R-9.18 no try-with-resources | – | `n10_try_with_resources.cres` |
+| R-9.14 Program error during cleanup | runtime `l1326_second_error_names_line.cres` | – |
 | R-9.19 fail, assert | `a03_fail.cres` | `n09_assert_does_not_exit.cres` |

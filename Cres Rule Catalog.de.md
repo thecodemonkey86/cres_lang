@@ -385,6 +385,7 @@ Entscheidungen: §14 (`const` gilt tief), §24e (Elemente einer `const`-Variable
 | R-8.19/ac | Mit einem Objekttyp, auch nullbar (`T?`, F-2), ändert eine `ref mut`-Variable das Objekt über seine Felder und `mut`-Methoden; ersetzen lässt es sich nicht, auch nicht durch `null` (R-5.12). | Laufzeit, abgelehnt |
 | R-8.19/ad | Ein Aufruf ist kein Zuweisungsziel, auch nicht mit dem Ergebnis `ref mut T`: `counts.at(key) += 1;` ist ein Fehler. | abgelehnt |
 | R-8.19/ae | Der Ort wird zuerst gebunden (`ref mut i64 n = mut counts.at(key); n += 1;`) oder als `mut`-Argument übergeben (`inc(mut counts.at(key))`). | Laufzeit |
+| R-8.19/af | In generischem Code gilt R-8.19/m für `mut T x`, wenn das Typargument ein Grundtyp oder `string` ist: Was `f(mut x)` ändert, steht danach am Ort des Aufrufers. | Laufzeit |
 
 Entscheidungen: §21 (R-8.19 präzisiert am 8.12.2026), §24c (primitive Orte, M40), §24e (Tupel als Orte und Zwischenwerte, 15.12.2026).
 
@@ -409,6 +410,7 @@ Entscheidungen: §21 (R-8.19 präzisiert am 8.12.2026), §24c (primitive Orte, M
 | R-8.23/g | `mut` vor einem Teil verlangt `mut` vor der Quelle. | abgelehnt |
 | R-8.23/h | Über eine Kette, über Einträge, über eine Klasse mit `Iterable` oder `MutIterable` und in einem zerlegenden Lambda-Parameter ist `mut` ein Fehler. | abgelehnt |
 | R-8.23/i | `for (mut T x : c)` ohne `mut` vor der Quelle ist ein Fehler. | abgelehnt |
+| R-8.23/j | Über Elemente einer Sammlung von einem nicht kopierbaren Typ `T` ist eine Schleifenvariable und ein Teil einer Zerlegung mit dem Typ `shared T` ein Fehler; über Elemente vom Typ `shared T` hält eine Schleifenvariable dieses Typs einen eigenen Verweis. | Laufzeit, abgelehnt |
 
 Nur die Teile von R-8.23 über Orte; die Quellen der Schleife und die Zerlegung ohne `mut` stehen im Kapitel.
 

@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.33, R-4.51
+// Erwartet: Ausgabe "3"; Exit-Code 2; Fehlerausgabe enthält "IndexError: Index 9223372036854775807 is outside 0..2"
+// Wie beim Schreiben: auch das Lesen eines Objekts über einen Bereich prüft den größten Index richtig.
+class Item {
+public:
+    i64 v;
+    constructor(i64 v) { this.v = v; }
+}
+
+class Util {
+public:
+    static i64 at(Slice<Item> s, i64 i) { return s[i].v; }
+}
+
+i32 main(string[] args) {
+    Item[] v = [new Item(1), new Item(2), new Item(3), new Item(4)];
+    print(Util::at(v[2..4], args.length).toString());
+    print(Util::at(v[2..4], 9223372036854775807).toString());
+    return 0;
+}

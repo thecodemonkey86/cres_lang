@@ -1,0 +1,62 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.23, R-4.6
+// Erwartet: Ausgabe "vector 0.25 0.5\nf32 0.5 1.5\nset 7.5\nset nullable 7.5\nmap 1 0.5 2 1\ntuples 1 0.5 2 1.5\nplain 1.5 2.5\ngeneric 0.25 0.5\nslice 1\ntext 0.10000000149011612 0.10000000149011612"; Exit-Code 0
+// Die Schleifenvariable hat den vereinbarten Typ: Ein Element von kleinerem Typ wird umgewandelt, auch
+// hinter ?, in Tupelteilen und beim Durchlaufen einer Sammlung.
+using cres.collections.Map;
+using cres.collections.Set;
+
+class Util {
+public:
+    static string quarter(f64? x) { return x == null ? "null" : (x / 4.0).toString(); }
+    static string all<T : Copyable>(T[] v, Func<T, string> f) {
+        string s = "";
+        for (T? x : v) { if (x != null) { s = s + " " + f(x); } }
+        return s;
+    }
+}
+
+i32 main(string[] args) {
+    i32[] v = [1, 2];
+    string s = "";
+    for (f64? x : v) { s = s + " " + Util::quarter(x); }
+    print("vector" + s);
+    f32[] w = [0.5, 1.5];
+    s = "";
+    for (f64? x : w) { if (x != null) { f64 y = x; s = s + " " + y.toString(); } }
+    print("f32" + s);
+    Set<i32> set = new Set<i32>();
+    set.add(3);
+    set.add(4);
+    f64 sum = 0.5;
+    for (f64 x : set) { sum += x; }
+    print("set " + sum.toString());
+    sum = 0.5;
+    for (f64? x : set) { sum += x ?? 100.0; }
+    print("set nullable " + sum.toString());
+    Map<i32, i32> m = new Map<i32, i32>();
+    m.put(1, 2);
+    m.put(2, 4);
+    s = "";
+    for ((i64? k, f64? x) : m) { s = s + " " + (k ?? 0).toString() + " " + Util::quarter(x); }
+    print("map" + s);
+    (i32, f32)[] t = [(1, 0.5), (2, 1.5)];
+    s = "";
+    for ((i64? a, f64? b) : t) { f64 y = b ?? 0.0; s = s + " " + (a ?? 0).toString() + " " + y.toString(); }
+    print("tuples" + s);
+    s = "";
+    for (f64 x : v) { f64 y = x + 0.5; s = s + " " + y.toString(); }
+    print("plain" + s);
+    print("generic" + Util::all(v, (i32 q) => { f64 y = q; return (y / 4.0).toString(); }));
+    s = "";
+    for (f64? x : v[1..2]) { s = s + " " + ((x ?? 0.0) / 2.0).toString(); }
+    print("slice" + s);
+    f32[] e = [0.1];
+    Set<f32> es = new Set<f32>();
+    es.add(0.1);
+    s = "";
+    for (f64 x : e) { s = s + " " + x.toString(); }
+    for (f64 x : es) { s = $"{s} {x}"; }
+    print("text" + s);
+    return 0;
+}

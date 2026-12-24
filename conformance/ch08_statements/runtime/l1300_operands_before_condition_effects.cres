@@ -1,0 +1,75 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.2, R-8.4, R-8.20
+// Erwartet: Ausgabe "arguments 50106\nconstructor 501\noperands 12\ncomparison true\nshift 10\nreturn 4\nassignment 0 7 0\ninsert 1 3 2\nswap 4 2 3 1\nfield 12 6\nparameter 2\nelement 6 1 2\ntext aba"; Exit-Code 0
+// Operanden, Argumente, Indizes und das Ziel stehen fest, bevor die Bedingung einer späteren Auswahl
+// dieselbe Variable oder dasselbe Feld ändert.
+class Pair {
+public:
+    i32 sum;
+    constructor(i32 a, i32 b) { sum = a * 100 + b; }
+}
+
+class Raise {
+public:
+    bool ok = true;
+    constructor(mut i32 n) { n += 100; }
+}
+
+class Counter {
+public:
+    i32 v = 5;
+    i32 sum() mut { return v + (v++ > 0 ? 1 : 2) + v; }
+}
+
+class Util {
+public:
+    static i32 three(i32 a, i32 b, i32 c) { return a * 10000 + b * 100 + c; }
+    static i32 down(i32 n) { i32 i = n; return i - (i++ > 0 ? 1 : 0); }
+}
+
+i32 main(string[] args) {
+    i32 i = 5;
+    print("arguments " + Util::three(i, i++ > 0 ? 1 : 2, i).toString());
+    i = 5;
+    Pair p = new Pair(i, i++ > 0 ? 1 : 2);
+    print("constructor " + p.sum.toString());
+    i = 5;
+    i32 sum = i + (i++ > 0 ? 1 : 2) + i;
+    print("operands " + sum.toString());
+    i = 5;
+    bool same = i == (i++ > 0 ? 5 : 2);
+    print("comparison " + same.toString());
+    i = 5;
+    i32 moved = i << (i-- > 0 ? 1 : 2);
+    print("shift " + moved.toString());
+    print("return " + Util::down(5).toString());
+    i32[] v = [0, 0, 0];
+    i32 k = 1;
+    v[k] = (k++ > 0 ? 7 : 8);
+    print($"assignment {v[0]} {v[1]} {v[2]}");
+    v = [1, 2];
+    k = 1;
+    v.insert(k, k-- > 0 ? 3 : 4);
+    print($"insert {v[0]} {v[1]} {v[2]}");
+    v = [1, 2, 3, 4];
+    k = 0;
+    v.swap(k, k++ == 0 ? 3 : 2);
+    print($"swap {v[0]} {v[1]} {v[2]} {v[3]}");
+    Counter c = new Counter();
+    i32 fields = c.sum();
+    c.v = 5;
+    c.v += (c.v++ > 0 ? 1 : 2);
+    print($"field {fields} {c.v}");
+    i32 n = 1;
+    n = n + (new Raise(mut n).ok ? 1 : 2);
+    print("parameter " + n.toString());
+    v = [1, 1];
+    k = 0;
+    v[k++ == 0 ? 0 : 1] += 5;
+    print($"element {v[0]} {v[1]} {k + 1}");
+    string s = "a";
+    k = 0;
+    s = s + (k++ == 0 ? "b" : "c") + s;
+    print("text " + s);
+    return 0;
+}

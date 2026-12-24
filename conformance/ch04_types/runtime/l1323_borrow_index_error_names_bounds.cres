@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.33, R-9.2
+// Erwartet: Ausgabe "5"; Exit-Code 2; Fehlerausgabe enthält "IndexError: Index 2 is outside 0..2"
+// Die Meldung nennt Index und Länge auch dann, wenn das Element mit ref mut gebunden wird.
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    {
+        ref mut i64 x = mut v[1 + args.length];
+        x = 5;
+    }
+    print(v[1].toString());
+    ref mut i64 y = mut v[2 + args.length];
+    y = 6;
+    print(v.length.toString());
+    return 0;
+}

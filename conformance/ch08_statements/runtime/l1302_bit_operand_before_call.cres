@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.2
+// Erwartet: Ausgabe "sum 106\nproduct 100\nargument 6100\nconstructor 6100\ncomparison false\nvalue 6100"; Exit-Code 0
+// Eine Bitoperation über ui32 steht als linker Operand oder früheres Argument fest, bevor ein Aufruf
+// rechts davon das Feld ändert.
+class Two {
+public:
+    ui32 sum;
+    constructor(ui32 a, ui32 b) { sum = a * 1000 + b; }
+}
+
+class Bits {
+public:
+    ui32 a = 6;
+    ui32 m = 7;
+    ui32 bump() mut { a = 1; return 100; }
+    static ui32 two(ui32 a, ui32 b) { return a * 1000 + b; }
+    ui32 sum() mut { return (a & m) + bump(); }
+    ui32 product() mut { return (a ^ m) * bump(); }
+    ui32 argument() mut { return Bits::two(a & m, bump()); }
+    ui32 made() mut { Two t = new Two(a & 7, bump()); return t.sum; }
+    bool same() mut { return (a | 100) == bump(); }
+    ui32 value(Func<ui32, ui32, ui32> f) mut { return f(a & m, bump()); }
+}
+
+i32 main(string[] args) {
+    print("sum " + new Bits().sum().toString());
+    print("product " + new Bits().product().toString());
+    print("argument " + new Bits().argument().toString());
+    print("constructor " + new Bits().made().toString());
+    print("comparison " + new Bits().same().toString());
+    print("value " + new Bits().value((ui32 x, ui32 y) => x * 1000 + y).toString());
+    return 0;
+}

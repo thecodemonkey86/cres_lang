@@ -20,7 +20,7 @@ root=$(dirname "$compiler")
 runtime="$compiler/runtime"
 build="$compiler/build"
 cc=${CC:-cc}
-flags="-std=c17 -O2 -D_POSIX_C_SOURCE=200809L -pthread"
+flags="-std=c17 -O2 -ffp-contract=off -D_POSIX_C_SOURCE=200809L -pthread"
 jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)
 if [ -n "${CRES_JOBS:-}" ] && [ "$CRES_JOBS" -ge 1 ] 2>/dev/null && [ "$CRES_JOBS" -lt "$jobs" ]; then
     jobs=$CRES_JOBS

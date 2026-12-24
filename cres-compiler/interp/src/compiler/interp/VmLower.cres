@@ -1857,6 +1857,10 @@ private:
             }
         }
         endTemps(m);
+        if (tagOf(dt) >= 0 && wantsValue(dt)) {
+            // Ein lesender Borrow auf einen Grundwert ist eine Kopie, vom Typ der Variable
+            d = storeConvert(d, dt);
+        }
         i64 r = regLike(d);
         toReg(d, r);
         if (lockReg >= 0) {
@@ -2049,7 +2053,7 @@ protected:
     i64[] rangeOut = [];
 
     override bool sharedAt(Node e) mut {
-        return e.id >= 0 && isShared(typeOf(e.id));
+        return e.id >= 0 && isShared(typeOf(e.id)) && c.p.holdsRef(c.live, typeOf(e.id));
     }
 
     override bool localName(string name) mut {

@@ -1,0 +1,59 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.6, R-4.52, R-5.24
+// Erwartet: Ausgabe "variable 0.5 true\nfield 0.5 3\nelement 0.5 2\npart 0.5 4\nargument 1 6\ntext 0.10000000149011612 0.10000000149011612\ncaptured 0.5 3\nnarrow 0.5\nshared 0.10000000149011612 3"; Exit-Code 0
+// Ein lesendes ref von weiterem Typ hält den umgewandelten Wert: ref f64 an einem Ort mit f32 oder i32,
+// auch wenn shared vor dem Grundtyp steht.
+class Hold {
+public:
+    f32 k = 0.5;
+    i32 n = 3;
+    shared f32 u = 0.1;
+    shared i32[] m = [2, 3];
+}
+
+class Util {
+public:
+    static f64 twice(f64 x) { return x * 2.0; }
+    static f64 call(Func<f64> f) { return f(); }
+}
+
+i32 main(string[] args) {
+    f32 x = 0.5;
+    ref f64 r = x;
+    f64 s = r;
+    print($"variable {s} {r > 0.25}");
+    Hold h = new Hold();
+    ref f64 a = h.k;
+    ref f64 b = h.n;
+    f64 c = a;
+    f64 d = b;
+    print($"field {c} {d}");
+    f32[] v = [0.25, 0.5];
+    i32[] w = [1, 2];
+    ref f64 e = v[1];
+    ref f64 f = w[1];
+    c = e;
+    d = f;
+    print($"element {c} {d}");
+    (f32, i32) t = (0.5, 4);
+    ref f64 g = t.0;
+    ref f64 i = t.1;
+    c = g;
+    d = i;
+    print($"part {c} {d}");
+    print($"argument {Util::twice(r)} {Util::twice(b)}");
+    f32 tenth = 0.1;
+    ref f64 q = tenth;
+    print("text " + q.toString() + $" {q}");
+    c = Util::call(() => a);
+    d = Util::call(() => b);
+    print($"captured {c} {d}");
+    ref f32 same = x;
+    c = same;
+    print($"narrow {c}");
+    ref f64 z = h.u;
+    ref f64 y = h.m[1];
+    d = y;
+    print($"shared {z} {d}");
+    return 0;
+}

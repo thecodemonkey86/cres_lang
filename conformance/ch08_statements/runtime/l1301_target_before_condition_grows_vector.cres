@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-8.20
+// Erwartet: Ausgabe "7 1 101\n11 201\n9 301"; Exit-Code 0
+// Die Bedingung auf der rechten Seite ruft einen Konstruktor, der den Vektor des Ziels vergrößert. Das
+// Ziel wird danach neu bestimmt; geschrieben wird in den Vektor an seiner neuen Stelle.
+class Grow {
+public:
+    bool ok = true;
+    constructor(mut (i32, i32)[] v) {
+        for (i32 i = 0; i < 100; i++) { v.push((i, i)); }
+    }
+}
+
+i32 main(string[] args) {
+    (i32, i32)[] v = [(1, 1)];
+    v[0].0 = (new Grow(mut v).ok ? 7 : 8);
+    print($"{v[0].0} {v[0].1} {v.length}");
+    v[0].1 += (new Grow(mut v).ok ? 10 : 20);
+    print($"{v[0].1} {v.length}");
+    v[0] = (new Grow(mut v).ok ? (9, 9) : (8, 8));
+    print($"{v[0].0} {v.length}");
+    return 0;
+}

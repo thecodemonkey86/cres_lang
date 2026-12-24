@@ -1,0 +1,69 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.23, R-4.52, R-13.113, V-9
+// Aussage: R-8.23/j
+// Erwartet: Ausgabe "1\n2\ncleared\n2\n~1\n3 7\n1 2 3\na b\n4 5\n~3\n~2\nmade 6\nend\n~5\n~4\n~6"; Exit-Code 0
+// Über Elemente vom Typ shared T hält eine Schleifenvariable shared T einen eigenen Verweis, auch vom
+// Typ einer Basisklasse. Vor einem kopierbaren Typ ändert shared nichts, und nach map gehört das
+// Element einer Kette der Schleifenvariable.
+class Base {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~" + n.toString()); }
+}
+
+class K : Base {
+public:
+    constructor(i64 n) : base(n) { }
+}
+
+class Tool {
+public:
+    static string join<T : Copyable>(T[] xs, Func<T, string> f) {
+        string s = "";
+        for (shared T x : xs) {
+            s += (s == "" ? "" : " ") + f(x);
+        }
+        return s;
+    }
+}
+
+i32 main(string[] args) {
+    shared Base? kept = null;
+    shared K[] ks = [new K(1), new K(2)];
+    for (shared Base k : ks) {
+        print(k.n.toString());
+        kept = k;
+    }
+    shared K first = ks[0];
+    ks.clear();
+    print("cleared");
+    print((kept?.n ?? 0).toString());
+    first = new K(3);
+    (shared K, i64)[] pairs = [(first, 7)];
+    for ((shared K k, i64 n) : pairs) {
+        print(k.n.toString() + " " + n.toString());
+    }
+    i64[] numbers = [1, 2, 3];
+    print(Tool::join(numbers, (i64 x) => x.toString()));
+    string[] texts = ["a", "b"];
+    string line = "";
+    for (shared string t : texts) {
+        line += (line == "" ? "" : " ") + t;
+    }
+    print(line);
+    (i64, i64)[] tuples = [(4, 5)];
+    for (shared (i64, i64) t : tuples) {
+        print(t.0.toString() + " " + t.1.toString());
+    }
+    pairs.clear();
+    first = new K(4);
+    kept = null;
+    K[] owned = [new K(5)];
+    for (shared K k : owned.seq().map((K x) => new K(x.n + 1))) {
+        kept = k;
+    }
+    print("made " + (kept?.n ?? 0).toString());
+    print("end");
+    return 0;
+}

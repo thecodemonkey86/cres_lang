@@ -1,0 +1,22 @@
+id: cgen-nested-c-expression
+runtime: native
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch08_statements/runtime/l1333_long_sums_and_texts
+shows: build
+cause: A long sum became one C expression with a pair of parentheses per term, and a literal with thousands of digits one token; cl gives up on both (C1026, C1064).
+note: gcc accepts the code; only a build with cl or clang shows it.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+    static const i64 NAT_NODES = 100;
+====
+    static const i64 NAT_NODES = 1000000;
+>>>>
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+        if (s.byteLength > 400) {
+====
+        if (s.byteLength > 1000000) {
+>>>>

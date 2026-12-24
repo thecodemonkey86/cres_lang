@@ -43,14 +43,14 @@ i32 main(string[] args) {
     print((a.intersect(empty) == empty).toString());
     print((empty.unite(a) == a).toString());
 
-    Set<Key> left = new Set<Key>();
-    left.add(new Key(11));
-    Set<Key> right = new Set<Key>();
-    right.add(new Key(22)); right.add(new Key(11));
-    Set<Key> both = left.unite(right);
+    Set<(shared Key, i64)> left = new Set<(shared Key, i64)>();
+    left.add((new Key(11), 1));
+    Set<(shared Key, i64)> right = new Set<(shared Key, i64)>();
+    right.add((new Key(22), 2)); right.add((new Key(11), 1));
+    Set<(shared Key, i64)> both = left.unite(right);
     left.clear(); right.clear();
     string[] keys = [];
-    for (Key k : both) { keys.push(k.value.toString()); }
+    for ((shared Key, i64) k : both) { keys.push(k.0.value.toString()); }
     print(string::join(",", keys));
     return 0;
 }

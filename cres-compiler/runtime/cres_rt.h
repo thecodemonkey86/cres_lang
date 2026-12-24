@@ -93,7 +93,7 @@ enum {
     RT_ENUM,    /* Enum-Wert ohne Daten: v.i Variante, x Typ */
     RT_ENUMD,   /* Enum-Wert mit Daten (RAgg) */
     RT_FUNC,    /* Funktionswert (RFun) */
-    RT_SLICE,   /* Bereich eines Vektors: v.p Vektor, x Anfang, y Ende */
+    RT_SLICE,   /* Bereich eines Vektors: v.p Vektor, x Anfang, y Ende (siehe rt_span) */
     RT_PLACE    /* M40: Ort eines Grundwerts oder Strings (Ergebnis ref mut T): form 0: v.p zeigt
                  * auf den Platz (rv*); form 1: v.p ist ein kompakter Vektor, x und y die Position */
 };
@@ -352,8 +352,9 @@ static inline int32_t rt_tup_n(rv t) { return t.x; }
  * rv“ (die Form aus M50, auch jedes eigene Tupel). Ein roher Platz ist das Wertfeld eines rv, das
  * am Anfang des rv liegt: Ein Zeiger auf den Wert eines Elements ist in beiden Formen der Anfang
  * des Platzes. */
-#define RT_SHP_K(code, k) ((int)(((uint32_t)(code) >> (4 * (k))) & 15u))
+#define RT_SHP_K(code, k) ((k) < 8 ? (int)(((uint32_t)(code) >> (4 * (k))) & 15u) : 0)
 static inline int rt_shp_off(uint32_t code, int k) {
+    if (!code) return k * (int)sizeof(rv);
     int off = 0;
     for (int j = 0; j < k; j++) off += RT_SHP_K(code, j) ? 8 : (int)sizeof(rv);
     return off;
@@ -709,6 +710,31 @@ RV_INLINE rv rt_vec_view(const RObj* o, int64_t i) {
     if (!o->ek) return rv_view(o->slots[i]);
     return o->ek == RT_TUP ? rt_tup_at(o, i) : rt_ek_load(o, i);
 }
+/* Bereiche: x und y sind Anfang und Ende. Passt das Ende nicht in 31 Bit (mehr als zwei
+ * Milliarden Elemente), ist x == y, und die Grenzen stehen in x und in meta über tag und form
+ * (rt_slice): Die schnellen Wege prüfen i < y - x, greifen dann also nie, und die langsamen
+ * gehen über rt_span. */
+void rt_slice_big(rv s, int64_t* a, int64_t* b);
+/* Vektor, festes Array oder Bereich v: der Vektor, die Plätze *a bis vor *b */
+static inline RObj* rt_span(rv v, int64_t* a, int64_t* b) {
+    RObj* o = (RObj*)v.v.p;
+    if (v.tag != RT_SLICE) { *a = 0; *b = o->len; }
+    else if (v.x != v.y || !(v.meta >> 16)) { *a = v.x; *b = v.y; }
+    else rt_slice_big(v, a, b);
+    return o;
+}
+static inline int64_t rt_slice_len(rv s) {
+    if (s.x != s.y) return (int64_t)s.y - s.x;
+    int64_t a, b;
+    rt_span(s, &a, &b);
+    return b - a;
+}
+static inline int64_t rt_slice_from(rv s) {
+    if (s.x != s.y) return s.x;
+    int64_t a, b;
+    rt_span(s, &a, &b);
+    return a;
+}
 rv rt_tuple(int n, rv* items);
 rv rt_enumd(int32_t def, int32_t idx, int n, rv* items);
 int rt_is_subclass(const RClass* c, int32_t def);
@@ -778,6 +804,9 @@ static inline int rt_index_slot(rv** out, rv obj, rv idx) {
  * und Position fest, wie der Zeiger es bei einem Vektor aus rv tut. */
 int rt_index_cell_slow(rv** out, rv* cell, rv** base, int64_t* pos, rv obj, rv idx);
 void rt_cell_store(RObj* o, int64_t pos, rv* cell);
+/* obj[idx].k als Ort im Tupel des Vektors selbst: wie rt_tup_slot, ein roher Platz steht verpackt
+ * in *cell, und rt_tup_raw_end schreibt ihn zurück */
+int rt_index_tup(rv** out, rv* cell, int64_t* raw, int64_t* rk, rv obj, rv idx, int k);
 /* M40: Endwert einer Schleifenvariable an das Element i einer Folge (for (mut …)) */
 void rt_for_back(rv coll, int64_t i, rv* x);
 
@@ -1022,7 +1051,6 @@ void rt_trace_free(RTrace t);
 /* Fehler */
 int rt_throw(rv ex);                            /* throw mit Stacktrace */
 int rt_fatal(const char* name, const char* fmt, ...);
-int rt_fatal_at(int st, int line);              /* (Zeile N) an einen Programmfehler anhängen */
 int rn_target(int st, rv obj, int64_t i);       /* R-8.4: fehlt obj[i], meldet sich das zuerst */
 int rt_internal(const char* msg);
 int rt_throw_std(const char* full, const char* msg);
@@ -1115,7 +1143,13 @@ int rt_cast_prim(rv* out, rv v, uint8_t tag);
 int rt_cast_enum(rv* out, rv v, int32_t def);
 int rt_int_result_i64(rv* out, int64_t v, uint8_t tag);
 rv rt_minmax(uint8_t tag, int max);
-rv rt_float_lit(const char* text, int negative, int f32);
+/* ist v eine Gleitkommazahl NaN? <= und >= sind dann falsch, obwohl rt_compare 0 liefert */
+static inline int rt_nan(rv v) {
+    return v.tag == RT_F64 ? v.v.f != v.v.f : v.tag == RT_F32 && v.v.f32 != v.v.f32;
+}
+/* eine static const beim ersten Lesen: *place = v und *flag = 1, wenn kein anderer Thread
+ * schneller war (R-12.8); gelesen wird *flag mit RT_LDACQ32 */
+void rt_static_set(rv* place, int* flag, rv v);
 rv rt_int_lit(const char* text, int negative, uint8_t tag);
 
 /* ---------------------------------------------------------------- Native Grundwerte (M7)
@@ -1418,7 +1452,7 @@ RN_INLINE int rn_len(int64_t* out, rv obj, int bytes) {
         return ST_OK;
     }
     if (obj.tag == RT_SLICE) {
-        *out = (int64_t)obj.y - obj.x;
+        *out = rt_slice_len(obj);
         return ST_OK;
     }
     return rn_len_slow(out, obj, bytes);
@@ -1433,7 +1467,7 @@ RN_INLINE rv* rn_span_base(rv obj) {
 }
 RN_INLINE int64_t rn_span_len(rv obj) {
     if (obj.tag == RT_OBJ && !((RObj*)obj.v.p)->cls && !((RObj*)obj.v.p)->ek) return ((RObj*)obj.v.p)->len;
-    if (obj.tag == RT_SLICE && !((RObj*)obj.v.p)->ek) return (int64_t)obj.y - obj.x;
+    if (obj.tag == RT_SLICE && !((RObj*)obj.v.p)->ek && obj.x != obj.y) return (int64_t)obj.y - obj.x;
     return -1;
 }
 /* M33: dasselbe für einen kompakten Vektor der Art k; der Zeiger zeigt auf das erste Element
@@ -1445,7 +1479,7 @@ RN_INLINE rv* rn_span_base_k(rv obj, uint8_t k) {
 }
 RN_INLINE int64_t rn_span_len_k(rv obj, uint8_t k) {
     if (obj.tag == RT_OBJ && ((RObj*)obj.v.p)->ek == k) return ((RObj*)obj.v.p)->len;
-    if (obj.tag == RT_SLICE && ((RObj*)obj.v.p)->ek == k) return (int64_t)obj.y - obj.x;
+    if (obj.tag == RT_SLICE && ((RObj*)obj.v.p)->ek == k && obj.x != obj.y) return (int64_t)obj.y - obj.x;
     return -1;
 }
 RN_INLINE int rn_hlen(int64_t* out, int64_t hn, rv obj) {
@@ -1898,6 +1932,53 @@ uint8_t* rt_native_bytes(rv v, size_t* len);
 void rt_native_bytes_end(rv v, uint8_t* b, size_t len, int write);
 int rt_native_handle(rv* out, const RClass* c, void* p, int nullable, const char* fn);
 int rt_native_give(rv v);
+
+/* Dieselben Hilfen als Funktionen: In einer langen Anweisung und in einer langen Funktion ruft der
+ * erzeugte Code sie auf, statt sie einzubetten (CGen.farText setzt dort die Namen um). Die Bauzeit und
+ * der Speicher von cl wachsen mit dem Quadrat der eingebetteten Verzweigungen: 300 Summanden oder 250
+ * Anweisungen einer Funktion kosteten rund eine halbe Minute. */
+rv rv_view_f(rv v);
+rv rv_uint_f(uint64_t v, uint8_t tag);
+rv rv_bool_f(int b);
+int rv_truthy_f(rv v);
+rv rn_box_f(int64_t v, uint8_t tag);
+rv rt_lit_f(RStr** cache, const char* s, int64_t len);
+rv rt_promote_f(rv v);
+rv rt_temp_f(rv v);
+int rt_drop_f(rv v);
+int rt_trelease_f(int64_t mark, int st);
+rv rt_copy_var_f(rv* cell);
+rv rt_transfer_var_f(rv* cell);
+rv rt_own_str_f(rv v);
+int rt_check_lock_f(RObj* o, int mutable, int line);
+RObj* rt_ref_obj_f(rv v);
+int rt_scope_drop_f(int st, rv* vars, int n);
+int rt_equal_f(int* out, rv a, rv b);
+int rt_compare_f(int* out, rv a, rv b);
+int rt_arith_f(rv* out, int op, rv a, rv b);
+int rt_index_f(rv* out, rv obj, rv idx);
+int rt_index_slot_f(rv** out, rv obj, rv idx);
+int rt_member_len_f(rv* out, rv obj, int bytes);
+rv rt_conv_num_f(rv v, uint8_t p);
+int rn_arith_f(int64_t* out, int op, int64_t a, int64_t b, uint8_t tag);
+int rn_arith_u_f(int64_t* out, int op, int64_t a, int64_t b, uint8_t tag);
+int rn_arith_rel_f(int64_t* out, int op, int64_t a, int64_t b, uint8_t tag);
+int rn_arith_u_rel_f(int64_t* out, int op, int64_t a, int64_t b, uint8_t tag);
+int rn_len_f(int64_t* out, rv obj, int bytes);
+int rn_index_k_f(int64_t* out, rv obj, int64_t i, uint8_t k);
+int rn_index_fk_f(double* out, rv obj, int64_t i, uint8_t k);
+int rn_index_ref_f(rv** out, rv obj, int64_t i);
+int rn_set_index_k_f(rv obj, int64_t i, rv val, uint8_t k);
+int rt_bm_push_f(rv* out, rv recv, rv x);
+int rn_push_k_f(rv recv, rv x, uint8_t k);
+/* um eine lange Funktion: cl optimiert sie nicht, sonst baute es daran viele Minuten */
+#if defined(_MSC_VER) && !defined(__clang__)
+#define RT_LONG_BEGIN __pragma(optimize("", off))
+#define RT_LONG_END __pragma(optimize("", on))
+#else
+#define RT_LONG_BEGIN
+#define RT_LONG_END
+#endif
 
 /* Start */
 int rt_main(int argc, char** argv, int (*body)(rv* ret, rv args), int release);

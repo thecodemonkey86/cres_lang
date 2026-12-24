@@ -1,0 +1,14 @@
+id: cgen-loop-variable-type
+runtime: native
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch08_statements/runtime/l1311_loop_variable_of_wider_type
+shows: output
+cause: The variable of a for loop over an Iterable (such as f64 x over Set<i32>) held the element in its own type instead of the declared one.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+        i64 itTy = itemTy(recvTy, mutable);
+====
+        i64 itTy = elemTy;
+>>>>

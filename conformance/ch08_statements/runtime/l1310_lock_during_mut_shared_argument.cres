@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.19, R-5.14, R-4.52
+// Erwartet: Ausgabe "before 1"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for writing"
+// Bis der Endwert eines mut-Arguments zurückgeschrieben ist, bleibt das shared-Objekt gesperrt, in dem
+// sein Ort liegt, auch wenn der Parameter shared i64 heißt: Der Aufruf kann den Vektor nicht leeren.
+class Hold {
+public:
+    i64[] v = [1, 2];
+}
+
+class Util {
+public:
+    static void run(mut shared i64 p, Func<void> f) { f(); p += 5; }
+}
+
+i32 main(string[] args) {
+    shared Hold h = new Hold();
+    shared Hold same = h;
+    print("before " + h.v[0].toString());
+    Util::run(mut h.v[0], () => { same.v.clear(); });
+    print("after " + h.v.length.toString());
+    return 0;
+}

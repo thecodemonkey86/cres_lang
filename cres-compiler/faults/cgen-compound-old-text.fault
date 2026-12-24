@@ -1,0 +1,17 @@
+id: cgen-compound-old-text
+runtime: native
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch08_statements/runtime/l1303_compound_text_keeps_old_value
+shows: output
+cause: s += f() over string read the old text through a view of the place; when f() assigned the place, the text was already released.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+        i64 lv = strViewLevel(target);
+        i64 later = lv > 0 ? runLevel(value) : 0;
+        holdView(cur, target, lv, later);
+        string rhs = eval(value);
+====
+        string rhs = eval(value);
+>>>>

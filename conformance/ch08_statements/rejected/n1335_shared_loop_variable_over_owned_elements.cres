@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-5.3, V-9, R-8.23
+// Aussage: R-8.23/j
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Elemente gehören weiter dem Vektor; aus geliehen wird nie geteilt).
+
+class K {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~" + n.toString()); }
+}
+
+i32 main(string[] args) {
+    shared K? kept = null;
+    K[] ks = [new K(1), new K(2)];
+    for (shared K k : ks) { // FEHLER
+        kept = k;
+    }
+    ks.clear();
+    print((kept?.n ?? 0).toString());
+    return 0;
+}

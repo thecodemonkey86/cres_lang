@@ -1,0 +1,32 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.17, R-4.12
+// Erwartet: Ausgabe "integer false false false false false true\nvariable false false false false\nf32 false false false false false\nelement false false\ncondition out out\nlambda false false\nnumbers true true false true true"; Exit-Code 0
+// Vergleiche mit NaN sind außer != immer false, auch wenn der andere Operand einen anderen Zahltyp hat.
+class Util {
+public:
+    static bool inRange(f64 x) { return x >= 0 && x <= 100; }
+    static bool call(f64 x, Func<f64, bool> f) { return f(x); }
+}
+
+i32 main(string[] args) {
+    f64 zero = args.length == 0 ? 0.0 : 1.0;
+    f64 nan = zero / zero;
+    f32 small = cast<f32>(nan);
+    print($"integer {nan <= 5} {nan >= 5} {nan < 5} {nan > 5} {nan == 5} {nan != 5}");
+    i32 k = 3;
+    ui8 u = 3;
+    print($"variable {k <= nan} {k >= nan} {nan <= u} {nan >= u}");
+    f32 one = 1.0;
+    i16 n = 7;
+    print($"f32 {one <= nan} {nan >= one} {small <= n} {small >= 7} {small <= nan}");
+    f64[] v = [nan, 1.0];
+    print($"element {v[0] <= 5} {v[0] >= small}");
+    string s = "condition";
+    if (nan <= 5) { s = s + " in"; } else { s = s + " out"; }
+    s = s + (Util::inRange(nan) ? " in" : " out");
+    print(s);
+    print($"lambda {Util::call(nan, (f64 x) => x >= 0)} {Util::call(nan, (f64 x) => 9 >= x)}");
+    f64 half = 2.5;
+    print($"numbers {half <= 3} {k >= half} {half >= 3} {one <= 1} {Util::inRange(half)}");
+    return 0;
+}

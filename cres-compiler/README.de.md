@@ -79,7 +79,7 @@ python cres-compiler/compare.py --baseline /path/to/previous/crescc project lock
 
 ```
 cl /std:c17 /utf-8 /O2 /I runtime OUTPUT.c runtime/cres_rt.c /link /STACK:16777216
-gcc -std=c17 -O2 -D_POSIX_C_SOURCE=200809L -pthread -I runtime OUTPUT.c runtime/cres_rt.c -lm -ldl
+gcc -std=c17 -O2 -ffp-contract=off -D_POSIX_C_SOURCE=200809L -pthread -I runtime OUTPUT.c runtime/cres_rt.c -lm -ldl
 ```
 
 Der Codegenerator folgt in beiden Modi der Semantik des Interpreters (R-12.1, R-12.3); der Modus wird beim Erzeugen gewählt. Jeder Ausdruck wird zu C-Code, der dieselben Schritte in derselben Reihenfolge ausführt (`eval`, `eval_store`, `transfer`, `temp`, `convert`, `args`). Ein Wert (`rv`) trägt wie `Val` im Interpreter seine Art und bei Objekten die Besitzform am Verweis; Freigabe, Destruktoren (V-7), Sperren (V-1), Unwinding mit `finally`, Programmfehler, Stacktrace und Exit-Codes (R-12.9) verhalten sich wie dort. Fehler laufen als Status durch die Aufrufe; jede Anweisung und jeder Gültigkeitsbereich hat eine Aufräummarke. Generische Klassen und Methoden haben eine allgemeine Fassung, bei der die Typargumente wie im Interpreter am Objekt stehen (R-7.26); für die Belegungen, die ein Programm benutzt, entstehen dazu Fassungen mit nativer Signatur (M34).

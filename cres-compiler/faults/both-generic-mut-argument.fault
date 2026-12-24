@@ -1,0 +1,27 @@
+id: both-generic-mut-argument
+runtime: both
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch08_statements/runtime/l1307_mut_argument_of_type_parameter, ch08_statements/runtime/l1308_mut_argument_passed_on_by_generic_code
+shows: output
+cause: In generic code a mut argument of type T went back to its place only if it was a variable or a call: the change of a field, an element or a part of a tuple was lost.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+        return u.kind == "call" || u.kind == "member" || u.kind == "index";
+====
+        return u.kind == "call";
+>>>>
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+        if (want < 0 || !placeTy(want)) {
+            return -1;
+        }
+        bool raw = rawTy(want);
+====
+        if (want < 0 || !placeTy(want) || (pt >= 0 && c.live.kind(pt) == TK::Param && !placeCall(a) && bareName(a) == "")) {
+            return -1;
+        }
+        bool raw = rawTy(want);
+>>>>

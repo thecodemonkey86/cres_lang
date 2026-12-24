@@ -2461,7 +2461,7 @@ public:
             return (o, i);
         }
         if (ov.k == Tag::SLICE && o != null) {
-            if (i < 0 || ov.y + i >= ov.z) {
+            if (i < 0 || i >= ov.z - ov.y) {
                 throw it.fatal("IndexError", "Index " + i.toString() + " is outside 0.." + (ov.z - ov.y).toString());
             }
             return (o, ov.y + i);
@@ -3531,7 +3531,7 @@ public:
         }
         i64 idx = it.ri[fb + cur];
         if (cv.k == Tag::SLICE) {
-            if (idx < 0 || cv.y + idx >= cv.z) {
+            if (idx < 0 || idx >= cv.z - cv.y) {
                 return;
             }
             idx = cv.y + idx;

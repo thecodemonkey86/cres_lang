@@ -1,0 +1,14 @@
+id: cgen-nan-other-type
+runtime: native
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch04_types/runtime/l1312_nan_compared_with_other_types
+shows: output
+cause: The runtime calls NaN equal to everything when it compares two values; <= and >= over operands of different types took that as true.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+                string ord = (op == "<=" || op == ">=") && (mayNan(l) || mayNan(y)) ? " && !rt_nan(" + a + ") && !rt_nan(" + b + ")" : "";
+====
+                string ord = "";
+>>>>

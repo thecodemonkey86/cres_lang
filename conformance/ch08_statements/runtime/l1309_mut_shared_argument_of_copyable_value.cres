@@ -1,0 +1,55 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.19, R-4.52
+// Erwartet: Ausgabe "i64 5 5 5 5\nstring a! a! a!\ntuple 7 2\ntype parameter 5 a!\nclass 3 3"; Exit-Code 0
+// Vor einem kopierbaren Typ ändert shared nichts: Ein mut-Argument vom Typ shared i64 geht hinein und
+// zurück wie eines vom Typ i64. Ein geteiltes Objekt bleibt dasselbe, geändert wird sein Inhalt.
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Hold {
+public:
+    i64 n = 1;
+    string s = "a";
+}
+
+class Util {
+public:
+    static void add(mut shared i64 n) { n += 4; }
+    static void mark(mut shared string s) { s = s + "!"; }
+    static void pair(mut shared (i64, i64) p) { p.0 += 6; }
+    static void open(mut shared Box b) { b.n += 2; }
+    static void via<T>(mut shared T o, Func<mut shared T, void> f) { f(mut o); }
+}
+
+i32 main(string[] args) {
+    i64 n = 1;
+    Util::add(mut n);
+    Hold h = new Hold();
+    Util::add(mut h.n);
+    i64[] v = [0, 1];
+    Util::add(mut v[1]);
+    (i64, string) t = (1, "a");
+    Util::add(mut t.0);
+    print($"i64 {n} {h.n} {v[1]} {t.0}");
+    string s = "a";
+    Util::mark(mut s);
+    Util::mark(mut h.s);
+    Util::mark(mut t.1);
+    print($"string {s} {h.s} {t.1}");
+    (i64, i64) p = (1, 2);
+    Util::pair(mut p);
+    print($"tuple {p.0} {p.1}");
+    n = 1;
+    Util::via(mut n, (mut shared i64 q) => { q += 4; });
+    s = "a";
+    Util::via(mut s, (mut shared string q) => { q = q + "!"; });
+    print($"type parameter {n} {s}");
+    shared Box b = new Box(1);
+    shared Box c = b;
+    Util::open(mut b);
+    print($"class {b.n} {c.n}");
+    return 0;
+}

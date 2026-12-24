@@ -1,0 +1,123 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17, R-13.18, R-13.105
+// Erwartet: Ausgabe "hashed 1 1 1\nmap 11 22 44 55 | 1 2 4 5\nnumbers 4 1 2 4 5\nlast 1 2 4\nagain 1 2 4 3\nat n1 n3 4\nset a c d e\nmany 500 499500 | 1 999\ncollisions 0 20 30 50 | 3 null 5\ntuples 2 1/b 3/b\nempty 0 0\nrefilled 7"; Exit-Code 0
+// remove hasht nur den übergebenen Schlüssel und lässt die Reihenfolge der übrigen Einträge, wie sie ist;
+// danach findet jede Suche, was noch da ist, und ein Durchlauf sieht genau das.
+using cres.collections.Entry;
+using cres.collections.Map;
+using cres.collections.Set;
+
+class Count {
+public:
+    i64 hashes = 0;
+}
+
+class Key {
+    import Hashable;
+    import Equatable<Key>;
+public:
+    i64 n;
+    shared Count count;
+    constructor(i64 n, shared Count count) { this.n = n; this.count = count; }
+    i64 hash() { shared Count c = count; c.hashes++; return n; }
+    bool equals(Key other) { return n == other.n; }
+}
+
+// Schlüssel, von denen je zehn denselben Hashwert haben
+class Group {
+    import Hashable;
+    import Equatable<Group>;
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    i64 hash() { return n % 10; }
+    bool equals(Group other) { return n == other.n; }
+}
+
+class Util {
+public:
+    static string values(Map<i64, i64> m) {
+        string s = "";
+        for (Entry<i64, i64> e : m) { s = s + " " + e.key.toString(); }
+        return s;
+    }
+}
+
+i32 main(string[] args) {
+    shared Count count = new Count();
+    Map<Key, i64> k = new Map<Key, i64>();
+    for (i64 i = 0; i < 12; i++) { k.put(new Key(i, count), i); }
+    count.hashes = 0;
+    discard k.remove(new Key(11, count));
+    i64 last = count.hashes;
+    count.hashes = 0;
+    discard k.remove(new Key(0, count));
+    i64 first = count.hashes;
+    count.hashes = 0;
+    discard k.remove(new Key(5, count));
+    print($"hashed {last} {first} {count.hashes}");
+
+    Map<i64, i64> m = new Map<i64, i64>();
+    for (i64 i = 1; i <= 5; i++) { m.put(i, i * 11); }
+    discard m.remove(3);
+    string s = "map";
+    for (i64 v : m.values()) { s = s + " " + v.toString(); }
+    s = s + " |";
+    for (i64 v : m.keys()) { s = s + " " + v.toString(); }
+    print(s);
+    print($"numbers {m.length()}{Util::values(m)}");
+    discard m.remove(5);
+    print("last" + Util::values(m));
+    m.put(3, 33);
+    print("again" + Util::values(m));
+    Map<string, i64> named = new Map<string, i64>();
+    for (i64 i = 0; i < 5; i++) { named.put("n" + i.toString(), i); }
+    discard named.remove("n0");
+    discard named.remove("n2");
+    print($"at {named.at(0).key} {named.at(1).key} {named.at(2).value}");
+
+    Set<string> t = new Set<string>();
+    t.addAll(["a", "b", "c", "d", "e"]);
+    t.remove("b");
+    s = "set";
+    for (string x : t) { s = s + " " + x; }
+    print(s);
+
+    Map<i64, i64> big = new Map<i64, i64>();
+    for (i64 i = 0; i < 1000; i++) { big.put(i, i * 2); }
+    for (i64 i = 0; i < 1000; i += 2) { discard big.remove(i); }
+    i64 sum = 0;
+    i64 low = -1;
+    i64 high = -1;
+    for ((i64 key, i64 v) : big) {
+        if (low < 0) { low = key; }
+        if (key <= high || (big.get(key) ?? -1) != v) { print("wrong " + key.toString()); }
+        high = key;
+        sum += v;
+    }
+    print($"many {big.length()} {sum - 500} | {low} {high}");
+
+    Map<Group, i64> g = new Map<Group, i64>();
+    for (i64 i = 0; i < 6; i++) { g.put(new Group(i * 10), i); }
+    discard g.remove(new Group(10));
+    discard g.remove(new Group(40));
+    s = "collisions";
+    for (Entry<Group, i64> e : g) { s = s + " " + e.key.n.toString(); }
+    i64? gone = g.get(new Group(40));
+    print($"{s} | {g.get(new Group(30)) ?? -1} {(gone == null ? "null" : "there")} {g.get(new Group(50)) ?? -1}");
+
+    Set<(i64, string)> p = new Set<(i64, string)>();
+    p.add((1, "b"));
+    p.add((2, "b"));
+    p.add((3, "b"));
+    p.remove((2, "b"));
+    s = "tuples " + p.length().toString();
+    for ((i64 a, string b) : p) { s = s + " " + a.toString() + "/" + b; }
+    print(s);
+    for (i64 i = 0; i < 1000; i++) { discard big.remove(999 - i); }
+    p.clear();
+    print($"empty {big.length()} {p.length()}");
+    big.put(7, 7);
+    print("refilled" + Util::values(big));
+    return 0;
+}

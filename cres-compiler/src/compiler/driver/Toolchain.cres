@@ -1155,7 +1155,8 @@ private:
     }
 
     string[] gccFlags(bool optimize) {
-        string[] args = ["-std=c17", debugInfo ? "-O0" : (optimize ? "-O2" : "-O1"), "-I", runtimeDir];
+        // R-12.7: a * b + c rundet zweimal; clang fasst sonst zu einer FMA-Operation zusammen
+        string[] args = ["-std=c17", debugInfo ? "-O0" : (optimize ? "-O2" : "-O1"), "-ffp-contract=off", "-I", runtimeDir];
         if (debugInfo) {
             args.push("-g");
         }

@@ -154,4 +154,5 @@ Die Testprogramme liegen in `conformance/ch09_exceptions/`. Die Syntax prüft `c
 | R-9.9, R-9.11 `try` unter Sperren (24.12.2026) | Laufzeit `l1223_try_under_locks.cres` | – |
 | R-9.17 Stand nach Exceptions und Sprüngen | `a02_rethrow.cres`; Laufzeit `l1050_state_after_finally.cres` bis `l1055_finally_reads_returned_borrow.cres` | `n08_move_in_try.cres`, `n13_finally_replaces_returned_borrow.cres`, `n1000_finally_moves_before_break.cres` bis `n1015_constructor_break_without_field.cres`, `n14_finally_clears_source_of_returned_loop_element.cres`, `n15_finally_clears_receiver_of_returned_result.cres`, `n16_finally_replaces_side_of_returned_choice.cres` |
 | R-9.18 kein try-with-resources | – | `n10_try_with_resources.cres` |
+| R-9.14 Programmfehler beim Aufräumen | Laufzeit `l1326_second_error_names_line.cres` | – |
 | R-9.19 fail, assert | `a03_fail.cres` | `n09_assert_does_not_exit.cres` |

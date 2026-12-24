@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.14, R-5.14
+// Erwartet: Ausgabe ""; Exit-Code 2; Fehlerausgabe enthält "beim Aufräumen außerdem BorrowError: The shared object is locked for reading (line 20)"
+// Ein zweiter Programmfehler beim Aufräumen steht mit derselben Angabe in der Meldung wie der erste.
+class Item {
+public:
+    i64 v = 1;
+}
+
+i32 main(string[] args) {
+    shared Item a = new Item();
+    shared Item p = a;
+    ref Item o = a;
+    if (args.length > 0) {
+        print(o.v.toString());
+    }
+    try {
+        p.v = 2;
+    } finally {
+        p.v = 3;
+    }
+    print(o.v.toString());
+    return 0;
+}

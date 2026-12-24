@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 12 – Laufzeit.
+// Regel: R-12.7
+// Erwartet: Ausgabe "0\n0\n0"; Exit-Code 0
+// a * b + c rundet zweimal, nie erst am Ende (FMA). Auf einem Prozessor mit solchen Befehlen ist das eine
+// Frage der Schalter des C-Compilers.
+class Util {
+public:
+    static f64 add(f64 a, f64 b, f64 c) { return a * b + c; }
+    static f64 subtract(f64 a, f64 b, f64 c) { return c - a * b; }
+    static f64 grow(f64 a, f64 b, f64 c) { f64 s = c; s += a * b; return s; }
+}
+
+i32 main(string[] args) {
+    f64 n = args.length > 100 ? 3.0 : 134217728.0;
+    f64 x = 1.0 + 1.0 / n;
+    f64 y = 1.0 + 2.0 / n;
+    print(Util::add(x, x, -y).toString());
+    print(Util::subtract(x, x, y).toString());
+    print(Util::grow(x, x, -y).toString());
+    return 0;
+}

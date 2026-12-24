@@ -1,0 +1,72 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.19, R-4.49
+// Aussage: R-8.19/af
+// Erwartet: Ausgabe "i32 field 4 4\ni32 element 4 4\ni32 part 4 4\ni32 borrow 4 4\ni32 variable 4 4\ni32 method 4 4\ni32 made 4 4\ni32 loop 8 4 4\nstring field 2 x+\nstring element 2 x+\nstring part 2 x+\nstring borrow 2 x+\nstring variable 2 x+\nstring method 2 x+\nstring made 2 x+\nstring loop 4 x+ x+\ntuple field 6 6 y+\ntuple element 6 6 y+\ntuple part 6 6 y+\ntuple borrow 6 6 y+\ntuple variable 6 6 y+\ntuple method 6 6 y+\ntuple made 6 6 y+\ntuple loop 12 6 y+ 6 y+"; Exit-Code 0
+// In allgemeinem Code zeigt erst das Typargument, dass ein mut-Argument zurückgeschrieben wird: aus
+// einem Feld, einem Element, einem Tupelteil, einem Borrow und einer Variable.
+class Pass {
+public:
+    static i32 via<T>(mut T o, Func<mut T, i32> f) { return f(mut o); }
+    i32 method<T>(mut T o, Func<mut T, i32> f) { return Pass::via(mut o, f); }
+}
+
+class Made<T> {
+public:
+    i32 r;
+    constructor(mut T o, Func<mut T, i32> f) { r = f(mut o); }
+}
+
+class Places<T : Copyable> {
+public:
+    T a;
+    T[] v;
+    (T, i32) t;
+    constructor(T x) { a = x; v = [x, x]; t = (x, 1); }
+    i32 field(Func<mut T, i32> f) mut { return Pass::via(mut a, f); }
+    i32 element(Func<mut T, i32> f) mut { return f(mut v[1]); }
+    i32 part(Func<mut T, i32> f) mut { return f(mut t.0); }
+    i32 borrow(Func<mut T, i32> f) mut { ref mut T r = mut v[0]; return Pass::via(mut r, f); }
+    T variable(T x, mut i32 n, Func<mut T, i32> f) { T y = x; n = Pass::via(mut y, f); return y; }
+    i32 method(Func<mut T, i32> f) mut { Pass p = new Pass(); return p.method(mut a, f); }
+    i32 made(Func<mut T, i32> f) mut { Made<T> m = new Made<T>(mut a, f); return m.r; }
+    i32 loop(Func<mut T, i32> f) mut {
+        i32 s = 0;
+        for (mut T x : mut v) { s += Pass::via(mut x, f); }
+        return s;
+    }
+}
+
+class Run {
+public:
+    static void all<T : Copyable>(string name, T x, Func<mut T, i32> f, Func<T, string> text) {
+        Places<T> p = new Places<T>(x);
+        i32 r = p.field(f);
+        print($"{name} field {r} {text(p.a)}");
+        r = p.element(f);
+        print($"{name} element {r} {text(p.v[1])}");
+        r = p.part(f);
+        print($"{name} part {r} {text(p.t.0)}");
+        r = p.borrow(f);
+        print($"{name} borrow {r} {text(p.v[0])}");
+        T y = p.variable(x, mut r, f);
+        print($"{name} variable {r} {text(y)}");
+        p.a = x;
+        r = p.method(f);
+        print($"{name} method {r} {text(p.a)}");
+        p.a = x;
+        r = p.made(f);
+        print($"{name} made {r} {text(p.a)}");
+        p.v = [x, x];
+        r = p.loop(f);
+        print($"{name} loop {r} {text(p.v[0])} {text(p.v[1])}");
+    }
+}
+
+i32 main(string[] args) {
+    i32 one = 1;
+    Run::all("i32", one, (mut i32 q) => { q += 3; return q; }, (i32 q) => q.toString());
+    Run::all("string", "x", (mut string q) => { q = q + "+"; return cast<i32>(q.length); }, (string q) => q);
+    (i32, string) pair = (1, "y");
+    Run::all("tuple", pair, (mut (i32, string) q) => { q.0 += 5; q.1 = q.1 + "+"; return q.0; }, ((i32, string) q) => $"{q.0} {q.1}");
+    return 0;
+}

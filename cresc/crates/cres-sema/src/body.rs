@@ -1737,6 +1737,16 @@ impl<'p> Checker<'p> {
         Self::is_shared(from) && dest_plain && self.movable(dest)
     }
 
+    /// Und umgekehrt: Aus einem geliehenen Wert wird nie ein geteilter. Eine Schleifenvariable, ein Teil
+    /// einer Zerlegung und der Parameter eines Lambdas in einer Kette binden an ein Element, das weiter
+    /// seinem Behälter gehört (R-8.23, R-13.110); mit dem Typ `shared T` hätte es zwei Besitzer.
+    fn borrowed_to_shared(&mut self, el: &Ty, t: &Ty, span: Span) {
+        if Self::is_shared(t) && !Self::is_shared(el) && self.movable(el) {
+            let msg = format!("The element is borrowed and cannot become {} (declare it as {})", self.show(t), self.show(el));
+            self.err_also(span, "R-5.3", vec!["V-9"], msg);
+        }
+    }
+
     fn shared_value(&mut self, span: Span, also: &[&'static str]) {
         let mut a = vec!["V-9"];
         a.extend_from_slice(also);
@@ -2133,6 +2143,8 @@ impl<'p> Checker<'p> {
                         if !el.is_error() && !self.assignable(&el, &t) {
                             let msg = format!("Elements of type {} are incompatible with {}", self.show(&el), self.show(&t));
                             self.err(name.span, "R-8.23", msg);
+                        } else {
+                            self.borrowed_to_shared(&el, &t, name.span);
                         }
                         t
                     }
@@ -2592,7 +2604,9 @@ impl<'p> Checker<'p> {
             ast::VarType::Type(ty) => {
                 let t = self.resolve(ty);
                 let it = self.expr(init, Some(&t));
-                self.require(&it, &t, init.span, Some(init));
+                if self.require(&it, &t, init.span, Some(init)) {
+                    self.borrowed_to_shared(&it, &t, name.span);
+                }
                 (t, it)
             }
             // M39: ref var x = ort; (nur im umgeschriebenen Code einer Kette)

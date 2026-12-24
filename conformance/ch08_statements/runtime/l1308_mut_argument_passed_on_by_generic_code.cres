@@ -1,0 +1,75 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.19
+// Aussage: R-8.19/af
+// Erwartet: Ausgabe "method 4 4\nvirtual 7 7\nconstructor 10 10\ngeneric class 13 13\nloop 9 45\nborrow 7 7\nvariable 112 1\nf64 3 3\nbool true true"; Exit-Code 0
+// Allgemeiner Code reicht sein mut-Argument an anderen allgemeinen Code weiter; die Änderung kommt beim
+// ersten Aufrufer an, welchen Grundtyp auch immer das Typargument nennt.
+class Base {
+public:
+    virtual i32 run<T>(mut T o, Func<mut T, i32> f) { return 0; }
+}
+
+class Derived : Base {
+public:
+    override i32 run<T>(mut T o, Func<mut T, i32> f) { return f(mut o); }
+}
+
+class Made<T> {
+public:
+    i32 r;
+    constructor(mut T o, Func<mut T, i32> f) { r = f(mut o); }
+}
+
+class Plain<T> {
+public:
+    i32 run(mut T o, Func<mut T, i32> f) { return f(mut o); }
+}
+
+class Pass {
+public:
+    static R inner<T, R>(mut T o, Func<mut T, R> f) { return f(mut o); }
+    static R outer<T, R>(mut T o, Func<mut T, R> f) { return Pass::inner(mut o, f); }
+    static i32 dynamic<T>(mut T o, Base b, Func<mut T, i32> f) { return b.run(mut o, f); }
+    static i32 made<T>(mut T o, Func<mut T, i32> f) { Made<T> m = new Made<T>(mut o, f); return m.r; }
+    static i32 plain<T>(mut T o, Func<mut T, i32> f) { Plain<T> p = new Plain<T>(); return p.run(mut o, f); }
+    static i32 loop<T>(mut T[] v, Func<mut T, i32> f) {
+        i32 s = 0;
+        for (mut T r : mut v) { s += Pass::inner(mut r, f); }
+        return s;
+    }
+    static i32 borrow<T>(mut T[] v, Func<mut T, i32> f) { ref mut T r = mut v[0]; return Pass::inner(mut r, f); }
+    static i32 variable<T : Copyable>(T x, Func<mut T, i32> f) {
+        T y = x;
+        i32 a = Pass::inner(mut y, f);
+        i32 b = Pass::inner(mut y, f);
+        return a * 10 + b * 10 + Pass::inner(mut y, f) - 8;
+    }
+}
+
+i32 main(string[] args) {
+    i32 x = 1;
+    i32 r = Pass::outer(mut x, (mut i32 q) => { q += 3; return q; });
+    print($"method {r} {x}");
+    r = Pass::dynamic(mut x, new Derived(), (mut i32 q) => { q += 3; return q; });
+    print($"virtual {r} {x}");
+    r = Pass::made(mut x, (mut i32 q) => { q += 3; return q; });
+    print($"constructor {r} {x}");
+    r = Pass::plain(mut x, (mut i32 q) => { q += 3; return q; });
+    print($"generic class {r} {x}");
+    i32[] v = [1, 2];
+    r = Pass::loop(mut v, (mut i32 q) => { q += 3; return q; });
+    print($"loop {r} {v[0]}{v[1]}");
+    v = [4];
+    r = Pass::borrow(mut v, (mut i32 q) => { q += 3; return q; });
+    print($"borrow {r} {v[0]}");
+    x = 1;
+    r = Pass::variable(x, (mut i32 q) => { q += 3; return q; });
+    print($"variable {r} {x}");
+    f64 d = 1.5;
+    f64 e = Pass::outer(mut d, (mut f64 q) => { q *= 2.0; return q; });
+    print($"f64 {e} {d}");
+    bool b = false;
+    bool c = Pass::outer(mut b, (mut bool q) => { q = !q; return q; });
+    print($"bool {c} {b}");
+    return 0;
+}

@@ -83,6 +83,8 @@ TARGETS = {
                   "noteRangeRoot", "lockRanges", "holdRanges", "placeRefs", "capture", "holdRefs", "checkRefs",
                   "beginKeep", "endKeep", "keptVal", "fixedPlace", "laterArgLevel", "argLevel", "sharedPlace",
                   "condArm", "storeWhole", "holdStr", "strViewLevel", "callsBack",
+                  # R-8.2: wann ein Operand vor dem nächsten in eine C-Variable muss
+                  "natLevel", "natHold", "nameLent", "targetRebinds",
                   # M63: wo ein geteilter Wert eine Zelle sein kann und als Wert darunter gelesen wird
                   "mayBeCell", "opened"],
         # Hilfsfunktionen: nur die Operatoren der Codeerzeugung, if-negate und return-flip

@@ -1,0 +1,59 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-8.22
+// Erwartet: Ausgabe "vectors 555\ntexts y0x0y0x0\nnullable 246\nwhile x0y0x0"; Exit-Code 0
+// Eine Tupelzuweisung im Rumpf einer Schleife belegt Felder neu; jeder Durchlauf liest danach die neuen.
+class Fields {
+public:
+    i64[] s = [1, 2];
+    i64[] t = [3, 4];
+    string a = "x";
+    string b = "y";
+    i32? n = 1;
+    i32? m = 2;
+    i64 vectors(i32 count) mut {
+        i64 acc = 0;
+        for (i32 i = 0; i < count; i++) {
+            (s, t) = ([5, 6], [7, 8]);
+            acc = acc * 10 + s[0];
+        }
+        return acc;
+    }
+    string texts(i32 count) mut {
+        string acc = "";
+        for (i32 i = 0; i < count; i++) {
+            (a, b) = (b, a);
+            acc = acc + a;
+        }
+        return acc;
+    }
+    i32 nullable(i32 count) mut {
+        i32 acc = 0;
+        for (i32 i = 0; i < count; i++) {
+            (n, m) = (m, (m ?? 0) + 2);
+            acc = acc * 10 + (n ?? 0);
+        }
+        return acc;
+    }
+    string loop(i32 count) mut {
+        string acc = "";
+        i32 i = 0;
+        while (i < count) {
+            acc = acc + a;
+            (a, b) = (b, a);
+            i++;
+        }
+        return acc;
+    }
+}
+
+i32 main(string[] args) {
+    string z = args.length.toString();
+    Fields f = new Fields();
+    f.a = "x" + z;
+    f.b = "y" + z;
+    print("vectors " + f.vectors(3).toString());
+    print("texts " + f.texts(4));
+    print("nullable " + f.nullable(3).toString());
+    print("while " + f.loop(3));
+    return 0;
+}

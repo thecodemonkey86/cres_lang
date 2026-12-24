@@ -307,7 +307,7 @@ impl Interp {
         }
     }
 
-    /// Schlüssel des Eintrags an Position `i` (Map) bzw. das Element (Set).
+    /// Schlüssel des Eintrags am Platz `i` (Map) bzw. das Element (Set).
     fn key_at(o: &ORef, i: usize, map: bool) -> Value {
         let it = o.slots.borrow()[i].view();
         // Map-Einträge und die geteilten Set-Einträge für nicht kopierbare Werte
@@ -347,23 +347,15 @@ impl Interp {
         Ok(())
     }
 
-    /// Hash-Index neu aufbauen (nach dem Entfernen verschieben sich die Positionen).
-    fn reindex(&mut self, o: &ORef, map: bool) -> R<()> {
-        let n = o.slots.borrow().len();
-        let mut idx: HashMap<i64, Vec<usize>> = HashMap::new();
-        for i in 0..n {
-            let k = Self::key_at(o, i, map);
-            let h = self.hash_value(&k)?;
-            idx.entry(h).or_default().push(i);
-        }
-        *o.index.borrow_mut() = idx;
-        Ok(())
-    }
-
-    /// Position des Eintrags mit dem Schlüssel (Map) bzw. des Elements (Set), über den Hash-Index.
+    /// Platz des Eintrags mit dem Schlüssel (Map) bzw. des Elements (Set), über den Hash-Index.
     fn find(&mut self, o: &ORef, key: &Value, map: bool) -> R<Option<usize>> {
         let h = self.hash_value(key)?;
-        let cands = o.index.borrow().get(&h).cloned().unwrap_or_default();
+        self.find_hashed(o, h, key, map)
+    }
+
+    /// Wie `find`, mit dem Hashwert `h` des Schlüssels
+    fn find_hashed(&mut self, o: &ORef, h: i64, key: &Value, map: bool) -> R<Option<usize>> {
+        let cands = o.index.borrow().at.get(&h).cloned().unwrap_or_default();
         if self.several_cmp() {
             let def = self.p.std_def(if map { "cres.collections.Map" } else { "cres.collections.Set" });
             self.cmp_ty = def.and_then(|d| self.args_of(o, d).into_iter().next());
@@ -379,7 +371,7 @@ impl Interp {
 
     fn add_to_index(&mut self, o: &ORef, key: &Value, pos: usize) -> R<()> {
         let h = self.hash_value(key)?;
-        o.index.borrow_mut().entry(h).or_default().push(pos);
+        o.index.borrow_mut().at.entry(h).or_default().push(pos);
         Ok(())
     }
 
@@ -1109,7 +1101,7 @@ impl Interp {
                 let Some(o) = o else { return Err(self.internal(format!("{name} ohne Objekt"))) };
                 let map = name.starts_with("cres.collections.Map.");
                 let method = name.rsplit('.').next().unwrap_or("");
-                let len = o.slots.borrow().len();
+                let len = o.index.borrow().count(o.slots.borrow().len());
                 match method {
                     "length" => Ok(Value::I64(len as i64)),
                     "begin" => Ok(Value::I64(0)),
@@ -1120,7 +1112,8 @@ impl Interp {
                         if i < 0 || i as usize >= len {
                             return Err(self.fatal("IndexError", format!("Cursor {i} is outside 0..{len}")));
                         }
-                        Ok(if map { o.slots.borrow()[i as usize].view() } else { Self::key_at(&o, i as usize, false) })
+                        let p = o.index.borrow().place(i as usize);
+                        Ok(if map { o.slots.borrow()[p].view() } else { Self::key_at(&o, p, false) })
                     }
                     "contains" => Ok(Value::Bool(self.find(&o, &args[0], map)?.is_some())),
                     "getOrPut" => {
@@ -1213,7 +1206,7 @@ impl Interp {
                     // M37 (R-13.105): Kopien in der Reihenfolge des Einfügens (nur kopierbare Typen)
                     "keys" | "values" | "toVector" => {
                         let mut items = Vec::with_capacity(len);
-                        for i in 0..len {
+                        for i in (0..len).map(|i| o.index.borrow().place(i)) {
                             let x = if method == "values" {
                                 let e = o.slots.borrow()[i].view();
                                 e.obj().map(|e| e.slots.borrow()[1].view()).unwrap_or(Value::Null)
@@ -1237,18 +1230,19 @@ impl Interp {
                     }
                     "appendEntry" => {
                         let source = args[0].obj().unwrap();
-                        let i = int(args, 1) as usize;
+                        let i = source.index.borrow().place(int(args, 1) as usize);
                         let key = Self::key_at(source, i, false);
-                        self.add_to_index(&o, &key, len)?;
+                        let pos = o.slots.borrow().len();
+                        self.add_to_index(&o, &key, pos)?;
                         let entry = self.own_copy(source.slots.borrow()[i].clone());
                         o.slots.borrow_mut().push(entry);
                         Ok(Value::Void)
                     }
                     "remove" => {
-                        let found = self.find(&o, &args[0], map)?;
+                        let h = self.hash_value(&args[0])?;
+                        let found = self.find_hashed(&o, h, &args[0], map)?;
                         let Some(i) = found else { return Ok(if map { Value::Null } else { Value::Void }) };
-                        let item = o.slots.borrow_mut().remove(i);
-                        self.reindex(&o, map)?;
+                        let item = o.index.borrow_mut().remove(&mut o.slots.borrow_mut(), h, i);
                         if !map {
                             self.drop_value(item)?;
                             return Ok(Value::Void);

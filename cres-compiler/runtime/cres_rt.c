@@ -414,10 +414,13 @@ static int con_write(StdConsole* c, const char* p, int64_t n) {
     }
     return 1;
 }
+#else
+static int out_tty = 0;             /* die Standardausgabe ist ein Terminal */
 #endif
 
 /* Schreibt n Bytes auf die Standardausgabe oder die Fehlerausgabe; 0 bei einem Fehler. Was früher
- * auf die Standardausgabe ging, steht vor der Fehlerausgabe (R-13.136). */
+ * auf die Standardausgabe ging, steht vor der Fehlerausgabe (R-12.4, R-13.136); an einem Terminal
+ * steht jede Ausgabe sofort da. */
 static int std_write(int err, const char* p, int64_t n) {
     FILE* f = err ? stderr : stdout;
     if (err) fflush(stdout);
@@ -430,8 +433,12 @@ static int std_write(int err, const char* p, int64_t n) {
         mu_unlock(&std_mu);
         return ok;
     }
-#endif
     return n <= 0 || fwrite(p, 1, (size_t)n, f) == (size_t)n;
+#else
+    int ok = n <= 0 || fwrite(p, 1, (size_t)n, f) == (size_t)n;
+    if (!err && out_tty && fflush(stdout) != 0) ok = 0;
+    return ok;
+#endif
 }
 
 /* ================================================================ Zahlen */
@@ -512,11 +519,10 @@ static int w_fits(W v, uint8_t t) {
     }
 }
 
-static void w_text(W v, char* out) {
+/* Betrag (hi:lo) mit Vorzeichen als Text */
+static void mag_text(uint64_t hi, uint64_t lo, int neg, char* out) {
     char tmp[64];
-    int n = 0, neg = w_neg_p(v);
-    W u = neg ? w_negate(v) : v;
-    uint64_t hi = (uint64_t)u.hi, lo = u.lo;
+    int n = 0;
     if (hi == 0 && lo == 0) tmp[n++] = '0';
     /* M17: was in 64 Bit passt, mit gewöhnlicher Division (dieselben Ziffern) */
     while (hi == 0 && lo != 0) {
@@ -540,6 +546,11 @@ static void w_text(W v, char* out) {
     if (neg) out[k++] = '-';
     while (n > 0) out[k++] = tmp[--n];
     out[k] = 0;
+}
+static void w_text(W v, char* out) {
+    int neg = w_neg_p(v);
+    W u = neg ? w_negate(v) : v;
+    mag_text((uint64_t)u.hi, u.lo, neg, out);
 }
 
 static double w_to_f64(W v) {
@@ -771,7 +782,7 @@ int rn_target(int st, rv obj, int64_t i) {
     if (obj.tag == RT_OBJ && !((RObj*)obj.v.p)->cls) {
         len = ((RObj*)obj.v.p)->len;
     } else if (obj.tag == RT_SLICE) {
-        len = (int64_t)obj.y - obj.x;
+        len = rt_slice_len(obj);
     } else {
         return st;
     }
@@ -782,16 +793,6 @@ int rn_target(int st, rv obj, int64_t i) {
     xfree(fatal_msg);
     fatal_name = "IndexError";
     fatal_msg = b.p;
-    return st;
-}
-
-int rt_fatal_at(int st, int line) {
-    if (st == ST_FATAL && fatal_pending && fatal_msg) {
-        Buf b = { 0 };
-        buf_fmt(&b, "%s (line %d)", fatal_msg, line);
-        xfree(fatal_msg);
-        fatal_msg = b.p;
-    }
     return st;
 }
 
@@ -1284,6 +1285,21 @@ rv rt_lit_new(RStr** cache, const char* p, int64_t len) {
     RStr* s = lit_intern(p, len);
     RT_STLIT(cache, s);
     return rv_str(s, F_OWN);
+}
+
+/* Der Getter einer static const hat den Wert v berechnet. Mehrere Threads können zugleich beim
+ * ersten Lesen sein: Der erste legt seinen Wert ab, die Werte der anderen verfallen. *flag wird
+ * mit Release gesetzt, damit ein Leser danach den ganzen Wert sieht. */
+void rt_static_set(rv* place, int* flag, rv v) {
+    int mt = rt_mt;
+    if (mt) mu_lock(&tab_mu);
+    int first = *flag == 0;
+    if (first) {
+        *place = v;
+        RT_STREL32(flag, 1);
+    }
+    if (mt) mu_unlock(&tab_mu);
+    if (!first) (void)rt_drop(v);
 }
 
 /* M53: Der leere String für einen Wert, der kein string ist, steht fest im Programm. Vorher
@@ -2297,17 +2313,10 @@ static int vec_locate(RObj** out, int64_t* pos, rv ov, rv idx) {
     int64_t i = (int64_t)w.lo;
     int neg = w_neg_p(w) || !rt_is_int_tag(idx.tag);
     if (!rt_is_int_tag(idx.tag)) i = -1;
-    if (ov.tag == RT_OBJ) {
-        RObj* o = (RObj*)ov.v.p;
-        if (neg || i >= o->len) return rt_fatal("IndexError", "Index %lld is outside 0..%lld", (long long)i, (long long)o->len);
-        *out = o;
-        *pos = i;
-        return ST_OK;
-    }
-    if (ov.tag == RT_SLICE) {
-        RObj* o = (RObj*)ov.v.p;
-        int64_t a = ov.x, b = ov.y;
-        if (neg || a + i >= b) return rt_fatal("IndexError", "Index %lld is outside 0..%lld", (long long)i, (long long)(b - a));
+    if (ov.tag == RT_OBJ || ov.tag == RT_SLICE) {
+        int64_t a, b;
+        RObj* o = rt_span(ov, &a, &b);
+        if (neg || i < 0 || i >= b - a) return rt_fatal("IndexError", "Index %lld is outside 0..%lld", (long long)i, (long long)(b - a));
         *out = o;
         *pos = a + i;
         return ST_OK;
@@ -2338,6 +2347,21 @@ int rt_index_cell_slow(rv** out, rv* cell, rv** base, int64_t* pos, rv ov, rv id
     return ST_OK;
 }
 
+int rt_index_tup(rv** out, rv* cell, int64_t* raw, int64_t* rk, rv ov, rv idx, int k) {
+    RObj* o;
+    int64_t i;
+    *raw = *rk = 0;
+    int st = vec_locate(&o, &i, ov, idx);
+    if (st) return st;
+    if (o->ek == RT_TUP) {
+        rv t = rt_tup_at(o, i);
+        *out = rt_tup_slot(&t, k, cell, raw, rk);
+    } else {
+        *out = rt_tup_slot(&o->slots[i], k, cell, raw, rk);
+    }
+    return ST_OK;
+}
+
 /* die Kopie aus rt_index_cell zurückschreiben; ist der Vektor inzwischen kürzer, entfällt es */
 void rt_cell_store(RObj* o, int64_t pos, rv* cell) {
     if (pos < 0 || pos >= o->len) return;
@@ -2349,19 +2373,11 @@ void rt_cell_store(RObj* o, int64_t pos, rv* cell) {
  * geht in das Element über; x hält danach eine Sicht darauf, die das Ende des Bereichs nicht
  * freigibt. */
 void rt_for_back(rv coll, int64_t i, rv* x) {
-    RObj* o;
-    int64_t p;
-    if (coll.tag == RT_OBJ) {
-        o = (RObj*)coll.v.p;
-        p = i;
-        if (p < 0 || p >= o->len) return;
-    } else if (coll.tag == RT_SLICE) {
-        o = (RObj*)coll.v.p;
-        p = (int64_t)coll.x + i;
-        if (i < 0 || p >= coll.y || p >= o->len) return;
-    } else {
-        return;
-    }
+    if (coll.tag != RT_OBJ && coll.tag != RT_SLICE) return;
+    int64_t a, b;
+    RObj* o = rt_span(coll, &a, &b);
+    int64_t p = a + i;
+    if (i < 0 || i >= b - a || p >= o->len) return;
     if (x->tag == RT_STR) {
         if (o->ek) return;
         rv old = o->slots[p];
@@ -2381,20 +2397,18 @@ static RObj* place_vec(rv pl, int64_t* pos) {
 }
 
 int rt_place_index(rv* out, rv obj, rv idx, int dyn) {
-    RObj* o = NULL;
-    int64_t i = idx.v.i;
-    if (idx.tag < RT_I8 || idx.tag > RT_U64) return rt_internal("Index eines Orts");
-    if (obj.tag == RT_OBJ && !((RObj*)obj.v.p)->cls) {
-        o = (RObj*)obj.v.p;
-        if (i < 0 || i >= o->len) return rt_fatal("IndexError", "Index outside the vector");
-    } else if (obj.tag == RT_SLICE) {
-        o = (RObj*)obj.v.p;
-        if (i < 0 || i >= (int64_t)obj.y - obj.x) return rt_fatal("IndexError", "Index outside the slice");
-        i += obj.x;
-    } else {
-        return rt_internal("Ort in diesem Wert");
+    RObj* o;
+    int64_t i;
+    int st = vec_locate(&o, &i, obj, idx);
+    if (st) return st;
+    if (o->ek == RT_TUP) {
+        /* kein Grundwert: mit dyn eine Sicht; sonst hält ein Ort einen Platz aus rv (M50) */
+        if (dyn) {
+            *out = rt_tup_at(o, i);
+            return ST_OK;
+        }
+        rt_vec_widen(o);
     }
-    if (o->ek == RT_TUP) rt_vec_widen(o);   /* M50: ein Ort hält einen Platz aus rv */
     if (o->ek) {
         rv r = rv_mk((int64_t)(intptr_t)o, 0, RT_PLACE, 1);
         r.x = (int32_t)(uint32_t)(uint64_t)i;
@@ -2663,10 +2677,12 @@ static const RTy* cmp_elem(const RTy* t, int i) {
     return t && t->kind == RTK_TUPLE && i < t->n ? rt_ty_core(t->args[i]) : NULL;
 }
 
+/* die Zeile gehört gleich in die Meldung: Beim Aufräumen nach einem Programmfehler kehrt rt_fatal
+ * nicht zurück (R-9.14) */
 int rt_check_lock_fail(RObj* o, int line) {
-    int st = rt_fatal("BorrowError", "The shared object is locked for %s", o->lock == -1 ? "writing" : "reading");
-    if (line > 0) rt_fatal_at(st, line);
-    return st;
+    const char* how = o->lock == -1 ? "writing" : "reading";
+    if (line > 0) return rt_fatal("BorrowError", "The shared object is locked for %s (line %d)", how, line);
+    return rt_fatal("BorrowError", "The shared object is locked for %s", how);
 }
 
 int rt_acquire(RObj* o, int mutable, int line) {
@@ -2734,6 +2750,7 @@ int rt_run_dtors(RObj* o, const RClass* from) {
 }
 
 static int native_drop(RObj* o);
+static void coll_open(RObj* o);
 
 /* V-7: Destruktoren von der Klasse zur Basis, dann die Felder rückwärts */
 static int destruct(RObj* o) {
@@ -2761,6 +2778,7 @@ static int destruct(RObj* o) {
         for (const RClass* c = o->cls; c && !st; c = c->base) {
             if (c->dtor) st = run_dtor(o, c);
         }
+        if (o->native) coll_open(o);
         if (!st) {
             for (int64_t k = o->len - 1; k >= 0; k--) {
                 if (k >= o->len) continue;
@@ -2887,28 +2905,37 @@ int rt_index_slow(rv* out, rv ov, rv idx) {
     return ST_OK;
 }
 
+/* Grenzen eines Bereichs, dessen Ende nicht in 31 Bit passt: In meta stehen über tag und form der
+ * Anfang + 1 (40 Bit, nie 0) und die oberen 8 Bit des Endes, in x und y die unteren 32. */
+#define SLICE_BITS 40
+void rt_slice_big(rv s, int64_t* a, int64_t* b) {
+    *a = (int64_t)((s.meta >> 16) & (((uint64_t)1 << SLICE_BITS) - 1)) - 1;
+    *b = (int64_t)(((s.meta >> (16 + SLICE_BITS)) << 32) | (uint32_t)s.x);
+}
+
+/* CRES_BIGSLICE (Prüfschalter): jeder Bereich hat die Form für große Vektoren */
+#ifdef CRES_BIGSLICE
+#define SLICE_MAX (-1)
+#else
+#define SLICE_MAX INT32_MAX
+#endif
+
 int rt_slice(rv* out, rv ov, int has_from, rv from, int has_to, rv to) {
-    RObj* o;
-    int64_t base, len;
-    if (ov.tag == RT_OBJ) {
-        o = (RObj*)ov.v.p;
-        base = 0;
-        len = o->len;
-    } else if (ov.tag == RT_SLICE) {
-        o = (RObj*)ov.v.p;
-        base = ov.x;
-        len = ov.y - ov.x;
-    } else {
-        return rt_internal("Bereich auf diesem Wert");
-    }
+    if (ov.tag != RT_OBJ && ov.tag != RT_SLICE) return rt_internal("Bereich auf diesem Wert");
+    int64_t first, end;
+    RObj* o = rt_span(ov, &first, &end);
+    int64_t len = end - first;
     int64_t a = has_from ? from.v.i : 0;
     int64_t b = has_to ? to.v.i : len;
     if (a < 0 || b < a || b > len) return rt_fatal("IndexError", "Range %lld..%lld is outside 0..%lld", (long long)a, (long long)b, (long long)len);
-    rv r = rv_make(RT_SLICE);
-    r.v.p = o;
-    r.x = (int32_t)(base + a);
-    r.y = (int32_t)(base + b);
-    r.form = F_BORROW;
+    a += first;
+    b += first;
+    rv r = rv_mk_xy((int64_t)(intptr_t)o, (int32_t)a, (int32_t)b, RT_SLICE, F_BORROW);
+    if (b > SLICE_MAX) {
+        if (b >> SLICE_BITS) return rt_internal("Bereich eines Vektors mit mehr als 2^40 Elementen");
+        r.x = r.y = (int32_t)(uint32_t)b;
+        r.meta |= ((uint64_t)(a + 1) << 16) | ((uint64_t)(b >> 32) << (16 + SLICE_BITS));
+    }
     *out = r;
     return ST_OK;
 }
@@ -2924,7 +2951,7 @@ int rt_member_len_slow(rv* out, rv ov, int bytes) {
         return ST_OK;
     }
     if (ov.tag == RT_SLICE) {
-        *out = rv_i64(ov.y - ov.x);
+        *out = rv_i64(rt_slice_len(ov));
         return ST_OK;
     }
     return rt_internal("length auf diesem Wert");
@@ -3271,7 +3298,15 @@ int rt_arith_slow(rv* out, int op, rv a, rv b) {
     switch (op) {
     case OP_ADD: r = w_add(x, y); break;
     case OP_SUB: r = w_sub(x, y); break;
-    case OP_MUL: r = w_mul(x, y); break;
+    case OP_MUL:
+        r = w_mul(x, y);
+        if (r.hi < 0 && !w_neg_p(x) && !w_neg_p(y) && !rt_release) {
+            /* ui64 * ui64 ab 2^127: für die Meldung ohne Vorzeichen gelesen */
+            char t[64];
+            mag_text((uint64_t)r.hi, r.lo, 0, t);
+            return rt_fatal("OverflowError", "Overflow: %s is outside the range of %s", t, prim_name(p));
+        }
+        break;
     case OP_DIV: case OP_REM: {
         if (y.lo == 0 && y.hi == 0) return rt_fatal("DivisionError", "Division by zero");
         W q, m;
@@ -3584,20 +3619,6 @@ rv rt_int_lit(const char* text, int negative, uint8_t tag) {
     return make_int_w(v, tag);
 }
 
-rv rt_float_lit(const char* text, int negative, int f32) {
-    char clean[128];
-    int k = 0;
-    for (const char* s = text; *s && k < 126; s++)
-        if (*s != '_') clean[k++] = *s;
-    clean[k] = 0;
-    if (f32) {
-        float x = strtof(clean, NULL);
-        return rv_f32(negative ? -x : x);
-    }
-    double x = strtod(clean, NULL);
-    return rv_f64(negative ? -x : x);
-}
-
 /* ================================================================ Ausgabe */
 
 void rt_print(rv v) {
@@ -3612,11 +3633,84 @@ void rt_print(rv v) {
 
 static int64_t argi(rv* a, int i) { return rt_is_int_tag(a[i].tag) ? (int64_t)w_of(a[i]).lo : 0; }
 
-static int64_t str_find64(RStr* s, RStr* pat, int64_t from) {
-    if (pat->len == 0) return from <= s->len ? from : -1;
-    for (int64_t i = from; i + pat->len <= s->len; i++)
-        if (memcmp(s->data + i, pat->data, (size_t)pat->len) == 0) return i;
+/* Suche nach Knuth, Morris und Pratt in O(n + pn): erstes Vorkommen von pat in s oder -1; mit
+ * back das letzte (beide Texte rückwärts gelesen) */
+static int64_t find_kmp(const char* s, int64_t n, const char* pat, int64_t pn, int back) {
+#define S_AT(i) (back ? s[n - 1 - (i)] : s[i])
+#define P_AT(k) (back ? pat[pn - 1 - (k)] : pat[k])
+    int64_t* fail = (int64_t*)xmalloc(sizeof(int64_t) * (size_t)pn);
+    int64_t at = -1;
+    fail[0] = 0;
+    for (int64_t i = 1, k = 0; i < pn; i++) {
+        while (k > 0 && P_AT(i) != P_AT(k)) k = fail[k - 1];
+        if (P_AT(i) == P_AT(k)) k++;
+        fail[i] = k;
+    }
+    for (int64_t i = 0, k = 0; i < n && at < 0; i++) {
+        while (k > 0 && S_AT(i) != P_AT(k)) k = fail[k - 1];
+        if (S_AT(i) == P_AT(k)) k++;
+        if (k == pn) at = back ? n - 1 - i : i - pn + 1;
+    }
+    xfree(fail);
+    return at;
+#undef S_AT
+#undef P_AT
+}
+
+/* Länge des gemeinsamen Anfangs von a und b, höchstens n */
+static int64_t bytes_common(const char* a, const char* b, int64_t n) {
+    int64_t k = 0;
+    while (k + 8 <= n) {
+        uint64_t x, y;
+        memcpy(&x, a + k, 8);
+        memcpy(&y, b + k, 8);
+        if (x != y) break;
+        k += 8;
+    }
+    while (k < n && a[k] == b[k]) k++;
+    return k;
+}
+
+/* Verglichene Bytes, bis zu denen sich die einfache Suche lohnt, wenn sie um moved Stellen
+ * weitergekommen ist; darüber (viele lange Teiltreffer) übernimmt find_kmp */
+#define FIND_WORK(moved) (4 * (moved) + 256)
+
+/* erstes Vorkommen von pat in den n Bytes ab s, das ab der Stelle from beginnt, oder -1 */
+static int64_t bytes_find(const char* s, int64_t n, const char* pat, int64_t pn, int64_t from) {
+    if (pn == 0) return from <= n ? from : -1;
+    int64_t work = 0;
+    for (int64_t i = from; i + pn <= n; i++) {
+        const char* p = (const char*)memchr(s + i, pat[0], (size_t)(n - pn - i + 1));
+        if (!p) return -1;
+        i = p - s;
+        int64_t k = bytes_common(p, pat, pn);
+        if (k == pn) return i;
+        work += k;
+        if (work > FIND_WORK(i - from)) {
+            int64_t at = find_kmp(p + 1, n - i - 1, pat, pn, 0);
+            return at < 0 ? -1 : i + 1 + at;
+        }
+    }
     return -1;
+}
+
+/* letztes Vorkommen, das an oder vor der Stelle last beginnt, oder -1 */
+static int64_t bytes_find_last(const char* s, int64_t n, const char* pat, int64_t pn, int64_t last) {
+    if (last > n - pn) last = n - pn;
+    if (pn == 0) return last;
+    int64_t work = 0;
+    for (int64_t i = last; i >= 0; i--) {
+        if (s[i] != pat[0]) continue;
+        int64_t k = bytes_common(s + i, pat, pn);
+        if (k == pn) return i;
+        work += k;
+        if (work > FIND_WORK(last - i)) return find_kmp(s, i - 1 + pn, pat, pn, 1);
+    }
+    return -1;
+}
+
+static int64_t str_find64(RStr* s, RStr* pat, int64_t from) {
+    return bytes_find(s->data, s->len, pat->data, pat->len, from);
 }
 
 static int64_t chars_before(RStr* s, int64_t byte) {
@@ -3842,10 +3936,7 @@ int rt_bm(rv* out, rv recv, int id, int n, rv* args) {
                 if (w_neg_p(w_of(args[1])) || a > nc) return rt_fatal("IndexError", "Index %lld is outside 0..%lld", (long long)a, (long long)nc);
                 limit = char_pos(st, a);
             }
-            int64_t p = st->len - a0->len;
-            if (p > limit) p = limit;
-            for (; p >= 0; p--)
-                if (memcmp(st->data + p, a0->data, (size_t)a0->len) == 0) break;
+            int64_t p = bytes_find_last(st->data, st->len, a0->data, a0->len, limit);
             *out = p < 0 ? rv_null() : rv_i64(chars_before(st, p));
             return ST_OK;
         }
@@ -3959,8 +4050,8 @@ int rt_bm(rv* out, rv recv, int id, int n, rv* args) {
     }
     if ((id == BM_partitionPoint) && (recv.tag == RT_OBJ || recv.tag == RT_SLICE)) {
         /* binäre Suche wie im Interpreter: erste Position, an der das Prädikat falsch ist */
-        RObj* v = (RObj*)recv.v.p;
-        int64_t start = recv.tag == RT_SLICE ? recv.x : 0, end = recv.tag == RT_SLICE ? recv.y : v->len;
+        int64_t start, end;
+        RObj* v = rt_span(recv, &start, &end);
         int64_t lo = start, hi = end;
         while (lo < hi) {
             int64_t mid = lo + (hi - lo) / 2;
@@ -3978,15 +4069,16 @@ int rt_bm(rv* out, rv recv, int id, int n, rv* args) {
     }
     if (recv.tag == RT_OBJ && !((RObj*)recv.v.p)->cls) return vec_method(out, (RObj*)recv.v.p, id, n, args);
     /* M37 (R-13.106): isEmpty und lastIndexOf an einem Bereich; die Position zählt ab seinem Anfang */
-    if (recv.tag == RT_SLICE && (id == BM_isEmpty)) { *out = rv_bool(recv.y <= recv.x); return ST_OK; }
+    if (recv.tag == RT_SLICE && (id == BM_isEmpty)) { *out = rv_bool(rt_slice_len(recv) == 0); return ST_OK; }
     if (recv.tag == RT_SLICE && (id == BM_lastIndexOf)) {
-        RObj* v = (RObj*)recv.v.p;
-        for (int64_t i = recv.y - 1; i >= recv.x; i--) {
+        int64_t start, end;
+        RObj* v = rt_span(recv, &start, &end);
+        for (int64_t i = end - 1; i >= start; i--) {
             if (i >= v->len) continue;
             int eq;
             int st = rt_equal(&eq, rt_vec_view(v, i), args[0]);
             if (st) return st;
-            if (eq) { *out = rv_i64(i - recv.x); return ST_OK; }
+            if (eq) { *out = rv_i64(i - start); return ST_OK; }
         }
         *out = rv_null();
         return ST_OK;
@@ -4299,11 +4391,11 @@ static int vec_method(rv* out, RObj* o, int id, int n, rv* args) {
         return rt_drop(args[0]);
     }
     if ((id == BM_addAll)) {
-        /* kopiert die Elemente eines Vektors oder Bereichs (Grundwerte, string, shared) */
+        /* kopiert die Elemente eines Vektors oder Bereichs (kopierbare Typen, R-13.100) */
         rv v = args[0];
         if (v.tag != RT_OBJ && v.tag != RT_SLICE) return ST_OK;
-        RObj* src = (RObj*)v.v.p;
-        int64_t from = v.tag == RT_SLICE ? v.x : 0, to = v.tag == RT_SLICE ? v.y : src->len;
+        int64_t from, to;
+        RObj* src = rt_span(v, &from, &to);
         vec_reserve(o, len + (to - from));
         if (o->ek && o->ek != RT_TUP && src->ek == o->ek) {
             /* M62: kompakte Vektoren derselben Art (byte[] an byte[]) in einem Stück; die
@@ -4313,10 +4405,7 @@ static int vec_method(rv* out, RObj* o, int id, int n, rv* args) {
             o->len = len + (to - from);
             return ST_OK;
         }
-        for (int64_t i = from; i < to; i++) {
-            rv cell = rt_vec_view(src, i);
-            rt_vec_push(o, rt_transfer_var_slow(&cell));
-        }
+        for (int64_t i = from; i < to; i++) rt_vec_push(o, rt_own_copy(rt_vec_view(src, i)));
         return ST_OK;
     }
     if ((id == BM_sort) || (id == BM_sortBy)) {
@@ -4504,8 +4593,8 @@ int rt_builtin_static(rv* out, uint8_t p, const char* name, int n, rv* args) {
         buf_str(&b, "");
         rv v = args[1];
         if (v.tag == RT_OBJ || v.tag == RT_SLICE) {
-            RObj* o = (RObj*)v.v.p;
-            int64_t from = v.tag == RT_SLICE ? v.x : 0, to = v.tag == RT_SLICE ? v.y : o->len;
+            int64_t from, to;
+            RObj* o = rt_span(v, &from, &to);
             for (int64_t i = from; i < to; i++) {
                 if (i > from) buf_add(&b, sep->data, sep->len);
                 text_of(&b, rt_vec_view(o, i));
@@ -4519,8 +4608,8 @@ int rt_builtin_static(rv* out, uint8_t p, const char* name, int n, rv* args) {
         buf_str(&b, "");
         rv v = args[0];
         if (v.tag == RT_OBJ || v.tag == RT_SLICE) {
-            RObj* o = (RObj*)v.v.p;
-            int64_t from = v.tag == RT_SLICE ? v.x : 0, to = v.tag == RT_SLICE ? v.y : o->len;
+            int64_t from, to;
+            RObj* o = rt_span(v, &from, &to);
             vec_bytes_to(&b, o, from, to, 0);
         }
         if (!utf8_valid((const unsigned char*)b.p, b.n)) {
@@ -4636,7 +4725,13 @@ typedef struct SB {
  * gemischten Hashs (Multiplikation), damit Schlüssel mit gleichen unteren Bits keine Ketten
  * bilden. Das Feld bleibt so klein, dass es meist im Cache liegt; eine Suche liest danach nur
  * noch den Schlüssel selbst. Bei Grundwerten (bool bis u64) ist der Hash der Wert (rt_hash);
- * für alle anderen Schlüssel steht der volle Hash je Position in hs. */
+ * für alle anderen Schlüssel steht der volle Hash je Position in hs.
+ *
+ * Ein entferntes Element lässt seinen Platz in slots zunächst leer (rv_moved), damit remove weder
+ * die Elemente dahinter verschiebt noch den Index neu aufbaut. Positionen (im Index, in hs) zählen
+ * die Lücken mit und reichen bis coll_end; o->len zählt nur die vorhandenen Elemente (mal der
+ * Schrittweite), und ein Cursor zählt wie sie (coll_pos). Wer nur liest, ändert daran nichts: Mehrere
+ * Threads dürfen eine Sammlung zugleich lesen. */
 typedef struct HIdx {
     int64_t size;       /* Plätze des Index (Zweierpotenz) */
     int64_t used;       /* Anzahl der Elemente im Index */
@@ -4645,7 +4740,7 @@ typedef struct HIdx {
                          * M51: bei kn > 0 statt des Hashs je Position die kn Elemente des
                          * Schlüssels (der Hash folgt aus ihnen, hs_hash) */
     int64_t hcap;
-    RObj** views;       /* Map: Sicht Entry<K, V> je Position für at(cursor), bei Bedarf angelegt */
+    RObj** views;       /* Map: Sicht Entry<K, V> je Cursor für at(cursor), bei Bedarf angelegt */
     int64_t vcap;
     int32_t shift;      /* 64 - log2(size) */
     uint8_t ktag;       /* Laufzeitart des ersten Schlüssels */
@@ -4655,6 +4750,9 @@ typedef struct HIdx {
     int32_t kn;         /* Zahl der Elemente, wenn alle Schlüssel Tupel aus Grundwerten (ohne
                          * Gleitkomma) mit den Arten ktags sind; 0 sonst */
     uint8_t ktags[8];
+    int64_t* gaps;      /* Positionen der Lücken, aufsteigend; die letzte Position ist nie eine */
+    int64_t ngap;
+    int64_t gcap;
     uint64_t first[8];
 } HIdx;
 #define HS_PHI 0x9E3779B97F4A7C15ull
@@ -4663,11 +4761,40 @@ typedef struct HIdx {
 /* Positionen haben im Index 32 Bit */
 #define COLL_MAX ((int64_t)0xFFFFFFF0)
 
+/* 2: Map, 1: Set (Plätze je Element in slots), 0: keine Sammlung */
 static int is_collection(const RClass* c) {
     for (; c; c = c->base) {
-        if (!strncmp(c->full, "cres.collections.", 17) && (!strcmp(c->full + 17, "Map") || !strcmp(c->full + 17, "Set"))) return 1;
+        if (strncmp(c->full, "cres.collections.", 17)) continue;
+        if (!strcmp(c->full + 17, "Map")) return 2;
+        if (!strcmp(c->full + 17, "Set")) return 1;
     }
     return 0;
+}
+
+/* Zahl der Positionen einer Sammlung mit ihren Lücken */
+static inline int64_t coll_end(const RObj* o, int stride) {
+    return o->len / stride + (o->native ? ((const HIdx*)o->native)->ngap : 0);
+}
+
+/* Position des i-ten vorhandenen Elements: Vor ihm liegen die Lücken k mit gaps[k] - k <= i */
+static int64_t coll_pos(const RObj* o, int64_t i) {
+    const HIdx* h = (const HIdx*)o->native;
+    if (!h || !h->ngap) return i;
+    int64_t lo = 0, hi = h->ngap;
+    while (lo < hi) {
+        int64_t mid = (lo + hi) / 2;
+        if (h->gaps[mid] - mid <= i) lo = mid + 1;
+        else hi = mid;
+    }
+    return i + lo;
+}
+
+/* Vor dem Freigeben der Elemente (destruct): o->len umfasst auch die Lücken */
+static void coll_open(RObj* o) {
+    int stride = is_collection(o->cls);
+    if (!stride) return;
+    o->len = coll_end(o, stride) * stride;
+    ((HIdx*)o->native)->ngap = 0;
 }
 
 static void hidx_free_views(HIdx* h) {
@@ -4699,6 +4826,7 @@ static int native_drop(RObj* o) {
     HIdx* h = (HIdx*)o->native;
     if (h->tab != h->first) xfree(h->tab);
     xfree(h->hs);
+    xfree(h->gaps);
     hidx_free_views(h);
     return ST_OK;
 }
@@ -4713,8 +4841,9 @@ static void hidx_size(HIdx* h, int64_t size) {
     for (int64_t k = size; k > 1; k >>= 1) h->shift--;
 }
 
-static rv key_at(RObj* o, int64_t i, int map) {
-    return rv_view(o->slots[map ? 2 * i : i]);
+/* Schlüssel an der Position p */
+static rv key_at(RObj* o, int64_t p, int map) {
+    return rv_view(o->slots[map ? 2 * p : p]);
 }
 
 /* Position p auf den ersten freien Platz der Sondierfolge; das Feld hat Platz */
@@ -4743,13 +4872,30 @@ static inline int64_t hs_hash(const HIdx* h, int64_t p) {
     return h->kn ? hash_words(h->hs + p * h->kn, h->kn) : h->hs[p];
 }
 
-/* Der Index (leer, groß genug) erhält die Positionen 0 bis n - 1 */
+/* Der Index (leer, groß genug) erhält die Positionen 0 bis n - 1 ohne die Lücken */
 static void hidx_fill(RObj* o, HIdx* h, int stride, int64_t n) {
-    if (h->hs) {
-        for (int64_t p = 0; p < n; p++) hidx_set(h, hs_hash(h, p), p);
-    } else {
-        for (int64_t p = 0; p < n; p++) hidx_set(h, o->slots[p * stride].v.i, p);
+    int64_t g = 0;
+    for (int64_t p = 0; p < n; p++) {
+        if (g < h->ngap && h->gaps[g] == p) { g++; continue; }
+        hidx_set(h, h->hs ? hs_hash(h, p) : o->slots[p * stride].v.i, p);
     }
+}
+
+/* Die Position p (Hash hv) aus dem Index nehmen: Die Einträge dahinter rücken auf, soweit ihr Platz
+ * in der Sondierfolge das erlaubt */
+static void hidx_del(RObj* o, HIdx* h, int stride, int64_t hv, int64_t p) {
+    int64_t mask = h->size - 1;
+    int64_t i = (int64_t)(((uint64_t)hv * HS_PHI) >> h->shift);
+    while ((uint32_t)h->tab[i] != (uint32_t)(p + 1)) i = (i + 1) & mask;
+    for (int64_t j = (i + 1) & mask; h->tab[j]; j = (j + 1) & mask) {
+        int64_t q = (int64_t)(uint32_t)h->tab[j] - 1;
+        uint64_t mx = (uint64_t)(h->hs ? hs_hash(h, q) : o->slots[q * stride].v.i) * HS_PHI;
+        if (((j - (int64_t)(mx >> h->shift)) & mask) < ((j - i) & mask)) continue;
+        h->tab[i] = h->tab[j];
+        i = j;
+    }
+    h->tab[i] = 0;
+    h->used--;
 }
 
 /* M51: die Elemente eines Tupelschlüssels aus Grundwerten (ohne Gleitkomma) als Wörter und ihre
@@ -4785,7 +4931,9 @@ static void hs_views(RObj* o, const HIdx* h, int stride, int64_t from, int64_t n
 /* M51: ab jetzt nur noch den Hash je Position (ein Schlüssel anderer Gestalt kam hinzu); die
  * Schlüssel 0 bis n - 1 werden wieder eigene Tupel */
 static void hidx_narrow(RObj* o, HIdx* h, int stride, int64_t n) {
-    for (int64_t p = 0; p < n; p++) o->slots[p * stride] = rt_own_copy(o->slots[p * stride]);
+    for (int64_t p = 0; p < n; p++) {
+        if (o->slots[p * stride].tag != RT_MOVED) o->slots[p * stride] = rt_own_copy(o->slots[p * stride]);
+    }
     for (int64_t p = 0; p < n; p++) {
         int64_t hv = hash_words(h->hs + p * h->kn, h->kn);
         h->hs[p] = hv;
@@ -4842,7 +4990,7 @@ static void hidx_add(RObj* o, int stride, int64_t hv, int64_t pos, uint8_t tag) 
             h->hs[pos] = hv;
         }
     }
-    if ((pos + 1) * 4 > h->size * 3) {
+    if ((h->used + 1) * 4 > h->size * 3) {
         hidx_size(h, h->size * 2);
         hidx_fill(o, h, stride, pos + 1);
         return;
@@ -4850,38 +4998,70 @@ static void hidx_add(RObj* o, int stride, int64_t hv, int64_t pos, uint8_t tag) 
     hidx_set(h, hv, pos);
 }
 
-/* Alle Schlüssel haben dieselbe Art, und weder ihr Hash noch ihre Gleichheit ist Code des
- * Programms: Reihenfolge und Anzahl der Vergleiche sind dann nicht beobachtbar. */
-static int hidx_quiet(const HIdx* h) {
-    return !h->mixed && h->ktag >= RT_BOOL && h->ktag <= RT_STR;
-}
-
-/* Nach dem Entfernen des Elements an der Position pos (slots ist schon zusammengerückt): Die
- * Positionen dahinter sinken um eins. Für Schlüssel mit eigenem hash wird wie im Interpreter
- * der Hash jedes verbliebenen Schlüssels in aufsteigender Position neu berechnet; schlägt das
- * fehl, bleibt der Index mit den alten Hashwerten gültig. */
-static int reindex(RObj* o, int map, int64_t pos) {
+/* Die Elemente rücken über die Lücken zusammen, und der Index erhält ihre neuen Positionen. Die
+ * Hashwerte stehen schon fest: hash() eines Schlüssels läuft dabei nicht. */
+static void coll_pack(RObj* o, int stride) {
     HIdx* h = (HIdx*)o->native;
-    if (!h) return ST_OK;
-    int stride = map ? 2 : 1;
-    int64_t n = o->len / stride;
-    int st = ST_OK;
-    if (h->hs) {
-        int hw = h->kn ? h->kn : 1;
-        memmove(h->hs + pos * hw, h->hs + (pos + 1) * hw, sizeof(int64_t) * (size_t)hw * (size_t)(n - pos));
-        if (h->kn) hs_views(o, h, stride, pos, n);
-        if (!hidx_quiet(h) && !h->kn && n > 0) {
-            /* M51: Tupel aus Grundwerten (kn > 0) haben keinen eigenen hash */
-            int64_t* hs = (int64_t*)xmalloc(sizeof(int64_t) * (size_t)n);
-            for (int64_t i = 0; i < n && !st; i++) st = rt_hash(&hs[i], key_at(o, i, map));
-            if (!st) memcpy(h->hs, hs, sizeof(int64_t) * (size_t)n);
-            xfree(hs);
-        }
+    int64_t end = coll_end(o, stride), w = h->gaps[0];
+    int hw = h->kn ? h->kn : 1;
+    for (int64_t g = 0; g < h->ngap; g++) {
+        int64_t from = h->gaps[g] + 1, n = (g + 1 < h->ngap ? h->gaps[g + 1] : end) - from;
+        memmove(o->slots + w * stride, o->slots + from * stride, sizeof(rv) * (size_t)(n * stride));
+        if (h->hs) memmove(h->hs + w * hw, h->hs + from * hw, sizeof(int64_t) * (size_t)(n * hw));
+        w += n;
     }
+    h->ngap = 0;
+    if (h->kn) hs_views(o, h, stride, 0, w);
     memset(h->tab, 0, sizeof(uint64_t) * (size_t)h->size);
     h->used = 0;
-    hidx_fill(o, h, stride, n);
-    return st;
+    hidx_fill(o, h, stride, w);
+}
+
+/* Das Element an der Position pos ist entfernt (o->len zählt es nicht mehr). War es das letzte, enden
+ * die Positionen vor ihm und vor Lücken unmittelbar davor. Bis zu rund 6·√n Lücken bleiben stehen:
+ * Dann kostet das Einsortieren einer Lücke etwa so viel wie ihr Anteil am Zusammenrücken. */
+static void coll_gap(RObj* o, int stride, int64_t pos) {
+    HIdx* h = (HIdx*)o->native;
+    int64_t live = o->len / stride, end = live + h->ngap;
+    if (pos == end) {
+        while (h->ngap && h->gaps[h->ngap - 1] == end - 1) { h->ngap--; end--; }
+        return;
+    }
+    if (h->ngap == h->gcap) {
+        h->gcap = h->gcap ? h->gcap * 2 : 8;
+        h->gaps = (int64_t*)xrealloc(h->gaps, sizeof(int64_t) * (size_t)h->gcap);
+    }
+    int64_t lo = 0, hi = h->ngap;
+    while (lo < hi) {
+        int64_t mid = (lo + hi) / 2;
+        if (h->gaps[mid] < pos) lo = mid + 1;
+        else hi = mid;
+    }
+    memmove(h->gaps + lo + 1, h->gaps + lo, sizeof(int64_t) * (size_t)(h->ngap - lo));
+    h->gaps[lo] = pos;
+    h->ngap++;
+    if (h->ngap > 32 && h->ngap * h->ngap > 32 * live) coll_pack(o, stride);
+}
+
+/* Hängt ein Element an (bei einer Map Schlüssel und Wert); hv ist der Hash des Schlüssels */
+static int coll_push(RObj* o, int stride, rv key, rv value, int64_t hv) {
+    int64_t pos = coll_end(o, stride);
+    if (pos >= COLL_MAX) {
+        if (o->len / stride >= COLL_MAX) return rt_internal("Sammlung zu groß");
+        coll_pack(o, stride);
+        pos = coll_end(o, stride);
+    }
+    if ((pos + 1) * stride > o->cap) {
+        int64_t len = o->len;
+        o->len = pos * stride;      /* vec_reserve nimmt auch die Lücken mit */
+        vec_reserve(o, (pos + 1) * stride);
+        o->len = len;
+    }
+    o->slots[pos * stride] = key;
+    if (stride == 2) o->slots[pos * 2 + 1] = value;
+    o->len += stride;
+    hidx_add(o, stride, hv, pos, key.tag);
+    return ST_OK;
 }
 
 static int cmp_i64(const void* a, const void* b) {
@@ -6770,13 +6950,6 @@ static rv view_new(const RClass* cls, rv source, int64_t a, int64_t b) {
     return rv_obj(v, F_OWN);
 }
 
-static int64_t bytes_find(const char* s, int64_t n, const char* pat, int64_t pn, int64_t from) {
-    if (pn == 0) return from <= n ? from : -1;
-    for (int64_t i = from; i + pn <= n; i++)
-        if (memcmp(s + i, pat, (size_t)pn) == 0) return i;
-    return -1;
-}
-
 static int64_t utf8_count(const char* s, int64_t n) {
     int64_t c = 0;
     for (int64_t i = 0; i < n; i++)
@@ -6891,18 +7064,6 @@ static int string_view(rv* out, RObj* o, const char* m, rv* args) {
 
 /* Map und Set (cres.collections.*); M7: eigene Funktion, rt_native prüft sie zuerst */
 
-/* Neuen Eintrag ans Ende der Map; hv ist der Hash des Schlüssels */
-static int map_append(RObj* o, rv key, rv value, int64_t hv) {
-    int64_t n = o->len / 2;
-    if (n >= COLL_MAX) return rt_internal("Map zu groß");
-    vec_reserve(o, o->len + 2);
-    o->slots[o->len] = key;
-    o->slots[o->len + 1] = value;
-    o->len += 2;
-    hidx_add(o, 2, hv, n, key.tag);
-    return ST_OK;
-}
-
 /* Map.put und Set.add scheitern beim Hashen oder Vergleichen: Die übernommenen Werte gehören
  * niemandem mehr und werden freigegeben (R-12.11); eine laufende Exception bleibt erhalten. */
 static int coll_drop_args(int st, rv a, rv b) {
@@ -6934,7 +7095,7 @@ static int coll_put(RObj* o, rv* args) {
         st = rt_hash(&hv, key);
         if (st) return coll_drop_args(st, key, value);
     }
-    return map_append(o, key, value, hv);
+    return coll_push(o, 2, key, value, hv);
 }
 
 static int coll_add(RObj* o, rv* args) {
@@ -6947,14 +7108,11 @@ static int coll_add(RObj* o, rv* args) {
         st = rt_hash(&hv, x);
         if (st) return coll_drop_args(st, x, rv_null());
     }
-    if (o->len >= COLL_MAX) return rt_internal("Set zu groß");
-    rt_vec_push(o, x);
-    hidx_add(o, 1, hv, o->len - 1, x.tag);
-    return ST_OK;
+    return coll_push(o, 1, x, rv_null(), hv);
 }
 
 /* Map.at(cursor): eine geliehene Sicht Entry<K, V>, deren Felder die beiden Werte des Eintrags
- * in slots sind (ein Objekt ohne eigenen Speicher für die Felder). Je Position gibt es
+ * in slots sind (ein Objekt ohne eigenen Speicher für die Felder). Je Cursor gibt es
  * höchstens eine Sicht; sie wird beim ersten Gebrauch angelegt und lebt mit der Map. Eine
  * Sicht ist geliehen und überlebt deshalb keine Änderung der Map; slots wird bei jedem Aufruf
  * neu gesetzt. Mehrere Threads dürfen eine Map zugleich lesen, deshalb die Sperre. */
@@ -6981,7 +7139,7 @@ static rv map_view(RObj* o, int64_t i) {
         w->len = w->cap = 2;
         h->views[i] = w;
     }
-    rv* at = o->slots + 2 * i;
+    rv* at = o->slots + 2 * coll_pos(o, i);
     if (w->slots != at) w->slots = at;
     if (mt) mu_unlock(&view_mu);
     return rv_obj(w, F_BORROW);
@@ -6991,7 +7149,7 @@ static int coll_cursor(rv* out, RObj* o, rv* args, int map) {
     int64_t i = argi(args, 0);
     int64_t len = map ? o->len / 2 : o->len;
     if (w_neg_p(w_of(args[0])) || i >= len) return rt_fatal("IndexError", "Cursor %lld is outside 0..%lld", (long long)i, (long long)len);
-    *out = map ? map_view(o, i) : rv_view(o->slots[i]);
+    *out = map ? map_view(o, i) : rv_view(o->slots[coll_pos(o, i)]);
     return ST_OK;
 }
 
@@ -7012,27 +7170,29 @@ static int coll_get_or_put(rv* out, RObj* o, rv* args) {
         int64_t hv;
         st = rt_hash(&hv, key);
         if (st) return coll_drop_args(st, key, value);
-        pos = o->len / 2;
-        st = map_append(o, key, value, hv);
+        st = coll_push(o, 2, key, value, hv);
         if (st) return st;
+        pos = coll_end(o, 2) - 1;
     }
     *out = rt_place_dyn(&o->slots[2 * pos + 1]);  /* M40: Ort eines Grundwerts oder Strings */
     return ST_OK;
 }
 
+/* hash läuft nur für den übergebenen Schlüssel (R-13.17) */
 static int coll_remove(rv* out, RObj* o, rv* args, int map) {
-    int64_t pos;
-    int st = find_key(&pos, o, args[0], map);
+    int64_t pos, hv;
+    int st = find_key_hv(&pos, &hv, o, args[0], map);
     if (st) return st;
     if (pos < 0) { *out = map ? rv_null() : rv_void(); return ST_OK; }
     int stride = map ? 2 : 1;
     rv* at = o->slots + pos * stride;
     rv item = at[0];
     rv value = map ? at[1] : rv_void();
-    memmove(at, at + stride, sizeof(rv) * (size_t)(o->len - (pos + 1) * stride));
+    hidx_del(o, (HIdx*)o->native, stride, hv, pos);
+    at[0] = rv_moved();
+    if (map) at[1] = rv_moved();
     o->len -= stride;
-    st = reindex(o, map, pos);
-    if (st) return st;
+    coll_gap(o, stride, pos);
     /* Set: das Element; Map: der Schlüssel, der Wert geht an den Aufrufer */
     st = rt_drop(item);
     if (st) return st;
@@ -7042,7 +7202,7 @@ static int coll_remove(rv* out, RObj* o, rv* args, int map) {
 
 static int coll_clear(RObj* o, int map) {
     rv* items = o->slots;
-    int64_t k = o->len;
+    int64_t k = coll_end(o, map ? 2 : 1) * (map ? 2 : 1);
     o->slots = (rv*)xmalloc(sizeof(rv) * 4);
     o->len = 0;
     o->cap = 4;
@@ -7056,6 +7216,7 @@ static int coll_clear(RObj* o, int map) {
         h->hs = NULL;
         h->hcap = 0;
         h->kn = 0;
+        h->ngap = 0;
         hidx_free_views(h);
     }
     /* die Einträge einer noch leeren Map liegen im Block des Objekts (rt_obj_new) */
@@ -7214,7 +7375,7 @@ int rt_map_put_b(rv* out, rv self, rv* args) {
         return rt_drop(old);
     }
     if (!key_goes_to_index(o, key, 1)) key = rt_own_copy(key);
-    return map_append(o, key, value, hv);
+    return coll_push(o, 2, key, value, hv);
 }
 
 int rt_set_add_b(rv* out, rv self, rv* args) {
@@ -7226,10 +7387,7 @@ int rt_set_add_b(rv* out, rv self, rv* args) {
     if (st) return st;
     if (pos >= 0) return ST_OK;
     if (!key_goes_to_index(o, x, 0)) x = rt_own_copy(x);
-    if (o->len >= COLL_MAX) return rt_internal("Set zu groß");
-    rt_vec_push(o, x);
-    hidx_add(o, 1, hv, o->len - 1, x.tag);
-    return ST_OK;
+    return coll_push(o, 1, x, rv_null(), hv);
 }
 int rt_map_getOrPut(rv* out, rv self, rv* args) {
     COLL_SELF(o);
@@ -7284,7 +7442,7 @@ int rt_map_cursor_n(rv* out, RObj* o, int64_t i) {
 int rt_set_cursor_n(rv* out, RObj* o, int64_t i) {
     *out = rv_void();
     if (i < 0 || i >= o->len) return rt_fatal("IndexError", "Cursor %lld is outside 0..%lld", (long long)i, (long long)o->len);
-    *out = rv_view(o->slots[i]);
+    *out = rv_view(o->slots[coll_pos(o, i)]);
     return ST_OK;
 }
 
@@ -7398,27 +7556,23 @@ static int native_collection(rv* out, RObj* o, const char* name, rv* args, int a
     if (!strcmp(m, "add")) return coll_add(o, args);
     if (!strcmp(m, "getOrPut")) return coll_get_or_put(out, o, args);
     if (!strcmp(m, "appendEntry")) {
-        /* Eintrag einer anderen Menge übernehmen, der schon auf Eindeutigkeit geprüft ist */
+        /* Kopie eines Eintrags einer anderen Menge, der schon auf Eindeutigkeit geprüft ist; der
+         * Elementtyp ist kopierbar (R-13.18). Die Quelle ist nur gelesen: Andere Threads dürfen
+         * sie zugleich lesen. */
         RObj* src = (RObj*)args[0].v.p;
-        int64_t i = argi(args, 1);
-        /* own-Objekte werden wie im Interpreter (Halter) von beiden Mengen geteilt */
-        src->slots[i] = rt_to_shared(src->slots[i]);
-        rv x = rt_own_copy(rv_view(src->slots[i]));
+        rv key = rv_view(src->slots[coll_pos(src, argi(args, 1))]);
         int64_t hv;
-        int st = rt_hash(&hv, x);
+        int st = rt_hash(&hv, key);
         if (st) return st;
-        if (o->len >= COLL_MAX) return rt_internal("Set zu groß");
-        rt_vec_push(o, x);
-        hidx_add(o, 1, hv, o->len - 1, x.tag);
-        return ST_OK;
+        return coll_push(o, 1, rt_own_copy(key), rv_null(), hv);
     }
     /* M37 (R-13.105): Kopien in der Reihenfolge des Einfügens (nur kopierbare Typen, R-13.100) */
     if (!strcmp(m, "keys") || !strcmp(m, "values") || !strcmp(m, "toVector")) {
         RObj* v = rt_vec_new(len > 4 ? len : 4);
-        int64_t step = map ? 2 : 1, off = !strcmp(m, "values");
-        for (int64_t i = 0; i < len; i++) {
-            rv cell = rv_view(o->slots[step * i + off]);
-            rt_vec_push(v, rt_transfer_var_slow(&cell));
+        int step = map ? 2 : 1;
+        rv* at = o->slots + !strcmp(m, "values");
+        for (int64_t n = coll_end(o, step); n > 0; n--, at += step) {
+            if (at->tag != RT_MOVED) rt_vec_push(v, rt_own_copy(rv_view(*at)));
         }
         *out = rv_obj(v, F_OWN);
         return ST_OK;
@@ -7426,11 +7580,10 @@ static int native_collection(rv* out, RObj* o, const char* name, rv* args, int a
     if (!strcmp(m, "addAll")) {
         rv v = args[0];
         if (v.tag != RT_OBJ && v.tag != RT_SLICE) return ST_OK;
-        RObj* src = (RObj*)v.v.p;
-        int64_t from = v.tag == RT_SLICE ? v.x : 0, to = v.tag == RT_SLICE ? v.y : src->len;
+        int64_t from, to;
+        RObj* src = rt_span(v, &from, &to);
         for (int64_t i = from; i < to; i++) {
-            rv cell = rt_vec_view(src, i);
-            rv x = rt_transfer_var_slow(&cell);
+            rv x = rt_own_copy(rt_vec_view(src, i));
             int st = coll_add(o, &x);
             if (st) return st;
         }
@@ -7618,9 +7771,10 @@ static int dyn_from(rv* out, rv v, int consume) {
         break;
     }
     case RT_SLICE: {
-        RObj* o = rv_o(v);
+        int64_t from, to;
+        RObj* o = rt_span(v, &from, &to);
         kind = DY_VEC;
-        for (int64_t i = v.x; i < v.y; i++) {
+        for (int64_t i = from; i < to; i++) {
             rv item;
             st = dyn_from(&item, rt_vec_view(o, i), 0);
             if (st) return st;
@@ -8379,8 +8533,8 @@ static int native_sha256(rv* out, rv v) {
     Buf b = { 0 };
     buf_str(&b, "");
     if (v.tag == RT_OBJ || v.tag == RT_SLICE) {
-        RObj* o = (RObj*)v.v.p;
-        int64_t a = v.tag == RT_SLICE ? v.x : 0, e = v.tag == RT_SLICE ? v.y : o->len;
+        int64_t a, e;
+        RObj* o = rt_span(v, &a, &e);
         vec_bytes_to(&b, o, a, e, 0);
     }
     *out = sha256_hex((const unsigned char*)b.p, b.n);
@@ -8405,10 +8559,7 @@ static const RClass* cls_named(const char* full) {
 static RObj* bytes_arg(rv d, int64_t* a, int64_t* e) {
     *a = *e = 0;
     if (d.tag != RT_OBJ && d.tag != RT_SLICE) return NULL;
-    RObj* v = (RObj*)d.v.p;
-    if (d.tag == RT_SLICE) { *a = d.x; *e = d.y; }
-    else *e = v->len;
-    return v;
+    return rt_span(d, a, e);
 }
 
 /* legt n Bytes ab der Stelle a in v ab */
@@ -8613,6 +8764,7 @@ static int native_streams(rv* out, const char* m, rv* args) {
     if (!strcmp(m, "consoleWrite") || !strcmp(m, "consoleFlush")) {
         int err = args[0].v.i != 0;
         int ok = 1;
+        if (err) fflush(stdout);
         if (m[7] == 'W') {
             int64_t a, e;
             RObj* v = bytes_arg(args[1], &a, &e);
@@ -10152,9 +10304,25 @@ static int sync_start(int64_t* id, RFun* body, rv input, int has_input, int64_t 
     return ST_OK;
 }
 
+/* Handle der Klasse full (Thread, Mutex, Child, …) für den Eintrag id. Sein Konstruktor ist ein
+ * Aufruf und damit eine Abbruchstelle (R-16.6); er kann auch an der Aufruftiefe scheitern. Was
+ * zu id gehört, gibt dann ein Handle ohne Konstruktor über seinen Destruktor frei, wie es der
+ * Aufrufer beim Abwickeln mit dem fertigen Handle täte. */
 static int sync_object(rv* out, const char* full, int64_t id) {
     int st = rt_std_new(out, full, 0, NULL);
-    if (st) return st;
+    if (st) {
+        const RClass* c = cls_named(full);
+        *out = rv_void();
+        if (!c) return st;
+        RObj* o = rt_obj_new(c, NULL, 0);
+        o->slots[0] = rn_box(id, RT_I64);
+        /* Platz für die Aufrufe des Destruktors, wenn die Tiefe erschöpft ist */
+        int depth = rt_fdepth;
+        rt_fdepth = depth > 16 ? depth - 16 : 0;
+        st = rt_combine(st, rt_drop(rv_obj(o, F_OWN)));
+        rt_fdepth = depth;
+        return st;
+    }
     RObj* o = (RObj*)out->v.p;
     o->slots[0] = rn_box(id, RT_I64);
     return ST_OK;
@@ -10258,7 +10426,7 @@ static int sync_scope(rv* out, rv body, int64_t limit) {
     int64_t gid = sync_new_group(limit);
     SyncGroup* sc = sync_find_group(gid);
     mu_unlock(&sync_mu);
-    rv so;
+    rv so = rv_void();
     int st = sync_object(&so, "cres.sync.Scope", gid);
     rv ret = rv_void();
     if (st == ST_OK) {
@@ -10596,7 +10764,6 @@ static int native_sync(rv* out, const char* name, RObj* o, rv* args) {
         if (!c->q) mem_oom();
         c->cap = cap;
         c->senders = 1;
-        c->receiver = 1;
         mu_lock(&sync_mu);
         c->id = sync_next++;
         c->next = sync_chans;
@@ -10606,8 +10773,11 @@ static int native_sync(rv* out, const char* name, RObj* o, rv* args) {
         rv ends[2];
         int st = sync_object(&ends[0], "cres.sync.Sender", cid);
         if (st) return st;
+        mu_lock(&sync_mu);
+        c->receiver = 1;
+        mu_unlock(&sync_mu);
         st = sync_object(&ends[1], "cres.sync.Receiver", cid);
-        if (st) return st;
+        if (st) return rt_combine(st, rt_drop(ends[0]));
         *out = rt_tuple(2, ends);
         return ST_OK;
     }
@@ -12195,7 +12365,9 @@ static int net_conn_object_tls(rv* out, RtSock s, const char* target, RtTls* tls
     }
     rv a[1];
     a[0] = rv_i64(id);
-    return rt_std_new(out, "cres.net.TcpStream", 1, a);
+    int st = rt_std_new(out, "cres.net.TcpStream", 1, a);
+    if (st) net_free(id);
+    return st;
 }
 
 static int net_conn_object(rv* out, RtSock s, const char* target) {
@@ -12350,7 +12522,9 @@ static int net_bind(rv* out, const char* host, int64_t port, int udp) {
     if (st) return st;
     rv a[1];
     a[0] = rv_i64(id);
-    return rt_std_new(out, udp ? "cres.net.UdpSocket" : "cres.net.TcpListener", 1, a);
+    st = rt_std_new(out, udp ? "cres.net.UdpSocket" : "cres.net.TcpListener", 1, a);
+    if (st) net_free(id);
+    return st;
 }
 
 /* nächste Verbindung bis end als roher Socket; *res bleibt RT_NO_SOCK nach Ablauf */
@@ -12477,8 +12651,8 @@ static rv net_byte_vec(const unsigned char* p, int64_t n) {
 static void net_arg_bytes(Buf* b, rv d) {
     buf_str(b, "");
     if (d.tag == RT_OBJ || d.tag == RT_SLICE) {
-        RObj* v = (RObj*)d.v.p;
-        int64_t a = d.tag == RT_SLICE ? d.x : 0, e = d.tag == RT_SLICE ? d.y : v->len;
+        int64_t a, e;
+        RObj* v = rt_span(d, &a, &e);
         vec_bytes_to(b, v, a, e, 1);
     }
 }
@@ -13023,6 +13197,42 @@ static int main_end(int code) {
     return code;
 }
 
+/* eingebettete Hilfen als Funktionen (cres_rt.h) */
+rv rv_view_f(rv v) { return rv_view(v); }
+rv rv_uint_f(uint64_t v, uint8_t tag) { return rv_uint(v, tag); }
+rv rv_bool_f(int b) { return rv_bool(b); }
+int rv_truthy_f(rv v) { return rv_truthy(v); }
+rv rn_box_f(int64_t v, uint8_t tag) { return rn_box(v, tag); }
+rv rt_lit_f(RStr** cache, const char* s, int64_t len) { return rt_lit(cache, s, len); }
+rv rt_promote_f(rv v) { return rt_promote(v); }
+rv rt_temp_f(rv v) { return rt_temp(v); }
+int rt_drop_f(rv v) { return rt_drop(v); }
+int rt_trelease_f(int64_t mark, int st) { return rt_trelease(mark, st); }
+rv rt_copy_var_f(rv* cell) { return rt_copy_var(cell); }
+rv rt_transfer_var_f(rv* cell) { return rt_transfer_var(cell); }
+rv rt_own_str_f(rv v) { return rt_own_str(v); }
+int rt_check_lock_f(RObj* o, int mutable, int line) { return rt_check_lock(o, mutable, line); }
+RObj* rt_ref_obj_f(rv v) { return rt_ref_obj(v); }
+int rt_scope_drop_f(int st, rv* vars, int n) { return rt_scope_drop(st, vars, n); }
+int rt_equal_f(int* out, rv a, rv b) { return rt_equal(out, a, b); }
+int rt_compare_f(int* out, rv a, rv b) { return rt_compare(out, a, b); }
+int rt_arith_f(rv* out, int op, rv a, rv b) { return rt_arith(out, op, a, b); }
+int rt_index_f(rv* out, rv obj, rv idx) { return rt_index(out, obj, idx); }
+int rt_index_slot_f(rv** out, rv obj, rv idx) { return rt_index_slot(out, obj, idx); }
+int rt_member_len_f(rv* out, rv obj, int bytes) { return rt_member_len(out, obj, bytes); }
+rv rt_conv_num_f(rv v, uint8_t p) { return rt_conv_num(v, p); }
+int rn_arith_f(int64_t* out, int op, int64_t a, int64_t b, uint8_t tag) { return rn_arith(out, op, a, b, tag); }
+int rn_arith_u_f(int64_t* out, int op, int64_t a, int64_t b, uint8_t tag) { return rn_arith_u(out, op, a, b, tag); }
+int rn_arith_rel_f(int64_t* out, int op, int64_t a, int64_t b, uint8_t tag) { return rn_arith_rel(out, op, a, b, tag); }
+int rn_arith_u_rel_f(int64_t* out, int op, int64_t a, int64_t b, uint8_t tag) { return rn_arith_u_rel(out, op, a, b, tag); }
+int rn_len_f(int64_t* out, rv obj, int bytes) { return rn_len(out, obj, bytes); }
+int rn_index_k_f(int64_t* out, rv obj, int64_t i, uint8_t k) { return rn_index_k(out, obj, i, k); }
+int rn_index_fk_f(double* out, rv obj, int64_t i, uint8_t k) { return rn_index_fk(out, obj, i, k); }
+int rn_index_ref_f(rv** out, rv obj, int64_t i) { return rn_index_ref(out, obj, i); }
+int rn_set_index_k_f(rv obj, int64_t i, rv val, uint8_t k) { return rn_set_index_k(obj, i, val, k); }
+int rt_bm_push_f(rv* out, rv recv, rv x) { return rt_bm_push(out, recv, x); }
+int rn_push_k_f(rv recv, rv x, uint8_t k) { return rn_push_k(recv, x, k); }
+
 int rt_main(int argc, char** argv, int (*body)(rv*, rv), int release) {
     mono_start();
     rt_release = release;
@@ -13038,6 +13248,7 @@ int rt_main(int argc, char** argv, int (*body)(rv*, rv), int release) {
 #else
     /* V-13.56: Schreiben in eine geschlossene Pipe oder Verbindung ist ein Fehler, kein Signal */
     signal(SIGPIPE, SIG_IGN);
+    out_tty = isatty(1);
 #endif
     static char outbuf[1 << 16];
     setvbuf(stdout, outbuf, _IOFBF, sizeof outbuf);

@@ -1,0 +1,14 @@
+id: cgen-ref-wider-type
+runtime: native
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch04_types/runtime/l1313_borrow_of_wider_type
+shows: output
+cause: ref f64 r = n; with an f32 or i32 n bound the value in the type of n; reading r took its bits as those of an f64.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+        itemConv(v, rit, xt);
+====
+
+>>>>

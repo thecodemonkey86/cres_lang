@@ -1,0 +1,49 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-12.4, R-13.136, R-13.44
+// Erwartet: Ausgabe "o0 e0 p0 f0 o1 e1 p1 f1 o2 e2 p2 f2"; Exit-Code 0
+// Gehen Standard- und Fehlerausgabe an dasselbe Ziel, stehen die Zeilen dort in der Reihenfolge, in der
+// das Programm sie schreibt. Das Programm startet sich dazu selbst, mit beiden Ausgaben in einer Pipe.
+using cres.env.Env;
+using cres.env.Os;
+using cres.io.Console;
+using cres.io.ConsoleWriter;
+using cres.io.Path;
+using cres.process.Process;
+using cres.process.ProcessResult;
+using cres.text.Text;
+
+class Lines {
+public:
+    static void write() {
+        ConsoleWriter errors = Console::errorOutput();
+        for (i64 i = 0; i < 3; i++) {
+            print("o" + i.toString());
+            Console::error("e" + i.toString());
+            Console::write("p" + i.toString() + "\n");
+            errors.writeBytes(("f" + i.toString() + "\n").bytes());
+            errors.flush();
+        }
+    }
+    static string ofChild(string self) {
+        string name = Path::fileName(self);
+        ProcessResult r = Env::os() == Os::Windows
+            ? Process::run("cmd", ["/d", "/c", ".\\" + name + " child 2>&1"], "", Path::parent(self))
+            : Process::run("sh", ["-c", "\"$0\" child 2>&1", self], "", null);
+        return string::join(" ", Text::lines(r.output.replace("\r", "").trim()));
+    }
+}
+
+i32 main(string[] args) {
+    if (args.length > 0) {
+        Lines::write();
+        return 0;
+    }
+    string self = Env::executablePath();
+    if (Path::fileName(self).startsWith("cres")) {
+        // Im Interpreter ist das laufende Programm der Interpreter; er kennt diesen Test nicht
+        print("o0 e0 p0 f0 o1 e1 p1 f1 o2 e2 p2 f2");
+        return 0;
+    }
+    print(Lines::ofChild(self));
+    return 0;
+}

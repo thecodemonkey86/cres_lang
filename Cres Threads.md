@@ -425,10 +425,11 @@ The runtime tests are written so that their output does not depend on the interl
 | R-16.3 | `l04_join_twice` (runtime: `ThreadError`) | – |
 | R-16.4 | `l05_release_waits`, `l06_release_with_exception` (runtime: `ThreadError`) | – |
 | R-16.5 | `l07_join_rethrows` | – |
-| R-16.6 | `l08_program_error_in_thread` (runtime: exit code 2; the destructors of the other thread run), `l61_cancel_at_loop_end` (runtime: exit code 2) | – |
+| R-16.6 | `l08_program_error_in_thread` (runtime: exit code 2; the destructors of the other thread run), `l1320_program_error_while_scopes_open` (runtime: exit code 2), `l61_cancel_at_loop_end` (runtime: exit code 2) | – |
 | R-16.7 to R-16.9 | `a01_transferable_generic`, `a05_stream_generic_transferable`, `a06_transferable_collections`, `a07_transferable_derived`, `l57_thread_body_in_parentheses`, `l58_generic_base_transfer`, `l63_streams_across_threads` (mixin type with itself as a field type) | `n03_capture_shared`, `n04_field_weak`, `n05_subclass_shared`, `n06_ordinary_lambda`, `n07_generic_without_constraint`, `n13_import_transferable`, `n30_stream_with_shared_field`, `n31_map_with_shared_value`, `n32_set_with_shared_part`, `n36_derived_not_transferable` |
 | R-16.10 | – | `n08_exception_with_shared`, `n33_exception_with_function_map` |
 | R-16.11 to R-16.13 | `l09_scope_borrows`, `l10_scope_exception`, `l56_map_shared_readers`, `l59_map_views_readers`, `l60_string_methods_first_in_threads` | `n09_scope_mut_borrow`, `n10_scope_local_borrow`, `n11_scope_change_borrowed`, `n14_scope_spawn_outside`, `n34_scope_borrows_shared_map` |
+| R-16.11 with R-12.8 | `l1319_constants_first_read_in_threads` | – |
 | R-16.14 to R-16.17 | `l11_channel_order`, `l12_channel_closed`, `l13_receiver_gone`, `l14_clone_sender` | `n12_nullable_element`, `n29_nullable_element_through_parameter`, `n35_nullable_element_through_override` |
 | R-16.14 | `l15_capacity_zero` (runtime: `ThreadError`) | – |
 | R-16.18 | `l16_order_through_channel` | – |

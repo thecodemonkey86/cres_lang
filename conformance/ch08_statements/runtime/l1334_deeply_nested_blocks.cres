@@ -1,0 +1,183 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-1.5, R-8.21, R-9.9
+// Erwartet: Ausgabe "all 150 150\nreturn 150 0\nleft 40 40\nblocks 300"; Exit-Code 0
+// Tief geschachtelte Blöcke: 150-mal if und try mit finally ineinander, und 300 Blöcke ineinander.
+class Deep {
+public:
+    i64 opened = 0;
+    i64 closed = 0;
+    // steigt bis zur Ebene limit ab; jede betretene Ebene wird genau einmal wieder verlassen
+    i64 run(i64 limit) mut {
+        if (limit > 0) { try { opened++; if (limit > 1) { try { opened++; if (limit > 2) { try { opened++;
+        if (limit > 3) { try { opened++; if (limit > 4) { try { opened++; if (limit > 5) { try { opened++;
+        if (limit > 6) { try { opened++; if (limit > 7) { try { opened++; if (limit > 8) { try { opened++;
+        if (limit > 9) { try { opened++; if (limit > 10) { try { opened++; if (limit > 11) { try { opened++;
+        if (limit > 12) { try { opened++; if (limit > 13) { try { opened++;
+        if (limit > 14) { try { opened++; if (limit > 15) { try { opened++;
+        if (limit > 16) { try { opened++; if (limit > 17) { try { opened++;
+        if (limit > 18) { try { opened++; if (limit > 19) { try { opened++;
+        if (limit > 20) { try { opened++; if (limit > 21) { try { opened++;
+        if (limit > 22) { try { opened++; if (limit > 23) { try { opened++;
+        if (limit > 24) { try { opened++; if (limit > 25) { try { opened++;
+        if (limit > 26) { try { opened++; if (limit > 27) { try { opened++;
+        if (limit > 28) { try { opened++; if (limit > 29) { try { opened++;
+        if (limit > 30) { try { opened++; if (limit > 31) { try { opened++;
+        if (limit > 32) { try { opened++; if (limit > 33) { try { opened++;
+        if (limit > 34) { try { opened++; if (limit > 35) { try { opened++;
+        if (limit > 36) { try { opened++; if (limit > 37) { try { opened++;
+        if (limit > 38) { try { opened++; if (limit > 39) { try { opened++;
+        if (limit > 40) { try { opened++; if (limit > 41) { try { opened++;
+        if (limit > 42) { try { opened++; if (limit > 43) { try { opened++;
+        if (limit > 44) { try { opened++; if (limit > 45) { try { opened++;
+        if (limit > 46) { try { opened++; if (limit > 47) { try { opened++;
+        if (limit > 48) { try { opened++; if (limit > 49) { try { opened++;
+        if (limit > 50) { try { opened++; if (limit > 51) { try { opened++;
+        if (limit > 52) { try { opened++; if (limit > 53) { try { opened++;
+        if (limit > 54) { try { opened++; if (limit > 55) { try { opened++;
+        if (limit > 56) { try { opened++; if (limit > 57) { try { opened++;
+        if (limit > 58) { try { opened++; if (limit > 59) { try { opened++;
+        if (limit > 60) { try { opened++; if (limit > 61) { try { opened++;
+        if (limit > 62) { try { opened++; if (limit > 63) { try { opened++;
+        if (limit > 64) { try { opened++; if (limit > 65) { try { opened++;
+        if (limit > 66) { try { opened++; if (limit > 67) { try { opened++;
+        if (limit > 68) { try { opened++; if (limit > 69) { try { opened++;
+        if (limit > 70) { try { opened++; if (limit > 71) { try { opened++;
+        if (limit > 72) { try { opened++; if (limit > 73) { try { opened++;
+        if (limit > 74) { try { opened++; if (limit > 75) { try { opened++;
+        if (limit > 76) { try { opened++; if (limit > 77) { try { opened++;
+        if (limit > 78) { try { opened++; if (limit > 79) { try { opened++;
+        if (limit > 80) { try { opened++; if (limit > 81) { try { opened++;
+        if (limit > 82) { try { opened++; if (limit > 83) { try { opened++;
+        if (limit > 84) { try { opened++; if (limit > 85) { try { opened++;
+        if (limit > 86) { try { opened++; if (limit > 87) { try { opened++;
+        if (limit > 88) { try { opened++; if (limit > 89) { try { opened++;
+        if (limit > 90) { try { opened++; if (limit > 91) { try { opened++;
+        if (limit > 92) { try { opened++; if (limit > 93) { try { opened++;
+        if (limit > 94) { try { opened++; if (limit > 95) { try { opened++;
+        if (limit > 96) { try { opened++; if (limit > 97) { try { opened++;
+        if (limit > 98) { try { opened++; if (limit > 99) { try { opened++;
+        if (limit > 100) { try { opened++; if (limit > 101) { try { opened++;
+        if (limit > 102) { try { opened++; if (limit > 103) { try { opened++;
+        if (limit > 104) { try { opened++; if (limit > 105) { try { opened++;
+        if (limit > 106) { try { opened++; if (limit > 107) { try { opened++;
+        if (limit > 108) { try { opened++; if (limit > 109) { try { opened++;
+        if (limit > 110) { try { opened++; if (limit > 111) { try { opened++;
+        if (limit > 112) { try { opened++; if (limit > 113) { try { opened++;
+        if (limit > 114) { try { opened++; if (limit > 115) { try { opened++;
+        if (limit > 116) { try { opened++; if (limit > 117) { try { opened++;
+        if (limit > 118) { try { opened++; if (limit > 119) { try { opened++;
+        if (limit > 120) { try { opened++; if (limit > 121) { try { opened++;
+        if (limit > 122) { try { opened++; if (limit > 123) { try { opened++;
+        if (limit > 124) { try { opened++; if (limit > 125) { try { opened++;
+        if (limit > 126) { try { opened++; if (limit > 127) { try { opened++;
+        if (limit > 128) { try { opened++; if (limit > 129) { try { opened++;
+        if (limit > 130) { try { opened++; if (limit > 131) { try { opened++;
+        if (limit > 132) { try { opened++; if (limit > 133) { try { opened++;
+        if (limit > 134) { try { opened++; if (limit > 135) { try { opened++;
+        if (limit > 136) { try { opened++; if (limit > 137) { try { opened++;
+        if (limit > 138) { try { opened++; if (limit > 139) { try { opened++;
+        if (limit > 140) { try { opened++; if (limit > 141) { try { opened++;
+        if (limit > 142) { try { opened++; if (limit > 143) { try { opened++;
+        if (limit > 144) { try { opened++; if (limit > 145) { try { opened++;
+        if (limit > 146) { try { opened++; if (limit > 147) { try { opened++;
+        if (limit > 148) { try { opened++; if (limit > 149) { try { opened++;
+        if (limit == 1000) { return opened; }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        } finally { closed++; } } } finally { closed++; } } } finally { closed++; } }
+        return 0;
+    }
+    static i64 blocks(i64 n) {
+        i64 k = n;
+        { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++;
+        { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++;
+        { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++;
+        { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++;
+        { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++;
+        { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++;
+        { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++;
+        { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++;
+        { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++;
+        { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++;
+        { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++;
+        { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++;
+        { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++;
+        { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++;
+        { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++;
+        { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++;
+        { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++;
+        { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++;
+        { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++;
+        { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++;
+        { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++; { k++;
+        { k++; { k++; { k++; { k++; { k++; { k++;
+        } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } }
+        } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } }
+        } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } }
+        } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } }
+        } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } }
+        } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } }
+        return k;
+    }
+}
+
+i32 main(string[] args) {
+    Deep a = new Deep();
+    discard a.run(150);
+    print($"all {a.opened} {a.closed}");
+    Deep b = new Deep();
+    i64 seen = b.run(1000);
+    print($"return {seen} {b.opened - b.closed}");
+    Deep c = new Deep();
+    discard c.run(40);
+    print($"left {c.opened} {c.closed}");
+    print("blocks " + Deep::blocks(args.length).toString());
+    return 0;
+}

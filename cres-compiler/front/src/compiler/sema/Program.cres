@@ -2307,6 +2307,28 @@ public:
         return copyable(T, t) ? 0 : 2;
     }
 
+    // R-4.52: Steht an einem Ort vom Typ t (shared X oder weak X, auch hinter ?) ein Verweis? Nicht
+    // vor einem kopierbaren Typ: Dort ändert shared nichts, und der Ort hält den Wert. Bei einem
+    // Typ-Parameter ohne Copyable kann es einer sein
+    bool holdsRef(Types T, i64 t) {
+        TK k = T.kind(t);
+        if (k == TK::Nullable) {
+            return holdsRef(T, T.arg(t, 0));
+        }
+        return (k == TK::Shared || k == TK::Weak) && uncopyable(T, T.arg(t, 0)) != 0;
+    }
+
+    // R-4.52, R-8.19: Nimmt ein mut-Parameter vom Typ t (shared X, weak X) den Verweis? Sonst geht
+    // der Wert hinein und sein Endwert zurück, wie ohne shared; bei einem Typ-Parameter (shared T)
+    // entscheidet das der Wert
+    bool mutTakes(Types T, i64 t) {
+        TK k = T.kind(t);
+        if (k == TK::Nullable) {
+            return mutTakes(T, T.arg(t, 0));
+        }
+        return (k == TK::Shared || k == TK::Weak) && uncopyable(T, T.arg(t, 0)) == 2;
+    }
+
     // M63 (R-4.53): Ist ein Wert vom Typ shared X oder weak X (t, auch hinter ?) eine Zelle, ein
     // gezähltes Objekt mit einem Platz für den Wert? 2: immer (X ist ein Tupel mit einem Teil, der
     // nie kopierbar ist, ein Funktionstyp oder ein Enum mit Daten); 1: das entscheidet ein

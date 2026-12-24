@@ -31,12 +31,87 @@ pub struct Obj {
     pub lock: Cell<i32>,
     /// Typargumente der Klasse (R-7.26: im Interpreter zur Laufzeit erhalten)
     pub targs: RefCell<Vec<cres_sema::ty::Ty>>,
-    /// Hash-Index eingebauter Sammlungen (Map, Set): Hashwert → Positionen
-    pub index: RefCell<std::collections::HashMap<i64, Vec<usize>>>,
+    /// Hash-Index eingebauter Sammlungen (Map, Set)
+    pub index: RefCell<Index>,
     /// M63: Zelle eines geteilten Werts (Tupel, Funktionswert, Enum mit Daten). Ihr einziger
     /// Platz `slots[0]` hält den eigenen Wert; sie ist weder ein Vektor noch ein Objekt einer
     /// Klasse des Programms (`class` ist `None`), zählt, sperrt und stirbt aber wie jedes Objekt.
     pub cell: bool,
+}
+
+/// Hash-Index einer Sammlung: Hashwert → Plätze in `slots`. Ein entfernter Eintrag lässt seinen
+/// Platz leer (`Value::Moved`), bis sich das Zusammenrücken lohnt; so bleiben die Plätze der anderen
+/// gültig, und kein Schlüssel wird dafür noch einmal gehasht. `gaps` nennt die leeren Plätze
+/// aufsteigend, der letzte Platz ist nie einer. Ein Cursor zählt nur die vorhandenen Einträge.
+#[derive(Default)]
+pub struct Index {
+    pub at: std::collections::HashMap<i64, Vec<usize>>,
+    gaps: Vec<usize>,
+}
+
+impl Index {
+    /// Zahl der Einträge bei `slots` Plätzen
+    pub fn count(&self, slots: usize) -> usize {
+        slots - self.gaps.len()
+    }
+
+    /// Platz des Eintrags `i`: Vor ihm liegen die Lücken `k` mit `gaps[k] - k <= i`
+    pub fn place(&self, i: usize) -> usize {
+        let (mut lo, mut hi) = (0, self.gaps.len());
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            if self.gaps[mid] - mid <= i {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        i + lo
+    }
+
+    /// Nimmt den Eintrag am Platz `p` heraus; `h` ist der Hashwert seines Schlüssels
+    pub fn remove(&mut self, slots: &mut Vec<Value>, h: i64, p: usize) -> Value {
+        if let Some(l) = self.at.get_mut(&h) {
+            l.retain(|&q| q != p);
+            if l.is_empty() {
+                self.at.remove(&h);
+            }
+        }
+        let item = std::mem::replace(&mut slots[p], Value::Moved);
+        if p + 1 < slots.len() {
+            let k = self.gaps.partition_point(|&g| g < p);
+            self.gaps.insert(k, p);
+            let n = self.gaps.len();
+            if n > 32 && n * n > 32 * self.count(slots.len()) {
+                self.pack(slots);
+            }
+            return item;
+        }
+        slots.pop();
+        while self.gaps.last().is_some_and(|&g| g + 1 == slots.len()) {
+            self.gaps.pop();
+            slots.pop();
+        }
+        item
+    }
+
+    fn pack(&mut self, slots: &mut Vec<Value>) {
+        let gaps = std::mem::take(&mut self.gaps);
+        for p in self.at.values_mut().flatten() {
+            *p -= gaps.partition_point(|&g| g < *p);
+        }
+        let (mut p, mut k) = (0, 0);
+        slots.retain(|_| {
+            let gap = gaps.get(k) == Some(&p);
+            k += gap as usize;
+            p += 1;
+            !gap
+        });
+    }
+
+    pub fn clear(&mut self) {
+        *self = Self::default();
+    }
 }
 
 pub type ORef = Rc<Obj>;

@@ -8,7 +8,17 @@ cause: new of a generic class wrote its type arguments into a function-level sta
 
 --- cres-compiler/src/compiler/gen/CGen.cres
 <<<<
-        emit("const RTy* " + arr + "[" + n.toString() + "];");
+            parts.push(rtTyExpr(a));
+        }
+        return CGen::targsOf(parts) + ", " + parts.length.toString();
 ====
-        emit("static const RTy* " + arr + "[" + n.toString() + "];");
+            parts.push(rtTyExpr(a));
+        }
+        string arr = "TA" + f.labels.toString();
+        f.labels++;
+        emit("static const RTy* " + arr + "[" + parts.length.toString() + "];");
+        for (i64 i = 0; i < parts.length; i++) {
+            emit(arr + "[" + i.toString() + "] = " + parts[i] + ";");
+        }
+        return "rt_targs_copy(" + arr + ", " + parts.length.toString() + "), " + parts.length.toString();
 >>>>

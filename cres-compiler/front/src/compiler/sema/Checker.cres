@@ -3369,6 +3369,16 @@ private:
         return types.kind(d) != TK::Shared && types.kind(d) != TK::Weak && movable(dest);
     }
 
+    // Und umgekehrt: Aus einem geliehenen Wert wird nie ein geteilter. Eine Schleifenvariable, ein Teil
+    // einer Zerlegung und der Parameter eines Lambdas in einer Kette binden an ein Element, das weiter
+    // seinem Behälter gehört (R-8.23, R-13.110); mit dem Typ shared T hätte es zwei Besitzer.
+    void borrowedToShared(i64 el, i64 t, Node name) mut {
+        if (types.isShared(t) && !types.isShared(el) && movable(el)) {
+            string[] a = ["V-9"];
+            errAlso(name.line, name.col, "R-5.3", a, "The element is borrowed and cannot become " + show(t) + " (declare it as " + show(el) + ")");
+        }
+    }
+
     void sharedValue(i32 line, i32 col, string[] also) mut {
         string[] a = ["V-9"];
         for (string x : also) {
@@ -3946,6 +3956,8 @@ private:
             if (!types.isError(el) && !assignable(el, t)) {
                 string msg = "Elements of type " + show(el) + " are incompatible with " + show(t);
                 err(s.kids[1].line, s.kids[1].col, "R-8.23", msg);
+            } else {
+                borrowedToShared(el, t, s.kids[1]);
             }
             vt = t;
         }
@@ -4474,8 +4486,8 @@ private:
             if (s.kids[1].text.startsWith("$seqk") && !seekSource(s.kids[1], it)) {
                 t = types.error();
             }
-        } else {
-            discard requireE(it, t, init);
+        } else if (requireE(it, t, init)) {
+            borrowedToShared(it, t, s.kids[1]);
         }
         i64 depth = scopeMarks.length;
         AccessPath ip = pathOf(init);

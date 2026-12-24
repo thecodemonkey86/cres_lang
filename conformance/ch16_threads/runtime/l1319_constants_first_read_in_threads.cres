@@ -1,0 +1,305 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-12.8, R-7.3, R-16.11
+// Erwartet: Ausgabe "wrong 0"; Exit-Code 0
+// Sechs Threads lesen dieselben static const zum ersten Mal zugleich: Jeder sieht den fertigen Wert, nie
+// einen halb geschriebenen. (Vor der Behebung scheiterte der Test nur in einem Teil der Läufe.)
+using cres.sync.AtomicI64;
+using cres.sync.Scope;
+using cres.sync.Thread;
+
+class Const {
+public:
+    static const string S0 = "s0"; static const f64 F0 = 0.5; static const string S1 = "s1"; static const f64 F1 = 1.5;
+    static const string S2 = "s2"; static const f64 F2 = 2.5; static const string S3 = "s3"; static const f64 F3 = 3.5;
+    static const string S4 = "s4"; static const f64 F4 = 4.5; static const string S5 = "s5"; static const f64 F5 = 5.5;
+    static const string S6 = "s6"; static const f64 F6 = 6.5; static const string S7 = "s7"; static const f64 F7 = 7.5;
+    static const string S8 = "s8"; static const f64 F8 = 8.5; static const string S9 = "s9"; static const f64 F9 = 9.5;
+    static const string S10 = "s10"; static const f64 F10 = 10.5; static const string S11 = "s11"; static const f64 F11 = 11.5;
+    static const string S12 = "s12"; static const f64 F12 = 12.5; static const string S13 = "s13"; static const f64 F13 = 13.5;
+    static const string S14 = "s14"; static const f64 F14 = 14.5; static const string S15 = "s15"; static const f64 F15 = 15.5;
+    static const string S16 = "s16"; static const f64 F16 = 16.5; static const string S17 = "s17"; static const f64 F17 = 17.5;
+    static const string S18 = "s18"; static const f64 F18 = 18.5; static const string S19 = "s19"; static const f64 F19 = 19.5;
+    static const string S20 = "s20"; static const f64 F20 = 20.5; static const string S21 = "s21"; static const f64 F21 = 21.5;
+    static const string S22 = "s22"; static const f64 F22 = 22.5; static const string S23 = "s23"; static const f64 F23 = 23.5;
+    static const string S24 = "s24"; static const f64 F24 = 24.5; static const string S25 = "s25"; static const f64 F25 = 25.5;
+    static const string S26 = "s26"; static const f64 F26 = 26.5; static const string S27 = "s27"; static const f64 F27 = 27.5;
+    static const string S28 = "s28"; static const f64 F28 = 28.5; static const string S29 = "s29"; static const f64 F29 = 29.5;
+    static const string S30 = "s30"; static const f64 F30 = 30.5; static const string S31 = "s31"; static const f64 F31 = 31.5;
+    static const string S32 = "s32"; static const f64 F32 = 32.5; static const string S33 = "s33"; static const f64 F33 = 33.5;
+    static const string S34 = "s34"; static const f64 F34 = 34.5; static const string S35 = "s35"; static const f64 F35 = 35.5;
+    static const string S36 = "s36"; static const f64 F36 = 36.5; static const string S37 = "s37"; static const f64 F37 = 37.5;
+    static const string S38 = "s38"; static const f64 F38 = 38.5; static const string S39 = "s39"; static const f64 F39 = 39.5;
+    static const string S40 = "s40"; static const f64 F40 = 40.5; static const string S41 = "s41"; static const f64 F41 = 41.5;
+    static const string S42 = "s42"; static const f64 F42 = 42.5; static const string S43 = "s43"; static const f64 F43 = 43.5;
+    static const string S44 = "s44"; static const f64 F44 = 44.5; static const string S45 = "s45"; static const f64 F45 = 45.5;
+    static const string S46 = "s46"; static const f64 F46 = 46.5; static const string S47 = "s47"; static const f64 F47 = 47.5;
+    static const string S48 = "s48"; static const f64 F48 = 48.5; static const string S49 = "s49"; static const f64 F49 = 49.5;
+    static const string S50 = "s50"; static const f64 F50 = 50.5; static const string S51 = "s51"; static const f64 F51 = 51.5;
+    static const string S52 = "s52"; static const f64 F52 = 52.5; static const string S53 = "s53"; static const f64 F53 = 53.5;
+    static const string S54 = "s54"; static const f64 F54 = 54.5; static const string S55 = "s55"; static const f64 F55 = 55.5;
+    static const string S56 = "s56"; static const f64 F56 = 56.5; static const string S57 = "s57"; static const f64 F57 = 57.5;
+    static const string S58 = "s58"; static const f64 F58 = 58.5; static const string S59 = "s59"; static const f64 F59 = 59.5;
+    static const string S60 = "s60"; static const f64 F60 = 60.5; static const string S61 = "s61"; static const f64 F61 = 61.5;
+    static const string S62 = "s62"; static const f64 F62 = 62.5; static const string S63 = "s63"; static const f64 F63 = 63.5;
+    static const string S64 = "s64"; static const f64 F64 = 64.5; static const string S65 = "s65"; static const f64 F65 = 65.5;
+    static const string S66 = "s66"; static const f64 F66 = 66.5; static const string S67 = "s67"; static const f64 F67 = 67.5;
+    static const string S68 = "s68"; static const f64 F68 = 68.5; static const string S69 = "s69"; static const f64 F69 = 69.5;
+    static const string S70 = "s70"; static const f64 F70 = 70.5; static const string S71 = "s71"; static const f64 F71 = 71.5;
+    static const string S72 = "s72"; static const f64 F72 = 72.5; static const string S73 = "s73"; static const f64 F73 = 73.5;
+    static const string S74 = "s74"; static const f64 F74 = 74.5; static const string S75 = "s75"; static const f64 F75 = 75.5;
+    static const string S76 = "s76"; static const f64 F76 = 76.5; static const string S77 = "s77"; static const f64 F77 = 77.5;
+    static const string S78 = "s78"; static const f64 F78 = 78.5; static const string S79 = "s79"; static const f64 F79 = 79.5;
+    static const string S80 = "s80"; static const f64 F80 = 80.5; static const string S81 = "s81"; static const f64 F81 = 81.5;
+    static const string S82 = "s82"; static const f64 F82 = 82.5; static const string S83 = "s83"; static const f64 F83 = 83.5;
+    static const string S84 = "s84"; static const f64 F84 = 84.5; static const string S85 = "s85"; static const f64 F85 = 85.5;
+    static const string S86 = "s86"; static const f64 F86 = 86.5; static const string S87 = "s87"; static const f64 F87 = 87.5;
+    static const string S88 = "s88"; static const f64 F88 = 88.5; static const string S89 = "s89"; static const f64 F89 = 89.5;
+    static const string S90 = "s90"; static const f64 F90 = 90.5; static const string S91 = "s91"; static const f64 F91 = 91.5;
+    static const string S92 = "s92"; static const f64 F92 = 92.5; static const string S93 = "s93"; static const f64 F93 = 93.5;
+    static const string S94 = "s94"; static const f64 F94 = 94.5; static const string S95 = "s95"; static const f64 F95 = 95.5;
+    static const string S96 = "s96"; static const f64 F96 = 96.5; static const string S97 = "s97"; static const f64 F97 = 97.5;
+    static const string S98 = "s98"; static const f64 F98 = 98.5; static const string S99 = "s99"; static const f64 F99 = 99.5;
+    static const string S100 = "s100"; static const f64 F100 = 100.5; static const string S101 = "s101"; static const f64 F101 = 101.5;
+    static const string S102 = "s102"; static const f64 F102 = 102.5; static const string S103 = "s103"; static const f64 F103 = 103.5;
+    static const string S104 = "s104"; static const f64 F104 = 104.5; static const string S105 = "s105"; static const f64 F105 = 105.5;
+    static const string S106 = "s106"; static const f64 F106 = 106.5; static const string S107 = "s107"; static const f64 F107 = 107.5;
+    static const string S108 = "s108"; static const f64 F108 = 108.5; static const string S109 = "s109"; static const f64 F109 = 109.5;
+    static const string S110 = "s110"; static const f64 F110 = 110.5; static const string S111 = "s111"; static const f64 F111 = 111.5;
+    static const string S112 = "s112"; static const f64 F112 = 112.5; static const string S113 = "s113"; static const f64 F113 = 113.5;
+    static const string S114 = "s114"; static const f64 F114 = 114.5; static const string S115 = "s115"; static const f64 F115 = 115.5;
+    static const string S116 = "s116"; static const f64 F116 = 116.5; static const string S117 = "s117"; static const f64 F117 = 117.5;
+    static const string S118 = "s118"; static const f64 F118 = 118.5; static const string S119 = "s119"; static const f64 F119 = 119.5;
+    static const string S120 = "s120"; static const f64 F120 = 120.5; static const string S121 = "s121"; static const f64 F121 = 121.5;
+    static const string S122 = "s122"; static const f64 F122 = 122.5; static const string S123 = "s123"; static const f64 F123 = 123.5;
+    static const string S124 = "s124"; static const f64 F124 = 124.5; static const string S125 = "s125"; static const f64 F125 = 125.5;
+    static const string S126 = "s126"; static const f64 F126 = 126.5; static const string S127 = "s127"; static const f64 F127 = 127.5;
+    static const string S128 = "s128"; static const f64 F128 = 128.5; static const string S129 = "s129"; static const f64 F129 = 129.5;
+    static const string S130 = "s130"; static const f64 F130 = 130.5; static const string S131 = "s131"; static const f64 F131 = 131.5;
+    static const string S132 = "s132"; static const f64 F132 = 132.5; static const string S133 = "s133"; static const f64 F133 = 133.5;
+    static const string S134 = "s134"; static const f64 F134 = 134.5; static const string S135 = "s135"; static const f64 F135 = 135.5;
+    static const string S136 = "s136"; static const f64 F136 = 136.5; static const string S137 = "s137"; static const f64 F137 = 137.5;
+    static const string S138 = "s138"; static const f64 F138 = 138.5; static const string S139 = "s139"; static const f64 F139 = 139.5;
+    static const string S140 = "s140"; static const f64 F140 = 140.5; static const string S141 = "s141"; static const f64 F141 = 141.5;
+    static const string S142 = "s142"; static const f64 F142 = 142.5; static const string S143 = "s143"; static const f64 F143 = 143.5;
+    static const string S144 = "s144"; static const f64 F144 = 144.5; static const string S145 = "s145"; static const f64 F145 = 145.5;
+    static const string S146 = "s146"; static const f64 F146 = 146.5; static const string S147 = "s147"; static const f64 F147 = 147.5;
+    static const string S148 = "s148"; static const f64 F148 = 148.5; static const string S149 = "s149"; static const f64 F149 = 149.5;
+    static const string S150 = "s150"; static const f64 F150 = 150.5; static const string S151 = "s151"; static const f64 F151 = 151.5;
+    static const string S152 = "s152"; static const f64 F152 = 152.5; static const string S153 = "s153"; static const f64 F153 = 153.5;
+    static const string S154 = "s154"; static const f64 F154 = 154.5; static const string S155 = "s155"; static const f64 F155 = 155.5;
+    static const string S156 = "s156"; static const f64 F156 = 156.5; static const string S157 = "s157"; static const f64 F157 = 157.5;
+    static const string S158 = "s158"; static const f64 F158 = 158.5; static const string S159 = "s159"; static const f64 F159 = 159.5;
+}
+
+class Read {
+public:
+    static i64 part0() {
+        i64 bad = 0;
+        if (Const::S0 != "s0" || Const::F0 != 0.5) { bad++; }
+        if (Const::S1 != "s1" || Const::F1 != 1.5) { bad++; }
+        if (Const::S2 != "s2" || Const::F2 != 2.5) { bad++; }
+        if (Const::S3 != "s3" || Const::F3 != 3.5) { bad++; }
+        if (Const::S4 != "s4" || Const::F4 != 4.5) { bad++; }
+        if (Const::S5 != "s5" || Const::F5 != 5.5) { bad++; }
+        if (Const::S6 != "s6" || Const::F6 != 6.5) { bad++; }
+        if (Const::S7 != "s7" || Const::F7 != 7.5) { bad++; }
+        if (Const::S8 != "s8" || Const::F8 != 8.5) { bad++; }
+        if (Const::S9 != "s9" || Const::F9 != 9.5) { bad++; }
+        if (Const::S10 != "s10" || Const::F10 != 10.5) { bad++; }
+        if (Const::S11 != "s11" || Const::F11 != 11.5) { bad++; }
+        if (Const::S12 != "s12" || Const::F12 != 12.5) { bad++; }
+        if (Const::S13 != "s13" || Const::F13 != 13.5) { bad++; }
+        if (Const::S14 != "s14" || Const::F14 != 14.5) { bad++; }
+        if (Const::S15 != "s15" || Const::F15 != 15.5) { bad++; }
+        if (Const::S16 != "s16" || Const::F16 != 16.5) { bad++; }
+        if (Const::S17 != "s17" || Const::F17 != 17.5) { bad++; }
+        if (Const::S18 != "s18" || Const::F18 != 18.5) { bad++; }
+        if (Const::S19 != "s19" || Const::F19 != 19.5) { bad++; }
+        return bad;
+    }
+    static i64 part1() {
+        i64 bad = 0;
+        if (Const::S20 != "s20" || Const::F20 != 20.5) { bad++; }
+        if (Const::S21 != "s21" || Const::F21 != 21.5) { bad++; }
+        if (Const::S22 != "s22" || Const::F22 != 22.5) { bad++; }
+        if (Const::S23 != "s23" || Const::F23 != 23.5) { bad++; }
+        if (Const::S24 != "s24" || Const::F24 != 24.5) { bad++; }
+        if (Const::S25 != "s25" || Const::F25 != 25.5) { bad++; }
+        if (Const::S26 != "s26" || Const::F26 != 26.5) { bad++; }
+        if (Const::S27 != "s27" || Const::F27 != 27.5) { bad++; }
+        if (Const::S28 != "s28" || Const::F28 != 28.5) { bad++; }
+        if (Const::S29 != "s29" || Const::F29 != 29.5) { bad++; }
+        if (Const::S30 != "s30" || Const::F30 != 30.5) { bad++; }
+        if (Const::S31 != "s31" || Const::F31 != 31.5) { bad++; }
+        if (Const::S32 != "s32" || Const::F32 != 32.5) { bad++; }
+        if (Const::S33 != "s33" || Const::F33 != 33.5) { bad++; }
+        if (Const::S34 != "s34" || Const::F34 != 34.5) { bad++; }
+        if (Const::S35 != "s35" || Const::F35 != 35.5) { bad++; }
+        if (Const::S36 != "s36" || Const::F36 != 36.5) { bad++; }
+        if (Const::S37 != "s37" || Const::F37 != 37.5) { bad++; }
+        if (Const::S38 != "s38" || Const::F38 != 38.5) { bad++; }
+        if (Const::S39 != "s39" || Const::F39 != 39.5) { bad++; }
+        return bad;
+    }
+    static i64 part2() {
+        i64 bad = 0;
+        if (Const::S40 != "s40" || Const::F40 != 40.5) { bad++; }
+        if (Const::S41 != "s41" || Const::F41 != 41.5) { bad++; }
+        if (Const::S42 != "s42" || Const::F42 != 42.5) { bad++; }
+        if (Const::S43 != "s43" || Const::F43 != 43.5) { bad++; }
+        if (Const::S44 != "s44" || Const::F44 != 44.5) { bad++; }
+        if (Const::S45 != "s45" || Const::F45 != 45.5) { bad++; }
+        if (Const::S46 != "s46" || Const::F46 != 46.5) { bad++; }
+        if (Const::S47 != "s47" || Const::F47 != 47.5) { bad++; }
+        if (Const::S48 != "s48" || Const::F48 != 48.5) { bad++; }
+        if (Const::S49 != "s49" || Const::F49 != 49.5) { bad++; }
+        if (Const::S50 != "s50" || Const::F50 != 50.5) { bad++; }
+        if (Const::S51 != "s51" || Const::F51 != 51.5) { bad++; }
+        if (Const::S52 != "s52" || Const::F52 != 52.5) { bad++; }
+        if (Const::S53 != "s53" || Const::F53 != 53.5) { bad++; }
+        if (Const::S54 != "s54" || Const::F54 != 54.5) { bad++; }
+        if (Const::S55 != "s55" || Const::F55 != 55.5) { bad++; }
+        if (Const::S56 != "s56" || Const::F56 != 56.5) { bad++; }
+        if (Const::S57 != "s57" || Const::F57 != 57.5) { bad++; }
+        if (Const::S58 != "s58" || Const::F58 != 58.5) { bad++; }
+        if (Const::S59 != "s59" || Const::F59 != 59.5) { bad++; }
+        return bad;
+    }
+    static i64 part3() {
+        i64 bad = 0;
+        if (Const::S60 != "s60" || Const::F60 != 60.5) { bad++; }
+        if (Const::S61 != "s61" || Const::F61 != 61.5) { bad++; }
+        if (Const::S62 != "s62" || Const::F62 != 62.5) { bad++; }
+        if (Const::S63 != "s63" || Const::F63 != 63.5) { bad++; }
+        if (Const::S64 != "s64" || Const::F64 != 64.5) { bad++; }
+        if (Const::S65 != "s65" || Const::F65 != 65.5) { bad++; }
+        if (Const::S66 != "s66" || Const::F66 != 66.5) { bad++; }
+        if (Const::S67 != "s67" || Const::F67 != 67.5) { bad++; }
+        if (Const::S68 != "s68" || Const::F68 != 68.5) { bad++; }
+        if (Const::S69 != "s69" || Const::F69 != 69.5) { bad++; }
+        if (Const::S70 != "s70" || Const::F70 != 70.5) { bad++; }
+        if (Const::S71 != "s71" || Const::F71 != 71.5) { bad++; }
+        if (Const::S72 != "s72" || Const::F72 != 72.5) { bad++; }
+        if (Const::S73 != "s73" || Const::F73 != 73.5) { bad++; }
+        if (Const::S74 != "s74" || Const::F74 != 74.5) { bad++; }
+        if (Const::S75 != "s75" || Const::F75 != 75.5) { bad++; }
+        if (Const::S76 != "s76" || Const::F76 != 76.5) { bad++; }
+        if (Const::S77 != "s77" || Const::F77 != 77.5) { bad++; }
+        if (Const::S78 != "s78" || Const::F78 != 78.5) { bad++; }
+        if (Const::S79 != "s79" || Const::F79 != 79.5) { bad++; }
+        return bad;
+    }
+    static i64 part4() {
+        i64 bad = 0;
+        if (Const::S80 != "s80" || Const::F80 != 80.5) { bad++; }
+        if (Const::S81 != "s81" || Const::F81 != 81.5) { bad++; }
+        if (Const::S82 != "s82" || Const::F82 != 82.5) { bad++; }
+        if (Const::S83 != "s83" || Const::F83 != 83.5) { bad++; }
+        if (Const::S84 != "s84" || Const::F84 != 84.5) { bad++; }
+        if (Const::S85 != "s85" || Const::F85 != 85.5) { bad++; }
+        if (Const::S86 != "s86" || Const::F86 != 86.5) { bad++; }
+        if (Const::S87 != "s87" || Const::F87 != 87.5) { bad++; }
+        if (Const::S88 != "s88" || Const::F88 != 88.5) { bad++; }
+        if (Const::S89 != "s89" || Const::F89 != 89.5) { bad++; }
+        if (Const::S90 != "s90" || Const::F90 != 90.5) { bad++; }
+        if (Const::S91 != "s91" || Const::F91 != 91.5) { bad++; }
+        if (Const::S92 != "s92" || Const::F92 != 92.5) { bad++; }
+        if (Const::S93 != "s93" || Const::F93 != 93.5) { bad++; }
+        if (Const::S94 != "s94" || Const::F94 != 94.5) { bad++; }
+        if (Const::S95 != "s95" || Const::F95 != 95.5) { bad++; }
+        if (Const::S96 != "s96" || Const::F96 != 96.5) { bad++; }
+        if (Const::S97 != "s97" || Const::F97 != 97.5) { bad++; }
+        if (Const::S98 != "s98" || Const::F98 != 98.5) { bad++; }
+        if (Const::S99 != "s99" || Const::F99 != 99.5) { bad++; }
+        return bad;
+    }
+    static i64 part5() {
+        i64 bad = 0;
+        if (Const::S100 != "s100" || Const::F100 != 100.5) { bad++; }
+        if (Const::S101 != "s101" || Const::F101 != 101.5) { bad++; }
+        if (Const::S102 != "s102" || Const::F102 != 102.5) { bad++; }
+        if (Const::S103 != "s103" || Const::F103 != 103.5) { bad++; }
+        if (Const::S104 != "s104" || Const::F104 != 104.5) { bad++; }
+        if (Const::S105 != "s105" || Const::F105 != 105.5) { bad++; }
+        if (Const::S106 != "s106" || Const::F106 != 106.5) { bad++; }
+        if (Const::S107 != "s107" || Const::F107 != 107.5) { bad++; }
+        if (Const::S108 != "s108" || Const::F108 != 108.5) { bad++; }
+        if (Const::S109 != "s109" || Const::F109 != 109.5) { bad++; }
+        if (Const::S110 != "s110" || Const::F110 != 110.5) { bad++; }
+        if (Const::S111 != "s111" || Const::F111 != 111.5) { bad++; }
+        if (Const::S112 != "s112" || Const::F112 != 112.5) { bad++; }
+        if (Const::S113 != "s113" || Const::F113 != 113.5) { bad++; }
+        if (Const::S114 != "s114" || Const::F114 != 114.5) { bad++; }
+        if (Const::S115 != "s115" || Const::F115 != 115.5) { bad++; }
+        if (Const::S116 != "s116" || Const::F116 != 116.5) { bad++; }
+        if (Const::S117 != "s117" || Const::F117 != 117.5) { bad++; }
+        if (Const::S118 != "s118" || Const::F118 != 118.5) { bad++; }
+        if (Const::S119 != "s119" || Const::F119 != 119.5) { bad++; }
+        return bad;
+    }
+    static i64 part6() {
+        i64 bad = 0;
+        if (Const::S120 != "s120" || Const::F120 != 120.5) { bad++; }
+        if (Const::S121 != "s121" || Const::F121 != 121.5) { bad++; }
+        if (Const::S122 != "s122" || Const::F122 != 122.5) { bad++; }
+        if (Const::S123 != "s123" || Const::F123 != 123.5) { bad++; }
+        if (Const::S124 != "s124" || Const::F124 != 124.5) { bad++; }
+        if (Const::S125 != "s125" || Const::F125 != 125.5) { bad++; }
+        if (Const::S126 != "s126" || Const::F126 != 126.5) { bad++; }
+        if (Const::S127 != "s127" || Const::F127 != 127.5) { bad++; }
+        if (Const::S128 != "s128" || Const::F128 != 128.5) { bad++; }
+        if (Const::S129 != "s129" || Const::F129 != 129.5) { bad++; }
+        if (Const::S130 != "s130" || Const::F130 != 130.5) { bad++; }
+        if (Const::S131 != "s131" || Const::F131 != 131.5) { bad++; }
+        if (Const::S132 != "s132" || Const::F132 != 132.5) { bad++; }
+        if (Const::S133 != "s133" || Const::F133 != 133.5) { bad++; }
+        if (Const::S134 != "s134" || Const::F134 != 134.5) { bad++; }
+        if (Const::S135 != "s135" || Const::F135 != 135.5) { bad++; }
+        if (Const::S136 != "s136" || Const::F136 != 136.5) { bad++; }
+        if (Const::S137 != "s137" || Const::F137 != 137.5) { bad++; }
+        if (Const::S138 != "s138" || Const::F138 != 138.5) { bad++; }
+        if (Const::S139 != "s139" || Const::F139 != 139.5) { bad++; }
+        return bad;
+    }
+    static i64 part7() {
+        i64 bad = 0;
+        if (Const::S140 != "s140" || Const::F140 != 140.5) { bad++; }
+        if (Const::S141 != "s141" || Const::F141 != 141.5) { bad++; }
+        if (Const::S142 != "s142" || Const::F142 != 142.5) { bad++; }
+        if (Const::S143 != "s143" || Const::F143 != 143.5) { bad++; }
+        if (Const::S144 != "s144" || Const::F144 != 144.5) { bad++; }
+        if (Const::S145 != "s145" || Const::F145 != 145.5) { bad++; }
+        if (Const::S146 != "s146" || Const::F146 != 146.5) { bad++; }
+        if (Const::S147 != "s147" || Const::F147 != 147.5) { bad++; }
+        if (Const::S148 != "s148" || Const::F148 != 148.5) { bad++; }
+        if (Const::S149 != "s149" || Const::F149 != 149.5) { bad++; }
+        if (Const::S150 != "s150" || Const::F150 != 150.5) { bad++; }
+        if (Const::S151 != "s151" || Const::F151 != 151.5) { bad++; }
+        if (Const::S152 != "s152" || Const::F152 != 152.5) { bad++; }
+        if (Const::S153 != "s153" || Const::F153 != 153.5) { bad++; }
+        if (Const::S154 != "s154" || Const::F154 != 154.5) { bad++; }
+        if (Const::S155 != "s155" || Const::F155 != 155.5) { bad++; }
+        if (Const::S156 != "s156" || Const::F156 != 156.5) { bad++; }
+        if (Const::S157 != "s157" || Const::F157 != 157.5) { bad++; }
+        if (Const::S158 != "s158" || Const::F158 != 158.5) { bad++; }
+        if (Const::S159 != "s159" || Const::F159 != 159.5) { bad++; }
+        return bad;
+    }
+    static i64 all() { return Read::part0() + Read::part1() + Read::part2() + Read::part3() + Read::part4() + Read::part5() + Read::part6() + Read::part7(); }
+}
+
+i32 main(string[] args) {
+    AtomicI64 ready = AtomicI64::open(0);
+    AtomicI64 wrong = AtomicI64::open(0);
+    Thread::scope((mut Scope s) => {
+        for (i64 k = 0; k < 6; k++) {
+            s.spawn(() => {
+                discard ready.add(1);
+                while (ready.load() < 6) { }
+                discard wrong.add(Read::all());
+            });
+        }
+    });
+    print("wrong " + wrong.load().toString());
+    return 0;
+}

@@ -42,7 +42,7 @@ export class Set<T : Hashable & Equatable<T>> {
     import Iterable<T, i64>;
     import Equatable<Set<T>>;
 private:
-    // Übernimmt einen bereits auf Eindeutigkeit geprüften Eintrag in die Ergebnismenge.
+    // Kopiert einen bereits auf Eindeutigkeit geprüften Eintrag in die Ergebnismenge.
     void appendEntry(Set<T> source, i64 cursor) mut { fail("eingebaut"); }
 public:
     constructor() { }
@@ -69,7 +69,8 @@ public:
         return true;
     }
 
-    nodiscard Set<T> intersect(Set<T> other) {
+    // Das Ergebnis hält Kopien der Elemente; T muss kopierbar sein (R-13.18)
+    nodiscard Set<T> intersect(Set<T> other) where T : Copyable {
         Set<T> result = new Set<T>();
         for (i64 i = 0; i < length(); i++) {
             if (other.contains(at(i))) { result.appendEntry(this, i); }
@@ -77,7 +78,7 @@ public:
         return result;
     }
 
-    nodiscard Set<T> unite(Set<T> other) {
+    nodiscard Set<T> unite(Set<T> other) where T : Copyable {
         Set<T> result = new Set<T>();
         for (i64 i = 0; i < length(); i++) { result.appendEntry(this, i); }
         for (i64 i = 0; i < other.length(); i++) {
@@ -86,7 +87,7 @@ public:
         return result;
     }
 
-    nodiscard Set<T> subtract(Set<T> other) {
+    nodiscard Set<T> subtract(Set<T> other) where T : Copyable {
         Set<T> result = new Set<T>();
         for (i64 i = 0; i < length(); i++) {
             if (!other.contains(at(i))) { result.appendEntry(this, i); }

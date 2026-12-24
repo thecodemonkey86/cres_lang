@@ -1501,6 +1501,7 @@ public:
             h.save = null;
             h.index.clear();
             h.first.clear();
+            h.gaps.clear();
         }
     }
 
@@ -1754,7 +1755,130 @@ public:
         return 0;
     }
 
-    // Schlüssel des Eintrags an Position i (Map) bzw. das Element (Set)
+    // Ein entfernter Eintrag lässt seinen Platz in slots leer (vMoved), bis sich das Zusammenrücken
+    // lohnt. So bleiben die Plätze der anderen gültig, und kein Schlüssel wird dafür noch einmal
+    // gehasht. Ein Cursor zählt nur die vorhandenen Einträge.
+    static i64 countOf(shared Obj o) {
+        shared Host? h = o.host;
+        return h == null ? o.slots.length : o.slots.length - h.gaps.length;
+    }
+
+    // Platz des Eintrags i: Vor ihm liegen die Lücken k mit gaps[k] - k <= i
+    static i64 placeAt(shared Obj o, i64 i) {
+        shared Host? h = o.host;
+        if (h == null || h.gaps.length == 0) {
+            return i;
+        }
+        i64 lo = 0;
+        i64 hi = h.gaps.length;
+        while (lo < hi) {
+            i64 mid = (lo + hi) / 2;
+            if (h.gaps[mid] - mid <= i) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        return i + lo;
+    }
+
+    static i64 gapsBefore(i64[] gaps, i64 p) {
+        i64 lo = 0;
+        i64 hi = gaps.length;
+        while (lo < hi) {
+            i64 mid = (lo + hi) / 2;
+            if (gaps[mid] < p) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        return lo;
+    }
+
+    // Nimmt den Eintrag am Platz p heraus; hv ist der Hashwert seines Schlüssels
+    static shared Val takeOut(mut ByteRuntime it, shared Obj o, i64 hv, i64 p) {
+        shared Host h = Natives::hostOf(o);
+        i64 next = -1;
+        bool more = true;
+        if (h.index.contains(hv)) {
+            ref mut Bucket b = mut h.index.at(hv);
+            if (b.pos.length > 0) {
+                // nach dem ersten Platz kommt der nächste mit demselben Hashwert
+                i64 k = 0;
+                while (k < b.pos.length && b.pos[k] != p) {
+                    k++;
+                }
+                next = b.pos[0];
+                if (k == b.pos.length) {
+                    k = 0;
+                }
+                discard b.pos.remove(k);
+            }
+            more = b.pos.length > 0;
+        }
+        i64? first = h.first.get(hv);
+        if (first != null && first == p) {
+            if (next >= 0) {
+                h.first.put(hv, next);
+            } else {
+                discard h.first.remove(hv);
+            }
+        }
+        if (!more) {
+            discard h.index.remove(hv);
+        }
+        shared Val item = o.slots[p];
+        i64 n = o.slots.length;
+        if (p + 1 < n) {
+            o.slots[p] = it.vMoved;
+            i64 k = gapsBefore(h.gaps, p);
+            h.gaps.insert(k, p);
+            i64 g = h.gaps.length;
+            if (g > 32 && g * g > 32 * (n - g)) {
+                pack(o, h);
+            }
+            return item;
+        }
+        discard o.slots.pop();
+        while (h.gaps.length > 0 && h.gaps[h.gaps.length - 1] == o.slots.length - 1) {
+            discard h.gaps.pop();
+            discard o.slots.pop();
+        }
+        return item;
+    }
+
+    // Rückt die Einträge zusammen
+    static void pack(shared Obj o, shared Host h) {
+        i64[] to = [];
+        i64 w = 0;
+        i64 n = o.slots.length;
+        for (i64 r = 0; r < n; r++) {
+            to.push(w);
+            if (o.slots[r].k != Tag::MOVED) {
+                if (w != r) {
+                    o.slots[w] = o.slots[r];
+                }
+                w++;
+            }
+        }
+        while (o.slots.length > w) {
+            discard o.slots.pop();
+        }
+        h.gaps.clear();
+        for (i64 hv : h.first.keys()) {
+            ref mut i64 p = mut h.first.at(hv);
+            p = to[p];
+        }
+        for (i64 hv : h.index.keys()) {
+            ref mut Bucket b = mut h.index.at(hv);
+            for (mut i64 p : mut b.pos) {
+                p = to[p];
+            }
+        }
+    }
+
+    // Schlüssel des Eintrags am Platz i (Map) bzw. das Element (Set)
     static shared Val keyAt(mut ByteRuntime it, shared Obj o, i64 i, bool map) {
         shared Val e = Val::view(o.slots[i]);
         // Map-Einträge und die geteilten Set-Einträge für nicht kopierbare Werte besitzen
@@ -1783,18 +1907,6 @@ public:
             h.first.put(hv, pos);
         } else {
             h.index.getOrPut(hv, () => new Bucket()).pos.push(pos);
-        }
-    }
-
-    // Hash-Index neu aufbauen (nach dem Entfernen verschieben sich die Positionen)
-    static void reindex(mut ByteRuntime it, shared Obj o, bool map) {
-        shared Host h = Natives::hostOf(o);
-        h.index.clear();
-        h.first.clear();
-        i64 n = o.slots.length;
-        for (i64 i = 0; i < n; i++) {
-            shared Val k = keyAt(mut it, o, i, map);
-            addToIndex(mut it, o, k, i);
         }
     }
 
@@ -2002,26 +2114,27 @@ public:
     static shared Val call(mut ByteRuntime it, string full, MethodInfo m, shared Obj o, shared Val[] args) {
         bool map = full.startsWith("cres.collections.Map.");
         string method = m.name;
-        i64 len = o.slots.length;
         // get, put und add (drei Buchstaben) sind die häufigsten: an den Namen davor vorbei
         bool three = method.length == 3;
         if (!three && method == "length") {
-            return Val::ofInt(Tag::I64, len);
+            return Val::ofInt(Tag::I64, countOf(o));
         }
         if (!three && method == "begin") {
             return Val::ofInt(Tag::I64, 0);
         }
         if (!three && method == "done") {
-            return it.ofBool(Natives::intArg(args, 0) >= len);
+            return it.ofBool(Natives::intArg(args, 0) >= countOf(o));
         }
         if (!three && method == "next") {
             return Val::ofInt(Tag::I64, Natives::intArg(args, 0) + 1);
         }
         if (!three && method == "at" && !m.mutThis && m.params.length > 0 && ByteRuntime::primOf(it.c.live, m.params[0].ty) == "i64") {
             i64 i = Natives::intArg(args, 0);
+            i64 len = countOf(o);
             if (i < 0 || i >= len) {
                 throw it.fatal("IndexError", "Cursor " + i.toString() + " is outside 0.." + len.toString());
             }
+            i = placeAt(o, i);
             if (map) {
                 return Val::view(o.slots[i]);
             }
@@ -2167,7 +2280,10 @@ public:
         // M37 (R-13.105): Kopien in der Reihenfolge des Einfügens (nur kopierbare Typen)
         if (method == "keys" || method == "values" || method == "toVector") {
             shared Val[] items = [];
-            for (i64 i = 0; i < len; i++) {
+            for (i64 i = 0; i < o.slots.length; i++) {
+                if (o.slots[i].k == Tag::MOVED) {
+                    continue;
+                }
                 if (method == "values") {
                     shared Val ev = entryValue(mut it, o, i);
                     items.push(it.ownCopy(ev));
@@ -2199,23 +2315,24 @@ public:
             if (source == null) {
                 throw it.internal("appendEntry ohne Quelle");
             }
-            i64 i = Natives::intArg(args, 1);
+            i64 i = placeAt(source, Natives::intArg(args, 1));
             shared Val key = keyAt(mut it, source, i, false);
-            addToIndex(mut it, o, key, len);
+            addToIndex(mut it, o, key, o.slots.length);
             shared Val entry = it.ownCopy(source.slots[i]);
             o.slots.push(entry);
             return it.vVoid;
         }
         if (method == "remove") {
-            i64 f = find(mut it, o, args[0], map);
+            shared Host rh = Natives::hostOf(o);
+            i64 hv = hashValue(mut it, args[0]);
+            i64 f = findH(mut it, o, rh, hv, args[0], map);
             if (f < 0) {
                 if (map) {
                     return it.vNull;
                 }
                 return it.vVoid;
             }
-            shared Val item = o.slots.remove(f);
-            reindex(mut it, o, map);
+            shared Val item = takeOut(mut it, o, hv, f);
             if (!map) {
                 it.dropValue(item);
                 return it.vVoid;
@@ -2234,6 +2351,7 @@ public:
             shared Host h = Natives::hostOf(o);
             h.index.clear();
             h.first.clear();
+            h.gaps.clear();
             shared Val[] items = [];
             for (shared Val x : o.slots) {
                 items.push(x);

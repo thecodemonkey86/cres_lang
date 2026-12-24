@@ -1,0 +1,57 @@
+// Konformitätstest Kapitel 16 – Laufzeit.
+// Regel: R-16.6, R-9.14
+// Erwartet: Ausgabe ""; Exit-Code 2; Fehlerausgabe enthält "FailError: stop"
+// Höchstdauer: 60 s
+// Ein Programmfehler in einem Thread bricht die anderen ab, auch genau beim Anlegen eines Scope, eines
+// Mutex, eines Channel oder eines Zählers: Was noch nicht angelegt ist, wird nicht freigegeben. (Vor der
+// Behebung meldete AddressSanitizer den Fehler nur unter Last.)
+using cres.sync.AtomicI64;
+using cres.sync.Channel;
+using cres.sync.Mutex;
+using cres.sync.Receiver;
+using cres.sync.Scope;
+using cres.sync.Sender;
+using cres.sync.Thread;
+
+class Node {
+public:
+    i64 a = 1;
+    string s = "x";
+    destructor() { a = a + 1; }
+}
+
+class Work {
+public:
+    static void scopes() {
+        while (true) {
+            Thread::scope((mut Scope s) => { s.spawn(() => { }); });
+            Node n = new Node();
+            Node[] v = [new Node(), new Node()];
+        }
+    }
+    static void states() {
+        i64 k = 0;
+        while (true) {
+            Mutex<Node> m = Mutex<Node>::open(new Node());
+            AtomicI64 a = AtomicI64::open(k);
+            (Sender<Node> tx, Receiver<Node> rx) = Channel<Node>::open(1);
+            discard tx.send(new Node());
+            k++;
+        }
+    }
+}
+
+i32 main(string[] args) {
+    Thread[] ts = [];
+    for (i64 k = 0; k < 3; k++) {
+        ts.push(Thread::spawn(own () => Work::scopes()));
+        ts.push(Thread::spawn(own () => Work::states()));
+    }
+    ts.push(Thread::spawn(own () => {
+        i64 x = 0;
+        for (i64 i = 0; i < 20000; i++) { x = (x + i) % 1000; }
+        fail("stop");
+    }));
+    for (mut Thread t : mut ts) { t.join(); }
+    return 0;
+}

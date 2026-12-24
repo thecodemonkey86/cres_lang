@@ -1,0 +1,14 @@
+id: cgen-borrowed-result-owned
+runtime: native
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch05_ownership/runtime/l1314_borrowed_result_copied_when_stored
+shows: output
+cause: The result ref T of a method counted as owned, so storing it did not copy it: a shared reference was not counted, and a tuple had two names for the same memory.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+        } else if (fn.startsWith("cres__M_") && !isNative(m.owner, m.member) && m.ret.kind != RetKind::Ref) {
+====
+        } else if (fn.startsWith("cres__M_") && !isNative(m.owner, m.member)) {
+>>>>

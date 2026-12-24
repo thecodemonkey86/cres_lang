@@ -64,7 +64,7 @@ def _compile(src, obj, optimize, runtime, extra=()):
               "/I", runtime, src, "/Fo" + obj])
     else:
         cc = os.environ.get("CC", "cc")
-        _run([cc, "-std=c17", "-O2" if optimize else "-O1", "-D_POSIX_C_SOURCE=200809L", "-pthread",
+        _run([cc, "-std=c17", "-O2" if optimize else "-O1", "-ffp-contract=off", "-D_POSIX_C_SOURCE=200809L", "-pthread",
               *extra, "-I", runtime, "-c", src, "-o", obj])
 
 

@@ -385,6 +385,7 @@ Decisions: §14 (`const` applies deeply), §24e (elements of a `const` variable)
 | R-8.19/ac | With an object type, also nullable (`T?`, F-2), a `ref mut` variable changes the object through its fields and `mut` methods; the object cannot be replaced, not even by `null` (R-5.12). | runtime, rejected |
 | R-8.19/ad | A call is not an assignment target, also not with the result `ref mut T`: `counts.at(key) += 1;` is an error. | rejected |
 | R-8.19/ae | The place is bound first (`ref mut i64 n = mut counts.at(key); n += 1;`) or passed as a `mut` argument (`inc(mut counts.at(key))`). | runtime |
+| R-8.19/af | In generic code R-8.19/m holds for `mut T x` if the type argument is a primitive type or `string`: what `f(mut x)` changes is afterwards at the caller's place. | runtime |
 
 Decisions: §21 (R-8.19 made precise on 8.12.2026), §24c (primitive places, M40), §24e (tuples as places and temporary values, 15.12.2026).
 
@@ -409,6 +410,7 @@ Decisions: §21 (R-8.19 made precise on 8.12.2026), §24c (primitive places, M40
 | R-8.23/g | `mut` before a part requires `mut` before the source. | rejected |
 | R-8.23/h | Over a chain, over entries, over a class with `Iterable` or `MutIterable` and in a decomposing lambda parameter, `mut` is an error. | rejected |
 | R-8.23/i | `for (mut T x : c)` without `mut` before the source is an error. | rejected |
+| R-8.23/j | Over elements of a collection of a type `T` that is not copyable, a loop variable or a part of a decomposition with the type `shared T` is an error; over elements of type `shared T`, a loop variable of this type holds a reference of its own. | runtime, rejected |
 
 Only the parts of R-8.23 about places; the sources of the loop and decomposition without `mut` are in the chapter.
 

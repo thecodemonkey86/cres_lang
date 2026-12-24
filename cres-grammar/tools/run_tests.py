@@ -561,4 +561,6 @@ def main():
 
 
 if __name__ == "__main__":
+    # Eine Kette aus einigen hundert else if ist für den Parser ebenso tief geschachtelt
+    sys.setrecursionlimit(20000)
     sys.exit(main())

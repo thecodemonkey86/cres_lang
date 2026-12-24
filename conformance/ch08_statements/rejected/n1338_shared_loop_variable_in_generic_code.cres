@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-5.3, V-9, R-8.23
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (T kann für ein eigenes Objekt stehen, ohne die Schranke Copyable ist es nicht kopierbar).
+
+class Tool {
+public:
+    static i64 count<T>(T[] xs) {
+        i64 n = 0;
+        for (shared T x : xs) { // FEHLER
+            n++;
+        }
+        return n;
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2];
+    print(Tool::count(v).toString());
+    return 0;
+}

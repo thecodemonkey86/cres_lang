@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.33, R-4.51
+// Erwartet: Ausgabe "3 4"; Exit-Code 2; Fehlerausgabe enthält "IndexError: Index 9223372036854775807 is outside 0..2"
+// Die Grenzprüfung eines Bereichs gilt für jeden Index, auch für den größten: Anfang des Bereichs und
+// Index zusammen passen nicht mehr in i64.
+class Util {
+public:
+    static void set(mut Slice<i32> s, i64 i) { s[i] = 77; }
+}
+
+i32 main(string[] args) {
+    i32[] v = [1, 2, 3, 4];
+    Util::set(mut v[2..4], args.length + 1);
+    v[3] = 4;
+    print($"{v[2]} {v[3]}");
+    Util::set(mut v[2..4], 9223372036854775807);
+    print($"{v[0]} {v[1]} {v[2]} {v[3]}");
+    return 0;
+}

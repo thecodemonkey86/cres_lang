@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-5.3, V-9, R-8.23
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Wert gehört weiter der Map).
+using cres.collections.Map;
+
+class K {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~" + n.toString()); }
+}
+
+i32 main(string[] args) {
+    Map<i64, K> m = new Map<i64, K>();
+    m.put(1, new K(1));
+    for ((i64 key, shared K value) : m) { // FEHLER
+        print((key + value.n).toString());
+    }
+    return 0;
+}

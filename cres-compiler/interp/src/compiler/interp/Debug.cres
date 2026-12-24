@@ -810,8 +810,14 @@ public:
                     names.push(n);
                 }
             }
+            i64 gone = names.length;
             for (i64 i = 0; i < o.slots.length; i++) {
-                string name = i < names.length ? names[i] : "[" + (i - names.length).toString() + "]";
+                if (o.cls >= 0 && i >= names.length && o.slots[i].k == Tag::MOVED) {
+                    // leerer Platz einer Map oder eines Set
+                    gone++;
+                    continue;
+                }
+                string name = i < names.length ? names[i] : "[" + (i - gone).toString() + "]";
                 Json one = variable(mut it, d, name, o.slots[i]);
                 list.append(one);
             }
