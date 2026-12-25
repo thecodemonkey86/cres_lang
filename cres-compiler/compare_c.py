@@ -28,6 +28,9 @@ Windows the native programs are built with cl (or with MinGW gcc after --gcc), e
 -DCRES_TEMPCHECK (every function ends with as many temporaries as it began with) and
 -DCRES_BIGSLICE (every range has the form that vectors with 2^31 elements and more need).
 
+With --same EXE only the programs run whose C code differs from what the crescc at EXE generates;
+the others count as matched (unchanged.py, for faults.py).
+
 Cases run in N threads (-j, default: number of processors, at most 16); cases whose result
 depends on time run afterwards one at a time. --skip PATTERN (also several times) leaves out the
 runtime tests whose path contains PATTERN, such as a known difference in the CI.
@@ -71,6 +74,9 @@ import traceback
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 
 HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import unchanged  # noqa: E402
+
 ROOT = HERE.parent
 DEFAULT_EXE = HERE / "build" / ("crescc.exe" if sys.platform == "win32" else "crescc")
 CRESC = ROOT / "cresc" / "target" / "debug" / ("cresc.exe" if sys.platform == "win32" else "cresc")
@@ -78,6 +84,8 @@ STD = ROOT / "cresc" / "std"
 RUNTIME = HERE / "runtime"
 # Umgebung für das Erzeugen des C-Codes; --nospec setzt darin CRES_GEN_NOSPEC
 GEN_ENV = None
+# --same EXE: unchanged.Unchanged, sonst None
+SAME = None
 VCVARS = r"C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat"
 WIN = sys.platform == "win32"
 GCC = r"C:\Qt\Tools\mingw1310_64\bin\gcc.exe" if WIN else "cc"
@@ -489,6 +497,10 @@ def compare_one(path, mode, compiler, comp, check, interp, build, verbose, fr=No
     try:
         c_file = own / "prog.c"
         exe = own / "prog.exe"
+        if SAME is not None and SAME.native(path.resolve(), mode == "release", GEN_ENV, own / "same.c"):
+            if verbose:
+                lines.append(f"match {rel} ({mode}): same C code")
+            return True, lines
         if builds_c_sources(path):
             # M35 (R-15.20): Die C-Quellen des Projekts baut nur crescc build mit; dafür muss der
             # C-Compiler im Suchpfad stehen.
@@ -594,6 +606,13 @@ def main():
         k = argv.index("-j")
         jobs = max(1, int(argv[k + 1]))
         del argv[k:k + 2]
+    same = None
+    if "--same" in argv:
+        k = argv.index("--same")
+        same = argv[k + 1]
+        del argv[k:k + 2]
+        if not pathlib.Path(same).is_file():
+            tool_error(f"{same} was not found.")
     interp = "--interp" in argv
     if "--nospec" in argv:
         if GEN_ENV is None:
@@ -613,6 +632,9 @@ def main():
     cresi = pathlib.Path(compiler).with_name("cresi" + (".exe" if WIN else ""))
     if interp and not cresi.is_file():
         tool_error(f"{cresi} was not found: crescc run --interp needs cresi next to crescc.")
+    if same is not None and not interp:
+        global SAME
+        SAME = unchanged.Unchanged(compiler, same)
     patterns = [a for a in argv if not a.startswith("-")]
     build = pathlib.Path(tempfile.mkdtemp(prefix="cresc-c-build-"))
     comp = Compiler(use_gcc, build, cflags)

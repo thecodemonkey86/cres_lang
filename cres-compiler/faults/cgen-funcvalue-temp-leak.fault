@@ -4,6 +4,7 @@ fix: c6f6873
 found: sanitizer (LSan)
 tests: ch10_lambdas/runtime/l07_call_function_value_from_call
 shows: lsan
+tool: forms
 cause: The function value of f()(x) was evaluated and never released.
 
 --- cres-compiler/src/compiler/gen/CGen.cres

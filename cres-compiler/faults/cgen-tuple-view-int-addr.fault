@@ -4,6 +4,7 @@ fix: ea6782f
 found: fuzz_lang.py
 tests: ch04_types/runtime/l21_tuple_literal_argument_stored
 shows: msvc-release
+tool: forms
 cause: The view of a tuple literal used its address cast to an integer; MSVC reused the stack slot and the view pointed at itself.
 
 --- cres-compiler/src/compiler/gen/CGen.cres

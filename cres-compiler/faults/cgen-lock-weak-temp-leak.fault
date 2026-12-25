@@ -4,6 +4,7 @@ fix: c6f6873
 found: sanitizer (LSan)
 tests: ch05_ownership/runtime/l117_lock_weak_from_call
 shows: lsan
+tool: forms
 cause: w.lock() on a weak from a call never released the owned weak copy; the object block stayed.
 
 --- cres-compiler/src/compiler/gen/CGen.cres

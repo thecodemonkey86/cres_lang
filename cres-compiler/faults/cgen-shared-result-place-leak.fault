@@ -4,6 +4,7 @@ fix: M63
 found: fuzz_lang.py --profile alias (shared values)
 tests: ch04_types/runtime/l45_shared_tuple_loop_and_call_result
 shows: output
+tool: forms
 cause: a shared value returned by a call and used as the carrier of a place (bump(mut h.get().1), h.get().1 += 1) was never released: the cell and the tuple in it stayed after the last holder.
 
 --- cres-compiler/src/compiler/gen/CGen.cres

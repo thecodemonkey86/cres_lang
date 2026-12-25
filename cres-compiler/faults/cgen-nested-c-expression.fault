@@ -4,6 +4,8 @@ fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
 tests: ch08_statements/runtime/l169_long_sums_and_texts
 shows: build
+needs: cl
+tool: forms
 cause: A long sum became one C expression with a pair of parentheses per term; cl gives up on it (C1026).
 note: gcc accepts the code; only a build with cl or clang shows it.
 

@@ -4,7 +4,7 @@ fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
 tests: ch07_classes/runtime/l49_constructors_on_one_line
 shows: output
-tool: fuzz
+tool: forms
 cause: The types of the parameters of a constructor were looked up by its line: of two constructors on one line the second got those of the first.
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres

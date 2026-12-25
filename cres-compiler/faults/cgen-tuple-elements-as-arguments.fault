@@ -4,6 +4,7 @@ fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
 tests: ch08_statements/runtime/l162_mut_arguments_in_one_tuple
 shows: output
+tool: forms
 cause: Two mut arguments that are elements of the same tuple in a compact vector each got a copy of the whole tuple; writing the second one back undid the change of the first.
 
 --- cres-compiler/src/compiler/gen/CGen.cres

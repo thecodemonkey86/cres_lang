@@ -17,6 +17,8 @@ src/main.cres. The building blocks pair a C function with its `extern` declarati
             bool, byte, string, string?, byte[]) and a numeric, bool or void result; C calls it
             several times, prints between the calls, and combines the results; the lambda prints
             what it gets and sometimes calls C again (nested, R-15.27)
+  names     C functions with names the runtime uses for something else (R-15.3)
+  optional  the first call of an optional library, by several threads at once (R-15.22)
   stored    own Func in slots of C (R-15.26): stored from a helper so that the captured object
             moves with it, called later, replaced, released (its destructor prints then); some
             release or replace themselves while they run, or call themselves through C first
@@ -28,8 +30,9 @@ With probability CPP the source is C++ (M64): the same functions in native/fz.cp
             object whose destructor prints; as an ending it lets an exception out (R-15.31)
 
 At most one ending that stops the program follows (probability END): an exception or a program
-error in a callback (R-15.28, also in a nested one or a stored one) or a callback from a thread
-that C started (R-15.27, rarely). The output of C goes through fz_say with fflush, so that it
+error in a callback (R-15.28, also in a nested one or a stored one), a call that C never sees because
+a text holds U+0000 (R-15.11), the return from C after a program error in another thread (R-16.6) or
+a callback from a thread that C started (R-15.27, rarely). The output of C goes through fz_say with fflush, so that it
 interleaves with the output of Cres in the order of the calls (R-15.11). The C functions are
 named fz_*, never rt_* or cres_*. Every program is deterministic; the output is compared between
 cresc, cresi and the native builds.
@@ -38,7 +41,7 @@ cresc, cresi and the native builds.
 import collections
 import random
 
-END = 0.16
+END = 0.3
 CPP = 0.4
 
 INTS = [("i8", "int8_t", -100, 100), ("i16", "int16_t", -30000, 30000), ("i32", "int32_t", -2000000, 2000000),
@@ -122,6 +125,9 @@ class Gen:
         self.main = []         # lines of main (indented by 4 later)
         self.cbfuncs = []      # (name, param types, result) of borrowed-callback functions, for nesting
         self.slots = False
+        self.usings = set()
+        self.optional = False
+        self.named = set()
         self.lib = f"fz{seed}"
         self.classes.append("""class Fx {
 public:
@@ -284,6 +290,44 @@ public:
                   f'print("{H} after " + L::fz_{p}_count().toString());']
         self.main += lines
         self.used["handle"] += 1
+
+    RUNTIME_NAMES = ("rv", "RObj", "ST_OK", "Buf", "RFun", "RTy", "st", "ret", "self", "args", "F_OWN", "OP_ADD", "V", "RT_STR", "t0", "RTrace")
+
+    def block_names(self):
+        """Catalogue cgen-c-function-name: every name that is no keyword of C and not reserved may name
+        a C function, also one the runtime uses for something else (R-15.3)"""
+        name = self.rng.choice(self.RUNTIME_NAMES)
+        if name in self.named:
+            return
+        self.named.add(name)
+        k = self.rng.randint(1, 99)
+        self.c.append(f"API int64_t {name}(int64_t x) {{\n    return x * 3 + {k};\n}}\n")
+        self.decls.append(f"static i64 {name}(i64 x);")
+        f = self.fresh("named")
+        self.main.append(f'print("{name} " + L::{name}({self.rng.randint(0, 50)}).toString());')
+        if self.chance(0.4):
+            self.main += [f"Func<i64, i64> {f} = own (i64 {name}) => L::{name}({name});", f'print("{f} " + {f}({self.rng.randint(0, 50)}).toString());']
+        self.used["name of the runtime"] += 1
+
+    def block_optional(self):
+        """Catalogue cgen-extlib-state-race: several threads make the first call of an optional library
+        at once; it is loaded once (R-15.22). The library is the C runtime of the system, because an
+        optional one has no sources (R-15.19)."""
+        if self.optional:
+            return
+        self.optional = True
+        self.usings |= {"using cres.sync.Thread;", "using cres.sync.Scope;", "using cres.sync.AtomicI64;"}
+        self.classes.append('extern("fzsys") class Sys {\npublic:\n    static i64 llabs(i64 x);\n}\n')
+        if self.chance(0.4):
+            self.usings.add("using cres.native.NativeLibrary;")
+            self.main.append('print("available " + NativeLibrary::isAvailable("fzsys").toString());')
+        w, n = self.rng.randint(2, 4), self.rng.randint(1, 3)
+        self.main += ["AtomicI64 ready = AtomicI64::open(0);", "AtomicI64 total = AtomicI64::open(0);",
+                      "Thread::scope((mut Scope sc) => {", f"    for (i64 q = 0; q < {w}; q++) {{", "        sc.spawn(() => {",
+                      "            discard ready.add(1);", f"            while (ready.load() < {w}) {{ }}",
+                      f"            for (i64 k = 0; k < {n}; k++) {{ discard total.add(Sys::llabs(-{self.rng.randint(1, 9)})); }}",
+                      "        });", "    }", "});", 'print("optional " + total.load().toString());']
+        self.used["optional library in threads"] += 1
 
     # ------------------------------------------------------------------ callbacks
 
@@ -579,7 +623,7 @@ public:
             self.classes.append('class Guard {\npublic:\n    destructor() { print("guard freed"); }\n}\n')
 
     def ending(self):
-        kinds = ["throw", "error", "throw nested", "stored throw"]
+        kinds = ["throw", "error", "throw nested", "stored throw", "refused", "refused", "cancelled"]
         if self.chance(0.25):
             kinds.append("thread")
         kind = self.rng.choice(kinds)
@@ -591,6 +635,74 @@ public:
             self.main += [f"Calls {self.fail_counter} = new Calls();", "try {",
                           f'    print("{name} = " + L::{name}({lam}, 3).toString());',
                           "} catch (Exception e) {", '    print("caught " + e.message);', "}"]
+        elif kind == "refused":
+            # Catalogue cgen-failed-call-argument-order: a text with U+0000 keeps C from being called;
+            # Cres releases what the call should have taken, the last argument first (R-15.11)
+            self.c.append("""typedef struct { int64_t number; } fz_slip;
+API void fz_slip_free(void* h) {
+    char line[64];
+    if (h == NULL) return;
+    snprintf(line, sizeof line, "C: slip %d freed", (int)((fz_slip*)h)->number);
+    fz_say(line);
+    free(h);
+}
+API fz_slip* fz_slip_new(int64_t number) {
+    fz_slip* h = (fz_slip*)malloc(sizeof(fz_slip));
+    h->number = number;
+    return h;
+}
+""")
+            self.handles.append(f'extern("{self.lib}") handle Slip(fz_slip_free);')
+            self.decls.append("static own Slip fz_slip_new(i64 number);")
+            self.classes.append('class Kept {\npublic:\n    string text;\n    constructor(string text) { this.text = text; }\n'
+                                '    destructor() { print("kept " + text + " freed"); }\n}\n')
+            args, params, cps, frees = [], [], [], []
+            for k in range(self.rng.randint(2, 4)):
+                if self.chance(0.6):
+                    args.append(f"L::fz_slip_new({k})")
+                    params.append(f"own Slip a{k}")
+                    cps.append(f"fz_slip* a{k}")
+                    frees.append(f"fz_slip_free(a{k});")
+                else:
+                    self.main.append(f'Kept kept{k} = new Kept("{k}");')
+                    args.append(f"own (i64 x) => {{ print(kept{k}.text); return x; }}")
+                    params.append(f"own Func<i64, i64> a{k}")
+                    cps.append(f"int64_t (*a{k})(void*, int64_t), void* c{k}, void (*r{k})(void*)")
+                    frees.append(f"r{k}(c{k});")
+            at = self.rng.randint(0, len(args))
+            args.insert(at, '"a\\u{0}b"')
+            params.insert(at, "string text")
+            cps.insert(at, "const char* text")
+            self.c.append(f"API void fz_take({', '.join(cps)}) {{\n    fz_say(text);\n    {' '.join(frees)}\n}}\n")
+            self.decls.append(f"static void fz_take({', '.join(params)});")
+            self.main.append(f"L::fz_take({', '.join(args)});")
+        elif kind == "cancelled":
+            # Catalogue cgen-c-call-not-cancelled: the return from a C call is a cancellation point
+            # (R-16.6). The destructor that runs after the program error lets main return from C.
+            self.c.append("""#ifdef _WIN32
+static volatile LONG gate;
+API void fz_gate_open(void) { InterlockedExchange(&gate, 1); }
+API int64_t fz_gate_wait(int64_t x) {
+    while (!InterlockedCompareExchange(&gate, 0, 0)) Sleep(2);
+    return x;
+}
+#else
+#include <time.h>
+static int gate;
+API void fz_gate_open(void) { __atomic_store_n(&gate, 1, __ATOMIC_RELEASE); }
+API int64_t fz_gate_wait(int64_t x) {
+    struct timespec t = { 0, 2000000 };
+    while (!__atomic_load_n(&gate, __ATOMIC_ACQUIRE)) nanosleep(&t, 0);
+    return x;
+}
+#endif
+""")
+            self.decls += ["static void fz_gate_open();", "static i64 fz_gate_wait(i64 x);"]
+            self.classes.append("class Opener {\npublic:\n    destructor() { L::fz_gate_open(); }\n}\n")
+            self.usings.add("using cres.sync.Thread;")
+            self.main += ["Thread failing = Thread::spawn(own () => {", "    Opener o = new Opener();", '    fail("stop");', "});",
+                          self.rng.choice(["discard L::fz_gate_wait(1);", "i64 waited = L::fz_gate_wait(2);", 'print("got " + L::fz_gate_wait(3).toString());']),
+                          'print("back");']
         elif kind == "throw nested":
             outer, ops, orr = self.cb_function(1)
             inner, ips, ir = self.cb_function(1)
@@ -632,7 +744,7 @@ public:
 
     # ------------------------------------------------------------------ program
 
-    BLOCKS = ("ints", "floats", "bool", "string", "bytes", "handle", "callback", "callback", "callback", "stored", "stored")
+    BLOCKS = ("ints", "floats", "bool", "string", "bytes", "handle", "callback", "callback", "callback", "stored", "stored", "names", "optional")
 
     def program(self):
         # own numbers for the C++ part, so that the other programs stay the same
@@ -660,7 +772,7 @@ public:
                               "} catch (Exception e) {", '    print("caught");', "}", 'print("not reached");']
                 self.used["ending: C++ exception"] += 1
         self.main.append('print("end");')
-        cres = []
+        cres = sorted(self.usings) + ([""] if self.usings else [])
         cres += self.handles
         if self.handles:
             cres.append("")
@@ -675,10 +787,13 @@ public:
         yaml = ("name: app\nversion: 0.1.0\ntype: executable\nmain: src/main.cres\nsources:\n  - src\nnative: true\n"
                 f"nativeLibraries:\n  - name: {self.lib}\n    sources:\n      - native/{'fz.cpp' if is_cpp else 'fz.c'}\n")
         source = "\n".join(self.c)
+        optional = ("  - name: fzsys\n    optional: true\n    filesWindows: [ucrtbase.dll]\n    filesLinux: [libc.so.6]\n"
+                    "    filesMacos: [libSystem.B.dylib]\n" if self.optional else "")
         if is_cpp:
             source = source.replace("#define API ", '#define API extern "C" ')
             standard = cpp.choice(["", "", "20", "latest"])
             yaml += (f"    cppStandard: {standard}\n" if standard else "") + ("    shared: true\n" if cpp.random() < 0.4 else "")
+        yaml += optional
         return {"cres.yaml": yaml, f"native/{'fz.cpp' if is_cpp else 'fz.c'}": source, "src/main.cres": "\n".join(cres)}
 
 

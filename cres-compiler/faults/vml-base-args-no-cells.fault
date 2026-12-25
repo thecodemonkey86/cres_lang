@@ -4,7 +4,7 @@ fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
 tests: ch10_lambdas/runtime/l16_lambda_in_base_arguments
 shows: output
-tool: fuzz
+tool: forms
 cause: Only the body of a constructor was searched for captured variables: a lambda in the arguments of the base constructor found its parameters without a cell.
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres

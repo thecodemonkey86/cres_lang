@@ -4,7 +4,7 @@ fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
 tests: ch08_statements/runtime/l191_null_and_enum_at_borrowed_result
 shows: output
-tool: fuzz
+tool: forms
 cause: A result ref mut T counted as a place only by the type at the call: with T = Box? the value was a view, and with null at the place the caller read the place itself as the object.
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres

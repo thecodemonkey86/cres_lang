@@ -4,6 +4,7 @@ fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
 tests: ch09_exceptions/runtime/l36_failed_destructor_of_unfinished_object
 shows: output
+tool: forms
 cause: If a destructor of the finished base part failed after a constructor had thrown, the fields already set were not released.
 
 --- cres-compiler/src/compiler/gen/CGen.cres

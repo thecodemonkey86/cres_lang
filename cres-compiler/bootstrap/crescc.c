@@ -207279,7 +207279,7 @@ int cres__M_223_31(rv* ret, rv self, rv* args) {
     (A0)[0] = t1;
     (A0)[1] = t2;
     st = cres__M_223_31(&t0, rv_null(), A0);
-    if ((A0)[1].tag == RT_STR && (A0)[1].form != F_BORROW) { rv o_ = *(&V[1]); *(&V[1]) = (A0)[1]; st = rt_combine(st, rt_drop(o_)); }
+    if ((A0)[1].tag == RT_NULL || ((A0)[1].tag == RT_STR && (A0)[1].form != F_BORROW)) { rv o_ = *(&V[1]); *(&V[1]) = (A0)[1]; st = rt_combine(st, rt_drop(o_)); }
     L16:;
     if (st) goto L15;
     *ret = t0;
@@ -368884,9 +368884,10 @@ static RStr* Sd280g171_30;
 static RStr* Sd280g171_31;
 static RStr* Sd280g171_32;
 static RStr* Sd280g171_33;
+static RStr* Sd280g171_34;
 int cres__M_280_180(rv* ret, rv self, rv* args) {
     int st = ST_OK;
-    rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20;
+    rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22;
     rv A0[2];
     rv A1[2];
     rv V[14];
@@ -369260,19 +369261,21 @@ int cres__M_280_180(rv* ret, rv self, rv* args) {
     t7 = rv_view(V[1]);
     t9 = rt_lit(&Sd280g171_25, "if (", 4);
     t10 = rv_view(V[2]);
-    t11 = rt_lit(&Sd280g171_26, ".tag == RT_STR && ", 18);
+    t11 = rt_lit(&Sd280g171_26, ".tag == RT_NULL || (", 20);
     t12 = rv_view(V[2]);
-    t13 = rt_lit(&Sd280g171_27, ".form != F_BORROW) { rv o_ = *", 30);
-    t14 = rv_view(V[8]);
-    t15 = rt_lit(&Sd280g171_28, "; *", 3);
-    t15 = rt_temp(t15);
+    t13 = rt_lit(&Sd280g171_27, ".tag == RT_STR && ", 18);
+    t14 = rv_view(V[2]);
+    t15 = rt_lit(&Sd280g171_28, ".form != F_BORROW)) { rv o_ = *", 31);
     t16 = rv_view(V[8]);
-    t17 = rt_lit(&Sd280g171_29, " = ", 3);
-    t18 = rv_view(V[2]);
-    t19 = rt_lit(&Sd280g171_30, "; st = rt_combine(st, rt_drop(o_)); }", 37);
-    t19 = rt_temp(t19);
-    t20 = rv_view(V[9]);
-    st = rt_str_concat(&t8, 12, (rv[]){t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20});
+    t17 = rt_lit(&Sd280g171_29, "; *", 3);
+    t17 = rt_temp(t17);
+    t18 = rv_view(V[8]);
+    t19 = rt_lit(&Sd280g171_30, " = ", 3);
+    t20 = rv_view(V[2]);
+    t21 = rt_lit(&Sd280g171_31, "; st = rt_combine(st, rt_drop(o_)); }", 37);
+    t21 = rt_temp(t21);
+    t22 = rv_view(V[9]);
+    st = rt_str_concat(&t8, 14, (rv[]){t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22});
     if (st) goto L53;
     t8 = rt_promote(t8);
     M[27] = rt_tmark();
@@ -369287,11 +369290,11 @@ int cres__M_280_180(rv* ret, rv self, rv* args) {
     } else {
     M[28] = rt_tmark();
     t7 = rv_view(V[1]);
-    t9 = rt_lit(&Sd280g171_31, "*", 1);
+    t9 = rt_lit(&Sd280g171_32, "*", 1);
     t10 = rv_view(V[8]);
-    t11 = rt_lit(&Sd280g171_32, " = ", 3);
+    t11 = rt_lit(&Sd280g171_33, " = ", 3);
     t12 = rv_view(V[2]);
-    t13 = rt_lit(&Sd280g171_33, ";", 1);
+    t13 = rt_lit(&Sd280g171_34, ";", 1);
     t14 = rv_view(V[9]);
     st = rt_str_concat(&t8, 6, (rv[]){t9, t10, t11, t12, t13, t14});
     if (st) goto L56;
@@ -446603,7 +446606,7 @@ int cres__N_280_517(int64_t* nret, rv self, rv a0, rv a1) {
     (A0)[0] = t14;
     (A0)[1] = t15;
     st = cres__M_223_31(&t13, rv_null(), A0);
-    if ((A0)[1].tag == RT_STR && (A0)[1].form != F_BORROW) { rv o_ = *(&V[0]); *(&V[0]) = (A0)[1]; st = rt_combine(st, rt_drop(o_)); }
+    if ((A0)[1].tag == RT_NULL || ((A0)[1].tag == RT_STR && (A0)[1].form != F_BORROW)) { rv o_ = *(&V[0]); *(&V[0]) = (A0)[1]; st = rt_combine(st, rt_drop(o_)); }
     L9:;
     if (st) goto L8;
     t12 = rv_bool(!rv_truthy(t13));

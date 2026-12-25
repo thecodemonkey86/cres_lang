@@ -4,6 +4,7 @@ fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
 tests: ch05_ownership/runtime/l178_borrowed_result_copied_when_stored
 shows: output
+tool: forms
 cause: The result ref T of a method counted as owned, so storing it did not copy it: a shared reference was not counted, and a tuple had two names for the same memory.
 
 --- cres-compiler/src/compiler/gen/CGen.cres

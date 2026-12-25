@@ -4,6 +4,7 @@ fix: 18afa24
 found: combos.py
 tests: ch05_ownership/runtime/l80_replace_through_call_and_binding
 shows: output
+tool: forms
 cause: replace/take on a ref mut T call result in a raw field or compact element read the place as a tagged value.
 
 --- cres-compiler/src/compiler/gen/CGen.cres

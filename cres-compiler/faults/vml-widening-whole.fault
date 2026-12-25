@@ -4,6 +4,7 @@ fix: d6884d9
 found: review
 tests: ch08_statements/runtime/l34_assigned_value_takes_target_type, ch08_statements/runtime/l35_assigned_value_to_wider_kind
 shows: output
+tool: forms
 cause: The target type was lost behind (a), c ? a : b and a ?? b.
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres

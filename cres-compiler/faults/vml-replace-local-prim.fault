@@ -4,6 +4,7 @@ fix: d6884d9
 found: review
 tests: ch08_statements/runtime/l35_assigned_value_to_wider_kind
 shows: output
+tool: forms
 cause: replace(mut x, v) on a primitive local in a typed register left x unchanged.
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres

@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-4.49, R-5.17
+// Aussage: R-8.4/a, R-8.4/l, R-8.4/x
+// Erwartet: Ausgabe "at 1\n~old\nat 2\n~a\nat 3\nat 4\nnew 3\nat 5\n~b\nat 6\ne 9 8\nend\n~e"; Exit-Code 0
+// Der Aufruf, der den Ort eines Ziels liefert, läuft einmal, auch wenn die rechte Seite etwas
+// aufruft und das Ziel danach neu bestimmt wird. cresc rief ihn bei h.at(1).0 = new Named("a")
+// zweimal auf (gefunden vom Profil forms, 25.12.2026).
+class Named {
+public:
+    string n;
+    constructor(string n) { this.n = n; }
+    destructor() { print("~" + n); }
+}
+
+class Holder {
+public:
+    (Named, i64) p = (new Named("old"), 2);
+    ref mut (Named, i64) at(i64 k) mut { print("at " + k.toString()); return mut p; }
+    static i64 three() { return 3; }
+}
+
+i32 main(string[] args) {
+    Holder h = new Holder();
+    h.at(1).0 = new Named("a");
+    discard replace(mut h.at(2).0, new Named("b"));
+    h.at(3).1 = Holder::three();
+    h.at(4).0.n = "new".toString();
+    print(h.p.0.n + " " + h.p.1.toString());
+    h.p.0.n = "b";
+    i64 w = 0;
+    (h.at(5).0, w) = (new Named("e"), 9);
+    h.at(6).1 += Holder::three() + 2;
+    print(h.p.0.n + " " + w.toString() + " " + h.p.1.toString());
+    print("end");
+    return 0;
+}

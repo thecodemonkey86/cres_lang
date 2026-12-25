@@ -4,6 +4,7 @@ fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
 tests: ch05_ownership/runtime/l184_as_keeps_temporary
 shows: output
+tool: forms
 cause: The operand of as was not registered as a temporary value: the result of a call converted with as was never released.
 
 --- cres-compiler/src/compiler/gen/CGen.cres

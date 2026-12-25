@@ -4,7 +4,7 @@ fix: d615ec2
 found: deep review of 23bc288 (23.12.2026)
 tests: ch08_statements/runtime/l134_long_operand_chains
 shows: output
-tool: fuzz
+tool: forms
 cause: mayTemp visited the operands of a binary expression twice, so its work doubled with every operand and a chain of 30 operands never ended.
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres

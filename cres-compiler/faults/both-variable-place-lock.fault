@@ -4,6 +4,7 @@ fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
 tests: ch05_ownership/runtime/l174_mut_place_of_shared_not_locked
 shows: output
+tool: forms
 cause: replace and take on a variable of type shared T asked for the lock of the object behind the reference, although only the reference is replaced.
 
 --- cres-compiler/src/compiler/gen/CGen.cres

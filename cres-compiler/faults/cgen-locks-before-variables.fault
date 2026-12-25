@@ -4,6 +4,7 @@ fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
 tests: ch05_ownership/runtime/l192_block_ends_in_reverse_order, ch05_ownership/runtime/l193_return_ends_in_reverse_order
 shows: output
+tool: forms
 cause: A block released all its locks first and then its variables; the destructor of a variable declared after a ref changed the borrowed object.
 
 --- cres-compiler/src/compiler/gen/CGen.cres

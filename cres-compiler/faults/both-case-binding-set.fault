@@ -4,6 +4,7 @@ fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
 tests: ch08_statements/runtime/l143_case_binding_is_an_own_value
 shows: output
+tool: forms
 cause: A case binding of a copyable type that the branch sets was a view of the data of the variant: the assignment changed or freed the value of the enum.
 
 --- cres-compiler/src/compiler/gen/CGen.cres

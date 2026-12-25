@@ -4,6 +4,7 @@ fix: ea6782f
 found: fuzz_lang.py
 tests: ch08_statements/runtime/l25_short_circuit_into_operand
 shows: output
+tool: forms
 cause: && and || built their result in the destination register, which is the variable's own register in x = true && x.
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres

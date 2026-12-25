@@ -4,6 +4,7 @@ fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
 tests: ch05_ownership/runtime/l187_receiver_held_until_statement_ends
 shows: output
+tool: forms
 cause: A reference held for a receiver, an argument or an operand was dropped as soon as its holder got another one, not at the end of the statement: the destructor of the old object ran in the middle of an expression.
 
 --- cres-compiler/front/src/compiler/sema/PlaceRt.cres

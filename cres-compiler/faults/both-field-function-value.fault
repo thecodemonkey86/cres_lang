@@ -4,7 +4,7 @@ fix: 2026-12-24
 found: comparison of the runtimes while writing combos.py --operands (24.12.2026)
 tests: ch10_lambdas/runtime/l19_function_value_in_field_with_mut
 shows: output
-tool: fuzz
+tool: forms
 cause: The checker did not note the type of the function value in o.f(mut x) with a field f: x was passed by value, and the change was lost.
 
 --- cres-compiler/front/src/compiler/sema/Checker.cres

@@ -4,6 +4,7 @@ fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
 tests: ch08_statements/runtime/l161_tuple_assignment_to_fields_in_loop, ch08_statements/runtime/l145_tuple_target_in_loop, ch08_statements/runtime/l177_tuple_target_changes_fields_in_loop
 shows: output
+tool: forms
 cause: A loop kept fields in C variables although a tuple assignment in its body changes them: the search for assignments did not look into a tuple target.
 
 --- cres-compiler/src/compiler/gen/CGen.cres

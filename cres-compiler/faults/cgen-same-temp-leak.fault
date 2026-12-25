@@ -4,6 +4,7 @@ fix: M63
 found: fuzz_lang.py --profile alias (shared values)
 tests: ch04_types/runtime/l45_shared_tuple_loop_and_call_result
 shows: output
+tool: forms
 cause: same(a, h.get()) never released the shared reference a call returned; the object outlived its last holder and its destructor did not run (an old fault for shared objects, found with shared tuples).
 
 --- cres-compiler/src/compiler/gen/CGen.cres

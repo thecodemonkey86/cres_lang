@@ -3223,11 +3223,23 @@ impl Interp {
                     _ => Err(self.internal("index on this value")),
                 }
             }
-            // M40: Ergebnis ref mut T eines Grundtyps; ohne Ort eine Kopie in einer eigenen Zelle
-            E::Call { callee, args, .. } => match self.call(e, callee, args)? {
-                Value::Place(p) => Ok(p),
-                v => Ok(Slot::Cell(Rc::new(RefCell::new(v)))),
-            },
+            // M40: Ergebnis ref mut T eines Grundtyps; ohne Ort eine Kopie in einer eigenen Zelle.
+            // R-8.4: Wird das Ziel nach der rechten Seite noch einmal bestimmt, läuft der Aufruf
+            // nicht noch einmal
+            E::Call { callee, args, .. } => {
+                let v = match self.kept_value(e) {
+                    Some(v) => v,
+                    None => {
+                        let v = self.call(e, callee, args)?;
+                        self.keep_value(e, &v);
+                        v
+                    }
+                };
+                match v {
+                    Value::Place(p) => Ok(p),
+                    v => Ok(Slot::Cell(Rc::new(RefCell::new(v)))),
+                }
+            }
             _ => Err(self.internal("no assignment target")),
         }
     }

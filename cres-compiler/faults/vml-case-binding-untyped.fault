@@ -4,6 +4,7 @@ fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
 tests: ch08_statements/runtime/l144_case_binding_locks_shared_object
 shows: output
+tool: forms
 cause: A case binding had no type in VmLower: a mut method on a bound shared reference did not lock the object.
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres

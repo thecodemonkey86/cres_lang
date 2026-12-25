@@ -4,6 +4,7 @@ fix: d6884d9
 found: review
 tests: ch08_statements/runtime/l42_base_mut_argument_written_back
 shows: output
+tool: forms
 cause: base(mut y) never wrote the final values of mut arguments back.
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres

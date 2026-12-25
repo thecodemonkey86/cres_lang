@@ -4,6 +4,7 @@ fix: c6f6873
 found: sanitizer (TSan)
 tests: ch16_threads/runtime/l62_generic_new_in_threads
 shows: tsan
+tool: threads
 cause: new of a generic class wrote its type arguments into a function-level static array; threads raced on it.
 
 --- cres-compiler/src/compiler/gen/CGen.cres

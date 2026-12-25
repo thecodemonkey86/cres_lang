@@ -4,6 +4,7 @@ fix: M63
 found: review of d30406f (follow-up of 22.12.2026)
 tests: ch04_types/runtime/l34_shared_tuple_two_holders
 shows: output
+tool: forms
 cause: a tuple with a part that is never copyable got no cell when it became shared: two holders did not see the same tuple, same was false and a weak reference never lived (R-4.53).
 
 --- cres-compiler/src/compiler/gen/CGen.cres

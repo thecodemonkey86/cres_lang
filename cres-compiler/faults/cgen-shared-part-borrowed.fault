@@ -4,6 +4,7 @@ fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
 tests: ch08_statements/runtime/l183_shared_part_in_loop, ch13_standard_library/runtime/l304_shared_part_in_chain
 shows: output
+tool: forms
 cause: A part shared D x of a decomposition borrowed and locked the object like D x; the loop could not change it.
 
 --- cres-compiler/src/compiler/gen/CGen.cres

@@ -4,6 +4,7 @@ fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
 tests: ch08_statements/runtime/l163_mut_argument_of_type_parameter, ch08_statements/runtime/l164_mut_argument_passed_on_by_generic_code
 shows: output
+tool: forms
 cause: In a version of generic code for a primitive type argument, a mut argument of type T passed on to another generic method did not go back to its place.
 
 --- cres-compiler/src/compiler/gen/CGen.cres

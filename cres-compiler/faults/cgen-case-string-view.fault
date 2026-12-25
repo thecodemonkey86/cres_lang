@@ -4,6 +4,7 @@ fix: review 56eec3d
 found: CRES-007 of the review on 56eec3d (22.12.2026)
 tests: ch08_statements/runtime/l130_case_string_binding_survives, ch08_statements/runtime/l131_case_string_binding_two_labels
 shows: output
+tool: forms
 cause: a case binding of type string was only a view of the text in the variant, although the branch may replace the subject: afterwards the binding read freed memory (R-8.24/c).
 
 --- cres-compiler/src/compiler/gen/CGen.cres

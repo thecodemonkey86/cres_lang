@@ -4,6 +4,7 @@ fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
 tests: ch05_ownership/runtime/l185_variable_released_when_temporary_fails
 shows: output
+tool: forms
 cause: The variable of a declaration began only after its temporary values had been released: if a destructor failed there, the new value was lost.
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres

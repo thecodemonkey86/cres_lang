@@ -43,6 +43,7 @@ class Gen:
         self.funcs = []        # (name, kind) of pure functions in class Work
         self.n_helper = 0
         self.cells = False
+        self.classes = []
 
     # ------------------------------------------------------------ small pieces
 
@@ -509,11 +510,76 @@ class Gen:
                 "for (i64 k = 0; k < tasks.length; k++) { line += \" \" + tasks[k].join().toString(); }",
                 f'print("s{i} cells" + line);']
 
+    def st_constants(self, i):
+        """Catalogue cgen-static-const-race: several tasks read the same static const for the first
+        time at once; each sees the finished value"""
+        self.use("Scope", "AtomicI64")
+        n, w, name = self.r(2, 12), self.r(2, 4), self.hname("Fixed")
+        kinds = [self.rng.choice(["string", "f64", "i64"]) for _ in range(n)]
+        value = {"string": lambda q: f'"c{q}"', "f64": lambda q: f"{q}.5", "i64": lambda q: str(q * 7 + 1)}
+        self.classes.append(f"class {name} {{\npublic:\n" + "\n".join(f"    static const {t} C{q} = {value[t](q)};" for q, t in enumerate(kinds)) + "\n}")
+        self.helper(f"    static i64 read{name}() {{\n        i64 wrong = 0;\n"
+                    + "\n".join(f"        if ({name}::C{q} != {value[t](q)}) {{ wrong++; }}" for q, t in enumerate(kinds)) + "\n        return wrong;\n    }")
+        return ["AtomicI64 ready = AtomicI64::open(0);", "AtomicI64 wrong = AtomicI64::open(0);",
+                "Thread::scope((mut Scope sc) => {",
+                f"    for (i64 q = 0; q < {w}; q++) {{",
+                "        sc.spawn(() => {",
+                "            discard ready.add(1);",
+                f"            while (ready.load() < {w}) {{ }}",
+                f"            discard wrong.add(H::read{name}());",
+                "        });",
+                "    }",
+                "});",
+                f'print("s{i} constants " + wrong.load().toString());']
+
     # deliberate program errors, always the last step
 
+    def end_cleanup(self, i):
+        """Catalogue cgen-finally-cancelled: a program error of another thread cancels main neither in a
+        finally block nor in a destructor, also not in what they call (R-16.6); the next call or round
+        behind them is the end. The thread that fails says so from its own cleanup, so no time limit is
+        needed."""
+        self.use("AtomicI64")
+        self.classes.append("""class Signal {
+    AtomicI64 flag;
+public:
+    constructor(own AtomicI64 flag) { this.flag = flag; }
+    destructor() { discard flag.add(1); }
+}
+
+class Slow {
+    AtomicI64 flag;
+    i64 rounds;
+public:
+    constructor(own AtomicI64 flag, i64 rounds) { this.flag = flag; this.rounds = rounds; }
+    destructor() {
+        while (flag.load() < 2) { }
+        for (i64 q = 0; q < rounds; q++) { H::say("destructor " + q.toString()); }
+    }
+}""")
+        self.helper("    static void say(string text) { print(text); }")
+        self.helper("""    static own Thread fails(own AtomicI64 flag) {
+        return Thread::spawn(own () => {
+            while (flag.load() < 1) { }
+            Signal s = new Signal(flag.clone());
+            fail("stop");
+        });
+    }""")
+        n = self.r(1, 3)
+        body = self.rng.choice([[f"for (i64 q = 0; q < {n}; q++) {{ H::say(\"finally \" + q.toString()); }}"],
+                                [f'H::say("finally {q}");' for q in range(n)],
+                                ["try {", '    H::say("inner");', '    throw new Exception("e");', "} catch (Exception e) {", '    H::say("caught " + e.message);', "}"]])
+        lines = [f'print("s{i} before");', "AtomicI64 flag = AtomicI64::open(0);", "Thread t = H::fails(flag.clone());"]
+        if self.chance(0.6):
+            lines.append(f"Slow slow = new Slow(flag.clone(), {self.r(1, 3)});")
+        lines += ["try {", "    i64 one = 1;", "} finally {", "    discard flag.add(1);", "    while (flag.load() < 2) { }", *["    " + x for x in body], "}"]
+        return lines + ['H::say("not reached");']
+
     def end_error(self, i):
-        kind = self.rng.choice(["index", "capacity", "release", "relock", "loop", "loop"])
+        kind = self.rng.choice(["index", "capacity", "release", "relock", "loop", "loop", "cleanup", "cleanup", "cleanup"])
         self.used["error " + kind] += 1
+        if kind == "cleanup":
+            return self.end_cleanup(i)
         if kind == "index":
             self.use("Task")
             return [f'print("s{i} before");',
@@ -550,7 +616,8 @@ class Gen:
              ("scope", "st_scope_sum", 3), ("channel", "st_channel", 3), ("select", "st_select", 1),
              ("pool", "st_pool", 3), ("mutex", "st_mutex", 2), ("atomic", "st_atomic", 2),
              ("rwlock", "st_rwlock", 1), ("queue", "st_queue", 1), ("exceptions", "st_exceptions", 3),
-             ("release", "st_release", 1), ("map readers", "st_map_readers", 1), ("generic", "st_generic", 1)]
+             ("release", "st_release", 1), ("map readers", "st_map_readers", 1), ("generic", "st_generic", 1),
+             ("constants", "st_constants", 1)]
 
     def program(self):
         work = self.make_funcs()
@@ -565,7 +632,7 @@ class Gen:
             body.append("    {")
             body += ["        " + ln for ln in lines]
             body.append("    }")
-        if self.chance(0.1):
+        if self.chance(0.2):
             lines = self.end_error(len(body))
             body.append("    {")
             body += ["        " + ln for ln in lines]
@@ -581,6 +648,8 @@ class Gen:
         if self.cells:
             out.append("class Cell<T> {\npublic:\n    T value;\n    constructor(own T value) { this.value = value; }\n}")
             out.append("")
+        for c in self.classes:
+            out += [c, ""]
         out.append("class Work {\npublic:\n" + "\n\n".join(work) + "\n}")
         out.append("")
         h = ["    static string show(i64[] v) {",

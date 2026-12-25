@@ -4,6 +4,7 @@ fix: ea6782f
 found: fuzz_lang.py
 tests: ch08_statements/runtime/l26_conditional_common_number_type
 shows: output
+tool: forms
 cause: c ? a : b with arms of different numeric types did not convert the chosen arm to the common type.
 
 --- cres-compiler/src/compiler/gen/CGen.cres

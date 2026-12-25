@@ -4,6 +4,7 @@ fix: d6884d9
 found: review
 tests: ch05_ownership/runtime/l53_shared_increment_locked
 shows: output
+tool: forms
 cause: ++ and -- got their slot without checking the write lock of the object.
 
 --- cres-compiler/src/compiler/gen/CGen.cres

@@ -4,6 +4,7 @@ fix: d6884d9
 found: review
 tests: ch05_ownership/runtime/l45_shared_builtin_receiver, ch05_ownership/runtime/l46_shared_builtin_sort, ch05_ownership/runtime/l47_shared_builtin_push_argument
 shows: output
+tool: forms
 cause: Built-in methods did not lock their receiver's object while arguments or callbacks (compareTo, equals, lambdas) ran, and those that change a vector did not check its lock.
 note: M59: changesVector is one decision in front (PlaceRt) for CGen and VmLower; before, the entries cgen-builtin-receiver-lock and vml-builtin-receiver-lock put the same fault back twice. Whether the receiver is held stays a line in each runtime.
 

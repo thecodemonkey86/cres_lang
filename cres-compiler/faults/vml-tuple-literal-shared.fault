@@ -4,6 +4,7 @@ fix: d667721
 found: combos.py with access checking (baseline of the nightly mutants of VmLower, 21.12.2026)
 tests: ch04_types/runtime/l30_tuple_literal_shares_element
 shows: output
+tool: forms
 cause: A tuple literal did not turn a new object in an element of type shared T into a shared reference; a reference copied from the element did not count, and the tuple freed the object (the twin of cgen-tuple-literal-shared, which M59 fixed in CGen only).
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres

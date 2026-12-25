@@ -328,7 +328,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [programs, mutants, mutants-asan, server, server-asan, variants-cresi-rename, variants-cresi-order, variants-cresi-fmt, variants-cresc-rename, variants-cresc-order, variants-cresc-fmt, combos, operands, locks, alias, threads, world, ffi, debugger]
+        part: [programs, mutants, mutants-asan, server, server-asan, variants-cresi-rename, variants-cresi-order, variants-cresi-fmt, variants-cresc-rename, variants-cresc-order, variants-cresc-fmt, combos, operands, locks, alias, forms, threads, world, ffi, debugger]
         include:
           - { part: locks, limit: 60 }
           - { part: operands, limit: 60 }
@@ -357,7 +357,7 @@ jobs:
         if: ${{ !matrix.night || (github.event_name != 'push' && github.event_name != 'pull_request') }}
         run: sh cres-compiler/bootstrap/bootstrap.sh
       - name: Build cresc
-        if: matrix.part == 'programs' || matrix.part == 'mutants' || startsWith(matrix.part, 'variants-cresc-') || matrix.part == 'combos' || matrix.part == 'operands' || matrix.part == 'locks' || matrix.part == 'alias' || matrix.part == 'threads' || matrix.part == 'world' || matrix.part == 'ffi' || (matrix.night && github.event_name != 'push' && github.event_name != 'pull_request')
+        if: matrix.part == 'programs' || matrix.part == 'mutants' || startsWith(matrix.part, 'variants-cresc-') || matrix.part == 'combos' || matrix.part == 'operands' || matrix.part == 'locks' || matrix.part == 'alias' || matrix.part == 'forms' || matrix.part == 'threads' || matrix.part == 'world' || matrix.part == 'ffi' || (matrix.night && github.event_name != 'push' && github.event_name != 'pull_request')
         run: cargo build --locked --manifest-path cresc/Cargo.toml
       - name: Random programs over the whole language (cresc against cresi, every fifth seed natively under the sanitizers)
         if: matrix.part == 'programs'
@@ -500,6 +500,13 @@ jobs:
         env:
           CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
         run: python3 -X utf8 cres-compiler/fuzz_lang.py --profile alias --seeds 2000 --first "$FUZZ_SEED" -j 4 --native 1 --sanitize address,undefined --max-time 1200
+      - name: Random programs of the forms behind the catalogue of old faults (every seed natively under the sanitizers)
+        # fuzz_forms.py: each step is one form that needs several parts to meet (what is held until the
+        # end of a statement, what ends in which order, which value a later part still sees)
+        if: matrix.part == 'forms'
+        env:
+          CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
+        run: python3 -X utf8 cres-compiler/fuzz_lang.py --profile forms --seeds 2000 --first "$FUZZ_SEED" -j 4 --native 1 --sanitize address,undefined --max-time 1200
       # M60: programs with threads, with files and several packages, with callbacks from C, and
       # random sessions of the debug adapter
       - name: Random programs with threads (M60; cresc against cresi, every fifth seed natively)
@@ -527,12 +534,13 @@ jobs:
         run: python3 .github/scripts/check.py dap-fuzz --sequences 1000 --seed "$FUZZ_SEED" --jobs 4 --max-time 1200
       - name: Catalogue of old faults of the code generation, three faults a night in three parts (M58)
         if: startsWith(matrix.part, 'faults-') && github.event_name != 'push' && github.event_name != 'pull_request'
-        # one fault each, with at most 20 minutes for its tools (goal 1 of M58); an entry can name the
-        # tool that is asked first (locks)
-        # M60: also the profiles threads and ffi (TSan for the faults that show: tsan)
+        # one fault each, with at most 20 minutes for its tools (goal 1 of M58). The entry names the
+        # tool that finds it (tool:), which is asked first; an entry no tool can find (exempt:) has to
+        # fail the tests of its fix instead. The seeds are fixed: this part checks the generators, the
+        # other parts look for new faults with the seeds of the date
         env:
           PART: ${{ matrix.part }}
-        run: python3 -X utf8 cres-compiler/faults.py --run --one "$(( FUZZ_SEED * 3 + ${PART#faults-} ))" --tools combos,access,alias,cmp,fuzz,locks,operands,threads,ffi --jobs 4 --seeds 200 --first "$FUZZ_SEED" --max-time 300 --fault-limit 1200 --report cres-compiler/build/faults/report.json
+        run: python3 -X utf8 cres-compiler/faults.py --run --one "$(( FUZZ_SEED * 3 + ${PART#faults-} ))" --tools forms,alias,combos,shared,operands,aborts,locks,threads,ffi,fuzz,access,cmp --jobs 4 --seeds 1000 --max-time 300 --fault-limit 1200 --report cres-compiler/build/faults/report.json
       # VmLower, CGen and PlaceRt (M59: the decisions of both in front; placert in cresi, placert-cgen
       # natively) in turn. --max-time counts from the start of the tool, with its baseline; a surviving
       # native mutant can take 20 minutes, so no new one starts after 25

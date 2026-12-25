@@ -4,6 +4,7 @@ fix: M63
 found: review of d30406f (follow-up of 22.12.2026)
 tests: ch05_ownership/runtime/l118_copyable_tuple_with_shared_part
 shows: output
+tool: forms
 cause: whether a variable is moved was decided by the value, not by the type: (shared Box, i64) u = t; moved the tuple out of t although the type is copyable (R-5.26), and the next read of t ended with an InternalError.
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres

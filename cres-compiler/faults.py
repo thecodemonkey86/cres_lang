@@ -10,7 +10,10 @@ Every file cres-compiler/faults/ID.fault describes a fault of CGen (native code)
     found: audit report                     who found it then
     tests: ch08_statements/runtime/l28_…    conformance tests of the fix (left out of every run)
     shows: output | asan | lsan | tsan | msvc-release | build | none
-    tool: locks                             optional: the tool that finds it; --run asks it first
+    tool: locks                             the tool that finds it; --run asks it first
+    needs: cl                               optional: only a build with this C compiler shows it
+    exempt: reason                          no tool can find it, and why; --run then only checks that
+                                            the tests of the fix still do
     cause: one sentence
     note: optional
 
@@ -32,30 +35,48 @@ longer be put back, the entry stays as a record and does not count).
     python -X utf8 cres-compiler/faults.py --run [--only REGEX] [--part K/N] [--one K] [--tools LIST] [--seeds N]
                                            [--first S] [--all] [--report FILE] [--max-time SECONDS]
                                            [--budget SECONDS] [--fault-limit SECONDS] [--parallel N]
-                                           [--resume] [--no-cresc]
+                                           [--builds N] [--resume] [--no-cresc] [--with-exempt]
         put each fault back and ask the tools without the tests of its fix, first the one its entry
         names (tool:), then the others, cheapest first; the first tool that finds it ends the run
         for this fault (--all: every tool)
 
-Tools (--tools, default combos,access,alias,cmp,fuzz,locks,operands,aborts; in the order of their cost per
-finding: the alias profile found most faults of CGen in less time than compare_c.py under the
-sanitizer):
+An entry without `tool:` is a new one: name the tool that --run found it with (--report says
+which), extend a generator by the pattern if none did, and only if no generated program can show
+the fault give the reason as `exempt:`. An exempt entry is not hidden: --run puts its fault back
+and runs the tests of its fix, which must fail (status `tests only`; otherwise the run fails), and
+--with-exempt asks the tools all the same (a tool that finds it ends the exemption: `not exempt`).
+
+Where a fault does not change what crescc writes, its program cannot show it. So the tools get
+--same with today's crescc and build natively only the programs whose C code the fault changes
+(unchanged.py); a fault in the C runtime would need the full run (--no-same).
+
+Tools (--tools, default forms,combos,access,alias,cmp,fuzz,locks,operands,aborts,shared; in the
+order of their cost per finding: the profiles forms and alias found most faults of CGen in less time
+than compare_c.py under the sanitizer):
+  forms    fuzz_lang.py --profile forms, N seeds, natively every seed under the sanitizer: dense
+           programs of the forms behind the entries of this catalogue (fuzz_forms.py); not for a
+           fault that shows: tsan, because they start no threads
   combos   combos.py with the runtimes the fault changes (cresi with its access checking)
   access   cresi faults: compare_c.py --interp with the access checking of cresi (CRES_CHECK_ACCESS=1)
-  alias    fuzz_lang.py --profile alias, N/4 seeds, natively every seed under the sanitizer
+  alias    fuzz_lang.py --profile alias, N seeds, natively every seed under the sanitizer
   cmp      compare_c.py over all runtime tests and 50 FCres programs; native under the sanitizer
-  fuzz     fuzz_lang.py, N seeds (default 400), natively every fifth under the sanitizer
+  fuzz     fuzz_lang.py, N seeds (default 1000), natively every seed under the sanitizer
   locks    combos.py --locks, the table of runtime locks of operands, arguments and loop sources;
            the faults it finds name it
   operands combos.py --operands, the table of operands whose place a later operand changes; the
            faults it finds name it
   aborts   combos.py --aborts, the table of finished values when a later part throws; the faults it
            finds name it
-  threads  M60: fuzz_lang.py --profile threads, N/2 seeds, natively every second under the
-           sanitizer (ThreadSanitizer for a fault that shows: tsan)
-  ffi      M60: fuzz_lang.py --profile ffi, N/4 seeds, natively every seed under the sanitizer
-The profiles threads and ffi are not in the default list; name them with --tools (the nightly run
-does).
+  shared   combos.py --shared, the table of shared values
+  threads  M60: fuzz_lang.py --profile threads, N seeds, natively every seed under the sanitizer
+           (ThreadSanitizer for a fault that shows: tsan)
+  ffi      M60: fuzz_lang.py --profile ffi, N seeds, natively every seed under the sanitizer
+The fuzzer ends at the first finding (--stop) and splices none of the tests of the fix into its
+programs. Its finding counts only if one of its programs shows nothing with today's crescc; if all
+of them deviate there as well, the run fails with a tool error, for that is a new fault. The tables
+need no such check: other parts of the CI run them completely with today's crescc. The profiles
+threads and ffi are not in the default list; name them with --tools (the nightly run does). The
+tool that an entry names is asked even if --tools does not list it.
 Only exit code 1 of a tool is a finding (the tools end with 0 without one and with 2 on an error of
 their own). A tool stopped at its time limit (2 * --max-time + 1200 s, at most what --fault-limit
 leaves for the fault) has no finding; any other exit code or a Python traceback is a tool error. A
@@ -65,19 +86,25 @@ The sanitizer is AddressSanitizer (with LeakSanitizer outside Windows), ThreadSa
 fault that shows: tsan. --part K/N takes every N-th fault from K, --one K the K-th fault, counted
 on from the first after the last (one per nightly part, however long the catalogue is); --budget
 ends a run after so many seconds, the faults left are reported as `not reached`. --parallel N
-runs the tools of N faults at the same time (the builds stay one at a time); the report is written
+runs the tools of N faults at the same time (for the builds see --builds); the report is written
 after every fault, and --resume keeps the faults it already decides.
 
 Needs build/crescc and build/cresi of today's state, cresc/target/debug/cresc (not for cmp on a
-native fault: it compares native code with cresi), and under Windows the MSVC environment. Faults that only a sanitizer missing on this platform shows (TSan and LSan
-under Windows) are reported as `skipped`. Work files go to cres-compiler/build/faults/.
-Exit code 0 if every counted fault was found (--run) or is really back (--check).
+native fault: it compares native code with cresi), and under Windows the MSVC environment. Faults
+that only a sanitizer missing on this platform (TSan and LSan under Windows) or another C compiler
+(needs: cl) shows are reported as `skipped`. Work files go to cres-compiler/build/faults/;
+a build stays there and is used again as long as the sources, crescc and the entry are the same
+(--rebuild: not). --builds N builds N faults at the same time, each in a copy of its own.
+Exit code 0 if every counted fault was found or is exempt and shown by its tests (--run), or is
+really back (--check).
 """
 
 import argparse
 import concurrent.futures
+import hashlib
 import json
 import os
+import queue
 import re
 import shutil
 import signal
@@ -87,13 +114,17 @@ import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import unchanged  # noqa: E402
+
 ROOT = os.path.dirname(HERE)
 WIN = os.name == "nt"
 EXE = ".exe" if WIN else ""
 FAULTS = os.path.join(HERE, "faults")
 WORK = os.path.join(HERE, "build", "faults")
-COPY = os.path.join(WORK, "src", "cres-compiler")
-TOOLS = ["combos", "access", "alias", "cmp", "fuzz", "locks", "operands", "aborts"]
+TOOLS = ["forms", "combos", "access", "alias", "cmp", "fuzz", "locks", "operands", "aborts", "shared"]
+TABLES = ("combos", "locks", "operands", "aborts", "shared")
+PROFILES = ("fuzz", "alias", "forms", "threads", "ffi")
 # known differences of today's state (as in the CI); since M60 none
 SKIP_ALWAYS = []
 
@@ -164,24 +195,42 @@ def run(cmd, env=None, timeout=3600):
     return code, out, time.time() - t
 
 
-def fresh_copy():
+def fresh_copy(k):
     """a fresh copy of cres-compiler without build output; edits go there (a run that was stopped
-    may have left a fault in the old copy)"""
-    if os.path.isdir(COPY):
-        shutil.rmtree(COPY)
-    shutil.copytree(HERE, COPY, ignore=shutil.ignore_patterns("build", "__pycache__", "tests_c", "faults"))
+    may have left a fault in the old copy). k: number of the copy, one per build at the same time"""
+    copy = os.path.join(WORK, f"src{k}" if k else "src", "cres-compiler")
+    if os.path.isdir(copy):
+        shutil.rmtree(copy)
+    shutil.copytree(HERE, copy, ignore=shutil.ignore_patterns("build", "__pycache__", "tests_c", "faults"))
+    return copy
 
 
-def target_path(path):
+def target_path(copy, path):
     rel = path.replace("\\", "/")
     assert rel.startswith("cres-compiler/"), path
-    return os.path.join(COPY, rel[len("cres-compiler/"):])
+    return os.path.join(copy, rel[len("cres-compiler/"):])
 
 
-def apply(f):
+def sources_digest():
+    """what a build depends on besides the edit: the sources and today's crescc and cresi"""
+    h = hashlib.sha256()
+    for base in (os.path.join(HERE, "src"), os.path.join(HERE, "front"), os.path.join(HERE, "interp"),
+                 os.path.join(HERE, "runtime"), os.path.join(ROOT, "cresc", "std")):
+        for d, dirs, files in os.walk(base):
+            dirs[:] = sorted(x for x in dirs if x not in ("build", "__pycache__"))
+            for name in sorted(files):
+                p = os.path.join(d, name)
+                h.update(os.path.relpath(p, ROOT).replace("\\", "/").encode("utf-8") + b"\0" + unchanged.digest(p).encode())
+    for exe in ("crescc", "cresi"):
+        p = os.path.join(HERE, "build", exe + EXE)
+        h.update(unchanged.digest(p).encode() if os.path.isfile(p) else b"-")
+    return h.hexdigest()
+
+
+def apply(f, copy):
     saved = {}
     for path, old, new in f["edits"]:
-        p = target_path(path)
+        p = target_path(copy, path)
         if p not in saved:
             saved[p] = open(p, encoding="utf-8", newline="").read()
         s = open(p, encoding="utf-8", newline="").read()
@@ -200,7 +249,7 @@ def restore(saved):
         open(p, "w", encoding="utf-8", newline="").write(s)
 
 
-def build(f, args):
+def build(f, copy):
     """crescc and cresi with the fault, in WORK/out/ID; an unchanged partner is copied"""
     d = os.path.join(WORK, "out", f["id"])
     os.makedirs(d, exist_ok=True)
@@ -214,14 +263,14 @@ def build(f, args):
     log = ""
     t = time.time()
     if rt in ("native", "both"):
-        code, out, _ = run([crescc, "build", "--release", "-o", os.path.join(d, "crescc" + EXE), COPY], env, 1800)
+        code, out, _ = run([crescc, "build", "--release", "-o", os.path.join(d, "crescc" + EXE), copy], env, 1800)
         log += out
         if code != 0:
             return None, time.time() - t, log
     else:
         shutil.copy(crescc, os.path.join(d, "crescc" + EXE))
     if rt in ("cresi", "both"):
-        code, out, _ = run([crescc, "build", "--release", "-o", os.path.join(d, "cresi" + EXE), os.path.join(COPY, "interp")], env, 1800)
+        code, out, _ = run([crescc, "build", "--release", "-o", os.path.join(d, "cresi" + EXE), os.path.join(copy, "interp")], env, 1800)
         log += out
         if code != 0:
             return None, time.time() - t, log
@@ -241,7 +290,7 @@ def judge(code, out):
 def prerequisites(tools, no_cresc=False):
     """what the tools need and is missing (Review M58-001: a missing program is no finding)"""
     need = [os.path.join(HERE, "build", "crescc" + EXE), os.path.join(HERE, "build", "cresi" + EXE)]
-    if set(tools) & ({"combos", "locks", "operands", "aborts", "access"} if no_cresc else {"combos", "locks", "operands", "aborts", "access", "fuzz", "alias", "threads", "ffi"}):
+    if set(tools) & ({*TABLES, "access"} if no_cresc else {*TABLES, "access", *PROFILES}):
         need.append(os.path.join(ROOT, "cresc", "target", "debug", "cresc" + EXE))
     return [p for p in need if not os.path.isfile(p)]
 
@@ -250,7 +299,7 @@ def unsupported(f):
     s = f.get("shows", "output")
     if WIN and s in ("lsan", "tsan"):
         return f"{s} is not available under Windows"
-    if not WIN and s == "msvc-release":
+    if not WIN and (s == "msvc-release" or f.get("needs") == "cl"):
         return "only MSVC shows it"
     return ""
 
@@ -313,29 +362,65 @@ def tool_cmd(f, d, tool, args):
             return None
         env["CRES_CHECK_ACCESS"] = "1"
         return py + [os.path.join(HERE, "compare_c.py"), "--interp", "--exe", exe, "-j", jobs, "--fr", "50"] + skips, env
-    if tool in ("combos", "locks", "operands", "aborts"):
+    # today's crescc for --same: the edits change the compiler, never the C runtime
+    same = [] if args.no_same or any("/runtime/" in p for p, _, _ in f["edits"]) else ["--same", os.path.join(HERE, "build", "crescc" + EXE)]
+    if tool in TABLES:
         impls = ",".join((["native", "release"] if native else []) + (["cresi"] if interp else []))
         if interp:
             # cresi mit Zugriffsprüfung wie in der CI und in mutate_codegen.py: Ein zu früh
             # freigegebenes Objekt zeigt sonst meist noch den richtigen Wert (vml-tuple-literal-shared)
             env["CRES_CHECK_ACCESS"] = "1"
-        table = [] if tool == "combos" else ["--" + tool]
-        return py + [os.path.join(HERE, "combos.py"), "--crescc", exe, "--impls", impls, "--jobs", jobs] + table, env
+        table = [] if tool == "combos" else ["--" + tool, "--stop"]
+        return py + [os.path.join(HERE, "combos.py"), "--crescc", exe, "--impls", impls, "--jobs", jobs] + table + (same if native else []), env
     if tool == "cmp":
         if native:
-            return py + [os.path.join(HERE, "compare_c.py"), "--exe", exe, "--sanitize", san, "-j", jobs, "--fr", "50"] + skips, env
+            return py + [os.path.join(HERE, "compare_c.py"), "--exe", exe, "--sanitize", san, "-j", jobs, "--fr", "50"] + same + skips, env
         return py + [os.path.join(HERE, "compare_c.py"), "--interp", "--exe", exe, "-j", jobs, "--fr", "50"] + skips, env
-    if tool in ("fuzz", "alias", "threads", "ffi"):
-        every = {"fuzz": "5", "alias": "1", "threads": "2", "ffi": "1"}[tool]
+    if tool in PROFILES:
+        if tool == "forms" and san == "thread":
+            return None  # its programs start no threads
+        seeds, every = args.seeds, "1"
+        if not same:
+            # every program is built: fewer of them
+            every = {"fuzz": "5", "alias": "1", "forms": "1", "threads": "2", "ffi": "1"}[tool]
+            if tool != "fuzz" and native:
+                seeds = max(1, seeds // (2 if tool == "threads" else 4))
         extra = ["--native", every, "--sanitize", san] if native else ["--native", "0"]
-        seeds = args.seeds
+        if native and same:
+            # one variant of each program whose C code changes, by turns: the one that shows the fault
+            extra += ["--build", {"output": "native:debug,sanitize:debug,native:debug,native:release", "build": "native:debug",
+                                  "msvc-release": "native:release"}.get(f.get("shows"), "sanitize:debug,sanitize:debug,sanitize:release")]
         if tool != "fuzz":
             extra += ["--profile", tool]
-            if native or tool == "ffi":
-                seeds = max(1, seeds // (2 if tool == "threads" else 4))
+        for t in f["tests"]:
+            extra += ["--skip-splice", t]
         return py + [os.path.join(HERE, "fuzz_lang.py"), "--exe", exe, "--seeds", str(seeds), "--first", str(args.first), "-j", jobs,
-                     "--no-reduce", "--max-time", str(args.max_time), "--keep", os.path.join(d, "keep_" + tool)] + extra + (["--no-cresc"] if args.no_cresc else []), env
+                     "--no-reduce", "--stop", "--max-time", str(args.max_time), "--keep", os.path.join(d, "keep_" + tool)] \
+            + extra + same + (["--no-cresc"] if args.no_cresc else []), env
     raise SystemExit("unknown tool " + tool)
+
+
+def today_deviates(cmd, env, out, limit):
+    """the seeds of a finding of fuzz_lang.py with today's crescc: (seeds that deviate there as well or None if
+    one does not, tool error, output). Such a finding says nothing about the fault that was put back"""
+    seeds = list(dict.fromkeys(re.findall(r"^seed (\d+): ", out, re.M)))[:4]
+    log = ""
+    for seed in seeds:
+        c = list(cmd)
+        for opt, value in (("--exe", os.path.join(HERE, "build", "crescc" + EXE)), ("--first", seed), ("--seeds", "1"),
+                           ("--keep", c[c.index("--keep") + 1] + "_today")):
+            c[c.index(opt) + 1] = value
+        c.remove("--stop")
+        if "--same" in c:
+            del c[c.index("--same"):c.index("--same") + 2]
+        code, text, _ = run(c, env, limit)
+        log += f"\n\nseed {seed} with today's crescc:\n{text}"
+        hit, crashed = judge(code, text)
+        if crashed or code == -9:
+            return None, True, log
+        if not hit:
+            return None, False, log
+    return seeds, False, log
 
 
 def main():
@@ -345,16 +430,20 @@ def main():
     ap.add_argument("--run", action="store_true")
     ap.add_argument("--only")
     ap.add_argument("--tools", default=",".join(TOOLS))
-    ap.add_argument("--seeds", type=int, default=400)
+    ap.add_argument("--seeds", type=int, default=1000)
     ap.add_argument("--first", type=int, default=0, help="first seed of fuzz_lang.py")
     ap.add_argument("--part", help="K/N: every N-th fault from K")
-    ap.add_argument("--one", type=int, help="only the K-th fault that counts, modulo their number")
+    ap.add_argument("--one", type=int, help="only the K-th fault that this platform shows, modulo their number")
     ap.add_argument("--max-time", type=int, default=1200)
     ap.add_argument("--jobs", type=int, default=min(16, os.cpu_count() or 4))
     ap.add_argument("--all", action="store_true")
     ap.add_argument("--budget", type=int, default=0, help="seconds for the whole run; later faults are not reached")
     ap.add_argument("--fault-limit", type=int, default=0, help="seconds for the tools of one fault; then it counts as not found")
-    ap.add_argument("--parallel", type=int, default=1, help="faults whose tools run at the same time (builds stay one at a time)")
+    ap.add_argument("--parallel", type=int, default=1, help="faults whose tools run at the same time")
+    ap.add_argument("--builds", type=int, default=1, help="faults that are built at the same time")
+    ap.add_argument("--rebuild", action="store_true", help="build every fault again")
+    ap.add_argument("--no-same", action="store_true", help="tools build every program, also those whose C code the fault does not change")
+    ap.add_argument("--with-exempt", action="store_true", help="ask the tools for the exempt entries as well")
     ap.add_argument("--resume", action="store_true", help="keep the faults already decided in --report")
     ap.add_argument("--no-cresc", action="store_true",
                     help="M60: the fuzz tools without cresc (native against cresi only), where cresc cannot be built")
@@ -365,45 +454,90 @@ def main():
         k, n = (int(x) for x in args.part.split("/"))
         faults = [f for i, f in enumerate(faults) if i % n == k]
     if args.one is not None:
-        counted = [f for f in faults if f.get("shows") != "none"]
+        counted = [f for f in faults if f.get("shows") != "none" and not unsupported(f)]
         faults = [counted[args.one % len(counted)]] if counted else []
     if args.list:
         for f in faults:
-            print(f"{f['id']:36} {f['runtime']:7} {f['fix']:8} {f.get('shows', ''):13} {f.get('found', '')}")
-        print(f"{len(faults)} faults, {sum(1 for f in faults if f.get('shows') != 'none')} counted")
+            tool = "exempt" if f.get("exempt") else f.get("tool", "-")
+            print(f"{f['id']:36} {f['runtime']:7} {f['fix']:8} {f.get('shows', ''):13} {tool:9} {f.get('found', '')}")
+        counted = [f for f in faults if f.get("shows") != "none"]
+        print(f"{len(faults)} faults, {len(counted)} counted, {sum(1 for f in counted if f.get('exempt'))} of them exempt from --run")
         return 0
     if not (args.check or args.run):
         ap.print_help()
         return 2
+    for f in faults:
+        if f.get("exempt") and f.get("tool"):
+            print(f"faults.py: {f['id']} names a tool and is exempt", file=sys.stderr)
+            return 2
     if args.run:
-        missing = prerequisites(args.tools.split(","), args.no_cresc)
+        missing = prerequisites(args.tools.split(",") + [f["tool"] for f in faults if f.get("tool")], args.no_cresc)
         if missing:
             print("faults.py: missing " + ", ".join(missing), file=sys.stderr)
             return 2
-    fresh_copy()
     os.makedirs(WORK, exist_ok=True)
+    os.environ.setdefault("CRES_SAME_CACHE", os.path.join(WORK, "samecode-cache"))
     results = {}
     if args.resume and args.report and os.path.exists(args.report):
         old = json.load(open(args.report, encoding="utf-8"))
         results = {k: v for k, v in old.items() if v.get("status") not in (None, "not reached", "running", "tool error")}
     lock = threading.Lock()
+    sources = sources_digest()
+    copies = queue.Queue()
+    for k in range(max(1, args.builds)):
+        copies.put(k)
+    ready = {}
 
     def save():
         if args.report:
             with lock:
-                text = json.dumps(results, indent=1, ensure_ascii=False)
+                while True:
+                    try:
+                        text = json.dumps(results, indent=1, ensure_ascii=False)
+                        break
+                    except RuntimeError:    # ein anderer Fehler trägt gerade ein Ergebnis ein
+                        time.sleep(0.01)
                 with open(args.report + ".tmp", "w", encoding="utf-8") as fh:
                     fh.write(text)
                 os.replace(args.report + ".tmp", args.report)
 
+    def made(f):
+        """(directory of the build or None, seconds, log, why the edit does not apply); at most
+        --builds at the same time. A build of the same sources and the same entry is used again"""
+        stamp = hashlib.sha256((sources + repr((f["runtime"], f["edits"]))).encode("utf-8")).hexdigest()
+        d = os.path.join(WORK, "out", f["id"])
+        mark = os.path.join(d, "stamp")
+        if not args.rebuild and os.path.isfile(mark) and open(mark).read() == stamp:
+            return d, 0.0, "", ""
+        k = copies.get()
+        try:
+            if k not in ready:
+                ready[k] = fresh_copy(k)
+            if os.path.exists(mark):
+                os.remove(mark)
+            saved, err = apply(f, ready[k])
+            if saved is None:
+                return None, 0.0, "", err
+            try:
+                d, secs, log = build(f, ready[k])
+            finally:
+                restore(saved)
+            if d is not None:
+                with open(mark, "w") as fh:
+                    fh.write(stamp)
+            return d, secs, log, ""
+        finally:
+            copies.put(k)
+
     def tools_of(f, d, r):
-        """the tools one after the other, the one the entry names, then the cheapest first; in its
-        own thread"""
+        """the tools one after the other, the one the entry names, then the cheapest first"""
         fid = f["id"]
         r["tools"] = {}
         found = None
+        new = False  # a finding that today's crescc shows as well
         began = time.time()
-        for tool in sorted(args.tools.split(","), key=lambda t: t != f.get("tool")):
+        names = [t for t in args.tools.split(",") if t != f.get("tool")]
+        for tool in ([f["tool"]] if f.get("tool") else []) + names:
             c = tool_cmd(f, d, tool, args)
             if c is None:
                 continue
@@ -418,6 +552,15 @@ def main():
                 limit = min(limit, left)
             code, out, secs = run(cmd, env, limit)
             hit, crashed = judge(code, out)
+            too = None
+            if hit and tool in PROFILES:
+                too, crashed, log = today_deviates(cmd, env, out, 1200)
+                out += log
+                if too:
+                    crashed = new = True
+                    print(f"{fid}: {tool}: today's crescc deviates as well (seeds {', '.join(too)}): a new fault or one of the "
+                          f"tool, not this one", flush=True)
+                hit = not crashed
             r["tools"][tool] = {"finding": hit, "seconds": round(secs), "exit": code, "timeout": code == -9,
                                 "tool_error": crashed, "tail": "\n".join(out.strip().splitlines()[-6:])}
             with open(os.path.join(d, f"{tool}.log"), "w", encoding="utf-8") as fh:
@@ -430,84 +573,105 @@ def main():
                     break
         r["by"] = found
         failed = [t for t, v in r["tools"].items() if v["tool_error"]]
-        r["status"] = "found" if found else ("tool error" if failed else "not found")
+        if new:
+            return "tool error"  # also if another tool found the entry: a new fault has to show
+        return "found" if found else ("tool error" if failed else "not found")
+
+    def one(f, r):
+        """builds one fault and asks its tests (--check, exempt entries) or the tools; the status"""
+        fid = f["id"]
+        d, secs, log, err = made(f)
+        r["build_s"] = round(secs, 1)
+        if err:
+            r["why"] = err
+            print(f"{fid}: {err}", flush=True)
+            return "does not apply"
+        if d is None:
+            # the generated C code of crescc itself is invalid; a build that ended otherwise (stopped,
+            # no space left) shows nothing
+            if f.get("shows") == "build" and re.search(r"\berror(:| C\d+| LNK\d+)", log):
+                r["by"] = "build"
+                print(f"{fid}: found (build)", flush=True)
+                return "found"
+            r["why"] = log[-600:]
+            if not re.search(r"\berror\b", log):
+                print(f"{fid}: the build ended without a result", flush=True)
+                return "tool error"
+            print(f"{fid}: does not build", flush=True)
+            return "does not build"
+        if args.check or f.get("exempt"):
+            ok, msg = check(f, d)
+            status = "back" if ok else ("no tests" if ok is None else "not back")
+            r["why"] = msg
+            if args.check:
+                print(f"{fid}: {status} ({msg})", flush=True)
+                return status
+            r["exempt"] = f["exempt"]
+            if not ok:
+                print(f"{fid}: exempt, but its tests do not find it either: {status} ({msg})", flush=True)
+                return "not back"
+            print(f"{fid}: only its tests find it ({msg}; exempt: {f['exempt']})", flush=True)
+            if not args.with_exempt:
+                return "tests only"
+            status = tools_of(f, d, r)
+            if status == "found":
+                print(f"{fid}: {r['by']} finds it: name the tool in the entry instead of the exemption", flush=True)
+                return "not exempt"
+            return "tests only" if status == "not found" else status
+        return tools_of(f, d, r)
+
+    def work(f, r):
+        try:
+            r["status"] = one(f, r)
+        except Exception as e:  # noqa: BLE001
+            r["status"] = "tool error"
+            r["why"] = repr(e)
+            print(f"{f['id']}: tool error ({e!r})", flush=True)
         save()
 
     pool = concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.parallel))
     pending = []
-    bad = 0
     start = time.time()
+
+    def start_one(f, r):
+        if args.budget and time.time() - start > args.budget:
+            r["status"] = "not reached"
+            print(f"{f['id']}: not reached (budget of {args.budget} s used up)", flush=True)
+            return
+        r["status"] = "running"
+        work(f, r)
+
     for f in faults:
         fid = f["id"]
         if fid in results:
             print(f"{fid}: {results[fid]['status']} (from {args.report})", flush=True)
             continue
         r = results[fid] = {"runtime": f["runtime"], "shows": f.get("shows"), "fix": f["fix"], "found_then": f.get("found")}
-        if args.budget and time.time() - start > args.budget:
-            r["status"] = "not reached"
-            print(f"{fid}: not reached (budget of {args.budget} s used up)", flush=True)
-            continue
+        why = unsupported(f)
         if f.get("shows") == "none":
             r["status"] = "not counted"
             r["why"] = f.get("note", "")
             print(f"{fid}: not counted ({r['why']})", flush=True)
-            continue
-        why = unsupported(f)
-        if why:
+        elif why:
             r["status"] = "skipped"
             r["why"] = why
             print(f"{fid}: skipped ({why})", flush=True)
-            continue
-        saved, err = apply(f)
-        if saved is None:
-            r["status"] = "does not apply"
-            r["why"] = err
-            bad += 1
-            print(f"{fid}: {err}", flush=True)
-            continue
-        try:
-            d, secs, log = build(f, args)
-        finally:
-            restore(saved)
-        r["build_s"] = round(secs, 1)
-        if d is None:
-            if f.get("shows") == "build":
-                r["status"] = "found"
-                r["by"] = "build"
-            else:
-                r["status"] = "does not build"
-                r["why"] = log[-600:]
-                bad += 1
-            print(f"{fid}: {r['status']}", flush=True)
-            continue
-        if args.check:
-            ok, msg = check(f, d)
-            r["status"] = "back" if ok else ("no tests" if ok is None else "not back")
-            r["why"] = msg
-            if ok is False:
-                bad += 1
-            print(f"{fid}: {r['status']} ({msg})", flush=True)
-            save()
-            continue
-        r["status"] = "running"
-        # die Werkzeuge warten auf einen Platz; der nächste Bau beginnt erst, wenn einer frei ist
-        while sum(1 for p in pending if not p.done()) >= max(1, args.parallel):
-            time.sleep(2)
-        pending.append(pool.submit(tools_of, f, d, r))
+        else:
+            pending.append(pool.submit(start_one, f, r))
     for p in pending:
         p.result()
     pool.shutdown()
     save()
-    bad = sum(1 for v in results.values() if v.get("status") in ("does not apply", "does not build", "not back", "not found",
-                                                                 "tool error"))
+
+    def number(*status):
+        return sum(1 for v in results.values() if v.get("status") in status)
+
+    bad = number("does not apply", "does not build", "not back", "not found", "not exempt", "tool error")
     # ein Werkzeugfehler entscheidet nichts: der Fehler zählt weder als gefunden noch als nicht gefunden
-    counted = [k for k, v in results.items() if v.get("status") not in ("not counted", "skipped", "not reached", "tool error")]
-    good = [k for k in counted if results[k].get("status") in ("found", "back")]
-    print(f"{len(good)} of {len(counted)} counted faults {'found' if args.run else 'back'}; "
-          f"{sum(1 for v in results.values() if v.get('status') == 'skipped')} skipped, "
-          f"{sum(1 for v in results.values() if v.get('status') == 'not counted')} not counted, "
-          f"{sum(1 for v in results.values() if v.get('status') == 'not reached')} not reached, "
-          f"{sum(1 for v in results.values() if v.get('status') == 'tool error')} with a tool error")
+    counted = len(results) - number("not counted", "skipped", "not reached", "tool error", "tests only")
+    print(f"{number('found', 'back')} of {counted} counted faults {'found' if args.run else 'back'}; "
+          f"{number('tests only')} exempt (found by their tests only), {number('skipped')} skipped, "
+          f"{number('not counted')} not counted, {number('not reached')} not reached, {number('tool error')} with a tool error")
     return 0 if bad == 0 else 1
 
 

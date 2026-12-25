@@ -53,6 +53,9 @@ Usage (from the repository root or from cres-compiler/):
   options: --cresc EXE --crescc EXE --std DIR (other builds, e.g. an old state for a cross-check)
            --impls cresc,crescc,cresi,native,release,nocompact,nospec   --jobs N   --keep DIR
            --only REGEX (filter by case id "root/access/op/elem/effect")   --report FILE
+           --same EXE (native code only of the programs whose C code differs from what the crescc at EXE
+           generates; the others count as expected, see unchanged.py)
+           --stop (a table with its own option, except --shared: end at the first deviation, the cases mixed)
 
 The case ids are stable: they are the dimension values, not a counter.
 """
@@ -61,16 +64,20 @@ import argparse
 import concurrent.futures
 import itertools
 import os
+import random
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "fr-model"))
+sys.path.insert(0, HERE)
+import unchanged  # noqa: E402
 
 # ---------------------------------------------------------------------------------------------
 # Dimensions. "root" joins origin and access permission (Ursprung und Zugriffsrecht): not every
@@ -767,6 +774,35 @@ class Tools:
         cresi = os.path.join(os.path.dirname(os.path.abspath(self.crescc)), "cresi" + ext)
         if "cresi" in (getattr(a, "impls", "") or "").split(",") and os.path.exists(self.crescc) and not os.path.exists(cresi):
             tool_error(f"not found: {cresi} (crescc run --interp needs cresi next to crescc)")
+        same = getattr(a, "same", None)
+        if same and not os.path.isfile(same):
+            tool_error(f"not found: {same}")
+        self.same = unchanged.Unchanged(self.crescc, same) if same else None
+        # --stop: the first deviation ends the check of a table; the cases are mixed, so that the
+        # kinds of cases that a fault changes come early
+        self.stop = bool(getattr(a, "stop", False))
+        self.found = threading.Event()
+
+    def order(self, cases):
+        return random.Random(0).sample(cases, len(cases)) if self.stop else cases
+
+    def note(self, deviation):
+        if deviation and self.stop:
+            self.found.set()
+        return deviation
+
+    def unchanged(self, impl, path):
+        """native code with --same: the program at path is the one of the other build"""
+        if self.same is None or impl not in ("native", "release", "nocompact", "nospec"):
+            return False
+        env = dict(os.environ)
+        if impl in ("nocompact", "nospec"):
+            env["CRES_GEN_" + impl.upper()] = "1"
+        return self.same.native(path, impl == "release", env)
+
+    def part(self, impl, n):
+        """cases in one program; with --same small programs, because one changed case builds them all"""
+        return n if self.same is None or impl in ("cresc", "crescc", "cresi") else max(1, n // 5)
 
     def static(self, impl, path):
         if impl == "cresc":
@@ -883,12 +919,16 @@ def runtime_check(tools, impls, cases, expected, work, jobs):
         path = os.path.join(work, f"run_{impl}_{label}.cres")
         with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
+        if tools.unchanged(impl, path):
+            return None, "", {}
         code, out = tools.runtime(impl, path)
         return code, out, parse_output(out)
 
     def check(impl, part, label):
         """Run a part; if it does not finish cleanly, split it to find the case that stops it."""
         code, out, got = run_file(impl, part, label)
+        if code is None:
+            return {c["id"]: expected.get(c["id"], []) for c in part}
         if code == 0:
             return {c["id"]: got.get(short_name(c["id"]), []) for c in part}
         if len(part) == 1:
@@ -916,7 +956,7 @@ def runtime_check(tools, impls, cases, expected, work, jobs):
     with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
         futs = []
         for impl in impls:
-            for k, part in enumerate(chunks(cases, 150)):
+            for k, part in enumerate(chunks(cases, tools.part(impl, 150))):
                 futs.append((impl, ex.submit(check, impl, part, f"{k:03d}")))
         for impl, fu in futs:
             res[impl].update(fu.result())
@@ -1524,6 +1564,8 @@ def shared_check(tools, impls, all_cases, work, jobs):
     expected = [sv_expected(c) for c in cases]
     deviations = []
     for impl in impls if cases else []:
+        if tools.unchanged(impl, path):
+            continue
         code, out = tools.runtime(impl, path)
         got = {ln.split(" ", 1)[0]: ln.strip() for ln in out.splitlines() if ln.startswith("sv/")}
         if code != 0:
@@ -1546,6 +1588,8 @@ def shared_check(tools, impls, all_cases, work, jobs):
 
     with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
         for impl in impls:
+            if tools.unchanged(impl, path):
+                continue
             cmd, bad = tools.prepare(impl, path)
             if bad:
                 deviations.append(("sl", impl, bad))
@@ -1909,6 +1953,10 @@ def loans_check(tools, impls, cases, work, jobs, table=LN_TABLE):
     deviations = []
     title, expected = table[:2]
     want = {c["id"]: expected(c) for c in cases}
+    cases = tools.order(cases)
+
+    def unless_found(check, *args):
+        return [] if tools.found.is_set() else tools.note(check(*args))
 
     def static(impl, k, part):
         text, info = ln_program(part, False, table)
@@ -1941,6 +1989,8 @@ def loans_check(tools, impls, cases, work, jobs, table=LN_TABLE):
         path = os.path.join(work, f"{title}_run_{impl}_{k:03d}.cres")
         with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
+        if tools.unchanged(impl, path):
+            return []
         code, out = tools.runtime(impl, path)
         got = {ln.split(" ", 1)[0]: ln.strip() for ln in out.splitlines() if ln.startswith(part[0]["id"][:3])}
         bad = []
@@ -1957,8 +2007,8 @@ def loans_check(tools, impls, cases, work, jobs, table=LN_TABLE):
     runtimes = [i for i in impls if i != "crescc"]
     accepted = [c for c in cases if want[c["id"]][0]]
     with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
-        futs = [ex.submit(static, i, k, p) for i in static_impls for k, p in enumerate(chunks(cases, 250))]
-        futs += [ex.submit(dynamic, i, k, p) for i in runtimes for k, p in enumerate(chunks(accepted, 150))]
+        futs = [ex.submit(unless_found, static, i, k, p) for i in static_impls for k, p in enumerate(chunks(cases, 250))]
+        futs += [ex.submit(unless_found, dynamic, i, k, p) for i in runtimes for k, p in enumerate(chunks(accepted, tools.part(i, 150)))]
         for fu in futs:
             deviations += fu.result()
     return deviations, len(accepted)
@@ -2849,9 +2899,14 @@ def locks_check(tools, impls, cases, work, jobs):
         path = os.path.join(work, f"locks_{impl}_{k:03d}.cres")
         with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write(lk_program(part))
+        if tools.found.is_set() or tools.unchanged(impl, path):
+            return None, None
         return tools.prepare(impl, path)
 
     def one(impl, cmd, c):
+        return None if tools.found.is_set() else tools.note(verdict(impl, cmd, c))
+
+    def verdict(impl, cmd, c):
         code, out = run(cmd + [c["id"]], timeout=60)
         locked, line = lk_verdict(c)
         lines = [x.strip() for x in out.splitlines() if x.strip()]
@@ -2864,12 +2919,25 @@ def locks_check(tools, impls, cases, work, jobs):
 
     with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
         # an interpreter reads the program again for every case: small files; a C compiler runs per file
-        kinds = [[c for c in cases if c["id"].startswith("lw/") == w] for w in (False, True)]
+        kinds = [[c for c in tools.order(cases) if c["id"].startswith("lw/") == w] for w in (False, True)]
         parts = [(i, k, p) for i in impls
-                 for k, p in enumerate(p for part in kinds for p in chunks(part, 30 if i in ("cresc", "cresi") else 120))]
+                 for k, p in enumerate(p for part in kinds for p in chunks(part, 30 if i in ("cresc", "cresi") else tools.part(i, 120)))]
+        if tools.stop:
+            # one program after the other, each with its cases, the interpreter first: the first
+            # deviation comes before all programs are built
+            def whole(x):
+                impl, _, part = x
+                cmd, bad = prepare(*x)
+                if bad:
+                    return [tools.note(("locks", impl, f"file {x[1]}: {bad}"))]
+                return [d for d in (one(impl, cmd, c) for c in part) if d] if cmd else []
+            parts.sort(key=lambda x: x[0] not in ("cresc", "cresi"))
+            return [d for ds in ex.map(whole, parts) for d in ds]
         for (impl, k, part), (cmd, bad) in zip(parts, ex.map(lambda x: prepare(*x), parts)):
             if bad:
                 deviations.append(("locks", impl, f"file {k}: {bad}"))
+                continue
+            if cmd is None:
                 continue
             deviations += [d for d in ex.map(lambda c: one(impl, cmd, c), part) if d]
     return deviations
@@ -3701,6 +3769,8 @@ def main():
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 4) // 2))
     ap.add_argument("--keep")
     ap.add_argument("--report", help="write the deviations to this file")
+    ap.add_argument("--stop", action="store_true", help="with --locks, --operands, --aborts, --loans, --returns, --inferred: end at the first deviation (faults.py)")
+    ap.add_argument("--same", help="native code only where this crescc generates other C code (faults.py)")
     a = ap.parse_args()
 
     if a.shared:

@@ -4,6 +4,7 @@ fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
 tests: ch16_threads/runtime/l69_constants_first_read_in_threads
 shows: tsan
+tool: threads
 cause: Threads that read a static const for the first time at once wrote its value and the flag without order: another thread saw the flag before the value.
 
 --- cres-compiler/src/compiler/gen/CGen.cres

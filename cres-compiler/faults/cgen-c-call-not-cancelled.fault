@@ -4,6 +4,7 @@ fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
 tests: ch16_threads/runtime/l93_error_before_c_call_returns
 shows: output
+tool: ffi
 cause: After a program error in another thread, a thread that returned from a C call went on until its next method call or loop iteration.
 
 --- cres-compiler/src/compiler/gen/CGen.cres

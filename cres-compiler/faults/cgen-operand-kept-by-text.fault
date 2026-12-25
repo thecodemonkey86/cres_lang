@@ -4,6 +4,7 @@ fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
 tests: ch08_statements/runtime/l159_bit_operand_before_call
 shows: output
+tool: forms
 cause: Whether an operand is fixed before a later call was read off the C text: every text that begins with ((int64_t) counted as fixed, also a bit operation over ui32 that reads a field.
 
 --- cres-compiler/src/compiler/gen/CGen.cres

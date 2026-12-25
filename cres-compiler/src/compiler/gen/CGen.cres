@@ -2286,8 +2286,9 @@ private:
             endCell = endCell + (cb == "" ? " " + ci : " rt_cell_end(" + cp + ", &" + cc + ", " + cb + ", " + ci + ");");
         }
         if (c.types.prim(pty) == "string") {
-            // der alte Text endet hier, auch in einem Element eines Tupels
-            back.push("if (" + at + ".tag == RT_STR && " + at + ".form != F_BORROW) { rv o_ = *" + s + "; *" + s + " = " + at + "; st = rt_combine(st, rt_drop(o_)); }" + endCell);
+            // der alte Text endet hier, auch in einem Element eines Tupels. Null kommt an, wenn der Ort
+            // den Typ string? hat und die Flussanalyse ihn hier als string kennt
+            back.push("if (" + at + ".tag == RT_NULL || (" + at + ".tag == RT_STR && " + at + ".form != F_BORROW)) { rv o_ = *" + s + "; *" + s + " = " + at + "; st = rt_combine(st, rt_drop(o_)); }" + endCell);
         } else {
             back.push("*" + s + " = " + at + ";" + endCell);
         }

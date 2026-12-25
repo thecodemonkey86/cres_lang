@@ -4,6 +4,7 @@ fix: 2026-12-24
 found: work on the deep review of 23bc288 (24.12.2026)
 tests: ch13_standard_library/runtime/l276_shared_tuple_as_key
 shows: output
+tool: forms
 cause: A shared tuple reached through a type parameter with Comparable was not recognised as a value without a method of its own: InternalError instead of a comparison.
 
 --- cres-compiler/src/compiler/gen/CGen.cres

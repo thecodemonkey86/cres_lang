@@ -4,6 +4,7 @@ fix: c6f6873
 found: review
 tests: ch15_c_interop/runtime/l30_optional_library_threads
 shows: tsan
+tool: ffi
 cause: The call stub of an optional C library read lib.state without acquire while the loader publishes it.
 
 --- cres-compiler/src/compiler/gen/CGen.cres

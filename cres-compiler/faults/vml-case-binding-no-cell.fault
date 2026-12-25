@@ -4,7 +4,7 @@ fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
 tests: ch10_lambdas/runtime/l14_lambda_uses_case_binding
 shows: output
-tool: fuzz
+tool: forms
 cause: A binding of case that an ordinary lambda captures got no cell: the lambda found no value and ended with an internal error.
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres

@@ -1,0 +1,15 @@
+id: cgen-narrowed-mut-null
+runtime: native
+fix: 2026-12-25
+found: profile forms of fuzz_lang.py
+tests: ch08_statements/runtime/l192_mut_argument_narrowed_becomes_null
+shows: output
+tool: forms
+cause: A variable of type string? known to be a string at that point went to a parameter mut string?; when the call set it to null, the caller kept the old text.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+            back.push("if (" + at + ".tag == RT_NULL || (" + at + ".tag == RT_STR && " + at + ".form != F_BORROW)) { rv o_ = *" + s + "; *" + s + " = " + at + "; st = rt_combine(st, rt_drop(o_)); }" + endCell);
+====
+            back.push("if (" + at + ".tag == RT_STR && " + at + ".form != F_BORROW) { rv o_ = *" + s + "; *" + s + " = " + at + "; st = rt_combine(st, rt_drop(o_)); }" + endCell);
+>>>>

@@ -1,0 +1,63 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.19, R-6.2
+// Erwartet: Ausgabe "direct null\npassed on null\ngeneric null\ngeneric twice null\nfield null\nelement null\npart null 1\nborrow null\nnumber null\nkept a0\nset new"; Exit-Code 0
+// Eine Variable vom Typ string?, die hier als string bekannt ist, geht an einen Parameter mut string?: Setzt
+// der Aufruf sie auf null, steht danach null am Ort, auch in einem Feld, einem Element und einem Tupelteil.
+class U {
+public:
+    static void clear(mut string? x) { x = null; }
+    static void passOn(mut string? x) { U::clear(mut x); }
+    static void clearNumber(mut i64? x) { x = null; }
+    static void leave(mut string? x) { }
+    static void give(mut string? x) { x = "new"; }
+    static void inner<T>(mut T x, Func<mut T, void> f) { f(mut x); }
+    static void outer<T>(mut T x, Func<mut T, void> f) { U::inner(mut x, f); }
+    static string show(string? x) { return x ?? "null"; }
+}
+
+class H {
+public:
+    string? s = null;
+}
+
+i32 main(string[] args) {
+    string a = "a" + args.length.toString();
+    string? s = a;
+    U::clear(mut s);
+    print("direct " + U::show(s));
+    s = a;
+    U::passOn(mut s);
+    print("passed on " + U::show(s));
+    s = a;
+    U::inner(mut s, (mut string? q) => { q = null; });
+    print("generic " + U::show(s));
+    s = a;
+    U::outer(mut s, (mut string? q) => { q = null; });
+    print("generic twice " + U::show(s));
+    H h = new H();
+    h.s = a;
+    U::clear(mut h.s);
+    print("field " + U::show(h.s));
+    string?[] v = [a];
+    if (v[0] != null) { U::clear(mut v[0]); }
+    print("element " + U::show(v[0]));
+    (string?, i64) t = (a, 1);
+    if (t.0 != null) { U::clear(mut t.0); }
+    print("part " + U::show(t.0) + " " + t.1.toString());
+    s = a;
+    {
+        ref mut string? r = mut s;
+        r = a;
+        U::clear(mut r);
+    }
+    print("borrow " + U::show(s));
+    i64? n = args.length;
+    U::clearNumber(mut n);
+    print("number " + (n == null ? "null" : "set"));
+    s = a;
+    U::leave(mut s);
+    print("kept " + U::show(s));
+    U::give(mut s);
+    print("set " + U::show(s));
+    return 0;
+}

@@ -4,6 +4,7 @@ fix: c691997
 found: audit report
 tests: ch08_statements/runtime/l28_assign_with_update_on_right
 shows: output
+tool: forms
 cause: cellEnd() also closed the cell of the outer target, so a[0] = a[1]++ on a compact element was lost.
 
 --- cres-compiler/src/compiler/gen/CGen.cres

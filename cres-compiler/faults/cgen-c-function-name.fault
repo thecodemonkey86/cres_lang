@@ -4,6 +4,7 @@ fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
 tests: ch15_c_interop/runtime/l58_symbols_named_like_the_runtime
 shows: build
+tool: ffi
 cause: The generated code declared a C function under its own name, which clashes when the runtime uses the name for a type or a macro (rv, ST_OK).
 
 --- cres-compiler/src/compiler/gen/CGen.cres

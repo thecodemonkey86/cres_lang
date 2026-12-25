@@ -4,6 +4,7 @@ fix: 2026-12-24
 found: work on the deep review of 23bc288 (24.12.2026)
 tests: ch07_classes/runtime/l56_comparison_of_elements_locks_objects
 shows: output
+tool: forms
 cause: equals, compareTo and hash called through a type parameter on an element did not lock the shared object behind it, so the method could release the field it was reading.
 
 --- cres-compiler/src/compiler/gen/CGen.cres

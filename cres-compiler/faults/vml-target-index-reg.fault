@@ -4,6 +4,7 @@ fix: cedc0ce
 found: fuzz_mut.py
 tests: ch08_statements/runtime/l28_assign_with_update_on_right
 shows: output
+tool: forms
 cause: The index of an element target stayed the variable's register; a[i] = i++ wrote into another element.
 note: The historic fix (keepIndex) is dead since d6884d9; the fault is put back on the path that replaced it.
 

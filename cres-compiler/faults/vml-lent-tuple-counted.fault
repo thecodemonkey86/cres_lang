@@ -4,7 +4,7 @@ fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
 tests: ch05_ownership/runtime/l177_ref_mut_to_tuple_with_owner
 shows: output
-tool: fuzz
+tool: forms
 cause: The register of ref mut to a tuple with an owned part counted as a second owner: the check of the invariants (T-4.5) reported I-1 for a correct program.
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres

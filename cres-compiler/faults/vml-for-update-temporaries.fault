@@ -4,6 +4,7 @@ fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
 tests: ch08_statements/runtime/l180_for_update_temporaries
 shows: output
+tool: forms
 cause: The temporary values of the update part of a for loop were forgotten instead of released.
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres

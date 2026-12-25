@@ -4,8 +4,15 @@ implementations.
     python cres-compiler/fuzz_lang.py [--seeds N] [--first S] [-j N] [--exe CRESCC]
                                       [--cresc CRESC] [--native K] [--sanitize KIND]
                                       [--no-cresc] [--no-reduce] [--max-time SECONDS]
-                                      [--keep DIR] [--variants] [--stats] [-v]
-    python cres-compiler/fuzz_lang.py --show SEED
+                                      [--keep DIR] [--variants] [--stats] [-v] [--same EXE]
+                                      [--build LIST] [--stop] [--skip-splice PATTERN]
+                                      [--profile NAME]
+    python cres-compiler/fuzz_lang.py --show SEED [--profile NAME]
+
+--profile takes another generator for the same comparison: `alias` (this one, with a value and a
+second way to reach it or change it in every step; --native 1), `forms` (fuzz_forms.py: the forms
+behind the catalogue of old faults, cres-compiler/faults; --native 1), `threads` (fuzz_threads.py),
+`world` (fuzz_world.py: files), `packages` (fuzz_packages.py) and `ffi` (fuzz_ffi.py: C and C++).
 
 --variants also writes each accepted program in the forms of cres-grammar/tools/variants.py
 (parens, rename, order, fmt) and compares what cresi prints with the original.
@@ -32,12 +39,24 @@ Checked per seed:
              --sanitize KIND under CRES_SANITIZE=KIND; each against the interpreter
 
 A run longer than 10 s (60 s with --profile ffi, whose first run also builds the C or C++
-library; 900 s for a native build) is a finding, not a skipped case. For every
+library, and with --profile forms, whose programs also call until the stack ends; 900 s for a
+native build) is a finding, not a skipped case. For every
 finding the program is reduced with reduce.py to the smallest one that still shows the same
 kind of finding and written to --keep (default cres-compiler/build/fuzz/lang) with the seed.
 --stats prints how many programs were accepted, the rules of the rejected ones and how often
 each building block occurred. --max-time starts no seed after so many seconds; every 25 seeds
 a line reports the progress. Exit code 0 if there is no finding.
+
+For faults.py: --same EXE builds a program natively only in the modes whose C code differs from what
+the crescc at EXE generates (unchanged.py; without the variants NOCOMPACT and NOSPEC), and leaves out
+what cannot differ then: cresi and
+cresc if cresi next to both is the same file, the messages of cresc if crescc is the same file.
+--build LIST (such as native:debug,sanitize:debug,native:release) then builds one variant of each such
+program, by turns: building costs the most, and another program shows more than the same one again.
+Without --same it builds all variants of LIST and no other (faults.py checks a finding that way
+with today's crescc).
+--stop starts no seed after the first finding. --skip-splice PATTERN (also several times) splices no
+conformance test whose path contains PATTERN; the other programs stay as they are.
 """
 
 import collections
@@ -50,6 +69,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor
@@ -60,12 +80,16 @@ ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 import fuzz_mut as fm  # noqa: E402
 import reduce as red  # noqa: E402
+import unchanged  # noqa: E402
 
 WIN = sys.platform == "win32"
 VCVARS = r"C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat"
 RUN_TIMEOUT = 10
-RUN_TIMEOUT_FFI = 60
+RUN_TIMEOUT_LONG = 60    # ffi builds its library in the first run, forms has calls until the stack ends
 BUILD_TIMEOUT = 900
+# Windows konnte den Prozess nicht starten (die Maschine ist überlastet oder die Sitzung endet): kein
+# Befund über das Programm
+DLL_INIT_FAILED = 0xC0000142
 
 
 # ---------------------------------------------------------------- types
@@ -3398,6 +3422,7 @@ SPLICE_USING = re.compile(r"^using (cres\.(?:core|collections|text|fmt)\.\w+);$"
 SPLICE_LONG = re.compile(r"; \w+ <=? [1-9]\d{5,}\b")
 SPLICE_MAIN = "i32 main(string[] args) {"
 SPLICE_EVERY = 4
+SPLICE_SKIP = []
 _splice_pool = None
 
 
@@ -3443,7 +3468,7 @@ def splice_pool():
             except ValueError:
                 continue
             names = SPLICE_DECL.findall("\n".join(rest))
-            pool.append((path.name, usings, "\n".join(rest[:at]).strip("\n"), "\n".join(rest[at + 1:end]),
+            pool.append((path.relative_to(ROOT / "conformance").as_posix(), usings, "\n".join(rest[:at]).strip("\n"), "\n".join(rest[at + 1:end]),
                          "\n".join(rest[end + 1:]).strip("\n"), names))
     _splice_pool = pool
     return pool
@@ -3458,6 +3483,8 @@ def splice(text, seed):
         return text, None
     rng = random.Random(seed * 7919 + 53)
     name, usings, before, body, behind, names = pool[rng.randrange(len(pool))]
+    if any(p in name for p in SPLICE_SKIP):
+        return text, None
     prefix = f"T{seed % 1000}x"
     new = {n: prefix + n for n in names}
 
@@ -3493,7 +3520,7 @@ PROFILE = "default"
 # Projekts mit cres.yaml (Pakete, C-Quellen). WORLD_PROFILES laufen je Lauf in einem eigenen leeren
 # Arbeitsverzeichnis, dessen Dateibaum am Ende zur verglichenen Ausgabe gehört.
 PROFILE_MODULES = {"threads": "fuzz_threads", "world": "fuzz_world", "packages": "fuzz_packages",
-                   "ffi": "fuzz_ffi"}
+                   "ffi": "fuzz_ffi", "forms": "fuzz_forms"}
 PROFILES = ("default", "alias") + tuple(PROFILE_MODULES)
 WORLD_PROFILES = ("world",)
 
@@ -3540,9 +3567,11 @@ class Runner:
         self.world = False
         self.sanitize = sanitize
         self.native_every = native_every
+        self.same = None
+        self.build = []
         self.tools = fm.Tools(exe, cresc, None, False, False)
         self.env = dict(os.environ)
-        self.run_timeout = RUN_TIMEOUT_FFI if PROFILE == "ffi" else RUN_TIMEOUT
+        self.run_timeout = RUN_TIMEOUT_LONG if PROFILE in ("ffi", "forms") else RUN_TIMEOUT
         if native_every and WIN and not os.environ.get("CRES_CC") and shutil.which("cl") is None:
             self.env.update(msvc_env())
 
@@ -3551,10 +3580,16 @@ class Runner:
         env = dict(self.env)
         if extra:
             env.update(extra)
-        try:
-            p = subprocess.run(args, cwd=cwd, env=env, input=b"", capture_output=True, timeout=timeout)
-        except subprocess.TimeoutExpired:
-            return "timeout", "", ""
+        for attempt in range(4):
+            try:
+                p = subprocess.run(args, cwd=cwd, env=env, input=b"", capture_output=True, timeout=timeout)
+            except subprocess.TimeoutExpired:
+                return "timeout", "", ""
+            if p.returncode != DLL_INIT_FAILED:
+                break
+            time.sleep(2 ** attempt)
+        else:
+            raise OSError(f"Windows could not start {args[0]} (0xc0000142)")
         return (p.returncode, p.stdout.decode("utf-8", "replace").replace("\r\n", "\n"),
                 p.stderr.decode("utf-8", "replace").replace("\r\n", "\n"))
 
@@ -3566,7 +3601,8 @@ class Runner:
         if c:
             return [fm.finding("crash" if c != "hang" else "hang", f"crescc diagnose: {c}", fm.tail(b))], False, []
         errors = [d for d in fm.diags(b[1]) if d[0] == "error"]
-        if self.cresc:
+        # --same: derselbe Prüfer wie heute, dessen Meldungen schon mit cresc verglichen sind
+        if self.cresc and not (self.same and self.same.compiler_same):
             a = self.run([self.cresc, "diagnose", str(fm.STD), str(src)], work)
             c = fm.crash_of(a)
             if c:
@@ -3579,6 +3615,21 @@ class Runner:
         if self.sanitize:
             v.append(("sanitize", {"CRES_SANITIZE": self.sanitize}))
         return v
+
+    def changed_variants(self, src):
+        """--same: the native variants (name, mode) with other C code than the build to compare with;
+        without nocompact and nospec, whose two further translations would cost more than they show"""
+        out = set()
+        for mode in ("debug", "release"):
+            if not self.same.native(src, mode == "release", self.env):
+                out.add(("native", mode))
+                if self.sanitize:
+                    out.add(("sanitize", mode))
+        turn = [v for v in self.build if v in out]
+        if turn:
+            # by the text of the program, so that a seed always builds the same variant
+            return {turn[int(unchanged.input_digest(src)[:8], 16) % len(turn)]}
+        return out
 
     def run_world(self, args, work, name, extra=None, timeout=None):
         """M60: ein Lauf in einem eigenen leeren Verzeichnis; der Dateibaum danach (Pfade, Größen
@@ -3594,7 +3645,18 @@ class Runner:
         return (r[0], r[1] + tree_text(cwd), r[2])
 
     def outcomes(self, src, work, native, only=None):
+        """The result of every variant: {(name, mode): (exit code, output, error output)}. A program with
+        the line `// runs: N` also runs with the arguments 1 to N, one part of it each; their results
+        have the number as a third part of the key. Starting costs little against building, so the
+        native variants run all of them, cresi where another one needs it, cresc in debug mode. The first
+        run that hangs ends it: that is the finding, and each further one would wait for its limit too."""
         res = {}
+
+        def hangs(key, r):
+            res[key] = r
+            return r[0] == "timeout"
+
+        runs = extra_runs(src)
         for mode in ("debug", "release"):
             rel = ["--release"] if mode == "release" else []
 
@@ -3602,7 +3664,11 @@ class Runner:
                 return only is None or (name, mode) in only
 
             if want("interp"):
-                res[("interp", mode)] = self.run_world([self.exe, "run", "--interp", *rel, str(src)], work, "interp" + mode)
+                if hangs(("interp", mode), self.run_world([self.exe, "run", "--interp", *rel, str(src)], work, "interp" + mode)):
+                    return res
+                for n in runs if native or mode == "debug" else ():
+                    if hangs(("interp", mode, n), self.run_world([self.exe, "run", "--interp", *rel, str(src), "--", str(n)], work, "interp" + mode)):
+                        return res
             # a second run of the same implementation shows output that depends on something
             # undetermined; it also checks the invariants of the runtime (cresi in debug mode,
             # cresc in release mode)
@@ -3610,7 +3676,11 @@ class Runner:
                 res[("again", mode)] = self.run_world([self.exe, "run", "--interp", "--check-invariants", str(src)], work, "again")
             if self.cresc and want("cresc"):
                 inv = ["--check-invariants"] if mode == "release" else []
-                res[("cresc", mode)] = self.run_world([self.cresc, "run", *rel, *inv, str(src)], work, "cresc" + mode)
+                if hangs(("cresc", mode), self.run_world([self.cresc, "run", *rel, *inv, str(src)], work, "cresc" + mode)):
+                    return res
+                for n in runs if mode == "debug" else ():
+                    if hangs(("cresc", mode, n), self.run_world([self.cresc, "run", str(src), "--", str(n)], work, "cresc" + mode)):
+                        return res
             if not native:
                 continue
             for name, extra in self.native_variants():
@@ -3622,17 +3692,32 @@ class Runner:
                 if built[0] == "timeout":
                     res[(name, mode)] = ("timeout", "", "build")
                 elif built[0] != 0:
-                    res[(name, mode)] = ("build failed", "", (built[1] + built[2]).strip()[:3000])
+                    text = (built[1] + built[2]).strip()
+                    if "Cannot start the C" in text:
+                        # no C or C++ compiler (the profile ffi also writes C++ sources): no finding
+                        raise RuntimeError(text)
+                    res[(name, mode)] = ("build failed", "", text[:3000])
                 else:
                     res[(name, mode)] = self.run_world([str(exe)], work, name + mode, extra)
+                    for n in runs:
+                        res[(name, mode, n)] = self.run_world([str(exe), str(n)], work, name + mode, extra)
         return res
+
+
+def extra_runs(src):
+    """The arguments a program wants to be run with besides the run without (`// runs: N`)."""
+    if not Path(src).is_file():
+        return ()
+    m = re.match(r"// runs: ([0-9]+)$", Path(src).read_text(encoding="utf-8").split("\n", 1)[0].rstrip("\r"))
+    return range(1, int(m.group(1)) + 1) if m else ()
 
 
 def differences(res):
     """Findings from the results per variant; the reference is the interpreter in the same mode."""
     out = []
-    for (name, mode), r in sorted(res.items()):
-        ref = res.get(("interp", mode))
+    for key, r in sorted(res.items()):
+        name, mode = key[0], key[1] + "".join(f", run {n}" for n in key[2:])
+        ref = res.get(("interp", *key[1:]))
         if name == "interp":
             if r[0] == "timeout":
                 out.append(fm.finding("hang", f"cresi ({mode})"))
@@ -3750,10 +3835,21 @@ def examine(runner, text, native):
     work = tempfile.mkdtemp(prefix="fuzz-lang-")
     try:
         src = write_program(text, work)
+        only = None
+        if runner.same is not None:
+            changed = runner.changed_variants(src) if native else set()
+            if runner.same.cresi_same:
+                if not changed:
+                    return [], True, []
+                only = changed | {("interp", mode) for _, mode in changed}
+            else:
+                only = changed | {(name, mode) for name in ("interp", "again", "cresc") for mode in ("debug", "release")}
+        elif runner.build:
+            only = {*runner.build, *((name, mode) for name in ("interp", "again", "cresc") for mode in ("debug", "release"))}
         found, accepted, rules = runner.diagnose(src, work)
         if found or not accepted:
             return found, accepted, rules
-        found = differences(runner.outcomes(src, work, native))
+        found = differences(runner.outcomes(src, work, native, only))
         if runner.variants and not found and isinstance(text, str):
             found = variant_differences(runner, text, src, work)
         return found, True, []
@@ -3791,10 +3887,15 @@ def main():
     jobs = int(opt("-j", str(max(1, min(16, os.cpu_count() or 4)))))
     exe = Path(opt("--exe", str(fm.DEFAULT_EXE))).resolve()
     cresc = Path(opt("--cresc", str(fm.DEFAULT_CRESC))).resolve()
-    native_every = int(opt("--native", "1" if PROFILE == "alias" else "5"))
+    native_every = int(opt("--native", "1" if PROFILE in ("alias", "forms") else "5"))
     sanitize = opt("--sanitize", "")
     keep = Path(opt("--keep", str(HERE / "build" / "fuzz" / "lang"))).resolve()
     max_time = float(opt("--max-time", "0"))
+    same = opt("--same", None)
+    build = [tuple(v.split(":")) for v in opt("--build", "").split(",") if v]
+    while (skip := opt("--skip-splice", None)) is not None:
+        SPLICE_SKIP.append(skip)
+    stop = flag("--stop")
     use_cresc = not flag("--no-cresc") and cresc.exists()
     reduce_found = not flag("--no-reduce")
     with_variants = flag("--variants")
@@ -3806,18 +3907,35 @@ def main():
         tool_error(f"{exe} was not found. Build crescc with the bootstrap script first.")
     if not exe.with_name("cresi" + exe.suffix).is_file():
         tool_error(f"{exe.with_name('cresi' + exe.suffix)} was not found: the programs run in cresi next to crescc.")
+    if PROFILE == "forms" and "thread" in sanitize:
+        # the call stack that ThreadSanitizer keeps for itself ends at 65,536 calls, and programs of
+        # this profile call until the stack of the thread ends
+        tool_error("--profile forms starts no threads and cannot run under ThreadSanitizer.")
     runner = Runner(exe, cresc if use_cresc else None, sanitize, native_every)
     runner.variants = with_variants
     runner.world = PROFILE in WORLD_PROFILES
+    if same is not None:
+        if not Path(same).is_file():
+            tool_error(f"{same} was not found.")
+        runner.same = unchanged.Unchanged(exe, Path(same).resolve())
+    runner.build = build
     started = time.monotonic()
     deadline = started + max_time if max_time > 0 else None
 
+    hit = threading.Event()
+
     def one(seed):
-        if deadline is not None and time.monotonic() > deadline:
+        if deadline is not None and time.monotonic() > deadline or stop and hit.is_set():
             return seed, None
         text, used = generate(seed)
         native = bool(native_every) and seed % native_every == 0
         found, accepted, rules = examine(runner, text, native)
+        if found and stop:
+            hit.set()
+        if found and not reduce_found:
+            keep.mkdir(parents=True, exist_ok=True)
+            (keep / f"seed{seed}.cres").write_text(program_text(text), encoding="utf-8", newline="")
+            (keep / f"seed{seed}.txt").write_text("\n".join(fm.key_of(f) + "\n" + f.detail for f in found) + "\n", encoding="utf-8")
         if found and reduce_found:
             key = fm.key_of(found[0])
             # nur ein wiederholbarer Befund wird verkleinert und gemeldet
@@ -3874,7 +3992,9 @@ def main():
         print("building blocks (programs that contain it, occurrences):")
         for name, n in sorted(in_programs.items(), key=lambda kv: -kv[1]):
             print(f"  {name:22} {n:6} {blocks[name]:8}")
-    rest = f"; {skipped} not started (--max-time {max_time:g} s)" if skipped else ""
+    rest = f"; {skipped} not started ({'--stop' if hit.is_set() else f'--max-time {max_time:g} s'})" if skipped else ""
+    if runner.same is not None and not runner.same.compiler_same:
+        rest += f"; {runner.same.changed} of {runner.same.asked} C programs changed (--same)"
     names = "cresi" + (", cresc" if runner.cresc else "") + (f", native every {native_every}" if native_every else "") \
         + (f", sanitize {sanitize}" if sanitize else "")
     per = ", ".join(f"{k} {n}" for k, n in sorted(kinds.items())) or "none"

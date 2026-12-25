@@ -4,7 +4,7 @@ fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
 tests: ch10_lambdas/runtime/l18_captured_type_parameter_as_mut_argument
 shows: output
-tool: operands
+tool: forms
 cause: In generic code a mut argument of type T was a place only as a variable in a register: from a captured variable the final value was lost.
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres
