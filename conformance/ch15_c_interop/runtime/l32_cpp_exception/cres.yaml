@@ -1,0 +1,15 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.31
+# Erwartet: Ausgabe "7\nfrei"; Exit-Code 2; Fehlerausgabe enthält "NativeError: A C++ exception left tthrow_run: no shape 1"
+# Eine C++-Exception, die eine Funktion verlässt, ist ein Programmfehler: Kein catch fängt sie,
+# Destruktoren laufen.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativeLibraries:
+  - name: tthrow
+    sources: [native/throw.cpp]

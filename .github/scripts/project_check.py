@@ -1115,3 +1115,41 @@ def check_cached_libraries(crescc, work):
     need(entries()[0] == 0, "entries after cache clean", entries())
     expect([crescc, "run", "--interp", apps[1]], 0, out="6\n", err="", env=env)
     print("cache: C libraries are counted, go by their last use and with cache clean; other files next to them stay")
+
+    # two projects with a library of the same name: their files are named after the project as well
+    env = {"CRES_BUILD_CACHE": work / "cache2"}
+    twins = ROOT / "conformance/ch15_c_interop/runtime/l40_library_name_in_two_projects_shared"
+    expect([crescc, "run", "--interp", twins], 0, out="11 22\n", err="", env=env)
+    need(entries()[0] == 2, "cache info with two libraries of the same name", entries())
+    expect([crescc, "cache", "clean"], 0, env=env)
+    left = [p.relative_to(work).as_posix() for p in (work / "cache2").rglob("*") if p.is_file()]
+    need(not left, "files after cache clean, two libraries of the same name", left)
+
+    # without a cache nothing is left in the current directory
+    (work / "empty").mkdir()
+    expect([crescc, "run", "--interp", apps[0]], 0, out="5\n", err="", cwd=work / "empty", env={"CRES_BUILD_CACHE": "off"})
+    need(not list((work / "empty").iterdir()), "CRES_BUILD_CACHE=off left files", list((work / "empty").iterdir()))
+
+    # another environment of the C compiler builds the library again in the same directory (T-8.4); Windows
+    # cannot replace a library that a program is using, and the old one must not run instead
+    app = work / "waits"
+    write(app / "cres.yaml", project("waits", "native: true\nnativeLibraries:\n  - name: tiny\n    sources: [c/tiny.c]\n    shared: true\n"))
+    write(app / "c/tiny.c", "#ifndef TINY\n#define TINY 1\n#endif\nlong long tiny(long long x) { return x + TINY; }\n")
+    write(app / "src/main.cres", 'using cres.io.Console;\n\nextern("tiny") class C {\npublic:\n    static i64 tiny(i64 x);\n}\n\n'
+          'i32 main(string[] args) {\n    print(C::tiny(5).toString());\n    if (args.length > 0) {\n'
+          '        discard Console::readLine();\n    }\n    return 0;\n}\n')
+    write(work / "with/tiny.h", "")
+    changed = dict(env, CL="/DTINY=7") if WINDOWS else dict(env, CPATH=work / "with")
+    first = subprocess.Popen([str(crescc), "run", "--interp", str(app), "wait"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             env=dict(os.environ, **{k: str(v) for k, v in env.items()}))
+    try:
+        need(first.stdout.readline().strip() == b"6", "the waiting program")
+        if WINDOWS:
+            expect([crescc, "run", "--interp", app], 1, "Cannot replace", "a running program may still use it", env=changed)
+        else:
+            expect([crescc, "run", "--interp", app], 0, out="6\n", err="", env=changed)
+    finally:
+        first.communicate(b"\n", timeout=60)
+    need(first.returncode == 0, "the waiting program", first.returncode)
+    expect([crescc, "run", "--interp", app], 0, out="12\n" if WINDOWS else "6\n", err="", env=changed)
+    print("cache: libraries of the same name, no cache, and a library in use while the environment changes")

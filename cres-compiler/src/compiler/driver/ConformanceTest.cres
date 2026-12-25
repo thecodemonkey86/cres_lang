@@ -307,6 +307,10 @@ private:
         for (i64 mode = 0; mode < 2; mode++) {
             try {
                 string? built = build(u.path, mode == 1);
+                if (tc.binDirs.length > 0) {
+                    // Die DLLs aus binPaths fände der Elternprozess nicht: Er baut selbst (R-15.32)
+                    return;
+                }
                 if (built != null) {
                     string dir = Path::join(prebuilt, index.toString() + "-" + (mode == 0 ? "debug" : "release"));
                     Dir::create(dir);
@@ -993,6 +997,7 @@ private:
         // und Binden). Eigener Schlüssel, weil crescc test auch im Releasemodus mit /O1 baut.
         // M35: vorher Bibliotheken mit sources bauen (R-15.20)
         (string[] builtItems, string[] builtMarks) = tc.prepareNative(ws, false, mut cache, work);
+        tc.useBinDirs();
         (string[] natNames, string[] natDirs) = tc.nativeLibs(ws);
         beside = [];
         for (string lib : tc.sharedLibs) {

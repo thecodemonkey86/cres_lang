@@ -467,20 +467,14 @@ impl Interp {
                 // R-13.97: die erste Frage lädt die optionale Bibliothek (R-15.22)
                 let lib = text(args, 0);
                 let natives = self.w.st().natives.clone();
-                let Some(ok) = natives.as_ref().and_then(|n| n.optional(self.p, &lib)) else {
+                let Some(answer) = natives.as_ref().and_then(|n| n.ask(self.p, &lib)) else {
                     return Err(self.fatal("NativeError", format!("\"{lib}\" is not an optional C library of this program")));
                 };
-                let natives = natives.unwrap();
-                Ok(match name {
-                    "cres.native.NativeLibrary.isAvailable" => Value::Bool(ok),
-                    "cres.native.NativeLibrary.problem" => match natives.problem(&lib) {
-                        Some(m) if !ok => Value::Str(Rc::from(m.as_str())),
-                        _ => Value::Null,
-                    },
-                    _ => match natives.file(&lib) {
-                        Some(f) if ok => Value::Str(Rc::from(f.as_str())),
-                        _ => Value::Null,
-                    },
+                Ok(match (name, answer) {
+                    ("cres.native.NativeLibrary.isAvailable", a) => Value::Bool(a.is_ok()),
+                    ("cres.native.NativeLibrary.problem", Err(m)) => Value::Str(Rc::from(m.as_str())),
+                    ("cres.native.NativeLibrary.file", Ok(f)) => Value::Str(Rc::from(f.as_str())),
+                    _ => Value::Null,
                 })
             }
             n if n.starts_with("cres.native.Native.") => {

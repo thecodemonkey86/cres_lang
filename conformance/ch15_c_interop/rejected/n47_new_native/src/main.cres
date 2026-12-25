@@ -1,0 +1,6 @@
+using cres.native.Native;
+
+i32 main(string[] args) {
+    Native n = new Native(); // FEHLER
+    return 0;
+}

@@ -1,0 +1,6 @@
+using cres.native.NativeLibrary;
+
+i32 main(string[] args) {
+    NativeLibrary n = new NativeLibrary(); // FEHLER
+    return 0;
+}

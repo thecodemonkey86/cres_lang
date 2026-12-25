@@ -1272,7 +1272,7 @@ public:
 }
 ```
 
-`name` is the name from `extern("…")` of a library that is listed in `nativeLibraries` with `optional: true`. Each of the three methods loads the library if the program has not tried that yet. `isAvailable` tells whether it is loaded and every declared symbol was found. `problem` otherwise returns the message (the library is missing, or which symbol is missing) and `null` if it is available. `file` returns the loaded file and `null` if it is not available. A name that names no optional library of the program is a program error (`NativeError`). Like everything in `cres.native` the class requires `native: true` (R-15.18).
+`name` is the name from `extern("…")` of a library that is listed in `nativeLibraries` with `optional: true`. Each of the three methods loads the library if the program has not tried that yet. `isAvailable` tells whether it is loaded and every declared symbol was found. `problem` otherwise returns the message (the library is missing, or which symbol is missing) and `null` if it is available. `file` returns the loaded file and `null` if it is not available. If several projects describe an optional library with this name (R-15.19), the name is available if every one of them is. `file` then returns the file of the first one, and `problem` otherwise the message of the first one that is not available; the dependencies of a project come before the project itself (added on 25.12.2026). A name that names no optional library of the program is a program error (`NativeError`). Like everything in `cres.native` the class requires `native: true` (R-15.18).
 
 ## 29. Basic functions (extension)
 

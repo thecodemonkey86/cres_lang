@@ -1,0 +1,17 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.19
+# Erwartet (debug): Exit-Code 2; Fehlerausgabe enthält "NativeError"
+# Erwartet (release): Fehler beim Bauen
+# Das Programm hat keinen Eintrag für tutil: Es meint die Bibliothek des Systems, die es nicht gibt,
+# nicht die gleichnamige der Abhängigkeit, obwohl diese dieselbe Funktion enthält.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+dependencies:
+  - name: acme.one
+    path: one
+    allowNative: true

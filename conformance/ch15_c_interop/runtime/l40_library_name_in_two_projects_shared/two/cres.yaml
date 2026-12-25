@@ -1,0 +1,10 @@
+name: acme.two
+version: 1.0.0
+type: library
+sources:
+  - src
+native: true
+nativeLibraries:
+  - name: util
+    sources: [native/util.c]
+    shared: true

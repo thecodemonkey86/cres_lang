@@ -1,0 +1,14 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.31, R-15.10
+# Erwartet: Ausgabe "vorher\nfrei"; Exit-Code 2; Fehlerausgabe enthält "NativeError: A C++ exception left tfree_free: cannot close"
+# Auch die Freigabefunktion eines Handles kann eine C++-Exception verlassen.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativeLibraries:
+  - name: tfree
+    sources: [native/free.cc]

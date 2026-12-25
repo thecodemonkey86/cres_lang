@@ -1,0 +1,18 @@
+package acme.other;
+
+extern("util") class Util {
+public:
+    static i32 abs(i32 x);
+}
+
+extern("gone") class Gone {
+public:
+    static i32 gone(i32 x);
+}
+
+export class Other {
+public:
+    static i32 abs(i32 x) {
+        return Util::abs(x) + (x > 100 ? Gone::gone(x) : 0);
+    }
+}

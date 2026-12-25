@@ -1,0 +1,16 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.31, R-15.28
+# Erwartet: Ausgabe "~Local\n12\nRückruf\n~Local"; Exit-Code 2; Fehlerausgabe enthält "NativeError: An exception left a callback from C: Exception: innen"
+# Ein Rückruf aus C++. Scheitert er, liefert er 0; wirft C++ danach selbst, bleibt der erste Fehler
+# der gemeldete. Der Destruktor des lokalen Objekts in C++ läuft.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativeLibraries:
+  - name: tcall
+    sources: [native/call.cpp]
+    shared: true

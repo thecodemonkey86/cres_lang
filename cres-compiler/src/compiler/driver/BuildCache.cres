@@ -271,15 +271,22 @@ public:
         return e.kind == FileType::Directory && BuildCache::isHex(e.name, 16);
     }
 
-    // Eine Datei, die Toolchain::nativeShared in den Ordner der Bibliothek lib legt
+    // Eine Datei, die Toolchain::nativeShared in den Ordner der Bibliothek lib legt. Sie heißt nach
+    // NativeLib.stem: lib oder, wenn zwei Projekte den Namen verwenden, lib-PROJEKT
     static bool ownLibraryFile(DirEntry e, string lib) {
         if (e.kind != FileType::File) {
             return false;
         }
-        for (string name : ["key.txt", lib + ".dll", lib + ".lib", "lib" + lib + ".so", "lib" + lib + ".dylib"]) {
-            if (e.name == name) {
-                return true;
+        if (e.name == "key.txt") {
+            return true;
+        }
+        for (string end : [".key.txt", ".dll", ".lib", ".so", ".dylib"]) {
+            if (!e.name.endsWith(end)) {
+                continue;
             }
+            string start = end == ".so" || end == ".dylib" ? "lib" + lib : lib;
+            string stem = e.name.substring(0, e.name.length - end.length);
+            return (stem == start && end != ".key.txt") || stem.startsWith(start + "-");
         }
         return e.name.startsWith(".cres-save-") && e.name.endsWith(".tmp");
     }

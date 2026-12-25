@@ -1,0 +1,19 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.30, R-15.20
+# Erwartet: Ausgabe "first 1\nsecond 2\nfirst 2"; Exit-Code 0
+# Zwei gemeinsam genutzte C++-Bibliotheken haben je eine Klasse Part mit denselben Namen für
+# Member und Objekte: Jede verwendet ihre eigene, auch wenn beide in einem Prozess geladen sind.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativeLibraries:
+  - name: tfirst
+    sources: [native/first.cpp]
+    shared: true
+  - name: tsecond
+    sources: [native/second.cpp]
+    shared: true

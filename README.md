@@ -238,7 +238,7 @@ cres-compiler/build/crescc build --release -o hello-app hello
 ./hello-app Ada
 ```
 
-`crescc` calls `cc` on Linux and `cl` on Windows. On Windows, run it from a Developer Command Prompt so that `cl` is on `PATH`. Set `CRES_CC` to choose another C compiler, such as `gcc` or `clang`. `--release` selects Cres release semantics and optimizes the C code; without it, the program has Cres debug semantics. Use `crescc run --interp --release` to try release semantics in the interpreter.
+`crescc` calls `cc` on Linux and `cl` on Windows. On Windows, run it from a Developer Command Prompt so that `cl` is on `PATH`. Set `CRES_CC` to choose another C compiler, such as `gcc` or `clang`. A library can bring C++ sources as well; `CRES_CXX` chooses their compiler outside of MSVC, by default the one that matches `CRES_CC`. `--release` selects Cres release semantics and optimizes the C code; without it, the program has Cres debug semantics. Use `crescc run --interp --release` to try release semantics in the interpreter.
 
 After `PATH`, `crescc run` passes words that do not begin with `-` to the program; anything else for the program goes after `--`. `build` and `run` print warnings on standard error. `build` only replaces a program or an empty file, never a source file. `crescc`, `cresi` and `cresc` show their usage with `--help` and their version with `--version`.
 

@@ -1,0 +1,23 @@
+using cres.sync.Thread;
+
+extern("twait") class C {
+public:
+    static void twait_ms(i32 ms);
+    static i64 twait_call(Func<i64, i64> f);
+}
+
+i32 main(string[] args) {
+    print("vorher");
+    Thread sleeper = Thread::spawn(own () => {
+        C::twait_ms(3000);
+    });
+    Thread t = Thread::spawn(own () => {
+        i64 r = C::twait_call((i64 x) => {
+            throw new Exception("innen");
+        });
+    });
+    t.join();
+    sleeper.join();
+    print("nicht erreicht");
+    return 0;
+}

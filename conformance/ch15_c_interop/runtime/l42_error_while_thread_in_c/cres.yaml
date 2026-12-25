@@ -1,0 +1,15 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-16.6, R-15.28
+# Erwartet: Ausgabe "vorher"; Exit-Code 2; Fehlerausgabe enthält "NativeError: An exception left a callback from C: Exception: innen"
+# Ein Programmfehler beendet das Programm, auch wenn ein Thread noch in C-Code steckt. Der Fehler
+# stammt hier selbst von einem Thread: Dessen Rückruf ist gescheitert.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativeLibraries:
+  - name: twait
+    sources: [native/wait.c]

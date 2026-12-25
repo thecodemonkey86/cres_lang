@@ -9,6 +9,7 @@ using cres.collections.Set;
 using compiler.syntax.Node;
 using compiler.project.Workspace;
 using compiler.project.Project;
+using compiler.project.NativeLib;
 using compiler.project.ProjectKind;
 using compiler.project.SourceFile;
 using compiler.project.Diag;
@@ -3438,10 +3439,14 @@ public:
         if (Program::hasString(C_KEYWORDS, name)) {
             return "The C symbol " + name + " is a keyword of C";
         }
-        if (name == "main" || name.startsWith("rt_") || name.startsWith("rn_") || name.startsWith("cres_")) {
+        if (Program::reserved(name)) {
             return "The C symbol " + name + " is reserved: main and names that begin with rt_, rn_ or cres_ belong to the compiled program";
         }
         return "";
+    }
+
+    static bool reserved(string name) {
+        return name == "main" || name.startsWith("rt_") || name.startsWith("rn_") || name.startsWith("cres_");
     }
 
 private:
@@ -3526,7 +3531,7 @@ private:
             i32 fl = ws.files[file].unit.kids[defs[def].decl].kids[1].line;
             i32 fc = ws.files[file].unit.kids[defs[def].decl].kids[1].col;
             string problem = Program::symbolProblem(free);
-            string key = lib + "\n" + free;
+            string key = NativeLib::identity(ws, defs[def].project, lib) + "\n" + free;
             if (problem.length > 0) {
                 error(file, fl, fc, "R-15.3", problem);
             } else if (symbols.contains(key + "\nother")) {
@@ -3612,7 +3617,7 @@ private:
                 continue;
             }
             string sig = externSignature(T, defs[def].methods[i]);
-            string key = lib + "\n" + mname;
+            string key = NativeLib::identity(ws, defs[def].project, lib) + "\n" + mname;
             if (!isFreeFunction(T, defs[def].methods[i])) {
                 if (symbols.contains(key + "\nfree")) {
                     error(file, ml, mc, "R-15.3", Program::freeProblem(mname, lib));

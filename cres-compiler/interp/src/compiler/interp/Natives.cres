@@ -30,6 +30,8 @@ using cres.collections.Map;
 using cres.collections.Entry;
 using compiler.project.Workspace;
 using compiler.project.NativeLib;
+using compiler.project.NativeLibError;
+using compiler.project.CppGuard;
 using compiler.sema.Program;
 using compiler.sema.Types;
 using compiler.sema.TK;
@@ -924,10 +926,10 @@ public:
         return "lib" + lib + ".so";
     }
 
-    // Lädt die Bibliothek lib und löst die Symbole aller ihrer Deklarationen auf; liefert die
-    // Meldung eines Fehlers. Mit einem Eintrag in nativeLibraries: der Ordner der gebauten
-    // Bibliothek zuerst (R-15.20), die Dateinamen aus files der Reihe nach (R-15.21).
-    static string? loadLib(mut ByteRuntime it, string lib) {
+    // Lädt die Bibliothek mit der Kennung id (NativeLib::identity) und löst die Symbole aller ihrer
+    // Deklarationen auf; liefert die Meldung eines Fehlers. Mit einem Eintrag in nativeLibraries: der
+    // Ordner der gebauten Bibliothek zuerst (R-15.20), die Dateinamen aus files der Reihe nach (R-15.21).
+    static string? loadLib(mut ByteRuntime it, string id) {
         shared Checker c = it.c;
         shared Workspace ws = it.ws;
         shared World w = it.w;
@@ -939,24 +941,39 @@ public:
         }
         i64 handle = 0;
         for (i64 d = 0; d < c.p.defs.length; d++) {
-            if (!c.p.defs[d].isExtern || c.p.defs[d].extLib != lib) {
+            if (!c.p.defs[d].isExtern || libraryId(ws, c, d) != id) {
                 continue;
             }
+            string lib = c.p.defs[d].extLib;
+            i64 proj = c.p.defs[d].project;
+            i64 ni = NativeLib::find(ws.projects[proj], lib);
+            // R-15.31: aus C++ ruft Cres die Hüllen auf, die Exceptions fangen
+            string prefix = ni >= 0 && ws.projects[proj].nativeLibs[ni].hasCpp() ? "cres_cpp_" : "";
             if (handle == 0) {
                 // Ordner des Projekts mit der Deklaration, dann die des Programms (R-15.4)
-                i64 proj = c.p.defs[d].project;
                 string[] dirs = [];
                 string[] files = [];
-                i64 ni = NativeLib::find(ws.projects[proj], lib);
                 if (ni >= 0) {
                     if (ws.projects[proj].nativeLibs[ni].built()) {
                         // Bauen kann nur crescc; eine Bibliothek aus älteren Quellen zählt nicht
-                        string[] symbols = NativeLib::externSymbols(ws, proj, lib);
-                        string built = NativeLib::builtDir(ws.projects[proj].dir, lib, ws.projects[proj].nativeLibs[ni].version(symbols));
-                        if (!File::exists(Path::join(built, libFile(lib)))) {
+                        string built = "";
+                        try {
+                            string[] symbols = NativeLib::externSymbols(ws, proj, lib);
+                            string version = ws.projects[proj].nativeLibs[ni].version(symbols, CppGuard::text(ws, proj, ni));
+                            built = NativeLib::builtDir(ws.projects[proj].dir, lib, version);
+                        } catch (NativeLibError e) {
+                            return e.message;
+                        }
+                        string stem = ws.projects[proj].nativeLibs[ni].stem;
+                        if (!File::exists(Path::join(built, libFile(stem)))) {
                             return "The C library \"" + lib + "\" is not built from its current sources; crescc run --interp builds it";
                         }
                         dirs.push(built);
+                        files.push(libFile(stem));
+                        string? problem = useBinDirs(ws.projects[proj].nativeLibs[ni]);
+                        if (problem != null) {
+                            return problem;
+                        }
                     }
                     for (string f : ws.projects[proj].nativeLibs[ni].files) {
                         files.push(f);
@@ -994,11 +1011,11 @@ public:
                     }
                     return Native::lastError();
                 }
-                w.cFiles.put(lib, used);
+                w.cFiles.put(id, used);
             }
             string? free = c.p.defs[d].handleFree;
             if (free != null) {
-                i64 addr = Native::libSymbol(handle, free);
+                i64 addr = Native::libSymbol(handle, prefix + free);
                 if (addr == 0) {
                     return "Symbol " + free + " not found in C library \"" + lib + "\"";
                 }
@@ -1006,13 +1023,31 @@ public:
             } else {
                 for (i64 mi = 0; mi < c.p.defs[d].methods.length; mi++) {
                     string name = c.p.defs[d].methods[mi].name;
-                    i64 addr = Native::libSymbol(handle, name);
+                    i64 addr = Native::libSymbol(handle, prefix + name);
                     if (addr == 0) {
                         return "Symbol " + name + " not found in C library \"" + lib + "\"";
                     }
                     w.cFuncs.put(d.toString() + ":" + name, addr);
                 }
             }
+        }
+        return null;
+    }
+
+    static string libraryId(Workspace ws, Checker c, i64 d) {
+        return NativeLib::identity(ws, c.p.defs[d].project, c.p.defs[d].extLib);
+    }
+
+    // R-15.32: die Ordner aus binPaths vor PATH stellen (Windows); liefert die Meldung eines Fehlers
+    static string? useBinDirs(NativeLib n) {
+        if (Env::os() != Os::Windows || n.binPaths.length == 0) {
+            return null;
+        }
+        try {
+            string[] dirs = n.expand(n.binPaths, "binPaths");
+            Env::set("PATH", string::join(";", dirs).replace("/", "\\") + ";" + (Env::get("PATH") ?? ""));
+        } catch (NativeLibError e) {
+            return e.message;
         }
         return null;
     }
@@ -1029,18 +1064,18 @@ public:
             if (!c.p.defs[d].isExtern) {
                 continue;
             }
-            string lib = c.p.defs[d].extLib;
-            if (Program::hasString(seen, lib)) {
+            string id = libraryId(ws, c, d);
+            if (Program::hasString(seen, id)) {
                 continue;
             }
-            seen.push(lib);
+            seen.push(id);
             i64 proj = c.p.defs[d].project;
-            i64 ni = NativeLib::find(ws.projects[proj], lib);
+            i64 ni = NativeLib::find(ws.projects[proj], c.p.defs[d].extLib);
             if (ni >= 0 && ws.projects[proj].nativeLibs[ni].optional) {
-                w.cOptional.put(lib, 0);
+                w.cOptional.put(id, 0);
                 continue;
             }
-            string? problem = loadLib(mut it, lib);
+            string? problem = loadLib(mut it, id);
             if (problem != null) {
                 return problem;
             }
@@ -1050,40 +1085,54 @@ public:
 
     // Optionale Bibliothek (R-15.22): beim ersten Aufruf oder bei der ersten Frage laden;
     // wahr, wenn sie verfügbar ist
-    static bool optional(mut ByteRuntime it, string lib) {
+    static bool optional(mut ByteRuntime it, string id) {
         shared World w = it.w;
-        i64 state = w.cOptional.get(lib) ?? -1;
+        i64 state = w.cOptional.get(id) ?? -1;
         if (state == 0) {
-            string? problem = loadLib(mut it, lib);
+            string? problem = loadLib(mut it, id);
             if (problem != null) {
                 // nichts von einer halb geladenen Bibliothek behalten
                 shared Checker c = it.c;
                 for (i64 d = 0; d < c.p.defs.length; d++) {
-                    if (c.p.defs[d].isExtern && c.p.defs[d].extLib == lib) {
+                    if (c.p.defs[d].isExtern && libraryId(it.ws, c, d) == id) {
                         discard w.cFrees.remove(d);
                         for (i64 mi = 0; mi < c.p.defs[d].methods.length; mi++) {
                             discard w.cFuncs.remove(d.toString() + ":" + c.p.defs[d].methods[mi].name);
                         }
                     }
                 }
-                discard w.cFiles.remove(lib);
-                w.cProblems.put(lib, problem);
+                discard w.cFiles.remove(id);
+                w.cProblems.put(id, problem);
                 state = 2;
             } else {
                 state = 1;
             }
-            w.cOptional.put(lib, state);
+            w.cOptional.put(id, state);
         }
         return state == 1;
     }
 
     // NativeLibrary::isAvailable, problem und file (R-13.97)
     static shared Val libraryQuery(mut ByteRuntime it, string what, shared Val[] args) {
-        string lib = args[0].s;
-        if (!it.w.cOptional.contains(lib)) {
-            throw it.fatal("NativeError", "\"" + lib + "\" is not an optional C library of this program");
+        string name = args[0].s;
+        // Zwei Projekte können eine Bibliothek dieses Namens haben: verfügbar, wenn es alle sind. Die
+        // Datei ist die der ersten, die Meldung die der ersten, die fehlt.
+        string lib = "";
+        bool ok = true;
+        shared Checker c = it.c;
+        shared Workspace ws = it.ws;
+        for (i64 d = 0; d < c.p.defs.length && ok; d++) {
+            if (c.p.defs[d].isExtern && c.p.defs[d].extLib == name && it.w.cOptional.contains(libraryId(ws, c, d))) {
+                string id = libraryId(ws, c, d);
+                ok = optional(mut it, id);
+                if (lib == "" || !ok) {
+                    lib = id;
+                }
+            }
         }
-        bool ok = optional(mut it, lib);
+        if (lib == "") {
+            throw it.fatal("NativeError", "\"" + name + "\" is not an optional C library of this program");
+        }
         if (what == "isAvailable") {
             return Val::ofBool(ok);
         }
@@ -1131,9 +1180,10 @@ public:
         if (addr == 0) {
             // R-15.22: der erste Aufruf lädt eine optionale Bibliothek
             string lib = c.p.defs[m.owner].extLib;
-            if (w.cOptional.contains(lib)) {
-                if (!optional(mut it, lib)) {
-                    Unwind why = it.fatal("NativeError", m.name + " cannot be called: the optional C library \"" + lib + "\" is not available (" + (w.cProblems.get(lib) ?? "") + ")");
+            string id = libraryId(it.ws, c, m.owner);
+            if (w.cOptional.contains(id)) {
+                if (!optional(mut it, id)) {
+                    Unwind why = it.fatal("NativeError", m.name + " cannot be called: the optional C library \"" + lib + "\" is not available (" + (w.cProblems.get(id) ?? "") + ")");
                     throw notCalled(mut it, m, args, why);
                 }
                 addr = w.cFuncs.get(m.owner.toString() + ":" + m.name) ?? 0;
@@ -1375,7 +1425,10 @@ public:
         throw u;
     }
 
-    // C ruft einen Rückruf (id >= 0) oder gibt einen frei (-(id + 1)). Nichts verlässt diese
+    static const i64 CPP_FAILED = -4611686018427387904;
+
+    // C ruft einen Rückruf (id >= 0) oder gibt einen frei (-(id + 1)); CPP_FAILED: eine C++-Exception
+    // hat die Bibliothek verlassen (R-15.31, RT_CPP_FAILED in cres_rt.c). Nichts verlässt diese
     // Methode als Exception: Die Rahmen von C lassen sich nicht abwickeln.
     static Dyn onCallback(mut ByteRuntime it, i64 id, Dyn[] a) {
         Dyn none = new Dyn();
@@ -1422,6 +1475,9 @@ public:
         shared World w = it.w;
         Dyn none = new Dyn();
         none.kind = Dyn::VOID;
+        if (id == CPP_FAILED) {
+            throw it.fatal("NativeError", a[0].s);
+        }
         if (id < 0) {
             // release: Cres gibt den Funktionswert frei; läuft er gerade, erst mit dem Ende des
             // letzten Laufs (R-15.26)

@@ -421,11 +421,12 @@ fn projekt(input: &std::path::Path, std_dir: &std::path::Path, release: bool) ->
         for n in &p.native_libs {
             // R-15.19: gebaut aus Quellen, optional oder fertig
             let kind = if n.built() {
-                if n.shared { "built shared" } else { "built" }
+                let how = if n.shared { "built shared" } else { "built" };
+                if n.has_cpp() { format!("{how} C++{}", n.cpp_standard) } else { how.to_string() }
             } else if n.optional {
-                "optional"
+                "optional".to_string()
             } else {
-                "prebuilt"
+                "prebuilt".to_string()
             };
             let _ = writeln!(out, "  nativeLibrary {} {kind}", n.name);
         }

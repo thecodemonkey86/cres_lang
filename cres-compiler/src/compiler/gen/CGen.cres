@@ -340,6 +340,11 @@ private:
     bool hasNatives = false;
     // je Definition: wie eine extern-Deklaration ihre Bibliothek erreicht (EXT_…, M35); 0 sonst
     i64[] extModes = [];
+    // M64, je Definition: Kennung der Bibliothek (NativeLib::identity), Name ihrer Datei ohne
+    // Endung und, wenn sie C++-Quellen hat, die Endung ihrer erzeugten Symbole (R-15.31); "" sonst
+    string[] extIds = [];
+    string[] extStems = [];
+    string[] extCpp = [];
     // das Programm lädt Bibliotheken selbst (N_LOAD)
     bool loadsNatives = false;
     // je Definition: wird C-Code erzeugt? (Klassen aus nicht benutzten Dateien der
@@ -867,10 +872,14 @@ private:
             bool[] nat = [];
             DefKind dk = c.p.defs[d].kind;
             extModes.push(0);
+            extIds.push("");
+            extStems.push("");
+            extCpp.push("");
             if (c.p.defs[d].isExtern) {
                 hasNatives = true;
+                nameExtern(ws, d);
                 extModes[d] = extModeOf(ws, d);
-                if (extModes[d] != CGen::EXT_DIRECT) {
+                if (extModes[d] != CGen::EXT_DIRECT || extCpp[d] != "") {
                     loadsNatives = true;
                 }
             }
@@ -3821,14 +3830,14 @@ private:
         string name = "cres__M_" + d.toString() + "_" + m.member.toString();
         string header = "int " + name + "(rv* ret, rv self, rv* args)";
         string ret = cRet(m);
-        string fn = cCallee(d, m.name, "NF_" + d.toString() + "_" + m.member.toString(), ret, cParams(m));
+        string fn = cCallee(d, cSymbol(d, m.name), "NF_" + d.toString() + "_" + m.member.toString(), ret, cParams(m));
         string sym = cstr(m.name);
         StringBuilder b = new StringBuilder();
         // R-16.6: ein Aufruf von C ist vorher und nach der Rückkehr eine Abbruchstelle
         b.append(header + " {\n    int st = RT_LD32(&rt_cancel) ? rt_cancel_point() : ST_OK;\n    (void)self;\n    *ret = rv_void();\n    if (st) goto XD;\n");
         if (extModes[d] == CGen::EXT_LAZY) {
             // R-15.22: der erste Aufruf lädt die optionale Bibliothek
-            string lv = CGen::libVar(c.p.defs[d].extLib);
+            string lv = CGen::libVar(extIds[d]);
             data.append("static RtNativeLib " + lv + ";\n");
             // M52: state mit Acquire gelesen, damit die geladenen Adressen sichtbar sind
             b.append("    if (RT_LDACQ32(&" + lv + ".state) != 1 && (st = rt_native_lazy(&" + lv + ", " + sym + ")) != ST_OK) goto XD;\n");
@@ -3957,7 +3966,7 @@ private:
     void genHandle(i64 d) mut {
         string ds = d.toString();
         string freeName = c.p.defs[d].handleFree ?? "";
-        string fn = cCallee(d, freeName, "NH_" + ds, "void", "void*");
+        string fn = cCallee(d, cSymbol(d, freeName), "NH_" + ds, "void", "void*");
         string z = "int cres__Z_" + ds + "(RObj* o)";
         addFunc(z + " {\n    void* p = o->native;\n    o->native = NULL;\n    if (!p) return ST_OK;\n    rt_native_flush();\n    " + fn + "(p);\n    return rt_native_end();\n}\n\n", z);
         string i = "int cres__I_" + ds + "(RObj* o)";
@@ -3973,6 +3982,25 @@ private:
     static const i64 EXT_DIRECT = 1;
     static const i64 EXT_START = 2;
     static const i64 EXT_LAZY = 3;
+
+    void nameExtern(Workspace ws, i64 d) mut {
+        i64 proj = c.p.defs[d].project;
+        string lib = c.p.defs[d].extLib;
+        extIds[d] = NativeLib::identity(ws, proj, lib);
+        extStems[d] = lib;
+        i64 ni = NativeLib::find(ws.projects[proj], lib);
+        if (ni >= 0) {
+            extStems[d] = ws.projects[proj].nativeLibs[ni].stem;
+            if (ws.projects[proj].nativeLibs[ni].hasCpp()) {
+                extCpp[d] = NativeLib::symbolId(ws.projects[proj].name, lib);
+            }
+        }
+    }
+
+    // Symbol zur deklarierten Funktion name: bei C++ die Hülle, die Exceptions fängt (R-15.31)
+    string cSymbol(i64 d, string name) {
+        return extCpp[d] == "" ? name : "cres_cpp_" + name;
+    }
 
     i64 extModeOf(Workspace ws, i64 d) {
         i64 proj = c.p.defs[d].project;
@@ -3991,7 +4019,7 @@ private:
         }
         // R-15.12: exportieren zwei Bibliotheken dasselbe Symbol, bliebe beim Binden nur eines
         // übrig; dann löst der Start jedes Symbol in seiner Bibliothek auf wie im Debugmodus
-        return release && !symbolClash(d) ? CGen::EXT_DIRECT : CGen::EXT_START;
+        return release && !symbolClash(ws, d) ? CGen::EXT_DIRECT : CGen::EXT_START;
     }
 
     // Symbole einer extern-Deklaration: Methoden oder die Freigabefunktion eines Handles
@@ -4007,11 +4035,11 @@ private:
         return r;
     }
 
-    bool symbolClash(i64 d) {
-        string lib = c.p.defs[d].extLib;
+    bool symbolClash(Workspace ws, i64 d) {
+        string id = extIds[d];
         string[] mine = externSyms(d);
         for (i64 e = 0; e < c.p.defs.length; e++) {
-            if (e == d || !c.p.defs[e].isExtern || c.p.defs[e].extLib == lib) {
+            if (e == d || !c.p.defs[e].isExtern || NativeLib::identity(ws, c.p.defs[e].project, c.p.defs[e].extLib) == id) {
                 continue;
             }
             for (string s : externSyms(e)) {
@@ -4057,13 +4085,28 @@ private:
         string[][] tabSyms = [];
         string[][] tabSlots = [];
         string[] tabCounts = [];
+        string[] tabNames = [];
+        string[] direct = [];
         for (i64 d = 0; d < c.p.defs.length; d++) {
-            if (!c.p.defs[d].isExtern || extModes[d] == CGen::EXT_DIRECT) {
+            if (!c.p.defs[d].isExtern) {
                 continue;
             }
-            string lib = c.p.defs[d].extLib;
+            if (extModes[d] == CGen::EXT_DIRECT) {
+                // R-15.31: eine gebundene Bibliothek mit C++ meldet Exceptions an die Laufzeit; bei
+                // einer geladenen meldet rt_native_open die Funktion an
+                if (extCpp[d] != "" && !hasStr(direct, extCpp[d])) {
+                    direct.push(extCpp[d]);
+                    pre.append("extern void cres_cpp_init_" + extCpp[d] + "(void (*)(const char*, const char*));\n");
+                    b.append("    cres_cpp_init_" + extCpp[d] + "(rt_native_cpp_fail);\n");
+                }
+                continue;
+            }
+            // lib ist die Kennung: Zwei Projekte dürfen denselben Namen verwenden (R-15.19)
+            string lib = extIds[d];
+            string name = c.p.defs[d].extLib;
+            string stem = extStems[d];
             i64 proj = c.p.defs[d].project;
-            i64 ni = NativeLib::find(ws.projects[proj], lib);
+            i64 ni = NativeLib::find(ws.projects[proj], name);
             bool table = extModes[d] == CGen::EXT_LAZY || (ni >= 0 && ws.projects[proj].nativeLibs[ni].files.length > 0);
             i64 li = -1;
             for (i64 k = 0; k < libs.length; k++) {
@@ -4103,7 +4146,7 @@ private:
                         }
                     }
                     if (files.length == 0) {
-                        files.push("CRES_LIB(" + cstr(lib) + ")");
+                        files.push("CRES_LIB(" + cstr(stem) + ")");
                     }
                     pre.append("static const char* const NLF_" + ls + "[] = { " + string::join(", ", files) + " };\n");
                     pre.append("static const char* const NLD_" + ls + "[] = { " + string::join(", ", quoted) + " };\n");
@@ -4114,6 +4157,7 @@ private:
                         b.append("    if (rt_native_load_lib(&" + lv + ") != ST_OK) return ST_FATAL;\n");
                     }
                     tabLibs.push(lib);
+                    tabNames.push(name);
                     string[] none = [];
                     tabSyms.push(none);
                     string[] none2 = [];
@@ -4122,7 +4166,7 @@ private:
                 } else {
                     data.append("static void* NL_" + ls + ";\n");
                     b.append("    static const char* const ND_" + ls + "[] = { " + string::join(", ", quoted) + " };\n");
-                    b.append("    if (!(NL_" + ls + " = rt_native_open(" + cstr(lib) + ", CRES_LIB(" + cstr(lib) + "), ND_" + ls + ", " + dirs.length.toString() + "))) return ST_FATAL;\n");
+                    b.append("    if (!(NL_" + ls + " = rt_native_open(" + cstr(name) + ", CRES_LIB(" + cstr(stem) + "), ND_" + ls + ", " + dirs.length.toString() + "))) return ST_FATAL;\n");
                 }
             }
             i64 ti = -1;
@@ -4135,19 +4179,19 @@ private:
             string? free = c.p.defs[d].handleFree;
             if (free != null) {
                 if (ti >= 0) {
-                    tabSyms[ti].push(cstr(free));
+                    tabSyms[ti].push(cstr(cSymbol(d, free)));
                     tabSlots[ti].push("&NH_" + d.toString());
                 } else {
-                    b.append("    if (!(NH_" + d.toString() + " = rt_native_sym(" + lv + ", " + cstr(lib) + ", " + cstr(free) + "))) return ST_FATAL;\n");
+                    b.append("    if (!(NH_" + d.toString() + " = rt_native_sym(" + lv + ", " + cstr(name) + ", " + cstr(cSymbol(d, free)) + "))) return ST_FATAL;\n");
                 }
             } else {
                 for (MethodInfo m : c.p.defs[d].methods) {
                     string slot = "NF_" + d.toString() + "_" + m.member.toString();
                     if (ti >= 0) {
-                        tabSyms[ti].push(cstr(m.name));
+                        tabSyms[ti].push(cstr(cSymbol(d, m.name)));
                         tabSlots[ti].push("&" + slot);
                     } else {
-                        b.append("    if (!(" + slot + " = rt_native_sym(" + lv + ", " + cstr(lib) + ", " + cstr(m.name) + "))) return ST_FATAL;\n");
+                        b.append("    if (!(" + slot + " = rt_native_sym(" + lv + ", " + cstr(name) + ", " + cstr(cSymbol(d, m.name)) + "))) return ST_FATAL;\n");
                     }
                 }
             }
@@ -4168,7 +4212,7 @@ private:
             tabSlots[k].push("NULL");
             pre.append("static const char* const NLS_" + ls + "[] = { " + string::join(", ", tabSyms[k]) + " };\n");
             pre.append("static void** const NLP_" + ls + "[] = { " + string::join(", ", tabSlots[k]) + " };\n");
-            pre.append("static RtNativeLib " + lv + " = { " + cstr(tabLibs[k]) + ", NLF_" + ls + ", " + tabCounts[k] + ", NLS_" + ls + ", NLP_" + ls + ", " + count.toString() + ", 0, NULL, NULL, NULL, NULL };\n");
+            pre.append("static RtNativeLib " + lv + " = { " + cstr(tabNames[k]) + ", NLF_" + ls + ", " + tabCounts[k] + ", NLS_" + ls + ", NLP_" + ls + ", " + count.toString() + ", 0, NULL, NULL, NULL, NULL };\n");
         }
         string text = pre.toString();
         funcs.append(text);

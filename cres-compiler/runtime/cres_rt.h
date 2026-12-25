@@ -2009,6 +2009,7 @@ void rt_native_flush(void);
 void rt_native_done(void);
 int rt_native_end(void);
 int rt_native_cancel(rv* ret);
+void rt_native_cpp_fail(const char* fn, const char* text);
 /* Rückrufe (R-15.24 bis R-15.28): Kontext eines Funktionswerts, den C aufruft */
 #define RT_CB_LIVE 0x43624c76u
 typedef struct RtCb {

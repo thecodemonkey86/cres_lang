@@ -1,0 +1,14 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.27, R-15.26, R-15.10
+# Erwartet: Ausgabe "Rückruf 4\n5\nRückruf 0\nok"; Exit-Code 0
+# Die Freigabefunktion eines Handles ruft den gespeicherten Rückruf und gibt ihn frei.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativeLibraries:
+  - name: tkeep
+    sources: [native/keep.c]

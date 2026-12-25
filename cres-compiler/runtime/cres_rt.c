@@ -8308,7 +8308,8 @@ void rt_native_flush(void);
 void rt_native_done(void);
 static int utf8_valid(const unsigned char* s, int64_t n);
 static RT_TLS int native_depth = 0;         /* laufende extern-Aufrufe dieses Threads (R-15.27) */
-static RT_TLS int native_cb_failed = 0;     /* ein Rückruf ist gescheitert (R-15.28) */
+static RT_TLS int native_cb_failed = 0;     /* ein Rückruf ist gescheitert (R-15.28) oder eine
+                                               C++-Exception hat die Bibliothek verlassen (R-15.31) */
 
 /* R-15.27: ein Thread, der in keinem Aufruf einer extern-Methode steht (other = 0) oder den
  * Rückruf nicht selbst übergeben hat. Was der Rückruf erfasst hat, gehört dem Thread, der ihn
@@ -14362,16 +14363,29 @@ static int native_exists(const char* path) {
 #endif
 }
 
+/* Eine mitgebaute Bibliothek mit C++-Quellen meldet Exceptions, die sie verlassen, an die
+ * Laufzeit (R-15.31) */
+static void native_cpp_init(void* f) {
+    if (f) ((void (*)(void (*)(const char*, const char*)))f)(rt_native_cpp_fail);
+}
+
 static void* native_open_path(const char* path, char** err) {
 #ifdef _WIN32
     wchar_t* w = u8w(path);
     HMODULE h = LoadLibraryW(w);
+    DWORD code = h ? 0 : GetLastError();
     xfree(w);
     if (!h) {
         Buf b = { 0 };
-        buf_fmt(&b, "error %lu", (unsigned long)GetLastError());
+        buf_fmt(&b, "error %lu", (unsigned long)code);
+        /* ERROR_MOD_NOT_FOUND, obwohl es die Datei gibt: Es fehlt eine DLL, die sie braucht */
+        if (code == 126 && native_exists(path)) {
+            buf_str(&b, "; a DLL that it needs was not found, binPaths in nativeLibraries names directories with DLLs");
+        }
         *err = b.p;
+        return NULL;
     }
+    native_cpp_init((void*)GetProcAddress(h, "cres_cpp_init"));
     return (void*)h;
 #else
     void* h = dlopen(path, RTLD_NOW | RTLD_LOCAL);
@@ -14380,7 +14394,9 @@ static void* native_open_path(const char* path, char** err) {
         Buf b = { 0 };
         buf_str(&b, e ? e : "unknown error");
         *err = b.p;
+        return NULL;
     }
+    native_cpp_init(dlsym(h, "cres_cpp_init"));
     return h;
 #endif
 }
@@ -14454,8 +14470,16 @@ static void* native_open_any(RtNativeLib* l, char** problem) {
         if (!h) {
             p.n = 0;
             buf_str(&p, l->files[f]);
-            if (err) { xfree(err); err = NULL; }
+            char* first = err;
+            err = NULL;
             h = native_open_path(p.p, &err);
+            if (!h && first && strchr(first, ';')) {
+                /* der Hinweis auf eine fehlende DLL gilt der Datei, die es gibt */
+                xfree(err);
+                err = first;
+            } else if (first) {
+                xfree(first);
+            }
         }
         if (h) {
             l->file = p.p;
@@ -14510,9 +14534,12 @@ int rt_native_load_lib(RtNativeLib* l) {
     return ST_OK;
 }
 
+/* hinten anhängen: native_lib_query fragt in der Reihenfolge der Deklarationen */
 void rt_native_register(RtNativeLib* l) {
-    l->next = native_optional;
-    native_optional = l;
+    RtNativeLib** end = &native_optional;
+    while (*end) end = &(*end)->next;
+    l->next = NULL;
+    *end = l;
 }
 
 /* Vor dem Aufruf von fn in einer optionalen Bibliothek: beim ersten Mal laden */
@@ -14529,11 +14556,17 @@ int rt_native_lazy(RtNativeLib* l, const char* fn) {
 /* NativeLibrary::isAvailable, problem und file (R-13.97) */
 static int native_lib_query(rv* out, rv* args, int what) {
     const char* name = rt_s(args[0])->data;
-    RtNativeLib* l = native_optional;
-    while (l && strcmp(l->name, name)) l = l->next;
+    RtNativeLib* l = NULL;
+    int ok = 1;
+    /* Zwei Projekte können eine Bibliothek dieses Namens haben: verfügbar, wenn es alle sind. Die
+     * Datei ist die der ersten, die Meldung die der ersten, die fehlt. */
+    for (RtNativeLib* x = native_optional; x && ok; x = x->next) {
+        if (strcmp(x->name, name)) continue;
+        if (RT_LDACQ32(&x->state) == 0) native_lib_load(x);
+        ok = RT_LDACQ32(&x->state) == 1;
+        if (!l || !ok) l = x;
+    }
     if (!l) return rt_fatal("NativeError", "\"%s\" is not an optional C library of this program", name);
-    if (RT_LDACQ32(&l->state) == 0) native_lib_load(l);
-    int ok = RT_LDACQ32(&l->state) == 1;
     if (what == 0) *out = rv_bool(ok);
     else if (what == 1) *out = ok ? rv_null() : rt_str_from(l->problem, (int64_t)strlen(l->problem));
     else *out = ok && l->file ? rt_str_from(l->file, (int64_t)strlen(l->file)) : rv_null();
@@ -14602,6 +14635,42 @@ void rt_native_cb_lend(RtCb* cb, rv f) {
     cb->running = 0;
 }
 
+/* R-15.31: Eine C++-Exception hat die Funktion fn der Bibliothek verlassen; ihre Hülle (CppGuard)
+ * hat sie gefangen und kehrt danach mit 0 zurück. Mit Native::callCb erfährt es der Interpreter
+ * über seinen Handler unter der Nummer RT_CPP_FAILED, sonst endet der Aufruf mit dem Fehler. */
+#define RT_CPP_FAILED (-4611686018427387904LL)
+
+void rt_native_cpp_fail(const char* fn, const char* text) {
+    Buf m = { 0 };
+    buf_fmt(&m, "A C++ exception left %s", fn);
+    if (text) {
+        buf_str(&m, ": ");
+        buf_str(&m, text);
+    }
+    if (dc_cb_on) {
+        if (dc_cb_st == ST_OK) {
+            if (rt_mt) sync_input(0);
+            rv item;
+            rv lv = rv_obj(rt_vec_new(1), F_OWN);
+            int st = dyn_from(&item, rt_str_from(m.p, (int64_t)strlen(m.p)), 1);
+            if (st == ST_OK) {
+                rt_vec_push(rv_o(lv), item);
+                rv hargs[3];
+                rv r = rv_void();
+                hargs[0] = dc_cb_state;
+                hargs[1] = rv_i64(RT_CPP_FAILED);
+                hargs[2] = rv_view(lv);
+                st = rt_call_value(&r, dc_cb_handler, hargs);
+                if (st == ST_OK) st = rt_drop(r);
+            }
+            dc_cb_st = rt_combine(st, rt_drop(lv));
+            if (rt_mt) sync_input(1);
+        }
+    } else if (!native_cb_failed) {
+        native_cb_fail(m.p);
+    }
+    xfree(m.p);
+}
 int rt_native_cb_enter(RtCb* cb) {
     if (native_depth <= 0) native_cb_foreign("called", 0);
     if (cb->tid != sync_tid) native_cb_foreign("called", 1);

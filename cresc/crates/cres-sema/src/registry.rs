@@ -227,17 +227,25 @@ pub fn native_files(dir: &Path) -> Vec<(String, PathBuf)> {
     let Ok(text) = std::fs::read_to_string(dir.join("cres.yaml")) else { return Vec::new() };
     let Ok(doc) = crate::yaml::parse(&text) else { return Vec::new() };
     let Some(list) = doc.get("nativeLibraries") else { return Vec::new() };
+    // ein Pfad mit ${NAME} gehört nicht zum Paket (R-15.32)
     let paths = |key: &str| -> Vec<String> {
         list.as_list()
             .iter()
             .flat_map(|e| e.get(key).map(|n| n.as_list()).unwrap_or(&[]))
-            .filter_map(|x| x.as_str().and_then(inside))
+            .filter_map(|x| x.as_str().filter(|t| !t.contains("${")).and_then(inside))
             .collect()
     };
     let mut sources = paths("sources");
     // eine Quelle kann nicht das Verzeichnis selbst sein
     sources.retain(|s| !s.is_empty());
-    native_files_of(dir, &sources, &paths("include")).into_iter().map(|rel| (rel.clone(), dir.join(rel))).collect()
+    // die Einträge aller Plattformen
+    let mut dirs = Vec::new();
+    for key in ["include", "libPaths", "binPaths"] {
+        for os in ["", "Windows", "Linux", "Macos"] {
+            dirs.extend(paths(&format!("{key}{os}")));
+        }
+    }
+    native_files_of(dir, &sources, &dirs).into_iter().map(|rel| (rel.clone(), dir.join(rel))).collect()
 }
 
 /// Prüfsumme einer Bibliothek im Ordner `dir` (R-11.29): `cres.yaml` und alle `.cres`-Dateien

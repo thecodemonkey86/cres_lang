@@ -303,6 +303,196 @@ def check_callbacks(crescc):
     print("Callback tests in cresi with invariant checking passed.")
 
 
+def check_variables(crescc):
+    """M64 (R-15.32): which entries with ${NAME} are allowed. The variables are not set: they are read
+    only when the library is built. With cresc, too, if it has been built."""
+    good = ["${A}", "${A}/x", "${az}/x", "${AZ}/x", "${09}", "${_}/x/y", "${a_Z9}/include"]
+    bad = ["${}", "${}/x", "x${A}", "./${A}", "${A}x", "${A}/${B}", "${A", "$${A}", "${A-B}", "${A B}/x", "${ä}"]
+    compilers = [crescc] + ([cresc()] if cresc() else [])
+    with tempfile.TemporaryDirectory(prefix="cres-variables-") as directory:
+        app = Path(directory).resolve() / "app"
+        write(app / "native/one.cpp", 'extern "C" long long tn_one() { return 1; }\n')
+        write(app / "src/main.cres", 'extern("tnative") class Lib {\npublic:\n    static i64 tn_one();\n}\n\n'
+              "i32 main(string[] args) {\n    return 0;\n}\n")
+        for key in ("include", "libPaths", "binPaths"):
+            for entry in good + bad:
+                write(app / "cres.yaml", "name: app\nversion: 0.1.0\ntype: executable\nmain: src/main.cres\nsources:\n"
+                      "  - src\nnative: true\nnativeLibraries:\n  - name: tnative\n    sources: [native/one.cpp]\n"
+                      f"    {key}: [\"{entry}\"]\n")
+                for compiler in compilers:
+                    std = [str(STD)]
+                    r = subprocess.run([str(compiler), "diagnose", *std, str(app)], cwd=directory, capture_output=True, timeout=300)
+                    found = (r.stdout + r.stderr).decode("utf-8", "replace")
+                    if ("R-15.32" in found) != (entry in bad) or (entry in good and r.returncode != 0):
+                        raise RuntimeError(f"{compiler.name} diagnose, {key} {entry}: {(r.returncode, found)!r}")
+        # R-15.19: an entry without sources names a library that is already built
+        for key in ("include: [native]", "defines: [A]", "libs: [m]", "libPaths: [native]", "binPaths: [native]",
+                    "cppStandard: 17", "shared: true", "dynamicRuntime: true"):
+            write(app / "cres.yaml", "name: app\nversion: 0.1.0\ntype: executable\nmain: src/main.cres\nsources:\n"
+                  f"  - src\nnative: true\nnativeLibraries:\n  - name: tnative\n    {key}\n")
+            for compiler in compilers:
+                r = subprocess.run([str(compiler), "diagnose", str(STD), str(app)], cwd=directory, capture_output=True, timeout=300)
+                found = (r.stdout + r.stderr).decode("utf-8", "replace")
+                if "R-15.19" not in found or "require sources" not in found:
+                    raise RuntimeError(f"{compiler.name} diagnose, {key} without sources: {(r.returncode, found)!r}")
+    print(f"Directories with a variable: {len(good)} forms allowed, {len(bad)} rejected.")
+
+
+def check_cpp_messages(crescc):
+    """M64: two projects bind libraries of the same name with the same symbol (R-15.20: the message
+    names the projects), a package with another runtime (R-15.33) and the C++ compiler that belongs to
+    CRES_CC (R-15.30)."""
+    with tempfile.TemporaryDirectory(prefix="cres-messages-") as directory:
+        work = Path(directory).resolve()
+
+        def project(path, name, lib, extra="", kind="library"):
+            entry = "main: src/main.cres\n" if kind == "executable" else ""
+            return (f"name: {name}\nversion: 0.1.0\ntype: {kind}\n{entry}sources:\n  - src\nnative: true\n"
+                    f"nativeLibraries:\n  - name: {lib}\n    sources: [native/one.cpp]\n{extra}")
+
+        def build(app, env=None):
+            r = subprocess.run([str(crescc), "build", "--release", "-o", str(work / f"out{EXE_SUFFIX}"), str(app)], cwd=work,
+                               env=dict(os.environ, **(env or {})), capture_output=True, timeout=600)
+            return r.returncode, (r.stdout + r.stderr).decode("utf-8", "replace")
+
+        def want(what, got, text):
+            if got[0] != 1 or text not in got[1]:
+                raise RuntimeError(f"C++ messages, {what}: {got!r}")
+
+        clash = work / "clash"
+        for part in ("one", "two"):
+            write(clash / part / "cres.yaml", project(clash / part, f"acme.{part}", "util"))
+            write(clash / part / "native/one.cpp", 'extern "C" long long cm_same() { return 1; }\n')
+            write(clash / part / "src/acme" / part / f"{part.capitalize()}.cres", f"package acme.{part};\n\nextern(\"util\") class Lib {{\npublic:\n"
+                  f"    static i64 cm_same();\n}}\n\nexport class {part.capitalize()} {{\npublic:\n"
+                  "    static i64 get() {\n        return Lib::cm_same();\n    }\n}\n")
+        write(clash / "cres.yaml", "name: app\nversion: 0.1.0\ntype: executable\nmain: src/main.cres\nsources:\n  - src\n"
+              "dependencies:\n  - name: acme.one\n    path: one\n    allowNative: true\n"
+              "  - name: acme.two\n    path: two\n    allowNative: true\n")
+        write(clash / "src/main.cres", "using acme.one.One;\nusing acme.two.Two;\n\ni32 main(string[] args) {\n"
+              "    print((One::get() + Two::get()).toString());\n    return 0;\n}\n")
+        want("same symbol", build(clash), '"util" of acme.one, "util" of acme.two are bound into one program')
+
+        app = work / "app"
+        write(app / "src/main.cres", 'extern("tone") class Lib {\npublic:\n    static i64 cm_one();\n}\n\n'
+              "i32 main(string[] args) {\n    print(Lib::cm_one().toString());\n    return 0;\n}\n")
+        if WINDOWS:
+            home = work / "installed"
+            home.mkdir()
+            write(work / "part.cpp", '#include <string>\nstd::string cm_part() { return "part"; }\n')
+            for command in (["cl.exe", "/nologo", "/c", "/EHsc", "/MD", "part.cpp"],
+                            ["lib.exe", "/nologo", "/OUT:" + str(home / "part.lib"), "part.obj"]):
+                subprocess.run(command, cwd=work, check=True, capture_output=True, timeout=600)
+            write(app / "native/one.cpp", "#include <string>\nstd::string cm_part();\n"
+                  'extern "C" long long cm_one() { return (long long)cm_part().size(); }\n')
+            entry = "    libPaths: [\"${CM_HOME}\"]\n    libs: [part]\n"
+            for extra in ("", "    shared: true\n"):
+                write(app / "cres.yaml", project(app, "app", "tone", entry + extra, "executable"))
+                want(f"other runtime {extra.strip()}", build(app, {"CM_HOME": str(home)}),
+                     "A C++ library that is already built uses a different runtime")
+            write(app / "cres.yaml", project(app, "app", "tone", entry + "    shared: true\n    dynamicRuntime: true\n", "executable"))
+            got = build(app, {"CM_HOME": str(home)})
+            if got[0] != 0:
+                raise RuntimeError(f"C++ messages, the same runtime: {got!r}")
+        else:
+            write(app / "native/one.cpp", 'extern "C" long long cm_one() { return 1; }\n')
+            write(app / "cres.yaml", project(app, "app", "tone", kind="executable"))
+            tools = work / "tools"
+            tools.mkdir()
+            real = shutil.which("cc")
+            for c, cxx in (("cc", "c++"), ("gcc-13", "g++-13"), ("clang-18", "clang++-18"), ("arm-none-gcc", "arm-none-g++")):
+                write(tools / c, f'#!/bin/sh\nexec {real} "$@"\n')
+                (tools / c).chmod(0o755)
+                want(f"CRES_CC {c}", build(app, {"CRES_CC": str(tools / c), "CRES_CXX": ""}),
+                     f"Cannot start the C++ compiler {tools / cxx}; install a C++ compiler or set CRES_CXX")
+            want("CRES_CXX", build(app, {"CRES_CXX": str(tools / "none")}), f"Cannot start the C++ compiler {tools / 'none'};")
+    print("C++ libraries: messages for the same symbol, another runtime and a missing C++ compiler.")
+
+
+def check_cpp_package(crescc):
+    """M64 (R-15.32, R-15.33): a C++ library that is installed outside of the project, found through
+    an environment variable, with C++ types in its interface. Under Windows it is a DLL built with
+    /MD, so the bridge needs `dynamicRuntime` and the DLL is found through `binPaths`."""
+    with tempfile.TemporaryDirectory(prefix="cres-package-") as directory:
+        work = Path(directory).resolve()
+        home = work / "installed"
+        for name in ("include", "lib", "bin"):
+            (home / name).mkdir(parents=True)
+        (home / "include/shape.hpp").write_text(
+            "#pragma once\n#include <string>\n#include <vector>\n"
+            "#ifndef _WIN32\n#define SHAPE_API\n#elif defined(SHAPE_BUILD)\n#define SHAPE_API __declspec(dllexport)\n"
+            "#else\n#define SHAPE_API __declspec(dllimport)\n#endif\n"
+            "class SHAPE_API Shape {\npublic:\n    explicit Shape(int n);\n    ~Shape();\n    std::string name() const;\n"
+            "    std::vector<int> sides(int from) const;\nprivate:\n    struct Data;\n    Data* data;\n};\n", encoding="utf-8")
+        source = work / "shape.cpp"
+        source.write_text(
+            "#include <shape.hpp>\n#include <stdexcept>\nstruct Shape::Data { std::string name; int n; };\n"
+            "Shape::Shape(int n) : data(nullptr) {\n    if (n < 0) throw std::invalid_argument(\"no shape\");\n"
+            "    data = new Data{std::string(40, 's'), n};\n}\nShape::~Shape() { delete data; }\n"
+            "std::string Shape::name() const { return data->name; }\n"
+            "std::vector<int> Shape::sides(int from) const { return std::vector<int>(data->n, from); }\n", encoding="utf-8")
+        if WINDOWS:
+            command = ["cl.exe", "/nologo", "/EHsc", "/std:c++17", "/MD", "/O2", "/LD", "/DSHAPE_BUILD", "/I", home / "include", source,
+                       f"/Fe{home / 'bin' / 'shape.dll'}", "/link", f"/IMPLIB:{home / 'lib' / 'shape.lib'}"]
+        else:
+            library = "libshape.dylib" if sys.platform == "darwin" else "libshape.so"
+            name = ["-install_name", f"@rpath/{library}"] if sys.platform == "darwin" else []
+            command = [os.environ.get("CRES_CXX") or "c++", "-std=gnu++17", "-O2", "-fPIC", "-shared", "-I", home / "include", source,
+                       "-o", home / "lib" / library, *name]
+        subprocess.run(command, cwd=work, check=True, timeout=600)
+        app = work / "app"
+        entry = ("name: app\nversion: 0.1.0\ntype: executable\nmain: src/main.cres\nsources:\n  - src\nnative: true\n"
+                 "nativeLibraries:\n  - name: tshape\n    sources: [native/bridge.cpp]\n"
+                 "    include:\n      - ${SHAPE_HOME}/include\n    libPaths: [\"${SHAPE_HOME}/lib\"]\n"
+                 "    libs: [shape]\n    shared: true\n    dynamicRuntime: true\n")
+        dlls = "    binPathsWindows: [\"${SHAPE_HOME}/bin\"]\n"
+        write(app / "cres.yaml", entry + dlls)
+        write(app / "native/bridge.cpp", '#include <shape.hpp>\nextern "C" {\n'
+              "Shape* sh_new(int n) { return new Shape(n); }\nvoid sh_free(Shape* s) { delete s; }\n"
+              "long long sh_sum(const Shape* s) {\n    long long r = (long long)s->name().size();\n"
+              "    for (int x : s->sides(10)) r += x;\n    return r;\n}\n}\n")
+        write(app / "src/main.cres", 'extern("tshape") handle Shape(sh_free);\n\nextern("tshape") class S {\npublic:\n'
+              "    static own Shape? sh_new(i32 n);\n    static i64 sh_sum(Shape s);\n}\n\ni32 main(string[] args) {\n"
+              "    Shape? s = S::sh_new(args.length == 0 ? 3 : -1);\n    if (s != null) {\n"
+              "        print(S::sh_sum(s).toString());\n    }\n    return 0;\n}\n")
+        modes = ([], ["--release"], ["--interp"])
+
+        def go(value, mode, *args):
+            env = {k: v for k, v in os.environ.items() if k != "SHAPE_HOME"}
+            if value is not None:
+                env["SHAPE_HOME"] = str(value)
+            r = subprocess.run([str(crescc), "run", *mode, str(app), "--", *args], cwd=work, env=env, capture_output=True, timeout=600)
+            return r.returncode, r.stdout.decode("utf-8", "replace").strip(), r.stderr.decode("utf-8", "replace")
+
+        def want(what, got, code, out, err):
+            if (code is not None and got[0] != code) or (code is None and got[0] == 0) or got[1] != out or err not in got[2]:
+                raise RuntimeError(f"C++ package, {what}: {got!r}")
+
+        for mode in modes:
+            want(f"run {mode}", go(home, mode), 0, "70", "")
+            want(f"exception {mode}", go(home, mode, "x"), 2, "", "NativeError: A C++ exception left sh_new: no shape")
+            want(f"no variable {mode}", go(None, mode), 1, "", "include names ${SHAPE_HOME}/include, but the environment variable SHAPE_HOME is not set")
+            want(f"relative {mode}", go("installed", mode), 1, "", "SHAPE_HOME is not an absolute path")
+            want(f"no directory {mode}", go(work / "gone", mode), 1, "", "gone/include does not exist")
+        if WINDOWS:
+            write(app / "cres.yaml", entry)
+            for mode in modes:
+                want(f"no DLL {mode}", go(home, mode), None, "", "binPaths in nativeLibraries names directories with DLLs")
+            write(app / "cres.yaml", (entry + dlls).replace("    dynamicRuntime: true\n", ""))
+            want("other runtime", go(home, []), 0, "70", "")
+            # R-15.33: without dynamicRuntime the library contains its runtime, with it it needs the DLL
+            for text, needs in ((entry + dlls, True), ((entry + dlls).replace("    dynamicRuntime: true\n", ""), False)):
+                write(app / "cres.yaml", text)
+                out = work / f"out{needs}"
+                out.mkdir()
+                subprocess.run([str(crescc), "build", "--release", "-o", str(out / "app.exe"), str(app)], cwd=work, check=True,
+                               env=dict(os.environ, SHAPE_HOME=str(home)), capture_output=True, timeout=600)
+                built = list(out.glob("tshape*.dll"))
+                if len(built) != 1 or (b"VCRUNTIME140" in built[0].read_bytes().upper()) != needs:
+                    raise RuntimeError(f"C++ package, runtime of the bridge with dynamicRuntime {needs}: {built}")
+    print("C++ package outside of the project: found through its variable, clear messages without it.")
+
+
 def check_native(compiler):
     cases = [
         ("arguments", ARGUMENTS, True, ["Ada", "two words"], 0, "2\nAda\ntwo words\n", ""),
@@ -337,6 +527,9 @@ def check_native(compiler):
     system_check.check_system(("native",), compiler, None)
     library_check.check_libraries(compiler, cresc())
     project_check.check_builds(compiler)
+    check_variables(compiler)
+    check_cpp_messages(compiler)
+    check_cpp_package(compiler)
 
 
 GEO_V1 = """package acme.geo;
@@ -3645,11 +3838,11 @@ def check_cache(crescc):
         write(app / "native/a.c", '#include "both.h"\nlong long ca(long long x) { return x + BOTH; }\n')
         write(app / "native/b.c", '#include "both.h"\nlong long cb(long long x) { return x + 2 * BOTH; }\n')
 
-        def cbuild(expected):
+        def cbuild(expected, extra=None):
             exe = work / f"capp_out{EXE_SUFFIX}"
             result = subprocess.run([str(crescc), "build", str(app), "-o", str(exe)], cwd=work, input="",
                                     encoding="utf-8", capture_output=True, timeout=600,
-                                    env=dict(os.environ, **base_env))
+                                    env=dict(os.environ, **base_env, **(extra or {})))
             if expected is None:
                 return result.returncode, result.stdout + result.stderr
             if result.returncode != 0:
@@ -3673,6 +3866,13 @@ def check_cache(crescc):
         if again != ["a.c", "b.c"]:
             raise RuntimeError(f"cache: after a change in the header these C sources were compiled: {again}")
         print("cache: C sources: nothing compiled again without a change, one of two after its change, both after a header")
+        #    M64: variables that the compiler reads itself belong to the key (T-8.4)
+        other = {"CL": "/DPROBE=1"} if WINDOWS else {"CPATH": str(app / "native")}
+        for extra, want in ((other, ["a.c", "b.c"]), (other, []), (None, [])):
+            again = cbuild("42", extra)
+            if again != want:
+                raise RuntimeError(f"cache: with {extra} these C sources were compiled: {again}")
+        print("cache: C sources: compiled again when the environment of the compiler changes")
 
         write(app / "cres.yaml", (app / "cres.yaml").read_text(encoding="utf-8")
               + "  - name: ctwo\n    sources: [other/a.c]\n")
@@ -3690,6 +3890,43 @@ def check_cache(crescc):
         if code != 0 or out.strip() != "42":
             raise RuntimeError(f"cache: capp with a shared C library printed {out!r} (exit {code}, {err!r})")
         print("cache: two C libraries with the same symbol: hint about shared: true, and it separates them")
+
+        # 8. C++ sources (M64, R-15.30, R-15.31): the generated guards are cached as well; a new
+        #    declaration compiles only the calls, another cppStandard all C++ sources
+        head = ("name: capp\nversion: 0.1.0\ntype: executable\nmain: src/main.cres\nsources:\n  - src\n"
+                "native: true\nnativeLibraries:\n  - name: cone\n    sources: [native/a.cpp, native/b.c]\n    include: [native/inc]\n")
+        write(app / "cres.yaml", head)
+        write(app / "native/a.cpp", '#include "both.h"\nextern "C" long long ca(long long x) { return x + BOTH; }\n'
+              'extern "C" long long cs() { return __cplusplus / 100; }\n')
+        main = ('extern("cone") class C {\npublic:\n    static i64 ca(i64 x);\n    static i64 cb(i64 x);\n}\n\n'
+                "i32 main(string[] args) {\n    print((C::ca(1) + C::cb(1)).toString());\n    return 0;\n}\n")
+        write(app / "src/main.cres", main)
+
+        def cpp_build(expected):
+            exe = work / f"capp_out{EXE_SUFFIX}"
+            result = subprocess.run([str(crescc), "build", str(app), "-o", str(exe)], cwd=work, input="", encoding="utf-8",
+                                    capture_output=True, timeout=600, env=dict(os.environ, **base_env))
+            if result.returncode != 0:
+                raise RuntimeError(f"cache: build with C++ failed: {result.stdout}{result.stderr}")
+            code, out, err = run([str(exe)], cwd=work)
+            if code != 0 or out.strip() != expected:
+                raise RuntimeError(f"cache: capp with C++ printed {out!r} (exit {code}, {err!r}), expected {expected!r}")
+            return sorted(line.split(" source ")[1].split(" of ")[0] for line in result.stderr.splitlines()
+                          if " source " in line and line.endswith("compiled"))
+
+        steps = [("42", ["(guard)", "(guard)", "a.cpp", "b.c"], None), ("42", [], None),
+                 ("2017", ["(guard)"],
+                  lambda: write(app / "src/main.cres", main.replace("static i64 ca(i64 x);", "static i64 ca(i64 x);\n    static i64 cs();")
+                                .replace("(C::ca(1) + C::cb(1))", "C::cs()"))),
+                 ("2020", ["(guard)", "(guard)", "a.cpp"], lambda: write(app / "cres.yaml", head + "    cppStandard: 20\n")),
+                 ("2020", [], None)]
+        for expected, want, change in steps:
+            if change is not None:
+                change()
+            again = cpp_build(expected)
+            if again != want:
+                raise RuntimeError(f"cache: C++: compiled {again} instead of {want} (output {expected})")
+        print("cache: C++ sources: nothing compiled again without a change, the guards are cached as well")
 
 
 STACK_DEEP = """using cres.sync.Thread;

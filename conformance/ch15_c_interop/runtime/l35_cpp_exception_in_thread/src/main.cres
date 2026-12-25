@@ -1,0 +1,16 @@
+using cres.sync.Thread;
+
+extern("tthrow") class C {
+public:
+    static i32 tthrow_run(i32 how);
+}
+
+i32 main(string[] args) {
+    print(C::tthrow_run(0).toString());
+    Thread t = Thread::spawn(own () => {
+        print(C::tthrow_run(1).toString());
+    });
+    t.join();
+    print("nicht erreicht");
+    return 0;
+}

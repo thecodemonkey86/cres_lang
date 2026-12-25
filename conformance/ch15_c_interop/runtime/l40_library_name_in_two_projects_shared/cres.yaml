@@ -1,0 +1,18 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.19, R-15.3
+# Erwartet: Ausgabe "11 22"; Exit-Code 0
+# Als gemeinsam genutzte Bibliotheken dürfen beide auch dasselbe Symbol haben, sogar mit
+# verschiedenen Signaturen.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+dependencies:
+  - name: acme.one
+    path: one
+    allowNative: true
+  - name: acme.two
+    path: two
+    allowNative: true

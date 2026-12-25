@@ -1,0 +1,21 @@
+extern("tkeep") handle Keeper(tkeep_free);
+
+extern("tkeep") class C {
+public:
+    static own Keeper? tkeep_new(own Func<i64, i64> f);
+    static i64 tkeep_call(Keeper k, i64 x);
+}
+
+i32 main(string[] args) {
+    {
+        Keeper? k = C::tkeep_new(own (i64 x) => {
+            print("Rückruf " + x.toString());
+            return x + 1;
+        });
+        if (k != null) {
+            print(C::tkeep_call(k, 4).toString());
+        }
+    }
+    print("ok");
+    return 0;
+}

@@ -1272,7 +1272,7 @@ public:
 }
 ```
 
-`name` ist der Name aus `extern("…")` einer Bibliothek, die in `nativeLibraries` mit `optional: true` steht. Jede der drei Methoden lädt die Bibliothek, wenn das Programm das noch nicht versucht hat. `isAvailable` liefert, ob sie geladen ist und jedes deklarierte Symbol gefunden wurde. `problem` liefert sonst die Meldung (die Bibliothek fehlt, oder welches Symbol fehlt) und `null`, wenn sie verfügbar ist. `file` liefert die geladene Datei und `null`, wenn sie nicht verfügbar ist. Ein Name, der keine optionale Bibliothek des Programms nennt, ist ein Programmfehler (`NativeError`). Wie alles in `cres.native` verlangt die Klasse `native: true` (R-15.18).
+`name` ist der Name aus `extern("…")` einer Bibliothek, die in `nativeLibraries` mit `optional: true` steht. Jede der drei Methoden lädt die Bibliothek, wenn das Programm das noch nicht versucht hat. `isAvailable` liefert, ob sie geladen ist und jedes deklarierte Symbol gefunden wurde. `problem` liefert sonst die Meldung (die Bibliothek fehlt, oder welches Symbol fehlt) und `null`, wenn sie verfügbar ist. `file` liefert die geladene Datei und `null`, wenn sie nicht verfügbar ist. Beschreiben mehrere Projekte eine optionale Bibliothek dieses Namens (R-15.19), ist er verfügbar, wenn jede von ihnen es ist. `file` nennt dann die Datei der ersten, `problem` sonst die Meldung der ersten, die nicht verfügbar ist; dabei kommen die Abhängigkeiten eines Projekts vor ihm selbst (ergänzt am 25.12.2026). Ein Name, der keine optionale Bibliothek des Programms nennt, ist ein Programmfehler (`NativeError`). Wie alles in `cres.native` verlangt die Klasse `native: true` (R-15.18).
 
 ## 29. Grundfunktionen (Ausbau)
 

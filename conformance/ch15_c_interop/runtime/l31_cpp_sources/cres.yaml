@@ -1,0 +1,17 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.30, R-15.10
+# Erwartet: Ausgabe "3 aabbb\n~Shape 3\n17 true\n-1 5\n8\nok"; Exit-Code 0
+# Eine Bibliothek aus C++- und C-Quellen: ein C++-Objekt als Handle (die Freigabefunktion ruft
+# seinen Destruktor), globale Objekte, die Standardbibliothek, C++17 ohne Angabe und Exceptions,
+# die in der Bibliothek bleiben.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativeLibraries:
+  - name: tcpp
+    sources: [native/shape.cpp, native/globals.cxx, native/plain.c]
+    include: [native]

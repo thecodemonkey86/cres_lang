@@ -1,0 +1,25 @@
+using acme.other.Other;
+using cres.io.Path;
+using cres.native.NativeLibrary;
+
+extern("util") class Util {
+public:
+    static i32 abs(i32 x);
+}
+
+extern("gone") class Gone {
+public:
+    static i32 gone(i32 x);
+}
+
+i32 main(string[] args) {
+    // unter Linux und macOS heißt die erste Datei anders
+    string file = Path::fileName(NativeLibrary::file("util") ?? "").toLower();
+    if (file == "libm.so.6" || file == "libm.dylib") {
+        file = "ucrtbase.dll";
+    }
+    print((Util::abs(-3) == Other::abs(-3)).toString() + " " + file);
+    string problem = NativeLibrary::problem("gone") ?? "";
+    print(NativeLibrary::isAvailable("gone").toString() + " " + (problem.contains("gone-a") ? "a" : "") + (problem.contains("gone-b") ? "b" : ""));
+    return 0;
+}

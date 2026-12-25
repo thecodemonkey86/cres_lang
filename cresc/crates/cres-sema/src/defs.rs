@@ -2398,12 +2398,13 @@ impl Program {
                 TopDecl::Class(c) => c.handle_free.as_ref().map_or(d.span, |i| i.span),
                 _ => d.span,
             };
+            let lib = self.ws.library_id(d.project, &ext.lib);
             if let Some(why) = symbol_problem(free) {
                 self.error(file, span, "R-15.3", why);
-            } else if symbols.contains_key(&(ext.lib.clone(), format!("{free}\nother"))) {
+            } else if symbols.contains_key(&(lib.clone(), format!("{free}\nother"))) {
                 self.error(file, span, "R-15.3", free_problem(free, &ext.lib));
             }
-            symbols.insert((ext.lib.clone(), format!("{free}\nfree")), String::new());
+            symbols.insert((lib, format!("{free}\nfree")), String::new());
             return;
         }
         // R-15.2
@@ -2460,21 +2461,23 @@ impl Program {
                 continue;
             }
             let sig = self.extern_signature(m);
+            let lib = self.ws.library_id(d.project, &ext.lib);
             if !is_free_function(m) {
-                if symbols.contains_key(&(ext.lib.clone(), format!("{}\nfree", m.name))) {
+                if symbols.contains_key(&(lib.clone(), format!("{}\nfree", m.name))) {
                     self.error(file, m.span, "R-15.3", free_problem(&m.name, &ext.lib));
                     continue;
                 }
-                symbols.insert((ext.lib.clone(), format!("{}\nother", m.name)), String::new());
+                symbols.insert((lib.clone(), format!("{}\nother", m.name)), String::new());
             }
-            match symbols.get(&(ext.lib.clone(), m.name.clone())) {
+            let key = (lib, m.name.clone());
+            match symbols.get(&key) {
                 Some(other) if *other != sig => {
                     self.error(file, m.span, "R-15.3", format!(
                         "The C symbol {} of library \"{}\" is already declared with a different signature", m.name, ext.lib));
                 }
                 Some(_) => {}
                 None => {
-                    symbols.insert((ext.lib.clone(), m.name.clone()), sig);
+                    symbols.insert(key, sig);
                 }
             }
         }

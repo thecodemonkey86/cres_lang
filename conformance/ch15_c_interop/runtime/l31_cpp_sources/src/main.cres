@@ -1,0 +1,26 @@
+extern("tcpp") handle Shape(tcpp_free);
+
+extern("tcpp") class Cpp {
+public:
+    static own Shape? tcpp_new(i32 n);
+    static i32 tcpp_size(Shape s);
+    static string tcpp_text(Shape s);
+    static i32 tcpp_standard();
+    static bool tcpp_is_c();
+    static i64 tcpp_checked(i32 x);
+    static i64 tcpp_call(Func<i64, i64> f);
+}
+
+i32 main(string[] args) {
+    {
+        Shape? s = Cpp::tcpp_new(3);
+        if (s != null) {
+            print(Cpp::tcpp_size(s).toString() + " " + Cpp::tcpp_text(s));
+        }
+    }
+    print(Cpp::tcpp_standard().toString() + " " + Cpp::tcpp_is_c().toString());
+    print(Cpp::tcpp_checked(-1).toString() + " " + Cpp::tcpp_checked(4).toString());
+    print(Cpp::tcpp_call((i64 x) => x + 5).toString());
+    print("ok");
+    return 0;
+}

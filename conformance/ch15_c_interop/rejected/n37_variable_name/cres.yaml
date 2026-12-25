@@ -1,0 +1,14 @@
+# Konformitätstest Kapitel 15 – muss abgelehnt werden.
+# Regel: R-15.32
+# Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Name einer Umgebungsvariable besteht aus Buchstaben, Ziffern und _).
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativeLibraries:
+  - name: tnative
+    sources: [native/one.cpp]
+    binPaths: ["${TN-HOME}/bin"]   # FEHLER

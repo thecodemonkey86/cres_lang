@@ -9,6 +9,7 @@ using cres.io.Dir;
 using cres.io.DirEntry;
 using cres.io.FileType;
 using cres.io.Path;
+using cres.core.Exception;
 using cres.env.Env;
 using cres.env.Os;
 using cres.core.FormatException;
@@ -36,6 +37,13 @@ export enum ProjectKind {
     Library,
 }
 
+// Ein Eintrag in nativeLibraries nennt einen Ordner über eine Umgebungsvariable, die fehlt oder
+// auf keinen Ordner zeigt (R-15.32); die Meldung ist für die Fehlerausgabe gedacht
+export class NativeLibError : Exception {
+public:
+    constructor(string message) : base(message) { }
+}
+
 // Eintrag in nativeLibraries (R-15.19 bis R-15.22): eine C-Bibliothek, die der Compiler aus
 // sources baut, oder eine fertige mit wählbaren Dateinamen, die auch fehlen darf
 export class NativeLib {
@@ -51,10 +59,90 @@ public:
     string[] files = [];
     bool isShared = false;
     bool optional = false;
+    // R-15.30: Standard der C++-Quellen: "17", "20" oder "latest"
+    string cppStandard = "17";
+    // R-15.33: unter Windows mit der dynamischen Laufzeit (/MD)
+    bool dynamicRuntime = false;
+    // R-15.32: Ordner für libs und für DLLs zur Laufzeit. Wie in include steht ein Eintrag mit
+    // ${NAME} so da wie in cres.yaml; expand setzt ihn erst beim Bauen ein.
+    string[] libPaths = [];
+    string[] binPaths = [];
+    // Dateiname der gebauten Bibliothek ohne Vorsatz und Endung: name; tragen in einem Programm
+    // mehrere Projekte diesen Namen, name-PROJEKT (Workspace.nameLibraries)
+    string stem;
 
     constructor(string name, i32 line) {
         this.name = name;
         this.line = line;
+        stem = name;
+    }
+
+    // Ist die Quelle path C++ (R-15.30)?
+    static bool isCpp(string path) {
+        string x = Path::extension(path).toLower();
+        return x == "cpp" || x == "cc" || x == "cxx";
+    }
+
+    bool hasCpp() {
+        for (string s : sources) {
+            if (NativeLib::isCpp(s)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static bool isAbsolute(string path) {
+        return Env::os() == Os::Windows ? Path::isAbsolute(path) : path.startsWith("/");
+    }
+
+    // Name der Umgebungsvariable eines Eintrags, der mit ${NAME} beginnt; "" ohne Variable,
+    // null, wenn ${ falsch geschrieben ist oder an anderer Stelle steht (R-15.32)
+    static string? variable(string entry) {
+        if (!entry.contains("${")) {
+            return "";
+        }
+        i64 end = entry.indexOf("}") ?? -1;
+        if (!entry.startsWith("${") || end < 3) {
+            return null;
+        }
+        string name = entry.substring(2, end);
+        string rest = entry.substring(end + 1, entry.length);
+        for (char ch : name) {
+            if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_')) {
+                return null;
+            }
+        }
+        if (rest.contains("${") || (rest.length > 0 && !rest.startsWith("/") && !rest.startsWith("\\"))) {
+            return null;
+        }
+        return name;
+    }
+
+    // Die Ordner aus list (dem Schlüssel key) mit eingesetzten Umgebungsvariablen (R-15.32)
+    string[] expand(string[] list, string key) {
+        string[] out = [];
+        for (string e : list) {
+            string v = NativeLib::variable(e) ?? "";
+            if (v == "") {
+                out.push(e);
+                continue;
+            }
+            string head = "The C library \"" + name + "\": " + key + " names " + e + ", but ";
+            string? value = Env::get(v);
+            if (value == null || value == "") {
+                throw new NativeLibError(head + "the environment variable " + v + " is not set");
+            }
+            if (!NativeLib::isAbsolute(value)) {
+                throw new NativeLibError(head + "the environment variable " + v + " is not an absolute path (" + value + ")");
+            }
+            string dir = Path::absolute(value + e.substring(v.length + 3, e.length));
+            if (!Dir::exists(dir)) {
+                throw new NativeLibError(head + "the directory " + dir + " does not exist");
+            }
+            out.push(dir);
+        }
+        return out;
     }
 
     bool built() {
@@ -69,6 +157,27 @@ public:
             }
         }
         return -1;
+    }
+
+    // Kennung der Bibliothek name, die das Projekt proj deklariert: Ein Eintrag gilt nur für sein
+    // Projekt (R-15.19), zwei Projekte dürfen also denselben Namen für verschiedene Bibliotheken
+    // verwenden. Ohne Eintrag ist es überall dieselbe Bibliothek des Systems (R-15.4).
+    static string identity(Workspace ws, i64 proj, string name) {
+        return NativeLib::find(ws.projects[proj], name) >= 0 ? proj.toString() + ":" + name : name;
+    }
+
+    // Endung der Symbole, die der Compiler zu einer Bibliothek mit C++-Quellen erzeugt (R-15.31):
+    // eindeutig je Projekt und Name, unabhängig vom Programm
+    static string symbolId(string project, string lib) {
+        StringBuilder b = new StringBuilder();
+        for (char ch : project + "/" + lib) {
+            if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')) {
+                b.append(ch.toString());
+            } else {
+                b.append("_" + cast<i64>(ch).toString() + "_");
+            }
+        }
+        return b.toString();
     }
 
     // path relativ zum Projektverzeichnis; "" für das Verzeichnis selbst
@@ -87,10 +196,19 @@ public:
         return out;
     }
 
-    // Dateien, von denen die gebaute Bibliothek abhängt (R-15.20), sortiert
+    // Dateien, von denen die gebaute Bibliothek abhängt (R-15.20), sortiert; Ordner mit ${NAME}
+    // gehören nicht zum Projekt (R-15.32)
     string[] coveredFiles() {
+        string[] dirs = [];
+        for (i64 i = 0; i < include.length + libPaths.length + binPaths.length; i++) {
+            i64 k = i - include.length;
+            string d = k < 0 ? include[i] : (k < libPaths.length ? libPaths[k] : binPaths[k - libPaths.length]);
+            if (!d.contains("${")) {
+                dirs.push(relative(d));
+            }
+        }
         string[] out = [];
-        for (string f : Registry::nativeFilesOf(projectDir, relatives(sources), relatives(include))) {
+        for (string f : Registry::nativeFilesOf(projectDir, relatives(sources), dirs)) {
             out.push(Path::join(projectDir, f));
         }
         return out;
@@ -105,14 +223,17 @@ public:
         }
     }
 
-    // Fassung der Bibliothek: ihr Eintrag, der Inhalt aller Dateien nach R-15.20 und die Symbole der
-    // extern-Deklarationen, ohne den C-Compiler. crescc und cresi bestimmen sie auf gleiche Weise.
-    string version(string[] symbols) {
+    // Fassung der Bibliothek: ihr Eintrag mit den Werten der Umgebungsvariablen darin (R-15.32), der
+    // Inhalt aller Dateien nach R-15.20, die Symbole der extern-Deklarationen und bei C++ die Hüllen
+    // (guard, CppGuard::text), ohne den Compiler. crescc und cresi bestimmen sie auf gleiche Weise.
+    string version(string[] symbols, string guard) {
         string[] sorted = copy(symbols);
         sorted.sort();
         StringBuilder b = new StringBuilder();
-        b.append(name + "|sources " + string::join(" ", relatives(sources)) + "|include " + string::join(" ", relatives(include)));
+        b.append(name + "|sources " + string::join(" ", relatives(sources)) + "|include " + string::join(" ", relatives(expand(include, "include"))));
         b.append("|defines " + string::join(" ", defines) + "|libs " + string::join(" ", libs) + "|symbols " + string::join(" ", sorted));
+        b.append("|libPaths " + string::join(" ", relatives(expand(libPaths, "libPaths"))) + "|binPaths " + string::join(" ", relatives(binPaths)));
+        b.append("|c++" + cppStandard + " " + Sha256::hexText(guard) + (dynamicRuntime ? "|md" : ""));
         for (string f : coveredFiles()) {
             b.append("|" + relative(f) + ":" + NativeLib::contentSum(f));
         }
@@ -524,6 +645,7 @@ private:
             discard loadProject(path, mut stack, false, "", "", 0);
             resolve();
             checkNative();
+            nameLibraries();
             return;
         }
         i64 idx = projects.length;
@@ -545,6 +667,40 @@ private:
         }
     }
 
+    // Gebaute Bibliotheken, deren Namen auch ein anderes Projekt verwendet, bekommen einen eigenen
+    // Dateinamen: Neben dem Programm liegen sie im selben Ordner, und Windows hält eine geladene DLL
+    // gleichen Namens für dieselbe (im Interpreter ist jede eine DLL).
+    void nameLibraries() mut {
+        for (i64 p = 0; p < projects.length; p++) {
+            for (i64 k = 0; k < projects[p].nativeLibs.length; k++) {
+                if (!projects[p].nativeLibs[k].built()) {
+                    continue;
+                }
+                string lib = projects[p].nativeLibs[k].name;
+                bool other = false;
+                for (i64 q = 0; q < projects.length; q++) {
+                    if (q != p && NativeLib::find(projects[q], lib) >= 0) {
+                        other = true;
+                    }
+                }
+                string quoted = "\"" + lib + "\"";
+                for (i64 f = 0; f < files.length && !other; f++) {
+                    if (files[f].project == p || projects[files[f].project].isStd) {
+                        continue;
+                    }
+                    for (Node d : files[f].unit.kids) {
+                        if (d.kids.length > 0 && d.kids[d.kids.length - 1].kind == "extern" && d.kids[d.kids.length - 1].text == quoted) {
+                            other = true;
+                        }
+                    }
+                }
+                if (other) {
+                    projects[p].nativeLibs[k].stem = lib + "-" + projects[p].name;
+                }
+            }
+        }
+    }
+
     // Text aus dem Editor für path, sonst null
     string? editedText(string path) {
         if (edits.length() == 0) {
@@ -560,8 +716,29 @@ private:
     // Pfad aus cres.yaml: relativ zum Projektverzeichnis; ein absoluter Pfad bleibt, wie er ist
     // (R-11.13)
     static string under(string dir, string text) {
-        bool abs = Env::os() == Os::Windows ? Path::isAbsolute(text) : text.startsWith("/");
-        return Path::absolute(abs ? text : Path::join(dir, text));
+        return Path::absolute(NativeLib::isAbsolute(text) ? text : Path::join(dir, text));
+    }
+
+    // Ordner aus include, libPaths oder binPaths: im Projekt als absoluter Pfad, mit ${NAME} wie
+    // geschrieben (R-15.32)
+    string[] nativeDirs(YNode e, string key, string what, string yamlPath, string dir, string root, string sep) mut {
+        string[] out = [];
+        for (string s : listOf(e, key, yamlPath)) {
+            string? v = NativeLib::variable(s);
+            string p = under(dir, s);
+            if (v == null) {
+                diag(yamlPath, e.lineOf(key), "R-15.32", "The " + what + " " + s + " must start with ${NAME} (letters, digits and _) followed by / or the end");
+            } else if (v != "") {
+                out.push(s);
+            } else if (!(Workspace::pathKey(p) + sep).startsWith(root)) {
+                diag(yamlPath, e.lineOf(key), "R-15.19", "The " + what + " " + s + " is outside the project directory");
+            } else if (key != "include" && Workspace::pathKey(p) + sep == root) {
+                diag(yamlPath, e.lineOf(key), "R-15.19", "The " + what + " " + s + " is the project directory itself; name a directory below it");
+            } else {
+                out.push(p);
+            }
+        }
+        return out;
     }
 
     // Warum name kein eigenes Symbol sein kann (R-11.24); "" , wenn er es kann
@@ -624,8 +801,8 @@ private:
             diag(yamlPath, list.line, "R-11.13", "nativeLibraries must be a list of entries with a name");
             return out;
         }
-        string[] plain = ["name", "sources", "include", "shared", "optional"];
-        string[] perOs = ["defines", "libs", "files"];
+        string[] plain = ["name", "sources", "cppStandard", "shared", "dynamicRuntime", "optional"];
+        string[] perOs = ["include", "defines", "libs", "libPaths", "binPaths", "files"];
         string sep = Env::os() == Os::Windows ? "\\" : "/";
         string root = Workspace::pathKey(dir) + sep;
         for (YNode e : list.items) {
@@ -670,27 +847,38 @@ private:
                     diag(yamlPath, e.lineOf("sources"), "R-15.19", "The C source " + s + " is outside the project directory");
                 } else if (!File::exists(p)) {
                     diag(yamlPath, e.lineOf("sources"), "R-15.19", "The C source " + s + " does not exist");
+                } else if (Path::extension(s).toLower() != "c" && !NativeLib::isCpp(s)) {
+                    diag(yamlPath, e.lineOf("sources"), "R-15.30", "The source " + s + " is neither C (.c) nor C++ (.cpp, .cc, .cxx)");
                 } else {
                     n.sources.push(p);
                 }
             }
-            string[] incs = listOf(e, "include", yamlPath);
-            for (string s : incs) {
-                string p = under(dir, s);
-                if (!(Workspace::pathKey(p) + sep).startsWith(root)) {
-                    diag(yamlPath, e.lineOf("include"), "R-15.19", "The include directory " + s + " is outside the project directory");
-                } else {
-                    n.include.push(p);
-                }
-            }
+            n.include = nativeDirs(e, "include", "include directory", yamlPath, dir, root, sep);
+            n.libPaths = nativeDirs(e, "libPaths", "library directory", yamlPath, dir, root, sep);
+            n.binPaths = nativeDirs(e, "binPaths", "DLL directory", yamlPath, dir, root, sep);
             n.defines = listOf(e, "defines", yamlPath);
             n.libs = listOf(e, "libs", yamlPath);
             n.files = listOf(e, "files", yamlPath);
             n.isShared = flagOf(e, "shared", yamlPath);
             n.optional = flagOf(e, "optional", yamlPath);
+            n.dynamicRuntime = flagOf(e, "dynamicRuntime", yamlPath);
             bool hasSources = e.has("sources");
             if (hasSources && e.items[e.indexOf("sources")].kind == YKind::List && e.items[e.indexOf("sources")].items.length == 0) {
                 diag(yamlPath, e.lineOf("sources"), "R-15.19", "The C library \"" + name + "\" has an empty list of sources");
+            }
+            if (e.has("cppStandard")) {
+                string std = e.isStrAt("cppStandard") ? e.strOf("cppStandard") : "";
+                if (std != "17" && std != "20" && std != "latest") {
+                    diag(yamlPath, e.lineOf("cppStandard"), "R-15.30", "cppStandard must be 17, 20 or latest");
+                } else if (n.sources.length > 0 && !n.hasCpp()) {
+                    diag(yamlPath, e.lineOf("cppStandard"), "R-15.30", "cppStandard requires a C++ source (.cpp, .cc, .cxx)");
+                } else {
+                    n.cppStandard = std;
+                }
+            }
+            if (n.dynamicRuntime && hasSources && !n.isShared) {
+                diag(yamlPath, e.lineOf("dynamicRuntime"), "R-15.33", "dynamicRuntime requires shared: true");
+                n.dynamicRuntime = false;
             }
             if (hasSources && n.optional) {
                 diag(yamlPath, e.lineOf("optional"), "R-15.19", "The C library \"" + name + "\" is built from sources and cannot be optional");
@@ -700,8 +888,8 @@ private:
                 diag(yamlPath, e.line, "R-15.19", "The C library \"" + name + "\" is built from sources and cannot name files");
                 n.files = [];
             }
-            if (!hasSources && (n.isShared || e.has("include") || n.defines.length > 0 || n.libs.length > 0)) {
-                diag(yamlPath, e.line, "R-15.19", "include, defines, libs and shared require sources");
+            if (!hasSources && (n.isShared || n.dynamicRuntime || e.has("cppStandard") || n.include.length > 0 || n.libPaths.length > 0 || n.binPaths.length > 0 || n.defines.length > 0 || n.libs.length > 0)) {
+                diag(yamlPath, e.line, "R-15.19", "include, defines, libs, libPaths, binPaths, cppStandard, shared and dynamicRuntime require sources");
             }
             for (string f : n.files) {
                 if (f.contains("/") || f.contains("\\")) {

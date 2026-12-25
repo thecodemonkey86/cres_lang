@@ -1,0 +1,14 @@
+extern("tstd") class C {
+public:
+    static i64 tstd_sum(byte[] data);
+    static bool tstd_newer();
+}
+
+i32 main(string[] args) {
+    byte[] data = [];
+    for (i32 i = 1; i < 5; i++) {
+        data.push(cast<byte>(cast<ui8>(i)));
+    }
+    print(C::tstd_sum(data).toString() + " " + C::tstd_newer().toString());
+    return 0;
+}

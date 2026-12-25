@@ -393,8 +393,8 @@ def fr_problems(fr, res):
 
 
 def builds_c_sources(path):
-    """Hat das Projekt oder eine Bibliothek darunter (libs/, registry/) eine C-Bibliothek mit
-    sources in nativeLibraries (R-15.20)?"""
+    """Hat das Projekt oder eine Bibliothek darunter (libs/, registry/) eine C- oder C++-Bibliothek
+    mit sources in nativeLibraries (R-15.20, R-15.30)?"""
     if not path.is_dir():
         return False
     for yaml in path.rglob("cres.yaml"):

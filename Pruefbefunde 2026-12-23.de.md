@@ -121,7 +121,7 @@ An diesen Punkten legt die Spezifikation das Verhalten nicht oder widersprüchli
 5. Freigabe und Sperren (Teil B), Dateien und Prozesse (F3, F4), Threads und C (Teil G).
 6. Werkzeuge (Teil I), Gegenprobe (Teil E), Meldungen (Teil H) und Text (Teil J).
 
-**Stand am 24.12.2026.** Der Rest von 3 und die Punkte 4 bis 6 sind in Paketen behoben, die je einen Teil der Befunde umfassen; welcher Commit einen Befund behebt, steht bei ihm. Ausgenommen sind [PB-264](#pb-264) und [PB-267](#pb-267): Sie sind mit M64 behoben, das auf einem eigenen Zweig (`m64`) liegt und noch nicht eingeführt ist.
+**Stand am 25.12.2026: Alle Befunde sind behoben, zwei davon überholt ([PB-117](#pb-117), [PB-263](#pb-263)).** Der Rest von 3 und die Punkte 4 bis 6 sind in Paketen behoben, die je einen Teil der Befunde umfassen; welcher Commit einen Befund behebt, steht bei ihm. [PB-264](#pb-264) und [PB-267](#pb-267) kamen mit M64, das seit dem 25.12.2026 in `master` ist.
 
 **M65 und M66 (24.12.2026).** Beide Meilensteine stehen im Umsetzungsplan; die Regeln F-28 bis F-32 sind entschieden (Entwurfsentscheidungen §24n). Zuerst sollten die folgenden Befunde auf sie warten. Der Auftrag vom selben Tag, alle übrigen Befunde zu beheben, ist jünger: Auch sie sind einzeln behoben, ihre Regeln sind die aus F-29, F-31 und F-32, und M65 und M66 haben entsprechend weniger zu tun (Umsetzungsplan). Die Zuordnung von damals:
 
@@ -308,7 +308,7 @@ Jede Nummer führt zum Befund in Abschnitt 4. Die Titel sind hier teils gekürzt
 | [PB-114](#pb-114) | schwer | nativ | **[behoben]** `++`/`--` in der Bedingung von `?:` ändert nativ schon gelesene Operanden, Argumente, Indizes und Ziele |
 | [PB-115](#pb-115) | schwer | nativ | **[behoben]** Bit-Operation auf `ui32` als linker Operand oder Argument wird erst nach einem Aufruf rechts gelesen |
 | [PB-116](#pb-116) | schwer | nativ | **[behoben]** `s += f()` über string: nativ Use-after-free bzw. falscher Text, wenn die rechte Seite `s` neu belegt |
-| [PB-117](#pb-117) | schwer | nativ | `f(args)` mit `f` als Feld: der Funktionswert wird erst nach den Argumenten gelesen |
+| [PB-117](#pb-117) | schwer | nativ | **[überholt]** `f(args)` mit `f` als Feld: der Funktionswert wird erst nach den Argumenten gelesen |
 | [PB-118](#pb-118) | schwer | nativ | **[behoben]** Tupelzuweisung an Felder in einer Schleife: nativ veralteter Feldwert, Use-after-free |
 | [PB-119](#pb-119) | schwer | nativ | **[behoben]** Zwei `mut`-Argumente auf Elemente desselben Tupels in einem Vektor: nur das letzte wird geschrieben |
 | [PB-120](#pb-120) | schwer | alle | **[behoben]** `mut`-Argument mit einem Typ-Parameter als Typ: Änderung an einem Feld oder Element geht verloren |
@@ -508,16 +508,16 @@ Jede Nummer führt zum Befund in Abschnitt 4. Die Titel sind hier teils gekürzt
 | [PB-260](#pb-260) | niedrig | nativ | **[behoben]** `Channel::open` mit großer Kapazität: nativ „Internal error: out of memory“ (Exit 3), cresc/cresi laufen |
 | [PB-261](#pb-261) | niedrig | nativ | **[behoben]** `Thread::sleep` ohne weitere Threads schneidet nativ unter Windows auf 32 Bit Millisekunden ab |
 | [PB-262](#pb-262) | niedrig | cresi | **[behoben]** `cresi` ist mit vielen wartenden Threads sehr langsam |
-| [PB-263](#pb-263) | niedrig | cresi | Meldung von `cresi` rät zu einem Schritt, der nichts ändert |
+| [PB-263](#pb-263) | niedrig | cresi | **[überholt]** Meldung von `cresi` rät zu einem Schritt, der nichts ändert |
 
 **G2 C-Anbindung**
 
 | Nr. | Schwere | Betrifft | Befund |
 |---|---|---|---|
-| [PB-264](#pb-264) | schwer | alle | Zwei Projekte mit gleichnamigem Eintrag in `nativeLibraries`: Aufrufe gehen an die falsche C-Funktion |
+| [PB-264](#pb-264) | schwer | alle | **[behoben]** Zwei Projekte mit gleichnamigem Eintrag in `nativeLibraries`: Aufrufe gehen an die falsche C-Funktion |
 | [PB-265](#pb-265) | schwer | alle | **[behoben]** `release`, während der Rückruf selbst läuft: drei verschiedene Verhalten, nativ Zugriff auf Freigegebenes |
 | [PB-266](#pb-266) | mittel | alle | **[behoben]** Kopfdateien unterhalb des Ordners einer C-Quelle gehören nicht zur Bibliothek: veraltete Ergebnisse |
-| [PB-267](#pb-267) | mittel | nativ | Rückruf oder `release` in der Freigabefunktion eines Handles: nativ `NativeError`, sonst erlaubt |
+| [PB-267](#pb-267) | mittel | nativ | **[behoben]** Rückruf oder `release` in der Freigabefunktion eines Handles: nativ `NativeError`, sonst erlaubt |
 | [PB-268](#pb-268) | mittel | nativ, cresc | **[behoben]** `release` nach einem gescheiterten Rückruf führt nativ und in cresc Cres-Code aus |
 | [PB-269](#pb-269) | mittel | nativ | **[behoben]** `shared: true` im Debugmodus: älteres Programm rechnet nach dem nächsten Bau mit dem neuen C-Code |
 | [PB-270](#pb-270) | niedrig | cresc, cresi | **[behoben]** `own`-Argumente eines C-Aufrufs, dessen Umwandlung scheitert, werden in cresc und cresi nicht freigegeben |
@@ -6318,7 +6318,7 @@ i32 main(string[] args) {
 <a id="pb-221"></a>
 #### PB-221 `new File()` und eine Ableitung von `File` sind erlaubt
 
-- **Stand 24.12.2026: behoben, eingecheckt als f142956f.** `File` und alle Klassen der Bibliothek mit nur statischen Membern haben private Konstruktoren; `new` und Ableiten sind Fehler nach R-7.2 (R-13.1, R-13.19). Ausgenommen sind `Native` und `NativeLibrary` aus `cres.native`, an denen M64 arbeitet. Tests: `n142_new_file.cres`, `n143_derive_directory.cres`, `n144_new_static_class.cres`, `a23_static_library_classes.cres`.
+- **Stand 24.12.2026: behoben, eingecheckt als f142956f.** `File` und alle Klassen der Bibliothek mit nur statischen Membern haben private Konstruktoren; `new` und Ableiten sind Fehler nach R-7.2 (R-13.1, R-13.19). `Native` und `NativeLibrary` aus `cres.native` folgten am 25.12.2026 mit der Einführung von M64 (ch15 `n47`, `n48`). Tests: `n142_new_file.cres`, `n143_derive_directory.cres`, `n144_new_static_class.cres`, `a23_static_library_classes.cres`.
 - Schwere: **niedrig** · Betrifft: alle
 - Art: Lücke/falsche Annahme (alle drei gleich)
 - Regel/Stelle: R-13.19, Cres Standard Library.de.md:268–281 (kein Konstruktor genannt), `cresc/std/cres/io/Io.cres:7–42` (kein privater Konstruktor, anders als `SaveFile`, `FileReader`, `TextReader`)
@@ -7707,7 +7707,7 @@ int64_t one(void) { return 1; }
 <a id="pb-264"></a>
 #### PB-264 Zwei Projekte mit je einem Eintrag gleichen Namens in `nativeLibraries`: Aufrufe gehen still an die falsche C-Funktion oder der Bau scheitert
 
-- **Stand 24.12.2026: offen.** Behoben ist der Befund mit M64 auf dem Zweig `m64`, der noch nicht eingeführt ist.
+- **Stand 24.12.2026: behoben mit M64, eingecheckt als 0823c5f1.** Eine Bibliothek mit Eintrag ist durch Projekt und Name bestimmt (R-15.3, R-15.19); Objektdateien, gebaute Bibliotheken und die Tabellen der Laufzeiten richten sich danach. Nennt ein Projekt den Namen ohne Eintrag, meint es die Bibliothek des Systems. Direkt gebunden bleibt ein doppeltes Symbol ein Fehler des Binders (R-15.20); die Meldung nennt jetzt die Projekte. Tests: ch15 `l39`, `l40`, `l43`.
 - Schwere: **schwer** · Betrifft: alle
 - Art: Implementierungsfehler (alle drei, verschieden) und Lücke
 - Regel/Stelle: R-15.19 („Jeder Eintrag der Liste hat einen `name` … und gilt für die `extern`-Klassen und Handle-Typen des eigenen Projekts“), R-15.20 (gleiches Symbol zweier gebundener Bibliotheken: „der Binder meldet das als
@@ -7897,7 +7897,7 @@ int64_t h_get(void) { return A * 10000 + B * 1000 + C * 100 + D * 10 + E; }
 <a id="pb-267"></a>
 #### PB-267 Rückruf oder `release` in der Freigabefunktion eines Handles: nativ `NativeError`, cresc/cresi erlauben es
 
-- **Stand 24.12.2026: offen.** Behoben ist der Befund mit M64 auf dem Zweig `m64`, der noch nicht eingeführt ist.
+- **Stand 24.12.2026: behoben mit M64, eingecheckt als 0823c5f1.** Der Aufruf der Freigabefunktion zählt als Aufruf einer `extern`-Methode (R-15.27); nativ ist er jetzt ebenso geklammert, auch für R-15.28. Test: ch15 `l41`.
 - Schwere: **mittel** · Betrifft: nativ
 - Art: Umsetzungen verschieden / Lücke
 - Regel/Stelle: R-15.27 (nur auf einem Thread, „der gerade in einem Aufruf einer `extern`-Methode steht“) – ob der Aufruf der Freigabefunktion (R-15.5, R-15.10) dazu zählt,

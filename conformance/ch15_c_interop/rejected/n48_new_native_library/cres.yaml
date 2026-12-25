@@ -1,0 +1,10 @@
+# Konformitätstest Kapitel 15 – muss abgelehnt werden.
+# Regel: R-7.2, R-13.1
+# Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (NativeLibrary hat nur statische Methoden; ein Objekt davon gibt es nicht).
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true

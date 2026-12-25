@@ -1,0 +1,14 @@
+# Konformitätstest Kapitel 15 – muss abgelehnt werden.
+# Regel: R-15.30
+# Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (erlaubt sind 17, 20 und latest).
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativeLibraries:
+  - name: tnative
+    sources: [native/one.cpp]
+    cppStandard: 14   # FEHLER

@@ -4,9 +4,9 @@
 
 This document is Chapter 15 of the language specification; the "Cres Specification Outline" lists all chapters. It defines how a Cres program calls functions of a C library: the declaration with `extern`, which types cross the boundary and how, handles for objects managed by C, loading the library, and the safety boundary that determines which projects may bring C code and which guarantees still hold then.
 
-All decisions are final (see "Cres Design Decisions", Section 12, and the milestones M10 and M35 in the Implementation Plan). V-15.1 to V-15.9 were accepted on 27.11.2026, V-15.10 to V-15.20 (C sources that the compiler builds, optional libraries and callbacks from C to Cres) on 7.12.2026; the rules that depend on them name them. Every normative rule has a number `R-15.n`. The rules are ordered by content, not everywhere by number: R-15.29 is in Section 2 and R-15.18 in Section 4. The number 23 is not used. The conformance tests are in `conformance/ch15_c_interop/`.
+All decisions are final (see "Cres Design Decisions", Section 12, and the milestones M10, M35 and M64 in the Implementation Plan). V-15.1 to V-15.9 were accepted on 27.11.2026, V-15.10 to V-15.20 (C sources that the compiler builds, optional libraries and callbacks from C to Cres) on 7.12.2026, V-15.21 to V-15.29 (C++ sources and installed packages) on 24.12.2026; the rules that depend on them name them. Every normative rule has a number `R-15.n`. The rules are ordered by content, not everywhere by number: R-15.29 is in Section 2 and R-15.18 in Section 4. The number 23 is not used. The conformance tests are in `conformance/ch15_c_interop/`.
 
-## 0. Additions made while writing the chapter (accepted on 27.11.2026, V-15.10 to V-15.20 on 7.12.2026)
+## 0. Additions made while writing the chapter (accepted on 27.11.2026, V-15.10 to V-15.20 on 7.12.2026, V-15.21 to V-15.29 on 24.12.2026)
 
 | No. | Decision |
 |---|---|
@@ -30,6 +30,15 @@ All decisions are final (see "Cres Design Decisions", Section 12, and the milest
 | V-15.18 | C may call a callback and `release` only on the thread that passed the callback, and only while this thread is inside a call of an `extern` method or of the release function of a handle (changed on 23.12.2026; before, any thread inside such a call was enough). A callback from another thread is a program error (`NativeError`). Inside the callback the borrows of the surrounding call continue to hold; the callback may itself call `extern` methods. |
 | V-15.19 | If an exception leaves a callback, that is a program error (`NativeError`, the message names the exception): the frames of C cannot be unwound. The callback returns the value 0 to C, and the program ends as soon as the call of the `extern` method returns. R-15.16 allows C to call Cres code only through callbacks according to V-15.16 to V-15.18. |
 | V-15.20 | An `extern` method has at most 24 parameters in C (a `byte[]` counts two, a `Func` two or three); more is an error at the declaration, in all implementations. |
+| V-15.21 | The extension of a source determines the language: `.c` is C17; `.cpp`, `.cc` and `.cxx` are C++. Case does not matter. Every other extension is an error. A library may mix both languages. |
+| V-15.22 | New key `cppStandard` on an entry with C++ sources: `17`, `20` or `latest`, `17` if absent. `latest` is the newest standard that the C++ compiler offers; it changes with the compiler. |
+| V-15.23 | C++ is compiled with exceptions and complete unwinding, the same in both modes; `__cplusplus` gives the chosen standard. The compiler links the C++ standard library itself; `libs` does not name it. |
+| V-15.24 | No C++ exception may leave a function that an `extern` class or a handle type names. If that happens nevertheless in a library with C++ sources, it is a program error (`NativeError`) whose message names the function and the text of the exception; no `catch` in Cres catches it. |
+| V-15.25 | New key `dynamicRuntime: true`, only together with `shared: true`: on Windows the library is built with the dynamic runtime (`/MD`), so that it can link against prebuilt packages. |
+| V-15.26 | An entry in `include`, `libPaths` and `binPaths` may start with `${NAME}`: the value of the environment variable `NAME`. Only such an entry may lie outside the project. |
+| V-15.27 | New key `libPaths`: folders in which the linker looks first for the libraries from `libs`. `include`, `libPaths` and `binPaths` also exist per platform. |
+| V-15.28 | New key `binPaths`: folders with DLLs that a library needs at run time on Windows. `run`, `test` and the interpreter look there before `PATH`; `build` copies nothing. |
+| V-15.29 | Folders according to V-15.26 are not part of the checksum (R-11.29) and are not published; their text in `cres.yaml` is. The key of the build cache covers their values and the environment variables that the C compiler, the C++ compiler and the linker read themselves. |
 
 ## 1. Declaration
 
@@ -45,7 +54,7 @@ The string in parentheses is the name of the library (R-15.4). Like every type d
 
 **R-15.2 (Content).** An `extern` class contains only static methods without a body. Fields, constructors, a destructor, `copy`, instance methods, methods with a body, constants, base classes, mixin imports and type parameters are errors. An `extern` class cannot be instantiated, extended or used as the type of a variable. Visibility labels and `export` apply as for other classes (R-7.2, Chapter 11); methods before the first label are therefore `private`.
 
-**R-15.3 (Symbol names).** The name of a method is the name of the C symbol (V-15.2). Two methods with the same name in one `extern` class are an error. If two `extern` classes of a program declare the same symbol of the same library, both declarations must have the same signature; otherwise this is an error at the second one. A handle type declares a symbol as well, its release function (R-15.5): a method with this name must read `static void NAME(own H x)` with a handle type `H`, otherwise this is also an error at the second declaration (added on 24.12.2026).
+**R-15.3 (Symbol names).** The name of a method is the name of the C symbol (V-15.2). Two methods with the same name in one `extern` class are an error. If two `extern` classes of a program declare the same symbol of the same library, both declarations must have the same signature; otherwise this is an error at the second one. Two equal names mean the same library if both classes are in the same project or neither of the two projects has an entry for the name (R-15.19). A handle type declares a symbol as well, its release function (R-15.5): a method with this name must read `static void NAME(own H x)` with a handle type `H`, otherwise this is also an error at the second declaration (added on 24.12.2026).
 
 A keyword of C17 such as `register` cannot be a symbol. `main` and all names that begin with `rt_`, `rn_` or `cres_` are reserved as well: they belong to the compiled program. Each of these names is an error at the declaration. Every other name of a C function is allowed, even if an implementation uses it in its own runtime (added on 24.12.2026).
 
@@ -115,7 +124,7 @@ A C function with a variable number of arguments, such as `int printf(const char
 4. The C function is called.
 5. The result is converted (R-15.8, R-15.10); then all borrows of the call end, and the views from R-15.7 become invalid.
 
-A C function throws no exceptions; it reports errors through its return value, which Cres code checks and turns into an exception where needed.
+A C function throws no exceptions, not even those of C++ (R-15.31); it reports errors through its return value, which Cres code checks and turns into an exception where needed.
 
 Cres flushes only its own buffers. If a C function itself writes to standard output or standard error, it flushes its buffers (`fflush`) before it returns or calls a callback; otherwise it is not defined when its output appears. A shared library can have a C runtime of its own, with its own buffers, that Cres cannot reach (added on 24.12.2026).
 
@@ -143,6 +152,7 @@ A missing permission is an error at this requirement, naming the library that co
 - it reads and writes only memory it received, and only within the bounds of R-15.9;
 - it keeps no pointer to passed strings or arrays beyond the call;
 - it frees no memory owned by Cres, and no borrowed handle;
+- no C++ exception leaves it; for libraries with C++ sources R-15.31 specifies what happens then;
 - it calls Cres code only through callbacks according to R-15.24 to R-15.28 and starts no threads that touch Cres values after the call;
 - it calls a borrowed callback only until the end of the call, an owned one only until its `release`, and `release` exactly once (R-15.25, R-15.26).
 
@@ -158,22 +168,26 @@ Calls of C are not locked against each other: if a program calls functions of a 
 
 ## 6. Libraries in cres.yaml
 
-**R-15.19 (nativeLibraries).** A project with `native: true` can describe C libraries in its `cres.yaml` under `nativeLibraries` (V-15.10, V-15.13). Every entry of the list has a `name`, the name from `extern("…")` (R-15.4), and applies to the `extern` classes and handle types of the project itself. An entry with `sources` names a library that the compiler builds (R-15.20), an entry without `sources` a prebuilt library (R-15.21, R-15.22). A library without an entry is a prebuilt library according to R-15.4 and R-15.12.
+**R-15.19 (nativeLibraries).** A project with `native: true` can describe C libraries in its `cres.yaml` under `nativeLibraries` (V-15.10, V-15.13). Every entry of the list has a `name`, the name from `extern("…")` (R-15.4), and applies to the `extern` classes and handle types of the project itself. If two projects of a program each have an entry with the same name, or only one of them has it, these are two libraries: every call goes to the library of the project that declares the method. An entry with `sources` names a library that the compiler builds (R-15.20), an entry without `sources` a prebuilt library (R-15.21, R-15.22). A library without an entry is a prebuilt library according to R-15.4 and R-15.12.
 
 | Key | Meaning | allowed |
 |---|---|---|
 | `name` | name of the library as in `extern("…")` | always, required |
-| `sources` | C files, relative to the project directory | – |
-| `include` | folders in which the C compiler looks for header files, relative to the project directory | only with `sources` |
+| `sources` | C and C++ files (R-15.30), relative to the project directory | – |
+| `cppStandard` | standard of the C++ sources: `17`, `20` or `latest` (R-15.30) | only with a C++ source |
+| `include` | folders in which the compiler looks for header files (R-15.32) | only with `sources` |
 | `defines` | macros of the form `NAME` or `NAME=VALUE` | only with `sources` |
-| `libs` | system libraries to link against | only with `sources` |
+| `libs` | libraries to link against | only with `sources` |
+| `libPaths` | folders in which the linker looks first for the libraries from `libs` (R-15.32) | only with `sources` |
+| `binPaths` | folders with DLLs that the library needs at run time (R-15.32) | only with `sources` |
 | `shared` | `true`: the library becomes a shared library of its own (R-15.20) | only with `sources` |
+| `dynamicRuntime` | `true`: on Windows with the dynamic runtime (R-15.33) | only with `shared: true` |
 | `files` | file names that are tried instead of the name from R-15.4 | only without `sources` |
 | `optional` | `true`: the library may be missing (R-15.22) | only without `sources` |
 
-`defines`, `libs` and `files` also exist per platform, with the suffix `Windows`, `Linux` or `Macos` (`definesWindows`, `libsLinux`, `filesMacos`); the entries of the current platform are added to the general ones.
+`include`, `defines`, `libs`, `libPaths`, `binPaths` and `files` also exist per platform, with the suffix `Windows`, `Linux` or `Macos` (`definesWindows`, `libsLinux`, `filesMacos`); the entries of the current platform are added to the general ones.
 
-Errors are: `nativeLibraries` without `native: true`; an entry without `name`; an unknown key (R-11.13); two entries with the same name; a source or an `include` folder outside the project directory; a source that does not exist; the same source twice; an empty list `sources`; `sources` together with `optional` or `files`; `include`, `defines`, `libs` or `shared` without `sources`. An entry whose name occurs in no `extern` declaration of the project causes a warning.
+Errors are: `nativeLibraries` without `native: true`; an entry without `name`; an unknown key (R-11.13); two entries with the same name; a source or a folder from `include`, `libPaths` or `binPaths` outside the project directory, except by R-15.32; the project directory itself in `libPaths` or `binPaths`; a source that does not exist; the same source twice; an empty list `sources`; `sources` together with `optional` or `files`; a key without `sources` that needs `sources` according to the table. An entry whose name occurs in no `extern` declaration of the project causes a warning.
 
 ```yaml
 native: true
@@ -189,13 +203,13 @@ nativeLibraries:
     filesLinux: [libmariadb.so.3, libmysqlclient.so.21]
 ```
 
-**R-15.20 (Library built from sources).** The compiler itself compiles a library with `sources`, with the platform's C compiler, as C17 and with optimization, the same in debug and release mode (V-15.11). The C compiler looks for header files in the folder of the source it compiles, in the folders from `include` and in the places of the system. A built program contains the library directly; no file is produced next to the program for it. With `shared: true` a shared library is produced instead. In both modes it is next to the program and belongs to it; from there the program loads it like a prebuilt one. The build cache holds the version that is copied and that the interpreter loads (Tools T-8.4) (added on 24.12.2026). Exactly the functions that the `extern` classes and handle types of the project name for this library are visible to the program; the C code needs no annotation for that. R-15.12 applies unchanged: a declared symbol that the sources do not define is an error when building or before `main`. If the C compiler is missing or reports an error, that is an error when building, in the interpreter an error before `main`; the message names the library and repeats the message of the C compiler. `diagnose`, `fmt` and the language server never call the C compiler.
+**R-15.20 (Library built from sources).** The compiler itself compiles a library with `sources`, with the platform's C compiler, as C17 and with optimization (R-15.30 applies to C++), the same in debug and release mode (V-15.11). The C compiler looks for header files in the folder of the source it compiles, in the folders from `include` and in the places of the system. A built program contains the library directly; no file is produced next to the program for it. With `shared: true` a shared library is produced instead. In both modes it is next to the program and belongs to it; from there the program loads it like a prebuilt one. The build cache holds the version that is copied and that the interpreter loads (Tools T-8.4) (added on 24.12.2026). Exactly the functions that the `extern` classes and handle types of the project name for this library are visible to the program; the C code needs no annotation for that. R-15.12 applies unchanged: a declared symbol that the sources do not define is an error when building or before `main`. If the C compiler is missing or reports an error, that is an error when building, in the interpreter an error before `main`; the message names the library and repeats the message of the C compiler. `diagnose`, `fmt` and the language server never call the C compiler.
 
 Two libraries of a program that are both linked directly into the program must not define the same C symbol; the linker reports that as an error. `shared: true` on one of them separates them. A library that is linked directly must not collide with the compiled program either: none of its sources defines, visible from outside, `main`, a name that begins with `rt_`, `rn_` or `cres_` (R-15.3), or a function of the C standard library. What only its own source uses is not visible from outside when it is `static` in C (added on 24.12.2026).
 
-The library consists of its sources, every file in and below a folder that contains a source, and every file in and below the folders from `include`. If one of these folders is the project directory itself, only the C sources and header files in it count (extensions `c`, `cc`, `cpp`, `cxx`, `h`, `hh`, `hpp`, `hxx`), not its other files and not its subfolders. Files with the extension `.cres` and everything whose name begins with a dot never count. If a source includes a header file from elsewhere, for example with `#include "../other/e.h"`, that file belongs to the library only if `include` names its folder. The files of the library are part of the checksum of the project (R-11.29, V-15.12) and are published with it (R-11.21) (corrected on 24.12.2026).
+The library consists of its sources, every file in and below a folder that contains a source, and every file in and below the folders from `include`, `libPaths` and `binPaths`, including those of the other platforms. Folders that start with an environment variable (R-15.32) do not belong to it. If the folder of a source or one from `include` is the project directory itself, only the C sources and header files in it count (extensions `c`, `cc`, `cpp`, `cxx`, `h`, `hh`, `hpp`, `hxx`), not its other files and not its subfolders. Files with the extension `.cres` and everything whose name begins with a dot never count. If a source includes a header file from elsewhere, for example with `#include "../other/e.h"`, that file belongs to the library only if `include` names its folder. The files of the library are part of the checksum of the project (R-11.29, V-15.12) and are published with it (R-11.21) (corrected on 24.12.2026).
 
-If one of these files, the entry in `cres.yaml` or the declared symbols change, the library is rebuilt. An interpreter that does not build by itself rejects a library that does not match its current files: the program ends before `main` with `NativeError` and exit code 2, and the message names the command that builds it (Tools T-4.7). Several runs may build and use the same library at the same time (added on 24.12.2026).
+If one of these files, the entry in `cres.yaml` or the declared symbols change, the library is rebuilt, and also if the value of an environment variable by R-15.32 changes, or of one that the compiler or linker reads itself (V-15.29). An interpreter that does not build by itself rejects a library that does not match its current files: the program ends before `main` with `NativeError` and exit code 2, and the message names the command that builds it (Tools T-4.7). Several runs may build and use the same library at the same time (added on 24.12.2026).
 
 **R-15.21 (File names).** `files` on a prebuilt library names file names without a path that are tried in order instead of the name from R-15.4, in the same places as there (V-15.13); the first file that can be loaded counts. A file name with a path separator is an error. A library with `files` is loaded only at the start of the program in release mode too (R-15.12); if it or one of its symbols is missing, the program ends before `main` with `NativeError` and exit code 2 in both modes.
 
@@ -210,6 +224,30 @@ if (NativeLibrary::isAvailable("mariadb")) {
     Console::error(NativeLibrary::problem("mariadb") ?? "");
 }
 ```
+
+**R-15.30 (C++ sources).** The extension of a source determines the language (V-15.21): `.c` is C; `.cpp`, `.cc` and `.cxx` are C++, regardless of case. Every other extension is an error. A library may mix both languages; R-15.20 applies to both.
+
+`cppStandard` names the standard of the C++ sources (V-15.22): `17`, `20` or `latest`, `17` if absent. `latest` is the newest standard that the C++ compiler offers. What it contains changes with the compiler; a library that others build therefore better names a fixed standard. Another value is an error, and so is `cppStandard` on an entry without a C++ source.
+
+C++ is compiled the same in both modes (V-15.23): exceptions are switched on, and if one is caught inside the library, the destructors of all objects in between run. The macro `__cplusplus` has the value of the chosen standard. Global objects come into being before `main`. The compiler links the standard library of C++ itself; `libs` does not name it. If the C++ compiler is missing, R-15.20 applies as for the C compiler.
+
+Here too only the types from R-15.6 cross the boundary. A function that an `extern` class or a handle type names is declared with `extern "C"` in C++. Its name must not be a keyword of C++; otherwise building fails.
+
+**R-15.31 (C++ exceptions).** No C++ exception may leave a function that an `extern` class or a handle type names (V-15.24). If one nevertheless leaves the function of a library with C++ sources, that is a program error (`NativeError`):
+- The message names the function and, if the exception inherits from `std::exception`, its text from `what()`; bytes in it that are not valid UTF-8 appear as `?`. An implementation may cut the text off after 1,000 bytes.
+- No `catch` in Cres catches it. The program ends as for every program error (R-9.2, exit code 2); the destructors of C++ and of Cres run.
+- This also holds for a release function (R-15.5) and on every thread of Cres.
+- If a callback has failed earlier in the same call (R-15.28), its error remains the reported one.
+
+For a prebuilt library R-15.16 applies: what happens when an exception leaves it is not specified. The same holds for an exception on a thread that C++ itself has started; by the rules of C++ the program then ends.
+
+**R-15.32 (Folders of installed packages).** An entry in `include`, `libPaths` and `binPaths` is a folder relative to the project directory and inside it, or it starts with `${NAME}` (V-15.26). It then stands for the value of the environment variable `NAME` and the rest of the entry; `NAME` consists of letters, digits and `_`, the rest is empty or starts with a path separator. `${` in another place and another name are errors.
+
+The variable is read only when the library is built or loaded. If it is not set or empty then, if its value is not an absolute path, or if the folder does not exist, that is an error when building, in the interpreter an error before `main`; the message names the library, the key and the variable. `diagnose`, `fmt`, `lock` and the language server do not read it.
+
+The linker looks first in the folders from `libPaths` for the libraries from `libs` (V-15.27); on Linux and macOS the running program finds them there as well. `binPaths` names folders with DLLs for Windows (V-15.28): if the compiler starts the program (`run`, `test`) or the interpreter executes it, DLLs are looked for there before the folders from `PATH`. A program that you start yourself finds its DLLs in the ways of the system; `build` copies nothing. On other platforms `binPaths` has no effect.
+
+**R-15.33 (Dynamic runtime).** With `dynamicRuntime: true` a library is built on Windows with Microsoft's dynamic runtime (`/MD`) instead of the static one (V-15.25). Prebuilt C++ packages are usually built that way, and the two kinds cannot be linked together. The key needs `shared: true`; without it, it is an error. The Microsoft runtime must then be installed on the target machine. On other platforms the key has no effect.
 
 ## 7. Callbacks
 
@@ -293,6 +331,127 @@ dependencies:
     allowNative: true
 ```
 
+### Binding C++
+
+Cres calls functions with the types from R-15.6, not classes, templates or overloads of C++. A bridge therefore stands between the two: a C++ file with functions in `extern "C"`. A C++ object becomes a handle whose release function calls `delete`. This project binds `std::regex`:
+
+`cres.yaml`:
+
+```yaml
+name: acme.pattern
+version: 1.0.0
+type: library
+sources: [src]
+native: true
+nativeLibraries:
+  - name: rx
+    sources: [native/rx.cpp]
+```
+
+`native/rx.cpp`:
+
+```cpp
+#include <exception>
+#include <regex>
+#include <string>
+
+struct Rx {
+    std::regex pattern;
+    std::string problem;
+};
+
+extern "C" Rx* rx_new(const char* pattern) {
+    Rx* rx = new Rx();
+    try {
+        rx->pattern = pattern;
+    } catch (const std::exception& e) {
+        rx->problem = e.what();
+    }
+    return rx;
+}
+
+extern "C" void rx_free(Rx* rx) { delete rx; }
+
+extern "C" const char* rx_problem(const Rx* rx) {
+    return rx->problem.empty() ? nullptr : rx->problem.c_str();
+}
+
+extern "C" bool rx_matches(Rx* rx, const char* text) {
+    try {
+        return std::regex_match(text, rx->pattern);
+    } catch (const std::exception& e) {
+        rx->problem = e.what();
+        return false;
+    }
+}
+```
+
+`src/acme/pattern/Pattern.cres`:
+
+```
+package acme.pattern;
+
+extern("rx") handle Rx(rx_free);
+
+extern("rx") class RxC {
+public:
+    static own Rx rx_new(string pattern);
+    static string? rx_problem(Rx rx);
+    static bool rx_matches(mut Rx rx, string text);
+}
+
+export class PatternError : Exception {
+public:
+    constructor(string message) : base(message) { }
+}
+
+export class Pattern {
+private:
+    own Rx rx;
+
+    void check() {
+        string? problem = RxC::rx_problem(rx);
+        if (problem != null) {
+            throw new PatternError(problem);
+        }
+    }
+
+public:
+    constructor(string pattern) {
+        rx = RxC::rx_new(pattern);
+        check();
+    }
+
+    bool matches(string text) mut {
+        bool found = RxC::rx_matches(mut rx, text);
+        check();
+        return found;
+    }
+}
+```
+
+Every function in which C++ can throw catches the exception and stores its text; Cres asks for it and throws its own. If the bridge forgets a `catch`, the program ends with `NativeError` and the text of the exception (R-15.31).
+
+The bridge finds an installed package through an environment variable (R-15.32), here a package `vision` in the folder `VISION_DIR`:
+
+```yaml
+native: true
+nativeLibraries:
+  - name: vision
+    sources: [native/vision.cpp]
+    shared: true
+    dynamicRuntime: true
+    include: ["${VISION_DIR}/include"]
+    libPaths: ["${VISION_DIR}/lib"]
+    binPathsWindows: ["${VISION_DIR}/bin"]
+    libs: [vision_core]
+```
+
+- Which variable a library needs belongs in its description; the name is only in its `cres.yaml`.
+- The side that allocated memory always frees it: handles go to the release function of the bridge, Cres copies texts. So the program and the bridge may have different runtimes.
+- A shipped program needs the DLLs of the package next to it or in the search path of the target machine; with `dynamicRuntime` on Windows it also needs the Microsoft runtime, and on Linux the shared standard library of C++.
+- If a package is renewed under the same path, the build cache does not notice; `crescc cache clean` empties it.
+
 ## 9. Changes to other chapters
 
 With this chapter, the following places have changed (entered on 27.11.2026). `Cres.g4` and the parsers of `cresc` and `crescc` followed with the implementation in M10 (27.11.2026).
@@ -319,6 +478,16 @@ With the rules R-15.19 to R-15.22 and R-15.24 to R-15.29 (M35, entered on 7.12.2
 | R-15.4, R-15.6, R-15.12, R-15.16 | references to libraries built from sources, optional libraries and callbacks |
 | Tools | `fmt` writes `extern("…")` without a space; the cache covers the C sources |
 
+With the rules R-15.30 to R-15.33 (M64, entered on 24.12.2026):
+
+| Place | Change |
+|---|---|
+| R-11.13, R-11.29 | C++ sources and the folders from `libPaths` and `binPaths` |
+| R-13.97 | `NativeLibrary` with equal names in several projects |
+| R-15.3, R-15.19 | a library with an entry belongs to its project; equal names in two projects are two libraries |
+| R-15.11, R-15.16, R-15.20 | C++ exceptions; C++ next to C; what causes a rebuild |
+| Tools | `CRES_CXX`; the cache covers C++ sources and the environment of the compilers (T-8.4) |
+
 ## 10. Conformance tests
 
 The test programs are in `conformance/ch15_c_interop/`. The tests bring a small C library `native/crestest.c`, which the test run compiles with the platform's C compiler before the tests; the test projects name its folder in `nativePaths`. Tests for R-15.20 bring their C sources in their own folder.
@@ -329,23 +498,29 @@ The test programs are in `conformance/ch15_c_interop/`. The tests bring a small 
 | R-15.3 | `l28_same_symbol_two_libraries`, `l29_symbol_named_like_local`, `l58_symbols_named_like_the_runtime`, `l59_free_function_as_method` | `n04_overloaded_symbol`, `n05_conflicting_signatures`, `n38_c_keyword_as_symbol`, `n39_reserved_symbol`, `n40_main_as_symbol`, `n41_reserved_free_function`, `n43_free_function_other_signature`, `n44_free_function_borrows_handle` |
 | R-15.4 | – | `n06_library_name_with_path` |
 | R-15.5, R-15.10 | `l02_handle_release`, `l03_handle_to_c`, `l62_free_function_calls_and_releases_callback`; `l57_handle_after_failed_callback`, `l63_callback_fails_in_free_function` (runtime: `NativeError`) | `n07_shared_handle`, `n08_handle_copy` |
-| R-15.6 | `l04_floats_and_bool` | `n09_class_parameter`, `n10_char_parameter`, `n17_function_result`, `n42_own_string_parameter` |
+| R-15.6 | `l04_floats_and_bool`, `l64_cpp_all_types` | `n09_class_parameter`, `n10_char_parameter`, `n17_function_result`, `n42_own_string_parameter` |
 | R-15.7, R-15.8 | `l05_strings`; `l06_null_string`, `l11_invalid_utf8`, `l12_nul_in_string` (runtime: `NativeError`) | – |
 | R-15.9 | `l07_byte_arrays`; `l56_bytes_after_failed_callback` (runtime: `NativeError`) | `n11_byte_array_return` |
 | R-15.11 | `l08_output_order`; `l54_arguments_of_a_failed_call`, `l55_arguments_for_a_missing_library` (runtime: `NativeError`) | – |
 | R-15.12 | `l09_missing_symbol` (runtime: exit code 2 in debug mode, build error in release mode) | – |
 | R-15.13 | – | `n12_extern_without_native` |
 | R-15.14, R-15.15 | `l10_allowed_dependency`, `a01_allow_native_without_c_code` | `n13_not_allowed`, `n14_not_allowed_indirect`, `n30_lock_without_native` |
-| R-15.18 | `l13_native_parcel` | `n15_native_package_without_native` |
+| R-15.18 | `l13_native_parcel` | `n15_native_package_without_native`, `n47_new_native`, `n48_new_native_library` |
 | R-13.94 (24.12.2026) | `l48_parcel_holds_any_value` (runtime: `NativeError`) | – |
-| R-15.19 | `a02_native_library_not_used` | `n21_source_outside_project`, `n22_built_and_optional`, `n23_native_libraries_without_native`, `n24_library_listed_twice`, `n26_missing_source`, `n27_unknown_library_entry`, `n45_source_listed_twice`, `n46_empty_sources` |
-| R-15.20 | `l14_built_from_sources`, `l60_sources_with_the_same_name`, `l61_shared_beside_linked_library` | – |
+| R-15.19 | `a02_native_library_not_used`, `l39_library_name_in_two_projects`, `l40_library_name_in_two_projects_shared`; `l43_library_name_without_entry` (runtime: `NativeError`) | `n21_source_outside_project`, `n22_built_and_optional`, `n23_native_libraries_without_native`, `n24_library_listed_twice`, `n26_missing_source`, `n27_unknown_library_entry`, `n35_library_directory_outside`, `n49_library_directory_is_project`, `n45_source_listed_twice`, `n46_empty_sources` |
+| R-15.20 | `l14_built_from_sources`, `l60_sources_with_the_same_name`, `l61_shared_beside_linked_library`, `l65_cpp_same_class_shared` | – |
 | R-15.21 | `l18_file_names` | `n25_file_name_with_path` |
-| R-15.22, R-13.97 | `l15_optional_library`, `l30_optional_library_threads`; `l16_optional_missing_call`, `l17_optional_missing_symbol` (runtime: `NativeError`) | – |
+| R-15.22, R-13.97 | `l15_optional_library`, `l30_optional_library_threads`, `l66_optional_library_in_two_projects`; `l16_optional_missing_call`, `l17_optional_missing_symbol` (runtime: `NativeError`) | – |
 | R-15.24, R-15.25 | `l19_callback_numbers`, `l20_callback_text`, `l26_callback_bad_text` (runtime: `NativeError`) | `n16_handle_in_callback`, `n19_callback_string_result`, `n20_callback_mut_parameter` |
 | R-15.26 | `l22_callback_stored`, `l50_callback_releases_itself`; `l52_destructor_fails_after_release` (runtime: `DestructorError`) | – |
-| R-15.27 | `l21_callback_nested`, `l47_callbacks_per_thread`; runtime with `NativeError`: `l25_callback_foreign_thread`, `l44_callback_other_cres_thread` to `l46_callback_lent_other_thread` | – |
-| R-15.28 | `l23_callback_exception`, `l24_callback_program_error`, `l51_callback_throws_after_release`, `l53_release_after_failed_callback` (runtime: exit code 2) | – |
+| R-15.27 | `l21_callback_nested`, `l41_callback_in_release`, `l47_callbacks_per_thread`; runtime with `NativeError`: `l25_callback_foreign_thread`, `l44_callback_other_cres_thread` to `l46_callback_lent_other_thread` | – |
+| R-15.28 | `l23_callback_exception`, `l24_callback_program_error`, `l42_error_while_thread_in_c`, `l51_callback_throws_after_release`, `l53_release_after_failed_callback` (runtime: exit code 2) | – |
 | R-15.29 | `l27_many_parameters` | `n18_too_many_parameters` |
+| R-15.30 | `l31_cpp_sources`, `l37_cpp_standard_20`, `l38_cpp_standard_latest`, `l64_cpp_all_types`, `l65_cpp_same_class_shared` | `n31_source_neither_c_nor_cpp`, `n32_unknown_cpp_standard`, `n33_cpp_standard_without_cpp` |
+| R-15.31 | `l32_cpp_exception`, `l33_cpp_exception_without_text`, `l34_cpp_exception_in_release`, `l35_cpp_exception_in_thread`, `l36_cpp_exception_through_callback` (runtime: `NativeError`) | – |
+| R-15.32 | – | `n36_variable_inside_path`, `n37_variable_name` |
+| R-15.33 | – | `n34_dynamic_runtime_not_shared` |
+
+`check.py native` checks folders outside the project (R-15.32) and `dynamicRuntime` (R-15.33) with a small package that it builds itself.
 
 R-15.16 and R-15.17 cannot be checked by individual programs; they are covered by comparing both modes in all runtime tests of this chapter.

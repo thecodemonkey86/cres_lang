@@ -31,7 +31,8 @@ Checked per seed:
              release mode, with CRES_GEN_NOCOMPACT=1 and with CRES_GEN_NOSPEC=1, and with
              --sanitize KIND under CRES_SANITIZE=KIND; each against the interpreter
 
-A run longer than 10 s (60 s for a native build) is a finding, not a skipped case. For every
+A run longer than 10 s (60 s with --profile ffi, whose first run also builds the C or C++
+library; 900 s for a native build) is a finding, not a skipped case. For every
 finding the program is reduced with reduce.py to the smallest one that still shows the same
 kind of finding and written to --keep (default cres-compiler/build/fuzz/lang) with the seed.
 --stats prints how many programs were accepted, the rules of the rejected ones and how often
@@ -63,6 +64,7 @@ import reduce as red  # noqa: E402
 WIN = sys.platform == "win32"
 VCVARS = r"C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat"
 RUN_TIMEOUT = 10
+RUN_TIMEOUT_FFI = 60
 BUILD_TIMEOUT = 900
 
 
@@ -3537,10 +3539,12 @@ class Runner:
         self.native_every = native_every
         self.tools = fm.Tools(exe, cresc, None, False, False)
         self.env = dict(os.environ)
+        self.run_timeout = RUN_TIMEOUT_FFI if PROFILE == "ffi" else RUN_TIMEOUT
         if native_every and WIN and not os.environ.get("CRES_CC") and shutil.which("cl") is None:
             self.env.update(msvc_env())
 
-    def run(self, args, cwd, extra=None, timeout=RUN_TIMEOUT):
+    def run(self, args, cwd, extra=None, timeout=None):
+        timeout = timeout or self.run_timeout
         env = dict(self.env)
         if extra:
             env.update(extra)
@@ -3573,7 +3577,7 @@ class Runner:
             v.append(("sanitize", {"CRES_SANITIZE": self.sanitize}))
         return v
 
-    def run_world(self, args, work, name, extra=None, timeout=RUN_TIMEOUT):
+    def run_world(self, args, work, name, extra=None, timeout=None):
         """M60: ein Lauf in einem eigenen leeren Verzeichnis; der Dateibaum danach (Pfade, Größen
         und bis zu 200 Byte Inhalt je Datei) wird an die Ausgabe angehängt."""
         if not self.world:

@@ -1,0 +1,25 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-13.97, R-15.22
+# Erwartet: Ausgabe "true ucrtbase.dll\nfalse b"; Exit-Code 0
+# Zwei Projekte beschreiben optionale Bibliotheken gleichen Namens: file nennt die Datei der
+# ersten, problem die Meldung der ersten, die fehlt; Abhängigkeiten kommen zuerst.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+dependencies:
+  - name: acme.other
+    path: other
+    allowNative: true
+native: true
+nativeLibraries:
+  - name: util
+    optional: true
+    filesWindows: [msvcrt.dll]
+    filesLinux: [libc.so.6]
+    filesMacos: [libSystem.B.dylib]
+  - name: gone
+    optional: true
+    files: [cres-gone-a.x]
