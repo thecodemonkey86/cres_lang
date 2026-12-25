@@ -4,7 +4,7 @@
 //! Bytes im Speicher ver- und entschlüsselt; gelesen, gesendet und gewartet wird wie bei TCP
 //! (`net.rs`). Was die Sitzung für die Gegenseite hat, sammelt sie in `out` der Verbindung; hinaus
 //! geht es in dieser Reihenfolge, und zwar nur durch den Thread, der das Recht zu schreiben hält.
-//! Unter Windows läuft sie über SChannel (`tls_win.rs`), sonst über `native-tls` (`tls_other.rs`).
+//! Unter Windows läuft sie über SChannel (`tls_win.rs`), sonst über OpenSSL (`tls_other.rs`).
 
 use super::*;
 use crate::net::{deadline, is_again, slice, target_text, Right};

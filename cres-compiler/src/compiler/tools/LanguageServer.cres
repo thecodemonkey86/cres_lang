@@ -72,6 +72,8 @@ public:
     // cres.yaml und Dateiliste der Quellverzeichnisse beim Laden (M28: ändern sie sich auf der
     // Platte, wird kein Rumpf allein ausgetauscht)
     string disk;
+    // ganz neu geladen und geprüft, ohne etwas aus einer früheren Prüfung (renameEffect)
+    bool fresh = false;
 
     constructor(string root, own Workspace ws, own Checker checker, i64 declDiags, i64 fullCount) {
         this.root = root;
@@ -1136,6 +1138,7 @@ private:
             if (sp != null) {
                 i64 tPlan = timer?.restart() ?? 0;
                 LanguageServer::applySplice(mut old, sp);
+                old.fresh = false;
                 i64 tMember = timer?.restart() ?? 0;
                 publish(root, old.ws, old.checker);
                 if (timer != null) {
@@ -1284,7 +1287,9 @@ private:
         if (timer != null) {
             timings("full", tLoad, tDecls, tCompare, tBodies, timer.elapsed());
         }
-        last = new Analysis(root, ws, c, declDiags, fullCount);
+        Analysis a = new Analysis(root, ws, c, declDiags, fullCount);
+        a.fresh = !sameRoot;
+        last = a;
     }
 
     static void timings(string kind, i64 load, i64 decls, i64 compare, i64 bodies, i64 publish) {
@@ -2550,7 +2555,9 @@ private:
         Checker c = new Checker(p, T);
         c.run(ws);
         i64 count = ws.nodeCount;
-        return new Analysis(root, ws, c, declDiags, count);
+        Analysis a = new Analysis(root, ws, c, declDiags, count);
+        a.fresh = true;
+        return a;
     }
 
     // Stellen, die name bekommen, wenn der Name an der Position so heißen soll; geht das nicht,
@@ -2614,9 +2621,9 @@ private:
         }
         Analysis probe = checkFresh(a.root, edited);
         string change = LspRename::change(mut a, mut probe, at, old, name);
-        if (change.length > 0) {
-            // Die letzte Prüfung kann aus mehreren Änderungen entstanden sein: Es gilt der
-            // Vergleich mit einer frischen
+        if (change.length > 0 && !a.fresh) {
+            // Die letzte Prüfung ist aus mehreren Änderungen entstanden: Es gilt der Vergleich mit
+            // einer frischen
             Analysis clean = checkFresh(a.root, texts);
             change = LspRename::change(mut clean, mut probe, at, old, name);
         }

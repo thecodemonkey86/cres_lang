@@ -26,7 +26,7 @@ Rust-Workspace mit der ersten Implementierung von Cres (Parser, Prüfung, Interp
 
 ## Bauen und testen
 
-Voraussetzung: Rust (getestet mit 1.83). Für Aufrufe in C-Bibliotheken (Kapitel 15) nutzt der Interpreter die Crates `libloading` und `libffi`; `libffi` wird aus den Quellen gebaut und braucht einen C-Compiler. Für TLS (`cres.tls` und Verzeichnisse über HTTPS) dient `native-tls`: SChannel unter Windows, OpenSSL unter Linux; dort müssen beim Bauen die Entwicklungsdateien von OpenSSL installiert sein. Weitere Crates braucht `cresc` nicht.
+Voraussetzung: Rust (getestet mit 1.83). Für Aufrufe in C-Bibliotheken (Kapitel 15) nutzt der Interpreter die Crates `libloading` und `libffi`; `libffi` wird aus den Quellen gebaut und braucht einen C-Compiler. TLS läuft über SChannel unter Windows und OpenSSL unter Linux: `cres.tls` direkt (`windows-sys`, `openssl`), Verzeichnisse über HTTPS mit `native-tls`. Unter Linux müssen beim Bauen die Entwicklungsdateien von OpenSSL installiert sein. Weitere Crates braucht `cresc` nicht.
 
 ```
 cargo build

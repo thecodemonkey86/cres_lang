@@ -1,8 +1,13 @@
-//! TLS-Sitzungen über `native-tls` (OpenSSL unter Linux) auf einem Strom im Speicher (`MemIo`)
+//! TLS-Sitzungen über OpenSSL auf einem Strom im Speicher (`MemIo`), eingestellt wie in `cres_tls.h`.
+//! `native-tls` genügt dafür nicht: Sein Server kann mit OpenSSL kein TLS 1.3 (R-13.82).
 
 use super::pem_blocks;
-use native_tls::{Certificate, HandshakeError, Identity, MidHandshakeTlsStream, Protocol, TlsAcceptor, TlsConnector, TlsStream};
+use openssl::error::ErrorStack;
+use openssl::pkey::PKey;
+use openssl::ssl::{ErrorCode, Ssl, SslContext, SslMethod, SslStream, SslVerifyMode, SslVersion};
+use openssl::x509::{X509VerifyResult, X509};
 use std::io::{ErrorKind, Read, Write};
+use std::net::IpAddr;
 
 /// Strom im Speicher unter der Verschlüsselung
 #[derive(Default)]
@@ -36,129 +41,135 @@ impl Write for MemIo {
     }
 }
 
-pub(crate) struct Acceptor(TlsAcceptor);
+fn certificates(pem: &str) -> Result<Vec<X509>, String> {
+    let read = |b: String| X509::from_pem(b.as_bytes()).map_err(|e| format!("invalid certificate: {e}"));
+    pem_blocks(pem, "CERTIFICATE").into_iter().map(read).collect()
+}
+
+pub(crate) struct Acceptor(SslContext);
 
 impl Acceptor {
     /// Das erste Zertifikat ist das eigene, die übrigen sind seine Kette (R-13.81).
     pub(crate) fn new(cert: &str, key: &str) -> Result<Acceptor, String> {
+        let mut chain = certificates(cert)?.into_iter();
+        let own = chain.next().ok_or("no certificate")?;
         let key = pem_blocks(key, "PRIVATE KEY").into_iter().next().ok_or("invalid private key")?;
-        let identity = Identity::from_pkcs8(pem_blocks(cert, "CERTIFICATE").concat().as_bytes(), key.as_bytes());
-        let a = identity.and_then(|i| TlsAcceptor::builder(i).min_protocol_version(Some(Protocol::Tlsv12)).build()).map_err(|e| e.to_string())?;
-        let a = Acceptor(a);
-        if a.works() { Ok(a) } else { Err("private key does not match the certificate".into()) }
-    }
-
-    /// Passt der Schlüssel zum Zertifikat? Ein Handshake im Speicher gegen sich selbst
-    fn works(&self) -> bool {
-        let connector = TlsConnector::builder().danger_accept_invalid_certs(true).danger_accept_invalid_hostnames(true).build();
-        let (Ok(connector), Ok(mut server)) = (connector, Link::server(self)) else { return false };
-        let Ok(mut client) = Link::open(&connector, "localhost") else { return false };
-        let (mut to_server, mut to_client) = (Vec::new(), Vec::new());
-        let (mut c, mut s) = (client.step(&[], &mut to_server), Ok(false));
-        for _ in 0..50 {
-            if !to_server.is_empty() && s == Ok(false) {
-                s = server.step(&std::mem::take(&mut to_server), &mut to_client);
+        let key = PKey::private_key_from_pem(key.as_bytes()).map_err(|e| format!("invalid private key: {e}"))?;
+        let context = || {
+            let mut c = SslContext::builder(SslMethod::tls_server())?;
+            c.set_min_proto_version(Some(SslVersion::TLS1_2))?;
+            c.set_num_tickets(0)?; // keine Sitzungskarten (`Link::late`)
+            c.set_certificate(&own)?;
+            for x in chain {
+                c.add_extra_chain_cert(x)?;
             }
-            if !to_client.is_empty() && c == Ok(false) {
-                c = client.step(&std::mem::take(&mut to_client), &mut to_server);
-            }
-            if c.is_err() || s.is_err() || (c == Ok(true) && s == Ok(true)) {
-                break;
-            }
+            Ok(c)
+        };
+        let mut c = context().map_err(|e: ErrorStack| e.to_string())?;
+        if c.set_private_key(&key).and_then(|()| c.check_private_key()).is_err() {
+            return Err("private key does not match the certificate".into());
         }
-        c == Ok(true) && s == Ok(true)
+        Ok(Acceptor(c.build()))
     }
 }
 
-enum State {
-    Shaking(MidHandshakeTlsStream<MemIo>),
-    Open(TlsStream<MemIo>),
-    Gone,
+pub(crate) struct Link {
+    stream: SslStream<MemIo>,
+    server: bool,
+    done: bool,
+    late: bool,
 }
-
-pub(crate) struct Link(State);
 
 impl Link {
     pub(crate) fn client(host: &str, trusted: &str) -> Result<Link, String> {
-        let mut b = TlsConnector::builder();
-        b.min_protocol_version(Some(Protocol::Tlsv12));
-        for pem in pem_blocks(trusted, "CERTIFICATE") {
-            b.add_root_certificate(Certificate::from_pem(pem.as_bytes()).map_err(|e| format!("invalid certificate: {e}"))?);
-        }
-        Link::open(&b.build().map_err(|e| e.to_string())?, host)
-    }
-
-    fn open(connector: &TlsConnector, host: &str) -> Result<Link, String> {
-        Link::state(connector.connect(host, MemIo::default()))
+        let trusted = certificates(trusted)?;
+        let session = || {
+            let mut c = SslContext::builder(SslMethod::tls_client())?;
+            c.set_min_proto_version(Some(SslVersion::TLS1_2))?;
+            c.set_verify(SslVerifyMode::PEER);
+            c.set_default_verify_paths()?;
+            for x in trusted {
+                c.cert_store_mut().add_cert(x)?;
+            }
+            let mut s = Ssl::new(&c.build())?;
+            match host.parse::<IpAddr>() {
+                Ok(ip) => s.param_mut().set_ip(ip)?,
+                Err(_) => {
+                    s.set_hostname(host)?;
+                    s.param_mut().set_host(host)?;
+                }
+            }
+            s.set_connect_state();
+            Link::new(s, false)
+        };
+        session().map_err(|e| e.to_string())
     }
 
     pub(crate) fn server(a: &Acceptor) -> Result<Link, String> {
-        Link::state(a.0.accept(MemIo::default()))
+        let session = || {
+            let mut s = Ssl::new(&a.0)?;
+            s.set_accept_state();
+            Link::new(s, true)
+        };
+        session().map_err(|e| e.to_string())
     }
 
-    fn state(r: Result<TlsStream<MemIo>, HandshakeError<MemIo>>) -> Result<Link, String> {
-        match r {
-            Ok(t) => Ok(Link(State::Open(t))),
-            Err(HandshakeError::WouldBlock(m)) => Ok(Link(State::Shaking(m))),
-            Err(HandshakeError::Failure(e)) => Err(e.to_string()),
-        }
+    fn new(ssl: Ssl, server: bool) -> Result<Link, ErrorStack> {
+        Ok(Link { stream: SslStream::new(ssl, MemIo::default())?, server, done: false, late: false })
     }
 
-    /// OpenSSL nennt die Version hier nicht; Bytes, die vor einem Abbruch ankamen, liest die
-    /// Gegenseite unter Linux trotzdem.
     pub(crate) fn late(&self) -> bool {
-        false
+        self.late
     }
 
     pub(crate) fn step(&mut self, raw: &[u8], out: &mut Vec<u8>) -> Result<bool, String> {
-        if let State::Shaking(mut m) = std::mem::replace(&mut self.0, State::Gone) {
-            m.get_mut().inp.extend_from_slice(raw);
-            // die ersten Bytes des Clients liegen schon bereit
-            out.append(&mut m.get_mut().out);
-            *self = Link::state(m.handshake())?;
-        }
-        match &mut self.0 {
-            State::Shaking(m) => {
-                out.append(&mut m.get_mut().out);
-                Ok(false)
-            }
-            State::Open(t) => {
-                out.append(&mut t.get_mut().out);
+        self.stream.get_mut().inp.extend_from_slice(raw);
+        let r = self.stream.do_handshake();
+        // auch nach einem Fehler: Die Gegenseite soll seine Meldung bekommen
+        out.append(&mut self.stream.get_mut().out);
+        match r {
+            Ok(()) => {
+                self.done = true;
+                self.late = !self.server && self.stream.ssl().version2() == Some(SslVersion::TLS1_3);
                 Ok(true)
             }
-            State::Gone => Err("TLS handshake failed".into()),
+            Err(e) if e.code() == ErrorCode::WANT_READ => Ok(false),
+            Err(e) => Err(match self.stream.ssl().verify_result() {
+                v if !self.server && v != X509VerifyResult::OK => format!("certificate verification failed: {v}"),
+                _ => format!("TLS handshake failed: {e}"),
+            }),
         }
     }
 
     pub(crate) fn decrypt(&mut self, raw: &[u8], plain: &mut Vec<u8>, out: &mut Vec<u8>) -> Result<bool, String> {
-        let State::Open(t) = &mut self.0 else { return Ok(false) };
-        t.get_mut().inp.extend_from_slice(raw);
+        if !raw.is_empty() {
+            self.stream.get_mut().inp.extend_from_slice(raw);
+            self.late = false;
+        }
         let mut tmp = vec![0u8; 16384];
         let r = loop {
-            match t.read(&mut tmp) {
-                Ok(0) => break Ok(true),
+            match self.stream.ssl_read(&mut tmp) {
                 Ok(n) => plain.extend_from_slice(&tmp[..n]),
-                Err(e) if e.kind() == ErrorKind::WouldBlock => break Ok(false),
-                Err(e) if e.kind() == ErrorKind::UnexpectedEof || crate::net::is_reset(&e) => break Ok(true),
-                Err(e) => break Err(e.to_string()),
+                Err(e) if e.code() == ErrorCode::WANT_READ => break Ok(false),
+                Err(e) if e.code() == ErrorCode::ZERO_RETURN => break Ok(true),
+                Err(e) => break Err(format!("could not decrypt: {e}")),
             }
         };
-        out.append(&mut t.get_mut().out);
+        out.append(&mut self.stream.get_mut().out);
         r
     }
 
     pub(crate) fn encrypt(&mut self, data: &[u8], out: &mut Vec<u8>) -> Result<(), String> {
-        let State::Open(t) = &mut self.0 else { return Err("no session".into()) };
-        t.write_all(data).map_err(|e| e.to_string())?;
-        out.append(&mut t.get_mut().out);
-        Ok(())
+        let r = self.stream.write_all(data).map_err(|e| format!("could not encrypt: {e}"));
+        out.append(&mut self.stream.get_mut().out);
+        r
     }
 
     /// close_notify für die Gegenseite; lesen lässt sich danach weiter.
     pub(crate) fn close(&mut self, out: &mut Vec<u8>) {
-        if let State::Open(t) = &mut self.0 {
-            let _ = t.shutdown();
-            out.append(&mut t.get_mut().out);
+        if self.done {
+            let _ = self.stream.shutdown();
+            out.append(&mut self.stream.get_mut().out);
         }
     }
 }

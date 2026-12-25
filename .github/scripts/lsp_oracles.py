@@ -37,6 +37,7 @@ NAME = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
 WORD = re.compile(r"\b[A-Za-z_][A-Za-z_0-9]*\b")
 ALLOWED_ERRORS = (-32803, -32602, -32601)
 SLOW = 15.0     # Sekunden für eine Anfrage an den inkrementellen Server (mal CRES_CHECK_TIME_SCALE)
+SLOW_RENAME = 45.0  # Umbenennen prüft das Projekt bis zu zweimal ganz neu; in der CI teilen sich viele Server die Kerne
 
 # Gewichte der Anfragen (Summe beliebig). Anfragen an einer Stelle bekommen eine Position auf
 # einem Namen (meist) oder eine beliebige.
@@ -171,8 +172,9 @@ class Oracles:
         begin = time.monotonic()
         a = fast.request(method, params)
         took = time.monotonic() - begin
-        if took > SLOW * self.ck.TIME_SCALE:
-            raise self.finding(f"{method} took {took:.1f} s (limit {SLOW} s; params {params!r})")
+        limit = (SLOW_RENAME if method == "textDocument/rename" else SLOW) * self.ck.TIME_SCALE
+        if took > limit:
+            raise self.finding(f"{method} took {took:.1f} s (limit {limit} s; params {params!r})")
         if "result" not in a and a.get("error", {}).get("code") not in ALLOWED_ERRORS:
             raise self.finding(f"{method} failed: {a!r} (params {params!r})")
         if compare:

@@ -17,4 +17,4 @@ libloading = "0.8"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Authentication_Identity", "Win32_Security_Credentials", "Win32_Security_Cryptography"] }
 
 [target.'cfg(not(windows))'.dependencies]
-native-tls = "0.2"
+openssl = "0.10"

@@ -48,7 +48,7 @@ dependencies = [
  "cres-syntax",
  "libffi",
  "libloading",
- "native-tls",
+ "openssl",
  "windows-sys 0.61.2",
 ]
 

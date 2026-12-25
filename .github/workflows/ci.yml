@@ -377,6 +377,8 @@ jobs:
       - name: Random edit sequences against the language server under the sanitizers
         if: matrix.part == 'server-asan'
         # the oracles of M60 read the names of a program with the ANTLR grammar (lsp_oracles.py)
+        env:
+          CRES_CHECK_TIME_SCALE: 3
         run: |
           python3 -m pip install antlr4-python3-runtime==4.13.2
           python3 .github/scripts/check.py lsp-fuzz --compiler cres-compiler/build/asan/crescc --sequences 200 --seed "$((54 + FUZZ_SEED))" --jobs 2 --max-time 420
