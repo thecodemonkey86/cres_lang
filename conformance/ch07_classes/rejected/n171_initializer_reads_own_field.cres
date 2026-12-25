@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.7, R-7.3
+// Aussage: R-7.7/e
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (next hat in seinem eigenen
+// Startwert noch keinen Wert; first steht darüber und hat einen).
+class Counter {
+public:
+    i64 first = 7;
+    i64 next = next + first; // FEHLER
+}
