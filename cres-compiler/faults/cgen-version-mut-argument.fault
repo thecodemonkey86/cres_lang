@@ -12,3 +12,9 @@ cause: In a version of generic code for a primitive type argument, a mut argumen
 ====
         bool prim = lendOf(pty) == Lend::Prim;
 >>>>
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+            back.push("st = rt_combine(st, rt_place_set(" + pl + ", (@A)[" + i.toString() + "]));");
+====
+>>>>

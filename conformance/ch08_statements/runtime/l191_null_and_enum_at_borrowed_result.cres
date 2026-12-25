@@ -1,0 +1,59 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.19, R-5.7
+// Erwartet: Ausgabe "21\n21\nfalse\n151\nnichts\nnull\ntrue\ntrue\n-1\ntrue\nnichts\nnichts\nnichts\n5 6\n5 6\nleer\nleer\nleer\n~5\n~151"; Exit-Code 0
+// Ein Ergebnis ref mut T einer generischen Klasse mit T = Box? oder T = einem Enum: Ob an dem Ort gerade
+// null, eine Variante oder ein Objekt steht, der Aufrufer liest, prüft und verleiht ihn gleich.
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~" + n.toString()); }
+}
+enum E { Full(Box b, i64 k), Empty }
+
+class Cell<T> {
+public:
+    T v;
+    constructor(own T v) { this.v = v; }
+    ref mut T at() mut { return mut v; }
+    ref mut T again() mut { return mut at(); }
+    void both(Func<mut T, void> f) mut { f(mut at()); f(mut v); }
+}
+
+class U {
+public:
+    static string show(Box? b) { return b?.n.toString() ?? "null"; }
+    static void up(mut Box? b) { if (b != null) { b.n += 10; } else { print("nichts"); } }
+    static string showE(E e) { switch (e) { case E::Full(b, k): return b.n.toString() + " " + k.toString(); case E::Empty: return "leer"; } }
+    static void gen<T>(mut T x, Func<mut T, void> f) { f(mut x); }
+}
+
+i32 main(string[] args) {
+    Cell<Box?> c = new Cell<Box?>(new Box(1));
+    U::up(mut c.at());
+    U::up(mut c.again());
+    print(U::show(c.v));
+    print(U::show(c.at()));
+    print((c.at() == null).toString());
+    { ref mut Box? x = mut c.at(); if (x != null) { x.n += 100; } }
+    U::gen(mut c.at(), (mut Box? b) => { U::up(mut b); });
+    c.both((mut Box? b) => { U::up(mut b); });
+    print(U::show(c.v));
+    Cell<Box?> z = new Cell<Box?>(null);
+    U::up(mut z.at());
+    print(U::show(z.at()));
+    print((z.at() == null).toString());
+    print((z.again() == null).toString());
+    print((z.at()?.n ?? -1).toString());
+    { ref mut Box? x = mut z.at(); print((x == null).toString()); }
+    U::gen(mut z.at(), (mut Box? b) => { U::up(mut b); });
+    z.both((mut Box? b) => { U::up(mut b); });
+    Cell<E> e = new Cell<E>(E::Full(new Box(5), 6));
+    print(U::showE(e.at()));
+    print(U::showE(e.again()));
+    Cell<E> f = new Cell<E>(E::Empty);
+    print(U::showE(f.at()));
+    print(U::showE(f.again()));
+    switch (f.at()) { case E::Full(b, k): print("voll"); case E::Empty: print("leer"); }
+    return 0;
+}

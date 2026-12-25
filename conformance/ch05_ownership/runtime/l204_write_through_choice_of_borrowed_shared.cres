@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.13, R-5.7
+// Aussage: R-5.13/a
+// Erwartet: Ausgabe "11 6"; Exit-Code 0
+// Hinter b ? x : y und x ?? y darf ein geteiltes Objekt geändert werden, auch wenn beide Seiten nur
+// lesend geliehene Parameter sind: Geändert wird das Objekt, nicht der Verweis.
+class Box {
+public:
+    i64 n = 0;
+}
+
+class U {
+public:
+    static void choose(shared Box a, shared Box b, bool c) {
+        (c ? a : b).n = 5;
+    }
+    static void orElse(shared Box? m, shared Box b) {
+        (m ?? b).n += 7;
+    }
+    static void nested(shared Box a, shared Box b, shared Box? m, bool c) {
+        (c ? m ?? a : b).n -= 1;
+    }
+}
+
+i32 main(string[] args) {
+    shared Box a = new Box();
+    shared Box b = new Box();
+    U::choose(a, b, true);
+    U::orElse(null, b);
+    U::orElse(a, b);
+    U::nested(a, b, null, true);
+    U::nested(a, b, a, false);
+    print(a.n.toString() + " " + b.n.toString());
+    return 0;
+}

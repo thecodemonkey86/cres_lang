@@ -8,7 +8,8 @@ cause: for ((Box, i64) x : v) over shared tuples bound x to the cell instead of 
 
 --- cres-compiler/src/compiler/gen/CGen.cres
 <<<<
-                    cellItem = mayBeCell(c.types.arg(itq, 0));
+        if (!lendsItem(seqTy, declTy, mutable)) {
 ====
-                    cellItem = false;
+        i64 cellTy = itemTy(seqTy, mutable);
+        if (!lendsItem(seqTy, declTy, mutable) || mayBeCell(cellTy)) {
 >>>>

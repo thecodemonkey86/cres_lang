@@ -739,6 +739,8 @@ class Site(http.server.ThreadingHTTPServer):
     part of a path to a directory or to a function that gives the target of a redirect."""
 
     daemon_threads = True
+    # Windows refuses a connection when the queue is full; before 3.15 Python takes only five
+    request_queue_size = 128
 
     def __init__(self):
         super().__init__(("127.0.0.1", 0), SiteHandler)

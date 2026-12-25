@@ -3395,6 +3395,7 @@ class Gen(Blocks):
 SPLICE_CHAPTERS = ("ch04", "ch05", "ch06", "ch07", "ch08", "ch09", "ch10", "ch12")
 SPLICE_DECL = re.compile(r"^(?:abstract\s+)?(?:class|enum|mixin)\s+([A-Za-z_]\w*)", re.M)
 SPLICE_USING = re.compile(r"^using (cres\.(?:core|collections|text|fmt)\.\w+);$")
+SPLICE_LONG = re.compile(r"; \w+ <=? [1-9]\d{5,}\b")
 SPLICE_MAIN = "i32 main(string[] args) {"
 SPLICE_EVERY = 4
 _splice_pool = None
@@ -3403,7 +3404,8 @@ _splice_pool = None
 def splice_pool():
     """The runtime tests of chapters 4 to 10 and 12 that can become part of another program: one
     file, exit code 0, no directives, no program arguments, only the packages the generator
-    itself uses, and a main that ends at the first closing brace in column 0. Each entry is
+    itself uses, no loop to 100,000 or more (the program would come close to RUN_TIMEOUT), and a
+    main that ends at the first closing brace in column 0. Each entry is
     (name, usings, declarations before main, body of main, declarations behind main, names)."""
     global _splice_pool
     if _splice_pool is not None:
@@ -3420,7 +3422,8 @@ def splice_pool():
             head, body = "\n".join(lines[:k]), lines[k:]
             text = "\n".join(body)
             if ("Exit-Code 0" not in head or "(debug)" in head or SPLICE_MAIN not in body
-                    or any(w in text for w in ("extern", "$\"", "args[", "args.length", "Console::read", "package ", "\n#"))):
+                    or any(w in text for w in ("extern", "$\"", "args[", "args.length", "Console::read", "package ", "\n#"))
+                    or SPLICE_LONG.search(text)):
                 continue
             usings, rest, ok = [], [], True
             for line in body:

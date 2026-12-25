@@ -154,8 +154,8 @@ public:
         for (i64 i = 0; i < prim.length; i++) {
             h = mix(h, cast<i64>(prim[i]));
         }
-        h = mix(h, id + 2);
-        h = mix(h, size + 2);
+        h = mix(h, id);
+        h = mix(h, size);
         for (i64 a : args) {
             h = mix(h, a);
         }

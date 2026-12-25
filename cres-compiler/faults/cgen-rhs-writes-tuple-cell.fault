@@ -3,8 +3,9 @@ runtime: native
 fix: 18afa24
 found: combos.py
 tests: ch08_statements/runtime/l45_right_side_writes_tuple_vector
-shows: output
+shows: none
 cause: In v[0].0 = v[0].1++ the target's tuple cell was copied before the right-hand side and written back with the old neighbour.
+note: Not reinsertable: since 24.12.2026 the target is the one element of the tuple (rt_index_tup), no copy of the whole tuple; without the condition the code differs, but nothing writes the neighbour back.
 
 --- cres-compiler/src/compiler/gen/CGen.cres
 <<<<
