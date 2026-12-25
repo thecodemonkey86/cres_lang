@@ -2,8 +2,8 @@
 """Mutants of the code generators (M58): does the test suite notice an error in CGen or VmLower?
 
 Targeted changes to the functions of `CGen.cres` (native code) and `VmLower.cres` (cresi) that
-decide what may be left out to be fast: holding a view or a path, counting, locking, determining
-a target again, the order of releases. One mutant at a time is built in a copy of the sources
+decide what may be left out to be fast: holding a view or a path, counting, locking, what is
+kept until the place is determined (R-8.4), the order of releases. One mutant at a time is built in a copy of the sources
 (one copy and one build cache per worker, so a mutant only rebuilds what changed) and checked in
 stages; the first stage that differs kills it:
 
@@ -77,46 +77,54 @@ EXE = ".exe" if os.name == "nt" else ""
 TARGETS = {
     "cgen": {
         "file": "cres-compiler/src/compiler/gen/CGen.cres",
-        # M59: mayFail, rangeRoots, pathRefs, runsCode und writesIn stehen in PlaceRt (Ziel placert);
+        # M59: rangeRoots, pathRefs, runsCode und writesIn stehen in PlaceRt (Ziel placert);
         # hier bleiben die Antworten des nativen Codes (keepRoot, notePathRef, noteRangeRoot)
         "funcs": ["cellEnd", "tempOf", "mutPrimArg", "writeSlot", "checkPlace", "keepRoot", "notePathRef",
                   "noteRangeRoot", "lockRanges", "holdRanges", "placeRefs", "capture", "holdRefs", "checkRefs",
-                  "beginKeep", "endKeep", "keptVal", "fixedPlace", "laterArgLevel", "argLevel", "sharedPlace",
+                  "keptVal", "laterArgLevel", "argLevel", "sharedPlace",
                   "condArm", "storeWhole", "holdStr", "strViewLevel", "callsBack",
                   # R-8.2: wann ein Operand vor dem nächsten in eine C-Variable muss
                   "natLevel", "natHold", "nameLent", "targetRebinds",
                   # M63: wo ein geteilter Wert eine Zelle sein kann und als Wert darunter gelesen wird
-                  "mayBeCell", "opened"],
+                  "mayBeCell", "opened",
+                  # M65: Schritte zuerst, dann der Ort; was dazwischen festgehalten wird
+                  "assignTo", "mayMiss", "targetSlot", "readTarget", "beginSteps", "prepare", "prepareStep",
+                  "keep", "startIsPlace", "captureArm", "forgetRef"],
         # Hilfsfunktionen: nur die Operatoren der Codeerzeugung, if-negate und return-flip
-        "light": ["condArm", "storeWhole", "tempOf", "writeSlot", "endKeep"],
+        "light": ["condArm", "storeWhole", "tempOf", "writeSlot", "targetSlot", "prepareStep"],
     },
     "vmlower": {
         "file": "cres-compiler/interp/src/compiler/interp/VmLower.cres",
         "funcs": ["storeConvert", "keepRoot", "notePathRef", "noteRangeRoot", "hold", "holdAll", "release", "capture",
-                  "checkRefs", "callsBack", "beginKeep", "baseAgain", "keptReg", "keepReg",
-                  "firstPlace", "writeAgain", "addSite", "wbFinish", "condTo",
+                  "checkRefs", "callsBack", "keptReg", "addSite", "wbFinish", "condTo",
                   "cellTy", "wantsValue",
                   # welcher Operand ein eigenes Register bekommt (R-8.2)
-                  "settled", "argsUpdate"],
-        "light": ["storeConvert", "release", "addSite", "wbFinish", "condTo", "writeAgain", "firstPlace"],
+                  "settled", "argsUpdate",
+                  # M65: Schritte zuerst, dann der Ort; was dazwischen festgehalten wird
+                  "noteTarget", "container", "computes", "prepare", "keepValue", "keep", "startIsPlace",
+                  "beginTarget", "endTarget", "awaitPlace", "placeGive", "readTarget", "forgetRef"],
+        "light": ["storeConvert", "release", "addSite", "wbFinish", "condTo", "placeGive", "awaitPlace"],
     },
     # M59: Wirkungen und Entscheidungen über Orte in front (PlaceRt), für beide Laufzeiten dieselben.
     # placert prüft in cresi (ein Mutant in wenigen Minuten) die Funktionen, die VmLower fragt;
-    # placert-cgen prüft nativ alle, auch changeLevel, runLevel, usesLambda und fixedRoot, die nur
+    # placert-cgen prüft nativ alle, auch changeLevel, runLevel und usesLambda, die nur
     # CGen fragt (ein Mutant von ihnen überlebt in cresi immer). Ein Mutant, der in cresi überlebt,
     # ist erst getötet oder gleichwertig, wenn ihn auch der native Lauf beurteilt hat.
     "placert": {
         "file": "cres-compiler/front/src/compiler/sema/PlaceRt.cres",
         "as": "vmlower",
-        "funcs": ["updates", "runsCode", "mayFail", "quietOp", "placeStart", "hasRange", "rangeRoots", "pathRefs",
-                  "isPathRef", "keepRef", "hasPathRef", "lateCall", "changesVector"],
+        "funcs": ["updates", "runsCode", "placeStart", "hasRange", "rangeRoots", "pathRefs",
+                  "isPathRef", "keepRef", "hasPathRef", "lateCall", "changesVector",
+                  "pathStep", "startsPlain", "hasSteps", "plainStep", "isLiteral", "fixedTarget", "forgetRefs",
+                  "eachRef", "isArmRoot", "refersIn"],
     },
     "placert-cgen": {
         "file": "cres-compiler/front/src/compiler/sema/PlaceRt.cres",
         "as": "cgen",
-        "funcs": ["changeLevel", "runLevel", "usesLambda", "fixedRoot", "updates", "runsCode", "mayFail", "quietOp",
+        "funcs": ["changeLevel", "runLevel", "usesLambda", "updates", "runsCode",
                   "placeStart", "hasRange", "rangeRoots", "pathRefs", "isPathRef", "keepRef", "hasPathRef",
-                  "lateCall", "changesVector"],
+                  "lateCall", "changesVector", "pathStep", "startsPlain", "hasSteps", "plainStep", "isLiteral",
+                  "fixedTarget", "forgetRefs", "eachRef", "isArmRoot", "refersIn"],
     },
 }
 
@@ -128,7 +136,8 @@ WIDE = CHAPTERS + ("ch13_standard_library",)
 WIDE_ASAN = ("ch05_ownership", "ch08_statements", "ch12_execution", "ch13_standard_library")
 
 DROP_CALLS = ("tempEmit", "holdStr", "holdRefs", "checkRefs", "checkPlace", "placeRefs", "capture", "cellEnd",
-              "condArm", "storeWhole", "release", "wbFinish", "endKeep", "keepReg")
+              "condArm", "storeWhole", "release", "wbFinish", "endSteps", "endTarget", "keep", "keepValue", "noteTarget",
+              "forgetRefs", "captureArm", "prepareStep")
 DROP_EMIT = re.compile(r"Vo::(REL|RELF|LOCK\w*|UNLOCK\w*|HOLD\w*|CHECK\w*|PROMOTE|TEMP|KEEP\w*|DROP\w*)\b"
                        r"|rt_(hold|unlock|lock|drop|promote|temp|check)\w*")
 

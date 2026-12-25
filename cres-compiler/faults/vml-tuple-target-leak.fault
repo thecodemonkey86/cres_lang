@@ -1,0 +1,20 @@
+id: vml-tuple-target-leak
+runtime: cresi
+fix: 2026-12-26
+found: combos.py, table lm/… (M65)
+tests: ch08_statements/runtime/l198_values_without_tuple_target_released
+shows: output
+tool: locks
+cause: In a tuple target the cleanup of a value ended before the place was written: if the element did not exist, nobody released the value.
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+            i64 at = waitAt[from];
+            placeGive(item, at);
+            discard waitAt.pop();
+====
+            i64 at = waitAt[from];
+            endCleanupAt(at);
+            discard waitAt.pop();
+            placeGive(item, -1);
+>>>>

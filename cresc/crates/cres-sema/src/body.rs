@@ -1801,9 +1801,9 @@ impl<'p> Checker<'p> {
     }
 
     /// R-8.4: Beginnt ein Ziel an `b ? x : y` oder `x ?? y`, sind beide lesend geliehen, solange die
-    /// rechte Seite ausgewertet wird, und vor `[` ebenso, solange der Index ausgewertet wird: Die
-    /// Auswahl gilt, und nur der Rest des Orts wird danach bestimmt. `arm`: `e` ist eine der
-    /// beiden Seiten.
+    /// rechte Seite ausgewertet wird, und vor `[` ebenso, solange der Index oder die Grenzen laufen: Die
+    /// Auswahl steht dann schon fest, nur der Rest des Orts wird erst danach bestimmt. `arm`: `e` ist
+    /// eine der beiden Seiten.
     fn lend_choice(&mut self, e: &ast::Expr, arm: bool) {
         let pa = self.path_of(e);
         if !pa.no_range() {
