@@ -9,11 +9,7 @@ cause: In m.at(k).0 = new Box(...) the second determination of the target evalua
 
 --- cres-compiler/src/compiler/gen/CGen.cres
 <<<<
-            string pl = f.keptMode == KEPT ? keptVal(e.id) : "";
-            if (pl == "") {
-                pl = evalPlace(e, false);
+            string pl = f.placing ? keptVal(e.id) : "";
 ====
             string pl = "";
-            if (pl == "") {
-                pl = evalPlace(e, false);
 >>>>

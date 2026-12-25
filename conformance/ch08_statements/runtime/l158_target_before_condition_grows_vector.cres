@@ -2,7 +2,7 @@
 // Regel: R-8.4, R-8.20
 // Erwartet: Ausgabe "7 1 101\n11 201\n9 301"; Exit-Code 0
 // Die Bedingung auf der rechten Seite ruft einen Konstruktor, der den Vektor des Ziels vergrößert. Das
-// Ziel wird danach neu bestimmt; geschrieben wird in den Vektor an seiner neuen Stelle.
+// Ziel wird danach bestimmt; geschrieben wird in den Vektor an seiner neuen Stelle.
 class Grow {
 public:
     bool ok = true;

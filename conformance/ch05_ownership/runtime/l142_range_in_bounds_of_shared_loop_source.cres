@@ -1,8 +1,9 @@
 // Konformitätstest Kapitel 5 – Laufzeit.
 // Regel: R-5.17, R-5.9, V-1, V-2
 // Aussage: R-5.17/m
-// Erwartet: Ausgabe "10\n20\nindex"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
-// Dasselbe in den Grenzen des Bereichs, über den eine Schleife läuft.
+// Erwartet: Ausgabe "10\n20\nindex\n10\nend"; Exit-Code 0
+// Dasselbe in den Grenzen des Bereichs, über den eine Schleife läuft. Bis M65 war k gesperrt, solange die
+// Grenze lief (BorrowError).
 class P {
 public:
     import Equatable<P>;

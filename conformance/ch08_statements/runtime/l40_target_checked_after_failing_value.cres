@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-4.15
+// Erwartet: Ausgabe "start"; Exit-Code 2; Fehlerausgabe enthält "DivisionError: Division by zero"
+// Endet die rechte Seite mit einem Programmfehler, wird der Ort nicht mehr bestimmt: Gemeldet wird die
+// Division durch null. Bis M65 meldete sich zuerst das fehlende Element.
+class K {
+public:
+    i64[] ns = [1, 2, 3];
+}
+
+i32 main(string[] args) {
+    K w = new K();
+    i64 z = 0;
+    print("start");
+    w.ns[9] = 1 / z;
+    print("nie");
+    return 0;
+}

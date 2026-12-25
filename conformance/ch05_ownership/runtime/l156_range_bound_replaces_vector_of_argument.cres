@@ -1,10 +1,10 @@
 // Konformitätstest Kapitel 5 – Laufzeit.
 // Regel: R-4.51, R-5.7, R-5.17, V-1
 // Aussage: R-5.17/n
-// Erwartet: Ausgabe "a!"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
-// Die Grenze ersetzt über einen zweiten Verweis den Vektor, dessen Bereich gerade gebildet wird: Er
-// ist gesperrt, solange die Grenzen ausgewertet werden. Bisher entstand der Bereich aus dem neuen
-// Vektor oder aus freigegebenem Speicher.
+// Erwartet: Ausgabe "a!"; Exit-Code 2; Fehlerausgabe enthält "IndexError: Range 0..2 is outside 0..0"
+// Die Grenze ersetzt über einen zweiten Verweis den Vektor, dessen Bereich gebildet wird: Sie läuft zuerst
+// (R-8.4), der Bereich entsteht aus dem neuen, leeren Vektor. Bis M65 war das Objekt solange gesperrt
+// (BorrowError).
 class P {
 public:
     string name;

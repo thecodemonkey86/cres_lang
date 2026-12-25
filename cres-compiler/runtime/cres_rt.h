@@ -1136,7 +1136,6 @@ void rt_trace_free(RTrace t);
 /* Fehler */
 int rt_throw(rv ex);                            /* throw mit Stacktrace */
 int rt_fatal(const char* name, const char* fmt, ...);
-int rn_target(int st, rv obj, int64_t i);       /* R-8.4: fehlt obj[i], meldet sich das zuerst */
 int rt_internal(const char* msg);
 int rt_throw_std(const char* full, const char* msg);
 int rt_catch_matches(int32_t def);              /* passt die laufende Exception zu catch(def)? */

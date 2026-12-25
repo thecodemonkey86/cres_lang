@@ -1,6 +1,7 @@
 // M59: Wirkungen von Ausdrücken und die Entscheidungen der Laufzeiten über Orte, einmal für CGen
 // und VmLower. Was ein Ausdruck anrichten kann (Code ausführen, scheitern, eine Variable neu
-// belegen), welcher shared-Verweis auf einem Pfad gesperrt wird und wessen Halter dabei wechseln
+// belegen), was in einem Pfad gerechnet wird, bevor sein Ort feststeht (R-8.4), welcher
+// shared-Verweis auf einem Pfad gesperrt wird und wessen Halter dabei wechseln
 // kann, steht hier; eine Laufzeit beantwortet nur, was sie allein weiß (Typen nach ihrer
 // Typtabelle, ihre Variablen), und setzt um (Register, C-Code). Ein Fehler in einer dieser
 // Entscheidungen ist ein Fehler in beiden Laufzeiten: Unabhängig prüfen der Interpreter von cresc,
@@ -27,14 +28,12 @@ protected:
     abstract i64 callChanges(Node e) mut;
     // Kann die Freigabe eines Werts vom Typ von e Code des Programms ausführen? Im Zweifel ja
     abstract bool endsInCode(Node e) mut;
-    // Ist e eine Ganzzahl (Division durch null, Überlauf)? Im Zweifel ja
-    abstract bool intOperand(Node e) mut;
     // Ist e ein Objekt (ein Vergleich ruft equals oder compareTo)? Im Zweifel ja
     abstract bool objectOperand(Node e) mut;
-    // Wird ein Ziel gerade mit gemerkten Werten neu bestimmt (R-8.4)?
-    abstract bool keptAgain() mut;
-    // pathRefs: den shared-Verweis e vormerken
+    // pathRefs: den shared-Verweis e vormerken; arm: Er liegt in einem Zweig, der vielleicht nicht läuft
     abstract void notePathRef(Node e, bool scope, bool arm) mut;
+    // forgetRefs: Der Wert kommt nicht von e; was dafür vorgemerkt ist, wird wieder leer
+    abstract void forgetRef(Node e) mut;
     // rangeRoots: die Variable e ist Wurzel eines Bereichs
     abstract void noteRangeRoot(Node e) mut;
     // Leiht e etwas über einen shared-Verweis (Variable oder Pfad), das zu sperren ist?
@@ -210,53 +209,55 @@ public:
         return r == 0 && runsCode(e) ? 1 : r;
     }
 
-    // R-8.4: Kann das Auswerten von e ohne Aufruf mit einem Programmfehler enden (Division, Element,
-    // Umwandlung, Überlauf einer Ganzzahl)? Dann wird ein Element als Ziel vorher geprüft; im
-    // Zweifel ja. wraps: Ganzzahlen rechnen modulo 2ⁿ (Release, R-4.14)
-    bool mayFail(Node e, bool wraps) mut {
+    // ---- Orte. R-8.4: Erst rechnen, dann den Ort bestimmen. Von links nach rechts läuft, was in einem
+    // Pfad gerechnet wird: ein Anfang, der weder Variable noch this noch statisches Feld ist, jeder
+    // Index und jede Grenze; bei einer Zuweisung danach der Wert. Dann wird der Ort mit diesen Werten
+    // bestimmt, einmal
+
+    // Setzt e den Pfad nach links fort (Feld, Element, Bereich, Klammer, as)?
+    static bool pathStep(Node e) {
         string k = e.kind;
-        if (k == "name" || k == "this" || k == "int" || k == "float" || k == "str" || k == "char" || k == "bool" || k == "null") {
-            return false;
-        }
-        if (k == "member") {
-            return mayFail(e.kids[0], wraps);
-        }
-        bool quiet = k == "paren" || k == "cond" || k == "coalesce";
-        if (k == "unary") {
-            quiet = e.text == "!" || e.text == "~" || (e.text == "-" && (wraps || !intOperand(e)));
-        } else if (k == "binary") {
-            bool io = intOperand(e.kids[0]);
-            quiet = PlaceRt::quietOp(e.text, io, wraps);
-        }
-        if (quiet) {
-            for (Node x : e.kids) {
-                if (mayFail(x, wraps)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-        return true;
+        return k == "member" || k == "index" || k == "slice" || k == "paren" || k == "as";
     }
 
-    // Endet der Operator op nie mit einem Programmfehler? intOp: an Ganzzahlen; mit wraps können
-    // dort nur Division und Rest scheitern, ohne auch +, - und * (Überlauf)
-    static bool quietOp(string op, bool intOp, bool wraps) {
-        if (op == "==" || op == "!=" || op == "<" || op == "<=" || op == ">" || op == ">=" || op == "&&" || op == "||" || op == "&" || op == "|" || op == "^") {
-            return true;
-        }
-        if (op == "+" || op == "-" || op == "*") {
-            return !intOp || wraps;
-        }
-        return !intOp && (op == "/" || op == "%");
-    }
-
-    // ---- Orte
-
-    // Beginnt ein Ort an e (und nicht an einer Variablen oder this)?
+    // Beginnt ein Pfad an e mit etwas, was gerechnet wird (Aufruf, Auswahl, Literal)?
     static bool placeStart(Node e) {
         string k = e.kind;
-        return k != "name" && k != "this" && k != "member" && k != "index" && k != "paren" && k != "as" && k != "static";
+        return !PlaceRt::pathStep(e) && k != "name" && k != "this" && k != "base" && k != "static";
+    }
+
+    // Woran beginnt der Pfad e?
+    static bool startsPlain(Node e) {
+        return PlaceRt::pathStep(e) ? PlaceRt::startsPlain(e.kids[0]) : !PlaceRt::placeStart(e);
+    }
+
+    // Steht auf dem Pfad e ein Index oder eine Grenze, die mehr ist als ein Name oder ein Literal? Dann
+    // läuft erst alles, was in ihm gerechnet wird. Sonst ändert nichts darin den Ort
+    static bool hasSteps(Node e) {
+        if (!PlaceRt::pathStep(e)) {
+            return false;
+        }
+        for (i64 i = e.kind == "index" || e.kind == "slice" ? 1 : e.kids.length; i < e.kids.length; i++) {
+            if (!PlaceRt::plainStep(e.kids[i])) {
+                return true;
+            }
+        }
+        return PlaceRt::hasSteps(e.kids[0]);
+    }
+
+    static bool plainStep(Node x) {
+        return x.kind == "name" || x.kind == "none" || PlaceRt::isLiteral(x);
+    }
+
+    static bool isLiteral(Node x) {
+        string k = x.kind;
+        return k == "int" || k == "float" || k == "str" || k == "char" || k == "bool" || k == "null";
+    }
+
+    // Gibt es bei der Zuweisung von value an target nichts zu merken: Der Wert ändert weder einen Index
+    // noch den Anfang, und im Ziel wird nichts gerechnet?
+    bool fixedTarget(Node target, Node value) mut {
+        return PlaceRt::startsPlain(target) && !PlaceRt::hasSteps(target) && !runsCode(value) && !PlaceRt::updates(value, true, true);
     }
 
     // b ? x : y oder x ?? y, auch in Klammern?
@@ -277,44 +278,17 @@ public:
         return (k == "cond" || k == "coalesce") && (PlaceRt::hasRange(e.kids[n - 2]) || PlaceRt::hasRange(e.kids[n - 1]));
     }
 
-    // Führt t nur über Felder und Elemente zu einer Variable (root) oder this ("")? Nicht über ?.
-    // und nicht über ein Tupelelement
-    static bool fixedRoot(Node t, mut string root) {
-        if (t.kind == "name") {
-            root = t.text;
-            return true;
-        }
-        if (t.kind == "this") {
-            return true;
-        }
-        if (t.kind == "member" && (t.text == "safe" || t.kids[1].text.startsWith("$"))) {
-            return false;
-        }
-        if (t.kind != "member" && t.kind != "index" && t.kind != "paren") {
-            return false;
-        }
-        return PlaceRt::fixedRoot(t.kids[0], mut root);
-    }
-
     // ---- Sperren für Bereiche (Kapitel 5, „Sperren für Bereiche")
 
-    // Die shared-Wurzeln aller Bereiche, die e sein kann (noteRangeRoot je Variable): bei
-    // b ? x : y und x ?? y beide, nach einem Ergebnis ref T die des Empfängers. range: e ist selbst
-    // Quelle. Eine Auswahl unter shared-Verweisen ((b ? k : j).bs) sperrt nur den gewählten
-    // (pathRefs)
+    // Die shared-Wurzel des Bereichs, der e sein kann (noteRangeRoot für die Variable), nach einem
+    // Ergebnis ref T die des Empfängers. range: e ist selbst Quelle. Eine Auswahl hat keine feste
+    // Wurzel: Gesperrt wird, woher der Wert kommt (pathRefs)
     void rangeRoots(Node e, bool range) mut {
         string k = e.kind;
         if (k == "paren" || k == "as" || k == "member" || k == "index") {
             rangeRoots(e.kids[0], range);
         } else if (k == "slice") {
             rangeRoots(e.kids[0], true);
-        } else if (k == "cond" || k == "coalesce") {
-            if (isPathRef(e)) {
-                return;
-            }
-            i64 n = e.kids.length;
-            rangeRoots(e.kids[n - 2], range);
-            rangeRoots(e.kids[n - 1], range);
         } else if (range && k == "call") {
             if (e.kids[0].kind == "member" && borrowCall(e)) {
                 rangeRoots(e.kids[0].kids[0], true);
@@ -326,32 +300,43 @@ public:
 
     // ---- Pfade durch shared-Verweise (V-2): gesperrt ist das Objekt, in dem der Ort liegt
 
-    // Merkt den letzten shared-Verweis auf dem Pfad von e vor (notePathRef), außer einer Variable;
-    // bei b ? x : y und x ?? y den in jedem Zweig, nach einem Ergebnis ref T den des Empfängers.
-    // scope: die Sperre gilt über die Anweisung hinaus; arm: e liegt in einem Zweig und wird
-    // vielleicht nicht ausgewertet
+    // Merkt den letzten shared-Verweis auf dem Pfad von e vor (notePathRef), außer einer Variable; bei
+    // b ? x : y und x ?? y den in jedem Zweig, dort auch eine Variable (Wer läuft, steht erst fest,
+    // wenn er ausgewertet ist), nach einem Ergebnis ref T den des Empfängers. scope: die Sperre gilt
+    // über die Anweisung hinaus; arm: e liegt in einem Zweig und wird vielleicht nicht ausgewertet
     void pathRefs(Node e, bool scope, bool arm) mut {
+        eachRef(e, scope, arm, false);
+    }
+
+    // Die linke Seite von x ?? y war null: Der Wert kommt nicht aus ihr, sie hält und sperrt nichts
+    void forgetRefs(Node left) mut {
+        eachRef(left, false, true, true);
+    }
+
+    void eachRef(Node e, bool scope, bool arm, bool forget) mut {
         string k = e.kind;
         if (k == "paren") {
-            pathRefs(e.kids[0], scope, arm);
-            return;
-        }
-        if (isPathRef(e)) {
-            notePathRef(e, scope, arm);
-            return;
-        }
-        if (keptAgain() && PlaceRt::placeStart(e)) {
-            return;
-        }
-        if (k == "as" || k == "member" || k == "index" || k == "slice") {
-            pathRefs(e.kids[0], scope, arm);
+            eachRef(e.kids[0], scope, arm, forget);
+        } else if (isPathRef(e) || (arm && isArmRoot(e))) {
+            if (forget) {
+                forgetRef(e);
+            } else {
+                notePathRef(e, scope, arm);
+            }
+        } else if (k == "as" || k == "member" || k == "index" || k == "slice") {
+            eachRef(e.kids[0], scope, arm, forget);
         } else if (k == "cond" || k == "coalesce") {
             i64 n = e.kids.length;
-            pathRefs(e.kids[n - 2], scope, arm || k == "cond");
-            pathRefs(e.kids[n - 1], scope, true);
+            eachRef(e.kids[n - 2], scope, true, forget);
+            eachRef(e.kids[n - 1], scope, true, forget);
         } else if (k == "call" && e.kids[0].kind == "member" && borrowCall(e)) {
-            pathRefs(e.kids[0].kids[0], scope, arm);
+            eachRef(e.kids[0].kids[0], scope, arm, forget);
         }
+    }
+
+    // Variable vom Typ shared T, an der ein Zweig einer Auswahl beginnt
+    bool isArmRoot(Node e) mut {
+        return e.kind == "name" && localName(e.text) && sharedAt(e);
     }
 
     // Ein Borrow, der den Wert am Ort e ersetzen kann (R-8.19), sperrt das Objekt, in dem e liegt, nicht
@@ -529,17 +514,21 @@ public:
 
     // Merkt pathRefs(e) etwas vor?
     bool hasPathRef(Node e) mut {
+        return refersIn(e, false);
+    }
+
+    bool refersIn(Node e, bool arm) mut {
         string k = e.kind;
-        if (k != "paren" && isPathRef(e)) {
+        if (k != "paren" && (isPathRef(e) || (arm && isArmRoot(e)))) {
             return true;
         }
-        if (k == "paren" || k == "as" || k == "member" || k == "index" || k == "slice") {
-            return hasPathRef(e.kids[0]);
+        if (PlaceRt::pathStep(e)) {
+            return refersIn(e.kids[0], arm);
         }
         if (k == "cond" || k == "coalesce") {
             i64 n = e.kids.length;
-            return hasPathRef(e.kids[n - 2]) || hasPathRef(e.kids[n - 1]);
+            return refersIn(e.kids[n - 2], true) || refersIn(e.kids[n - 1], true);
         }
-        return k == "call" && e.kids[0].kind == "member" && borrowCall(e) && hasPathRef(e.kids[0].kids[0]);
+        return k == "call" && e.kids[0].kind == "member" && borrowCall(e) && refersIn(e.kids[0].kids[0], arm);
     }
 }

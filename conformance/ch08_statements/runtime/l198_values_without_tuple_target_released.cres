@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-8.19, R-9.11
+// Aussage: R-8.4/k, R-8.4/c
+// Erwartet: Ausgabe "~3\n~50\n~40\n~5\n~30\n~2\n~1"; Exit-Code 2; Fehlerausgabe enthält "IndexError: Index 6 is outside 0..1"
+// Bei einem Tupelziel warten alle Werte, die noch kein Ziel haben: Fehlt das Element des zweiten Ziels, wird
+// der letzte zuerst freigegeben. cresi gab den Wert des fehlenden Ziels gar nicht frei (gefunden bei M65).
+class E {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~" + n.toString()); }
+}
+
+i32 main(string[] args) {
+    E a = new E(1);
+    E[] v = [new E(2)];
+    E b = new E(3);
+    E c = new E(5);
+    (b, v[6], c) = (new E(30), new E(40), new E(50));
+    print("not reached");
+    return 0;
+}

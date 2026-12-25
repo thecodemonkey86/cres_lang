@@ -2,15 +2,30 @@ id: cgen-replace-value-first
 runtime: native
 fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
-tests: ch08_statements/runtime/l182_replace_evaluates_target_first, ch08_statements/runtime/l149_replace_target_before_value, ch08_statements/runtime/l184_replace_checks_index_first
+tests: ch08_statements/runtime/l182_replace_evaluates_target_first, ch08_statements/runtime/l149_replace_target_before_value, ch08_statements/runtime/l184_replace_checks_index_after_value
 shows: output
 tool: operands
 cause: replace(mut a[i()], f()) evaluated the new value before the index of its target, unlike an assignment.
 
 --- cres-compiler/src/compiler/gen/CGen.cres
 <<<<
-        if (up.kind == "name") {
-            // nichts auszuwerten; der Wert kann die Variable selbst ändern
+        Node up = CGen::unparen(place);
+        if (up.kind != "call") {
+            return assignTo(place, "=", value);
 ====
-        if (up.kind == "name" || up.kind == "index") {
+        Node up = CGen::unparen(place);
+        if (up.kind == "index") {
+            i64 ty = typeOf(place);
+            string nv = store(value);
+            if (ty >= 0) {
+                convert(nv, ty);
+            }
+            i64 cellsAt = f.cellP.length;
+            string s = writeSlot(place);
+            string was = exchange(s, nv, ty);
+            cellEnd(cellsAt);
+            return was;
+        }
+        if (up.kind != "call") {
+            return assignTo(place, "=", value);
 >>>>

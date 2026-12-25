@@ -9,7 +9,9 @@ cause: The lower bound of a range stayed in the register of its variable: v[i..i
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres
 <<<<
-            lo = settled(lo, PlaceRt::updates(e.kids[2], true, true));
+                if (e.kids[i].kind != "none" && !PlaceRt::isLiteral(e.kids[i])) {
+                    keepValue(e.kids[i], after[n - 1 - i]);
 ====
-            lo = settled(lo, false);
+                if (e.kids[i].kind != "none" && !PlaceRt::isLiteral(e.kids[i])) {
+                    keepValue(e.kids[i], k == "index" && after[n - 1 - i]);
 >>>>

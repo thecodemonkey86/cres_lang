@@ -1,7 +1,8 @@
 // Konformitätstest Kapitel 5 – Laufzeit.
 // Regel: R-5.17, V-1
-// Erwartet: Ausgabe ""; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
-// Der Index ändert das Objekt, aus dem gelesen wird.
+// Erwartet: Ausgabe ""; Exit-Code 2; Fehlerausgabe enthält "IndexError: Index 0 is outside 0..0"
+// Der Index leert den Vektor, aus dem gelesen wird: Er läuft vor dem Bestimmen des Orts (R-8.4), dann fehlt
+// das Element. Bis M65 war das Objekt solange gesperrt (BorrowError).
 class Item {
 public:
     i64 id;

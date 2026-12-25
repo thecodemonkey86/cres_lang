@@ -40,8 +40,11 @@ Usage (from the repository root or from cres-compiler/):
   python -X utf8 cres-compiler/combos.py --locks            the same uses with a value inside a shared
                                                             object that another holder or the called code
                                                             itself changes, and what the index of a place
-                                                            may write (lw/...): BorrowError or the old
-                                                            value, in every runtime
+                                                            and the assigned value may write (lw/...):
+                                                            BorrowError, IndexError or the value that the
+                                                            use sees; what is released if the place of a
+                                                            target is missing or locked (lm/...); in every
+                                                            runtime
   python -X utf8 cres-compiler/combos.py --operands         a later operand changes the place that an
                                                             earlier one was read from (use x type x place
                                                             x change, R-8.2): the use sees the old value,
@@ -1606,9 +1609,10 @@ def shared_check(tools, impls, all_cases, work, jobs):
 # the program is rejected on that line with the rule of the loan; otherwise it is accepted, and the
 # use sees the value from before the change. The last statement of every case changes all places
 # of the form again: no loan lasts longer than its use. `python combos.py --loans`.
-# An index behind the value (LN_INDEX) asks a third question (R-8.4): the container before `[` is
-# determined again after the index, but the choice at which it begins is not. So only a choice is
-# lent; from any other place the use sees the container that stands there after the change.
+# An index or a bound behind the value and the value of an assignment (LN_INDEX) ask a third question
+# (R-8.4): they run before the place is determined, but the choice at which it begins is fixed
+# already. So only a choice is lent; from any other place the use sees the container that stands
+# there after the change.
 
 # type: (T, function that makes a value with the number i, number of a value x, copyable (R-5.26))
 LN_TYPES = {
@@ -1678,9 +1682,15 @@ LN_USES = {
     "indexinc": (("vec",), "{S}[{C} - 1]++; r = {S}[0];", 2, "R-8.4", "expr"),
     "indexmut": (("vec",), "q += LnU::chg_i64(mut {S}[{C} - 1]); r = {S}[0];", 9, "R-8.4", "expr"),
     "indexrepl": (("vec",), "r = replace(mut {S}[{C} - 1], 3);", 1, "R-8.4", "expr"),
+    "bound":    (("vec",), "r = LnU::slice({S}[{C} - 1..2], 0);", 1, "R-8.4", "expr"),
+    "valset":   (("vec",), "{S}[0] = 2 + {C}; r = {S}[0];", 3, "R-8.4", "expr"),
+    "valinc":   (("vec",), "{S}[0] += {C}; r = {S}[0];", 2, "R-8.4", "expr"),
+    "valrepl":  (("vec",), "r = replace(mut {S}[0], 2 + {C});", 1, "R-8.4", "expr"),
 }
-# an index behind the value: the number that r gets when the use sees a container of the number 9
-LN_INDEX = {"index": 9, "indexset": 3, "indexinc": 10, "indexmut": 9, "indexrepl": 9}
+# an index, a bound or the assigned value: the number that r gets when the use sees a container of the
+# number 9 (`+=` calculates with the number that it has read before)
+LN_INDEX = {"index": 9, "indexset": 3, "indexinc": 10, "indexmut": 9, "indexrepl": 9, "bound": 9, "valset": 3, "valinc": 2, "valrepl": 9}
+LN_READS = ("index", "bound")
 LN_CHANGES = ("mutarg", "assign", "move")
 LN_VARS = ("a", "b", "n", "h", "k", "g", "x", "v", "z")
 
@@ -1720,10 +1730,10 @@ def ln_excluded(c):
         return "ein gewöhnliches Lambda verschiebt nichts (R-10.7)"
     if ch == "move" and (LN_TYPES[t][3] and var in ("a", "b", "n", "z")):
         return "ein kopierbarer Wert wird nicht verschoben (R-5.26)"
-    if use in LN_INDEX and use != "index" and c["form"] not in LN_WRITABLE:
+    if use in LN_INDEX and use not in LN_READS and c["form"] not in LN_WRITABLE:
         return "ein Element direkt unter einer Auswahl oder einem Ergebnis ist kein Ziel (R-8.19)"
     if use in LN_INDEX and t == "vec" and ch == "mutarg" and var in ("a", "v") and c["form"] not in LN_CHOICES:
-        return "der Index leert den Behälter, aus dem danach gelesen wird (IndexError)"
+        return "die Änderung leert den Behälter, aus dem danach gelesen wird (IndexError)"
     return None
 
 
@@ -1754,12 +1764,12 @@ def ln_expected(c):
     elif use in ("eq", "less"):
         lent = not LN_TYPES[t][3]
     elif use in LN_INDEX:
-        # a string is a value and stays the old one; only a choice cannot be determined again
+        # a string is a value and stays the old one; only a choice is fixed before the change
         lent = t != "string" and c["form"] in LN_CHOICES
-        if c["target"] in roots and c["form"] not in LN_CHOICES:
+        if c["target"] in roots and c["form"] not in LN_CHOICES and t != "string":
             if c["change"] == "move":
                 rule, lent = "R-5.3", True
-            elif t != "string":
+            else:
                 number = LN_INDEX[use]
     else:
         lent = True
@@ -2433,10 +2443,14 @@ IN_TABLE = ("inferred", in_expected, in_prelude, in_render, in_name)
 # runtime stops with BorrowError; otherwise the use sees the value from before the change. After the
 # use the object is free again in every case. Every case is a run of its own (BorrowError ends the
 # program); one program holds many cases and takes the name as its argument.
+# In a choice only the object is locked from which the value comes (F-28): in the case "unchosen",
+# `o` holds the object of the other side. An index, a bound and the value of an assignment run before
+# the place is determined (R-8.4, uses in LN_INDEX): its object is free meanwhile, and the use sees
+# what stands there after the change; only a choice and a result `ref T` are fixed and locked.
 # In LK_OWN_USES the change comes from the code that the operation itself calls with the value or
 # as the value: a copy constructor, equals, compareTo, a comparison function, a function value.
 # In LK_INDEX_USES the value stands in the index of an argument or of a loop source whose own
-# object `z` is read as well: its object is locked on its own.
+# object `z` is read as well.
 # The cases lw/... below ask the opposite question: what may the index of a place do itself?
 # `python combos.py --locks`.
 #
@@ -2454,8 +2468,17 @@ LK_FORMS = {
     "condpath":  "({y} ? w.h : w2.h).f",
     "coalesce":  "(g?.f ?? b)",
     "nested":    "({y} ? w.hs[0].v[0] : s2.f)",
+    "condelse":  "(!{y} ? s2 : s).f",
+    "coalroot":  "(g ?? s2).f",
+    "coalnull":  "(LnW_{t}::nothing() ?? s).f",
 }
-LK_OBJECTS = ("same", "other")
+LK_OBJECTS = ("same", "other", "unchosen")
+# the object of the other side
+LK_UNCHOSEN = {"condroot": "s2", "condpath": "w2.h", "nested": "s2", "condelse": "s2", "coalroot": "s2"}
+# the start is fixed before an index, a bound or the assigned value runs
+LK_FIXED = ("result", "pathresult", "cond", "condroot", "condpath", "coalesce", "nested", "condelse", "coalroot", "coalnull")
+# the change empties the vector in which the value stands
+LK_ELEMENTS = ("elem", "pathelem")
 
 # type: (Cres type, body of make(i), what arms f and v[0]: their code then changes the object `w`)
 LK_OWN_TYPES = {
@@ -2490,6 +2513,8 @@ LK_INDEX_USES = {
     "eqindex":   (LN_USES["eq"][0], "r = LnU::use_obj(z.vs[{S} == LnU::then_{t}({C}, 1) ? 1 : 0], 0);"),
     "sameindex": (LN_USES["same"][0], "r = LnU::use_obj(z.vs[same({S}, LnU::then_{t}({C}, 1)) ? 0 : 1], 0);"),
 }
+# of these the ones with a bound behind the value; z.vs has no element with the number after the change
+LK_BOUNDS = ("argindex", "mutindex", "loopindex")
 
 
 def lk_make(t, i):
@@ -2503,7 +2528,7 @@ def lk_cases():
             for use, (types, _, _, _, _) in LN_USES.items():
                 if t not in types:
                     continue
-                if form in ("result", "pathresult", "cond", "coalesce", "nested") and use in LN_INDEX and use != "index":
+                if form in ("result", "pathresult", "cond", "coalesce", "nested") and use in LN_INDEX and use not in LN_READS:
                     continue        # no place to write to
                 for obj in LK_OBJECTS:
                     out.append({"id": f"lk/{form}/{t}/{use}/{obj}", "form": form, "type": t, "use": use, "object": obj})
@@ -2512,19 +2537,31 @@ def lk_cases():
         for t, use in more:
             for obj in LK_OBJECTS:
                 out.append({"id": f"lk/{form}/{t}/{use}/{obj}", "form": form, "type": t, "use": use, "object": obj})
-    return out
+    return [c for c in out if c["object"] != "unchosen" or c["form"] in LK_UNCHOSEN]
 
 
 def lk_expected(c):
-    """(BorrowError?, output line)"""
+    """(exception or None, output line)"""
     t, use = c["type"], c["use"]
+    number = LN_USES[use][2] if use in LN_USES else 1
+    if use in LN_INDEX or use in LK_BOUNDS:
+        # a string is a value and is read before the index
+        error = None
+        if c["object"] == "same" and t != "string":
+            if c["form"] in LK_FIXED:
+                error = "BorrowError"
+            elif c["form"] in LK_ELEMENTS or use in LK_BOUNDS:
+                error = "IndexError"
+            else:
+                number = LN_INDEX[use]
+        return error, f'{c["id"]} {number}'
     if use in ("arg", "arglam", "ctor", "lamfirst"):
         lent = t not in LN_PRIM
     elif use in ("eq", "less", "eqindex"):
         lent = not LN_TYPES[t][3]
     else:
         lent = True
-    return lent and c["object"] == "same", f'{c["id"]} {LN_USES[use][2] if use in LN_USES else 1}'
+    return "BorrowError" if lent and c["object"] == "same" else None, f'{c["id"]} {number}'
 
 
 def lk_name(c):
@@ -2533,7 +2570,7 @@ def lk_name(c):
 
 def lk_render(c):
     t = c["type"]
-    src = LK_FORMS[c["form"]].replace("{y}", "LnU::yes()")
+    src = LK_FORMS[c["form"]].replace("{y}", "LnU::yes()").replace("{t}", t)
     s = f"shared LnS_{t}"
     L = [f"class {lk_name(c)} {{", "public:", "    static void run() {",
          f"        {s} s = new LnS_{t}(1);"]
@@ -2547,7 +2584,7 @@ def lk_render(c):
         L.append(f"        {s}? g = LnW_{t}::maybe(s);")
     if re.search(r"\bb\b", src):
         L.append(f"        {(LN_TYPES.get(t) or LK_OWN_TYPES[t])[0]} b = {lk_make(t, 5) if t in LK_OWN_TYPES else ln_new(t, 5)};")
-    L.append(f"        {s} o = " + ("s;" if c["object"] == "same" else f"new LnS_{t}(5);"))
+    L.append(f"        {s} o = " + {"same": "s", "other": f"new LnS_{t}(5)", "unchosen": LK_UNCHOSEN.get(c["form"])}[c["object"]] + ";")
     if c["use"] in ("concat", "zip", "stage"):
         L.append("        i64[] zz = [0, 0];")
     L += ["        i64 q = 0;", "        i64 r = 0;"]
@@ -2671,6 +2708,7 @@ public:
     shared LnS_{t} get() {{ return h; }}
 
     static shared LnS_{t}? maybe(shared LnS_{t} s) {{ return s; }}
+    static shared LnS_{t}? nothing() {{ return null; }}
 
     static i64 alter(shared LnS_{t} o) {{
         o.set({lk_make(t, 9)});
@@ -2684,12 +2722,13 @@ public:
 # ---- what the index of a place does itself (lw/...)
 #
 # Place x operation in its index x who else holds the object the operation goes to. The place is
-# {h}.vs[I]; the operation I writes or reads the object of {k} and gives 0. A place is locked when
-# its value is there, whatever uses it. Until then every operation in it is checked as anywhere:
-# a write wants a free object, a read one that nobody writes to; and while the index runs code, the
-# object of the place before `[` is locked for reading.
+# {h}.vs[I]; the operation I writes or reads the object of {k} and gives 0. A place is determined and
+# locked after everything in it has run (R-8.4), whatever uses it. Until then every operation in it is
+# checked as anywhere: a write wants a free object, a read one that nobody writes to. Only a start that
+# is fixed already (LW_FIXED: a choice, a result `ref T`) is locked for reading meanwhile. In LW_VALUES
+# the operation stands in the value of an assignment, which runs before the place is determined too.
 #
-# use: line with {h}, {k} and {I}; r gets 1 (see lw_expected for the one exception)
+# use: line with {h}, {k} and {I}; r gets 1 (see lw_expected for the exceptions)
 LW_USES = {
     "arg":       "r = LwU::get({h}.vs[{I}]);",
     "mutarg":    "r = LwU::chg(mut {h}.vs[{I}]);",
@@ -2713,9 +2752,28 @@ LW_USES = {
     "choice":    "r = LwU::get(LwU::yes() ? {h}.vs[{I}] : {h}.vs[1]);",
     "first":     "r = LwU::two({h}.vs[{I}], j.p);",
     "second":    "r = LwU::two(j.p, {h}.vs[{I}]);",
+    "set":       "{h}.ns[{I}] = 1; r = {h}.ns[0];",
+    "setval":    "{h}.ns[0] = 1 + {I}; r = {h}.ns[0];",
+    "setobj":    "{h}.vs[0] = LwU::val({I}); r = {h}.vs[0].n;",
+    "incval":    "{h}.ns[0] += 1 + {I}; r = {h}.ns[0];",
+    "repval":    "r = replace(mut {h}.vs[0], LwU::val({I})).n;",
+    "choicearg": "r = LwU::get((LwU::yes() ? {h} : d).vs[{I}]);",
+    "choicemut": "r = LwU::chg(mut (LwU::yes() ? {h} : d).vs[{I}]);",
+    "choicerange": "r = LwU::head((LwU::yes() ? {h} : d).vs[{I}..2]);",
+    "choiceloop": "for (LwP x : (LwU::yes() ? {h} : d).vss[{I}]) { r += x.n; }",
+    "choiceset": "(LwU::yes() ? {h} : d).ns[0] = 1 + {I}; r = {h}.ns[0];",
+    "choicerep": "r = replace(mut (LwU::yes() ? {h} : d).vs[0], LwU::val({I})).n;",
+    "coalread":  "r = (LwU::some({h}) ?? d).vs[{I}].n;",
+    "resultarg": "r = LwU::get({h}.all()[{I}]);",
+    "resultmut": "r = LwU::chg(mut {h}.allm()[{I}]);",
 }
-LW_RANGES = ("range", "mutrange", "looprange", "mutloop")
-LW_WRITING = ("mutarg", "mutprim", "muttuple", "mutrange", "mutrecv", "mutloop")
+LW_WRITING = ("mutarg", "mutprim", "muttuple", "mutrange", "mutrecv", "mutloop", "set", "setval", "setobj", "incval", "repval",
+              "choicemut", "choiceset", "choicerep", "resultmut")
+LW_CHOICES = ("choicearg", "choicemut", "choicerange", "choiceloop", "choiceset", "choicerep", "coalread")
+LW_FIXED = LW_CHOICES + ("resultarg", "resultmut")
+# r gets the number of the element that stands in vs when the place is determined
+LW_ELEMENT = ("arg", "mutarg", "range", "mutrange", "ctor", "funval", "recv", "mutrecv", "looprange", "mutloop", "read", "ref",
+              "copy", "choice", "first", "repval")
 # operation: (expression with {k}, writes, runs code)
 LW_OPS = {
     "replace":    ("LwU::zero(replace(mut {k}.p, new LwP(9)))", True, True),
@@ -2729,11 +2787,13 @@ LW_OPS = {
     "readcall":   ("LwU::id({k}.i)", False, True),
     "lend":       ("LwU::peek({k}.p)", False, True),
 }
-# holder: (which object {k} is: the variable h itself, a second reference to it, another object;
-#          whether a binding lends the object of {k}: "" no, "ro" reading, "mut" writing)
+# holder: (which object {k} is: the variable h itself, a second reference to it, another object, the
+#          other side of the choice; whether a binding lends the object of {k}: "" no, "ro" reading,
+#          "mut" writing)
 LW_HOLDERS = {
     "own": ("h", ""), "alias": ("h2", ""), "other": ("new", ""), "ownheld": ("h", "ro"),
     "aliasheld": ("h2", "ro"), "otherheld": ("new", "ro"), "otherheldmut": ("new", "mut"), "aliasheldmut": ("h2", "mut"),
+    "unchosen": ("d", ""),
 }
 
 
@@ -2742,27 +2802,35 @@ def lw_cases():
     for use in LW_USES:
         for op, (_, writes, _) in LW_OPS.items():
             for holder, (obj, _) in LW_HOLDERS.items():
-                # a write through the variable of a range in its own bounds: rejected (R-5.17, --loans)
-                if use in LW_RANGES and obj == "h" and writes and op != "call":
+                # a write through the variable at which a fixed start begins, and any use of it after a
+                # result `ref mut T`: rejected (R-8.4/n, R-5.24, --loans)
+                if use in LW_FIXED and obj == "h" and (writes and op != "call" or use == "resultmut"):
+                    continue
+                if obj == "d" and use not in LW_CHOICES:
                     continue
                 out.append({"id": f"lw/{use}/{op}/{holder}", "use": use, "op": op, "holder": holder})
     return out
 
 
 def lw_expected(c):
-    """(BorrowError?, output line)"""
-    _, writes, runs = LW_OPS[c["op"]]
+    """(BorrowError or None, output line)"""
+    use, op = c["use"], c["op"]
+    writes = LW_OPS[op][1]
     obj, held = LW_HOLDERS[c["holder"]]
-    one = obj != "new"                      # the operation goes to the object of the place
+    one = obj in ("h", "h2")                # the operation goes to the object of the place
     if held == "mut":
         locked = True                       # nobody else may even read it
-    elif writes and (held or c["use"] == "second" or one and runs):
-        locked = True                       # lent by the binding, by the first argument, by the place
+    elif writes and (held or use == "second" or one and use in LW_FIXED):
+        locked = True                       # lent by the binding, by the first argument, by the start
     else:
-        locked = c["use"] in LW_WRITING and one and held == "ro"        # the place itself is lent `mut`
+        locked = use in LW_WRITING and one and held == "ro"        # the place itself is lent `mut`
+    value = 1
+    if one and op in ("replacevec", "call"):
+        value = 9 if use in LW_ELEMENT else 0 if use == "eq" else 1
     # the second argument is evaluated after the index of the first one and sees its new p
-    value = 9 if c["use"] == "first" and c["op"] in ("replace", "call") else 1
-    return locked, f'{c["id"]} {value}'
+    if use == "first" and op in ("replace", "call"):
+        value *= 9
+    return "BorrowError" if locked else None, f'{c["id"]} {value}'
 
 
 def lw_render(c):
@@ -2771,8 +2839,10 @@ def lw_render(c):
     line = LW_USES[c["use"]].replace("{I}", LW_OPS[c["op"]][0]).replace("{h}", "h").replace("{k}", k)
     L = [f"class {lk_name(c)} {{", "public:", "    static void run() {",
          "        shared LwK h = new LwK();"]
+    if c["use"] in LW_CHOICES:
+        L.append("        shared LwK d = new LwK();")
     if k == "k":
-        L.append("        shared LwK k = " + ("h;" if obj == "h2" else "new LwK();"))
+        L.append("        shared LwK k = " + {"h2": "h;", "d": "d;"}.get(obj, "new LwK();"))
     L += ["        i64 r = 0;", "        {"]
     if held:
         L += [f"            shared LwK u = {k};",
@@ -2836,6 +2906,9 @@ public:
         vss.push([new LwP(1)]);
     }
 
+    ref LwP[] all() { return vs; }
+    ref mut LwP[] allm() mut { return mut vs; }
+
     void clear() mut {
         p = new LwP(7);
         q = null;
@@ -2848,6 +2921,8 @@ class LwU {
 public:
     static bool yes() { return true; }
     static LwP one() { return new LwP(1); }
+    static LwP val(i64 i) { return new LwP(1); }
+    static shared LwK? some(shared LwK k) { return k; }
     static i64 get(LwP p) { return p.n; }
     static i64 chg(mut LwP p) { return p.chg(); }
     static void inc(mut i64 n) { n = n + 1; }
@@ -2875,11 +2950,92 @@ public:
 '''
 
 
+# ---- a value whose target does not exist (lm/...)
+#
+# The place of a target is determined after the value (R-8.4). If its element is missing or its object
+# is locked, nobody owns the finished value: it is released once, before the variables of the block,
+# and of several the last one first (R-9.11). Target x kind of value (AB_VALUES); the destructors
+# print, and the program ends with the error. The words are those of AB_FORMS.
+#
+# target: (error, lines before, statement, what is released until the end)
+LM_FORMS = {
+    "elem":    ("IndexError", "{T}[] w = [];", "w[9] = {1};", "D1 T1"),
+    "field":   ("IndexError", "AbH_{t}[] w = [];", "w[9].a = {1};", "D1 T1"),
+    "path":    ("IndexError", "LmW_{t} h = new LmW_{t}();", "h.w[LmU::nine()] = {1};", "D1 T1"),
+    "shared":  ("IndexError", "shared LmW_{t} h = new LmW_{t}();", "h.w[9] = {1};", "D1 T1"),
+    "part":    ("IndexError", "({T}, i64)[] w = [];", "w[9].0 = {1};", "D1 T1"),
+    "result":  ("IndexError", "LmW_{t} h = new LmW_{t}();", "h.all()[9] = {1};", "D1 T1"),
+    "choice":  ("IndexError", "LmW_{t} h = new LmW_{t}(); LmW_{t} k = new LmW_{t}();", "(AbU::yes() ? h : k).w[9] = {1};", "D1 T1"),
+    "replace": ("IndexError", "{T}[] w = [];", "discard replace(mut w[9], {1});", "D1 T1"),
+    "first":   ("IndexError", "{T}[] w = []; AbH_{t} h = new AbH_{t}({5}, {7});", "(w[9], h.a) = ({1}, {3});", "D3 D1 T3 T1 D7 D5 T7 T5"),
+    "second":  ("IndexError", "{T}[] w = []; AbH_{t} h = new AbH_{t}({5}, {7});", "(h.a, w[9]) = ({1}, {3});", "D5 D3 T3 T1 D7 D1 T7 T5"),
+    "nested":  ("IndexError", "{T}[] w = []; i64 q = 0; AbH_{t} h = new AbH_{t}({5}, {7});", "((w[9], q), h.a) = (({1}, 5), {3});",
+                "D3 D1 T3 T1 D7 D5 T7 T5"),
+    "locked":  ("BorrowError", "shared LmK_{t} h = new LmK_{t}({5}); shared LmK_{t} k = h; ref i64[] held = h.n;", "k.v = {1};",
+                "D1 T1 D5 T5"),
+    "lockedreplace": ("BorrowError", "shared LmK_{t} h = new LmK_{t}({5}); shared LmK_{t} k = h; ref i64[] held = h.n;",
+                      "discard replace(mut k.v, {1});", "D1 T1 D5 T5"),
+}
+
+
+def lm_cases():
+    return [{"id": f"lm/{form}/{value}", "form": form, "value": value} for form in LM_FORMS for value in AB_VALUES]
+
+
+def lm_expected(c):
+    """(error, lines)"""
+    error, _, _, words = LM_FORMS[c["form"]]
+    return error, ab_releases(words.split(), c["value"])
+
+
+def lm_render(c):
+    _, before, line, words = LM_FORMS[c["form"]]
+    var = AB_VALUES[c["value"]][2]
+    fill = {"value": c["value"], "fail": "ok"}
+    L = [ab_text(var, i) for i in (5, 7) if var and "{%d}" % i in before]
+    L += [ab_fill(fill, before)] + [ab_text(var, i) for i in (1, 3) if var and "{%d}" % i in line] + [ab_fill(fill, line)]
+    return "\n".join([f"class {lk_name(c)} {{", "public:", "    static void run() {", "        shared AbLog log = new AbLog();"]
+                     + ["        " + x for x in L] + ['        print("not reached");', "    }", "}"])
+
+
+def lm_prelude():
+    P = [ab_prelude().replace("        text = text + s;", "        print(s);")]
+    P.append("class LmU {\npublic:\n    static i64 nine() {\n        i64 n = 9;\n        return n;\n    }\n}\n")
+    for t, (ty, param, *_) in AB_VALUES.items():
+        P.append(f'''class LmW_{t} {{
+public:
+    {ty}[] w = [];
+    ref mut {ty}[] all() mut {{ return mut w; }}
+}}
+
+class LmK_{t} {{
+public:
+    {ty} v;
+    i64[] n = [1];
+
+    constructor({param} v) {{
+        this.v = v;
+    }}
+}}
+''')
+    return "\n".join(P)
+
+
+# the tables of `--locks`: (prelude, render, verdict)
+LK_TABLES = {
+    "lk": (lk_prelude, lk_render, lk_expected),
+    "lw": (lambda: LW_PRELUDE, lw_render, lw_expected),
+    "lm": (lm_prelude, lm_render, lm_expected),
+}
+
+
+def lk_table(c):
+    return LK_TABLES[c["id"][:2]]
+
+
 def lk_program(cases):
-    if cases[0]["id"].startswith("lw/"):
-        L = [LW_PRELUDE] + [lw_render(c) for c in cases]
-    else:
-        L = [lk_prelude()] + [lk_render(c) for c in cases]
+    prelude, render, _ = lk_table(cases[0])
+    L = [prelude()] + [render(c) for c in cases]
     L.append("i32 main(string[] args) {\n    string name = args[0];\n    switch (name) {")
     L += [f'        case "{c["id"]}": {{\n            {lk_name(c)}::run();\n        }}' for c in cases]
     L.append('        default: {\n            print("no such case");\n        }\n    }\n    return 0;\n}')
@@ -2887,7 +3043,7 @@ def lk_program(cases):
 
 
 def lk_verdict(c):
-    return lw_expected(c) if c["id"].startswith("lw/") else lk_expected(c)
+    return lk_table(c)[2](c)
 
 
 def locks_check(tools, impls, cases, work, jobs):
@@ -2908,18 +3064,22 @@ def locks_check(tools, impls, cases, work, jobs):
 
     def verdict(impl, cmd, c):
         code, out = run(cmd + [c["id"]], timeout=60)
-        locked, line = lk_verdict(c)
+        error, line = lk_verdict(c)
         lines = [x.strip() for x in out.splitlines() if x.strip()]
-        if locked:
-            if code != 2 or line in lines or "BorrowError" not in out:
-                return (c["id"], impl, f"model: BorrowError, {impl}: exit code {code}, {' | '.join(lines)[:200]!r}")
+        if isinstance(line, list):
+            freed = [x for x in lines if re.fullmatch(r"s|~\d+", x)]
+            if code != 2 or error not in out or freed != line:
+                return (c["id"], impl, f"model: {' | '.join(line + [error])!r}, {impl}: exit code {code}, {' | '.join(lines)[:200]!r}")
+        elif error:
+            if code != 2 or line in lines or error not in out:
+                return (c["id"], impl, f"model: {error}, {impl}: exit code {code}, {' | '.join(lines)[:200]!r}")
         elif code != 0 or lines != [line]:
             return (c["id"], impl, f"model: {line!r}, {impl}: exit code {code}, {' | '.join(lines)[:200]!r}")
         return None
 
     with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
         # an interpreter reads the program again for every case: small files; a C compiler runs per file
-        kinds = [[c for c in tools.order(cases) if c["id"].startswith("lw/") == w] for w in (False, True)]
+        kinds = [[c for c in tools.order(cases) if c["id"].startswith(k)] for k in LK_TABLES]
         parts = [(i, k, p) for i in impls
                  for k, p in enumerate(p for part in kinds for p in chunks(part, 30 if i in ("cresc", "cresi") else tools.part(i, 120)))]
         if tools.stop:
@@ -3486,18 +3646,24 @@ def ab_expected(c):
         words = ("X i D3 D1 ~8 T3 T1 ~9 c" if c["form"] == "borrow" else "X i D3 D1 T3 T1 ~9 c").split()
     else:
         words = (bad if AB_FAILS[c["fail"]][2] else good).split()
-    release = AB_VALUES[c["value"]][4]
-    log = ""
+    log = "".join(ab_releases(words, c["value"], AB_FAILS[c["fail"]][1]))
+    return True, [], f'{c["id"]} {log * (2 if c["where"] == "loop" else 1)}'
+
+
+def ab_releases(words, value, fails=""):
+    """What the destructors write for the words of AB_FORMS; other words stand for themselves."""
+    release = AB_VALUES[value][4]
+    log = []
     for k, w in enumerate(words):
         if not re.fullmatch(r"[DT]\d", w):
-            log += AB_FAILS[c["fail"]][1] if w == "X" else w
+            log.append(fails if w == "X" else w)
             continue
         i = int(w[1])
         # a shared object ends with its last reference, whether a variable or the value itself has it
         last = not any(x[0] in "DT" and x[1:] == w[1:] for x in words[k + 1:])
-        if last if c["value"] == "shared" else w[0] == ("T" if c["value"] == "weak" else "D"):
-            log += "".join(ab_text(x, i) for x in release)
-    return True, [], f'{c["id"]} {log * (2 if c["where"] == "loop" else 1)}'
+        if last if value == "shared" else w[0] == ("T" if value == "weak" else "D"):
+            log += [ab_text(x, i) for x in release]
+    return log
 
 
 def ab_name(c):
@@ -3845,24 +4011,26 @@ def main():
         return 1 if deviations else 0
 
     if a.locks:
-        cases = lk_cases() + lw_cases()
+        cases = lk_cases() + lw_cases() + lm_cases()
         if a.only:
             rx = re.compile(a.only)
             cases = [c for c in cases if rx.search(c["id"])]
         if a.stats:
-            n = sum(1 for c in cases if lk_verdict(c)[0])
+            n = sum(1 for c in cases if lk_verdict(c)[0] == "BorrowError")
+            m = sum(1 for c in cases if lk_verdict(c)[0] == "IndexError")
             uses = len(LN_USES) + len(LK_OWN_USES) + len(LK_INDEX_USES)
             print(f"{len(cases)} lock cases: {len(LK_FORMS)} forms, {len(LN_TYPES) + len(LK_OWN_TYPES)} types, {uses} uses; "
                   f"in the index of a place {len(LW_USES)} uses, {len(LW_OPS)} operations, {len(LW_HOLDERS)} holders; "
-                  f"model: BorrowError {n}, runs {len(cases) - n}")
+                  f"without a target {len(LM_FORMS)} targets, {len(AB_VALUES)} values; "
+                  f"model: BorrowError {n}, IndexError {m}, runs {len(cases) - n - m}")
             return 0
         if a.show:
             c = next((c for c in cases if c["id"] == a.show), None)
             if not c:
                 tool_error("no such case")
-            print(lw_render(c) if c["id"].startswith("lw/") else lk_render(c))
-            locked, line = lk_verdict(c)
-            print("model:", "BorrowError" if locked else f"prints {line!r}")
+            print(lk_table(c)[1](c))
+            error, line = lk_verdict(c)
+            print("model:", error or f"prints {line!r}")
             return 0
         tools = Tools(a)
         impls = [i for i in a.impls.split(",") if i in ("cresc", "cresi", "native", "release")]

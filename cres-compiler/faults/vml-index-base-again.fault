@@ -5,11 +5,17 @@ found: review
 tests: ch08_statements/runtime/l39_index_replaces_container
 shows: output
 tool: forms
-cause: In a[i], a was evaluated before an index that calls something and may replace a.
+cause: In a[i], a was evaluated before an index that calls something and may replace a: the container of an element was determined before its index.
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres
 <<<<
-        bool again = runs && !isString(typeOf(e.kids[0].id));
+            } else {
+                holds = prepare(e.kids[0], after[n - 1], asPlace);
+            }
 ====
-        bool again = false && runs && !isString(typeOf(e.kids[0].id));
+            } else if (k == "index" && !asPlace && !PlaceRt::placeStart(e.kids[0])) {
+                keepValue(e.kids[0], after[n - 1]);
+            } else {
+                holds = prepare(e.kids[0], after[n - 1], asPlace);
+            }
 >>>>

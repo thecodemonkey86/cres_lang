@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-12.5
+// Erwartet (debug): Ausgabe ""; Exit-Code 2; Fehlerausgabe enthält "OverflowError: Overflow: 9223372036854775808 is outside the range of i64"
+// Erwartet (release): Ausgabe ""; Exit-Code 2; Fehlerausgabe enthält "IndexError: Index 5 is outside 0..2"
+// Eine rechte Seite ohne Aufruf, die mit einem Programmfehler enden kann (hier die Negation des kleinsten i64
+// im Debugmodus), läuft vor dem Bestimmen des Ziels. Im Releasemodus läuft sie nicht über, dann fehlt das
+// Element. Bis M65 meldete sich in beiden Modi zuerst das Ziel.
+i32 main(string[] args) {
+    i64[] a = [1, 2];
+    i64 m = -9223372036854775807 - 1;
+    a[5] = -m;
+    print("nie");
+    return 0;
+}

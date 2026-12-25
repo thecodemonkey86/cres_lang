@@ -650,7 +650,7 @@ def judge(case):
                           "e ruft dieselbe mut-Methode des Empfängers auf", None))
     if eff == "index":
         # v[k++] is evaluated exactly once in every operation
-        stmts += {"assign": ["R-8.4/a", "R-8.4/k"], "compound": ["R-8.20/a", "R-8.4/k"],
+        stmts += {"assign": ["R-8.4/a"], "compound": ["R-8.20/a", "R-8.4/m"],
                   "incdec": ["R-8.8/c"], "tuple_target": ["R-8.4/c"]}.get(op, ["R-8.2/a"])
 
     errors = [f for f in found if f[0] == NO]
@@ -724,7 +724,8 @@ def output(case, p, stmts):
         lines.append(f"o {v0}")
 
     if eff == "rhs_same":
-        # P = P++ + 1: target first, then e (P++ yields 10, P becomes 11), then P := 11 (R-8.4/a);
+        # P = P++ + 1: the calls and indices of the target, then e (P++ yields 10, P becomes 11), then the
+        # place is determined and P := 11 (R-8.4/a, R-8.4/l);
         # P += P++: the compound uses the value P had before e: 10 + 10 (R-8.4/m, R-8.20/a)
         final = v0 + 1 if op == "assign" else v0 + v0
     elif eff == "rhs_sibling":

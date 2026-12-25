@@ -1743,7 +1743,8 @@ public:
                         break;
                     }
                     case 73: {
-                        // SETINDEX obj, index, value, drop (+2 Index als Wert)
+                        // SETINDEX obj, index, value, drop (+2 Index als Wert, +4 das Register des Werts
+                        // leeren: Sein Bereich endet erst nach dem Befehl)
                         if (it.access) {
                             it.checkAliveAt(fb + a, "write of an element");
                         }
@@ -1754,6 +1755,9 @@ public:
                             if (vo != null && i >= 0 && i < vo.slots.length) {
                                 shared Val old = vo.slots[i];
                                 vo.slots[i] = it.rv[fb + c];
+                                if ((x & 4) != 0) {
+                                    it.rv[fb + c] = it.vNull;
+                                }
                                 if ((x & 1) != 0 && old.k >= Tag::OBJ) {
                                     it.dropValue(old);
                                 }
@@ -1763,6 +1767,9 @@ public:
                         (shared Obj o, i64 at) = element(mut it, ov, (x & 2) != 0 ? 8 : 0, fb + b);
                         shared Val old = o.slots[at];
                         o.slots[at] = it.rv[fb + c];
+                        if ((x & 4) != 0) {
+                            it.rv[fb + c] = it.vNull;
+                        }
                         if ((x & 1) != 0 && old.k >= Tag::OBJ) {
                             it.dropValue(old);
                         }
@@ -3523,10 +3530,6 @@ public:
                             i64 ta = fn.rArg[k];
                             shared Val bk = it.rv[it.vtop + 1 + ta / (Va::PATHROOT * 8)];
                             tupPut(mut it, fn, fi, fb, ta % (Va::PATHROOT * 8), fn.rReg[k], bk);
-                        } else if (fn.rAct[k] == Va::TARGET) {
-                            if (pending.fatal) {
-                                targetFirst(mut it, fb, fn.rReg[k], fn.rArg[k], mut pending);
-                            }
                         } else {
                             cleanup(mut it, fn.rAct[k], fb + fn.rReg[k], fn.rArg[k]);
                         }
@@ -3583,47 +3586,6 @@ public:
                 discard writeBack(mut it, fn, k, fr, fb);
             }
         }
-    }
-
-    // R-8.4: Die rechte Seite einer Zuweisung an das Element R[arg / 2] (arg % 2: Index als Wert)
-    // von R[r] endete mit dem Programmfehler u. Das Ziel wird vor dem Wert ausgewertet und geprüft:
-    // Fehlt das Element, ist das der gemeldete Fehler
-    static void targetFirst(mut ByteRuntime it, i64 fb, i64 r, i64 arg, mut Unwind u) {
-        i64 i = 0;
-        if (arg % 2 == 1) {
-            shared Val iv = it.rv[fb + arg / 2];
-            if (!Tag::isInt(iv.k)) {
-                return;
-            }
-            i = iv.x;
-        } else {
-            i = it.ri[fb + arg / 2];
-        }
-        shared Val ov = it.rv[fb + r];
-        shared Obj? o = ov.o;
-        if (o == null) {
-            return;
-        }
-        i64 len = 0;
-        if (ov.k == Tag::OBJ) {
-            len = o.slots.length;
-        } else if (ov.k == Tag::SLICE) {
-            len = ov.z - ov.y;
-        } else {
-            return;
-        }
-        if (i >= 0 && i < len) {
-            return;
-        }
-        string msg = "Index " + i.toString() + " is outside 0.." + len.toString();
-        // R-16.6: war es der erste Programmfehler, gilt auch dort das Ziel
-        shared World w = it.w;
-        if (w.hasFirstFatal && w.firstTid == it.tid && w.firstName == u.name && w.firstMsg == u.message) {
-            w.firstName = "IndexError";
-            w.firstMsg = msg;
-        }
-        u.name = "IndexError";
-        u.message = msg;
     }
 
     // M40: Endwert der Schleifenvariable in R[r] (Art k, Typ tag) an das Element R[cur] der Folge

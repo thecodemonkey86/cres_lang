@@ -2229,10 +2229,6 @@ protected:
         return inLambda && (e.kind == "this" || (lookupVar(e.text) < 0 && envIndex(e.text) < 0));
     }
 
-    override bool keptAgain() mut {
-        return keptMode == KEPT;
-    }
-
     // value trägt den Wert des Verweises ein (capture); in einem Zweig beginnt er leer
     override void notePathRef(Node e, bool scope, bool arm) mut {
         i64 r = reg(Vk::V, -1);
@@ -2243,6 +2239,15 @@ protected:
         capRegs.push(r);
         bool keep = keepRef(e, scope) || (!scope && changesLater(e));
         capKeep.push(keep);
+    }
+
+    override void forgetRef(Node e) mut {
+        for (i64 i = 0; i < capIds.length; i++) {
+            if (capIds[i] == e.id) {
+                i64 r = capRegs[i];
+                discard emit(Vo::CLEARV, r, 0, 0, 0);
+            }
+        }
     }
 
     override i64 callChanges(Node e) mut {
@@ -2270,16 +2275,6 @@ protected:
         if (r >= 0 && Program::indexOfInt(rangeOut, r) < 0) {
             rangeOut.push(r);
         }
-    }
-
-    // Ist e eine Ganzzahl (Überlauf, Division durch null)? Im Zweifel ja
-    override bool intOperand(Node e) mut {
-        i64 t = typeOf(e.id);
-        if (t < 0 || c.live.kind(t) != TK::Prim) {
-            return t < 0;
-        }
-        string p = c.live.rawPrim(t);
-        return p != "f32" && p != "f64" && p != "string" && p != "bool";
     }
 
     override bool objectOperand(Node e) mut {
@@ -2360,15 +2355,15 @@ private:
         }
     }
 
-    // F-24: sperrt die Objekte der Wurzeln roots (Codes wie rootOf) und schon ausgewerteter Verweise
-    // (Register) lesend bis zum Blockende, wie holdPath für die vorgemerkten; root: schon gesperrte
-    // Wurzel, -1: keine
-    void holdList(i64[] roots, i64[] refs, bool[] keeps, i64 root, i64 at) mut {
-        if (roots.length + refs.length == 0) {
+    // F-24: sperrt die Objekte schon ausgewerteter Verweise (Register) lesend bis zum Blockende, wie
+    // holdPath für die vorgemerkten; root: schon gesperrte Wurzel, -1: keine
+    void holdList(i64[] refs, bool[] keeps, i64 root, i64 at) mut {
+        if (refs.length == 0) {
             return;
         }
+        i64[] none = [];
         keepRefs(refs, keeps, true);
-        discard lockAll(roots, refs, false, root, true, at);
+        discard lockAll(none, refs, false, root, true, at);
         pushWaiting();
     }
 
@@ -2459,12 +2454,19 @@ private:
             return writePlace(t.kids[0]);
         }
         i64 from = capIds.length;
-        if (t.kind == "member" || t.kind == "index") {
-            pathRefs(t.kids[0], false, false);
-        }
+        noteTarget(t);
         bool ok = place(t, true);
         checkRefs(from, t.line);
         return ok;
+    }
+
+    // Merkt die Verweise auf dem Pfad des Ziels t vor (checkRefs)
+    void noteTarget(Node t) mut {
+        if (t.kind == "paren") {
+            noteTarget(t.kids[0]);
+        } else if (t.kind == "member" || t.kind == "index") {
+            pathRefs(t.kids[0], false, false);
+        }
     }
 
     // V-1: Wer durch die Verweise ab from schreibt, verlangt freie Objekte
@@ -2472,54 +2474,8 @@ private:
         for (i64 i = from; i < capIds.length; i++) {
             i64 code = capRegs[i] * 8 + 4;
             discard emit(Vo::CHECKREAD, code, 1, 0, at);
-            if (keepPath) {
-                // PROMOTE zählt nur für eine Sicht mit; die rechte Seite kann den Verweis ersetzen
-                i64 kr = reg(Vk::V, -1);
-                i64 cr = capRegs[i];
-                discard emit(Vo::PROMOTE, kr, cr, 0, 0);
-                discard emit(Vo::TEMP, kr, kr, 0, 0);
-            }
         }
         dropRefs(from);
-    }
-
-    // Ruft ein Argument nach dem i-ten etwas auf (-1: irgendeines)?
-
-    // Beginnt die Basis a von a[i] oder a[i..j]: Ruft der Index oder eine Grenze etwas auf, ist das
-    // Objekt, in dem a liegt, dabei lesend gesperrt (holdBase); sonst könnte der Aufruf a freigeben
-    bool beginBase(Node a, bool runs) mut {
-        if (!runs || !hasHold(a)) {
-            return false;
-        }
-        i64 at = capIds.length;
-        pathRefs(a, false, false);
-        // der Aufruf kann den Halter jedes Verweises ändern
-        for (i64 i = at; i < capKeep.length; i++) {
-            capKeep[i] = true;
-        }
-        return true;
-    }
-
-    i64 holdBase(Node a, i64 from) mut {
-        // Der Index kann die Variable neu belegen; bis zum Ende der Anweisung lebt das Objekt weiter
-        rangeRoots(a, true);
-        i64[] roots = replace(mut rangeOut, []);
-        for (i64 code : roots) {
-            if (code % 8 >= 4) {
-                i64 k = code % 4;
-                i64 r = code / 8;
-                if (k != 0) {
-                    r = reg(Vk::V, -1);
-                    discard emit(k == 1 ? Vo::CELLGET : Vo::ENVGET, r, code / 8, 0, 0);
-                }
-                // PROMOTE zählt nur für eine Sicht mit; der Verweis der Variablen gehört ihr
-                i64 h = reg(Vk::V, -1);
-                discard emit(Vo::VIEW, h, r, 0, 0);
-                discard emit(Vo::PROMOTE, h, h, 0, 0);
-                discard emit(Vo::TEMP, h, h, 0, 0);
-            }
-        }
-        return holdPlace(a, from);
     }
 
     // Beginnt den Operanden e von ==, < oder same oder die Funktion e vor einem Aufruf e(…): Führt
@@ -2631,10 +2587,8 @@ private:
     // ---------------------------------------------------------- Orte
 
     // Das Objekt eines Felds oder Elements darf das Register einer lokalen Variablen sein (keine
-    // eigene Sicht): nur, wenn zwischen Ort und Schreiben nichts die Variable neu setzen kann
+    // eigene Sicht): Zwischen Ort und Schreiben läuft nichts, was die Variable neu setzen kann
     bool directObj = false;
-    // R-8.4/u (B-1): Die Objekte auf dem Pfad eines Ziels bleiben bis zum Ende der Anweisung am Leben
-    bool keepPath = false;
 
     // Ort: 1 Register, 2 Zelle, 3 Umgebung, 4 Feld (Empfänger obj, -1 this), 5 Element
     // R-8.19: Orte der mut-Argumente noch nicht abgeschlossener Aufrufe, deren Endwert zurückkommt
@@ -2661,6 +2615,19 @@ private:
     bool place(Node t, bool mutable) mut {
         if (t.kind == "paren") {
             return place(t.kids[0], mutable);
+        }
+        if (computes(t)) {
+            i64 mark = keptIds.length;
+            bool direct = directObj;
+            directObj = false;
+            i64 holds = prepare(t, false, startIsPlace(t));
+            release(holds);
+            directObj = direct;
+            placing = true;
+            bool ok = place(t, mutable);
+            placing = false;
+            forgetKept(mark);
+            return ok;
         }
         i64 tt = typeOf(t.id);
         if (t.kind == "call" && placeCall(t)) {
@@ -2716,13 +2683,7 @@ private:
             checkRoot(t, mutable);
             // this.x: das Register von this direkt (wie ein Feld ohne Empfänger)
             bool viaThis = hasSelf && t.kids[0].kind == "this";
-            i64 recv = directObj ? ownerReg(t.kids[0]) : -1;
-            if (recv < 0 && !viaThis) {
-                recv = value(t.kids[0], false, -1);
-            }
-            if (!viaThis) {
-                recv = pin(t.kids[0], recv);
-            }
+            i64 recv = viaThis ? -1 : container(t.kids[0]);
             i64 d = classOf(typeOf(t.kids[0].id));
             i64 fi = fieldIndex(d, t.kids[1].text);
             if (fi < 0) {
@@ -2739,22 +2700,8 @@ private:
         }
         if (t.kind == "index") {
             checkRoot(t, mutable);
-            i64 from = capIds.length;
-            bool runs = keptMode != KEPT && runsCode(t.kids[1]);
-            i64 mark = beginKeep(runs);
-            bool hold = beginBase(t.kids[0], runs);
-            i64 recv = directObj && !runs ? ownerReg(t.kids[0]) : -1;
-            if (recv < 0) {
-                recv = value(t.kids[0], false, -1);
-            }
-            recv = pin(t.kids[0], recv);
-            i64 holds = hold ? holdBase(t.kids[0], from) : 0;
-            i64 ix = indexValue(t.kids[1]);
-            release(holds);
-            if (runs) {
-                checkRoot(t, mutable);
-                recv = baseAgain(t.kids[0], mark);
-            }
+            i64 recv = container(t.kids[0]);
+            i64 ix = value(t.kids[1], false, -1);
             if (rk[ix] == Vk::F) {
                 ix = coerce(ix, Vk::V, -1);
             }
@@ -2771,44 +2718,111 @@ private:
         return false;
     }
 
-    // ---- Ein Ziel zweimal bestimmen (R-8.4): vor und nach der rechten Seite. Beim ersten Mal (KEEP)
-    // merkt es sich die Werte der Indizes und dessen, woran es beginnt (Aufruf, Auswahl, Bereich),
-    // beim zweiten Mal (KEPT) gelten sie: Sie werden nur einmal ausgewertet.
-
-    static const i64 KEEP = 1;
-    static const i64 KEPT = 2;
-    i64 keptMode = 0;
-    i64[] keptIds = [];
-    i64[] keptRegs = [];
-    // Arten der Bestimmungen, in denen eine innere begonnen hat (beginKeep)
-    i64[] keptOuter = [];
-
-    // Beginnt das erste Bestimmen; liefert die Marke für baseAgain und endKeep
-    i64 beginKeep(bool runs) mut {
-        i64 mark = keptIds.length;
-        if (runs) {
-            keptOuter.push(keptMode);
-            keptMode = KEEP;
+    // Das Objekt, in dem ein Feld oder Element liegt, als Register
+    i64 container(Node e) mut {
+        bool direct = directObj;
+        directObj = false;
+        i64 r = direct ? ownerReg(e) : -1;
+        if (r < 0) {
+            r = value(e, false, -1);
         }
-        return mark;
+        directObj = direct;
+        return pin(e, r);
     }
 
-    // Ende beider Bestimmungen; eine äußere, die noch merkt, braucht die Werte weiter
-    void endKeep(i64 mark) mut {
-        keptMode = keptOuter.pop();
-        while (keptMode == 0 && keptIds.length > mark) {
+    // ---- R-8.4: erst rechnen, dann den Ort bestimmen (PlaceRt). prepare wertet aus, was in einem Pfad
+    // gerechnet wird, und merkt sich die Register. Solange placing gilt, wird der Ort bestimmt; value
+    // liefert dann die gemerkten Werte.
+
+    bool placing = false;
+    i64[] keptIds = [];
+    i64[] keptRegs = [];
+
+    // Läuft in e etwas, bevor der Ort feststeht? Nicht, wenn er gerade bestimmt wird
+    bool computes(Node e) {
+        return !placing && PlaceRt::hasSteps(e);
+    }
+
+    // Wertet von links nach rechts aus, was im Pfad e gerechnet wird. later: Danach kann sich eine
+    // Variable noch ändern, die hier gelesen wird; asPlace: Der Anfang ist selbst das Ziel. Beginnt der
+    // Pfad an einem Ergebnis ref T oder einer Auswahl, steht dieser Anfang fest und bleibt lesend
+    // gesperrt, bis alles gerechnet ist: Liefert die Zahl der Sperren (release)
+    i64 prepare(Node e, bool later, bool asPlace) mut {
+        string k = e.kind;
+        if (k == "index" || k == "slice") {
+            i64 n = e.kids.length;
+            bool[] after = [later];
+            for (i64 i = n - 1; i > 0; i--) {
+                bool more = after[n - 1 - i] || PlaceRt::updates(e.kids[i], true, true);
+                after.push(more);
+            }
+            i64 holds = 0;
+            i64 ot = typeOf(e.kids[0].id);
+            if (k == "index" && isString(ot)) {
+                // Ein string ist ein Wert: Er wird vor dem Index gelesen und bleibt der alte
+                keepValue(e.kids[0], after[n - 1]);
+            } else {
+                holds = prepare(e.kids[0], after[n - 1], asPlace);
+            }
+            for (i64 i = 1; i < n; i++) {
+                if (e.kids[i].kind != "none" && !PlaceRt::isLiteral(e.kids[i])) {
+                    keepValue(e.kids[i], after[n - 1 - i]);
+                }
+            }
+            return holds;
+        }
+        if (PlaceRt::pathStep(e)) {
+            return prepare(e.kids[0], later, asPlace);
+        }
+        if (!PlaceRt::placeStart(e)) {
+            return 0;
+        }
+        i64 from = capIds.length;
+        bool lent = (PlaceRt::isChoice(e) || borrowCall(e)) && hasHold(e);
+        if (lent) {
+            pathRefs(e, false, false);
+            // was danach läuft, kann den Halter jedes Verweises ändern
+            for (i64 i = from; i < capKeep.length; i++) {
+                capKeep[i] = true;
+            }
+        }
+        i64 r = -1;
+        if (asPlace) {
+            // M40: Ein Ergebnis ref mut T kann selbst das Ziel sein und bleibt ein Ort
+            r = evalPlace(e);
+        } else {
+            r = value(e, false, -1);
+            r = pin(e, r);
+        }
+        keep(e, r, later);
+        return lent ? hold(e, from, true, false, false) : 0;
+    }
+
+    void keepValue(Node e, bool later) mut {
+        i64 r = value(e, false, -1);
+        keep(e, r, later);
+    }
+
+    // Merkt r als Wert von e, nicht im Register einer Variablen, die sich noch ändern kann
+    void keep(Node e, i64 r, bool later) mut {
+        i64 d = settled(r, later);
+        keptIds.push(e.id);
+        keptRegs.push(d);
+    }
+
+    void forgetKept(i64 mark) mut {
+        while (keptIds.length > mark) {
             discard keptIds.pop();
             discard keptRegs.pop();
         }
     }
 
-    // a[i], wobei i etwas ausführt: Danach wird a mit den gemerkten Werten neu bestimmt
-    i64 baseAgain(Node a, i64 mark) mut {
-        keptMode = KEPT;
-        i64 r = value(a, false, -1);
-        r = pin(a, r);
-        endKeep(mark);
-        return r;
+    // Ist der Anfang des Ziels t, ein Ergebnis ref mut T, selbst das Ziel oder das Tupel, in dem es liegt?
+    bool startIsPlace(Node t) {
+        if (t.kind == "paren" || tupElem(t) >= 0) {
+            return startIsPlace(t.kids[0]);
+        }
+        return placeCall(t);
     }
 
     i64 keptReg(i64 id) {
@@ -2820,132 +2834,60 @@ private:
         return -1;
     }
 
-    // Wert merken, nicht im Register einer Variablen, die sich ändern kann
-    i64 keepReg(Node e, i64 r) mut {
-        i64 d = settled(r, true);
-        keptIds.push(e.id);
-        keptRegs.push(d);
-        return d;
-    }
+    // Ein Ziel nach dem Wert: beginTarget merkt die Verweise auf seinem Pfad vor (ab tFrom) und rechnet,
+    // was in ihm steht (ab tMark); value ist, was danach läuft. Liefert die Zahl der Sperren
+    i64 tFrom = 0;
+    i64 tMark = 0;
 
-    // Index eines Orts oder Elements
-    i64 indexValue(Node x) mut {
-        if (keptMode == 0) {
-            return value(x, false, -1);
-        }
-        if (keptMode == KEPT) {
-            return keptReg(x.id);
-        }
-        keptMode = 0;
-        i64 r = value(x, false, -1);
-        keptMode = KEEP;
-        return keepReg(x, r);
-    }
-
-    // Was am Anfang eines Ziels steht, einmal auswerten; ein Zwischenwert hält es bis zum Ende der
-    // Anweisung
-    i64 startValue(Node e) mut {
-        if (keptMode == KEPT) {
-            return keptReg(e.id);
-        }
-        keptMode = 0;
-        i64 r = valueOf(e, false, -1);
-        r = pin(e, r);
-        keptMode = KEEP;
-        return keepReg(e, r);
-    }
-
-    // Erstes Bestimmen des Ziels t einer Zuweisung, deren rechte Seite etwas ausführt. Das Ergebnis
-    // ref mut T oder die Auswahl, an der t beginnt, bleibt geliehen: gelesen werden darf es, geändert
-    // nicht. Liefert die Zahl der Sperren, -1 ohne Ziel
-    i64 firstPlace(Node t) mut {
+    i64 beginTarget(Node t, Node value) mut {
         i64 from = capIds.length;
-        bool lent = lendStart(t);
-        discard beginKeep(true);
-        keepPath = true;
-        bool placed = writePlace(t);
-        keepPath = false;
-        keptMode = 0;
-        if (!placed) {
-            return -1;
-        }
-        i64 k = pKind;
-        i64 r = pReg;
-        i64 o = pObj;
-        i64 i = pIdx;
-        i64 vk = pVk;
-        i64 tg = pTag;
-        i64 ty = pTy;
-        i64 holds = lent ? holdStart(t, from) : 0;
-        pKind = k;
-        pReg = r;
-        pObj = o;
-        pIdx = i;
-        pVk = vk;
-        pTag = tg;
-        pTy = ty;
+        i64 mark = keptIds.length;
+        noteTarget(t);
+        i64 holds = fixedTarget(t, value) ? 0 : prepare(t, PlaceRt::updates(value, true, true), startIsPlace(t));
+        tFrom = from;
+        tMark = mark;
         return holds;
     }
 
-    // Das Ziel mit den gemerkten Werten neu bestimmen und v schreiben. Gibt es den Ort nicht mehr,
-    // wird v freigegeben
-    void writeAgain(Node t, i64 v, i64 mark, bool drop) mut {
-        bool owned = rk[v] == Vk::V && drop && mayOwn(typeOf(t.id));
-        if (owned) {
-            pushCleanup(Va::DROP, v, 0);
-        }
-        keptMode = KEPT;
+    // Bestimmt den Ort des Ziels t mit den Werten ab mark; from: seine vorgemerkten Verweise (V-1)
+    void endTarget(Node t, i64 from, i64 mark) mut {
+        placing = true;
         directObj = true;
-        discard writePlace(t);
+        if (!place(t, true)) {
+            discard internal("no assignment target");
+        }
         directObj = false;
-        endKeep(mark);
-        if (owned) {
-            if (pKind == 5) {
-                // die Grenze prüfen, solange v noch aufgeräumt wird
-                checkElement();
-            }
-            popCleanupSilent();
-        }
-        placeWrite(v, drop);
+        placing = false;
+        checkRefs(from, t.line);
+        forgetKept(mark);
     }
 
-    // Gibt es das Element am Ort 5? Sonst IndexError
-    void checkElement() mut {
-        i64 k = pKind;
-        i64 r = pReg;
-        i64 o = pObj;
-        i64 i = pIdx;
-        i64 vk = pVk;
-        i64 tg = pTag;
-        i64 ty = pTy;
-        discard placeRead();
-        pKind = k;
-        pReg = r;
-        pObj = o;
-        pIdx = i;
-        pVk = vk;
-        pTag = tg;
-        pTy = ty;
+    // Der Wert v (vom Typ t) hat noch kein Ziel: Gibt es den Ort nicht oder ist sein Objekt gesperrt,
+    // endet er beim Abwickeln, vor den anderen Zwischenwerten. Liefert die Stelle auf dem Aufräumstapel,
+    // -1: nichts zu tun
+    i64 awaitPlace(i64 v, i64 t) mut {
+        if (rk[v] != Vk::V || !mayOwn(t)) {
+            return -1;
+        }
+        pushCleanup(Va::DROP, v, 0);
+        return cAct.length - 1;
     }
 
-    // Beginnt der Ort e an einem Ergebnis ref mut T, an ?: oder ??? Dann die Verweise vormerken
-    bool lendStart(Node e) mut {
-        if (e.kind == "paren" || e.kind == "as" || e.kind == "member" || e.kind == "index") {
-            return lendStart(e.kids[0]);
+    // Schreibt v an den Ort in p…, der alte Wert endet; at: der Bereich aus awaitPlace
+    void placeGive(i64 v, i64 at) mut {
+        if (at >= 0 && pKind == 5) {
+            // Fehlt das Element, endet v beim Abwickeln; sonst leert der Befehl das Register
+            i64 o = pObj;
+            i64 i = pIdx;
+            i64 ixV = rk[i] == Vk::V ? 2 : 0;
+            discard emit(Vo::SETINDEX, o, i, v, 5 + ixV);
+            endCleanupAt(at);
+            return;
         }
-        if (e.kind != "cond" && e.kind != "coalesce" && !borrowCall(e)) {
-            return false;
+        if (at >= 0) {
+            endCleanupAt(at);
         }
-        pathRefs(e, false, false);
-        return true;
-    }
-
-    // Sperrt lesend, was lendStart vorgemerkt hat
-    i64 holdStart(Node e, i64 from) mut {
-        if (e.kind == "paren" || e.kind == "as" || e.kind == "member" || e.kind == "index") {
-            return holdStart(e.kids[0], from);
-        }
-        return hold(e, from, true, false, false);
+        placeWrite(v, true);
     }
 
     // V-1: Die Wurzel des Orts t ist nicht gesperrt (nur für das Lesen, wenn mutable falsch ist)
@@ -3130,86 +3072,40 @@ private:
             assignParts(target, v, vt);
             return;
         }
-        bool runs = VmLower::bareName(target) == "" && (runsCode(e.kids[1]) || PlaceRt::updates(e.kids[1], true, true));
-        if (e.text == "=" && runs) {
-            // R-8.4: erst das Ziel, dann der Wert, dann das Ziel erneut: Der Aufruf kann den Behälter
-            // ersetzt oder geleert haben
-            i64 mark = keptIds.length;
-            i64 holds = firstPlace(target);
-            if (holds < 0) {
-                discard internal("no assignment target");
-                return;
-            }
-            if (pKind == 5) {
-                checkElement();
-            }
-            i64 ty0 = pTy;
+        i64 opc = e.text == "=" ? -1 : Op::code(e.text.substring(0, e.text.length - 1));
+        bool name = PlaceRt::isName(target);
+        if (opc < 0 && !name) {
+            // R-8.4: erst, was im Ziel gerechnet wird, dann der Wert, dann der Ort
+            i64 holds = beginTarget(target, e.kids[1]);
+            i64 from = tFrom;
+            i64 mark = tMark;
+            i64 ty = typeOf(target.id);
             i64 v = value(e.kids[1], true, -1);
-            v = storeConvert(v, ty0);
+            v = storeConvert(v, ty);
             release(holds);
-            writeAgain(target, v, mark, true);
+            i64 at = awaitPlace(v, ty);
+            endTarget(target, from, mark);
+            placeGive(v, at);
             return;
         }
-        if (e.text == "=") {
-            // R-8.2: erst das Ziel, dann der Wert
-            directObj = !PlaceRt::updates(target, true, true) && !PlaceRt::updates(e.kids[1], true, true);
-            bool placed = writePlace(target);
-            directObj = false;
-            if (!placed) {
-                discard internal("no assignment target");
-                return;
-            }
-            i64 k0 = pKind;
-            i64 r0 = pReg;
-            i64 o0 = pObj;
-            i64 i0 = pIdx;
-            i64 vk0 = pVk;
-            i64 t0 = pTag;
-            i64 ty0 = pTy;
-            i0 = keepIndex(k0, i0, e.kids[1]);
-            // R-8.4: Endet die rechte Seite mit einem Programmfehler, meldet sich zuerst ein
-            // fehlendes Element (ohne Befehl: nur das Abwickeln prüft)
-            i64 targetAt = -1;
-            if (k0 == 5 && mayFail(e.kids[1], false)) {
-                targetAt = cAct.length;
-                i64 ta = i0 * 2 + (rk[i0] == Vk::V ? 1 : 0);
-                pushCleanup(Va::TARGET, o0, ta);
-            }
-            i64 hint = (k0 == 1 && vk0 != Vk::V) ? r0 : -1;
-            i64 v = value(e.kids[1], true, hint);
-            if (targetAt >= 0) {
-                endCleanupAt(targetAt);
-            }
-            v = storeConvert(v, ty0);
-            pKind = k0;
-            pReg = r0;
-            pObj = o0;
-            pIdx = i0;
-            pVk = vk0;
-            pTag = t0;
-            pTy = ty0;
-            placeWrite(v, true);
-            return;
-        }
-        // Verbundzuweisung (R-8.20): alter Wert op neuer Wert, exakt in den Zieltyp
-        i64 opc = Op::code(e.text.substring(0, e.text.length - 1));
-        if (runs) {
-            i64 mark = keptIds.length;
-            i64 holds = firstPlace(target);
-            if (holds < 0) {
-                discard internal("no assignment target");
-                return;
-            }
-            i64 ty0 = pTy;
-            i64 cur = placeRead();
+        if (opc >= 0 && !name && !(fixedTarget(target, e.kids[1]) && !hasHold(target))) {
+            // R-8.20: Das Ziel wird gelesen, dann läuft der Wert, und das Ergebnis geht an den Ort, den
+            // das Ziel danach bezeichnet
+            i64 holds = beginTarget(target, e.kids[1]);
+            i64 from = tFrom;
+            i64 mark = tMark;
+            i64 ty = typeOf(target.id);
+            i64 cur = readTarget(target);
             i64 rhs = value(e.kids[1], false, -1);
-            release(holds);
             i64 res = arith(opc, cur, rhs, -1, e.id);
-            res = exact(res, ty0);
-            writeAgain(target, res, mark, false);
+            res = exact(res, ty);
+            release(holds);
+            endTarget(target, from, mark);
+            placeWrite(res, false);
             return;
         }
-        directObj = !PlaceRt::updates(target, true, true) && !PlaceRt::updates(e.kids[1], true, true);
+        // Eine Variable, oder nichts kann den Ort zwischen Lesen und Schreiben ändern oder sperren
+        directObj = true;
         bool placed = writePlace(target);
         directObj = false;
         if (!placed) {
@@ -3223,12 +3119,24 @@ private:
         i64 vk0 = pVk;
         i64 t0 = pTag;
         i64 ty0 = pTy;
-        i0 = keepIndex(k0, i0, e.kids[1]);
+        i64 hint = (k0 == 1 && vk0 != Vk::V) ? r0 : -1;
+        if (opc < 0) {
+            i64 v = value(e.kids[1], true, hint);
+            v = storeConvert(v, ty0);
+            pKind = k0;
+            pReg = r0;
+            pObj = o0;
+            pIdx = i0;
+            pVk = vk0;
+            pTag = t0;
+            pTy = ty0;
+            placeWrite(v, true);
+            return;
+        }
         i64 cur = placeRead();
         // R-8.20: x += x++ liest x vor der rechten Seite
         cur = settled(cur, PlaceRt::updates(e.kids[1], true, true));
         i64 rhs = value(e.kids[1], false, -1);
-        i64 hint = (k0 == 1 && vk0 != Vk::V) ? r0 : -1;
         i64 res = arith(opc, cur, rhs, hint, e.id);
         res = exact(res, ty0);
         pKind = k0;
@@ -3239,6 +3147,20 @@ private:
         pTag = t0;
         pTy = ty0;
         placeWrite(res, false);
+    }
+
+    // Der Wert am Ziel t mit den gemerkten Werten (beginTarget)
+    i64 readTarget(Node t) mut {
+        placing = true;
+        i64 r = -1;
+        if (startIsPlace(t)) {
+            discard place(t, false);
+            r = placeRead();
+        } else {
+            r = value(t, false, -1);
+        }
+        placing = false;
+        return r;
     }
 
     // Die Teile eines Tupelziels von links nach rechts, auch die eines geschachtelten (R-8.4, R-8.19);
@@ -3306,12 +3228,18 @@ private:
             }
             i64 pt0 = pTy;
             i64 x = storeConvert(item, pt0);
-            if (w > 0) {
-                i64 at = waitAt[from];
-                discard waitAt.pop();
-                endCleanupAt(at);
+            if (w == 0) {
+                placeGive(x, -1);
+                continue;
             }
-            placeWrite(x, true);
+            // Bis er am Ziel ist, wartet der Wert im selben Register: Gibt es das Element nicht, enden er
+            // und die Werte nach ihm in der Reihenfolge von R-9.11
+            if (x != item) {
+                discard emit(Vo::MOVV, item, x, 0, 0);
+            }
+            i64 at = waitAt[from];
+            placeGive(item, at);
+            discard waitAt.pop();
         }
     }
 
@@ -3338,7 +3266,7 @@ private:
 
     // ++/-- auf einem Ort; liefert den alten (postfix) oder neuen Wert
     i64 update(Node target, i64 delta, bool postfix, bool want) mut {
-        directObj = !PlaceRt::updates(target, true, true);
+        directObj = true;
         bool placed = writePlace(target);
         directObj = false;
         if (!placed) {
@@ -3508,12 +3436,6 @@ private:
         return (true, v);
     }
 
-    // R-8.2: der Index eines Ziels wird vor der rechten Seite gelesen (b[i] = i++, b[i] += f(mut i),
-    // m[i][i] = ++i); er darf nicht im Register der Variablen bleiben, das die rechte Seite ändert
-    i64 keepIndex(i64 kind, i64 ix, Node rhs) mut {
-        return kind == 5 ? settled(ix, PlaceRt::updates(rhs, true, true)) : ix;
-    }
-
     // Der letzte Befehl lädt die Ganzzahl k in das Zwischenregister r (dann kann der folgende
     // Befehl die Konstante unmittelbar nehmen und ersetzt ihn)
     (bool, i64) lastConst(i64 r) {
@@ -3667,11 +3589,6 @@ private:
         }
         dropRefs(capAt);
         i64 lendRoot = lends ? borrowRoot(s.kids[0]) : -1;
-        // beide Seiten einer Auswahl (R-8.24/h)
-        if (lends && PlaceRt::isChoice(s.kids[0])) {
-            rangeRoots(s.kids[0], true);
-        }
-        i64[] lendRoots = replace(mut rangeOut, []);
         v = pin(s.kids[0], v);
         i64 vt = typeOf(s.kids[0].id);
         // M63: switch über ein geteiltes Enum liest den Wert im Platz der Zelle
@@ -3707,7 +3624,7 @@ private:
                     discard emit(Vo::LOCKSCOPE, lr, lendRoot, 0, s.kids[0].line);
                     pushCleanup(Va::UNLOCK, lr, 0);
                 }
-                holdList(lendRoots, lendRefs, lendKeeps, lendRoot, s.kids[0].line);
+                holdList(lendRefs, lendKeeps, lendRoot, s.kids[0].line);
             }
             // Bindungen der Varianten (Sichten auf die Daten); ein Name in mehreren Mustern hat ein
             // Register und gilt erst nach dem letzten
@@ -4015,7 +3932,13 @@ private:
     // Wert eines Ausdrucks; store: der Wert geht an einen Besitzer; dst: gewünschtes Register
     // (nur ein Hinweis, -1 ohne). Liefert das Register des Ergebnisses.
     i64 value(Node e, bool store, i64 dst) mut {
-        i64 r = keptMode != 0 && placeStart(e) ? startValue(e) : valueOf(e, store, dst);
+        if (placing) {
+            i64 k = keptReg(e.id);
+            if (k >= 0) {
+                return k;
+            }
+        }
+        i64 r = valueOf(e, store, dst);
         if (capIds.length > 0) {
             capture(e, r);
         }
@@ -4065,6 +3988,16 @@ private:
     }
 
     i64 read(Node e, i64 dst) mut {
+        if (computes(e)) {
+            i64 mark = keptIds.length;
+            i64 holds = prepare(e, false, false);
+            release(holds);
+            placing = true;
+            i64 r = read(e, dst);
+            placing = false;
+            forgetKept(mark);
+            return r;
+        }
         line = e.line;
         switch (e.kind) {
             case "name": return nameValue(e, false);
@@ -4305,6 +4238,9 @@ private:
         toReg(a, d);
         i64 end = emit(Vo::JMP, 0, 0, 0, 0);
         patch(isNull, 2, here());
+        if (capIds.length > 0) {
+            forgetRefs(e.kids[0]);
+        }
         i64 b = value(e.kids[1], store, d);
         toReg(b, d);
         patch(end, 1, here());
@@ -4703,26 +4639,16 @@ private:
 
     i64 index(Node e, i64 dst) mut {
         i64 t = typeOf(e.id);
-        i64 from = capIds.length;
-        bool runs = keptMode != KEPT && runsCode(e.kids[1]);
-        // Was vor [ steht, gilt erst nach dem Index; ein string ist ein Wert und bleibt
-        bool again = runs && !isString(typeOf(e.kids[0].id));
-        i64 mark = beginKeep(again);
-        bool hold = beginBase(e.kids[0], runs);
-        i64 r = ownerReg(e.kids[0]);
+        i64 r = placing ? keptReg(e.kids[0].id) : -1;
         if (r < 0) {
-            r = value(e.kids[0], false, -1);
+            r = ownerReg(e.kids[0]);
+            if (r < 0) {
+                r = value(e.kids[0], false, -1);
+            }
+            r = pin(e.kids[0], r);
         }
-        r = pin(e.kids[0], r);
         r = coerce(r, Vk::V, -1);
-        r = settled(r, PlaceRt::updates(e.kids[1], true, true));
-        i64 holds = hold ? holdBase(e.kids[0], from) : 0;
-        i64 ix = indexValue(e.kids[1]);
-        release(holds);
-        if (again) {
-            r = baseAgain(e.kids[0], mark);
-            r = coerce(r, Vk::V, -1);
-        }
+        i64 ix = value(e.kids[1], false, -1);
         if (rk[ix] == Vk::F) {
             ix = boxed(ix);
         }
@@ -4777,26 +4703,20 @@ private:
     }
 
     i64 slice(Node e) mut {
-        i64 from = capIds.length;
-        bool runs = runsCode(e.kids[1]) || runsCode(e.kids[2]);
-        bool hold = beginBase(e.kids[0], runs);
         i64 r = value(e.kids[0], false, -1);
         r = coerce(r, Vk::V, -1);
         i64 p = reg(Vk::V, -1);
         discard emit(Vo::TEMP, p, r, 0, 0);
-        i64 holds = hold ? holdBase(e.kids[0], from) : 0;
         i64 lo = -1;
         i64 hi = -1;
         if (e.kids[1].kind != "none") {
             lo = value(e.kids[1], false, -1);
             lo = boxed(lo);
-            lo = settled(lo, PlaceRt::updates(e.kids[2], true, true));
         }
         if (e.kids[2].kind != "none") {
             hi = value(e.kids[2], false, -1);
             hi = boxed(hi);
         }
-        release(holds);
         i64 d = reg(Vk::V, -1);
         discard emit(Vo::SLICE, d, p, lo, hi);
         return d;
@@ -5197,8 +5117,9 @@ private:
         wbFrom = wbArg.length;
     }
 
-    // Register einer lokalen Variablen der Art V (keine Zelle); -1 sonst
-    i64 ownerReg(Node e) {
+    // Register einer lokalen Variablen der Art V (keine Zelle); -1 sonst. Wer es nimmt, liest die
+    // Variable (capture, wie value)
+    i64 ownerReg(Node e) mut {
         if (e.kind == "paren") {
             return ownerReg(e.kids[0]);
         }
@@ -5209,7 +5130,11 @@ private:
         if (vi < 0 || vKinds[vi] != Vk::V) {
             return -1;
         }
-        return vRegs[vi];
+        i64 r = vRegs[vi];
+        if (capIds.length > 0) {
+            capture(e, r);
+        }
+        return r;
     }
 
     i64 methodCall(Node e, MethodInfo m, bool isVirtual, i64 rty) mut {
@@ -5588,23 +5513,21 @@ private:
         }
         if (name == "take" || name == "replace") {
             i64 v = -1;
+            i64 waits = -1;
             ref Node target = list.kids[0].kids[0];
             if (name == "replace") {
                 v = replaceAt(target, list.kids[1].kids[0]);
-                if (v < 0) {
-                    return internal("no assignment target");
-                }
-            } else {
-                // Der Verweis in einer Variable lässt sich ersetzen, auch wenn sein Objekt gesperrt ist
-                checkTarget(target);
-                if (!writePlace(target)) {
-                    return internal("no assignment target");
-                }
+                waits = PlaceRt::isName(target) ? -1 : awaitAt;
+            } else if (!writePlace(target)) {
+                return internal("no assignment target");
             }
             i64 qKind = pKind;
             i64 qReg = pReg;
             i64 qObj = pObj;
             i64 qIdx = pIdx;
+            if (waits >= 0 && qKind != 5) {
+                endCleanupAt(waits);
+            }
             i64 d = reg(Vk::V, -1);
             if (v < 0) {
                 v = reg(Vk::V, -1);
@@ -5624,6 +5547,10 @@ private:
             } else if (qKind == 5) {
                 i64 bix = boxed(qIdx);
                 discard emit(Vo::TAKE, d, qObj, bix, v * 4 + 1);
+                if (waits >= 0) {
+                    // Fehlt das Element, endet v beim Abwickeln
+                    endCleanupAt(waits);
+                }
             } else if (qKind == 2) {
                 discard emit(Vo::TAKE, d, qReg, 0, v * 4 + 2);
             } else if (qKind == 8) {
@@ -5667,87 +5594,23 @@ private:
         return internal("built-in function " + name);
     }
 
-    void checkTarget(Node target) mut {
-        i64 root = PlaceRt::isName(target) ? -1 : rootOf(target);
-        if (root >= 0) {
-            discard emit(Vo::CHECKREAD, root, 1, 0, target.line);
-        }
-    }
+    // replace(mut target, x) (R-8.4): wie bei einer Zuweisung erst, was im Ziel gerechnet wird, dann der
+    // Wert, dann der Ort. Liefert das Register des Werts; der Ort steht in p…, der Bereich des Werts
+    // (awaitPlace) in awaitAt. Eine Variable liegt in keinem Objekt: Der Verweis darin lässt sich
+    // ersetzen, auch wenn sein Objekt gesperrt ist
+    i64 awaitAt = -1;
 
-    // replace(mut target, x) (R-8.4): wie bei einer Zuweisung zuerst die Teilausdrücke des Orts, dann
-    // der Wert; führt er etwas aus, wird der Ort danach mit denselben Werten neu bestimmt. Liefert das
-    // Register des Werts, der Ort steht in p…; -1 ohne Ort
     i64 replaceAt(Node target, Node x) mut {
-        if (PlaceRt::isName(target)) {
-            // nichts auszuwerten; der Wert kann die Variable selbst ändern
-            i64 v = value(x, true, -1);
-            v = boxed(v);
-            return writePlace(target) ? v : -1;
-        }
-        bool runs = runsCode(x) || PlaceRt::updates(x, true, true);
-        if (runs && !onlyCall(target)) {
-            i64 mark = keptIds.length;
-            i64 holds = firstPlace(target);
-            if (holds < 0) {
-                return -1;
-            }
-            if (pKind == 5) {
-                checkElement();
-            }
-            i64 v = value(x, true, -1);
-            v = boxed(v);
-            release(holds);
-            i64 from = waitAt.length;
-            i64 tt = typeOf(target.id);
-            await(v, tt, false);
-            checkTarget(target);
-            keptMode = KEPT;
-            directObj = true;
-            bool placed = writePlace(target);
-            directObj = false;
-            endKeep(mark);
-            if (pKind == 5) {
-                // die Grenze prüfen, solange v noch aufgeräumt wird
-                checkElement();
-            }
-            handOver(from);
-            return placed ? v : -1;
-        }
-        // ein Ergebnis ref mut T wird einmal bestimmt und bleibt geliehen, solange der Wert entsteht
-        checkTarget(target);
-        i64 capAt = capIds.length;
-        bool lent = runs && lendStart(target);
-        if (!writePlace(target)) {
-            return -1;
-        }
-        if (pKind == 5 && mayFail(x, false)) {
-            checkElement();
-        }
-        i64 k0 = pKind;
-        i64 r0 = pReg;
-        i64 o0 = pObj;
-        i64 i0 = pIdx;
-        i64 vk0 = pVk;
-        i64 t0 = pTag;
-        i64 ty0 = pTy;
-        i64 holds = lent ? holdStart(target, capAt) : 0;
-        i0 = keepIndex(k0, i0, x);
+        i64 holds = beginTarget(target, x);
+        i64 from = tFrom;
+        i64 mark = tMark;
         i64 v = value(x, true, -1);
         v = boxed(v);
         release(holds);
-        pKind = k0;
-        pReg = r0;
-        pObj = o0;
-        pIdx = i0;
-        pVk = vk0;
-        pTag = t0;
-        pTy = ty0;
+        i64 at = PlaceRt::isName(target) ? -1 : awaitPlace(v, typeOf(target.id));
+        endTarget(target, from, mark);
+        awaitAt = at;
         return v;
-    }
-
-    // Ist der Ort e selbst ein Aufruf (Ergebnis ref mut T)?
-    static bool onlyCall(Node e) {
-        return e.kind == "paren" ? onlyCall(e.kids[0]) : e.kind == "call";
     }
 
     i64 voidReg() mut {

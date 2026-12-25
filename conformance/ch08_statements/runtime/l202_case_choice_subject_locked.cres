@@ -1,0 +1,39 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.24, V-1
+// Aussage: R-8.24/h
+// Erwartet: Ausgabe "in 1"; Exit-Code 2; Fehlerausgabe enthält "BorrowError"
+// Bei switch (x ?? y) ist das Objekt gesperrt, aus dem der Gegenstand kommt, auch wenn es das der rechten Seite
+// ist (l136 zeigt, dass die andere Seite frei bleibt).
+class D {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+enum S {
+    Full(D d),
+    Empty
+}
+
+class H {
+public:
+    S s;
+    constructor(i64 n) { s = S::Full(new D(n)); }
+    static shared H? none() { return null; }
+}
+
+i32 main(string[] args) {
+    shared H a = new H(1);
+    shared H o = a;
+    switch ((H::none() ?? a).s) {
+        case Full(d): {
+            print("in " + d.n.toString());
+            o.s = S::Empty;
+            print(d.n.toString());
+        }
+        case Empty: {
+            print("empty");
+        }
+    }
+    return 0;
+}

@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-8.7
+// Aussage: R-8.4/y
+// Erwartet: Ausgabe "a 5\nb 1\nc 7"; Exit-Code 2; Fehlerausgabe enthält "IndexError: Index 5 is outside 0..2"
+// Wie l195 mit Grenzen: Erst laufen der Index und beide Grenzen, dann wird von links geprüft.
+class U {
+public:
+    static i64 say(string s, i64 i) {
+        print(s + " " + i.toString());
+        return i;
+    }
+
+    static i64 count(Slice<i64> s) {
+        return s.length;
+    }
+}
+
+i32 main(string[] args) {
+    i64[][] v = [[1, 2], [3]];
+    print(U::count(v[U::say("a", 5)][U::say("b", 1)..U::say("c", 7)]).toString());
+    return 0;
+}

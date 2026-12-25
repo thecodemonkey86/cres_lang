@@ -1,10 +1,11 @@
 // Konformitätstest Kapitel 5 – Laufzeit.
 // Regel: R-8.19, R-5.9, V-1, V-2
 // Aussage: R-8.19/t
-// Erwartet: Ausgabe "~1\n7 7\nset 8\n~8"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for writing"
+// Erwartet: Ausgabe "~1\n7 7\nset 8\n~3\n~8"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for writing"
 // mut shared Box leiht den Ort des Verweises. Liegt er in einem geteilten Objekt, ist dieses für den Aufruf
 // schreibend gesperrt: Der gerufene Code kann den Verweis über den Parameter ersetzen, aber nicht über einen
-// anderen Halter; sonst gäbe er das Objekt frei, das er gerade benutzt.
+// anderen Halter; sonst gäbe er das Objekt frei, das er gerade benutzt. Der neue Wert ist da schon entstanden und
+// wird ohne Ziel freigegeben (~3); bis M65 wurde das Ziel vor ihm geprüft.
 class Box {
 public:
     i64 n;

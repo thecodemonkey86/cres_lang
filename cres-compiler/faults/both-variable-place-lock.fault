@@ -9,16 +9,26 @@ cause: replace and take on a variable of type shared T asked for the lock of the
 
 --- cres-compiler/src/compiler/gen/CGen.cres
 <<<<
-            if (up.kind != "name") {
-                checkPlace(place, true);
-            }
+        if (!PlaceRt::isName(t)) {
+            checkPlace(t, true);
+        }
+        string s = slot(t);
 ====
-            checkPlace(place, true);
+        checkPlace(t, true);
+        string s = slot(t);
 >>>>
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres
 <<<<
-        i64 root = PlaceRt::isName(target) ? -1 : rootOf(target);
+        endTarget(target, from, mark);
+        awaitAt = at;
+        return v;
 ====
-        i64 root = rootOf(target);
+        i64 root = PlaceRt::isName(target) ? rootOf(target) : -1;
+        if (root >= 0) {
+            discard emit(Vo::CHECKREAD, root, 1, 0, target.line);
+        }
+        endTarget(target, from, mark);
+        awaitAt = at;
+        return v;
 >>>>

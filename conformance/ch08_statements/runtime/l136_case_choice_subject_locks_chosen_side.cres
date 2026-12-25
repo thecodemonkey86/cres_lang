@@ -1,8 +1,9 @@
 // Konformitätstest Kapitel 8 – Laufzeit.
 // Regel: R-8.24, R-5.17, V-2
 // Aussage: R-8.24/h, R-8.24/d
-// Erwartet: Ausgabe "in 3"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
-// Eine shared-Variable ist auch als Wurzel der nicht gewählten Seite gesperrt.
+// Erwartet: Ausgabe "in 3\nunchosen side changed"; Exit-Code 0
+// Gesperrt ist nur das Objekt, aus dem der Gegenstand kommt; die nicht gewählte Seite lässt sich ändern. Bis
+// M65 war auch sie gesperrt, und o.clear() warf BorrowError.
 class Box {
 public:
     i64 n;
@@ -31,7 +32,7 @@ i32 main(string[] args) {
         case Named(b):
             print("in " + b.n.toString());
             o.clear();
-            print("unreachable");
+            print("unchosen side changed");
             break;
         default:
             print("other");

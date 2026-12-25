@@ -2,15 +2,26 @@ id: vml-replace-value-first
 runtime: cresi
 fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
-tests: ch08_statements/runtime/l182_replace_evaluates_target_first, ch08_statements/runtime/l149_replace_target_before_value, ch08_statements/runtime/l184_replace_checks_index_first
+tests: ch08_statements/runtime/l182_replace_evaluates_target_first, ch08_statements/runtime/l149_replace_target_before_value, ch08_statements/runtime/l184_replace_checks_index_after_value
 shows: output
 tool: operands
 cause: replace(mut a[i()], f()) evaluated the new value before the index of its target, unlike an assignment.
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres
 <<<<
-        if (PlaceRt::isName(target)) {
-            // nichts auszuwerten; der Wert kann die Variable selbst ändern
+    i64 replaceAt(Node target, Node x) mut {
+
 ====
-        if (PlaceRt::isName(target) || target.kind == "index") {
+    i64 replaceAt(Node target, Node x) mut {
+        if (target.kind == "index") {
+            i64 w = value(x, true, -1);
+            w = boxed(w);
+            i64 wait = awaitPlace(w, typeOf(target.id));
+            if (!writePlace(target)) {
+                return internal("no assignment target");
+            }
+            awaitAt = wait;
+            return w;
+        }
+
 >>>>

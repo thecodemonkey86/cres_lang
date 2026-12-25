@@ -1,8 +1,9 @@
 // Konformitätstest Kapitel 8 – Laufzeit.
 // Regel: R-8.4, R-8.16
 // Aussage: R-8.4/x
-// Erwartet: Ausgabe "idx"; Exit-Code 2; Fehlerausgabe enthält "IndexError: Index 5 is outside 0..2"
-// Wie bei der Zuweisung wird der Index des Ziels geprüft, bevor der neue Wert entsteht.
+// Erwartet: Ausgabe "idx\nval"; Exit-Code 2; Fehlerausgabe enthält "IndexError: Index 5 is outside 0..2"
+// Wie bei der Zuweisung läuft erst der Index des Ziels, dann entsteht der neue Wert, dann wird der Ort
+// bestimmt und geprüft. Bis M65 wurde das Element vor dem Wert geprüft.
 class U {
 public:
     static i64 say(string s, i64 v) {

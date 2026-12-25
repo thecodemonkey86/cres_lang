@@ -420,10 +420,6 @@ public:
     // M54: Wert einer ref-mut-Bindung an ein Tupelelement am Ende des Blocks; Register: die
     // Bindung, arg nach tupBackArg
     static const i64 TUPBACK = 13;
-    // R-8.4: ein Programmfehler der rechten Seite einer Zuweisung an ein Element: Fehlt das
-    // Element, meldet sich zuerst das (IndexError). Register: der Behälter, arg: Register des
-    // Index * 2 (+1: Index als Wert). Nur beim Abwickeln, ohne Befehl
-    static const i64 TARGET = 14;
 
     // M54: Pfad eines Tupelelements in einem Befehl: Art der Wurzel (1 Register, 2 Zelle,
     // 3 erfasste Variable, 6 Ort) * 2^40 + Nummer in VmFunc.paths + 1 (0: die Wurzel selbst)

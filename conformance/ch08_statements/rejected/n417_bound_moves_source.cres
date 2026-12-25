@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-5.3
+// Aussage: R-8.4/r
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile.
+// Eine Grenze, die die Variable des Bereichs verschiebt: Der Bereich wird erst nach ihr bestimmt.
+class V {
+public:
+    i64[] ns = [1, 2, 3];
+    i64 fresh() mut {
+        ns = [4, 5, 6];
+        return 1;
+    }
+}
+
+class U {
+public:
+    static bool yes() { return true; }
+    static i64 eat(own V v) { return 1; }
+    static i64 count(Slice<i64> s) { return s.length; }
+    static i64 two(i64[] s, i64 k) { return s[0] + k; }
+}
+
+i32 main(string[] args) {
+    V x = new V();
+    print(U::count(x.ns[0..U::eat(x)]).toString()); // FEHLER
+    return 0;
+}

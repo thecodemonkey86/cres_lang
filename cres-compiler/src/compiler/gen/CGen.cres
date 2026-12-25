@@ -100,13 +100,13 @@ public:
     i64[] capIds = [];
     string[] capTmps = [];
     bool[] capKeep = [];
-    // R-8.4: ein Ziel wird vor und nach der rechten Seite bestimmt. keptMode 1: Die Werte der
-    // Indizes und des Anfangs werden gemerkt (Knoten, C-Variable), 2: sie gelten; keptOuter: Arten
-    // der Bestimmungen, in denen eine innere begonnen hat
-    i64 keptMode = 0;
+    // R-8.4: erst rechnen, dann den Ort bestimmen (prepare). Gemerkt sind die Werte dessen, was in
+    // einem Pfad gerechnet wird: Knoten, C-Ausdruck als rv und, wo er nativ ist, als C-Wert. placing:
+    // Der Ort wird gerade bestimmt, eval und nat liefern sie
+    bool placing = false;
     i64[] keptIds = [];
     string[] keptVals = [];
-    i64[] keptOuter = [];
+    string[] keptNats = [];
     // Felder A0, A1, … für Argumente (Größe je Nummer, wiederverwendet je Anweisung; M7)
     i64 arrs = 0;
     i64[] arrSizes = [];
@@ -2265,14 +2265,8 @@ private:
             back.push(nv + " = " + CGen::rnRead(at, tag) + ";");
             return v;
         }
-        i64 capAt = f.capIds.length;
-        if (a.kind != "name") {
-            checkPlace(a, true);
-            placeRefs(a);
-        }
         i64 cells = f.cellP.length;
-        string s = slot(a);
-        checkRefs(capAt, a.line);
+        string s = writeSlot(a);
         emit(v + " = rv_view(*" + s + ");");
         string endCell = "";
         // M33: Element eines kompakten Vektors; die Kopie geht erst nach dem Aufruf zurück. M54:
@@ -5726,8 +5720,8 @@ private:
             return aliasEx(e.kids[0]);
         }
         if (e.kind == "index") {
-            string obj = aliasBase(e.kids[0]);
             string iv = nat(e.kids[1]);
+            string obj = aliasBase(e.kids[0]);
             string pt = ptrTmp();
             call("rn_index_ref(&" + pt + ", " + obj + ", " + iv + ")");
             return "(*" + pt + ")";
@@ -5790,12 +5784,11 @@ private:
         pathRefs(init, true, false);
         string v = eval(init);
         if (PlaceRt::isChoice(init)) {
-            // Nur die Umschreibung von Ketten bindet eine Auswahl ($seq…). Gesperrt ist, was beide
-            // Zweige leihen; ein neuer Wert aus einem Zweig gehört der Variable
+            // Nur die Umschreibung von Ketten bindet eine Auswahl ($seq…). Gesperrt ist, woher der
+            // Wert kommt; ein neuer Wert aus einem Zweig gehört der Variable
             i64 cx = declare(s.kids[1].text);
             emit("V[" + cx.toString() + "] = " + v + ";");
-            string[] roots = holdScope(init, mutable);
-            holdRefsScope(capAt, mutable, init.line, roots);
+            holdRefsScope(capAt, mutable, init.line, []);
             return;
         }
         string root = lockBase(init, mutable);
@@ -6791,9 +6784,8 @@ private:
             openIf(sel + " == " + ci.toString());
             pushScope();
             if (lends && caseLends(cs)) {
-                // von einer Auswahl beide Seiten (R-8.24/h)
-                string[] roots = PlaceRt::isChoice(s.kids[0]) ? holdScope(s.kids[0], false) : CGen::oneLock(lockBase(s.kids[0], false));
-                holdRefListScope(lendRefs, lendKeeps, false, s.kids[0].line, roots);
+                string root = lockBase(s.kids[0], false);
+                holdRefListScope(lendRefs, lendKeeps, false, s.kids[0].line, CGen::oneLock(root));
             }
             // Bindungen (Sichten auf die Daten); die Marken eines case binden dieselben Namen
             // (R-8.24), jeder Name hat einen Platz
@@ -7205,22 +7197,15 @@ private:
             natVarAssign(nv, natVarTag(unwrapName(target)), op, value);
             return;
         }
-        // M55: auch eine rechte Seite, die schreibt (v[0].0 = v[0].1++): Die Zelle eines Tupels
-        // im kompakten Vektor schriebe sonst den alten Nachbarn zurück
         i64 tt = typeOf(target);
-        if (CGen::unparen(target).kind != "name" && (runsCode(value) || PlaceRt::updates(value, false, false)) && !fixedPlace(target, value)) {
-            string old = assignRuns(target, op, value);
+        if (op == "=" || !(PlaceRt::isName(target) || (fixedTarget(target, value) && !hasHold(target, true)))) {
+            string old = assignTo(target, op, value);
             if (nkindOf(tt) == "") {
                 call("rt_drop(" + old + ")");
             }
             return;
         }
-        if (op == "=") {
-            string old = assignOnce(target, value);
-            call("rt_drop(" + old + ")");
-            return;
-        }
-        // R-8.4: erst das Ziel, dann der Wert
+        // R-8.20: Nichts kann den Ort zwischen Lesen und Schreiben ändern oder sperren
         i64 cellsAt = f.cellP.length;
         string s = writeSlot(target);
         string cur = tmp();
@@ -7247,66 +7232,86 @@ private:
         emit("if (" + old + ".tag == RT_STR) rt_drop(" + old + ");");
     }
 
-    // target = value, wenn der Ort derselbe bleibt, was immer value ausführt (R-8.4: erst das Ziel,
-    // dann der Wert); liefert den bisherigen Wert
-    string assignOnce(Node target, Node value) mut {
-        i64 cellsAt = f.cellP.length;
-        string s = writeSlot(target);
-        i64 tt = typeOf(target);
-        string v = store(value);
-        if (tt >= 0) {
-            convert(v, tt);
+    // goal op value, auch replace(mut goal, value) (R-8.4): erst, was im Ziel gerechnet wird, dann der
+    // Wert, dann der Ort. Bei op= wird das Ziel vor dem Wert gelesen, und das Ergebnis geht an den Ort,
+    // den es danach bezeichnet (R-8.20). Liefert den bisherigen Wert
+    string assignTo(Node goal, string op, Node value) mut {
+        i64 tt = typeOf(goal);
+        i64 capAt = f.capIds.length;
+        i64 mark = f.keptIds.length;
+        i64 heldAt = f.heldLocks.length;
+        placeRefs(goal);
+        bool startPlace = startIsPlace(goal);
+        string hold = fixedTarget(goal, value) ? "" : prepare(goal, PlaceRt::updates(value, true, true), startPlace);
+        string v = "";
+        if (op == "=") {
+            v = store(value);
+            if (tt >= 0) {
+                convert(v, tt);
+            }
+        } else {
+            string cur = readTarget(goal);
+            if (tt >= 0 && isStringType(tt) && !fixedTarget(goal, value)) {
+                // der Wert kann den alten string freigeben
+                emit(cur + " = rt_temp(rt_promote(" + cur + "));");
+                noteTemp();
+            }
+            string rhs = eval(value);
+            tempEmit(rhs);
+            v = tmp();
+            call("rt_arith(&" + v + ", " + arithOp(op.substring(0, 1)) + ", " + cur + ", " + rhs + ")");
+            string p = tt >= 0 ? primOf(tt) : "";
+            if (Num::isNumeric(p)) {
+                call("rt_convert_exact(&" + v + ", " + ctag(p) + ")");
+            }
         }
+        endHold(hold, heldAt);
+        // Gibt es den Ort nicht oder ist sein Objekt gesperrt, wird der Wert freigegeben (R-9.11)
+        i64 waitAt = f.waitVals.length;
+        if (mayMiss(goal)) {
+            await(v, tt);
+        }
+        i64 cellsAt = f.cellP.length;
+        string s = targetSlot(goal, capAt, mark);
+        discard handOver(waitAt);
         string old = exchange(s, v, tt);
         cellEnd(cellsAt);
         return old;
     }
 
-    // replace(mut place, value) (R-8.4): wie bei einer Zuweisung zuerst die Teilausdrücke des Orts,
-    // dann der Wert, dann der Austausch; liefert den bisherigen Wert
+    // Kann das Bestimmen des Ziels t scheitern (Grenze, Sperre)?
+    bool mayMiss(Node t) mut {
+        if (t.kind == "paren") {
+            return mayMiss(t.kids[0]);
+        }
+        if (!PlaceRt::pathStep(t)) {
+            return false;
+        }
+        return t.kind == "index" || t.kind == "slice" || rootVar(t) != "" || hasPathRef(t.kids[0]) || mayMiss(t.kids[0]);
+    }
+
+    // replace(mut place, value): wie eine Zuweisung; liefert den bisherigen Wert
     string replaceAt(Node place, Node value) mut {
         Node up = CGen::unparen(place);
+        if (up.kind != "call") {
+            return assignTo(place, "=", value);
+        }
+        // M55: Ort aus einem Aufruf mit Ergebnis ref mut T; ein rohes Feld (M48) oder ein Element eines
+        // kompakten Vektors hat keinen rv-Platz, dort über rt_place_get/set
         i64 tt = typeOf(place);
-        bool runs = runsCode(value) || PlaceRt::updates(value, false, false);
-        if (up.kind == "call") {
-            // M55: Ort aus einem Aufruf mit Ergebnis ref mut T; ein rohes Feld (M48) oder ein Element
-            // eines kompakten Vektors hat keinen rv-Platz, dort über rt_place_get/set. Er bleibt
-            // geliehen, solange der Wert ausgewertet wird
-            i64 cellsAt = f.cellP.length;
-            i64 capAt = f.capIds.length;
-            if (runs) {
-                pathRefs(up, false, false);
-            }
-            string pl = evalPlace(up, false);
-            i64 heldAt = f.heldLocks.length;
-            string hold = runs ? beginBase(up, capAt) : "";
-            string v = store(value);
-            if (tt >= 0) {
-                convert(v, tt);
-            }
-            endHold(hold, heldAt);
-            string old = tmp();
-            emit("if (" + pl + ".tag == RT_PLACE && " + pl + ".form != 0) { " + old + " = rt_place_get(" + pl + "); st = rt_combine(st, rt_place_set(" + pl + ", " + v + ")); } else " + old + " = rt_exchange(rt_place_slot(&" + pl + "), " + v + ");");
-            cellEnd(cellsAt);
-            return old;
+        i64 mark = f.keptIds.length;
+        i64 heldAt = f.heldLocks.length;
+        string hold = prepare(up, false, true);
+        string v = store(value);
+        if (tt >= 0) {
+            convert(v, tt);
         }
-        if (up.kind == "name") {
-            // nichts auszuwerten; der Wert kann die Variable selbst ändern
-            string v = store(value);
-            if (tt >= 0) {
-                convert(v, tt);
-            }
-            i64 cellsAt = f.cellP.length;
-            string s = slot(place);
-            string old = exchange(s, v, tt);
-            cellEnd(cellsAt);
-            return old;
-        }
-        // ein roher Platz steht vor dem Wert in einer Zelle; der bisherige Wert ist der danach
-        if (runs && (nkindOf(tt) != "" || !fixedPlace(place, value))) {
-            return assignRuns(place, "=", value);
-        }
-        return assignOnce(place, value);
+        endHold(hold, heldAt);
+        string pl = keptVal(up.id);
+        forgetKept(mark);
+        string old = tmp();
+        emit("if (" + pl + ".tag == RT_PLACE && " + pl + ".form != 0) { " + old + " = rt_place_get(" + pl + "); st = rt_combine(st, rt_place_set(" + pl + ", " + v + ")); } else " + old + " = rt_exchange(rt_place_slot(&" + pl + "), " + v + ");");
+        return old;
     }
 
     // Der eigene Wert v (vom Typ ty) geht an das Ziel t eines Tupelziels und wartet darauf (R-9.11);
@@ -7364,16 +7369,55 @@ private:
         }
     }
 
-    // Ort eines Ziels; V-1: Das Objekt, in dem er liegt, ist frei
+    // Ort eines Ziels, in dem noch nichts gerechnet ist; V-1: Das Objekt, in dem er liegt, ist frei
     string writeSlot(Node t) mut {
-        if (t.kind != "name") {
+        i64 capAt = f.capIds.length;
+        i64 mark = f.keptIds.length;
+        placeRefs(t);
+        if (PlaceRt::hasSteps(t) || !PlaceRt::startsPlain(t)) {
+            i64 heldAt = f.heldLocks.length;
+            bool startPlace = startIsPlace(t);
+            string hold = prepare(t, false, startPlace);
+            endHold(hold, heldAt);
+        }
+        return targetSlot(t, capAt, mark);
+    }
+
+    // Ort des Ziels t mit den Werten ab mark; seine Verweise sind ab capAt vorgemerkt. Eine Variable liegt
+    // in keinem Objekt: Der Verweis darin lässt sich ersetzen, auch wenn sein Objekt gesperrt ist
+    string targetSlot(Node t, i64 capAt, i64 mark) mut {
+        f.placing = true;
+        if (!PlaceRt::isName(t)) {
             checkPlace(t, true);
         }
-        i64 capAt = f.capIds.length;
-        placeRefs(t);
         string s = slot(t);
+        f.placing = false;
         checkRefs(capAt, t.line);
+        forgetKept(mark);
         return s;
+    }
+
+    // Der Wert am Ziel t mit den gemerkten Werten (prepare)
+    string readTarget(Node t) mut {
+        f.placing = true;
+        string r = "";
+        if (startIsPlace(t)) {
+            i64 cellsAt = f.cellP.length;
+            string s = slot(t);
+            r = tmp();
+            emit(r + " = rv_view(*" + s + ");");
+            // nur gelesen: Nichts geht zurück
+            while (f.cellP.length > cellsAt) {
+                discard f.cellP.pop();
+                discard f.cellC.pop();
+                discard f.cellB.pop();
+                discard f.cellI.pop();
+            }
+        } else {
+            r = eval(t);
+        }
+        f.placing = false;
+        return r;
     }
 
     static string unwrapName(Node e) {
@@ -7560,9 +7604,9 @@ private:
             return p;
         }
         if (e.kind == "call") {
-            // M54: Ergebnis ref mut eines Tupels (h.pair().0 = …): der Ort oder eine Sicht; beim
-            // zweiten Bestimmen (R-8.4) das gemerkte Ergebnis, der Aufruf läuft nur einmal (F-9)
-            string pl = f.keptMode == KEPT ? keptVal(e.id) : "";
+            // M54: Ergebnis ref mut eines Tupels (h.pair().0 = …): der Ort oder eine Sicht; der Aufruf
+            // läuft einmal, vor dem Wert (R-8.4)
+            string pl = f.placing ? keptVal(e.id) : "";
             if (pl == "") {
                 pl = evalPlace(e, false);
                 // M63: ein geteilter Wert als Ergebnis (h.get().1 = …) ist ein eigener Verweis
@@ -8164,16 +8208,42 @@ private:
 
     // C-Ort für rvPlace oder idxPlaceOk; gibt die Prüfung der Grenze aus
     string placeEx(Node e) mut {
+        string[] ivs = [];
+        natSteps(e, mut ivs);
+        return placeWith(e, ivs);
+    }
+
+    // R-8.4: die Indizes auf dem Pfad e (idxPlaceOk) von links nach rechts, vor jeder Grenze
+    void natSteps(Node e, mut string[] ivs) mut {
+        if (rvPlace(e) != "" || !PlaceRt::pathStep(e)) {
+            return;
+        }
+        natSteps(e.kids[0], mut ivs);
+        if (e.kind == "index") {
+            string iv = nat(e.kids[1]);
+            ivs.push(iv);
+        }
+    }
+
+    // placeEx mit den Werten der Indizes ivs (natSteps); der letzte gehört zum äußersten Index
+    string placeWith(Node e, string[] ivs) mut {
+        i64 left = ivs.length;
+        return placeUp(e, ivs, mut left);
+    }
+
+    // left: So viele Werte sind noch zu vergeben
+    string placeUp(Node e, string[] ivs, mut i64 left) mut {
         string p = rvPlace(e);
         if (p != "") {
             return p;
         }
         if (e.kind == "paren") {
-            return placeEx(e.kids[0]);
+            return placeUp(e.kids[0], ivs, mut left);
         }
         if (e.kind == "index") {
-            string obj = placeEx(e.kids[0]);
-            string iv = nat(e.kids[1]);
+            left--;
+            string iv = ivs[left];
+            string obj = placeUp(e.kids[0], ivs, mut left);
             string pt = ptrTmp();
             call("rn_index_ref(&" + pt + ", " + obj + ", " + iv + ")");
             return "(*" + pt + ")";
@@ -8182,8 +8252,9 @@ private:
         if (tname.startsWith("$")) {
             // M50: Element eines Tupels in einem Vektor (idxPlaceOk)
             ref Node tix = e.kids[0];
-            string tobj = placeEx(tix.kids[0]);
-            string tiv = nat(tix.kids[1]);
+            left--;
+            string tiv = ivs[left];
+            string tobj = placeUp(tix.kids[0], ivs, mut left);
             string tpt = ptrTmp();
             i64 tk = i64::tryParse(tname.substring(1, tname.length)) ?? 0;
             if (noCompact) {
@@ -8216,7 +8287,7 @@ private:
         if (ot >= 0) {
             idx = fieldIndex(c.types.idOf(ot), e.kids[1].text);
         }
-        string pobj = placeEx(object);
+        string pobj = placeUp(object, ivs, mut left);
         return fieldRef(ot >= 0 ? c.types.idOf(ot) : -1, idx, pobj);
     }
 
@@ -9380,6 +9451,12 @@ private:
     // C-Ausdruck (int64_t, bei Gleitkomma double) für e; verlangt natOk(e)
     string nat(Node e) mut {
         string k = e.kind;
+        if (f.placing) {
+            string kn = keptNat(e.id);
+            if (kn != "") {
+                return kn;
+            }
+        }
         if (k == "paren") {
             return nat(e.kids[0]);
         }
@@ -9849,20 +9926,22 @@ private:
 
     void natExprStmt(Node es) mut {
         if (es.kind == "assign" && natSharedTupOk(es.kids[0])) {
-            // M63: t.k = x bzw. op= x an einem geteilten Tupel: erst die Sperre zum Schreiben (wie
-            // der allgemeine Weg vor dem Wert, R-8.2), dann der Wert ohne Aufruf, dann der Platz
+            // M63: t.k = x bzw. op= x an einem geteilten Tupel: der Wert ohne Aufruf, dann die Sperre
+            // zum Schreiben und der Platz (R-8.4); op= liest vorher
             ref Node t = es.kids[0];
             string tag = ctag(natPrim(t));
-            checkPlace(t, true);
             string place = sharedField(t);
             if (es.text == "=") {
                 string xv = nat(es.kids[1]);
+                checkPlace(t, true);
                 emit(natSet(place, xv, tag));
                 return;
             }
+            checkPlace(t, false);
             string cur = natGet(place, tag);
             string x = nat(es.kids[1]);
             string res = natCompound(es.text.substring(0, 1), cur, x, t, tag);
+            checkPlace(t, true);
             emit(natSet(place, res, tag));
             return;
         }
@@ -9870,12 +9949,15 @@ private:
             // M54: v[i].k = x bzw. op= x über den rohen Platz
             ref Node t = es.kids[0];
             string tag = ctag(natPrim(t));
-            string place = placeEx(t);
+            string[] ivs = [];
+            natSteps(t, mut ivs);
             if (es.text == "=") {
                 string xv = nat(es.kids[1]);
-                emit(natSet(place, xv, tag));
+                string goal = placeWith(t, ivs);
+                emit(natSet(goal, xv, tag));
                 return;
             }
+            string place = placeWith(t, ivs);
             string cur = natGet(place, tag);
             string x = nat(es.kids[1]);
             string res = natCompound(es.text.substring(0, 1), cur, x, t, tag);
@@ -9930,23 +10012,7 @@ private:
                 hpre = f.hoistP[h] + ", " + f.hoistN[h] + ", ";
                 hk = f.hoistK[h];
             }
-            string x = "";
-            bool wraps = release;
-            if (mayFail(es.kids[1], wraps)) {
-                // R-8.4: Endet der Wert mit einem Programmfehler, meldet sich zuerst ein fehlendes
-                // Element; nur der Fehlerweg prüft (rn_target)
-                string failed = newLabel();
-                string done = newLabel();
-                f.targets.push(failed);
-                x = nat(es.kids[1]);
-                discard f.targets.pop();
-                emit("goto " + done + ";");
-                emit(failed + ": st = rn_target(st, " + ov + ", " + iv + ");");
-                chk();
-                emit(done + ":;");
-            } else {
-                x = nat(es.kids[1]);
-            }
+            string x = nat(es.kids[1]);
             if (ek != "" && ek == ctag(np)) {
                 if (h >= 0 && hk == ek) {
                     call("rn_hset_index_k(" + hpre + ov + ", " + iv + ", " + rnBox(x, ctag(np)) + ", " + ek + ")");
@@ -10144,10 +10210,6 @@ protected:
         return f.thisExpr == "C->self" || (e.kind == "name" && (f.thisExpr == "" || fieldIndex(f.cls, e.text) < 0));
     }
 
-    override bool keptAgain() mut {
-        return f.keptMode == KEPT;
-    }
-
     // eval trägt den Wert des Verweises ein (capture); in einem Zweig beginnt er leer
     override void notePathRef(Node e, bool scope, bool arm) mut {
         string t = "";
@@ -10159,6 +10221,15 @@ protected:
         f.capTmps.push(t);
         bool keep = keepRef(e, scope) || (!scope && changesLater(e));
         f.capKeep.push(keep);
+    }
+
+    override void forgetRef(Node e) mut {
+        for (i64 i = 0; i < f.capIds.length; i++) {
+            if (f.capIds[i] == e.id && f.capTmps[i] != "") {
+                string t = f.capTmps[i];
+                emit(t + " = rv_null();");
+            }
+        }
     }
 
     override i64 callChanges(Node e) mut {
@@ -10189,16 +10260,6 @@ protected:
         if (o != "" && !CGen::hasStr(rangeOut, o)) {
             rangeOut.push(o);
         }
-    }
-
-    // Ist e eine Ganzzahl (Division durch null; Überlauf in Debug)? Im Zweifel ja
-    override bool intOperand(Node e) mut {
-        i64 t = typeOf(e);
-        if (t < 0 || c.types.kind(t) != TK::Prim) {
-            return t < 0;
-        }
-        string p = c.types.rawPrim(t);
-        return p != "f32" && p != "f64" && p != "string" && p != "bool";
     }
 
     override bool objectOperand(Node e) mut {
@@ -10307,6 +10368,25 @@ private:
         }
     }
 
+    // Der Zweig arm einer Auswahl ist ausgewertet: Beginnt er an einer vorgemerkten Variable
+    // (isArmRoot), die ein nativer Weg ohne eval gelesen hat, wird ihr Wert hier eingetragen
+    void captureArm(Node arm) mut {
+        if (f.capIds.length == 0 || arm.kind == "cond" || arm.kind == "coalesce") {
+            return;
+        }
+        if (arm.kind == "paren") {
+            captureArm(arm.kids[0]);
+        } else if (isPathRef(arm)) {
+            return;
+        } else if (isArmRoot(arm)) {
+            capture(arm, "rv_view(" + lookup(arm.text) + ")");
+        } else if (PlaceRt::pathStep(arm)) {
+            captureArm(arm.kids[0]);
+        } else if (arm.kind == "call" && arm.kids[0].kind == "member" && borrowCall(arm)) {
+            captureArm(arm.kids[0].kids[0]);
+        }
+    }
+
     // Nimmt die Vormerkungen ab from heraus: C-Variablen und ob sie zu halten sind
     (string[], bool[]) takeRefs(i64 from) mut {
         string[] vs = [];
@@ -10391,66 +10471,124 @@ private:
         return roots.length > 0 || hasPathRef(e);
     }
 
-    // Basis und Index von e = a[i]: Ruft i etwas auf, ist das Objekt, in dem a liegt, dabei
-    // lesend gesperrt; sonst könnte der Aufruf a freigeben. Danach wird a neu bestimmt (R-8.4),
-    // denn ohne shared-Verweis kann der Aufruf a ersetzen; ein string ist ein Wert und bleibt
+    // Basis und Index von e = a[i]; was in e gerechnet wird, ist gelaufen oder ändert nichts
     (string, string) indexed(Node e) mut {
-        ref Node a = e.kids[0];
-        bool runs = f.keptMode != KEPT && runsCode(e.kids[1]);
-        i64 at = typeOf(a);
-        bool str = at >= 0 && isStringType(at);
-        i64 mark = beginKeep(runs && !str);
-        bool hold = runs && hasHold(a, true);
-        i64 capAt = f.capIds.length;
-        if (hold) {
-            pathRefs(a, false, false);
-            for (i64 i = capAt; i < f.capKeep.length; i++) {
-                // der Aufruf kann den Halter jedes Verweises ändern
-                f.capKeep[i] = true;
-            }
-        }
-        string ov = eval(a);
-        if (runs && str) {
-            emit(ov + " = rt_temp(rt_promote(" + ov + "));");
-            noteTemp();
-        } else {
-            tempEmit(ov);
-        }
-        i64 heldAt = f.heldLocks.length;
-        string lab = hold ? beginBase(a, capAt) : "";
-        string iv = indexValue(e.kids[1]);
-        endHold(lab, heldAt);
-        if (runs && !str) {
-            f.keptMode = KEPT;
-            ov = eval(a);
-            tempEmit(ov);
-            endKeep(mark);
-        }
+        string ov = eval(e.kids[0]);
+        tempEmit(ov);
+        string iv = eval(e.kids[1]);
         return (ov, iv);
     }
 
-    // ---- Ein Ziel zweimal bestimmen (R-8.4): vor und nach der rechten Seite
+    // ---- R-8.4: erst rechnen, dann den Ort bestimmen (PlaceRt)
 
-    static const i64 KEEP = 1;
-    static const i64 KEPT = 2;
-
-    // Beginnt das erste Bestimmen; liefert die Marke für endKeep
-    i64 beginKeep(bool runs) mut {
-        i64 mark = f.keptIds.length;
-        if (runs) {
-            i64 outer = f.keptMode;
-            f.keptOuter.push(outer);
-            f.keptMode = KEEP;
+    // Rechnet, was im Pfad e zu rechnen ist, bevor sein Ort feststeht; danach wird er bestimmt (bis
+    // endSteps). -1: nichts zu rechnen, oder der Ort wird gerade bestimmt
+    i64 beginSteps(Node e) mut {
+        if (f.placing || !PlaceRt::hasSteps(e)) {
+            return -1;
         }
+        i64 mark = f.keptIds.length;
+        i64 heldAt = f.heldLocks.length;
+        string lab = prepare(e, false, false);
+        endHold(lab, heldAt);
+        f.placing = true;
         return mark;
     }
 
-    // Ende beider Bestimmungen; eine äußere, die noch merkt, braucht die Werte weiter
-    void endKeep(i64 mark) mut {
-        f.keptMode = f.keptOuter.pop();
-        while (f.keptMode == 0 && f.keptIds.length > mark) {
+    void endSteps(i64 mark) mut {
+        if (mark >= 0) {
+            f.placing = false;
+            forgetKept(mark);
+        }
+    }
+
+    // Wertet von links nach rechts aus, was im Pfad e gerechnet wird. later: Danach kann sich eine
+    // Variable noch ändern, die hier gelesen wird; asPlace: Der Anfang ist selbst das Ziel. Beginnt der
+    // Pfad an einem Ergebnis ref T oder einer Auswahl, steht dieser Anfang fest und bleibt lesend
+    // gesperrt, bis alles gerechnet ist (endHold); liefert die Marke dafür
+    string prepare(Node e, bool later, bool asPlace) mut {
+        string k = e.kind;
+        if (k == "index" || k == "slice") {
+            i64 n = e.kids.length;
+            bool[] after = [later];
+            for (i64 i = n - 1; i > 0; i--) {
+                bool more = after[n - 1 - i] || PlaceRt::updates(e.kids[i], true, true);
+                after.push(more);
+            }
+            string lab = "";
+            i64 ot = typeOf(e.kids[0]);
+            if (k == "index" && ot >= 0 && isStringType(ot)) {
+                // Ein string ist ein Wert: Er wird vor dem Index gelesen und bleibt der alte
+                string v = eval(e.kids[0]);
+                if (after[n - 1] || runsCode(e.kids[1])) {
+                    emit(v + " = rt_temp(rt_promote(" + v + "));");
+                    noteTemp();
+                } else {
+                    tempEmit(v);
+                }
+                keep(e.kids[0], v, "");
+            } else {
+                lab = prepare(e.kids[0], after[n - 1], asPlace);
+            }
+            for (i64 i = 1; i < n; i++) {
+                prepareStep(e.kids[i], after[n - 1 - i]);
+            }
+            return lab;
+        }
+        if (PlaceRt::pathStep(e)) {
+            return prepare(e.kids[0], later, asPlace);
+        }
+        if (!PlaceRt::placeStart(e)) {
+            return "";
+        }
+        i64 capAt = f.capIds.length;
+        bool lent = (PlaceRt::isChoice(e) || borrowCall(e)) && hasHold(e, true);
+        if (lent) {
+            pathRefs(e, false, false);
+            for (i64 i = capAt; i < f.capKeep.length; i++) {
+                // was danach läuft, kann den Halter jedes Verweises ändern
+                f.capKeep[i] = true;
+            }
+        }
+        string v = asPlace ? evalPlace(e, false) : eval(e);
+        tempEmit(v);
+        keep(e, v, "");
+        return lent ? beginLock(e, capAt) : "";
+    }
+
+    // Ein Index oder eine Grenze
+    void prepareStep(Node x, bool later) mut {
+        if (x.kind == "none" || PlaceRt::isLiteral(x) || (x.kind == "name" && natVar(x.text) != "" && !later)) {
+            return;
+        }
+        if (nkind(x) == "i" && natOk(x)) {
+            string xv = nat(x);
+            string n = natTmp();
+            emit(n + " = " + xv + ";");
+            string p = natPrim(x);
+            keep(x, CGen::rnBox(n, CGen::ctag(p)), n);
+            return;
+        }
+        string v = eval(x);
+        string n = "";
+        if (nkind(x) != "") {
+            string p = natPrim(x);
+            n = CGen::rnRead(v, CGen::ctag(p));
+        }
+        keep(x, v, n);
+    }
+
+    void keep(Node e, string v, string n) mut {
+        f.keptIds.push(e.id);
+        f.keptVals.push(v);
+        f.keptNats.push(n);
+    }
+
+    void forgetKept(i64 mark) mut {
+        while (f.keptIds.length > mark) {
             discard f.keptIds.pop();
             discard f.keptVals.pop();
+            discard f.keptNats.pop();
         }
     }
 
@@ -10463,217 +10601,25 @@ private:
         return "";
     }
 
-    string keepVal(Node e, string v) mut {
-        string k = tmp();
-        emit(k + " = " + v + ";");
-        f.keptIds.push(e.id);
-        f.keptVals.push(k);
-        return k;
+    string keptNat(i64 id) {
+        for (i64 i = f.keptIds.length - 1; i >= 0; i--) {
+            if (f.keptIds[i] == id) {
+                return f.keptNats[i];
+            }
+        }
+        return "";
     }
 
-    // Index eines Orts oder Elements
-    string indexValue(Node x) mut {
-        if (f.keptMode == 0) {
-            return eval(x);
-        }
-        if (f.keptMode == KEPT) {
-            return keptVal(x.id);
-        }
-        f.keptMode = 0;
-        string v = eval(x);
-        f.keptMode = KEEP;
-        return keepVal(x, v);
-    }
-
-    // Was am Anfang eines Ziels steht, einmal auswerten; ein Zwischenwert hält es bis zum Ende der
-    // Anweisung
-    string startValue(Node e) mut {
-        if (f.keptMode == KEPT) {
-            return keptVal(e.id);
-        }
-        f.keptMode = 0;
-        string v = evalNode(e);
-        tempEmit(v);
-        f.keptMode = KEEP;
-        return keepVal(e, v);
-    }
-
-    // Bleibt der Ort t derselbe, was immer die rechte Seite v aufruft? Ein Feld von this oder einer
-    // lokalen Variablen: Beide halten ihr Objekt, nur ein Lambda in v kann die Variable neu belegen.
-    // Ein längerer Pfad, wenn er über keinen shared-Verweis führt und v die Wurzel nicht nennt
-    bool fixedPlace(Node t, Node v) mut {
+    // Ist der Anfang des Ziels t, ein Ergebnis ref mut T, selbst das Ziel oder das Tupel, in dem es liegt?
+    bool startIsPlace(Node t) mut {
         if (t.kind == "paren") {
-            return fixedPlace(t.kids[0], v);
+            return startIsPlace(t.kids[0]);
         }
-        string root = "";
-        if ((t.kind != "member" && t.kind != "index") || PlaceRt::usesLambda(v) || !PlaceRt::fixedRoot(t, mut root)) {
-            return false;
+        if (t.kind == "member" && t.text != "safe" && t.kids[1].text.startsWith("$")) {
+            i64 ot = typeOf(t.kids[0]);
+            return ot >= 0 && c.types.kind(c.types.core(ot)) == TK::Tuple && startIsPlace(t.kids[0]);
         }
-        if (t.kind == "index") {
-            i64 st = typeOf(t.kids[0]);
-            if (st < 0 || c.types.nargs(c.types.core(st)) == 0) {
-                return false;
-            }
-            TK ek = c.types.kind(c.types.arg(c.types.core(st), 0));
-            if (ek == TK::Tuple || ek == TK::Param || ek == TK::Error) {
-                // die Zelle eines Tupels gehört der Anweisung, bis sie zurückgeschrieben ist
-                return false;
-            }
-        }
-        bool one = t.kind == "member" && (t.kids[0].kind == "name" || t.kids[0].kind == "this");
-        if (root != "" && lookup(root) == "") {
-            // ein Feld von this ohne this
-            root = "";
-            one = false;
-        }
-        string cv = root == "" ? f.thisExpr : lookup(root);
-        if (cv == "" || cv.contains("C->")) {
-            // in einem Lambda erfasst: Ein anderes kann die Variable ändern
-            return false;
-        }
-        // Ziel direkt unter einer Variablen: Die rechte Seite kann sie ohne Lambda nur mit replace oder
-        // take neu belegen (Review M58: x.v = replace(mut x, new X()).v + 5 schrieb in das alte Objekt)
-        return (one && !(root != "" && CGen::rebinds(v, root))) || (!hasPathRef(t.kids[0]) && !(root != "" && sharedRoot(t)) && !mentions(v, root));
-    }
-
-    // Belegt v die Variable root mit replace(mut root, …) oder take(mut root) neu? Ein mut-Argument
-    // einer Funktion oder Methode ersetzt das Objekt dahinter nicht (R-8.19)
-    static bool rebinds(Node v, string root) {
-        if (v.kind == "call" && v.kids.length > 1 && v.kids[0].kind == "name" && (v.kids[0].text == "replace" || v.kids[0].text == "take")) {
-            ref Node args0 = v.kids[1];
-            if (args0.kids.length > 0 && args0.kids[0].kids.length > 0) {
-                Node a = CGen::unparen(args0.kids[0].kids[0]);
-                if (a.kind == "name" && a.text == root) {
-                    return true;
-                }
-            }
-        }
-        for (Node x : v.kids) {
-            if (CGen::rebinds(x, root)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    bool sharedRoot(Node t) mut {
-        if (t.kind == "name") {
-            i64 nt = typeOf(t);
-            return nt < 0 || isSharedTy(nt) || c.types.kind(c.types.core(nt)) == TK::Param;
-        }
-        return t.kind != "this" && sharedRoot(t.kids[0]);
-    }
-
-    // Nennt e die Variable root? "": this, auch als Feld oder Methode ohne this
-    bool mentions(Node e, string root) mut {
-        if (e.kind == "name" && (root == "" ? lookup(e.text) == "" : e.text == root)) {
-            return true;
-        }
-        if (root == "" && (e.kind == "this" || e.kind == "base")) {
-            return true;
-        }
-        for (Node x : e.kids) {
-            if (mentions(x, root)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    // Beginnt der Ort e an einem Ergebnis ref mut T, an ?: oder ??? Solange die rechte Seite
-    // ausgewertet wird, darf es gelesen, aber nicht geändert werden
-    static Node startOf(Node e) {
-        if (e.kind == "paren" || e.kind == "as" || e.kind == "member" || e.kind == "index") {
-            return CGen::startOf(e.kids[0]);
-        }
-        return CGen::copyNode(e);
-    }
-
-    // Zuweisung, deren rechte Seite etwas ausführt (R-8.4): Der Aufruf kann den Behälter des Ziels
-    // ersetzen oder leeren. Das Ziel wird davor ausgewertet und geprüft, danach mit denselben Werten
-    // seiner Indizes und Aufrufe neu bestimmt. Liefert den bisherigen Wert
-    string assignRuns(Node goal, string op, Node value) mut {
-        Node start = CGen::startOf(goal);
-        bool lent = start.kind == "cond" || start.kind == "coalesce" || borrowCall(start);
-        i64 capAt = f.capIds.length;
-        if (lent) {
-            pathRefs(start, false, false);
-        }
-        i64 tt = typeOf(goal);
-        i64 mark = beginKeep(true);
-        if (goal.kind != "name") {
-            checkPlace(goal, true);
-        }
-        i64 refsAt = f.capIds.length;
-        placeRefs(goal);
-        Node place = CGen::unparen(goal);
-        string cur = "";
-        if (op != "=" || place.kind == "index") {
-            // auch die Grenze prüfen
-            cur = eval(place);
-        } else {
-            string ov = eval(place.kids[0]);
-            tempEmit(ov);
-        }
-        (string[] pathVs, bool[] pathKeeps) = takeRefs(refsAt);
-        checkRefList(pathVs, goal.line);
-        // R-8.4/u (B-1): Die Objekte auf dem Pfad bleiben bis zum Ende der Anweisung am Leben, auch
-        // wenn die rechte Seite einen Verweis auf dem Pfad ersetzt
-        for (string r : pathVs) {
-            string h = tmp();
-            emit(h + " = rt_temp(rt_hold_ref(" + r + "));");
-            noteTemp();
-        }
-        f.keptMode = 0;
-        if (op != "=" && tt >= 0 && isStringType(tt)) {
-            // der Aufruf kann den alten string freigeben
-            emit(cur + " = rt_temp(rt_promote(" + cur + "));");
-            noteTemp();
-        }
-        i64 heldAt = f.heldLocks.length;
-        string hold = lent ? beginBase(start, capAt) : "";
-        string v = "";
-        if (op == "=") {
-            v = store(value);
-            if (tt >= 0) {
-                convert(v, tt);
-            }
-        } else {
-            string rhs = eval(value);
-            tempEmit(rhs);
-            v = tmp();
-            call("rt_arith(&" + v + ", " + arithOp(op.substring(0, 1)) + ", " + cur + ", " + rhs + ")");
-            string p = tt >= 0 ? primOf(tt) : "";
-            if (Num::isNumeric(p)) {
-                call("rt_convert_exact(&" + v + ", " + ctag(p) + ")");
-            }
-        }
-        endHold(hold, heldAt);
-        // gibt es den Ort nicht mehr, wird der Wert freigegeben (R-9.11)
-        i64 waitAt = f.waitVals.length;
-        await(v, tt);
-        i64 cellsAt = f.cellP.length;
-        f.keptMode = KEPT;
-        string s = writeSlot(goal);
-        endKeep(mark);
-        discard handOver(waitAt);
-        string old = exchange(s, v, tt);
-        cellEnd(cellsAt);
-        return old;
-    }
-
-    // Sperrt lesend, wo der Ort a liegt, solange ein Index oder eine Grenze ausgewertet wird
-    // (bis endHold)
-    string beginBase(Node a, i64 capAt) mut {
-        // Der Index kann die Variable neu belegen; bis zum Ende der Anweisung lebt das Objekt weiter
-        rangeRoots(a, true);
-        string[] objs = replace(mut rangeOut, []);
-        for (string o : objs) {
-            string h = tmp();
-            emit("{ RObj* h_ = " + o + "; if (h_) { h_->rc++; " + h + " = rt_temp(rv_obj(h_, F_SHARED)); } }");
-            noteTemp();
-        }
-        return beginLock(a, capAt);
+        return t.kind == "call";
     }
 
     // Beginnt den Operanden e von ==, < oder same oder die Funktion e vor einem Aufruf e(…): Führt
@@ -10925,10 +10871,12 @@ private:
             string a = store(e.kids[1]);
             emit(r + " = " + a + ";");
             condArm(r, e, e.kids[1]);
+            captureArm(e.kids[1]);
             openElse();
             string x = store(e.kids[2]);
             emit(r + " = " + x + ";");
             condArm(r, e, e.kids[2]);
+            captureArm(e.kids[2]);
             closeIf();
             storeWhole(r, e);
             return r;
@@ -10937,10 +10885,15 @@ private:
             string l = store(e.kids[0]);
             string r = tmp();
             emit(r + " = " + l + ";");
+            captureArm(e.kids[0]);
             openIf("rv_isnull(" + r + ")");
+            if (f.capIds.length > 0) {
+                forgetRefs(e.kids[0]);
+            }
             string x = store(e.kids[1]);
             emit(r + " = " + x + ";");
             condArm(r, e, e.kids[1]);
+            captureArm(e.kids[1]);
             closeIf();
             storeWhole(r, e);
             return r;
@@ -10990,7 +10943,13 @@ private:
     }
 
     string eval(Node e) mut {
-        string v = f.keptMode != 0 && PlaceRt::placeStart(e) ? startValue(e) : evalNode(e);
+        if (f.placing) {
+            string kv = keptVal(e.id);
+            if (kv != "") {
+                return kv;
+            }
+        }
+        string v = evalNode(e);
         if (f.capIds.length > 0) {
             capture(e, v);
         }
@@ -10999,9 +10958,7 @@ private:
 
     string evalNode(Node e) mut {
         string k = e.kind;
-        // ein Ziel, dessen Indizes gemerkt werden, geht nicht über die nativen Wege
-        bool kept = f.keptMode != 0;
-        if (!kept && (k == "binary" || k == "unary" || k == "index" || k == "cast" || k == "call") && natOk(e)) {
+        if ((k == "binary" || k == "unary" || k == "index" || k == "cast" || k == "call") && natOk(e)) {
             string x = nat(e);
             string r = tmp();
             string np = natPrim(e);
@@ -11011,12 +10968,19 @@ private:
         if (k == "int" || k == "float" || k == "str" || k == "char" || k == "bool" || k == "null") {
             return literal(e, e, false);
         }
-        if (!kept && k == "index" && idxPlaceOk(e)) {
+        if (k == "index" && idxPlaceOk(e)) {
             // M47: Element über einen Ort mit Index (Klasse oder Vektor als Element)
             string pe = placeEx(e);
             string rp = tmp();
             emit(rp + " = rv_view(" + pe + ");");
             return rp;
+        }
+        // Ein Feld eines Elements über einen Ort mit Index rechnet member selbst in dieser Reihenfolge
+        if (!f.placing && PlaceRt::hasSteps(e) && k != "paren" && !(k == "member" && idxMemberOk(e))) {
+            i64 steps = beginSteps(e);
+            string sv = evalNode(e);
+            endSteps(steps);
+            return sv;
         }
         if (k == "name") {
             return name(e);
@@ -11169,10 +11133,15 @@ private:
             string l = eval(e.kids[0]);
             string r = tmp();
             emit(r + " = " + l + ";");
+            captureArm(e.kids[0]);
             openIf("rv_isnull(" + r + ")");
+            if (f.capIds.length > 0) {
+                forgetRefs(e.kids[0]);
+            }
             string x = eval(e.kids[1]);
             emit(r + " = " + x + ";");
             condArm(r, e, e.kids[1]);
+            captureArm(e.kids[1]);
             closeIf();
             return r;
         }
@@ -11183,10 +11152,12 @@ private:
             string a = eval(e.kids[1]);
             emit(r + " = " + a + ";");
             condArm(r, e, e.kids[1]);
+            captureArm(e.kids[1]);
             openElse();
             string x = eval(e.kids[2]);
             emit(r + " = " + x + ";");
             condArm(r, e, e.kids[2]);
+            captureArm(e.kids[2]);
             closeIf();
             return r;
         }
@@ -11203,16 +11174,8 @@ private:
             return r;
         }
         if (k == "slice") {
-            ref Node src = e.kids[0];
-            bool hold = (runsCode(e.kids[1]) || runsCode(e.kids[2])) && hasHold(src, true);
-            i64 capAt = f.capIds.length;
-            if (hold) {
-                pathRefs(src, false, false);
-            }
-            string ov = eval(src);
+            string ov = eval(e.kids[0]);
             tempEmit(ov);
-            i64 heldAt = f.heldLocks.length;
-            string lab = hold ? beginBase(src, capAt) : "";
             string a = "rv_null()";
             string hasA = "0";
             if (e.kids[1].kind != "none") {
@@ -11225,7 +11188,6 @@ private:
                 b = eval(e.kids[2]);
                 hasB = "1";
             }
-            endHold(lab, heldAt);
             string r = tmp();
             call("rt_slice(&" + r + ", " + ov + ", " + hasA + ", " + a + ", " + hasB + ", " + b + ")");
             return r;
@@ -11769,11 +11731,15 @@ private:
         return m.kids[1].text == "toString" && e.kids[1].kids.length == 0 && isStringType(rt);
     }
 
+    bool idxMemberOk(Node e) mut {
+        return e.text != "safe" && e.kids[0].kind == "index" && idxPlaceOk(e);
+    }
+
     string member(Node e) mut {
         ref Node object = e.kids[0];
         string fname = e.kids[1].text;
         bool safe = e.text == "safe";
-        if (!safe && f.keptMode == 0 && object.kind == "index" && idxPlaceOk(e)) {
+        if (idxMemberOk(e)) {
             // M47: Feld eines Elements über einen Ort mit Index: Sicht ohne Temporäre
             string pe = placeEx(e);
             string rp = tmp();
@@ -12317,26 +12283,32 @@ private:
         if (e.text != "safe" && en.startsWith("$") && eot >= 0 && c.types.kind(c.types.core(eot)) == TK::Tuple) {
             // M54 (R-4.49): Ort eines Tupelelements, über eine Sicht auf das Tupel (ein Element
             // in einem kompakten Vektor ist dort ein roher Platz)
+            i64 steps = beginSteps(e);
             string tv = eval(e.kids[0]);
             tempEmit(tv);
+            endSteps(steps);
             string r = tmp();
             emit(r + " = rt_tup_place(" + tv + ", " + en.substring(1, en.length) + ", " + (dyn ? "1" : "0") + ");");
             return r;
         }
         i64 capAt = f.capIds.length;
         if (e.kind == "index") {
-            checkPlace(e, true);
             placeRefs(e);
+            i64 steps = beginSteps(e);
+            checkPlace(e, true);
             (string ov, string iv) = indexed(e);
+            endSteps(steps);
             checkRefs(capAt, e.line);
             string r = tmp();
             call("rt_place_index(&" + r + ", " + ov + ", " + iv + ", " + (dyn ? "1" : "0") + ")");
             return r;
         }
         if (e.kind == "member" && e.text != "safe") {
-            checkPlace(e, true);
             placeRefs(e);
+            i64 steps = beginSteps(e);
+            checkPlace(e, true);
             string ov = eval(e.kids[0]);
+            endSteps(steps);
             checkRefs(capAt, e.line);
             tempEmit(ov);
             i64 d = -1;
@@ -12876,24 +12848,15 @@ private:
         if (name == "take") {
             ref Node place = argsNode.kids[0].kids[0];
             Node up = CGen::unparen(place);
-            // Eine Variable ist der Ort eines Verweises; das Objekt dahinter bleibt, wie es ist (V-1)
-            if (up.kind != "name") {
-                checkPlace(place, true);
-            }
-            i64 cellsAt = f.cellP.length;
-            i64 capAt = f.capIds.length;
-            placeRefs(place);
             if (up.kind == "call") {
                 // M55: Ort aus einem Aufruf mit Ergebnis ref mut T; ein rohes Feld (M48) oder ein
                 // Element eines kompakten Vektors hat keinen rv-Platz, dort über rt_place_get/set
                 string pl = evalPlace(up, false);
-                checkRefs(capAt, place.line);
                 emit("if (" + pl + ".tag == RT_PLACE && " + pl + ".form != 0) { " + r + " = rt_place_get(" + pl + "); st = rt_combine(st, rt_place_set(" + pl + ", rv_null())); } else " + r + " = rt_exchange(rt_place_slot(&" + pl + "), rv_null());");
-                cellEnd(cellsAt);
                 return;
             }
-            string s = slot(place);
-            checkRefs(capAt, place.line);
+            i64 cellsAt = f.cellP.length;
+            string s = writeSlot(place);
             emit(r + " = rt_exchange(" + s + ", rv_null());");
             cellEnd(cellsAt);
             return;

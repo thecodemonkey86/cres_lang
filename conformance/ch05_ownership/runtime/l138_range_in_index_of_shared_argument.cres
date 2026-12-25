@@ -1,9 +1,10 @@
 // Konformitätstest Kapitel 5 – Laufzeit.
 // Regel: R-5.17, R-5.9, V-1, V-2
 // Aussage: R-5.17/m
-// Erwartet: Ausgabe "20\nindex"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
-// Das Argument liegt unter h, sein Index bildet einen Bereich unter k: Beide Objekte sind gesperrt,
-// jedes für sich. Der Index ersetzt den Vektor, aus dem der Bereich gerade gebildet wird.
+// Erwartet: Ausgabe "20\nindex\n10\nend"; Exit-Code 0
+// Der Index des Arguments bildet einen Bereich unter k, und dessen Grenze ersetzt den Vektor, aus dem er
+// entsteht: Die Grenze läuft zuerst (R-8.4), der Bereich zeigt auf den neuen Vektor. Bis M65 war k solange
+// gesperrt (BorrowError).
 class P {
 public:
     import Equatable<P>;

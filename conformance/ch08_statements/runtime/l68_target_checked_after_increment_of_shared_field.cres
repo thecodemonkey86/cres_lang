@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, V-1
+// Erwartet: Ausgabe "1"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// ++ an einem Feld eines shared-Objekts, das über einen zweiten Verweis gesperrt ist, meldet sich vor dem
+// fehlenden Ziel: Die rechte Seite läuft zuerst, in beiden Modi. Bis M65 meldete sich zuerst das Ziel.
+class S {
+public:
+    i64 n = 1;
+    i64[] items = [1];
+}
+
+i32 main(string[] args) {
+    shared S s = new S();
+    shared S t = s;
+    i64[] ns = [0, 0];
+    for (i64 x : t.items) {
+        print(x.toString());
+        ns[5] = ++s.n;
+    }
+    print("nie");
+    return 0;
+}

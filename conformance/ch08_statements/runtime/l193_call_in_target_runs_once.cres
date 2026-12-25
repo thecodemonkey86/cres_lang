@@ -3,7 +3,7 @@
 // Aussage: R-8.4/a, R-8.4/l, R-8.4/x
 // Erwartet: Ausgabe "at 1\n~old\nat 2\n~a\nat 3\nat 4\nnew 3\nat 5\n~b\nat 6\ne 9 8\nend\n~e"; Exit-Code 0
 // Der Aufruf, der den Ort eines Ziels liefert, läuft einmal, auch wenn die rechte Seite etwas
-// aufruft und das Ziel danach neu bestimmt wird. cresc rief ihn bei h.at(1).0 = new Named("a")
+// aufruft und das Ziel danach bestimmt wird. cresc rief ihn bei h.at(1).0 = new Named("a")
 // zweimal auf (gefunden vom Profil forms, 25.12.2026).
 class Named {
 public:

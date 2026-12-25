@@ -1,8 +1,9 @@
 // Konformitätstest Kapitel 5 – Laufzeit.
 // Regel: R-5.17, R-5.9, V-1, V-2
 // Aussage: R-5.17/m
-// Erwartet: Ausgabe "21\nindex"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
-// Dasselbe in einem mut-Argument, dessen Objekt schreibend gesperrt ist.
+// Erwartet: Ausgabe "21\nindex\n11\nend"; Exit-Code 0
+// Dasselbe in einem mut-Argument, dessen Objekt danach schreibend gesperrt ist. Bis M65 war k gesperrt,
+// solange die Grenze lief (BorrowError).
 class P {
 public:
     import Equatable<P>;

@@ -4,7 +4,7 @@
 // Erwartet: Ausgabe "string 1 3\nvariable 30\nread 12\nother 10 60\nlambda 12 80\nsibling 21\nfields 22\nparameter 42\nwrite 5 12 7 11 12\nafter 5 70\nnested 71"; Exit-Code 0
 // Beginnt der Pfad vor [ an einer Auswahl, sind ihre Seiten nur geliehen, solange der Index läuft. Erlaubt
 // bleibt alles, was sie nicht ändert. Ein string steht schon vor dem Index fest, und ein Pfad, der an der
-// Variable selbst beginnt, wird nach dem Index neu bestimmt: Dort darf der Index sie ersetzen.
+// Variable selbst beginnt, wird nach dem Index bestimmt: Dort darf der Index sie ersetzen.
 class Box {
 public:
     i64[] ns;

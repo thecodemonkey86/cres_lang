@@ -2,15 +2,41 @@ id: vml-container-replaced
 runtime: cresi
 fix: d6884d9
 found: review
-tests: ch08_statements/runtime/l36_target_after_replaced_container, ch08_statements/runtime/l37_target_after_cleared_container, ch08_statements/runtime/l38_target_checked_before_value, ch05_ownership/runtime/l58, ch05_ownership/runtime/l59, ch05_ownership/runtime/l60, ch05_ownership/runtime/l61, ch05_ownership/runtime/l62, ch05_ownership/runtime/l63, ch05_ownership/runtime/l64, ch05_ownership/runtime/l65
+tests: ch08_statements/runtime/l36_target_after_replaced_container, ch08_statements/runtime/l37_target_after_cleared_container, ch08_statements/runtime/l38_target_checked_after_value, ch05_ownership/runtime/l58, ch05_ownership/runtime/l59, ch05_ownership/runtime/l60, ch05_ownership/runtime/l61, ch05_ownership/runtime/l62, ch05_ownership/runtime/l63, ch05_ownership/runtime/l64, ch05_ownership/runtime/l65
 shows: output
 tool: forms
 cause: The target place of a[i] = f() was computed before the right-hand side.
-note: Also brings back vml-target-index-reg.
+note: M65: today the place is determined once, after the value; the fault determines it before.
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres
 <<<<
-        bool runs = VmLower::bareName(target) == "" && (runsCode(e.kids[1]) || PlaceRt::updates(e.kids[1], true, true));
+            i64 ty = typeOf(target.id);
+            i64 v = value(e.kids[1], true, -1);
+            v = storeConvert(v, ty);
+            release(holds);
+            i64 at = awaitPlace(v, ty);
+            endTarget(target, from, mark);
+            placeGive(v, at);
 ====
-        bool runs = false && VmLower::bareName(target) == "" && (runsCode(e.kids[1]) || PlaceRt::updates(e.kids[1], true, true));
+            i64 ty = typeOf(target.id);
+            endTarget(target, from, mark);
+            i64 k0 = pKind;
+            i64 r0 = pReg;
+            i64 o0 = pObj;
+            i64 i0 = pIdx;
+            i64 vk0 = pVk;
+            i64 t0 = pTag;
+            i64 ty0 = pTy;
+            i64 v = value(e.kids[1], true, -1);
+            v = storeConvert(v, ty);
+            release(holds);
+            i64 at = awaitPlace(v, ty);
+            pKind = k0;
+            pReg = r0;
+            pObj = o0;
+            pIdx = i0;
+            pVk = vk0;
+            pTag = t0;
+            pTy = ty0;
+            placeGive(v, at);
 >>>>

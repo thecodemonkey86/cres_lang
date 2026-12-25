@@ -1802,7 +1802,7 @@ impl<'p> Checker<'p> {
 
     /// R-8.4: Beginnt ein Ziel an `b ? x : y` oder `x ?? y`, sind beide lesend geliehen, solange die
     /// rechte Seite ausgewertet wird, und vor `[` ebenso, solange der Index ausgewertet wird: Die
-    /// Auswahl gilt, und nur der Rest des Orts wird danach neu bestimmt. `arm`: `e` ist eine der
+    /// Auswahl gilt, und nur der Rest des Orts wird danach bestimmt. `arm`: `e` ist eine der
     /// beiden Seiten.
     fn lend_choice(&mut self, e: &ast::Expr, arm: bool) {
         let pa = self.path_of(e);
@@ -1820,17 +1820,31 @@ impl<'p> Checker<'p> {
         }
     }
 
-    /// Typ des Index hinter `object` (Typ `ot`). R-8.4: Eine Auswahl, an der `object` beginnt, ist
-    /// dabei geliehen; ein `string` steht schon vor dem Index fest.
-    fn index_type(&mut self, object: &ast::Expr, ot: &Ty, index: &ast::Expr) -> Ty {
-        let from = self.loans.len();
-        if !ot.is_string() {
-            self.lend_choice(object, false);
+    /// R-8.4: `f` prüft, was hinter `object` (Typ `ot`) gerechnet wird (`what`: der Index oder die
+    /// Grenzen). Es läuft, bevor der Ort bestimmt wird: Geliehen ist dabei nur eine Auswahl, an der
+    /// `object` beginnt; danach muss die Variable am Anfang noch verfügbar und verengt sein. Ein
+    /// `string` ist ein Wert und schon gelesen.
+    fn before_place<T>(&mut self, object: &ast::Expr, ot: &Ty, what: &str, f: impl FnOnce(&mut Self) -> T) -> T {
+        if ot.is_string() {
+            return f(self);
         }
+        let root = self.place_of(object).map(|p| p.root).filter(|r| *r != THIS && !self.flow.moved.contains_key(r));
+        let narrowed = self.narrowed_root(object);
+        let from = self.loans.len();
+        self.lend_choice(object, false);
         let lent = from..self.loans.len();
-        let it = self.expr(index, Some(&Ty::Prim(P::I64)));
+        let t = f(self);
         self.loans.drain(lent);
-        it
+        // R-6.13: a[f(() => { a = null; })] liest a nach dem Index
+        self.lost_narrowing(narrowed, object.span, what);
+        // a[g(a)] verschiebt a vorher
+        if let Some(r) = root {
+            if let Some(reason) = self.flow.moved.remove(&r) {
+                let name = self.place_name(&Place::var(r));
+                self.err_also(object.span, "R-5.3", vec![reason, "R-5.7"], format!("{name} is moved by {what} and is no longer available"));
+            }
+        }
+        t
     }
 
     /// Eine lokale Variable bekommt einen Wert, durch eine Zuweisung, `replace` oder `take` (dann
@@ -3223,7 +3237,7 @@ impl<'p> Checker<'p> {
         let set_field = if op == ast::AssignOp::Assign { self.ctor_field_of(target) } else { None };
         self.ctor_target = set_field.as_ref().map(|(n, _)| n.clone());
         let mut tt = self.lvalue(target);
-        // R-6.13: die verengte Variable, unter der das Ziel liegt (nach dem Wert neu bestimmt, R-8.4)
+        // R-6.13: die verengte Variable, unter der das Ziel liegt (nach dem Wert bestimmt, R-8.4)
         let narrowed = self.narrowed_root(target);
         self.ctor_target = None;
         self.lend_choice(target, false);
@@ -3374,7 +3388,7 @@ impl<'p> Checker<'p> {
         self.place_of(e).map(|p| p.root).filter(|r| *r != THIS && self.flow.nonnull.contains(r))
     }
 
-    /// R-8.4: Der Ort wird nach `what` neu bestimmt; hat ein Lambda, `take` oder `replace` darin die
+    /// R-8.4: Der Ort wird nach `what` bestimmt; hat ein Lambda, `take` oder `replace` darin die
     /// Verengung der Variable aufgehoben, unter der er liegt (R-6.11, R-6.13), kann sie jetzt null sein.
     fn lost_narrowing(&mut self, narrowed: Option<LocalId>, span: Span, what: &str) {
         let Some(r) = narrowed else { return };
@@ -4078,19 +4092,8 @@ impl<'p> Checker<'p> {
                 self.place_quiet -= 1;
                 let ot = self.non_null_operand(ot, object, object.span);
                 let saved = std::mem::replace(&mut self.place_quiet, 0);
-                let root = self.place_of(object).map(|p| p.root).filter(|r| *r != THIS && !self.flow.moved.contains_key(r));
-                let narrowed = self.narrowed_root(object);
-                let it = self.index_type(object, &ot, index);
+                let it = self.before_place(object, &ot, "the index", |c| c.expr(index, Some(&Ty::Prim(P::I64))));
                 self.place_quiet = saved;
-                // R-6.13: a[f(() => { a = null; })] liest a nach dem Index
-                self.lost_narrowing(narrowed, object.span, "the index");
-                // R-8.4: Der Ort a[i] gilt erst nach i; a[g(a)] verschiebt a vorher.
-                if let Some(r) = root {
-                    if let Some(reason) = self.flow.moved.remove(&r) {
-                        let name = self.place_name(&Place::var(r));
-                        self.err_also(object.span, "R-5.3", vec![reason, "R-5.7"], format!("{name} is moved by the index and is no longer available"));
-                    }
-                }
                 if !it.is_error() && !self.assignable(&it, &Ty::Prim(P::I64)) {
                     let msg = format!("An index must be an integer, got {}", self.show(&it));
                     self.err(index.span, "R-4.33", msg);
@@ -4109,21 +4112,23 @@ impl<'p> Checker<'p> {
             E::Slice { object, from, to } => {
                 let ot = self.expr(object, None);
                 let ot = self.non_null_operand(ot, object, object.span);
-                // Der Slice leiht den Behälter (Kapitel 5, Abschnitt 7); bis zum Ende der
-                // Anweisung oder, an eine lokale Variable gebunden, bis zum Blockende.
-                self.lend_range(object);
-                for b in [from, to].into_iter().flatten() {
-                    let bt = self.expr(b, Some(&Ty::Prim(P::I64)));
-                    if !bt.is_error() && !self.assignable(&bt, &Ty::Prim(P::I64)) {
-                        if bt.is_integer() {
-                            // wie beim Index (R-4.33): nur Typen mit impliziter Umwandlung nach i64
-                            let msg = format!("Range bounds must convert to i64 implicitly; {} does not (use cast)", self.show(&bt));
-                            self.err(b.span, "R-8.7", msg);
-                        } else {
-                            self.err(b.span, "R-8.7", "Range bounds must be integers");
+                self.before_place(object, &ot, "the bounds", |c| {
+                    for b in [from, to].into_iter().flatten() {
+                        let bt = c.expr(b, Some(&Ty::Prim(P::I64)));
+                        if !bt.is_error() && !c.assignable(&bt, &Ty::Prim(P::I64)) {
+                            if bt.is_integer() {
+                                // wie beim Index (R-4.33): nur Typen mit impliziter Umwandlung nach i64
+                                let msg = format!("Range bounds must convert to i64 implicitly; {} does not (use cast)", c.show(&bt));
+                                c.err(b.span, "R-8.7", msg);
+                            } else {
+                                c.err(b.span, "R-8.7", "Range bounds must be integers");
+                            }
                         }
                     }
-                }
+                });
+                // Der Slice leiht den Behälter (Kapitel 5, Abschnitt 7), sobald die Grenzen feststehen;
+                // bis zum Ende der Anweisung oder, an eine lokale Variable gebunden, bis zum Blockende.
+                self.lend_range(object);
                 match ot.unformed().core() {
                     Ty::Error => Ty::Error,
                     Ty::Vector(t) | Ty::Array(t, _) | Ty::Slice(t) => Ty::Slice(t.clone()),

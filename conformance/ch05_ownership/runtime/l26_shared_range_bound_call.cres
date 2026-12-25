@@ -1,9 +1,10 @@
 // Konformitätstest Kapitel 5 – Laufzeit.
 // Regel: R-4.51, R-5.17, V-1
 // Aussage: R-5.17/n
-// Erwartet: Ausgabe "1\n2\n2"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
-// Grenzen eines Bereichs: Solange sie ausgewertet werden, ist das Objekt lesend gesperrt, auch bei
-// einem mut-Argument. Ein Aufruf darf es lesen, aber nicht ändern.
+// Erwartet: Ausgabe "1\n2\n2\n0"; Exit-Code 0
+// Grenzen eines Bereichs laufen, bevor sein Ort bestimmt wird (R-8.4): Ein Aufruf darin darf das Objekt
+// lesen und ändern, der Bereich entsteht aus dem, was danach da ist. Bis M65 war das Objekt solange
+// lesend gesperrt, und b.cleared() warf BorrowError.
 class Item {
 public:
     i64 id;

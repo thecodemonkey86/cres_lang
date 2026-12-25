@@ -1,10 +1,10 @@
 // Konformitätstest Kapitel 8 – Laufzeit.
 // Regel: R-8.4, R-5.18
 // Aussage: R-8.4/u, R-8.4/l
-// Erwartet: Ausgabe "swapped b\n~a 1 0\nafter 1\nswapped c\n~b 5 0\nafter 2\nswapped d\n~c 1 5\nafter 3\n~d 1 10"; Exit-Code 0
-// F-12 (entschieden am 17.12.2026, Nacharbeit B-1): Ersetzt die rechte Seite den shared-Verweis, durch
-// den das Ziel geht, geht der Wert in das neue Objekt, und das alte lebt bis zum Ende der Anweisung
-// (sein Destruktor läuft nach "swapped", nicht davor).
+// Erwartet: Ausgabe "~a 1 0\nswapped b\nafter 1\n~b 5 0\nswapped c\nafter 2\n~c 1 5\nswapped d\nafter 3\n~d 1 10"; Exit-Code 0
+// Ersetzt die rechte Seite den shared-Verweis, durch den das Ziel geht, geht der Wert in das neue Objekt; das
+// alte wird frei, sobald sein letzter Verweis verschwindet, also vor "swapped". Bis M65 lebte es bis zum Ende
+// der Anweisung.
 class Inner {
 public:
     i64[] ns = [1, 2];

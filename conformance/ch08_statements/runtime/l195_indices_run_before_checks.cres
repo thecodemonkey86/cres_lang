@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-8.7
+// Aussage: R-8.4/y
+// Erwartet: Ausgabe "a 9\nb 0"; Exit-Code 2; Fehlerausgabe enthält "DivisionError"
+// Alle Indizes eines Pfads laufen, bevor ein Teil davon geprüft wird: Gemeldet wird die Division im zweiten
+// Index, nicht das fehlende Element des ersten.
+class U {
+public:
+    static i64 say(string s, i64 i) {
+        print(s + " " + i.toString());
+        return i;
+    }
+}
+
+i32 main(string[] args) {
+    i64[][] v = [[1, 2], [3]];
+    print(v[U::say("a", 9)][1 / U::say("b", 0)].toString());
+    return 0;
+}

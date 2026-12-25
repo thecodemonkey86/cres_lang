@@ -140,7 +140,6 @@ static RtMutex in_mu = RT_MUTEX_INIT;
 /* um das Starten von Prozessen: kein Prozess erbt die Enden der Pipes eines anderen (R-13.63) */
 static RtMutex spawn_mu = RT_MUTEX_INIT;
 static void sync_first_fatal(const char* name, const char* msg, RTrace trace);
-static void sync_retarget_fatal(const char* old_name, const char* old_msg, const char* name, const char* msg);
 static void abort_now(void);
 static void proc_kill_all(void);
 static int std_write(int err, const char* p, int64_t n);
@@ -875,29 +874,6 @@ int rt_fatal(const char* name, const char* fmt, ...) {
     char* msg = vformat(fmt, ap);
     va_end(ap);
     return fatal_v(name, msg);
-}
-
-/* R-8.4: Die rechte Seite einer Zuweisung an obj[i] endete mit dem Status st. Das Ziel wird vor
- * dem Wert ausgewertet und geprüft: Fehlt das Element, ist das der gemeldete Programmfehler.
- * Nur auf dem Fehlerweg gerufen; die rechte Seite ruft nichts auf und ändert nichts. */
-int rn_target(int st, rv obj, int64_t i) {
-    if (st != ST_FATAL || !fatal_pending || !fatal_name || strcmp(fatal_name, "Cancelled") == 0) return st;
-    int64_t len;
-    if (obj.tag == RT_OBJ && !((RObj*)obj.v.p)->cls) {
-        len = ((RObj*)obj.v.p)->len;
-    } else if (obj.tag == RT_SLICE) {
-        len = rt_slice_len(obj);
-    } else {
-        return st;
-    }
-    if (i >= 0 && i < len) return st;
-    Buf b = { 0 };
-    buf_fmt(&b, "Index %lld is outside 0..%lld", (long long)i, (long long)len);
-    if (rt_mt) sync_retarget_fatal(fatal_name, fatal_msg, "IndexError", b.p);
-    xfree(fatal_msg);
-    fatal_name = "IndexError";
-    fatal_msg = b.p;
-    return st;
 }
 
 int rt_internal(const char* msg) { return rt_fatal("InternalError", "%s", msg); }
@@ -10844,23 +10820,6 @@ static void sync_first_fatal(const char* name, const char* msg, RTrace trace) {
     RT_ST32(&rt_cancel, 1);
     cv_all(&sync_sleep_cv);
     sync_bump();
-    mu_unlock(&sync_mu);
-}
-
-/* R-8.4 (rn_target): War der Programmfehler old_name/old_msg dieses Threads der erste, gilt auch
- * dort der Fehler des Ziels. */
-static void sync_retarget_fatal(const char* old_name, const char* old_msg, const char* name, const char* msg) {
-    mu_lock(&sync_mu);
-    if (ff_set && ff_tid == sync_tid && ff_name == old_name && ff_msg && old_msg && strcmp(ff_msg, old_msg) == 0) {
-        size_t n = strlen(msg);
-        char* m = (char*)malloc(n + 1);
-        if (m) {
-            memcpy(m, msg, n + 1);
-            free(ff_msg);
-            ff_msg = m;
-            ff_name = name;
-        }
-    }
     mu_unlock(&sync_mu);
 }
 

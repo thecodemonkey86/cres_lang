@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-9.11, R-5.17
+// Aussage: R-8.4/k, R-8.4/s
+// Erwartet: Ausgabe "made 2\n~2\n~1"; Exit-Code 2; Fehlerausgabe enthält "BorrowError"
+// Das Objekt des Ziels muss erst beim Schreiben frei sein: Der Wert entsteht, dann wird die Sperre geprüft, und
+// der Wert wird freigegeben.
+class E {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~" + n.toString()); }
+}
+
+class K {
+public:
+    E e;
+    i64[] ns = [1];
+    constructor() { e = new E(1); }
+}
+
+class U {
+public:
+    static own E make(i64 n) {
+        print("made " + n.toString());
+        return new E(n);
+    }
+}
+
+i32 main(string[] args) {
+    shared K k = new K();
+    shared K o = k;
+    ref i64[] held = k.ns;
+    o.e = U::make(2);
+    print(held.length.toString());
+    return 0;
+}

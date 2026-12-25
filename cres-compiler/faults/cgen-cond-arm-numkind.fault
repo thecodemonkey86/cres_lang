@@ -9,14 +9,18 @@ cause: c ? a : b with arms of different numeric types did not convert the chosen
 
 --- cres-compiler/src/compiler/gen/CGen.cres
 <<<<
+            string a = eval(e.kids[1]);
             emit(r + " = " + a + ";");
             condArm(r, e, e.kids[1]);
+            captureArm(e.kids[1]);
             openElse();
             string x = eval(e.kids[2]);
             emit(r + " = " + x + ";");
             condArm(r, e, e.kids[2]);
 ====
+            string a = eval(e.kids[1]);
             emit(r + " = " + a + ";");
+            captureArm(e.kids[1]);
             openElse();
             string x = eval(e.kids[2]);
             emit(r + " = " + x + ";");

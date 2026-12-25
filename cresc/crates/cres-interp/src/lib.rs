@@ -221,16 +221,14 @@ struct PathRef {
     obj: Option<ORef>,
 }
 
-/// Was ein Ziel beim ersten Auswerten geliefert hat (Werte der Indizes und Aufrufe), damit der Ort
-/// später ein zweites Mal bestimmt werden kann, ohne sie zu wiederholen (R-8.4).
+/// Der Ort eines Pfads wird gerade bestimmt (R-8.4): Was in ihm gerechnet wird, ist schon gelaufen.
 struct Kept {
     /// Tiefe der Aufrufe, zu der die Stellen gehören
     depth: usize,
-    /// true: die Werte werden eingesetzt statt gemerkt
-    again: bool,
     vals: KeptValues,
 }
 
+/// Werte dessen, was in einem Pfad gerechnet wird: Anfang, Indizes und Grenzen (`prepare`)
 type KeptValues = Vec<(Key, Value)>;
 
 /// Fragen an einen Ausdruck, deren Antwort nur von seiner Form und den statischen Typen abhängt
@@ -242,6 +240,10 @@ enum Ask {
     Runs = 4,
     /// Leiht er etwas über einen shared-Verweis, Variable oder Pfad (`has_hold`)?
     Holds = 16,
+    /// Steht auf dem Pfad ein Index oder eine Grenze, die mehr ist als ein Name oder Literal?
+    Steps = 64,
+    /// Kann das Auswerten etwas ändern, durch Code des Programms (`may_run`) oder mit `++`?
+    Changes = 256,
 }
 type Scope = Vec<Binding>;
 
@@ -625,12 +627,10 @@ struct Interp {
     pending_wait: Waiting,
     /// Vorgemerkte shared-Verweise der Pfade, die gerade ausgewertet werden (`note_refs`)
     path_refs: Vec<PathRef>,
-    /// gemerkte Werte des Ziels, das gerade ausgewertet wird (`keep`, `again`)
+    /// Pfad, dessen Ort gerade bestimmt wird (`placed`)
     kept: Option<Kept>,
-    /// R-8.4/u (B-1): Objekte auf dem Pfad eines Ziels bis zum Ende der Anweisung halten
-    hold_path: Option<usize>,
     /// Antworten auf `Ask` je Datei und Ausdrucks-ID: zwei Bits je Frage (bekannt, ja)
-    asked: Vec<Vec<u8>>,
+    asked: Vec<Vec<u16>>,
     check: bool,
     /// Typargumente für das nächste `new_object`
     pending_targs: Vec<Ty>,
@@ -809,7 +809,7 @@ impl Interp {
             spare_bindings: Vec::new(), temps: Vec::new(), layouts: HashMap::new(),
             fields_by_site: vec![Vec::new(); p.ws.files.len()], other_field_indices: HashMap::new(),
             virtual_methods: HashMap::new(), iter_methods: HashMap::new(), instances: HashMap::new(), comparers: HashMap::new(), order_mixins: ["cres.core.Equatable", "cres.core.Comparable", "cres.core.Hashable"].map(|n| p.std_def(n)), cmp_ty: None, several_cmp: None, via_args: Vec::new(), statics: HashMap::new(), fatals: Cell::new(0), aborting: Cell::new(false), shield: Cell::new(0), cancel_due: Cell::new(false), cb_outside: false, cb_failed: None, cpp_failed: None,
-            pending_back: Vec::new(), pending_held: Vec::new(), pending_wait: Vec::new(), path_refs: Vec::new(), kept: None, hold_path: None, asked: Vec::new(), check: false,
+            pending_back: Vec::new(), pending_held: Vec::new(), pending_wait: Vec::new(), path_refs: Vec::new(), kept: None, asked: Vec::new(), check: false,
             pending_targs: Vec::new(), heap: Vec::new(), shared_used: false,
             depth_over: 0,
         }
@@ -1116,10 +1116,9 @@ impl Interp {
         }
     }
 
-    /// Objekte, die ein Bereich in `e` leiht (Kapitel 5, „Sperren für Bereiche"): die shared-Wurzeln
-    /// der Quellen aller Bereiche, die `e` sein kann. Bei `b ? x : y` und `x ?? y` sind es beide, nach
-    /// einem Ergebnis `ref T` ist es die des Empfängers (R-5.24). `range`: `e` ist selbst Quelle.
-    /// Eine Auswahl unter shared-Verweisen (`(b ? k : j).bs`) sperrt nur den gewählten (`note_refs`).
+    /// Objekte, die ein Bereich in `e` leiht (Kapitel 5, „Sperren für Bereiche"): die shared-Wurzel
+    /// seiner Quelle, nach einem Ergebnis `ref T` die des Empfängers (R-5.24). `range`: `e` ist selbst
+    /// Quelle. Eine Auswahl sperrt nur die Seite, aus der der Wert kommt (`note_refs`).
     fn range_roots(&self, e: &ast::Expr, range: bool, out: &mut Vec<ORef>) {
         let (mut e, mut range) = (e, range);
         loop {
@@ -1133,11 +1132,6 @@ impl Interp {
             };
         }
         match &e.kind {
-            E::Conditional { .. } | E::Coalesce { .. } if self.is_path_ref(e) => {}
-            E::Conditional { then: a, otherwise: b, .. } | E::Coalesce { left: a, right: b } => {
-                self.range_roots(a, range, out);
-                self.range_roots(b, range, out);
-            }
             E::Call { callee, .. } if range => {
                 let borrows = self.expr_info(e).call().is_some_and(|c| {
                     matches!(&c.target, Target::Method(m) | Target::Exact(m) if matches!(m.ret, Ret::Ref(..)))
@@ -1170,7 +1164,6 @@ impl Interp {
                     object
                 }
                 E::Name(_) => return range && self.expr_info(e).ty().is_none_or(may_be_shared),
-                E::Conditional { .. } | E::Coalesce { .. } => return true,
                 E::Call { .. } => return range,
                 _ => return false,
             };
@@ -1224,7 +1217,7 @@ impl Interp {
             return false;
         }
         let (file, id) = self.key(e);
-        let bit = ask as u8;
+        let bit = ask as u16;
         if let Some(b) = self.asked.get(file).and_then(|f| f.get(id as usize)) {
             if b & bit != 0 {
                 return b & (bit << 1) != 0;
@@ -1248,6 +1241,31 @@ impl Interp {
         }
     }
 
+    /// Ändert `e` selbst eine Variable oder einen Ort (`++`, `--`), auch ohne Code des Programms?
+    fn increments(e: &ast::Expr) -> bool {
+        match &e.kind {
+            E::PostInc(_) | E::PostDec(_) | E::Unary { op: U::PreInc | U::PreDec, .. } => true,
+            E::Paren(x) | E::Cast { expr: x, .. } | E::Unary { expr: x, .. } | E::As { expr: x, .. } | E::Member { object: x, .. } | E::Copy(x) => Self::increments(x),
+            E::Tuple(xs) | E::Array(xs) => xs.iter().any(Self::increments),
+            E::Binary { left: a, right: b, .. } | E::Coalesce { left: a, right: b } | E::Index { object: a, index: b } => Self::increments(a) || Self::increments(b),
+            E::Conditional { cond, then, otherwise } => Self::increments(cond) || Self::increments(then) || Self::increments(otherwise),
+            E::Slice { object, from, to } => Self::increments(object) || from.as_deref().is_some_and(Self::increments) || to.as_deref().is_some_and(Self::increments),
+            E::Lambda { .. } | E::Call { .. } | E::New { .. } => true,
+            E::Static(_) | E::Literal(_) | E::Name(_) | E::This | E::Base => false,
+        }
+    }
+
+    /// Antwort auf `Ask::Steps`: Dann läuft erst alles, was im Pfad gerechnet wird (`prepare`)
+    fn has_steps(e: &ast::Expr) -> bool {
+        let plain = |x: &ast::Expr| matches!(x.kind, E::Name(_) | E::Literal(_));
+        match &e.kind {
+            E::Paren(x) | E::As { expr: x, .. } | E::Member { object: x, .. } => Self::has_steps(x),
+            E::Index { object, index } => !plain(index) || Self::has_steps(object),
+            E::Slice { object, from, to } => !from.as_deref().is_none_or(plain) || !to.as_deref().is_none_or(plain) || Self::has_steps(object),
+            _ => false,
+        }
+    }
+
     /// Vergleicht `==` oder `<` Werte dieses Ausdrucks mit einer Methode des Programms? (`null` nicht)
     fn compares_objects(&self, e: &ast::Expr) -> bool {
         self.expr_info(e).ty().is_none_or(|t| prim_of(t).is_none() && !matches!(t, Ty::Null))
@@ -1260,9 +1278,11 @@ impl Interp {
     #[cold]
     fn ask(&mut self, ask: Ask, e: &'static ast::Expr, file: usize, id: usize) -> bool {
         let yes = match ask {
-            Ask::PathRef => self.has_path_ref(e),
+            Ask::PathRef => self.has_path_ref(e, false),
             Ask::Runs => self.may_run(e),
-            Ask::Holds => self.may_hold(e, true) || self.has_path_ref(e),
+            Ask::Holds => self.may_hold(e, true) || self.has_path_ref(e, false),
+            Ask::Steps => Self::has_steps(e),
+            Ask::Changes => self.may_run(e) || Self::increments(e),
         };
         if file >= self.asked.len() {
             self.asked.resize(file + 1, Vec::new());
@@ -1271,7 +1291,7 @@ impl Interp {
         if id >= f.len() {
             f.resize(id + 1, 0);
         }
-        let bit = ask as u8;
+        let bit = ask as u16;
         f[id] |= bit | if yes { bit << 1 } else { 0 };
         yes
     }
@@ -1301,40 +1321,68 @@ impl Interp {
         }
     }
 
-    /// Merkt `note_refs` für `e` etwas vor?
-    fn has_path_ref(&self, e: &ast::Expr) -> bool {
-        if !matches!(e.kind, E::Paren(_)) && self.is_path_ref(e) {
+    /// Variable vom Typ `shared T`, an der ein Zweig einer Auswahl beginnt: Welcher Zweig läuft,
+    /// steht erst fest, wenn sie ausgewertet ist; sie zählt darum wie ein Verweis auf dem Pfad.
+    fn is_arm_root(&self, e: &ast::Expr) -> bool {
+        matches!(&e.kind, E::Name(n) if self.expr_info(e).ty().is_some_and(|t| is_shared_ty(t) && self.p.uncopyable(t.core()) != 0) && self.lookup(&n.name).is_some())
+    }
+
+    /// Merkt `note_refs` für `e` etwas vor? `arm`: `e` liegt im Zweig einer Auswahl.
+    fn has_path_ref(&self, e: &ast::Expr, arm: bool) -> bool {
+        if !matches!(e.kind, E::Paren(_)) && (self.is_path_ref(e) || arm && self.is_arm_root(e)) {
             return true;
         }
         match &e.kind {
-            E::Paren(x) | E::As { expr: x, .. } | E::Member { object: x, .. } | E::Index { object: x, .. } | E::Slice { object: x, .. } => self.has_path_ref(x),
-            E::Conditional { then: a, otherwise: b, .. } | E::Coalesce { left: a, right: b } => self.has_path_ref(a) || self.has_path_ref(b),
-            E::Call { .. } => self.borrowed_from(e).is_some_and(|o| self.has_path_ref(o)),
+            E::Paren(x) | E::As { expr: x, .. } | E::Member { object: x, .. } | E::Index { object: x, .. } | E::Slice { object: x, .. } => self.has_path_ref(x, arm),
+            E::Conditional { then: a, otherwise: b, .. } | E::Coalesce { left: a, right: b } => self.has_path_ref(a, true) || self.has_path_ref(b, true),
+            E::Call { .. } => self.borrowed_from(e).is_some_and(|o| self.has_path_ref(o, arm)),
             _ => false,
         }
     }
 
-    /// Merkt den letzten shared-Verweis auf dem Pfad von `e` vor, außer einer Variable
-    /// (`shared_root`); bei `b ? x : y` und `x ?? y` den in jedem Zweig, nach einem Ergebnis
-    /// `ref T` den des Empfängers. `eval` trägt sein Objekt ein.
-    fn note_refs(&mut self, e: &'static ast::Expr) {
-        let refers = |it: &Self| it.expr_info(e).ty().is_none_or(|t| !t.mentions_param() || it.p.uncopyable(it.runtime_ty(t).core()) != 0);
-        if !matches!(e.kind, E::Paren(_)) && self.is_path_ref(e) && refers(self) {
-            self.path_refs.push(PathRef { key: self.key(e), depth: self.frames.len(), obj: None });
+    /// Letzter shared-Verweis auf dem Pfad von `e`, außer einer Variable (`shared_root`); bei
+    /// `b ? x : y` und `x ?? y` der in jedem Zweig, auch eine Variable, nach einem Ergebnis `ref T`
+    /// der des Empfängers.
+    fn last_refs(&self, e: &ast::Expr, arm: bool, out: &mut Vec<Key>) {
+        let refers = || self.expr_info(e).ty().is_none_or(|t| !t.mentions_param() || self.p.uncopyable(self.runtime_ty(t).core()) != 0);
+        if !matches!(e.kind, E::Paren(_)) && (self.is_path_ref(e) || arm && self.is_arm_root(e)) && refers() {
+            out.push(self.key(e));
             return;
         }
         match &e.kind {
-            E::Paren(x) | E::As { expr: x, .. } | E::Member { object: x, .. } | E::Index { object: x, .. } | E::Slice { object: x, .. } => self.note_refs(x),
+            E::Paren(x) | E::As { expr: x, .. } | E::Member { object: x, .. } | E::Index { object: x, .. } | E::Slice { object: x, .. } => self.last_refs(x, arm, out),
             E::Conditional { then: a, otherwise: b, .. } | E::Coalesce { left: a, right: b } => {
-                self.note_refs(a);
-                self.note_refs(b);
+                self.last_refs(a, true, out);
+                self.last_refs(b, true, out);
             }
             E::Call { .. } => {
                 if let Some(o) = self.borrowed_from(e) {
-                    self.note_refs(o);
+                    self.last_refs(o, arm, out);
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Merkt vor, was `last_refs` nennt. `eval` trägt die Objekte ein: Ein Zweig, der nicht läuft,
+    /// hält und sperrt nichts.
+    fn note_refs(&mut self, e: &'static ast::Expr) {
+        let mut keys = Vec::new();
+        self.last_refs(e, false, &mut keys);
+        let depth = self.frames.len();
+        self.path_refs.extend(keys.into_iter().map(|key| PathRef { key, depth, obj: None }));
+    }
+
+    /// Die linke Seite von `x ?? y` war `null`: Der Wert kommt nicht aus ihr, sie hält nichts.
+    fn forget_refs(&mut self, left: &'static ast::Expr) {
+        if self.path_refs.is_empty() {
+            return;
+        }
+        let mut keys = Vec::new();
+        self.last_refs(left, true, &mut keys);
+        let depth = self.frames.len();
+        for r in self.path_refs.iter_mut().filter(|r| r.depth == depth && keys.contains(&r.key)) {
+            r.obj = None;
         }
     }
 
@@ -1442,30 +1490,6 @@ impl Interp {
     /// Ruft ein Argument ab dem i-ten etwas auf?
     fn late_call(&mut self, args: &'static [ast::Arg], i: usize) -> bool {
         args.iter().skip(i).any(|a| a.borrow_mut || self.asked(Ask::Runs, &a.expr))
-    }
-
-    /// Basis eines Elements oder Bereichs `a[i]`, `a[i..j]`, dessen Index oder Grenzen etwas
-    /// aufrufen: Das Objekt, in dem `a` liegt, ist dabei lesend gesperrt; sonst könnte der Aufruf
-    /// `a` freigeben. `rest` wertet Index oder Grenzen aus.
-    #[inline(never)]
-    fn with_base<T>(&mut self, a: &'static ast::Expr, rest: impl FnOnce(&mut Self) -> R<T>) -> R<(Value, T)> {
-        let from = self.begin_refs(a);
-        let v = self.eval(a)?;
-        let v = self.temp(v);
-        let refs = self.take_refs(from);
-        let mut held = Vec::new();
-        let mut r = self.hold_ranges(a, true, false, &mut held);
-        // der Index kann die Variable neu belegen; bis zum Ende der Anweisung lebt das Objekt weiter
-        for (o, _) in &held {
-            o.rc.set(o.rc.get() + 1);
-            self.temp(Value::Obj(o.clone(), Form::Shared));
-        }
-        if r.is_ok() {
-            r = self.hold_refs(&refs, a, false, &mut held, 0);
-        }
-        let r = r.and_then(|_| rest(self));
-        Self::release_all(&held);
-        Ok((v, r?))
     }
 
     fn release_all(held: &Held) {
@@ -2548,8 +2572,6 @@ impl Interp {
                 let base = borrow_base(target);
                 let choice = base.is_some_and(|b| matches!(b.kind, E::Conditional { .. } | E::Coalesce { .. }));
                 let roots = match base {
-                    // beide Seiten einer Auswahl, wie bei einer Schleife über sie
-                    Some(_) if choice => self.hold_scope(init, true, *mutable)?,
                     // die Variable selbst ist der Ort, nicht das Objekt hinter ihrem Verweis
                     Some(base) if whole && std::ptr::eq(base, target) => Vec::new(),
                     Some(base) => self.lock_scope(base, *mutable)?.into_iter().collect(),
@@ -3076,8 +3098,6 @@ impl Interp {
             target = x;
         }
         let roots = match borrow_base(target) {
-            // beide Seiten einer Auswahl (R-8.24/h)
-            Some(base) if matches!(base.kind, E::Conditional { .. } | E::Coalesce { .. }) => self.hold_scope(subject, true, false)?,
             Some(base) => self.lock_scope(base, false)?.into_iter().collect(),
             None => Vec::new(),
         };
@@ -3142,7 +3162,96 @@ impl Interp {
 
     // ------------------------------------------------------------ Orte
 
+    // R-8.4: Erst rechnen, dann den Ort bestimmen. `prepare` wertet von links nach rechts aus, was in
+    // einem Pfad gerechnet wird: einen Anfang, der ein Aufruf, eine Auswahl oder ein Literal ist, jeden
+    // Index und jede Grenze. Bei einer Zuweisung folgt der Wert. Danach bestimmt `placed` den Ort mit
+    // diesen Werten, einmal.
+
+    /// Wird in `e` etwas gerechnet, was vor dem Bestimmen des Orts laufen muss? Nicht, wenn der Ort
+    /// gerade bestimmt wird.
+    #[inline]
+    fn computes(&mut self, e: &'static ast::Expr) -> bool {
+        self.asked(Ask::Steps, e) && !self.kept.as_ref().is_some_and(|k| k.depth == self.frames.len())
+    }
+
+    /// Wertet aus, was im Pfad `e` gerechnet wird, danach `rest` (den Index, die Grenzen oder den Wert
+    /// dahinter). Beginnt der Pfad an einem Ergebnis `ref T` oder an einer Auswahl, steht dieser Anfang
+    /// schon fest und bleibt bis dahin lesend gesperrt; alles andere ist frei.
+    fn steps<T>(&mut self, e: &'static ast::Expr, rest: impl FnOnce(&mut Self, &KeptValues) -> R<T>) -> R<(T, KeptValues)> {
+        let (mut vals, mut held) = (KeptValues::new(), Held::new());
+        let r = self.prepare(e, &mut vals, &mut held).and_then(|_| rest(self, &vals));
+        Self::release_all(&held);
+        Ok((r?, vals))
+    }
+
+    fn prepare(&mut self, e: &'static ast::Expr, vals: &mut KeptValues, held: &mut Held) -> R<()> {
+        match &e.kind {
+            E::Paren(x) | E::As { expr: x, .. } | E::Member { object: x, .. } => self.prepare(x, vals, held),
+            E::Index { object, index } => {
+                if self.expr_info(object).ty().is_some_and(|t| prim_of(t).is_some()) {
+                    // Ein string ist ein Wert: Er wird vor dem Index gelesen und bleibt der alte
+                    let v = self.eval(object)?;
+                    vals.push((self.key(object), v));
+                } else {
+                    self.prepare(object, vals, held)?;
+                }
+                self.prepare_value(index, vals)
+            }
+            E::Slice { object, from, to } => {
+                self.prepare(object, vals, held)?;
+                for x in [from, to].into_iter().flatten() {
+                    self.prepare_value(x, vals)?;
+                }
+                Ok(())
+            }
+            E::Name(_) | E::This | E::Base | E::Static(_) => Ok(()),
+            _ => {
+                let lent = matches!(e.kind, E::Conditional { .. } | E::Coalesce { .. }) || self.borrowed_from(e).is_some();
+                let lent = lent && self.has_hold(e);
+                let from = if lent { self.begin_refs(e) } else { 0 };
+                let v = match &e.kind {
+                    // M40: Ein Ergebnis ref mut T kann selbst das Ziel sein und bleibt ein Ort
+                    E::Call { callee, args, .. } => self.call(e, callee, args)?,
+                    _ => self.eval(e)?,
+                };
+                let v = self.temp(v);
+                if !self.path_refs.is_empty() {
+                    self.note_value(e, &v);
+                }
+                vals.push((self.key(e), v));
+                if lent { self.hold_path(e, from, held) } else { Ok(()) }
+            }
+        }
+    }
+
+    /// Ein Index oder eine Grenze
+    fn prepare_value(&mut self, x: &'static ast::Expr, vals: &mut KeptValues) -> R<()> {
+        if !matches!(x.kind, E::Literal(_)) {
+            let v = self.eval(x)?;
+            vals.push((self.key(x), v));
+        }
+        Ok(())
+    }
+
+    /// Bestimmt mit den Werten aus `prepare` den Ort eines Pfads.
+    fn placed<T>(&mut self, vals: KeptValues, f: impl FnOnce(&mut Self) -> R<T>) -> R<T> {
+        let outer = self.kept.replace(Kept { depth: self.frames.len(), vals });
+        let r = f(self);
+        self.kept = outer;
+        r
+    }
+
+    fn kept_value(&self, e: &ast::Expr) -> Option<Value> {
+        let k = self.kept.as_ref().filter(|k| k.depth == self.frames.len())?;
+        let key = self.key(e);
+        k.vals.iter().find(|(x, _)| *x == key).map(|(_, v)| v.clone())
+    }
+
     fn slot(&mut self, e: &'static ast::Expr) -> R<Slot> {
+        if self.computes(e) {
+            let ((), vals) = self.steps(e, |_, _| Ok(()))?;
+            return self.placed(vals, |it| it.slot(e));
+        }
         match &e.kind {
             E::Paren(x) => self.slot(x),
             E::Name(n) => {
@@ -3223,17 +3332,11 @@ impl Interp {
                     _ => Err(self.internal("index on this value")),
                 }
             }
-            // M40: Ergebnis ref mut T eines Grundtyps; ohne Ort eine Kopie in einer eigenen Zelle.
-            // R-8.4: Wird das Ziel nach der rechten Seite noch einmal bestimmt, läuft der Aufruf
-            // nicht noch einmal
+            // M40: Ergebnis ref mut T eines Grundtyps; ohne Ort eine Kopie in einer eigenen Zelle
             E::Call { callee, args, .. } => {
                 let v = match self.kept_value(e) {
                     Some(v) => v,
-                    None => {
-                        let v = self.call(e, callee, args)?;
-                        self.keep_value(e, &v);
-                        v
-                    }
+                    None => self.call(e, callee, args)?,
                 };
                 match v {
                     Value::Place(p) => Ok(p),
@@ -3244,27 +3347,9 @@ impl Interp {
         }
     }
 
-    /// Ort, in den geschrieben wird: Das Objekt hinter einem shared-Verweis auf dem Pfad ist frei.
-    fn checked_slot(&mut self, e: &'static ast::Expr) -> R<Slot> {
-        let from = self.begin_place(e);
-        let s = self.slot(e)?;
-        if self.path_refs.len() > from {
-            let refs = self.take_refs(from);
-            self.check_refs(&refs, e)?;
-            if self.hold_path == Some(self.frames.len()) {
-                // R-8.4/u (B-1): bis zum Ende der Anweisung am Leben, auch wenn die rechte Seite
-                // den Verweis ersetzt
-                for o in refs {
-                    o.rc.set(o.rc.get() + 1);
-                    self.temp(Value::Obj(o, Form::Shared));
-                }
-            }
-        }
-        Ok(s)
-    }
-
-    /// Ort eines Ziels (Zuweisung, ++, --, replace, take); V-1: Das Objekt, in dem er liegt, ist frei.
-    /// Eine Variable liegt in keinem Objekt, auch wenn sie auf ein geteiltes verweist.
+    /// Ort eines Ziels (Zuweisung, ++, --, replace, take) oder eines mut-Arguments mit Grundtyp
+    /// (R-8.19); V-1: Das Objekt, in dem er liegt, ist frei. Eine Variable liegt in keinem Objekt, auch
+    /// wenn sie auf ein geteiltes verweist.
     fn target_slot(&mut self, e: &'static ast::Expr) -> R<Slot> {
         let mut x = e;
         while let E::Paren(y) = &x.kind {
@@ -3273,102 +3358,33 @@ impl Interp {
         if matches!(x.kind, E::Name(_)) {
             return self.slot(x);
         }
-        self.check_place(e, true)?;
-        self.checked_slot(e)
+        let from = self.begin_place(e);
+        if self.computes(e) {
+            let ((), vals) = self.steps(e, |_, _| Ok(()))?;
+            return self.placed(vals, |it| it.free_slot(e, from));
+        }
+        self.free_slot(e, from)
     }
 
-    /// Wert und Index von `object[index]`.
+    /// `target_slot`, wenn die Verweise auf dem Pfad ab `from` schon vorgemerkt sind (`begin_place`):
+    /// Welche Seite einer Auswahl am Anfang gilt, steht fest, wenn er läuft, und nicht erst hier.
+    fn free_slot(&mut self, e: &'static ast::Expr, from: usize) -> R<Slot> {
+        self.check_place(e, true)?;
+        let s = self.slot(e)?;
+        if self.path_refs.len() > from {
+            let refs = self.take_refs(from);
+            self.check_refs(&refs, e)?;
+        }
+        Ok(s)
+    }
+
+    /// Wert und Index von `object[index]`; was im Pfad gerechnet wird, ist gelaufen oder ändert nichts
     #[inline]
     fn indexed(&mut self, object: &'static ast::Expr, index: &'static ast::Expr) -> R<(Value, i128)> {
-        let (v, i) = if self.kept.is_some() {
-            self.indexed_kept(object, index)?
-        } else if !matches!(index.kind, E::Name(_) | E::Literal(_)) && self.asked(Ask::Runs, index) {
-            self.indexed_run(object, index)?
-        } else {
-            let v = self.eval(object)?;
-            let v = self.temp(v);
-            let i = self.eval(index)?;
-            (v, i)
-        };
+        let v = self.eval(object)?;
+        let v = self.temp(v);
+        let i = self.eval(index)?;
         Ok((v, i.as_i128().unwrap_or(-1)))
-    }
-
-    /// `indexed` mit einem Index, der etwas aufruft: Der Aufruf kann das, was vor `[` steht, ersetzen;
-    /// danach wird es neu bestimmt (R-8.4). Ein string ist ein Wert und bleibt.
-    #[inline(never)]
-    fn indexed_run(&mut self, object: &'static ast::Expr, index: &'static ast::Expr) -> R<(Value, Value)> {
-        let hold = self.has_hold(object);
-        let ((v, i), vals) = self.keep(|it| {
-            if hold {
-                return it.with_base(object, |it| it.eval(index));
-            }
-            let v = it.eval(object)?;
-            let v = it.temp(v);
-            let i = it.eval(index)?;
-            Ok((v, i))
-        })?;
-        if matches!(v, Value::Str(_)) {
-            return Ok((v, i));
-        }
-        let v = self.again(vals, |it| {
-            let v = it.eval(object)?;
-            Ok(it.temp(v))
-        })?;
-        Ok((v, i))
-    }
-
-    /// `indexed` in einem Ziel, dessen Werte gemerkt oder eingesetzt werden.
-    #[inline(never)]
-    fn indexed_kept(&mut self, object: &'static ast::Expr, index: &'static ast::Expr) -> R<(Value, Value)> {
-        if let Some(i) = self.kept_value(index) {
-            let v = self.eval(object)?;
-            return Ok((self.temp(v), i));
-        }
-        let (v, i) = if self.asked(Ask::Runs, index) {
-            self.indexed_run(object, index)?
-        } else {
-            let v = self.eval(object)?;
-            let v = self.temp(v);
-            let i = self.eval(index)?;
-            (v, i)
-        };
-        self.keep_value(index, &i);
-        Ok((v, i))
-    }
-
-    // ---- Ein Ziel zweimal bestimmen (R-8.4): vor und nach der rechten Seite
-
-    /// Wertet `f` aus und merkt dabei die Werte der Indizes und Aufrufe des Ziels.
-    fn keep<T>(&mut self, f: impl FnOnce(&mut Self) -> R<T>) -> R<(T, KeptValues)> {
-        let depth = self.frames.len();
-        let outer = self.kept.replace(Kept { depth, again: false, vals: Vec::new() });
-        let r = f(self);
-        let vals = std::mem::replace(&mut self.kept, outer).map(|k| k.vals).unwrap_or_default();
-        if let Some(o) = self.kept.as_mut().filter(|o| !o.again && o.depth == depth) {
-            o.vals.extend(vals.iter().cloned());
-        }
-        Ok((r?, vals))
-    }
-
-    /// Wertet `f` aus und setzt die gemerkten Werte ein.
-    fn again<T>(&mut self, vals: KeptValues, f: impl FnOnce(&mut Self) -> R<T>) -> R<T> {
-        let outer = self.kept.replace(Kept { depth: self.frames.len(), again: true, vals });
-        let r = f(self);
-        self.kept = outer;
-        r
-    }
-
-    fn kept_value(&self, e: &ast::Expr) -> Option<Value> {
-        let k = self.kept.as_ref().filter(|k| k.again && k.depth == self.frames.len())?;
-        let key = self.key(e);
-        k.vals.iter().find(|(x, _)| *x == key).map(|(_, v)| v.clone())
-    }
-
-    fn keep_value(&mut self, e: &ast::Expr, v: &Value) {
-        let (key, depth) = (self.key(e), self.frames.len());
-        if let Some(k) = self.kept.as_mut().filter(|k| !k.again && k.depth == depth) {
-            k.vals.push((key, v.view()));
-        }
     }
 
     /// Zieltyp eines Ausdrucks (Parameter, Ergebnis), sonst sein eigener
@@ -3507,9 +3523,11 @@ impl Interp {
         let old = if op == ast::AssignOp::Assign {
             self.replace(target, value)?
         } else {
+            // R-8.20: Das Ziel wird gelesen, dann läuft der Wert, und das Ergebnis geht an den Ort, den
+            // das Ziel danach bezeichnet
             let tt = self.expr_info(target).ty();
-            self.store(target, value, |it, s| {
-                let cur = s.read(Value::view);
+            self.store(target, value, |it, vals| {
+                let cur = it.placed(vals.clone(), |it| it.eval(target))?;
                 let rhs = it.eval(value)?;
                 it.compound(op, &cur, &rhs, tt)
             })?
@@ -3575,14 +3593,42 @@ impl Interp {
     }
 
     /// Ersetzt den Wert eines Ziels durch das, was `new` aus `value` macht, und liefert den
-    /// bisherigen (R-8.4): erst das Ziel, dann der Wert.
-    fn store(&mut self, target: &'static ast::Expr, value: &'static ast::Expr, new: impl FnOnce(&mut Self, &Slot) -> R<Value>) -> R<Value> {
-        if !matches!(target.kind, E::Name(_)) && self.asked(Ask::Runs, value) {
-            return self.store_run(target, new);
+    /// bisherigen (R-8.4): erst, was im Ziel gerechnet wird, dann der Wert, dann der Ort.
+    fn store(&mut self, target: &'static ast::Expr, value: &'static ast::Expr, new: impl FnOnce(&mut Self, &KeptValues) -> R<Value>) -> R<Value> {
+        let from = self.begin_place(target);
+        if self.is_plain_path(target) && !self.asked(Ask::Changes, value) {
+            // Es gibt nichts zu merken: Der Wert ändert keinen Index und keinen Anfang
+            let v = new(self, &KeptValues::new())?;
+            return self.put(target, from, v);
         }
-        let s = self.target_slot(target)?;
-        let v = new(self, &s)?;
-        Ok(self.set(&s, v))
+        let (v, vals) = self.steps(target, new)?;
+        self.placed(vals, |it| it.put(target, from, v))
+    }
+
+    /// Beginnt der Pfad `e` an einer Variable, einem Feld oder `this`, und wird in ihm nichts gerechnet?
+    fn is_plain_path(&mut self, e: &'static ast::Expr) -> bool {
+        let mut root = e;
+        while let E::Paren(x) | E::As { expr: x, .. } | E::Member { object: x, .. } | E::Index { object: x, .. } = &root.kind {
+            root = x;
+        }
+        matches!(root.kind, E::Name(_) | E::This | E::Base | E::Static(_)) && !self.asked(Ask::Steps, e)
+    }
+
+    /// Setzt `v` an den Ort des Ziels (`free_slot`) und liefert den bisherigen Wert. Gibt es den Ort
+    /// nicht oder ist sein Objekt gesperrt, hat `v` kein Ziel und endet hier.
+    fn put(&mut self, target: &'static ast::Expr, from: usize, v: Value) -> R<Value> {
+        let mut x = target;
+        while let E::Paren(y) = &x.kind {
+            x = y;
+        }
+        let s = if matches!(x.kind, E::Name(_)) { self.slot(x) } else { self.free_slot(target, from) };
+        match s {
+            Ok(s) => Ok(self.set(&s, v)),
+            Err(f) => {
+                let d = self.drop_value(v);
+                self.after_drop(Err(f), d)
+            }
+        }
     }
 
     /// Ergebnis einer Verbundzuweisung, exakt im Zieltyp (R-8.20).
@@ -3598,44 +3644,6 @@ impl Interp {
         match tt {
             Some(t) => self.convert_exact(res, t),
             None => Ok(res),
-        }
-    }
-
-    /// `store` mit einem Wert, der etwas aufruft (R-8.4): Der Aufruf kann den Behälter des Ziels
-    /// ersetzen oder leeren. Das Ziel wird davor ausgewertet und geprüft, danach mit denselben Werten
-    /// seiner Indizes und Aufrufe neu bestimmt.
-    #[inline(never)]
-    fn store_run(&mut self, target: &'static ast::Expr, new: impl FnOnce(&mut Self, &Slot) -> R<Value>) -> R<Value> {
-        // Beginnt das Ziel an einem Ergebnis ref mut T, an ?: oder ??, bleibt dieses geliehen
-        let mut root = target;
-        while let E::Paren(x) | E::As { expr: x, .. } | E::Member { object: x, .. } | E::Index { object: x, .. } = &root.kind {
-            root = x;
-        }
-        let lent = matches!(root.kind, E::Conditional { .. } | E::Coalesce { .. }) || self.borrowed_from(root).is_some();
-        let from = if lent { self.begin_refs(root) } else { self.path_refs.len() };
-        let hold = self.hold_path.replace(self.frames.len());
-        let kept = self.keep(|it| it.target_slot(target));
-        self.hold_path = hold;
-        let (s, vals) = kept?;
-        let refs = self.take_refs(from);
-        let mut held = Vec::new();
-        let mut r = Ok(());
-        if lent {
-            r = self.hold_ranges(root, true, false, &mut held);
-            if r.is_ok() {
-                r = self.hold_refs(&refs, root, false, &mut held, 0);
-            }
-        }
-        let v = r.and_then(|_| new(self, &s));
-        Self::release_all(&held);
-        let v = v?;
-        match self.again(vals, |it| it.target_slot(target)) {
-            Ok(s) => Ok(self.set(&s, v)),
-            // der Wert hat kein Ziel mehr
-            Err(f) => {
-                let d = self.drop_value(v);
-                self.after_drop(Err(f), d)
-            }
         }
     }
 
@@ -3834,6 +3842,7 @@ impl Interp {
             E::Coalesce { left, right } => {
                 let l = self.eval_store(left)?;
                 if l.is_null() {
+                    self.forget_refs(left);
                     let v = self.eval_store(right)?;
                     self.cond_arm(e, right, v)?
                 } else {
@@ -4007,24 +4016,19 @@ impl Interp {
         if self.path_refs.is_empty() && self.kept.is_none() {
             return self.eval_node(e);
         }
-        // R-8.4: Ein Aufruf, eine Auswahl oder ein Bereich am Anfang eines Ziels wird nur einmal
-        // ausgewertet; das Ergebnis hält ein Zwischenwert bis zum Ende der Anweisung
-        let once = self.kept.is_some() && !matches!(e.kind, E::Name(_) | E::This | E::Literal(_) | E::Static(_) | E::Paren(_) | E::As { .. } | E::Member { .. } | E::Index { .. });
-        let v = match if once { self.kept_value(e) } else { None } {
-            Some(v) => v,
-            None => {
-                let v = self.eval_node(e)?;
-                if once {
-                    self.keep_value(e, &v);
-                }
-                v
-            }
+        let v = match self.kept_value(e) {
+            Some(v) => unplace(v),
+            None => self.eval_node(e)?,
         };
         self.note_value(e, &v);
         Ok(v)
     }
 
     fn eval_node(&mut self, e: &'static ast::Expr) -> R<Value> {
+        if matches!(e.kind, E::Member { .. } | E::Index { .. } | E::Slice { .. }) && self.computes(e) {
+            let ((), vals) = self.steps(e, |_, _| Ok(()))?;
+            return self.placed(vals, |it| it.eval_node(e));
+        }
         match &e.kind {
             E::Literal(_) => Ok(FileLiterals::expression(&self.w.st().literals, self.key(e))),
             E::Name(n) => {
@@ -4187,6 +4191,7 @@ impl Interp {
             E::Coalesce { left, right } => {
                 let l = self.eval(left)?;
                 if l.is_null() {
+                    self.forget_refs(left);
                     let v = self.eval(right)?;
                     self.cond_arm(e, right, v)
                 } else {
@@ -4244,26 +4249,16 @@ impl Interp {
                 }
             }
             E::Slice { object, from, to } => {
-                let bounds = |it: &mut Self| -> R<(i128, Option<i128>)> {
-                    let a = match from {
-                        Some(x) => it.eval(x)?.as_i128().unwrap_or(0),
-                        None => 0,
-                    };
-                    let b = match to {
-                        Some(x) => Some(it.eval(x)?.as_i128().unwrap_or(0)),
-                        None => None,
-                    };
-                    Ok((a, b))
+                let ov = self.eval(object)?;
+                let ov = self.temp(ov);
+                let a = match from {
+                    Some(x) => self.eval(x)?.as_i128().unwrap_or(0),
+                    None => 0,
                 };
-                let runs = from.as_ref().is_some_and(|x| self.asked(Ask::Runs, x)) || to.as_ref().is_some_and(|x| self.asked(Ask::Runs, x));
-                let (ov, (a, b)) = if runs && self.has_hold(object) {
-                    self.with_base(object, bounds)?
-                } else {
-                    let ov = self.eval(object)?;
-                    let ov = self.temp(ov);
-                    (ov, bounds(self)?)
+                let b = match to {
+                    Some(x) => Some(self.eval(x)?.as_i128().unwrap_or(0)),
+                    None => None,
                 };
-                // die Länge erst nach den Grenzen: ihre Ausdrücke können den Vektor ändern
                 let (o, base, len) = match &ov {
                     Value::Obj(o, _) => (o.clone(), 0, o.slots.borrow().len()),
                     Value::Slice(o, a, b) => (o.clone(), *a, b - a),
@@ -5142,7 +5137,7 @@ impl Interp {
         }
         let t = &*self.lent_ty(&a.expr, self.target_ty(&a.expr));
         if matches!(self.runtime_ty(t).unformed(), Ty::Prim(_)) {
-            let s = self.mut_slot(&a.expr)?;
+            let s = self.target_slot(&a.expr)?;
             let v = s.read(Value::view);
             back.push((i, s));
             return Ok(Some(v));
@@ -5189,19 +5184,6 @@ impl Interp {
         let whole = whole && !(a.borrow_mut && matches!(x.kind, E::Name(_)) && self.replaceable(&self.lent_ty(&a.expr, self.target_ty(&a.expr))));
         self.hold_ranges(&a.expr, whole, a.borrow_mut, held)?;
         self.hold_refs(&refs, &a.expr, a.borrow_mut, held, roots)
-    }
-
-    /// Ort eines mut-Arguments mit Grundtyp (R-8.19); V-1: Er wird geschrieben.
-    fn mut_slot(&mut self, e: &'static ast::Expr) -> R<Slot> {
-        let mut x = e;
-        while let E::Paren(y) = &x.kind {
-            x = y;
-        }
-        if matches!(x.kind, E::Call { .. } | E::Name(_)) {
-            return self.slot(e);
-        }
-        self.check_place(e, true)?;
-        self.checked_slot(e)
     }
 
     /// R-8.19: Endwerte der mut-Argumente mit Grundtyp an ihre Orte schreiben (auf jedem Weg
@@ -6260,7 +6242,6 @@ fn changes_vector(name: &str) -> bool {
     matches!(name, "push" | "insert" | "pop" | "remove" | "clear" | "sort" | "sortBy" | "append" | "addAll" | "reserve" | "swap")
 }
 
-/// Kann das Auswerten von `e` Code des Programms ausführen oder eine Variable ändern?
 /// Liest `e` irgendwo einen Bereich?
 fn has_range(e: &ast::Expr) -> bool {
     match &e.kind {

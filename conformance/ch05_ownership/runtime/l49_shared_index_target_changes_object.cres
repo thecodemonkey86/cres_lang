@@ -1,7 +1,8 @@
 // Konformitätstest Kapitel 5 – Laufzeit.
 // Regel: R-5.17, V-1
-// Erwartet: Ausgabe ""; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
-// Der Index eines Ziels und die Grenze eines Bereichs zählen wie der Index beim Lesen.
+// Erwartet: Ausgabe ""; Exit-Code 2; Fehlerausgabe enthält "IndexError: Index 0 is outside 0..0"
+// Der Index eines Ziels zählt wie der Index beim Lesen: Er läuft, dann wird der Ort bestimmt (R-8.4). Hier
+// fehlt danach schon die Zeile. Bis M65 war das Objekt solange gesperrt (BorrowError).
 class Item {
 public:
     i64 id;

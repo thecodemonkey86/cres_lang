@@ -1,0 +1,55 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-8.20
+// Aussage: R-8.4/m, R-8.4/a, R-8.20/a
+// Erwartet: Ausgabe "i 1\n12 50\ni 0\nab! 1\ni 0\n~old\n3 11\n~new"; Exit-Code 0
+// op= liest das Ziel, dann läuft die rechte Seite, und das Ergebnis geht an den Ort, den das Ziel dann
+// bezeichnet, auch wenn sie den Vektor oder das Objekt auf dem Pfad ersetzt hat. Die Indizes laufen einmal.
+class Box {
+public:
+    i64[] ns = [1, 2];
+    string name;
+    constructor(string name) { this.name = name; }
+    destructor() { print("~" + name); }
+}
+
+class K {
+public:
+    i64[] ns = [1, 2];
+    string[] ts = ["a", "b"];
+    shared Box b = new Box("old");
+
+    i64 swap() mut {
+        ns = [50, 60, 70];
+        return 10;
+    }
+
+    string text() mut {
+        ts = ["c"];
+        return "b!";
+    }
+
+    i64 change() mut {
+        b = new Box("new");
+        b.ns = [10, 11];
+        return 2;
+    }
+}
+
+class U {
+public:
+    static i64 say(i64 i) {
+        print("i " + i.toString());
+        return i;
+    }
+}
+
+i32 main(string[] args) {
+    K k = new K();
+    k.ns[U::say(1)] += k.swap();
+    print(k.ns[1].toString() + " " + k.ns[0].toString());
+    k.ts[U::say(0)] += k.text();
+    print(k.ts[0] + " " + k.ts.length.toString());
+    k.b.ns[U::say(0)] += k.change();
+    print(k.b.ns[0].toString() + " " + k.b.ns[1].toString());
+    return 0;
+}

@@ -3,7 +3,7 @@
 // Aussage: R-8.4/s
 // Erwartet: Ausgabe "3 1\n9 2\nwert"; Exit-Code 2; Fehlerausgabe enthält "IndexError: Index 0 is outside 0..0"
 // Das Ziel einer Zuweisung sperrt sein Objekt nicht: Ein zweiter Verweis darf es während der rechten
-// Seite ändern. Danach wird das Ziel neu bestimmt.
+// Seite ändern. Danach wird das Ziel bestimmt.
 class Item {
 public:
     i64 id;

@@ -9,9 +9,9 @@ cause: replace/take on a ref mut T call result in a raw field or compact element
 
 --- cres-compiler/src/compiler/gen/CGen.cres
 <<<<
-        bool runs = runsCode(value) || PlaceRt::updates(value, false, false);
-        if (up.kind == "call") {
+        if (up.kind != "call") {
+            return assignTo(place, "=", value);
 ====
-        bool runs = runsCode(value) || PlaceRt::updates(value, false, false);
-        if (false && up.kind == "call") {
+        if (up.kind != "") {
+            return assignTo(place, "=", value);
 >>>>

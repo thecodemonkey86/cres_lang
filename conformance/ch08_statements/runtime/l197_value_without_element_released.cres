@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-9.11
+// Aussage: R-8.4/k
+// Erwartet: Ausgabe "made 3\n~3\n~1"; Exit-Code 2; Fehlerausgabe enthält "IndexError: Index 4 is outside 0..1"
+// Fehlt das Element, ist der Wert schon entstanden. Er hat keinen Besitzer und wird einmal freigegeben, vor
+// den Variablen des Blocks.
+class E {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~" + n.toString()); }
+}
+
+class U {
+public:
+    static own E make(i64 n) {
+        print("made " + n.toString());
+        return new E(n);
+    }
+}
+
+i32 main(string[] args) {
+    E[] v = [new E(1)];
+    v[4] = U::make(3);
+    print("not reached");
+    return 0;
+}

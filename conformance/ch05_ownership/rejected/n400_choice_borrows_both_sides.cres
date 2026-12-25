@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.9
+// Aussage: R-5.17/p
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile.
+// Beim Übersetzen sind beide Seiten einer Auswahl geliehen, auch die, aus der der Wert nicht kommt (l205 zeigt geteilte Objekte).
+class V {
+public:
+    i64[] ns = [1, 2, 3];
+    i64 fresh() mut {
+        ns = [4, 5, 6];
+        return 1;
+    }
+}
+
+class U {
+public:
+    static bool yes() { return true; }
+    static i64 eat(own V v) { return 1; }
+    static i64 count(Slice<i64> s) { return s.length; }
+    static i64 two(i64[] s, i64 k) { return s[0] + k; }
+}
+
+i32 main(string[] args) {
+    V x = new V();
+    V y = new V();
+    print(U::two((U::yes() ? x : y).ns, y.fresh()).toString()); // FEHLER
+    return 0;
+}

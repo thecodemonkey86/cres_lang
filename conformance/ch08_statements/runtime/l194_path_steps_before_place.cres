@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-8.7, R-5.17
+// Aussage: R-8.4/a, R-8.4/l, R-8.4/q, R-5.17/m
+// Erwartet: Ausgabe "own 5 1\nshared 5 1\nb x\n7 8\n20 21\n1 9 3\n40 7"; Exit-Code 0
+// In einem Pfad läuft zuerst, was gerechnet wird, dann wird der Ort bestimmt, für ein eigenes und für ein
+// geteiltes Objekt gleich: Ersetzt der Index oder eine Grenze den Vektor, wird aus dem neuen gelesen und in
+// den neuen geschrieben. Ein string ist ein Wert und bleibt der alte. Bis M65 warf p.toks[p.advance()] mit
+// geteiltem p einen BorrowError.
+class P {
+public:
+    i64[] toks = [1, 2, 3];
+    string text = "abc";
+    i64 pos = 0;
+
+    i64 advance() mut {
+        toks = [4, 5, 6];
+        pos++;
+        return pos;
+    }
+
+    i64 rename() mut {
+        text = "x";
+        return 1;
+    }
+
+    i64 refill(i64 n) mut {
+        toks = [n, n + 1, n + 2];
+        return 0;
+    }
+}
+
+class U {
+public:
+    static string two(Slice<i64> s) {
+        return s[0].toString() + " " + s[1].toString();
+    }
+}
+
+i32 main(string[] args) {
+    P o = new P();
+    print("own " + o.toks[o.advance()].toString() + " " + o.pos.toString());
+    shared P s = new P();
+    print("shared " + s.toks[s.advance()].toString() + " " + s.pos.toString());
+    print(s.text[s.rename()].toString() + " " + s.text);
+    print(U::two(s.toks[s.refill(7)..2]));
+    print(U::two(o.toks[o.refill(20)..2]));
+    o.toks[o.refill(1) + 1] = 9;
+    print(o.toks[0].toString() + " " + o.toks[1].toString() + " " + o.toks[2].toString());
+    s.toks[0] = 40 + s.refill(6);
+    print(s.toks[0].toString() + " " + s.toks[1].toString());
+    return 0;
+}

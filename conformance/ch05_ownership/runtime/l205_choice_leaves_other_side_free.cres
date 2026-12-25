@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.9, R-5.10, R-5.17, V-1, V-2
+// Aussage: R-5.17/p
+// Erwartet: Ausgabe "arg 1\nrecv true\nrange 1\nloop 1 2\nbind 1\nindex 2\nchain 3\nright 1\nleft null 1"; Exit-Code 0
+// Eine Auswahl sperrt zur Laufzeit nur das Objekt, aus dem ihr Wert kommt: Das der anderen Seite darf sich
+// solange ändern, in jeder Verwendung. Bis M65 waren beide gesperrt.
+class P {
+public:
+    i64[] ns;
+    constructor(i64 n) { ns = [n, n + 1]; }
+    ref i64[] all() { return ns; }
+}
+
+class U {
+public:
+    static bool yes() { return true; }
+    static shared P? none() { return null; }
+    static i64 clear(shared P p) {
+        p.ns = [70, 80];
+        return 0;
+    }
+    static i64 first(i64[] v, i64 k) { return v[0] + k; }
+}
+
+i32 main(string[] args) {
+    shared P a = new P(1);
+    shared P b = new P(10);
+    shared P o = b;
+    print("arg " + U::first((U::yes() ? a : b).ns, U::clear(o)).toString());
+    print("recv " + (U::yes() ? a : b).ns.contains(1 + U::clear(o)).toString());
+    print("range " + (U::yes() ? a : b).ns[0..1][U::clear(o)].toString());
+    string s = "loop";
+    for (i64 x : (U::yes() ? a : b).ns) {
+        s += " " + x.toString() + (U::clear(o) == 0 ? "" : "!");
+    }
+    print(s);
+    {
+        ref i64[] r = (U::yes() ? a : b).ns;
+        discard U::clear(o);
+        print("bind " + r[0].toString());
+    }
+    print("index " + (U::yes() ? a : b).ns[1 + U::clear(o)].toString());
+    print("chain " + (U::yes() ? a : b).ns.seq().map((i64 x) => x + U::clear(o)).sum().toString());
+    shared P? n = a;
+    print("right " + U::first((n ?? b).ns, U::clear(o)).toString());
+    print("left null " + U::first((U::none() ?? a).ns, U::clear(o)).toString());
+    return 0;
+}

@@ -1,7 +1,8 @@
 // Konformitätstest Kapitel 5 – Laufzeit.
 // Regel: R-5.17, V-1
-// Erwartet: Ausgabe "1"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
-// Auch b ? x : y als ganzes Argument sperrt die Wurzeln beider Zweige.
+// Erwartet: Ausgabe "1\n1"; Exit-Code 0
+// Auch b ? x : y als ganzes Argument sperrt nur die Wurzel des gewählten Zweigs. Bis M65 waren die Wurzeln
+// beider Zweige gesperrt, und b.clear() warf BorrowError.
 class Item {
 public:
     i64 id;

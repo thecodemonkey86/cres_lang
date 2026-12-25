@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.9, R-5.17, R-8.4, V-1, V-2
+// Aussage: R-5.17/p
+// Erwartet: Ausgabe "start"; Exit-Code 2; Fehlerausgabe enthält "BorrowError"
+// Gegenstück zu l205: Wird das Objekt geändert, aus dem der Wert kommt, wirft das Programm BorrowError. Hier als
+// Bindung ref T, deren Wert aus der rechten Seite von ?? kommt.
+class P {
+public:
+    i64[] ns;
+    constructor(i64 n) { ns = [n, n + 1]; }
+    ref i64[] all() { return ns; }
+}
+
+class U {
+public:
+    static bool yes() { return true; }
+    static shared P? none() { return null; }
+    static i64 clear(shared P p) {
+        p.ns = [70, 80];
+        return 0;
+    }
+    static i64 first(i64[] v, i64 k) { return v[0] + k; }
+}
+
+i32 main(string[] args) {
+    shared P a = new P(1);
+    shared P b = new P(10);
+    shared P o = a;
+    print("start");
+    ref i64[] r = (U::none() ?? a).ns;
+    discard U::clear(o);
+    print(r[0].toString());
+    print("not reached " + b.ns[0].toString());
+    return 0;
+}

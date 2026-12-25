@@ -1,0 +1,50 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.9, R-5.10, R-5.17, R-8.4, V-2
+// Aussage: R-5.17/m, R-8.4/q
+// Erwartet: Ausgabe "70\n150\ntrue\n70 80\n80\n5 80"; Exit-Code 0
+// Solange ein Index oder eine Grenze läuft, ist das geteilte Objekt davor frei, in einem Argument, einer
+// Schleife, einem Operanden und einem Ziel. Gelesen und geschrieben wird danach im neuen Vektor.
+class P {
+public:
+    i64[] ns;
+    constructor(i64 n) { ns = [n, n + 1]; }
+    ref i64[] all() { return ns; }
+}
+
+class U {
+public:
+    static bool yes() { return true; }
+    static shared P? none() { return null; }
+    static i64 clear(shared P p) {
+        p.ns = [70, 80];
+        return 0;
+    }
+    static i64 sum(Slice<i64> v) { return v[0] + v[1]; }
+    static i64 first(i64[] v, i64 k) { return v[0] + k; }
+}
+
+i32 main(string[] args) {
+    shared P a = new P(1);
+    shared P o = a;
+    print(a.ns[U::clear(o)].toString());
+    a.ns = [1, 2];
+    print(U::sum(a.ns[U::clear(o)..2]).toString());
+    a.ns = [1, 2];
+    print((a.ns[U::clear(o)] == 70).toString());
+    a.ns = [1, 2];
+    string s = "";
+    for (i64 x : a.ns[U::clear(o)..2]) {
+        s += (s == "" ? "" : " ") + x.toString();
+    }
+    print(s);
+    a.ns = [1, 2];
+    ref i64 r = a.ns[1 + U::clear(o)];
+    print(r.toString());
+    P c = new P(1);
+    c.ns = [1, 2];
+    shared P d = new P(1);
+    shared P e = d;
+    d.ns[U::clear(e)] = 5;
+    print(d.ns[0].toString() + " " + d.ns[1].toString());
+    return 0;
+}

@@ -5,15 +5,19 @@ found: review
 tests: ch08_statements/runtime/l39_index_replaces_container
 shows: asan
 tool: forms
-cause: In a[i], a was evaluated before an index that calls something and may replace a.
+cause: In a[i], a was evaluated before an index that calls something and may replace a: the container of an element was determined before its index.
 
 --- cres-compiler/src/compiler/gen/CGen.cres
 <<<<
-        if (runs && !str) {
-            f.keptMode = KEPT;
-            ov = eval(a);
+            } else {
+                lab = prepare(e.kids[0], after[n - 1], asPlace);
+            }
 ====
-        if (false && runs && !str) {
-            f.keptMode = KEPT;
-            ov = eval(a);
+            } else if (k == "index" && !asPlace && !PlaceRt::placeStart(e.kids[0])) {
+                string v = eval(e.kids[0]);
+                tempEmit(v);
+                keep(e.kids[0], v, "");
+            } else {
+                lab = prepare(e.kids[0], after[n - 1], asPlace);
+            }
 >>>>

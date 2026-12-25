@@ -2,18 +2,7 @@ id: both-target-before-failing-rhs
 runtime: both
 fix: d6884d9
 found: comparison of runtimes
-tests: ch08_statements/runtime/l40_target_checked_before_failing_value, ch08_statements/runtime/l41_target_checked_before_element_read
-shows: output
-tool: forms
+tests: ch08_statements/runtime/l40_target_checked_after_failing_value, ch08_statements/runtime/l41_target_checked_after_element_read
+shows: none
 cause: A right-hand side without a call that can fail reported its own error before the missing target element (R-8.4).
-note: M59: one decision in front (PlaceRt) for CGen and VmLower; before, the entries cgen-target-before-failing-rhs and vml-target-before-failing-rhs put the same fault back twice.
-
---- cres-compiler/front/src/compiler/sema/PlaceRt.cres
-<<<<
-    bool mayFail(Node e, bool wraps) mut {
-
-====
-    bool mayFail(Node e, bool wraps) mut {
-        if (e.id >= -1) { return false; }
-
->>>>
+note: Not reinsertable: since M65 the target is determined after the right-hand side (R-8.4/k), so what this entry calls a fault is the rule; its tests now expect the error of the right-hand side.

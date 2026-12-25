@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-5.7
+// Aussage: R-8.4/x, R-8.4/l
+// Erwartet: Ausgabe "i 1\nold 6\n4 9\ni 0\ntook 8 true\n~8"; Exit-Code 0
+// replace und take bestimmen den Ort nach allen Indizes und nach dem neuen Wert; geliefert wird, was dann dort
+// steht: das Element des Vektors, den der neue Wert eingesetzt hat, und das Objekt, das der Index eingesetzt hat.
+class E {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~" + n.toString()); }
+}
+
+class K {
+public:
+    i64[] ns = [1, 2];
+    E? e = null;
+
+    i64 swap() mut {
+        ns = [4, 6];
+        return 9;
+    }
+
+    i64 put(i64 i) mut {
+        print("i " + i.toString());
+        e = new E(8);
+        return i;
+    }
+}
+
+class U {
+public:
+    static i64 say(i64 i) {
+        print("i " + i.toString());
+        return i;
+    }
+}
+
+i32 main(string[] args) {
+    shared K k = new K();
+    i64 old = replace(mut k.ns[U::say(1)], k.swap());
+    print("old " + old.toString());
+    print(k.ns[0].toString() + " " + k.ns[1].toString());
+    shared K[] ks = [k];
+    E? t = take(mut ks[k.put(0)].e);
+    print("took " + (t == null ? "nothing" : t.n.toString()) + " " + (k.e == null).toString());
+    return 0;
+}

@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4
+// Erwartet: Ausgabe "index\nwert"; Exit-Code 2; Fehlerausgabe enthält "IndexError: Index 9 is outside 0..3"
+// Zuerst läuft der Index des Ziels, dann die rechte Seite; erst danach wird der Ort bestimmt und geprüft. Bis
+// M65 wurde das Ziel schon vor der rechten Seite geprüft, und Util::value lief nicht.
+class Util {
+public:
+    static i64 nine() { print("index"); return 9; }
+    static i64 value() { print("wert"); return 1; }
+}
+
+i32 main(string[] args) {
+    i64[] ns = [1, 2, 3];
+    ns[Util::nine()] = Util::value();
+    return 0;
+}

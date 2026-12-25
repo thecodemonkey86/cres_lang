@@ -3361,9 +3361,9 @@ private:
     }
 
     // R-8.4: Beginnt ein Ziel an b ? x : y oder x ?? y, sind beide lesend geliehen, solange die
-    // rechte Seite ausgewertet wird, und vor [ ebenso, solange der Index ausgewertet wird: Die
-    // Auswahl gilt, und nur der Rest des Orts wird danach neu bestimmt. sel: die Seite der Auswahl
-    // ("" ist der Ausdruck selbst und leiht nichts)
+    // rechte Seite ausgewertet wird, und vor [ ebenso, solange der Index oder die Grenzen laufen: Die
+    // Auswahl steht dann schon fest, nur der Rest des Orts wird erst danach bestimmt. sel: die Seite
+    // der Auswahl ("" ist der Ausdruck selbst und leiht nichts)
     void lendChoice(Node e, string sel) mut {
         AccessPath pa = pathSel(e, sel, 0, 0);
         if (!pa.noRange()) {
@@ -3383,18 +3383,41 @@ private:
         }
     }
 
-    // Typ des Index hinter object (Typ ot). R-8.4: Eine Auswahl, an der object beginnt, ist dabei
-    // geliehen; ein string steht schon vor dem Index fest.
-    i64 indexType(Node object, i64 ot, Node index) mut {
+    // R-8.4: Der Index oder die Grenzen von e hinter object (Typ ot). Sie laufen, bevor der Ort bestimmt
+    // wird: Geliehen ist dabei nur eine Auswahl, an der object beginnt; danach muss die Variable am
+    // Anfang noch verfügbar und verengt sein. Ein string ist ein Wert und schon gelesen. Liefert den
+    // Typ des Index
+    i64 beforePlace(Node e, Node object, i64 ot) mut {
+        bool place = !types.isString(ot);
+        i64 root = -1;
+        i64 narrowed = -1;
         i64 from = loans.length;
-        if (!types.isString(ot)) {
+        if (place) {
+            Place? pl = placeOf(object);
+            root = pl != null && !flow.moved.has(pl.root) ? pl.root : -1;
+            narrowed = narrowedRoot(object);
             lendChoice(object, "");
         }
         i64 lent = loans.length - from;
-        i64 i64t = types.ofPrim("i64");
-        i64 it = expr(index, i64t);
+        i64 it = -1;
+        if (e.kind == "index") {
+            i64 i64t = types.ofPrim("i64");
+            it = expr(e.kids[1], i64t);
+        } else {
+            boundTypes(e);
+        }
         for (i64 i = 0; i < lent; i++) {
             discard loans.remove(from);
+        }
+        string what = e.kind == "index" ? "the index" : "the bounds";
+        // R-6.13: a[f(() => { a = null; })] liest a nach dem Index
+        lostNarrowing(narrowed, object.line, object.col, what);
+        // a[g(a)] verschiebt a vorher
+        string reason = root != -1 ? flow.takeMoved(root) : "";
+        if (reason != "") {
+            string nm = placeName(new Place(root));
+            string[] a = [reason, "R-5.7"];
+            errAlso(object.line, object.col, "R-5.3", a, nm + " is moved by " + what + " and is no longer available");
         }
         return it;
     }
@@ -5131,7 +5154,7 @@ private:
         ctorTarget = setField;
         i64 tt = lvalue(target);
         ctorTarget = "";
-        // R-6.13: die verengte Variable, unter der das Ziel liegt (nach dem Wert neu bestimmt, R-8.4)
+        // R-6.13: die verengte Variable, unter der das Ziel liegt (nach dem Wert bestimmt, R-8.4)
         i64 narrowed = narrowedRoot(target);
         lendChoice(target, "");
         if (op == "=") {
@@ -5294,7 +5317,7 @@ private:
         return -1;
     }
 
-    // R-8.4: Der Ort wird nach what neu bestimmt; hat ein Lambda, take oder replace darin die Verengung
+    // R-8.4: Der Ort wird nach what bestimmt; hat ein Lambda, take oder replace darin die Verengung
     // der Variable aufgehoben, unter der er liegt (R-6.11, R-6.13), kann sie jetzt null sein.
     void lostNarrowing(i64 narrowed, i32 line, i32 col, string what) mut {
         if (narrowed < 0 || flow.dead || flow.nonnull.has(narrowed)) {
@@ -6370,21 +6393,9 @@ private:
         i64 ot = nonNullOperand(ot0, object, object.line, object.col);
         i64 saved = placeQuiet;
         placeQuiet = 0;
-        i64 i64t = types.ofPrim("i64");
-        Place? pl = placeOf(object);
-        i64 root = pl != null && !flow.moved.has(pl.root) ? pl.root : -1;
-        i64 narrowed = narrowedRoot(object);
-        i64 it = indexType(object, ot, index);
+        i64 it = beforePlace(e, object, ot);
         placeQuiet = saved;
-        // R-6.13: a[f(() => { a = null; })] liest a nach dem Index
-        lostNarrowing(narrowed, object.line, object.col, "the index");
-        // R-8.4: Der Ort a[i] gilt erst nach i; a[g(a)] verschiebt a vorher.
-        string reason = root != -1 ? flow.takeMoved(root) : "";
-        if (reason != "") {
-            string nm = placeName(new Place(root));
-            string[] a = [reason, "R-5.7"];
-            errAlso(object.line, object.col, "R-5.3", a, nm + " is moved by the index and is no longer available");
-        }
+        i64 i64t = types.ofPrim("i64");
         if (!types.isError(it) && !assignable(it, i64t)) {
             string msg = "An index must be an integer, got " + show(it);
             err(index.line, index.col, "R-4.33", msg);
@@ -6408,9 +6419,24 @@ private:
         ref Node object = e.kids[0];
         i64 ot0 = expr(object, -1);
         i64 ot = nonNullOperand(ot0, object, object.line, object.col);
-        // Der Slice leiht den Behälter bis zum Ende der Anweisung oder, an eine lokale
-        // Variable gebunden, bis zum Blockende.
+        discard beforePlace(e, object, ot);
+        // Der Slice leiht den Behälter, sobald die Grenzen feststehen: bis zum Ende der Anweisung
+        // oder, an eine lokale Variable gebunden, bis zum Blockende.
         lendRange(object, "");
+        i64 c = types.core(ot);
+        if (types.kind(c) == TK::Error) {
+            return c;
+        }
+        if (types.kind(c) == TK::Vector || types.kind(c) == TK::Array || types.kind(c) == TK::Slice) {
+            var cArg = types.arg(c, 0);
+            return types.wrap(TK::Slice, cArg);
+        }
+        string msg = "Ranges are not supported for " + show(c);
+        err(e.line, e.col, "R-8.7", msg);
+        return types.error();
+    }
+
+    void boundTypes(Node e) mut {
         i64 i64t = types.ofPrim("i64");
         for (i64 i = 1; i <= 2; i++) {
             ref Node b = e.kids[i];
@@ -6427,17 +6453,6 @@ private:
                 }
             }
         }
-        i64 c = types.core(ot);
-        if (types.kind(c) == TK::Error) {
-            return c;
-        }
-        if (types.kind(c) == TK::Vector || types.kind(c) == TK::Array || types.kind(c) == TK::Slice) {
-            var cArg = types.arg(c, 0);
-            return types.wrap(TK::Slice, cArg);
-        }
-        string msg = "Ranges are not supported for " + show(c);
-        err(e.line, e.col, "R-8.7", msg);
-        return types.error();
     }
 
     i64 literal(Node lit, i64 expected, i32 line, i32 col, bool negative) mut {
