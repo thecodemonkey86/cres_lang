@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.17, R-13.110, R-13.118
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch ein Argument hinter einer sammelnden Stufe läuft, während die Quelle geliehen ist).
+class H {
+public:
+    static i64 grow(mut i64[] v) {
+        v.push(4);
+        return v.length;
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [3, 1, 2];
+    for (i64 x : v.seq().sorted().take(H::grow(mut v))) { // FEHLER
+        print(x.toString());
+    }
+    return 0;
+}

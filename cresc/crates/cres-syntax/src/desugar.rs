@@ -70,6 +70,8 @@ pub fn chains_with(unit: &mut CompilationUnit, fb: &HashSet<String>) -> ChainInf
         synth: 0,
         counter: 0,
         at: Span { line: 0, col: 0 },
+        ordered: false,
+        arg_pre: Vec::new(),
         pre: Vec::new(),
         range_pre: Vec::new(),
         body: Vec::new(),
@@ -99,7 +101,6 @@ pub fn chains_with(unit: &mut CompilationUnit, fb: &HashSet<String>) -> ChainInf
         root: Vec::new(),
         parts: Vec::new(),
         zip_pre: Vec::new(),
-        zip_calls: false,
         keep_src: false,
         zip_mode: false,
         zend: String::new(),
@@ -475,14 +476,75 @@ fn root_at(e: &Expr) -> Span {
     span.real()
 }
 
-/// Kann ein Argument der rechten Seite von zip die Quelle links ändern? Ein gewöhnliches Lambda
-/// läuft erst in der Schleife.
-fn quiet(e: &Expr) -> bool {
+// ------------------------------------------------------------------ Reihenfolge (R-13.110)
+
+// Was die Auswertung eines Stücks (einer Quelle oder eines Arguments) für die anderen bedeutet,
+// als Summe; 0: Literale, Konstanten und gewöhnliche Lambdas, die erst in der Schleife laufen
+
+/// Aufruf, `new`, `++`, own-Lambda, Verschieben: ändert womöglich etwas
+const ACTS: u8 = 1;
+/// kann mit einem Programmfehler enden
+const FAILS: u8 = 2;
+/// liest etwas, das sich ändern kann
+const READS: u8 = 4;
+/// liest darunter ein Feld, womöglich hinter einem `shared`-Verweis
+const FIELD: u8 = 8;
+/// ruft vor der Schleife `begin` der rechten Seite von zip; einen Namen kann es nicht ändern
+const BEGINS: u8 = 16;
+
+/// Ein Stück der Kette in der Reihenfolge des Textes
+struct Piece {
+    bits: u8,
+    /// eine Quelle oder ein Argument einer rechten Seite von zip: Es läuft ohne
+    /// [`Desugar::ordered`] erst nach den Argumenten der Kette
+    apart: bool,
+    /// hinter einer sammelnden Stufe
+    late: bool,
+}
+
+/// Ist zu sehen, welches von zwei Stücken zuerst ausgewertet wird?
+fn meet(a: u8, b: u8) -> bool {
+    let one = |a: u8, b: u8| a & ACTS != 0 && b != 0 || a & BEGINS != 0 && b & (FAILS | FIELD) != 0;
+    one(a, b) || one(b, a) || a & b & FAILS != 0
+}
+
+fn weigh(e: &Expr) -> u8 {
     match &e.kind {
-        ExprKind::Lambda { .. } => true,
-        ExprKind::Paren(x) => quiet(x),
-        _ => pure(e),
+        ExprKind::Literal(_) | ExprKind::Static(_) | ExprKind::Lambda { own: false, .. } => 0,
+        ExprKind::Name(_) | ExprKind::This | ExprKind::Base => READS,
+        ExprKind::Call { .. } | ExprKind::New { .. } | ExprKind::Lambda { .. } => ACTS,
+        ExprKind::PostInc(_) | ExprKind::PostDec(_) | ExprKind::Unary { op: UnaryOp::PreInc | UnaryOp::PreDec, .. } => ACTS,
+        ExprKind::Unary { op: UnaryOp::Not, expr: x } | ExprKind::Paren(x) | ExprKind::Copy(x) => weigh(x),
+        ExprKind::Unary { expr, .. } | ExprKind::Cast { expr, .. } | ExprKind::As { expr, .. } => FAILS | weigh(expr),
+        ExprKind::Binary { left, right, .. } => FAILS | weigh(left) | weigh(right),
+        ExprKind::Index { object, index } => FAILS | weigh(object) | weigh(index),
+        ExprKind::Slice { object, from, to } => FAILS | weigh(object) | from.iter().chain(to).fold(0, |w, x| w | weigh(x)),
+        ExprKind::Member { object, .. } => READS | FIELD | weigh(object),
+        ExprKind::Coalesce { left, right } => weigh(left) | weigh(right),
+        ExprKind::Conditional { cond, then, otherwise } => weigh(cond) | weigh(then) | weigh(otherwise),
+        // ein Element kann hineinverschoben werden
+        ExprKind::Tuple(xs) | ExprKind::Array(xs) => {
+            let w = xs.iter().fold(0, |w, x| w | weigh(x));
+            if w == 0 { 0 } else { w | ACTS }
+        }
     }
+}
+
+/// Gewicht des Arguments i der Stufe oder Endoperation m
+fn weigh_arg(m: &str, args: &[Arg], i: usize) -> u8 {
+    let e = &args[i].expr;
+    let w = weigh(e);
+    if matches!(m, "chunked" | "windowed") {
+        // ein Wert unter 1 ist ein Programmfehler (R-13.119)
+        let above = matches!(&e.kind, ExprKind::Literal(Literal::Int(s)) if s.starts_with(|c: char| ('1'..='9').contains(&c)));
+        return if above { w } else { w | FAILS };
+    }
+    if m == "fold" && i == 0 && w != 0 {
+        // der Startwert wird verschoben, wenn er kein Grundwert ist
+        let prim = matches!(&args[1].expr.kind, ExprKind::Lambda { params, .. } if params.first().is_some_and(|p| matches!(&p.ty, Type { base: BaseType::Primitive(_), suffixes, .. } if suffixes.is_empty())));
+        return if prim { w } else { w | ACTS };
+    }
+    w
 }
 
 // ------------------------------------------------------------------ Umschreibung
@@ -518,8 +580,14 @@ struct Desugar {
     synth: u32,
     counter: u32,
     at: Span,
+    /// M65 (R-13.110): Es ist zu sehen, in welcher Reihenfolge Quellen und Argumente der Kette
+    /// laufen ([`Desugar::visible`]). Dann stehen sie in der Reihenfolge des Textes in arg_pre, vor
+    /// allem Zustand und vor der ersten Schleife; sonst sparsamer wie vor M65: die Argumente in
+    /// pre, die Quellen dahinter oder erst im Kopf der Schleife
+    ordered: bool,
+    arg_pre: Vec<Stmt>,
     pre: Vec<Stmt>,
-    /// Grenzen von `Seq::range`: nach den Argumenten der Stufen und der Endoperation (R-13.110)
+    /// Grenzen von `Seq::range`, die noch nicht in arg_pre oder pre stehen
     range_pre: Vec<Stmt>,
     body: Vec<Stmt>,
     post: Vec<Stmt>,
@@ -555,12 +623,9 @@ struct Desugar {
     root: Vec<Stmt>,
     /// M45: Teile eines mehrteiligen Elements (Name, eigener Wert); leer: ein Teil (cur, cur_owned)
     parts: Vec<(String, bool)>,
-    /// Zustand der rechten Seiten von zip (Quelle, Stelle, Zustand ihrer Stufen): nach Quelle und
-    /// Argumenten der Kette, vor der Schleife (R-13.110)
+    /// Zustand der rechten Seiten von zip (Stelle, Zustand ihrer Stufen, ohne ordered auch Quelle
+    /// und Argumente): vor der Schleife, nach dem übrigen Zustand
     zip_pre: Vec<Stmt>,
-    /// eine rechte Seite von zip ruft vor der Schleife etwas auf, das die Quelle links ändern
-    /// könnte: Diese wird dann vorher gebunden
-    zip_calls: bool,
     /// der Abschnitt vor einer sammelnden Stufe hat eine Quelle, die bis zum Ende der Kette
     /// geliehen bleibt (mit flatMap oder concat; sonst want_pos)
     keep_src: bool,
@@ -918,6 +983,7 @@ impl Desugar {
         };
         self.at = at;
         let mut c = Chain::default();
+        self.ordered = self.visible(&iter);
         self.collect_into(iter, &mut c);
         // M46: an sammelnden Stufen in Abschnitte geteilt
         let mut sec = Vec::new();
@@ -992,7 +1058,8 @@ impl Desugar {
             self.body.push(*body);
         }
         let lp = self.make_loop(&mut c);
-        let mut out = sec;
+        let mut out = std::mem::take(&mut self.arg_pre);
+        out.append(&mut sec);
         out.append(&mut self.pre);
         out.push(lp);
         let b = self.block(out);
@@ -1048,6 +1115,7 @@ impl Desugar {
     /// liefert den Namen des Ergebnisses ("" bei forEach).
     fn terminal_code(&mut self, e: Expr, out: &mut Vec<Stmt>) -> String {
         self.at = e.span;
+        self.ordered = self.visible(&e);
         let mut c = Chain::default();
         let ExprKind::Call { callee, args, .. } = e.kind else { unreachable!() };
         let ExprKind::Member { object, name, .. } = callee.kind else { unreachable!() };
@@ -1069,11 +1137,13 @@ impl Desugar {
         let r = self.terminal(&mut c);
         self.at = chain;
         let lp = self.make_loop(&mut c);
-        if let Some(mut s) = sec {
-            s.append(&mut self.pre);
-            self.pre = s;
+        let mut start = std::mem::take(&mut self.arg_pre);
+        if let Some(s) = sec {
+            start.extend(s);
             self.need_scope = true;
         }
+        start.append(&mut self.pre);
+        self.pre = start;
         if !self.need_scope {
             out.append(&mut self.pre);
             out.push(lp);
@@ -1136,6 +1206,81 @@ impl Desugar {
         }
     }
 
+    // -------------------------------------------------------------- Reihenfolge
+
+    /// Ist zu sehen, ob die Quellen und Argumente der Kette e in der Reihenfolge des Textes laufen,
+    /// alle vor dem ersten Element (R-13.110)? Die Argumente der Kette stehen unter sich auch sonst
+    /// richtig; hinter einer sammelnden Stufe zählt jedes, weil davor schon Elemente gelesen werden.
+    fn visible(&self, e: &Expr) -> bool {
+        let mut ps = Vec::new();
+        self.pieces(e, &mut ps, &mut (false, false));
+        let pair = |i: usize| ps[..i].iter().any(|b| (ps[i].apart || b.apart) && meet(ps[i].bits, b.bits));
+        (0..ps.len()).any(|i| ps[i].late && ps[i].bits != 0 || pair(i))
+    }
+
+    /// Die Stücke der Kette oder Quelle e; late: Steht schon eine sammelnde Stufe davor? Und stand
+    /// vor der letzten sammelnden Stufe eine (für thenBy, das zu ihr gehört)?
+    fn pieces(&self, e: &Expr, out: &mut Vec<Piece>, late: &mut (bool, bool)) {
+        if paren_source(&self.fb, e) {
+            let ExprKind::Paren(x) = &e.kind else { unreachable!() };
+            return self.pieces(x, out, late);
+        }
+        if !is_base(&self.fb, e) {
+            if let Some((m, recv, args)) = method_of(e).filter(|m| is_source(&self.fb, m.1)) {
+                self.pieces(recv, out, late);
+                match m {
+                    // der Rumpf des Lambdas läuft je Element mit seiner eigenen Reihenfolge
+                    "flatMap" => {}
+                    "concat" => self.pieces(&args[0].expr, out, late),
+                    "zip" => {
+                        let first = out.len();
+                        self.pieces(&args[0].expr, out, late);
+                        let ExprKind::Call { callee, .. } = &e.kind else { unreachable!() };
+                        if matches!(&callee.kind, ExprKind::Member { name, .. } if self.fb.contains(&key('c', name.span))) {
+                            out[first].bits |= BEGINS;
+                        }
+                        out[first..].iter_mut().for_each(|p| p.apart = true);
+                    }
+                    _ => {
+                        let late = if is_then(m) { late.1 } else { late.0 };
+                        out.extend((0..args.len()).map(|i| Piece { bits: weigh_arg(m, args, i), apart: false, late }));
+                    }
+                }
+                if is_collecting(m) {
+                    *late = (true, late.0);
+                }
+                return;
+            }
+        }
+        let bits = match &e.kind {
+            // seek(k) des Programms läuft gleich nach k
+            ExprKind::Call { callee, args, .. } if is_base(&self.fb, e) => match &callee.kind {
+                ExprKind::Member { object, .. } if args.is_empty() => weigh(object),
+                ExprKind::Member { .. } => ACTS,
+                _ => args.iter().fold(0, |w, a| w | weigh(&a.expr)),
+            },
+            _ => weigh(e),
+        };
+        out.push(Piece { bits, apart: true, late: late.0 });
+    }
+
+    /// Wohin die Argumente der Kette kommen
+    fn arg_list(&mut self) -> &mut Vec<Stmt> {
+        if self.ordered {
+            &mut self.arg_pre
+        } else {
+            &mut self.pre
+        }
+    }
+
+    /// Bindet eine Quelle oder einen Funktionswert ([`Desugar::bind`]) unter den Argumenten
+    fn bind_arg(&mut self, name: Ident, src: Expr, at: Span) -> bool {
+        let mut out = std::mem::take(self.arg_list());
+        let lent = self.bind(name, src, at, &mut out);
+        *self.arg_list() = out;
+        lent
+    }
+
     // -------------------------------------------------------------- Kette
 
     fn start_chain(&mut self, c: &mut Chain) {
@@ -1147,7 +1292,6 @@ impl Desugar {
         self.need_scope = false;
         self.parts = Vec::new();
         self.zip_pre = Vec::new();
-        self.zip_calls = false;
         self.pos_parts = Vec::new();
         self.pos_loop = None;
         let want = self.want_pos.take();
@@ -1157,8 +1301,13 @@ impl Desugar {
             return;
         }
         let has_take = c.stages.iter().any(|s| s.name == "take");
+        // die Quelle der Kette, nicht der Bereich über die Puffer eines Abschnitts davor
+        let place = self.ordered && self.buf_in.is_none();
         if !c.range.is_empty() {
             self.range_setup(c);
+            if place {
+                self.arg_pre.append(&mut self.range_pre);
+            }
             // Platzhalter, damit c.range nicht leer ist (Kennzeichen für die Bereichsschleife)
             c.range.push(dummy());
             self.cur = self.fresh();
@@ -1190,6 +1339,13 @@ impl Desugar {
                 self.pos_loop = Some(PosLoop { z, idx, kind, at: bat, pos, from, start: String::new() });
             }
         }
+        if place {
+            if self.pos_loop.is_some() {
+                self.bind_pos(c);
+            } else if c.src.as_ref().is_some_and(|s| !fixed(s)) {
+                self.bind_src(c);
+            }
+        }
         if has_take {
             self.stop = self.fresh();
             let stop = self.stop.clone();
@@ -1216,8 +1372,7 @@ impl Desugar {
         self.at = chain;
     }
 
-    /// Seq::range(from, to[, step]): Grenzen in der Reihenfolge der Argumente, aber erst nach
-    /// den Argumenten der Stufen und der Endoperation (make_loop, R-13.110)
+    /// Seq::range(from, to[, step]): Grenzen in der Reihenfolge der Argumente nach range_pre
     fn range_setup(&mut self, c: &mut Chain) {
         {
             self.range_pre = Vec::new();
@@ -1405,7 +1560,7 @@ impl Desugar {
                 let t = self.fresh();
                 let k = self.fresh();
                 let d = self.local_prim(Primitive::I64, &t, fun);
-                self.pre.push(d);
+                self.arg_list().push(d);
                 let z = self.lit(Literal::Int("0".into()));
                 let d = self.local_prim(Primitive::I64, &k, z);
                 self.pre.push(d);
@@ -1431,7 +1586,7 @@ impl Desugar {
                 let t = self.fresh();
                 let k = self.fresh();
                 let d = self.local_prim(Primitive::I64, &t, fun);
-                self.pre.push(d);
+                self.arg_list().push(d);
                 let z = self.lit(Literal::Int("0".into()));
                 let d = self.local_prim(Primitive::I64, &k, z);
                 self.pre.push(d);
@@ -1454,7 +1609,7 @@ impl Desugar {
                 let t = self.fresh();
                 let k = self.fresh();
                 let d = self.local_prim(Primitive::I64, &t, fun);
-                self.pre.push(d);
+                self.arg_list().push(d);
                 let z = self.lit(Literal::Int("0".into()));
                 let d = self.local_prim(Primitive::I64, &k, z);
                 self.pre.push(d);
@@ -1484,7 +1639,7 @@ impl Desugar {
                 let t = self.fresh();
                 let k = self.fresh();
                 let d = self.local_prim(Primitive::I64, &t, fun);
-                self.pre.push(d);
+                self.arg_list().push(d);
                 let z = self.lit(Literal::Int("0".into()));
                 let d = self.local_prim(Primitive::I64, &k, z);
                 self.pre.push(d);
@@ -1608,7 +1763,7 @@ impl Desugar {
                     ta.ownership = None;
                     let rid = self.syn_ident(&r);
                     let d = self.stmt(StmtKind::LocalVar(LocalVarDecl { is_const: false, ty: VarType::Type(ta), name: rid, init: Some(acc), late: false }));
-                    self.pre.push(d);
+                    self.arg_list().push(d);
                     let rn = self.name(&r);
                     let bind = self.stmt(StmtKind::LocalVar(LocalVarDecl { is_const: false, ty: VarType::Var, name: pa.name, init: Some(rn), late: false }));
                     let mut stmts = vec![bind];
@@ -1634,7 +1789,7 @@ impl Desugar {
                     };
                     let rid = self.syn_ident(&r);
                     let d = self.stmt(StmtKind::LocalVar(LocalVarDecl { is_const: false, ty: acc_ty, name: rid, init: Some(acc), late: false }));
-                    self.pre.push(d);
+                    self.arg_list().push(d);
                     let mut args = vec![self.name(&r)];
                     for n in &ps {
                         args.push(self.name(n));
@@ -2056,7 +2211,7 @@ impl Desugar {
                 let parts = self.op_var(&t, at);
                 let sx = targs.next().unwrap();
                 let d = self.local_prim(Primitive::String, &sep, sx);
-                self.pre.push(d);
+                self.arg_list().push(d);
                 let mut vec = self.prim_type(Primitive::String);
                 vec.suffixes.push(TypeSuffix::Vector);
                 let (name, empty) = (self.syn_ident(&parts), self.expr(ExprKind::Array(Vec::new())));
@@ -2087,29 +2242,18 @@ impl Desugar {
         if self.general {
             return self.finish_general();
         }
-        let rp = std::mem::take(&mut self.range_pre);
-        self.pre.extend(rp);
-        if let Some(mut pl) = self.pos_loop.take() {
-            // M46: die Quelle wird gebunden ($seqzN wie rechts von zip) und mit Stelle durchlaufen
-            let src = c.src.take().unwrap_or_else(dummy);
-            self.bind_source(&pl.z, src, pl.at);
-            c.src = Some(self.name(&pl.z));
-            if let Some(k) = pl.from.take() {
-                // M47: der Cursor ab dem Schlüssel, genau einmal und vor der Schleife
-                let mut into = std::mem::take(&mut self.pre);
-                pl.start = self.seek_start(&pl.z, k, &mut into);
-                self.pre = into;
-            }
-            self.pos_loop = Some(pl);
+        self.pre.append(&mut self.range_pre);
+        if !self.ordered && self.pos_loop.is_some() {
+            self.bind_pos(c);
         }
-        let zp = std::mem::take(&mut self.zip_pre);
-        if self.stop.is_empty() && zp.is_empty() {
+        if self.stop.is_empty() {
+            self.pre.append(&mut self.zip_pre);
             return self.make_loop_raw(c);
         }
         // nach take: am Ende des Durchlaufs abbrechen
         // (nicht hinter einem Rumpf, der immer springt: die Prüfung wäre unerreichbar, R-8.27)
         let stop = self.stop.clone();
-        if !stop.is_empty() && !self.body.last().is_some_and(always_jumps) {
+        if !self.body.last().is_some_and(always_jumps) {
             let n = self.name(&stop);
             let br = self.stmt(StmtKind::Break);
             let bl = self.block1(br);
@@ -2118,29 +2262,44 @@ impl Desugar {
         }
         // take(0) liest kein Element (R-13.110): Eine Quelle mit Wirkung wird vor der Schleife
         // genau einmal ausgewertet und gebunden (bind); die Schleife läuft nur ohne
-        // Abbruchmerker. Mit zip (M45) wird sie vor der Quelle der rechten Seite ausgewertet.
-        if c.src.as_ref().is_some_and(|s| !pure(s) || (self.zip_calls && !fixed(s))) {
-            let src = c.src.take().unwrap();
-            let at = c.seq_at.unwrap_or(self.at);
-            self.counter += 1;
-            let n = format!("$seqs{}", self.counter);
-            let name = self.key_ident(&n, at);
-            let mut pre = std::mem::take(&mut self.pre);
-            self.bind(name, src, at, &mut pre);
-            self.pre = pre;
-            c.src = Some(self.name(&n));
-            self.need_scope = true;
-            self.info.bound = true;
+        // Abbruchmerker.
+        if c.src.as_ref().is_some_and(|s| !pure(s)) {
+            self.bind_src(c);
         }
-        self.pre.extend(zp);
+        self.pre.append(&mut self.zip_pre);
         let lp = self.make_loop_raw(c);
-        if stop.is_empty() {
-            return lp;
-        }
         let n = self.name(&stop);
         let cnd = self.not(n);
         let bl = self.block1(lp);
         self.ifs(cnd, bl, None)
+    }
+
+    /// Bindet die Quelle der Kette als `$seqsN`; die Schleife läuft über die Bindung
+    fn bind_src(&mut self, c: &mut Chain) {
+        let src = c.src.take().unwrap();
+        let at = c.seq_at.unwrap_or(self.at);
+        self.counter += 1;
+        let n = format!("$seqs{}", self.counter);
+        let name = self.key_ident(&n, at);
+        self.bind_arg(name, src, at);
+        c.src = Some(self.name(&n));
+        self.need_scope = true;
+        self.info.bound = true;
+    }
+
+    /// M46: Bindet die Quelle, die mit Stelle durchlaufen wird (`$seqzN` wie rechts von zip); M47:
+    /// danach der Cursor ab dem Schlüssel, genau einmal und vor der Schleife
+    fn bind_pos(&mut self, c: &mut Chain) {
+        let mut pl = self.pos_loop.take().unwrap();
+        let src = c.src.take().unwrap_or_else(dummy);
+        self.bind_source(&pl.z, src, pl.at);
+        c.src = Some(self.name(&pl.z));
+        if let Some(k) = pl.from.take() {
+            let mut into = std::mem::take(self.arg_list());
+            pl.start = self.seek_start(&pl.z, k, &mut into);
+            *self.arg_list() = into;
+        }
+        self.pos_loop = Some(pl);
     }
 
     fn make_loop_raw(&mut self, c: &mut Chain) -> Stmt {
@@ -2244,6 +2403,14 @@ impl Desugar {
         l.first = self.segs[si].roots == 0;
         self.segs[si].roots += 1;
         l.at = self.at;
+        if self.ordered && self.buf_in.is_none() {
+            let mut out = std::mem::take(&mut self.arg_pre);
+            if l.range || l.from.is_some() || l.src.as_ref().is_some_and(|s| !fixed(s)) {
+                self.place(&mut l, &mut out);
+            }
+            self.arg_pre = out;
+            l.placed = true;
+        }
         l.body_slot = self.new_slot();
         self.cur = l.elem.clone();
         self.elem = l.elem.clone();
@@ -2311,11 +2478,16 @@ impl Desugar {
         wrap.push(m);
         let s = self.region(wrap, 1);
         self.body.push(s);
-        self.segs.push(Seg { pre_slot: Some(ps), root_slot: Some(rs), loops: Vec::new(), roots: 0, zip_pre: Vec::new(), zip_calls: false });
+        self.segs.push(Seg { pre_slot: Some(ps), root_slot: Some(rs), ..Seg::default() });
         self.seg_stack.push(self.segs.len() - 1);
-        let outer_pre = std::mem::take(&mut self.pre);
+        // je Element: Quelle und Argumente der inneren Kette in ihrer eigenen Reihenfolge
+        let ordered = self.visible(&inner);
+        let outer = (std::mem::replace(&mut self.ordered, ordered), std::mem::take(&mut self.arg_pre), std::mem::take(&mut self.pre));
         self.open_sub(inner, at);
-        self.slots[ps] = std::mem::replace(&mut self.pre, outer_pre);
+        let mut slot = std::mem::take(&mut self.arg_pre);
+        slot.append(&mut self.pre);
+        self.slots[ps] = slot;
+        (self.ordered, self.arg_pre, self.pre) = outer;
         self.pop_seg();
     }
 
@@ -2334,7 +2506,7 @@ impl Desugar {
         let m = self.marker('T', ts);
         self.body.push(m);
         let (pre_slot, root_slot) = (self.segs[si].pre_slot, self.segs[si].root_slot);
-        self.segs.push(Seg { pre_slot, root_slot, loops: Vec::new(), roots: 2, zip_pre: Vec::new(), zip_calls: false });
+        self.segs.push(Seg { pre_slot, root_slot, roots: 2, ..Seg::default() });
         self.seg_stack.push(self.segs.len() - 1);
         self.open_sub(q, at);
         self.non_null_parts();
@@ -2524,39 +2696,48 @@ impl Desugar {
         n
     }
 
-    /// Setzt die Schleifen zusammen: Grenzen und gebundene Quellen nach den Argumenten aller
-    /// Stufen, je Abschnitt in der Reihenfolge der Schleifen (R-13.110); liefert die Schleifen
+    /// Stellt die Grenzen oder die gebundene Quelle der Schleife l an out an
+    fn place(&mut self, l: &mut Loop, out: &mut Vec<Stmt>) {
+        if l.range {
+            out.append(&mut l.range_pre);
+            return;
+        }
+        let src = l.src.take().unwrap_or_else(dummy);
+        self.counter += 1;
+        let n = format!("{}{}", if l.from.is_some() { "$seqk" } else { "$seqs" }, self.counter);
+        let at = l.key_at.unwrap_or(l.at);
+        let name = self.key_ident(&n, at);
+        self.bind(name, src, at, out);
+        l.src = Some(self.name(&n));
+        self.info.bound = true;
+        if let Some(k) = l.from.take() {
+            // M47: der Cursor ab dem Schlüssel (seqFrom)
+            l.start = self.seek_start(&n, k, out);
+            l.cursor = self.fresh();
+        }
+        if self.segs[l.seg].pre_slot.is_none() {
+            self.need_scope = true;
+        }
+    }
+
+    /// Setzt die Schleifen zusammen: Grenzen und gebundene Quellen, die noch nicht unter den
+    /// Argumenten stehen, dahinter, je Abschnitt in der Reihenfolge der Schleifen; liefert die
+    /// Schleifen
     fn finish_general(&mut self) -> Stmt {
         self.switch_body(None);
         for i in 0..self.loops.len() {
             let mut add = Vec::new();
-            if self.loops[i].range {
-                add.append(&mut self.loops[i].range_pre);
-            } else if self.bind_loop(i) {
-                let src = self.loops[i].src.take().unwrap_or_else(dummy);
-                let seek = self.loops[i].from.is_some();
-                self.counter += 1;
-                let n = format!("{}{}", if seek { "$seqk" } else { "$seqs" }, self.counter);
-                let at = self.loops[i].key_at.unwrap_or(self.loops[i].at);
-                let name = self.key_ident(&n, at);
-                self.bind(name, src, at, &mut add);
-                self.loops[i].src = Some(self.name(&n));
-                self.info.bound = true;
-                if let Some(k) = self.loops[i].from.take() {
-                    // M47: der Cursor ab dem Schlüssel (seqFrom)
-                    self.loops[i].start = self.seek_start(&n, k, &mut add);
-                    self.loops[i].cursor = self.fresh();
-                }
-                if self.segs[self.loops[i].seg].pre_slot.is_none() {
-                    self.need_scope = true;
-                }
+            if self.loops[i].range || self.bind_loop(i) {
+                let mut l = std::mem::take(&mut self.loops[i]);
+                self.place(&mut l, &mut add);
+                self.loops[i] = l;
             }
             match self.segs[self.loops[i].seg].pre_slot {
                 None => self.pre.append(&mut add),
                 Some(ps) => self.slots[ps].append(&mut add),
             }
         }
-        // M45: der Zustand der rechten Seiten von zip folgt auf die Bindungen seines Abschnitts
+        // M45: der Zustand der rechten Seiten von zip folgt auf den übrigen seines Abschnitts
         for si in 0..self.segs.len() {
             let mut zp = std::mem::take(&mut self.segs[si].zip_pre);
             match self.segs[si].pre_slot {
@@ -2571,11 +2752,12 @@ impl Desugar {
     }
 
     /// Eine Quelle wird vor den Schleifen gebunden und bleibt bis zum Ende der Kette geliehen
-    /// (R-13.110), wenn ihr Abschnitt mehrere Schleifen hat (concat: die Quellen in ihrer
-    /// Reihenfolge) oder eine sammelnde Stufe folgt; eine mit Wirkung auch, wenn ein Merker die
-    /// Schleife vorher ausschließen kann (take(0)) oder die Quelle einer rechten Seite von zip
-    /// danach ausgewertet wird (M45)
+    /// (R-13.110), wenn ihr Abschnitt mehrere Schleifen hat (concat) oder eine sammelnde Stufe
+    /// folgt; eine mit Wirkung auch, wenn ein Merker die Schleife vorher ausschließen kann (take(0))
     fn bind_loop(&self, i: usize) -> bool {
+        if self.loops[i].placed {
+            return false;
+        }
         // M47: seqFrom wird immer gebunden (der Cursor beginnt bei seek)
         if self.loops[i].from.is_some() {
             return true;
@@ -2585,14 +2767,7 @@ impl Desugar {
             return false;
         }
         let seg = &self.segs[self.loops[i].seg];
-        if seg.roots >= 2 || (self.keep_src && seg.pre_slot.is_none()) {
-            return true;
-        }
-        let zips = |calls: bool| self.segs.iter().any(|g| g.pre_slot == seg.pre_slot && !g.zip_pre.is_empty() && (g.zip_calls || !calls));
-        if pure(s) {
-            return zips(true);
-        }
-        !self.flags_of(i, true).is_empty() || zips(false)
+        seg.roots >= 2 || (self.keep_src && seg.pre_slot.is_none()) || (!pure(s) && !self.flags_of(i, true).is_empty())
     }
 
     /// Bindet eine Quelle bis zum Ende der Kette: `ref var` für einen Namen, eine Auswahl und einen
@@ -3138,11 +3313,13 @@ impl Desugar {
             if kind == 'v' || kind == 'p' {
                 self.pre = Vec::new();
                 self.need_scope = false;
-                let (sz, step) = self.chunk_args(&op, st.args, at);
+                let mut args = st.args;
+                let sizes = (!self.ordered).then(|| self.chunk_args(&op, std::mem::take(&mut args), at));
                 let src = c.src.take().unwrap();
                 self.counter += 1;
                 let z = format!("$seqz{}", self.counter);
                 self.bind_source(&z, src, bat);
+                let (sz, step) = sizes.unwrap_or_else(|| self.chunk_args(&op, args, at));
                 let mut out = std::mem::take(&mut self.pre);
                 let b = self.chunk_count(&op, &z, sz, step, &mut out);
                 return (out, b);
@@ -3417,9 +3594,9 @@ impl Desugar {
         let sz = self.fresh();
         let a = it.next().unwrap_or_else(dummy);
         let d = self.local_prim(Primitive::I64, &sz, a);
-        self.pre.push(d);
+        self.arg_list().push(d);
         let s = self.below_one(&sz, &format!("{op}: size must be at least 1"));
-        self.pre.push(s);
+        self.arg_list().push(s);
         if op == "chunked" {
             return (sz.clone(), sz);
         }
@@ -3428,9 +3605,9 @@ impl Desugar {
         let Some(a) = it.next() else { return (sz, "1".to_string()) };
         let st = self.fresh();
         let d = self.local_prim(Primitive::I64, &st, a);
-        self.pre.push(d);
+        self.arg_list().push(d);
         let s = self.below_one(&st, "windowed: step must be at least 1");
-        self.pre.push(s);
+        self.arg_list().push(s);
         (sz, st)
     }
 
@@ -3472,9 +3649,7 @@ impl Desugar {
     /// Bindet die Quelle als `$seqzN` an der Stelle at (Art und Ort nach der Rückmeldung)
     fn bind_source(&mut self, z: &str, src: Expr, at: Span) {
         let name = self.key_ident(z, at);
-        let mut pre = std::mem::take(&mut self.pre);
-        self.bind(name, src, at, &mut pre);
-        self.pre = pre;
+        self.bind_arg(name, src, at);
         self.need_scope = true;
     }
 
@@ -3763,7 +3938,6 @@ impl Desugar {
             self.set_parts(ps);
             return;
         }
-        let calls = c.src.iter().chain(&c.from).chain(&c.range).chain(c.stages.iter().flat_map(|s| &s.args)).any(|e| !quiet(e));
         let saved_pre = std::mem::take(&mut self.pre);
         let saved_body = std::mem::take(&mut self.body);
         let saved_parts = std::mem::take(&mut self.parts);
@@ -3782,7 +3956,7 @@ impl Desugar {
             let outer_pre = std::mem::take(&mut self.range_pre);
             self.range_setup(&mut c);
             let mut rp = std::mem::replace(&mut self.range_pre, outer_pre);
-            self.pre.append(&mut rp);
+            self.arg_list().append(&mut rp);
             zs.idx = self.fresh();
             let lo = self.name(&self.rlo.clone());
             let d = self.local_prim(Primitive::I64, &zs.idx, lo);
@@ -3802,9 +3976,7 @@ impl Desugar {
             // seqFrom: an der Stelle von seqFrom (Rückmeldungen s und b wie am Anfang einer Kette)
             let zat = if from.is_some() { c.seq_at.unwrap_or(at) } else { at };
             let name = self.key_ident(&zs.z, zat);
-            let mut pre = std::mem::take(&mut self.pre);
-            let lent = self.bind(name, src, zat, &mut pre);
-            self.pre = pre;
+            let lent = self.bind_arg(name, src, zat);
             self.need_scope |= lent;
             if zs.kind == 'g' {
                 zs.chars = self.fresh();
@@ -3813,18 +3985,22 @@ impl Desugar {
                 let d = self.local_var(&zs.chars.clone(), ch);
                 self.pre.push(d);
             }
-            zs.idx = self.fresh();
-            let init = if let Some(k) = from {
-                let zn = self.name(&zs.z.clone());
-                self.method_call(zn, "seek", vec![k])
-            } else if zs.kind == 'c' {
-                let zn = self.name(&zs.z.clone());
-                self.method_call(zn, "begin", Vec::new())
+            if let Some(k) = from {
+                let mut into = std::mem::take(self.arg_list());
+                zs.idx = self.seek_start(&zs.z, k, &mut into);
+                *self.arg_list() = into;
             } else {
-                self.lit(Literal::Int("0".into()))
-            };
-            let d = if zs.kind == 'c' { self.local_var(&zs.idx.clone(), init) } else { self.local_prim(Primitive::I64, &zs.idx.clone(), init) };
-            self.pre.push(d);
+                zs.idx = self.fresh();
+                let d = if zs.kind == 'c' {
+                    let zn = self.name(&zs.z);
+                    let init = self.method_call(zn, "begin", Vec::new());
+                    self.local_var(&zs.idx, init)
+                } else {
+                    let zero = self.lit(Literal::Int("0".into()));
+                    self.local_prim(Primitive::I64, &zs.idx, zero)
+                };
+                self.pre.push(d);
+            }
             if has_stages && (zs.kind == 'v' || zs.kind == 'c') {
                 zs.pos = self.fresh();
                 let i = self.name(&zs.idx.clone());
@@ -3937,10 +4113,8 @@ impl Desugar {
         if self.general {
             let si = *self.seg_stack.last().unwrap();
             self.segs[si].zip_pre.append(&mut zp);
-            self.segs[si].zip_calls |= calls;
         } else {
             self.zip_pre.append(&mut zp);
-            self.zip_calls |= calls;
         }
         let mut ps = left;
         ps.extend(right);
@@ -4049,16 +4223,14 @@ impl Desugar {
             self.counter += 1;
             let f = format!("$seqs{}", self.counter);
             let name = self.key_ident(&f, at);
-            let mut pre = std::mem::take(&mut self.pre);
-            let lent = self.bind(name, fun, at, &mut pre);
-            self.pre = pre;
+            let lent = self.bind_arg(name, fun, at);
             self.need_scope |= lent;
             self.info.bound = true;
             self.name(&f)
         } else if matches!(fun.kind, ExprKind::Lambda { own: true, .. }) {
             let f = self.fresh();
             let d = self.local_var(&f, fun);
-            self.pre.push(d);
+            self.arg_list().push(d);
             self.name(&f)
         } else if matches!(fun.kind, ExprKind::Lambda { .. }) {
             fun
@@ -4068,7 +4240,7 @@ impl Desugar {
             let f = self.fresh();
             let name = self.syn_ident(&f);
             let d = self.stmt(StmtKind::Ref { ty: VarType::Var, mutable: false, name, init: fun });
-            self.pre.push(d);
+            self.arg_list().push(d);
             self.need_scope = true;
             let n = self.name(&f);
             self.at = chain;
@@ -4233,6 +4405,8 @@ struct Loop {
     /// Rückmeldungen, M41); None: Stelle der Kette
     key_at: Option<Span>,
     at: Span,
+    /// die Quelle steht unter den Argumenten (ordered) oder ist fest
+    placed: bool,
     body_slot: usize,
     seg: usize,
     /// erste Schleife ihres Abschnitts; eine weitere (concat) beginnt erst nach der ersten
@@ -4259,9 +4433,8 @@ struct Seg {
     loops: Vec<usize>,
     /// Schleifen in der Wurzel (ab 2 werden die Quellen vorher gebunden)
     roots: u32,
-    /// M45: Zustand der rechten Seiten von zip in diesem Abschnitt; ruft er etwas auf?
+    /// M45: Zustand der rechten Seiten von zip in diesem Abschnitt
     zip_pre: Vec<Stmt>,
-    zip_calls: bool,
 }
 
 /// M45: Quelle der rechten Seite von zip. Art: `r` Seq::range (Zähler idx, Grenzen hi, st, top),

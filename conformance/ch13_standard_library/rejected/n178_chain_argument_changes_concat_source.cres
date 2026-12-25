@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.17, R-13.110
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Quelle von concat ändert die Quelle links).
+class H {
+public:
+    static i64[] grow(mut i64[] v) {
+        v.push(4);
+        return [v.length];
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [3, 1, 2];
+    i64 n = v.seq().concat(H::grow(mut v).seq()).sum(); // FEHLER
+    return 0;
+}

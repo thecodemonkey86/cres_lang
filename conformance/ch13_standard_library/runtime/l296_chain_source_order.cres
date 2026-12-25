@@ -1,9 +1,9 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.110, R-13.117
-// Erwartet: Ausgabe "a c b e d 2\na.take c.take take skip a c b b.skip e e.skip d d.take 2\na c e b d f 3\na b b.drop 2\na b in in 4"; Exit-Code 0
-// Vor dem ersten Element laufen erst die Argumente aller Stufen, dann die Quelle der Kette und die von
-// concat, danach die von zip in der Kette selbst, jede mit den Argumenten ihrer Stufen, und zuletzt die
-// von zip in den Argumenten von concat.
+// Erwartet: Ausgabe "a b c d e 2\na a.take b b.skip c c.take d d.take take e e.skip skip 2\na b c d e f 3\na b b.drop 2\na b in in 4"; Exit-Code 0
+// Vor dem ersten Element laufen die Quellen und Argumente in der Reihenfolge des Textes, die Quelle von
+// concat oder zip mit den Argumenten ihrer Stufen an der Stelle ihrer Stufe. Bis zum 26.12.2026 liefen
+// erst die Argumente aller Stufen, dann die Quellen der Kette und von concat, danach die von zip.
 class Log {
 public:
     string text = "";

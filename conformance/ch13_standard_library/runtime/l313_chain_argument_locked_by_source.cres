@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110, R-6.16, R-5.17
+// Erwartet: Ausgabe "3\n2 1\n0"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Liegt eine Quelle hinter shared, sperrt sie das Objekt ab ihrer Auswertung zum Lesen: Ein Argument
+// darf es lesen und ein anderes Objekt ändern; ändert es die Quelle über den Halter, scheitert es,
+// bevor ein Element gelesen wird.
+class Box {
+public:
+    i64[] items = [1, 2, 3];
+    i64 count = 0;
+    constructor() { }
+}
+
+class H {
+public:
+    static i64 size(shared Box b) { return b.items.length - 1; }
+    static i64 count(shared Box b) {
+        b.count = b.count + 1;
+        return b.count;
+    }
+    static i64 grow(shared Box b) {
+        b.items.push(4);
+        return b.items.length;
+    }
+}
+
+i32 main(string[] args) {
+    shared Box b = new Box();
+    shared Box c = new Box();
+    print(b.items.seq().take(H::size(b)).sum().toString());
+    print(b.items.seq().skip(H::count(c)).count().toString() + " " + c.count.toString());
+    // die Sperre endet mit der Kette
+    print((H::grow(b) - 4).toString());
+    print(b.items.seq().map((i64 x) => { print("element"); return x; }).sorted().take(H::grow(b)).sum().toString());
+    return 0;
+}

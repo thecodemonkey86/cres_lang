@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.17, R-13.110
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Quelle ist ab ihrer Auswertung geliehen, auch für die Argumente der Stufen).
+class H {
+public:
+    static i64 grow(mut i64[] v) {
+        v.push(4);
+        return v.length;
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3];
+    i64 n = H::grow(mut v);
+    n += v.seq().take(H::grow(mut v)).sum(); // FEHLER
+    return 0;
+}

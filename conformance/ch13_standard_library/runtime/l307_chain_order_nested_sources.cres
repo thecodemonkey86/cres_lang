@@ -1,0 +1,93 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110, R-13.111, R-13.117
+// Erwartet: Ausgabe "a a.take b b.skip skip 5\nv.skip b c.take acc 11\na b c c.take b.take take 3\nfrom to from2 to2 take 6\na a.skip b b.take take 1\nb from to c.skip skip 1\na b 0\nc.skip take 2\ntake\nbegin\n1\nskip\nt.skip\ntake\nbegin\n1\ntake\nbegin\n1\na take in1 in.take in2 in.take 3\nskip from to in.skip from to in.skip from to in.skip 3\na a.take 0\np q q.take in.take 0\np p.take q q.take p p.take q q.take 3\na b b.take c c.skip body body 17"; Exit-Code 0
+// Die Quelle von concat oder zip steht mit den Argumenten ihrer eigenen Stufen an der Stelle dieser
+// Stufe, auch verschachtelt; der Rumpf des Lambdas von flatMap läuft je Element mit derselben
+// Reihenfolge, auch mit take(0) davor oder darin.
+using cres.collections.SortedSet;
+
+class Log {
+public:
+    string text = "";
+    constructor() { }
+
+    i64[] v(string s, own i64[] x) mut {
+        text = text + s + " ";
+        return x;
+    }
+
+    i64 n(string s, i64 x) mut {
+        text = text + s + " ";
+        return x;
+    }
+
+    void end(i64 r) mut {
+        print(text + r.toString());
+        text = "";
+    }
+}
+
+class Turn {
+public:
+    import Iterable<i64, i64>;
+    i64[] items = [0, 1, 2];
+    constructor() { }
+    static i64 say(string s, i64 x) {
+        print(s);
+        return x;
+    }
+    i64 begin() { return Turn::say("begin", 0); }
+    bool done(i64 c) { return c >= 3; }
+    i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { return items[c]; }
+}
+
+i32 main(string[] args) {
+    shared Log l = new Log();
+    i64 r = 0;
+    i64[] v = [1, 2, 3];
+    // concat
+    r = l.v("a", [1, 2]).seq().take(l.n("a.take", 1)).concat(l.v("b", [3, 4]).seq().skip(l.n("b.skip", 1))).skip(l.n("skip", 0)).sum();
+    l.end(r);
+    r = v.seq().skip(l.n("v.skip", 2)).concat(l.v("b", [3, 4]).seq()).concat(v.seq().take(l.n("c.take", 1))).fold(l.n("acc", 0), (i64 s, i64 x) => s + x);
+    l.end(r);
+    r = l.v("a", [1]).seq().concat(l.v("b", [2]).seq().concat(l.v("c", [3]).seq().take(l.n("c.take", 0))).take(l.n("b.take", 5))).take(l.n("take", 5)).sum();
+    l.end(r);
+    r = Seq::range(l.n("from", 0), l.n("to", 2)).concat(Seq::range(l.n("from2", 5), l.n("to2", 7))).take(l.n("take", 3)).sum();
+    l.end(r);
+    // zip
+    r = l.v("a", [1, 2]).seq().skip(l.n("a.skip", 0)).zip(l.v("b", [3, 4]).seq().take(l.n("b.take", 1))).take(l.n("take", 9)).count();
+    l.end(r);
+    r = v.seq().zip(l.v("b", [3, 4])).zip(Seq::range(l.n("from", 0), l.n("to", 9)).skip(l.n("c.skip", 1))).skip(l.n("skip", 1)).count();
+    l.end(r);
+    r = l.v("a", [1, 2]).seq().zip(l.v("b", [3, 4])).take(0).count();
+    l.end(r);
+    r = Seq::range(0, 5).zip(Seq::range(0, 5).skip(l.n("c.skip", 1))).take(l.n("take", 2)).count();
+    l.end(r);
+    // begin gehört zum Lesen, nicht zu den Argumenten
+    Turn t = new Turn();
+    r = v.seq().zip(t).take(Turn::say("take", 1)).count();
+    print(r.toString());
+    r = v.seq().skip(Turn::say("skip", 1)).zip(t.seq().skip(Turn::say("t.skip", 1))).take(Turn::say("take", 1)).count();
+    print(r.toString());
+    r = t.seq().take(Turn::say("take", 2)).sum();
+    print(r.toString());
+    // flatMap: je Element erst die Quelle, dann die Argumente der inneren Kette
+    r = l.v("a", [1, 2]).seq().flatMap((i64 x) => l.v("in" + x.toString(), [x, x]).seq().take(l.n("in.take", 1))).take(l.n("take", 9)).sum();
+    l.end(r);
+    r = v.seq().flatMap((i64 x) => Seq::range(l.n("from", 0), l.n("to", x)).skip(l.n("in.skip", 1))).skip(l.n("skip", 0)).count();
+    l.end(r);
+    r = l.v("a", [1, 2]).seq().take(l.n("a.take", 0)).flatMap((i64 x) => l.v("in", [x]).seq()).count();
+    l.end(r);
+    r = v.seq().take(1).flatMap((i64 x) => l.v("p", [x]).seq().concat(l.v("q", [x]).seq().take(l.n("q.take", 1))).take(l.n("in.take", 0))).count();
+    l.end(r);
+    r = v.seq().take(2).flatMap((i64 x) => l.v("p", [x]).seq().flatMap((i64 y) => l.v("q", [y, x]).seq().take(l.n("q.take", 1))).take(l.n("p.take", 4))).sum();
+    l.end(r);
+    // for mit concat und zip
+    r = 0;
+    for ((i64 a, i64 b) : l.v("a", [1, 2]).seq().concat(l.v("b", [3]).seq().take(l.n("b.take", 1))).zip(l.v("c", [4, 5, 6]).seq().skip(l.n("c.skip", 1)))) {
+        r += l.n("body", a * b);
+    }
+    l.end(r);
+    return 0;
+}

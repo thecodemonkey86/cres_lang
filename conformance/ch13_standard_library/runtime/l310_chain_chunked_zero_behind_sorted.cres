@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.119, R-13.110
+// Erwartet: Ausgabe "source\nsize"; Exit-Code 2; Fehlerausgabe enthält "chunked: size must be at least 1"
+// Ein Wert unter 1 ist vor dem ersten Element ein Programmfehler, auch hinter einer sammelnden Stufe
+// und bei einer leeren Kette; das Argument dahinter läuft nicht mehr.
+class Say {
+public:
+    static i64 n(string s, i64 x) {
+        print(s);
+        return x;
+    }
+    static i64[] none() {
+        print("source");
+        return [];
+    }
+}
+
+i32 main(string[] args) {
+    i64 r = Say::none().seq().map((i64 x) => Say::n("element", x)).sorted().chunked(Say::n("size", 0)).take(Say::n("take", 1)).count();
+    print("not reached");
+    return r == 0 ? 0 : 1;
+}

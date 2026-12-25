@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 13 – muss angenommen werden.
+// Regel: R-13.110, R-13.122, R-5.17
+// Erwartet: keine Fehler
+// Die Quelle ist ab ihrer Auswertung nur geliehen: Ein Argument darf sie lesen, auch als Schlüssel von
+// seqFrom und als Quelle einer Kette im Argument, und alles andere ändern. Die Grenzen eines Bereichs
+// sind Werte; ein Argument darf die Variable ändern, aus der sie stammen.
+using cres.collections.SortedSet;
+
+class Box {
+public:
+    i64[] items = [1, 2, 3];
+    i64 calls = 0;
+    constructor() { }
+    i64 size() { return this.items.length; }
+}
+
+class H {
+public:
+    static i64 grow(mut i64[] v) {
+        v.push(4);
+        return v.length;
+    }
+    static i64 count(mut i64 n) {
+        n++;
+        return n;
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3];
+    i64[] w = [4, 5];
+    i64 n = 0;
+    Box b = new Box();
+    SortedSet<i64> s = new SortedSet<i64>();
+    s.add(v.length);
+    i64 r = v.seq().take(v.length - 1).skip(H::grow(mut w)).sum();
+    r += b.items.seq().skip(H::count(mut n)).take(b.size()).fold(b.items[0], (i64 a, i64 x) => a + x);
+    r += v.seq().zip(v).take(v.seq().count()).sortedBy((i64 x, i64 y) => x).skip(H::grow(mut w)).count();
+    r += s.seqFrom(s.length()).take(H::count(mut n)).sum();
+    r += Seq::range(n, 9).take(H::count(mut n)).sum();
+    r += v.seq().flatMap((i64 x) => w.seq().take(x)).take(w.length).count();
+    for (i64 x : (r > 0 ? v : w).seq().skip(b.size()).take(H::count(mut n))) {
+        n += x;
+    }
+    // nach der Kette ist die Quelle wieder frei
+    r = H::grow(mut v) + n;
+    return r > 0 ? 0 : 1;
+}

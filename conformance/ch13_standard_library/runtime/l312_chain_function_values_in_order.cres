@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110, R-13.127
+// Erwartet: Ausgabe "a\nmap\nfilter\nmap of 1\nmap of 2\n1\nb\ncmp\ntake\nacc\nadd\n13\nc\nkey\nthen\nskip\nkey of 2\nthen of 2\nkey of 1\nthen of 1\n2\nd\ndistinct\nany\ndistinct of 2\ndistinct of 1\ndistinct of 2\ntrue\ne\nf\nright\npair\nwhile\nmin\nright of 5\nmin of 7\nright of 6\nmin of 7\n7\ng\nh\nin\ngroup\nvalue\ngroup of 3\nvalue of 3\ngroup of 4\nvalue of 4\n2"; Exit-Code 0
+// Auch Ausdrücke, die einen Funktionswert liefern, laufen als Argumente nach der Quelle in der
+// Reihenfolge des Textes, vor dem ersten Element und einmal, auch hinter sammelnden Stufen; die
+// Funktionen selbst laufen je Element.
+class F {
+public:
+    static i64[] v(string s, own i64[] x) {
+        print(s);
+        return x;
+    }
+    static i64 n(string s, i64 x) {
+        print(s);
+        return x;
+    }
+    static own Func<i64, i64> plus(string s, i64 d) {
+        print(s);
+        return own (i64 x) => {
+            print(s + " of " + x.toString());
+            return x + d;
+        };
+    }
+    static own Func<i64, bool> above(string s, i64 d) {
+        print(s);
+        return own (i64 x) => x > d;
+    }
+    static own Func<i64, i64, i32> down(string s) {
+        print(s);
+        return own (i64 a, i64 b) => a > b ? -1 : (a < b ? 1 : 0);
+    }
+    static own Func<i64, i64, i64> add(string s) {
+        print(s);
+        return own (i64 a, i64 b) => a + b;
+    }
+}
+
+i32 main(string[] args) {
+    print(F::v("a", [1, 2]).seq().map(F::plus("map", 1)).filter(F::above("filter", 2)).count().toString());
+    print(F::v("b", [1, 2, 3]).seq().sortedWith(F::down("cmp")).take(F::n("take", 1)).fold(F::n("acc", 10), F::add("add")).toString());
+    print(F::v("c", [2, 1]).seq().sortedBy(F::plus("key", 0)).thenBy(F::plus("then", 0)).skip(F::n("skip", 1)).sum().toString());
+    print(F::v("d", [2, 1, 2]).seq().distinctBy(F::plus("distinct", 0)).reversed().any(F::above("any", 1)).toString());
+    print(F::v("e", [2, 1]).seq().zip(F::v("f", [5, 6]).seq().map(F::plus("right", 0))).map(F::add("pair")).takeWhile(F::above("while", 0)).minBy(F::plus("min", 0))?.toString() ?? "none");
+    print(F::v("g", [3]).seq().concat(F::v("h", [4]).seq().filter(F::above("in", 0))).groupBy(F::plus("group", 0), F::plus("value", 0)).length().toString());
+    return 0;
+}

@@ -1,9 +1,9 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.110
-// Erwartet: Ausgabe "take\nacc\nfrom\nto\nstep\n1\nskip\nfrom\nto\n4\nfrom\nto\nstep\n0"; Exit-Code 0
-// Die Grenzen von Seq::range sind die Quelle der Kette: Sie werden nach den Argumenten der
-// Stufen und der Endoperation ausgewertet, von links nach rechts und genau einmal, auch wenn
-// die Kette kein Element liest.
+// Erwartet: Ausgabe "from\nto\nstep\ntake\nacc\n1\nfrom\nto\nskip\n4\nfrom\nto\nstep\n0"; Exit-Code 0
+// Die Grenzen von Seq::range sind die Quelle der Kette: Sie werden vor den Argumenten der Stufen und
+// der Endoperation ausgewertet, von links nach rechts und genau einmal, auch wenn die Kette kein
+// Element liest. Bis zum 26.12.2026 galt es umgekehrt: erst die Argumente, dann die Grenzen.
 class Log {
 public:
     static i64 mark(string s, i64 n) {

@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-5.17, R-13.110
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Feld als Quelle ist wie eine Variable geliehen).
+class Box {
+public:
+    i64[] items = [1, 2, 3];
+    constructor() { }
+}
+
+class H {
+public:
+    static i64 grow(mut i64[] v) {
+        v.push(4);
+        return v.length;
+    }
+}
+
+i32 main(string[] args) {
+    Box b = new Box();
+    i64 n = b.items.seq().skip(1).fold(H::grow(mut b.items), (i64 s, i64 x) => s + x); // FEHLER
+    return 0;
+}

@@ -1,0 +1,74 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110, R-9.11, R-9.12
+// Erwartet: Ausgabe "case 0\n+a\n+b\ntake\n-a\n-b\nno take\ncase 1\n+a\n+b\nskip\n+c\n+d\ntake\n-c\n-d\n-a\n-b\nno take\ncase 2\n+a\n+b\n+c\n+d\nskip\n-c\n-d\n-a\n-b\nno skip\ncase 3\n+a\n+b\ntake\n-a\n-b\nno take\ncase 4\n+a\n+b\n+a1\n+a2\ntake\n-a1\n-a2\n+b1\n+b2\ntake\n-b1\n-b2\n-a\n-b\nno take\ncase 5\n+a\n+b\n+acc\n-a\n-b\n-acc\n3\ncase 6\n+a\n+b\nskip\ntake\n-a\n-b\nno take"; Exit-Code 0
+// Eine Exception in einem Argument kommt nach der Quelle und vor dem ersten Element: Die Quelle und
+// die schon fertigen Werte der Argumente werden genau einmal freigegeben, ihre Destruktoren laufen
+// beim Verlassen der Kette.
+class Item {
+public:
+    string name;
+    constructor(string name) {
+        this.name = name;
+        print("+" + name);
+    }
+    destructor() { print("-" + name); }
+}
+
+class Make {
+public:
+    static Item[] items(string a, string b) {
+        return [new Item(a), new Item(b)];
+    }
+    static Item one(string n) {
+        return new Item(n);
+    }
+    static i64 fail(string s, i64 x) {
+        print(s);
+        if (x < 0) {
+            throw new Exception("no " + s);
+        }
+        return x;
+    }
+}
+
+class Cases {
+public:
+    static i64 run(i64 c) {
+        i64 bad = -1;
+        if (c == 0) {
+            return Make::items("a", "b").seq().take(Make::fail("take", bad)).count();
+        }
+        if (c == 1) {
+            return Make::items("a", "b").seq().skip(Make::fail("skip", 1)).concat(Make::items("c", "d").seq().take(Make::fail("take", bad))).count();
+        }
+        if (c == 2) {
+            return Make::items("a", "b").seq().zip(Make::items("c", "d").seq().skip(Make::fail("skip", bad))).count();
+        }
+        if (c == 3) {
+            return Make::items("a", "b").seq().map((Item i) => i.name.length).sorted().take(Make::fail("take", bad)).count();
+        }
+        if (c == 4) {
+            return Make::items("a", "b").seq().flatMap((Item i) => Make::items(i.name + "1", i.name + "2").seq().take(Make::fail("take", i.name == "a" ? 1 : bad))).count();
+        }
+        if (c == 5) {
+            Item r = Make::items("a", "b").seq().fold(Make::one("acc"), (own Item s, Item i) => s);
+            return r.name.length;
+        }
+        for (Item i : Make::items("a", "b").seq().skip(Make::fail("skip", 0)).take(Make::fail("take", bad))) {
+            print("body");
+        }
+        return 0;
+    }
+}
+
+i32 main(string[] args) {
+    for (i64 c = 0; c < 7; c++) {
+        try {
+            print("case " + c.toString());
+            print(Cases::run(c).toString());
+        } catch (Exception e) {
+            print(e.message);
+        }
+    }
+    return 0;
+}

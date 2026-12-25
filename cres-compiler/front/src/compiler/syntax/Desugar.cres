@@ -111,6 +111,8 @@ public:
     i32 keyCol = 0;
     i32 line = 0;
     i32 col = 0;
+    // die Quelle steht unter den Argumenten (ordered) oder ist fest
+    bool placed = false;
     i64 bodySlot = -1;
     i64 seg = -1;
     // erste Schleife ihres Abschnitts; eine weitere (concat) beginnt erst nach der ersten
@@ -144,11 +146,40 @@ public:
     i64[] loops = [];
     // Schleifen in der Wurzel (ab 2 werden die Quellen vorher gebunden)
     i64 roots = 0;
-    // M45: Zustand der rechten Seiten von zip in diesem Abschnitt; ruft er etwas auf?
+    // M45: Zustand der rechten Seiten von zip in diesem Abschnitt
     Node zipPre = new Node("block", "", 0, 0);
-    bool zipCalls = false;
 
     constructor() { }
+}
+
+// M65: Ein Stück der Kette (Quelle oder Argument) in der Reihenfolge des Textes. bits sagt, was seine
+// Auswertung für die anderen bedeutet (Summe aus SeqPiece::ACTS bis BEGINS); 0: Literale, Konstanten
+// und gewöhnliche Lambdas, die erst in der Schleife laufen
+class SeqPiece {
+public:
+    // Aufruf, new, ++, own-Lambda, Verschieben: ändert womöglich etwas
+    static const i32 ACTS = 1;
+    // kann mit einem Programmfehler enden
+    static const i32 FAILS = 2;
+    // liest etwas, das sich ändern kann
+    static const i32 READS = 4;
+    // liest darunter ein Feld, womöglich hinter einem shared-Verweis
+    static const i32 FIELD = 8;
+    // ruft vor der Schleife begin der rechten Seite von zip; einen Namen kann es nicht ändern
+    static const i32 BEGINS = 16;
+
+    i32 bits;
+    // eine Quelle oder ein Argument einer rechten Seite von zip: Es läuft ohne Desugar.ordered erst
+    // nach den Argumenten der Kette
+    bool apart;
+    // hinter einer sammelnden Stufe
+    bool late;
+
+    constructor(i32 bits, bool apart, bool late) {
+        this.bits = bits;
+        this.apart = apart;
+        this.late = late;
+    }
 }
 
 // M45: Quelle der rechten Seite von zip. Art: "r" Seq::range (Zähler idx, Grenzen hi, st, top),
@@ -506,9 +537,15 @@ private:
     i64 counter = 0;
     i32 line = 0;
     i32 col = 0;
+    // M65 (R-13.110): Es ist zu sehen, in welcher Reihenfolge Quellen und Argumente der Kette laufen
+    // (visible). Dann stehen sie in der Reihenfolge des Textes in argPre, vor allem Zustand und vor der
+    // ersten Schleife; sonst sparsamer wie vor M65: die Argumente in pre, die Quellen dahinter oder
+    // erst im Kopf der Schleife
+    bool ordered = false;
+    Node argPre = new Node("block", "", 0, 0);
     // Zustand vor der Schleife, Schleifenrumpf und Abschluss der laufenden Kette
     Node pre = new Node("block", "", 0, 0);
-    // Grenzen von Seq::range: nach den Argumenten der Stufen und der Endoperation (R-13.110)
+    // Grenzen von Seq::range, die noch nicht in argPre oder pre stehen
     Node rangePre = new Node("block", "", 0, 0);
     Node body = new Node("block", "", 0, 0);
     Node post = new Node("block", "", 0, 0);
@@ -546,12 +583,9 @@ private:
     // M45: Teile eines mehrteiligen Elements (Namen, eigene Werte); leer: ein Teil (cur, curOwned)
     string[] parts = [];
     bool[] partsOwned = [];
-    // Zustand der rechten Seiten von zip (Quelle, Stelle, Zustand ihrer Stufen): nach Quelle und
-    // Argumenten der Kette, vor der Schleife (R-13.110)
+    // Zustand der rechten Seiten von zip (Stelle, Zustand ihrer Stufen, ohne ordered auch Quelle und
+    // Argumente): vor der Schleife, nach dem übrigen Zustand
     Node zipPre = new Node("block", "", 0, 0);
-    // eine rechte Seite von zip ruft vor der Schleife etwas auf, das die Quelle links ändern
-    // könnte: Diese wird dann vorher gebunden
-    bool zipCalls = false;
     // der Abschnitt vor einer sammelnden Stufe hat eine Quelle, die bis zum Ende der Kette
     // geliehen bleibt (mit flatMap oder concat; sonst wantLine)
     bool keepSrc = false;
@@ -864,6 +898,7 @@ private:
         SeqChain c = new SeqChain();
         line = f.line;
         col = f.col;
+        ordered = visible(iter);
         collectInto(mut iter, mut c);
         // M46: an sammelnden Stufen in Abschnitte geteilt
         Node sec = blk();
@@ -942,6 +977,7 @@ private:
         }
         Node loop = makeLoop(mut c);
         Node out = blk();
+        moveKids(mut argPre, mut out);
         moveKids(mut sec, mut out);
         moveKids(mut pre, mut out);
         out.add(loop);
@@ -991,6 +1027,7 @@ private:
     string terminalCode(own Node e, mut Node out) mut {
         line = e.line;
         col = e.col;
+        ordered = visible(e);
         SeqChain c = new SeqChain();
         c.term = e.kids[0].kids[1].text;
         c.termLine = e.kids[0].kids[1].line;
@@ -1019,11 +1056,13 @@ private:
             info.anchor(c.termLine, c.termCol, c.term, r);
         }
         Node loop = makeLoop(mut c);
+        Node start = replace(mut argPre, blk());
         if (hasSec) {
-            moveKids(mut pre, mut sec);
-            pre = replace(mut sec, blk());
+            moveKids(mut sec, mut start);
             needScope = true;
         }
+        moveKids(mut pre, mut start);
+        pre = start;
         if (!needScope) {
             moveKids(mut pre, mut out);
             out.add(loop);
@@ -1096,6 +1135,153 @@ private:
         c.stages.push(s);
     }
 
+    // ------------------------------------------------------------ Reihenfolge
+
+    static i32 weigh(Node e) {
+        if (e.kind == "call" || e.kind == "new" || e.kind == "assign" || e.kind == "postinc" || e.kind == "postdec") {
+            return SeqPiece::ACTS;
+        }
+        if (e.kind == "unary" && (e.text == "++" || e.text == "--")) {
+            return SeqPiece::ACTS;
+        }
+        if (e.kind == "lambda") {
+            return e.text == "own" ? SeqPiece::ACTS : 0;
+        }
+        if (e.kind == "name" || e.kind == "this" || e.kind == "base") {
+            return SeqPiece::READS;
+        }
+        if (e.kind == "static") {
+            return 0;
+        }
+        i32 w = 0;
+        for (Node k : e.kids) {
+            w = w | Desugar::weigh(k);
+        }
+        if (e.kind == "member") {
+            return w | SeqPiece::READS | SeqPiece::FIELD;
+        }
+        if (e.kind == "index" || e.kind == "slice" || e.kind == "binary" || e.kind == "cast" || e.kind == "as" || (e.kind == "unary" && e.text != "!")) {
+            return w | SeqPiece::FAILS;
+        }
+        // ein Element kann hineinverschoben werden
+        return w != 0 && (e.kind == "tuple" || e.kind == "array") ? w | SeqPiece::ACTS : w;
+    }
+
+    // Gewicht des Arguments i der Stufe oder Endoperation m
+    static i32 weighArg(string m, Node args, i64 i) {
+        ref Node e = args.kids[i].kids[0];
+        i32 w = Desugar::weigh(e);
+        if (m == "chunked" || m == "windowed") {
+            // ein Wert unter 1 ist ein Programmfehler (R-13.119)
+            return e.kind == "int" && !e.text.startsWith("0") ? w : w | SeqPiece::FAILS;
+        }
+        if (m == "fold" && i == 0 && w != 0) {
+            // der Startwert wird verschoben, wenn er kein Grundwert ist
+            ref Node f = args.kids[1].kids[0];
+            bool prim = f.kind == "lambda" && f.kids[0].kids.length > 0 && Desugar::isPrimShape(f.kids[0].kids[0].kids[0]);
+            return prim ? w : w | SeqPiece::ACTS;
+        }
+        return w;
+    }
+
+    // Ist zu sehen, welches von zwei Stücken zuerst ausgewertet wird?
+    static bool meet(i32 a, i32 b) {
+        return Desugar::meetOne(a, b) || Desugar::meetOne(b, a) || (a & b & SeqPiece::FAILS) != 0;
+    }
+
+    static bool meetOne(i32 a, i32 b) {
+        return ((a & SeqPiece::ACTS) != 0 && b != 0) || ((a & SeqPiece::BEGINS) != 0 && (b & (SeqPiece::FAILS | SeqPiece::FIELD)) != 0);
+    }
+
+    // Ist zu sehen, ob die Quellen und Argumente der Kette e in der Reihenfolge des Textes laufen, alle
+    // vor dem ersten Element (R-13.110)? Die Argumente der Kette stehen unter sich auch sonst richtig;
+    // hinter einer sammelnden Stufe zählt jedes, weil davor schon Elemente gelesen werden.
+    bool visible(Node e) {
+        SeqPiece[] ps = [];
+        bool late = false;
+        bool before = false;
+        pieces(e, mut ps, mut late, mut before);
+        for (i64 i = 0; i < ps.length; i++) {
+            if (ps[i].late && ps[i].bits != 0) {
+                return true;
+            }
+            for (i64 k = 0; k < i; k++) {
+                if ((ps[i].apart || ps[k].apart) && Desugar::meet(ps[i].bits, ps[k].bits)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // Die Stücke der Kette oder Quelle e; late: Steht schon eine sammelnde Stufe davor? before: Stand
+    // vor der letzten sammelnden Stufe eine (für thenBy, das zu ihr gehört)?
+    void pieces(Node e, mut SeqPiece[] out, mut bool late, mut bool before) {
+        if (Desugar::parenSource(fb, e)) {
+            pieces(e.kids[0], mut out, mut late, mut before);
+            return;
+        }
+        string m = Desugar::methodOf(e);
+        if (Desugar::isBase(fb, e)) {
+            i32 w = 0;
+            if (m == "seq") {
+                w = Desugar::weigh(e.kids[0].kids[0]);
+            } else if (m == "seqFrom") {
+                // seek(k) des Programms läuft gleich nach k
+                w = SeqPiece::ACTS;
+            } else {
+                w = Desugar::weigh(e.kids[1]);
+            }
+            out.push(new SeqPiece(w, true, late));
+            return;
+        }
+        if (m == "" || !Desugar::isSource(fb, e.kids[0].kids[0])) {
+            out.push(new SeqPiece(Desugar::weigh(e), true, late));
+            return;
+        }
+        pieces(e.kids[0].kids[0], mut out, mut late, mut before);
+        ref Node args = e.kids[1];
+        if (m == "concat") {
+            pieces(args.kids[0].kids[0], mut out, mut late, mut before);
+        } else if (m == "zip") {
+            i64 first = out.length;
+            pieces(args.kids[0].kids[0], mut out, mut late, mut before);
+            ref Node id = e.kids[0].kids[1];
+            if (fb.contains(Desugar::key("c", id.line, id.col))) {
+                out[first].bits = out[first].bits | SeqPiece::BEGINS;
+            }
+            for (i64 i = first; i < out.length; i++) {
+                out[i].apart = true;
+            }
+        } else if (m != "flatMap") {
+            // der Rumpf des Lambdas von flatMap läuft je Element mit seiner eigenen Reihenfolge
+            for (i64 i = 0; i < args.kids.length; i++) {
+                out.push(new SeqPiece(Desugar::weighArg(m, args, i), false, Desugar::isThen(m) ? before : late));
+            }
+        }
+        if (Desugar::isCollecting(m)) {
+            before = late;
+            late = true;
+        }
+    }
+
+    // Stellt eine Anweisung, die ein Argument auswertet, unter die Argumente der Kette
+    void addArg(own Node s) mut {
+        if (ordered) {
+            argPre.add(s);
+        } else {
+            pre.add(s);
+        }
+    }
+
+    void addArgs(mut Node from) mut {
+        if (ordered) {
+            Desugar::moveKids(mut from, mut argPre);
+        } else {
+            Desugar::moveKids(mut from, mut pre);
+        }
+    }
+
     // ------------------------------------------------------------ Kette
 
     // Zustand, Quelle und Stufen; danach steht das Element in cur
@@ -1111,7 +1297,6 @@ private:
         parts = p0;
         partsOwned = o0;
         zipPre = blk();
-        zipCalls = false;
         PosPart[] pp0 = [];
         posParts = pp0;
         posLoop = null;
@@ -1129,8 +1314,13 @@ private:
                 hasTake = true;
             }
         }
+        // die Quelle der Kette, nicht der Bereich über die Puffer eines Abschnitts davor
+        bool place = ordered && bufIn == null;
         if (c.range.length > 0) {
             rangeSetup(mut c);
+            if (place) {
+                moveKids(mut rangePre, mut argPre);
+            }
             cur = fresh("i");
         } else {
             cur = fresh("e");
@@ -1166,6 +1356,13 @@ private:
             }
             posLoop = pl;
         }
+        if (place) {
+            if (posLoop != null) {
+                bindPos(mut c);
+            } else if (Desugar::moves(c)) {
+                bindSrc(mut c);
+            }
+        }
         if (hasTake) {
             stop = fresh("stop");
             pre.add(local(primType("bool"), stop, lit("bool", "false")));
@@ -1196,8 +1393,7 @@ private:
         col = c0;
     }
 
-    // Seq::range(from, to[, step]): Grenzen in der Reihenfolge der Argumente, aber erst nach den
-    // Argumenten der Stufen und der Endoperation (makeLoop, R-13.110)
+    // Seq::range(from, to[, step]): Grenzen in der Reihenfolge der Argumente nach rangePre
     void rangeSetup(mut SeqChain c) mut {
         rlo = fresh("lo");
         rhi = fresh("hi");
@@ -1327,7 +1523,7 @@ private:
             // M45: take rechts von zip: nach dem n-ten Element wird nichts mehr gelesen
             string t = fresh("t");
             string k = fresh("k");
-            pre.add(local(primType("i64"), t, fn));
+            addArg(local(primType("i64"), t, fn));
             pre.add(local(primType("i64"), k, lit("int", "0")));
             pre.add(ifs(bin("<=", name(t), lit("int", "0")), blk1(assign(name(zstop), lit("bool", "true"))), null));
             body.add(assign(name(k), bin("+", name(k), lit("int", "1"))));
@@ -1337,7 +1533,7 @@ private:
             string sf = flagFor(true);
             string t = fresh("t");
             string k = fresh("k");
-            pre.add(local(primType("i64"), t, fn));
+            addArg(local(primType("i64"), t, fn));
             pre.add(local(primType("i64"), k, lit("int", "0")));
             pre.add(ifs(bin("<=", name(t), lit("int", "0")), blk1(assign(name(sf), lit("bool", "true"))), null));
             body.add(assign(name(k), bin("+", name(k), lit("int", "1"))));
@@ -1345,7 +1541,7 @@ private:
         } else if (m == "take") {
             string t = fresh("t");
             string k = fresh("k");
-            pre.add(local(primType("i64"), t, fn));
+            addArg(local(primType("i64"), t, fn));
             pre.add(local(primType("i64"), k, lit("int", "0")));
             pre.add(ifs(bin("<=", name(t), lit("int", "0")), blk1(assign(name(stop), lit("bool", "true"))), null));
             // nach dem n-ten Element endet die Schleife am Ende des Durchlaufs (makeLoop, cont),
@@ -1356,7 +1552,7 @@ private:
         } else if (m == "skip") {
             string t = fresh("t");
             string k = fresh("k");
-            pre.add(local(primType("i64"), t, fn));
+            addArg(local(primType("i64"), t, fn));
             pre.add(local(primType("i64"), k, lit("int", "0")));
             Node inner = blk();
             inner.add(assign(name(k), bin("+", name(k), lit("int", "1"))));
@@ -1439,7 +1635,7 @@ private:
                 Node pa = replace(mut fn.kids[0].kids[0], Desugar::dummy());
                 Node ta = replace(mut pa.kids[0], Desugar::dummy());
                 ta.text = "";
-                pre.add(local(ta, r, acc));
+                addArg(local(ta, r, acc));
                 Node bind = nn("local", "");
                 bind.add(nn("var", ""));
                 bind.add(replace(mut pa.kids[1], Desugar::dummy()));
@@ -1458,7 +1654,7 @@ private:
                     accTy = Desugar::copyNode(fn.kids[0].kids[0].kids[0]);
                     accTy.text = "";
                 }
-                pre.add(local(accTy, r, acc));
+                addArg(local(accTy, r, acc));
                 Node[] cargs = [name(r)];
                 for (string p : ps) {
                     cargs.push(name(p));
@@ -1752,7 +1948,7 @@ private:
         string r = fresh("r");
         string sep = fresh("sep");
         string parts = opVar(t, tl, tc);
-        pre.add(local(primType("string"), sep, replace(mut c.targs[0], Desugar::dummy())));
+        addArg(local(primType("string"), sep, replace(mut c.targs[0], Desugar::dummy())));
         Node vec = primType("string");
         vec.add(nn("vector", ""));
         pre.add(local(vec, parts, nn("array", "")));
@@ -1776,74 +1972,74 @@ private:
         if (general) {
             return finishGeneral();
         }
-        Node rp = replace(mut rangePre, blk());
-        Desugar::moveKids(mut rp, mut pre);
-        string pz = "";
-        i32 pzl = 0;
-        i32 pzc = 0;
-        Node? from = null;
-        {
-            ref mut PosLoop? pl = mut posLoop;
-            if (pl != null) {
-                pz = pl.z;
-                pzl = pl.line;
-                pzc = pl.col;
-                from = take(mut pl.from);
-            }
+        Desugar::moveKids(mut rangePre, mut pre);
+        if (!ordered && posLoop != null) {
+            bindPos(mut c);
         }
-        if (pz != "") {
-            // M46: die Quelle wird gebunden ($seqzN wie rechts von zip) und mit Stelle durchlaufen
-            Node? s0 = take(mut c.src);
-            bindSource(pz, s0 ?? Desugar::dummy(), pzl, pzc);
-            c.src = name(pz);
-            if (from != null) {
-                // M47: der Cursor ab dem Schlüssel, genau einmal und vor der Schleife
-                Node into = replace(mut pre, blk());
-                string st = seekStart(pz, from, mut into);
-                pre = into;
-                ref mut PosLoop? pl = mut posLoop;
-                if (pl != null) {
-                    pl.start = st;
-                }
-            }
-        }
-        Node zp = replace(mut zipPre, blk());
         Node b = replace(mut body, blk());
-        if (stop == "" && zp.kids.length == 0) {
+        if (stop == "") {
+            Desugar::moveKids(mut zipPre, mut pre);
             return makeLoopRaw(mut c, b);
         }
         // nach take: am Ende des Durchlaufs abbrechen
         // (nicht hinter einem Rumpf, der immer springt: die Prüfung wäre unerreichbar, R-8.27)
-        if (stop != "" && !Desugar::alwaysJumps(b)) {
+        if (!Desugar::alwaysJumps(b)) {
             b.add(ifs(name(stop), blk1(nn("break", "")), null));
         }
         // take(0) liest kein Element (R-13.110): Eine Quelle mit Wirkung wird vor der Schleife
-        // genau einmal ausgewertet und gebunden (bindNode); die Schleife läuft nur ohne
-        // Abbruchmerker. Mit zip (M45) wird sie vor der Quelle der rechten Seite ausgewertet.
-        if (Desugar::impureSrc(c, zipCalls)) {
-            Node? s0 = take(mut c.src);
-            Node src = s0 ?? Desugar::dummy();
-            counter++;
-            string n = "$seqs" + counter.toString();
-            i32 kl = c.seqLine > 0 ? c.seqLine : line;
-            i32 kc = c.seqLine > 0 ? c.seqCol : col;
-            discard bindPre(n, src, kl, kc);
-            c.src = name(n);
-            needScope = true;
-            info.bound = true;
+        // genau einmal ausgewertet und gebunden (bindTo); die Schleife läuft nur ohne
+        // Abbruchmerker.
+        if (Desugar::impureSrc(c)) {
+            bindSrc(mut c);
         }
-        Desugar::moveKids(mut zp, mut pre);
+        Desugar::moveKids(mut zipPre, mut pre);
         Node loop = makeLoopRaw(mut c, b);
-        if (stop == "") {
-            return loop;
-        }
         return ifs(not(name(stop)), blk1(loop), null);
     }
 
-    // Wird die Quelle vor der Schleife gebunden? always: auch ohne Wirkung (zip ruft etwas auf)
-    static bool impureSrc(SeqChain c, bool always) {
+    // Hat die Quelle der Kette eine Wirkung?
+    static bool impureSrc(SeqChain c) {
         ref Node? sn = c.src;
-        return sn != null && (!Desugar::pure(sn) || (always && !Desugar::fixed(sn)));
+        return sn != null && !Desugar::pure(sn);
+    }
+
+    // Kann sich die Quelle der Kette ändern?
+    static bool moves(SeqChain c) {
+        ref Node? sn = c.src;
+        return sn != null && !Desugar::fixed(sn);
+    }
+
+    // Bindet die Quelle der Kette als $seqsN; die Schleife läuft über die Bindung
+    void bindSrc(mut SeqChain c) mut {
+        Node? s0 = take(mut c.src);
+        counter++;
+        string n = "$seqs" + counter.toString();
+        i32 kl = c.seqLine > 0 ? c.seqLine : line;
+        i32 kc = c.seqLine > 0 ? c.seqCol : col;
+        discard bindPre(n, s0 ?? Desugar::dummy(), kl, kc);
+        c.src = name(n);
+        needScope = true;
+        info.bound = true;
+    }
+
+    // M46: Bindet die Quelle, die mit Stelle durchlaufen wird ($seqzN wie rechts von zip); M47: danach
+    // der Cursor ab dem Schlüssel, genau einmal und vor der Schleife
+    void bindPos(mut SeqChain c) mut {
+        PosLoop? pl0 = take(mut posLoop);
+        if (pl0 == null) {
+            return;
+        }
+        PosLoop pl = pl0;
+        Node? s0 = take(mut c.src);
+        bindSource(pl.z, s0 ?? Desugar::dummy(), pl.line, pl.col);
+        c.src = name(pl.z);
+        Node? from = take(mut pl.from);
+        if (from != null) {
+            Node into = blk();
+            pl.start = seekStart(pl.z, from, mut into);
+            addArgs(mut into);
+        }
+        posLoop = pl;
     }
 
     // Bindet eine Quelle bis zum Ende der Kette: ref var für einen Namen, eine Auswahl und einen
@@ -1860,11 +2056,11 @@ private:
         return asRef || below;
     }
 
-    // bindTo vor der Schleife
+    // bindTo unter den Argumenten der Kette
     bool bindPre(string n, own Node src, i32 l, i32 c) mut {
         Node add = blk();
         bool lent = bindTo(n, src, l, c, mut add);
-        Desugar::moveKids(mut add, mut pre);
+        addArgs(mut add);
         return lent;
     }
 
@@ -2002,39 +2198,6 @@ private:
         return e.kind == "name" || e.kind == "this" || e.kind == "cond" || e.kind == "coalesce";
     }
 
-    // Kann ein Argument der rechten Seite von zip die Quelle links ändern? Ein gewöhnliches Lambda
-    // läuft erst in der Schleife.
-    static bool quiet(Node e) {
-        if (e.kind == "paren") {
-            return Desugar::quiet(e.kids[0]);
-        }
-        return e.kind == "lambda" || Desugar::pure(e);
-    }
-
-    static bool quietChain(SeqChain c) {
-        ref Node? sn = c.src;
-        if (sn != null && !Desugar::quiet(sn)) {
-            return false;
-        }
-        ref Node? fn = c.from;
-        if (fn != null && !Desugar::quiet(fn)) {
-            return false;
-        }
-        for (Node n : c.range) {
-            if (!Desugar::quiet(n)) {
-                return false;
-            }
-        }
-        for (SeqStage s : c.stages) {
-            for (Node n : s.args) {
-                if (!Desugar::quiet(n)) {
-                    return false;
-                }
-            }
-        }
-        return true;
-    }
-
     static Node copyNode(Node n) {
         Node r = new Node(n.kind, n.text, n.line, n.col);
         for (Node k : n.kids) {
@@ -2159,6 +2322,14 @@ private:
         segs[si].roots = segs[si].roots + 1;
         l.line = line;
         l.col = col;
+        if (ordered && bufIn == null) {
+            if (l.range || l.from != null || Desugar::movesSrc(l)) {
+                Node add = blk();
+                place(mut l, mut add);
+                Desugar::moveKids(mut add, mut argPre);
+            }
+            l.placed = true;
+        }
         l.bodySlot = newSlot();
         cur = l.elem;
         elem = l.elem;
@@ -2232,9 +2403,17 @@ private:
         g.rootSlot = rs;
         segs.push(g);
         segStack.push(segs.length - 1);
+        // je Element: Quelle und Argumente der inneren Kette in ihrer eigenen Reihenfolge
+        bool outerOrdered = ordered;
+        ordered = visible(inner);
+        Node outerArgs = replace(mut argPre, blk());
         Node outerPre = replace(mut pre, blk());
         openSub(inner, sl, sc);
-        slots[ps] = replace(mut pre, outerPre);
+        Node slot = replace(mut argPre, outerArgs);
+        Desugar::moveKids(mut pre, mut slot);
+        slots[ps] = slot;
+        pre = outerPre;
+        ordered = outerOrdered;
         popSeg();
     }
 
@@ -2538,35 +2717,46 @@ private:
         return n;
     }
 
-    // Setzt die Schleifen zusammen: Grenzen und gebundene Quellen nach den Argumenten aller
-    // Stufen, je Abschnitt in der Reihenfolge der Schleifen (R-13.110); liefert die Schleifen
+    static bool movesSrc(SeqLoop l) {
+        ref Node? sn = l.src;
+        return sn != null && !Desugar::fixed(sn);
+    }
+
+    // Hängt die Grenzen oder die gebundene Quelle der Schleife l an out an
+    void place(mut SeqLoop l, mut Node out) mut {
+        if (l.range) {
+            Desugar::moveKids(mut l.rangePre, mut out);
+            return;
+        }
+        Node? s0 = take(mut l.src);
+        Node? k0 = take(mut l.from);
+        counter++;
+        string n = (k0 != null ? "$seqk" : "$seqs") + counter.toString();
+        i32 kl = l.keyLine > 0 ? l.keyLine : l.line;
+        i32 kc = l.keyLine > 0 ? l.keyCol : l.col;
+        discard bindTo(n, s0 ?? Desugar::dummy(), kl, kc, mut out);
+        l.src = name(n);
+        info.bound = true;
+        if (k0 != null) {
+            // M47: der Cursor ab dem Schlüssel (seqFrom)
+            l.start = seekStart(n, k0, mut out);
+            l.cursor = fresh("c");
+        }
+        if (segs[l.seg].preSlot < 0) {
+            needScope = true;
+        }
+    }
+
+    // Setzt die Schleifen zusammen: Grenzen und gebundene Quellen, die noch nicht unter den Argumenten
+    // stehen, dahinter, je Abschnitt in der Reihenfolge der Schleifen; liefert die Schleifen
     Node finishGeneral() mut {
         switchBody(-1);
         for (i64 i = 0; i < loops.length; i++) {
             Node add = blk();
-            if (loops[i].range) {
-                Node rp = replace(mut loops[i].rangePre, blk());
-                Desugar::moveKids(mut rp, mut add);
-            } else if (bindLoop(i)) {
-                Node? s0 = take(mut loops[i].src);
-                Node src = s0 ?? Desugar::dummy();
-                bool seek = loops[i].from != null;
-                counter++;
-                string n = (seek ? "$seqk" : "$seqs") + counter.toString();
-                i32 kl = loops[i].keyLine > 0 ? loops[i].keyLine : loops[i].line;
-                i32 kc = loops[i].keyLine > 0 ? loops[i].keyCol : loops[i].col;
-                discard bindTo(n, src, kl, kc, mut add);
-                loops[i].src = name(n);
-                info.bound = true;
-                if (seek) {
-                    // M47: der Cursor ab dem Schlüssel (seqFrom)
-                    Node? k0 = take(mut loops[i].from);
-                    loops[i].start = seekStart(n, k0 ?? Desugar::dummy(), mut add);
-                    loops[i].cursor = fresh("c");
-                }
-                if (segs[loops[i].seg].preSlot < 0) {
-                    needScope = true;
-                }
+            if (loops[i].range || bindLoop(i)) {
+                SeqLoop l = replace(mut loops[i], new SeqLoop());
+                place(mut l, mut add);
+                loops[i] = l;
             }
             i64 ps = segs[loops[i].seg].preSlot;
             if (ps < 0) {
@@ -2575,7 +2765,7 @@ private:
                 Desugar::moveKids(mut add, mut slots[ps]);
             }
         }
-        // M45: der Zustand der rechten Seiten von zip folgt auf die Bindungen seines Abschnitts
+        // M45: der Zustand der rechten Seiten von zip folgt auf den übrigen seines Abschnitts
         for (i64 si = 0; si < segs.length; si++) {
             Node zp = replace(mut segs[si].zipPre, blk());
             i64 ps = segs[si].preSlot;
@@ -2589,11 +2779,12 @@ private:
     }
 
     // Eine Quelle wird vor den Schleifen gebunden und bleibt bis zum Ende der Kette geliehen
-    // (R-13.110), wenn ihr Abschnitt mehrere Schleifen hat (concat: die Quellen in ihrer
-    // Reihenfolge) oder eine sammelnde Stufe folgt; eine mit Wirkung auch, wenn ein Merker die
-    // Schleife vorher ausschließen kann (take(0)) oder die Quelle einer rechten Seite von zip
-    // danach ausgewertet wird (M45)
+    // (R-13.110), wenn ihr Abschnitt mehrere Schleifen hat (concat) oder eine sammelnde Stufe folgt;
+    // eine mit Wirkung auch, wenn ein Merker die Schleife vorher ausschließen kann (take(0))
     bool bindLoop(i64 i) {
+        if (loops[i].placed) {
+            return false;
+        }
         // M47: seqFrom wird immer gebunden (der Cursor beginnt bei seek)
         if (loops[i].from != null) {
             return true;
@@ -2606,16 +2797,7 @@ private:
         if (segs[loops[i].seg].roots >= 2 || (keepSrc && ps < 0)) {
             return true;
         }
-        bool calm = Desugar::pure(sn);
-        if (!calm && flagsOf(i, true).length > 0) {
-            return true;
-        }
-        for (SeqSeg g : segs) {
-            if (g.preSlot == ps && g.zipPre.kids.length > 0 && (g.zipCalls || !calm)) {
-                return true;
-            }
-        }
-        return false;
+        return !Desugar::pure(sn) && flagsOf(i, true).length > 0;
     }
 
     // Merker, die das Ende der Schleife i prüft; guard: die vor ihr geprüft werden (take, und
@@ -3163,11 +3345,17 @@ private:
             if (kind == "v" || kind == "p") {
                 pre = blk();
                 needScope = false;
-                string[] ss = chunkArgs(op, mut st.args);
+                string[] ss = [];
+                if (!ordered) {
+                    ss = chunkArgs(op, mut st.args);
+                }
                 Node? s0 = take(mut c.src);
                 counter++;
                 string z = "$seqz" + counter.toString();
                 bindSource(z, s0 ?? Desugar::dummy(), bl, bc);
+                if (ordered) {
+                    ss = chunkArgs(op, mut st.args);
+                }
                 Desugar::moveKids(mut pre, mut out);
                 BufSrc b = chunkCount(op, z, ss[0], ss[1], mut out);
                 b.line = sl;
@@ -3488,8 +3676,8 @@ private:
     string[] chunkArgs(string op, mut Node[] args) mut {
         string sz = fresh("sz");
         Node a = args.length > 0 ? replace(mut args[0], Desugar::dummy()) : Desugar::dummy();
-        pre.add(local(primType("i64"), sz, a));
-        pre.add(belowOne(sz, op + ": size must be at least 1"));
+        addArg(local(primType("i64"), sz, a));
+        addArg(belowOne(sz, op + ": size must be at least 1"));
         if (op == "chunked") {
             string[] r = [sz, sz];
             return r;
@@ -3502,8 +3690,8 @@ private:
         }
         string st = fresh("st");
         Node b = replace(mut args[1], Desugar::dummy());
-        pre.add(local(primType("i64"), st, b));
-        pre.add(belowOne(st, "windowed: step must be at least 1"));
+        addArg(local(primType("i64"), st, b));
+        addArg(belowOne(st, "windowed: step must be at least 1"));
         string[] r = [sz, st];
         return r;
     }
@@ -3857,7 +4045,6 @@ private:
                 return;
             }
         }
-        bool calls = !Desugar::quietChain(c);
         Node savedPre = replace(mut pre, blk());
         Node savedBody = replace(mut body, blk());
         string[] savedParts = partNames();
@@ -3884,7 +4071,7 @@ private:
             Node rp0 = replace(mut rangePre, blk());
             rangeSetup(mut c);
             Node rp = replace(mut rangePre, rp0);
-            Desugar::moveKids(mut rp, mut pre);
+            addArgs(mut rp);
             zs.idx = fresh("zi");
             pre.add(local(primType("i64"), zs.idx, name(rlo)));
             zs.hi = rhi;
@@ -3922,15 +4109,18 @@ private:
                 Node[] none = [];
                 pre.add(local(nn("var", ""), zs.chars, methodCall(name(zs.z), "chars", none)));
             }
-            zs.idx = fresh("zi");
             if (from != null) {
-                Node[] ks = [from];
-                pre.add(local(nn("var", ""), zs.idx, methodCall(name(zs.z), "seek", ks)));
-            } else if (zs.kind == "c") {
-                Node[] none = [];
-                pre.add(local(nn("var", ""), zs.idx, methodCall(name(zs.z), "begin", none)));
+                Node into = blk();
+                zs.idx = seekStart(zs.z, from, mut into);
+                addArgs(mut into);
             } else {
-                pre.add(local(primType("i64"), zs.idx, lit("int", "0")));
+                zs.idx = fresh("zi");
+                if (zs.kind == "c") {
+                    Node[] none = [];
+                    pre.add(local(nn("var", ""), zs.idx, methodCall(name(zs.z), "begin", none)));
+                } else {
+                    pre.add(local(primType("i64"), zs.idx, lit("int", "0")));
+                }
             }
             if (hasStages && (zs.kind == "v" || zs.kind == "c")) {
                 zs.pos = fresh("zp");
@@ -4023,14 +4213,8 @@ private:
         if (general) {
             i64 si = segStack[segStack.length - 1];
             Desugar::moveKids(mut zp, mut segs[si].zipPre);
-            if (calls) {
-                segs[si].zipCalls = true;
-            }
         } else {
             Desugar::moveKids(mut zp, mut zipPre);
-            if (calls) {
-                zipCalls = true;
-            }
         }
         for (i64 i = 0; i < rightN.length; i++) {
             leftN.push(rightN[i]);
@@ -4135,7 +4319,7 @@ private:
             callee = name(f);
         } else if (fn.kind == "lambda" && fn.text == "own") {
             string f = fresh("fn");
-            pre.add(local(nn("var", ""), f, fn));
+            addArg(local(nn("var", ""), f, fn));
             callee = name(f);
         } else if (fn.kind == "lambda") {
             callee = fn;
@@ -4150,7 +4334,7 @@ private:
             d.add(nn("var", ""));
             d.add(nn("id", f));
             d.add(fn);
-            pre.add(d);
+            addArg(d);
             needScope = true;
             callee = name(f);
             line = l0;
@@ -4201,7 +4385,12 @@ private:
 
     // Grundtyp ohne Zusatz (i64, bool, string …)
     static bool isPrim(Node t) {
-        return t.kind == "type" && t.text == "" && t.kids.length == 1 && t.kids[0].kind == "prim";
+        return t.text == "" && Desugar::isPrimShape(t);
+    }
+
+    // ein Grundtyp, auch mit own
+    static bool isPrimShape(Node t) {
+        return t.kind == "type" && t.kids.length == 1 && t.kids[0].kind == "prim";
     }
 
     Node primType(string p) {

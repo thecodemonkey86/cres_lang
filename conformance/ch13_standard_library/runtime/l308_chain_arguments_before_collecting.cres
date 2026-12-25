@@ -1,0 +1,60 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110, R-13.118, R-13.119
+// Erwartet: Ausgabe "0\n3\n3\n2\n11\na take acc e e e f f 3\na size skip 2\na a.skip size step take w w 1\na b b.take c c.skip e e 2\na a.take take 0\na skip e e e body body 5"; Exit-Code 0
+// Alle Argumente laufen vor dem ersten Element, auch die hinter sammelnden Stufen: take liest den
+// Wert, den n vor der Kette hatte. Nur die Stufen selbst laufen Abschnitt für Abschnitt.
+class Log {
+public:
+    string text = "";
+    constructor() { }
+
+    i64[] v(string s, own i64[] x) mut {
+        text = text + s + " ";
+        return x;
+    }
+
+    i64 n(string s, i64 x) mut {
+        text = text + s + " ";
+        return x;
+    }
+
+    void end(i64 r) mut {
+        print(text + r.toString());
+        text = "";
+    }
+}
+
+i32 main(string[] args) {
+    shared Log l = new Log();
+    i64 r = 0;
+    i64[] v = [3, 1, 2];
+    i64 n = 0;
+    r = v.seq().filter((i64 x) => { n++; return x > 1; }).sorted().take(n).count();
+    l.end(r);
+    l.end(n);
+    n = 1;
+    r = v.seq().filter((i64 x) => { n++; return true; }).chunked(n).count();
+    l.end(r);
+    n = 2;
+    r = v.seq().map((i64 x) => { n = 9; return x; }).sortedDescending().windowed(n, n - 1).skip(n - 2).count();
+    l.end(r);
+    n = 5;
+    r = v.seq().map((i64 x) => { n = 9; return x; }).reversed().fold(n, (i64 s, i64 x) => s + x);
+    l.end(r);
+    r = l.v("a", [3, 1, 2]).seq().map((i64 x) => l.n("e", x)).sorted().take(l.n("take", 2)).fold(l.n("acc", 0), (i64 s, i64 x) => s + l.n("f", x));
+    l.end(r);
+    r = l.v("a", [3, 1, 2]).seq().chunked(l.n("size", 2)).map((Slice<i64> c) => c.length).reversed().skip(l.n("skip", 1)).sum();
+    l.end(r);
+    r = l.v("a", [3, 1, 2, 4]).seq().skip(l.n("a.skip", 1)).windowed(l.n("size", 2), l.n("step", 1)).map((Slice<i64> c) => l.n("w", c[0])).sorted().take(l.n("take", 1)).sum();
+    l.end(r);
+    r = l.v("a", [2, 1]).seq().map((i64 x) => l.n("e", x)).sorted().concat(l.v("b", [9, 8]).seq().take(l.n("b.take", 1))).reversed().zip(l.v("c", [7, 7, 7]).seq().skip(l.n("c.skip", 1))).count();
+    l.end(r);
+    r = l.v("a", [2, 1]).seq().take(l.n("a.take", 0)).map((i64 x) => l.n("e", x)).sorted().take(l.n("take", 1)).count();
+    l.end(r);
+    r = 0;
+    for (i64 x : l.v("a", [2, 1, 3]).seq().map((i64 x) => l.n("e", x)).sorted().skip(l.n("skip", 1))) {
+        r += l.n("body", x);
+    }
+    l.end(r);
+    return 0;
+}

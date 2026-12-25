@@ -2,7 +2,7 @@
 // Regel: R-13.110, R-5.24
 // Seit: M41
 // Erwartet: Ausgabe "make\n0\nmake\nat 0\n1\nmake\nend for\nmake\n0\nlo\nhi\n0\n9\n0 4\nmake\nat 0\nat 1\nfirst 2"; Exit-Code 0
-// Die Quelle einer Kette wird genau einmal ausgewertet, nach den Argumenten der Stufen, auch
+// Die Quelle einer Kette wird genau einmal ausgewertet, vor den Argumenten der Stufen, auch
 // wenn die Kette kein Element liest (take(0), ein leerer Bereich). Liefert die Quelle einen
 // Borrow (eine Methode mit Ergebnis ref), endet er mit der Kette.
 using cres.core.Iterable;

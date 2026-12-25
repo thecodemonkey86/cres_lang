@@ -1,0 +1,137 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110, R-13.122
+// Erwartet: Ausgabe "all take 3\nfresh skip take acc 113\nfresh acc 100\nskip take 5\nskip take 5\n4\n3\n5\n6\n30\ncond fresh take 11\nfrom to step skip 20\n9\nfrom to 0\nset key take 50\nkey skip acc 121\nset key 0\nname skip 3\nentries take 1\nall skip take body body 5\nfresh take 0"; Exit-Code 0
+// Jede Art von Quelle wird vor den Argumenten der Stufen und der Endoperation ausgewertet, genau
+// einmal, auch bei take(0): Vektor, Feld, Element, Aufruf, Auswahl, Bereich, seqFrom, Text und Map,
+// in einer Endoperation und in for. Der Index einer Quelle und die Bedingung einer Auswahl haben den
+// Wert, den sie vor den Argumenten hatten.
+using cres.collections.Map;
+using cres.collections.Entry;
+using cres.collections.SortedSet;
+
+class Log {
+public:
+    string text = "";
+    constructor() { }
+
+    void mark(string s) mut {
+        text = text + s + " ";
+    }
+
+    i64 n(string s, i64 x) mut {
+        mark(s);
+        return x;
+    }
+
+    void end(i64 r) mut {
+        print(text + r.toString());
+        text = "";
+    }
+}
+
+class Box {
+public:
+    i64[] items = [1, 2, 3, 4];
+    i64[][] rows = [[1], [2, 2], [3, 3, 3]];
+    SortedSet<i64> tree = new SortedSet<i64>();
+    Map<string, i64> map = new Map<string, i64>();
+
+    constructor() {
+        for (i64 i = 0; i < 6; i++) {
+            tree.add(i * 10);
+        }
+        map.put("a", 1);
+        map.put("b", 2);
+    }
+
+    ref i64[] all(shared Log log) {
+        log.mark("all");
+        return this.items;
+    }
+
+    ref SortedSet<i64> set(shared Log log) {
+        log.mark("set");
+        return this.tree;
+    }
+
+    ref Map<string, i64> entries(shared Log log) {
+        log.mark("entries");
+        return this.map;
+    }
+
+    string name(shared Log log) {
+        log.mark("name");
+        return "abc" + "d";
+    }
+
+    i64[] fresh(shared Log log) {
+        log.mark("fresh");
+        return [5, 6, 7];
+    }
+}
+
+i32 main(string[] args) {
+    shared Log l = new Log();
+    i64 r = 0;
+    Box b = new Box();
+    i64[] v = [1, 2, 3, 4];
+    i64[] w = [10, 20];
+    // Ergebnisse von Aufrufen: ein Verweis und ein eigener Wert
+    r = b.all(l).seq().take(l.n("take", 2)).sum();
+    l.end(r);
+    r = b.fresh(l).seq().skip(l.n("skip", 1)).take(l.n("take", 9)).fold(l.n("acc", 100), (i64 s, i64 x) => s + x);
+    l.end(r);
+    r = b.fresh(l).seq().take(0).fold(l.n("acc", 100), (i64 s, i64 x) => s + x);
+    l.end(r);
+    // Feld und Vektor
+    r = b.items.seq().skip(l.n("skip", 1)).take(l.n("take", 2)).sum();
+    l.end(r);
+    r = v.seq().skip(l.n("skip", 1)).take(l.n("take", 2)).sum();
+    l.end(r);
+    // Element und Ausschnitt: der Index von vorher
+    i64 i = 1;
+    r = b.rows[i].seq().take(++i).sum();
+    l.end(r);
+    r = b.rows[i].seq().take(--i).sum();
+    l.end(r);
+    r = v[i..].seq().take(++i).sum();
+    l.end(r);
+    // Auswahl: die Bedingung von vorher
+    r = (i == 2 ? v : w).seq().take(++i).sum();
+    l.end(r);
+    r = (i == 2 ? v : w).seq().take(--i).sum();
+    l.end(r);
+    r = (l.n("cond", i) == 2 ? b.fresh(l) : w).seq().take(l.n("take", 2)).sum();
+    l.end(r);
+    // Bereich
+    r = Seq::range(l.n("from", 0), l.n("to", 9), l.n("step", 2)).skip(l.n("skip", 1)).sum();
+    l.end(r);
+    r = Seq::range(i, 9).take(++i).sum();
+    l.end(r);
+    r = Seq::range(l.n("from", 0), l.n("to", 9)).take(0).sum();
+    l.end(r);
+    // seqFrom: Quelle, Schlüssel, Argumente
+    r = b.set(l).seqFrom(l.n("key", 15)).take(l.n("take", 2)).sum();
+    l.end(r);
+    r = b.tree.seqFrom(l.n("key", 15)).skip(l.n("skip", 1)).fold(l.n("acc", 1), (i64 s, i64 x) => s + x);
+    l.end(r);
+    r = b.set(l).seqFrom(l.n("key", 15)).take(0).sum();
+    l.end(r);
+    // Text und Map
+    r = b.name(l).seq().skip(l.n("skip", 1)).count();
+    l.end(r);
+    r = b.entries(l).seq().take(l.n("take", 1)).map((Entry<string, i64> e) => e.value).sum();
+    l.end(r);
+    // for über eine Kette und über eine Quelle mit Klammern
+    r = 0;
+    for (i64 x : b.all(l).seq().skip(l.n("skip", 1)).take(l.n("take", 2))) {
+        l.mark("body");
+        r += x;
+    }
+    l.end(r);
+    for (i64 x : (b.fresh(l)).seq().take(l.n("take", 0))) {
+        l.mark("body");
+    }
+    l.end(0);
+    return 0;
+}
