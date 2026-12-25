@@ -3185,11 +3185,11 @@ i32 main(string[] args) {
 class DapClient:
     """Minimal client of the Debug Adapter Protocol for `crescc dap`."""
 
-    def __init__(self, crescc):
+    def __init__(self, crescc, cwd=None):
         import queue
         import threading
         self.process = subprocess.Popen([str(crescc), "dap"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                        stderr=subprocess.PIPE)
+                                        stderr=subprocess.PIPE, cwd=cwd)
         self.seq = 0
         self.messages = queue.Queue()
         self.events = []
@@ -3283,6 +3283,42 @@ class DapClient:
         if self.process.wait(timeout=30) != 0:
             raise RuntimeError("dap: crescc dap did not exit with code 0")
 
+
+# A second program error while the thread unwinds: the thread stops where it is, main unwinds, and
+# the program ends although a thread is left (R-9.14, R-16.6)
+DAP_STUCK_PROGRAM = """using cres.sync.Thread;
+
+class Late {
+public:
+    destructor() {
+        fail("second");
+    }
+}
+
+i32 main(string[] args) {
+    Thread t = Thread::spawn(own () => {
+        Late l = new Late();
+        fail("first");
+    });
+    t.join();
+    return 0;
+}
+"""
+
+# The destructor of the uncaught exception fails after main has ended (R-9.15)
+DAP_AFTER_MAIN_PROGRAM = """class Mine : Exception {
+public:
+    constructor(string m) : base(m) { }
+
+    destructor() {
+        throw new Exception("late");
+    }
+}
+
+i32 main(string[] args) {
+    throw new Mine("first");
+}
+"""
 
 DAP_CELL_PROGRAM = """class Box {
 public:
@@ -3436,6 +3472,36 @@ def check_dap(crescc):
         dap_expect("uncaught exception", body["text"], "ArgumentException: not caught")
         client.request("continue", {"threadId": body["threadId"]})
         dap_expect("exit code after an exception", client.event("exited")["body"]["exitCode"], 1)
+        client.close()
+
+        # A thread is left when the program ends: the adapter still answers until disconnect
+        # (before this was fixed it ended right after the event terminated; found by dap-fuzz).
+        program = tmp / "stuck.cres"
+        program.write_text(DAP_STUCK_PROGRAM, encoding="utf-8")
+        client = dap_start(crescc, program, {})
+        body = client.stopped("exception")
+        client.request("continue", {"threadId": body["threadId"]})
+        dap_expect("exit code with a thread that is left", client.event("exited")["body"]["exitCode"], 2)
+        client.event("terminated")
+        response = client.request("threads")
+        dap_expect("a request after the end", (response["success"], response["message"]), (False, "The program has ended"))
+        client.close()
+
+        # An error after the end of main has no frame that could be shown: it is only reported.
+        program = tmp / "after.cres"
+        program.write_text(DAP_AFTER_MAIN_PROGRAM, encoding="utf-8")
+        client = dap_start(crescc, program, {})
+        for text in ("Mine: first", "Exception: late"):
+            body = client.stopped("exception")
+            dap_expect("exception at the end of the program", body["text"], text)
+            if not client.frames(body["threadId"]):
+                raise RuntimeError(f"dap: stopped without frames at {text}")
+            client.request("continue", {"threadId": body["threadId"]})
+        dap_expect("exit code after an error in the destructor", client.event("exited")["body"]["exitCode"], 2)
+        if any(e.get("event") == "stopped" for e in client.events):
+            raise RuntimeError("dap: stopped after the end of main")
+        if "DestructorError" not in client.output("stderr"):
+            raise RuntimeError("dap: the error of the destructor is missing on stderr")
         client.close()
 
         # a project with several files: breakpoint in a second file

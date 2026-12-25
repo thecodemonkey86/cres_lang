@@ -918,6 +918,7 @@ public:
         shared Dbg? d = it.w.dbg;
         if (d != null) {
             Debug::ended(d, code);
+            Debug::awaitEnd(d);
             Native::exit(0);
         }
         Native::exit(code);

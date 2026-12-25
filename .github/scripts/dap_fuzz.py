@@ -21,7 +21,7 @@ breakpoints and requests. Three kinds of sessions alternate:
 
 Every session: the output of the program (stdout events) and its exit code are those of the run
 without the debugger (count and step; release mode for one session in four), no crash, no hang
-(TIMEOUT seconds per answer), and after disconnect the adapter ends with exit code 0, in half of
+(TIMEOUT seconds per answer, or 20 times the run without the debugger), and after disconnect the adapter ends with exit code 0, in half of
 the sessions although its input stays open.
 
 A finding is written to --keep (default cres-compiler/build/fuzz/dap) as seedN.cres with the
@@ -66,15 +66,17 @@ class Finding(Exception):
 class FuzzClient(check.DapClient):
     """The client of check.py with a time limit per answer and a log of the requests."""
 
-    def __init__(self, crescc):
-        super().__init__(crescc)
+    def __init__(self, crescc, work):
+        # in the directory of the session, like the run without the debugger: programs write files
+        super().__init__(crescc, cwd=work)
         self.log = []
+        self.limit = TIMEOUT
 
     def _next(self):
         try:
-            message = self.messages.get(timeout=TIMEOUT)
+            message = self.messages.get(timeout=self.limit)
         except queue.Empty:
-            raise Finding(f"no answer within {TIMEOUT:g} s (hang)")
+            raise Finding(f"no answer within {self.limit:g} s (hang)")
         if message is None:
             err = self.process.stderr.read().decode("utf-8", "replace")
             raise Finding("crescc dap ended: " + err[-1500:])
@@ -169,14 +171,15 @@ _conformance_lock = threading.Lock()
 
 def conformance_pool():
     """Runtime tests of one file from chapters 4 to 10, 12 and 16 whose output does not depend
-    on time, input or arguments (threads included: when one thread stops, all stop, T-5.5)."""
+    on time, input or arguments (threads included: when one thread stops, all stop, T-5.5).
+    Without memory the process ends at once, and the adapter with it (T-5.7)."""
     global _conformance
     # several sessions ask at the same time: the list becomes visible only when it is complete,
     # otherwise a session would choose from a part of it (or from nothing) and not be repeatable
     with _conformance_lock:
         if _conformance is None:
             words = ("Duration", "sleep", "Within", "within", "Instant", "timeout", "Console::", "args[",
-                     "args.length", "Höchstdauer", "extern", "Process", "Random")
+                     "args.length", "Höchstdauer", "extern", "Process", "Random", "OutOfMemory")
             pool = []
             for chapter in sorted((ROOT / "conformance").glob("ch*")):
                 if chapter.name[:4] not in ("ch04", "ch05", "ch06", "ch07", "ch08", "ch09", "ch10", "ch12", "ch16"):
@@ -205,7 +208,11 @@ def session(crescc, n, seed, work):
     if p.returncode != 0 or b"error " in p.stdout:
         return "rejected", text, []
     release = rng.random() < 0.25
+    began = time.monotonic()
     plain = plain_run(crescc, program, release, work)
+    # a program that takes seconds by itself (thousands of nested calls) takes longer still in the
+    # debugger, which keeps the stack of every waiting thread
+    limit = max(TIMEOUT, 20 * (time.monotonic() - began))
     if plain is None:
         return "slow", text, []
     code, stdout = plain
@@ -259,7 +266,8 @@ def session(crescc, n, seed, work):
         pool = list(every_print) + rng.sample(code_lines, min(6, len(code_lines)))
         for line in rng.sample(pool, min(len(pool), rng.randint(1, 6))):
             bps[line] = {"line": line}
-    client = FuzzClient(crescc)
+    client = FuzzClient(crescc, work)
+    client.limit = limit
     try:
         response = client.request("initialize", {"adapterID": "cres"})
         if not response.get("success"):
