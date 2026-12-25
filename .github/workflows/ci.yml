@@ -244,11 +244,12 @@ jobs:
     if: github.event_name != 'schedule'
     name: Sanitizers (${{ matrix.part }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    # the runners differ: the same bootstrap takes between 5 and 9 minutes
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        part: [tests-1, tests-2, tests-3, interp-1, interp-2, interp-3, threads, compare-1, compare-2, fuzz-1, fuzz-2, compiler, tsan, profiles]
+        part: [tests-1, tests-2, tests-3, tests-4, interp-1, interp-2, interp-3, interp-4, threads, compare-1, compare-2, compare-3, fuzz-1, fuzz-2, compiler, tsan, profiles]
     env:
       CRES_BUILD_CACHE: off
     steps:
@@ -260,10 +261,10 @@ jobs:
         run: sudo sysctl vm.mmap_rnd_bits=28
       - name: Bootstrap crescc from the C seed and build cresi
         run: sh cres-compiler/bootstrap/bootstrap.sh
-      - name: Run the conformance tests natively under AddressSanitizer and UndefinedBehaviorSanitizer, with leaks (chapters 4 to 11, 12 and 16, or 13 and 15)
+      - name: Run the conformance tests natively under AddressSanitizer and UndefinedBehaviorSanitizer, with leaks (chapters 4 to 11; 12, 15 and 16; or one half of 13)
         if: startsWith(matrix.part, 'tests-')
         run: sh .github/scripts/sanitized-compiler.sh ${{ matrix.part }}
-      - name: Run the conformance tests in cresi built under AddressSanitizer and UndefinedBehaviorSanitizer (chapters 4 to 11, 12 and 16, or 13 and 15)
+      - name: Run the conformance tests in cresi built under AddressSanitizer and UndefinedBehaviorSanitizer (chapters 4 to 11; 12, 15 and 16; or one half of 13)
         if: startsWith(matrix.part, 'interp-')
         run: sh .github/scripts/sanitized-compiler.sh build-asan-cresi ${{ matrix.part }}
       - name: Check CRES_SANITIZE (wrong values, a finding in a C source, a leak of a shared cycle)
@@ -277,10 +278,10 @@ jobs:
       - name: Run chapter 16 and the tests of processes and network under ThreadSanitizer
         if: matrix.part == 'threads'
         run: sh .github/scripts/sanitized-compiler.sh threads
-      - name: Compare native programs under the sanitizers with the interpreter (runtime tests up to chapter 12, or 13 to 16 and 50 FCres programs)
-        # two parts since 23.12.2026: all of them together took between 27 and more than 40 minutes
+      - name: Compare native programs under the sanitizers with the interpreter (runtime tests up to chapter 12, of chapter 13, or of 15 and 16 and 50 FCres programs)
+        # three parts since 25.12.2026: chapters 13 to 16 together took between 18 and more than 40 minutes
         if: startsWith(matrix.part, 'compare-')
-        run: python3 -X utf8 cres-compiler/compare_c.py --sanitize address,undefined ${{ matrix.part == 'compare-1' && '--skip ch13 --skip ch15 --skip ch16' || '--fr 50 ch13 ch15 ch16' }}
+        run: python3 -X utf8 cres-compiler/compare_c.py --sanitize address,undefined ${{ matrix.part == 'compare-1' && '--skip ch13 --skip ch15 --skip ch16' || matrix.part == 'compare-2' && 'ch13' || '--fr 50 ch15 ch16' }}
       # The fuzzer checks as many seeds as fit into 25 minutes (--max-time); with the build cache
       # the runtime is compiled once per mode instead of twice per seed
       - name: Fuzz the collections (seeds from 0, native under the sanitizers against cresi)

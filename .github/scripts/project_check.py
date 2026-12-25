@@ -158,6 +158,22 @@ def check_run(programs, work):
     print("Command lines: warnings on standard error, exit codes and a missing main passed.")
 
 
+def link(place, target):
+    """A link to a directory; on Windows a junction, which needs no special right."""
+    if WINDOWS:
+        import _winapi
+        _winapi.CreateJunction(str(target), str(place))
+    else:
+        place.symlink_to(target, target_is_directory=True)
+
+
+def unlink(place):
+    if WINDOWS:
+        os.rmdir(place)  # removes the junction only, not what it names
+    else:
+        place.unlink()
+
+
 def check_unreadable(programs, work):
     """Files that no conformance test can hold, because they are not text."""
     cases = {
@@ -181,6 +197,12 @@ def check_unreadable(programs, work):
             run = [program, "run"] + (["--interp"] if name == "crescc" else [])
             expect([*run, work / folder], 1, message.split("] ")[1])
         need(len(set(seen.values())) == 1, f"{folder}: different messages", seen)
+        # the same through a link: the path in the message is relative to the project either way
+        link(work / "link", work / folder)
+        for name, program in programs:
+            if name != "cresi":
+                expect([program, "diagnose", STD, work / "link"], 0, message, out=seen[name][1])
+        unlink(work / "link")
     # no directory entry at all
     for name, program in programs:
         if name != "cresi":

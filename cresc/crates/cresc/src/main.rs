@@ -313,7 +313,9 @@ fn display_path(file: &std::path::Path, base: &std::path::Path) -> String {
     use cres_sema::project::{normalize, relative_to, slash_path};
     let file = slash_path(&normalize(file));
     let base = if base.as_os_str().is_empty() { std::path::Path::new(".") } else { base };
-    relative_to(&file, &slash_path(&normalize(base))).unwrap_or(file)
+    // Ein Projekt trägt sein aufgelöstes Verzeichnis: ohne Verweise und ohne die kurzen Namen von Windows
+    let real = || relative_to(&file, &slash_path(&normalize(&std::fs::canonicalize(base).ok()?)));
+    relative_to(&file, &slash_path(&normalize(base))).or_else(real).unwrap_or(file)
 }
 
 /// Meldungen mit Pfaden relativ zur Eingabe

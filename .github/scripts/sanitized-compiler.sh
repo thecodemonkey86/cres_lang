@@ -15,9 +15,10 @@
 #                Lesegrenze (M62) unter
 #                thread (mit build/crescc)
 #   tests-1      Konformitätstests der Kapitel 4 bis 11 unter address,undefined (mit Lecks)
-#   tests-2      ebenso die Kapitel 12 und 16
-#   tests-3      ebenso die Kapitel 13 und 15 (die CI teilt die Tests auf drei Jobs)
-#   interp-1, interp-2, interp-3  dieselben Kapitel mit asani/cresi (test --interp, ohne
+#   tests-2      ebenso die Kapitel 12, 15 und 16
+#   tests-3, tests-4  ebenso Kapitel 13, die Tests mit gerader und mit ungerader Nummer (die CI teilt
+#                die Tests auf vier Jobs)
+#   interp-1 bis interp-4  dieselben Tests mit asani/cresi (test --interp, ohne
 #                Leckprüfung)
 #
 # Die gebauten Programme finden Standardbibliothek und Laufzeit über ihren Ort. Ein Befund
@@ -41,12 +42,23 @@ copy_part() {
     mkdir -p "$2/conformance"
     for chapter in "$root"/conformance/ch*; do
         case "$(basename "$chapter")" in
-        ch12_*|ch16_*) part=2 ;;
-        ch13_*|ch15_*) part=3 ;;
+        ch12_*|ch15_*|ch16_*) part=2 ;;
+        ch13_*) part=34 ;;
         *) part=1 ;;
         esac
-        if [ "$1" = "$part" ]; then
-            cp -r "$chapter" "$2/conformance/"
+        case "$part" in
+        *"$1"*) cp -r "$chapter" "$2/conformance/" ;;
+        esac
+    done
+    # Kapitel 13 geteilt nach der letzten Ziffer der Nummer: So wachsen beide Teile gleich
+    case "$1" in
+    3) other='[13579]' ;;
+    4) other='[02468]' ;;
+    *) return 0 ;;
+    esac
+    for test in "$2"/conformance/ch13_*/*/*; do
+        if basename "$test" | grep -q "^[a-z]*[0-9]*${other}_"; then
+            rm -r "$test"
         fi
     done
 }
@@ -110,13 +122,13 @@ for cmd in "$@"; do
         step env CRES_SANITIZE=thread "$build/crescc" test "$t"
         rm -rf "$t"
         ;;
-    tests-1|tests-2|tests-3)
+    tests-[1-4])
         t=$(mktemp -d)
         copy_part "${cmd#tests-}" "$t"
         step env CRES_SANITIZE=address,undefined "$build/crescc" test "$t"
         rm -rf "$t"
         ;;
-    interp-1|interp-2|interp-3)
+    interp-[1-4])
         # cresi hält in einigen Tests Zyklen aus shared (Objekte des Interpreters, R-12.11), die
         # LeakSanitizer als indirekte Lecks meldet; geprüft werden hier Zugriffe und UB
         t=$(mktemp -d)
