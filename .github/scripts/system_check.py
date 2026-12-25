@@ -20,7 +20,6 @@ native programs, since only that step has a C compiler on Windows.
              the end of the writing direction reported as TLS demands (R-13.82, R-13.84)
 """
 
-import contextlib
 import json
 import os
 import re
@@ -377,16 +376,22 @@ def check_reader(command, work):
         raise RuntimeError(f"{command} without a reader returned {code}, {err!r} and left {left}")
 
 
+def without_reader():
+    """The writing end of a pipe nobody reads any more, before the program starts: one that writes
+    only a few bytes could otherwise be faster than the end that is closed after the start."""
+    reading, writing = os.pipe()
+    os.close(reading)
+    return os.fdopen(writing, "wb")
+
+
 def check_output(command, work):
     ways = {"print": (2, []), "write": (2, []), "thread": (2, []), "late": (2, []),
             "fail": (2, ["FailError: stop"]), "caught": (7, ["IOException [stdout]"])}
     sinks = ["closed"] + (["/dev/full"] if os.path.exists("/dev/full") else [])
     for sink in sinks:
         for how, (exit_code, lines) in ways.items():
-            with open(sink, "wb") if sink != "closed" else contextlib.nullcontext(subprocess.PIPE) as out:
+            with open(sink, "wb") if sink != "closed" else without_reader() as out:
                 process = subprocess.Popen([*command, how], cwd=work, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.PIPE)
-            if sink == "closed":
-                process.stdout.close()
             try:
                 err = process.stderr.read().decode("utf-8", "replace").replace("\r\n", "\n")
                 code = process.wait(timeout=60)
