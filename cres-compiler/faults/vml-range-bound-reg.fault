@@ -2,7 +2,7 @@ id: vml-range-bound-reg
 runtime: cresi
 fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
-tests: ch08_statements/runtime/l1203_range_bound_kept
+tests: ch08_statements/runtime/l148_range_bound_kept
 shows: output
 tool: operands
 cause: The lower bound of a range stayed in the register of its variable: v[i..i++ + 2] began at the changed i.

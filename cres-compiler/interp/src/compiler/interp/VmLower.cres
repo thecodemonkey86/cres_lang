@@ -2560,7 +2560,7 @@ private:
     // for (K x : ks) über shared-Elemente: x leiht das Objekt wie ref K x = ks[i] und sperrt es für
     // den Durchlauf. Eine Variable shared K x ist selbst eine Wurzel und sperrt je Zugriff (rootOf)
     bool locksItem(i64 seqTy, i64 declTy, bool mutable) {
-        if (seqTy < 0 || declTy < 0 || isShared(declTy) || classOf(declTy) < 0) {
+        if (seqTy < 0 || declTy < 0 || isShared(declTy) || c.p.uncopyable(c.live, declTy) == 0) {
             return false;
         }
         i64 t = c.live.core(seqTy);
@@ -3255,8 +3255,16 @@ private:
             await(items[i], tys[i], false);
             waits.push(waitAt.length - before);
         }
+        if (waitAt.length > from && laterTemps(target, 0)) {
+            // Zwischenwerte der Ziele entstehen nach allen Teilen und enden vor ihnen
+            i64 m = reg(Vk::I, -1);
+            discard emit(Vo::MARK, m, 0, 0, 0);
+            waitAt.push(cAct.length);
+            pushCleanup(Va::TEMPS, m, 0);
+        }
         i64 k = 0;
         assignItems(target, items, waits, from, mut k);
+        handOver(from);
     }
 
     // Die Elemente des Tupels v (Typ vt, -1 unbekannt) für die Ziele von target von links nach rechts,
@@ -3945,15 +3953,14 @@ private:
         } else {
             head = emit(mutable ? Vo::FOROBJNEXTMUT : Vo::FOROBJNEXT, item, cv, cursor, site * 4 + ik);
         }
-        if (ik == Vk::V && !str && wantsValue(itemTy) && cellTy(elemTy(ct))) {
+        bool cell = ik == Vk::V && !str && wantsValue(itemTy) && cellTy(elemTy(ct));
+        if (cell) {
             // M63: for (X x : v) über geteilte Werte: x ist die Sicht auf den Platz, und die
-            // Zelle ist für den Durchlauf gesperrt (wie ref X x = v[i]). Mit mut X x bleibt x
-            // der Verweis: Geschrieben wird über den Pfad im Platz der Zelle
+            // Zelle ist für den Durchlauf gesperrt (wie ref X x = v[i]). Mit mut X x bleibt x bei
+            // einem Tupel der Verweis: Geschrieben wird über den Pfad im Platz der Zelle
             i64 raw = reg(Vk::V, -1);
             discard emit(Vo::MOVV, raw, item, 0, 0);
-            if (!byMut) {
-                discard emit(Vo::OPEN, item, raw, 0, 0);
-            }
+            discard emit(Vo::OPEN, item, raw, byMut ? 2 : 0, 0);
             i64 olr = reg(Vk::V, -1);
             discard emit(Vo::LOCKSCOPE, olr, raw * 8 + 4, mutable ? 1 : 0, s.kids[1].line);
             pushCleanup(Va::UNLOCK, olr, mutable ? 1 : 0);
@@ -3967,7 +3974,7 @@ private:
             declare(name, item, itemTy);
             nk = vKinds[vKinds.length - 1];
         }
-        if (locksItem(ct, itemTy, mutable)) {
+        if (!cell && locksItem(ct, itemTy, mutable)) {
             i64 lr = reg(Vk::V, -1);
             discard emit(Vo::LOCKSCOPE, lr, item * 8 + 4 + (nk == Vk::C ? 1 : 0), mutable ? 1 : 0, s.kids[1].line);
             pushCleanup(Va::UNLOCK, lr, mutable ? 1 : 0);

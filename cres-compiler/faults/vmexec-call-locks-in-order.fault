@@ -2,7 +2,7 @@ id: vmexec-call-locks-in-order
 runtime: cresi
 fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
-tests: ch05_ownership/runtime/l2382_call_locks_end_before_values
+tests: ch05_ownership/runtime/l197_call_locks_end_before_values
 shows: output
 cause: When an argument threw, the locks of the call and its finished arguments ended together in reverse order; the destructor of an argument found the lock of an earlier one.
 

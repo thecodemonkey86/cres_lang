@@ -2,7 +2,7 @@ id: cgen-shared-field-argument-unlocked
 runtime: native
 fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
-tests: ch05_ownership/runtime/l2324_shared_field_argument_locked
+tests: ch05_ownership/runtime/l190_shared_field_argument_locked
 shows: output
 cause: A direct native call took a field of type shared X, written without this, as an argument without locking its object or holding its reference.
 

@@ -1,0 +1,42 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.23, R-4.53, V-1
+// Erwartet: Ausgabe "read 5\ncase 5\npassed 5"; Exit-Code 0
+// for (mut Shape x : mut v) über shared Shape[]: x leiht den geteilten Wert für den Durchlauf. Der
+// Rumpf liest ihn über x, ohne an der eigenen Sperre zu scheitern.
+enum Shape {
+    Dot,
+    Circle(i64 r)
+}
+
+class U {
+public:
+    static i64 radius(Shape s) {
+        switch (s) {
+            case Circle(r):
+                return r;
+            default:
+                return 0;
+        }
+    }
+
+    static void show(mut Shape s) {
+        print($"passed {U::radius(s)}");
+    }
+}
+
+i32 main(string[] args) {
+    shared Shape a = Shape::Circle(5);
+    shared Shape[] v = [a];
+    for (mut Shape x : mut v) {
+        print($"read {U::radius(x)}");
+        switch (x) {
+            case Circle(r):
+                print($"case {r}");
+                break;
+            default:
+                break;
+        }
+        U::show(mut x);
+    }
+    return 0;
+}

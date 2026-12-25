@@ -393,9 +393,9 @@ def header_problems(kind, text, sign):
             problems.append(f"the header has '{key}' twice")
         if key:
             values[key] = line[len(key) + 1:].strip()
-    if "Regel" not in values:
+    if kind != "accepted" and "Regel" not in values:
         problems.append("the header has no line 'Regel: …'")
-    elif kind == "rejected" and not re.match(r"R-\d+\.\d+(?=[,\s]|$)", values["Regel"]):
+    if kind == "rejected" and "Regel" in values and not re.match(r"R-\d+\.\d+(?=[,\s]|$)", values["Regel"]):
         problems.append("'Regel' of a rejected test does not begin with a rule such as R-4.7")
     if kind == "rejected" and not re.match(r"(genau|je) ein Fehler", values.get("Erwartet", "")):
         problems.append("'Erwartet' of a rejected test does not begin with 'genau ein Fehler' or 'je ein Fehler'")

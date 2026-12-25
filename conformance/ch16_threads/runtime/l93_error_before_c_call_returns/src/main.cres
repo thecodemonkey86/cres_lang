@@ -1,0 +1,39 @@
+// Die Rückkehr aus einem C-Aufruf ist eine Abbruchstelle: Der Destruktor, der nach dem
+// Programmfehler läuft, lässt main aus C zurückkehren; main führt keine Anweisung mehr aus.
+using cres.sync.Thread;
+
+extern("gate") class C {
+public:
+    static void gate_open();
+    static void gate_wait();
+}
+
+class Opener {
+public:
+    destructor() {
+        C::gate_open();
+        Thread::sleep(1000);
+    }
+}
+
+class N {
+public:
+    string name;
+    constructor(string name) {
+        this.name = name;
+    }
+    destructor() {
+        print("~" + name);
+    }
+}
+
+i32 main(string[] args) {
+    N m = new N("main");
+    Thread t = Thread::spawn(own () => {
+        Opener o = new Opener();
+        fail("stop");
+    });
+    C::gate_wait();
+    print("back");
+    return 0;
+}

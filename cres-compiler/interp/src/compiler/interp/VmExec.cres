@@ -1100,11 +1100,14 @@ public:
                 break;
             }
             case 193: {
-                // M63: OPEN d, s, roh
+                // M63: OPEN d, s, art: 0 eine Sicht auf den Platz, 1 ohne Sicht, 2 wie 0, aber ein
+                // geteiltes Tupel bleibt der Verweis
                 shared Val v = it.rv[fb + b];
                 if (v.k == Tag::OBJ && Val::isCell(v)) {
                     shared Val held = Val::open(v);
-                    v = c != 0 ? held : Val::view(held);
+                    if (c != 2 || held.k != Tag::TUPLE) {
+                        v = c == 1 ? held : Val::view(held);
+                    }
                 }
                 it.rv[fb + a] = v;
                 break;

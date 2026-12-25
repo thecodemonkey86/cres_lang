@@ -2,7 +2,7 @@ id: vml-tuple-path-limit
 runtime: cresi
 fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
-tests: ch04_types/runtime/l1211_deep_and_wide_tuple_places
+tests: ch04_types/runtime/l54_deep_and_wide_tuple_places
 shows: output
 tool: fuzz
 cause: The path to an element of a tuple was packed into one number: beyond a depth of five or 255 elements the program ended with an internal error.

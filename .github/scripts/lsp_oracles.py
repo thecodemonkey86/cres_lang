@@ -331,7 +331,7 @@ class Oracles:
                 if self.seq.project is None or not path.is_file():
                     raise self.finding(f"rename at {pos}: edit of a file outside the program: {uri}")
                 key = path
-                texts[key] = path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+                texts[key] = path.read_bytes().decode("utf-8-sig").replace("\r\n", "\n")
             before = texts[key]
             for e in edits:
                 got = range_text(before, e["range"])
@@ -749,7 +749,7 @@ def probe_d(crescc, out_dir, only=None):
                 head_text = ""
             texts = {}
             for w, f in paths.items():
-                texts[w] = f.read_bytes().decode("utf-8").replace("\r\n", "\n")
+                texts[w] = f.read_bytes().decode("utf-8-sig").replace("\r\n", "\n")
                 w.write_text(texts[w], encoding="utf-8", newline="")
             label = str((head.parent if head is not None else files[0]).relative_to(root))
             want = variants_positions(texts, head_text)

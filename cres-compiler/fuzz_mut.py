@@ -437,6 +437,8 @@ def examine(tools, path, work, level, runs):
                 crashed = True
         if crashed:
             break
+        # die Warnungen des Übersetzers stehen in cresc und crescc in verschiedener Form
+        ra, rb = ((r[0], r[1], without_warnings(r[2])) for r in (ra, rb))
         if ra != rb:
             part = "exit code" if ra[0] != rb[0] else "output" if ra[1] != rb[1] else "error output"
             if part == "exit code":

@@ -138,11 +138,21 @@ pub fn defs(input: &std::path::Path, std_dir: &std::path::Path, release: bool) -
             let _ = writeln!(out, "  variant {}({}){value}", v.name, params(&p, &v.fields));
         }
     }
-    for d in &p.diags {
-        let kind = if d.warning { "warning" } else { "error" };
-        let _ = writeln!(out, "{kind} {}:{}:{} [{}] {}", display_path(&d.file, &base), d.span.line, d.span.col, d.rule, d.message);
-    }
+    messages(&mut out, &p.diags, &base);
     out
+}
+
+/// Eine Zeile je Meldung, mit allen Regeln.
+fn messages(out: &mut String, diags: &[cres_sema::Diag], base: &std::path::Path) {
+    for d in diags {
+        let kind = if d.warning { "warning" } else { "error" };
+        let mut rules = d.rule.to_string();
+        for a in &d.also {
+            rules.push_str(", ");
+            rules.push_str(a);
+        }
+        let _ = writeln!(out, "{kind} {}:{}:{} [{rules}] {}", display_path(&d.file, base), d.span.line, d.span.col, d.message);
+    }
 }
 
 /// Alle Meldungen von `analyze` (Deklarationen und Rümpfe), zum Vergleich mit `crescc diagnose`.
@@ -150,14 +160,6 @@ pub fn pruefe(input: &std::path::Path, std_dir: &std::path::Path) -> String {
     let base = input_dir(input);
     let p = cres_sema::analyze(input, std_dir, false);
     let mut out = String::new();
-    for d in &p.diags {
-        let kind = if d.warning { "warning" } else { "error" };
-        let mut rules = d.rule.to_string();
-        for a in &d.also {
-            rules.push_str(", ");
-            rules.push_str(a);
-        }
-        let _ = writeln!(out, "{kind} {}:{}:{} [{rules}] {}", display_path(&d.file, &base), d.span.line, d.span.col, d.message);
-    }
+    messages(&mut out, &p.diags, &base);
     out
 }

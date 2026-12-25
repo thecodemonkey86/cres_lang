@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -440,7 +441,7 @@ def check_registry(compiler):
 
             published = registry / "acme.geo/1.0.0/src/acme/geo/Point.cres"
             published.write_bytes(published.read_bytes().replace(b"x * 2", b"x * 3"))
-            expect_any([*crescc, "build", "-o", work / f"app{EXE_SUFFIX}", app], 1, "the library has changed")
+            expect_any([*crescc, "build", "-o", work / f"program{EXE_SUFFIX}", app], 1, "the library has changed")
 
             # M35 (R-11.29, R-15.20): the C files of a library with nativeLibraries are published
             # with it and are part of its checksum
@@ -1346,6 +1347,16 @@ def check_recovery(crescc):
                     zip(files, pool.map(lambda p: compare_recovery(crescc, p), files)) if r]
     if problems:
         raise RuntimeError("recovering parser differs:\n  " + "\n  ".join(problems[:20]))
+    # Ein Klammerfehler in geschachtelten Blöcken: Jede Ebene wird höchstens zweimal gelesen
+    with tempfile.TemporaryDirectory(prefix="cres-recovery-") as d:
+        deep = Path(d) / "deep.cres"
+        for wrong in ("n++; }", "{ n++;"):
+            write(deep, "class D {\n    i64 n = 0;\n    void f() mut {\n" + "if (n > 0) { try { n++; " * 60 + wrong
+                  + " } finally { n--; } }" * 60 + "\n    }\n}\n")
+            start = time.monotonic()
+            code, out = recovered(crescc, "", deep)
+            if code != 0 or "Line " not in out or time.monotonic() - start > 20:
+                raise RuntimeError(f"recovery in nested blocks ({wrong}): exit {code}, {time.monotonic() - start:.1f} s, {out[-200:]!r}")
     # Ein gelöschtes Token je Variante
     rng = random.Random(26)
     sample = rng.sample([p for p in files if "rejected" not in p.parts], 120)
@@ -3742,6 +3753,24 @@ i32 main(string[] args) {{
 """
 
 
+STACK_CHAIN = """class Link {
+public:
+    Link? next;
+    constructor(own Link? next) { this.next = next; }
+    destructor() { }
+}
+
+i32 main(string[] args) {
+    Link? h = null;
+    for (i64 i = 0; i < 1000000; i++) {
+        h = new Link(h);
+    }
+    h = null;
+    print("free");
+    return 0;
+}
+"""
+
 STACK_ENDED = """using cres.sync.Thread;
 using cres.sync.Task;
 
@@ -3790,7 +3819,8 @@ def check_stack(crescc):
     and the destructors on the way run. Debug mode counts calls, release mode compares the
     stack address with a limit per thread; both must behave the same.
     Threads that have ended leave nothing behind in cresi: 16,000 of them one after the other need
-    no more memory than 500 (the conformance tests cannot see that)."""
+    no more memory than 500 (the conformance tests cannot see that). cresi releases a chain of a
+    million objects without a stack that grows with it (native code needs some for each)."""
     with tempfile.TemporaryDirectory(prefix="cres-stack-") as tmp:
         work = Path(tmp)
         programs = {
@@ -3813,9 +3843,15 @@ def check_stack(crescc):
                     raise RuntimeError(f"stack: {name} ({mode}) returned {(code, out[-300:], err[-300:])!r}, "
                                        f"expected exit {exit_code}, stdout starting with {stdout!r} and {message!r} on stderr")
             print(f"stack: {name} behaves as expected in debug and release mode")
+        cresi = Path(crescc).with_name(f"cresi{EXE_SUFFIX}")
+        source = work / "chain.cres"
+        write(source, STACK_CHAIN)
+        got = run([str(cresi), "run", str(source)])
+        if got != (0, "free\n", ""):
+            raise RuntimeError(f"stack: a chain of a million objects in cresi returned {(got[0], got[1][-300:], got[2][-300:])!r}")
+        print("stack: cresi releases a chain of a million objects")
         source = work / "ended.cres"
         write(source, STACK_ENDED)
-        cresi = Path(crescc).with_name(f"cresi{EXE_SUFFIX}")
         used = []
         for count in (500, 16_000):
             code, out, memory = peak_memory([str(cresi), "run", str(source), "--", str(count)])
@@ -4308,7 +4344,8 @@ def check_lsp_fuzz(crescc, sequences=200, steps=20, seed=53, jobs=4, max_time=0.
                         if not cres:
                             continue
                         path = rng.choice(cres)
-                        texts = {p: p.read_bytes().decode("utf-8").replace("\r\n", "\n") for p in cres}
+                        # as an editor sends it: without a byte order mark (T-2.4)
+                        texts = {p: p.read_bytes().decode("utf-8-sig").replace("\r\n", "\n") for p in cres}
                         original = texts[path]
                         project = proj
                         own_worker = LspFuzzWorker(crescc, proj)
@@ -4319,13 +4356,13 @@ def check_lsp_fuzz(crescc, sequences=200, steps=20, seed=53, jobs=4, max_time=0.
                         if deep:
                             src = rng.choice(small)
                             path = single / src.name
-                            original = src.read_bytes().decode("utf-8").replace("\r\n", "\n")
+                            original = src.read_bytes().decode("utf-8-sig").replace("\r\n", "\n")
                             worker = small_worker
                             label = str(src.relative_to(ROOT))
                             runnable = src.parent.name == "runtime"
                         else:
                             path = rng.choice(big)
-                            original = path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+                            original = path.read_bytes().decode("utf-8-sig").replace("\r\n", "\n")
                             worker = big_worker
                             project = work
                             label = str(path.relative_to(tmp))

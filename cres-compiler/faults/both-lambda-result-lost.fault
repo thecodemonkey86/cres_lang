@@ -2,7 +2,7 @@ id: both-lambda-result-lost
 runtime: both
 fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
-tests: ch05_ownership/runtime/l2322_lambda_result_released_when_temporary_fails
+tests: ch05_ownership/runtime/l189_lambda_result_released_when_temporary_fails
 shows: output
 cause: If the destructor of a temporary value failed after the body of a lambda had its result, the result was not released.
 

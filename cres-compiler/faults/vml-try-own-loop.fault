@@ -2,7 +2,7 @@ id: vml-try-own-loop
 runtime: cresi
 fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
-tests: ch09_exceptions/runtime/l1223_try_under_locks, ch12_execution/runtime/l1221_nested_calls_with_try, ch16_threads/runtime/l1219_nested_calls_with_try_in_thread
+tests: ch09_exceptions/runtime/l25_try_under_locks, ch12_execution/runtime/l44_nested_calls_with_try, ch16_threads/runtime/l67_nested_calls_with_try_in_thread
 shows: none
 note: Not reinsertable: since 24.12.2026 a try is an entry in the list of open ones (Vo::TRYEND), and VmExec has no loop of its own for it.
 cause: The parts of a try ended with LEAVE and ran in a loop of their own: each level needed stack of the host, and the access checking took the end of a part for the end of the call.

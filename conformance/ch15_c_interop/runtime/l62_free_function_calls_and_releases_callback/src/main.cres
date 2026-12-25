@@ -1,0 +1,39 @@
+extern("crestest") handle Watch(tl_watch_free);
+
+extern("crestest") class C {
+public:
+    static own Watch tl_watch_new(own Func<i64, i64> f);
+}
+
+class Note {
+public:
+    string text;
+    constructor(string text) {
+        this.text = text;
+    }
+    destructor() {
+        print("frei " + text);
+    }
+}
+
+class Setup {
+public:
+    static own Watch start(string name) {
+        Note n = new Note(name);
+        return C::tl_watch_new(own (i64 x) => {
+            print(n.text + " " + x.toString());
+            return x;
+        });
+    }
+    static void once(string name) {
+        Watch w = Setup::start(name);
+        print("bereit");
+    }
+}
+
+i32 main(string[] args) {
+    Setup::once("erste");
+    Watch v = Setup::start("zweite");
+    print("ende");
+    return 0;
+}

@@ -2,7 +2,7 @@ id: vml-null-result-no-place
 runtime: cresi
 fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
-tests: ch08_statements/runtime/l1210_null_written_through_result
+tests: ch08_statements/runtime/l155_null_written_through_result
 shows: output
 tool: fuzz
 cause: A result ref mut T counted as a place only by the type at the call: with T = Box? the value was a view, and replace, take and = null through it changed nothing.

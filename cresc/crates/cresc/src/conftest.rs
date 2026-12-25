@@ -165,7 +165,7 @@ fn read_header(u: &Unit) -> Result<Header, String> {
             _ => {}
         }
     }
-    if !seen.contains(&"Regel") {
+    if u.kind == "rejected" && !seen.contains(&"Regel") {
         return Err("The header has no line 'Regel: …'".into());
     }
     let expected = if u.kind == "runtime" { h.expect.iter().all(Option::is_some) } else { u.kind != "rejected" || seen.contains(&"Erwartet") };

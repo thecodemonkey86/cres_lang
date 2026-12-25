@@ -8,7 +8,8 @@ because it takes several builds or several programs at once. Part of `check.py n
              another directory does not change the program, not even while it runs, and the program
              does not need the build cache (R-15.17, R-15.20)
   together   several first starts of a project at once build the library and use it
-  names      a C source that defines main is reported with a hint (R-15.20)
+  names      a C source that defines main is reported with a hint (R-15.20), a keyword of C as the name
+             of a symbol at its declaration (R-15.3)
 """
 
 import os
@@ -147,9 +148,16 @@ def check_names(crescc, env, work):
     write(app / "cres.yaml", YAML.format(sources="native/one.c"))
     write(app / "src/main.cres", MAIN)
     write(app / "native/one.c", level(1) + "int main(void) { return 5; }\n")
-    code, out, err = run([crescc, "build", "-o", work / f"names{EXE_SUFFIX}", app], env)
+    code, out, err = run([crescc, "build", "-o", work / f"program{EXE_SUFFIX}", app], env)
     if code == 0 or not re.search(r"defines main or a name that begins with rt_, rn_ or cres_", out + err):
         raise RuntimeError(f"libraries: a C source with main returned {(code, out, err)!r}")
+    # the declaration is reported, not what the linker says about the symbol
+    write(app / "native/one.c", level(1))
+    write(app / "src/main.cres", MAIN.replace("demo_level", "register"))
+    for start in (["run", "--interp"], ["run"]):
+        code, out, err = run([crescc, *start, app], env)
+        if code != 1 or "The C symbol register is a keyword of C" not in out + err or "LNK" in out + err:
+            raise RuntimeError(f"libraries: a keyword as symbol with {start} returned {(code, out, err)!r}")
 
 
 def check_libraries(crescc, rust):

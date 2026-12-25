@@ -1,0 +1,53 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.11, R-8.4, R-12.11
+// Erwartet: Ausgabe "~a\n~t\n~3\n~2\ncaught 1 b c\n~1\n~b\n~c\n~u\nfine 4 5 6\n~6\n~5\n~4"; Exit-Code 0
+// Scheitert ein Ziel einer Tupelzuweisung, enden zuerst die Zwischenwerte, die bei der Auswertung der
+// Ziele entstanden, dann die Teile ohne Ziel, jeweils der letzte zuerst. Ohne Abbruch leben sie bis zum
+// Ende der Anweisung.
+class R {
+public:
+    string n;
+
+    constructor(string n) {
+        this.n = n;
+    }
+
+    destructor() {
+        if (n != "") {
+            print("~" + n);
+        }
+    }
+}
+
+class U {
+public:
+    static i64 look(R r, bool bad) {
+        if (bad) {
+            throw new Exception("bad");
+        }
+        return 0;
+    }
+
+    static i64 boom(bool bad) {
+        return U::look(new R(""), bad);
+    }
+
+    static i64 at(R r, i64 i) {
+        return i;
+    }
+}
+
+i32 main(string[] args) {
+    R a = new R("a");
+    R[] v = [new R("b")];
+    R c = new R("c");
+    try {
+        (a, v[U::at(new R("t"), U::boom(true))], c) = (new R("1"), new R("2"), new R("3"));
+        print("no");
+    } catch (Exception e) {
+        print("caught " + a.n + " " + v[0].n + " " + c.n);
+    }
+    (a, v[U::at(new R("u"), U::boom(false))], c) = (new R("4"), new R("5"), new R("6"));
+    print("fine " + a.n + " " + v[0].n + " " + c.n);
+    return 0;
+}

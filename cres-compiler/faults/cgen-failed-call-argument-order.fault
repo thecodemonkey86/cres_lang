@@ -2,7 +2,7 @@ id: cgen-failed-call-argument-order
 runtime: native
 fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
-tests: ch15_c_interop/runtime/l2405_arguments_of_a_failed_call
+tests: ch15_c_interop/runtime/l54_arguments_of_a_failed_call
 shows: output
 cause: A C call that failed before C ran released its own arguments from the first to the last instead of the last first.
 

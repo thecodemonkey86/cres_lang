@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.7, R-5.9, V-1, V-2
+// Erwartet: Ausgabe "lent"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for writing"
+// Wie l202 mit dem Element als mut-Argument: Es ist für die Dauer des Aufrufs gesperrt.
+class Box {
+public:
+    i64 n = 1;
+}
+
+class U<T> {
+public:
+    static void lend(mut shared T[] v, Func<mut T, void> f) {
+        f(mut v[0]);
+    }
+}
+
+i32 main(string[] args) {
+    shared Box b = new Box();
+    shared Box[] v = [b];
+    U<Box>::lend(mut v, (mut Box x) => {
+        print("lent");
+        print(b.n.toString());
+    });
+    print("end");
+    return 0;
+}

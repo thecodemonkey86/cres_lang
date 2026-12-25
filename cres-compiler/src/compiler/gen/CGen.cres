@@ -2276,12 +2276,11 @@ private:
             string ci = f.cellI.pop();
             endCell = endCell + (cb == "" ? " " + ci : " rt_cell_end(" + cp + ", &" + cc + ", " + cb + ", " + ci + ");");
         }
-        if (endCell != "") {
-            back.push("*" + s + " = " + at + ";" + endCell);
-        } else if (c.types.prim(pty) == "string") {
-            back.push("if (" + at + ".tag == RT_STR && " + at + ".form != F_BORROW) { rv o_ = *" + s + "; *" + s + " = " + at + "; st = rt_combine(st, rt_drop(o_)); }");
+        if (c.types.prim(pty) == "string") {
+            // der alte Text endet hier, auch in einem Element eines Tupels
+            back.push("if (" + at + ".tag == RT_STR && " + at + ".form != F_BORROW) { rv o_ = *" + s + "; *" + s + " = " + at + "; st = rt_combine(st, rt_drop(o_)); }" + endCell);
         } else {
-            back.push("*" + s + " = " + at + ";");
+            back.push("*" + s + " = " + at + ";" + endCell);
         }
         return v;
     }
@@ -2303,10 +2302,13 @@ private:
             holderRefs(a, false);
         }
         string v = prim ? mutPrimArg(a, ty, i, mut back) : evalPlace(a, false);
+        if (held && object) {
+            capture(CGen::unparen(a), "rt_unplace(" + v + ")");
+        }
         if (!prim && lendOf(pty) == Lend::Open) {
             string pl = v;
             v = tmp();
-            emit(v + " = " + (object ? "rt_unplace(" : "rt_mut_lend(") + pl + ");");
+            emit(v + " = rt_mut_lend(" + (object ? "rt_place_obj(" + pl + ")" : pl) + ");");
             back.push("st = rt_combine(st, rt_place_set(" + pl + ", (@A)[" + i.toString() + "]));");
         }
         if (held) {
@@ -3951,13 +3953,13 @@ private:
     }
 
     // Handle-Typ (R-15.5, R-15.10): das Objekt hält den Zeiger in native; der Destruktor ruft
-    // die Freigabefunktion genau einmal
+    // die Freigabefunktion genau einmal. Auch darin darf C Rückrufe rufen und freigeben (R-15.27).
     void genHandle(i64 d) mut {
         string ds = d.toString();
         string freeName = c.p.defs[d].handleFree ?? "";
         string fn = cCallee(d, freeName, "NH_" + ds, "void", "void*");
         string z = "int cres__Z_" + ds + "(RObj* o)";
-        addFunc(z + " {\n    void* p = o->native;\n    o->native = NULL;\n    if (p) " + fn + "(p);\n    return ST_OK;\n}\n\n", z);
+        addFunc(z + " {\n    void* p = o->native;\n    o->native = NULL;\n    if (!p) return ST_OK;\n    rt_native_flush();\n    " + fn + "(p);\n    return rt_native_end();\n}\n\n", z);
         string i = "int cres__I_" + ds + "(RObj* o)";
         addFunc(i + " {\n    (void)o;\n    return ST_OK;\n}\n\n", i);
         string k = "int cres__K_" + ds + "_i(RObj* o, rv* args)";
@@ -5704,16 +5706,18 @@ private:
         if (mutable && lendOf(xt) != Lend::View) {
             // M40: ref mut auf einen Wert, der sich ersetzen lässt (R-8.19), wirkt am Ort
             Node target = unwrap(init);
-            if (target.kind == "name" && lookup(target.text) != "") {
+            bool dynP = lendOf(xt) == Lend::Open;
+            i64 pt = typeOf(init);
+            // ref mut T an einer Variable vom Typ shared T leiht das Objekt und sperrt es (R-5.7)
+            if (target.kind == "name" && lookup(target.text) != "" && !(dynP && lendsObject(pt, xt))) {
                 bindAlias(s.kids[1].text, target.text);
                 return;
             }
-            bool dynP = lendOf(xt) == Lend::Open;
             i64 capAt = f.capIds.length;
             pathRefs(init, true, false);
             string pv = evalPlace(init, dynP);
-            i64 pt = typeOf(init);
             if (dynP && lendsObject(pt, xt)) {
+                capture(CGen::unparen(init), "rt_unplace(" + pv + ")");
                 pv = "rt_place_obj(" + pv + ")";
             }
             string root = lockBase(init, mutable);
@@ -6176,27 +6180,31 @@ private:
         f.backLines.push(line);
     }
 
-    // Ort pl des Elements für eine Schleifenvariable vom Typ declTy: Über shared-Elementen leiht sie das
-    // Objekt (R-5.7), wenn sie nicht selbst der Verweis ist
-    string itemPlace(string pl, i64 seqTy, i64 declTy) mut {
-        bool object = !isSharedTy(declTy) && c.p.uncopyable(c.types, declTy) != 0 && sharedElems(seqTy, true);
-        return object ? "rt_place_obj(" + pl + ")" : pl;
+    // Bindet die Variable name einer Schleife for (mut …) an den Ort pl ihres Elements. Über
+    // shared-Elementen leiht sie das Objekt (R-5.7), wenn sie nicht selbst der Verweis ist, und sperrt
+    // es für den Durchlauf wie ref mut T x = mut v[i]
+    void bindItem(Node name, string pl, i64 seqTy, i64 declTy) mut {
+        bool object = lendsItem(seqTy, declTy, true);
+        if (object) {
+            i64 k = lockObj("rt_lent_obj(" + pl + ")", true, name.line, []);
+            scopeLock(k, true);
+        }
+        bindPlace(name.text, object ? "rt_place_obj(" + pl + ")" : pl);
     }
 
     // for (mut T x : mut c) über einen Vektor, ein Array oder einen Bereich, wenn sich der Wert der
     // Elemente ersetzen lässt (R-8.19) und ihre Art nicht feststeht: x ist der Ort des Elements
     void foreachPlaces(string coll, Node nameNode, Node body, string end, i64 seqTy, i64 declTy) mut {
-        string i = intTmp();
+        string i = natTmp();
         emit(i + " = 0;");
         string head = newLabel();
         emit(head + ":;");
         emit("if (" + i + " >= rt_items_len(" + coll + ")) goto " + end + ";");
-        string item = itemPlace("rt_item_place(" + coll + ", " + i + ")", seqTy, declTy);
         string pl = tmp();
-        emit(pl + " = " + item + ";");
+        emit(pl + " = rt_item_place(" + coll + ", " + i + ");");
         emit(i + "++;");
         pushScope();
-        bindPlace(nameNode.text, pl);
+        bindItem(nameNode, pl, seqTy, declTy);
         stmt(body);
         popScope();
         emit("if (st == ST_BRK) { st = ST_OK; goto " + end + "; }");
@@ -6227,6 +6235,16 @@ private:
         }
         // nicht über at: Map<i64, V> hat auch at(K)
         return c.p.iteratedBy(mut c.types, t, mutable);
+    }
+
+    // Kann ein Wert vom Typ t zur Laufzeit ein Bereich (RT_SLICE) sein? Nicht bei Vektoren und
+    // festen Arrays; -1: der Typ ist unbekannt
+    bool mayBeSlice(i64 t) mut {
+        if (t < 0) {
+            return true;
+        }
+        TK k = c.types.kind(c.types.core(t));
+        return k != TK::Vector && k != TK::Array;
     }
 
     void foreachStmt(Node s) mut {
@@ -6264,7 +6282,7 @@ private:
         } else if (etag != "" && it >= 0) {
             // M17: Elemente eines Vektors, Arrays oder Slices primitiver Art direkt in eine
             // C-Variable (Kopie wie im allgemeinen Fall, dort eine Sicht auf einen Grundwert)
-            string i = intTmp();
+            string i = natTmp();
             emit(i + " = 0;");
             // M34: ohne Aufruf im Rumpf ändert niemand die Länge: Zeiger und Länge des kompakten
             // Vektors stehen vor der Schleife fest (Länge -1: der allgemeine Weg je Element)
@@ -6306,10 +6324,15 @@ private:
                 emit("    goto " + end + ";");
                 emit("} else");
             }
-            emit("if (" + coll + ".tag == RT_SLICE) {");
-            emit("    if (" + i + " >= rt_slice_len(" + coll + ")) goto " + end + ";");
-            emit("    " + xv + " = " + CGen::natAt(coll, "rt_slice_from(" + coll + ") + " + i, etag) + ";");
-            emit("} else if (" + coll + ".tag == RT_OBJ) {");
+            // Ein Bereich kommt nur vor, wenn der statische Typ einer ist; der Zweig sprengte sonst
+            // den Rahmen, in dem MSVC die Variablen des Rumpfs in Registern hält
+            if (mayBeSlice(itn)) {
+                emit("if (" + coll + ".tag == RT_SLICE) {");
+                emit("    if (" + i + " >= rt_slice_len(" + coll + ")) goto " + end + ";");
+                emit("    " + xv + " = " + CGen::natAt(coll, "rt_slice_from(" + coll + ") + " + i, etag) + ";");
+                emit("} else");
+            }
+            emit("if (" + coll + ".tag == RT_OBJ) {");
             emit("    if (" + i + " >= rv_o(" + coll + ")->len) goto " + end + ";");
             emit("    " + xv + " = " + CGen::natAt(coll, i, etag) + ";");
             emit("} else { st = rt_internal(\"for over this value\"); goto " + target() + "; }");
@@ -6327,8 +6350,8 @@ private:
             i64 pdt = declOf(nameNode);
             foreachPlaces(coll, nameNode, body, end, itp, pdt);
         } else {
-            string i = intTmp();
-            string pos = intTmp();
+            string i = natTmp();
+            string pos = natTmp();
             emit(i + " = 0; " + pos + " = 0;");
             string head = newLabel();
             emit(head + ":;");
@@ -6355,9 +6378,11 @@ private:
                 emit(open + coll + ".tag == RT_OBJ) {");
                 emit("    if (" + i + " >= rv_o(" + coll + ")->len) goto " + end + ";");
                 emit("    " + item + " = rt_vec_view(rv_o(" + coll + "), " + i + ");");
-                emit("} else if (" + coll + ".tag == RT_SLICE) {");
-                emit("    if (" + i + " >= rt_slice_len(" + coll + ")) goto " + end + ";");
-                emit("    " + item + " = rt_vec_view(rv_o(" + coll + "), rt_slice_from(" + coll + ") + " + i + ");");
+                if (mayBeSlice(it)) {
+                    emit("} else if (" + coll + ".tag == RT_SLICE) {");
+                    emit("    if (" + i + " >= rt_slice_len(" + coll + ")) goto " + end + ";");
+                    emit("    " + item + " = rt_vec_view(rv_o(" + coll + "), rt_slice_from(" + coll + ") + " + i + ");");
+                }
             }
             emit("} else { st = rt_internal(\"for over this value\"); goto " + target() + "; }");
             emit(i + "++;");
@@ -6379,24 +6404,7 @@ private:
                     itemConv(item, ety, dty);
                 }
             }
-            // M63: Elemente sind geteilte Werte, die Variable hat den Typ darunter (for ((Box, i64) x
-            // : v) über shared (Box, i64)[]): x leiht den Platz der Zelle wie ref X x = v[i], die
-            // Zelle ist für den Durchlauf gesperrt
-            bool cellItem = false;
-            if (dty >= 0 && it >= 0 && !isSharedTy(dty)) {
-                i64 itq = c.types.core(it);
-                if ((c.types.kind(itq) == TK::Vector || c.types.kind(itq) == TK::Array || c.types.kind(itq) == TK::Slice) && c.types.nargs(itq) > 0) {
-                    cellItem = mayBeCell(c.types.arg(itq, 0));
-                }
-            }
-            if (cellItem) {
-                emit("V[" + x.toString() + "] = rt_open(" + item + ");");
-                i64 ck = lockObj("rt_ref_obj(" + item + ")", borrowMut, nameNode.line, []);
-                scopeLock(ck, borrowMut);
-            } else {
-                emit("V[" + x.toString() + "] = " + item + ";");
-            }
-            lockItem("V[" + x.toString() + "]", it, dty, borrowMut, nameNode.line);
+            setItem("V[" + x.toString() + "]", item, it, dty, borrowMut, nameNode.line);
             if (writeBack && seqCase && primElems(it)) {
                 scopeBack("if (" + i + " > 0) rt_for_back(" + coll + ", " + i + " - 1, &V[" + x.toString() + "]);");
                 noteOrigin(coll, i);
@@ -6414,25 +6422,27 @@ private:
         chk();
     }
 
-    // for (K x : ks) über shared-Elemente: x leiht das Objekt wie ref K x = ks[i] und sperrt es für
-    // den Durchlauf. Eine Variable shared K x ist selbst eine Wurzel und sperrt je Zugriff (rootObj)
-    void lockItem(string v, i64 seqTy, i64 declTy, bool mutable, i32 line) mut {
-        if (seqTy < 0 || declTy < 0 || isSharedTy(declTy) || classOf(declTy) < 0 || !sharedElems(seqTy, mutable)) {
+    // Setzt die Schleifenvariable v auf das Element item. for (K x : ks) über shared-Elemente: x leiht
+    // das Objekt wie ref K x = ks[i], bei einem geteilten Wert den Platz seiner Zelle (M63), und
+    // sperrt es für den Durchlauf. Eine Variable shared K x ist selbst eine Wurzel und sperrt je
+    // Zugriff (rootObj)
+    void setItem(string v, string item, i64 seqTy, i64 declTy, bool mutable, i32 line) mut {
+        if (!lendsItem(seqTy, declTy, mutable)) {
+            emit(v + " = " + item + ";");
             return;
         }
-        i64 k = lockObj("rt_ref_obj(" + v + ")", mutable, line, []);
+        i64 k = lockObj("rt_ref_obj(" + item + ")", mutable, line, []);
         scopeLock(k, mutable);
+        i64 el = itemTy(seqTy, mutable);
+        emit(v + " = " + (mayBeCell(el) ? "rt_open(" + item + ")" : item) + ";");
     }
 
-    // Sind die Elemente shared-Verweise: Vektor, Array oder Bereich von shared K, oder eine
-    // Klasse mit Iterable, deren at (atMut) einen liefert?
-    bool sharedElems(i64 seqTy, bool mutable) mut {
-        i64 t = c.types.core(seqTy);
-        if (c.types.kind(t) == TK::Vector || c.types.kind(t) == TK::Array || c.types.kind(t) == TK::Slice) {
-            return isSharedTy(c.types.arg(t, 0));
-        }
-        i64 el = c.p.iteratedBy(mut c.types, t, mutable);
-        return el >= 0 && isSharedTy(el);
+    // Leiht eine Schleifenvariable vom Typ declTy das Objekt hinter dem shared-Verweis, der das
+    // Element ist? Die Elemente sind die eines Vektors, Arrays oder Bereichs oder was at (atMut) einer
+    // Klasse mit Iterable liefert
+    bool lendsItem(i64 seqTy, i64 declTy, bool mutable) mut {
+        i64 el = itemTy(seqTy, mutable);
+        return declTy >= 0 && lendsObject(el, declTy);
     }
 
     // Ist die Variable name einer Schleife for (mut …) über seqTy der Ort eines Elements eines Vektors,
@@ -6512,8 +6522,7 @@ private:
             pushScope();
             i64 bx = declare(name);
             itemConv(bitem, itTy, elemTy);
-            emit("V[" + bx.toString() + "] = " + bitem + ";");
-            lockItem("V[" + bx.toString() + "]", recvTy, elemTy, mutable, nameNode.line);
+            setItem("V[" + bx.toString() + "]", bitem, recvTy, elemTy, mutable, nameNode.line);
             stmt(body);
             popScope();
             emit("if (st == ST_BRK) { st = ST_OK; goto " + end + "; }");
@@ -6552,13 +6561,11 @@ private:
             call(at + "(&" + nitem + ", " + view + ", &" + a1 + ")");
             pushScope();
             if (mutable && lendOf(elemTy) != Lend::View) {
-                string npl = itemPlace(nitem, recvTy, elemTy);
-                bindPlace(name, npl);
+                bindItem(nameNode, nitem, recvTy, elemTy);
             } else {
                 i64 nx = declare(name);
                 itemConv(nitem, itTy, elemTy);
-                emit("V[" + nx.toString() + "] = " + (mutable ? "rt_unplace(" + nitem + ")" : nitem) + ";");
-                lockItem("V[" + nx.toString() + "]", recvTy, elemTy, mutable, nameNode.line);
+                setItem("V[" + nx.toString() + "]", mutable ? "rt_unplace(" + nitem + ")" : nitem, recvTy, elemTy, mutable, nameNode.line);
             }
             stmt(body);
             popScope();
@@ -6597,13 +6604,11 @@ private:
         pushScope();
         if (mutable && lendOf(elemTy) != Lend::View) {
             // M40: das Element aus atMut ist der Ort eines Werts, der sich ersetzen lässt
-            string pl = itemPlace(item, recvTy, elemTy);
-            bindPlace(name, pl);
+            bindItem(nameNode, item, recvTy, elemTy);
         } else {
             i64 x = declare(name);
             itemConv(item, itTy, elemTy);
-            emit("V[" + x.toString() + "] = " + (mutable ? "rt_unplace(" + item + ")" : item) + ";");
-            lockItem("V[" + x.toString() + "]", recvTy, elemTy, mutable, nameNode.line);
+            setItem("V[" + x.toString() + "]", mutable ? "rt_unplace(" + item + ")" : item, recvTy, elemTy, mutable, nameNode.line);
         }
         stmt(body);
         popScope();

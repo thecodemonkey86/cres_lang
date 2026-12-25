@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.23, R-5.7, V-1
+// Erwartet: Ausgabe "lent"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Wie l186 ohne mut und über einen Bereich: Lesen darf der Rumpf das Objekt, ändern nicht.
+class Box {
+public:
+    i64 n = 1;
+}
+
+class U<T> {
+public:
+    static void each(shared T[] v, Func<void> f) {
+        for (T x : v[0..1]) {
+            f();
+        }
+    }
+}
+
+i32 main(string[] args) {
+    shared Box b = new Box();
+    shared Box[] v = [b, new Box()];
+    U<Box>::each(v, () => {
+        if (b.n == 1) {
+            print("lent");
+        }
+        b.n = 2;
+    });
+    print("end");
+    return 0;
+}

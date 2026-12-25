@@ -1,0 +1,18 @@
+id: cgen-mut-text-in-tuple-leak
+runtime: native
+fix: 2026-12-24
+found: sanitizer (LSan)
+tests: ch08_statements/runtime/l160_compound_text_keeps_old_value, ch08_statements/runtime/l162_mut_arguments_in_one_tuple
+shows: lsan
+cause: A string that a call changed through a mut argument went into its element of a tuple without releasing the old one.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+        if (c.types.prim(pty) == "string") {
+            // der alte Text endet hier, auch in einem Element eines Tupels
+====
+        if (endCell != "") {
+            back.push("*" + s + " = " + at + ";" + endCell);
+        } else if (c.types.prim(pty) == "string") {
+            // der alte Text endet hier, auch in einem Element eines Tupels
+>>>>

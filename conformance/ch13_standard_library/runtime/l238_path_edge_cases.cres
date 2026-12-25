@@ -13,7 +13,7 @@ i32 main(string[] args) {
     print(Path::extension(".bashrc") + "|" + Path::extension("a.tar.gz") + "|" + Path::extension("a.") + "|"
         + Path::extension("a.b/c") + "|" + Path::extension("x/.b.c") + "|" + Path::extension("a.txt/"));
     print(Path::parent("a") + "|" + Path::parent("a/b") + "|" + Path::parent("a/b/"));
-    string root = "l1546_dir";
+    string root = "l238_dir";
     Dir::create(Path::join(root, "y/z"));
     Dir::create(Path::join(root, "y/z"));
     print(Dir::exists(Path::join(root, "y")).toString() + " " + Dir::exists(Path::join(root, "y/z")).toString());

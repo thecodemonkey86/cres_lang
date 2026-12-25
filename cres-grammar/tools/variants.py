@@ -36,7 +36,8 @@ Abwandlungen:
           einem Stück wandern mit. Dateien mit Direktiven bleiben unverändert, ebenso eine
           Gruppe, in der die Marke FEHLER oder WARNUNG in der Kopfzeile eines Stücks steht
           (von zwei gleichen Vereinbarungen wird die spätere gemeldet; ebenso von zwei Mixins,
-          die einander importieren).
+          die einander importieren), und Dateien, deren Testkopf eine Zeile nennt (`(line 20)`)
+          oder einen Zyklus statischer Konstanten (er wird an der ersten gemeldet).
   fmt     (M53) schickt jede Datei durch `crescc fmt` (--crescc, Vorgabe
           cres-compiler/build/crescc).
 
@@ -401,6 +402,7 @@ def reordered_lines(lines, groups):
 
 
 MARKED = re.compile(r"//\s*(FEHLER|WARNUNG)")
+IN_ORDER = re.compile(r"^// Erwartet:.*(\(line \d+\)|von sich selbst ab)", re.M)
 
 
 def marked_head(nodes, lines):
@@ -503,7 +505,7 @@ def reorder_types(source):
 
 def reorder(source):
     """Liefert den Text mit umgestellten Typen und Membern oder None, wenn die Datei nicht parst."""
-    if has_directive(source):
+    if has_directive(source) or IN_ORDER.search(source):
         return source
     step = reorder_members(source)
     if step is None:

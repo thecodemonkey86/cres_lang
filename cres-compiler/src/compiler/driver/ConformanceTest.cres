@@ -728,7 +728,7 @@ private:
                 }
             }
         }
-        if (!seen.contains("Regel")) {
+        if (u.kind == "rejected" && !seen.contains("Regel")) {
             throw new Malformed("The header has no line 'Regel: …'");
         }
         bool debugGiven = h.expect[0].given;

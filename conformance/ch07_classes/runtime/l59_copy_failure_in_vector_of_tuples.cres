@@ -1,0 +1,74 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.11, R-9.11, R-9.14
+// Erwartet: Ausgabe "~d'\n~c'\n~b'\n~a'\ntuples no copy of x\n~c'\n~b'\n~a'\nvectors no copy of x\n~!'\n~a'"; Exit-Code 2; Fehlerausgabe enthält "DestructorError"
+// Scheitert das copy eines Elements, enden die fertigen Kopien auch in einem Vektor aus Tupeln oder aus
+// Vektoren in umgekehrter Reihenfolge ihrer Entstehung. Wirft dabei ein Destruktor, ist das ein
+// Programmfehler; die übrigen Kopien enden trotzdem.
+class D {
+public:
+    string n;
+    bool copied = false;
+
+    constructor(string n) {
+        this.n = n;
+    }
+
+    copy(D other) {
+        n = other.n + "'";
+        copied = true;
+        if (other.n == "x") {
+            n = "";
+            throw new Exception("no copy of x");
+        }
+    }
+
+    destructor() {
+        if (copied && n != "") {
+            print("~" + n);
+            if (n == "!'") {
+                throw new Exception("destructor");
+            }
+        }
+    }
+}
+
+class U {
+public:
+    static void tuples() {
+        (D, i64, D)[] v = [(new D("a"), 1, new D("b")), (new D("c"), 2, new D("d")), (new D("x"), 3, new D("e"))];
+        try {
+            (D, i64, D)[] w = copy(v);
+            print("? " + w.length.toString());
+        } catch (Exception e) {
+            print("tuples " + e.message);
+        }
+    }
+
+    static void vectors() {
+        D[][] v = [[new D("a")], [new D("b"), new D("c"), new D("x")]];
+        try {
+            D[][] w = copy(v);
+            print("? " + w.length.toString());
+        } catch (Exception e) {
+            print("vectors " + e.message);
+        }
+    }
+
+    static void failing() {
+        D[] v = [new D("a"), new D("!"), new D("x")];
+        try {
+            D[] w = copy(v);
+            print("? " + w.length.toString());
+        } catch (Exception e) {
+            print("no " + e.message);
+        }
+    }
+}
+
+i32 main(string[] args) {
+    U::tuples();
+    U::vectors();
+    U::failing();
+    print("no");
+    return 0;
+}

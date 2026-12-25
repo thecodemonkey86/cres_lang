@@ -1,0 +1,15 @@
+id: vml-tuple-target-temporaries
+runtime: cresi
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch09_exceptions/runtime/l50_temporaries_of_aborted_tuple_target
+shows: output
+tool: aborts
+cause: Temporary values of the targets of a tuple assignment ended after the parts without a target when a target failed, although they were created later.
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+        if (waitAt.length > from && laterTemps(target, 0)) {
+====
+        if (waitAt.length < from && laterTemps(target, 0)) {
+>>>>

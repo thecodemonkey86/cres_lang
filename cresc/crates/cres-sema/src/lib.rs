@@ -16,7 +16,7 @@ pub mod rt;
 pub mod ty;
 pub mod yaml;
 
-use cres_syntax::ast::{ClassMember, TopDecl};
+use cres_syntax::ast::{BaseType, ClassMember, TopDecl};
 use cres_syntax::Span;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -200,7 +200,7 @@ pub fn settle_chains(mut ws: project::Workspace) -> project::Workspace {
 }
 
 /// Gibt es eine Klasse oder ein Mixin mit einer Methode `seq()` ohne Parameter oder einem Feld
-/// `seq`, und einen Typ `Seq` außerhalb von `cres.core`?
+/// `seq`, das eine Funktion sein kann, und einen Typ `Seq` außerhalb von `cres.core`?
 fn seq_lookalikes(ws: &project::Workspace) -> (bool, bool) {
     if !ws.files.iter().any(|f| f.chains.any()) {
         return (false, false);
@@ -221,7 +221,7 @@ fn seq_lookalikes(ws: &project::Workspace) -> (bool, bool) {
             seq_type |= name == "Seq" && !core;
             own_seq |= members.iter().any(|m| match m {
                 ClassMember::Method(md) => md.name.name == "seq" && md.params.is_empty(),
-                ClassMember::Field(f) => f.name.name == "seq",
+                ClassMember::Field(f) => f.name.name == "seq" && !matches!(f.ty.base, BaseType::Primitive(_)),
                 _ => false,
             });
         }

@@ -1,0 +1,14 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.10, R-15.28
+# Erwartet: Ausgabe "bereit\nC: Ende\nim Rückruf\nC: fertig\nfrei main"; Exit-Code 2; Fehlerausgabe enthält "NativeError"
+# Scheitert ein Rückruf in der Freigabefunktion eines Handles, ist das ein Programmfehler; was er
+# erfasst hat, wird danach nicht mehr freigegeben.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build

@@ -21,6 +21,7 @@ using compiler.lexer.Lexer;
 using compiler.syntax.Desugar;
 using compiler.syntax.ChainInfo;
 using compiler.sema.ChainSettle;
+using compiler.sema.Program;
 using compiler.syntax.Node;
 using compiler.syntax.Source;
 using compiler.syntax.SyntaxError;
@@ -118,7 +119,8 @@ public:
         return Sha256::hexText(b.toString());
     }
 
-    // Symbole, die die extern-Deklarationen des Projekts proj für die Bibliothek lib nennen
+    // Symbole, die die extern-Deklarationen des Projekts proj für die Bibliothek lib nennen. Was der
+    // Prüfer dort ablehnt (R-15.3), fehlt: crescc run --interp baut die Bibliothek vor der Prüfung.
     static string[] externSymbols(Workspace ws, i64 proj, string lib) {
         string[] out = [];
         string quoted = "\"" + lib + "\"";
@@ -152,7 +154,7 @@ public:
                     }
                 }
                 for (string s : names) {
-                    bool known = false;
+                    bool known = Program::symbolProblem(s).length > 0;
                     for (string o : out) {
                         if (o == s) {
                             known = true;

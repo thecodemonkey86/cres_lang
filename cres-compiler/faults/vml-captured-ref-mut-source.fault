@@ -2,7 +2,7 @@ id: vml-captured-ref-mut-source
 runtime: cresi
 fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
-tests: ch10_lambdas/runtime/l1213_lambda_captures_ref_mut_of_variable
+tests: ch10_lambdas/runtime/l15_lambda_captures_ref_mut_of_variable
 shows: output
 tool: fuzz
 cause: ref mut r = mut x is a second name for x, and only r counted as captured by a lambda: x stayed in a register, and r had no cell.

@@ -270,6 +270,32 @@ API void tl_slip_consume_then_call(Slip* s, tl_fn_i64 f, void* ctx) {
     f(ctx, 1);
 }
 
+/* Handle, das einen übernommenen Rückruf besitzt: Seine Freigabe ruft ihn und gibt ihn frei (R-15.10) */
+typedef struct {
+    tl_fn_i64 f;
+    void* ctx;
+    void (*release)(void*);
+} Watch;
+
+API Watch* tl_watch_new(tl_fn_i64 f, void* ctx, void (*release)(void*)) {
+    Watch* w = (Watch*)malloc(sizeof(Watch));
+    if (w != NULL) {
+        w->f = f;
+        w->ctx = ctx;
+        w->release = release;
+    }
+    return w;
+}
+
+API void tl_watch_free(void* p) {
+    Watch* w = (Watch*)p;
+    tl_print("C: Ende");
+    w->f(w->ctx, 7);
+    w->release(w->ctx);
+    tl_print("C: fertig");
+    free(w);
+}
+
 /* füllt data und ruft danach f */
 API void tl_fill_then_call(uint8_t* data, size_t n, uint8_t value, tl_fn_i64 f, void* ctx) {
     for (size_t i = 0; i < n; i++) data[i] = value;

@@ -775,6 +775,19 @@ class Tools:
         code, out = run([self.crescc, "diagnose", self.std, path])
         return parse_errors(out, ERR_CRESCC), code, out
 
+    def prepare(self, impl, path):
+        """Command that runs the program at path (native code: built once) and the error of the build."""
+        if impl == "cresc":
+            return [self.cresc, "run", path], None
+        if impl == "cresi":
+            return [self.crescc, "run", "--interp", path], None
+        exe = f"{path[:-5]}_{impl}" + (".exe" if os.name == "nt" else "")
+        env = dict(os.environ)
+        if impl in ("nocompact", "nospec"):
+            env["CRES_GEN_" + impl.upper()] = "1"
+        code, out = run([self.crescc, "build"] + (["--release"] if impl == "release" else []) + [path, "-o", exe], env=env, timeout=1800)
+        return [exe], (None if code == 0 else out.strip()[-300:])
+
     def runtime(self, impl, path):
         env = dict(os.environ)
         if impl == "cresc":
@@ -1224,16 +1237,63 @@ SV_PLACES = {
 }
 SV_FORMS = ("written", "generic")
 
+# A shared value lent as X (R-5.7, R-8.19, R-8.23): form: (parameter, body, what the change
+# reaches besides the shared value itself: "elem" h.v[0], "var" the variable p, "" neither).
+# Forms with `mut` change the value through the borrow; the case prints a probe of the lent place
+# and one of the second holder `h.f`. The others print the probe of the borrow. The change and the
+# probe of the result are those of the kind; SV_LEND_CHANGE has the ones that only an X allows.
+# While a value with identity is lent, its object is locked (V-1): SV_LOCKS has what the callback then
+# does through another holder q. Those cases end with BorrowError, so each is a run of its own.
+SV_LENDS = {
+    "loop":     ("mut shared {T}[] v", "for (mut {T} x : mut v) {{ g(mut x); }}", "elem"),
+    "slice":    ("mut shared {T}[] v", "for (mut {T} x : mut v[0..1]) {{ g(mut x); }}", "elem"),
+    "refelem":  ("mut shared {T}[] v", "ref mut {T} r = mut v[0]; g(mut r);", "elem"),
+    "iter":     ("mut SvB<shared {T}> v", "for (mut {T} x : mut v) {{ g(mut x); }}", "iter"),
+    "argelem":  ("mut shared {T}[] v", "g(mut v[0]);", "elem"),
+    "refvar":   ("mut shared {T} v", "ref mut {T} r = mut v; g(mut r);", "var"),
+    "argvar":   ("mut shared {T} v", "g(mut v);", "var"),
+    "reflocal": ("shared {T} v", "shared {T} w = v; ref mut {T} r = mut w; g(mut r);", ""),
+    "arglocal": ("shared {T} v", "shared {T} w = v; g(mut w);", ""),
+    "loopread": ("shared {T}[] v", "for ({T} x : v) {{ g(x); }}", None),
+    "iterread": ("SvB<shared {T}> v", "for ({T} x : v) {{ g(x); }}", None),
+    "refread":  ("shared {T}[] v", "ref {T} r = v[0]; g(r);", None),
+    "argread":  ("shared {T}[] v", "g(v[0]);", None),
+    "varread":  ("shared {T} v", "ref {T} r = v; g(r);", None),
+    "passread": ("shared {T} v", "g(v);", None),
+}
+# kind: (change through a borrow x, probe of the result); SV_KINDS where the kind is missing
+SV_LEND_CHANGE = {
+    "prim":       ("{a} = 7;", "7"),
+    "string":     ('{a} = "t";', "t"),
+    "enum":       ("{a} = Color::Green;", "false"),
+    "vector":     ("{a}[0] = 7;", "7"),
+    "array":      ("{a}[0] = 7;", "7"),
+    "pair":       ("{a}.1 = 7;", "7"),
+    "sharedpart": ("{a}.1 = 7; {a}.0.n = 9;", "7/9"),
+    "nullpair":   ("{a}.1 = 7;", "7"),
+}
+# kind: (what a mut borrow of the object forbids through q, what a reading borrow forbids)
+SV_LOCKS = {
+    "class":     ("print(q.n.toString());", "q.n = 9;"),
+    "vector":    ("print(q.length.toString());", "q[0] = 9;"),
+    "tuple":     ("print(q.1.toString());", "q.1 = 9;"),
+    "nulltuple": ("print(q.1.toString());", "q.1 = 9;"),
+    "func":      ("print(q(0).toString());", ""),
+    "data":      ("print(SvU::radius(q).toString());", ""),
+}
+
 SV_HOLDER = '''class {NAME}{TP} {{
 public:
     shared {T} f;
     shared {T}[] v = [];
     shared {T}? n = null;
     Map<i64, shared {T}> m = new Map<i64, shared {T}>();
+    SvB<shared {T}> b = new SvB<shared {T}>();
 
     constructor(shared {T} x) {{
         f = x;
         v.push(x);
+        b.add(x);
         n = x;
         m.put(1, x);
     }}
@@ -1292,6 +1352,21 @@ enum Shape {
     Circle(i64 r)
 }
 
+class SvB<T> {
+    import MutIterable<T, i64>;
+
+private:
+    T[] v = [];
+
+public:
+    void add(own T x) mut { v.push(x); }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= v.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref T at(i64 c) { return v[c]; }
+    ref mut T atMut(i64 c) mut { return mut v[c]; }
+}
+
 class SvU {
 public:
     static i64 radius(Shape s) {
@@ -1317,6 +1392,10 @@ def sv_cases():
             # weak: written out only before a type with identity (R-4.41, F-23)
             if form == "generic" or k[2]:
                 out.append({"id": f"sv/{kind}/weak/{form}", "kind": kind, "place": "weak", "form": form})
+            for lend in SV_LENDS:
+                out.append({"id": f"sv/{kind}/{lend}/{form}", "kind": kind, "place": lend, "form": form})
+                if kind in SV_LOCKS and SV_LOCKS[kind][SV_LENDS[lend][2] is None]:
+                    out.append({"id": f"sl/{kind}/{lend}/{form}", "kind": kind, "place": lend, "form": form})
     return out
 
 
@@ -1333,11 +1412,19 @@ def sv_expected(c):
     if c["place"] == "weak":
         return f'{c["id"]} true {"false" if ident else "true"}'
     probe = k[5]
+    if c["place"] in SV_LENDS:
+        reach = SV_LENDS[c["place"]][2]
+        if c["id"].startswith("sl/"):
+            return "BorrowError: The shared object is locked for " + ("reading" if reach is None else "writing")
+        if reach is None:
+            return f'{c["id"]} { {"string": "s", "enum": "true", "sharedpart": "5/5"}.get(c["kind"], "5")}'
+        changed = SV_LEND_CHANGE.get(c["kind"], (k[3], k[5]))[1]
+        return f'{c["id"]} {changed if ident or reach else probe} {changed if ident else probe}'
     return f'{c["id"]} {"true" if ident else "false"} {probe}'
 
 
 def sv_name(c):
-    return "sv_" + c["id"][3:].replace("/", "_")
+    return c["id"].replace("/", "_")
 
 
 def sv_method(c):
@@ -1359,6 +1446,28 @@ def sv_method(c):
               "        }",
               "    }"]
         return "\n".join(L)
+    if c["place"] in SV_LENDS:
+        par, _, reach = SV_LENDS[c["place"]]
+        lender = f"SvL<{k[0]}>" if c["form"] == "generic" else f"SvL_{c['kind']}"
+        source = "h.b" if "SvB" in par else "h.v" if "[]" in par else "p"
+        change = SV_LEND_CHANGE.get(c["kind"], (k[3], k[5]))[0]
+        if c["id"].startswith("sl/"):
+            lent = "mut " + source if par.startswith("mut ") else source
+            does = SV_LOCKS[c["kind"]][reach is None]
+            return "\n".join(L + [f"        var h = {hty}::make({k[1]});", "        var p = h.f;", "        var q = h.f;",
+                                  f"        {lender}::{c['place']}({lent}, ({'' if reach is None else 'mut '}{k[0]} x) => {{ print(\"in\"); {does} }});",
+                                  '        print("end");', "    }"])
+        L += [f"        var h = {hty}::make({k[1]});", "        var p = h.f;", '        string s = "";']
+        if reach is None:
+            L += [f"        {lender}::{c['place']}({source}, ({k[0]} x) => {{ s = {k[4].replace('{b}', 'x')}; }});",
+                  f'        print("{c["id"]} " + s);']
+        else:
+            lent = "mut " + source if par.startswith("mut ") else source
+            back = {"h.v": "h.v[0]", "h.b": "h.b.at(0)"}.get(source, "p")
+            L += [f"        {lender}::{c['place']}({lent}, (mut {k[0]} x) => {{ {change.replace('{a}', 'x')} }});",
+                  f"        s = {k[4].replace('{b}', back)};",
+                  f'        print("{c["id"]} " + s + " " + {k[4].replace("{b}", "h.f")});']
+        return "\n".join(L + ["    }"])
     expr, nullable = SV_PLACES[c["place"]]
     expr = expr.replace("{H}", hty)
     L += [f"        var h = {hty}::make({k[1]});",
@@ -1378,8 +1487,15 @@ def sv_method(c):
     return "\n".join(L)
 
 
+def sv_lender(name, tp, x):
+    L = [f"class {name}{tp} {{", "public:"]
+    for lend, (par, body, reach) in SV_LENDS.items():
+        L.append(f"    static void {lend}({par.format(T=x)}, Func<{'' if reach is None else 'mut '}{x}, void> g) {{ {body.format(T=x)} }}")
+    return "\n".join(L + ["}", ""])
+
+
 def sv_program(cases):
-    parts = [SV_PRELUDE, SV_HOLDER.format(NAME="SvG", TP="<T>", TA="<T>", T="T")]
+    parts = [SV_PRELUDE, SV_HOLDER.format(NAME="SvG", TP="<T>", TA="<T>", T="T"), sv_lender("SvL", "<T>", "T")]
     for kind in sorted({c["kind"] for c in cases if c["form"] == "written"}):
         k = SV_KINDS[kind]
         text = SV_HOLDER.format(NAME=f"SvH_{kind}", TP="", TA="", T=k[0])
@@ -1387,19 +1503,27 @@ def sv_program(cases):
             # weak before a written-out copyable type is an error (F-23)
             text = text[:text.index(f"class SvH_{kind}W")]
         parts.append(text)
+        parts.append(sv_lender(f"SvL_{kind}", "", k[0]))
     parts.append("class SvCases {\npublic:\n" + "\n\n".join(sv_method(c) for c in cases) + "\n}\n")
-    parts.append("i32 main(string[] args) {\n" + "".join(f"    SvCases::{sv_name(c)}();\n" for c in cases) + "    return 0;\n}\n")
+    if cases[0]["id"].startswith("sl/"):
+        calls = "".join(f'    if (args[0] == "{c["id"]}") {{ SvCases::{sv_name(c)}(); }}\n' for c in cases)
+    else:
+        calls = "".join(f"    SvCases::{sv_name(c)}();\n" for c in cases)
+    parts.append("i32 main(string[] args) {\n" + calls + "    return 0;\n}\n")
     return "\n".join(parts)
 
 
-def shared_check(tools, impls, cases, work):
+def shared_check(tools, impls, all_cases, work, jobs):
     """Runs the shared-value cases in every runtime; returns the deviations."""
+    locks = [c for c in all_cases if c["id"].startswith("sl/")]
+    cases = [c for c in all_cases if c["id"].startswith("sv/")]
     path = os.path.join(work, "shared_values.cres")
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
-        f.write(sv_program(cases))
+    if cases:
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(sv_program(cases))
     expected = [sv_expected(c) for c in cases]
     deviations = []
-    for impl in impls:
+    for impl in impls if cases else []:
         code, out = tools.runtime(impl, path)
         got = {ln.split(" ", 1)[0]: ln.strip() for ln in out.splitlines() if ln.startswith("sv/")}
         if code != 0:
@@ -1407,6 +1531,26 @@ def shared_check(tools, impls, cases, work):
         for c, want in zip(cases, expected):
             if got.get(c["id"]) != want:
                 deviations.append((c["id"], impl, f"output: model {want!r}, {impl} {got.get(c['id'])!r}"))
+    if not locks:
+        return deviations
+    path = os.path.join(work, "shared_locks.cres")
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(sv_program(locks))
+
+    def one(impl, cmd, c):
+        code, out = run(cmd + [c["id"]], timeout=60)
+        lines = [x.strip() for x in out.splitlines() if x.strip()]
+        if code != 2 or lines[:1] != ["in"] or len(lines) < 2 or not lines[1].startswith(sv_expected(c)):
+            return (c["id"], impl, f"model: {sv_expected(c)!r}, {impl}: exit code {code}, {' | '.join(lines)[:200]!r}")
+        return None
+
+    with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
+        for impl in impls:
+            cmd, bad = tools.prepare(impl, path)
+            if bad:
+                deviations.append(("sl", impl, bad))
+                continue
+            deviations += [d for d in ex.map(lambda c: one(impl, cmd, c), locks) if d]
     return deviations
 
 
@@ -2170,6 +2314,8 @@ def in_expected(c):
         return True, [], line               # a function value without a result
     if v in ("slice", "optslice") and alone and p == "var":
         return True, [], line               # a local variable may hold a range
+    if v == "lambda" and s == "cond" and p in ("id", "hold"):
+        return False, ["R-10.4"], line      # each lambda is wrong by itself; the call adds no message (R-7.17)
     if rules and alone and p in ("id", "hold", "apply", "applyblock") and "slice" not in v:
         return False, ["R-4.44"], line      # nothing names the type argument; `[{V}]` is wrong by itself
     return not rules, rules, line
@@ -2703,13 +2849,7 @@ def locks_check(tools, impls, cases, work, jobs):
         path = os.path.join(work, f"locks_{impl}_{k:03d}.cres")
         with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write(lk_program(part))
-        if impl == "cresc":
-            return [tools.cresc, "run", path], None
-        if impl == "cresi":
-            return [tools.crescc, "run", "--interp", path], None
-        exe = path[:-5] + (".exe" if os.name == "nt" else "")
-        code, out = run([tools.crescc, "build"] + (["--release"] if impl == "release" else []) + [path, "-o", exe], timeout=1800)
-        return [exe], (None if code == 0 else out.strip()[-300:])
+        return tools.prepare(impl, path)
 
     def one(impl, cmd, c):
         code, out = run(cmd + [c["id"]], timeout=60)
@@ -3569,7 +3709,8 @@ def main():
             rx = re.compile(a.only)
             svc = [c for c in svc if rx.search(c["id"])]
         if a.stats:
-            print(f"{len(svc)} shared-value cases: {len(SV_KINDS)} kinds, {len(SV_PLACES)} positions and weak, {len(SV_FORMS)} forms")
+            print(f"{len(svc)} shared-value cases: {len(SV_KINDS)} kinds, {len(SV_PLACES)} positions and weak, "
+                  f"{len(SV_LENDS)} ways to lend, {len(SV_FORMS)} forms; {sum(c['id'].startswith('sl/') for c in svc)} of them expect BorrowError")
             return 0
         if a.show:
             c = next((c for c in svc if c["id"] == a.show), None)
@@ -3582,7 +3723,7 @@ def main():
         impls = [i for i in a.impls.split(",") if i in ("cresc", "cresi", "native", "release", "nocompact", "nospec")]
         work = a.keep or tempfile.mkdtemp(prefix="combos_")
         os.makedirs(work, exist_ok=True)
-        deviations = sorted(shared_check(tools, impls, svc, work))
+        deviations = sorted(shared_check(tools, impls, svc, work, a.jobs))
         print(f"shared values: {len(svc)} cases in {', '.join(impls)}, {len(deviations)} deviations")
         lines = [f"{cid} [{impl}] {msg}" for cid, impl, msg in deviations]
         if a.report:

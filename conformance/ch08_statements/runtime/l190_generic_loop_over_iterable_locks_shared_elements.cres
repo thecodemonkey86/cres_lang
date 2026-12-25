@@ -1,0 +1,59 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.23, R-13.10, R-5.7, V-1
+// Erwartet: Ausgabe "lent"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Wie l187 über eine eigene Klasse mit Iterable, deren Elemente vom Typ shared T sind.
+class Box {
+public:
+    i64 n = 1;
+}
+
+class Bag<T> {
+    import Iterable<T, i64>;
+
+private:
+    T[] items = [];
+
+public:
+    void add(own T x) mut {
+        items.push(x);
+    }
+
+    i64 begin() {
+        return 0;
+    }
+
+    bool done(i64 c) {
+        return c >= items.length;
+    }
+
+    i64 next(i64 c) {
+        return c + 1;
+    }
+
+    ref T at(i64 c) {
+        return items[c];
+    }
+}
+
+class U<T> {
+public:
+    static void each(Bag<shared T> v, Func<void> f) {
+        for (T x : v) {
+            f();
+        }
+    }
+}
+
+i32 main(string[] args) {
+    shared Box b = new Box();
+    Bag<shared Box> v = new Bag<shared Box>();
+    v.add(b);
+    U<Box>::each(v, () => {
+        if (b.n == 1) {
+            print("lent");
+        }
+        b.n = 2;
+    });
+    print("end");
+    return 0;
+}

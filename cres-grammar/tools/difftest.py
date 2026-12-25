@@ -21,6 +21,8 @@ import run_tests as rt  # noqa: E402
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 600
 SEED = int(sys.argv[2]) if len(sys.argv) > 2 else 1
 random.seed(SEED)
+# wie in run_tests.py: tief geschachtelte Programme
+sys.setrecursionlimit(20000)
 exe = R / "cres-compiler" / "build" / ("crescc.exe" if sys.platform == "win32" else "crescc")
 if not exe.is_file():
     sys.exit(f"{exe} was not found. Build crescc with the bootstrap script first.")

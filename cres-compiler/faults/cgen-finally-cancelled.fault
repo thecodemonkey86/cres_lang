@@ -1,0 +1,19 @@
+id: cgen-finally-cancelled
+runtime: native
+fix: 2026-12-24
+found: deep review of 23bc288 (23.12.2026)
+tests: ch16_threads/runtime/l83_cleanup_is_not_cancelled
+shows: output
+cause: A program error in another thread cancelled a thread in the middle of a finally block, so the rest of the block did not run.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+            emit("st = ST_OK; rt_shield++;");
+====
+            emit("st = ST_OK;");
+>>>>
+<<<<
+            emit(afterFin + ":; rt_shield--;");
+====
+            emit(afterFin + ":;");
+>>>>

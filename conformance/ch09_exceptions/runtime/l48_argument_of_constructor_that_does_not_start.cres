@@ -1,8 +1,7 @@
 // Konformitätstest Kapitel 9 – Laufzeit.
 // Regel: R-9.14, R-12.10
 // Erwartet: Ausgabe "alive 0"; Exit-Code 2
-// Beginnt ein Aufruf nicht, weil zu viele verschachtelt sind (StackOverflowError), bekommt niemand
-// seine Argumente: Auch das own-Argument des letzten Aufrufs wird freigegeben.
+// Dasselbe für einen Konstruktor, der nicht beginnen kann: Sein own-Argument wird freigegeben.
 class Count {
 public:
     i64 alive = 0;
@@ -25,17 +24,19 @@ public:
     }
 }
 
-class U {
+class Node {
+    Node? next = null;
 public:
-    static i64 deep(shared Count count, own R r, i64 n) {
-        return U::deep(count, new R(count), n + 1) + 1;
+    constructor(own R r) {
+        next = new Node(r);
     }
 }
 
 i32 main(string[] args) {
     shared Count count = new Count();
     try {
-        print(U::deep(count, new R(count), 0).toString());
+        Node n = new Node(new R(count));
+        print("no");
     } finally {
         print("alive " + count.alive.toString());
     }

@@ -2,7 +2,7 @@ id: vml-for-update-temporaries
 runtime: cresi
 fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
-tests: ch08_statements/runtime/l2365_for_update_temporaries
+tests: ch08_statements/runtime/l180_for_update_temporaries
 shows: output
 cause: The temporary values of the update part of a for loop were forgotten instead of released.
 

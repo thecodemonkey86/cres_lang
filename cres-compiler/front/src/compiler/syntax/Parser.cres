@@ -304,15 +304,18 @@ private:
         addIssue(el, ec, msg);
         i64 m2 = mark();
         pos = save;
-        bool was = lenient;
-        lenient = true;
         Node? fixed = null;
-        try {
-            fixed = parseUnit(what);
-        } catch (ParseFail e) {
-            fixed = null;
+        // War schon der erste Versuch nachsichtig (innerhalb eines anderen), scheiterte der zweite
+        // genauso, und in geschachtelten Blöcken verdoppelte jede Ebene die Arbeit
+        if (!lenient) {
+            lenient = true;
+            try {
+                fixed = parseUnit(what);
+            } catch (ParseFail e) {
+                fixed = null;
+            }
+            lenient = false;
         }
-        lenient = was;
         farPos = -1;
         if (fixed != null && pos > save) {
             repairFrom.push(toks[save].line);

@@ -144,27 +144,27 @@ public:
 
 ## 9. Conformance tests
 
-The test programs are in `conformance/ch09_exceptions/`. `cres-grammar/tools/run_tests.py` checks the syntax, `crescc test` and, as a cross-check, `cresc test` check the semantics. The example from Section 8 is the runtime test `l1537_example_config_loader`.
+The test programs are in `conformance/ch09_exceptions/`. `cres-grammar/tools/run_tests.py` checks the syntax, `crescc test` and, as a cross-check, `cresc test` check the semantics. The example from Section 8 is the runtime test `l28_example_config_loader`.
 
 | Rules | Accepted | Rejected |
 |---|---|---|
 | R-9.4, R-9.5 Exception, throw | `a01_throw_and_catch.cres` | `n01_non_exception_type.cres`, `n02_throw_shared.cres` |
 | R-9.6 – R-9.8 catch | `a01_throw_and_catch.cres`, `a02_rethrow.cres`; runtime `l18_catch_type_arguments.cres` | `n03_catch_non_exception_type.cres`, `n11_catch_nullable_type.cres`, `n12_catch_ownership_mode.cres`, `n04_used_after_rethrow.cres` |
 | R-9.7 unreachable catch | `a04_warning.cres` | – |
-| R-9.9, R-9.10 finally | `a01_throw_and_catch.cres`, `l01_finally.cres`, `l09_finally_exception_suppresses.cres`, `l1536_exception_caught_inside_finally.cres` | `n05_return_in_finally.cres`, `n06_throw_in_finally.cres`, `n07_break_from_finally.cres`, `n1535_throw_in_try_inside_finally.cres` |
-| R-9.10 `continue` out of `finally` (24.12.2026) | – | `n2058_continue_from_finally.cres` |
-| R-9.11, R-9.12 unwinding | `l02_unwinding.cres`, `l06_exception_from_destructor.cres`, `l2301_destructor_catches_while_unwinding.cres` | – |
-| R-9.11 finished values before they are handed over (24.12.2026) | runtime `l2350_aborted_call_releases_arguments.cres` to `l2358_argument_of_call_that_does_not_start.cres`; Chapter 5: `l2382_call_locks_end_before_values.cres`; Chapter 7: `l1160_copy_failure_releases_parts.cres`, `l2375_copy_body_throws.cres`; Chapter 15: `l2380_aborted_call_releases_handle`; Chapter 16: `l2359_aborted_call_closes_channel.cres` | – |
-| R-9.11 variables and locks together (24.12.2026) | Chapter 5, runtime `l2360_block_ends_in_reverse_order.cres` to `l2364_lock_ends_before_older_variable.cres` | – |
-| R-9.13 constructors | `l03_constructor_throws.cres`, `l2323_failed_destructor_of_unfinished_object.cres` | – |
+| R-9.9, R-9.10 finally | `a01_throw_and_catch.cres`, `l01_finally.cres`, `l09_finally_exception_suppresses.cres`, `l27_exception_caught_inside_finally.cres` | `n05_return_in_finally.cres`, `n06_throw_in_finally.cres`, `n07_break_from_finally.cres`, `n33_throw_in_try_inside_finally.cres` |
+| R-9.10 `continue` out of `finally` (24.12.2026) | – | `n34_continue_from_finally.cres` |
+| R-9.11, R-9.12 unwinding | `l02_unwinding.cres`, `l06_exception_from_destructor.cres`, `l30_destructor_catches_while_unwinding.cres` | – |
+| R-9.11 finished values before they are handed over (24.12.2026) | runtime `l37_aborted_call_releases_arguments.cres` to `l45_argument_of_call_that_does_not_start.cres`, `l46_failed_release_in_tuple_assignment.cres`, `l47_aborted_nested_tuple_target.cres`, `l48_argument_of_constructor_that_does_not_start.cres` to `l50_temporaries_of_aborted_tuple_target.cres`; Chapter 5: `l197_call_locks_end_before_values.cres`; Chapter 7: `l48_copy_failure_releases_parts.cres`, `l57_copy_body_throws.cres`, `l59_copy_failure_in_vector_of_tuples.cres`; Chapter 15: `l49_aborted_call_releases_handle`; Chapter 16: `l91_aborted_call_closes_channel.cres` | – |
+| R-9.11 variables and locks together (24.12.2026) | Chapter 5, runtime `l192_block_ends_in_reverse_order.cres` to `l196_lock_ends_before_older_variable.cres` | – |
+| R-9.13 constructors | `l03_constructor_throws.cres`, `l36_failed_destructor_of_unfinished_object.cres` | – |
 | R-9.2, R-9.14 program errors | `l04_uncatchable_program_error.cres`, `l07_exception_leaves_finally_after_program_error.cres`, `l08_second_program_error_during_cleanup.cres` | – |
-| R-9.14 message for a second program error (24.12.2026) | runtime `l2012_text_of_second_program_error.cres` | – |
+| R-9.14 message for a second program error (24.12.2026) | runtime `l29_text_of_second_program_error.cres` | – |
 | R-9.15, R-9.16 uncaught exception, stack trace | `l05_stacktrace.cres`, `l12_describe_throws.cres` | – |
-| R-9.9, R-9.11 `try` under locks (24.12.2026) | runtime `l1223_try_under_locks.cres` | – |
-| R-9.17 state after exceptions and jumps | `a02_rethrow.cres`; runtime `l1050_state_after_finally.cres` to `l1055_finally_reads_returned_borrow.cres` | `n08_move_in_try.cres`, `n13_finally_replaces_returned_borrow.cres`, `n1000_finally_moves_before_break.cres` to `n1015_constructor_break_without_field.cres`, `n14_finally_clears_source_of_returned_loop_element.cres`, `n15_finally_clears_receiver_of_returned_result.cres`, `n16_finally_replaces_side_of_returned_choice.cres` |
+| R-9.9, R-9.11 `try` under locks (24.12.2026) | runtime `l25_try_under_locks.cres` | – |
+| R-9.17 state after exceptions and jumps | `a02_rethrow.cres`; runtime `l19_state_after_finally.cres` to `l24_finally_reads_returned_borrow.cres` | `n08_move_in_try.cres`, `n13_finally_replaces_returned_borrow.cres`, `n17_finally_moves_before_break.cres` to `n32_constructor_break_without_field.cres`, `n14_finally_clears_source_of_returned_loop_element.cres`, `n15_finally_clears_receiver_of_returned_result.cres`, `n16_finally_replaces_side_of_returned_choice.cres` |
 | R-9.18 no try-with-resources | – | `n10_try_with_resources.cres` |
-| R-9.14 Program error during cleanup | runtime `l1326_second_error_names_line.cres` | – |
-| R-9.14 Release of the rest after the first program error (24.12.2026) | runtime `l2312_failed_destructor_releases_rest.cres`, `l2313_failed_destructor_in_nested_values.cres`, `l2316_program_error_replaces_exception.cres`; Chapter 5: `l2318_variable_released_when_temporary_fails.cres`, `l2319_parts_released_when_temporary_fails.cres`; Chapter 13: `l2314_clear_continues_after_failure.cres`, `l2315_map_clear_continues_after_failure.cres` | – |
-| R-9.15 Program error while the exception is reported (24.12.2026) | runtime `l2310_program_error_in_describe.cres`, `l2311_destructor_of_uncaught_exception_throws.cres` | – |
-| R-9.14 with other threads (24.12.2026) | Chapter 16: runtime `l1926_second_error_while_unwinding`, `l1927_error_in_lost_exception_of_scope` | – |
+| R-9.14 Program error during cleanup | runtime `l26_second_error_names_line.cres` | – |
+| R-9.14 Release of the rest after the first program error (24.12.2026) | runtime `l33_failed_destructor_releases_rest.cres`, `l34_failed_destructor_in_nested_values.cres`, `l35_program_error_replaces_exception.cres`; Chapter 5: `l185_variable_released_when_temporary_fails.cres`, `l186_parts_released_when_temporary_fails.cres`; Chapter 13: `l302_clear_continues_after_failure.cres`, `l303_map_clear_continues_after_failure.cres` | – |
+| R-9.15 Program error while the exception is reported (24.12.2026) | runtime `l31_program_error_in_describe.cres`, `l32_destructor_of_uncaught_exception_throws.cres` | – |
+| R-9.14 with other threads (24.12.2026) | Chapter 16: runtime `l80_second_error_while_unwinding`, `l81_error_in_lost_exception_of_scope` | – |
 | R-9.19 fail, assert | `a03_fail.cres` | `n09_assert_does_not_exit.cres` |

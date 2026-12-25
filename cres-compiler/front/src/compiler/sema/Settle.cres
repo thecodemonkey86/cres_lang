@@ -67,7 +67,7 @@ public:
 
 private:
     // Gibt es eine Klasse oder ein Mixin mit einer Methode seq() ohne Parameter oder einem Feld
-    // seq, und einen Typ Seq außerhalb von cres.core?
+    // seq, das eine Funktion sein kann, und einen Typ Seq außerhalb von cres.core?
     static (bool, bool) lookalikes(Workspace ws) {
         bool ownSeq = false;
         bool seqType = false;
@@ -93,7 +93,7 @@ private:
             return n.kids.length > 3 && n.kids[1].text == "seq" && n.kids[3].kids.length == 0;
         }
         if (n.kind == "field") {
-            return n.kids.length > 1 && n.kids[1].text == "seq";
+            return n.kids.length > 1 && n.kids[1].text == "seq" && n.kids[0].kids[0].kind != "prim";
         }
         if (n.kind != "class" && n.kind != "mixin" && n.kind != "members") {
             return false;

@@ -426,31 +426,31 @@ Die Laufzeittests sind so geschrieben, dass ihre Ausgabe nicht von der Verzahnun
 |---|---|---|
 | R-16.1 bis R-16.3 | `l01_spawn_join`, `l02_task_result` | `n01_new_thread`, `n02_copy_task`, `n15_derive_thread` |
 | R-16.2, V-16.2 | `l03_spawn_with_input` | – |
-| R-16.2, R-16.11 Zwischenwerte im Rumpf (24.12.2026) | `l1705_temporaries_of_thread_body` | – |
+| R-16.2, R-16.11 Zwischenwerte im Rumpf (24.12.2026) | `l72_temporaries_of_thread_body` | – |
 | R-16.3 | `l04_join_twice` (Laufzeit: `ThreadError`) | – |
 | R-16.4 | `l05_release_waits`, `l06_release_with_exception` (Laufzeit: `ThreadError`) | – |
-| R-16.4 mit R-12.11 und R-16.20 (24.12.2026) | `l1935_cycle_of_handles` | – |
+| R-16.4 mit R-12.11 und R-16.20 (24.12.2026) | `l89_cycle_of_handles` | – |
 | R-16.5 | `l07_join_rethrows` | – |
-| R-16.6 | `l08_program_error_in_thread` (Laufzeit: Exit-Code 2; die Destruktoren des anderen Threads laufen), `l1320_program_error_while_scopes_open` (Laufzeit: Exit-Code 2), `l61_cancel_at_loop_end` (Laufzeit: Exit-Code 2) | – |
-| R-16.6 Abbruchstellen (24.12.2026) | `l1922_error_comes_before_awaited_value`, `l1923_error_ends_scope_of_caller`, `l1924_error_while_main_accepts`, `l1925_error_while_main_writes`, `l1929_cleanup_is_not_cancelled`, `l1930_waiting_task_does_not_start_after_error` (Laufzeit: Exit-Code 2); Kapitel 13: `l1912_error_in_thread_ends_running_process` | – |
-| R-16.6 Threads in C-Aufrufen (24.12.2026) | `l1920_error_while_thread_is_in_c`, `l1921_error_while_main_is_in_c` (Laufzeit: Exit-Code 2) | – |
-| R-16.6, R-16.13, R-16.27 mit R-9.14 (24.12.2026) | `l1926_second_error_while_unwinding`, `l1927_error_in_lost_exception_of_scope`, `l1928_error_in_lost_exception_of_pool` (Laufzeit: Exit-Code 2) | – |
+| R-16.6 | `l08_program_error_in_thread` (Laufzeit: Exit-Code 2; die Destruktoren des anderen Threads laufen), `l70_program_error_while_scopes_open` (Laufzeit: Exit-Code 2), `l61_cancel_at_loop_end` (Laufzeit: Exit-Code 2) | – |
+| R-16.6 Abbruchstellen (24.12.2026) | `l76_error_comes_before_awaited_value`, `l77_error_ends_scope_of_caller`, `l78_error_while_main_accepts`, `l79_error_while_main_writes`, `l83_cleanup_is_not_cancelled`, `l84_waiting_task_does_not_start_after_error` (Laufzeit: Exit-Code 2); Kapitel 13: `l294_error_in_thread_ends_running_process` | – |
+| R-16.6 Threads in C-Aufrufen (24.12.2026) | `l74_error_while_thread_is_in_c`, `l75_error_while_main_is_in_c`, `l93_error_before_c_call_returns` (Laufzeit: Exit-Code 2) | – |
+| R-16.6, R-16.13, R-16.27 mit R-9.14 (24.12.2026) | `l80_second_error_while_unwinding`, `l81_error_in_lost_exception_of_scope`, `l82_error_in_lost_exception_of_pool` (Laufzeit: Exit-Code 2) | – |
 | R-16.7 bis R-16.9 | `a01_transferable_generic`, `a05_stream_generic_transferable`, `a06_transferable_collections`, `a07_transferable_derived`, `l57_thread_body_in_parentheses`, `l58_generic_base_transfer`, `l63_streams_across_threads` (Mixin-Typ mit sich selbst als Feldtyp) | `n03_capture_shared`, `n04_field_weak`, `n05_subclass_shared`, `n06_ordinary_lambda`, `n07_generic_without_constraint`, `n13_import_transferable`, `n30_stream_with_shared_field`, `n31_map_with_shared_value`, `n32_set_with_shared_part`, `n36_derived_not_transferable` |
 | R-16.10 | – | `n08_exception_with_shared`, `n33_exception_with_function_map` |
 | R-16.11 bis R-16.13 | `l09_scope_borrows`, `l10_scope_exception`, `l56_map_shared_readers`, `l59_map_views_readers`, `l60_string_methods_first_in_threads` | `n09_scope_mut_borrow`, `n10_scope_local_borrow`, `n11_scope_change_borrowed`, `n14_scope_spawn_outside`, `n34_scope_borrows_shared_map` |
-| R-16.11 mit R-12.8 | `l1319_constants_first_read_in_threads` | – |
+| R-16.11 mit R-12.8 | `l69_constants_first_read_in_threads` | – |
 | R-16.14 bis R-16.17 | `l11_channel_order`, `l12_channel_closed`, `l13_receiver_gone`, `l14_clone_sender` | `n12_nullable_element`, `n29_nullable_element_through_parameter`, `n35_nullable_element_through_override` |
-| R-16.14 | `l15_capacity_zero` (Laufzeit: `ThreadError`), `l1814_channel_with_large_capacity` | – |
+| R-16.14 | `l15_capacity_zero` (Laufzeit: `ThreadError`), `l73_channel_with_large_capacity` | – |
 | R-16.18 | `l16_order_through_channel` | – |
-| R-16.15, V-16.10 (24.12.2026) | `l1933_very_long_sleep` (Laufzeit: Exit-Code 2), `l1934_many_threads_wait` | – |
+| R-16.15, V-16.10 (24.12.2026) | `l87_very_long_sleep` (Laufzeit: Exit-Code 2), `l88_many_threads_wait` | – |
 | R-16.19 | `l17_deadlock` (Laufzeit: `ThreadError`) | – |
 | R-16.20 bis R-16.22 | `l18_end_waits`, `l19_destructor_thread` | – |
-| R-16.5, R-16.13 mit R-9.12 (24.12.2026) | `l2302_destructor_catches_in_thread` | – |
-| R-16.21, R-16.23 (24.12.2026) | `l1219_nested_calls_with_try_in_thread`, `l1220_threads_one_after_another` | – |
+| R-16.5, R-16.13 mit R-9.12 (24.12.2026) | `l90_destructor_catches_in_thread` | – |
+| R-16.21, R-16.23 (24.12.2026) | `l67_nested_calls_with_try_in_thread`, `l68_threads_one_after_another` | – |
 | R-16.24, R-16.25 | `a02_pool_borrowed`, `l20_pool_submit`, `l22_pool_one_worker`, `l29_task_outlives_pool`, `l42_pool_capture_string`, `l43_pool_worker_yields`, `l62_generic_new_in_threads` | `n16_new_pool`, `n17_pool_ordinary_lambda`, `n18_pool_capture_shared` |
 | R-16.25 | `l26_pool_workers_zero` (Laufzeit: `ThreadError`) | – |
 | R-16.26 | `l21_pool_start_wait`, `l23_pool_wait_rethrows`, `l30_pool_wait_in_own_task` (Laufzeit: `ThreadError`) | – |
-| R-16.26, R-16.35 später angenommene Aufgaben (24.12.2026) | `l1931_wait_includes_later_tasks` | – |
+| R-16.26, R-16.35 später angenommene Aufgaben (24.12.2026) | `l85_wait_includes_later_tasks` | – |
 | R-16.27 | `l24_pool_release_exception` (Laufzeit: `ThreadError`) | – |
 | R-16.28 | `l27_bounded_scope`, `l31_scope_limit_zero` (Laufzeit: `ThreadError`) | – |
 | R-16.29 | `l25_pool_deadlock` (Laufzeit: `ThreadError`) | – |
@@ -461,12 +461,12 @@ Die Laufzeittests sind so geschrieben, dass ihre Ausgabe nicht von der Verzahnun
 | R-16.35 | `l36_pool_wait_within` | – |
 | R-16.36, R-16.37 | `l37_select`, `l38_select_within`, `l39_select_without_channel` (Laufzeit: `ThreadError`) | `n19_new_select` |
 | R-16.19 mit R-16.32 und R-16.37 | `l40_select_deadlock` (Laufzeit: `ThreadError`), `l41_timeout_no_deadlock` | – |
-| R-16.38 bis R-16.40, R-16.45 | `l44_mutex_counter`, `l48_lock_exception_releases`, `l55_lock_value_destructor`, `l1194_lock_state_copyable_values`, `a04_lock_result` | `n21_mutex_not_transferable`, `n22_new_mutex`, `n23_copy_mutex`, `n24_derive_mutex`, `n25_lock_borrow_escapes`, `n27_shared_thread`, `n28_shared_atomic` |
-| R-16.40, R-16.42 Freigabe des Werts (24.12.2026) | `l1218_lock_value_tuple_released` | – |
-| R-16.38, R-16.40, R-16.42 ein Tupel als Zustand (24.12.2026) | `l1703_tuple_as_lock_state` | – |
+| R-16.38 bis R-16.40, R-16.45 | `l44_mutex_counter`, `l48_lock_exception_releases`, `l55_lock_value_destructor`, `l65_lock_state_copyable_values`, `a04_lock_result` | `n21_mutex_not_transferable`, `n22_new_mutex`, `n23_copy_mutex`, `n24_derive_mutex`, `n25_lock_borrow_escapes`, `n27_shared_thread`, `n28_shared_atomic` |
+| R-16.40, R-16.42 Freigabe des Werts (24.12.2026) | `l66_lock_value_tuple_released` | – |
+| R-16.38, R-16.40, R-16.42 ein Tupel als Zustand (24.12.2026) | `l71_tuple_as_lock_state` | – |
 | R-16.41 | `l46_lock_when_queue`, `l47_lock_when_within` | `n26_ready_changes_state` |
 | R-16.42 | `l49_rwlock_readers` | – |
-| R-16.42 mit R-16.19 (24.12.2026) | `l1932_waiting_writer_goes_first` (Laufzeit: `ThreadError`) | – |
+| R-16.42 mit R-16.19 (24.12.2026) | `l86_waiting_writer_goes_first` (Laufzeit: `ThreadError`) | – |
 | R-16.39 mit R-16.12 | `l50_lock_in_scope` | – |
 | R-16.43 | `l53_lock_twice` (Laufzeit: `ThreadError`) | – |
 | R-16.44 | `l45_atomic_counter`, `l51_compare_set`, `l52_atomic_overflow` (Laufzeit: `OverflowError`, nur Debugmodus) | – |

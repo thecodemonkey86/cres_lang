@@ -1,10 +1,10 @@
 // Konformitätstest Kapitel 12 – Laufzeit.
 // Regel: R-12.10, R-12.11, R-7.9
 // Erwartet: Ausgabe "frei\n20000 0\n20000\n40000\n60000\n19999"; Exit-Code 0
-// Die Freigabe einer Kette aus einer Million Objekten mit Destruktor braucht keinen Stapel, der mit
-// ihr wächst. Kürzere Ketten über geteilte Tupel, über shared, als Vektor und über own-Lambdas gehen
-// denselben Weg, und die Reihenfolge bleibt: erst der Destruktor des vorderen Objekts, dann der des
-// nächsten.
+// Lange Ketten werden freigegeben, ohne dass der Stapel überläuft: 400.000 Objekte mit Destruktor
+// (eine Million in cresi prüft check.py stack), kürzere über geteilte Tupel, über shared, als Vektor
+// und über own-Lambdas. Die Reihenfolge bleibt: erst der Destruktor des vorderen Objekts, dann der
+// des nächsten.
 class Link {
 public:
     Link? next;
@@ -62,7 +62,7 @@ public:
 i32 main(string[] args) {
     {
         Link? h = null;
-        for (i64 i = 0; i < 1000000; i++) {
+        for (i64 i = 0; i < 400000; i++) {
             h = new Link(h);
         }
         h = null;

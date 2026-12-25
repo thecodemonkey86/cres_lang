@@ -56,6 +56,7 @@ struct RtTls {
     int more;           /* t->in beginnt mit einer solchen Meldung */
     int late;           /* siehe tls_late */
     int checked;        /* der Client hat das Zertifikat geprüft */
+    int asked;          /* der Server hat nach einem Zertifikat gefragt; der Client hat keines */
     CredHandle cred;
     int own_cred, has_ctx;
     CtxtHandle ctx;
@@ -296,7 +297,7 @@ static SECURITY_STATUS tls_call(RtTls* t, SecBufferDesc* in, TBuf* out) {
     CtxtHandle* ctx = t->has_ctx ? &t->ctx : NULL;
     SECURITY_STATUS ss = t->server
         ? AcceptSecurityContext(&t->cred, ctx, in, TLS_ASC, 0, ctx ? NULL : &t->ctx, &od, &got, NULL)
-        : InitializeSecurityContextW(&t->cred, ctx, t->host, TLS_ISC, 0, 0, in, 0, ctx ? NULL : &t->ctx, &od, &got, NULL);
+        : InitializeSecurityContextW(&t->cred, ctx, t->host, TLS_ISC | (t->asked ? ISC_REQ_USE_SUPPLIED_CREDS : 0), 0, 0, in, 0, ctx ? NULL : &t->ctx, &od, &got, NULL);
     if (o.pvBuffer) {
         tbuf_add(out, o.pvBuffer, o.cbBuffer);
         FreeContextBuffer(o.pvBuffer);
@@ -316,6 +317,10 @@ static SECURITY_STATUS tls_token(RtTls* t, TBuf* out) {
     SecBufferDesc d = { SECBUFFER_VERSION, 2, b };
     int first = !t->server && !t->has_ctx;      /* der erste Aufruf des Clients liest nichts */
     SECURITY_STATUS ss = tls_call(t, first ? NULL : &d, out);
+    if (ss == SEC_I_INCOMPLETE_CREDENTIALS && !t->asked) {
+        t->asked = 1;                           /* noch einmal mit derselben Eingabe */
+        return tls_token(t, out);
+    }
     if (ss == SEC_E_OK || ss == SEC_I_CONTINUE_NEEDED) {
         t->has_ctx = 1;
         if (!first) tbuf_drop(&t->in, b[1].BufferType == SECBUFFER_EXTRA ? t->in.n - (int64_t)b[1].cbBuffer : t->in.n);

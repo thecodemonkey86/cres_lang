@@ -1,0 +1,43 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.14, R-12.10
+// Erwartet: Ausgabe "alive 0"; Exit-Code 2
+// Dasselbe für einen Funktionswert: Das own-Argument des Aufrufs, der nicht beginnen kann, wird
+// freigegeben.
+class Count {
+public:
+    i64 alive = 0;
+
+    void change(i64 by) mut {
+        alive = alive + by;
+    }
+}
+
+class R {
+    shared Count count;
+public:
+    constructor(shared Count count) {
+        this.count = count;
+        count.change(1);
+    }
+
+    destructor() {
+        count.change(-1);
+    }
+}
+
+class Step {
+public:
+    Func<Step, own R, i64> go = own (Step s, own R r) => 0;
+}
+
+i32 main(string[] args) {
+    shared Count count = new Count();
+    try {
+        Step step = new Step();
+        step.go = own (Step s, own R r) => s.go(s, r) + 1;
+        print(step.go(step, new R(count)).toString());
+    } finally {
+        print("alive " + count.alive.toString());
+    }
+    return 0;
+}

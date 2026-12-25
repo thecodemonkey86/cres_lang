@@ -2,7 +2,7 @@ id: vml-compare-into-operand
 runtime: cresi
 fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
-tests: ch08_statements/runtime/l1205_compare_into_operand
+tests: ch08_statements/runtime/l150_compare_into_operand
 shows: output
 tool: fuzz
 cause: y = Vectors::compare(x, y) wrote the result of the first comparison into the register of y, and the second comparison read it as the operand.

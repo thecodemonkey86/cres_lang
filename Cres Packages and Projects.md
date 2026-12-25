@@ -213,22 +213,22 @@ The test programs are in `conformance/ch11_projects/`. `cres-grammar/tools/run_t
 
 | Rules | Accepted | Rejected |
 |---|---|---|
-| R-11.2, R-11.3, R-11.5 | `a03_packages_and_cycles`, `a2100_nested_project_is_left_out` | `n05_package_mismatch`, `n06_keyword_as_package_name` |
-| R-11.1; Chapter 1, R-1.5 (24.12.2026) | `l2042_byte_order_mark` (runtime) | `n2040_syntax_error_in_other_file`, `n2041_syntax_error_in_main_file` |
-| R-11.4, R-11.7, R-11.8 | `a01_using`, `a2101_same_using_twice`, `l05_using_alias_func_slice` and `l1542_names_of_built_in_functions` (runtime) | `n01_using_conflict`, `n02_alias_shadowed`, `n32_using_unknown_type`, `n33_type_declared_twice`, `n35_unknown_type_beside_warning`, `n1541_method_hides_built_in_function` |
+| R-11.2, R-11.3, R-11.5 | `a03_packages_and_cycles`, `a06_nested_project_is_left_out` | `n05_package_mismatch`, `n06_keyword_as_package_name` |
+| R-11.1; Chapter 1, R-1.5 (24.12.2026) | `l07_byte_order_mark` (runtime) | `n37_syntax_error_in_other_file`, `n38_syntax_error_in_main_file` |
+| R-11.4, R-11.7, R-11.8 | `a01_using`, `a07_same_using_twice`, `l05_using_alias_func_slice` and `l06_names_of_built_in_functions` (runtime) | `n01_using_conflict`, `n02_alias_shadowed`, `n32_using_unknown_type`, `n33_type_declared_twice`, `n35_unknown_type_beside_warning`, `n36_method_hides_built_in_function` |
 | R-11.10, R-11.11 | `a02_export` | `n03_export_with_internal_type`, `n26_export_internal_mixin`, `n27_export_internal_constraint`, `n34_type_not_exported` |
-| R-11.12, R-11.16 to R-11.18 | `a04_library` | `n07_unlisted_dependency`, `n08_dependency_cycle`, `n09_reserved_cres_owner`, `n10_library_wrong_package`, `n31_package_in_two_libraries`, `n2120_program_in_reserved_package`, `n2121_program_in_package_of_library` |
-| R-11.13 | `l2100_forms_of_values`, `l2101_byte_order_mark_in_project_file` (runtime) | `n11_unknown_entry`, `n30_dependency_unknown_entry`, `n2100_entry_twice` to `n2115_source_directory_in_another` |
-| R-11.15 | – | `n28_local_dependency_wrong_name`, `n29_dependency_path_and_version`, `n2118_dependency_twice`, `n2119_dependency_without_project_file` |
-| R-11.14 | – | `n04_two_main_functions`, `n2117_library_with_main_entry` |
-| R-11.19, R-11.20, R-11.26, R-11.28 | `l02_registry` (runtime: the highest minimum version wins, with `cres.lock`) | `n14_major_versions`, `n16_no_matching_version`, `n2122_library_from_two_directories` |
+| R-11.12, R-11.16 to R-11.18 | `a04_library` | `n07_unlisted_dependency`, `n08_dependency_cycle`, `n09_reserved_cres_owner`, `n10_library_wrong_package`, `n31_package_in_two_libraries`, `n64_program_in_reserved_package`, `n65_program_in_package_of_library` |
+| R-11.13 | `l08_forms_of_values`, `l09_byte_order_mark_in_project_file` (runtime) | `n11_unknown_entry`, `n30_dependency_unknown_entry`, `n45_entry_twice` to `n60_source_directory_in_another` |
+| R-11.15 | – | `n28_local_dependency_wrong_name`, `n29_dependency_path_and_version`, `n62_dependency_twice`, `n63_dependency_without_project_file` |
+| R-11.14 | – | `n04_two_main_functions`, `n61_library_with_main_entry` |
+| R-11.19, R-11.20, R-11.26, R-11.28 | `l02_registry` (runtime: the highest minimum version wins, with `cres.lock`) | `n14_major_versions`, `n16_no_matching_version`, `n66_library_from_two_directories` |
 | R-11.21, R-11.28, R-11.30 | `l03_withdrawn`, `l04_locked_withdrawn` (runtime) | `n18_stale_lock_file`, `n19_unneeded_entry` |
-| R-11.20, R-11.29 | `l2430_checksum_with_c_files` | `n17_checksum`, `n2431_changed_header_below_source` |
+| R-11.20, R-11.29 | `l10_checksum_with_c_files` | `n17_checksum`, `n71_changed_header_below_source` |
 | R-11.26 | – | `n15_unknown_library` |
 | R-11.27 | – | `n20_incomplete_version`, `n21_path_in_registry` |
 | R-11.16 and R-11.12 in the registry | – | `n22_cycle_in_registry`, `n23_direct_dependencies_only` |
-| R-11.32 | – | `n24_http_registry_elsewhere`, `n25_registry_url_with_query`, `n2126_registry_with_another_scheme` |
-| R-11.23 to R-11.25 | `l01_conditional_compilation` (runtime) | `n12_unknown_directive`, `n13_if_without_endif`, `n2123_symbol_set_by_compiler`, `n2124_symbol_is_keyword`, `n2125_symbol_with_hyphen` |
-| R-11.23, R-11.25 whitespace, comments and inactive branches (24.12.2026) | `a2049_blanks_around_directives.cres` | `n2043_directive_in_block_comment.cres`, `n2044_text_after_endif.cres`, `n2045_text_after_else.cres`, `n2046_blank_after_number_sign.cres`, `n2047_directive_in_inactive_branch.cres`, `n2048_condition_in_inactive_branch.cres` |
+| R-11.32 | – | `n24_http_registry_elsewhere`, `n25_registry_url_with_query`, `n70_registry_with_another_scheme` |
+| R-11.23 to R-11.25 | `l01_conditional_compilation` (runtime) | `n12_unknown_directive`, `n13_if_without_endif`, `n67_symbol_set_by_compiler`, `n68_symbol_is_keyword`, `n69_symbol_with_hyphen` |
+| R-11.23, R-11.25 whitespace, comments and inactive branches (24.12.2026) | `a05_blanks_around_directives.cres` | `n39_directive_in_block_comment.cres`, `n40_text_after_endif.cres`, `n41_text_after_else.cres`, `n42_blank_after_number_sign.cres`, `n43_directive_in_inactive_branch.cres`, `n44_condition_in_inactive_branch.cres` |
 
 `publish` and `withdraw` (R-11.31) are commands, not programs; `.github/scripts/check.py registry` checks them: publishing with the rules for major and minor versions, immutable versions, withdrawing, a reproducible `cres.lock` with which a withdrawn version still builds, detecting a changed library, the version that each of thirteen changes of the interface needs, both modes, names, ten calls at the same time and an aborted `publish`. `.github/scripts/check.py registry-net` checks R-11.33 to R-11.38 with both compilers as clients: `registry serve` over HTTP and HTTPS, the log with its hash chain and its reconstruction, the cache, concurrent clients, builds without the network, the errors for a rewritten log, a changed file, also in the cache, an untrusted certificate and `http` to another machine, and also file names with umlauts and spaces, C files, redirects and the forms of an address. `.github/scripts/check.py cli` checks project files that are not text and paths that depend on the place of the project.

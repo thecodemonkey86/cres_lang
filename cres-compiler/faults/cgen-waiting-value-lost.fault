@@ -2,16 +2,14 @@ id: cgen-waiting-value-lost
 runtime: native
 fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
-tests: ch09_exceptions/runtime/l2350_aborted_call_releases_arguments, ch09_exceptions/runtime/l2351_aborted_literal_releases_parts
+tests: ch09_exceptions/runtime/l37_aborted_call_releases_arguments, ch09_exceptions/runtime/l38_aborted_literal_releases_parts
 shows: output
 tool: aborts
 cause: An argument or a part of a literal that was finished belonged to nobody when a later one threw, and its destructor never ran.
 
 --- cres-compiler/src/compiler/gen/CGen.cres
 <<<<
-    void await(string v, i64 t) mut {
-        if (!ownsSome(t)) {
+                f.pads.append("st = rt_undo(" + mk + ", " + v + ", st); goto " + to + ";\n");
 ====
-    void await(string v, i64 t) mut {
-        if (t >= -9) {
+                f.pads.append("st = rt_trelease(" + mk + ", st); goto " + to + ";\n");
 >>>>

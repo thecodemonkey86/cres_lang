@@ -2,7 +2,7 @@
 // Regel: R-8.19, R-5.9, V-1, V-2
 // Aussage: R-8.19/t
 // Erwartet: Ausgabe "nothing\n6\n6\n~6"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for writing"
-// Dasselbe wie l1120 in generischem Code, der den Ort an einen Funktionswert weitergibt.
+// Dasselbe wie l167 in generischem Code, der den Ort an einen Funktionswert weitergibt.
 class Box {
 public:
     i64 n = 1;

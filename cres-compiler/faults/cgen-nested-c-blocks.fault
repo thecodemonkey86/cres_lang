@@ -2,7 +2,7 @@ id: cgen-nested-c-blocks
 runtime: native
 fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
-tests: ch08_statements/runtime/l1332_long_chains_of_branches, ch08_statements/runtime/l1334_deeply_nested_blocks
+tests: ch08_statements/runtime/l168_long_chains_of_branches, ch08_statements/runtime/l170_deeply_nested_blocks
 shows: build
 cause: Each branch of a chain of else if, ?:, ?? or && opened one more C block; cl gives up at about 250 levels (C1061), clang at 256.
 note: gcc accepts the code; only a build with cl or clang shows it.

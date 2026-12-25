@@ -749,18 +749,11 @@ static inline RObj* rt_span(rv v, int64_t* a, int64_t* b) {
     else rt_slice_big(v, a, b);
     return o;
 }
-static inline int64_t rt_slice_len(rv s) {
-    if (s.x != s.y) return (int64_t)s.y - s.x;
-    int64_t a, b;
-    rt_span(s, &a, &b);
-    return b - a;
-}
-static inline int64_t rt_slice_from(rv s) {
-    if (s.x != s.y) return s.x;
-    int64_t a, b;
-    rt_span(s, &a, &b);
-    return a;
-}
+/* x == y (leer oder sehr groß) ist selten und bleibt ein Aufruf, damit die Schleifen klein sind */
+int64_t rt_slice_len_eq(rv s);
+int64_t rt_slice_from_eq(rv s);
+static inline int64_t rt_slice_len(rv s) { return s.x != s.y ? (int64_t)s.y - s.x : rt_slice_len_eq(s); }
+static inline int64_t rt_slice_from(rv s) { return s.x != s.y ? s.x : rt_slice_from_eq(s); }
 rv rt_tuple(int n, rv* items);
 rv rt_enumd(int32_t def, int32_t idx, int n, rv* items);
 int rt_is_subclass(const RClass* c, int32_t def);
@@ -856,12 +849,25 @@ RV_INLINE rv rt_tup_view_k(rv* items, int32_t n) {
 /* M40: Orte. Ein Ergebnis ref mut T einer Methode ist der Ort des Grundwerts oder Strings, den
  * sie liefert; der Empfänger bleibt so lange veränderbar geliehen, daher ändert sich der Platz
  * nicht. Ein Ort lebt nur in Zwischenwerten und in der Bindung einer ref-mut-Variable. */
+/* p zeigt oft auf eine lokale Variable. Ginge die Adresse wie in rv_mk als Zahl durch ein
+ * SSE-Register, übersähe der Optimierer von MSVC, dass sie die Funktion verlässt, und läse nach dem
+ * Aufruf den alten Wert der Variablen; deshalb wird sie aus dem Speicher geladen. */
 RV_INLINE rv rt_place_ptr(rv* p) {
-    return rv_mk((int64_t)(intptr_t)p, 0, RT_PLACE, 0);
+    rv r;
+#ifdef CRES_SSE2
+    _mm_storeu_si128((__m128i*)&r, _mm_loadl_epi64((const __m128i*)&p));
+#else
+    r.v.p = p; r.x = 0; r.y = 0;
+#endif
+    r.meta = RT_PLACE;
+    return r;
 }
 /* M48: Ort eines rohen Felds (Form 2): v.p ist die Adresse des Worts, x seine Art */
 RV_INLINE rv rt_place_raw(void* p, uint8_t tag) {
-    return rv_mk((int64_t)(intptr_t)p, (int32_t)tag, RT_PLACE, 2);
+    rv r = rt_place_ptr((rv*)p);
+    r.x = (int32_t)tag;
+    r.meta = (uint64_t)RT_PLACE | ((uint64_t)2 << 8);
+    return r;
 }
 /* M48: Feld i (Reihenfolge der Deklaration) als Wert; rohe Felder werden verpackt */
 rv rt_fld_load(const RObj* o, int i);
@@ -873,11 +879,18 @@ RV_INLINE rv rt_place_dyn(rv* p) {
     if (p->tag == RT_OBJ && (p->form == F_SHARED || p->form == F_WEAK)) return rt_place_ptr(p);
     return rv_view(*p);
 }
-/* Ort pl eines Werts vom Typ shared T als T: ein geteiltes Objekt ist selbst gemeint (eine Sicht),
- * ein Grundwert bleibt ein Ort (R-4.52) */
+/* Ort pl eines Werts vom Typ shared T als T: ein geteiltes Objekt ist selbst gemeint (eine Sicht), bei
+ * einer Zelle ihr Platz (M63), ein Grundwert bleibt ein Ort (R-4.52) */
 RV_INLINE rv rt_place_obj(rv pl) {
-    if (pl.tag == RT_PLACE && pl.form == 0 && ((rv*)(intptr_t)pl.v.i)->tag == RT_OBJ) return rv_view(*(rv*)(intptr_t)pl.v.i);
-    return pl;
+    if (pl.tag != RT_PLACE || pl.form != 0) return pl;
+    rv* p = (rv*)(intptr_t)pl.v.i;
+    if (p->tag != RT_OBJ) return pl;
+    return rt_is_cell(*p) ? rt_place_dyn(rt_open_slot(p)) : rv_view(*p);
+}
+/* das Objekt (die Zelle) hinter dem Verweis am Ort pl, das ein Borrow als T sperrt; NULL: keines */
+RV_INLINE RObj* rt_lent_obj(rv pl) {
+    rv v = pl.tag == RT_PLACE && pl.form == 0 ? *(rv*)(intptr_t)pl.v.i : pl;
+    return v.tag == RT_OBJ ? (RObj*)v.v.p : NULL;
 }
 /* M54: rv-Platz eines Orts aus evalPlace (Form 0), sonst der Wert selbst (eine Sicht) */
 RV_INLINE rv* rt_place_slot(rv* pl) {
@@ -935,7 +948,7 @@ int rt_mut_back_dyn(rv* p, rv v);
 /* for (mut T x : mut c) über Elemente, deren Wert sich ersetzen lässt: Zahl der Elemente und Ort des
  * Elements i; ein Tupel in einem kompakten Vektor ist eine Sicht auf seine Plätze */
 RV_INLINE int64_t rt_items_len(rv coll) {
-    return coll.tag == RT_SLICE ? (int64_t)coll.y - coll.x : rv_o(coll)->len;
+    return coll.tag == RT_SLICE ? rt_slice_len(coll) : rv_o(coll)->len;
 }
 rv rt_item_place(rv coll, int64_t i);
 static inline int rt_index_cell(rv** out, rv* cell, rv** base, int64_t* pos, rv obj, rv idx) {

@@ -503,9 +503,10 @@ static void out_fail(void) {
     if (e && !RT_LD32(&out_err)) RT_ST32(&out_err, e);
 }
 
-/* Leert den Puffer der Standardausgabe; einen Fehler meldet das nächste out_check */
+/* Leert den Puffer der Standardausgabe; einen Fehler meldet das nächste out_check. Ohne std_reset:
+ * Scheitert fflush, hat das Schreiben errno gesetzt, und jeder C-Aufruf und jeder Rückruf kommt hier
+ * vorbei. */
 static void out_flush(void) {
-    std_reset();
     if (fflush(stdout) != 0) out_fail();
 }
 
@@ -754,17 +755,14 @@ static uint8_t common_numeric_calc(uint8_t a, uint8_t b) {
 }
 
 static uint8_t cn_table[32][32];
-static int cn_ready = 0;
 
-static uint8_t common_numeric(uint8_t a, uint8_t b) {
-    if (!cn_ready) {
-        for (int x = 0; x < 32; x++)
-            for (int y = 0; y < 32; y++)
-                cn_table[x][y] = (x >= RT_I8 && x <= RT_F64 && y >= RT_I8 && y <= RT_F64) ? common_numeric_calc((uint8_t)x, (uint8_t)y) : 0;
-        cn_ready = 1;
-    }
-    return cn_table[a & 31][b & 31];
+/* Vor dem ersten Thread (rt_main); danach lesen alle nur noch */
+static void numeric_start(void) {
+    for (int x = RT_I8; x <= RT_F64; x++)
+        for (int y = RT_I8; y <= RT_F64; y++) cn_table[x][y] = common_numeric_calc((uint8_t)x, (uint8_t)y);
 }
+
+static uint8_t common_numeric(uint8_t a, uint8_t b) { return cn_table[a & 31][b & 31]; }
 
 static double as_f64(rv v) {
     switch (v.tag) {
@@ -3457,6 +3455,16 @@ void rt_slice_big(rv s, int64_t* a, int64_t* b) {
     *a = (int64_t)((s.meta >> 16) & (((uint64_t)1 << SLICE_BITS) - 1)) - 1;
     *b = (int64_t)(((s.meta >> (16 + SLICE_BITS)) << 32) | (uint32_t)s.x);
 }
+int64_t rt_slice_len_eq(rv s) {
+    int64_t a, b;
+    rt_span(s, &a, &b);
+    return b - a;
+}
+int64_t rt_slice_from_eq(rv s) {
+    int64_t a, b;
+    rt_span(s, &a, &b);
+    return a;
+}
 
 /* CRES_BIGSLICE (Prüfschalter): jeder Bereich hat die Form für große Vektoren */
 #ifdef CRES_BIGSLICE
@@ -3533,6 +3541,22 @@ static int copy_agg(RAgg* n, rv v) {
     return ST_OK;
 }
 
+/* Das copy eines Elements wirft mit st: Die fertigen Kopien im Vektor n enden, die letzte zuerst
+ * (R-9.11), danach er selbst */
+static int copy_undo(RObj* n, int st) {
+    while (n->len > 0) {
+        int64_t i = --n->len;
+        if (n->ek != RT_TUP) {
+            st = rt_combine(st, rt_drop(n->slots[i]));
+            continue;
+        }
+        char* blk = rt_tup_blk(n, i);
+        for (int k = n->tn - 1; k >= 0; k--)
+            if (!RT_SHP_K(n->tsc, k)) st = rt_combine(st, rt_drop(*(rv*)(blk + rt_shp_off(n->tsc, k))));
+    }
+    return rt_combine(st, rt_drop(rv_obj(n, F_OWN)));
+}
+
 int rt_deep_copy(rv* out, rv v) {
     if (v.tag == RT_OBJ) {
         RObj* o = (RObj*)v.v.p;
@@ -3553,7 +3577,7 @@ int rt_deep_copy(rv* out, rv v) {
                         while (--k >= 0)
                             if (!RT_SHP_K(o->tsc, k)) st = rt_combine(st, rt_drop(*(rv*)(dst + rt_shp_off(o->tsc, k))));
                         n->len = i;
-                        return rt_combine(st, rt_drop(rv_obj(n, F_OWN)));
+                        return copy_undo(n, st);
                     }
                 }
             }
@@ -3587,7 +3611,7 @@ int rt_deep_copy(rv* out, rv v) {
                 }
                 rv y;
                 int st = copy_part(&y, x);
-                if (st) return rt_combine(st, rt_drop(rv_obj(n, F_OWN)));
+                if (st) return copy_undo(n, st);
                 rt_vec_push(n, y);
             }
             *out = rv_obj(n, F_OWN);
@@ -14249,6 +14273,7 @@ int rn_push_k_f(rv recv, rv x, uint8_t k) { return rn_push_k(recv, x, k); }
 
 int rt_main(int argc, char** argv, int (*body)(rv*, rv), int release) {
     mono_start();
+    numeric_start();
     rt_release = release;
     rt_exc = rv_null();
     if (getenv("CRES_NOFREE")) rt_nofree = 1;

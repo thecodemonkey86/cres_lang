@@ -324,9 +324,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [programs, mutants, mutants-asan, server, server-asan, variants-cresi-rename, variants-cresi-order, variants-cresi-fmt, variants-cresc, combos, locks, alias, threads, world, ffi, debugger]
+        part: [programs, mutants, mutants-asan, server, server-asan, variants-cresi-rename, variants-cresi-order, variants-cresi-fmt, variants-cresc, combos, operands, locks, alias, threads, world, ffi, debugger]
         include:
           - { part: locks, limit: 60 }
+          - { part: operands, limit: 60 }
           # the mutants of the checkers and of the code generators and the catalogue of old faults run
           # only at night and by hand (night); a baseline and a single mutant that survives can take 15
           # to 20 minutes each, so these parts get more time (limit)
@@ -352,7 +353,7 @@ jobs:
         if: ${{ !matrix.night || (github.event_name != 'push' && github.event_name != 'pull_request') }}
         run: sh cres-compiler/bootstrap/bootstrap.sh
       - name: Build cresc
-        if: matrix.part == 'programs' || matrix.part == 'mutants' || matrix.part == 'variants-cresc' || matrix.part == 'combos' || matrix.part == 'locks' || matrix.part == 'alias' || matrix.part == 'threads' || matrix.part == 'world' || matrix.part == 'ffi' || (matrix.night && github.event_name != 'push' && github.event_name != 'pull_request')
+        if: matrix.part == 'programs' || matrix.part == 'mutants' || matrix.part == 'variants-cresc' || matrix.part == 'combos' || matrix.part == 'operands' || matrix.part == 'locks' || matrix.part == 'alias' || matrix.part == 'threads' || matrix.part == 'world' || matrix.part == 'ffi' || (matrix.night && github.event_name != 'push' && github.event_name != 'pull_request')
         run: cargo build --locked --manifest-path cresc/Cargo.toml
       - name: Random programs over the whole language (cresc against cresi, every fifth seed natively under the sanitizers)
         if: matrix.part == 'programs'
@@ -445,7 +446,7 @@ jobs:
       - name: Operands that a later operand changes (R-8.2, R-8.4; cresc, crescc, cresi and natively in both modes)
         # what uses the value x its type x the place it was read from x how a later operand changes that
         # place: the use sees the value from before the change (12480 cases)
-        if: matrix.part == 'combos'
+        if: matrix.part == 'operands'
         env:
           CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
           CRES_CHECK_ACCESS: '1'
@@ -453,7 +454,7 @@ jobs:
       - name: Finished values when a later part throws (R-9.11; cresc, crescc, cresi and natively in both modes)
         # how two owned values are used x what they are x what fails x where the statement stands: what
         # is not handed over yet is released, the last first, and nothing twice (3386 cases)
-        if: matrix.part == 'combos'
+        if: matrix.part == 'operands'
         env:
           CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
           CRES_CHECK_ACCESS: '1'

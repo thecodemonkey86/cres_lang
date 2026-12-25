@@ -2,9 +2,9 @@ id: vml-variables-after-temporaries
 runtime: cresi
 fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
-tests: ch05_ownership/runtime/l2318_variable_released_when_temporary_fails, ch05_ownership/runtime/l2319_parts_released_when_temporary_fails
+tests: ch05_ownership/runtime/l185_variable_released_when_temporary_fails
 shows: output
-cause: The variables of a declaration began only after its temporary values had been released: if a destructor failed there, the new values were lost.
+cause: The variable of a declaration began only after its temporary values had been released: if a destructor failed there, the new value was lost.
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres
 <<<<
@@ -18,12 +18,4 @@ cause: The variables of a declaration began only after its temporary values had 
         } else if (k == Vk::V) {
             discard emit(Vo::CLEARV, r, 0, 0, 0);
         }
->>>>
-<<<<
-        discard emit(Vo::BINDTUPLE, v, h3, 0, 0);
-        closeTemps(m);
-====
-        discard emit(Vo::BINDTUPLE, v, h3, 0, 0);
-        endTemps(m);
-        m = -1;
 >>>>

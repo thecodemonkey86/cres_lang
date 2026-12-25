@@ -1,0 +1,13 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.10, R-15.26, R-15.27
+# Erwartet: Ausgabe "bereit\nC: Ende\nerste 7\nfrei erste\nC: fertig\nende\nC: Ende\nzweite 7\nfrei zweite\nC: fertig"
+# Die Freigabefunktion eines Handles ruft einen gespeicherten Rückruf und gibt ihn frei.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build

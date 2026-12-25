@@ -228,7 +228,8 @@ public:
     // M54: R[a] = Ort (Tag PLACE) des Elements mit dem Pfad x im Ort R[b]
     static const i64 TUPPLACE = 192;
     // M63 (R-4.53): R[a] = der Wert im Platz der Zelle R[b] als Sicht (c = 1: ohne Sicht, für den
-    // Aufruf eines geteilten Funktionswerts); ist R[b] keine Zelle, R[b] selbst
+    // Aufruf eines geteilten Funktionswerts; c = 2: ein geteiltes Tupel bleibt der Verweis); ist R[b]
+    // keine Zelle, R[b] selbst
     static const i64 OPEN = 193;
     // C[a] = die Zelle der erfassten Variablen b (ref mut an eine erfasste Variable)
     static const i64 CELLREF = 194;

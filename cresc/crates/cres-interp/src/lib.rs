@@ -2511,6 +2511,7 @@ impl Interp {
                 }
                 // R-5.24: Nach einer Borrow-Rückgabe bleibt der Empfänger bis zum Blockende gesperrt.
                 // M40: ref mut auf einen kopierbaren Wert bindet den Ort (R-8.19)
+                let t = t.map(|t| if *mutable { self.lent_ty(target, &t).into_owned() } else { t });
                 let whole = *mutable && t.as_ref().is_some_and(|t| self.replaceable(t));
                 let from = if whole { self.begin_lent(target) } else { self.begin_refs(init) };
                 let v = match (&target.kind, &t) {
@@ -2633,7 +2634,8 @@ impl Interp {
                     // M53: nur wo das Ergebnis ref mut ist; sonst ist return mut eine gewöhnliche Rückgabe
                     Some(v) if *borrow_mut && !self.p.rt.value_returns.contains(&(self.file(), s.span)) => {
                         let from = self.begin_place(v);
-                        let x = self.place_value(v, self.target_ty(v))?;
+                        let t = self.lent_ty(v, self.target_ty(v));
+                        let x = self.place_value(v, &t)?;
                         let refs = self.take_refs(from);
                         self.check_refs(&refs, v)?;
                         self.untemp(&x);
@@ -2677,7 +2679,12 @@ impl Interp {
         let roots = if self.may_hold(iter, true) { self.hold_scope(iter, true, mutable)? } else { Vec::new() };
         self.hold_refs_scope(refs, iter, mutable, roots)?;
         let lock_item = self.locks_item(iter, name, mutable);
-        let decl = self.decl_ty(name);
+        // Leiht die Variable das Objekt hinter dem Element vom Typ shared T, hat sie den Typ darunter,
+        // auch wenn das Typargument von T selbst shared ist (wie `lent_ty`)
+        let decl = self.decl_ty(name).map(|t| match &*self.runtime_ty(&t) {
+            r if lock_item && is_shared_ty(r) => r.core().clone(),
+            _ => t.clone(),
+        });
         // Typ einer Schleifenvariable, die den Ort des Elements binden kann
         let place_ty = decl.clone().filter(|_| mutable);
         // M63: Typ der Schleifenvariable, wenn sie ein geteiltes Element als Wert bindet
@@ -2685,7 +2692,7 @@ impl Interp {
         let number = self.loop_number(name, mutable);
         if let Value::Obj(o, _) = &coll {
             if let Some(d) = o.class {
-                return self.for_iterable(d, coll.view(), name, body, (mutable, place_ty), lock_item);
+                return self.for_iterable(d, coll.view(), name, body, (mutable, place_ty, item_ty), lock_item);
             }
         }
         // Zeichen eines Strings einmal zerlegen statt je Schritt zu suchen
@@ -2730,23 +2737,16 @@ impl Interp {
                 }
                 _ => item,
             };
-            // M63: for (X x : v) über shared X: x leiht den Platz der Zelle wie ref X x = v[i];
-            // ein geteiltes Tupel ist dabei für den Durchlauf gesperrt wie ein shared-Objekt
-            let held = match (&item_ty, item.cell()) {
-                (Some(_), Some(o)) if matches!(o.slots.borrow().first(), Some(Value::Tuple(_))) => Some(Value::Obj(o.clone(), Form::Borrow)),
-                _ => None,
-            };
-            let item = match &item_ty {
-                Some(t) if item.cell().is_some() => self.open_place(item, t, mutable),
-                _ => self.as_number(item, number),
-            };
             let r = self.with_scope(|it| {
-                if let Some(c) = &held {
-                    it.lock_item(c, name, mutable)?;
-                }
+                // M63: for (X x : v) über shared X: x leiht den Platz der Zelle wie ref X x = v[i]; die
+                // Zelle ist dabei für den Durchlauf gesperrt wie ein shared-Objekt
                 if lock_item {
                     it.lock_item(&item, name, mutable)?;
                 }
+                let item = match &item_ty {
+                    Some(t) if item.cell().is_some() => it.open_place(item, t, mutable),
+                    _ => it.as_number(item, number),
+                };
                 it.declare(&name.name, item);
                 it.stmt(body)
             });
@@ -2783,7 +2783,10 @@ impl Interp {
             Ty::Named(..) => {}
             _ => return false,
         }
-        if !self.p.rt.decls.get(&(self.file(), name.span)).is_some_and(|d| !is_shared_ty(d) && class_of(d).is_some()) {
+        // In generischem Code steht der Typ-Parameter für sein Typargument
+        let Some(decl) = self.p.rt.decls.get(&(self.file(), name.span)) else { return false };
+        let r = self.runtime_ty(decl);
+        if is_shared_ty(decl) || !is_shared_ty(&r) && self.p.uncopyable(&r) == 0 {
             return false;
         }
         !matches!(t, Ty::Named(..)) || self.p.iterated_by(t, mutable).is_some_and(|x| is_shared_ty(&x))
@@ -2799,7 +2802,7 @@ impl Interp {
     /// R-13.10: `for (T x : c)` über eine Klasse mit `Iterable<T, C>`:
     /// `begin()`, solange nicht `done(c)`: `at(c)`, dann `next(c)`; `for (mut T x : mut c)`
     /// liest mit `atMut(c)` (`MutIterable`).
-    fn for_iterable(&mut self, d: DefId, coll: Value, name: &'static ast::Ident, body: &'static ast::Stmt, (mutable, place_ty): (bool, Option<Ty>), lock_item: bool) -> R<()> {
+    fn for_iterable(&mut self, d: DefId, coll: Value, name: &'static ast::Ident, body: &'static ast::Stmt, (mutable, place_ty, item_ty): (bool, Option<Ty>, Option<Ty>), lock_item: bool) -> R<()> {
         let steps = match self.iter_methods.get(&(d, mutable)) {
             Some(s) => s.clone(),
             None => {
@@ -2816,12 +2819,12 @@ impl Interp {
         // Der Cursor gehört der Schleife (`C cur = k.begin()`): done, at und next leihen ihn,
         // next löst ihn ab, und am Ende wird er auf jedem Weg freigegeben.
         let mut c = self.call_method(&steps[0], Some(coll.clone()), &mut [])?;
-        let r = self.iterable_steps(&coll, &mut c, [&steps[1], &steps[2], &steps[3]], name, body, (mutable, place_ty, lock_item));
+        let r = self.iterable_steps(&coll, &mut c, [&steps[1], &steps[2], &steps[3]], name, body, (mutable, place_ty, item_ty, lock_item));
         let d = self.drop_value(c);
         self.after_drop(r, d)
     }
 
-    fn iterable_steps(&mut self, coll: &Value, c: &mut Value, [done, at, next]: [&MethodInfo; 3], name: &'static ast::Ident, body: &'static ast::Stmt, (mutable, place_ty, lock_item): (bool, Option<Ty>, bool)) -> R<()> {
+    fn iterable_steps(&mut self, coll: &Value, c: &mut Value, [done, at, next]: [&MethodInfo; 3], name: &'static ast::Ident, body: &'static ast::Stmt, (mutable, place_ty, item_ty, lock_item): (bool, Option<Ty>, Option<Ty>, bool)) -> R<()> {
         let number = self.loop_number(name, mutable);
         loop {
             if self.cursor_step(done, coll, c)?.as_bool() {
@@ -2835,6 +2838,10 @@ impl Interp {
             };
             let r = self.with_scope(|it| {
                 let locked = if lock_item { it.lock_item(&item, name, mutable) } else { Ok(()) };
+                let item = match &item_ty {
+                    Some(t) if item.cell().is_some() => it.open_place(item, t, mutable),
+                    _ => item,
+                };
                 it.declare(&name.name, item);
                 locked?;
                 it.stmt(body)
@@ -3333,6 +3340,19 @@ impl Interp {
         info.store().or(info.ty()).unwrap_or(&Ty::Error)
     }
 
+    /// Typ, mit dem ein veränderbarer Borrow vom Typ `t` den Wert von `e` leiht: An einem Ausdruck vom
+    /// Typ `shared T` leiht `mut T` das Objekt hinter dem Verweis (R-5.7), auch wenn das Typargument
+    /// von `T` selbst `shared` ist. Darüber entscheiden die Typen im Quelltext.
+    fn lent_ty<'t>(&self, e: &ast::Expr, t: &'t Ty) -> std::borrow::Cow<'t, Ty> {
+        if t.mentions_param() && !is_shared_ty(t) && self.expr_info(e).ty().is_some_and(is_shared_ty) {
+            let r = self.runtime_ty(t);
+            if is_shared_ty(&r) {
+                return std::borrow::Cow::Owned(r.core().clone());
+            }
+        }
+        std::borrow::Cow::Borrowed(t)
+    }
+
     /// Lässt sich über einen veränderbaren Borrow vom Typ `t` der Wert ersetzen (R-8.19)? Dann hat er
     /// einen kopierbaren Typ (R-5.26).
     fn replaceable(&self, t: &Ty) -> bool {
@@ -3706,18 +3726,7 @@ impl Interp {
     /// Typ-Parameter entscheidet das Typargument; ist es nicht bekannt, bleibt die Zelle, und
     /// allgemeiner Code öffnet sie nach dem Wert.
     fn open_for(&mut self, v: Value, t: &Ty) -> Value {
-        if v.cell().is_none() || is_shared_ty(t) || is_weak_ty(t) {
-            return v;
-        }
-        let keep = match t.core() {
-            Ty::Error | Ty::Void | Ty::Null => true,
-            Ty::Param(_) => {
-                let r = self.runtime_ty(t);
-                matches!(r.core(), Ty::Param(_)) || is_shared_ty(&r) || is_weak_ty(&r)
-            }
-            _ => false,
-        };
-        if keep {
+        if v.cell().is_none() || !self.opens(t) {
             return v;
         }
         let view = v.clone().opened();
@@ -3726,10 +3735,25 @@ impl Interp {
         view
     }
 
+    /// Öffnet ein Empfänger vom Typ `t` eine Zelle (`open_for`)?
+    fn opens(&self, t: &Ty) -> bool {
+        if is_shared_ty(t) || is_weak_ty(t) {
+            return false;
+        }
+        match t.core() {
+            Ty::Error | Ty::Void | Ty::Null => false,
+            Ty::Param(_) => {
+                let r = self.runtime_ty(t);
+                !matches!(r.core(), Ty::Param(_)) && !is_shared_ty(&r) && !is_weak_ty(&r)
+            }
+            _ => true,
+        }
+    }
+
     /// M63: wie `open_for` für einen Ort (ref mut, mut-Argument, Ergebnis ref mut): Ein geteiltes
     /// Tupel ist der Ort seines Platzes, durch den in die Elemente geschrieben wird.
     fn open_place(&mut self, v: Value, t: &Ty, mutable: bool) -> Value {
-        if mutable && !is_shared_ty(t) && !is_weak_ty(t) && !matches!(t.core(), Ty::Param(_) | Ty::Error) {
+        if mutable && self.opens(t) {
             if let Some(o) = v.cell() {
                 if matches!(o.slots.borrow().first(), Some(Value::Tuple(_))) {
                     return Value::Place(Slot::Field(o.clone(), 0));
@@ -5079,7 +5103,7 @@ impl Interp {
         if !a.borrow_mut {
             return Ok(None);
         }
-        let t = self.target_ty(&a.expr);
+        let t = &*self.lent_ty(&a.expr, self.target_ty(&a.expr));
         if matches!(self.runtime_ty(t).unformed(), Ty::Prim(_)) {
             let s = self.mut_slot(&a.expr)?;
             let v = s.read(Value::view);
@@ -5108,7 +5132,7 @@ impl Interp {
         if !whole && !has_range(e) {
             return (None, from);
         }
-        if a.borrow_mut && self.replaceable(self.target_ty(e)) {
+        if a.borrow_mut && self.replaceable(&self.lent_ty(e, self.target_ty(e))) {
             self.begin_lent(e);
         } else {
             self.begin_refs(e);
@@ -5125,7 +5149,7 @@ impl Interp {
         while let E::Paren(y) = &x.kind {
             x = y;
         }
-        let whole = whole && !(a.borrow_mut && matches!(x.kind, E::Name(_)) && self.replaceable(self.target_ty(&a.expr)));
+        let whole = whole && !(a.borrow_mut && matches!(x.kind, E::Name(_)) && self.replaceable(&self.lent_ty(&a.expr, self.target_ty(&a.expr))));
         self.hold_ranges(&a.expr, whole, a.borrow_mut, held)?;
         self.hold_refs(&refs, &a.expr, a.borrow_mut, held, roots)
     }

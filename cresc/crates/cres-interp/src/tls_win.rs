@@ -219,13 +219,15 @@ pub(crate) struct Link {
     more: bool,
     /// Der Client hat das Zertifikat geprüft.
     checked: bool,
+    /// Der Server hat nach einem Zertifikat gefragt; der Client hat keines.
+    asked: bool,
     late: bool,
 }
 
 impl Link {
     fn new(side: Side, host: &str, roots: Option<Store>) -> Link {
         let host = host.encode_utf16().chain([0]).collect();
-        Link { ctx: None, side, host, roots, sizes: unsafe { zeroed() }, input: Vec::new(), v13: false, more: false, checked: false, late: false }
+        Link { ctx: None, side, host, roots, sizes: unsafe { zeroed() }, input: Vec::new(), v13: false, more: false, checked: false, asked: false, late: false }
     }
 
     pub(crate) fn client(host: &str, trusted: &str) -> Result<Link, String> {
@@ -257,7 +259,7 @@ impl Link {
             let mut attr = 0;
             let ss = match &self.side {
                 Side::Server(s) => AcceptSecurityContext(&s.cred.0, ctx, from, ASC, 0, new, &mut to, &mut attr, null_mut()),
-                Side::Client(c) => InitializeSecurityContextW(&c.0, ctx, self.host.as_ptr(), ISC, 0, 0, from, 0, new, &mut to, &mut attr, null_mut()),
+                Side::Client(c) => InitializeSecurityContextW(&c.0, ctx, self.host.as_ptr(), ISC | if self.asked { ISC_REQ_USE_SUPPLIED_CREDS } else { 0 }, 0, 0, from, 0, new, &mut to, &mut attr, null_mut()),
             };
             if self.ctx.is_none() && (ss == SEC_E_OK || ss == SEC_I_CONTINUE_NEEDED) {
                 self.ctx = Some(Context(fresh));
@@ -281,6 +283,11 @@ impl Link {
             SecBuffer { cbBuffer: 0, BufferType: SECBUFFER_EMPTY, pvBuffer: null_mut() },
         ];
         let ss = self.call(Some(&mut b), out);
+        if ss == SEC_I_INCOMPLETE_CREDENTIALS && !self.asked {
+            // noch einmal mit derselben Eingabe
+            self.asked = true;
+            return self.token(out);
+        }
         if ss == SEC_E_OK || ss == SEC_I_CONTINUE_NEEDED {
             let rest = if b[1].BufferType == SECBUFFER_EXTRA { b[1].cbBuffer as usize } else { 0 };
             self.input.drain(..self.input.len() - rest);

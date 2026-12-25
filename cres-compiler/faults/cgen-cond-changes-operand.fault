@@ -2,7 +2,7 @@ id: cgen-cond-changes-operand
 runtime: native
 fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
-tests: ch08_statements/runtime/l1300_operands_before_condition_effects
+tests: ch08_statements/runtime/l157_operands_before_condition_effects
 shows: output
 cause: ++ or -- in the condition of a later c ? a : b changed a native local variable that an earlier operand, argument or index had already read: the C text of the operand still named the variable.
 

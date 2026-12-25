@@ -39,6 +39,7 @@ using cres.io.Console;
 using cres.env.CommandLineParser;
 using cres.env.ElapsedTimer;
 using cres.env.CommandLineResult;
+using cres.env.Os;
 using cres.collections.Set;
 using compiler.lexer.Lexer;
 using compiler.lexer.Token;
@@ -694,6 +695,13 @@ public:
         Set<string> shown = new Set<string>();
         for (bool release : [false, true]) {
             Workspace ws = Workspace::loadIn(dir, stdDir, reg, release);
+            for (SourceFile f : ws.files) {
+                // Unter POSIX gehört ein \ zum Namen; danach gälte er als Trenner (R-13.20)
+                if (Env::os() != Os::Windows && f.project == 1 && !f.path.endsWith("/" + Path::fileName(f.path))) {
+                    Console::error(unpublishable(f.path));
+                    return 1;
+                }
+            }
             Types tys_p = new Types();
             Program p = Program::build(ws, mut tys_p);
             Checker c = new Checker(p, tys_p);
@@ -731,7 +739,7 @@ public:
         }
         for (string rel : rels) {
             if (!RegistryPath::valid(rel)) {
-                Console::error("publish: the name of " + rel + " cannot be published; \\, : and control characters are not allowed (R-11.29)");
+                Console::error(unpublishable(rel));
                 return 1;
             }
         }
@@ -745,6 +753,10 @@ public:
         } finally {
             RegistryStore::unlock(reg);
         }
+    }
+
+    static string unpublishable(string path) {
+        return "publish: the name of " + path + " cannot be published; \\, : and control characters are not allowed (R-11.29)";
     }
 
     // Sperrt das Verzeichnis für den Befehl command; false nach einer Meldung

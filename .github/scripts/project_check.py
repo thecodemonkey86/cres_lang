@@ -297,6 +297,7 @@ def check_test_headers(programs, work):
           good.replace('"x"', '"a;b\\"c\\\\"') .replace("Exit-Code 0", 'Fehlerausgabe enthält "x; y"; Exit-Code 3')
           + "// Argumente: eins\tzwei\n// Höchstdauer: 60 s\n" + "using cres.io.Console;\n\ni32 main(string[] args) {\n"
           "    print(\"a;b\\\"c\\\\\");\n    Console::error(\"x; y\");\n    return cast<i32>(args.length) + 1;\n}\n")
+    write(tree / "conformance/ch08_statements/runtime/l92_no_rule.cres", good.replace("// Regel: R-8.1\n", "") + BODY)
     for name, program in programs:
         if name == "cresi":
             continue
@@ -313,6 +314,7 @@ def check_test_headers(programs, work):
         need(any("l90_beside" in line for line in lines) and "A test lies directly in accepted, rejected or runtime" in out + err,
              f"{name} test overlooks a test in the wrong directory", out + err)
         need("l91_quoted_semicolon" not in out + err, f"{name} test, parts of the expectation", out + err)
+        need("l92_no_rule" not in out + err, f"{name} test, a runtime test without a rule", out + err)
     print(f"Test runners: {len(cases) + 1} malformed tests and {len(others)} wrong expectations are reported.")
 
 
@@ -940,7 +942,8 @@ def check_registry_cache(crescc, clients, work, site):
     compilers at the same time (R-11.35, R-11.36)."""
     registry = work / "registry"
     registry.mkdir(parents=True)
-    big = {f"acme/x/T{k}.cres": f"package acme.x;\nexport class T{k} {{ }}\n" for k in range(120)}
+    # each file is a connection of its own, and Windows keeps the port of each for two minutes
+    big = {f"acme/x/T{k}.cres": f"package acme.x;\nexport class T{k} {{ }}\n" for k in range(40)}
     big["acme/x/X.cres"] = "package acme.x;\nexport class X {\npublic:\n    static i64 of() {\n        return 1;\n    }\n}\n"
     library(work / "lib", "acme.x", "1.0.0", big)
     expect([crescc, "publish", "--registry", registry, work / "lib"], 0, "Published acme.x 1.0.0")
@@ -958,7 +961,7 @@ def check_registry_cache(crescc, clients, work, site):
             need(all(r == (0, "", "") for r in results), f"{name}: runs at the same time with an empty cache", results)
             version, = cache.glob("*/acme.x/1.0.0")
             left = [p.name for p in version.parent.iterdir() if p.name != "1.0.0"]
-            need(len(list(version.rglob("*.cres"))) == 121 and not left, f"{name}: the cache afterwards", left)
+            need(len(list(version.rglob("*.cres"))) == 41 and not left, f"{name}: the cache afterwards", left)
         # somebody changes a version in the cache
         file = version / "src/acme/x/X.cres"
         original = file.read_bytes()

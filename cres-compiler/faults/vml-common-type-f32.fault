@@ -2,7 +2,7 @@ id: vml-common-type-f32
 runtime: cresi
 fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
-tests: ch04_types/runtime/l1200_int_with_f32_uses_f64
+tests: ch04_types/runtime/l53_int_with_f32_uses_f64
 shows: output
 tool: fuzz
 cause: i32 and ui32 with f32 were calculated in f32 instead of f64, their common type (R-4.12).

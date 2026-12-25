@@ -2,7 +2,7 @@ id: vmexec-refused-call-arguments
 runtime: cresi
 fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
-tests: ch09_exceptions/runtime/l2358_argument_of_call_that_does_not_start
+tests: ch09_exceptions/runtime/l45_argument_of_call_that_does_not_start, ch09_exceptions/runtime/l48_argument_of_constructor_that_does_not_start, ch09_exceptions/runtime/l49_argument_of_function_value_that_does_not_start
 shows: output
 cause: A call that could not begin (stack overflow) left the arguments it already owned in the registers of the caller.
 

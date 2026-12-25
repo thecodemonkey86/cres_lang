@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.23, R-5.7, V-1
+// Erwartet: Ausgabe "lent"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for writing"
+// for (mut T x : mut v) über shared T[]: x leiht das Objekt wie ref mut T x = mut v[i] und sperrt es
+// für den Durchlauf, auch wenn der Typ der Variable ein Typ-Parameter ist.
+class Box {
+public:
+    i64 n = 1;
+}
+
+class U<T> {
+public:
+    static void each(mut shared T[] v, Func<void> f) {
+        for (mut T x : mut v) {
+            f();
+        }
+    }
+}
+
+i32 main(string[] args) {
+    shared Box b = new Box();
+    shared Box[] v = [b];
+    U<Box>::each(mut v, () => {
+        print("lent");
+        print(b.n.toString());
+    });
+    print("end");
+    return 0;
+}

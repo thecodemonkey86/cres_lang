@@ -2,7 +2,7 @@ id: vml-replace-value-first
 runtime: cresi
 fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
-tests: ch08_statements/runtime/l2367_replace_evaluates_target_first, ch08_statements/runtime/l1204_replace_target_before_value, ch08_statements/runtime/l2369_replace_checks_index_first
+tests: ch08_statements/runtime/l182_replace_evaluates_target_first, ch08_statements/runtime/l149_replace_target_before_value, ch08_statements/runtime/l184_replace_checks_index_first
 shows: output
 tool: operands
 cause: replace(mut a[i()], f()) evaluated the new value before the index of its target, unlike an assignment.

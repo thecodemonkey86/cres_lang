@@ -194,14 +194,12 @@ placert:mayFail:+2:logic:4  # V1
 placert:mayFail:+2:logic:5  # V1
 placert:mayFail:+2:logic:6  # V1
 placert:mayFail:+3:return-flip:0  # V1
-placert:runsCode:+15:return-flip:0  # V1
+placert:runsCode:+13:return-flip:0  # V1
 placert:runsCode:+2:if-negate:0  # V1: jeder Knoten mit Kindern zählt als "führt aus"
 placert:runsCode:+2:relop:0  # V1
 placert:runsCode:+2:relop:1  # V1
 placert:runsCode:+2:relop:2  # V1
 placert:runsCode:+2:relop:3  # V1
-placert:runsCode:+5:logic:0  # V1: binäre Operatoren außer Vergleichen haben keine Objektoperanden (kein Überladen)
-placert:runsCode:+6:logic:0  # V1: x == null mit einem Objekt zählt als "führt aus"
 placert:rangeRoots:+17:logic:0  # V4
 placert:rangeRoots:+2:logic:0  # V3
 
@@ -268,7 +266,7 @@ cgen:mayBeCell:+1:relop:1  # C5
 cgen:opened:+4:drop-call:0  # C9
 placert-cgen:runsCode:+2:relop:0  # V1 (wie placert)
 placert-cgen:runsCode:+2:relop:3  # V1 (wie placert)
-placert-cgen:runsCode:+15:return-flip:0  # V1 (wie placert)
+placert-cgen:runsCode:+13:return-flip:0  # V1 (wie placert)
 placert-cgen:rangeRoots:+2:logic:0  # V3 (wie placert)
 
 # O: Ausgänge des Konstruktors (ctorReturn, ctor_return, R-7.7). Im Vorlauf einer Schleife (quiet)

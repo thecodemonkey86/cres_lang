@@ -336,7 +336,7 @@ def projekt(compilers, tmp, verbose):
             args = [*mode, std, str(path)]
             a, b = both(compilers, "project", args)
             if name == "Grenzfall unterordner_mit_projekt":
-                files = [line.split(" projekt=", 1)[0] for line in b.splitlines()
+                files = [line.split(" project=", 1)[0] for line in b.splitlines()
                          if line.startswith("file ") and " project=1 " in line]
                 expected = ["file src/a.cres", "file src/main.cres", "file src/pkg/inner/Y.cres", "file src/z.cres"]
                 if files != expected:

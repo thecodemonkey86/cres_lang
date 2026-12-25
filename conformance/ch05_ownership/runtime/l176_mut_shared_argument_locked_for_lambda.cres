@@ -2,7 +2,7 @@
 // Regel: R-8.19, R-5.9, V-1, V-2
 // Aussage: R-8.19/t
 // Erwartet: Ausgabe "8\n8\n~8"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for writing"
-// Dasselbe wie l1120 an einem Funktionswert: Das Lambda hält das geteilte Objekt selbst und ersetzt darin
+// Dasselbe wie l167 an einem Funktionswert: Das Lambda hält das geteilte Objekt selbst und ersetzt darin
 // den Verweis, dessen Ort es als Argument bekommen hat.
 class Box {
 public:

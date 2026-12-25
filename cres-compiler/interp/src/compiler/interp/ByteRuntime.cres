@@ -1713,7 +1713,7 @@ public:
             for (shared Val x : o.slots) {
                 elems.push(x);
             }
-            shared Val[] out = copyParts(elems, true);
+            shared Val[] out = copyParts(elems);
             return Val::ofObj(newVec(out), Tag::OWN);
         }
         if ((v.k == Tag::TUPLE || v.k == Tag::ENUM) && v.count() > 0) {
@@ -1721,16 +1721,16 @@ public:
             for (i64 i = 0; i < v.count(); i++) {
                 parts.push(v.item(i));
             }
-            shared Val[] out = copyParts(parts, false);
+            shared Val[] out = copyParts(parts);
             return v.k == Tag::TUPLE ? Val::tuple(out) : Val::variant(v.x, v.y, out);
         }
         return v;
     }
 
     // Kopien der Teile eines Werts (R-7.11): shared und weak behalten ihr Ziel, ein Verweis kommt
-    // hinzu; Eigenes wird kopiert. Wirft ein copy, werden die fertigen Kopien freigegeben, bei einem
-    // Vektor (vec) von vorn, sonst von hinten.
-    shared Val[] copyParts(shared Val[] parts, bool vec) mut {
+    // hinzu; Eigenes wird kopiert. Wirft ein copy, werden die fertigen Kopien freigegeben, die
+    // letzte zuerst (R-9.11), auch bei einem Vektor.
+    shared Val[] copyParts(shared Val[] parts) mut {
         shared Val[] out = [];
         try {
             for (shared Val x : parts) {
@@ -1742,9 +1742,13 @@ public:
                 }
             }
         } catch (Unwind u) {
-            shared Val done = vec ? Val::ofObj(newVec(out), Tag::OWN) : Val::tuple(out);
-            dropValue(done);
-            throw u;
+            Unwind error = u;
+            try {
+                dropValue(Val::tuple(out));
+            } catch (Unwind d) {
+                error = merge(error, d);
+            }
+            throw error;
         }
         return out;
     }

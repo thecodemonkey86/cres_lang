@@ -328,7 +328,7 @@ impl D {
                 TypeSuffix::Array(size) => {
                     self.open("array", "", None);
                     match size {
-                        ArraySize::Int(v, _) => self.line("int", v, None),
+                        ArraySize::Int(v, at) => self.line("int", v, Some(*at)),
                         ArraySize::Name(i) => self.id(i),
                         ArraySize::Static(s) => self.sref(s),
                     }
@@ -375,7 +375,16 @@ impl D {
         self.close();
     }
 
-    fn local(&mut self, d: &LocalVarDecl, span: Option<Span>) {
+    /// Was die Bindung im Quelltext ist, wenn keine Deklaration (`Node.role` in crescc)
+    fn role(&mut self, role: Role) {
+        match role {
+            Role::Local => {}
+            Role::Param => self.line("role", "param", None),
+            Role::Loop => self.line("role", "loop", None),
+        }
+    }
+
+    fn local(&mut self, d: &LocalVarDecl, span: Option<Span>, role: Role) {
         self.open("local", if d.is_const { "const" } else { "" }, span);
         match &d.ty {
             VarType::Var => self.line("var", "", None),
@@ -385,6 +394,7 @@ impl D {
         if let Some(e) = &d.init {
             self.expr(e);
         }
+        self.role(role);
         self.close();
     }
 
@@ -438,7 +448,7 @@ impl D {
         let sp = Some(s.span);
         match &s.kind {
             StmtKind::Block(b) => self.block(b),
-            StmtKind::LocalVar(d) => self.local(d, sp),
+            StmtKind::LocalVar(d) => self.local(d, sp, s.role),
             StmtKind::Ref { ty, mutable, name, init } => {
                 self.open("ref", if *mutable { "mut" } else { "" }, sp);
                 match ty {
@@ -447,6 +457,7 @@ impl D {
                 }
                 self.id(name);
                 self.expr(init);
+                self.role(s.role);
                 self.close();
             }
             StmtKind::Tuple(d) => self.tuple_decl(d, sp),
@@ -485,7 +496,7 @@ impl D {
                 self.open("for", "", sp);
                 match init {
                     None => self.line("noinit", "", None),
-                    Some(ForInit::Var(d)) => self.local(d, None),
+                    Some(ForInit::Var(d)) => self.local(d, None, Role::Local),
                     Some(ForInit::Tuple(d)) => self.tuple_decl(d, None),
                     Some(ForInit::Exprs(list)) => self.exprs(list),
                 }

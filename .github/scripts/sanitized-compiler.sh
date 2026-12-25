@@ -96,11 +96,11 @@ for cmd in "$@"; do
         t=$(mktemp -d)
         mkdir -p "$t/conformance/ch13_standard_library/runtime"
         cp -r "$root/conformance/ch16_threads" "$t/conformance/ch16_threads"
-        cp "$root"/conformance/ch13_standard_library/runtime/l*_process*.cres \
-           "$root"/conformance/ch13_standard_library/runtime/l*_net_*.cres \
-           "$root"/conformance/ch13_standard_library/runtime/l*_stream_[tg]*.cres \
-           "$root"/conformance/ch13_standard_library/runtime/l*_read_timeout*.cres \
-           "$t/conformance/ch13_standard_library/runtime/"
+        for name in process net_ stream_t stream_g read_timeout thread tls_ peer; do
+            for f in "$root"/conformance/ch13_standard_library/runtime/l*_"$name"*.cres; do
+                cp "$f" "$t/conformance/ch13_standard_library/runtime/"
+            done
+        done
         # M60: auch die Tests aus Kapitel 15 mit Threads (Rückruf aus einem fremden Thread,
         # optionale Bibliothek, die mehrere Threads zugleich laden)
         mkdir -p "$t/conformance/ch15_c_interop/runtime"

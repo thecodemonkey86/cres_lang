@@ -1,0 +1,98 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.9, R-8.19, R-8.4
+// Erwartet (debug): Ausgabe "2/2/null null null\na/a/null null null\nnull\n2/4/null null\nB\n5"; Exit-Code 0
+// Erwartet (release): Ausgabe "2/2/null null null\na/a/null null null\nnull\n2/4/null null\nB\n5"; Exit-Code 0
+// Was eine Methode einem mut-Parameter zuweist, sieht der Aufrufer danach in seiner Variablen, auch null
+// und auch im selben Aufruf (nativ übersah das der Optimierer im Releasemodus).
+enum Color { A, B }
+
+class U {
+public:
+    static string number(i64? x) {
+        return x?.toString() ?? "null";
+    }
+
+    static string three(i64? a, i64? b, i64? c) {
+        return U::number(a) + "/" + U::number(b) + "/" + U::number(c);
+    }
+
+    static string texts(string? a, string? b, string? c) {
+        return (a ?? "null") + "/" + (b ?? "null") + "/" + (c ?? "null");
+    }
+
+    static string taken(mut i64? x) {
+        string r = U::three(x, take(mut x), x);
+        return r + " " + U::number(x);
+    }
+
+    static string takenText(mut string? x) {
+        string r = U::texts(x, take(mut x), x);
+        return r + " " + (x ?? "null");
+    }
+
+    static i64 clear(mut i64? x) {
+        x = null;
+        return 4;
+    }
+
+    static void change(mut Color c) {
+        c = Color::B;
+    }
+
+    static void five(mut i64 n) {
+        n = 5;
+    }
+
+    static i64? two() {
+        return 2;
+    }
+
+    static string? text() {
+        return "a";
+    }
+
+    static void numbers() {
+        i64? n = U::two();
+        string r = U::taken(mut n);
+        print(r + " " + U::number(n));
+    }
+
+    static void strings() {
+        string? s = U::text();
+        string r = U::takenText(mut s);
+        print(r + " " + (s ?? "null"));
+    }
+
+    static void later() {
+        i64? n = U::two();
+        discard U::clear(mut n);
+        print(U::number(n));
+    }
+
+    static void same(own i64? n) {
+        string r = U::three(n, U::clear(mut n), n);
+        print(r + " " + U::number(n));
+    }
+
+    static void colors() {
+        Color c = Color::A;
+        U::change(mut c);
+        print(c == Color::B ? "B" : "A");
+    }
+
+    static void plain() {
+        i64 m = 1;
+        U::five(mut m);
+        print(m.toString());
+    }
+}
+
+i32 main(string[] args) {
+    U::numbers();
+    U::strings();
+    U::later();
+    U::same(U::two());
+    U::colors();
+    U::plain();
+    return 0;
+}

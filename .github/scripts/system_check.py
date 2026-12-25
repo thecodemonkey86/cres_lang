@@ -518,9 +518,12 @@ def check_tls(command, work):
         process.kill()
         process.wait()
         process.stdout.close()
-    for version in versions:
+    for version, ask in ((v, a) for v in versions for a in (False, True)):
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.load_cert_chain(certificate, key)
+        if ask:  # the client has no certificate and says so
+            context.load_verify_locations(ca)
+            context.verify_mode = ssl.CERT_OPTIONAL
         context.minimum_version = context.maximum_version = version
         with socket.create_server(("127.0.0.1", 0)) as listener:
             listener.settimeout(60)
@@ -531,7 +534,7 @@ def check_tls(command, work):
                 with raw, context.wrap_socket(raw, server_side=True, suppress_ragged_eofs=False) as s:
                     got = read_all(s)
                     if got != b"question":
-                        raise RuntimeError(f"{command} as a client sends {got!r} over {version.name}")
+                        raise RuntimeError(f"{command} as a client sends {got!r} over {version.name}{' to a server that asks for a certificate' * ask}")
                     s.sendall(b"answer")
                     s.unwrap()
                 finish(process, "client got answer\n")

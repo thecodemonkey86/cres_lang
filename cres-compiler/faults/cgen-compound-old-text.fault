@@ -2,7 +2,7 @@ id: cgen-compound-old-text
 runtime: native
 fix: 2026-12-24
 found: deep review of 23bc288 (23.12.2026)
-tests: ch08_statements/runtime/l1303_compound_text_keeps_old_value
+tests: ch08_statements/runtime/l160_compound_text_keeps_old_value
 shows: output
 cause: s += f() over string read the old text through a view of the place; when f() assigned the place, the text was already released.
 
