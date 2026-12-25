@@ -16,36 +16,34 @@ using cres.time.Duration;
 class U {
 public:
     static void accept(TcpListener l, AtomicI64 got, AtomicI64 none) {
-        TcpStream? a = l.acceptWithin(Duration::ofSeconds(4));
+        TcpStream? a = l.acceptWithin(Duration::ofSeconds(2));
         discard (a == null ? none : got).add(1);
     }
     static void receive(UdpSocket u, AtomicI64 got, AtomicI64 none) {
-        Datagram? d = u.receiveWithin(Duration::ofSeconds(4));
+        Datagram? d = u.receiveWithin(Duration::ofSeconds(2));
         discard (d == null ? none : got).add(1);
     }
 }
 
 i32 main(string[] args) {
     TcpListener l = TcpListener::bind("127.0.0.1", 0);
-    AtomicI64 got = AtomicI64::open(0);
-    AtomicI64 none = AtomicI64::open(0);
-    Thread::scope((mut Scope s) => {
-        s.spawn(() => { U::accept(l, got, none); });
-        s.spawn(() => { U::accept(l, got, none); });
-        Thread::sleep(200);
-        TcpStream c = TcpStream::connect("127.0.0.1", l.localAddress().port());
-    });
-    print("accepted " + got.load().toString() + ", without " + none.load().toString());
     UdpSocket u = UdpSocket::bind("127.0.0.1", 0);
     UdpSocket from = UdpSocket::bind("127.0.0.1", 0);
-    got.store(0);
-    none.store(0);
+    AtomicI64 accepted = AtomicI64::open(0);
+    AtomicI64 noPeer = AtomicI64::open(0);
+    AtomicI64 received = AtomicI64::open(0);
+    AtomicI64 noData = AtomicI64::open(0);
+    // alle vier warten zugleich, damit der Test nur eine Zeitgrenze lang dauert
     Thread::scope((mut Scope s) => {
-        s.spawn(() => { U::receive(u, got, none); });
-        s.spawn(() => { U::receive(u, got, none); });
+        s.spawn(() => { U::accept(l, accepted, noPeer); });
+        s.spawn(() => { U::accept(l, accepted, noPeer); });
+        s.spawn(() => { U::receive(u, received, noData); });
+        s.spawn(() => { U::receive(u, received, noData); });
         Thread::sleep(200);
+        TcpStream c = TcpStream::connect("127.0.0.1", l.localAddress().port());
         from.sendTo(u.localAddress(), "A".bytes()[0..]);
     });
-    print("received " + got.load().toString() + ", without " + none.load().toString());
+    print("accepted " + accepted.load().toString() + ", without " + noPeer.load().toString());
+    print("received " + received.load().toString() + ", without " + noData.load().toString());
     return 0;
 }

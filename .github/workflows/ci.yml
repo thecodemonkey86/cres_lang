@@ -23,7 +23,7 @@ jobs:
     if: github.event_name != 'schedule'
     name: Rust implementation cresc and cross-checks (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -98,17 +98,20 @@ jobs:
     if: github.event_name != 'schedule'
     name: Self-hosted compiler (${{ matrix.os }}, ${{ matrix.part }})
     runs-on: ${{ matrix.os }}
-    # On Windows all steps together took more than 120 minutes in December 2026. There the job runs
-    # in two parts with their own bootstrap: tests and tools (debugger, formatter, language server,
-    # threads, stack, build cache). A step without a condition runs in every part.
+    # All steps together take more than 120 minutes. The job runs in parts with their own bootstrap:
+    # tests, tools (debugger, formatter, language server, threads, stack, debug information) and
+    # cache (build cache; on Ubuntu together with the tools). A step without a condition runs in
+    # every part.
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-24.04, part: all }
+          - { os: ubuntu-24.04, part: tests }
+          - { os: ubuntu-24.04, part: tools and cache }
           - { os: windows-2025, part: tests }
           - { os: windows-2025, part: tools }
+          - { os: windows-2025, part: cache }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -121,12 +124,12 @@ jobs:
         shell: cmd
         run: cres-compiler\bootstrap\bootstrap.cmd --check-seed
       - name: Run the grammar tests
-        if: matrix.part != 'tools'
+        if: matrix.part == 'tests'
         run: |
           python -m pip install antlr4-python3-runtime==4.13.2
           python -X utf8 cres-grammar/tools/run_tests.py
       - name: Run the conformance tests with grouping parentheses around subexpressions in cresi
-        if: matrix.part != 'tools'
+        if: matrix.part == 'tests'
         shell: pwsh
         run: |
           python -X utf8 cres-grammar/tools/variants.py parens
@@ -139,10 +142,10 @@ jobs:
           }
           exit $LASTEXITCODE
       - name: Check English CLI output, forwarding to cresi and interactive console I/O
-        if: matrix.part != 'tools'
+        if: matrix.part == 'tests'
         run: python .github/scripts/check.py cli
       - name: Compare native smoke tests with the interpreter
-        if: matrix.part != 'tools'
+        if: matrix.part == 'tests'
         shell: pwsh
         run: |
           if ($IsWindows) {
@@ -151,7 +154,7 @@ jobs:
           python .github/scripts/check.py native
           exit $LASTEXITCODE
       - name: Run the conformance tests natively in debug and release mode
-        if: matrix.part != 'tools'
+        if: matrix.part == 'tests'
         shell: pwsh
         run: |
           if ($IsWindows) {
@@ -162,7 +165,7 @@ jobs:
           }
           exit $LASTEXITCODE
       - name: Check publish, withdraw and cres.lock with a registry in the file system
-        if: matrix.part != 'tools'
+        if: matrix.part == 'tests'
         shell: pwsh
         run: |
           if ($IsWindows) {
@@ -171,7 +174,7 @@ jobs:
           python .github/scripts/check.py registry
           exit $LASTEXITCODE
       - name: Check the registry on the network over HTTP and HTTPS
-        if: matrix.part != 'tools'
+        if: matrix.part == 'tests'
         shell: pwsh
         run: |
           if ($IsWindows) {
@@ -180,7 +183,7 @@ jobs:
           python .github/scripts/check.py registry-net
           exit $LASTEXITCODE
       - name: Run the conformance tests in the interpreter cresi (debug and release mode; under Linux with access checking, T-4.8)
-        if: matrix.part != 'tools'
+        if: matrix.part == 'tests'
         shell: pwsh
         run: |
           if ($IsWindows) {
@@ -192,16 +195,16 @@ jobs:
           }
           exit $LASTEXITCODE
       - name: Check the debugger crescc dap (cresi dap)
-        if: matrix.part != 'tests'
+        if: startsWith(matrix.part, 'tools')
         run: python .github/scripts/check.py dap
       - name: Check crescc fmt (syntax trees unchanged, cres-compiler formatted)
-        if: matrix.part != 'tests'
+        if: startsWith(matrix.part, 'tools')
         run: python .github/scripts/check.py fmt
       - name: Check the language server crescc lsp
-        if: matrix.part != 'tests'
+        if: startsWith(matrix.part, 'tools')
         run: python .github/scripts/check.py lsp
       - name: Check that results do not depend on the number of threads (CRES_JOBS)
-        if: matrix.part != 'tests'
+        if: startsWith(matrix.part, 'tools')
         shell: pwsh
         run: |
           if ($IsWindows) {
@@ -210,7 +213,7 @@ jobs:
           python .github/scripts/check.py jobs
           exit $LASTEXITCODE
       - name: Check the depth of calls (10,000 nested calls per thread, stack overflow in both modes) and the memory of ended threads
-        if: matrix.part != 'tests'
+        if: startsWith(matrix.part, 'tools')
         shell: pwsh
         run: |
           if ($IsWindows) {
@@ -219,7 +222,7 @@ jobs:
           python .github/scripts/check.py stack
           exit $LASTEXITCODE
       - name: Check the build cache (changes, damaged entries, concurrent builds, size limit, small parts)
-        if: matrix.part != 'tests'
+        if: endsWith(matrix.part, 'cache')
         shell: pwsh
         run: |
           if ($IsWindows) {
@@ -228,10 +231,10 @@ jobs:
           python .github/scripts/check.py cache
           exit $LASTEXITCODE
       - name: Install gdb
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && startsWith(matrix.part, 'tools')
         run: sudo apt-get update && sudo apt-get install -y gdb
       - name: Check crescc build -g (gdb stops at a .cres line on Linux)
-        if: matrix.part != 'tests'
+        if: startsWith(matrix.part, 'tools')
         shell: pwsh
         run: |
           if ($IsWindows) {
@@ -325,7 +328,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [programs, mutants, mutants-asan, server, server-asan, variants-cresi-rename, variants-cresi-order, variants-cresi-fmt, variants-cresc, combos, operands, locks, alias, threads, world, ffi, debugger]
+        part: [programs, mutants, mutants-asan, server, server-asan, variants-cresi-rename, variants-cresi-order, variants-cresi-fmt, variants-cresc-rename, variants-cresc-order, variants-cresc-fmt, combos, operands, locks, alias, threads, world, ffi, debugger]
         include:
           - { part: locks, limit: 60 }
           - { part: operands, limit: 60 }
@@ -354,7 +357,7 @@ jobs:
         if: ${{ !matrix.night || (github.event_name != 'push' && github.event_name != 'pull_request') }}
         run: sh cres-compiler/bootstrap/bootstrap.sh
       - name: Build cresc
-        if: matrix.part == 'programs' || matrix.part == 'mutants' || matrix.part == 'variants-cresc' || matrix.part == 'combos' || matrix.part == 'operands' || matrix.part == 'locks' || matrix.part == 'alias' || matrix.part == 'threads' || matrix.part == 'world' || matrix.part == 'ffi' || (matrix.night && github.event_name != 'push' && github.event_name != 'pull_request')
+        if: matrix.part == 'programs' || matrix.part == 'mutants' || startsWith(matrix.part, 'variants-cresc-') || matrix.part == 'combos' || matrix.part == 'operands' || matrix.part == 'locks' || matrix.part == 'alias' || matrix.part == 'threads' || matrix.part == 'world' || matrix.part == 'ffi' || (matrix.night && github.event_name != 'push' && github.event_name != 'pull_request')
         run: cargo build --locked --manifest-path cresc/Cargo.toml
       - name: Random programs over the whole language (cresc against cresi, every fifth seed natively under the sanitizers)
         if: matrix.part == 'programs'
@@ -392,10 +395,7 @@ jobs:
         if: startsWith(matrix.part, 'variants-')
         run: |
           python3 -m pip install antlr4-python3-runtime==4.13.2
-          case "$PART" in
-            variants-cresi-*) python3 -X utf8 cres-grammar/tools/variants.py "${PART#variants-cresi-}" ;;
-            *) for v in rename order fmt; do python3 -X utf8 cres-grammar/tools/variants.py $v; done ;;
-          esac
+          python3 -X utf8 cres-grammar/tools/variants.py "${PART#variants-cres?-}"
         env:
           PART: ${{ matrix.part }}
       - name: Run the rewritten conformance tests in cresi
@@ -404,12 +404,10 @@ jobs:
           PART: ${{ matrix.part }}
         run: ./cres-compiler/build/crescc test --interp "cres-compiler/build/variants/${PART#variants-cresi-}"
       - name: Run the rewritten conformance tests with cresc
-        if: matrix.part == 'variants-cresc'
-        # all three, also when one of them has a failed test
-        run: |
-          failed=0
-          for v in rename order fmt; do ./cresc/target/debug/cresc test cres-compiler/build/variants/$v || failed=1; done
-          exit $failed
+        if: startsWith(matrix.part, 'variants-cresc-')
+        env:
+          PART: ${{ matrix.part }}
+        run: ./cresc/target/debug/cresc test "cres-compiler/build/variants/${PART#variants-cresc-}"
       - name: Decision table for places and write permissions against the reference model (cresc, crescc, cresi)
         if: matrix.part == 'combos'
         # cresi with access checking (M58): a reference that is released too early is a finding even

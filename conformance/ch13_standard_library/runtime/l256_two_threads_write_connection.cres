@@ -35,12 +35,13 @@ i32 main(string[] args) {
             i64 lines = 0;
             i64 sum = 0;
             i64 long = 0;
+            string expected = Text::repeat("x", 100000);
             string? x = a.readLine();
             while (x != null) {
                 if (x.length == 6) {
                     lines++;
                     sum += i64::parse(x);
-                } else if (x == Text::repeat("x", 100000)) {
+                } else if (x == expected) {
                     long++;
                 }
                 x = a.readLine();

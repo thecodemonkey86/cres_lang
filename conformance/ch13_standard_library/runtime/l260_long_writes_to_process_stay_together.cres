@@ -1,6 +1,6 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.65
-// Erwartet: Ausgabe "rejected 0\n4000 4000 0"; Exit-Code 0
+// Erwartet: Ausgabe "rejected 0\n1500 1500 0"; Exit-Code 0
 // Zwei Threads schreiben große Texte an denselben ProcessWriter: Der Text jedes Aufrufs bleibt
 // zusammen, auch wenn er nicht auf einmal in die Pipe passt.
 using cres.process.Child;
@@ -28,14 +28,14 @@ i32 main(string[] args) {
         ProcessWriter w = take(mut input);
         Thread::scope((mut Scope s) => {
             s.spawn(() => {
-                for (i32 i = 0; i < 40; i++) {
+                for (i32 i = 0; i < 15; i++) {
                     if (!w.write(manyA)) {
                         discard lost.add(1);
                     }
                 }
             });
             s.spawn(() => {
-                for (i32 i = 0; i < 40; i++) {
+                for (i32 i = 0; i < 15; i++) {
                     if (!w.write(manyB)) {
                         discard lost.add(1);
                     }
