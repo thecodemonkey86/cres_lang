@@ -6389,9 +6389,10 @@ Geprüft mit dem Endstand des Compilers:
 
 Offen:
 
-- `take(0)` hinter `zip` ruft `begin` der rechten Quelle trotzdem auf, wenn sie eine eigene Klasse mit `Iterable` ist (gegen R-13.110; in allen Laufzeiten gleich, älter als M65).
 - In welcher Reihenfolge eine sammelnde Stufe ihre Ablage freigibt, legt Kapitel 13 nicht fest (aufgefallen bei der Gegenprüfung, älter als M65).
 - Der Lauf in der CI.
+
+**Nachtrag (26.12.2026): `take(0)` beginnt auch die rechte Quelle von `zip` nicht.** `begin` der rechten Quelle stand mit ihrem übrigen Zustand vor der Schleife, die `take(0)` überspringt, und lief deshalb trotzdem (gegen R-13.110; in allen Laufzeiten gleich, älter als M65). Es betraf nicht nur `a.zip(b).take(0)`, sondern auch `take(0)` vor `zip`, im Argument von `zip`, hinter `concat`, im Lambda von `flatMap` und vor einer sammelnden Stufe. Beide Umschreibungen (`Desugar.cres`, `desugar.rs`) setzen `begin` jetzt hinter alle Argumente und, wenn ein `take` die Schleifen vor `zip` ausschließen kann, unter dessen Merker. Kann eine Schleife trotzdem laufen (`a.take(0).concat(c).zip(b)`), beginnt `b` wie bisher vor ihr. Ketten ohne `take` behalten ihre Form. Tests: `l314`, `l315`. Geprüft: Fixpunkt und aktueller Startpunkt, 2.679 Konformitätstests in `cresc`, `cresi` und nativ, 183 Tests zu Ketten nativ auch unter AddressSanitizer, 18.000 zufällige Ketten in `cresc` (1.800 in `cresi`, 150 nativ) gegen ein eigenes Modell in Python ohne Abweichung; von 1.031 Programmen ändert sich der C-Code nur bei `l307`, `l314` und `l315`.
 
 ### M66. Ein Ablauf je Ausdruck: Reihenfolge, Festhalten, Sperren, Umwandeln und Freigeben einmal in `front`, für `CGen` und `VmLower`
 

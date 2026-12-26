@@ -6389,9 +6389,10 @@ Checked with the final state of the compiler:
 
 Open:
 
-- `take(0)` behind `zip` still calls `begin` of the right source if that is a class of its own with `Iterable` (against R-13.110; the same in all runtimes, older than M65).
 - In which order a collecting stage releases its store is not laid down in Chapter 13 (noticed in the counter-check, older than M65).
 - The run in the CI.
+
+**Addendum (26.12.2026): `take(0)` does not begin the right source of `zip` either.** `begin` of the right source stood with the rest of its state in front of the loop that `take(0)` skips, and therefore ran all the same (against R-13.110; the same in all runtimes, older than M65). It concerned not only `a.zip(b).take(0)` but also `take(0)` before `zip`, in the argument of `zip`, behind `concat`, in the lambda of `flatMap` and before a collecting stage. Both rewriters (`Desugar.cres`, `desugar.rs`) now put `begin` behind all arguments and, if a `take` can rule out the loops before `zip`, under its flag. If one of the loops can still run (`a.take(0).concat(c).zip(b)`), `b` begins before it as until now. Chains without `take` keep their form. Tests: `l314`, `l315`. Checked: fixpoint and up-to-date seed, 2,679 conformance tests in `cresc`, `cresi` and natively, 183 tests of chains natively also under AddressSanitizer, 18,000 random chains in `cresc` (1,800 in `cresi`, 150 natively) against a separate model in Python without a deviation; of 1,031 programs the C code changes only for `l307`, `l314` and `l315`.
 
 ### M66. One sequence per expression: order, fixing, locking, converting and releasing once in `front`, for `CGen` and `VmLower`
 
