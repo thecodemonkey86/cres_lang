@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.7
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile.
+// Eine Grenze, die keine Zahl ist.
+i32 main(string[] args) {
+    i64[] xs = [1, 2, 3];
+    bool all = true;
+    Slice<i64> s = xs[all..]; // FEHLER
+    print(s.length.toString());
+    return 0;
+}

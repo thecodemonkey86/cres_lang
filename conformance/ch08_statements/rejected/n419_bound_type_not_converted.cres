@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.7
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile.
+// Eine Grenze vom Typ ui64: Es gibt keine implizite Umwandlung nach i64.
+i32 main(string[] args) {
+    i64[] xs = [1, 2, 3];
+    ui64 n = 2;
+    Slice<i64> s = xs[0..n]; // FEHLER
+    print(s.length.toString());
+    return 0;
+}

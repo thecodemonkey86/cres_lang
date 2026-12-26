@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.10, R-8.4
+// Erwartet: Ausgabe "a\nb 5\nc"; Exit-Code 2; Fehlerausgabe enthält "BorrowError"
+// Klammern um das Ziel ändern nichts: Es braucht dasselbe freie Objekt wie ohne sie. Vor der Leihe
+// gelingt die Zuweisung, während der Leihe durch den zweiten Halter nicht.
+class N {
+public:
+    i64 v = 1;
+}
+
+class D {
+public:
+    N n = new N();
+}
+
+i32 main(string[] args) {
+    shared D d = new D();
+    shared D e = d;
+    print("a");
+    (e.n.v) = 5;
+    ref N r = d.n;
+    print("b " + r.v.toString());
+    print("c");
+    (e.n.v) = 6;
+    print("d " + r.v.toString());
+    return 0;
+}

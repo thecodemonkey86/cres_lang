@@ -238,3 +238,4 @@ crescc:unfinished:+8:logic:0  # R
 #    schon geprüft: name hat R-5.3 gemeldet und den Vermerk entfernt, und this wird nie verschoben. Die Frage
 #    hat immer dieselbe Antwort.
 cresc:before_place:+4:logic:0  # S
+crescc:beforePlace:+22:relop:0  # C

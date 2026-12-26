@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-6.2, R-8.4
+// Aussage: R-8.4/r
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile.
+// Der Index setzt den ersten Parameter der Methode auf null: Danach ist er nicht mehr verengt.
+class V {
+public:
+    i64[] ns = [1, 2];
+}
+
+class U {
+public:
+    static i64 eat(own V? v) { return v == null ? 0 : 1; }
+    static i64 first(own V? v) {
+        if (v == null) {
+            return -1;
+        }
+        return v.ns[U::eat(take(mut v))]; // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    print(U::first(new V()).toString());
+    return 0;
+}
