@@ -18,10 +18,10 @@ native programs, since only that step has a C compiler on Windows.
              waits for input that never comes (R-16.6)
   tls        encrypted connections with OpenSSL on the other side, with TLS 1.3 and with TLS 1.2, and
              the end of the writing direction reported as TLS demands (R-13.82, R-13.84)
-  claim      four processes at once create a directory with Dir::createNew and remove it again: none
-             of them gets an exception. Windows: while a deleted directory still exists because
-             another program keeps it open, createNew waits for it, about one second at most, but
-             not for the directory above (R-13.96)
+  claim      four processes at once create a directory with Dir::createNew or, with the one above it,
+             with Dir::create and remove it again: none of them gets an exception. Windows: while a
+             deleted directory still exists because another program keeps it open, both wait for it,
+             about one second at most, and only create also for the directory above (R-13.20, R-13.96)
 """
 
 import json
@@ -354,17 +354,36 @@ public:
     }
 }
 
+class Tidy {
+public:
+    // another process may have removed it already or put something into it
+    static void remove(string path) {
+        try {
+            Dir::remove(path);
+        } catch (IOException e) {
+        }
+    }
+}
+
 i32 main(string[] args) {
     string path = args[1];
     if (args[0] == "race") {
-        i64 won = 0;
+        // one process may never get the directory: another one can hold it all the time
         for (i64 i = 0; i < 4000; i++) {
             if (Dir::createNew(path)) {
-                won++;
                 Dir::remove(path);
             }
         }
-        print(won > 0 ? "won" : "never won");
+        print("done");
+        return 0;
+    }
+    if (args[0] == "together") {
+        for (i64 i = 0; i < 2000; i++) {
+            Dir::create(path + "/in");
+            Tidy::remove(path + "/in");
+            Tidy::remove(path);
+        }
+        print("done");
         return 0;
     }
     AtomicI64 ticks = AtomicI64::open(0);
@@ -375,7 +394,12 @@ i32 main(string[] args) {
     i64 before = ticks.load();
     string result = "";
     try {
-        result = Dir::createNew(path).toString();
+        if (args[0] == "create") {
+            Dir::create(path);
+            result = Dir::exists(path) ? "created" : "missing";
+        } else {
+            result = Dir::createNew(path).toString();
+        }
     } catch (IOException e) {
         result = "IOException [" + e.path + "]";
     }
@@ -624,8 +648,8 @@ def deleted_but_open(path):
     return lambda: kernel.CloseHandle(handle)
 
 
-def claim_at_once(command, work):
-    running = [subprocess.Popen([*command, "race", "lock"], cwd=work, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+def claim_at_once(command, work, how="race", path="lock"):
+    running = [subprocess.Popen([*command, how, path], cwd=work, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT) for _ in range(4)]
     got = []
     try:
@@ -637,21 +661,29 @@ def claim_at_once(command, work):
             process.kill()
             process.wait()
             process.stdout.close()
-    if got != [(0, "won")] * 4:
-        raise RuntimeError(f"{command}: four processes claiming the same directory returned {got}")
+    if got != [(0, "done")] * 4:
+        raise RuntimeError(f"{command}: four processes creating the same directory ({how}) returned {got}")
+
+
+def create_at_once(command, work):
+    claim_at_once(command, work, "together", "both")
 
 
 def claim_deleted(command, work):
-    # which directory is being deleted, what the program creates, whether the deletion ends soon, and
-    # the result with the shortest and longest time in milliseconds
-    for gone, path, ends, want, least, most in (("soon", "soon", True, "true", 0, 900),
-                                                ("held", "held", False, "IOException [held]", 900, None),
-                                                ("above", "above/x", False, "IOException [above/x]", 0, 900)):
+    # which directory is being deleted, how and what the program creates, whether the deletion ends
+    # soon, and the result with the shortest and longest time in milliseconds
+    for gone, how, path, ends, want, least, most in (
+            ("soon", "createNew", "soon", True, "true", 0, 900),
+            ("held", "createNew", "held", False, "IOException [held]", 900, None),
+            ("above", "createNew", "above/x", False, "IOException [above/x]", 0, 900),
+            ("later", "create", "later", True, "created", 0, 900),
+            ("over", "create", "over/x/y", True, "created", 0, 900),
+            ("kept", "create", "kept/x", False, "IOException [kept/x]", 900, None)):
         started = work / "started.txt"
         started.unlink(missing_ok=True)
         (work / gone).mkdir()
         close = deleted_but_open(work / gone)
-        process = subprocess.Popen([*command, "one", path], cwd=work, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        process = subprocess.Popen([*command, how, path], cwd=work, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                    stderr=subprocess.STDOUT)
         try:
             limit = time.monotonic() + 60
@@ -673,12 +705,15 @@ def claim_deleted(command, work):
         millis, ticks = int(found[1]), int(found[2])
         if millis < least or most is not None and millis > most:
             raise RuntimeError(f"{command} creating {path} while {gone} is being deleted took {millis} ms")
-        if gone == "held" and ticks < 5:
-            raise RuntimeError(f"{command}: while createNew waited {millis} ms, another thread stood still ({ticks} steps)")
+        if want == "created" and not (work / path).is_dir():
+            raise RuntimeError(f"{command} creating {path} while {gone} is being deleted reports success, but it is missing")
+        if least and ticks < 5:
+            raise RuntimeError(f"{command}: while {how} waited {millis} ms, another thread stood still ({ticks} steps)")
 
 
 def check_claim(command, work):
     claim_at_once(command, work)
+    create_at_once(command, work)
     if WINDOWS:
         claim_deleted(command, work)
 

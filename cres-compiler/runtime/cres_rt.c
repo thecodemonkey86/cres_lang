@@ -6061,18 +6061,21 @@ static int make_dir(const char* path) {
     return e ? -1 : 0;
 }
 
-/* Wie make_dir. *leaving: Es ging nicht, weil Windows gerade löscht, was unter dem Pfad lag. Der
- * Systemfehler ist derselbe wie ohne Rechte (ERROR_ACCESS_DENIED), erst der NTSTATUS unterscheidet
- * beides. Er ist auch der, wenn das Verzeichnis darüber gelöscht wird; das lässt sich dann nicht
- * öffnen. */
+/* Heißt dieser NTSTATUS, dass Windows den Namen gerade löscht? Das Löschen steht noch aus
+ * (STATUS_DELETE_PENDING), oder das Verzeichnis verschwand mitten im Aufruf (STATUS_FILE_DELETED). */
+static int nt_deleting(LONG status) { return status == (LONG)0xC0000056 || status == (LONG)0xC0000123; }
+
+/* Wie make_dir. *leaving: Es ging nicht, weil Windows noch löscht, was unter dem Pfad lag (1), oder
+ * ein Verzeichnis darüber (2); sonst 0. Der Systemfehler ist derselbe wie ohne Rechte
+ * (ERROR_ACCESS_DENIED), erst der NTSTATUS unterscheidet beides. Er ist in beiden Fällen gleich; ein
+ * Verzeichnis, das gelöscht wird, lässt sich nicht öffnen. */
 static int claim_dir(const char* path, int* leaving) {
     typedef LONG(WINAPI * LastStatus)(void);
     /* vorher nachgeschlagen, damit nichts den Status ändert */
     LastStatus status = (LastStatus)(void*)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetLastNtStatus");
-    const LONG delete_pending = (LONG)0xC0000056;
     wchar_t* w = wpath(path);
     DWORD e = CreateDirectoryW(w, NULL) ? 0 : GetLastError();
-    *leaving = e == ERROR_ACCESS_DENIED && status && status() == delete_pending;
+    *leaving = e == ERROR_ACCESS_DENIED && status && nt_deleting(status());
     xfree(w);
     if (*leaving) {
         w = wfull(path, WPATH_SHORT);
@@ -6082,7 +6085,7 @@ static int claim_dir(const char* path, int* leaving) {
         w[n] = 0;
         HANDLE h = CreateFileW(w, FILE_READ_ATTRIBUTES, WIN_SHARE_ALL, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
         if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
-        else if (status() == delete_pending) *leaving = 0;
+        else if (nt_deleting(status())) *leaving = 2;
         xfree(w);
     }
     if (e) errno = win_errno(e);
@@ -6342,9 +6345,22 @@ static int read_rest(FILE* f, Buf* b) {
     return ferror(f) ? -1 : 0;
 }
 
+/* Ein Schritt von make_dirs: Unter p liegt danach ein Verzeichnis, oder das Ergebnis ist der Fehler.
+ * *again: Jemand hat es gerade entfernt (AGAIN_NOW), oder Windows löscht es oder eines darüber noch
+ * (AGAIN_LATER); sonst AGAIN_NEVER. */
+enum { AGAIN_NEVER, AGAIN_NOW, AGAIN_LATER };
+static int need_dir(const char* p, int* again) {
+    int leaving, e = claim_dir(p, &leaving) == 0 ? 0 : errno;
+    *again = AGAIN_NEVER;
+    if (leaving) *again = AGAIN_LATER;      /* is_dir fände das Verzeichnis noch */
+    else if (e && is_dir(p)) e = 0;
+    else if (e == EEXIST && path_self(p) != 2) *again = AGAIN_NOW;
+    return e;
+}
+
 /* Legt ein Verzeichnis mit allen fehlenden Eltern an. Ein vorhandenes ist kein Fehler; liegt dort
- * oder auf dem Weg dorthin etwas anderes, ist es einer (R-13.20). */
-static int make_dirs(const char* path) {
+ * oder auf dem Weg dorthin etwas anderes, ist es einer (R-13.20). *again wie bei need_dir */
+static int make_dirs(const char* path, int* again) {
     int64_t n = (int64_t)strlen(path), end = n;
     char* p = (char*)xmalloc((size_t)n + 1);
     memcpy(p, path, (size_t)n + 1);
@@ -6353,8 +6369,7 @@ static int make_dirs(const char* path) {
     for (;;) {
         char c = p[end];
         p[end] = 0;
-        e = make_dir(p) == 0 ? 0 : errno;
-        if (e && is_dir(p)) e = 0;
+        e = need_dir(p, again);
         p[end] = c;
         if (e != ENOENT) break;
         int64_t up = end;
@@ -6370,9 +6385,10 @@ static int make_dirs(const char* path) {
         while (end < n && !sys_sep(p[end])) end++;
         char c = p[end];
         p[end] = 0;
-        e = make_dir(p) == 0 ? 0 : errno;
-        if (e && is_dir(p)) e = 0;
+        e = need_dir(p, again);
         p[end] = c;
+        /* das Verzeichnis darüber war eben noch da */
+        if (e == ENOENT) *again = AGAIN_NOW;
     }
     xfree(p);
     if (!e) return 0;
@@ -9968,7 +9984,8 @@ static int native_save_file(rv* out, const char* m, RObj* o, rv* args) {
 
 static int sync_sleep(int64_t ns);
 
-/* R-13.96: so oft und in diesem Abstand versucht Dir::createNew es bei einem Namen, der noch gelöscht wird */
+/* R-13.20, R-13.96: so oft versuchen es Dir::create und Dir::createNew, wenn jemand den Namen gerade
+ * entfernt, und in diesem Abstand, solange er noch gelöscht wird */
 #define CLAIM_TRIES 40
 #define CLAIM_PAUSE_NS 25000000LL
 
@@ -10013,11 +10030,18 @@ static int native_dir(rv* out, const char* m, rv* args) {
         return ST_OK;
     }
     /* "" ist der Elternpfad eines Namens ohne Trenner; dort ist nichts anzulegen */
-    if (NF("create")) return path->len && make_dirs(p) != 0 ? path_io_error(p) : ST_OK;
+    if (NF("create")) {
+        if (!path->len) return ST_OK;
+        for (int tries = 1, again;; tries++) {
+            if (make_dirs(p, &again) == 0) return ST_OK;
+            if (again == AGAIN_NEVER || tries >= CLAIM_TRIES) return path_io_error(p);
+            if (again == AGAIN_LATER && (st = sync_sleep(CLAIM_PAUSE_NS)) != ST_OK) return st;
+        }
+    }
     if (NF("createNew")) {
         /* R-13.96: genau dieses Verzeichnis, exklusiv; false, wenn es dort schon etwas gibt */
         int leaving, made = claim_dir(p, &leaving) == 0, e = errno;
-        for (int tries = 1; leaving && tries < CLAIM_TRIES; tries++) {
+        for (int tries = 1; leaving == 1 && tries < CLAIM_TRIES; tries++) {
             st = sync_sleep(CLAIM_PAUSE_NS);
             if (st) return st;
             made = claim_dir(p, &leaving) == 0;

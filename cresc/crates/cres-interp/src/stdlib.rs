@@ -155,6 +155,21 @@ impl Interp {
         self.std_throw("cres.core.IOException", &mut [str_value(msg), str_value(path)])
     }
 
+    /// Führt `step` für `Dir::create` oder `Dir::createNew` aus, begrenzt oft, solange sich ein neuer
+    /// Versuch lohnt (R-13.20, R-13.96). Während des Wartens laufen die anderen Threads.
+    fn create_directory<T>(&mut self, step: impl Fn() -> Result<T, (files::Again, std::io::Error)>) -> R<std::io::Result<T>> {
+        let mut tries = 1;
+        loop {
+            match step() {
+                Ok(done) => return Ok(Ok(done)),
+                Err((again, e)) if again == files::Again::Never || tries >= files::CLAIM_TRIES => return Ok(Err(e)),
+                Err((files::Again::Later, _)) => drop(self.sleep_nanos(files::CLAIM_PAUSE_NANOS)?),
+                Err(_) => {}
+            }
+            tries += 1;
+        }
+    }
+
     /// Objekt ohne Konstruktor anlegen (für eingebaute Rückgabewerte).
     pub(crate) fn raw_object(&mut self, d: DefId, slots: Vec<Value>) -> ORef {
         let o = Rc::new(Obj { class: Some(d), slots: RefCell::new(slots), rc: Cell::new(0), alive: Cell::new(true), dying: Cell::new(false), lock: Cell::new(0), targs: RefCell::new(Vec::new()), index: Default::default(), cell: false });
@@ -877,9 +892,8 @@ impl Interp {
                 }
             }
             "cres.io.Dir.create" => {
-                // "" ist der Elternpfad eines Namens ohne Trenner; dort legt create_dir_all nichts an
                 let path = text(args, 0);
-                match std::fs::create_dir_all(&path) {
+                match self.create_directory(|| files::create_all(std::path::Path::new(&path)))? {
                     Ok(()) => Ok(Value::Void),
                     Err(e) => self.io_error(format!("{path}: {e}"), &path),
                 }
@@ -887,16 +901,9 @@ impl Interp {
             // R-13.96
             "cres.io.Dir.createNew" => {
                 let path = text(args, 0);
-                let mut tries = 1;
-                loop {
-                    match files::create_new(&path) {
-                        Ok(made) => return Ok(Value::Bool(made)),
-                        Err((true, _)) if tries < files::CLAIM_TRIES => {
-                            tries += 1;
-                            self.sleep_nanos(files::CLAIM_PAUSE_NANOS)?;
-                        }
-                        Err((_, e)) => return self.io_error(format!("{path}: {e}"), &path),
-                    }
+                match self.create_directory(|| files::create_new(&path))? {
+                    Ok(made) => Ok(Value::Bool(made)),
+                    Err(e) => self.io_error(format!("{path}: {e}"), &path),
                 }
             }
             "cres.io.Path.join" => {

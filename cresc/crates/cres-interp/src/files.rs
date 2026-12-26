@@ -229,19 +229,59 @@ pub(crate) fn delete(path: &str) -> io::Result<()> {
     }
 }
 
-/// So oft und in diesem Abstand versucht `Dir::createNew` es bei einem Namen, der noch gelöscht wird.
+/// So oft versuchen es `Dir::create` und `Dir::createNew`, wenn jemand den Namen gerade entfernt, und
+/// in diesem Abstand, solange er noch gelöscht wird (R-13.20, R-13.96).
 pub(crate) const CLAIM_TRIES: u32 = 40;
 pub(crate) const CLAIM_PAUSE_NANOS: i64 = 25_000_000;
 
-/// Ein Versuch von `Dir::createNew` (R-13.96): ob das Verzeichnis neu ist. Beim Fehler auch, ob es nur
-/// daran lag, dass Windows gerade löscht, was unter dem Pfad lag.
-pub(crate) fn create_new(path: &str) -> Result<bool, (bool, io::Error)> {
+/// Lohnt ein neuer Versuch? `Now`: Jemand hat das Verzeichnis gerade entfernt. `Later`: Windows löscht
+/// es noch.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Again {
+    Never,
+    Now,
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Later,
+}
+
+/// Ein Versuch von `Dir::createNew` (R-13.96): ob das Verzeichnis neu ist. Auf eines darüber, das noch
+/// gelöscht wird, wartet `createNew` nicht.
+pub(crate) fn create_new(path: &str) -> Result<bool, (Again, io::Error)> {
     match fs::create_dir(path) {
         Ok(()) => Ok(true),
         #[cfg(windows)]
-        Err(e) if delete_pending(&e) => Err((!parent_leaving(path), e)),
+        Err(e) if delete_pending(&e) => Err((if parent_leaving(path) { Again::Never } else { Again::Later }, e)),
         Err(e) if e.kind() == ErrorKind::AlreadyExists || fs::symlink_metadata(path).is_ok() => Ok(false),
-        Err(e) => Err((false, e)),
+        Err(e) => Err((Again::Never, e)),
+    }
+}
+
+/// Ein Versuch von `Dir::create` (R-13.20): legt `path` mit allen fehlenden Eltern an wie
+/// `fs::create_dir_all`, das nicht unterscheidet, ob etwas im Weg liegt oder jemand gerade löscht.
+pub(crate) fn create_all(path: &Path) -> Result<(), (Again, io::Error)> {
+    // "" ist der Elternpfad eines Namens ohne Trenner; dort ist nichts anzulegen
+    if path.as_os_str().is_empty() {
+        return Ok(());
+    }
+    let need = || match fs::create_dir(path) {
+        Ok(()) => Ok(()),
+        #[cfg(windows)]
+        Err(e) if delete_pending(&e) => Err((Again::Later, e)), // is_dir fände es noch
+        Err(_) if path.is_dir() => Ok(()),
+        Err(e) => {
+            let blocked = fs::symlink_metadata(path).is_ok_and(|m| !m.is_dir());
+            let again = if e.kind() == ErrorKind::AlreadyExists && !blocked { Again::Now } else { Again::Never };
+            Err((again, e))
+        }
+    };
+    match need() {
+        Err((_, e)) if e.kind() == ErrorKind::NotFound => {
+            // ohne Eltern: ein Laufwerk oder eine Freigabe, die es nicht gibt
+            create_all(path.parent().ok_or((Again::Never, e))?)?;
+            // Das Verzeichnis darüber war eben noch da.
+            need().map_err(|(again, e)| (if e.kind() == ErrorKind::NotFound { Again::Now } else { again }, e))
+        }
+        r => r,
     }
 }
 
@@ -254,9 +294,12 @@ fn delete_pending(e: &io::Error) -> bool {
         fn RtlGetLastNtStatus() -> i32;
     }
     const ERROR_ACCESS_DENIED: i32 = 5;
+    // Das Löschen steht noch aus, oder das Verzeichnis verschwand mitten im Aufruf.
     const STATUS_DELETE_PENDING: i32 = 0xC000_0056_u32 as i32;
+    const STATUS_FILE_DELETED: i32 = 0xC000_0123_u32 as i32;
     // SAFETY: Die Funktion liest nur den letzten Status dieses Threads.
-    e.raw_os_error() == Some(ERROR_ACCESS_DENIED) && unsafe { RtlGetLastNtStatus() } == STATUS_DELETE_PENDING
+    let status = unsafe { RtlGetLastNtStatus() };
+    e.raw_os_error() == Some(ERROR_ACCESS_DENIED) && matches!(status, STATUS_DELETE_PENDING | STATUS_FILE_DELETED)
 }
 
 /// Wird das Verzeichnis über `path` gerade gelöscht? Auch dann meldet das Anlegen darin

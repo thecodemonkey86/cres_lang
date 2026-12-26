@@ -653,13 +653,9 @@ public:
         if (name == "Dir.exists") {
             return it.ofBool(Dir::exists(text(args, 0)));
         }
-        if (name == "Dir.create") {
-            Dir::create(text(args, 0));
-            return it.vVoid;
-        }
-        if (name == "Dir.createNew") {
-            // R-13.96: Der Aufruf wartet vielleicht auf das Ende eines Löschens.
-            return Bridge::call(mut it, "cres.io.Dir.createNew", null, args);
+        if (name == "Dir.create" || name == "Dir.createNew") {
+            // R-13.20, R-13.96: Der Aufruf wartet vielleicht auf das Ende eines Löschens.
+            return Bridge::call(mut it, "cres.io." + name, null, args);
         }
         if (name == "Dir.remove") {
             Dir::remove(text(args, 0));
