@@ -9666,7 +9666,9 @@ static size_t dir_len(const char* p) {
 
 /* File::moveFile (R-13.31): Ein Verzeichnis kommt nur auf einen freien Platz, und nichts ersetzt ein
  * Verzeichnis. Dasselbe Verzeichnis in anderer Schreibweise ist ein freier Platz. Windows überginge
- * einen Trenner am Ende und ersetzte mit "datei/" die Datei; gefragt wird deshalb ohne ihn. */
+ * einen Trenner am Ende und ersetzte mit "datei/" die Datei; gefragt wird deshalb ohne ihn. Auch das
+ * System bekommt die Pfade ohne ihn: Bei einem Verzeichnis bedeutet er nichts, und Windows reichte ihn
+ * im Namen des Ziels bis an das Dateisystem weiter. */
 static int move_file(const char* from, const char* to) {
     Buf a = { 0 }, b = { 0 };
     int from_dir = bare_path(from, &a), to_dir = bare_path(to, &b);
@@ -9679,7 +9681,7 @@ static int move_file(const char* from, const char* to) {
     } else if (x && y && (x == 1 || y == 1) && !same_file(a.p, b.p)) {
         e = y == 1 ? EISDIR : EEXIST;
         bad = to;
-    } else if (u_rename(from, to) != 0) {
+    } else if (u_rename(a.p, b.p) != 0) {
         e = errno;
         bad = from;
         /* Fehlt das Verzeichnis des Ziels, meldet das jedes System anders. */

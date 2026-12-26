@@ -1,6 +1,6 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.20, R-13.19, R-13.31, R-13.103
-// Erwartet: Ausgabe "refused 21\nfalse false\nwichtig andere false false\ntrue 1 d/a.txt\ntrue false\nfalse"; Exit-Code 0
+// Erwartet: Ausgabe "refused 21\nfalse false\nwichtig andere false false\ntrue 1 d/a.txt\ntrue false\ntief true false\nfehlt/d/ true\nfalse"; Exit-Code 0
 // Mit einem Trenner am Ende nennt ein Pfad nur ein Verzeichnis: "f/" ist nicht die Datei "f", und
 // "neu/" legt keine an. Vorher überging Windows den Trenner, und moveFile ersetzte die Datei.
 using cres.io.Dir;
@@ -64,6 +64,19 @@ i32 main(string[] args) {
     print(Dir::exists("d/").toString() + " " + Dir::list("d/").length.toString() + " " + Dir::entries("d/")[0].path);
     File::moveFile("d/", "e/");
     print(Dir::exists("e").toString() + " " + Dir::createNew("e/").toString());
+    // verschieben lässt es sich in jeder Schreibweise
+    File::moveFile("e", "d/");
+    File::moveFile("d//", "e//");
+    File::moveFile("e/", "d");
+    File::moveFile("d", "e");
+    print(File::readText("e/a.txt") + " " + Dir::exists("e/").toString() + " " + Dir::exists("d/").toString());
+    // der Fehler nennt den Pfad, wie er dastand
+    try {
+        File::moveFile("e/", "fehlt/d/");
+        print("ohne Fehler");
+    } catch (IOException e) {
+        print(e.path + " " + Dir::exists("e").toString());
+    }
     File::delete("e/a.txt");
     Dir::remove("e/");
     print(Dir::exists("e").toString());

@@ -341,7 +341,9 @@ pub(crate) fn bare(path: &str) -> &str {
 
 /// `File::moveFile` (R-13.31): Eine Datei ersetzt höchstens eine Datei, ein Verzeichnis kommt nur auf
 /// einen freien Platz. Dasselbe Verzeichnis in anderer Schreibweise ist ein freier Platz. Windows
-/// überginge einen Trenner am Ende und ersetzte mit `datei/` die Datei; gefragt wird ohne ihn.
+/// überginge einen Trenner am Ende und ersetzte mit `datei/` die Datei; gefragt wird ohne ihn. Auch das
+/// System bekommt die Pfade ohne ihn: Bei einem Verzeichnis bedeutet er nichts, und Windows reichte ihn
+/// im Namen des Ziels bis an das Dateisystem weiter.
 pub(crate) fn rename(from: &str, to: &str) -> Result<(), PairError> {
     let (a, b) = (bare(from), bare(to));
     let (source, target) = (is_directory(a), is_directory(b));
@@ -353,7 +355,7 @@ pub(crate) fn rename(from: &str, to: &str) -> Result<(), PairError> {
             return Err((true, if y { ErrorKind::IsADirectory } else { ErrorKind::AlreadyExists }.into()));
         }
     }
-    replace(Path::new(from), Path::new(to)).map_err(|e| {
+    replace(Path::new(a), Path::new(b)).map_err(|e| {
         // Fehlt das Verzeichnis des Ziels, meldet das jedes System anders.
         let home = Path::new(b).parent().filter(|d| !d.as_os_str().is_empty());
         if source.is_some() && home.is_some_and(|d| !d.is_dir()) {
