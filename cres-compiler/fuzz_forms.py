@@ -2177,9 +2177,9 @@ public:
                 out.append(f"{num} {self.pick('+=', '-=')} {call};")
             elif c == 3:
                 out.append(f"{text} += {tcall};")
-            elif c == 4 and not shared:
+            elif c == 4:
                 out.append(f"{w}.d[{call}] = {w}.half();")
-            elif c == 5 and not shared:
+            elif c == 5:
                 out.append(self.out(f"{w}.a[{call}].toString()"))
             elif c == 6:
                 out.append(self.out(f"{text} + {tcall}"))

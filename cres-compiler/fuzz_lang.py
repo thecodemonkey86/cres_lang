@@ -453,6 +453,12 @@ public:
     static i64 bump(shared Al j) { return j.grow(); }
     static i64 inc(mut i64 x) { x++; return x; }
     static i64 swi(mut Al a, i64 i) { a.ss = ["n" + "eu", "z"]; a.ns = [7, 8, 9]; a.n++; return i; }
+    static i64 sws(shared Al j, i64 i) { j.ss = ["n" + "eu", "z"]; j.ns = [7, 8, j.n]; j.n++; return i; }
+    static i64 total(Slice<i64> v, i64 k) {
+        i64 t = k;
+        for (i64 x : v) { t = t * 2 + x; }
+        return t;
+    }
     static f64 incf(mut f64 x) { x = x + 1.0; return x; }
     static string join(string a, string b) { return a + b; }
     static string fv(Func<string, string, string> g, mut Al b) { return g(b.ss[0], Au::sw(mut b)); }
@@ -2595,6 +2601,29 @@ class Gen(Blocks):
                                   f"{ind}{a}.ns[Au::swi(mut {a}, 1)] {self.pick(['=', '+='])} {i} + 1;",
                                   f"{ind}{a}.n += {a}.ns[Au::swi(mut {a}, 2)];",
                                   f"{ind}{a}.ns[Au::swi(mut {a}, {i} % 3)]++;"]))
+        if self.rng.random() < 0.3:
+            # M65 (R-8.4): dasselbe über einen zweiten Halter, in den Grenzen eines Bereichs, im Wert
+            # eines Ziels, bei replace und hinter einer Auswahl, deren andere Seite sich ändert
+            self.mark("alias steps before place")
+            u = self.fresh("tu")
+            out.append(f"{ind}shared Al {u} = new Al();")
+            for _ in range(self.rng.randint(1, 3)):
+                n = self.rng.randint(0, 2)
+                yes, no = self.pick([(f"{i} >= 0", f"{i} < 0"), ("true", "false")])
+                out.append(self.pick([
+                    f"{ind}print(\"{tag} \" + {k}.ss[Au::sws({j}, {n} % 2)]);",
+                    f"{ind}{k}.ns[Au::sws({j}, {n})] {self.pick(['=', '+='])} Au::sws({j}, {i} + 4);",
+                    f"{ind}{k}.ns[Au::sws({j}, {n})]++;",
+                    f"{ind}{a}.n += Au::total({a}.ns[0..Au::swi(mut {a}, {n})], {i});",
+                    f"{ind}{a}.n += Au::total({k}.ns[Au::sws({j}, 0)..Au::sws({j}, {n})], {k}.n);",
+                    f"{ind}{a}.n += replace(mut {k}.ns[Au::sws({j}, {n})], Au::bump({j}));",
+                    f"{ind}{a}.n += replace(mut {a}.ns[Au::swi(mut {a}, {n})], Au::swi(mut {a}, 5));",
+                    f"{ind}{k}.ss[{n} % 2] = replace(mut {u}.ss[Au::sws({u}, 1)], Au::f(\"r\", {j}));",
+                    f"{ind}{a}.n += Au::total(({yes} ? {k} : {u}).ns[0..{n}], Au::sws({u}, {n}));",
+                    f"{ind}{a}.n += ({no} ? {k} : {u}).ns[Au::sws({j}, {n})];",
+                    f"{ind}({yes} ? {k} : {u}).ns[{n}] {op} Au::bump({u});",
+                    f"{ind}({k}.ns[Au::sws({j}, {n})], {u}.n) = ({u}.n, Au::sws({j}, 3));"]))
+            out.append(f"{ind}print(\"{tag} \" + {u}.show());")
         out.append(f"{ind}print(\"{tag} \" + {a}.show() + \" | \" + {k}.show() + \" | \" + {ps}[0].w.toString() + \" \" "
                    f"+ {ps}[1].w.toString() + \" \" + {i}.toString());")
         if self.rng.random() < 0.015:

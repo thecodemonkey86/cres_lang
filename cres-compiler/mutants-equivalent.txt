@@ -234,3 +234,7 @@ crescc:rootSource:+36:bool-flip:0  # Q
 #    erkennt, zeigt sich erst, wenn eine Meldung verloren geht.
 crescc:unfinished:+2:logic:1  # R
 crescc:unfinished:+8:logic:0  # R
+# S: before_place (M65) fragt, ob die Variable am Anfang schon vorher verschoben war. Der Ausdruck vor [ ist da
+#    schon geprüft: name hat R-5.3 gemeldet und den Vermerk entfernt, und this wird nie verschoben. Die Frage
+#    hat immer dieselbe Antwort.
+cresc:before_place:+4:logic:0  # S
