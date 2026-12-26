@@ -239,6 +239,7 @@ crescc:unfinished:+8:logic:0  # R
 #    hat immer dieselbe Antwort.
 cresc:before_place:+4:logic:0  # S
 crescc:beforePlace:+22:relop:0  # C
+crescc:boundTypes:+9:if-negate:0  # C: beide Zweige melden R-8.7 an derselben Stelle
 
 # ---- M65: Pfad erst rechnen, dann den Ort bestimmen (VmLower) ----
 # V11: container bestimmt nur noch den Ort: Alles Gerechnete im Pfad hat prepare vorher ausgewertet, und dabei ist

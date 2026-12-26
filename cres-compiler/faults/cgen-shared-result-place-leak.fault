@@ -6,6 +6,7 @@ tests: ch04_types/runtime/l45_shared_tuple_loop_and_call_result
 shows: output
 tool: forms
 cause: a shared value returned by a call and used as the carrier of a place (bump(mut h.get().1), h.get().1 += 1) was never released: the cell and the tuple in it stayed after the last holder.
+note: M65: the call runs in prepare, before the place is determined; its result is released there.
 
 --- cres-compiler/src/compiler/gen/CGen.cres
 <<<<
@@ -13,4 +14,15 @@ cause: a shared value returned by a call and used as the carrier of a place (bum
                 tempEmit(pl);
 ====
                 // und eine Sicht besitzen nichts
+>>>>
+<<<<
+        string v = asPlace ? evalPlace(e, false) : eval(e);
+        tempEmit(v);
+        keep(e, v, "");
+====
+        string v = asPlace ? evalPlace(e, false) : eval(e);
+        if (e.kind != "call") {
+            tempEmit(v);
+        }
+        keep(e, v, "");
 >>>>

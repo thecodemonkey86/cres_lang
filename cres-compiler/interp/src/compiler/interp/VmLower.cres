@@ -2694,8 +2694,6 @@ private:
             pIdx = fi;
             pVk = kindOf(tt);
             pTag = tagOf(tt);
-            // der Empfänger kann selbst einen Ort ausgewertet haben (ps[k++].w): Typ des Felds
-            pTy = tt;
             return true;
         }
         if (t.kind == "index") {
@@ -2710,9 +2708,6 @@ private:
             pIdx = ix;
             pVk = kindOf(tt);
             pTag = tagOf(tt);
-            // Empfänger und Index können selbst einen Ort ausgewertet haben (d[k++] = 1.5 hätte
-            // sonst den Typ von k als Zieltyp): Typ des Elements
-            pTy = tt;
             return true;
         }
         return false;

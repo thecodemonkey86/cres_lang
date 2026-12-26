@@ -2,7 +2,7 @@ id: cgen-tuple-literal-shared
 runtime: native
 fix: c396f4d
 found: combos.py (M59, access shared)
-tests: ch05_ownership/runtime/l112_tuple_literal_shared_element
+tests: ch05_ownership/runtime/l112_tuple_literal_shared_element, ch07_classes/runtime/l45_copy_shared_parts_keep_target
 shows: output
 tool: forms
 cause: A tuple literal did not turn a new object in an element of type shared T into a shared reference; the reference a path through the element holds freed the object.

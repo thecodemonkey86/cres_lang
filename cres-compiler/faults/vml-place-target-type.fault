@@ -3,15 +3,6 @@ runtime: cresi
 fix: c691997
 found: review
 tests: ch08_statements/runtime/l29_update_in_target_index
-shows: output
-tool: alias
+shows: none
 cause: place() set the target type before receiver and index; a k++ in the index overwrote it (d[k++] = 1.5 stored 1).
-
---- cres-compiler/interp/src/compiler/interp/VmLower.cres
-<<<<
-            // der Empfänger kann selbst einen Ort ausgewertet haben (ps[k++].w): Typ des Felds
-            pTy = tt;
-
-====
-
->>>>
+note: Not reinsertable: since M65 the k++ runs in prepare, before place() sets the target type; the second assignment of the type after receiver and index is gone, it changed nothing any more.
