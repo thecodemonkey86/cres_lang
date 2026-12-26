@@ -100,8 +100,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     # All steps together take more than 120 minutes. The job runs in parts with their own bootstrap:
     # tests, tools (debugger, formatter, language server, threads, stack, debug information) and
-    # cache (build cache; on Ubuntu together with the tools). A step without a condition runs in
-    # every part.
+    # cache (build cache; on Ubuntu together with the tools, on Windows in three parts). A step
+    # without a condition runs in every part.
     timeout-minutes: 120
     strategy:
       fail-fast: false
@@ -111,7 +111,9 @@ jobs:
           - { os: ubuntu-24.04, part: tools and cache }
           - { os: windows-2025, part: tests }
           - { os: windows-2025, part: tools }
-          - { os: windows-2025, part: cache }
+          - { os: windows-2025, part: cache-1, options: --part 1 }
+          - { os: windows-2025, part: cache-2, options: --part 2 }
+          - { os: windows-2025, part: cache-3, options: --part 3 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -222,13 +224,13 @@ jobs:
           python .github/scripts/check.py stack
           exit $LASTEXITCODE
       - name: Check the build cache (changes, damaged entries, concurrent builds, size limit, small parts)
-        if: endsWith(matrix.part, 'cache')
+        if: contains(matrix.part, 'cache')
         shell: pwsh
         run: |
           if ($IsWindows) {
             & ./.github/scripts/enter-msvc.ps1
           }
-          python .github/scripts/check.py cache
+          python .github/scripts/check.py cache ${{ matrix.options }}
           exit $LASTEXITCODE
       - name: Install gdb
         if: runner.os == 'Linux' && startsWith(matrix.part, 'tools')

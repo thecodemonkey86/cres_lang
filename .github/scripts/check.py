@@ -13,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import library_check
+import process_tree
 import project_check
 import system_check
 
@@ -3719,10 +3720,56 @@ def cache_program(params):
     return "\n".join(lines), "\n".join(expected)
 
 
-def check_cache(crescc):
+# Conformance tests that check_cache runs with small parts. A program then has about 40 parts, each a
+# start of the C compiler: 46,600 starts for the 568 runtime tests of 26.12.2026, 41 to more than 60
+# minutes on the Windows runner. So the CI spreads them over three jobs (check.py cache --part N).
+CACHE_TESTS = {
+    1: ("ch04_types", "ch06_null_safety", "ch07_classes"),    # 13,700 starts, those of ch04 take longer
+    2: ("ch05_ownership",),    # 15,200, and check_cache_builds
+    3: ("ch08_statements", "ch09_exceptions", "ch10_lambdas"),    # 17,700
+}
+
+
+def check_cache(crescc, part=None, limit=2400.0):
     """Builds with the build cache give the same programs as builds without it (chapter Tools,
     section 8, M30): changes, damaged entries, concurrent builds, builds while entries disappear,
-    the size limit, small parts."""
+    the size limit, C and C++ sources, small parts. part: only this part of the check."""
+    if part in (None, 2):
+        check_cache_builds(crescc)
+    for chapter in sorted(c for p in CACHE_TESTS if part in (None, p) for c in CACHE_TESTS[p]):
+        check_cache_tests(crescc, chapter, limit)
+
+
+def check_cache_tests(crescc, chapter, limit):
+    """Conformance tests of a chapter with very small parts (literals, lambdas and data across parts).
+    limit: seconds for the chapter."""
+    # a virus scanner that still reads a new program must not hide the result behind an error of its own
+    with tempfile.TemporaryDirectory(prefix="cres-cache-", ignore_cleanup_errors=True) as tmp:
+        cache, root = Path(tmp) / "cache", Path(tmp) / "root"
+        shutil.copytree(CONFORMANCE / chapter, root / "conformance" / chapter)
+        tests = len(list((root / "conformance" / chapter / "runtime").iterdir()))
+        scratch = str(Path(tmp) / "tmp")    # a crescc test that is ended leaves its directories behind
+        env = dict(os.environ, CRES_BUILD_CACHE=str(cache), CRES_PART_SIZE="4096", TEMP=scratch, TMP=scratch, TMPDIR=scratch)
+        os.mkdir(scratch)
+        start = time.monotonic()
+        try:
+            code, out, err = process_tree.run_tree([str(crescc), "test", str(root)], cwd=ROOT, env=env, limit=limit)
+        except process_tree.TimeLimit as e:
+            # crescc test prints its results at the end; the programs in the cache show how far it was
+            built = sum(1 for _ in (cache / "p").rglob("*.sum"))
+            raise RuntimeError(
+                f"cache: time limit: the conformance tests of {chapter} with small parts were not finished after {limit:g} s "
+                f"and were ended; {built} of about {2 * tests} programs were built\n"
+                f"output of crescc test: {(e.stdout[-3000:] + e.stderr[-2000:]).strip() or '(none)'}\n"
+                "running at that time:\n  " + "\n  ".join(c[:300] for c in e.running)) from None
+        if code != 0:
+            raise RuntimeError(f"cache: conformance tests of {chapter} with small parts failed: {out[-3000:]}{err[-2000:]}")
+        print(f"cache: conformance tests of {chapter} pass with CRES_PART_SIZE=4096 ({tests} runtime tests, "
+              f"{time.monotonic() - start:.0f} s)")
+
+
+def check_cache_builds(crescc):
+    """The parts of check_cache with programs of its own."""
     import copy
     import random
     project_check.check_switches(crescc)
@@ -3922,20 +3969,7 @@ def check_cache(crescc):
                     raise RuntimeError(f"cache: {command[0]} with CRES_BUILD_CACHE_SIZE={size_text} returned {(code, out, err)!r}")
         print("cache: CRES_BUILD_CACHE=OFF switches it off; a size that is none is an error")
 
-        # 6. conformance tests with very small parts (literals, lambdas and data across parts)
-        # (on the Windows runner this step alone took more than 1800 s in run 50805788769)
-        root = work / "root"
-        for chapter in ("ch04_types", "ch05_ownership", "ch06_null_safety", "ch07_classes",
-                        "ch08_statements", "ch09_exceptions", "ch10_lambdas"):
-            shutil.copytree(CONFORMANCE / chapter, root / "conformance" / chapter)
-        result = subprocess.run([str(crescc), "test", str(root)], cwd=ROOT, input="", encoding="utf-8",
-                                capture_output=True, timeout=3600,
-                                env=dict(os.environ, CRES_BUILD_CACHE=str(cache), CRES_PART_SIZE="4096"))
-        if result.returncode != 0:
-            raise RuntimeError(f"cache: conformance tests with small parts failed: {result.stdout[-3000:]}{result.stderr[-2000:]}")
-        print("cache: conformance tests of chapters 4 to 10 pass with CRES_PART_SIZE=4096")
-
-        # 7. C sources of nativeLibraries (M35, R-15.20): a second build compiles no C source, a
+        # 6. C sources of nativeLibraries (M35, R-15.20): a second build compiles no C source, a
         #    change in one of two sources compiles only that one, a header compiles both; two
         #    libraries with the same symbol give the hint about shared: true
         shutil.rmtree(cache, ignore_errors=True)
@@ -4002,7 +4036,7 @@ def check_cache(crescc):
             raise RuntimeError(f"cache: capp with a shared C library printed {out!r} (exit {code}, {err!r})")
         print("cache: two C libraries with the same symbol: hint about shared: true, and it separates them")
 
-        # 8. C++ sources (M64, R-15.30, R-15.31): the generated guards are cached as well; a new
+        # 7. C++ sources (M64, R-15.30, R-15.31): the generated guards are cached as well; a new
         #    declaration compiles only the calls, another cppStandard all C++ sources
         head = ("name: capp\nversion: 0.1.0\ntype: executable\nmain: src/main.cres\nsources:\n  - src\n"
                 "native: true\nnativeLibraries:\n  - name: cone\n    sources: [native/a.cpp, native/b.c]\n    include: [native/inc]\n")
@@ -4789,8 +4823,16 @@ if __name__ == "__main__":
     parser.add_argument("--only", type=int, action="append", help="lsp-fuzz: run only this sequence (repeatable)")
     parser.add_argument("--projects", type=float, default=0.25,
                         help="lsp-fuzz: share of the sequences in projects with several files (M60)")
+    parser.add_argument("--part", type=int, choices=sorted(CACHE_TESTS), default=None,
+                        help="cache: only this part of the check (the CI runs the parts side by side)")
+    parser.add_argument("--test-limit", type=float, default=2400.0,
+                        help="cache: seconds for the conformance tests of one chapter")
     options = parser.parse_args()
-    if options.check == "lsp-fuzz":
+    # In the CI stdout is a file: without this every line of a step carries the time of its end
+    sys.stdout.reconfigure(line_buffering=True)
+    if options.check == "cache":
+        check_cache(options.compiler.resolve(), options.part, options.test_limit)
+    elif options.check == "lsp-fuzz":
         check_lsp_fuzz(options.compiler.resolve(), options.sequences, options.steps, options.seed, options.jobs,
                        options.max_time, options.keep, options.only, options.projects)
     elif options.check == "dap-fuzz":
