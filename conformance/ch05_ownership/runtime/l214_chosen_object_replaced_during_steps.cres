@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.17, R-8.4, V-2
+// Aussage: R-8.4/q, R-5.17/m
+// Erwartet: Ausgabe "~a2\nnew b\nindex 2\n~a2\nnew c\n~b5\nwritten\nnew d\n~c6\nvalue\nnew e\n~d9\ncompound\nnew f\nbound 1\n~e2\nnew i\ncoalesce 2\n~f2\nnew j\n~i9\nend\n~g2\n~j2"; Exit-Code 0
+// Eine Auswahl am Anfang eines Pfads hält das Objekt, aus dem ihr Wert kommt, bis der Ort benutzt ist. Index, Grenze und
+// Wert ersetzen den Verweis darauf über einen zweiten Halter: Gelesen und geschrieben wird im alten Objekt, das danach endet.
+class K {
+public:
+    string tag;
+    i64[] ns;
+    constructor(string tag) {
+        this.tag = tag;
+        this.ns = [1, 2, 3];
+    }
+    destructor() { print("~" + tag + ns[1].toString()); }
+}
+
+class H {
+public:
+    shared K k = new K("a");
+}
+
+class U {
+public:
+    static i64 swap(shared H h, string tag) {
+        h.k = new K(tag);
+        print("new " + tag);
+        return 1;
+    }
+    static i64 count(Slice<i64> s) { return s.length; }
+}
+
+i32 main(string[] args) {
+    shared H h = new H();
+    shared H other = h;
+    shared H g = new H();
+    g.k = new K("g");
+    shared K? none = null;
+    bool yes = args.length == 0;
+    print("index " + (yes ? h.k : g.k).ns[U::swap(other, "b")].toString());
+    (yes ? h.k : g.k).ns[U::swap(other, "c")] = 5;
+    print("written");
+    (yes ? h.k : g.k).ns[1] = 5 + U::swap(other, "d");
+    print("value");
+    (yes ? h.k : g.k).ns[U::swap(other, "e")] += 7;
+    print("compound");
+    print("bound " + U::count((yes ? h.k : g.k).ns[0..U::swap(other, "f")]).toString());
+    print("coalesce " + (none ?? h.k).ns[U::swap(other, "i")].toString());
+    discard replace(mut (yes ? h.k : g.k).ns[U::swap(other, "j")], 9);
+    print("end");
+    return 0;
+}

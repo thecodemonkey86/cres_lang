@@ -1,0 +1,49 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.9, R-5.17, V-2
+// Aussage: R-5.17/m
+// Erwartet: Ausgabe "index 20\nargument 11\nrange 1\nloop 10\nloop 21\ncount 7"; Exit-Code 0
+// Bei x ?? y mit x null kommt der Wert aus y. Das Objekt, in dem x liegt, ist dann frei, auch wenn der Pfad von x durch
+// ein weiteres geteiltes Objekt führt: Ein zweiter Halter ändert es während Index, Argument, Wert und Schleife.
+class N {
+public:
+    i64[] ns = [1, 2];
+}
+
+class K {
+public:
+    N? maybe = null;
+    N always = new N();
+    i64 count = 0;
+}
+
+class H {
+public:
+    shared K k = new K();
+}
+
+class U {
+public:
+    static i64 bump(shared H h) {
+        h.k.count++;
+        h.k.always = new N();
+        return 1;
+    }
+    static i64 sum(i64[] v, i64 k) { return v[0] + k; }
+}
+
+i32 main(string[] args) {
+    shared H h = new H();
+    shared H other = h;
+    shared H g = new H();
+    g.k.always.ns = [10, 20];
+    print("index " + (h.k.maybe ?? g.k.always).ns[U::bump(other)].toString());
+    print("argument " + U::sum((h.k.maybe ?? g.k.always).ns, U::bump(other)).toString());
+    print("range " + (h.k.maybe ?? g.k.always).ns[0..U::bump(other)].length.toString());
+    (h.k.maybe ?? g.k.always).ns[U::bump(other)] += U::bump(other);
+    for (i64 x : (h.k.maybe ?? g.k.always).ns) {
+        discard U::bump(other);
+        print("loop " + x.toString());
+    }
+    print("count " + h.k.count.toString());
+    return 0;
+}

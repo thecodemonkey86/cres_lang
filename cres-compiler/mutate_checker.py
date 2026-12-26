@@ -229,6 +229,14 @@ def run(cmd, env=None, cwd=None, timeout=900):
         return -1, "TIMEOUT"
 
 
+def fresh_copy(src, dst, *without):
+    """Every run copies sources and tests afresh: a copy left by an earlier run would hide new tests from
+    --retry and changes outside the target files from every build. The times of the files stay, so cargo
+    and the build cache rebuild only what changed."""
+    shutil.rmtree(dst, ignore_errors=True)
+    shutil.copytree(src, dst, ignore=shutil.ignore_patterns(*without))
+
+
 class Worker:
     def __init__(self, impl, base, k, tests):
         self.impl, self.k, self.tests = impl, k, tests
@@ -237,15 +245,13 @@ class Worker:
         if impl == "cresc":
             src = os.path.join(ROOT, "cresc")
             self.copy = os.path.join(self.dir, "cresc")
-            if not os.path.exists(self.copy):
-                shutil.copytree(src, self.copy, ignore=shutil.ignore_patterns("target"))
+            fresh_copy(src, self.copy, "target")
             self.env["CARGO_TARGET_DIR"] = os.path.join(self.dir, "target")
             self.exe = os.path.join(self.dir, "target", "debug", "cresc" + EXE)
         else:
             src = os.path.join(ROOT, "cres-compiler")
             self.copy = os.path.join(self.dir, "cres-compiler")
-            if not os.path.exists(self.copy):
-                shutil.copytree(src, self.copy, ignore=shutil.ignore_patterns("build", "__pycache__", "interp", "tests_c"))
+            fresh_copy(src, self.copy, "build", "__pycache__", "interp", "tests_c")
             self.env["CRES_HOME"] = ROOT
             self.env["CRES_BUILD_CACHE"] = os.path.join(self.dir, "cache")
             self.exe = os.path.join(self.dir, "crescc" + EXE)
@@ -319,26 +325,24 @@ def prepare_tests(base, impl="crescc"):
     """accepted and rejected tests of all chapters; for cresc also the runtime tests of the chapters
     on places and ownership (its interpreter runs them quickly; crescc would build them natively)"""
     d = os.path.join(base, "tests_" + impl)
-    if os.path.exists(d):
-        return d
+    shutil.rmtree(d, ignore_errors=True)
     for ch in sorted(os.listdir(os.path.join(ROOT, "conformance"))):
         kinds = ("rejected", "accepted") + (("runtime",) if impl == "cresc" and ch in RUNTIME_CHAPTERS else ())
         for kind in kinds:
             src = os.path.join(ROOT, "conformance", ch, kind)
             if os.path.isdir(src):
-                shutil.copytree(src, os.path.join(d, "conformance", ch, kind))
+                fresh_copy(src, os.path.join(d, "conformance", ch, kind))
     return d
 
 
 def prepare_runtime_tests(base):
     """the runtime tests of RUNTIME_CHAPTERS, for the third stage of crescc"""
     d = os.path.join(base, "tests_crescc_rt")
-    if os.path.exists(d):
-        return d
+    shutil.rmtree(d, ignore_errors=True)
     for ch in RUNTIME_CHAPTERS:
         src = os.path.join(ROOT, "conformance", ch, "runtime")
         if os.path.isdir(src):
-            shutil.copytree(src, os.path.join(d, "conformance", ch, "runtime"))
+            fresh_copy(src, os.path.join(d, "conformance", ch, "runtime"))
     return d
 
 

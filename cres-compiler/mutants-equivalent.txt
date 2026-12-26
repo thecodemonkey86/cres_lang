@@ -239,3 +239,38 @@ crescc:unfinished:+8:logic:0  # R
 #    hat immer dieselbe Antwort.
 cresc:before_place:+4:logic:0  # S
 crescc:beforePlace:+22:relop:0  # C
+
+# ---- M65: Pfad erst rechnen, dann den Ort bestimmen (VmLower) ----
+# V11: container bestimmt nur noch den Ort: Alles Gerechnete im Pfad hat prepare vorher ausgewertet, und dabei ist
+#      directObj falsch. Zwischen dem Lesen des Behälters und dem Zugriff läuft nichts, was die Variable neu setzt;
+#      ihr Register und eine eigene Sicht sind dasselbe. Umgekehrt ist eine eigene Sicht nur langsamer (r <= 0).
+# V12: store wirkt nur an Ausdrücken, für die der Prüfer eine Übergabe (consumes) oder einen Zieltyp (stores)
+#      vermerkt hat. Der Behälter vor einem Feld oder [ hat keins von beiden.
+# V13: Eine Variable, die ein Lambda ändert, steht in einer Zelle (celled), nie im Register: Was vorher aus ihr
+#      gelesen ist, liegt schon in einem eigenen Register.
+# V14: Eine Runde mehr: Der zusätzliche letzte Eintrag in after wird nie gelesen.
+# V15: Zusätzlich vorgemerkter Verweis (arm) oder zusätzlich gehaltener (scope): checkRefs prüft dasselbe Objekt
+#      noch einmal, das checkRoot schon prüft; prepare setzt capKeep danach ohnehin für alle auf true, und eine
+#      doppelte Wurzel sperrt nur einmal (V5).
+# V16: hasHold ist nur bei einer Auswahl oder einem leihenden Aufruf wahr, sonst merkt pathRefs nichts vor; ohne
+#      hasHold hat hold nichts zu sperren und liefert 0.
+# V17: readTarget bestimmt den Ort nur, wenn das Ziel an einem Aufruf beginnt; dort hat rootOf keine Variable (-1),
+#      und checkRoot prüft nichts, weder lesend noch schreibend.
+vmlower:container:+2:bool-flip:0  # V11
+vmlower:container:+4:relop:0  # V11
+vmlower:container:+5:bool-flip:0  # V12
+vmlower:noteTarget:+4:bool-flip:0  # V15
+vmlower:noteTarget:+4:bool-flip:1  # V15
+vmlower:prepare:+31:logic:0  # V16
+vmlower:prepare:+33:bool-flip:0  # V15
+vmlower:prepare:+33:bool-flip:1  # V15
+vmlower:prepare:+5:relop:0  # V14
+vmlower:prepare:+6:bool-flip:1  # V13
+vmlower:noteTarget:+2:drop-call:0  # V3: Ein geklammertes Ziel ist nie (a?.b), also schon ohne Klammern
+vmlower:prepare:+44:bool-flip:0  # V12
+vmlower:keepValue:+1:bool-flip:0  # V12
+vmlower:readTarget:+7:bool-flip:0  # V12
+vmlower:readTarget:+4:bool-flip:0  # V17
+vmlower:beginTarget:+4:bool-flip:1  # V13
+vmlower:endTarget:+2:bool-flip:0  # V11
+vmlower:endTarget:+6:bool-flip:0  # V11
