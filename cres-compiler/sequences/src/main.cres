@@ -1,0 +1,8 @@
+// M66: Referenzlisten. Jede Zeile hier steht für eine Unterscheidung, die StepRt trifft; die Ausgabe von
+// crescc steps --all steht in expected.txt. Das Programm muss nur zu übersetzen sein.
+i32 main(string[] args) {
+    Reading r = new Reading();
+    Writing w = new Writing();
+    print(r.box.n.toString() + w.box.n.toString());
+    return 0;
+}

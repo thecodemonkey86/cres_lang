@@ -1,0 +1,16 @@
+id: cgen-tuple-target-nullable-type
+runtime: native
+fix: 2026-12-26
+found: a change of the steps that no reference list showed (M66)
+tests: ch08_statements/runtime/l204_tuple_target_converts_for_nullable_variable
+shows: output
+tool: forms
+cause: The checker recorded the type of a variable in a tuple target only for a basic type: a variable f64? kept an f32 as it was, and its text was that of the f32.
+
+--- cres-compiler/front/src/compiler/sema/Checker.cres
+<<<<
+            if (quiet == 0 && x.id >= 0 && x.kind == "name" && findLocal(x.text) >= 0) {
+                setType(x.id, lt);
+            }
+====
+>>>>

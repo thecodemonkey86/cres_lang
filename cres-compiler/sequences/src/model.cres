@@ -1,0 +1,155 @@
+using cres.core.Equatable;
+
+// Klassen, aus denen die Abläufe in den anderen Dateien gebaut sind
+class Item {
+public:
+    import Equatable<Item>;
+    i64 n = 0;
+    string name = "";
+    i64[] numbers = [];
+
+    constructor(i64 n) { this.n = n; }
+
+    copy(Item x) { n = x.n; name = x.name; }
+
+    nodiscard override bool equals(Item x) { return x.n == n; }
+    void set(i64 x) mut { n = x; }
+    i64 sum(i64 a, i64 b) { return n + a + b; }
+    i64 near(Item x, i64 a) { return x.n - n + a; }
+}
+
+class Numbers {
+    import Iterable<i64, i64>;
+public:
+    i64[] v = [1, 2, 3];
+
+    i64 begin() { return 0; }
+    bool done(i64 cursor) { return cursor >= 3; }
+    i64 next(i64 cursor) { return cursor + 1; }
+    ref i64 at(i64 cursor) { return v[cursor]; }
+}
+
+class Box {
+public:
+    shared Numbers numbers = new Numbers();
+    i64 n = 0;
+    f64 d = 0.0;
+    string s = "";
+    Item item = new Item(1);
+    Item? maybe = null;
+    shared Item link = new Item(2);
+    shared Item[] links = [];
+    i64[] ns = [1, 2, 3];
+    Item[] items = [];
+    (i64, string) pair = (1, "a");
+    shared (Item, i64) both = (new Item(3), 1);
+    shared (i64, i64) two = (1, 2);
+    i32 few = 1;
+    i64[3] three = [1, 2, 3];
+    Item[2] couple = [new Item(1), new Item(2)];
+    i64[][] grid = [[1, 2], [3]];
+    string[] names = [];
+    Shape shape = Shape::Dot;
+    shared Shape drawn = Shape::Dot;
+    Func<i64, i64> f = own (i64 x) => x;
+
+    ref Item peek() { return item; }
+    ref mut Item lend() mut { return mut item; }
+    ref mut i64 place() mut { return mut n; }
+    shared (Item, i64) lentBoth() { return both; }
+    ref mut (i64, string) tuple() mut { return mut pair; }
+    ref Item[] all() { return items; }
+    ref mut Item[] open() mut { return mut items; }
+    i64 next() mut { n++; return n; }
+}
+
+enum Shape { Dot, Circle(f64 r, Item at), Named(string s, i64 k), Linked(shared Item x), Counted(shared i64 n) }
+
+class Slot<T> {
+public:
+    T value;
+
+    constructor(own T value) { this.value = value; }
+
+    ref mut T place() mut { return mut value; }
+}
+
+class Watch {
+public:
+    weak Item item;
+    shared Item link;
+    constructor(shared Item x) { item = x; link = x; }
+}
+
+class Holder<T> {
+public:
+    T value;
+    T[] all = [];
+
+    constructor(own T value) { this.value = value; }
+
+    // Was von T abhängt, steht hier so, wie es für jeden Typ gelten muss
+    void general(T x, mut T y, shared Box b) mut {
+        discard Make::read(x, Make::num());
+        discard Make::read(value, 1);
+        discard Make::upAny(mut value, 1);
+        discard Make::upAny(mut y, 1);
+        discard Make::upAny(mut all[0], Make::num());
+        discard Make::reads(all[0..1], Make::num());
+        for (T e : all) { discard Make::read(e, 1); }
+        ref T r = value;
+        ref mut T s = mut all[1];
+    }
+
+    void more(own T x, shared Box b) mut {
+        for (mut T e : mut all) { discard Make::upAny(mut e, 1); }
+        all.push(x);
+    }
+}
+
+class Base {
+public:
+    Item a;
+    f64 d;
+
+    constructor(own Item a, f64 d) { this.a = a; this.d = d; }
+}
+
+class Make {
+public:
+    static i64 one(i64 a, i64 b) { return a + b; }
+    static f64 real(f64 a, f64 b) { return a + b; }
+    static string text(string a, i64 b) { return a; }
+    static i64 view(Item a, i64 b) { return a.n + b; }
+    static i64 own2(own Item a, own Item b) { return a.n + b.n; }
+    static i64 link(shared Item a, i64 b) { return a.n + b; }
+    static i64 pair((i64, string) p, i64 b) { return p.0 + b; }
+    static i64 part(Slice<i64> p, i64 b) { return p.length + b; }
+    static i64 up(mut i64 a, i64 b) { a += b; return a; }
+    static i64 upItem(mut Item a, i64 b) { a.n += b; return b; }
+    static i64 upPair(mut (i64, string) a, i64 b) { a.0 += b; return b; }
+    static i64 upLink(mut shared Item a, i64 b) { a = new Item(b); return b; }
+    static i64 upAny<T>(mut T a, i64 b) { return b; }
+    static T same<T>(own T a) { return a; }
+    static Item item(i64 n) { return new Item(n); }
+    static shared Item shared1(i64 n) { return new Item(n); }
+    static i64 upBoth(mut (Item, i64) a, i64 b) { a.1 += b; return b; }
+    static i64 upShape(mut Shape a, i64 b) { return b; }
+    static i64 upWeak(mut weak Item a, i64 b) { return b; }
+    static i64 weakly(weak Item a, i64 b) { return b; }
+    static i64 two((i64, i64) a, i64 b) { return a.0 + b; }
+    static i64 both(i64[] a, shared Item b) { return b.n; }
+    static i64 each<T : Copyable>(T[] v, Func<T, i64> f) {
+        i64 n = 0;
+        for (shared T x : v) { n += f(x); }
+        return n;
+    }
+    static i64 taken(own Item a, i64 b) { return b; }
+    static i64 ownPair(own (i64, string) p, i64 b) { return p.0 + b; }
+    static i64 ownRun(own Item a, Func<i64> f) { return a.n; }
+    static i64 read<T>(T a, i64 b) { return b; }
+    static i64 reads<T>(Slice<T> a, i64 b) { return b; }
+    static const i64 TOTAL = 3;
+    static i64 num() { return 1; }
+    static i64 run(Func<i64> f) { return f(); }
+}

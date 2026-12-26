@@ -14,6 +14,12 @@ stages; the first stage that differs kills it:
               AddressSanitizer, then 40 seeds of fuzz_lang.py --profile alias (each native under
               AddressSanitizer)
   (M59: placert mutates PlaceRt.cres and checks like vmlower, placert-cgen the same file like cgen)
+  steps    M66: mutates Steps.cres, the steps of an expression that front lists; no code follows them,
+           so the reference lists or the comparison with the generated code have to show the mutant:
+           0. crescc steps for sequences/ against sequences/expected.txt; cresi runs the changed
+              compiler, so nothing is built (--quick: only this stage, the rest is left undecided)
+           1. the native code of the runtime tests of chapters 4 to 10 and 12 (steps.py)
+           2. all inputs of steps.py natively, and the check of the lists (crescc steps --check)
   vmlower  1. the runtime tests of chapters 4 to 10 and 12 in cresi with access checking
               (CRES_CHECK_ACCESS=1)
            2. combos.py with cresi
@@ -48,10 +54,10 @@ functions listed as "light" only if-negate and return-flip) and
   release-order REL <-> RELF, and a loop that runs backwards over a list runs forwards
 
 Usage (from the repository root, MSVC environment):
-  python -X utf8 cres-compiler/mutate_codegen.py --impl vmlower|cgen|placert|placert-cgen --list
+  python -X utf8 cres-compiler/mutate_codegen.py --impl vmlower|cgen|placert|placert-cgen|steps --list
   python -X utf8 cres-compiler/mutate_codegen.py --impl vmlower [--jobs 3] [--only REGEX] [--part K/N]
                                                  [--report FILE] [--max-time SECONDS] [--retry] [--fresh]
-                                                 [--redo]
+                                                 [--redo] [--quick]
 Results go to cres-compiler/build/mutants/<impl>.json (resumable: finished mutants are kept).
 """
 
@@ -71,6 +77,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import mutate_checker as mc  # noqa: E402
+import steps  # noqa: E402
 
 EXE = ".exe" if os.name == "nt" else ""
 
@@ -125,6 +132,17 @@ TARGETS = {
                   "placeStart", "hasRange", "rangeRoots", "pathRefs", "isPathRef", "keepRef", "hasPathRef",
                   "lateCall", "changesVector", "pathStep", "startsPlain", "hasSteps", "plainStep", "isLiteral",
                   "fixedTarget", "forgetRefs", "eachRef", "isArmRoot", "refersIn"],
+    },
+    # M66: der Ablauf je Ausdruck; der Vergleich mit dem erzeugten Code muss den Mutanten zeigen
+    "steps": {
+        "file": "cres-compiler/front/src/compiler/sema/Steps.cres",
+        "as": "steps",
+        "funcs": ["gather", "maybeRef", "ownsTy", "borrowsObject", "placedTy", "lentAt", "effectOf", "hits", "readsOf", "freshAt",
+                  "lendsAt", "holdsRefs", "waitsFor", "failsAt", "placeFails", "operand", "wants", "holds", "addHolds",
+                  "endHolds", "laterIn", "callOp", "builtinMethodOp", "callsBackAt", "argStep", "indexOf", "valueCall",
+                  "lendOperand", "builtinOp", "partsOp", "partLevels", "partSteps", "choiceOp", "commonAt", "binaryOp",
+                  "textLevels", "textSteps", "placeTarget", "assignOp", "puts", "startIsTarget", "tupleTargets", "exchangeWith",
+                  "refOp", "foreachOp", "switchOp", "bindsBorrow"],
     },
 }
 
@@ -287,18 +305,18 @@ class Worker:
         self.restore()
         # der Partner bleibt der heutige Stand
         head = os.path.join(HERE, "build")
-        if kind == "cgen":
+        if kind != "vmlower":
             shutil.copy(os.path.join(head, "cresi" + EXE), self.cresi)
         else:
             shutil.copy(os.path.join(head, "crescc" + EXE), self.crescc)
 
     def build(self):
         crescc = os.path.join(HERE, "build", "crescc" + EXE)
-        out_exe = self.crescc if self.kind == "cgen" else self.cresi
+        out_exe = self.cresi if self.kind == "vmlower" else self.crescc
         if os.path.exists(out_exe):
             os.remove(out_exe)
         env = dict(self.env, CRES_BUILD_CACHE=os.path.join(self.dir, "bcache"))
-        src = self.copy if self.kind == "cgen" else os.path.join(self.copy, "interp")
+        src = os.path.join(self.copy, "interp") if self.kind == "vmlower" else self.copy
         code, out = run([crescc, "build", "--release", "-o", out_exe, src], env)
         return code == 0 and os.path.exists(out_exe), out
 
@@ -313,7 +331,30 @@ class Worker:
         with open(self.file, "w", encoding="utf-8", newline="") as f:
             f.write(self.original)
 
+    def listed(self):
+        """crescc steps for sequences/, run by cresi from the changed sources: ("same" | "stillborn" |
+        "differs", first differences)"""
+        code, out = run([self.cresi, "run", self.copy, "--", "steps", "--all", os.path.join(ROOT, "cresc", "std"),
+                         steps.SEQUENCES], self.env, 600)
+        if re.search(r"^error \S+:\d+:\d+ \[", out, re.M):
+            return "stillborn", []
+        if code != 0:
+            return "differs", [ln.strip() for ln in out.strip().splitlines()][-2:]
+        diff = [ln for ln in steps.compare_list(out) if re.match(r"[-+][^-+]", ln)]
+        return ("differs" if diff else "same"), diff[:2]
+
+    def steps(self, args):
+        """steps.py with the changed crescc: (exit code, first differences)"""
+        code, out = run([sys.executable, "-X", "utf8", os.path.join(HERE, "steps.py"), "--tools", self.dir, "-j", "8"] + args,
+                        self.env, 3600)
+        return code, [ln.strip() for ln in out.splitlines() if re.search(r"^ +\d+ \[|exit code|Error", ln)][:3]
+
     def tests(self, chapters, sanitize=False):
+        if self.kind == "steps":
+            if sanitize:
+                return 0, []
+            code, bad = self.steps(["native", "--only", "conformance/(" + "|".join(chapters) + ")/"])
+            return (code if code >= 0 else -1), bad
         env = dict(self.env)
         for attempt in range(2):
             tree = test_tree(os.path.join(self.dir, "tests_asan" if sanitize else "tests"), chapters)
@@ -356,6 +397,8 @@ class Worker:
         return failed, bad
 
     def combos(self):
+        if self.kind == "steps":
+            return self.steps(["native", "check"])
         impls = "native,release" if self.kind == "cgen" else "cresi"
         code, out = run([sys.executable, "-X", "utf8", os.path.join(HERE, "combos.py"), "--crescc", self.crescc,
                          "--impls", impls, "--jobs", "8"], self.env)
@@ -363,6 +406,8 @@ class Worker:
         return code, tail
 
     def fuzz(self):
+        if self.kind == "steps":
+            return 0, []
         native = ["--native", "1", "--sanitize", "address", "--seeds", "40"] if self.kind == "cgen" \
             else ["--native", "0", "--seeds", "100"]
         code, out = run([sys.executable, "-X", "utf8", os.path.join(HERE, "fuzz_lang.py"), "--profile", "alias",
@@ -413,6 +458,7 @@ def main():
     ap.add_argument("--fresh", action="store_true", help="forget earlier results")
     ap.add_argument("--retry", action="store_true", help="run the survivors of earlier runs again (after new tests)")
     ap.add_argument("--redo", action="store_true", help="run the chosen mutants (--only, --part) again, whatever their result")
+    ap.add_argument("--quick", action="store_true", help="steps: only the reference lists; what they do not show stays inconclusive")
     ap.add_argument("--max-time", type=float, default=0, help="start no further mutant after this many seconds, counted from the start with the baseline")
     ap.add_argument("--trust-listed", action="store_true",
                     help="do not run mutants listed with a reason in mutants-equivalent.txt (no STALE check for them)")
@@ -467,6 +513,12 @@ def main():
     base = Baseline(a.impl, a.work)
     if todo:
         def ready(w):
+            if w.kind == "steps":
+                state, diff = w.listed()
+                if state != "same":
+                    return f"baseline: the reference lists are not as expected: {state} {diff}"
+                if a.quick:
+                    return ""
             ok, out = w.build()
             if not ok:
                 return f"baseline does not build:\n{out[-2000:]}"
@@ -477,8 +529,10 @@ def main():
         if errors:
             print(errors[0], file=sys.stderr)
             return 2
-        base.take(workers[0])
-        code, tail = workers[0].combos()
+        code, tail = 0, []
+        if not a.quick:
+            base.take(workers[0])
+            code, tail = workers[0].combos()
         if code != 0:
             print(f"baseline: combos ends with {code}: {tail}", file=sys.stderr)
             return 2
@@ -486,6 +540,14 @@ def main():
     def one(w, m):
         w.apply(m)
         try:
+            if w.kind == "steps":
+                state, diff = w.listed()
+                if state == "stillborn":
+                    return {"status": "stillborn"}
+                if state == "differs":
+                    return {"status": "killed", "by": "list", "example": diff}
+                if a.quick:
+                    return {"status": "inconclusive", "by": "list"}
             ok, out = w.build()
             if not ok:
                 return {"status": "stillborn"}

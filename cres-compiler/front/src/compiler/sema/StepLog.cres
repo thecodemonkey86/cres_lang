@@ -1,0 +1,554 @@
+// M66, Stufe 1 (Schattenbetrieb): Vergleicht, was ein Backend für eine Operation wirklich tut, mit
+// ihrem Ablauf aus StepRt. Die Backends erzeugen ihren Code wie bisher; eingeschaltet (watching)
+// melden sie dazu, welchen Operanden sie wann auswerten (ran), woraus der Befehl ihn am Ende nimmt
+// (used), was sie sperren (locked, unlocked), was wartet (waits), wann der Ort feststeht (placed) und was
+// zurückgeht (backed). Gemeldet wird, was der erzeugte Code enthält, nicht, was entschieden wurde:
+// Eine falsche Entscheidung soll hier auffallen. Ein Unterschied steht mit seiner Stelle in der Ausgabe.
+package compiler.sema;
+
+using cres.collections.Set;
+using cres.env.Env;
+using cres.io.Console;
+using cres.io.File;
+using compiler.syntax.Node;
+using compiler.project.Workspace;
+using compiler.project.SourceFile;
+
+// Was für eine Operation gemeldet ist
+export class StepFrame {
+public:
+    Sequence seq;
+    // Teile des Pfads, den die Operation bestimmt: Sie haben keinen eigenen Rahmen
+    i64[] path = [];
+    // Vergleicht nur, wenn die Operation bis zu ihrem Befehl gekommen ist (called)
+    i64 callAt = -1;
+    i64 clock = 0;
+    i64[] ranNode = [];
+    i64[] ranAt = [];
+    i64[] useNode = [];
+    i64[] useAt = [];
+    i64[] useReads = [];
+    string[] useNum = [];
+    i64[] lockNode = [];
+    i64[] lockAt = [];
+    i64[] lockEnd = [];
+    i64[] lockKey = [];
+    bool[] lockWrite = [];
+    bool[] lockBlock = [];
+    bool[] lockKeep = [];
+    i64[] backNode = [];
+    i64[] backAt = [];
+    i64[] waitNode = [];
+    i64[] waitAt = [];
+    i64[] placeNode = [];
+    i64[] placeAt = [];
+    i64[] putNode = [];
+    i64[] putAt = [];
+    // CGen: der C-Ausdruck jedes ausgewerteten Teils mit seinem Typ und dem, was eine Sicht darauf liest; und
+    // die Zeilen, die nach dem Aufruf einen Endwert zurückschreiben ("": Der Aufgerufene schreibt am Ort selbst)
+    i64[] valNode = [];
+    string[] valText = [];
+    i64[] valTy = [];
+    i64[] valReads = [];
+    i64[] lineNode = [];
+    string[] lineText = [];
+
+    constructor(own Sequence seq) {
+        this.seq = seq;
+    }
+
+    i64 tick() mut {
+        clock++;
+        return clock;
+    }
+
+    static i64 find(i64[] list, i64 x) {
+        for (i64 i = 0; i < list.length; i++) {
+            if (list[i] == x) {
+                return i;
+            }
+        }
+        return -1;
+    }
+}
+
+export abstract class StepWatch : StepRt {
+protected:
+    bool watching = false;
+    StepFrame[] frames = [];
+
+public:
+    // CRES_STEPS: 1 bricht beim ersten Unterschied ab, sonst der Name einer Datei, an die jeder
+    // angehängt wird. Ohne sie entsteht nichts davon, und der Code ist in jedem Fall derselbe
+    static bool wanted() {
+        string mode = Env::get("CRES_STEPS") ?? "";
+        return mode != "" && mode != "0";
+    }
+
+    static void setup(mut Checker c, Workspace ws) {
+        string mode = Env::get("CRES_STEPS") ?? "";
+        if (!StepWatch::wanted()) {
+            return;
+        }
+        c.stepMode = mode;
+        for (SourceFile f : ws.files) {
+            c.stepFiles.push(f.path);
+        }
+    }
+
+protected:
+    // verglichene Operationen (Node.id), für die Vollständigkeit
+    Set<i64> compared = new Set<i64>();
+    // Schalter und Dateinamen (Checker.stepMode, Checker.stepFiles)
+    abstract string stepMode() mut;
+    abstract string stepFile() mut;
+    abstract string stepName() mut;
+
+    // Beginnt die Operation e; false: Sie hat keinen eigenen Rahmen
+    bool openStep(Node e) mut {
+        if (!watching) {
+            return false;
+        }
+        i64 id = StepRt::bareId(e);
+        i64 top = frames.length - 1;
+        if (top >= 0 && (frames[top].seq.node == id || StepFrame::find(frames[top].path, id) >= 0)) {
+            return false;
+        }
+        Sequence s = sequence(e);
+        for (string x : StepCheck::check(s)) {
+            report(s.line, s.col, e.kind, x);
+        }
+        StepFrame f = new StepFrame(s);
+        f.path = framePath(e);
+        frames.push(f);
+        return true;
+    }
+
+    // Knoten auf dem Pfad, den die Operation e bestimmt: Sie sind keine eigenen Operationen
+    i64[] framePath(Node e) mut {
+        i64[] out = [];
+        string k = e.kind;
+        if (PlaceRt::pathStep(e)) {
+            pathNodes(e, mut out);
+        } else if (k == "assign" || k == "postinc" || k == "postdec" || k == "unary") {
+            targetNodes(e.kids[0], mut out);
+        } else if (k == "call") {
+            Target? t = targetAt(e);
+            if (t != null && t.kind == TargetKind::Builtin && (t.name == "take" || t.name == "replace")) {
+                targetNodes(e.kids[1].kids[0].kids[0], mut out);
+            }
+        }
+        return out;
+    }
+
+    void targetNodes(Node t, mut i64[] out) mut {
+        if (t.kind == "tuple") {
+            for (Node x : t.kids) {
+                targetNodes(x, mut out);
+            }
+        } else {
+            pathNodes(t, mut out);
+        }
+    }
+
+    // Knoten auf dem Pfad e, die nur den Ort bilden. Ein Text vor einem Index ist ein Operand
+    void pathNodes(Node e, mut i64[] out) mut {
+        if (!PlaceRt::pathStep(e)) {
+            return;
+        }
+        out.push(e.id);
+        if (e.kind == "index") {
+            i64 t = tyAt(e.kids[0]);
+            if (stringTy(t)) {
+                return;
+            }
+        }
+        pathNodes(e.kids[0], mut out);
+    }
+
+    // Beendet die Operation, die openStep begonnen hat, und vergleicht sie
+    void closeStep(bool opened) mut {
+        if (!opened) {
+            return;
+        }
+        StepFrame f = frames.pop();
+        if (f.callAt >= 0) {
+            compared.add(f.seq.node);
+            compare(f);
+        } else if (!f.seq.none && !f.seq.simple) {
+            Step whole = new Step(StepKind::Call, f.seq.node, f.seq.line, f.seq.col);
+            differ(f, whole, "is not reported");
+        }
+    }
+
+    // ---- Meldungen, immer an die innerste Operation
+
+    void ran(Node e) mut {
+        i64 top = frames.length - 1;
+        if (top < 0) {
+            return;
+        }
+        i64 at = frames[top].tick();
+        frames[top].ranNode.push(StepRt::bareId(e));
+        frames[top].ranAt.push(at);
+    }
+
+    void used(Node e, i64 reads, string num) mut {
+        i64 id = StepRt::bareId(e);
+        usedId(id, reads, num);
+    }
+
+    void usedId(i64 id, i64 reads, string num) mut {
+        i64 top = frames.length - 1;
+        if (top < 0) {
+            return;
+        }
+        i64 at = frames[top].tick();
+        frames[top].useNode.push(id);
+        frames[top].useAt.push(at);
+        frames[top].useReads.push(reads);
+        frames[top].useNum.push(num);
+    }
+
+    // Ein Teil, den nicht die Auswertung selbst meldet; hat sie es doch getan, zählt das
+    void ranOnce(Node e) mut {
+        i64 top = frames.length - 1;
+        i64 id = StepRt::bareId(e);
+        if (top >= 0 && StepFrame::find(frames[top].ranNode, id) < 0) {
+            ran(e);
+        }
+    }
+
+    // Der Befehl der Operation läuft
+    void called() mut {
+        i64 top = frames.length - 1;
+        if (top >= 0) {
+            i64 at = frames[top].tick();
+            frames[top].callAt = at;
+        }
+    }
+
+    // Sperre über den Verweis oder die Variable id; key: womit unlocked sie beendet. id -2: Der Befehl findet
+    // dort kein Objekt (ein kopierbarer Wert, vor dem shared nichts ändert, R-4.52) und tut nichts
+    void locked(i64 id, bool write, bool block, bool keep, i64 key) mut {
+        i64 top = frames.length - 1;
+        if (top < 0 || id == -2) {
+            return;
+        }
+        i64 at = frames[top].tick();
+        frames[top].lockNode.push(id);
+        frames[top].lockAt.push(at);
+        frames[top].lockEnd.push(-1);
+        frames[top].lockKey.push(key);
+        frames[top].lockWrite.push(write);
+        frames[top].lockBlock.push(block);
+        frames[top].lockKeep.push(keep);
+    }
+
+    void unlocked(i64 key) mut {
+        i64 top = frames.length - 1;
+        if (top < 0) {
+            return;
+        }
+        for (i64 i = frames[top].lockKey.length - 1; i >= 0; i--) {
+            if (frames[top].lockKey[i] == key && frames[top].lockEnd[i] < 0 && !frames[top].lockBlock[i]) {
+                i64 at = frames[top].tick();
+                frames[top].lockEnd[i] = at;
+                return;
+            }
+        }
+    }
+
+    // Der eigene Wert von e wartet auf seine Übergabe: Ein Abbruch gibt ihn frei
+    void waits(Node e) mut {
+        i64 id = StepRt::bareId(e);
+        waitsId(id);
+    }
+
+    void waitsId(i64 id) mut {
+        i64 top = frames.length - 1;
+        if (top >= 0) {
+            i64 at = frames[top].tick();
+            frames[top].waitNode.push(id);
+            frames[top].waitAt.push(at);
+        }
+    }
+
+    // Der Teil id geht bei einem Abbruch doch verloren
+    void lostId(i64 id) mut {
+        i64 top = frames.length - 1;
+        i64 w = top >= 0 ? StepFrame::find(frames[top].waitNode, id) : -1;
+        if (w >= 0) {
+            frames[top].waitNode[w] = -1;
+        }
+    }
+
+    void placed(Node e) mut {
+        i64 top = frames.length - 1;
+        if (top >= 0) {
+            i64 at = frames[top].tick();
+            frames[top].placeNode.push(StepRt::bareId(e));
+            frames[top].placeAt.push(at);
+        }
+    }
+
+    void put(Node e) mut {
+        i64 top = frames.length - 1;
+        if (top >= 0) {
+            i64 at = frames[top].tick();
+            frames[top].putNode.push(StepRt::bareId(e));
+            frames[top].putAt.push(at);
+        }
+    }
+
+    void backed(i64 id) mut {
+        i64 top = frames.length - 1;
+        if (top >= 0) {
+            i64 at = frames[top].tick();
+            frames[top].backNode.push(id);
+            frames[top].backAt.push(at);
+        }
+    }
+
+    // ---- Vergleich
+
+    void differ(StepFrame f, Step s, string what) mut {
+        i32 line = s.line > 0 ? s.line : f.seq.line;
+        i32 col = s.line > 0 && s.col > 0 ? s.col : f.seq.col;
+        report(line, col, f.seq.kind, what);
+    }
+
+    void report(i32 line, i32 col, string op, string what) mut {
+        string text = stepFile() + ":" + line.toString() + ":" + col.toString() + ": [" + stepName() + " " + op + "] " + what;
+        string mode = stepMode();
+        if (mode == "1") {
+            Console::error("Steps differ: " + text);
+            fail("The generated code does not follow the steps of the front end");
+        }
+        File::appendText(mode, text + "\n");
+    }
+
+    void compare(StepFrame f) mut {
+        ref Step[] steps = f.seq.steps;
+        bool[] seen = [];
+        for (i64 x : f.lockNode) {
+            seen.push(false);
+        }
+        for (i64 i = 0; i < steps.length; i++) {
+            ref Step s = steps[i];
+            if (s.kind == StepKind::Value) {
+                checkValue(f, s);
+                if (s.waits) {
+                    checkWait(f, s, i);
+                }
+            } else if (s.kind == StepKind::Hold) {
+                checkHold(f, s, i, mut seen);
+            } else if (s.kind == StepKind::Convert && steps[s.of[0]].node != s.node) {
+                // die Schleifenvariable oder ein Teil eines Tupelziels: Seinen Wert liefert ein anderer Schritt
+                i64 u = StepFrame::find(f.useNode, s.node);
+                if (u < 0) {
+                    differ(f, s, "conversion to " + s.want + " is not reported");
+                } else if (f.useNum[u] != s.want && f.useNum[u] != "~") {
+                    differ(f, s, "value has the type " + (f.useNum[u] == "" ? "unknown" : f.useNum[u]) + " instead of " + s.want);
+                }
+            } else if (s.kind == StepKind::Write && s.want != "") {
+                i64 u = StepFrame::find(f.useNode, s.node);
+                if (u >= 0 && f.useNum[u] != s.want && f.useNum[u] != "~") {
+                    differ(f, s, "value has the type " + (f.useNum[u] == "" ? "unknown" : f.useNum[u]) + " instead of " + s.want);
+                }
+            } else if (s.kind == StepKind::Back) {
+                i64 b = StepFrame::find(f.backNode, s.node);
+                if (b < 0) {
+                    differ(f, s, "final value is not written back");
+                } else if (f.backAt[b] < f.callAt) {
+                    differ(f, s, "final value is written back before the call");
+                }
+            } else if (s.kind == StepKind::Place && s.write) {
+                checkPlace(f, s);
+            } else if (s.kind == StepKind::Choice) {
+                for (Step a : s.yes) {
+                    if (a.kind == StepKind::Value) {
+                        checkValue(f, a);
+                    }
+                }
+                for (Step a : s.no) {
+                    if (a.kind == StepKind::Value) {
+                        checkValue(f, a);
+                    }
+                }
+            }
+        }
+        Step whole = new Step(StepKind::Call, f.seq.node, f.seq.line, f.seq.col);
+        for (i64 i = 0; i < seen.length; i++) {
+            // Bei switch sperrt jeder Zweig für sich, der etwas ausleiht
+            if (!seen[i] && !(f.seq.kind == "switch" && StepWatch::holdsNode(steps, f.lockNode[i]))) {
+                differ(f, whole, "locks " + f.lockNode[i].toString() + (f.lockWrite[i] ? " for writing" : "") + ", which the steps do not hold");
+            }
+        }
+        i64 backs = 0;
+        for (Step s : steps) {
+            if (s.kind == StepKind::Back) {
+                backs++;
+            }
+        }
+        if (f.backNode.length > backs) {
+            differ(f, whole, "writes back " + f.backNode.length.toString() + " values instead of " + backs.toString());
+        }
+    }
+
+    // R-9.11: Ein eigener Wert wartet, bevor der nächste Schritt läuft, der fehlschlagen kann
+    void checkWait(StepFrame f, Step s, i64 at) mut {
+        i64 w = StepFrame::find(f.waitNode, s.node);
+        ref Step[] steps = f.seq.steps;
+        for (i64 i = at + 1; i < steps.length; i++) {
+            if (!steps[i].fails || steps[i].nested) {
+                continue;
+            }
+            bool value = steps[i].kind == StepKind::Value;
+            i64 r = StepFrame::find(value ? f.ranNode : f.placeNode, steps[i].node);
+            if (w < 0 || (r >= 0 && f.waitAt[w] > (value ? f.ranAt[r] : f.placeAt[r]))) {
+                differ(f, s, "the own value of operand " + s.ord.toString() + " is lost if " + (value ? "operand " + steps[i].ord.toString() : "the place") + " fails");
+            }
+            return;
+        }
+    }
+
+    void checkValue(StepFrame f, Step s) mut {
+        i64 r = StepFrame::find(f.ranNode, s.node);
+        if (!s.nested && r >= 0) {
+            i64 at = f.ranAt[r];
+            // Zwei Operanden dürfen nur tauschen, wenn keiner den anderen beeinflussen kann
+            for (Step o : f.seq.steps) {
+                if (o.kind != StepKind::Value || o.nested || o.ord >= s.ord || o.ord < 0) {
+                    continue;
+                }
+                i64 q = StepFrame::find(f.ranNode, o.node);
+                if (q >= 0 && f.ranAt[q] > at
+                    && ((o.changes > 0 && s.changes > 0) || StepRt::hits(o.reads, s.changes) || StepRt::hits(s.reads, o.changes))) {
+                    differ(f, s, "operand " + s.ord.toString() + " is evaluated before operand " + o.ord.toString());
+                }
+            }
+            // Ohne Wirkung und ohne Änderung dazwischen ist zweimal dasselbe
+            bool once = s.changes > 0 || StepRt::hits(s.reads, s.later);
+            for (i64 i = r + 1; i < f.ranNode.length && once; i++) {
+                if (f.ranNode[i] == s.node) {
+                    differ(f, s, "operand " + s.ord.toString() + " is evaluated twice");
+                    break;
+                }
+            }
+        } else if (!s.nested && s.changes > 0) {
+            differ(f, s, "operand " + s.ord.toString() + " is not reported");
+        }
+        // Der letzte Gebrauch zählt: Der Index eines mut-Arguments dient erst dem Lesen, dann dem Schreiben
+        i64 u = -1;
+        for (i64 i = 0; i < f.useNode.length; i++) {
+            if (f.useNode[i] == s.node) {
+                u = i;
+            }
+        }
+        if (u < 0) {
+            if ((s.plain && !s.guarded && StepRt::hits(s.reads, s.later)) || (s.want != "" && s.want != s.has)) {
+                differ(f, s, "use of operand " + s.ord.toString() + " is not reported");
+            }
+            return;
+        }
+        if (s.plain && !s.guarded && StepRt::hits(f.useReads[u], s.later)) {
+            differ(f, s, "operand " + s.ord.toString() + " still reads " + (f.useReads[u] == 1 ? "a variable" : "a place") + " that a later step can change");
+        }
+        string num = f.useNum[u];
+        if (s.want != "" && num != s.want && num != "~") {
+            differ(f, s, "operand " + s.ord.toString() + " is used as " + (num == "" ? "an unknown type" : num) + " instead of " + s.want);
+        }
+    }
+
+    static bool holdsNode(Step[] steps, i64 node) {
+        for (Step s : steps) {
+            if (s.kind == StepKind::Hold && s.node == node) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void checkHold(StepFrame f, Step h, i64 at, mut bool[] seen) mut {
+        string what = h.root ? "variable" : "reference";
+        i64 l = -1;
+        for (i64 i = 0; i < f.lockNode.length; i++) {
+            if (l < 0 && !seen[i] && f.lockNode[i] == h.node && f.lockWrite[i] == h.write) {
+                l = i;
+            }
+        }
+        if (l < 0) {
+            for (i64 i = 0; i < f.lockNode.length; i++) {
+                if (l < 0 && !seen[i] && f.lockNode[i] == h.node) {
+                    l = i;
+                }
+            }
+            if (l < 0 && h.idle) {
+                return;
+            }
+            if (l < 0) {
+                differ(f, h, what + " " + h.node.toString() + " is not locked" + (h.write ? " for writing" : ""));
+                return;
+            }
+            differ(f, h, what + (h.write ? " is locked for reading only" : " is locked for writing"));
+        }
+        seen[l] = true;
+        if (h.keep && !f.lockKeep[l]) {
+            differ(f, h, what + " is not kept, although its holder can change");
+        }
+        if (h.block != f.lockBlock[l]) {
+            differ(f, h, what + (h.block ? " is not locked until the end of the block" : " is locked until the end of the block"));
+        }
+        // Die Sperre beginnt, bevor der nächste Operand läuft, und endet nicht vor dem Befehl
+        ref Step[] steps = f.seq.steps;
+        for (i64 i = at + 1; i < steps.length; i++) {
+            if (steps[i].kind == StepKind::Value && !steps[i].nested && steps[i].changes > 0) {
+                i64 r = StepFrame::find(f.ranNode, steps[i].node);
+                if (r >= 0 && f.ranAt[r] < f.lockAt[l]) {
+                    differ(f, h, what + " is locked only after a later operand");
+                }
+                break;
+            }
+        }
+        if (!h.block && h.until >= 0 && h.until < steps.length) {
+            StepKind end = steps[h.until].kind;
+            i64 stop = end == StepKind::Call || end == StepKind::Back ? f.callAt : 0;
+            if (end == StepKind::Value) {
+                i64 r = StepFrame::find(f.ranNode, steps[h.until].node);
+                stop = r < 0 ? 0 : f.ranAt[r];
+            }
+            if (f.lockEnd[l] >= 0 && f.lockEnd[l] < stop) {
+                differ(f, h, what + " is unlocked too early");
+            }
+        }
+    }
+
+    // Der Ort steht erst fest, wenn alles gerechnet ist, und geschrieben wird danach
+    void checkPlace(StepFrame f, Step s) mut {
+        i64 p = StepFrame::find(f.placeNode, s.node);
+        i64 w = StepFrame::find(f.putNode, s.node);
+        // Eine eingebaute Methode schreibt selbst (V-1: Sie verlangt ein freies Objekt)
+        bool writes = false;
+        for (Step x : f.seq.steps) {
+            writes = writes || (x.kind == StepKind::Write && x.node == s.node);
+        }
+        if (p < 0 || (w < 0 && writes)) {
+            differ(f, s, p < 0 ? "place is not reported" : "write is not reported");
+            return;
+        }
+        if (writes && f.putAt[w] < f.placeAt[p]) {
+            differ(f, s, "written before the place is determined");
+        }
+        for (i64 x : s.of) {
+            if (s.early) {
+                break;
+            }
+            ref Step v = f.seq.steps[x];
+            i64 r = StepFrame::find(f.ranNode, v.node);
+            if (r >= 0 && f.ranAt[r] > f.placeAt[p]) {
+                differ(f, s, "place is determined before operand " + v.ord.toString());
+            }
+        }
+    }
+}

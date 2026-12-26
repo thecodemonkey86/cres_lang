@@ -1,0 +1,15 @@
+id: vml-loop-nullable-type
+runtime: cresi
+fix: 2026-12-26
+found: comparison of the generated code with the steps of the front end (M66)
+tests: ch08_statements/runtime/l203_nullable_loop_variable_of_wider_type
+shows: output
+tool: forms
+cause: A loop variable of type T? took an element of a narrower number type unchanged, so the value kept the type of the element.
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+        if (ik == Vk::V && !byMut && Tag::isNum(itag) && tagOf(et) != itag) {
+====
+        if (false && ik == Vk::V && !byMut && Tag::isNum(itag) && tagOf(et) != itag) {
+>>>>

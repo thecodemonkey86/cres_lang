@@ -1,0 +1,32 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.19, R-4.35, R-4.6
+// Erwartet: Ausgabe "0.10000000149011612 2147483648\n0.10000000149011612 0.10000000149011612\n0.10000000149011612 0.5\n0.10000000149011612 true"; Exit-Code 0
+// Ein Tupelziel nimmt jeden Wert im Typ des Ziels auf, auch wenn es eine Variable vom Typ T? ist: Ihr Wert
+// druckt und rechnet danach wie der einer einfachen Zuweisung.
+class M {
+public:
+    f64? d = null;
+    shared f64 e = 0.0;
+
+    void run(f32 f, i32 k) mut {
+        f64? t = 1.0;
+        i64? w = 11;
+        (t, w) = (f, k);
+        w = (w ?? 0) + 1;
+        print((t ?? 0.0).toString() + " " + (w ?? 0).toString());
+        f64? u = null;
+        (u, d) = (f, f);
+        print((u ?? 0.0).toString() + " " + (d ?? 0.0).toString());
+        (e, d) = (f, null);
+        print(e.toString() + " " + (d ?? 0.5).toString());
+        f64?[] v = [null];
+        (v[0], w) = (f, null);
+        print((v[0] ?? 0.0).toString() + " " + (w == null).toString());
+    }
+}
+
+i32 main(string[] args) {
+    M m = new M();
+    m.run(0.1, 2147483647);
+    return 0;
+}

@@ -720,6 +720,45 @@ public:
     static i64 inc(mut i64 a) { a = a + 1; return a; }
     static string more(mut string a) { a = a + "m"; return "y"; }
 }""",
+    # Schleife über einen Typ-Parameter in allgemeinem Code (cgen-iterable-type-parameter)
+    "Ip": """class IpRange {
+    import MutIterable<i64, i64>;
+public:
+    i64[] v;
+    constructor(own i64[] v) { this.v = v; }
+    i64 begin() { return 0; }
+    bool done(i64 cursor) { return cursor >= v.length; }
+    i64 next(i64 cursor) { return cursor + 1; }
+    ref i64 at(i64 cursor) { return v[cursor]; }
+    ref mut i64 atMut(i64 cursor) mut { return mut v[cursor]; }
+}
+
+abstract class IpBase {
+public:
+    abstract i64 sum<C : Iterable<i64, i64>>(C c);
+    abstract void bump<C : MutIterable<i64, i64>>(mut C c, i64 by);
+    virtual string all<T, C : Iterable<T, i64>>(C c, Func<T, string> f) {
+        string s = "";
+        for (T x : c) { s += " " + f(x); }
+        return s;
+    }
+}
+
+class IpOne : IpBase {
+public:
+    override i64 sum<C : Iterable<i64, i64>>(C c) { i64 s = 0; for (i64 x : c) { s += x; } return s; }
+    override void bump<C : MutIterable<i64, i64>>(mut C c, i64 by) { for (mut i64 x : mut c) { x += by; } }
+}
+
+class IpTwo : IpOne {
+public:
+    override i64 sum<C : Iterable<i64, i64>>(C c) { i64 s = 0; for (i64 x : c) { if (x > 5) { break; } s = s * 2 + x; } return s; }
+    override string all<T, C : Iterable<T, i64>>(C c, Func<T, string> f) {
+        string s = "";
+        for (T x : c) { if (s != "") { s += ","; } s += f(x); }
+        return s;
+    }
+}""",
     "Wd": """class Wd {
 public:
     static f64 half(f64 x) { return x / 2.0; }
@@ -1374,7 +1413,7 @@ public:
         s, c = self.fresh("s"), self.fresh("c")
         use = {"f64": "(x / 4.0).toString()", "f64?": "Wd::quarter(x)", "i64": "(x * 1000000000).toString()", "i64?": "Fm::so(x)"}
         out = [f'string {s} = "";']
-        w = self.r(0, 6)
+        w = self.r(0, 8)
         n = self.r(1, 3)
         items = ", ".join(lit() for _ in range(n))
         if w < 2:
@@ -1393,9 +1432,52 @@ public:
                     f'for (({t} x, {t2} y) : {c}) {{ {s} += " " + {use[t]} + " " + {use[t2].replace("(x", "(y")}; }}']
         elif w == 5:
             out += [f"{el}[{n}] {c} = [{items}];", f'for ({t} x : {c}) {{ {s} += " " + {use[t]}; }}']
+        elif w in (6, 7):
+            # vml-loop-nullable-type: das Element ist selbst nullbar. Wd::quarter und Fm::so wandeln beim Aufruf
+            # selbst um; nur der Text der Variablen zeigt ihren Zahlentyp, und nur bei einem Bruch wie 0.1
+            t, last = self.pick(*[x for x in wide if x.endswith("?")]), lit()
+            shown = self.pick(use[t], '(x == null ? "null" : x.toString())')
+            if w == 7:
+                el, t, last, shown = "f32", "f64?", f"{self.r(0, 9)}.1", '(x == null ? "null" : x.toString())'
+                lit = lambda: f"{self.r(0, 9)}.{self.pick('5', '3', '7')}"
+            lits = ", ".join(self.pick("null", lit(), lit()) for _ in range(n)) + ", " + last
+            out += [f"{el}?[] {c} = [{lits}];", f'for ({t} x : {c}) {{ {s} += " " + {shown}; }}']
         else:
             out += [f"{el}[] {c} = [{items}];", f'for ({t} x : {c}) {{ {t} y = x; Fm::run(() => {{ {s} += " " + {use[t].replace("(x", "(y")}; }}); }}']
         return out + [self.out(s)]
+
+    def blk_iterable_parameter(self):
+        """A loop over a value whose type is a type parameter with the bound Iterable or MutIterable, in the
+        general code that a virtual method runs (R-13.10)."""
+        self.need("Ip")
+        b, c = self.fresh("b"), self.fresh("c")
+        out = [f"IpBase[] {b} = [new IpOne(), new IpTwo()];", f"IpRange {c} = new IpRange([{', '.join(str(self.r(0, 9)) for _ in range(self.r(1, 4)))}]);"]
+        for _ in range(self.r(2, 4)):
+            k = self.r(0, 1)
+            out += self.pick([self.out(f"{b}[{k}].sum({c}).toString()")], [f"{b}[{k}].bump(mut {c}, {self.r(1, 5)});", self.out(f"{c}.v[0].toString()")],
+                             [self.out(f"{b}[{k}].all({c}, (i64 x) => (x * 3).toString())")], [self.out(f"{b}[{k}].sum(new IpRange([{self.r(0, 9)}, 2])).toString()")])
+        if self.chance(0.4):
+            self.need("Set")
+            s = self.fresh("s")
+            out += [f"Set<string> {s} = new Set<string>();", f"{s}.add({self.txt()});", f'{s}.add("k");', self.out(f"{b}[{self.r(0, 1)}].all({s}, (string x) => x + x.length.toString())")]
+        return out
+
+    def blk_shared_number(self):
+        """A variable or element of type shared i64 or shared f64 takes a narrower number in its own type
+        (R-4.52), and so does a variable of type T? as a tuple target (R-8.19): what follows computes in it."""
+        k, g, z, w = self.fresh("k"), self.fresh("g"), self.fresh("z"), self.fresh("w")
+        out = [f"i32 {k} = 2147483647 - {self.r(0, 1)};", f"f32 {g} = {self.pick('0.1', '1.3', '2.5')};", f"shared i64 {z} = {k};", f"shared f64 {w} = {g};"]
+        for _ in range(self.r(2, 4)):
+            out += self.pick([f"{z}++;", self.out(f"{z}.toString()")], [f"{z} = {k};", f"{z} += 2;", self.out(f"{z}.toString()")],
+                             [self.out(f"{w}.toString()")], [f"{w} = {g};", self.out(f"{w}.toString()")])
+        if self.chance(0.5):
+            v, x = self.fresh("v"), self.fresh("x")
+            out += [f"shared f64[] {v} = [];", f"{v}.push({g});", f"for (shared f64 {x} : {v}) {{ {self.out(f'{x}.toString()')} }}"]
+        if self.chance(0.6):
+            q, p = self.fresh("q"), self.fresh("p")
+            out += [f"f64? {q} = {self.pick('null', '1.0')};", f"i64? {p} = {self.pick('null', '1')};", f"({q}, {p}) = ({g}, {k});", f"{p} = ({p} ?? 0) + 2;",
+                    self.out(f'({q} ?? 0.0).toString() + " " + ({p} ?? 0).toString()')]
+        return out
 
     def blk_nan(self):
         """Comparisons with NaN are false except !=, whatever type the other operand has (R-4.13)."""
@@ -1608,8 +1690,17 @@ public:
         for _ in range(self.r(2, 5)):
             a, b, c = self.r(0, 200), self.r(0, 200), self.r(0, 100)
             v, q = self.fresh("v"), self.fresh("q")
-            w = self.r(0, 5)
-            if w == 0:
+            w = self.r(0, 7)
+            if w == 6:
+                # vml-tuple-literal-type: das Element hat einen weiteren Typ als der Ausdruck im Literal
+                self.need("Map")
+                e, wide, lit, big = self.pick(("f32", "f64", f"{c}.1", "3.0"), ("i32", "i64", f"{c + 2000000000}", "4"), ("ui8", "i64", f"{a}", "1000000000000"), ("i16", "f64", f"{a}", "0.5"))
+                out += [f"{e} {v} = {lit};", f"{wide} {v}w = {v};", f"Map<({wide}, i64), string> {q} = new Map<({wide}, i64), string>();", f'{q}.put(({v}, {b}), "in");',
+                        self.out(f'({q}.get(({v}w, {b})) ?? "out")'), f"({wide}, i64) {q}p = ({v}, {b});", self.out(f"({q}p.0 * {big}).toString()"),
+                        f"({wide}, i64)[] {q}v = [({v}, 1), ({v}w, 1)];", self.out(f"({q}v[0] == {q}v[1]).toString()")]
+            elif w == 7:
+                out += [f"i32 {v} = {a};", f"ui8 {v}u = {b};", self.out(f"Tl::add(({v}, {v}u)).toString()"), f"(i64, i64) {q} = Tl::swap(({v}, {v}u));", self.out(f"({q}.0 * 1000000000000).toString()")]
+            elif w == 0:
                 out += [f"i16 {v} = {a};", f"TlP {q} = new TlP({v}, (cast<ui64>({b}), cast<ui8>({c})));", self.out(f'{q}.a.toString() + " " + {q}.t.0.toString() + " " + {q}.t.1.toString()')]
             elif w == 1:
                 out += [f"i64 {v} = {a};", f"TlT {q} = new TlT({v}, ({b}, {c}, cast<ui16>({a})), (cast<i8>(-{c}), cast<ui8>({b})));", f"{q}.show();",
@@ -2396,7 +2487,7 @@ public:
               "shared_part", "shared_part", "loop_type", "nan", "ref_wider", "bits", "condition_effect", "text_compound", "tuple_mut", "literals", "captured_ref",
               "base_lambda", "compare", "int_f32", "ctor_line", "owner_tuple", "deep_tuple", "long", "tuple_write", "shared_tuple", "copy_tuple", "temporaries",
               "direct_lambda", "target_order", "arm_types", "call_place", "narrowed", "tuple_literal", "replaced", "replaced", "widening", "weak_and_base", "second_name",
-              "range_bounds"]
+              "range_bounds", "iterable_parameter", "shared_number"]
     FATAL = ["bad_temporary", "bad_temporary", "bad_destructor", "deep", "argument_lock", "borrow_order", "borrow_order", "compare_lock", "shared_vector",
              "shared_vector", "target_first", "lent_write", "shared_place", "call_locks", "variable_place", "case_lock", "return_lost"]
 

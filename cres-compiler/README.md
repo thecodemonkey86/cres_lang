@@ -28,20 +28,23 @@ It checks programs (lexer, preprocessor, parser, projects, declarations, bodies 
 | `front/src/compiler/sema/Program.cres` | Declaration phase: collect types, resolve names, member tables, constraints, file and class level rules |
 | `front/src/compiler/sema/Flow.cres` | State of the flow analysis: type narrowing, initialization, moves, places and loans |
 | `front/src/compiler/sema/AccessPath.cres`, `PlaceRt.cres` | Access paths for write permission and loans; decisions about places for both runtimes (M59) |
+| `front/src/compiler/sema/Steps.cres`, `StepLog.cres`, `StepCheck.cres` | Steps of an expression (order, fixing, locking, converting, writing back), comparison with the generated code and checker of the lists (M66); only for `crescc steps` and `CRES_STEPS` |
 | `front/src/compiler/sema/Checker.cres` | Checking of the bodies: statements, expressions, calls, lambdas, built-in parts, flow analysis; plus the information for execution |
 | `front/src/compiler/sema/Settle.cres`, `Units.cres` | Settling of the chains by type (M41); units of checking for the worker threads (M27) |
 | `front/src/compiler/sema/Rt.cres` | Information for execution per node: types, target types, moves, call targets, captures of the lambdas, base constructors, types of the declarations |
 | `src/compiler/gen/` | C code generator for the semantics of both language modes (`CGen.cres`), its input, its results per unit and the division into parts (`GenInput.cres`, `GenPiece.cres`, `CText.cres`) |
 | `src/compiler/driver/` | Call of the C compiler, build cache and conformance tests (`Toolchain.cres`, `BuildCache.cres`, `ConformanceTest.cres`) |
 | `runtime/cres_rt.h`, `runtime/cres_rt.c` | Runtime for the generated code (C17, MSVC and gcc): values with the ownership form used by the interpreter, release, exceptions and program errors, numbers of both modes, strings, vectors, built-in parts of the standard library |
-| `src/compiler/tools/` | `crescc fmt` (`Formatter.cres`) and the language server `crescc lsp` (`LanguageServer.cres`, `LspFeatures.cres`), see [Cres Tools](../Cres%20Tools.md) |
-| `src/main.cres` | Commands `tokens`, `pre`, `ast`, `project`, `defs`, `diagnose`, `c`, `build`, `run`, `test`, `fmt`, `lsp`, `dap`, `cache` and the registry commands |
+| `src/compiler/tools/` | `crescc fmt` (`Formatter.cres`), the language server `crescc lsp` (`LanguageServer.cres`, `LspFeatures.cres`) and the output of the steps `crescc steps` (`StepList.cres`), see [Cres Tools](../Cres%20Tools.md) |
+| `src/main.cres` | Commands `tokens`, `pre`, `ast`, `project`, `defs`, `diagnose`, `steps`, `c`, `build`, `run`, `test`, `fmt`, `lsp`, `dap`, `cache` and the registry commands |
 | `interp/src/compiler/interp/` | Register machine of the interpreter (`Vm*.cres`), object model and runtime (`ByteRuntime.cres`), DAP debugger, and numeric fast path |
 | `compare.py` | Compares the output of `crescc` with `cresc` or with another compiler build |
 | `compare_c.py`, `tests_c/` | Compares native programs with `crescc run --interp` |
 | `combos.py`, `fuzz_*.py`, `reduce.py` | Combination tests and random programs for all implementations (V-14.8, M52, M53, M60); shrinking of a finding |
 | `mutate_checker.py`, `mutate_codegen.py`, `faults.py`, `faults/` | Mutants of the checkers and of the code generators, catalog of old faults: does the test suite find them? (M55, M58) |
 | `samecode.py` | Compares what two builds of `crescc` make of the same inputs |
+| `steps.py` | Compares the code of both backends with the steps of an expression from `front` (M66) |
+| `sequences/` | Program with every distinction of the steps and its lists in `expected.txt` (part `list` of `steps.py`, `--update` writes them anew); read every change there against the rules |
 
 The text form of the syntax tree shows the kind, text and position of each node.
 
@@ -56,12 +59,15 @@ cres-compiler/build/crescc ast debug,linux FILE.cres
 cres-compiler/build/crescc project [--release] cresc/std PATH
 cres-compiler/build/crescc defs cresc/std PATH
 cres-compiler/build/crescc diagnose [--timings] cresc/std PATH
+cres-compiler/build/crescc steps [--all] [--check] cresc/std PATH
 cres-compiler/build/crescc c [--release] cresc/std PATH OUTPUT.c
 ```
 
 ## Comparison
 
 `crescc diagnose --timings STD PATH` prints the duration of project loading, declaration checking and body checking on standard error, in three lines. The values are whole milliseconds. Sorting and printing the diagnostics are outside the measurement. Without `--timings` only the regular diagnostics appear.
+
+`crescc steps STD PATH` shows for every expression in which order its parts run and what is fixed, held, locked, converted and written back (M66). Without `--all`, the expressions that need none of this are missing. `--check` checks the lists of all files, also of the libraries, against general rules and prints only the numbers. The generated code does not follow these lists; `steps.py` compares it with them.
 
 `crescc project --help` and `crescc tokens --help` show their help on standard output (exit code 0). With missing or superfluous arguments and unknown options, a message and the usage appear on standard error (exit code 2). `crescc tokens -- -beispiel.cres` also accepts file names that start with a minus sign.
 

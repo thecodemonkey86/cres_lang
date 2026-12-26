@@ -275,3 +275,72 @@ vmlower:readTarget:+4:bool-flip:0  # V17
 vmlower:beginTarget:+4:bool-flip:1  # V13
 vmlower:endTarget:+2:bool-flip:0  # V11
 vmlower:endTarget:+6:bool-flip:0  # V11
+
+# ---- M66: Ablauf je Ausdruck (Steps.cres, --impl steps) ----
+# Jeder dieser Mutanten ändert an keiner Liste etwas: verglichen mit crescc steps --all über alle Laufzeittests,
+# bench, die Fälle von combos.py, den Compiler, cresi, sequences/ und 300 Zufallsprogramme (26.12.2026).
+# T0: Typnummer 0 ist TK::Error. In einem angenommenen Programm hat kein Ausdruck diesen Typ, und -1 heißt
+#     unbekannt; < 0 und <= 0 sowie >= 0 und > 0 sind deshalb dasselbe.
+# T1: Schutzcode für einen unbekannten Typ oder eine falsche Zahl von Teilen; beides hat der Prüfer abgelehnt.
+# T2: weak ist frei kopierbar und nie der Ort eines geliehenen Gegenstands.
+# T3: takes, reads und numTy wirken nur bei der Art von Wert, die hier nicht vorkommt.
+# T4: Die Form, die beide Fassungen unterscheidet, lehnt der Prüfer ab, oder es gibt sie nicht: ein Vektor hinter
+#     shared als Ganzes, ein Aufruf als Ziel, der keinen Ort liefert.
+# T5: Die Angabe steht doppelt: am Parameter und in dem, was der Prüfer vermerkt hat.
+# T6: Größter von zwei gleichen Werten, oder eine Grenze, die nie genau getroffen wird.
+steps:argStep:+11:relop:0  # T5: Zu einem Zahlparameter vermerkt der Prüfer denselben Typ in stores
+steps:argStep:+2:logic:0  # T5: mut steht am Argument genau dann, wenn der Parameter mut ist (R-5.13)
+steps:argStep:+5:bool-flip:0  # T5: Den Verweis für einen weak-Parameter meldet givesAt schon
+steps:assignOp:+9:relop:0  # T6
+steps:bindsBorrow:+10:relop:1  # T0
+steps:bindsBorrow:+7:relop:2  # T0
+steps:borrowsObject:+1:bool-flip:0  # T2: Ein weak-Wert geht nie an einen Typ ohne shared oder weak (R-4.22)
+steps:borrowsObject:+1:bool-flip:1  # T2: Ein weak-Ziel ist frei kopierbar, das letzte Glied ist dann schon falsch
+steps:borrowsObject:+1:relop:0  # T0
+steps:borrowsObject:+1:relop:1  # T0
+steps:builtinMethodOp:+16:bool-flip:3  # T4
+steps:builtinMethodOp:+24:bool-flip:4  # T4
+steps:builtinMethodOp:+4:relop:0  # T0
+steps:builtinMethodOp:+7:relop:1  # T0
+steps:callsBackAt:+7:relop:0  # T0
+steps:callsBackAt:+8:logic:2  # T4: contains, indexOf und sort gibt es sonst nur an string, und der ist vorher ausgeschieden
+steps:callsBackAt:+8:relop:3  # T0
+steps:callsBackAt:+9:return-flip:0  # T4: wie +8:logic:2
+steps:commonAt:+8:logic:0  # T3: Num::common mit einem leeren Namen liefert selbst ""
+steps:endHolds:+2:relop:1  # T6: Vor einem Halten steht immer der Schritt seines Werts, until ist also nie 0
+steps:foreachOp:+18:relop:0  # T0
+steps:foreachOp:+18:relop:1  # T0
+steps:foreachOp:+27:relop:0  # T0
+steps:foreachOp:+8:relop:0  # T0
+steps:laterIn:+4:relop:0  # T6
+steps:lendOperand:+3:relop:0  # T0
+steps:lendsAt:+2:relop:0  # T0
+steps:lendsAt:+9:relop:1  # T0
+steps:lentAt:+4:relop:0  # T0
+steps:lentAt:+5:relop:0  # T0
+steps:maybeRef:+13:relop:1  # T0
+steps:maybeRef:+2:relop:1  # T0
+steps:maybeRef:+5:relop:1  # T0
+steps:operand:+11:relop:0  # T0
+steps:operand:+6:relop:0  # T0
+steps:ownsTy:+2:relop:1  # T0
+steps:ownsTy:+5:relop:3  # T0
+steps:partSteps:+5:bool-flip:0  # T3: Eine Zahl oder ein Text wird nie übergeben (ownsTy)
+steps:partsOp:+4:relop:3  # T0
+steps:placedTy:+1:relop:0  # T0
+steps:placedTy:+2:return-flip:0  # T1
+steps:readsOf:+2:logic:0  # T3: Eine Klammer steht nur noch um (a?.b) in einem Pfad, und as liefert nie einen kopierbaren Wert; reads zählt nur für einen solchen
+steps:readsOf:+9:relop:0  # T6
+steps:refOp:+5:bool-flip:0  # T4: Eine Hilfsvariable der Umschreibung nimmt nie einen weak-Verweis
+steps:refOp:+5:relop:0  # T0
+steps:startIsTarget:+10:logic:0  # T4: Ein Aufruf als Ziel leiht immer einen Ort, dessen Wert kopierbar oder ein Tupel ist (R-8.19)
+steps:startIsTarget:+7:relop:1  # T0
+steps:textSteps:+9:relop:0  # T6
+steps:tupleTargets:+2:logic:0  # T1
+steps:tupleTargets:+2:logic:1  # T1
+steps:tupleTargets:+2:relop:2  # T0
+steps:valueCall:+13:relop:0  # T1: Es gibt nie mehr Argumente als Parameter
+steps:valueCall:+14:relop:0  # T1: Es gibt nie mehr Argumente als Parameter
+steps:valueCall:+4:relop:0  # T0
+steps:valueCall:+5:logic:0  # T1
+steps:valueCall:+5:relop:1  # T0

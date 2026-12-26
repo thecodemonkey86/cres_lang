@@ -1,0 +1,238 @@
+// Gruppe (a) und (d): Operanden, die gelesen, übernommen oder geliehen werden
+class Reading {
+public:
+    Box box = new Box();
+    shared Box far = new Box();
+
+    i64 step() mut { box.n++; return box.n; }
+
+    // Steht ein gelesener Operand fest, bevor ein späterer ihn ändern kann? (R-8.2)
+    void fixed(i64 k, own Item given) mut {
+        i64 i = k;
+        i64 j = k;
+        i64 cell = k;
+        discard Make::one(i, i++);
+        discard Make::one(i, j++);
+        discard Make::one(i, Make::up(mut i, 1));
+        discard Make::one(i, Make::run(() => { cell++; return cell; }));
+        discard Make::one(cell, Make::run(() => { cell++; return cell; }));
+        discard Make::one(cell, Make::num());
+        discard Make::one(box.n, step());
+        discard Make::one(box.n, i + 1);
+        discard Make::one(box.ns[0], step());
+        discard Make::one((box.n), step());
+        discard Make::one(k > 0 ? i : box.n, step());
+        discard Make::one(k > 0 ? box.n : i, step());
+        discard Make::one(box.next(), step());
+        discard Make::one(i + 1, step());
+        discard Make::text(box.s, step());
+        discard Make::text("a", step());
+        discard Make::one(Make::TOTAL, Make::num());
+        discard Make::pair(box.pair, Make::num());
+        discard Make::ownPair(box.pair, step());
+        discard Make::view(given, step());
+        i64 a = box.n + step();
+        i64 b = i + i++;
+        i64 c = step() + box.n;
+        bool d = box.n < step();
+        string e = box.s + step().toString() + box.s;
+        string g = box.s.toString() + "x" + e.toString() + step().toString();
+        string h = box.s + ("y" + step().toString());
+        i64[] v = [box.n, step(), 3];
+        (i64, string) t = (box.n, step().toString());
+        Slice<i64> w = v[i..i++];
+        char x = box.s[step()];
+        i64 y = box.ns[i];
+        i64 z = v[1];
+        i64 q = box.items[i].n + box.items[step()].n;
+        i64 o = box.grid[0][k > 0 ? i : i++];
+        i64 p = box.grid[i][step()];
+        i64 u = box.ns[i..][Make::num()];
+    }
+
+    // Eigene Werte: übernommen, verschoben, geteilt; bis zum Aufruf gehören sie niemandem (R-9.11)
+    void owned(own Item given, own Item passed, shared Item link, shared Watch watch, string text, shared string name, shared i64 at) mut {
+        discard Make::own2(new Item(1), new Item(2));
+        discard Make::own2(given, Make::item(3));
+        discard Make::link(link, 1);
+        discard Make::link(link, step());
+        discard Make::link(far.link, Make::num());
+        discard Make::link(Make::shared1(1), step());
+        discard Make::link(new Item(1), step());
+        discard Make::same(new Item(1));
+        discard Make::same(text);
+        Item[] v = [new Item(1), Make::item(2), new Item(3)];
+        shared Item[] s = [link, box.link, new Item(4)];
+        (Item, string, i64) t = (new Item(1), text, step());
+        Shape c = Shape::Circle(1.5, new Item(step()));
+        Shape n = Shape::Named(box.s, step());
+        Shape l = Shape::Linked(link);
+        Base b = new Base(new Item(1), 2.0);
+        Item one = copy(box.item);
+        Item two = copy(link);
+        i64 number = copy(box.n);
+        i64 second = (number) + (number++);
+        discard Make::taken(number > 0 ? passed : new Item(1), Make::num());
+        discard Make::taken(second > 0 ? new Item(1) : new Item(2), 1);
+        discard Make::link(number > 0 ? link : watch.link, Make::num());
+        discard Make::each(box.ns, (i64 x) => x);
+        discard Make::both(number > 0 ? link.numbers : watch.link.numbers, number > 0 ? watch.link : link);
+        i64 fourth = box.ns[at];
+        string line = name + " " + text;
+        bool same = name[number] == name[0];
+        Func<mut shared Item, i64> g = own (mut shared Item x) => x.n;
+        shared Item other = link;
+        discard g(mut other);
+        i64 third = (box.n) + step();
+        discard Make::link(new Item(1), 1 + Make::num());
+        discard Make::link(new Item(1), number + 1);
+        discard Make::link(new Item(1), box.ns[number]);
+        discard Make::link(new Item(1), box.ns[0..1].length);
+        discard Make::ownRun(new Item(1), () => Make::num());
+        discard Make::ownRun(new Item(1), () => 1);
+        discard Make::weakly(link, step());
+        discard Make::weakly(watch.item, 1);
+        Func<shared Item, i64> h = own (shared Item x) => x.n;
+        discard h(link);
+        Func<own Item, i64, i64> m = own (own Item x, i64 y) => x.n + y;
+        discard m(new Item(1), step());
+        v.push(new Item(5));
+        v.insert(step(), new Item(6));
+    }
+
+    // Ein Verweis auf dem Weg zum Empfänger oder Argument wird gehalten und gesperrt (R-5.10, V-1)
+    void held(shared Box b, shared Item link, shared (i64, i64) two, Item own1) mut {
+        discard b.item.sum(1, 2);
+        discard b.link.sum(1, step());
+        discard far.link.sum(1, Make::num());
+        discard link.sum(1, step());
+        discard own1.sum(1, step());
+        discard box.item.sum(1, 2);
+        discard box.link.near(b.link, 1);
+        discard Make::view(b.item, step());
+        discard Make::view(far.link, 1);
+        discard Make::view(link, 1);
+        discard Make::part(b.ns[0..2], step());
+        discard Make::part(b.ns[0..2], 1);
+        discard Make::part(box.ns[0..2], 1);
+        discard Make::part(box.ns, 1);
+        b.item.set(3);
+        discard b.next();
+        box.item.set(Make::num());
+        discard this.box.next();
+        discard box.peek().sum(1, Make::num());
+        discard b.peek().sum(1, 2);
+        discard (b.n > 0 ? b.item : own1).sum(1, 2);
+        discard (box.maybe ?? b.item).sum(1, 2);
+        discard Make::pair(box.pair, 1);
+        discard Make::pair(b.pair, step());
+        Func<i64, i64> f = own (i64 x) => x;
+        discard f(1);
+        discard f(step());
+        discard b.f(step());
+        discard box.f(1);
+        discard far.f(Make::num());
+        discard Make::two(far.two, Make::num());
+        discard Make::two(two, Make::num());
+        discard Make::part(far.ns[0..1], Make::num());
+        i64 n = far.all()[Make::num()].n;
+        i64 m = far.all()[0].n;
+        i64 o = (n > 0 ? far.items : b.items)[Make::num()].n;
+        i64 p = (n > 0 ? far.items : b.items)[n].n;
+        i64 q = box.all()[Make::num()].n;
+        string text = string::join(", ", b.names);
+        string part = string::join(", ", b.names[0..1]);
+    }
+
+    // Eingebaute Methoden sperren nur, solange Code des Programms läuft
+    void built(shared Box b, Item[] v, i64[] ns, mut shared i64[] far2, weak Item[] watched) mut {
+        discard v.contains(new Item(1));
+        discard ns.contains(1);
+        discard b.items.contains(b.item);
+        discard b.items.indexOf(new Item(1));
+        discard b.ns.contains(1);
+        discard b.ns.contains(step());
+        b.items.sortBy((Item x, Item y) => 0);
+        b.ns.sort();
+        b.ns.push(1);
+        b.ns.push(step());
+        b.links.push(new Item(1));
+        box.ns.push(box.n);
+        box.items.push(new Item(Make::num()));
+        far2.push(step());
+        far2.push(1);
+        discard far2.pop();
+        discard b.s.contains("x");
+        discard b.s.substring(step(), 2);
+        discard b.items.partitionPoint((Item x) => true);
+        discard b.items.lastIndexOf(b.item);
+        discard b.three.lastIndexOf(1);
+        discard b.couple.lastIndexOf(v[0]);
+        discard b.ns[0..2].lastIndexOf(1);
+        far.items.push(Make::item(1));
+        far.items.sortBy((Item x, Item y) => 0);
+        discard far.items.contains(v[0]);
+        discard far.links.seq().filter((shared Item x) => x.n > 0).map((shared Item x) => x.n).sum();
+        discard watched.seq().filter((weak Item x) => true).count();
+        shared Item[] some = far.links.seq().filter((shared Item x) => x.n > Make::num()).toVector();
+    }
+
+    // Umwandeln in den gemeinsamen Typ oder den Zieltyp, einmal je Operand (R-4.12, R-4.35)
+    void converted(i32 i, f32 f, mut i64 k, ui8 b, i32? maybe) mut {
+        discard Make::real(i, f);
+        discard Make::real(1.0, 2.0);
+        discard Make::one(i, b);
+        f64 a = f;
+        f64? c = f;
+        i64 d = i + k;
+        f64 e = f * i;
+        bool g = i < k;
+        bool h = b == i;
+        i32 s = i << b;
+        f64[] v = [f, 1.0];
+        (f64, i64) t = (f, b);
+        i64 q = i > 0 ? i : k;
+        i64 r = maybe ?? i;
+        i64 u = (i > 0 ? (b) : i);
+        shared i64 w = i;
+        box.d = f;
+        box.d += i;
+        box.n -= b;
+        box.ns[i] = b;
+        i64 o = replace(mut box.n, i);
+        (box.d, k) = (f, b);
+        ref f64 z = f;
+        Shape y = Shape::Circle(f, new Item(1));
+    }
+
+    // Vergleiche: Objekte sind Empfänger und Argument von equals (R-4.24), null und Zahlen nicht
+    void compared(shared Box b, shared Item x, Item own1, Item? maybe) mut {
+        bool a = b.item == b.item;
+        bool c = own1 != b.item;
+        bool d = x == own1;
+        bool e = maybe == null;
+        bool f = b.n == step();
+        bool g = b.s == "x";
+        bool h = b.s == step().toString();
+        bool i = same(x, b.link);
+        bool j = same(x, Make::shared1(step()));
+        bool k = same(b.link, Make::shared1(1));
+        bool l = b.n > 0 && step() > 0;
+        bool m = !(b.item == own1);
+        bool n = b.pair == b.pair;
+    }
+
+    i64 back(shared Item x) { return x.n; }
+    f64 wider(f32 x) { return x; }
+    Item fresh() { return new Item(1); }
+    Item moved(own Item x) { return x; }
+    void thrown() { throw new Exception("x"); }
+    void nothing() { return; }
+    void down(Base x) { ref Child? y = x as Child; }
+    shared Child? downShared(shared Base x) { return x as Child; }
+}
+
+class Child : Base {
+public:
+    constructor(i32 k, shared Box b) : base(new Item(k), k) { }
+}

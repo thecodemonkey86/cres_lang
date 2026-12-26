@@ -1,0 +1,236 @@
+// Gruppe (b), (c) und (e): Ziele, Endwerte von mut-Argumenten, Bindungen, Schleifen und switch
+class Writing {
+public:
+    Box box = new Box();
+    shared Box far = new Box();
+    Item[] items = [new Item(1), new Item(2)];
+    ((i64, string), f64) deep = ((1, "a"), 2.0);
+
+    i64 step() mut { box.n++; return box.n; }
+
+    // Erst rechnen, was im Ziel steht, dann der Wert, dann der Ort (R-8.4)
+    void targets(i64 k, shared i64 at, shared Box b, (i64?, f64?) both, mut Slot<shared (Item, i64)> slot, mut Item[] v, mut i64[] ns) mut {
+        i64 i = k;
+        i = step();
+        box.n = i;
+        box.ns[i] = step();
+        box.ns[step()] = i;
+        box.ns[step()] = step();
+        box.ns[i] = i++;
+        box.ns[0] = 1;
+        b.ns[i] = step();
+        b.n = 1;
+        b.item = new Item(1);
+        b.items[Make::num()] = Make::item(1);
+        items[step()] = new Item(2);
+        items[step()].n = step();
+        v[i] = new Item(3);
+        box.link = new Item(4);
+        box.link = b.link;
+        box.lend().n = 1;
+        box.tuple().0 = 3;
+        (k > 0 ? b.item : b.link).n = 4;
+        (k > 0 ? b.item : b.link).n = Make::num();
+        box.pair.0 = step();
+        b.lend().n = Make::num();
+        b.tuple().0 = Make::num();
+        b.open()[Make::num()].n = Make::num();
+        far.n = Make::num();
+        slot.place().1 = Make::num();
+        b.lentBoth().1 = 9;
+        (k > 0 ? b.both : box.both).1 = Make::num();
+        i64? one = 1;
+        f64? two = 2.0;
+        (one, two) = (k, 3.0);
+        (one, two) = (box.few, box.d);
+        (one, two) = both;
+        v[at].n = Make::num();
+        deep.0.1 = "c";
+    }
+
+    void updates(i64 k, shared Box b, mut i64[] ns) mut {
+        i64 i = k;
+        i += 1;
+        i += i++;
+        box.n += step();
+        box.n += 1;
+        box.ns[i] += i++;
+        box.ns[step()] += step();
+        b.n += Make::num();
+        b.ns[i]++;
+        i++;
+        --i;
+        ns[step()]--;
+        box.s += "x";
+        box.s += step().toString();
+        box.tuple().0++;
+    }
+
+    void exchanged(i64 k, shared Box b, shared Item link) mut {
+        i64 a = replace(mut box.n, 1);
+        i64 c = replace(mut box.ns[k], step());
+        Item d = replace(mut items[step()], new Item(1));
+        Item e = replace(mut b.item, Make::item(2));
+        shared Item f = replace(mut box.link, link);
+        Item? g = take(mut box.maybe);
+        Item? h = take(mut b.maybe);
+        i64 m = replace(mut box.place(), Make::num());
+        i64 n = replace(mut b.place(), Make::num());
+        i64 o = replace(mut b.place(), 1);
+        (i64, string) t = replace(mut box.tuple(), (1, "b"));
+    }
+
+    // Ein Tupelziel bestimmt seine Orte der Reihe nach, nachdem der Wert da ist (R-8.19)
+    void tuples(i64 k, shared Box b) mut {
+        i64 i = k;
+        string s = "";
+        f64 d = 0.0;
+        (i, s) = (1, "a");
+        (box.n, box.s) = box.pair;
+        (box.ns[i], b.ns[step()]) = (i, i);
+        ((i, s), d) = deep;
+        (i64 x, string y) = box.pair;
+        (box.tuple().0, i) = (1, 2);
+    }
+
+    // Der Endwert eines mut-Arguments geht an seinen Ort zurück (R-8.19)
+    void arguments(i64 k, shared i64 at, shared Box b, shared Watch watch, mut Item own1, mut shared Item link) mut {
+        i64 i = k;
+        (i64, string) t = (1, "a");
+        discard Make::up(mut i, 1);
+        discard Make::up(mut box.n, 1);
+        discard Make::up(mut box.ns[i], i++);
+        discard Make::up(mut box.ns[i], 1);
+        discard Make::up(mut (box.ns[i]), i++);
+        discard Make::up(mut box.ns[1], 1);
+        discard Make::up(mut b.n, 1);
+        discard Make::up(mut b.ns[i], Make::num());
+        discard Make::up(mut t.0, 1);
+        discard Make::up(mut box.pair.0, 1);
+        discard Make::up(mut box.place(), 1);
+        discard Make::upItem(mut own1, 1);
+        discard Make::upItem(mut box.item, 1);
+        discard Make::upItem(mut items[i], i++);
+        discard Make::upItem(mut b.item, 1);
+        discard Make::upItem(mut b.link, 1);
+        discard Make::upItem(mut link, 1);
+        discard Make::upPair(mut t, 1);
+        discard Make::upPair(mut box.pair, 1);
+        discard Make::upPair(mut b.pair, 1);
+        discard Make::upBoth(mut b.both, 1);
+        discard Make::upShape(mut b.drawn, 1);
+        discard Make::upWeak(mut watch.item, 1);
+        discard Make::up(mut far.n, Make::num());
+        discard Make::up(mut b.ns[at], Make::num());
+        discard Make::upItem(mut far.item, Make::num());
+        discard Make::upLink(mut link, 1);
+        discard Make::upLink(mut box.link, 1);
+        discard Make::upLink(mut b.link, 1);
+        discard Make::upAny(mut i, 1);
+        discard Make::upAny(mut box.item, 1);
+        discard Make::upAny(mut b.link, 1);
+        Func<mut i64, i64> f = own (mut i64 x) => { x++; return x; };
+        discard f(mut i);
+        discard f(mut b.n);
+        Func<mut Item, i64> g = own (mut Item x) => { x.n++; return x.n; };
+        discard g(mut b.item);
+        discard g(mut b.link);
+    }
+
+    // Eine Bindung leiht ihren Ort bis zum Blockende (R-5.17)
+    void bindings(shared Box b, mut Item own1, mut i64 k) mut {
+        ref Item a = b.item;
+        ref Item d = own1;
+        ref i64[] e = box.ns;
+        ref Item f = box.peek();
+        Slice<i64> h = b.ns[0..1];
+        i64[] n = [k];
+        Slice<i64> o = n[0..1];
+    }
+
+    void bindingsMut(shared Box b, shared Box u, shared Box q, shared Box r, shared Box s, shared Box t, mut Item own1, mut i64 k) mut {
+        ref mut Item a = mut b.item;
+        ref mut i64 c = mut q.n;
+        ref mut Item d = mut own1;
+        ref mut i64 e = mut k;
+        ref mut Item f = mut box.lend();
+        ref mut (i64, string) g = mut r.pair;
+        ref mut Item h = mut s.link;
+        ref mut (Item, i64) i = mut t.both;
+        ref mut i64 j = mut far.n;
+        ref mut i64 l = mut u.place();
+    }
+
+    // Quelle und Element einer Schleife (R-8.23)
+    i64 loops(shared Box b, f32[] small, shared Item[] links, Item?[] maybe, weak Item[] watched, shared Shape[] shapes, string[] names, (i64, i64)[] couples, shared Numbers numbers, mut (i64, string)[] pairs) mut {
+        i64 n = 0;
+        for (i64 x : box.ns) { n += x; }
+        for (mut i64 x : mut box.ns) { x++; }
+        for (Item x : b.items) { n += x.n; }
+        for (mut Item x : mut b.items) { x.n++; }
+        for (f64 x : small) { n++; }
+        for (f64? x : small) { n++; }
+        for (Item x : links) { n += x.n; }
+        for (shared Item x : links) { n += x.n; }
+        for (Item? x : maybe) { n++; }
+        for (i64 x : b.ns[0..2]) { n += x; }
+        for (Item x : [new Item(1), new Item(2)]) { n += x.n; }
+        for (Item x : far.items) { n += x.n; }
+        for (weak Item x : watched) { n++; }
+        for (weak Shape x : shapes) { n++; }
+        for (shared string x : names) { n += x.length; }
+        for (shared (i64, i64) x : couples) { n += x.0; }
+        for (i64 x : numbers) { n += x; }
+        for (i64 x : b.numbers) { n += x; }
+        for (mut (i64, string) x : mut pairs) { x.0++; }
+        return n;
+    }
+
+    // Ein Gegenstand ist geliehen, wenn ein Zweig einen Borrow bindet (R-8.24)
+    i64 cases(Shape s, shared Shape t, i64 k, Shape[] v) mut {
+        i64 n = 0;
+        switch (s) {
+            case Circle(r, at): n = at.n; break;
+            default: break;
+        }
+        switch (t) {
+            case Circle(r, at): n = at.n; break;
+            case Named(x, i): n = i; break;
+            case Linked(x): n = x.n; break;
+            default: break;
+        }
+        switch (t) {
+            case Named(x, i): n = i; break;
+            default: break;
+        }
+        switch (s) {
+            case Dot: n = 1; break;
+            default: break;
+        }
+        switch (k) {
+            case 1: n = 1; break;
+            default: break;
+        }
+        switch (v[step()]) {
+            case Linked(x): n = x.n; break;
+            default: break;
+        }
+        switch (far.shape) {
+            case Circle(r, at): n = at.n; break;
+            default: break;
+        }
+        switch (far.drawn) {
+            case Circle(r, at): n = at.n; break;
+            default: break;
+        }
+        switch (t) {
+            case Counted(x): n = x; break;
+            default: break;
+        }
+        switch (box.s) {
+            case "x": n = 1; break;
+            default: break;
+        }
+        return n;
+    }
+}

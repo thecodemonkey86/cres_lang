@@ -13,9 +13,16 @@ note: M65: today the place is determined once, after the value; the fault determ
             i64 ty = typeOf(target.id);
             i64 v = value(e.kids[1], true, -1);
             v = storeConvert(v, ty);
+            tell(e.kids[1], v, -2);
             release(holds);
             i64 at = awaitPlace(v, ty);
+            if (watching && at >= 0) {
+                waits(e.kids[1]);
+            }
             endTarget(target, from, mark);
+            if (watching) {
+                put(target);
+            }
             placeGive(v, at);
 ====
             i64 ty = typeOf(target.id);
@@ -29,8 +36,15 @@ note: M65: today the place is determined once, after the value; the fault determ
             i64 ty0 = pTy;
             i64 v = value(e.kids[1], true, -1);
             v = storeConvert(v, ty);
+            tell(e.kids[1], v, -2);
             release(holds);
             i64 at = awaitPlace(v, ty);
+            if (watching && at >= 0) {
+                waits(e.kids[1]);
+            }
+            if (watching) {
+                put(target);
+            }
             pKind = k0;
             pReg = r0;
             pObj = o0;

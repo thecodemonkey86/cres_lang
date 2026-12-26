@@ -14,6 +14,9 @@ public:
     RtInfo rt;
     // Knotennummer, die in rt Nummer 0 hat (rt trägt nur den Bereich einer Einheit); sonst 0
     i64 rtBase = 0;
+    // M66: Schalter und Dateinamen für den Vergleich mit dem Ablauf (StepWatch)
+    string stepMode = "";
+    string[] stepFiles = [];
 
     constructor(own Program p, own Types types, own RtInfo rt) {
         this.p = p;

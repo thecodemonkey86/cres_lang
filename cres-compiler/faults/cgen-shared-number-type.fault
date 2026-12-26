@@ -1,0 +1,15 @@
+id: cgen-shared-number-type
+runtime: native
+fix: 2026-12-26
+found: reference lists of the steps, compiled with the comparison (M66)
+tests: ch04_types/runtime/l70_shared_number_takes_the_target_type
+shows: output
+tool: forms
+cause: A variable, field, element, argument or result of type shared i64 took a narrower number without converting it: z++ then overflowed in i32, and the text of a shared f64 was that of the f32.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+        if (isSharedTy(t) && !Num::isNumeric(p)) {
+====
+        if (isSharedTy(t)) {
+>>>>

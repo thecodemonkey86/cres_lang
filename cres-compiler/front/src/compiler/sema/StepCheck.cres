@@ -1,0 +1,517 @@
+// M66: Prüft eine fertige Schrittliste aus StepRt. Er liest nur die Liste, nicht den Baum, und kennt
+// nur Regeln, die für jeden Ablauf gelten: Jeder Operand läuft genau einmal, in der Reihenfolge des
+// Quelltexts, und wird gebraucht; eine Sperre beginnt gleich nach dem Operanden, den sie schützt, endet
+// genau einmal und nicht vor dem Schritt, der ihn braucht; was seinen Halter verlieren kann, ist gehalten;
+// eine Sicht überlebt keinen Schritt, der ihren Platz ändern kann; ein eigener Wert geht genau einmal an
+// einen Besitzer; eine Zahl wird genau dann umgewandelt, wenn sie einen anderen Typ braucht; ein Ort steht
+// erst fest, wenn alles gerechnet ist; jeder Endwert eines mut-Arguments geht zurück.
+//
+// Eingeschaltet mit CRES_STEPS wie der Vergleich (StepLog). mutants ändert eine Liste je an einer Stelle
+// und zählt, welche Änderungen er findet.
+package compiler.sema;
+
+export class StepCheck {
+public:
+    // Verstöße, je einer als Text
+    static string[] check(Sequence s) {
+        string[] out = [];
+        StepCheck::list(s.steps, 0, false, mut out);
+        i64 n = 0;
+        for (Step x : s.steps) {
+            if (x.kind == StepKind::Value) {
+                n++;
+            }
+        }
+        if (n != s.operands) {
+            out.push(n.toString() + " operands instead of " + s.operands.toString());
+        }
+        if (s.steps.length == 0 && !s.none) {
+            out.push("no steps");
+        }
+        return out;
+    }
+
+private:
+    static bool uses(Step s, i64 i) {
+        for (i64 x : s.of) {
+            if (x == i) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static bool consumes(StepKind k) {
+        return k == StepKind::Call || k == StepKind::Write || k == StepKind::Place || k == StepKind::Back;
+    }
+
+    // Was der Operand s ändern kann, vom Beginn bis zum Ende der Operation
+    static i64 level(Step s) {
+        return s.kind != StepKind::Value || s.nested ? 0 : s.changes;
+    }
+
+    static void bad(i64 i, string what, mut string[] out) {
+        out.push("step " + (i + 1).toString() + ": " + what);
+    }
+
+    // arm: der Zweig einer Auswahl. Er hat einen Operanden, den erst die Operation danach braucht;
+    // after: was bis dahin läuft
+    static void list(Step[] steps, i64 after, bool arm, mut string[] out) {
+        i64 ord = 0;
+        i64 calls = 0;
+        for (i64 i = 0; i < steps.length; i++) {
+            ref Step s = steps[i];
+            for (i64 x : s.of) {
+                if (x < 0 || x >= i) {
+                    StepCheck::bad(i, "uses a step that has not run", mut out);
+                    return;
+                }
+            }
+            switch (s.kind) {
+                case Value:
+                    if (s.ord != ord) {
+                        StepCheck::bad(i, "operand " + s.ord.toString() + " out of order", mut out);
+                    }
+                    ord++;
+                    StepCheck::value(steps, i, after, arm, mut out);
+                    break;
+                case Convert: StepCheck::convert(steps, i, mut out); break;
+                case Hold: StepCheck::hold(steps, i, mut out); break;
+                case Place: StepCheck::place(steps, i, mut out); break;
+                case Write: StepCheck::write(steps, i, mut out); break;
+                case Call: calls++; break;
+                case Back: StepCheck::back(steps, i, calls, mut out); break;
+                case Choice: StepCheck::choice(s, i, mut out); break;
+            }
+        }
+        if (calls > 1) {
+            out.push("more than one call");
+        }
+        for (i64 i = 1; i < steps.length; i++) {
+            StepKind k = steps[i].kind;
+            for (i64 j = 0; j < i && (k == StepKind::Write || k == StepKind::Choice); j++) {
+                if (steps[j].kind == k && steps[j].node == steps[i].node) {
+                    StepCheck::bad(i, k == StepKind::Write ? "written twice" : "chosen twice", mut out);
+                }
+            }
+        }
+        if (arm && ord != 1) {
+            out.push("a branch yields one value");
+        }
+    }
+
+    static void choice(Step s, i64 i, mut string[] out) {
+        StepCheck::list(s.yes, 0, true, mut out);
+        StepCheck::list(s.no, 0, true, mut out);
+        if (s.yes.length > 0 && s.no.length > 0 && ((s.yes[0].has != "" && s.no[0].has != "" && s.yes[0].want != s.no[0].want) || s.yes[0].owns != s.no[0].owns)) {
+            StepCheck::bad(i, "the branches yield different values", mut out);
+        }
+    }
+
+    static void back(Step[] steps, i64 i, i64 calls, mut string[] out) {
+        ref Step s = steps[i];
+        if (s.of.length == 0) {
+            StepCheck::bad(i, "writes back nothing", mut out);
+            return;
+        }
+        ref Step v = steps[s.of[0]];
+        if (v.node != s.node) {
+            StepCheck::bad(i, "writes back to another place", mut out);
+        } else if (v.kind == StepKind::Value && (!v.back || calls == 0)) {
+            StepCheck::bad(i, calls == 0 ? "writes back before the call" : "writes back a value that was not lent", mut out);
+        } else if (v.kind != StepKind::Value && v.kind != StepKind::Write) {
+            StepCheck::bad(i, "writes back no value", mut out);
+        }
+    }
+
+    // Der erste Schritt, der den Operanden i braucht; -1: keiner
+    static i64 consumer(Step[] steps, i64 i) {
+        for (i64 j = i + 1; j < steps.length; j++) {
+            if (StepCheck::consumes(steps[j].kind) && StepCheck::uses(steps[j], i)) {
+                return j;
+            }
+        }
+        return -1;
+    }
+
+    static void value(Step[] steps, i64 i, i64 after, bool arm, mut string[] out) {
+        ref Step s = steps[i];
+        i64 end = StepCheck::consumer(steps, i);
+        // Die Teile eines Tupels gehen nacheinander an ihre Ziele
+        for (i64 j = end + 1; j < steps.length && end >= 0 && s.split; j++) {
+            if (steps[j].kind == StepKind::Write) {
+                end = j;
+            }
+        }
+        if (end < 0 && !arm) {
+            StepCheck::bad(i, "operand is not used", mut out);
+            return;
+        }
+        // Was läuft, bis er gebraucht wird?
+        i64 later = arm ? after : 0;
+        i64 stop = end < 0 ? steps.length : end;
+        i64 convs = 0;
+        i64 holds = 0;
+        i64 takers = 0;
+        i64 backs = 0;
+        for (i64 j = i + 1; j < steps.length; j++) {
+            ref Step x = steps[j];
+            if (j < stop && StepCheck::level(x) > later) {
+                later = StepCheck::level(x);
+            }
+            if (!StepCheck::uses(x, i)) {
+                continue;
+            }
+            if (x.kind == StepKind::Convert && x.node == s.node) {
+                convs++;
+            } else if (x.kind == StepKind::Hold) {
+                holds++;
+            } else if (x.kind == StepKind::Back && x.of[0] == i) {
+                backs++;
+            } else if (x.kind == StepKind::Call || x.kind == StepKind::Write) {
+                takers++;
+            }
+        }
+        if (later != s.later) {
+            StepCheck::bad(i, "a later step has level " + later.toString() + ", not " + s.later.toString(), mut out);
+        }
+        bool risky = s.plain && !s.guarded && StepRt::hits(s.reads, later);
+        bool owned = s.use == Use::Take || s.use == Use::Share;
+        if (risky && s.use == Use::View) {
+            StepCheck::bad(i, "a later step can change what the view reads", mut out);
+        } else if (s.use == Use::Fixed && !risky) {
+            StepCheck::bad(i, "fixed without need", mut out);
+        }
+        if (owned != s.owns) {
+            StepCheck::bad(i, s.owns ? "an own value has no owner" : "takes a value that owns nothing", mut out);
+        } else if (owned && (s.use == Use::Take) != (s.fresh || s.moves)) {
+            StepCheck::bad(i, s.use == Use::Take ? "takes a value that stays at its place" : "shares a value that nobody else owns", mut out);
+        }
+        if (s.owns && !s.split && !arm && takers != 1) {
+            StepCheck::bad(i, "an own value is handed over " + takers.toString() + " times", mut out);
+        }
+        if (s.waits != (s.owns && !s.split && StepRt::awaited(steps, i))) {
+            StepCheck::bad(i, s.waits ? "waits without need" : "an own value does not wait, although a later step can fail", mut out);
+        }
+        if (convs != (s.want != "" && s.want != s.has ? 1 : 0)) {
+            StepCheck::bad(i, "converted " + convs.toString() + " times", mut out);
+        }
+        if (holds != s.refs) {
+            StepCheck::bad(i, holds.toString() + " locks instead of " + s.refs.toString(), mut out);
+        }
+        if (backs != (s.back ? 1 : 0)) {
+            StepCheck::bad(i, "written back " + backs.toString() + " times", mut out);
+        }
+    }
+
+    // Läuft zwischen a und b ein weiterer Operand?
+    static bool between(Step[] steps, i64 a, i64 b) {
+        for (i64 j = a + 1; j < b; j++) {
+            if (steps[j].kind == StepKind::Value && !steps[j].nested) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static void convert(Step[] steps, i64 i, mut string[] out) {
+        ref Step c = steps[i];
+        if (c.of.length != 1 || c.has == c.want || c.has == "" || c.want == "") {
+            StepCheck::bad(i, "converts nothing", mut out);
+            return;
+        }
+        ref Step v = steps[c.of[0]];
+        if (v.kind == StepKind::Value && c.node == v.node) {
+            if (c.has != v.has || c.want != v.want) {
+                StepCheck::bad(i, "converts to another type", mut out);
+            }
+            if (StepCheck::between(steps, c.of[0], i)) {
+                StepCheck::bad(i, "converted only after another operand", mut out);
+            }
+            return;
+        }
+        // ein Teil eines Tupels oder das Element einer Schleife: gleich danach wird es geschrieben
+        i64 j = i + 1;
+        while (j < steps.length && steps[j].kind == StepKind::Hold) {
+            j++;
+        }
+        if (j >= steps.length || steps[j].kind != StepKind::Write || steps[j].node != c.node) {
+            StepCheck::bad(i, "converts a value that is not written next", mut out);
+        }
+    }
+
+    static void hold(Step[] steps, i64 i, mut string[] out) {
+        ref Step h = steps[i];
+        if (h.of.length != 1 || steps[h.of[0]].kind != StepKind::Value) {
+            StepCheck::bad(i, "locks nothing", mut out);
+            return;
+        }
+        i64 v = h.of[0];
+        if (h.loose != h.keep) {
+            StepCheck::bad(i, h.keep ? "kept without need" : "its holder can change, but the reference is not kept", mut out);
+        }
+        if (h.block == (h.until >= 0)) {
+            StepCheck::bad(i, h.block ? "ends twice" : "never ends", mut out);
+            return;
+        }
+        i64 end = StepCheck::consumer(steps, v);
+        if (end < 0) {
+            return;
+        }
+        // Eine Bindung hält bis zum Blockende
+        if (h.block != steps[end].binds) {
+            StepCheck::bad(i, h.block ? "held until the end of the block" : "not held until the end of the block", mut out);
+            return;
+        }
+        if (h.block) {
+            if (h.write != steps[v].changed) {
+                StepCheck::bad(i, "locked for the wrong access", mut out);
+            }
+            return;
+        }
+        if (h.until < i || h.until >= steps.length) {
+            StepCheck::bad(i, "ends outside the operation", mut out);
+            return;
+        }
+        // Eine eingebaute Methode, die ihren Vektor ändert, sperrt ihn lesend, solange Argumente laufen, und
+        // verlangt danach ein freies Objekt oder sperrt es schreibend (V-1). Der Anfang eines Pfads ist
+        // gesperrt, bis alles darin gerechnet ist
+        i64 next = -1;
+        for (i64 j = i + 1; j < end && next < 0; j++) {
+            if (steps[j].write && StepCheck::uses(steps[j], v) && (steps[j].kind == StepKind::Place || (steps[j].kind == StepKind::Hold && !h.write))) {
+                next = j;
+            }
+        }
+        if (next < 0 && steps[end].kind == StepKind::Place) {
+            next = end;
+            for (i64 j = v; j < end; j++) {
+                // op=: Lesen und Rechnen gehören schon zum Schreiben (R-8.20)
+                if (steps[j].kind == StepKind::Call) {
+                    next = j;
+                    break;
+                }
+            }
+        }
+        if (next >= 0) {
+            if (h.until != next - 1) {
+                StepCheck::bad(i, "does not end with the last operand", mut out);
+            }
+            if (h.write) {
+                StepCheck::bad(i, "locked for writing while operands run", mut out);
+            }
+        } else {
+            if (h.until != steps.length - 1) {
+                StepCheck::bad(i, "does not end with the operation", mut out);
+            }
+            if (h.write != steps[v].changed) {
+                StepCheck::bad(i, "locked for the wrong access", mut out);
+            }
+        }
+        // Zwischen dem Operanden und seiner Sperre läuft nichts, es sei denn, sie löst eine andere ab
+        bool relocks = h.write && !StepCheck::between(steps, i, end);
+        if (StepCheck::between(steps, v, i) && !(relocks && h.late)) {
+            StepCheck::bad(i, "locked only after another operand", mut out);
+        }
+    }
+
+    static void place(Step[] steps, i64 i, mut string[] out) {
+        ref Step p = steps[i];
+        if (!p.write) {
+            if (i != steps.length - 1) {
+                StepCheck::bad(i, "determined before the path is computed", mut out);
+            }
+            return;
+        }
+        i64 j = i + 1;
+        while (j < steps.length && steps[j].kind == StepKind::Convert) {
+            j++;
+        }
+        if (j < steps.length && steps[j].kind == StepKind::Call) {
+            if (p.of.length != 1 || !StepCheck::uses(steps[j], p.of[0]) || !steps[p.of[0]].changed) {
+                StepCheck::bad(i, "place of a call that changes nothing", mut out);
+            }
+        } else if (j >= steps.length || steps[j].kind != StepKind::Write || steps[j].node != p.node) {
+            StepCheck::bad(i, "place is not written next", mut out);
+        }
+    }
+
+    static void write(Step[] steps, i64 i, mut string[] out) {
+        ref Step w = steps[i];
+        if (w.of.length != 1) {
+            StepCheck::bad(i, "writes no value", mut out);
+            return;
+        }
+        i64 j = i - 1;
+        while (j >= 0 && steps[j].kind == StepKind::Convert) {
+            j--;
+        }
+        bool placed = j >= 0 && steps[j].kind == StepKind::Place && steps[j].write && steps[j].node == w.node;
+        if (placed == w.binds) {
+            StepCheck::bad(i, w.binds ? "a binding has no place" : "written without a place", mut out);
+        }
+        // Mit op= geht das Ergebnis der Rechnung an den Ort, sonst der Wert
+        for (i64 q = 0; q < i; q++) {
+            if (steps[q].kind == StepKind::Call && w.of[0] != q) {
+                StepCheck::bad(i, "writes something else than the result", mut out);
+            }
+        }
+    }
+
+    // ---- Selbsttest: Findet der Prüfer eine geänderte Liste?
+
+    // Alle Listen, die sich an einer Stelle von s unterscheiden, mit der Art der Änderung
+    static (string, Sequence)[] variants(Sequence s) {
+        (string, Sequence)[] out = [];
+        for (i64 i = 0; i < s.steps.length; i++) {
+            ref Step x = s.steps[i];
+            out.push(("delete " + StepCheck::kindName(x.kind), StepCheck::without(s, i)));
+            out.push(("repeat " + StepCheck::kindName(x.kind), StepCheck::twice(s, i)));
+            if (i + 1 < s.steps.length && StepCheck::ordered(s.steps, i)) {
+                out.push(("swap " + StepCheck::kindName(x.kind) + "/" + StepCheck::kindName(s.steps[i + 1].kind), StepCheck::swapped(s, i)));
+            }
+            if (x.kind == StepKind::Value) {
+                Use[] all = [Use::View, Use::Fixed, Use::Take, Use::Share];
+                for (Use u : all) {
+                    if (u != x.use) {
+                        Sequence v = copy(s);
+                        v.steps[i].use = u;
+                        out.push(("use", v));
+                    }
+                }
+            }
+            if (x.kind == StepKind::Value) {
+                Sequence w = copy(s);
+                w.steps[i].waits = !x.waits;
+                out.push(("waiting", w));
+            }
+            if (x.kind == StepKind::Convert) {
+                Sequence v = copy(s);
+                v.steps[i].want = x.want == "i64" ? "f32" : "i64";
+                out.push(("type", v));
+            }
+            if (x.kind == StepKind::Hold) {
+                Sequence w = copy(s);
+                w.steps[i].write = !x.write;
+                out.push(("access", w));
+                Sequence k = copy(s);
+                k.steps[i].keep = !x.keep;
+                out.push(("keep", k));
+                if (!x.block) {
+                    Sequence e = copy(s);
+                    e.steps[i].until = x.until - 1;
+                    out.push(("end earlier", e));
+                    Sequence l = copy(s);
+                    l.steps[i].until = x.until + 1;
+                    out.push(("end later", l));
+                }
+                Sequence b = copy(s);
+                b.steps[i].block = !x.block;
+                b.steps[i].until = x.block ? s.steps.length - 1 : -1;
+                out.push(("end", b));
+            }
+            if (x.of.length > 0 && x.kind != StepKind::Value) {
+                Sequence d = copy(s);
+                discard d.steps[i].of.pop();
+                out.push(("operand of " + StepCheck::kindName(x.kind), d));
+            }
+        }
+        return out;
+    }
+
+public:
+    // Zahl der Änderungen und wie viele der Prüfer findet; missed: die Arten der übrigen
+    static (i64, i64) mutants(Sequence s, mut string[] missed) {
+        i64 n = 0;
+        i64 found = 0;
+        for ((string what, Sequence v) : StepCheck::variants(s)) {
+            n++;
+            if (StepCheck::check(v).length > 0) {
+                found++;
+            } else {
+                missed.push(what);
+            }
+        }
+        return (n, found);
+    }
+
+    static string kindName(StepKind k) {
+        switch (k) {
+            case Value: return "value";
+            case Convert: return "convert";
+            case Hold: return "hold";
+            case Place: return "place";
+            case Write: return "write";
+            case Call: return "call";
+            case Back: return "back";
+            case Choice: return "choice";
+        }
+    }
+
+private:
+    // Ist die Reihenfolge von i und i + 1 festgelegt? Sperren desselben Operanden und seine Umwandlung
+    // dürfen tauschen, auch zwei Endwerte
+    static bool ordered(Step[] steps, i64 i) {
+        ref Step a = steps[i];
+        ref Step b = steps[i + 1];
+        bool ha = a.kind == StepKind::Hold || a.kind == StepKind::Convert;
+        bool hb = b.kind == StepKind::Hold || b.kind == StepKind::Convert;
+        if (a.kind == StepKind::Back && b.kind == StepKind::Back) {
+            return false;
+        }
+        return !(ha && hb && a.of.length == 1 && b.of.length == 1 && a.of[0] == b.of[0]);
+    }
+
+    // Nummern nach einer Änderung: map[i] ist die neue Nummer von i, -1: weg
+    static Sequence remapped(Sequence s, i64[] map, own Step[] steps) {
+        Sequence r = copy(s);
+        for (mut Step x : mut steps) {
+            i64[] of = [];
+            for (i64 o : x.of) {
+                if (map[o] >= 0) {
+                    of.push(map[o]);
+                }
+            }
+            x.of = of;
+            if (x.until >= 0) {
+                x.until = map[x.until] >= 0 ? map[x.until] : x.until - 1;
+            }
+        }
+        r.steps = steps;
+        return r;
+    }
+
+    static Sequence without(Sequence s, i64 i) {
+        i64[] map = [];
+        Step[] steps = [];
+        for (i64 j = 0; j < s.steps.length; j++) {
+            map.push(j == i ? -1 : j > i ? j - 1 : j);
+            if (j != i) {
+                steps.push(copy(s.steps[j]));
+            }
+        }
+        return StepCheck::remapped(s, map, steps);
+    }
+
+    static Sequence twice(Sequence s, i64 i) {
+        i64[] map = [];
+        Step[] steps = [];
+        for (i64 j = 0; j < s.steps.length; j++) {
+            map.push(j > i ? j + 1 : j);
+            steps.push(copy(s.steps[j]));
+            if (j == i) {
+                steps.push(copy(s.steps[j]));
+            }
+        }
+        return StepCheck::remapped(s, map, steps);
+    }
+
+    static Sequence swapped(Sequence s, i64 i) {
+        i64[] map = [];
+        Step[] steps = [];
+        for (i64 j = 0; j < s.steps.length; j++) {
+            map.push(j == i ? i + 1 : j == i + 1 ? i : j);
+            steps.push(copy(s.steps[j == i ? i + 1 : j == i + 1 ? i : j]));
+        }
+        return StepCheck::remapped(s, map, steps);
+    }
+}

@@ -83,6 +83,7 @@ using cres.env.Env;
 using cres.text.Text;
 using compiler.sema.Program;
 using compiler.sema.Checker;
+using compiler.sema.StepWatch;
 using compiler.sema.RtInfo;
 using compiler.sema.Types;
 using compiler.sema.TypeDef;
@@ -109,6 +110,7 @@ using cres.io.FileType;
 using compiler.tools.Formatter;
 using compiler.tools.FormatError;
 using compiler.tools.LanguageServer;
+using compiler.tools.StepList;
 
 class Main {
 public:
@@ -355,6 +357,34 @@ public:
         return genFrom(ws, tLoad, input, output, release, tc, mut libs, mut libDirs, mut parts, mut warned);
     }
 
+    // crescc steps (M66): der Ablauf der Ausdrücke in den Dateien des Programms; check: auch in den
+    // Bibliotheken, statt der Ausgabe eine Zusammenfassung mit Selbsttest des Prüfers
+    static i32 steps(string stdDir, string input, bool all, bool check) {
+        Workspace ws = Workspace::load(input, stdDir, false);
+        Types tys_p = new Types();
+        Program p = Program::build(ws, mut tys_p);
+        Checker c = new Checker(p, tys_p);
+        c.withStd = true;
+        c.run(ws);
+        if (Diags::report(c.p.diags, input)) {
+            return 1;
+        }
+        StepList list = new StepList(c);
+        for (SourceFile f : ws.files) {
+            if (check || Path::absolute(f.path).startsWith(Path::absolute(input))) {
+                list.file(f, all, check);
+            }
+        }
+        if (check) {
+            print(list.total.toString() + " sequences, " + list.plain.toString() + " simple, " + list.bad.toString() + " not allowed");
+            print(list.found.toString() + " of " + list.variants.toString() + " changed sequences found");
+            for (string x : list.missedKinds()) {
+                print("  missed: " + x);
+            }
+        }
+        return list.bad > 0 ? 1 : 0;
+    }
+
     // Prüft den geladenen Arbeitsbereich und erzeugt C: mit output eine Datei, sonst (M30)
     // den C-Code in Teilen in parts; warned: Es gab Warnungen. Mit tc entsteht ein Programm; dann
     // ist ein fehlendes main ein Fehler mit dem Exit-Code 2 wie bei cresi (R-11.14)
@@ -385,6 +415,7 @@ public:
                 return 2;
             }
         }
+        StepWatch::setup(mut c, ws);
         CGen g = new CGen(c, release);
         g.lines = tc != null && tc.debugInfo;
         if (output.length > 0) {
@@ -1350,6 +1381,7 @@ i32 main(string[] args) {
         + "  crescc project [--release] STD PATH\n"
         + "  crescc defs [--release] STD PATH\n"
         + "  crescc diagnose [--timings] STD PATH\n"
+        + "  crescc steps [--all] [--check] STD PATH\n"
         + "  crescc c [--release] STD PATH OUTPUT.c\n"
         + "  crescc build [--release] [-g] [-o OUTPUT] PATH\n"
         + "  crescc run [--release] [-g] PATH [-- ARGS...]\n"
@@ -1365,7 +1397,7 @@ i32 main(string[] args) {
         + "  crescc registry serve [--host HOST] [--port PORT] [--cert FILE --key FILE] DIR\n"
         + "  crescc cache info|clean\n"
         + "  crescc --version\n"
-        + "Use --help after tokens, pre, ast, project, defs, diagnose, or c for command-specific help.";
+        + "Use --help after tokens, pre, ast, project, defs, diagnose, steps, or c for command-specific help.";
     if (args.length == 0) {
         Console::error(usage);
         return 2;
@@ -1381,7 +1413,7 @@ i32 main(string[] args) {
     }
     if (command == "projekt") { command = "project"; }
     if (command == "pruefe") { command = "diagnose"; }
-    bool withStd = command == "project" || command == "defs" || command == "diagnose" || command == "c";
+    bool withStd = command == "project" || command == "defs" || command == "diagnose" || command == "steps" || command == "c";
     if (withStd || command == "tokens" || command == "pre" || command == "ast") {
         bool check = command == "diagnose";
         string description = "Print the tokens in a source file.";
@@ -1390,10 +1422,15 @@ i32 main(string[] args) {
         if (command == "project") { description = "Load a project using the standard library in STD."; }
         if (command == "defs") { description = "Print the declarations of a program using the standard library in STD."; }
         if (check) { description = "Check declarations and bodies using the standard library in STD."; }
+        if (command == "steps") { description = "Print in which order each expression of a program is evaluated, and what it fixes, locks, converts and writes back."; }
         if (command == "c") { description = "Write the generated C code of a program using the standard library in STD."; }
         CommandLineParser parser = new CommandLineParser("crescc " + command, description);
-        if (withStd && !check) {
+        if (withStd && !check && command != "steps") {
             parser.addFlag("--release", "Use release mode");
+        }
+        if (command == "steps") {
+            parser.addFlag("--all", "Also print expressions that need none of this");
+            parser.addFlag("--check", "Check the steps of all files, also of the libraries, and print a summary");
         }
         if (check) {
             parser.addFlag("--timings", "Print the duration of each phase in milliseconds to standard error");
@@ -1436,6 +1473,9 @@ i32 main(string[] args) {
         }
         if (check) {
             return Main::pruefe(first, result.positional[1], result.isSet("--timings"));
+        }
+        if (command == "steps") {
+            return Main::steps(first, result.positional[1], result.isSet("--all"), result.isSet("--check"));
         }
         if (command == "project") {
             return Main::projekt(first, result.positional[1], result.isSet("--release"));

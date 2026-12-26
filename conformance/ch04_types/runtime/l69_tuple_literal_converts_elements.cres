@@ -1,0 +1,39 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.35, R-4.6, R-4.12
+// Erwartet: Ausgabe "da\nda\ntrue\n0.10000000149011612\n-5000000000000 400\nda"; Exit-Code 0
+// Ein Tupel-Literal wandelt jede Zahl in den Typ ihres Elements um: Der Schlüssel einer Map und jede
+// spätere Rechnung sehen den weiteren Typ, nicht den des Ausdrucks im Literal.
+using cres.collections.Map;
+
+class U {
+public:
+    static f64 first((f64, i64) p) {
+        return p.0;
+    }
+
+    static (i64, i64) pair(i32 a, ui8 b) {
+        return (a, b);
+    }
+}
+
+i32 main(string[] args) {
+    f32 x = 0.1;
+    f64 d = x;
+    Map<(f64, i64), string> m = new Map<(f64, i64), string>();
+    m.put((x, 1), "da");
+    print(m.get((d, 1)) ?? "fehlt");
+    m.put((d, 2), "da");
+    print(m.get((x, 2)) ?? "fehlt");
+    (f64, i64) p = (x, 3);
+    (f64, i64) q = (d, 3);
+    print((p == q).toString());
+    print(U::first((x, 1)).toString());
+    i32 n = -5;
+    ui8 u = 200;
+    (i64, i64) r = U::pair(n, u);
+    print((r.0 * 1000000000000).toString() + " " + (r.1 * 2).toString());
+    (f64, i64)[] v = [(x, 4)];
+    m.put(v[0], "da");
+    print(m.get((d, 4)) ?? "fehlt");
+    return 0;
+}

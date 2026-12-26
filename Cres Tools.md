@@ -227,6 +227,7 @@ If one of several C sources of a library changes, only that one is compiled agai
 | `CRES_LSP_FULL` | the language server checks fully every time (T-2.10) |
 | `CRES_RECOVER` | `crescc ast` reads with error recovery (T-2.9) |
 | `CRES_VMDUMP` | `cresi` prints the code of its register machine on standard error |
+| `CRES_STEPS` | `crescc` and `cresi` compare the code they generate with the steps of an expression (M66): `1` stops at the first difference, any other value is a file to which they append every difference |
 | `CRES_PROFILE`, `CRES_PROFILE_DEPTH` | on Windows a natively built program, including `crescc`, writes the program counter and up to seven callers (or the given number, at most 64) to the named file every millisecond |
 | `CRES_MAINTHREAD`, `CRES_NOFREE` | a natively built program runs `main` on the first thread of the process with its smaller stack, or frees no memory, respectively |
 | `CRESC_NUR_PRUEFEN` | `1`: `cresc test` only checks and executes no runtime test |

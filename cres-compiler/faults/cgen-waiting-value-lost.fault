@@ -9,7 +9,7 @@ cause: An argument or a part of a literal that was finished belonged to nobody w
 
 --- cres-compiler/src/compiler/gen/CGen.cres
 <<<<
-                f.pads.append("st = rt_undo(" + mk + ", " + v + ", st); goto " + to + ";\n");
+                string undo = "st = rt_undo(" + mk + ", " + v + ", st); ";
 ====
-                f.pads.append("st = rt_trelease(" + mk + ", st); goto " + to + ";\n");
+                string undo = "st = rt_trelease(" + mk + ", st); ";
 >>>>

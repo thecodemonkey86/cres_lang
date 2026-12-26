@@ -1,0 +1,69 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.52, R-4.6, R-4.53
+// Erwartet: Ausgabe "2147483648\n2147483648 0.10000000149011612\n2147483648\n2147483648 2147483648\n0.10000000149011612\nnull 0.10000000149011612"; Exit-Code 0
+// Vor einer Zahl ändert shared nichts: Auch eine Variable, ein Feld, ein Element, ein Argument und ein Ergebnis vom
+// Typ shared i64 oder shared f64 nehmen eine schmalere Zahl in ihrer eigenen Art auf. Danach rechnet
+// z++ in i64 und läuft nicht über, und der Text einer f32 ist der ihres f64-Werts.
+class Box {
+public:
+    shared i64 n;
+    shared f64 d = 0.0;
+
+    constructor(shared i64 n) {
+        this.n = n;
+    }
+}
+
+class M {
+public:
+    static shared i64 give(i32 k) {
+        return k;
+    }
+
+    static void variable(i32 k) {
+        shared i64 z = k;
+        z++;
+        print(z.toString());
+    }
+
+    static void field(i32 k, f32 f) {
+        Box b = new Box(k);
+        b.n++;
+        b.d = f;
+        print(b.n.toString() + " " + b.d.toString());
+        b.n = k;
+        b.n++;
+        print(b.n.toString());
+    }
+
+    static void part(i32 k) {
+        shared i64 r = M::give(k);
+        r++;
+        (shared i64, string) t = (k, "a");
+        t.0++;
+        print(r.toString() + " " + t.0.toString());
+    }
+
+    static void element(f32 f) {
+        shared f64[] v = [];
+        v.push(f);
+        for (shared f64 x : v) {
+            print(x.toString());
+        }
+    }
+
+    static void nullable(f32 f) {
+        shared f64? none = null;
+        shared f64? some = f;
+        print((none == null ? "null" : "value") + " " + (some ?? 0.0).toString());
+    }
+}
+
+i32 main(string[] args) {
+    M::variable(2147483647);
+    M::field(2147483647, 0.1);
+    M::part(2147483647);
+    M::element(0.1);
+    M::nullable(0.1);
+    return 0;
+}

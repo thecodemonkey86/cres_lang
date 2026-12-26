@@ -1,0 +1,56 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.11, R-9.12, R-7.9
+// Erwartet: Ausgabe "1 fail\n2 ~b after fail\n3 back b\n4 ~a after back b\n5 back a\n6 finally\n7 ~x after finally\n8 back x\n9 caught e\n10 ~d after caught e\n11 back d\n12 ~c after back d\n13 back c\nr 36"; Exit-Code 0
+// Der Destruktor eines fertigen Arguments, das ein Abbruch freigibt, ruft einen Funktionswert auf und ändert
+// ein geteiltes Objekt: Beides geht, denn die Sperren des abgebrochenen Aufrufs sind schon aufgehoben.
+class Log {
+public:
+    i64 n = 0;
+    string last = "";
+    void add(string s) mut { n++; last = s; print(n.toString() + " " + s); }
+}
+
+class D {
+    shared Log log;
+    Func<string, void> back;
+public:
+    string name;
+    constructor(string name, shared Log log, own Func<string, void> back) { this.name = name; this.log = log; this.back = back; }
+    destructor() {
+        string last = log.last;
+        log.add("~" + name + " after " + last);
+        back(name);
+    }
+    i64 use(i64 x) { return x + log.n; }
+}
+
+class M {
+public:
+    static own D make(string s, shared Log log) {
+        shared Log l = log;
+        return new D(s, log, own (string x) => { l.add("back " + x); });
+    }
+    static i64 fail(shared Log log) { log.add("fail"); throw new Exception("e"); }
+    static i64 two(D a, D b, i64 n) { return a.use(n) + b.use(n); }
+    static void body(shared Log log) {
+        D x = M::make("x", log);
+        try {
+            i64 r = M::two(M::make("a", log), M::make("b", log), M::fail(log));
+            print(r.toString());
+        } finally {
+            log.add("finally");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    shared Log log = new Log();
+    try {
+        M::body(log);
+    } catch (Exception e) {
+        log.add("caught " + e.message);
+    }
+    i64 r = M::two(M::make("c", log), M::make("d", log), log.n);
+    print("r " + r.toString());
+    return 0;
+}

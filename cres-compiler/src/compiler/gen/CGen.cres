@@ -46,6 +46,9 @@ using compiler.sema.Subst;
 using compiler.sema.Captures;
 using compiler.sema.Units;
 using compiler.sema.PlaceRt;
+using compiler.sema.StepRt;
+using compiler.sema.StepWatch;
+using compiler.sema.StepFrame;
 
 // Wie ein veränderbarer Borrow weitergegeben wird (lendOf). View: Der Wert lässt sich nicht ersetzen
 // (R-8.19), es kommt eine Sicht an; Prim: ein Grundwert, als Wert hin und zurück; Place: der Ort des
@@ -221,6 +224,10 @@ public:
     i64 ownRets = 0;
     // offene bedingte Blöcke (openIf): "" für einen C-Block, sonst die Marke dahinter
     string[] blocks = [];
+    // M66 (Schattenbetrieb): Woraus jeder Zwischenwert t… zuletzt entstanden ist (0: Er steht fest, 1: Sicht
+    // auf eine Variable, 2: auf einen anderen Ort, -1: unbekannt), und sein Zahltyp ("": unbekannt)
+    i64[] tsrc = [];
+    string[] tnum = [];
     // Zwischenwerte vor der laufenden Anweisung; far: ab hier gelten die Hilfen als Funktionen (farText)
     i64 held = 0;
     bool far = false;
@@ -243,7 +250,7 @@ public:
     i64 rawFirst = 0;
 }
 
-export class CGen : PlaceRt {
+export class CGen : StepWatch {
 public:
     // Programm, Typtabelle und Angaben je Knoten aus der Prüfung (M28: statt des Checkers)
     GenInput c;
@@ -362,11 +369,15 @@ public:
     constructor(own Checker ch, bool release) {
         this.c = new GenInput(replace(mut ch.p, new Program()), replace(mut ch.types, new Types()), replace(mut ch.rt, new RtInfo(0)));
         this.release = release;
+        this.c.stepMode = ch.stepMode;
+        this.c.stepFiles = replace(mut ch.stepFiles, []);
+        watching = c.stepMode != "";
     }
 
     constructor(own GenInput c, bool release) {
         this.c = c;
         this.release = release;
+        watching = this.c.stepMode != "";
     }
 
     // Erzeugt die ganze C-Datei. Einheiten sind die lebendigen Klassen und main je Datei (M28);
@@ -576,7 +587,10 @@ private:
                         discard tx.send(b);
                         return;
                     }
-                    CGen g = new CGen(new GenInput(q, copy(src.types), new RtInfo(0)), release);
+                    GenInput part = new GenInput(q, copy(src.types), new RtInfo(0));
+                    part.stepMode = src.stepMode;
+                    part.stepFiles = copy(src.stepFiles);
+                    CGen g = new CGen(part, release);
                     g.lines = lines;
                     g.cFile = cFile;
                     g.live = copy(live);
@@ -1777,6 +1791,9 @@ private:
         f.code.append("    ");
         f.code.append(line);
         f.code.append("\n");
+        if (watching) {
+            track(line);
+        }
         f.prevLine = f.lastLine;
         f.lastLine = line;
         f.lines++;
@@ -1914,6 +1931,7 @@ private:
         }
         i64 uses = f.tempUses;
         awaitAt(v, mk, uses);
+        tellWait(v);
     }
 
     // dasselbe mit der Marke mk, an der tempUses uses war (-1: früher)
@@ -1947,7 +1965,9 @@ private:
                     string m = f.heldMut[i] ? "1" : "0";
                     f.pads.append("if (" + lk + ") { rt_unlock(" + lk + ", " + m + "); " + lk + " = NULL; } ");
                 }
-                f.pads.append("st = rt_undo(" + mk + ", " + v + ", st); goto " + to + ";\n");
+                string undo = "st = rt_undo(" + mk + ", " + v + ", st); ";
+                f.pads.append(undo + "goto " + to + ";\n");
+                tellUndo(v, undo);
                 i64 w = f.waitLabels.length - 1;
                 if (w >= 0 && f.waitLabels[w] == to) {
                     f.waitUsed[w] = true;
@@ -1978,6 +1998,14 @@ private:
 
     string tmp() mut {
         string t = "t" + f.temps.toString();
+        if (watching) {
+            while (f.tsrc.length <= f.temps) {
+                f.tsrc.push(-1);
+                f.tnum.push("");
+            }
+            f.tsrc[f.temps] = -1;
+            f.tnum[f.temps] = "";
+        }
         f.temps++;
         if (f.temps > f.maxTemps) {
             f.maxTemps = f.temps;
@@ -2313,7 +2341,11 @@ private:
             string pl = v;
             v = tmp();
             emit(v + " = rt_mut_lend(" + (object ? "rt_place_obj(" + pl + ")" : pl) + ");");
-            back.push("st = rt_combine(st, rt_place_set(" + pl + ", (@A)[" + i.toString() + "]));");
+            string setLine = "st = rt_combine(st, rt_place_set(" + pl + ", (@A)[" + i.toString() + "]));";
+            back.push(setLine);
+            noteBack(a, setLine);
+        } else {
+            noteBack(a, prim ? back[back.length - 1] : "");
         }
         if (held) {
             string[] roots = [];
@@ -2331,9 +2363,22 @@ private:
         for (string line : f.pendBack) {
             lines.push(line.replace("@A", arr));
         }
+        if (watching) {
+            string[] pending = copy(f.pendBack);
+            tellBacks(pending);
+        }
         f.pendBack.clear();
         for (string line : lines) {
             emit(line);
+        }
+    }
+
+    // Der neue Wert steht am Ort t
+    void wrote(Node t) mut {
+        if (watching) {
+            placed(t);
+            put(t);
+            instr(false);
         }
     }
 
@@ -4452,14 +4497,18 @@ private:
             string hold = beginHold(decl.kids[bi].kids[0], ps, true);
             baseArgs = true;
             i64 waitAt = f.waitVals.length;
+            baseNode = decl.id;
+            bool op = openStep(decl.kids[bi]);
             string arr = args(decl.kids[bi].kids[0], ps, true);
             discard handOver(waitAt);
             // der Aufruf liegt vor der Freigabe: die Zwischenwerte der Argumente leben, bis
             // der Basiskonstruktor zurückkehrt
             emit("st = " + kname + "(o, " + arr + ");");
+            instr(false);
             flushBack(arr);
             chk();
             endHold(hold, heldAt);
+            closeStep(op);
             discard f.targets.pop();
             closeMark(mk, lab, uses0);
             chk();
@@ -5258,7 +5307,9 @@ private:
         bool far0 = f.far;
         i64 held0 = f.held;
         f.held = f.temps + f.nats;
+        bool op = openStep(s);
         stmtIn(s);
+        closeStep(op);
         f.held = held0;
         endFar(far0);
     }
@@ -5466,6 +5517,10 @@ private:
                 i64 vt = typeOf(s.kids[0]);
                 noteRet(vt);
             }
+            if (s.kids.length > 0) {
+                ranOnce(s.kids[0]);
+                instr(false);
+            }
             emit("st = ST_RET; goto " + target() + ";");
             return;
         }
@@ -5479,6 +5534,7 @@ private:
         }
         if (k == "throw") {
             string v = store(s.kids[0]);
+            instr(false);
             emit("st = rt_throw(" + v + "); goto " + target() + ";");
             return;
         }
@@ -5545,6 +5601,10 @@ private:
             }
         }
         if (direct) {
+            if (watching) {
+                ran(lit);
+            }
+            bool op = openStep(lit);
             string[] xs = [];
             for (i64 i = 0; i < n; i++) {
                 ref Node a = lit.kids[i];
@@ -5562,8 +5622,10 @@ private:
                 string nk = nkindOf(c.types.arg(rty, i));
                 string h = natTmpOf(nk);
                 emit(h + " = " + x + ";");
+                remember(a, h);
                 xs.push(h);
             }
+            closeExpr(lit, op);
             for (i64 i = 0; i < n; i++) {
                 emit("*nret" + i.toString() + " = " + xs[i] + ";");
             }
@@ -5606,12 +5668,14 @@ private:
             }
             string xv = declareTyped(nameNode.text, dt);
             emit(natSet(xv, x, tag));
+            instr(false);
         } else if (strViewOk(d)) {
             // M51: ein String-Element eines zerlegten Tupels als Sicht, ohne Zählen
             string v = eval(d.kids[2]);
             i64 sdt = declOf(nameNode);
             string x = declareTyped(nameNode.text, sdt);
             emit(x + " = " + v + ";");
+            instr(false);
         } else if (d.kids.length > 2) {
             i64 dt = declOf(nameNode);
             i64 capAt = f.capIds.length;
@@ -5628,6 +5692,7 @@ private:
             }
             string x = declareTyped(nameNode.text, dt);
             emit(assignRv(x, v, tag));
+            instr(false);
             if (dt >= 0 && c.types.isSlice(dt)) {
                 // eine lokale Slice leiht ihre Quelle bis zum Blockende
                 string[] roots = holdScope(d.kids[2], false);
@@ -5740,6 +5805,7 @@ private:
             tempEmit(v);
             i64 x = declare(s.kids[1].text);
             emit("V[" + x.toString() + "] = rt_own_copy(rv_view(" + v + "));");
+            instr(false);
             return;
         }
         if (mutable && lendOf(xt) != Lend::View) {
@@ -5750,6 +5816,8 @@ private:
             // ref mut T an einer Variable vom Typ shared T leiht das Objekt und sperrt es (R-5.7)
             if (target.kind == "name" && lookup(target.text) != "" && !(dynP && lendsObject(pt, xt))) {
                 bindAlias(s.kids[1].text, target.text);
+                ranOnce(init);
+                instr(true);
                 return;
             }
             i64 capAt = f.capIds.length;
@@ -5762,6 +5830,8 @@ private:
             string root = lockBase(init, mutable);
             holdRefsScope(capAt, mutable, init.line, CGen::oneLock(root));
             bindPlace(s.kids[1].text, pv);
+            ranOnce(init);
+            instr(true);
             return;
         }
         i64 rit = typeOf(init);
@@ -5778,6 +5848,11 @@ private:
             i64 k = lockObj("rt_ref_obj(" + rp + ")", false, init.line, same);
             scopeLock(k, false);
             bindName(s.kids[1].text, rp);
+            if (watching) {
+                locked(StepRt::bareId(init), false, true, true, k);
+                ranOnce(init);
+                instr(true);
+            }
             return;
         }
         i64 capAt = f.capIds.length;
@@ -5789,6 +5864,7 @@ private:
             i64 cx = declare(s.kids[1].text);
             emit("V[" + cx.toString() + "] = " + v + ";");
             holdRefsScope(capAt, mutable, init.line, []);
+            instr(false);
             return;
         }
         string root = lockBase(init, mutable);
@@ -5805,6 +5881,7 @@ private:
         }
         i64 x = declare(s.kids[1].text);
         emit("V[" + x.toString() + "] = " + v + ";");
+        instr(false);
     }
 
     static Node unwrap(Node e) {
@@ -5845,6 +5922,7 @@ private:
             // M50: ein Literal, das sofort zerlegt wird, entsteht nicht als Tupel; die Elemente
             // werden der Reihe nach ausgewertet und dann gebunden wie nach rt_unpack
             i64 waitAt = f.waitVals.length;
+            bool op = openStep(lit);
             string[] vs = [];
             for (Node x : lit.kids) {
                 string v = store(x);
@@ -5858,6 +5936,7 @@ private:
                     convert(vs[i], dt);
                 }
             }
+            closeExpr(lit, op);
             discard handOver(waitAt);
             for (i64 i = 0; i < vars.kids.length; i++) {
                 i64 k = declare(vars.kids[i].kids[1].text);
@@ -5891,7 +5970,9 @@ private:
         if (!ok) {
             return false;
         }
+        bool op = openStep(e);
         discard natCall(e);
+        closeStep(op);
         for (i64 i = 0; i < vars.kids.length; i++) {
             ref Node tv = vars.kids[i];
             i64 dt = declOf(tv.kids[1]);
@@ -6226,7 +6307,12 @@ private:
         if (object) {
             i64 k = lockObj("rt_lent_obj(" + pl + ")", true, name.line, []);
             scopeLock(k, true);
+            if (watching) {
+                locked(name.id, true, true, false, k);
+            }
         }
+        // der Rumpf schreibt am Ort selbst
+        looped(name, pl, seqTy, true);
         bindPlace(name.text, object ? "rt_place_obj(" + pl + ")" : pl);
     }
 
@@ -6285,6 +6371,22 @@ private:
         return k != TK::Vector && k != TK::Array;
     }
 
+    // R-13.10: Im allgemeinen Code ist ein Typ-Parameter mit der Schranke Iterable bzw. MutIterable ein
+    // Objekt, dessen Klasse der Verteiler findet: Die Schleife läuft über das Mixin der Schranke
+    i64 iterBound(i64 t, bool mutable) mut {
+        i64 u = c.types.core(t);
+        if (c.types.kind(u) != TK::Param) {
+            return t;
+        }
+        i64 id = c.types.idOf(u);
+        for (i64 b : c.p.constraintsOf(id)) {
+            if (c.p.iteratedBy(mut c.types, b, mutable) >= 0) {
+                return b;
+            }
+        }
+        return t;
+    }
+
     void foreachStmt(Node s) mut {
         bool borrowMut = s.text.contains("borrow");
         // M40: for (mut T x : mut c): der Endwert von x geht an das Element zurück
@@ -6298,8 +6400,12 @@ private:
         string coll = eval(iter);
         tempEmit(coll);
         string[] roots = holdScope(iter, borrowMut);
+        itemBack = writeBack;
         holdRefsScope(capAt, borrowMut, iter.line, roots);
         i64 it = typeOf(iter);
+        if (it >= 0) {
+            it = iterBound(it, borrowMut);
+        }
         i64 cd = -1;
         if (it >= 0) {
             cd = classOf(it);
@@ -6340,8 +6446,13 @@ private:
             i64 itn = it;
             i64 ety = c.types.core(c.types.arg(c.types.core(itn), 0));
             string xv = declareTyped(nameNode.text, ety);
+            if (watching) {
+                instr(false);
+                usedId(nameNode.id, 0, CGen::tagNum(etag));
+            }
             if (writeBack) {
                 noteOrigin(coll, i);
+                backed(nameNode.id);
                 string boxed = xv.startsWith("x") ? CGen::rnBox(xv, etag) : xv;
                 if (hp != "") {
                     scopeBack("if (" + i + " > 0) (void)rn_hset_index_k(" + hp + ", " + hn + ", " + coll + ", " + i + " - 1, " + boxed + ", " + etag + ");");
@@ -6442,10 +6553,11 @@ private:
                     itemConv(item, ety, dty);
                 }
             }
-            setItem("V[" + x.toString() + "]", item, it, dty, borrowMut, nameNode.line);
+            setItem("V[" + x.toString() + "]", item, it, dty, borrowMut, nameNode);
             if (writeBack && seqCase && primElems(it)) {
                 scopeBack("if (" + i + " > 0) rt_for_back(" + coll + ", " + i + " - 1, &V[" + x.toString() + "]);");
                 noteOrigin(coll, i);
+                backed(nameNode.id);
             }
             stmt(body);
             popScope();
@@ -6464,15 +6576,46 @@ private:
     // das Objekt wie ref K x = ks[i], bei einem geteilten Wert den Platz seiner Zelle (M63), und
     // sperrt es für den Durchlauf. Eine Variable shared K x ist selbst eine Wurzel und sperrt je
     // Zugriff (rootObj)
-    void setItem(string v, string item, i64 seqTy, i64 declTy, bool mutable, i32 line) mut {
+    void setItem(string v, string item, i64 seqTy, i64 declTy, bool mutable, Node name) mut {
+        i32 line = name.line;
+        looped(name, item, seqTy, false);
         if (!lendsItem(seqTy, declTy, mutable)) {
             emit(v + " = " + item + ";");
+            itemInPlace(name, declTy);
             return;
         }
         i64 k = lockObj("rt_ref_obj(" + item + ")", mutable, line, []);
         scopeLock(k, mutable);
+        if (watching) {
+            locked(name.id, mutable, true, false, k);
+        }
         i64 el = itemTy(seqTy, mutable);
         emit(v + " = " + (mayBeCell(el) ? "rt_open(" + item + ")" : item) + ";");
+        itemInPlace(name, declTy);
+    }
+
+    // Ein Tupel als Schleifenvariable ist eine Sicht auf das Element: Der Rumpf schreibt an seinem Ort
+    bool itemBack = false;
+
+    void itemInPlace(Node name, i64 declTy) mut {
+        i64 u = declTy < 0 ? -1 : bareTy(declTy);
+        if (watching && itemBack && u >= 0 && c.types.kind(u) == TK::Tuple) {
+            backed(name.id);
+        }
+    }
+
+    // Die Schleifenvariable name nimmt ihren Wert aus item, einem Element einer Folge vom Typ seqTy; atPlace: Sie
+    // steht für dessen Ort
+    void looped(Node name, string item, i64 seqTy, bool atPlace) mut {
+        if (watching) {
+            i64 el = seqTy < 0 ? -1 : itemTy(seqTy, false);
+            i64 id = name.id;
+            instr(false);
+            tellId(id, item, el, 0, atPlace);
+            if (atPlace) {
+                backed(id);
+            }
+        }
     }
 
     // Leiht eine Schleifenvariable vom Typ declTy das Objekt hinter dem shared-Verweis, der das
@@ -6560,7 +6703,7 @@ private:
             pushScope();
             i64 bx = declare(name);
             itemConv(bitem, itTy, elemTy);
-            setItem("V[" + bx.toString() + "]", bitem, recvTy, elemTy, mutable, nameNode.line);
+            setItem("V[" + bx.toString() + "]", bitem, recvTy, elemTy, mutable, nameNode);
             stmt(body);
             popScope();
             emit("if (st == ST_BRK) { st = ST_OK; goto " + end + "; }");
@@ -6603,7 +6746,7 @@ private:
             } else {
                 i64 nx = declare(name);
                 itemConv(nitem, itTy, elemTy);
-                setItem("V[" + nx.toString() + "]", mutable ? "rt_unplace(" + nitem + ")" : nitem, recvTy, elemTy, mutable, nameNode.line);
+                setItem("V[" + nx.toString() + "]", mutable ? "rt_unplace(" + nitem + ")" : nitem, recvTy, elemTy, mutable, nameNode);
             }
             stmt(body);
             popScope();
@@ -6646,7 +6789,7 @@ private:
         } else {
             i64 x = declare(name);
             itemConv(item, itTy, elemTy);
-            setItem("V[" + x.toString() + "]", mutable ? "rt_unplace(" + item + ")" : item, recvTy, elemTy, mutable, nameNode.line);
+            setItem("V[" + x.toString() + "]", mutable ? "rt_unplace(" + item + ")" : item, recvTy, elemTy, mutable, nameNode);
         }
         stmt(body);
         popScope();
@@ -6755,6 +6898,7 @@ private:
         string v = eval(s.kids[0]);
         (string[] lendRefs, bool[] lendKeeps) = takeRefs(capAt);
         tempEmit(v);
+        instr(false);
         i64 st0 = typeOf(s.kids[0]);
         // M63: ein geteiltes Enum mit Daten wird durch die Zelle gelesen
         v = opened(v, st0);
@@ -6932,6 +7076,7 @@ private:
             }
         }
         string v = nat(s.kids[0]);
+        instr(true);
         string end = newLabel();
         string[] labels = [];
         for (i64 ci = 1; ci < s.kids.length; ci++) {
@@ -7132,6 +7277,15 @@ private:
     // ================================================================ Ausdrucksanweisungen und Zuweisung
 
     void exprStmt(Node es) mut {
+        bool op = es.kind == "assign" && openStep(es);
+        exprIn(es);
+        if (op) {
+            instr(false);
+            closeStep(op);
+        }
+    }
+
+    void exprIn(Node es) mut {
         if (natExprOk(es)) {
             natExprStmt(es);
             return;
@@ -7172,6 +7326,10 @@ private:
             if (!noCompact && lit.kind == "tuple" && lit.kids.length == n) {
                 string[] whole = [];
                 i64[] wtys = [];
+                if (watching) {
+                    ran(lit);
+                }
+                bool opened = openStep(lit);
                 for (Node x : lit.kids) {
                     string v = store(x);
                     i64 xt = typeOf(x);
@@ -7179,6 +7337,12 @@ private:
                     whole.push(v);
                     wtys.push(xt);
                 }
+                if (opened) {
+                    // Es entsteht kein Tupel: Jeder Wert erhält erst an seinem Ziel dessen Typ
+                    instr(true);
+                }
+                closeExpr(lit, opened);
+                remember(lit, "0");
                 discard handOver(waitAt);
                 for (i64 i = 0; i < n; i++) {
                     partValue(target.kids[i], whole[i], wtys[i], mut vs, mut tys);
@@ -7194,7 +7358,7 @@ private:
         }
         string nv = natVarOf(target);
         if (nv != "") {
-            natVarAssign(nv, natVarTag(unwrapName(target)), op, value);
+            natVarAssign(nv, natVarTag(unwrapName(target)), op, value, target);
             return;
         }
         i64 tt = typeOf(target);
@@ -7220,6 +7384,11 @@ private:
         tempEmit(rhs);
         string res = tmp();
         call("rt_arith(&" + res + ", " + arithOp(op.substring(0, 1)) + ", " + cur + ", " + rhs + ")");
+        if (watching) {
+            tell(target, cur, true);
+            tell(value, rhs, true);
+            put(target);
+        }
         if (tt >= 0) {
             string p = primOf(tt);
             if (Num::isNumeric(p)) {
@@ -7260,6 +7429,8 @@ private:
             tempEmit(rhs);
             v = tmp();
             call("rt_arith(&" + v + ", " + arithOp(op.substring(0, 1)) + ", " + cur + ", " + rhs + ")");
+            tell(goal, cur, true);
+            tell(value, rhs, true);
             string p = tt >= 0 ? primOf(tt) : "";
             if (Num::isNumeric(p)) {
                 call("rt_convert_exact(&" + v + ", " + ctag(p) + ")");
@@ -7276,6 +7447,9 @@ private:
         discard handOver(waitAt);
         string old = exchange(s, v, tt);
         cellEnd(cellsAt);
+        if (watching) {
+            put(goal);
+        }
         return old;
     }
 
@@ -7311,6 +7485,10 @@ private:
         forgetKept(mark);
         string old = tmp();
         emit("if (" + pl + ".tag == RT_PLACE && " + pl + ".form != 0) { " + old + " = rt_place_get(" + pl + "); st = rt_combine(st, rt_place_set(" + pl + ", " + v + ")); } else " + old + " = rt_exchange(rt_place_slot(&" + pl + "), " + v + ");");
+        if (watching) {
+            placed(up);
+            put(up);
+        }
         return old;
     }
 
@@ -7362,6 +7540,11 @@ private:
             discard handOver(waitAt);
             string old = exchange(s, vs[k], tt);
             cellEnd(cellsAt);
+            if (watching) {
+                i64 vt = tys[k];
+                tellId(StepRt::bareId(t), vs[k], vt, 0, false);
+                put(t);
+            }
             k++;
             awaitAgain(vs, tys, marks, k);
             call("rt_drop(" + old + ")");
@@ -7371,6 +7554,13 @@ private:
 
     // Ort eines Ziels, in dem noch nichts gerechnet ist; V-1: Das Objekt, in dem er liegt, ist frei
     string writeSlot(Node t) mut {
+        bool op = PlaceRt::pathStep(t) && openStep(t);
+        string s = freshSlot(t);
+        closeExpr(t, op);
+        return s;
+    }
+
+    string freshSlot(Node t) mut {
         i64 capAt = f.capIds.length;
         i64 mark = f.keptIds.length;
         placeRefs(t);
@@ -7394,6 +7584,9 @@ private:
         f.placing = false;
         checkRefs(capAt, t.line);
         forgetKept(mark);
+        if (watching) {
+            placed(t);
+        }
         return s;
     }
 
@@ -7420,6 +7613,16 @@ private:
         return r;
     }
 
+    // ++ oder -- an seinem Ziel: Der Ort steht fest, gelesen und geschrieben wird ohne Schritt dazwischen
+    void stepsOver(Node e) mut {
+        if (watching) {
+            ref Node t = e.kids[0];
+            placed(t);
+            put(t);
+            instr(true);
+        }
+    }
+
     static string unwrapName(Node e) {
         if (e.kind == "paren") {
             return unwrapName(e.kids[0]);
@@ -7428,15 +7631,25 @@ private:
     }
 
     // Zuweisung an eine native C-Variable mit einem Wert, der nicht nativ geht
-    void natVarAssign(string nv, string tag, string op, Node value) mut {
+    void natVarAssign(string nv, string tag, string op, Node value, Node target) mut {
         if (op == "=") {
             string v = store(value);
             emit(nv + " = " + rnRead(v, tag) + ";");
+            if (watching) {
+                placed(target);
+                put(target);
+            }
             return;
         }
         string cur = tmp();
         emit(cur + " = " + rnBox(nv, tag) + ";");
         string rhs = eval(value);
+        if (watching) {
+            tell(target, cur, true);
+            tell(value, rhs, true);
+            placed(target);
+            put(target);
+        }
         string res = tmp();
         call("rt_arith(&" + res + ", " + arithOp(op.substring(0, 1)) + ", " + cur + ", " + rhs + ")");
         call("rt_convert_exact(&" + res + ", " + tag + ")");
@@ -8593,12 +8806,22 @@ private:
             string iv = nat(e.kids[1].kids[1].kids[0]);
             string iplace = rvPlace(o);
             call("rn_insert_k(" + iplace + ", " + at + ", " + rnBox(iv, ek) + ", " + ek + ")");
+            nativeChange(o, iplace);
             return;
         }
         ref Node a = e.kids[1].kids[0].kids[0];
         string x = nat(a);
         string place = rvPlace(o);
         call("rn_push_k(" + place + ", " + rnBox(x, ek) + ", " + ek + ")");
+        nativeChange(o, place);
+    }
+
+    // Eine eingebaute Methode hat den Vektor o am Ort place geändert, den sie erst jetzt bestimmt
+    void nativeChange(Node o, string place) mut {
+        ranOnce(o);
+        remember(o, "0");
+        placed(o);
+        instr(true);
     }
 
     string natPop(Node e) mut {
@@ -8612,6 +8835,7 @@ private:
             at = ", " + nat(e.kids[1].kids[0].kids[0]);
         }
         string place = rvPlace(o);
+        nativeChange(o, place);
         string nk = nkind(e);
         if (isFloatKind(nk)) {
             string dn = natTmpOf("f");
@@ -8740,13 +8964,16 @@ private:
             string n = natTmpOf(kx);
             emit(n + " = " + a + ";");
             a = n;
+            remember(x, a);
         }
         string b = nat(y);
         if (natLevel(y) == 2) {
             string n = natTmpOf(kx);
             emit(n + " = " + b + ";");
             b = n;
+            remember(y, b);
         }
+        instr(true);
         if (natPrim(x) == "ui64") {
             a = "(uint64_t)" + a;
             b = "(uint64_t)" + b;
@@ -8830,6 +9057,7 @@ private:
         string nk = nkind(e);
         string n = natTmpOf(nk);
         emit(n + " = " + x + ";");
+        remember(e, n);
         return n;
     }
 
@@ -9211,6 +9439,8 @@ private:
             emit(held + " = rv_view(" + fv + ");");
             fv = held;
         }
+        ranOnce(callee);
+        remember(callee, fv);
         string[] xs = [];
         for (i64 i = 0; i < argsNode.kids.length; i++) {
             string x = natArg(argsNode, i);
@@ -9251,6 +9481,7 @@ private:
             emit("  if (!st) st = rt_drop(r_); }");
         }
         emit("}");
+        instr(true);
         chk();
         return r;
     }
@@ -9312,13 +9543,20 @@ private:
                     emit(tv + " = " + self0 + ";");
                     self0 = tv;
                 }
+                ranOnce(callee.kids[0]);
+                remember(callee.kids[0], self0);
+            } else if (callee.kind == "member" && callee.kids[0].kind != "base") {
+                ranOnce(callee.kids[0]);
             }
         }
         string[] xs = [];
         for (i64 i = 0; i < argsNode.kids.length; i++) {
             ref Node a = argsNode.kids[i].kids[0];
             if (sig.substring(i, i + 1) == "r") {
-                xs.push(rArg(a));
+                string ra = rArg(a);
+                ranOnce(a);
+                remember(a, ra);
+                xs.push(ra);
                 continue;
             }
             string x = natArg(argsNode, i);
@@ -9335,6 +9573,7 @@ private:
         for (string x : xs) {
             list = list + ", " + x;
         }
+        instr(true);
         if (rk == "v") {
             call(fn + "(" + list + ")");
             return r;
@@ -9448,8 +9687,21 @@ private:
         return false;
     }
 
-    // C-Ausdruck (int64_t, bei Gleitkomma double) für e; verlangt natOk(e)
+    // C-Ausdruck (int64_t, bei Gleitkomma double) für e; verlangt natOk(e). Mit den Meldungen für den
+    // Schattenbetrieb
     string nat(Node e) mut {
+        if (!watching || e.kind == "paren" || (f.placing && keptNat(e.id) != "")) {
+            return natWhole(e);
+        }
+        ran(e);
+        bool op = openStep(e);
+        string x = natWhole(e);
+        closeExpr(e, op);
+        remember(e, x);
+        return x;
+    }
+
+    string natWhole(Node e) mut {
         string k = e.kind;
         if (f.placing) {
             string kn = keptNat(e.id);
@@ -9596,9 +9848,11 @@ private:
             openIf(cb);
             string ca = nat(e.kids[1]);
             emit(n + " = " + ca + ";");
+            tell(e.kids[1], ca, true);
             openElse();
             string cx = nat(e.kids[2]);
             emit(n + " = " + cx + ";");
+            tell(e.kids[2], cx, true);
             closeIf();
             return n;
         }
@@ -9925,6 +10179,21 @@ private:
     }
 
     void natExprStmt(Node es) mut {
+        if (es.kind == "assign") {
+            natAssign(es);
+            if (watching) {
+                placed(es.kids[0]);
+                put(es.kids[0]);
+            }
+            return;
+        }
+        bool op = openStep(es.kids[0]);
+        natEffect(es);
+        closeStep(op);
+    }
+
+    // Zuweisung über den nativen Weg. Ihr Ort steht erst in der Zeile, die ihn schreibt
+    void natAssign(Node es) mut {
         if (es.kind == "assign" && natSharedTupOk(es.kids[0])) {
             // M63: t.k = x bzw. op= x an einem geteilten Tupel: der Wert ohne Aufruf, dann die Sperre
             // zum Schreiben und der Platz (R-8.4); op= liest vorher
@@ -9940,6 +10209,7 @@ private:
             checkPlace(t, false);
             string cur = natGet(place, tag);
             string x = nat(es.kids[1]);
+            tell(t, cur, true);
             string res = natCompound(es.text.substring(0, 1), cur, x, t, tag);
             checkPlace(t, true);
             emit(natSet(place, res, tag));
@@ -9960,6 +10230,7 @@ private:
             string place = placeWith(t, ivs);
             string cur = natGet(place, tag);
             string x = nat(es.kids[1]);
+            tell(t, cur, true);
             string res = natCompound(es.text.substring(0, 1), cur, x, t, tag);
             emit(natSet(place, res, tag));
             return;
@@ -9971,6 +10242,7 @@ private:
             string tag = ctag(np);
             string cur = nat(t);
             string xr = nat(es.kids[1]);
+            tell(t, cur, true);
             string x = natCompound(es.text.substring(0, 1), cur, xr, t, tag);
             string ov = rvPlace(t.kids[0]);
             string iv = nat(t.kids[1]);
@@ -10038,6 +10310,7 @@ private:
                 emit(natSet(place, x, tag));
                 return;
             }
+            tell(t, natGet(place, tag), true);
             string o1 = es.text.substring(0, 1);
             if (isFloatKind(nkind(t))) {
                 string fl = nkind(t) == "g" ? "g" : "f";
@@ -10055,6 +10328,10 @@ private:
             emit(natSet(place, n, tag));
             return;
         }
+    }
+
+    // Aufruf ohne Ergebnis, ++ oder -- über den nativen Weg
+    void natEffect(Node es) mut {
         ref Node x0 = es.kids[0];
         if (x0.kind == "call") {
             if (natVecCallOk(x0, "push") || natVecCallOk(x0, "insert")) {
@@ -10066,6 +10343,7 @@ private:
                 string si = nat(x0.kids[1].kids[0].kids[0]);
                 string sj = nat(x0.kids[1].kids[1].kids[0]);
                 call("rn_vec_swap(" + sv + ", " + si + ", " + sj + ")");
+                nativeChange(x0.kids[0].kids[0], sv);
                 return;
             }
             discard natCall(x0);
@@ -10090,6 +10368,7 @@ private:
         string n = natTmp();
         call(rnFnT("rn_incdec", tag) + "(&" + n + ", " + natGet(place, tag) + ", " + d + ", " + tag + ")");
         emit(natSet(place, n, tag));
+        stepsOver(x0);
     }
 
     bool natStmtOk(Node s) mut {
@@ -10168,6 +10447,10 @@ private:
         string o = rootObj(e, r);
         i64 k = lockObj(o, mutable, e.line, []);
         scopeLock(k, mutable);
+        if (watching) {
+            i64 id = lockId(e);
+            locked(id, mutable, true, false, k);
+        }
         return "K[" + k.toString() + "]";
     }
 
@@ -10259,6 +10542,8 @@ protected:
         string o = r == "" ? "" : rootObj(e, r);
         if (o != "" && !CGen::hasStr(rangeOut, o)) {
             rangeOut.push(o);
+            i64 id = watching ? lockId(e) : e.id;
+            noteRef(id, o);
         }
     }
 
@@ -10288,18 +10573,380 @@ protected:
         return hasHold(e, true);
     }
 
+    // ---- Antworten für StepRt (M66)
+
+    i64 baseNode = -1;
+
+    override i64 tyAt(Node e) mut { return typeOf(e); }
+    override i64 storeAt(Node e) mut { return storeOf(e); }
+    override i64 declAt(Node name) mut { return declOf(name); }
+    override i64 instAt(i64 t) mut { return substOf(t); }
+    override Target? targetAt(Node e) mut { return targetOf(e); }
+    override bool givesAt(Node e) mut { return consumes(e); }
+    override bool movesAt(Node e) mut { return moves(e); }
+    override TK kindTy(i64 t) mut { return c.types.kind(t); }
+    override string nameTy(i64 t) mut { return c.types.rawPrim(t); }
+    override i64 partsTy(i64 t) mut { return c.types.nargs(t); }
+    override i64 partTy(i64 t, i64 i) mut { return c.types.arg(t, i); }
+    override Mode modeTy(i64 t, i64 i) mut { return i < c.types.nmodes(t) ? c.types.mode(t, i) : Mode::Read; }
+    override bool copyTy(i64 t) mut { return c.p.uncopyable(c.types, t) == 0; }
+    override bool cellTyAt(i64 t) mut { return mayBeCell(t); }
+    override i64 itemAt(i64 t, bool mutable) mut { return itemTy(t, mutable); }
+    override bool cellName(string name) mut { return lookup(name).startsWith("(*C->cells["); }
+    override string stepMode() mut { return c.stepMode; }
+    override string stepName() mut { return "crescc"; }
+    override string stepFile() mut { return curFile >= 0 && curFile < c.stepFiles.length ? c.stepFiles[curFile] : "?"; }
+
+    override MethodInfo? baseAt() mut {
+        if (baseNode < 0) {
+            return null;
+        }
+        ref MethodInfo? m = c.rt.baseCtors[baseNode - c.rtBase];
+        return m == null ? null : m.copied();
+    }
+
 private:
+
+    // ---- Meldungen für den Schattenbetrieb (M66), abgelesen an den ausgegebenen Zeilen
+
+    // Nummer des Zwischenwerts t…; -1: etwas anderes
+    static i64 tempNo(string x) {
+        if (x.byteLength < 2 || !x.startsWith("t")) {
+            return -1;
+        }
+        i64 n = 0;
+        bool first = true;
+        for (char ch : x) {
+            if (first) {
+                first = false;
+                continue;
+            }
+            if (ch < '0' || ch > '9') {
+                return -1;
+            }
+            n = n * 10 + cast<i64>(ch) - cast<i64>('0');
+        }
+        return n;
+    }
+
+    // Der Ausdruck in name(…); "" bei einem anderen
+    static string inside(string x, string name) {
+        return x.startsWith(name + "(") && x.endsWith(")") ? x.substring(name.length + 1, x.length - 1) : "";
+    }
+
+    // Was hinter dem letzten Komma eines Aufrufs steht
+    static string lastArg(string x) {
+        i64 at = 0;
+        i64 i = 0;
+        for (char ch : x) {
+            i++;
+            if (ch == ',') {
+                at = i;
+            }
+        }
+        return x.substring(at, x.length).trim();
+    }
+
+    // Zahltyp zu einer Laufzeitart (ctag)
+    static string tagNum(string tag) {
+        if (tag == "RT_BYTE" || !tag.startsWith("RT_")) {
+            return "";
+        }
+        string s = tag.substring(3, tag.length).toLower();
+        return s.startsWith("u") ? "ui" + s.substring(1, s.length) : s;
+    }
+
+    // Was liest der C-Ausdruck x eines Orts? 1: eine Variable der Funktion, 2: einen anderen Ort, 0: nichts,
+    // was sich ändert
+    i64 placeReads(string y) {
+        // *(&V[3]): der Platz, den slot liefert
+        string x = y.startsWith("*(&") && y.endsWith(")") ? y.substring(3, y.length - 1) : y;
+        i64 t = CGen::tempNo(x);
+        if (t >= 0) {
+            return t < f.tsrc.length ? f.tsrc[t] : -1;
+        }
+        if (x.contains("cells[")) {
+            return 2;
+        }
+        // a0, args[0]: ein Parameter
+        if (x.startsWith("V[") || x.startsWith("(*R[") || x.startsWith("RV") || x.startsWith("args[") || CGen::tempNo("t" + x.substring(1, x.length)) >= 0) {
+            return 1;
+        }
+        return x == f.thisExpr ? 0 : 2;
+    }
+
+    // dasselbe für einen nativen Ausdruck
+    static i64 textReads(string x) {
+        if (x.contains("cells[") || x.contains("->") || x.contains("rv_o(") || x.contains("RT_TUPP(") || x.contains("TI(") || x.contains("TF(") || x.contains("TG(")) {
+            return 2;
+        }
+        if (x.contains("V[") || x.contains("R[")) {
+            return 1;
+        }
+        // x3: eine native Variable
+        char before = ' ';
+        bool named = false;
+        for (char ch : x) {
+            if (named && ch >= '0' && ch <= '9') {
+                return 1;
+            }
+            bool word = (before >= 'a' && before <= 'z') || (before >= 'A' && before <= 'Z') || (before >= '0' && before <= '9') || before == '_';
+            named = ch == 'x' && !word;
+            before = ch;
+        }
+        return 0;
+    }
+
+    // Liest an der Zeile ab, woraus ein Zwischenwert entsteht
+    void track(string line) mut {
+        i64 eq = line.startsWith("t") ? line.indexOf(" = ") ?? -1 : -1;
+        i64 n = eq < 0 ? -1 : CGen::tempNo(line.substring(0, eq));
+        if (n < 0 || n >= f.tsrc.length || !line.endsWith(";")) {
+            return;
+        }
+        string x = line.substring(eq + 3, line.length - 1);
+        string inner = CGen::inside(x, "rt_temp");
+        if (inner != "") {
+            x = inner;
+        }
+        i64 src = -1;
+        string num = "";
+        i64 other = CGen::tempNo(x);
+        string view = CGen::inside(x, "rv_view");
+        string owned = CGen::inside(x, "rt_promote");
+        if (other >= 0) {
+            src = f.tsrc[other];
+            num = f.tnum[other];
+        } else if (x.endsWith(" = rv_moved()")) {
+            // der Wert hat seine Variable verlassen
+            src = 0;
+        } else if (view != "") {
+            src = placeReads(view);
+            i64 o = CGen::tempNo(view);
+            num = o >= 0 ? f.tnum[o] : "";
+        } else if (owned != "") {
+            src = 0;
+            i64 o = CGen::tempNo(owned);
+            num = o >= 0 ? f.tnum[o] : "";
+        } else if (x.contains(" ? ")) {
+            src = -1;
+        } else if (x.startsWith("V[") || x.startsWith("(*") || x.startsWith("*") || x.startsWith("args[")) {
+            src = placeReads(x);
+        } else if (x.startsWith("rt_conv_num(") || x.startsWith("rn_box(")) {
+            src = 0;
+            num = CGen::tagNum(CGen::lastArg(x.substring(0, x.length - 1)));
+        } else if (x.startsWith("rv_") || x.startsWith("rt_own_copy(") || x.startsWith("rt_own_str(") || x.startsWith("rt_copy_var(") || x.startsWith("rt_transfer_var(") || x.startsWith("rt_tuple(") || x.startsWith("rt_vec_from") || x.startsWith("rt_enumd(") || x.startsWith("rt_to_") || x.startsWith("rt_lit(")) {
+            src = 0;
+        }
+        f.tsrc[n] = src;
+        f.tnum[n] = num;
+    }
+
+    // Kann ein Wert vom Typ t mit seinem Platz enden, obwohl ein Zwischenwert ihn noch nennt?
+    bool viewTy(i64 t) {
+        if (t < 0) {
+            return true;
+        }
+        TK k = c.types.kind(t);
+        if (k == TK::Prim) {
+            return c.types.rawPrim(t) == "string";
+        }
+        return k != TK::Void && k != TK::Null && !plainEnumTy(t);
+    }
+
+    // Der Teil e hat den Wert v (C-Ausdruck): Der Befehl nimmt ihn später daraus (instr)
+    void remember(Node e, string v) mut {
+        i64 top = frames.length - 1;
+        if (!watching || top < 0 || v == "") {
+            return;
+        }
+        i64 id = StepRt::bareId(e);
+        i64 t = typeOf(e);
+        i64 r = readsOf(e);
+        frames[top].valNode.push(id);
+        frames[top].valText.push(v);
+        frames[top].valTy.push(t);
+        frames[top].valReads.push(r);
+    }
+
+    // Der Wert v wartet: Welcher Teil ist es?
+    void tellWait(string v) mut {
+        i64 top = frames.length - 1;
+        if (!watching || top < 0) {
+            return;
+        }
+        for (i64 i = frames[top].valText.length - 1; i >= 0; i--) {
+            if (frames[top].valText[i] == v) {
+                i64 id = frames[top].valNode[i];
+                waitsId(id);
+                return;
+            }
+        }
+    }
+
+    // line räumt beim Abbruch auf: Gibt sie den wartenden Wert v nicht frei, wartet er nicht wirklich
+    void tellUndo(string v, string line) mut {
+        i64 top = frames.length - 1;
+        if (!watching || top < 0 || line.contains(", " + v + ",")) {
+            return;
+        }
+        for (i64 i = frames[top].valText.length - 1; i >= 0; i--) {
+            if (frames[top].valText[i] == v) {
+                i64 id = frames[top].valNode[i];
+                lostId(id);
+                return;
+            }
+        }
+    }
+
+    // Der Teil e geht jetzt als v in den Befehl. any: Er rechnet mit jedem Zahltyp genau
+    void tell(Node e, string v, bool any) mut {
+        if (watching && frames.length > 0) {
+            i64 id = StepRt::bareId(e);
+            i64 t = typeOf(e);
+            i64 r = readsOf(e);
+            tellId(id, v, t, r, any);
+        }
+    }
+
+    void tellId(i64 id, string v, i64 t, i64 reads, bool any) mut {
+        i64 n = CGen::tempNo(v);
+        if (n < 0) {
+            i64 how = CGen::textReads(v);
+            usedId(id, how, "~");
+            return;
+        }
+        i64 how = !viewTy(t) ? 0 : f.tsrc[n] >= 0 ? f.tsrc[n] : reads;
+        string num = f.tnum[n] != "" ? f.tnum[n] : numTy(t);
+        usedId(id, how, any ? "~" : num);
+    }
+
+    // Der Befehl der innersten Operation ist ausgegeben
+    void instr(bool any) mut {
+        i64 top = frames.length - 1;
+        if (!watching || top < 0) {
+            return;
+        }
+        i64 n = frames[top].valNode.length;
+        for (i64 i = 0; i < n; i++) {
+            i64 id = frames[top].valNode[i];
+            bool last = true;
+            for (i64 j = i + 1; j < n; j++) {
+                last = last && frames[top].valNode[j] != id;
+            }
+            if (last && StepFrame::find(frames[top].useNode, id) < 0) {
+                string v = frames[top].valText[i];
+                i64 t = frames[top].valTy[i];
+                i64 r = frames[top].valReads[i];
+                tellId(id, v, t, r, any);
+            }
+        }
+        called();
+    }
+
+    // Ein Ausdruck, dessen Wert unmittelbar aus seinen Teilen entsteht: Danach hat sein Befehl alles genommen
+    static bool madeAtOnce(string k) {
+        return k == "binary" || k == "tuple" || k == "array" || k == "index" || k == "member" || k == "slice" || k == "as" || k == "cond" || k == "coalesce" || k == "postinc" || k == "postdec" || k == "unary";
+    }
+
+    void closeExpr(Node e, bool opened) mut {
+        if (opened) {
+            i64 top = frames.length - 1;
+            if (frames[top].callAt < 0 && CGen::madeAtOnce(e.kind)) {
+                instr(e.kind != "tuple" && e.kind != "array" && e.kind != "cond" && e.kind != "coalesce");
+            }
+            closeStep(true);
+        }
+    }
+
+    // Der Verweis oder die Wurzel hinter dem C-Ausdruck text (takeRefs, noteRangeRoot)
+    i64[] refIds = [];
+    string[] refTexts = [];
+
+    void noteRef(i64 id, string text) mut {
+        if (watching) {
+            refIds.push(id);
+            refTexts.push(text);
+        }
+    }
+
+    i64 refOf(string text) {
+        for (i64 i = refTexts.length - 1; i >= 0; i--) {
+            if (refTexts[i] == text) {
+                return refIds[i];
+            }
+        }
+        return -1;
+    }
+
+    // Knoten der Wurzel, die lockBase sperrt; -2: Vor ihrem Typ ändert shared nichts, die Sperre ist leer
+    i64 lockId(Node e) mut {
+        i64 t = typeOf(e);
+        return maybeRef(t) ? CGen::rootNode(e) : -2;
+    }
+
+    static i64 rootNode(Node e) {
+        if (e.kind == "paren" || e.kind == "as" || e.kind == "member" || e.kind == "index" || e.kind == "slice" || (e.kind == "call" && e.kids[0].kind == "member")) {
+            return CGen::rootNode(e.kind == "call" ? e.kids[0].kids[0] : e.kids[0]);
+        }
+        return e.id;
+    }
+
+    // Nach dem Aufruf schreibt die Zeile line den Endwert des Arguments a zurück; "": Er entsteht an seinem Ort
+    void noteBack(Node a, string line) mut {
+        i64 top = frames.length - 1;
+        if (watching && top >= 0) {
+            frames[top].lineNode.push(StepRt::bareId(a));
+            frames[top].lineText.push(line);
+            Node u = CGen::unparen(a);
+            if (u.kind == "index") {
+                // die Zeile nennt den Ort: Liest sie noch den Index?
+                i64 how = CGen::textReads(line);
+                usedId(StepRt::bareId(u.kids[1]), how == 1 ? 1 : 0, "~");
+            }
+        }
+    }
+
+    // Ein Tupel als mut-Argument kommt als Zeiger auf seine Elemente an: Der Aufgerufene schreibt an seinem Ort,
+    // wenn v eine Sicht darauf ist
+    void noteInPlace(Node a, string v, i64 pty) mut {
+        i64 t = watching ? typeOf(a) : -1;
+        i64 n = CGen::tempNo(v);
+        if (t >= 0 && lentAt(t, pty) > 0 && (n < 0 || f.tsrc[n] != 0)) {
+            noteBack(a, "");
+        }
+    }
+
+    void tellBacks(string[] emitted) mut {
+        i64 top = frames.length - 1;
+        if (!watching || top < 0) {
+            return;
+        }
+        for (i64 i = 0; i < frames[top].lineNode.length; i++) {
+            string x = frames[top].lineText[i];
+            if (x == "" || CGen::hasStr(emitted, x)) {
+                i64 id = frames[top].lineNode[i];
+                backed(id);
+            }
+        }
+        frames[top].lineNode.clear();
+        frames[top].lineText.clear();
+    }
 
     // ---- Sperren für Bereiche (Kapitel 5, „Sperren für Bereiche")
 
     // Sperrt die Quellen, die e leiht (whole: auch ohne Bereich); die Nummern in K
-    i64[] lockRanges(Node e, bool whole, bool mutable) mut {
+    i64[] lockRanges(Node e, bool whole, bool mutable, bool block) mut {
         rangeRoots(e, whole);
         string[] roots = replace(mut rangeOut, []);
         i64[] ks = [];
         string[] same = [];
         for (string r : roots) {
             i64 k = lockObj(r, mutable, e.line, same);
+            if (watching) {
+                i64 id = refOf(r);
+                locked(id, mutable, block, false, k);
+            }
             ks.push(k);
             same.push("K[" + k.toString() + "]");
         }
@@ -10309,7 +10956,7 @@ private:
     // bis zum Ende des Blocks (lokale Slice, Schleife)
     string[] holdScope(Node e, bool mutable) mut {
         string[] ks = [];
-        for (i64 k : lockRanges(e, true, mutable)) {
+        for (i64 k : lockRanges(e, true, mutable, true)) {
             scopeLock(k, mutable);
             ks.push("K[" + k.toString() + "]");
         }
@@ -10319,7 +10966,7 @@ private:
     // für den laufenden Aufruf (beginHold bis endHold); liefert die Sperren (K[…])
     string[] holdRanges(Node e, bool whole, bool mutable) mut {
         string[] ks = [];
-        for (i64 k : lockRanges(e, whole, mutable)) {
+        for (i64 k : lockRanges(e, whole, mutable, false)) {
             f.heldLocks.push(k);
             f.heldMut.push(mutable);
             ks.push("K[" + k.toString() + "]");
@@ -10395,6 +11042,9 @@ private:
             if (f.capTmps[i] != "") {
                 vs.push(f.capTmps[i]);
                 keeps.push(f.capKeep[i]);
+                i64 id = f.capIds[i];
+                string text = f.capTmps[i];
+                noteRef(id, text);
             }
         }
         while (f.capIds.length > from) {
@@ -10424,6 +11074,10 @@ private:
             i64 k = lockObj("rt_ref_obj(" + v + ")", mutable, line, same);
             same.push("K[" + k.toString() + "]");
             scopeLock(k, mutable);
+            if (watching) {
+                i64 id = refOf(vs[i]);
+                locked(id, mutable, true, keeps[i], k);
+            }
         }
     }
 
@@ -10446,6 +11100,10 @@ private:
             same.push("K[" + k.toString() + "]");
             f.heldLocks.push(k);
             f.heldMut.push(mutable);
+            if (watching) {
+                i64 id = refOf(vs[i]);
+                locked(id, mutable, false, keeps[i], k);
+            }
         }
     }
 
@@ -10582,6 +11240,7 @@ private:
         f.keptIds.push(e.id);
         f.keptVals.push(v);
         f.keptNats.push(n);
+        remember(e, n != "" ? n : v);
     }
 
     void forgetKept(i64 mark) mut {
@@ -10780,8 +11439,10 @@ private:
 
     void releaseHeld(i64 from) mut {
         while (f.heldLocks.length > from) {
-            string lk = "K[" + f.heldLocks.pop().toString() + "]";
+            i64 k = f.heldLocks.pop();
+            string lk = "K[" + k.toString() + "]";
             string m = f.heldMut.pop() ? "1" : "0";
+            unlocked(k);
             emit("if (" + lk + ") { rt_unlock(" + lk + ", " + m + "); " + lk + " = NULL; }");
         }
     }
@@ -10790,7 +11451,9 @@ private:
 
     // Umwandlung in den Zieltyp (convert): own → shared, shared → weak, Zahlen
     void convert(string v, i64 t) mut {
-        if (isSharedTy(t)) {
+        string p = primOf(t);
+        // Vor einer Zahl ändert shared nichts (R-4.52): Auch dort nimmt sie die Art des Ziels an
+        if (isSharedTy(t) && !Num::isNumeric(p)) {
             i64 ck = c.p.cellKind(c.types, t);
             if (ck == 2) {
                 // M63 (R-4.53): Tupel mit einem Teil, der nie kopierbar ist, Funktionswert, Enum
@@ -10820,7 +11483,6 @@ private:
             call("rt_to_weak(&" + v + ")");
             return;
         }
-        string p = primOf(t);
         if (Num::isNumeric(p)) {
             if (justOwned(v) && f.exactAt == f.lines && f.exactTag == ctag(p)) {
                 return;
@@ -10833,6 +11495,11 @@ private:
     // (R-4.6, R-8.9: ui16 und i8 ergeben i32). Sonst rechnet die nächste Operation in der Art des
     // Zweigs: -(c ? x : y) mit x vom Typ ui16 lief als ui16 über (gefunden von fuzz_lang.py).
     void condArm(string r, Node whole, Node arm) mut {
+        armConv(r, whole, arm);
+        tell(arm, r, false);
+    }
+
+    void armConv(string r, Node whole, Node arm) mut {
         i64 t = typeOf(whole);
         if (t < 0) {
             return;
@@ -10864,38 +11531,14 @@ private:
             storeWhole(p, e);
             return p;
         }
-        if (e.kind == "cond") {
-            string b = cond(e.kids[0]);
-            string r = tmp();
-            openIf(b);
-            string a = store(e.kids[1]);
-            emit(r + " = " + a + ";");
-            condArm(r, e, e.kids[1]);
-            captureArm(e.kids[1]);
-            openElse();
-            string x = store(e.kids[2]);
-            emit(r + " = " + x + ";");
-            condArm(r, e, e.kids[2]);
-            captureArm(e.kids[2]);
-            closeIf();
-            storeWhole(r, e);
-            return r;
-        }
-        if (e.kind == "coalesce") {
-            string l = store(e.kids[0]);
-            string r = tmp();
-            emit(r + " = " + l + ";");
-            captureArm(e.kids[0]);
-            openIf("rv_isnull(" + r + ")");
-            if (f.capIds.length > 0) {
-                forgetRefs(e.kids[0]);
+        if (e.kind == "cond" || e.kind == "coalesce") {
+            if (watching) {
+                ran(e);
             }
-            string x = store(e.kids[1]);
-            emit(r + " = " + x + ";");
-            condArm(r, e, e.kids[1]);
-            captureArm(e.kids[1]);
-            closeIf();
-            storeWhole(r, e);
+            bool op = openStep(e);
+            string r = storeChoice(e);
+            closeExpr(e, op);
+            remember(e, r);
             return r;
         }
         string v = "";
@@ -10914,12 +11557,55 @@ private:
         return v;
     }
 
+    // Wert einer Auswahl für einen Besitzer
+    string storeChoice(Node e) mut {
+        if (e.kind == "cond") {
+            string b = cond(e.kids[0]);
+            string r = tmp();
+            openIf(b);
+            string a = store(e.kids[1]);
+            emit(r + " = " + a + ";");
+            condArm(r, e, e.kids[1]);
+            captureArm(e.kids[1]);
+            openElse();
+            string x = store(e.kids[2]);
+            emit(r + " = " + x + ";");
+            condArm(r, e, e.kids[2]);
+            captureArm(e.kids[2]);
+            closeIf();
+            storeWhole(r, e);
+            return r;
+        }
+        {
+            string l = store(e.kids[0]);
+            string r = tmp();
+            emit(r + " = " + l + ";");
+            tell(e.kids[0], r, false);
+            captureArm(e.kids[0]);
+            openIf("rv_isnull(" + r + ")");
+            if (f.capIds.length > 0) {
+                forgetRefs(e.kids[0]);
+            }
+            string x = store(e.kids[1]);
+            emit(r + " = " + x + ";");
+            condArm(r, e, e.kids[1]);
+            captureArm(e.kids[1]);
+            closeIf();
+            storeWhole(r, e);
+            return r;
+        }
+    }
+
     string transfer(Node e) mut {
         if (e.kind == "name") {
             string cv = lookup(e.text);
+            if (watching && cv != "") {
+                ran(e);
+            }
             if (cv.startsWith("x")) {
                 string r = tmp();
                 emit(r + " = " + rnBox(cv, natVarTag(e.text)) + ";");
+                remember(e, r);
                 return r;
             }
             if (cv != "") {
@@ -10932,6 +11618,7 @@ private:
                     // M63: kopierbarer Typ (R-5.26): die Variable behält ihren Wert
                     emit(r + " = rt_copy_var(&" + cv + ");");
                 }
+                remember(e, r);
                 return r;
             }
         }
@@ -10956,10 +11643,23 @@ private:
         return v;
     }
 
+    // evalNode mit den Meldungen für den Schattenbetrieb
     string evalNode(Node e) mut {
+        if (!watching || e.kind == "paren") {
+            return evalWhole(e);
+        }
+        ran(e);
+        bool op = openStep(e);
+        string v = evalWhole(e);
+        closeExpr(e, op);
+        remember(e, v);
+        return v;
+    }
+
+    string evalWhole(Node e) mut {
         string k = e.kind;
         if ((k == "binary" || k == "unary" || k == "index" || k == "cast" || k == "call") && natOk(e)) {
-            string x = nat(e);
+            string x = natWhole(e);
             string r = tmp();
             string np = natPrim(e);
             emit(r + " = " + rnBox(x, ctag(np)) + ";");
@@ -10978,7 +11678,7 @@ private:
         // Ein Feld eines Elements über einen Ort mit Index rechnet member selbst in dieser Reihenfolge
         if (!f.placing && PlaceRt::hasSteps(e) && k != "paren" && !(k == "member" && idxMemberOk(e))) {
             i64 steps = beginSteps(e);
-            string sv = evalNode(e);
+            string sv = evalWhole(e);
             endSteps(steps);
             return sv;
         }
@@ -11095,6 +11795,7 @@ private:
             } else {
                 call("rt_deep_copy(&" + r + ", " + v + ")");
             }
+            instr(true);
             endHold(lab, heldAt);
             return r;
         }
@@ -11133,6 +11834,7 @@ private:
             string l = eval(e.kids[0]);
             string r = tmp();
             emit(r + " = " + l + ";");
+            tell(e.kids[0], r, false);
             captureArm(e.kids[0]);
             openIf("rv_isnull(" + r + ")");
             if (f.capIds.length > 0) {
@@ -11194,6 +11896,9 @@ private:
         }
         if (k == "postinc" || k == "postdec") {
             string xv = natVarOf(e.kids[0]);
+            if (xv != "") {
+                stepsOver(e);
+            }
             string xtag = xv != "" ? natVarTag(unwrapName(e.kids[0])) : "";
             if (xtag == "RT_F64" || xtag == "RT_F32") {
                 // Gleitkomma über den rv-Pfad (M17)
@@ -11223,6 +11928,7 @@ private:
             }
             i64 cellsAt = f.cellP.length;
             string s = writeSlot(e.kids[0]);
+            stepsOver(e);
             string cur = tmp();
             emit(cur + " = *" + s + ";");
             string nv = tmp();
@@ -11451,6 +12157,9 @@ private:
         }
         // ++x, --x
         string nv = natVarOf(x);
+        if (nv != "") {
+            stepsOver(e);
+        }
         string nvtag = nv != "" ? natVarTag(unwrapName(x)) : "";
         if (nvtag == "RT_F64" || nvtag == "RT_F32") {
             // Gleitkomma über den rv-Pfad (M17)
@@ -11478,6 +12187,7 @@ private:
         }
         i64 cellsAt = f.cellP.length;
         string s = writeSlot(x);
+        stepsOver(e);
         string cur = tmp();
         emit(cur + " = *" + s + ";");
         string d = "1";
@@ -11557,6 +12267,7 @@ private:
                 string ord = (op == "<=" || op == ">=") && (mayNan(l) || mayNan(y)) ? " && !rt_nan(" + a + ") && !rt_nan(" + b + ")" : "";
                 emit(r + " = rv_bool(" + bi + " " + op + " 0" + ord + ");");
             }
+            instr(true);
             endHold(labY, heldY);
             endHold(labL, heldAt);
             return r;
@@ -11827,7 +12538,10 @@ private:
                 if (lendOf(pty) != Lend::View) {
                     // der Ort ist gesperrt, bis der Endwert zurückgeschrieben ist
                     bool until = whole || lateCall(argsNode, i);
-                    vs.push(lendArg(a, pty, i, until, mut back));
+                    string lv = lendArg(a, pty, i, until, mut back);
+                    ranOnce(a);
+                    remember(a, lv);
+                    vs.push(lv);
                     continue;
                 }
             }
@@ -11842,6 +12556,12 @@ private:
             bool waits = false;
             if (view != "") {
                 v = view;
+                ranOnce(a);
+                remember(a, v);
+                if (watching) {
+                    // Es gibt kein Tupel, das ein Abbruch freigeben müsste
+                    waitsId(StepRt::bareId(a));
+                }
             } else if (takes || consumes(a)) {
                 v = store(a);
                 waits = !lend;
@@ -11865,6 +12585,10 @@ private:
                 bool mutable = argsNode.kids[i].text.contains("mut");
                 string[] roots = holdRanges(a, full, mutable);
                 holdRefs(capAt, mutable, a.line, roots);
+            }
+            if (byMut && i < params.length) {
+                i64 pt = substOf(params[i].ty);
+                noteInPlace(a, v, pt);
             }
             vs.push(v);
         }
@@ -11907,6 +12631,7 @@ private:
                 return "";
             }
         }
+        bool op = openStep(lit);
         string[] vs = [];
         for (i64 i = 0; i < n; i++) {
             string v = store(lit.kids[i]);
@@ -11918,6 +12643,7 @@ private:
         for (i64 i = 0; i < n; i++) {
             emit("(" + items + ")[" + i.toString() + "] = " + vs[i] + ";");
         }
+        closeExpr(lit, op);
         string r = tmp();
         emit(r + " = rt_tup_view_k(" + items + ", " + n.toString() + ");");
         return r;
@@ -11974,6 +12700,7 @@ private:
             string targs = typeArgsExpr(e);
             discard handOver(waitAt);
             emit("{ RObj* o_ = rt_obj_new(&cres__CL_" + d.toString() + ", " + targs + "); st = " + kname + "(o_, " + arr + "); if (st) rt_obj_fail(o_); else " + r + " = rv_obj(o_, F_OWN); }");
+            instr(false);
             flushBack(arr);
             chk();
             endHold(hold, heldAt);
@@ -12097,6 +12824,7 @@ private:
             } else {
                 emit(r + " = rt_enumd(" + t.def.toString() + ", " + t.index.toString() + ", " + n.toString() + ", " + arr + ");");
             }
+            instr(false);
             return r;
         }
         if (k == TargetKind::Lock) {
@@ -12155,6 +12883,10 @@ private:
                 Node lit = CGen::unparen(argsNode.kids[0].kids[0]);
                 if (tn > 0 && lit.kind == "tuple" && lit.kids.length == tn) {
                     i64 tupTy = c.types.arg(c.types.core(vt), 0);
+                    if (watching) {
+                        ran(lit);
+                    }
+                    bool op = openStep(lit);
                     string[] vs = [];
                     i64[] etys = [];
                     for (i64 i = 0; i < tn; i++) {
@@ -12169,11 +12901,15 @@ private:
                     for (i64 i = 0; i < tn; i++) {
                         emit("(" + items + ")[" + i.toString() + "] = " + vs[i] + ";");
                     }
+                    closeExpr(lit, op);
+                    remember(lit, "0");
                     string[] marks = handOver(waitAt);
                     endHold(lab, heldAt);
                     awaitAgain(vs, etys, marks, 0);
                     checkPlace(o, true);
                     checkRefList(refs, o.line);
+                    placed(o);
+                    instr(false);
                     discard handOver(waitAt);
                     call("rt_vec_push_items(&" + r + ", " + recv + ", " + tn.toString() + ", " + items + ")");
                     return r;
@@ -12194,6 +12930,8 @@ private:
                 for (i64 i = heldAt; i < recvEnd; i++) {
                     string lk = "K[" + f.heldLocks[i].toString() + "]";
                     emit("if (" + lk + ") { rt_unlock(" + lk + ", 0); " + lk + " = NULL; }");
+                    i64 lkNo = f.heldLocks[i];
+                    unlocked(lkNo);
                 }
                 if (calls && hold) {
                     string[] roots = holdRanges(o, true, true);
@@ -12201,9 +12939,11 @@ private:
                 } else {
                     checkPlace(o, true);
                     checkRefList(refs, o.line);
+                    placed(o);
                 }
             }
             discard handOver(waitAt);
+            instr(false);
             if (bid == "BM_push" && argsNode.kids.length == 1) {
                 // Vektor: inline ohne Verteiler (M7)
                 call("rt_bm_push(&" + r + ", " + recv + ", (" + arr + ")[0])");
@@ -12236,6 +12976,7 @@ private:
             i64 waitAt = f.waitVals.length;
             string arr = args(argsNode, t.params, false);
             discard handOver(waitAt);
+            instr(false);
             call("rt_builtin_static(&" + r + ", " + ctag(t.prim) + ", " + cstr(t.name) + ", " + argsNode.kids.length.toString() + ", " + arr + ")");
             endHold(hold, heldAt);
             return r;
@@ -12272,11 +13013,24 @@ private:
             return evalPlace(e.kids[0], dyn);
         }
         if (e.kind == "call") {
+            if (watching) {
+                ran(e);
+            }
+            bool op = openStep(e);
             f.keepPlace = true;
             string r = callExpr(e);
             f.keepPlace = false;
+            closeStep(op);
+            remember(e, r);
             return r;
         }
+        bool op = PlaceRt::pathStep(e) && openStep(e);
+        string r = placeOfPath(e, dyn);
+        closeExpr(e, op);
+        return r;
+    }
+
+    string placeOfPath(Node e, bool dyn) mut {
         string mk = dyn ? "rt_place_dyn" : "rt_place_ptr";
         string en = e.kind == "member" ? e.kids[1].text : "";
         i64 eot = e.kind == "member" ? typeOf(e.kids[0]) : -1;
@@ -12466,6 +13220,7 @@ private:
         string rv0 = eval(o);
         tempEmit(rv0);
         string x = nat(a);
+        instr(true);
         string tag = CGen::ctag(c.types.rawPrim(kt));
         if (m.name == "get") {
             call("rn_map_get_k(&" + r + ", rv_view(" + rv0 + "), " + x + ", " + tag + ")");
@@ -12550,6 +13305,7 @@ private:
         if (isBegin) {
             string rv0 = eval(o);
             tempEmit(rv0);
+            instr(true);
             emit(r + " = rv_i64(0);");
             markOwned(r);
             return true;
@@ -12562,6 +13318,7 @@ private:
         string rv0 = eval(o);
         tempEmit(rv0);
         string x = nat(a);
+        instr(true);
         string len = "rv_o(" + rv0 + ")->len";
         if (cn == "Map") {
             len = len + " / 2";
@@ -12703,6 +13460,7 @@ private:
         }
         discard handOver(waitAt);
         emit("st = " + fn + "(&" + r + ", " + rview + ", " + arr + ");");
+        instr(false);
         flushBack(arr);
         if (isNative(m.owner, m.member)) {
             endArgs(arr, m.params, argsNode.kids.length);
@@ -12772,7 +13530,10 @@ private:
             if (i < modes.length && modes[i] == Mode::Mut && argsNode.kids[i].text.contains("mut")) {
                 i64 pty = substOf(ptys[i]);
                 if (lendOf(pty) != Lend::View) {
-                    vs.push(lendArg(a, pty, i, true, mut back));
+                    string lv = lendArg(a, pty, i, true, mut back);
+                    ranOnce(a);
+                    remember(a, lv);
+                    vs.push(lv);
                     continue;
                 }
             }
@@ -12802,6 +13563,10 @@ private:
                 string[] roots = holdRanges(a, true, mutable);
                 holdRefs(capAt, mutable, a.line, roots);
             }
+            if (argsNode.kids[i].text.contains("mut") && i < ptys.length) {
+                i64 pt = substOf(ptys[i]);
+                noteInPlace(a, v, pt);
+            }
             vs.push(v);
         }
         string arr = tmpArray(n);
@@ -12810,6 +13575,7 @@ private:
         }
         discard handOver(waitAt);
         emit("st = rt_call_value(&" + r + ", " + fv + ", " + arr + ");");
+        instr(false);
         f.pendBack = back;
         flushBack(arr);
         chk();
@@ -12843,6 +13609,7 @@ private:
         if (name == "replace") {
             string old = replaceAt(argsNode.kids[0].kids[0], argsNode.kids[1].kids[0]);
             emit(r + " = " + old + ";");
+            instr(false);
             return;
         }
         if (name == "take") {
@@ -12853,12 +13620,14 @@ private:
                 // Element eines kompakten Vektors hat keinen rv-Platz, dort über rt_place_get/set
                 string pl = evalPlace(up, false);
                 emit("if (" + pl + ".tag == RT_PLACE && " + pl + ".form != 0) { " + r + " = rt_place_get(" + pl + "); st = rt_combine(st, rt_place_set(" + pl + ", rv_null())); } else " + r + " = rt_exchange(rt_place_slot(&" + pl + "), rv_null());");
+                wrote(up);
                 return;
             }
             i64 cellsAt = f.cellP.length;
             string s = writeSlot(place);
             emit(r + " = rt_exchange(" + s + ", rv_null());");
             cellEnd(cellsAt);
+            wrote(place);
             return;
         }
         if (name == "same") {
@@ -12876,6 +13645,7 @@ private:
             string b = eval(y);
             tempEmit(b);
             emit(r + " = rv_bool(" + a + ".tag == RT_OBJ && " + b + ".tag == RT_OBJ && " + a + ".v.p == " + b + ".v.p);");
+            instr(true);
             endHold(lab, heldAt);
             return;
         }

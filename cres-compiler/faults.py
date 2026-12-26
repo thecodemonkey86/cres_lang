@@ -32,6 +32,11 @@ longer be put back, the entry stays as a record and does not count).
     python -X utf8 cres-compiler/faults.py --check [--only REGEX]
         put each fault back, build, and run the tests of its fix: they must fail (otherwise the
         entry does not count, because the fault is not really back)
+    python -X utf8 cres-compiler/faults.py --steps [--only REGEX]
+        M66: put each fault back and translate the tests of its fix with CRES_STEPS: does the
+        comparison of the generated code with the steps of the front end show the fault? The
+        translation is enough, the programs need not deviate. A fault that it does not show is no
+        error: it lies outside what the steps describe
     python -X utf8 cres-compiler/faults.py --run [--only REGEX] [--part K/N] [--one K] [--tools LIST] [--seeds N]
                                            [--first S] [--all] [--report FILE] [--max-time SECONDS]
                                            [--budget SECONDS] [--fault-limit SECONDS] [--parallel N]
@@ -346,6 +351,26 @@ def check(f, d):
     return failed > 0, f"{failed} of {int(m.group(1)) + failed} tests of the fix fail"
 
 
+def steps(f, d):
+    """does the comparison with the steps (CRES_STEPS) show the fault in the tests of its fix?"""
+    td, n = test_dir(f, d)
+    if n == 0:
+        return None, "no tests (shown by a program of its own)"
+    log = os.path.join(d, "steps.txt")
+    if os.path.exists(log):
+        os.remove(log)
+    env = dict(os.environ, CRES_HOME=ROOT, CRES_BUILD_CACHE=os.path.join(d, "stepscache"), CRES_STEPS=log)
+    shutil.rmtree(env["CRES_BUILD_CACHE"], ignore_errors=True)
+    mode = ["--interp"] if f["runtime"] == "cresi" else []
+    code, out, _ = run([os.path.join(d, "crescc" + EXE), "test"] + mode + [td], env, 900)
+    if f["runtime"] == "both":
+        run([os.path.join(d, "crescc" + EXE), "test", "--interp", td], env, 900)
+    if not os.path.exists(log):
+        return False, "no difference" if code != -9 else "time limit, no difference"
+    lines = sorted({re.sub(r"^.*?: \[", "[", x.strip()) for x in open(log, encoding="utf-8", errors="replace")})
+    return True, "; ".join(lines[:3])
+
+
 def tool_cmd(f, d, tool, args):
     rt = f["runtime"]
     exe = os.path.join(d, "crescc" + EXE)
@@ -428,6 +453,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--check", action="store_true")
+    ap.add_argument("--steps", action="store_true", help="M66: does the comparison with the steps show the fault?")
     ap.add_argument("--run", action="store_true")
     ap.add_argument("--only")
     ap.add_argument("--tools", default=",".join(TOOLS))
@@ -464,7 +490,7 @@ def main():
         counted = [f for f in faults if f.get("shows") != "none"]
         print(f"{len(faults)} faults, {len(counted)} counted, {sum(1 for f in counted if f.get('exempt'))} of them exempt from --run")
         return 0
-    if not (args.check or args.run):
+    if not (args.check or args.run or args.steps):
         ap.print_help()
         return 2
     for f in faults:
@@ -600,6 +626,12 @@ def main():
                 return "tool error"
             print(f"{fid}: does not build", flush=True)
             return "does not build"
+        if args.steps:
+            ok, msg = steps(f, d)
+            r["why"] = msg
+            status = "shown" if ok else ("no tests" if ok is None else "not shown")
+            print(f"{fid}: {status} ({msg})", flush=True)
+            return status
         if args.check or f.get("exempt"):
             ok, msg = check(f, d)
             status = "back" if ok else ("no tests" if ok is None else "not back")
@@ -667,6 +699,10 @@ def main():
     def number(*status):
         return sum(1 for v in results.values() if v.get("status") in status)
 
+    if args.steps:
+        print(f"{number('shown')} of {number('shown', 'not shown')} faults shown by the comparison with the steps; "
+              f"{number('no tests')} without tests, {number('does not apply', 'does not build', 'tool error')} with an error")
+        return 1 if number("does not apply", "does not build", "tool error") else 0
     bad = number("does not apply", "does not build", "not back", "not found", "not exempt", "tool error")
     # ein Werkzeugfehler entscheidet nichts: der Fehler zählt weder als gefunden noch als nicht gefunden
     counted = len(results) - number("not counted", "skipped", "not reached", "tool error", "tests only")

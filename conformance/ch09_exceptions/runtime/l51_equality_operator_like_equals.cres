@@ -1,0 +1,59 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.11, R-9.12, R-4.24, R-8.2
+// Erwartet: Ausgabe "other 1\nequals 1 1\n~P1\na true\nother 1\nequals 1 2\n~P2\nb false\n~P3\nc second\nfinally c\n~P4\nd second\nfinally d\n~P1"; Exit-Code 0
+// a == b wertet aus, hält und gibt frei wie a.equals(b): Der linke Operand steht fest, bevor der rechte
+// läuft, und ein fertiger eigener wird freigegeben, wenn der rechte scheitert, vor catch und finally.
+class P {
+    import Equatable<P>;
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~P" + n.toString()); }
+    nodiscard override bool equals(P o) {
+        print("equals " + n.toString() + " " + o.n.toString());
+        return n == o.n;
+    }
+}
+
+class K {
+public:
+    shared P p;
+    constructor(shared P p) { this.p = p; }
+
+    static shared P other(shared K k, i64 n) {
+        print("other " + k.p.n.toString());
+        return new P(n);
+    }
+
+    static P fails(bool b) {
+        if (b) {
+            throw new Exception("second");
+        }
+        return new P(0);
+    }
+}
+
+i32 main(string[] args) {
+    shared K k = new K(new P(1));
+    bool a = k.p == K::other(k, 1);
+    print("a " + a.toString());
+    bool b = k.p.equals(K::other(k, 2));
+    print("b " + b.toString());
+    try {
+        bool c = new P(3) == K::fails(true);
+        print("c " + c.toString());
+    } catch (Exception e) {
+        print("c " + e.message);
+    } finally {
+        print("finally c");
+    }
+    try {
+        bool d = new P(4).equals(K::fails(true));
+        print("d " + d.toString());
+    } catch (Exception e) {
+        print("d " + e.message);
+    } finally {
+        print("finally d");
+    }
+    return 0;
+}

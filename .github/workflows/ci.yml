@@ -330,10 +330,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [programs, mutants, mutants-asan, server, server-asan, variants-cresi-rename, variants-cresi-order, variants-cresi-fmt, variants-cresc-rename, variants-cresc-order, variants-cresc-fmt, combos, operands, locks, alias, forms, threads, world, ffi, debugger]
+        part: [programs, mutants, mutants-asan, server, server-asan, variants-cresi-rename, variants-cresi-order, variants-cresi-fmt, variants-cresc-rename, variants-cresc-order, variants-cresc-fmt, combos, operands, locks, alias, forms, threads, world, ffi, debugger, steps]
         include:
           - { part: locks, limit: 60 }
           - { part: operands, limit: 60 }
+          - { part: steps, limit: 75 }
           # the mutants of the checkers and of the code generators and the catalogue of old faults run
           # only at night and by hand (night); a baseline and a single mutant that survives can take 15
           # to 20 minutes each, so these parts get more time (limit)
@@ -534,6 +535,11 @@ jobs:
       - name: Random sessions of the debug adapter (M60; output as without the debugger, stops after T-5.3, shown values)
         if: matrix.part == 'debugger'
         run: python3 .github/scripts/check.py dap-fuzz --sequences 1000 --seed "$FUZZ_SEED" --jobs 4 --max-time 1200
+      - name: Generated code against the steps of an expression (M66; both backends, no difference allowed)
+        # what the code fixes, locks, converts and writes back, against the list that front determines
+        # once; nothing is built or, natively, run: a wrong order shows even if the result is right
+        if: matrix.part == 'steps'
+        run: python3 -X utf8 cres-compiler/steps.py -j 4 --random 100 --seed "$((1 + FUZZ_SEED))" --profile default,alias,forms
       - name: Catalogue of old faults of the code generation, three faults a night in three parts (M58)
         if: startsWith(matrix.part, 'faults-') && github.event_name != 'push' && github.event_name != 'pull_request'
         # one fault each, with at most 20 minutes for its tools (goal 1 of M58). The entry names the

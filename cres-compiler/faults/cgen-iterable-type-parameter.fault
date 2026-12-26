@@ -1,0 +1,15 @@
+id: cgen-iterable-type-parameter
+runtime: native
+fix: 2026-12-26
+found: comparison of the generated code with the steps of the front end (M66)
+tests: ch13_standard_library/runtime/l316_iterable_type_parameter_behind_override
+shows: output
+tool: forms
+cause: A loop over a value whose type is a type parameter with the bound Iterable read the object as a vector in the general code, which a virtual method runs: the loop returned garbage from memory.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+            it = iterBound(it, borrowMut);
+====
+            discard iterBound(it, borrowMut);
+>>>>

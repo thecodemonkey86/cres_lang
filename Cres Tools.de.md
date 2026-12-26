@@ -227,6 +227,7 @@ Eine gemeinsam genutzte Bibliothek liegt nicht unter ihrem Schlüssel, sondern u
 | `CRES_LSP_FULL` | der Sprachserver prüft jedes Mal ganz (T-2.10) |
 | `CRES_RECOVER` | `crescc ast` liest mit Fehlererholung (T-2.9) |
 | `CRES_VMDUMP` | `cresi` gibt den Code seiner Registermaschine auf der Standardfehlerausgabe aus |
+| `CRES_STEPS` | `crescc` und `cresi` vergleichen den Code, den sie erzeugen, mit dem Ablauf je Ausdruck (M66): `1` bricht beim ersten Unterschied ab, jeder andere Wert ist eine Datei, an die sie jeden Unterschied anhängen |
 | `CRES_PROFILE`, `CRES_PROFILE_DEPTH` | ein nativ gebautes Programm, auch `crescc`, schreibt unter Windows jede Millisekunde den Befehlszähler und bis zu sieben Aufrufer (oder die genannte Zahl, höchstens 64) in die genannte Datei |
 | `CRES_MAINTHREAD`, `CRES_NOFREE` | ein nativ gebautes Programm führt `main` auf dem ersten Thread des Prozesses mit dessen kleinerem Stapel aus bzw. gibt keinen Speicher frei |
 | `CRESC_NUR_PRUEFEN` | `1`: `cresc test` prüft nur und führt keinen Laufzeittest aus |

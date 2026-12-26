@@ -1,0 +1,477 @@
+// M66: crescc steps: gibt den Ablauf jeder Operation eines Programms aus, wie ihn StepRt für beide
+// Backends bestimmt. Generischer Code steht hier so, wie er geschrieben ist, ohne eingesetzte
+// Typargumente; die Backends fragen dieselben Regeln für jede Fassung einzeln.
+package compiler.tools;
+
+using cres.collections.Entry;
+using cres.collections.Map;
+using cres.collections.Set;
+using cres.fmt.Fmt;
+using cres.text.StringBuilder;
+using compiler.syntax.Node;
+using compiler.project.Workspace;
+using compiler.project.SourceFile;
+using compiler.sema.Checker;
+using compiler.sema.MethodInfo;
+using compiler.sema.Mode;
+using compiler.sema.PlaceRt;
+using compiler.sema.RetKind;
+using compiler.sema.Sequence;
+using compiler.sema.Step;
+using compiler.sema.StepCheck;
+using compiler.sema.StepKind;
+using compiler.sema.StepRt;
+using compiler.sema.StepWatch;
+using compiler.sema.Target;
+using compiler.sema.TargetKind;
+using compiler.sema.TK;
+using compiler.sema.Use;
+
+export class StepList : StepWatch {
+    Checker c;
+    // Namen der Variablen im laufenden Rumpf; die, die ein Lambda nennt; Knoten auf dem Pfad einer
+    // Operation, die schon ausgegeben ist
+    Set<string> names = new Set<string>();
+    Set<string> cells = new Set<string>();
+    Set<i64> parts = new Set<i64>();
+    // Konstruktor, dessen Argumente für die Basisklasse gerade an der Reihe sind
+    i64 baseNode = -1;
+    i64 ctorNode = -1;
+    string path = "";
+
+public:
+    // Zahl der Abläufe, davon einfache; Verstöße gegen den Prüfer
+    i64 total = 0;
+    i64 plain = 0;
+    i64 bad = 0;
+    // Zahl der geänderten Listen und wie viele davon der Prüfer findet
+    i64 variants = 0;
+    i64 found = 0;
+    string[] missed = [];
+
+    constructor(own Checker c) {
+        this.c = c;
+    }
+
+    // Alle Rümpfe der Datei f. all: auch einfache Abläufe; mutants: statt der Ausgabe den Prüfer mit
+    // geänderten Listen erproben
+    void file(SourceFile f, bool all, bool mutants) mut {
+        path = f.path;
+        bodies(f.unit, all, mutants);
+    }
+
+    // Arten der Änderungen, die der Prüfer nicht findet, mit ihrer Zahl
+    string[] missedKinds() {
+        Map<string, i64> by = new Map<string, i64>();
+        for (string x : missed) {
+            i64 n = by.get(x) ?? 0;
+            by.put(x, n + 1);
+        }
+        string[] out = [];
+        for (Entry<string, i64> e : by) {
+            out.push(e.value.toString() + " " + e.key);
+        }
+        out.sort();
+        return out;
+    }
+
+private:
+    void bodies(Node n, bool all, bool mutants) mut {
+        string k = n.kind;
+        if (k == "method" || k == "ctor" || k == "dtor" || k == "main" || k == "field" || (k == "copy" && n.kids.length > 1)) {
+            names = new Set<string>();
+            cells = new Set<string>();
+            declared(n);
+            captured(n, false);
+            ctorNode = n.id;
+        }
+        steps(n, all, mutants);
+        for (Node x : n.kids) {
+            // ein Tupeltyp ist kein Tupel
+            if (x.kind != "type") {
+                bodies(x, all, mutants);
+            }
+        }
+    }
+
+    void declared(Node n) mut {
+        string k = n.kind;
+        if (k == "param" || k == "local" || k == "ref" || k == "foreach" || k == "tvar") {
+            for (Node x : n.kids) {
+                if (x.kind == "id") {
+                    names.add(x.text);
+                    break;
+                }
+            }
+        } else if (k == "pname" && n.kids.length > 1) {
+            for (Node x : n.kids[1].kids) {
+                names.add(x.text);
+            }
+        } else if (k == "catch") {
+            for (Node x : n.kids) {
+                if (x.kind == "id") {
+                    names.add(x.text);
+                }
+            }
+        }
+        for (Node x : n.kids) {
+            declared(x);
+        }
+    }
+
+    void captured(Node n, bool inside) mut {
+        if (inside && n.kind == "name") {
+            cells.add(n.text);
+        }
+        for (Node x : n.kids) {
+            captured(x, inside || n.kind == "lambda");
+        }
+    }
+
+    void steps(Node e, bool all, bool mutants) mut {
+        if (e.id < 0 || parts.contains(e.id)) {
+            return;
+        }
+        if (e.kind == "baseargs") {
+            baseNode = ctorNode;
+        }
+        Sequence s = sequence(e);
+        if (s.steps.length == 0) {
+            return;
+        }
+        for (i64 x : framePath(e)) {
+            parts.add(x);
+        }
+        total++;
+        if (s.simple) {
+            plain++;
+        }
+        string[] faults = StepCheck::check(s);
+        if (faults.length > 0) {
+            bad++;
+        }
+        if (mutants) {
+            (i64 n, i64 ok) = StepCheck::mutants(s, mut missed);
+            variants += n;
+            found += ok;
+        } else if (all || !s.simple || faults.length > 0) {
+            show(e, s);
+        }
+        for (string x : faults) {
+            print("  not allowed: " + x + " (" + path + ":" + s.line.toString() + ":" + s.col.toString() + ")");
+        }
+    }
+
+    // ---- Ausgabe
+
+    void show(Node e, Sequence s) mut {
+        print(path + ":" + s.line.toString() + ":" + s.col.toString() + "  " + StepList::text(e, 100) + (s.simple ? "  (simple)" : ""));
+        listed(s.steps, e, "  ");
+        releases(s.steps);
+        print("");
+    }
+
+    void listed(Step[] steps, Node e, string pad) mut {
+        for (i64 i = 0; i < steps.length; i++) {
+            ref Step x = steps[i];
+            string line = pad + Fmt::padLeft((i + 1).toString(), 2) + "  " + Fmt::padRight(StepCheck::kindName(x.kind), 8) + " ";
+            string what = subject(e, x.node);
+            switch (x.kind) {
+                case Value: print(line + Fmt::padRight(what, 34) + " " + StepList::valueNote(x)); break;
+                case Convert: print(line + "#" + (x.of[0] + 1).toString() + ": " + x.has + " to " + x.want); break;
+                case Hold: print(line + Fmt::padRight(what, 34) + " " + StepList::holdNote(x)); break;
+                case Place: print(line + Fmt::padRight(what, 34) + " " + StepList::numbers(x.of) + (x.early ? " (may be determined earlier)" : "")); break;
+                case Write: print(line + Fmt::padRight(what, 34) + " := #" + (x.of[0] + 1).toString() + (x.want != "" ? " as " + x.want : "")); break;
+                case Call: print(line + StepList::numbers(x.of)); break;
+                case Back: print(line + Fmt::padRight(what, 34) + " := final value of #" + (x.of[0] + 1).toString()); break;
+                case Choice:
+                    print(line);
+                    print(pad + "    yes:");
+                    listed(x.yes, e, pad + "    ");
+                    print(pad + "    no:");
+                    listed(x.no, e, pad + "    ");
+                    break;
+            }
+        }
+    }
+
+    // Was bei einem Abbruch freizugeben ist (R-9.11): eigene Werte, die noch keinen Besitzer haben
+    void releases(Step[] steps) mut {
+        for (i64 i = steps.length - 1; i >= 0; i--) {
+            ref Step x = steps[i];
+            if (x.kind != StepKind::Value || !x.waits) {
+                continue;
+            }
+            i64 end = i + 1;
+            while (end < steps.length && !((steps[end].kind == StepKind::Call || steps[end].kind == StepKind::Write) && steps[end].of.contains(i))) {
+                end++;
+            }
+            if (end > i + 1 && end < steps.length) {
+                print("      on abort in " + (i + 2).toString() + (end > i + 2 ? " to " + end.toString() : "") + ": release #" + (i + 1).toString());
+            }
+        }
+    }
+
+    static string numbers(i64[] of) {
+        string[] out = [];
+        for (i64 x : of) {
+            out.push("#" + (x + 1).toString());
+        }
+        return string::join(", ", out);
+    }
+
+    static string valueNote(Step x) {
+        string s = "";
+        switch (x.use) {
+            case View: s = x.nested ? "read again" : x.guarded ? "borrowed" : "view"; break;
+            case Fixed: s = "fixed"; break;
+            case Take: s = x.moves && !x.fresh ? "moved" : "taken"; break;
+            case Share: s = "shared or copied"; break;
+        }
+        return s + (x.has != "" ? ", " + x.has : "");
+    }
+
+    static string holdNote(Step x) {
+        return (x.keep ? "keep and " : "") + "lock for " + (x.write ? "writing" : "reading") + (x.block ? " until the end of the block" : " until after " + (x.until + 1).toString()) + (x.idle ? " (may be left out)" : "");
+    }
+
+    // Text des Knotens id unter e
+    string subject(Node e, i64 id) mut {
+        if (e.id == id) {
+            return StepList::text(e, 34);
+        }
+        for (Node x : e.kids) {
+            string s = subject(x, id);
+            if (s != "") {
+                return s;
+            }
+        }
+        return "";
+    }
+
+    static string text(Node e, i64 most) {
+        StringBuilder b = new StringBuilder();
+        StepList::write(e, mut b);
+        string s = b.toString();
+        return s.length > most ? s.substring(0, most - 1) + "…" : s;
+    }
+
+    static void list(Node e, i64 from, mut StringBuilder b) {
+        for (i64 i = from; i < e.kids.length; i++) {
+            if (i > from) {
+                b.append(", ");
+            }
+            StepList::write(e.kids[i], mut b);
+        }
+    }
+
+    static void joined(Node e, string mid, mut StringBuilder b) {
+        StepList::write(e.kids[0], mut b);
+        b.append(mid);
+        StepList::write(e.kids[1], mut b);
+    }
+
+    static void write(Node e, mut StringBuilder b) {
+        switch (e.kind) {
+            case "name", "id", "int", "float", "bool", "prim": b.append(e.text); break;
+            case "str": b.append("\"" + e.text + "\""); break;
+            case "char": b.append("'" + e.text + "'"); break;
+            case "null", "this", "base": b.append(e.kind); break;
+            case "none": break;
+            case "paren": b.append("("); StepList::write(e.kids[0], mut b); b.append(")"); break;
+            case "tuple": b.append("("); StepList::list(e, 0, mut b); b.append(")"); break;
+            case "array": b.append("["); StepList::list(e, 0, mut b); b.append("]"); break;
+            case "binary": StepList::joined(e, " " + e.text + " ", mut b); break;
+            case "assign": StepList::joined(e, " " + e.text + " ", mut b); break;
+            case "coalesce": StepList::joined(e, " ?? ", mut b); break;
+            case "unary": b.append(e.text); StepList::write(e.kids[0], mut b); break;
+            case "postinc": StepList::write(e.kids[0], mut b); b.append("++"); break;
+            case "postdec": StepList::write(e.kids[0], mut b); b.append("--"); break;
+            case "cond":
+                StepList::write(e.kids[0], mut b);
+                b.append(" ? ");
+                StepList::write(e.kids[1], mut b);
+                b.append(" : ");
+                StepList::write(e.kids[2], mut b);
+                break;
+            case "member":
+                StepList::write(e.kids[0], mut b);
+                b.append(e.text == "safe" ? "?." : ".");
+                b.append(e.kids[1].text.startsWith("$") ? e.kids[1].text.substring(1, e.kids[1].text.length) : e.kids[1].text);
+                break;
+            case "index":
+                StepList::write(e.kids[0], mut b);
+                b.append("[");
+                StepList::write(e.kids[1], mut b);
+                b.append("]");
+                break;
+            case "slice":
+                StepList::write(e.kids[0], mut b);
+                b.append("[");
+                StepList::write(e.kids[1], mut b);
+                b.append("..");
+                StepList::write(e.kids[2], mut b);
+                b.append("]");
+                break;
+            case "call":
+                StepList::write(e.kids[0], mut b);
+                b.append("(");
+                StepList::list(e.kids[1], 0, mut b);
+                b.append(")");
+                break;
+            case "arg":
+                b.append(e.text == "" ? "" : e.text + " ");
+                StepList::write(e.kids[0], mut b);
+                break;
+            case "new":
+                b.append("new " + StepList::typeName(e.kids[0]) + "(");
+                StepList::list(e.kids[1], 0, mut b);
+                b.append(")");
+                break;
+            case "static": StepList::write(e.kids[0], mut b); break;
+            case "sref": b.append(StepList::typeName(e.kids[0]) + "::" + e.kids[1].text); break;
+            case "copy": b.append("copy("); StepList::write(e.kids[0], mut b); b.append(")"); break;
+            case "cast": b.append("cast<" + StepList::typeName(e.kids[0]) + ">("); StepList::write(e.kids[1], mut b); b.append(")"); break;
+            case "as": StepList::write(e.kids[0], mut b); b.append(" as " + StepList::typeName(e.kids[1])); break;
+            case "lambda": b.append("(…) => …"); break;
+            case "local": b.append(StepList::typeName(e.kids[0]) + " " + e.kids[1].text + " = "); StepList::write(e.kids[2], mut b); break;
+            case "ref":
+                b.append("ref " + (e.text == "" ? "" : e.text + " ") + StepList::typeName(e.kids[0]) + " " + e.kids[1].text + " = ");
+                StepList::write(e.kids[2], mut b);
+                break;
+            case "foreach":
+                b.append("for (" + StepList::typeName(e.kids[0]) + " " + e.kids[1].text + " : ");
+                StepList::write(e.kids[2], mut b);
+                b.append(")");
+                break;
+            case "switch": b.append("switch ("); StepList::write(e.kids[0], mut b); b.append(")"); break;
+            case "return", "throw":
+                b.append(e.kind + (e.text == "" ? "" : " " + e.text));
+                if (e.kids.length > 0) {
+                    b.append(" ");
+                    StepList::write(e.kids[0], mut b);
+                }
+                break;
+            case "baseargs": b.append("base("); StepList::list(e.kids[0], 0, mut b); b.append(")"); break;
+            default: b.append("…"); break;
+        }
+    }
+
+    // letzter Name des Typs; Typargumente entfallen
+    static string typeName(Node t) {
+        if (t.kind == "prim" || (t.kind == "id" && t.text != "")) {
+            return t.text;
+        }
+        if (t.kind == "qname") {
+            return t.kids[t.kids.length - 1].text;
+        }
+        string s = "";
+        if (t.kind == "tuple") {
+            string[] parts = [];
+            for (Node x : t.kids) {
+                parts.push(StepList::typeName(x));
+            }
+            return "(" + string::join(", ", parts) + ")";
+        }
+        for (Node x : t.kids) {
+            if (x.kind == "vector") {
+                s += "[]";
+            } else if (x.kind == "nullable") {
+                s += "?";
+            } else if (s == "" && x.kind != "targs") {
+                s = StepList::typeName(x);
+            }
+        }
+        return s == "" ? "…" : s;
+    }
+
+protected:
+    // ---- Antworten für StepRt aus den Angaben der Prüfung
+
+    override string stepMode() mut { return "0"; }
+    override string stepName() mut { return "steps"; }
+    override string stepFile() mut { return path; }
+    override i64 tyAt(Node e) mut { return e.id < 0 ? -1 : c.rt.types[e.id]; }
+    override i64 storeAt(Node e) mut { return e.id < 0 ? -1 : c.rt.stores[e.id]; }
+    override i64 declAt(Node name) mut { return name.id < 0 ? -1 : c.rt.decls[name.id]; }
+    override i64 instAt(i64 t) mut { return t; }
+    override bool givesAt(Node e) mut { return e.id >= 0 && c.rt.consumes[e.id]; }
+    override bool movesAt(Node e) mut { return e.id >= 0 && c.rt.moves[e.id]; }
+    override TK kindTy(i64 t) mut { return c.types.kind(t); }
+    override string nameTy(i64 t) mut { return c.types.rawPrim(t); }
+    override i64 partsTy(i64 t) mut { return c.types.nargs(t); }
+    override i64 partTy(i64 t, i64 i) mut { return c.types.arg(t, i); }
+    override Mode modeTy(i64 t, i64 i) mut { return i < c.types.nmodes(t) ? c.types.mode(t, i) : Mode::Read; }
+    override bool copyTy(i64 t) mut { return c.p.uncopyable(c.types, t) == 0; }
+    override bool cellTyAt(i64 t) mut { return t >= 0 && c.p.cellKind(c.types, t) != 0; }
+    override bool cellName(string name) mut { return cells.contains(name); }
+
+    override i64 itemAt(i64 t, bool mutable) mut {
+        i64 u = c.types.core(t);
+        TK k = c.types.kind(u);
+        if (k == TK::Vector || k == TK::Array || k == TK::Slice) {
+            return c.types.arg(u, 0);
+        }
+        return k == TK::Named ? c.p.iteratedBy(mut c.types, u, mutable) : -1;
+    }
+
+    override MethodInfo? baseAt() mut {
+        ref MethodInfo? m = c.rt.baseCtors[baseNode];
+        return m == null ? null : m.copied();
+    }
+
+    override Target? targetAt(Node e) mut {
+        if (e.id < 0) {
+            return null;
+        }
+        ref Target? t = c.rt.calls[e.id];
+        return t == null ? null : t.dup();
+    }
+
+    // ---- und für PlaceRt
+
+    override bool sharedAt(Node e) mut {
+        i64 t = tyAt(e);
+        return refTyAt(t, false) && c.p.holdsRef(c.types, t);
+    }
+
+    override bool localName(string name) mut { return names.contains(name); }
+    override bool keepRoot(Node e) mut { return false; }
+    override void notePathRef(Node e, bool scope, bool arm) mut {}
+    override void forgetRef(Node e) mut {}
+    override void noteRangeRoot(Node e) mut {}
+    override bool holdsAny(Node e) mut { return holdsRefs(e); }
+
+    override i64 callChanges(Node e) mut {
+        for (Node a : e.kids[1].kids) {
+            i64 t = tyAt(a.kids[0]);
+            if (t >= 0 && c.types.kind(c.types.core(t)) == TK::Func) {
+                return 2;
+            }
+        }
+        Target? t = targetAt(e);
+        return t == null ? 2 : PlaceRt::targetChanges(t);
+    }
+
+    override bool endsInCode(Node e) mut {
+        i64 t = tyAt(e);
+        return t < 0 || (c.types.kind(t) != TK::Void && ownsTy(t));
+    }
+
+    override bool objectOperand(Node e) mut {
+        i64 t = tyAt(e);
+        return !Checker::isNullLit(e) && (t < 0 || c.types.kind(c.types.core(t)) != TK::Prim);
+    }
+
+    override bool borrowCall(Node e) mut {
+        if (e.kind != "call") {
+            return false;
+        }
+        Target? t = targetAt(e);
+        if (t == null || (t.kind != TargetKind::Method && t.kind != TargetKind::Exact)) {
+            return false;
+        }
+        ref MethodInfo? m = t.m;
+        return m != null && m.ret.kind == RetKind::Ref;
+    }
+}

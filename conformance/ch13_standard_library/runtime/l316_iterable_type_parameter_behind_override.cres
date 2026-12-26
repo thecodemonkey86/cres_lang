@@ -1,0 +1,101 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.10, R-7.26, R-8.23
+// Erwartet: Ausgabe "6\n2\n7\n12\n2 3 4\n1a2b"; Exit-Code 0
+// Eine Schleife über einen Wert, dessen Typ ein Typ-Parameter mit der Schranke Iterable<T, C> ist, in einer
+// virtuellen Methode: Welche Klasse es ist, steht erst zur Laufzeit fest, auch für eine Kette und mit mut.
+using cres.collections.Map;
+using cres.collections.Entry;
+
+class Three {
+    import MutIterable<i64, i64>;
+public:
+    i64[] v = [1, 2, 3];
+
+    i64 begin() {
+        return 0;
+    }
+
+    bool done(i64 cursor) {
+        return cursor >= 3;
+    }
+
+    i64 next(i64 cursor) {
+        return cursor + 1;
+    }
+
+    ref i64 at(i64 cursor) {
+        return v[cursor];
+    }
+
+    ref mut i64 atMut(i64 cursor) mut {
+        return mut v[cursor];
+    }
+}
+
+abstract class Base {
+public:
+    abstract i64 sum<C : Iterable<i64, i64>>(C c);
+
+    abstract void bump<C : MutIterable<i64, i64>>(mut C c);
+
+    abstract string all<C : Iterable<Entry<i64, string>, i64>>(C c);
+
+    i64 twice<C : Iterable<i64, i64>>(C c) {
+        return c.seq().map((i64 x) => x * 2).sum();
+    }
+}
+
+class A : Base {
+public:
+    override i64 sum<C : Iterable<i64, i64>>(C c) {
+        i64 s = 0;
+        for (i64 x : c) {
+            s += x;
+        }
+        return s;
+    }
+
+    override void bump<C : MutIterable<i64, i64>>(mut C c) {
+        for (mut i64 x : mut c) {
+            x += 1;
+        }
+    }
+
+    override string all<C : Iterable<Entry<i64, string>, i64>>(C c) {
+        string s = "";
+        for (Entry<i64, string> e : c) {
+            s += e.key.toString() + e.value;
+        }
+        return s;
+    }
+}
+
+class B : A {
+public:
+    override i64 sum<C : Iterable<i64, i64>>(C c) {
+        i64 s = 1;
+        for (i64 x : c) {
+            s += x;
+            if (x == 2) {
+                print(x.toString());
+            }
+        }
+        return s;
+    }
+}
+
+i32 main(string[] args) {
+    Base[] list = [new A(), new B()];
+    print(list[0].sum(new Three()).toString());
+    i64 b = list[1].sum(new Three());
+    print(b.toString());
+    print(list[1].twice(new Three()).toString());
+    Three t = new Three();
+    list[1].bump(mut t);
+    print($"{t.v[0]} {t.v[1]} {t.v[2]}");
+    Map<i64, string> m = new Map<i64, string>();
+    m.put(1, "a");
+    m.put(2, "b");
+    print(list[0].all(m));
+    return 0;
+}

@@ -17,6 +17,7 @@ using compiler.project.HomeError;
 using compiler.sema.Program;
 using compiler.sema.Checker;
 using compiler.sema.Types;
+using compiler.sema.StepWatch;
 using compiler.interp.ByteRuntime;
 using compiler.interp.World;
 using compiler.interp.Debug;
@@ -49,6 +50,7 @@ public:
                 return 1;
             }
             bool warned = c.p.diags.length > 0;
+            StepWatch::setup(mut c, ws);
             c.shareTypes();
             shared Checker sc = c;
             shared Workspace sw = ws;

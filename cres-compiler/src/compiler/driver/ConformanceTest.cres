@@ -32,6 +32,7 @@ using compiler.project.Home;
 using compiler.project.Diag;
 using compiler.sema.Program;
 using compiler.sema.Checker;
+using compiler.sema.StepWatch;
 using compiler.sema.Types;
 using compiler.gen.CGen;
 using compiler.gen.CText;
@@ -1011,7 +1012,8 @@ private:
             }
         }
         string progKey = "";
-        if (cache.on() && natNames.length == 0 && builtItems.length == 0 && ws.diags.length == 0) {
+        // Mit dem Vergleich der Abläufe (CRES_STEPS) muss der Code entstehen, statt aus dem Cache zu kommen
+        if (cache.on() && !StepWatch::wanted() && natNames.length == 0 && builtItems.length == 0 && ws.diags.length == 0) {
             progKey = Sha256::hexText(tc.programKey(ws, release, cache) + "|crescc test");
             if (cache.fetch("p", progKey, tc.exeName(""), exe)) {
                 return exe;
@@ -1028,6 +1030,7 @@ private:
                 return null;
             }
         }
+        StepWatch::setup(mut c, ws);
         CGen g = new CGen(c, release);
         CText text = g.generateParts(ws);
         string[] libs = [];

@@ -38,6 +38,10 @@ protected:
     abstract void noteRangeRoot(Node e) mut;
     // Leiht e etwas über einen shared-Verweis (Variable oder Pfad), das zu sperren ist?
     abstract bool holdsAny(Node e) mut;
+    // M66: Der Ablauf (StepRt) fragt nur, was zu sperren ist; dann geht jeder Verweis und jede Wurzel
+    // (root) hierher statt an notePathRef und noteRangeRoot
+    abstract void gather(Node e, bool scope, bool arm, bool root) mut;
+    bool gathering = false;
 
 public:
     // ---- Wirkungen
@@ -294,7 +298,11 @@ public:
                 rangeRoots(e.kids[0].kids[0], true);
             }
         } else if (range && k == "name") {
-            noteRangeRoot(e);
+            if (gathering) {
+                gather(e, false, false, true);
+            } else {
+                noteRangeRoot(e);
+            }
         }
     }
 
@@ -320,6 +328,8 @@ public:
         } else if (isPathRef(e) || (arm && isArmRoot(e))) {
             if (forget) {
                 forgetRef(e);
+            } else if (gathering) {
+                gather(e, scope, arm, false);
             } else {
                 notePathRef(e, scope, arm);
             }

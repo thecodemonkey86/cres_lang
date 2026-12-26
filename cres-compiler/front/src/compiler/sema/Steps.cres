@@ -1,0 +1,1497 @@
+// M66: Der Ablauf eines Ausdrucks oder einer Anweisung, einmal für CGen und VmLower: was in
+// welcher Reihenfolge ausgewertet, festgehalten, umgewandelt, gesperrt, geschrieben und
+// zurückgeschrieben wird. PlaceRt entscheidet weiter über Wirkungen und Wurzeln; hier steht, was aus
+// ihnen für die ganze Operation folgt.
+//
+// Eine Operation ist ein Knoten mit Operanden: ein Aufruf, ein Operator, ein Literal mit Teilen, ein
+// Pfad, in dem gerechnet wird, eine Zuweisung, eine Bindung, der Kopf von for oder switch. Ein Operand,
+// der selbst eine Operation ist, hat seinen eigenen Ablauf. Stufe 1 (Schattenbetrieb): Die Backends
+// erzeugen ihren Code weiter selbst und melden, was sie tun; StepLog vergleicht es mit dem Ablauf.
+package compiler.sema;
+
+using compiler.syntax.Node;
+
+export enum StepKind {
+    // einen Operanden auswerten (use, reads, changes, later, want)
+    Value,
+    // in den Zieltyp (to)
+    Convert,
+    // den Verweis node halten (keep) und sein Objekt sperren (write), bis nach dem Schritt until
+    Hold,
+    // den Ort node aus feststehenden Werten bestimmen und prüfen
+    Place,
+    // den neuen Wert einsetzen
+    Write,
+    // Aufruf, Rechnung, Literal, Vergleich
+    Call,
+    // Endwert eines mut-Arguments an seinen Ort
+    Back,
+    // je Zweig eine Liste (yes, no)
+    Choice,
+}
+
+// Wie ein Operand gebraucht wird
+export enum Use {
+    // eine Sicht genügt: Bis er gebraucht ist, ändert nichts seinen Platz (oder eine Sperre schützt ihn)
+    View,
+    // sein Wert steht fest, bevor der nächste Schritt läuft (R-8.2)
+    Fixed,
+    // ein eigener Wert geht an einen Besitzer
+    Take,
+    // ein Besitzer bekommt eine Kopie oder einen weiteren Verweis (R-5.26)
+    Share,
+}
+
+export class Step {
+public:
+    StepKind kind;
+    // Knoten, auf den sich der Schritt bezieht (ohne Klammern)
+    i64 node = -1;
+    i32 line = 0;
+    i32 col = 0;
+    // Value: laufende Nummer des Operanden; nested: Ausgewertet hat ihn schon ein Teil der Operation (der
+    // Index auf dem Pfad eines mut-Arguments), hier wird er noch gebraucht
+    i64 ord = -1;
+    bool nested = false;
+    Use use = Use::View;
+    // Was liest eine Sicht auf den Wert später? 0: nichts, 1: eine Variable, 2: einen anderen Ort
+    i64 reads = 0;
+    // Was kann der Schritt ändern (PlaceRt.runLevel)?
+    i64 changes = 0;
+    // Was kann sich ändern, nachdem der Operand ausgewertet und bevor er gebraucht ist?
+    i64 later = 0;
+    // Ist der Wert kopierbar (R-5.26)? Andere Werte schützen Leihen und Sperren
+    bool plain = false;
+    // Besitzt der Wert etwas, das bei einem Abbruch freizugeben ist (R-9.11)?
+    bool owns = false;
+    // Zahltyp des Operanden und der, in dem er gebraucht wird ("": keine Zahl)
+    string has = "";
+    string want = "";
+    // Hold: Wurzel (Variable) statt Verweis auf einem Pfad; in einem Zweig; loose: Der Halter kann
+    // wechseln, bevor die Sperre endet
+    bool root = false;
+    bool arm = false;
+    bool write = false;
+    bool keep = false;
+    bool loose = false;
+    // Hold: Solange die Sperre gilt, läuft nichts; ein Backend darf sie auslassen
+    bool idle = false;
+    // Place: Kein Schritt davor kann den Ort ändern; er darf früher feststehen (R-8.4)
+    bool early = false;
+    // Value: der Verweis ist selbst gehalten und gesperrt, oder der Operand leiht seinen Ort (mut): Was
+    // danach läuft, ändert ihn nicht oder soll ihn ändern
+    bool guarded = false;
+    // Value: Die Operation ändert, was hinter dem Operanden liegt; ihr Endwert geht an seinen Ort zurück;
+    // die Variable gilt danach als verschoben; ein neuer Wert, den sonst niemand besitzt; ein Tupel, dessen
+    // Teile einzeln geschrieben werden
+    bool changed = false;
+    bool back = false;
+    bool moves = false;
+    bool fresh = false;
+    bool split = false;
+    // Value, Place: Der Schritt kann mit einem Fehler enden (ein Aufruf, ein Index, eine Sperre)
+    bool fails = false;
+    // Value: ein eigener Wert, nach dem noch ein Schritt fehlschlagen kann, bevor er einen Besitzer hat: Er
+    // wartet, und ein Abbruch gibt ihn frei (R-9.11)
+    bool waits = false;
+    // Value: Zahl der Verweise und Wurzeln, über die der Operand leiht (Hold-Schritte)
+    i64 refs = 0;
+    // Hold: löst nach den Argumenten die Lesesperre desselben Operanden ab
+    bool late = false;
+    // Write, Call: bindet Namen; die Sperren gelten bis zum Blockende
+    bool binds = false;
+    // bis zum Blockende statt bis nach until
+    bool block = false;
+    i64 until = -1;
+    // benutzte Schritte
+    i64[] of = [];
+    Step[] yes = [];
+    Step[] no = [];
+
+    constructor(StepKind kind, i64 node, i32 line, i32 col) {
+        this.kind = kind;
+        this.node = node;
+        this.line = line;
+        this.col = col;
+    }
+
+    copy(Step x) {
+        kind = x.kind;
+        node = x.node;
+        line = x.line;
+        col = x.col;
+        ord = x.ord;
+        nested = x.nested;
+        use = x.use;
+        reads = x.reads;
+        changes = x.changes;
+        later = x.later;
+        plain = x.plain;
+        owns = x.owns;
+        has = x.has;
+        want = x.want;
+        root = x.root;
+        arm = x.arm;
+        write = x.write;
+        keep = x.keep;
+        loose = x.loose;
+        idle = x.idle;
+        early = x.early;
+        guarded = x.guarded;
+        changed = x.changed;
+        back = x.back;
+        moves = x.moves;
+        fresh = x.fresh;
+        split = x.split;
+        fails = x.fails;
+        waits = x.waits;
+        refs = x.refs;
+        late = x.late;
+        binds = x.binds;
+        block = x.block;
+        until = x.until;
+        of = copy(x.of);
+        yes = copy(x.yes);
+        no = copy(x.no);
+    }
+}
+
+export class Sequence {
+public:
+    i64 node;
+    string kind;
+    i32 line = 0;
+    i32 col = 0;
+    // Nichts ist festzuhalten, umzuwandeln, zu sperren oder zurückzuschreiben
+    bool simple = false;
+    // Zahl der Operanden; die Operation hat keinen eigenen Ablauf (ein Name, &&, ein Vergleich mit null)
+    i64 operands = 0;
+    bool none = false;
+    Step[] steps = [];
+
+    constructor(i64 node, string kind) {
+        this.node = node;
+        this.kind = kind;
+    }
+
+    copy(Sequence x) {
+        node = x.node;
+        kind = x.kind;
+        line = x.line;
+        col = x.col;
+        simple = x.simple;
+        operands = x.operands;
+        none = x.none;
+        steps = copy(x.steps);
+    }
+}
+
+export abstract class StepRt : PlaceRt {
+protected:
+    // ---- was die Laufzeit über Typen und Angaben der Prüfung beantwortet, in einer Fassung (M34) mit
+    // eingesetzten Typargumenten; -1: unbekannt
+    abstract i64 tyAt(Node e) mut;
+    abstract i64 storeAt(Node e) mut;
+    abstract i64 declAt(Node name) mut;
+    abstract i64 instAt(i64 t) mut;
+    abstract Target? targetAt(Node e) mut;
+    // Konstruktor der Basisklasse für die Argumente, die gerade an der Reihe sind; null: der implizite
+    abstract MethodInfo? baseAt() mut;
+    // Geht der Wert von e an einen Besitzer; gilt die Variable danach als verschoben?
+    abstract bool givesAt(Node e) mut;
+    abstract bool movesAt(Node e) mut;
+    abstract TK kindTy(i64 t) mut;
+    abstract string nameTy(i64 t) mut;
+    abstract i64 partsTy(i64 t) mut;
+    abstract i64 partTy(i64 t, i64 i) mut;
+    abstract Mode modeTy(i64 t, i64 i) mut;
+    // frei kopierbar (R-5.26); kann eine Zelle sein (M63)
+    abstract bool copyTy(i64 t) mut;
+    abstract bool cellTyAt(i64 t) mut;
+    // Typ der Elemente, die for aus einem Wert vom Typ t liest
+    abstract i64 itemAt(i64 t, bool mutable) mut;
+    // Steht die Variable name in einer Zelle, die auch ein Lambda erreicht?
+    abstract bool cellName(string name) mut;
+
+    // Die Schritte der Operation, die gerade entsteht
+    Step[] seq = [];
+    // gather: gefundene Verweise und Wurzeln
+    i64[] gIds = [];
+    i32[] gLines = [];
+    string[] gNames = [];
+    bool[] gRoot = [];
+    bool[] gArm = [];
+    bool[] gLoose = [];
+    // Argumente mit mut, deren Endwert zurückgeht (Schritt des Operanden)
+    i64[] backs = [];
+    // Der Pfad, der gerade entsteht, ist ein Ziel; sein Anfang ist es selbst
+    bool targeted = false;
+    bool startOnly = false;
+
+    override void gather(Node e, bool scope, bool arm, bool root) mut {
+        if (root) {
+            i64 t = tyAt(e);
+            if (!localName(e.text) || !maybeRef(t) || gNames.contains(e.text)) {
+                return;
+            }
+        }
+        bool loose = !root && (keepRef(e, scope) || (!scope && changesLater(e)));
+        gIds.push(e.id);
+        gLines.push(e.line);
+        gNames.push(root ? e.text : "");
+        gRoot.push(root);
+        gArm.push(arm);
+        gLoose.push(loose);
+    }
+
+public:
+    // ---- Typen
+
+    // ohne ?, shared und weak
+    i64 bareTy(i64 t) mut {
+        i64 u = t;
+        while (u >= 0 && (kindTy(u) == TK::Nullable || kindTy(u) == TK::Shared || kindTy(u) == TK::Weak)) {
+            u = partTy(u, 0);
+        }
+        return u;
+    }
+
+    // Name des Zahltyps, auch unter ?, shared und weak; "" sonst
+    string numTy(i64 t) mut {
+        i64 u = bareTy(t);
+        if (u < 0 || kindTy(u) != TK::Prim) {
+            return "";
+        }
+        string p = nameTy(u);
+        return Num::isNumeric(p) ? p : "";
+    }
+
+    bool stringTy(i64 t) mut {
+        return t >= 0 && kindTy(t) == TK::Prim && nameTy(t) == "string";
+    }
+
+    // Verweis shared X, auch nullbar
+    bool refTyAt(i64 t, bool orWeak) mut {
+        i64 u = t;
+        while (u >= 0 && kindTy(u) == TK::Nullable) {
+            u = partTy(u, 0);
+        }
+        return u >= 0 && (kindTy(u) == TK::Shared || (orWeak && kindTy(u) == TK::Weak));
+    }
+
+    // Kann eine Variable dieses Typs einen shared-Verweis halten?
+    bool maybeRef(i64 t) mut {
+        i64 u = t;
+        while (u >= 0 && kindTy(u) == TK::Nullable) {
+            u = partTy(u, 0);
+        }
+        if (u < 0 || kindTy(u) == TK::Param) {
+            return true;
+        }
+        if (kindTy(u) != TK::Shared) {
+            return false;
+        }
+        // Vor einem kopierbaren Typ ändert shared nichts (R-4.52)
+        i64 b = bareTy(u);
+        return b < 0 || kindTy(b) == TK::Param || !copyTy(b);
+    }
+
+    // Kann ein Wert etwas besitzen, das freizugeben ist? Ein Text gehört dazu nur im nativen Code
+    bool ownsTy(i64 t) mut {
+        i64 u = t;
+        while (u >= 0 && kindTy(u) == TK::Nullable) {
+            u = partTy(u, 0);
+        }
+        return u < 0 || (kindTy(u) != TK::Prim && kindTy(u) != TK::Void && kindTy(u) != TK::Null);
+    }
+
+    bool sliceTy(i64 t) mut {
+        i64 u = bareTy(t);
+        return u >= 0 && kindTy(u) == TK::Slice;
+    }
+
+    // R-5.7: Leiht ein Borrow vom Typ want an einem Ort vom Typ at das Objekt hinter dem Verweis?
+    bool borrowsObject(i64 at, i64 want) mut {
+        return at >= 0 && want >= 0 && refTyAt(at, false) && !refTyAt(want, false) && !copyTy(want);
+    }
+
+    // R-8.19: Lässt sich ein Wert dieses Typs an seinem Ort ersetzen?
+    bool placedTy(i64 t) mut {
+        if (t < 0) {
+            return true;
+        }
+        i64 u = bareTy(t);
+        TK k = kindTy(u);
+        return k == TK::Tuple || k == TK::Param || copyTy(t);
+    }
+
+    // Was leiht ein mut-Argument (R-8.19)? 1: seinen Ort, 2: den Platz in der Zelle hinter dem Verweis
+    // dort, 0: ein Objekt
+    i64 lentAt(i64 at, i64 want) mut {
+        if (borrowsObject(at, want)) {
+            return cellTyAt(at) && placedTy(want) ? 2 : 0;
+        }
+        i64 t = at < 0 ? want : at;
+        return t >= 0 && placedTy(t) ? 1 : 0;
+    }
+
+    // ---- Ausdrücke
+
+    // Knoten ohne Klammern
+    static i64 bareId(Node e) {
+        return e.kind == "paren" ? StepRt::bareId(e.kids[0]) : e.id;
+    }
+
+    // Stelle im Quelltext; eine Zuweisung hat keine eigene, sie beginnt mit ihrem Ziel
+    static (i32, i32) posOf(Node e) {
+        if (e.line > 0 || e.kids.length == 0) {
+            return (e.line, e.col);
+        }
+        return StepRt::posOf(e.kids[0]);
+    }
+
+    static string bareKind(Node e) {
+        return e.kind == "paren" ? StepRt::bareKind(e.kids[0]) : e.kind;
+    }
+
+    // Was kann e ändern, während es läuft? 2: eine Variable, die keine Zelle ist (nur ++, eine Zuweisung oder
+    // ein mut-Argument in e selbst; was ein Lambda ändert, liegt in einer Zelle); 1: einen anderen Ort
+    i64 effectOf(Node e) mut {
+        if (PlaceRt::updates(e, true, false)) {
+            return 2;
+        }
+        return runLevel(e) > 0 ? 1 : 0;
+    }
+
+    // Kann eine Änderung der Stufe later treffen, was eine Sicht der Stufe reads liest (R-8.2)?
+    static bool hits(i64 reads, i64 later) {
+        return (reads == 1 && later == 2) || (reads == 2 && later > 0);
+    }
+
+    // Was liest eine Sicht auf den Wert von e später? Eine Variable in einer Zelle kann jedes Lambda ändern
+    i64 readsOf(Node e) mut {
+        string k = e.kind;
+        if (k == "paren" || k == "as") {
+            return readsOf(e.kids[0]);
+        }
+        if (k == "cond" || k == "coalesce") {
+            i64 n = e.kids.length;
+            i64 a = readsOf(e.kids[n - 2]);
+            i64 b = readsOf(e.kids[n - 1]);
+            return a > b ? a : b;
+        }
+        if (k == "name") {
+            return localName(e.text) && !cellName(e.text) ? 1 : 2;
+        }
+        if (k == "call") {
+            return borrowCall(e) ? 2 : 0;
+        }
+        return k == "member" || k == "index" || k == "static" || k == "slice" ? 2 : 0;
+    }
+
+    // Ist der Wert von e neu (Aufruf, new, Rechnung), kein Wert an einem Ort?
+    bool freshAt(Node e) mut {
+        string k = e.kind;
+        if (k == "paren" || k == "as") {
+            return freshAt(e.kids[0]);
+        }
+        if (k == "call") {
+            return !borrowCall(e);
+        }
+        return k != "name" && k != "member" && k != "index" && k != "static" && k != "this" && k != "slice";
+    }
+
+    // Leiht das Argument a (sonst übernimmt der Parameter den Wert)? Eine Slice ist immer eine Leihe
+    bool lendsAt(Node a, bool takes) mut {
+        i64 t = tyAt(a);
+        if (t >= 0 && sliceTy(t)) {
+            return true;
+        }
+        if (takes || givesAt(a)) {
+            return false;
+        }
+        i64 u = bareTy(t);
+        return u < 0 || kindTy(u) != TK::Prim;
+    }
+
+    // Leiht e etwas über einen shared-Verweis (Variable oder Pfad)?
+    bool holdsRefs(Node e) mut {
+        i64 at = gIds.length;
+        gathering = true;
+        rangeRoots(e, true);
+        gathering = false;
+        bool any = gIds.length > at;
+        dropGathered(at);
+        return any || hasPathRef(e);
+    }
+
+    void dropGathered(i64 at) mut {
+        while (gIds.length > at) {
+            discard gIds.pop();
+            discard gLines.pop();
+            discard gNames.pop();
+            discard gRoot.pop();
+            discard gArm.pop();
+            discard gLoose.pop();
+        }
+    }
+
+    // ================================================================ Aufbau
+
+    // Der Ablauf der Operation e. Ein Knoten ohne Operanden hat einen leeren
+    Sequence sequence(Node e) mut {
+        seq = [];
+        backs = [];
+        switch (e.kind) {
+            case "call": callOp(e); break;
+            case "new": newOp(e); break;
+            case "binary": binaryOp(e); break;
+            case "tuple", "array": partsOp(e); break;
+            case "member", "index", "slice", "as": pathOp(e); break;
+            case "copy": copyOp(e); break;
+            case "cond", "coalesce": choiceOp(e); break;
+            case "assign": assignOp(e); break;
+            case "postinc", "postdec": updateOp(e); break;
+            case "unary": if (e.text == "++" || e.text == "--") { updateOp(e); } break;
+            case "local": localOp(e); break;
+            case "return", "throw": resultOp(e); break;
+            case "ref": refOp(e); break;
+            case "foreach": foreachOp(e); break;
+            case "switch": switchOp(e); break;
+            case "baseargs": baseOp(e); break;
+            default: break;
+        }
+        Sequence s = new Sequence(e.id, e.kind);
+        (s.line, s.col) = StepRt::posOf(e);
+        s.operands = count();
+        s.none = seq.length == 0;
+        waitsFor();
+        s.steps = replace(mut seq, []);
+        s.simple = StepRt::plainSteps(s.steps);
+        return s;
+    }
+
+    // Welche eigenen Werte warten auf ihre Übergabe?
+    void waitsFor() mut {
+        for (i64 i = 0; i < seq.length; i++) {
+            if (seq[i].kind == StepKind::Value && seq[i].owns && !seq[i].split) {
+                bool w = StepRt::awaited(seq, i);
+                seq[i].waits = w;
+            }
+        }
+    }
+
+    // Kann ein Schritt zwischen i und dem, der den Wert übernimmt, fehlschlagen?
+    static bool awaited(Step[] steps, i64 i) {
+        for (i64 j = i + 1; j < steps.length; j++) {
+            if ((steps[j].kind == StepKind::Call || steps[j].kind == StepKind::Write) && steps[j].of.contains(i)) {
+                return false;
+            }
+            if (steps[j].fails && !steps[j].nested) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Kann das Auswerten von e fehlschlagen? Eine Rechnung kann es auch (R-4.13); sie steht hier nicht,
+    // weil für einen Text oder eine Gleitkommazahl nichts zu tun ist
+    static bool failsAt(Node e) {
+        string k = e.kind;
+        if (k == "call" || k == "new" || k == "index" || k == "slice") {
+            return true;
+        }
+        if (k == "lambda") {
+            return false;
+        }
+        for (Node x : e.kids) {
+            if (StepRt::failsAt(x)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Kann das Bestimmen des Ziels t fehlschlagen (Grenze, Sperre)?
+    bool placeFails(Node t) mut {
+        if (t.kind == "paren") {
+            return placeFails(t.kids[0]);
+        }
+        if (!PlaceRt::pathStep(t)) {
+            return false;
+        }
+        return t.kind == "index" || t.kind == "slice" || holdsRefs(t.kids[0]) || placeFails(t.kids[0]);
+    }
+
+    static bool plainSteps(Step[] steps) {
+        for (Step s : steps) {
+            if (s.kind == StepKind::Hold || s.kind == StepKind::Convert || s.kind == StepKind::Back) {
+                return false;
+            }
+            if (s.kind == StepKind::Value && (s.use == Use::Fixed || s.use == Use::Share)) {
+                return false;
+            }
+            if (!StepRt::plainSteps(s.yes) || !StepRt::plainSteps(s.no)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Hängt einen Schritt an; seine Nummer
+    i64 add(StepKind kind, Node e) mut {
+        Step s = new Step(kind, StepRt::bareId(e), e.line, e.col);
+        seq.push(s);
+        return seq.length - 1;
+    }
+
+    // Zahl der Operanden bisher
+    i64 count() {
+        i64 n = 0;
+        for (Step s : seq) {
+            if (s.ord >= 0) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    // Der Operand e. takes: Er geht an einen Besitzer; later: was nach ihm läuft, bevor er gebraucht
+    // wird; want: sein Zieltyp (-1: keiner)
+    i64 operand(Node e, bool takes, i64 later, i64 want) mut {
+        i64 ord = count();
+        i64 t = tyAt(e);
+        i64 at = add(StepKind::Value, e);
+        i64 changes = effectOf(e);
+        i64 reads = readsOf(e);
+        bool plain = t >= 0 && copyTy(t);
+        bool fresh = freshAt(e);
+        bool moves = movesAt(e);
+        bool owns = takes && ownsTy(t);
+        string has = numTy(t);
+        string to = want < 0 ? "" : numTy(want);
+        Use use = Use::View;
+        if (takes && ownsTy(t)) {
+            use = fresh || moves ? Use::Take : Use::Share;
+        } else if (plain && StepRt::hits(reads, later)) {
+            use = Use::Fixed;
+        }
+        {
+            ref mut Step s = mut seq[at];
+            s.ord = ord;
+            s.use = use;
+            s.reads = reads;
+            s.changes = changes;
+            s.later = later;
+            s.plain = plain;
+            s.owns = owns;
+            s.moves = moves;
+            s.fresh = fresh;
+            s.fails = StepRt::failsAt(e);
+            s.has = has;
+        }
+        if (has != "" && to != "") {
+            wants(at, to);
+        }
+        return at;
+    }
+
+    // Der Operand at wird als Zahl vom Typ to gebraucht
+    void wants(i64 at, string to) mut {
+        string has = seq[at].has;
+        seq[at].want = to;
+        if (has != to) {
+            Step c = new Step(StepKind::Convert, seq[at].node, seq[at].line, seq[at].col);
+            c.has = has;
+            c.want = to;
+            c.of.push(at);
+            seq.push(c);
+        }
+    }
+
+    // Die Zweige einer Auswahl: Jeder liefert seinen Wert im Typ des Ganzen
+    (Step[], Step[]) armsOf(Node e, bool takes, i64 later) mut {
+        if (e.kind == "paren") {
+            return armsOf(e.kids[0], takes, later);
+        }
+        i64 n = e.kids.length;
+        i64 whole = tyAt(e);
+        Step[] outer = replace(mut seq, []);
+        discard operand(e.kids[n - 2], takes, later, whole);
+        Step[] yes = replace(mut seq, []);
+        discard operand(e.kids[n - 1], takes, later, whole);
+        Step[] no = replace(mut seq, outer);
+        return (yes, no);
+    }
+
+    // Hält und sperrt, was der Operand e (Schritt at) leiht. whole: auch ohne Bereich; refs: die
+    // Verweise auf dem Pfad, holder: die, in deren Objekt der Ort liegt; block: bis zum Blockende
+    void holds(Node e, i64 at, bool whole, bool refs, bool holder, bool ranges, bool write, bool block) mut {
+        i64 from = gIds.length;
+        gathering = true;
+        if (ranges) {
+            rangeRoots(e, whole);
+        }
+        if (refs && holder) {
+            holderRefs(e, block);
+        } else if (refs) {
+            pathRefs(e, block, false);
+        }
+        gathering = false;
+        addHolds(from, at, write, block);
+    }
+
+    void addHolds(i64 from, i64 at, bool write, bool block) mut {
+        for (i64 i = from; i < gIds.length; i++) {
+            Step h = new Step(StepKind::Hold, gIds[i], gLines[i], 0);
+            h.root = gRoot[i];
+            h.arm = gArm[i];
+            h.loose = gLoose[i];
+            h.keep = gLoose[i];
+            h.write = write;
+            h.block = block;
+            if (at >= 0) {
+                h.of.push(at);
+                seq[at].refs++;
+                if (gIds[i] == seq[at].node) {
+                    seq[at].guarded = true;
+                    if (seq[at].use == Use::Fixed) {
+                        seq[at].use = Use::View;
+                    }
+                }
+            }
+            seq.push(h);
+        }
+        dropGathered(from);
+    }
+
+    // Was bisher gehalten ist, endet nach dem Schritt until
+    void endHolds(i64 until) mut {
+        for (i64 i = 0; i < seq.length; i++) {
+            if (seq[i].kind == StepKind::Hold && !seq[i].block && seq[i].until < 0) {
+                seq[i].until = until;
+            }
+        }
+    }
+
+    void endHere() mut {
+        i64 last = seq.length - 1;
+        endHolds(last);
+    }
+
+    // Nur, was der Operand at hält, endet hier
+    void endOf(i64 at) mut {
+        i64 last = seq.length - 1;
+        for (i64 i = 0; i < seq.length; i++) {
+            if (seq[i].kind == StepKind::Hold && !seq[i].block && seq[i].until < 0 && seq[i].of[0] == at) {
+                seq[i].until = last;
+            }
+        }
+    }
+
+    // Der Schritt, der die Operanden of benutzt
+    i64 uses(StepKind kind, Node e, i64[] of) mut {
+        i64 at = add(kind, e);
+        for (i64 x : of) {
+            seq[at].of.push(x);
+        }
+        return at;
+    }
+
+    // Aufruf mit den Operanden of; danach gehen die Endwerte zurück, dann enden die Sperren
+    void finish(Node e, i64[] of) mut {
+        i64 at = uses(StepKind::Call, e, of);
+        i64[] list = replace(mut backs, []);
+        for (i64 b : list) {
+            Step w = new Step(StepKind::Back, seq[b].node, seq[b].line, seq[b].col);
+            w.of.push(b);
+            for (i64 i = b + 1; i < seq.length; i++) {
+                if (seq[i].nested && seq[i].of.length == 1 && seq[i].of[0] == b) {
+                    w.of.push(i);
+                }
+            }
+            seq.push(w);
+            at = seq.length - 1;
+        }
+        endHolds(at);
+    }
+
+    // Höchste Stufe der Teile von list ab from
+    i64 laterIn(Node list, i64 from) mut {
+        i64 r = 0;
+        for (i64 j = from; j < list.kids.length; j++) {
+            i64 x = effectOf(list.kids[j]);
+            if (x > r) {
+                r = x;
+            }
+        }
+        return r;
+    }
+
+    // ---- (a) Operanden: Aufrufe
+
+    void callOp(Node e) mut {
+        ref Node callee = e.kids[0];
+        ref Node list = e.kids[1];
+        Target? t = targetAt(e);
+        if (t == null || t.kind == TargetKind::FuncValue) {
+            valueCall(e);
+            return;
+        }
+        i64[] of = [];
+        if (t.kind == TargetKind::Method || t.kind == TargetKind::Exact) {
+            ref MethodInfo? m = t.m;
+            if (m == null) {
+                return;
+            }
+            if (!m.isStatic && callee.kind == "member" && callee.kids[0].kind != "base") {
+                ref Node recv = callee.kids[0];
+                i64 later = laterIn(list, 0);
+                i64 r = operand(recv, false, later, -1);
+                seq[r].changed = m.mutThis;
+                holds(recv, r, true, true, false, true, m.mutThis, false);
+                of.push(r);
+            }
+            argSteps(list, m.params, true, mut of);
+            finish(e, of);
+            return;
+        }
+        switch (t.kind) {
+            case TargetKind::BuiltinMethod: builtinMethodOp(e, t.name, t.params); break;
+            case TargetKind::BuiltinStatic:
+                argSteps(list, t.params, false, mut of);
+                finish(e, of);
+                break;
+            case TargetKind::Variant:
+                for (i64 i = 0; i < list.kids.length; i++) {
+                    i64 later = laterIn(list, i + 1);
+                    ref Node a = list.kids[i].kids[0];
+                    i64 st = storeAt(a);
+                    i64 v = operand(a, true, later, st);
+                    of.push(v);
+                }
+                finish(e, of);
+                break;
+            case TargetKind::Builtin: builtinOp(e, t.name); break;
+            default: break;
+        }
+    }
+
+    // Eine eingebaute Methode sperrt einen Vektor oder Bereich nur, solange Argumente oder sie selbst
+    // Code des Programms ausführen; eine, die ihn ändert, verlangt danach ein freies Objekt (V-1)
+    void builtinMethodOp(Node e, string name, PInfo[] params) mut {
+        ref Node recv = e.kids[0].kids[0];
+        ref Node list = e.kids[1];
+        i64 rt = tyAt(recv);
+        i64 core = rt < 0 ? -1 : bareTy(rt);
+        bool changes = PlaceRt::changesVector(name);
+        bool late = lateCall(list, -1);
+        bool vector = core < 0 || kindTy(core) != TK::Prim;
+        bool calls = vector && callsBackAt(name, rt);
+        bool lock = vector && (late || calls) && holdsRefs(recv);
+        i64[] of = [];
+        i64 later = laterIn(list, 0);
+        i64 r = operand(recv, false, later, -1);
+        seq[r].changed = changes;
+        of.push(r);
+        if (lock && (late || !changes)) {
+            holds(recv, r, true, true, false, true, false, false);
+        }
+        argSteps(list, params, calls, mut of);
+        if (changes) {
+            // Die Lesesperre endet, bevor die Methode den Vektor ändert
+            endOf(r);
+            if (calls && lock) {
+                i64 from = seq.length;
+                holds(recv, r, true, true, false, true, true, false);
+                for (i64 i = from; i < seq.length; i++) {
+                    seq[i].late = true;
+                }
+            } else {
+                i64 p = add(StepKind::Place, recv);
+                seq[p].write = true;
+                seq[p].of.push(r);
+            }
+        }
+        finish(e, of);
+    }
+
+    // Ruft die eingebaute Methode Vergleiche der Elemente oder ein Lambda auf?
+    bool callsBackAt(string name, i64 t) mut {
+        if (name == "partitionPoint" || name == "sortBy") {
+            return true;
+        }
+        if (name != "sort" && name != "contains" && name != "indexOf" && name != "lastIndexOf") {
+            return false;
+        }
+        i64 u = t < 0 ? -1 : bareTy(t);
+        if (u < 0 || (kindTy(u) != TK::Vector && kindTy(u) != TK::Array && kindTy(u) != TK::Slice)) {
+            return true;
+        }
+        i64 el = partTy(u, 0);
+        el = bareTy(el);
+        return kindTy(el) != TK::Prim;
+    }
+
+    // Argumente nach den Parametern. whole: Auch ein Argument ohne Bereich sperrt
+    void argSteps(Node list, PInfo[] params, bool whole, mut i64[] of) mut {
+        for (i64 i = 0; i < list.kids.length; i++) {
+            i64 pt = i < params.length ? instAt(params[i].ty) : -1;
+            Mode mode = i < params.length ? params[i].mode : Mode::Read;
+            i64 v = argStep(list, i, pt, mode, whole);
+            of.push(v);
+        }
+    }
+
+    i64 argStep(Node list, i64 i, i64 pt, Mode mode, bool whole) mut {
+        ref Node a = list.kids[i].kids[0];
+        bool byMut = mode == Mode::Mut && list.kids[i].text.contains("mut");
+        i64 at = tyAt(a);
+        i64 lent = byMut ? lentAt(at, pt) : 0;
+        bool takes = mode == Mode::Own || refTyAt(pt, true);
+        bool lend = lendsAt(a, takes) || lent > 0;
+        bool full = whole || lateCall(list, i);
+        i64 later = laterIn(list, i + 1);
+        i64 st = storeAt(a);
+        bool gives = lent == 0 && (takes || givesAt(a));
+        i64 want = lent > 0 ? -1 : numTy(pt) != "" ? pt : st;
+        i64 v = operand(a, gives, later, want);
+        // Ein mut-Argument ändert, was ein früheres liest, spätestens im Aufruf
+        i64 changes = effectOf(list.kids[i]);
+        seq[v].changes = changes;
+        seq[v].changed = byMut;
+        bool named = PlaceRt::isName(a);
+        if (lend && !(lent == 1 && named)) {
+            holds(a, v, full, full || PlaceRt::hasRange(a), lent == 1, true, byMut, false);
+        }
+        if (lend && seq[v].use == Use::Fixed) {
+            // Ein Tupel ist als Argument geliehen (R-5.9): Bis zum Aufruf ändert es niemand, der Prüfer und
+            // die Sperre des geteilten Objekts verbieten es
+            seq[v].guarded = true;
+            seq[v].use = Use::View;
+        }
+        if (lent > 0) {
+            seq[v].guarded = true;
+            seq[v].use = Use::View;
+            seq[v].back = true;
+            backs.push(v);
+            indexOf(a, v, later);
+        }
+        return v;
+    }
+
+    // R-8.4, R-8.19: Der Ort eines mut-Arguments steht fest, bevor das nächste läuft: Der Endwert geht an
+    // das Element mit dem Index von damals
+    void indexOf(Node a, i64 v, i64 later) mut {
+        if (a.kind == "paren") {
+            indexOf(a.kids[0], v, later);
+            return;
+        }
+        if (a.kind != "index" || PlaceRt::isLiteral(a.kids[1])) {
+            return;
+        }
+        i64 x = operand(a.kids[1], false, later, -1);
+        seq[x].nested = true;
+        seq[x].of.push(v);
+    }
+
+    // Aufruf eines Funktionswerts: Er ist geliehen wie ein Empfänger, auch während der Argumente (R-5.10)
+    void valueCall(Node e) mut {
+        ref Node callee = e.kids[0];
+        ref Node list = e.kids[1];
+        i64 ft = tyAt(callee);
+        i64 core = ft < 0 ? -1 : bareTy(ft);
+        bool known = core >= 0 && kindTy(core) == TK::Func;
+        i64 np = known ? partsTy(core) - 1 : 0;
+        i64[] of = [];
+        i64 later = laterIn(list, 0);
+        i64 r = operand(callee, false, later, -1);
+        of.push(r);
+        lendOperand(callee, r, true);
+        for (i64 i = 0; i < list.kids.length; i++) {
+            i64 pt = i < np ? partTy(core, i) : -1;
+            Mode mode = i < np ? modeTy(core, i) : Mode::Read;
+            i64 v = argStep(list, i, pt, mode, true);
+            of.push(v);
+        }
+        finish(e, of);
+    }
+
+    // Ein Operand, neben dem Code des Programms läuft (runs): Was er über einen shared-Verweis leiht, ist
+    // lesend gesperrt; ein kopierbarer Wert steht schon fest
+    void lendOperand(Node e, i64 at, bool runs) mut {
+        i64 t = tyAt(e);
+        i64 u = bareTy(t);
+        if (!runs || (u >= 0 && copyTy(u)) || !holdsRefs(e)) {
+            return;
+        }
+        holds(e, at, true, true, false, true, false, false);
+    }
+
+    void builtinOp(Node e, string name) mut {
+        ref Node list = e.kids[1];
+        i64[] of = [];
+        if (name == "same") {
+            ref Node x = list.kids[0].kids[0];
+            ref Node y = list.kids[1].kids[0];
+            i64 later = effectOf(y);
+            i64 a = operand(x, false, later, -1);
+            bool runs = runsCode(y);
+            lendOperand(x, a, runs);
+            i64 b = operand(y, false, 0, -1);
+            of.push(a);
+            of.push(b);
+            finish(e, of);
+        } else if (name == "take" || name == "replace") {
+            ref Node target = list.kids[0].kids[0];
+            if (name == "take") {
+                exchange(e, target);
+            } else {
+                exchangeWith(e, target, list.kids[1].kids[0]);
+            }
+        }
+    }
+
+    void newOp(Node e) mut {
+        Target? t = targetAt(e);
+        if (t == null || t.kind != TargetKind::Ctor) {
+            return;
+        }
+        i64[] of = [];
+        ref MethodInfo? m = t.m;
+        if (m != null) {
+            argSteps(e.kids[1], m.params, true, mut of);
+        }
+        finish(e, of);
+    }
+
+    // Argumente von : base(…)
+    void baseOp(Node e) mut {
+        i64[] of = [];
+        MethodInfo? m = baseAt();
+        PInfo[] none = [];
+        if (m != null) {
+            argSteps(e.kids[0], m.params, true, mut of);
+        } else {
+            argSteps(e.kids[0], none, true, mut of);
+        }
+        finish(e, of);
+    }
+
+    // ---- (a) Teile von Literalen, Pfade, Operatoren
+
+    void partsOp(Node e) mut {
+        i64[] of = [];
+        i64 t = tyAt(e);
+        i64 n = e.kids.length;
+        bool typed = e.kind == "tuple" && t >= 0 && kindTy(t) == TK::Tuple && partsTy(t) == n;
+        for (i64 i = 0; i < n; i++) {
+            i64 later = laterIn(e, i + 1);
+            i64 st = storeAt(e.kids[i]);
+            i64 want = typed ? partTy(t, i) : st;
+            i64 v = operand(e.kids[i], true, later, want);
+            of.push(v);
+        }
+        finish(e, of);
+    }
+
+    // Was in einem Pfad gerechnet wird, von links nach rechts (R-8.4), und die Stufe jedes Teils
+    void partLevels(Node e, mut i64[] out) mut {
+        string k = e.kind;
+        if (k == "index" || k == "slice") {
+            i64 bt = tyAt(e.kids[0]);
+            if (k == "index" && stringTy(bt)) {
+                i64 b = effectOf(e.kids[0]);
+                out.push(b);
+            } else {
+                partLevels(e.kids[0], mut out);
+            }
+            for (i64 i = 1; i < e.kids.length; i++) {
+                if (e.kids[i].kind != "none" && !PlaceRt::isLiteral(e.kids[i])) {
+                    i64 x = effectOf(e.kids[i]);
+                    out.push(x);
+                }
+            }
+        } else if (PlaceRt::pathStep(e)) {
+            partLevels(e.kids[0], mut out);
+        } else if (PlaceRt::placeStart(e)) {
+            i64 s = effectOf(e);
+            out.push(s);
+        }
+    }
+
+    // Die Teile des Pfads e als Operanden. after[i]: Stufe dessen, was nach dem i-ten läuft; i: der
+    // nächste. Beginnt der Pfad an einem Ergebnis ref T oder einer Auswahl, bleibt dieser Anfang
+    // gesperrt, bis alles gerechnet ist
+    void partSteps(Node e, i64[] after, mut i64 i, mut i64[] of) mut {
+        string k = e.kind;
+        if (k == "index" || k == "slice") {
+            i64 bt = tyAt(e.kids[0]);
+            if (k == "index" && stringTy(bt)) {
+                i64 b = operand(e.kids[0], false, after[i], -1);
+                i++;
+                of.push(b);
+            } else {
+                partSteps(e.kids[0], after, mut i, mut of);
+            }
+            for (i64 q = 1; q < e.kids.length; q++) {
+                if (e.kids[q].kind != "none" && !PlaceRt::isLiteral(e.kids[q])) {
+                    i64 x = operand(e.kids[q], false, after[i], -1);
+                    i++;
+                    of.push(x);
+                }
+            }
+        } else if (PlaceRt::pathStep(e)) {
+            partSteps(e.kids[0], after, mut i, mut of);
+        } else if (PlaceRt::placeStart(e)) {
+            i64 s = operand(e, false, after[i], -1);
+            i++;
+            of.push(s);
+            if (borrowCall(e)) {
+                // ein Ort, kein Wert: Er ist geliehen, bis alles gerechnet ist (R-5.10, V-2)
+                seq[s].guarded = true;
+                seq[s].use = Use::View;
+            }
+            if ((PlaceRt::isChoice(e) || borrowCall(e)) && holdsRefs(e)) {
+                i64 h = seq.length;
+                // Ist er selbst das Ziel, ist das Objekt gesperrt, in dem er liegt, nicht das hinter einem
+                // Verweis, der dort steht (R-8.19)
+                bool only = startOnly;
+                holds(e, s, true, true, only, true, false, false);
+                // was danach läuft, kann den Halter jedes Verweises ändern
+                for (i64 q = h; q < seq.length; q++) {
+                    if (after[i - 1] == 0) {
+                        seq[q].idle = true;
+                    } else if (!seq[q].root) {
+                        seq[q].loose = true;
+                        seq[q].keep = true;
+                    }
+                }
+            }
+        }
+    }
+
+    // Teile des Pfads e, danach etwas der Stufe tail
+    void pathParts(Node e, i64 tail, mut i64[] of) mut {
+        i64[] lv = [];
+        partLevels(e, mut lv);
+        i64[] after = [];
+        for (i64 i = 0; i < lv.length; i++) {
+            i64 r = tail;
+            for (i64 j = i + 1; j < lv.length; j++) {
+                if (lv[j] > r) {
+                    r = lv[j];
+                }
+            }
+            after.push(r);
+        }
+        i64 at = 0;
+        startOnly = targeted && startIsTarget(e);
+        partSteps(e, after, mut at, mut of);
+    }
+
+    // Dasselbe für ein Ziel
+    void targetParts(Node e, i64 tail, mut i64[] of) mut {
+        targeted = true;
+        pathParts(e, tail, mut of);
+        targeted = false;
+    }
+
+    // Lesen über einen Pfad, in dem gerechnet wird
+    void pathOp(Node e) mut {
+        if (!PlaceRt::hasSteps(e)) {
+            return;
+        }
+        i64[] of = [];
+        pathParts(e, 0, mut of);
+        endHere();
+        discard uses(StepKind::Place, e, of);
+    }
+
+    void copyOp(Node e) mut {
+        i64[] of = [];
+        i64 v = operand(e.kids[0], false, 0, -1);
+        of.push(v);
+        lendOperand(e.kids[0], v, true);
+        finish(e, of);
+    }
+
+    void choiceOp(Node e) mut {
+        bool takes = givesAt(e);
+        (Step[] yes, Step[] no) = armsOf(e, takes, 0);
+        i64 at = add(StepKind::Choice, e);
+        seq[at].yes = yes;
+        seq[at].no = no;
+    }
+
+    static bool compares(string op) {
+        return op == "==" || op == "!=" || op == "<" || op == "<=" || op == ">" || op == ">=";
+    }
+
+    // Zahltyp, in dem op auf a und b rechnet (R-4.12); -1 ohne gemeinsamen
+    string commonAt(Node a, Node b, string op) mut {
+        if (op == "<<" || op == ">>") {
+            return "";
+        }
+        i64 ta = tyAt(a);
+        i64 tb = tyAt(b);
+        string x = numTy(ta);
+        string y = numTy(tb);
+        return x == "" || y == "" ? "" : Num::common(x, y);
+    }
+
+    // Ein Operand, der als Zahl vom Typ want gebraucht wird
+    i64 number(Node e, i64 later, string want) mut {
+        i64 at = operand(e, false, later, -1);
+        if (want != "" && seq[at].has != "") {
+            wants(at, want);
+        }
+        return at;
+    }
+
+    void binaryOp(Node e) mut {
+        string op = e.text;
+        ref Node l = e.kids[0];
+        ref Node r = e.kids[1];
+        if (op == "&&" || op == "||") {
+            return;
+        }
+        i64[] of = [];
+        if (textJoin(e)) {
+            i64[] lv = [];
+            textLevels(e, mut lv);
+            i64 i = 0;
+            textSteps(e, lv, mut i, mut of);
+            finish(e, of);
+            return;
+        }
+        bool cmp = StepRt::compares(op);
+        if (cmp && (Checker::isNullLit(l) || Checker::isNullLit(r))) {
+            return;
+        }
+        // (d) Ein Vergleich von Objekten ist ein Aufruf (R-4.24, R-13.7): Der linke Operand ist wie der
+        // Empfänger gesperrt, solange der rechte ausgewertet wird, und beide, solange er läuft
+        bool objs = cmp && objectOperand(l);
+        string to = objs ? "" : commonAt(l, r, op);
+        i64 later = effectOf(r);
+        i64 a = number(l, later, to);
+        lendOperand(l, a, objs);
+        i64 b = number(r, 0, to);
+        lendOperand(r, b, objs);
+        of.push(a);
+        of.push(b);
+        finish(e, of);
+    }
+
+    // Teile einer Kette von + über string; toString() an einem string entfällt (R-13.13)
+    bool textJoin(Node e) mut {
+        if (e.kind != "binary" || e.text != "+") {
+            return false;
+        }
+        i64 t = tyAt(e);
+        return stringTy(t);
+    }
+
+    bool textItself(Node e) mut {
+        if (e.kind != "call" || e.kids[0].kind != "member" || e.kids[0].text == "safe" || e.kids[0].kids[1].text != "toString" || e.kids[1].kids.length > 0) {
+            return false;
+        }
+        i64 t = tyAt(e.kids[0].kids[0]);
+        return stringTy(t);
+    }
+
+    void textLevels(Node e, mut i64[] out) mut {
+        if (textJoin(e)) {
+            textLevels(e.kids[0], mut out);
+            textLevels(e.kids[1], mut out);
+        } else if (textItself(e)) {
+            textLevels(e.kids[0].kids[0], mut out);
+        } else {
+            i64 x = effectOf(e);
+            out.push(x);
+        }
+    }
+
+    void textSteps(Node e, i64[] lv, mut i64 i, mut i64[] of) mut {
+        if (textJoin(e)) {
+            textSteps(e.kids[0], lv, mut i, mut of);
+            textSteps(e.kids[1], lv, mut i, mut of);
+        } else if (textItself(e)) {
+            textSteps(e.kids[0].kids[0], lv, mut i, mut of);
+        } else {
+            i64 later = 0;
+            for (i64 j = i + 1; j < lv.length; j++) {
+                if (lv[j] > later) {
+                    later = lv[j];
+                }
+            }
+            i++;
+            i64 v = operand(e, false, later, -1);
+            of.push(v);
+        }
+    }
+
+    // ---- (b) Ziele: erst rechnen, was im Ziel steht, dann der Wert, dann der Ort (R-8.4)
+
+    void placeTarget(Node target, i64[] of) mut {
+        bool fails = placeFails(target);
+        i64 p = uses(StepKind::Place, target, of);
+        seq[p].write = true;
+        seq[p].fails = fails;
+    }
+
+    void assignOp(Node e) mut {
+        ref Node target = e.kids[0];
+        ref Node value = e.kids[1];
+        i64[] of = [];
+        if (target.kind == "tuple") {
+            i64[] lv = [];
+            targetLevels(target, mut lv);
+            i64 later = 0;
+            for (i64 x : lv) {
+                later = x > later ? x : later;
+            }
+            i64 v = operand(value, true, later, -1);
+            seq[v].split = true;
+            of.push(v);
+            i64 vt = tyAt(value);
+            tupleTargets(target, vt, of);
+            return;
+        }
+        i64 tail = effectOf(value);
+        i64 ty = tyAt(target);
+        targetParts(target, tail, mut of);
+        if (e.text == "=") {
+            i64 v = operand(value, true, 0, ty);
+            endHere();
+            placeTarget(target, of);
+            seq[seq.length - 1].early = fixedTarget(target, value);
+            puts(target, v);
+            return;
+        }
+        // R-8.20: Das Ziel wird gelesen, dann läuft der Wert, und das Ergebnis geht an den Ort
+        string op = e.text.substring(0, e.text.length - 1);
+        string to = commonAt(target, value, op);
+        i64 a = number(target, tail, to);
+        seq[a].nested = true;
+        i64 b = number(value, 0, to);
+        endHere();
+        i64 c = uses1(StepKind::Call, e, a);
+        seq[c].of.push(b);
+        placeTarget(target, of);
+        seq[seq.length - 1].early = fixedTarget(target, value);
+        puts(target, c);
+    }
+
+    i64 uses1(StepKind kind, Node e, i64 x) mut {
+        i64 at = add(kind, e);
+        seq[at].of.push(x);
+        return at;
+    }
+
+    // Einsetzen von x in den Ort e; -1: des Schritts davor
+    void puts(Node e, i64 x) mut {
+        i64 last = x < 0 ? seq.length - 1 : x;
+        discard uses1(StepKind::Write, e, last);
+    }
+
+    // Bindet v an einen Namen oder gibt es zurück: kein Ort, der zu prüfen ist
+    void binds(Node e, i64 v) mut {
+        i64 w = uses1(StepKind::Write, e, v);
+        seq[w].binds = true;
+    }
+
+    // Stufen dessen, was in den Zielen eines Tupels gerechnet wird
+    void targetLevels(Node target, mut i64[] out) mut {
+        for (Node x : target.kids) {
+            if (x.kind == "tuple") {
+                targetLevels(x, mut out);
+            } else {
+                partLevels(x, mut out);
+            }
+        }
+    }
+
+    // Ist der Anfang des Ziels t, ein Ergebnis ref mut T, selbst das Ziel oder das Tupel, in dem es liegt?
+    bool startIsTarget(Node t) mut {
+        if (t.kind == "paren") {
+            return startIsTarget(t.kids[0]);
+        }
+        if (t.kind == "member" && t.text != "safe" && t.kids[1].text.startsWith("$")) {
+            i64 ot = tyAt(t.kids[0]);
+            i64 u = bareTy(ot);
+            return u >= 0 && kindTy(u) == TK::Tuple && startIsTarget(t.kids[0]);
+        }
+        i64 tt = tyAt(t);
+        return t.kind == "call" && borrowCall(t) && placedTy(tt);
+    }
+
+    // Die Ziele eines Tupels der Reihe nach, auch die eines geschachtelten (R-8.19)
+    void tupleTargets(Node target, i64 vt, i64[] of) mut {
+        i64 n = target.kids.length;
+        bool typed = vt >= 0 && kindTy(vt) == TK::Tuple && partsTy(vt) == n;
+        for (i64 i = 0; i < n; i++) {
+            ref Node part = target.kids[i];
+            i64 pt = typed ? partTy(vt, i) : -1;
+            if (part.kind == "tuple") {
+                tupleTargets(part, pt, of);
+                continue;
+            }
+            i64[] ps = [];
+            targetParts(part, 0, mut ps);
+            endHere();
+            placeTarget(part, ps);
+            puts(part, of[0]);
+            // Umgewandelt hat ihn schon der Tupel: Jeder Teil hat den Typ seines Ziels (R-4.34, R-4.35)
+            seq[seq.length - 1].want = numTy(pt);
+        }
+    }
+
+    void updateOp(Node e) mut {
+        i64[] of = [];
+        ref Node target = e.kids[0];
+        targetParts(target, 0, mut of);
+        endHere();
+        placeTarget(target, of);
+        puts(target, -1);
+    }
+
+    void exchange(Node e, Node target) mut {
+        i64[] of = [];
+        targetParts(target, 0, mut of);
+        endHere();
+        placeTarget(target, of);
+        puts(target, -1);
+    }
+
+    void exchangeWith(Node e, Node target, Node value) mut {
+        i64[] of = [];
+        i64 tail = effectOf(value);
+        i64 ty = tyAt(target);
+        targetParts(target, tail, mut of);
+        i64 v = operand(value, true, 0, ty);
+        endHere();
+        placeTarget(target, of);
+        puts(target, v);
+    }
+
+    // ---- Anweisungen mit einem Wert
+
+    void localOp(Node s) mut {
+        if (s.kids.length < 3) {
+            return;
+        }
+        i64 t = declAt(s.kids[1]);
+        i64 v = operand(s.kids[2], true, 0, t);
+        if (t >= 0 && sliceTy(t)) {
+            // eine lokale Slice leiht ihre Quelle bis zum Blockende
+            holds(s.kids[2], v, true, true, false, true, false, true);
+        }
+        binds(s, v);
+    }
+
+    void resultOp(Node s) mut {
+        if (s.kids.length == 0) {
+            return;
+        }
+        // return mut x liefert den Ort (R-5.23)
+        i64 st = s.text == "mut" ? -1 : storeAt(s.kids[0]);
+        bool gives = givesAt(s.kids[0]);
+        i64 v = operand(s.kids[0], gives, 0, st);
+        binds(s, v);
+    }
+
+    // ref-Variable: Der Ort ist bis zum Blockende geliehen (R-5.17)
+    void refOp(Node s) mut {
+        ref Node init = s.kids[2];
+        bool byMut = s.text == "mut";
+        i64 dt = declAt(s.kids[1]);
+        i64 at = tyAt(init);
+        if (!byMut && dt >= 0 && refTyAt(dt, false) && !PlaceRt::namesSource(s.kids[1].text)) {
+            // R-8.23: ein eigener Verweis, der nichts sperrt
+            i64 o = operand(init, false, 0, -1);
+            binds(s, o);
+            return;
+        }
+        bool place = byMut && placedTy(dt);
+        i64 v = operand(init, false, 0, place ? -1 : dt);
+        seq[v].changed = byMut;
+        bool named = PlaceRt::isName(init);
+        if (!place) {
+            holds(init, v, true, true, false, true, byMut, true);
+        } else if (borrowsObject(at, dt)) {
+            holds(init, v, true, true, false, true, true, true);
+        } else if (!named) {
+            holds(init, v, true, true, true, true, true, true);
+        }
+        binds(s, v);
+    }
+
+    // (e) for über eine Folge oder eine Klasse mit Iterable: Die Quelle ist bis zum Ende geliehen, das
+    // Element hat den Typ der Variable, und mit mut geht ihr Endwert an das Element zurück (R-8.23)
+    void foreachOp(Node s) mut {
+        ref Node coll = s.kids[2];
+        ref Node name = s.kids[1];
+        bool byMut = s.text.contains("borrow");
+        i64 ct = tyAt(coll);
+        i64 v = operand(coll, false, 0, -1);
+        seq[v].changed = byMut;
+        holds(coll, v, true, true, false, true, byMut, true);
+        i64 et = ct < 0 ? -1 : itemAt(ct, byMut);
+        i64 dt = declAt(name);
+        string has = numTy(et);
+        string to = numTy(dt);
+        if (has != "" && to != "" && has != to) {
+            i64 c = add(StepKind::Convert, name);
+            seq[c].has = has;
+            seq[c].want = to;
+            seq[c].of.push(v);
+        }
+        if (borrowsObject(et, dt) || (dt >= 0 && et >= 0 && cellTyAt(et) && !refTyAt(dt, true))) {
+            i64 h = add(StepKind::Hold, name);
+            seq[h].write = byMut;
+            seq[h].block = true;
+            seq[h].of.push(v);
+            seq[v].refs++;
+        }
+        i64 w = uses1(StepKind::Write, name, v);
+        seq[w].binds = true;
+        if (byMut && Program::flag(s, "mut") && dt >= 0 && placedTy(dt)) {
+            i64 b = add(StepKind::Back, name);
+            seq[b].of.push(w);
+        }
+    }
+
+    // (d) Der Gegenstand von switch: Bindet ein Zweig einen Borrow, ist er für diesen Zweig geliehen (R-8.24)
+    void switchOp(Node s) mut {
+        i64 v = operand(s.kids[0], false, 0, -1);
+        bool lends = false;
+        for (i64 i = 1; i < s.kids.length; i++) {
+            lends = lends || bindsBorrow(s.kids[i]);
+        }
+        if (lends) {
+            holds(s.kids[0], v, true, true, false, true, false, true);
+        }
+        // Vergleich mit den Zweigen
+        i64 c = uses1(StepKind::Call, s, v);
+        seq[c].binds = true;
+    }
+
+    bool bindsBorrow(Node branch) mut {
+        for (Node pat : branch.kids[0].kids) {
+            if (pat.kind != "pname" || pat.kids.length < 2) {
+                continue;
+            }
+            for (Node b : pat.kids[1].kids) {
+                i64 t = declAt(b);
+                while (t >= 0 && (kindTy(t) == TK::Shared || kindTy(t) == TK::Weak)) {
+                    t = partTy(t, 0);
+                }
+                if (t >= 0 && kindTy(t) != TK::Prim) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+}

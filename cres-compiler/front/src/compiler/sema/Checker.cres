@@ -314,6 +314,9 @@ public:
     Program p;
     // alle Typen des Programms (M27)
     Types types;
+    // M66: CRES_STEPS (StepWatch) und die Dateien des Arbeitsbereichs für seine Meldungen
+    string stepMode = "";
+    string[] stepFiles = [];
 
 private:
     // ---- Zusammenhang (Ctx)
@@ -5364,8 +5367,13 @@ private:
                 continue;
             }
             ctorTarget = ctorFieldOf(x);
-            tys.push(lvalue(x));
+            i64 lt = lvalue(x);
+            tys.push(lt);
             ctorTarget = "";
+            // Der Wert nimmt den Typ der Variable an (R-4.35): lvalue vermerkt nur den eines Grundwerts
+            if (quiet == 0 && x.id >= 0 && x.kind == "name" && findLocal(x.text) >= 0) {
+                setType(x.id, lt);
+            }
             // R-8.19: dieselbe Variable oder derselbe Feldpfad nur einmal; Elemente mit Index
             // bleiben erlaubt und werden von links nach rechts zugewiesen.
             AccessPath xp = pathOf(x);

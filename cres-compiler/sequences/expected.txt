@@ -1,0 +1,4324 @@
+main.cres:4:4  Reading r = new Reading()  (simple)
+   1  value    new Reading()                      taken
+   2  write    Reading r = new Reading()          := #1
+
+main.cres:4:16  new Reading()  (simple)
+   1  call
+
+main.cres:5:4  Writing w = new Writing()  (simple)
+   1  value    new Writing()                      taken
+   2  write    Writing w = new Writing()          := #1
+
+main.cres:5:16  new Writing()  (simple)
+   1  call
+
+main.cres:6:10  r.box.n.toString() + w.box.n.toString()  (simple)
+   1  value    r.box.n.toString()                 view
+   2  value    w.box.n.toString()                 view
+   3  call     #1, #2
+
+main.cres:6:10  r.box.n.toString()  (simple)
+   1  value    r.box.n                            view, i64
+   2  call     #1
+
+main.cres:6:31  w.box.n.toString()  (simple)
+   1  value    w.box.n                            view, i64
+   2  call     #1
+
+main.cres:7:4  return 0  (simple)
+   1  value    0                                  view, i32
+   2  write    return 0                           := #1
+
+model.cres:9:20  []  (simple)
+   1  call
+
+model.cres:11:25  this.n = n  (simple)
+   1  value    n                                  view, i64
+   2  place    this.n                              (may be determined earlier)
+   3  write    this.n                             := #1
+
+model.cres:13:4  copy(…)  (simple)
+   1  value    …                                  view
+   2  call     #1
+
+model.cres:13:19  n = x.n  (simple)
+   1  value    x.n                                view, i64
+   2  place    n                                   (may be determined earlier)
+   3  write    n                                  := #1
+
+model.cres:13:28  name = x.name  (simple)
+   1  value    x.name                             view
+   2  place    name                                (may be determined earlier)
+   3  write    name                               := #1
+
+model.cres:15:45  return x.n == n  (simple)
+   1  value    x.n == n                           view
+   2  write    return x.n == n                    := #1
+
+model.cres:15:52  x.n == n  (simple)
+   1  value    x.n                                view, i64
+   2  value    n                                  view, i64
+   3  call     #1, #2
+
+model.cres:16:26  n = x  (simple)
+   1  value    x                                  view, i64
+   2  place    n                                   (may be determined earlier)
+   3  write    n                                  := #1
+
+model.cres:17:28  return n + a + b  (simple)
+   1  value    n + a + b                          view, i64
+   2  write    return n + a + b                   := #1
+
+model.cres:17:35  n + a + b  (simple)
+   1  value    n + a                              view, i64
+   2  value    b                                  view, i64
+   3  call     #1, #2
+
+model.cres:17:35  n + a  (simple)
+   1  value    n                                  view, i64
+   2  value    a                                  view, i64
+   3  call     #1, #2
+
+model.cres:18:30  return x.n - n + a  (simple)
+   1  value    x.n - n + a                        view, i64
+   2  write    return x.n - n + a                 := #1
+
+model.cres:18:37  x.n - n + a  (simple)
+   1  value    x.n - n                            view, i64
+   2  value    a                                  view, i64
+   3  call     #1, #2
+
+model.cres:18:37  x.n - n  (simple)
+   1  value    x.n                                view, i64
+   2  value    n                                  view, i64
+   3  call     #1, #2
+
+model.cres:24:14  [1, 2, 3]  (simple)
+   1  value    1                                  view, i64
+   2  value    2                                  view, i64
+   3  value    3                                  view, i64
+   4  call     #1, #2, #3
+
+model.cres:26:18  return 0  (simple)
+   1  value    0                                  view, i64
+   2  write    return 0                           := #1
+
+model.cres:27:28  return cursor >= 3  (simple)
+   1  value    cursor >= 3                        view
+   2  write    return cursor >= 3                 := #1
+
+model.cres:27:35  cursor >= 3  (simple)
+   1  value    cursor                             view, i64
+   2  value    3                                  view, i64
+   3  call     #1, #2
+
+model.cres:28:27  return cursor + 1  (simple)
+   1  value    cursor + 1                         view, i64
+   2  write    return cursor + 1                  := #1
+
+model.cres:28:34  cursor + 1  (simple)
+   1  value    cursor                             view, i64
+   2  value    1                                  view, i64
+   3  call     #1, #2
+
+model.cres:29:29  return v[cursor]  (simple)
+   1  value    v[cursor]                          view, i64
+   2  write    return v[cursor]                   := #1
+
+model.cres:34:29  new Numbers()  (simple)
+   1  call
+
+model.cres:38:16  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+model.cres:40:23  new Item(2)  (simple)
+   1  value    2                                  view, i64
+   2  call     #1
+
+model.cres:41:26  []  (simple)
+   1  call
+
+model.cres:42:15  [1, 2, 3]  (simple)
+   1  value    1                                  view, i64
+   2  value    2                                  view, i64
+   3  value    3                                  view, i64
+   4  call     #1, #2, #3
+
+model.cres:43:19  []  (simple)
+   1  call
+
+model.cres:44:25  (1, "a")  (simple)
+   1  value    1                                  view, i64
+   2  value    "a"                                view
+   3  call     #1, #2
+
+model.cres:45:30  (new Item(3), 1)  (simple)
+   1  value    new Item(3)                        taken
+   2  value    1                                  view, i64
+   3  call     #1, #2
+
+model.cres:45:31  new Item(3)  (simple)
+   1  value    3                                  view, i64
+   2  call     #1
+
+model.cres:46:28  (1, 2)  (simple)
+   1  value    1                                  view, i64
+   2  value    2                                  view, i64
+   3  call     #1, #2
+
+model.cres:48:19  [1, 2, 3]  (simple)
+   1  value    1                                  view, i64
+   2  value    2                                  view, i64
+   3  value    3                                  view, i64
+   4  call     #1, #2, #3
+
+model.cres:49:21  [new Item(1), new Item(2)]  (simple)
+   1  value    new Item(1)                        taken
+   2  value    new Item(2)                        taken
+   3  call     #1, #2
+      on abort in 2: release #1
+
+model.cres:49:22  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+model.cres:49:35  new Item(2)  (simple)
+   1  value    2                                  view, i64
+   2  call     #1
+
+model.cres:50:19  [[1, 2], [3]]  (simple)
+   1  value    [1, 2]                             taken
+   2  value    [3]                                taken
+   3  call     #1, #2
+
+model.cres:50:20  [1, 2]  (simple)
+   1  value    1                                  view, i64
+   2  value    2                                  view, i64
+   3  call     #1, #2
+
+model.cres:50:28  [3]  (simple)
+   1  value    3                                  view, i64
+   2  call     #1
+
+model.cres:51:21  []  (simple)
+   1  call
+
+model.cres:56:22  return item  (simple)
+   1  value    item                               view
+   2  write    return item                        := #1
+
+model.cres:57:30  return mut item  (simple)
+   1  value    item                               view
+   2  write    return mut item                    := #1
+
+model.cres:58:30  return mut n  (simple)
+   1  value    n                                  view, i64
+   2  write    return mut n                       := #1
+
+model.cres:59:36  return both
+   1  value    both                               shared or copied
+   2  write    return both                        := #1
+
+model.cres:60:40  return mut pair  (simple)
+   1  value    pair                               view
+   2  write    return mut pair                    := #1
+
+model.cres:61:23  return items  (simple)
+   1  value    items                              view
+   2  write    return items                       := #1
+
+model.cres:62:32  return mut items  (simple)
+   1  value    items                              view
+   2  write    return mut items                   := #1
+
+model.cres:63:21  n++  (simple)
+   1  place    n
+   2  write    n                                  := #1
+
+model.cres:63:26  return n  (simple)
+   1  value    n                                  view, i64
+   2  write    return n                           := #1
+
+model.cres:72:31  this.value = value  (simple)
+   1  value    value                              moved
+   2  place    this.value                          (may be determined earlier)
+   3  write    this.value                         := #1
+
+model.cres:74:28  return mut value  (simple)
+   1  value    value                              view
+   2  write    return mut value                   := #1
+
+model.cres:81:33  item = x
+   1  value    x                                  shared or copied
+   2  place    item                                (may be determined earlier)
+   3  write    item                               := #1
+
+model.cres:81:43  link = x
+   1  value    x                                  shared or copied
+   2  place    link                                (may be determined earlier)
+   3  write    link                               := #1
+
+model.cres:87:14  []  (simple)
+   1  call
+
+model.cres:89:31  this.value = value  (simple)
+   1  value    value                              moved
+   2  place    this.value                          (may be determined earlier)
+   3  write    this.value                         := #1
+
+model.cres:93:16  Make::read(x, Make::num())
+   1  value    x                                  borrowed
+   2  hold     x                                  lock for reading until after 4
+   3  value    Make::num()                        view, i64
+   4  call     #1, #3
+
+model.cres:93:30  Make::num()  (simple)
+   1  call
+
+model.cres:94:16  Make::read(value, 1)  (simple)
+   1  value    value                              view
+   2  value    1                                  view, i64
+   3  call     #1, #2
+
+model.cres:95:16  Make::upAny(mut value, 1)
+   1  value    value                              borrowed
+   2  value    1                                  view, i64
+   3  call     #1, #2
+   4  back     value                              := final value of #1
+
+model.cres:96:16  Make::upAny(mut y, 1)
+   1  value    y                                  borrowed
+   2  value    1                                  view, i64
+   3  call     #1, #2
+   4  back     y                                  := final value of #1
+
+model.cres:97:16  Make::upAny(mut all[0], Make::num())
+   1  value    all[0]                             borrowed
+   2  value    Make::num()                        view, i64
+   3  call     #1, #2
+   4  back     all[0]                             := final value of #1
+
+model.cres:97:40  Make::num()  (simple)
+   1  call
+
+model.cres:98:16  Make::reads(all[0..1], Make::num())  (simple)
+   1  value    all[0..1]                          view
+   2  value    Make::num()                        view, i64
+   3  call     #1, #2
+
+model.cres:98:39  Make::num()  (simple)
+   1  call
+
+model.cres:99:8  for (T e : all)  (simple)
+   1  value    all                                view
+   2  write    e                                  := #1
+
+model.cres:99:34  Make::read(e, 1)
+   1  value    e                                  borrowed
+   2  hold     e                                  lock for reading until after 4
+   3  value    1                                  view, i64
+   4  call     #1, #3
+
+model.cres:100:8  ref T r = value  (simple)
+   1  value    value                              view
+   2  write    ref T r = value                    := #1
+
+model.cres:101:8  ref mut T s = all[1]  (simple)
+   1  value    all[1]                             view
+   2  write    ref mut T s = all[1]               := #1
+
+model.cres:105:8  for (T e : all)
+   1  value    all                                view
+   2  write    e                                  := #1
+   3  back     e                                  := final value of #2
+
+model.cres:105:42  Make::upAny(mut e, 1)
+   1  value    e                                  borrowed
+   2  value    1                                  view, i64
+   3  call     #1, #2
+   4  back     e                                  := final value of #1
+
+model.cres:106:8  all.push(x)  (simple)
+   1  value    all                                view
+   2  value    x                                  moved
+   3  place    all                                #1
+   4  call     #1, #2
+
+model.cres:115:37  this.a = a  (simple)
+   1  value    a                                  moved
+   2  place    this.a                              (may be determined earlier)
+   3  write    this.a                             := #1
+
+model.cres:115:49  this.d = d  (simple)
+   1  value    d                                  view, f64
+   2  place    this.d                              (may be determined earlier)
+   3  write    this.d                             := #1
+
+model.cres:120:35  return a + b  (simple)
+   1  value    a + b                              view, i64
+   2  write    return a + b                       := #1
+
+model.cres:120:42  a + b  (simple)
+   1  value    a                                  view, i64
+   2  value    b                                  view, i64
+   3  call     #1, #2
+
+model.cres:121:36  return a + b  (simple)
+   1  value    a + b                              view, f64
+   2  write    return a + b                       := #1
+
+model.cres:121:43  a + b  (simple)
+   1  value    a                                  view, f64
+   2  value    b                                  view, f64
+   3  call     #1, #2
+
+model.cres:122:42  return a  (simple)
+   1  value    a                                  view
+   2  write    return a                           := #1
+
+model.cres:123:37  return a.n + b  (simple)
+   1  value    a.n + b                            view, i64
+   2  write    return a.n + b                     := #1
+
+model.cres:123:44  a.n + b  (simple)
+   1  value    a.n                                view, i64
+   2  value    b                                  view, i64
+   3  call     #1, #2
+
+model.cres:124:46  return a.n + b.n  (simple)
+   1  value    a.n + b.n                          view, i64
+   2  write    return a.n + b.n                   := #1
+
+model.cres:124:53  a.n + b.n  (simple)
+   1  value    a.n                                view, i64
+   2  value    b.n                                view, i64
+   3  call     #1, #2
+
+model.cres:125:44  return a.n + b  (simple)
+   1  value    a.n + b                            view, i64
+   2  write    return a.n + b                     := #1
+
+model.cres:125:51  a.n + b  (simple)
+   1  value    a.n                                view, i64
+   2  value    b                                  view, i64
+   3  call     #1, #2
+
+model.cres:126:46  return p.0 + b  (simple)
+   1  value    p.0 + b                            view, i64
+   2  write    return p.0 + b                     := #1
+
+model.cres:126:53  p.0 + b  (simple)
+   1  value    p.0                                view, i64
+   2  value    b                                  view, i64
+   3  call     #1, #2
+
+model.cres:127:43  return p.length + b  (simple)
+   1  value    p.length + b                       view, i64
+   2  write    return p.length + b                := #1
+
+model.cres:127:50  p.length + b  (simple)
+   1  value    p.length                           view, i64
+   2  value    b                                  view, i64
+   3  call     #1, #2
+
+model.cres:128:38  a += b  (simple)
+   1  value    a                                  read again, i64
+   2  value    b                                  view, i64
+   3  call     #1, #2
+   4  place    a                                   (may be determined earlier)
+   5  write    a                                  := #3
+
+model.cres:128:46  return a  (simple)
+   1  value    a                                  view, i64
+   2  write    return a                           := #1
+
+model.cres:129:43  a.n += b  (simple)
+   1  value    a.n                                read again, i64
+   2  value    b                                  view, i64
+   3  call     #1, #2
+   4  place    a.n                                 (may be determined earlier)
+   5  write    a.n                                := #3
+
+model.cres:129:53  return b  (simple)
+   1  value    b                                  view, i64
+   2  write    return b                           := #1
+
+model.cres:130:52  a.0 += b  (simple)
+   1  value    a.0                                read again, i64
+   2  value    b                                  view, i64
+   3  call     #1, #2
+   4  place    a.0                                 (may be determined earlier)
+   5  write    a.0                                := #3
+
+model.cres:130:62  return b  (simple)
+   1  value    b                                  view, i64
+   2  write    return b                           := #1
+
+model.cres:131:50  a = new Item(b)  (simple)
+   1  value    new Item(b)                        taken
+   2  place    a
+   3  write    a                                  := #1
+
+model.cres:131:54  new Item(b)  (simple)
+   1  value    b                                  view, i64
+   2  call     #1
+
+model.cres:131:67  return b  (simple)
+   1  value    b                                  view, i64
+   2  write    return b                           := #1
+
+model.cres:132:42  return b  (simple)
+   1  value    b                                  view, i64
+   2  write    return b                           := #1
+
+model.cres:133:32  return a  (simple)
+   1  value    a                                  moved
+   2  write    return a                           := #1
+
+model.cres:134:30  return new Item(n)  (simple)
+   1  value    new Item(n)                        taken
+   2  write    return new Item(n)                 := #1
+
+model.cres:134:37  new Item(n)  (simple)
+   1  value    n                                  view, i64
+   2  call     #1
+
+model.cres:135:40  return new Item(n)  (simple)
+   1  value    new Item(n)                        taken
+   2  write    return new Item(n)                 := #1
+
+model.cres:135:47  new Item(n)  (simple)
+   1  value    n                                  view, i64
+   2  call     #1
+
+model.cres:136:50  a.1 += b  (simple)
+   1  value    a.1                                read again, i64
+   2  value    b                                  view, i64
+   3  call     #1, #2
+   4  place    a.1                                 (may be determined earlier)
+   5  write    a.1                                := #3
+
+model.cres:136:60  return b  (simple)
+   1  value    b                                  view, i64
+   2  write    return b                           := #1
+
+model.cres:137:45  return b  (simple)
+   1  value    b                                  view, i64
+   2  write    return b                           := #1
+
+model.cres:138:48  return b  (simple)
+   1  value    b                                  view, i64
+   2  write    return b                           := #1
+
+model.cres:139:44  return b  (simple)
+   1  value    b                                  view, i64
+   2  write    return b                           := #1
+
+model.cres:140:42  return a.0 + b  (simple)
+   1  value    a.0 + b                            view, i64
+   2  write    return a.0 + b                     := #1
+
+model.cres:140:49  a.0 + b  (simple)
+   1  value    a.0                                view, i64
+   2  value    b                                  view, i64
+   3  call     #1, #2
+
+model.cres:141:46  return b.n  (simple)
+   1  value    b.n                                view, i64
+   2  write    return b.n                         := #1
+
+model.cres:143:8  i64 n = 0  (simple)
+   1  value    0                                  view, i64
+   2  write    i64 n = 0                          := #1
+
+model.cres:144:8  for (T x : v)  (simple)
+   1  value    v                                  view
+   2  write    x                                  := #1
+
+model.cres:144:31  n += f(x)  (simple)
+   1  value    n                                  read again, i64
+   2  value    f(x)                               view, i64
+   3  call     #1, #2
+   4  place    n
+   5  write    n                                  := #3
+
+model.cres:144:36  f(x)
+   1  value    f                                  view
+   2  value    x                                  borrowed
+   3  hold     x                                  lock for reading until after 4
+   4  call     #1, #2
+
+model.cres:145:8  return n  (simple)
+   1  value    n                                  view, i64
+   2  write    return n                           := #1
+
+model.cres:147:42  return b  (simple)
+   1  value    b                                  view, i64
+   2  write    return b                           := #1
+
+model.cres:148:53  return p.0 + b  (simple)
+   1  value    p.0 + b                            view, i64
+   2  write    return p.0 + b                     := #1
+
+model.cres:148:60  p.0 + b  (simple)
+   1  value    p.0                                view, i64
+   2  value    b                                  view, i64
+   3  call     #1, #2
+
+model.cres:149:49  return a.n  (simple)
+   1  value    a.n                                view, i64
+   2  write    return a.n                         := #1
+
+model.cres:150:37  return b  (simple)
+   1  value    b                                  view, i64
+   2  write    return b                           := #1
+
+model.cres:151:45  return b  (simple)
+   1  value    b                                  view, i64
+   2  write    return b                           := #1
+
+model.cres:153:23  return 1  (simple)
+   1  value    1                                  view, i64
+   2  write    return 1                           := #1
+
+model.cres:154:34  return f()  (simple)
+   1  value    f()                                view, i64
+   2  write    return f()                         := #1
+
+model.cres:154:41  f()  (simple)
+   1  value    f                                  view
+   2  call     #1
+
+reading.cres:4:14  new Box()  (simple)
+   1  call
+
+reading.cres:5:21  new Box()  (simple)
+   1  call
+
+reading.cres:7:21  box.n++  (simple)
+   1  place    box.n
+   2  write    box.n                              := #1
+
+reading.cres:7:30  return box.n  (simple)
+   1  value    box.n                              view, i64
+   2  write    return box.n                       := #1
+
+reading.cres:11:8  i64 i = k  (simple)
+   1  value    k                                  view, i64
+   2  write    i64 i = k                          := #1
+
+reading.cres:12:8  i64 j = k  (simple)
+   1  value    k                                  view, i64
+   2  write    i64 j = k                          := #1
+
+reading.cres:13:8  i64 cell = k  (simple)
+   1  value    k                                  view, i64
+   2  write    i64 cell = k                       := #1
+
+reading.cres:14:16  Make::one(i, i++)
+   1  value    i                                  fixed, i64
+   2  value    i++                                view, i64
+   3  call     #1, #2
+
+reading.cres:14:29  i++  (simple)
+   1  place    i
+   2  write    i                                  := #1
+
+reading.cres:15:16  Make::one(i, j++)
+   1  value    i                                  fixed, i64
+   2  value    j++                                view, i64
+   3  call     #1, #2
+
+reading.cres:15:29  j++  (simple)
+   1  place    j
+   2  write    j                                  := #1
+
+reading.cres:16:16  Make::one(i, Make::up(mut i, 1))
+   1  value    i                                  fixed, i64
+   2  value    Make::up(mut i, 1)                 view, i64
+   3  call     #1, #2
+
+reading.cres:16:29  Make::up(mut i, 1)
+   1  value    i                                  borrowed, i64
+   2  value    1                                  view, i64
+   3  call     #1, #2
+   4  back     i                                  := final value of #1
+
+reading.cres:17:16  Make::one(i, Make::run((…) => …))  (simple)
+   1  value    i                                  view, i64
+   2  value    Make::run((…) => …)                view, i64
+   3  call     #1, #2
+
+reading.cres:17:29  Make::run((…) => …)  (simple)
+   1  value    (…) => …                           view
+   2  call     #1
+
+reading.cres:17:47  cell++  (simple)
+   1  place    cell
+   2  write    cell                               := #1
+
+reading.cres:17:55  return cell  (simple)
+   1  value    cell                               view, i64
+   2  write    return cell                        := #1
+
+reading.cres:18:16  Make::one(cell, Make::run((…) => …))
+   1  value    cell                               fixed, i64
+   2  value    Make::run((…) => …)                view, i64
+   3  call     #1, #2
+
+reading.cres:18:32  Make::run((…) => …)  (simple)
+   1  value    (…) => …                           view
+   2  call     #1
+
+reading.cres:18:50  cell++  (simple)
+   1  place    cell
+   2  write    cell                               := #1
+
+reading.cres:18:58  return cell  (simple)
+   1  value    cell                               view, i64
+   2  write    return cell                        := #1
+
+reading.cres:19:16  Make::one(cell, Make::num())
+   1  value    cell                               fixed, i64
+   2  value    Make::num()                        view, i64
+   3  call     #1, #2
+
+reading.cres:19:32  Make::num()  (simple)
+   1  call
+
+reading.cres:20:16  Make::one(box.n, step())
+   1  value    box.n                              fixed, i64
+   2  value    step()                             view, i64
+   3  call     #1, #2
+
+reading.cres:20:33  step()  (simple)
+   1  call
+
+reading.cres:21:16  Make::one(box.n, i + 1)  (simple)
+   1  value    box.n                              view, i64
+   2  value    i + 1                              view, i64
+   3  call     #1, #2
+
+reading.cres:21:33  i + 1  (simple)
+   1  value    i                                  view, i64
+   2  value    1                                  view, i64
+   3  call     #1, #2
+
+reading.cres:22:16  Make::one(box.ns[0], step())
+   1  value    box.ns[0]                          fixed, i64
+   2  value    step()                             view, i64
+   3  call     #1, #2
+
+reading.cres:22:37  step()  (simple)
+   1  call
+
+reading.cres:23:16  Make::one(box.n, step())
+   1  value    box.n                              fixed, i64
+   2  value    step()                             view, i64
+   3  call     #1, #2
+
+reading.cres:23:35  step()  (simple)
+   1  call
+
+reading.cres:24:16  Make::one(k > 0 ? i : box.n, step())
+   1  value    k > 0 ? i : box.n                  fixed, i64
+   2  value    step()                             view, i64
+   3  call     #1, #2
+
+reading.cres:24:26  k > 0 ? i : box.n  (simple)
+   1  choice
+      yes:
+       1  value    i                                  view, i64
+      no:
+       1  value    box.n                              view, i64
+
+reading.cres:24:26  k > 0  (simple)
+   1  value    k                                  view, i64
+   2  value    0                                  view, i64
+   3  call     #1, #2
+
+reading.cres:24:45  step()  (simple)
+   1  call
+
+reading.cres:25:16  Make::one(k > 0 ? box.n : i, step())
+   1  value    k > 0 ? box.n : i                  fixed, i64
+   2  value    step()                             view, i64
+   3  call     #1, #2
+
+reading.cres:25:26  k > 0 ? box.n : i  (simple)
+   1  choice
+      yes:
+       1  value    box.n                              view, i64
+      no:
+       1  value    i                                  view, i64
+
+reading.cres:25:26  k > 0  (simple)
+   1  value    k                                  view, i64
+   2  value    0                                  view, i64
+   3  call     #1, #2
+
+reading.cres:25:45  step()  (simple)
+   1  call
+
+reading.cres:26:16  Make::one(box.next(), step())  (simple)
+   1  value    box.next()                         view, i64
+   2  value    step()                             view, i64
+   3  call     #1, #2
+
+reading.cres:26:26  box.next()  (simple)
+   1  value    box                                view
+   2  call     #1
+
+reading.cres:26:38  step()  (simple)
+   1  call
+
+reading.cres:27:16  Make::one(i + 1, step())  (simple)
+   1  value    i + 1                              view, i64
+   2  value    step()                             view, i64
+   3  call     #1, #2
+
+reading.cres:27:26  i + 1  (simple)
+   1  value    i                                  view, i64
+   2  value    1                                  view, i64
+   3  call     #1, #2
+
+reading.cres:27:33  step()  (simple)
+   1  call
+
+reading.cres:28:16  Make::text(box.s, step())
+   1  value    box.s                              fixed
+   2  value    step()                             view, i64
+   3  call     #1, #2
+
+reading.cres:28:34  step()  (simple)
+   1  call
+
+reading.cres:29:16  Make::text("a", step())  (simple)
+   1  value    "a"                                view
+   2  value    step()                             view, i64
+   3  call     #1, #2
+
+reading.cres:29:32  step()  (simple)
+   1  call
+
+reading.cres:30:16  Make::one(Make::TOTAL, Make::num())
+   1  value    Make::TOTAL                        fixed, i64
+   2  value    Make::num()                        view, i64
+   3  call     #1, #2
+
+reading.cres:30:39  Make::num()  (simple)
+   1  call
+
+reading.cres:31:16  Make::pair(box.pair, Make::num())  (simple)
+   1  value    box.pair                           borrowed
+   2  value    Make::num()                        view, i64
+   3  call     #1, #2
+
+reading.cres:31:37  Make::num()  (simple)
+   1  call
+
+reading.cres:32:16  Make::ownPair(box.pair, step())
+   1  value    box.pair                           shared or copied
+   2  value    step()                             view, i64
+   3  call     #1, #2
+      on abort in 2: release #1
+
+reading.cres:32:40  step()  (simple)
+   1  call
+
+reading.cres:33:16  Make::view(given, step())  (simple)
+   1  value    given                              view
+   2  value    step()                             view, i64
+   3  call     #1, #2
+
+reading.cres:33:34  step()  (simple)
+   1  call
+
+reading.cres:34:8  i64 a = box.n + step()  (simple)
+   1  value    box.n + step()                     view, i64
+   2  write    i64 a = box.n + step()             := #1
+
+reading.cres:34:16  box.n + step()
+   1  value    box.n                              fixed, i64
+   2  value    step()                             view, i64
+   3  call     #1, #2
+
+reading.cres:34:24  step()  (simple)
+   1  call
+
+reading.cres:35:8  i64 b = i + i++  (simple)
+   1  value    i + i++                            view, i64
+   2  write    i64 b = i + i++                    := #1
+
+reading.cres:35:16  i + i++
+   1  value    i                                  fixed, i64
+   2  value    i++                                view, i64
+   3  call     #1, #2
+
+reading.cres:35:20  i++  (simple)
+   1  place    i
+   2  write    i                                  := #1
+
+reading.cres:36:8  i64 c = step() + box.n  (simple)
+   1  value    step() + box.n                     view, i64
+   2  write    i64 c = step() + box.n             := #1
+
+reading.cres:36:16  step() + box.n  (simple)
+   1  value    step()                             view, i64
+   2  value    box.n                              view, i64
+   3  call     #1, #2
+
+reading.cres:36:16  step()  (simple)
+   1  call
+
+reading.cres:37:8  bool d = box.n < step()  (simple)
+   1  value    box.n < step()                     view
+   2  write    bool d = box.n < step()            := #1
+
+reading.cres:37:17  box.n < step()
+   1  value    box.n                              fixed, i64
+   2  value    step()                             view, i64
+   3  call     #1, #2
+
+reading.cres:37:25  step()  (simple)
+   1  call
+
+reading.cres:38:8  string e = box.s + step().toString() + box.s  (simple)
+   1  value    box.s + step().toString() + box.s  view
+   2  write    string e = box.s + step().toStrin… := #1
+
+reading.cres:38:19  box.s + step().toString() + box.s
+   1  value    box.s                              fixed
+   2  value    step().toString()                  view
+   3  value    box.s                              view
+   4  call     #1, #2, #3
+
+reading.cres:38:19  box.s + step().toString()
+   1  value    box.s                              fixed
+   2  value    step().toString()                  view
+   3  call     #1, #2
+
+reading.cres:38:27  step().toString()  (simple)
+   1  value    step()                             view, i64
+   2  call     #1
+
+reading.cres:38:27  step()  (simple)
+   1  call
+
+reading.cres:39:8  string g = box.s.toString() + "x" + e.toString() + step().toString()  (simple)
+   1  value    box.s.toString() + "x" + e.toStri… view
+   2  write    string g = box.s.toString() + "x"… := #1
+
+reading.cres:39:19  box.s.toString() + "x" + e.toString() + step().toString()
+   1  value    box.s                              fixed
+   2  value    "x"                                view
+   3  value    e                                  view
+   4  value    step().toString()                  view
+   5  call     #1, #2, #3, #4
+
+reading.cres:39:19  box.s.toString() + "x" + e.toString()  (simple)
+   1  value    box.s                              view
+   2  value    "x"                                view
+   3  value    e                                  view
+   4  call     #1, #2, #3
+
+reading.cres:39:19  box.s.toString() + "x"  (simple)
+   1  value    box.s                              view
+   2  value    "x"                                view
+   3  call     #1, #2
+
+reading.cres:39:19  box.s.toString()  (simple)
+   1  value    box.s                              view
+   2  call     #1
+
+reading.cres:39:44  e.toString()  (simple)
+   1  value    e                                  view
+   2  call     #1
+
+reading.cres:39:59  step().toString()  (simple)
+   1  value    step()                             view, i64
+   2  call     #1
+
+reading.cres:39:59  step()  (simple)
+   1  call
+
+reading.cres:40:8  string h = box.s + "y" + step().toString()  (simple)
+   1  value    box.s + "y" + step().toString()    view
+   2  write    string h = box.s + "y" + step().t… := #1
+
+reading.cres:40:19  box.s + "y" + step().toString()
+   1  value    box.s                              fixed
+   2  value    "y"                                view
+   3  value    step().toString()                  view
+   4  call     #1, #2, #3
+
+reading.cres:40:28  "y" + step().toString()  (simple)
+   1  value    "y"                                view
+   2  value    step().toString()                  view
+   3  call     #1, #2
+
+reading.cres:40:34  step().toString()  (simple)
+   1  value    step()                             view, i64
+   2  call     #1
+
+reading.cres:40:34  step()  (simple)
+   1  call
+
+reading.cres:41:8  i64[] v = [box.n, step(), 3]  (simple)
+   1  value    [box.n, step(), 3]                 taken
+   2  write    i64[] v = [box.n, step(), 3]       := #1
+
+reading.cres:41:18  [box.n, step(), 3]
+   1  value    box.n                              fixed, i64
+   2  value    step()                             view, i64
+   3  value    3                                  view, i64
+   4  call     #1, #2, #3
+
+reading.cres:41:26  step()  (simple)
+   1  call
+
+reading.cres:42:8  (i64, string) t = (box.n, step().toString())  (simple)
+   1  value    (box.n, step().toString())         taken
+   2  write    (i64, string) t = (box.n, step().… := #1
+
+reading.cres:42:26  (box.n, step().toString())
+   1  value    box.n                              fixed, i64
+   2  value    step().toString()                  view
+   3  call     #1, #2
+
+reading.cres:42:34  step().toString()  (simple)
+   1  value    step()                             view, i64
+   2  call     #1
+
+reading.cres:42:34  step()  (simple)
+   1  call
+
+reading.cres:43:8  Slice w = v[i..i++]
+   1  value    v[i..i++]                          shared or copied
+   2  write    Slice w = v[i..i++]                := #1
+
+reading.cres:43:23  v[i..i++]
+   1  value    i                                  fixed, i64
+   2  value    i++                                view, i64
+   3  place    v[i..i++]                          #1, #2
+
+reading.cres:43:28  i++  (simple)
+   1  place    i
+   2  write    i                                  := #1
+
+reading.cres:44:8  char x = box.s[step()]  (simple)
+   1  value    box.s[step()]                      view
+   2  write    char x = box.s[step()]             := #1
+
+reading.cres:44:17  box.s[step()]
+   1  value    box.s                              fixed
+   2  value    step()                             view, i64
+   3  place    box.s[step()]                      #1, #2
+
+reading.cres:44:23  step()  (simple)
+   1  call
+
+reading.cres:45:8  i64 y = box.ns[i]  (simple)
+   1  value    box.ns[i]                          view, i64
+   2  write    i64 y = box.ns[i]                  := #1
+
+reading.cres:46:8  i64 z = v[1]  (simple)
+   1  value    v[1]                               view, i64
+   2  write    i64 z = v[1]                       := #1
+
+reading.cres:47:8  i64 q = box.items[i].n + box.items[step()].n  (simple)
+   1  value    box.items[i].n + box.items[step()… view, i64
+   2  write    i64 q = box.items[i].n + box.item… := #1
+
+reading.cres:47:16  box.items[i].n + box.items[step()].n
+   1  value    box.items[i].n                     fixed, i64
+   2  value    box.items[step()].n                view, i64
+   3  call     #1, #2
+
+reading.cres:47:33  box.items[step()].n  (simple)
+   1  value    step()                             view, i64
+   2  place    box.items[step()].n                #1
+
+reading.cres:47:43  step()  (simple)
+   1  call
+
+reading.cres:48:8  i64 o = box.grid[0][k > 0 ? i : i++]  (simple)
+   1  value    box.grid[0][k > 0 ? i : i++]       view, i64
+   2  write    i64 o = box.grid[0][k > 0 ? i : i… := #1
+
+reading.cres:48:16  box.grid[0][k > 0 ? i : i++]  (simple)
+   1  value    k > 0 ? i : i++                    view, i64
+   2  place    box.grid[0][k > 0 ? i : i++]       #1
+
+reading.cres:48:28  k > 0 ? i : i++  (simple)
+   1  choice
+      yes:
+       1  value    i                                  view, i64
+      no:
+       1  value    i++                                view, i64
+
+reading.cres:48:28  k > 0  (simple)
+   1  value    k                                  view, i64
+   2  value    0                                  view, i64
+   3  call     #1, #2
+
+reading.cres:48:40  i++  (simple)
+   1  place    i
+   2  write    i                                  := #1
+
+reading.cres:49:8  i64 p = box.grid[i][step()]  (simple)
+   1  value    box.grid[i][step()]                view, i64
+   2  write    i64 p = box.grid[i][step()]        := #1
+
+reading.cres:49:16  box.grid[i][step()]  (simple)
+   1  value    i                                  view, i64
+   2  value    step()                             view, i64
+   3  place    box.grid[i][step()]                #1, #2
+
+reading.cres:49:28  step()  (simple)
+   1  call
+
+reading.cres:50:8  i64 u = box.ns[i..][Make::num()]  (simple)
+   1  value    box.ns[i..][Make::num()]           view, i64
+   2  write    i64 u = box.ns[i..][Make::num()]   := #1
+
+reading.cres:50:16  box.ns[i..][Make::num()]  (simple)
+   1  value    i                                  view, i64
+   2  value    Make::num()                        view, i64
+   3  place    box.ns[i..][Make::num()]           #1, #2
+
+reading.cres:50:28  Make::num()  (simple)
+   1  call
+
+reading.cres:55:16  Make::own2(new Item(1), new Item(2))  (simple)
+   1  value    new Item(1)                        taken
+   2  value    new Item(2)                        taken
+   3  call     #1, #2
+      on abort in 2: release #1
+
+reading.cres:55:27  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+reading.cres:55:40  new Item(2)  (simple)
+   1  value    2                                  view, i64
+   2  call     #1
+
+reading.cres:56:16  Make::own2(given, Make::item(3))  (simple)
+   1  value    given                              moved
+   2  value    Make::item(3)                      taken
+   3  call     #1, #2
+      on abort in 2: release #1
+
+reading.cres:56:34  Make::item(3)  (simple)
+   1  value    3                                  view, i64
+   2  call     #1
+
+reading.cres:57:16  Make::link(link, 1)
+   1  value    link                               shared or copied
+   2  value    1                                  view, i64
+   3  call     #1, #2
+
+reading.cres:58:16  Make::link(link, step())
+   1  value    link                               shared or copied
+   2  value    step()                             view, i64
+   3  call     #1, #2
+      on abort in 2: release #1
+
+reading.cres:58:33  step()  (simple)
+   1  call
+
+reading.cres:59:16  Make::link(far.link, Make::num())
+   1  value    far.link                           shared or copied
+   2  value    Make::num()                        view, i64
+   3  call     #1, #2
+      on abort in 2: release #1
+
+reading.cres:59:37  Make::num()  (simple)
+   1  call
+
+reading.cres:60:16  Make::link(Make::shared1(1), step())  (simple)
+   1  value    Make::shared1(1)                   taken
+   2  value    step()                             view, i64
+   3  call     #1, #2
+      on abort in 2: release #1
+
+reading.cres:60:27  Make::shared1(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+reading.cres:60:45  step()  (simple)
+   1  call
+
+reading.cres:61:16  Make::link(new Item(1), step())  (simple)
+   1  value    new Item(1)                        taken
+   2  value    step()                             view, i64
+   3  call     #1, #2
+      on abort in 2: release #1
+
+reading.cres:61:27  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+reading.cres:61:40  step()  (simple)
+   1  call
+
+reading.cres:62:16  Make::same(new Item(1))  (simple)
+   1  value    new Item(1)                        taken
+   2  call     #1
+
+reading.cres:62:27  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+reading.cres:63:16  Make::same(text)  (simple)
+   1  value    text                               view
+   2  call     #1
+
+reading.cres:64:8  Item[] v = [new Item(1), Make::item(2), new Item(3)]  (simple)
+   1  value    [new Item(1), Make::item(2), new … taken
+   2  write    Item[] v = [new Item(1), Make::it… := #1
+
+reading.cres:64:19  [new Item(1), Make::item(2), new Item(3)]  (simple)
+   1  value    new Item(1)                        taken
+   2  value    Make::item(2)                      taken
+   3  value    new Item(3)                        taken
+   4  call     #1, #2, #3
+      on abort in 3: release #2
+      on abort in 2 to 3: release #1
+
+reading.cres:64:20  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+reading.cres:64:33  Make::item(2)  (simple)
+   1  value    2                                  view, i64
+   2  call     #1
+
+reading.cres:64:48  new Item(3)  (simple)
+   1  value    3                                  view, i64
+   2  call     #1
+
+reading.cres:65:8  Item[] s = [link, box.link, new Item(4)]  (simple)
+   1  value    [link, box.link, new Item(4)]      taken
+   2  write    Item[] s = [link, box.link, new I… := #1
+
+reading.cres:65:26  [link, box.link, new Item(4)]
+   1  value    link                               shared or copied
+   2  value    box.link                           shared or copied
+   3  value    new Item(4)                        taken
+   4  call     #1, #2, #3
+      on abort in 3: release #2
+      on abort in 2 to 3: release #1
+
+reading.cres:65:43  new Item(4)  (simple)
+   1  value    4                                  view, i64
+   2  call     #1
+
+reading.cres:66:8  (Item, string, i64) t = (new Item(1), text, step())  (simple)
+   1  value    (new Item(1), text, step())        taken
+   2  write    (Item, string, i64) t = (new Item… := #1
+
+reading.cres:66:32  (new Item(1), text, step())  (simple)
+   1  value    new Item(1)                        taken
+   2  value    text                               view
+   3  value    step()                             view, i64
+   4  call     #1, #2, #3
+      on abort in 2 to 3: release #1
+
+reading.cres:66:33  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+reading.cres:66:52  step()  (simple)
+   1  call
+
+reading.cres:67:8  Shape c = Shape::Circle(1.5, new Item(step()))  (simple)
+   1  value    Shape::Circle(1.5, new Item(step(… taken
+   2  write    Shape c = Shape::Circle(1.5, new … := #1
+
+reading.cres:67:18  Shape::Circle(1.5, new Item(step()))  (simple)
+   1  value    1.5                                view, f64
+   2  value    new Item(step())                   taken
+   3  call     #1, #2
+
+reading.cres:67:37  new Item(step())  (simple)
+   1  value    step()                             view, i64
+   2  call     #1
+
+reading.cres:67:46  step()  (simple)
+   1  call
+
+reading.cres:68:8  Shape n = Shape::Named(box.s, step())  (simple)
+   1  value    Shape::Named(box.s, step())        taken
+   2  write    Shape n = Shape::Named(box.s, ste… := #1
+
+reading.cres:68:18  Shape::Named(box.s, step())
+   1  value    box.s                              fixed
+   2  value    step()                             view, i64
+   3  call     #1, #2
+
+reading.cres:68:38  step()  (simple)
+   1  call
+
+reading.cres:69:8  Shape l = Shape::Linked(link)  (simple)
+   1  value    Shape::Linked(link)                taken
+   2  write    Shape l = Shape::Linked(link)      := #1
+
+reading.cres:69:18  Shape::Linked(link)
+   1  value    link                               shared or copied
+   2  call     #1
+
+reading.cres:70:8  Base b = new Base(new Item(1), 2.0)  (simple)
+   1  value    new Base(new Item(1), 2.0)         taken
+   2  write    Base b = new Base(new Item(1), 2.… := #1
+
+reading.cres:70:17  new Base(new Item(1), 2.0)  (simple)
+   1  value    new Item(1)                        taken
+   2  value    2.0                                view, f64
+   3  call     #1, #2
+
+reading.cres:70:26  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+reading.cres:71:8  Item one = copy(box.item)  (simple)
+   1  value    copy(box.item)                     taken
+   2  write    Item one = copy(box.item)          := #1
+
+reading.cres:71:19  copy(box.item)  (simple)
+   1  value    box.item                           view
+   2  call     #1
+
+reading.cres:72:8  Item two = copy(link)  (simple)
+   1  value    copy(link)                         taken
+   2  write    Item two = copy(link)              := #1
+
+reading.cres:72:19  copy(link)
+   1  value    link                               borrowed
+   2  hold     link                               lock for reading until after 3
+   3  call     #1
+
+reading.cres:73:8  i64 number = copy(box.n)  (simple)
+   1  value    copy(box.n)                        view, i64
+   2  write    i64 number = copy(box.n)           := #1
+
+reading.cres:73:21  copy(box.n)  (simple)
+   1  value    box.n                              view, i64
+   2  call     #1
+
+reading.cres:74:8  i64 second = number + number++  (simple)
+   1  value    number + number++                  view, i64
+   2  write    i64 second = number + number++     := #1
+
+reading.cres:74:21  number + number++
+   1  value    number                             fixed, i64
+   2  value    number++                           view, i64
+   3  call     #1, #2
+
+reading.cres:74:33  number++  (simple)
+   1  place    number
+   2  write    number                             := #1
+
+reading.cres:75:16  Make::taken(number > 0 ? passed : new Item(1), Make::num())  (simple)
+   1  value    number > 0 ? passed : new Item(1)  taken
+   2  value    Make::num()                        view, i64
+   3  call     #1, #2
+      on abort in 2: release #1
+
+reading.cres:75:28  number > 0 ? passed : new Item(1)  (simple)
+   1  choice
+      yes:
+       1  value    passed                             view
+      no:
+       1  value    new Item(1)                        view
+
+reading.cres:75:28  number > 0  (simple)
+   1  value    number                             view, i64
+   2  value    0                                  view, i64
+   3  call     #1, #2
+
+reading.cres:75:50  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+reading.cres:75:63  Make::num()  (simple)
+   1  call
+
+reading.cres:76:16  Make::taken(second > 0 ? new Item(1) : new Item(2), 1)  (simple)
+   1  value    second > 0 ? new Item(1) : new It… taken
+   2  value    1                                  view, i64
+   3  call     #1, #2
+
+reading.cres:76:28  second > 0 ? new Item(1) : new Item(2)  (simple)
+   1  choice
+      yes:
+       1  value    new Item(1)                        view
+      no:
+       1  value    new Item(2)                        view
+
+reading.cres:76:28  second > 0  (simple)
+   1  value    second                             view, i64
+   2  value    0                                  view, i64
+   3  call     #1, #2
+
+reading.cres:76:41  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+reading.cres:76:55  new Item(2)  (simple)
+   1  value    2                                  view, i64
+   2  call     #1
+
+reading.cres:77:16  Make::link(number > 0 ? link : watch.link, Make::num())  (simple)
+   1  value    number > 0 ? link : watch.link     taken
+   2  value    Make::num()                        view, i64
+   3  call     #1, #2
+      on abort in 2: release #1
+
+reading.cres:77:27  number > 0 ? link : watch.link  (simple)
+   1  choice
+      yes:
+       1  value    link                               view
+      no:
+       1  value    watch.link                         view
+
+reading.cres:77:27  number > 0  (simple)
+   1  value    number                             view, i64
+   2  value    0                                  view, i64
+   3  call     #1, #2
+
+reading.cres:77:59  Make::num()  (simple)
+   1  call
+
+reading.cres:78:16  Make::each(box.ns, (…) => …)  (simple)
+   1  value    box.ns                             view
+   2  value    (…) => …                           view
+   3  call     #1, #2
+
+reading.cres:79:16  Make::both(number > 0 ? link.numbers : watch.link.numbers, number > 0 ? watch.link : link)
+   1  value    number > 0 ? link.numbers : watch… view
+   2  hold     link                               lock for reading until after 5
+   3  hold     watch.link                         lock for reading until after 5
+   4  value    number > 0 ? watch.link : link     taken
+   5  call     #1, #4
+
+reading.cres:79:27  number > 0 ? link.numbers : watch.link.numbers  (simple)
+   1  choice
+      yes:
+       1  value    link.numbers                       view
+      no:
+       1  value    watch.link.numbers                 view
+
+reading.cres:79:27  number > 0  (simple)
+   1  value    number                             view, i64
+   2  value    0                                  view, i64
+   3  call     #1, #2
+
+reading.cres:79:75  number > 0 ? watch.link : link  (simple)
+   1  choice
+      yes:
+       1  value    watch.link                         view
+      no:
+       1  value    link                               view
+
+reading.cres:79:75  number > 0  (simple)
+   1  value    number                             view, i64
+   2  value    0                                  view, i64
+   3  call     #1, #2
+
+reading.cres:80:8  i64 fourth = box.ns[at]  (simple)
+   1  value    box.ns[at]                         view, i64
+   2  write    i64 fourth = box.ns[at]            := #1
+
+reading.cres:81:8  string line = name + " " + text  (simple)
+   1  value    name + " " + text                  view
+   2  write    string line = name + " " + text    := #1
+
+reading.cres:81:22  name + " " + text  (simple)
+   1  value    name                               view
+   2  value    " "                                view
+   3  value    text                               view
+   4  call     #1, #2, #3
+
+reading.cres:81:22  name + " "  (simple)
+   1  value    name                               view
+   2  value    " "                                view
+   3  call     #1, #2
+
+reading.cres:82:8  bool same = name[number] == name[0]  (simple)
+   1  value    name[number] == name[0]            view
+   2  write    bool same = name[number] == name[… := #1
+
+reading.cres:82:20  name[number] == name[0]  (simple)
+   1  value    name[number]                       view
+   2  value    name[0]                            view
+   3  call     #1, #2
+
+reading.cres:83:8  Func g = (…) => …  (simple)
+   1  value    (…) => …                           taken
+   2  write    Func g = (…) => …                  := #1
+
+reading.cres:84:8  Item other = link
+   1  value    link                               shared or copied
+   2  write    Item other = link                  := #1
+
+reading.cres:85:16  g(mut other)
+   1  value    g                                  view
+   2  value    other                              borrowed
+   3  call     #1, #2
+   4  back     other                              := final value of #2
+
+reading.cres:86:8  i64 third = box.n + step()  (simple)
+   1  value    box.n + step()                     view, i64
+   2  write    i64 third = box.n + step()         := #1
+
+reading.cres:86:20  box.n + step()
+   1  value    box.n                              fixed, i64
+   2  value    step()                             view, i64
+   3  call     #1, #2
+
+reading.cres:86:30  step()  (simple)
+   1  call
+
+reading.cres:87:16  Make::link(new Item(1), 1 + Make::num())  (simple)
+   1  value    new Item(1)                        taken
+   2  value    1 + Make::num()                    view, i64
+   3  call     #1, #2
+      on abort in 2: release #1
+
+reading.cres:87:27  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+reading.cres:87:40  1 + Make::num()  (simple)
+   1  value    1                                  view, i64
+   2  value    Make::num()                        view, i64
+   3  call     #1, #2
+
+reading.cres:87:44  Make::num()  (simple)
+   1  call
+
+reading.cres:88:16  Make::link(new Item(1), number + 1)  (simple)
+   1  value    new Item(1)                        taken
+   2  value    number + 1                         view, i64
+   3  call     #1, #2
+
+reading.cres:88:27  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+reading.cres:88:40  number + 1  (simple)
+   1  value    number                             view, i64
+   2  value    1                                  view, i64
+   3  call     #1, #2
+
+reading.cres:89:16  Make::link(new Item(1), box.ns[number])  (simple)
+   1  value    new Item(1)                        taken
+   2  value    box.ns[number]                     view, i64
+   3  call     #1, #2
+      on abort in 2: release #1
+
+reading.cres:89:27  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+reading.cres:90:16  Make::link(new Item(1), box.ns[0..1].length)  (simple)
+   1  value    new Item(1)                        taken
+   2  value    box.ns[0..1].length                view, i64
+   3  call     #1, #2
+      on abort in 2: release #1
+
+reading.cres:90:27  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+reading.cres:91:16  Make::ownRun(new Item(1), (…) => …)  (simple)
+   1  value    new Item(1)                        taken
+   2  value    (…) => …                           view
+   3  call     #1, #2
+
+reading.cres:91:29  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+reading.cres:91:48  Make::num()  (simple)
+   1  call
+
+reading.cres:92:16  Make::ownRun(new Item(1), (…) => …)  (simple)
+   1  value    new Item(1)                        taken
+   2  value    (…) => …                           view
+   3  call     #1, #2
+
+reading.cres:92:29  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+reading.cres:93:16  Make::weakly(link, step())
+   1  value    link                               shared or copied
+   2  value    step()                             view, i64
+   3  call     #1, #2
+      on abort in 2: release #1
+
+reading.cres:93:35  step()  (simple)
+   1  call
+
+reading.cres:94:16  Make::weakly(watch.item, 1)
+   1  value    watch.item                         shared or copied
+   2  value    1                                  view, i64
+   3  call     #1, #2
+
+reading.cres:95:8  Func h = (…) => …  (simple)
+   1  value    (…) => …                           taken
+   2  write    Func h = (…) => …                  := #1
+
+reading.cres:96:16  h(link)
+   1  value    h                                  view
+   2  value    link                               shared or copied
+   3  call     #1, #2
+
+reading.cres:97:8  Func m = (…) => …  (simple)
+   1  value    (…) => …                           taken
+   2  write    Func m = (…) => …                  := #1
+
+reading.cres:97:64  x.n + y  (simple)
+   1  value    x.n                                view, i64
+   2  value    y                                  view, i64
+   3  call     #1, #2
+
+reading.cres:98:16  m(new Item(1), step())  (simple)
+   1  value    m                                  view
+   2  value    new Item(1)                        taken
+   3  value    step()                             view, i64
+   4  call     #1, #2, #3
+      on abort in 3: release #2
+
+reading.cres:98:18  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+reading.cres:98:31  step()  (simple)
+   1  call
+
+reading.cres:99:8  v.push(new Item(5))  (simple)
+   1  value    v                                  view
+   2  value    new Item(5)                        taken
+   3  place    v                                  #1
+   4  call     #1, #2
+
+reading.cres:99:15  new Item(5)  (simple)
+   1  value    5                                  view, i64
+   2  call     #1
+
+reading.cres:100:8  v.insert(step(), new Item(6))  (simple)
+   1  value    v                                  view
+   2  value    step()                             view, i64
+   3  value    new Item(6)                        taken
+   4  place    v                                  #1
+   5  call     #1, #2, #3
+
+reading.cres:100:17  step()  (simple)
+   1  call
+
+reading.cres:100:25  new Item(6)  (simple)
+   1  value    6                                  view, i64
+   2  call     #1
+
+reading.cres:105:16  b.item.sum(1, 2)
+   1  value    b.item                             view
+   2  hold     b                                  lock for reading until after 5
+   3  value    1                                  view, i64
+   4  value    2                                  view, i64
+   5  call     #1, #3, #4
+
+reading.cres:106:16  b.link.sum(1, step())
+   1  value    b.link                             borrowed
+   2  hold     b                                  lock for reading until after 6
+   3  hold     b.link                             lock for reading until after 6
+   4  value    1                                  view, i64
+   5  value    step()                             view, i64
+   6  call     #1, #4, #5
+
+reading.cres:106:30  step()  (simple)
+   1  call
+
+reading.cres:107:16  far.link.sum(1, Make::num())
+   1  value    far.link                           borrowed
+   2  hold     far.link                           keep and lock for reading until after 5
+   3  value    1                                  view, i64
+   4  value    Make::num()                        view, i64
+   5  call     #1, #3, #4
+
+reading.cres:107:32  Make::num()  (simple)
+   1  call
+
+reading.cres:108:16  link.sum(1, step())
+   1  value    link                               borrowed
+   2  hold     link                               lock for reading until after 5
+   3  value    1                                  view, i64
+   4  value    step()                             view, i64
+   5  call     #1, #3, #4
+
+reading.cres:108:28  step()  (simple)
+   1  call
+
+reading.cres:109:16  own1.sum(1, step())  (simple)
+   1  value    own1                               view
+   2  value    1                                  view, i64
+   3  value    step()                             view, i64
+   4  call     #1, #2, #3
+
+reading.cres:109:28  step()  (simple)
+   1  call
+
+reading.cres:110:16  box.item.sum(1, 2)  (simple)
+   1  value    box.item                           view
+   2  value    1                                  view, i64
+   3  value    2                                  view, i64
+   4  call     #1, #2, #3
+
+reading.cres:111:16  box.link.near(b.link, 1)
+   1  value    box.link                           borrowed
+   2  hold     box.link                           lock for reading until after 7
+   3  value    b.link                             borrowed
+   4  hold     b                                  lock for reading until after 7
+   5  hold     b.link                             lock for reading until after 7
+   6  value    1                                  view, i64
+   7  call     #1, #3, #6
+
+reading.cres:112:16  Make::view(b.item, step())
+   1  value    b.item                             view
+   2  hold     b                                  lock for reading until after 4
+   3  value    step()                             view, i64
+   4  call     #1, #3
+
+reading.cres:112:35  step()  (simple)
+   1  call
+
+reading.cres:113:16  Make::view(far.link, 1)
+   1  value    far.link                           borrowed
+   2  hold     far.link                           keep and lock for reading until after 4
+   3  value    1                                  view, i64
+   4  call     #1, #3
+
+reading.cres:114:16  Make::view(link, 1)
+   1  value    link                               borrowed
+   2  hold     link                               lock for reading until after 4
+   3  value    1                                  view, i64
+   4  call     #1, #3
+
+reading.cres:115:16  Make::part(b.ns[0..2], step())
+   1  value    b.ns[0..2]                         view
+   2  hold     b                                  lock for reading until after 4
+   3  value    step()                             view, i64
+   4  call     #1, #3
+
+reading.cres:115:39  step()  (simple)
+   1  call
+
+reading.cres:116:16  Make::part(b.ns[0..2], 1)
+   1  value    b.ns[0..2]                         view
+   2  hold     b                                  lock for reading until after 4
+   3  value    1                                  view, i64
+   4  call     #1, #3
+
+reading.cres:117:16  Make::part(box.ns[0..2], 1)  (simple)
+   1  value    box.ns[0..2]                       view
+   2  value    1                                  view, i64
+   3  call     #1, #2
+
+reading.cres:118:16  Make::part(box.ns, 1)  (simple)
+   1  value    box.ns                             view
+   2  value    1                                  view, i64
+   3  call     #1, #2
+
+reading.cres:119:8  b.item.set(3)
+   1  value    b.item                             view
+   2  hold     b                                  lock for writing until after 4
+   3  value    3                                  view, i64
+   4  call     #1, #3
+
+reading.cres:120:16  b.next()
+   1  value    b                                  borrowed
+   2  hold     b                                  lock for writing until after 3
+   3  call     #1
+
+reading.cres:121:8  box.item.set(Make::num())  (simple)
+   1  value    box.item                           view
+   2  value    Make::num()                        view, i64
+   3  call     #1, #2
+
+reading.cres:121:21  Make::num()  (simple)
+   1  call
+
+reading.cres:122:16  this.box.next()  (simple)
+   1  value    this.box                           view
+   2  call     #1
+
+reading.cres:123:16  box.peek().sum(1, Make::num())  (simple)
+   1  value    box.peek()                         view
+   2  value    1                                  view, i64
+   3  value    Make::num()                        view, i64
+   4  call     #1, #2, #3
+
+reading.cres:123:16  box.peek()  (simple)
+   1  value    box                                view
+   2  call     #1
+
+reading.cres:123:34  Make::num()  (simple)
+   1  call
+
+reading.cres:124:16  b.peek().sum(1, 2)
+   1  value    b.peek()                           view
+   2  hold     b                                  lock for reading until after 5
+   3  value    1                                  view, i64
+   4  value    2                                  view, i64
+   5  call     #1, #3, #4
+
+reading.cres:124:16  b.peek()
+   1  value    b                                  borrowed
+   2  hold     b                                  lock for reading until after 3
+   3  call     #1
+
+reading.cres:125:16  b.n > 0 ? b.item : own1.sum(1, 2)
+   1  value    b.n > 0 ? b.item : own1            view
+   2  hold     b                                  lock for reading until after 5
+   3  value    1                                  view, i64
+   4  value    2                                  view, i64
+   5  call     #1, #3, #4
+
+reading.cres:125:17  b.n > 0 ? b.item : own1  (simple)
+   1  choice
+      yes:
+       1  value    b.item                             view
+      no:
+       1  value    own1                               view
+
+reading.cres:125:17  b.n > 0  (simple)
+   1  value    b.n                                view, i64
+   2  value    0                                  view, i64
+   3  call     #1, #2
+
+reading.cres:126:16  box.maybe ?? b.item.sum(1, 2)
+   1  value    box.maybe ?? b.item                view
+   2  hold     b                                  lock for reading until after 5
+   3  value    1                                  view, i64
+   4  value    2                                  view, i64
+   5  call     #1, #3, #4
+
+reading.cres:126:17  box.maybe ?? b.item  (simple)
+   1  choice
+      yes:
+       1  value    box.maybe                          view
+      no:
+       1  value    b.item                             view
+
+reading.cres:127:16  Make::pair(box.pair, 1)  (simple)
+   1  value    box.pair                           view
+   2  value    1                                  view, i64
+   3  call     #1, #2
+
+reading.cres:128:16  Make::pair(b.pair, step())
+   1  value    b.pair                             borrowed
+   2  hold     b                                  lock for reading until after 4
+   3  value    step()                             view, i64
+   4  call     #1, #3
+
+reading.cres:128:35  step()  (simple)
+   1  call
+
+reading.cres:129:8  Func f = (…) => …  (simple)
+   1  value    (…) => …                           taken
+   2  write    Func f = (…) => …                  := #1
+
+reading.cres:130:16  f(1)  (simple)
+   1  value    f                                  view
+   2  value    1                                  view, i64
+   3  call     #1, #2
+
+reading.cres:131:16  f(step())  (simple)
+   1  value    f                                  view
+   2  value    step()                             view, i64
+   3  call     #1, #2
+
+reading.cres:131:18  step()  (simple)
+   1  call
+
+reading.cres:132:16  b.f(step())
+   1  value    b.f                                view
+   2  hold     b                                  lock for reading until after 4
+   3  value    step()                             view, i64
+   4  call     #1, #3
+
+reading.cres:132:20  step()  (simple)
+   1  call
+
+reading.cres:133:16  box.f(1)  (simple)
+   1  value    box.f                              view
+   2  value    1                                  view, i64
+   3  call     #1, #2
+
+reading.cres:134:16  far.f(Make::num())
+   1  value    far.f                              view
+   2  hold     far                                lock for reading until after 4
+   3  value    Make::num()                        view, i64
+   4  call     #1, #3
+
+reading.cres:134:22  Make::num()  (simple)
+   1  call
+
+reading.cres:135:16  Make::two(far.two, Make::num())
+   1  value    far.two                            borrowed
+   2  hold     far                                lock for reading until after 4
+   3  value    Make::num()                        view, i64
+   4  call     #1, #3
+
+reading.cres:135:35  Make::num()  (simple)
+   1  call
+
+reading.cres:136:16  Make::two(two, Make::num())  (simple)
+   1  value    two                                view
+   2  value    Make::num()                        view, i64
+   3  call     #1, #2
+
+reading.cres:136:31  Make::num()  (simple)
+   1  call
+
+reading.cres:137:16  Make::part(far.ns[0..1], Make::num())
+   1  value    far.ns[0..1]                       view
+   2  hold     far                                lock for reading until after 4
+   3  value    Make::num()                        view, i64
+   4  call     #1, #3
+
+reading.cres:137:41  Make::num()  (simple)
+   1  call
+
+reading.cres:138:8  i64 n = far.all()[Make::num()].n  (simple)
+   1  value    far.all()[Make::num()].n           view, i64
+   2  write    i64 n = far.all()[Make::num()].n   := #1
+
+reading.cres:138:16  far.all()[Make::num()].n
+   1  value    far.all()                          borrowed
+   2  hold     far                                keep and lock for reading until after 3
+   3  value    Make::num()                        view, i64
+   4  place    far.all()[Make::num()].n           #1, #3
+
+reading.cres:138:16  far.all()
+   1  value    far                                borrowed
+   2  hold     far                                lock for reading until after 3
+   3  call     #1
+
+reading.cres:138:26  Make::num()  (simple)
+   1  call
+
+reading.cres:139:8  i64 m = far.all()[0].n  (simple)
+   1  value    far.all()[0].n                     view, i64
+   2  write    i64 m = far.all()[0].n             := #1
+
+reading.cres:139:16  far.all()
+   1  value    far                                borrowed
+   2  hold     far                                lock for reading until after 3
+   3  call     #1
+
+reading.cres:140:8  i64 o = n > 0 ? far.items : b.items[Make::num()].n  (simple)
+   1  value    n > 0 ? far.items : b.items[Make:… view, i64
+   2  write    i64 o = n > 0 ? far.items : b.ite… := #1
+
+reading.cres:140:16  n > 0 ? far.items : b.items[Make::num()].n
+   1  value    n > 0 ? far.items : b.items        view
+   2  hold     far                                keep and lock for reading until after 4
+   3  hold     b                                  keep and lock for reading until after 4
+   4  value    Make::num()                        view, i64
+   5  place    n > 0 ? far.items : b.items[Make:… #1, #4
+
+reading.cres:140:17  n > 0 ? far.items : b.items  (simple)
+   1  choice
+      yes:
+       1  value    far.items                          view
+      no:
+       1  value    b.items                            view
+
+reading.cres:140:17  n > 0  (simple)
+   1  value    n                                  view, i64
+   2  value    0                                  view, i64
+   3  call     #1, #2
+
+reading.cres:140:46  Make::num()  (simple)
+   1  call
+
+reading.cres:141:8  i64 p = n > 0 ? far.items : b.items[n].n  (simple)
+   1  value    n > 0 ? far.items : b.items[n].n   view, i64
+   2  write    i64 p = n > 0 ? far.items : b.ite… := #1
+
+reading.cres:141:17  n > 0 ? far.items : b.items  (simple)
+   1  choice
+      yes:
+       1  value    far.items                          view
+      no:
+       1  value    b.items                            view
+
+reading.cres:141:17  n > 0  (simple)
+   1  value    n                                  view, i64
+   2  value    0                                  view, i64
+   3  call     #1, #2
+
+reading.cres:142:8  i64 q = box.all()[Make::num()].n  (simple)
+   1  value    box.all()[Make::num()].n           view, i64
+   2  write    i64 q = box.all()[Make::num()].n   := #1
+
+reading.cres:142:16  box.all()[Make::num()].n  (simple)
+   1  value    box.all()                          borrowed
+   2  value    Make::num()                        view, i64
+   3  place    box.all()[Make::num()].n           #1, #2
+
+reading.cres:142:16  box.all()  (simple)
+   1  value    box                                view
+   2  call     #1
+
+reading.cres:142:26  Make::num()  (simple)
+   1  call
+
+reading.cres:143:8  string text = string::join(", ", b.names)  (simple)
+   1  value    string::join(", ", b.names)        view
+   2  write    string text = string::join(", ", … := #1
+
+reading.cres:143:22  string::join(", ", b.names)  (simple)
+   1  value    ", "                               view
+   2  value    b.names                            view
+   3  call     #1, #2
+
+reading.cres:144:8  string part = string::join(", ", b.names[0..1])  (simple)
+   1  value    string::join(", ", b.names[0..1])  view
+   2  write    string part = string::join(", ", … := #1
+
+reading.cres:144:22  string::join(", ", b.names[0..1])
+   1  value    ", "                               view
+   2  value    b.names[0..1]                      view
+   3  hold     b                                  lock for reading until after 4
+   4  call     #1, #2
+
+reading.cres:149:16  v.contains(new Item(1))  (simple)
+   1  value    v                                  view
+   2  value    new Item(1)                        view
+   3  call     #1, #2
+
+reading.cres:149:27  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+reading.cres:150:16  ns.contains(1)  (simple)
+   1  value    ns                                 view
+   2  value    1                                  view, i64
+   3  call     #1, #2
+
+reading.cres:151:16  b.items.contains(b.item)
+   1  value    b.items                            view
+   2  hold     b                                  lock for reading until after 5
+   3  value    b.item                             view
+   4  hold     b                                  lock for reading until after 5
+   5  call     #1, #3
+
+reading.cres:152:16  b.items.indexOf(new Item(1))
+   1  value    b.items                            view
+   2  hold     b                                  lock for reading until after 4
+   3  value    new Item(1)                        view
+   4  call     #1, #3
+
+reading.cres:152:32  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+reading.cres:153:16  b.ns.contains(1)  (simple)
+   1  value    b.ns                               view
+   2  value    1                                  view, i64
+   3  call     #1, #2
+
+reading.cres:154:16  b.ns.contains(step())
+   1  value    b.ns                               view
+   2  hold     b                                  lock for reading until after 4
+   3  value    step()                             view, i64
+   4  call     #1, #3
+
+reading.cres:154:30  step()  (simple)
+   1  call
+
+reading.cres:155:8  b.items.sortBy((…) => …)
+   1  value    b.items                            view
+   2  hold     b                                  lock for reading until after 3
+   3  value    (…) => …                           view
+   4  hold     b                                  lock for writing until after 5
+   5  call     #1, #3
+
+reading.cres:156:8  b.ns.sort()  (simple)
+   1  value    b.ns                               view
+   2  place    b.ns                               #1
+   3  call     #1
+
+reading.cres:157:8  b.ns.push(1)  (simple)
+   1  value    b.ns                               view
+   2  value    1                                  view, i64
+   3  place    b.ns                               #1
+   4  call     #1, #2
+
+reading.cres:158:8  b.ns.push(step())
+   1  value    b.ns                               view
+   2  hold     b                                  lock for reading until after 3
+   3  value    step()                             view, i64
+   4  place    b.ns                               #1
+   5  call     #1, #3
+
+reading.cres:158:18  step()  (simple)
+   1  call
+
+reading.cres:159:8  b.links.push(new Item(1))
+   1  value    b.links                            view
+   2  hold     b                                  lock for reading until after 3
+   3  value    new Item(1)                        taken
+   4  place    b.links                            #1
+   5  call     #1, #3
+
+reading.cres:159:21  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+reading.cres:160:8  box.ns.push(box.n)  (simple)
+   1  value    box.ns                             view
+   2  value    box.n                              view, i64
+   3  place    box.ns                             #1
+   4  call     #1, #2
+
+reading.cres:161:8  box.items.push(new Item(Make::num()))  (simple)
+   1  value    box.items                          view
+   2  value    new Item(Make::num())              taken
+   3  place    box.items                          #1
+   4  call     #1, #2
+
+reading.cres:161:23  new Item(Make::num())  (simple)
+   1  value    Make::num()                        view, i64
+   2  call     #1
+
+reading.cres:161:32  Make::num()  (simple)
+   1  call
+
+reading.cres:162:8  far2.push(step())  (simple)
+   1  value    far2                               view
+   2  value    step()                             view, i64
+   3  place    far2                               #1
+   4  call     #1, #2
+
+reading.cres:162:18  step()  (simple)
+   1  call
+
+reading.cres:163:8  far2.push(1)  (simple)
+   1  value    far2                               view
+   2  value    1                                  view, i64
+   3  place    far2                               #1
+   4  call     #1, #2
+
+reading.cres:164:16  far2.pop()  (simple)
+   1  value    far2                               view
+   2  place    far2                               #1
+   3  call     #1
+
+reading.cres:165:16  b.s.contains("x")  (simple)
+   1  value    b.s                                view
+   2  value    "x"                                view
+   3  call     #1, #2
+
+reading.cres:166:16  b.s.substring(step(), 2)
+   1  value    b.s                                fixed
+   2  value    step()                             view, i64
+   3  value    2                                  view, i64
+   4  call     #1, #2, #3
+
+reading.cres:166:30  step()  (simple)
+   1  call
+
+reading.cres:167:16  b.items.partitionPoint((…) => …)
+   1  value    b.items                            view
+   2  hold     b                                  lock for reading until after 4
+   3  value    (…) => …                           view
+   4  call     #1, #3
+
+reading.cres:168:16  b.items.lastIndexOf(b.item)
+   1  value    b.items                            view
+   2  hold     b                                  lock for reading until after 5
+   3  value    b.item                             view
+   4  hold     b                                  lock for reading until after 5
+   5  call     #1, #3
+
+reading.cres:169:16  b.three.lastIndexOf(1)  (simple)
+   1  value    b.three                            view
+   2  value    1                                  view, i64
+   3  call     #1, #2
+
+reading.cres:170:16  b.couple.lastIndexOf(v[0])
+   1  value    b.couple                           view
+   2  hold     b                                  lock for reading until after 4
+   3  value    v[0]                               view
+   4  call     #1, #3
+
+reading.cres:171:16  b.ns[0..2].lastIndexOf(1)  (simple)
+   1  value    b.ns[0..2]                         view
+   2  value    1                                  view, i64
+   3  call     #1, #2
+
+reading.cres:172:8  far.items.push(Make::item(1))
+   1  value    far.items                          view
+   2  hold     far                                lock for reading until after 3
+   3  value    Make::item(1)                      taken
+   4  place    far.items                          #1
+   5  call     #1, #3
+
+reading.cres:172:23  Make::item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+reading.cres:173:8  far.items.sortBy((…) => …)
+   1  value    far.items                          view
+   2  hold     far                                lock for reading until after 3
+   3  value    (…) => …                           view
+   4  hold     far                                lock for writing until after 5
+   5  call     #1, #3
+
+reading.cres:174:16  far.items.contains(v[0])
+   1  value    far.items                          view
+   2  hold     far                                lock for reading until after 4
+   3  value    v[0]                               view
+   4  call     #1, #3
+
+reading.cres:175:16  ((…) => …)()  (simple)
+   1  value    (…) => …                           view
+   2  call     #1
+
+reading.cres:175:95  bool $seq5 = true  (simple)
+   1  value    true                               view
+   2  write    bool $seq5 = true                  := #1
+
+reading.cres:175:16  for (… $seq1 : far.links)
+   1  value    far.links                          view
+   2  hold     far                                lock for reading until the end of the block
+   3  write    $seq1                              := #1
+
+reading.cres:175:32  bool $seq2 = false  (simple)
+   1  value    false                              view
+   2  write    bool $seq2 = false                 := #1
+
+reading.cres:175:52  ref Item x = $seq1  (simple)
+   1  value    $seq1                              view
+   2  write    ref Item x = $seq1                 := #1
+
+reading.cres:175:32  $seq2 = x.n > 0  (simple)
+   1  value    x.n > 0                            view
+   2  place    $seq2                               (may be determined earlier)
+   3  write    $seq2                              := #1
+
+reading.cres:175:58  x.n > 0  (simple)
+   1  value    x.n                                view, i64
+   2  value    0                                  view, i64
+   3  call     #1, #2
+
+reading.cres:175:84  ref Item x = $seq1  (simple)
+   1  value    $seq1                              view
+   2  write    ref Item x = $seq1                 := #1
+
+reading.cres:175:67  $seq3 = x.n  (simple)
+   1  value    x.n                                view, i64
+   2  place    $seq3                               (may be determined earlier)
+   3  write    $seq3                              := #1
+
+reading.cres:175:95  $seqo_175_95_4_sum = $seq3  (simple)
+   1  value    $seq3                              view, i64
+   2  place    $seqo_175_95_4_sum                  (may be determined earlier)
+   3  write    $seqo_175_95_4_sum                 := #1
+
+reading.cres:175:95  $seq5 = false  (simple)
+   1  value    false                              view
+   2  place    $seq5                               (may be determined earlier)
+   3  write    $seq5                              := #1
+
+reading.cres:175:95  $seqo_175_95_4_sum = $seqo_175_95_4_sum + $seq3  (simple)
+   1  value    $seqo_175_95_4_sum + $seq3         view, i64
+   2  place    $seqo_175_95_4_sum                  (may be determined earlier)
+   3  write    $seqo_175_95_4_sum                 := #1
+
+reading.cres:175:95  $seqo_175_95_4_sum + $seq3  (simple)
+   1  value    $seqo_175_95_4_sum                 view, i64
+   2  value    $seq3                              view, i64
+   3  call     #1, #2
+
+reading.cres:175:95  $seqo_175_95_4_sum = 0  (simple)
+   1  value    0                                  view, i64
+   2  place    $seqo_175_95_4_sum                  (may be determined earlier)
+   3  write    $seqo_175_95_4_sum                 := #1
+
+reading.cres:175:16  return $seqo_175_95_4_sum  (simple)
+   1  value    $seqo_175_95_4_sum                 view, i64
+   2  write    return $seqo_175_95_4_sum          := #1
+
+reading.cres:176:16  ((…) => …)()  (simple)
+   1  value    (…) => …                           view
+   2  call     #1
+
+reading.cres:176:60  i64 $seq8 = 0  (simple)
+   1  value    0                                  view, i64
+   2  write    i64 $seq8 = 0                      := #1
+
+reading.cres:176:16  for (… $seq6 : watched)  (simple)
+   1  value    watched                            view
+   2  write    $seq6                              := #1
+
+reading.cres:176:30  bool $seq7 = false  (simple)
+   1  value    false                              view
+   2  write    bool $seq7 = false                 := #1
+
+reading.cres:176:48  ref Item x = $seq6  (simple)
+   1  value    $seq6                              view
+   2  write    ref Item x = $seq6                 := #1
+
+reading.cres:176:30  $seq7 = true  (simple)
+   1  value    true                               view
+   2  place    $seq7                               (may be determined earlier)
+   3  write    $seq7                              := #1
+
+reading.cres:176:60  $seq8 = $seq8 + 1  (simple)
+   1  value    $seq8 + 1                          view, i64
+   2  place    $seq8                               (may be determined earlier)
+   3  write    $seq8                              := #1
+
+reading.cres:176:60  $seq8 + 1  (simple)
+   1  value    $seq8                              view, i64
+   2  value    1                                  view, i64
+   3  call     #1, #2
+
+reading.cres:176:16  return $seq8  (simple)
+   1  value    $seq8                              view, i64
+   2  write    return $seq8                       := #1
+
+reading.cres:177:90  bool $seq12 = true  (simple)
+   1  value    true                               view
+   2  write    bool $seq12 = true                 := #1
+
+reading.cres:177:29  for (… $seq9 : far.links)
+   1  value    far.links                          view
+   2  hold     far                                lock for reading until the end of the block
+   3  write    $seq9                              := #1
+
+reading.cres:177:45  bool $seq10 = false  (simple)
+   1  value    false                              view
+   2  write    bool $seq10 = false                := #1
+
+reading.cres:177:65  ref Item x = $seq9  (simple)
+   1  value    $seq9                              view
+   2  write    ref Item x = $seq9                 := #1
+
+reading.cres:177:45  $seq10 = x.n > Make::num()  (simple)
+   1  value    x.n > Make::num()                  view
+   2  place    $seq10
+   3  write    $seq10                             := #1
+
+reading.cres:177:71  x.n > Make::num()
+   1  value    x.n                                fixed, i64
+   2  value    Make::num()                        view, i64
+   3  call     #1, #2
+
+reading.cres:177:77  Make::num()  (simple)
+   1  call
+
+reading.cres:177:90  $seq11 = [$seq9]  (simple)
+   1  value    [$seq9]                            taken
+   2  place    $seq11                              (may be determined earlier)
+   3  write    $seq11                             := #1
+
+reading.cres:177:90  [$seq9]
+   1  value    $seq9                              shared or copied
+   2  call     #1
+
+reading.cres:177:90  $seq12 = false  (simple)
+   1  value    false                              view
+   2  place    $seq12                              (may be determined earlier)
+   3  write    $seq12                             := #1
+
+reading.cres:177:90  $seq11.push($seq9)
+   1  value    $seq11                             view
+   2  value    $seq9                              shared or copied
+   3  place    $seq11                             #1
+   4  call     #1, #2
+
+reading.cres:177:90  $seq11 = []  (simple)
+   1  value    []                                 taken
+   2  place    $seq11                              (may be determined earlier)
+   3  write    $seq11                             := #1
+
+reading.cres:177:90  []  (simple)
+   1  call
+
+reading.cres:177:8  Item[] some = $seq11  (simple)
+   1  value    $seq11                             moved
+   2  write    Item[] some = $seq11               := #1
+
+reading.cres:182:16  Make::real(i, f)
+   1  value    i                                  view, i32
+   2  convert  #1: i32 to f64
+   3  value    f                                  view, f32
+   4  convert  #3: f32 to f64
+   5  call     #1, #3
+
+reading.cres:183:16  Make::real(1.0, 2.0)  (simple)
+   1  value    1.0                                view, f64
+   2  value    2.0                                view, f64
+   3  call     #1, #2
+
+reading.cres:184:16  Make::one(i, b)
+   1  value    i                                  view, i32
+   2  convert  #1: i32 to i64
+   3  value    b                                  view, ui8
+   4  convert  #3: ui8 to i64
+   5  call     #1, #3
+
+reading.cres:185:8  f64 a = f
+   1  value    f                                  view, f32
+   2  convert  #1: f32 to f64
+   3  write    f64 a = f                          := #1
+
+reading.cres:186:8  f64? c = f
+   1  value    f                                  view, f32
+   2  convert  #1: f32 to f64
+   3  write    f64? c = f                         := #1
+
+reading.cres:187:8  i64 d = i + k  (simple)
+   1  value    i + k                              view, i64
+   2  write    i64 d = i + k                      := #1
+
+reading.cres:187:16  i + k
+   1  value    i                                  view, i32
+   2  convert  #1: i32 to i64
+   3  value    k                                  view, i64
+   4  call     #1, #3
+
+reading.cres:188:8  f64 e = f * i  (simple)
+   1  value    f * i                              view, f64
+   2  write    f64 e = f * i                      := #1
+
+reading.cres:188:16  f * i
+   1  value    f                                  view, f32
+   2  convert  #1: f32 to f64
+   3  value    i                                  view, i32
+   4  convert  #3: i32 to f64
+   5  call     #1, #3
+
+reading.cres:189:8  bool g = i < k  (simple)
+   1  value    i < k                              view
+   2  write    bool g = i < k                     := #1
+
+reading.cres:189:17  i < k
+   1  value    i                                  view, i32
+   2  convert  #1: i32 to i64
+   3  value    k                                  view, i64
+   4  call     #1, #3
+
+reading.cres:190:8  bool h = b == i  (simple)
+   1  value    b == i                             view
+   2  write    bool h = b == i                    := #1
+
+reading.cres:190:17  b == i
+   1  value    b                                  view, ui8
+   2  convert  #1: ui8 to i32
+   3  value    i                                  view, i32
+   4  call     #1, #3
+
+reading.cres:191:8  i32 s = i << b  (simple)
+   1  value    i << b                             view, i32
+   2  write    i32 s = i << b                     := #1
+
+reading.cres:191:16  i << b  (simple)
+   1  value    i                                  view, i32
+   2  value    b                                  view, ui8
+   3  call     #1, #2
+
+reading.cres:192:8  f64[] v = [f, 1.0]  (simple)
+   1  value    [f, 1.0]                           taken
+   2  write    f64[] v = [f, 1.0]                 := #1
+
+reading.cres:192:18  [f, 1.0]
+   1  value    f                                  view, f32
+   2  convert  #1: f32 to f64
+   3  value    1.0                                view, f64
+   4  call     #1, #3
+
+reading.cres:193:8  (f64, i64) t = (f, b)  (simple)
+   1  value    (f, b)                             taken
+   2  write    (f64, i64) t = (f, b)              := #1
+
+reading.cres:193:23  (f, b)
+   1  value    f                                  view, f32
+   2  convert  #1: f32 to f64
+   3  value    b                                  view, ui8
+   4  convert  #3: ui8 to i64
+   5  call     #1, #3
+
+reading.cres:194:8  i64 q = i > 0 ? i : k  (simple)
+   1  value    i > 0 ? i : k                      view, i64
+   2  write    i64 q = i > 0 ? i : k              := #1
+
+reading.cres:194:16  i > 0 ? i : k
+   1  choice
+      yes:
+       1  value    i                                  view, i32
+       2  convert  #1: i32 to i64
+      no:
+       1  value    k                                  view, i64
+
+reading.cres:194:16  i > 0  (simple)
+   1  value    i                                  view, i32
+   2  value    0                                  view, i32
+   3  call     #1, #2
+
+reading.cres:195:8  i64 r = maybe ?? i
+   1  value    maybe ?? i                         view, i32
+   2  convert  #1: i32 to i64
+   3  write    i64 r = maybe ?? i                 := #1
+
+reading.cres:195:16  maybe ?? i  (simple)
+   1  choice
+      yes:
+       1  value    maybe                              view, i32
+      no:
+       1  value    i                                  view, i32
+
+reading.cres:196:8  i64 u = i > 0 ? b : i
+   1  value    i > 0 ? b : i                      view, i32
+   2  convert  #1: i32 to i64
+   3  write    i64 u = i > 0 ? b : i              := #1
+
+reading.cres:196:17  i > 0 ? b : i
+   1  choice
+      yes:
+       1  value    b                                  view, ui8
+       2  convert  #1: ui8 to i32
+      no:
+       1  value    i                                  view, i32
+
+reading.cres:196:17  i > 0  (simple)
+   1  value    i                                  view, i32
+   2  value    0                                  view, i32
+   3  call     #1, #2
+
+reading.cres:197:8  i64 w = i
+   1  value    i                                  view, i32
+   2  convert  #1: i32 to i64
+   3  write    i64 w = i                          := #1
+
+reading.cres:198:8  box.d = f
+   1  value    f                                  view, f32
+   2  convert  #1: f32 to f64
+   3  place    box.d                               (may be determined earlier)
+   4  write    box.d                              := #1
+
+reading.cres:199:8  box.d += i
+   1  value    box.d                              read again, f64
+   2  value    i                                  view, i32
+   3  convert  #2: i32 to f64
+   4  call     #1, #2
+   5  place    box.d                               (may be determined earlier)
+   6  write    box.d                              := #4
+
+reading.cres:200:8  box.n -= b
+   1  value    box.n                              read again, i64
+   2  value    b                                  view, ui8
+   3  convert  #2: ui8 to i64
+   4  call     #1, #2
+   5  place    box.n                               (may be determined earlier)
+   6  write    box.n                              := #4
+
+reading.cres:201:8  box.ns[i] = b
+   1  value    i                                  view, i32
+   2  value    b                                  view, ui8
+   3  convert  #2: ui8 to i64
+   4  place    box.ns[i]                          #1 (may be determined earlier)
+   5  write    box.ns[i]                          := #2
+
+reading.cres:202:8  i64 o = replace(mut box.n, i)  (simple)
+   1  value    replace(mut box.n, i)              view, i64
+   2  write    i64 o = replace(mut box.n, i)      := #1
+
+reading.cres:202:16  replace(mut box.n, i)
+   1  value    i                                  view, i32
+   2  convert  #1: i32 to i64
+   3  place    box.n
+   4  write    box.n                              := #1
+
+reading.cres:203:8  (box.d, k) = (f, b)  (simple)
+   1  value    (f, b)                             taken
+   2  place    box.d
+   3  write    box.d                              := #1 as f64
+   4  place    k
+   5  write    k                                  := #1 as i64
+
+reading.cres:203:8  (box.d, k)  (simple)
+   1  value    box.d                              view, f64
+   2  value    k                                  view, i64
+   3  call     #1, #2
+
+reading.cres:203:21  (f, b)
+   1  value    f                                  view, f32
+   2  convert  #1: f32 to f64
+   3  value    b                                  view, ui8
+   4  convert  #3: ui8 to i64
+   5  call     #1, #3
+
+reading.cres:204:8  ref f64 z = f
+   1  value    f                                  view, f32
+   2  convert  #1: f32 to f64
+   3  write    ref f64 z = f                      := #1
+
+reading.cres:205:8  Shape y = Shape::Circle(f, new Item(1))  (simple)
+   1  value    Shape::Circle(f, new Item(1))      taken
+   2  write    Shape y = Shape::Circle(f, new It… := #1
+
+reading.cres:205:18  Shape::Circle(f, new Item(1))
+   1  value    f                                  view, f32
+   2  convert  #1: f32 to f64
+   3  value    new Item(1)                        taken
+   4  call     #1, #3
+
+reading.cres:205:35  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+reading.cres:210:8  bool a = b.item == b.item  (simple)
+   1  value    b.item == b.item                   view
+   2  write    bool a = b.item == b.item          := #1
+
+reading.cres:210:17  b.item == b.item
+   1  value    b.item                             view
+   2  hold     b                                  lock for reading until after 5
+   3  value    b.item                             view
+   4  hold     b                                  lock for reading until after 5
+   5  call     #1, #3
+
+reading.cres:211:8  bool c = own1 != b.item  (simple)
+   1  value    own1 != b.item                     view
+   2  write    bool c = own1 != b.item            := #1
+
+reading.cres:211:17  own1 != b.item
+   1  value    own1                               view
+   2  value    b.item                             view
+   3  hold     b                                  lock for reading until after 4
+   4  call     #1, #2
+
+reading.cres:212:8  bool d = x == own1  (simple)
+   1  value    x == own1                          view
+   2  write    bool d = x == own1                 := #1
+
+reading.cres:212:17  x == own1
+   1  value    x                                  borrowed
+   2  hold     x                                  lock for reading until after 4
+   3  value    own1                               view
+   4  call     #1, #3
+
+reading.cres:213:8  bool e = maybe == null  (simple)
+   1  value    maybe == null                      view
+   2  write    bool e = maybe == null             := #1
+
+reading.cres:214:8  bool f = b.n == step()  (simple)
+   1  value    b.n == step()                      view
+   2  write    bool f = b.n == step()             := #1
+
+reading.cres:214:17  b.n == step()
+   1  value    b.n                                fixed, i64
+   2  value    step()                             view, i64
+   3  call     #1, #2
+
+reading.cres:214:24  step()  (simple)
+   1  call
+
+reading.cres:215:8  bool g = b.s == "x"  (simple)
+   1  value    b.s == "x"                         view
+   2  write    bool g = b.s == "x"                := #1
+
+reading.cres:215:17  b.s == "x"  (simple)
+   1  value    b.s                                view
+   2  value    "x"                                view
+   3  call     #1, #2
+
+reading.cres:216:8  bool h = b.s == step().toString()  (simple)
+   1  value    b.s == step().toString()           view
+   2  write    bool h = b.s == step().toString()  := #1
+
+reading.cres:216:17  b.s == step().toString()
+   1  value    b.s                                fixed
+   2  value    step().toString()                  view
+   3  call     #1, #2
+
+reading.cres:216:24  step().toString()  (simple)
+   1  value    step()                             view, i64
+   2  call     #1
+
+reading.cres:216:24  step()  (simple)
+   1  call
+
+reading.cres:217:8  bool i = same(x, b.link)  (simple)
+   1  value    same(x, b.link)                    view
+   2  write    bool i = same(x, b.link)           := #1
+
+reading.cres:217:17  same(x, b.link)  (simple)
+   1  value    x                                  view
+   2  value    b.link                             view
+   3  call     #1, #2
+
+reading.cres:218:8  bool j = same(x, Make::shared1(step()))  (simple)
+   1  value    same(x, Make::shared1(step()))     view
+   2  write    bool j = same(x, Make::shared1(st… := #1
+
+reading.cres:218:17  same(x, Make::shared1(step()))
+   1  value    x                                  borrowed
+   2  hold     x                                  lock for reading until after 4
+   3  value    Make::shared1(step())              view
+   4  call     #1, #3
+
+reading.cres:218:25  Make::shared1(step())  (simple)
+   1  value    step()                             view, i64
+   2  call     #1
+
+reading.cres:218:39  step()  (simple)
+   1  call
+
+reading.cres:219:8  bool k = same(b.link, Make::shared1(1))  (simple)
+   1  value    same(b.link, Make::shared1(1))     view
+   2  write    bool k = same(b.link, Make::share… := #1
+
+reading.cres:219:17  same(b.link, Make::shared1(1))
+   1  value    b.link                             borrowed
+   2  hold     b                                  lock for reading until after 5
+   3  hold     b.link                             lock for reading until after 5
+   4  value    Make::shared1(1)                   view
+   5  call     #1, #4
+
+reading.cres:219:30  Make::shared1(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+reading.cres:220:8  bool l = b.n > 0 && step() > 0  (simple)
+   1  value    b.n > 0 && step() > 0              view
+   2  write    bool l = b.n > 0 && step() > 0     := #1
+
+reading.cres:220:17  b.n > 0  (simple)
+   1  value    b.n                                view, i64
+   2  value    0                                  view, i64
+   3  call     #1, #2
+
+reading.cres:220:28  step() > 0  (simple)
+   1  value    step()                             view, i64
+   2  value    0                                  view, i64
+   3  call     #1, #2
+
+reading.cres:220:28  step()  (simple)
+   1  call
+
+reading.cres:221:8  bool m = !b.item == own1  (simple)
+   1  value    !b.item == own1                    view
+   2  write    bool m = !b.item == own1           := #1
+
+reading.cres:221:19  b.item == own1
+   1  value    b.item                             view
+   2  hold     b                                  lock for reading until after 4
+   3  value    own1                               view
+   4  call     #1, #3
+
+reading.cres:222:8  bool n = b.pair == b.pair  (simple)
+   1  value    b.pair == b.pair                   view
+   2  write    bool n = b.pair == b.pair          := #1
+
+reading.cres:222:17  b.pair == b.pair  (simple)
+   1  value    b.pair                             view
+   2  value    b.pair                             view
+   3  call     #1, #2
+
+reading.cres:225:30  return x.n  (simple)
+   1  value    x.n                                view, i64
+   2  write    return x.n                         := #1
+
+reading.cres:226:23  return x
+   1  value    x                                  view, f32
+   2  convert  #1: f32 to f64
+   3  write    return x                           := #1
+
+reading.cres:227:19  return new Item(1)  (simple)
+   1  value    new Item(1)                        taken
+   2  write    return new Item(1)                 := #1
+
+reading.cres:227:26  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+reading.cres:228:29  return x  (simple)
+   1  value    x                                  moved
+   2  write    return x                           := #1
+
+reading.cres:229:20  throw new Exception("x")  (simple)
+   1  value    new Exception("x")                 taken
+   2  write    throw new Exception("x")           := #1
+
+reading.cres:229:26  new Exception("x")  (simple)
+   1  value    "x"                                view
+   2  call     #1
+
+reading.cres:231:24  ref Child? y = x as Child  (simple)
+   1  value    x as Child                         view
+   2  write    ref Child? y = x as Child          := #1
+
+reading.cres:232:46  return x as Child
+   1  value    x as Child                         shared or copied
+   2  write    return x as Child                  := #1
+
+reading.cres:237:44  base(new Item(k), k)
+   1  value    new Item(k)                        taken
+   2  value    k                                  view, i32
+   3  convert  #2: i32 to f64
+   4  call     #1, #2
+
+reading.cres:237:44  new Item(k)
+   1  value    k                                  view, i32
+   2  convert  #1: i32 to i64
+   3  call     #1
+
+writing.cres:4:14  new Box()  (simple)
+   1  call
+
+writing.cres:5:21  new Box()  (simple)
+   1  call
+
+writing.cres:6:19  [new Item(1), new Item(2)]  (simple)
+   1  value    new Item(1)                        taken
+   2  value    new Item(2)                        taken
+   3  call     #1, #2
+      on abort in 2: release #1
+
+writing.cres:6:20  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+writing.cres:6:33  new Item(2)  (simple)
+   1  value    2                                  view, i64
+   2  call     #1
+
+writing.cres:7:32  ((1, "a"), 2.0)  (simple)
+   1  value    (1, "a")                           taken
+   2  value    2.0                                view, f64
+   3  call     #1, #2
+
+writing.cres:7:33  (1, "a")  (simple)
+   1  value    1                                  view, i64
+   2  value    "a"                                view
+   3  call     #1, #2
+
+writing.cres:9:21  box.n++  (simple)
+   1  place    box.n
+   2  write    box.n                              := #1
+
+writing.cres:9:30  return box.n  (simple)
+   1  value    box.n                              view, i64
+   2  write    return box.n                       := #1
+
+writing.cres:13:8  i64 i = k  (simple)
+   1  value    k                                  view, i64
+   2  write    i64 i = k                          := #1
+
+writing.cres:14:8  i = step()  (simple)
+   1  value    step()                             view, i64
+   2  place    i
+   3  write    i                                  := #1
+
+writing.cres:14:12  step()  (simple)
+   1  call
+
+writing.cres:15:8  box.n = i  (simple)
+   1  value    i                                  view, i64
+   2  place    box.n                               (may be determined earlier)
+   3  write    box.n                              := #1
+
+writing.cres:16:8  box.ns[i] = step()  (simple)
+   1  value    i                                  view, i64
+   2  value    step()                             view, i64
+   3  place    box.ns[i]                          #1
+   4  write    box.ns[i]                          := #2
+
+writing.cres:16:20  step()  (simple)
+   1  call
+
+writing.cres:17:8  box.ns[step()] = i  (simple)
+   1  value    step()                             view, i64
+   2  value    i                                  view, i64
+   3  place    box.ns[step()]                     #1
+   4  write    box.ns[step()]                     := #2
+
+writing.cres:17:15  step()  (simple)
+   1  call
+
+writing.cres:18:8  box.ns[step()] = step()  (simple)
+   1  value    step()                             view, i64
+   2  value    step()                             view, i64
+   3  place    box.ns[step()]                     #1
+   4  write    box.ns[step()]                     := #2
+
+writing.cres:18:15  step()  (simple)
+   1  call
+
+writing.cres:18:25  step()  (simple)
+   1  call
+
+writing.cres:19:8  box.ns[i] = i++
+   1  value    i                                  fixed, i64
+   2  value    i++                                view, i64
+   3  place    box.ns[i]                          #1
+   4  write    box.ns[i]                          := #2
+
+writing.cres:19:20  i++  (simple)
+   1  place    i
+   2  write    i                                  := #1
+
+writing.cres:20:8  box.ns[0] = 1  (simple)
+   1  value    1                                  view, i64
+   2  place    box.ns[0]                           (may be determined earlier)
+   3  write    box.ns[0]                          := #1
+
+writing.cres:21:8  b.ns[i] = step()  (simple)
+   1  value    i                                  view, i64
+   2  value    step()                             view, i64
+   3  place    b.ns[i]                            #1
+   4  write    b.ns[i]                            := #2
+
+writing.cres:21:18  step()  (simple)
+   1  call
+
+writing.cres:22:8  b.n = 1  (simple)
+   1  value    1                                  view, i64
+   2  place    b.n                                 (may be determined earlier)
+   3  write    b.n                                := #1
+
+writing.cres:23:8  b.item = new Item(1)  (simple)
+   1  value    new Item(1)                        taken
+   2  place    b.item
+   3  write    b.item                             := #1
+      on abort in 2: release #1
+
+writing.cres:23:17  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+writing.cres:24:8  b.items[Make::num()] = Make::item(1)  (simple)
+   1  value    Make::num()                        view, i64
+   2  value    Make::item(1)                      taken
+   3  place    b.items[Make::num()]               #1
+   4  write    b.items[Make::num()]               := #2
+      on abort in 3: release #2
+
+writing.cres:24:16  Make::num()  (simple)
+   1  call
+
+writing.cres:24:31  Make::item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+writing.cres:25:8  items[step()] = new Item(2)  (simple)
+   1  value    step()                             view, i64
+   2  value    new Item(2)                        taken
+   3  place    items[step()]                      #1
+   4  write    items[step()]                      := #2
+      on abort in 3: release #2
+
+writing.cres:25:14  step()  (simple)
+   1  call
+
+writing.cres:25:24  new Item(2)  (simple)
+   1  value    2                                  view, i64
+   2  call     #1
+
+writing.cres:26:8  items[step()].n = step()  (simple)
+   1  value    step()                             view, i64
+   2  value    step()                             view, i64
+   3  place    items[step()].n                    #1
+   4  write    items[step()].n                    := #2
+
+writing.cres:26:14  step()  (simple)
+   1  call
+
+writing.cres:26:26  step()  (simple)
+   1  call
+
+writing.cres:27:8  v[i] = new Item(3)  (simple)
+   1  value    i                                  view, i64
+   2  value    new Item(3)                        taken
+   3  place    v[i]                               #1
+   4  write    v[i]                               := #2
+      on abort in 3: release #2
+
+writing.cres:27:15  new Item(3)  (simple)
+   1  value    3                                  view, i64
+   2  call     #1
+
+writing.cres:28:8  box.link = new Item(4)  (simple)
+   1  value    new Item(4)                        taken
+   2  place    box.link
+   3  write    box.link                           := #1
+
+writing.cres:28:19  new Item(4)  (simple)
+   1  value    4                                  view, i64
+   2  call     #1
+
+writing.cres:29:8  box.link = b.link
+   1  value    b.link                             shared or copied
+   2  place    box.link                            (may be determined earlier)
+   3  write    box.link                           := #1
+
+writing.cres:30:8  box.lend().n = 1  (simple)
+   1  value    box.lend()                         borrowed
+   2  value    1                                  view, i64
+   3  place    box.lend().n                       #1
+   4  write    box.lend().n                       := #2
+
+writing.cres:30:8  box.lend()  (simple)
+   1  value    box                                view
+   2  call     #1
+
+writing.cres:31:8  box.tuple().0 = 3  (simple)
+   1  value    box.tuple()                        borrowed
+   2  value    3                                  view, i64
+   3  place    box.tuple().0                      #1
+   4  write    box.tuple().0                      := #2
+
+writing.cres:31:8  box.tuple()  (simple)
+   1  value    box                                view
+   2  call     #1
+
+writing.cres:32:8  k > 0 ? b.item : b.link.n = 4
+   1  value    k > 0 ? b.item : b.link            borrowed
+   2  hold     k > 0 ? b.item : b.link            keep and lock for reading until after 3 (may be left out)
+   3  value    4                                  view, i64
+   4  place    k > 0 ? b.item : b.link.n          #1
+   5  write    k > 0 ? b.item : b.link.n          := #3
+
+writing.cres:32:9  k > 0 ? b.item : b.link  (simple)
+   1  choice
+      yes:
+       1  value    b.item                             view
+      no:
+       1  value    b.link                             view
+
+writing.cres:32:9  k > 0  (simple)
+   1  value    k                                  view, i64
+   2  value    0                                  view, i64
+   3  call     #1, #2
+
+writing.cres:33:8  k > 0 ? b.item : b.link.n = Make::num()
+   1  value    k > 0 ? b.item : b.link            borrowed
+   2  hold     k > 0 ? b.item : b.link            keep and lock for reading until after 3
+   3  value    Make::num()                        view, i64
+   4  place    k > 0 ? b.item : b.link.n          #1
+   5  write    k > 0 ? b.item : b.link.n          := #3
+
+writing.cres:33:9  k > 0 ? b.item : b.link  (simple)
+   1  choice
+      yes:
+       1  value    b.item                             view
+      no:
+       1  value    b.link                             view
+
+writing.cres:33:9  k > 0  (simple)
+   1  value    k                                  view, i64
+   2  value    0                                  view, i64
+   3  call     #1, #2
+
+writing.cres:33:38  Make::num()  (simple)
+   1  call
+
+writing.cres:34:8  box.pair.0 = step()  (simple)
+   1  value    step()                             view, i64
+   2  place    box.pair.0
+   3  write    box.pair.0                         := #1
+
+writing.cres:34:21  step()  (simple)
+   1  call
+
+writing.cres:35:8  b.lend().n = Make::num()
+   1  value    b.lend()                           borrowed
+   2  hold     b                                  lock for reading until after 3
+   3  value    Make::num()                        view, i64
+   4  place    b.lend().n                         #1
+   5  write    b.lend().n                         := #3
+
+writing.cres:35:8  b.lend()
+   1  value    b                                  borrowed
+   2  hold     b                                  lock for writing until after 3
+   3  call     #1
+
+writing.cres:35:21  Make::num()  (simple)
+   1  call
+
+writing.cres:36:8  b.tuple().0 = Make::num()
+   1  value    b.tuple()                          borrowed
+   2  hold     b                                  lock for reading until after 3
+   3  value    Make::num()                        view, i64
+   4  place    b.tuple().0                        #1
+   5  write    b.tuple().0                        := #3
+
+writing.cres:36:8  b.tuple()
+   1  value    b                                  borrowed
+   2  hold     b                                  lock for writing until after 3
+   3  call     #1
+
+writing.cres:36:22  Make::num()  (simple)
+   1  call
+
+writing.cres:37:8  b.open()[Make::num()].n = Make::num()
+   1  value    b.open()                           borrowed
+   2  hold     b                                  lock for reading until after 4
+   3  value    Make::num()                        view, i64
+   4  value    Make::num()                        view, i64
+   5  place    b.open()[Make::num()].n            #1, #3
+   6  write    b.open()[Make::num()].n            := #4
+
+writing.cres:37:8  b.open()
+   1  value    b                                  borrowed
+   2  hold     b                                  lock for writing until after 3
+   3  call     #1
+
+writing.cres:37:17  Make::num()  (simple)
+   1  call
+
+writing.cres:37:34  Make::num()  (simple)
+   1  call
+
+writing.cres:38:8  far.n = Make::num()  (simple)
+   1  value    Make::num()                        view, i64
+   2  place    far.n
+   3  write    far.n                              := #1
+
+writing.cres:38:16  Make::num()  (simple)
+   1  call
+
+writing.cres:39:8  slot.place().1 = Make::num()  (simple)
+   1  value    slot.place()                       borrowed
+   2  value    Make::num()                        view, i64
+   3  place    slot.place().1                     #1
+   4  write    slot.place().1                     := #2
+
+writing.cres:39:8  slot.place()  (simple)
+   1  value    slot                               view
+   2  call     #1
+
+writing.cres:39:25  Make::num()  (simple)
+   1  call
+
+writing.cres:40:8  b.lentBoth().1 = 9  (simple)
+   1  value    b.lentBoth()                       view
+   2  value    9                                  view, i64
+   3  place    b.lentBoth().1                     #1
+   4  write    b.lentBoth().1                     := #2
+
+writing.cres:40:8  b.lentBoth()
+   1  value    b                                  borrowed
+   2  hold     b                                  lock for reading until after 3
+   3  call     #1
+
+writing.cres:41:8  k > 0 ? b.both : box.both.1 = Make::num()
+   1  value    k > 0 ? b.both : box.both          borrowed
+   2  hold     k > 0 ? b.both : box.both          keep and lock for reading until after 3
+   3  value    Make::num()                        view, i64
+   4  place    k > 0 ? b.both : box.both.1        #1
+   5  write    k > 0 ? b.both : box.both.1        := #3
+
+writing.cres:41:9  k > 0 ? b.both : box.both  (simple)
+   1  choice
+      yes:
+       1  value    b.both                             view
+      no:
+       1  value    box.both                           view
+
+writing.cres:41:9  k > 0  (simple)
+   1  value    k                                  view, i64
+   2  value    0                                  view, i64
+   3  call     #1, #2
+
+writing.cres:41:40  Make::num()  (simple)
+   1  call
+
+writing.cres:42:8  i64? one = 1  (simple)
+   1  value    1                                  view, i64
+   2  write    i64? one = 1                       := #1
+
+writing.cres:43:8  f64? two = 2.0  (simple)
+   1  value    2.0                                view, f64
+   2  write    f64? two = 2.0                     := #1
+
+writing.cres:44:8  (one, two) = (k, 3.0)  (simple)
+   1  value    (k, 3.0)                           taken
+   2  place    one
+   3  write    one                                := #1 as i64
+   4  place    two
+   5  write    two                                := #1 as f64
+
+writing.cres:44:8  (one, two)  (simple)
+   1  value    one                                view, i64
+   2  value    two                                view, f64
+   3  call     #1, #2
+
+writing.cres:44:21  (k, 3.0)  (simple)
+   1  value    k                                  view, i64
+   2  value    3.0                                view, f64
+   3  call     #1, #2
+
+writing.cres:45:8  (one, two) = (box.few, box.d)  (simple)
+   1  value    (box.few, box.d)                   taken
+   2  place    one
+   3  write    one                                := #1 as i64
+   4  place    two
+   5  write    two                                := #1 as f64
+
+writing.cres:45:8  (one, two)  (simple)
+   1  value    one                                view, i64
+   2  value    two                                view, f64
+   3  call     #1, #2
+
+writing.cres:45:21  (box.few, box.d)
+   1  value    box.few                            view, i32
+   2  convert  #1: i32 to i64
+   3  value    box.d                              view, f64
+   4  call     #1, #3
+
+writing.cres:46:8  (one, two) = both
+   1  value    both                               shared or copied
+   2  place    one
+   3  write    one                                := #1 as i64
+   4  place    two
+   5  write    two                                := #1 as f64
+
+writing.cres:46:8  (one, two)  (simple)
+   1  value    one                                view, i64
+   2  value    two                                view, f64
+   3  call     #1, #2
+
+writing.cres:47:8  v[at].n = Make::num()  (simple)
+   1  value    at                                 view, i64
+   2  value    Make::num()                        view, i64
+   3  place    v[at].n                            #1
+   4  write    v[at].n                            := #2
+
+writing.cres:47:18  Make::num()  (simple)
+   1  call
+
+writing.cres:48:8  deep.0.1 = "c"  (simple)
+   1  value    "c"                                view
+   2  place    deep.0.1                            (may be determined earlier)
+   3  write    deep.0.1                           := #1
+
+writing.cres:52:8  i64 i = k  (simple)
+   1  value    k                                  view, i64
+   2  write    i64 i = k                          := #1
+
+writing.cres:53:8  i += 1  (simple)
+   1  value    i                                  read again, i64
+   2  value    1                                  view, i64
+   3  call     #1, #2
+   4  place    i                                   (may be determined earlier)
+   5  write    i                                  := #3
+
+writing.cres:54:8  i += i++
+   1  value    i                                  fixed, i64
+   2  value    i++                                view, i64
+   3  call     #1, #2
+   4  place    i
+   5  write    i                                  := #3
+
+writing.cres:54:13  i++  (simple)
+   1  place    i
+   2  write    i                                  := #1
+
+writing.cres:55:8  box.n += step()
+   1  value    box.n                              fixed, i64
+   2  value    step()                             view, i64
+   3  call     #1, #2
+   4  place    box.n
+   5  write    box.n                              := #3
+
+writing.cres:55:17  step()  (simple)
+   1  call
+
+writing.cres:56:8  box.n += 1  (simple)
+   1  value    box.n                              read again, i64
+   2  value    1                                  view, i64
+   3  call     #1, #2
+   4  place    box.n                               (may be determined earlier)
+   5  write    box.n                              := #3
+
+writing.cres:57:8  box.ns[i] += i++
+   1  value    i                                  fixed, i64
+   2  value    box.ns[i]                          fixed, i64
+   3  value    i++                                view, i64
+   4  call     #2, #3
+   5  place    box.ns[i]                          #1
+   6  write    box.ns[i]                          := #4
+
+writing.cres:57:21  i++  (simple)
+   1  place    i
+   2  write    i                                  := #1
+
+writing.cres:58:8  box.ns[step()] += step()
+   1  value    step()                             view, i64
+   2  value    box.ns[step()]                     fixed, i64
+   3  value    step()                             view, i64
+   4  call     #2, #3
+   5  place    box.ns[step()]                     #1
+   6  write    box.ns[step()]                     := #4
+
+writing.cres:58:15  step()  (simple)
+   1  call
+
+writing.cres:58:26  step()  (simple)
+   1  call
+
+writing.cres:59:8  b.n += Make::num()
+   1  value    b.n                                fixed, i64
+   2  value    Make::num()                        view, i64
+   3  call     #1, #2
+   4  place    b.n
+   5  write    b.n                                := #3
+
+writing.cres:59:15  Make::num()  (simple)
+   1  call
+
+writing.cres:60:8  b.ns[i]++  (simple)
+   1  value    i                                  view, i64
+   2  place    b.ns[i]                            #1
+   3  write    b.ns[i]                            := #2
+
+writing.cres:61:8  i++  (simple)
+   1  place    i
+   2  write    i                                  := #1
+
+writing.cres:62:8  --i  (simple)
+   1  place    i
+   2  write    i                                  := #1
+
+writing.cres:63:8  ns[step()]--  (simple)
+   1  value    step()                             view, i64
+   2  place    ns[step()]                         #1
+   3  write    ns[step()]                         := #2
+
+writing.cres:63:11  step()  (simple)
+   1  call
+
+writing.cres:64:8  box.s += "x"  (simple)
+   1  value    box.s                              read again
+   2  value    "x"                                view
+   3  call     #1, #2
+   4  place    box.s                               (may be determined earlier)
+   5  write    box.s                              := #3
+
+writing.cres:65:8  box.s += step().toString()
+   1  value    box.s                              fixed
+   2  value    step().toString()                  view
+   3  call     #1, #2
+   4  place    box.s
+   5  write    box.s                              := #3
+
+writing.cres:65:17  step().toString()  (simple)
+   1  value    step()                             view, i64
+   2  call     #1
+
+writing.cres:65:17  step()  (simple)
+   1  call
+
+writing.cres:66:8  box.tuple().0++  (simple)
+   1  value    box.tuple()                        borrowed
+   2  place    box.tuple().0                      #1
+   3  write    box.tuple().0                      := #2
+
+writing.cres:66:8  box.tuple()  (simple)
+   1  value    box                                view
+   2  call     #1
+
+writing.cres:70:8  i64 a = replace(mut box.n, 1)  (simple)
+   1  value    replace(mut box.n, 1)              view, i64
+   2  write    i64 a = replace(mut box.n, 1)      := #1
+
+writing.cres:70:16  replace(mut box.n, 1)  (simple)
+   1  value    1                                  view, i64
+   2  place    box.n
+   3  write    box.n                              := #1
+
+writing.cres:71:8  i64 c = replace(mut box.ns[k], step())  (simple)
+   1  value    replace(mut box.ns[k], step())     view, i64
+   2  write    i64 c = replace(mut box.ns[k], st… := #1
+
+writing.cres:71:16  replace(mut box.ns[k], step())  (simple)
+   1  value    k                                  view, i64
+   2  value    step()                             view, i64
+   3  place    box.ns[k]                          #1
+   4  write    box.ns[k]                          := #2
+
+writing.cres:71:39  step()  (simple)
+   1  call
+
+writing.cres:72:8  Item d = replace(mut items[step()], new Item(1))  (simple)
+   1  value    replace(mut items[step()], new It… taken
+   2  write    Item d = replace(mut items[step()… := #1
+
+writing.cres:72:17  replace(mut items[step()], new Item(1))  (simple)
+   1  value    step()                             view, i64
+   2  value    new Item(1)                        taken
+   3  place    items[step()]                      #1
+   4  write    items[step()]                      := #2
+      on abort in 3: release #2
+
+writing.cres:72:35  step()  (simple)
+   1  call
+
+writing.cres:72:44  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+writing.cres:73:8  Item e = replace(mut b.item, Make::item(2))  (simple)
+   1  value    replace(mut b.item, Make::item(2)) taken
+   2  write    Item e = replace(mut b.item, Make… := #1
+
+writing.cres:73:17  replace(mut b.item, Make::item(2))  (simple)
+   1  value    Make::item(2)                      taken
+   2  place    b.item
+   3  write    b.item                             := #1
+      on abort in 2: release #1
+
+writing.cres:73:37  Make::item(2)  (simple)
+   1  value    2                                  view, i64
+   2  call     #1
+
+writing.cres:74:8  Item f = replace(mut box.link, link)  (simple)
+   1  value    replace(mut box.link, link)        taken
+   2  write    Item f = replace(mut box.link, li… := #1
+
+writing.cres:74:24  replace(mut box.link, link)
+   1  value    link                               shared or copied
+   2  place    box.link
+   3  write    box.link                           := #1
+
+writing.cres:75:8  Item? g = take(mut box.maybe)  (simple)
+   1  value    take(mut box.maybe)                taken
+   2  write    Item? g = take(mut box.maybe)      := #1
+
+writing.cres:75:18  take(mut box.maybe)  (simple)
+   1  place    box.maybe
+   2  write    box.maybe                          := #1
+
+writing.cres:76:8  Item? h = take(mut b.maybe)  (simple)
+   1  value    take(mut b.maybe)                  taken
+   2  write    Item? h = take(mut b.maybe)        := #1
+
+writing.cres:76:18  take(mut b.maybe)  (simple)
+   1  place    b.maybe
+   2  write    b.maybe                            := #1
+
+writing.cres:77:8  i64 m = replace(mut box.place(), Make::num())  (simple)
+   1  value    replace(mut box.place(), Make::nu… view, i64
+   2  write    i64 m = replace(mut box.place(), … := #1
+
+writing.cres:77:16  replace(mut box.place(), Make::num())  (simple)
+   1  value    box.place()                        borrowed, i64
+   2  value    Make::num()                        view, i64
+   3  place    box.place()                        #1
+   4  write    box.place()                        := #2
+
+writing.cres:77:28  box.place()  (simple)
+   1  value    box                                view
+   2  call     #1
+
+writing.cres:77:41  Make::num()  (simple)
+   1  call
+
+writing.cres:78:8  i64 n = replace(mut b.place(), Make::num())  (simple)
+   1  value    replace(mut b.place(), Make::num(… view, i64
+   2  write    i64 n = replace(mut b.place(), Ma… := #1
+
+writing.cres:78:16  replace(mut b.place(), Make::num())
+   1  value    b.place()                          borrowed, i64
+   2  hold     b                                  lock for reading until after 3
+   3  value    Make::num()                        view, i64
+   4  place    b.place()                          #1
+   5  write    b.place()                          := #3
+
+writing.cres:78:28  b.place()
+   1  value    b                                  borrowed
+   2  hold     b                                  lock for writing until after 3
+   3  call     #1
+
+writing.cres:78:39  Make::num()  (simple)
+   1  call
+
+writing.cres:79:8  i64 o = replace(mut b.place(), 1)  (simple)
+   1  value    replace(mut b.place(), 1)          view, i64
+   2  write    i64 o = replace(mut b.place(), 1)  := #1
+
+writing.cres:79:16  replace(mut b.place(), 1)
+   1  value    b.place()                          borrowed, i64
+   2  hold     b                                  lock for reading until after 3 (may be left out)
+   3  value    1                                  view, i64
+   4  place    b.place()                          #1
+   5  write    b.place()                          := #3
+
+writing.cres:79:28  b.place()
+   1  value    b                                  borrowed
+   2  hold     b                                  lock for writing until after 3
+   3  call     #1
+
+writing.cres:80:8  (i64, string) t = replace(mut box.tuple(), (1, "b"))  (simple)
+   1  value    replace(mut box.tuple(), (1, "b")) taken
+   2  write    (i64, string) t = replace(mut box… := #1
+
+writing.cres:80:26  replace(mut box.tuple(), (1, "b"))  (simple)
+   1  value    box.tuple()                        borrowed
+   2  value    (1, "b")                           taken
+   3  place    box.tuple()                        #1
+   4  write    box.tuple()                        := #2
+
+writing.cres:80:38  box.tuple()  (simple)
+   1  value    box                                view
+   2  call     #1
+
+writing.cres:80:51  (1, "b")  (simple)
+   1  value    1                                  view, i64
+   2  value    "b"                                view
+   3  call     #1, #2
+
+writing.cres:85:8  i64 i = k  (simple)
+   1  value    k                                  view, i64
+   2  write    i64 i = k                          := #1
+
+writing.cres:86:8  string s = ""  (simple)
+   1  value    ""                                 view
+   2  write    string s = ""                      := #1
+
+writing.cres:87:8  f64 d = 0.0  (simple)
+   1  value    0.0                                view, f64
+   2  write    f64 d = 0.0                        := #1
+
+writing.cres:88:8  (i, s) = (1, "a")  (simple)
+   1  value    (1, "a")                           taken
+   2  place    i
+   3  write    i                                  := #1 as i64
+   4  place    s
+   5  write    s                                  := #1
+
+writing.cres:88:8  (i, s)  (simple)
+   1  value    i                                  view, i64
+   2  value    s                                  view
+   3  call     #1, #2
+
+writing.cres:88:17  (1, "a")  (simple)
+   1  value    1                                  view, i64
+   2  value    "a"                                view
+   3  call     #1, #2
+
+writing.cres:89:8  (box.n, box.s) = box.pair
+   1  value    box.pair                           shared or copied
+   2  place    box.n
+   3  write    box.n                              := #1 as i64
+   4  place    box.s
+   5  write    box.s                              := #1
+
+writing.cres:89:8  (box.n, box.s)  (simple)
+   1  value    box.n                              view, i64
+   2  value    box.s                              view
+   3  call     #1, #2
+
+writing.cres:90:8  (box.ns[i], b.ns[step()]) = (i, i)  (simple)
+   1  value    (i, i)                             taken
+   2  value    i                                  view, i64
+   3  place    box.ns[i]                          #2
+   4  write    box.ns[i]                          := #1 as i64
+   5  value    step()                             view, i64
+   6  place    b.ns[step()]                       #5
+   7  write    b.ns[step()]                       := #1 as i64
+
+writing.cres:90:8  (box.ns[i], b.ns[step()])
+   1  value    box.ns[i]                          fixed, i64
+   2  value    b.ns[step()]                       view, i64
+   3  call     #1, #2
+
+writing.cres:90:25  step()  (simple)
+   1  call
+
+writing.cres:90:36  (i, i)  (simple)
+   1  value    i                                  view, i64
+   2  value    i                                  view, i64
+   3  call     #1, #2
+
+writing.cres:91:8  ((i, s), d) = deep
+   1  value    deep                               shared or copied
+   2  place    i
+   3  write    i                                  := #1 as i64
+   4  place    s
+   5  write    s                                  := #1
+   6  place    d
+   7  write    d                                  := #1 as f64
+
+writing.cres:91:8  ((i, s), d)  (simple)
+   1  value    (i, s)                             taken
+   2  value    d                                  view, f64
+   3  call     #1, #2
+
+writing.cres:91:9  (i, s)  (simple)
+   1  value    i                                  view, i64
+   2  value    s                                  view
+   3  call     #1, #2
+
+writing.cres:93:8  (box.tuple().0, i) = (1, 2)  (simple)
+   1  value    (1, 2)                             taken
+   2  value    box.tuple()                        borrowed
+   3  place    box.tuple().0                      #2
+   4  write    box.tuple().0                      := #1 as i64
+   5  place    i
+   6  write    i                                  := #1 as i64
+
+writing.cres:93:8  (box.tuple().0, i)  (simple)
+   1  value    box.tuple().0                      view, i64
+   2  value    i                                  view, i64
+   3  call     #1, #2
+
+writing.cres:93:9  box.tuple()  (simple)
+   1  value    box                                view
+   2  call     #1
+
+writing.cres:93:29  (1, 2)  (simple)
+   1  value    1                                  view, i64
+   2  value    2                                  view, i64
+   3  call     #1, #2
+
+writing.cres:98:8  i64 i = k  (simple)
+   1  value    k                                  view, i64
+   2  write    i64 i = k                          := #1
+
+writing.cres:99:8  (i64, string) t = (1, "a")  (simple)
+   1  value    (1, "a")                           taken
+   2  write    (i64, string) t = (1, "a")         := #1
+
+writing.cres:99:26  (1, "a")  (simple)
+   1  value    1                                  view, i64
+   2  value    "a"                                view
+   3  call     #1, #2
+
+writing.cres:100:16  Make::up(mut i, 1)
+   1  value    i                                  borrowed, i64
+   2  value    1                                  view, i64
+   3  call     #1, #2
+   4  back     i                                  := final value of #1
+
+writing.cres:101:16  Make::up(mut box.n, 1)
+   1  value    box.n                              borrowed, i64
+   2  value    1                                  view, i64
+   3  call     #1, #2
+   4  back     box.n                              := final value of #1
+
+writing.cres:102:16  Make::up(mut box.ns[i], i++)
+   1  value    box.ns[i]                          borrowed, i64
+   2  value    i                                  fixed, i64
+   3  value    i++                                view, i64
+   4  call     #1, #3
+   5  back     box.ns[i]                          := final value of #1
+
+writing.cres:102:40  i++  (simple)
+   1  place    i
+   2  write    i                                  := #1
+
+writing.cres:103:16  Make::up(mut box.ns[i], 1)
+   1  value    box.ns[i]                          borrowed, i64
+   2  value    i                                  read again, i64
+   3  value    1                                  view, i64
+   4  call     #1, #3
+   5  back     box.ns[i]                          := final value of #1
+
+writing.cres:104:16  Make::up(mut box.ns[i], i++)
+   1  value    box.ns[i]                          borrowed, i64
+   2  value    i                                  fixed, i64
+   3  value    i++                                view, i64
+   4  call     #1, #3
+   5  back     box.ns[i]                          := final value of #1
+
+writing.cres:104:42  i++  (simple)
+   1  place    i
+   2  write    i                                  := #1
+
+writing.cres:105:16  Make::up(mut box.ns[1], 1)
+   1  value    box.ns[1]                          borrowed, i64
+   2  value    1                                  view, i64
+   3  call     #1, #2
+   4  back     box.ns[1]                          := final value of #1
+
+writing.cres:106:16  Make::up(mut b.n, 1)
+   1  value    b.n                                borrowed, i64
+   2  hold     b                                  lock for writing until after 5
+   3  value    1                                  view, i64
+   4  call     #1, #3
+   5  back     b.n                                := final value of #1
+
+writing.cres:107:16  Make::up(mut b.ns[i], Make::num())
+   1  value    b.ns[i]                            borrowed, i64
+   2  hold     b                                  lock for writing until after 6
+   3  value    i                                  read again, i64
+   4  value    Make::num()                        view, i64
+   5  call     #1, #4
+   6  back     b.ns[i]                            := final value of #1
+
+writing.cres:107:38  Make::num()  (simple)
+   1  call
+
+writing.cres:108:16  Make::up(mut t.0, 1)
+   1  value    t.0                                borrowed, i64
+   2  value    1                                  view, i64
+   3  call     #1, #2
+   4  back     t.0                                := final value of #1
+
+writing.cres:109:16  Make::up(mut box.pair.0, 1)
+   1  value    box.pair.0                         borrowed, i64
+   2  value    1                                  view, i64
+   3  call     #1, #2
+   4  back     box.pair.0                         := final value of #1
+
+writing.cres:110:16  Make::up(mut box.place(), 1)
+   1  value    box.place()                        borrowed, i64
+   2  value    1                                  view, i64
+   3  call     #1, #2
+   4  back     box.place()                        := final value of #1
+
+writing.cres:110:29  box.place()  (simple)
+   1  value    box                                view
+   2  call     #1
+
+writing.cres:111:16  Make::upItem(mut own1, 1)  (simple)
+   1  value    own1                               view
+   2  value    1                                  view, i64
+   3  call     #1, #2
+
+writing.cres:112:16  Make::upItem(mut box.item, 1)  (simple)
+   1  value    box.item                           view
+   2  value    1                                  view, i64
+   3  call     #1, #2
+
+writing.cres:113:16  Make::upItem(mut items[i], i++)  (simple)
+   1  value    items[i]                           view
+   2  value    i++                                view, i64
+   3  call     #1, #2
+
+writing.cres:113:43  i++  (simple)
+   1  place    i
+   2  write    i                                  := #1
+
+writing.cres:114:16  Make::upItem(mut b.item, 1)
+   1  value    b.item                             view
+   2  hold     b                                  lock for writing until after 4
+   3  value    1                                  view, i64
+   4  call     #1, #3
+
+writing.cres:115:16  Make::upItem(mut b.link, 1)
+   1  value    b.link                             borrowed
+   2  hold     b                                  lock for writing until after 5
+   3  hold     b.link                             lock for writing until after 5
+   4  value    1                                  view, i64
+   5  call     #1, #4
+
+writing.cres:116:16  Make::upItem(mut link, 1)
+   1  value    link                               borrowed
+   2  hold     link                               lock for writing until after 4
+   3  value    1                                  view, i64
+   4  call     #1, #3
+
+writing.cres:117:16  Make::upPair(mut t, 1)
+   1  value    t                                  borrowed
+   2  value    1                                  view, i64
+   3  call     #1, #2
+   4  back     t                                  := final value of #1
+
+writing.cres:118:16  Make::upPair(mut box.pair, 1)
+   1  value    box.pair                           borrowed
+   2  value    1                                  view, i64
+   3  call     #1, #2
+   4  back     box.pair                           := final value of #1
+
+writing.cres:119:16  Make::upPair(mut b.pair, 1)
+   1  value    b.pair                             borrowed
+   2  hold     b                                  lock for writing until after 5
+   3  value    1                                  view, i64
+   4  call     #1, #3
+   5  back     b.pair                             := final value of #1
+
+writing.cres:120:16  Make::upBoth(mut b.both, 1)
+   1  value    b.both                             borrowed
+   2  hold     b                                  lock for writing until after 6
+   3  hold     b.both                             lock for writing until after 6
+   4  value    1                                  view, i64
+   5  call     #1, #4
+   6  back     b.both                             := final value of #1
+
+writing.cres:121:16  Make::upShape(mut b.drawn, 1)
+   1  value    b.drawn                            borrowed
+   2  hold     b                                  lock for writing until after 5
+   3  hold     b.drawn                            lock for writing until after 5
+   4  value    1                                  view, i64
+   5  call     #1, #4
+
+writing.cres:122:16  Make::upWeak(mut watch.item, 1)
+   1  value    watch.item                         borrowed
+   2  hold     watch                              lock for writing until after 5
+   3  value    1                                  view, i64
+   4  call     #1, #3
+   5  back     watch.item                         := final value of #1
+
+writing.cres:123:16  Make::up(mut far.n, Make::num())
+   1  value    far.n                              borrowed, i64
+   2  hold     far                                lock for writing until after 5
+   3  value    Make::num()                        view, i64
+   4  call     #1, #3
+   5  back     far.n                              := final value of #1
+
+writing.cres:123:36  Make::num()  (simple)
+   1  call
+
+writing.cres:124:16  Make::up(mut b.ns[at], Make::num())
+   1  value    b.ns[at]                           borrowed, i64
+   2  hold     b                                  lock for writing until after 6
+   3  value    at                                 read again, i64
+   4  value    Make::num()                        view, i64
+   5  call     #1, #4
+   6  back     b.ns[at]                           := final value of #1
+
+writing.cres:124:39  Make::num()  (simple)
+   1  call
+
+writing.cres:125:16  Make::upItem(mut far.item, Make::num())
+   1  value    far.item                           view
+   2  hold     far                                lock for writing until after 4
+   3  value    Make::num()                        view, i64
+   4  call     #1, #3
+
+writing.cres:125:43  Make::num()  (simple)
+   1  call
+
+writing.cres:126:16  Make::upLink(mut link, 1)
+   1  value    link                               borrowed
+   2  value    1                                  view, i64
+   3  call     #1, #2
+   4  back     link                               := final value of #1
+
+writing.cres:127:16  Make::upLink(mut box.link, 1)
+   1  value    box.link                           borrowed
+   2  value    1                                  view, i64
+   3  call     #1, #2
+   4  back     box.link                           := final value of #1
+
+writing.cres:128:16  Make::upLink(mut b.link, 1)
+   1  value    b.link                             borrowed
+   2  hold     b                                  lock for writing until after 5
+   3  value    1                                  view, i64
+   4  call     #1, #3
+   5  back     b.link                             := final value of #1
+
+writing.cres:129:16  Make::upAny(mut i, 1)
+   1  value    i                                  borrowed, i64
+   2  value    1                                  view, i64
+   3  call     #1, #2
+   4  back     i                                  := final value of #1
+
+writing.cres:130:16  Make::upAny(mut box.item, 1)  (simple)
+   1  value    box.item                           view
+   2  value    1                                  view, i64
+   3  call     #1, #2
+
+writing.cres:131:16  Make::upAny(mut b.link, 1)
+   1  value    b.link                             borrowed
+   2  hold     b                                  lock for writing until after 5
+   3  hold     b.link                             lock for writing until after 5
+   4  value    1                                  view, i64
+   5  call     #1, #4
+
+writing.cres:132:8  Func f = (…) => …  (simple)
+   1  value    (…) => …                           taken
+   2  write    Func f = (…) => …                  := #1
+
+writing.cres:132:52  x++  (simple)
+   1  place    x
+   2  write    x                                  := #1
+
+writing.cres:132:57  return x  (simple)
+   1  value    x                                  view, i64
+   2  write    return x                           := #1
+
+writing.cres:133:16  f(mut i)
+   1  value    f                                  view
+   2  value    i                                  borrowed, i64
+   3  call     #1, #2
+   4  back     i                                  := final value of #2
+
+writing.cres:134:16  f(mut b.n)
+   1  value    f                                  view
+   2  value    b.n                                borrowed, i64
+   3  hold     b                                  lock for writing until after 5
+   4  call     #1, #2
+   5  back     b.n                                := final value of #2
+
+writing.cres:135:8  Func g = (…) => …  (simple)
+   1  value    (…) => …                           taken
+   2  write    Func g = (…) => …                  := #1
+
+writing.cres:135:54  x.n++  (simple)
+   1  place    x.n
+   2  write    x.n                                := #1
+
+writing.cres:135:61  return x.n  (simple)
+   1  value    x.n                                view, i64
+   2  write    return x.n                         := #1
+
+writing.cres:136:16  g(mut b.item)
+   1  value    g                                  view
+   2  value    b.item                             view
+   3  hold     b                                  lock for writing until after 4
+   4  call     #1, #2
+
+writing.cres:137:16  g(mut b.link)
+   1  value    g                                  view
+   2  value    b.link                             borrowed
+   3  hold     b                                  lock for writing until after 5
+   4  hold     b.link                             lock for writing until after 5
+   5  call     #1, #2
+
+writing.cres:142:8  ref Item a = b.item
+   1  value    b.item                             view
+   2  hold     b                                  lock for reading until the end of the block
+   3  write    ref Item a = b.item                := #1
+
+writing.cres:143:8  ref Item d = own1  (simple)
+   1  value    own1                               view
+   2  write    ref Item d = own1                  := #1
+
+writing.cres:144:8  ref i64[] e = box.ns  (simple)
+   1  value    box.ns                             view
+   2  write    ref i64[] e = box.ns               := #1
+
+writing.cres:145:8  ref Item f = box.peek()  (simple)
+   1  value    box.peek()                         view
+   2  write    ref Item f = box.peek()            := #1
+
+writing.cres:145:21  box.peek()  (simple)
+   1  value    box                                view
+   2  call     #1
+
+writing.cres:146:8  Slice h = b.ns[0..1]
+   1  value    b.ns[0..1]                         shared or copied
+   2  hold     b                                  lock for reading until the end of the block
+   3  write    Slice h = b.ns[0..1]               := #1
+
+writing.cres:147:8  i64[] n = [k]  (simple)
+   1  value    [k]                                taken
+   2  write    i64[] n = [k]                      := #1
+
+writing.cres:147:18  [k]  (simple)
+   1  value    k                                  view, i64
+   2  call     #1
+
+writing.cres:148:8  Slice o = n[0..1]
+   1  value    n[0..1]                            shared or copied
+   2  write    Slice o = n[0..1]                  := #1
+
+writing.cres:152:8  ref mut Item a = b.item
+   1  value    b.item                             view
+   2  hold     b                                  lock for writing until the end of the block
+   3  write    ref mut Item a = b.item            := #1
+
+writing.cres:153:8  ref mut i64 c = q.n
+   1  value    q.n                                view, i64
+   2  hold     q                                  lock for writing until the end of the block
+   3  write    ref mut i64 c = q.n                := #1
+
+writing.cres:154:8  ref mut Item d = own1  (simple)
+   1  value    own1                               view
+   2  write    ref mut Item d = own1              := #1
+
+writing.cres:155:8  ref mut i64 e = k  (simple)
+   1  value    k                                  view, i64
+   2  write    ref mut i64 e = k                  := #1
+
+writing.cres:156:8  ref mut Item f = box.lend()  (simple)
+   1  value    box.lend()                         view
+   2  write    ref mut Item f = box.lend()        := #1
+
+writing.cres:156:29  box.lend()  (simple)
+   1  value    box                                view
+   2  call     #1
+
+writing.cres:157:8  ref mut (i64, string) g = r.pair
+   1  value    r.pair                             view
+   2  hold     r                                  lock for writing until the end of the block
+   3  write    ref mut (i64, string) g = r.pair   := #1
+
+writing.cres:158:8  ref mut Item h = s.link
+   1  value    s.link                             borrowed
+   2  hold     s                                  lock for writing until the end of the block
+   3  hold     s.link                             lock for writing until the end of the block
+   4  write    ref mut Item h = s.link            := #1
+
+writing.cres:159:8  ref mut (Item, i64) i = t.both
+   1  value    t.both                             borrowed
+   2  hold     t                                  lock for writing until the end of the block
+   3  hold     t.both                             lock for writing until the end of the block
+   4  write    ref mut (Item, i64) i = t.both     := #1
+
+writing.cres:160:8  ref mut i64 j = far.n
+   1  value    far.n                              view, i64
+   2  hold     far                                lock for writing until the end of the block
+   3  write    ref mut i64 j = far.n              := #1
+
+writing.cres:161:8  ref mut i64 l = u.place()
+   1  value    u.place()                          view, i64
+   2  hold     u                                  lock for writing until the end of the block
+   3  write    ref mut i64 l = u.place()          := #1
+
+writing.cres:161:28  u.place()
+   1  value    u                                  borrowed
+   2  hold     u                                  lock for writing until after 3
+   3  call     #1
+
+writing.cres:166:8  i64 n = 0  (simple)
+   1  value    0                                  view, i64
+   2  write    i64 n = 0                          := #1
+
+writing.cres:167:8  for (i64 x : box.ns)  (simple)
+   1  value    box.ns                             view
+   2  write    x                                  := #1
+
+writing.cres:167:31  n += x  (simple)
+   1  value    n                                  read again, i64
+   2  value    x                                  view, i64
+   3  call     #1, #2
+   4  place    n                                   (may be determined earlier)
+   5  write    n                                  := #3
+
+writing.cres:168:8  for (i64 x : box.ns)
+   1  value    box.ns                             view
+   2  write    x                                  := #1
+   3  back     x                                  := final value of #2
+
+writing.cres:168:39  x++  (simple)
+   1  place    x
+   2  write    x                                  := #1
+
+writing.cres:169:8  for (Item x : b.items)
+   1  value    b.items                            view
+   2  hold     b                                  lock for reading until the end of the block
+   3  write    x                                  := #1
+
+writing.cres:169:33  n += x.n  (simple)
+   1  value    n                                  read again, i64
+   2  value    x.n                                view, i64
+   3  call     #1, #2
+   4  place    n                                   (may be determined earlier)
+   5  write    n                                  := #3
+
+writing.cres:170:8  for (Item x : b.items)
+   1  value    b.items                            view
+   2  hold     b                                  lock for writing until the end of the block
+   3  write    x                                  := #1
+
+writing.cres:170:41  x.n++  (simple)
+   1  place    x.n
+   2  write    x.n                                := #1
+
+writing.cres:171:8  for (f64 x : small)
+   1  value    small                              view
+   2  convert  #1: f32 to f64
+   3  write    x                                  := #1
+
+writing.cres:171:30  n++  (simple)
+   1  place    n
+   2  write    n                                  := #1
+
+writing.cres:172:8  for (f64? x : small)
+   1  value    small                              view
+   2  convert  #1: f32 to f64
+   3  write    x                                  := #1
+
+writing.cres:172:31  n++  (simple)
+   1  place    n
+   2  write    n                                  := #1
+
+writing.cres:173:8  for (Item x : links)
+   1  value    links                              view
+   2  hold     x                                  lock for reading until the end of the block
+   3  write    x                                  := #1
+
+writing.cres:173:31  n += x.n  (simple)
+   1  value    n                                  read again, i64
+   2  value    x.n                                view, i64
+   3  call     #1, #2
+   4  place    n                                   (may be determined earlier)
+   5  write    n                                  := #3
+
+writing.cres:174:8  for (Item x : links)  (simple)
+   1  value    links                              view
+   2  write    x                                  := #1
+
+writing.cres:174:38  n += x.n  (simple)
+   1  value    n                                  read again, i64
+   2  value    x.n                                view, i64
+   3  call     #1, #2
+   4  place    n                                   (may be determined earlier)
+   5  write    n                                  := #3
+
+writing.cres:175:8  for (Item? x : maybe)  (simple)
+   1  value    maybe                              view
+   2  write    x                                  := #1
+
+writing.cres:175:32  n++  (simple)
+   1  place    n
+   2  write    n                                  := #1
+
+writing.cres:176:8  for (i64 x : b.ns[0..2])
+   1  value    b.ns[0..2]                         view
+   2  hold     b                                  lock for reading until the end of the block
+   3  write    x                                  := #1
+
+writing.cres:176:35  n += x  (simple)
+   1  value    n                                  read again, i64
+   2  value    x                                  view, i64
+   3  call     #1, #2
+   4  place    n                                   (may be determined earlier)
+   5  write    n                                  := #3
+
+writing.cres:177:8  for (Item x : [new Item(1), new Item(2)])  (simple)
+   1  value    [new Item(1), new Item(2)]         view
+   2  write    x                                  := #1
+
+writing.cres:177:22  [new Item(1), new Item(2)]  (simple)
+   1  value    new Item(1)                        taken
+   2  value    new Item(2)                        taken
+   3  call     #1, #2
+      on abort in 2: release #1
+
+writing.cres:177:23  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+writing.cres:177:36  new Item(2)  (simple)
+   1  value    2                                  view, i64
+   2  call     #1
+
+writing.cres:177:52  n += x.n  (simple)
+   1  value    n                                  read again, i64
+   2  value    x.n                                view, i64
+   3  call     #1, #2
+   4  place    n                                   (may be determined earlier)
+   5  write    n                                  := #3
+
+writing.cres:178:8  for (Item x : far.items)
+   1  value    far.items                          view
+   2  hold     far                                lock for reading until the end of the block
+   3  write    x                                  := #1
+
+writing.cres:178:35  n += x.n  (simple)
+   1  value    n                                  read again, i64
+   2  value    x.n                                view, i64
+   3  call     #1, #2
+   4  place    n                                   (may be determined earlier)
+   5  write    n                                  := #3
+
+writing.cres:179:8  for (Item x : watched)  (simple)
+   1  value    watched                            view
+   2  write    x                                  := #1
+
+writing.cres:179:38  n++  (simple)
+   1  place    n
+   2  write    n                                  := #1
+
+writing.cres:180:8  for (Shape x : shapes)  (simple)
+   1  value    shapes                             view
+   2  write    x                                  := #1
+
+writing.cres:180:38  n++  (simple)
+   1  place    n
+   2  write    n                                  := #1
+
+writing.cres:181:8  for (string x : names)  (simple)
+   1  value    names                              view
+   2  write    x                                  := #1
+
+writing.cres:181:40  n += x.length  (simple)
+   1  value    n                                  read again, i64
+   2  value    x.length                           view, i64
+   3  call     #1, #2
+   4  place    n                                   (may be determined earlier)
+   5  write    n                                  := #3
+
+writing.cres:182:8  for ((i64, i64) x : couples)  (simple)
+   1  value    couples                            view
+   2  write    x                                  := #1
+
+writing.cres:182:46  n += x.0  (simple)
+   1  value    n                                  read again, i64
+   2  value    x.0                                view, i64
+   3  call     #1, #2
+   4  place    n                                   (may be determined earlier)
+   5  write    n                                  := #3
+
+writing.cres:183:8  for (i64 x : numbers)
+   1  value    numbers                            borrowed
+   2  hold     numbers                            lock for reading until the end of the block
+   3  write    x                                  := #1
+
+writing.cres:183:32  n += x  (simple)
+   1  value    n                                  read again, i64
+   2  value    x                                  view, i64
+   3  call     #1, #2
+   4  place    n                                   (may be determined earlier)
+   5  write    n                                  := #3
+
+writing.cres:184:8  for (i64 x : b.numbers)
+   1  value    b.numbers                          borrowed
+   2  hold     b                                  lock for reading until the end of the block
+   3  hold     b.numbers                          lock for reading until the end of the block
+   4  write    x                                  := #1
+
+writing.cres:184:34  n += x  (simple)
+   1  value    n                                  read again, i64
+   2  value    x                                  view, i64
+   3  call     #1, #2
+   4  place    n                                   (may be determined earlier)
+   5  write    n                                  := #3
+
+writing.cres:185:8  for ((i64, string) x : pairs)
+   1  value    pairs                              view
+   2  write    x                                  := #1
+   3  back     x                                  := final value of #2
+
+writing.cres:185:48  x.0++  (simple)
+   1  place    x.0
+   2  write    x.0                                := #1
+
+writing.cres:186:8  return n  (simple)
+   1  value    n                                  view, i64
+   2  write    return n                           := #1
+
+writing.cres:191:8  i64 n = 0  (simple)
+   1  value    0                                  view, i64
+   2  write    i64 n = 0                          := #1
+
+writing.cres:192:8  switch (s)  (simple)
+   1  value    s                                  view
+   2  call     #1
+
+writing.cres:193:32  n = at.n  (simple)
+   1  value    at.n                               view, i64
+   2  place    n                                   (may be determined earlier)
+   3  write    n                                  := #1
+
+writing.cres:196:8  switch (t)
+   1  value    t                                  borrowed
+   2  hold     t                                  lock for reading until the end of the block
+   3  call     #1
+
+writing.cres:197:32  n = at.n  (simple)
+   1  value    at.n                               view, i64
+   2  place    n                                   (may be determined earlier)
+   3  write    n                                  := #1
+
+writing.cres:198:30  n = i  (simple)
+   1  value    i                                  view, i64
+   2  place    n                                   (may be determined earlier)
+   3  write    n                                  := #1
+
+writing.cres:199:28  n = x.n  (simple)
+   1  value    x.n                                view, i64
+   2  place    n                                   (may be determined earlier)
+   3  write    n                                  := #1
+
+writing.cres:202:8  switch (t)  (simple)
+   1  value    t                                  view
+   2  call     #1
+
+writing.cres:203:30  n = i  (simple)
+   1  value    i                                  view, i64
+   2  place    n                                   (may be determined earlier)
+   3  write    n                                  := #1
+
+writing.cres:206:8  switch (s)  (simple)
+   1  value    s                                  view
+   2  call     #1
+
+writing.cres:207:22  n = 1  (simple)
+   1  value    1                                  view, i64
+   2  place    n                                   (may be determined earlier)
+   3  write    n                                  := #1
+
+writing.cres:210:8  switch (k)  (simple)
+   1  value    k                                  view, i64
+   2  call     #1
+
+writing.cres:211:20  n = 1  (simple)
+   1  value    1                                  view, i64
+   2  place    n                                   (may be determined earlier)
+   3  write    n                                  := #1
+
+writing.cres:214:8  switch (v[step()])  (simple)
+   1  value    v[step()]                          view
+   2  call     #1
+
+writing.cres:214:16  v[step()]  (simple)
+   1  value    step()                             view, i64
+   2  place    v[step()]                          #1
+
+writing.cres:214:18  step()  (simple)
+   1  call
+
+writing.cres:215:28  n = x.n  (simple)
+   1  value    x.n                                view, i64
+   2  place    n                                   (may be determined earlier)
+   3  write    n                                  := #1
+
+writing.cres:218:8  switch (far.shape)
+   1  value    far.shape                          view
+   2  hold     far                                lock for reading until the end of the block
+   3  call     #1
+
+writing.cres:219:32  n = at.n  (simple)
+   1  value    at.n                               view, i64
+   2  place    n                                   (may be determined earlier)
+   3  write    n                                  := #1
+
+writing.cres:222:8  switch (far.drawn)
+   1  value    far.drawn                          borrowed
+   2  hold     far.drawn                          keep and lock for reading until the end of the block
+   3  call     #1
+
+writing.cres:223:32  n = at.n  (simple)
+   1  value    at.n                               view, i64
+   2  place    n                                   (may be determined earlier)
+   3  write    n                                  := #1
+
+writing.cres:226:8  switch (t)  (simple)
+   1  value    t                                  view
+   2  call     #1
+
+writing.cres:227:29  n = x
+   1  value    x                                  shared or copied, i64
+   2  place    n                                   (may be determined earlier)
+   3  write    n                                  := #1
+
+writing.cres:230:8  switch (box.s)  (simple)
+   1  value    box.s                              view
+   2  call     #1
+
+writing.cres:231:22  n = 1  (simple)
+   1  value    1                                  view, i64
+   2  place    n                                   (may be determined earlier)
+   3  write    n                                  := #1
+
+writing.cres:234:8  return n  (simple)
+   1  value    n                                  view, i64
+   2  write    return n                           := #1

@@ -9,15 +9,15 @@ cause: In generic code a mut argument of type T went back to its place only if i
 
 --- cres-compiler/src/compiler/gen/CGen.cres
 <<<<
-            back.push("st = rt_combine(st, rt_place_set(" + pl + ", (@A)[" + i.toString() + "]));");
-        }
-        if (held) {
+            back.push(setLine);
+            noteBack(a, setLine);
+        } else {
 ====
             if (PlaceRt::isName(a) || unwrap(a).kind == "call") {
-                back.push("st = rt_combine(st, rt_place_set(" + pl + ", (@A)[" + i.toString() + "]));");
+                back.push(setLine);
+                noteBack(a, setLine);
             }
-        }
-        if (held) {
+        } else {
 >>>>
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres

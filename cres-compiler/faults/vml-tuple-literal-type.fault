@@ -1,0 +1,15 @@
+id: vml-tuple-literal-type
+runtime: cresi
+fix: 2026-12-26
+found: comparison of the generated code with the steps of the front end (M66)
+tests: ch04_types/runtime/l69_tuple_literal_converts_elements
+shows: output
+tool: forms
+cause: A tuple literal kept a number in the type of the expression instead of the type of its element: a key of a map was not found, and a later calculation used the narrower type.
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+                if (ByteRuntime::isSharedTy(c.live, ety) || ByteRuntime::isWeakTy(c.live, ety) || Tag::isNum(tagOf(ety))) {
+====
+                if (ByteRuntime::isSharedTy(c.live, ety) || ByteRuntime::isWeakTy(c.live, ety)) {
+>>>>

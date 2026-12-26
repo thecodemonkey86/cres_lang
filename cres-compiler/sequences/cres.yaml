@@ -1,0 +1,8 @@
+# M66: Programme, deren Abläufe in expected.txt stehen (steps.py, Teil list). crescc steps muss sie
+# genau so ausgeben. Nach einer gewollten Änderung: steps.py list --update, dann den Unterschied lesen.
+name: sequences
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src

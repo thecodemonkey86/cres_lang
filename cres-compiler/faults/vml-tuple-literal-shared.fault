@@ -9,7 +9,7 @@ cause: A tuple literal did not turn a new object in an element of type shared T 
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres
 <<<<
-                if (ByteRuntime::isSharedTy(c.live, ety) || ByteRuntime::isWeakTy(c.live, ety)) {
+                if (ByteRuntime::isSharedTy(c.live, ety) || ByteRuntime::isWeakTy(c.live, ety) || Tag::isNum(tagOf(ety))) {
 ====
-                if (false && (ByteRuntime::isSharedTy(c.live, ety) || ByteRuntime::isWeakTy(c.live, ety))) {
+                if (Tag::isNum(tagOf(ety))) {
 >>>>
