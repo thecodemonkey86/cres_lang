@@ -15,6 +15,7 @@ using cres.collections.Set;
 using cres.net.NetException;
 using cres.net.IpAddress;
 using cres.sync.Thread;
+using cres.time.SystemTime;
 using compiler.http.Url;
 using compiler.http.Request;
 using compiler.http.Response;
@@ -707,21 +708,26 @@ public:
     static const i64 ATTEMPTS = 40;
     static const i64 PAUSE = 25;
 
-    // legt unter parent einen neuen Ordner an, dessen Name mit prefix beginnt
+    // Legt unter parent einen neuen Ordner an, dessen Name mit prefix beginnt. Mit der Zeit darin
+    // hatte ihn noch kein anderer Lauf. Einen Namen, der gerade frei wird, verweigert Windows, solange
+    // es den alten Ordner löscht.
     static string fresh(string parent, string prefix) {
+        string stamp = (SystemTime::now().epochNanos() % 1000000000000).toString();
         for (i64 i = 0; ; i++) {
-            string dir = Path::join(parent, prefix + i.toString());
+            string dir = Path::join(parent, prefix + stamp + "-" + i.toString());
             if (Dir::createNew(dir)) {
                 return dir;
             }
         }
     }
 
-    // löscht einen Ordner, soweit es geht
+    // Löscht einen Ordner, soweit es geht. Danach kann unter dem Namen schon der eines anderen Laufs
+    // liegen, etwa die nächste Sperre; er bleibt.
     static void drop(string dir) {
         for (i64 attempt = 0; attempt < ATTEMPTS && dir.length > 0 && Dir::exists(dir); attempt++) {
             try {
                 Dir::removeAll(dir);
+                return;
             } catch (Exception e) {
                 Thread::sleep(PAUSE);
             }
@@ -759,10 +765,11 @@ public:
     // Verschiebt den vollständigen Ordner part nach dir. War ein anderer Compiler schneller, gilt
     // seine Fassung; ein Ordner ohne cres.yaml ist ein Rest und wird ersetzt.
     static bool place(string part, string dir) {
+        string yaml = Path::join(dir, "cres.yaml");
         for (i64 attempt = 0; attempt < ATTEMPTS; attempt++) {
             try {
-                if (Dir::exists(dir) && !File::exists(Path::join(dir, "cres.yaml"))) {
-                    Dir::removeAll(dir);
+                if (Dir::exists(dir) && !File::exists(yaml)) {
+                    clear(dir, yaml);
                 }
                 if (!Dir::exists(dir)) {
                     File::moveFile(part, dir);
@@ -770,13 +777,41 @@ public:
                 }
             } catch (Exception e) {
             }
-            if (File::exists(Path::join(dir, "cres.yaml"))) {
+            if (File::exists(yaml)) {
                 drop(part);
                 return true;
             }
             Thread::sleep(PAUSE);
         }
+        // Wer den Rest belegt hatte, ist abgebrochen; der nächste Lauf kann ihn wieder belegen
+        unmark(yaml);
         return false;
+    }
+
+    // Nimmt einen Rest von seinem Platz. Seit dem Nachsehen kann dort die vollständige Version eines
+    // anderen Laufs liegen, die er schon liest. Darum belegt ein Lauf den Rest zuerst mit einem
+    // Ordner cres.yaml: Das gelingt nur ohne cres.yaml und nur einem. Bis er den Rest in einem
+    // Schritt verschoben hat, ist der Platz nicht frei.
+    static void clear(string dir, string yaml) {
+        if (!Dir::createNew(yaml)) {
+            return;
+        }
+        string old = "";
+        try {
+            old = fresh(Path::parent(dir), ".part-old-");
+            File::moveFile(dir, Path::join(old, "rest"));
+        } catch (Exception e) {
+            unmark(yaml);
+        }
+        drop(old);
+    }
+
+    // gibt einen belegten Rest frei; die Datei cres.yaml einer Version bleibt
+    static void unmark(string yaml) {
+        try {
+            Dir::remove(yaml);
+        } catch (Exception e) {
+        }
     }
 }
 

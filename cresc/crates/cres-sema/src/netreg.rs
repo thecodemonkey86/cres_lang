@@ -6,7 +6,7 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::registry::{self, sha256_hex, Version};
 
@@ -393,11 +393,14 @@ fn store_log(site: &Path, path: &Path, text: &str) -> Result<(), String> {
     Err(format!("Could not write the cached log {}", registry_slash(path)))
 }
 
-/// Legt unter `parent` einen neuen Ordner an, dessen Name mit `prefix` beginnt.
+/// Legt unter `parent` einen neuen Ordner an, dessen Name mit `prefix` beginnt. Mit der Zeit darin
+/// hatte ihn noch kein anderer Lauf. Einen Namen, der gerade frei wird, verweigert Windows, solange
+/// es den alten Ordner löscht.
 fn fresh(parent: &Path, prefix: &str) -> std::io::Result<PathBuf> {
+    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos()) % 1_000_000_000_000;
     let mut i = 0;
     loop {
-        let dir = parent.join(format!("{prefix}{i}"));
+        let dir = parent.join(format!("{prefix}{stamp}-{i}"));
         match std::fs::create_dir(&dir) {
             Ok(()) => return Ok(dir),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => i += 1,
@@ -409,10 +412,11 @@ fn fresh(parent: &Path, prefix: &str) -> std::io::Result<PathBuf> {
 /// Verschiebt den vollständigen Ordner `part` nach `dir`. War ein anderer Compiler schneller, gilt
 /// seine Fassung; ein Ordner ohne `cres.yaml` ist ein Rest und wird ersetzt.
 fn place(part: &Path, dir: &Path) -> bool {
-    let complete = || dir.join("cres.yaml").is_file();
+    let yaml = dir.join("cres.yaml");
+    let complete = || yaml.is_file();
     for _ in 0..ATTEMPTS {
         if dir.exists() && !complete() {
-            let _ = std::fs::remove_dir_all(dir);
+            clear(dir, &yaml);
         }
         if !dir.exists() && std::fs::rename(part, dir).is_ok() {
             return true;
@@ -423,7 +427,26 @@ fn place(part: &Path, dir: &Path) -> bool {
         }
         std::thread::sleep(PAUSE);
     }
+    // Wer den Rest belegt hatte, ist abgebrochen; der nächste Lauf kann ihn wieder belegen
+    let _ = std::fs::remove_dir(&yaml);
     false
+}
+
+/// Nimmt einen Rest von seinem Platz. Seit dem Nachsehen kann dort die vollständige Version eines
+/// anderen Laufs liegen, die er schon liest. Darum belegt ein Lauf den Rest zuerst mit einem Ordner
+/// `cres.yaml`: Das gelingt nur ohne `cres.yaml` und nur einem. Bis er den Rest in einem Schritt
+/// verschoben hat, ist der Platz nicht frei.
+fn clear(dir: &Path, yaml: &Path) {
+    if std::fs::create_dir(yaml).is_err() {
+        return;
+    }
+    let old = fresh(dir.parent().unwrap_or(dir), ".part-old-");
+    if !old.as_ref().is_ok_and(|old| std::fs::rename(dir, old.join("rest")).is_ok()) {
+        let _ = std::fs::remove_dir(yaml);
+    }
+    if let Ok(old) = old {
+        let _ = std::fs::remove_dir_all(old);
+    }
 }
 
 fn crlf_to_lf(bytes: &[u8]) -> Vec<u8> {

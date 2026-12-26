@@ -961,6 +961,25 @@ def check_addresses(crescc, clients, work, site):
     print("Registry network: the forms of an address.")
 
 
+@contextlib.contextmanager
+def preliminary(cache):
+    """The names of the preliminary directories that show up in the cache meanwhile."""
+    names, done = set(), threading.Event()
+
+    def look():
+        while not done.wait(0.002):
+            with contextlib.suppress(OSError):
+                names.update(p.name for p in cache.glob("*/acme.x/.part-*"))
+
+    thread = threading.Thread(target=look)
+    thread.start()
+    try:
+        yield names
+    finally:
+        done.set()
+        thread.join()
+
+
 def check_registry_cache(crescc, clients, work, site):
     """The cache: changed versions, unreadable files, a place that cannot be written, and several
     compilers at the same time (R-11.35, R-11.36)."""
@@ -977,15 +996,26 @@ def check_registry_cache(crescc, clients, work, site):
         cache = work / f"cache-{name}"
         env = {"CRES_CACHE": cache}
         diagnose = [program, "diagnose", STD, app]
-        # an empty cache and six runs at the same time
-        for _ in range(4):
-            shutil.rmtree(cache, ignore_errors=True)
-            with ThreadPoolExecutor(6) as pool:
+        # Six runs at the same time, with an empty cache and with the rest of a version, which only one
+        # of them may take away. A run may not use the name of a directory that another one had: that
+        # one may still be deleting it, and so may Windows.
+        used = set()
+        for rest in (False, True, False, True):
+            if rest:
+                (version / "cres.yaml").unlink()
+                write(version / "src/acme/x/Old.cres", "package acme.x;\nclass Old { }\n")
+            else:
+                shutil.rmtree(cache, ignore_errors=True)
+            with preliminary(cache) as names, ThreadPoolExecutor(6) as pool:
                 results = list(pool.map(lambda _: call(diagnose, env=env), range(6)))
-            need(all(r == (0, "", "") for r in results), f"{name}: runs at the same time with an empty cache", results)
+            state = "the rest of a version" if rest else "an empty cache"
+            need(all(r == (0, "", "") for r in results), f"{name}: runs at the same time with {state}", results)
+            need(not names & used, f"{name}: preliminary directories with the name of an earlier one", sorted(names & used))
+            used |= names
             version, = cache.glob("*/acme.x/1.0.0")
             left = [p.name for p in version.parent.iterdir() if p.name != "1.0.0"]
             need(len(list(version.rglob("*.cres"))) == 41 and not left, f"{name}: the cache afterwards", left)
+        need(used, f"{name}: no preliminary directory was seen")
         # somebody changes a version in the cache
         file = version / "src/acme/x/X.cres"
         original = file.read_bytes()
