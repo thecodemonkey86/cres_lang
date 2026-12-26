@@ -3134,6 +3134,36 @@ i32 main(string[] args) {
 
 
 # Two threads with a breakpoint in their loop, and expressions that take long, sleep or wait
+DAP_REFUSED_PROGRAM = """class Item {
+    string name;
+
+public:
+    constructor(string name) {
+        this.name = name;
+    }
+
+    destructor() {
+        print("~" + name);
+    }
+}
+
+class Down {
+public:
+    static i64 deep(own Item item, i64 n) {
+        return Down::deep(item, n + 1) + 1;
+    }
+}
+
+i32 main(string[] args) {
+    try {
+        print(Down::deep(new Item("item"), 0).toString());
+    } finally {
+        print("end");
+    }
+    return 0;
+}
+"""
+
 DAP_THREADS_PROGRAM = """using cres.sync.Thread;
 using cres.sync.AtomicI64;
 using cres.sync.Channel;
@@ -3524,6 +3554,21 @@ def check_dap(crescc):
         client.request("continue", {"threadId": body["threadId"]})
         dap_expect("exit code of the project", client.event("exited")["body"]["exitCode"], 0)
         dap_expect("output of the project", client.output("stdout"), "49\n")
+        client.close()
+
+        # An evaluation at the stop of a call that cannot begin (StackOverflowError) changes nothing in
+        # the program: the arguments of that call are released afterwards. Before this was fixed, the
+        # evaluation forgot the call, and the destructor of its argument did not run (found by
+        # dap-fuzz, session 103 with seed 0).
+        program = tmp / "refused.cres"
+        program.write_text(DAP_REFUSED_PROGRAM, encoding="utf-8")
+        client = dap_start(crescc, program, {})
+        thread = client.stopped("exception")["threadId"]
+        frame = client.frames(thread)[0]["id"]
+        dap_expect("evaluate where a call cannot begin", client.evaluate(frame, "n > 1000"), (True, "true"))
+        client.request("continue", {"threadId": thread})
+        dap_expect("exit code after the refused call", client.event("exited")["body"]["exitCode"], 2)
+        dap_expect("output after the refused call", client.output("stdout"), "~item\nend\n")
         client.close()
 
         # While one thread is stopped, an evaluation in it keeps the lock of the interpreter:

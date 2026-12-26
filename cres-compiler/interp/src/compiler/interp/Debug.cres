@@ -1366,6 +1366,8 @@ public:
         shared Checker saved = it.c;
         i64 savedFatals = it.fatals;
         i64 savedDepth = it.maxDepth;
+        // Der Aufruf, der gerade nicht beginnen konnte: Seine Argumente gibt der Abbruch danach frei
+        i64 savedRefused = it.refused;
         i64 mark = it.temps.length;
         it.c = ec;
         it.evalDepth++;
@@ -1409,6 +1411,7 @@ public:
         it.evalDeadline = 0;
         it.fatals = savedFatals;
         it.maxDepth = savedDepth;
+        it.refused = savedRefused;
         it.c = saved;
         return (ok, shown, result);
     }
