@@ -6061,6 +6061,34 @@ static int make_dir(const char* path) {
     return e ? -1 : 0;
 }
 
+/* Wie make_dir. *leaving: Es ging nicht, weil Windows gerade löscht, was unter dem Pfad lag. Der
+ * Systemfehler ist derselbe wie ohne Rechte (ERROR_ACCESS_DENIED), erst der NTSTATUS unterscheidet
+ * beides. Er ist auch der, wenn das Verzeichnis darüber gelöscht wird; das lässt sich dann nicht
+ * öffnen. */
+static int claim_dir(const char* path, int* leaving) {
+    typedef LONG(WINAPI * LastStatus)(void);
+    /* vorher nachgeschlagen, damit nichts den Status ändert */
+    LastStatus status = (LastStatus)(void*)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetLastNtStatus");
+    const LONG delete_pending = (LONG)0xC0000056;
+    wchar_t* w = wpath(path);
+    DWORD e = CreateDirectoryW(w, NULL) ? 0 : GetLastError();
+    *leaving = e == ERROR_ACCESS_DENIED && status && status() == delete_pending;
+    xfree(w);
+    if (*leaving) {
+        w = wfull(path, WPATH_SHORT);
+        size_t n = wcslen(w);
+        while (n > 0 && (w[n - 1] == L'\\' || w[n - 1] == L'/')) n--;
+        while (n > 0 && w[n - 1] != L'\\' && w[n - 1] != L'/') n--;
+        w[n] = 0;
+        HANDLE h = CreateFileW(w, FILE_READ_ATTRIBUTES, WIN_SHARE_ALL, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+        if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+        else if (status() == delete_pending) *leaving = 0;
+        xfree(w);
+    }
+    if (e) errno = win_errno(e);
+    return e ? -1 : 0;
+}
+
 /* entfernt genau ein leeres Verzeichnis */
 static int remove_dir(const char* path) {
     wchar_t* w = wpath(path);
@@ -6195,6 +6223,12 @@ static int path_self(const char* path) {
 static int u_remove(const char* path) { return unlink(path); }
 
 static int make_dir(const char* path) { return mkdir(path, 0777); }
+
+/* unter POSIX ist ein gelöschter Name sofort frei */
+static int claim_dir(const char* path, int* leaving) {
+    *leaving = 0;
+    return make_dir(path);
+}
 
 static int remove_dir(const char* path) { return rmdir(path); }
 
@@ -9932,6 +9966,12 @@ static int native_save_file(rv* out, const char* m, RObj* o, rv* args) {
     return rt_internal("SaveFile: unknown method");
 }
 
+static int sync_sleep(int64_t ns);
+
+/* R-13.96: so oft und in diesem Abstand versucht Dir::createNew es bei einem Namen, der noch gelöscht wird */
+#define CLAIM_TRIES 40
+#define CLAIM_PAUSE_NS 25000000LL
+
 static int native_dir(rv* out, const char* m, rv* args) {
     RStr* path = rt_s(args[0]);
     if (NF("exists")) {
@@ -9976,8 +10016,14 @@ static int native_dir(rv* out, const char* m, rv* args) {
     if (NF("create")) return path->len && make_dirs(p) != 0 ? path_io_error(p) : ST_OK;
     if (NF("createNew")) {
         /* R-13.96: genau dieses Verzeichnis, exklusiv; false, wenn es dort schon etwas gibt */
-        int made = make_dir(p) == 0, e = errno;
-        if (!made && e != EEXIST && !path_self(p)) {
+        int leaving, made = claim_dir(p, &leaving) == 0, e = errno;
+        for (int tries = 1; leaving && tries < CLAIM_TRIES; tries++) {
+            st = sync_sleep(CLAIM_PAUSE_NS);
+            if (st) return st;
+            made = claim_dir(p, &leaving) == 0;
+            e = errno;
+        }
+        if (!made && (leaving || (e != EEXIST && !path_self(p)))) {
             errno = e;
             return path_io_error(p);
         }

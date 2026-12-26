@@ -517,7 +517,7 @@ impl Interp {
         self.sleep_nanos(millis.max(0).saturating_mul(1_000_000))
     }
 
-    fn sleep_nanos(&mut self, nanos: i64) -> R<Value> {
+    pub(crate) fn sleep_nanos(&mut self, nanos: i64) -> R<Value> {
         let total = Duration::from_nanos(nanos.max(0) as u64);
         if !self.w.is_active() {
             std::thread::sleep(total);

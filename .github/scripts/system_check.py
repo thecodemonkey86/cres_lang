@@ -18,6 +18,10 @@ native programs, since only that step has a C compiler on Windows.
              waits for input that never comes (R-16.6)
   tls        encrypted connections with OpenSSL on the other side, with TLS 1.3 and with TLS 1.2, and
              the end of the writing direction reported as TLS demands (R-13.82, R-13.84)
+  claim      four processes at once create a directory with Dir::createNew and remove it again: none
+             of them gets an exception. Windows: while a deleted directory still exists because
+             another program keeps it open, createNew waits for it, about one second at most, but
+             not for the directory above (R-13.96)
 """
 
 import json
@@ -331,6 +335,58 @@ i32 main(string[] args) {
 """
 
 
+CLAIM = """using cres.io.Dir;
+using cres.io.File;
+using cres.sync.AtomicI64;
+using cres.sync.Thread;
+using cres.time.Instant;
+
+class Ticker {
+public:
+    // counts until stop is no longer 0
+    static own Thread start(own AtomicI64 ticks, own AtomicI64 stop) {
+        return Thread::spawn(own () => {
+            while (stop.load() == 0) {
+                discard ticks.add(1);
+                Thread::sleep(10);
+            }
+        });
+    }
+}
+
+i32 main(string[] args) {
+    string path = args[1];
+    if (args[0] == "race") {
+        i64 won = 0;
+        for (i64 i = 0; i < 4000; i++) {
+            if (Dir::createNew(path)) {
+                won++;
+                Dir::remove(path);
+            }
+        }
+        print(won > 0 ? "won" : "never won");
+        return 0;
+    }
+    AtomicI64 ticks = AtomicI64::open(0);
+    AtomicI64 stop = AtomicI64::open(0);
+    Thread t = Ticker::start(ticks.clone(), stop.clone());
+    File::writeText("started.txt", "");
+    Instant start = Instant::now();
+    i64 before = ticks.load();
+    string result = "";
+    try {
+        result = Dir::createNew(path).toString();
+    } catch (IOException e) {
+        result = "IOException [" + e.path + "]";
+    }
+    print(result + " " + start.elapsed().millis().toString() + " " + (ticks.load() - before).toString());
+    stop.store(1);
+    t.join();
+    return 0;
+}
+"""
+
+
 def commands(names, crescc, cresc, program):
     """The command that runs a program directly, per implementation; arguments follow it."""
     if "cresc" in names and cresc:
@@ -549,10 +605,88 @@ def check_tls(command, work):
                 process.stdout.close()
 
 
+def deleted_but_open(path):
+    """Deletes a directory on Windows and returns the handle that keeps it: until it is closed, the
+    name is neither taken nor free. Without POSIX semantics the deletion waits for every handle."""
+    import ctypes
+    from ctypes import wintypes as w
+    delete, share_all, open_existing, backup_semantics, disposition_info = 0x10000, 7, 3, 0x02000000, 4
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateFileW.argtypes = [w.LPCWSTR, w.DWORD, w.DWORD, w.LPVOID, w.DWORD, w.DWORD, w.HANDLE]
+    kernel.CreateFileW.restype = w.HANDLE
+    kernel.SetFileInformationByHandle.argtypes = [w.HANDLE, ctypes.c_int, w.LPVOID, w.DWORD]
+    kernel.CloseHandle.argtypes = [w.HANDLE]
+    handle = kernel.CreateFileW(str(path), delete, share_all, None, open_existing, backup_semantics, None)
+    if handle == w.HANDLE(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    if not kernel.SetFileInformationByHandle(handle, disposition_info, ctypes.byref(ctypes.c_ubyte(1)), 1):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return lambda: kernel.CloseHandle(handle)
+
+
+def claim_at_once(command, work):
+    running = [subprocess.Popen([*command, "race", "lock"], cwd=work, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT) for _ in range(4)]
+    got = []
+    try:
+        for process in running:
+            out = process.communicate(timeout=300)[0].decode("utf-8", "replace").strip()
+            got.append((process.returncode, out))
+    finally:
+        for process in running:
+            process.kill()
+            process.wait()
+            process.stdout.close()
+    if got != [(0, "won")] * 4:
+        raise RuntimeError(f"{command}: four processes claiming the same directory returned {got}")
+
+
+def claim_deleted(command, work):
+    # which directory is being deleted, what the program creates, whether the deletion ends soon, and
+    # the result with the shortest and longest time in milliseconds
+    for gone, path, ends, want, least, most in (("soon", "soon", True, "true", 0, 900),
+                                                ("held", "held", False, "IOException [held]", 900, None),
+                                                ("above", "above/x", False, "IOException [above/x]", 0, 900)):
+        started = work / "started.txt"
+        started.unlink(missing_ok=True)
+        (work / gone).mkdir()
+        close = deleted_but_open(work / gone)
+        process = subprocess.Popen([*command, "one", path], cwd=work, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                   stderr=subprocess.STDOUT)
+        try:
+            limit = time.monotonic() + 60
+            while ends and not started.exists() and process.poll() is None and time.monotonic() < limit:
+                time.sleep(0.01)
+            if ends:
+                time.sleep(0.1)
+                close()
+            out = process.communicate(timeout=60)[0].decode("utf-8", "replace").strip()
+        finally:
+            process.kill()
+            process.wait()
+            process.stdout.close()
+            if not ends:
+                close()
+        found = re.fullmatch(re.escape(want) + r" (\d+) (\d+)", out)
+        if process.returncode != 0 or not found:
+            raise RuntimeError(f"{command} creating {path} while {gone} is being deleted returned {process.returncode} and {out!r}, expected {want}")
+        millis, ticks = int(found[1]), int(found[2])
+        if millis < least or most is not None and millis > most:
+            raise RuntimeError(f"{command} creating {path} while {gone} is being deleted took {millis} ms")
+        if gone == "held" and ticks < 5:
+            raise RuntimeError(f"{command}: while createNew waited {millis} ms, another thread stood still ({ticks} steps)")
+
+
+def check_claim(command, work):
+    claim_at_once(command, work)
+    if WINDOWS:
+        claim_deleted(command, work)
+
+
 def check_system(names, crescc, cresc):
     """names: which of cresc, cresi and native to run; cresc is left out if it has not been built."""
     checks = [("reader", READER, check_reader), ("output", OUTPUT, check_output), ("text", TEXT, check_text),
-              ("children", CHILDREN, check_children), ("input", INPUT, check_input)]
+              ("children", CHILDREN, check_children), ("input", INPUT, check_input), ("claim", CLAIM, check_claim)]
     if sys.platform in ("win32", "linux"):  # elsewhere the system's library may stop at TLS 1.2
         checks.append(("tls", TLS, check_tls))
     if WINDOWS:

@@ -887,10 +887,16 @@ impl Interp {
             // R-13.96
             "cres.io.Dir.createNew" => {
                 let path = text(args, 0);
-                match std::fs::create_dir(&path) {
-                    Ok(()) => Ok(Value::Bool(true)),
-                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists || std::fs::symlink_metadata(&path).is_ok() => Ok(Value::Bool(false)),
-                    Err(e) => self.io_error(format!("{path}: {e}"), &path),
+                let mut tries = 1;
+                loop {
+                    match files::create_new(&path) {
+                        Ok(made) => return Ok(Value::Bool(made)),
+                        Err((true, _)) if tries < files::CLAIM_TRIES => {
+                            tries += 1;
+                            self.sleep_nanos(files::CLAIM_PAUSE_NANOS)?;
+                        }
+                        Err((_, e)) => return self.io_error(format!("{path}: {e}"), &path),
+                    }
                 }
             }
             "cres.io.Path.join" => {

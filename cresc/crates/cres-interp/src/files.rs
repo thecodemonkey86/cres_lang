@@ -229,6 +229,49 @@ pub(crate) fn delete(path: &str) -> io::Result<()> {
     }
 }
 
+/// So oft und in diesem Abstand versucht `Dir::createNew` es bei einem Namen, der noch gelöscht wird.
+pub(crate) const CLAIM_TRIES: u32 = 40;
+pub(crate) const CLAIM_PAUSE_NANOS: i64 = 25_000_000;
+
+/// Ein Versuch von `Dir::createNew` (R-13.96): ob das Verzeichnis neu ist. Beim Fehler auch, ob es nur
+/// daran lag, dass Windows gerade löscht, was unter dem Pfad lag.
+pub(crate) fn create_new(path: &str) -> Result<bool, (bool, io::Error)> {
+    match fs::create_dir(path) {
+        Ok(()) => Ok(true),
+        #[cfg(windows)]
+        Err(e) if delete_pending(&e) => Err((!parent_leaving(path), e)),
+        Err(e) if e.kind() == ErrorKind::AlreadyExists || fs::symlink_metadata(path).is_ok() => Ok(false),
+        Err(e) => Err((false, e)),
+    }
+}
+
+/// Meldet `e`, der letzte Systemfehler dieses Threads, einen Namen, den Windows gerade löscht? Die
+/// Nummer ist dieselbe wie ohne Rechte, erst der NTSTATUS unterscheidet beides.
+#[cfg(windows)]
+fn delete_pending(e: &io::Error) -> bool {
+    #[link(name = "ntdll")]
+    extern "system" {
+        fn RtlGetLastNtStatus() -> i32;
+    }
+    const ERROR_ACCESS_DENIED: i32 = 5;
+    const STATUS_DELETE_PENDING: i32 = 0xC000_0056_u32 as i32;
+    // SAFETY: Die Funktion liest nur den letzten Status dieses Threads.
+    e.raw_os_error() == Some(ERROR_ACCESS_DENIED) && unsafe { RtlGetLastNtStatus() } == STATUS_DELETE_PENDING
+}
+
+/// Wird das Verzeichnis über `path` gerade gelöscht? Auch dann meldet das Anlegen darin
+/// `delete_pending`; das Verzeichnis selbst lässt sich nicht mehr öffnen.
+#[cfg(windows)]
+fn parent_leaving(path: &str) -> bool {
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_READ_ATTRIBUTES: u32 = 0x80;
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    let Ok(full) = std::path::absolute(path) else { return false };
+    let Some(parent) = full.parent() else { return false };
+    let opened = OpenOptions::new().access_mode(FILE_READ_ATTRIBUTES).custom_flags(FILE_FLAG_BACKUP_SEMANTICS).open(parent);
+    opened.is_err_and(|e| delete_pending(&e))
+}
+
 /// `Dir::remove` (R-13.103): ein leeres Verzeichnis. Ein Verweis ist keines, auch wenn Windows ihn so
 /// entfernen könnte.
 pub(crate) fn remove_directory(path: &str) -> io::Result<()> {
