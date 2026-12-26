@@ -130,6 +130,8 @@ An diesen Punkten legt die Spezifikation das Verhalten nicht oder widersprüchli
 - **Offen** war, ob [PB-145](#pb-145), [PB-146](#pb-146), [PB-147](#pb-147) und [PB-150](#pb-150) (erfasste Variablen) dazugehören.
 - Alle übrigen Befunde zu nativem Code und `cresi` galten als Einzelfehler.
 
+**Stand am 26.12.2026:** Stufe 1 von M66 ist umgesetzt. Wieder eingesetzt, zeigt der Vergleich 14 der 17 zugeordneten Befunde; die Gründe für [PB-117](#pb-117), [PB-119](#pb-119) und [PB-152](#pb-152) stehen im Umsetzungsplan. Er fand außerdem vier neue Fehler, ein fünfter fiel bei den Mutanten auf; alle sind behoben. Die erfassten Variablen ([PB-145](#pb-145), [PB-146](#pb-146), [PB-147](#pb-147), [PB-150](#pb-150)) gehören nicht zum Ablauf. Stufe 2 folgt nach dem Maßstab des Plans nicht.
+
 ## 3. Übersicht
 
 Jede Nummer führt zum Befund in Abschnitt 4. Die Titel sind hier teils gekürzt.
