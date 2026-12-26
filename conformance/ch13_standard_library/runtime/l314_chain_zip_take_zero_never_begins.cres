@@ -1,0 +1,117 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110, R-13.117, R-13.118
+// Erwartet: Ausgabe "behind: a b = 0\nnegative: a b = 0\nbefore: a b = 0\nstages: a b = 0\ntwo: a b c = 0\nright: a b a.begin a0 = 0\nright skip: a b a.begin a0 = 0\nconcat: a c b = 0\nparts: a c b = 0\npart: a c b b.begin c.begin c0 b0 c1 b1 = 2\ninside: a c b = 0\nflat: a b = 0\nlambda: a b a b = 0\nsorted: a b = 0\ntwice: a b = 0\nall: a b a.begin a0 a1 = 0\npairs: a b b.begin a.begin a0 b0 a1 b1 = 0\nparts sorted: a c b = 0\npart sorted: a c b c.begin c0 c1 b.begin b0 b1 = 2\nfor: a b = 0"; Exit-Code 0
+// Mit take(0) werden alle Quellen ausgewertet, aber begin, done und at keiner Quelle gerufen, auch
+// nicht begin der rechten Seite von zip: take(0) vor oder hinter zip, in ihrem Argument, hinter
+// concat, im Lambda von flatMap und vor einer sammelnden Stufe. Läuft doch eine Schleife (concat),
+// eine sammelnde Stufe davor oder ein Element der linken Seite, wird genau das gelesen.
+class Log {
+public:
+    string text = "";
+    constructor() { }
+
+    void add(string s) mut {
+        text = text + " " + s;
+    }
+
+    void end(string name, i64 r) mut {
+        print(name + ":" + text + " = " + r.toString());
+        text = "";
+    }
+}
+
+class Src {
+    import Iterable<i64, i64>;
+    shared Log log;
+    string name;
+    i64[] items;
+public:
+    constructor(shared Log log, string name, own i64[] items) {
+        this.log = log;
+        this.name = name;
+        this.items = items;
+    }
+
+    i64 begin() {
+        shared Log l = log;
+        l.add(name + ".begin");
+        return 0;
+    }
+
+    bool done(i64 c) { return c >= items.length; }
+
+    i64 next(i64 c) { return c + 1; }
+
+    ref i64 at(i64 c) {
+        shared Log l = log;
+        l.add(name + c.toString());
+        return items[c];
+    }
+}
+
+class Make {
+    shared Log log;
+public:
+    constructor(shared Log log) { this.log = log; }
+
+    // die Auswertung der Quelle selbst
+    Src src(string name) {
+        shared Log l = log;
+        l.add(name);
+        return new Src(l, name, [2, 1]);
+    }
+}
+
+i32 main(string[] args) {
+    shared Log l = new Log();
+    Make m = new Make(l);
+    i64 r = 0;
+    r = m.src("a").seq().zip(m.src("b")).take(0).count();
+    l.end("behind", r);
+    r = m.src("a").seq().zip(m.src("b")).take(-1).count();
+    l.end("negative", r);
+    r = m.src("a").seq().take(0).zip(m.src("b")).count();
+    l.end("before", r);
+    r = m.src("a").seq().zip(m.src("b").seq().filter((i64 x) => x > 0)).take(0).count();
+    l.end("stages", r);
+    r = m.src("a").seq().zip(m.src("b")).zip(m.src("c")).take(0).count();
+    l.end("two", r);
+    // das take der rechten Seite beendet die Kette am ersten Element der linken
+    r = m.src("a").seq().zip(m.src("b").seq().take(0)).count();
+    l.end("right", r);
+    r = m.src("a").seq().zip(m.src("b").seq().skip(1).take(0)).count();
+    l.end("right skip", r);
+    // mehrere Schleifen: b beginnt, wenn eine davon läuft
+    r = m.src("a").seq().concat(m.src("c")).zip(m.src("b")).take(0).count();
+    l.end("concat", r);
+    r = m.src("a").seq().take(0).concat(m.src("c").seq().take(0)).zip(m.src("b")).count();
+    l.end("parts", r);
+    r = m.src("a").seq().take(0).concat(m.src("c")).zip(m.src("b")).count();
+    l.end("part", r);
+    r = m.src("a").seq().concat(m.src("c").seq().zip(m.src("b")).map((i64 x, i64 y) => x + y)).take(0).count();
+    l.end("inside", r);
+    r = m.src("a").seq().take(0).flatMap((i64 x) => [x, x]).zip(m.src("b")).count();
+    l.end("flat", r);
+    r = [1, 2].seq().flatMap((i64 k) => m.src("a").seq().zip(m.src("b")).map((i64 x, i64 y) => x + y).take(0)).count();
+    l.end("lambda", r);
+    // sammelnde Stufen: take(0) davor beendet die Kette, eine davor liest trotzdem alles
+    r = m.src("a").seq().take(0).sorted().zip(m.src("b")).count();
+    l.end("sorted", r);
+    r = m.src("a").seq().take(0).sorted().map((i64 x) => x + 1).reversed().zip(m.src("b")).count();
+    l.end("twice", r);
+    r = m.src("a").seq().map((i64 x) => x + 1).sorted().zip(m.src("b")).take(0).count();
+    l.end("all", r);
+    r = m.src("a").seq().zip(m.src("b")).reversed().take(0).count();
+    l.end("pairs", r);
+    r = m.src("a").seq().take(0).concat(m.src("c").seq().take(0)).sorted().zip(m.src("b")).count();
+    l.end("parts sorted", r);
+    r = m.src("a").seq().take(0).concat(m.src("c")).sorted().zip(m.src("b")).count();
+    l.end("part sorted", r);
+    // for
+    i64 n = 0;
+    for ((i64 x, i64 y) : m.src("a").seq().zip(m.src("b")).take(0)) {
+        n += x + y;
+    }
+    l.end("for", n);
+    return 0;
+}

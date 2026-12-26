@@ -130,6 +130,8 @@ public:
     // Schleife, in deren Rumpf take steht (-1: im gemeinsamen Rumpf nach concat)
     i64 home = -1;
     i64[] loops = [];
+    // Vorlage des Zustands, in dem er steht (SeqSeg.preSlot)
+    i64 level = -1;
 
     constructor(string name) {
         this.name = name;
@@ -150,6 +152,30 @@ public:
     Node zipPre = new Node("block", "", 0, 0);
 
     constructor() { }
+}
+
+// Cursor der rechten Seite von zip über einer Klasse mit Iterable (R-13.9): begin läuft hinter allen
+// Argumenten und nur, wenn kein take(0) die Kette vorher beendet (R-13.110)
+class ZipBegin {
+public:
+    // gebundene Quelle, Cursor und Stelle des angenommenen Elements (leer: ohne)
+    string z;
+    string idx;
+    string pos = "";
+    // Merker des eigenen take der rechten Seite (leer: ohne)
+    string stop = "";
+    // Schleifen, deren Elemente zip erreichen, und sein Abschnitt (nur bei mehreren Schleifen)
+    i64[] loops = [];
+    i64 seg = 0;
+    i32 line;
+    i32 col;
+
+    constructor(string z, string idx, i32 line, i32 col) {
+        this.z = z;
+        this.idx = idx;
+        this.line = line;
+        this.col = col;
+    }
 }
 
 // M65: Ein Stück der Kette (Quelle oder Argument) in der Reihenfolge des Textes. bits sagt, was seine
@@ -586,6 +612,10 @@ private:
     // Zustand der rechten Seiten von zip (Stelle, Zustand ihrer Stufen, ohne ordered auch Quelle und
     // Argumente): vor der Schleife, nach dem übrigen Zustand
     Node zipPre = new Node("block", "", 0, 0);
+    // Cursor der rechten Seiten von zip, die noch zu beginnen sind (beginZips)
+    ZipBegin[] zipBegins = [];
+    // Merker: Ein take(0) in einem Abschnitt davor hat die Kette beendet (leer: keines)
+    string cut = "";
     // der Abschnitt vor einer sammelnden Stufe hat eine Quelle, die bis zum Ende der Kette
     // geliehen bleibt (mit flatMap oder concat; sonst wantLine)
     bool keepSrc = false;
@@ -1297,6 +1327,11 @@ private:
         parts = p0;
         partsOwned = o0;
         zipPre = blk();
+        ZipBegin[] zb0 = [];
+        zipBegins = zb0;
+        if (bufIn == null) {
+            cut = "";
+        }
         PosPart[] pp0 = [];
         posParts = pp0;
         posLoop = null;
@@ -1979,6 +2014,7 @@ private:
         Node b = replace(mut body, blk());
         if (stop == "") {
             Desugar::moveKids(mut zipPre, mut pre);
+            beginZips();
             return makeLoopRaw(mut c, b);
         }
         // nach take: am Ende des Durchlaufs abbrechen
@@ -1993,8 +2029,121 @@ private:
             bindSrc(mut c);
         }
         Desugar::moveKids(mut zipPre, mut pre);
+        beginZips();
         Node loop = makeLoopRaw(mut c, b);
         return ifs(not(name(stop)), blk1(loop), null);
+    }
+
+    // Beginnt die rechten Seiten von zip hinter dem übrigen Zustand, je Abschnitt in der Reihenfolge des
+    // Textes
+    void beginZips() mut {
+        ZipBegin[] none = [];
+        ZipBegin[] zs = replace(mut zipBegins, none);
+        i64 n = general ? segs.length : 1;
+        for (i64 si = 0; si < n; si++) {
+            beginSeg(zs, si);
+        }
+    }
+
+    // var i = z.begin(); bzw., wenn ein take(0) die Kette vorher beenden kann,
+    // var i; if (!Merker) { i = z.begin(); }
+    void beginSeg(ZipBegin[] zs, i64 si) mut {
+        i64 level = general ? segs[si].preSlot : -1;
+        i32 l0 = line;
+        i32 c0 = col;
+        for (ZipBegin zb : zs) {
+            if (zb.seg != si) {
+                continue;
+            }
+            line = zb.line;
+            col = zb.col;
+            Node[] args = [];
+            Node call = methodCall(name(zb.z), "begin", args);
+            Node? skip = cutOff(zb.loops, level);
+            if (zb.stop != "") {
+                skip = skip != null ? bin("||", skip, name(zb.stop)) : name(zb.stop);
+            }
+            Node add = blk();
+            if (skip == null) {
+                add.add(local(nn("var", ""), zb.idx, call));
+                if (zb.pos != "") {
+                    add.add(local(nn("var", ""), zb.pos, name(zb.idx)));
+                }
+            } else {
+                add.add(late(zb.idx));
+                add.add(ifs(not(skip), blk1(assign(name(zb.idx), call)), null));
+                if (zb.pos != "") {
+                    add.add(late(zb.pos));
+                }
+            }
+            if (level < 0) {
+                Desugar::moveKids(mut add, mut pre);
+            } else {
+                Desugar::moveKids(mut add, mut slots[level]);
+            }
+        }
+        line = l0;
+        col = c0;
+    }
+
+    // Bedingung nach den Argumenten: Ein take(0) schließt alle Schleifen aus ls aus. Merker von take
+    // sind dort nur mit n <= 0 gesetzt. null, wenn eine der Schleifen in jedem Fall läuft
+    Node? cutOff(i64[] ls, i64 level) {
+        if (!general) {
+            string[] ns = [];
+            if (stop != "") {
+                ns.push(stop);
+            }
+            if (cut != "") {
+                ns.push(cut);
+            }
+            if (ns.length == 0) {
+                return null;
+            }
+            return orOf(ns);
+        }
+        Node? all = null;
+        string[] seen = [];
+        for (i64 l : ls) {
+            string[] ns = [];
+            string k = "";
+            // die erste Schleife liest nach einer sammelnden Stufe aus deren Puffern
+            if (l == 0 && cut != "") {
+                ns.push(cut);
+                k = cut;
+            }
+            for (SeqFlag f : flags) {
+                if (f.deferred && f.level == level && f.loops.contains(l)) {
+                    ns.push(f.name);
+                    k += " " + f.name;
+                }
+            }
+            if (ns.length == 0) {
+                return null;
+            }
+            if (seen.contains(k)) {
+                continue;
+            }
+            seen.push(k);
+            Node x = orOf(ns);
+            all = all != null ? bin("&&", all, x) : x;
+        }
+        return all;
+    }
+
+    // Schleifen des laufenden Abschnitts, die nicht in einem flatMap darin stehen
+    i64[] feeding() {
+        i64[] out = [];
+        if (!general) {
+            return out;
+        }
+        i64 si = segStack[segStack.length - 1];
+        for (i64 l : segs[si].loops) {
+            if (segs[loops[l].seg].preSlot == segs[si].preSlot) {
+                out.push(l);
+            }
+        }
+        return out;
     }
 
     // Hat die Quelle der Kette eine Wirkung?
@@ -2607,6 +2756,7 @@ private:
         SeqFlag f = new SeqFlag(n);
         f.deferred = deferred;
         f.home = home;
+        f.level = segs[si].preSlot;
         for (i64 l : segs[si].loops) {
             f.loops.push(l);
         }
@@ -2775,6 +2925,7 @@ private:
                 Desugar::moveKids(mut zp, mut slots[ps]);
             }
         }
+        beginZips();
         return fillNode(root);
     }
 
@@ -3294,6 +3445,15 @@ private:
         SeqStage[] rest = [];
         SeqStage[] s0 = [];
         SeqStage[] stages = replace(mut c.stages, s0);
+        // letzte Stelle von zip über einer Klasse mit Iterable: ein take(0) in einem Abschnitt davor
+        // beendet die Kette auch für ihre Quelle
+        i64 lastZip = -1;
+        for (i64 i = 0; i < stages.length; i++) {
+            if (stages[i].name == "zip" && fb.contains(Desugar::key("c", stages[i].line, stages[i].col))) {
+                lastZip = i;
+            }
+        }
+        cut = "";
         for (i64 i = 0; i < stages.length; i++) {
             SeqStage s = replace(mut stages[i], new SeqStage(""));
             if (!Desugar::isCollecting(s.name)) {
@@ -3310,7 +3470,7 @@ private:
             }
             SeqStage[] e0 = [];
             cur.stages = replace(mut rest, e0);
-            BufSrc b = section(replace(mut cur, new SeqChain()), take(mut buf), s, mut thens, mut out);
+            BufSrc b = section(replace(mut cur, new SeqChain()), take(mut buf), s, mut thens, i < lastZip, mut out);
             cur.range.push(lit("int", "0"));
             cur.range.push(name(b.count));
             // chunked und windowed laufen über die Anfangsstellen der Stücke
@@ -3330,8 +3490,9 @@ private:
         return cur;
     }
 
-    // Ein Abschnitt bis zur sammelnden Stufe st: Schleife, Ablegen, Sortieren
-    BufSrc section(own SeqChain c, own BufSrc? inbuf, own SeqStage st, mut SeqStage[] thens, mut Node out) mut {
+    // Ein Abschnitt bis zur sammelnden Stufe st: Schleife, Ablegen, Sortieren; mit wantCut hält cut
+    // danach fest, ob take(0) die Kette beendet hat
+    BufSrc section(own SeqChain c, own BufSrc? inbuf, own SeqStage st, mut SeqStage[] thens, bool wantCut, mut Node out) mut {
         string op = st.name;
         i32 sl = st.line;
         i32 sc = st.col;
@@ -3446,6 +3607,12 @@ private:
         line = sl;
         col = sc;
         keepSrc = false;
+        Node? off = wantCut ? cutOff(feeding(), -1) : null;
+        cut = "";
+        if (off != null) {
+            cut = fresh("cut");
+            pre.add(local(primType("bool"), cut, off));
+        }
         Desugar::moveKids(mut pre, mut out);
         out.add(loop);
         Desugar::moveKids(mut post, mut out);
@@ -4109,22 +4276,30 @@ private:
                 Node[] none = [];
                 pre.add(local(nn("var", ""), zs.chars, methodCall(name(zs.z), "chars", none)));
             }
+            bool begins = from == null && zs.kind == "c";
             if (from != null) {
                 Node into = blk();
                 zs.idx = seekStart(zs.z, from, mut into);
                 addArgs(mut into);
             } else {
                 zs.idx = fresh("zi");
-                if (zs.kind == "c") {
-                    Node[] none = [];
-                    pre.add(local(nn("var", ""), zs.idx, methodCall(name(zs.z), "begin", none)));
-                } else {
+                if (!begins) {
                     pre.add(local(primType("i64"), zs.idx, lit("int", "0")));
                 }
             }
             if (hasStages && (zs.kind == "v" || zs.kind == "c")) {
                 zs.pos = fresh("zp");
-                pre.add(local(nn("var", ""), zs.pos, name(zs.idx)));
+                if (!begins) {
+                    pre.add(local(nn("var", ""), zs.pos, name(zs.idx)));
+                }
+            }
+            if (begins) {
+                ZipBegin zb = new ZipBegin(zs.z, zs.idx, line, col);
+                zb.pos = zs.pos;
+                zb.stop = zstop;
+                zb.loops = feeding();
+                zb.seg = general ? segStack[segStack.length - 1] : 0;
+                zipBegins.push(zb);
             }
         }
         if (zstop != "") {

@@ -101,6 +101,8 @@ pub fn chains_with(unit: &mut CompilationUnit, fb: &HashSet<String>) -> ChainInf
         root: Vec::new(),
         parts: Vec::new(),
         zip_pre: Vec::new(),
+        zip_begins: Vec::new(),
+        cut: String::new(),
         keep_src: false,
         zip_mode: false,
         zend: String::new(),
@@ -626,6 +628,10 @@ struct Desugar {
     /// Zustand der rechten Seiten von zip (Stelle, Zustand ihrer Stufen, ohne ordered auch Quelle
     /// und Argumente): vor der Schleife, nach dem übrigen Zustand
     zip_pre: Vec<Stmt>,
+    /// Cursor der rechten Seiten von zip, die noch zu beginnen sind (begin_zips)
+    zip_begins: Vec<ZipBegin>,
+    /// Merker: Ein take(0) in einem Abschnitt davor hat die Kette beendet (leer: keines)
+    cut: String,
     /// der Abschnitt vor einer sammelnden Stufe hat eine Quelle, die bis zum Ende der Kette
     /// geliehen bleibt (mit flatMap oder concat; sonst want_pos)
     keep_src: bool,
@@ -1292,6 +1298,10 @@ impl Desugar {
         self.need_scope = false;
         self.parts = Vec::new();
         self.zip_pre = Vec::new();
+        self.zip_begins = Vec::new();
+        if self.buf_in.is_none() {
+            self.cut = String::new();
+        }
         self.pos_parts = Vec::new();
         self.pos_loop = None;
         let want = self.want_pos.take();
@@ -2248,6 +2258,7 @@ impl Desugar {
         }
         if self.stop.is_empty() {
             self.pre.append(&mut self.zip_pre);
+            self.begin_zips();
             return self.make_loop_raw(c);
         }
         // nach take: am Ende des Durchlaufs abbrechen
@@ -2267,11 +2278,98 @@ impl Desugar {
             self.bind_src(c);
         }
         self.pre.append(&mut self.zip_pre);
+        self.begin_zips();
         let lp = self.make_loop_raw(c);
         let n = self.name(&stop);
         let cnd = self.not(n);
         let bl = self.block1(lp);
         self.ifs(cnd, bl, None)
+    }
+
+    /// Beginnt die rechten Seiten von zip hinter dem übrigen Zustand, je Abschnitt in der
+    /// Reihenfolge des Textes: `var i = z.begin();` bzw., wenn ein take(0) die Kette vorher beenden
+    /// kann, `var i; if (!Merker) { i = z.begin(); }`
+    fn begin_zips(&mut self) {
+        let mut zs = std::mem::take(&mut self.zip_begins);
+        zs.sort_by_key(|zb| zb.seg);
+        for zb in zs {
+            let level = if self.general { self.segs[zb.seg].pre_slot } else { None };
+            let saved = std::mem::replace(&mut self.at, zb.at);
+            let zn = self.name(&zb.z);
+            let call = self.method_call(zn, "begin", Vec::new());
+            let mut skip = self.cut_off(&zb.loops, level);
+            if !zb.stop.is_empty() {
+                let n = self.name(&zb.stop);
+                skip = Some(match skip {
+                    Some(x) => self.bin(BinaryOp::Or, x, n),
+                    None => n,
+                });
+            }
+            let mut add = Vec::new();
+            if let Some(x) = skip {
+                add.push(self.late(&zb.idx));
+                let cnd = self.not(x);
+                let i = self.name(&zb.idx);
+                let a = self.assign(i, call);
+                let bl = self.block1(a);
+                add.push(self.ifs(cnd, bl, None));
+                if !zb.pos.is_empty() {
+                    add.push(self.late(&zb.pos));
+                }
+            } else {
+                add.push(self.local_var(&zb.idx, call));
+                if !zb.pos.is_empty() {
+                    let i = self.name(&zb.idx);
+                    add.push(self.local_var(&zb.pos, i));
+                }
+            }
+            match level {
+                None => self.pre.append(&mut add),
+                Some(ps) => self.slots[ps].append(&mut add),
+            }
+            self.at = saved;
+        }
+    }
+
+    /// Bedingung nach den Argumenten: Ein take(0) schließt alle Schleifen aus `ls` aus. Merker von
+    /// take sind dort nur mit n <= 0 gesetzt. `None`, wenn eine der Schleifen in jedem Fall läuft
+    fn cut_off(&mut self, ls: &[usize], level: Option<usize>) -> Option<Expr> {
+        if !self.general {
+            let ns: Vec<String> = [&self.stop, &self.cut].into_iter().filter(|n| !n.is_empty()).cloned().collect();
+            return if ns.is_empty() { None } else { Some(self.or_of(&ns)) };
+        }
+        let mut all = None;
+        let mut seen: Vec<Vec<String>> = Vec::new();
+        for l in ls {
+            let mut ns = Vec::new();
+            // die erste Schleife liest nach einer sammelnden Stufe aus deren Puffern
+            if *l == 0 && !self.cut.is_empty() {
+                ns.push(self.cut.clone());
+            }
+            ns.extend(self.flags.iter().filter(|f| f.deferred && f.level == level && f.loops.contains(l)).map(|f| f.name.clone()));
+            if ns.is_empty() {
+                return None;
+            }
+            if seen.contains(&ns) {
+                continue;
+            }
+            let x = self.or_of(&ns);
+            seen.push(ns);
+            all = Some(match all {
+                Some(a) => self.bin(BinaryOp::And, a, x),
+                None => x,
+            });
+        }
+        all
+    }
+
+    /// Schleifen des laufenden Abschnitts, die nicht in einem flatMap darin stehen
+    fn feeding(&self) -> Vec<usize> {
+        if !self.general {
+            return Vec::new();
+        }
+        let s = &self.segs[*self.seg_stack.last().unwrap()];
+        s.loops.iter().copied().filter(|l| self.segs[self.loops[*l].seg].pre_slot == s.pre_slot).collect()
     }
 
     /// Bindet die Quelle der Kette als `$seqsN`; die Schleife läuft über die Bindung
@@ -2634,7 +2732,8 @@ impl Desugar {
         }
         let n = self.fresh();
         let loops = self.segs[si].loops.clone();
-        self.flags.push(Flag { name: n.clone(), deferred, home, loops });
+        let level = self.segs[si].pre_slot;
+        self.flags.push(Flag { name: n.clone(), deferred, home, loops, level });
         let f = self.lit(Literal::Bool(false));
         let d = self.local_prim(Primitive::Bool, &n, f);
         self.pre.push(d);
@@ -2668,7 +2767,7 @@ impl Desugar {
             let f = self.break_var();
             let si = *self.seg_stack.last().unwrap();
             let loops = self.segs[si].loops.clone();
-            self.flags.push(Flag { name: f.clone(), deferred: false, home: -1, loops });
+            self.flags.push(Flag { name: f.clone(), deferred: false, home: -1, loops, level: None });
             let at = self.at;
             for x in &mut inner.stmts {
                 self.mark_breaks(x, &f);
@@ -2745,6 +2844,7 @@ impl Desugar {
                 Some(ps) => self.slots[ps].append(&mut zp),
             }
         }
+        self.begin_zips();
         let root = std::mem::take(&mut self.root);
         let stmts = self.fill(root);
         let b = self.block(stmts);
@@ -3265,8 +3365,12 @@ impl Desugar {
         let mut out = Vec::new();
         let mut buf: Option<BufSrc> = None;
         let mut rest = Vec::new();
-        let mut it = stages.into_iter().peekable();
-        while let Some(s) = it.next() {
+        // letzte Stelle von zip über einer Klasse mit Iterable: ein take(0) in einem Abschnitt davor
+        // beendet die Kette auch für ihre Quelle
+        let last_zip = stages.iter().rposition(|s| s.name == "zip" && self.fb.contains(&key('c', s.at)));
+        self.cut = String::new();
+        let mut it = stages.into_iter().enumerate().peekable();
+        while let Some((i, s)) = it.next() {
             if !is_collecting(&s.name) {
                 rest.push(s);
                 continue;
@@ -3274,12 +3378,12 @@ impl Desugar {
             // M49 (R-13.127): thenBy direkt hinter sortedBy gehört zu dessen Stufe
             let mut thens = Vec::new();
             if s.name == "sortedBy" || s.name == "sortedByDescending" {
-                while it.peek().is_some_and(|x| is_then(&x.name)) {
-                    thens.push(it.next().unwrap());
+                while it.peek().is_some_and(|(_, x)| is_then(&x.name)) {
+                    thens.push(it.next().unwrap().1);
                 }
             }
             cur.stages = std::mem::take(&mut rest);
-            let (mut stmts, b) = self.section(cur, buf.take(), s, thens);
+            let (mut stmts, b) = self.section(cur, buf.take(), s, thens, last_zip.is_some_and(|z| i < z));
             out.append(&mut stmts);
             cur = Chain::default();
             let (z, n) = (self.lit(Literal::Int("0".into())), self.name(&b.count));
@@ -3300,8 +3404,9 @@ impl Desugar {
         (out, cur)
     }
 
-    /// Ein Abschnitt bis zur sammelnden Stufe st: Schleife, Ablegen, Sortieren
-    fn section(&mut self, mut c: Chain, inbuf: Option<BufSrc>, st: Stage, thens: Vec<Stage>) -> (Vec<Stmt>, BufSrc) {
+    /// Ein Abschnitt bis zur sammelnden Stufe st: Schleife, Ablegen, Sortieren; mit want_cut hält
+    /// cut danach fest, ob take(0) die Kette beendet hat
+    fn section(&mut self, mut c: Chain, inbuf: Option<BufSrc>, st: Stage, thens: Vec<Stage>, want_cut: bool) -> (Vec<Stmt>, BufSrc) {
         let op = st.name.clone();
         let at = st.at;
         let chunk = op == "chunked" || op == "windowed";
@@ -3396,6 +3501,18 @@ impl Desugar {
         let lp = self.make_loop(&mut c);
         self.at = stage;
         self.keep_src = false;
+        let off = if want_cut {
+            let ls = self.feeding();
+            self.cut_off(&ls, None)
+        } else {
+            None
+        };
+        self.cut = String::new();
+        if let Some(x) = off {
+            self.cut = self.fresh();
+            let d = self.local_prim(Primitive::Bool, &self.cut.clone(), x);
+            self.pre.push(d);
+        }
         let mut out = std::mem::take(&mut self.pre);
         out.push(lp);
         out.append(&mut self.post);
@@ -3985,27 +4102,33 @@ impl Desugar {
                 let d = self.local_var(&zs.chars.clone(), ch);
                 self.pre.push(d);
             }
+            let mut begins = false;
             if let Some(k) = from {
                 let mut into = std::mem::take(self.arg_list());
                 zs.idx = self.seek_start(&zs.z, k, &mut into);
                 *self.arg_list() = into;
             } else {
                 zs.idx = self.fresh();
-                let d = if zs.kind == 'c' {
-                    let zn = self.name(&zs.z);
-                    let init = self.method_call(zn, "begin", Vec::new());
-                    self.local_var(&zs.idx, init)
-                } else {
+                begins = zs.kind == 'c';
+                if !begins {
                     let zero = self.lit(Literal::Int("0".into()));
-                    self.local_prim(Primitive::I64, &zs.idx, zero)
-                };
-                self.pre.push(d);
+                    let d = self.local_prim(Primitive::I64, &zs.idx, zero);
+                    self.pre.push(d);
+                }
             }
             if has_stages && (zs.kind == 'v' || zs.kind == 'c') {
                 zs.pos = self.fresh();
-                let i = self.name(&zs.idx.clone());
-                let d = self.local_var(&zs.pos.clone(), i);
-                self.pre.push(d);
+                if !begins {
+                    let i = self.name(&zs.idx.clone());
+                    let d = self.local_var(&zs.pos.clone(), i);
+                    self.pre.push(d);
+                }
+            }
+            if begins {
+                let loops = self.feeding();
+                let seg = if self.general { *self.seg_stack.last().unwrap() } else { 0 };
+                let zb = ZipBegin { z: zs.z.clone(), idx: zs.idx.clone(), pos: zs.pos.clone(), stop: self.zstop.clone(), loops, seg, at: self.at };
+                self.zip_begins.push(zb);
             }
         }
         if !self.zstop.is_empty() {
@@ -4421,6 +4544,23 @@ struct Flag {
     /// Schleife, in deren Rumpf take steht (-1: im gemeinsamen Rumpf nach concat)
     home: i64,
     loops: Vec<usize>,
+    /// Vorlage des Zustands, in dem er steht (Seg::pre_slot)
+    level: Option<usize>,
+}
+
+/// Cursor der rechten Seite von zip über einer Klasse mit Iterable (R-13.9): begin läuft hinter
+/// allen Argumenten und nur, wenn kein take(0) die Kette vorher beendet (R-13.110)
+struct ZipBegin {
+    /// gebundene Quelle, Cursor und Stelle des angenommenen Elements (leer: ohne)
+    z: String,
+    idx: String,
+    pos: String,
+    /// Merker des eigenen take der rechten Seite (leer: ohne)
+    stop: String,
+    /// Schleifen, deren Elemente zip erreichen, und sein Abschnitt (nur bei mehreren Schleifen)
+    loops: Vec<usize>,
+    seg: usize,
+    at: Span,
 }
 
 /// Abschnitt einer Kette: die Kette selbst, die Kette im Lambda von flatMap, das Argument von

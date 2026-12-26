@@ -1,0 +1,101 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110, R-13.111, R-13.117, R-13.9
+// Erwartet: Ausgabe "begin+0+1-0+2-1-2=3p,1q\nbegin+0+1-0+2-1+3-2-3=3q,1r\nbegin+0+1+2-0-1-2=1q,3p\nbegin+0+1-0+2-1+3-2-3=3p,1q,3r\nbegin+0+1-0+2-1+3-2-3=1q,3r\nbegin+0+1-0+2-1-2begin+0+1-0+2-1-2=5p,5q,6p,6q\nbegin+0+1-0+2-1-2=3q\nnone\n=\n=\n=\n=\n=\n=\n="; Exit-Code 0
+// Erlaubt take ein Element, beginnt die rechte Seite von zip genau einmal, vor der linken; ihr Cursor
+// ist hier ein Objekt, und jeder Cursor wird genau einmal freigegeben, auch wenn take erst zur Laufzeit
+// kein Element zulässt, das Element der rechten Seite eine sammelnde Stufe übersteht oder die Kette mit
+// break endet.
+class Log {
+public:
+    string text = "";
+    constructor() { }
+
+    void add(string s) mut {
+        text = text + s;
+    }
+
+    void end(string r) mut {
+        print(text + "=" + r);
+        text = "";
+    }
+}
+
+class Cur {
+    shared Log log;
+public:
+    i64 i;
+    constructor(shared Log log, i64 i) {
+        this.log = log;
+        this.i = i;
+        log.add("+" + i.toString());
+    }
+    destructor() { log.add("-" + i.toString()); }
+}
+
+class Item {
+public:
+    string s;
+    constructor(string s) { this.s = s; }
+}
+
+class Items {
+    import Iterable<Item, shared Cur>;
+    shared Log log;
+    Item[] items = [];
+public:
+    constructor(shared Log log) {
+        this.log = log;
+        for (string s : ["p", "q", "r"]) {
+            items.push(new Item(s));
+        }
+    }
+
+    shared Cur begin() {
+        shared Log l = log;
+        l.add("begin");
+        return new Cur(l, 0);
+    }
+
+    bool done(shared Cur c) { return c.i >= items.length; }
+
+    shared Cur next(shared Cur c) { return new Cur(log, c.i + 1); }
+
+    ref Item at(shared Cur c) { return items[c.i]; }
+}
+
+class Run {
+public:
+    static void with(shared Log l, Items it, i64 n) {
+        i64[] v = [3, 1, 2];
+        string s = "";
+        s = v.seq().zip(it).take(n).map((i64 x, Item i) => x.toString() + i.s).join(",");
+        l.end(s);
+        s = v.seq().zip(it.seq().filter((Item i) => i.s != "p").take(n)).map((i64 x, Item i) => x.toString() + i.s).join(",");
+        l.end(s);
+        s = v.seq().zip(it.seq().take(n)).sortedBy((i64 x, Item i) => x).map((i64 x, Item i) => x.toString() + i.s).join(",");
+        l.end(s);
+        s = v.seq().take(n).concat(v.seq().take(n)).zip(it).map((i64 x, Item i) => x.toString() + i.s).join(",");
+        l.end(s);
+        s = v.seq().take(n).sorted().zip(it.seq().skip(1)).map((i64 x, Item i) => x.toString() + i.s).join(",");
+        l.end(s);
+        s = [5, 6].seq().flatMap((i64 k) => v.seq().zip(it.seq().take(n)).map((i64 x, Item i) => k.toString() + i.s)).join(",");
+        l.end(s);
+        s = "";
+        for ((i64 x, Item i) : v.seq().zip(it.seq().skipWhile((Item i) => i.s == "p")).take(n)) {
+            s += x.toString() + i.s;
+            if (x == 3) {
+                break;
+            }
+        }
+        l.end(s);
+    }
+}
+
+i32 main(string[] args) {
+    shared Log l = new Log();
+    Items it = new Items(l);
+    Run::with(l, it, 2);
+    print("none");
+    Run::with(l, it, 0);
+    return 0;
+}
