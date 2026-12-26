@@ -31,12 +31,14 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 NAME = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
 WORD = re.compile(r"\b[A-Za-z_][A-Za-z_0-9]*\b")
 ALLOWED_ERRORS = (-32803, -32602, -32601)
 SLOW = 15.0     # Sekunden für eine Anfrage an den inkrementellen Server (mal CRES_CHECK_TIME_SCALE)
+RUN = 10.0      # Sekunden für ein Programm vor dem Umbenennen; längere Programme laufen nicht mit
 SLOW_RENAME = 45.0  # Umbenennen prüft das Projekt bis zu zweimal ganz neu; in der CI teilen sich viele Server die Kerne
 
 # Gewichte der Anfragen (Summe beliebig). Anfragen an einer Stelle bekommen eine Position auf
@@ -167,7 +169,6 @@ class Oracles:
 
     def ask(self, method, params, compare=True):
         """Antwort des inkrementellen Servers; mit compare auch die des vollen, beide gleich."""
-        import time
         fast, full = self.seq.fast, self.seq.full
         begin = time.monotonic()
         a = fast.request(method, params)
@@ -226,14 +227,16 @@ class Oracles:
                 rows.append((Path(m[2]).name, int(m[3]), m[5]))
         return sorted(rows)
 
-    def run_interp(self, texts):
+    def run_interp(self, texts, limit):
+        """Führt das Programm mit cresi aus: Exit-Code, Ausgabe, Fehlerausgabe; None, wenn es nach limit
+        Sekunden noch läuft."""
         prog = self.project_copy(texts)
         # each run in an empty directory of its own: programs that create files (chapter 13)
         # would otherwise see those of the run before the rename
         work = Path(tempfile.mkdtemp(dir=self.scratch, prefix="run_"))
         try:
             p = subprocess.run([str(self.crescc), "run", "--interp", str(prog)], cwd=work, input=b"",
-                               capture_output=True, timeout=10)
+                               capture_output=True, timeout=limit)
         except subprocess.TimeoutExpired:
             return None
         finally:
@@ -357,14 +360,22 @@ class Oracles:
                                f"  before: {d0[:8]}\n  after:  {d1[:8]}")
         if d0 or not self.seq.runnable:
             return
-        r0 = self.run_interp(self.seq.texts)
+        start = time.monotonic()
+        r0 = self.run_interp(self.seq.texts, RUN)
+        took = time.monotonic() - start
         if r0 is None or (old and re.search(r"\b" + re.escape(old) + r"\b", r0[1] + r0[2])):
             return
         self.note("rename/run")
-        r1 = self.run_interp(texts)
-        if r1 is None or (r0[0], r0[1]) != (r1[0], r1[1]):
+        # the machine is shared: a program that just fits the limit before the rename may take longer
+        # after it. Only one that takes many times as long hangs because of the rename
+        limit = max(30.0, 10 * took)
+        r1 = self.run_interp(texts, limit)
+        if r1 is None:
+            raise self.finding(f"rename of {old} at {pos} to {new}: cresi still runs after {limit:.0f} s "
+                               f"(before the rename: {took:.1f} s)")
+        if (r0[0], r0[1]) != (r1[0], r1[1]):
             raise self.finding(f"rename of {old} at {pos} to {new}: cresi prints differently:\n"
-                               f"  before: {r0[0]} {r0[1][-400:]!r}\n  after:  {None if r1 is None else (r1[0], r1[1][-400:])!r}")
+                               f"  before: {r0[0]} {r0[1][-400:]!r}\n  after:  {r1[0]} {r1[1][-400:]!r}")
 
     # ------------------------------------------------------------------ formatting
 
@@ -708,7 +719,6 @@ def probe_d(crescc, out_dir, only=None):
     import json
     import sys
     import tempfile
-    import time
     here = Path(__file__).resolve()
     root = here.parents[2]
     sys.path.insert(0, str(here.parent))
