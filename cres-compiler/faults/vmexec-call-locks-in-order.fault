@@ -6,6 +6,7 @@ tests: ch05_ownership/runtime/l197_call_locks_end_before_values
 shows: output
 tool: forms
 cause: When an argument threw, the locks of the call and its finished arguments ended together in reverse order; the destructor of an argument found the lock of an earlier one.
+note: The fault put back here ends the locks of the call after its finished arguments.
 
 --- cres-compiler/interp/src/compiler/interp/VmExec.cres
 <<<<
@@ -20,9 +21,22 @@ cause: When an argument threw, the locks of the call and its finished arguments 
                 if (fn.rAct[k] == Va::UNLOCK && fn.rArg[k] >= Va::CALLLOCK && !pending.abort && s <= pc && (e < 0 || pc < e) && s >= from) {
 >>>>
 <<<<
-                if (fn.rAct[k] == Va::UNLOCK && fn.rArg[k] >= Va::CALLLOCK) {
-                    continue;
+            if (fi > home) {
+                pop(mut it);
+            }
+        }
+        return pending;
 ====
-                if (fn.rAct[k] == Va::UNLOCK && fn.rArg[k] < 0) {
-                    continue;
+            for (i64 k = fn.rStart.length - 1; k >= 0; k--) {
+                i64 s = fn.rStart[k];
+                i64 e = fn.rEnd[k];
+                if (fn.rAct[k] == Va::UNLOCK && fn.rArg[k] >= Va::CALLLOCK && !pending.abort && s <= pc && (e < 0 || pc < e) && s >= from) {
+                    cleanup(mut it, Va::UNLOCK, fb + fn.rReg[k], fn.rArg[k]);
+                }
+            }
+            if (fi > home) {
+                pop(mut it);
+            }
+        }
+        return pending;
 >>>>

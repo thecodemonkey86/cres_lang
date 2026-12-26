@@ -22,7 +22,7 @@ Every file cres-compiler/faults/ID.fault describes a fault of CGen (native code)
     old text (exactly once in the file)
     ====
     new text
-    >>>>
+    >>>>                                    more blocks for the same file may follow
 
 `shows` says what makes the fault visible on its own tests: wrong output, a report of a
 sanitizer, a release build with MSVC, invalid C (build), or nothing (`none`: the fault can no
@@ -141,10 +141,11 @@ def parse(path):
     if rest:
         for block in ("--- " + rest).split("\n--- ")[0:]:
             block = block[4:] if block.startswith("--- ") else block
-            m = re.match(r"(.*?)\n<<<<\n(.*?)\n====\n(.*?)\n?>>>>", block, re.S)
-            if not m:
+            target = block.partition("\n")[0].strip()
+            edits = re.findall(r"\n<<<<\n(.*?)\n====\n(.*?)\n?>>>>", block, re.S)
+            if not edits or len(edits) != block.count("\n<<<<\n"):
                 raise SystemExit(f"{path}: cannot read edit block")
-            f["edits"].append((m.group(1).strip(), m.group(2), m.group(3)))
+            f["edits"] += [(target, old, new) for old, new in edits]
     return f
 
 
