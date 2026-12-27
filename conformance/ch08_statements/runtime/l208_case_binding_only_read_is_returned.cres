@@ -1,0 +1,89 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.24, R-5.23
+// Aussage: R-8.24/i
+// Erwartet: Ausgabe "7\n8 10\n1 5 4"; Exit-Code 0
+// Nur eine Bindung, die der Zweig selbst setzt, wird zur Kopie. Lesen (Argument, ref, for, Auswahl), Schreiben
+// hinter einem shared-Verweis und das Setzen anderer Variablen lassen sie einen Borrow, den die Methode als ref
+// zurückgeben darf.
+using cres.core.Iterable;
+
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class L {
+    import Iterable<i64, i64>;
+    i64[] v = [3, 4];
+public:
+    constructor() {}
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= v.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { return v[c]; }
+}
+
+enum E {
+    One((shared Box, i64) x),
+    Two((shared Box, i64) x, i64 k),
+    Three((shared L, i64) l, (shared Box, i64) x),
+}
+
+class K {
+    E e;
+    (shared Box, i64) other;
+    (shared L, i64) none = (new L(), 0);
+public:
+    constructor(own E e) {
+        this.e = e;
+        other = (new Box(6), 7);
+    }
+    static i64 read((shared Box, i64) x) { return x.1; }
+    ref (shared L, i64) list() {
+        switch (e) {
+            case E::Three(l, x):
+                i64 sum = 0;
+                for (i64 y : l.0) {
+                    sum += y;
+                }
+                print(sum.toString());
+                return l;
+            default: return none;
+        }
+    }
+    ref (shared Box, i64) pick(i64[] list) {
+        (i64, i64) t = (0, 0);
+        i64 a = 0;
+        i64 b = 0;
+        switch (e) {
+            case E::One(x):
+                a = K::read(x);
+                ref (shared Box, i64) r = x;
+                b = r.1;
+                (a, b) = (b, a);
+                t.0 = a;
+                return x;
+            case E::Two(x, k):
+                x.0.n = k;
+                for (i64 y : list) {
+                    a += y;
+                }
+                b = (k > 0 ? other : x).1;
+                return x;
+            case E::Three(l, x):
+                return x;
+        }
+    }
+}
+
+i32 main(string[] args) {
+    K one = new K(E::One((new Box(1), 2)));
+    K two = new K(E::Two((new Box(3), 4), 5));
+    K three = new K(E::Three((new L(), 8), (new Box(9), 10)));
+    print(three.list().1.toString() + " " + three.pick([]).1.toString());
+    ref (shared Box, i64) p = one.pick([1]);
+    ref (shared Box, i64) q = two.pick([1]);
+    print(p.0.n.toString() + " " + q.0.n.toString() + " " + q.1.toString());
+    return 0;
+}

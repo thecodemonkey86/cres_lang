@@ -6549,6 +6549,28 @@ One open point of the report is withdrawn: `cresc` does report R-7.16 if an inhe
 
 The seventh finding was about the wording of the specification: the sentence about `replace(mut target, e)` in "Cres Statements and Expressions" follows directly after `op=` and left open whether `e` or the place comes first. It now names the order explicitly (27.12.2026): calls and indices of the target, then `e`, then the place. R-8.4/s names the exception from R-8.4/t. All three runtimes already behaved this way.
 
+**Addendum (27.12.2026): The nightly run of the mutants.** The nightly run of the CI had been red since 19.12.2026. There were five causes; none of them was a wrongly compiled program in the current state.
+
+- **Time limit of the code generation.** `mutate_codegen.py` checked the unchanged sources for every worker separately, which took 42 of 60 minutes natively. Now one check is enough, and all workers share the build cache. `--limit` is new: after this time the running mutant is stopped too and stays undecided, instead of the CI stopping the whole part. A run that has decided no mutant is an error (exit code 2).
+- **Mutants whose turn never came.** A part was larger than one night can do, and the order was always the same: the rest of every part never ran. The parts are smaller now, both parts of the code generators have 90 minutes, and there the nightly run skips mutants listed as equivalent (`--trust-listed`). Both tools state the number of mutants that did not run.
+- **R-5.13.** The surviving mutants in `lvalue` are equivalent, not a gap of the tests: the changed value only counts for a local variable as a whole, and `lvalue` checks that one itself before. All six places in both checkers are in the list with a reason (class U) and have each been run.
+- **Debugger.** Session 295 of seed 20813 showed a fault that `0f3582e6` had already fixed; the nightly run did not know that state yet. In the current state about 970 sessions each of seeds 20813 and 20814 run without a finding.
+- **An entry that had moved.** M66 had inserted lines in `VmLower.prepare`, and after that one entry of the list matched no mutant any more. Every nightly run with `VmLower` would have failed because of it.
+
+**Further faults of the tools.** `CGen` has two functions `prepare`, and the wrong one was changed (the setup of the generator): 122 mutants missed their target, and nobody checked the function from M65. Both tools now stop if a name is ambiguous. For the checker mutants of `crescc`, a runtime test that failed only under load also counted as a finding. Failed runtime tests now run once more alone, as for the code generation. On 27.12. `lsp-fuzz` also reported wrongly that the server answers with its own declaration at an overridden method; it does so at every method (`lsp_oracles.py`).
+
+**Gaps of the tests.** The parts whose turn it is in the nights to 27.12. and 28.12. showed new survivors. The mutants of the functions next to them were added. They are closed with eight tests:
+
+- a `case` binding that the branch sets only through a tuple target, only as a `mut` argument or only through `ref mut` (chapter 8 `l206`, `l207`), and one that it only reads and returns as `ref` (`l208`)
+- `break` out of `for` over a chain: its state only holds behind all loops of the chain (chapter 13 `n179`, `l317`), passes through a `finally` (chapter 9 `l53`) and stays inside a surrounding `try` (`n35`)
+- a source of a chain with a call in its index that is bound before the loops (chapter 13 `a25`)
+
+**Open.**
+
+- **Most mutants have no result yet**: 2,182 of 2,772, for `crescc` 822 of 985. In the parts checked, zero to two survived each. The nightly run will therefore keep finding gaps and be red on such days until all of them have run once.
+- **R-5.23, both compilers:** if `for (mut T y : mut x.0)` in a branch runs over an object behind `shared` in the binding `x`, `x` can no longer be returned as `ref` afterwards. The loop does not change `x`; `valueWritten` counts it wrongly.
+- **Language server:** for "references" and "rename", methods belong together if their names and numbers of parameters are the same. If a class has `put(i64 x)` and `put(string x)` and fulfils `Sink<string>`, "references" for `Sink.put` therefore names the first one instead of the second. "Rename" checks the result and refuses such cases, even where it would be possible. `lsp-fuzz` found it on 27.12. (seed 20815, sequence 183, chapter 7 `l30`).
+
 ### M67. Speed of `cresi`: conversions and arithmetic in registers, raw slots in objects and vectors, constructors inside the loop, built-in methods by number
 
 **M67 planned (27.12.2026).** Since M24 the speed of `cresi` has not been a goal of its own; later milestones only made sure that it does not drop. On 27.12.2026 the user chose this one out of four directions (not chosen: more convenient enums and values; generators and chains as values; distribution). What holds today (state a4036585):

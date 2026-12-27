@@ -1,0 +1,40 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-5.16, R-6.9, R-13.113
+// Erwartet: Ausgabe "7\n7\n5\n5\n-"; Exit-Code 0
+// Was vor dem break geschieht, gilt erst hinter allen Schleifen der Kette: Im Rest des Rumpfs ist q noch da und
+// r noch verengt.
+class P {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class S {
+public:
+    static i64 take(own P p) { return p.n; }
+}
+
+i32 main(string[] args) {
+    i64[] a = [1, 2];
+    P q = new P(7);
+    for (i64 x : a.seq().concat(a.seq())) {
+        if (x > 1) {
+            print(S::take(q).toString());
+            break;
+        }
+        print(q.n.toString());
+    }
+    P? r = new P(5);
+    if (r != null) {
+        print(r.n.toString());
+        for (i64 x : a.seq().flatMap((i64 y) => a.seq())) {
+            if (x > 1) {
+                r = null;
+                break;
+            }
+            print(r.n.toString());
+        }
+    }
+    print(r?.n.toString() ?? "-");
+    return 0;
+}

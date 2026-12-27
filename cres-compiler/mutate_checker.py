@@ -10,7 +10,8 @@ in a copy of the sources (own target directory or build cache) and checked with
   2. the accepted and rejected conformance tests of all chapters, for cresc also the runtime tests
      of chapters 4, 5, 6, 8, 9, 10 and 12 in its interpreter,
   3. for crescc, if it survived 1 and 2: the runtime tests of chapters 4, 5, 6, 8, 9, 10 and 12, built
-     natively with a fresh build cache (the checker records moves and places for the code generator).
+     natively with a fresh build cache (the checker records moves and places for the code generator);
+     tests that fail run once more alone and count only if they fail again.
 
 A mutant is killed when a case changes its verdict or a test fails; it survives when everything
 stays as before. A mutant that does not build is stillborn and does not count. Mutation score:
@@ -117,18 +118,23 @@ EQUIV_FILE = os.path.join(HERE, "mutants-equivalent.txt")
 # Finding functions and generating mutants
 
 def func_range(lines, name, lang):
+    """first and last line of a function; of several with one name, "prepare(Node" names the one whose
+    parameter list begins like this (without that the tool stops: it would change the wrong one)"""
     if lang == "rust":
         rx = re.compile(r"^\s*(?:pub(?:\([^)]*\))? )?fn " + re.escape(name) + r"\b")
     else:
-        rx = re.compile(r"^    (?:static )?[A-Za-z_][\w<>?\[\], ]* " + re.escape(name) + r"\(")
-    for i, ln in enumerate(lines):
-        if rx.match(ln) and ln.rstrip().endswith("{"):
-            depth = 0
-            for j in range(i, len(lines)):
-                code = strip_strings(lines[j]).split("//", 1)[0]
-                depth += code.count("{") - code.count("}")
-                if depth == 0 and j > i:
-                    return i, j
+        rx = re.compile(r"^    (?:static )?[A-Za-z_][\w<>?\[\], ]* " + re.escape(name if "(" in name else name + "("))
+    found = [i for i, ln in enumerate(lines) if rx.match(ln) and ln.rstrip().endswith("{")]
+    if len(found) > 1:
+        sys.exit(f"function {name} is ambiguous (lines {', '.join(str(i + 1) for i in found)}): "
+                 "name the beginning of its parameter list, too")
+    for i in found:
+        depth = 0
+        for j in range(i, len(lines)):
+            code = strip_strings(lines[j]).split("//", 1)[0]
+            depth += code.count("{") - code.count("}")
+            if depth == 0 and j > i:
+                return i, j
     return None
 
 
@@ -237,6 +243,35 @@ def fresh_copy(src, dst, *without):
     shutil.copytree(src, dst, ignore=shutil.ignore_patterns(*without))
 
 
+def failing(out):
+    """die gescheiterten Tests einer Ausgabe von crescc test als (Kapitel, runtime, Eintrag); ein
+    Eintrag ist eine Datei oder das Verzeichnis eines Projekts"""
+    names = []
+    for ln in out.splitlines():
+        m = re.match(r"\s*FAIL\s+(\S+)", ln)
+        if not m:
+            continue
+        parts = m.group(1).replace("\\", "/").split("/")
+        if len(parts) >= 3 and parts[1] == "runtime":
+            key = tuple(parts[:3])
+            if key not in names and os.path.exists(os.path.join(ROOT, "conformance", *key)):
+                names.append(key)
+    return names
+
+
+def tests_again(d, names):
+    """ein eigener Baum in d nur mit den Tests names (siehe failing), um sie allein zu wiederholen"""
+    again = os.path.join(d, "tests_again")
+    if os.path.exists(again):
+        shutil.rmtree(again)
+    for rel in names:
+        src = os.path.join(ROOT, "conformance", *rel)
+        dst = os.path.join(again, "conformance", *rel)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        (shutil.copytree if os.path.isdir(src) else shutil.copy)(src, dst)
+    return again
+
+
 class Worker:
     def __init__(self, impl, base, k, tests):
         self.impl, self.k, self.tests = impl, k, tests
@@ -314,7 +349,18 @@ class Worker:
         env["CRES_BUILD_CACHE"] = os.path.join(self.dir, "rtcache")
         shutil.rmtree(env["CRES_BUILD_CACHE"], ignore_errors=True)
         code, out = run([self.exe, "test", tests_rt], env=env, timeout=1800)
-        return self.count(out, code)
+        result = self.count(out, code)
+        names = failing(out) if result[0] > 0 else []
+        if names:
+            # Unter Last scheitert vereinzelt ein Test, der mit dem Mutanten nichts zu tun hat; getötet
+            # ist er nur, wenn die gescheiterten Tests allein wieder scheitern (wie mutate_codegen.py)
+            code, out = run([self.exe, "test", "-j", "2", tests_again(self.dir, names)], env=env, timeout=1800)
+            again = self.count(out, code)
+            if again[0] == 0:
+                print(f"  {self.impl}_{self.k}: {len(names)} failed test(s) pass alone: "
+                      + ", ".join("/".join(n) for n in names[:3]), flush=True)
+                return again
+        return result
 
 
 RUNTIME_CHAPTERS = ("ch04_types", "ch05_ownership", "ch06_null_safety", "ch08_statements", "ch09_exceptions",
@@ -472,6 +518,8 @@ def main():
     score = 100.0 * len(killed) / denom if denom else 100.0
     lines = [f"{a.impl}: {len(mine)} mutants, {len(mine) - len(built)} stillborn, {len(killed)} killed, "
              f"{len(equiv)} equivalent, {len(survived)} survived: mutation score {score:.1f} %"]
+    if len(mine) < len(ms):
+        lines.append(f"  {len(ms) - len(mine)} of {len(ms)} chosen mutants did not run (--max-time)")
     for k in sorted(survived):
         lines.append(f"  SURVIVED {k}\n      {mine[k]['old']}\n   -> {mine[k]['new'].strip()}")
     for k in stale_eq:

@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 9 – muss abgelehnt werden.
+// Regel: R-5.3, R-5.16, R-13.113
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das break verlässt nur die Kette, nicht den
+// try-Block; dahinter ist q verschoben).
+class P {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class S {
+public:
+    static i64 take(own P p) { return p.n; }
+}
+
+i32 main(string[] args) {
+    i64[] a = [1, 2];
+    P q = new P(1);
+    try {
+        for (i64 x : a.seq().flatMap((i64 y) => a.seq())) {
+            print(S::take(q).toString());
+            break;
+        }
+        print(q.n.toString()); // FEHLER
+    } finally {
+        print("f");
+    }
+    return 0;
+}

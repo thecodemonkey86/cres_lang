@@ -1,0 +1,54 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.24, R-8.4, R-8.19
+// Aussage: R-8.24/i
+// Erwartet: Ausgabe "2 G\n~2\n1 R\n6 5\n5 6\n8 7\n7 8\nend\n~1"; Exit-Code 0
+// Auch wenn der Zweig eine case-Bindung nur als Ziel in einem Tupel setzt, hat sie einen eigenen Wert, der am Ende
+// des Zweigs endet, und der Enum-Wert bleibt, wie er ist.
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~" + n.toString()); }
+}
+
+enum Color { Red, Green }
+
+enum E {
+    One(shared Box x, Color c),
+    Two((i64, i64) p, (i64, i64) q),
+    Three((i64, i64) p),
+}
+
+class U {
+public:
+    static void show(E e) {
+        switch (e) {
+            case E::One(x, c): print(x.n.toString() + " " + (c == Color::Red ? "R" : "G"));
+            case E::Two(p, q): print(p.0.toString() + " " + q.0.toString());
+            case E::Three(p): print(p.0.toString() + " " + p.1.toString());
+        }
+    }
+    static void change(E e) {
+        switch (e) {
+            case E::One(x, c):
+                (x, c) = (new Box(2), Color::Green);
+                print(x.n.toString() + " " + (c == Color::Red ? "R" : "G"));
+            case E::Two(p, q):
+                (p.0, q.0) = (q.0, p.0);
+                print(p.0.toString() + " " + q.0.toString());
+            case E::Three(p):
+                (p.0, p.1) = (p.1, p.0);
+                print(p.0.toString() + " " + p.1.toString());
+        }
+        U::show(e);
+    }
+}
+
+i32 main(string[] args) {
+    shared Box b = new Box(1);
+    U::change(E::One(b, Color::Red));
+    U::change(E::Two((5, 0), (6, 0)));
+    U::change(E::Three((7, 8)));
+    print("end");
+    return 0;
+}

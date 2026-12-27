@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.24, R-8.19, R-5.26
+// Aussage: R-8.24/i
+// Erwartet: Ausgabe "2\n~2\ne 1\n~1\n4\n~4\ne 3\n~3\nend"; Exit-Code 0
+// Setzt der Zweig eine case-Bindung nur als Argument mit mut oder nur über ref mut, hat sie trotzdem einen eigenen
+// Wert, und der Enum-Wert bleibt, wie er ist.
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~" + n.toString()); }
+}
+
+enum E { One(shared Box x), Two((shared Box, i64) y) }
+
+class U {
+public:
+    static void set(mut shared Box x) { x = new Box(2); }
+    static void show(E e) {
+        switch (e) {
+            case E::One(x): print("e " + x.n.toString());
+            case E::Two(y): print("e " + y.0.n.toString());
+        }
+    }
+    static void change(E e) {
+        switch (e) {
+            case E::One(x):
+                U::set(mut x);
+                print(x.n.toString());
+            case E::Two(y):
+                {
+                    ref mut (shared Box, i64) r = mut y;
+                    r = (new Box(4), 1);
+                }
+                print(y.0.n.toString());
+        }
+        U::show(e);
+    }
+}
+
+i32 main(string[] args) {
+    U::change(E::One(new Box(1)));
+    U::change(E::Two((new Box(3), 0)));
+    print("end");
+    return 0;
+}

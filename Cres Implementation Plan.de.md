@@ -6549,6 +6549,28 @@ Zurückgenommen ist ein offener Punkt des Berichts: `cresc` meldet R-7.16 sehr w
 
 Der siebte Befund betraf den Wortlaut der Spezifikation: Der Satz zu `replace(mut ziel, e)` in „Cres Statements and Expressions“ steht direkt hinter `op=` und ließ offen, ob erst `e` oder erst der Ort an der Reihe ist. Er nennt die Reihenfolge jetzt ausdrücklich (27.12.2026): Aufrufe und Indizes des Ziels, dann `e`, dann der Ort. R-8.4/s nennt die Ausnahme aus R-8.4/t. Alle drei Laufzeiten verhielten sich schon so.
 
+**Nachtrag (27.12.2026): Der Nachtlauf der Mutanten.** Der nächtliche Lauf der CI war seit dem 19.12.2026 rot. Es gab fünf Ursachen; keine davon war ein falsch übersetztes Programm auf dem heutigen Stand.
+
+- **Zeitgrenze der Codeerzeugung.** `mutate_codegen.py` prüfte die unveränderten Quellen für jeden Arbeiter einzeln, nativ dauerte das 42 von 60 Minuten. Jetzt genügt eine Prüfung, und alle Arbeiter teilen sich den Zwischenspeicher für Bauergebnisse. Neu ist `--limit`: Nach dieser Zeit bricht auch der laufende Mutant ab und bleibt unentschieden, statt dass die CI den ganzen Teil abbricht. Hat ein Lauf keinen Mutanten entschieden, ist das ein Fehler (Exit-Code 2).
+- **Mutanten, die nie an die Reihe kamen.** Ein Teil war größer, als eine Nacht schafft, und die Reihenfolge war immer dieselbe: Der Rest jedes Teils lief nie. Die Teile sind jetzt kleiner, beide Codeerzeuger-Teile haben 90 Minuten, und eingetragene gleichwertige Mutanten überspringt der Nachtlauf dort (`--trust-listed`). Beide Werkzeuge nennen die Zahl der Mutanten, die nicht liefen.
+- **R-5.13.** Die überlebenden Mutanten in `lvalue` sind gleichwertig, keine Testlücke: Der veränderte Wert zählt nur für eine lokale Variable als Ganzes, und die prüft `lvalue` vorher selbst. Alle sechs Stellen in beiden Prüfern stehen mit Begründung in der Liste (Klasse U) und sind einzeln gelaufen.
+- **Debugger.** Sitzung 295 des Startwerts 20813 zeigte einen Fehler, den `0f3582e6` schon behoben hatte; der Nachtlauf kannte den Stand noch nicht. Mit dem heutigen Stand laufen je rund 970 Sitzungen der Startwerte 20813 und 20814 ohne Fund.
+- **Ein verschobener Eintrag.** M66 hatte Zeilen in `VmLower.prepare` eingefügt, ein Eintrag der Liste passte danach zu keinem Mutanten mehr. Jeder Nachtlauf mit `VmLower` wäre daran gescheitert.
+
+**Weitere Fehler der Werkzeuge.** In `CGen` gibt es zwei Funktionen `prepare`, und verändert wurde die falsche (das Einrichten des Erzeugers): 122 Mutanten gingen ins Leere, die Funktion aus M65 prüfte niemand. Beide Werkzeuge brechen jetzt ab, wenn ein Name mehrdeutig ist. Bei den Prüfer-Mutanten von `crescc` zählte außerdem ein Laufzeittest, der nur unter Last scheiterte, als Fund. Gescheiterte Laufzeittests laufen jetzt noch einmal allein, wie bei der Codeerzeugung. Der `lsp-fuzz` meldete am 27.12. außerdem zu Unrecht, dass der Server an einer überschriebenen Methode mit ihrer eigenen Deklaration antwortet; das tut er an jeder Methode (`lsp_oracles.py`).
+
+**Testlücken.** Die Teile, die für die Nächte zum 27. und 28.12. an der Reihe sind, zeigten neue Überlebende. Dazu kamen die Mutanten der Funktionen daneben. Geschlossen sind sie mit acht Tests:
+
+- eine `case`-Bindung, die der Zweig nur über ein Tupelziel, nur als `mut`-Argument oder nur über `ref mut` setzt (Kapitel 8 `l206`, `l207`), und eine, die er nur liest und als `ref` zurückgibt (`l208`)
+- `break` aus `for` über eine Kette: Sein Stand gilt erst hinter allen Schleifen der Kette (Kapitel 13 `n179`, `l317`), läuft durch ein `finally` (Kapitel 9 `l53`) und bleibt in einem umgebenden `try` (`n35`)
+- eine Quelle einer Kette mit einem Aufruf im Index, die vor den Schleifen gebunden wird (Kapitel 13 `a25`)
+
+**Offen.**
+
+- **Für die meisten Mutanten gibt es noch kein Ergebnis**: für 2.182 von 2.772, bei `crescc` für 822 von 985. In den geprüften Teilen überlebten je null bis zwei. Der Nachtlauf wird deshalb weiter Lücken finden und an solchen Tagen rot sein, bis alle einmal gelaufen sind.
+- **R-5.23, beide Compiler:** Läuft in einem Zweig `for (mut T y : mut x.0)` über ein Objekt hinter `shared` in der Bindung `x`, lässt sich `x` danach nicht mehr als `ref` zurückgeben. Die Schleife ändert `x` nicht; `valueWritten` zählt sie zu Unrecht mit.
+- **Sprachserver:** Für „Referenzen“ und „Umbenennen“ gelten Methoden als zusammengehörig, wenn Name und Zahl der Parameter gleich sind. Hat eine Klasse `put(i64 x)` und `put(string x)` und erfüllt `Sink<string>`, nennt „Referenzen“ für `Sink.put` deshalb die erste statt der zweiten. „Umbenennen“ prüft das Ergebnis und lehnt solche Fälle ab, auch wo es ginge. Gefunden hat es der `lsp-fuzz` am 27.12. (Startwert 20815, Sequenz 183, Kapitel 7 `l30`).
+
 ### M67. Tempo von `cresi`: Umwandlungen und Arithmetik in Registern, rohe Plätze in Objekten und Vektoren, Konstruktoren in der Schleife, eingebaute Methoden über Nummern
 
 **M67 geplant (27.12.2026).** Seit M24 war das Tempo von `cresi` kein eigenes Ziel mehr; spätere Meilensteine achteten nur darauf, dass es nicht sinkt. Der Nutzer hat am 27.12.2026 unter vier Richtungen diese gewählt (nicht gewählt: Enums und Werte bequemer; Generatoren und Ketten als Werte; Auslieferung). Was heute gilt (Stand a4036585):

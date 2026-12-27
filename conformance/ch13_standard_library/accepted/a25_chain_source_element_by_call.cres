@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 13 – muss angenommen werden.
+// Regel: R-13.110, R-5.17
+// Erwartet: keine Fehler
+// Auch wo die Quelle vor den Schleifen gebunden wird (sorted), wird sie nur geliehen, wenn ihr Index einen Aufruf
+// enthält: an einem Ort ebenso wie unter einem Zwischenwert und unter einer Auswahl.
+class Store {
+public:
+    i64[][] rows = [[2, 1], [4, 3]];
+    constructor() {}
+}
+class U {
+public:
+    static i64 at(i64 i) { print("at " + i.toString()); return i; }
+    static i64 grow(mut Store s) { s.rows.push([9, 8, 7]); return s.rows.length - 1; }
+}
+i32 main(string[] args) {
+    // ein Aufruf im Index unter einem Zwischenwert und unter einer Auswahl
+    print(new Store().rows[U::at(1)].seq().sorted().first()?.toString() ?? "-");
+    Store a = new Store();
+    Store b = new Store();
+    b.rows.push([6, 5]);
+    print((a.rows.length < 3 ? b : a).rows[U::at(2)].seq().sorted().first()?.toString() ?? "-");
+    // an einem Ort: Er wird nur geliehen, und der Index läuft vorher
+    print(a.rows[U::at(0)].seq().sorted().first()?.toString() ?? "-");
+    print(a.rows[U::grow(mut a)].seq().sorted().first()?.toString() ?? "-");
+    print(a.rows.length.toString() + " " + a.rows[0].length.toString());
+    return 0;
+}

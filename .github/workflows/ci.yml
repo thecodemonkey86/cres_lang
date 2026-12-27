@@ -340,8 +340,8 @@ jobs:
           # to 20 minutes each, so these parts get more time (limit)
           - { part: checker-mutants-cresc, night: true }
           - { part: checker-mutants-crescc, night: true, limit: 60 }
-          - { part: codegen-mutants-cresi, night: true, limit: 60 }
-          - { part: codegen-mutants-native, night: true, limit: 60 }
+          - { part: codegen-mutants-cresi, night: true, limit: 90 }
+          - { part: codegen-mutants-native, night: true, limit: 90 }
           - { part: faults-1, night: true }
           - { part: faults-2, night: true }
           - { part: faults-3, night: true }
@@ -550,28 +550,31 @@ jobs:
           PART: ${{ matrix.part }}
         run: python3 -X utf8 cres-compiler/faults.py --run --one "$(( FUZZ_SEED * 3 + ${PART#faults-} ))" --tools forms,alias,combos,shared,operands,aborts,locks,threads,ffi,fuzz,access,cmp --jobs 4 --seeds 1000 --max-time 300 --fault-limit 1200 --report cres-compiler/build/faults/report.json
       # VmLower, CGen and PlaceRt (M59: the decisions of both in front; placert in cresi, placert-cgen
-      # natively) in turn. --max-time counts from the start of the tool, with its baseline; a surviving
-      # native mutant can take 20 minutes, so no new one starts after 25
+      # natively) in turn. Both limits count from the start of the tool, with its baseline (natively 20
+      # minutes or more): --max-time starts no new mutant, and --limit ends what still runs and leaves it
+      # undecided, before the job reaches its own limit. A part is about what one night can check: what
+      # does not run in its night does not run in the next round either. --trust-listed skips the mutants
+      # listed as equivalent: one that survives takes every stage, here up to 40 minutes
       - name: Mutants of the code generator of cresi, a part per night (M58)
         if: matrix.part == 'codegen-mutants-cresi' && github.event_name != 'push' && github.event_name != 'pull_request'
         run: |
           case $(( FUZZ_SEED % 2 )) in
-            0) python3 -X utf8 cres-compiler/mutate_codegen.py --impl vmlower --jobs 2 --part "$(( FUZZ_SEED / 2 % 6 ))/6" --max-time 1800 ;;
-            *) python3 -X utf8 cres-compiler/mutate_codegen.py --impl placert --jobs 2 --part "$(( FUZZ_SEED / 2 % 24 ))/24" --max-time 1800 ;;
+            0) python3 -X utf8 cres-compiler/mutate_codegen.py --impl vmlower --jobs 2 --part "$(( FUZZ_SEED / 2 % 15 ))/15" --max-time 2400 --limit 4200 --trust-listed ;;
+            *) python3 -X utf8 cres-compiler/mutate_codegen.py --impl placert --jobs 2 --part "$(( FUZZ_SEED / 2 % 24 ))/24" --max-time 2400 --limit 4200 --trust-listed ;;
           esac
       - name: Mutants of the native code generator, a part per night (M58)
         if: matrix.part == 'codegen-mutants-native' && github.event_name != 'push' && github.event_name != 'pull_request'
         run: |
           case $(( FUZZ_SEED % 2 )) in
-            0) python3 -X utf8 cres-compiler/mutate_codegen.py --impl cgen --jobs 2 --part "$(( FUZZ_SEED / 2 % 30 ))/30" --max-time 1500 ;;
-            *) python3 -X utf8 cres-compiler/mutate_codegen.py --impl placert-cgen --jobs 2 --part "$(( FUZZ_SEED / 2 % 48 ))/48" --max-time 1500 ;;
+            0) python3 -X utf8 cres-compiler/mutate_codegen.py --impl cgen --jobs 2 --part "$(( FUZZ_SEED / 2 % 60 ))/60" --max-time 2700 --limit 4200 --trust-listed ;;
+            *) python3 -X utf8 cres-compiler/mutate_codegen.py --impl placert-cgen --jobs 2 --part "$(( FUZZ_SEED / 2 % 42 ))/42" --max-time 2700 --limit 4200 --trust-listed ;;
           esac
       - name: Mutants of the checker in cresc, a part per night (M55)
         if: matrix.part == 'checker-mutants-cresc' && github.event_name != 'push' && github.event_name != 'pull_request'
-        run: python3 -X utf8 cres-compiler/mutate_checker.py --impl cresc --jobs 2 --part "$(( FUZZ_SEED % 10 ))/10" --max-time 1200
+        run: python3 -X utf8 cres-compiler/mutate_checker.py --impl cresc --jobs 2 --part "$(( FUZZ_SEED % 21 ))/21" --max-time 1200
       - name: Mutants of the checker of crescc, a part per night (M55)
         if: matrix.part == 'checker-mutants-crescc' && github.event_name != 'push' && github.event_name != 'pull_request'
-        run: python3 -X utf8 cres-compiler/mutate_checker.py --impl crescc --jobs 2 --part "$(( FUZZ_SEED % 80 ))/80" --max-time 2100
+        run: python3 -X utf8 cres-compiler/mutate_checker.py --impl crescc --jobs 2 --part "$(( FUZZ_SEED % 91 ))/91" --max-time 2100
   lean:
     # M56/M57: FCres in Lean 4 (fr-model/lean), safety with shared (stage C): build, axioms of
     # the main theorems and no sorry, comparison with fr-model; at night more random programs and

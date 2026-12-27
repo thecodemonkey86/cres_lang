@@ -484,10 +484,10 @@ class Oracles:
                 continue
             p = {"line": r[1], "character": r[2]}
             d2 = locations(self.ask("textDocument/definition", self.at(p), compare=False))
-            if not d2:
+            if all(declares(d, r) for d in d2):
                 # a declaration of the same family of methods (an implementation of a method of a
-                # mixin or an override): definition answers nothing there, but its references are
-                # the same family
+                # mixin or an override): definition answers nothing there or the declaration itself,
+                # but its references are the same family
                 r2 = locations(self.ask("textDocument/references", dict(self.at(p), context={"includeDeclaration": True}),
                                         compare=False))
                 if r2 == refs:

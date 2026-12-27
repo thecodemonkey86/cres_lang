@@ -181,6 +181,15 @@ placert:runsCode:+2:relop:2  # V1
 placert:runsCode:+2:relop:3  # V1
 placert:rangeRoots:+10:logic:0  # V4
 placert:rangeRoots:+2:logic:0  # V3
+# V18: Der Verweis unter einem as (isPathRef). a as D liefert dasselbe Objekt wie a. Merkt eachRef nicht das as
+#      vor, dann den Verweis darunter, und beide halten dasselbe Objekt. Nur eine lokale Variable merkt eachRef
+#      nicht vor; sie kann aber während der Sperre nicht wechseln (geprobt: R-5.10 bei (v as D)?.f(U::set(mut v))).
+#      Jeder andere Knoten, der jetzt als Verweis zählt, wird zusätzlich gehalten (V9).
+# V19: refersIn sagt öfter "ja" (Zweig ohne Verweis, lokale shared-Variable). Danach merkt pathRefs trotzdem nur
+#      die wirklichen Verweise vor, und holdAll sperrt ohne Verweise nichts (V16); sonst entfällt nur ein schneller
+#      Weg (V1).
+placert:isPathRef:+8:relop:5  # V18
+placert:refersIn:+2:logic:1  # V19
 
 # ---- M58: Mutanten von CGen (mutate_codegen.py --impl cgen) ----
 # Jeder Eintrag ist gegen die Laufzeittests der Kapitel 4 bis 10 und 12, combos.py (native, release),
@@ -198,6 +207,7 @@ placert:rangeRoots:+2:logic:0  # V3
 #     selbst als Zwischenwert an (tempEmit). Die Anmeldung in opened trifft dann eine Sicht und
 #     tut nichts; sie steht dort für einen künftigen Rufer.
 cgen:mutPrimArg:+4:bool-flip:0  # C2
+cgen:keepRoot:+4:logic:0  # V9 (wie vmlower:keepRoot:+1:logic:0): auch außerhalb eines Lambdas; dort ist this gesperrt
 cgen:placeRefs:+4:bool-flip:1  # C7
 cgen:callsBack:+5:return-flip:0  # V1: jede eingebaute Methode ruft zurück; argLevel sagt öfter Stufe 2
 cgen:argLevel:+9:logic:0  # V1: jedes Argument mit Typ zählt als Funktionswert (typeOf ist im geprüften Programm nie < 0)
@@ -209,6 +219,8 @@ placert-cgen:runsCode:+2:relop:0  # V1 (wie placert)
 placert-cgen:runsCode:+2:relop:3  # V1 (wie placert)
 placert-cgen:runsCode:+13:return-flip:0  # V1 (wie placert)
 placert-cgen:rangeRoots:+2:logic:0  # V3 (wie placert)
+placert-cgen:isPathRef:+8:relop:5  # V18 (wie placert)
+placert-cgen:refersIn:+2:logic:1  # V19 (wie placert); eine Sperre ohne Verweise ist nativ nur eine Marke
 
 # O: Ausgänge des Konstruktors (ctorReturn, ctor_return, R-7.7). Im Vorlauf einer Schleife (quiet)
 #    vermerkt, hat ein return dieselbe Stelle und dieselben offenen Felder wie im eigentlichen
@@ -240,6 +252,20 @@ crescc:unfinished:+8:logic:0  # R
 cresc:before_place:+4:logic:0  # S
 crescc:beforePlace:+22:relop:0  # C
 crescc:boundTypes:+9:if-negate:0  # C: beide Zweige melden R-8.7 an derselben Stelle
+# U: whole an einem Ziel (lvalue ruft writable, R-5.13). writable fragt whole nur bei einer lokalen
+#    Variable und leerem Pfad: Dann geht es um den ganzen Wert der Variable. An keiner der drei Stellen
+#    kommt das vor. Eine lokale Variable als Ziel (x = …) prüft lvalue vorher selbst; ein anderer Name ist
+#    ein Feld von this, und dafür antwortet writable vor der Frage nach whole; ein Feld, ein Element und
+#    ein Tupelelement haben mindestens einen Schritt im Pfad (prefix, auch für [ ]).
+cresc:lvalue:+53:bool-flip:0  # U: Name eines Felds
+cresc:lvalue:+67:bool-flip:0  # U: Element
+cresc:lvalue:+84:bool-flip:0  # U: Feld oder Tupelelement
+crescc:lvalue:+62:bool-flip:0  # U: Name eines Felds
+crescc:lvalue:+77:bool-flip:0  # U: Element
+crescc:lvalue:+95:bool-flip:0  # U: Feld oder Tupelelement
+# W: Die Schranke at < n.kids.length (valueWritten) greift nie: Eine Zuweisung, ++, -- und ein Argument haben
+#    immer ein Kind, foreach hat immer mehr als zwei, und bei ref ist at das letzte Kind.
+crescc:valueWritten:+10:relop:0  # W
 
 # ---- M65: Pfad erst rechnen, dann den Ort bestimmen (VmLower) ----
 # V11: container bestimmt nur noch den Ort: Alles Gerechnete im Pfad hat prepare vorher ausgewertet, und dabei ist
@@ -268,7 +294,7 @@ vmlower:prepare:+33:bool-flip:1  # V15
 vmlower:prepare:+5:relop:0  # V14
 vmlower:prepare:+6:bool-flip:1  # V13
 vmlower:noteTarget:+2:drop-call:0  # V3: Ein geklammertes Ziel ist nie (a?.b), also schon ohne Klammern
-vmlower:prepare:+44:bool-flip:0  # V12
+vmlower:prepare:+49:bool-flip:0  # V12
 vmlower:keepValue:+1:bool-flip:0  # V12
 vmlower:readTarget:+7:bool-flip:0  # V12
 vmlower:readTarget:+4:bool-flip:0  # V17
