@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.3, R-8.2
+// Erwartet: Ausgabe "a\nn2\n2\nb\ntx\nc\ntq\nxq!\nd\nleft\ne\nf\nn4\n4\ng\nh\nt2\n2\ni\nt3\n3\nn6\nn7\nless\nk\nnull\nl\nn\np\nq\nr\nfalse true true\ns\nt7\n7\nt8\n8"; Exit-Code 0
+// Die Bedingung einer Auswahl und die linke Seite von &&, || und ?? laufen genau einmal, vor dem Zweig, und
+// ein Zweig läuft nur, wenn er gebraucht wird: als Zahl, als Text, für einen Besitzer, als Empfänger, geschachtelt.
+class U {
+public:
+    static bool yes(string name) { print(name); return true; }
+    static bool no(string name) { print(name); return false; }
+    static i64 num(i64 n) { print("n" + n.toString()); return n; }
+    static string text(string s) { print("t" + s); return s; }
+    static string? none(string name) { print(name); return null; }
+    static string give(own string s) { return s + "!"; }
+}
+
+class Box {
+public:
+    string s;
+    constructor(own string s) { this.s = s; }
+    string text() { return s; }
+}
+
+i32 main(string[] args) {
+    // Auswahl: als Zahl, als Text, für einen Besitzer, als Empfänger, geschachtelt
+    print((U::no("a") ? U::num(1) : U::num(2)).toString());
+    string s = U::yes("b") ? U::text("x") : U::text("y");
+    print(s + U::give(U::no("c") ? U::text("p") : U::text("q")));
+    print((U::yes("d") ? new Box("left") : new Box(U::text("right"))).text());
+    print((U::no("e") ? U::num(3) : U::yes("f") ? U::num(4) : U::num(5)).toString());
+    // Bedingung aus mehreren Teilen
+    print(U::yes("g") && U::no("h") ? U::text("1") : U::text("2"));
+    print(!U::no("i") || U::yes("j") ? U::text("3") : U::text("4"));
+    print(U::num(6) < U::num(7) ? "less" : U::text("5"));
+    print(U::none("k") == null ? "null" : U::text("6"));
+    // Kurzschluss als Wert
+    bool m = U::no("l") && U::yes("m");
+    bool n = U::yes("n") || U::no("o");
+    bool o = U::yes("p") && (U::no("q") || U::yes("r"));
+    print(m.toString() + " " + n.toString() + " " + o.toString());
+    // ??
+    print(U::none("s") ?? U::text("7"));
+    string? t = U::text("8");
+    print(t ?? U::text("9"));
+    return 0;
+}

@@ -727,7 +727,8 @@ reading.cres:24:16  Make::one(k > 0 ? i : box.n, step())
    3  call     #1, #2
 
 reading.cres:24:26  k > 0 ? i : box.n  (simple)
-   1  choice
+   1  value    k > 0                              view
+   2  choice   #1
       yes:
        1  value    i                                  view, i64
       no:
@@ -747,7 +748,8 @@ reading.cres:25:16  Make::one(k > 0 ? box.n : i, step())
    3  call     #1, #2
 
 reading.cres:25:26  k > 0 ? box.n : i  (simple)
-   1  choice
+   1  value    k > 0                              view
+   2  choice   #1
       yes:
        1  value    box.n                              view, i64
       no:
@@ -943,11 +945,11 @@ reading.cres:39:59  step().toString()  (simple)
 reading.cres:39:59  step()  (simple)
    1  call
 
-reading.cres:40:8  string h = box.s + "y" + step().toString()  (simple)
-   1  value    box.s + "y" + step().toString()    view
-   2  write    string h = box.s + "y" + step().t… := #1
+reading.cres:40:8  string h = box.s + ("y" + step().toString())  (simple)
+   1  value    box.s + ("y" + step().toString())  view
+   2  write    string h = box.s + ("y" + step().… := #1
 
-reading.cres:40:19  box.s + "y" + step().toString()
+reading.cres:40:19  box.s + ("y" + step().toString())
    1  value    box.s                              fixed
    2  value    "y"                                view
    3  value    step().toString()                  view
@@ -1052,7 +1054,8 @@ reading.cres:48:16  box.grid[0][k > 0 ? i : i++]  (simple)
    2  place    box.grid[0][k > 0 ? i : i++]       #1
 
 reading.cres:48:28  k > 0 ? i : i++  (simple)
-   1  choice
+   1  value    k > 0                              view
+   2  choice   #1
       yes:
        1  value    i                                  view, i64
       no:
@@ -1328,7 +1331,8 @@ reading.cres:75:16  Make::taken(number > 0 ? passed : new Item(1), Make::num()) 
       on abort in 2: release #1
 
 reading.cres:75:28  number > 0 ? passed : new Item(1)  (simple)
-   1  choice
+   1  value    number > 0                         view
+   2  choice   #1
       yes:
        1  value    passed                             view
       no:
@@ -1352,7 +1356,8 @@ reading.cres:76:16  Make::taken(second > 0 ? new Item(1) : new Item(2), 1)  (sim
    3  call     #1, #2
 
 reading.cres:76:28  second > 0 ? new Item(1) : new Item(2)  (simple)
-   1  choice
+   1  value    second > 0                         view
+   2  choice   #1
       yes:
        1  value    new Item(1)                        view
       no:
@@ -1378,7 +1383,8 @@ reading.cres:77:16  Make::link(number > 0 ? link : watch.link, Make::num())  (si
       on abort in 2: release #1
 
 reading.cres:77:27  number > 0 ? link : watch.link  (simple)
-   1  choice
+   1  value    number > 0                         view
+   2  choice   #1
       yes:
        1  value    link                               view
       no:
@@ -1405,7 +1411,8 @@ reading.cres:79:16  Make::both(number > 0 ? link.numbers : watch.link.numbers, n
    5  call     #1, #4
 
 reading.cres:79:27  number > 0 ? link.numbers : watch.link.numbers  (simple)
-   1  choice
+   1  value    number > 0                         view
+   2  choice   #1
       yes:
        1  value    link.numbers                       view
       no:
@@ -1417,7 +1424,8 @@ reading.cres:79:27  number > 0  (simple)
    3  call     #1, #2
 
 reading.cres:79:75  number > 0 ? watch.link : link  (simple)
-   1  choice
+   1  value    number > 0                         view
+   2  choice   #1
       yes:
        1  value    watch.link                         view
       no:
@@ -1781,7 +1789,7 @@ reading.cres:124:16  b.peek()
    2  hold     b                                  lock for reading until after 3
    3  call     #1
 
-reading.cres:125:16  b.n > 0 ? b.item : own1.sum(1, 2)
+reading.cres:125:16  (b.n > 0 ? b.item : own1).sum(1, 2)
    1  value    b.n > 0 ? b.item : own1            view
    2  hold     b                                  lock for reading until after 5
    3  value    1                                  view, i64
@@ -1789,7 +1797,8 @@ reading.cres:125:16  b.n > 0 ? b.item : own1.sum(1, 2)
    5  call     #1, #3, #4
 
 reading.cres:125:17  b.n > 0 ? b.item : own1  (simple)
-   1  choice
+   1  value    b.n > 0                            view
+   2  choice   #1
       yes:
        1  value    b.item                             view
       no:
@@ -1800,7 +1809,7 @@ reading.cres:125:17  b.n > 0  (simple)
    2  value    0                                  view, i64
    3  call     #1, #2
 
-reading.cres:126:16  box.maybe ?? b.item.sum(1, 2)
+reading.cres:126:16  (box.maybe ?? b.item).sum(1, 2)
    1  value    box.maybe ?? b.item                view
    2  hold     b                                  lock for reading until after 5
    3  value    1                                  view, i64
@@ -1921,19 +1930,20 @@ reading.cres:139:16  far.all()
    2  hold     far                                lock for reading until after 3
    3  call     #1
 
-reading.cres:140:8  i64 o = n > 0 ? far.items : b.items[Make::num()].n  (simple)
-   1  value    n > 0 ? far.items : b.items[Make:… view, i64
-   2  write    i64 o = n > 0 ? far.items : b.ite… := #1
+reading.cres:140:8  i64 o = (n > 0 ? far.items : b.items)[Make::num()].n  (simple)
+   1  value    (n > 0 ? far.items : b.items)[Mak… view, i64
+   2  write    i64 o = (n > 0 ? far.items : b.it… := #1
 
-reading.cres:140:16  n > 0 ? far.items : b.items[Make::num()].n
+reading.cres:140:16  (n > 0 ? far.items : b.items)[Make::num()].n
    1  value    n > 0 ? far.items : b.items        view
    2  hold     far                                keep and lock for reading until after 4
    3  hold     b                                  keep and lock for reading until after 4
    4  value    Make::num()                        view, i64
-   5  place    n > 0 ? far.items : b.items[Make:… #1, #4
+   5  place    (n > 0 ? far.items : b.items)[Mak… #1, #4
 
 reading.cres:140:17  n > 0 ? far.items : b.items  (simple)
-   1  choice
+   1  value    n > 0                              view
+   2  choice   #1
       yes:
        1  value    far.items                          view
       no:
@@ -1947,12 +1957,13 @@ reading.cres:140:17  n > 0  (simple)
 reading.cres:140:46  Make::num()  (simple)
    1  call
 
-reading.cres:141:8  i64 p = n > 0 ? far.items : b.items[n].n  (simple)
-   1  value    n > 0 ? far.items : b.items[n].n   view, i64
-   2  write    i64 p = n > 0 ? far.items : b.ite… := #1
+reading.cres:141:8  i64 p = (n > 0 ? far.items : b.items)[n].n  (simple)
+   1  value    (n > 0 ? far.items : b.items)[n].n view, i64
+   2  write    i64 p = (n > 0 ? far.items : b.it… := #1
 
 reading.cres:141:17  n > 0 ? far.items : b.items  (simple)
-   1  choice
+   1  value    n > 0                              view
+   2  choice   #1
       yes:
        1  value    far.items                          view
       no:
@@ -2463,7 +2474,8 @@ reading.cres:194:8  i64 q = i > 0 ? i : k  (simple)
    2  write    i64 q = i > 0 ? i : k              := #1
 
 reading.cres:194:16  i > 0 ? i : k
-   1  choice
+   1  value    i > 0                              view
+   2  choice   #1
       yes:
        1  value    i                                  view, i32
        2  convert  #1: i32 to i64
@@ -2493,7 +2505,8 @@ reading.cres:196:8  i64 u = i > 0 ? b : i
    3  write    i64 u = i > 0 ? b : i              := #1
 
 reading.cres:196:17  i > 0 ? b : i
-   1  choice
+   1  value    i > 0                              view
+   2  choice   #1
       yes:
        1  value    b                                  view, ui8
        2  convert  #1: ui8 to i32
@@ -2717,9 +2730,9 @@ reading.cres:220:28  step() > 0  (simple)
 reading.cres:220:28  step()  (simple)
    1  call
 
-reading.cres:221:8  bool m = !b.item == own1  (simple)
-   1  value    !b.item == own1                    view
-   2  write    bool m = !b.item == own1           := #1
+reading.cres:221:8  bool m = !(b.item == own1)  (simple)
+   1  value    !(b.item == own1)                  view
+   2  write    bool m = !(b.item == own1)         := #1
 
 reading.cres:221:19  b.item == own1
    1  value    b.item                             view
@@ -2993,15 +3006,16 @@ writing.cres:31:8  box.tuple()  (simple)
    1  value    box                                view
    2  call     #1
 
-writing.cres:32:8  k > 0 ? b.item : b.link.n = 4
+writing.cres:32:8  (k > 0 ? b.item : b.link).n = 4
    1  value    k > 0 ? b.item : b.link            borrowed
    2  hold     k > 0 ? b.item : b.link            keep and lock for reading until after 3 (may be left out)
    3  value    4                                  view, i64
-   4  place    k > 0 ? b.item : b.link.n          #1
-   5  write    k > 0 ? b.item : b.link.n          := #3
+   4  place    (k > 0 ? b.item : b.link).n        #1
+   5  write    (k > 0 ? b.item : b.link).n        := #3
 
 writing.cres:32:9  k > 0 ? b.item : b.link  (simple)
-   1  choice
+   1  value    k > 0                              view
+   2  choice   #1
       yes:
        1  value    b.item                             view
       no:
@@ -3012,15 +3026,16 @@ writing.cres:32:9  k > 0  (simple)
    2  value    0                                  view, i64
    3  call     #1, #2
 
-writing.cres:33:8  k > 0 ? b.item : b.link.n = Make::num()
+writing.cres:33:8  (k > 0 ? b.item : b.link).n = Make::num()
    1  value    k > 0 ? b.item : b.link            borrowed
    2  hold     k > 0 ? b.item : b.link            keep and lock for reading until after 3
    3  value    Make::num()                        view, i64
-   4  place    k > 0 ? b.item : b.link.n          #1
-   5  write    k > 0 ? b.item : b.link.n          := #3
+   4  place    (k > 0 ? b.item : b.link).n        #1
+   5  write    (k > 0 ? b.item : b.link).n        := #3
 
 writing.cres:33:9  k > 0 ? b.item : b.link  (simple)
-   1  choice
+   1  value    k > 0                              view
+   2  choice   #1
       yes:
        1  value    b.item                             view
       no:
@@ -3123,15 +3138,16 @@ writing.cres:40:8  b.lentBoth()
    2  hold     b                                  lock for reading until after 3
    3  call     #1
 
-writing.cres:41:8  k > 0 ? b.both : box.both.1 = Make::num()
+writing.cres:41:8  (k > 0 ? b.both : box.both).1 = Make::num()
    1  value    k > 0 ? b.both : box.both          borrowed
    2  hold     k > 0 ? b.both : box.both          keep and lock for reading until after 3
    3  value    Make::num()                        view, i64
-   4  place    k > 0 ? b.both : box.both.1        #1
-   5  write    k > 0 ? b.both : box.both.1        := #3
+   4  place    (k > 0 ? b.both : box.both).1      #1
+   5  write    (k > 0 ? b.both : box.both).1      := #3
 
 writing.cres:41:9  k > 0 ? b.both : box.both  (simple)
-   1  choice
+   1  value    k > 0                              view
+   2  choice   #1
       yes:
        1  value    b.both                             view
       no:

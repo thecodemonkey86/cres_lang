@@ -325,6 +325,11 @@ def test_dir(f, d):
                 p = os.path.join(src, name)
                 (shutil.copytree if os.path.isdir(p) else shutil.copy)(p, os.path.join(dst, name))
                 n += 1
+        # the C library of the chapter's tests; crescc test builds it
+        native = os.path.join(ROOT, "conformance", ch, "native")
+        dst = os.path.join(td, "conformance", ch, "native")
+        if os.path.isdir(native) and not os.path.isdir(dst):
+            shutil.copytree(native, dst, ignore=shutil.ignore_patterns("build"))
     return td, n
 
 
@@ -348,7 +353,13 @@ def check(f, d):
     if not m:
         return None, out[-300:]
     failed = int(m.group(2))
-    return failed > 0, f"{failed} of {int(m.group(1)) + failed} tests of the fix fail"
+    msg = f"{failed} of {int(m.group(1)) + failed} tests of the fix fail"
+    if failed > 0:
+        # only the fault may make them fail, not a missing file or program
+        code, out, _ = run([os.path.join(HERE, "build", "crescc" + EXE), "test"] + mode + [td], env, 900)
+        if code != 0:
+            return False, f"{msg}, but not all pass without the fault either: {out[-300:]}"
+    return failed > 0, msg
 
 
 def steps(f, d):
@@ -357,14 +368,17 @@ def steps(f, d):
     if n == 0:
         return None, "no tests (shown by a program of its own)"
     log = os.path.join(d, "steps.txt")
-    if os.path.exists(log):
-        os.remove(log)
+    for x in (log, log + ".compared"):
+        if os.path.exists(x):
+            os.remove(x)
     env = dict(os.environ, CRES_HOME=ROOT, CRES_BUILD_CACHE=os.path.join(d, "stepscache"), CRES_STEPS=log)
     shutil.rmtree(env["CRES_BUILD_CACHE"], ignore_errors=True)
     mode = ["--interp"] if f["runtime"] == "cresi" else []
     code, out, _ = run([os.path.join(d, "crescc" + EXE), "test"] + mode + [td], env, 900)
     if f["runtime"] == "both":
         run([os.path.join(d, "crescc" + EXE), "test", "--interp", td], env, 900)
+    if not os.path.exists(log + ".compared"):
+        return False, "ERROR: nothing was compared: " + out[-300:]
     if not os.path.exists(log):
         return False, "no difference" if code != -9 else "time limit, no difference"
     lines = sorted({re.sub(r"^.*?: \[", "[", x.strip()) for x in open(log, encoding="utf-8", errors="replace")})
@@ -629,7 +643,7 @@ def main():
         if args.steps:
             ok, msg = steps(f, d)
             r["why"] = msg
-            status = "shown" if ok else ("no tests" if ok is None else "not shown")
+            status = "shown" if ok else ("no tests" if ok is None else "tool error" if msg.startswith("ERROR") else "not shown")
             print(f"{fid}: {status} ({msg})", flush=True)
             return status
         if args.check or f.get("exempt"):

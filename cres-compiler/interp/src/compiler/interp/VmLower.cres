@@ -260,6 +260,9 @@ private:
         f.code.push(x);
         f.lines.push(line);
         if (watching) {
+            if (op == Vo::JMP || op == Vo::JF || op == Vo::JT || op == Vo::JNULL || op == Vo::JNNULL || op == Vo::JCI || op == Vo::JCIK) {
+                forked();
+            }
             track(op, a, b, cc, x);
         }
         return pc;
@@ -3649,6 +3652,14 @@ private:
         condFast(e, when, mut out);
     }
 
+    // Die Sprünge einer Bedingung stehen im Rahmen ihrer Teile, gelten aber auch für die Operation darum
+    void closeCond(bool opened) mut {
+        closeStep(opened);
+        if (watching) {
+            forked();
+        }
+    }
+
     i64 boolValue(Node e) mut {
         i64 r = value(e, false, -1);
         return coerce(r, Vk::I, Tag::BOOL);
@@ -3670,19 +3681,26 @@ private:
             return;
         }
         if (e.kind == "unary" && e.text == "!") {
+            ran(e);
+            bool watched = openStep(e);
             condFast(e.kids[0], !when, mut out);
+            closeCond(watched);
             return;
         }
         if (e.kind == "bool") {
+            ran(e);
             if ((e.text == "true") == when) {
                 out.push(emit(Vo::JMP, 0, 0, 0, 0));
             }
+            closeCond(false);
             return;
         }
         if (e.kind == "binary") {
             i64 op = Op::code(e.text);
             if (op == Op::LAND || op == Op::LOR) {
                 bool isAnd = op == Op::LAND;
+                ran(e);
+                bool watched = openStep(e);
                 if (isAnd != when) {
                     // && und Sprung bei falsch, || und Sprung bei wahr: beide Seiten springen
                     condFast(e.kids[0], when, mut out);
@@ -3693,6 +3711,7 @@ private:
                     condFast(e.kids[1], when, mut out);
                     patchAll(skip, here());
                 }
+                closeCond(watched);
                 return;
             }
             if (op >= Op::EQ && op <= Op::GE) {
@@ -3700,6 +3719,8 @@ private:
                 ref Node r = e.kids[1];
                 if ((op == Op::EQ || op == Op::NE) && (Checker::isNullLit(l) || Checker::isNullLit(r))) {
                     ref Node other = e.kids[Checker::isNullLit(l) ? 1 : 0];
+                    ran(e);
+                    bool watched = openStep(e);
                     i64 v = value(other, false, -1);
                     v = pin(other, v);
                     if (rk[v] != Vk::V) {
@@ -3707,15 +3728,18 @@ private:
                         if ((op == Op::NE) == when) {
                             out.push(emit(Vo::JMP, 0, 0, 0, 0));
                         }
+                        closeCond(watched);
                         return;
                     }
                     bool jumpIfNull = (op == Op::EQ) == when;
                     out.push(emit(jumpIfNull ? Vo::JNULL : Vo::JNNULL, v, 0, 0, 0));
+                    closeCond(watched);
                     return;
                 }
                 i64 lt = typeOf(l.id);
                 i64 rt = typeOf(r.id);
                 if (kindOf(lt) == Vk::I && kindOf(rt) == Vk::I && tagOf(lt) != Tag::U64 && tagOf(rt) != Tag::U64) {
+                    ran(e);
                     bool watched = openStep(e);
                     i64 a = value(l, false, -1);
                     a = sameI(a);
@@ -3724,7 +3748,7 @@ private:
                         (bool lit, i64 k) = intLiteral(r);
                         if (lit) {
                             out.push(emit(Vo::JCIK, a, k, 0, jop));
-                            closeStep(watched);
+                            closeCond(watched);
                             return;
                         }
                     }
@@ -3736,8 +3760,8 @@ private:
                         tell(l, a, -3);
                         tell(r, b, -3);
                         called();
-                        closeStep(watched);
                     }
+                    closeCond(watched);
                     return;
                 }
             }

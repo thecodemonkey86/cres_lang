@@ -1,0 +1,17 @@
+id: vml-short-circuit-lost
+runtime: cresi
+fix: 2026-12-27
+found: review of M66 (a changed copy of cresi; the fault was never in the compiler)
+tests: ch08_statements/runtime/l205_condition_runs_once
+shows: output
+tool: forms
+cause: The right side of && and || runs in any case, before the jump that leaves it out.
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+            i64 j = emit(op == Op::LAND ? Vo::JF : Vo::JT, d, 0, 0, 0);
+            i64 b = boolValue(e.kids[1]);
+====
+            i64 b = boolValue(e.kids[1]);
+            i64 j = emit(op == Op::LAND ? Vo::JF : Vo::JT, d, 0, 0, 0);
+>>>>

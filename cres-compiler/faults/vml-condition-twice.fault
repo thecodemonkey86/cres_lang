@@ -1,0 +1,20 @@
+id: vml-condition-twice
+runtime: cresi
+fix: 2026-12-27
+found: review of M66 (a changed copy of cresi; the fault was never in the compiler)
+tests: ch08_statements/runtime/l205_condition_runs_once
+shows: output
+tool: forms
+cause: The condition of a choice runs twice. The comparison with the steps (M66) did not see it, because the list of a choice had only its two branches.
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+        i64[] no = [];
+        condTo(e.kids[0], false, mut no);
+        i64 a = value(e.kids[1], store, d);
+====
+        i64[] no = [];
+        discard value(e.kids[0], false, -1);
+        condTo(e.kids[0], false, mut no);
+        i64 a = value(e.kids[1], store, d);
+>>>>

@@ -2084,6 +2084,9 @@ private:
 
     // Beginnt, was nur unter der Bedingung b läuft; dazu openElse (höchstens einmal) und closeIf
     void openIf(string b) mut {
+        if (watching) {
+            forked();
+        }
         if (f.blocks.length < MAX_BLOCKS) {
             emit("if (" + b + ") {");
             f.blocks.push("");
@@ -2095,6 +2098,9 @@ private:
     }
 
     void openElse() mut {
+        if (watching) {
+            forked();
+        }
         string l = f.blocks.pop();
         if (l == "") {
             emit("} else {");
@@ -2114,6 +2120,9 @@ private:
 
     // Beginnt den Zugriff hinter v?.: Ist v null, dann ist r null und der Rest bis closeIf entfällt
     void openSafe(string v, string r) mut {
+        if (watching) {
+            forked();
+        }
         if (f.blocks.length < MAX_BLOCKS) {
             emit("if (rv_isnull(" + v + ")) " + r + " = rv_null(); else {");
             f.blocks.push("");
@@ -9941,6 +9950,10 @@ private:
         xa = natShort(xa, lhs);
         if (op == "&&" || op == "||") {
             if (natFlat(rhs) && !CGen::bigger(rhs, NAT_NODES)) {
+                // C wertet die rechte Seite selbst nur bei Bedarf aus
+                if (watching) {
+                    forked();
+                }
                 return "(" + xa + " " + op + " " + nat(rhs) + ")";
             }
             string n = natTmp();

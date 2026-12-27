@@ -1,0 +1,22 @@
+id: cgen-condition-twice
+runtime: native
+fix: 2026-12-27
+found: review of M66 (a changed copy of the compiler; the fault was never in it)
+tests: ch08_statements/runtime/l205_condition_runs_once
+shows: output
+tool: forms
+cause: The condition of a choice between two values with an owner runs twice.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+            string b = cond(e.kids[0]);
+            string r = tmp();
+            openIf(b);
+            string a = store(e.kids[1]);
+====
+            discard cond(e.kids[0]);
+            string b = cond(e.kids[0]);
+            string r = tmp();
+            openIf(b);
+            string a = store(e.kids[1]);
+>>>>

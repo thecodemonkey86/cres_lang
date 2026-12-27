@@ -1118,8 +1118,13 @@ public:
 
     void choiceOp(Node e) mut {
         bool takes = givesAt(e);
+        i64[] of = [];
+        if (e.kind == "cond") {
+            of.push(operand(e.kids[0], false, 0, -1));
+        }
         (Step[] yes, Step[] no) = armsOf(e, takes, 0);
         i64 at = add(StepKind::Choice, e);
+        seq[at].of = of;
         seq[at].yes = yes;
         seq[at].no = no;
     }

@@ -26,7 +26,18 @@ Usage (from the repository root or from cres-compiler/):
 default). --no-tests leaves out everything but the random programs.
 
 DIR holds crescc(.exe) and cresi(.exe), default cres-compiler/build. The exit code is 1 if a
-difference is found.
+difference is found, and also if a run gives no evidence: each backend writes its name to FILE.compared
+when it has compared its first operation (CRES_STEPS=FILE). The end of the output counts per part
+
+  compared    the backend compared; for cresi also how many of these programs ended with an error (as
+              most tests of errors do) or were stopped after two minutes
+  rejected    a random program that the front end rejects (allowed for no other program)
+  failed      anything else: the tool did not start, stopped before the first operation or crashed
+
+A part that is asked for by name and has no input is an error as well.
+
+The programs and outputs of a run are in a new directory of their own, below DIR with --keep DIR; nothing
+else in DIR is touched.
 """
 
 import argparse
@@ -65,15 +76,18 @@ SEQUENCES = os.path.join(HERE, "sequences")
 EXPECTED = os.path.join(SEQUENCES, "expected.txt")
 
 
-def listing(out):
-    """The output of crescc steps for sequences/, with the names of the files instead of their paths"""
-    lines = (re.sub(r"^\S*[\\/]sequences[\\/]src[\\/]", "", x.rstrip()) for x in out.splitlines())
+def listing(out, folder=SEQUENCES):
+    """The output of crescc steps for folder (sequences/), with the names of the files instead of their
+    paths: only the start of a line that is the path of a source file, whatever is in it"""
+    src = os.path.join(folder, "src").replace("\\", "/") + "/"
+    lines = (x.rstrip() for x in out.splitlines())
+    lines = (x[len(src):] if x[:len(src)].replace("\\", "/") == src else x for x in lines)
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
-def compare_list(out, update=False):
+def compare_list(out, update=False, folder=SEQUENCES):
     """The first differences between out and sequences/expected.txt, as a unified diff"""
-    new = listing(out)
+    new = listing(out, folder)
     if update:
         with open(EXPECTED, "w", encoding="utf-8", newline="\n") as f:
             f.write(new)
@@ -83,20 +97,45 @@ def compare_list(out, update=False):
     return list(difflib.unified_diff(old.splitlines(), new.splitlines(), "expected", "now", lineterm="", n=2))
 
 
+TIMEOUT = -1000
+# a message of the front end with the number of its rule: it did not accept the program
+REJECTED = re.compile(r"\[[RV]-\d+\.\d+")
+
+
 def run(cmd, steps, cwd=None, timeout=1800):
-    """Runs cmd in shadow mode; its differences and its output."""
+    """Runs cmd in shadow mode: exit code, output, differences and whether a backend has compared."""
     env = dict(os.environ, CRES_STEPS=steps, CRES_HOME=os.environ.get("CRES_HOME", ROOT), CRES_BYTECODE_CACHE="off")
     try:
         p = subprocess.run(cmd, capture_output=True, env=env, cwd=cwd or ROOT, timeout=timeout, stdin=subprocess.DEVNULL)
         code, out = p.returncode, (p.stdout + p.stderr).decode("utf-8", "replace")
     except subprocess.TimeoutExpired:
-        code, out = -1, "TIMEOUT"
+        code, out = TIMEOUT, f"time limit of {timeout} s"
+    except OSError as e:
+        code, out = 1, f"not started: {e}"
     lines = []
     if os.path.isfile(steps):
         with open(steps, encoding="utf-8", errors="replace") as f:
             lines = [x.rstrip("\n") for x in f]
         os.remove(steps)
-    return code, out, lines
+    compared = os.path.isfile(steps + ".compared")
+    if compared:
+        os.remove(steps + ".compared")
+    return code, out, lines, compared
+
+
+def state(kind, code, out, compared, may_reject):
+    """What a run is evidence of: (compared|rejected|failed, note)"""
+    if kind == "native":
+        if code == 0 and compared:
+            return "compared", ""
+    elif compared and code == TIMEOUT:
+        return "compared", "stopped after the time limit"
+    elif compared and 0 <= code < 256:
+        # the exit code of a program that ends with an error is not 0; a crash of cresi is above or below
+        return "compared", "ended with an error" if code != 0 else ""
+    if may_reject and not compared and code == 1 and REJECTED.search(out):
+        return "rejected", ""
+    return "failed", ""
 
 
 def main():
@@ -111,7 +150,7 @@ def main():
     ap.add_argument("--no-tests", action="store_true")
     ap.add_argument("--report")
     ap.add_argument("--update", action="store_true", help="write sequences/expected.txt")
-    ap.add_argument("--keep", help="directory for the generated programs (it stays)")
+    ap.add_argument("--keep", metavar="DIR", help="keep the generated programs, in a new directory below DIR")
     a = ap.parse_args()
     parts = a.parts or ["native", "cresi", "list", "check"]
     for p in parts:
@@ -123,10 +162,13 @@ def main():
         if not os.path.isfile(exe):
             sys.exit(f"not found: {exe}")
     rx = re.compile(a.only) if a.only else None
-    work = os.path.abspath(a.keep) if a.keep else tempfile.mkdtemp(prefix="steps_")
-    os.makedirs(work, exist_ok=True)
+    if a.keep:
+        os.makedirs(a.keep, exist_ok=True)
+    work = tempfile.mkdtemp(prefix="steps_", dir=os.path.abspath(a.keep) if a.keep else None)
+    if a.keep:
+        print(f"work directory: {work}")
     try:
-        progs = []
+        progs, drawn = [], set()
         if not a.no_tests:
             import samecode
             progs = samecode.cres_files("conformance", runtime_only=True)
@@ -140,6 +182,7 @@ def main():
                     d = os.path.join(work, profile, f"r{seed}")
                     os.makedirs(d, exist_ok=True)
                     progs.append(str(fuzz_lang.write_program(fuzz_lang.generate(seed, profile=profile)[0], d)))
+                    drawn.add(progs[-1])
         progs = [p for p in progs if not rx or rx.search(rel(p))]
         trees = [] if a.no_tests else [HERE, os.path.join(HERE, "interp")]
         trees = [p for p in trees if not rx or rx.search(rel(p))]
@@ -174,15 +217,25 @@ def main():
             try:
                 if flag:
                     return run([cresi, "run", path, "--", "steps", STD, os.path.join(path, "front")], steps, cwd=d)
+                if os.sep + "ffi" + os.sep in path and path in drawn:
+                    # crescc builds the C library of the project first and then starts cresi
+                    return run([crescc, "run", "--interp", path], steps, cwd=d, timeout=600)
                 # it lowers a function at its first call: a long run (bench/) shows nothing new
                 return run([cresi, "run", path], steps, cwd=d, timeout=120)
             finally:
                 shutil.rmtree(d, ignore_errors=True)
 
         counts, kinds, rows, bad = collections.Counter(), collections.Counter(), {}, []
+        states, notes = collections.Counter(), collections.Counter()
         with concurrent.futures.ThreadPoolExecutor(max(1, a.j)) as ex:
-            for (kind, path, flag), (code, out, lines) in zip(jobs, ex.map(one, range(len(jobs)))):
+            for (kind, path, flag), (code, out, lines, compared) in zip(jobs, ex.map(one, range(len(jobs)))):
                 counts[kind] += 1
+                if kind in ("native", "cresi"):
+                    what, note = state(kind, code, out, compared, path in drawn)
+                    states[kind, what] += 1
+                    notes[kind, note] += 1
+                    if what == "failed":
+                        bad.append(f"{kind} {rel(path)}: exit code {code}, {'compared' if compared else 'nothing compared'}\n{out[-1000:]}")
                 for x in lines:
                     if x in rows:
                         continue
@@ -201,17 +254,25 @@ def main():
                         bad.append(f"list {rel(path)}: exit code {code}\n" + "\n".join(diff[:60]))
                     else:
                         print(f"list {rel(path)}: " + ("written" if a.update else "as expected"))
-                elif kind == "native" and code != 0 and path in trees + [SEQUENCES]:
-                    bad.append(f"{kind} {rel(path)}: exit code {code}\n{out[-2000:]}")
         if a.report:
             with open(a.report, "w", encoding="utf-8", newline="\n") as f:
                 f.writelines(x + "\n" for x in rows)
-        print("inputs: " + ", ".join(f"{n} {k}" for k, n in counts.items()))
+        for kind in a.parts or (parts if not jobs else []):
+            if not counts[kind]:
+                bad.append(f"{kind}: no input")
+        print("inputs: " + (", ".join(f"{n} {k}" for k, n in counts.items()) or "none"))
+        for kind in ("native", "cresi"):
+            if counts[kind]:
+                extra = ", ".join(f"{n} {note}" for (k, note), n in sorted(notes.items()) if k == kind and note)
+                print(f"{kind}: {states[kind, 'compared']} compared" + (f" ({extra})" if extra else "")
+                      + f", {states[kind, 'rejected']} rejected, {states[kind, 'failed']} failed")
         print(f"{len(rows)} differences")
         for k, n in kinds.most_common(60):
             print(f"  {n:6} {k}")
-        for x in bad:
+        for x in bad[:20]:
             print(x)
+        if len(bad) > 20:
+            print(f"and {len(bad) - 20} more errors")
         return 1 if rows or bad else 0
     finally:
         if not a.keep:

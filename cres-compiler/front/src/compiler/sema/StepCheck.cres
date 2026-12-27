@@ -42,7 +42,7 @@ private:
     }
 
     static bool consumes(StepKind k) {
-        return k == StepKind::Call || k == StepKind::Write || k == StepKind::Place || k == StepKind::Back;
+        return k == StepKind::Call || k == StepKind::Write || k == StepKind::Place || k == StepKind::Back || k == StepKind::Choice;
     }
 
     // Was der Operand s ändern kann, vom Beginn bis zum Ende der Operation

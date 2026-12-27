@@ -306,6 +306,7 @@ steps:callsBackAt:+7:relop:0  # T0
 steps:callsBackAt:+8:logic:2  # T4: contains, indexOf und sort gibt es sonst nur an string, und der ist vorher ausgeschieden
 steps:callsBackAt:+8:relop:3  # T0
 steps:callsBackAt:+9:return-flip:0  # T4: wie +8:logic:2
+steps:choiceOp:+4:bool-flip:0  # T3: Eine Bedingung ist ein bool und wird nie übergeben (ownsTy)
 steps:commonAt:+8:logic:0  # T3: Num::common mit einem leeren Namen liefert selbst ""
 steps:endHolds:+2:relop:1  # T6: Vor einem Halten steht immer der Schritt seines Werts, until ist also nie 0
 steps:foreachOp:+18:relop:0  # T0

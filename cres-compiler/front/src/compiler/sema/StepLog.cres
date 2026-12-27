@@ -52,6 +52,19 @@ public:
     i64[] valReads = [];
     i64[] lineNode = [];
     string[] lineText = [];
+    // Teilausdrücke der Operation bis zu denen, die selbst etwas tun (partMust), mit dem darüber; unabhängig vom
+    // Ablauf: Was er vergisst, fällt hier auf
+    bool whole = false;
+    i64[] partNode = [];
+    string[] partKind = [];
+    i64[] partUp = [];
+    bool[] partMust = [];
+    i32[] partLine = [];
+    i32[] partCol = [];
+    // Auswahl und Kurzschluss: Teile der Bedingung, Zweige und wann der Code verzweigt
+    i64[] testNode = [];
+    i64[] armNode = [];
+    i64[] forkAt = [];
 
     constructor(own Sequence seq) {
         this.seq = seq;
@@ -79,7 +92,8 @@ protected:
 
 public:
     // CRES_STEPS: 1 bricht beim ersten Unterschied ab, sonst der Name einer Datei, an die jeder
-    // angehängt wird. Ohne sie entsteht nichts davon, und der Code ist in jedem Fall derselbe
+    // angehängt wird; DATEI.compared nennt jedes Backend, das wirklich verglichen hat. Leer, 0 oder nicht
+    // gesetzt: Nichts davon entsteht, und der Code ist in jedem Fall derselbe
     static bool wanted() {
         string mode = Env::get("CRES_STEPS") ?? "";
         return mode != "" && mode != "0";
@@ -99,6 +113,7 @@ public:
 protected:
     // verglichene Operationen (Node.id), für die Vollständigkeit
     Set<i64> compared = new Set<i64>();
+    bool started = false;
     // Schalter und Dateinamen (Checker.stepMode, Checker.stepFiles)
     abstract string stepMode() mut;
     abstract string stepFile() mut;
@@ -120,8 +135,67 @@ protected:
         }
         StepFrame f = new StepFrame(s);
         f.path = framePath(e);
+        f.whole = StepWatch::closed(e.kind);
+        if (f.whole) {
+            effects(e, -1, mut f);
+        }
+        if (e.kind == "cond" || e.kind == "coalesce" || (e.kind == "binary" && (e.text == "&&" || e.text == "||"))) {
+            StepWatch::ids(e.kids[0], mut f.testNode);
+            for (i64 i = 1; i < e.kids.length; i++) {
+                f.armNode.push(StepRt::bareId(e.kids[i]));
+            }
+        }
         frames.push(f);
         return true;
+    }
+
+    // Eine Operation ohne Anweisungen darin: Jeder Teil läuft, wenn sie läuft, einmal. Eine Schleife zum Beispiel
+    // darf ihre Bedingung zweimal enthalten
+    static bool closed(string k) {
+        switch (k) {
+            case "call", "new", "binary", "unary", "tuple", "array", "member", "index", "slice", "as", "copy", "cast", "cond", "coalesce": return true;
+            case "assign", "postinc", "postdec", "local", "return", "throw", "ref", "baseargs": return true;
+            default: return false;
+        }
+    }
+
+    // Ein Ausdruck, der selbst etwas tut, nicht nur in seinen Teilen
+    static bool acts(Node e) {
+        string k = e.kind;
+        return k == "call" || k == "new" || k == "assign" || k == "postinc" || k == "postdec" || (k == "unary" && (e.text == "++" || e.text == "--"));
+    }
+
+    void effects(Node e, i64 up, mut StepFrame f) mut {
+        for (Node x : e.kids) {
+            if (x.kind == "lambda") {
+                continue;
+            }
+            if (x.kind == "paren" || x.kind == "arg") {
+                effects(x, up, mut f);
+                continue;
+            }
+            // toString() an einem Text entfällt in einer Kette von + (R-13.13)
+            bool must = StepWatch::acts(x) && effectOf(x) > 0 && !textItself(x);
+            i64 at = f.partNode.length;
+            f.partNode.push(x.id);
+            f.partKind.push(x.kind);
+            f.partUp.push(up);
+            f.partMust.push(must);
+            f.partLine.push(x.line);
+            f.partCol.push(x.col);
+            if (!must) {
+                effects(x, at, mut f);
+            }
+        }
+    }
+
+    static void ids(Node e, mut i64[] out) {
+        out.push(e.id);
+        for (Node x : e.kids) {
+            if (x.kind != "lambda") {
+                StepWatch::ids(x, mut out);
+            }
+        }
     }
 
     // Knoten auf dem Pfad, den die Operation e bestimmt: Sie sind keine eigenen Operationen
@@ -172,6 +246,9 @@ protected:
             return;
         }
         StepFrame f = frames.pop();
+        begun();
+        checkParts(f);
+        checkArms(f);
         if (f.callAt >= 0) {
             compared.add(f.seq.node);
             compare(f);
@@ -181,12 +258,31 @@ protected:
         }
     }
 
+    // Ab hier ist belegt, dass dieses Backend vergleicht: Ein Lauf ohne Meldung kann sonst auch einer sein, der
+    // vor der ersten Operation geendet hat
+    void begun() mut {
+        if (!started) {
+            started = true;
+            string mode = stepMode();
+            if (mode != "1") {
+                File::appendText(mode + ".compared", stepName() + "\n");
+            }
+        }
+    }
+
     // ---- Meldungen, immer an die innerste Operation
 
     void ran(Node e) mut {
         i64 top = frames.length - 1;
         if (top < 0) {
             return;
+        }
+        i64 id = StepRt::bareId(e);
+        // op= bestimmt den Ort zum Lesen und zum Schreiben (R-8.4); was darin etwas tut, läuft trotzdem einmal
+        bool again = frames[top].whole && StepFrame::find(frames[top].ranNode, id) >= 0 && StepFrame::find(frames[top].path, id) < 0;
+        if (again && effectOf(e) > 0) {
+            string kind = frames[top].seq.kind;
+            report(e.line, e.col, kind, "the part " + e.kind + ", which has an effect, is evaluated twice");
         }
         i64 at = frames[top].tick();
         frames[top].ranNode.push(StepRt::bareId(e));
@@ -216,6 +312,15 @@ protected:
         i64 id = StepRt::bareId(e);
         if (top >= 0 && StepFrame::find(frames[top].ranNode, id) < 0) {
             ran(e);
+        }
+    }
+
+    // Der Code verzweigt: Was danach läuft, hängt von dem ab, was davor steht
+    void forked() mut {
+        i64 top = frames.length - 1;
+        if (top >= 0) {
+            i64 at = frames[top].tick();
+            frames[top].forkAt.push(at);
         }
     }
 
@@ -311,6 +416,43 @@ protected:
     }
 
     // ---- Vergleich
+
+    // Jeder Teil, der etwas tut, läuft, selbst oder in einem Teil darüber. Zweimal meldet schon ran
+    void checkParts(StepFrame f) mut {
+        for (i64 i = 0; i < f.partNode.length; i++) {
+            i64 u = f.partMust[i] ? i : -1;
+            while (u >= 0 && StepFrame::find(f.ranNode, f.partNode[u]) < 0) {
+                u = f.partUp[u];
+            }
+            if (f.partMust[i] && u < 0) {
+                report(f.partLine[i], f.partCol[i], f.seq.kind, "the part " + f.partKind[i] + ", which has an effect, is not evaluated");
+            }
+        }
+    }
+
+    // Die Bedingung läuft vor den Zweigen (R-8.2), und vor jedem Zweig verzweigt der Code
+    void checkArms(StepFrame f) mut {
+        i64 from = -1;
+        for (i64 i = 0; i < f.ranNode.length; i++) {
+            if (StepFrame::find(f.testNode, f.ranNode[i]) >= 0) {
+                from = f.ranAt[i];
+            }
+        }
+        for (i64 a : f.armNode) {
+            i64 r = StepFrame::find(f.ranNode, a);
+            if (r < 0 || from < 0) {
+                continue;
+            }
+            bool forks = false;
+            for (i64 x : f.forkAt) {
+                forks = forks || (x > from && x < f.ranAt[r]);
+            }
+            if (!forks) {
+                report(f.seq.line, f.seq.col, f.seq.kind, f.ranAt[r] < from ? "a branch runs before the condition" : "a branch runs in any case");
+            }
+            from = f.ranAt[r];
+        }
+    }
 
     void differ(StepFrame f, Step s, string what) mut {
         i32 line = s.line > 0 ? s.line : f.seq.line;
@@ -428,8 +570,8 @@ protected:
                     differ(f, s, "operand " + s.ord.toString() + " is evaluated before operand " + o.ord.toString());
                 }
             }
-            // Ohne Wirkung und ohne Änderung dazwischen ist zweimal dasselbe
-            bool once = s.changes > 0 || StepRt::hits(s.reads, s.later);
+            // Ohne Änderung dazwischen ist zweimal dasselbe; hat er selbst eine Wirkung, meldet es ran
+            bool once = s.changes == 0 && StepRt::hits(s.reads, s.later);
             for (i64 i = r + 1; i < f.ranNode.length && once; i++) {
                 if (f.ranNode[i] == s.node) {
                     differ(f, s, "operand " + s.ord.toString() + " is evaluated twice");

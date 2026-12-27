@@ -185,7 +185,7 @@ private:
                 case Call: print(line + StepList::numbers(x.of)); break;
                 case Back: print(line + Fmt::padRight(what, 34) + " := final value of #" + (x.of[0] + 1).toString()); break;
                 case Choice:
-                    print(line);
+                    print(x.of.length == 0 ? line : line + StepList::numbers(x.of));
                     print(pad + "    yes:");
                     listed(x.yes, e, pad + "    ");
                     print(pad + "    no:");
@@ -265,10 +265,48 @@ private:
         }
     }
 
-    static void joined(Node e, string mid, mut StringBuilder b) {
-        StepList::write(e.kids[0], mut b);
+    // Bindungsstärke wie im Parser: Die Klammern des Quelltexts stehen nicht mehr im Baum, und ohne sie wäre
+    // (n + b).toString() ein anderes Programm
+    static i64 strength(Node e) {
+        switch (e.kind) {
+            case "assign", "lambda": return 0;
+            case "cond": return 1;
+            case "coalesce": return 2;
+            case "binary": return StepList::level(e.text);
+            case "as": return 21;
+            case "unary": return 28;
+            case "static": return StepList::strength(e.kids[0]);
+            default: return 30;
+        }
+    }
+
+    static i64 level(string op) {
+        switch (op) {
+            case "||": return 8;
+            case "&&": return 10;
+            case "|": return 12;
+            case "^": return 14;
+            case "&": return 16;
+            case "==", "!=": return 18;
+            case "<", ">", "<=", ">=": return 20;
+            case "<<", ">>": return 22;
+            case "+", "-": return 24;
+            default: return 26;
+        }
+    }
+
+    // e als Teil eines Ausdrucks, der mindestens die Stärke least verlangt
+    static void part(Node e, i64 least, mut StringBuilder b) {
+        bool closed = StepList::strength(e) < least;
+        b.append(closed ? "(" : "");
+        StepList::write(e, mut b);
+        b.append(closed ? ")" : "");
+    }
+
+    static void joined(Node e, string mid, i64 left, i64 right, mut StringBuilder b) {
+        StepList::part(e.kids[0], left, mut b);
         b.append(mid);
-        StepList::write(e.kids[1], mut b);
+        StepList::part(e.kids[1], right, mut b);
     }
 
     static void write(Node e, mut StringBuilder b) {
@@ -281,32 +319,32 @@ private:
             case "paren": b.append("("); StepList::write(e.kids[0], mut b); b.append(")"); break;
             case "tuple": b.append("("); StepList::list(e, 0, mut b); b.append(")"); break;
             case "array": b.append("["); StepList::list(e, 0, mut b); b.append("]"); break;
-            case "binary": StepList::joined(e, " " + e.text + " ", mut b); break;
-            case "assign": StepList::joined(e, " " + e.text + " ", mut b); break;
-            case "coalesce": StepList::joined(e, " ?? ", mut b); break;
-            case "unary": b.append(e.text); StepList::write(e.kids[0], mut b); break;
-            case "postinc": StepList::write(e.kids[0], mut b); b.append("++"); break;
-            case "postdec": StepList::write(e.kids[0], mut b); b.append("--"); break;
+            case "binary": StepList::joined(e, " " + e.text + " ", StepList::level(e.text), StepList::level(e.text) + 1, mut b); break;
+            case "assign": StepList::joined(e, " " + e.text + " ", 0, 0, mut b); break;
+            case "coalesce": StepList::joined(e, " ?? ", 3, 2, mut b); break;
+            case "unary": b.append(e.text); StepList::part(e.kids[0], 28, mut b); break;
+            case "postinc": StepList::part(e.kids[0], 30, mut b); b.append("++"); break;
+            case "postdec": StepList::part(e.kids[0], 30, mut b); b.append("--"); break;
             case "cond":
-                StepList::write(e.kids[0], mut b);
+                StepList::part(e.kids[0], 2, mut b);
                 b.append(" ? ");
                 StepList::write(e.kids[1], mut b);
                 b.append(" : ");
                 StepList::write(e.kids[2], mut b);
                 break;
             case "member":
-                StepList::write(e.kids[0], mut b);
+                StepList::part(e.kids[0], 30, mut b);
                 b.append(e.text == "safe" ? "?." : ".");
                 b.append(e.kids[1].text.startsWith("$") ? e.kids[1].text.substring(1, e.kids[1].text.length) : e.kids[1].text);
                 break;
             case "index":
-                StepList::write(e.kids[0], mut b);
+                StepList::part(e.kids[0], 30, mut b);
                 b.append("[");
                 StepList::write(e.kids[1], mut b);
                 b.append("]");
                 break;
             case "slice":
-                StepList::write(e.kids[0], mut b);
+                StepList::part(e.kids[0], 30, mut b);
                 b.append("[");
                 StepList::write(e.kids[1], mut b);
                 b.append("..");
@@ -314,7 +352,7 @@ private:
                 b.append("]");
                 break;
             case "call":
-                StepList::write(e.kids[0], mut b);
+                StepList::part(e.kids[0], 30, mut b);
                 b.append("(");
                 StepList::list(e.kids[1], 0, mut b);
                 b.append(")");
@@ -332,7 +370,7 @@ private:
             case "sref": b.append(StepList::typeName(e.kids[0]) + "::" + e.kids[1].text); break;
             case "copy": b.append("copy("); StepList::write(e.kids[0], mut b); b.append(")"); break;
             case "cast": b.append("cast<" + StepList::typeName(e.kids[0]) + ">("); StepList::write(e.kids[1], mut b); b.append(")"); break;
-            case "as": StepList::write(e.kids[0], mut b); b.append(" as " + StepList::typeName(e.kids[1])); break;
+            case "as": StepList::part(e.kids[0], 21, mut b); b.append(" as " + StepList::typeName(e.kids[1])); break;
             case "lambda": b.append("(…) => …"); break;
             case "local": b.append(StepList::typeName(e.kids[0]) + " " + e.kids[1].text + " = "); StepList::write(e.kids[2], mut b); break;
             case "ref":
