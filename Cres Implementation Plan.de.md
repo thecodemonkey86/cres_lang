@@ -6599,6 +6599,14 @@ Der siebte Befund betraf den Wortlaut der Spezifikation: Der Satz zu `replace(mu
 - **Zur Laufzeit** war kein Zugriff falsch, denn der Text oder der Verweis war kopiert. Sichtbar waren der zu frühe Destruktor und eine fehlende Sperre: Lag die Quelle in einem geteilten Objekt, blieb eine Änderung über einen anderen Verweis ohne `BorrowError`.
 - **Tests:** Kapitel 13 `n181` bis `n185`, `l318`, `l319` und `a28`. Alle 17 Mutanten der beiden Funktionen werden damit gefunden.
 
+**Nachtrag (27.12.2026): Die Quelle einer Kette hinter `as` ist geliehen (R-13.110, R-5.17/k).** Beide Compiler nahmen `(o as Box)?.s?.seq().filter((char c) => { o = new Box(); … })` an, obwohl die Kette aus `o` liest. Dieselbe Form mit einem Vektor lehnten sie mit R-6.17 ab, `(o as Box)?.w.seq()` und `(o as Shelf)?.seq()` mit R-4.23, auch wenn das Lambda nichts ändert. `ref … = (o as Box)?.w` war dagegen erlaubt.
+
+- **Ursache.** `sourceSignal` und `source_signal` ließen nur Pfade ohne `as` als Ort gelten. Für alle anderen lautete das Signal „erst die Wurzel binden, dann den Ort“. Hinter `as` beginnt der Pfad aber schon an einem Ort, es gab also keine Wurzel zu binden, und die Quelle wurde mit `var` gebunden: ein Text kopiert, ein Vektor verschoben.
+- **Behoben.** Beginnt der Pfad an einem Ort und führt durch keinen Bereich, bindet die Kette ihn mit `ref`, auch hinter `as`. Welche Leihe das ergibt, entscheidet `readBase` wie bei jeder anderen `ref`-Bindung: Geliehen ist der Ort, an dem der Pfad beginnt. Die Sprache ändert sich nicht.
+- **Zur Laufzeit** fehlte bei einem Text in einem geteilten Objekt die Sperre: Eine Änderung über einen anderen Verweis blieb ohne `BorrowError`.
+- **Tests:** Kapitel 13 `n186` bis `n189`, `l320` und `l321`. Kapitel 13 findet alle 17 Mutanten der beiden Funktionen.
+- **Geprüft.** 1.740 kleine Ketten (15 Formen der Quelle, 15 Typen, vier Stufen, mit und ohne Änderung im Lambda) urteilen in beiden Compilern gleich und so wie dieselbe Quelle mit `ref`; wo `ref` nicht erlaubt ist (Zwischenwert, Auswahl, Bereich), so wie R-13.109 und R-13.110 es verlangen. Vorher waren 1.016 davon falsch beurteilt. Dazu 2.715 Konformitätstests in `cresc`, `cresi` und nativ ohne Fehlschlag, `combos.py --static-only`, `run_tests.py` und `spec_check.py` ohne Befund, Fixpunkt erreicht, Startpunkt neu erzeugt.
+
 ### M67. Tempo von `cresi`: Umwandlungen und Arithmetik in Registern, rohe Plätze in Objekten und Vektoren, Konstruktoren in der Schleife, eingebaute Methoden über Nummern
 
 **M67 geplant (27.12.2026).** Seit M24 war das Tempo von `cresi` kein eigenes Ziel mehr; spätere Meilensteine achteten nur darauf, dass es nicht sinkt. Der Nutzer hat am 27.12.2026 unter vier Richtungen diese gewählt (nicht gewählt: Enums und Werte bequemer; Generatoren und Ketten als Werte; Auslieferung). Was heute gilt (Stand a4036585):

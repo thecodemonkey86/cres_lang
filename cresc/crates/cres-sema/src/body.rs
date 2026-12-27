@@ -2974,15 +2974,16 @@ impl<'p> Checker<'p> {
     /// Ort oder ein Ergebnis `ref T`; `t` ebenso, aber erst nach der Wurzel seines Pfads, denn die ist
     /// ein Zwischenwert oder eine Auswahl; `None` mit `var`. Der Typ spielt keine Rolle: Auch ein
     /// `string` oder ein `shared T` ist bis zum Ende der Kette geliehen. Ein Index darf etwas aufrufen,
-    /// denn er läuft beim Binden genau einmal.
+    /// denn er läuft beim Binden genau einmal. Hinter `as` und `?.` (`(o as Box)?.w`) bindet `ref` den
+    /// Ort, an dem der Pfad beginnt (R-5.17/k, `read_base`).
     fn source_signal(&mut self, init: &ast::Expr) -> Option<char> {
         if let E::Slice { object, .. } = &unparen(init).kind {
             return if self.range_source_lives(object) { None } else { Some('t') };
         }
         let pa = self.path_of(init);
         let lent = self.ref_bits_of(&pa);
-        let place = pa.place_up_to(pa.steps.len()) || self.static_up_to(&pa, pa.steps.len());
-        if place || (pa.no_range() && lent.is_some_and(|r| r.bindable)) {
+        let lives = pa.place_root() || lent.is_some_and(|r| r.bindable);
+        if pa.no_range() && lives || self.static_up_to(&pa, pa.steps.len()) {
             return Some('b');
         }
         if pa.steps.is_empty() && lent.is_none() { None } else { Some('t') }

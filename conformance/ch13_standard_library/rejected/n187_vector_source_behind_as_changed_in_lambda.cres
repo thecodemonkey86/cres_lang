@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-10.7, R-13.110, R-5.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Vektor hinter as wird geliehen und nicht verschoben: Der Fehler ist die Änderung im Lambda, nicht R-6.17).
+class Base {
+public:
+    constructor() {}
+}
+class Box : Base {
+public:
+    i64[] w = [5, 4];
+    constructor() : base() {}
+}
+i32 main(string[] args) {
+    Base o = new Box();
+    i64? n = (o as Box)?.w?.seq().filter((i64 x) => { o = new Box(); return true; }).count(); // FEHLER
+    print((n ?? 0).toString());
+    return 0;
+}

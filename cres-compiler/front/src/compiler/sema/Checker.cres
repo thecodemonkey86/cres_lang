@@ -4844,7 +4844,8 @@ private:
     // oder ein Ergebnis ref T; "t" ebenso, aber erst nach der Wurzel seines Pfads, denn die ist ein
     // Zwischenwert oder eine Auswahl; "" mit var. Der Typ spielt keine Rolle: Auch ein string oder
     // ein shared T ist bis zum Ende der Kette geliehen. Ein Index darf etwas aufrufen, denn er läuft
-    // beim Binden genau einmal.
+    // beim Binden genau einmal. Hinter as und ?. ((o as Box)?.w) bindet ref den Ort, an dem der Pfad
+    // beginnt (R-5.17/k, readBase).
     string sourceSignal(Node init) mut {
         if (init.kind == "paren") {
             return sourceSignal(init.kids[0]);
@@ -4854,8 +4855,7 @@ private:
         }
         AccessPath pa = pathOf(init);
         i64 lent = refBitsOf(pa);
-        bool place = pa.placeUpTo(pa.steps.length) || staticPlace(init, pa);
-        if (place || (pa.noRange() && lent >= 2)) {
+        if ((pa.noRange() && (pa.placeRoot() || lent >= 2)) || staticPlace(init, pa)) {
             return "b";
         }
         return pa.steps.length == 0 && lent < 0 ? "" : "t";

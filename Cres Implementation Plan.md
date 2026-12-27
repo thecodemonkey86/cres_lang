@@ -6599,6 +6599,14 @@ The seventh finding was about the wording of the specification: the sentence abo
 - **At run time** no access was wrong, because the text or the reference was copied. Two effects were visible: the destructor that ran too early, and a missing lock. If the source was inside a shared object, a change through another reference went without `BorrowError`.
 - **Tests:** chapter 13 `n181` to `n185`, `l318`, `l319` and `a28`. With them all 17 mutants of the two functions are killed.
 
+**Addendum (27.12.2026): the source of a chain behind `as` is lent (R-13.110, R-5.17/k).** Both compilers accepted `(o as Box)?.s?.seq().filter((char c) => { o = new Box(); … })` although the chain reads from `o`. They rejected the same form with a vector with R-6.17, and `(o as Box)?.w.seq()` and `(o as Shelf)?.seq()` with R-4.23, even if the lambda changes nothing. `ref … = (o as Box)?.w`, on the other hand, was allowed.
+
+- **Cause.** `sourceSignal` and `source_signal` took only paths without `as` as places. For all others the signal was “bind the root first, then the place”. But behind `as` the path already begins at a place, so there was no root to bind, and the source was bound with `var`: a text was copied, a vector was moved.
+- **Fixed.** If the path begins at a place and does not pass through a range, the chain binds it with `ref`, also behind `as`. `readBase` decides which loan that makes, as for every other `ref` binding: the place where the path begins is lent. The language does not change.
+- **At run time** the lock was missing for a text in a shared object: a change through another reference went without `BorrowError`.
+- **Tests:** chapter 13 `n186` to `n189`, `l320` and `l321`. Chapter 13 kills all 17 mutants of the two functions.
+- **Checked.** 1,740 small chains (15 forms of the source, 15 types, four stages, with and without a change in the lambda) get the same verdict in both compilers, and the same as that source bound with `ref`; where `ref` is not allowed (temporary value, choice, range), the verdict that R-13.109 and R-13.110 require. Before, 1,016 of them were judged wrongly. Also 2,715 conformance tests in `cresc`, `cresi` and natively without a failure, `combos.py --static-only`, `run_tests.py` and `spec_check.py` without a finding, fixpoint reached, seed generated again.
+
 ### M67. Speed of `cresi`: conversions and arithmetic in registers, raw slots in objects and vectors, constructors inside the loop, built-in methods by number
 
 **M67 planned (27.12.2026).** Since M24 the speed of `cresi` has not been a goal of its own; later milestones only made sure that it does not drop. On 27.12.2026 the user chose this one out of four directions (not chosen: more convenient enums and values; generators and chains as values; distribution). What holds today (state a4036585):

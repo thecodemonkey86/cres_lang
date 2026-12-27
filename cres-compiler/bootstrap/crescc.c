@@ -137347,7 +137347,7 @@ int cres__M_197_308(rv* ret, rv self, rv* args) {
     int64_t M[8];
     int B[3];
     rv* P[1];
-    int64_t x0 = 0, x1 = 0;
+    int64_t x0 = 0;
     int64_t n0, n1, n2, n3, n4;
     for (int i = 0; i < 2; i++) V[i] = rv_moved();
     *ret = rv_void();
@@ -137438,25 +137438,21 @@ int cres__M_197_308(rv* ret, rv self, rv* args) {
     st = cres__N_197_216(&n0, rv_view(self), rv_view(V[1]));
     if (st) goto X1;
     x0 = n0;
-    st = rn_len(&n0, rv_o(V[1])->slots[2], 0);
+    st = cres__N_183_38(&n0, rv_view(V[1]));
     if (st) goto X1;
-    n1 = n0;
-    st = cres__N_183_34(&n2, rv_view(V[1]), n1);
+    n1 = (n0) != 0;
+    if (n1) {
+    st = cres__N_183_28(&n2, rv_view(V[1]));
     if (st) goto X1;
-    n3 = (n2) != 0;
+    n1 = ((n2 || (x0 >= ((int64_t)2ULL)))) != 0;
+    }
+    n3 = (n1) != 0;
     if (!n3) {
     st = cres__N_197_219(&n4, rv_view(self), rv_view(V[0]), rv_view(V[1]));
     if (st) goto X1;
     n3 = (n4) != 0;
     }
-    x1 = n3;
-    n0 = (x1) != 0;
-    if (!n0) {
-    st = cres__N_183_38(&n1, rv_view(V[1]));
-    if (st) goto X1;
-    n0 = ((n1 && (x0 >= ((int64_t)2ULL)))) != 0;
-    }
-    if ((n0)) {
+    if ((n3)) {
     M[6] = rt_tmark();
     t0 = rt_lit(&Sd197g353_5, "b", 1);
     t0 = rt_promote(t0);

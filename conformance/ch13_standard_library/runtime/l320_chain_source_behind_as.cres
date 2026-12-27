@@ -1,0 +1,85 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.109, R-13.110, R-5.17, R-6.17, R-4.23
+// Erwartet: Ausgabe "vector 1\nsorted 18\nmember 9\ntext 1\nmethod 4\nnull -1\nother type -1\nparts a+b\nfield 9\nat 1\nelement 7\nat 0\nindex 9\nchoice 9\nfallback 1\nvector under temp\nx5\nx4\ndrop t1\ntext under temp\nxe\nxd\ndrop t2\nshared under temp\nxe\ndrop t3\ndone\ndrop q\ndrop o"; Exit-Code 0
+// Die Quelle liegt hinter as und ?.: Sie wird geliehen, nicht verschoben und nicht kopiert, mit und
+// ohne sammelnde Stufe, als Vektor, als Text, als Ergebnis ref T und als Objekt, das selbst Quelle ist.
+// Passt der Typ nicht, entfällt die Kette. Liegt unter dem as ein Zwischenwert, lebt er bis zum Ende
+// der Kette. Danach ist die Quelle wieder frei.
+using cres.core.Iterable;
+
+class U {
+public:
+    static i64 at(i64 i) { print("at " + i.toString()); return i; }
+    static Base make(string id) { return new Box(id); }
+    static shared Base share(string id) { return new Box(id); }
+}
+class Base {
+public:
+    constructor() {}
+}
+class Part {
+public:
+    string t;
+    constructor(string t) { this.t = t; }
+}
+class Box : Base {
+public:
+    string id;
+    string s = "ed";
+    string? none = null;
+    i64[] w = [5, 4];
+    Part[] parts = [new Part("a"), new Part("b")];
+    constructor(string id) : base() { this.id = id; }
+    destructor() { print("drop " + id); }
+    ref i64[] view() { return this.w; }
+}
+class Shelf : Base {
+    import Iterable<i64, i64>;
+public:
+    i64[] d = [5, 4, 3];
+    constructor() : base() {}
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= d.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { return this.d[c]; }
+}
+class Holder {
+    Base f = new Shelf();
+public:
+    constructor() {}
+    i64 sum() { return (f as Shelf)?.seq().filter((i64 x) => x > 3).sum() ?? -1; }
+}
+
+i32 main(string[] args) {
+    Base o = new Box("o");
+    print("vector " + ((o as Box)?.w?.seq().filter((i64 x) => x > 4).count() ?? 0).toString());
+    print("sorted " + ((o as Box)?.w?.seq().sorted().map((i64 x) => x * 2).sum() ?? 0).toString());
+    print("member " + ((o as Box)?.w.seq().take(5).sum() ?? 0).toString());
+    print("text " + ((o as Box)?.s?.seq().filter((char c) => c == 'd').count() ?? 0).toString());
+    print("method " + ((o as Box)?.view().seq().reversed().first() ?? 0).toString());
+    print("null " + ((o as Box)?.none?.seq().count() ?? -1).toString());
+    print("other type " + ((o as Shelf)?.seq().sum() ?? -1).toString());
+    print("parts " + ((o as Box)?.parts.seq().map((Part p) => p.t).join("+") ?? "-"));
+    print("field " + new Holder().sum().toString());
+
+    Base[] v = [new Shelf(), new Shelf()];
+    print("element " + ((v[U::at(1)] as Shelf)?.seq().reversed().take(2).sum() ?? 0).toString());
+    print("index " + ((v[U::at(0)] as Shelf)?.seq().filter((i64 x) => x > 3).sum() ?? 0).toString());
+
+    Base q = new Box("q");
+    bool b = v.length == 2;
+    print("choice " + (((b ? o : q) as Box)?.w.seq().sum() ?? 0).toString());
+    i64[] rest = [1];
+    print("fallback " + ((v[0] as Box)?.w ?? rest).seq().sum().toString());
+
+    print("vector under temp");
+    (U::make("t1") as Box)?.w.seq().forEach((i64 x) => { print("x" + x.toString()); });
+    print("text under temp");
+    (U::make("t2") as Box)?.s?.seq().forEach((char c) => { print("x" + c.toString()); });
+    print("shared under temp");
+    (U::share("t3") as Box)?.s?.seq().take(1).forEach((char c) => { print("x" + c.toString()); });
+
+    v[1] = new Shelf();
+    print("done");
+    return 0;
+}

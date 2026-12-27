@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-10.7, R-13.110, R-5.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Text hinter as ist als Quelle geliehen, nicht kopiert: Die Leihe liegt auf dem Ort unter dem as).
+class Base {
+public:
+    constructor() {}
+}
+class Box : Base {
+public:
+    string s = "ed";
+    constructor() : base() {}
+}
+i32 main(string[] args) {
+    Base o = new Box();
+    i64? n = (o as Box)?.s?.seq().filter((char c) => { o = new Box(); return true; }).count(); // FEHLER
+    print((n ?? 0).toString());
+    return 0;
+}

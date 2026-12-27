@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-10.7, R-13.110, R-5.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch ein geteilter Verweis mit geteilten Elementen hinter as ist bis zum Ende der Kette geliehen).
+class Item {
+public:
+    i64 n = 1;
+    constructor() {}
+}
+class Base {
+public:
+    constructor() {}
+}
+class Box : Base {
+public:
+    shared Item[] items = [new Item(), new Item()];
+    constructor() : base() {}
+}
+i32 main(string[] args) {
+    shared Base o = new Box();
+    i64? n = (o as Box)?.items.seq().take(5).filter((Item x) => { o = new Box(); return x.n > 0; }).count(); // FEHLER
+    print((n ?? 0).toString());
+    return 0;
+}

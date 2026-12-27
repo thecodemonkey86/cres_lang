@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-10.7, R-13.110, R-5.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Quelle ist selbst das Ergebnis von as, ihr Index ruft etwas auf, und eine sammelnde Stufe folgt: Geliehen ist der Vektor bis zum Ende der Kette).
+using cres.core.Iterable;
+
+class U {
+public:
+    static i64 at(i64 i) { return i; }
+}
+class Base {
+public:
+    constructor() {}
+}
+class Shelf : Base {
+    import Iterable<i64, i64>;
+public:
+    i64[] d = [5, 4];
+    constructor() : base() {}
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= d.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { return this.d[c]; }
+}
+i32 main(string[] args) {
+    Base[] v = [new Base(), new Shelf()];
+    i64? n = (v[U::at(1)] as Shelf)?.seq().sorted().filter((i64 x) => { v[1] = new Shelf(); return true; }).count(); // FEHLER
+    print((n ?? 0).toString());
+    return 0;
+}
