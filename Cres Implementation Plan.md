@@ -6534,7 +6534,6 @@ Checked as well: the 2,686 conformance tests pass in `cresc`, in `cresi` and nat
 Open:
 
 - Captured variables (cell, binding or value) are not in the steps; the comparison therefore does not show the findings PB-145 to PB-147 and PB-150.
-- `cresc` does not report R-7.16 if an inherited instance method and a static method of the subclass have the same name; `crescc` does (noticed in passing, older than M66).
 
 **Addendum to M66 (27.12.2026): check of the comparison.** A review of a4ac8f24 had seven findings, all of them correct. None concerns the generated code; six concern the tools of M66, one a sentence of the specification. The six are fixed:
 
@@ -6544,5 +6543,7 @@ Open:
 - **Smaller defects:** `steps.py list` failed with a space in the path; `crescc steps` printed expressions without their parentheses (`n + b.toString()` instead of `(n + b).toString()`); that `CRES_STEPS=0` switches the comparison off was written nowhere.
 
 The numbers above stand up to the check, with one restriction: among the random programs in (1) there are some that the checker rejects and that therefore are no evidence. In the new state: 3,586 translations with `CGen`, 3,540 of them compared and 46 rejected; 1,791 runs in `cresi`, 1,768 of them compared and 23 rejected; 0 differences. The C code and the bytecode of 1,090 programs and the C code of the compiler are the same as at a4ac8f24. All 2,687 conformance tests pass in `cresc`, in `cresi` and natively. The checker knows 138,453 lists of steps without a violation and notices 99.8 % of 2,079,306 changed lists. The catalogue of faults now has 126 entries that can be put back here; all of them fail their tests, and the comparison shows 55. `faults.py --check` now also demands that the tests pass without the fault: with `vml-callback-released-in-run`, the test had failed only because the C library of the chapter was missing. With it, the test shows the fault.
+
+One open point of the report is withdrawn: `cresc` does report R-7.16 if an inherited instance method and a static method of the subclass have the same name (chapter 7 `n94`). The opposite had been observed with an outdated build of `cresc`.
 
 The seventh finding stays open: the sentence about `replace(mut target, e)` in "Cres Statements and Expressions" follows directly after `op=` and leaves open whether `e` or the place comes first. All three runtimes follow R-8.4 (`e` first); only the wording is ambiguous.

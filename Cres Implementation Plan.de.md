@@ -6534,7 +6534,6 @@ Geprüft außerdem: Die 2.686 Konformitätstests bestehen in `cresc`, in `cresi`
 Offen:
 
 - Erfasste Variablen (Zelle, Bindung oder Wert) stehen nicht im Ablauf; die Befunde PB-145 bis PB-147 und PB-150 zeigt der Vergleich deshalb nicht.
-- `cresc` meldet R-7.16 nicht, wenn eine geerbte Instanzmethode und eine statische Methode der Unterklasse gleich heißen; `crescc` meldet es (nebenbei aufgefallen, älter als M66).
 
 **Nachtrag zu M66 (27.12.2026): Prüfung des Vergleichs.** Ein Review zu a4ac8f24 hatte sieben Befunde, alle treffen zu. Keiner betrifft den erzeugten Code; sechs betreffen die Werkzeuge von M66, einer einen Satz der Spezifikation. Behoben sind die sechs:
 
@@ -6544,5 +6543,7 @@ Offen:
 - **Kleinere Mängel:** `steps.py list` kam mit einem Leerzeichen im Pfad nicht zurecht; `crescc steps` druckte Ausdrücke ohne ihre Klammern (`n + b.toString()` statt `(n + b).toString()`); dass `CRES_STEPS=0` den Vergleich abschaltet, stand nirgends.
 
 Die Zahlen oben halten der Nachprüfung stand, mit einer Einschränkung: Unter den Zufallsprogrammen in (1) sind einige, die der Prüfer ablehnt und die deshalb nichts belegen. Am neuen Stand: 3.586 Übersetzungen mit `CGen`, davon 3.540 verglichen und 46 abgelehnt; 1.791 Läufe in `cresi`, davon 1.768 verglichen und 23 abgelehnt; 0 Unterschiede. Der C-Code und der Bytecode von 1.090 Programmen und der C-Code des Compilers sind gegenüber a4ac8f24 gleich. Alle 2.687 Konformitätstests bestehen in `cresc`, in `cresi` und nativ. Der Prüfer kennt 138.453 Abläufe ohne Verstoß und bemerkt 99,8 % von 2.079.306 veränderten Listen. Der Fehlerkatalog hat jetzt 126 Einträge, die sich hier einsetzen lassen; alle schlagen an ihren Tests an, 55 zeigt der Vergleich. `faults.py --check` verlangt dabei neu, dass die Tests ohne den Fehler bestehen: Bei `vml-callback-released-in-run` war der Test nur gescheitert, weil die C-Bibliothek des Kapitels fehlte. Mit ihr zeigt er den Fehler.
+
+Zurückgenommen ist ein offener Punkt des Berichts: `cresc` meldet R-7.16 sehr wohl, wenn eine geerbte Instanzmethode und eine statische Methode der Unterklasse gleich heißen (Kapitel 7 `n94`). Beobachtet worden war das Gegenteil mit einer veralteten Fassung von `cresc`.
 
 Offen bleibt der siebte Befund: Der Satz zu `replace(mut ziel, e)` in „Cres Statements and Expressions“ steht direkt hinter `op=` und lässt offen, ob erst `e` oder erst der Ort an der Reihe ist. Alle drei Laufzeiten folgen R-8.4 (erst `e`); nur der Wortlaut ist mehrdeutig.
