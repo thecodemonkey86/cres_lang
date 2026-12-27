@@ -1,0 +1,61 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.24, R-5.9, R-8.4, V-1
+// Aussage: R-5.24/f, R-5.9/c, R-5.9/e
+// Erwartet: Ausgabe "2 20\n2 21\n2 21 11\n1 12 4 1\n6 abc!\n3 7\nfrei 8\nvor"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for writing"
+// Ein mut-Argument mit Grundtyp unter einem Ergebnis ref T mit T = shared Box oder unter einer Auswahl. Der Anfang
+// läuft einmal, der Endwert geht an den Ort von damals, und das Objekt ist genau für den Aufruf gesperrt: Danach
+// ändert es ein zweiter Halter, im Aufruf nicht.
+class Box {
+public:
+    i64 n;
+    i64[] ns = [10, 3, 0];
+    (i64, i64) p = (5, 6);
+    string s = "abc";
+    constructor(i64 n) { this.n = n; }
+}
+
+class Holder<T> {
+public:
+    T v;
+    constructor(own T v) { this.v = v; }
+    ref T get() { return v; }
+}
+
+class U {
+public:
+    static bool say(shared Box count, bool b) { count.n++; return b; }
+    static i64 one(shared Box count) { count.n++; return 1; }
+    static void add(mut i64 x, i64 d) { x += d; }
+    static void more(mut string x) { x = x + "!"; }
+    static void both(mut i64 x, shared Box b) { x++; b.n = 0; }
+}
+
+i32 main(string[] args) {
+    shared Box b = new Box(1);
+    shared Box c = new Box(20);
+    shared Box count = new Box(0);
+    Holder<shared Box> h = new Holder<shared Box>(b);
+    Holder<Holder<shared Box>> hh = new Holder<Holder<shared Box>>(new Holder<shared Box>(b));
+    U::add(mut (U::say(count, true) ? h.get() : c).n, 1);
+    print($"{b.n} {c.n}");
+    U::add(mut (U::say(count, false) ? h.get() : c).n, 1);
+    print($"{b.n} {c.n}");
+    U::add(mut (h.get()).ns[0], 1);
+    print($"{b.n} {c.n} {b.ns[0]}");
+    // der Index von damals, auch wenn ein späteres Argument ihn ändert
+    i64 i = 0;
+    U::add(mut hh.get().get().ns[i], ++i);
+    U::add(mut h.get().ns[U::one(count)], 1);
+    print($"{i} {b.ns[0]} {b.ns[1]} {b.ns[2] + 1}");
+    U::add(mut h.get().p.0, 1);
+    U::more(mut h.get().s);
+    print($"{b.p.0} {b.s}");
+    print($"{count.n} {b.p.0 + 1}");
+    // nach jedem Aufruf ist das Objekt wieder frei
+    b.n += 6;
+    print($"frei {b.n}");
+    print("vor");
+    U::both(mut (U::say(count, true) ? h.get() : c).n, b);
+    print("nicht erreicht");
+    return 0;
+}

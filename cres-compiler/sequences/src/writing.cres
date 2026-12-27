@@ -233,4 +233,21 @@ public:
         }
         return n;
     }
+
+    // Der Ort beginnt an einem Ergebnis ref T mit T = shared Item oder an einer Auswahl. Dieser Anfang ist nur
+    // gesperrt, solange danach noch etwas gerechnet wird (R-8.4), das Objekt, in dem der Ort liegt, für den Aufruf
+    void starts(i64 k, Shelf<shared Item> shelf, Shelf<Shelf<shared Item>> deeper, shared Item link) mut {
+        i64 i = k;
+        discard Make::up(mut shelf.get().n, 1);
+        discard Make::up(mut (shelf.get()).n, Make::num());
+        discard Make::up(mut deeper.get().get().n, 1);
+        discard Make::up(mut (k > 0 ? shelf.get() : link).n, 1);
+        discard Make::up(mut shelf.get().numbers[0], 1);
+        discard Make::up(mut shelf.get().numbers[i], i++);
+        discard Make::up(mut shelf.get().numbers[Make::num()], 1);
+        discard Make::upItem(mut shelf.get(), 1);
+        shelf.get().n = 1;
+        shelf.get().n++;
+        (shelf.get().n, i) = (1, 2);
+    }
 }

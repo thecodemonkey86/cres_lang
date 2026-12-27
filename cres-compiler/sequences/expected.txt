@@ -590,6 +590,15 @@ model.cres:154:41  f()  (simple)
    1  value    f                                  view
    2  call     #1
 
+model.cres:161:31  this.value = value  (simple)
+   1  value    value                              moved
+   2  place    this.value                          (may be determined earlier)
+   3  write    this.value                         := #1
+
+model.cres:163:18  return value  (simple)
+   1  value    value                              view
+   2  write    return value                       := #1
+
 reading.cres:4:14  new Box()  (simple)
    1  call
 
@@ -4338,3 +4347,173 @@ writing.cres:231:22  n = 1  (simple)
 writing.cres:234:8  return n  (simple)
    1  value    n                                  view, i64
    2  write    return n                           := #1
+
+writing.cres:240:8  i64 i = k  (simple)
+   1  value    k                                  view, i64
+   2  write    i64 i = k                          := #1
+
+writing.cres:241:16  Make::up(mut shelf.get().n, 1)
+   1  value    shelf.get().n                      borrowed, i64
+   2  hold     shelf.get()                        keep and lock for writing until after 5
+   3  value    1                                  view, i64
+   4  call     #1, #3
+   5  back     shelf.get().n                      := final value of #1
+
+writing.cres:241:29  shelf.get()  (simple)
+   1  value    shelf                              view
+   2  call     #1
+
+writing.cres:242:16  Make::up(mut shelf.get().n, Make::num())
+   1  value    shelf.get().n                      borrowed, i64
+   2  hold     shelf.get()                        keep and lock for writing until after 5
+   3  value    Make::num()                        view, i64
+   4  call     #1, #3
+   5  back     shelf.get().n                      := final value of #1
+
+writing.cres:242:30  shelf.get()  (simple)
+   1  value    shelf                              view
+   2  call     #1
+
+writing.cres:242:46  Make::num()  (simple)
+   1  call
+
+writing.cres:243:16  Make::up(mut deeper.get().get().n, 1)
+   1  value    deeper.get().get().n               borrowed, i64
+   2  hold     deeper.get().get()                 keep and lock for writing until after 5
+   3  value    1                                  view, i64
+   4  call     #1, #3
+   5  back     deeper.get().get().n               := final value of #1
+
+writing.cres:243:29  deeper.get().get()  (simple)
+   1  value    deeper.get()                       view
+   2  call     #1
+
+writing.cres:243:29  deeper.get()  (simple)
+   1  value    deeper                             view
+   2  call     #1
+
+writing.cres:244:16  Make::up(mut (k > 0 ? shelf.get() : link).n, 1)
+   1  value    (k > 0 ? shelf.get() : link).n     borrowed, i64
+   2  hold     k > 0 ? shelf.get() : link         keep and lock for writing until after 5
+   3  value    1                                  view, i64
+   4  call     #1, #3
+   5  back     (k > 0 ? shelf.get() : link).n     := final value of #1
+
+writing.cres:244:30  k > 0 ? shelf.get() : link  (simple)
+   1  value    k > 0                              view
+   2  choice   #1
+      yes:
+       1  value    shelf.get()                        view
+      no:
+       1  value    link                               view
+
+writing.cres:244:30  k > 0  (simple)
+   1  value    k                                  view, i64
+   2  value    0                                  view, i64
+   3  call     #1, #2
+
+writing.cres:244:38  shelf.get()  (simple)
+   1  value    shelf                              view
+   2  call     #1
+
+writing.cres:245:16  Make::up(mut shelf.get().numbers[0], 1)
+   1  value    shelf.get().numbers[0]             borrowed, i64
+   2  hold     shelf.get()                        keep and lock for writing until after 5
+   3  value    1                                  view, i64
+   4  call     #1, #3
+   5  back     shelf.get().numbers[0]             := final value of #1
+
+writing.cres:245:29  shelf.get()  (simple)
+   1  value    shelf                              view
+   2  call     #1
+
+writing.cres:246:16  Make::up(mut shelf.get().numbers[i], i++)
+   1  value    shelf.get().numbers[i]             borrowed, i64
+   2  hold     shelf.get()                        keep and lock for writing until after 6
+   3  value    i                                  fixed, i64
+   4  value    i++                                view, i64
+   5  call     #1, #4
+   6  back     shelf.get().numbers[i]             := final value of #1
+
+writing.cres:246:29  shelf.get()  (simple)
+   1  value    shelf                              view
+   2  call     #1
+
+writing.cres:246:53  i++  (simple)
+   1  place    i
+   2  write    i                                  := #1
+
+writing.cres:247:16  Make::up(mut shelf.get().numbers[Make::num()], 1)
+   1  value    shelf.get().numbers[Make::num()]   borrowed, i64
+   2  hold     shelf.get()                        keep and lock for writing until after 6
+   3  value    Make::num()                        read again, i64
+   4  value    1                                  view, i64
+   5  call     #1, #4
+   6  back     shelf.get().numbers[Make::num()]   := final value of #1
+
+writing.cres:247:29  shelf.get().numbers[Make::num()]
+   1  value    shelf.get()                        borrowed
+   2  hold     shelf.get()                        keep and lock for reading until after 3
+   3  value    Make::num()                        view, i64
+   4  place    shelf.get().numbers[Make::num()]   #1, #3
+
+writing.cres:247:29  shelf.get()  (simple)
+   1  value    shelf                              view
+   2  call     #1
+
+writing.cres:247:49  Make::num()  (simple)
+   1  call
+
+writing.cres:248:16  Make::upItem(mut shelf.get(), 1)
+   1  value    shelf.get()                        borrowed
+   2  hold     shelf.get()                        keep and lock for writing until after 4
+   3  value    1                                  view, i64
+   4  call     #1, #3
+
+writing.cres:248:33  shelf.get()  (simple)
+   1  value    shelf                              view
+   2  call     #1
+
+writing.cres:249:8  shelf.get().n = 1
+   1  value    shelf.get()                        borrowed
+   2  hold     shelf.get()                        keep and lock for reading until after 3 (may be left out)
+   3  value    1                                  view, i64
+   4  place    shelf.get().n                      #1
+   5  write    shelf.get().n                      := #3
+
+writing.cres:249:8  shelf.get()  (simple)
+   1  value    shelf                              view
+   2  call     #1
+
+writing.cres:250:8  shelf.get().n++
+   1  value    shelf.get()                        borrowed
+   2  hold     shelf.get()                        keep and lock for reading until after 2 (may be left out)
+   3  place    shelf.get().n                      #1
+   4  write    shelf.get().n                      := #3
+
+writing.cres:250:8  shelf.get()  (simple)
+   1  value    shelf                              view
+   2  call     #1
+
+writing.cres:251:8  (shelf.get().n, i) = (1, 2)
+   1  value    (1, 2)                             taken
+   2  value    shelf.get()                        borrowed
+   3  hold     shelf.get()                        keep and lock for reading until after 3 (may be left out)
+   4  place    shelf.get().n                      #2
+   5  write    shelf.get().n                      := #1 as i64
+   6  place    i
+   7  write    i                                  := #1 as i64
+
+writing.cres:251:8  (shelf.get().n, i)  (simple)
+   1  value    shelf.get().n                      view, i64
+   2  value    i                                  view, i64
+   3  call     #1, #2
+
+writing.cres:251:9  shelf.get()  (simple)
+   1  value    shelf                              view
+   2  call     #1
+
+writing.cres:251:29  (1, 2)  (simple)
+   1  value    1                                  view, i64
+   2  value    2                                  view, i64
+   3  call     #1, #2

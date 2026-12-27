@@ -7573,11 +7573,14 @@ private:
         i64 capAt = f.capIds.length;
         i64 mark = f.keptIds.length;
         placeRefs(t);
-        if (PlaceRt::hasSteps(t) || !PlaceRt::startsPlain(t)) {
+        bool startPlace = startIsPlace(t);
+        if (PlaceRt::hasSteps(t)) {
             i64 heldAt = f.heldLocks.length;
-            bool startPlace = startIsPlace(t);
             string hold = prepare(t, false, startPlace);
             endHold(hold, heldAt);
+        } else if (!PlaceRt::startsPlain(t)) {
+            // Nach dem Anfang wird nichts mehr gerechnet: Es gibt nichts, wovor er zu sperren wäre
+            keepStart(t, startPlace);
         }
         return targetSlot(t, capAt, mark);
     }
@@ -11221,10 +11224,19 @@ private:
                 f.capKeep[i] = true;
             }
         }
+        keepStart(e, asPlace);
+        return lent ? beginLock(e, capAt) : "";
+    }
+
+    // Der Anfang des Pfads e läuft einmal und steht danach fest; asPlace: Er ist selbst das Ziel
+    void keepStart(Node e, bool asPlace) mut {
+        if (PlaceRt::pathStep(e)) {
+            keepStart(e.kids[0], asPlace);
+            return;
+        }
         string v = asPlace ? evalPlace(e, false) : eval(e);
         tempEmit(v);
         keep(e, v, "");
-        return lent ? beginLock(e, capAt) : "";
     }
 
     // Ein Index oder eine Grenze
