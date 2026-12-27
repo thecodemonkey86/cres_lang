@@ -226,7 +226,7 @@ R-5.17/e steht in Kapitel 8 (R-8.16; Entwurfsentscheidungen §17, „Benannte lo
 | R-5.23/h | Eine Auswahl `b ? x : y` oder `x ?? y` geht von `this` aus, wenn beide Seiten es tun; `null` ist bei einem Ergebnis `ref T?` erlaubt, außer in einer statischen Methode. | Laufzeit, abgelehnt |
 | R-5.23/i | Hinter einem `shared`-Verweis geht kein Borrow mehr von `this` aus, auch der Verweis selbst nicht (V-2). | abgelehnt |
 | R-5.23/j | `return mut e;` verlangt für `e`, was ein `mut`-Argument verlangt: keine Auswahl, kein `null`, keine lesende Bindung. Eine veränderbare Variable mit kopierbarem Typ gibt ihren Ort zurück, keine Kopie, und der Ort hat genau den Typ des Ergebnisses (R-5.9/i). | Laufzeit, abgelehnt |
-| R-5.23/k | Eine `case`-Bindung, die der Zweig setzt, ist ein eigener Wert des Zweigs und geht nicht mehr von `this` aus; für `return mut` ist eine `case`-Bindung nie ein Ort (R-8.24). | abgelehnt |
+| R-5.23/k | Eine `case`-Bindung, die der Zweig setzt, ist ein eigener Wert des Zweigs und geht nicht mehr von `this` aus; das Objekt hinter einem `shared`-Verweis der Bindung zu ändern, auch mit `for (mut …)`, setzt sie nicht; für `return mut` ist eine `case`-Bindung nie ein Ort (R-8.24). | Laufzeit, abgelehnt |
 
 R-5.23/a und /f bis /k stehen in Kapitel 5, Abschnitt 4.4 („Woher ein zurückgegebener Borrow kommt“, §24m, 23.12.2026), R-5.9/i bis /k und R-5.17/o im Abschnitt „Der Typ am Ort“ (24.12.2026).
 

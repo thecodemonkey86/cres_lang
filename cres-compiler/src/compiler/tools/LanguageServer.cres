@@ -1999,7 +1999,7 @@ private:
                 col = a.checker.p.refCol[id];
             } else {
                 // auf dem Namen einer Deklaration: sie selbst
-                string[] targets = targetsAt(a, path, line0, units);
+                string[] targets = targetsAt(mut a, path, line0, units);
                 if (targets.length > 0) {
                     (file, line, col) = parseTarget(targets[0]);
                 }
@@ -2211,9 +2211,9 @@ private:
     }
 
     // Ziele (Datei:Zeile:Spalte) des Namens an der Stelle: die Deklaration, auf die er zeigt
-    // oder die er selbst ist, bei Methoden mit allen Methoden, die einander überschreiben. Leer,
-    // wenn dort kein umbenennbarer Name steht.
-    string[] targetsAt(Analysis a, string path, i64 line0, i64 units) {
+    // oder die er selbst ist, bei Methoden mit ihrer ganzen Familie (LspFamily). Leer, wenn dort
+    // kein umbenennbarer Name steht.
+    string[] targetsAt(mut Analysis a, string path, i64 line0, i64 units) {
         string[] out = [];
         i64 id = nodeAt(a, path, line0, units);
         i64 fi = a.fileIndex(Workspace::pathKey(path));
@@ -2244,61 +2244,24 @@ private:
             }
         }
         out.push(key);
-        // Methodenfamilie: gleicher Name und gleiche Parameter in verwandten Typen
-        for (i64 d = 0; d < p.defs.length; d++) {
-            for (MethodInfo m : p.defs[d].methods) {
-                if (targetKey(p.defs[d].file, m.line, m.col) != key) {
-                    continue;
+        // Methodenfamilie: alle Methoden, die mit ihr durch Überschreiben oder Erfüllen zusammenhängen
+        (i64 f, i32 l, i32 c) = parseTarget(key);
+        (i64 d, i64 k) = LspFeatures::methodAt(p, f, l, c);
+        if (d >= 0) {
+            LspFamily family = new LspFamily(p, mut a.checker.types, p.defs[d].methods[k].name);
+            for (i64 m : family.around(LspFamily::code(d, k))) {
+                string other = methodKey(p, m);
+                if (!out.contains(other)) {
+                    out.push(other);
                 }
-                // Kandidaten: Typen mit einer Methode gleichen Namens und gleicher Stelligkeit;
-                // nur deren Obertypen werden bestimmt
-                i64[] cands = [];
-                string[] candKeys = [];
-                i64[][] supers = [];
-                for (i64 e = 0; e < p.defs.length; e++) {
-                    if (e == d) {
-                        continue;
-                    }
-                    for (MethodInfo x : p.defs[e].methods) {
-                        if (x.name == m.name && x.params.length == m.params.length && !cands.contains(e)) {
-                            cands.push(e);
-                            candKeys.push(targetKey(p.defs[e].file, x.line, x.col));
-                            supers.push(supertypesOf(p, a.checker.types, e));
-                        }
-                    }
-                }
-                i64[] family = [d];
-                i64[][] familySupers = [supertypesOf(p, a.checker.types, d)];
-                bool[] taken = [];
-                for (i64 i = 0; i < cands.length; i++) {
-                    taken.push(false);
-                }
-                bool grew = true;
-                while (grew) {
-                    grew = false;
-                    for (i64 i = 0; i < cands.length; i++) {
-                        if (taken[i]) {
-                            continue;
-                        }
-                        bool related = false;
-                        for (i64 k = 0; k < family.length; k++) {
-                            if (supers[i].contains(family[k]) || familySupers[k].contains(cands[i])) {
-                                related = true;
-                            }
-                        }
-                        if (related) {
-                            taken[i] = true;
-                            grew = true;
-                            family.push(cands[i]);
-                            familySupers.push(supertypesOf(p, a.checker.types, cands[i]));
-                            out.push(candKeys[i]);
-                        }
-                    }
-                }
-                return out;
             }
         }
         return out;
+    }
+
+    static string methodKey(Program p, i64 m) {
+        (i64 d, i64 k) = LspFamily::decode(m);
+        return targetKey(p.defs[d].file, p.defs[d].methods[k].line, p.defs[d].methods[k].col);
     }
 
 public:
@@ -2394,7 +2357,7 @@ private:
     Places placesAt(mut Analysis a, string path, Json params) {
         i64 fi = a.fileIndex(Workspace::pathKey(path));
         LspNames::need(mut a, fi);
-        string[] targets = targetsAt(a, path, num2(params, "position", "line"), num2(params, "position", "character"));
+        string[] targets = targetsAt(mut a, path, num2(params, "position", "line"), num2(params, "position", "character"));
         if (targets.length > 0) {
             return LspRename::find(mut a, targets, "", -1);
         }
@@ -2529,7 +2492,8 @@ private:
             i64 fi = a.fileIndex(Workspace::pathKey(path));
             LspNames::need(mut a, fi);
             if (aliasAt(a, path, params).length == 0) {
-                refusal = renameRefusal(a, targetsAt(a, path, num2(params, "position", "line"), num2(params, "position", "character")));
+                string[] targets = targetsAt(mut a, path, num2(params, "position", "line"), num2(params, "position", "character"));
+                refusal = renameRefusal(a, targets);
             }
             if (refusal.length == 0) {
                 // der Name unter dem Cursor
@@ -2570,7 +2534,7 @@ private:
         }
         i64 fi = a.fileIndex(Workspace::pathKey(path));
         LspNames::need(mut a, fi);
-        string[] targets = targetsAt(a, path, num2(params, "position", "line"), num2(params, "position", "character"));
+        string[] targets = targetsAt(mut a, path, num2(params, "position", "line"), num2(params, "position", "character"));
         string alias = aliasAt(a, path, params);
         if (alias.length == 0) {
             at.refusal = renameRefusal(a, targets);
@@ -2928,7 +2892,7 @@ private:
         Analysis? a = take(mut last);
         Json out = Json::newArray();
         if (a != null) {
-            string[] targets = targetsAt(a, path, num2(params, "position", "line"), num2(params, "position", "character"));
+            string[] targets = targetsAt(mut a, path, num2(params, "position", "line"), num2(params, "position", "character"));
             if (targets.length > 0) {
                 ref Program p = a.checker.p;
                 (i64 f, i32 l, i32 c) = parseTarget(targets[0]);
@@ -2948,15 +2912,14 @@ private:
                 } else if (f >= 0) {
                     (i64 md, i64 mk) = LspFeatures::methodAt(p, f, l, c);
                     if (md >= 0) {
-                        for (i64 i = 1; i < targets.length; i++) {
-                            (i64 f2, i32 l2, i32 c2) = parseTarget(targets[i]);
-                            (i64 d2, i64 k2) = LspFeatures::methodAt(p, f2, l2, c2);
-                            if (d2 >= 0 && supertypesOf(p, a.checker.types, d2).contains(md)) {
-                                ref MethodInfo m = p.defs[d2].methods[k2];
-                                string[] ls = LspFeatures::linesOfText(a.ws.files[f2].text);
-                                out.append(LspFeatures::location(uriFor(a.ws.files[f2].path),
-                                    LspFeatures::nameRange(ls, m.line, m.col, m.name.length)));
-                            }
+                        LspFamily family = new LspFamily(p, mut a.checker.types, p.defs[md].methods[mk].name);
+                        for (i64 x : family.implementers(LspFamily::code(md, mk))) {
+                            (i64 d2, i64 k2) = LspFamily::decode(x);
+                            i64 f2 = p.defs[d2].file;
+                            ref MethodInfo m = p.defs[d2].methods[k2];
+                            string[] ls = LspFeatures::linesOfText(a.ws.files[f2].text);
+                            out.append(LspFeatures::location(uriFor(a.ws.files[f2].path),
+                                LspFeatures::nameRange(ls, m.line, m.col, m.name.length)));
                         }
                     }
                 }
@@ -2972,7 +2935,7 @@ private:
         Analysis? a = take(mut last);
         Json out = Json::newNull();
         if (a != null) {
-            string[] targets = targetsAt(a, path, num2(params, "position", "line"), num2(params, "position", "character"));
+            string[] targets = targetsAt(mut a, path, num2(params, "position", "line"), num2(params, "position", "character"));
             if (targets.length > 0) {
                 (i64 f, i32 l, i32 c) = parseTarget(targets[0]);
                 i64 def = f >= 0 ? LspFeatures::defAt(a.checker.p, f, l, c) : -1;
@@ -3021,7 +2984,7 @@ private:
             i64 fi = a.fileIndex(Workspace::pathKey(path));
             (i32 line, i32 col, string word) = wordAt(path, params);
             i64 key = fi >= 0 && line > 0 ? LspFeatures::callableAt(a, fi, line, col, word) : -1;
-            string[] targets = targetsAt(a, path, num2(params, "position", "line"), num2(params, "position", "character"));
+            string[] targets = targetsAt(mut a, path, num2(params, "position", "line"), num2(params, "position", "character"));
             if (key < 0 && targets.length > 0) {
                 (i64 f, i32 l, i32 c) = parseTarget(targets[0]);
                 key = f >= 0 ? targetNumber(f, l, c) : -1;

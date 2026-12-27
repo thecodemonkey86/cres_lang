@@ -1,0 +1,55 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.23
+// Aussage: R-5.23/k
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (for über das Objekt hinter dem shared-Verweis ändert t nicht, aber der Rumpf der Schleife setzt t.1; damit ist t seine eigene Kopie, die am Ende des Zweigs freigegeben wird).
+using cres.core.MutIterable;
+
+class L {
+    import MutIterable<i64, i64>;
+    i64[] v = [1, 2];
+public:
+    constructor() {}
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= v.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { return v[c]; }
+    ref mut i64 atMut(i64 c) mut { return mut v[c]; }
+}
+
+enum E { Full((shared L, i64) t), Empty }
+
+class K {
+    E e = E::Full((new L(), 3));
+    (shared L, i64) other = (new L(), 5);
+public:
+    constructor() {}
+    ref (shared L, i64) read() {
+        switch (e) {
+            case E::Full(t):
+                for (mut i64 x : mut t.0) {
+                    x += t.1;
+                }
+                return t;
+            case E::Empty: break;
+        }
+        return other;
+    }
+    ref (shared L, i64) at() {
+        switch (e) {
+            case E::Full(t):
+                for (mut i64 x : mut t.0) {
+                    x++;
+                    t.1 = 7;
+                }
+                return t; // FEHLER
+            case E::Empty: break;
+        }
+        return other;
+    }
+}
+
+i32 main(string[] args) {
+    K k = new K();
+    print(k.at().1.toString() + k.read().1.toString());
+    return 0;
+}

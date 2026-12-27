@@ -226,7 +226,7 @@ R-5.17/e stands in Chapter 8 (R-8.16; Design Decisions §17, "Named local borrow
 | R-5.23/h | A choice `b ? x : y` or `x ?? y` starts from `this` if both sides do; `null` is allowed with a result `ref T?`, except in a static method. | runtime, rejected |
 | R-5.23/i | Behind a `shared` reference no borrow starts from `this` any more, not even the reference itself (V-2). | rejected |
 | R-5.23/j | `return mut e;` requires of `e` what a `mut` argument requires: no choice, no `null`, no read-only binding. A mutable variable of a copyable type returns its place, not a copy, and the place has exactly the type of the result (R-5.9/i). | runtime, rejected |
-| R-5.23/k | A `case` binding that the branch sets is a value of its own of the branch and no longer starts from `this`; for `return mut` a `case` binding is never a place (R-8.24). | rejected |
+| R-5.23/k | A `case` binding that the branch sets is a value of its own of the branch and no longer starts from `this`; changing the object behind a `shared` reference of the binding, also with `for (mut …)`, does not set it; for `return mut` a `case` binding is never a place (R-8.24). | runtime, rejected |
 
 R-5.23/a and /f to /k stand in Chapter 5, Section 4.4 ("Where a returned borrow comes from", §24m, 23.12.2026), R-5.9/i to /k and R-5.17/o in the section "The type at the place" (24.12.2026).
 

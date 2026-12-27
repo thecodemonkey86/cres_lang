@@ -74,16 +74,15 @@ public:
     }
 
     // Setzt n einen Wert, der zur Variable name gehört: sie selbst oder ein Element ihres Tupels, als
-    // Ziel einer Zuweisung (auch in einem Tupel), mit ++ oder --, als Argument mit mut, mit ref mut oder
-    // als Quelle von for (mut …)? Was hinter einem shared-Verweis liegt, gehört nicht dazu. Eine
-    // case-Bindung, für die das gilt, ist im Zweig eine Kopie der Daten (R-8.24)
+    // Ziel einer Zuweisung (auch in einem Tupel), mit ++ oder --, als Argument mit mut oder mit ref mut?
+    // Eine case-Bindung, für die das gilt, ist im Zweig eine Kopie der Daten (R-8.24). Was hinter einem
+    // shared-Verweis liegt, gehört nicht dazu, also auch nicht die Quelle von for (mut …): Von den
+    // kopierbaren Typen (R-5.26) hat nur ein Verweis Elemente, die eine Schleife ändern kann
     static bool valueWritten(Node n, string name) {
         string k = n.kind;
         i64 at = -1;
         if (PlaceRt::assigns(n) || (k == "arg" && n.text.contains("mut"))) {
             at = 0;
-        } else if (k == "foreach" && n.text.contains("borrow")) {
-            at = 2;
         } else if (k == "ref" && n.text == "mut") {
             at = n.kids.length - 1;
         }

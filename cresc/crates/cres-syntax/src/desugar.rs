@@ -4673,12 +4673,14 @@ trait Visit {
     fn expr(&mut self, _e: &mut Expr) {}
     fn span(&mut self, _s: &mut Span) {}
     fn pattern_lit(&mut self, _id: &mut u32, _lit: &Literal, _negative: bool) {}
-    /// Ziel einer Zuweisung, von `++` und `--`, `mut`-Argument, `ref mut` oder Quelle von `for (mut …)`
+    /// Ziel einer Zuweisung, von `++` und `--`, `mut`-Argument oder `ref mut`
     fn target(&mut self, _e: &Expr) {}
 }
 
 /// Setzt `body` einen Wert, der zur Variable `name` gehört: sie selbst oder ein Element ihres Tupels?
-/// Was hinter einem `shared`-Verweis liegt, gehört nicht dazu (R-8.24).
+/// Was hinter einem `shared`-Verweis liegt, gehört nicht dazu (R-8.24), also auch nicht die Quelle von
+/// `for (mut …)`: Von den kopierbaren Typen (R-5.26) hat nur ein Verweis Elemente, die eine Schleife
+/// ändern kann.
 pub fn value_written(body: &[Stmt], name: &str) -> bool {
     let mut w = Written { name, hit: false };
     visit_stmts(&mut w, &mut body.to_vec());
@@ -4865,11 +4867,8 @@ fn visit_stmt<V: Visit>(v: &mut V, s: &mut Stmt) {
             }
             visit_stmt(v, body);
         }
-        StmtKind::ForEach { name, iter, body, borrow_mut, .. } => {
+        StmtKind::ForEach { name, iter, body, .. } => {
             v.ident(name);
-            if *borrow_mut {
-                v.target(iter);
-            }
             visit_expr(v, iter);
             visit_stmt(v, body);
         }

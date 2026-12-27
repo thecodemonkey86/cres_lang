@@ -1,0 +1,118 @@
+// Methodenfamilie des Sprachservers (T-2.13, T-2.14): Methoden, die nur gemeinsam einen neuen Namen
+// bekommen können, weil eine die andere überschreibt oder eine Anforderung erfüllt.
+package compiler.tools;
+
+using compiler.sema.MethodInfo;
+using compiler.sema.Program;
+using compiler.sema.Subst;
+using compiler.sema.TK;
+using compiler.sema.TypeDef;
+using compiler.sema.Types;
+
+// Welche Methode mit dem Namen name welche überschreibt oder erfüllt (R-7.13, R-7.20). Verglichen
+// wird wie beim Aufruf (Program.implOf), also nach dem Einsetzen der Typargumente, die der Obertyp in
+// der Klasse hat: Zu Sink<T>.put(T x) gehört in einer Klasse mit Sink<string> nur put(string x),
+// nicht put(i64 x). Eine Methode steht als Zahl da: Typ * 1048576 + Nummer in seiner Liste.
+class LspFamily {
+private:
+    // Paare: links[i] überschreibt oder erfüllt links[i + 1]
+    i64[] links = [];
+
+public:
+    constructor(Program p, mut Types T, string name) {
+        bool[] has = [];
+        for (TypeDef d : p.defs) {
+            has.push(LspFamily::declares(d, name));
+        }
+        for (i64 d = 0; d < p.defs.length; d++) {
+            for (i64 t : p.supersOfDef(d)) {
+                if (T.kind(t) == TK::Named && T.idOf(t) != d && has[T.idOf(t)]) {
+                    collect(p, mut T, d, t, name);
+                }
+            }
+        }
+    }
+
+    static i64 code(i64 def, i64 k) {
+        return def * 1048576 + k;
+    }
+
+    // (Typ, Nummer) einer Methode aus ihrer Zahl
+    static (i64, i64) decode(i64 m) {
+        return (m / 1048576, m % 1048576);
+    }
+
+    // Die Methoden, die m unmittelbar überschreiben oder erfüllen, auch in einem Untertyp eines Untertyps
+    i64[] implementers(i64 m) {
+        i64[] out = [];
+        for (i64 i = 0; i < links.length; i = i + 2) {
+            if (links[i + 1] == m && !out.contains(links[i])) {
+                out.push(links[i]);
+            }
+        }
+        return out;
+    }
+
+    // m und alle Methoden, die mit ihr über solche Paare zusammenhängen; m steht zuerst
+    i64[] around(i64 m) {
+        i64[] out = [m];
+        for (i64 at = 0; at < out.length; at++) {
+            for (i64 i = 0; i < links.length; i++) {
+                i64 other = links[i % 2 == 0 ? i + 1 : i - 1];
+                if (links[i] == out[at] && !out.contains(other)) {
+                    out.push(other);
+                }
+            }
+        }
+        return out;
+    }
+
+private:
+    static bool declares(TypeDef d, string name) {
+        for (MethodInfo m : d.methods) {
+            if (m.name == name && !m.isStatic) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Die Paare des Typs d mit den Methoden seines Obertyps t (aus Sicht von d)
+    void collect(Program p, mut Types T, i64 d, i64 t, string name) mut {
+        i64 o = T.idOf(t);
+        Subst map = p.substMap(o, T.args(t));
+        for (i64 k = 0; k < p.defs[o].methods.length; k++) {
+            if (p.defs[o].methods[k].name != name || p.defs[o].methods[k].isStatic) {
+                continue;
+            }
+            MethodInfo r = p.defs[o].methods[k].substituted(mut T, map);
+            // eine eigene Methode von d, auch ohne Rumpf (abstract oder eine Anforderung, die ein Mixin
+            // wiederholt)
+            for (i64 j = 0; j < p.defs[d].methods.length; j++) {
+                ref MethodInfo m = p.defs[d].methods[j];
+                if (m.name == name && !m.isStatic && m.mutThis == r.mutThis && m.tparams.length == r.tparams.length
+                    && p.sameSignature(mut T, r, m)) {
+                    link(LspFamily::code(d, j), LspFamily::code(o, k));
+                }
+            }
+            // die Fassung, die ein Aufruf an d erreicht: auch eine geerbte Methode, deren Klasse das
+            // Mixin nicht hat, oder eine aus einem anderen Mixin
+            (i64 via, i64 member) = p.implOf(mut T, d, t, r.member);
+            if (member >= 0) {
+                i64 v = T.idOf(via);
+                for (i64 j = 0; j < p.defs[v].methods.length; j++) {
+                    if (p.defs[v].methods[j].member == member) {
+                        link(LspFamily::code(v, j), LspFamily::code(o, k));
+                    }
+                }
+            }
+        }
+    }
+
+    void link(i64 m, i64 met) mut {
+        if (m != met) {
+            links.push(m);
+            links.push(met);
+        }
+    }
+}

@@ -1,0 +1,91 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.24, R-8.23, R-5.23
+// Aussage: R-8.24/i, R-5.23/k
+// Erwartet: Ausgabe "9 5 1\n12 11 3\n15 9 6\n10 6 1"; Exit-Code 0
+// for (mut …) über das, was hinter einem shared-Verweis der Bindung liegt, ändert das Objekt und nicht die
+// Bindung: Sie bleibt ein Borrow auf die Daten der Variante, den die Methode als ref zurückgeben darf. Alle
+// Halter sehen das Objekt verändert.
+using cres.core.MutIterable;
+
+class L {
+    import MutIterable<i64, i64>;
+    i64[] v;
+public:
+    constructor(own i64[] v) { this.v = v; }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= v.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { return v[c]; }
+    ref mut i64 atMut(i64 c) mut { return mut v[c]; }
+    string text() { return $"{v[0]} {v[1]}"; }
+}
+
+enum E {
+    List((shared L, i64) x),
+    Deep(((shared L, i64), i64) x),
+    Whole(shared L x),
+}
+
+class K {
+    E e;
+    (shared L, i64) noList = (new L([0, 0]), 0);
+    ((shared L, i64), i64) noDeep = ((new L([0, 0]), 0), 0);
+public:
+    constructor(own E e) { this.e = e; }
+
+    ref (shared L, i64) list() {
+        switch (e) {
+            case E::List(x):
+                for (mut i64 y : mut x.0) {
+                    y = y + x.1;
+                }
+                return x;
+            default: return noList;
+        }
+    }
+
+    ref ((shared L, i64), i64) deep() {
+        switch (e) {
+            case E::Deep(x):
+                for (mut i64 y : mut (x.0).0) {
+                    y += x.1;
+                }
+                return x;
+            default: return noDeep;
+        }
+    }
+
+    i64 whole() {
+        i64 n = 0;
+        switch (e) {
+            case E::Whole(x):
+                for (mut i64 y : mut x) {
+                    y++;
+                    n += y;
+                }
+            default: break;
+        }
+        return n;
+    }
+}
+
+i32 main(string[] args) {
+    shared L a = new L([8, 4]);
+    K list = new K(E::List((a, 1)));
+    {
+        ref (shared L, i64) p = list.list();
+        print($"{p.0.text()} {p.1}");
+    }
+    shared L c = new L([9, 8]);
+    K deep = new K(E::Deep(((c, 0), 3)));
+    {
+        ref ((shared L, i64), i64) p = deep.deep();
+        print($"{c.text()} {p.1}");
+    }
+    shared L d = new L([8, 5]);
+    print($"{new K(E::Whole(d)).whole()} {d.text()}");
+    // noch einmal: Der Enum-Wert hält denselben Verweis
+    i64 n = list.list().1;
+    print($"{a.text()} {n}");
+    return 0;
+}

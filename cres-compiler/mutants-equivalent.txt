@@ -265,8 +265,8 @@ crescc:lvalue:+62:bool-flip:0  # U: Name eines Felds
 crescc:lvalue:+77:bool-flip:0  # U: Element
 crescc:lvalue:+95:bool-flip:0  # U: Feld oder Tupelelement
 # W: Die Schranke at < n.kids.length (valueWritten) greift nie: Eine Zuweisung, ++, -- und ein Argument haben
-#    immer ein Kind, foreach hat immer mehr als zwei, und bei ref ist at das letzte Kind.
-crescc:valueWritten:+10:relop:0  # W
+#    immer ein Kind, und bei ref ist at das letzte Kind.
+crescc:valueWritten:+8:relop:0  # W
 
 # ---- M65: Pfad erst rechnen, dann den Ort bestimmen (VmLower) ----
 # V11: container bestimmt nur noch den Ort: Alles Gerechnete im Pfad hat prepare vorher ausgewertet, und dabei ist

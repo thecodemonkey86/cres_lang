@@ -590,6 +590,183 @@ def rename(check, crescc, work):
     return cases.finish()
 
 
+# ------------------------------------------------------------------ families of methods
+
+# A comment `// family:label` marks a line with the name of a method: a declaration or a call. Lines
+# with the same family belong together, because one of the methods overrides or fulfils the other
+# after the type arguments are put in (R-7.13, R-7.20).
+FAMILIES = """mixin Sink<T> {
+    void put(T x); // put:Sink
+
+    void twice(T x) {
+        put(x); // put:call in Sink
+    }
+}
+
+class Texts {
+    import Sink<string>;
+public:
+    void put(i64 x) { print($"wrong {x}"); } // Texts.put:number
+    void put(string x) { print(x); } // put:Texts
+}
+
+class Late : Texts {
+public:
+    void put(bool x) { print($"wrong {x}"); } // Late.put:Late
+}
+
+class Both {
+    import Sink<i32>;
+    import Sink<bool>;
+public:
+    void put(i64 x) { print($"wrong {x}"); } // Both.put:number
+    virtual void put(i32 x) { print($"{x}"); } // put:Both i32
+    virtual void put(bool x) { print($"{x}"); } // put:Both bool
+}
+
+class More : Both {
+public:
+    override void put(i32 x) { print($"more {x}"); } // put:More
+}
+
+class Plain {
+public:
+    void put(i64 x) { print($"wrong {x}"); } // Plain.put:number
+    void put(string x) { print(x); } // put:Plain
+}
+
+class Inherits : Plain {
+    import Sink<string>;
+}
+
+class Alone {
+public:
+    void put(string x) { print(x); } // Alone.put:Alone
+}
+
+class Base<T> {
+public:
+    virtual string show(T x) { return "base"; } // show:Base
+    static string kind(i64 x) { return "base"; } // Base.kind:Base
+    string call(T x) { return show(x); } // show:call in Base
+}
+
+class Derived : Base<string> {
+public:
+    string show(i64 x) { return "wrong"; } // Derived.show:number
+    override string show(string x) { return x; } // show:Derived
+}
+
+class Statics : Base<string> {
+public:
+    static string kind(i64 x) { return "statics"; } // Statics.kind:Statics
+}
+
+mixin Named {
+    string name(); // name:Named
+}
+
+mixin Titled {
+    import Named;
+    string name(); // name:Titled
+}
+
+class Page {
+    import Titled;
+public:
+    string name() { return "page"; } // name:Page
+}
+
+mixin Keeps {
+    U keep<U : Copyable>(U x); // keep:Keeps
+}
+
+class Keeper {
+    import Keeps;
+public:
+    i64 keep(i64 x) { return x; } // Keeper.keep:number
+    V keep<V : Copyable>(V x) { return x; } // keep:Keeper
+}
+
+class Calls {
+public:
+    static void fill<T>(T x, Sink<T> s) {
+        s.put(x); // put:call in fill
+    }
+}
+
+i32 main(string[] args) {
+    Late late = new Late();
+    late.twice("a");
+    late.put(true); // Late.put:call
+    late.put(1); // Texts.put:call
+    late.put("b"); // put:call at Late
+    Both both = new More();
+    i64 two = 2;
+    both.put(two); // Both.put:call
+    Inherits last = new Inherits();
+    Calls::fill("c", last);
+    new Alone().put("d"); // Alone.put:call
+    Base<string> derived = new Derived();
+    print(derived.show("e")); // show:call
+    print(Base<string>::kind(1)); // Base.kind:call
+    print(Statics::kind(1)); // Statics.kind:call
+    Titled page = new Page();
+    print(page.name()); // name:call
+    print(new Keeper().keep("f")); // keep:call
+    return 0;
+}
+"""
+
+# Go to implementation: the methods that override or fulfil this one, not those that only share a
+# family with it. Labels without the family; a method that is not listed has none.
+IMPLEMENTED = {
+    "put:Sink": ["Texts", "Both i32", "Both bool", "More", "Plain"],
+    "put:Both i32": ["More"],
+    "show:Base": ["Derived"],
+    "name:Named": ["Titled", "Page"],
+    "name:Titled": ["Page"],
+    "keep:Keeps": ["Keeper"],
+}
+
+
+def families(check, crescc, work):
+    """T-2.13, T-2.14 and T-2.18 for methods: only what overrides or fulfils a method belongs to it,
+    not every method of a related type with the same name and number of parameters."""
+    cases = Cases("families of methods")
+    s = Session(check, crescc, work)
+    file = "families.cres"
+    cases.same("the sample", messages(s.show(file, FAMILIES)), [])
+    marked = {}
+    for number, line in enumerate(FAMILIES.split("\n")):
+        m = re.search(r" // ((?:\w+\.)?(\w+)):(.+)$", line)
+        if m:
+            start = re.search(rf"\b{m[2]}\b", line).start()
+            marked[f"{m[1]}:{m[3]}"] = (m[1], number, start, start + len(m[2]))
+    for label, (family, line, col, end) in marked.items():
+        want = sorted(place[1:] for place in marked.values() if place[0] == family)
+        at = {"position": {"line": line, "character": col}}
+        got = s.request("references", file, context={"includeDeclaration": True}, **at)
+        cases.same(f"references at {label}", sorted(lined(x["range"]) for x in got) if isinstance(got, list) else got, want)
+        got = s.request("documentHighlight", file, **at)
+        cases.same(f"highlight at {label}", sorted(lined(x["range"]) for x in got) if isinstance(got, list) else got, want)
+        if "call" not in label:
+            want_impl = sorted(marked[f"{family}:{x}"][1:] for x in IMPLEMENTED.get(label, []))
+            got = s.request("implementation", file, **at)
+            cases.same(f"implementation at {label}", sorted(lined(x["range"]) for x in got) if isinstance(got, list) else got, want_impl)
+        # renaming the family changes these places and nothing else, and the program stays right
+        got = s.request("rename", file, newName="fresh", **at)
+        if not isinstance(got, dict) or "changes" not in got:
+            cases.holds(f"rename at {label}", False, got)
+            continue
+        cases.same(f"rename at {label}", sorted(lined(e["range"]) for e in got["changes"][s.uri(file)]), want)
+        changed = check.apply_edits(FAMILIES, got["changes"][s.uri(file)])
+        cases.same(f"messages after the rename at {label}", messages(s.show(file, changed)), [])
+        s.put(file, FAMILIES)
+    s.stop()
+    return cases.finish()
+
+
 # ------------------------------------------------------------------ edits: imports, fixes, ranges
 
 FIXES = [
@@ -1061,7 +1238,7 @@ def grammar(check):
     return cases.finish()
 
 
-GROUPS = {"protocol": protocol, "names": names, "rename": rename, "edits": edits, "write": write, "shown": shown}
+GROUPS = {"protocol": protocol, "names": names, "rename": rename, "families": families, "edits": edits, "write": write, "shown": shown}
 
 
 def run(check, crescc, only=None):
