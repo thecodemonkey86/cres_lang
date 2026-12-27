@@ -74,10 +74,10 @@ cresc:writable:+4:return-flip:0  # A
 cresc:writable:+8:bool-flip:0  # B
 cresc:writable:+14:return-flip:0  # A
 cresc:writable:+18:return-flip:0  # A
-cresc:writable_path:+16:return-flip:0  # A
-cresc:writable_path:+24:return-flip:0  # A
-cresc:writable_path:+34:return-flip:0  # I
-cresc:writable_path:+42:bool-flip:0  # A
+cresc:writable_path:+22:return-flip:0  # A
+cresc:writable_path:+30:return-flip:0  # A
+cresc:writable_path:+40:return-flip:0  # I
+cresc:writable_path:+48:bool-flip:0  # A
 cresc:index_step:+1:bool-flip:0  # L
 cresc:index_step:+1:bool-flip:1  # L: ein Bereich macht den Pfad ebenso zu keinem Ort
 cresc:indirect:+1:bool-flip:0  # K
@@ -112,9 +112,9 @@ crescc:writable:+4:return-flip:0  # A
 crescc:writable:+10:return-flip:0  # B
 crescc:writable:+18:return-flip:0  # A
 crescc:writable:+34:return-flip:0  # A
-crescc:writablePath:+18:return-flip:0  # A
-crescc:writablePath:+27:return-flip:0  # A
-crescc:writablePath:+43:return-flip:0  # A
+crescc:writablePath:+22:return-flip:0  # A
+crescc:writablePath:+31:return-flip:0  # A
+crescc:writablePath:+47:return-flip:0  # A
 crescc:pathInto:+17:relop:0  # J
 crescc:indirect:+1:bool-flip:0  # K
 crescc:indexStep:+1:bool-flip:0  # L
@@ -240,7 +240,7 @@ crescc:shares:+2:relop:1  # P
 crescc:shares:+5:relop:1  # P
 # Q: Schutzcode. Einen Eintrag in refCalls (refBitsOf) hat nur ein Methodenaufruf, und dessen Ziel ist
 #    ein Name oder ein Member: Der letzte Zweig von rootSource (R-5.23) ist nicht erreichbar.
-crescc:rootSource:+36:bool-flip:0  # Q
+crescc:rootSource:+33:bool-flip:0  # Q
 # R: Nur für die Sicherung (requireTypes, R-1.5). In einem geprüften Programm steht null oder void nie
 #    im Inneren eines abgeleiteten Typs und ist nie Typargument: noValue setzt dafür den Fehlertyp ein,
 #    unify übergeht null, und bei void meldet die Ableitung R-4.44. Ob unfinished beides auch dort

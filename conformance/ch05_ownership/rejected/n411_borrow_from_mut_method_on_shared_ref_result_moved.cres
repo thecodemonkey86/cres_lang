@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.24
+// Aussage: R-5.24/c
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (me() gibt einen Borrow zurück; er lässt sich nicht verschieben).
+// Der Empfänger ist selbst ein Ergebnis ref T mit T = shared Box. Die Prüfung seines Schreibrechts ändert nichts
+// daran, dass me() einen Borrow zurückgibt.
+class Box {
+public:
+    i64 n = 1;
+    ref mut Box me() mut { return mut this; }
+}
+
+class Holder<T> {
+public:
+    T v;
+    constructor(own T v) { this.v = v; }
+    ref T get() { return v; }
+}
+
+class H {
+public:
+    static void run() {
+        Holder<shared Box> h = new Holder<shared Box>(new Box());
+        h.get().me().n = 2;
+        Box y = h.get().me(); // FEHLER
+        y.n = 3;
+    }
+}

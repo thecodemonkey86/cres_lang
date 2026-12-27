@@ -1,0 +1,100 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.10, R-5.24, R-6.16, R-6.18
+// Aussage: R-5.24/f, R-5.24/g, R-5.10/b
+// Erwartet: Ausgabe "2\n3\n4 5\n6\n7 2\n8\n9\n11\n12 3\n13 5\n14\n116\nabc"; Exit-Code 0
+// Ein Ergebnis ref T mit T = shared Box führt zu einem geteilten Objekt. Eine mut-Methode läuft daran wie an einer
+// shared-Variable: direkt, in Klammern, unter einem Vektor, in einer Auswahl, hinter ?. und an this. Die Prüfung
+// des Schreibrechts sieht sich den Empfänger noch einmal an; der Aufruf behält dabei sein Ziel.
+using cres.text.StringBuilder;
+
+class Box {
+public:
+    i64 n = 1;
+    virtual void bump() mut { n++; }
+    i64 next() mut { n++; return n; }
+}
+
+class Big : Box {
+public:
+    override void bump() mut { n += 100; }
+}
+
+class Holder<T> {
+public:
+    T v;
+    constructor(own T v) { this.v = v; }
+    ref T get() { return v; }
+    ref T turn() mut { return v; }
+}
+
+class Own : Holder<shared Box> {
+public:
+    constructor(shared Box b) : base(b) { }
+    void all() {
+        get().bump();
+        this.get().bump();
+        base.get().bump();
+    }
+}
+
+class Row<T> {
+    T[] v = [];
+public:
+    void add(own T x) mut { v.push(x); }
+    ref T first() { return v[0]; }
+}
+
+i32 main(string[] args) {
+    bool yes = args.length == 0;
+    shared Box b = new Box();
+    shared Box x = new Box();
+    Holder<shared Box> h = new Holder<shared Box>(b);
+    h.get().bump();
+    print(b.n.toString());
+    (h.get()).bump();
+    print(b.n.toString());
+    // das Ergebnis der Methode, auch zweimal in einem Ausdruck
+    print($"{h.get().next()} {h.get().next()}");
+    Row<shared Box> r = new Row<shared Box>();
+    r.add(b);
+    r.first().bump();
+    print(b.n.toString());
+    // eine Auswahl: beide Seiten sind geteilte Objekte
+    (yes ? h.get() : x).bump();
+    (yes ? x : h.get()).bump();
+    print(b.n.toString() + " " + x.n.toString());
+    // hinter ?. und unter ??
+    Holder<shared Box?> some = new Holder<shared Box?>(b);
+    some.get()?.bump();
+    print((some.get()?.n ?? 0).toString());
+    Holder<shared Box?> none = new Holder<shared Box?>(null);
+    none.get()?.bump();
+    h.turn().bump();
+    print(b.n.toString());
+    // eine Kette aus zwei Ergebnissen ref T
+    Holder<Holder<shared Box>> hh = new Holder<Holder<shared Box>>(new Holder<shared Box>(b));
+    hh.get().get().bump();
+    hh.get().get().bump();
+    print(b.n.toString());
+    (none.get() ?? b).bump();
+    (none.get() ?? x).bump();
+    print(b.n.toString() + " " + x.n.toString());
+    // next gibt keinen Borrow zurück: x ist im selben Ausdruck danach frei
+    i64 sum = (yes ? h.get() : x).next() + x.next();
+    print((sum - 4).toString() + " " + (x.n + 1).toString());
+    i64 last = h.get().next();
+    print(last.toString());
+    // an this in einer Methode ohne mut, und die Fassung der Unterklasse
+    Own o = new Own(b);
+    o.all();
+    Holder<shared Box> up = new Holder<shared Box>(new Big());
+    up.get().bump();
+    print((up.v.n + b.n - 2).toString());
+    // eine eingebaute Klasse
+    shared StringBuilder sb = new StringBuilder();
+    Holder<shared StringBuilder> hs = new Holder<shared StringBuilder>(sb);
+    hs.get().append("ab");
+    hs.get().append("c");
+    print(sb.toString());
+    return 0;
+}

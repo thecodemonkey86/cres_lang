@@ -506,10 +506,15 @@ impl<'p> Checker<'p> {
     }
 
     /// Prüft `f`, ohne Fehler zu melden (für Überladung, Ableitung und die Vorläufe von
-    /// Schleifen). Flusszustand und Loans bleiben unverändert.
+    /// Schleifen). Flusszustand, Loans und die Angaben zum zuletzt geprüften Aufruf (sein Ziel, die
+    /// gewählte Methode, sein Borrow) bleiben unverändert: Eine Probe läuft auch, während der Aufruf
+    /// darüber sie noch braucht (`writable_path`).
     fn probe<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
         self.quiet += 1;
         let saved = self.last_call;
+        let target = self.last_target.take();
+        let chosen = self.last_chosen.take();
+        let ref_ret = self.ref_ret_depth.take();
         let flow = self.flow.clone();
         let loans = self.loans.clone();
         let pending = self.pending_recv.take();
@@ -518,6 +523,9 @@ impl<'p> Checker<'p> {
         let r = f(self);
         self.chain_exits.truncate(exits);
         self.last_call = saved;
+        self.last_target = target;
+        self.last_chosen = chosen;
+        self.ref_ret_depth = ref_ret;
         self.flow = flow;
         self.loans = loans;
         self.pending_recv = pending;
@@ -1621,7 +1629,13 @@ impl<'p> Checker<'p> {
                 if root_ref.is_some_and(|r| r.mutable) {
                     return true;
                 }
+                // Alle Aufrufe einer Kette a.f().g() haben dieselbe Stelle: Die Probe des Empfängers
+                // a.f() trägt dessen Borrow ein, es bleibt der des Aufrufs darüber
+                let call = self.ref_calls.get(&pa.root_expr.span).copied();
                 let t = self.probe(|c| c.expr(pa.root_expr, None));
+                if let Some(call) = call {
+                    self.ref_calls.insert(pa.root_expr.span, call);
+                }
                 if !(whole && pa.steps.is_empty()) && self.shares_write(&t, rule) {
                     return true;
                 }

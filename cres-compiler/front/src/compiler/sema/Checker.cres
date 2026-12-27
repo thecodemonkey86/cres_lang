@@ -230,6 +230,10 @@ public:
     Place[] sources = [];
     // Länge von chainExits
     i64 exits = 0;
+    // nur bei der Probe: der zuletzt geprüfte Aufruf (sein Ziel, die gewählte Methode, sein Borrow)
+    Target? target = null;
+    MethodInfo? chosen = null;
+    i64 refRet = -1;
     // nur beim Durchlauf auf Verdacht (beginSpec): Anzahl der Meldungen, Rückmeldungen und Ausgänge des
     // Konstruktors, die Moves im laufenden Aufruf und Stände der Journale
     i64 diags = 0;
@@ -1439,7 +1443,9 @@ private:
         }
     }
 
-    // Probeprüfung: ohne Meldungen; Flusszustand, Loans und Empfänger bleiben unverändert.
+    // Probeprüfung: ohne Meldungen; Flusszustand, Loans, Empfänger und die Angaben zum zuletzt
+    // geprüften Aufruf bleiben unverändert: Eine Probe läuft auch, während der Aufruf darüber sie
+    // noch braucht (writablePath).
     ProbeState beginProbe() mut {
         quiet++;
         ProbeState s = new ProbeState(hasLastCall, lastFacts, flow.dup());
@@ -1449,6 +1455,10 @@ private:
         s.pending = take(mut pendingRecv);
         s.sources = takeRecvSources();
         s.exits = chainExits.length;
+        s.target = take(mut lastTarget);
+        s.chosen = take(mut lastChosen);
+        s.refRet = refRetDepth;
+        refRetDepth = -1;
         return s;
     }
 
@@ -1468,6 +1478,9 @@ private:
         Place[] none2 = [];
         recvSources = replace(mut s.sources, none2);
         dropChainExits(s.exits);
+        lastTarget = take(mut s.target);
+        lastChosen = take(mut s.chosen);
+        refRetDepth = s.refRet;
         quiet--;
     }
 
@@ -3126,7 +3139,11 @@ private:
             if (rootRef % 2 == 1) {
                 return true;
             }
+            // Alle Aufrufe einer Kette a.f().g() haben dieselbe Position: Die Probe des Empfängers
+            // a.f() trägt dessen Borrow ein, es bleibt der des Aufrufs darüber
+            i64 call = refBitsOf(pa);
             AccessPath q = pathSel(e, sel, AccessPath::ROOT, 0);
+            setRefCall(posKey(pa.line, pa.col), call);
             if (!(whole && pa.steps.length == 0) && sharesWrite(q.rootTy, rule)) {
                 return true;
             }
@@ -3247,10 +3264,7 @@ private:
             }
             // Alle Aufrufe einer Kette a.f().g() haben dieselbe Position; die Probe hat den Eintrag
             // des inneren gesetzt
-            i64 key = posKey(e.line, e.col);
-            dropRefCall(key);
-            refCalls.push(key);
-            refBits.push(bits);
+            setRefCall(posKey(e.line, e.col), bits);
         } else if (callee.kind == "member" || callee.kind == "name") {
             // m(…) und base.m(…): der Empfänger ist this
             out.places.push(new Place(-1));
@@ -7483,6 +7497,13 @@ private:
         }
     }
 
+    // Der Aufruf an dieser Position gibt den Borrow bits zurück (refBits)
+    void setRefCall(i64 key, i64 bits) mut {
+        dropRefCall(key);
+        refCalls.push(key);
+        refBits.push(bits);
+    }
+
     i64 call(Node callee, Node args, i32 line, i32 col) mut {
         hasLastCall = false;
         callDepth++;
@@ -9017,9 +9038,7 @@ private:
         endCall(id);
         // R-5.24: Eine Borrow-Rückgabe gilt als Loan auf den Empfänger.
         if (chosen.ret.kind == RetKind::Ref) {
-            dropRefCall(posKey(line, col));
-            refCalls.push(posKey(line, col));
-            refBits.push(chosen.ret.mutable ? 3 : 2);
+            setRefCall(posKey(line, col), chosen.ret.mutable ? 3 : 2);
             refRetDepth = callDepth;
             if (recvPlace != null) {
                 i64 sd = stmtDepth;

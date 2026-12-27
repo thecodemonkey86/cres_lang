@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.24
+// Aussage: R-5.24/a, R-5.24/b
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (slot() leiht x schreibend bis zum Ende der Anweisung; next() gibt keinen Borrow zurück und leiht x nicht).
+// Eine Seite der Auswahl ist ein Ergebnis ref T mit T = shared Box. Wie der Empfänger geliehen wird, bestimmt die
+// gerufene Methode, nicht get().
+class Box {
+public:
+    i64 n = 1;
+    i64 next() mut { n++; return n; }
+    ref mut i64 slot() mut { return mut n; }
+}
+
+class Holder<T> {
+public:
+    T v;
+    constructor(own T v) { this.v = v; }
+    ref T get() { return v; }
+}
+
+class H {
+public:
+    static i64 fresh(mut shared Box x) { x = new Box(); return x.n; }
+    static i64 set(mut i64 a, i64 d) { a = d; return d; }
+    static void run(bool c) {
+        Holder<shared Box> h = new Holder<shared Box>(new Box());
+        shared Box x = new Box();
+        i64 a = (c ? h.get() : x).next() + H::fresh(mut x);
+        i64 b = H::set(mut (c ? h.get() : x).slot(), x.n); // FEHLER
+    }
+}

@@ -1,0 +1,51 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.24, R-5.9, V-1
+// Aussage: R-5.24/i, R-5.24/k, R-5.24/q
+// Erwartet: Ausgabe "11\n20\n21 21\n30\n31\nvor"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for writing"
+// Eine mut-Methode an einem Ergebnis ref T mit T = shared Box gibt selbst einen Borrow zurück. Er bleibt ein Ort:
+// als mut-Argument, als Empfänger des nächsten Aufrufs, mit ref und mit ref mut gebunden. Die Bindung sperrt das
+// geteilte Objekt wie h.v.slot().
+class Box {
+public:
+    i64 n = 1;
+    ref mut i64 slot() mut { return mut n; }
+    ref i64 step() mut { n++; return n; }
+    ref mut Box me() mut { return mut this; }
+}
+
+class Holder<T> {
+public:
+    T v;
+    constructor(own T v) { this.v = v; }
+    ref T get() { return v; }
+}
+
+class Num {
+public:
+    static void add(mut i64 x, i64 d) { x += d; }
+}
+
+i32 main(string[] args) {
+    shared Box b = new Box();
+    Holder<shared Box> h = new Holder<shared Box>(b);
+    Num::add(mut h.get().slot(), 10);
+    print(b.n.toString());
+    h.get().me().n = 20;
+    print(b.n.toString());
+    {
+        ref i64 r = h.get().step();
+        print(r.toString() + " " + b.n.toString());
+    }
+    {
+        ref mut i64 w = mut h.get().slot();
+        w = 30;
+    }
+    print(b.n.toString());
+    i64 copied = h.get().step();
+    print(copied.toString());
+    ref mut i64 w = mut h.get().slot();
+    print("vor");
+    b.n = 5;
+    w = 6;
+    return 0;
+}
