@@ -35,6 +35,10 @@ M59 adds the steps that were missing (`?.`, `as`, an element of a vector, a rang
 `b ? x : y`, a `shared` value on the path) and three questions about a path beside the write
 permission: the loan a reading binding leaves on the place where the path starts, and the source of a
 loop and of a range.
+
+behind(p) is the object behind a `shared` reference that is the value of P: a mut method on a value of
+type `shared Box` needs the permission of this object, not the one of P. What such a result `ref T` with
+T = `shared C` allows and lends beyond that is the subject of results.py (combos.py --results).
 """
 
 from dataclasses import dataclass, field, replace as dc_replace
@@ -341,6 +345,39 @@ def step(p, s):
     return q
 
 
+def behind(p):
+    """The object behind the shared reference that is the value of P.
+
+    If the root itself holds the reference (a variable, a parameter, a loop variable or the result of a
+    call), the reference begins a place of its own, whatever the permission of its slot is (R-5.24/f,
+    R-4.52/f, R-8.18/g). If it stands in a field or an element, the object is only as writable as the
+    path to it (V-8, R-5.24/t, R-8.18/e); a copy of the reference would be the way."""
+    q = dc_replace(p, is_root=False, under_call=False, only_elements=False, via_shared=True,
+                   stmts=list(p.stmts), trail=list(p.trail))
+    if p.kind in ("own", "slot", "borrow_mut", "call_mut"):
+        q.kind = "own"
+        q.trail.append("das Objekt hinter einem Verweis an einem schreibbaren Ort")
+        if p.kind == "call_mut":
+            q.stmts.append("R-5.24/g")
+    elif p.kind == "temp":
+        q.kind = "temp_field"
+        q.stmts += ["R-5.24/g", "R-8.19/w"]
+        q.trail.append("das Objekt hinter einem Verweis in einem Zwischenwert ist ein Ort")
+    elif p.is_root and (ROOTS[p.root].variable or p.kind == "call_ro"):
+        q.kind = "own"
+        q.stmts += {"call_ro": ["R-5.24/f"], "const": ["R-8.18/g"]}.get(p.kind, ["R-4.52/f"])
+        q.trail.append("die Wurzel hält selbst den Verweis: Er beginnt einen eigenen Ort")
+    elif p.kind in ("ro", "call_ro"):
+        q.stmts.append("R-5.24/t")
+        q.trail.append("das Objekt hinter einem Verweis in einem Feld oder Element bleibt nur lesbar wie der Pfad")
+    elif p.kind in ("const", "const_field"):
+        q.kind = "const_field"
+        q.stmts.append("R-8.18/e")
+    else:
+        assert p.kind == "temp_field", p.kind
+    return q
+
+
 def deny_rules(p):
     rules = list(ROOTS[p.root].deny)
     if p.elements:
@@ -603,7 +640,7 @@ AFTER = {
                 "ni64": 110, "enum": "Green", "sbox": 110, "pair": "110a!", "btup": 110},
     "refmut_bind": {"i64": 7, "f64": 2.5, "string": "z", "obj": 11, "nobj": 110,
                     "ni64": 7, "enum": "Blue", "sbox": 7, "pair": "7z", "btup": 110},
-    "mut_method": {"obj": 11},
+    "mut_method": {"obj": 11, "sbox": 11},
     "loop_mut": {"vec": 110},
     "range_mut": {"vec": 110},
 }
@@ -634,6 +671,9 @@ def judge(case):
     root, access, op, e, eff = case["root"], case["access"], case["op"], case["elem"], case["effect"]
     obj = e in OBJ_TYPES
     p = place_of(root, STEPS[access])
+    if e == "sbox" and op == "mut_method":
+        # the method changes the object behind the reference, not the slot P
+        p, obj = behind(p), True
     caps = capabilities(p, obj)
     stmts = list(p.stmts) + OP_STMTS[op]
     found = check(op, obj, p, caps, "P")

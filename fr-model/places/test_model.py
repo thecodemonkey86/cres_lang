@@ -5,6 +5,7 @@ Run:  python -X utf8 fr-model/places/test_model.py
   (a) the hand-checked core table of "Cres Rule Catalog.md", section 2.1, cell by cell
   (b) invariants over all admissible cases of cres-compiler/combos.py
   (c) every statement id the model cites exists in the catalog
+  (d) hand-checked cells and invariants of results.py over the cases of combos.py --results
 """
 
 import os
@@ -19,6 +20,7 @@ sys.path.insert(0, os.path.join(ROOT, "cres-compiler"))
 import combos  # noqa: E402
 from places.model import judge, analyse, root_write, CLASS_UNDETERMINED, CLASS_CONTRADICTORY, \
     CLASS_UNDESIRED  # noqa: E402
+from places import results  # noqa: E402
 
 CATALOG = os.path.join(ROOT, "Cres Rule Catalog.md")
 CATALOG_DE = os.path.join(ROOT, "Cres Rule Catalog.de.md")
@@ -133,8 +135,15 @@ def check_invariants(all_cases, verdicts, ids):
             if st not in ids:
                 fail(f"{cid}: statement {st} not in the catalog")
 
-        # a read-only root never permits a write
-        if c["root"] in READ_ONLY_ROOTS and (c["op"] in WRITE_OPS or c["effect"] in ("rhs_same",)) \
+        # a read-only root never permits a write; the object behind a shared reference that the root
+        # itself holds is not the root (R-5.24/f, R-4.52/f, R-8.18/g), one in a field or element is
+        # as read-only as the path (R-5.24/t)
+        behind = c["elem"] == "sbox" and c["op"] == "mut_method"
+        if behind and c["root"] in READ_ONLY_ROOTS:
+            holds = c["access"] == "self" and c["root"] not in ("field_this_ro", "field_ref_obj")
+            if (v["verdict"] == "ok") != holds:
+                fail(f"{cid}: object behind a shared reference under a read-only root ({v['verdict']})")
+        elif c["root"] in READ_ONLY_ROOTS and (c["op"] in WRITE_OPS or c["effect"] in ("rhs_same",)) \
                 and v["verdict"] == "ok":
             fail(f"{cid}: write accepted under a read-only root")
         if c["root"] in READ_ONLY_ROOTS and c["effect"] == "rhs_sibling" and c["access"] != "self" \
@@ -198,16 +207,86 @@ def check_invariants(all_cases, verdicts, ids):
                     fail(f"{cid}: output does not end with the a line: {out}")
 
 
+# (d) Results `ref T` with T = shared Box (R-5.24), judged by hand from Chapter 5, 4.4 and Chapter 8:
+# verdict, a rule of the error, what an accepted case prints
+RESULT_CELLS = {
+    "rs/get/direct/-/bump/none": ("ok", [0, 11, 11, 0, 1]),             # R-5.24/f: the object is a place of its own
+    "rs/get/direct/-/next/changeh": ("error", "R-5.24"),                # R-5.24/b: h is lent to the end of the statement
+    "rs/get/left/var/next/changex": ("ok", [51, 11, 11, 40, 1]),        # next returns a value: x is free again
+    "rs/get/left/var/step/changex": ("error", "R-5.24"),                # step returns a borrow of x
+    "rs/get/left/var/slotarg/readx": ("error", "R-5.24"),               # slot lends x mutably
+    "rs/get/direct/-/slotarg/none": ("ok", [5, 5, 5, 0, 1]),            # R-5.24/q: the result is a mut argument
+    "rs/get/direct/-/slotbindmut/none": ("ok", [11, 6, 6, 0, 1]),       # R-5.24/i
+    "rs/get/direct/-/memove/none": ("error", "R-5.24"),                 # R-5.24/c: a borrow is not moved
+    "rs/get/direct/-/argref/none": ("error", "R-5.24"),                 # R-5.24/d: the slot is only readable
+    "rs/at/direct/-/argref/none": ("ok", [15, 10, 15, 0, 1]),           # R-5.24/q: here it is replaced
+    "rs/get/left/rofield/bump/none": ("error", "R-8.19"),               # R-5.24/t: behind a field the path decides
+    "rs/get/left/var/fset/changex": ("error", "R-8.4"),                 # R-8.4/n: the choice at the start stays lent
+    "rs/var/direct/-/fset/changeh": ("ok", [0, 10, 40, 0, 0]),          # R-8.4/l: written into the new object
+    "rs/bound/direct/-/bump/none": ("error", "R-8.19"),                 # R-8.19/ab: a ref variable is only readable
+    "rs/boundmut/direct/-/bump/none": ("ok", [0, 11, 11, 0, 1]),        # R-8.19/ac
+    "rs/get/direct/-/bindmut/none": ("open", None),                     # F-33
+}
+# what needs the slot of the reference: impossible below a result `ref T`, whatever T is (R-5.24/d)
+SLOT_USES = {"argref", "repl", "assign"}
+
+
+def check_results(ids):
+    all_cases = [c for c in combos.rs_all_cases() if not combos.rs_excluded(c)]
+    verdicts = {c["id"]: results.judge(c) for c in all_cases}
+    for cid, (want, detail) in RESULT_CELLS.items():
+        v = verdicts.get(cid)
+        if v is None or v["verdict"] != want:
+            fail(f"{cid}: by hand {want}, model {v and v['verdict']} ({v and v['reason']})")
+        elif want == "error" and detail not in v["rules"] or want == "ok" and detail != v["output"]:
+            fail(f"{cid}: by hand {detail}, model {v.get('rules') or v.get('output')}")
+    for c in all_cases:
+        cid, v = c["id"], verdicts[c["id"]]
+        for st in v["statements"]:
+            if st not in ids:
+                fail(f"{cid}: statement {st} not in the catalog")
+        if v["verdict"] == "error" and not v["rules"]:
+            fail(f"{cid}: error without rules")
+        if c["origin"] in ("get", "turn", "first", "chain") and c["use"] in SLOT_USES and v["verdict"] != "error":
+            fail(f"{cid}: slot below a result ref T replaced ({v['verdict']})")
+        if v["verdict"] == "open" and not (c["use"] in ("argobj", "bindmut", "fbindmut") and c["origin"] in ("get", "turn", "first", "chain")):
+            fail(f"{cid}: open outside F-33")
+
+        def weaker(other, what):
+            if other and v["verdict"] == "ok" and other["verdict"] == "error":
+                fail(f"{cid}: accepted, but not {what}")
+
+        # a second operand never makes a statement legal, neither does a choice; parentheses change nothing
+        weaker(verdicts[cid.rsplit("/", 1)[0] + "/none"], "without the second operand")
+        if c["form"] in ("left", "right", "other") and c["second"] in ("none", "readh", "changeh"):
+            weaker(verdicts.get(f"rs/{c['origin']}/direct/-/{c['use']}/{c['second']}"), "without the choice")
+        if c["form"] == "paren":
+            other = verdicts[cid.replace("/paren/", "/direct/")]
+            for k in ("verdict", "rules", "output"):
+                if v.get(k) != other.get(k):
+                    fail(f"{cid}: {k} differs without parentheses: {v.get(k)} vs {other.get(k)}")
+        # a changing operand is rejected wherever a reading one is
+        if c["second"] in ("changeh", "changex"):
+            weaker(verdicts.get(cid.replace("/change", "/read")), "with a reading operand")
+    kinds = {}
+    for v in verdicts.values():
+        kinds[v["verdict"]] = kinds.get(v["verdict"], 0) + 1
+    return kinds
+
+
 def main():
     ids = check_catalog()
     all_cases = cases()
     verdicts = {c["id"]: judge(key(c)) for c in all_cases}
     cells = check_hand_table(verdicts)
     check_invariants(all_cases, verdicts, ids)
+    rs_kinds = check_results(ids)
     kinds = {}
     for v in verdicts.values():
         kinds[v["verdict"]] = kinds.get(v["verdict"], 0) + 1
     print(f"{len(all_cases)} cases: " + ", ".join(f"{k} {n}" for k, n in sorted(kinds.items())))
+    print(f"{sum(rs_kinds.values())} cases of --results: " + ", ".join(f"{k} {n}" for k, n in sorted(rs_kinds.items()))
+          + f"; {len(RESULT_CELLS)} cells by hand")
     print(f"catalog: {len(ids)} statements; hand table: {cells} cells")
     for f in failures[:100]:
         print("FAIL", f)

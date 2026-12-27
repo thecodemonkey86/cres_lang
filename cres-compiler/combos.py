@@ -33,6 +33,11 @@ Usage (from the repository root or from cres-compiler/):
   python -X utf8 cres-compiler/combos.py --returns          what a borrow method may return (origin x way
                                                             x type x ref or ref mut, Chapter 5, 4.4):
                                                             verdict, rule and output everywhere
+  python -X utf8 cres-compiler/combos.py --results          a result `ref T` or `ref mut T` whose type
+                                                            parameter is a shared reference (origin x
+                                                            form x other side of a choice x use x second
+                                                            operand, R-5.24): verdict, rule and output
+                                                            everywhere
   python -X utf8 cres-compiler/combos.py --inferred         what a type may contain that is only inferred
                                                             (value x what it stands in x place): null, a
                                                             call without a result, a range, a regular
@@ -194,7 +199,7 @@ OPS_FOR_ELEM = {
     "vec":    {"read", "loop", "loop_mut", "range_bind", "range_mut"},
     "ni64":   {"assign", "mut_arg", "refmut_bind", "tuple_target", "replace", "take"},
     "enum":   {"assign", "mut_arg", "refmut_bind", "tuple_target", "replace"},
-    "sbox":   {"assign", "mut_arg", "refmut_bind", "tuple_target", "replace"},
+    "sbox":   {"assign", "mut_arg", "refmut_bind", "tuple_target", "replace", "mut_method"},
     "pair":   {"assign", "mut_arg", "refmut_bind", "tuple_target", "replace"},
     "func":   {"assign", "replace"},
     "data":   {"assign", "replace"},
@@ -219,8 +224,8 @@ def excluded(c):
         return "der Zugriff hängt nicht vom Typ des Werts ab; ihn prüfen die übrigen Typen"
     if r == "literal" and e in ("sbox", "func", "data", "btup"):
         return "ein Tupelliteral hat ohne Zieltyp kein `shared`-Element; Werte ohne Kopie prüft `obj`"
-    if e == "sbox" and (o == "refmut_bind" or a in ("self", "index") and r in ("ref_bind", "refmut_bind", "call_ref", "call_refmut")):
-        return "`ref` nennt keine Besitzform (Grammatik); auf einen `shared`-Verweis zeigt es nur über einen Typ-Parameter"
+    if e == "sbox" and (o == "refmut_bind" or a == "self" and r in ("ref_bind", "refmut_bind")):
+        return "`ref Box b = P;` nennt keine Besitzform (Grammatik) und bindet das Objekt; das prüft `--results`"
     if r == "literal" and a == "self" and e != "vec":
         return "ein Literal eines Grundtyps oder Objekts ist kein Tupel; das Literal als Ziel prüft die Grammatik"
     if r == "literal" and a in ("safe", "safefield", "as", "shared"):
@@ -320,6 +325,15 @@ class HP { public: (i64, string) v; constructor((i64, string) v) { this.v = v; }
 class HC { public: Func<i64> v; constructor(own Func<i64> v) { this.v = v; } }
 class HD { public: Blob v; constructor(own Blob v) { this.v = v; } }
 class HT { public: (Box, i64) v; constructor(own (Box, i64) v) { this.v = v; } }
+
+// `ref T` nennt keine Besitzform; auf einen Verweis `shared Box` zeigt ein Ergebnis `ref T` nur so
+class Gen<T> {
+public:
+    T t;
+    constructor(own T t) { this.t = t; }
+    ref T view() { return t; }
+    ref mut T at() mut { return mut t; }
+}
 
 class XA { public: constructor() { } }
 class XI : XA { public: i64 v; constructor(i64 v) { this.v = v; } }
@@ -567,6 +581,8 @@ def render(c):
         for x in extra:
             add(ind + x)
 
+    # a result `ref T` with T = shared Box: only a generic class has one
+    gen = c["elem"] == "sbox" and c["access"] == "self" and r in ("call_ref", "call_refmut")
     I1, I2, I3 = "    ", "        ", "            "
     add(f"class {tag} {{")
     add("public:")
@@ -574,9 +590,9 @@ def render(c):
     add(f"{I1}i64 u = 20;")
     if r == "static_const":
         add(f"{I1}static const {D} SC = {init};")
-    if r == "call_ref":
+    if r == "call_ref" and not gen:
         add(f"{I1}ref {T} view() {{ return t; }}")
-    if r == "call_refmut":
+    if r == "call_refmut" and not gen:
         add(f"{I1}ref mut {T} at() mut {{ return mut t; }}")
     if r == "call_value":
         add(f"{I1}{D} get() {{ return {init}; }}")
@@ -657,7 +673,7 @@ def render(c):
         after("m.at(1)", I2)
     elif r in ("call_ref", "call_refmut", "call_value"):
         call = {"call_ref": "h.view()", "call_refmut": "h.at()", "call_value": "h.get()"}[r]
-        add(f"{I2}{tag} h = new {tag}();")
+        add(f"{I2}Gen<{T}> h = new Gen<{T}>({init});" if gen else f"{I2}{tag} h = new {tag}();")
         add(f"{I2}{{")
         ops(call, I3)
         add(f"{I2}}}")
@@ -3908,6 +3924,283 @@ public:
 AB_TABLE = ("aborts", ab_expected, ab_prelude, ab_render, ab_name)
 
 
+# ---------------------------------------------------------------------------------------------
+# Results `ref T` whose type parameter is a shared reference (R-5.24): `ref` names no kind of
+# ownership, so only a type parameter leads to a borrow on the slot of a `shared Box`. Where P comes
+# from (RS_ORIGINS) x how it is written (RS_FORMS: alone, in parentheses, on a side of a choice, behind
+# `?.`) x the other side of the choice (RS_OTHERS) x what uses it (RS_USES) x what the second operand of
+# the same statement, or the statement after a binding, reads or changes (RS_SECONDS). Verdict and
+# output come from fr-model/places/results.py. Every accepted case prints what the use yields, the
+# object that P starts with, the one that its reference points to afterwards, the one of the other side
+# and the counter of the base variable. `python combos.py --results`.
+
+# origin: (declarations, the same with T = `shared RsB?` for `??` and `?.`, P, object behind the
+# reference afterwards, counter)
+RS_ORIGINS = {
+    "get":   ("RsH<shared RsB> h = new RsH<shared RsB>(a);", "RsH<shared RsB?> h = new RsH<shared RsB?>(a);", "h.get()", "h.v", "h.k"),
+    "turn":  ("RsH<shared RsB> h = new RsH<shared RsB>(a);", "RsH<shared RsB?> h = new RsH<shared RsB?>(a);", "h.turn()", "h.v", "h.k"),
+    "at":    ("RsH<shared RsB> h = new RsH<shared RsB>(a);", "RsH<shared RsB?> h = new RsH<shared RsB?>(a);", "h.at()", "h.v", "h.k"),
+    "first": ("RsR<shared RsB> h = new RsR<shared RsB>(a);", "RsR<shared RsB?> h = new RsR<shared RsB?>(a);", "h.first()", "h.v[0]", "h.k"),
+    "chain": ("RsH<RsH<shared RsB>> h = new RsH<RsH<shared RsB>>(new RsH<shared RsB>(a));",
+              "RsH<RsH<shared RsB?>> h = new RsH<RsH<shared RsB?>>(new RsH<shared RsB?>(a));", "h.get().get()", "h.v.v", "h.k"),
+    # for comparison: a value of type `shared T`, a variable, a bound result
+    "value": ("RsV h = new RsV(a);", "RsN h = new RsN(a);", "h.both()", "h.v", "h.k"),
+    "var":   ("shared RsB s = a;", "shared RsB? s = RsU::some(a);", "s", "s", "0"),
+    "bound": ("RsH<shared RsB> h = new RsH<shared RsB>(a);", None, "b", "h.v", "h.k"),
+    "boundmut": ("RsH<shared RsB> h = new RsH<shared RsB>(a);", None, "b", "h.v", "h.k"),
+}
+RS_BOUND = {"bound": "ref RsB b = h.get();", "boundmut": "ref mut RsB b = mut h.at();"}
+
+RS_FORMS = {
+    "direct":  "{P}",
+    "paren":   "({P})",
+    "left":    "(RsU::yes() ? {P} : {X})",
+    "right":   "(RsU::no() ? {X} : {P})",
+    "other":   "(RsU::yes() ? {X} : {P})",
+    "coleft":  "({P} ?? {X})",
+    "coright": "(e.get() ?? {P})",
+    "safe":    "{P}",
+}
+RS_NULLABLE = ("coleft", "safe")
+
+# other side: (declarations, x, object behind it afterwards, read, change)
+RS_OTHERS = {
+    "var":     ("shared RsB x = new RsB(20);", "x", "x", "x.n", "RsU::fresh(mut x)"),
+    "field":   ("RsF f = new RsF(new RsB(20));", "f.v", "f.v", "f.v.n", "RsU::fresh(mut f.v)"),
+    "rofield": ("RsF f = new RsF(new RsB(20)); ref RsF g = f;", "g.v", "f.v", "g.v.n", None),
+    "elem":    ("shared RsB[] w = [new RsB(20)];", "w[0]", "w[0]", "w[0].n", "RsU::fresh(mut w[0])"),
+    "result":  ("RsH<shared RsB> m = new RsH<shared RsB>(new RsB(20));", "m.get()", "m.v", "m.k", "m.touch()"),
+}
+
+# use: lines with {P} = the path, {S} = the second operand; r is the number that the case prints. The
+# uses that bind a name have two lines, the second operand stands in the second one
+RS_USES = {
+    "bump":      ("{P}.bump();",),
+    "next":      ("r = {P}.next() + {S};",),
+    "add":       ("r = {P}.add({S});",),
+    "step":      ("r = {P}.step() + {S};",),
+    "stepbind":  ("ref i64 q = {P}.step();", "r = q + {S};"),
+    "slotarg":   ("r = RsU::set(mut {P}.slot(), {S});",),
+    "slotrepl":  ("r = replace(mut {P}.slot(), {S});",),
+    "slotbind":  ("ref i64 q = {P}.slot();", "r = q + {S};"),
+    "slotbindmut": ("ref mut i64 q = mut {P}.slot();", "q = 6; r = q + {S};"),
+    "menext":    ("r = {P}.me().next() + {S};",),
+    "meset":     ("{P}.me().n = {S};",),
+    "mebind":    ("ref RsB q = {P}.me();", "r = q.n + {S};"),
+    "mebindmut": ("ref mut RsB q = mut {P}.me();", "q.bump(); r = q.n + {S};"),
+    "memove":    ("RsB q = {P}.me();",),
+    "meshare":   ("shared RsB q = {P}.me();",),
+    "move":      ("RsB q = {P};",),
+    "share":     ("shared RsB q = {P};", "r = q.next();"),
+    "fset":      ("{P}.n = {S};",),
+    "fadd":      ("{P}.n += {S};",),
+    "finc":      ("{P}.n++;",),
+    "frepl":     ("r = replace(mut {P}.n, {S});",),
+    "farg":      ("r = RsU::set(mut {P}.n, {S});",),
+    "fbind":     ("ref i64 q = {P}.n;", "r = q + {S};"),
+    "fbindmut":  ("ref mut i64 q = mut {P}.n;", "q = 6; r = q + {S};"),
+    "argobj":    ("r = RsU::incB(mut {P}, {S});",),
+    "argref":    ("r = RsU::incR(mut {P}, {S});",),
+    "bind":      ("ref RsB q = {P};", "r = q.n + {S};"),
+    "bindmut":   ("ref mut RsB q = mut {P};", "q.bump(); r = q.n + {S};"),
+    "repl":      ("shared RsB q = replace(mut {P}, new RsB(7));", "r = q.n;"),
+    "assign":    ("{P} = new RsB(7);",),
+    "peek":      ("r = {P}.peek() + {S};",),
+    "look":      ("r = {P}.look() + {S};",),
+    "lookbind":  ("ref i64 q = {P}.look();", "r = q + {S};"),
+    "argro":     ("r = RsU::see({P}, {S});",),
+    "read":      ("r = {P}.n + {S};",),
+}
+# the same behind `?.`: P is nullable
+RS_SAFE_USES = {
+    "bump":      ("{P}?.bump();",),
+    "next":      ("r = ({P}?.next() ?? 0) + {S};",),
+    "add":       ("r = {P}?.add({S}) ?? 0;",),
+    "step":      ("r = ({P}?.step() ?? 0) + {S};",),
+    "stepbind":  ("ref i64? q = {P}?.step();", "r = (q ?? 0) + {S};"),
+    "slotarg":   ("r = RsU::set(mut {P}?.slot(), {S});",),
+    "slotbindmut": ("ref mut i64 q = mut {P}?.slot();", "q = 6; r = q + {S};"),
+    "menext":    ("r = ({P}?.me().next() ?? 0) + {S};",),
+    "fset":      ("{P}?.n = {S};",),
+    "frepl":     ("r = replace(mut {P}?.n, {S});",),
+    "farg":      ("r = RsU::set(mut {P}?.n, {S});",),
+    "fbind":     ("ref i64? q = {P}?.n;", "r = (q ?? 0) + {S};"),
+    "fbindmut":  ("ref mut i64 q = mut {P}?.n;", "q = 6; r = q + {S};"),
+    "peek":      ("r = ({P}?.peek() ?? 0) + {S};",),
+    "look":      ("r = ({P}?.look() ?? 0) + {S};",),
+    "lookbind":  ("ref i64? q = {P}?.look();", "r = (q ?? 0) + {S};"),
+    "read":      ("r = ({P}?.n ?? 0) + {S};",),
+}
+RS_SECONDS = {"none": "nothing", "readh": "reads the base of P", "changeh": "changes the base of P",
+              "readx": "reads the other side", "changex": "changes the other side"}
+
+RS_PRELUDE = '''class RsB {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    void bump() mut { n++; }
+    i64 next() mut { n++; return n; }
+    i64 add(i64 d) mut { n += d; return n; }
+    i64 peek() { return n; }
+    ref i64 look() { return n; }
+    ref i64 step() mut { n++; return n; }
+    ref mut i64 slot() mut { return mut n; }
+    ref mut RsB me() mut { return mut this; }
+}
+
+class RsH<T> {
+public:
+    T v;
+    i64 k = 1;
+    constructor(own T v) { this.v = v; }
+    ref T get() { return v; }
+    ref T turn() mut { return v; }
+    ref mut T at() mut { return mut v; }
+    i64 touch() mut { k++; return k; }
+}
+
+class RsR<T> {
+public:
+    T[] v = [];
+    i64 k = 1;
+    constructor(own T x) { v.push(x); }
+    ref T first() { return v[0]; }
+    i64 touch() mut { k++; return k; }
+}
+
+class RsF { public: shared RsB v; constructor(shared RsB v) { this.v = v; } }
+
+class RsV {
+public:
+    shared RsB v;
+    i64 k = 1;
+    constructor(shared RsB v) { this.v = v; }
+    shared RsB both() { return v; }
+    i64 touch() mut { k++; return k; }
+}
+
+class RsN {
+public:
+    shared RsB? v;
+    i64 k = 1;
+    constructor(shared RsB? v) { this.v = v; }
+    shared RsB? both() { return v; }
+    i64 touch() mut { k++; return k; }
+}
+
+class RsU {
+public:
+    static bool yes() { return true; }
+    static bool no() { return false; }
+    static shared RsB? some(shared RsB b) { return b; }
+    static i64 fresh(mut shared RsB x) { x = new RsB(40); return x.n; }
+    static i64 freshN(mut shared RsB? x) { x = new RsB(40); return 40; }
+    static i64 set(mut i64 x, i64 d) { x = d; return d; }
+    static i64 incB(mut RsB b, i64 d) { b.n += d; return b.n; }
+    static i64 incR(mut shared RsB b, i64 d) { b = new RsB(b.n + d); return b.n; }
+    static i64 see(RsB b, i64 d) { return b.n + d; }
+}
+'''
+
+
+def rs_model():
+    fr = os.path.join(ROOT, "fr-model")
+    if fr not in sys.path:
+        sys.path.insert(0, fr)
+    import places.results
+    return places.results
+
+
+def rs_excluded(c):
+    origin, form, other, use, second = (c[k] for k in ("origin", "form", "other", "use", "second"))
+    choice = "{X}" in RS_FORMS[form]
+    if (other != "-") != choice:
+        return "die andere Seite gibt es nur bei einer Auswahl"
+    if other not in ("-", "var") and (form != "left" or origin != "get"):
+        return "die Art der anderen Seite hängt nicht von Form und Herkunft ab; geprüft an `left` mit `get`"
+    if origin in RS_BOUND and form not in ("direct", "paren"):
+        return "die gebundene Variable hat den Typ `Box` und nicht `shared Box`: eine Frage von R-8.9"
+    if form == "safe" and use not in RS_SAFE_USES:
+        return "die Verwendung geht nicht durch `?.`"
+    if form not in ("direct", "paren", "safe") and use == "assign":
+        return "eine Auswahl als Ziel lehnt schon die Grammatik ab"
+    if second != "none":
+        if "{S}" not in "".join((RS_SAFE_USES if form == "safe" else RS_USES)[use]):
+            return "die Verwendung hat keinen zweiten Operanden"
+        if second in ("readx", "changex") and not choice and form != "coright":
+            return "es gibt keine andere Seite"
+        if second == "changex" and other == "rofield":
+            return "die andere Seite ist nur lesbar"
+        if use == "fbind" and (choice or form == "coright"):
+            return "was eine lesende Bindung unter einer Auswahl geteilter Werte leiht, sagt R-5.24/m nicht"
+    return None
+
+
+def rs_all_cases():
+    for origin in RS_ORIGINS:
+        for form in RS_FORMS:
+            for other in ("-",) + tuple(RS_OTHERS):
+                for use in RS_USES:
+                    for second in RS_SECONDS:
+                        c = {"origin": origin, "form": form, "other": other, "use": use, "second": second}
+                        c["id"] = f"rs/{origin}/{form}/{other}/{use}/{second}"
+                        yield c
+
+
+def rs_cases():
+    """The cases with a verdict; those about which the specification says nothing (open) are listed by --stats."""
+    return [c for c in rs_all_cases() if not rs_excluded(c) and rs_model().judge(c)["verdict"] != "open"]
+
+
+def rs_open():
+    return [c for c in rs_all_cases() if not rs_excluded(c) and rs_model().judge(c)["verdict"] == "open"]
+
+
+def rs_expected(c):
+    """(accepted?, rules one of which has to be named, output)"""
+    v = rs_model().judge(c)
+    return v["verdict"] == "ok", v.get("rules", []), " ".join([c["id"]] + [str(x) for x in v.get("output", [])])
+
+
+def rs_name(c):
+    return "rs_" + c["id"][3:].replace("-", "none").replace("/", "_")
+
+
+def rs_render(c):
+    """Lines of the case: list of (text, is the line of the operation)."""
+    origin, form, other, use = c["origin"], c["form"], c["other"], c["use"]
+    plain, nullable, p, after, counter = RS_ORIGINS[origin]
+    nl = form in RS_NULLABLE
+    xdecl, x, xafter, xread, xchange = RS_OTHERS.get(other, ("", "", None, "", ""))
+    if form == "coright":
+        xdecl, xafter, xread, xchange = "RsH<shared RsB?> e = new RsH<shared RsB?>(null);", None, "e.k", "e.touch()"
+    path = RS_FORMS[form].replace("{P}", p).replace("{X}", x)
+    base = "s" if origin == "var" else "h"
+    second = {"none": "5", "readx": xread, "changex": xchange,
+              "readh": ("(s?.n ?? 0)" if nl else "s.n") if base == "s" else "h.k",
+              "changeh": ("RsU::freshN(mut s)" if nl else "RsU::fresh(mut s)") if base == "s" else "h.touch()"}[c["second"]]
+    L = [(f"class {rs_name(c)} {{", False), ("public:", False), ("    static void run() {", False)]
+    ind = "        "
+    L.append((ind + "shared RsB a = new RsB(10);", False))
+    L.append((ind + (nullable if nl else plain), False))
+    if xdecl:
+        L.append((ind + xdecl, False))
+    L.append((ind + "i64 r = 0;", False))
+    L.append((ind + "{", False))
+    if origin in RS_BOUND:
+        L.append((f"{ind}    {RS_BOUND[origin]}", False))
+    for line in (RS_SAFE_USES if form == "safe" else RS_USES)[use]:
+        L.append((f"{ind}    " + line.replace("{P}", path).replace("{S}", second), True))
+    L.append((ind + "}", False))
+    now = f"(({after})?.n ?? 0)" if nl else f"{after}.n"
+    L.append((f'{ind}print($"{c["id"]} {{r}} {{a.n}} {{{now}}} {{{xafter + ".n" if xafter else "0"}}} {{{counter}}}");', False))
+    L += [("    }", False), ("}", False)]
+    return L
+
+
+RS_TABLE = ("results", rs_expected, lambda: RS_PRELUDE, rs_render, rs_name)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--stats", action="store_true")
@@ -3927,6 +4220,7 @@ def main():
     ap.add_argument("--locks", action="store_true", help="the uses of --loans with a value inside a shared object (Chapter 5, locks), runtime")
     ap.add_argument("--operands", action="store_true", help="a later operand changes the place of an earlier one (R-8.2, R-8.4), static and runtime")
     ap.add_argument("--aborts", action="store_true", help="an exception while finished values wait to be handed over (R-9.11), static and runtime")
+    ap.add_argument("--results", action="store_true", help="results `ref T` with T = shared C (R-5.24): permission, loans and the second operand, static and runtime")
     ap.add_argument("--only")
     ap.add_argument("--cresc")
     ap.add_argument("--crescc")
@@ -3971,16 +4265,18 @@ def main():
             shutil.rmtree(work, ignore_errors=True)
         return 1 if deviations else 0
 
-    if a.loans or a.returns or a.inferred or a.operands or a.aborts:
-        table = RT_TABLE if a.returns else IN_TABLE if a.inferred else OP_TABLE if a.operands else AB_TABLE if a.aborts else LN_TABLE
+    if a.loans or a.returns or a.inferred or a.operands or a.aborts or a.results:
+        table = RS_TABLE if a.results else RT_TABLE if a.returns else IN_TABLE if a.inferred else OP_TABLE if a.operands else AB_TABLE if a.aborts else LN_TABLE
         title, expected = table[:2]
-        cases = rt_cases() if a.returns else in_cases() if a.inferred else op_cases() if a.operands else ab_cases() if a.aborts else ln_cases()
+        cases = rs_cases() if a.results else rt_cases() if a.returns else in_cases() if a.inferred else op_cases() if a.operands else ab_cases() if a.aborts else ln_cases()
         if a.only:
             rx = re.compile(a.only)
             cases = [c for c in cases if rx.search(c["id"])]
         if a.stats:
             n = sum(1 for c in cases if expected(c)[0])
-            what = (f"{len(RT_ORIGINS)} origins, {len(RT_WAYS)} ways, {len(RT_TYPES)} types" if a.returns else
+            what = (f"{len(RS_ORIGINS)} origins, {len(RS_FORMS)} forms, {len(RS_OTHERS)} other sides, {len(RS_USES)} uses, "
+                    f"{len(RS_SECONDS)} second operands; {len(rs_open())} more are open (F-33)" if a.results else
+                    f"{len(RT_ORIGINS)} origins, {len(RT_WAYS)} ways, {len(RT_TYPES)} types" if a.returns else
                     f"{len(IN_VALUES)} values, {len(IN_SHELLS)} shells, {len(IN_PLACES)} places" if a.inferred else
                     f"{len(OP_USES)} uses, {len(OP_TYPES)} types, {len(OP_PLACES)} places, {len(OP_CHANGES)} changes" if a.operands else
                     f"{len(AB_FORMS)} forms, {len(AB_VALUES)} values, {len(AB_FAILS)} failures, {len(AB_WHERE)} surroundings" if a.aborts else

@@ -439,6 +439,15 @@ jobs:
           CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
           CRES_CHECK_ACCESS: '1'
         run: python3 -X utf8 cres-compiler/combos.py --returns --jobs 4
+      - name: Results whose type parameter is a shared reference (R-5.24; cresc, crescc, cresi and natively in both modes)
+        # where the value comes from x how it is written x the other side of a choice x what uses it x
+        # what a second operand touches: verdict, rule and output against a model of three questions
+        # (7259 cases)
+        if: matrix.part == 'combos'
+        env:
+          CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
+          CRES_CHECK_ACCESS: '1'
+        run: python3 -X utf8 cres-compiler/combos.py --results --jobs 4
       - name: Inferred types (R-4.40, R-4.45, R-4.51, R-10.4; cresc, crescc, cresi and natively in both modes)
         # which value x what it stands in x where the type is inferred: null, a call without a result,
         # a slice and an ordinary lambda have to be found at any depth (3619 cases)
