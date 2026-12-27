@@ -1255,20 +1255,20 @@ impl<'p> Checker<'p> {
         let mut steps = Vec::new();
         let mut x = e;
         loop {
-            let (kind, safe, seg, object, index): (PathStep, bool, &'e str, &'e ast::Expr, Option<&'e ast::Expr>) = match &x.kind {
+            let (kind, safe, seg, object): (PathStep, bool, &'e str, &'e ast::Expr) = match &x.kind {
                 E::Paren(y) => {
                     x = y;
                     continue;
                 }
                 E::Member { object, name, safe, .. } => {
-                    (if is_element_seg(&name.name) { PathStep::Elem } else { PathStep::Field }, *safe, &name.name, object, None)
+                    (if is_element_seg(&name.name) { PathStep::Elem } else { PathStep::Field }, *safe, &name.name, object)
                 }
-                E::Index { object, index } => (PathStep::Index, false, "[]", object, Some(index)),
-                E::Slice { object, .. } => (PathStep::Range, false, "", object, None),
-                E::As { expr, .. } => (PathStep::As, false, "", expr, None),
+                E::Index { object, .. } => (PathStep::Index, false, "[]", object),
+                E::Slice { object, .. } => (PathStep::Range, false, "", object),
+                E::As { expr, .. } => (PathStep::As, false, "", expr),
                 _ => break,
             };
-            steps.push(Step { kind, safe, seg, object, index });
+            steps.push(Step { kind, safe, seg, object });
             x = object;
         }
         steps.reverse();
@@ -2965,28 +2965,24 @@ impl<'p> Checker<'p> {
         if "szk".contains(k) && self.has_own_seq(t) {
             self.chain_signal('s', name.span);
         }
-        if let Some(how) = self.source_signal(init, t) {
+        if let Some(how) = self.source_signal(init) {
             self.chain_signal(if k == 'r' { how.to_ascii_uppercase() } else { how }, name.span);
         }
     }
 
     /// Wie `init` als Quelle einer Kette zu binden ist (R-13.110): `b` mit `ref var`, denn es ist ein
     /// Ort oder ein Ergebnis `ref T`; `t` ebenso, aber erst nach der Wurzel seines Pfads, denn die ist
-    /// ein Zwischenwert oder eine Auswahl; `None` mit `var`
-    fn source_signal(&mut self, init: &ast::Expr, t: &Ty) -> Option<char> {
+    /// ein Zwischenwert oder eine Auswahl; `None` mit `var`. Der Typ spielt keine Rolle: Auch ein
+    /// `string` oder ein `shared T` ist bis zum Ende der Kette geliehen. Ein Index darf etwas aufrufen,
+    /// denn er läuft beim Binden genau einmal.
+    fn source_signal(&mut self, init: &ast::Expr) -> Option<char> {
         if let E::Slice { object, .. } = &unparen(init).kind {
             return if self.range_source_lives(object) { None } else { Some('t') };
         }
         let pa = self.path_of(init);
         let lent = self.ref_bits_of(&pa);
-        if pa.no_range() && (lent.is_some_and(|r| r.bindable) || !pa.steps.is_empty() && call_free_place(&pa)) {
-            return Some('b');
-        }
-        if !self.movable(t) {
-            return None;
-        }
-        // auch mit einem Aufruf im Index: Er läuft beim Binden genau einmal
-        if pa.place().is_some() || self.static_up_to(&pa, pa.steps.len()) {
+        let place = pa.place_up_to(pa.steps.len()) || self.static_up_to(&pa, pa.steps.len());
+        if place || (pa.no_range() && lent.is_some_and(|r| r.bindable)) {
             return Some('b');
         }
         if pa.steps.is_empty() && lent.is_none() { None } else { Some('t') }
@@ -7332,8 +7328,6 @@ struct Step<'e> {
     seg: &'e str,
     /// der Ausdruck unter dem Schritt
     object: &'e ast::Expr,
-    /// der Index eines Elements a[i]
-    index: Option<&'e ast::Expr>,
 }
 
 impl AccessPath<'_> {
@@ -7474,29 +7468,6 @@ fn ends_empty(e: &ast::Expr) -> bool {
         E::Paren(x) => ends_empty(x),
         E::Conditional { then: a, otherwise: b, .. } | E::Coalesce { left: a, right: b } => ends_empty(a) || ends_empty(b),
         _ => false,
-    }
-}
-
-/// Ort aus Namen, Feldern und Elementen, in dem nichts aufgerufen oder geändert wird
-fn call_free_place(pa: &AccessPath) -> bool {
-    let named = matches!(pa.root, PathRoot::This) || (!matches!(pa.root, PathRoot::Static) && pa.named_root());
-    named && pa.place_length() == pa.steps.len() && pa.steps.iter().all(|s| s.index.is_none_or(call_free))
-}
-
-fn call_free(e: &ast::Expr) -> bool {
-    use ast::ExprKind as E;
-    match &e.kind {
-        E::Literal(_) | E::Name(_) | E::This | E::Base | E::Static(_) => true,
-        E::Call { .. } | E::New { .. } | E::PostInc(_) | E::PostDec(_) | E::Lambda { .. } => false,
-        E::Unary { op: ast::UnaryOp::PreInc | ast::UnaryOp::PreDec, .. } => false,
-        E::Paren(x) | E::Copy(x) => call_free(x),
-        E::Cast { expr, .. } | E::As { expr, .. } | E::Unary { expr, .. } => call_free(expr),
-        E::Tuple(xs) | E::Array(xs) => xs.iter().all(call_free),
-        E::Binary { left, right, .. } | E::Coalesce { left, right } => call_free(left) && call_free(right),
-        E::Conditional { cond, then, otherwise } => call_free(cond) && call_free(then) && call_free(otherwise),
-        E::Member { object, .. } => call_free(object),
-        E::Index { object, index } => call_free(object) && call_free(index),
-        E::Slice { object, from, to } => call_free(object) && from.as_ref().is_none_or(|f| call_free(f)) && to.as_ref().is_none_or(|t| call_free(t)),
     }
 }
 

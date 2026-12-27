@@ -47,8 +47,6 @@ public:
     static const i32 ROOT = 1;
     // TEXT: Text des Ausdrucks für Meldungen
     static const i32 TEXT = 2;
-    // INDEX: Ruft oder ändert ein Index auf dem Pfad etwas?
-    static const i32 INDEX = 4;
     // STATIC: Ist K::C an der Wurzel ein statisches Feld (Probeprüfung, die lastTarget leert)?
     static const i32 STATIC = 8;
     // SHARED: Liegt unter einem der obersten probeTop Schritte ein Wert vom Typ shared T (je
@@ -85,8 +83,6 @@ public:
     string text = "";
     // STATIC: Die statische Konstante K::C an der Wurzel ist ein Feld (kein Enum-Wert, keine Methode)
     bool rootStaticField = false;
-    // INDEX: Kein Index auf dem Pfad ruft etwas auf oder ändert etwas
-    bool indexFree = true;
 
     constructor() {
     }

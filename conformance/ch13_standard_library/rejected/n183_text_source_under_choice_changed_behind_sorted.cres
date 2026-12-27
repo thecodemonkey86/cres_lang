@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-10.7, R-13.110
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (liegt ein Text als Quelle unter einer Auswahl, sind beide Seiten bis zum Ende der Kette geliehen).
+class U {
+public:
+    static i64 at(i64 i) { return i; }
+}
+class Box {
+public:
+    string[] names = ["abc", "ed"];
+    constructor() {}
+}
+i32 main(string[] args) {
+    Box a = new Box();
+    Box b = new Box();
+    i64 n = (args.length > 0 ? a : b).names[U::at(1)].seq().sorted().filter((char c) => { a.names[1] = "x"; return c == 'd'; }).count(); // FEHLER
+    print(n.toString());
+    return 0;
+}

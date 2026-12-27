@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-10.7, R-13.110
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Verweis auf ein geteiltes Objekt ist als Quelle ebenso geliehen, auch mit einem Aufruf im Index).
+using cres.core.Iterable;
+
+class U {
+public:
+    static i64 at(i64 i) { return i; }
+}
+class Nums {
+    import Iterable<i64, i64>;
+public:
+    i64[] xs;
+    constructor(own i64[] v) { xs = v; }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= xs.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { return this.xs[c]; }
+}
+i32 main(string[] args) {
+    shared Nums[] v = [new Nums([1, 2]), new Nums([6, 5])];
+    i64 n = v[U::at(1)].seq().sorted().filter((i64 x) => { v[1] = new Nums([9]); return x > 5; }).count(); // FEHLER
+    print(n.toString());
+    return 0;
+}

@@ -2520,7 +2520,7 @@ private:
     //
     // sel: Unter einer Auswahl (b ? x : y, x ?? y) an der Wurzel folgt der Pfad einer Seite, 'a' der
     // ersten, 'b' der zweiten; "" ist der Ausdruck selbst. want: Angaben, die mehr kosten
-    // (AccessPath::ROOT, TEXT, INDEX, STATIC, SHARED, EVERY). Die Probeprüfungen für SHARED laufen
+    // (AccessPath::ROOT, TEXT, STATIC, SHARED, EVERY). Die Probeprüfungen für SHARED laufen
     // von oben nach unten über die obersten top Schritte, die für ROOT und STATIC an der Wurzel
     // danach: Eine Probe trägt die Aufrufe unter ihr neu in refCalls ein (alle Aufrufe einer Kette
     // haben dieselbe Position), deshalb stehen Zahl und Reihenfolge der Proben fest.
@@ -2569,9 +2569,6 @@ private:
                 pa.step(Checker::isElementSeg(seg) ? PathStep::Elem : PathStep::Field, e.text == "safe", seg);
             } else if (k == "index") {
                 pa.step(PathStep::Index, false, "[]");
-                if ((pa.want & AccessPath::INDEX) != 0 && !Checker::callFree(e.kids[1])) {
-                    pa.indexFree = false;
-                }
             } else if (k == "slice") {
                 pa.step(PathStep::Range, false, "");
             } else {
@@ -4837,7 +4834,7 @@ private:
         if (source && hasOwnSeq(t)) {
             chainSignal("s", id);
         }
-        string how = sourceSignal(init, t);
+        string how = sourceSignal(init);
         if (how != "") {
             chainSignal(root ? how.toUpper() : how, id);
         }
@@ -4845,24 +4842,20 @@ private:
 
     // Wie init als Quelle einer Kette zu binden ist (R-13.110): "b" mit ref var, denn es ist ein Ort
     // oder ein Ergebnis ref T; "t" ebenso, aber erst nach der Wurzel seines Pfads, denn die ist ein
-    // Zwischenwert oder eine Auswahl; "" mit var
-    string sourceSignal(Node init, i64 t) mut {
+    // Zwischenwert oder eine Auswahl; "" mit var. Der Typ spielt keine Rolle: Auch ein string oder
+    // ein shared T ist bis zum Ende der Kette geliehen. Ein Index darf etwas aufrufen, denn er läuft
+    // beim Binden genau einmal.
+    string sourceSignal(Node init) mut {
         if (init.kind == "paren") {
-            return sourceSignal(init.kids[0], t);
+            return sourceSignal(init.kids[0]);
         }
         if (init.kind == "slice") {
             return rangeSourceLives(init.kids[0], "") ? "" : "t";
         }
         AccessPath pa = pathOf(init);
         i64 lent = refBitsOf(pa);
-        if (pa.noRange() && (lent >= 2 || (pa.steps.length > 0 && callFreePlace(init)))) {
-            return "b";
-        }
-        if (!movable(t)) {
-            return "";
-        }
-        // auch mit einem Aufruf im Index: Er läuft beim Binden genau einmal
-        if (pa.placeUpTo(pa.steps.length) || staticPlace(init, pa)) {
+        bool place = pa.placeUpTo(pa.steps.length) || staticPlace(init, pa);
+        if (place || (pa.noRange() && lent >= 2)) {
             return "b";
         }
         return pa.steps.length == 0 && lent < 0 ? "" : "t";
@@ -5069,25 +5062,6 @@ private:
             i64 id = declare(vars.kids[i].kids[1], tys[i], LK::Var, Mode::Read, false);
             assigned(id, vt);
         }
-    }
-
-    // Ort aus Namen, Feldern und Elementen, in dem nichts aufgerufen oder geändert wird
-    bool callFreePlace(Node e) mut {
-        AccessPath pa = pathSel(e, "", AccessPath::INDEX, 0);
-        bool named = pa.root == PathRoot::This || (pa.root != PathRoot::Static && pa.namedRoot());
-        return named && pa.placeLength() == pa.steps.length && pa.indexFree;
-    }
-
-    static bool callFree(Node e) {
-        if (e.kind == "call" || e.kind == "new" || e.kind == "assign" || e.kind == "postinc" || e.kind == "postdec" || e.kind == "lambda" || (e.kind == "unary" && (e.text == "++" || e.text == "--"))) {
-            return false;
-        }
-        for (Node k : e.kids) {
-            if (!Checker::callFree(k)) {
-                return false;
-            }
-        }
-        return true;
     }
 
     bool exprStmt(Node es, i32 line, i32 col) mut {

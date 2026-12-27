@@ -1,0 +1,19 @@
+// Konformitätstest Kapitel 13 – muss angenommen werden.
+// Regel: R-13.110, R-5.24
+// Erwartet: keine Fehler
+// Die Quelle ist selbst das Ergebnis ref T einer Methode, und ihr Empfänger ist ein Zwischenwert: Wird sie vor
+// den Schleifen gebunden (sorted, take), lebt der Zwischenwert bis zum Ende der Kette, und sie wird nur geliehen.
+class Box {
+public:
+    i64[] items = [3, 1, 2];
+    string name = "ed";
+    constructor() {}
+    ref i64[] view() { return this.items; }
+    ref string title() { return this.name; }
+}
+i32 main(string[] args) {
+    print(new Box().view().seq().sorted().first()?.toString() ?? "-");
+    print(new Box().view().seq().take(2).sum().toString());
+    print(new Box().title().seq().sorted().first()?.toString() ?? "-");
+    return 0;
+}

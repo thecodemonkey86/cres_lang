@@ -1,0 +1,70 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110, R-13.118
+// Erwartet: Ausgabe "text at 1\nd\ne\norder at 0\nlimit 2\nc\nb\nzero at 1\nnone 0\nx\nshared at 1\n5\n6\nagain at 1\n7\nchoice at 1\nd\ne\nunder temp at 1\nd\ne\ndrop temp\nshared under temp at 1\n5\n6\ndrop temp2\nnull at 0\nnull -1\nsafe at 1\nsafe 2\ny\ndrop b\ndrop a"; Exit-Code 0
+// Wird die Quelle vor den Schleifen gebunden (eine sammelnde Stufe, take), läuft ein Aufruf in ihrem
+// Index genau einmal und vor den Argumenten der Stufen, auch bei take(0): bei einem Text und bei einem
+// Verweis auf ein geteiltes Objekt, an einem Ort, unter einer Auswahl, unter einem Zwischenwert und
+// vor ?. . Ein Zwischenwert lebt dabei bis zum Ende der Kette, und danach ist die Quelle wieder frei.
+using cres.core.Iterable;
+
+class Log {
+public:
+    static i64 at(string name, i64 i) { print(name + " at " + i.toString()); return i; }
+    static i64 limit(i64 n) { print("limit " + n.toString()); return n; }
+}
+class Nums {
+    import Iterable<i64, i64>;
+public:
+    i64[] xs;
+    constructor(own i64[] v) { xs = v; }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= xs.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref i64 at(i64 c) { return this.xs[c]; }
+}
+class Box {
+public:
+    string id;
+    string[] names = ["abc", "ed"];
+    shared Nums[] nums = [new Nums([1]), new Nums([6, 5])];
+    constructor(string s) { id = s; }
+    destructor() { print("drop " + id); }
+}
+
+i32 main(string[] args) {
+    string[] v = ["abc", "ed"];
+    for (char c : v[Log::at("text", 1)].seq().sorted()) {
+        print(c.toString());
+    }
+    for (char c : v[Log::at("order", 0)].seq().reversed().take(Log::limit(2))) {
+        print(c.toString());
+    }
+    print("none " + v[Log::at("zero", 1)].seq().take(0).count().toString());
+    v[1] = "x";
+    print(v[1]);
+
+    shared Nums[] w = [new Nums([1]), new Nums([6, 5])];
+    for (i64 x : w[Log::at("shared", 1)].seq().sorted()) {
+        print(x.toString());
+    }
+    w[1] = new Nums([7]);
+    print(w[Log::at("again", 1)].seq().take(3).sum().toString());
+
+    Box a = new Box("a");
+    Box b = new Box("b");
+    for (char c : (v.length > 5 ? a : b).names[Log::at("choice", 1)].seq().sorted()) {
+        print(c.toString());
+    }
+    for (char c : new Box("temp").names[Log::at("under temp", 1)].seq().sorted()) {
+        print(c.toString());
+    }
+    for (i64 x : new Box("temp2").nums[Log::at("shared under temp", 1)].seq().sorted()) {
+        print(x.toString());
+    }
+    string?[] m = [null, "ed"];
+    print("null " + (m[Log::at("null", 0)]?.seq().sorted().count() ?? -1).toString());
+    print("safe " + (m[Log::at("safe", 1)]?.seq().sorted().count() ?? -1).toString());
+    b.names[1] = "y";
+    print(b.names[1]);
+    return 0;
+}

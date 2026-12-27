@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.110, R-13.118, V-1, V-2
+// Erwartet: Ausgabe "start"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Die Quelle liegt in einem geteilten Objekt und wird vor den Schleifen gebunden (sorted): Das Objekt
+// ist auch dann bis zum Ende der Kette zum Lesen gesperrt, wenn ihr Index einen Aufruf enthält. Wer die
+// Quelle im Lambda über einen anderen Verweis ändert, bekommt BorrowError.
+class U {
+public:
+    static i64 at(i64 i) { return i; }
+}
+class Bag {
+public:
+    string[] names = ["abc", "ed"];
+    constructor() {}
+}
+
+i32 main(string[] args) {
+    shared Bag a = new Bag();
+    shared Bag b = a;
+    print("start");
+    i64 n = a.names[U::at(1)].seq().sorted().filter((char c) => { b.names[1] = "x"; return true; }).count();
+    print(n.toString());
+    return 0;
+}

@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-10.7, R-13.110
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (vor ?. ist die Quelle ebenso geliehen, auch mit einem Aufruf im Index).
+class U {
+public:
+    static i64 at(i64 i) { return i; }
+}
+i32 main(string[] args) {
+    string?[] v = [null, "ed"];
+    i64? n = v[U::at(1)]?.seq().filter((char c) => { v[1] = null; return c == 'd'; }).count(); // FEHLER
+    print((n ?? 0).toString());
+    return 0;
+}
