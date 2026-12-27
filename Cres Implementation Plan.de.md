@@ -163,6 +163,7 @@ Der Interpreter führt diese Anweisungen direkt aus. In einem **Prüfmodus** kon
 | M64 | C-Anbindung, Stufe 3 (geplant am 22.12.2026, umgesetzt am 24.12.2026): C++-Quellen in `nativeLibraries` nach der Endung, Schlüssel `cppStandard` (17, 20 oder `latest`), Exceptions mit vollständigem Abwickeln und einem Fangnetz an der Grenze, Binden mit dem C++-Compiler; Brücken zu installierten Paketen über `${NAME}` in `include`, `libPaths` und `binPaths` und `dynamicRuntime` für `/MD`; der Schlüssel des Bau-Caches umfasst die Umgebung (auch für C); Anleitung für Brücken in Kapitel 15 | alle Destruktoren laufen beim Werfen in der Brücke, auf vier Wegen gleich; eine entkommende Exception wird mit ihrem Text gemeldet; C++17 ohne Angabe, C++20 und `latest` wählbar, C und C++ gemischt; eine Brücke zu einem Paket mit eigener DLL läuft nativ, in `cresi` und in `cresc`, und jede fehlende Angabe wird benannt; eine geänderte Umgebung führt zu einem neuen Bau; 1.000 Programme mit C++-Quellen ohne Befund; Programme ohne C++ werden gebaut wie vorher; CI grün |
 | M65 | Orte einmal bestimmen (geplant am 24.12.2026, umgesetzt am 26.12.2026): Aufrufe, Indizes und Grenzen eines Pfads laufen zuerst, bei einer Zuweisung danach die rechte Seite, dann wird der Ort einmal bestimmt, geprüft und gesperrt; eine Auswahl sperrt nur die gewählte Quelle; eine Kette beginnt mit ihrer Quelle; F-28 bis F-32 (§24n) | kein Ort wird für denselben Zugriff zweimal bestimmt; nur die 19 benannten Tests ändern ihre Erwartung; drei Laufzeiten gleich; Tempo höchstens 1 % schlechter; CI grün |
 | M66 | Ein Ablauf je Ausdruck (geplant am 24.12.2026, Stufe 1 umgesetzt am 26.12.2026): Reihenfolge, Festhalten, Halten, Sperren, Umwandeln, Zurückschreiben und Freigeben einmal in `front`, mit eigenem Prüfer; Stufe 1 vergleicht beide Backends damit, Stufe 2 stellt `VmLower` und `CGen` je Ausdrucksart um; die Sprache ändert sich nicht | Stufe 1: jede Abweichung erklärt, erzeugter Code gleich; Stufe 2: kein Backend entscheidet selbst über Halten, Sperren oder Festhalten; CI grün |
+| M67 | Tempo von `cresi` (geplant am 27.12.2026): Umwandlungen und Arithmetik aller Ganzzahltypen in Registern, rohe Plätze für Grundwerte in Objekten, Vektoren, Tupeln und `Map`-Einträgen (nach einer Probe), Konstruktoren in der Schleife statt in einem geschachtelten Lauf, eingebaute Methoden über Nummern statt über Namen; die Sprache ändert sich nicht | `bench/` in `cresi` höchstens das 0,6-Fache; kein gemessener Vorgang langsamer als in `cresc run` (Release-Build); alle Tests und Gegenproben ohne Abweichung; CI grün |
 
 Der Releasemodus entsteht aus dem C-Codegenerator (entschieden am 24.11.2026); seit M8 prüft `crescc test` die Konformität auch für ihn (R-14.7). Ein JIT für den Debugmodus ist zurückgestellt.
 
@@ -6547,3 +6548,95 @@ Die Zahlen oben halten der Nachprüfung stand, mit einer Einschränkung: Unter d
 Zurückgenommen ist ein offener Punkt des Berichts: `cresc` meldet R-7.16 sehr wohl, wenn eine geerbte Instanzmethode und eine statische Methode der Unterklasse gleich heißen (Kapitel 7 `n94`). Beobachtet worden war das Gegenteil mit einer veralteten Fassung von `cresc`.
 
 Der siebte Befund betraf den Wortlaut der Spezifikation: Der Satz zu `replace(mut ziel, e)` in „Cres Statements and Expressions“ steht direkt hinter `op=` und ließ offen, ob erst `e` oder erst der Ort an der Reihe ist. Er nennt die Reihenfolge jetzt ausdrücklich (27.12.2026): Aufrufe und Indizes des Ziels, dann `e`, dann der Ort. R-8.4/s nennt die Ausnahme aus R-8.4/t. Alle drei Laufzeiten verhielten sich schon so.
+
+### M67. Tempo von `cresi`: Umwandlungen und Arithmetik in Registern, rohe Plätze in Objekten und Vektoren, Konstruktoren in der Schleife, eingebaute Methoden über Nummern
+
+**M67 geplant (27.12.2026).** Seit M24 war das Tempo von `cresi` kein eigenes Ziel mehr; spätere Meilensteine achteten nur darauf, dass es nicht sinkt. Der Nutzer hat am 27.12.2026 unter vier Richtungen diese gewählt (nicht gewählt: Enums und Werte bequemer; Generatoren und Ketten als Werte; Auslieferung). Was heute gilt (Stand a4036585):
+
+- **Rechnen in `i64` ist schnell, Ablegen ist teuer.** Gemessen je Durchlauf einer Schleife, die nur diesen Vorgang enthält:
+
+  | Vorgang | `cresi` | `cresc run` (Release-Build) |
+  |---|---|---|
+  | leere Schleife mit einer Addition in `i64` | 49 ns | 611 ns |
+  | `+` auf `ui64` / `ui32` | 885 / 915 ns | 635 / 670 ns |
+  | `cast` von `i64` nach `i32` / von `byte` nach `ui8` | 580 / 1.125 ns | 460 / 610 ns |
+  | Feld lesen / schreiben | 72 / 236 ns | 626 / 594 ns |
+  | `v[i]` lesen / schreiben (`i64[]`) | 90 / 285 ns | 435 / 350 ns |
+  | `push` auf `i64[]` | 465 ns | 450 ns |
+  | Byte lesen und nach `ui32` umwandeln | 1.050 ns | 670 ns |
+  | `new` ohne Felder / mit zwei Feldern | 1.520 / 2.230 ns | 790 / 1.380 ns |
+  | `Map<i64, i64>`: `put` / `get` | 2.380 / 2.580 ns | 1.880 / 1.350 ns |
+  | `push` eines Tupels `(i64, i64)` | 2.500 ns | 510 ns |
+
+- **`cresi` ist nicht mehr überall schneller als `cresc`.** M24 hatte das Ziel „kein Programm langsamer als `cresc run`“ gegen den Debug-Build von `cresc` gemessen. Gegen den Release-Build verliert `cresi` bei Objekten, Sammlungen, Tupeln, Umwandlungen und vorzeichenloser Arithmetik.
+- **Gegenüber Python 3.15** (dieselbe Maschine, dieselben Aufgaben): Objekte 28-mal, `Map` 36-mal, Vektoren 8-mal, CRC-32 über Bytes 6-mal langsamer.
+- **Folgen.** `cres.hash` schafft rund 50 KB/s (Plan zu M62: 60 KB/s). `b09_generics` und `b10_hashing` laufen je 4 bis 5 Minuten. Der Testlauf von `creslib.http` erreicht in `cresi` seine Zeitgrenze; ob nur das Tempo schuld ist, prüft Probe (d).
+
+*Zu den Zahlen:* Gemessen am 27.12.2026 unter Windows, während eine andere Sitzung alle Kerne belegte. Angegeben ist das Minimum aus vier bis sechs abwechselnden Runden. Die Verhältnisse sind brauchbar, die absoluten Zeiten vorläufig; Probe (a) misst sie auf ruhiger Maschine neu, erst dann gelten sie als Ausgangswerte.
+
+**Ursachen im Code:**
+
+1. **Nur `i32` und `i64` rechnen im Register.** `+`, `-` und `*` in jedem anderen Ganzzahltyp sind der Befehl `ARITH`, der in `slowArith` mit verpackten Werten rechnet. `cres.hash` rechnet durchgehend in `ui64`.
+2. **Umwandlungen verpacken ihre Zahl.** Erweiternde Umwandlungen sind schon ein bloßes Kopieren. Eine verengende (`CASTI`) verpackt die Zahl in ein `Val`, ruft `Ops::castPrim`, rechnet dort mit einem Objekt `Wide` und packt das Ergebnis wieder aus. Mit `byte`, `char` oder `ui64` auf einer Seite geht sie ganz über den allgemeinen Befehl `CAST` mit Werten.
+3. **Jeder abgelegte Wert ist ein Heap-Objekt.** `Obj.slots` ist ein `shared Val[]`, und ein `Val` hat neun Felder. Jedes Schreiben eines Feldes oder Elements legt ein neues `Val` an und gibt das alte frei; nur für `i32` und `i64` von −128 bis 1023 gibt es einen Vorrat. Ein `i64[]` mit einer Million großer Zahlen sind eine Million Objekte. Tupel (`Items`) und Einträge einer `Map` ebenso.
+4. **`new` startet einen eigenen Lauf der Schleife** (`VmExec.newDirect`): `Obj` mit 11 Feldern, die Plätze einzeln vorbelegt, eine geliehene Sicht (`Val`), ein Rahmen, zwei `try`, `exec` geschachtelt, `pop`.
+5. **Eingebaute Methoden laufen über Namen und verpackte Argumente** (`Natives.cres`): `Collections` vergleicht `method == "get"`, `"at"`, `"put"` der Reihe nach, die Argumente stehen in einem neuen `shared Val[]`, und jede `Map` hält im Wirt zwei weitere `Map` und einen `StringBuilder` (`Host`).
+
+Der Kern von M67 sind **vier Teile**. Die Sprache, die Meldungen und das Verhalten bleiben gleich.
+
+1. **Umwandlungen und Arithmetik in Registern** (Ursachen 1 und 2). `+`, `-` und `*` prüfen in jedem Ganzzahltyp die Grenzen selbst, wie es `ADD32` und `ADD64` heute tun. Umwandlungen zwischen Zahltypen, `char` und `byte` (R-4.8) prüfen den Bereich und schreiben das Ergebnis direkt. Nur der Fehlerfall geht über `slowArith` und `Ops::castPrim`, damit Meldung und Fehlerart gleich bleiben. Häufige Fälle ziehen von `execCold` nach `exec` um.
+2. **Rohe Plätze** (Ursache 3). Neben `slots` bekommt `Obj` eine Ablage für Grundwerte. Ein Feld mit einem Grundtyp ohne `?` und die Elemente eines Vektors aus Grundwerten liegen dort ohne `Val`. Was wohin gehört, steht je Klasse in `Lay` und je Vektor in einer Art, die er beim Anlegen erhält. Es ist dieselbe Idee wie M33, M48 und M51 im nativen Code.
+   - *Zuerst nur Zugriffsfunktionen.* `.slots` steht heute in 229 Zeilen in acht Dateien (`Natives` 91, `VmExec` 52, `Builtins` 34, `ByteRuntime` 29, `Debug` 13, `Val` 6, `Sync` 2, `VmCode` 2). Alle gehen im ersten Schritt über Funktionen, ohne dass sich etwas ändert. Erst der zweite Schritt stellt die Ablage um.
+   - *Der verpackte Weg bleibt gültig.* Kennt der Übersetzer den Elementtyp nicht (Typ-Parameter im generischen Rumpf), entsteht ein Vektor wie heute. Jede Stelle fragt die Art, keine nimmt sie an.
+   - *Gleitkomma.* Die Standardbibliothek kann ein `f64` nicht als Bitmuster in ein `i64` legen. Deshalb eine eigene Ablage `f64[]`, kein neuer Weg in der Sprache.
+   - *Tupel und `Map`-Einträge* folgen in eigenen Schritten, wenn die Vektoren stehen: ein Tupel aus Grundwerten ohne `Val` je Element, Schlüssel und Wert einer `Map` nebeneinander statt in einem Eintragsobjekt.
+3. **Konstruktoren in der Schleife** (Ursache 4). `NEW` legt das Objekt an und läuft wie ein Aufruf in derselben Schleife weiter; das Objekt steht im Zielregister, sobald der Konstruktor endet. Was bei einem Fehler zu tun ist (R-9.13: Destruktoren des fertigen Basisanteils, dann die gesetzten Felder), hängt am Rahmen und läuft beim Abwickeln. Die geliehene Sicht entsteht erst, wenn jemand sie braucht. Einfache Konstruktoren, die nur Parameter in Felder legen, erkennt der Übersetzer und führt sie ohne Rahmen aus.
+4. **Eingebaute Methoden über Nummern** (Ursache 5). Der Übersetzer löst Klasse und Methode einmal auf und schreibt eine Nummer in den Befehl; die Argumente bleiben in den Registern. Zuerst die Methoden, die im Profil vorn stehen, voraussichtlich `Map` und `Set` (`get`, `put`, `contains`, `at`, `remove`), Vektoren (`push`, `pop`, `insert`), `string` und `StringBuilder.append`. Der Index von `Map` und `Set` wird eine offen adressierte Tabelle aus Zahlen, und `Host` legt nur an, was die Klasse braucht.
+
+**Erst die Probe, dann der Bau.** Teil 2 ist der größte Eingriff. Er folgt nur, wenn Probe (b) `push` und das Schreiben eines Feldes mindestens halbiert und kein Programm aus `bench/` um mehr als 3 % verliert. Sonst bleiben die Teile 1, 3 und 4, und der Bericht sagt, warum.
+
+Erwogen und verworfen:
+
+- *Ein JIT oder das Übersetzen heißer Methoden nach C.* Wer Tempo braucht, baut nativ; `cresi` muss Schritt für Schritt anhalten, Orte prüfen und Invarianten zählen können. Ein zweiter Codegenerator bräuchte dieselbe Absicherung wie `CGen`.
+- *Ein kleineres `Val`.* Jedes abgelegte `i64` bliebe ein Heap-Objekt, nur ein kleineres. Die Zeit kostet das Anlegen und Zählen.
+- *Ein größerer Vorrat fertiger `Val`.* Den Vorrat für kleine Zahlen gibt es schon; er hilft gerade bei großen Datenmengen nicht.
+- *`cresc` beschleunigen.* Es ist die unabhängige Gegenprobe und soll einfach bleiben.
+
+| Teil | Inhalt |
+|---|---|
+| Probe | Vor dem Bau, auf ruhiger Maschine. (a) Ausgangswerte: `bench/` in `cresi`, die Vorgänge aus der Tabelle, `creslib.compress`, SHA-256, die Dauer von `crescc test --interp`; dazu ein Profil von `cresi` mit `CRES_PROFILE` je Vorgang, das die fünf Ursachen bestätigt oder ihre Reihenfolge ändert. (b) Rohe Plätze nur für `i64[]` und Felder `i64`, als Wegwerf-Fassung. (c) `CASTI` und `+` auf `ui64` im Register. (d) Woran der Testlauf von `creslib.http` in `cresi` hängt |
+| Messprogramm | `bench/interp.py` mit den Vorgängen aus der Tabelle, alt und neu abwechselnd, Minimum und Median, Laufzeit unter einer Minute |
+| Übersetzer | `VmLower`: Befehle für die übrigen Ganzzahltypen, Art der Ablage je Feld und Vektor, Nummern der eingebauten Methoden, einfache Konstruktoren |
+| Laufzeit | `Val.cres`, `ByteRuntime`, `VmExec`, `Natives`, `Builtins`; der Prüfmodus (T-4.8) und `--check-invariants` lesen die neue Ablage über dieselben Funktionen |
+| Debugger | Variablen, Felder und Elemente zeigen dasselbe wie heute, auch `not initialized` (T-5.6): Ob ein rohes Feld schon gesetzt ist, führt das Objekt nur im Debugger mit |
+| Tests | Kein neues Verhalten, also zuerst die vorhandenen: Konformitätstests in `cresi` in beiden Modi, mit `--check-invariants` und mit `CRES_CHECK_ACCESS=1`; `compare_c.py --interp`, `combos.py`, `steps.py`, `fuzz_lang.py` in allen Profilen, `fuzz_coll.py`, `dap-fuzz` mit 1.000 Sitzungen. Neu: Laufzeittests für die Grenzen jedes Ganzzahltyps bei `+`, `-`, `*` und `cast` in beiden Modi, für Übergänge zwischen roher und verpackter Ablage (generischer Rumpf, `T?`, `mut`-Argument auf ein Element, Slice, Kopie, `shared`-Zelle) und für Fehler im Konstruktor auf jeder Ebene |
+| Werkzeuge | `faults.py`: Einträge für `VmLower`, die ihre Stelle verlieren, werden neu eingesetzt; neue für jede Umstellung. `mutate_codegen.py --impl vmlower` über den geänderten Teil |
+
+Reihenfolge: Probe; Teil 1; Zugriffsfunktionen; Teil 3; Teil 4; Teil 2 mit Feldern, dann Vektoren, dann Tupeln und Einträgen. Jeder Schritt wird einzeln eingecheckt und gemessen.
+
+Ziele (Ausgangswerte vorläufig, siehe oben):
+
+| Messung | Ausgangswert | Ziel |
+|---|---|---|
+| (1) `+` auf `ui64` und `ui32`; `cast` von `i64` nach `i32` und von `byte` nach `ui8` | 885 und 915 ns; 580 und 1.125 ns | höchstens 150 ns |
+| (2) `new` mit zwei Feldern samt Freigabe | 2.230 ns | höchstens 800 ns |
+| (3) Feld und `v[i]` schreiben | 236 und 285 ns | höchstens 100 ns |
+| (4) `push` auf `i64[]` | 465 ns | höchstens 150 ns |
+| (5) `Map<i64, i64>`: `put` und `get` | 2.380 und 2.580 ns | höchstens 800 ns |
+| (6) SHA-256 | rund 50 KB/s | mindestens 200 KB/s |
+| (7) `bench/` in `cresi`, geometrisches Mittel | Probe (a) | höchstens das 0,6-Fache; kein Programm mehr als 2 % langsamer |
+| (8) Gegen `cresc run` (Release-Build) | langsamer bei 11 der 16 Vorgänge der Tabelle | bei keinem langsamer |
+| (9) Speicher | Probe (a) | `i64[]` mit einer Million Elementen höchstens 16 Byte je Element |
+| (10) Verhalten | – | alle Prüfungen aus der Zeile „Tests“ ohne Abweichung |
+| (11) Bau | Probe (a) | `cresi` baut höchstens 5 % länger; `crescc` und sein Startpunkt ändern sich nicht |
+| (12) CI | – | grün unter Ubuntu und Windows |
+
+| Risiko | Gegenmaßnahme |
+|---|---|
+| Eine Stelle liest die falsche Ablage | zuerst nur Zugriffsfunktionen, `.slots` danach nur noch in einer Datei; der Prüfmodus meldet einen Zugriff mit falscher Art als internen Fehler |
+| `VmExec.exec` wird zu groß; MSVC optimiert die Funktion dann nicht mehr (M24), oder `cl` bricht mit C1002 ab | Größe des erzeugten C nach jedem Schritt messen; seltene Befehle nach `execCold`, bevor neue dazukommen |
+| Ein Fehler im Konstruktor räumt anders auf | Teil 3 hat eigene Tests für jede Ebene; dazu die Reihenfolge der Destruktoren gegen `cresc` und nativ |
+| Orte auf Grundwerte (`mut`-Argument, `ref mut`) zeigen in die rohe Ablage, während der Vektor wächst | ein Ort nennt Objekt, Nummer und Generation wie heute, nie eine Adresse |
+| Der Lage-Effekt täuscht Gewinne oder Verluste vor | mehrere Codelagen wie in M52; die Ziele sind so gewählt, dass die Streuung sie nicht entscheidet |
+
+Nicht in M67: ein JIT; Stufe 2 von M66 (beide Backends auf den gemeinsamen Ablauf stellen); `cresc`; der native Code; neue Sprachmittel und neue Methoden der Bibliothek; gleichzeitig laufende Threads in `cresi` (es läuft weiter ein Thread zur Zeit); die Übergabe der Sperre beim Lesen in zwei Threads (M62, „Offen“), außer Probe (d) zeigt, dass `creslib.http` daran hängt.

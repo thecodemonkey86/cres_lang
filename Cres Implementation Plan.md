@@ -163,6 +163,7 @@ The interpreter executes these statements directly. In a **check mode**, he addi
 | M64 | C interop, stage 3 (planned on 22.12.2026, implemented on 24.12.2026): C++ sources in `nativeLibraries` by extension, key `cppStandard` (17, 20 or `latest`), exceptions with full unwinding and a safety net at the border, linking with the C++ compiler; bridges to installed packages through `${NAME}` in `include`, `libPaths` and `binPaths` and `dynamicRuntime` for `/MD`; the key of the build cache covers the environment (for C as well); instructions for bridges in chapter 15 | all destructors run when throwing in the bridge, the same in four ways; an escaping exception is reported with its text; C++17 if not given, C++20 and `latest` selectable, C and C++ mixed; a bridge to a package with a DLL of its own runs natively, in `cresi` and in `cresc`, and every missing setting is named; a changed environment leads to a new build; 1,000 programs with C++ sources without a finding; programs without C++ are built as before; CI green |
 | M65 | Determining places once (planned on 24.12.2026, implemented on 26.12.2026): calls, indices and bounds of a path run first, for an assignment then the right-hand side, then the place is determined, checked and locked once; a choice locks only the chosen source; a chain begins with its source; F-28 to F-32 (§24n) | no place is determined twice for the same access; only the 19 named tests change their expectation; three runtimes the same; speed at most 1 % worse; CI green |
 | M66 | One sequence per expression (planned on 24.12.2026, stage 1 implemented on 26.12.2026): order, fixing, holding, locking, converting, writing back and releasing once in `front`, with a checker of its own; stage 1 compares both backends with it, stage 2 switches `VmLower` and `CGen` over one kind of expression at a time; the language does not change | stage 1: every deviation explained, generated code the same; stage 2: no backend decides on its own about holding, locking or fixing; CI green |
+| M67 | Speed of `cresi` (planned on 27.12.2026): conversions and arithmetic of all integer types in registers, raw slots for primitive values in objects, vectors, tuples and `Map` entries (after a probe), constructors inside the loop instead of in a nested run, built-in methods by number instead of by name; the language does not change | `bench/` in `cresi` at most 0.6 times; no measured operation slower than in `cresc run` (release build); all tests and cross-checks without a deviation; CI green |
 
 The release mode is created from the C code generator (decided on 24.11.2026); since M8 checks `crescc test` the Conformance also for it (R-14.7).
 
@@ -6547,3 +6548,95 @@ The numbers above stand up to the check, with one restriction: among the random 
 One open point of the report is withdrawn: `cresc` does report R-7.16 if an inherited instance method and a static method of the subclass have the same name (chapter 7 `n94`). The opposite had been observed with an outdated build of `cresc`.
 
 The seventh finding was about the wording of the specification: the sentence about `replace(mut target, e)` in "Cres Statements and Expressions" follows directly after `op=` and left open whether `e` or the place comes first. It now names the order explicitly (27.12.2026): calls and indices of the target, then `e`, then the place. R-8.4/s names the exception from R-8.4/t. All three runtimes already behaved this way.
+
+### M67. Speed of `cresi`: conversions and arithmetic in registers, raw slots in objects and vectors, constructors inside the loop, built-in methods by number
+
+**M67 planned (27.12.2026).** Since M24 the speed of `cresi` has not been a goal of its own; later milestones only made sure that it does not drop. On 27.12.2026 the user chose this one out of four directions (not chosen: more convenient enums and values; generators and chains as values; distribution). What holds today (state a4036585):
+
+- **Computing in `i64` is fast, storing is expensive.** Measured per iteration of a loop that contains only this operation:
+
+  | Operation | `cresi` | `cresc run` (release build) |
+  |---|---|---|
+  | empty loop with one addition in `i64` | 49 ns | 611 ns |
+  | `+` on `ui64` / `ui32` | 885 / 915 ns | 635 / 670 ns |
+  | `cast` from `i64` to `i32` / from `byte` to `ui8` | 580 / 1,125 ns | 460 / 610 ns |
+  | read / write a field | 72 / 236 ns | 626 / 594 ns |
+  | read / write `v[i]` (`i64[]`) | 90 / 285 ns | 435 / 350 ns |
+  | `push` on `i64[]` | 465 ns | 450 ns |
+  | read a byte and convert it to `ui32` | 1,050 ns | 670 ns |
+  | `new` without fields / with two fields | 1,520 / 2,230 ns | 790 / 1,380 ns |
+  | `Map<i64, i64>`: `put` / `get` | 2,380 / 2,580 ns | 1,880 / 1,350 ns |
+  | `push` of a tuple `(i64, i64)` | 2,500 ns | 510 ns |
+
+- **`cresi` is no longer faster than `cresc` everywhere.** M24 had measured the goal "no program slower than `cresc run`" against the debug build of `cresc`. Against the release build `cresi` loses on objects, collections, tuples, conversions and unsigned arithmetic.
+- **Compared with Python 3.15** (same machine, same tasks): objects 28 times, `Map` 36 times, vectors 8 times, CRC-32 over bytes 6 times slower.
+- **Consequences.** `cres.hash` manages about 50 KB/s (plan of M62: 60 KB/s). `b09_generics` and `b10_hashing` run for 4 to 5 minutes each. The test run of `creslib.http` reaches its time limit in `cresi`; probe (d) checks whether the speed alone is to blame.
+
+*About the numbers:* measured on 27.12.2026 under Windows while another session kept all cores busy. Given is the minimum of four to six alternating rounds. The ratios are usable, the absolute times are provisional; probe (a) measures them again on a quiet machine, and only then do they count as baselines.
+
+**Causes in the code:**
+
+1. **Only `i32` and `i64` compute in registers.** `+`, `-` and `*` in every other integer type are the instruction `ARITH`, which computes with boxed values in `slowArith`. `cres.hash` computes in `ui64` throughout.
+2. **Conversions box their number.** Widening conversions are already a plain copy. A narrowing one (`CASTI`) boxes the number into a `Val`, calls `Ops::castPrim`, computes there with an object `Wide` and unboxes the result again. With `byte`, `char` or `ui64` on one side it goes entirely through the general instruction `CAST` with values.
+3. **Every stored value is a heap object.** `Obj.slots` is a `shared Val[]`, and a `Val` has nine fields. Every write to a field or an element creates a new `Val` and releases the old one; only for `i32` and `i64` from −128 to 1023 is there a stock. An `i64[]` with a million large numbers is a million objects. The same goes for tuples (`Items`) and entries of a `Map`.
+4. **`new` starts a run of the loop of its own** (`VmExec.newDirect`): an `Obj` with 11 fields, the slots preset one by one, a borrowed view (`Val`), a frame, two `try`, a nested `exec`, `pop`.
+5. **Built-in methods go through names and boxed arguments** (`Natives.cres`): `Collections` compares `method == "get"`, `"at"`, `"put"` one after the other, the arguments are in a new `shared Val[]`, and every `Map` holds two further `Map`s and a `StringBuilder` in the host (`Host`).
+
+The core of M67 is **four parts**. The language, the messages and the behaviour stay the same.
+
+1. **Conversions and arithmetic in registers** (causes 1 and 2). `+`, `-` and `*` check the bounds themselves in every integer type, as `ADD32` and `ADD64` do today. Conversions between number types, `char` and `byte` (R-4.8) check the range and write the result directly. Only the error case goes through `slowArith` and `Ops::castPrim`, so that the message and the kind of error stay the same. Frequent cases move from `execCold` to `exec`.
+2. **Raw slots** (cause 3). Next to `slots`, `Obj` gets a store for primitive values. A field with a primitive type without `?` and the elements of a vector of primitive values are kept there without a `Val`. What belongs where is recorded per class in `Lay` and per vector in a kind that it receives when it is created. It is the same idea as M33, M48 and M51 in the native code.
+   - *At first only access functions.* Today `.slots` appears in 229 lines in eight files (`Natives` 91, `VmExec` 52, `Builtins` 34, `ByteRuntime` 29, `Debug` 13, `Val` 6, `Sync` 2, `VmCode` 2). In the first step all of them go through functions without anything changing. Only the second step switches the store.
+   - *The boxed way stays valid.* If the lowering does not know the element type (a type parameter in a generic body), the vector is created as today. Every place asks for the kind, none assumes it.
+   - *Floating point.* The standard library cannot put an `f64` into an `i64` as a bit pattern. Therefore a store `f64[]` of its own, no new way in the language.
+   - *Tuples and `Map` entries* follow in steps of their own once the vectors are in place: a tuple of primitive values without a `Val` per element, key and value of a `Map` side by side instead of in an entry object.
+3. **Constructors inside the loop** (cause 4). `NEW` creates the object and continues in the same loop like a call; the object is in the target register as soon as the constructor ends. What has to be done on an error (R-9.13: destructors of the finished base part, then the fields that are set) is attached to the frame and runs during unwinding. The borrowed view is created only when somebody needs it. Simple constructors that only put parameters into fields are recognized by the lowering and run without a frame.
+4. **Built-in methods by number** (cause 5). The lowering resolves class and method once and writes a number into the instruction; the arguments stay in the registers. First the methods at the top of the profile, presumably `Map` and `Set` (`get`, `put`, `contains`, `at`, `remove`), vectors (`push`, `pop`, `insert`), `string` and `StringBuilder.append`. The index of `Map` and `Set` becomes an open-addressing table of numbers, and `Host` creates only what the class needs.
+
+**First the probe, then the build.** Part 2 is the largest change. It follows only if probe (b) at least halves `push` and writing a field and no program of `bench/` loses more than 3 %. Otherwise parts 1, 3 and 4 remain, and the report says why.
+
+Considered and rejected:
+
+- *A JIT or compiling hot methods to C.* Whoever needs speed builds natively; `cresi` has to be able to stop step by step, check places and count invariants. A second code generator would need the same safeguards as `CGen`.
+- *A smaller `Val`.* Every stored `i64` would remain a heap object, only a smaller one. What costs the time is creating and counting.
+- *A larger stock of ready-made `Val`s.* The stock for small numbers already exists; it does not help with large amounts of data in particular.
+- *Speeding up `cresc`.* It is the independent cross-check and is meant to stay simple.
+
+| Part | Content |
+|---|---|
+| Probe | Before the build, on a quiet machine. (a) Baselines: `bench/` in `cresi`, the operations of the table, `creslib.compress`, SHA-256, the duration of `crescc test --interp`; in addition a profile of `cresi` with `CRES_PROFILE` per operation that confirms the five causes or changes their order. (b) Raw slots only for `i64[]` and fields `i64`, as a throwaway version. (c) `CASTI` and `+` on `ui64` in registers. (d) What the test run of `creslib.http` is stuck on in `cresi` |
+| Measuring program | `bench/interp.py` with the operations of the table, old and new alternating, minimum and median, running time under one minute |
+| Lowering | `VmLower`: instructions for the remaining integer types, kind of store per field and vector, numbers of the built-in methods, simple constructors |
+| Runtime | `Val.cres`, `ByteRuntime`, `VmExec`, `Natives`, `Builtins`; the check mode (T-4.8) and `--check-invariants` read the new store through the same functions |
+| Debugger | Variables, fields and elements show the same as today, including `not initialized` (T-5.6): whether a raw field has been set yet is tracked by the object only in the debugger |
+| Tests | No new behaviour, so first the existing ones: conformance tests in `cresi` in both modes, with `--check-invariants` and with `CRES_CHECK_ACCESS=1`; `compare_c.py --interp`, `combos.py`, `steps.py`, `fuzz_lang.py` in all profiles, `fuzz_coll.py`, `dap-fuzz` with 1,000 sessions. New: runtime tests for the bounds of every integer type with `+`, `-`, `*` and `cast` in both modes, for transitions between the raw and the boxed store (generic body, `T?`, `mut` argument on an element, slice, copy, `shared` cell) and for errors in a constructor at every level |
+| Tools | `faults.py`: entries for `VmLower` that lose their place are inserted anew; new ones for every switch. `mutate_codegen.py --impl vmlower` over the changed part |
+
+Order: probe; part 1; access functions; part 3; part 4; part 2 with fields, then vectors, then tuples and entries. Every step is committed and measured on its own.
+
+Goals (baselines provisional, see above):
+
+| Measurement | Baseline | Goal |
+|---|---|---|
+| (1) `+` on `ui64` and `ui32`; `cast` from `i64` to `i32` and from `byte` to `ui8` | 885 and 915 ns; 580 and 1,125 ns | at most 150 ns |
+| (2) `new` with two fields including the release | 2,230 ns | at most 800 ns |
+| (3) Writing a field and `v[i]` | 236 and 285 ns | at most 100 ns |
+| (4) `push` on `i64[]` | 465 ns | at most 150 ns |
+| (5) `Map<i64, i64>`: `put` and `get` | 2,380 and 2,580 ns | at most 800 ns |
+| (6) SHA-256 | about 50 KB/s | at least 200 KB/s |
+| (7) `bench/` in `cresi`, geometric mean | probe (a) | at most 0.6 times; no program more than 2 % slower |
+| (8) Against `cresc run` (release build) | slower in 11 of the 16 operations of the table | slower in none |
+| (9) Memory | probe (a) | `i64[]` with a million elements at most 16 bytes per element |
+| (10) Behaviour | – | all checks of the row "Tests" without a deviation |
+| (11) Build | probe (a) | `cresi` takes at most 5 % longer to build; `crescc` and its seed do not change |
+| (12) CI | – | green on Ubuntu and Windows |
+
+| Risk | Countermeasure |
+|---|---|
+| A place reads the wrong store | at first only access functions, after that `.slots` in one file only; the check mode reports an access with the wrong kind as an internal error |
+| `VmExec.exec` becomes too large; MSVC then no longer optimizes the function (M24), or `cl` aborts with C1002 | measure the size of the generated C after every step; move rare instructions to `execCold` before new ones are added |
+| An error in a constructor cleans up differently | part 3 has tests of its own for every level; in addition the order of the destructors against `cresc` and natively |
+| Places on primitive values (`mut` argument, `ref mut`) point into the raw store while the vector grows | a place names object, number and generation as today, never an address |
+| The layout effect feigns gains or losses | several code layouts as in M52; the goals are chosen such that the spread does not decide them |
+
+Not in M67: a JIT; stage 2 of M66 (switching both backends to the common sequence); `cresc`; the native code; new language features and new methods of the library; threads running at the same time in `cresi` (still one thread runs at a time); handing over the lock when reading in two threads (M62, "Open"), unless probe (d) shows that `creslib.http` is stuck on it.
