@@ -442,7 +442,7 @@ jobs:
       - name: Results whose type parameter is a shared reference (R-5.24; cresc, crescc, cresi and natively in both modes)
         # where the value comes from x how it is written x the other side of a choice x what uses it x
         # what a second operand touches: verdict, rule and output against a model of three questions
-        # (7259 cases)
+        # (7301 cases)
         if: matrix.part == 'combos'
         env:
           CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache

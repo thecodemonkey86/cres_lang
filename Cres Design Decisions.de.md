@@ -895,6 +895,10 @@ Entschieden am 24.12.2026 beim Planen von M65, umgesetzt am 26.12.2026. Die Frag
 - [E] F-26 (entschieden am 24.12.2026): Verlässt eine C++-Exception eine Bibliothek mit C++-Quellen, ist das ein Programmfehler (`NativeError`) mit dem Text der Exception und Exit-Code 2, die Destruktoren laufen wie bei jedem Programmfehler (R-15.31); Kapitel 15 zeigt das Muster, das sie vorher abfängt (Meilenstein M64). Eine mitgelieferte Kopfdatei wurde verworfen, weil man auch sie vergessen kann und sie stabil bleiben müsste.
 - [E] F-27 (entschieden am 24.12.2026): Eine C- oder C++-Brücke findet ein installiertes Paket über benannte Umgebungsvariablen in `cres.yaml` (`include: ["${NAME}/include"]`, dazu `libPaths` und `binPaths`) und über `dynamicRuntime: true` für Pakete mit `/MD` (Meilenstein M64). Verworfen: nur die Umgebung des Compilers, weil niemand sieht, was fehlt; feste Pfade außerhalb des Projekts, weil sie nur auf einem Rechner gelten; `/MD` für jede `shared`-Bibliothek, weil vorhandene dann zur Laufzeit das Paket von Microsoft bräuchten.
 
+## 24p. Frage an die Spezifikation aus der Tabelle `combos.py --results`
+
+- [E] F-33 (entschieden am 27.12.2026): Steht `T` für `shared C`, ist das Objekt hinter einem Ergebnis `ref T` ein eigener Ort wie hinter einer `shared`-Variablen: Mit `Holder<shared Box> h` sind neben `h.get().bump();` und `h.get().n = 5;` auch `f(mut h.get())` zu einem Parameter `mut Box`, `ref mut Box b = mut h.get();` und `ref mut i64 w = mut h.get().n;` erlaubt. Der Platz des Verweises bleibt nur lesbar. Geliehen ist `h` im Modus der Methode, das Objekt ist gesperrt wie unter einer Variablen. Beide Prüfer und alle Laufzeiten verhielten sich schon so; nur R-5.24 und R-8.19 nannten für `ref mut` und für ein `mut`-Argument allein Ergebnisse `ref mut T`. Verworfen: die drei Formen zu verbieten, weil `h.get().bump()` dasselbe Objekt ändert und der Umweg über eine Kopie des Verweises nichts schützt.
+
 ## 25. Festlegungen aus Kapitel 1, 11, 12 und 14
 
 Entschieden am 21.11.2026; Einzelheiten in „Cres Einleitung“, „Cres Pakete und Projekte“, „Cres Ausführungsmodell“ und „Cres Konformitätstests“.

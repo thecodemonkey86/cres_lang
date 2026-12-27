@@ -4148,12 +4148,7 @@ def rs_all_cases():
 
 
 def rs_cases():
-    """The cases with a verdict; those about which the specification says nothing (open) are listed by --stats."""
-    return [c for c in rs_all_cases() if not rs_excluded(c) and rs_model().judge(c)["verdict"] != "open"]
-
-
-def rs_open():
-    return [c for c in rs_all_cases() if not rs_excluded(c) and rs_model().judge(c)["verdict"] == "open"]
+    return [c for c in rs_all_cases() if not rs_excluded(c)]
 
 
 def rs_expected(c):
@@ -4275,7 +4270,7 @@ def main():
         if a.stats:
             n = sum(1 for c in cases if expected(c)[0])
             what = (f"{len(RS_ORIGINS)} origins, {len(RS_FORMS)} forms, {len(RS_OTHERS)} other sides, {len(RS_USES)} uses, "
-                    f"{len(RS_SECONDS)} second operands; {len(rs_open())} more are open (F-33)" if a.results else
+                    f"{len(RS_SECONDS)} second operands" if a.results else
                     f"{len(RT_ORIGINS)} origins, {len(RT_WAYS)} ways, {len(RT_TYPES)} types" if a.returns else
                     f"{len(IN_VALUES)} values, {len(IN_SHELLS)} shells, {len(IN_PLACES)} places" if a.inferred else
                     f"{len(OP_USES)} uses, {len(OP_TYPES)} types, {len(OP_PLACES)} places, {len(OP_CHANGES)} changes" if a.operands else

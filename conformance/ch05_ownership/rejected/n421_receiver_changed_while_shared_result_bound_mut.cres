@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.24
+// Aussage: R-5.24/i, R-5.24/k
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Empfänger ist bis zum Blockende lesend geliehen, auch wenn ref mut nur das Objekt hinter dem Verweis bindet).
+class Box {
+public:
+    i64 n = 1;
+}
+
+class Holder<T> {
+public:
+    T v;
+    constructor(own T v) { this.v = v; }
+    ref T get() { return v; }
+    void put(own T x) mut { v = x; }
+}
+
+i32 main(string[] args) {
+    Holder<shared Box> h = new Holder<shared Box>(new Box());
+    {
+        ref mut Box q = mut h.get();
+        shared Box other = h.v;
+        h.put(other); // FEHLER
+        q.n = 5;
+    }
+    h.put(new Box());
+    return 0;
+}

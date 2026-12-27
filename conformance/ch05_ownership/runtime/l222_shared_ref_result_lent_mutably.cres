@@ -1,0 +1,87 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.24, R-8.19, R-5.9, R-5.17
+// Aussage: R-5.24/f, R-5.24/i, R-8.19/q
+// Erwartet: Ausgabe "2\n4\n5\n105\n7\n9 9\n10\n11 3 4 3\n12"; Exit-Code 0
+// Ein Ergebnis ref T mit T = shared Box ist der Verweis. Das Objekt dahinter ist ein eigener Ort wie hinter einer
+// shared-Variablen: Es geht als mut-Argument zu einem Parameter mut Box, und ref mut bindet es und seine Felder
+// (F-33). Der Verweis selbst bleibt, wo er ist.
+class Box {
+public:
+    i64 n = 1;
+    i64[] ns = [1, 2, 3];
+    virtual void bump() mut { n++; }
+}
+
+class Big : Box {
+public:
+    override void bump() mut { n += 100; }
+}
+
+class Holder<T> {
+public:
+    T v;
+    constructor(own T v) { this.v = v; }
+    ref T get() { return v; }
+    ref T turn() mut { return v; }
+}
+
+class Row<T> {
+    T[] v = [];
+public:
+    void add(own T x) mut { v.push(x); }
+    ref T first() { return v[0]; }
+}
+
+class F {
+public:
+    static void inc(mut Box b) { b.n++; }
+    static void bump(mut Box b) { b.bump(); }
+    static void num(mut i64 x) { x++; }
+    static void all(mut Slice<i64> s) { for (mut i64 x : mut s) { x++; } }
+}
+
+i32 main(string[] args) {
+    shared Box b = new Box();
+    Holder<shared Box> h = new Holder<shared Box>(b);
+    // als mut-Argument: direkt, in Klammern, von einer mut-Methode, unter einem Vektor, hinter zwei Ergebnissen
+    F::inc(mut h.get());
+    print(b.n.toString());
+    F::inc(mut (h.get()));
+    F::inc(mut h.turn());
+    print(b.n.toString());
+    Row<shared Box> r = new Row<shared Box>();
+    r.add(b);
+    F::bump(mut r.first());
+    print(b.n.toString());
+    // der Verweis am Ort darf enger sein als der Parameter (R-5.9)
+    shared Big g = new Big();
+    g.n = 5;
+    Holder<shared Big> hg = new Holder<shared Big>(g);
+    F::bump(mut hg.get());
+    print(g.n.toString());
+    Holder<Holder<shared Box>> hh = new Holder<Holder<shared Box>>(new Holder<shared Box>(b));
+    F::inc(mut hh.get().get());
+    F::num(mut hh.get().get().n);
+    print(b.n.toString());
+    // mit ref mut gebunden: das Objekt und ein Feld darunter, frei am Blockende
+    {
+        ref mut Box q = mut h.get();
+        q.bump();
+        F::inc(mut q);
+        print($"{q.n} {q.n}");
+    }
+    {
+        ref mut i64 w = mut h.get().n;
+        w++;
+        print(w.toString());
+    }
+    // ein Bereich und eine Schleife unter dem Objekt
+    F::all(mut h.get().ns[0..2]);
+    for (mut i64 x : mut h.get().ns) { x++; }
+    h.get().ns[2]--;
+    b.n++;
+    print($"{b.n} {b.ns[0]} {b.ns[1]} {b.ns[2]}");
+    F::inc(mut h.get());
+    print(same(h.v, b) ? b.n.toString() : "ersetzt");
+    return 0;
+}

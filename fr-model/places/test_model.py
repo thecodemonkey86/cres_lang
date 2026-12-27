@@ -225,7 +225,11 @@ RESULT_CELLS = {
     "rs/var/direct/-/fset/changeh": ("ok", [0, 10, 40, 0, 0]),          # R-8.4/l: written into the new object
     "rs/bound/direct/-/bump/none": ("error", "R-8.19"),                 # R-8.19/ab: a ref variable is only readable
     "rs/boundmut/direct/-/bump/none": ("ok", [0, 11, 11, 0, 1]),        # R-8.19/ac
-    "rs/get/direct/-/bindmut/none": ("open", None),                     # F-33
+    "rs/get/direct/-/argobj/none": ("ok", [15, 15, 15, 0, 1]),          # R-8.19/q, F-33: the object is the argument
+    "rs/get/direct/-/argobj/changeh": ("error", "R-5.24"),              # R-5.24/b: h stays lent while the call runs
+    "rs/get/direct/-/bindmut/none": ("ok", [16, 11, 11, 0, 1]),         # R-5.24/i, F-33
+    "rs/get/direct/-/bindmut/changeh": ("error", "R-5.24"),             # R-5.24/k: until the end of the block
+    "rs/get/left/var/bindmut/none": ("error", "R-5.17"),                # R-5.17/e: a choice is no place to bind
 }
 # what needs the slot of the reference: impossible below a result `ref T`, whatever T is (R-5.24/d)
 SLOT_USES = {"argref", "repl", "assign"}
@@ -249,8 +253,8 @@ def check_results(ids):
             fail(f"{cid}: error without rules")
         if c["origin"] in ("get", "turn", "first", "chain") and c["use"] in SLOT_USES and v["verdict"] != "error":
             fail(f"{cid}: slot below a result ref T replaced ({v['verdict']})")
-        if v["verdict"] == "open" and not (c["use"] in ("argobj", "bindmut", "fbindmut") and c["origin"] in ("get", "turn", "first", "chain")):
-            fail(f"{cid}: open outside F-33")
+        if v["verdict"] not in ("ok", "error"):
+            fail(f"{cid}: no verdict ({v['verdict']})")
 
         def weaker(other, what):
             if other and v["verdict"] == "ok" and other["verdict"] == "error":

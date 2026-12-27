@@ -6,7 +6,8 @@ questions decide a case; they are answered from the specification only (Chapter 
 4.2, 4.4 "Write permission of a result", R-5.24; Chapter 8, R-8.4 and R-8.19):
 
   1. What may be written? The slot of the reference has the permission of the result (`ref T`: none,
-     `ref mut T`: replace it). The object behind it is a place of its own (model.behind).
+     `ref mut T`: replace it). The object behind it is a place of its own (model.behind), also for a
+     `mut` argument and for `ref mut` (F-33).
   2. What is lent, and how long? The receiver of the borrow method in the mode of this method; the
      origin of the path, for a choice both sides, by what uses the place (USES).
   3. What does the second operand of the same statement touch (SECONDS), and does this contradict one
@@ -16,7 +17,7 @@ judge(case) takes a case of combos.py (keys origin, form, other, use, second) an
 dictionaries as model.judge; an accepted case has the numbers it prints as "output".
 """
 
-from places.model import Place, ROOTS, NO, YES, CLASS_UNDETERMINED, behind, capabilities, dc_replace, dedup
+from places.model import Place, ROOTS, NO, behind, capabilities, dc_replace, dedup
 
 # origin of P: (root of model.py, base variable, mode of the loan that the origin itself puts on the
 # base variable, is that loan bound to the end of the block?, statements)
@@ -98,10 +99,10 @@ USES = {
     "farg":      (WRITE + ("plain",), ("mut", "R-5.9", ("R-5.9/c", "R-5.9/e")), ("R-5.9", "R-8.19")),
     "fbind":     (("bindfield",), ("ro", "R-5.17", ("R-5.17/c", "R-5.17/f")), ()),
     "fbindmut":  (WRITE + ("plain", "bindfieldmut"), ("mut", "R-5.17", ("R-5.17/c", "R-5.17/f")), ("R-5.17",)),
-    "argobj":    (("place", "write", "borrowed"), ("mut", "R-5.9", ("R-5.9/c",)), ("R-5.9", "R-8.19")),
+    "argobj":    (("place", "write"), ("mut", "R-5.9", ("R-5.9/c",)), ("R-5.9", "R-8.19")),
     "argref":    (("place", "slot"), ("mut", "R-5.9", ("R-5.9/c",)), ("R-5.9", "R-8.19")),
     "bind":      (("bindable",), ("ro", "R-5.17", ("R-5.17/c", "R-5.17/f")), ()),
-    "bindmut":   (("bindablemut", "write", "borrowed"), ("mut", "R-5.17", ("R-5.17/c", "R-5.17/f")), ("R-5.17",)),
+    "bindmut":   (("bindablemut", "write"), ("mut", "R-5.17", ("R-5.17/c", "R-5.17/f")), ("R-5.17",)),
     "repl":      (("place", "slot"), None, ("R-5.7", "R-5.9")),
     "assign":    (("target", "slot"), None, ("R-8.19", "R-5.12")),
     "peek":      ((), None, ()),
@@ -120,8 +121,6 @@ SAFE_RULES = {"slotarg": ("R-5.9", "R-6.1"), "farg": ("R-5.9",), "slotrepl": ("R
 
 # second operand: (side whose base it touches, does it change it?)
 SECONDS = {"none": None, "readh": ("P", False), "changeh": ("P", True), "readx": ("x", False), "changex": ("x", True)}
-
-QUESTION = "F-33"
 
 
 def slot_place(root):
@@ -178,7 +177,7 @@ def loans(c):
 
 
 def permission(c):
-    """Missing permissions: list of (state, rules, statements, reason)."""
+    """Missing permissions: list of (rules, statements, reason)."""
     out = []
     form, use, origin = c["form"], c["use"], c["origin"]
     chosen = form in CHOICES
@@ -188,7 +187,7 @@ def permission(c):
     value = any(slot is not None and slot.kind == "temp" for _, slot, _ in ps)
 
     def deny(rs, st, why):
-        out.append((NO, list(rs) + list(rules), list(st), why))
+        out.append((list(rs) + list(rules), list(st), why))
 
     for need in needs:
         if need == "write":
@@ -224,12 +223,6 @@ def permission(c):
                          f"{s}: ein Borrow des Objekts ist nicht der Ort des Verweises")
                 elif cap.state == NO:
                     deny(cap.rules, cap.stmts, f"{s}: {cap.why}")
-        elif need == "borrowed":
-            # `mut P` and `ref mut` on a result `ref T` itself: R-5.24/f makes the object behind the
-            # reference a place of its own, but R-8.19/q and R-5.24/i name only results `ref mut T`
-            if not chosen and ps[0][1] is not None and ps[0][1].kind == "call_ro":
-                out.append((None, [], ["R-5.24/f", "R-5.24/i", "R-8.19/q"],
-                            "ein Ergebnis ref T mit T = shared C als mut-Argument oder mit ref mut"))
         elif need in ("bindable", "bindablemut"):
             if chosen or value:
                 deny(("R-5.17", "R-5.24"), ("R-5.17/e",), "eine Auswahl und ein Zwischenwert sind kein Ort zum Binden")
@@ -242,30 +235,24 @@ def permission(c):
         elif need == "bindfieldmut":
             if chosen or value:
                 deny(("R-5.24", "R-5.17"), ("R-5.24/m",), "ref mut bindet nicht unter einem berechneten Wert")
-            elif ps[0][1] is not None and ps[0][1].kind == "call_ro":
-                out.append((None, [], ["R-5.24/f", "R-5.24/i"], "ref mut auf ein Feld hinter einem Ergebnis ref T mit T = shared C"))
         else:
             raise ValueError(need)
     return out
 
 
 def judge(c):
-    found = permission(c)
+    errors = permission(c)
     stmts = dedup(list(ORIGINS[c["origin"]][4]) + [x for _, _, obj in sides(c) for x in obj.stmts]
                   + (["R-5.24/e"] if c["form"] in CHOICES or c["form"] == "paren" else []))
-    errors = [f for f in found if f[0] == NO]
     second = SECONDS[c["second"]]
     if second:
         side, changes = second
         for s, mode, rule, st in loans(c):
             if (s == "P") == (side == "P") and (changes or mode == "mut"):
-                errors.append((NO, [rule], st, f"{s}: der zweite Operand widerspricht der Leihe ({mode})"))
+                errors.append(([rule], st, f"{s}: der zweite Operand widerspricht der Leihe ({mode})"))
     if errors:
-        return {"verdict": "error", "rules": dedup([r for f in errors for r in f[1]]),
-                "statements": dedup([x for f in errors for x in f[2]]), "reason": "; ".join(f[3] for f in errors)}
-    if found:
-        return {"verdict": "open", "statements": dedup([x for f in found for x in f[2]]),
-                "reason": f"{CLASS_UNDETERMINED} ({QUESTION}): " + "; ".join(f[3] for f in found)}
+        return {"verdict": "error", "rules": dedup([r for f in errors for r in f[0]]),
+                "statements": dedup([x for f in errors for x in f[1]]), "reason": "; ".join(f[2] for f in errors)}
     return {"verdict": "ok", "output": output(c), "statements": stmts, "reason": "Schreibrecht und Leihen erlauben es"}
 
 

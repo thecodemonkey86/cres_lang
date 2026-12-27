@@ -895,6 +895,10 @@ Decided on 24.12.2026 while planning M65, implemented on 26.12.2026. The questio
 - [E] F-26 (decided on 24.12.2026): If a C++ exception leaves a library with C++ sources, that is a program error (`NativeError`) with the text of the exception and exit code 2, and the destructors run as for every program error (R-15.31); chapter 15 shows the pattern that catches it before (milestone M64). A shipped header was rejected because one can forget it as well and it would have to stay stable.
 - [E] F-27 (decided on 24.12.2026): A C or C++ bridge finds an installed package through named environment variables in `cres.yaml` (`include: ["${NAME}/include"]`, with it `libPaths` and `binPaths`) and through `dynamicRuntime: true` for packages with `/MD` (milestone M64). Rejected: only the environment of the compiler, because nobody sees what is missing; fixed paths outside the project, because they hold on one machine only; `/MD` for every `shared` library, because existing ones would then need Microsoft's package at run time.
 
+## 24p. Question on the specification from the table `combos.py --results`
+
+- [E] F-33 (decided on 27.12.2026): If `T` stands for `shared C`, the object behind a result `ref T` is a place of its own, as behind a `shared` variable: with `Holder<shared Box> h`, besides `h.get().bump();` and `h.get().n = 5;`, also `f(mut h.get())` for a parameter `mut Box`, `ref mut Box b = mut h.get();` and `ref mut i64 w = mut h.get().n;` are allowed. The slot of the reference stays read-only. `h` is borrowed in the mode of the method, the object is locked as below a variable. Both checkers and all runtimes already behaved this way; only R-5.24 and R-8.19 named results `ref mut T` alone for `ref mut` and for a `mut` argument. Rejected: forbidding the three forms, because `h.get().bump()` changes the same object and the detour through a copy of the reference protects nothing.
+
 ## 25. Decisions from Chapters 1, 11, 12 and 14
 
 Decided on 21.11.2026; details in “Cres Introduction”, “Cres Packages and Projects”, “Cres Execution Model” and “Cres Conformance Tests”.
