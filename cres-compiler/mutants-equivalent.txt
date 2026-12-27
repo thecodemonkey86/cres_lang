@@ -81,6 +81,7 @@ cresc:writable_path:+42:bool-flip:0  # A
 cresc:index_step:+1:bool-flip:0  # L
 cresc:index_step:+1:bool-flip:1  # L: ein Bereich macht den Pfad ebenso zu keinem Ort
 cresc:indirect:+1:bool-flip:0  # K
+cresc:safe_step:+1:bool-flip:0  # K: ?. unter einem as; as verlangt einen Wert, der nicht null sein kann, und die Zeile hat schon R-6.2
 cresc:safe_step:+1:bool-flip:1  # K: ?. unter einem Bereich
 cresc:path_of:+13:bool-flip:0  # N
 cresc:path_of:+14:bool-flip:0  # N
