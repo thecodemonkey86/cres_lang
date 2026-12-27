@@ -6546,4 +6546,4 @@ Die Zahlen oben halten der Nachprüfung stand, mit einer Einschränkung: Unter d
 
 Zurückgenommen ist ein offener Punkt des Berichts: `cresc` meldet R-7.16 sehr wohl, wenn eine geerbte Instanzmethode und eine statische Methode der Unterklasse gleich heißen (Kapitel 7 `n94`). Beobachtet worden war das Gegenteil mit einer veralteten Fassung von `cresc`.
 
-Offen bleibt der siebte Befund: Der Satz zu `replace(mut ziel, e)` in „Cres Statements and Expressions“ steht direkt hinter `op=` und lässt offen, ob erst `e` oder erst der Ort an der Reihe ist. Alle drei Laufzeiten folgen R-8.4 (erst `e`); nur der Wortlaut ist mehrdeutig.
+Der siebte Befund betraf den Wortlaut der Spezifikation: Der Satz zu `replace(mut ziel, e)` in „Cres Statements and Expressions“ steht direkt hinter `op=` und ließ offen, ob erst `e` oder erst der Ort an der Reihe ist. Er nennt die Reihenfolge jetzt ausdrücklich (27.12.2026): Aufrufe und Indizes des Ziels, dann `e`, dann der Ort. R-8.4/s nennt die Ausnahme aus R-8.4/t. Alle drei Laufzeiten verhielten sich schon so.

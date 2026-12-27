@@ -6546,4 +6546,4 @@ The numbers above stand up to the check, with one restriction: among the random 
 
 One open point of the report is withdrawn: `cresc` does report R-7.16 if an inherited instance method and a static method of the subclass have the same name (chapter 7 `n94`). The opposite had been observed with an outdated build of `cresc`.
 
-The seventh finding stays open: the sentence about `replace(mut target, e)` in "Cres Statements and Expressions" follows directly after `op=` and leaves open whether `e` or the place comes first. All three runtimes follow R-8.4 (`e` first); only the wording is ambiguous.
+The seventh finding was about the wording of the specification: the sentence about `replace(mut target, e)` in "Cres Statements and Expressions" follows directly after `op=` and left open whether `e` or the place comes first. It now names the order explicitly (27.12.2026): calls and indices of the target, then `e`, then the place. R-8.4/s names the exception from R-8.4/t. All three runtimes already behaved this way.
