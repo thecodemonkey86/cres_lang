@@ -79,6 +79,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -802,6 +803,8 @@ class Tools:
         if same and not os.path.isfile(same):
             tool_error(f"not found: {same}")
         self.same = unchanged.Unchanged(self.crescc, same) if same else None
+        # time (time.time()) after which static() waits for no answer any more (a mutant that does not end)
+        self.ends = None
         # --stop: the first deviation ends the check of a table; the cases are mixed, so that the
         # kinds of cases that a fault changes come early
         self.stop = bool(getattr(a, "stop", False))
@@ -829,10 +832,11 @@ class Tools:
         return n if self.same is None or impl in ("cresc", "crescc", "cresi") else max(1, n // 5)
 
     def static(self, impl, path):
+        left = 600 if self.ends is None else max(1, min(600, self.ends - time.time()))
         if impl == "cresc":
-            code, out = run([self.cresc, "check", path])
+            code, out = run([self.cresc, "check", path], timeout=left)
             return parse_errors(out, ERR_CRESC), code, out
-        code, out = run([self.crescc, "diagnose", self.std, path])
+        code, out = run([self.crescc, "diagnose", self.std, path], timeout=left)
         return parse_errors(out, ERR_CRESCC), code, out
 
     def prepare(self, impl, path):

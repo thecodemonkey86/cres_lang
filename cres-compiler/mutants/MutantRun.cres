@@ -1,0 +1,461 @@
+// Stapellauf der Mutanten (mutate_batch.py): crescc mutants STD liest Anfragen von der Standardeingabe. Eine
+// Anfrage nennt ein Programm und die Nummern der Mutanten. Der Lauf lädt und prüft das Programm einmal und wiederholt
+// für jeden Mutanten nur, was seine Funktion ausführt:
+//   beim Laden oder in den Deklarationen  den ganzen Weg
+//   in den Rümpfen                        die Klassen, in denen sie lief; nur wenn deren Ergebnis anders ist,
+//                                         den ganzen Weg
+//   beim Erzeugen von C                   das Erzeugen
+//   beim Ablauf je Ausdruck (M66)         das Erzeugen mit dem Vergleich oder die Liste der Abläufe
+// Ausgabe, jede Zeile sofort geschrieben:
+//   run N        der Mutant N beginnt (steht danach nichts mehr da, hängt er oder hat den Compiler beendet)
+//   diff N WAS   sein Ergebnis ist anders: messages (Meldungen), std (Rümpfe der Standardbibliothek), code und
+//                der Hashwert seines C-Codes, steps und was der Vergleich neu meldet, list (Liste der Abläufe), check
+//   trace N      Mutant 0 ergibt am Ende (nach N Mutanten) nicht mehr dasselbe: Einer hat Spuren hinterlassen
+//   end          Ende der Anfrage
+// Steht nur in der Kopie der Quellen, aus der der Compiler mit allen Mutanten entsteht.
+package compiler.tools;
+
+using cres.core.Exception;
+using cres.env.Env;
+using cres.hash.Sha256;
+using cres.io.Console;
+using cres.io.ConsoleWriter;
+using cres.io.File;
+using cres.io.Path;
+using compiler.gen.CGen;
+using compiler.gen.GenInput;
+using compiler.project.Diag;
+using compiler.project.Diags;
+using compiler.project.SourceFile;
+using compiler.project.Workspace;
+using compiler.sema.Checker;
+using compiler.sema.MutantSame;
+using compiler.sema.Program;
+using compiler.sema.RtInfo;
+using compiler.sema.Types;
+using compiler.sema.UnitResult;
+using compiler.sema.Units;
+using compiler.tools.StepList;
+
+export class MutantRun {
+    string stdDir;
+    own ConsoleWriter out;
+    // die laufende Anfrage
+    string path = "";
+    bool release = false;
+    bool code = false;
+
+public:
+    constructor(string stdDir) {
+        this.stdDir = stdDir;
+        this.out = Console::output();
+    }
+
+    // Anfragen, Felder mit Tabulator getrennt:
+    //   messages PFAD NUMMERN             Meldungen (Debugmodus, ohne die Rümpfe der Standardbibliothek)
+    //   std MODUS PFAD NUMMERN            Rümpfe der Standardbibliothek
+    //   code MODUS PFAD NUMMERN GANZ      Meldungen und C-Code; GANZ: Mutanten, die die Rümpfe der
+    //                                     Standardbibliothek ändern (aus der Anfrage std), also immer den ganzen Weg
+    // Für Mutanten, die das Laden und Prüfen nicht berühren:
+    //   gen MODUS PFAD NUMMERN            C-Code
+    //   steps MODUS PFAD NUMMERN DATEI    was der Vergleich mit dem Ablauf meldet (CRES_STEPS=DATEI)
+    //   list PFAD NUMMERN                 crescc steps --all
+    //   check PFAD NUMMERN                crescc steps --check
+    i32 serve() mut {
+        while (true) {
+            string? line = Console::readLine();
+            if (line == null) {
+                return 0;
+            }
+            string[] f = line.split("\t");
+            if (f[0] == "messages") {
+                release = false;
+                code = false;
+                path = f[1];
+                bodies(false, numbers(f[2]), []);
+            } else if (f[0] == "std") {
+                release = f[1] == "release";
+                code = true;
+                path = f[2];
+                bodies(true, numbers(f[3]), []);
+            } else if (f[0] == "code") {
+                release = f[1] == "release";
+                code = true;
+                path = f[2];
+                bodies(false, numbers(f[3]), numbers(f[4]));
+            } else if (f[0] == "gen" || f[0] == "steps") {
+                release = f[1] == "release";
+                path = f[2];
+                generated(numbers(f[3]), f[0] == "gen" ? "" : f[4]);
+            } else if (f[0] == "list" || f[0] == "check") {
+                release = false;
+                path = f[1];
+                listed(numbers(f[2]), f[0] == "check");
+            } else {
+                say("unknown request: " + f[0]);
+                return 2;
+            }
+            say("end");
+        }
+    }
+
+private:
+    static i64[] numbers(string list) {
+        i64[] ns = [];
+        for (string x : list.split(",")) {
+            if (x.length > 0) {
+                ns.push(i64::parse(x));
+            }
+        }
+        return ns;
+    }
+
+    void say(string text) mut {
+        byte[] line = (text + "\n").bytes();
+        out.writeBytes(line[0..]);
+        out.flush();
+    }
+
+    void start(i64 n) mut {
+        say("run " + n.toString());
+        Env::mutSet(n);
+    }
+
+    void differs(i64 n, string what) mut {
+        say("diff " + n.toString() + " " + what);
+    }
+
+    string shown(Diag[] ds) {
+        return string::join("\n", Diags::sorted(ds, Diags::inputDir(path)));
+    }
+
+    // Der ganze Weg: Laden, Prüfen und, wenn verlangt und möglich, C-Code
+    string whole() {
+        try {
+            Workspace ws = Workspace::load(path, stdDir, release);
+            Types tys = new Types();
+            Program p = Program::build(ws, mut tys);
+            Checker c = new Checker(p, tys);
+            c.withStd = code;
+            c.run(ws);
+            string text = shown(c.p.diags);
+            if (code && !Diags::failed(c.p.diags)) {
+                CGen g = new CGen(c, release);
+                g.cFile = Path::absolute("mutant.c");
+                text = text + "\n" + Sha256::hexText(g.generate(ws));
+            }
+            return text;
+        } catch (Exception e) {
+            return "exception: " + e.message;
+        }
+    }
+
+    // Lädt und prüft das Programm wie crescc c und crescc steps
+    Checker checked(Workspace ws) mut {
+        Env::mutSet(0);
+        Types tys = new Types();
+        Program p = Program::build(ws, mut tys);
+        Checker c = new Checker(p, tys);
+        c.withStd = true;
+        c.run(ws);
+        if (Diags::failed(c.p.diags)) {
+            say(shown(c.p.diags));
+        }
+        return c;
+    }
+
+    // Was der Vergleich in die Datei log gemeldet hat; die Datei ist danach fort. Letzte Zeile: ob er etwas
+    // verglichen hat
+    static string[] reported(string log) {
+        string[] lines = [];
+        if (File::exists(log)) {
+            lines = File::readText(log).split("\n");
+            File::delete(log);
+        }
+        bool compared = File::exists(log + ".compared");
+        if (compared) {
+            File::delete(log + ".compared");
+        }
+        lines.push(compared ? "" : "nothing compared");
+        return lines;
+    }
+
+    // Der C-Code je Mutant, mit log auch der Vergleich mit dem Ablauf
+    void generated(i64[] list, string log) mut {
+        Workspace ws = Workspace::load(path, stdDir, release);
+        Checker c = checked(ws);
+        if (Diags::failed(c.p.diags)) {
+            return;
+        }
+        Types basis = copy(c.types);
+        GenInput gi = new GenInput(replace(mut c.p, new Program()), replace(mut c.types, new Types()), replace(mut c.rt, new RtInfo(0)));
+        gi.stepMode = log;
+        if (log != "") {
+            for (SourceFile f : ws.files) {
+                gi.stepFiles.push(f.path);
+            }
+            discard reported(log);
+        }
+        Env::mutClear();
+        string first = "";
+        bool[] live = [];
+        string[] known = [];
+        i64[] later = [0];
+        for (i64 k = 0; k < later.length; k++) {
+            i64 n = later[k];
+            if (k > 0) {
+                start(n);
+                gi.types = copy(basis);
+            }
+            CGen g = new CGen(gi, release);
+            g.cFile = Path::absolute("mutant.c");
+            g.knownLive = copy(live);
+            string now = Sha256::hexText(g.generate(ws));
+            live = g.liveClasses();
+            gi = g.giveBack();
+            string[] told = log == "" ? [] : reported(log);
+            if (k == 0) {
+                first = now;
+                known = told;
+                for (i64 x : list) {
+                    if (Env::mutRan(x)) {
+                        later.push(x);
+                    }
+                }
+                later.push(0);
+            } else if (n == 0) {
+                if (now != first || told.length != known.length) {
+                    say("trace " + (later.length - 2).toString());
+                }
+            } else if (log == "" && now != first) {
+                differs(n, "code " + now);
+            } else if (log != "") {
+                for (string x : told) {
+                    if (!known.contains(x)) {
+                        differs(n, "steps " + x);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    // Die Liste der Abläufe in den Dateien des Programms; check: auch in den Bibliotheken, mit dem Selbsttest des
+    // Prüfers (mindestens 95 % der geänderten Listen fallen ihm auf, siehe steps.py)
+    void listed(i64[] list, bool check) mut {
+        Workspace ws = Workspace::load(path, stdDir, false);
+        Checker c = checked(ws);
+        if (Diags::failed(c.p.diags)) {
+            return;
+        }
+        Env::mutClear();
+        string first = "";
+        i64[] later = [0];
+        for (i64 k = 0; k < later.length; k++) {
+            i64 n = later[k];
+            if (k > 0) {
+                start(n);
+            }
+            StepList l = new StepList(c);
+            l.collects = true;
+            for (SourceFile f : ws.files) {
+                if (check || Path::absolute(f.path).startsWith(Path::absolute(path))) {
+                    l.file(f, !check, check);
+                }
+            }
+            string now = check ? l.bad.toString() + " not allowed, " + l.found.toString() + " of " + l.variants.toString() + " found"
+                : Sha256::hexText(string::join("\n", l.said));
+            bool good = !check || (l.bad == 0 && l.found * 100 >= l.variants * 95);
+            c = l.giveBack();
+            if (k == 0) {
+                first = now;
+                for (i64 x : list) {
+                    if (Env::mutRan(x)) {
+                        later.push(x);
+                    }
+                }
+                later.push(0);
+            } else if (n == 0) {
+                if (now != first) {
+                    say("trace " + (later.length - 2).toString());
+                }
+            } else if (check ? !good : now != first) {
+                differs(n, check ? "check " + now : "list");
+            }
+        }
+    }
+
+    void bodies(bool std, i64[] list, i64[] full) mut {
+        Env::mutSet(0);
+        Env::mutClear();
+        Workspace ws = Workspace::load(path, stdDir, release);
+        Types tys = new Types();
+        Program p = Program::build(ws, mut tys);
+        i64[] all = [];
+        i64[] rest = [];
+        for (i64 n : list) {
+            if (Env::mutRan(n) || full.contains(n)) {
+                all.push(n);
+            } else {
+                rest.push(n);
+            }
+        }
+        Checker c = new Checker(p, tys);
+        c.withStd = code;
+        c.run(ws);
+        bool failed = Diags::failed(c.p.diags);
+        string before = shown(c.p.diags);
+        Types basis = copy(c.types);
+        RtInfo found = replace(mut c.rt, new RtInfo(0));
+        i64 ran = 0;
+
+        // was nach den Rümpfen über alle Typen läuft (Checker.requireTypes)
+        if (!failed) {
+            c.p.diags = [];
+            c.rt = replace(mut found, new RtInfo(0));
+            Env::mutClear();
+            c.requireTypes(ws);
+            for (i64 n : rest) {
+                if (Env::mutRan(n)) {
+                    start(n);
+                    ran++;
+                    c.requireTypes(ws);
+                    if (c.p.diags.length > 0) {
+                        differs(n, "messages");
+                        c.p.diags = [];
+                    }
+                }
+            }
+            Env::mutSet(0);
+            found = replace(mut c.rt, new RtInfo(0));
+        }
+
+        // die Rümpfe je Klasse
+        Units u = c.mutantUnits(ws);
+        i64[] mine = [];
+        UnitResult[] was = [];
+        i64[][] units = [];
+        for (i64 n : rest) {
+            units.push([]);
+        }
+        for (i64 i = 0; i < u.count(); i++) {
+            if (c.p.projStd[ws.files[u.files[i]].project] != std) {
+                continue;
+            }
+            Env::mutClear();
+            was.push(c.mutantUnit(ws, u, i));
+            for (i64 k = 0; k < rest.length; k++) {
+                if (Env::mutRan(rest[k])) {
+                    units[k].push(mine.length);
+                }
+            }
+            mine.push(i);
+        }
+        for (i64 k = 0; k < rest.length; k++) {
+            if (units[k].length == 0) {
+                continue;
+            }
+            i64 n = rest[k];
+            start(n);
+            ran++;
+            string what = "";
+            for (i64 x : units[k]) {
+                UnitResult now = c.mutantUnit(ws, u, mine[x]);
+                if (!MutantSame::sameDiags(was[x].diags, now.diags)) {
+                    what = "messages";
+                    break;
+                }
+                if (!MutantSame::sameRtInfo(was[x].rt, now.rt)) {
+                    what = "rt";
+                    if (code || failed) {
+                        break;
+                    }
+                    // Ohne Code zählt eine andere Angabe nur, wenn ein Typ darin nicht fertig ist
+                    c.rt = replace(mut now.rt, new RtInfo(0));
+                    c.requireTypes(ws);
+                    if (c.p.diags.length > 0) {
+                        c.p.diags = [];
+                        what = "messages";
+                        break;
+                    }
+                }
+            }
+            if (std) {
+                if (what != "") {
+                    differs(n, "std");
+                }
+            } else if (what == "messages" && !code) {
+                differs(n, what);
+            } else if (what != "" && code) {
+                all.push(n);
+            }
+        }
+        Env::mutSet(0);
+        for (i64 x = 0; x < mine.length; x++) {
+            UnitResult now = c.mutantUnit(ws, u, mine[x]);
+            if (!MutantSame::sameDiags(was[x].diags, now.diags) || !MutantSame::sameRtInfo(was[x].rt, now.rt)) {
+                say("trace " + ran.toString());
+                break;
+            }
+        }
+        if (std) {
+            return;
+        }
+
+        // der C-Code des einmal geprüften Programms
+        string text = before;
+        if (code && !failed) {
+            GenInput gi = new GenInput(replace(mut c.p, new Program()), copy(basis), found);
+            Env::mutClear();
+            string first = "";
+            i64[] later = [];
+            {
+                CGen g = new CGen(gi, release);
+                g.cFile = Path::absolute("mutant.c");
+                first = Sha256::hexText(g.generate(ws));
+                gi = g.giveBack();
+            }
+            for (i64 n : rest) {
+                if (Env::mutRan(n) && !all.contains(n)) {
+                    later.push(n);
+                }
+            }
+            text = text + "\n" + first;
+            for (i64 n : later) {
+                start(n);
+                gi.types = copy(basis);
+                CGen g = new CGen(gi, release);
+                g.cFile = Path::absolute("mutant.c");
+                string now = Sha256::hexText(g.generate(ws));
+                if (now != first) {
+                    differs(n, "code " + now);
+                }
+                gi = g.giveBack();
+            }
+            if (later.length > 0) {
+                Env::mutSet(0);
+                gi.types = copy(basis);
+                CGen g = new CGen(gi, release);
+                g.cFile = Path::absolute("mutant.c");
+                if (Sha256::hexText(g.generate(ws)) != first) {
+                    say("trace " + later.length.toString());
+                }
+            }
+        }
+
+        for (i64 n : all) {
+            start(n);
+            string now = whole();
+            if (now != text) {
+                bool same = code && !failed && now.startsWith(before + "\n");
+                differs(n, same ? "code " + now.substring(before.length + 1, now.length) : "messages");
+            }
+        }
+        if (all.length > 0) {
+            Env::mutSet(0);
+            if (whole() != text) {
+                say("trace " + all.length.toString());
+            }
+        }
+    }
+}

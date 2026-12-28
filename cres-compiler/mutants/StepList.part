@@ -1,0 +1,20 @@
+
+    // ---- Stapellauf der Mutanten (mutate_batch.py)
+public:
+    // im Stapellauf steht die Ausgabe in said
+    bool collects = false;
+    string[] said = [];
+
+    void put(string line) mut {
+        if (collects) {
+            said.push(line);
+        } else {
+            print(line);
+        }
+    }
+
+    // gibt die Prüfung heraus, für den nächsten Lauf
+    Checker giveBack() mut {
+        Types none = new Types();
+        return replace(mut c, new Checker(new Program(), none));
+    }

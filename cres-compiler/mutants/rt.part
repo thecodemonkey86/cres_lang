@@ -1,0 +1,24 @@
+impl RuntimeInfo {
+    /// alle Angaben als Text in fester Reihenfolge, für den Vergleich zweier Prüfungen
+    pub(crate) fn text(&self) -> String {
+        let mut out = String::new();
+        for f in 0..self.files.len() {
+            for id in 0..self.files[f].expressions.len() {
+                let e = self.expression((f, id as u32));
+                if e.ty().is_some() || e.store().is_some() || e.call().is_some() || e.consumes() || e.moves() || e.entry.captures.is_some() {
+                    out += &format!("{f}:{id} {:?} {:?} {:?} {:?} {:?} {} {}\n", e.ty(), e.store(), e.call(), e.captures(),
+                        e.capture_moves(), e.consumes(), e.moves());
+                }
+            }
+        }
+        let mut rest: Vec<String> = Vec::new();
+        rest.extend(self.base_ctors.iter().map(|x| format!("base_ctors {x:?}")));
+        rest.extend(self.base_pos.iter().map(|x| format!("base_pos {x:?}")));
+        rest.extend(self.value_returns.iter().map(|x| format!("value_returns {x:?}")));
+        rest.extend(self.decls.iter().map(|x| format!("decls {x:?}")));
+        rest.extend(self.case_consts.iter().map(|x| format!("case_consts {x:?}")));
+        rest.sort();
+        out + &rest.join("\n")
+    }
+}
+

@@ -1,7 +1,8 @@
 # Äquivalente Mutanten der Prüfer (M55, mutate_checker.py): "ID  # Begründung".
 # Ein Mutant steht hier, wenn er Urteil, Zeile und erste Regel jedes Programms unverändert lässt
-# und der erzeugte Code derselbe bleibt. mutate_checker.py zählt ihn nicht im Mutation Score und
-# meldet einen Eintrag, dessen Mutant inzwischen getötet wird ("STALE").
+# und der erzeugte Code derselbe bleibt. mutate_checker.py und mutate_codegen.py zählen ihn nicht
+# im Mutation Score, lassen ihn aber mitlaufen und melden einen Eintrag, dessen Mutant inzwischen
+# getötet wird ("STALE"): Seine Begründung stimmt dann nicht (mehr).
 #
 # A: Rückgabewert nach einer Meldung. writable/writableRoot geben false nach einer Meldung zurück;
 #    der Wert zählt nur in b ? x : y und x ?? y (beide Zweige, &&): Er entscheidet, ob der zweite
@@ -82,7 +83,6 @@ crescc:ctorRead:+6:relop:0  # C
 crescc:lvalue:+27:relop:2  # B: mutFlag haben nur ref mut und eine Schleifenvariable mit mut, eine case-Bindung nie
 crescc:pathInto:+13:relop:1  # J: eine Probe mehr. Sie träfe ein as (wird nie geprobt) oder den Ort oder Bereich, an dem
 #   readBase aufhört; dort zählt sharedAbove nicht mehr. Mit top 0 fragt niemand sharedAbove
-crescc:lvalue:+1:relop:1  # C: (h?.b) = … meldet über die Klammer dieselbe Regel R-8.19 mit R-6.16, nur der Text nennt die Klammer
 crescc:lvalue:+49:if-negate:0  # E
 crescc:lvalue:+49:logic:0  # E
 crescc:lvalue:+49:logic:1  # E
