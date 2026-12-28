@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.17, R-5.9
+// Erwartet: Ausgabe "a,b,c\nx,y 2"; Exit-Code 0
+// Eine eingebaute Methode, die nichts aufruft, sperrt ihre Argumente nicht: Sie nimmt auch einen Vektor
+// aus dem Objekt, das die laufende mut-Methode gerade veränderbar hält.
+class Pack {
+public:
+    string[] parts = ["a", "b"];
+    string[][] rows = [["x", "y"]];
+    void run(Link l) mut {
+        parts.push("c");
+        print(string::join(",", l.pack.parts));
+        rows.push(["z"]);
+        print(string::join(",", l.pack.rows[0]) + " " + rows.length.toString());
+    }
+}
+
+class Link {
+public:
+    shared Pack pack;
+    constructor(shared Pack p) { pack = p; }
+}
+
+i32 main(string[] args) {
+    shared Pack p = new Pack();
+    Link l = new Link(p);
+    p.run(l);
+    return 0;
+}

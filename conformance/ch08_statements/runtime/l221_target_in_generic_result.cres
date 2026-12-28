@@ -1,0 +1,58 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-8.20, R-5.24
+// Erwartet: Ausgabe "vector 1 60 3 60\npairs 160 abe110 2 cd\ntuple 280 5 6 -459\nshared 1 380 1 p0 220 p1f 1\nread 6 7 b\nslice 2 5"; Exit-Code 0
+// Ein Ergebnis ref mut T steht vor den Indizes fest. Ist T ein Vektor, ein Tupel oder ein geteiltes Objekt, führt
+// der Pfad dahinter zu dessen Teilen: als Ziel, mit op= und beim Lesen, auch wenn Indizes und Wert etwas ausführen.
+class G<T> {
+public:
+    T x;
+    constructor(own T x) { this.x = x; }
+    ref mut T get() mut { return mut x; }
+}
+
+class K {
+public:
+    i64[] v = [1, 2, 3];
+    (i64, string)[] pairs = [(1, "p" + "0"), (2, "p" + "1")];
+}
+
+class I {
+    i64 k = 0;
+public:
+    i64 at() mut { k += 1; return k % 2; }
+    i64 val() mut { k += 1; return k * 10; }
+}
+
+i32 main(string[] args) {
+    I i = new I();
+    G<i64[]> a = new G<i64[]>([1, 2, 3]);
+    a.get()[i.at()] = i.val();
+    a.get()[i.at()] += i.val();
+    print($"vector {a.x[0]} {a.x[1]} {a.x[2]} {a.get()[i.at()]}");
+    G<(i64, string)[]> b = new G<(i64, string)[]>([(1, "a" + "b"), (2, "c" + "d")]);
+    b.get()[i.at()].0 = i.val();
+    b.get()[i.at()].0 += i.val();
+    b.get()[i.at()].1 += "e" + i.val().toString();
+    print($"pairs {b.x[0].0} {b.x[0].1} {b.x[1].0} {b.x[1].1}");
+    G<(i64[], i64)> c = new G<(i64[], i64)>(([4, 5, 6], 7));
+    c.get().0[i.at()] = i.val();
+    c.get().0[i.at()] += i.val();
+    c.get().1 -= i.val();
+    c.get().1 *= 3;
+    print($"tuple {c.x.0[0]} {c.x.0[1]} {c.x.0[2]} {c.x.1}");
+    shared K k = new K();
+    G<shared K> g = new G<shared K>(k);
+    g.get().v[i.at()] = i.val();
+    g.get().v[i.at()] += i.val();
+    g.get().pairs[i.at()].0 = i.val();
+    g.get().pairs[i.at()].1 += "f";
+    print($"shared {k.v[0]} {k.v[1]} {k.pairs[0].0} {k.pairs[0].1} {k.pairs[1].0} {k.pairs[1].1} {g.get().v[i.at()]}");
+    G<((i64[], string), i64)> d = new G<((i64[], string), i64)>((([5, 6, 7], "a" + "b"), 8));
+    string s = d.get().0.0[i.at()].toString();
+    s = s + " " + d.get().0.0[i.at() + 2].toString();
+    s = s + " " + d.get().0.1[i.at()].toString();
+    print("read " + s);
+    Slice<i64> z = d.get().0.0[i.at()..2];
+    print($"slice {z.length} {z[0]}");
+    return 0;
+}

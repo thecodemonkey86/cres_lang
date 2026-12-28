@@ -1,0 +1,37 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.53, R-5.7, V-2
+// Erwartet: Ausgabe "other 11\nsecond 33\nstart"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Ein geteiltes Tupel aus einem Zweig von ?: ist als Argument geliehen und während des Aufrufs
+// gesperrt: Die Methode kann es nicht über einen anderen Verweis ändern.
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Holder {
+public:
+    shared (Box, i64) t = (new Box(1), 10);
+    shared (Box, i64)[] v = [(new Box(3), 30)];
+}
+
+class Util {
+public:
+    static i64 read((Box, i64) t, shared (Box, i64) w) {
+        shared (Box, i64) q = w;
+        q.1 = 99;
+        return t.0.n + t.1;
+    }
+}
+
+i32 main(string[] args) {
+    Holder m = new Holder();
+    bool first = args.length == 0;
+    shared (Box, i64) other = (new Box(5), 50);
+    print("other " + Util::read(first ? m.t : m.v[0], other).toString());
+    shared (Box, i64) z = m.t;
+    print("second " + Util::read(first ? m.v[0] : m.t, z).toString());
+    print("start");
+    print("same " + Util::read(first ? m.t : m.v[0], z).toString());
+    return 0;
+}

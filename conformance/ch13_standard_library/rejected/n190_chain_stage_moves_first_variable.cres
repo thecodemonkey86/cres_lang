@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-10.7, R-13.110
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Lambda einer Stufe erfasst nur; p ist die erste Variable des Rumpfs).
+class P {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class S {
+public:
+    static i64 take(own P p) { return p.n; }
+
+    static i64 run() {
+        P p = new P(7);
+        i64[] a = [1, 2];
+        i64 r = a.seq().map((i64 x) => S::take(p)).sum(); // FEHLER
+        return r;
+    }
+}
+
+i32 main(string[] args) {
+    print(S::run().toString());
+    return 0;
+}

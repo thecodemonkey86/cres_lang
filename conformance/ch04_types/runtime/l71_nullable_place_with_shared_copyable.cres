@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.52, R-8.19
+// Erwartet: Ausgabe "5 6 7 null 8"; Exit-Code 0
+// Vor einem kopierbaren Typ ändert shared nichts, auch nicht unter ?. Ein Ort vom Typ shared i64? passt deshalb
+// zu einem Parameter mut i64? und umgekehrt, ebenso eine Variable, ein Tupel und eine Bindung mit ref mut.
+class Holder {
+public:
+    shared i64? a = 1;
+    i64? b = 1;
+    shared (i64, i64)? pair = (1, 2);
+}
+
+class U {
+public:
+    static void five(mut i64? x) { x = 5; }
+    static void six(mut shared i64? x) { x = 6; }
+    static void clear(mut (i64, i64)? x) { x = null; }
+}
+
+i32 main(string[] args) {
+    Holder h = new Holder();
+    U::five(mut h.a);
+    U::six(mut h.b);
+    string s = $"{h.a ?? 0} {h.b ?? 0}";
+    {
+        ref mut i64? r = mut h.a;
+        r = 7;
+    }
+    U::clear(mut h.pair);
+    shared i64? c = 3;
+    U::five(mut c);
+    c = (c ?? 0) + 3;
+    print(s + $" {h.a ?? 0} {(h.pair == null ? "null" : "pair")} {c ?? 0}");
+    return 0;
+}

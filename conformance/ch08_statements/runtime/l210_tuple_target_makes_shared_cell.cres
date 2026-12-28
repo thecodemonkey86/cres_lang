@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-4.35, R-4.53
+// Erwartet: Ausgabe "1 2 7\n8 8"; Exit-Code 0
+// Ein Teil eines Tupelziels nimmt den Typ der Variable an, auch wenn es die erste des Rumpfs ist: Ein Tupel für
+// eine Variable vom Typ shared (i64, Box) wird ein geteilter Wert, den zwei Variablen gemeinsam halten.
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class U {
+public:
+    static void run() {
+        shared (i64, Box) s = (0, new Box(0));
+        i64 k = 0;
+        (s, k) = ((1, new Box(2)), 7);
+        print($"{s.0} {s.1.n} {k}");
+        shared (i64, Box) other = s;
+        s.0 = 8;
+        print($"{s.0} {other.0}");
+    }
+}
+
+i32 main(string[] args) {
+    U::run();
+    return 0;
+}

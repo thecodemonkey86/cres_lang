@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-6.2
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (as ergibt einen Wert, der null sein kann; dass der Parameter lesend geliehen ist, ist kein Fehler, denn sein Objekt ist geteilt).
+class Base {
+public:
+    i64 k = 1;
+}
+
+class Sub : Base {
+public:
+    i64[] v = [1, 2];
+}
+
+class F {
+public:
+    static void fill(shared Base b) {
+        b.k = 2;
+        (b as Sub).v[1] = 3; // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    F::fill(new Sub());
+    return 0;
+}

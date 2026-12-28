@@ -6567,7 +6567,7 @@ The seventh finding was about the wording of the specification: the sentence abo
 
 **Open.**
 
-- **Most mutants have no result yet**: 2,182 of 2,772, for `crescc` 822 of 985. In the parts checked, zero to two survived each. The nightly run will therefore keep finding gaps and be red on such days until all of them have run once.
+- **Most mutants have no result yet**: 2,182 of 2,772, for `crescc` 822 of 985. In the parts checked, zero to two survived each. The nightly run will therefore keep finding gaps and be red on such days until all of them have run once. **Done on 28.12.2026:** all of them have run once (addendum further down).
 - **R-5.23, both compilers:** if `for (mut T y : mut x.0)` in a branch runs over an object behind `shared` in the binding `x`, `x` can no longer be returned as `ref` afterwards. The loop does not change `x`; `valueWritten` counts it wrongly. **Done on 27.12.2026:** the source of `for (mut …)` no longer counts, neither in `valueWritten` nor in `value_written` (`desugar.rs`). No exception is needed: of the copyable types (R-5.26) only a reference has elements that a loop can change, and the characters of a string are not places (R-8.23). `CGen.copiesBound` and `VmLower.bindCase` ask the same function; there the binding therefore stays a view of the data and is no longer copied. The line of the mutant `crescc:valueWritten:+5:relop:0`, which survived because of this, no longer exists. Tests: chapter 8 `l209`, chapter 5 `n401`.
 - **Language server:** for "references" and "rename", methods belong together if their names and numbers of parameters are the same. If a class has `put(i64 x)` and `put(string x)` and fulfils `Sink<string>`, "references" for `Sink.put` therefore names the first one instead of the second. "Rename" checks the result and refuses such cases, even where it would be possible. `lsp-fuzz` found it on 27.12. (seed 20815, sequence 183, chapter 7 `l30`). **Done on 27.12.2026:** only methods of which one overrides or fulfils the other after the type arguments are put in belong together now (T-2.13). For this the new class `LspFamily` asks `Program.implOf`, as a call does. New in the family are several matching overloads of one class (`Sink<i32>` and `Sink<bool>`) and an inherited method whose class does not have the mixin; static methods never belong to it. "Implementation" used the same family and now names only what itself overrides or fulfils the method. The type and call hierarchies do not depend on the family. Test: `families of methods` in `lsp_checks.py` (163 cases); sequence 183 runs without a finding in the state a4036585 with the new server.
 
@@ -6606,6 +6606,38 @@ The seventh finding was about the wording of the specification: the sentence abo
 - **At run time** the lock was missing for a text in a shared object: a change through another reference went without `BorrowError`.
 - **Tests:** chapter 13 `n186` to `n189`, `l320` and `l321`. Chapter 13 kills all 17 mutants of the two functions.
 - **Checked.** 1,740 small chains (15 forms of the source, 15 types, four stages, with and without a change in the lambda) get the same verdict in both compilers, and the same as that source bound with `ref`; where `ref` is not allowed (temporary value, choice, range), the verdict that R-13.109 and R-13.110 require. Before, 1,016 of them were judged wrongly. Also 2,715 conformance tests in `cresc`, `cresi` and natively without a failure, `combos.py --static-only`, `run_tests.py` and `spec_check.py` without a finding, fixpoint reached, seed generated again.
+
+**Addendum (28.12.2026): All mutants have run once.** After the addendum on the nightly run it was open for 2,182 of 2,772 mutants whether the tests notice them. Now every one has a result; because the code has changed since then, there are 2,752 left. 54 new conformance tests close the gaps. 220 more mutants are listed with a reason as equivalent in `mutants-equivalent.txt`; each of them has run as well.
+
+| Target | Mutants | killed | equivalent | does not build |
+|---|---:|---:|---:|---:|
+| `cresc` | 325 | 301 | 24 | 0 |
+| `crescc` | 974 | 864 | 77 | 33 |
+| `vmlower` | 147 | 107 | 40 | 0 |
+| `placert` | 223 | 179 | 44 | 0 |
+| `placert-cgen` | 245 | 195 | 50 | 0 |
+| `cgen` | 305 | 197 | 108 | 0 |
+| `steps` | 533 | 470 | 58 | 5 |
+| together | 2,752 | 2,313 | 401 | 38 |
+
+- **Faults that the run showed.** A `mut` method on a result `ref T` with `T = shared C`, and a bound source of a chain that was not borrowed: both are fixed and described further up. In addition, `c ? a : s` with an owned `a` and a shared `s` released the owned object too early. The fix (F-35) is in a branch of its own and not in `master` at the time of writing.
+- **New tests.** They pin down:
+  - what is locked or held while an argument, an index or a built-in method runs, and what is not (chapter 4 `l72`; chapter 5 `l221`, `l224` to `l232`)
+  - in which order values are read, computed and written (chapter 8 `l210`, `l216` to `l222`)
+  - the right to write behind `as`, `?.`, a choice, a range, `shared` and a static constant (chapter 4 `l71`; chapter 5 `a18`, `n412` to `n420`, `n422`, `n424`, `l220`; chapter 8 `n425`, `n427` to `n429`)
+  - the flow: narrowing, a move before `break` through a `finally`, a field that is still open (chapter 5 `n423`; chapter 6 `n75`, `n76`; chapter 7 `n173`)
+  - a `case` binding that is returned as `ref` (chapter 8 `a10`, `a11`, `n426`, `n430`)
+  - arguments of the base constructor, static constants with a shared part and `copy` (chapter 4 `l73`; chapter 7 `a10`, `n172`, `n174`, `n175`)
+  - lambdas that give a range, and chains (chapter 4 `n131`; chapter 13 `a27`, `n180`, `n190`)
+- **13 old entries were wrongly listed as equivalent.** Eight of them in `crescc` already show at the existing tests today. Five in `cresc` show at new tests (chapter 5 `n414`, `n417`, `n419`, `n422`, chapter 8 `n426`); for them the reason "the same rule at the same place" was not true. So an entry can go out of date when code or tests change. `mutate_checker.py` reports this (`STALE`), the nightly run of the code generation does not, because it skips listed mutants.
+- **Verdicts age too.** 186 verdicts came from earlier runs and ran once more. The same place in `indirect` counted as killed in both compilers and now survived. The new test `n424` in chapter 5 kills both mutants.
+- **An entry for a limited time.** `pathStep:+2:logic:3` (`placert` and `placert-cgen`) differs only for an index behind `(x as C)?.v`. That exists only with F-34. When F-34 comes to `master`, both entries have to be checked again (class V36).
+- **A mutant that only Linux kills.** `cgen:assignTo:+22:drop-call:0` does not release the value to the right of `op=`. That is only a memory leak: LeakSanitizer finds it with chapter 8 `l220`, under Windows the mutant survives.
+- **Checked under Linux.** The CI builds with `gcc`, the run was under Windows with `cl`. Of the 390 mutants in `cgen` and `placert-cgen` that show under Windows, a conformance test kills 318. They ran once more with this test under Linux, and all of them show there too: with `-O1`, with `-O2` and under AddressSanitizer. As a counter-check, 20 equivalent mutants showed no difference in 52 runs. The other 72 make the compiler crash or show at a random program.
+- **Removed from the list of functions.** Nothing calls `usesLambda` in `PlaceRt` any more; its mutant could never show. The function itself is still there. `captureArm` in `CGen` is redundant: in 1,052 programs it only enters what has been entered already (class V30). One of its mutants shows all the same, because it makes the compiler crash.
+- **Open question about the specification (R-5.17).** Chapter 5 says in one place that a range as an argument locks its object for the duration of the call, and in another that built-in methods without a callback lock nothing. All three runtimes lock for a range, but not for a whole vector. Chapter 5 `l224` pins this down; the wording needs a correction.
+- **How it worked in one day.** One build contains all mutants of a target, and a number in a file next to the program selects one of them. Native tests run only if the generated C code changes. For the code generation it is even enough to check a program once and then to generate the code for all mutants one after the other. This is in helper scripts outside the repository. Built into `mutate_checker.py` and `mutate_codegen.py`, it would probably shorten the nightly run a lot.
+- **Checked.** 2,772 conformance tests in `cresc`, `cresi` and natively without a failure, the new runtime tests also under Linux with AddressSanitizer and LeakSanitizer. `spec_check.py` and `run_tests.py` without a finding, seed unchanged. The twelve mutants that `663454f7` changed ran with the tools themselves, and all of them show. `steps.py` reports a difference at chapter 5 `l220` that `5ea4ea64` already showed in the CI; `77162fbc` fixes it and is not in `master` at the time of writing.
 
 ### M67. Speed of `cresi`: conversions and arithmetic in registers, raw slots in objects and vectors, constructors inside the loop, built-in methods by number
 

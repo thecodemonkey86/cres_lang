@@ -120,7 +120,7 @@ TARGETS = {
     },
     # M59: Wirkungen und Entscheidungen über Orte in front (PlaceRt), für beide Laufzeiten dieselben.
     # placert prüft in cresi (ein Mutant in wenigen Minuten) die Funktionen, die VmLower fragt;
-    # placert-cgen prüft nativ alle, auch changeLevel, runLevel und usesLambda, die nur
+    # placert-cgen prüft nativ alle, auch changeLevel und runLevel, die nur
     # CGen fragt (ein Mutant von ihnen überlebt in cresi immer). Ein Mutant, der in cresi überlebt,
     # ist erst getötet oder gleichwertig, wenn ihn auch der native Lauf beurteilt hat.
     "placert": {
@@ -134,7 +134,7 @@ TARGETS = {
     "placert-cgen": {
         "file": "cres-compiler/front/src/compiler/sema/PlaceRt.cres",
         "as": "cgen",
-        "funcs": ["changeLevel", "runLevel", "usesLambda", "updates", "runsCode",
+        "funcs": ["changeLevel", "runLevel", "updates", "runsCode",
                   "placeStart", "hasRange", "rangeRoots", "pathRefs", "isPathRef", "keepRef", "hasPathRef",
                   "lateCall", "changesVector", "pathStep", "startsPlain", "hasSteps", "plainStep", "isLiteral",
                   "fixedTarget", "forgetRefs", "eachRef", "isArmRoot", "refersIn"],

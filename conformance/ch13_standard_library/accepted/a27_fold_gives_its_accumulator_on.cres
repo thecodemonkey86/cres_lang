@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 13 – muss übersetzt werden.
+// Regel: R-13.110, R-10.7
+// Der Zwischenstand von fold gehört dem Lambda: Es darf ihn weitergeben, auch wenn sein Rumpf in der Schleife der
+// Kette steht. Was es nur erfasst, darf es dort nicht verschieben.
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class F {
+public:
+    static Box add(own Box b, i64 x) {
+        b.n = b.n + x;
+        return b;
+    }
+}
+
+i32 main(string[] args) {
+    i64[] xs = [1, 2, 3];
+    Box sum = xs.seq().fold(new Box(0), (own Box b, i64 x) => F::add(b, x));
+    Box same = xs.seq().fold(new Box(7), (own Box b, i64 x) => b);
+    print(sum.n.toString() + " " + same.n.toString());
+    return 0;
+}

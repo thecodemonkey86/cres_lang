@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 5 – muss übersetzt werden.
+// Regel: R-5.17, R-4.23
+// Erwartet: kein Fehler. (x as C) ist für ref der Ort x mit dessen Typ, auch unter einer statischen Konstante; eine Leihe
+// braucht die Bindung dort nicht.
+class Item {
+public:
+    i64 n = 1;
+}
+
+class Leaf : Item {
+}
+
+class K {
+public:
+    static const Item[] ALL = [];
+
+    static i64 inside() {
+        i64 found = 0;
+        for (i64 i = 0; i < ALL.length; i++) {
+            ref Leaf? l = ALL[i] as Leaf;
+            found += l == null ? 0 : 1;
+        }
+        return found;
+    }
+}
+
+i32 main(string[] args) {
+    i64 found = K::inside();
+    for (i64 i = 0; i < K::ALL.length; i++) {
+        ref Leaf? l = K::ALL[i] as Leaf;
+        found += l == null ? 0 : 1;
+    }
+    print(found.toString());
+    return 0;
+}

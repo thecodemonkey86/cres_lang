@@ -1,0 +1,49 @@
+// Konformitätstest Kapitel 8 – muss übersetzt werden.
+// Regel: R-8.24, R-5.23
+// Eine Bindung, die der Zweig nicht setzt, ist eine Ansicht der Daten. Auch über eine Variable ref darf sie als
+// ref zurückgegeben werden, ebenso ein Feld und ein Element darunter.
+class Box {
+public:
+    i64 n;
+    i64[] v = [1, 2];
+    constructor(i64 n) { this.n = n; }
+}
+
+enum E { Full(Box b), Empty }
+
+class K {
+    E e = E::Full(new Box(1));
+    Box spare = new Box(9);
+    i64 none = 0;
+public:
+    ref Box box() {
+        switch (e) {
+            case E::Full(b):
+                ref Box r = b;
+                return r;
+            default: return spare;
+        }
+    }
+    ref i64 number() {
+        switch (e) {
+            case E::Full(b):
+                ref i64 r = b.n;
+                return r;
+            default: return none;
+        }
+    }
+    ref i64 second() {
+        switch (e) {
+            case E::Full(b):
+                ref i64[] r = b.v;
+                return r[1];
+            default: return none;
+        }
+    }
+}
+
+i32 main(string[] args) {
+    K k = new K();
+    print(k.box().n.toString() + k.number().toString() + k.second().toString());
+    return 0;
+}

@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 8 – muss übersetzt werden.
+// Regel: R-8.24, R-5.23
+// Erwartet: kein Fehler. Ein Vorzeichen und ein ! lesen die Bindung nur: Sie bleibt ein Borrow auf die Daten der Variante und
+// darf als Ergebnis ref zurückgegeben werden.
+
+enum F { Two((i64, bool) p, (i64, i64)[] v), None }
+
+class H {
+    F f = F::Two((3, true), []);
+    (i64, bool) spare = (0, false);
+public:
+    ref (i64, bool) minus() {
+        switch (f) {
+            case F::Two(p, v):
+                if (-p.0 > 0) {
+                    return spare;
+                }
+                return p;
+            default: return spare;
+        }
+    }
+    ref (i64, bool) no() {
+        switch (f) {
+            case F::Two(p, v):
+                if (!p.1) {
+                    return spare;
+                }
+                return p;
+            default: return spare;
+        }
+    }
+}
+
+i32 main(string[] args) {
+    H h = new H();
+    print(h.minus().0.toString() + h.no().0.toString());
+    return 0;
+}

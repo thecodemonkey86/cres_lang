@@ -1,0 +1,43 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.10, R-8.4, V-2
+// Erwartet: Ausgabe "2\n3\n1\n2"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Eine Auswahl am Anfang eines Pfads bleibt gesperrt, bis der Ort benutzt ist. Eine linke Seite von ??, die null
+// ist und selbst nichts sperrt, ändert daran nichts, wenn sie im Index dahinter steht.
+class K {
+public:
+    i64[] v = [1, 2, 3];
+    K[] rows = [];
+    i64 n = 2;
+    ref K me() { return this; }
+}
+
+class H {
+public:
+    shared K k;
+    constructor(shared K k) { this.k = k; }
+}
+
+class U {
+public:
+    static i64 use(i64[] v, Func<void> g) { g(); return v.length; }
+    static i64 num(i64 n, Func<void> g) { g(); return n; }
+}
+
+i32 main(string[] args) {
+    shared K a = new K();
+    a.rows.push(new K());
+    a.rows.push(new K());
+    shared K b = new K();
+    shared K a2 = a;
+    shared K b2 = b;
+    H h = new H(a);
+    bool yes = args.length < 5;
+    shared K? none = yes ? null : a;
+    print($"{(yes ? a : b).v[none?.n ?? 1]}");
+    print($"{(yes ? h.k : b).v[none?.n ?? b.n]}");
+    print($"{(yes ? h.k : b).me().rows[none?.n ?? 1].v[none?.n ?? 0]}");
+    print($"{(yes ? h.k : b).v[U::num(none?.n ?? 1, () => { b2.v.clear(); })]}");
+    print($"{U::use((yes ? h.k : b).rows[none?.n ?? 1].v, () => { a2.rows.clear(); })}");
+    print("not reached");
+    return 0;
+}

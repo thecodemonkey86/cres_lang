@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.24, R-5.10
+// Erwartet: Ausgabe "b"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Das Ergebnis ref T einer Methode leiht ihren Empfänger, hier das Objekt hinter dem geteilten Feld eines besitzenden
+// Objekts. Es ist gesperrt, während der Index des Ergebnisses läuft.
+class Box {
+public:
+    string[] items = ["b"];
+    ref string[] get() { return items; }
+}
+
+class Holder {
+public:
+    shared Box box = new Box();
+}
+
+class U {
+public:
+    static i64 none(shared Box b) { return b.items.length - 1; }
+    static i64 push(shared Box b) {
+        b.items.push("c");
+        return 1;
+    }
+}
+
+i32 main(string[] args) {
+    Holder p = new Holder();
+    print(p.box.get()[U::none(p.box)]);
+    print(p.box.get()[U::push(p.box)]);
+    return 0;
+}

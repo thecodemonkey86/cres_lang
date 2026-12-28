@@ -1,0 +1,41 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.17, V-2
+// Erwartet: Ausgabe "5\nfree 5\n8\nfree 8\nend"; Exit-Code 0
+// Ein Argument hinter (x ?? y) hält das Objekt, aus dem es kommt, bis zum Ende der Anweisung, auch wenn die
+// gerufene Methode ihm seinen Halter nimmt: einmal kommt es von der rechten Seite, einmal von der linken.
+class Box {
+public:
+    i64[] items;
+
+    constructor(i64 n) { items = [n]; }
+
+    destructor() {
+        if (items[0] > 0) {
+            print($"free {items[0]}");
+        }
+    }
+}
+
+class Holder {
+public:
+    shared Box box = new Box(5);
+    shared Box? maybe = null;
+}
+
+class Use {
+public:
+    static i64 swap(i64[] s, shared Holder h) {
+        h.box = new Box(0);
+        h.maybe = null;
+        return s[0];
+    }
+}
+
+i32 main(string[] args) {
+    shared Holder h = new Holder();
+    print(Use::swap((h.maybe ?? h.box).items, h).toString());
+    h.maybe = new Box(8);
+    print(Use::swap((h.maybe ?? h.box).items, h).toString());
+    print("end");
+    return 0;
+}

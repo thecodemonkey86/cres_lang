@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.17
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Bereich ist ein Zwischenwert, auch über einer statischen Konstante; was dahinter hinter ?. liegt, lässt sich nicht binden).
+class K {
+public:
+    static const (i64, string)?[] D = [(1, "a"), null];
+
+    static void clear(mut i64? x) { x = null; }
+    static void run() {
+        ref i64? n = K::D[0..2][0]?.0; print((n ?? 0).toString()); // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    K::run();
+    return 0;
+}

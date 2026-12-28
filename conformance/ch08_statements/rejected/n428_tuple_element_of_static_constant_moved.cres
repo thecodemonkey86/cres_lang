@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.18, R-5.3
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Element eines Tupels gehört der statischen Konstante und lässt sich nur kopieren).
+class K {
+public:
+    static const (i64[], i64) C = ([1, 2], 3);
+
+    static i64[] run() {
+        i64[] a = copy(C.0);
+        i64[] b = C.0; // FEHLER
+        return b;
+    }
+}
+
+i32 main(string[] args) {
+    print(K::run().length.toString());
+    return 0;
+}

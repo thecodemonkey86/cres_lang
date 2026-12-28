@@ -1,0 +1,131 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.22, R-8.19, R-4.36
+// Erwartet: Ausgabe "assigned 2345 6789\nborrowed 234 567\ntuple 23454 67898\nnull 2111 1111\nvector 18964 78968\nlocal 1896 4 4\nwhile 1896 4 4\nplain 189645\nparts 357 1023\nrows 345 678"; Exit-Code 0
+// Bedingung und Rumpf einer Schleife lesen bei jedem Durchlauf den Wert, der gerade gilt, auch wenn der
+// Rumpf das Feld oder die Variable neu belegt: durch eine Zuweisung, über ref mut und als Teil eines
+// Tupelziels. Die native Laufzeit hält Felder, Zeiger und Länge vor der Schleife fest, wenn der Rumpf
+// sie nicht ändert; beobachtbar ist das nicht.
+class Box {
+public:
+    string s = "k" + "l";
+    i64 n = 1;
+}
+
+class Texts {
+    string title = "a" + "b";
+    Box? box = new Box();
+    i64 n = 0;
+public:
+    i64 assigned() mut {
+        i64 sum = 0;
+        for (i64 i = 0; i < 4; i++) {
+            sum = sum * 10 + title.length;
+            title = title + "x";
+        }
+        return sum;
+    }
+
+    i64 borrowed() mut {
+        i64 sum = 0;
+        for (i64 i = 0; i < 3; i++) {
+            sum = sum * 10 + title.length;
+            ref mut string r = mut title;
+            r = r + "x";
+        }
+        return sum;
+    }
+
+    i64 inTuple() mut {
+        i64 sum = 0;
+        for (i64 i = 0; i < 4; i++) {
+            sum = sum * 10 + title.length;
+            (title, n) = (title + "x", n + 1);
+        }
+        return sum * 10 + n;
+    }
+
+    i64 toNull() mut {
+        i64 sum = 0;
+        for (i64 i = 0; i < 4; i++) {
+            sum = sum * 10 + (box == null ? 1 : 2);
+            box = null;
+        }
+        return sum;
+    }
+}
+
+class Vectors {
+    i64[] v = [1, 2, 3];
+    i64[] w = [1, 2, 3];
+    i64[][] grid = [[1, 2], [3, 4]];
+    (string, i64) t = ("a" + "b", 1);
+    i64 n = 0;
+public:
+    i64 inTuple() mut {
+        i64 sum = 0;
+        for (i64 i = 0; i < v.length; i++) {
+            sum = sum * 10 + v[i];
+            (v, n) = ([7, 8, 9, 6], n + 1);
+        }
+        return sum * 10 + n;
+    }
+
+    i64 plain() mut {
+        i64 sum = 0;
+        for (i64 i = 0; i < w.length; i++) {
+            sum = sum * 10 + w[i];
+            w = [7, 8, 9, 6];
+        }
+        return sum * 100 + w.length * 10 + 5;
+    }
+
+    i64 parts() mut {
+        i64 sum = 0;
+        for (i64 i = 0; i < 3; i++) {
+            sum = sum * 10 + t.0.length + t.1;
+            (t.0, t.1) = (t.0 + "x", t.1 + 1);
+        }
+        return sum;
+    }
+
+    i64 rows() mut {
+        i64 sum = 0;
+        for (i64 i = 0; i < 3; i++) {
+            sum = sum * 10 + grid[0][0] + grid.length;
+            grid[0][0] = grid[0][0] + 1;
+        }
+        return sum;
+    }
+}
+
+i32 main(string[] args) {
+    Texts a = new Texts();
+    print($"assigned {a.assigned()} {a.assigned()}");
+    Texts b = new Texts();
+    print($"borrowed {b.borrowed()} {b.borrowed()}");
+    Texts c = new Texts();
+    print($"tuple {c.inTuple()} {c.inTuple()}");
+    print($"null {c.toNull()} {c.toNull()}");
+    Vectors d = new Vectors();
+    print($"vector {d.inTuple()} {d.inTuple()}");
+    i64[] v = [1, 2, 3];
+    i64 n = 0;
+    i64 sum = 0;
+    for (i64 i = 0; i < v.length; i++) {
+        sum = sum * 10 + v[i];
+        (v, n) = ([7, 8, 9, 6], n + 1);
+    }
+    print($"local {sum} {v.length} {n}");
+    v = [1, 2, 3];
+    n = 0;
+    sum = 0;
+    while (n < v.length) {
+        sum = sum * 10 + v[n];
+        (n, v) = (n + 1, [7, 8, 9, 6]);
+    }
+    print($"while {sum} {v.length} {n}");
+    print($"plain {d.plain()}");
+    print($"parts {d.parts()} {d.parts()}");
+    print($"rows {d.rows()} {d.rows()}");
+    return 0;
+}

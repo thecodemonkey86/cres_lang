@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 6 – muss abgelehnt werden.
+// Regel: R-6.11
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (nach dem Aufruf mit mut kann n wieder null sein; n ist die erste Variable des Rumpfs).
+class U {
+public:
+    static void clear(mut i64? x) { x = null; }
+
+    static i64 first(mut i64? n) {
+        if (n == null) {
+            return 0;
+        }
+        U::clear(mut n);
+        return n; // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    i64? a = 1;
+    print(U::first(mut a).toString());
+    return 0;
+}

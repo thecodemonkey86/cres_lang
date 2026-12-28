@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.10
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (beide Seiten der Auswahl sind nicht beschreibbar; gemeldet wird die erste, der lesend geliehene Parameter).
+class K {
+public:
+    static const i64[] C = [1];
+
+    static void add(mut i64[] v) { v.push(2); }
+
+    static void first(i64[] p, bool b) {
+        (b ? p : K::C).push(5); // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    i64[] v = [3];
+    K::first(v, args.length == 0);
+    print(v.length.toString());
+    return 0;
+}
