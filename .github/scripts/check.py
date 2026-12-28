@@ -2807,7 +2807,7 @@ def check_lsp_comfort(crescc):
                     continue
                 declared.append((path, s["name"], s["selectionRange"]["start"]["line"]))
                 for child in s.get("children", []):
-                    if child["name"] not in ("constructor", "destructor"):
+                    if child["name"] not in ("constructor", "destructor", "copy"):
                         declared.append((path, child["name"], child["selectionRange"]["start"]["line"]))
         for path, name, line in rng.sample(declared, min(80, len(declared))):
             found = timed("symbols", client, "workspace/symbol", {"query": name})

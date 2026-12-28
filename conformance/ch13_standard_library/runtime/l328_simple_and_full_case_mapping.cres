@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.12, R-13.13
+// Erwartet: Ausgabe "1f88 1f08 399\ndf 53 53\n1f80 1f80"; Exit-Code 0
+// U+1F80 hat eine einfache Großschreibung (U+1F88) und eine volle aus zwei Zeichen. char nimmt die
+// einfache, string die volle. ß hat nur die volle; als char bleibt es, wie es ist.
+using cres.fmt.Fmt;
+
+class Points {
+public:
+    static string of(string text) {
+        string out = "";
+        for (char c : text) {
+            out = out + (out.isEmpty() ? "" : " ") + Fmt::hex(cast<ui32>(c));
+        }
+        return out;
+    }
+}
+
+i32 main(string[] args) {
+    print(Points::of('\u{1F80}'.toUpper().toString()) + " " + Points::of("\u{1F80}".toUpper()));
+    print(Points::of('ß'.toUpper().toString()) + " " + Points::of("ß".toUpper()));
+    print(Points::of('\u{1F88}'.toLower().toString()) + " " + Points::of("\u{1F88}".toLower()));
+    return 0;
+}

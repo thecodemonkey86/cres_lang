@@ -1,0 +1,4 @@
+// own vor der Klammer übernimmt jeden Teil; im Tupeltyp eines Teils steht own wie in jedem Tupeltyp
+class T {
+    void h() { f(own (own ((own B, i64) p, i64 k)) => k); f((own (B b, (i64, own B) q)) => b); }
+}

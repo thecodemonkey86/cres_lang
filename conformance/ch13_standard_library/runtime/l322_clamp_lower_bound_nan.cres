@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.29
+// Erwartet: Ausgabe "NaN 1 2 1"; Exit-Code 2; Fehlerausgabe enthält "FailError"
+// Nur x darf NaN sein, dann bleibt es NaN, und beide Grenzen dürfen gleich sein. Mit einer unteren
+// Grenze NaN gilt lo <= hi nicht: Der Aufruf ist ein Programmfehler.
+using cres.math.Math;
+
+i32 main(string[] args) {
+    print($"{Math::clamp(f64::NAN, 0.0, 1.0)} {Math::clamp(2.0, 1.0, 1.0)} {Math::clamp(2.0, 1.0, f64::INFINITY)} {Math::clamp(2.0, -0.0, 1.0)}");
+    print(Math::clamp(2.0, f64::NAN, 1.0).toString());
+    return 0;
+}

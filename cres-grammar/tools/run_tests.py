@@ -194,12 +194,18 @@ def in_class(members):
     return "class T { " + members + " }"
 
 
+def read_source(path):
+    """Der Text einer Quelldatei mit LF am Zeilenende. Ein einzelnes CR ist keines (Kapitel 2) und
+    bleibt stehen; read_text machte auch daraus LF."""
+    return path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+
+
 def load_cases(directory):
     """Liest Testfälle aus Dateien: erste Zeile "// Name: …", bei Lesarten zweite Zeile
     "// Lesart: <Regel>"."""
     cases = {}
     for path in sorted((ROOT / "tests" / directory).glob("*.cres")):
-        text = path.read_text(encoding="utf-8")
+        text = read_source(path)
         name = re.match(r"// Name: (.*)", text).group(1)
         rule = re.search(r"^// Lesart: (\w+)", text, re.M)
         cases[name] = (text, rule.group(1)) if rule else text
@@ -208,6 +214,12 @@ def load_cases(directory):
 
 # Name -> Quelltext, der abgelehnt werden muss (tests/neg).
 NEGATIVE = load_cases("neg")
+# Ein einzelnes CR überstünde in einer Testdatei weder Git noch jeden Editor. Es beendet den Kommentar
+# hinter einer Direktive, und was folgt, gehört wieder zu ihr (Kapitel 2, R-11.23).
+NEGATIVE |= {f"text after a comment that a single CR ends, {name}":
+             f"class A {{\n#if debug{a}\n    i32 x;\n#else{b}\n    i32 y;\n#endif{c}\n}}\n"
+             for name, a, b, c in (("#if", " // c\r text", "", ""), ("#else", "", " // c\r text", ""),
+                                   ("#endif", "", "", " // c\r text"), ("#if &&", " // c\r && // d\r", "", ""))}
 
 # Name -> (Quelltext, erwartete Regel der ersten Anweisung im Methodenrumpf) (tests/parse_probes)
 PROBES = load_cases("parse_probes")
@@ -372,19 +384,36 @@ ERROR_LINE = re.compile(r"Line (\d+)")
 
 HEADER_KEYS = ("Regel", "Erwartet", "Erwartet (debug)", "Erwartet (release)", "Argumente", "Eingabe", "Höchstdauer")
 QUOTED = r'"(?:[^"\\]|\\[nrt"\\])*"'
-EXPECT_PART = rf"(?:Ausgabe {QUOTED}|Exit-Code -?[0-9]+|Fehlerausgabe enthält {QUOTED}|Fehler beim Bauen)"
+EXPECT_PART = rf"(?:Ausgabe {QUOTED}|Exit-Code -?[0-9]+|Fehlerausgabe enthält {QUOTED})"
+
+
+def expectation(value):
+    """Fehler beim Bauen steht allein, Ausgabe und Exit-Code stehen je höchstens einmal"""
+    parts = re.findall(EXPECT_PART, value)
+    return value == "Fehler beim Bauen" or (
+        re.fullmatch(rf"{EXPECT_PART}(?:\s*;\s*{EXPECT_PART})*", value) is not None
+        and all(sum(part.startswith(name) for part in parts) < 2 for name in ("Ausgabe", "Exit-Code")))
+
+
+def seconds(value):
+    number = re.fullmatch(r"([0-9]+) s", value)
+    return number is not None and 1 <= int(number.group(1)) < 2 ** 31
+
+
 RUNTIME_VALUE = {
-    "Erwartet": re.compile(rf"{EXPECT_PART}(?:\s*;\s*{EXPECT_PART})*"),
-    "Eingabe": re.compile(QUOTED),
-    "Höchstdauer": re.compile(r"0*[1-9][0-9]* s"),
+    "Erwartet": expectation,
+    "Eingabe": re.compile(QUOTED).fullmatch,
+    "Höchstdauer": seconds,
 }
+# R-14.2: der Anfang des Namens je Art
+LETTER = {"accepted": "a", "rejected": "n", "runtime": "l"}
 
 
 def header_problems(kind, text, sign):
     """Die Form des Testkopfs (R-14.3 bis R-14.5), wie `crescc test` und `cresc test` sie verlangen:
     die Kommentarzeilen am Anfang der Datei, jeder Schlüssel höchstens einmal."""
     values, problems = {}, []
-    for line in text.splitlines():
+    for line in text.split("\n"):
         if not line.startswith(sign):
             break
         line = line[len(sign):].strip()
@@ -405,7 +434,7 @@ def header_problems(kind, text, sign):
             problems.append("a runtime test needs either 'Erwartet: …' or one expectation for each mode")
         for key, value in values.items():
             form = RUNTIME_VALUE.get(key.split(" ")[0])
-            if form and not form.fullmatch(value):
+            if form and not form(value):
                 problems.append(f"'{key}' does not have the form of R-14.5: {value}")
     return problems
 
@@ -413,11 +442,15 @@ def header_problems(kind, text, sign):
 def check_unit(path, kind, sources, header, files):
     """Prüft einen Konformitätstest, soweit das ohne Implementierung geht."""
     problems, ambiguities = [], []
+    if kind not in LETTER:
+        problems.append("a test lies directly in accepted, rejected or runtime")
+    elif not re.fullmatch(rf"{LETTER[kind]}[0-9]{{2,}}_.+", path.name.removesuffix(".cres")):
+        problems.append(f"the name does not begin with '{LETTER[kind]}', at least two digits and '_' (R-14.2)")
     markers = [(f, n) for f in files
-               for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), start=1)
+               for n, line in enumerate(read_source(f).split("\n"), start=1)
                if MARKER.search(line)]
     for src in sources:
-        tree, collector = parse(src.read_text(encoding="utf-8"))
+        tree, collector = parse(read_source(src))
         ambiguities.extend(collector.ambiguities)
         if collector.errors:
             # Ein abgelehntes Programm darf einen Syntaxfehler haben, wenn der erste Fehler in der
@@ -430,7 +463,7 @@ def check_unit(path, kind, sources, header, files):
         problems.append(f"expected one 'FEHLER' marker, found {len(markers)}")
     if kind != "rejected" and markers:
         problems.append(f"test in '{kind}' contains a 'FEHLER' marker")
-    problems.extend(header_problems(kind, header.read_text(encoding="utf-8"), "#" if header.suffix == ".yaml" else "//"))
+    problems.extend(header_problems(kind, read_source(header), "#" if header.suffix == ".yaml" else "//"))
     return problems[:6], ambiguities
 
 
@@ -508,7 +541,7 @@ def main():
             symbols_list = [{"debug", "linux"}]
         for symbols in symbols_list:
             label = path.name + (f" [{'/'.join(sorted(symbols))}]" if len(symbols_list) > 1 else "")
-            tree, collector = parse(path.read_text(encoding="utf-8"), symbols)
+            tree, collector = parse(read_source(path), symbols)
             expect_ok = not ("bedingte" in path.name and symbols == {"release"})
             ok = not collector.errors
             if ok == expect_ok:

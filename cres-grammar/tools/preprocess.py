@@ -108,7 +108,9 @@ def preprocess(source: str, symbols: set[str]) -> str:
             continue
         directive = re.match(r"[A-Za-z]*", stripped[1:]).group(0)
         rest = stripped[1 + len(directive):]
-        rest = rest.split("//", 1)[0].strip(_BLANK)  # Zeilenkommentar nach einer Direktive
+        # Zeilenkommentare nach einer Direktive (R-11.23): Jeder endet mit der Zeile oder an einem
+        # einzelnen CR (Kapitel 2); was danach steht, gehört wieder zur Direktive
+        rest = re.sub(r"//[^\r]*", "", rest).strip(_BLANK)
         if directive == "if":
             outer = all_active()
             value = evaluate(rest, symbols, number)

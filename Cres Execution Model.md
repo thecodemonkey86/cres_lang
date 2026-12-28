@@ -15,11 +15,11 @@ All decisions are final (see “Cres Design Decisions”, Sections 1 and 25). Ev
 
 ## 1. Two modes, one language
 
-**R-12.1 (Modes).** A program is translated in **debug mode** or in **release mode**; without an option, debug mode applies. The mode decides about checks at run time (R-12.5) and about conditional compilation (R-11.24). The implementation that executes the program is independent of it (made precise on 24.12.2026): `crescc` translates it to a native program, the interpreter `cresi` runs it without a C compiler, and the interpreter in `cresc` serves as a cross-check. Every implementation knows both modes.
+**R-12.1 (Modes).** A program is translated in **debug mode** or in **release mode**; without an option, debug mode applies. The mode decides about checks at run time (R-12.5) and about conditional compilation (R-11.24). The implementation that executes the program is independent of it (made precise on 24.12.2026): `crescc` translates it to a native program, the interpreter `cresi` runs it without a C compiler, and the interpreter in `cresc` serves as a cross-check. A conforming implementation (R-1.5) knows both modes; one with only one mode conforms for that mode at most (R-14.7; made precise on 28.12.2026).
 
 **R-12.2 (Common path).** Both modes go through the same front end: conditional compilation, parsing, name resolution, type check, ownership check and null check. A program that is rejected in one mode is also rejected in the other, unless the difference lies in a branch that is active only in one mode (`#if debug`). How an implementation translates the checked program further is left to it; what is required is the same observable behavior (R-12.4, R-12.5; made precise on 24.12.2026).
 
-**R-12.3 (Reference).** The interpreter in Cres (since M21; since M32 the program `cresi`, which `crescc run --interp` also starts; before that the one in `cresc`, which remains as a cross-check) is the reference implementation. The code generator of `crescc` is tested against it; if the observable behavior differs (R-12.4) outside the allowed differences (R-12.5), the code generator is at fault.
+**R-12.3 (Reference).** The interpreter in Cres (since M21; since M32 the program `cresi`, which `crescc run --interp` also starts; before that the one in `cresc`, which remains as a cross-check) is the reference implementation. The code generator of `crescc` is tested against it. If only one behavior is allowed for a program, the code generator is at fault if the behavior of the compiled program differs observably (R-12.4) outside the allowed differences (R-12.5). With several threads, several behaviors may be allowed (R-12.6), and a run of the interpreter shows only one of them. Then the code generator is at fault only if the compiled program shows a behavior that is not allowed, that is, if something happens in an order that R-16.18 rules out. Another order of unordered outputs is not an error (made precise on 28.12.2026).
 
 ## 2. Observable behavior
 
@@ -33,7 +33,7 @@ A single call that writes to standard output or standard error, or reads from st
 
 Not observable are the running time, the memory use, the addresses of objects, and the order of operations that have none of the effects above.
 
-**R-12.5 (Allowed differences).** Debug and release mode must show the same observable behavior. They may differ only in these points:
+**R-12.5 (Allowed differences).** Debug and release mode must show the same observable behavior; if several are allowed (R-12.6), both modes allow the same ones (made precise on 28.12.2026). They may differ only in these points:
 
 | Point | Debug | Release | Rule |
 |---|---|---|---|
@@ -41,12 +41,12 @@ Not observable are the running time, the memory use, the addresses of objects, a
 | Shift width outside the range | program error | modulo the bit width | R-4.16 |
 | `cast` between integers outside the target range | program error | lower bits | R-4.9 |
 | `cast` from floating point outside the range, NaN | program error | saturation, NaN → 0 | R-4.10 |
-| Stack trace in messages | always | left to the implementation | R-9.16 |
+| Stack trace in messages | always, except in the cases of R-9.16 | left to the implementation | R-9.16 |
 | Stack overflow, lack of memory | program error | program error, but possibly at another place | R-12.10 |
 | Code in `#if debug` or `#if release` | active or inactive | the other way round | R-11.24 |
 | Missing C library or missing symbol | program error before `main` (`NativeError`) | error when building | R-15.12 |
 
-Because program errors cannot be caught (Chapter 9), none of these differences makes a program take different `catch` branches in the two modes.
+Program errors cannot be caught in any mode (Chapter 9, R-9.14). If one mode reports a program error and the other goes on calculating, the error therefore never chooses a `catch` branch. This restriction does not apply to conditionally compiled code (R-11.24): under `#if debug` and `#if release`, a program may throw different exceptions in each mode and so take different `catch` branches in the same `try` statement (made precise on 28.12.2026).
 
 What `Env::executablePath()` returns depends not on the mode but on the implementation: in an interpreted program the interpreter, in a compiled one the program itself (R-13.44; added on 24.12.2026).
 
@@ -67,7 +67,7 @@ On Windows the exit code is the whole `i32`. Linux and macOS pass on only its lo
 
 There is no function to end the program early (V-13.3). All output is written completely before the end; if that fails, the program ends with the program error `OutputError` (R-13.21), unless it already ends with an error (added on 24.12.2026).
 
-**R-12.10 (Resources).** A stack overflow and a lack of memory are program errors: the program ends with a message and exit code 2. After a stack overflow, cleanup is done as far as it is still possible; the call that cannot begin releases its arguments (R-9.11; added on 24.12.2026). If memory is lacking (`OutOfMemoryError`), the program ends at once and without cleanup, because that would need memory as well: no destructors, `catch` blocks and `finally` blocks run any more, what has already been output stays output, and the message has no stack trace. The same holds if a program asks for more than there is with a single call (`Fmt::padLeft("a", 4611686018427387904)`). A capacity is not a demand: with `reserve` (R-13.99), a channel (R-16.14) and a buffer (R-13.138), a program may name any number (made precise on 24.12.2026). Every implementation guarantees at least 10,000 nested method calls (V-12.2).
+**R-12.10 (Resources).** A stack overflow and a lack of memory are program errors: the program ends with a message and exit code 2. After a stack overflow, cleanup is done as far as it is still possible; the call that cannot begin releases its arguments (R-9.11; added on 24.12.2026). If memory is lacking (`OutOfMemoryError`), the program ends at once and without cleanup, because that would need memory as well: no destructors, `catch` blocks or `finally` blocks run any more in any thread, what has already been output stays output, and the message has no stack trace, not even in debug mode (R-9.16). The same holds if a program asks for more than there is with a single call (`Fmt::padLeft("a", 4611686018427387904)`). A capacity is not a demand: with `reserve` (R-13.99), a channel (R-16.14) and a buffer (R-13.138), a program may name any number (made precise on 24.12.2026). Every implementation guarantees at least 10,000 nested method calls (V-12.2).
 
 ## 4. Memory and threads
 
@@ -84,6 +84,7 @@ The runtime tests are in `conformance/ch12_execution/runtime/` and define the ex
 | R-12.5 overflow, shift width | `l01_overflow.cres`, `l12_constructor_argument_overflow.cres`; per type and operation `l13_overflow_ui8_add.cres` to `l43_overflow_f32_cast.cres` |
 | R-12.5 cast | `l02_cast.cres` |
 | R-12.5 cast at the limits of `i64` and `ui64` (24.12.2026) | `l47_cast_float_at_i64_limit.cres`, `l48_cast_float_at_ui64_limit.cres` |
+| R-12.5 conditionally compiled code chooses the `catch` branch (28.12.2026) | `l51_catch_chosen_by_conditional_code.cres` |
 | R-12.7 floating point | `l03_floating_point.cres`, `l46_product_and_sum_rounded_separately.cres` |
 | R-12.8 start | `l08_arguments.cres` |
 | R-12.9 exit codes | `l04_exit_code.cres`, `l05_exception_from_main.cres`, `l06_program_error.cres` |

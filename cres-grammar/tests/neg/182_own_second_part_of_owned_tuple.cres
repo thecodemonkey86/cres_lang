@@ -1,0 +1,2 @@
+// Name: own nur vor dem zweiten Teil eines übernommenen zerlegenden Parameters
+class T { void m() { f((own (i64 k, own B b)) => k); } }

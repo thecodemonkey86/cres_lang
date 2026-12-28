@@ -701,7 +701,10 @@ fn unary(op: U, v: Value) -> Result<Value, Fail> {
 
 fn binary(op: B, a: Value, b: Value) -> Result<Value, Fail> {
     if matches!(op, B::Eq | B::Ne | B::Lt | B::Gt | B::Le | B::Ge) {
-        let val = compare(&a, &b).map_or(Val::Unknown, |o| Val::Bool(match op {
+        // Zahlen vergleicht jeder Operator nach IEEE (R-4.17). In einem Tupel gilt das nur für `==`
+        // und `!=`; `<`, `<=`, `>` und `>=` folgen `compareTo` der Elemente (R-4.50)
+        let total = !matches!(op, B::Eq | B::Ne) && matches!(a.ty.core(), Ty::Tuple(_));
+        let val = compare(&a, &b, total).map_or(Val::Unknown, |o| Val::Bool(match op {
             B::Eq => o == Some(Ordering::Equal),
             B::Ne => o != Some(Ordering::Equal),
             B::Lt => o == Some(Ordering::Less),
@@ -775,8 +778,9 @@ fn float_op(op: B, t: P, x: f64, y: f64) -> Option<f64> {
 }
 
 /// Ordnung zweier Werte; `Some(None)`: nicht geordnet (NaN oder nur einer ist `null`), `None`: nicht
-/// bestimmt
-fn compare(a: &Value, b: &Value) -> Option<Option<Ordering>> {
+/// bestimmt. Mit `total` steht NaN hinter allen Zahlen, und zwei NaN sind gleich, wie bei `compareTo`
+/// (R-13.7)
+fn compare(a: &Value, b: &Value, total: bool) -> Option<Option<Ordering>> {
     if let (Val::Null, y) | (y, Val::Null) = (&a.val, &b.val) {
         return match y {
             Val::Unknown => None,
@@ -792,24 +796,20 @@ fn compare(a: &Value, b: &Value) -> Option<Option<Ordering>> {
             (Val::Str(x), Val::Str(y)) => Some(x.cmp(y)),
             (x, y) => {
                 let t = common_numeric(p, q)?;
-                as_float(x, t)?.partial_cmp(&as_float(y, t)?)
+                let (x, y) = (as_float(x, t)?, as_float(y, t)?);
+                x.partial_cmp(&y).or_else(|| total.then(|| x.is_nan().cmp(&y.is_nan())))
             }
         });
     }
-    if a.ty != b.ty {
+    // `shared` vor einem Enum ohne Daten oder einem kopierbaren Tupel ändert nichts (R-4.52)
+    if a.ty.core() != b.ty.core() {
         return None;
     }
     match (&a.val, &b.val) {
         (Val::Enum(x), Val::Enum(y)) => Some(Some(x.cmp(y))),
-        (Val::List(xs), Val::List(ys)) if matches!(a.ty, Ty::Tuple(_)) && xs.len() == ys.len() => {
+        (Val::List(xs), Val::List(ys)) if matches!(a.ty.core(), Ty::Tuple(_)) && xs.len() == ys.len() => {
             for (x, y) in xs.iter().zip(ys.iter()) {
-                if let (Val::Float(x), Val::Float(y)) = (&x.val, &y.val) {
-                    // `compareTo` ordnet NaN und -0 anders als `==` (R-13.7)
-                    if x.is_nan() || y.is_nan() || (*x == 0.0 && *y == 0.0) {
-                        return None;
-                    }
-                }
-                match compare(x, y)? {
+                match compare(x, y, total)? {
                     Some(Ordering::Equal) => {}
                     o => return Some(o),
                 }

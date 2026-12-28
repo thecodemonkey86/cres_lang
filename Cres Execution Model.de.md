@@ -15,11 +15,11 @@ Alle Festlegungen sind entschieden (siehe „Cres Designentscheidungen“, Absch
 
 ## 1. Zwei Modi, eine Sprache
 
-**R-12.1 (Modi).** Ein Programm wird im **Debugmodus** oder im **Releasemodus** übersetzt; ohne Angabe gilt der Debugmodus. Der Modus entscheidet über Prüfungen zur Laufzeit (R-12.5) und über bedingte Kompilierung (R-11.24). Davon unabhängig ist die Umsetzung, die das Programm ausführt (präzisiert am 24.12.2026): `crescc` übersetzt es in ein natives Programm, der Interpreter `cresi` führt es ohne C-Compiler aus, und der Interpreter in `cresc` dient als Gegenprobe. Jede Umsetzung kennt beide Modi.
+**R-12.1 (Modi).** Ein Programm wird im **Debugmodus** oder im **Releasemodus** übersetzt; ohne Angabe gilt der Debugmodus. Der Modus entscheidet über Prüfungen zur Laufzeit (R-12.5) und über bedingte Kompilierung (R-11.24). Davon unabhängig ist die Umsetzung, die das Programm ausführt (präzisiert am 24.12.2026): `crescc` übersetzt es in ein natives Programm, der Interpreter `cresi` führt es ohne C-Compiler aus, und der Interpreter in `cresc` dient als Gegenprobe. Eine konforme Umsetzung (R-1.5) kennt beide Modi; eine mit nur einem ist höchstens für diesen konform (R-14.7; präzisiert am 28.12.2026).
 
 **R-12.2 (Gemeinsamer Weg).** Beide Modi durchlaufen dasselbe Frontend: bedingte Kompilierung, Parsen, Namensauflösung, Typprüfung, Ownership- und Null-Prüfung. Ein Programm, das in einem Modus abgelehnt wird, wird auch im anderen abgelehnt, außer der Unterschied liegt in einem Zweig, der nur in einem Modus aktiv ist (`#if debug`). Wie eine Umsetzung das geprüfte Programm weiter übersetzt, ist ihr überlassen; verlangt ist dasselbe beobachtbare Verhalten (R-12.4, R-12.5; präzisiert am 24.12.2026).
 
-**R-12.3 (Referenz).** Der Interpreter in Cres (seit M21; seit M32 das Programm `cresi`, das auch `crescc run --interp` startet; davor der in `cresc`, der als Gegenprobe bleibt) ist die Referenzimplementierung. Der Codegenerator von `crescc` wird gegen ihn getestet; bei abweichendem beobachtbaren Verhalten (R-12.4) außerhalb der zulässigen Unterschiede (R-12.5) ist der Codegenerator fehlerhaft.
+**R-12.3 (Referenz).** Der Interpreter in Cres (seit M21; seit M32 das Programm `cresi`, das auch `crescc run --interp` startet; davor der in `cresc`, der als Gegenprobe bleibt) ist die Referenzimplementierung. Der Codegenerator von `crescc` wird gegen ihn getestet. Ist für ein Programm nur ein Verhalten erlaubt, ist der Codegenerator fehlerhaft, wenn das übersetzte Programm sich außerhalb der zulässigen Unterschiede (R-12.5) beobachtbar anders verhält (R-12.4). Mit mehreren Threads können mehrere Verhalten erlaubt sein (R-12.6), und ein Lauf des Interpreters zeigt nur eines davon. Dann ist der Codegenerator erst fehlerhaft, wenn das übersetzte Programm ein Verhalten zeigt, das nicht erlaubt ist, wenn also etwas in einer Reihenfolge geschieht, die R-16.18 ausschließt. Eine andere Reihenfolge ungeordneter Ausgaben ist kein Fehler (präzisiert am 28.12.2026).
 
 ## 2. Beobachtbares Verhalten
 
@@ -33,7 +33,7 @@ Ein einzelner Aufruf, der auf Standard- oder Fehlerausgabe schreibt oder von der
 
 Nicht beobachtbar sind Laufzeit, Speicherverbrauch, Adressen von Objekten und die Reihenfolge von Vorgängen, die keine der obigen Wirkungen haben.
 
-**R-12.5 (Zulässige Unterschiede).** Debug- und Releasemodus müssen dasselbe beobachtbare Verhalten zeigen. Unterscheiden dürfen sie sich nur in diesen Punkten:
+**R-12.5 (Zulässige Unterschiede).** Debug- und Releasemodus müssen dasselbe beobachtbare Verhalten zeigen; sind mehrere erlaubt (R-12.6), erlauben beide Modi dieselben (präzisiert am 28.12.2026). Unterscheiden dürfen sie sich nur in diesen Punkten:
 
 | Punkt | Debug | Release | Regel |
 |---|---|---|---|
@@ -41,12 +41,12 @@ Nicht beobachtbar sind Laufzeit, Speicherverbrauch, Adressen von Objekten und di
 | Schiebeweite außerhalb des Bereichs | Programmfehler | modulo Bitbreite | R-4.16 |
 | `cast` zwischen Ganzzahlen außerhalb des Zielbereichs | Programmfehler | untere Bits | R-4.9 |
 | `cast` von Gleitkomma außerhalb des Bereichs, NaN | Programmfehler | Sättigung, NaN → 0 | R-4.10 |
-| Stacktrace in Meldungen | immer | der Implementierung überlassen | R-9.16 |
+| Stacktrace in Meldungen | immer, außer in den Fällen aus R-9.16 | der Implementierung überlassen | R-9.16 |
 | Stacküberlauf, Speichermangel | Programmfehler | Programmfehler, aber an anderer Stelle möglich | R-12.10 |
 | Code in `#if debug` bzw. `#if release` | aktiv bzw. inaktiv | umgekehrt | R-11.24 |
 | Fehlende C-Bibliothek oder fehlendes Symbol | Programmfehler vor `main` (`NativeError`) | Fehler beim Bauen | R-15.12 |
 
-Weil Programmfehler nicht gefangen werden können (Kapitel 9), führt keiner dieser Unterschiede dazu, dass ein Programm in beiden Modi verschiedene `catch`-Zweige nimmt.
+Programmfehler lassen sich in keinem Modus fangen (Kapitel 9, R-9.14). Meldet ein Modus einen Programmfehler und rechnet der andere weiter, wählt der Fehler deshalb nie einen `catch`-Zweig. Für bedingt übersetzten Code (R-11.24) gilt diese Einschränkung nicht: Unter `#if debug` und `#if release` darf ein Programm je Modus verschiedene Exceptions werfen und so in derselben `try`-Anweisung verschiedene `catch`-Zweige nehmen (präzisiert am 28.12.2026).
 
 Nicht vom Modus, sondern von der Umsetzung hängt ab, was `Env::executablePath()` liefert: in einem interpretierten Programm den Interpreter, in einem übersetzten das Programm selbst (R-13.44; ergänzt am 24.12.2026).
 
@@ -67,7 +67,7 @@ Unter Windows ist der Exit-Code der ganze `i32`. Linux und macOS geben nur seine
 
 Eine Funktion zum vorzeitigen Beenden gibt es nicht (V-13.3). Ausgaben werden vor dem Ende vollständig geschrieben; gelingt das nicht, endet das Programm mit dem Programmfehler `OutputError` (R-13.21), wenn es nicht schon mit einem Fehler endet (ergänzt am 24.12.2026).
 
-**R-12.10 (Ressourcen).** Ein Stacküberlauf und fehlender Speicher sind Programmfehler: Das Programm endet mit einer Meldung und Exit-Code 2. Nach einem Stacküberlauf wird aufgeräumt, soweit es noch möglich ist; der Aufruf, der nicht beginnen kann, gibt seine Argumente frei (R-9.11; ergänzt am 24.12.2026). Fehlt Speicher (`OutOfMemoryError`), endet es sofort und ohne aufzuräumen, denn auch das brauchte Speicher: Es laufen keine Destruktoren, `catch`- und `finally`-Blöcke mehr, was schon ausgegeben ist, bleibt ausgegeben, und die Meldung hat keinen Stacktrace. Das gilt genauso, wenn ein Programm mit einem einzigen Aufruf mehr verlangt, als es gibt (`Fmt::padLeft("a", 4611686018427387904)`). Eine Kapazität ist kein Bedarf: Mit `reserve` (R-13.99), einem Kanal (R-16.14) und einem Puffer (R-13.138) darf ein Programm jede nennen (präzisiert am 24.12.2026). Jede Implementierung garantiert mindestens 10 000 verschachtelte Methodenaufrufe (V-12.2).
+**R-12.10 (Ressourcen).** Ein Stacküberlauf und fehlender Speicher sind Programmfehler: Das Programm endet mit einer Meldung und Exit-Code 2. Nach einem Stacküberlauf wird aufgeräumt, soweit es noch möglich ist; der Aufruf, der nicht beginnen kann, gibt seine Argumente frei (R-9.11; ergänzt am 24.12.2026). Fehlt Speicher (`OutOfMemoryError`), endet es sofort und ohne aufzuräumen, denn auch das brauchte Speicher: In keinem Thread laufen noch Destruktoren, `catch`- oder `finally`-Blöcke, was schon ausgegeben ist, bleibt ausgegeben, und die Meldung hat auch im Debugmodus keinen Stacktrace (R-9.16). Das gilt genauso, wenn ein Programm mit einem einzigen Aufruf mehr verlangt, als es gibt (`Fmt::padLeft("a", 4611686018427387904)`). Eine Kapazität ist kein Bedarf: Mit `reserve` (R-13.99), einem Kanal (R-16.14) und einem Puffer (R-13.138) darf ein Programm jede nennen (präzisiert am 24.12.2026). Jede Implementierung garantiert mindestens 10 000 verschachtelte Methodenaufrufe (V-12.2).
 
 ## 4. Speicher und Threads
 
@@ -84,6 +84,7 @@ Die Laufzeittests liegen in `conformance/ch12_execution/runtime/` und legen das 
 | R-12.5 Überlauf, Schiebeweite | `l01_overflow.cres`, `l12_constructor_argument_overflow.cres`; je Typ und Operation `l13_overflow_ui8_add.cres` bis `l43_overflow_f32_cast.cres` |
 | R-12.5 cast | `l02_cast.cres` |
 | R-12.5 cast am Rand von `i64` und `ui64` (24.12.2026) | `l47_cast_float_at_i64_limit.cres`, `l48_cast_float_at_ui64_limit.cres` |
+| R-12.5 bedingt übersetzter Code wählt den `catch`-Zweig (28.12.2026) | `l51_catch_chosen_by_conditional_code.cres` |
 | R-12.7 Gleitkomma | `l03_floating_point.cres`, `l46_product_and_sum_rounded_separately.cres` |
 | R-12.8 Start | `l08_arguments.cres` |
 | R-12.9 Exit-Codes | `l04_exit_code.cres`, `l05_exception_from_main.cres`, `l06_program_error.cres` |

@@ -904,6 +904,7 @@ private:
     static const string NO_OWN_REF = "own is not allowed after ref: a borrow does not own the value";
     static const string NO_OWN_LOOP = "own is not allowed before a loop variable: the loop keeps the element";
     static const string NO_OWN_PART = "own is not allowed before a part of a borrowed tuple: write it before the parentheses";
+    static const string NO_OWN_OWNED_PART = "own is not allowed before a part of an owned tuple: own before the parentheses covers every part";
 
     // own steht nur, wo ein Wert besessen wird (Grammatik: unownedType). here: Dies ist eine Stelle
     // ohne own; der Typ steht noch bevor.
@@ -1746,6 +1747,11 @@ private:
             throw failure("','");
         }
         expectP(Sym::RParen);
+        for (Node t : tys) {
+            if (t.text == "own") {
+                ownFailure(t.line, t.col, isOwn ? NO_OWN_OWNED_PART : NO_OWN_PART);
+            }
+        }
         string pn = (isMut ? "$lpm_" : "$lp_") + l.toString() + "_" + c.toString();
         Node pty = new Node("type", isOwn ? "own" : "", l, c);
         pty.add(tu);
@@ -1770,9 +1776,6 @@ private:
         for (i64 i = 0; i < ids.length; i++) {
             Node t = replace(mut tys[i], new Node("null", "", 0, 0));
             Node idn = replace(mut ids[i], new Node("null", "", 0, 0));
-            if (t.text == "own") {
-                ownFailure(t.line, t.col, NO_OWN_PART);
-            }
             bool prim = t.text == "" && t.kids.length == 1 && t.kids[0].kind == "prim";
             Node d = new Node(prim ? "local" : "ref", prim ? "const" : "", t.line, t.col);
             Node mem = new Node("member", "", idn.line, idn.col);

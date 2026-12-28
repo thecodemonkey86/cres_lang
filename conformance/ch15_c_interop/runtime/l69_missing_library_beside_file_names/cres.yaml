@@ -1,0 +1,16 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.12, R-15.21
+# Erwartet (debug): Exit-Code 2; Fehlerausgabe enthält "NativeError"
+# Erwartet (release): Fehler beim Bauen
+# Zwei Bibliotheken fehlen. Die mit files hält den Releasemodus nicht auf, die andere meldet er beim
+# Bauen; dass er die erste erst beim Start sucht, ändert daran nichts.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativeLibraries:
+  - name: tl_gone
+    files: [tl_gone.dll]

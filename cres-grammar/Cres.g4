@@ -288,13 +288,11 @@ primary
 tupleExpr       : '(' expression (',' expression)+ ')' ;
 arrayLiteral    : '[' (expression (',' expression)*)? ']' ;
 lambda          : OWN? '(' lambdaParamList? ')' '=>' (expression | block) ;
-// M50 (R-10.19): ein Parameter darf ein Tupel zerlegen: ((T₁ a, T₂ b)) => …, mit own übernommen
+// M50 (R-10.19): ein Parameter darf ein Tupel zerlegen: ((T₁ a, T₂ b)) => …, mit own vor der
+// Klammer übernommen, nie mit own vor einem Teil
 lambdaParamList : lambdaParam (',' lambdaParam)* ;
 lambdaParam     : param | partsParam ;
-partsParam
-    : OWN '(' type identifier (',' type identifier)+ ')'
-    | MUT? '(' unownedType identifier (',' unownedType identifier)+ ')'
-    ;
+partsParam      : (OWN | MUT)? '(' unownedType identifier (',' unownedType identifier)+ ')' ;
 objectCreation  : NEW typeName '(' argList? ')' ;
 castExpr        : CAST '<' unownedType '>' '(' expression ')' ;
 // Explizite Kopie: liefert ein neues Objekt mit eindeutigem Besitz.

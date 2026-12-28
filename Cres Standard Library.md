@@ -142,7 +142,7 @@ The mixin implements the following methods in cursor order. The callback borrows
 | `n.toString()` | decimal representation; for floating point the shortest one that gives exactly `n` when it is read back (below) |
 | `N::parse(string s)` | reads a number written like a literal (Chapter 2), without the separator `_`; throws `FormatException` if `s` is not a valid number or does not fit into `N` |
 | `N::tryParse(string s)` | like `parse`, but returns `N?` (`null` instead of an exception) |
-| `n.abs()`, `a.min(b)`, `a.max(b)` | absolute value, minimum, maximum; `abs` of `N::MIN` is an overflow (Chapter 4, R-4.14) |
+| `n.abs()`, `a.min(b)`, `a.max(b)` | absolute value, minimum, maximum; for `i8`, `i16`, `i32` and `i64`, the absolute value of `N::MIN` does not fit in `N`, and `abs` is an overflow there (Chapter 4, R-4.14). For the unsigned types it is 0, for floating point `N::MAX` (made precise on 28.12.2026) |
 
 `parse` reads the whole text, without white space: an optional `-` (no `+`), then for integer types decimal digits or `0x` and hexadecimal digits; for floating point types also a floating point literal (digits, point, digits, optional exponent) and the texts `NaN`, `Infinity` and `-Infinity` that `toString` produces. A NUL character is never part of a number. Floating point text is read with exact rounding (IEEE 754): to the nearest representable number, exactly in the middle between two of them to the one with the even mantissa, directly in `N` and with every digit, however long the text is (made precise on 24.12.2026); a value that is not finite in `N` (`f32::parse("1.0e39")`) does not fit. The message of the `FormatException` contains the whole text `s`.
 
@@ -154,7 +154,7 @@ For floating point types, `a.min(b)` and `a.max(b)` are NaN as soon as one of th
 
 For every integer type `N` (`i8`, `i16`, `i32`, `i64` and `ui8`, `ui16`, `ui32`, `ui64`) there are also the instance methods `N? tryAdd(N b)`, `N? trySub(N b)` and `N? tryMul(N b)`. They compute the mathematical sum, difference or product of receiver and argument. If the result is in the closed range from `N::MIN` to `N::MAX`, they return this value, otherwise `null`. This holds in debug and release alike, also for a negative difference of an unsigned type.
 
-**R-13.12 (char).** `c.isLetter()`, `c.isDigit()`, `c.isWhitespace()`, `c.isUpper()`, `c.isLower()` by the properties `Alphabetic`, Nd (decimal digits), `White_Space`, `Uppercase` and `Lowercase` of Unicode 16.0; `c.toUpper()`, `c.toLower()`; `c.toString()`. `toUpper` and `toLower` return one character again, by the simple mapping of Unicode: if the upper case consists of several characters, the character stays as it is (`'ß'.toUpper()` is `'ß'`); the methods of `string` use the full mapping (R-13.13; changed on 24.12.2026). `bool` also has `b.toString()`: `"true"` or `"false"` (M44).
+**R-13.12 (char).** `c.isLetter()`, `c.isDigit()`, `c.isWhitespace()`, `c.isUpper()`, `c.isLower()` by the properties `Alphabetic`, Nd (decimal digits), `White_Space`, `Uppercase` and `Lowercase` of Unicode 16.0; `c.toUpper()`, `c.toLower()`; `c.toString()`. `toUpper` and `toLower` return one character again, by the simple mapping of Unicode. It also applies to a character whose full mapping consists of several: `'\u{1F80}'.toUpper()` is `'\u{1F88}'`. Only a character without a simple mapping stays as it is (`'ß'.toUpper()` is `'ß'`). The methods of `string` use the full mapping (R-13.13): `"\u{1F80}".toUpper()` is `"\u{1F08}\u{399}"`, `"ß".toUpper()` is `"SS"` (changed on 24.12.2026, made precise on 28.12.2026). `bool` also has `b.toString()`: `"true"` or `"false"` (M44).
 
 **R-13.13 (string).** Besides `length`, `s[i]`, `byteLength` and `byteAt` (Chapter 4, R-4.19):
 
@@ -205,7 +205,7 @@ A class can derive from `StringBuilder`, and also from `Map` and `Set` (R-13.17,
 | Function | Result |
 |---|---|
 | `Fmt::padLeft(string s, i64 width)`, `Fmt::padRight(…)` | padded with spaces to `width` characters; a text that is already that long stays unchanged, also with a negative `width` |
-| `Fmt::hex(i64 n)`, `Fmt::hex(ui32 n)`, `Fmt::hex(ui64 n)` | hexadecimal, without prefix, negative values in two's complement with 64 bits. A literal from 0 on, `ui8`, `ui16` and `ui32` take the version for `ui32` (R-7.17; added on 24.12.2026): `Fmt::hex(255)` is `"ff"` |
+| `Fmt::hex(i64 n)`, `Fmt::hex(ui32 n)`, `Fmt::hex(ui64 n)` | hexadecimal, without prefix, negative values in two's complement with 64 bits. Values of the types `ui8`, `ui16` and `ui32` take the version for `ui32` (R-7.17; added on 24.12.2026). For a literal, its value decides (R-4.7; made precise on 28.12.2026): from 0 to 2147483647 the version for `ui32`, above that up to 9223372036854775807 and for negative ones the version for `i64`, beyond that the one for `ui64`. `Fmt::hex(255)` is `"ff"` |
 | `Fmt::fixed(f64 x, i32 digits)` | floating point with exactly `digits` decimal places, without an upper limit; with 0 there is no point. The exact value of `x` is rounded, a value in the middle to the even digit: `Fmt::fixed(0.125, 2)` is `"0.12"`. The sign stays, also before zero (`"-0.00"`); infinite values and NaN are written as by `toString`. A negative `digits` throws an `ArgumentException` (made precise on 24.12.2026) |
 | `Fmt::padZero(string digits, i64 width)` | padded on the left with zeros to `width` characters, after a leading `-` or `+`; a text that does not then start with a digit (`NaN`, `Infinity`) is padded with spaces (M44) |
 | `Fmt::forceSign(string digits)` | `+` before a text that does not start with `-`; `NaN` stays unchanged (M44) |
@@ -318,7 +318,7 @@ The static methods `join`, `fileName`, `extension` and `parent` work the same on
 
 | Method | Result |
 |---|---|
-| `Path::join(a, b)` | `a`, `/` and `b`; the `/` is omitted if `a` is empty or already ends with a separator. `b` is always appended, also an absolute one: `join("a", "/b")` is `"a//b"`. With an empty `b` the result ends with `/` |
+| `Path::join(a, b)` | `a`, `/` and `b`; the `/` is omitted if `a` is empty or already ends with a separator. `b` is always appended, also an absolute one: `join("a", "/b")` is `"a//b"`. If only `b` is empty, the result ends with `/`: `join("a", "")` is `"a/"`, but `join("", "")` is `""` (made precise on 28.12.2026) |
 | `Path::fileName(p)` | the part after the last separator, hence `""` if `p` ends with a separator |
 | `Path::extension(p)` | the part of `fileName(p)` after its last dot: `"gz"` for `a.tar.gz`. It is `""` if there is no dot, if the dot is at the end or if the only one is at the beginning (`.bashrc`) |
 | `Path::parent(p)` | the part before the last separator: `"a"` for `a/b` and `"a/b"` for `a/b/`; `""` if `p` has no separator. A root keeps its separator and is its own parent path: `/a` gives `/`, `C:/Windows` gives `C:/`, `//server/share/a` gives `//server/share/` |
@@ -533,7 +533,7 @@ public:
 
 The rounding functions return exact integer values. For all of them: NaN stays NaN, ±∞ stays ±∞, and ±0 stays ±0 (the sign of zero is preserved). A negative value that is rounded to zero gives −0 (`Math::ceil(-0.5)`), as in IEEE 754 (made precise on 24.12.2026).
 
-**R-13.29 (clamp).** `clamp(x, lo, hi)` limits x to the interval `[lo, hi]`: less than lo → lo, greater than hi → hi, otherwise x. `lo <= hi` is required; `lo > hi` is a program error (`FailError`). If x is NaN, the result stays NaN.
+**R-13.29 (clamp).** `clamp(x, lo, hi)` limits x to the interval `[lo, hi]`: less than lo → lo, greater than hi → hi, otherwise x. `lo <= hi` is required; otherwise the call is a program error (`FailError`), so also if `lo` or `hi` is NaN (made precise on 28.12.2026). If only x is NaN, the result is NaN.
 
 **R-13.37 (Transcendental functions).** `Math::pow(f64 x, f64 y)`, `Math::exp(f64 x)`, `Math::log(f64 x)` (natural logarithm), `Math::sin(f64 x)`, `Math::cos(f64 x)` and `Math::tan(f64 x)` are built in; the results depend on the platform and are not bit-identical, but deterministic within one platform; both modes compute the same.
 
@@ -1316,7 +1316,7 @@ A section of a vector is written with the range syntax `v[a..b]` of chapter 4; t
 | `popCount()`, `leadingZeros()`, `trailingZeros()` | `i32` | Set bits, zero bits above the highest and below the lowest set bit, in the width of the type; for 0 the last two yield the width |
 | `sign()` | `N` | −1, 0 or 1 |
 
-`radix` lies between 2 and 36; any other value throws an `ArgumentException` (V-13.76). `char` receives `digitValue(i32 radix)` (`i32?`): the value of the character as a digit in base `radix`, `null` if it is none. `Fmt::padLeft` and `Fmt::padRight` receive an overload with a third parameter `char fill`. `Math` receives `powInt(i64 x, i64 exponent)` (overflow by R-4.14; `powInt(0, 0)` is 1; a negative exponent is a `FailError`) and `gcd(i64 a, i64 b)` (never negative; `gcd(0, 0)` is 0; the only result outside `i64` is 2⁶³, for `gcd(i64::MIN, 0)`, `gcd(0, i64::MIN)` and `gcd(i64::MIN, i64::MIN)`, an overflow as with `abs`, R-4.14) (V-13.77). The sign rules of `parse(s)` apply to `parse(s, radix)`.
+`radix` lies between 2 and 36; any other value throws an `ArgumentException` (V-13.76). `char` receives `digitValue(i32 radix)` (`i32?`): the value of the character as a digit in base `radix`, `null` if it is none. `Fmt::padLeft` and `Fmt::padRight` receive an overload with a third parameter `char fill`. `Math` receives `powInt(i64 x, i64 exponent)` (overflow by R-4.14; `powInt(0, 0)` is 1; a negative exponent is a `FailError`) and `gcd(i64 a, i64 b)` (V-13.77): the result is never negative if it fits in `i64`, and `gcd(0, 0)` is 0. Only 2⁶³ does not fit, for `gcd(i64::MIN, 0)`, `gcd(0, i64::MIN)` and `gcd(i64::MIN, i64::MIN)`. This is an overflow as with `abs` (R-4.14): an `OverflowError` in debug mode, and in release mode the result is −2⁶³ (made precise on 28.12.2026). The sign rules of `parse(s)` apply to `parse(s, radix)`.
 
 **R-13.102 (Map and Set).** `Map` and `Set` receive `isEmpty()` (V-13.75).
 

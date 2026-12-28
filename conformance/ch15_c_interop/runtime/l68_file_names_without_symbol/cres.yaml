@@ -1,0 +1,19 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.21, R-15.12
+# Erwartet: Exit-Code 2; Fehlerausgabe enthält "tl_does_not_exist"
+# Die Datei aus files gibt es, aber ein deklariertes Symbol fehlt darin: Auch das zeigt sich in beiden
+# Modi erst beim Start, vor main.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build
+nativeLibraries:
+  - name: tl_alias
+    filesWindows: [crestest.dll]
+    filesLinux: [libcrestest.so]
+    filesMacos: [libcrestest.dylib]

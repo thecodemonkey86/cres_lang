@@ -231,6 +231,22 @@ private:
         return n;
     }
 
+    // Ohne die Zeilenkommentare hinter einer Direktive (R-11.23). Ein Kommentar endet mit der Zeile oder
+    // an einem einzelnen CR (Kapitel 2); was danach steht, gehört wieder zur Direktive.
+    static string withoutComments(string s) {
+        string out = "";
+        string rest = s;
+        i64? comment = rest.indexOf("//");
+        while (comment != null) {
+            out = out + rest.substring(0, comment);
+            rest = rest.substring(comment, rest.length);
+            i64 end = rest.indexOf("\r") ?? rest.length;
+            rest = rest.substring(end, rest.length);
+            comment = rest.indexOf("//");
+        }
+        return out + rest;
+    }
+
     // Hinter #else und #endif steht höchstens ein Zeilenkommentar (R-11.23)
     static void noRest(string directive, string rest, i32 line) {
         if (rest.length > 0) {
@@ -255,6 +271,18 @@ private:
     }
 
 public:
+    // Enthält source eine Direktive? Ohne eine bleibt der Text in jedem Modus derselbe
+    static bool hasDirective(string source) {
+        if (source.contains("#")) {
+            for (string line : source.split("\n")) {
+                if (isDirective(line)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     // Wendet die Direktiven mit den gesetzten Symbolen an (R-11.24); wirft DirectiveError.
     static string run(string source, Set<string> symbols) {
         string[] out = [];
@@ -276,13 +304,7 @@ public:
             string body = stripped.substring(1, stripped.length);
             i64 nameLen = nameLength(body);
             string directive = body.substring(0, nameLen);
-            string rest = body.substring(nameLen, body.length);
-            // Zeilenkommentar nach einer Direktive (R-11.23)
-            i64? comment = rest.indexOf("//");
-            if (comment != null) {
-                rest = rest.substring(0, comment);
-            }
-            rest = strip(rest);
+            string rest = strip(withoutComments(body.substring(nameLen, body.length)));
             if (directive == "if") {
                 bool outer = allActive(stack);
                 bool value = evaluate(rest, symbols, number);

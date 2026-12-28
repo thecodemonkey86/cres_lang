@@ -49,9 +49,10 @@ public:
         return t;
     }
 
-    // Begrenzt x auf [lo, hi]; lo <= hi wird verlangt, sonst Programmfehler.
+    // Begrenzt x auf [lo, hi]; lo <= hi wird verlangt, sonst Programmfehler, auch wenn eine
+    // Grenze NaN ist (R-13.29).
     static f64 clamp(f64 x, f64 lo, f64 hi) {
-        if (lo > hi) { fail("clamp requires lo <= hi"); }
+        if (!(lo <= hi)) { fail("clamp requires lo <= hi"); }
         if (x < lo) { return lo; }
         if (x > hi) { return hi; }
         return x;
@@ -72,7 +73,8 @@ public:
         return result;
     }
 
-    // Größter gemeinsamer Teiler, nie negativ; gcd(0, 0) ist 0.
+    // Größter gemeinsamer Teiler; gcd(0, 0) ist 0. Nie negativ, solange das Ergebnis in i64 passt: 2⁶³
+    // (nur aus i64::MIN und 0) läuft über wie bei abs (R-13.101).
     static i64 gcd(i64 a, i64 b) {
         i64 x = a;
         i64 y = b;

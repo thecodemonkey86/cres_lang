@@ -6,9 +6,9 @@
 // Ein abgelehnter Test ist bestanden, wenn sein Fehler in der markierten Zeile liegt und die
 // erste Regel aus dem Testkopf nennt, als Hauptregel oder als Begründung; mehrere Fehler oder
 // einen Syntaxfehler muss der Kopf ankündigen. Ein akzeptierter Test ist bestanden, wenn es
-// keine Fehler gibt und Warnungen genau in den mit `WARNUNG` markierten Zeilen. Ein Test, dessen
-// Kopf oder Marken nicht die Form aus R-14.3 bis R-14.5 haben, ist nicht bestanden: Sonst
-// prüfte er womöglich nichts, ohne dass es jemand merkt.
+// keine Fehler gibt und Warnungen genau in den mit `WARNUNG` markierten Zeilen. Beides gilt im Debug-
+// und im Releasemodus (R-14.7). Ein Test, dessen Name, Kopf oder Marken nicht die Form aus R-14.2 bis
+// R-14.5 haben, ist nicht bestanden: Sonst prüfte er womöglich nichts, ohne dass es jemand merkt.
 package compiler.driver;
 
 using cres.core.Exception;
@@ -30,6 +30,7 @@ using cres.time.Instant;
 using compiler.project.Workspace;
 using compiler.project.Home;
 using compiler.project.Diag;
+using compiler.project.Diags;
 using compiler.sema.Program;
 using compiler.sema.Checker;
 using compiler.sema.StepWatch;
@@ -452,6 +453,18 @@ private:
         return (lower.endsWith(".cres") && !name.endsWith(".cres")) || (lower == "cres.yaml" && name != "cres.yaml");
     }
 
+    // Beginnt name mit prefix, mindestens zwei Ziffern und _, und folgt darauf noch etwas?
+    static bool numbered(string name, string prefix) {
+        if (!name.startsWith(prefix)) {
+            return false;
+        }
+        i64 end = prefix.length;
+        while (end < name.length && name[end] >= '0' && name[end] <= '9') {
+            end++;
+        }
+        return end >= prefix.length + 2 && end + 1 < name.length && name[end] == '_';
+    }
+
     static Unit[] units(string root) {
         string[] all = [];
         walk(root, mut all);
@@ -631,7 +644,8 @@ private:
     static own Expect parseExpect(string spec) {
         Expect e = new Expect();
         e.given = true;
-        for (string part : expectParts(spec)) {
+        string[] parts = expectParts(spec);
+        for (string part : parts) {
             bool known = false;
             if (part.startsWith("Ausgabe ")) {
                 string? text = unquote(part.substring(8, part.length));
@@ -649,6 +663,9 @@ private:
                     known = true;
                 }
             } else if (part == "Fehler beim Bauen") {
+                if (parts.length > 1) {
+                    throw new Malformed("'Fehler beim Bauen' must stand alone in 'Erwartet'");
+                }
                 e.buildError = true;
                 known = true;
             }
@@ -666,6 +683,11 @@ private:
         }
         if (!isTestKind(u.kind)) {
             throw new Malformed("A test lies directly in accepted, rejected or runtime");
+        }
+        // R-14.2, nur in den Kapiteln chNN_topic der Suite: Ein anderes Projekt benennt seine Tests frei
+        string letter = u.kind == "accepted" ? "a" : u.kind == "rejected" ? "n" : "l";
+        if (numbered(parentName(Path::parent(u.path)), "ch") && !numbered(Text::removeSuffix(Path::fileName(u.path), ".cres"), letter)) {
+            throw new Malformed("The name of a test in " + u.kind + " begins with '" + letter + "', at least two digits and '_', such as " + letter + "05_name");
         }
         Header h = new Header();
         string sign = Path::extension(u.header) == "yaml" ? "#" : "//";
@@ -727,9 +749,9 @@ private:
                 h.input = text;
             } else if (key == "Höchstdauer") {
                 string number = value.endsWith(" s") ? value.substring(0, value.length - 2) : "";
-                h.limit = allDigits(number) && number.length < 10 ? i64::tryParse(number) ?? 0 : 0;
-                if (h.limit == 0) {
-                    throw new Malformed("'Höchstdauer' must be a whole number of seconds from 1, such as 10 s");
+                h.limit = allDigits(number) ? i64::tryParse(number) ?? 0 : 0;
+                if (h.limit < 1 || h.limit > i32::MAX) {
+                    throw new Malformed("'Höchstdauer' must be a whole number of seconds from 1 to 2147483647, such as 10 s");
                 }
             }
         }
@@ -776,15 +798,38 @@ private:
         return false;
     }
 
-    own Outcome judge(Unit u, Header h) {
-        Workspace ws = Workspace::load(u.path, tc.stdDir, false);
+    // Alle Meldungen zu einem geladenen Programm, auch Warnungen
+    static Diag[] diagnostics(Workspace ws) {
         Types tys_p = new Types();
         Program p = Program::build(ws, mut tys_p);
         Checker c = new Checker(p, tys_p);
         c.run(ws);
+        return replace(mut c.p.diags, []);
+    }
+
+    // R-14.7: dasselbe Urteil in beiden Modi. Ohne Direktiven und ohne symbols in cres.yaml (R-11.24)
+    // ist es zweimal dasselbe Programm; dann genügt ein Durchgang.
+    own Outcome judge(Unit u, Header h) {
+        bool both = false;
+        for (i64 mode = 0; mode == 0 || (mode == 1 && both); mode++) {
+            Workspace ws = Workspace::load(u.path, tc.stdDir, mode == 1);
+            both = ws.byMode;
+            // ob sich ein Laufzeittest wie erwartet nicht bauen lässt, prüft runRuntime
+            if (u.kind == "runtime" && h.expect[mode].buildError) {
+                continue;
+            }
+            Outcome o = verdict(u, h, diagnostics(ws));
+            if (o.kind != 0) {
+                return new Outcome(o.kind, (!both ? "" : mode == 0 ? "debug: " : "release: ") + o.why);
+            }
+        }
+        return new Outcome(0, "");
+    }
+
+    static own Outcome verdict(Unit u, Header h, Diag[] diags) {
         string errors = "";
         i64 errorCount = 0;
-        for (Diag d : c.p.diags) {
+        for (Diag d : diags) {
             if (!d.warning) {
                 errors = errors + (errorCount > 0 ? "\n         " : "") + show(d);
                 errorCount++;
@@ -797,7 +842,7 @@ private:
             // R-14.7: genau die markierten Warnungen und keine weiteren
             Marker[] marks = markers(u.files[0..], "WARNUNG");
             string unexpected = "";
-            for (Diag d : c.p.diags) {
+            for (Diag d : diags) {
                 if (d.warning && !marked(marks[0..], d)) {
                     unexpected = unexpected + (unexpected.length > 0 ? "\n         " : "") + show(d);
                 }
@@ -807,7 +852,7 @@ private:
             }
             for (Marker m : marks) {
                 bool found = false;
-                for (Diag d : c.p.diags) {
+                for (Diag d : diags) {
                     if (d.warning && Path::absolute(d.file) == m.file && d.line == m.line) {
                         found = true;
                     }
@@ -824,7 +869,7 @@ private:
         }
         bool syntax = false;
         bool ruleOk = false;
-        for (Diag d : c.p.diags) {
+        for (Diag d : diags) {
             if (d.warning) {
                 continue;
             }
@@ -864,9 +909,9 @@ private:
             bool buildError = e.buildError;
             string[] runArgs = [];
             if (interp) {
-                // Der Interpreter prüft das Programm selbst; ein Fehler beim Bauen im
-                // Releasemodus (R-15.12) hat dort keine Entsprechung.
-                if (buildError) {
+                // Fehler der Prüfung verhindern den Bau wie im nativen Lauf; fehlende Bibliotheken und
+                // Symbole (R-15.12) meldet cresi statt des Binders, bevor es das Programm startet
+                if (buildError && Diags::failed(diagnostics(Workspace::load(u.path, tc.stdDir, mode == 1)))) {
                     continue;
                 }
                 if (work.length == 0) {
@@ -890,6 +935,9 @@ private:
                         Workspace nws = Workspace::load(u.path, tc.stdDir, mode == 1);
                         (string[] ni, string[] nm) = tc.prepareNative(nws, true, mut cache, work);
                     } catch (ToolchainError x) {
+                        if (buildError) {
+                            continue;
+                        }
                         return new Outcome(1, name + ": " + x.message);
                     }
                 }
@@ -906,9 +954,7 @@ private:
                 runArgs.push(a);
             }
             try {
-                if (interp) {
-                    buildError = false;
-                } else {
+                if (!interp) {
                     string ready = prebuilt.length > 0 && current >= 0 ? Path::join(Path::join(prebuilt, current.toString() + "-" + name), tc.exeName("test")) : "";
                     string? built = ready.length > 0 && File::exists(ready) ? ready : build(u.path, mode == 1);
                     if (built == null) {
@@ -925,7 +971,7 @@ private:
                 }
                 return new Outcome(1, name + ": " + x.message);
             }
-            if (buildError) {
+            if (buildError && !interp) {
                 return new Outcome(1, name + ": expected a build error");
             }
             for (i64 round = 0; round < rounds; round++) {
@@ -938,6 +984,13 @@ private:
                 ProcessResult o = Process::run(exe, runArgs, h.input, dir);
                 i64 took = started.elapsed().nanos();
                 Toolchain::removeWork(dir);
+                if (buildError) {
+                    // hier lief cresi: Mit einem anderen Ende hat es das Programm gestartet
+                    if (o.exitCode == 1 && o.output.startsWith("error ") && o.output.contains(" [R-15.12] ")) {
+                        break;
+                    }
+                    return new Outcome(1, name + ": expected a build error");
+                }
                 string problems = "";
                 if (h.limit > 0 && took > h.limit * 1000000000) {
                     problems = problems + "; took " + (took / 1000000000).toString() + "." + (took / 100000000 % 10).toString() + " s, more than " + h.limit.toString() + " s";

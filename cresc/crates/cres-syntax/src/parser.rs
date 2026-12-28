@@ -18,6 +18,7 @@ const NO_OWN_CAST: &str = "own is not allowed in cast<...>: the values it conver
 const NO_OWN_REF: &str = "own is not allowed after ref: a borrow does not own the value";
 const NO_OWN_LOOP: &str = "own is not allowed before a loop variable: the loop keeps the element";
 const NO_OWN_PART: &str = "own is not allowed before a part of a borrowed tuple: write it before the parentheses";
+const NO_OWN_OWNED_PART: &str = "own is not allowed before a part of an owned tuple: own before the parentheses covers every part";
 
 /// Ein Syntaxfehler mit Position.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1169,6 +1170,9 @@ impl Parser {
             return self.fail("','");
         }
         self.expect_p(P::RParen)?;
+        for (ty, _) in &vars {
+            self.unowned(ty, if own { NO_OWN_OWNED_PART } else { NO_OWN_PART })?;
+        }
         let pn = format!("{}_{}_{}", if mutable { "$lpm" } else { "$lp" }, span.line, span.col);
         let tuple = Type {
             ownership: if own { Some(Ownership::Own) } else { None },
@@ -1185,7 +1189,6 @@ impl Parser {
             return Ok((param, stmts));
         }
         for (i, (ty, name)) in vars.into_iter().enumerate() {
-            self.unowned(&ty, NO_OWN_PART)?;
             let prim = ty.ownership.is_none() && ty.suffixes.is_empty() && matches!(ty.base, BaseType::Primitive(_));
             let at = name.span;
             let obj = Expr { kind: ExprKind::Name(Ident { name: pn.clone(), span: at }), span: at, id: self.expr_id() };

@@ -142,7 +142,7 @@ Das Mixin implementiert die folgenden Methoden in Cursor-Reihenfolge. Der Callba
 | `n.toString()` | Dezimaldarstellung; bei Gleitkomma die kürzeste, die beim Einlesen genau `n` ergibt (unten) |
 | `N::parse(string s)` | liest eine Zahl in der Schreibweise der Literale (Kapitel 2), ohne Trennzeichen `_`; wirft `FormatException`, wenn `s` keine gültige Zahl ist oder nicht in `N` passt |
 | `N::tryParse(string s)` | wie `parse`, liefert aber `N?` (`null` statt Exception) |
-| `n.abs()`, `a.min(b)`, `a.max(b)` | Betrag, Minimum, Maximum; `abs` von `N::MIN` ist ein Überlauf (Kapitel 4, R-4.14) |
+| `n.abs()`, `a.min(b)`, `a.max(b)` | Betrag, Minimum, Maximum; für `i8`, `i16`, `i32` und `i64` passt der Betrag von `N::MIN` nicht in `N`, `abs` ist dort ein Überlauf (Kapitel 4, R-4.14). Bei den vorzeichenlosen Typen ist er 0, bei Gleitkomma `N::MAX` (präzisiert am 28.12.2026) |
 
 `parse` liest den ganzen Text, ohne Leerzeichen: ein optionales `-` (kein `+`), dann bei Ganzzahltypen Dezimalziffern oder `0x` und Hexziffern; bei Gleitkommatypen zusätzlich ein Gleitkommaliteral (Ziffern, Punkt, Ziffern, optionaler Exponent) und die Texte `NaN`, `Infinity` und `-Infinity`, die `toString` erzeugt. Ein NUL-Zeichen gehört nie zu einer Zahl. Gleitkomma-Text wird exakt gerundet eingelesen (IEEE 754): zur nächsten darstellbaren Zahl, genau in der Mitte zwischen zweien zu der mit gerader Mantisse, direkt in `N` und mit jeder Ziffer, wie lang der Text auch ist (präzisiert am 24.12.2026); ein Wert, der in `N` nicht endlich ist (`f32::parse("1.0e39")`), passt nicht. Die Meldung der `FormatException` enthält den ganzen Text `s`.
 
@@ -154,7 +154,7 @@ Bei Gleitkommatypen sind `a.min(b)` und `a.max(b)` NaN, sobald einer der beiden 
 
 Für jeden Ganzzahltyp `N` (`i8`, `i16`, `i32`, `i64` sowie `ui8`, `ui16`, `ui32`, `ui64`) gibt es zusätzlich die Instanzmethoden `N? tryAdd(N b)`, `N? trySub(N b)` und `N? tryMul(N b)`. Sie berechnen die mathematische Summe, Differenz bzw. das Produkt von Empfänger und Argument. Liegt das Ergebnis im geschlossenen Bereich von `N::MIN` bis `N::MAX`, liefern sie diesen Wert, andernfalls `null`. Das gilt in Debug und Release gleichermaßen, auch bei einer negativen Differenz für einen vorzeichenlosen Typ.
 
-**R-13.12 (char).** `c.isLetter()`, `c.isDigit()`, `c.isWhitespace()`, `c.isUpper()`, `c.isLower()` nach den Eigenschaften `Alphabetic`, Nd (Dezimalziffern), `White_Space`, `Uppercase` und `Lowercase` von Unicode 16.0; `c.toUpper()`, `c.toLower()`; `c.toString()`. `toUpper` und `toLower` liefern wieder ein Zeichen, nach der einfachen Abbildung von Unicode: Besteht die Großschreibung aus mehreren Zeichen, bleibt das Zeichen, wie es ist (`'ß'.toUpper()` ist `'ß'`); die volle Abbildung rechnen die Methoden von `string` (R-13.13; geändert am 24.12.2026). Auch `bool` hat `b.toString()`: `"true"` oder `"false"` (M44).
+**R-13.12 (char).** `c.isLetter()`, `c.isDigit()`, `c.isWhitespace()`, `c.isUpper()`, `c.isLower()` nach den Eigenschaften `Alphabetic`, Nd (Dezimalziffern), `White_Space`, `Uppercase` und `Lowercase` von Unicode 16.0; `c.toUpper()`, `c.toLower()`; `c.toString()`. `toUpper` und `toLower` liefern wieder ein Zeichen, nach der einfachen Abbildung von Unicode. Sie gilt auch für ein Zeichen, dessen volle Abbildung aus mehreren besteht: `'\u{1F80}'.toUpper()` ist `'\u{1F88}'`. Nur ein Zeichen ohne einfache Abbildung bleibt, wie es ist (`'ß'.toUpper()` ist `'ß'`). Die volle Abbildung rechnen die Methoden von `string` (R-13.13): `"\u{1F80}".toUpper()` ist `"\u{1F08}\u{399}"`, `"ß".toUpper()` ist `"SS"` (geändert am 24.12.2026, präzisiert am 28.12.2026). Auch `bool` hat `b.toString()`: `"true"` oder `"false"` (M44).
 
 **R-13.13 (string).** Neben `length`, `s[i]`, `byteLength` und `byteAt` (Kapitel 4, R-4.19):
 
@@ -205,7 +205,7 @@ Eine Klasse kann von `StringBuilder` ableiten, ebenso von `Map` und `Set` (R-13.
 | Funktion | Ergebnis |
 |---|---|
 | `Fmt::padLeft(string s, i64 width)`, `Fmt::padRight(…)` | mit Leerzeichen auf `width` Zeichen aufgefüllt; ein Text, der schon so lang ist, bleibt unverändert, auch bei negativem `width` |
-| `Fmt::hex(i64 n)`, `Fmt::hex(ui32 n)`, `Fmt::hex(ui64 n)` | hexadezimal, ohne Präfix, negative Werte im Zweierkomplement mit 64 Bit. Ein Literal ab 0, `ui8`, `ui16` und `ui32` nehmen die Fassung für `ui32` (R-7.17; ergänzt am 24.12.2026): `Fmt::hex(255)` ist `"ff"` |
+| `Fmt::hex(i64 n)`, `Fmt::hex(ui32 n)`, `Fmt::hex(ui64 n)` | hexadezimal, ohne Präfix, negative Werte im Zweierkomplement mit 64 Bit. Werte der Typen `ui8`, `ui16` und `ui32` nehmen die Fassung für `ui32` (R-7.17; ergänzt am 24.12.2026). Bei einem Literal entscheidet sein Wert (R-4.7; präzisiert am 28.12.2026): von 0 bis 2147483647 die Fassung für `ui32`, darüber bis 9223372036854775807 und bei negativen die für `i64`, noch darüber die für `ui64`. `Fmt::hex(255)` ist `"ff"` |
 | `Fmt::fixed(f64 x, i32 digits)` | Gleitkomma mit genau `digits` Nachkommastellen, ohne Obergrenze; mit 0 ohne Punkt. Gerundet wird der genaue Wert von `x`, eine Mitte zur geraden Ziffer: `Fmt::fixed(0.125, 2)` ist `"0.12"`. Das Vorzeichen bleibt auch vor null (`"-0.00"`); unendliche Werte und NaN schreibt es wie `toString`. Ein negatives `digits` wirft eine `ArgumentException` (präzisiert am 24.12.2026) |
 | `Fmt::padZero(string digits, i64 width)` | links mit Nullen auf `width` Zeichen aufgefüllt, hinter einem führenden `-` oder `+`; ein Text, der danach nicht mit einer Ziffer beginnt (`NaN`, `Infinity`), wird mit Leerzeichen aufgefüllt (M44) |
 | `Fmt::forceSign(string digits)` | `+` vor einem Text, der nicht mit `-` beginnt; `NaN` bleibt unverändert (M44) |
@@ -318,7 +318,7 @@ Die statischen Methoden `join`, `fileName`, `extension` und `parent` arbeiten au
 
 | Methode | Ergebnis |
 |---|---|
-| `Path::join(a, b)` | `a`, `/` und `b`; das `/` entfällt, wenn `a` leer ist oder schon mit einem Trenner endet. `b` wird immer angehängt, auch ein absolutes: `join("a", "/b")` ist `"a//b"`. Mit leerem `b` endet das Ergebnis mit `/` |
+| `Path::join(a, b)` | `a`, `/` und `b`; das `/` entfällt, wenn `a` leer ist oder schon mit einem Trenner endet. `b` wird immer angehängt, auch ein absolutes: `join("a", "/b")` ist `"a//b"`. Ist nur `b` leer, endet das Ergebnis mit `/`: `join("a", "")` ist `"a/"`, `join("", "")` dagegen `""` (präzisiert am 28.12.2026) |
 | `Path::fileName(p)` | der Teil hinter dem letzten Trenner, also `""`, wenn `p` mit einem Trenner endet |
 | `Path::extension(p)` | der Teil von `fileName(p)` hinter seinem letzten Punkt: `"gz"` für `a.tar.gz`. Es ist `""`, wenn es keinen Punkt gibt, wenn er am Ende steht oder wenn der einzige am Anfang steht (`.bashrc`) |
 | `Path::parent(p)` | der Teil vor dem letzten Trenner: `"a"` für `a/b` und `"a/b"` für `a/b/`; `""`, wenn `p` keinen Trenner hat. Eine Wurzel behält ihren Trenner und ist ihr eigener Elternpfad: `/a` ergibt `/`, `C:/Windows` ergibt `C:/`, `//server/share/a` ergibt `//server/share/` |
@@ -533,7 +533,7 @@ public:
 
 Die Rundungsfunktionen liefern exakte ganzzahlige Werte. Für alle gilt: NaN bleibt NaN, ±∞ bleibt ±∞, und ±0 bleibt ±0 (das Vorzeichen von null bleibt erhalten). Ein negativer Wert, der zu null gerundet wird, ergibt −0 (`Math::ceil(-0.5)`), wie in IEEE 754 (präzisiert am 24.12.2026).
 
-**R-13.29 (clamp).** `clamp(x, lo, hi)` begrenzt x auf das Intervall `[lo, hi]`: kleiner als lo → lo, größer als hi → hi, sonst x. `lo <= hi` wird verlangt; `lo > hi` ist ein Programmfehler (`FailError`). Ist x NaN, bleibt das Ergebnis NaN.
+**R-13.29 (clamp).** `clamp(x, lo, hi)` begrenzt x auf das Intervall `[lo, hi]`: kleiner als lo → lo, größer als hi → hi, sonst x. `lo <= hi` wird verlangt; sonst ist der Aufruf ein Programmfehler (`FailError`), also auch, wenn `lo` oder `hi` NaN ist (präzisiert am 28.12.2026). Ist nur x NaN, ist das Ergebnis NaN.
 
 **R-13.37 (Transzendente Funktionen).** `Math::pow(f64 x, f64 y)`, `Math::exp(f64 x)`, `Math::log(f64 x)` (natürlicher Logarithmus), `Math::sin(f64 x)`, `Math::cos(f64 x)` und `Math::tan(f64 x)` sind eingebaut; die Ergebnisse sind plattformabhängig und nicht bitgleich, innerhalb einer Plattform deterministisch; beide Modi rechnen gleich.
 
@@ -1316,7 +1316,7 @@ Ein Abschnitt eines Vektors wird mit der Bereichssyntax `v[a..b]` aus Kapitel 4 
 | `popCount()`, `leadingZeros()`, `trailingZeros()` | `i32` | Gesetzte Bits, Nullbits über dem höchsten und unter dem niedrigsten gesetzten Bit, in der Breite des Typs; für 0 liefern die beiden letzten die Breite |
 | `sign()` | `N` | −1, 0 oder 1 |
 
-`radix` liegt zwischen 2 und 36; jeder andere Wert wirft eine `ArgumentException` (V-13.76). `char` erhält `digitValue(i32 radix)` (`i32?`): der Wert des Zeichens als Ziffer zur Basis `radix`, `null`, wenn es keine ist. `Fmt::padLeft` und `Fmt::padRight` erhalten eine Überladung mit einem dritten Parameter `char fill`. `Math` erhält `powInt(i64 x, i64 exponent)` (Überlauf nach R-4.14; `powInt(0, 0)` ist 1; ein negativer Exponent ist ein `FailError`) und `gcd(i64 a, i64 b)` (nie negativ; `gcd(0, 0)` ist 0; das einzige Ergebnis außerhalb von `i64` ist 2⁶³, bei `gcd(i64::MIN, 0)`, `gcd(0, i64::MIN)` und `gcd(i64::MIN, i64::MIN)`, ein Überlauf wie bei `abs`, R-4.14) (V-13.77). Für `parse(s, radix)` gelten die Vorzeichenregeln von `parse(s)`.
+`radix` liegt zwischen 2 und 36; jeder andere Wert wirft eine `ArgumentException` (V-13.76). `char` erhält `digitValue(i32 radix)` (`i32?`): der Wert des Zeichens als Ziffer zur Basis `radix`, `null`, wenn es keine ist. `Fmt::padLeft` und `Fmt::padRight` erhalten eine Überladung mit einem dritten Parameter `char fill`. `Math` erhält `powInt(i64 x, i64 exponent)` (Überlauf nach R-4.14; `powInt(0, 0)` ist 1; ein negativer Exponent ist ein `FailError`) und `gcd(i64 a, i64 b)` (V-13.77): Das Ergebnis ist nie negativ, wenn es in `i64` passt, und `gcd(0, 0)` ist 0. Nur 2⁶³ passt nicht, bei `gcd(i64::MIN, 0)`, `gcd(0, i64::MIN)` und `gcd(i64::MIN, i64::MIN)`. Das ist ein Überlauf wie bei `abs` (R-4.14): im Debugmodus ein `OverflowError`, im Releasemodus ist das Ergebnis −2⁶³ (präzisiert am 28.12.2026). Für `parse(s, radix)` gelten die Vorzeichenregeln von `parse(s)`.
 
 **R-13.102 (Map und Set).** `Map` und `Set` erhalten `isEmpty()` (V-13.75).
 

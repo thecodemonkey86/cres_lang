@@ -172,6 +172,18 @@ fn name_length(s: &str) -> usize {
     s.chars().take_while(|c| c.is_ascii_alphabetic()).count()
 }
 
+/// Ohne die Zeilenkommentare hinter einer Direktive (R-11.23). Ein Kommentar endet mit der Zeile oder an
+/// einem einzelnen CR (Kapitel 2); was danach steht, gehört wieder zur Direktive.
+fn without_comments(mut rest: &str) -> String {
+    let mut out = String::new();
+    while let Some(start) = rest.find("//") {
+        out.push_str(&rest[..start]);
+        rest = &rest[start..];
+        rest = &rest[rest.find('\r').unwrap_or(rest.len())..];
+    }
+    out + rest
+}
+
 /// Hinter `#else` und `#endif` steht höchstens ein Zeilenkommentar (R-11.23)
 fn no_rest(directive: &str, rest: &str, line: u32) -> Result<(), DirectiveError> {
     if rest.is_empty() {
@@ -196,6 +208,16 @@ fn unknown(body: &str, line: u32) -> DirectiveError {
     DirectiveError { line, message: format!("unknown directive #{body}{hint}") }
 }
 
+/// Eine Direktive ist eine Zeile, deren erstes Zeichen nach Leerraum `#` ist (R-11.23)
+fn is_directive(line: &str) -> bool {
+    line.trim_start_matches(BLANK).starts_with('#')
+}
+
+/// Enthält `source` eine Direktive? Ohne eine bleibt der Text in jedem Modus derselbe
+pub fn has_directive(source: &str) -> bool {
+    source.contains('#') && source.split('\n').any(is_directive)
+}
+
 /// Wendet die Direktiven mit den gesetzten Symbolen an (R-11.24).
 pub fn preprocess(source: &str, symbols: &HashSet<String>) -> Result<String, DirectiveError> {
     let mut out: Vec<&str> = Vec::new();
@@ -206,15 +228,14 @@ pub fn preprocess(source: &str, symbols: &HashSet<String>) -> Result<String, Dir
     let source = source.strip_prefix('\u{FEFF}').unwrap_or(source);
     for (index, line) in source.split('\n').enumerate() {
         let number = index as u32 + 1;
-        let stripped = line.trim_matches(BLANK);
-        if !stripped.starts_with('#') {
+        if !is_directive(line) {
             out.push(if all_active(&stack) { line } else { "" });
             continue;
         }
-        let body = &stripped[1..];
+        let body = &line.trim_matches(BLANK)[1..];
         let (directive, rest) = body.split_at(name_length(body));
-        // Zeilenkommentar nach einer Direktive (R-11.23)
-        let rest = rest.split("//").next().unwrap_or("").trim_matches(BLANK);
+        let rest = without_comments(rest);
+        let rest = rest.trim_matches(BLANK);
         match directive {
             "if" => {
                 let outer = all_active(&stack);
@@ -295,6 +316,18 @@ mod tests {
         assert_eq!(msg("#if a\\b\n#endif"), "invalid condition: unexpected character '\\'");
         assert_eq!(msg("#if a\u{A0}\n#endif"), "invalid condition: unexpected character U+00A0");
         assert_eq!(msg("#if release\n#define X\n#endif"), "unknown directive #define");
+    }
+
+    #[test]
+    fn kommentar_endet_an_cr() {
+        let run = |s: &str| preprocess(s, &syms(&["debug"]));
+        let msg = |s: &str| run(s).unwrap_err().message;
+        assert_eq!(msg("#if debug\n#endif // text\r rest"), "unexpected 'rest' after #endif");
+        assert_eq!(msg("#if debug\n#else // text\r rest\n#endif"), "unexpected 'rest' after #else");
+        assert_eq!(msg("#if debug // text\r rest\n#endif"), "unexpected 'rest'");
+        // Leerraum, ein weiterer Kommentar und der Rest einer Bedingung sind erlaubt
+        assert_eq!(run("#if debug // a\r\t// b\r\nx\n#endif // c\r").unwrap(), "\nx\n");
+        assert_eq!(run("#if debug // a\r && release\nx\n#endif").unwrap(), "\n\n");
     }
 
     #[test]

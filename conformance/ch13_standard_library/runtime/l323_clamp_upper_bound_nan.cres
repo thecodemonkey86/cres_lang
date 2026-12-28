@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.29
+// Erwartet: Ausgabe "start"; Exit-Code 2; Fehlerausgabe enthält "FailError"
+// Auch mit einer oberen Grenze NaN gilt lo <= hi nicht, gleich auf welcher Seite x liegt.
+using cres.math.Math;
+
+i32 main(string[] args) {
+    print("start");
+    print(Math::clamp(2.0, 3.0, f64::NAN).toString());
+    return 0;
+}

@@ -1875,7 +1875,7 @@ public:
         for (Diag x : c.p.diags) {
             if (!x.warning) {
                 failed = true;
-                say(d, "stderr", "error " + x.file + ":" + x.line.toString() + ":" + x.col.toString() + " [" + x.rule + "] " + x.message + "\n");
+                sayError(d, x);
             }
         }
         if (failed) {
@@ -1890,6 +1890,15 @@ public:
         ByteRuntime it = new ByteRuntime(sc, sw, d.release, world, 0, nodeCount, sc.p.defs.length);
         it.debug = true;
         d.started = true;
+        Diag? missing = it.bindLibraries();
+        if (missing != null) {
+            sayError(d, missing);
+            return 1;
+        }
         return it.run(programArgs);
+    }
+
+    static void sayError(shared Dbg d, Diag x) {
+        say(d, "stderr", "error " + x.file + ":" + x.line.toString() + ":" + x.col.toString() + " [" + x.rule + "] " + x.message + "\n");
     }
 }

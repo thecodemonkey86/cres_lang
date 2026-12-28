@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-7.3, R-4.15, R-4.52
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (shared vor einem kopierbaren Tupel ändert nichts, auch nicht am Vergleich; die gewählte Seite teilt durch null).
+class K {
+public:
+    static const shared (i64, i32) T = (1, 2);
+    static const i32 X = T == (1, 2) ? 1 / 0 : 7; // FEHLER
+}
+
+i32 main(string[] args) {
+    print("ok");
+    return 0;
+}
