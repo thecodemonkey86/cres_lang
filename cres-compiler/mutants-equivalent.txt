@@ -531,6 +531,12 @@ crescc:keeps:+1:relop:2  # P: weak auf den Fehlertyp
 #      nichts (V9). Wird p?.v[i] erlaubt (F-34), sind diese beiden Mutanten neu zu prüfen.
 # V37: Als Index und als Grenze kommt nur eine Ganzzahl vor (R-4.33, R-8.7). Gleitkomma-, Text-, Zeichen- und bool-Literale
 #      und null lehnt der Prüfer dort ab, die Antwort für sie wird also nie gebraucht.
+# V38: condFast ist eine Abkürzung. Fehlt ein Zweig, rechnet boolValue die Bedingung als Wert, und JT oder JF springt danach:
+#      dasselbe Ergebnis in derselben Reihenfolge, nur mit einem Befehl mehr. Eine Bedingung mit zwei Operanden ist immer
+#      &&, || oder ein Vergleich, eine mit einem Operanden immer ! (R-4.3, V-4.3); einen anderen Weg nimmt also keine.
+# V39: Ohne Verweise in capIds hat forgetRefs nichts zu vergessen.
+# V40: Diesen Zweig erreicht kein Programm: Einen Wert, der nie null ist, vergleicht der Prüfer nicht mit null (R-6.3), und
+#      eine verengte Variable (R-6.13) steht weiter in einem Register für nullbare Werte.
 # Kein Eintrag: cgen:assignTo:+22:drop-call:0 gibt den Wert rechts von op= nicht frei. Das ist nur ein Speicherleck: Unter
 #      Linux tötet ihn der LeakSanitizer (Kapitel 8 l220), unter Windows überlebt er.
 vmlower:container:+2:bool-flip:0  # V11
@@ -560,6 +566,34 @@ vmlower:readTarget:+4:bool-flip:0  # V17
 vmlower:beginTarget:+4:bool-flip:1  # V13
 vmlower:endTarget:+2:bool-flip:0  # V11
 vmlower:endTarget:+6:bool-flip:0  # V11
+vmlower:conditional:+16:if-negate:0  # V20
+vmlower:coalesce:+21:if-negate:0  # V20
+vmlower:condFast:+82:if-negate:0  # V20: steps.py zeigt es an Kapitel 8 l225
+vmlower:coalesce:+14:relop:0  # V39
+vmlower:condFast:+6:relop:0  # V38
+vmlower:condFast:+6:relop:1  # V38
+vmlower:condFast:+6:logic:0  # V38
+vmlower:condFast:+21:if-negate:0  # V38
+vmlower:condFast:+21:relop:0  # V38
+vmlower:condFast:+23:logic:0  # V38
+vmlower:condFast:+40:if-negate:0  # V38
+vmlower:condFast:+40:relop:0  # V38
+vmlower:condFast:+40:relop:1  # V38
+vmlower:condFast:+40:logic:0  # V38
+vmlower:condFast:+43:relop:0  # V38
+vmlower:condFast:+43:relop:1  # V38
+vmlower:condFast:+43:logic:1  # V38
+vmlower:condFast:+43:logic:2  # V38
+vmlower:condFast:+70:logic:2  # V38: hier rechnet JCI mit dem Literal in einem Register statt JCIK
+vmlower:condFast:+47:bool-flip:0  # V12: Der Operand eines Vergleichs hat keins von beiden
+vmlower:condFast:+67:bool-flip:0  # V12: Der Operand eines Vergleichs hat keins von beiden
+vmlower:condFast:+79:bool-flip:0  # V12: Der Operand eines Vergleichs hat keins von beiden
+vmlower:boolValue:+1:bool-flip:0  # V12: eine Bedingung ebenso
+vmlower:condFast:+51:if-negate:0  # V40
+vmlower:condFast:+51:relop:0  # V40
+vmlower:condFast:+51:relop:1  # V40
+vmlower:condFast:+78:bool-flip:0  # V24: Eine Bedingung, die Code ausführt, rechnet schon condTo als Wert
+vmlower:condFast:+78:bool-flip:1  # V24: Eine Bedingung, die Code ausführt, rechnet schon condTo als Wert
 
 # ---- M66: Ablauf je Ausdruck (Steps.cres, --impl steps) ----
 # Jeder dieser Mutanten ändert an keiner Liste etwas: verglichen mit crescc steps --all über alle Laufzeittests,

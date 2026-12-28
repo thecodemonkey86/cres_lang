@@ -27,7 +27,9 @@ default). --no-tests leaves out everything but the random programs.
 
 DIR holds crescc(.exe) and cresi(.exe), default cres-compiler/build. The exit code is 1 if a
 difference is found, and also if a run gives no evidence: each backend writes its name to FILE.compared
-when it has compared its first operation (CRES_STEPS=FILE). The end of the output counts per part
+when it has compared its first operation (CRES_STEPS=FILE), and only the name of the backend that was
+asked counts. What a backend leaves out later is a difference: at the end of every body it reports the
+operations it did not register. The end of the output counts per part
 
   compared    the backend compared; for cresi also how many of these programs ended with an error (as
               most tests of errors do) or were stopped after two minutes
@@ -102,8 +104,23 @@ TIMEOUT = -1000
 REJECTED = re.compile(r"\[[RV]-\d+\.\d+")
 
 
-def run(cmd, steps, cwd=None, timeout=1800):
-    """Runs cmd in shadow mode: exit code, output, differences and whether a backend has compared."""
+# the name that the backend of a part writes when it has compared
+BACKEND = {"native": "crescc", "cresi": "cresi"}
+
+
+def compared_by(steps):
+    """The backends that have compared with CRES_STEPS=steps; removes their file"""
+    marker = steps + ".compared"
+    if not os.path.isfile(marker):
+        return set()
+    with open(marker, encoding="utf-8", errors="replace") as f:
+        names = set(f.read().split())
+    os.remove(marker)
+    return names
+
+
+def run(cmd, steps, cwd=None, timeout=1800, backend=None):
+    """Runs cmd in shadow mode: exit code, output, differences and whether backend has compared."""
     env = dict(os.environ, CRES_STEPS=steps, CRES_HOME=os.environ.get("CRES_HOME", ROOT), CRES_BYTECODE_CACHE="off")
     try:
         p = subprocess.run(cmd, capture_output=True, env=env, cwd=cwd or ROOT, timeout=timeout, stdin=subprocess.DEVNULL)
@@ -117,10 +134,7 @@ def run(cmd, steps, cwd=None, timeout=1800):
         with open(steps, encoding="utf-8", errors="replace") as f:
             lines = [x.rstrip("\n") for x in f]
         os.remove(steps)
-    compared = os.path.isfile(steps + ".compared")
-    if compared:
-        os.remove(steps + ".compared")
-    return code, out, lines, compared
+    return code, out, lines, backend in compared_by(steps)
 
 
 def state(kind, code, out, compared, may_reject):
@@ -201,10 +215,10 @@ def main():
 
         def one(k):
             kind, path, flag = jobs[k]
-            steps = os.path.join(work, f"s{k}.txt")
+            steps, by = os.path.join(work, f"s{k}.txt"), BACKEND.get(kind)
             if kind == "native":
                 out = os.path.join(work, f"c{k}.c")
-                r = run([crescc, "c"] + (["--release"] if flag else []) + [STD, path, out], steps)
+                r = run([crescc, "c"] + (["--release"] if flag else []) + [STD, path, out], steps, backend=by)
                 if os.path.isfile(out):
                     os.remove(out)
                 return r
@@ -216,12 +230,12 @@ def main():
             os.makedirs(d, exist_ok=True)
             try:
                 if flag:
-                    return run([cresi, "run", path, "--", "steps", STD, os.path.join(path, "front")], steps, cwd=d)
+                    return run([cresi, "run", path, "--", "steps", STD, os.path.join(path, "front")], steps, cwd=d, backend=by)
                 if os.sep + "ffi" + os.sep in path and path in drawn:
                     # crescc builds the C library of the project first and then starts cresi
-                    return run([crescc, "run", "--interp", path], steps, cwd=d, timeout=600)
+                    return run([crescc, "run", "--interp", path], steps, cwd=d, timeout=600, backend=by)
                 # it lowers a function at its first call: a long run (bench/) shows nothing new
-                return run([cresi, "run", path], steps, cwd=d, timeout=120)
+                return run([cresi, "run", path], steps, cwd=d, timeout=120, backend=by)
             finally:
                 shutil.rmtree(d, ignore_errors=True)
 
@@ -235,7 +249,7 @@ def main():
                     states[kind, what] += 1
                     notes[kind, note] += 1
                     if what == "failed":
-                        bad.append(f"{kind} {rel(path)}: exit code {code}, {'compared' if compared else 'nothing compared'}\n{out[-1000:]}")
+                        bad.append(f"{kind} {rel(path)}: exit code {code}, {'compared' if compared else BACKEND[kind] + ' compared nothing'}\n{out[-1000:]}")
                 for x in lines:
                     if x in rows:
                         continue

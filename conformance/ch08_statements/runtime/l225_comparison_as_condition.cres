@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.3, R-4.12, R-4.17
+// Erwartet: Ausgabe "not yes yes\nboth yes yes\nloop 4\nlow yes yes\nabove\nwide yes yes\nnarrow yes yes\nbefore 2\nback 1"; Exit-Code 0
+// Ein Vergleich, der über einen Zweig entscheidet, gibt dasselbe wie derselbe Vergleich als Wert. Rechts stehen
+// Literale mit - und ~, auch die kleinste Zahl von i64, die ohne ihr Vorzeichen nicht in i64 passt, und ein Ausdruck,
+// der die Variable links ändert. ui64 gegen ui32 vergleicht ohne Vorzeichen.
+class U {
+public:
+    static i64 same(i64 n) { return n; }
+    static string word(bool b) { return b ? "yes" : "no"; }
+}
+
+i32 main(string[] args) {
+    i64 n = U::same(-6);
+    bool asValue = n == ~5;
+    print("not " + (n == ~5 ? "yes" : "no") + " " + U::word(asValue));
+    n = U::same(6);
+    asValue = n == -~5;
+    print("both " + (n == -~5 ? "yes" : "no") + " " + U::word(asValue));
+    i64 steps = 0;
+    while (n != ~-3) {
+        n--;
+        steps++;
+    }
+    print("loop " + steps.toString());
+    i64 low = U::same(-9223372036854775807) - 1;
+    asValue = low == -9223372036854775808;
+    print("low " + (low == -9223372036854775808 ? "yes" : "no") + " " + U::word(asValue));
+    low = 0;
+    if (low == -9223372036854775808) {
+        print("wrong");
+    } else if (low > -9223372036854775808) {
+        print("above");
+    }
+    ui64 big = 18446744073709551615;
+    ui32 one = 1;
+    asValue = big > one;
+    print("wide " + (big > one ? "yes" : "no") + " " + U::word(asValue));
+    asValue = one < big;
+    print("narrow " + (one < big ? "yes" : "no") + " " + U::word(asValue));
+    if (big <= one || one >= big) {
+        print("wrong");
+    }
+    n = 1;
+    if (n < n++ + 1) {
+        print("before " + n.toString());
+    }
+    if (n >= n-- - 1 && n == 1) {
+        print("back " + n.toString());
+    }
+    return 0;
+}

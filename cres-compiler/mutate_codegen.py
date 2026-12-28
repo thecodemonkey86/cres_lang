@@ -115,7 +115,10 @@ TARGETS = {
                   "settled", "argsUpdate",
                   # M65: Schritte zuerst, dann der Ort; was dazwischen festgehalten wird
                   "noteTarget", "container", "computes", "prepare", "keepValue", "keep", "startIsPlace",
-                  "beginTarget", "endTarget", "awaitPlace", "placeGive", "readTarget", "forgetRef"],
+                  "beginTarget", "endTarget", "awaitPlace", "placeGive", "readTarget", "forgetRef",
+                  # R-8.3: welcher Zweig läuft. Der Vergleich mit dem Ablauf (M66) sieht nur, dass vor ihm
+                  # verzweigt wird, nicht wohin; das zeigen allein die Ausgaben der Tests
+                  "conditional", "coalesce", "condFast", "boolValue", "negate"],
         "light": ["storeConvert", "release", "addSite", "wbFinish", "condTo", "placeGive", "awaitPlace"],
     },
     # M59: Wirkungen und Entscheidungen über Orte in front (PlaceRt), für beide Laufzeiten dieselben.

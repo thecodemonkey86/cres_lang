@@ -1,0 +1,33 @@
+id: cgen-choice-inverted
+runtime: native
+fix: 2026-12-28
+found: proposal for M66 (a changed copy of the compiler; the fault was never in it)
+tests: ch08_statements/runtime/l205_condition_runs_once, ch08_statements/runtime/l224_unchosen_branch_would_fail
+shows: output
+tool: forms
+cause: The condition of a choice is inverted, for a number, for any other value and for an owner, so the other branch runs. The comparison with the steps (M66) does not show it.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+            string n = natTmpOf(nk);
+            openIf(cb);
+            string ca = nat(e.kids[1]);
+====
+            string n = natTmpOf(nk);
+            openIf("!(" + cb + ")");
+            string ca = nat(e.kids[1]);
+>>>>
+<<<<
+            openIf(b);
+            string a = eval(e.kids[1]);
+====
+            openIf("!(" + b + ")");
+            string a = eval(e.kids[1]);
+>>>>
+<<<<
+            openIf(b);
+            string a = store(e.kids[1]);
+====
+            openIf("!(" + b + ")");
+            string a = store(e.kids[1]);
+>>>>

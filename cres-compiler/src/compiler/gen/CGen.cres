@@ -2625,6 +2625,9 @@ private:
         f.cls = cls;
         f.thisExpr = thisExpr;
         f.targets.push("XF");
+        if (watching) {
+            framed = new Set<i64>();
+        }
     }
 
     // Funktion fertigstellen: Kopf, Felder, Rumpf
@@ -2802,6 +2805,7 @@ private:
                 emit("if ((st = " + enterCall(cstr(dn + ".destructor")) + ") != 0) return st;");
                 pushScope();
                 block(m.kids[0]);
+                covered(m.kids[0]);
                 popScope();
                 emit("XF: rt_leave();");
                 emit("if (st == ST_RET) st = ST_OK;");
@@ -2821,6 +2825,7 @@ private:
                 string iname = fieldInitName(d, []);
                 call(iname + "(o)");
                 ctorBlock(d, m, m.kids[1]);
+                covered(m);
                 popScope();
                 emit("XF: rt_leave();");
                 emit("if (st == ST_RET) st = ST_OK;");
@@ -3052,6 +3057,7 @@ private:
             }
         }
         block(body);
+        covered(body);
         popScope();
         emit("XF: rt_leave();");
         emit("if (st == ST_RET) st = ST_OK;");
@@ -3523,6 +3529,7 @@ private:
             }
         }
         block(body);
+        covered(body);
         popScope();
         emit("XF: rt_leave();");
         emit("if (st == ST_RET) st = ST_OK;");
@@ -4346,6 +4353,11 @@ private:
             }
         }
         emit("XF: return st;");
+        for (Node m : members.kids) {
+            if (m.kind == "field" && !Program::flag(m, "static") && m.kids.length > 2 && fieldIndex(d, m.kids[1].text) >= 0) {
+                covered(m.kids[2]);
+            }
+        }
         string iname = fieldInitName(d, descs);
         endFn("int " + iname + "(RObj* o)");
     }
@@ -4420,6 +4432,7 @@ private:
             enableNat(cd.kids[cd.kids.length - 1]);
         }
         ctorBlock(d, cd, cd.kids[cd.kids.length - 1]);
+        covered(cd);
         popScope();
         emit("XF: rt_leave();");
         emit("if (st == ST_RET) st = ST_OK;");
@@ -4658,6 +4671,7 @@ private:
         i64 uses0 = f.tempUses;
         string mk = openMark();
         string v = store(init);
+        covered(init);
         discard endMark();
         // Threads können den Wert zugleich anlegen; der erste gilt (rt_static_set)
         emit("rt_static_set(&cres__SV_" + key + ", &cres__SI_" + key + ", " + v + ");");
@@ -4687,6 +4701,7 @@ private:
         emit("V[" + v.toString() + "] = args;");
         enableNat(m.kids[1]);
         block(m.kids[1]);
+        covered(m.kids[1]);
         popScope();
         emit("XF: rt_leave();");
         emit("if (st == ST_RET) st = ST_OK;");
@@ -5794,10 +5809,12 @@ private:
             return aliasEx(e.kids[0]);
         }
         if (e.kind == "index") {
+            bool op = openStep(e);
             string iv = nat(e.kids[1]);
             string obj = aliasBase(e.kids[0]);
             string pt = ptrTmp();
             call("rn_index_ref(&" + pt + ", " + obj + ", " + iv + ")");
+            closeExpr(e, op);
             return "(*" + pt + ")";
         }
         return aliasBase(e);
@@ -6046,6 +6063,12 @@ private:
     // Ein Teil des Anfangs oder der Fortschaltung einer for-Schleife ist eine eigene Anweisung: Was
     // er an Zwischenwerten braucht, endet mit ihm, vor der nächsten Prüfung der Bedingung (V-7)
     void forPart(Node e) mut {
+        bool op = e.kind == "local" && openStep(e);
+        forPartIn(e);
+        closeStep(op);
+    }
+
+    void forPartIn(Node e) mut {
         bool decl = e.kind == "local" || e.kind == "tupledecl";
         if (!decl && natExprOk(e)) {
             i64 n0 = f.nats;
@@ -8581,7 +8604,15 @@ private:
         if (v >= 0) {
             return "((int64_t)" + v.toString() + ")";
         }
-        return rnRead(placeEx(e), "RT_ENUM");
+        if (!watching || e.kind == "paren") {
+            return rnRead(placeEx(e), "RT_ENUM");
+        }
+        ran(e);
+        bool op = openStep(e);
+        string x = rnRead(placeEx(e), "RT_ENUM");
+        closeExpr(e, op);
+        remember(e, x);
+        return x;
     }
 
     static bool isArithOp(string op) {
@@ -13824,6 +13855,7 @@ private:
             i64 vt = typeOf(body);
             noteRet(vt);
         }
+        covered(body);
         popScope();
         emit("XF: rt_leave();");
         emit("if (st == ST_RET) st = ST_OK;");
@@ -14045,6 +14077,7 @@ private:
             convert("RV", bodyRet);
             emit("*nret = " + rnRead("RV", retTag) + "; st = ST_RET;");
         }
+        covered(body);
         popScope();
         emit("XF: rt_leave();");
         emit("if (st == ST_RET) st = ST_OK;");

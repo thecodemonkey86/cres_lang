@@ -1,0 +1,17 @@
+id: vml-choice-inverted
+runtime: cresi
+fix: 2026-12-28
+found: proposal for M66 (a changed copy of cresi; the fault was never in the compiler)
+tests: ch08_statements/runtime/l205_condition_runs_once, ch08_statements/runtime/l224_unchosen_branch_would_fail
+shows: output
+tool: forms
+cause: The jump of a choice goes the wrong way, so the other branch runs. The comparison with the steps (M66) does not show it: the condition runs once and the code branches before each arm.
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+        condTo(e.kids[0], false, mut no);
+        i64 a = value(e.kids[1], store, d);
+====
+        condTo(e.kids[0], true, mut no);
+        i64 a = value(e.kids[1], store, d);
+>>>>

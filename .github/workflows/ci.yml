@@ -568,7 +568,7 @@ jobs:
         if: matrix.part == 'codegen-mutants-cresi' && github.event_name != 'push' && github.event_name != 'pull_request'
         run: |
           case $(( FUZZ_SEED % 2 )) in
-            0) python3 -X utf8 cres-compiler/mutate_codegen.py --impl vmlower --jobs 2 --part "$(( FUZZ_SEED / 2 % 15 ))/15" --max-time 2400 --limit 4200 --trust-listed ;;
+            0) python3 -X utf8 cres-compiler/mutate_codegen.py --impl vmlower --jobs 2 --part "$(( FUZZ_SEED / 2 % 22 ))/22" --max-time 2400 --limit 4200 --trust-listed ;;
             *) python3 -X utf8 cres-compiler/mutate_codegen.py --impl placert --jobs 2 --part "$(( FUZZ_SEED / 2 % 24 ))/24" --max-time 2400 --limit 4200 --trust-listed ;;
           esac
       - name: Mutants of the native code generator, a part per night (M58)
