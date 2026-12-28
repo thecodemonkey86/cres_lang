@@ -101,8 +101,8 @@ TARGETS = {
                   # M63: wo ein geteilter Wert eine Zelle sein kann und als Wert darunter gelesen wird
                   "mayBeCell", "opened",
                   # M65: Schritte zuerst, dann der Ort; was dazwischen festgehalten wird
-                  "assignTo", "mayMiss", "targetSlot", "readTarget", "beginSteps", "prepare(Node", "prepareStep",
-                  "keep", "startIsPlace", "captureArm", "forgetRef"],
+                  "assignTo", "mayMiss", "freshSlot", "targetSlot", "readTarget", "beginSteps", "prepare(Node",
+                  "prepareStep", "keep", "keepStart", "startIsPlace", "captureArm", "forgetRef"],
         # Hilfsfunktionen: nur die Operatoren der Codeerzeugung, if-negate und return-flip
         "light": ["condArm", "storeWhole", "tempOf", "writeSlot", "targetSlot", "prepareStep"],
     },
@@ -161,7 +161,7 @@ WIDE_ASAN = ("ch05_ownership", "ch08_statements", "ch12_execution", "ch13_standa
 
 DROP_CALLS = ("tempEmit", "holdStr", "holdRefs", "checkRefs", "checkPlace", "placeRefs", "capture", "cellEnd",
               "condArm", "storeWhole", "release", "wbFinish", "endSteps", "endTarget", "keep", "keepValue", "noteTarget",
-              "forgetRefs", "captureArm", "prepareStep")
+              "forgetRefs", "captureArm", "prepareStep", "keepStart")
 DROP_EMIT = re.compile(r"Vo::(REL|RELF|LOCK\w*|UNLOCK\w*|HOLD\w*|CHECK\w*|PROMOTE|TEMP|KEEP\w*|DROP\w*)\b"
                        r"|rt_(hold|unlock|lock|drop|promote|temp|check)\w*")
 

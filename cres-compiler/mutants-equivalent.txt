@@ -127,6 +127,9 @@ crescc:topFrom:+1:relop:0  # I: ein as als erster Schritt; pathInto probt es nic
 #     ausführen kann; "ja" ist immer richtig und nur langsamer: ein Schritt oder eine Variable wird
 #     festgehalten, ein schneller Weg entfällt. Der Mutant sagt öfter "ja" (bei Knoten, die nichts
 #     ändern und nichts ausführen); wo er "nein" sagt, sagt das Original es auch.
+#     Für hasSteps gilt das nicht mehr (28.12.2026): Zählt ein Name oder eine Ganzzahl im Index als Schritt, bleibt der
+#     Anfang des Ziels bis zum Ende der Anweisung gehalten, und sein Destruktor läuft zu spät (Kapitel 8 l215). plainStep
+#     und isLiteral:+2:logic:0 stehen deshalb nicht mehr hier.
 # V2: Zusätzliche Sperre während einer eingebauten Methode ohne Rückruf (callsBack): Zwischen Sperren
 #     und Freigeben läuft nur der eingebaute Code, kein Code des Programms, der die Sperre sähe.
 # V3: Klammern und as unter einer Bereichsquelle: Unparen entfernt jede Klammer außer (a?.b).c, und
@@ -173,13 +176,10 @@ placert:updates:+7:logic:0  # V13: verpasst nur, was im Rumpf eines Lambdas steh
 placert:keepRef:+4:logic:0  # V9: jeder Verweis unter einer Variablen oder this wird zusätzlich gehalten
 placert:keepRef:+7:logic:0  # V9: jeder Verweis unter einem Feld oder Element wird zusätzlich gehalten
 placert:hasPathRef:+1:bool-flip:0  # V19
-placert:plainStep:+1:logic:0  # V1: auch ein Name im Index wird vorher in ein Register gelesen
-placert:plainStep:+1:logic:1  # V1: auch ein Literal im Index und eine fehlende Grenze
-placert:isLiteral:+2:logic:0  # V1: einzelne Arten von Literalen im Index
-placert:isLiteral:+2:logic:1  # V1
-placert:isLiteral:+2:logic:2  # V1
-placert:isLiteral:+2:logic:3  # V1
-placert:isLiteral:+2:logic:4  # V1
+placert:isLiteral:+2:logic:1  # V37
+placert:isLiteral:+2:logic:2  # V37
+placert:isLiteral:+2:logic:3  # V37
+placert:isLiteral:+2:logic:4  # V37
 placert-cgen:changeLevel:+5:relop:0  # V1: fast jeder Knoten zählt als Aufruf (Stufe 1 statt 0)
 vmlower:keptReg:+1:release-order:0  # V7
 vmlower:cellTy:+1:relop:1  # C5: Typ 0 ist TK::Error, nie shared oder weak
@@ -343,7 +343,8 @@ cgen:prepare:+6:bool-flip:1  # V13
 cgen:prepare:+11:relop:1  # C5
 cgen:prepare:+38:bool-flip:0  # V15
 cgen:prepare:+38:bool-flip:1  # V15
-cgen:prepare:+44:bool-flip:0  # C2
+cgen:keepStart:+5:bool-flip:0  # C2
+cgen:freshSlot:+7:bool-flip:0  # V1: danach läuft nichts mehr, bevor der Ort feststeht; prepare hält nur eine Variable im Index mehr fest
 cgen:prepare:+18:drop-call:0  # V34
 cgen:startIsPlace:+6:relop:1  # C5
 cgen:startIsPlace:+4:relop:1  # V33
@@ -387,13 +388,10 @@ placert-cgen:isPathRef:+8:logic:5  # V18, V23 (wie placert)
 placert-cgen:keepRef:+4:logic:0  # V9 (wie placert)
 placert-cgen:keepRef:+7:logic:0  # V9 (wie placert)
 placert-cgen:hasPathRef:+1:bool-flip:0  # V19; mayMiss sagt dann öfter ja (V1)
-placert-cgen:plainStep:+1:logic:0  # V1 (wie placert)
-placert-cgen:plainStep:+1:logic:1  # V1 (wie placert)
-placert-cgen:isLiteral:+2:logic:0  # V1 (wie placert)
-placert-cgen:isLiteral:+2:logic:1  # V1
-placert-cgen:isLiteral:+2:logic:2  # V1
-placert-cgen:isLiteral:+2:logic:3  # V1
-placert-cgen:isLiteral:+2:logic:4  # V1
+placert-cgen:isLiteral:+2:logic:1  # V37
+placert-cgen:isLiteral:+2:logic:2  # V37
+placert-cgen:isLiteral:+2:logic:3  # V37
+placert-cgen:isLiteral:+2:logic:4  # V37
 placert-cgen:fixedTarget:+1:bool-flip:0  # V24
 placert-cgen:fixedTarget:+1:bool-flip:1  # V24
 placert-cgen:forgetRefs:+1:bool-flip:2  # V25
@@ -531,6 +529,8 @@ crescc:keeps:+1:relop:2  # P: weak auf den Fehlertyp
 # V36: Gilt nur, solange p?.v[i] abgelehnt wird (R-6.2). Hinter as und hinter (a?.b) folgt heute nur ?., und dahinter steht
 #      weder ein Index noch eine Grenze: Der Anfang des Pfads wird einmal mehr festgehalten, und bis er gebraucht ist, läuft
 #      nichts (V9). Wird p?.v[i] erlaubt (F-34), sind diese beiden Mutanten neu zu prüfen.
+# V37: Als Index und als Grenze kommt nur eine Ganzzahl vor (R-4.33, R-8.7). Gleitkomma-, Text-, Zeichen- und bool-Literale
+#      und null lehnt der Prüfer dort ab, die Antwort für sie wird also nie gebraucht.
 # Kein Eintrag: cgen:assignTo:+22:drop-call:0 gibt den Wert rechts von op= nicht frei. Das ist nur ein Speicherleck: Unter
 #      Linux tötet ihn der LeakSanitizer (Kapitel 8 l220), unter Windows überlebt er.
 vmlower:container:+2:bool-flip:0  # V11

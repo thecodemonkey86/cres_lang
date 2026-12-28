@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4
+// Aussage: R-8.4/q
+// Erwartet: Ausgabe "step 10 20 31\nback 31 10 20 30\nlent 10 20 130\ntaken 4 4 0\nparts 8 10 20 7\nchosen 10 21 7"; Exit-Code 0
+// Beginnt ein Ziel an einem Aufruf oder an einer Auswahl, gilt die Reihenfolge auch für einen Pfad in diesem Anfang:
+// In s.box(o.at[o.next()]).n++ ersetzt next() den Vektor o.at, und der Index liest danach aus dem neuen. Geprüft für ++,
+// --, ein mut-Argument, take, das Ziel einer Zerlegung und die Bedingung einer Auswahl.
+class Box {
+public:
+    i64 n;
+    i64? maybe = 4;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Order {
+public:
+    i64[] at = [0, 1];
+    i64 next() mut { at = [2, 1]; return 0; }
+    void reset() mut { at = [0, 1]; }
+}
+
+class Shelf {
+public:
+    Box[] boxes = [new Box(10), new Box(20), new Box(30)];
+    ref mut Box box(i64 i) mut { return mut boxes[i]; }
+    static void inc(mut i64 x) { x += 100; }
+    string all() { return $"{boxes[0].n} {boxes[1].n} {boxes[2].n}"; }
+}
+
+i32 main(string[] args) {
+    Shelf s = new Shelf();
+    Order o = new Order();
+    s.box(o.at[o.next()]).n++;
+    print("step " + s.all());
+    o.reset();
+    i64 old = s.box(o.at[o.next()]).n--;
+    print("back " + old.toString() + " " + s.all());
+    o.reset();
+    Shelf::inc(mut s.box(o.at[o.next()]).n);
+    print("lent " + s.all());
+    o.reset();
+    i64 got = take(mut s.box(o.at[o.next()]).maybe) ?? 0;
+    print($"taken {got} {s.boxes[0].maybe ?? 0} {s.boxes[2].maybe ?? 0}");
+    o.reset();
+    i64 other = 0;
+    (s.box(o.at[o.next()]).n, other) = (7, 8);
+    print($"parts {other} " + s.all());
+    o.reset();
+    (o.at[o.next()] > 1 ? s.boxes[1] : s.boxes[0]).n++;
+    print("chosen " + s.all());
+    return 0;
+}
