@@ -33,7 +33,7 @@ Der Interpreter `cresc` hat keines dieser Werkzeuge. Interpreter und Debugger st
 
 **T-1.7 (Leerzeilen).** Mehrere Leerzeilen hintereinander werden zu einer. Eine Leerzeile direkt nach einer Zeile, die mit `{` endet, oder direkt vor einer Zeile, die mit `}` beginnt, entfällt. Die Datei endet mit genau einem Zeilenende; Leerzeilen an ihrem Anfang und Ende entfallen.
 
-**T-1.8 (Abstände in einer Zeile).** Zwischen zwei Tokens einer Zeile gilt die erste Zeile der Tabelle, die zutrifft (Reihenfolge ergänzt am 24.12.2026). „Wie geschrieben“ heißt: Stand dort Leerraum, bleibt ein Leerzeichen, sonst keines.
+**T-1.8 (Abstände in einer Zeile).** Zwischen zwei Tokens einer Zeile gilt die erste Zeile der Tabelle, die zutrifft (Reihenfolge ergänzt am 24.12.2026, die Zeile zum Kopf am 28.12.2026). „Wie geschrieben“ heißt: Stand dort Leerraum, bleibt ein Leerzeichen, sonst keines.
 
 | Fall | Leerzeichen |
 |---|---|
@@ -47,6 +47,7 @@ Der Interpreter `cresc` hat keines dieser Werkzeuge. Interpreter und Debugger st
 | zwischen `{` und `}` | wie geschrieben |
 | um `{` und `}` | eines |
 | um `=`, `==`, `!=`, `<=`, `>=`, `&&`, `\|\|`, `??`, zusammengesetzte Zuweisungen, `=>`, `/`, `%`, `\|`, `^` | eines |
+| nach der `)`, die den Kopf von `if`, `while` oder `for` schließt (`if (a) (x, y) = (y, x);`) | eines |
 | vor `(` nach einem Namen, `)`, `]`, `this`, `base`, `constructor`, `destructor`, `copy`, `new` | keines |
 | vor `(` nach `extern` (`extern("z") class`) | keines |
 | vor `(` nach einem anderen Schlüsselwort (`if (`, `while (`, `catch (`), auch nach einem Grundtyp (`Func<i32 (i32)>`) | eines |

@@ -33,7 +33,7 @@ The interpreter `cresc` has none of these tools. The source code is in `cres-com
 
 **T-1.7 (Blank lines).** Several blank lines in a row become one. A blank line directly after a line that ends with `{` or directly before a line that starts with `}` is removed. The file ends with exactly one line ending; blank lines at its start and end are removed.
 
-**T-1.8 (Spaces in a line).** Between two tokens of a line, the first matching row of the table applies (order added on 24.12.2026). “As written” means: if there was whitespace, one space stays, otherwise none.
+**T-1.8 (Spaces in a line).** Between two tokens of a line, the first matching row of the table applies (order added on 24.12.2026, the row about the head on 28.12.2026). “As written” means: if there was whitespace, one space stays, otherwise none.
 
 | Case | Space |
 |---|---|
@@ -47,6 +47,7 @@ The interpreter `cresc` has none of these tools. The source code is in `cres-com
 | between `{` and `}` | as written |
 | around `{` and `}` | one |
 | around `=`, `==`, `!=`, `<=`, `>=`, `&&`, `\|\|`, `??`, compound assignments, `=>`, `/`, `%`, `\|`, `^` | one |
+| after the `)` that closes the head of `if`, `while` or `for` (`if (a) (x, y) = (y, x);`) | one |
 | before `(` after a name, `)`, `]`, `this`, `base`, `constructor`, `destructor`, `copy`, `new` | none |
 | before `(` after `extern` (`extern("z") class`) | none |
 | before `(` after another keyword (`if (`, `while (`, `catch (`), also after a basic type (`Func<i32 (i32)>`) | one |

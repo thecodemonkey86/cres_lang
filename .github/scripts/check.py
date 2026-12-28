@@ -947,6 +947,24 @@ FMT_SAMPLES = {
                       "#if release\n/* a\n   b */ i32 x;\n#endif\nclass A { }\n"),
     "comment_bracket": ("class A {\nvoid f() {\ng(/* one */1, 2 /* two */);\n}\n}\n",
                         "class A {\n    void f() {\n        g( /* one */ 1, 2 /* two */ );\n    }\n}\n"),
+    # one space after the head of an if, while or for, whatever follows (T-1.8): a ( or [ there
+    # belongs to no call or index. After any other ) there is none, also inside a head
+    "after_head": ("class A {\nvoid f() {\nif (a)(x, y) = (y, x);\nif (a) [1, 2].seq().forEach(h);\nif (g(a)(b))g(1) (2);\n"
+                   "while (a)(p ?? q).run();\ndo ++i; while (a);\nfor (;;)++i;\nfor (i64 k : v)x = k;\n"
+                   "for (i64 k :\nv)(x, y) = (y, k);\nif /* c */ (a)return;\nif (a) /* d */ (x, y) = (y, x);\n"
+                   "if (a) { } else if ((a) && (b))(x, y) = (y, x);\n}\n}\n",
+                   "class A {\n    void f() {\n        if (a) (x, y) = (y, x);\n        if (a) [1, 2].seq().forEach(h);\n"
+                   "        if (g(a)(b)) g(1)(2);\n        while (a) (p ?? q).run();\n        do ++i; while (a);\n"
+                   "        for (;;) ++i;\n        for (i64 k : v) x = k;\n        for (i64 k :\n            v) (x, y) = (y, k);\n"
+                   "        if /* c */ (a) return;\n        if (a) /* d */ (x, y) = (y, x);\n"
+                   "        if (a) { } else if ((a) && (b)) (x, y) = (y, x);\n    }\n}\n"),
+    # a head that opens before #if and closes in both branches
+    "after_head_branch": ("class A {\nvoid f() {\nif (a\n#if debug\n&& b)(x, y) = (y, x);\n#else\n)(x, y) = (y, x);\n#endif\n}\n}\n",
+                          "class A {\n    void f() {\n        if (a\n#if debug\n            && b) (x, y) = (y, x);\n#else\n"
+                          "        ) (x, y) = (y, x);\n#endif\n    }\n}\n"),
+    # an assignment after a bracket; ??= is no token and stays together
+    "assignment": ("class A {\nvoid f() {\n(x, y)=(y, x);\nv[0]=1;\nx ??= 1;\n}\n}\n",
+                   "class A {\n    void f() {\n        (x, y) = (y, x);\n        v[0] = 1;\n        x ??= 1;\n    }\n}\n"),
 }
 # Outside the branches of #if every token must be readable; otherwise the file stays as it is (T-1.10)
 FMT_REFUSED = {
