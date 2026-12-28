@@ -733,14 +733,14 @@ impl D {
                 self.args(args);
                 self.close();
             }
-            ExprKind::Index { object, index } => {
-                self.open("index", "", sp);
+            ExprKind::Index { object, index, cont } => {
+                self.open("index", if *cont { "safe" } else { "" }, sp);
                 self.expr(object);
                 self.expr(index);
                 self.close();
             }
-            ExprKind::Slice { object, from, to } => {
-                self.open("slice", "", sp);
+            ExprKind::Slice { object, from, to, cont } => {
+                self.open("slice", if *cont { "safe" } else { "" }, sp);
                 self.expr(object);
                 match from {
                     Some(x) => self.expr(x),

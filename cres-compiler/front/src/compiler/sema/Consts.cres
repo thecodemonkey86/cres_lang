@@ -472,11 +472,8 @@ public:
         }
         if (k == "member") {
             shared ConstVal v = eval(mut p, mut T, ws, def, e.kids[0], -1);
-            i64 from = T.unformed(v.ty);
+            i64 from = Consts::behind(T, v.ty, e);
             bool safe = e.text == "safe";
-            if (safe && T.kind(from) == TK::Nullable) {
-                from = T.unformed(T.arg(from, 0));
-            }
             shared ConstVal r = Consts::member(mut T, from, v, e.kids[1].text);
             if (!safe) {
                 return r;
@@ -641,14 +638,20 @@ public:
     shared ConstVal element(mut Program p, mut Types T, Workspace ws, i64 def, Node e) mut {
         i64 i64t = T.ofPrim("i64");
         shared ConstVal v = eval(mut p, mut T, ws, def, e.kids[0], -1);
-        shared ConstVal i = eval(mut p, mut T, ws, def, e.kids[1], i64t);
-        i64 from = T.unformed(v.ty);
+        i64 from = Consts::behind(T, v.ty, e);
         i64 ty = T.error();
         if (T.isString(from)) {
             ty = T.ofPrim("char");
         } else if (T.kind(from) == TK::Vector || T.kind(from) == TK::Array || T.kind(from) == TK::Slice) {
             ty = T.arg(from, 0);
         }
+        if (e.text == "safe") {
+            ty = T.nullable(ty);
+            if (v.kind == CK::Null) {
+                return ConstVal::of(ty, CK::Null, 0);
+            }
+        }
+        shared ConstVal i = eval(mut p, mut T, ws, def, e.kids[1], i64t);
         if ((v.kind != CK::List && v.kind != CK::Str) || i.kind != CK::Int) {
             return ConstVal::unknown(ty);
         }
@@ -663,9 +666,27 @@ public:
         return v.items[k].typed(ty);
     }
 
+    // Typ des Werts, auf den das Glied e zugreift: hinter ?. ohne ? (R-6.17)
+    static i64 behind(Types T, i64 ty, Node e) {
+        i64 from = T.unformed(ty);
+        return e.text == "safe" && T.kind(from) == TK::Nullable ? T.unformed(T.arg(from, 0)) : from;
+    }
+
     // a[i..j]
     shared ConstVal range(mut Program p, mut Types T, Workspace ws, i64 def, Node e) mut {
         shared ConstVal v = eval(mut p, mut T, ws, def, e.kids[0], -1);
+        i64 whole = Consts::behind(T, v.ty, e);
+        if (T.kind(whole) != TK::Vector && T.kind(whole) != TK::Array && T.kind(whole) != TK::Slice) {
+            return ConstVal::unknown(T.error());
+        }
+        i64 el = T.arg(whole, 0);
+        i64 ty = T.wrap(TK::Slice, el);
+        if (e.text == "safe") {
+            ty = T.nullable(ty);
+            if (v.kind == CK::Null) {
+                return ConstVal::of(ty, CK::Null, 0);
+            }
+        }
         i64 int = T.ofPrim("i64");
         i64 len = v.items.length;
         shared ConstVal from = ConstVal::ofInt(int, false, 0);
@@ -676,12 +697,6 @@ public:
         if (e.kids[2].kind != "none") {
             to = eval(mut p, mut T, ws, def, e.kids[2], int);
         }
-        i64 whole = T.unformed(v.ty);
-        if (T.kind(whole) != TK::Vector && T.kind(whole) != TK::Array && T.kind(whole) != TK::Slice) {
-            return ConstVal::unknown(T.error());
-        }
-        i64 el = T.arg(whole, 0);
-        i64 ty = T.wrap(TK::Slice, el);
         if (v.kind != CK::List || from.kind != CK::Int || to.kind != CK::Int) {
             return ConstVal::unknown(ty);
         }

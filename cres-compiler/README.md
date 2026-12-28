@@ -44,7 +44,7 @@ It checks programs (lexer, preprocessor, parser, projects, declarations, bodies 
 | `mutate_checker.py`, `mutate_codegen.py`, `faults.py`, `faults/` | Mutants of the checkers and of the code generators, catalog of old faults: does the test suite find them? (M55, M58) |
 | `samecode.py` | Compares what two builds of `crescc` make of the same inputs |
 | `steps.py` | Compares the code of both backends with the steps of an expression from `front` (M66) |
-| `sequences/` | Program with every distinction of the steps and its lists in `expected.txt` (part `list` of `steps.py`, `--update` writes them anew); read every change there against the rules |
+| `sequences/` | Program with every distinction of the steps and its lists in `expected.txt` (part `list` of `steps.py`, `--update` writes them anew); read every change there against the rules. `main` takes the name of a group: `cresi` compares only what runs, so every new method needs a call there |
 
 The text form of the syntax tree shows the kind, text and position of each node.
 

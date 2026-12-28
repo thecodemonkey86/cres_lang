@@ -8,6 +8,7 @@ using cres.collections.Map;
 using cres.collections.Set;
 using cres.fmt.Fmt;
 using cres.text.StringBuilder;
+using compiler.syntax.Desugar;
 using compiler.syntax.Node;
 using compiler.project.Workspace;
 using compiler.project.SourceFile;
@@ -334,7 +335,7 @@ private:
                 break;
             case "member":
                 StepList::part(e.kids[0], 30, mut b);
-                b.append(e.text == "safe" ? "?." : ".");
+                b.append(e.text == "safe" && !Desugar::isCont(e) ? "?." : ".");
                 b.append(e.kids[1].text.startsWith("$") ? e.kids[1].text.substring(1, e.kids[1].text.length) : e.kids[1].text);
                 break;
             case "index":

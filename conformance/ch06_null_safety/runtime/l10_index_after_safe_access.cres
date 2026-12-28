@@ -1,0 +1,88 @@
+// Konformitätstest Kapitel 6 – Laufzeit.
+// Regel: R-6.16, R-6.17, R-8.4
+// Aussage: R-6.16/a, R-6.16/b
+// Erwartet: Ausgabe "20 3 a yy\nat 2\n30\nat 1\nb\nat 1\nat 0\ny\nat 1\n2\nat 0\n7\nat 0\nat 5\n12\nat 0\n9\nat 1\n5 -1\nat 1\nat 0\n2\nat 0\n4\nat 0\nat 4\n5\nat 1\nat 1\n7 20\nat 0\nat 2\n30\nat 0\nat 2\n2\nat 1\n50\nat 2\nat 1\n20 2\n20 2\nat 1\n8\nat 0\n9\nnull\n-1 -1 - -\n-1\n-\n-\n-1\n-1\n-1\n-1\n-1 -1\n-1\n-1\n-1\n-1 -1\n-1\n-1\n-1\n-1 -1\n-1\n-1\nmake\nat 1\nmake\n20 -1\nat 0\nat 0\n9\nat 0\nat 70\n70\nat 1\n-1\n-1\nat 2\nat 0\n9\nat 0\nat 72\n72"; Exit-Code 0
+// Ein Index und ein Bereich hinter ?. gehören zum Rest der Kette (F-34): Bei null läuft weder der Index noch
+// eine Grenze noch, was danach steht. Sonst laufen sie wie ohne ?., von links nach rechts und jeder einmal.
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    i64 plus(i64 k) { return n + k; }
+    void set(i64 k) mut { n = k; }
+}
+
+class Box {
+public:
+    i64[] v = [10, 20, 30];
+    string s = "abc";
+    string[] names = ["x", "yy"];
+    Item[] items = [new Item(7), new Item(8)];
+    shared Item[] sh = [new Item(9)];
+    Item?[] opt = [null, new Item(5)];
+    i64[3] a = [1, 2, 3];
+    i64[][] vv = [[1], [2, 3]];
+    (i64, i64[]) t = (1, [4, 5]);
+    Func<i64, i64>[] fs = [own (i64 x) => x + 1];
+    Box?[] inner = [];
+    i64[] make() { return [6, 7]; }
+    ref i64[] at() { return this.v; }
+}
+
+class U {
+public:
+    static i64 at(i64 k) {
+        print($"at {k}");
+        return k;
+    }
+    static Box? make(bool some) {
+        print("make");
+        return some ? new Box() : null;
+    }
+    static i64 len(Slice<i64>? s) { return s?.length ?? -1; }
+    static void run(Box? p) {
+        print($"{p?.v[1] ?? -1} {p?.a[2] ?? -1} {p?.s[0] ?? '-'} {p?.names[1] ?? "-"}");
+        print($"{p?.v[U::at(2)] ?? -1}");
+        print($"{p?.s[U::at(1)] ?? '-'}");
+        print($"{p?.names[U::at(1)][U::at(0)] ?? '-'}");
+        print($"{p?.names[U::at(1)].length ?? -1}");
+        print($"{p?.items[U::at(0)].n ?? -1}");
+        print($"{p?.items[U::at(0)].plus(U::at(5)) ?? -1}");
+        print($"{p?.sh[U::at(0)].n ?? -1}");
+        print($"{p?.opt[U::at(1)]?.n ?? -1} {p?.opt[0]?.plus(U::at(3)) ?? -1}");
+        print($"{p?.vv[U::at(1)][U::at(0)] ?? -1}");
+        print($"{p?.t.1[U::at(0)] ?? -1}");
+        print($"{p?.fs[U::at(0)](U::at(4)) ?? -1}");
+        print($"{p?.make()[U::at(1)] ?? -1} {p?.at()[U::at(1)] ?? -1}");
+        print($"{p?.inner[U::at(0)]?.v[U::at(2)] ?? -1}");
+        print($"{p?.v[U::at(0)..U::at(2)].length ?? -1}");
+        print($"{p?.v[U::at(1)..].seq().sum() ?? -1}");
+        print($"{p?.v[..U::at(2)][U::at(1)] ?? -1} {U::len(p?.v[1..])}");
+        Slice<i64>? part = p?.v[0..2];
+        if (part != null) {
+            print($"{part[1]} {part.length}");
+        }
+        {
+            ref Item? r = p?.items[U::at(1)];
+            print($"{r?.n ?? -1}");
+        }
+        shared Item? c = p?.sh[U::at(0)];
+        print($"{c?.n ?? -1}");
+    }
+}
+
+i32 main(string[] args) {
+    Box b = new Box();
+    b.inner.push(new Box());
+    U::run(b);
+    print("null");
+    U::run(null);
+    print($"{U::make(true)?.v[U::at(1)] ?? -1} {U::make(false)?.v[U::at(1)] ?? -1}");
+    Box?[] bs = [new Box(), null, new Box()];
+    for (i64 i = 0; i < bs.length; i++) {
+        print($"{bs[U::at(i)]?.sh[U::at(0)].n ?? -1}");
+        bs[i]?.items[U::at(0)].set(U::at(70 + i));
+        print($"{bs[i]?.items[0].n ?? -1}");
+    }
+    return 0;
+}

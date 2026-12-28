@@ -36,10 +36,10 @@
 #    dieselben Aufrufe mit demselben Ergebnis erneut in refCalls ein (der äußerste einer Kette
 #    zuletzt), Fluss, Leihen und lastFacts stellt endProbe wieder her, und sharedAbove bleibt
 #    gesetzt.
-# K: ?. oder as unter einem Bereich (indirect, M59). Ein Bereich braucht einen Vektor, eine Sicht
-#    oder einen Text, der nicht nullbar ist; alles über ?. oder as ist nullbar, auch nach einer
-#    Verengung von x?.v. Ein solcher Pfad hat in derselben Zeile schon R-6.2 an derselben Stelle;
-#    der Mutant ändert höchstens, ob R-5.17 danach noch gemeldet wird.
+# K: ?. oder as unter einem Bereich (M59). indirect fragt nur readBase. Dessen Suche beginnt oben und
+#    endet spätestens am obersten Bereich, denn ein Anfang mit einem Bereich ist weder ein Ort
+#    (place_up_to) noch Teil einer statischen Konstante (static_up_to). Nur bei einem solchen Treffer
+#    zählt die Antwort von indirect; das gilt auch für einen Bereich in der Kette (p?.v[0..2], F-34).
 # L: indexStep mit as (M59). indexStep fragt nur ein Tupelziel, und nur, um danach place() zu
 #    nehmen; ein Pfad mit as oder Bereich ist kein Ort (place() ist null). Ob ein Index unter dem as
 #    mitzählt, ändert nichts.
@@ -50,9 +50,6 @@
 #    selbst und findet dort hit 2 oder hit 3 mit einem statischen Feld (nur ein Feld lässt sich
 #    indizieren): wieder ja. Die zusätzlichen Proben gelten Teilen des schon geprüften
 #    Initialisierers (wie J); lastTarget hat recordCall da schon genommen.
-# N: Merkmal ?. an einem Bereich oder as (path_of, M59). safe fragen nur safe_step (ab dem Schritt
-#    hinter dem letzten Bereich oder as) und indirect (ab dem Schritt hinter dem letzten Bereich;
-#    as zählt dort ohnehin); der Bereich oder das as selbst liegt nie in diesen Abschnitten.
 
 cresc:assigned:+7:bool-flip:0  # B
 cresc:consume:+18:if-negate:0  # C
@@ -70,8 +67,6 @@ cresc:writable_path:+48:bool-flip:0  # A
 cresc:index_step:+1:bool-flip:0  # L
 cresc:index_step:+1:bool-flip:1  # L: ein Bereich macht den Pfad ebenso zu keinem Ort
 cresc:indirect:+1:bool-flip:0  # K
-cresc:path_of:+13:bool-flip:0  # N
-cresc:path_of:+14:bool-flip:0  # N
 
 crescc:consume:+25:if-negate:0  # C
 crescc:consume:+4:logic:0  # F (b)
@@ -104,8 +99,6 @@ crescc:writablePath:+47:return-flip:0  # A
 crescc:pathInto:+17:if-negate:0  # J: derselbe Code wie +17:relop:0
 crescc:pathInto:+17:relop:0  # J
 crescc:pathInto:+18:bool-flip:0  # J
-crescc:pathInto:+29:bool-flip:0  # N
-crescc:pathInto:+31:bool-flip:0  # N
 crescc:pathInto:+40:logic:0  # C: Der Text entsteht auch unverlangt oder schon an einer äußeren Auswahl; gelesen wird er nur mit TEXT, und
 #   die innerste Seite setzt ihn zuletzt
 crescc:indirect:+1:bool-flip:0  # K
@@ -202,7 +195,7 @@ placert:hasRange:+5:logic:0  # V3: verliert nur Klammern und as
 #      nicht vor; sie kann aber während der Sperre nicht wechseln (geprobt: R-5.10 bei (v as D)?.f(U::set(mut v))).
 #      Jeder andere Knoten, der jetzt als Verweis zählt, wird zusätzlich gehalten (V9).
 # V19: refersIn sagt öfter "ja" (Zweig ohne Verweis, lokale shared-Variable). Danach merkt pathRefs trotzdem nur
-#      die wirklichen Verweise vor, und holdAll sperrt ohne Verweise nichts (V16); sonst entfällt nur ein schneller
+#      die wirklichen Verweise vor, und holdAll sperrt ohne Verweise nichts; sonst entfällt nur ein schneller
 #      Weg (V1).
 placert:isPathRef:+8:relop:5  # V18
 placert:fixedTarget:+1:bool-flip:0  # V24
@@ -216,7 +209,6 @@ placert:isPathRef:+8:relop:6  # V23
 placert:refersIn:+2:logic:1  # V19
 placert:refersIn:+2:logic:0  # V19
 placert:refersIn:+12:logic:1  # V19: jeder Methodenaufruf
-placert:pathStep:+2:logic:3  # V36
 
 # ---- M58: Mutanten von CGen (mutate_codegen.py --impl cgen) ----
 # Jeder Eintrag ist gegen die Laufzeittests der Kapitel 4 bis 10 und 12, combos.py (native, release),
@@ -243,6 +235,10 @@ placert:pathStep:+2:logic:3  # V36
 # C14: holdView hält erst, wenn später etwas läuft (later >= lv und lv > 0); bei later = 0 ist lv gleichgültig.
 # C15: primElems fragt schon, ob die Elemente Grundwerte sind; der Empfänger von sort und den Suchmethoden ist immer ein
 #      Vektor, ein Array oder ein Bereich.
+# C16: Liegt auf der Kette ein vorgemerkter Verweis, hat sie mindestens zwei Glieder, und clearLinks leert ihn an dem
+#      anderen: Direkt an einem Wert vom Typ shared T steht kein Index und kein Bereich (R-8.7), außer bei shared string,
+#      und ein Zeichen daraus merkt keinen Verweis vor. Die übrigen Verweise beginnen dann auch leer und bekommen ihren
+#      Wert erst danach; wer ihn schon hat, bleibt, wie er ist.
 cgen:mutPrimArg:+4:bool-flip:0  # C2
 cgen:keepRoot:+4:logic:0  # V9 (wie vmlower:keepRoot:+1:logic:0): auch außerhalb eines Lambdas; dort ist this gesperrt
 cgen:placeRefs:+4:bool-flip:1  # C7
@@ -340,12 +336,12 @@ cgen:mayMiss:+5:return-flip:0  # V1: Der Wert wird auch dann angemeldet, wenn da
 cgen:mayMiss:+7:relop:1  # V1: ebenso; ein Bereich ist nie ein Ziel
 cgen:prepare:+5:relop:0  # V14
 cgen:prepare:+6:bool-flip:1  # V13
-cgen:prepare:+11:relop:1  # C5
-cgen:prepare:+38:bool-flip:0  # V15
-cgen:prepare:+38:bool-flip:1  # V15
-cgen:keepStart:+5:bool-flip:0  # C2
+cgen:prepareStart:+4:bool-flip:0  # V15
+cgen:prepareStart:+4:bool-flip:1  # V15
+cgen:prepareStart:+10:bool-flip:0  # C2
 cgen:freshSlot:+7:bool-flip:0  # V1: danach läuft nichts mehr, bevor der Ort feststeht; prepare hält nur eine Variable im Index mehr fest
-cgen:prepare:+18:drop-call:0  # V34
+cgen:prepare:+21:drop-call:0  # V34
+cgen:clearLinks:+5:relop:0  # C16
 cgen:startIsPlace:+6:relop:1  # C5
 cgen:startIsPlace:+4:relop:1  # V33
 cgen:startIsPlace:+6:relop:0  # V33
@@ -397,7 +393,6 @@ placert-cgen:fixedTarget:+1:bool-flip:1  # V24
 placert-cgen:forgetRefs:+1:bool-flip:2  # V25
 placert-cgen:eachRef:+8:bool-flip:0  # V20
 placert-cgen:refersIn:+2:logic:0  # V19 (wie placert)
-placert-cgen:pathStep:+2:logic:3  # V36
 
 # O: Ausgänge des Konstruktors (ctorReturn, ctor_return, R-7.7). Im Vorlauf einer Schleife (quiet)
 #    vermerkt, hat ein return dieselbe Stelle und dieselben offenen Felder wie im eigentlichen
@@ -431,8 +426,9 @@ crescc:unfinished:+8:logic:0  # R
 # S: before_place (M65) fragt, ob die Variable am Anfang schon vorher verschoben war. Der Ausdruck vor [ ist da
 #    schon geprüft: name hat R-5.3 gemeldet und den Vermerk entfernt, und this wird nie verschoben. Die Frage
 #    hat immer dieselbe Antwort.
-cresc:before_place:+4:logic:0  # S
-crescc:beforePlace:+22:relop:0  # C
+cresc:before_place:+16:logic:0  # S
+crescc:beforePlace:+33:relop:0  # C
+crescc:lendOperand:+5:logic:0  # am Anfang einer Kette mit ?. steht das Feld dahinter (mit safe) oder ein Aufruf (ohne safe)
 crescc:boundTypes:+9:if-negate:0  # C: beide Zweige melden R-8.7 an derselben Stelle
 # U: whole an einem Ziel (lvalue ruft writable, R-5.13). writable fragt whole nur bei einer lokalen
 #    Variable und leerem Pfad: Dann geht es um den ganzen Wert der Variable. An keiner der drei Stellen
@@ -492,8 +488,6 @@ crescc:keeps:+1:relop:2  # P: weak auf den Fehlertyp
 # V15: Zusätzlich vorgemerkter Verweis (arm) oder zusätzlich gehaltener (scope): checkRefs prüft dasselbe Objekt
 #      noch einmal, das checkRoot schon prüft; prepare setzt capKeep danach ohnehin für alle auf true, und eine
 #      doppelte Wurzel sperrt nur einmal (V5).
-# V16: hasHold ist nur bei einer Auswahl oder einem leihenden Aufruf wahr, sonst merkt pathRefs nichts vor; ohne
-#      hasHold hat hold nichts zu sperren und liefert 0.
 # V17: readTarget bestimmt den Ort nur, wenn das Ziel an einem Aufruf beginnt; dort hat rootOf keine Variable (-1),
 #      und checkRoot prüft nichts, weder lesend noch schreibend.
 # V20: Nur die Meldung der Schritte (watching, M66). Sie wirkt nur mit CRES_STEPS; der erzeugte Code bleibt gleich. Die
@@ -526,9 +520,6 @@ crescc:keeps:+1:relop:2  # P: weak auf den Fehlertyp
 #      liegen, und danach muss nichts mehr freigegeben werden (M52).
 # V35: Das Ergebnis von rt_arith hat schon den Typ des Ziels: Die rechte Seite passt in ihn, ein Literal nimmt ihn an (R-4.12,
 #      R-8.20). rt_convert_exact ändert dann nichts, und einen string lässt es, wie er ist.
-# V36: Gilt nur, solange p?.v[i] abgelehnt wird (R-6.2). Hinter as und hinter (a?.b) folgt heute nur ?., und dahinter steht
-#      weder ein Index noch eine Grenze: Der Anfang des Pfads wird einmal mehr festgehalten, und bis er gebraucht ist, läuft
-#      nichts (V9). Wird p?.v[i] erlaubt (F-34), sind diese beiden Mutanten neu zu prüfen.
 # V37: Als Index und als Grenze kommt nur eine Ganzzahl vor (R-4.33, R-8.7). Gleitkomma-, Text-, Zeichen- und bool-Literale
 #      und null lehnt der Prüfer dort ab, die Antwort für sie wird also nie gebraucht.
 # V38: condFast ist eine Abkürzung. Fehlt ein Zweig, rechnet boolValue die Bedingung als Wert, und JT oder JF springt danach:
@@ -548,18 +539,18 @@ vmlower:argsUpdate:+2:bool-flip:1  # V13
 vmlower:argsUpdate:+6:return-flip:0  # V1: jeder Operand vor einem Argument bekommt ein eigenes Register
 vmlower:wbFinish:+17:if-negate:0  # V20
 vmlower:wbFinish:+19:if-negate:0  # V20
-vmlower:prepare:+41:if-negate:0  # V20
-vmlower:prepare:+41:logic:0  # V20
+vmlower:prepareStart:+12:if-negate:0  # V20
+vmlower:prepareStart:+12:logic:0  # V20
 vmlower:endTarget:+10:if-negate:0  # V20
 vmlower:noteTarget:+4:bool-flip:0  # V15
 vmlower:noteTarget:+4:bool-flip:1  # V15
-vmlower:prepare:+31:logic:0  # V16
-vmlower:prepare:+33:bool-flip:0  # V15
-vmlower:prepare:+33:bool-flip:1  # V15
+vmlower:prepareStart:+4:bool-flip:0  # V15
+vmlower:prepareStart:+4:bool-flip:1  # V15
 vmlower:prepare:+5:relop:0  # V14
 vmlower:prepare:+6:bool-flip:1  # V13
+vmlower:prepare:+13:bool-flip:0  # V12
 vmlower:noteTarget:+2:drop-call:0  # V3: Ein geklammertes Ziel ist nie (a?.b), also schon ohne Klammern
-vmlower:prepare:+49:bool-flip:0  # V12
+vmlower:prepareStart:+20:bool-flip:0  # V12
 vmlower:keepValue:+1:bool-flip:0  # V12
 vmlower:readTarget:+7:bool-flip:0  # V12
 vmlower:readTarget:+4:bool-flip:0  # V17
@@ -645,7 +636,7 @@ steps:operand:+11:relop:0  # T0
 steps:operand:+6:relop:0  # T0
 steps:ownsTy:+2:relop:1  # T0
 steps:ownsTy:+5:relop:3  # T0
-steps:partSteps:+5:bool-flip:0  # T3: Eine Zahl oder ein Text wird nie übergeben (ownsTy)
+steps:partSteps:+4:bool-flip:0  # T3: Eine Zahl oder ein Text wird nie übergeben (ownsTy)
 steps:partsOp:+4:relop:3  # T0
 steps:placedTy:+1:relop:0  # T0
 steps:placedTy:+2:return-flip:0  # T1

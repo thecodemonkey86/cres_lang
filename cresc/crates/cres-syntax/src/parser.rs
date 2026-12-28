@@ -1317,7 +1317,7 @@ impl Parser {
 
     fn postfix(&mut self) -> PResult<Expr> {
         let mut e = self.primary()?;
-        // nach ?. gehören weitere Zugriffe und Aufrufe zur selben Kette (R-6.16)
+        // nach ?. gehören weitere Zugriffe, Indizes, Bereiche und Aufrufe zur selben Kette (R-6.16)
         let mut chain = false;
         loop {
             let span = e.span;
@@ -1339,16 +1339,15 @@ impl Parser {
                 let args = self.args()?;
                 e = Expr { kind: ExprKind::Call { callee: Box::new(e), args, fmt: None }, span, id: self.expr_id() };
             } else if self.eat_p(P::LBracket) {
-                chain = false;
                 let from = if self.is_p(P::DotDot) { None } else { Some(Box::new(self.expression()?)) };
                 if self.eat_p(P::DotDot) {
                     let to = if self.is_p(P::RBracket) { None } else { Some(Box::new(self.expression()?)) };
                     self.expect_p(P::RBracket)?;
-                    e = Expr { kind: ExprKind::Slice { object: Box::new(e), from, to }, span, id: self.expr_id() };
+                    e = Expr { kind: ExprKind::Slice { object: Box::new(e), from, to, cont: chain }, span, id: self.expr_id() };
                 } else {
                     self.expect_p(P::RBracket)?;
                     let index = from.expect("an index without a range has an expression");
-                    e = Expr { kind: ExprKind::Index { object: Box::new(e), index }, span, id: self.expr_id() };
+                    e = Expr { kind: ExprKind::Index { object: Box::new(e), index, cont: chain }, span, id: self.expr_id() };
                 }
             } else if self.eat_p(P::PlusPlus) {
                 chain = false;

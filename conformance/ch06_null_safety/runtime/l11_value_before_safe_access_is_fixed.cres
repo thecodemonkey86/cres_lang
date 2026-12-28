@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 6 – Laufzeit.
+// Regel: R-6.16, R-8.4
+// Aussage: R-6.16/c
+// Erwartet: Ausgabe "20 true\n-1\n20 1 80"; Exit-Code 0
+// Der Wert vor ?. steht fest, bevor der Index dahinter läuft: Leert der Index das Feld, aus dem er kam,
+// wird trotzdem aus dem alten Objekt gelesen. Danach ist es wieder frei.
+class Box {
+public:
+    i64[] v = [10, 20, 30];
+    i64 grow() mut {
+        v = [70, 80, 90];
+        return 1;
+    }
+}
+
+class Holder {
+public:
+    shared Box? b = new Box();
+    shared Box? get() { return b; }
+    i64 clear() mut {
+        b = null;
+        return 1;
+    }
+}
+
+i32 main(string[] args) {
+    shared Holder h = new Holder();
+    shared Holder other = h;
+    print($"{h.get()?.v[other.clear()] ?? -1} {h.b == null}");
+    print($"{h.get()?.v[other.clear()] ?? -1}");
+    shared Box? p = new Box();
+    shared Box? q = p;
+    print($"{p?.v[1] ?? -1} {q?.grow() ?? -1} {p?.v[1] ?? -1}");
+    return 0;
+}

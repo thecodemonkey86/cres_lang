@@ -94,7 +94,7 @@ Annahmen: Alle Variablennamen eines Methodenrumpfs sind verschieden (sonst umben
 | Tupelelement | `p.i` | wie `p`; unter einer `const`-Variable, die nicht selbst einen geteilten Wert hält (R-8.18), und unter einem Zwischenwert kein Ziel (Teil des Werts) | auf `p.$i` | wie Feld |
 | Element | `p[e]` | wie `p`; der Index läuft vor der rechten Seite, der Ort wird danach bestimmt (R-8.4) | auf `p[]` | wie Feld |
 | Bereich | `p[a..b]` | wie `p` (Schleife und `mut`-Argument, R-8.19) | auf dem Ort, an dem der Pfad beginnt, lesend bis zum Ende der Anweisung, gebunden bis zum Blockende | die `shared`-Wurzel des Orts darunter (Sperren für Bereiche) |
-| sicherer Zugriff | `p?.f`, `p?.i` | nur Lesen und lesendes Binden: kein Ziel, kein `mut`-Argument, kein `ref mut`, kein `replace` oder `take` | gebunden auf dem Ort, an dem der Pfad beginnt, bis zum Blockende | wie Feld |
+| sicherer Zugriff | `p?.f`, `p?.i`, auch mit `[e]` und `[a..b]` dahinter (R-6.16) | nur Lesen und lesendes Binden: kein Ziel, kein `mut`-Argument, kein `ref mut`, kein `replace` oder `take` | gebunden auf dem Ort, an dem der Pfad beginnt, bis zum Blockende | wie Feld |
 | Umwandlung | `(p as C)` | wie `p`; `as` liefert einen Borrow oder `null` und keinen Platz, an dem ein `C?` steht: selbst kein Ziel und nichts für `replace` und `take` | `ref` bindet den Ort unter dem `as`; ein Pfad dahinter leiht den Ort, an dem er beginnt | keine eigene |
 
 Eine Abfrage auf dieser Form entscheidet in den Prüfern (`AccessPath` in `crescc` und `cresc`) und in beiden Laufzeiten von `crescc` (`PlaceRt`), wo vorher je Form eigene Funktionen den Syntaxbaum hinabliefen.

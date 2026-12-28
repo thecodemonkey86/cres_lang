@@ -250,4 +250,15 @@ public:
         shelf.get().n++;
         (shelf.get().n, i) = (1, 2);
     }
+
+    // return mut liefert den Ort (R-5.23): Er beginnt an einem Aufruf, oder sein Index rechnet noch
+    ref mut Item givesLent() mut { return mut box.lend(); }
+    ref mut i64 givesField() mut { return mut box.lend().n; }
+    ref mut i64 givesParen() mut { return mut (box.lend()).n; }
+    ref mut i64 givesElement(i64 k) mut { return mut box.lend().numbers[k]; }
+    ref mut Item givesObject(i64 k) mut { return mut box.open()[k]; }
+    ref mut string givesPart() mut { return mut box.tuple().1; }
+    ref mut i64 givesPlace() mut { return mut box.place(); }
+    ref mut Item givesComputed() mut { return mut items[step()]; }
+    ref mut i64 givesBoth() mut { return mut box.lend().numbers[Make::num()]; }
 }

@@ -553,7 +553,15 @@ public:
             bool term = m.kind == "member" && m.text == "safe" && Desugar::isTerminal(m.kids[1].text, e.kids[1].kids.length) && Desugar::plainArgs(e.kids[1]);
             return (term && Desugar::isSafeSource(fb, m.kids[0])) || Desugar::isSafeChain(fb, m);
         }
-        return e.kind == "member" && e.text == "safe" && e.kids.length > 2 && Desugar::isSafeChain(fb, e.kids[0]);
+        return Desugar::isCont(e) && Desugar::isSafeChain(fb, e.kids[0]);
+    }
+
+    // Ist m ein Glied hinter einem ?. derselben Kette, das selbst ohne ? geschrieben ist (R-6.16)?
+    static bool isCont(Node m) {
+        if (m.kind == "member") {
+            return m.kids.length > 2 && m.kids[2].kind == "cont";
+        }
+        return (m.kind == "index" || m.kind == "slice") && m.text == "safe";
     }
 
 private:
@@ -886,7 +894,7 @@ private:
 
     // Stelle des ersten Glieds hinter dem letzten ?.
     static (i32, i32) safeHead(Node e) {
-        if (e.kind == "call" || e.kids.length > 2) {
+        if (e.kind == "call" || Desugar::isCont(e)) {
             return Desugar::safeHead(e.kids[0]);
         }
         return (e.kids[1].line, e.kids[1].col);
@@ -898,9 +906,12 @@ private:
         if (e.kind == "call") {
             return cutSafe(mut e.kids[0], g);
         }
+        bool cont = Desugar::isCont(e);
         e.text = "";
-        if (e.kids.length > 2) {
-            discard e.kids.pop();
+        if (cont) {
+            if (e.kind == "member") {
+                discard e.kids.pop();
+            }
             return cutSafe(mut e.kids[0], g);
         }
         return replace(mut e.kids[0], name(g));

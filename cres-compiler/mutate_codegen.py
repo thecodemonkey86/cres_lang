@@ -102,7 +102,9 @@ TARGETS = {
                   "mayBeCell", "opened",
                   # M65: Schritte zuerst, dann der Ort; was dazwischen festgehalten wird
                   "assignTo", "mayMiss", "freshSlot", "targetSlot", "readTarget", "beginSteps", "prepare(Node",
-                  "prepareStep", "keep", "keepStart", "startIsPlace", "captureArm", "forgetRef"],
+                  "prepareStep", "keep", "keepStart", "startIsPlace", "captureArm", "forgetRef",
+                  # F-34: eine Kette mit ?., in der ein Index oder eine Grenze gerechnet wird
+                  "prepareStart", "safePath", "clearLinks"],
         # Hilfsfunktionen: nur die Operatoren der Codeerzeugung, if-negate und return-flip
         "light": ["condArm", "storeWhole", "tempOf", "writeSlot", "targetSlot", "prepareStep"],
     },
@@ -118,7 +120,9 @@ TARGETS = {
                   "beginTarget", "endTarget", "awaitPlace", "placeGive", "readTarget", "forgetRef",
                   # R-8.3: welcher Zweig läuft. Der Vergleich mit dem Ablauf (M66) sieht nur, dass vor ihm
                   # verzweigt wird, nicht wohin; das zeigen allein die Ausgaben der Tests
-                  "conditional", "coalesce", "condFast", "boolValue", "negate"],
+                  "conditional", "coalesce", "condFast", "boolValue", "negate",
+                  # F-34: eine Kette mit ?., in der ein Index oder eine Grenze gerechnet wird
+                  "prepareStart", "skipNull", "safePath", "clearLinks"],
         "light": ["storeConvert", "release", "addSite", "wbFinish", "condTo", "placeGive", "awaitPlace"],
     },
     # M59: Wirkungen und Entscheidungen über Orte in front (PlaceRt), für beide Laufzeiten dieselben.
@@ -132,7 +136,7 @@ TARGETS = {
         "funcs": ["updates", "runsCode", "placeStart", "hasRange", "rangeRoots", "pathRefs",
                   "isPathRef", "keepRef", "hasPathRef", "lateCall", "changesVector",
                   "pathStep", "startsPlain", "hasSteps", "plainStep", "isLiteral", "fixedTarget", "forgetRefs",
-                  "eachRef", "isArmRoot", "refersIn"],
+                  "eachRef", "isArmRoot", "refersIn", "inSafe", "safeHead", "cutsPath"],
     },
     "placert-cgen": {
         "file": "cres-compiler/front/src/compiler/sema/PlaceRt.cres",
@@ -140,7 +144,7 @@ TARGETS = {
         "funcs": ["changeLevel", "runLevel", "updates", "runsCode",
                   "placeStart", "hasRange", "rangeRoots", "pathRefs", "isPathRef", "keepRef", "hasPathRef",
                   "lateCall", "changesVector", "pathStep", "startsPlain", "hasSteps", "plainStep", "isLiteral",
-                  "fixedTarget", "forgetRefs", "eachRef", "isArmRoot", "refersIn"],
+                  "fixedTarget", "forgetRefs", "eachRef", "isArmRoot", "refersIn", "inSafe", "safeHead", "cutsPath"],
     },
     # M66: der Ablauf je Ausdruck; der Vergleich mit dem erzeugten Code muss den Mutanten zeigen
     "steps": {
@@ -149,7 +153,7 @@ TARGETS = {
         "funcs": ["gather", "maybeRef", "ownsTy", "borrowsObject", "placedTy", "lentAt", "effectOf", "hits", "readsOf", "freshAt",
                   "lendsAt", "holdsRefs", "waitsFor", "failsAt", "placeFails", "operand", "wants", "holds", "addHolds",
                   "endHolds", "laterIn", "callOp", "builtinMethodOp", "callsBackAt", "argStep", "indexOf", "valueCall",
-                  "lendOperand", "builtinOp", "partsOp", "partLevels", "partSteps", "choiceOp", "commonAt", "binaryOp",
+                  "lendOperand", "builtinOp", "partsOp", "partLevels", "partSteps", "startStep", "textAt", "choiceOp", "commonAt", "binaryOp",
                   "textLevels", "textSteps", "placeTarget", "assignOp", "puts", "startIsTarget", "tupleTargets", "exchangeWith",
                   "refOp", "foreachOp", "switchOp", "bindsBorrow"],
     },

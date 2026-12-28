@@ -9,6 +9,7 @@
 package compiler.sema;
 
 using cres.collections.Set;
+using compiler.syntax.Desugar;
 using compiler.syntax.Node;
 
 export abstract class PlaceRt {
@@ -234,10 +235,27 @@ public:
         return PlaceRt::pathStep(e) ? PlaceRt::startsPlain(e.kids[0]) : !PlaceRt::placeStart(e);
     }
 
+    // Gehört das Glied e (Feld, Element, Bereich) zu einer Kette mit ?.: das Glied hinter dem ?. selbst und
+    // jedes, das ohne Klammer folgt? Ist der Wert vor dem ?. null, entfällt es (R-6.16)
+    static bool inSafe(Node e) {
+        return e.text == "safe" && (e.kind == "member" || e.kind == "index" || e.kind == "slice");
+    }
+
+    // x?.f: das Glied hinter dem ?. selbst
+    static bool safeHead(Node e) {
+        return PlaceRt::inSafe(e) && !Desugar::isCont(e);
+    }
+
+    // Ist, was links von e steht, ein Wert für sich und kein Teil des Pfads e? So bei x?.f das x: Es steht
+    // fest, bevor dahinter etwas läuft (R-6.16). Und eine ganze Kette mit ?. in Klammern oder vor as
+    static bool cutsPath(Node e) {
+        return PlaceRt::safeHead(e) || (PlaceRt::pathStep(e) && !PlaceRt::inSafe(e) && PlaceRt::inSafe(e.kids[0]));
+    }
+
     // Steht auf dem Pfad e ein Index oder eine Grenze, die mehr ist als ein Name oder ein Literal? Dann
     // läuft erst alles, was in ihm gerechnet wird. Sonst ändert nichts darin den Ort
     static bool hasSteps(Node e) {
-        if (!PlaceRt::pathStep(e)) {
+        if (!PlaceRt::pathStep(e) || PlaceRt::cutsPath(e)) {
             return false;
         }
         for (i64 i = e.kind == "index" || e.kind == "slice" ? 1 : e.kids.length; i < e.kids.length; i++) {
