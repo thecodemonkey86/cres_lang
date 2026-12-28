@@ -1,8 +1,86 @@
 // M66: Referenzlisten. Jede Zeile hier steht für eine Unterscheidung, die StepRt trifft; die Ausgabe von
-// crescc steps --all steht in expected.txt. Das Programm muss nur zu übersetzen sein.
+// crescc steps --all steht in expected.txt. cresi vergleicht eine Methode erst, wenn sie zum ersten Mal läuft:
+// steps.py startet das Programm deshalb für jeden Namen unten einmal. Eine Methode darf mit einem Programmfehler
+// enden (die meisten finden nicht genug Elemente vor); verglichen ist sie da schon ganz.
 i32 main(string[] args) {
     Reading r = new Reading();
     Writing w = new Writing();
-    print(r.box.n.toString() + w.box.n.toString());
+    shared Box b = new Box();
+    shared Item link = new Item(1);
+    shared Watch watch = new Watch(link);
+    Item own1 = new Item(2);
+    i64 k = 1;
+    switch (args.length == 0 ? "" : args[0]) {
+        case "fixed": r.fixed(1, new Item(1)); break;
+        case "owned": r.owned(new Item(1), new Item(2), link, watch, "a", "b", 0); break;
+        case "held": r.held(b, link, (1, 2), own1); break;
+        case "built": {
+            shared i64[] ns = [1];
+            r.built(b, [], [1], mut ns, []);
+            break;
+        }
+        case "converted": r.converted(1, 1.0, mut k, 1, null); break;
+        case "compared": r.compared(b, link, own1, null); break;
+        case "results": {
+            discard r.back(link);
+            discard r.wider(1.0);
+            discard r.fresh();
+            discard r.moved(new Item(1));
+            r.nothing();
+            r.down(new Child(1, b));
+            discard r.downShared(new Child(1, b));
+            r.thrown();
+            break;
+        }
+        case "general": {
+            Holder<Item> h = new Holder<Item>(new Item(1));
+            h.more(new Item(1), b);
+            h.general(new Item(2), mut own1, b);
+            break;
+        }
+        case "targets": {
+            Item[] v = [];
+            i64[] ns = [1];
+            Slot<shared (Item, i64)> s = new Slot<shared (Item, i64)>((new Item(1), 2));
+            w.targets(1, 0, b, (1, 2.0), mut s, mut v, mut ns);
+            break;
+        }
+        case "updates": {
+            i64[] ns = [1];
+            w.updates(1, b, mut ns);
+            break;
+        }
+        case "exchanged": w.exchanged(1, b, link); break;
+        case "tuples": w.tuples(1, b); break;
+        case "arguments": w.arguments(1, 0, b, watch, mut own1, mut link); break;
+        case "bindings": w.bindings(b, mut own1, mut k); break;
+        case "bindingsMut": w.bindingsMut(b, new Box(), new Box(), new Box(), new Box(), new Box(), mut own1, mut k); break;
+        case "loops": {
+            (i64, string)[] pairs = [];
+            discard w.loops(b, [], [link], [], [], [], [], [], new Numbers(), mut pairs);
+            break;
+        }
+        case "cases": discard w.cases(Shape::Dot, Shape::Dot, 1, []); break;
+        case "starts": {
+            Shelf<shared Item> shelf = new Shelf<shared Item>(link);
+            w.starts(1, shelf, new Shelf<Shelf<shared Item>>(new Shelf<shared Item>(link)), link);
+            break;
+        }
+        case "gives": {
+            w.box.items.push(new Item(1));
+            w.box.item.numbers = [1, 2];
+            discard w.givesLent();
+            discard w.givesField();
+            discard w.givesParen();
+            discard w.givesElement(0);
+            discard w.givesObject(0);
+            discard w.givesPart();
+            discard w.givesPlace();
+            discard w.givesComputed();
+            discard w.givesBoth();
+            break;
+        }
+        default: print(r.box.n.toString() + w.box.n.toString()); break;
+    }
     return 0;
 }

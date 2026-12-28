@@ -1,31 +1,523 @@
-main.cres:4:4  Reading r = new Reading()  (simple)
+main.cres:6:4  Reading r = new Reading()  (simple)
    1  value    new Reading()                      taken
    2  write    Reading r = new Reading()          := #1
 
-main.cres:4:16  new Reading()  (simple)
+main.cres:6:16  new Reading()  (simple)
    1  call
 
-main.cres:5:4  Writing w = new Writing()  (simple)
+main.cres:7:4  Writing w = new Writing()  (simple)
    1  value    new Writing()                      taken
    2  write    Writing w = new Writing()          := #1
 
-main.cres:5:16  new Writing()  (simple)
+main.cres:7:16  new Writing()  (simple)
    1  call
 
-main.cres:6:10  r.box.n.toString() + w.box.n.toString()  (simple)
+main.cres:8:4  Box b = new Box()  (simple)
+   1  value    new Box()                          taken
+   2  write    Box b = new Box()                  := #1
+
+main.cres:8:19  new Box()  (simple)
+   1  call
+
+main.cres:9:4  Item link = new Item(1)  (simple)
+   1  value    new Item(1)                        taken
+   2  write    Item link = new Item(1)            := #1
+
+main.cres:9:23  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+main.cres:10:4  Watch watch = new Watch(link)  (simple)
+   1  value    new Watch(link)                    taken
+   2  write    Watch watch = new Watch(link)      := #1
+
+main.cres:10:25  new Watch(link)
+   1  value    link                               shared or copied
+   2  call     #1
+
+main.cres:11:4  Item own1 = new Item(2)  (simple)
+   1  value    new Item(2)                        taken
+   2  write    Item own1 = new Item(2)            := #1
+
+main.cres:11:16  new Item(2)  (simple)
+   1  value    2                                  view, i64
+   2  call     #1
+
+main.cres:12:4  i64 k = 1  (simple)
+   1  value    1                                  view, i64
+   2  write    i64 k = 1                          := #1
+
+main.cres:13:4  switch (args.length == 0 ? "" : args[0])  (simple)
+   1  value    args.length == 0 ? "" : args[0]    view
+   2  call     #1
+
+main.cres:13:12  args.length == 0 ? "" : args[0]  (simple)
+   1  value    args.length == 0                   view
+   2  choice   #1
+      yes:
+       1  value    ""                                 view
+      no:
+       1  value    args[0]                            view
+
+main.cres:13:12  args.length == 0  (simple)
+   1  value    args.length                        view, i64
+   2  value    0                                  view, i64
+   3  call     #1, #2
+
+main.cres:14:22  r.fixed(1, new Item(1))  (simple)
+   1  value    r                                  view
+   2  value    1                                  view, i64
+   3  value    new Item(1)                        taken
+   4  call     #1, #2, #3
+
+main.cres:14:33  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+main.cres:15:22  r.owned(new Item(1), new Item(2), link, watch, "a", "b", 0)
+   1  value    r                                  view
+   2  value    new Item(1)                        taken
+   3  value    new Item(2)                        taken
+   4  value    link                               shared or copied
+   5  value    watch                              shared or copied
+   6  value    "a"                                view
+   7  value    "b"                                view
+   8  value    0                                  view, i64
+   9  call     #1, #2, #3, #4, #5, #6, #7, #8
+      on abort in 3 to 8: release #2
+
+main.cres:15:30  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+main.cres:15:43  new Item(2)  (simple)
+   1  value    2                                  view, i64
+   2  call     #1
+
+main.cres:16:21  r.held(b, link, (1, 2), own1)
+   1  value    r                                  view
+   2  value    b                                  shared or copied
+   3  value    link                               shared or copied
+   4  value    (1, 2)                             taken
+   5  value    own1                               view
+   6  call     #1, #2, #3, #4, #5
+
+main.cres:16:37  (1, 2)  (simple)
+   1  value    1                                  view, i64
+   2  value    2                                  view, i64
+   3  call     #1, #2
+
+main.cres:18:12  i64[] ns = [1]  (simple)
+   1  value    [1]                                taken
+   2  write    i64[] ns = [1]                     := #1
+
+main.cres:18:30  [1]  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+main.cres:19:12  r.built(b, [], [1], mut ns, [])
+   1  value    r                                  view
+   2  value    b                                  shared or copied
+   3  value    []                                 view
+   4  value    [1]                                view
+   5  value    ns                                 view
+   6  value    []                                 view
+   7  call     #1, #2, #3, #4, #5, #6
+
+main.cres:19:23  []  (simple)
+   1  call
+
+main.cres:19:27  [1]  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+main.cres:19:40  []  (simple)
+   1  call
+
+main.cres:22:26  r.converted(1, 1.0, mut k, 1, null)
+   1  value    r                                  view
+   2  value    1                                  view, i32
+   3  value    1.0                                view, f32
+   4  value    k                                  borrowed, i64
+   5  value    1                                  view, ui8
+   6  value    null                               view
+   7  call     #1, #2, #3, #4, #5, #6
+   8  back     k                                  := final value of #4
+
+main.cres:23:25  r.compared(b, link, own1, null)
+   1  value    r                                  view
+   2  value    b                                  shared or copied
+   3  value    link                               shared or copied
+   4  value    own1                               view
+   5  value    null                               view
+   6  call     #1, #2, #3, #4, #5
+
+main.cres:25:20  r.back(link)
+   1  value    r                                  view
+   2  value    link                               shared or copied
+   3  call     #1, #2
+
+main.cres:26:20  r.wider(1.0)  (simple)
+   1  value    r                                  view
+   2  value    1.0                                view, f32
+   3  call     #1, #2
+
+main.cres:27:20  r.fresh()  (simple)
+   1  value    r                                  view
+   2  call     #1
+
+main.cres:28:20  r.moved(new Item(1))  (simple)
+   1  value    r                                  view
+   2  value    new Item(1)                        taken
+   3  call     #1, #2
+
+main.cres:28:28  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+main.cres:29:12  r.nothing()  (simple)
+   1  value    r                                  view
+   2  call     #1
+
+main.cres:30:12  r.down(new Child(1, b))  (simple)
+   1  value    r                                  view
+   2  value    new Child(1, b)                    view
+   3  call     #1, #2
+
+main.cres:30:19  new Child(1, b)
+   1  value    1                                  view, i32
+   2  value    b                                  shared or copied
+   3  call     #1, #2
+
+main.cres:31:20  r.downShared(new Child(1, b))  (simple)
+   1  value    r                                  view
+   2  value    new Child(1, b)                    taken
+   3  call     #1, #2
+
+main.cres:31:33  new Child(1, b)
+   1  value    1                                  view, i32
+   2  value    b                                  shared or copied
+   3  call     #1, #2
+
+main.cres:32:12  r.thrown()  (simple)
+   1  value    r                                  view
+   2  call     #1
+
+main.cres:36:12  Holder h = new Holder(new Item(1))  (simple)
+   1  value    new Holder(new Item(1))            taken
+   2  write    Holder h = new Holder(new Item(1)) := #1
+
+main.cres:36:29  new Holder(new Item(1))  (simple)
+   1  value    new Item(1)                        taken
+   2  call     #1
+
+main.cres:36:46  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+main.cres:37:12  h.more(new Item(1), b)
+   1  value    h                                  view
+   2  value    new Item(1)                        taken
+   3  value    b                                  shared or copied
+   4  call     #1, #2, #3
+
+main.cres:37:19  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+main.cres:38:12  h.general(new Item(2), mut own1, b)
+   1  value    h                                  view
+   2  value    new Item(2)                        view
+   3  value    own1                               view
+   4  value    b                                  shared or copied
+   5  call     #1, #2, #3, #4
+
+main.cres:38:22  new Item(2)  (simple)
+   1  value    2                                  view, i64
+   2  call     #1
+
+main.cres:42:12  Item[] v = []  (simple)
+   1  value    []                                 taken
+   2  write    Item[] v = []                      := #1
+
+main.cres:42:23  []  (simple)
+   1  call
+
+main.cres:43:12  i64[] ns = [1]  (simple)
+   1  value    [1]                                taken
+   2  write    i64[] ns = [1]                     := #1
+
+main.cres:43:23  [1]  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+main.cres:44:12  Slot s = new Slot((new Item(1), 2))  (simple)
+   1  value    new Slot((new Item(1), 2))         taken
+   2  write    Slot s = new Slot((new Item(1), 2… := #1
+
+main.cres:44:41  new Slot((new Item(1), 2))  (simple)
+   1  value    (new Item(1), 2)                   taken
+   2  call     #1
+
+main.cres:44:70  (new Item(1), 2)  (simple)
+   1  value    new Item(1)                        taken
+   2  value    2                                  view, i64
+   3  call     #1, #2
+
+main.cres:44:71  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+main.cres:45:12  w.targets(1, 0, b, (1, 2.0), mut s, mut v, mut ns)
+   1  value    w                                  view
+   2  value    1                                  view, i64
+   3  value    0                                  view, i64
+   4  value    b                                  shared or copied
+   5  value    (1, 2.0)                           view
+   6  value    s                                  view
+   7  value    v                                  view
+   8  value    ns                                 view
+   9  call     #1, #2, #3, #4, #5, #6, #7, #8
+
+main.cres:45:31  (1, 2.0)  (simple)
+   1  value    1                                  view, i64
+   2  value    2.0                                view, f64
+   3  call     #1, #2
+
+main.cres:49:12  i64[] ns = [1]  (simple)
+   1  value    [1]                                taken
+   2  write    i64[] ns = [1]                     := #1
+
+main.cres:49:23  [1]  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+main.cres:50:12  w.updates(1, b, mut ns)
+   1  value    w                                  view
+   2  value    1                                  view, i64
+   3  value    b                                  shared or copied
+   4  value    ns                                 view
+   5  call     #1, #2, #3, #4
+
+main.cres:53:26  w.exchanged(1, b, link)
+   1  value    w                                  view
+   2  value    1                                  view, i64
+   3  value    b                                  shared or copied
+   4  value    link                               shared or copied
+   5  call     #1, #2, #3, #4
+
+main.cres:54:23  w.tuples(1, b)
+   1  value    w                                  view
+   2  value    1                                  view, i64
+   3  value    b                                  shared or copied
+   4  call     #1, #2, #3
+
+main.cres:55:26  w.arguments(1, 0, b, watch, mut own1, mut link)
+   1  value    w                                  view
+   2  value    1                                  view, i64
+   3  value    0                                  view, i64
+   4  value    b                                  shared or copied
+   5  value    watch                              shared or copied
+   6  value    own1                               view
+   7  value    link                               borrowed
+   8  call     #1, #2, #3, #4, #5, #6, #7
+   9  back     link                               := final value of #7
+
+main.cres:56:25  w.bindings(b, mut own1, mut k)
+   1  value    w                                  view
+   2  value    b                                  shared or copied
+   3  value    own1                               view
+   4  value    k                                  borrowed, i64
+   5  call     #1, #2, #3, #4
+   6  back     k                                  := final value of #4
+
+main.cres:57:28  w.bindingsMut(b, new Box(), new Box(), new Box(), new Box(), new Box(), mut own1, mut k)
+   1  value    w                                  view
+   2  value    b                                  shared or copied
+   3  value    new Box()                          taken
+   4  value    new Box()                          taken
+   5  value    new Box()                          taken
+   6  value    new Box()                          taken
+   7  value    new Box()                          taken
+   8  value    own1                               view
+   9  value    k                                  borrowed, i64
+  10  call     #1, #2, #3, #4, #5, #6, #7, #8, #9
+  11  back     k                                  := final value of #9
+      on abort in 7 to 9: release #6
+      on abort in 6 to 9: release #5
+      on abort in 5 to 9: release #4
+      on abort in 4 to 9: release #3
+      on abort in 3 to 9: release #2
+
+main.cres:57:45  new Box()  (simple)
+   1  call
+
+main.cres:57:56  new Box()  (simple)
+   1  call
+
+main.cres:57:67  new Box()  (simple)
+   1  call
+
+main.cres:57:78  new Box()  (simple)
+   1  call
+
+main.cres:57:89  new Box()  (simple)
+   1  call
+
+main.cres:59:12  (i64, string)[] pairs = []  (simple)
+   1  value    []                                 taken
+   2  write    (i64, string)[] pairs = []         := #1
+
+main.cres:59:36  []  (simple)
+   1  call
+
+main.cres:60:20  w.loops(b, [], [link], [], [], [], [], [], new Numbers(), mut pairs)
+   1  value    w                                  view
+   2  value    b                                  shared or copied
+   3  value    []                                 view
+   4  value    [link]                             view
+   5  value    []                                 view
+   6  value    []                                 view
+   7  value    []                                 view
+   8  value    []                                 view
+   9  value    []                                 view
+  10  value    new Numbers()                      taken
+  11  value    pairs                              view
+  12  call     #1, #2, #3, #4, #5, #6, #7, #8, #9, #10, #11
+      on abort in 3 to 11: release #2
+
+main.cres:60:31  []  (simple)
+   1  call
+
+main.cres:60:35  [link]
+   1  value    link                               shared or copied
+   2  call     #1
+
+main.cres:60:43  []  (simple)
+   1  call
+
+main.cres:60:47  []  (simple)
+   1  call
+
+main.cres:60:51  []  (simple)
+   1  call
+
+main.cres:60:55  []  (simple)
+   1  call
+
+main.cres:60:59  []  (simple)
+   1  call
+
+main.cres:60:63  new Numbers()  (simple)
+   1  call
+
+main.cres:63:30  w.cases(Shape::Dot, Shape::Dot, 1, [])
+   1  value    w                                  view
+   2  value    Shape::Dot                         view
+   3  value    Shape::Dot                         shared or copied
+   4  value    1                                  view, i64
+   5  value    []                                 view
+   6  call     #1, #2, #3, #4, #5
+
+main.cres:63:65  []  (simple)
+   1  call
+
+main.cres:65:12  Shelf shelf = new Shelf(link)  (simple)
+   1  value    new Shelf(link)                    taken
+   2  write    Shelf shelf = new Shelf(link)      := #1
+
+main.cres:65:39  new Shelf(link)
+   1  value    link                               shared or copied
+   2  call     #1
+
+main.cres:66:12  w.starts(1, shelf, new Shelf(new Shelf(link)), link)
+   1  value    w                                  view
+   2  value    1                                  view, i64
+   3  value    shelf                              view
+   4  value    new Shelf(new Shelf(link))         view
+   5  value    link                               shared or copied
+   6  call     #1, #2, #3, #4, #5
+
+main.cres:66:31  new Shelf(new Shelf(link))  (simple)
+   1  value    new Shelf(link)                    taken
+   2  call     #1
+
+main.cres:66:61  new Shelf(link)
+   1  value    link                               shared or copied
+   2  call     #1
+
+main.cres:70:12  w.box.items.push(new Item(1))  (simple)
+   1  value    w.box.items                        view
+   2  value    new Item(1)                        taken
+   3  place    w.box.items                        #1
+   4  call     #1, #2
+
+main.cres:70:29  new Item(1)  (simple)
+   1  value    1                                  view, i64
+   2  call     #1
+
+main.cres:71:12  w.box.item.numbers = [1, 2]  (simple)
+   1  value    [1, 2]                             taken
+   2  place    w.box.item.numbers                  (may be determined earlier)
+   3  write    w.box.item.numbers                 := #1
+
+main.cres:71:33  [1, 2]  (simple)
+   1  value    1                                  view, i64
+   2  value    2                                  view, i64
+   3  call     #1, #2
+
+main.cres:72:20  w.givesLent()  (simple)
+   1  value    w                                  view
+   2  call     #1
+
+main.cres:73:20  w.givesField()  (simple)
+   1  value    w                                  view
+   2  call     #1
+
+main.cres:74:20  w.givesParen()  (simple)
+   1  value    w                                  view
+   2  call     #1
+
+main.cres:75:20  w.givesElement(0)  (simple)
+   1  value    w                                  view
+   2  value    0                                  view, i64
+   3  call     #1, #2
+
+main.cres:76:20  w.givesObject(0)  (simple)
+   1  value    w                                  view
+   2  value    0                                  view, i64
+   3  call     #1, #2
+
+main.cres:77:20  w.givesPart()  (simple)
+   1  value    w                                  view
+   2  call     #1
+
+main.cres:78:20  w.givesPlace()  (simple)
+   1  value    w                                  view
+   2  call     #1
+
+main.cres:79:20  w.givesComputed()  (simple)
+   1  value    w                                  view
+   2  call     #1
+
+main.cres:80:20  w.givesBoth()  (simple)
+   1  value    w                                  view
+   2  call     #1
+
+main.cres:83:23  r.box.n.toString() + w.box.n.toString()  (simple)
    1  value    r.box.n.toString()                 view
    2  value    w.box.n.toString()                 view
    3  call     #1, #2
 
-main.cres:6:10  r.box.n.toString()  (simple)
+main.cres:83:23  r.box.n.toString()  (simple)
    1  value    r.box.n                            view, i64
    2  call     #1
 
-main.cres:6:31  w.box.n.toString()  (simple)
+main.cres:83:44  w.box.n.toString()  (simple)
    1  value    w.box.n                            view, i64
    2  call     #1
 
-main.cres:7:4  return 0  (simple)
+main.cres:85:4  return 0  (simple)
    1  value    0                                  view, i32
    2  write    return 0                           := #1
 
@@ -4517,3 +5009,86 @@ writing.cres:251:29  (1, 2)  (simple)
    1  value    1                                  view, i64
    2  value    2                                  view, i64
    3  call     #1, #2
+
+writing.cres:255:35  return mut box.lend()  (simple)
+   1  value    box.lend()                         view
+   2  write    return mut box.lend()              := #1
+
+writing.cres:255:46  box.lend()  (simple)
+   1  value    box                                view
+   2  call     #1
+
+writing.cres:256:35  return mut box.lend().n  (simple)
+   1  value    box.lend().n                       view, i64
+   2  write    return mut box.lend().n            := #1
+
+writing.cres:256:46  box.lend()  (simple)
+   1  value    box                                view
+   2  call     #1
+
+writing.cres:257:35  return mut box.lend().n  (simple)
+   1  value    box.lend().n                       view, i64
+   2  write    return mut box.lend().n            := #1
+
+writing.cres:257:47  box.lend()  (simple)
+   1  value    box                                view
+   2  call     #1
+
+writing.cres:258:42  return mut box.lend().numbers[k]  (simple)
+   1  value    box.lend().numbers[k]              view, i64
+   2  write    return mut box.lend().numbers[k]   := #1
+
+writing.cres:258:53  box.lend()  (simple)
+   1  value    box                                view
+   2  call     #1
+
+writing.cres:259:42  return mut box.open()[k]  (simple)
+   1  value    box.open()[k]                      view
+   2  write    return mut box.open()[k]           := #1
+
+writing.cres:259:53  box.open()  (simple)
+   1  value    box                                view
+   2  call     #1
+
+writing.cres:260:37  return mut box.tuple().1  (simple)
+   1  value    box.tuple().1                      view
+   2  write    return mut box.tuple().1           := #1
+
+writing.cres:260:48  box.tuple()  (simple)
+   1  value    box                                view
+   2  call     #1
+
+writing.cres:261:35  return mut box.place()  (simple)
+   1  value    box.place()                        view, i64
+   2  write    return mut box.place()             := #1
+
+writing.cres:261:46  box.place()  (simple)
+   1  value    box                                view
+   2  call     #1
+
+writing.cres:262:39  return mut items[step()]  (simple)
+   1  value    items[step()]                      view
+   2  write    return mut items[step()]           := #1
+
+writing.cres:262:50  items[step()]  (simple)
+   1  value    step()                             view, i64
+   2  place    items[step()]                      #1
+
+writing.cres:262:56  step()  (simple)
+   1  call
+
+writing.cres:263:34  return mut box.lend().numbers[Make::num()]  (simple)
+   1  value    box.lend().numbers[Make::num()]    view, i64
+   2  write    return mut box.lend().numbers[Mak… := #1
+
+writing.cres:263:45  box.lend().numbers[Make::num()]  (simple)
+   1  value    box.lend()                         borrowed
+   2  value    Make::num()                        view, i64
+   3  place    box.lend().numbers[Make::num()]    #1, #2
+
+writing.cres:263:45  box.lend()  (simple)
+   1  value    box                                view
+   2  call     #1
+
+writing.cres:263:64  Make::num()  (simple)
+   1  call

@@ -1828,6 +1828,9 @@ private:
             if (r < 0) {
                 r = evalPlace(s.kids[0]);
             }
+            if (watching) {
+                ranOnce(s.kids[0]);
+            }
         } else {
             r = value(s.kids[0], true, rr);
         }
