@@ -1,0 +1,9 @@
+extern("tl_gone") class Gone {
+public:
+    static i32 tl_gone_call();
+}
+
+i32 main(string[] args) {
+    print("main");
+    return 0;
+}

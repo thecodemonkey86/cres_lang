@@ -1,0 +1,14 @@
+using cres.io.File;
+using cres.io.Path;
+using cres.native.NativeLibrary;
+
+extern("crestest") class Present {
+public:
+    static i32 tl_add_i32(i32 a, i32 b);
+}
+
+i32 main(string[] args) {
+    string file = NativeLibrary::file("crestest") ?? "";
+    print((file == Path::absolute(file)).toString() + " " + File::exists(file).toString() + " " + Path::fileName(Path::parent(file)));
+    return 0;
+}

@@ -502,15 +502,15 @@ Die Testprogramme liegen in `conformance/ch15_c_interop/`. Die Tests bringen ein
 | R-15.7, R-15.8 | `l05_strings`; `l06_null_string`, `l11_invalid_utf8`, `l12_nul_in_string` (Laufzeit: `NativeError`) | – |
 | R-15.9 | `l07_byte_arrays`; `l56_bytes_after_failed_callback` (Laufzeit: `NativeError`) | `n11_byte_array_return` |
 | R-15.11 | `l08_output_order`; `l54_arguments_of_a_failed_call`, `l55_arguments_for_a_missing_library` (Laufzeit: `NativeError`) | – |
-| R-15.12 | `l09_missing_symbol` (Laufzeit: Exit-Code 2 im Debugmodus, Fehler beim Bauen im Releasemodus) | – |
+| R-15.12 | `l09_missing_symbol`, `l69_missing_library_beside_file_names` (Laufzeit: Exit-Code 2 im Debugmodus, Fehler beim Bauen im Releasemodus) | – |
 | R-15.13 | – | `n12_extern_without_native` |
 | R-15.14, R-15.15 | `l10_allowed_dependency`, `a01_allow_native_without_c_code` | `n13_not_allowed`, `n14_not_allowed_indirect`, `n30_lock_without_native` |
 | R-15.18 | `l13_native_parcel` | `n15_native_package_without_native`, `n47_new_native`, `n48_new_native_library` |
 | R-13.94 (24.12.2026) | `l48_parcel_holds_any_value` (Laufzeit: `NativeError`) | – |
 | R-15.19 | `a02_native_library_not_used`, `l39_library_name_in_two_projects`, `l40_library_name_in_two_projects_shared`; `l43_library_name_without_entry` (Laufzeit: `NativeError`) | `n21_source_outside_project`, `n22_built_and_optional`, `n23_native_libraries_without_native`, `n24_library_listed_twice`, `n26_missing_source`, `n27_unknown_library_entry`, `n35_library_directory_outside`, `n49_library_directory_is_project`, `n45_source_listed_twice`, `n46_empty_sources` |
 | R-15.20 | `l14_built_from_sources`, `l60_sources_with_the_same_name`, `l61_shared_beside_linked_library`, `l65_cpp_same_class_shared` | – |
-| R-15.21 | `l18_file_names` | `n25_file_name_with_path` |
-| R-15.22, R-13.97 | `l15_optional_library`, `l30_optional_library_threads`, `l66_optional_library_in_two_projects`; `l16_optional_missing_call`, `l17_optional_missing_symbol` (Laufzeit: `NativeError`) | – |
+| R-15.21 | `l18_file_names`; `l67_file_names_missing`, `l68_file_names_without_symbol` (Laufzeit: `NativeError` in beiden Modi) | `n25_file_name_with_path` |
+| R-15.22, R-13.97 | `l15_optional_library`, `l30_optional_library_threads`, `l66_optional_library_in_two_projects`, `l70_library_file_path`; `l16_optional_missing_call`, `l17_optional_missing_symbol` (Laufzeit: `NativeError`) | – |
 | R-15.24, R-15.25 | `l19_callback_numbers`, `l20_callback_text`, `l26_callback_bad_text` (Laufzeit: `NativeError`) | `n16_handle_in_callback`, `n19_callback_string_result`, `n20_callback_mut_parameter` |
 | R-15.26 | `l22_callback_stored`, `l50_callback_releases_itself`; `l52_destructor_fails_after_release` (Laufzeit: `DestructorError`) | – |
 | R-15.27 | `l21_callback_nested`, `l41_callback_in_release`, `l47_callbacks_per_thread`; Laufzeit mit `NativeError`: `l25_callback_foreign_thread`, `l44_callback_other_cres_thread` bis `l46_callback_lent_other_thread` | – |

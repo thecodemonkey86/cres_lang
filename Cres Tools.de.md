@@ -33,7 +33,7 @@ Der Interpreter `cresc` hat keines dieser Werkzeuge. Interpreter und Debugger st
 
 **T-1.7 (Leerzeilen).** Mehrere Leerzeilen hintereinander werden zu einer. Eine Leerzeile direkt nach einer Zeile, die mit `{` endet, oder direkt vor einer Zeile, die mit `}` beginnt, entfällt. Die Datei endet mit genau einem Zeilenende; Leerzeilen an ihrem Anfang und Ende entfallen.
 
-**T-1.8 (Abstände in einer Zeile).** Zwischen zwei Tokens einer Zeile gilt die erste Zeile der Tabelle, die zutrifft (Reihenfolge ergänzt am 24.12.2026). „Wie geschrieben“ heißt: Stand dort Leerraum, bleibt ein Leerzeichen, sonst keines.
+**T-1.8 (Abstände in einer Zeile).** Zwischen zwei Tokens einer Zeile gilt die erste Zeile der Tabelle, die zutrifft (Reihenfolge ergänzt am 24.12.2026, die Zeile zum Kopf am 28.12.2026). „Wie geschrieben“ heißt: Stand dort Leerraum, bleibt ein Leerzeichen, sonst keines.
 
 | Fall | Leerzeichen |
 |---|---|
@@ -47,6 +47,7 @@ Der Interpreter `cresc` hat keines dieser Werkzeuge. Interpreter und Debugger st
 | zwischen `{` und `}` | wie geschrieben |
 | um `{` und `}` | eines |
 | um `=`, `==`, `!=`, `<=`, `>=`, `&&`, `\|\|`, `??`, zusammengesetzte Zuweisungen, `=>`, `/`, `%`, `\|`, `^` | eines |
+| nach der `)`, die den Kopf von `if`, `while` oder `for` schließt (`if (a) (x, y) = (y, x);`) | eines |
 | vor `(` nach einem Namen, `)`, `]`, `this`, `base`, `constructor`, `destructor`, `copy`, `new` | keines |
 | vor `(` nach `extern` (`extern("z") class`) | keines |
 | vor `(` nach einem anderen Schlüsselwort (`if (`, `while (`, `catch (`), auch nach einem Grundtyp (`Func<i32 (i32)>`) | eines |
@@ -127,7 +128,7 @@ Eine Aktion wird nicht angeboten, wenn die Datei vor der Änderung fehlerfrei ge
 
 **T-4.3 (Threads).** Jeder Cres-Thread ist ein Thread des Wirts mit eigenem Interpreter. Nur einer davon führt zu einer Zeit Cres-Code aus: Ein Wächter-Thread vergibt die Sperre des Interpreters in der Reihenfolge der Bitten. Ein Thread gibt sie ab, solange er wartet (`join`, Kanäle, `sleep`, Eingabe, Sockets, Prozesse, C-Aufrufe), und regelmäßig an den Abbruchstellen (R-16.6, R-16.23). Verklemmungen werden wie in R-16.19 erkannt.
 
-**T-4.4 (C-Aufrufe).** Die Bibliotheken eines Programms werden vor `main` geladen und jedes deklarierte Symbol wird aufgelöst (R-15.12). Ein Aufruf wandelt die Argumente wie in R-15.6 bis R-15.10 um und geht ohne libffi über `Native::callC` (R-13.95). Das geht unter x64 Windows, System V x64 und AArch64 Linux mit allen Signaturen, die R-15.29 erlaubt, also mit höchstens 24 Parametern in C; auf jeder anderen Plattform, auch macOS auf AArch64, ist ein Aufruf ein `NativeError` (berichtigt am 24.12.2026).
+**T-4.4 (C-Aufrufe).** Die Bibliotheken eines Programms werden vor `main` geladen und jedes deklarierte Symbol wird aufgelöst (R-15.12). Mit `--release` ist eine fehlende Bibliothek oder ein fehlendes Symbol wie beim Bauen ein Fehler mit R-15.12: Das Programm beginnt nicht, und `cresi` endet mit Code 1. Davon ausgenommen sind Bibliotheken mit `files` und optionale (R-15.21, R-15.22), denn auch ein gebautes Programm sucht sie erst zur Laufzeit (berichtigt am 28.12.2026). Ein Aufruf wandelt die Argumente wie in R-15.6 bis R-15.10 um und geht ohne libffi über `Native::callC` (R-13.95). Das geht unter x64 Windows, System V x64 und AArch64 Linux mit allen Signaturen, die R-15.29 erlaubt, also mit höchstens 24 Parametern in C; auf jeder anderen Plattform, auch macOS auf AArch64, ist ein Aufruf ein `NativeError` (berichtigt am 24.12.2026).
 
 **T-4.5 (Invarianten).** `--check-invariants` prüft nach jeder Anweisung der obersten Ebene von `main` die Invarianten I-1, I-2, I-4 und I-5 aus Kapitel 5 und meldet am Ende eines Programms ohne `shared` Objekte, die noch leben; ein Verstoß ist ein interner Fehler mit Exit-Code 3. Programme, die `cres.sync` benutzen, werden nicht geprüft.
 

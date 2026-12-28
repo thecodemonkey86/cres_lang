@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.16, R-8.22
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Syntaxfehler: eine Deklaration ist kein Schleifenrumpf, auch nicht hinter do).
+i32 main(string[] args) {
+    i32 i = 0;
+    do
+        const i32 last = i; // FEHLER
+    while (++i < 3);
+    print(i.toString());
+    return 0;
+}

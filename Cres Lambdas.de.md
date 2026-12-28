@@ -132,4 +132,4 @@ Die Testprogramme liegen in `conformance/ch10_lambdas/`. Die Syntax prüft `cres
 | R-10.16 Ein normales Lambda für einen Parameter, der den Funktionswert behält; Typ-Parameter mit dem Typ eines Lambdas (24.12.2026) | Laufzeit `l21_lambda_types_type_parameter.cres` | `n57_regular_lambda_for_own_parameter.cres` bis `n62_regular_lambda_for_function_value.cres`; R-4.51: `n63_inferred_lambda_returns_slice.cres` |
 | R-10.18 Überladen | `a04_overloading.cres` | `n16_lambda_matches_no_overload.cres` |
 | R-10.1, R-10.19 zerlegender Parameter | `l05_destructuring_parameter.cres` | `n21_destructuring_parameter_mut.cres`, `n22_destructuring_parameter_count.cres`, `n23_destructuring_parameter_widened.cres`, `n55_lambda_part_parameter_assigned.cres` |
-| R-10.1, R-10.19 `own` neben `mut` und vor einem Teil (24.12.2026) | – | `n65_own_next_to_mut.cres`, `n66_own_part_of_borrowed_tuple.cres` |
+| R-10.1, R-10.19 `own` neben `mut` und vor einem Teil (24.12.2026) | `a05_own_beside_owned_tuple.cres` | `n65_own_next_to_mut.cres`, `n66_own_part_of_borrowed_tuple.cres`, `n70_own_part_of_owned_tuple.cres`, `n71_own_second_part_of_owned_tuple.cres` |

@@ -33,7 +33,7 @@ The interpreter `cresc` has none of these tools. The source code is in `cres-com
 
 **T-1.7 (Blank lines).** Several blank lines in a row become one. A blank line directly after a line that ends with `{` or directly before a line that starts with `}` is removed. The file ends with exactly one line ending; blank lines at its start and end are removed.
 
-**T-1.8 (Spaces in a line).** Between two tokens of a line, the first matching row of the table applies (order added on 24.12.2026). “As written” means: if there was whitespace, one space stays, otherwise none.
+**T-1.8 (Spaces in a line).** Between two tokens of a line, the first matching row of the table applies (order added on 24.12.2026, the row about the head on 28.12.2026). “As written” means: if there was whitespace, one space stays, otherwise none.
 
 | Case | Space |
 |---|---|
@@ -47,6 +47,7 @@ The interpreter `cresc` has none of these tools. The source code is in `cres-com
 | between `{` and `}` | as written |
 | around `{` and `}` | one |
 | around `=`, `==`, `!=`, `<=`, `>=`, `&&`, `\|\|`, `??`, compound assignments, `=>`, `/`, `%`, `\|`, `^` | one |
+| after the `)` that closes the head of `if`, `while` or `for` (`if (a) (x, y) = (y, x);`) | one |
 | before `(` after a name, `)`, `]`, `this`, `base`, `constructor`, `destructor`, `copy`, `new` | none |
 | before `(` after `extern` (`extern("z") class`) | none |
 | before `(` after another keyword (`if (`, `while (`, `catch (`), also after a basic type (`Func<i32 (i32)>`) | one |
@@ -127,7 +128,7 @@ An action is not offered if the file parses before the edit and would not parse 
 
 **T-4.3 (Threads).** Every Cres thread is a thread of the host with an interpreter of its own. Only one of them runs Cres code at a time: a keeper thread hands out the lock of the interpreter in the order of the requests. A thread gives it up while it waits (`join`, channels, `sleep`, input, sockets, processes, C calls) and regularly at the cancellation points (R-16.6, R-16.23). Deadlocks are detected as in R-16.19.
 
-**T-4.4 (C calls).** The libraries of a program are loaded before `main` and every declared symbol is resolved (R-15.12). A call converts the arguments as in R-15.6 to R-15.10 and goes through `Native::callC` (R-13.95) without libffi. This works on x64 Windows, System V x64 and AArch64 Linux with all signatures that R-15.29 allows, that is, with at most 24 parameters in C; on every other platform, including macOS on AArch64, a call is a `NativeError` (corrected on 24.12.2026).
+**T-4.4 (C calls).** The libraries of a program are loaded before `main` and every declared symbol is resolved (R-15.12). With `--release`, a missing library or a missing symbol is an error with R-15.12, as when building: the program does not begin, and `cresi` ends with code 1. Libraries with `files` and optional ones are exempt (R-15.21, R-15.22), because a built program also looks for them only at run time (corrected on 28.12.2026). A call converts the arguments as in R-15.6 to R-15.10 and goes through `Native::callC` (R-13.95) without libffi. This works on x64 Windows, System V x64 and AArch64 Linux with all signatures that R-15.29 allows, that is, with at most 24 parameters in C; on every other platform, including macOS on AArch64, a call is a `NativeError` (corrected on 24.12.2026).
 
 **T-4.5 (Invariants).** `--check-invariants` checks the invariants I-1, I-2, I-4 and I-5 of Chapter 5 after every top-level statement of `main` and reports objects that are still alive at the end of a program without `shared`; a violation is an internal error with exit code 3. Programs that use `cres.sync` are not checked.
 

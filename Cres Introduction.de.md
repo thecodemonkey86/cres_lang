@@ -62,13 +62,15 @@ Die Entscheidungen, auf denen die Kapitel beruhen, stehen mit Datum und Status i
 
 ## 5. Konformität
 
-**R-1.4 (Konformes Programm).** Ein Programm ist konform, wenn es gegen keine Regel der Spezifikation verstößt. Für ein konformes Programm legt die Spezifikation das beobachtbare Verhalten fest, bis auf die zulässigen Unterschiede zwischen den Modi (R-12.5).
+**R-1.4 (Konformes Programm).** Ein Programm ist konform, wenn es gegen keine Regel der Spezifikation verstößt. Für ein konformes Programm legt die Spezifikation das beobachtbare Verhalten fest, bis auf die zulässigen Unterschiede zwischen den Modi (R-12.5); mit mehreren Threads können mehrere Verhalten erlaubt sein (R-12.6; präzisiert am 28.12.2026).
 
 **R-1.5 (Konforme Implementierung).** Eine Implementierung ist konform, wenn sie
 - jedes konforme Programm übersetzt und mit dem festgelegten Verhalten ausführt,
 - jedes nicht konforme Programm mit mindestens einem Fehler ablehnt und dabei die Regelnummer nennt; verstößt es gegen Kapitel 2 oder 3, steht dort `[Syntax]` statt einer Regelnummer,
 - die verlangten Warnungen meldet und
-- die Konformitäts-Testsuite besteht (Kapitel 14, R-14.7).
+- im Debug- und im Releasemodus arbeitet (Kapitel 12, R-12.1) und die Konformitäts-Testsuite in beiden besteht (Kapitel 14, R-14.7).
+
+Eine Implementierung mit nur einem Modus ist danach nicht konform; was sie von sich sagen darf, legt R-14.7 fest (präzisiert am 28.12.2026).
 
 Verstößt eine Datei gegen Kapitel 2 oder 3 oder lässt sie sich nicht lesen (R-11.1), fehlen ihre Deklarationen. Die Implementierung meldet dann nur die Syntaxfehler aller Dateien und die Fehler beim Laden der Projekte (Kapitel 11), nicht aber, dass etwas unbekannt sei oder `main` fehle (ergänzt am 24.12.2026). Der Sprachserver prüft weiter, soweit er trotz des Fehlers einen Syntaxbaum hat (Werkzeuge, T-2.9).
 

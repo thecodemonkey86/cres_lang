@@ -904,17 +904,20 @@ private:
     static const string NO_OWN_REF = "own is not allowed after ref: a borrow does not own the value";
     static const string NO_OWN_LOOP = "own is not allowed before a loop variable: the loop keeps the element";
     static const string NO_OWN_PART = "own is not allowed before a part of a borrowed tuple: write it before the parentheses";
+    static const string NO_OWN_OWNED_PART = "own is not allowed before a part of an owned tuple: own before the parentheses covers every part";
+    static const string NO_DECLARATION = "A declaration is not allowed as a whole branch or loop body: put braces around it";
 
     // own steht nur, wo ein Wert besessen wird (Grammatik: unownedType). here: Dies ist eine Stelle
     // ohne own; der Typ steht noch bevor.
     void noOwn(bool here, string message) mut {
         if (here && isK(Sym::Own)) {
-            ownFailure(line(), col(), message);
+            misplaced(line(), col(), message);
         }
     }
 
-    // Bei der Fehlererholung wird own überlesen, damit der Rest der Anweisung erhalten bleibt
-    void ownFailure(i32 l, i32 c, string message) mut {
+    // Etwas steht, wo es die Grammatik nicht zulässt. Bei der Fehlererholung wird darüber
+    // hinweggelesen, damit der Rest der Anweisung erhalten bleibt.
+    void misplaced(i32 l, i32 c, string message) mut {
         if (!lenient) {
             throw holeFailure(l, c, message);
         }
@@ -1136,21 +1139,21 @@ private:
         if (eatK(Sym::If)) {
             Node n = new Node("if", "", l, c);
             n.add(parenExpr());
-            n.add(statement());
+            n.add(embeddedStmt());
             if (eatK(Sym::Else)) {
-                n.add(statement());
+                n.add(embeddedStmt());
             }
             return n;
         }
         if (eatK(Sym::While)) {
             Node n = new Node("while", "", l, c);
             n.add(parenExpr());
-            n.add(statement());
+            n.add(embeddedStmt());
             return n;
         }
         if (eatK(Sym::Do)) {
             Node n = new Node("dowhile", "", l, c);
-            n.add(statement());
+            n.add(embeddedStmt());
             expectK(Sym::While);
             n.add(parenExpr());
             expectP(Sym::Semi);
@@ -1235,6 +1238,18 @@ private:
         Node s = new Node("exprstmt", "", l, c);
         s.add(exprStatement());
         expectP(Sym::Semi);
+        return s;
+    }
+
+    // embeddedStmt: ein Zweig von if oder der Rumpf einer Schleife, eine Anweisung außer einer
+    // Deklaration (R-8.16)
+    Node embeddedStmt() mut {
+        i32 l = line();
+        i32 c = col();
+        Node s = statement();
+        if (s.kind == "local" || s.kind == "ref" || s.kind == "tupledecl") {
+            misplaced(l, c, NO_DECLARATION);
+        }
         return s;
     }
 
@@ -1429,7 +1444,7 @@ private:
         if (parts != null) {
             for (Node v : parts.kids[0].kids) {
                 if (v.kids[0].text == "own") {
-                    ownFailure(v.kids[0].line, v.kids[0].col, NO_OWN_LOOP);
+                    misplaced(v.kids[0].line, v.kids[0].col, NO_OWN_LOOP);
                 }
             }
             if (eatK(Sym::Mut)) {
@@ -1437,20 +1452,20 @@ private:
             }
             parts.add(expression());
             expectP(Sym::RParen);
-            parts.add(statement());
+            parts.add(embeddedStmt());
             return parts;
         }
         Node? head = forEachHead(l, c);
         if (head != null) {
             if (head.kids[0].text == "own") {
-                ownFailure(head.kids[0].line, head.kids[0].col, NO_OWN_LOOP);
+                misplaced(head.kids[0].line, head.kids[0].col, NO_OWN_LOOP);
             }
             bool mutable = head.text == "mut";
             bool borrow = eatK(Sym::Mut);
             head.text = flag(flag("", mutable, "mut"), borrow, "borrow");
             head.add(expression());
             expectP(Sym::RParen);
-            head.add(statement());
+            head.add(embeddedStmt());
             return head;
         }
         Node f = new Node("for", "", l, c);
@@ -1472,7 +1487,7 @@ private:
             f.add(exprStatementList());
         }
         expectP(Sym::RParen);
-        f.add(statement());
+        f.add(embeddedStmt());
         return f;
     }
 
@@ -1746,6 +1761,11 @@ private:
             throw failure("','");
         }
         expectP(Sym::RParen);
+        for (Node t : tys) {
+            if (t.text == "own") {
+                misplaced(t.line, t.col, isOwn ? NO_OWN_OWNED_PART : NO_OWN_PART);
+            }
+        }
         string pn = (isMut ? "$lpm_" : "$lp_") + l.toString() + "_" + c.toString();
         Node pty = new Node("type", isOwn ? "own" : "", l, c);
         pty.add(tu);
@@ -1770,9 +1790,6 @@ private:
         for (i64 i = 0; i < ids.length; i++) {
             Node t = replace(mut tys[i], new Node("null", "", 0, 0));
             Node idn = replace(mut ids[i], new Node("null", "", 0, 0));
-            if (t.text == "own") {
-                ownFailure(t.line, t.col, NO_OWN_PART);
-            }
             bool prim = t.text == "" && t.kids.length == 1 && t.kids[0].kind == "prim";
             Node d = new Node(prim ? "local" : "ref", prim ? "const" : "", t.line, t.col);
             Node mem = new Node("member", "", idn.line, idn.col);
@@ -2235,7 +2252,7 @@ private:
             v = fmtCall("forceSign", v, null, "$pad", l, sc);
         }
         if (fs.width.length > 0) {
-            Node w = new Node("int", FormatSpec::number(fs.width), l, sc + cast<i32>(fs.widthAt));
+            Node w = new Node("int", fs.width, l, sc + cast<i32>(fs.widthAt));
             string f = fs.zero ? "padZero" : (fs.left ? "padRight" : "padLeft");
             v = fmtCall(f, v, w, "$pad", l, sc);
         }

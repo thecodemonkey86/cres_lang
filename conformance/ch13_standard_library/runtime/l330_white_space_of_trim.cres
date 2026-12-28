@@ -1,0 +1,51 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.12, R-13.13, R-13.98, R-13.148
+// Erwartet: Ausgabe "25 11\n[a b][][]"; Exit-Code 0
+// trim, trimStart, trimEnd, Text::isBlank und die Sicht nehmen dieselben Zeichen als Leerraum wie
+// char.isWhitespace(): die 25 mit White_Space in Unicode 16.0, aber weder U+001C bis U+001F noch
+// Zeichen ohne Breite.
+using cres.text.StringView;
+using cres.text.Text;
+
+class Blank {
+public:
+    // Wie viele der acht Urteile c für Leerraum halten
+    static i32 votes(char c) {
+        string one = c.toString();
+        string s = one + "a" + one;
+        StringView v = new StringView(s);
+        bool[] found = [
+            c.isWhitespace(),
+            s.trim() == "a",
+            s.trimStart() == "a" + one,
+            s.trimEnd() == one + "a",
+            Text::isBlank(one + one),
+            v.trim().toString() == "a",
+            v.trimStart().toString() == "a" + one,
+            v.trimEnd().toString() == one + "a"
+        ];
+        return cast<i32>(found.seq().filter((bool b) => b).count());
+    }
+}
+
+i32 main(string[] args) {
+    char[] white = [
+        '\u{9}', '\u{A}', '\u{B}', '\u{C}', '\u{D}', '\u{20}', '\u{85}', '\u{A0}', '\u{1680}',
+        '\u{2000}', '\u{2001}', '\u{2002}', '\u{2003}', '\u{2004}', '\u{2005}', '\u{2006}', '\u{2007}',
+        '\u{2008}', '\u{2009}', '\u{200A}', '\u{2028}', '\u{2029}', '\u{202F}', '\u{205F}', '\u{3000}'
+    ];
+    char[] other = [
+        '\u{0}', '\u{1C}', '\u{1D}', '\u{1E}', '\u{1F}', '\u{180E}', '\u{200B}', '\u{200C}', '\u{200D}',
+        '\u{2060}', '\u{FEFF}'
+    ];
+    string wrong = "";
+    for (char c : white)
+        if (Blank::votes(c) != 8)
+            wrong += " " + cast<i32>(c).toString(16);
+    for (char c : other)
+        if (Blank::votes(c) != 0)
+            wrong += " " + cast<i32>(c).toString(16);
+    print(white.length.toString() + " " + other.length.toString() + wrong);
+    print("[" + "\t a b\u{3000}".trim() + "][" + " \u{A0}".trim() + "][" + "".trim() + "]");
+    return 0;
+}

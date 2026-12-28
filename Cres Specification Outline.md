@@ -60,7 +60,7 @@ true try ui8 ui16 ui32 ui64 using var virtual void weak while
 
 `main` is not reserved and may also be used as a name. The same holds for `where` and `handle`: `where` is a keyword only after the parameter list of a method (R-7.30), `handle` only after `extern("…")` (V-15.1).
 
-Conditional compilation: a line whose first character after whitespace is a `#` is a directive (`#if condition`, `#elif condition`, `#else`, `#endif`), also in a block comment. Conditions consist of symbols, `!`, `&&`, `||` and parentheses; `&&` binds more tightly than `||`. Directives are evaluated before parsing; the lines of inactive branches are skipped and not checked, except for the directives in them. Any other directive is an error, `#define` too. The details are governed by Chapter 11, R-11.23 to R-11.25.
+Conditional compilation: a line whose first character after whitespace is a `#` is a directive (`#if condition`, `#elif condition`, `#else`, `#endif`), also in a block comment. Conditions consist of symbols, `true`, `false`, `!`, `&&`, `||` and parentheses; `&&` binds more tightly than `||`. Directives are evaluated before parsing; the lines of inactive branches are skipped and not checked, except for the directives in them. Any other directive is an error, `#define` too. The details are governed by Chapter 11, R-11.23 to R-11.25.
 
 ## 3. Grammar
 

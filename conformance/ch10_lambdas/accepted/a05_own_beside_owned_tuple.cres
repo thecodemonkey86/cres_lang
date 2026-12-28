@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 10 – muss übersetzt werden.
+// Regel: R-10.19, R-4.35
+// own vor der Klammer übernimmt jeden Teil. In einem Tupeltyp und vor den Teilen einer Zerlegung mit =
+// darf own dagegen stehen.
+package conformance.ch10;
+
+class B {
+public:
+    i64 n = 1;
+}
+
+class T {
+public:
+    static own (own B, i64) make() { return (new B(), 2); }
+
+    static i64 run() {
+        Func<own (own B, i64), i64> whole = own (own (B b, i64 k)) => b.n + k;
+        Func<own ((own B, i64), i64), i64> nested = own (own ((own B, i64) p, i64 k)) => p.0.n + p.1 + k;
+        (own B b, i64 k) = make();
+        return whole(make()) + nested((make(), 3)) + b.n + k;
+    }
+}

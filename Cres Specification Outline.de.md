@@ -60,7 +60,7 @@ true try ui8 ui16 ui32 ui64 using var virtual void weak while
 
 `main` ist nicht reserviert und darf auch als Name verwendet werden. Ebenso `where` und `handle`: `where` ist nur nach der Parameterliste einer Methode ein Schlüsselwort (R-7.30), `handle` nur nach `extern("…")` (V-15.1).
 
-Bedingte Kompilierung: Eine Zeile, deren erstes Zeichen nach Leerraum ein `#` ist, ist eine Direktive (`#if Bedingung`, `#elif Bedingung`, `#else`, `#endif`), auch in einem Blockkommentar. Bedingungen bestehen aus Symbolen, `!`, `&&`, `||` und Klammern; `&&` bindet stärker als `||`. Direktiven werden vor dem Parsen ausgewertet; die Zeilen inaktiver Zweige werden übersprungen und nicht geprüft, außer den Direktiven darin. Jede andere Direktive ist ein Fehler, auch `#define`. Einzelheiten regelt Kapitel 11, R-11.23 bis R-11.25.
+Bedingte Kompilierung: Eine Zeile, deren erstes Zeichen nach Leerraum ein `#` ist, ist eine Direktive (`#if Bedingung`, `#elif Bedingung`, `#else`, `#endif`), auch in einem Blockkommentar. Bedingungen bestehen aus Symbolen, `true`, `false`, `!`, `&&`, `||` und Klammern; `&&` bindet stärker als `||`. Direktiven werden vor dem Parsen ausgewertet; die Zeilen inaktiver Zweige werden übersprungen und nicht geprüft, außer den Direktiven darin. Jede andere Direktive ist ein Fehler, auch `#define`. Einzelheiten regelt Kapitel 11, R-11.23 bis R-11.25.
 
 ## 3. Grammatik
 

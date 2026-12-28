@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.148, R-13.13
+// Erwartet: Ausgabe "[][ä][b][]\n[][]\n[][ä][b][]\ntrue false true false\n3 []\nb"; Exit-Code 2; Fehlerausgabe enthält "IndexError"
+// Eine Sicht: der leere Trenner, der auch für split auf string vor jedem Zeichen und am Ende trifft;
+// startsWith und endsWith sehen nur den Ausschnitt. Ein Bereich, der über die Sicht hinausreicht, ist
+// ungültig, auch wenn der Quelltext dort weitergeht.
+using cres.text.StringView;
+
+class Views {
+public:
+    static string shown(StringView[] parts) {
+        string s = "";
+        for (StringView p : parts)
+            s += "[" + p.toString() + "]";
+        return s;
+    }
+}
+
+i32 main(string[] args) {
+    StringView v = new StringView("xäbx").slice(1, 3);
+    print(Views::shown(v.split("")));
+    print(Views::shown(new StringView("").split("")));
+    print("[" + string::join("][", "äb".split("")) + "]");
+    print(string::join(" ", [
+        v.startsWith("äb").toString(),
+        v.startsWith("x").toString(),
+        v.endsWith("b").toString(),
+        v.endsWith("bx").toString()
+    ]));
+    StringView euro = new StringView("a€🙂");
+    print(euro.length().toString() + " [" + euro.slice(3, 3).toString() + "]");
+    print(v.slice(1, 2).toString());
+    print(v.slice(1, 3).toString());
+    return 0;
+}

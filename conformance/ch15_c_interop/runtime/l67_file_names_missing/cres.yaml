@@ -1,0 +1,15 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-15.21, R-15.12
+# Erwartet: Exit-Code 2; Fehlerausgabe enthält "NativeError"
+# Keine der Dateien aus files gibt es. Die Bibliothek wird auch im Releasemodus erst beim Start
+# geladen: Der Bau gelingt, und das Programm endet vor main.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativeLibraries:
+  - name: tl_gone
+    files: [tl_gone_one.dll, tl_gone_two.dll]

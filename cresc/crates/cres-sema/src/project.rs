@@ -194,6 +194,9 @@ pub struct Workspace {
     pub diags: Vec<Diag>,
     /// Releasemodus: Symbol `release` statt `debug` (R-11.24)
     pub release: bool,
+    /// Der andere Modus ergibt womöglich ein anderes Programm: Eine Datei enthält eine Direktive oder
+    /// eine `cres.yaml` `symbols` (R-11.24)
+    pub by_mode: bool,
     /// Bibliotheken aus dem Verzeichnis mit Version und Prüfsumme, nach Namen sortiert
     /// (Name, Version, Prüfsumme, native nach R-15.15)
     pub resolved: Vec<(String, Version, String, bool)>,
@@ -471,6 +474,7 @@ impl Workspace {
                 return;
             }
         };
+        self.by_mode |= cres_syntax::preprocess::has_directive(&source);
         let mode = if self.release { "release" } else { "debug" };
         let mut syms: HashSet<String> = [mode, host_os()].iter().map(|s| s.to_string()).collect();
         syms.extend(symbols.iter().cloned());
@@ -738,6 +742,7 @@ impl Workspace {
         let mode = if self.release { "release" } else { "debug" };
         let mut symbols: Vec<String> = Vec::new();
         if let Some(syms) = doc.get("symbols") {
+            self.by_mode = true;
             if !matches!(syms.value, Value::Map(_)) {
                 self.diag(&yaml_path, syms.line, "R-11.13", "symbols must map debug and release to lists");
             }

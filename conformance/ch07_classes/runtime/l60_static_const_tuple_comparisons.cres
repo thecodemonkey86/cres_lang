@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.3, R-4.50, R-4.17, R-4.52
+// Erwartet: Ausgabe "1 2 3 4 5 6 7 8 9 10 11"; Exit-Code 0
+// Zur Compilezeit vergleichen Tupel wie zur Laufzeit: == und != Element für Element nach IEEE, die übrigen
+// wie compareTo (NaN hinter allen Zahlen und gleich NaN). Jede Division durch null steht auf der Seite, die
+// nicht gewählt wird: Wählt der Compiler falsch, lehnt er das Programm ab, wählt die Laufzeit falsch, endet
+// es mit einem DivisionError. shared vor einem Tupel oder Enum ohne Daten ändert daran nichts.
+enum Level { Low, High }
+
+class K {
+public:
+    static const i32 ZEROS_EQUAL = (0.0, 1) == (-0.0, 1) ? 1 : 1 / 0;
+    static const i32 ZEROS_DIFFER = (0.0, 1) != (-0.0, 1) ? 1 / 0 : 2;
+    static const i32 ZERO_LESS = (-0.0, 1) < (0.0, 1) ? 1 / 0 : 3;
+    static const i32 NAN_EQUAL = (f64::NAN, 1) == (f64::NAN, 1) ? 1 / 0 : 4;
+    static const i32 NAN_AT_MOST = (f64::NAN, 1) <= (f64::NAN, 1) ? 5 : 1 / 0;
+    static const i32 SECOND_DECIDES = (f64::NAN, 1) < (f64::NAN, 2) ? 6 : 1 / 0;
+    static const i32 NAN_LAST = (f64::INFINITY, 2) < (f64::NAN, 1) ? 7 : 1 / 0;
+    static const i32 NESTED = ((0.0, f64::NAN), 1) >= ((-0.0, f64::NAN), 1) ? 8 : 1 / 0;
+    static const i32 NOT_A_TUPLE = f64::NAN <= f64::NAN ? 1 / 0 : 9;
+    static const shared (f64, i32) T = (f64::NAN, 1);
+    static const i32 SHARED_TUPLE = T >= T ? 10 : 1 / 0;
+    static const shared Level TOP = Level::High;
+    static const i32 SHARED_ENUM = TOP == Level::Low ? 1 / 0 : 11;
+}
+
+i32 main(string[] args) {
+    print($"{K::ZEROS_EQUAL} {K::ZEROS_DIFFER} {K::ZERO_LESS} {K::NAN_EQUAL} {K::NAN_AT_MOST} {K::SECOND_DECIDES} {K::NAN_LAST} {K::NESTED} {K::NOT_A_TUPLE} {K::SHARED_TUPLE} {K::SHARED_ENUM}");
+    return 0;
+}

@@ -28,6 +28,7 @@ using cres.native.Native;
 using cres.sync.Sender;
 using cres.sync.Receiver;
 using compiler.project.Workspace;
+using compiler.project.Diag;
 using compiler.sema.Program;
 using compiler.sema.Checker;
 using compiler.sema.Types;
@@ -1142,6 +1143,12 @@ public:
         Native::callDepth(MAX_DEPTH * 40);
     }
 
+    // Vor run: Im Releasemodus sind fehlende C-Bibliotheken und Symbole Fehler beim Bauen (R-15.12);
+    // liefert deren Meldung. Ohne main baut crescc nichts, und run meldet das.
+    Diag? bindLibraries() mut {
+        return release && RuntimeImage::hasMain(c, ws) ? Natives::load(mut this, true) : null;
+    }
+
     // Führt main aus; liefert den Exit-Code (R-12.9)
     i32 run(string[] args) mut {
         ByteRuntime::wideStack();
@@ -1150,9 +1157,9 @@ public:
             return 2;
         }
         // R-15.12: alle C-Bibliotheken vor main laden und alle Symbole auflösen
-        string? loadError = Natives::load(mut this);
+        Diag? loadError = Natives::load(mut this, false);
         if (loadError != null) {
-            errLine("NativeError: " + loadError);
+            errLine("NativeError: " + loadError.message);
             return 2;
         }
         shared Val[] argv = [];

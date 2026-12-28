@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 12 – Laufzeit.
+// Regel: R-12.5, R-11.24, R-9.14
+// Erwartet (debug): Ausgabe "E"; Exit-Code 2; Fehlerausgabe enthält "DivisionError"
+// Erwartet (release): Ausgabe "F"; Exit-Code 2; Fehlerausgabe enthält "DivisionError"
+// Bedingt übersetzter Code darf je Modus eine andere Exception werfen und so einen anderen catch-Zweig
+// nehmen. Ein Programmfehler lässt sich dagegen in keinem Modus fangen.
+using cres.core.Exception;
+
+i32 main(string[] args) {
+    try {
+#if debug
+        throw new Exception("D");
+#else
+        throw new FormatException("R");
+#endif
+    } catch (FormatException f) {
+        print("F");
+    } catch (Exception e) {
+        print("E");
+    }
+    i64 zero = 0;
+    try {
+        print((1 / zero).toString());
+    } catch (Exception e) {
+        print("caught");
+    }
+    return 0;
+}

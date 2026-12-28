@@ -1,7 +1,8 @@
 """Bedingte Kompilierung für Cres: löst #if / #elif / #else / #endif auf.
 
-Bedingungen bestehen aus Symbolen, !, &&, || und Klammern, z. B.
+Bedingungen bestehen aus Symbolen, true, false, !, &&, || und Klammern, z. B.
     #if debug && !windows
+Jedes andere Schlüsselwort darin ist ein Fehler.
 
 Vordefiniert ist genau eines von debug oder release sowie das Betriebssystem
 (windows, linux, macos); weitere Symbole kommen aus der Projektdatei.
@@ -16,10 +17,16 @@ auch in einem Blockkommentar.
 
 import re
 
+from CresLexer import CresLexer
+
 
 class DirectiveError(Exception):
     pass
 
+
+# Reservierte Wörter (Kapitel 2): die Wörter des Lexers außer main und where, die auch Namen sind
+# (Cres.g4, identifier)
+_KEYWORDS = set(re.findall(r"'([a-z][a-z0-9]*)'", " ".join(CresLexer.literalNames))) - {"main", "where"}
 
 # Leerraum in einer Direktivzeile wie im übrigen Quelltext (Kapitel 2), kein anderes
 # Unicode-Leerzeichen
@@ -81,6 +88,10 @@ def evaluate(text, symbols, number):
             return value
         if token is None or token in ("&&", "||", ")"):
             raise DirectiveError(f"Line {number}: expected a symbol")
+        if token in ("true", "false"):
+            return token == "true"
+        if token in _KEYWORDS:
+            raise DirectiveError(f"Line {number}: {token!r} is a keyword, not a symbol")
         return token in symbols
 
     if not tokens:
@@ -106,9 +117,12 @@ def preprocess(source: str, symbols: set[str]) -> str:
         if not stripped.startswith("#"):
             out.append(line if all_active() else "")
             continue
-        directive = re.match(r"[A-Za-z]*", stripped[1:]).group(0)
+        # Das Wort reicht so weit wie ein Bezeichner: #if_debug ist nicht #if (R-11.23)
+        directive = re.match(r"[A-Za-z0-9_]*", stripped[1:]).group(0)
         rest = stripped[1 + len(directive):]
-        rest = rest.split("//", 1)[0].strip(_BLANK)  # Zeilenkommentar nach einer Direktive
+        # Zeilenkommentare nach einer Direktive (R-11.23): Jeder endet mit der Zeile oder an einem
+        # einzelnen CR (Kapitel 2); was danach steht, gehört wieder zur Direktive
+        rest = re.sub(r"//[^\r]*", "", rest).strip(_BLANK)
         if directive == "if":
             outer = all_active()
             value = evaluate(rest, symbols, number)

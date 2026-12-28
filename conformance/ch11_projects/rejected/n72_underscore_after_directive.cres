@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 11 – muss abgelehnt werden.
+// Regel: R-11.23
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Syntaxfehler: das Wort reicht so weit wie ein Bezeichner, if_debug ist keine Direktive).
+package conformance.ch11;
+
+#if_debug // FEHLER
+class Foo {
+}
+#endif
