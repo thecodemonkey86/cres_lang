@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.16, R-8.22
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Syntaxfehler: eine Deklaration ist kein Schleifenrumpf).
+i32 main(string[] args) {
+    i32 i = 0;
+    while (i++ < 3)
+        var twice = i * 2; // FEHLER
+    print(i.toString());
+    return 0;
+}

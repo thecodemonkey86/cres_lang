@@ -164,7 +164,8 @@ For every integer type `N` (`i8`, `i16`, `i32`, `i64` and `ui8`, `ui16`, `ui32`,
 | `indexOf(string part)`, `indexOf(string part, i64 start)` | `i64?`, position of the first occurrence or `null`; with `start` the search begins at that position, and the result still counts from the beginning. `start` outside `0..length` is an `IndexError` |
 | `startsWith`, `endsWith`, `contains` | `bool` |
 | `split(string sep)` | `string[]` |
-| `trim()`, `toUpper()`, `toLower()` | `string`; `toUpper` and `toLower` use the full Unicode mapping, so the length can change: `"straße".toUpper()` is `"STRASSE"`, and a `Σ` at the end of a word becomes `ς` |
+| `trim()` | `string` without the white space at the start and at the end. White space is every character for which `isWhitespace()` is true (R-13.12), also the no-break space U+00A0, but not U+200B of zero width (decided on 28.12.2026, F-41) |
+| `toUpper()`, `toLower()` | `string`; `toUpper` and `toLower` use the full Unicode mapping, so the length can change: `"straße".toUpper()` is `"STRASSE"`, and a `Σ` at the end of a word becomes `ς` |
 | `replace(string old, string new)` | `string`, all occurrences replaced, from left to right and without overlap |
 | `bytes()` | `byte[]`, the UTF-8 bytes as a copy |
 | `string::fromUtf8(Slice<byte> b)` | `string`; throws `FormatException` for invalid UTF-8 |
@@ -175,9 +176,9 @@ The empty text occurs at every position, before each character and at the end (a
 
 ## 4. cres.text
 
-`new StringView(text)` creates an immutable view of a string. The view keeps the shared text alive, even if the original variable is assigned a new value or goes out of scope. `length()`, `charAt(i)`, `indexOf(part)` and `slice(start, end)` count Unicode scalar values, like `string`. The end of a range is exclusive. Invalid ranges and indices lead to an `IndexError`.
+**R-13.148 (StringView).** `new StringView(text)` creates an immutable view of a string. The view keeps the shared text alive, even if the original variable is assigned a new value or goes out of scope. `length()`, `charAt(i)`, `indexOf(part)` and `slice(start, end)` count Unicode scalar values, like `string`. The end of a range is exclusive. Invalid ranges and indices lead to an `IndexError`.
 
-`slice`, `trim()`, `trimEnd()` and `split(sep)` return views of the same memory. Empty parts are kept when splitting. The empty separator matches before every character and at the end: `"äb".split("")` yields `["", "ä", "b", ""]` and `"".split("")` yields `["", ""]`; the same holds for `split` on `string`. `startsWith` and `endsWith` check the section directly. `toString()` returns its content as a string of its own.
+`slice`, `trim()`, `trimEnd()` and `split(sep)` return views of the same memory. `trim()` and `trimEnd()` leave out the same white space as for `string` (R-13.13). Empty parts are kept when splitting. The empty separator matches before every character and at the end: `"äb".split("")` yields `["", "ä", "b", ""]` and `"".split("")` yields `["", ""]`; the same holds for `split` on `string`. `startsWith` and `endsWith` check the section directly. `toString()` returns its content as a string of its own.
 
 `splitOnce(sep)` returns a nullable pair `(StringView, StringView)?`. The views cover the text before and after the first match. Further separators remain in the right part. If there is no match, the result is `null`; a match at the end gives an empty right view. The empty separator matches at the beginning.
 
@@ -607,7 +608,7 @@ public:
 
 | Method | Behavior |
 |---|---|
-| `isBlank(s)` | returns `true` if s is empty or consists only of white space; otherwise `false`. |
+| `isBlank(s)` | returns `true` if s is empty or consists only of white space as for `trim()` (R-13.13); otherwise `false`. |
 | `substringBefore(s, delimiter)` | returns the part of s before the first occurrence of delimiter; if delimiter is missing, s stays unchanged. |
 | `substringAfter(s, delimiter)` | returns the part of s after the first occurrence of delimiter; if delimiter is missing, the part is empty. |
 | `capitalize(s)` | returns s with the first letter in upper case and the rest in lower case; an empty s stays empty. |
@@ -1457,7 +1458,7 @@ Operations that hand out an element (`min`, `max`, `minBy`, `maxBy`, `first`, `l
 
 ## 31. Format specifiers in interpolated literals (M44)
 
-**R-13.115 (Format specifiers).** A placeholder of an interpolated literal (Chapter 8, R-8.29) can carry a format specifier after a `:`. It consists of these parts in this order, each optional, but not all omitted: `-`, `+`, `0`, a width of at most three decimal digits, `.` with a number of digits of one to three decimal digits, `x`.
+**R-13.115 (Format specifiers).** A placeholder of an interpolated literal (Chapter 8, R-8.29) can carry a format specifier after a `:`. It consists of these parts in this order, each optional, but not all omitted: `-`, `+`, `0`, a width of 1 to 999 without a leading zero, `.` with a number of digits of one to three decimal digits, `x`.
 
 | Specifier | Meaning | allowed for |
 |---|---|---|
@@ -1468,7 +1469,7 @@ Operations that hand out an element (`min`, `max`, `minBy`, `maxBy`, `first`, `l
 | `.n` | `n` decimal places, correctly rounded (`Fmt::fixed`); not together with `x` | floating-point types |
 | `x` | hexadecimal with lowercase letters and without prefix; a negative number as `-` and magnitude (`toString(16)`, R-13.101) | integer types |
 
-First the text is created (`toString()`, `.n` or `x`), then `+` applies, padding comes last: `{n:+05}` with `42` gives `+0042`, `{x:-8.2}` with `3.14159` gives `3.14    `. Any other specifier is an error, reported at the specifier: an unknown character, an empty specifier, a different order, a width or number of digits that is too long, an excluded combination, and a specifier on a type for which it is not allowed. Width and digits are literals; there is no width from an expression.
+First the text is created (`toString()`, `.n` or `x`), then `+` applies, padding comes last: `{n:+05}` with `42` gives `+0042`, `{x:-8.2}` with `3.14159` gives `3.14    `. A `0` at the start is therefore always the padding with zeros, never a part of the width: `{n:03}` with `7` gives `007`, `{n:00}` and `{n:003}` are errors (decided on 28.12.2026, F-39). Any other specifier is an error, reported at the specifier: an unknown character, an empty specifier, a different order, a width outside 1 to 999 or with a leading zero, a number of digits that is too long, an excluded combination, and a specifier on a type for which it is not allowed. Width and digits are literals; there is no width from an expression.
 
 ## 32. cres.collections: sorted collections (M47)
 

@@ -1,0 +1,116 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.44, R-7.28, R-4.32, R-4.7, R-10.3
+// Erwartet: Ausgabe "i32 1 2, i64 1 2147483648, i64 2147483648 1, i32 1 -2147483648, i64 1 -2147483649, f64 1 2.5, f64 2147483648 1.5\ni64 2147483648, i64 1 2147483648, i64 2147483648 1, i64 1 2147483648, f64 1 2, i64 1 2147483648\ni64 1 2147483648, i64 2147483648 1, f64 1 0.5, i64 3 1\ni8 1 5, i8 5 1, i8 1 5, i8 1 5, i64 2 1, i64 5 3, i64 1 3, i64 5 3\ni8 5 1, i32 5 1, i64 1 2\ni64 1 2147483648, i8 5 1, i64 2147483648 1, i8 5 1, i64 1 2147483648, i8 5 1, i8 5 2\ntrue\nb"; Exit-Code 0
+// Legen nur Zahlliterale T fest, zählt die weiteste Zahl, gleich in welcher Reihenfolge: f64, dann i64,
+// dann i32. Zahlen in Array- und Tupel-Literalen und als Ergebnis eines Lambdas zählen genauso.
+// Nennt ein anderes Argument T, passen sie sich an; zuerst eines, dessen Typ genau gelten muss (T[]).
+// Ein Lambda mit Blockrumpf zählt immer mit seinem Rückgabetyp, auch wenn es nur eine Zahl liefert.
+// Klammern ändern nichts, und null neben Zahlen nennt keinen Typ.
+using cres.collections.Map;
+using cres.collections.Maps;
+
+class Show {
+public:
+    static string of(i8[] v) {
+        string s = "i8";
+        for (i8 x : v)
+            s += " " + x.toString();
+        return s;
+    }
+
+    static string of(i32[] v) {
+        string s = "i32";
+        for (i32 x : v)
+            s += " " + x.toString();
+        return s;
+    }
+
+    static string of(i64[] v) {
+        string s = "i64";
+        for (i64 x : v)
+            s += " " + x.toString();
+        return s;
+    }
+
+    static string of(f64[] v) {
+        string s = "f64";
+        for (f64 x : v)
+            s += " " + x.toString();
+        return s;
+    }
+}
+
+class Pick {
+public:
+    static own T[] two<T : Copyable>(T a, T b) { return [a, b]; }
+    static own T[] opt<T : Copyable>(T? a, T b) { return a == null ? [b] : [a, b]; }
+    static own T[] vec<T : Copyable>(T a, T[] b) { return [a, b[0]]; }
+    static own T[] vecs<T : Copyable>(T[] a, T[] b) { return [a[0], b[0]]; }
+    static own K[] keys<K : Copyable, V>((K, V) a, (K, V) b) { return [a.0, b.0]; }
+    static own T[] made<T : Copyable>(Func<T> a, Func<T> b) { return [a(), b()]; }
+    static own T[] next<T : Copyable>(Func<T, T> f, T[] a) { return [f(a[0]), a[0]]; }
+    static own T[] both<T : Copyable>(T a, Func<T> b) { return [a, b()]; }
+    static own T[] gaps<T : Copyable>(T a, T?[] b) { return [a, b[1] ?? a]; }
+    static own T[] view<T : Copyable>(T a, Slice<T> b) { return [a, b[0]]; }
+    static own T[] fixed<T : Copyable>(T a, T[2] b) { return [a, b[1]]; }
+    static bool same<T>(T a, T b) { return true; }
+}
+
+i32 main(string[] args) {
+    print(string::join(", ", [
+        Show::of(Pick::two(1, 2)),
+        Show::of(Pick::two(1, 2147483648)),
+        Show::of(Pick::two(2147483648, 1)),
+        Show::of(Pick::two(1, -2147483648)),
+        Show::of(Pick::two((1), (-2147483649))),
+        Show::of(Pick::two(1, 2.5)),
+        Show::of(Pick::two(2147483648, 1.5))
+    ]));
+    print(string::join(", ", [
+        Show::of(Pick::opt(null, 2147483648)),
+        Show::of(Pick::opt(1, 2147483648)),
+        Show::of(Pick::vec(2147483648, [1])),
+        Show::of(Pick::vecs([1], [2147483648])),
+        Show::of(Pick::vecs([1], [2.0])),
+        Show::of(Pick::keys((1, "a"), (2147483648, "b")))
+    ]));
+    print(string::join(", ", [
+        Show::of(Pick::made(() => 1, () => 2147483648)),
+        Show::of(Pick::made(() => 2147483648, () => 1)),
+        Show::of(Pick::made(() => 1, () => 0.5)),
+        Show::of(Pick::next((i64 a) => a + 2, [1]))
+    ]));
+    i8 small = 5;
+    i64 wide = 2;
+    i64[] row = [3];
+    print(string::join(", ", [
+        Show::of(Pick::two(1, small)),
+        Show::of(Pick::vec(small, [1])),
+        Show::of(Pick::vecs([1], [small])),
+        Show::of(Pick::made(() => 1, () => small)),
+        Show::of(Pick::made(() => wide, () => 1)),
+        Show::of(Pick::vec(small, row)),
+        Show::of(Pick::vecs([1], row)),
+        Show::of(Pick::vecs([small, 1], row))
+    ]));
+    print(string::join(", ", [
+        Show::of(Pick::both(small, () => 1)),
+        Show::of(Pick::both(small, () => { return 1; })),
+        Show::of(Pick::both(1, () => { return wide; }))
+    ]));
+    print(string::join(", ", [
+        Show::of(Pick::vecs(([1]), [(2147483648)])),
+        Show::of(Pick::vec(small, ([1]))),
+        Show::of(Pick::opt(2147483648, 1)),
+        Show::of(Pick::gaps(small, [null, 1])),
+        Show::of(Pick::gaps(1, [null, 2147483648])),
+        Show::of(Pick::view(small, [1])),
+        Show::of(Pick::fixed(small, [1, 2]))
+    ]));
+    // die Variable nennt T = Func<i64, i64>, das Lambda für sich wäre Func<i64, i32>
+    Func<i64, i64> next = own (i64 x) => x + 1;
+    print(Pick::same(next, (i64 x) => 1).toString());
+    Map<i64, string> names = Maps::from([(1, "a"), (2147483648, "b")]);
+    print(names.get(2147483648) ?? "none");
+    return 0;
+}

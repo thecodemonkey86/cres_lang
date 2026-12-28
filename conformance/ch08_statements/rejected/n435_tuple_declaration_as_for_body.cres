@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.16, R-8.22
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Syntaxfehler: eine Tupel-Deklaration ist kein Schleifenrumpf).
+i32 main(string[] args) {
+    i32 sum = 0;
+    for (i32 i = 0; i < 3; i++)
+        (i32 a, i32 b) = (i, sum); // FEHLER
+    print(sum.toString());
+    return 0;
+}

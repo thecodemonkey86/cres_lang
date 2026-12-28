@@ -1,0 +1,16 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.31, R-4.44
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (beide Typen müssen genau gelten: Das erste Argument
+// ergibt T = i32, und i64[] wird nicht in i32[] umgewandelt).
+class G {
+public:
+    static i64 count<T>(T[] a, T[] b) { return a.length + b.length; }
+}
+
+i32 main(string[] args) {
+    i32[] a = [1];
+    i64[] b = [2];
+    print(G::count(b, [1, 2]).toString());
+    print(G::count(a, b).toString()); // FEHLER
+    return 0;
+}

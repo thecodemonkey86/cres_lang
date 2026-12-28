@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.7, R-4.44
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Argument small legt T = i8 fest, und 300 liegt nicht in i8).
+class Pick {
+public:
+    static own T[] add<T : Copyable>(T a, T[] b) { return [a, b[1]]; }
+}
+
+i32 main(string[] args) {
+    i8 small = 1;
+    i64 wide = 2;
+    print(Pick::add(wide, [1, 300]).length.toString());
+    print(Pick::add(small, [1, 300]).length.toString()); // FEHLER
+    return 0;
+}

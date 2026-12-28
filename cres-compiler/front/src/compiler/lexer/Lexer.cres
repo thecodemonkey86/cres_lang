@@ -564,7 +564,8 @@ public:
         return keywords.contains(w);
     }
 
-    // Name einer Direktivzeile: if, elif, else, endif (sonst "")
+    // Name einer Direktivzeile: if, elif, else, endif oder ein anderes Wort, so weit wie ein
+    // Bezeichner reicht (R-11.23)
     static string directiveName(string text) {
         string t = text.trim();
         i64 i = 1;
@@ -572,7 +573,7 @@ public:
             i++;
         }
         i64 j = i;
-        while (j < t.length && t[j].isLetter()) {
+        while (j < t.length && (t[j].isLetter() || t[j].isDigit() || t[j] == '_')) {
             j++;
         }
         return i < t.length ? t.substring(i, j) : "";

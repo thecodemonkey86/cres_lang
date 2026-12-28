@@ -118,7 +118,16 @@ public:
                 }
                 return value;
             }
-            case Symbol(s): return symbols.contains(s);
+            case Symbol(s): {
+                if (s == "true" || s == "false") {
+                    return s == "true";
+                }
+                Lexer words = new Lexer("");
+                if (words.isKeyword(s)) {
+                    throw new DirectiveError(line, "'" + s + "' is a keyword, not a symbol");
+                }
+                return symbols.contains(s);
+            }
             default: throw new DirectiveError(line, "expected a symbol");
         }
     }
@@ -128,6 +137,11 @@ export class Preprocessor {
 public:
     static bool letter(char c) {
         return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+    }
+
+    // Zeichen, das in einem Bezeichner stehen kann (Kapitel 2)
+    static bool inName(char c) {
+        return letter(c) || (c >= '0' && c <= '9') || c == '_';
     }
 
     // Leerraum in einer Direktivzeile wie im übrigen Quelltext (Kapitel 2), kein anderes
@@ -187,7 +201,7 @@ public:
                 i++;
             } else if (letter(c) || c == '_') {
                 i64 start = i;
-                while (i < t.length && (letter(t[i]) || (t[i] >= '0' && t[i] <= '9') || t[i] == '_')) {
+                while (i < t.length && inName(t[i])) {
                     i++;
                 }
                 tokens.push(CondToken::Symbol(t.substring(start, i)));
@@ -222,10 +236,11 @@ private:
         return true;
     }
 
-    // Länge des Namens am Anfang von s (nur Buchstaben)
+    // Länge des Namens am Anfang von s. Er reicht so weit wie ein Bezeichner: #if_debug ist nicht #if
+    // (R-11.23).
     static i64 nameLength(string s) {
         i64 n = 0;
-        while (n < s.length && letter(s[n])) {
+        while (n < s.length && inName(s[n])) {
             n++;
         }
         return n;

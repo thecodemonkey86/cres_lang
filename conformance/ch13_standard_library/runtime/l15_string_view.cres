@@ -1,5 +1,5 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
-// Regel: R-13.13
+// Regel: R-13.148
 // Erwartet: Ausgabe "3\n🙂\n2\n🙂ß\n0\n[]\n[ä]\n[]\n[🙂]\n[]"; Exit-Code 0
 using cres.text.StringView;
 

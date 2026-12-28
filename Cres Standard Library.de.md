@@ -164,7 +164,8 @@ Für jeden Ganzzahltyp `N` (`i8`, `i16`, `i32`, `i64` sowie `ui8`, `ui16`, `ui32
 | `indexOf(string part)`, `indexOf(string part, i64 start)` | `i64?`, Position des ersten Vorkommens oder `null`; mit `start` wird ab dieser Stelle gesucht, das Ergebnis zählt weiter vom Anfang. `start` außerhalb von `0..length` ist ein `IndexError` |
 | `startsWith`, `endsWith`, `contains` | `bool` |
 | `split(string sep)` | `string[]` |
-| `trim()`, `toUpper()`, `toLower()` | `string`; `toUpper` und `toLower` nach der vollen Abbildung von Unicode, die Länge kann sich also ändern: `"straße".toUpper()` ist `"STRASSE"`, und ein `Σ` am Wortende wird zu `ς` |
+| `trim()` | `string` ohne den Leerraum am Anfang und am Ende. Leerraum ist jedes Zeichen, für das `isWhitespace()` wahr ist (R-13.12), auch das geschützte Leerzeichen U+00A0, aber nicht U+200B ohne Breite (entschieden am 28.12.2026, F-41) |
+| `toUpper()`, `toLower()` | `string`; `toUpper` und `toLower` nach der vollen Abbildung von Unicode, die Länge kann sich also ändern: `"straße".toUpper()` ist `"STRASSE"`, und ein `Σ` am Wortende wird zu `ς` |
 | `replace(string old, string new)` | `string`, alle Vorkommen ersetzt, von links nach rechts und ohne Überlappung |
 | `bytes()` | `byte[]`, UTF-8-Bytes als Kopie |
 | `string::fromUtf8(Slice<byte> b)` | `string`; wirft `FormatException` bei ungültigem UTF-8 |
@@ -175,9 +176,9 @@ Der leere Text kommt an jeder Stelle vor, vor jedem Zeichen und am Ende (ergänz
 
 ## 4. cres.text
 
-`new StringView(text)` erzeugt eine unveränderliche Sicht auf einen String. Die Sicht hält den gemeinsamen Quelltext am Leben, auch wenn die ursprüngliche Variable neu belegt wird oder ihren Gültigkeitsbereich verlässt. `length()`, `charAt(i)`, `indexOf(part)` und `slice(start, end)` zählen wie `string` Unicode-Skalarwerte. Das Ende eines Bereichs ist exklusiv. Ungültige Bereiche und Indizes führen zu einem `IndexError`.
+**R-13.148 (StringView).** `new StringView(text)` erzeugt eine unveränderliche Sicht auf einen String. Die Sicht hält den gemeinsamen Quelltext am Leben, auch wenn die ursprüngliche Variable neu belegt wird oder ihren Gültigkeitsbereich verlässt. `length()`, `charAt(i)`, `indexOf(part)` und `slice(start, end)` zählen wie `string` Unicode-Skalarwerte. Das Ende eines Bereichs ist exklusiv. Ungültige Bereiche und Indizes führen zu einem `IndexError`.
 
-`slice`, `trim()`, `trimEnd()` und `split(sep)` liefern Sichten auf denselben Speicher. Beim Aufteilen bleiben leere Teile erhalten. Der leere Trenner trifft vor jedem Zeichen und am Ende: `"äb".split("")` ergibt `["", "ä", "b", ""]` und `"".split("")` ergibt `["", ""]`; dasselbe gilt für `split` auf `string`. `startsWith` und `endsWith` prüfen direkt den Ausschnitt. `toString()` liefert seinen Inhalt als eigenständigen String.
+`slice`, `trim()`, `trimEnd()` und `split(sep)` liefern Sichten auf denselben Speicher. `trim()` und `trimEnd()` lassen denselben Leerraum weg wie bei `string` (R-13.13). Beim Aufteilen bleiben leere Teile erhalten. Der leere Trenner trifft vor jedem Zeichen und am Ende: `"äb".split("")` ergibt `["", "ä", "b", ""]` und `"".split("")` ergibt `["", ""]`; dasselbe gilt für `split` auf `string`. `startsWith` und `endsWith` prüfen direkt den Ausschnitt. `toString()` liefert seinen Inhalt als eigenständigen String.
 
 `splitOnce(sep)` liefert ein nullbares Paar `(StringView, StringView)?`. Die Sichten umfassen den Text vor und nach dem ersten Treffer. Weitere Trennzeichen bleiben im rechten Teil. Bei fehlendem Treffer ist das Ergebnis `null`; ein Treffer am Ende liefert eine leere rechte Sicht. Der leere Trenner trifft am Anfang.
 
@@ -607,7 +608,7 @@ public:
 
 | Methode | Verhalten |
 |---|---|
-| `isBlank(s)` | liefert `true`, wenn s leer ist oder nur aus Whitespace besteht; sonst `false`. |
+| `isBlank(s)` | liefert `true`, wenn s leer ist oder nur aus Leerraum wie bei `trim()` besteht (R-13.13); sonst `false`. |
 | `substringBefore(s, delimiter)` | liefert den Teil von s vor dem ersten Vorkommen von delimiter; fehlt delimiter, bleibt s unverändert. |
 | `substringAfter(s, delimiter)` | liefert den Teil von s nach dem ersten Vorkommen von delimiter; fehlt delimiter, ist der Teil leer. |
 | `capitalize(s)` | liefert s mit erstem Buchstaben groß und dem Rest klein; bei leerem s bleibt s leer. |
@@ -1457,7 +1458,7 @@ Operationen, die ein Element herausgeben (`min`, `max`, `minBy`, `maxBy`, `first
 
 ## 31. Formatangaben in Interpolationsliteralen (M44)
 
-**R-13.115 (Formatangaben).** Ein Platzhalter eines Interpolationsliterals (Kapitel 8, R-8.29) kann nach einem `:` eine Formatangabe tragen. Sie besteht aus diesen Teilen in dieser Reihenfolge, jeder wahlweise, aber nicht alle weggelassen: `-`, `+`, `0`, eine Breite aus höchstens drei Dezimalziffern, `.` mit einer Stellenzahl aus einer bis drei Dezimalziffern, `x`.
+**R-13.115 (Formatangaben).** Ein Platzhalter eines Interpolationsliterals (Kapitel 8, R-8.29) kann nach einem `:` eine Formatangabe tragen. Sie besteht aus diesen Teilen in dieser Reihenfolge, jeder wahlweise, aber nicht alle weggelassen: `-`, `+`, `0`, eine Breite von 1 bis 999 ohne führende Null, `.` mit einer Stellenzahl aus einer bis drei Dezimalziffern, `x`.
 
 | Angabe | Bedeutung | erlaubt für |
 |---|---|---|
@@ -1468,7 +1469,7 @@ Operationen, die ein Element herausgeben (`min`, `max`, `minBy`, `maxBy`, `first
 | `.n` | `n` Nachkommastellen, korrekt gerundet (`Fmt::fixed`); nicht zusammen mit `x` | Gleitkommatypen |
 | `x` | hexadezimal mit Kleinbuchstaben und ohne Präfix; eine negative Zahl als `-` und Betrag (`toString(16)`, R-13.101) | Ganzzahltypen |
 
-Zuerst entsteht der Text (`toString()`, `.n` oder `x`), dann wirkt `+`, zuletzt das Auffüllen: `{n:+05}` mit `42` ergibt `+0042`, `{x:-8.2}` mit `3.14159` ergibt `3.14    `. Jede andere Angabe ist ein Fehler, gemeldet an der Formatangabe: ein unbekanntes Zeichen, eine leere Angabe, eine andere Reihenfolge, eine zu lange Breite oder Stellenzahl, eine ausgeschlossene Kombination und eine Angabe an einem Typ, für den sie nicht erlaubt ist. Breite und Stellen sind Literale; eine Breite aus einem Ausdruck gibt es nicht.
+Zuerst entsteht der Text (`toString()`, `.n` oder `x`), dann wirkt `+`, zuletzt das Auffüllen: `{n:+05}` mit `42` ergibt `+0042`, `{x:-8.2}` mit `3.14159` ergibt `3.14    `. Eine `0` am Anfang ist also immer das Auffüllen mit Nullen, nie ein Teil der Breite: `{n:03}` ergibt mit `7` den Text `007`, `{n:00}` und `{n:003}` sind Fehler (entschieden am 28.12.2026, F-39). Jede andere Angabe ist ein Fehler, gemeldet an der Formatangabe: ein unbekanntes Zeichen, eine leere Angabe, eine andere Reihenfolge, eine Breite außerhalb von 1 bis 999 oder mit führender Null, eine zu lange Stellenzahl, eine ausgeschlossene Kombination und eine Angabe an einem Typ, für den sie nicht erlaubt ist. Breite und Stellen sind Literale; eine Breite aus einem Ausdruck gibt es nicht.
 
 ## 32. cres.collections: sortierte Sammlungen (M47)
 

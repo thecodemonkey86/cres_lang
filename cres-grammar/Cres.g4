@@ -155,10 +155,15 @@ primitiveType
 
 block           : '{' statement* '}' ;
 statement
-    : block
-    | localVarDecl ';'
+    : localVarDecl ';'
     | refDecl ';'
     | tupleDecl ';'
+    | embeddedStmt
+    ;
+// Ein Zweig von if oder der Rumpf einer Schleife: eine Anweisung außer einer Deklaration, denn der
+// Name gälte nur bis zu ihrem Ende (R-8.16). Was sich als Deklaration lesen lässt, ist eine.
+embeddedStmt
+    : block
     | exprStatement ';'
     | discardStmt ';'
     | ifStmt
@@ -194,18 +199,18 @@ exprStatement
     | postfixExpr
     ;
 
-ifStmt          : IF '(' expression ')' statement (ELSE statement)? ;
-whileStmt       : WHILE '(' expression ')' statement ;
-doWhileStmt     : DO statement WHILE '(' expression ')' ';' ;
-forStmt         : FOR '(' forInit? ';' expression? ';' forUpdate? ')' statement ;
+ifStmt          : IF '(' expression ')' embeddedStmt (ELSE embeddedStmt)? ;
+whileStmt       : WHILE '(' expression ')' embeddedStmt ;
+doWhileStmt     : DO embeddedStmt WHILE '(' expression ')' ';' ;
+forStmt         : FOR '(' forInit? ';' expression? ';' forUpdate? ')' embeddedStmt ;
 // Pro Deklaration eine Variable; mehrere Schleifenvariablen per Tupel-Deklaration.
 forInit         : localVarDecl | tupleDecl | exprStatement (',' exprStatement)* ;
 forUpdate       : exprStatement (',' exprStatement)* ;
 // M45: Zerlegung eines mehrteiligen Elements einer Kette (enumerate, zip), R-8.23, R-13.113;
 // M54: mut vor einem Teil und vor der Quelle (R-8.23)
 forEachStmt
-    : FOR '(' MUT? (unownedType | VAR) identifier ':' MUT? expression ')' statement
-    | FOR '(' '(' forPart (',' forPart)+ ')' ':' MUT? expression ')' statement
+    : FOR '(' MUT? (unownedType | VAR) identifier ':' MUT? expression ')' embeddedStmt
+    | FOR '(' '(' forPart (',' forPart)+ ')' ':' MUT? expression ')' embeddedStmt
     ;
 forPart         : MUT? (unownedType | VAR) identifier ;
 

@@ -239,7 +239,7 @@ GENERIC_TUPLE = re.compile(r"Rule statement, line \d+: '\(\w[\w.]*<")
 def first_statement_rule(tree):
     method = tree.typeDecl(0).classDecl().classMember(0).methodDecl()
     statement = method.block().statement(0)
-    child = statement.getChild(0)
+    child = (statement.embeddedStmt() or statement).getChild(0)
     return CresParser.ruleNames[child.getRuleIndex()]
 
 

@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 11 – muss abgelehnt werden.
+// Regel: R-11.23, R-11.24
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Syntaxfehler: außer true und false ist kein Schlüsselwort ein Symbol, auch wenn die Bedingung schon feststeht).
+package conformance.ch11;
+
+class Foo {
+}
+
+#if true || null // FEHLER
+#endif

@@ -7,6 +7,7 @@
 //! Kommentare gibt, also auch in einem Blockkommentar. Entspricht
 //! `cres-grammar/tools/preprocess.py`.
 
+use crate::lexer::Keyword;
 use std::collections::HashSet;
 use std::fmt;
 
@@ -82,7 +83,7 @@ fn tokenize(text: &str, line: u32) -> Result<Vec<CondToken>, DirectiveError> {
             i += 1;
         } else if c.is_ascii_alphabetic() || c == '_' {
             let start = i;
-            while i < chars.len() && (chars[i].is_ascii_alphanumeric() || chars[i] == '_') {
+            while i < chars.len() && in_name(chars[i]) {
                 i += 1;
             }
             tokens.push(CondToken::Symbol(chars[start..i].iter().collect()));
@@ -153,7 +154,12 @@ impl Eval<'_> {
                 }
                 Ok(value)
             }
-            Some(CondToken::Symbol(s)) => Ok(self.symbols.contains(&s)),
+            Some(CondToken::Symbol(s)) => match s.as_str() {
+                "true" => Ok(true),
+                "false" => Ok(false),
+                word if Keyword::lookup(word).is_some() => err(self.line, format!("'{word}' is a keyword, not a symbol")),
+                word => Ok(self.symbols.contains(word)),
+            },
             _ => err(self.line, "expected a symbol"),
         }
     }
@@ -167,9 +173,15 @@ struct Level {
     line: u32,
 }
 
-/// Länge des Namens am Anfang von `s` (nur Buchstaben)
+/// Zeichen, das in einem Bezeichner stehen kann (Kapitel 2)
+fn in_name(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_'
+}
+
+/// Länge des Namens am Anfang von `s`. Er reicht so weit wie ein Bezeichner: `#if_debug` ist nicht
+/// `#if` (R-11.23).
 fn name_length(s: &str) -> usize {
-    s.chars().take_while(|c| c.is_ascii_alphabetic()).count()
+    s.chars().take_while(|c| in_name(*c)).count()
 }
 
 /// Ohne die Zeilenkommentare hinter einer Direktive (R-11.23). Ein Kommentar endet mit der Zeile oder an
@@ -316,6 +328,16 @@ mod tests {
         assert_eq!(msg("#if a\\b\n#endif"), "invalid condition: unexpected character '\\'");
         assert_eq!(msg("#if a\u{A0}\n#endif"), "invalid condition: unexpected character U+00A0");
         assert_eq!(msg("#if release\n#define X\n#endif"), "unknown directive #define");
+        assert_eq!(msg("#if_debug\n#endif"), "unknown directive #if_debug");
+        assert_eq!(msg("#if debug\n#endif2 x"), "unknown directive #endif2");
+        assert_eq!(msg("#if debug || null\n#endif"), "'null' is a keyword, not a symbol");
+    }
+
+    #[test]
+    fn wahrheitswerte() {
+        let run = |cond: &str| preprocess(&format!("#if {cond}\nx\n#endif"), &syms(&["debug"])).unwrap() == "\nx\n";
+        assert!(run("true") && run("!false") && run("release || true") && run("(true)&&debug"));
+        assert!(!run("false") && !run("!true") && !run("debug && false") && !run("_true") && !run("True"));
     }
 
     #[test]

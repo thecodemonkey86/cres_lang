@@ -19,8 +19,8 @@ pub struct FormatSpec {
     pub width_at: usize,
     pub digits_at: usize,
     pub hex_at: usize,
-    /// in sich stimmig: Form, höchstens drei Ziffern, `-` und `0` nur mit Breite und nicht
-    /// zusammen, `.` und `x` nicht zusammen
+    /// in sich stimmig: Form, Breite 1 bis 999 ohne führende Null, höchstens drei Ziffern für die
+    /// Stellen, `-` und `0` nur mit Breite und nicht zusammen, `.` und `x` nicht zusammen
     pub valid: bool,
 }
 
@@ -62,7 +62,7 @@ impl FormatSpec {
             q += 1;
         }
         let shape = q == n && n > 0 && (!f.dot || !f.digits.is_empty());
-        let sizes = f.width.len() <= 3 && f.digits.len() <= 3;
+        let sizes = f.width.len() <= 3 && !f.width.starts_with('0') && f.digits.len() <= 3;
         let flags = (!f.left || !f.width.is_empty()) && (!f.zero || !f.width.is_empty()) && !(f.left && f.zero) && !(f.dot && f.hex) && !(f.plus && f.hex);
         f.valid = shape && sizes && flags;
         f

@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.16, R-8.23
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Syntaxfehler: ein veränderbarer Borrow ist kein Rumpf einer Schleife über eine Sammlung).
+i32 main(string[] args) {
+    i32[] xs = [1, 2];
+    for (i32 x : [0, 1])
+        ref mut i32[] all = mut xs; // FEHLER
+    print(xs.length.toString());
+    return 0;
+}

@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 11 – muss abgelehnt werden.
+// Regel: R-11.23, R-11.24
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Syntaxfehler: auch string ist ein Schlüsselwort).
+package conformance.ch11;
+
+#if true
+class Foo {
+}
+#elif !string // FEHLER
+#endif

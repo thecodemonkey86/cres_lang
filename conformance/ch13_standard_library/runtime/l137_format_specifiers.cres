@@ -1,9 +1,9 @@
 // Konformitätstest Kapitel 13 – Laufzeit.
 // Regel: R-13.115, R-13.15, R-13.12, R-13.13
-// Erwartet: Ausgabe "[   42][42   ][  äb][äb  ][  c][true  ][  Näme]\n[42][äb][äb][18446744073709551615]\n[+42][-42][+0][+3.14159][-0.5][+18446744073709551615][-128]\n[00042][-0042][+0042][-00128][-42][0]\n[3][3.14][-0.500][   3.142][3.1     ][00003.14][-0000.50][10000000000.0]\n[ff][-2a][  2a][2a  ][002a][ffffffffffffffff][-80]\n[   NaN][+Infinity][-Infinity]\n-007+0077  ab|+3-3NaN+\näbtruefalse"; Exit-Code 0
+// Erwartet: Ausgabe "[   42][42   ][  äb][äb  ][  c][true  ][  Näme]\n[42][äb][äb][18446744073709551615]\n[+42][-42][+0][+3.14159][-0.5][+18446744073709551615][-128]\n[00042][-0042][+0042][-00128][-42][0]\n[3][3.14][-0.500][   3.142][3.1     ][00003.14][-0000.50][10000000000.0]\n[ff][-2a][  2a][2a  ][002a][ffffffffffffffff][-80]\n[   NaN][+Infinity][-Infinity]\n-007+0077  ab|+3-3NaN+\näbtruefalse\n999 100 1001"; Exit-Code 0
 // Jede Formatangabe und jede erlaubte Kombination: Breite, -, +, 0, .n und x, an Ganzzahlen aller
 // Breiten, Gleitkomma, string, char und bool; Breite kleiner als der Text, Breite in Zeichen;
-// Fmt::padZero und Fmt::forceSign direkt; toString an string und bool.
+// Fmt::padZero und Fmt::forceSign direkt; toString an string und bool; die größte Breite und Stellenzahl.
 using cres.fmt.Fmt;
 
 class Name {
@@ -26,7 +26,7 @@ i32 main(string[] args) {
     // Vorzeichen
     print($"[{n:+}][{neg:+}][{0:+}][{x:+}][{y:+}][{big:+}][{small:+}]");
     // Nullen
-    print($"[{n:05}][{neg:05}][{n:+05}][{small:06}][{neg:02}][{0:000}]");
+    print($"[{n:05}][{neg:05}][{n:+05}][{small:06}][{neg:02}][{0:01}]");
     // Stellen
     print($"[{x:.0}][{x:.2}][{y:.3}][{x:8.3}][{x:-8.1}][{x:08.2}][{y:+08.2}][{1.0e10:.1}]");
     // hexadezimal
@@ -39,5 +39,10 @@ i32 main(string[] args) {
     print(Fmt::padZero("-7", 4) + Fmt::padZero("+7", 4) + Fmt::padZero("7", 0) + Fmt::padZero("ab", 4) + "|" + Fmt::forceSign("3") + Fmt::forceSign("-3") + Fmt::forceSign("NaN") + Fmt::forceSign(""));
     // toString an string und bool
     print(s.toString() + true.toString() + false.toString());
+    // die größte Breite und Stellenzahl: je drei Ziffern
+    string wide = $"{n:999}";
+    string left = $"{n:-100}";
+    string exact = $"{x:.999}";
+    print(wide.length.toString() + " " + left.length.toString() + " " + exact.length.toString());
     return 0;
 }

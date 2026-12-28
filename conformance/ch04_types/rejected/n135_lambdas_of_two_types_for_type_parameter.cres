@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.44, R-10.4
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (T ist der ganze Funktionstyp eines Lambdas, einmal Func<i64, i64> und einmal Func<i64, i32>).
+class Pick {
+public:
+    static own T one<T>(bool first, own T a, own T b) { return first ? a : b; }
+}
+
+i32 main(string[] args) {
+    i8 small = 1;
+    i64 wide = 2;
+    var f = Pick::one(small == 1, own (i64 x) => x + 1, own (i64 x) => x + 2);
+    print(f(wide).toString());
+    var g = Pick::one(small == 1, own (i64 x) => x + 1, own (i64 x) => 2); // FEHLER
+    print(g(wide).toString());
+    return 0;
+}
