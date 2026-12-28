@@ -1,0 +1,21 @@
+// Konformitätstest Kapitel 6 – Laufzeit.
+// Regel: R-6.16, R-8.7
+// Aussage: R-6.16/a
+// Erwartet: Ausgabe "30\n-1"; Exit-Code 2; Fehlerausgabe enthält "IndexError: Index 9 is outside 0..3"
+// Hinter ?. gilt dieselbe Prüfung des Index. Bei null entfällt sie mit dem Rest der Kette.
+class Box {
+public:
+    i64[] v = [10, 20, 30];
+}
+
+class U {
+public:
+    static i64 get(Box? b, i64 i) { return b?.v[i] ?? -1; }
+}
+
+i32 main(string[] args) {
+    print($"{U::get(new Box(), 2)}");
+    print($"{U::get(null, 9)}");
+    print($"{U::get(new Box(), 9)}");
+    return 0;
+}

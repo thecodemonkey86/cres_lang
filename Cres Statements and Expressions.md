@@ -22,7 +22,7 @@ All decisions are final (see “Cres Design Decisions”, Sections 11 and 21). T
 
 **R-8.2 (Left to right).** Subexpressions are evaluated from left to right: the operands of binary operators, the arguments of a call, the elements of array and tuple literals, and the arguments of `new`. In a method call, the receiver is evaluated first, then the arguments, then the method is called. The compiler checks moves and borrows in the same order, also when a tuple literal on the left takes its element types from the right side: in `(eat(f), 3) == pair(f.v)`, `f` is already moved on the right.
 
-**R-8.3 (Short circuit).** `a && b` evaluates `b` only if `a` is true; `a || b` only if `a` is false. `c ? a : b` evaluates exactly one of the two branches. `a ?? b` evaluates `b` only if `a` is `null`; for `x?.…`, the rest of the chain is skipped if `x` is `null` (Chapter 6).
+**R-8.3 (Short circuit).** `a && b` evaluates `b` only if `a` is true; `a || b` only if `a` is false. `c ? a : b` evaluates exactly one of the two branches. `a ?? b` evaluates `b` only if `a` is `null`; for `x?.…`, the rest of the chain is skipped if `x` is `null`, including an index or a bound in it (Chapter 6, R-6.16).
 
 **R-8.4 (Assignment and places).** A path consists of a start and steps behind it: field, element, range, tuple element, `as`. It is evaluated in two steps (reworded on 24.12.2026, F-28 to F-30):
 
@@ -34,6 +34,7 @@ In `target = e;`, `e` is evaluated between the two steps: in `a[i()].f = g();`, 
 - `target op= e;` reads the target, then evaluates `e`, and then writes to the place that the target denotes now. Calls and indices of the target run once (R-8.20).
 - `replace(mut target, e)` keeps the order of `target = e;`: first the calls and indices of the target, then `e`, then the place. It returns the value that stands there when the exchange happens; `take(mut target)` does likewise without `e`.
 - A start that is a call result `ref T` or `ref mut T` or a choice (`k.all()[0] = e;`, `(b ? x : y).ns[i]`, `(x ?? y).n = e;`) is fixed after step 1 and stays borrowed until the place has been used, for a choice both sides. If an index, a bound or `e` changes it, that is an error for own values and `BorrowError` for a `shared` object (Chapter 5); after a result `ref mut T` of own values, even reading its receiver is an error (R-5.24).
+- The value of `x` in `x?.v[i]` and `x?.v[a..b]` is likewise fixed before the index or a bound runs, and stays borrowed for reading until then. If it is `null`, they do not run (R-6.16; added on 27.12.2026).
 - Whether the variable at the start is available and narrowed depends on the state in step 2: if `e`, an index or a bound moves it, that is an error (R-5.3), also with `op=`; likewise if its narrowing ends there, through a lambda (R-6.13) or through `take` or `replace` (R-6.11).
 - A `string` before `[` is a value and not a container: it is read before the index and stays the old one. After that nothing is borrowed or locked any more.
 - A range in the middle of a path (`x.ns[0..2][i()]`) is borrowed, for the check at compile time, from its bounds on: if an index behind it changes the source of an own value, that is an error. The result at run time follows the two steps here as well.

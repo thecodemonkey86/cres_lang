@@ -305,17 +305,14 @@ protected:
         }
     }
 
-    // Knoten auf dem Pfad e, die nur den Ort bilden. Ein Text vor einem Index ist ein Operand
+    // Knoten auf dem Pfad e, die nur den Ort bilden. Ein Text vor einem Index ist ein Operand, ebenso x in x?.f
     void pathNodes(Node e, mut i64[] out) mut {
         if (!PlaceRt::pathStep(e)) {
             return;
         }
         out.push(e.id);
-        if (e.kind == "index") {
-            i64 t = tyAt(e.kids[0]);
-            if (stringTy(t)) {
-                return;
-            }
+        if (PlaceRt::cutsPath(e) || (e.kind == "index" && textAt(e.kids[0]))) {
+            return;
         }
         pathNodes(e.kids[0], mut out);
     }

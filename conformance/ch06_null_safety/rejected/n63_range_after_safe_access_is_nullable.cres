@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 6 – muss abgelehnt werden.
+// Regel: R-6.1, R-6.17
+// Aussage: R-6.16/a
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Ergebnis hat den Typ Slice<i64>?).
+// Ein Bereich hinter ?. hat den Typ Slice<T>?.
+package conformance.ch06;
+
+class Item {
+public:
+    i64 n = 4;
+    i64 get() { return n; }
+}
+
+class Box {
+public:
+    i64[] v = [1, 2, 3];
+    string s = "abc";
+    Item[] items = [new Item()];
+    Item?[] opt = [null];
+    i64[]? maybe = null;
+    i64[][] vv = [[1], [2, 3]];
+    Func<i64, i64>[] fs = [own (i64 x) => x + 1];
+}
+
+class U {
+public:
+    static i64 len(Slice<i64> s) { return s.length; }
+    static void fill(mut Slice<i64>? s) { }
+    static i64 drop(own Box? b) { return 0; }
+}
+
+class T {
+public:
+    void m(Box? p) {
+        Slice<i64>? a = p?.v[0..2];
+        i64 b = U::len(p?.v[0..2]);   // FEHLER
+    }
+}

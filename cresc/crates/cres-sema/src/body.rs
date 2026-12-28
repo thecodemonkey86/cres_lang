@@ -1263,8 +1263,8 @@ impl<'p> Checker<'p> {
                 E::Member { object, name, safe, .. } => {
                     (if is_element_seg(&name.name) { PathStep::Elem } else { PathStep::Field }, *safe, &name.name, object)
                 }
-                E::Index { object, .. } => (PathStep::Index, false, "[]", object),
-                E::Slice { object, .. } => (PathStep::Range, false, "", object),
+                E::Index { object, cont, .. } => (PathStep::Index, *cont, "[]", object),
+                E::Slice { object, cont, .. } => (PathStep::Range, *cont, "", object),
                 E::As { expr, .. } => (PathStep::As, false, "", expr),
                 _ => break,
             };
@@ -1838,7 +1838,21 @@ impl<'p> Checker<'p> {
     /// Grenzen). Es läuft, bevor der Ort bestimmt wird: Geliehen ist dabei nur eine Auswahl, an der
     /// `object` beginnt; danach muss die Variable am Anfang noch verfügbar und verengt sein. Ein
     /// `string` ist ein Wert und schon gelesen.
-    fn before_place<T>(&mut self, object: &ast::Expr, ot: &Ty, what: &str, f: impl FnOnce(&mut Self) -> T) -> T {
+    /// `cont`: Der Index oder Bereich steht hinter einem `?.`. Bei `null` läuft `f` nicht (R-6.16), und
+    /// der Wert davor steht fest wie eine Auswahl: Er ist lesend geliehen, solange `f` läuft.
+    fn before_place<T>(&mut self, object: &ast::Expr, ot: &Ty, cont: bool, what: &str, f: impl FnOnce(&mut Self) -> T) -> T {
+        if cont {
+            let base = self.flow.clone();
+            let from = self.loans.len();
+            if let Some(x) = safe_operand(object).filter(|_| !ot.is_string()) {
+                self.lend_choice(x, true);
+            }
+            let lent = from..self.loans.len();
+            let t = f(self);
+            self.loans.drain(lent);
+            self.flow = base.join(&self.flow, "R-6.16", "R-5.15");
+            return t;
+        }
         if ot.is_string() {
             return f(self);
         }
@@ -1979,10 +1993,15 @@ impl<'p> Checker<'p> {
                 }
                 // R-6.17: ?. auf einem Feld, das besitzt, ergibt eine Leihe ref F?. Verschieben lässt sie
                 // sich nicht; das Ziel hielte sonst einen Verweis, den niemand zählt.
-                if matches!(e.kind, E::Member { safe: true, .. }) {
+                let part = match e.kind {
+                    E::Member { safe: true, .. } => "field",
+                    E::Index { cont: true, .. } => "element",
+                    _ => "",
+                };
+                if !part.is_empty() {
                     let mut a = vec!["R-5.3"];
                     a.extend_from_slice(also);
-                    self.err_also(e.span, "R-6.17", a, "?. on an own field yields a borrow. Bind it with ref; it cannot be moved");
+                    self.err_also(e.span, "R-6.17", a, format!("?. on an own {part} yields a borrow. Bind it with ref; it cannot be moved"));
                     return;
                 }
                 let mut a = vec!["V-3"];
@@ -4097,19 +4116,20 @@ impl<'p> Checker<'p> {
                 self.record_call(e);
                 t
             }
-            E::Index { object, index } => {
+            E::Index { object, index, cont } => {
                 self.place_quiet += 1;
                 let ot = self.expr(object, None);
                 self.place_quiet -= 1;
-                let ot = self.non_null_operand(ot, object, object.span);
+                self.chain_link(object, *cont);
+                let ot = self.receiver(ot, object, *cont, object.span);
                 let saved = std::mem::replace(&mut self.place_quiet, 0);
-                let it = self.before_place(object, &ot, "the index", |c| c.expr(index, Some(&Ty::Prim(P::I64))));
+                let it = self.before_place(object, &ot, *cont, "the index", |c| c.expr(index, Some(&Ty::Prim(P::I64))));
                 self.place_quiet = saved;
                 if !it.is_error() && !self.assignable(&it, &Ty::Prim(P::I64)) {
                     let msg = format!("An index must be an integer, got {}", self.show(&it));
                     self.err(index.span, "R-4.33", msg);
                 }
-                match ot.unformed().core() {
+                let t = match ot.unformed().core() {
                     Ty::Error => Ty::Error,
                     Ty::Prim(P::String) => Ty::Prim(P::Char),
                     Ty::Vector(t) | Ty::Array(t, _) | Ty::Slice(t) => (**t).clone(),
@@ -4118,12 +4138,14 @@ impl<'p> Checker<'p> {
                         self.err(e.span, "R-8.7", msg);
                         Ty::Error
                     }
-                }
+                };
+                self.linked(t, *cont)
             }
-            E::Slice { object, from, to } => {
+            E::Slice { object, from, to, cont } => {
                 let ot = self.expr(object, None);
-                let ot = self.non_null_operand(ot, object, object.span);
-                self.before_place(object, &ot, "the bounds", |c| {
+                self.chain_link(object, *cont);
+                let ot = self.receiver(ot, object, *cont, object.span);
+                self.before_place(object, &ot, *cont, "the bounds", |c| {
                     for b in [from, to].into_iter().flatten() {
                         let bt = c.expr(b, Some(&Ty::Prim(P::I64)));
                         if !bt.is_error() && !c.assignable(&bt, &Ty::Prim(P::I64)) {
@@ -4140,7 +4162,7 @@ impl<'p> Checker<'p> {
                 // Der Slice leiht den Behälter (Kapitel 5, Abschnitt 7), sobald die Grenzen feststehen;
                 // bis zum Ende der Anweisung oder, an eine lokale Variable gebunden, bis zum Blockende.
                 self.lend_range(object);
-                match ot.unformed().core() {
+                let t = match ot.unformed().core() {
                     Ty::Error => Ty::Error,
                     Ty::Vector(t) | Ty::Array(t, _) | Ty::Slice(t) => Ty::Slice(t.clone()),
                     other => {
@@ -4148,7 +4170,8 @@ impl<'p> Checker<'p> {
                         self.err(e.span, "R-8.7", msg);
                         Ty::Error
                     }
-                }
+                };
+                self.linked(t, *cont)
             }
             E::PostInc(x) | E::PostDec(x) => self.inc_dec(x, e.span),
         }
@@ -4881,12 +4904,16 @@ impl<'p> Checker<'p> {
         // M50 (R-4.49): $i an einem Entry nur aus der Umschreibung (Empfänger mit $-Namen)
         let gen = matches!(&object.kind, E::Name(n) if n.name.starts_with('$'));
         let t = self.field_type(&ot, name, gen, span);
-        if safe {
-            self.safe_inner = Some(t.clone());
-            t.nullable()
-        } else {
-            t
+        self.linked(t, safe)
+    }
+
+    /// Typ eines Glieds, das ohne `?.` den Typ `t` hätte: Hinter einem `?.` ist er nullbar (R-6.17)
+    fn linked(&mut self, t: Ty, safe: bool) -> Ty {
+        if !safe {
+            return t;
         }
+        self.safe_inner = Some(t.clone());
+        t.nullable()
     }
 
     /// Fortsetzung einer `?.`-Kette (R-6.16, R-6.17): Ohne das `?` der Kette hätte das vorige Glied
@@ -5158,10 +5185,17 @@ impl<'p> Checker<'p> {
                 if let Some(b) = base {
                     self.flow = b.join(&self.flow, "R-6.16", "R-5.15");
                 }
-                if *safe {
-                    self.safe_inner = Some(t.clone());
-                }
-                (if *safe { t.nullable() } else { t }, facts)
+                (self.linked(t, *safe), facts)
+            }
+            // p?.fs[0](x): Element eines Vektors von Funktionswerten hinter ?.; der Aufruf gehört zur Kette
+            E::Index { cont: true, .. } => {
+                let t = self.expr(callee, None);
+                self.chain_link(callee, true);
+                let t = self.receiver(t, callee, true, callee.span);
+                let base = self.flow.clone();
+                let t = self.call_value(&t, callee, args, callee.span);
+                self.flow = base.join(&self.flow, "R-6.16", "R-5.15");
+                (self.linked(t, true), CallFacts { func_value: true, ..plain })
             }
             E::Static(sr) => self.static_call(callee, sr, args, span),
             E::Paren(inner) if matches!(inner.kind, E::Lambda { .. }) => {
@@ -7410,9 +7444,10 @@ impl AccessPath<'_> {
         self.steps[..n].iter().all(|s| s.kind == PathStep::Elem || (index && s.kind == PathStep::Index))
     }
 
-    /// M54 (R-6.16): Geht der Ort über einen sicheren Zugriff ?. (ab dem letzten as oder Bereich)?
+    /// M54 (R-6.16): Geht der Ort über einen sicheren Zugriff ?. (ab dem letzten as oder Bereich)? Ein
+    /// Bereich hinter ?. zählt mit: Er ist selbst ein Glied der Kette
     fn safe_step(&self) -> bool {
-        self.steps[self.top_from(true, true)..].iter().any(|s| s.safe)
+        self.steps[self.top_from(true, true).saturating_sub(1)..].iter().any(|s| s.safe)
     }
 
     /// Hat der Pfad ein ?. oder ein as (ab dem letzten Bereich)?
@@ -7455,9 +7490,9 @@ fn runs_code(e: &ast::Expr) -> Option<Span> {
         E::Member { object, .. } => sub(object),
         E::Tuple(xs) | E::Array(xs) => xs.iter().find_map(sub),
         E::Binary { left, right, .. } | E::Coalesce { left, right } => sub(left).or_else(|| sub(right)),
-        E::Index { object, index } => sub(object).or_else(|| sub(index)),
+        E::Index { object, index, .. } => sub(object).or_else(|| sub(index)),
         E::Conditional { cond, then, otherwise } => sub(cond).or_else(|| sub(then)).or_else(|| sub(otherwise)),
-        E::Slice { object, from, to } => sub(object).or_else(|| from.as_deref().and_then(sub)).or_else(|| to.as_deref().and_then(sub)),
+        E::Slice { object, from, to, .. } => sub(object).or_else(|| from.as_deref().and_then(sub)).or_else(|| to.as_deref().and_then(sub)),
     }
 }
 
@@ -7545,9 +7580,19 @@ fn is_element_seg(s: &str) -> bool {
     s.len() > 1 && s.starts_with('$') && s.as_bytes()[1].is_ascii_digit()
 }
 
+/// Der Ausdruck vor dem letzten `?.` der Kette, deren Glied `e` ist, wenn bis dorthin nur Felder,
+/// Elemente und Bereiche liegen; ein Aufruf dazwischen ist selbst der Anfang des Pfads (R-8.4)
+fn safe_operand(e: &ast::Expr) -> Option<&ast::Expr> {
+    match &e.kind {
+        E::Member { object, safe: true, cont: false, .. } => Some(object),
+        E::Member { object, cont: true, .. } | E::Index { object, cont: true, .. } | E::Slice { object, cont: true, .. } => safe_operand(object),
+        _ => None,
+    }
+}
+
 fn has_safe_access(e: &ast::Expr) -> bool {
     match &e.kind {
-        E::Member { safe: true, .. } => true,
+        E::Member { safe: true, .. } | E::Index { cont: true, .. } | E::Slice { cont: true, .. } => true,
         E::Member { object, .. } => has_safe_access(object),
         E::Call { callee, .. } => has_safe_access(callee),
         E::Paren(x) => has_safe_access(x),

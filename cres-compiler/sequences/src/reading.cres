@@ -144,6 +144,22 @@ public:
         string part = string::join(", ", b.names[0..1]);
     }
 
+    // Hinter ?. steht erst der Wert davor fest, dann laufen Index und Grenzen, dann folgt der Ort (R-6.16, R-8.4)
+    void behind(Box? b, shared Box? s, i64 i) mut {
+        i64? a = b?.ns[i];
+        i64? c = b?.ns[step()];
+        i64? d = b?.grid[Make::num()][step()];
+        i64? e = b?.items[step()].n;
+        i64? f = s?.ns[step()];
+        i64? g = s?.links[step()].n;
+        char? h = s?.names[step()][Make::num()];
+        i64? k = s?.ns[Make::num()..step()].length;
+        i64? m = s?.maybe?.n;
+        i64? p = s?.lend().n;
+        i64? q = s?.f(step());
+        ref Item? r = s?.items[step()];
+    }
+
     // Eingebaute Methoden sperren nur, solange Code des Programms läuft
     void built(shared Box b, Item[] v, i64[] ns, mut shared i64[] far2, weak Item[] watched) mut {
         discard v.contains(new Item(1));

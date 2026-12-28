@@ -80,7 +80,9 @@ TARGETS = {
                   # R-8.19: geschachtelte Tupelziele, dasselbe Ziel nur einmal
                   "tuple_targets",
                   # Ketten: Stand hinter break (R-13.113), woran die Quelle gebunden wird (R-13.109)
-                  "join_chain_exits", "leave_chain", "source_signal"],
+                  "join_chain_exits", "leave_chain", "source_signal",
+                  # F-34: ein Index hinter ?. und der Wert davor
+                  "linked", "safe_operand"],
         # was kopierbar ist (R-7.11)
         "more": [{"file": "cresc/crates/cres-sema/src/ty.rs", "funcs": ["unfinished"]},
                  {"file": "cresc/crates/cres-sema/src/defs.rs", "funcs": ["no_copy", "has_copy"]}],
@@ -100,7 +102,9 @@ TARGETS = {
                   "builtinMut", "sharedPart",
                   "assigned", "noteLoss", "leave", "leaveThrough", "finallyBlock", "afterFinally", "updatedType",
                   "capturedMove", "andOr", "tupleTargets",
-                  "joinChainExits", "leaveChain", "inlineCapture", "sourceSignal"],
+                  "joinChainExits", "leaveChain", "inlineCapture", "sourceSignal",
+                  # F-34: ein Index hinter ?. und der Wert davor
+                  "linked", "lendOperand"],
         # M59: die Form selbst (weitere Dateien desselben Programms)
         "more": [{"file": "cres-compiler/front/src/compiler/sema/AccessPath.cres",
                   "funcs": ["placeRoot", "namedRoot", "placeLength", "topFrom", "placeUpTo", "startPlace",

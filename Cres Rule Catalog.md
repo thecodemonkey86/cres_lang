@@ -257,11 +257,20 @@ R-5.23/a and /f to /k stand in Chapter 5, Section 4.4 ("Where a returned borrow 
 
 R-5.24/d to /p stand in Chapter 5, Section "Write permission of a result" (15 and 16.12.2026, §24e), R-5.24/q to /s in Section "Primitive borrows" (§24c).
 
+### R-6.16 Safe access `?.` (part about elements and ranges)
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-6.16/a | An element and a range behind `?.` belong to the rest of the chain: `p?.v[i]` has type `T?`, `p?.v[a..b]` has type `Slice<T>?`, and the chain continues behind them (`p?.items[0].n`). The `?.` covers only `p`: a nullable container and a nullable element need a `?.` of their own (F-34). | accepted, rejected, runtime |
+| R-6.16/b | For `null`, neither the index nor a bound nor anything behind them runs. Parentheses end the chain: `(p?.v)[i]` is an error. | rejected, runtime |
+| R-6.16/c | The value before `?.` is fixed before an index or a bound behind it runs, and is borrowed for reading until then: if the index changes the variable, that is an error, if it changes the `shared` object, `BorrowError`. | rejected, runtime |
+
 ### R-6.17 Type of `?.` (part about moving)
 
 | Statement | Content | Obligations |
 |---|---|---|
 | R-6.17/a | An `own` field reached through `?.` yields a borrow `ref F?` and is not moved: an owning variable, a result or a branch of `??` with an owning destination is an error (`Item? y = b?.item;`), also behind `as` and on a temporary value; `ref` binds it (found by `fuzz_mut.py` after M59). | rejected |
+| R-6.17/b | The same holds for an own element behind `?.` (`Item? y = b?.items[0];`; F-34). | rejected |
 
 ### R-7.4 this
 
@@ -373,7 +382,7 @@ Decisions: §14 (`const` applies deeply), §24e (elements of a `const` variable)
 |---|---|---|
 | R-8.19/a | Assignments are statements and otherwise stand only in the head of a `for` loop. | rejected |
 | R-8.19/b | A target is a variable, a field, an element of an array or vector, a tuple element or a tuple of targets, also nested. | runtime |
-| R-8.19/c | A place through `?.` is no target (R-6.16). | rejected |
+| R-8.19/c | A place through `?.` is no target (R-6.16), not even with an element or range behind it; nor is it a `mut` argument, and it cannot be bound with `ref mut`. | rejected |
 | R-8.19/d | The value is converted according to Chapter 4; for ownership, Chapter 5 applies. | accepted |
 | R-8.19/e | An assignment to a string index is an error. | rejected |
 | R-8.19/f | An assignment to a `const` variable is an error. | rejected |
@@ -560,6 +569,7 @@ The combination tests (`cres-compiler/combos.py`) build small cases from five di
 | access | `field` | field of an object in the element `R.0.v` |
 | access | `safe` | tuple element through `?.` (`R?.0`, `R` nullable; M59) |
 | access | `safefield` | field through `?.` (`R?.v`, `R` a nullable object; M59) |
+| access | `safeindex` | element of a vector behind `?.` (`R?.0[0]`, `R` nullable; F-34) |
 | access | `as` | field behind `as` (`(R as X)?.v`; M59) |
 | access | `index` | element `R[0]` of a vector (M59) |
 | access | `range` | element of a range `R[0..2][0]` (M59) |
@@ -630,7 +640,7 @@ The full table of all admissible cases with the verdict of the model is written 
 
 ## 4. Questions on the specification
 
-F-1 to F-13 were decided on 17.12.2026 (Design Decisions §24f), F-14 and F-15 on 18.12.2026 (§24g); the chapters are amended. F-16 on 20.12.2026 (§24h), F-17 to F-19 on 20.12.2026 (§24i), F-20 and F-21 on 21.12.2026 (§24j). F-22 to F-24 were decided on 22.12.2026 (§24k), F-25 to F-27 on 24.12.2026 (§24o). F-28 to F-32 were decided on 24.12.2026 (§24n); the implementation is pending (M65). F-33 was decided on 27.12.2026 (§24p).
+F-1 to F-13 were decided on 17.12.2026 (Design Decisions §24f), F-14 and F-15 on 18.12.2026 (§24g); the chapters are amended. F-16 on 20.12.2026 (§24h), F-17 to F-19 on 20.12.2026 (§24i), F-20 and F-21 on 21.12.2026 (§24j). F-22 to F-24 were decided on 22.12.2026 (§24k), F-25 to F-27 on 24.12.2026 (§24o). F-28 to F-32 were decided on 24.12.2026 (§24n); the implementation is pending (M65). F-33 and F-34 were decided on 27.12.2026 (§24p, §24q).
 
 | Question | Case/statement | Class | Question | Proposal | Decision |
 |---|---|---|---|---|---|
@@ -664,3 +674,4 @@ F-1 to F-13 were decided on 17.12.2026 (Design Decisions §24f), F-14 and F-15 o
 | F-31 | R-13.110, R-13.122 against R-8.2; noticed while planning M65 | laid down, but presumably undesired | In which order do the source and the arguments of a chain run? `src().seq().take(limit()).sum()` calls `limit` first, then `src`; elsewhere evaluation goes from left to right. `v.seq().take(H::grow(mut v))` therefore changes the source that stands to its left. | (a) first the source, then the arguments in the order of the text, the source of `concat` and `zip` at the position of its stage; (b) as before. | Decided on 24.12.2026: (a) (§24n); an argument that changes a source to its left is then an error (R-5.17). Implemented with M65 (26.12.2026). |
 | F-32 | R-13.118, R-13.119; noticed while planning M65 | laid down, but presumably undesired | When do the arguments behind a collecting stage run? So far only after the section before it: in `v.seq().filter((i64 x) => { n++; return x > 1; }).sorted().take(n)` `take` reads the number of elements read, without `sorted` the value before the chain. | (a) all arguments of the chain before the first element; (b) per section as before. | Decided on 24.12.2026: (a) (§24n). Implemented with M65 (26.12.2026). |
 | F-33 | R-5.24/f against R-5.24/i and R-8.19/q; cases `rs/{get,turn,first,chain}/{direct,paren}/-/{argobj,bindmut,fbindmut}/*` of `combos.py --results` (model: open); noticed while extending `combos.py` | not laid down | With `Holder<shared Box> h`, `h.get()` (result `ref T`) is a reading borrow of the slot of the reference; the object behind it is a place of its own (R-5.24/f), so `h.get().bump();` and `h.get().n = 5;` are allowed. Does this also hold for `f(mut h.get())` with a parameter `mut Box`, for `ref mut Box b = mut h.get();` and for `ref mut i64 w = mut h.get().n;`? R-8.19/q and R-5.24/i name only results `ref mut T` there. | (a) Allow it as below a `shared` variable; R-8.19/q and R-5.24/i then also name a result `ref T` with `T = shared C`. (b) Forbid it; the way is a copy of the reference (`shared Box b = h.get();`). State of 27.12.2026: both checkers accept all three forms, and every runtime changes the object. | Decided on 27.12.2026: (a) (§24p). Nothing changes in the checkers. |
+| F-34 | R-6.16; noticed with the source of a chain behind `as` | not laid down | Does an index behind `?.` belong to the rest of the chain? R-6.16 names fields and calls as the rest (`a?.b.c(f())`) and says nothing about `[`. Both compilers rejected `p?.v[i]` with R-6.2, because they read `p?.v` before it as a whole expression of type `T[]?`; `p?.v.at(i)` on an own class was allowed. | (a) Yes: `p?.v[i]` has type `T?`, `p?.v[a..b]` has type `Slice<T>?`, and for `null` the index and the bounds do not run. (b) No: `[` ends the chain, and the way is a narrowed variable. | Decided on 27.12.2026: (a) (§24q). |

@@ -213,11 +213,11 @@ mod check {
                 expr(then, errors);
                 expr(otherwise, errors);
             }
-            ExprKind::Index { object, index } => {
+            ExprKind::Index { object, index, .. } => {
                 expr(object, errors);
                 expr(index, errors);
             }
-            ExprKind::Slice { object, from, to } => {
+            ExprKind::Slice { object, from, to, .. } => {
                 expr(object, errors);
                 if let Some(f) = from {
                     expr(f, errors);

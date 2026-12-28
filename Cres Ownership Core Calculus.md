@@ -94,7 +94,7 @@ Assumptions: all variable names of a method body are distinct (otherwise rename 
 | tuple element | `p.i` | as `p`; below a `const` variable that does not itself hold a shared value (R-8.18) and below a temporary no target (part of the value) | on `p.$i` | as field |
 | element | `p[e]` | as `p`; the index runs before the right-hand side, the place is determined after it (R-8.4) | on `p[]` | as field |
 | range | `p[a..b]` | as `p` (loop and `mut` argument, R-8.19) | on the place where the path starts, for reading until the end of the statement, until the end of the block when bound | the `shared` root of the place below (locks for ranges) |
-| safe access | `p?.f`, `p?.i` | reading and reading bindings only: no target, no `mut` argument, no `ref mut`, no `replace` or `take` | when bound, on the place where the path starts until the end of the block | as field |
+| safe access | `p?.f`, `p?.i`, also with `[e]` and `[a..b]` behind it (R-6.16) | reading and reading bindings only: no target, no `mut` argument, no `ref mut`, no `replace` or `take` | when bound, on the place where the path starts until the end of the block | as field |
 | conversion | `(p as C)` | as `p`; `as` yields a borrow or `null` and no place that holds a `C?`: itself no target and nothing for `replace` and `take` | `ref` binds the place below the `as`; a path behind it borrows the place where it starts | none of its own |
 
 A query on this form decides in the checkers (`AccessPath` in `crescc` and `cresc`) and in both runtimes of `crescc` (`PlaceRt`), where before functions of their own walked down the syntax tree for each form.

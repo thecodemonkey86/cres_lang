@@ -257,11 +257,20 @@ R-5.23/a und /f bis /k stehen in Kapitel 5, Abschnitt 4.4 („Woher ein zurückg
 
 R-5.24/d bis /p stehen in Kapitel 5, Abschnitt „Schreibrecht eines Ergebnisses“ (15. und 16.12.2026, §24e), R-5.24/q bis /s im Abschnitt „Primitive Borrows“ (§24c).
 
+### R-6.16 Sicherer Zugriff `?.` (Teil über Elemente und Bereiche)
+
+| Aussage | Inhalt | Pflichten |
+|---|---|---|
+| R-6.16/a | Ein Element und ein Bereich hinter `?.` gehören zum Rest der Kette: `p?.v[i]` hat den Typ `T?`, `p?.v[a..b]` den Typ `Slice<T>?`, und danach geht die Kette weiter (`p?.items[0].n`). Das `?.` deckt nur `p` ab: Ein nullbarer Behälter und ein nullbares Element brauchen ein eigenes `?.` (F-34). | angenommen, abgelehnt, Laufzeit |
+| R-6.16/b | Bei `null` laufen weder der Index noch eine Grenze noch, was danach steht. Eine Klammer beendet die Kette: `(p?.v)[i]` ist ein Fehler. | abgelehnt, Laufzeit |
+| R-6.16/c | Der Wert vor `?.` steht fest, bevor ein Index oder eine Grenze dahinter läuft, und ist bis dahin lesend geliehen: Ändert der Index die Variable, ist das ein Fehler, ändert er das `shared`-Objekt, `BorrowError`. | abgelehnt, Laufzeit |
+
 ### R-6.17 Typ von `?.` (Teil über das Verschieben)
 
 | Aussage | Inhalt | Pflichten |
 |---|---|---|
 | R-6.17/a | Ein `own`-Feld über `?.` ergibt einen Borrow `ref F?` und wird nicht verschoben: eine besitzende Variable, ein Ergebnis oder ein Zweig von `??` mit besitzendem Ziel ist ein Fehler (`Item? y = b?.item;`), auch hinter `as` und an einem Zwischenwert; `ref` bindet ihn (gefunden von `fuzz_mut.py` nach M59). | abgelehnt |
+| R-6.17/b | Dasselbe gilt für ein eigenes Element hinter `?.` (`Item? y = b?.items[0];`; F-34). | abgelehnt |
 
 ### R-7.4 this
 
@@ -373,7 +382,7 @@ Entscheidungen: §14 (`const` gilt tief), §24e (Elemente einer `const`-Variable
 |---|---|---|
 | R-8.19/a | Zuweisungen sind Anweisungen und stehen sonst nur im Kopf einer `for`-Schleife. | abgelehnt |
 | R-8.19/b | Ziel ist eine Variable, ein Feld, ein Element eines Arrays oder Vektors, ein Tupelelement oder ein Tupel aus Zielen, auch geschachtelt. | Laufzeit |
-| R-8.19/c | Ein Ort über `?.` ist kein Ziel (R-6.16). | abgelehnt |
+| R-8.19/c | Ein Ort über `?.` ist kein Ziel (R-6.16), auch nicht mit einem Element oder Bereich dahinter; er ist auch kein `mut`-Argument und lässt sich nicht mit `ref mut` binden. | abgelehnt |
 | R-8.19/d | Der Wert wird nach Kapitel 4 umgewandelt; für Besitz gilt Kapitel 5. | angenommen |
 | R-8.19/e | Eine Zuweisung an einen String-Index ist ein Fehler. | abgelehnt |
 | R-8.19/f | Eine Zuweisung an eine `const`-Variable ist ein Fehler. | abgelehnt |
@@ -560,6 +569,7 @@ Die Kombinationstests (`cres-compiler/combos.py`) erzeugen aus fünf Dimensionen
 | Zugriff | `field` | Feld eines Objekts im Element `R.0.v` |
 | Zugriff | `safe` | Tupelelement über `?.` (`R?.0`, `R` nullbar; M59) |
 | Zugriff | `safefield` | Feld über `?.` (`R?.v`, `R` ein nullbares Objekt; M59) |
+| Zugriff | `safeindex` | Element eines Vektors hinter `?.` (`R?.0[0]`, `R` nullbar; F-34) |
 | Zugriff | `as` | Feld hinter `as` (`(R as X)?.v`; M59) |
 | Zugriff | `index` | Element `R[0]` eines Vektors (M59) |
 | Zugriff | `range` | Element eines Bereichs `R[0..2][0]` (M59) |
@@ -630,7 +640,7 @@ Die vollständige Tabelle aller zulässigen Fälle mit dem Urteil des Modells sc
 
 ## 4. Fragen an die Spezifikation
 
-F-1 bis F-13 sind am 17.12.2026 entschieden (Entwurfsentscheidungen §24f), F-14 und F-15 am 18.12.2026 (§24g); die Kapitel sind angepasst. F-16 am 20.12.2026 (§24h), F-17 bis F-19 am 20.12.2026 (§24i), F-20 und F-21 am 21.12.2026 (§24j). F-22 bis F-24 sind am 22.12.2026 entschieden (§24k), F-25 bis F-27 am 24.12.2026 (§24o). F-28 bis F-32 sind am 24.12.2026 entschieden (§24n); die Umsetzung steht aus (M65). F-33 ist am 27.12.2026 entschieden (§24p).
+F-1 bis F-13 sind am 17.12.2026 entschieden (Entwurfsentscheidungen §24f), F-14 und F-15 am 18.12.2026 (§24g); die Kapitel sind angepasst. F-16 am 20.12.2026 (§24h), F-17 bis F-19 am 20.12.2026 (§24i), F-20 und F-21 am 21.12.2026 (§24j). F-22 bis F-24 sind am 22.12.2026 entschieden (§24k), F-25 bis F-27 am 24.12.2026 (§24o). F-28 bis F-32 sind am 24.12.2026 entschieden (§24n); die Umsetzung steht aus (M65). F-33 und F-34 sind am 27.12.2026 entschieden (§24p, §24q).
 
 | Frage | Fall/Aussage | Klasse | Frage | Vorschlag | Entscheidung |
 |---|---|---|---|---|---|
@@ -664,3 +674,4 @@ F-1 bis F-13 sind am 17.12.2026 entschieden (Entwurfsentscheidungen §24f), F-14
 | F-31 | R-13.110, R-13.122 gegen R-8.2; aufgefallen beim Planen von M65 | festgelegt, aber vermutlich unerwünscht | In welcher Reihenfolge laufen die Quelle und die Argumente einer Kette? `src().seq().take(limit()).sum()` ruft zuerst `limit`, dann `src`; sonst wird von links nach rechts ausgewertet. `v.seq().take(H::grow(mut v))` ändert deshalb die Quelle, die links davon steht. | (a) zuerst die Quelle, dann die Argumente in Textreihenfolge, die Quelle von `concat` und `zip` an der Stelle ihrer Stufe; (b) wie bisher. | Entschieden am 24.12.2026: (a) (§24n); ein Argument, das eine Quelle links davon ändert, ist dann ein Fehler (R-5.17). Umgesetzt mit M65 (26.12.2026). |
 | F-32 | R-13.118, R-13.119; aufgefallen beim Planen von M65 | festgelegt, aber vermutlich unerwünscht | Wann laufen die Argumente hinter einer sammelnden Stufe? Bisher erst nach dem Abschnitt davor: In `v.seq().filter((i64 x) => { n++; return x > 1; }).sorted().take(n)` liest `take` die Zahl der gelesenen Elemente, ohne `sorted` den Stand vor der Kette. | (a) alle Argumente der Kette vor dem ersten Element; (b) je Abschnitt wie bisher. | Entschieden am 24.12.2026: (a) (§24n). Umgesetzt mit M65 (26.12.2026). |
 | F-33 | R-5.24/f gegen R-5.24/i und R-8.19/q; Fälle `rs/{get,turn,first,chain}/{direct,paren}/-/{argobj,bindmut,fbindmut}/*` von `combos.py --results` (Modell: offen); aufgefallen beim Erweitern von `combos.py` | nicht festgelegt | Mit `Holder<shared Box> h` ist `h.get()` (Ergebnis `ref T`) ein lesender Borrow auf den Platz des Verweises; das Objekt dahinter ist ein eigener Ort (R-5.24/f), also sind `h.get().bump();` und `h.get().n = 5;` erlaubt. Gilt das auch für `f(mut h.get())` mit einem Parameter `mut Box`, für `ref mut Box b = mut h.get();` und für `ref mut i64 w = mut h.get().n;`? R-8.19/q und R-5.24/i nennen dort nur Ergebnisse `ref mut T`. | (a) Erlauben wie unter einer `shared`-Variable; R-8.19/q und R-5.24/i nennen dann auch ein Ergebnis `ref T` mit `T = shared C`. (b) Verbieten; der Weg ist eine Kopie des Verweises (`shared Box b = h.get();`). Stand 27.12.2026: Beide Prüfer nehmen alle drei Formen an, und jede Laufzeit ändert das Objekt. | Entschieden am 27.12.2026: (a) (§24p). An den Prüfern ändert sich nichts. |
+| F-34 | R-6.16; aufgefallen bei der Quelle einer Kette hinter `as` | nicht festgelegt | Gehört ein Index hinter `?.` zum Rest der Kette? R-6.16 nennt als Rest Felder und Aufrufe (`a?.b.c(f())`), von `[` sagt sie nichts. Beide Compiler lehnten `p?.v[i]` mit R-6.2 ab, weil sie `p?.v` davor als ganzen Ausdruck vom Typ `T[]?` lasen; `p?.v.at(i)` an einer eigenen Klasse war erlaubt. | (a) Ja: `p?.v[i]` hat den Typ `T?`, `p?.v[a..b]` den Typ `Slice<T>?`, und bei `null` laufen Index und Grenzen nicht. (b) Nein: `[` beendet die Kette, und der Weg ist eine verengte Variable. | Entschieden am 27.12.2026: (a) (§24q). |

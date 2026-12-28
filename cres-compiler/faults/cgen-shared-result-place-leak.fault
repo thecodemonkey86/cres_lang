@@ -17,10 +17,16 @@ note: M65: the call runs in prepare, before the place is determined; its result 
 >>>>
 <<<<
         string v = asPlace ? evalPlace(e, false) : eval(e);
+        if (skip != "") {
+            openSafe(v, skip);
+        }
         tempEmit(v);
         keep(e, v, "");
 ====
         string v = asPlace ? evalPlace(e, false) : eval(e);
+        if (skip != "") {
+            openSafe(v, skip);
+        }
         if (e.kind != "call") {
             tempEmit(v);
         }

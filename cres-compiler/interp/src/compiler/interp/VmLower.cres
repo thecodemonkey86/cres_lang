@@ -3006,6 +3006,9 @@ private:
     // liefert dann die gemerkten Werte.
 
     bool placing = false;
+    // Der nächste Pfad beginnt hinter ?.: Ist sein Anfang null, entfällt der Rest; skips: die Sprünge dahin
+    bool skipping = false;
+    i64[] skips = [];
     i64[] keptIds = [];
     i64[] keptRegs = [];
     // Verweis, den hold nicht vorfindet (prepare mit asPlace)
@@ -3018,8 +3021,8 @@ private:
 
     // Wertet von links nach rechts aus, was im Pfad e gerechnet wird. later: Danach kann sich eine
     // Variable noch ändern, die hier gelesen wird; asPlace: Der Anfang ist selbst das Ziel. Beginnt der
-    // Pfad an einem Ergebnis ref T oder einer Auswahl, steht dieser Anfang fest und bleibt lesend
-    // gesperrt, bis alles gerechnet ist: Liefert die Zahl der Sperren (release)
+    // Pfad an einem Ergebnis ref T oder einer Auswahl oder hinter x?. an x, steht dieser Anfang fest und
+    // bleibt lesend gesperrt, bis alles gerechnet ist: Liefert die Zahl der Sperren (release)
     i64 prepare(Node e, bool later, bool asPlace) mut {
         string k = e.kind;
         if (k == "index" || k == "slice") {
@@ -3030,10 +3033,12 @@ private:
                 after.push(more);
             }
             i64 holds = 0;
-            i64 ot = typeOf(e.kids[0].id);
-            if (k == "index" && isString(ot)) {
+            if (k == "index" && textAt(e.kids[0])) {
                 // Ein string ist ein Wert: Er wird vor dem Index gelesen und bleibt der alte
-                keepValue(e.kids[0], after[n - 1]);
+                bool skip = replace(mut skipping, false);
+                i64 text = value(e.kids[0], false, -1);
+                skipNull(skip, text);
+                keep(e.kids[0], text, after[n - 1]);
             } else {
                 holds = prepare(e.kids[0], after[n - 1], asPlace);
             }
@@ -3044,14 +3049,24 @@ private:
             }
             return holds;
         }
+        if (PlaceRt::cutsPath(e)) {
+            bool borrowed = hasHold(e.kids[0]);
+            return prepareStart(e.kids[0], later, borrowed, false);
+        }
         if (PlaceRt::pathStep(e)) {
             return prepare(e.kids[0], later, asPlace);
         }
         if (!PlaceRt::placeStart(e)) {
             return 0;
         }
-        i64 from = capIds.length;
         bool lent = (PlaceRt::isChoice(e) || borrowCall(e)) && hasHold(e);
+        return prepareStart(e, later, lent, asPlace);
+    }
+
+    // Der Anfang eines Pfads; lent: gesperrt, bis alles gerechnet ist
+    i64 prepareStart(Node e, bool later, bool lent, bool asPlace) mut {
+        bool skip = replace(mut skipping, false);
+        i64 from = capIds.length;
         if (lent) {
             pathRefs(e, false, false);
             // was danach läuft, kann den Halter jedes Verweises ändern
@@ -3072,10 +3087,44 @@ private:
             r = value(e, false, -1);
             r = pin(e, r);
         }
+        skipNull(skip, r);
         keep(e, r, later);
         i64 holds = lent ? hold(e, from, true, false, false) : 0;
         emptyRef = -1;
         return holds;
+    }
+
+    void skipNull(bool skip, i64 r) mut {
+        if (skip) {
+            i64 at = emit(Vo::JNULL, r, 0, 0, 0);
+            skips.push(at);
+        }
+    }
+
+    // Eine Kette mit ?., in der etwas gerechnet wird. Ist ihr Anfang null, läuft nichts davon, auch kein
+    // Index und keine Grenze (R-6.16)
+    i64 safePath(Node e, i64 dst) mut {
+        clearLinks(e.kids[0]);
+        skipping = true;
+        i64 r = steps(e, dst);
+        i64 jump = skips.pop();
+        return orNull(r, jump);
+    }
+
+    // Vorgemerkte Verweise auf Gliedern, die entfallen können, sind bis dahin leer
+    void clearLinks(Node e) mut {
+        if (!PlaceRt::inSafe(e)) {
+            return;
+        }
+        for (i64 i = 0; i < capIds.length; i++) {
+            if (capIds[i] == e.id) {
+                i64 r = capRegs[i];
+                discard emit(Vo::CLEARV, r, 0, 0, 0);
+            }
+        }
+        if (!PlaceRt::safeHead(e)) {
+            clearLinks(e.kids[0]);
+        }
     }
 
     void keepValue(Node e, bool later) mut {
@@ -4388,19 +4437,24 @@ private:
         return reg(k, tag);
     }
 
+    // Liest über einen Pfad, in dem etwas gerechnet wird
+    i64 steps(Node e, i64 dst) mut {
+        i64 mark = keptIds.length;
+        i64 holds = prepare(e, false, false);
+        release(holds);
+        placing = true;
+        i64 r = read(e, dst);
+        placing = false;
+        forgetKept(mark);
+        if (watching) {
+            called();
+        }
+        return r;
+    }
+
     i64 read(Node e, i64 dst) mut {
         if (computes(e)) {
-            i64 mark = keptIds.length;
-            i64 holds = prepare(e, false, false);
-            release(holds);
-            placing = true;
-            i64 r = read(e, dst);
-            placing = false;
-            forgetKept(mark);
-            if (watching) {
-                called();
-            }
-            return r;
+            return PlaceRt::inSafe(e) ? safePath(e, dst) : steps(e, dst);
         }
         line = e.line;
         switch (e.kind) {
@@ -5089,6 +5143,8 @@ private:
             r = pin(e.kids[0], r);
         }
         r = coerce(r, Vk::V, -1);
+        // Hinter ?.: Ist das Objekt null, entfällt auch der Index (R-6.16)
+        i64 jump = e.text == "safe" ? emit(Vo::JNULL, r, 0, 0, 0) : -1;
         i64 ix = value(e.kids[1], false, -1);
         tell(e.kids[1], ix, -3);
         if (rk[ix] == Vk::F) {
@@ -5098,7 +5154,7 @@ private:
         i64 d = dest(k, tagOf(t), dst);
         i64 ixw = k + (rk[ix] == Vk::V ? 8 : 0);
         discard emit(Vo::INDEX, d, r, ix, ixw);
-        return d;
+        return orNull(d, jump);
     }
 
     i64 staticValue(Node e, i64 dst) mut {
@@ -5147,6 +5203,7 @@ private:
     i64 slice(Node e) mut {
         i64 r = value(e.kids[0], false, -1);
         r = coerce(r, Vk::V, -1);
+        i64 jump = e.text == "safe" ? emit(Vo::JNULL, r, 0, 0, 0) : -1;
         i64 p = reg(Vk::V, -1);
         discard emit(Vo::TEMP, p, r, 0, 0);
         i64 lo = -1;
@@ -5163,7 +5220,7 @@ private:
         }
         i64 d = reg(Vk::V, -1);
         discard emit(Vo::SLICE, d, p, lo, hi);
-        return d;
+        return orNull(d, jump);
     }
 
     i64 aggregate(Node e) mut {
@@ -5912,8 +5969,8 @@ private:
             fv = value(callee, false, -1);
         }
         fv = coerce(fv, Vk::V, -1);
-        // x?.f(…) und x?.0(…): Ist x null, entfällt der Aufruf mit seinen Argumenten (R-6.16)
-        i64 nullJump = callee.kind == "member" && callee.text == "safe" ? emit(Vo::JNULL, fv, 0, 0, 0) : -1;
+        // x?.f(…), x?.0(…) und x?.fs[i](…): Ist x null, entfällt der Aufruf mit seinen Argumenten (R-6.16)
+        i64 nullJump = PlaceRt::inSafe(callee) ? emit(Vo::JNULL, fv, 0, 0, 0) : -1;
         i64 p = fv;
         if (!isPlace(callee)) {
             // ein Zwischenwert (Ergebnis eines Aufrufs) lebt bis zum Ende der Anweisung
@@ -5976,7 +6033,7 @@ private:
         return orNull(r, nullJump);
     }
 
-    // Schließt einen Aufruf hinter ?. mit dem Ergebnis in d ab: Der Sprung nullJump (-1: keiner)
+    // Schließt einen Aufruf, Index oder Bereich hinter ?. mit dem Ergebnis in d ab: Der Sprung nullJump (-1: keiner)
     // führt an ihm vorbei zu null
     i64 orNull(i64 d, i64 nullJump) mut {
         if (nullJump >= 0) {

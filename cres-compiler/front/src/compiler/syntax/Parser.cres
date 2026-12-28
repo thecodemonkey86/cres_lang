@@ -1920,8 +1920,9 @@ private:
 
     Node postfix() mut {
         Node e = primary();
-        // nach ?. gehören weitere Zugriffe und Aufrufe zur selben Kette (R-6.16): Sie werden bei null
-        // mit übersprungen und tragen "safe" mit der Kennung "cont" (Fortsetzung)
+        // nach ?. gehören weitere Zugriffe, Indizes, Bereiche und Aufrufe zur selben Kette (R-6.16): Sie
+        // werden bei null mit übersprungen. Ein Zugriff trägt dafür "safe" mit der Kennung "cont"
+        // (Fortsetzung), ein Index oder Bereich nur "safe", denn er beginnt keine Kette
         bool chain = false;
         while (true) {
             i32 l = e.line;
@@ -1949,7 +1950,6 @@ private:
                 n.add(args());
                 e = n;
             } else if (eatP(Sym::LBracket)) {
-                chain = false;
                 Node? from = null;
                 if (!isP(Sym::DotDot)) {
                     from = expression();
@@ -1960,14 +1960,14 @@ private:
                         to = expression();
                     }
                     expectP(Sym::RBracket);
-                    Node n = new Node("slice", "", l, c);
+                    Node n = new Node("slice", flag("", chain, "safe"), l, c);
                     n.add(e);
                     n.add(from ?? node("none", ""));
                     n.add(to ?? node("none", ""));
                     e = n;
                 } else {
                     expectP(Sym::RBracket);
-                    Node n = new Node("index", "", l, c);
+                    Node n = new Node("index", flag("", chain, "safe"), l, c);
                     n.add(e);
                     n.add(from ?? node("none", ""));
                     e = n;

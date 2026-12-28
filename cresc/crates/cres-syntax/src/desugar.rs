@@ -257,16 +257,21 @@ fn is_safe_source(fb: &HashSet<String>, e: &Expr) -> bool {
 fn is_safe_chain(fb: &HashSet<String>, e: &Expr) -> bool {
     let (mut x, mut found) = (e, false);
     loop {
-        let (member, args) = match &x.kind {
+        let (link, args) = match &x.kind {
             ExprKind::Call { callee, args, .. } => (&callee.kind, Some(args)),
             k => (k, None),
         };
-        let ExprKind::Member { object, name, safe: true, cont } = member else { return false };
-        found = found || args.is_some_and(|a| is_terminal(&name.name, a.len()) && plain_args(a) && is_safe_source(fb, object));
-        if !cont {
-            return found;
-        }
-        x = object;
+        x = match link {
+            ExprKind::Member { object, name, safe: true, cont } => {
+                found = found || args.is_some_and(|a| is_terminal(&name.name, a.len()) && plain_args(a) && is_safe_source(fb, object));
+                if !cont {
+                    return found;
+                }
+                object
+            }
+            ExprKind::Index { object, cont: true, .. } | ExprKind::Slice { object, cont: true, .. } => object,
+            _ => return false,
+        };
     }
 }
 
@@ -519,8 +524,8 @@ fn weigh(e: &Expr) -> u8 {
         ExprKind::Unary { op: UnaryOp::Not, expr: x } | ExprKind::Paren(x) | ExprKind::Copy(x) => weigh(x),
         ExprKind::Unary { expr, .. } | ExprKind::Cast { expr, .. } | ExprKind::As { expr, .. } => FAILS | weigh(expr),
         ExprKind::Binary { left, right, .. } => FAILS | weigh(left) | weigh(right),
-        ExprKind::Index { object, index } => FAILS | weigh(object) | weigh(index),
-        ExprKind::Slice { object, from, to } => FAILS | weigh(object) | from.iter().chain(to).fold(0, |w, x| w | weigh(x)),
+        ExprKind::Index { object, index, .. } => FAILS | weigh(object) | weigh(index),
+        ExprKind::Slice { object, from, to, .. } => FAILS | weigh(object) | from.iter().chain(to).fold(0, |w, x| w | weigh(x)),
         ExprKind::Member { object, .. } => READS | FIELD | weigh(object),
         ExprKind::Coalesce { left, right } => weigh(left) | weigh(right),
         ExprKind::Conditional { cond, then, otherwise } => weigh(cond) | weigh(then) | weigh(otherwise),
@@ -865,11 +870,11 @@ impl Desugar {
                     self.walk_expr(&mut a.expr);
                 }
             }
-            ExprKind::Index { object, index } => {
+            ExprKind::Index { object, index, .. } => {
                 self.walk_expr(object);
                 self.walk_expr(index);
             }
-            ExprKind::Slice { object, from, to } => {
+            ExprKind::Slice { object, from, to, .. } => {
                 self.walk_expr(object);
                 if let Some(f) = from {
                     self.walk_expr(f);
@@ -962,18 +967,26 @@ impl Desugar {
     /// Macht die Glieder von `x?.a.b()` hinter dem letzten `?.` zu gewöhnlichen Gliedern der Variable g;
     /// liefert `x` und die Stelle des ersten Glieds dahinter.
     fn cut_safe(&mut self, e: &mut Expr, g: &str) -> (Expr, Span) {
-        let member = match &mut e.kind {
+        let link = match &mut e.kind {
             ExprKind::Call { callee, .. } => &mut callee.kind,
             k => k,
         };
-        let ExprKind::Member { object, name, safe, cont } = member else { unreachable!() };
-        *safe = false;
-        if std::mem::take(cont) {
-            return self.cut_safe(object, g);
+        match link {
+            ExprKind::Member { object, name, safe, cont } => {
+                *safe = false;
+                if std::mem::take(cont) {
+                    return self.cut_safe(object, g);
+                }
+                let at = name.span.real();
+                let n = self.name(g);
+                (std::mem::replace(&mut **object, n), at)
+            }
+            ExprKind::Index { object, cont, .. } | ExprKind::Slice { object, cont, .. } => {
+                *cont = false;
+                self.cut_safe(object, g)
+            }
+            _ => unreachable!(),
         }
-        let at = name.span.real();
-        let n = self.name(g);
-        (std::mem::replace(&mut **object, n), at)
     }
 
     /// `for (T x : kette) S` und (M45) `for ((T₁ x₁, …, Tₙ xₙ) : kette) S`
@@ -3539,9 +3552,9 @@ impl Desugar {
                 let kb = parts[first_key + j].buf.clone();
                 let (x, y) = if *d { (pb.clone(), pa.clone()) } else { (pa.clone(), pb.clone()) };
                 let (kn, xn) = (self.name(&kb), self.name(&x));
-                let ka = self.expr(ExprKind::Index { object: Box::new(kn), index: Box::new(xn) });
+                let ka = self.expr(ExprKind::Index { object: Box::new(kn), index: Box::new(xn), cont: false });
                 let (kn, yn) = (self.name(&kb), self.name(&y));
-                let kb2 = self.expr(ExprKind::Index { object: Box::new(kn), index: Box::new(yn) });
+                let kb2 = self.expr(ExprKind::Index { object: Box::new(kn), index: Box::new(yn), cont: false });
                 let call = self.static_call("Vectors", "compare", vec![ka, kb2]);
                 if j + 1 == dirs.len() {
                     stmts.push(self.stmt(StmtKind::Return { borrow_mut: false, lam: false, value: Some(call) }));
@@ -3805,7 +3818,7 @@ impl Desugar {
             self.body.push(d);
             let p = self.fresh();
             let (zn, an, en) = (self.name(&sl.z), self.name(&a), self.name(&e));
-            let s = self.expr(ExprKind::Slice { object: Box::new(zn), from: Some(Box::new(an)), to: Some(Box::new(en)) });
+            let s = self.expr(ExprKind::Slice { object: Box::new(zn), from: Some(Box::new(an)), to: Some(Box::new(en)), cont: false });
             let d = self.local_var(&p, s);
             self.body.push(d);
             self.set_parts(vec![(p, true)]);
@@ -3845,13 +3858,13 @@ impl Desugar {
         if kind == 'c' {
             return self.method_call(zn, "at", vec![pos]);
         }
-        self.expr(ExprKind::Index { object: Box::new(zn), index: Box::new(pos) })
+        self.expr(ExprKind::Index { object: Box::new(zn), index: Box::new(pos), cont: false })
     }
 
     /// Das Element an der Stelle `b[i]` des Puffers b von Stellen; ohne Quelle z hält b die Werte selbst
     fn pos_elem(&mut self, z: &str, kind: char, b: &str, i: &str) -> Expr {
         let (bn, iname) = (self.name(b), self.name(i));
-        let pos = self.expr(ExprKind::Index { object: Box::new(bn), index: Box::new(iname) });
+        let pos = self.expr(ExprKind::Index { object: Box::new(bn), index: Box::new(iname), cont: false });
         if z.is_empty() {
             return pos;
         }
@@ -4291,7 +4304,7 @@ impl Desugar {
             _ => {
                 let v = if zs.kind == 'g' { zs.chars.clone() } else { zs.z.clone() };
                 let vn = self.name(&v);
-                self.expr(ExprKind::Index { object: Box::new(vn), index: Box::new(i) })
+                self.expr(ExprKind::Index { object: Box::new(vn), index: Box::new(i), cont: false })
             }
         }
     }
@@ -4980,11 +4993,11 @@ fn visit_expr<V: Visit>(v: &mut V, e: &mut Expr) {
             visit_expr(v, callee);
             visit_args(v, args);
         }
-        ExprKind::Index { object, index } => {
+        ExprKind::Index { object, index, .. } => {
             visit_expr(v, object);
             visit_expr(v, index);
         }
-        ExprKind::Slice { object, from, to } => {
+        ExprKind::Slice { object, from, to, .. } => {
             visit_expr(v, object);
             if let Some(f) = from {
                 visit_expr(v, f);

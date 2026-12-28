@@ -627,6 +627,8 @@ public:
 class Fv {
 public:
     FvIn b = new FvIn();
+    i64[] nums = [3, 4, 5];
+    string[] words = ["ab", "cd"];
     i64 count = 1;
     Func<i64, i64> g = own (i64 x) => x + 1;
     Func<i64, void> show = own (i64 x) => { print("show " + x.toString()); };
@@ -1115,6 +1117,14 @@ class Gen:
                     else:
                         x = self.fresh("r")
                         out += [f"i64? {x} = {c};", self.out(f"Fm::so({x})")]
+                # an index and a range behind ?. (F-34); the choice comes from what is there already, so that
+                # the random numbers of the other blocks stay the same
+                k = len(out)
+                i = f'Fm::say("index", {k % 3})'
+                j = f'Fm::say("text", {k % 2})'
+                c = [f"{a}?.nums[{i}] ?? -1", f"{a}?.nums[{i}..].length ?? -1", f"{a}?.nums[..{i}].length ?? -1",
+                     f"{a}?.words[{k % 2}].length ?? -1", f"{a}?.words[{j}][{j}] ?? '-'"][k % 5]
+                out.append(self.out(f"({c}).toString()"))
             out.append(self.out(f'{p}.toString() + {s} + {v}[0].toString() + {v}[1].toString() + {o}c.count.toString()'))
         return out
 

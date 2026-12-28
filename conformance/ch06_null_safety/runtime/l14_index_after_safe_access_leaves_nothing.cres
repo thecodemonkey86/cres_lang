@@ -1,0 +1,104 @@
+// Konformitätstest Kapitel 6 – Laufzeit.
+// Regel: R-6.16, R-8.4, V-1
+// Aussage: R-6.16/a, R-6.16/b, R-6.16/c
+// Erwartet: Ausgabe "make\nat 0\n30\nmake\nat 1\nb\nat 1\n20\nat 1\nat 3\n2\nat 2\n30\nat 0\n10\nnull\n-1\n-\n-1\n-1\n-1\n-1\nat 0\n7 1\n-1 2\nat 0\n7 1\n-1 2\nat 0\n7 7\n2\n-1 80\nat 0\n10 80\nat 1\nat 0\n20 30"; Exit-Code 0
+// Ein Index hinter ?. darf selbst einen Pfad mit eigenen Schritten enthalten. Entfällt er, hinterlässt die Kette
+// nichts: keine Sperre aus dem vorigen Durchlauf einer Schleife und keine Wirkung auf den Ausdruck danach.
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Base {
+}
+
+class Box : Base {
+public:
+    i64[] v = [10, 20, 30];
+    i64[] at = [2, 1, 0];
+    string s = "abc";
+    Item[] items = [new Item(7)];
+    i64 renew() mut {
+        v = [70, 80, 90];
+        return 1;
+    }
+}
+
+class Outer {
+public:
+    shared Box next;
+    constructor(shared Box next) { this.next = next; }
+}
+
+class U {
+public:
+    static i64 at(i64 k) {
+        print($"at {k}");
+        return k;
+    }
+    static Box make() {
+        print("make");
+        return new Box();
+    }
+    static void use(Item? x, shared Box b, bool change) {
+        if (change) {
+            b.items.push(new Item(8));
+        }
+        print($"{x?.n ?? -1} {b.items.length}");
+    }
+    static void both(Item? x, Item? y) {
+        print($"{x?.n ?? -1} {y?.n ?? -1}");
+    }
+    static void run(Box? p, Base q) {
+        // der Index beginnt an einem Aufruf und hat eigene Schritte
+        print($"{p?.v[U::make().at[U::at(0)]] ?? -1}");
+        print($"{p?.s[U::make().at[U::at(1)]] ?? '-'}");
+        print($"{p?.v[p?.at[U::at(1)] ?? 0] ?? -1}");
+        // ein Bereich als Ergebnis
+        Slice<i64>? part = p?.v[U::at(1)..U::at(3)];
+        print($"{part?.length ?? -1}");
+        // der Wert vor ?. steht hinter as oder in Klammern
+        print($"{(q as Box)?.v[U::at(2)] ?? -1}");
+        print($"{(p)?.v[U::at(0)] ?? -1}");
+    }
+}
+
+i32 main(string[] args) {
+    Box b = new Box();
+    U::run(b, b);
+    print("null");
+    U::run(null, new Base());
+
+    // im zweiten Durchlauf ist der Wert vor ?. null: Das Objekt aus dem ersten ist nicht mehr gesperrt
+    shared Box far = new Box();
+    Outer?[] outers = [new Outer(far), null];
+    for (i64 i = 0; i < outers.length; i++) {
+        U::use(outers[i]?.next.items[U::at(0)], far, i == 1);
+    }
+    // ebenso, wenn die Kette in einem Zweig steht, der dann nicht läuft
+    shared Box side = new Box();
+    Outer? there = new Outer(side);
+    for (i64 i = 0; i < 2; i++) {
+        U::use(i == 0 ? there?.next.items[U::at(0)] : null, side, i == 1);
+    }
+    // ... und die Sperre eines anderen Arguments endet mit dem Aufruf
+    shared Box near = new Box();
+    Outer first = new Outer(near);
+    U::both(first.next.items[0], outers[0]?.next.items[U::at(0)]);
+    near.items.push(new Item(9));
+    print($"{near.items.length}");
+
+    // nach der Kette gilt wieder: erst der Index, dann der Ort
+    Box? none = null;
+    Box own1 = new Box();
+    print($"{none?.v[U::at(0)] ?? -1} {own1.v[own1.renew()]}");
+    Box own2 = new Box();
+    print($"{b.v[U::at(0)]} {own2.v[own2.renew()]}");
+
+    // safe ist ein gewöhnlicher Name
+    Box safe = new Box();
+    Box? maybe = new Box();
+    print($"{safe.v[U::at(1)]} {maybe?.v[safe.at[U::at(0)]] ?? -1}");
+    return 0;
+}

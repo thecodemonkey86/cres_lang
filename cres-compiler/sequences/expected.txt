@@ -107,15 +107,25 @@ main.cres:16:37  (1, 2)  (simple)
    2  value    2                                  view, i64
    3  call     #1, #2
 
-main.cres:18:12  i64[] ns = [1]  (simple)
+main.cres:17:23  r.behind(new Box(), b, 0)
+   1  value    r                                  view
+   2  value    new Box()                          view
+   3  value    b                                  shared or copied
+   4  value    0                                  view, i64
+   5  call     #1, #2, #3, #4
+
+main.cres:17:32  new Box()  (simple)
+   1  call
+
+main.cres:19:12  i64[] ns = [1]  (simple)
    1  value    [1]                                taken
    2  write    i64[] ns = [1]                     := #1
 
-main.cres:18:30  [1]  (simple)
+main.cres:19:30  [1]  (simple)
    1  value    1                                  view, i64
    2  call     #1
 
-main.cres:19:12  r.built(b, [], [1], mut ns, [])
+main.cres:20:12  r.built(b, [], [1], mut ns, [])
    1  value    r                                  view
    2  value    b                                  shared or copied
    3  value    []                                 view
@@ -124,17 +134,17 @@ main.cres:19:12  r.built(b, [], [1], mut ns, [])
    6  value    []                                 view
    7  call     #1, #2, #3, #4, #5, #6
 
-main.cres:19:23  []  (simple)
+main.cres:20:23  []  (simple)
    1  call
 
-main.cres:19:27  [1]  (simple)
+main.cres:20:27  [1]  (simple)
    1  value    1                                  view, i64
    2  call     #1
 
-main.cres:19:40  []  (simple)
+main.cres:20:40  []  (simple)
    1  call
 
-main.cres:22:26  r.converted(1, 1.0, mut k, 1, null)
+main.cres:23:26  r.converted(1, 1.0, mut k, 1, null)
    1  value    r                                  view
    2  value    1                                  view, i32
    3  value    1.0                                view, f32
@@ -144,7 +154,7 @@ main.cres:22:26  r.converted(1, 1.0, mut k, 1, null)
    7  call     #1, #2, #3, #4, #5, #6
    8  back     k                                  := final value of #4
 
-main.cres:23:25  r.compared(b, link, own1, null)
+main.cres:24:25  r.compared(b, link, own1, null)
    1  value    r                                  view
    2  value    b                                  shared or copied
    3  value    link                               shared or copied
@@ -152,123 +162,123 @@ main.cres:23:25  r.compared(b, link, own1, null)
    5  value    null                               view
    6  call     #1, #2, #3, #4, #5
 
-main.cres:25:20  r.back(link)
+main.cres:26:20  r.back(link)
    1  value    r                                  view
    2  value    link                               shared or copied
    3  call     #1, #2
 
-main.cres:26:20  r.wider(1.0)  (simple)
+main.cres:27:20  r.wider(1.0)  (simple)
    1  value    r                                  view
    2  value    1.0                                view, f32
    3  call     #1, #2
 
-main.cres:27:20  r.fresh()  (simple)
+main.cres:28:20  r.fresh()  (simple)
    1  value    r                                  view
    2  call     #1
 
-main.cres:28:20  r.moved(new Item(1))  (simple)
+main.cres:29:20  r.moved(new Item(1))  (simple)
    1  value    r                                  view
    2  value    new Item(1)                        taken
    3  call     #1, #2
 
-main.cres:28:28  new Item(1)  (simple)
+main.cres:29:28  new Item(1)  (simple)
    1  value    1                                  view, i64
    2  call     #1
 
-main.cres:29:12  r.nothing()  (simple)
+main.cres:30:12  r.nothing()  (simple)
    1  value    r                                  view
    2  call     #1
 
-main.cres:30:12  r.down(new Child(1, b))  (simple)
+main.cres:31:12  r.down(new Child(1, b))  (simple)
    1  value    r                                  view
    2  value    new Child(1, b)                    view
    3  call     #1, #2
 
-main.cres:30:19  new Child(1, b)
+main.cres:31:19  new Child(1, b)
    1  value    1                                  view, i32
    2  value    b                                  shared or copied
    3  call     #1, #2
 
-main.cres:31:20  r.downShared(new Child(1, b))  (simple)
+main.cres:32:20  r.downShared(new Child(1, b))  (simple)
    1  value    r                                  view
    2  value    new Child(1, b)                    taken
    3  call     #1, #2
 
-main.cres:31:33  new Child(1, b)
+main.cres:32:33  new Child(1, b)
    1  value    1                                  view, i32
    2  value    b                                  shared or copied
    3  call     #1, #2
 
-main.cres:32:12  r.thrown()  (simple)
+main.cres:33:12  r.thrown()  (simple)
    1  value    r                                  view
    2  call     #1
 
-main.cres:36:12  Holder h = new Holder(new Item(1))  (simple)
+main.cres:37:12  Holder h = new Holder(new Item(1))  (simple)
    1  value    new Holder(new Item(1))            taken
    2  write    Holder h = new Holder(new Item(1)) := #1
 
-main.cres:36:29  new Holder(new Item(1))  (simple)
+main.cres:37:29  new Holder(new Item(1))  (simple)
    1  value    new Item(1)                        taken
    2  call     #1
 
-main.cres:36:46  new Item(1)  (simple)
+main.cres:37:46  new Item(1)  (simple)
    1  value    1                                  view, i64
    2  call     #1
 
-main.cres:37:12  h.more(new Item(1), b)
+main.cres:38:12  h.more(new Item(1), b)
    1  value    h                                  view
    2  value    new Item(1)                        taken
    3  value    b                                  shared or copied
    4  call     #1, #2, #3
 
-main.cres:37:19  new Item(1)  (simple)
+main.cres:38:19  new Item(1)  (simple)
    1  value    1                                  view, i64
    2  call     #1
 
-main.cres:38:12  h.general(new Item(2), mut own1, b)
+main.cres:39:12  h.general(new Item(2), mut own1, b)
    1  value    h                                  view
    2  value    new Item(2)                        view
    3  value    own1                               view
    4  value    b                                  shared or copied
    5  call     #1, #2, #3, #4
 
-main.cres:38:22  new Item(2)  (simple)
+main.cres:39:22  new Item(2)  (simple)
    1  value    2                                  view, i64
    2  call     #1
 
-main.cres:42:12  Item[] v = []  (simple)
+main.cres:43:12  Item[] v = []  (simple)
    1  value    []                                 taken
    2  write    Item[] v = []                      := #1
 
-main.cres:42:23  []  (simple)
+main.cres:43:23  []  (simple)
    1  call
 
-main.cres:43:12  i64[] ns = [1]  (simple)
+main.cres:44:12  i64[] ns = [1]  (simple)
    1  value    [1]                                taken
    2  write    i64[] ns = [1]                     := #1
 
-main.cres:43:23  [1]  (simple)
+main.cres:44:23  [1]  (simple)
    1  value    1                                  view, i64
    2  call     #1
 
-main.cres:44:12  Slot s = new Slot((new Item(1), 2))  (simple)
+main.cres:45:12  Slot s = new Slot((new Item(1), 2))  (simple)
    1  value    new Slot((new Item(1), 2))         taken
    2  write    Slot s = new Slot((new Item(1), 2… := #1
 
-main.cres:44:41  new Slot((new Item(1), 2))  (simple)
+main.cres:45:41  new Slot((new Item(1), 2))  (simple)
    1  value    (new Item(1), 2)                   taken
    2  call     #1
 
-main.cres:44:70  (new Item(1), 2)  (simple)
+main.cres:45:70  (new Item(1), 2)  (simple)
    1  value    new Item(1)                        taken
    2  value    2                                  view, i64
    3  call     #1, #2
 
-main.cres:44:71  new Item(1)  (simple)
+main.cres:45:71  new Item(1)  (simple)
    1  value    1                                  view, i64
    2  call     #1
 
-main.cres:45:12  w.targets(1, 0, b, (1, 2.0), mut s, mut v, mut ns)
+main.cres:46:12  w.targets(1, 0, b, (1, 2.0), mut s, mut v, mut ns)
    1  value    w                                  view
    2  value    1                                  view, i64
    3  value    0                                  view, i64
@@ -279,40 +289,40 @@ main.cres:45:12  w.targets(1, 0, b, (1, 2.0), mut s, mut v, mut ns)
    8  value    ns                                 view
    9  call     #1, #2, #3, #4, #5, #6, #7, #8
 
-main.cres:45:31  (1, 2.0)  (simple)
+main.cres:46:31  (1, 2.0)  (simple)
    1  value    1                                  view, i64
    2  value    2.0                                view, f64
    3  call     #1, #2
 
-main.cres:49:12  i64[] ns = [1]  (simple)
+main.cres:50:12  i64[] ns = [1]  (simple)
    1  value    [1]                                taken
    2  write    i64[] ns = [1]                     := #1
 
-main.cres:49:23  [1]  (simple)
+main.cres:50:23  [1]  (simple)
    1  value    1                                  view, i64
    2  call     #1
 
-main.cres:50:12  w.updates(1, b, mut ns)
+main.cres:51:12  w.updates(1, b, mut ns)
    1  value    w                                  view
    2  value    1                                  view, i64
    3  value    b                                  shared or copied
    4  value    ns                                 view
    5  call     #1, #2, #3, #4
 
-main.cres:53:26  w.exchanged(1, b, link)
+main.cres:54:26  w.exchanged(1, b, link)
    1  value    w                                  view
    2  value    1                                  view, i64
    3  value    b                                  shared or copied
    4  value    link                               shared or copied
    5  call     #1, #2, #3, #4
 
-main.cres:54:23  w.tuples(1, b)
+main.cres:55:23  w.tuples(1, b)
    1  value    w                                  view
    2  value    1                                  view, i64
    3  value    b                                  shared or copied
    4  call     #1, #2, #3
 
-main.cres:55:26  w.arguments(1, 0, b, watch, mut own1, mut link)
+main.cres:56:26  w.arguments(1, 0, b, watch, mut own1, mut link)
    1  value    w                                  view
    2  value    1                                  view, i64
    3  value    0                                  view, i64
@@ -323,7 +333,7 @@ main.cres:55:26  w.arguments(1, 0, b, watch, mut own1, mut link)
    8  call     #1, #2, #3, #4, #5, #6, #7
    9  back     link                               := final value of #7
 
-main.cres:56:25  w.bindings(b, mut own1, mut k)
+main.cres:57:25  w.bindings(b, mut own1, mut k)
    1  value    w                                  view
    2  value    b                                  shared or copied
    3  value    own1                               view
@@ -331,7 +341,7 @@ main.cres:56:25  w.bindings(b, mut own1, mut k)
    5  call     #1, #2, #3, #4
    6  back     k                                  := final value of #4
 
-main.cres:57:28  w.bindingsMut(b, new Box(), new Box(), new Box(), new Box(), new Box(), mut own1, mut k)
+main.cres:58:28  w.bindingsMut(b, new Box(), new Box(), new Box(), new Box(), new Box(), mut own1, mut k)
    1  value    w                                  view
    2  value    b                                  shared or copied
    3  value    new Box()                          taken
@@ -349,29 +359,29 @@ main.cres:57:28  w.bindingsMut(b, new Box(), new Box(), new Box(), new Box(), ne
       on abort in 4 to 9: release #3
       on abort in 3 to 9: release #2
 
-main.cres:57:45  new Box()  (simple)
+main.cres:58:45  new Box()  (simple)
    1  call
 
-main.cres:57:56  new Box()  (simple)
+main.cres:58:56  new Box()  (simple)
    1  call
 
-main.cres:57:67  new Box()  (simple)
+main.cres:58:67  new Box()  (simple)
    1  call
 
-main.cres:57:78  new Box()  (simple)
+main.cres:58:78  new Box()  (simple)
    1  call
 
-main.cres:57:89  new Box()  (simple)
+main.cres:58:89  new Box()  (simple)
    1  call
 
-main.cres:59:12  (i64, string)[] pairs = []  (simple)
+main.cres:60:12  (i64, string)[] pairs = []  (simple)
    1  value    []                                 taken
    2  write    (i64, string)[] pairs = []         := #1
 
-main.cres:59:36  []  (simple)
+main.cres:60:36  []  (simple)
    1  call
 
-main.cres:60:20  w.loops(b, [], [link], [], [], [], [], [], new Numbers(), mut pairs)
+main.cres:61:20  w.loops(b, [], [link], [], [], [], [], [], new Numbers(), mut pairs)
    1  value    w                                  view
    2  value    b                                  shared or copied
    3  value    []                                 view
@@ -386,32 +396,32 @@ main.cres:60:20  w.loops(b, [], [link], [], [], [], [], [], new Numbers(), mut p
   12  call     #1, #2, #3, #4, #5, #6, #7, #8, #9, #10, #11
       on abort in 3 to 11: release #2
 
-main.cres:60:31  []  (simple)
+main.cres:61:31  []  (simple)
    1  call
 
-main.cres:60:35  [link]
+main.cres:61:35  [link]
    1  value    link                               shared or copied
    2  call     #1
 
-main.cres:60:43  []  (simple)
+main.cres:61:43  []  (simple)
    1  call
 
-main.cres:60:47  []  (simple)
+main.cres:61:47  []  (simple)
    1  call
 
-main.cres:60:51  []  (simple)
+main.cres:61:51  []  (simple)
    1  call
 
-main.cres:60:55  []  (simple)
+main.cres:61:55  []  (simple)
    1  call
 
-main.cres:60:59  []  (simple)
+main.cres:61:59  []  (simple)
    1  call
 
-main.cres:60:63  new Numbers()  (simple)
+main.cres:61:63  new Numbers()  (simple)
    1  call
 
-main.cres:63:30  w.cases(Shape::Dot, Shape::Dot, 1, [])
+main.cres:64:30  w.cases(Shape::Dot, Shape::Dot, 1, [])
    1  value    w                                  view
    2  value    Shape::Dot                         view
    3  value    Shape::Dot                         shared or copied
@@ -419,18 +429,18 @@ main.cres:63:30  w.cases(Shape::Dot, Shape::Dot, 1, [])
    5  value    []                                 view
    6  call     #1, #2, #3, #4, #5
 
-main.cres:63:65  []  (simple)
+main.cres:64:65  []  (simple)
    1  call
 
-main.cres:65:12  Shelf shelf = new Shelf(link)  (simple)
+main.cres:66:12  Shelf shelf = new Shelf(link)  (simple)
    1  value    new Shelf(link)                    taken
    2  write    Shelf shelf = new Shelf(link)      := #1
 
-main.cres:65:39  new Shelf(link)
+main.cres:66:39  new Shelf(link)
    1  value    link                               shared or copied
    2  call     #1
 
-main.cres:66:12  w.starts(1, shelf, new Shelf(new Shelf(link)), link)
+main.cres:67:12  w.starts(1, shelf, new Shelf(new Shelf(link)), link)
    1  value    w                                  view
    2  value    1                                  view, i64
    3  value    shelf                              view
@@ -438,86 +448,86 @@ main.cres:66:12  w.starts(1, shelf, new Shelf(new Shelf(link)), link)
    5  value    link                               shared or copied
    6  call     #1, #2, #3, #4, #5
 
-main.cres:66:31  new Shelf(new Shelf(link))  (simple)
+main.cres:67:31  new Shelf(new Shelf(link))  (simple)
    1  value    new Shelf(link)                    taken
    2  call     #1
 
-main.cres:66:61  new Shelf(link)
+main.cres:67:61  new Shelf(link)
    1  value    link                               shared or copied
    2  call     #1
 
-main.cres:70:12  w.box.items.push(new Item(1))  (simple)
+main.cres:71:12  w.box.items.push(new Item(1))  (simple)
    1  value    w.box.items                        view
    2  value    new Item(1)                        taken
    3  place    w.box.items                        #1
    4  call     #1, #2
 
-main.cres:70:29  new Item(1)  (simple)
+main.cres:71:29  new Item(1)  (simple)
    1  value    1                                  view, i64
    2  call     #1
 
-main.cres:71:12  w.box.item.numbers = [1, 2]  (simple)
+main.cres:72:12  w.box.item.numbers = [1, 2]  (simple)
    1  value    [1, 2]                             taken
    2  place    w.box.item.numbers                  (may be determined earlier)
    3  write    w.box.item.numbers                 := #1
 
-main.cres:71:33  [1, 2]  (simple)
+main.cres:72:33  [1, 2]  (simple)
    1  value    1                                  view, i64
    2  value    2                                  view, i64
    3  call     #1, #2
 
-main.cres:72:20  w.givesLent()  (simple)
+main.cres:73:20  w.givesLent()  (simple)
    1  value    w                                  view
    2  call     #1
 
-main.cres:73:20  w.givesField()  (simple)
+main.cres:74:20  w.givesField()  (simple)
    1  value    w                                  view
    2  call     #1
 
-main.cres:74:20  w.givesParen()  (simple)
+main.cres:75:20  w.givesParen()  (simple)
    1  value    w                                  view
    2  call     #1
 
-main.cres:75:20  w.givesElement(0)  (simple)
+main.cres:76:20  w.givesElement(0)  (simple)
    1  value    w                                  view
    2  value    0                                  view, i64
    3  call     #1, #2
 
-main.cres:76:20  w.givesObject(0)  (simple)
+main.cres:77:20  w.givesObject(0)  (simple)
    1  value    w                                  view
    2  value    0                                  view, i64
    3  call     #1, #2
 
-main.cres:77:20  w.givesPart()  (simple)
+main.cres:78:20  w.givesPart()  (simple)
    1  value    w                                  view
    2  call     #1
 
-main.cres:78:20  w.givesPlace()  (simple)
+main.cres:79:20  w.givesPlace()  (simple)
    1  value    w                                  view
    2  call     #1
 
-main.cres:79:20  w.givesComputed()  (simple)
+main.cres:80:20  w.givesComputed()  (simple)
    1  value    w                                  view
    2  call     #1
 
-main.cres:80:20  w.givesBoth()  (simple)
+main.cres:81:20  w.givesBoth()  (simple)
    1  value    w                                  view
    2  call     #1
 
-main.cres:83:23  r.box.n.toString() + w.box.n.toString()  (simple)
+main.cres:84:23  r.box.n.toString() + w.box.n.toString()  (simple)
    1  value    r.box.n.toString()                 view
    2  value    w.box.n.toString()                 view
    3  call     #1, #2
 
-main.cres:83:23  r.box.n.toString()  (simple)
+main.cres:84:23  r.box.n.toString()  (simple)
    1  value    r.box.n                            view, i64
    2  call     #1
 
-main.cres:83:44  w.box.n.toString()  (simple)
+main.cres:84:44  w.box.n.toString()  (simple)
    1  value    w.box.n                            view, i64
    2  call     #1
 
-main.cres:85:4  return 0  (simple)
+main.cres:86:4  return 0  (simple)
    1  value    0                                  view, i32
    2  write    return 0                           := #1
 
@@ -2510,471 +2520,619 @@ reading.cres:144:22  string::join(", ", b.names[0..1])
    3  hold     b                                  lock for reading until after 4
    4  call     #1, #2
 
-reading.cres:149:16  v.contains(new Item(1))  (simple)
+reading.cres:149:8  i64? a = b?.ns[i]  (simple)
+   1  value    b?.ns[i]                           view, i64
+   2  write    i64? a = b?.ns[i]                  := #1
+
+reading.cres:150:8  i64? c = b?.ns[step()]  (simple)
+   1  value    b?.ns[step()]                      view, i64
+   2  write    i64? c = b?.ns[step()]             := #1
+
+reading.cres:150:17  b?.ns[step()]  (simple)
+   1  value    b                                  borrowed
+   2  value    step()                             view, i64
+   3  place    b?.ns[step()]                      #1, #2
+
+reading.cres:150:23  step()  (simple)
+   1  call
+
+reading.cres:151:8  i64? d = b?.grid[Make::num()][step()]  (simple)
+   1  value    b?.grid[Make::num()][step()]       view, i64
+   2  write    i64? d = b?.grid[Make::num()][ste… := #1
+
+reading.cres:151:17  b?.grid[Make::num()][step()]  (simple)
+   1  value    b                                  borrowed
+   2  value    Make::num()                        view, i64
+   3  value    step()                             view, i64
+   4  place    b?.grid[Make::num()][step()]       #1, #2, #3
+
+reading.cres:151:25  Make::num()  (simple)
+   1  call
+
+reading.cres:151:38  step()  (simple)
+   1  call
+
+reading.cres:152:8  i64? e = b?.items[step()].n  (simple)
+   1  value    b?.items[step()].n                 view, i64
+   2  write    i64? e = b?.items[step()].n        := #1
+
+reading.cres:152:17  b?.items[step()].n  (simple)
+   1  value    b                                  borrowed
+   2  value    step()                             view, i64
+   3  place    b?.items[step()].n                 #1, #2
+
+reading.cres:152:26  step()  (simple)
+   1  call
+
+reading.cres:153:8  i64? f = s?.ns[step()]  (simple)
+   1  value    s?.ns[step()]                      view, i64
+   2  write    i64? f = s?.ns[step()]             := #1
+
+reading.cres:153:17  s?.ns[step()]
+   1  value    s                                  borrowed
+   2  hold     s                                  lock for reading until after 3
+   3  value    step()                             view, i64
+   4  place    s?.ns[step()]                      #1, #3
+
+reading.cres:153:23  step()  (simple)
+   1  call
+
+reading.cres:154:8  i64? g = s?.links[step()].n  (simple)
+   1  value    s?.links[step()].n                 view, i64
+   2  write    i64? g = s?.links[step()].n        := #1
+
+reading.cres:154:17  s?.links[step()].n
+   1  value    s                                  borrowed
+   2  hold     s                                  lock for reading until after 3
+   3  value    step()                             view, i64
+   4  place    s?.links[step()].n                 #1, #3
+
+reading.cres:154:26  step()  (simple)
+   1  call
+
+reading.cres:155:8  char? h = s?.names[step()][Make::num()]  (simple)
+   1  value    s?.names[step()][Make::num()]      view
+   2  write    char? h = s?.names[step()][Make::… := #1
+
+reading.cres:155:18  s?.names[step()][Make::num()]
+   1  value    s?.names[step()]                   fixed
+   2  value    Make::num()                        view, i64
+   3  place    s?.names[step()][Make::num()]      #1, #2
+
+reading.cres:155:18  s?.names[step()]
+   1  value    s                                  borrowed
+   2  hold     s                                  lock for reading until after 3
+   3  value    step()                             view, i64
+   4  place    s?.names[step()]                   #1, #3
+
+reading.cres:155:27  step()  (simple)
+   1  call
+
+reading.cres:155:35  Make::num()  (simple)
+   1  call
+
+reading.cres:156:8  i64? k = s?.ns[Make::num()..step()].length  (simple)
+   1  value    s?.ns[Make::num()..step()].length  view, i64
+   2  write    i64? k = s?.ns[Make::num()..step(… := #1
+
+reading.cres:156:17  s?.ns[Make::num()..step()].length
+   1  value    s                                  borrowed
+   2  hold     s                                  lock for reading until after 4
+   3  value    Make::num()                        view, i64
+   4  value    step()                             view, i64
+   5  place    s?.ns[Make::num()..step()].length  #1, #3, #4
+
+reading.cres:156:23  Make::num()  (simple)
+   1  call
+
+reading.cres:156:36  step()  (simple)
+   1  call
+
+reading.cres:157:8  i64? m = s?.maybe?.n  (simple)
+   1  value    s?.maybe?.n                        view, i64
+   2  write    i64? m = s?.maybe?.n               := #1
+
+reading.cres:158:8  i64? p = s?.lend().n  (simple)
+   1  value    s?.lend().n                        view, i64
+   2  write    i64? p = s?.lend().n               := #1
+
+reading.cres:158:17  s?.lend()
+   1  value    s                                  borrowed
+   2  hold     s                                  lock for writing until after 3
+   3  call     #1
+
+reading.cres:159:8  i64? q = s?.f(step())  (simple)
+   1  value    s?.f(step())                       view, i64
+   2  write    i64? q = s?.f(step())              := #1
+
+reading.cres:159:17  s?.f(step())
+   1  value    s?.f                               view
+   2  hold     s                                  lock for reading until after 4
+   3  value    step()                             view, i64
+   4  call     #1, #3
+
+reading.cres:159:22  step()  (simple)
+   1  call
+
+reading.cres:160:8  ref Item? r = s?.items[step()]
+   1  value    s?.items[step()]                   view
+   2  hold     s                                  lock for reading until the end of the block
+   3  write    ref Item? r = s?.items[step()]     := #1
+
+reading.cres:160:22  s?.items[step()]
+   1  value    s                                  borrowed
+   2  hold     s                                  lock for reading until after 3
+   3  value    step()                             view, i64
+   4  place    s?.items[step()]                   #1, #3
+
+reading.cres:160:31  step()  (simple)
+   1  call
+
+reading.cres:165:16  v.contains(new Item(1))  (simple)
    1  value    v                                  view
    2  value    new Item(1)                        view
    3  call     #1, #2
 
-reading.cres:149:27  new Item(1)  (simple)
+reading.cres:165:27  new Item(1)  (simple)
    1  value    1                                  view, i64
    2  call     #1
 
-reading.cres:150:16  ns.contains(1)  (simple)
+reading.cres:166:16  ns.contains(1)  (simple)
    1  value    ns                                 view
    2  value    1                                  view, i64
    3  call     #1, #2
 
-reading.cres:151:16  b.items.contains(b.item)
+reading.cres:167:16  b.items.contains(b.item)
    1  value    b.items                            view
    2  hold     b                                  lock for reading until after 5
    3  value    b.item                             view
    4  hold     b                                  lock for reading until after 5
    5  call     #1, #3
 
-reading.cres:152:16  b.items.indexOf(new Item(1))
+reading.cres:168:16  b.items.indexOf(new Item(1))
    1  value    b.items                            view
    2  hold     b                                  lock for reading until after 4
    3  value    new Item(1)                        view
    4  call     #1, #3
 
-reading.cres:152:32  new Item(1)  (simple)
+reading.cres:168:32  new Item(1)  (simple)
    1  value    1                                  view, i64
    2  call     #1
 
-reading.cres:153:16  b.ns.contains(1)  (simple)
+reading.cres:169:16  b.ns.contains(1)  (simple)
    1  value    b.ns                               view
    2  value    1                                  view, i64
    3  call     #1, #2
 
-reading.cres:154:16  b.ns.contains(step())
+reading.cres:170:16  b.ns.contains(step())
    1  value    b.ns                               view
    2  hold     b                                  lock for reading until after 4
    3  value    step()                             view, i64
    4  call     #1, #3
 
-reading.cres:154:30  step()  (simple)
+reading.cres:170:30  step()  (simple)
    1  call
 
-reading.cres:155:8  b.items.sortBy((…) => …)
+reading.cres:171:8  b.items.sortBy((…) => …)
    1  value    b.items                            view
    2  hold     b                                  lock for reading until after 3
    3  value    (…) => …                           view
    4  hold     b                                  lock for writing until after 5
    5  call     #1, #3
 
-reading.cres:156:8  b.ns.sort()  (simple)
+reading.cres:172:8  b.ns.sort()  (simple)
    1  value    b.ns                               view
    2  place    b.ns                               #1
    3  call     #1
 
-reading.cres:157:8  b.ns.push(1)  (simple)
+reading.cres:173:8  b.ns.push(1)  (simple)
    1  value    b.ns                               view
    2  value    1                                  view, i64
    3  place    b.ns                               #1
    4  call     #1, #2
 
-reading.cres:158:8  b.ns.push(step())
+reading.cres:174:8  b.ns.push(step())
    1  value    b.ns                               view
    2  hold     b                                  lock for reading until after 3
    3  value    step()                             view, i64
    4  place    b.ns                               #1
    5  call     #1, #3
 
-reading.cres:158:18  step()  (simple)
+reading.cres:174:18  step()  (simple)
    1  call
 
-reading.cres:159:8  b.links.push(new Item(1))
+reading.cres:175:8  b.links.push(new Item(1))
    1  value    b.links                            view
    2  hold     b                                  lock for reading until after 3
    3  value    new Item(1)                        taken
    4  place    b.links                            #1
    5  call     #1, #3
 
-reading.cres:159:21  new Item(1)  (simple)
+reading.cres:175:21  new Item(1)  (simple)
    1  value    1                                  view, i64
    2  call     #1
 
-reading.cres:160:8  box.ns.push(box.n)  (simple)
+reading.cres:176:8  box.ns.push(box.n)  (simple)
    1  value    box.ns                             view
    2  value    box.n                              view, i64
    3  place    box.ns                             #1
    4  call     #1, #2
 
-reading.cres:161:8  box.items.push(new Item(Make::num()))  (simple)
+reading.cres:177:8  box.items.push(new Item(Make::num()))  (simple)
    1  value    box.items                          view
    2  value    new Item(Make::num())              taken
    3  place    box.items                          #1
    4  call     #1, #2
 
-reading.cres:161:23  new Item(Make::num())  (simple)
+reading.cres:177:23  new Item(Make::num())  (simple)
    1  value    Make::num()                        view, i64
    2  call     #1
 
-reading.cres:161:32  Make::num()  (simple)
+reading.cres:177:32  Make::num()  (simple)
    1  call
 
-reading.cres:162:8  far2.push(step())  (simple)
+reading.cres:178:8  far2.push(step())  (simple)
    1  value    far2                               view
    2  value    step()                             view, i64
    3  place    far2                               #1
    4  call     #1, #2
 
-reading.cres:162:18  step()  (simple)
+reading.cres:178:18  step()  (simple)
    1  call
 
-reading.cres:163:8  far2.push(1)  (simple)
+reading.cres:179:8  far2.push(1)  (simple)
    1  value    far2                               view
    2  value    1                                  view, i64
    3  place    far2                               #1
    4  call     #1, #2
 
-reading.cres:164:16  far2.pop()  (simple)
+reading.cres:180:16  far2.pop()  (simple)
    1  value    far2                               view
    2  place    far2                               #1
    3  call     #1
 
-reading.cres:165:16  b.s.contains("x")  (simple)
+reading.cres:181:16  b.s.contains("x")  (simple)
    1  value    b.s                                view
    2  value    "x"                                view
    3  call     #1, #2
 
-reading.cres:166:16  b.s.substring(step(), 2)
+reading.cres:182:16  b.s.substring(step(), 2)
    1  value    b.s                                fixed
    2  value    step()                             view, i64
    3  value    2                                  view, i64
    4  call     #1, #2, #3
 
-reading.cres:166:30  step()  (simple)
+reading.cres:182:30  step()  (simple)
    1  call
 
-reading.cres:167:16  b.items.partitionPoint((…) => …)
+reading.cres:183:16  b.items.partitionPoint((…) => …)
    1  value    b.items                            view
    2  hold     b                                  lock for reading until after 4
    3  value    (…) => …                           view
    4  call     #1, #3
 
-reading.cres:168:16  b.items.lastIndexOf(b.item)
+reading.cres:184:16  b.items.lastIndexOf(b.item)
    1  value    b.items                            view
    2  hold     b                                  lock for reading until after 5
    3  value    b.item                             view
    4  hold     b                                  lock for reading until after 5
    5  call     #1, #3
 
-reading.cres:169:16  b.three.lastIndexOf(1)  (simple)
+reading.cres:185:16  b.three.lastIndexOf(1)  (simple)
    1  value    b.three                            view
    2  value    1                                  view, i64
    3  call     #1, #2
 
-reading.cres:170:16  b.couple.lastIndexOf(v[0])
+reading.cres:186:16  b.couple.lastIndexOf(v[0])
    1  value    b.couple                           view
    2  hold     b                                  lock for reading until after 4
    3  value    v[0]                               view
    4  call     #1, #3
 
-reading.cres:171:16  b.ns[0..2].lastIndexOf(1)  (simple)
+reading.cres:187:16  b.ns[0..2].lastIndexOf(1)  (simple)
    1  value    b.ns[0..2]                         view
    2  value    1                                  view, i64
    3  call     #1, #2
 
-reading.cres:172:8  far.items.push(Make::item(1))
+reading.cres:188:8  far.items.push(Make::item(1))
    1  value    far.items                          view
    2  hold     far                                lock for reading until after 3
    3  value    Make::item(1)                      taken
    4  place    far.items                          #1
    5  call     #1, #3
 
-reading.cres:172:23  Make::item(1)  (simple)
+reading.cres:188:23  Make::item(1)  (simple)
    1  value    1                                  view, i64
    2  call     #1
 
-reading.cres:173:8  far.items.sortBy((…) => …)
+reading.cres:189:8  far.items.sortBy((…) => …)
    1  value    far.items                          view
    2  hold     far                                lock for reading until after 3
    3  value    (…) => …                           view
    4  hold     far                                lock for writing until after 5
    5  call     #1, #3
 
-reading.cres:174:16  far.items.contains(v[0])
+reading.cres:190:16  far.items.contains(v[0])
    1  value    far.items                          view
    2  hold     far                                lock for reading until after 4
    3  value    v[0]                               view
    4  call     #1, #3
 
-reading.cres:175:16  ((…) => …)()  (simple)
+reading.cres:191:16  ((…) => …)()  (simple)
    1  value    (…) => …                           view
    2  call     #1
 
-reading.cres:175:95  bool $seq5 = true  (simple)
+reading.cres:191:95  bool $seq5 = true  (simple)
    1  value    true                               view
    2  write    bool $seq5 = true                  := #1
 
-reading.cres:175:16  for (… $seq1 : far.links)
+reading.cres:191:16  for (… $seq1 : far.links)
    1  value    far.links                          view
    2  hold     far                                lock for reading until the end of the block
    3  write    $seq1                              := #1
 
-reading.cres:175:32  bool $seq2 = false  (simple)
+reading.cres:191:32  bool $seq2 = false  (simple)
    1  value    false                              view
    2  write    bool $seq2 = false                 := #1
 
-reading.cres:175:52  ref Item x = $seq1  (simple)
+reading.cres:191:52  ref Item x = $seq1  (simple)
    1  value    $seq1                              view
    2  write    ref Item x = $seq1                 := #1
 
-reading.cres:175:32  $seq2 = x.n > 0  (simple)
+reading.cres:191:32  $seq2 = x.n > 0  (simple)
    1  value    x.n > 0                            view
    2  place    $seq2                               (may be determined earlier)
    3  write    $seq2                              := #1
 
-reading.cres:175:58  x.n > 0  (simple)
+reading.cres:191:58  x.n > 0  (simple)
    1  value    x.n                                view, i64
    2  value    0                                  view, i64
    3  call     #1, #2
 
-reading.cres:175:84  ref Item x = $seq1  (simple)
+reading.cres:191:84  ref Item x = $seq1  (simple)
    1  value    $seq1                              view
    2  write    ref Item x = $seq1                 := #1
 
-reading.cres:175:67  $seq3 = x.n  (simple)
+reading.cres:191:67  $seq3 = x.n  (simple)
    1  value    x.n                                view, i64
    2  place    $seq3                               (may be determined earlier)
    3  write    $seq3                              := #1
 
-reading.cres:175:95  $seqo_175_95_4_sum = $seq3  (simple)
+reading.cres:191:95  $seqo_191_95_4_sum = $seq3  (simple)
    1  value    $seq3                              view, i64
-   2  place    $seqo_175_95_4_sum                  (may be determined earlier)
-   3  write    $seqo_175_95_4_sum                 := #1
+   2  place    $seqo_191_95_4_sum                  (may be determined earlier)
+   3  write    $seqo_191_95_4_sum                 := #1
 
-reading.cres:175:95  $seq5 = false  (simple)
+reading.cres:191:95  $seq5 = false  (simple)
    1  value    false                              view
    2  place    $seq5                               (may be determined earlier)
    3  write    $seq5                              := #1
 
-reading.cres:175:95  $seqo_175_95_4_sum = $seqo_175_95_4_sum + $seq3  (simple)
-   1  value    $seqo_175_95_4_sum + $seq3         view, i64
-   2  place    $seqo_175_95_4_sum                  (may be determined earlier)
-   3  write    $seqo_175_95_4_sum                 := #1
+reading.cres:191:95  $seqo_191_95_4_sum = $seqo_191_95_4_sum + $seq3  (simple)
+   1  value    $seqo_191_95_4_sum + $seq3         view, i64
+   2  place    $seqo_191_95_4_sum                  (may be determined earlier)
+   3  write    $seqo_191_95_4_sum                 := #1
 
-reading.cres:175:95  $seqo_175_95_4_sum + $seq3  (simple)
-   1  value    $seqo_175_95_4_sum                 view, i64
+reading.cres:191:95  $seqo_191_95_4_sum + $seq3  (simple)
+   1  value    $seqo_191_95_4_sum                 view, i64
    2  value    $seq3                              view, i64
    3  call     #1, #2
 
-reading.cres:175:95  $seqo_175_95_4_sum = 0  (simple)
+reading.cres:191:95  $seqo_191_95_4_sum = 0  (simple)
    1  value    0                                  view, i64
-   2  place    $seqo_175_95_4_sum                  (may be determined earlier)
-   3  write    $seqo_175_95_4_sum                 := #1
+   2  place    $seqo_191_95_4_sum                  (may be determined earlier)
+   3  write    $seqo_191_95_4_sum                 := #1
 
-reading.cres:175:16  return $seqo_175_95_4_sum  (simple)
-   1  value    $seqo_175_95_4_sum                 view, i64
-   2  write    return $seqo_175_95_4_sum          := #1
+reading.cres:191:16  return $seqo_191_95_4_sum  (simple)
+   1  value    $seqo_191_95_4_sum                 view, i64
+   2  write    return $seqo_191_95_4_sum          := #1
 
-reading.cres:176:16  ((…) => …)()  (simple)
+reading.cres:192:16  ((…) => …)()  (simple)
    1  value    (…) => …                           view
    2  call     #1
 
-reading.cres:176:60  i64 $seq8 = 0  (simple)
+reading.cres:192:60  i64 $seq8 = 0  (simple)
    1  value    0                                  view, i64
    2  write    i64 $seq8 = 0                      := #1
 
-reading.cres:176:16  for (… $seq6 : watched)  (simple)
+reading.cres:192:16  for (… $seq6 : watched)  (simple)
    1  value    watched                            view
    2  write    $seq6                              := #1
 
-reading.cres:176:30  bool $seq7 = false  (simple)
+reading.cres:192:30  bool $seq7 = false  (simple)
    1  value    false                              view
    2  write    bool $seq7 = false                 := #1
 
-reading.cres:176:48  ref Item x = $seq6  (simple)
+reading.cres:192:48  ref Item x = $seq6  (simple)
    1  value    $seq6                              view
    2  write    ref Item x = $seq6                 := #1
 
-reading.cres:176:30  $seq7 = true  (simple)
+reading.cres:192:30  $seq7 = true  (simple)
    1  value    true                               view
    2  place    $seq7                               (may be determined earlier)
    3  write    $seq7                              := #1
 
-reading.cres:176:60  $seq8 = $seq8 + 1  (simple)
+reading.cres:192:60  $seq8 = $seq8 + 1  (simple)
    1  value    $seq8 + 1                          view, i64
    2  place    $seq8                               (may be determined earlier)
    3  write    $seq8                              := #1
 
-reading.cres:176:60  $seq8 + 1  (simple)
+reading.cres:192:60  $seq8 + 1  (simple)
    1  value    $seq8                              view, i64
    2  value    1                                  view, i64
    3  call     #1, #2
 
-reading.cres:176:16  return $seq8  (simple)
+reading.cres:192:16  return $seq8  (simple)
    1  value    $seq8                              view, i64
    2  write    return $seq8                       := #1
 
-reading.cres:177:90  bool $seq12 = true  (simple)
+reading.cres:193:90  bool $seq12 = true  (simple)
    1  value    true                               view
    2  write    bool $seq12 = true                 := #1
 
-reading.cres:177:29  for (… $seq9 : far.links)
+reading.cres:193:29  for (… $seq9 : far.links)
    1  value    far.links                          view
    2  hold     far                                lock for reading until the end of the block
    3  write    $seq9                              := #1
 
-reading.cres:177:45  bool $seq10 = false  (simple)
+reading.cres:193:45  bool $seq10 = false  (simple)
    1  value    false                              view
    2  write    bool $seq10 = false                := #1
 
-reading.cres:177:65  ref Item x = $seq9  (simple)
+reading.cres:193:65  ref Item x = $seq9  (simple)
    1  value    $seq9                              view
    2  write    ref Item x = $seq9                 := #1
 
-reading.cres:177:45  $seq10 = x.n > Make::num()  (simple)
+reading.cres:193:45  $seq10 = x.n > Make::num()  (simple)
    1  value    x.n > Make::num()                  view
    2  place    $seq10
    3  write    $seq10                             := #1
 
-reading.cres:177:71  x.n > Make::num()
+reading.cres:193:71  x.n > Make::num()
    1  value    x.n                                fixed, i64
    2  value    Make::num()                        view, i64
    3  call     #1, #2
 
-reading.cres:177:77  Make::num()  (simple)
+reading.cres:193:77  Make::num()  (simple)
    1  call
 
-reading.cres:177:90  $seq11 = [$seq9]  (simple)
+reading.cres:193:90  $seq11 = [$seq9]  (simple)
    1  value    [$seq9]                            taken
    2  place    $seq11                              (may be determined earlier)
    3  write    $seq11                             := #1
 
-reading.cres:177:90  [$seq9]
+reading.cres:193:90  [$seq9]
    1  value    $seq9                              shared or copied
    2  call     #1
 
-reading.cres:177:90  $seq12 = false  (simple)
+reading.cres:193:90  $seq12 = false  (simple)
    1  value    false                              view
    2  place    $seq12                              (may be determined earlier)
    3  write    $seq12                             := #1
 
-reading.cres:177:90  $seq11.push($seq9)
+reading.cres:193:90  $seq11.push($seq9)
    1  value    $seq11                             view
    2  value    $seq9                              shared or copied
    3  place    $seq11                             #1
    4  call     #1, #2
 
-reading.cres:177:90  $seq11 = []  (simple)
+reading.cres:193:90  $seq11 = []  (simple)
    1  value    []                                 taken
    2  place    $seq11                              (may be determined earlier)
    3  write    $seq11                             := #1
 
-reading.cres:177:90  []  (simple)
+reading.cres:193:90  []  (simple)
    1  call
 
-reading.cres:177:8  Item[] some = $seq11  (simple)
+reading.cres:193:8  Item[] some = $seq11  (simple)
    1  value    $seq11                             moved
    2  write    Item[] some = $seq11               := #1
 
-reading.cres:182:16  Make::real(i, f)
+reading.cres:198:16  Make::real(i, f)
    1  value    i                                  view, i32
    2  convert  #1: i32 to f64
    3  value    f                                  view, f32
    4  convert  #3: f32 to f64
    5  call     #1, #3
 
-reading.cres:183:16  Make::real(1.0, 2.0)  (simple)
+reading.cres:199:16  Make::real(1.0, 2.0)  (simple)
    1  value    1.0                                view, f64
    2  value    2.0                                view, f64
    3  call     #1, #2
 
-reading.cres:184:16  Make::one(i, b)
+reading.cres:200:16  Make::one(i, b)
    1  value    i                                  view, i32
    2  convert  #1: i32 to i64
    3  value    b                                  view, ui8
    4  convert  #3: ui8 to i64
    5  call     #1, #3
 
-reading.cres:185:8  f64 a = f
+reading.cres:201:8  f64 a = f
    1  value    f                                  view, f32
    2  convert  #1: f32 to f64
    3  write    f64 a = f                          := #1
 
-reading.cres:186:8  f64? c = f
+reading.cres:202:8  f64? c = f
    1  value    f                                  view, f32
    2  convert  #1: f32 to f64
    3  write    f64? c = f                         := #1
 
-reading.cres:187:8  i64 d = i + k  (simple)
+reading.cres:203:8  i64 d = i + k  (simple)
    1  value    i + k                              view, i64
    2  write    i64 d = i + k                      := #1
 
-reading.cres:187:16  i + k
+reading.cres:203:16  i + k
    1  value    i                                  view, i32
    2  convert  #1: i32 to i64
    3  value    k                                  view, i64
    4  call     #1, #3
 
-reading.cres:188:8  f64 e = f * i  (simple)
+reading.cres:204:8  f64 e = f * i  (simple)
    1  value    f * i                              view, f64
    2  write    f64 e = f * i                      := #1
 
-reading.cres:188:16  f * i
+reading.cres:204:16  f * i
    1  value    f                                  view, f32
    2  convert  #1: f32 to f64
    3  value    i                                  view, i32
    4  convert  #3: i32 to f64
    5  call     #1, #3
 
-reading.cres:189:8  bool g = i < k  (simple)
+reading.cres:205:8  bool g = i < k  (simple)
    1  value    i < k                              view
    2  write    bool g = i < k                     := #1
 
-reading.cres:189:17  i < k
+reading.cres:205:17  i < k
    1  value    i                                  view, i32
    2  convert  #1: i32 to i64
    3  value    k                                  view, i64
    4  call     #1, #3
 
-reading.cres:190:8  bool h = b == i  (simple)
+reading.cres:206:8  bool h = b == i  (simple)
    1  value    b == i                             view
    2  write    bool h = b == i                    := #1
 
-reading.cres:190:17  b == i
+reading.cres:206:17  b == i
    1  value    b                                  view, ui8
    2  convert  #1: ui8 to i32
    3  value    i                                  view, i32
    4  call     #1, #3
 
-reading.cres:191:8  i32 s = i << b  (simple)
+reading.cres:207:8  i32 s = i << b  (simple)
    1  value    i << b                             view, i32
    2  write    i32 s = i << b                     := #1
 
-reading.cres:191:16  i << b  (simple)
+reading.cres:207:16  i << b  (simple)
    1  value    i                                  view, i32
    2  value    b                                  view, ui8
    3  call     #1, #2
 
-reading.cres:192:8  f64[] v = [f, 1.0]  (simple)
+reading.cres:208:8  f64[] v = [f, 1.0]  (simple)
    1  value    [f, 1.0]                           taken
    2  write    f64[] v = [f, 1.0]                 := #1
 
-reading.cres:192:18  [f, 1.0]
+reading.cres:208:18  [f, 1.0]
    1  value    f                                  view, f32
    2  convert  #1: f32 to f64
    3  value    1.0                                view, f64
    4  call     #1, #3
 
-reading.cres:193:8  (f64, i64) t = (f, b)  (simple)
+reading.cres:209:8  (f64, i64) t = (f, b)  (simple)
    1  value    (f, b)                             taken
    2  write    (f64, i64) t = (f, b)              := #1
 
-reading.cres:193:23  (f, b)
+reading.cres:209:23  (f, b)
    1  value    f                                  view, f32
    2  convert  #1: f32 to f64
    3  value    b                                  view, ui8
    4  convert  #3: ui8 to i64
    5  call     #1, #3
 
-reading.cres:194:8  i64 q = i > 0 ? i : k  (simple)
+reading.cres:210:8  i64 q = i > 0 ? i : k  (simple)
    1  value    i > 0 ? i : k                      view, i64
    2  write    i64 q = i > 0 ? i : k              := #1
 
-reading.cres:194:16  i > 0 ? i : k
+reading.cres:210:16  i > 0 ? i : k
    1  value    i > 0                              view
    2  choice   #1
       yes:
@@ -2983,29 +3141,29 @@ reading.cres:194:16  i > 0 ? i : k
       no:
        1  value    k                                  view, i64
 
-reading.cres:194:16  i > 0  (simple)
+reading.cres:210:16  i > 0  (simple)
    1  value    i                                  view, i32
    2  value    0                                  view, i32
    3  call     #1, #2
 
-reading.cres:195:8  i64 r = maybe ?? i
+reading.cres:211:8  i64 r = maybe ?? i
    1  value    maybe ?? i                         view, i32
    2  convert  #1: i32 to i64
    3  write    i64 r = maybe ?? i                 := #1
 
-reading.cres:195:16  maybe ?? i  (simple)
+reading.cres:211:16  maybe ?? i  (simple)
    1  choice
       yes:
        1  value    maybe                              view, i32
       no:
        1  value    i                                  view, i32
 
-reading.cres:196:8  i64 u = i > 0 ? b : i
+reading.cres:212:8  i64 u = i > 0 ? b : i
    1  value    i > 0 ? b : i                      view, i32
    2  convert  #1: i32 to i64
    3  write    i64 u = i > 0 ? b : i              := #1
 
-reading.cres:196:17  i > 0 ? b : i
+reading.cres:212:17  i > 0 ? b : i
    1  value    i > 0                              view
    2  choice   #1
       yes:
@@ -3014,23 +3172,23 @@ reading.cres:196:17  i > 0 ? b : i
       no:
        1  value    i                                  view, i32
 
-reading.cres:196:17  i > 0  (simple)
+reading.cres:212:17  i > 0  (simple)
    1  value    i                                  view, i32
    2  value    0                                  view, i32
    3  call     #1, #2
 
-reading.cres:197:8  i64 w = i
+reading.cres:213:8  i64 w = i
    1  value    i                                  view, i32
    2  convert  #1: i32 to i64
    3  write    i64 w = i                          := #1
 
-reading.cres:198:8  box.d = f
+reading.cres:214:8  box.d = f
    1  value    f                                  view, f32
    2  convert  #1: f32 to f64
    3  place    box.d                               (may be determined earlier)
    4  write    box.d                              := #1
 
-reading.cres:199:8  box.d += i
+reading.cres:215:8  box.d += i
    1  value    box.d                              read again, f64
    2  value    i                                  view, i32
    3  convert  #2: i32 to f64
@@ -3038,7 +3196,7 @@ reading.cres:199:8  box.d += i
    5  place    box.d                               (may be determined earlier)
    6  write    box.d                              := #4
 
-reading.cres:200:8  box.n -= b
+reading.cres:216:8  box.n -= b
    1  value    box.n                              read again, i64
    2  value    b                                  view, ui8
    3  convert  #2: ui8 to i64
@@ -3046,254 +3204,254 @@ reading.cres:200:8  box.n -= b
    5  place    box.n                               (may be determined earlier)
    6  write    box.n                              := #4
 
-reading.cres:201:8  box.ns[i] = b
+reading.cres:217:8  box.ns[i] = b
    1  value    i                                  view, i32
    2  value    b                                  view, ui8
    3  convert  #2: ui8 to i64
    4  place    box.ns[i]                          #1 (may be determined earlier)
    5  write    box.ns[i]                          := #2
 
-reading.cres:202:8  i64 o = replace(mut box.n, i)  (simple)
+reading.cres:218:8  i64 o = replace(mut box.n, i)  (simple)
    1  value    replace(mut box.n, i)              view, i64
    2  write    i64 o = replace(mut box.n, i)      := #1
 
-reading.cres:202:16  replace(mut box.n, i)
+reading.cres:218:16  replace(mut box.n, i)
    1  value    i                                  view, i32
    2  convert  #1: i32 to i64
    3  place    box.n
    4  write    box.n                              := #1
 
-reading.cres:203:8  (box.d, k) = (f, b)  (simple)
+reading.cres:219:8  (box.d, k) = (f, b)  (simple)
    1  value    (f, b)                             taken
    2  place    box.d
    3  write    box.d                              := #1 as f64
    4  place    k
    5  write    k                                  := #1 as i64
 
-reading.cres:203:8  (box.d, k)  (simple)
+reading.cres:219:8  (box.d, k)  (simple)
    1  value    box.d                              view, f64
    2  value    k                                  view, i64
    3  call     #1, #2
 
-reading.cres:203:21  (f, b)
+reading.cres:219:21  (f, b)
    1  value    f                                  view, f32
    2  convert  #1: f32 to f64
    3  value    b                                  view, ui8
    4  convert  #3: ui8 to i64
    5  call     #1, #3
 
-reading.cres:204:8  ref f64 z = f
+reading.cres:220:8  ref f64 z = f
    1  value    f                                  view, f32
    2  convert  #1: f32 to f64
    3  write    ref f64 z = f                      := #1
 
-reading.cres:205:8  Shape y = Shape::Circle(f, new Item(1))  (simple)
+reading.cres:221:8  Shape y = Shape::Circle(f, new Item(1))  (simple)
    1  value    Shape::Circle(f, new Item(1))      taken
    2  write    Shape y = Shape::Circle(f, new It… := #1
 
-reading.cres:205:18  Shape::Circle(f, new Item(1))
+reading.cres:221:18  Shape::Circle(f, new Item(1))
    1  value    f                                  view, f32
    2  convert  #1: f32 to f64
    3  value    new Item(1)                        taken
    4  call     #1, #3
 
-reading.cres:205:35  new Item(1)  (simple)
+reading.cres:221:35  new Item(1)  (simple)
    1  value    1                                  view, i64
    2  call     #1
 
-reading.cres:210:8  bool a = b.item == b.item  (simple)
+reading.cres:226:8  bool a = b.item == b.item  (simple)
    1  value    b.item == b.item                   view
    2  write    bool a = b.item == b.item          := #1
 
-reading.cres:210:17  b.item == b.item
+reading.cres:226:17  b.item == b.item
    1  value    b.item                             view
    2  hold     b                                  lock for reading until after 5
    3  value    b.item                             view
    4  hold     b                                  lock for reading until after 5
    5  call     #1, #3
 
-reading.cres:211:8  bool c = own1 != b.item  (simple)
+reading.cres:227:8  bool c = own1 != b.item  (simple)
    1  value    own1 != b.item                     view
    2  write    bool c = own1 != b.item            := #1
 
-reading.cres:211:17  own1 != b.item
+reading.cres:227:17  own1 != b.item
    1  value    own1                               view
    2  value    b.item                             view
    3  hold     b                                  lock for reading until after 4
    4  call     #1, #2
 
-reading.cres:212:8  bool d = x == own1  (simple)
+reading.cres:228:8  bool d = x == own1  (simple)
    1  value    x == own1                          view
    2  write    bool d = x == own1                 := #1
 
-reading.cres:212:17  x == own1
+reading.cres:228:17  x == own1
    1  value    x                                  borrowed
    2  hold     x                                  lock for reading until after 4
    3  value    own1                               view
    4  call     #1, #3
 
-reading.cres:213:8  bool e = maybe == null  (simple)
+reading.cres:229:8  bool e = maybe == null  (simple)
    1  value    maybe == null                      view
    2  write    bool e = maybe == null             := #1
 
-reading.cres:214:8  bool f = b.n == step()  (simple)
+reading.cres:230:8  bool f = b.n == step()  (simple)
    1  value    b.n == step()                      view
    2  write    bool f = b.n == step()             := #1
 
-reading.cres:214:17  b.n == step()
+reading.cres:230:17  b.n == step()
    1  value    b.n                                fixed, i64
    2  value    step()                             view, i64
    3  call     #1, #2
 
-reading.cres:214:24  step()  (simple)
+reading.cres:230:24  step()  (simple)
    1  call
 
-reading.cres:215:8  bool g = b.s == "x"  (simple)
+reading.cres:231:8  bool g = b.s == "x"  (simple)
    1  value    b.s == "x"                         view
    2  write    bool g = b.s == "x"                := #1
 
-reading.cres:215:17  b.s == "x"  (simple)
+reading.cres:231:17  b.s == "x"  (simple)
    1  value    b.s                                view
    2  value    "x"                                view
    3  call     #1, #2
 
-reading.cres:216:8  bool h = b.s == step().toString()  (simple)
+reading.cres:232:8  bool h = b.s == step().toString()  (simple)
    1  value    b.s == step().toString()           view
    2  write    bool h = b.s == step().toString()  := #1
 
-reading.cres:216:17  b.s == step().toString()
+reading.cres:232:17  b.s == step().toString()
    1  value    b.s                                fixed
    2  value    step().toString()                  view
    3  call     #1, #2
 
-reading.cres:216:24  step().toString()  (simple)
+reading.cres:232:24  step().toString()  (simple)
    1  value    step()                             view, i64
    2  call     #1
 
-reading.cres:216:24  step()  (simple)
+reading.cres:232:24  step()  (simple)
    1  call
 
-reading.cres:217:8  bool i = same(x, b.link)  (simple)
+reading.cres:233:8  bool i = same(x, b.link)  (simple)
    1  value    same(x, b.link)                    view
    2  write    bool i = same(x, b.link)           := #1
 
-reading.cres:217:17  same(x, b.link)  (simple)
+reading.cres:233:17  same(x, b.link)  (simple)
    1  value    x                                  view
    2  value    b.link                             view
    3  call     #1, #2
 
-reading.cres:218:8  bool j = same(x, Make::shared1(step()))  (simple)
+reading.cres:234:8  bool j = same(x, Make::shared1(step()))  (simple)
    1  value    same(x, Make::shared1(step()))     view
    2  write    bool j = same(x, Make::shared1(st… := #1
 
-reading.cres:218:17  same(x, Make::shared1(step()))
+reading.cres:234:17  same(x, Make::shared1(step()))
    1  value    x                                  borrowed
    2  hold     x                                  lock for reading until after 4
    3  value    Make::shared1(step())              view
    4  call     #1, #3
 
-reading.cres:218:25  Make::shared1(step())  (simple)
+reading.cres:234:25  Make::shared1(step())  (simple)
    1  value    step()                             view, i64
    2  call     #1
 
-reading.cres:218:39  step()  (simple)
+reading.cres:234:39  step()  (simple)
    1  call
 
-reading.cres:219:8  bool k = same(b.link, Make::shared1(1))  (simple)
+reading.cres:235:8  bool k = same(b.link, Make::shared1(1))  (simple)
    1  value    same(b.link, Make::shared1(1))     view
    2  write    bool k = same(b.link, Make::share… := #1
 
-reading.cres:219:17  same(b.link, Make::shared1(1))
+reading.cres:235:17  same(b.link, Make::shared1(1))
    1  value    b.link                             borrowed
    2  hold     b                                  lock for reading until after 5
    3  hold     b.link                             lock for reading until after 5
    4  value    Make::shared1(1)                   view
    5  call     #1, #4
 
-reading.cres:219:30  Make::shared1(1)  (simple)
+reading.cres:235:30  Make::shared1(1)  (simple)
    1  value    1                                  view, i64
    2  call     #1
 
-reading.cres:220:8  bool l = b.n > 0 && step() > 0  (simple)
+reading.cres:236:8  bool l = b.n > 0 && step() > 0  (simple)
    1  value    b.n > 0 && step() > 0              view
    2  write    bool l = b.n > 0 && step() > 0     := #1
 
-reading.cres:220:17  b.n > 0  (simple)
+reading.cres:236:17  b.n > 0  (simple)
    1  value    b.n                                view, i64
    2  value    0                                  view, i64
    3  call     #1, #2
 
-reading.cres:220:28  step() > 0  (simple)
+reading.cres:236:28  step() > 0  (simple)
    1  value    step()                             view, i64
    2  value    0                                  view, i64
    3  call     #1, #2
 
-reading.cres:220:28  step()  (simple)
+reading.cres:236:28  step()  (simple)
    1  call
 
-reading.cres:221:8  bool m = !(b.item == own1)  (simple)
+reading.cres:237:8  bool m = !(b.item == own1)  (simple)
    1  value    !(b.item == own1)                  view
    2  write    bool m = !(b.item == own1)         := #1
 
-reading.cres:221:19  b.item == own1
+reading.cres:237:19  b.item == own1
    1  value    b.item                             view
    2  hold     b                                  lock for reading until after 4
    3  value    own1                               view
    4  call     #1, #3
 
-reading.cres:222:8  bool n = b.pair == b.pair  (simple)
+reading.cres:238:8  bool n = b.pair == b.pair  (simple)
    1  value    b.pair == b.pair                   view
    2  write    bool n = b.pair == b.pair          := #1
 
-reading.cres:222:17  b.pair == b.pair  (simple)
+reading.cres:238:17  b.pair == b.pair  (simple)
    1  value    b.pair                             view
    2  value    b.pair                             view
    3  call     #1, #2
 
-reading.cres:225:30  return x.n  (simple)
+reading.cres:241:30  return x.n  (simple)
    1  value    x.n                                view, i64
    2  write    return x.n                         := #1
 
-reading.cres:226:23  return x
+reading.cres:242:23  return x
    1  value    x                                  view, f32
    2  convert  #1: f32 to f64
    3  write    return x                           := #1
 
-reading.cres:227:19  return new Item(1)  (simple)
+reading.cres:243:19  return new Item(1)  (simple)
    1  value    new Item(1)                        taken
    2  write    return new Item(1)                 := #1
 
-reading.cres:227:26  new Item(1)  (simple)
+reading.cres:243:26  new Item(1)  (simple)
    1  value    1                                  view, i64
    2  call     #1
 
-reading.cres:228:29  return x  (simple)
+reading.cres:244:29  return x  (simple)
    1  value    x                                  moved
    2  write    return x                           := #1
 
-reading.cres:229:20  throw new Exception("x")  (simple)
+reading.cres:245:20  throw new Exception("x")  (simple)
    1  value    new Exception("x")                 taken
    2  write    throw new Exception("x")           := #1
 
-reading.cres:229:26  new Exception("x")  (simple)
+reading.cres:245:26  new Exception("x")  (simple)
    1  value    "x"                                view
    2  call     #1
 
-reading.cres:231:24  ref Child? y = x as Child  (simple)
+reading.cres:247:24  ref Child? y = x as Child  (simple)
    1  value    x as Child                         view
    2  write    ref Child? y = x as Child          := #1
 
-reading.cres:232:46  return x as Child
+reading.cres:248:46  return x as Child
    1  value    x as Child                         shared or copied
    2  write    return x as Child                  := #1
 
-reading.cres:237:44  base(new Item(k), k)
+reading.cres:253:44  base(new Item(k), k)
    1  value    new Item(k)                        taken
    2  value    k                                  view, i32
    3  convert  #2: i32 to f64
    4  call     #1, #2
 
-reading.cres:237:44  new Item(k)
+reading.cres:253:44  new Item(k)
    1  value    k                                  view, i32
    2  convert  #1: i32 to i64
    3  call     #1

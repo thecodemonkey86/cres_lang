@@ -1,0 +1,54 @@
+// Konformitätstest Kapitel 6 – muss übersetzt werden.
+// Regel: R-6.16, R-6.17
+// Aussage: R-6.16/a
+// Ein Index und ein Bereich hinter ?. gehören zum Rest der Kette (F-34); das Ergebnis ist nullbar.
+package conformance.ch06;
+
+class Item {
+public:
+    i64 n = 4;
+    i64 get() { return n; }
+}
+
+class Box {
+public:
+    i64[] v = [1, 2, 3];
+    string s = "abc";
+    Item[] items = [new Item()];
+    Item?[] opt = [null];
+    i64[]? maybe = null;
+    i64[][] vv = [[1], [2, 3]];
+    Func<i64, i64>[] fs = [own (i64 x) => x + 1];
+}
+
+class U {
+public:
+    static i64 len(Slice<i64> s) { return s.length; }
+    static void fill(mut Slice<i64>? s) { }
+    static i64 drop(own Box? b) { return 0; }
+}
+
+class T {
+public:
+    static const (i64, i64[2])? PAIR = (1, [2, 3]);
+    static const i64? SECOND = T::PAIR?.1[1];
+    void m(Box? p, i64 i) {
+        i64? a = p?.v[1];
+        i64 b = p?.v[i] ?? 0;
+        char? c = p?.s[i];
+        i64? d = p?.items[0].n;
+        i64? e = p?.items[i].get();
+        ref Item? f = p?.items[0];
+        i64? g = p?.opt[0]?.n;
+        i64? h = p?.maybe?.length;
+        i64? j = p?.vv[1][0];
+        i64? k = p?.fs[0](i);
+        Slice<i64>? l = p?.v[1..];
+        i64? n = p?.v[0..i].length;
+        i64? o = p?.v[..2].seq().sum();
+        i64 q = (p?.v[1]) ?? 0;
+        if (p != null) {
+            i64 r = p.v[1] + (p?.v[0] ?? 0);
+        }
+    }
+}

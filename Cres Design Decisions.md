@@ -899,6 +899,13 @@ Decided on 24.12.2026 while planning M65, implemented on 26.12.2026. The questio
 
 - [E] F-33 (decided on 27.12.2026): If `T` stands for `shared C`, the object behind a result `ref T` is a place of its own, as behind a `shared` variable: with `Holder<shared Box> h`, besides `h.get().bump();` and `h.get().n = 5;`, also `f(mut h.get())` for a parameter `mut Box`, `ref mut Box b = mut h.get();` and `ref mut i64 w = mut h.get().n;` are allowed. The slot of the reference stays read-only. `h` is borrowed in the mode of the method, the object is locked as below a variable. Both checkers and all runtimes already behaved this way; only R-5.24 and R-8.19 named results `ref mut T` alone for `ref mut` and for a `mut` argument. Rejected: forbidding the three forms, because `h.get().bump()` changes the same object and the detour through a copy of the reference protects nothing.
 
+## 24q. Index behind `?.`
+
+- [E] F-34 (decided on 27.12.2026): An element and a range behind `?.` belong to the rest of the chain (R-6.16). `p?.v[i]` has type `T?`, `p?.v[a..b]` has type `Slice<T>?`; for `null` neither the index nor the bounds run, and behind them the chain continues as after a field (`p?.items[0].n`). The value before `?.` is fixed before the index runs, and is borrowed for reading until then, like a receiver while its arguments run: an index that changes `p` is an error. Before, the form was always an error (R-6.2), so no program changes its meaning. Rejected: letting `[` end the chain, because `p?.v.at(i)` and `p?.f(i)` are already allowed and the way would otherwise lead through a narrowed variable; a separate form `?[`, because `p?.v[i]` says the same.
+- [E] F-34, a difference from `p.v[f()]`: without `?.` the place is determined only after `f()` (R-8.4), and `f` may change the shared object `p` through another reference. Behind `?.` that is a `BorrowError`. The reason: `p` was checked for `null` before `f()` and has to stay the same. Rejected: reading and checking `p` once more after `f()`, because `f()` could then have run although the result is `null`.
+- [E] F-34, what stays the same: behind `?.` one only reads (R-8.19), `(p?.v)[i]` stays an error, and a nullable element needs a `?.` of its own (`p?.opt[0]?.n`).
+- Open: if a call behind `?.` returns a function value, calling it in the same chain (`g?.f()(5)`) is still an error (R-6.16, R-6.2). Whether it should be allowed is not decided. With an element it works (`g?.fs[0](5)`), and with a field too.
+
 ## 25. Decisions from Chapters 1, 11, 12 and 14
 
 Decided on 21.11.2026; details in “Cres Introduction”, “Cres Packages and Projects”, “Cres Execution Model” and “Cres Conformance Tests”.

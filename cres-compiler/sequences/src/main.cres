@@ -14,6 +14,7 @@ i32 main(string[] args) {
         case "fixed": r.fixed(1, new Item(1)); break;
         case "owned": r.owned(new Item(1), new Item(2), link, watch, "a", "b", 0); break;
         case "held": r.held(b, link, (1, 2), own1); break;
+        case "behind": r.behind(new Box(), b, 0); break;
         case "built": {
             shared i64[] ns = [1];
             r.built(b, [], [1], mut ns, []);

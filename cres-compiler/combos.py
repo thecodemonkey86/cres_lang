@@ -124,6 +124,7 @@ ACCESSES = {
     # M59: die Schritte, die bis dahin fehlten
     "safe":      "Tupelelement über `?.` (`R?.0`, `R` nullbar)",
     "safefield": "Feld über `?.` (`R?.v`, `R` ein nullbares Objekt)",
+    "safeindex": "Element eines Vektors hinter `?.` (`R?.0[0]`, `R` nullbar; F-34)",
     "as":        "Feld hinter `as` (`(R as X)?.v`)",
     "index":     "Element `R[0]` eines Vektors",
     "range":     "Element eines Bereichs `R[0..2][0]`",
@@ -132,7 +133,7 @@ ACCESSES = {
 }
 
 # accesses whose value is nullable (`?.`): reads and bindings use `E?`
-NULLABLE_ACCESS = ("safe", "safefield", "as")
+NULLABLE_ACCESS = ("safe", "safefield", "safeindex", "as")
 
 OPS = {
     "read":        "lesen",
@@ -228,7 +229,7 @@ def excluded(c):
         return "`ref Box b = P;` nennt keine Besitzform (Grammatik) und bindet das Objekt; das prüft `--results`"
     if r == "literal" and a == "self" and e != "vec":
         return "ein Literal eines Grundtyps oder Objekts ist kein Tupel; das Literal als Ziel prüft die Grammatik"
-    if r == "literal" and a in ("safe", "safefield", "as", "shared"):
+    if r == "literal" and a in ("safe", "safefield", "safeindex", "as", "shared"):
         return "ein Literal hat ohne Zieltyp keinen nullbaren Typ, keinen Basistyp und kein `shared`-Element"
     if e == "vec" and a in NULLABLE_ACCESS:
         return "eine nullbare Quelle ist ein Typfehler der Operation (R-6.2), nicht Gegenstand der Tabelle"
@@ -418,6 +419,8 @@ def ttype(c):
         return f"(({E}, i64), i64)"
     if a == "safe":
         return f"({E}, i64)?"
+    if a == "safeindex":
+        return f"({E}[], i64)?"
     if a == "safefield":
         return f"{HOLDER[c['elem']]}?"
     if a == "as":
@@ -479,6 +482,8 @@ def tinit(c, second=False):
     if a in ("index", "range"):
         w = typed(c, (INIT if second else INIT2)[c["elem"]])
         return f"[{v}, {w}]"
+    if a == "safeindex":
+        return f"([{v}, {(INIT if second else INIT2)[c['elem']]}], {21 if second else 20})"
     return f"(new {HOLDER[c['elem']]}({v}), {21 if second else 20})"
 
 
@@ -487,7 +492,7 @@ def place(c, r):
     if a == "as":
         return f"({r} as {DOWN[c['elem']]})?.v"
     return {"self": r, "elem": f"{r}.0", "paren": f"({r}).0", "nested": f"{r}.0.0", "field": f"{r}.0.v",
-            "safe": f"{r}?.0", "safefield": f"{r}?.v", "index": f"{r}[0]", "range": f"{r}[0..2][0]",
+            "safe": f"{r}?.0", "safefield": f"{r}?.v", "safeindex": f"{r}?.0[0]", "index": f"{r}[0]", "range": f"{r}[0..2][0]",
             "choice": f"(U::yes() ? {r} : {r}).0", "shared": f"{r}.0.v"}[a]
 
 
@@ -496,7 +501,7 @@ def sibling(c, r, root_self=None):
     if a == "self":
         return root_self
     return {"elem": f"{r}.1", "paren": f"({r}).1", "nested": f"{r}.0.1", "field": f"{r}.1",
-            "safe": f"{r}?.1", "index": f"{r}[1]", "range": f"{r}[0..2][1]",
+            "safe": f"{r}?.1", "safeindex": f"{r}?.0[1]", "index": f"{r}[1]", "range": f"{r}[0..2][1]",
             "choice": f"(U::yes() ? {r} : {r}).1", "shared": f"{r}.1"}[a]
 
 
