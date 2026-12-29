@@ -574,13 +574,15 @@ jobs:
           PART: ${{ matrix.part }}
         run: python3 -X utf8 cres-compiler/faults.py --run --one "$(( FUZZ_SEED * 3 + ${PART#faults-} ))" --tools forms,alias,combos,shared,choices,operands,aborts,locks,threads,ffi,fuzz,access,cmp --jobs 4 --seeds 1000 --max-time 300 --fault-limit 1200 --report cres-compiler/build/faults/report.json
       # Every night all mutants (28.12.2026), also those listed as equivalent in mutants-equivalent.txt:
-      # one of them that is killed is an error of its entry (STALE). They take only some of the programs
-      # whose code they change, others every night (--seed, by default from the date). --limit counts from
-      # the start of the tool and leaves undecided what still runs then; it is there for a slow machine,
-      # not to be reached
+      # one of them that is killed is an error of its entry (STALE). In the jobs of the code generators they
+      # take only some of the programs whose code they change, others every night (--seed, by default from
+      # the date), and at the end every new or changed test. --limit counts from the start of the tool and
+      # leaves undecided what still runs then; it is there for a slow machine, not to be reached. Only the
+      # tests at the end may stop there: the next night goes on with them
       - name: What killed the mutants in the last run
-        # it comes first in this one: most mutants then need a single check instead of three to seven. Without the
-        # saved results (--fresh forgets the verdicts in them) a run only takes longer
+        # it comes first in this one: most mutants then need a single check instead of three to seven. The files also
+        # say which tests the listed mutants have passed (*.tests.json). Without them a run takes longer and holds
+        # all tests for passed (--fresh forgets only the verdicts)
         if: contains(matrix.part, '-mutants-') && github.event_name != 'push' && github.event_name != 'pull_request'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

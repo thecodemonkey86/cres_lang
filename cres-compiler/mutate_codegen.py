@@ -41,11 +41,16 @@ Two ways to the same verdicts:
       A listed mutant changes the code of many programs and passes them all; of these it takes only the first
       few of every stage (natively out of a third of the programs, for steps this third as a whole; natively
       only a quarter of them takes part in fuzz_lang.py), and every day others (--seed repeats those of
-      another day); with --thorough it takes them all. A mutant that lets the compiler compute for more than
-      30 seconds or take more than 2 GB is killed: it does not end (steps, which also checks the compiler
-      itself: 120 seconds, 6 GB). Some more mutants run along unrecorded: if none of the unlisted ones is
-      killed, the run did not check anything (exit code 2). At --limit the run ends; what is not decided then
-      stays inconclusive (exit code 2 as well).
+      another day); with --thorough it takes them all. After the stages it takes every test that it has not
+      passed yet: so the first run with a new or changed test finds the entries that it makes wrong, and a
+      mutant that is new in the list or whose function has changed takes all tests. What --limit leaves of
+      them is no error; the next run goes on with it (<targets>.tests.json next to the results). Without this
+      file, as in the first run of a working tree, the tests and the functions that have changed since
+      origin/master count as new, with --since those that have changed since another commit.
+      A mutant that lets the compiler compute for more than 30 seconds or take more than 2 GB is killed: it
+      does not end (steps, which also checks the compiler itself: 120 seconds, 6 GB). Some more mutants run
+      along unrecorded: if none of the unlisted ones is killed, the run did not check anything (exit code 2).
+      At --limit the run ends; a mutant that is not decided then stays inconclusive (exit code 2 as well).
   --single  One build per mutant in a copy of the sources (one copy per worker and one build cache for all
       of them, so a mutant only rebuilds what changed). Slow, but independent of the batch run; for
       comparisons and for single mutants. Every run copies the sources and the tests afresh (Review
@@ -69,7 +74,7 @@ Usage (from the repository root, MSVC environment):
   python -X utf8 cres-compiler/mutate_codegen.py --impl vmlower|cgen|placert|placert-cgen|steps --list
   python -X utf8 cres-compiler/mutate_codegen.py --impl vmlower [--jobs 3] [--only REGEX] [--part K/N]
                                                  [--report FILE] [--limit SECONDS] [--seed N] [--thorough]
-                                                 [--retry] [--redo] [--fresh] [--quick]
+                                                 [--since COMMIT] [--retry] [--redo] [--fresh] [--quick]
   python -X utf8 cres-compiler/mutate_codegen.py --impl cgen,placert-cgen     (one batch run for both)
   python -X utf8 cres-compiler/mutate_codegen.py --impl vmlower --single [--max-time SECONDS] [--trust-listed]
 Results go to cres-compiler/build/mutants/<impl>.json (resumable: finished mutants are kept). With --fresh all
@@ -87,6 +92,7 @@ import shutil
 import sys
 import threading
 import time
+import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -208,17 +214,26 @@ def codegen_line_mutants(line):
     return out
 
 
-def mutants(impl):
+def mutants(impl, text=None):
+    """the mutants of a target; "text" is the whole function without them. text: an earlier state of the file; what
+    func_range does not find there has no mutants"""
     t = TARGETS[impl]
-    path = os.path.join(ROOT, t["file"])
-    raw = open(path, encoding="utf-8", newline="").read().split("\n")
+    raw = (batch.read(os.path.join(ROOT, t["file"])) if text is None else text).split("\n")
     lines = [ln[:-1] if ln.endswith("\r") else ln for ln in raw]
     out = []
     for fn in t["funcs"]:
-        rng = mc.func_range(lines, fn, "cres")
+        try:
+            rng = mc.func_range(lines, fn, "cres")
+        except SystemExit:
+            if text is None:
+                raise
+            rng = None
         if not rng:
+            if text is not None:
+                continue
             sys.exit(f"{impl}: function {fn} not found in {t['file']}")
         a, b = rng
+        whole = "\n".join(lines[a:b + 1])
         name = fn.split("(")[0]
         for i in range(a + 1, b):
             seen = {}
@@ -229,7 +244,7 @@ def mutants(impl):
                 k = seen.get(op, 0)
                 seen[op] = k + 1
                 out.append({"id": f"{impl}:{name}:+{i - a}:{op}:{k}", "file": t["file"], "head": a, "line": i,
-                            "old": raw[i], "new": new + cr})
+                            "old": raw[i], "new": new + cr, "text": whole})
     return out
 
 
@@ -563,10 +578,33 @@ def batched(a, impls, every, todo, hints, record, started):
                   started + a.limit if a.limit else None, seed, (os.path.join(HERE, "build", partner + EXE),),
                   {"CRES_CHECK_ACCESS": "1"} if kind == "vmlower" else None,
                   # steps nimmt auch den Compiler selbst als Programm
-                  *((120, 6) if kind == "steps" else (30, 2)), hints)
+                  *((120, 6) if kind == "steps" else (30, 2)), hints, known_tests(a, impls, every))
     b.engine.thorough = a.thorough
     {"cgen": stages_native, "vmlower": stages_cresi, "steps": stages_steps}[kind](a, b)
     return b.finish()
+
+
+def known_tests(a, impls, every):
+    """which tests the listed mutants have passed"""
+    listed = mc.equivalents()
+    out = batch.Known(os.path.join(a.work, "+".join(impls) + ".tests.json"),
+                      {m["id"]: batch.entry_id(m) for m in every if m["id"] in listed}, a.since)
+    if out.base:
+        # die Fälle und die Einträge des Commits, mit dem git vergleicht
+        try:
+            cases = case_tests(out.then("cres-compiler/combos.py"))
+        except Exception as e:
+            print(f"the combos.py of {out.base[:8]} does not run ({e}): no case counts as new", flush=True)
+            cases = case_tests()
+        out.before.update(cases.values())
+        listed = mc.equivalents(out.then("cres-compiler/mutants-equivalent.txt") or "")
+        for x in impls:
+            out.before.update(batch.entry_id(m) for m in mutants(x, out.then(TARGETS[x]["file"]) or "") if m["id"] in listed)
+    by = [os.path.basename(out.path)] if out.file else []
+    if a.since or not by:
+        by += [f"the changes since {out.base[:8]} ({a.since or 'origin/master'})" if out.base else "nothing: neither an earlier run nor git"]
+    print("the tests that the listed mutants still have to take follow from " + " and ".join(by), flush=True)
+    return out
 
 
 def accepted_cases():
@@ -578,15 +616,30 @@ def accepted_cases():
     return ok, {c["id"]: verdicts[c["id"]].get("output", []) for c in ok}
 
 
-def case_programs(b, size, impls):
-    """the accepted cases as programs with size cases each, for every impl of combos.py"""
+def case_tests(text=None):
+    """{id: what batch.Known calls it} for the cases of the main table; text: an earlier combos.py"""
+    m = combos
+    if text is not None:
+        m = types.ModuleType("combos")
+        m.__file__ = combos.__file__
+        exec(compile(text, "combos.py", "exec"), m.__dict__)
+    return {c["id"]: "cres-compiler/combos.py " + batch.digest("\n".join(x for x, _ in m.render(c)).encode())
+            for c in m.all_cases() if not m.excluded(c)}
+
+
+def case_programs(b, stage, size, impls):
+    """the accepted cases as programs with size cases each, for every impl of combos.py. Cases that are open for
+    different listed mutants (batch.Known) stand in different programs: So a new case does not reopen the others"""
     cases, expected = accepted_cases()
-    out = []
-    for k, some in enumerate(combos.chunks(cases, size)):
+    test, groups, out = case_tests(), {}, []
+    for c in cases:
+        groups.setdefault(frozenset(b.known.open(stage, test[c["id"]])), []).append(c)
+    for k, some in enumerate(x for g in groups.values() for x in combos.chunks(g, size)):
         path = os.path.join(b.work, "combos", f"{k:03d}.cres")
         batch.write(path, combos.program(some)[0])
         out += [batch.Program(f"combos/{k:03d}" + (f" ({i})" if len(impls) > 1 else ""), path,
-                              (i, [(combos.short_name(c["id"]), expected[c["id"]]) for c in some])) for i in impls]
+                              (i, [(combos.short_name(c["id"]), expected[c["id"]]) for c in some]), [test[c["id"]] for c in some])
+                for i in impls]
     return out
 
 
@@ -640,7 +693,7 @@ def stages_native(a, b):
     # crescc test führt jeden Test in beiden Modi aus
     both = b.generated("debug", "release")
     b.stage(batch.Stage("tests", batch.test_programs(("runtime",), CHAPTERS), both, b.test, 6, 1 / 3), first=2)
-    programs = case_programs(b, 30, ("native", "release"))
+    programs = case_programs(b, "combos", 30, ("native", "release"))
     ask = {"native": b.generated("debug"), "release": b.generated("release")}
     b.stage(batch.Stage("combos", programs, lambda server, p, numbers: ask[p.data[0]](server, p, numbers), by_cases(b), 3,
                         1 / 3))
@@ -659,7 +712,7 @@ def stages_cresi(a, b):
 
     tests = b.lowered(lambda p: [crescc, "test", "--interp", "-j", "1", b.tree(0, p.data)])
     b.stage(batch.Stage("tests", batch.test_programs(("runtime",), CHAPTERS), tests, interpreted, 10), first=2)
-    b.stage(batch.Stage("combos", case_programs(b, 150, ("cresi",)), b.lowered(lambda p: [cresi, "run", p.path]), by_cases(b), 5))
+    b.stage(batch.Stage("combos", case_programs(b, "combos", 150, ("cresi",)), b.lowered(lambda p: [cresi, "run", p.path]), by_cases(b), 5))
     b.stage(batch.Stage("tests-wide", batch.test_programs(("runtime",), [x for x in WIDE if x not in CHAPTERS]), tests, interpreted, 5))
     debug, release = b.lowered(lambda p: [cresi, "run", p.path]), b.lowered(lambda p: [cresi, "run", "--release", p.path])
 
@@ -705,13 +758,16 @@ def stages_steps(a, b):
     def ask(server, p, numbers):
         return server.examine(("steps", p.data, p.path), numbers, os.path.join(b.work, f"steps_{threading.get_ident()}.txt"))
 
-    cases = [p for p in case_programs(b, 150, ("native",))] \
-        + [batch.Program("combos/" + os.path.basename(p)[:-len(".cres")], p) for p in steps.table_files(b.work)]
+    # die Dateien der übrigen Tabellen schreibt combos.py: neu, wenn sich ihr Text geändert hat
+    tables = [("combos/" + os.path.basename(p)[:-len(".cres")], p, ["cres-compiler/combos.py " + batch.test_id(p).rsplit(" ", 1)[1]])
+              for p in steps.table_files(b.work)]
     bench = os.path.join(ROOT, "bench")
-    files = [(p.name, p.path) for p in batch.test_programs(("runtime",)) + cases + [batch.Program("sequences", steps.SEQUENCES)]] \
-        + [("bench/" + f, os.path.join(bench, f)) for f in sorted(os.listdir(bench)) if re.match(r"b\d+_.*\.cres$", f)]
-    trees = [("crescc", HERE), ("cresi", os.path.join(HERE, "interp"))]
-    b.stage(batch.Stage("steps", [batch.Program(f"{name} ({mode})", path, mode) for name, path in trees + files
+    files = [(p.name, p.path, p.tests) for p in batch.test_programs(("runtime",)) + case_programs(b, "steps", 150, ("native",))] \
+        + tables + [("sequences", steps.SEQUENCES, [batch.test_id(steps.SEQUENCES)])] \
+        + [("bench/" + f, os.path.join(bench, f), [batch.test_id(os.path.join(bench, f))])
+           for f in sorted(os.listdir(bench)) if re.match(r"b\d+_.*\.cres$", f)]
+    trees = [("crescc", HERE, []), ("cresi", os.path.join(HERE, "interp"), [])]
+    b.stage(batch.Stage("steps", [batch.Program(f"{name} ({mode})", path, mode, tests) for name, path, tests in trees + files
                                   for mode in ("debug", "release")], ask, by_code, share=1 / 3), first=4, group=8)
 
     def checked(n, p):
@@ -721,7 +777,7 @@ def stages_steps(a, b):
             return None
         return {"exit": code, "example": [x.strip() for x in out.strip().splitlines()][:2]}
 
-    b.stage(batch.Stage("check", [batch.Program(name, path) for name, path in trees],
+    b.stage(batch.Stage("check", [batch.Program(name, path) for name, path, _ in trees],
                         lambda server, p, numbers: server.examine(("check", p.path), numbers), checked), first=2, group=8)
 
 
@@ -763,8 +819,7 @@ class Results:
 
     def record(self, i, r):
         self.results[i] = dict(r, new=self.text[i]["new"], old=self.text[i]["old"].strip())
-        with open(self.file, "w", encoding="utf-8") as f:
-            json.dump({**self.hints, **self.results}, f, indent=1, ensure_ascii=False)
+        batch.save(self.file, {**self.hints, **self.results})
         print(f"[{sum(1 for x in self.ms if x['id'] in self.results)}/{len(self.ms)}] {i}: {r['status']}"
               + (f" ({r['by']})" if r.get("by") else "") + (f" {r['secs']} s" if "secs" in r else ""), flush=True)
 
@@ -831,6 +886,8 @@ def main():
                     help="--single: do not run mutants listed with a reason in mutants-equivalent.txt (no STALE check for them)")
     ap.add_argument("--seed", type=int, help="choice of the programs for the listed mutants (default: another one every day)")
     ap.add_argument("--thorough", action="store_true", help="the listed mutants take all programs like the others (slow)")
+    ap.add_argument("--since", metavar="COMMIT", help="the listed mutants take all tests that have changed since this commit, "
+                    "and those whose function has changed since then take all tests")
     ap.add_argument("--compare", metavar="FILE", help="compare the verdicts with those in this result file (or folder of them)")
     a = ap.parse_args()
     impls = a.impl.split(",")

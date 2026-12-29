@@ -23,9 +23,7 @@ Two ways to the same verdicts:
   the batch run (mutate_batch.py)  One build contains all mutants, and one process checks a program for all of
       them. Where a mutant changes the messages, the C code or what the checker notes for the interpreter, the
       checks above decide for this one program, with the mutant alone in a process of its own; the unchanged
-      compiler must pass them. A listed mutant takes only a quarter of the runtime tests, and of those whose
-      code it changes the first few, every day others (--seed repeats those of another day); with --thorough
-      it takes them all. A mutant that lets the compiler compute for more than 10 seconds or take more
+      compiler must pass them. A mutant that lets the compiler compute for more than 10 seconds or take more
       than 1 GB is killed: it does not end. Some more mutants run along unrecorded: if none of the unlisted
       ones is killed, the run did not check anything (exit code 2). At --limit the run ends; what is not
       decided then stays inconclusive (exit code 2 as well).
@@ -40,7 +38,7 @@ logic (&& <-> ||), drop-err (remove the statement that reports the error).
 Usage (from the repository root, MSVC environment for crescc):
   python -X utf8 cres-compiler/mutate_checker.py --list [--impl cresc]
   python -X utf8 cres-compiler/mutate_checker.py --impl cresc [--jobs 3] [--only REGEX] [--part K/N]
-  python -X utf8 cres-compiler/mutate_checker.py --impl crescc --report FILE [--limit SECONDS] [--seed N] [--thorough]
+  python -X utf8 cres-compiler/mutate_checker.py --impl crescc --report FILE [--limit SECONDS]
   python -X utf8 cres-compiler/mutate_checker.py --impl crescc --single [--max-time SECONDS]
 Results go to cres-compiler/build/mutants/<impl>.json (resumable: finished mutants are kept). With --fresh all
 run again; the program that killed a mutant last time then comes first. --compare FILE compares the verdicts with
@@ -239,14 +237,16 @@ def mutants(impl):
     return out
 
 
-def equivalents():
+def equivalents(text=None):
+    """{id: reason} of the listed mutants; text: an earlier mutants-equivalent.txt"""
     eq = {}
-    if os.path.exists(EQUIV_FILE):
-        for ln in open(EQUIV_FILE, encoding="utf-8"):
-            ln = ln.strip()
-            if ln and not ln.startswith("#"):
-                mid, _, why = ln.partition("#")
-                eq[mid.strip()] = why.strip()
+    if text is None and os.path.exists(EQUIV_FILE):
+        text = batch.read(EQUIV_FILE)
+    for ln in (text or "").splitlines():
+        ln = ln.strip()
+        if ln and not ln.startswith("#"):
+            mid, _, why = ln.partition("#")
+            eq[mid.strip()] = why.strip()
     return eq
 
 
@@ -508,11 +508,8 @@ def single(a, todo, record, started):
 
 def batched(a, every, todo, hints, record, started):
     """the batch run: all mutants in one compiler; an error text if it cannot have checked anything"""
-    seed = int(time.time() // 86400) if a.seed is None else a.seed
-    print(f"--seed {seed}: the runtime tests of this run for the listed mutants", flush=True)
     b = batch.Run(a.impl, every, todo, equivalents(), os.path.join(a.work, a.impl + "_batch"), a.jobs, record,
-                  started + a.limit if a.limit else None, seed, hints=hints)
-    b.engine.thorough = a.thorough
+                  started + a.limit if a.limit else None, hints=hints)
     # gemischt: Schon die ersten Dateien zeigen die meisten Mutanten
     cases = [c for c in combos.all_cases() if not combos.excluded(c)]
     random.Random(0).shuffle(cases)
@@ -545,8 +542,10 @@ def batched(a, every, todo, hints, record, started):
     if b.engine.alive:
         # was die Prüfung für die Ausführung vermerkt: für cresc sein Interpreter, für crescc der native Code
         ask = b.checked(("notes",)) if a.impl == "cresc" else b.checked(("code", "debug"), ("code", "release"))
-        b.stage(batch.Stage("tests" if a.impl == "cresc" else "runtime",
-                            batch.test_programs(("runtime",), RUNTIME_CHAPTERS), ask, b.test, 6, 1 / 4))
+        # gemischt, denn jedes Kapitel zeigt andere Mutanten
+        programs = batch.test_programs(("runtime",), RUNTIME_CHAPTERS)
+        random.Random(0).shuffle(programs)
+        b.stage(batch.Stage("tests" if a.impl == "cresc" else "runtime", programs, ask, b.test))
     return b.finish()
 
 
@@ -564,8 +563,6 @@ def main():
     ap.add_argument("--single", action="store_true", help="build every mutant on its own (slow)")
     ap.add_argument("--max-time", type=float, default=0, help="--single: start no further mutant after this many seconds, counted from the start with the baseline")
     ap.add_argument("--limit", type=float, default=0, help="end the batch run after this many seconds; what is not decided then stays inconclusive")
-    ap.add_argument("--seed", type=int, help="choice of the runtime tests for the listed mutants (default: another one every day)")
-    ap.add_argument("--thorough", action="store_true", help="the listed mutants take all runtime tests like the others (slow)")
     ap.add_argument("--compare", metavar="FILE", help="compare the verdicts with those in this result file (or folder of them)")
     a = ap.parse_args()
 
@@ -606,8 +603,7 @@ def main():
     def record(i, r):
         with lock:
             results[i] = dict(r, new=text[i]["new"], old=text[i]["old"].strip())
-            with open(result_file, "w", encoding="utf-8") as f:
-                json.dump({**hints, **results}, f, indent=1, ensure_ascii=False)
+            batch.save(result_file, {**hints, **results})
             print(f"[{sum(1 for x in ms if x['id'] in results)}/{len(ms)}] {i}: {r['status']}"
                   + (f" ({r.get('by')})" if r.get("by") else ""), flush=True)
 

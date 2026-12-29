@@ -11,6 +11,7 @@ only ever reach the copy of the sources that this file makes.
 """
 
 import collections
+import hashlib
 import json
 import math
 import os
@@ -49,6 +50,18 @@ def write(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="") as f:
         f.write(text)
+
+
+def save(path, data, indent=1):
+    """writes a result file. A run that somebody ends meanwhile leaves the old file, never half of the new one: the CI
+    hands these files on from night to night"""
+    text = json.dumps(data, indent=indent, ensure_ascii=False)
+    write(path + ".new", text)
+    try:
+        os.replace(path + ".new", path)
+    except PermissionError:
+        # Windows, wenn ein anderes Programm die Datei gerade liest
+        write(path, text)
 
 
 def part(name):
@@ -650,12 +663,97 @@ class Folders:
         return os.path.join(self.of(n), name + EXE)
 
 
+def digest(data):
+    return hashlib.sha256(data).hexdigest()[:12]
+
+
+def test_id(path):
+    """what Known calls the test in this file or directory: where it is and a hash of what is in it (line endings do
+    not count)"""
+    text = b""
+    for f in [path] if os.path.isfile(path) else sorted(os.path.join(d, x) for d, _, files in os.walk(path) for x in files):
+        with open(f, "rb") as r:
+            text += os.path.relpath(f, path).encode() + b"\0" + r.read().replace(b"\r\n", b"\n") + b"\0"
+    return os.path.relpath(path, ROOT).replace(os.sep, "/") + " " + digest(text)
+
+
+def entry_id(mutant):
+    """what Known calls a listed mutant: its change and the text of its function determine it"""
+    return "entry " + digest("\n".join((mutant["id"], mutant["new"].strip(), mutant["text"])).encode())
+
+
+class Known:
+    """which tests the listed mutants have passed, in the stages where they take only some of the programs. An entry of
+    mutants-equivalent.txt becomes wrong above all by a new or changed test or by a change of its function. So after its
+    stages a run lets every listed mutant take the tests that it has not passed yet (Run.finish). What is still open
+    then, the file path keeps for the next run:
+      {stage: {"entries": the listed mutants, "tests": {test: the mutants that it is open for}}}
+    For a stage that is not in the file, git decides: open is what has changed after the last commit that HEAD shares with
+    origin/master. With since, what has changed after this commit is open as well"""
+
+    def __init__(self, path, entries, since=None):
+        # entries: {eingetragener Mutant: was entry_id ihn nennt}
+        self.path, self.entries, self.since, self.all = path, entries, since, set(entries.values())
+        self.file, self.now, self.fresh = {}, {}, {}
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as f:
+                self.file = json.load(f)
+        self.base = (self.git("merge-base", "HEAD", since or "origin/master") or "").strip()
+        if since and not self.base:
+            raise Problem(f"--since: git knows no commit {since}")
+        # was sich seit diesem Commit geändert hat: Dateien mit ihren Ordnern. before: was es damals gab, ohne selbst
+        # eine Datei zu sein, also die Fälle von combos.py und die Einträge ("entry"); das trägt das Werkzeug ein
+        self.changed, self.before = set(), set()
+        if self.base:
+            files = self.git("diff", "--name-only", self.base) + self.git("ls-files", "--others", "--exclude-standard")
+            self.changed = {x[:k] for x in files.splitlines() for k in range(len(x) + 1) if x[k:k + 1] in ("", "/")} | {"entry"}
+
+    @staticmethod
+    def git(*args):
+        p = subprocess.run(["git", "-c", "core.quotePath=off", *args], cwd=ROOT, capture_output=True, encoding="utf-8",
+                           errors="replace", stdin=subprocess.DEVNULL)
+        return p.stdout if p.returncode == 0 else None
+
+    def then(self, name):
+        """the text of a file in the commit that decides what has changed; None without one"""
+        return self.git("show", f"{self.base}:{name}") if self.base else None
+
+    def new(self, x):
+        """whether git says that x has changed; x: "FILE HASH" (test_id) or "entry HASH" (entry_id)"""
+        return x not in self.before and x.rsplit(" ", 1)[0] in self.changed
+
+    def open(self, stage, test):
+        """the listed mutants (entry_id) that have not passed this test in this stage"""
+        tests = self.now.setdefault(stage, {})
+        if test not in tests:
+            past, ask = self.file.get(stage), bool(self.since) or stage not in self.file
+            if stage not in self.fresh:
+                self.fresh[stage] = {x for x in self.all if past and x not in past["entries"] or ask and self.new(x)}
+            if past and test not in past["tests"] or ask and self.new(test):
+                tests[test] = self.all
+            else:
+                tests[test] = self.fresh[stage] | (self.all.intersection(past["tests"][test]) if past else set())
+        return tests[test]
+
+    def note(self, stage, programs, passed):
+        """after a stage; passed: (program, listed mutant) for all that they have passed in this run. A test that is in
+        several programs (debug and release) stays open until the mutant has passed all of them"""
+        left = {}
+        for p in programs:
+            for x in p.tests:
+                left.setdefault(x, set()).update(e for e in self.open(stage, x) if (p.name, e) not in passed)
+        self.now[stage] = left
+        self.file[stage] = {"entries": sorted(self.all), "tests": {x: sorted(left[x]) for x in sorted(left)}}
+        save(self.path, self.file, 0)
+
+
 class Program:
     """a program that the mutants go through. name: how the results call it; path: what the batch run checks;
-    data: what the old check needs"""
+    data: what the old check needs; tests: what Known calls the tests in it (none: the sources of the compiler, random
+    programs)"""
 
-    def __init__(self, name, path, data=None):
-        self.name, self.path, self.data = name, path, data
+    def __init__(self, name, path, data=None, tests=()):
+        self.name, self.path, self.data, self.tests = name, path, data, tests
         # ein Anhalt für die Dauer, solange keine Prüfung gemessen ist (Engine.run)
         self.size = os.path.getsize(path) if os.path.isfile(path) else sum(
             os.path.getsize(os.path.join(d, f)) for d, _, files in os.walk(path) for f in files if f.endswith(".cres"))
@@ -690,6 +788,8 @@ class Engine:
         self.kills = collections.Counter()
         self.seconds = {}          # (Stufe, Programm): so lange hat die letzte Prüfung gebraucht
         self.failing = {}          # (Stufe, Programm): was auch ohne Mutant scheitert
+        self.passed = set()        # (Stufe, Programm, eingetragener Mutant): was er bestanden hat
+        self.verdicts = collections.defaultdict(dict)     # je Stufe: {derselbe Code: sein Ergebnis} (key)
         self.unsure = {}           # Mutanten mit einer Prüfung ohne Ergebnis: ihre Meldung
         self.changed = collections.Counter()
         self.tried = collections.Counter()
@@ -706,31 +806,34 @@ class Engine:
         self.late = self.late or bool(self.deadline and time.time() > self.deadline)
         return self.late
 
-    def run(self, stage, first=0, group=40):
+    def run(self, stage, first=0, group=40, due=None):
         """the living mutants through the programs of the stage. first: so many programs in groups of mutants, one
-        group per request; there most of them end, and every one that lets the compiler crash starts it again"""
-        programs, started = list(stage.programs), time.time()
+        group per request; there most of them end, and every one that lets the compiler crash starts it again. due:
+        {name of a program: the listed mutants that take it}; nothing else is done then"""
+        programs, started = [p for p in stage.programs if due is None or p.name in due], time.time()
         # eingetragene Mutanten nehmen einen Teil der Programme oder die ersten, bei denen sie etwas ändern: jede
         # Nacht andere, bei demselben --seed dieselben
         chance = random.Random(f"{self.seed} {stage.name}")
-        most = math.inf if stage.sample is None or self.thorough else stage.sample
+        whole = self.thorough or due is not None
+        most = math.inf if stage.sample is None or whole else stage.sample
         if stage.sample is not None:
             # gemischt, denn jedes Kapitel zeigt andere Mutanten; die wenigen sehr großen zuletzt, wenn nur noch
             # wenige Mutanten leben (l05_int_tables in Kapitel 4: 100 kB, cl braucht dafür 2 GB)
             chance.shuffle(programs)
             large = 10 * statistics.median(p.size for p in programs)
             programs.sort(key=lambda p: p.size > large)
-        some = set(programs if stage.share == 1 or self.thorough
+        some = set(programs if stage.share == 1 or whole
                    else chance.sample(programs, math.ceil(len(programs) * stage.share)))
         out = set() if most >= 1 else set(chance.sample(sorted(self.listed), int(len(self.listed) * (1 - most))))
         numbers = list(self.alive)
         parts = max(1, len(numbers) // group)
-        asks = [(p, numbers[k::parts]) for p in programs[:first] for k in range(parts)] + [(p, None) for p in programs[first:]]
+        asks = [(p, numbers[k::parts]) for p in programs[:first] for k in range(parts)] \
+            + [(p, None if due is None else due[p.name]) for p in programs[first:]]
         every, told = len(asks), [started]
-        busy, running, verdicts, errors = collections.Counter(), set(), {}, []
+        busy, running, verdicts, errors = collections.Counter(), set(), self.verdicts[stage.name], []
         # je Mutant: [(Programm, was anders ist)]; zuerst, was ihn letztes Mal getötet hat
         names = {p.name: p for p in programs}
-        suspects = {n: [(names[self.hints[n]], AGAIN)] for n in self.alive if self.hints.get(n) in names}
+        suspects = {n: [(names[self.hints[n]], AGAIN)] for n in self.alive if self.hints.get(n) in names and due is None}
         seen, tries = collections.Counter(), collections.Counter()
         active = [0]
 
@@ -818,6 +921,7 @@ class Engine:
                                     self.changed[n] += 1
                                     seen[n] += 1
                                     suspects.setdefault(n, []).append((job[0], what))
+                            self.passed.update((stage.name, job[0].name, n) for n in job[1] if n in self.listed and n not in found)
                     else:
                         self.decide(stage, *job, verdicts)
                 except Exception as e:
@@ -899,19 +1003,23 @@ class Engine:
                 self.kills.update(both)
                 del self.alive[n]
             self.record(n, dict({"status": "killed", "by": stage.name, "program": program.name}, **r, what=what[:200]))
+        elif n in self.listed and not self.failing.get((stage.name, program.name)):
+            with self.lock:
+                self.passed.add((stage.name, program.name, n))
 
 
 class Run:
     """one batch run: the compiler with the chosen mutants, a folder per mutant, a server per worker.
     record(id, result) gets every decided mutant. partner: other programs that belong into each folder; hints: the
-    program that killed a mutant last time (killers), which comes first"""
+    program that killed a mutant last time (killers), which comes first; known: the tests that the listed mutants have
+    passed (Known), if there are stages where they take only some"""
 
     # so lange darf ein Programm oder ein Test laufen, auch wenn er nur wartet; länger, wenn er schon ohne Mutant
     # lange braucht (limited)
     PATIENCE = 150
 
     def __init__(self, program, every, todo, listed, base, jobs, record, deadline=None, seed=0, partner=(), env=None,
-                 seconds=10, gigabytes=1, hints=None):
+                 seconds=10, gigabytes=1, hints=None, known=None):
         # Ein Mutant, der den Compiler länger rechnen lässt oder mehr Speicher nimmt, gilt als endlos (Weiche:
         # switch.c, mutants.rs)
         no_dumps()
@@ -948,6 +1056,9 @@ class Run:
                              [Server([self.all.exe, "mutants", STD], self.env, 2 * self.PATIENCE) for _ in range(max(1, jobs))],
                              self.decided, deadline, seed)
         self.engine.hints = {n: hints[i]["program"] for n, i in self.all.by_number.items() if i in (hints or {})}
+        # known: dazu die Nummern der Einträge und die Stufen, in denen sie nur einen Teil der Programme nehmen
+        self.known, self.again = known, []
+        self.entry = {n: known.entries[i] for n, i in self.all.by_number.items() if i in known.entries} if known else {}
 
     def decided(self, n, result):
         i = self.all.by_number[n]
@@ -958,22 +1069,54 @@ class Run:
 
     def stage(self, stage, first=0, group=40):
         if self.engine.alive and stage.programs and not self.engine.expired():
-            t, before = time.time(), len(self.engine.alive)
-            self.engine.times.clear()
-            self.engine.confirmed = 0
-            self.engine.run(stage, first, group)
-            print(f"{stage.name}: {len(stage.programs)} programs for {before} mutants in {time.time() - t:.0f} s, "
-                  f"{len(self.engine.alive)} left (all workers: {self.engine.times['ask']:.0f} s for the batch run, "
-                  f"{self.engine.times['confirm']:.0f} s for {self.engine.confirmed} checks)", flush=True)
+            self.through(stage, first, group)
+            if self.known and (stage.sample is not None or stage.share < 1) and any(p.tests for p in stage.programs):
+                self.again.append(stage)
+                self.note(stage)
+
+    def through(self, stage, first=0, group=40, due=None):
+        t = time.time()
+        self.engine.times.clear()
+        self.engine.confirmed = 0
+        mutants = self.engine.alive if due is None else set().union(*due.values())
+        text = f"{stage.name}: {len(stage.programs)} programs" if due is None else f"{stage.name}, not passed yet: {len(due)} programs"
+        text += f" for {len(mutants)} {'' if due is None else 'listed '}mutants in "
+        self.engine.run(stage, first, group, due)
+        print(f"{text}{time.time() - t:.0f} s, {sum(n in self.engine.alive for n in mutants)} left (all workers: "
+              f"{self.engine.times['ask']:.0f} s for the batch run, {self.engine.times['confirm']:.0f} s for "
+              f"{self.engine.confirmed} checks)", flush=True)
+
+    def note(self, stage):
+        self.known.note(stage.name, stage.programs, {(p, self.entry[n]) for s, p, n in self.engine.passed if s == stage.name})
+
+    def due(self, stage):
+        """{name of a program: the living listed mutants that have not passed it}"""
+        out = {}
+        for p in stage.programs:
+            left = set().union(*(self.known.open(stage.name, x) for x in p.tests))
+            mine = [n for n, e in self.entry.items()
+                    if e in left and n in self.engine.alive and (stage.name, p.name, n) not in self.engine.passed]
+            if mine:
+                out[p.name] = mine
+        return out
 
     def finish(self):
-        """records what is left; an error text if the run cannot have checked anything or leaves mutants undecided:
-        without it nobody would notice a gap that stays there every night"""
+        """lets the listed mutants take the tests that they have not passed yet, records what is left; an error text if the
+        run cannot have checked anything or leaves mutants undecided: without it nobody would notice a gap that stays
+        there every night. What --limit leaves of those tests is no error: the next run goes on with it"""
+        late = self.engine.late
+        for stage in self.again:
+            if (due := self.due(stage)) and not self.engine.expired():
+                self.through(stage, due=due)
+                self.note(stage)
+            if due := self.due(stage):
+                print(f"{stage.name}: {len(set().union(*due.values()))} listed mutants still have to take {len(due)} programs; the "
+                      "next run goes on with them", flush=True)
         for s in self.engine.servers:
             s.stop()
         open_ = []
         for n in list(self.engine.alive):
-            why = "--limit" if self.engine.late else self.engine.unsure.get(n)
+            why = "--limit" if late else self.engine.unsure.get(n)
             if why:
                 # was ihn letztes Mal getötet hat, bleibt für den nächsten Lauf stehen
                 again = {"program": self.engine.hints[n]} if n in self.engine.hints else {}
@@ -983,7 +1126,7 @@ class Run:
                 self.decided(n, {"status": "survived", "changed": self.engine.changed[n], "tried": self.engine.tried[n]})
         if self.engine.failing_programs():
             return "programs that fail without a mutant: " + ", ".join(self.engine.failing_programs()[:5])
-        if self.plain >= 5 and not self.killed and not self.engine.late:
+        if self.plain >= 5 and not self.killed and not late:
             return f"none of {self.plain} mutants that are not listed was killed: the run does not notice anything"
         return f"{len(open_)} mutants are undecided ({open_[0]})" if open_ and not self.partly else None
 
@@ -1132,7 +1275,7 @@ def test_programs(kinds, chapters=None):
             for x in sorted(os.listdir(d)):
                 path = os.path.join(d, x)
                 if x.endswith(".cres") or os.path.isfile(os.path.join(path, "cres.yaml")):
-                    out.append(Program(f"{ch}/{kind}/{x}", path, (ch, kind, x)))
+                    out.append(Program(f"{ch}/{kind}/{x}", path, (ch, kind, x), [test_id(path)]))
     return out
 
 
