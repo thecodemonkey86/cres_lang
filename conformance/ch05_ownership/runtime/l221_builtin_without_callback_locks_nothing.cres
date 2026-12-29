@@ -1,8 +1,9 @@
 // Konformitätstest Kapitel 5 – Laufzeit.
 // Regel: R-5.17, R-5.9
+// Aussage: R-5.17/r
 // Erwartet: Ausgabe "a,b,c\nx,y 2"; Exit-Code 0
-// Eine eingebaute Methode, die nichts aufruft, sperrt ihre Argumente nicht: Sie nimmt auch einen Vektor
-// aus dem Objekt, das die laufende mut-Methode gerade veränderbar hält.
+// Eine eingebaute Methode, die nichts aufruft, sperrt einen ganzen Vektor als Argument nicht: Sie nimmt auch
+// einen aus dem Objekt, das die laufende mut-Methode gerade veränderbar hält (ein Bereich sperrt, l224).
 class Pack {
 public:
     string[] parts = ["a", "b"];
