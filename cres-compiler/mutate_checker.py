@@ -66,6 +66,8 @@ TARGETS = {
                   "shares", "shares_write", "shares_expr", "push_loan",
                   # R-5.23: woher der Borrow kommt, den eine Methode zurückgibt
                   "borrow_source", "maybe_shared", "note_source", "copied_element",
+                  # F-35: welche Auswahl einen Zweig hat, der nicht geteilt ist
+                  "note_arms", "has_own_arm",
                   # was ein abgeleiteter Typ enthalten darf (R-4.40, R-4.45, R-4.51)
                   "no_value", "slice_stored",
                   # welcher Parameter den Wert behält (R-5.3, V-9, R-10.16)
@@ -100,7 +102,8 @@ TARGETS = {
                   "builtinMut", "sharedPart",
                   "assigned", "noteLoss", "leave", "leaveThrough", "finallyBlock", "afterFinally", "updatedType",
                   "capturedMove", "andOr", "tupleTargets",
-                  "joinChainExits", "leaveChain", "inlineCapture", "sourceSignal"],
+                  "joinChainExits", "leaveChain", "inlineCapture", "sourceSignal",
+                  "noteArms", "ownArm", "hasOwnArm"],
         # M59: die Form selbst (weitere Dateien desselben Programms)
         "more": [{"file": "cres-compiler/front/src/compiler/sema/AccessPath.cres",
                   "funcs": ["placeRoot", "namedRoot", "placeLength", "topFrom", "placeUpTo", "startPlace",

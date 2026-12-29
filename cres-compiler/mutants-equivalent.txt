@@ -121,6 +121,7 @@ crescc:indexStep:+1:bool-flip:0  # L
 crescc:readBase:+14:bool-flip:0  # M
 crescc:readBase:+30:bool-flip:0  # M
 crescc:readBase:+32:relop:1  # M
+crescc:noteArms:+1:relop:1  # wie F (c): Knoten 0 ist die Einheit selbst, keine Auswahl
 crescc:topFrom:+1:relop:0  # I: ein as als erster Schritt; pathInto probt es nicht, und die anderen Abfragen fragen Schritte hinter ihm
 
 # ---- M58: Mutanten von VmLower (mutate_codegen.py --impl vmlower) ----
@@ -189,7 +190,13 @@ placert:rangeRoots:+2:logic:0  # V3
 # V19: refersIn sagt öfter "ja" (Zweig ohne Verweis, lokale shared-Variable). Danach merkt pathRefs trotzdem nur
 #      die wirklichen Verweise vor, und holdAll sperrt ohne Verweise nichts (V16); sonst entfällt nur ein schneller
 #      Weg (V1).
+# V20: ownArm sagt öfter "ja" (Zweig vom Typ shared T, oder null). Dann hält und sperrt jeder Zweig für sich, statt dass
+#      die Auswahl als Ganzes der Verweis ist. Gewählt wird nur ein Zweig, und gehalten und gesperrt ist in beiden
+#      Fällen das Objekt, auf das er verweist.
 placert:isPathRef:+8:relop:5  # V18
+placert:keepRef:+11:bool-flip:0  # V9: auch außerhalb einer Auswahl; dort ist die geteilte Wurzel gesperrt
+placert:keepRef:+11:logic:0  # V9: auch bei einer eigenen Wurzel; dort schließt die Prüfung die Änderung aus
+placert:ownArm:+1:logic:0  # V20
 placert:refersIn:+2:logic:1  # V19
 
 # ---- M58: Mutanten von CGen (mutate_codegen.py --impl cgen) ----
@@ -222,6 +229,11 @@ placert-cgen:runsCode:+13:return-flip:0  # V1 (wie placert)
 placert-cgen:rangeRoots:+2:logic:0  # V3 (wie placert)
 placert-cgen:isPathRef:+8:relop:5  # V18 (wie placert)
 placert-cgen:refersIn:+2:logic:1  # V19 (wie placert); eine Sperre ohne Verweise ist nativ nur eine Marke
+# Die folgenden drei (28.12.2026) sind für cresi geprüft wie oben, nativ kürzer: alle drei gegen 93 Tests des Kapitels 5
+# mit Auswahlen und geteilten Verweisen, ownArm auch gegen die 648 Tests der Kapitel 4 bis 10 und 12.
+placert-cgen:keepRef:+11:bool-flip:0  # V9 (wie placert)
+placert-cgen:keepRef:+11:logic:0  # V9 (wie placert)
+placert-cgen:ownArm:+1:logic:0  # V20 (wie placert)
 
 # O: Ausgänge des Konstruktors (ctorReturn, ctor_return, R-7.7). Im Vorlauf einer Schleife (quiet)
 #    vermerkt, hat ein return dieselbe Stelle und dieselben offenen Felder wie im eigentlichen
@@ -349,8 +361,8 @@ steps:lentAt:+5:relop:0  # T0
 steps:maybeRef:+13:relop:1  # T0
 steps:maybeRef:+2:relop:1  # T0
 steps:maybeRef:+5:relop:1  # T0
-steps:operand:+11:relop:0  # T0
-steps:operand:+6:relop:0  # T0
+steps:operand:+13:relop:0  # T0
+steps:operand:+8:relop:0  # T0
 steps:ownsTy:+2:relop:1  # T0
 steps:ownsTy:+5:relop:3  # T0
 steps:partSteps:+5:bool-flip:0  # T3: Eine Zahl oder ein Text wird nie übergeben (ownsTy)

@@ -332,7 +332,8 @@ jobs:
       matrix:
         part: [programs, mutants, mutants-asan, server, server-asan, variants-cresi-rename, variants-cresi-order, variants-cresi-fmt, variants-cresc-rename, variants-cresc-order, variants-cresc-fmt, combos, operands, locks, alias, forms, threads, world, ffi, debugger, steps]
         include:
-          - { part: locks, limit: 60 }
+          - { part: combos, limit: 50 }
+          - { part: locks, limit: 75 }
           - { part: operands, limit: 60 }
           - { part: steps, limit: 75 }
           # the mutants of the checkers and of the code generators and the catalogue of old faults run
@@ -425,7 +426,7 @@ jobs:
         run: python3 -X utf8 cres-compiler/combos.py --noop-shared --jobs 4 --impls cresc,crescc,cresi
       - name: Loans of values that are not a place (Chapter 5, 4.2; cresc, crescc, cresi and natively in both modes)
         # where the value comes from x its type x what uses it x what is changed meanwhile: verdict,
-        # rule and output against a model of two questions (6174 cases)
+        # rule and output against a model of two questions (10997 cases)
         if: matrix.part == 'combos'
         env:
           CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
@@ -475,7 +476,7 @@ jobs:
       - name: Locks of values in shared objects (Chapter 5; cresc, cresi and natively in both modes)
         # the same uses with a value inside a shared object that a second holder changes meanwhile:
         # BorrowError or the value from before the change; and what the index of a place may do itself
-        # (lw/...), one run per case (3664 cases); a part of its own, because it takes as long as all
+        # (lw/...), one run per case (9195 cases); a part of its own, because it takes as long as all
         # other tables together
         if: matrix.part == 'locks'
         env:

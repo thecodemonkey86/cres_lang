@@ -72,10 +72,13 @@ public:
     string sel = "";
     i64 selAt = 0;
     i32 want = 0;
-    // SHARED: so viele Schritte von oben; probeStop: nach dem ersten Treffer; sharedAbove: Treffer
+    // SHARED: so viele Schritte von oben; probeStop: nach dem ersten Treffer; sharedAbove: Treffer;
+    // heldAbove (mit EVERY): ein Treffer, den ein Verweis hält, also keine Auswahl mit einem eigenen
+    // Zweig (F-35, Checker.hasOwnArm)
     i64 probeTop = 0;
     bool probeStop = false;
     bool sharedAbove = false;
+    bool heldAbove = false;
     // ROOT: Typ des Ergebnisses des Aufrufs an der Wurzel; sein Text für Meldungen
     i64 rootTy = -1;
     string rootText = "";

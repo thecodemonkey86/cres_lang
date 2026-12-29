@@ -1296,7 +1296,26 @@ impl Interp {
         yes
     }
 
-    /// Verweis mit shared-Typ auf einem Pfad, der keine Variable ist (Feld, Element, Ergebnis, Auswahl).
+    /// Hat die Auswahl `e` (auch hinter `as`) einen Zweig, der nicht geteilt ist? Ihr Typ ist trotzdem
+    /// `shared T`, sobald ein Zweig es ist (R-8.9); ihr Wert kann aber ein eigenes Objekt sein, das
+    /// niemand zählt. Dann hält und sperrt jeder Zweig für sich, was auf seinem Pfad liegt.
+    fn has_own_arm(&self, e: &ast::Expr) -> bool {
+        let own = |x: &ast::Expr| {
+            let mut x = x;
+            while let E::Paren(y) = &x.kind {
+                x = y;
+            }
+            self.has_own_arm(x) || !self.is_null_lit(x) && !self.expr_info(x).ty().is_some_and(is_shared_ty)
+        };
+        match &e.kind {
+            E::Paren(x) | E::As { expr: x, .. } => self.has_own_arm(x),
+            E::Conditional { then: a, otherwise: b, .. } | E::Coalesce { left: a, right: b } => own(a) || own(b),
+            _ => false,
+        }
+    }
+
+    /// Verweis mit shared-Typ auf einem Pfad, der keine Variable ist (Feld, Element, Ergebnis, Auswahl
+    /// ohne eigenen Zweig).
     /// Vor einem kopierbaren Typ ändert shared nichts (R-4.52): dort steht der Wert; bei einem
     /// Typ-Parameter kann es ein Verweis sein (`note_refs` entscheidet nach dem Typargument).
     fn is_path_ref(&self, e: &ast::Expr) -> bool {
@@ -1304,7 +1323,8 @@ impl Interp {
             && match &e.kind {
                 // Feld von this ohne this oder statisches Feld ohne Klasse
                 E::Name(n) => self.lookup(&n.name).is_none(),
-                E::Member { .. } | E::Index { .. } | E::Call { .. } | E::Conditional { .. } | E::Coalesce { .. } | E::As { .. } | E::Static(_) => true,
+                E::Member { .. } | E::Index { .. } | E::Call { .. } | E::Static(_) => true,
+                E::Conditional { .. } | E::Coalesce { .. } | E::As { .. } => !self.has_own_arm(e),
                 _ => false,
             }
     }
@@ -2550,7 +2570,7 @@ impl Interp {
                     target = x;
                 }
                 let t = self.decl_ty(name);
-                if !*mutable && t.as_ref().is_some_and(is_shared_ty) && !names_source(&name.name) {
+                if !*mutable && t.as_ref().is_some_and(is_shared_ty) && !names_source(&name.name) && !self.has_own_arm(init) {
                     // R-8.23: Ein Teil vom Typ shared D hält einen eigenen Verweis und sperrt nichts,
                     // wie die Schleifenvariable ohne Zerlegung
                     let v = self.eval(init)?;

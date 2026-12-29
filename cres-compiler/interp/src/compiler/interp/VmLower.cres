@@ -315,6 +315,11 @@ private:
         if (k == TK::Prim || k == TK::Void || k == TK::Null) {
             return false;
         }
+        if (k == TK::Shared && !c.p.holdsRef(c.live, t)) {
+            // vor einem kopierbaren Typ ändert shared nichts (R-4.52)
+            i64 plain = c.live.arg(t, 0);
+            return carriesRef(plain);
+        }
         if (k == TK::Named && c.p.defs[c.live.idOf(t)].kind == DefKind::Enum && copyTy(t)) {
             return false;
         }
@@ -2101,7 +2106,7 @@ private:
             return;
         }
         i64 m = markTemps(init);
-        if (s.text != "mut" && dt >= 0 && kindOf(dt) == Vk::V && ByteRuntime::isSharedTy(c.live, dt) && !PlaceRt::namesSource(name)) {
+        if (s.text != "mut" && dt >= 0 && kindOf(dt) == Vk::V && ByteRuntime::isSharedTy(c.live, dt) && !PlaceRt::namesSource(name) && !hasOwnArm(init)) {
             // R-8.23: Ein Teil einer Zerlegung, der als shared D geschrieben ist, hält einen eigenen
             // Verweis und sperrt nichts, wie die einfache Schleifenvariable
             i64 part = value(init, false, -1);
@@ -2405,7 +2410,7 @@ protected:
         }
         capIds.push(e.id);
         capRegs.push(r);
-        bool keep = keepRef(e, scope) || (!scope && changesLater(e));
+        bool keep = keepRef(e, scope, arm) || (!scope && changesLater(e));
         capKeep.push(keep);
     }
 

@@ -127,7 +127,7 @@ TARGETS = {
         "file": "cres-compiler/front/src/compiler/sema/PlaceRt.cres",
         "as": "vmlower",
         "funcs": ["updates", "runsCode", "placeStart", "hasRange", "rangeRoots", "pathRefs",
-                  "isPathRef", "keepRef", "hasPathRef", "lateCall", "changesVector",
+                  "isPathRef", "hasOwnArm", "ownArm", "keepRef", "hasPathRef", "lateCall", "changesVector",
                   "pathStep", "startsPlain", "hasSteps", "plainStep", "isLiteral", "fixedTarget", "forgetRefs",
                   "eachRef", "isArmRoot", "refersIn"],
     },
@@ -135,9 +135,9 @@ TARGETS = {
         "file": "cres-compiler/front/src/compiler/sema/PlaceRt.cres",
         "as": "cgen",
         "funcs": ["changeLevel", "runLevel", "usesLambda", "updates", "runsCode",
-                  "placeStart", "hasRange", "rangeRoots", "pathRefs", "isPathRef", "keepRef", "hasPathRef",
-                  "lateCall", "changesVector", "pathStep", "startsPlain", "hasSteps", "plainStep", "isLiteral",
-                  "fixedTarget", "forgetRefs", "eachRef", "isArmRoot", "refersIn"],
+                  "placeStart", "hasRange", "rangeRoots", "pathRefs", "isPathRef", "hasOwnArm", "ownArm", "keepRef",
+                  "hasPathRef", "lateCall", "changesVector", "pathStep", "startsPlain", "hasSteps", "plainStep",
+                  "isLiteral", "fixedTarget", "forgetRefs", "eachRef", "isArmRoot", "refersIn"],
     },
     # M66: der Ablauf je Ausdruck; der Vergleich mit dem erzeugten Code muss den Mutanten zeigen
     "steps": {

@@ -1,0 +1,89 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-4.52, R-4.53, R-5.9, R-7.20, R-8.9
+// Aussage: R-5.17/p
+// Erwartet: Ausgabe "tuple 15 25\nenum 3\ncase 3\nfunc 8 10\nend 1526347\n~4\n~3\n~2\n~1\nset 15\nend 22\ngeneric 57\nend 567\n~7\n~6\n~5\ntuple 26 16\nenum 4\ncase 4\nfunc 9 9\nend 1526347\n~4\n~3\n~2\n~1\nset 21\nend 13\ngeneric 67\nend 567\n~7\n~6\n~5"; Exit-Code 0
+// Wie l240 mit Werten, die geteilt in einer Zelle liegen (Tupel, Enum, Funktionswert), mit Sammlungen und hinter einem
+// Typparameter: Ein Feld vom Typ T und eins vom Typ shared T sind die Zweige.
+using cres.collections.Set;
+
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~" + n.toString()); }
+}
+
+enum E {
+    V(Box b),
+    N
+}
+
+class Pair<T> {
+public:
+    T own1;
+    shared T other;
+    constructor(own T a, shared T b) {
+        own1 = a;
+        other = b;
+    }
+    i64 pick(bool c, Func<T, i64> f) { return f(c ? own1 : other); }
+}
+
+class U {
+public:
+    static i64 tup((Box, i64) t) { return t.0.n * 10 + t.1; }
+    static i64 num(Box b) { return b.n; }
+    static i64 en(E e) {
+        switch (e) {
+            case V(b): return b.n;
+            case N: return 0;
+        }
+    }
+    static i64 call(Func<i64, i64> f) { return f(1); }
+    static i64 size(Set<i64> s) { return s.length(); }
+
+    static void values(bool c) {
+        (Box, i64) t = (new Box(1), 5);
+        shared (Box, i64) st = (new Box(2), 6);
+        print("tuple " + U::tup(c ? t : st).toString() + " " + U::num((c ? st : t).0).toString() + (c ? t : st).1.toString());
+        E e = E::V(new Box(3));
+        shared E se = E::V(new Box(4));
+        print("enum " + U::en(c ? e : se).toString());
+        switch (c ? e : se) {
+            case V(b): { print("case " + b.n.toString()); }
+            case N: { print("none"); }
+        }
+        Func<i64, i64> f = own (i64 x) => x + 7;
+        shared Func<i64, i64> sf = own (i64 x) => x + 8;
+        print("func " + U::call(c ? f : sf).toString() + " " + (c ? sf : f)(2).toString());
+        print("end " + U::tup(t).toString() + U::tup(st).toString() + U::en(e).toString() + U::en(se).toString() + f(0).toString());
+    }
+
+    static void sets(bool c) {
+        Set<i64> a = new Set<i64>();
+        a.add(1);
+        shared Set<i64> s = new Set<i64>();
+        s.add(2);
+        s.add(3);
+        print("set " + U::size(c ? a : s).toString() + (c ? s : a).seq().sum().toString());
+        (c ? a : s).add(9);
+        print("end " + a.length().toString() + s.length().toString());
+    }
+
+    static void generic(bool c) {
+        Pair<Box> p = new Pair<Box>(new Box(5), new Box(6));
+        shared Box k = new Box(7);
+        Pair<shared Box> q = new Pair<shared Box>(k, k);
+        print("generic " + p.pick(c, (Box b) => b.n).toString() + q.pick(c, (shared Box b) => b.n).toString());
+        print("end " + p.own1.n.toString() + p.other.n.toString() + q.own1.n.toString());
+    }
+}
+
+i32 main(string[] args) {
+    for (bool c : [true, false]) {
+        U::values(c);
+        U::sets(c);
+        U::generic(c);
+    }
+    return 0;
+}

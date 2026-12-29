@@ -1,0 +1,70 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.10, R-5.17, R-7.11, R-8.9, R-8.24, R-13.110, V-2
+// Aussage: R-5.17/p
+// Erwartet: Ausgabe "loop 1a\nloop 1b\ncase 11\nslice 1b!\nchain 6\nequal true true\n~1\n~1\nsame false\ncopy 51\nas 43\nlambda 4\ntext <1>\nend 1a!2a3\n~3\n~13\n~51\n~2\n~12\n~1\n~11\nloop 2a\nloop 2b\ncase 12\nslice 2b!\nchain 6\nequal false false\n~1\n~1\nsame true\ncopy 52\nas 32\nlambda 6\ntext <2>\nend 1a2a!3\n~3\n~13\n~52\n~2\n~12\n~1\n~11"; Exit-Code 0
+// Wie l240 in den übrigen Verwendungen: Schleife, Gegenstand eines switch, Slice, Kette, Vergleich, same, copy, as, Lambda
+// und Bedingung. Nach jeder ist das eigene Objekt noch da.
+enum Kind { Text(Box b), Num(i64 n) }
+
+class Box {
+public:
+    import Equatable<Box>;
+    i64 n;
+    string[] items;
+    constructor(i64 n) {
+        this.n = n;
+        items = [n.toString() + "a", n.toString() + "b"];
+    }
+    copy(Box o) {
+        n = o.n + 50;
+        items = [];
+    }
+    destructor() { print("~" + n.toString()); }
+    bool equals(Box o) { return n == o.n; }
+    i64 plus(i64 k) { return n + k; }
+    string toString() { return "<" + n.toString() + ">"; }
+}
+
+class Sub : Box {
+public:
+    Kind kind;
+    constructor(i64 n) : base(n) { kind = Kind::Text(new Box(n + 10)); }
+    copy(Sub o) { kind = Kind::Num(0); }
+}
+
+class U {
+public:
+    static i64 twice(Func<i64> f) { return f() + f(); }
+    static i64 num(Box v) { return v.n; }
+    static void run(bool c) {
+        Sub a = new Sub(1);
+        shared Sub s = new Sub(2);
+        for (string x : (c ? a : s).items) { print("loop " + x); }
+        for (mut string x : mut (c ? a : s).items) { x += "!"; }
+        switch ((c ? a : s).kind) {
+            case Text(b): { print("case " + b.n.toString()); }
+            case Num(n): { print("num"); }
+        }
+        {
+            Slice<string> r = (c ? a : s).items[1..2];
+            print("slice " + r[0]);
+        }
+        print("chain " + (c ? a : s).items.seq().map((string x) => x.length).sum().toString());
+        print("equal " + ((c ? a : s) == new Box(1)).toString() + " " + (new Box(1) == (c ? a : s)).toString());
+        print("same " + same(c ? a : s, s).toString());
+        Box k = copy(c ? a : s);
+        print("copy " + k.n.toString());
+        Box up = new Sub(3);
+        shared Box sup = s;
+        print("as " + (((c ? up : sup) as Sub)?.plus(1) ?? 0).toString() + U::num(((c ? up : sup) as Sub) ?? s).toString());
+        print("lambda " + U::twice(() => (c ? a : s).plus(1)).toString());
+        if ((c ? a : s).plus(0) > 0) { print("text " + $"{(c ? a : s)}"); }
+        print("end " + a.items[0] + s.items[0] + up.n.toString());
+    }
+}
+
+i32 main(string[] args) {
+    U::run(true);
+    U::run(false);
+    return 0;
+}

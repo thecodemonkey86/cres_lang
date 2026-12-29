@@ -1,0 +1,22 @@
+id: both-mixed-chain-function
+runtime: both
+fix: 2026-12-28
+found: the forms mix... of combos.py --locks, written for both-mixed-choice-held
+tests: ch05_ownership/runtime/l249, ch05_ownership/runtime/l250
+shows: output
+tool: locks
+cause: A choice with an own and a shared side as the function of a chain stage was bound with a reference of its own: cresi counted the own function and freed it while the chain still called it, and neither runtime locked its holder.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+isSharedTy(xt) && !PlaceRt::namesSource(s.kids[1].text) && !hasOwnArm(init)) {
+====
+isSharedTy(xt) && !PlaceRt::namesSource(s.kids[1].text)) {
+>>>>
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+isSharedTy(c.live, dt) && !PlaceRt::namesSource(name) && !hasOwnArm(init)) {
+====
+isSharedTy(c.live, dt) && !PlaceRt::namesSource(name)) {
+>>>>

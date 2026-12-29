@@ -5807,7 +5807,7 @@ private:
         bool mutable = s.text == "mut";
         ref Node init = s.kids[2];
         i64 xt = declOf(s.kids[1]);
-        if (!mutable && xt >= 0 && isSharedTy(xt) && !PlaceRt::namesSource(s.kids[1].text)) {
+        if (!mutable && xt >= 0 && isSharedTy(xt) && !PlaceRt::namesSource(s.kids[1].text) && !hasOwnArm(init)) {
             // R-8.23: Ein Teil einer Zerlegung, der als shared D geschrieben ist, hält einen eigenen
             // Verweis und sperrt nichts, wie die einfache Schleifenvariable
             string v = eval(init);
@@ -5845,7 +5845,7 @@ private:
         }
         i64 rit = typeOf(init);
         bool cellInit = rit >= 0 && mayBeCell(rit) && xt >= 0 && !isSharedTy(xt) && !isWeakTy(xt);
-        if (!cellInit && !mutable && aliasOk(init) && !keepRef(CGen::unparen(init), true)) {
+        if (!cellInit && !mutable && aliasOk(init) && !keepRef(CGen::unparen(init), true, false)) {
             string ap = aliasEx(init);
             i64 rk = f.refPtrs;
             f.refPtrs++;
@@ -10515,7 +10515,7 @@ protected:
         }
         f.capIds.push(e.id);
         f.capTmps.push(t);
-        bool keep = keepRef(e, scope) || (!scope && changesLater(e));
+        bool keep = keepRef(e, scope, arm) || (!scope && changesLater(e));
         f.capKeep.push(keep);
     }
 
@@ -12296,8 +12296,10 @@ private:
         emit("rt_cmp_ty = rt_ty_core(" + x + ");");
     }
 
+    // auch shared string: Davor ändert shared nichts (R-4.52)
     bool isStringType(i64 t) {
-        return t >= 0 && c.types.kind(t) == TK::Prim && c.types.rawPrim(t) == "string";
+        i64 u = plainTy(t);
+        return u >= 0 && c.types.kind(u) == TK::Prim && c.types.rawPrim(u) == "string";
     }
 
     // Kann der Wert von e ein NaN sein (f64, f32 oder ein Typ-Parameter)?

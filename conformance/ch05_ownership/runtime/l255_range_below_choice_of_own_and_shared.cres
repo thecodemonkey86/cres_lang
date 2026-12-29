@@ -1,0 +1,64 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.17, R-4.51, R-8.9, V-2
+// Aussage: R-5.17/p, R-4.51/k, R-5.17/n
+// Erwartet: Ausgabe "free x0\nown a1\nshared s1\nfree s0\ncoalesce a1\nloop y0\nloop y1\nfree y0\nend\nlock k1\nfree w0\nfree z0\nfree k0\nfree a0"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Gegenstück zu n440 bis n449: Ein Bereich unter einer Auswahl mit einem eigenen und einem geteilten Zweig lässt sich
+// binden. Der Prüfer leiht beide Seiten bis zum Blockende; zur Laufzeit hält und sperrt der Bereich nur die Seite, aus
+// der er kommt. Am Ende kommt er aus einem eigenen Feld von h: Dann ist h gesperrt, auch über g.
+class Box {
+public:
+    string[] items;
+    constructor(string t) { items = [t + "0", t + "1"]; }
+    destructor() { print("free " + items[0]); }
+}
+
+class Hold {
+public:
+    Box kept = new Box("k");
+    shared Box part = new Box("x");
+}
+
+class U {
+public:
+    static bool yes() { return true; }
+    static bool no() { return false; }
+    static shared Box? none() { return null; }
+
+    static void ranges() {
+        Box a = new Box("a");
+        shared Hold h = new Hold();
+        shared Hold g = h;
+        {
+            Slice<string> v = (yes() ? a : h.part).items[1..2];
+            g.part = new Box("s");
+            print("own " + v[0]);
+        }
+        {
+            Slice<string> v = (no() ? a : h.part).items[1..2];
+            g.part = new Box("y");
+            print("shared " + v[0]);
+        }
+        {
+            shared Box? n = none();
+            Slice<string> v = (n ?? a).items[1..2];
+            print("coalesce " + v[0]);
+        }
+        for (string x : (yes() ? h.part : a).items[0..2]) {
+            if (x == "y0") {
+                g.part = new Box("z");
+            }
+            print("loop " + x);
+        }
+        print("end");
+        {
+            Slice<string> v = (yes() ? h.kept : h.part).items[1..2];
+            print("lock " + v[0]);
+            g.part = new Box("w");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    U::ranges();
+    return 0;
+}

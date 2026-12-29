@@ -1,0 +1,52 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.10, R-5.24, R-8.9, V-2
+// Aussage: R-5.17/p
+// Erwartet: Ausgabe "read 11\nmut 21 32\nref a12\npath true\nend 74a0 333w\n~s33\n~a7\nread 12\nmut 22 31\nref s12\npath true\nend 323w 74s0\n~s7\n~a32"; Exit-Code 0
+// Wie l240 mit der Auswahl als Empfänger: eine lesende und eine mut-Methode, ein Ergebnis ref T und ref mut T, ein Pfad
+// unter der Auswahl als Empfänger und als Ziel. Geändert wird das gewählte Objekt, und jedes endet mit seinem Besitzer.
+class Box {
+public:
+    string tag;
+    i64 n;
+    string[] items;
+    constructor(string tag, i64 n) {
+        this.tag = tag;
+        this.n = n;
+        items = [tag + "0", tag + "1"];
+    }
+    destructor() { print("~" + tag + n.toString()); }
+    i64 plus(i64 k) { return n + k; }
+    i64 grow(i64 k) mut {
+        n += k;
+        return n;
+    }
+    void add(string s) mut { items.push(s); }
+    ref string[] all() { return items; }
+    ref mut string[] allMut() mut { return mut items; }
+}
+
+class U {
+public:
+    static i64 len(string[] v) { return v.length; }
+    static void run(bool c) {
+        Box a = new Box("a", 1);
+        shared Box s = new Box("s", 2);
+        print("read " + (c ? a : s).plus(10).toString());
+        print("mut " + (c ? a : s).grow(20).toString() + " " + (c ? s : a).grow(30).toString());
+        print("ref " + (c ? a : s).all()[1] + U::len((c ? s : a).all()).toString());
+        (c ? a : s).allMut().push("p");
+        (c ? a : s).add("q");
+        (c ? s : a).items.push("r");
+        print("path " + (c ? a : s).items.contains("q").toString());
+        (c ? a : s).n = 7;
+        (c ? s : a).n++;
+        (c ? s : a).items[0] = "w";
+        print("end " + a.n.toString() + a.items.length.toString() + a.items[0] + " " + s.n.toString() + s.items.length.toString() + s.items[0]);
+    }
+}
+
+i32 main(string[] args) {
+    U::run(true);
+    U::run(false);
+    return 0;
+}

@@ -1,0 +1,109 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.17, R-5.24, R-8.9, V-2
+// Aussage: R-5.17/q, R-5.17/k, R-5.17/g, R-5.24/m
+// Erwartet: Ausgabe "cond s1\nfree s0\nfree part s0\ncoalesce t1\nfree t0\nfree part t0\nnull -1\nnarrowed x1\nlock x1\nsubtype d1\nfree d0\nfree part d0\nas 1\nfree e0\nfree part e0\nend\nfree y0\nfree part y0\nfree x0\nfree part x0\nfree a0\nfield a1\nfree part a0\nfree b0\nresult b1\nfree part b0\nfree c0\nsafe 2\nfree part c0\nend\nfree s0\nfree part s0"; Exit-Code 0
+// Gegenstück zu n440 bis n448: Sind beide Zweige einer Auswahl geteilt oder null, bindet ref einen Ort darunter und
+// hält den Verweis, aus dem der Wert kommt. Hat ein Zweig ein eigenes Objekt, genügt ein geteilter Wert darunter.
+class Part {
+public:
+    string[] names;
+    constructor(string t) { names = [t + "0", t + "1"]; }
+    destructor() { print("free part " + names[0]); }
+}
+
+class Box {
+public:
+    string[] items;
+    shared Part part;
+    constructor(string t) {
+        items = [t + "0", t + "1"];
+        part = new Part(t);
+    }
+    destructor() { print("free " + items[0]); }
+    shared Part both() { return part; }
+}
+
+class Der : Box {
+public:
+    string[] more = ["m"];
+    constructor(string t) : base(t) { }
+}
+
+class U {
+public:
+    static bool yes() { return true; }
+    static shared Box? none() { return null; }
+    static Box? maybe() { return new Box("c"); }
+    static void eat(own Box b) { }
+
+    // Beide Zweige sind geteilt: Die Bindung hält den Verweis, aus dem der Wert kommt
+    static void shares() {
+        shared Box s = new Box("s");
+        shared Box t = new Box("t");
+        {
+            ref string[] r = (yes() ? s : t).items;
+            s = new Box("x");
+            print("cond " + r[1]);
+        }
+        {
+            shared Box? n = none();
+            ref string[] r = (n ?? t).items;
+            t = new Box("y");
+            print("coalesce " + r[1]);
+        }
+        {
+            ref string[]? r = (yes() ? null : yes() ? s : t)?.items;
+            print("null " + (r?.length ?? -1).toString());
+        }
+        {
+            shared Box? n = s;
+            ref string[] r = (n != null ? n : t).items;
+            print("narrowed " + r[1]);
+        }
+        {
+            weak Box w = s;
+            ref string[] r = (w.lock() ?? t).items;
+            print("lock " + r[1]);
+        }
+        {
+            shared Der d = new Der("d");
+            ref string[] r = (yes() ? d : s).items;
+            print("subtype " + r[1]);
+        }
+        {
+            shared Box d = new Der("e");
+            ref string[]? r = ((yes() ? d : s) as Der)?.more;
+            print("as " + (r?.length ?? -1).toString());
+        }
+        print("end");
+    }
+
+    // Ein eigener Zweig, aber darunter ein geteiltes Feld oder Ergebnis: Die Bindung hält dieses Objekt,
+    // auch wenn das eigene vorher freigegeben wird
+    static void below() {
+        Box a = new Box("a");
+        shared Box s = new Box("s");
+        {
+            ref string[] r = (yes() ? a : s).part.names;
+            eat(a);
+            print("field " + r[1]);
+        }
+        {
+            ref string[] r = (yes() ? new Box("b") : s).both().names;
+            print("result " + r[1]);
+        }
+        {
+            Box? c = maybe();
+            ref string[]? r = (yes() ? c : s)?.part.names;
+            c = null;
+            print("safe " + (r?.length ?? -1).toString());
+        }
+        print("end");
+    }
+}
+
+i32 main(string[] args) {
+    U::shares();
+    U::below();
+    return 0;
+}

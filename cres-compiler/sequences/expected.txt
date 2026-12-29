@@ -1406,7 +1406,7 @@ reading.cres:78:16  Make::each(box.ns, (…) => …)  (simple)
 reading.cres:79:16  Make::both(number > 0 ? link.numbers : watch.link.numbers, number > 0 ? watch.link : link)
    1  value    number > 0 ? link.numbers : watch… view
    2  hold     link                               lock for reading until after 5
-   3  hold     watch.link                         lock for reading until after 5
+   3  hold     watch.link                         keep and lock for reading until after 5
    4  value    number > 0 ? watch.link : link     taken
    5  call     #1, #4
 
@@ -3007,11 +3007,12 @@ writing.cres:31:8  box.tuple()  (simple)
    2  call     #1
 
 writing.cres:32:8  (k > 0 ? b.item : b.link).n = 4
-   1  value    k > 0 ? b.item : b.link            borrowed
-   2  hold     k > 0 ? b.item : b.link            keep and lock for reading until after 3 (may be left out)
-   3  value    4                                  view, i64
-   4  place    (k > 0 ? b.item : b.link).n        #1
-   5  write    (k > 0 ? b.item : b.link).n        := #3
+   1  value    k > 0 ? b.item : b.link            view
+   2  hold     b                                  lock for reading until after 4 (may be left out)
+   3  hold     b.link                             keep and lock for reading until after 4 (may be left out)
+   4  value    4                                  view, i64
+   5  place    (k > 0 ? b.item : b.link).n        #1
+   6  write    (k > 0 ? b.item : b.link).n        := #4
 
 writing.cres:32:9  k > 0 ? b.item : b.link  (simple)
    1  value    k > 0                              view
@@ -3027,11 +3028,12 @@ writing.cres:32:9  k > 0  (simple)
    3  call     #1, #2
 
 writing.cres:33:8  (k > 0 ? b.item : b.link).n = Make::num()
-   1  value    k > 0 ? b.item : b.link            borrowed
-   2  hold     k > 0 ? b.item : b.link            keep and lock for reading until after 3
-   3  value    Make::num()                        view, i64
-   4  place    (k > 0 ? b.item : b.link).n        #1
-   5  write    (k > 0 ? b.item : b.link).n        := #3
+   1  value    k > 0 ? b.item : b.link            view
+   2  hold     b                                  keep and lock for reading until after 4
+   3  hold     b.link                             keep and lock for reading until after 4
+   4  value    Make::num()                        view, i64
+   5  place    (k > 0 ? b.item : b.link).n        #1
+   6  write    (k > 0 ? b.item : b.link).n        := #4
 
 writing.cres:33:9  k > 0 ? b.item : b.link  (simple)
    1  value    k > 0                              view

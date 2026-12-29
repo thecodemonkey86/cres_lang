@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.17, R-8.9, R-13.110, V-2
+// Aussage: R-5.17/p
+// Erwartet: Ausgabe "map 36\ntwice 96\nkey 3,2,1\nnested 13\n~30\nnew 96\nend 1020\n~20\n~10\nmap 66\ntwice 66\nkey 3,2,1\nnested 23\nnew 66\nend 1020\n~20\n~10"; Exit-Code 0
+// Wie l240 mit einer Auswahl als Funktionswert einer Stufe oder einer Endoperation: Die Kette leiht das eigene Objekt nur.
+// Es gehört danach noch seiner Variable, und was es erfasst hat, endet erst mit ihr.
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~" + n.toString()); }
+}
+
+class U {
+public:
+    static Func<i64, i64> adder(i64 n) {
+        Box b = new Box(n);
+        return own (i64 x) => x + b.n;
+    }
+    static void run(bool c) {
+        i64[] v = [1, 2, 3];
+        Func<i64, i64> f = U::adder(10);
+        shared Func<i64, i64> s = U::adder(20);
+        shared Func<i64, i64>? none = null;
+        print("map " + v.seq().map(c ? f : s).sum().toString());
+        print("twice " + v.seq().map(c ? s : f).map(none ?? f).sum().toString());
+        print("key " + v.seq().sortedByDescending(c ? f : s).map((i64 x) => x.toString()).join(","));
+        print("nested " + (v.seq().map(c ? (c ? f : s) : s).max() ?? 0).toString());
+        print("new " + v.seq().map(c ? U::adder(30) : s).sum().toString());
+        print("end " + f(0).toString() + s(0).toString());
+    }
+}
+
+i32 main(string[] args) {
+    U::run(true);
+    U::run(false);
+    return 0;
+}

@@ -1,0 +1,82 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.17, R-8.9, V-2
+// Aussage: R-5.17/g
+// Erwartet: Ausgabe "~2\nown arg 3\n~1\n~10\nshared arg 13\n~11\n~21\nown path 20b\n~20\n~30\nshared path 31b\n~31\n~41\nown recv 42\n~40\n~50\nshared recv 53\n~51\n~61\nown loop 60a\nown loop 60b\n~60\n~70\nshared loop 71a\nshared loop 71b\n~71\n~81\n~90\n~91\n~80\nown chain 80a,80b\n~100\n~110\n~111\n~101\nshared chain 101a,101b\nslice 120b121b\n~121\n~120\nend\n~5\n~131\n~130"; Exit-Code 0
+// Der Zweig einer Auswahl hält den letzten geteilten Verweis auf seinem Pfad, auch wenn der gerufene Code oder der Rumpf
+// einer Schleife ihn über einen anderen Halter ersetzt. Die Wurzel des Pfads ist dort nicht gesperrt, sonst hielte also
+// niemand das Objekt. Einmal sind beide Zweige eigene Werte, einmal ist einer geteilt.
+class Box {
+public:
+    i64 n;
+    string[] items;
+    constructor(i64 n) {
+        this.n = n;
+        items = [n.toString() + "a", n.toString() + "b"];
+    }
+    destructor() { print("~" + n.toString()); }
+    i64 swapped(shared Root r) {
+        r.renew();
+        return n + items.length;
+    }
+}
+
+class Part {
+public:
+    Box b;
+    constructor(i64 n) { b = new Box(n); }
+}
+
+class Root {
+public:
+    shared Part k = new Part(1);
+    shared Box s = new Box(2);
+    i64 next = 10;
+    void renew() mut {
+        k = new Part(next);
+        s = new Box(next + 1);
+        next += 10;
+    }
+}
+
+class U {
+public:
+    static i64 swapped(Box v, shared Root r) {
+        r.renew();
+        return v.n + v.items.length;
+    }
+    static string last(string[] v, shared Root r) {
+        r.renew();
+        return v[1];
+    }
+}
+
+i32 main(string[] args) {
+    bool yes = args.length == 0;
+    shared Root r = new Root();
+    shared Root o = r;
+    Box a = new Box(5);
+    print("own arg " + U::swapped(yes ? r.k.b : a, o).toString());
+    print("shared arg " + U::swapped(yes ? r.s : a, o).toString());
+    print("own path " + U::last(yes ? r.k.b.items : a.items, o));
+    print("shared path " + U::last((yes ? r.s : a).items, o));
+    print("own recv " + (yes ? r.k.b : a).swapped(o).toString());
+    print("shared recv " + (yes ? r.s : a).swapped(o).toString());
+    for (string x : (yes ? r.k.b : a).items) {
+        if (x.endsWith("a")) { o.renew(); }
+        print("own loop " + x);
+    }
+    for (string x : (yes ? r.s : a).items) {
+        if (x.endsWith("a")) { o.renew(); }
+        print("shared loop " + x);
+    }
+    print("own chain " + (yes ? r.k.b : a).items.seq().map((string x) => { o.renew(); return x; }).join(","));
+    print("shared chain " + (yes ? r.s : a).items.seq().map((string x) => { o.renew(); return x; }).join(","));
+    {
+        Slice<string> p = (yes ? r.k.b : a).items[0..2];
+        Slice<string> q = (yes ? r.s : a).items[0..2];
+        o.renew();
+        print("slice " + p[1] + q[1]);
+    }
+    print("end");
+    return 0;
+}

@@ -1629,6 +1629,9 @@ def shared_check(tools, impls, all_cases, work, jobs):
 # (R-8.4): they run before the place is determined, but the choice at which it begins is fixed
 # already. So only a choice is lent; from any other place the use sees the container that stands
 # there after the change.
+# The use "bind" (`ref T e = …;`) asks first whether the value is a place at all (R-5.17/e and /k): a
+# choice is none, and a field below a choice is one only if both sides are shared. Then the binding holds
+# the reference and lends nothing (F-16); a side with an own value is held by no reference (F-35).
 
 # type: (T, function that makes a value with the number i, number of a value x, copyable (R-5.26))
 LN_TYPES = {
@@ -1665,11 +1668,28 @@ LN_FORMS = {
     "onchoice":  ("({y} ? h : k).view()", ("h", "k"), ("h", "k")),
     "choicefield": ("({y} ? h : k).f", ("h", "k"), ()),
     "coalescefield": ("(g ?? h).f", ("g", "h"), ()),
+    # one side is an own value, the other a shared one: the choice has the type `shared T` (R-8.9), but
+    # its value may be an own object that no reference counts
+    "mixown":    ("({y} ? a : s)", ("a", "s"), ()),
+    "mixshared": ("({y} ? s : a)", ("s", "a"), ()),
+    "mixcoalesce": ("(t ?? a)", ("t", "a"), ()),
+    "mixcoown":  ("(n ?? s)", ("n", "s"), ()),
+    "mixnested": ("({y} ? {y} ? a : s : h.f)", ("a", "s", "h"), ()),
+    "mixtemp":   ("({y} ? {new1} : s)", ("s",), ()),
+    "mixfield":  ("({y} ? h : o).f", ("h", "o"), ()),
+    "mixsharedfield": ("({y} ? o : h).f", ("o", "h"), ()),
+    "mixresult": ("({y} ? h : o).view()", ("h", "o"), ("h", "o")),
+    "sharedfield": ("({y} ? o : w).f", ("o", "w"), ()),
 }
 # the forms that begin at a choice, and those that an index behind them may write to
 LN_CHOICES = ("cond", "coalesce", "nested", "condco", "safe", "as", "condelem", "temp", "condresult", "choicefield",
-              "coalescefield")
-LN_WRITABLE = ("name", "paren", "field", "elem", "choicefield", "coalescefield")
+              "coalescefield", "mixown", "mixshared", "mixcoalesce", "mixcoown", "mixnested", "mixtemp", "mixfield",
+              "mixsharedfield", "sharedfield")
+LN_WRITABLE = ("name", "paren", "field", "elem", "choicefield", "coalescefield", "mixfield", "mixsharedfield",
+               "sharedfield")
+# the forms that `ref` can bind; in the second list the binding holds the reference `o` or `w`
+LN_BINDABLE = ("name", "paren", "field", "elem", "result", "sharedfield")
+LN_BOUND_REFERENCE = ("sharedfield",)
 
 # use: (types, line with {S} = the value and {C} = the change, number that r gets, rule of the
 # loan, kind of the position of the change: "expr" i64 expression, "lam" a lambda, "stmt")
@@ -1693,6 +1713,7 @@ LN_USES = {
     "zip":      (("vec",), "r = zz.seq().zip({S}.seq()).map((i64 u, i64 e) => {{ {C} return e; }}).sum();", 2, "R-5.17", "stmt"),
     "stage":    (("func",), "r = zz.seq().map({S}).map((i64 e) => {{ {C} return e; }}).sum();", 2, "R-5.17", "stmt"),
     "switch":   (("enum",), "switch ({S}) {{ case V(p): {{ {C} r = p.n; }} default: {{ }} }}", 1, "R-8.24", "stmt"),
+    "bind":     (tuple(LN_TYPES), "{{ ref {T} e = {S}; {C} r = LnU::use_{t}(e, 0); }}", 1, "R-5.17", "stmt"),
     "index":    (("vec", "string"), "r = LnU::el_{t}({S}[{C} - 1]);", 1, "R-8.4", "expr"),
     "indexset": (("vec",), "{S}[{C} - 1] = 3; r = {S}[0];", 3, "R-8.4", "expr"),
     "indexinc": (("vec",), "{S}[{C} - 1]++; r = {S}[0];", 2, "R-8.4", "expr"),
@@ -1708,7 +1729,9 @@ LN_USES = {
 LN_INDEX = {"index": 9, "indexset": 3, "indexinc": 10, "indexmut": 9, "indexrepl": 9, "bound": 9, "valset": 3, "valinc": 2, "valrepl": 9}
 LN_READS = ("index", "bound")
 LN_CHANGES = ("mutarg", "assign", "move")
-LN_VARS = ("a", "b", "n", "h", "k", "g", "x", "v", "z")
+LN_VARS = ("a", "b", "n", "h", "k", "g", "x", "v", "s", "t", "o", "w", "z")
+# the variables that hold a shared reference
+LN_SHARED = ("s", "t", "o", "w")
 
 
 def ln_nullable(t):
@@ -1726,12 +1749,13 @@ def ln_vartype(t, var):
     ty = LN_TYPES[t][0]
     if var == "n":
         return ty if ln_nullable(t) else ty + "?"
-    return {"h": f"LnH_{t}", "k": f"LnH_{t}", "g": f"LnH_{t}?", "x": "LnA", "v": f"{ty}[]"}.get(var, ty)
+    return {"h": f"LnH_{t}", "k": f"LnH_{t}", "g": f"LnH_{t}?", "x": "LnA", "v": f"{ty}[]", "s": f"shared {ty}",
+            "t": f"shared {ty}" + ("" if ln_nullable(t) else "?"), "o": f"shared LnH_{t}", "w": f"shared LnH_{t}"}.get(var, ty)
 
 
 def ln_value(t, var, i):
     return {"n": f"LnU::maybe_{t}({i})", "h": f"new LnH_{t}({ln_new(t, i)})", "k": f"new LnH_{t}({ln_new(t, i)})",
-            "g": f"LnU::maybeH_{t}({i})", "x": f"LnU::base_{t}({i})", "v": f"LnU::vec_{t}({i})"}.get(var, ln_new(t, i))
+            "o": f"new LnH_{t}({ln_new(t, i)})", "w": f"new LnH_{t}({ln_new(t, i)})", "g": f"LnU::maybeH_{t}({i})", "x": f"LnU::base_{t}({i})", "v": f"LnU::vec_{t}({i})"}.get(var, ln_new(t, i))
 
 
 def ln_excluded(c):
@@ -1739,9 +1763,15 @@ def ln_excluded(c):
     types, _, _, _, pos = LN_USES[use]
     if t not in types:
         return "die Verwendung gibt es für diesen Typ nicht"
+    if t == "vec" and re.search(r"\b[st]\b", LN_FORMS[c["form"]][0].replace("{t}", "")):
+        return "`shared i64[]` ist ein Vektor geteilter Zahlen, kein geteilter Vektor"
+    if var in LN_SHARED and ch != "assign":
+        return "ein Verweis wird kopiert statt verschoben, und hinter ihm entscheidet die Sperre (--locks)"
     ty = ln_vartype(t, var)
     if ch == "mutarg" and ty.endswith("?"):
         return "`mut` vor einem nullbaren Typ ist eine eigene Frage (R-8.19)"
+    if use == "bind" and c["form"] not in LN_BINDABLE and (ch, var) != ("assign", "z"):
+        return "die Bindung ist schon ohne die Änderung ein Fehler"
     if ch == "move" and (pos == "lam" or use in ("chain", "concat", "zip", "stage")):
         return "ein gewöhnliches Lambda verschiebt nichts (R-10.7)"
     if ch == "move" and (LN_TYPES[t][3] and var in ("a", "b", "n", "z")):
@@ -1775,10 +1805,14 @@ def ln_expected(c):
     _, roots, always = LN_FORMS[c["form"]]
     t, use = c["type"], c["use"]
     number, rule = LN_USES[use][2], LN_USES[use][3]
+    if use == "bind" and c["form"] not in LN_BINDABLE:
+        return False, [rule], ""
     if use in ("arg", "arglam", "ctor"):
         lent = t not in LN_PRIM
     elif use in ("eq", "less"):
         lent = not LN_TYPES[t][3]
+    elif use == "bind":
+        lent = c["form"] not in LN_BOUND_REFERENCE
     elif use in LN_INDEX:
         # a string is a value and stays the old one; only a choice is fixed before the change
         lent = t != "string" and c["form"] in LN_CHOICES
@@ -1821,6 +1855,12 @@ def ln_change(c):
     return f"() => {e}" if pos == "lam" else e
 
 
+def ln_line(line, t, src, change):
+    """The line of a use for a value `src` of the type t; `change` stands at {C}."""
+    line = line.replace("{t}", t).replace("{T}", LN_TYPES[t][0]).replace("{S}", src).replace("{C}", change)
+    return line.replace("{{", "{").replace("}}", "}")
+
+
 def ln_render(c):
     """Lines of the case: list of (text, is the line of the operation)."""
     t = c["type"]
@@ -1829,7 +1869,7 @@ def ln_render(c):
     L = [(f"class {ln_name(c)} {{", False), ("public:", False), ("    static void run() {", False)]
     ind = "        "
     # the place from which the value comes at run time (yes() is true); in the form "temp" none
-    start = None if c["form"] == "temp" else re.findall(r"\b([abnhkgxv])\b", src)[0]
+    start = None if c["form"] in ("temp", "mixtemp") else re.findall(r"\b([abnhkgxvstow])\b", src)[0]
     names = [v for v in LN_VARS if v in roots or v == c["target"] or f" {v}" in src and v == "b"]
     if "b" in re.findall(r"\bb\b", src) and "b" not in names:
         names.append("b")
@@ -1840,8 +1880,12 @@ def ln_render(c):
     if c["use"] in ("concat", "zip", "stage"):
         L.append((f"{ind}i64 q = 0;", False))
     L.append((f"{ind}i64 r = 0;", False))
-    line = LN_USES[c["use"]][1].replace("{t}", t).replace("{S}", src).replace("{C}", ln_change(c)).replace("{{", "{").replace("}}", "}")
+    line = ln_line(LN_USES[c["use"]][1], t, src, ln_change(c))
     L.append((ind + line, True))
+    # an own object behind a mixed choice still belongs to its holder
+    for var in ("a", "h") if c["form"].startswith("mix") and (c["use"] not in LN_INDEX or c["use"] in LN_READS) else ():
+        if var in names and var != c["target"]:
+            L.append((f"{ind}r = LnU::use_{t}({'h.f' if var == 'h' else var}, 0) == {1 if var == start else 5} ? r : 0 - r;", False))
     for var in names:
         L.append((f"{ind}{var} = {ln_value(t, var, 7)};", False))
     L.append((f'{ind}print("{c["id"]} " + (r + q * 0).toString());', False))
@@ -2467,6 +2511,12 @@ IN_TABLE = ("inferred", in_expected, in_prelude, in_render, in_name)
 # as the value: a copy constructor, equals, compareTo, a comparison function, a function value.
 # In LK_INDEX_USES the value stands in the index of an argument or of a loop source whose own
 # object `z` is read as well.
+# In the forms mix... one side of a choice is an own value and the other a shared one. Each side holds
+# and locks what stands on its own path: `s.f` the object `s`, and a reference `c` or `s.c` the object
+# that it refers to. In LK_HELD the change gives the reference `s.c` another object, in LK_TURN the
+# reference `m.h` on the path: the use keeps the one that it has. In LK_VALUE it changes the object of
+# the reference itself, through another holder. After the use the own value of the other side still
+# belongs to its holder. In LK_BODY_USES the called method makes the change, not another argument.
 # The cases lw/... below ask the opposite question: what may the index of a place do itself?
 # `python combos.py --locks`.
 #
@@ -2487,12 +2537,39 @@ LK_FORMS = {
     "condelse":  "(!{y} ? s2 : s).f",
     "coalroot":  "(g ?? s2).f",
     "coalnull":  "(LnW_{t}::nothing() ?? s).f",
+    "mixown":    "({y} ? s.f : c)",
+    "mixpath":   "({y} ? w.hs[0].v[0] : c)",
+    "mixcoalesce": "(g?.f ?? c)",
+    "mixnested": "({y} ? {y} ? s.f : c : b)",
+    "mixroot":   "({y} ? s : d).f",
+    "mixrootown": "({y} ? d : s).f",
+    "mixheld":   "({y} ? s.c : b)",
+    "mixvalue":  "({y} ? c : b)",
+    "mixvaluepath": "(!{y} ? b : w.h.c)",
+    "mixvalueco": "(LnW_{t}::nothing()?.c ?? ({y} ? c : b))",
+    "mixfree":   "({y} ? s.f : c)",
+    "turned":    "({y} ? m.h.f : b)",
+    "mixturned": "({y} ? m.h.f : c)",
 }
 LK_OBJECTS = ("same", "other", "unchosen")
 # the object of the other side
-LK_UNCHOSEN = {"condroot": "s2", "condpath": "w2.h", "nested": "s2", "condelse": "s2", "coalroot": "s2"}
+LK_UNCHOSEN = {"condroot": "s2", "condpath": "w2.h", "nested": "s2", "condelse": "s2", "coalroot": "s2",
+               "mixrootown": "s", "mixfree": "c"}
 # the start is fixed before an index, a bound or the assigned value runs
-LK_FIXED = ("result", "pathresult", "cond", "condroot", "condpath", "coalesce", "nested", "condelse", "coalroot", "coalnull")
+LK_FIXED = ("result", "pathresult", "cond", "condroot", "condpath", "coalesce", "nested", "condelse", "coalroot", "coalnull",
+            "mixown", "mixpath", "mixcoalesce", "mixnested", "mixroot", "mixrootown", "mixheld", "mixvalue",
+            "mixvaluepath", "mixvalueco", "mixfree", "turned", "mixturned")
+# the change gives the reference on this side another object
+LK_HELD = ("mixheld",)
+# `m` is a shared LnW, and the change gives its reference `m.h` another object
+LK_TURN = ("turned", "mixturned")
+# `o` is another reference to the object of a side, and the change goes to that object
+LK_VALUE = {"mixvalue": "c", "mixvaluepath": "w.h.c", "mixvalueco": "c", "mixfree": "c"}
+# forms with a side that is a reference `shared T`
+LK_REFERENCE = ("mixown", "mixpath", "mixcoalesce", "mixnested", "mixturned") + LK_HELD + tuple(LK_VALUE)
+# the forms that `ref` can bind: not a choice itself and nothing below one with an own side (F-35)
+LK_BINDABLE = ("field", "elem", "path", "pathelem", "made", "result", "pathresult", "condroot", "condpath", "condelse",
+               "coalroot", "coalnull")
 # the change empties the vector in which the value stands
 LK_ELEMENTS = ("elem", "pathelem")
 
@@ -2529,6 +2606,11 @@ LK_INDEX_USES = {
     "eqindex":   (LN_USES["eq"][0], "r = LnU::use_obj(z.vs[{S} == LnU::then_{t}({C}, 1) ? 1 : 0], 0);"),
     "sameindex": (LN_USES["same"][0], "r = LnU::use_obj(z.vs[same({S}, LnU::then_{t}({C}, 1)) ? 0 : 1], 0);"),
 }
+# use: (types, line); the called method changes the object through its parameter o, then reads the value
+LK_BODY_USES = {
+    "inside":    (tuple(LN_TYPES), "r = LnW_{t}::during({S}, o);"),
+    "insidenew": (tuple(LN_TYPES), "r = new LnV_{t}({S}, o).r;"),
+}
 # of these the ones with a bound behind the value; z.vs has no element with the number after the change
 LK_BOUNDS = ("argindex", "mutindex", "loopindex")
 
@@ -2544,16 +2626,35 @@ def lk_cases():
             for use, (types, _, _, _, _) in LN_USES.items():
                 if t not in types:
                     continue
-                if form in ("result", "pathresult", "cond", "coalesce", "nested") and use in LN_INDEX and use not in LN_READS:
+                if form in ("result", "pathresult", "cond", "coalesce", "nested", "turned") + LK_REFERENCE and use in LN_INDEX and use not in LN_READS:
                     continue        # no place to write to
                 for obj in LK_OBJECTS:
                     out.append({"id": f"lk/{form}/{t}/{use}/{obj}", "form": form, "type": t, "use": use, "object": obj})
         more = [(t, use) for use, (t, _) in LK_OWN_USES.items()]
-        more += [(t, use) for use, (types, _) in LK_INDEX_USES.items() for t in types]
+        more += [(t, use) for uses in (LK_INDEX_USES, LK_BODY_USES) for use, (types, _) in uses.items() for t in types]
         for t, use in more:
             for obj in LK_OBJECTS:
                 out.append({"id": f"lk/{form}/{t}/{use}/{obj}", "form": form, "type": t, "use": use, "object": obj})
-    return [c for c in out if c["object"] != "unchosen" or c["form"] in LK_UNCHOSEN]
+    return [c for c in out if not lk_excluded(c)]
+
+
+def lk_excluded(c):
+    form, t = c["form"], c["type"]
+    if c["object"] == "unchosen" and form not in LK_UNCHOSEN:
+        return "beide Seiten enthalten kein zweites geteiltes Objekt"
+    if c["object"] == "same" and form in ("mixrootown", "mixfree"):
+        return "die gewählte Seite ist nicht die, die `o` ändern kann"
+    if form in LK_REFERENCE and t == "vec":
+        return "`shared i64[]` ist ein Vektor geteilter Zahlen, kein geteilter Vektor"
+    if form in LK_VALUE and LN_TYPES.get(t, ("?",))[0].endswith("?"):
+        return "`mut` vor einem nullbaren Typ ist eine eigene Frage (R-8.19)"
+    if form in LK_HELD + LK_TURN + tuple(LK_VALUE) and c["use"] in LK_OWN_USES:
+        return "der Code des Werts ändert das Objekt `s`, nicht den Verweis"
+    if form in LK_VALUE and c["use"] in LK_BODY_USES:
+        return "der gerufene Code ändert ein Objekt `LnS`"
+    if c["use"] == "bind" and form not in LK_BINDABLE:
+        return "`ref` bindet hier nicht; das prüft --loans"
+    return None
 
 
 def lk_expected(c):
@@ -2563,7 +2664,7 @@ def lk_expected(c):
     if use in LN_INDEX or use in LK_BOUNDS:
         # a string is a value and is read before the index
         error = None
-        if c["object"] == "same" and t != "string":
+        if c["object"] == "same" and t != "string" and c["form"] not in LK_HELD + LK_TURN:
             if c["form"] in LK_FIXED:
                 error = "BorrowError"
             elif c["form"] in LK_ELEMENTS or use in LK_BOUNDS:
@@ -2571,12 +2672,16 @@ def lk_expected(c):
             else:
                 number = LN_INDEX[use]
         return error, f'{c["id"]} {number}'
-    if use in ("arg", "arglam", "ctor", "lamfirst"):
+    if use in ("arg", "arglam", "ctor", "lamfirst") or use in LK_BODY_USES:
         lent = t not in LN_PRIM
     elif use in ("eq", "less", "eqindex"):
         lent = not LN_TYPES[t][3]
     else:
         lent = True
+    # another object behind the reference (LK_TURN: on the path to the value); before a copyable type
+    # `shared` changes nothing (R-4.52): the value stands in the object itself, and no second holder has it
+    if c["form"] in LK_TURN or c["form"] in (LK_VALUE if t in LN_TYPES and LN_TYPES[t][3] else LK_HELD):
+        lent = False
     return "BorrowError" if lent and c["object"] == "same" else None, f'{c["id"]} {number}'
 
 
@@ -2588,6 +2693,8 @@ def lk_render(c):
     t = c["type"]
     src = LK_FORMS[c["form"]].replace("{y}", "LnU::yes()").replace("{t}", t)
     s = f"shared LnS_{t}"
+    ty = (LN_TYPES.get(t) or LK_OWN_TYPES[t])[0]
+    alter = f"LnU::chg_{t}(mut o)" if c["form"] in LK_VALUE else f"LnW_{t}::{'turn' if c['form'] in LK_TURN else 'alter'}(o)"
     L = [f"class {lk_name(c)} {{", "public:", "    static void run() {",
          f"        {s} s = new LnS_{t}(1);"]
     if re.search(r"\bs2\b", src):
@@ -2599,8 +2706,18 @@ def lk_render(c):
     if re.search(r"\bg\b", src):
         L.append(f"        {s}? g = LnW_{t}::maybe(s);")
     if re.search(r"\bb\b", src):
-        L.append(f"        {(LN_TYPES.get(t) or LK_OWN_TYPES[t])[0]} b = {lk_make(t, 5) if t in LK_OWN_TYPES else ln_new(t, 5)};")
-    L.append(f"        {s} o = " + {"same": "s", "other": f"new LnS_{t}(5)", "unchosen": LK_UNCHOSEN.get(c["form"])}[c["object"]] + ";")
+        L.append(f"        {ty} b = {lk_make(t, 5) if t in LK_OWN_TYPES else ln_new(t, 5)};")
+    if re.search(r"(?<!\.)\bc\b", src):
+        L.append(f"        shared {ty} c = {lk_make(t, 1 if c['form'] in LK_VALUE and c['form'] != 'mixfree' else 5)};")
+    if re.search(r"\bd\b", src):
+        L.append(f"        LnS_{t} d = new LnS_{t}({1 if c['form'] == 'mixrootown' else 5});")
+    if c["form"] in LK_TURN:
+        L.append(f"        shared LnW_{t} m = new LnW_{t}(new LnS_{t}(1));")
+        L.append(f"        shared LnW_{t} o = {'m' if c['object'] == 'same' else f'new LnW_{t}(s)'};")
+    elif c["form"] in LK_VALUE:
+        L.append(f"        shared {ty} o = {lk_make(t, 5) if c['object'] == 'other' else LK_VALUE[c['form']]};")
+    else:
+        L.append(f"        {s} o = " + {"same": "s", "other": f"new LnS_{t}(5)", "unchosen": LK_UNCHOSEN.get(c["form"])}[c["object"]] + ";")
     if c["use"] in ("concat", "zip", "stage"):
         L.append("        i64[] zz = [0, 0];")
     L += ["        i64 q = 0;", "        i64 r = 0;"]
@@ -2611,15 +2728,24 @@ def lk_render(c):
         if "zs." in line:
             L.append("        i64[] zs = " + ("[2, 1];" if c["use"] == "sortby" else "[0, 5];"))
         L.append("        s.arm(o);")
+    elif c["use"] in LK_BODY_USES:
+        line = LK_BODY_USES[c["use"]][1].replace("{t}", t).replace("{S}", src)
+        if c["form"] in LK_TURN:
+            line = line.replace("during(", "duringTurn(").replace("LnV_", "LnVT_")
     elif c["use"] in LK_INDEX_USES:
         L.append("        shared LnZ z = new LnZ();")
-        line = LK_INDEX_USES[c["use"]][1].replace("{t}", t).replace("{S}", src).replace("{C}", f"LnW_{t}::alter(o)")
+        line = LK_INDEX_USES[c["use"]][1].replace("{t}", t).replace("{S}", src).replace("{C}", alter)
     else:
-        call = f"LnW_{t}::alter(o)"
-        change = {"expr": call, "lam": f"() => {call}", "stmt": f"q += {call};"}[LN_USES[c["use"]][4]]
-        line = LN_USES[c["use"]][1].replace("{t}", t).replace("{S}", src).replace("{C}", change).replace("{{", "{").replace("}}", "}")
-    L += ["        " + line,
-          f"        s.set({lk_make(t, 7)});", f"        o.set({lk_make(t, 7)});"]
+        change = {"expr": alter, "lam": f"() => {alter}", "stmt": f"q += {alter};"}[LN_USES[c["use"]][4]]
+        line = ln_line(LN_USES[c["use"]][1], t, src, change)
+    L.append("        " + line)
+    # an own value behind a mixed choice still belongs to its holder
+    if c["form"].startswith(("mix", "turned")) and t in LN_TYPES and (c["use"] not in LN_INDEX or c["use"] in LN_READS):
+        for var, value in (("b", "b"), ("d", "d.f")):
+            if re.search(rf"\b{var}\b", src):
+                L.append(f"        r = LnU::use_{t}({value}, 0) == {1 if c['form'] == 'mixrootown' else 5} ? r : 0 - r;")
+    L += [f"        s.set({lk_make(t, 7)});",
+          f"        q += {alter};" if c["form"] in LK_VALUE or c["form"] in LK_TURN else f"        o.set({lk_make(t, 7)});"]
     if c["use"] in LK_INDEX_USES:
         L.append("        z.vs.clear();")
     L += [
@@ -2678,6 +2804,21 @@ public:
         # while freed memory mostly still holds the old ones
         spoil = "f.0 = 9;\n        for (mut (i64, i64) e : mut v) {\n            e.0 = 9;\n        }\n        " if t == "pair" else ""
         arm = hit = ""
+        shared = "" if t == "vec" else f"shared {ty} c"
+        during = body = ""
+        if t in LN_TYPES:
+            num = LN_TYPES[t][2]
+            during = f'''
+    static i64 during({ty} x, shared LnS_{t} o) {{ i64 q = LnW_{t}::alter(o); return {num}; }}
+    static i64 duringTurn({ty} x, shared LnW_{t} o) {{ i64 q = LnW_{t}::turn(o); return {num}; }}
+'''
+            body = "".join(f'''
+class {name}_{t} {{
+public:
+    i64 r;
+    constructor({ty} x, shared {holder}_{t} o) {{ i64 q = LnW_{t}::{change}(o); r = {num}; }}
+}}
+''' for name, holder, change in (("LnV", "LnS", "alter"), ("LnVT", "LnW", "turn")))
         if t in LK_OWN_TYPES:
             arm = f'''
     void arm(shared LnS_{t} o) mut {{
@@ -2697,10 +2838,12 @@ public:
 public:
     {ty} f;
     {ty}[] v = [];
+    {shared and shared + ";"}
 
     constructor(i64 i) {{
         f = {lk_make(t, "i")};
         v.push({lk_make(t, "i")});
+        {shared and f"c = {lk_make(t, 'i')};"}
     }}
 
     ref {ty} view() {{ return f; }}
@@ -2708,6 +2851,7 @@ public:
     void set(own {ty} x) mut {{
         {spoil}v.clear();
         f = x;
+        {shared and f"c = {lk_make(t, 9)};"}
     }}
 {arm}}}
 
@@ -2730,8 +2874,14 @@ public:
         o.set({lk_make(t, 9)});
         return 1;
     }}
-{hit}}}
-''')
+
+    static i64 turn(shared LnW_{t} o) {{
+        o.h = new LnS_{t}(9);
+        o.hs.clear();
+        return 1;
+    }}
+{during}{hit}}}
+{body}''')
     return "\n".join(P)
 
 
@@ -4309,7 +4459,7 @@ def main():
         if a.stats:
             n = sum(1 for c in cases if lk_verdict(c)[0] == "BorrowError")
             m = sum(1 for c in cases if lk_verdict(c)[0] == "IndexError")
-            uses = len(LN_USES) + len(LK_OWN_USES) + len(LK_INDEX_USES)
+            uses = len(LN_USES) + len(LK_OWN_USES) + len(LK_INDEX_USES) + len(LK_BODY_USES)
             print(f"{len(cases)} lock cases: {len(LK_FORMS)} forms, {len(LN_TYPES) + len(LK_OWN_TYPES)} types, {uses} uses; "
                   f"in the index of a place {len(LW_USES)} uses, {len(LW_OPS)} operations, {len(LW_HOLDERS)} holders; "
                   f"without a target {len(LM_FORMS)} targets, {len(AB_VALUES)} values; "

@@ -1,0 +1,19 @@
+id: both-mixed-choice-held
+runtime: both
+fix: 2026-12-28
+found: the run over all mutants (a program with both kinds of sides)
+tests: ch05_ownership/runtime/l240, ch05_ownership/runtime/l241, ch05_ownership/runtime/l242, ch05_ownership/runtime/l243, ch05_ownership/runtime/l244, ch05_ownership/runtime/l245, ch05_ownership/runtime/l247, ch05_ownership/runtime/l253
+shows: output
+tool: locks
+cause: A choice with an own and a shared side counted as one path through a reference: native code counted the own object and freed it at the end of the use, and neither runtime locked the holder of the own side.
+
+--- cres-compiler/front/src/compiler/sema/PlaceRt.cres
+<<<<
+        if (!sharedAt(e) || hasOwnArm(e)) {
+            return false;
+        }
+====
+        if (!sharedAt(e)) {
+            return false;
+        }
+>>>>

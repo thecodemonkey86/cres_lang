@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.17, R-8.9
+// Aussage: R-5.17/q, R-5.24/m
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (dasselbe mit vertauschten Zweigen: Es zählt nicht, welcher Zweig gewählt wird).
+class Box {
+public:
+    string[] items;
+    constructor(string t) { items = [t + "0", t + "1"]; }
+    destructor() { print("free " + items[0]); }
+}
+
+class U {
+public:
+    static bool yes() { return true; }
+    static void eat(own Box b) { }
+}
+
+i32 main(string[] args) {
+    Box a = new Box("a");
+    shared Box s = new Box("s");
+    ref string[] r = (U::yes() ? s : a).items; // FEHLER
+    print(r[0]);
+    return 0;
+}
