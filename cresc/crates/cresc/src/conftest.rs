@@ -98,8 +98,10 @@ fn units(root: &Path) -> Vec<Unit> {
 struct Header {
     /// erste Regel eines abgelehnten Tests, sonst leer
     rule: String,
-    /// `je ein Fehler …`: Die markierte Zeile hat mehrere Fehler
+    /// `je ein Fehler …`: Die markierte Zeile hat mehrere Fehler; `je eine Warnung …`: Es gibt mehrere
     several: bool,
+    /// Ein akzeptierter Test kündigt Warnungen an (R-14.3)
+    warns: bool,
     /// Der erwartete Fehler ist ein Syntaxfehler oder ein Fehler einer Direktive
     syntax: bool,
     /// Erwartung eines Laufzeittests je Modus
@@ -160,6 +162,13 @@ fn read_header(u: &Unit) -> Result<Header, String> {
                     return Err("'Erwartet' of a rejected test begins with 'genau ein Fehler' or 'je ein Fehler'".into());
                 }
             }
+            "Erwartet" if u.kind == "accepted" => {
+                h.several = value.starts_with("je eine Warnung");
+                h.warns = h.several || value.starts_with("genau eine Warnung");
+                if !h.warns && value.contains("Warnung") {
+                    return Err("'Erwartet' of an accepted test that names a warning begins with 'genau eine Warnung' or 'je eine Warnung'".into());
+                }
+            }
             _ if u.kind != "runtime" => {}
             "Erwartet" | "Erwartet (debug)" | "Erwartet (release)" => {
                 for (mode, other) in ["Erwartet (release)", "Erwartet (debug)"].into_iter().enumerate() {
@@ -194,10 +203,19 @@ fn read_header(u: &Unit) -> Result<Header, String> {
     if u.kind == "rejected" && marks.len() != 1 {
         return Err(format!("A rejected test has exactly one line with FEHLER, not {}", marks.len()));
     }
-    match marks.first() {
-        Some((f, l)) if u.kind != "rejected" => Err(format!("A test that must compile contains FEHLER at {}:{l}", f.display())),
-        _ => Ok(h),
+    if let Some((f, l)) = marks.first().filter(|_| u.kind != "rejected") {
+        return Err(format!("A test that must compile contains FEHLER at {}:{l}", f.display()));
     }
+    // R-14.3: Kopf und Markierungen sagen dasselbe; in einem Laufzeittest beschreibt `Erwartet` den Lauf
+    if u.kind == "accepted" {
+        match markers(&u.files, "WARNUNG").len() {
+            0 if h.several => return Err("A test with 'je eine Warnung' has at least one line with WARNUNG".into()),
+            n if h.warns && !h.several && n != 1 => return Err(format!("A test with 'genau eine Warnung' has exactly one line with WARNUNG, not {n}")),
+            n if !h.warns && n > 0 => return Err("'Erwartet' of an accepted test with WARNUNG begins with 'genau eine Warnung' or 'je eine Warnung'".into()),
+            _ => {}
+        }
+    }
+    Ok(h)
 }
 
 fn markers(files: &[PathBuf], word: &str) -> Vec<(PathBuf, u32)> {
@@ -261,6 +279,9 @@ fn verdict(u: &Unit, h: &Header, diags: &[Diag]) -> Outcome {
             let missing: Vec<&(PathBuf, u32)> = marks.iter().filter(|m| !warnings.iter().any(|d| (canonical(&d.file), d.span.line) == **m)).collect();
             if let Some((f, l)) = missing.first() {
                 return Outcome::Fail(format!("Expected warning missing at {}:{l}", f.display()));
+            }
+            if h.warns && !h.several && warnings.len() > 1 {
+                return Outcome::Fail(format!("Expected one warning (otherwise the header says 'je eine Warnung'), got:\n         {}", show(&warnings)));
             }
             Outcome::Pass
         }

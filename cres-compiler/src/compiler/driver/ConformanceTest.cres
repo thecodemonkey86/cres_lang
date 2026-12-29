@@ -86,8 +86,10 @@ class Header {
 public:
     // erste Regel eines abgelehnten Tests, sonst leer
     string rule = "";
-    // "je ein Fehler …": Die markierte Zeile hat mehrere Fehler
+    // "je ein Fehler …": Die markierte Zeile hat mehrere Fehler; "je eine Warnung …": Es gibt mehrere
     bool several = false;
+    // Ein akzeptierter Test kündigt Warnungen an (R-14.3)
+    bool warns = false;
     // Der erwartete Fehler ist ein Syntaxfehler oder ein Fehler einer Direktive
     bool syntax = false;
     // Erwartung eines Laufzeittests im Debug- und im Releasemodus
@@ -726,6 +728,13 @@ private:
                     }
                 }
             }
+            if (u.kind == "accepted" && key == "Erwartet") {
+                h.several = value.startsWith("je eine Warnung");
+                h.warns = h.several || value.startsWith("genau eine Warnung");
+                if (!h.warns && value.contains("Warnung")) {
+                    throw new Malformed("'Erwartet' of an accepted test that names a warning begins with 'genau eine Warnung' or 'je eine Warnung'");
+                }
+            }
             if (u.kind != "runtime") {
                 continue;
             }
@@ -772,6 +781,19 @@ private:
         }
         if (u.kind != "rejected" && marks.length > 0) {
             throw new Malformed("A test that must compile contains FEHLER at " + marks[0].file + ":" + marks[0].line.toString());
+        }
+        // R-14.3: Kopf und Markierungen sagen dasselbe; in einem Laufzeittest beschreibt Erwartet den Lauf
+        if (u.kind == "accepted") {
+            i64 warned = markers(u.files[0..], "WARNUNG").length;
+            if (!h.warns && warned > 0) {
+                throw new Malformed("'Erwartet' of an accepted test with WARNUNG begins with 'genau eine Warnung' or 'je eine Warnung'");
+            }
+            if (h.warns && !h.several && warned != 1) {
+                throw new Malformed("A test with 'genau eine Warnung' has exactly one line with WARNUNG, not " + warned.toString());
+            }
+            if (h.several && warned == 0) {
+                throw new Malformed("A test with 'je eine Warnung' has at least one line with WARNUNG");
+            }
         }
         return h;
     }
@@ -861,6 +883,13 @@ private:
                     return new Outcome(1, "Expected warning missing at " + m.file + ":" + m.line.toString());
                 }
             }
+            if (h.warns && !h.several && diags.length > 1) {
+                string all = "";
+                for (Diag d : diags) {
+                    all = all + "\n         " + show(d);
+                }
+                return new Outcome(1, "Expected one warning (otherwise the header says 'je eine Warnung'), got:" + all);
+            }
             return new Outcome(0, "");
         }
         Marker[] marks = markers(u.files[0..], "FEHLER");
@@ -910,7 +939,7 @@ private:
             string[] runArgs = [];
             if (interp) {
                 // Fehler der Prüfung verhindern den Bau wie im nativen Lauf; fehlende Bibliotheken und
-                // Symbole (R-15.12) meldet cresi statt des Binders, bevor es das Programm startet
+                // Symbole (R-15.12) meldet unten cresi statt des Binders
                 if (buildError && Diags::failed(diagnostics(Workspace::load(u.path, tc.stdDir, mode == 1)))) {
                     continue;
                 }
@@ -945,6 +974,17 @@ private:
                 if (mode == 1) {
                     runArgs.push("--release");
                 }
+                if (buildError) {
+                    // Das Programm startet dabei nicht (T-4.7): Seine Ausgabe könnte sonst aussehen
+                    // wie die Meldung eines Fehlers beim Bauen
+                    runArgs.push("--check-only");
+                    runArgs.push(u.path);
+                    ProcessResult o = Process::run(exe, runArgs, "", work);
+                    if (o.exitCode == 1 && o.output.startsWith("error ") && o.output.contains(" [R-15.12] ")) {
+                        continue;
+                    }
+                    return new Outcome(1, name + ": expected a build error");
+                }
                 // R-14.8: mit den Invarianten (T-4.5) und den Zugriffen (T-4.8), wie cresc test
                 runArgs.push("--check-invariants");
                 runArgs.push(u.path);
@@ -971,7 +1011,7 @@ private:
                 }
                 return new Outcome(1, name + ": " + x.message);
             }
-            if (buildError && !interp) {
+            if (buildError) {
                 return new Outcome(1, name + ": expected a build error");
             }
             for (i64 round = 0; round < rounds; round++) {
@@ -984,13 +1024,6 @@ private:
                 ProcessResult o = Process::run(exe, runArgs, h.input, dir);
                 i64 took = started.elapsed().nanos();
                 Toolchain::removeWork(dir);
-                if (buildError) {
-                    // hier lief cresi: Mit einem anderen Ende hat es das Programm gestartet
-                    if (o.exitCode == 1 && o.output.startsWith("error ") && o.output.contains(" [R-15.12] ")) {
-                        break;
-                    }
-                    return new Outcome(1, name + ": expected a build error");
-                }
                 string problems = "";
                 if (h.limit > 0 && took > h.limit * 1000000000) {
                     problems = problems + "; took " + (took / 1000000000).toString() + "." + (took / 100000000 % 10).toString() + " s, more than " + h.limit.toString() + " s";

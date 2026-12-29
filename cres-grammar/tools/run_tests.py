@@ -379,6 +379,7 @@ def conformance_units():
 
 
 MARKER = re.compile(r"(//|#) FEHLER\s*$")
+WARNING = re.compile(r"(//|#) WARNUNG\s*$")
 ERROR_LINE = re.compile(r"Line (\d+)")
 
 
@@ -396,8 +397,9 @@ def expectation(value):
 
 
 def seconds(value):
-    number = re.fullmatch(r"([0-9]+) s", value)
-    return number is not None and 1 <= int(number.group(1)) < 2 ** 31
+    """1 bis 2147483647, mit beliebig vielen führenden Nullen; int() nähme höchstens 4300 Ziffern an"""
+    number = re.fullmatch(r"0*([1-9][0-9]*) s", value)
+    return number is not None and (len(number.group(1)), number.group(1)) <= (10, "2147483647")
 
 
 RUNTIME_VALUE = {
@@ -409,9 +411,10 @@ RUNTIME_VALUE = {
 LETTER = {"accepted": "a", "rejected": "n", "runtime": "l"}
 
 
-def header_problems(kind, text, sign):
+def header_problems(kind, text, sign, warned):
     """Die Form des Testkopfs (R-14.3 bis R-14.5), wie `crescc test` und `cresc test` sie verlangen:
-    die Kommentarzeilen am Anfang der Datei, jeder Schlüssel höchstens einmal."""
+    die Kommentarzeilen am Anfang der Datei, jeder Schlüssel höchstens einmal. `warned` ist die Zahl
+    der mit WARNUNG markierten Zeilen des Tests."""
     values, problems = {}, []
     for line in text.split("\n"):
         if not line.startswith(sign):
@@ -428,6 +431,8 @@ def header_problems(kind, text, sign):
         problems.append("'Regel' of a rejected test does not begin with a rule such as R-4.7")
     if kind == "rejected" and not re.match(r"(genau|je) ein Fehler", values.get("Erwartet", "")):
         problems.append("'Erwartet' of a rejected test does not begin with 'genau ein Fehler' or 'je ein Fehler'")
+    if kind == "accepted":
+        problems.extend(warning_problems(values.get("Erwartet", ""), warned))
     if kind == "runtime":
         modes = {"Erwartet (debug)", "Erwartet (release)"} & values.keys()
         if len(modes) != (0 if "Erwartet" in values else 2):
@@ -437,6 +442,41 @@ def header_problems(kind, text, sign):
             if form and not form(value):
                 problems.append(f"'{key}' does not have the form of R-14.5: {value}")
     return problems
+
+
+def warning_problems(expected, warned):
+    """R-14.3: Der Kopf eines akzeptierten Tests kündigt genau die markierten Warnungen an."""
+    one, several = (expected.startswith(f"{word} eine Warnung") for word in ("genau", "je"))
+    if not one and not several:
+        if warned or "Warnung" in expected:
+            return ["'Erwartet' does not begin with 'genau eine Warnung' or 'je eine Warnung'"]
+    elif warned != 1 if one else not warned:
+        return [f"'Erwartet' announces {'one line' if one else 'lines'} with WARNUNG, found {warned}"]
+    return []
+
+
+# Köpfe von Tests: Art, Zeilen nach `Regel`, Zahl der Zeilen mit WARNUNG und ob die Form stimmt
+RUNS = 'Erwartet: Ausgabe "x"; Exit-Code 0'
+HEADERS = {
+    "a limit": ("runtime", [RUNS, "Höchstdauer: 1 s"], 0, True),
+    "the longest limit": ("runtime", [RUNS, "Höchstdauer: 2147483647 s"], 0, True),
+    "a limit with 4300 leading zeros": ("runtime", [RUNS, "Höchstdauer: " + "0" * 4300 + "1 s"], 0, True),
+    "a limit above the longest": ("runtime", [RUNS, "Höchstdauer: 2147483648 s"], 0, False),
+    "a limit of 5000 digits": ("runtime", [RUNS, "Höchstdauer: " + "9" * 5000 + " s"], 0, False),
+    "a limit of zero": ("runtime", [RUNS, "Höchstdauer: 0 s"], 0, False),
+    "a limit of 5000 zeros": ("runtime", [RUNS, "Höchstdauer: " + "0" * 5000 + " s"], 0, False),
+    "no warning": ("accepted", [], 0, True),
+    "no warning, in other words": ("accepted", ["Erwartet: keine Fehler"], 0, True),
+    "one warning": ("accepted", ["Erwartet: genau eine Warnung, in der mit WARNUNG markierten Zeile (Text)."], 1, True),
+    "several warnings": ("accepted", ["Erwartet: je eine Warnung an beiden Zeilen"], 2, True),
+    "one warning, not marked": ("accepted", ["Erwartet: genau eine Warnung"], 0, False),
+    "one warning, two marks": ("accepted", ["Erwartet: genau eine Warnung"], 2, False),
+    "several warnings, not marked": ("accepted", ["Erwartet: je eine Warnung an beiden Zeilen"], 0, False),
+    "a mark that is not announced": ("accepted", [], 1, False),
+    "a mark beside other words": ("accepted", ["Erwartet: keine Fehler"], 1, False),
+    "a warning in other words": ("accepted", ["Erwartet: zwei Warnungen"], 0, False),
+    "a mark in a runtime test": ("runtime", [RUNS], 1, True),
+}
 
 
 def check_unit(path, kind, sources, header, files):
@@ -463,7 +503,8 @@ def check_unit(path, kind, sources, header, files):
         problems.append(f"expected one 'FEHLER' marker, found {len(markers)}")
     if kind != "rejected" and markers:
         problems.append(f"test in '{kind}' contains a 'FEHLER' marker")
-    problems.extend(header_problems(kind, read_source(header), "#" if header.suffix == ".yaml" else "//"))
+    warned = sum(WARNING.search(line) is not None for f in files for line in read_source(f).split("\n"))
+    problems.extend(header_problems(kind, read_source(header), "#" if header.suffix == ".yaml" else "//", warned))
     return problems[:6], ambiguities
 
 
@@ -583,6 +624,13 @@ def main():
             ambiguities.extend(f"{name}: {a}" for a in collector.ambiguities)
 
     lines.append("")
+    lines.append("== Headers of tests ==")
+    for name, (kind, header, warned, good) in HEADERS.items():
+        found = header_problems(kind, "\n".join(f"// {line}" for line in ["Regel: R-8.1", *header]), "//", warned)
+        failures += good == bool(found)
+        lines.append(f"  ok    {name}" if good != bool(found) else f"  FAIL  {name}: {found or 'accepted'}")
+
+    lines.append("")
     lines.append("== Conformance tests (syntax only) ==")
     conformance = conformance_units()
     for path, kind, sources, header, files in conformance:
@@ -625,7 +673,7 @@ def main():
     lines.append("")
     counts = (len(list((ROOT / "tests" / "pos").glob("*.cres"))), len(NEGATIVE), len(PROBES))
     lines.append(f"Scope: {counts[0]} positive files, {counts[1]} negative tests, {counts[2]} parse interpretations, "
-                 f"{len(conformance)} conformance tests")
+                 f"{len(HEADERS)} headers, {len(conformance)} conformance tests")
     lines.append(f"Result: {failures} failures, {len(ambiguities)} unexpected ambiguities")
     print("\n".join(lines))
     return 1 if failures or ambiguities else 0

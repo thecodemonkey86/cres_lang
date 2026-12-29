@@ -44,7 +44,7 @@ Not observable are the running time, the memory use, the addresses of objects, a
 | Stack trace in messages | always, except in the cases of R-9.16 | left to the implementation | R-9.16 |
 | Stack overflow, lack of memory | program error | program error, but possibly at another place | R-12.10 |
 | Code in `#if debug` or `#if release` | active or inactive | the other way round | R-11.24 |
-| Missing C library or missing symbol | program error before `main` (`NativeError`) | error when building | R-15.12 |
+| Missing C library or missing symbol if the library has neither `files` nor `optional: true`; with one of them both modes behave the same (R-15.21, R-15.22; made precise on 29.12.2026) | program error before `main` (`NativeError`) | error when building | R-15.12 |
 
 Program errors cannot be caught in any mode (Chapter 9, R-9.14). If one mode reports a program error and the other goes on calculating, the error therefore never chooses a `catch` branch. This restriction does not apply to conditionally compiled code (R-11.24): under `#if debug` and `#if release`, a program may throw different exceptions in each mode and so take different `catch` branches in the same `try` statement (made precise on 28.12.2026).
 

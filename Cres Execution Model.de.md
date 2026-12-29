@@ -44,7 +44,7 @@ Nicht beobachtbar sind Laufzeit, Speicherverbrauch, Adressen von Objekten und di
 | Stacktrace in Meldungen | immer, außer in den Fällen aus R-9.16 | der Implementierung überlassen | R-9.16 |
 | Stacküberlauf, Speichermangel | Programmfehler | Programmfehler, aber an anderer Stelle möglich | R-12.10 |
 | Code in `#if debug` bzw. `#if release` | aktiv bzw. inaktiv | umgekehrt | R-11.24 |
-| Fehlende C-Bibliothek oder fehlendes Symbol | Programmfehler vor `main` (`NativeError`) | Fehler beim Bauen | R-15.12 |
+| Fehlende C-Bibliothek oder fehlendes Symbol, wenn die Bibliothek weder `files` noch `optional: true` hat; mit einem davon verhalten sich beide Modi gleich (R-15.21, R-15.22; präzisiert am 29.12.2026) | Programmfehler vor `main` (`NativeError`) | Fehler beim Bauen | R-15.12 |
 
 Programmfehler lassen sich in keinem Modus fangen (Kapitel 9, R-9.14). Meldet ein Modus einen Programmfehler und rechnet der andere weiter, wählt der Fehler deshalb nie einen `catch`-Zweig. Für bedingt übersetzten Code (R-11.24) gilt diese Einschränkung nicht: Unter `#if debug` und `#if release` darf ein Programm je Modus verschiedene Exceptions werfen und so in derselben `try`-Anweisung verschiedene `catch`-Zweige nehmen (präzisiert am 28.12.2026).
 

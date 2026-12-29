@@ -956,6 +956,15 @@ Decided on 28.12.2026: the seven questions that were open after the review of th
 
 - [E] F-46 (decided on 29.12.2026): A range as an argument locks its `shared` object also with a built-in method that calls nothing (`string::join`, `string::fromUtf8`, `addAll`); a whole vector locks nothing there (R-5.17). So while a `mut` method of the object is at work, `string::join(",", h.k.parts)` runs, and `string::join(",", h.k.parts[0..2])` throws `BorrowError`. Chapter 5 contradicted itself: by one passage every argument locks for the duration of the call, by the other such methods lock nothing. `cresc`, `cresi` and native code already behaved this way; only the text is corrected. A range thus locks as an argument of every method, as it does in a local variable and in a loop. For `a.nums.addAll(b.nums[0..2])` the lock is necessary, because `a` and `b` can be the same object; the vector would otherwise grow while the range still reads from it. Rejected: locking the whole vector as well, because programs that run today would then end with `BorrowError`, although no code of the program runs during such a method; and not locking the range, because `addAll` would still have to lock and the exception would then only stand in another place.
 
+## 24x. Follow-up of the review on 29.12.2026
+
+Laid down on 29.12.2026 while fixing five findings from the follow-up at the state 4ac003a7 (CRES-038 and CRES-042 to CRES-045).
+
+- [E] F-47 (CRES-044): The name of a test consists of the letter of the kind, at least two digits, an underscore and a description that is not empty (R-14.2). All tools already required this; the rule showed the underscore only in the example. Rejected: allowing names without an underscore, because then `l011x` does not show where the number ends.
+- [E] R-14.5, T-4.7 (CRES-038): `crescc test --interp` checks an expected build error with `cresi run --check-only`, without starting the program. Before, the program started, and an output such as `error … [R-15.12] …` with exit code 1 counted as a build error. Rejected: reporting the start in a way of its own (a file, an environment variable, a special exit code), because the program could use each of them itself.
+- [E] R-14.3 (CRES-042): The header of an accepted test announces its warnings with `genau eine Warnung` or `je eine Warnung`, as a rejected test announces its errors (R-14.4). If the header and the marks do not match, the test is malformed. Runtime tests need only the mark, because `Erwartet` describes the run there. Rejected: the exact number of warnings in the header, because the marks already give it.
+- [E] R-9.2, R-9.16, R-12.5 (CRES-045): The overviews now name the exceptions for libraries with `files` and `optional: true` from Chapter 15 (R-15.12, R-15.21, R-15.22). The behavior does not change.
+
 ## 25. Decisions from Chapters 1, 11, 12 and 14
 
 Decided on 21.11.2026; details in “Cres Introduction”, “Cres Packages and Projects”, “Cres Execution Model” and “Cres Conformance Tests”.

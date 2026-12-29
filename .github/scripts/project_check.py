@@ -102,6 +102,26 @@ def check_command_line(crescc, cresc):
         check_ends({name: lambda source, args=(), run=[program, "run"] + (["--interp"] if name == "crescc" else []): [*run, source, "--", *args]
                     for name, program in programs}, work / "ends")
         check_test_headers(programs, work)
+        check_check_only(cresi, work / "only")
+
+
+def check_check_only(cresi, work):
+    """`cresi run --check-only` says whether a program can be built in a mode and does not start it (T-4.7)."""
+    write(work / "prints.cres", f'i32 main(string[] args) {{\n    print({LIKE_A_BUILD_ERROR});\n    return 1;\n}}\n')
+    write(work / "warns.cres", WARNS)
+    write(work / "wrong.cres", WRONG)
+    write(work / "nomain.cres", "class A { }\n")
+    write(work / "app/cres.yaml", project("app", "native: true"))
+    write(work / "app/src/main.cres", 'extern("missinglib") class C {\npublic:\n    static i32 f();\n}\n\n' + BODY)
+    for release in ([], ["--release"]):
+        run = [cresi, "run", "--check-only", *release]
+        expect([*run, work / "prints.cres"], 0, out="", err="")
+        expect([*run, work / "warns.cres"], 0, "[R-8.27] Unreachable code", out="")
+        expect([*run, work / "wrong.cres"], 1, "[R-4.22]")
+        expect([*run, work / "nomain.cres"], 2, out="", err="Missing main\n")
+        # only release mode links when building (R-15.12)
+        expect([*run, work / "app"], 1 if release else 0, "[R-15.12]" if release else "")
+    print("cresi run --check-only: five programs in both modes, none of them started.")
 
 
 def check_options(programs, work):
@@ -425,13 +445,26 @@ WRONG = "i32 main(string[] args) {\n    i32 a = \"x\"; // FEHLER\n    return a;\
 ONE = "// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Text).\n"
 
 
+# R-14.3: a line with a warning (R-8.27) and the headers that announce it
+UNREACHABLE = 'class Early { static i32 f() { return 1; print("x"); } } // WARNUNG\n'
+ONE_WARNING = "// Erwartet: genau eine Warnung, in der mit WARNUNG markierten Zeile (Text).\n"
+SEVERAL_WARNINGS = "// Erwartet: je eine Warnung an den markierten Zeilen\n"
+
+
 # tests of one mode: the program is another one in release mode, or does not build there
 BUILD_ERROR = '// Erwartet (debug): Ausgabe "x"; Exit-Code 0\n// Erwartet (release): Fehler beim Bauen\n'
 ONLY_DEBUG = 'i32 main(string[] args) {\n#if debug\n    print("x");\n    return 0;\n#else\n    i32 a = "x";\n    return a;\n#endif\n}\n'
+LIKE_A_BUILD_ERROR = '"error src/main.cres:1:7 [R-15.12] Cannot load C library"'
 MODES = {
     # the program builds in release mode although the test expects an error there
     "runtime/l70_builds_in_release.cres": (HEAD.format("Laufzeit") + BUILD_ERROR + BODY, "release: expected a build error"),
     "runtime/l71_error_in_release.cres": (HEAD.format("Laufzeit") + BUILD_ERROR + ONLY_DEBUG, None),
+    # a program that starts was built, even if it prints what a build error looks like
+    "runtime/l72_prints_a_build_error.cres": (HEAD.format("Laufzeit") + BUILD_ERROR + ONLY_DEBUG.replace(
+        '    i32 a = "x";\n    return a;\n', f"    print({LIKE_A_BUILD_ERROR});\n    return 1;\n"), "release: expected a build error"),
+    "runtime/l73_prints_a_build_error_in_both_modes.cres": (
+        HEAD.format("Laufzeit") + "// Erwartet: Fehler beim Bauen\n" + BODY.replace('"x"', LIKE_A_BUILD_ERROR).replace("return 0", "return 1"),
+        "debug: expected a build error"),
 }
 
 
@@ -473,6 +506,18 @@ def check_test_headers(programs, work):
                                              "'Erwartet' of a rejected test begins with 'genau ein Fehler' or 'je ein Fehler'"),
         "accepted/a01_error_mark.cres": (accept + BODY.replace("return 0;", "return 0; // FEHLER"),
                                          "A test that must compile contains FEHLER at"),
+        # R-14.3: the header announces the marked warnings, and only those
+        "accepted/a03_warning_without_mark.cres": (accept + ONE_WARNING + BODY,
+                                                   "A test with 'genau eine Warnung' has exactly one line with WARNUNG, not 0"),
+        "accepted/a04_one_warning_two_marks.cres": (accept + ONE_WARNING + UNREACHABLE + UNREACHABLE.replace("Early", "Late") + BODY,
+                                                    "A test with 'genau eine Warnung' has exactly one line with WARNUNG, not 2"),
+        "accepted/a05_warnings_without_mark.cres": (accept + SEVERAL_WARNINGS + BODY,
+                                                    "A test with 'je eine Warnung' has at least one line with WARNUNG"),
+        "accepted/a06_mark_without_expectation.cres": (accept + UNREACHABLE + BODY, "'Erwartet' of an accepted test with WARNUNG begins with"),
+        "accepted/a07_mark_beside_other_words.cres": (accept + "// Erwartet: keine Fehler\n" + UNREACHABLE + BODY,
+                                                      "'Erwartet' of an accepted test with WARNUNG begins with"),
+        "accepted/a08_warning_in_other_words.cres": (accept + "// Erwartet: eine Warnung\n" + UNREACHABLE + BODY,
+                                                     "'Erwartet' of an accepted test that names a warning begins with"),
         # R-14.5: a build error stands alone, wherever it stands
         "runtime/l14_build_error_first.cres": (good.replace('Ausgabe "x"', "Fehler beim Bauen") + BODY, alone),
         "runtime/l15_build_error_last.cres": (good.replace("Exit-Code 0", "Fehler beim Bauen") + BODY, alone),
@@ -502,6 +547,10 @@ def check_test_headers(programs, work):
                                                   "release: No error reported"),
         "accepted/a02_error_in_release_only.cres": (accept + ONLY_DEBUG, "release: "),
         "runtime/l21_error_in_release_only.cres": (good + ONLY_DEBUG, "release: "),
+        "accepted/a09_two_warnings_in_one_line.cres": (accept + ONE_WARNING + UNREACHABLE.replace(" // WARNUNG\n", " ") +
+                                                       UNREACHABLE.replace("Early", "Late") + BODY, "Expected one warning (otherwise"),
+        "accepted/a10_warning_in_another_line.cres": (accept + ONE_WARNING + UNREACHABLE.replace(" // WARNUNG", "") +
+                                                      BODY.replace("return 0;", "return 0; // WARNUNG"), "Unexpected warning:"),
         **{name: case for name, case in MODES.items() if case[1]},
     }
     # tests that pass
@@ -512,6 +561,10 @@ def check_test_headers(programs, work):
         "runtime/l22_longest_limit.cres": good + "// Höchstdauer: 2147483647 s\n" + BODY,
         "runtime/l23_limit_with_leading_zeros.cres": good + "// Höchstdauer: 0000000600 s\n" + BODY,
         "runtime/l100_three_digits.cres": good + BODY,
+        "accepted/a11_one_warning.cres": accept + ONE_WARNING + UNREACHABLE + BODY,
+        "accepted/a12_two_warnings.cres": accept + SEVERAL_WARNINGS + UNREACHABLE + UNREACHABLE.replace("Early", "Late") + BODY,
+        "accepted/a13_no_warning.cres": accept + "// Erwartet: keine Fehler\n" + BODY,
+        "runtime/l24_warning_in_a_runtime_test.cres": good + UNREACHABLE + BODY,
         # the names of R-14.2 hold for the chapters of the suite, not for the tests of another project
         "../free/runtime/t01_name_of_another_project.cres": good + BODY,
     }

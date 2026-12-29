@@ -956,6 +956,15 @@ Entschieden am 28.12.2026: die sieben Fragen, die nach dem Review des Stands 5fd
 
 - [E] F-46 (entschieden am 29.12.2026): Ein Bereich als Argument sperrt sein `shared`-Objekt auch bei einer eingebauten Methode, die nichts aufruft (`string::join`, `string::fromUtf8`, `addAll`); ein ganzer Vektor sperrt dort nichts (R-5.17). Während eine `mut`-Methode des Objekts arbeitet, läuft `string::join(",", h.k.parts)` also, und `string::join(",", h.k.parts[0..2])` wirft `BorrowError`. Kapitel 5 widersprach sich: Nach der einen Stelle sperrt jedes Argument für die Dauer des Aufrufs, nach der anderen sperren solche Methoden nichts. `cresc`, `cresi` und nativer Code verhielten sich schon so; berichtigt ist nur der Text. Ein Bereich sperrt damit als Argument jeder Methode, wie auch in einer lokalen Variable und in einer Schleife. Bei `a.nums.addAll(b.nums[0..2])` ist die Sperre nötig, weil `a` und `b` dasselbe Objekt sein können; der Vektor würde sonst wachsen, während der Bereich noch aus ihm liest. Verworfen: auch den ganzen Vektor zu sperren, weil dann Programme mit `BorrowError` enden würden, die heute laufen, obwohl während einer solchen Methode kein Code des Programms läuft; und den Bereich nicht zu sperren, weil `addAll` trotzdem sperren müsste und die Ausnahme dann nur an einer anderen Stelle stünde.
 
+## 24x. Nachprüfung des Reviews am 29.12.2026
+
+Festgelegt am 29.12.2026 beim Beheben von fünf Befunden aus der Nachprüfung am Stand 4ac003a7 (CRES-038 und CRES-042 bis CRES-045).
+
+- [E] F-47 (CRES-044): Ein Testname besteht aus dem Buchstaben der Art, mindestens zwei Ziffern, einem Unterstrich und einer nicht leeren Beschreibung (R-14.2). So verlangten es alle Werkzeuge schon, die Regel zeigte den Unterstrich nur im Beispiel. Verworfen: Namen ohne Unterstrich zu erlauben, weil dann in `l011x` nicht zu erkennen ist, wo die Nummer endet.
+- [E] R-14.5, T-4.7 (CRES-038): `crescc test --interp` prüft einen erwarteten Fehler beim Bauen mit `cresi run --check-only`, ohne das Programm zu starten. Vorher startete es, und eine Ausgabe wie `error … [R-15.12] …` mit Exit-Code 1 galt als Fehler beim Bauen. Verworfen: den Start auf einem eigenen Weg zu melden (Datei, Umgebungsvariable, besonderer Exit-Code), weil das Programm jeden davon selbst benutzen könnte.
+- [E] R-14.3 (CRES-042): Der Kopf eines akzeptierten Tests kündigt seine Warnungen mit `genau eine Warnung` oder `je eine Warnung` an, wie ein abgelehnter Test seine Fehler (R-14.4). Passen Kopf und Markierungen nicht zusammen, ist der Test fehlerhaft. Laufzeittests brauchen nur die Markierung, weil `Erwartet` dort den Lauf beschreibt. Verworfen: die genaue Zahl der Warnungen im Kopf, weil die Markierungen sie schon nennen.
+- [E] R-9.2, R-9.16, R-12.5 (CRES-045): Die Übersichten nennen jetzt die Ausnahmen für Bibliotheken mit `files` und `optional: true` aus Kapitel 15 (R-15.12, R-15.21, R-15.22). Am Verhalten ändert sich nichts.
+
 ## 25. Festlegungen aus Kapitel 1, 11, 12 und 14
 
 Entschieden am 21.11.2026; Einzelheiten in „Cres Einleitung“, „Cres Pakete und Projekte“, „Cres Ausführungsmodell“ und „Cres Konformitätstests“.

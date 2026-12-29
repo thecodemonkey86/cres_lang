@@ -4,6 +4,8 @@
 //   cresi run --bytecode [--release] [--check-invariants] PFAD [-- ARGUMENTE]
 //                                 wie run, mit dem schnellen Weg für Zahlenprogramme und dem
 //                                 Bytecode-Cache (M22)
+//   cresi run --check-only [--release] PFAD
+//                                 nur prüfen, ob sich das Programm bauen ließe, ohne es zu starten
 //   cresi dap [--std VERZ]        Debug-Adapter über Standardein- und -ausgabe (T-5)
 // `crescc run --interp`, `crescc run --bytecode` und `crescc dap` starten dieses Programm aus
 // dem Verzeichnis von crescc und reichen ihre Argumente unverändert weiter.
@@ -20,6 +22,7 @@ using compiler.sema.Checker;
 using compiler.sema.Types;
 using compiler.sema.StepWatch;
 using compiler.interp.ByteRuntime;
+using compiler.interp.RuntimeImage;
 using compiler.interp.World;
 using compiler.interp.Debug;
 using compiler.interp.Bytecode;
@@ -29,8 +32,8 @@ using compiler.interp.ByteProgram;
 class Main {
 public:
     // Prüft das Programm und führt den Bytecode aus (M22); Exit-Code des Programms,
-    // 1 bei Fehlern der Prüfung
-    static i32 interpret(string input, string[] programArgs, bool release, bool check, bool access, bool numeric) {
+    // 1 bei Fehlern der Prüfung. Mit checkOnly startet das Programm nicht (T-4.7)
+    static i32 interpret(string input, string[] programArgs, bool release, bool check, bool access, bool numeric, bool checkOnly) {
         try {
             string stdDir = Home::stdDir(Home::locate());
             BytecodeCache? cache = numeric ? BytecodeCache::open(input, stdDir) : null;
@@ -77,6 +80,10 @@ public:
                 discard Diags::report([missing], input);
                 return 1;
             }
+            // Ohne main meldet das run, bevor etwas startet
+            if (checkOnly && RuntimeImage::hasMain(sc, sw)) {
+                return 0;
+            }
             return it.run(programArgs);
         } catch (HomeError e) {
             Console::error(e.message);
@@ -90,7 +97,7 @@ i32 main(string[] allArgs) {
     // Programms laufen (R-16.23), und auch der braucht den ganzen Stapel (R-12.10, R-16.21)
     ByteRuntime::wideStack();
     string usage = "Usage:\n"
-        + "  cresi run [--release] [--check-invariants] [--check-access] PATH [-- ARGS...]\n"
+        + "  cresi run [--release] [--check-invariants] [--check-access] [--check-only] PATH [-- ARGS...]\n"
         + "  cresi run --bytecode [--release] [--check-invariants] PATH [-- ARGS...]\n"
         + "  cresi dap [--std DIR]\n"
         + "  cresi --version";
@@ -128,6 +135,7 @@ i32 main(string[] allArgs) {
         bool interp = false;
         bool checkInvariants = false;
         bool checkAccess = false;
+        bool checkOnly = false;
         bool bytecode = false;
         string? input = null;
         string[] programArgs = [];
@@ -151,6 +159,9 @@ i32 main(string[] allArgs) {
             } else if (a == "--check-access") {
                 interp = true;
                 checkAccess = true;
+            } else if (a == "--check-only") {
+                interp = true;
+                checkOnly = true;
             } else if (a == "--") {
                 rest = true;
             } else if (input == null && !a.startsWith("-")) {
@@ -167,7 +178,7 @@ i32 main(string[] allArgs) {
             return 2;
         }
         bool numeric = bytecode && !interp && !release && !debugInfo && programArgs.length == 0 && !Dir::exists(input) && (Env::get("CRES_CHECK_ACCESS") ?? "") != "1";
-        return Main::interpret(input, programArgs, release, checkInvariants, checkAccess, numeric);
+        return Main::interpret(input, programArgs, release, checkInvariants, checkAccess, numeric, checkOnly);
     }
     if (command == "dap") {
         string stdDir = "";
