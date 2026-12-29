@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-4.23, R-5.3, R-8.9
+// Aussage: R-4.23/l
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das neue Objekt gehört niemandem und endet mit der Anweisung).
+class Shape {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    destructor() { print("free " + id.toString()); }
+}
+
+class Circle : Shape {
+public:
+    constructor(i64 id) : base(id) { }
+}
+
+class U {
+public:
+    static bool yes() { return true; }
+}
+
+i32 main(string[] args) {
+    Shape a = new Circle(1);
+    shared Shape s = new Circle(2);
+    shared Circle? c = null;
+    c = (U::yes() ? new Circle(3) : s) as Circle; // FEHLER
+    print((c?.id ?? 0).toString());
+    return 0;
+}

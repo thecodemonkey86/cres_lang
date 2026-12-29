@@ -1,0 +1,76 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-4.32, R-8.9, V-9, R-5.3
+// Erwartet: Ausgabe "vector 2\nfirst 1\nfree 1\nalone 2\nfree 2\ncoalesce 3\nfree 3\nnested 4\nfree 4\ntuple 5\nfree 5\nloop 6\nfree 6\nchain 7\nfree 7\nend\nfree 0"; Exit-Code 0
+// Ein Literal ohne Zieltyp bekommt den Typ seines ersten Elements. Ist das eine Auswahl aus einem eigenen und einem
+// geteilten Objekt, ist es ein Vektor aus shared Shape, und das eigene Objekt wird geteilt wie in jedem anderen
+// Element. Vorher blieb es im ersten Element ein eigenes: Es endete mit dem Vektor, obwohl ein Verweis es noch hielt.
+class Shape {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    destructor() { print("free " + id.toString()); }
+}
+
+class U {
+public:
+    static string show(Shape? x) { return x?.id.toString() ?? "null"; }
+
+    static void literals(bool c, shared Shape s) {
+        shared Shape? r = null;
+        {
+            Shape a = new Shape(1);
+            var v = [c ? a : s, s];
+            r = v[0];
+            print("vector " + v.length.toString());
+        }
+        print("first " + U::show(r));
+        {
+            Shape a = new Shape(2);
+            r = [c ? a : s][0];
+        }
+        print("alone " + U::show(r));
+        {
+            Shape? n = new Shape(3);
+            var v = [n ?? s, s];
+            r = v[0];
+        }
+        print("coalesce " + U::show(r));
+        {
+            var v = [[c ? new Shape(4) : s], [s]];
+            r = v[0][0];
+        }
+        print("nested " + U::show(r));
+        {
+            Shape a = new Shape(5);
+            var v = [(c ? a : s, 1)];
+            r = v[0].0;
+        }
+        print("tuple " + U::show(r));
+        r = null;
+    }
+
+    static void loops(bool c, shared Shape s) {
+        shared Shape? r = null;
+        for (var x : [c ? new Shape(6) : s, s]) {
+            if (r == null) {
+                r = x;
+            }
+        }
+        print("loop " + U::show(r));
+        {
+            Shape a = new Shape(7);
+            shared Shape[] v = [c ? a : s, s].seq().filter((Shape x) => x.id > 0).toVector();
+            r = v[0];
+        }
+        print("chain " + U::show(r));
+    }
+}
+
+i32 main(string[] args) {
+    bool c = args.length == 0;
+    shared Shape s = new Shape(0);
+    U::literals(c, s);
+    U::loops(c, s);
+    print("end");
+    return 0;
+}

@@ -27,6 +27,7 @@ Das Referenzmodell `fr-model/places/model.py` leitet die Urteile der Kombination
 | R-4.23/i | R-4.23/h gilt auch, wenn `e` kein Ort ist (`make() as C`). | abgelehnt |
 | R-4.23/j | Erlaubt sind `ref`, ein geliehener Parameter `C?`, der Vergleich mit `null` und `?.`. | angenommen |
 | R-4.23/k | Vor `C` steht keine Besitzform: `own`, `shared` und `weak` hinter `as` sind Fehler (`own` entschieden am 23.12.2026). | abgelehnt |
+| R-4.23/l | Eine Auswahl ist nur dann `shared` im Sinn von R-4.23/d und R-4.23/h, wenn jeder Zweig geteilt ist: `shared C? x = (b ? a : s) as C;` mit eigenem `a` und geteiltem `s` ist ein Fehler, ebenso mit einem neuen Objekt im Zweig. Als gewöhnliches Argument, mit `?.` und im Vergleich mit `null` ist der Downcast erlaubt (F-43). | abgelehnt, Laufzeit |
 
 ### R-4.41 weak (Teil über kopierbare Typen)
 
@@ -416,6 +417,7 @@ Entscheidungen: §14 (`const` gilt tief), §24e (Elemente einer `const`-Variable
 | R-8.19/ag | Eine Schleifenvariable über eine Kette und der Name eines Teils sind nur lesbar, auch wenn sie den Wert besitzen; verschieben lassen sie sich (R-13.113, R-13.116). | abgelehnt, Laufzeit |
 | R-8.19/ah | `mut shared P x` ist der Ort des Verweises: `x = e;` und `replace(mut x, e)` ersetzen den Verweis des Aufrufers und nicht das Objekt. | Laufzeit |
 | R-8.19/ai | Das Ergebnis von `as` ist ein Borrow oder `null` und kein Ort für `replace` und `take`. | abgelehnt |
+| R-8.19/aj | Ein Tupelelement unter einer Auswahl ist nur dann ein Ziel, ein `mut`-Argument und ein Ort für `replace`, wenn jeder Zweig geteilt ist; die Änderung trifft dann das gewählte Tupel. `(c ? u : w).1 = 7;` mit eigenem `u` und geteiltem `w` ist ein Fehler, `(c ? u : w).0.n = 7;` nicht (F-44). | abgelehnt, Laufzeit |
 
 Entscheidungen: §21 (R-8.19 präzisiert am 8.12.2026), §24c (primitive Orte, M40), §24e (Tupel als Orte und Zwischenwerte, 15.12.2026).
 
@@ -641,7 +643,7 @@ Die vollständige Tabelle aller zulässigen Fälle mit dem Urteil des Modells sc
 
 ## 4. Fragen an die Spezifikation
 
-F-1 bis F-13 sind am 17.12.2026 entschieden (Entwurfsentscheidungen §24f), F-14 und F-15 am 18.12.2026 (§24g); die Kapitel sind angepasst. F-16 am 20.12.2026 (§24h), F-17 bis F-19 am 20.12.2026 (§24i), F-20 und F-21 am 21.12.2026 (§24j). F-22 bis F-24 sind am 22.12.2026 entschieden (§24k), F-25 bis F-27 am 24.12.2026 (§24o). F-28 bis F-32 sind am 24.12.2026 entschieden (§24n); die Umsetzung steht aus (M65). F-33 und F-34 sind am 27.12.2026 entschieden (§24p, §24q). F-35 ist am 28.12.2026 entschieden (§24r), F-36 bis F-42 am selben Tag (§24t).
+F-1 bis F-13 sind am 17.12.2026 entschieden (Entwurfsentscheidungen §24f), F-14 und F-15 am 18.12.2026 (§24g); die Kapitel sind angepasst. F-16 am 20.12.2026 (§24h), F-17 bis F-19 am 20.12.2026 (§24i), F-20 und F-21 am 21.12.2026 (§24j). F-22 bis F-24 sind am 22.12.2026 entschieden (§24k), F-25 bis F-27 am 24.12.2026 (§24o). F-28 bis F-32 sind am 24.12.2026 entschieden (§24n); die Umsetzung steht aus (M65). F-33 und F-34 sind am 27.12.2026 entschieden (§24p, §24q). F-35 ist am 28.12.2026 entschieden (§24r), F-36 bis F-42 (§24t), F-43 und F-44 (§24u) am selben Tag.
 
 | Frage | Fall/Aussage | Klasse | Frage | Vorschlag | Entscheidung |
 |---|---|---|---|---|---|
@@ -684,3 +686,5 @@ F-1 bis F-13 sind am 17.12.2026 entschieden (Entwurfsentscheidungen §24f), F-14
 | F-40 | R-11.23, R-11.24; dasselbe Review (CRES-034) | nicht festgelegt | Welche Namen darf eine Bedingung von `#if` enthalten, und wo endet das Wort einer Direktive? Jedes Schlüsselwort galt als nicht gesetztes Symbol (`#if true` war falsch), und `#if_debug` hieß `#if _debug`. | (a) `true` und `false` haben ihren Wert, jedes andere Schlüsselwort ist ein Fehler; (b) jedes Schlüsselwort ist ein Fehler; (c) wie bisher. In (a) und (b) reicht das Wort so weit wie ein Bezeichner. | Entschieden am 28.12.2026: (a) (§24t). |
 | F-41 | R-13.13, R-13.98, `Text::isBlank`; dasselbe Review (CRES-035) | nicht festgelegt | Welche Zeichen sind Leerraum für `trim`, `trimStart`, `trimEnd` und `isBlank`? | (a) Die 25, für die `char.isWhitespace()` wahr ist (so war es umgesetzt); (b) die vier aus Kapitel 2. | Entschieden am 28.12.2026: (a) (§24t). |
 | F-42 | Kapitel 13, Abschnitt 4; R-1.1; dasselbe Review (CRES-036) | nicht festgelegt | Drei Absätze zu `StringView` trugen keine Regelnummer und waren deshalb nicht verbindlich. Wo sollen sie stehen? | (a) In einer eigenen Regel; (b) in R-13.13. | Entschieden am 28.12.2026: (a) als R-13.148 (§24t). |
+| F-43 | R-4.23/d und R-4.23/h gegen R-8.9; aufgefallen beim Beheben der Auswahl mit einem eigenen und einem geteilten Zweig | nicht festgelegt | Eine Auswahl hat den Typ `shared T`, sobald ein Zweig geteilt ist (R-8.9). Gibt `as` sie deshalb weiter? Beide Prüfer nahmen `shared Der? r = (c ? a : s) as Der;` mit eigenem `a` und geteiltem `s` an, ohne `a` zu verschieben. Kommt der Wert aus `a`, zählt ihn kein Verweis, und `r` liest danach ein freigegebenes Objekt. | (a) Ein Fehler wie `shared Der? r = a as Der;`. (b) `a` geht in `r` über; passt der Typ nicht, wird das Objekt freigegeben. | Entschieden am 28.12.2026: (a) (§24u). Beide Prüfer sind angepasst (R-4.23/l, Tests `n450` bis `n462`, `l256`). |
+| F-44 | R-8.19 gegen R-8.9; dabei aufgefallen | nicht festgelegt | Ist ein Tupelelement unter einer Auswahl mit einem eigenen und einem geteilten Zweig ein Ziel? Mit zwei eigenen Tupeln ist `(c ? u : v).1 = 7;` ein Fehler, mit zwei geteilten nicht. Mit eigenem `u` und geteiltem `w` nahmen beide Prüfer `(c ? u : w).1 = 7;` an; fiel die Wahl auf `u`, ging die Zuweisung ohne Meldung verloren. | (a) Ein Fehler, sobald ein Zweig eigen ist. (b) Unter einer Auswahl nie ein Ziel. (c) Die Zuweisung trifft das gewählte Tupel, dann auch mit zwei eigenen. | Entschieden am 28.12.2026: (a) (§24u). Beide Prüfer sind angepasst (R-8.19/aj, Tests `n463` bis `n471`, `l257` bis `l259`). |

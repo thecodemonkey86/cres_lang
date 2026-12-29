@@ -27,6 +27,7 @@ The reference model `fr-model/places/model.py` derives the verdicts of the combi
 | R-4.23/i | R-4.23/h also holds when `e` is not a place (`make() as C`). | rejected |
 | R-4.23/j | Allowed are `ref`, a borrowed parameter `C?`, the comparison with `null` and `?.`. | accepted |
 | R-4.23/k | No ownership form stands before `C`: `own`, `shared` and `weak` after `as` are errors (`own` decided on 23.12.2026). | rejected |
+| R-4.23/l | A choice is `shared` in the sense of R-4.23/d and R-4.23/h only if every side is shared: `shared C? x = (b ? a : s) as C;` with an own `a` and a shared `s` is an error, and so it is with a new object in a side. As an ordinary argument, with `?.` and in the comparison with `null` the downcast is allowed (F-43). | rejected, runtime |
 
 ### R-4.41 weak (part about copyable types)
 
@@ -416,6 +417,7 @@ Decisions: §14 (`const` applies deeply), §24e (elements of a `const` variable)
 | R-8.19/ag | A loop variable over a chain and the name of a part are read-only, also when they own the value; they can be moved (R-13.113, R-13.116). | rejected, runtime |
 | R-8.19/ah | `mut shared P x` is the place of the reference: `x = e;` and `replace(mut x, e)` replace the caller's reference and not the object. | runtime |
 | R-8.19/ai | The result of `as` is a borrow or `null` and no place for `replace` and `take`. | rejected |
+| R-8.19/aj | A tuple element below a choice is a target, a `mut` argument and a place for `replace` only if every side is shared; the change then reaches the chosen tuple. `(c ? u : w).1 = 7;` with an own `u` and a shared `w` is an error, `(c ? u : w).0.n = 7;` is not (F-44). | rejected, runtime |
 
 Decisions: §21 (R-8.19 made precise on 8.12.2026), §24c (primitive places, M40), §24e (tuples as places and temporary values, 15.12.2026).
 
@@ -641,7 +643,7 @@ The full table of all admissible cases with the verdict of the model is written 
 
 ## 4. Questions on the specification
 
-F-1 to F-13 were decided on 17.12.2026 (Design Decisions §24f), F-14 and F-15 on 18.12.2026 (§24g); the chapters are amended. F-16 on 20.12.2026 (§24h), F-17 to F-19 on 20.12.2026 (§24i), F-20 and F-21 on 21.12.2026 (§24j). F-22 to F-24 were decided on 22.12.2026 (§24k), F-25 to F-27 on 24.12.2026 (§24o). F-28 to F-32 were decided on 24.12.2026 (§24n); the implementation is pending (M65). F-33 and F-34 were decided on 27.12.2026 (§24p, §24q). F-35 was decided on 28.12.2026 (§24r), F-36 to F-42 on the same day (§24t).
+F-1 to F-13 were decided on 17.12.2026 (Design Decisions §24f), F-14 and F-15 on 18.12.2026 (§24g); the chapters are amended. F-16 on 20.12.2026 (§24h), F-17 to F-19 on 20.12.2026 (§24i), F-20 and F-21 on 21.12.2026 (§24j). F-22 to F-24 were decided on 22.12.2026 (§24k), F-25 to F-27 on 24.12.2026 (§24o). F-28 to F-32 were decided on 24.12.2026 (§24n); the implementation is pending (M65). F-33 and F-34 were decided on 27.12.2026 (§24p, §24q). F-35 was decided on 28.12.2026 (§24r), F-36 to F-42 (§24t), F-43 and F-44 (§24u) on the same day.
 
 | Question | Case/statement | Class | Question | Proposal | Decision |
 |---|---|---|---|---|---|
@@ -684,3 +686,5 @@ F-1 to F-13 were decided on 17.12.2026 (Design Decisions §24f), F-14 and F-15 o
 | F-40 | R-11.23, R-11.24; the same review (CRES-034) | not laid down | Which names may a condition of `#if` contain, and where does the word of a directive end? Every keyword counted as a symbol that is not set (`#if true` was false), and `#if_debug` meant `#if _debug`. | (a) `true` and `false` have their value, every other keyword is an error; (b) every keyword is an error; (c) as before. In (a) and (b) the word reaches as far as an identifier. | Decided on 28.12.2026: (a) (§24t). |
 | F-41 | R-13.13, R-13.98, `Text::isBlank`; the same review (CRES-035) | not laid down | Which characters are white space for `trim`, `trimStart`, `trimEnd` and `isBlank`? | (a) The 25 for which `char.isWhitespace()` is true (this is how it was implemented); (b) the four of Chapter 2. | Decided on 28.12.2026: (a) (§24t). |
 | F-42 | Chapter 13, Section 4; R-1.1; the same review (CRES-036) | not laid down | Three paragraphs about `StringView` had no rule number and were therefore not binding. Where should they stand? | (a) In a rule of their own; (b) in R-13.13. | Decided on 28.12.2026: (a) as R-13.148 (§24t). |
+| F-43 | R-4.23/d and R-4.23/h against R-8.9; noticed while fixing the choice with an own and a shared side | not laid down | A choice has the type `shared T` as soon as one side is shared (R-8.9). Does `as` pass it on because of that? Both checkers accepted `shared Der? r = (c ? a : s) as Der;` with an own `a` and a shared `s` without moving `a`. If the value comes from `a`, no reference counts it, and `r` then reads a freed object. | (a) An error, like `shared Der? r = a as Der;`. (b) `a` moves into `r`; if the type does not fit, the object is released. | Decided on 28.12.2026: (a) (§24u). Both checkers are adapted (R-4.23/l, tests `n450` to `n462`, `l256`). |
+| F-44 | R-8.19 against R-8.9; noticed at the same time | not laid down | Is a tuple element below a choice with an own and a shared side a target? With two own tuples `(c ? u : v).1 = 7;` is an error, with two shared ones it is not. With an own `u` and a shared `w` both checkers accepted `(c ? u : w).1 = 7;`; if `u` was chosen, the assignment was lost without a message. | (a) An error as soon as one side is own. (b) Never a target below a choice. (c) The assignment reaches the chosen tuple, then also with two own ones. | Decided on 28.12.2026: (a) (§24u). Both checkers are adapted (R-8.19/aj, tests `n463` to `n471`, `l257` to `l259`). |

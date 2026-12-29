@@ -1,0 +1,87 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-8.19, R-4.49, R-4.53, R-8.9
+// Aussage: R-8.19/aj, R-8.19/w
+// Erwartet: Ausgabe "set 7 20\nplus 7 25\nsteps 8 24 7 24\nmut 108 24\nreplace 108 5\nparts 3 4 9\ntext ab cx true 1.5\nfree 1\nbox 11 2\nold 11 12\nfree 11\nobject 13 2\nnested 7 60\nfree 5\ninner 14 51\ncoalesce 8 4\nvalue 21\nother 22 2\nfree 6\nfree 14\nfree 2\nfree 13\nfield 31 61\npart 62\nfree 70\nfree 40\nfree 61\nfree 31\nend"; Exit-Code 0
+// Gegenstück zu n463 bis n471. Sind beide Zweige geteilt, schreibt jede Form in das gewählte Tupel, und jeder Halter
+// sieht es. Mit einem eigenen Zweig bleibt erlaubt, was in einem Objekt oder in einem geteilten Wert darunter liegt.
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("free " + n.toString()); }
+}
+
+class U {
+public:
+    static shared (Box, i64)? none() { return null; }
+    static void add(mut i64 x, i64 k) { x += k; }
+
+    static void both(bool c) {
+        shared (Box, i64) w = (new Box(1), 10);
+        shared (Box, i64) v = (new Box(2), 20);
+        shared (Box, i64) h = w;
+        (c ? w : v).1 = 7;
+        print("set " + h.1.toString() + " " + v.1.toString());
+        (c ? v : w).1 += 5;
+        print("plus " + h.1.toString() + " " + v.1.toString());
+        i64 a = (c ? w : v).1++;
+        i64 b = --(c ? v : w).1;
+        print("steps " + h.1.toString() + " " + v.1.toString() + " " + a.toString() + " " + b.toString());
+        U::add(mut (c ? w : v).1, 100);
+        print("mut " + h.1.toString() + " " + v.1.toString());
+        i64 old = replace(mut (c ? v : w).1, 5);
+        print("replace " + h.1.toString() + " " + v.1.toString());
+        i64 z = 0;
+        ((c ? w : v).1, (c ? v : w).1, z) = (3, 4, 9);
+        print("parts " + h.1.toString() + " " + v.1.toString() + " " + z.toString());
+        shared (string, bool, f32, Box?) p = ("ab", false, 1.0, null);
+        shared (string, bool, f32, Box?) q = ("cd", false, 1.0, null);
+        (c ? q : p).0 = "c" + "x";
+        (c ? q : p).1 = true;
+        (c ? q : p).2 = 1.5;
+        print("text " + p.0 + " " + q.0 + " " + q.1.toString() + " " + q.2.toString());
+        (c ? w : v).0 = new Box(11);
+        print("box " + h.0.n.toString() + " " + v.0.n.toString());
+        {
+            Box o = replace(mut (c ? w : v).0, new Box(12));
+            print("old " + o.n.toString() + " " + h.0.n.toString());
+        }
+        (c ? w : v).0.n = 13;
+        print("object " + h.0.n.toString() + " " + v.0.n.toString());
+        shared ((Box, i64), i64) m = ((new Box(5), 50), 5);
+        shared ((Box, i64), i64) k = ((new Box(6), 60), 6);
+        (c ? m : k).0.1 = 7;
+        print("nested " + m.0.1.toString() + " " + k.0.1.toString());
+        (c ? m : k).0 = (new Box(14), 51);
+        print("inner " + m.0.0.n.toString() + " " + m.0.1.toString());
+        (U::none() ?? w).1 = 8;
+        print("coalesce " + h.1.toString() + " " + v.1.toString());
+        (c ? w : v).1 = (c ? v : w).1 + 17;
+        print("value " + h.1.toString());
+        {
+            // Gesperrt ist nur, was gewählt ist
+            shared (Box, i64) g = v;
+            ref Box r = g.0;
+            (c ? w : v).1 = 22;
+            print("other " + h.1.toString() + " " + r.n.toString());
+        }
+    }
+
+    static void mixed(bool c) {
+        (Box, shared (Box, i64)) u = (new Box(30), (new Box(60), 60));
+        shared (Box, shared (Box, i64)) w = (new Box(40), (new Box(70), 70));
+        (c ? u : w).0.n = 31;
+        (c ? u : w).1.0.n = 61;
+        print("field " + u.0.n.toString() + " " + u.1.0.n.toString());
+        (c ? u : w).1.1 = 62;
+        print("part " + u.1.1.toString());
+    }
+}
+
+i32 main(string[] args) {
+    bool yes = args.length == 0;
+    U::both(yes);
+    U::mixed(yes);
+    print("end");
+    return 0;
+}

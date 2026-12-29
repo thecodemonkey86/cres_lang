@@ -5707,13 +5707,18 @@ impl Interp {
         let vals = buffer.as_mut_slice();
         let mut held = Vec::new();
         let r = if holds { self.hold_path(callee, from, &mut held) } else { Ok(()) };
-        let r = r.and_then(|_| self.call_value_held(&c, args, vals, &mut held));
+        let r = r.and_then(|_| self.call_value_held(callee, &c, args, vals, &mut held));
         Self::release_all(&held);
         r
     }
 
-    fn call_value_held(&mut self, c: &Rc<Closure>, args: &'static [ast::Arg], vals: &mut [Value], held: &mut Held) -> R<Value> {
-        let takes = |i: usize| c.params.get(i).is_some_and(|(_, m)| *m == Mode::Own);
+    fn call_value_held(&mut self, callee: &'static ast::Expr, c: &Rc<Closure>, args: &'static [ast::Arg], vals: &mut [Value], held: &mut Held) -> R<Value> {
+        // wie in `args` (R-10.17): own-, shared- und weak-Parameter übernehmen den Wert
+        let ps: &[ty::FParam] = match self.expr_info(callee).ty().map(|t| t.unformed().core()) {
+            Some(Ty::Func(ps, _)) => ps,
+            _ => &[],
+        };
+        let takes = |i: usize| c.params.get(i).is_some_and(|(_, m)| *m == Mode::Own) || ps.get(i).is_some_and(|p| is_shared_ty(&p.ty) || is_weak_ty(&p.ty));
         self.args_held(args, takes, |_| None, vals, held, true)?;
         let back = std::mem::take(&mut self.pending_back);
         let waiting = std::mem::take(&mut self.pending_wait);

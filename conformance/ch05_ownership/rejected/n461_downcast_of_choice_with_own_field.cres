@@ -1,0 +1,35 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-4.23, R-5.3, R-8.9
+// Aussage: R-4.23/l
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Objekt gehört h, das es jederzeit ersetzen kann).
+class Shape {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    destructor() { print("free " + id.toString()); }
+}
+
+class Circle : Shape {
+public:
+    constructor(i64 id) : base(id) { }
+}
+
+class Holder {
+public:
+    Shape shape = new Circle(3);
+}
+
+class U {
+public:
+    static bool yes() { return true; }
+}
+
+i32 main(string[] args) {
+    Shape a = new Circle(1);
+    shared Shape s = new Circle(2);
+    Holder h = new Holder();
+    shared Circle? c = (U::yes() ? h.shape : s) as Circle; // FEHLER
+    h.shape = new Circle(4);
+    print((c?.id ?? 0).toString());
+    return 0;
+}

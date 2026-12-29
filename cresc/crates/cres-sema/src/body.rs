@@ -1370,21 +1370,23 @@ impl<'p> Checker<'p> {
             match s.kind {
                 PathStep::Range => return shared,
                 PathStep::As => {}
-                _ => shared = shared || (self.shares_expr(s.object) && !self.has_own_arm(s.object)),
+                _ => shared = shared || self.shares_expr(s.object),
             }
             n -= 1;
         }
     }
 
-    /// Liefert der Ausdruck sicher ein geteiltes Objekt (`shares`)?
+    /// Liefert der Ausdruck sicher ein geteiltes Objekt (`shares`), das ein Verweis hält? Eine Auswahl
+    /// mit einem eigenen Zweig nicht, auch wenn sie den Typ `shared T` hat (F-35).
     fn shares_expr(&mut self, e: &ast::Expr) -> bool {
         let t = self.probe(|c| c.expr(e, None));
-        self.shares(&t) == 2
+        self.shares(&t) == 2 && !self.has_own_arm(e)
     }
 
     /// F-35: Die Auswahl `e` hat den Typ `t`, ihre Zweige die Typen in `arms`. Geteilt ist sie, sobald
     /// ein Zweig es ist (R-8.9); ist es der andere nicht und auch nicht `null`, merkt sich die Prüfung
-    /// das für `read_base`. Nur hier stehen die Typen der Zweige fest: Eine Variable kann in ihrem Zweig
+    /// das: Darunter bindet kein `ref` (F-35), ein `as` gibt sie nicht weiter (F-43), und Elemente sind
+    /// kein Ziel (F-44). Nur hier stehen die Typen der Zweige fest: Eine Variable kann in ihrem Zweig
     /// verengt sein.
     fn note_arms(&mut self, e: &ast::Expr, t: &Ty, arms: [(&ast::Expr, &Ty); 2]) {
         let key = self.key(e);
@@ -1681,7 +1683,8 @@ impl<'p> Checker<'p> {
         if via == WriteVia::Borrow || !elements {
             return true;
         }
-        // liegt ab dem letzten as ein geteiltes Objekt unter einem Schritt (von oben gesucht)?
+        // liegt ab dem letzten as ein geteiltes Objekt unter einem Schritt (von oben gesucht)? Unter einer
+        // Auswahl mit einem eigenen Zweig nicht: Ist er gewählt, ginge die Änderung verloren (F-44)
         for s in pa.steps[pa.top_from(true, false)..].iter().rev() {
             if self.shares_expr(s.object) {
                 return true;
@@ -1995,9 +1998,14 @@ impl<'p> Checker<'p> {
             // Die Variable gälte sonst als eigenes Objekt und sperrte zur Laufzeit nicht.
             _ if self.shared_to_own(vt, dest) => self.shared_value(e.span, also),
             // R-4.23: Der Downcast eines eigenen Objekts ist eine Leihe; Besitz übergibt er nicht.
-            // Sonst hätte das Objekt zwei Besitzer.
+            // Sonst hätte das Objekt zwei Besitzer. Das gilt auch für eine Auswahl, die nur in einem
+            // Zweig ein eigenes hat (F-43)
             E::As { .. } => {
-                if self.movable(vt) && !Self::is_shared(vt) {
+                if self.has_own_arm(e) {
+                    let mut a = vec!["R-5.3"];
+                    a.extend_from_slice(also);
+                    self.err_also(e.span, "R-4.23", a, "as borrows the object and cannot pass ownership, and one side of the choice is owned (store the choice in a shared variable first)");
+                } else if self.movable(vt) && !Self::is_shared(vt) {
                     let mut a = vec!["R-5.3"];
                     a.extend_from_slice(also);
                     self.err_also(e.span, "R-4.23", a, "as borrows the object and cannot pass ownership (bind it with ref, or use copy)");
@@ -5248,6 +5256,9 @@ impl<'p> Checker<'p> {
                 if self.quiet == 0 {
                     let ty = Ty::Func(ps.into_iter().map(|p| FParam { ty: p.ty, mode: p.mode }).collect(), Box::new(t.clone()));
                     let key = self.key(inner);
+                    self.p.rt.record_type(key, ty.clone());
+                    // Der Aufruf liest den Typ der Klammer (welcher Parameter seinen Wert übernimmt)
+                    let key = self.key(callee);
                     self.p.rt.record_type(key, ty);
                 }
                 (t, CallFacts { func_value: true, ..plain })
@@ -5553,6 +5564,11 @@ impl<'p> Checker<'p> {
             }
             if let Some(held) = held {
                 let t = self.non_null_operand(held, callee, callee.span);
+                // Der Aufruf liest daran, welcher Parameter seinen Wert übernimmt
+                if self.quiet == 0 {
+                    let key = self.key(callee);
+                    self.p.rt.record_type(key, t.clone());
+                }
                 return (self.call_value(&t, callee, args, name.span), CallFacts { func_value: true, ..plain });
             }
             let rule = self.unknown_member_rule(&core);

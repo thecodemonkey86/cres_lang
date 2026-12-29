@@ -1,0 +1,147 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-10.17, R-5.3, R-8.9, V-9
+// Erwartet: Ausgabe "block\none 1\nfree 1\nfree 3\ntwo 2\nfree 2\nnew 4\nfree 4\ncoalesce 5\nfree 5\nother 0\nfree 6\ndirect 7\nfree 7\nparameter 20\nfree 20\nfield 8\nfree 8\nsafe 9\nfree 9\ntuple 10\nfree 10\nshared 11\nfree 11\nweak 0\nfree 12\nsum 112\nfree 13\nstop\nlook 14 0\nstill 14\nfree 14\nfree 15\nreplaced 15 16\nseen 16 0\nfree 16\nend\nfree 0"; Exit-Code 0
+// Ein Parameter shared T eines Funktionswerts übernimmt sein Argument wie der einer Methode, auch aus einer Auswahl:
+// Aus dem eigenen Objekt a in f(c ? a : s) wird ein geteiltes, und wer den Verweis behält, hält es am Leben. Vorher
+// endete das Objekt mit a, und der Verweis las freigegebenen Speicher. Das gilt für zwei eigene Zweige, neue Objekte
+// und ?? ebenso wie für einen Funktionswert in einem Feld, einem Tupel, hinter ?. und für ein direkt aufgerufenes Lambda.
+class Shape {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    destructor() { print("free " + id.toString()); }
+}
+
+class Boom : Exception {
+public:
+    constructor(string message) : base(message) { }
+}
+
+class Holder {
+public:
+    Func<shared Shape, shared Shape> same = own (shared Shape x) => x;
+    shared Shape held;
+    weak Shape seen;
+    constructor(shared Shape held) {
+        this.held = held;
+        seen = held;
+    }
+}
+
+class U {
+public:
+    static string show(Shape? x) { return x?.id.toString() ?? "null"; }
+    static i64 fail(bool now) {
+        if (now) {
+            throw new Boom("stop");
+        }
+        return 0;
+    }
+    static shared Shape apply(Func<shared Shape, shared Shape> f, bool c, shared Shape s) {
+        Shape a = new Shape(20);
+        return f(c ? a : s);
+    }
+
+    static void kept(bool c, shared Shape s) {
+        Func<shared Shape, shared Shape> f = own (shared Shape x) => x;
+        shared Shape? r = null;
+        {
+            Shape a = new Shape(1);
+            r = f(c ? a : s);
+            print("block");
+        }
+        print("one " + U::show(r));
+        {
+            Shape a = new Shape(2);
+            Shape b = new Shape(3);
+            r = f(c ? a : b);
+        }
+        print("two " + U::show(r));
+        r = f(c ? new Shape(4) : s);
+        print("new " + U::show(r));
+        {
+            Shape? n = new Shape(5);
+            r = f(n ?? s);
+        }
+        print("coalesce " + U::show(r));
+        {
+            Shape a = new Shape(6);
+            r = f(c ? s : a);
+            print("other " + U::show(r));
+        }
+        r = ((shared Shape x) => x)(c ? new Shape(7) : s);
+        print("direct " + U::show(r));
+        r = U::apply((shared Shape x) => x, c, s);
+        print("parameter " + U::show(r));
+        r = null;
+    }
+
+    static void places(bool c, shared Shape s) {
+        Holder? h = new Holder(s);
+        shared Shape? r = null;
+        {
+            Shape a = new Shape(8);
+            Shape b = new Shape(9);
+            r = h.same(c ? a : s);
+            print("field " + U::show(r));
+            r = h?.same(c ? b : s);
+        }
+        print("safe " + U::show(r));
+        (Func<shared Shape, shared Shape>, i64) t = (own (shared Shape x) => x, 1);
+        shared Func<shared Shape, shared Shape> g = own (shared Shape x) => x;
+        r = t.0(c ? new Shape(10) : s);
+        print("tuple " + U::show(r));
+        r = g(c ? new Shape(11) : s);
+        print("shared " + U::show(r));
+        Func<weak Shape, shared Shape?> w = own (weak Shape x) => x.lock();
+        r = w(c ? s : h.held);
+        print("weak " + U::show(r));
+    }
+
+    // Was der Aufruf nicht behält, endet mit ihm
+    static void dropped(bool c, shared Shape s) {
+        Func<shared Shape, i64, i64> f = own (shared Shape x, i64 n) => x.id + n;
+        Shape a = new Shape(12);
+        print("sum " + f(c ? a : s, 100).toString());
+        Shape b = new Shape(13);
+        try {
+            print(f(c ? b : s, U::fail(c)).toString());
+        } catch (Boom e) {
+            print(e.message);
+        }
+        // geliehen bleibt das Objekt bei seinem Besitzer
+        Shape d = new Shape(14);
+        Func<Shape, i64> look = own (Shape x) => x.id;
+        print("look " + look(c ? d : s).toString() + " " + look(c ? s : d).toString());
+        print("still " + d.id.toString());
+    }
+
+    // Ein Verweis in einem geteilten Objekt wird mitgezählt und nicht gesperrt, wie bei einer Methode
+    static void replaced(bool c, shared Shape s) {
+        shared Holder h = new Holder(new Shape(15));
+        Func<shared Shape, string> f = own (shared Shape x) => {
+            h.held = new Shape(16);
+            return U::show(x);
+        };
+        print("replaced " + f(c ? h.held : s) + " " + h.held.id.toString());
+        // ebenso ein weak-Verweis
+        h.seen = h.held;
+        weak Shape far = s;
+        Func<weak Shape, string> g = own (weak Shape x) => {
+            h.seen = s;
+            return U::show(x.lock());
+        };
+        print("seen " + g(c ? h.seen : far) + " " + U::show(h.seen.lock()));
+    }
+}
+
+i32 main(string[] args) {
+    bool c = args.length == 0;
+    shared Shape s = new Shape(0);
+    U::kept(c, s);
+    U::places(c, s);
+    U::dropped(c, s);
+    U::replaced(c, s);
+    print("end");
+    return 0;
+}

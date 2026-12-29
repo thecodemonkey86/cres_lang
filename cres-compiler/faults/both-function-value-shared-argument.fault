@@ -1,0 +1,26 @@
+id: both-function-value-shared-argument
+runtime: both
+fix: 2026-12-29
+found: trying every place that keeps a value with every kind of choice, after F-43 and F-44
+tests: ch05_ownership/runtime/l260
+shows: output
+tool: choices
+cause: A parameter shared T of a function value took its argument over only if the checker had marked the expression as moved, and it marks names and paths, not a choice: in f(c ? a : s) with an own a the object ended with a, although the reference that f returned still held it. Methods took such an argument over (args).
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+            bool takes = i < modes.length && !byMut && (modes[i] == Mode::Own || isSharedTy(ptys[i]) || isWeakTy(ptys[i]));
+====
+            bool takes = i < modes.length && !byMut && modes[i] == Mode::Own;
+>>>>
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+                v = plainArg(a, pt, mode == Mode::Own || (refTy(pt) && mode != Mode::Mut));
+            }
+            if (pt >= 0 && (kindOf(pt) != rk[v]
+====
+                v = plainArg(a, pt, mode == Mode::Own);
+            }
+            if (pt >= 0 && (kindOf(pt) != rk[v]
+>>>>

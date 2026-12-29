@@ -7868,6 +7868,17 @@ private:
             emit(pc + " = rt_place_slot(&" + pl + ");");
             return pc;
         }
+        i64 ct = typeOf(e);
+        if (mayBeCell(ct)) {
+            // Eine Auswahl unter geteilten Tupeln ((c ? w : v).1 = …), selbst kein Ort: Ihr Verweis lebt
+            // als Zwischenwert bis zum Ende der Anweisung, und tupSlot schreibt in den Platz der Zelle
+            // (cellCarrier in VmLower)
+            string cv = eval(e);
+            tempEmit(cv);
+            string cc = ptrTmp();
+            emit(cc + " = &" + cv + ";");
+            return cc;
+        }
         emit("st = rt_internal(\"no assignment target\"); goto " + target() + ";");
         return "((rv*)NULL)";
     }
@@ -13634,7 +13645,8 @@ private:
     }
 
     void callValue(string r, string fv, Node callee, Node argsNode) mut {
-        i64 ft = typeOf(callee);
+        // Der Typ, wie er dasteht: Ein Typ-Parameter zählt auch in einer Spezialisierung nicht als shared (args)
+        i64 ft = callee.id < 0 ? -1 : c.rt.types[callee.id - c.rtBase];
         Mode[] modes = [];
         i64[] ptys = [];
         if (ft >= 0) {
@@ -13651,15 +13663,17 @@ private:
         string[] back = [];
         i64 heldAt = f.heldLocks.length;
         PInfo[] ps = [];
-        for (Mode md : modes) {
-            ps.push(new PInfo("", -1, md));
+        for (i64 i = 0; i < modes.length; i++) {
+            ps.push(new PInfo("", ptys[i], modes[i]));
         }
         string hold = beginHold(argsNode, ps, true);
         i64 waitAt = f.waitVals.length;
         for (i64 i = 0; i < n; i++) {
             ref Node a = argsNode.kids[i].kids[0];
-            bool takes = i < modes.length && modes[i] == Mode::Own;
-            if (i < modes.length && modes[i] == Mode::Mut && argsNode.kids[i].text.contains("mut")) {
+            // wie in args (R-10.17): own-, shared- und weak-Parameter übernehmen den Wert
+            bool byMut = argsNode.kids[i].text.contains("mut");
+            bool takes = i < modes.length && !byMut && (modes[i] == Mode::Own || isSharedTy(ptys[i]) || isWeakTy(ptys[i]));
+            if (i < modes.length && modes[i] == Mode::Mut && byMut) {
                 i64 pty = substOf(ptys[i]);
                 if (lendOf(pty) != Lend::View) {
                     string lv = lendArg(a, pty, i, true, mut back);

@@ -1,0 +1,91 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-4.23, R-5.3, R-8.9, V-2
+// Aussage: R-4.23/l, R-4.23/j, R-4.23/d
+// Erwartet: Ausgabe "look 1\nlook 2\nother null\nsafe 1 2\nnull false true\nnew 7\nfree 7\nfield 1\nstep 1\nkept 1\nfree 1\nmiss null\nfree 3\ndecl 4\nvar 5\nset 4\narg 5\nvector 4\ntuple 5\nresult 4\nlambda 5\nweak 4\nfree 4\nlast 5 null\nfree 5\nend\nfree 2"; Exit-Code 0
+// Gegenstück zu n450 bis n462. Wird der Downcast einer Auswahl mit einem eigenen und einem geteilten Zweig nur
+// geliehen, bleibt das eigene Objekt bei seinem Besitzer. Behalten lässt er sich in zwei Schritten: Eine Variable
+// shared Shape übernimmt das eigene Objekt, ihr Downcast zählt mit. Sind beide Zweige geteilt, darf der Downcast
+// überall stehen, wo ein Wert behalten wird.
+class Shape {
+public:
+    i64 id;
+    constructor(i64 id) { this.id = id; }
+    destructor() { print("free " + id.toString()); }
+}
+
+class Circle : Shape {
+public:
+    constructor(i64 id) : base(id) { }
+    i64 radius() { return id; }
+}
+
+class Square : Shape {
+public:
+    constructor(i64 id) : base(id) { }
+}
+
+class U {
+public:
+    static string show(Circle? c) { return c?.id.toString() ?? "null"; }
+    static string keep(shared Circle? c) { return c?.id.toString() ?? "null"; }
+    static shared Circle? pick(bool b, shared Shape x, shared Shape y) { return (b ? x : y) as Circle; }
+    static string run(Func<shared Circle?> f) { return U::show(f()); }
+
+    static void lent(bool c, shared Shape s) {
+        Shape a = new Circle(1);
+        print("look " + U::show((c ? a : s) as Circle));
+        print("look " + U::show((c ? s : a) as Circle));
+        print("other " + (((c ? a : s) as Square) == null ? "null" : "square"));
+        print("safe " + (((c ? a : s) as Circle)?.radius() ?? 0).toString() + " " + (((c ? s : a) as Circle)?.id ?? 0).toString());
+        print("null " + (((c ? a : s) as Circle) == null).toString() + " " + (((c ? a : s) as Square) == null).toString());
+        print("new " + U::show((c ? new Circle(7) : s) as Circle));
+        print("field " + a.id.toString());
+        shared Shape t = c ? a : s;
+        shared Circle? k = t as Circle;
+        print("step " + U::show(k));
+        t = s;
+        print("kept " + U::show(k));
+    }
+
+    static void miss(bool c, shared Shape s) {
+        Shape a = new Square(3);
+        shared Shape t = c ? a : s;
+        shared Circle? k = t as Circle;
+        print("miss " + U::show(k));
+    }
+
+    static void held(bool c) {
+        shared Shape x = new Circle(4);
+        shared Shape y = new Circle(5);
+        shared Circle? d = (c ? x : y) as Circle;
+        print("decl " + U::show(d));
+        var v = (c ? y : x) as Circle;
+        print("var " + U::show(v));
+        v = (c ? x : y) as Circle;
+        print("set " + U::show(v));
+        print("arg " + U::keep((c ? y : x) as Circle));
+        shared Circle?[] vs = [(c ? x : y) as Circle];
+        print("vector " + U::show(vs[0]));
+        (shared Circle?, i64) tu = ((c ? y : x) as Circle, 1);
+        print("tuple " + U::show(tu.0));
+        print("result " + U::show(U::pick(c, x, y)));
+        print("lambda " + U::run(() => (c ? y : x) as Circle));
+        weak Circle? w = (c ? x : y) as Circle;
+        print("weak " + U::show(w?.lock()));
+        x = y;
+        d = null;
+        v = null;
+        vs.clear();
+        print("last " + U::show(tu.0) + " " + U::show(w?.lock()));
+    }
+}
+
+i32 main(string[] args) {
+    bool yes = args.length == 0;
+    shared Shape s = new Circle(2);
+    U::lent(yes, s);
+    U::miss(yes, s);
+    U::held(yes);
+    print("end");
+    return 0;
+}

@@ -6004,7 +6004,7 @@ private:
             bool mutArg = mode == Mode::Mut && list.kids[i].text.contains("mut");
             // wie in args
             i64 lentAs = mutArg ? lentPlace(typeOf(a.id), pt) : 0;
-            bool lend = lends(a, mode == Mode::Own || (mutArg && refTy(pt))) || lentAs > 0;
+            bool lend = lends(a, mode == Mode::Own || refTy(pt)) || lentAs > 0;
             i64 capAt = capIds.length;
             if (lentAs == 1) {
                 holderRefs(a, false);
@@ -6013,7 +6013,7 @@ private:
             }
             i64 v = lentAs > 0 ? placeArg(list, i, pt) : -1;
             if (v < 0) {
-                v = plainArg(a, pt, mode == Mode::Own);
+                v = plainArg(a, pt, mode == Mode::Own || (refTy(pt) && mode != Mode::Mut));
             }
             if (pt >= 0 && (kindOf(pt) != rk[v] || (rk[v] == Vk::I && tagOf(pt) != rtag[v]))) {
                 v = coerce(v, kindOf(pt), tagOf(pt));
@@ -6025,7 +6025,7 @@ private:
             s.args.push(v);
             s.kinds.push(rk[v]);
             s.tags.push(rtag[v]);
-            if (lentAs == 0 && !lend && (mode == Mode::Own || consumes(a.id))) {
+            if (lentAs == 0 && !lend && givesOwn(a, pt, mode)) {
                 i64 at = typeOf(a.id);
                 awaitOf(a, v, at, laterTemps(list, i + 1));
             }

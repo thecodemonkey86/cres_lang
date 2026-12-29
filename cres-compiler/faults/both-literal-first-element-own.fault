@@ -1,0 +1,16 @@
+id: both-literal-first-element-own
+runtime: both
+fix: 2026-12-29
+found: trying every place that keeps a value with every kind of choice, after F-43 and F-44
+tests: ch05_ownership/runtime/l261
+shows: output
+tool: choices
+cause: A vector literal without a target type takes the type of its first element, and the checker noted that type as the target of all elements but the first: in [c ? a : s, s] with an own a the vector shared Box[] held an own object, which ended with the vector while a reference still held it.
+
+--- cres-compiler/front/src/compiler/sema/Checker.cres
+<<<<
+        storeOf(e.kids[0], first);
+        for (i64 i = 1; i < e.kids.length; i++) {
+====
+        for (i64 i = 1; i < e.kids.length; i++) {
+>>>>

@@ -2561,12 +2561,11 @@ private:
             }
             if (up < pa.probeTop && !pa.probeStop && k != "as") {
                 i64 ot = probeExpr(e.kids[0]);
-                if (shares(ot) == 2) {
+                if (shares(ot) == 2 && !hasOwnArm(e.kids[0])) {
                     pa.sharedAbove = true;
                     if ((pa.want & AccessPath::EVERY) == 0) {
                         pa.probeStop = true;
                     }
-                    pa.heldAbove = pa.heldAbove || !hasOwnArm(e.kids[0]);
                 }
             }
             pathInto(e.kids[0], mut pa, up + 1);
@@ -3103,7 +3102,7 @@ private:
                 want = want | AccessPath::STATIC;
             }
             AccessPath q = pathSel(e, "", want, len - n);
-            viaShared = q.heldAbove;
+            viaShared = q.sharedAbove;
             staticField = q.rootStaticField;
         }
         if (!indirect) {
@@ -3166,7 +3165,8 @@ private:
         if (via == 2 || !elements) {
             return true;
         }
-        // liegt ab dem letzten as ein geteiltes Objekt unter einem Schritt?
+        // liegt ab dem letzten as ein geteiltes Objekt unter einem Schritt? Unter einer Auswahl mit einem
+        // eigenen Zweig nicht: Ist er gewählt, ginge die Änderung verloren (F-44)
         AccessPath q = pathSel(e, sel, AccessPath::SHARED, pa.steps.length - pa.topFrom(true, false));
         if (q.sharedAbove) {
             return true;
@@ -3582,9 +3582,16 @@ private:
             return;
         }
         // R-4.23: Der Downcast eines eigenen Objekts ist eine Leihe; Besitz übergibt er nicht.
-        // Sonst hätte das Objekt zwei Besitzer.
+        // Sonst hätte das Objekt zwei Besitzer. Das gilt auch für eine Auswahl, die nur in einem Zweig
+        // ein eigenes hat (F-43)
         if (e.kind == "as") {
-            if (movable(vt) && !types.isShared(vt)) {
+            if (hasOwnArm(e)) {
+                string[] a = ["R-5.3"];
+                for (string x : also) {
+                    a.push(x);
+                }
+                errAlso(e.line, e.col, "R-4.23", a, "as borrows the object and cannot pass ownership, and one side of the choice is owned (store the choice in a shared variable first)");
+            } else if (movable(vt) && !types.isShared(vt)) {
                 string[] a = ["R-5.3"];
                 for (string x : also) {
                     a.push(x);
@@ -6426,8 +6433,9 @@ private:
 
     // F-35: Die Auswahl e hat den Typ t, ihre Zweige x und y die Typen xt und yt. Geteilt ist sie,
     // sobald ein Zweig es ist (R-8.9); ist es der andere nicht und auch nicht null, merkt sich die
-    // Prüfung das für readBase. Nur hier stehen die Typen der Zweige fest: Eine Variable kann in
-    // ihrem Zweig verengt sein.
+    // Prüfung das: Darunter bindet kein ref (F-35), ein as gibt sie nicht weiter (F-43), und Elemente
+    // sind kein Ziel (F-44). Nur hier stehen die Typen der Zweige fest: Eine Variable kann in ihrem
+    // Zweig verengt sein.
     void noteArms(Node e, i64 t, Node x, i64 xt, Node y, i64 yt) mut {
         if (e.id >= 0 && shares(t) == 2 && (ownArm(x, xt) || ownArm(y, yt))) {
             ownArms.add(e.id);
@@ -6627,6 +6635,8 @@ private:
             return types.wrap(TK::Vector, none);
         }
         consume(e.kids[0], first, first, "R-5.3", a);
+        // wie bei den anderen Elementen: In [c ? a : s] mit eigenem a und geteiltem s wird a geteilt (R-8.9, V-9)
+        storeOf(e.kids[0], first);
         for (i64 i = 1; i < e.kids.length; i++) {
             i64 xt = expr(e.kids[i], first);
             discard requireE(xt, first, e.kids[i]);

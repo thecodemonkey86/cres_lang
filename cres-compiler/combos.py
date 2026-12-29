@@ -38,6 +38,10 @@ Usage (from the repository root or from cres-compiler/):
                                                             form x other side of a choice x use x second
                                                             operand, R-5.24): verdict, rule and output
                                                             everywhere
+  python -X utf8 cres-compiler/combos.py --choices          a choice as a value that is kept, or whose
+                                                            elements are written to (first side x second
+                                                            side x form x use, R-4.23, R-8.19): verdict,
+                                                            rule and output everywhere
   python -X utf8 cres-compiler/combos.py --inferred         what a type may contain that is only inferred
                                                             (value x what it stands in x place): null, a
                                                             call without a result, a range, a regular
@@ -4351,6 +4355,299 @@ def rs_render(c):
 RS_TABLE = ("results", rs_expected, lambda: RS_PRELUDE, rs_render, rs_name)
 
 
+# ---------------------------------------------------------------------------------------------
+# A choice as a value that is kept or written to (F-43, F-44). `c ? x : y` and `x ?? y` have the type
+# `shared T` as soon as one side has it (R-8.9), but the value of an own side is counted by no
+# reference. First side (CH_SIDES) x second side x form of the choice (CH_FORMS) x use (CH_USES). The
+# model knows of a side whether it is own, whether it is a place that a value can be moved out of,
+# and whether it is writable; of a use what it does with the choice:
+#   down   a downcast that is kept: an error as soon as one side is own (R-4.23)
+#   lend   a downcast that is only lent: always accepted, and an own object stays with its holder
+#   keep   the choice itself is kept: every own side is moved from (R-5.3) and becomes shared (V-9). The
+#          uses keep_literal and keep_tuple take their type from the choice: with two own sides they own
+#          the object, and no reference can be taken from them. A regular lambda only borrows what it
+#          captures (R-10.7)
+#   write  an element of a tuple below the choice is a target: only if both sides are shared (R-8.19)
+#   inner  a field of the object in that tuple: writable wherever both sides are
+#   read   the element is read
+# Every accepted case prints what the use yields, after all holders but the one that keeps it have let
+# go; then what stands in the places of both sides (0: the side is no place, or its value was moved),
+# and how many objects still live once everything is gone. `python combos.py --choices`.
+
+# side: (own?, {type of the value: declaration, expression, expression that reads the number of the
+# place, declaration for a side that may be null, its expression}). {V}: the variables of side 1 are a1,
+# h1, …, those of side 2 a2, h2, …; {i}: its number (1 or 2); {T}: the type of the value
+CH_SIDES = {
+    "var":    (True, "{T} a{V} = ChU::make{K}({i}, c);", "a{V}", "a{V}"),
+    "field":  (True, "ChH{K} h{V} = new ChH{K}({i}, c);", "h{V}.mine", "h{V}.mine"),
+    "call":   (True, "", "ChU::make{K}({i}, c)", None),
+    "param":  (True, "", "p{V}", "p{V}"),
+    "svar":   (False, "shared {T} s{V} = ChU::make{K}({i}, c);", "s{V}", "s{V}"),
+    "sfield": (False, "ChH{K} g{V} = new ChH{K}({i}, c);", "g{V}.held", "g{V}.held"),
+    "selem":  (False, "shared {T}[] w{V} = [ChU::make{K}({i}, c)];", "w{V}[0]", "w{V}[0]"),
+    "scall":  (False, "shared {T} t{V} = ChU::make{K}({i}, c);", "ChU::both{K}(t{V})", "t{V}"),
+}
+# the sides that every form is combined with; the others stand only in the form "first"
+CH_MAIN = ("var", "call", "svar", "sfield")
+# the same behind `??`: a side that may be null
+CH_NULLABLE = {
+    "var":    ("{T}? a{V} = ChU::maybe{K}({i}, c);", "a{V}", "a{V}"),
+    "call":   ("", "ChU::maybe{K}({i}, c)", None),
+    "svar":   ("shared {T}? s{V} = ChU::maybe{K}({i}, c);", "s{V}", "s{V}"),
+    "sfield": ("ChN{K} g{V} = new ChN{K}({i}, c);", "g{V}.held", "g{V}.held"),
+}
+# form: (expression, side from which the value comes, is the first side null?)
+CH_FORMS = {
+    "first":    ("(ChU::yes() ? {A} : {B})", 1, None),
+    "second":   ("(ChU::no() ? {A} : {B})", 2, None),
+    "nested":   ("(ChU::no() ? {B} : (ChU::yes() ? {A} : {B}))", 1, None),
+    "coalesce": ("({A} ?? {B})", 1, False),
+    "fallback": ("({A} ?? {B})", 2, True),
+}
+# use: (what it does, statements with {C} = the choice, expression for the result)
+CH_USES = {
+    "decl":     ("down", "shared ChD? r = {C} as ChD;", "r?.n ?? 0"),
+    "var":      ("down", "var r = {C} as ChD;", "r?.n ?? 0"),
+    "assign":   ("down", "shared ChD? r = null; r = {C} as ChD;", "r?.n ?? 0"),
+    "arg":      ("down", "shared ChD? r = ChU::pass({C} as ChD);", "r?.n ?? 0"),
+    "ctor":     ("down", "ChK r = new ChK({C} as ChD);", "r.d?.n ?? 0"),
+    "field":    ("down", "ChK r = new ChK(null); r.d = {C} as ChD;", "r.d?.n ?? 0"),
+    "replace":  ("down", "ChK r = new ChK(null); discard replace(mut r.d, {C} as ChD);", "r.d?.n ?? 0"),
+    "vector":   ("down", "shared ChD?[] r = [{C} as ChD];", "r[0]?.n ?? 0"),
+    "push":     ("down", "shared ChD?[] r = []; r.push({C} as ChD);", "r[0]?.n ?? 0"),
+    "tuple":    ("down", "(shared ChD?, i64) r = ({C} as ChD, 1);", "r.0?.n ?? 0"),
+    "data":     ("down", "ChE r = ChE::D({C} as ChD);", "ChU::num(r)"),
+    "generic":  ("down", "ChG<shared ChD?> r = new ChG<shared ChD?>({C} as ChD);", "r.v?.n ?? 0"),
+    "lambda":   ("down", "shared ChD? r = ChU::run(() => {C} as ChD);", "r?.n ?? 0"),
+    "return":   ("down", "shared ChD? r = ChU::run(() => { return {C} as ChD; });", "r?.n ?? 0"),
+    "orelse":   ("down", "shared ChD r = ({C} as ChD) ?? new ChD(9, c);", "r.n"),
+    "twice":    ("down", "shared ChM m = new ChM(9, c); shared ChD? r = (({C} as ChM) ?? m) as ChD;", "r?.n ?? 0"),
+    "weak":     ("down", "weak ChD? w = {C} as ChD; shared ChD? r = w?.lock();", "r?.n ?? 0"),
+    "look":     ("lend", "i64 r = ChU::look({C} as ChD);", "r"),
+    "safe":     ("lend", "i64 r = ({C} as ChD)?.n ?? 0;", "r"),
+    "other":    ("lend", "i64 r = ({C} as ChO) == null ? 0 : 1;", "r"),
+    "step":     ("keep", "shared ChB t = {C}; shared ChD? r = t as ChD;", "r?.n ?? 0"),
+    "whole":    ("keep", "shared ChB r = {C};", "r.n"),
+    "keep_assign":   ("keep", "shared ChB? r = null; r = {C};", "r?.n ?? 0"),
+    "keep_arg":      ("keep", "shared ChB r = ChU::botho({C});", "r.n"),
+    "keep_func":     ("keep", "Func<shared ChB, shared ChB> f = own (shared ChB x) => x; shared ChB r = f({C});", "r.n"),
+    "keep_member":   ("keep", "ChF f = new ChF(); shared ChB r = f.id({C});", "r.n"),
+    "keep_direct":   ("keep", "shared ChB r = ((shared ChB x) => x)({C});", "r.n"),
+    "keep_ctor":     ("keep", "ChKb r = new ChKb({C});", "r.d?.n ?? 0"),
+    "keep_field":    ("keep", "ChKb r = new ChKb(null); r.d = {C};", "r.d?.n ?? 0"),
+    "keep_replace":  ("keep", "shared ChB? r = null; discard replace(mut r, {C});", "r?.n ?? 0"),
+    "keep_push":     ("keep", "shared ChB[] r = []; r.push({C});", "r[0].n"),
+    "keep_literal":  ("keep", "shared ChB? r = null; { shared ChB q = new ChO(9, c); var v = [{C}, q]; r = v[0]; }", "r?.n ?? 0"),
+    "keep_tuple":    ("keep", "shared ChB? r = null; { var v = ({C}, 1); r = v.0; }", "r?.n ?? 0"),
+    "keep_data":     ("keep", "ChEb r = ChEb::D({C});", "ChU::numb(r)"),
+    "keep_generic":  ("keep", "ChG<shared ChB> r = new ChG<shared ChB>({C});", "r.v.n"),
+    "keep_lambda":   ("keep", "shared ChB r = ChU::runb(() => {C});", "r.n"),
+    "keep_parts":    ("keep", "i64 k = 0; shared ChB? r = null; (r, k) = ({C}, 1);", "r?.n ?? 0"),
+    "set":      ("write", "i64 r = 0; {C}.1 = 7;", "r"),
+    "add":      ("write", "i64 r = 0; {C}.1 += 7;", "r"),
+    "inc":      ("write", "i64 r = {C}.1++;", "r"),
+    "mutarg":   ("write", "i64 r = ChU::bump(mut {C}.1);", "r"),
+    "repl":     ("write", "i64 r = replace(mut {C}.1, 7);", "r"),
+    "parts":    ("write", "i64 r = 0; ({C}.1, r) = (7, 1);", "r"),
+    "object":   ("write", "i64 r = 0; {C}.0 = new ChD(7, c);", "r"),
+    "inner":    ("inner", "i64 r = 0; {C}.0.n = 7;", "r"),
+    "read":     ("read", "i64 r = {C}.1;", "r"),
+}
+# what the uses of a tuple yield, and what stands in it afterwards: (result, number of the object, element)
+# from the number i of the chosen side
+CH_WRITTEN = {
+    "set": lambda i: (0, i, 7), "add": lambda i: (0, i, i + 7), "inc": lambda i: (i, i, i + 1), "mutarg": lambda i: (i + 100, i, i + 100),
+    "repl": lambda i: (i, i, 7), "parts": lambda i: (1, i, 7), "object": lambda i: (0, 7, i), "inner": lambda i: (0, 7, i),
+    "read": lambda i: (i, i, i),
+}
+
+CH_PRELUDE = '''class ChC { public: i64 live = 0; }
+
+class ChB {
+public:
+    i64 n;
+    shared ChC c;
+    constructor(i64 n, shared ChC c) {
+        this.n = n;
+        this.c = c;
+        c.live++;
+    }
+    destructor() { c.live--; }
+}
+class ChM : ChB { public: constructor(i64 n, shared ChC c) : base(n, c) { } }
+class ChD : ChM { public: constructor(i64 n, shared ChC c) : base(n, c) { } }
+class ChO : ChB { public: constructor(i64 n, shared ChC c) : base(n, c) { } }
+
+class ChK { public: shared ChD? d; constructor(shared ChD? d) { this.d = d; } }
+class ChG<T> { public: T v; constructor(own T v) { this.v = v; } }
+enum ChE { N, D(shared ChD? d) }
+class ChKb { public: shared ChB? d; constructor(shared ChB? d) { this.d = d; } }
+class ChF { public: Func<shared ChB, shared ChB> id = own (shared ChB x) => x; }
+enum ChEb { N, D(shared ChB d) }
+
+class ChHo {
+public:
+    ChB mine;
+    shared ChB held;
+    constructor(i64 i, shared ChC c) {
+        mine = new ChD(i, c);
+        held = new ChD(i, c);
+    }
+}
+class ChHt {
+public:
+    (ChB, i64) mine;
+    shared (ChB, i64) held;
+    constructor(i64 i, shared ChC c) {
+        mine = (new ChD(i, c), i);
+        held = (new ChD(i, c), i);
+    }
+}
+class ChNo { public: shared ChB? held; constructor(i64 i, shared ChC c) { held = ChU::maybeo(i, c); } }
+class ChNt { public: shared (ChB, i64)? held; constructor(i64 i, shared ChC c) { held = ChU::maybet(i, c); } }
+
+class ChU {
+public:
+    static bool yes() { return true; }
+    static bool no() { return false; }
+    static ChB makeo(i64 i, shared ChC c) { return new ChD(i, c); }
+    static (ChB, i64) maket(i64 i, shared ChC c) { return (new ChD(i, c), i); }
+    static ChB? maybeo(i64 i, shared ChC c) { return i == 0 ? null : new ChD(i, c); }
+    static (ChB, i64)? maybet(i64 i, shared ChC c) { return i == 0 ? null : (new ChD(i, c), i); }
+    static shared ChB botho(shared ChB x) { return x; }
+    static shared (ChB, i64) botht(shared (ChB, i64) x) { return x; }
+    static shared ChD? pass(shared ChD? d) { return d; }
+    static shared ChD? run(Func<shared ChD?> f) { return f(); }
+    static shared ChB runb(Func<shared ChB> f) { return f(); }
+    static i64 look(ChD? d) { return d?.n ?? 0; }
+    static i64 num(ChE e) { switch (e) { case D(d): { return d?.n ?? 0; } default: { return 0; } } }
+    static i64 numb(ChEb e) { switch (e) { case D(d): { return d.n; } default: { return 0; } } }
+    static i64 bump(mut i64 x) { x += 100; return x; }
+    static string tup((ChB, i64)? t) { return t == null ? "0/0" : $"{t.0.n}/{t.1}"; }
+}
+'''
+
+
+def ch_tuple(c):
+    return CH_USES[c["use"]][0] in ("write", "inner", "read")
+
+
+def ch_side(c, k):
+    """(own?, declaration, expression, reading expression or None) of side k (1 or 2)."""
+    side = c["first" if k == 1 else "second"]
+    null = CH_FORMS[c["form"]][2]
+    own = CH_SIDES[side][0]
+    parts = CH_NULLABLE[side] if k == 1 and null is not None else CH_SIDES[side][1:]
+    number = 0 if k == 1 and null else k
+    fill = {"{V}": str(k), "{i}": str(number), "{K}": "t" if ch_tuple(c) else "o", "{T}": "(ChB, i64)" if ch_tuple(c) else "ChB"}
+    out = []
+    for text in parts:
+        for key, value in fill.items():
+            text = None if text is None else text.replace(key, value)
+        out.append(text)
+    return (own, *out)
+
+
+def ch_excluded(c):
+    if c["form"] != "first" and not {c["first"], c["second"]} <= set(CH_MAIN):
+        return "die übrigen Seiten hängen nicht von der Form ab; geprüft an `first`"
+    return None
+
+
+def ch_cases():
+    out = []
+    for first in CH_SIDES:
+        for second in CH_SIDES:
+            for form in CH_FORMS:
+                for use in CH_USES:
+                    c = {"first": first, "second": second, "form": form, "use": use}
+                    c["id"] = f"ch/{first}/{second}/{form}/{use}"
+                    if not ch_excluded(c):
+                        out.append(c)
+    return out
+
+
+def ch_expected(c):
+    """(accepted?, rules one of which has to be named, output)"""
+    does = CH_USES[c["use"]][0]
+    sides = [c["first"], c["second"]]
+    own = [CH_SIDES[s][0] for s in sides]
+    chosen, null = CH_FORMS[c["form"]][1:]
+    if does == "down" and any(own):
+        return False, ["R-4.23"], ""
+    if does == "keep" and ("field" in sides or "param" in sides):
+        return False, ["R-5.3"], ""
+    if c["use"] in ("keep_literal", "keep_tuple") and all(own):
+        return False, ["R-5.3"], ""
+    if c["use"] == "keep_lambda" and "var" in sides:
+        return False, ["R-10.7"], ""
+    if does == "write" and any(own):
+        return False, ["R-8.19"], ""
+    if does == "inner" and "param" in sides:
+        return False, ["R-5.13"], ""
+    # what stands in the place of each side: its number; 0 without a place, without a value or after a move
+    left = [0 if s == "call" or (k == 0 and null) or (does == "keep" and own[k] and s == "var") else k + 1 for k, s in enumerate(sides)]
+    if not ch_tuple(c):
+        result = 0 if c["use"] == "other" else chosen
+        return True, [], f'{c["id"]} {result} {left[0]} {left[1]} 0'
+    result, number, element = CH_WRITTEN[c["use"]](chosen)
+    seen = [f"{i}/{i}" for i in left]
+    if left[chosen - 1]:
+        seen[chosen - 1] = f"{number}/{element}"
+    return True, [], f'{c["id"]} {result} {seen[0]} {seen[1]} 0'
+
+
+def ch_name(c):
+    return "ch_" + c["id"][3:].replace("/", "_")
+
+
+def ch_render(c):
+    """Lines of the case: list of (text, is the line of the operation)."""
+    does, text, result = CH_USES[c["use"]]
+    form = CH_FORMS[c["form"]][0]
+    tup = ch_tuple(c)
+    sides = [ch_side(c, 1), ch_side(c, 2)]
+    choice = form.replace("{A}", sides[0][2]).replace("{B}", sides[1][2])
+    ty = "(ChB, i64)" if tup else "ChB"
+    params = "".join(f", {ty} p{k}" for k in (1, 2) if c["first" if k == 1 else "second"] == "param")
+    args = "".join(f", ChU::make{'t' if tup else 'o'}({k}, c)" for k in (1, 2) if f"p{k}" in params)
+    L = [(f"class {ch_name(c)} {{", False), ("public:", False), (f"    static string use(shared ChC c{params}) {{", False)]
+    ind = "        "
+    for k in (0, 1):
+        if sides[k][1]:
+            L.append((ind + sides[k][1], False))
+    L.append((ind + text.replace("{C}", choice), True))
+    # what stands in the places now; then every shared holder lets go of its object, so that a result
+    # that no reference counts would be read after its end
+    seen = []
+    for k, s in enumerate((c["first"], c["second"])):
+        _, _, _, place = sides[k]
+        moved = does == "keep" and s == "var"
+        if place is None or moved:
+            seen.append('"0/0"' if tup else '"0"')
+        elif tup:
+            seen.append(f"ChU::tup({place})")
+        else:
+            nullable = k == 0 and CH_FORMS[c["form"]][2] is not None
+            seen.append(f"({place}?.n ?? 0).toString()" if nullable else f"{place}.n.toString()")
+    L.append((f'{ind}string seen = {seen[0]} + " " + {seen[1]};', False))
+    if not tup:
+        for k, s in enumerate((c["first"], c["second"]), 1):
+            holder = {"svar": f"s{k}", "sfield": f"g{k}.held", "selem": f"w{k}[0]", "scall": f"t{k}"}.get(s)
+            if holder:
+                L.append((f"{ind}{holder} = new ChO(8, c);", False))
+    L.append((f'{ind}return ({result}).toString() + " " + seen;', False))
+    L += [("    }", False), ("", False), ("    static void run() {", False),
+          (f"{ind}shared ChC c = new ChC();", False),
+          (f"{ind}string got = use(c{args});", False),
+          (f'{ind}print("{c["id"]} " + got + " " + c.live.toString());', False),
+          ("    }", False), ("}", False)]
+    return L
+
+
+CH_TABLE = ("choices", ch_expected, lambda: CH_PRELUDE, ch_render, ch_name)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--stats", action="store_true")
@@ -4371,6 +4668,7 @@ def main():
     ap.add_argument("--operands", action="store_true", help="a later operand changes the place of an earlier one (R-8.2, R-8.4), static and runtime")
     ap.add_argument("--aborts", action="store_true", help="an exception while finished values wait to be handed over (R-9.11), static and runtime")
     ap.add_argument("--results", action="store_true", help="results `ref T` with T = shared C (R-5.24): permission, loans and the second operand, static and runtime")
+    ap.add_argument("--choices", action="store_true", help="a choice with an own and a shared side as a value that is kept or written to (F-43, F-44), static and runtime")
     ap.add_argument("--only")
     ap.add_argument("--cresc")
     ap.add_argument("--crescc")
@@ -4379,7 +4677,7 @@ def main():
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 4) // 2))
     ap.add_argument("--keep")
     ap.add_argument("--report", help="write the deviations to this file")
-    ap.add_argument("--stop", action="store_true", help="with --locks, --operands, --aborts, --loans, --returns, --inferred: end at the first deviation (faults.py)")
+    ap.add_argument("--stop", action="store_true", help="with --locks, --operands, --aborts, --loans, --returns, --inferred, --results, --choices: end at the first deviation (faults.py)")
     ap.add_argument("--same", help="native code only where this crescc generates other C code (faults.py)")
     a = ap.parse_args()
 
@@ -4415,16 +4713,17 @@ def main():
             shutil.rmtree(work, ignore_errors=True)
         return 1 if deviations else 0
 
-    if a.loans or a.returns or a.inferred or a.operands or a.aborts or a.results:
-        table = RS_TABLE if a.results else RT_TABLE if a.returns else IN_TABLE if a.inferred else OP_TABLE if a.operands else AB_TABLE if a.aborts else LN_TABLE
+    if a.loans or a.returns or a.inferred or a.operands or a.aborts or a.results or a.choices:
+        table = CH_TABLE if a.choices else RS_TABLE if a.results else RT_TABLE if a.returns else IN_TABLE if a.inferred else OP_TABLE if a.operands else AB_TABLE if a.aborts else LN_TABLE
         title, expected = table[:2]
-        cases = rs_cases() if a.results else rt_cases() if a.returns else in_cases() if a.inferred else op_cases() if a.operands else ab_cases() if a.aborts else ln_cases()
+        cases = ch_cases() if a.choices else rs_cases() if a.results else rt_cases() if a.returns else in_cases() if a.inferred else op_cases() if a.operands else ab_cases() if a.aborts else ln_cases()
         if a.only:
             rx = re.compile(a.only)
             cases = [c for c in cases if rx.search(c["id"])]
         if a.stats:
             n = sum(1 for c in cases if expected(c)[0])
-            what = (f"{len(RS_ORIGINS)} origins, {len(RS_FORMS)} forms, {len(RS_OTHERS)} other sides, {len(RS_USES)} uses, "
+            what = (f"{len(CH_SIDES)} sides, {len(CH_FORMS)} forms, {len(CH_USES)} uses" if a.choices else
+                    f"{len(RS_ORIGINS)} origins, {len(RS_FORMS)} forms, {len(RS_OTHERS)} other sides, {len(RS_USES)} uses, "
                     f"{len(RS_SECONDS)} second operands" if a.results else
                     f"{len(RT_ORIGINS)} origins, {len(RT_WAYS)} ways, {len(RT_TYPES)} types" if a.returns else
                     f"{len(IN_VALUES)} values, {len(IN_SHELLS)} shells, {len(IN_PLACES)} places" if a.inferred else

@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-8.4, R-8.19, V-1
+// Aussage: R-8.4/t, R-8.19/aj
+// Erwartet: Ausgabe "5 21"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Beginnt das Ziel an einer Auswahl, ist das gewählte Tupel gesperrt, bis der Wert berechnet ist; das andere ist frei.
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class U {
+public:
+    static i64 change(shared (Box, i64) t) {
+        t.1 += 1;
+        return 5;
+    }
+}
+
+i32 main(string[] args) {
+    bool yes = args.length == 0;
+    shared (Box, i64) w = (new Box(1), 10);
+    shared (Box, i64) v = (new Box(2), 20);
+    shared (Box, i64) h = w;
+    (yes ? w : v).1 = U::change(v);
+    print(w.1.toString() + " " + v.1.toString());
+    (yes ? w : v).1 = U::change(h);
+    print("nie");
+    return 0;
+}
