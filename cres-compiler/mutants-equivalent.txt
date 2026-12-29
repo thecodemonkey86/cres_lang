@@ -55,7 +55,7 @@
 cresc:assigned:+7:bool-flip:0  # B
 cresc:consume:+18:if-negate:0  # C
 cresc:consume:+4:logic:0  # F (b)
-cresc:consume:+70:logic:0  # D
+cresc:consume:+75:logic:0  # D
 cresc:ctor_read:+6:relop:0  # C
 cresc:writable:+4:return-flip:0  # A
 cresc:writable:+8:bool-flip:0  # B
@@ -63,8 +63,8 @@ cresc:writable:+14:return-flip:0  # A
 cresc:writable:+18:return-flip:0  # A
 cresc:writable_path:+22:return-flip:0  # A
 cresc:writable_path:+30:return-flip:0  # A
-cresc:writable_path:+40:return-flip:0  # I
-cresc:writable_path:+48:bool-flip:0  # A
+cresc:writable_path:+41:return-flip:0  # I
+cresc:writable_path:+49:bool-flip:0  # A
 cresc:index_step:+1:bool-flip:0  # L
 cresc:index_step:+1:bool-flip:1  # L: ein Bereich macht den Pfad ebenso zu keinem Ort
 cresc:indirect:+1:bool-flip:0  # K
@@ -78,7 +78,7 @@ crescc:consume:+4:relop:4  # F (c)
 crescc:consume:+66:logic:0  # F (b), ebenso der Vermerk moves (M63): Verschoben wird nur eine eigene Variable. Ihr Typ steht auch in einem
 #   Lambda im Quelltext, und Func liefert keinen ref; der eigentliche Durchgang verschiebt sie also auch oder meldet einen Fehler
 crescc:consume:+66:relop:1  # F (c)
-crescc:consume:+84:logic:0  # D
+crescc:consume:+91:logic:0  # D
 crescc:ctorRead:+6:relop:0  # C
 crescc:lvalue:+27:relop:2  # B: mutFlag haben nur ref mut und eine Schleifenvariable mit mut, eine case-Bindung nie
 crescc:pathInto:+13:relop:1  # J: eine Probe mehr. Sie träfe ein as (wird nie geprobt) oder den Ort oder Bereich, an dem
@@ -94,8 +94,8 @@ crescc:writable:+18:return-flip:0  # A
 crescc:writable:+34:return-flip:0  # A
 crescc:writablePath:+22:return-flip:0  # A
 crescc:writablePath:+31:return-flip:0  # A
-crescc:writablePath:+39:return-flip:0  # I: wie writable_path in cresc, niemand liest den Wert
-crescc:writablePath:+47:return-flip:0  # A
+crescc:writablePath:+40:return-flip:0  # I: wie writable_path in cresc, niemand liest den Wert
+crescc:writablePath:+48:return-flip:0  # A
 crescc:pathInto:+17:if-negate:0  # J: derselbe Code wie +17:relop:0
 crescc:pathInto:+17:relop:0  # J
 crescc:pathInto:+18:bool-flip:0  # J
@@ -111,6 +111,7 @@ crescc:readBase:+31:bool-flip:0  # M: staticField fragt nur hit 3, und dann best
 crescc:readBase:+32:relop:1  # M
 crescc:readBase:+32:relop:0  # M: Ohne Schritte über dem Anfang probt die Abfrage nichts; bei hit 3 liegt immer einer darüber
 crescc:readBase:+48:logic:0  # M: wie +15:relop:0, unter ?. steht nur ein statisches Feld
+crescc:noteArms:+1:relop:1  # wie F (c): Knoten 0 ist die Einheit selbst, keine Auswahl
 crescc:topFrom:+1:relop:0  # I: ein as als erster Schritt; pathInto probt es nicht, und die anderen Abfragen fragen Schritte hinter ihm
 
 # ---- M58: Mutanten von VmLower (mutate_codegen.py --impl vmlower) ----
@@ -206,6 +207,8 @@ placert:isArmRoot:+1:logic:0  # V26
 placert:isArmRoot:+1:logic:1  # V26
 placert:isPathRef:+8:logic:5  # V18, V23
 placert:isPathRef:+8:relop:6  # V23
+placert:keepRef:+11:bool-flip:0  # V9: auch außerhalb einer Auswahl; dort ist die geteilte Wurzel gesperrt
+placert:keepRef:+11:logic:0  # V9: auch bei einer eigenen Wurzel; dort schließt die Prüfung die Änderung aus
 placert:refersIn:+2:logic:1  # V19
 placert:refersIn:+2:logic:0  # V19
 placert:refersIn:+12:logic:1  # V19: jeder Methodenaufruf
@@ -393,6 +396,10 @@ placert-cgen:fixedTarget:+1:bool-flip:1  # V24
 placert-cgen:forgetRefs:+1:bool-flip:2  # V25
 placert-cgen:eachRef:+8:bool-flip:0  # V20
 placert-cgen:refersIn:+2:logic:0  # V19 (wie placert)
+# Die folgenden zwei (28.12.2026) sind für cresi geprüft wie oben, nativ kürzer: gegen 93 Tests des Kapitels 5 mit
+# Auswahlen und geteilten Verweisen.
+placert-cgen:keepRef:+11:bool-flip:0  # V9 (wie placert)
+placert-cgen:keepRef:+11:logic:0  # V9 (wie placert)
 
 # O: Ausgänge des Konstruktors (ctorReturn, ctor_return, R-7.7). Im Vorlauf einer Schleife (quiet)
 #    vermerkt, hat ein return dieselbe Stelle und dieselben offenen Felder wie im eigentlichen
@@ -600,7 +607,6 @@ vmlower:condFast:+78:bool-flip:1  # V24: Eine Bedingung, die Code ausführt, rec
 # T6: Größter von zwei gleichen Werten, oder eine Grenze, die nie genau getroffen wird.
 steps:argStep:+11:relop:0  # T5: Zu einem Zahlparameter vermerkt der Prüfer denselben Typ in stores
 steps:argStep:+2:logic:0  # T5: mut steht am Argument genau dann, wenn der Parameter mut ist (R-5.13)
-steps:argStep:+5:bool-flip:0  # T5: Den Verweis für einen weak-Parameter meldet givesAt schon
 steps:assignOp:+9:relop:0  # T6
 steps:bindsBorrow:+10:relop:1  # T0
 steps:bindsBorrow:+7:relop:2  # T0
@@ -632,11 +638,10 @@ steps:lentAt:+5:relop:0  # T0
 steps:maybeRef:+13:relop:1  # T0
 steps:maybeRef:+2:relop:1  # T0
 steps:maybeRef:+5:relop:1  # T0
-steps:operand:+11:relop:0  # T0
-steps:operand:+6:relop:0  # T0
+steps:operand:+13:relop:0  # T0
+steps:operand:+8:relop:0  # T0
 steps:ownsTy:+2:relop:1  # T0
 steps:ownsTy:+5:relop:3  # T0
-steps:partSteps:+4:bool-flip:0  # T3: Eine Zahl oder ein Text wird nie übergeben (ownsTy)
 steps:partsOp:+4:relop:3  # T0
 steps:placedTy:+1:relop:0  # T0
 steps:placedTy:+2:return-flip:0  # T1

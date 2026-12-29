@@ -9,7 +9,7 @@ cause: A part shared D x of a decomposition borrowed and locked the object like 
 
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres
 <<<<
-        if (s.text != "mut" && dt >= 0 && kindOf(dt) == Vk::V && ByteRuntime::isSharedTy(c.live, dt) && !PlaceRt::namesSource(name)) {
+        if (s.text != "mut" && dt >= 0 && kindOf(dt) == Vk::V && ByteRuntime::isSharedTy(c.live, dt) && !PlaceRt::namesSource(name) && !hasOwnArm(init)) {
 ====
-        if (s.text != "mut" && dt < -9 && kindOf(dt) == Vk::V && ByteRuntime::isSharedTy(c.live, dt) && !PlaceRt::namesSource(name)) {
+        if (s.text != "mut" && dt < -9 && kindOf(dt) == Vk::V && ByteRuntime::isSharedTy(c.live, dt) && !PlaceRt::namesSource(name) && !hasOwnArm(init)) {
 >>>>

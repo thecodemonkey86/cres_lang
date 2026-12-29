@@ -1,0 +1,15 @@
+id: both-choice-side-unheld
+runtime: both
+fix: 2026-12-28
+found: the forms mix... of combos.py --locks, written for both-mixed-choice-held
+tests: ch05_ownership/runtime/l251
+shows: output
+tool: locks
+cause: A side of a choice did not keep the shared reference on its path (c ? h.k.b : a), because a path below a shared variable relied on the lock of that variable; a choice does not lock it, so the called code could free the object it was reading.
+
+--- cres-compiler/front/src/compiler/sema/PlaceRt.cres
+<<<<
+        return (arm && sharedStart(b)) || isPathRef(b) || keepRef(b, scope, false);
+====
+        return isPathRef(b) || keepRef(b, scope, false);
+>>>>

@@ -1,0 +1,67 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.9, R-5.17, R-8.9, V-2
+// Aussage: R-5.17/p
+// Erwartet: Ausgabe "arg 12\nboth 12\npath 21\nctor 11\nvalue 101\ngeneric 1\nnew 7\n~n7\nmade 51\n~m5\nend 34\n~s2\n~a1\narg 21\nboth 21\npath 21\nctor 12\nvalue 102\ngeneric 2\nnew 2\nmade 26\n~k6\nend 34\n~s2\n~a1"; Exit-Code 0
+// Eine Auswahl mit einem eigenen und einem geteilten Zweig hat den Typ shared T (R-8.9). Wird sie nur gelesen, bleibt das
+// eigene Objekt bei seinem Besitzer: Es zählt niemand mit, und es endet erst mit seiner Variable. Als Argument eines
+// Aufrufs, eines Konstruktors und eines Funktionswerts, auch ein Pfad darunter und mit beiden Reihenfolgen der Zweige.
+class Box {
+public:
+    string tag;
+    i64 n;
+    string[] items;
+    constructor(string tag, i64 n) {
+        this.tag = tag;
+        this.n = n;
+        items = [tag + "0", tag + "1"];
+    }
+    destructor() { print("~" + tag + n.toString()); }
+    i64 plus(i64 k) { return n + k; }
+    i64 grow(i64 k) mut {
+        n += k;
+        return n;
+    }
+    void add(string s) mut { items.push(s); }
+    ref string[] all() { return items; }
+    ref mut string[] allMut() mut { return mut items; }
+}
+
+class Keep {
+public:
+    i64 got;
+    constructor(Box v, i64 k) { got = v.n + k; }
+}
+
+class U {
+public:
+    static Box make() { return new Box("m", 5); }
+    static shared Box both() { return new Box("k", 6); }
+    static i64 num(Box v) { return v.n; }
+    static i64 two(Box v, Box w) { return v.n * 10 + w.n; }
+    static i64 len(string[] v) { return v.length; }
+    static i64 span(Slice<string> v) { return v.length; }
+    static i64 of<T>(T v, Func<T, i64> f) { return f(v); }
+    static void run(bool c) {
+        Box a = new Box("a", 1);
+        shared Box s = new Box("s", 2);
+        Func<Box, i64> f = own (Box v) => v.n + 100;
+        print("arg " + U::num(c ? a : s).toString() + U::num(c ? s : a).toString());
+        print("both " + U::two(c ? a : s, c ? s : a).toString());
+        print("path " + U::len((c ? a : s).items).toString() + U::span((c ? s : a).items[0..1]).toString());
+        print("ctor " + new Keep(c ? a : s, 10).got.toString());
+        print("value " + f(c ? a : s).toString());
+        print("generic " + U::of(c ? a : s, (Box v) => v.n).toString());
+        print("new " + U::num(c ? new Box("n", 7) : s).toString());
+        print("made " + U::num(c ? U::make() : s).toString() + U::num(c ? a : U::both()).toString());
+        a.add("x");
+        s.add("y");
+        s.add("z");
+        print("end " + a.items.length.toString() + s.items.length.toString());
+    }
+}
+
+i32 main(string[] args) {
+    U::run(true);
+    U::run(false);
+    return 0;
+}

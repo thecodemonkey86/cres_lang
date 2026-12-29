@@ -55,7 +55,7 @@ Where a fault does not change what crescc writes, its program cannot show it. So
 --same with today's crescc and build natively only the programs whose C code the fault changes
 (unchanged.py); a fault in the C runtime would need the full run (--no-same).
 
-Tools (--tools, default forms,combos,access,alias,cmp,fuzz,locks,operands,aborts,shared; in the
+Tools (--tools, default forms,combos,access,alias,cmp,fuzz,locks,operands,aborts,shared,choices; in the
 order of their cost per finding: the profiles forms and alias found most faults of CGen in less time
 than compare_c.py under the sanitizer):
   forms    fuzz_lang.py --profile forms, N seeds, natively every seed under the sanitizer: dense
@@ -73,6 +73,7 @@ than compare_c.py under the sanitizer):
   aborts   combos.py --aborts, the table of finished values when a later part throws; the faults it
            finds name it
   shared   combos.py --shared, the table of shared values
+  choices  combos.py --choices, the table of choices with an own and a shared side
   threads  M60: fuzz_lang.py --profile threads, N seeds, natively every seed under the sanitizer
            (ThreadSanitizer for a fault that shows: tsan)
   ffi      M60: fuzz_lang.py --profile ffi, N seeds, natively every seed under the sanitizer
@@ -128,8 +129,8 @@ WIN = os.name == "nt"
 EXE = ".exe" if WIN else ""
 FAULTS = os.path.join(HERE, "faults")
 WORK = os.path.join(HERE, "build", "faults")
-TOOLS = ["forms", "combos", "access", "alias", "cmp", "fuzz", "locks", "operands", "aborts", "shared"]
-TABLES = ("combos", "locks", "operands", "aborts", "shared")
+TOOLS = ["forms", "combos", "access", "alias", "cmp", "fuzz", "locks", "operands", "aborts", "shared", "choices"]
+TABLES = ("combos", "locks", "operands", "aborts", "shared", "choices")
 PROFILES = ("fuzz", "alias", "forms", "threads", "ffi")
 # known differences of today's state (as in the CI); since M60 none
 SKIP_ALWAYS = []

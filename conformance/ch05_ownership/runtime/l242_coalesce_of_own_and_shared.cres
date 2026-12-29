@@ -1,0 +1,56 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.9, R-5.10, R-6.18, R-8.9, V-2
+// Aussage: R-5.17/p
+// Erwartet: Ausgabe "shared 12\nown 23\nweak 2\npath 234\nchain 42\nnested 42\nin coalesce 42\nin choice 4s0\nend 423\n~o3\n~s2\n~a4\nshared 12\nown 23\nweak 2\npath 234\nchain 42\nnested 24\nin coalesce 32\nin choice 2a0\nend 423\n~o3\n~s2\n~a4"; Exit-Code 0
+// Wie l240 mit x ?? y: Die linke Seite ist geteilt oder eigen, vorhanden oder null, ein schwacher Verweis und eine weitere
+// Auswahl. Dazu geschachtelte Auswahlen, in denen eigene und geteilte Zweige an jeder Stelle stehen.
+class Box {
+public:
+    string tag;
+    i64 n;
+    string[] items;
+    constructor(string tag, i64 n) {
+        this.tag = tag;
+        this.n = n;
+        items = [tag + "0", tag + "1"];
+    }
+    destructor() { print("~" + tag + n.toString()); }
+    i64 plus(i64 k) { return n + k; }
+    i64 grow(i64 k) mut {
+        n += k;
+        return n;
+    }
+    void add(string s) mut { items.push(s); }
+    ref string[] all() { return items; }
+    ref mut string[] allMut() mut { return mut items; }
+}
+
+class U {
+public:
+    static i64 num(Box v) { return v.n; }
+    static i64 len(string[] v) { return v.length; }
+    static void run(bool c) {
+        Box a = new Box("a", 1);
+        shared Box s = new Box("s", 2);
+        shared Box? none = null;
+        shared Box? some = s;
+        Box? ownNone = null;
+        Box? ownSome = new Box("o", 3);
+        weak Box w = s;
+        print("shared " + U::num(none ?? a).toString() + U::num(some ?? a).toString());
+        print("own " + U::num(ownNone ?? s).toString() + U::num(ownSome ?? s).toString());
+        print("weak " + U::num(w.lock() ?? a).toString());
+        print("path " + U::len((none ?? a).items).toString() + (some ?? a).plus(1).toString() + (none ?? a).grow(3).toString());
+        print("chain " + U::num(none ?? ownNone ?? a).toString() + U::num(ownNone ?? none ?? s).toString());
+        print("nested " + U::num(c ? (c ? a : s) : s).toString() + U::num(c ? s : (c ? s : a)).toString());
+        print("in coalesce " + U::num((c ? none : ownSome) ?? a).toString() + U::num((c ? ownNone : some) ?? s).toString());
+        print("in choice " + U::num(c ? none ?? a : s).toString() + (c ? s : none ?? a).all()[0]);
+        print("end " + a.n.toString() + s.n.toString() + (ownSome?.n ?? 0).toString());
+    }
+}
+
+i32 main(string[] args) {
+    U::run(true);
+    U::run(false);
+    return 0;
+}

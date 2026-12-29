@@ -1,0 +1,17 @@
+id: cgen-choice-tuple-element
+runtime: native
+fix: 2026-12-29
+found: question F-44 (what may be written below a choice), tried with two shared tuples
+tests: ch05_ownership/runtime/l257, ch05_ownership/runtime/l258, ch05_ownership/runtime/l259
+shows: output
+tool: choices
+cause: slot() knew no target below a choice of shared tuples ((c ? w : v).1 = 7), which is no place itself but whose value is the cell: crescc stopped with "no assignment target", while cresc and cresi wrote the element.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+        i64 ct = typeOf(e);
+        if (mayBeCell(ct)) {
+====
+        i64 ct = typeOf(e);
+        if (ct < -9 && mayBeCell(ct)) {
+>>>>

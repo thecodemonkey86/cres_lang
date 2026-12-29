@@ -332,7 +332,8 @@ jobs:
       matrix:
         part: [programs, mutants, mutants-asan, server, server-asan, variants-cresi-rename, variants-cresi-order, variants-cresi-fmt, variants-cresc-rename, variants-cresc-order, variants-cresc-fmt, combos, operands, locks, alias, forms, threads, world, ffi, debugger, steps]
         include:
-          - { part: locks, limit: 60 }
+          - { part: combos, limit: 50 }
+          - { part: locks, limit: 75 }
           - { part: operands, limit: 60 }
           - { part: steps, limit: 75 }
           # the mutants of the checkers and of the code generators and the catalogue of old faults run
@@ -429,7 +430,7 @@ jobs:
         run: python3 -X utf8 cres-compiler/combos.py --noop-shared --jobs 4 --impls cresc,crescc,cresi
       - name: Loans of values that are not a place (Chapter 5, 4.2; cresc, crescc, cresi and natively in both modes)
         # where the value comes from x its type x what uses it x what is changed meanwhile: verdict,
-        # rule and output against a model of two questions (6174 cases)
+        # rule and output against a model of two questions (10997 cases)
         if: matrix.part == 'combos'
         env:
           CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
@@ -452,6 +453,14 @@ jobs:
           CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
           CRES_CHECK_ACCESS: '1'
         run: python3 -X utf8 cres-compiler/combos.py --results --jobs 4
+      - name: Choices with an own and a shared side (R-4.23, R-8.19; cresc, crescc, cresi and natively in both modes)
+        # first side x second side x form of the choice x what keeps its value or writes below it: verdict,
+        # rule and output, and that no object is left at the end (5888 cases)
+        if: matrix.part == 'combos'
+        env:
+          CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
+          CRES_CHECK_ACCESS: '1'
+        run: python3 -X utf8 cres-compiler/combos.py --choices --jobs 4
       - name: Inferred types (R-4.40, R-4.45, R-4.51, R-10.4; cresc, crescc, cresi and natively in both modes)
         # which value x what it stands in x where the type is inferred: null, a call without a result,
         # a slice and an ordinary lambda have to be found at any depth (3619 cases)
@@ -479,7 +488,7 @@ jobs:
       - name: Locks of values in shared objects (Chapter 5; cresc, cresi and natively in both modes)
         # the same uses with a value inside a shared object that a second holder changes meanwhile:
         # BorrowError or the value from before the change; and what the index of a place may do itself
-        # (lw/...), one run per case (3664 cases); a part of its own, because it takes as long as all
+        # (lw/...), one run per case (9195 cases); a part of its own, because it takes as long as all
         # other tables together
         if: matrix.part == 'locks'
         env:
@@ -551,8 +560,8 @@ jobs:
       - name: Generated code against the steps of an expression (M66; both backends, no difference allowed)
         # what the code fixes, locks, converts and writes back, against the list that front determines
         # once; nothing is built or, natively, run: a wrong order shows even if the result is right.
-        # Inputs are the runtime tests, bench/, three tables of combos.py (the main one, --returns and
-        # --results), the compiler, sequences/ and the random programs
+        # Inputs are the runtime tests, bench/, four tables of combos.py (the main one, --returns,
+        # --results and --choices), the compiler, sequences/ and the random programs
         if: matrix.part == 'steps'
         run: python3 -X utf8 cres-compiler/steps.py -j 4 --random 100 --seed "$((1 + FUZZ_SEED))" --profile default,alias,forms
       - name: Catalogue of old faults of the code generation, three faults a night in three parts (M58)
@@ -563,7 +572,7 @@ jobs:
         # other parts look for new faults with the seeds of the date
         env:
           PART: ${{ matrix.part }}
-        run: python3 -X utf8 cres-compiler/faults.py --run --one "$(( FUZZ_SEED * 3 + ${PART#faults-} ))" --tools forms,alias,combos,shared,operands,aborts,locks,threads,ffi,fuzz,access,cmp --jobs 4 --seeds 1000 --max-time 300 --fault-limit 1200 --report cres-compiler/build/faults/report.json
+        run: python3 -X utf8 cres-compiler/faults.py --run --one "$(( FUZZ_SEED * 3 + ${PART#faults-} ))" --tools forms,alias,combos,shared,choices,operands,aborts,locks,threads,ffi,fuzz,access,cmp --jobs 4 --seeds 1000 --max-time 300 --fault-limit 1200 --report cres-compiler/build/faults/report.json
       # Every night all mutants (28.12.2026), also those listed as equivalent in mutants-equivalent.txt:
       # one of them that is killed is an error of its entry (STALE). They take only some of the programs
       # whose code they change, others every night (--seed, by default from the date). --limit counts from

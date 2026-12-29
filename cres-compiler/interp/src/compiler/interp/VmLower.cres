@@ -321,6 +321,11 @@ private:
         if (k == TK::Prim || k == TK::Void || k == TK::Null) {
             return false;
         }
+        if (k == TK::Shared && !c.p.holdsRef(c.live, t)) {
+            // vor einem kopierbaren Typ ändert shared nichts (R-4.52)
+            i64 plain = c.live.arg(t, 0);
+            return carriesRef(plain);
+        }
         if (k == TK::Named && c.p.defs[c.live.idOf(t)].kind == DefKind::Enum && copyTy(t)) {
             return false;
         }
@@ -2112,7 +2117,7 @@ private:
             return;
         }
         i64 m = markTemps(init);
-        if (s.text != "mut" && dt >= 0 && kindOf(dt) == Vk::V && ByteRuntime::isSharedTy(c.live, dt) && !PlaceRt::namesSource(name)) {
+        if (s.text != "mut" && dt >= 0 && kindOf(dt) == Vk::V && ByteRuntime::isSharedTy(c.live, dt) && !PlaceRt::namesSource(name) && !hasOwnArm(init)) {
             // R-8.23: Ein Teil einer Zerlegung, der als shared D geschrieben ist, hält einen eigenen
             // Verweis und sperrt nichts, wie die einfache Schleifenvariable
             i64 part = value(init, false, -1);
@@ -2416,7 +2421,7 @@ protected:
         }
         capIds.push(e.id);
         capRegs.push(r);
-        bool keep = keepRef(e, scope) || (!scope && changesLater(e));
+        bool keep = keepRef(e, scope, arm) || (!scope && changesLater(e));
         capKeep.push(keep);
     }
 
@@ -5999,7 +6004,7 @@ private:
             bool mutArg = mode == Mode::Mut && list.kids[i].text.contains("mut");
             // wie in args
             i64 lentAs = mutArg ? lentPlace(typeOf(a.id), pt) : 0;
-            bool lend = lends(a, mode == Mode::Own || (mutArg && refTy(pt))) || lentAs > 0;
+            bool lend = lends(a, mode == Mode::Own || refTy(pt)) || lentAs > 0;
             i64 capAt = capIds.length;
             if (lentAs == 1) {
                 holderRefs(a, false);
@@ -6008,7 +6013,7 @@ private:
             }
             i64 v = lentAs > 0 ? placeArg(list, i, pt) : -1;
             if (v < 0) {
-                v = plainArg(a, pt, mode == Mode::Own);
+                v = plainArg(a, pt, mode == Mode::Own || (refTy(pt) && mode != Mode::Mut));
             }
             if (pt >= 0 && (kindOf(pt) != rk[v] || (rk[v] == Vk::I && tagOf(pt) != rtag[v]))) {
                 v = coerce(v, kindOf(pt), tagOf(pt));
@@ -6020,7 +6025,7 @@ private:
             s.args.push(v);
             s.kinds.push(rk[v]);
             s.tags.push(rtag[v]);
-            if (lentAs == 0 && !lend && (mode == Mode::Own || consumes(a.id))) {
+            if (lentAs == 0 && !lend && givesOwn(a, pt, mode)) {
                 i64 at = typeOf(a.id);
                 awaitOf(a, v, at, laterTemps(list, i + 1));
             }

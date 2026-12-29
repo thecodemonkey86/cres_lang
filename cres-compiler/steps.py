@@ -8,8 +8,8 @@ report every place where the code they generate does not follow it, and every li
 breaks the general rules. This script runs both over many inputs and collects the differences:
 
   native   `crescc c` and `crescc c --release` for every runtime test, every program of bench/, the
-           runtime cases of combos.py (the main table, --returns and --results), the compiler, cresi,
-           the programs in sequences/ and N random programs of fuzz_lang.py
+           runtime cases of combos.py (the main table, --returns, --results and --choices), the compiler,
+           cresi, the programs in sequences/ and N random programs of fuzz_lang.py
   cresi    `cresi run` for the same programs (it lowers what runs): sequences/ once for every name that
            its main knows, and the compiler, which lists its own steps
   list     `crescc steps --all` for the programs in sequences/ prints sequences/expected.txt: the
@@ -112,15 +112,16 @@ def sequence_calls(folder=SEQUENCES):
 
 
 def table_files(work):
-    """The cases that the model accepts of two more tables of combos.py, as programs: they return and
+    """The cases that the model accepts of three more tables of combos.py, as programs: they return and
     use a borrow in more ways than the main table (a place behind `return mut` that begins at a call,
-    a result `ref T` with T = shared C). The other tables take about seven times as long, and in
-    December 2026 they showed nothing that the rest of the inputs does not"""
+    a result `ref T` with T = shared C), and they keep a choice with an own and a shared side or write
+    below it. The other tables take about seven times as long, and in December 2026 they showed
+    nothing that the rest of the inputs does not"""
     import combos
     d = os.path.join(work, "combos")
     os.makedirs(d, exist_ok=True)
     out = []
-    for table, cases in ((combos.RT_TABLE, combos.rt_cases()), (combos.RS_TABLE, combos.rs_cases())):
+    for table, cases in ((combos.RT_TABLE, combos.rt_cases()), (combos.RS_TABLE, combos.rs_cases()), (combos.CH_TABLE, combos.ch_cases())):
         name, expected = table[:2]
         for k, part in enumerate(combos.chunks([c for c in cases if expected(c)[0]], 150)):
             out.append(os.path.join(d, f"{name}_{k:03d}.cres"))

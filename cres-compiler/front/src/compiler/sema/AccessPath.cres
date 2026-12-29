@@ -49,8 +49,9 @@ public:
     static const i32 TEXT = 2;
     // STATIC: Ist K::C an der Wurzel ein statisches Feld (Probeprüfung, die lastTarget leert)?
     static const i32 STATIC = 8;
-    // SHARED: Liegt unter einem der obersten probeTop Schritte ein Wert vom Typ shared T (je
-    // Schritt eine Probeprüfung, von oben nach unten, bis zum ersten Treffer)?
+    // SHARED: Liegt unter einem der obersten probeTop Schritte ein Wert vom Typ shared T, den ein
+    // Verweis hält (je Schritt eine Probeprüfung, von oben nach unten, bis zum ersten Treffer)? Eine
+    // Auswahl mit einem eigenen Zweig ist keiner, auch wenn sie den Typ hat (Checker.hasOwnArm, F-35)
     static const i32 SHARED = 16;
     // EVERY: mit SHARED: alle diese Schritte prüfen, auch nach einem Treffer
     static const i32 EVERY = 32;

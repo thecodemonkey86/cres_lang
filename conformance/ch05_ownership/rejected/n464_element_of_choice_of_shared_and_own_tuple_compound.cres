@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-8.19, R-4.49, R-8.9
+// Aussage: R-8.19/aj
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch += und die andere Reihenfolge der Zweige).
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class U {
+public:
+    static bool yes() { return true; }
+}
+
+i32 main(string[] args) {
+    (Box, i64) u = (new Box(1), 10);
+    shared (Box, i64) w = (new Box(2), 20);
+    (args.length > 0 ? w : u).1 += 7; // FEHLER
+    print(u.1.toString() + " " + w.1.toString());
+    return 0;
+}

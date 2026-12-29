@@ -22,7 +22,7 @@ stages; the first one that differs kills it:
            1. crescc steps for sequences/ against sequences/expected.txt (--quick: only this stage,
               the rest is left undecided)
            2. the inputs of steps.py natively: the compiler, cresi, the runtime tests, bench/ and the
-              programs of combos.py (the main table, --returns and --results)
+              programs of combos.py (the main table, --returns, --results and --choices)
            3. the check of the lists (crescc steps --check)
 
 A mutant that does not build is stillborn and does not count. Mutation score: killed / (built -
@@ -146,7 +146,7 @@ TARGETS = {
         "file": "cres-compiler/front/src/compiler/sema/PlaceRt.cres",
         "as": "vmlower",
         "funcs": ["updates", "runsCode", "placeStart", "hasRange", "rangeRoots", "pathRefs",
-                  "isPathRef", "keepRef", "hasPathRef", "lateCall", "changesVector",
+                  "isPathRef", "hasOwnArm", "ownArm", "keepRef", "hasPathRef", "lateCall", "changesVector",
                   "pathStep", "startsPlain", "hasSteps", "plainStep", "isLiteral", "fixedTarget", "forgetRefs",
                   "eachRef", "isArmRoot", "refersIn", "inSafe", "safeHead", "cutsPath"],
     },
@@ -154,7 +154,7 @@ TARGETS = {
         "file": "cres-compiler/front/src/compiler/sema/PlaceRt.cres",
         "as": "cgen",
         "funcs": ["changeLevel", "runLevel", "updates", "runsCode",
-                  "placeStart", "hasRange", "rangeRoots", "pathRefs", "isPathRef", "keepRef", "hasPathRef",
+                  "placeStart", "hasRange", "rangeRoots", "pathRefs", "isPathRef", "hasOwnArm", "ownArm", "keepRef", "hasPathRef",
                   "lateCall", "changesVector", "pathStep", "startsPlain", "hasSteps", "plainStep", "isLiteral",
                   "fixedTarget", "forgetRefs", "eachRef", "isArmRoot", "refersIn", "inSafe", "safeHead", "cutsPath"],
     },

@@ -1,0 +1,17 @@
+id: cgen-shared-string-place
+runtime: native
+fix: 2026-12-28
+found: the forms mix... of combos.py --locks (a string index into c ? s.f : t with a shared string t)
+tests: ch05_ownership/runtime/l252
+shows: output
+tool: locks
+cause: shared string did not count as string (R-4.52), so an index was not taken from the text read before it but from the place read after it, a choice locked the object it read from, and s.f += e read the old text after e had freed it.
+
+--- cres-compiler/src/compiler/gen/CGen.cres
+<<<<
+        i64 u = plainTy(t);
+        return u >= 0 && c.types.kind(u) == TK::Prim && c.types.rawPrim(u) == "string";
+====
+        i64 u = t;
+        return u >= 0 && c.types.kind(u) == TK::Prim && c.types.rawPrim(u) == "string";
+>>>>

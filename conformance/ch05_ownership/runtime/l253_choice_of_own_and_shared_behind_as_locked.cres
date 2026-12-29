@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-4.23, R-5.9, R-5.17, V-1, V-2
+// Aussage: R-5.17/p
+// Erwartet: Ausgabe "~3\nother 21\nstart\n~8\n~8\n~2\n~1"; Exit-Code 2; Fehlerausgabe enthält "BorrowError"
+// Wie l247 mit der Auswahl hinter as: Auch dann ist der Halter des eigenen Zweigs gesperrt. Mit einem anderen Halter läuft
+// derselbe Aufruf durch.
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("~" + n.toString()); }
+}
+
+class Sub : Box {
+public:
+    constructor(i64 n) : base(n) {}
+}
+
+class H {
+public:
+    Box a;
+    constructor(i64 n) { a = new Sub(n); }
+}
+
+class U {
+public:
+    static i64 two(Sub? v, i64 k) { return (v?.n ?? 0) * 10 + k; }
+    static i64 swap(shared H h) {
+        h.a = new Sub(8);
+        return 1;
+    }
+}
+
+i32 main(string[] args) {
+    bool yes = args.length == 0;
+    shared Box s = new Sub(1);
+    shared H h = new H(2);
+    shared H h2 = h;
+    shared H k = new H(3);
+    print("other " + U::two((yes ? h.a : s) as Sub, U::swap(k)).toString());
+    print("start");
+    print(U::two((yes ? h.a : s) as Sub, U::swap(h2)).toString());
+    print("not reached");
+    return 0;
+}

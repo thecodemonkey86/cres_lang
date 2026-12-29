@@ -9,7 +9,7 @@ cause: A part shared D x of a decomposition borrowed and locked the object like 
 
 --- cres-compiler/src/compiler/gen/CGen.cres
 <<<<
-        if (!mutable && xt >= 0 && isSharedTy(xt) && !PlaceRt::namesSource(s.kids[1].text)) {
+        if (!mutable && xt >= 0 && isSharedTy(xt) && !PlaceRt::namesSource(s.kids[1].text) && !hasOwnArm(init)) {
 ====
-        if (!mutable && xt < -9 && isSharedTy(xt) && !PlaceRt::namesSource(s.kids[1].text)) {
+        if (!mutable && xt < -9 && isSharedTy(xt) && !PlaceRt::namesSource(s.kids[1].text) && !hasOwnArm(init)) {
 >>>>

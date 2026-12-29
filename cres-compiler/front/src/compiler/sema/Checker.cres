@@ -6,6 +6,7 @@
 package compiler.sema;
 
 using cres.collections.Map;
+using cres.collections.Set;
 using cres.text.StringBuilder;
 using compiler.syntax.Node;
 using compiler.syntax.Desugar;
@@ -362,6 +363,9 @@ private:
     // je Eintrag von refCalls: 1 ref mut T; 2 der Borrow geht von einer Variablen oder einer
     // statischen Konstante aus, nicht von einem Zwischenwert, und lässt sich binden
     i64[] refBits = [];
+    // F-35 (R-5.17/k): Auswahlen (Node.id) vom Typ shared T mit einem Zweig, der nicht geteilt ist
+    // (R-8.9). Ihr Wert kann ein eigenes Objekt sein, das kein Verweis hält (noteArms)
+    Set<i64> ownArms = new Set<i64>();
     // Tiefe der gerade geprüften Aufrufe und die Tiefe des Aufrufs, dessen Methode zuletzt einen
     // Borrow zurückgab (-1: keiner). In einer Kette a.f().g() stehen alle Aufrufe an derselben
     // Position; refCalls gilt für den äußersten.
@@ -1391,6 +1395,7 @@ private:
         quiet = 0;
         refCalls = [];
         refBits = [];
+        ownArms.clear();
         flow = new Flow();
         nextId = 0;
         ctorNames = [];
@@ -2556,7 +2561,7 @@ private:
             }
             if (up < pa.probeTop && !pa.probeStop && k != "as") {
                 i64 ot = probeExpr(e.kids[0]);
-                if (shares(ot) == 2) {
+                if (shares(ot) == 2 && !hasOwnArm(e.kids[0])) {
                     pa.sharedAbove = true;
                     if ((pa.want & AccessPath::EVERY) == 0) {
                         pa.probeStop = true;
@@ -3056,7 +3061,8 @@ private:
     // R-5.17/k, R-4.23/c: Ein lesend gebundener Pfad mit ?. oder as (ref Item? x = (v as Box)?.item;)
     // leiht den Ort, an dem er beginnt, bis zum Blockende; unter einer statischen Konstante braucht
     // er keine Leihe. Beginnt er an einem Zwischenwert, muss ein Wert vom Typ shared T auf ihm
-    // liegen: Die Laufzeit hält den letzten solchen Verweis und sperrt sein Objekt (R-5.17/g).
+    // liegen: Die Laufzeit hält den letzten solchen Verweis und sperrt sein Objekt (R-5.17/g). Eine
+    // Auswahl mit einem eigenen Zweig ist kein solcher Wert, auch wenn sie den Typ shared T hat (F-35).
     // false: Der Pfad hat weder ?. noch as, oder er beginnt an einem Zwischenwert ohne shared.
     bool readBase(Node e, AccessPath pa, i64 depth) mut {
         // F-16 (20.12.2026): ohne ?. und as nur ein Pfad, der an einem Zwischenwert beginnt und
@@ -3159,7 +3165,8 @@ private:
         if (via == 2 || !elements) {
             return true;
         }
-        // liegt ab dem letzten as ein geteiltes Objekt unter einem Schritt?
+        // liegt ab dem letzten as ein geteiltes Objekt unter einem Schritt? Unter einer Auswahl mit einem
+        // eigenen Zweig nicht: Ist er gewählt, ginge die Änderung verloren (F-44)
         AccessPath q = pathSel(e, sel, AccessPath::SHARED, pa.steps.length - pa.topFrom(true, false));
         if (q.sharedAbove) {
             return true;
@@ -3575,9 +3582,16 @@ private:
             return;
         }
         // R-4.23: Der Downcast eines eigenen Objekts ist eine Leihe; Besitz übergibt er nicht.
-        // Sonst hätte das Objekt zwei Besitzer.
+        // Sonst hätte das Objekt zwei Besitzer. Das gilt auch für eine Auswahl, die nur in einem Zweig
+        // ein eigenes hat (F-43)
         if (e.kind == "as") {
-            if (movable(vt) && !types.isShared(vt)) {
+            if (hasOwnArm(e)) {
+                string[] a = ["R-5.3"];
+                for (string x : also) {
+                    a.push(x);
+                }
+                errAlso(e.line, e.col, "R-4.23", a, "as borrows the object and cannot pass ownership, and one side of the choice is owned (store the choice in a shared variable first)");
+            } else if (movable(vt) && !types.isShared(vt)) {
                 string[] a = ["R-5.3"];
                 for (string x : also) {
                     a.push(x);
@@ -6215,6 +6229,7 @@ private:
                 err(e.line, e.col, "R-8.9", msg);
                 return types.error();
             }
+            noteArms(e, j, e.kids[1], a, e.kids[2], b);
             return j;
         }
         if (k == "member") {
@@ -6400,6 +6415,7 @@ private:
         }
         i64 j = join(inner, rt);
         if (j >= 0) {
+            noteArms(e, j, left, lt, right, rt);
             return j;
         }
         if (types.isError(inner) || types.isError(rt)) {
@@ -6407,11 +6423,34 @@ private:
         }
         // Ohne gemeinsamen Typ gilt der erwartete, wenn beide Seiten dorthin passen.
         if (expected >= 0 && assignable(inner, expected) && assignable(rt, expected)) {
+            noteArms(e, expected, left, lt, right, rt);
             return expected;
         }
         string msg = "The fallback of ?? has type " + show(rt) + ", which is incompatible with " + show(inner);
         err(right.line, right.col, "R-6.18", msg);
         return types.error();
+    }
+
+    // F-35: Die Auswahl e hat den Typ t, ihre Zweige x und y die Typen xt und yt. Geteilt ist sie,
+    // sobald ein Zweig es ist (R-8.9); ist es der andere nicht und auch nicht null, merkt sich die
+    // Prüfung das: Darunter bindet kein ref (F-35), ein as gibt sie nicht weiter (F-43), und Elemente
+    // sind kein Ziel (F-44). Nur hier stehen die Typen der Zweige fest: Eine Variable kann in ihrem
+    // Zweig verengt sein.
+    void noteArms(Node e, i64 t, Node x, i64 xt, Node y, i64 yt) mut {
+        if (e.id >= 0 && shares(t) == 2 && (ownArm(x, xt) || ownArm(y, yt))) {
+            ownArms.add(e.id);
+        } else {
+            ownArms.remove(e.id);
+        }
+    }
+
+    bool ownArm(Node x, i64 xt) {
+        return !Checker::isNullLit(x) && (shares(xt) != 2 || hasOwnArm(x));
+    }
+
+    // Ist e, auch in Klammern und hinter as, eine Auswahl vom Typ shared T mit einem eigenen Zweig?
+    bool hasOwnArm(Node e) {
+        return e.kind == "paren" || e.kind == "as" ? hasOwnArm(e.kids[0]) : ownArms.contains(e.id);
     }
 
     i64 indexExpr(Node e) mut {
@@ -6596,6 +6635,8 @@ private:
             return types.wrap(TK::Vector, none);
         }
         consume(e.kids[0], first, first, "R-5.3", a);
+        // wie bei den anderen Elementen: In [c ? a : s] mit eigenem a und geteiltem s wird a geteilt (R-8.9, V-9)
+        storeOf(e.kids[0], first);
         for (i64 i = 1; i < e.kids.length; i++) {
             i64 xt = expr(e.kids[i], first);
             discard requireE(xt, first, e.kids[i]);

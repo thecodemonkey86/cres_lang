@@ -394,9 +394,9 @@ public:
     }
 
     // shared-Verweis auf einem Pfad, der keine Variable ist (Feld, auch von this ohne this,
-    // statisches Feld, Element, Ergebnis, Auswahl)
+    // statisches Feld, Element, Ergebnis, Auswahl ohne eigenen Zweig)
     bool isPathRef(Node e) mut {
-        if (!sharedAt(e)) {
+        if (!sharedAt(e) || hasOwnArm(e)) {
             return false;
         }
         string k = e.kind;
@@ -406,10 +406,27 @@ public:
         return k == "member" || k == "index" || k == "call" || k == "cond" || k == "coalesce" || k == "as" || k == "static";
     }
 
+    // Hat die Auswahl e (auch hinter as) einen Zweig, der nicht geteilt ist? Ihr Typ ist trotzdem shared T, sobald
+    // ein Zweig es ist (R-8.9); ihr Wert kann aber ein eigenes Objekt sein, das niemand zählt. Dann hält und
+    // sperrt jeder Zweig für sich, was auf seinem Pfad liegt
+    bool hasOwnArm(Node e) mut {
+        string k = e.kind;
+        if (k == "paren" || k == "as") {
+            return hasOwnArm(e.kids[0]);
+        }
+        i64 n = e.kids.length;
+        return (k == "cond" || k == "coalesce") && (ownArm(e.kids[n - 2]) || ownArm(e.kids[n - 1]));
+    }
+
+    bool ownArm(Node arm) mut {
+        return arm.kind == "paren" ? ownArm(arm.kids[0]) : hasOwnArm(arm) || (!sharedAt(arm) && arm.kind != "null");
+    }
+
     // Kann der Halter des Verweises e während der Sperre wechseln? Nicht, wenn der Pfad nur über
     // Felder und Elemente zu this oder einer Variable führt: Dort sperrt ihn die Wurzel, oder die
-    // Prüfung schließt die Änderung aus (keepRoot: in einem Lambda ist this nicht gesperrt)
-    bool keepRef(Node e, bool scope) mut {
+    // Prüfung schließt die Änderung aus (keepRoot: in einem Lambda ist this nicht gesperrt). Im Zweig
+    // einer Auswahl (arm) sperrt niemand die Wurzel, ist sie geteilt, muss der Zweig den Verweis halten
+    bool keepRef(Node e, bool scope, bool arm) mut {
         if (e.kind == "call") {
             return scope || borrowCall(e);
         }
@@ -420,7 +437,7 @@ public:
             return true;
         }
         ref Node b = e.kids[0];
-        return isPathRef(b) || keepRef(b, scope);
+        return (arm && sharedStart(b)) || isPathRef(b) || keepRef(b, scope, false);
     }
 
     // ---- Lebensdauer festgehaltener Verweise (V-2)

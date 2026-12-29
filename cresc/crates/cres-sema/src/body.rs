@@ -13,7 +13,7 @@ use crate::rt::{CallInfo, Key, Target};
 use crate::ty::*;
 use cres_syntax::ast::{self, Access, BinaryOp as B, ExprKind as E, Primitive as P, StmtKind as S, UnaryOp as U};
 use cres_syntax::Span;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum LocalKind {
@@ -275,6 +275,9 @@ pub struct Checker<'p> {
     ctor_field_recv: bool,
     /// Aufrufe, deren Methode einen Borrow zurückgibt (R-5.24)
     ref_calls: HashMap<Span, RefCall>,
+    /// F-35 (R-5.17/k): Auswahlen vom Typ `shared T` mit einem Zweig, der nicht geteilt ist (R-8.9).
+    /// Ihr Wert kann ein eigenes Objekt sein, das kein Verweis hält (`note_arms`).
+    own_arms: HashSet<Key>,
     /// Tiefe der gerade geprüften Aufrufe und die Tiefe des Aufrufs, dessen Methode zuletzt einen
     /// Borrow zurückgab. In einer Kette `a.f().g()` haben alle Aufrufe dieselbe Stelle; `ref_calls`
     /// gilt für den äußersten.
@@ -430,6 +433,7 @@ impl<'p> Checker<'p> {
             ctor_target: None,
             ctor_field_recv: false,
             ref_calls: HashMap::new(),
+            own_arms: HashSet::new(),
             call_depth: 0,
             ref_ret_depth: None,
             safe_inner: None,
@@ -1337,8 +1341,9 @@ impl<'p> Checker<'p> {
     /// R-5.17/k, R-4.23/c: Ein lesend gebundener Pfad mit `?.` oder `as` (`ref Item? x = (v as Box)?.item;`)
     /// leiht den Ort, an dem er beginnt, bis zum Blockende; unter einer statischen Konstante braucht er
     /// keine Leihe. Beginnt er an einem Zwischenwert, muss ein Wert vom Typ `shared T` auf ihm liegen:
-    /// Die Laufzeit hält den letzten solchen Verweis und sperrt sein Objekt (R-5.17/g). `false`: Der
-    /// Pfad hat weder `?.` noch `as`, oder er beginnt an einem Zwischenwert ohne `shared`.
+    /// Die Laufzeit hält den letzten solchen Verweis und sperrt sein Objekt (R-5.17/g). Eine Auswahl mit
+    /// einem eigenen Zweig ist kein solcher Wert, auch wenn sie den Typ `shared T` hat (F-35). `false`:
+    /// Der Pfad hat weder `?.` noch `as`, oder er beginnt an einem Zwischenwert ohne `shared`.
     fn read_base(&mut self, pa: &AccessPath, depth: usize) -> bool {
         // F-16 (20.12.2026): ohne ?. und as nur ein Pfad, der an einem Zwischenwert beginnt und
         // durch einen Wert vom Typ shared T geht (R-5.24/m); den Rest entscheiden die Fälle davor
@@ -1371,10 +1376,33 @@ impl<'p> Checker<'p> {
         }
     }
 
-    /// Liefert der Ausdruck sicher ein geteiltes Objekt (`shares`)?
+    /// Liefert der Ausdruck sicher ein geteiltes Objekt (`shares`), das ein Verweis hält? Eine Auswahl
+    /// mit einem eigenen Zweig nicht, auch wenn sie den Typ `shared T` hat (F-35).
     fn shares_expr(&mut self, e: &ast::Expr) -> bool {
         let t = self.probe(|c| c.expr(e, None));
-        self.shares(&t) == 2
+        self.shares(&t) == 2 && !self.has_own_arm(e)
+    }
+
+    /// F-35: Die Auswahl `e` hat den Typ `t`, ihre Zweige die Typen in `arms`. Geteilt ist sie, sobald
+    /// ein Zweig es ist (R-8.9); ist es der andere nicht und auch nicht `null`, merkt sich die Prüfung
+    /// das: Darunter bindet kein `ref` (F-35), ein `as` gibt sie nicht weiter (F-43), und Elemente sind
+    /// kein Ziel (F-44). Nur hier stehen die Typen der Zweige fest: Eine Variable kann in ihrem Zweig
+    /// verengt sein.
+    fn note_arms(&mut self, e: &ast::Expr, t: &Ty, arms: [(&ast::Expr, &Ty); 2]) {
+        let key = self.key(e);
+        if self.shares(t) == 2 && arms.iter().any(|(x, xt)| !is_null_lit(x) && (self.shares(xt) != 2 || self.has_own_arm(x))) {
+            self.own_arms.insert(key);
+        } else {
+            self.own_arms.remove(&key);
+        }
+    }
+
+    /// Ist `e`, auch in Klammern und hinter `as`, eine Auswahl vom Typ `shared T` mit einem eigenen Zweig?
+    fn has_own_arm(&self, e: &ast::Expr) -> bool {
+        match &e.kind {
+            E::Paren(x) | E::As { expr: x, .. } => self.has_own_arm(x),
+            _ => self.own_arms.contains(&self.key(e)),
+        }
     }
 
     fn place_name(&self, p: &Place) -> String {
@@ -1655,7 +1683,8 @@ impl<'p> Checker<'p> {
         if via == WriteVia::Borrow || !elements {
             return true;
         }
-        // liegt ab dem letzten as ein geteiltes Objekt unter einem Schritt (von oben gesucht)?
+        // liegt ab dem letzten as ein geteiltes Objekt unter einem Schritt (von oben gesucht)? Unter einer
+        // Auswahl mit einem eigenen Zweig nicht: Ist er gewählt, ginge die Änderung verloren (F-44)
         for s in pa.steps[pa.top_from(true, false)..].iter().rev() {
             if self.shares_expr(s.object) {
                 return true;
@@ -1969,9 +1998,14 @@ impl<'p> Checker<'p> {
             // Die Variable gälte sonst als eigenes Objekt und sperrte zur Laufzeit nicht.
             _ if self.shared_to_own(vt, dest) => self.shared_value(e.span, also),
             // R-4.23: Der Downcast eines eigenen Objekts ist eine Leihe; Besitz übergibt er nicht.
-            // Sonst hätte das Objekt zwei Besitzer.
+            // Sonst hätte das Objekt zwei Besitzer. Das gilt auch für eine Auswahl, die nur in einem
+            // Zweig ein eigenes hat (F-43)
             E::As { .. } => {
-                if self.movable(vt) && !Self::is_shared(vt) {
+                if self.has_own_arm(e) {
+                    let mut a = vec!["R-5.3"];
+                    a.extend_from_slice(also);
+                    self.err_also(e.span, "R-4.23", a, "as borrows the object and cannot pass ownership, and one side of the choice is owned (store the choice in a shared variable first)");
+                } else if self.movable(vt) && !Self::is_shared(vt) {
                     let mut a = vec!["R-5.3"];
                     a.extend_from_slice(also);
                     self.err_also(e.span, "R-4.23", a, "as borrows the object and cannot pass ownership (bind it with ref, or use copy)");
@@ -4071,6 +4105,7 @@ impl<'p> Checker<'p> {
                     return Ty::Error;
                 }
                 if let Some(j) = self.join(&inner, &rt, right.span) {
+                    self.note_arms(e, &j, [(left, &lt), (right, &rt)]);
                     return j;
                 }
                 if inner.is_error() || rt.is_error() {
@@ -4079,6 +4114,7 @@ impl<'p> Checker<'p> {
                 // Ohne gemeinsamen Typ gilt der erwartete, wenn beide Seiten dorthin passen.
                 if let Some(ex) = expected {
                     if self.assignable(&inner, ex) && self.assignable(&rt, ex) {
+                        self.note_arms(e, ex, [(left, &lt), (right, &rt)]);
                         return ex.clone();
                     }
                 }
@@ -4096,7 +4132,10 @@ impl<'p> Checker<'p> {
                 let b = self.expr(otherwise, expected);
                 self.flow = after_then.join(&self.flow, "R-6.7", "R-5.15");
                 match self.join(&a, &b, e.span) {
-                    Some(t) => t,
+                    Some(t) => {
+                        self.note_arms(e, &t, [(then, &a), (otherwise, &b)]);
+                        t
+                    }
                     None => {
                         let msg = format!("{} and {} have no common type", self.show(&a), self.show(&b));
                         self.err(e.span, "R-8.9", msg);
@@ -5217,6 +5256,9 @@ impl<'p> Checker<'p> {
                 if self.quiet == 0 {
                     let ty = Ty::Func(ps.into_iter().map(|p| FParam { ty: p.ty, mode: p.mode }).collect(), Box::new(t.clone()));
                     let key = self.key(inner);
+                    self.p.rt.record_type(key, ty.clone());
+                    // Der Aufruf liest den Typ der Klammer (welcher Parameter seinen Wert übernimmt)
+                    let key = self.key(callee);
                     self.p.rt.record_type(key, ty);
                 }
                 (t, CallFacts { func_value: true, ..plain })
@@ -5522,6 +5564,11 @@ impl<'p> Checker<'p> {
             }
             if let Some(held) = held {
                 let t = self.non_null_operand(held, callee, callee.span);
+                // Der Aufruf liest daran, welcher Parameter seinen Wert übernimmt
+                if self.quiet == 0 {
+                    let key = self.key(callee);
+                    self.p.rt.record_type(key, t.clone());
+                }
                 return (self.call_value(&t, callee, args, name.span), CallFacts { func_value: true, ..plain });
             }
             let rule = self.unknown_member_rule(&core);
