@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-4.41, V-6, V-13, R-8.9, R-4.42
+// Aussage: R-4.41/f
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (was T ist, spielt keine Rolle: a vom Typ T ist ein eigener Wert).
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("free " + n.toString()); }
+}
+
+class P<T> {
+public:
+    static bool alive(bool c, own T a, shared T s) {
+        weak T w = c ? a : s; // FEHLER
+        return w.lock() != null;
+    }
+}
+
+i32 main(string[] args) {
+    bool c = args.length == 0;
+    shared Box s = new Box(2);
+    print(P<Box>::alive(c, new Box(1), s).toString());
+    return 0;
+}

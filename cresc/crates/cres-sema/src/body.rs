@@ -1931,20 +1931,26 @@ impl<'p> Checker<'p> {
     /// own-Variable wird verschoben; aus Feldern, Elementen und Borrows kann nicht
     /// verschoben werden (V-3, R-5.3). `reason` begründet den Move in späteren Meldungen.
     fn consume(&mut self, e: &ast::Expr, vt: &Ty, dest: &Ty, reason: &'static str, also: &[&'static str]) {
-        if vt.is_error() || dest.is_error() || self.flow.dead {
+        if vt.is_error() || dest.is_error() {
             return;
         }
-        if self.quiet == 0 && !matches!(e.kind, E::Paren(_) | E::Conditional { .. } | E::Coalesce { .. }) {
+        match &e.kind {
+            E::Paren(x) => return self.consume(x, vt, dest, reason, also),
+            E::Conditional { then: a, otherwise: b, .. } | E::Coalesce { left: a, right: b } => {
+                self.consume_arm(a, vt, dest, reason, also);
+                return self.consume_arm(b, vt, dest, reason, also);
+            }
+            _ => {}
+        }
+        // R-8.27: In unerreichbarem Code gelten die Regeln für Besitz nicht, die für Typen schon
+        if self.flow.dead {
+            return;
+        }
+        if self.quiet == 0 {
             let key = self.key(e);
             self.p.rt.record_consume(key);
         }
         match &e.kind {
-            E::Paren(x) => self.consume(x, vt, dest, reason, also),
-            E::Conditional { then: a, otherwise: b, .. } | E::Coalesce { left: a, right: b } => {
-                let (at, bt) = (self.branch_type(a, vt), self.branch_type(b, vt));
-                self.consume(a, &at, dest, reason, also);
-                self.consume(b, &bt, dest, reason, also);
-            }
             E::Name(n) if self.find_local(&n.name).is_some() => {
                 let l = self.find_local(&n.name).cloned().unwrap();
                 if self.shared_to_own(&l.ty, dest) {
@@ -2052,6 +2058,19 @@ impl<'p> Checker<'p> {
             }
             _ => {}
         }
+    }
+
+    /// Ein Zweig `e` einer Auswahl vom Typ `vt`. Sie ist geteilt, sobald ein Zweig es ist (R-8.9), und
+    /// passt dann an ein `weak`-Ziel. Ein eigenes Objekt im anderen Zweig passt dort trotzdem nicht: Es
+    /// ginge hinein, ohne dass ein Verweis es zählt (R-4.41, F-45).
+    fn consume_arm(&mut self, e: &ast::Expr, vt: &Ty, dest: &Ty, reason: &'static str, also: &[&'static str]) {
+        let t = self.branch_type(e, vt);
+        if Self::own_at_weak(&Self::strip_null(&t), dest) && self.assignable(vt, dest) {
+            let msg = format!("{} is incompatible with {}", self.show(&t), self.show(dest));
+            self.err_also(e.span, "R-4.41", vec!["V-6", "V-13"], msg);
+            return;
+        }
+        self.consume(e, &t, dest, reason, also);
     }
 
     /// Verschieben einer Variable, die ein umgebendes Lambda nur erfasst (R-10.7, R-10.11): ein Fehler,
@@ -2214,9 +2233,14 @@ impl<'p> Checker<'p> {
         }
     }
 
-    fn mismatch_rule(&self, from: &Ty, to: &Ty) -> &'static str {
+    /// Nimmt das Ziel `to` den Wert `from` nicht, weil es `weak` ist und `from` ein eigenes Objekt (V-6, V-13)?
+    fn own_at_weak(from: &Ty, to: &Ty) -> bool {
         let weak_target = matches!(to, Ty::Formed(Form::Weak, _)) || matches!(to, Ty::Nullable(x) if matches!(**x, Ty::Formed(Form::Weak, _)));
-        if weak_target && !matches!(from, Ty::Null | Ty::Nullable(_)) && !matches!(from, Ty::Formed(..)) {
+        weak_target && !matches!(from, Ty::Null | Ty::Nullable(_) | Ty::Formed(..))
+    }
+
+    fn mismatch_rule(&self, from: &Ty, to: &Ty) -> &'static str {
+        if Self::own_at_weak(from, to) {
             return "R-4.41";
         }
         match (from.unformed(), to.unformed()) {

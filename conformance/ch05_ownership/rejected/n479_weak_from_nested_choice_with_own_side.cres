@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-4.41, V-6, V-13, R-8.9
+// Aussage: R-4.41/f
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die innere Auswahl hat zwei eigene Zweige und ist als Ganzes der eine eigene Zweig).
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("free " + n.toString()); }
+}
+
+class U {
+public:
+    static string show(weak Box? w) { return (w?.lock()?.n ?? 0).toString(); }
+}
+
+i32 main(string[] args) {
+    bool c = args.length == 0;
+    bool d = args.length == 1;
+    Box a = new Box(1);
+    Box b = new Box(2);
+    shared Box s = new Box(3);
+    weak Box w = c ? s : (d ? a : b); // FEHLER
+    print(U::show(w));
+    return 0;
+}

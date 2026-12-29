@@ -3501,11 +3501,8 @@ private:
 
     // Verwendung von e als Wert für einen Besitzer (Kapitel 5, Abschnitt 7)
     void consume(Node e, i64 vt, i64 dest, string reason, string[] also) mut {
-        if (types.isError(vt) || types.isError(dest) || flow.dead) {
+        if (types.isError(vt) || types.isError(dest)) {
             return;
-        }
-        if (quiet == 0 && e.kind != "paren" && e.kind != "cond" && e.kind != "coalesce" && e.id >= 0) {
-            setConsume(e.id);
         }
         if (e.kind == "paren") {
             consume(e.kids[0], vt, dest, reason, also);
@@ -3513,11 +3510,16 @@ private:
         }
         if (e.kind == "cond" || e.kind == "coalesce") {
             i64 n = e.kids.length;
-            i64 at = branchType(e.kids[n - 2], vt);
-            i64 bt = branchType(e.kids[n - 1], vt);
-            consume(e.kids[n - 2], at, dest, reason, also);
-            consume(e.kids[n - 1], bt, dest, reason, also);
+            consumeArm(e.kids[n - 2], vt, dest, reason, also);
+            consumeArm(e.kids[n - 1], vt, dest, reason, also);
             return;
+        }
+        // R-8.27: In unerreichbarem Code gelten die Regeln für Besitz nicht, die für Typen schon
+        if (flow.dead) {
+            return;
+        }
+        if (quiet == 0 && e.id >= 0) {
+            setConsume(e.id);
         }
         if (e.kind == "name" && findLocal(e.text) >= 0) {
             i64 i = findLocal(e.text);
@@ -3647,6 +3649,19 @@ private:
             }
             errAlso(e.line, e.col, "R-5.3", a, msg);
         }
+    }
+
+    // Ein Zweig e einer Auswahl vom Typ vt. Sie ist geteilt, sobald ein Zweig es ist (R-8.9), und passt
+    // dann an ein weak-Ziel. Ein eigenes Objekt im anderen Zweig passt dort trotzdem nicht: Es ginge
+    // hinein, ohne dass ein Verweis es zählt (R-4.41, F-45)
+    void consumeArm(Node e, i64 vt, i64 dest, string reason, string[] also) mut {
+        i64 t = branchType(e, vt);
+        i64 v = types.stripNull(t);
+        if (ownAtWeak(v, dest) && assignable(vt, dest)) {
+            errAlso(e.line, e.col, "R-4.41", ["V-6", "V-13"], show(t) + " is incompatible with " + show(dest));
+            return;
+        }
+        consume(e, t, dest, reason, also);
     }
 
     // R-7.3: Enthält ein Wert des Typs t einen geteilten Wert oder ein weak, auch in einem Teil?
@@ -3890,9 +3905,14 @@ private:
         return false;
     }
 
-    string mismatchRule(i64 from, i64 to) mut {
+    // Nimmt das Ziel to den Wert from nicht, weil es weak ist und from ein eigenes Objekt (V-6, V-13)?
+    bool ownAtWeak(i64 from, i64 to) {
         bool weakTarget = types.kind(to) == TK::Weak || (types.kind(to) == TK::Nullable && types.kind(types.arg(to, 0)) == TK::Weak);
-        if (weakTarget && types.kind(from) != TK::Null && types.kind(from) != TK::Nullable && types.kind(from) != TK::Shared && types.kind(from) != TK::Weak) {
+        return weakTarget && types.kind(from) != TK::Null && types.kind(from) != TK::Nullable && types.kind(from) != TK::Shared && types.kind(from) != TK::Weak;
+    }
+
+    string mismatchRule(i64 from, i64 to) mut {
+        if (ownAtWeak(from, to)) {
             return "R-4.41";
         }
         i64 f = types.unformed(from);

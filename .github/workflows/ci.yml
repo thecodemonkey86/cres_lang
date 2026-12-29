@@ -449,9 +449,9 @@ jobs:
           CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache
           CRES_CHECK_ACCESS: '1'
         run: python3 -X utf8 cres-compiler/combos.py --results --jobs 4
-      - name: Choices with an own and a shared side (R-4.23, R-8.19; cresc, crescc, cresi and natively in both modes)
+      - name: Choices with an own and a shared side (R-4.23, R-4.41, R-8.19; cresc, crescc, cresi and natively in both modes)
         # first side x second side x form of the choice x what keeps its value or writes below it: verdict,
-        # rule and output, and that no object is left at the end (5888 cases)
+        # rule and output, and that no object is left at the end (7936 cases)
         if: matrix.part == 'combos'
         env:
           CRES_BUILD_CACHE: ${{ runner.temp }}/cres-build-cache

@@ -59,7 +59,7 @@ In `(a, b) = e;` first `e` is evaluated fully, then the targets are assigned fro
 
 If there is no such type, the expression is an error; a common base class is not looked for.
 
-If one of the branches is `shared`, so is the whole, whatever their order (made precise on 16.12.2026): with `shared Foo s` both `c ? s : new Foo()` and `c ? new Foo() : s` have the type `shared Foo`. A target of type `Foo` cannot take such a value (V-9, Chapter 5 “Shared values and owning targets”).
+If one of the branches is `shared`, so is the whole, whatever their order (made precise on 16.12.2026): with `shared Foo s` both `c ? s : new Foo()` and `c ? new Foo() : s` have the type `shared Foo`. A target of type `Foo` cannot take such a value (V-9, Chapter 5 “Shared values and owning targets”), a target of type `weak Foo` only if no side is an own object (Chapter 4, R-4.41).
 
 **R-8.10 (Literals).** Array literals `[a, b]` and tuple literals `(a, b)` take their type from the context (Chapter 4, R-4.32 and R-4.35). The elements are evaluated by R-8.2; `own` values are moved into the literal.
 

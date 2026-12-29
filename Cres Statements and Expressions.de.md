@@ -59,7 +59,7 @@ Bei `(a, b) = e;` wird zuerst `e` vollständig ausgewertet, dann werden die Ziel
 
 Gibt es keinen solchen Typ, ist der Ausdruck ein Fehler; eine gemeinsame Basisklasse wird nicht gesucht.
 
-Ist einer der Zweige `shared`, ist es auch das Ganze, gleich in welcher Reihenfolge sie stehen (präzisiert am 16.12.2026): Mit `shared Foo s` sind `c ? s : new Foo()` und `c ? new Foo() : s` vom Typ `shared Foo`. Ein Ziel vom Typ `Foo` kann einen solchen Wert nicht aufnehmen (V-9, Kapitel 5 „Geteilte Werte und besitzende Ziele“).
+Ist einer der Zweige `shared`, ist es auch das Ganze, gleich in welcher Reihenfolge sie stehen (präzisiert am 16.12.2026): Mit `shared Foo s` sind `c ? s : new Foo()` und `c ? new Foo() : s` vom Typ `shared Foo`. Ein Ziel vom Typ `Foo` kann einen solchen Wert nicht aufnehmen (V-9, Kapitel 5 „Geteilte Werte und besitzende Ziele“), ein Ziel vom Typ `weak Foo` nur, wenn kein Zweig ein eigenes Objekt ist (Kapitel 4, R-4.41).
 
 **R-8.10 (Literale).** Array-Literale `[a, b]` und Tupel-Literale `(a, b)` übernehmen ihren Typ aus dem Kontext (Kapitel 4, R-4.32 und R-4.35). Die Elemente werden nach R-8.2 ausgewertet; `own`-Werte werden hineinverschoben.
 

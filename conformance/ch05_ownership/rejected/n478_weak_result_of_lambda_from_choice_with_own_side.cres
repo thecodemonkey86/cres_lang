@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-4.41, V-6, V-13, R-8.9, R-10.5
+// Aussage: R-4.41/f
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Rumpf eines Lambdas wird zurückgegeben wie mit return).
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("free " + n.toString()); }
+}
+
+class U {
+public:
+    static weak Box run(Func<weak Box> f) { return f(); }
+}
+
+i32 main(string[] args) {
+    bool c = args.length == 0;
+    shared Box s = new Box(2);
+    weak Box w = U::run(() => c ? new Box(1) : s); // FEHLER
+    print((w.lock()?.n ?? 0).toString());
+    return 0;
+}

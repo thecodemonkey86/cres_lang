@@ -4356,7 +4356,7 @@ RS_TABLE = ("results", rs_expected, lambda: RS_PRELUDE, rs_render, rs_name)
 
 
 # ---------------------------------------------------------------------------------------------
-# A choice as a value that is kept or written to (F-43, F-44). `c ? x : y` and `x ?? y` have the type
+# A choice as a value that is kept or written to (F-43, F-44, F-45). `c ? x : y` and `x ?? y` have the type
 # `shared T` as soon as one side has it (R-8.9), but the value of an own side is counted by no
 # reference. First side (CH_SIDES) x second side x form of the choice (CH_FORMS) x use (CH_USES). The
 # model knows of a side whether it is own, whether it is a place that a value can be moved out of,
@@ -4367,6 +4367,8 @@ RS_TABLE = ("results", rs_expected, lambda: RS_PRELUDE, rs_render, rs_name)
 #          uses keep_literal and keep_tuple take their type from the choice: with two own sides they own
 #          the object, and no reference can be taken from them. A regular lambda only borrows what it
 #          captures (R-10.7)
+#   weak   the choice becomes a weak reference, which no own side can (R-4.41). With two shared sides it
+#          refers to the chosen object while a holder lives and does not keep it (100 is added if it does)
 #   write  an element of a tuple below the choice is a target: only if both sides are shared (R-8.19)
 #   inner  a field of the object in that tuple: writable wherever both sides are
 #   read   the element is read
@@ -4443,6 +4445,22 @@ CH_USES = {
     "keep_generic":  ("keep", "ChG<shared ChB> r = new ChG<shared ChB>({C});", "r.v.n"),
     "keep_lambda":   ("keep", "shared ChB r = ChU::runb(() => {C});", "r.n"),
     "keep_parts":    ("keep", "i64 k = 0; shared ChB? r = null; (r, k) = ({C}, 1);", "r?.n ?? 0"),
+    "weak_var":      ("weak", "weak ChB w = {C}; i64 r = ChU::seen(w);", "r + ChU::kept(w)"),
+    "weak_assign":   ("weak", "weak ChB? w = null; w = {C}; i64 r = ChU::seen(w);", "r + ChU::kept(w)"),
+    "weak_arg":      ("weak", "i64 r = ChU::seen({C});", "r"),
+    "weak_func":     ("weak", "Func<weak ChB, i64> f = own (weak ChB x) => ChU::seen(x); i64 r = f({C});", "r"),
+    "weak_direct":   ("weak", "i64 r = ((weak ChB x) => ChU::seen(x))({C});", "r"),
+    "weak_ctor":     ("weak", "ChW w = new ChW({C}); i64 r = ChU::seen(w.d);", "r + ChU::kept(w.d)"),
+    "weak_field":    ("weak", "ChW w = new ChW(null); w.d = {C}; i64 r = ChU::seen(w.d);", "r + ChU::kept(w.d)"),
+    "weak_replace":  ("weak", "weak ChB? w = null; discard replace(mut w, {C}); i64 r = ChU::seen(w);", "r + ChU::kept(w)"),
+    "weak_vector":   ("weak", "weak ChB[] w = [{C}]; i64 r = ChU::seen(w[0]);", "r + ChU::kept(w[0])"),
+    "weak_push":     ("weak", "weak ChB[] w = []; w.push({C}); i64 r = ChU::seen(w[0]);", "r + ChU::kept(w[0])"),
+    "weak_tuple":    ("weak", "(weak ChB, i64) w = ({C}, 1); i64 r = ChU::seen(w.0);", "r + ChU::kept(w.0)"),
+    "weak_data":     ("weak", "i64 r = ChU::seenw(ChEw::D({C}));", "r"),
+    "weak_generic":  ("weak", "ChG<weak ChB> w = new ChG<weak ChB>({C}); i64 r = ChU::seen(w.v);", "r + ChU::kept(w.v)"),
+    "weak_lambda":   ("weak", "weak ChB w = ChU::runw(() => {C}); i64 r = ChU::seen(w);", "r + ChU::kept(w)"),
+    "weak_return":   ("weak", "weak ChB w = ChU::runw(() => { return {C}; }); i64 r = ChU::seen(w);", "r + ChU::kept(w)"),
+    "weak_parts":    ("weak", "i64 k = 0; weak ChB? w = null; (w, k) = ({C}, 1); i64 r = ChU::seen(w);", "r + ChU::kept(w)"),
     "set":      ("write", "i64 r = 0; {C}.1 = 7;", "r"),
     "add":      ("write", "i64 r = 0; {C}.1 += 7;", "r"),
     "inc":      ("write", "i64 r = {C}.1++;", "r"),
@@ -4484,6 +4502,8 @@ enum ChE { N, D(shared ChD? d) }
 class ChKb { public: shared ChB? d; constructor(shared ChB? d) { this.d = d; } }
 class ChF { public: Func<shared ChB, shared ChB> id = own (shared ChB x) => x; }
 enum ChEb { N, D(shared ChB d) }
+class ChW { public: weak ChB? d; constructor(weak ChB? d) { this.d = d; } }
+enum ChEw { N, D(weak ChB d) }
 
 class ChHo {
 public:
@@ -4522,6 +4542,10 @@ public:
     static i64 look(ChD? d) { return d?.n ?? 0; }
     static i64 num(ChE e) { switch (e) { case D(d): { return d?.n ?? 0; } default: { return 0; } } }
     static i64 numb(ChEb e) { switch (e) { case D(d): { return d.n; } default: { return 0; } } }
+    static weak ChB runw(Func<weak ChB> f) { return f(); }
+    static i64 seen(weak ChB? w) { return w?.lock()?.n ?? 0; }
+    static i64 kept(weak ChB? w) { return w?.lock() == null ? 0 : 100; }
+    static i64 seenw(ChEw e) { switch (e) { case D(d): { return ChU::seen(d); } default: { return 0; } } }
     static i64 bump(mut i64 x) { x += 100; return x; }
     static string tup((ChB, i64)? t) { return t == null ? "0/0" : $"{t.0.n}/{t.1}"; }
 }
@@ -4575,6 +4599,10 @@ def ch_expected(c):
     chosen, null = CH_FORMS[c["form"]][1:]
     if does == "down" and any(own):
         return False, ["R-4.23"], ""
+    if does == "weak" and any(own):
+        # two own sides make an own value as a whole, which a tuple and a lambda report by other rules
+        whole = {"weak_tuple": "R-4.34", "weak_parts": "R-4.34", "weak_lambda": "R-10.14"}.get(c["use"]) if all(own) else None
+        return False, [whole or "R-4.41"], ""
     if does == "keep" and ("field" in sides or "param" in sides):
         return False, ["R-5.3"], ""
     if c["use"] in ("keep_literal", "keep_tuple") and all(own):
@@ -4622,7 +4650,7 @@ def ch_render(c):
     seen = []
     for k, s in enumerate((c["first"], c["second"])):
         _, _, _, place = sides[k]
-        moved = does == "keep" and s == "var"
+        moved = does in ("keep", "weak") and s == "var"
         if place is None or moved:
             seen.append('"0/0"' if tup else '"0"')
         elif tup:
@@ -4668,7 +4696,7 @@ def main():
     ap.add_argument("--operands", action="store_true", help="a later operand changes the place of an earlier one (R-8.2, R-8.4), static and runtime")
     ap.add_argument("--aborts", action="store_true", help="an exception while finished values wait to be handed over (R-9.11), static and runtime")
     ap.add_argument("--results", action="store_true", help="results `ref T` with T = shared C (R-5.24): permission, loans and the second operand, static and runtime")
-    ap.add_argument("--choices", action="store_true", help="a choice with an own and a shared side as a value that is kept or written to (F-43, F-44), static and runtime")
+    ap.add_argument("--choices", action="store_true", help="a choice with an own and a shared side as a value that is kept or written to (F-43, F-44, F-45), static and runtime")
     ap.add_argument("--only")
     ap.add_argument("--cresc")
     ap.add_argument("--crescc")

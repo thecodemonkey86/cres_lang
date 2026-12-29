@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-6.1, R-4.40, R-4.41, R-8.9
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Auswahl kann null sein und passt als Ganzes nicht; der eigene Zweig a wird nicht noch einmal gemeldet).
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("free " + n.toString()); }
+}
+
+class U {
+public:
+    static string show(weak Box? w) { return (w?.lock()?.n ?? 0).toString(); }
+}
+
+i32 main(string[] args) {
+    bool c = args.length == 0;
+    Box? a = c ? new Box(1) : null;
+    shared Box s = new Box(2);
+    weak Box w = c ? a : s; // FEHLER
+    print(U::show(w));
+    return 0;
+}

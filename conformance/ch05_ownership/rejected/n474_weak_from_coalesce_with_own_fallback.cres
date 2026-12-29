@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-4.41, V-6, V-13, R-6.18
+// Aussage: R-4.41/f
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (auch rechts von ?? steht ein eigenes Objekt).
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("free " + n.toString()); }
+}
+
+class U {
+public:
+    static string show(weak Box? w) { return (w?.lock()?.n ?? 0).toString(); }
+}
+
+i32 main(string[] args) {
+    bool c = args.length == 0;
+    Box a = new Box(1);
+    shared Box? n = null;
+    weak Box? w = n ?? a; // FEHLER
+    print(U::show(w));
+    return 0;
+}

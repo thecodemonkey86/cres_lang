@@ -1,0 +1,101 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-4.41, V-6, V-13, R-8.9, R-6.18
+// Aussage: R-4.41/f
+// Erwartet: Ausgabe "cond 1 1\nfree 1\nafter gone gone\ncoalesce 2\nnull true\nnested 2\nfree 2\nfree 3\nfallback 9 9 9\nshared 10\nfree 10\nfree 9\ntargets 4 5 4 5\ncalls 4 5 4\nfree 4\nleft gone 5 gone 5\nfree 5\ndetour 6\nfree 6\nafter gone\nloop 8\nloop 7\nfree 8\nfree 7"; Exit-Code 0
+// Gegenstück zu n472 bis n483: Ist jeder Zweig einer Auswahl geteilt, weak oder null, verweist ein weak-Ziel auf das
+// gewählte Objekt, hält es aber nicht. Für einen eigenen Zweig führt der Weg über eine shared-Variable: Sie hält das
+// Objekt. In einem Vektor-Literal hält es der Vektor; an dessen Elemente darf sich eine weak-Variable binden.
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+    destructor() { print("free " + n.toString()); }
+}
+
+class Holder {
+public:
+    shared Box held;
+    weak Box? seen = null;
+    constructor(shared Box held) { this.held = held; }
+}
+
+class U {
+public:
+    static bool yes() { return true; }
+    static bool no() { return !yes(); }
+    static string show(weak Box? w) { return w?.lock()?.n.toString() ?? "gone"; }
+    static weak Box run(Func<weak Box> f) { return f(); }
+    static weak Box pick(shared Box a, shared Box b) { return yes() ? a : b; }
+
+    // Jeder Zweig ist geteilt, weak oder null
+    static void counted() {
+        shared Box s = new Box(1);
+        shared Box t = new Box(2);
+        weak Box w = yes() ? s : t;
+        weak Box v = yes() ? w : t;
+        print("cond " + show(w) + " " + show(v));
+        s = new Box(3);
+        print("after " + show(w) + " " + show(v));
+        shared Box? n = null;
+        weak Box? x = n ?? t;
+        print("coalesce " + show(x));
+        x = yes() ? null : t;
+        print("null " + (x == null).toString());
+        x = yes() ? (yes() ? t : s) : null;
+        print("nested " + show(x));
+    }
+
+    // Ein nullbarer Zweig vor ??: Sein null kommt nicht am Ziel an und ist auch kein eigenes Objekt
+    static void fallback() {
+        shared Box s = new Box(9);
+        shared Box? n = s;
+        weak Box? m = null;
+        weak Box w = (yes() ? null : n) ?? s;
+        weak Box v = (no() ? null : s) ?? w;
+        weak Box u = m ?? n ?? v;
+        print("fallback " + show(w) + " " + show(v) + " " + show(u));
+        // An einem shared-Ziel darf dieser Zweig ein eigenes Objekt sein
+        shared Box k = (no() ? null : new Box(10)) ?? s;
+        w = k;
+        print("shared " + show(w));
+    }
+
+    // Andere Ziele als eine Variable
+    static void targets() {
+        shared Box s = new Box(4);
+        shared Box t = new Box(5);
+        Holder h = new Holder(s);
+        h.seen = yes() ? h.held : t;
+        (weak Box, i64) p = (yes() ? t : s, 1);
+        weak Box[] v = [yes() ? s : t];
+        v.push(yes() ? t : s);
+        print("targets " + show(h.seen) + " " + show(p.0) + " " + show(v[0]) + " " + show(v[1]));
+        print("calls " + show(yes() ? s : t) + " " + show(run(() => yes() ? t : s)) + " " + show(pick(s, t)));
+        h.held = t;
+        s = t;
+        print("left " + show(h.seen) + " " + show(p.0) + " " + show(v[0]) + " " + show(v[1]));
+    }
+
+    // Ein eigener Zweig: Die shared-Variable k hält das Objekt
+    static void owned() {
+        Box a = new Box(6);
+        shared Box s = new Box(7);
+        shared Box k = yes() ? a : s;
+        weak Box w = k;
+        print("detour " + show(w));
+        k = s;
+        print("after " + show(w));
+        Box b = new Box(8);
+        for (weak Box x : [yes() ? b : s, s]) {
+            print("loop " + show(x));
+        }
+    }
+}
+
+i32 main(string[] args) {
+    U::counted();
+    U::fallback();
+    U::targets();
+    U::owned();
+    return 0;
+}
