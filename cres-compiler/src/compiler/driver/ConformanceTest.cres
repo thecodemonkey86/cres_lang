@@ -118,6 +118,9 @@ private:
     string work = "";
     // Zahl der bisherigen Läufe; sie benennt das Arbeitsverzeichnis des nächsten
     i64 runs = 0;
+    // Zahl der bisherigen Baue und der Ordner mit dem Programm des letzten
+    i64 programs = 0;
+    string programDir = "";
     // Bau-Cache für Teile und Laufzeit (M30)
     BuildCache cache = BuildCache::open();
 
@@ -1077,13 +1080,30 @@ private:
     // Dateinamen der C-Bibliotheken, die der letzte Aufruf von build neben das Programm gelegt hat
     string[] beside = [];
 
+    // Jeder Bau bekommt für sein Programm einen eigenen Ordner. Unter Windows halten andere Prozesse
+    // (Virenscanner) ein Programm, das eben noch lief, mitunter kurz fest; der Binder könnte es
+    // nicht überschreiben (LNK1104). Der Ordner des vorigen Baus wird gelöscht, auch mit allem, was
+    // der Binder neben das Programm gelegt hat. Gelingt das nicht, bleibt er bis zum Ende in work.
+    string freshProgramDir() mut {
+        if (programDir.length > 0 && Dir::exists(programDir)) {
+            try {
+                Dir::removeAll(programDir);
+            } catch (Exception e) {
+            }
+        }
+        programs++;
+        programDir = Path::join(work, "program-" + programs.toString());
+        Dir::create(programDir);
+        return programDir;
+    }
+
     // Erzeugt C für den Test und übersetzt es; null bei Fehlern der Prüfung (lastError)
     string? build(string path, bool release) mut {
         if (work.length == 0) {
             work = tc.freshDir(shards > 0 ? "crescc-test-s" + shard.toString() : "crescc-test");
         }
         Workspace ws = Workspace::load(path, tc.stdDir, release);
-        string exe = Path::join(work, tc.exeName("test"));
+        string exe = Path::join(freshProgramDir(), tc.exeName("test"));
         // M30: ein unverändertes Testprogramm kommt ganz aus dem Cache (ohne Prüfen, C-Code
         // und Binden). Eigener Schlüssel, weil crescc test auch im Releasemodus mit /O1 baut.
         // M35: vorher Bibliotheken mit sources bauen (R-15.20)

@@ -5,7 +5,8 @@ show, because it happens before or outside of the program. `check.py` calls thes
                                     warnings of `run`, exit codes, unreadable files, malformed tests
   check_builds        native        output files, a missing main, exit codes and warnings of native
                                     programs, names and directories beyond ASCII, a C compiler
-                                    with a long error output
+                                    with a long error output, `crescc test` while programs that
+                                    ran are held open
   check_publish       registry      which change needs which version, both modes, names, `withdraw`,
                                     `publish` at the same time, an aborted `publish`
   check_network       registry-net  file names, redirects, addresses, the cache of the registry
@@ -625,6 +626,7 @@ def check_builds(crescc):
         check_native_results(crescc, work, env)
         check_native_ends(crescc, work, env)
         check_native_tests(crescc, work, env)
+        check_held_programs(crescc, work, env)
         check_names(crescc, work, env)
         check_noisy_compiler(crescc, work, env)
 
@@ -691,6 +693,66 @@ def check_native_tests(crescc, work, env):
         need((message in out + err) if message else Path(name).stem not in out + err, f"crescc test, {name}", (code, out, err))
     need(code == 1, "crescc test over an expected build error that does not come", (code, out, err))
     print("Test runner: expected build errors of native programs.")
+
+
+@contextlib.contextmanager
+def held_programs(folder):
+    """Windows: opens every new program below folder and keeps it open to the end, as a virus scanner does for
+    a moment. Others may read and run such a program, but not replace or delete it. Yields the paths held."""
+    import ctypes
+    from ctypes import wintypes
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateFileW.restype = wintypes.HANDLE
+    kernel.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD,
+                                   wintypes.DWORD, wintypes.HANDLE]
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    read, share_read, existing = 0x80000000, 1, 3
+    held, end = {}, threading.Event()
+
+    def watch():
+        while not end.is_set():
+            # os.walk passes over directories that vanish meanwhile
+            for path in [os.path.join(base, name) for base, _, names in os.walk(folder) for name in names if name.endswith(EXE)]:
+                if path not in held:
+                    # fails as long as the linker writes the program
+                    handle = kernel.CreateFileW(path, read, share_read, None, existing, 0, None)
+                    if handle != wintypes.HANDLE(-1).value:
+                        held[path] = handle
+            time.sleep(0.002)
+
+    thread = threading.Thread(target=watch)
+    thread.start()
+    try:
+        yield held
+    finally:
+        end.set()
+        thread.join()
+        for handle in held.values():
+            kernel.CloseHandle(handle)
+
+
+def check_held_programs(crescc, work, env):
+    """`crescc test` never writes a program again that has just run: Windows may still hold the file (LNK1104).
+    And it leaves no programs behind."""
+    tree, tests = work / "held", 3
+    for k in range(tests):
+        write(tree / f"conformance/ch08_statements/runtime/l{80 + k}_held.cres",
+              HEAD.format("Laufzeit") + f'// Erwartet: Ausgabe "{k}"; Exit-Code 0\n' + BODY.replace('"x"', f'"{k}"'))
+    # the second round takes the programs from the cache
+    for held_round in (True, True, False):
+        scratch = Path(tempfile.mkdtemp(prefix="held-", dir=work))
+        run = dict(env, TEMP=scratch, TMP=scratch, TMPDIR=scratch, CRES_BUILD_CACHE=work / "held-cache")
+        with held_programs(scratch) if held_round and WINDOWS else contextlib.nullcontext({}) as held:
+            result = call([crescc, "test", "-j", "1", tree], env=run)
+        need(result[0] == 0, "crescc test while the programs that ran are held open" if held else "crescc test", result)
+        if held_round and WINDOWS:
+            # with two of them, at least one was held while the next program was built
+            need(len(held) >= 2, "programs held open", sorted(held))
+        else:
+            left = sorted(map(str, scratch.glob("crescc-test*/**/*")))
+            need(not left, "crescc test leaves files behind", left)
+    print("Test runner: " + ("programs that Windows still holds do not disturb the next build, and " if WINDOWS else "")
+          + "no programs are left behind.")
 
 
 def check_native_results(crescc, work, env):
