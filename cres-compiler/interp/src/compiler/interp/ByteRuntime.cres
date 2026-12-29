@@ -2167,4 +2167,685 @@ public:
         shared Obj o = newObject(d, member, a);
         return thrown(Val::ofObj(o, Tag::OWN));
     }
+
+    // ------------------------------------------------------------ Befehle der Schleife (M67)
+
+    // VmExec.loop behält von jedem Befehl nur den kurzen, häufigen Weg; der Rest steht hier. Für
+    // sehr große Funktionen braucht der C-Compiler überproportional lange und optimiert sie dann gar
+    // nicht mehr. Es sind Methoden mit Zahlen als Parametern: Nur dann ruft der erzeugte Code sie
+    // auf, ohne die Zahlen zu verpacken. Register sind absolute Nummern (d Ziel, s Quelle).
+
+    // Rahmen der Funktion mit der Nummer id (schon in fnInfo); this fehlt (Register b - 1)
+    i64 pushId(i64 id) mut {
+        if (mt || evalDepth > 0) {
+            refused = id;
+            tick();
+            refused = -1;
+        }
+        i64 d = depth;
+        if (d >= maxDepth) {
+            refused = id;
+            throw tooDeep();
+        }
+        i64 q = d * 8;
+        if (fs.length < q + 8) {
+            for (i64 k = 0; k < 8; k++) {
+                fs.push(0);
+            }
+            frames.push(new Frame());
+        }
+        i64 iq = id * 8;
+        i64 b = vtop + 1;
+        i64 top = b + fnInfo[iq + 1] + 1;
+        if (ri.length < top) {
+            VmExec::ensure(mut this, top);
+        }
+        vtop = top;
+        rv[b - 1] = vVoid;
+        fs[q] = id;
+        fs[q + 1] = b;
+        fs[q + 2] = 0;
+        fs[q + 3] = -1;
+        fs[q + 4] = 2;
+        fs[q + 5] = -1;
+        fs[q + 6] = fnInfo[iq];
+        fs[q + 7] = 0;
+        depth = d + 1;
+        if (access) {
+            VmExec::lockMark(mut this, d);
+        }
+        return b;
+    }
+
+    // Rahmenobjekt leeren (nur Rahmen mit Closure, Typargumenten oder Daten des Debuggers)
+    void cleanFrame(i64 d) mut {
+        i64 used = fs[d * 8 + 7];
+        frames[d].clo = null;
+        if (used != 1) {
+            frames[d].envNames.clear();
+            frames[d].envCells.clear();
+            frames[d].mtKeys.clear();
+            frames[d].mtVals.clear();
+            frames[d].line = 0;
+            frames[d].node = -1;
+        }
+    }
+
+    // Register s (Art sk, Typ st) nach d (Art dk, Typ dt) bringen, auch zwischen Rahmen
+    void transfer(i64 s, i64 sk, i64 st, i64 d, i64 dk, i64 dt) mut {
+        if (sk == dk && sk != Vk::C) {
+            if (sk == Vk::I) {
+                i64 x = ri[s];
+                if (dt >= 0 && st >= 0 && dt != st && Tag::isNum(dt) && Tag::isNum(st)) {
+                    x = VmExec::wrap(x, dt);
+                }
+                ri[d] = x;
+            } else if (sk == Vk::F) {
+                f64 x = rf[s];
+                if (dt == Tag::F32 && st != Tag::F32) {
+                    x = cast<f64>(cast<f32>(x));
+                }
+                rf[d] = x;
+            } else {
+                rv[d] = rv[s];
+            }
+            return;
+        }
+        if (sk == Vk::I && dk == Vk::F) {
+            f64 x = 0.0;
+            if (dt == Tag::F32) {
+                x = Wide::of(ri[s], st == Tag::U64).toF32();
+            } else {
+                x = st == Tag::U64 ? Wide::of(ri[s], true).toF64() : cast<f64>(ri[s]);
+            }
+            rf[d] = x;
+            return;
+        }
+        shared Val v = VmExec::boxed(mut this, s, sk, st);
+        if (dk == Vk::V && Tag::isNum(v.k) && dt >= 0 && Tag::isNum(dt) && dt != v.k) {
+            v = Ops::numTo(v, dt);
+        }
+        VmExec::store(mut this, d, dk, dt, v);
+    }
+
+    // +, - und * in einem Ganzzahltyp außer i32 und i64 (M67). Nur ein Ergebnis außerhalb des
+    // Typs geht über Ops: Dort stehen die Meldung und der Wert im Releasemodus (R-4.14)
+    i64 arithN(i64 op, i64 k, i64 l, i64 r) mut {
+        if (k == Tag::U64) {
+            if (l >= 0 && r >= 0) {
+                // bis i64::MAX genügt i64
+                if (op == Op::ADD && l <= i64::MAX - r) {
+                    return l + r;
+                }
+                if (op == Op::SUB && l >= r) {
+                    return l - r;
+                }
+                if (op == Op::MUL && l <= 4294967295 && r <= 2147483647) {
+                    return l * r;
+                }
+            }
+            ui64 a = Wide::bits(l);
+            ui64 b = Wide::bits(r);
+            if (op == Op::ADD) {
+                // als Literal: ui64::MAX rechnet der erzeugte Code über verpackte Werte
+                if (a <= 18446744073709551615 - b) {
+                    return Wide::unbits(a + b);
+                }
+            } else if (op == Op::SUB) {
+                if (a >= b) {
+                    return Wide::unbits(a - b);
+                }
+            } else if (b == 0 || a <= 18446744073709551615 / b) {
+                return Wide::unbits(a * b);
+            }
+        } else if (op != Op::MUL || l <= 1 || r <= 2147483647) {
+            // Das Produkt zweier ui32 passt so in i64; mit l > 1 und größerem r passt es nie in ui32
+            i64 v = op == Op::ADD ? l + r : (op == Op::SUB ? l - r : l * r);
+            if (VmExec::fits(v, k)) {
+                return v;
+            }
+        }
+        return slowArith(op, k, l, k, r);
+    }
+
+    // * in i64, wenn ein Faktor nicht in i32 passt (M67)
+    i64 mul64(i64 l, i64 r) mut {
+        if (l == 0 || r == 0) {
+            return 0;
+        }
+        if (l != i64::MIN && r != i64::MIN && (l < 0 ? -l : l) <= i64::MAX / (r < 0 ? -r : r)) {
+            return l * r;
+        }
+        return slowArith(Op::MUL, Tag::I64, l, Tag::I64, r);
+    }
+
+    // cast aus dem Register r (Typ from) in den Ganzzahltyp to oder in char (M67). Was nicht passt,
+    // geht über Ops: Fehler im Debugmodus, der Wert im Releasemodus (R-4.4, R-4.9, R-4.10)
+    i64 castInt(i64 from, i64 r, i64 to) mut {
+        if (Tag::isFloat(from)) {
+            f64 y = rf[r];
+            if (y > -9223372036854775808.0 && y < 9223372036854775808.0) {
+                i64 v = cast<i64>(y);
+                if (VmExec::fits(v, to)) {
+                    return v;
+                }
+            }
+        } else {
+            i64 v = ri[r];
+            if ((from != Tag::U64 || v >= 0) && VmExec::fits(v, to)) {
+                return v;
+            }
+        }
+        shared Val bv = Tag::isFloat(from) ? Val::ofFloat(from, rf[r]) : VmExec::boxInt(this, from, ri[r]);
+        shared Val res = Ops::castPrim(mut this, bv, to);
+        return res.x;
+    }
+
+    // Ganzzahlarithmetik über Ops (Überlauf, Division durch 0, Verschiebungen)
+    i64 slowArith(i64 op, i64 ta, i64 l, i64 tb, i64 r) mut {
+        shared Val bl = VmExec::boxInt(this, ta, l);
+        shared Val br = VmExec::boxInt(this, tb, r);
+        shared Val res = Ops::arith(mut this, op, bl, br);
+        if (Tag::isFloat(res.k)) {
+            return cast<i64>(res.f);
+        }
+        return res.x;
+    }
+
+    // BOXI: die Zahl v vom Typ tag als Wert in das Register d
+    void boxInto(i64 d, i64 tag, i64 v) mut {
+        if (tag == Tag::I64 && (v < -128 || v >= 1024)) {
+            // ohne den Umweg über boxInt und Val.ofInt
+            Val nv = new Val(Tag::I64);
+            nv.x = v;
+            shared Val sv = nv;
+            rv[d] = sv;
+        } else {
+            rv[d] = VmExec::boxInt(this, tag, v);
+        }
+    }
+
+    // UNBOXI, wenn im Register s keine Ganzzahl steht
+    void unboxInto(i64 d, i64 s) mut {
+        shared Val v = rv[s];
+        VmExec::store(mut this, d, Vk::I, -1, v);
+    }
+
+    // SHLI, SHRI: x = Typ von l + 64 * Typ von n
+    i64 shift(bool left, i64 x, i64 l, i64 n) mut {
+        i64 ta = x % 64;
+        i64 tb = x / 64;
+        i64 pt = Tag::isInt(ta) || ta == Tag::BYTE ? ta : Tag::I32;
+        i64 bits = 64;
+        if (pt == Tag::I8 || pt == Tag::U8 || pt == Tag::BYTE) {
+            bits = 8;
+        } else if (pt == Tag::I16 || pt == Tag::U16) {
+            bits = 16;
+        } else if (pt == Tag::I32 || pt == Tag::U32) {
+            bits = 32;
+        }
+        if (n < 0 || n >= bits || tb == Tag::U64 || pt != ta) {
+            return slowArith(left ? Op::SHL : Op::SHR, ta, l, tb, n);
+        }
+        if (left) {
+            return VmExec::wrap(l << n, pt);
+        }
+        return pt == Tag::U64 ? Wide::unbits(Wide::bits(l) >> n) : l >> n;
+    }
+
+    // v + by am Rand des Typs tag: über Ops (Überlauf, R-4.14)
+    i64 stepNumber(i64 tag, i64 v, i64 by) mut {
+        shared Val bv = VmExec::boxInt(this, tag, v);
+        shared Val n = Ops::incDec(mut this, bv, by);
+        return n.x;
+    }
+
+    // CMPV: Vergleich x der Werte in den Registern l0 und r0
+    bool compareV(i64 l0, i64 r0, i64 x) mut {
+        shared Val l = rv[l0];
+        shared Val r = rv[r0];
+        if (x == Op::EQ || x == Op::NE) {
+            bool eq = Ops::equal(mut this, l, r);
+            return x == Op::EQ ? eq : !eq;
+        }
+        if (Ops::unordered(l, r)) {
+            return false;
+        }
+        i64 cmp = Ops::compare(mut this, l, r);
+        return VmExec::cmpInt(cmp, 0, x);
+    }
+
+    // CAT
+    void concat(i64 d, i64 s, i64 t) mut {
+        shared Val l = rv[s];
+        shared Val r = rv[t];
+        if (l.k == Tag::STR && r.k == Tag::STR) {
+            rv[d] = Val::ofStr(l.s + r.s);
+        } else {
+            shared Val nv = Ops::arith(mut this, Op::ADD, l, r);
+            rv[d] = nv;
+        }
+    }
+
+    // Feld oder Element i des Objekts im Register s als Wert nach d, wenn dafür keine neue Sicht
+    // entsteht: ohne Besitz es selbst, sonst die einmal angelegte Sicht des Objekts (Val.view)
+    bool sightInto(i64 d, i64 s, i64 i) mut {
+        shared Val? pick = null;
+        {
+            ref Val ov = rv[s];
+            if (ov.k == Tag::OBJ) {
+                ref Obj? o = ov.o;
+                if (o != null && i >= 0 && i < o.slots.length) {
+                    ref Val e = o.slots[i];
+                    // M50: ein Tupel, das nichts besitzt, ist seine eigene Sicht
+                    if (e.k < Tag::OBJ || (e.k == Tag::OBJ && e.y == Tag::BORROW) || (e.k == Tag::TUPLE && !e.owning())) {
+                        pick = o.slots[i];
+                    } else if (e.k == Tag::OBJ && (e.y == Tag::OWN || e.y == Tag::SHARED)) {
+                        ref Obj? eo = e.o;
+                        if (eo != null) {
+                            pick = eo.bv;
+                        }
+                    }
+                }
+            }
+        }
+        if (pick == null) {
+            return false;
+        }
+        rv[d] = pick;
+        return true;
+    }
+
+    // FIELD, wenn das Feld keine Zahl ist, die gleich ins Register geht
+    void fieldInto(i64 d, i64 s, i64 i, i64 x) mut {
+        if ((x & 3) == Vk::V && sightInto(d, s, i)) {
+            return;
+        }
+        shared Val? ov = rv[s];
+        if (ov == null || ov.k != Tag::OBJ) {
+            if ((x & 4) != 0 && ov != null && ov.k == Tag::NULL) {
+                rv[d] = vNull;
+                return;
+            }
+            throw internal("no object for a field");
+        }
+        shared Obj? o = ov.o;
+        if (o == null) {
+            throw internal("no object for a field");
+        }
+        shared Val v = o.slots[i];
+        i64 k = x & 3;
+        if (k == Vk::I) {
+            i64 vk = v.k;
+            if (vk >= 4 && vk <= 14) {
+                ri[d] = v.x;
+            } else {
+                VmExec::store(mut this, d, Vk::I, -1, v);
+            }
+        } else if (k == Vk::F) {
+            rf[d] = Ops::asF64(v);
+        } else if (v.k < Tag::OBJ) {
+            rv[d] = v;
+        } else {
+            rv[d] = Val::view(v);
+        }
+    }
+
+    // SETFIELD
+    void setField(i64 r, i64 i, i64 s, i64 x) mut {
+        shared Val? ov = rv[r];
+        if (ov == null) {
+            throw internal("no object for a field");
+        }
+        shared Obj? o = ov.o;
+        if (o == null) {
+            throw internal("no object for a field");
+        }
+        i64 oldk = 0;
+        if (x != 0) {
+            ref Val rold = o.slots[i];
+            oldk = rold.k;
+        }
+        if (oldk >= Tag::OBJ) {
+            shared Val old = o.slots[i];
+            o.slots[i] = rv[s];
+            dropValue(old);
+        } else {
+            o.slots[i] = rv[s];
+        }
+    }
+
+    // INDEX, wenn das Element keine Zahl ist, die gleich ins Register geht; r: Register des Index
+    void indexInto(i64 d, i64 s, i64 r, i64 x) mut {
+        if ((x & 11) == Vk::V) {
+            i64 i = ri[r];
+            if (sightInto(d, s, i)) {
+                return;
+            }
+        }
+        shared Val ov = rv[s];
+        i64 k = x & 3;
+        if (ov.k == Tag::STR) {
+            shared Val iv = (x & 8) != 0 ? rv[r] : Val::ofInt(Tag::I64, ri[r]);
+            shared Val ch = Builtins::charAt(mut this, ov.s, iv);
+            VmExec::store(mut this, d, k, Tag::CHAR, ch);
+            return;
+        }
+        if ((x & 8) == 0 && ov.k == Tag::OBJ) {
+            // Vektor mit Zahl als Index: ohne Umweg
+            shared Obj? vo = ov.o;
+            i64 i = ri[r];
+            if (vo != null && i >= 0 && i < vo.slots.length) {
+                shared Val v = vo.slots[i];
+                if (k == Vk::I) {
+                    i64 vk = v.k;
+                    if (vk >= 4 && vk <= 14) {
+                        ri[d] = v.x;
+                    } else {
+                        VmExec::store(mut this, d, Vk::I, -1, v);
+                    }
+                } else if (k == Vk::F) {
+                    rf[d] = Ops::asF64(v);
+                } else if (v.k < Tag::OBJ) {
+                    rv[d] = v;
+                } else {
+                    rv[d] = Val::view(v);
+                }
+                return;
+            }
+        }
+        (shared Obj o, i64 at) = VmExec::element(mut this, ov, x, r);
+        shared Val v = o.slots[at];
+        if (k == Vk::I) {
+            VmExec::store(mut this, d, Vk::I, -1, v);
+        } else if (k == Vk::F) {
+            rf[d] = Ops::asF64(v);
+        } else {
+            rv[d] = Val::view(v);
+        }
+    }
+
+    // SETINDEX: r Vektor, n Index, s Wert
+    void setIndex(i64 r, i64 n, i64 s, i64 x) mut {
+        shared Val ov = rv[r];
+        if ((x & 2) == 0 && ov.k == Tag::OBJ) {
+            shared Obj? vo = ov.o;
+            i64 i = ri[n];
+            if (vo != null && i >= 0 && i < vo.slots.length) {
+                shared Val old = vo.slots[i];
+                vo.slots[i] = rv[s];
+                if ((x & 4) != 0) {
+                    rv[s] = vNull;
+                }
+                if ((x & 1) != 0 && old.k >= Tag::OBJ) {
+                    dropValue(old);
+                }
+                return;
+            }
+        }
+        (shared Obj o, i64 at) = VmExec::element(mut this, ov, (x & 2) != 0 ? 8 : 0, n);
+        shared Val old = o.slots[at];
+        o.slots[at] = rv[s];
+        if ((x & 4) != 0) {
+            rv[s] = vNull;
+        }
+        if ((x & 1) != 0 && old.k >= Tag::OBJ) {
+            dropValue(old);
+        }
+    }
+
+    // LEN, wenn im Register s kein Vektor steht (c == 1: byteLength)
+    i64 lengthOf(i64 s, i64 c) mut {
+        shared Val v = rv[s];
+        if (v.k == Tag::STR) {
+            return c == 1 ? v.s.byteLength : v.s.length;
+        }
+        if (v.k == Tag::SLICE) {
+            return v.z - v.y;
+        }
+        shared Obj? o = v.o;
+        if (o == null) {
+            throw internal("length on this value");
+        }
+        return o.slots.length;
+    }
+
+    // PUSH
+    void pushInto(i64 r, i64 s) mut {
+        shared Val ov = rv[r];
+        shared Obj? o = ov.o;
+        if (o == null) {
+            throw internal("push on this value");
+        }
+        o.slots.push(rv[s]);
+        if (access) {
+            o.gen++;
+        }
+    }
+
+    // CALLF: Nummer der gelernten Funktion für einen Funktionswert (Art 6) oder eine virtuelle
+    // Methode (Art 4, 5); -1, wenn der Aufruf ein anderes Ziel hat
+    i64 learned(i64 ii, i64 mode, i64 fb, i64 x) {
+        if (mode == 6) {
+            ref Val fv = rv[fb + x - 1];
+            ref Closure? fc = fv.fn;
+            if (fc != null && fc.vfId == callId[ii] && fc.mtKeys.length == 0) {
+                return fc.vfId;
+            }
+            return -1;
+        }
+        if (mode < 4) {
+            return -1;
+        }
+        // Klasse des Empfängers gegen die gelernten Klassen
+        i64 sc = -9;
+        ref Val sv = rv[fb + (mode == 4 ? x - 1 : -1)];
+        if (sv.k == Tag::OBJ) {
+            ref Obj? so = sv.o;
+            if (so != null) {
+                sc = so.cls;
+            }
+        }
+        if (sc == callCls[ii]) {
+            return callId[ii];
+        }
+        return sc == callCls2[ii] ? callId2[ii] : -1;
+    }
+
+    // CALLF: this des neuen Rahmens fi (Register d) aus dem Empfänger oder dem Funktionswert im
+    // Register s
+    void bindThis(bool closure, i64 d, i64 s, i64 fi) mut {
+        if (closure) {
+            shared Val fv = rv[s];
+            shared Closure? fc = fv.fn;
+            if (fc != null) {
+                shared Val? cs = fc.self;
+                if (cs != null) {
+                    rv[d] = cs;
+                }
+                frames[fi].clo = fc;
+                fs[fi * 8 + 7] = 1;
+            }
+            return;
+        }
+        i64 form = -1;
+        shared Val? cached = null;
+        {
+            ref Val sv = rv[s];
+            if (sv.k == Tag::OBJ) {
+                form = sv.y;
+                if (form == Tag::OWN || form == Tag::SHARED) {
+                    // die einmal angelegte Sicht des Objekts
+                    ref Obj? so = sv.o;
+                    if (so != null) {
+                        cached = so.bv;
+                    }
+                }
+            }
+        }
+        if (form == Tag::BORROW) {
+            rv[d] = rv[s];
+        } else if (cached != null) {
+            rv[d] = cached;
+        } else {
+            shared Val v = rv[s];
+            shared Val bv = Val::view(v);
+            rv[d] = bv;
+        }
+        if (access) {
+            checkAliveAt(d, "call of a method");
+        }
+    }
+
+    // CALL, NEW und ein CALLF ohne gelerntes Ziel (Stelle ii): true, wenn ein neuer Rahmen in der
+    // Schleife weiterläuft; sonst steht das Ergebnis im Zielregister a
+    bool callSite(i64 op, i64 a, i64 b, i64 fid, i64 fb, i64 fr, i64 ii) mut {
+        shared VmFunc fn = fns[fid];
+        shared VmSite site = fn.sites[b];
+        if (op == 81 || (op == 80 && site.kind != 0 && site.kind != 1 && site.kind != 4)) {
+            shared Val r = VmExec::hostCall(mut this, fn, fb, fr, site);
+            VmExec::store(mut this, fb + a, site.retKind, site.retTag, r);
+            return false;
+        }
+        shared VmFunc? callee = null;
+        if (op == 80) {
+            callee = VmExec::enterDirect(mut this, fb, fr, site);
+        }
+        if (callee == null) {
+            callee = VmExec::prepareCall(mut this, fn, fb, fr, site);
+        }
+        if (callee == null) {
+            shared Val hr = hostResult;
+            VmExec::store(mut this, fb + a, site.retKind, site.retTag, hr);
+            hostResult = vVoid;
+            return false;
+        }
+        if (ii >= 0) {
+            VmExec::learn(mut this, ii, site, callee);
+        }
+        i64 q = (depth - 1) * 8;
+        fs[q + 3] = fb + a;
+        fs[q + 4] = site.retKind;
+        fs[q + 5] = site.retTag;
+        return true;
+    }
+
+    // ITEM (M49); M50: ein Element ohne Besitz ist seine eigene Sicht, über Borrows gelesen
+    void itemInto(i64 d, i64 s, i64 c, i64 x) mut {
+        shared Val? pick = null;
+        {
+            ref Val t0 = rv[s];
+            ref Items? ti = t0.items;
+            if (ti != null && c < ti.list.length) {
+                ref Val e0 = ti.list[c];
+                if (e0.k < Tag::OBJ || x == 0) {
+                    pick = ti.list[c];
+                }
+            }
+        }
+        if (pick != null) {
+            rv[d] = pick;
+            return;
+        }
+        shared Val v = rv[s];
+        // M63: auch durch die Zelle eines geteilten Tupels (cellItem)
+        shared Val item = VmExec::cellItem(v, c);
+        rv[d] = x != 0 ? Val::view(item) : item;
+    }
+
+    // ITEMI, ITEMF: auch durch die Zelle eines geteilten Tupels (M63, cellItem)
+    void itemNumber(i64 d, i64 s, i64 c, i64 k, i64 tag) mut {
+        shared Val e = VmExec::cellItem(rv[s], c);
+        VmExec::store(mut this, d, k, tag, e);
+    }
+
+    // STRCAT (M44)
+    void joinInto(i64 d, i64 fb, i64 p, i64 n) mut {
+        shared Val cat = VmExec::catVal(mut this, fb, p, n);
+        rv[d] = cat;
+    }
+
+    // TEMP
+    void tempInto(i64 d, i64 s) mut {
+        shared Val v = rv[s];
+        shared Val nv = temp(v);
+        rv[d] = nv;
+    }
+
+    // PROMOTE
+    void promoteInto(i64 d, i64 s) mut {
+        shared Val v = rv[s];
+        shared Val nv = promote(v);
+        rv[d] = nv;
+    }
+
+    // VIEW: Sicht auf den Wert im Register s; r und pc benennen die Variable in der Meldung
+    void viewInto(i64 d, i64 s, i64 fid, i64 r, i64 pc) mut {
+        shared Val v = rv[s];
+        if (v.k == Tag::MOVED || v.k == Tag::UNINIT) {
+            shared VmFunc fn = fns[fid];
+            throw internal(VmExec::varName(fn, r, pc) + " is not available");
+        }
+        shared Val nv = Val::view(v);
+        rv[d] = nv;
+    }
+
+    // MOVEV: aus der Variablen im Register s für einen Besitzer holen, verschoben oder kopiert
+    void moveInto(i64 d, i64 s, bool keep) mut {
+        shared Val v0 = rv[s];
+        if (keep) {
+            rv[d] = VmExec::copyOut(mut this, v0);
+            return;
+        }
+        (shared Val v, bool moved) = VmExec::moveOut(mut this, v0);
+        if (moved) {
+            rv[s] = vMoved;
+        }
+        rv[d] = v;
+    }
+
+    // CELLGET, ENVGET: Wert der Zelle b (eigene des Rahmens oder gefangene)
+    void cellInto(i64 d, bool local, i64 b, i64 fb, i64 fr) mut {
+        shared Cell cl = local ? rc[fb + b] : VmExec::envCell(this, fr, b);
+        shared Val v = cl.v;
+        if (v.k == Tag::MOVED || v.k == Tag::UNINIT) {
+            throw internal("variable is not available");
+        }
+        rv[d] = v.k < Tag::OBJ ? v : Val::view(v);
+    }
+
+    // FORNEXT: Element idx des Vektors oder Bereichs im Register s nach d (Art k); true am Ende
+    bool nextInto(i64 d, i64 s, i64 idx, i64 k) mut {
+        if (k == Vk::V && sightInto(d, s, idx)) {
+            return false;
+        }
+        shared Val cv = rv[s];
+        shared Obj? o = cv.o;
+        if (o == null) {
+            throw internal("for over this value");
+        }
+        i64 offset = cv.k == Tag::SLICE ? cv.y : 0;
+        i64 end = cv.k == Tag::SLICE ? cv.z : o.slots.length;
+        if (offset + idx >= end) {
+            return true;
+        }
+        shared Val v = o.slots[offset + idx];
+        if (k == Vk::I) {
+            VmExec::store(mut this, d, Vk::I, -1, v);
+        } else if (k == Vk::F) {
+            rf[d] = Ops::asF64(v);
+        } else {
+            rv[d] = v.k < Tag::OBJ ? v : Val::view(v);
+        }
+        return false;
+    }
+
+    // CTORBASE an der Stelle ci: 7, wenn der Aufruf entfällt, sonst 8
+    i64 learnBase(i64 ci, i64 fid, i64 b) mut {
+        shared VmSite site = fns[fid].sites[b];
+        i64 def = site.def;
+        i64 cm = site.index == -2 && site.args.length == 0 && (ctorWork(def) & 2) == 0 ? 7 : 8;
+        callMode[ci] = cm;
+        return cm;
+    }
 }

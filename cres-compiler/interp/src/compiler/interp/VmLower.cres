@@ -1636,6 +1636,20 @@ private:
         return false;
     }
 
+    // Bleibt jeder Wert von from bei cast nach to gleich? Dann genügt ein Kopieren (R-4.4, R-4.5)
+    static bool keeps(i64 from, i64 to) {
+        if (from == Tag::CHAR) {
+            return to == Tag::CHAR || to == Tag::I32 || to == Tag::I64 || to == Tag::U32 || to == Tag::U64;
+        }
+        if (from == Tag::BYTE) {
+            return to == Tag::BYTE || to == Tag::U8;
+        }
+        if (from == Tag::U8 && (to == Tag::BYTE || to == Tag::CHAR)) {
+            return true;
+        }
+        return widens(from, to);
+    }
+
     // Wert von r in das Register d bringen (Art und Tag von d)
     void convertInto(i64 r, i64 d) mut {
         if (r == d) {
@@ -4955,9 +4969,9 @@ private:
             } else if (p == Tag::I64 && op <= Op::MUL) {
                 discard emit(op == Op::ADD ? Vo::ADD64 : (op == Op::SUB ? Vo::SUB64 : Vo::MUL64), d, a, b, 0);
             } else if (op == Op::DIV || op == Op::REM) {
-                discard emit(op == Op::DIV ? Vo::DIVI : Vo::REMI, d, a, b, p + ta * 64 + tb * 4096);
+                discard emit(op == Op::DIV ? Vo::DIVI : Vo::REMI, d, a, b, p);
             } else {
-                discard emit(Vo::ARITH, d, a, b, op + ta * 64 + tb * 4096);
+                discard emit(Vo::ARITH, d, a, b, op + p * 64);
             }
             return d;
         }
@@ -5020,8 +5034,8 @@ private:
         i64 vk = rk[v];
         i64 vt = rtag[v];
         if (t >= 0 && c.live.kind(t) == TK::Prim && vk != Vk::V && vt >= 0) {
-            if (k == Vk::I && vk == Vk::I && Tag::isInt(tag) && Tag::isInt(vt) && vt != Tag::U64 && tag != Tag::U64) {
-                if (vt == tag || widens(vt, tag)) {
+            if (k == Vk::I && vk == Vk::I && vt != Tag::BOOL && tag != Tag::BOOL) {
+                if (keeps(vt, tag)) {
                     i64 d = dest(Vk::I, tag, dst);
                     discard emit(Vo::MOVI, d, v, 0, 0);
                     return d;
@@ -5044,7 +5058,7 @@ private:
                 }
                 return d;
             }
-            if (k == Vk::I && vk == Vk::F && Tag::isInt(tag) && tag != Tag::U64) {
+            if (k == Vk::I && vk == Vk::F && Tag::isInt(tag)) {
                 i64 d = dest(Vk::I, tag, dst);
                 discard emit(Vo::CASTI, d, v, tag, vt);
                 return d;

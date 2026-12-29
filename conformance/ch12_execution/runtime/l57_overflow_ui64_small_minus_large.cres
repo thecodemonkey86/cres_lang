@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 12 – Laufzeit.
+// Regel: R-12.5, R-4.14
+// Erwartet (debug): Ausgabe "0"; Exit-Code 2; Fehlerausgabe enthält "OverflowError: Overflow: -18446744073709551610 is outside the range of ui64"
+// Erwartet (release): Ausgabe "0\n6"; Exit-Code 0
+// Der Subtrahend liegt über i64::MAX. Der Fall davor passt noch (M67).
+i32 main(string[] args) {
+    ui64[] a = [5, 5];
+    ui64[] b = [5, 18446744073709551615];
+    for (i64 i = 0; i < a.length; i++)
+        print((a[i] - b[i]).toString());
+    return 0;
+}

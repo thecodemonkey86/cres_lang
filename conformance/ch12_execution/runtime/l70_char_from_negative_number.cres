@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 12 – Laufzeit.
+// Regel: R-12.5, R-4.4
+// Erwartet: Ausgabe "0"; Exit-Code 2; Fehlerausgabe enthält "CastError: -1 is not a Unicode character"
+// Der Nachbar auf der gültigen Seite geht, dieser Wert ist in beiden Modi ein Programmfehler (M67).
+i32 main(string[] args) {
+    for (i32 x : [0, -1])
+        print(cast<i32>(cast<char>(x)).toString());
+    return 0;
+}

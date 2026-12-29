@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 12 – Laufzeit.
+// Regel: R-12.5, R-4.14, R-8.8
+// Erwartet (debug): Ausgabe "9223372036854775808"; Exit-Code 2; Fehlerausgabe enthält "OverflowError: Overflow: 18446744073709551616 is outside the range of ui64"
+// Erwartet (release): Ausgabe "9223372036854775808\n0"; Exit-Code 0
+// ++ am Rand von ui64; der Fall davor passt noch (M67).
+i32 main(string[] args) {
+    ui64[] v = [9223372036854775807, 18446744073709551615];
+    for (mut ui64 x : mut v) {
+        x++;
+        print(x.toString());
+    }
+    return 0;
+}

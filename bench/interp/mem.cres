@@ -1,0 +1,8 @@
+// Speicher eines i64[] in cresi (M67): baut einen Vektor mit args[0] Elementen über 1.000.000.
+i32 main(string[] args) {
+    i64 n = i64::parse(args[0]);
+    i64[] v = [];
+    for (i64 i = 0; i < n; i++) { v.push(i + 1000000); }
+    print(v.length.toString());
+    return 0;
+}

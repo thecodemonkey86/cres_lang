@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 12 – Laufzeit.
+// Regel: R-12.5, R-4.14
+// Erwartet (debug): Ausgabe "13835058055282163712"; Exit-Code 2; Fehlerausgabe enthält "OverflowError: Overflow: 23058430092136939520 is outside the range of ui64"
+// Erwartet (release): Ausgabe "13835058055282163712\n4611686018427387904"; Exit-Code 0
+// Nur der linke Faktor ist groß. Der Fall davor passt noch (M67).
+i32 main(string[] args) {
+    ui64[] a = [4611686018427387904, 4611686018427387904];
+    ui64[] b = [3, 5];
+    for (i64 i = 0; i < a.length; i++)
+        print((a[i] * b[i]).toString());
+    return 0;
+}

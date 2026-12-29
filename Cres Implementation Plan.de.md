@@ -6858,3 +6858,79 @@ Ziele (Ausgangswerte vorläufig, siehe oben):
 | Der Lage-Effekt täuscht Gewinne oder Verluste vor | mehrere Codelagen wie in M52; die Ziele sind so gewählt, dass die Streuung sie nicht entscheidet |
 
 Nicht in M67: ein JIT; Stufe 2 von M66 (beide Backends auf den gemeinsamen Ablauf stellen); `cresc`; der native Code; neue Sprachmittel und neue Methoden der Bibliothek; gleichzeitig laufende Threads in `cresi` (es läuft weiter ein Thread zur Zeit); die Übergabe der Sperre beim Lesen in zwei Threads (M62, „Offen“), außer Probe (d) zeigt, dass `creslib.http` daran hängt.
+
+**Probe (29.12.2026).** Ergebnis der vier Fragen, Stand 005667c9, unter Windows auf ruhiger Maschine. Gemessen mit dem neuen `bench/interp.py`: Minimum aus acht abwechselnden Runden, die Schleife eingeschlossen. Die Wegwerf-Fassungen sind nicht eingecheckt; die Spalte „Probe“ enthält (b) und (c) zusammen.
+
+| Vorgang | `cresi` heute | Probe | `cresc run` (Release-Build) |
+|---|---|---|---|
+| `+` auf `i64` | 48 ns | 48 ns | 472 ns |
+| `+` auf `ui64` / `ui32` | 615 / 620 ns | 55 / 55 ns | 460 / 475 ns |
+| `cast` von `i64` nach `i32` / von `byte` nach `ui8` | 380 / 745 ns | 45 / 45 ns | 405 / 400 ns |
+| Feld lesen / schreiben | 72 / 228 ns | 68 / 96 ns | 480 / 400 ns |
+| `v[i]` lesen / schreiben (`i64[]`) | 90 / 300 ns | 70 / 130 ns | 440 / 440 ns |
+| `push` auf `i64[]` | 460 ns | 110 ns | 460 ns |
+| Byte lesen und nach `ui32` umwandeln | 840 ns | 80 ns | 500 ns |
+| `new` ohne Felder / mit zwei Feldern / mit Basisklasse | 1.520 / 2.240 / 3.380 ns | 1.460 / 1.900 / 3.180 ns | 680 / 1.360 / 1.900 ns |
+| `Map<i64, i64>`: `put` / `get` | 1.620 / 1.220 ns | 1.600 / 1.220 ns | 1.040 / 1.040 ns |
+| `push` eines Tupels `(i64, i64)` | 1.440 ns | 1.360 ns | 500 ns |
+| SHA-256 je Byte | 18,6 µs (54 KB/s) | 10,3 µs (98 KB/s) | 16,1 µs |
+| Speicher je Element eines `i64[]` | 299 Byte | 8 Byte | 61 Byte |
+
+- **(a) Ausgangswerte.** Die Werte der Spalte „`cresi` heute“ ersetzen die vorläufigen vom 27.12.2026; die Ziele (1) bis (6) bleiben. `Map` und Tupel sind deutlich schneller als damals unter Last gemessen. `cresi` ist bei 11 der 25 Vorgänge von `bench/interp.py` langsamer als `cresc run`, in der Probe noch bei 6: den drei Arten von `new`, `push` eines Tupels, `put` und `get`. `bench/` in `cresi`, b01 bis b10: 16,5, 4,9, 14,1, 13,8, 6,3, 3,5, 18,9, 8,9, 262 und 178 s. `crescc test --interp -j 12` dauert 5:57 min (2.921 Tests), der Testlauf von `creslib.compress` 62 s, ein leerer Bau von `cresi` 105 bis 108 s.
+- **Profil.** Es bestätigt die Ursachen 1 bis 4. Zu Ursache 5 verschiebt es das Gewicht: Der Namensvergleich ist klein (`Collections.call` allein 8 bis 10 %), teuer ist der Weg dorthin (`prepareCall` mit allem darunter 59 % bei `put` und 68 % bei `get`).
+- **(b) Rohe Plätze.** Beide Bedingungen sind erfüllt: `push` fällt auf 0,24, das Schreiben eines Feldes auf 0,42, und kein Programm aus `bench/` verliert mehr als 3 % (am meisten `b06_strings` mit 2,4 %; Ziel (7) erlaubt am Ende nur 2 %). **Teil 2 wird gebaut.** Gewinne: b03 und b04 je 27 %, b09 14 %, b10 von 178 auf 9,4 s; geometrisches Mittel aller zehn 0,69. b09 und b10 liefen je einmal, mit einem früheren Stand der Fassung. Alle 2.921 Konformitätstests bestehen in `cresi` mit roher Ablage auch im Prüfmodus.
+- **(c) Arithmetik und Umwandlungen im Register.** Rund ein Zehntel der Zeit. 3.101 Grenzfälle von `+`, `-`, `*` und `cast` in beiden Modi und 1.585 Fehlerfälle im Release-Modus geben dasselbe aus wie heute und wie `cresc`, ebenso 450 zufällig gewählte Fehlerfälle einzeln im Debug-Modus.
+- **(d) `creslib.http`.** Der Testlauf besteht (107 s) und hängt nicht an der Übergabe der Sperre. Ein Test mit Threads läuft dreimal je Modus; von den sechsmal rund 17 s sind gut 10 s gewolltes Warten auf Zeitgrenzen, das auch `cresc` braucht. Der rechnende Teil (`t04_body_streams`) fällt in der Probe von 7,5 auf 4,8 s. Die Übergabe der Sperre bleibt damit außerhalb von M67.
+
+Folgen für den Bau:
+
+1. **Zuerst Platz in der Schleife.** Die Wegwerf-Fassung verfehlt Ziel (11): `cresi` baut 128 statt 105 bis 108 s, rund 20 % länger. Die Schleife `VmExec.loop` wächst von 8.247 auf 9.481 Zeilen C; ab 10.200 bis 11.000 optimiert MSVC eine Funktion nicht mehr (M24). Vor Teil 2 wird sie geteilt, und die Bauzeit wird nach jedem Schritt gemessen.
+2. **Zugriffsfunktionen nur außerhalb der heißen Wege.** Als Aufruf in der Schleife und in `Collections` kosteten sie b05 und b06 nach einer groben Messung 14 und 22 %. Dort steht die Unterscheidung nach der Ablage direkt im Befehl.
+3. **Ein Rückfall macht den Umbau schrittweise.** Braucht eine Stelle die alte Form, bringt `Obj` die Plätze einmal dorthin zurück. In der Probe waren das 23 der 235 umgestellten Zugriffe. So bleibt jeder Zwischenstand richtig.
+4. **Rohe Ablage für alle Ganzzahltypen, `bool`, `char` und `byte` von Anfang an.** Sie teilen sich das Register und kosteten in der Probe nichts zusätzlich. Gleitkomma folgt wie geplant getrennt.
+5. **`push` braucht auch einen kürzeren Weg im Übersetzer.** Marke, Sicht und Leerwert um den Befehl kosteten mehr als der Befehl selbst: Ohne sie fielen 310 auf 120 ns.
+6. **Teil 4 beginnt mit dem Aufruf,** also Rahmen und Argumenten, nicht mit den Namen.
+
+Offen: Im Rumpf einer generischen Klasse kennt der Übersetzer den Elementtyp nicht, deshalb gewinnt `b09_generics` wenig. Die Typargumente stehen zur Laufzeit am Objekt (R-7.26); ein Vektor könnte seine Art daraus beim Anlegen erhalten. Ob das in Teil 2 gehört, zeigt sich nach den Vektoren. Nicht geprüft hat die Probe den Debugger (dort war die rohe Ablage aus), Gleitkomma und Linux.
+
+**Teil 1 umgesetzt (29.12.2026).** `+`, `-`, `*`, `/` und `%` rechnen in jedem Ganzzahltyp im Register, ebenso jede Umwandlung mit Ganzzahlen, `char` und `byte`. Nur was nicht in den Typ passt, geht noch über `slowArith` und `Ops::castPrim`; Meldungen und Werte bleiben deshalb gleich.
+
+| Messung (Minimum) | vorher | nachher | `cresc run` (Release-Build) |
+|---|---|---|---|
+| `+` auf `ui64` / `ui32` | 585 / 585 ns | 65 / 70 ns | 435 / 445 ns |
+| `cast` von `i64` nach `i32` / von `byte` nach `ui8` | 385 / 740 ns | 65 / 45 ns | 380 / 375 ns |
+| Byte lesen und nach `ui32` umwandeln | 820 ns | 100 ns | 460 ns |
+| SHA-256 je Byte | 17,8 µs (56 KB/s) | 10,0 µs (100 KB/s) | 15,9 µs |
+| `b10_hashing` | 145 s | 13,0 s | – |
+| `bench/`, geometrisches Mittel aller zehn | 1 | 0,78 | – |
+
+- **Ziele.** (1) ist erreicht. (11) ist eingehalten: `cresi` baut in 106 s, vorher 105 bis 108 s. `VmExec.loop` hat 8.280 statt 8.247 Zeilen C, `execCold` 5.361 statt 5.486. Die übrigen Vorgänge liegen zwischen 0,95 und 1,04, die Programme außer b10 zwischen 0,96 und 1,01, im Mittel bei 0,99. Langsamer als `cresc run` sind noch 7 der 25 Vorgänge: die drei Arten von `new`, beide `push`, `put` und `get`.
+- **Aufbau.** `ARITH` und `CASTI` stehen jetzt in der Schleife, aber nur als kurze Aufrufe (`arithN`, `castInt`). Direkt im Befehl wie in der Probe wären sie 10 bis 20 ns schneller und die Schleife größer; den Platz braucht Teil 2. `keeps` in `VmLower` entscheidet, wann ein Kopieren des Registers genügt.
+- **Mehr als geplant.** Dazu kamen `/` und `%`, `++` und `--` auf `ui64` und Produkte in `i64` mit einem Faktor außerhalb von `i32` (`mul64`). Alle liefen vorher über verpackte Werte.
+- **Tests.** Kapitel 4 `l75` und `l76`, Kapitel 12 `l52` bis `l70`: jeder Ganzzahltyp an beiden Grenzen und mit den ersten Werten dahinter, in beiden Modi. Die Erwartungen rechnet ein eigenes Skript, nicht eine der Laufzeiten.
+- **Lücke im Generator.** `fuzz_lang.py` erzeugte außer einem festen Fall (300 nach `i8`) keinen `cast`, der nicht passt, und hielt seine Variablen weit unter den Grenzen von `i64` und `ui64`; zwei von drei absichtlich eingebauten Fehlern blieben ihm verborgen. Ein Teil der Programme endet jetzt mit sechs Rechnungen am Rand, die passen, und sechs, die es nicht tun. Damit findet er alle drei, den letzten nach 48 s. Fehlerkatalog: `vml-cast-kept-out-of-range`, `vmexec-ui64-cast-sign` und `vmexec-ui64-operand-as-i64`.
+- **Mutanten.** Von 69 in `keeps` und `widens` sind 47 getötet und 22 gleichwertig: Sie prüfen eine Zahl, die ohnehin passt. `mutate_codegen.py` kennt `VmExec` nicht; dort lief ein eigenes, nicht eingechecktes Skript. Die ersten Tests ließen 15 von 50 Mutanten durch, meist einen im Debug-Modus verlorenen Überlauf, dessen Wert im Release-Modus derselbe ist. Daraus entstanden `l57` bis `l70`. Jetzt sind 49 von 53 getötet; die vier übrigen gehen nur öfter den langsamen Weg oder ändern bloß eine Absicherung gegen Überlauf in `cresi` selbst.
+- **Geprüft.** Alle 2.942 Konformitätstests in `cresi`, davon 2.928 auch mit `CRES_CHECK_ACCESS=1`; 1.049 Laufzeittests in beiden Modi mit `--check-invariants` wie vorher; 19.260 Grenzfälle wie vorher und wie `cresc`; `combos.py` (7.806 Fälle), `compare_c.py --interp` (2.479), `steps.py`, `fuzz_lang.py` in allen sieben Profilen, `fuzz_coll.py`, `dap-fuzz` (1.000 Sitzungen) und `check.py stack` ohne Abweichung. Nicht geprüft: Linux; das übernimmt die CI.
+
+**Schleife geteilt (29.12.2026).** `VmExec.loop` enthält je Befehl nur noch den kurzen, häufigen Weg. Der Rest steht in 26 neuen Methoden von `ByteRuntime`; sieben Hilfsfunktionen, darunter `arithN`, `castInt` und `transfer`, sind dorthin umgezogen. Damit ist Platz für Teil 2, und `cresi` baut ein Viertel schneller.
+
+| Messung | nach Teil 1 | geteilt |
+|---|---|---|
+| Zeilen C in `VmExec.loop` | 8.276 | 4.593 |
+| `cl` für die Schleife allein | 74 s | 18 s |
+| `cresi` aus leerem Zwischenspeicher | 101 s | 74 s |
+| größter Speicherbedarf eines `cl` | 3,1 GB | 2,2 GB |
+| Zahl in ein Feld / ein Vektorelement schreiben | 220 / 280 ns | 160 / 200 ns |
+| `push` auf `i64[]` | 450 ns | 370 ns |
+| Methode aufrufen, auch virtuell | 420 ns | 280 ns |
+| SHA-256 je Byte | 9,8 µs | 8,3 µs |
+| `bench/`, geometrisches Mittel aller zehn | 1 | 0,94 |
+
+- **Ursache der Bauzeit.** Eine einzige Funktion bestimmte sie: 98 von 101 s übersetzte `cl` die Schleife, alle anderen 128 Aufrufe waren nach 83 s fertig. Mehr Dateien hätten nicht geholfen. Der längste Teil braucht jetzt 35 s.
+- **Ziele.** (11) ist mit Abstand eingehalten: Selbst mit den 20 %, die Teil 2 in der Probe kostete, bliebe der Bau unter 90 s. (7) ist eingehalten: `b01`, `b03`, `b04` und `b07` sind 10 bis 14 % schneller; am meisten verliert `b06_strings` mit 1,6 %. Langsamer als `cresc run` sind noch 6 der 25 Vorgänge: die drei Arten von `new`, `push` eines Tupels, `put` und `get`.
+- **Methoden statt statischer Funktionen.** Der erzeugte Code übergibt Zahlen nur dann unverpackt, wenn kein Parameter `mut ByteRuntime it` heißt. Als Methoden von `ByteRuntime` erfüllen die Teile das.
+- **Was in der Schleife bleiben muss.** Ein Aufruf aus ihr kostet 7 bis 19 ns. `<<` und `>>` als Aufruf machten `b01_numbers` 11 % langsamer; für 32 und 64 Bit stehen sie deshalb wieder im Befehl. Das gilt ebenso für die Unterscheidung nach der Ablage in Teil 2.
+- **`ui64::MAX` in einer Rechnung** geht im erzeugten Code über verpackte Werte. In `arithN` steht jetzt die Zahl selbst; ein `ui64`-Produkt über 32 Bit fällt damit von 70 auf 47 ns.
+- **Tests.** Kapitel 4 `l77` und Kapitel 12 `l71` bis `l75` prüfen `<<` und `>>` in jedem Ganzzahltyp an den Grenzen und mit Schiebeweiten außerhalb des Typs; bisher gab es das nur für `ui32`, `i32` und `byte`. Von 34 Mutanten der beiden Wege für Verschiebungen sind 24 getötet; die übrigen zehn gehen nur öfter den langsamen Weg, der dasselbe rechnet, oder ändern eine Absicherung, die nie greift. Im Fehlerkatalog zeigt `vmexec-ui64-cast-sign` jetzt auf `ByteRuntime`; alle vier Einträge zu `VmExec` greifen wieder.
+- **Geprüft.** Alle 2.948 Konformitätstests in `cresi`, ohne und mit `CRES_CHECK_ACCESS=1`; 1.055 Laufzeittests in beiden Modi mit `--check-invariants` und die Grenzfälle aus Teil 1 wie vorher; `combos.py` (7.806 Fälle), `compare_c.py --interp` (2.519), `steps.py`, `fuzz_lang.py` in allen sieben Profilen (1.392 Startwerte), `fuzz_coll.py` (300), `dap-fuzz` (762 Sitzungen), `check.py cli`, `dap`, `debug` und `stack` ohne Abweichung. `b01` bis `b08` liefen je dreimal mit dem Stand vor der Änderung an `ui64::MAX`, `b09` einmal. Nicht geprüft: Linux; das übernimmt die CI.
+- **Möglich, aber nicht in M67.** `+`, `-` und `*` in `i64` werden im erzeugten C zu Aufrufen von `rn_arith_rel`. Ersetzte man sie dort durch einfache Ausdrücke, übersetzte `cl` die alte Schleife in 61 statt 74 s. Das wäre eine Änderung an `CGen` und beträfe jedes Programm.

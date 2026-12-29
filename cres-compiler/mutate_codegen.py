@@ -140,7 +140,9 @@ TARGETS = {
                   # verzweigt wird, nicht wohin; das zeigen allein die Ausgaben der Tests
                   "conditional", "coalesce", "condFast", "boolValue", "negate",
                   # F-34: eine Kette mit ?., in der ein Index oder eine Grenze gerechnet wird
-                  "prepareStart", "skipNull", "safePath", "clearLinks"],
+                  "prepareStart", "skipNull", "safePath", "clearLinks",
+                  # M67: wann cast nur ein Register kopiert
+                  "keeps", "widens"],
         "light": ["storeConvert", "release", "addSite", "wbFinish", "condTo", "placeGive", "awaitPlace"],
     },
     # M59: Wirkungen und Entscheidungen über Orte in front (PlaceRt), für beide Laufzeiten dieselben.

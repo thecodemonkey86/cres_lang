@@ -3408,6 +3408,8 @@ class Gen(Blocks):
             if self.chance(0.6):
                 lines += self.print_stmt(env, "    ", f"s{k}")
         lines += self.print_stmt(env, "    ", "end")
+        if self.chance(0.12):
+            lines += self.limits("    ")
         lines.append("    return 0;")
         lines.append("}")
         return "\n".join(lines)
@@ -3430,6 +3432,60 @@ class Gen(Blocks):
             return [f"{ind}i64 {x} = 300;", f"{ind}print(cast<i8>({x}).toString());"]
         x = self.fresh("q")
         return [f"{ind}i32 {x} = 0;", f"{ind}print((7 / {x}).toString());"]
+
+    def limit_value(self, name):
+        lo, hi = INTS[name][:2]
+        v = self.pick([lo, lo + 1, hi, hi - 1, hi // 2, hi // 2 + 1, 0, 1, 2, 3, 7, -1, -2, -7, 2 ** 31, 2 ** 32 - 1,
+                       2 ** 32, 3037000500, self.rng.randint(lo, hi)])
+        return v if lo <= v <= hi else self.pick([lo, hi, 1])
+
+    def limit_step(self, ind, fits):
+        """A calculation or a cast at the limits of the integer types whose result fits, or does not:
+        then debug mode ends here, and release mode goes on with the value of R-4.9, R-4.10, R-4.14."""
+        while True:
+            x, y = self.fresh("q"), self.fresh("q")
+            t = self.pick(list(INTS))
+            v = self.limit_value(t)
+            r = self.rng.random()
+            if r < 0.4:
+                u = self.pick([n for n in INTS if n != t])
+                if (INTS[u][0] <= v <= INTS[u][1]) == fits:
+                    return [f"{ind}{t} {x} = {v};", f"{ind}print(cast<{u}>({x}).toString());"]
+            elif r < 0.5:
+                # every bound is exact in f64, and so is its neighbour below 2^53
+                f = self.pick([INTS[t][0], INTS[t][1] + 1, v if abs(v) < 2 ** 53 else 0])
+                f += self.pick([0, 0.5, -0.5, 1, -1]) if abs(f) < 2 ** 50 else 0
+                if (INTS[t][0] <= int(f) <= INTS[t][1]) == fits:
+                    return [f"{ind}f64 {x} = {f'{f:.1f}'};", f"{ind}print(cast<{t}>({x}).toString());"]
+            elif r < 0.6:
+                step = self.pick([1, -1])
+                if (INTS[t][0] <= v + step <= INTS[t][1]) == fits:
+                    op = "++" if step > 0 else "--"
+                    how = self.pick([f"{x}{op}", f"({op}{x})"])
+                    return [f"{ind}{t} {x} = {v};", f"{ind}print({how}.toString() + \" \" + {x}.toString());"]
+            else:
+                u = t if self.chance(0.7) else self.pick(list(INTS))
+                w = self.limit_value(u)
+                c = common(t, u)
+                op = self.pick(["+", "-", "*", "*", "/", "%"])
+                if c is None or op in "/%" and (w == 0 or op == "%" and w == -1):
+                    continue
+                q = abs(v) // abs(w) * (1 if (v < 0) == (w < 0) else -1) if w else 0
+                res = {"+": v + w, "-": v - w, "*": v * w, "/": q, "%": v - q * w}[op]
+                if (INTS[c][0] <= res <= INTS[c][1]) != fits:
+                    continue
+                out = [f"{ind}{t} {x} = {v};", f"{ind}{u} {y} = {w};"]
+                if c == t and self.chance(0.3):
+                    return out + [f"{ind}{x} {op}= {y};", f"{ind}print({x}.toString());"]
+                return out + [f"{ind}print(({x} {op} {y}).toString());"]
+
+    def limits(self, ind):
+        """The end of some programs (M67): numbers at the limits of their types."""
+        self.mark("limits of the integer types")
+        lines = []
+        for k in range(12):
+            lines += self.limit_step(ind, k < 6)
+        return lines
 
     def program(self):
         self.make_enums()

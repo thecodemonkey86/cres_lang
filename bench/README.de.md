@@ -57,6 +57,14 @@ Misst `diagnose cresc/std cres-compiler` mit `crescc` (Median aus 15 Läufen nac
 
 Mit `--baseline EXE` misst das Skript die Diagnose abwechselnd mit einem zweiten Compiler-Build.
 
+## Vorgänge in cresi (M67)
+
+```
+python bench/interp.py [--cresi EXE] [--baseline EXE] [--cresc EXE | --no-cresc] [--seconds N] [--no-memory] [--json DATEI]
+```
+
+Führt `bench/interp/ops.cres` abwechselnd in `cresi`, mit `--baseline EXE` in einem zweiten `cresi` und in `cresc` aus und meldet je Vorgang (Arithmetik, Umwandlung, Feld, `new`, Vektor, `Map`, SHA-256) Minimum und Median in Nanosekunden je Durchlauf, die Schleife eingeschlossen. Danach folgt der Speicher je Element eines `i64[]`. Das Skript bricht ab, wenn die Ergebnisse der Programme abweichen. Ein Lauf dauert knapp eine Minute; nur ohne Nebenlast messen.
+
 ## Phasen (M33, M34)
 
 ```

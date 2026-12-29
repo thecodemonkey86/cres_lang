@@ -84,6 +84,10 @@ Die Laufzeittests liegen in `conformance/ch12_execution/runtime/` und legen das 
 | R-12.5 Überlauf, Schiebeweite | `l01_overflow.cres`, `l12_constructor_argument_overflow.cres`; je Typ und Operation `l13_overflow_ui8_add.cres` bis `l43_overflow_f32_cast.cres` |
 | R-12.5 cast | `l02_cast.cres` |
 | R-12.5 cast am Rand von `i64` und `ui64` (24.12.2026) | `l47_cast_float_at_i64_limit.cres`, `l48_cast_float_at_ui64_limit.cres` |
+| R-12.5 die ersten Werte außerhalb jedes Ganzzahltyps (29.12.2026) | `l52_operations_beyond_every_limit.cres`, `l53_cast_beyond_every_limit.cres` |
+| R-12.5 Überlauf mit großen Werten in `ui64` und `i64`, im Debugmodus je ein Fall (29.12.2026) | `l57_overflow_ui64_small_minus_large.cres` bis `l69_cast_float_far_below_i64.cres` |
+| R-12.5 `cast<char>` ohne gültiges Zeichen (29.12.2026) | `l54_char_from_first_surrogate.cres`, `l55_char_from_last_surrogate.cres`, `l56_char_from_number_beyond_unicode.cres`, `l70_char_from_negative_number.cres` |
+| R-12.5 Schiebeweite außerhalb des Typs (29.12.2026) | `l71_shift_width_outside_every_type.cres`, `l72_shift_width_i32.cres` bis `l75_shift_width_ui64.cres` |
 | R-12.5 bedingt übersetzter Code wählt den `catch`-Zweig (28.12.2026) | `l51_catch_chosen_by_conditional_code.cres` |
 | R-12.7 Gleitkomma | `l03_floating_point.cres`, `l46_product_and_sum_rounded_separately.cres` |
 | R-12.8 Start | `l08_arguments.cres` |

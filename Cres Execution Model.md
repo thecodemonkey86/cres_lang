@@ -84,6 +84,10 @@ The runtime tests are in `conformance/ch12_execution/runtime/` and define the ex
 | R-12.5 overflow, shift width | `l01_overflow.cres`, `l12_constructor_argument_overflow.cres`; per type and operation `l13_overflow_ui8_add.cres` to `l43_overflow_f32_cast.cres` |
 | R-12.5 cast | `l02_cast.cres` |
 | R-12.5 cast at the limits of `i64` and `ui64` (24.12.2026) | `l47_cast_float_at_i64_limit.cres`, `l48_cast_float_at_ui64_limit.cres` |
+| R-12.5 the first values outside every integer type (29.12.2026) | `l52_operations_beyond_every_limit.cres`, `l53_cast_beyond_every_limit.cres` |
+| R-12.5 overflow with large values in `ui64` and `i64`, one case each in debug mode (29.12.2026) | `l57_overflow_ui64_small_minus_large.cres` to `l69_cast_float_far_below_i64.cres` |
+| R-12.5 `cast<char>` without a valid character (29.12.2026) | `l54_char_from_first_surrogate.cres`, `l55_char_from_last_surrogate.cres`, `l56_char_from_number_beyond_unicode.cres`, `l70_char_from_negative_number.cres` |
+| R-12.5 shift width outside the type (29.12.2026) | `l71_shift_width_outside_every_type.cres`, `l72_shift_width_i32.cres` to `l75_shift_width_ui64.cres` |
 | R-12.5 conditionally compiled code chooses the `catch` branch (28.12.2026) | `l51_catch_chosen_by_conditional_code.cres` |
 | R-12.7 floating point | `l03_floating_point.cres`, `l46_product_and_sum_rounded_separately.cres` |
 | R-12.8 start | `l08_arguments.cres` |

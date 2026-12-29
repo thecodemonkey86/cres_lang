@@ -931,7 +931,7 @@ public:
     // tools nennt je Übersetzung den Compiler; leer: überall cc
     static string[] compileAll(string cc, string[] tools, bool msvc, string[][] argLists, string dir) {
         string[] errors = Toolchain::compileOnce(cc, tools, msvc, argLists, dir);
-        // Der Teil mit der Hauptschleife von cresi braucht unter cl 3 GB. Auf einem knappen Rechner
+        // Große Teile, wie die von cresi, brauchen unter cl 2 GB und mehr. Auf einem knappen Rechner
         // scheitert dann ein kleiner Teil daneben; jetzt läuft keiner mehr, also noch einmal allein.
         for (i64 j = 0; j < errors.length; j++) {
             if (msvc && Toolchain::outOfMemory(errors[j])) {

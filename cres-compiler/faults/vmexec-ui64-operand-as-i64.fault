@@ -1,0 +1,15 @@
+id: vmexec-ui64-operand-as-i64
+runtime: cresi
+fix: 2026-12-29
+found: work on M67 (a changed copy of cresi; the fault was never in the compiler)
+tests: ch04_types/runtime/l75_integer_operations_at_limits
+shows: output
+tool: fuzz
+cause: Division and remainder take the bit pattern of a ui64 above i64::MAX for a negative number.
+
+--- cres-compiler/interp/src/compiler/interp/VmExec.cres
+<<<<
+                        if (r != 0 && r != -1 && (x != Tag::U64 || (l >= 0 && r > 0))) {
+====
+                        if (r != 0 && r != -1) {
+>>>>

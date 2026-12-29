@@ -1,0 +1,19 @@
+id: vml-cast-kept-out-of-range
+runtime: cresi
+fix: 2026-12-29
+found: work on M67 (a changed copy of cresi; the fault was never in the compiler)
+tests: ch12_execution/runtime/l53_cast_beyond_every_limit
+shows: output
+tool: fuzz
+cause: A cast that can lose the value is lowered to a copy of the register: ui32 to i32 keeps a number that i32 does not have.
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+        if (from == Tag::U8 && (to == Tag::BYTE || to == Tag::CHAR)) {
+            return true;
+        }
+====
+        if (from == Tag::U8 && (to == Tag::BYTE || to == Tag::CHAR) || from == Tag::U32 && to == Tag::I32) {
+            return true;
+        }
+>>>>

@@ -655,3 +655,28 @@ steps:valueCall:+14:relop:0  # T1: Es gibt nie mehr Argumente als Parameter
 steps:valueCall:+4:relop:0  # T0
 steps:valueCall:+5:logic:0  # T1
 steps:valueCall:+5:relop:1  # T0
+# V41 (M67): keeps und widens sagen, ob ein Kopieren des Registers genügt. Sagt der Mutant öfter "nein", prüft oder schneidet
+#      CASTI, CONVI oder CONVX eine Zahl, die ohnehin passt: dasselbe Ergebnis, nur langsamer. Aus byte gibt
+#      es nur cast nach byte und ui8 (R-4.5), deshalb ist auch ein verkehrter Vergleich in +5 nur ein "nein" mehr.
+vmlower:keeps:+2:logic:0  # V41
+vmlower:keeps:+2:logic:1  # V41
+vmlower:keeps:+2:logic:2  # V41
+vmlower:keeps:+2:logic:3  # V41
+vmlower:keeps:+5:logic:0  # V41
+vmlower:keeps:+5:relop:0  # V41
+vmlower:keeps:+5:relop:1  # V41
+vmlower:keeps:+7:logic:1  # V41
+vmlower:keeps:+8:return-flip:0  # V41
+vmlower:widens:+11:logic:0  # V41
+vmlower:widens:+14:logic:0  # V41
+vmlower:widens:+14:logic:1  # V41
+vmlower:widens:+17:logic:0  # V41
+vmlower:widens:+2:return-flip:0  # V41
+vmlower:widens:+5:logic:0  # V41
+vmlower:widens:+5:logic:1  # V41
+vmlower:widens:+5:logic:2  # V41
+vmlower:widens:+5:logic:3  # V41
+vmlower:widens:+5:logic:4  # V41
+vmlower:widens:+8:logic:0  # V41
+vmlower:widens:+8:logic:1  # V41
+vmlower:widens:+8:logic:2  # V41

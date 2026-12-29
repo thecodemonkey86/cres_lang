@@ -1,0 +1,318 @@
+// Konformitätstest Kapitel 12 – Laufzeit.
+// Regel: R-12.5, R-4.14, R-8.8
+// Erwartet (debug): Ausgabe "start"; Exit-Code 2; Fehlerausgabe enthält "OverflowError: Overflow: 128 is outside the range of i8"
+// Erwartet (release): Ausgabe "start\ni8 + -128 -128 -128 -2 127 0\ni8 - 127 -128 -128 1\ni8 * -128 -128 -2 1 -128 -128 0 0 -128\ni8 ++ -- -128 127\ni16 + -32768 -32768 -32768 -2 32767 0\ni16 - 32767 -32768 -32768 1\ni16 * -32768 -32768 -2 1 -32768 -32768 0 0 -32412\ni16 ++ -- -32768 32767\ni32 + -2147483648 -2147483648 -2147483648 -2 2147483647 0\ni32 - 2147483647 -2147483648 -2147483648 1\ni32 * -2147483648 -2147483648 -2 1 -2147483648 -2147483648 0 0 -2147479015 -2147483648\ni32 ++ -- -2147483648 2147483647\ni64 + -9223372036854775808 -9223372036854775808 -9223372036854775808 -2 9223372036854775807 0\ni64 - 9223372036854775807 -9223372036854775808 -9223372036854775808 1\ni64 * -9223372036854775808 -9223372036854775808 -2 1 -9223372036854775808 -9223372036854775808 0 0 -9223372036709301616 -9223372036854775808 -9223372036854775808 9223372034707292160\ni64 ++ -- -9223372036854775808 9223372036854775807\nui8 + 0 0 0 254\nui8 - 255 1 255\nui8 * 0 0 254 1 0\nui8 ++ -- 0 255\nui16 + 0 0 0 65534\nui16 - 65535 1 65535\nui16 * 0 0 65534 1 0\nui16 ++ -- 0 65535\nui32 + 0 0 0 4294967294\nui32 - 4294967295 1 4294967295\nui32 * 0 0 4294967294 1 0 0 0\nui32 ++ -- 0 4294967295\nui64 + 0 0 0 18446744073709551614 9223372036854775807\nui64 - 18446744073709551615 1 18446744073709551615 18446744073709551615 9223372036854775809\nui64 * 0 0 18446744073709551614 1 0 4294967296 9223372036854775808\nui64 ++ -- 0 18446744073709551615"; Exit-Code 0
+// Die ersten Ergebnisse außerhalb jedes Ganzzahltyps. Der Debugmodus endet beim ersten; der
+// Releasemodus rechnet modulo 2ⁿ weiter, als Ausdruck wie als Verbundzuweisung. Die Erwartung ist
+// unabhängig von den Implementierungen berechnet (M67).
+class Limits {
+public:
+    static string i8s(string op, i8[] a, i8[] b) {
+        string s = "i8 " + op;
+        for (i64 i = 0; i < a.length; i++) {
+            i8 r = 0;
+            i8 c = a[i];
+            if (op == "+") {
+                r = a[i] + b[i];
+                c += b[i];
+            } else if (op == "-") {
+                r = a[i] - b[i];
+                c -= b[i];
+            } else if (op == "*") {
+                r = a[i] * b[i];
+                c *= b[i];
+            }
+            s += " " + r.toString() + (c == r ? "" : "!");
+        }
+        return s;
+    }
+
+    static string i8Steps(own i8[] up, own i8[] down) {
+        string s = "i8 ++ --";
+        for (mut i8 x : mut up) {
+            x++;
+            s += " " + x.toString();
+        }
+        for (i64 i = 0; i < down.length; i++) {
+            i8 x = down[i];
+            down[i]--;
+            s += " " + (--x).toString() + (down[i] == x ? "" : "!");
+        }
+        return s;
+    }
+
+    static string i16s(string op, i16[] a, i16[] b) {
+        string s = "i16 " + op;
+        for (i64 i = 0; i < a.length; i++) {
+            i16 r = 0;
+            i16 c = a[i];
+            if (op == "+") {
+                r = a[i] + b[i];
+                c += b[i];
+            } else if (op == "-") {
+                r = a[i] - b[i];
+                c -= b[i];
+            } else if (op == "*") {
+                r = a[i] * b[i];
+                c *= b[i];
+            }
+            s += " " + r.toString() + (c == r ? "" : "!");
+        }
+        return s;
+    }
+
+    static string i16Steps(own i16[] up, own i16[] down) {
+        string s = "i16 ++ --";
+        for (mut i16 x : mut up) {
+            x++;
+            s += " " + x.toString();
+        }
+        for (i64 i = 0; i < down.length; i++) {
+            i16 x = down[i];
+            down[i]--;
+            s += " " + (--x).toString() + (down[i] == x ? "" : "!");
+        }
+        return s;
+    }
+
+    static string i32s(string op, i32[] a, i32[] b) {
+        string s = "i32 " + op;
+        for (i64 i = 0; i < a.length; i++) {
+            i32 r = 0;
+            i32 c = a[i];
+            if (op == "+") {
+                r = a[i] + b[i];
+                c += b[i];
+            } else if (op == "-") {
+                r = a[i] - b[i];
+                c -= b[i];
+            } else if (op == "*") {
+                r = a[i] * b[i];
+                c *= b[i];
+            }
+            s += " " + r.toString() + (c == r ? "" : "!");
+        }
+        return s;
+    }
+
+    static string i32Steps(own i32[] up, own i32[] down) {
+        string s = "i32 ++ --";
+        for (mut i32 x : mut up) {
+            x++;
+            s += " " + x.toString();
+        }
+        for (i64 i = 0; i < down.length; i++) {
+            i32 x = down[i];
+            down[i]--;
+            s += " " + (--x).toString() + (down[i] == x ? "" : "!");
+        }
+        return s;
+    }
+
+    static string i64s(string op, i64[] a, i64[] b) {
+        string s = "i64 " + op;
+        for (i64 i = 0; i < a.length; i++) {
+            i64 r = 0;
+            i64 c = a[i];
+            if (op == "+") {
+                r = a[i] + b[i];
+                c += b[i];
+            } else if (op == "-") {
+                r = a[i] - b[i];
+                c -= b[i];
+            } else if (op == "*") {
+                r = a[i] * b[i];
+                c *= b[i];
+            }
+            s += " " + r.toString() + (c == r ? "" : "!");
+        }
+        return s;
+    }
+
+    static string i64Steps(own i64[] up, own i64[] down) {
+        string s = "i64 ++ --";
+        for (mut i64 x : mut up) {
+            x++;
+            s += " " + x.toString();
+        }
+        for (i64 i = 0; i < down.length; i++) {
+            i64 x = down[i];
+            down[i]--;
+            s += " " + (--x).toString() + (down[i] == x ? "" : "!");
+        }
+        return s;
+    }
+
+    static string ui8s(string op, ui8[] a, ui8[] b) {
+        string s = "ui8 " + op;
+        for (i64 i = 0; i < a.length; i++) {
+            ui8 r = 0;
+            ui8 c = a[i];
+            if (op == "+") {
+                r = a[i] + b[i];
+                c += b[i];
+            } else if (op == "-") {
+                r = a[i] - b[i];
+                c -= b[i];
+            } else if (op == "*") {
+                r = a[i] * b[i];
+                c *= b[i];
+            }
+            s += " " + r.toString() + (c == r ? "" : "!");
+        }
+        return s;
+    }
+
+    static string ui8Steps(own ui8[] up, own ui8[] down) {
+        string s = "ui8 ++ --";
+        for (mut ui8 x : mut up) {
+            x++;
+            s += " " + x.toString();
+        }
+        for (i64 i = 0; i < down.length; i++) {
+            ui8 x = down[i];
+            down[i]--;
+            s += " " + (--x).toString() + (down[i] == x ? "" : "!");
+        }
+        return s;
+    }
+
+    static string ui16s(string op, ui16[] a, ui16[] b) {
+        string s = "ui16 " + op;
+        for (i64 i = 0; i < a.length; i++) {
+            ui16 r = 0;
+            ui16 c = a[i];
+            if (op == "+") {
+                r = a[i] + b[i];
+                c += b[i];
+            } else if (op == "-") {
+                r = a[i] - b[i];
+                c -= b[i];
+            } else if (op == "*") {
+                r = a[i] * b[i];
+                c *= b[i];
+            }
+            s += " " + r.toString() + (c == r ? "" : "!");
+        }
+        return s;
+    }
+
+    static string ui16Steps(own ui16[] up, own ui16[] down) {
+        string s = "ui16 ++ --";
+        for (mut ui16 x : mut up) {
+            x++;
+            s += " " + x.toString();
+        }
+        for (i64 i = 0; i < down.length; i++) {
+            ui16 x = down[i];
+            down[i]--;
+            s += " " + (--x).toString() + (down[i] == x ? "" : "!");
+        }
+        return s;
+    }
+
+    static string ui32s(string op, ui32[] a, ui32[] b) {
+        string s = "ui32 " + op;
+        for (i64 i = 0; i < a.length; i++) {
+            ui32 r = 0;
+            ui32 c = a[i];
+            if (op == "+") {
+                r = a[i] + b[i];
+                c += b[i];
+            } else if (op == "-") {
+                r = a[i] - b[i];
+                c -= b[i];
+            } else if (op == "*") {
+                r = a[i] * b[i];
+                c *= b[i];
+            }
+            s += " " + r.toString() + (c == r ? "" : "!");
+        }
+        return s;
+    }
+
+    static string ui32Steps(own ui32[] up, own ui32[] down) {
+        string s = "ui32 ++ --";
+        for (mut ui32 x : mut up) {
+            x++;
+            s += " " + x.toString();
+        }
+        for (i64 i = 0; i < down.length; i++) {
+            ui32 x = down[i];
+            down[i]--;
+            s += " " + (--x).toString() + (down[i] == x ? "" : "!");
+        }
+        return s;
+    }
+
+    static string ui64s(string op, ui64[] a, ui64[] b) {
+        string s = "ui64 " + op;
+        for (i64 i = 0; i < a.length; i++) {
+            ui64 r = 0;
+            ui64 c = a[i];
+            if (op == "+") {
+                r = a[i] + b[i];
+                c += b[i];
+            } else if (op == "-") {
+                r = a[i] - b[i];
+                c -= b[i];
+            } else if (op == "*") {
+                r = a[i] * b[i];
+                c *= b[i];
+            }
+            s += " " + r.toString() + (c == r ? "" : "!");
+        }
+        return s;
+    }
+
+    static string ui64Steps(own ui64[] up, own ui64[] down) {
+        string s = "ui64 ++ --";
+        for (mut ui64 x : mut up) {
+            x++;
+            s += " " + x.toString();
+        }
+        for (i64 i = 0; i < down.length; i++) {
+            ui64 x = down[i];
+            down[i]--;
+            s += " " + (--x).toString() + (down[i] == x ? "" : "!");
+        }
+        return s;
+    }
+}
+
+i32 main(string[] args) {
+    print("start");
+    print(Limits::i8s("+", [127, 1, 64, 127, -128, -128], [1, 127, 64, 127, -1, -128]));
+    print(Limits::i8s("-", [-128, 127, 0, -128], [1, -1, -128, 127]));
+    print(Limits::i8s("*", [64, 2, 127, 127, -128, -1, -128, -128, -64], [2, 64, 2, 127, -1, -128, 2, -128, -2]));
+    print(Limits::i8Steps([127], [-128]));
+    print(Limits::i16s("+", [32767, 1, 16384, 32767, -32768, -32768], [1, 32767, 16384, 32767, -1, -32768]));
+    print(Limits::i16s("-", [-32768, 32767, 0, -32768], [1, -1, -32768, 32767]));
+    print(Limits::i16s("*", [16384, 2, 32767, 32767, -32768, -1, -32768, -32768, 182], [2, 16384, 2, 32767, -1, -32768, 2, -32768, 182]));
+    print(Limits::i16Steps([32767], [-32768]));
+    print(Limits::i32s("+", [2147483647, 1, 1073741824, 2147483647, -2147483648, -2147483648], [1, 2147483647, 1073741824, 2147483647, -1, -2147483648]));
+    print(Limits::i32s("-", [-2147483648, 2147483647, 0, -2147483648], [1, -1, -2147483648, 2147483647]));
+    print(Limits::i32s("*", [1073741824, 2, 2147483647, 2147483647, -2147483648, -1, -2147483648, -2147483648, 46341, 65536], [2, 1073741824, 2, 2147483647, -1, -2147483648, 2, -2147483648, 46341, 32768]));
+    print(Limits::i32Steps([2147483647], [-2147483648]));
+    print(Limits::i64s("+", [9223372036854775807, 1, 4611686018427387904, 9223372036854775807, -9223372036854775808, -9223372036854775808], [1, 9223372036854775807, 4611686018427387904, 9223372036854775807, -1, -9223372036854775808]));
+    print(Limits::i64s("-", [-9223372036854775808, 9223372036854775807, 0, -9223372036854775808], [1, -1, -9223372036854775808, 9223372036854775807]));
+    print(Limits::i64s("*", [4611686018427387904, 2, 9223372036854775807, 9223372036854775807, -9223372036854775808, -1, -9223372036854775808, -9223372036854775808, 3037000500, 4294967296, -4294967296, 4294967297], [2, 4611686018427387904, 2, 9223372036854775807, -1, -9223372036854775808, 2, -9223372036854775808, 3037000500, 2147483648, -2147483648, -2147483648]));
+    print(Limits::i64Steps([9223372036854775807], [-9223372036854775808]));
+    print(Limits::ui8s("+", [255, 1, 128, 255], [1, 255, 128, 255]));
+    print(Limits::ui8s("-", [0, 0, 254], [1, 255, 255]));
+    print(Limits::ui8s("*", [128, 2, 255, 255, 16], [2, 128, 2, 255, 16]));
+    print(Limits::ui8Steps([255], [0]));
+    print(Limits::ui16s("+", [65535, 1, 32768, 65535], [1, 65535, 32768, 65535]));
+    print(Limits::ui16s("-", [0, 0, 65534], [1, 65535, 65535]));
+    print(Limits::ui16s("*", [32768, 2, 65535, 65535, 256], [2, 32768, 2, 65535, 256]));
+    print(Limits::ui16Steps([65535], [0]));
+    print(Limits::ui32s("+", [4294967295, 1, 2147483648, 4294967295], [1, 4294967295, 2147483648, 4294967295]));
+    print(Limits::ui32s("-", [0, 0, 4294967294], [1, 4294967295, 4294967295]));
+    print(Limits::ui32s("*", [2147483648, 2, 4294967295, 4294967295, 65536, 2, 2147483648], [2, 2147483648, 2, 4294967295, 65536, 2147483648, 2]));
+    print(Limits::ui32Steps([4294967295], [0]));
+    print(Limits::ui64s("+", [18446744073709551615, 1, 9223372036854775808, 18446744073709551615, 9223372036854775808], [1, 18446744073709551615, 9223372036854775808, 18446744073709551615, 18446744073709551615]));
+    print(Limits::ui64s("-", [0, 0, 18446744073709551614, 9223372036854775807, 1], [1, 18446744073709551615, 18446744073709551615, 9223372036854775808, 9223372036854775808]));
+    print(Limits::ui64s("*", [9223372036854775808, 2, 18446744073709551615, 18446744073709551615, 4294967296, 4294967297, 3], [2, 9223372036854775808, 2, 18446744073709551615, 4294967296, 4294967296, 9223372036854775808]));
+    print(Limits::ui64Steps([18446744073709551615], [0]));
+    return 0;
+}

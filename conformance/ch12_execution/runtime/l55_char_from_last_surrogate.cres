@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 12 – Laufzeit.
+// Regel: R-12.5, R-4.4
+// Erwartet: Ausgabe "57344"; Exit-Code 2; Fehlerausgabe enthält "CastError: 57343 is not a Unicode character"
+// Der Nachbar auf der gültigen Seite geht, dieser Wert ist in beiden Modi ein Programmfehler (M67).
+i32 main(string[] args) {
+    ui16[] v = [57344, 57343];
+    for (ui16 x : v) {
+        print(cast<i32>(cast<char>(x)).toString());
+    }
+    return 0;
+}

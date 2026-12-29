@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 12 – Laufzeit.
+// Regel: R-12.5, R-4.10
+// Erwartet (debug): Ausgabe "-9223372036854775808"; Exit-Code 2; Fehlerausgabe enthält "is outside the range of i64"
+// Erwartet (release): Ausgabe "-9223372036854775808\n-9223372036854775808"; Exit-Code 0
+// -2⁶³ ist der kleinste Wert von i64; ein kleinerer ist im Debugmodus ein Fehler und wird im
+// Releasemodus auf ihn gesetzt (M67).
+i32 main(string[] args) {
+    for (f64 x : [-9223372036854775808.0, -1.0e30])
+        print(cast<i64>(x).toString());
+    return 0;
+}

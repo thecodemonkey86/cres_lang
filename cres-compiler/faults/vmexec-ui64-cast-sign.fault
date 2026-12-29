@@ -1,0 +1,15 @@
+id: vmexec-ui64-cast-sign
+runtime: cresi
+fix: 2026-12-29
+found: work on M67 (a changed copy of cresi; the fault was never in the compiler)
+tests: ch12_execution/runtime/l41_overflow_i64_castint
+shows: output
+tool: fuzz
+cause: A cast takes the bit pattern of a ui64 above i64::MAX for a negative number, so in debug mode the CastError is missing.
+
+--- cres-compiler/interp/src/compiler/interp/ByteRuntime.cres
+<<<<
+            if ((from != Tag::U64 || v >= 0) && VmExec::fits(v, to)) {
+====
+            if (VmExec::fits(v, to)) {
+>>>>

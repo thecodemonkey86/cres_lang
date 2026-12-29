@@ -269,6 +269,9 @@ Die Testprogramme liegen in `conformance/ch04_types/`. Die Syntax prüft `cres-g
 | R-4.12, R-4.17 gemeinsamer Typ, Vergleich mit NaN | `a02_conversions.cres`; Laufzeit `l55_nan_compared_with_other_types.cres` | `n07_no_common_type.cres` |
 | R-4.12, R-4.13 `i32` und `ui32` mit `f32` (24.12.2026) | Laufzeit `l53_int_with_f32_uses_f64.cres` | – |
 | R-4.13, R-4.14 Arithmetik | Laufzeit `l61_product_overflow_names_number.cres` | `n08_unsigned_negation.cres` |
+| R-4.12, R-4.13, R-4.14 Arithmetik bis an die Grenzen jedes Ganzzahltyps (29.12.2026) | Laufzeit `l75_integer_operations_at_limits.cres`; Kapitel 12, Laufzeit `l52_operations_beyond_every_limit.cres` | – |
+| R-4.4, R-4.5, R-4.8, R-4.9, R-4.10 `cast` bis an die Grenzen jedes Typs (29.12.2026) | Laufzeit `l76_cast_at_limits.cres`; Kapitel 12, Laufzeit `l53_cast_beyond_every_limit.cres` | – |
+| R-4.16 `<<` und `>>` an den Grenzen jedes Ganzzahltyps (29.12.2026) | Laufzeit `l77_shifts_at_limits.cres`; Kapitel 12, Laufzeit `l71_shift_width_outside_every_type.cres` | – |
 | R-4.19, R-4.20 string | `a03_string.cres` | `n09_assign_to_string_index.cres`, `n10_string_plus_number.cres` |
 | R-4.23, R-4.24 as, Gleichheit | `a04_classes.cres`; Laufzeit `l51_downcast_type_arguments.cres`, `l52_equality_with_other_type.cres`; Kapitel 5: `a10_downcast_borrows.cres`, Laufzeit `l56_shared_downcast_locked.cres`, `l57_downcast_keeps_owner.cres` | `n11_as_unrelated_type.cres`, `n12_equality_without_equatable.cres`, `n73_as_shared_target_from_owner.cres` bis `n75_as_weak_target.cres`; Kapitel 5: `n111_shared_downcast_to_variable.cres`, `n116_downcast_to_variable.cres` bis `n125_downcast_element_in_vector.cres`, einer Auswahl `n450_downcast_of_choice_with_own_side.cres` bis `n462_downcast_of_choice_with_own_side_before_fallback.cres` |
 | R-4.25 – R-4.28 Enums | `a05_enums.cres` | `n13_duplicate_enum_value.cres`, `n14_compare_data_carrying_enum.cres`, `n110_duplicate_enum_data_name.cres` |

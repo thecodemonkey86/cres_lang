@@ -269,6 +269,9 @@ The test programs are in `conformance/ch04_types/`. `cres-grammar/tools/run_test
 | R-4.12, R-4.17 common type, comparison with NaN | `a02_conversions.cres`; runtime `l55_nan_compared_with_other_types.cres` | `n07_no_common_type.cres` |
 | R-4.12, R-4.13 `i32` and `ui32` with `f32` (24.12.2026) | runtime `l53_int_with_f32_uses_f64.cres` | – |
 | R-4.13, R-4.14 Arithmetic | runtime `l61_product_overflow_names_number.cres` | `n08_unsigned_negation.cres` |
+| R-4.12, R-4.13, R-4.14 Arithmetic up to the limits of every integer type (29.12.2026) | runtime `l75_integer_operations_at_limits.cres`; Chapter 12, runtime `l52_operations_beyond_every_limit.cres` | – |
+| R-4.4, R-4.5, R-4.8, R-4.9, R-4.10 `cast` up to the limits of every type (29.12.2026) | runtime `l76_cast_at_limits.cres`; Chapter 12, runtime `l53_cast_beyond_every_limit.cres` | – |
+| R-4.16 `<<` and `>>` at the limits of every integer type (29.12.2026) | runtime `l77_shifts_at_limits.cres`; Chapter 12, runtime `l71_shift_width_outside_every_type.cres` | – |
 | R-4.19, R-4.20 string | `a03_string.cres` | `n09_assign_to_string_index.cres`, `n10_string_plus_number.cres` |
 | R-4.23, R-4.24 as, equality | `a04_classes.cres`; runtime `l51_downcast_type_arguments.cres`, `l52_equality_with_other_type.cres`; Chapter 5: `a10_downcast_borrows.cres`, runtime `l56_shared_downcast_locked.cres`, `l57_downcast_keeps_owner.cres` | `n11_as_unrelated_type.cres`, `n12_equality_without_equatable.cres`, `n73_as_shared_target_from_owner.cres` to `n75_as_weak_target.cres`; Chapter 5: `n111_shared_downcast_to_variable.cres`, `n116_downcast_to_variable.cres` to `n125_downcast_element_in_vector.cres`, of a choice `n450_downcast_of_choice_with_own_side.cres` to `n462_downcast_of_choice_with_own_side_before_fallback.cres` |
 | R-4.25 – R-4.28 Enums | `a05_enums.cres` | `n13_duplicate_enum_value.cres`, `n14_compare_data_carrying_enum.cres`, `n110_duplicate_enum_data_name.cres` |

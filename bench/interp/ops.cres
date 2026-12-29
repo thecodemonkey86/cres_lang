@@ -1,0 +1,153 @@
+// Einzelne Vorgänge in cresi (M67), je Schleife nur einer. Zeile: Name, Tab, Nanosekunden
+// je Durchlauf (die Schleife selbst eingeschlossen). Gemessen von bench/interp.py.
+using cres.collections.Map;
+using cres.env.ElapsedTimer;
+using cres.hash.Sha256;
+using cres.text.StringBuilder;
+
+class Point {
+public:
+    i64 a;
+    i64 b;
+    constructor(i64 a, i64 b) { this.a = a; this.b = b; }
+}
+
+class Empty {
+public:
+    constructor() { }
+}
+
+class Base {
+public:
+    i64 a;
+    constructor(i64 a) { this.a = a; }
+}
+
+class Derived : Base {
+public:
+    string name;
+    constructor(i64 a, string name) : base(a) { this.name = name; }
+}
+
+class Ops {
+public:
+    static i64 next(i64 x) { return x + 1; }
+
+    static void report(string name, i64 millis, i64 count) {
+        print(name + "\t" + (millis * 1000000 / count).toString());
+    }
+
+    static i64 numbers(i64 n) {
+        i64 a = 0;
+        ui64 b = 0;
+        ui32 c = 0;
+        ui64 q = 3000000000;
+        f64 f = 0.0;
+        byte y = cast<byte>(cast<ui8>(9));
+        ui8 u = 0;
+        i64 w = 70000;
+        i32 z = 0;
+        ui32 e = 0;
+        ElapsedTimer t = new ElapsedTimer();
+        for (i64 i = 0; i < n * 10; i++) { a = a + 3; }
+        Ops::report("add_i64", t.restart(), n * 10);
+        for (i64 i = 0; i < n * 4; i++) { b = b + 3; }
+        Ops::report("add_ui64", t.restart(), n * 4);
+        for (i64 i = 0; i < n * 4; i++) { c = c + 3; }
+        Ops::report("add_ui32", t.restart(), n * 4);
+        for (i64 i = 0; i < n * 10; i++) { q = q ^ b; }
+        Ops::report("xor_ui64", t.restart(), n * 10);
+        for (i64 i = 0; i < n * 10; i++) { f = f + 0.5; }
+        Ops::report("add_f64", t.restart(), n * 10);
+        for (i64 i = 0; i < n * 4; i++) { z = cast<i32>(w); }
+        Ops::report("cast_i64_i32", t.restart(), n * 4);
+        for (i64 i = 0; i < n * 4; i++) { u = cast<ui8>(y); }
+        Ops::report("cast_byte_ui8", t.restart(), n * 4);
+        for (i64 i = 0; i < n * 10; i++) { e = cast<ui32>(u); }
+        Ops::report("cast_ui8_ui32", t.restart(), n * 10);
+        return a + cast<i64>(b) + cast<i64>(c) + cast<i64>(q) + cast<i64>(e) + cast<i64>(z) + cast<i64>(f);
+    }
+
+    static i64 objects(i64 n) {
+        i64 s = 0;
+        ElapsedTimer t = new ElapsedTimer();
+        for (i64 i = 0; i < n * 5; i++) { s = Ops::next(s); }
+        Ops::report("call_static", t.restart(), n * 5);
+        Point q = new Point(1, 2);
+        t.start();
+        for (i64 i = 0; i < n * 5; i++) { s += q.a; }
+        Ops::report("field_read", t.restart(), n * 5);
+        for (i64 i = 0; i < n * 5; i++) { q.a = i; }
+        Ops::report("field_write", t.restart(), n * 5);
+        for (i64 i = 0; i < n; i++) { Empty e = new Empty(); }
+        Ops::report("new_empty", t.restart(), n);
+        for (i64 i = 0; i < n; i++) { Point e = new Point(i, i); }
+        Ops::report("new_two_fields", t.restart(), n);
+        for (i64 i = 0; i < n; i++) { Derived e = new Derived(i, "x"); }
+        Ops::report("new_derived", t.restart(), n);
+        return s;
+    }
+
+    static i64 collections(i64 n) {
+        i64 s = 0;
+        i64[] v = [];
+        ElapsedTimer t = new ElapsedTimer();
+        for (i64 i = 0; i < n * 2; i++) { v.push(i); }
+        Ops::report("push_i64", t.restart(), n * 2);
+        for (i64 i = 0; i < v.length; i++) { s += v[i]; }
+        Ops::report("index_read", t.restart(), n * 2);
+        for (i64 i = 0; i < v.length; i++) { v[i] = i + 5000; }
+        Ops::report("index_write", t.restart(), n * 2);
+        for (i64 x : v) { s += x; }
+        Ops::report("for_each", t.restart(), n * 2);
+        byte[] b = [];
+        for (i64 i = 0; i < n; i++) { b.push(cast<byte>(cast<ui8>(7))); }
+        t.start();
+        ui32 h = 1;
+        for (i64 i = 0; i < b.length; i++) { h = h ^ cast<ui32>(cast<ui8>(b[i])); }
+        Ops::report("byte_read_cast", t.restart(), n);
+        (i64, i64)[] tv = [];
+        for (i64 i = 0; i < n; i++) { tv.push((i, i)); }
+        Ops::report("push_tuple", t.restart(), n);
+        return s + cast<i64>(h) + tv.length;
+    }
+
+    static i64 builtins(i64 n) {
+        i64 s = 0;
+        Map<i64, i64> m = new Map<i64, i64>();
+        ElapsedTimer t = new ElapsedTimer();
+        for (i64 i = 0; i < n; i++) { m.put(i, i); }
+        Ops::report("map_put", t.restart(), n);
+        for (i64 i = 0; i < n; i++) { s += m.get(i) ?? 0; }
+        Ops::report("map_get", t.restart(), n);
+        StringBuilder sb = new StringBuilder();
+        t.start();
+        for (i64 i = 0; i < n; i++) { sb.append("ab"); }
+        Ops::report("builder_append", t.restart(), n);
+        string text = sb.toString();
+        t.start();
+        for (i64 i = 0; i < n; i++) { if (text[i] == 'a') { s++; } }
+        Ops::report("char_at", t.restart(), n);
+        return s;
+    }
+
+    static i64 hashing(i64 bytes) {
+        byte[] b = [];
+        for (i64 i = 0; i < bytes; i++) { b.push(cast<byte>(cast<ui8>(i % 251))); }
+        ElapsedTimer t = new ElapsedTimer();
+        string h = Sha256::hex(b[0..b.length]);
+        Ops::report("sha256_byte", t.restart(), bytes);
+        return h.length;
+    }
+}
+
+i32 main(string[] args) {
+    i64 n = 50000;
+    i64 s = Ops::numbers(n);
+    s += Ops::objects(n);
+    s += Ops::collections(n);
+    s += Ops::builtins(n);
+    s += Ops::hashing(4096);
+    print("sum\t" + s.toString());
+    return 0;
+}

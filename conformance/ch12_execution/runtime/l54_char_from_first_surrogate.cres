@@ -1,0 +1,11 @@
+// Konformitätstest Kapitel 12 – Laufzeit.
+// Regel: R-12.5, R-4.4
+// Erwartet: Ausgabe "55295"; Exit-Code 2; Fehlerausgabe enthält "CastError: 55296 is not a Unicode character"
+// Der Nachbar auf der gültigen Seite geht, dieser Wert ist in beiden Modi ein Programmfehler (M67).
+i32 main(string[] args) {
+    i32[] v = [55295, 55296];
+    for (i32 x : v) {
+        print(cast<i32>(cast<char>(x)).toString());
+    }
+    return 0;
+}
