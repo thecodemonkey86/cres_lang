@@ -449,6 +449,9 @@ ONE = "// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Text).
 UNREACHABLE = 'class Early { static i32 f() { return 1; print("x"); } } // WARNUNG\n'
 ONE_WARNING = "// Erwartet: genau eine Warnung, in der mit WARNUNG markierten Zeile (Text).\n"
 SEVERAL_WARNINGS = "// Erwartet: je eine Warnung an den markierten Zeilen\n"
+ANNOUNCED = "genau eine Warnung, in der mit WARNUNG markierten Zeile (Text)."
+PER_MODE = "// Erwartet (debug): {}\n// Erwartet (release): {}\n"
+ONLY_RUNS = "stands only in the header of a runtime test"
 
 
 # tests of one mode: the program is another one in release mode, or does not build there
@@ -518,6 +521,17 @@ def check_test_headers(programs, work):
                                                       "'Erwartet' of an accepted test with WARNUNG begins with"),
         "accepted/a08_warning_in_other_words.cres": (accept + "// Erwartet: eine Warnung\n" + UNREACHABLE + BODY,
                                                      "'Erwartet' of an accepted test that names a warning begins with"),
+        # R-14.3: modes, arguments, input and limit describe a run
+        "accepted/a14_warning_per_mode.cres": (accept + PER_MODE.format(ANNOUNCED, ANNOUNCED) + BODY, f"'Erwartet (debug)' {ONLY_RUNS}"),
+        "accepted/a15_marked_warning_per_mode.cres": (accept + PER_MODE.format(ANNOUNCED, ANNOUNCED) + UNREACHABLE + BODY,
+                                                      f"'Erwartet (debug)' {ONLY_RUNS}"),
+        "accepted/a16_warning_in_release_only.cres": (accept + PER_MODE.format("keine Fehler", ANNOUNCED) + BODY,
+                                                      f"'Erwartet (debug)' {ONLY_RUNS}"),
+        "accepted/a17_limit.cres": (accept + "// Höchstdauer: 1 s\n" + BODY, f"'Höchstdauer' {ONLY_RUNS}"),
+        "accepted/a18_arguments.cres": (accept + "// Argumente: eins\n" + BODY, f"'Argumente' {ONLY_RUNS}"),
+        "rejected/n09_expectation_per_mode.cres": (mismatch + ONE + ONE.replace("Erwartet:", "Erwartet (release):") + WRONG,
+                                                   f"'Erwartet (release)' {ONLY_RUNS}"),
+        "rejected/n10_input.cres": (mismatch + ONE + '// Eingabe: "x"\n' + WRONG, f"'Eingabe' {ONLY_RUNS}"),
         # R-14.5: a build error stands alone, wherever it stands
         "runtime/l14_build_error_first.cres": (good.replace('Ausgabe "x"', "Fehler beim Bauen") + BODY, alone),
         "runtime/l15_build_error_last.cres": (good.replace("Exit-Code 0", "Fehler beim Bauen") + BODY, alone),

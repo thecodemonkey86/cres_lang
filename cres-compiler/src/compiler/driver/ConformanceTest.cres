@@ -714,6 +714,10 @@ private:
                 throw new Malformed("The header has '" + key + "' twice");
             }
             seen.push(key);
+            // R-14.3: Die übrigen Schlüssel beschreiben einen Lauf; das Urteil über andere Tests gilt in beiden Modi
+            if (u.kind != "runtime" && key != "Regel" && key != "Erwartet") {
+                throw new Malformed("'" + key + "' stands only in the header of a runtime test");
+            }
             if (u.kind == "rejected") {
                 if (key == "Regel") {
                     h.rule = firstRule(value);

@@ -151,6 +151,10 @@ fn read_header(u: &Unit) -> Result<Header, String> {
             return Err(format!("The header has '{key}' twice"));
         }
         seen.push(key);
+        // R-14.3: Die übrigen Schlüssel beschreiben einen Lauf; das Urteil über andere Tests gilt in beiden Modi
+        if u.kind != "runtime" && key != "Regel" && key != "Erwartet" {
+            return Err(format!("'{key}' stands only in the header of a runtime test"));
+        }
         match key {
             "Regel" if u.kind == "rejected" => {
                 h.rule = first_rule(value).ok_or("'Regel' of a rejected test begins with the rule of the expected error, such as R-4.7")?;

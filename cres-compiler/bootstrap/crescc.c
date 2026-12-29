@@ -357187,6 +357187,11 @@ static RStr* Sd280g39_68;
 static RStr* Sd280g39_69;
 static RStr* Sd280g39_70;
 static RStr* Sd280g39_71;
+static RStr* Sd280g39_72;
+static RStr* Sd280g39_73;
+static RStr* Sd280g39_74;
+static RStr* Sd280g39_75;
+static RStr* Sd280g39_76;
 int cres__M_280_46(rv* ret, rv self, rv* args) {
     int st = ST_OK;
     rv t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24;
@@ -357198,7 +357203,7 @@ int cres__M_280_46(rv* ret, rv self, rv* args) {
     rv A5[2];
     rv A6[1];
     rv V[14];
-    int64_t M[72];
+    int64_t M[74];
     int B[5];
     rv* P[2];
     int64_t x0 = 0, x1 = 0, x2 = 0, x3 = 0;
@@ -357615,132 +357620,46 @@ int cres__M_280_46(rv* ret, rv self, rv* args) {
     L60:;
     if (st) goto X37;
     M[25] = rt_tmark();
-    t5 = rv_view(V[0]);
-    t6 = rv_view(rv_o(t5)->slots[2]);
-    t7 = rt_lit(&Sd280g39_27, "rejected", 8);
-    st = rt_equal(&B[0], t6, t7);
+    t7 = rv_view(V[0]);
+    t8 = rv_view(rv_o(t7)->slots[2]);
+    t9 = rt_lit(&Sd280g39_27, "runtime", 7);
+    st = rt_equal(&B[0], t8, t9);
     if (st) goto L61;
-    t4 = rv_bool(B[0]);
-    B[1] = rv_truthy(t4);
+    t6 = rv_bool(!B[0]);
+    t5 = rv_bool(rv_truthy(t6));
+    if (rv_truthy(t5)) {
+    t11 = rv_view(V[8]);
+    t12 = rt_lit(&Sd280g39_28, "Regel", 5);
+    st = rt_equal(&B[1], t11, t12);
+    if (st) goto L61;
+    t10 = rv_bool(!B[1]);
+    t5 = rv_bool(rv_truthy(t10));
+    }
+    t4 = rv_bool(rv_truthy(t5));
+    if (rv_truthy(t4)) {
+    t14 = rv_view(V[8]);
+    t15 = rt_lit(&Sd280g39_29, "Erwartet", 8);
+    st = rt_equal(&B[2], t14, t15);
+    if (st) goto L61;
+    t13 = rv_bool(!B[2]);
+    t4 = rv_bool(rv_truthy(t13));
+    }
+    B[3] = rv_truthy(t4);
     L61:;
     if (st) goto X37;
-    if (B[1]) {
+    if (B[3]) {
     M[26] = rt_tmark();
-    t9 = rv_view(V[8]);
-    t10 = rt_lit(&Sd280g39_28, "Regel", 5);
-    st = rt_equal(&B[2], t9, t10);
+    t18 = rt_lit(&Sd280g39_30, "'", 1);
+    t19 = rv_view(V[8]);
+    t20 = rt_lit(&Sd280g39_31, "' stands only in the header of a runtime test", 45);
+    st = rt_str_concat(&t17, 3, (rv[]){t18, t19, t20});
     if (st) goto L64;
-    t8 = rv_bool(B[2]);
-    B[3] = rv_truthy(t8);
-    L64:;
-    if (st) goto X63;
-    if (B[3]) {
-    M[27] = rt_tmark();
-    t12 = rv_view(V[10]);
-    (A1)[0] = t12;
-    st = cres__M_280_42(&t11, rv_null(), A1);
-    L68:;
-    if (st) goto L67;
-    t13 = rv_view(V[2]);
-    P[0] = &rv_o(t13)->slots[0];
-    t14 = *P[0]; *P[0] = t11;
-    st = rt_drop(t14);
-    if (st) goto L67;
-    L67:;
-    if (st) goto X66;
-    st = rn_len(&n2, rv_o(V[2])->slots[0], 0);
-    if (st) goto X66;
-    if (((n2 == ((int64_t)0ULL)))) {
-    M[28] = rt_tmark();
-    t12 = rt_lit(&Sd280g39_29, "'Regel' of a rejected test begins with the rule of the expected error, such as R-4.7", 84);
-    (A1)[0] = t12;
-    { RObj* o_ = rt_obj_new(&cres__CL_277, NULL, 0); st = cres__K_277_1(o_, A1); if (st) rt_obj_fail(o_); else t11 = rv_obj(o_, F_OWN); }
-    if (st) goto L71;
-    st = rt_throw(t11); goto L71;
-    L71:;
-    if (st) goto X70;
-    X70:;
-    if (st) goto X69;
-    X69:;
-    } else {
-    }
-    if (st) goto X66;
-    X66:;
-    if (st) goto X65;
-    X65:;
-    } else {
-    M[29] = rt_tmark();
-    t9 = rv_view(V[8]);
-    t10 = rt_lit(&Sd280g39_30, "Erwartet", 8);
-    st = rt_equal(&B[2], t9, t10);
-    if (st) goto L72;
-    t8 = rv_bool(B[2]);
-    B[3] = rv_truthy(t8);
-    L72:;
-    if (st) goto X63;
-    if (B[3]) {
-    M[30] = rt_tmark();
-    t12 = rv_view(V[10]);
-    t13 = rt_lit(&Sd280g39_31, "je ein Fehler", 13);
-    (A1)[0] = t13;
-    st = rt_bm(&t11, t12, BM_startsWith, 1, A1);
-    if (st) goto L75;
-    t14 = rv_view(V[2]);
-    t15 = rn_box(FI(rv_o(t14), 0), RT_BOOL);
-    P[0] = &t15;
-    t16 = *P[0]; *P[0] = t11;
-    FI(rv_o(t14), 0) = RN((*P[0]), RT_BOOL);
-    L75:;
-    if (st) goto X74;
-    M[31] = rt_tmark();
-    t12 = rv_view(V[10]);
-    t13 = rt_lit(&Sd280g39_32, "Syntaxfehler", 12);
-    (A1)[0] = t13;
-    st = rt_bm(&t11, t12, BM_contains, 1, A1);
-    if (st) goto L76;
-    t14 = rv_view(V[2]);
-    t15 = rn_box(FI(rv_o(t14), 2), RT_BOOL);
-    P[0] = &t15;
-    t16 = *P[0]; *P[0] = t11;
-    FI(rv_o(t14), 2) = RN((*P[0]), RT_BOOL);
-    L76:;
-    if (st) goto X74;
-    M[32] = rt_tmark();
-    t12 = rn_box((!FI(rv_o(V[2]), 0)), RT_BOOL);
-    t11 = rv_bool(rv_truthy(t12));
-    if (rv_truthy(t11)) {
-    t15 = rv_view(V[10]);
-    t16 = rt_lit(&Sd280g39_33, "genau ein Fehler", 16);
-    (A1)[0] = t16;
-    st = rt_bm(&t14, t15, BM_startsWith, 1, A1);
-    if (st) goto L77;
-    t13 = rv_bool(!rv_truthy(t14));
-    t11 = rv_bool(rv_truthy(t13));
-    }
-    B[4] = rv_truthy(t11);
-    L77:;
-    if (st) goto X74;
-    if (B[4]) {
-    M[33] = rt_tmark();
-    t18 = rt_lit(&Sd280g39_34, "'Erwartet' of a rejected test begins with 'genau ein Fehler' or 'je ein Fehler'", 79);
-    (A2)[0] = t18;
-    { RObj* o_ = rt_obj_new(&cres__CL_277, NULL, 0); st = cres__K_277_1(o_, A2); if (st) rt_obj_fail(o_); else t17 = rv_obj(o_, F_OWN); }
-    if (st) goto L80;
-    st = rt_throw(t17); goto L80;
-    L80:;
-    if (st) goto X79;
-    X79:;
-    if (st) goto X78;
-    X78:;
-    } else {
-    }
-    if (st) goto X74;
-    X74:;
-    if (st) goto X73;
-    X73:;
-    } else {
-    }
-    }
+    t17 = rt_temp(t17);
+    (A1)[0] = t17;
+    { RObj* o_ = rt_obj_new(&cres__CL_277, NULL, 0); st = cres__K_277_1(o_, A1); if (st) rt_obj_fail(o_); else t16 = rv_obj(o_, F_OWN); }
+    if (st) goto L64;
+    st = rt_throw(t16); goto L64;
+    L64: st = rt_trelease(M[26], st);
     if (st) goto X63;
     X63:;
     if (st) goto X62;
@@ -357748,49 +357667,183 @@ int cres__M_280_46(rv* ret, rv self, rv* args) {
     } else {
     }
     if (st) goto X37;
+    M[27] = rt_tmark();
+    t5 = rv_view(V[0]);
+    t6 = rv_view(rv_o(t5)->slots[2]);
+    t7 = rt_lit(&Sd280g39_32, "rejected", 8);
+    st = rt_equal(&B[0], t6, t7);
+    if (st) goto L65;
+    t4 = rv_bool(B[0]);
+    B[1] = rv_truthy(t4);
+    L65:;
+    if (st) goto X37;
+    if (B[1]) {
+    M[28] = rt_tmark();
+    t9 = rv_view(V[8]);
+    t10 = rt_lit(&Sd280g39_33, "Regel", 5);
+    st = rt_equal(&B[2], t9, t10);
+    if (st) goto L68;
+    t8 = rv_bool(B[2]);
+    B[3] = rv_truthy(t8);
+    L68:;
+    if (st) goto X67;
+    if (B[3]) {
+    M[29] = rt_tmark();
+    t12 = rv_view(V[10]);
+    (A1)[0] = t12;
+    st = cres__M_280_42(&t11, rv_null(), A1);
+    L72:;
+    if (st) goto L71;
+    t13 = rv_view(V[2]);
+    P[0] = &rv_o(t13)->slots[0];
+    t14 = *P[0]; *P[0] = t11;
+    st = rt_drop(t14);
+    if (st) goto L71;
+    L71:;
+    if (st) goto X70;
+    st = rn_len(&n2, rv_o(V[2])->slots[0], 0);
+    if (st) goto X70;
+    if (((n2 == ((int64_t)0ULL)))) {
+    M[30] = rt_tmark();
+    t12 = rt_lit(&Sd280g39_34, "'Regel' of a rejected test begins with the rule of the expected error, such as R-4.7", 84);
+    (A1)[0] = t12;
+    { RObj* o_ = rt_obj_new(&cres__CL_277, NULL, 0); st = cres__K_277_1(o_, A1); if (st) rt_obj_fail(o_); else t11 = rv_obj(o_, F_OWN); }
+    if (st) goto L75;
+    st = rt_throw(t11); goto L75;
+    L75:;
+    if (st) goto X74;
+    X74:;
+    if (st) goto X73;
+    X73:;
+    } else {
+    }
+    if (st) goto X70;
+    X70:;
+    if (st) goto X69;
+    X69:;
+    } else {
+    M[31] = rt_tmark();
+    t9 = rv_view(V[8]);
+    t10 = rt_lit(&Sd280g39_35, "Erwartet", 8);
+    st = rt_equal(&B[2], t9, t10);
+    if (st) goto L76;
+    t8 = rv_bool(B[2]);
+    B[3] = rv_truthy(t8);
+    L76:;
+    if (st) goto X67;
+    if (B[3]) {
+    M[32] = rt_tmark();
+    t12 = rv_view(V[10]);
+    t13 = rt_lit(&Sd280g39_36, "je ein Fehler", 13);
+    (A1)[0] = t13;
+    st = rt_bm(&t11, t12, BM_startsWith, 1, A1);
+    if (st) goto L79;
+    t14 = rv_view(V[2]);
+    t15 = rn_box(FI(rv_o(t14), 0), RT_BOOL);
+    P[0] = &t15;
+    t16 = *P[0]; *P[0] = t11;
+    FI(rv_o(t14), 0) = RN((*P[0]), RT_BOOL);
+    L79:;
+    if (st) goto X78;
+    M[33] = rt_tmark();
+    t12 = rv_view(V[10]);
+    t13 = rt_lit(&Sd280g39_37, "Syntaxfehler", 12);
+    (A1)[0] = t13;
+    st = rt_bm(&t11, t12, BM_contains, 1, A1);
+    if (st) goto L80;
+    t14 = rv_view(V[2]);
+    t15 = rn_box(FI(rv_o(t14), 2), RT_BOOL);
+    P[0] = &t15;
+    t16 = *P[0]; *P[0] = t11;
+    FI(rv_o(t14), 2) = RN((*P[0]), RT_BOOL);
+    L80:;
+    if (st) goto X78;
     M[34] = rt_tmark();
+    t12 = rn_box((!FI(rv_o(V[2]), 0)), RT_BOOL);
+    t11 = rv_bool(rv_truthy(t12));
+    if (rv_truthy(t11)) {
+    t15 = rv_view(V[10]);
+    t16 = rt_lit(&Sd280g39_38, "genau ein Fehler", 16);
+    (A1)[0] = t16;
+    st = rt_bm(&t14, t15, BM_startsWith, 1, A1);
+    if (st) goto L81;
+    t13 = rv_bool(!rv_truthy(t14));
+    t11 = rv_bool(rv_truthy(t13));
+    }
+    B[4] = rv_truthy(t11);
+    L81:;
+    if (st) goto X78;
+    if (B[4]) {
+    M[35] = rt_tmark();
+    t18 = rt_lit(&Sd280g39_39, "'Erwartet' of a rejected test begins with 'genau ein Fehler' or 'je ein Fehler'", 79);
+    (A2)[0] = t18;
+    { RObj* o_ = rt_obj_new(&cres__CL_277, NULL, 0); st = cres__K_277_1(o_, A2); if (st) rt_obj_fail(o_); else t17 = rv_obj(o_, F_OWN); }
+    if (st) goto L84;
+    st = rt_throw(t17); goto L84;
+    L84:;
+    if (st) goto X83;
+    X83:;
+    if (st) goto X82;
+    X82:;
+    } else {
+    }
+    if (st) goto X78;
+    X78:;
+    if (st) goto X77;
+    X77:;
+    } else {
+    }
+    }
+    if (st) goto X67;
+    X67:;
+    if (st) goto X66;
+    X66:;
+    } else {
+    }
+    if (st) goto X37;
+    M[36] = rt_tmark();
     t6 = rv_view(V[0]);
     t7 = rv_view(rv_o(t6)->slots[2]);
-    t8 = rt_lit(&Sd280g39_35, "accepted", 8);
+    t8 = rt_lit(&Sd280g39_40, "accepted", 8);
     st = rt_equal(&B[0], t7, t8);
-    if (st) goto L81;
+    if (st) goto L85;
     t5 = rv_bool(B[0]);
     t4 = rv_bool(rv_truthy(t5));
     if (rv_truthy(t4)) {
     t10 = rv_view(V[8]);
-    t11 = rt_lit(&Sd280g39_36, "Erwartet", 8);
+    t11 = rt_lit(&Sd280g39_41, "Erwartet", 8);
     st = rt_equal(&B[1], t10, t11);
-    if (st) goto L81;
+    if (st) goto L85;
     t9 = rv_bool(B[1]);
     t4 = rv_bool(rv_truthy(t9));
     }
     B[2] = rv_truthy(t4);
-    L81:;
+    L85:;
     if (st) goto X37;
     if (B[2]) {
-    M[35] = rt_tmark();
+    M[37] = rt_tmark();
     t13 = rv_view(V[10]);
-    t14 = rt_lit(&Sd280g39_37, "je eine Warnung", 15);
+    t14 = rt_lit(&Sd280g39_42, "je eine Warnung", 15);
     (A1)[0] = t14;
     st = rt_bm(&t12, t13, BM_startsWith, 1, A1);
-    if (st) goto L84;
+    if (st) goto L88;
     t15 = rv_view(V[2]);
     t16 = rn_box(FI(rv_o(t15), 0), RT_BOOL);
     P[0] = &t16;
     t17 = *P[0]; *P[0] = t12;
     FI(rv_o(t15), 0) = RN((*P[0]), RT_BOOL);
-    L84:;
-    if (st) goto X83;
-    M[36] = rt_tmark();
+    L88:;
+    if (st) goto X87;
+    M[38] = rt_tmark();
     t13 = rv_view(V[2]);
     t14 = rn_box(FI(rv_o(t13), 0), RT_BOOL);
     t12 = rv_bool(rv_truthy(t14));
     if (!rv_truthy(t12)) {
     t16 = rv_view(V[10]);
-    t17 = rt_lit(&Sd280g39_38, "genau eine Warnung", 18);
+    t17 = rt_lit(&Sd280g39_43, "genau eine Warnung", 18);
     (A1)[0] = t17;
     st = rt_bm(&t15, t16, BM_startsWith, 1, A1);
-    if (st) goto L85;
+    if (st) goto L89;
     t12 = rv_bool(rv_truthy(t15));
     }
     t18 = rv_view(V[2]);
@@ -357798,115 +357851,115 @@ int cres__M_280_46(rv* ret, rv self, rv* args) {
     P[0] = &t19;
     t20 = *P[0]; *P[0] = t12;
     FI(rv_o(t18), 1) = RN((*P[0]), RT_BOOL);
-    L85:;
-    if (st) goto X83;
-    M[37] = rt_tmark();
+    L89:;
+    if (st) goto X87;
+    M[39] = rt_tmark();
     t13 = rn_box((!FI(rv_o(V[2]), 1)), RT_BOOL);
     t12 = rv_bool(rv_truthy(t13));
     if (rv_truthy(t12)) {
     t15 = rv_view(V[10]);
-    t16 = rt_lit(&Sd280g39_39, "Warnung", 7);
+    t16 = rt_lit(&Sd280g39_44, "Warnung", 7);
     (A1)[0] = t16;
     st = rt_bm(&t14, t15, BM_contains, 1, A1);
-    if (st) goto L86;
+    if (st) goto L90;
     t12 = rv_bool(rv_truthy(t14));
     }
     B[3] = rv_truthy(t12);
-    L86:;
-    if (st) goto X83;
+    L90:;
+    if (st) goto X87;
     if (B[3]) {
-    M[38] = rt_tmark();
-    t18 = rt_lit(&Sd280g39_40, "'Erwartet' of an accepted test that names a warning begins with 'genau eine Warnung' or 'je eine Warnung'", 105);
+    M[40] = rt_tmark();
+    t18 = rt_lit(&Sd280g39_45, "'Erwartet' of an accepted test that names a warning begins with 'genau eine Warnung' or 'je eine Warnung'", 105);
     (A2)[0] = t18;
     { RObj* o_ = rt_obj_new(&cres__CL_277, NULL, 0); st = cres__K_277_1(o_, A2); if (st) rt_obj_fail(o_); else t17 = rv_obj(o_, F_OWN); }
-    if (st) goto L89;
-    st = rt_throw(t17); goto L89;
-    L89:;
-    if (st) goto X88;
-    X88:;
-    if (st) goto X87;
-    X87:;
-    } else {
-    }
-    if (st) goto X83;
-    X83:;
-    if (st) goto X82;
-    X82:;
-    } else {
-    }
-    if (st) goto X37;
-    M[39] = rt_tmark();
-    t5 = rv_view(V[0]);
-    t6 = rv_view(rv_o(t5)->slots[2]);
-    t7 = rt_lit(&Sd280g39_41, "runtime", 7);
-    st = rt_equal(&B[0], t6, t7);
-    if (st) goto L90;
-    t4 = rv_bool(!B[0]);
-    B[1] = rv_truthy(t4);
-    L90:;
-    if (st) goto X37;
-    if (B[1]) {
-    st = ST_CONT; goto X92;
+    if (st) goto L93;
+    st = rt_throw(t17); goto L93;
+    L93:;
+    if (st) goto X92;
     X92:;
     if (st) goto X91;
     X91:;
     } else {
     }
+    if (st) goto X87;
+    X87:;
+    if (st) goto X86;
+    X86:;
+    } else {
+    }
     if (st) goto X37;
-    M[40] = rt_tmark();
+    M[41] = rt_tmark();
+    t5 = rv_view(V[0]);
+    t6 = rv_view(rv_o(t5)->slots[2]);
+    t7 = rt_lit(&Sd280g39_46, "runtime", 7);
+    st = rt_equal(&B[0], t6, t7);
+    if (st) goto L94;
+    t4 = rv_bool(!B[0]);
+    B[1] = rv_truthy(t4);
+    L94:;
+    if (st) goto X37;
+    if (B[1]) {
+    st = ST_CONT; goto X96;
+    X96:;
+    if (st) goto X95;
+    X95:;
+    } else {
+    }
+    if (st) goto X37;
+    M[42] = rt_tmark();
     t5 = rv_view(V[8]);
-    t6 = rt_lit(&Sd280g39_42, "Erwartet", 8);
+    t6 = rt_lit(&Sd280g39_47, "Erwartet", 8);
     (A1)[0] = t6;
     st = rt_bm(&t4, t5, BM_startsWith, 1, A1);
-    if (st) goto L93;
+    if (st) goto L97;
     B[0] = rv_truthy(t4);
-    L93:;
+    L97:;
     if (st) goto X37;
     if (B[0]) {
-    M[41] = rt_tmark();
+    M[43] = rt_tmark();
     x0 = ((int64_t)0ULL);
-    L98:;
-    if (!((x0 < ((int64_t)2ULL)))) goto L99;
-    M[42] = rt_tmark();
+    L102:;
+    if (!((x0 < ((int64_t)2ULL)))) goto L103;
+    M[44] = rt_tmark();
     t8 = rv_view(V[8]);
     if (((x0 == ((int64_t)0ULL)))) {
-    t10 = rt_lit(&Sd280g39_43, "Erwartet (release)", 18);
+    t10 = rt_lit(&Sd280g39_48, "Erwartet (release)", 18);
     t9 = t10;
     } else {
-    t11 = rt_lit(&Sd280g39_44, "Erwartet (debug)", 16);
+    t11 = rt_lit(&Sd280g39_49, "Erwartet (debug)", 16);
     t9 = t11;
     }
     t9 = rt_temp(t9);
     st = rt_equal(&B[1], t8, t9);
-    if (st) goto L102;
+    if (st) goto L106;
     t7 = rv_bool(!B[1]);
     B[2] = rv_truthy(t7);
-    L102: st = rt_trelease(M[42], st);
-    if (st) goto X101;
+    L106: st = rt_trelease(M[44], st);
+    if (st) goto X105;
     if (B[2]) {
     st = rn_index_ref(&P[0], rv_o(V[2])->slots[1], x0);
-    if (st) goto X104;
+    if (st) goto X108;
     if ((FI(rv_o((*P[0])), 0))) {
-    M[43] = rt_tmark();
-    t13 = rt_lit(&Sd280g39_45, "The header has two expectations for the same mode", 49);
+    M[45] = rt_tmark();
+    t13 = rt_lit(&Sd280g39_50, "The header has two expectations for the same mode", 49);
     (A2)[0] = t13;
     { RObj* o_ = rt_obj_new(&cres__CL_277, NULL, 0); st = cres__K_277_1(o_, A2); if (st) rt_obj_fail(o_); else t12 = rv_obj(o_, F_OWN); }
-    if (st) goto L107;
-    st = rt_throw(t12); goto L107;
-    L107:;
-    if (st) goto X106;
-    X106:;
-    if (st) goto X105;
-    X105:;
+    if (st) goto L111;
+    st = rt_throw(t12); goto L111;
+    L111:;
+    if (st) goto X110;
+    X110:;
+    if (st) goto X109;
+    X109:;
     } else {
     }
-    if (st) goto X104;
-    M[44] = rt_tmark();
+    if (st) goto X108;
+    M[46] = rt_tmark();
     t13 = rv_view(V[10]);
     (A2)[0] = t13;
     st = cres__M_280_45(&t12, rv_null(), A2);
-    L109:;
-    if (st) goto L108;
+    L113:;
+    if (st) goto L112;
     t14 = rv_view(V[2]);
     t15 = rv_view(rv_o(t14)->slots[1]);
     t16 = rn_box(x0, RT_I64);
@@ -357914,161 +357967,161 @@ int cres__M_280_46(rv* ret, rv self, rv* args) {
     if (st) goto W8;
     t17 = *P[0]; *P[0] = t12;
     st = rt_drop(t17);
-    if (st) goto L108;
-    L108:;
-    if (st) goto X104;
-    X104:;
-    if (st) goto X103;
-    X103:;
+    if (st) goto L112;
+    L112:;
+    if (st) goto X108;
+    X108:;
+    if (st) goto X107;
+    X107:;
     } else {
     }
-    if (st) goto X101;
-    X101:;
-    if (st) goto X100;
-    X100:;
-    if (st == ST_BRK) { st = ST_OK; goto L99; }
+    if (st) goto X105;
+    X105:;
+    if (st) goto X104;
+    X104:;
+    if (st == ST_BRK) { st = ST_OK; goto L103; }
     if (st == ST_CONT) st = ST_OK;
     if (RT_LD32(&rt_cancel) && !st) st = rt_cancel_point();
-    if (st) goto X97;
+    if (st) goto X101;
     st = rn_incdec_rel(&n2, x0, 1, RT_I64);
-    if (st) goto X97;
+    if (st) goto X101;
     x0 = n2;
-    goto L98;
-    L99:;
-    X97:;
-    if (st) goto L96;
-    L96: st = rt_trelease(M[41], st);
-    if (st) goto X95;
-    X95:;
-    if (st) goto X94;
-    X94:;
-    } else {
-    M[45] = rt_tmark();
-    t5 = rv_view(V[8]);
-    t6 = rt_lit(&Sd280g39_46, "Argumente", 9);
-    st = rt_equal(&B[0], t5, t6);
-    if (st) goto L110;
-    t4 = rv_bool(B[0]);
-    B[1] = rv_truthy(t4);
-    L110:;
-    if (st) goto X37;
-    if (B[1]) {
-    M[46] = rt_tmark();
-    t8 = rv_view(V[10]);
-    (A1)[0] = t8;
-    st = cres__M_280_41(&t7, rv_null(), A1);
-    L114:;
-    if (st) goto L113;
-    t9 = rv_view(V[2]);
-    P[0] = &rv_o(t9)->slots[2];
-    t10 = *P[0]; *P[0] = t7;
-    st = rt_drop(t10);
-    if (st) goto L113;
-    L113:;
-    if (st) goto X112;
-    X112:;
-    if (st) goto X111;
-    X111:;
+    goto L102;
+    L103:;
+    X101:;
+    if (st) goto L100;
+    L100: st = rt_trelease(M[43], st);
+    if (st) goto X99;
+    X99:;
+    if (st) goto X98;
+    X98:;
     } else {
     M[47] = rt_tmark();
     t5 = rv_view(V[8]);
-    t6 = rt_lit(&Sd280g39_47, "Eingabe", 7);
+    t6 = rt_lit(&Sd280g39_51, "Argumente", 9);
     st = rt_equal(&B[0], t5, t6);
-    if (st) goto L115;
+    if (st) goto L114;
     t4 = rv_bool(B[0]);
     B[1] = rv_truthy(t4);
-    L115:;
+    L114:;
     if (st) goto X37;
     if (B[1]) {
     M[48] = rt_tmark();
     t8 = rv_view(V[10]);
     (A1)[0] = t8;
-    st = cres__M_280_43(&t7, rv_null(), A1);
-    L119:;
-    if (st) goto L118;
-    V[11] = t7;
+    st = cres__M_280_41(&t7, rv_null(), A1);
     L118:;
-    if (st) goto X117;
-    if (((rv_isnull(V[11]) != 0))) {
+    if (st) goto L117;
+    t9 = rv_view(V[2]);
+    P[0] = &rv_o(t9)->slots[2];
+    t10 = *P[0]; *P[0] = t7;
+    st = rt_drop(t10);
+    if (st) goto L117;
+    L117:;
+    if (st) goto X116;
+    X116:;
+    if (st) goto X115;
+    X115:;
+    } else {
     M[49] = rt_tmark();
-    t8 = rt_lit(&Sd280g39_48, "'Eingabe' must be a text in double quotes; \\ stands only before n, r, t, \\ and \"", 80);
+    t5 = rv_view(V[8]);
+    t6 = rt_lit(&Sd280g39_52, "Eingabe", 7);
+    st = rt_equal(&B[0], t5, t6);
+    if (st) goto L119;
+    t4 = rv_bool(B[0]);
+    B[1] = rv_truthy(t4);
+    L119:;
+    if (st) goto X37;
+    if (B[1]) {
+    M[50] = rt_tmark();
+    t8 = rv_view(V[10]);
+    (A1)[0] = t8;
+    st = cres__M_280_43(&t7, rv_null(), A1);
+    L123:;
+    if (st) goto L122;
+    V[11] = t7;
+    L122:;
+    if (st) goto X121;
+    if (((rv_isnull(V[11]) != 0))) {
+    M[51] = rt_tmark();
+    t8 = rt_lit(&Sd280g39_53, "'Eingabe' must be a text in double quotes; \\ stands only before n, r, t, \\ and \"", 80);
     t8 = rt_temp(t8);
     (A1)[0] = t8;
     { RObj* o_ = rt_obj_new(&cres__CL_277, NULL, 0); st = cres__K_277_1(o_, A1); if (st) rt_obj_fail(o_); else t7 = rv_obj(o_, F_OWN); }
-    if (st) goto L122;
-    st = rt_throw(t7); goto L122;
-    L122: st = rt_trelease(M[49], st);
-    if (st) goto X121;
-    X121:;
-    if (st) goto X120;
-    X120:;
+    if (st) goto L126;
+    st = rt_throw(t7); goto L126;
+    L126: st = rt_trelease(M[51], st);
+    if (st) goto X125;
+    X125:;
+    if (st) goto X124;
+    X124:;
     } else {
     }
-    if (st) goto X117;
-    M[50] = rt_tmark();
+    if (st) goto X121;
+    M[52] = rt_tmark();
     t7 = rt_copy_var(&V[11]);
     t8 = rv_view(V[2]);
     P[0] = &rv_o(t8)->slots[3];
     t9 = *P[0]; *P[0] = t7;
     st = rt_drop(t9);
-    if (st) goto L123;
-    L123:;
-    if (st) goto X117;
-    X117:;
+    if (st) goto L127;
+    L127:;
+    if (st) goto X121;
+    X121:;
     st = rt_scope_drop(st, &V[11], 1);
-    if (st) goto X116;
-    X116:;
+    if (st) goto X120;
+    X120:;
     } else {
-    M[51] = rt_tmark();
+    M[53] = rt_tmark();
     t5 = rv_view(V[8]);
-    t6 = rt_lit(&Sd280g39_49, "H\303\266chstdauer", 12);
+    t6 = rt_lit(&Sd280g39_54, "H\303\266chstdauer", 12);
     st = rt_equal(&B[0], t5, t6);
-    if (st) goto L124;
+    if (st) goto L128;
     t4 = rv_bool(B[0]);
     B[1] = rv_truthy(t4);
-    L124:;
+    L128:;
     if (st) goto X37;
     if (B[1]) {
-    M[52] = rt_tmark();
-    M[53] = rt_tmark();
+    M[54] = rt_tmark();
+    M[55] = rt_tmark();
     t8 = rv_view(V[10]);
-    t9 = rt_lit(&Sd280g39_50, " s", 2);
+    t9 = rt_lit(&Sd280g39_55, " s", 2);
     (A1)[0] = t9;
     st = rt_bm(&t7, t8, BM_endsWith, 1, A1);
-    if (st) goto L128;
+    if (st) goto L132;
     B[2] = rv_truthy(t7);
-    L128:;
-    if (st) goto L127;
+    L132:;
+    if (st) goto L131;
     if (B[2]) {
     t12 = rv_view(V[10]);
     t13 = rv_uint(0ULL, RT_I64);
     st = rn_len(&n2, V[10], 0);
-    if (st) goto L127;
+    if (st) goto L131;
     st = rn_arith_rel(&n3, OP_SUB, n2, ((int64_t)2ULL), RT_I64);
-    if (st) goto L127;
+    if (st) goto L131;
     t14 = rn_box(n3, RT_I64);
     (A2)[0] = t13;
     (A2)[1] = t14;
     st = rt_bm(&t11, t12, BM_substring, 2, A2);
-    if (st) goto L127;
+    if (st) goto L131;
     t11 = rt_promote(t11);
     t10 = t11;
     } else {
-    t15 = rt_lit(&Sd280g39_51, "", 0);
+    t15 = rt_lit(&Sd280g39_56, "", 0);
     t15 = rt_promote(t15);
     t10 = t15;
     }
     V[12] = t10;
-    L127:;
-    if (st) goto X126;
-    M[54] = rt_tmark();
+    L131:;
+    if (st) goto X130;
+    M[56] = rt_tmark();
     st = cres__N_280_40(&n2, rv_null(), rv_view(V[12]));
-    if (st) goto L129;
+    if (st) goto L133;
     if ((n2)) {
     t9 = rv_view(V[12]);
     (A1)[0] = t9;
     st = rt_builtin_static(&t8, RT_I64, "tryParse", 1, A1);
-    if (st) goto L129;
+    if (st) goto L133;
     t8 = rt_promote(t8);
     t10 = t8;
     if (rv_isnull(t10)) {
@@ -358086,31 +358139,31 @@ int cres__M_280_46(rv* ret, rv self, rv* args) {
     P[0] = &t14;
     t15 = *P[0]; *P[0] = t7;
     FI(rv_o(t13), 3) = RN((*P[0]), RT_I64);
-    L129:;
-    if (st) goto X126;
+    L133:;
+    if (st) goto X130;
     n2 = ((FI(rv_o(V[2]), 3) < ((int64_t)1ULL))) != 0;
     if (!n2) {
     n2 = ((FI(rv_o(V[2]), 3) > ((int64_t)2147483647LL))) != 0;
     }
     if ((n2)) {
-    M[55] = rt_tmark();
-    t8 = rt_lit(&Sd280g39_52, "'H\303\266chstdauer' must be a whole number of seconds from 1 to 2147483647, such as 10 s", 83);
+    M[57] = rt_tmark();
+    t8 = rt_lit(&Sd280g39_57, "'H\303\266chstdauer' must be a whole number of seconds from 1 to 2147483647, such as 10 s", 83);
     (A1)[0] = t8;
     { RObj* o_ = rt_obj_new(&cres__CL_277, NULL, 0); st = cres__K_277_1(o_, A1); if (st) rt_obj_fail(o_); else t7 = rv_obj(o_, F_OWN); }
-    if (st) goto L132;
-    st = rt_throw(t7); goto L132;
-    L132:;
-    if (st) goto X131;
-    X131:;
-    if (st) goto X130;
-    X130:;
+    if (st) goto L136;
+    st = rt_throw(t7); goto L136;
+    L136:;
+    if (st) goto X135;
+    X135:;
+    if (st) goto X134;
+    X134:;
     } else {
     }
-    if (st) goto X126;
-    X126:;
+    if (st) goto X130;
+    X130:;
     st = rt_scope_drop(st, &V[12], 1);
-    if (st) goto X125;
-    X125:;
+    if (st) goto X129;
+    X129:;
     } else {
     }
     }
@@ -358133,38 +358186,38 @@ int cres__M_280_46(rv* ret, rv self, rv* args) {
     if (st) goto L31;
     L31: st = rt_trelease(M[14], st);
     if (st) goto X1;
-    M[56] = rt_tmark();
+    M[58] = rt_tmark();
     t2 = rv_view(V[0]);
     t3 = rv_view(rv_o(t2)->slots[2]);
-    t4 = rt_lit(&Sd280g39_53, "rejected", 8);
+    t4 = rt_lit(&Sd280g39_58, "rejected", 8);
     st = rt_equal(&B[0], t3, t4);
-    if (st) goto L133;
+    if (st) goto L137;
     t1 = rv_bool(B[0]);
     t0 = rv_bool(rv_truthy(t1));
     if (rv_truthy(t0)) {
     t7 = rv_view(V[5]);
-    t8 = rt_lit(&Sd280g39_54, "Regel", 5);
+    t8 = rt_lit(&Sd280g39_59, "Regel", 5);
     (A0)[0] = t8;
     st = rt_bm(&t6, t7, BM_contains, 1, A0);
-    if (st) goto L133;
+    if (st) goto L137;
     t5 = rv_bool(!rv_truthy(t6));
     t0 = rv_bool(rv_truthy(t5));
     }
     B[1] = rv_truthy(t0);
-    L133:;
+    L137:;
     if (st) goto X1;
     if (B[1]) {
-    M[57] = rt_tmark();
-    t10 = rt_lit(&Sd280g39_55, "The header has no line 'Regel: \342\200\246'", 35);
+    M[59] = rt_tmark();
+    t10 = rt_lit(&Sd280g39_60, "The header has no line 'Regel: \342\200\246'", 35);
     (A1)[0] = t10;
     { RObj* o_ = rt_obj_new(&cres__CL_277, NULL, 0); st = cres__K_277_1(o_, A1); if (st) rt_obj_fail(o_); else t9 = rv_obj(o_, F_OWN); }
-    if (st) goto L136;
-    st = rt_throw(t9); goto L136;
-    L136:;
-    if (st) goto X135;
-    X135:;
-    if (st) goto X134;
-    X134:;
+    if (st) goto L140;
+    st = rt_throw(t9); goto L140;
+    L140:;
+    if (st) goto X139;
+    X139:;
+    if (st) goto X138;
+    X138:;
     } else {
     }
     if (st) goto X1;
@@ -358175,26 +358228,26 @@ int cres__M_280_46(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     x2 = FI(rv_o((*P[0])), 0);
     if (((x1 != x2))) {
-    M[58] = rt_tmark();
-    t1 = rt_lit(&Sd280g39_56, "The header has an expectation for one mode only", 47);
+    M[60] = rt_tmark();
+    t1 = rt_lit(&Sd280g39_61, "The header has an expectation for one mode only", 47);
     (A0)[0] = t1;
     { RObj* o_ = rt_obj_new(&cres__CL_277, NULL, 0); st = cres__K_277_1(o_, A0); if (st) rt_obj_fail(o_); else t0 = rv_obj(o_, F_OWN); }
-    if (st) goto L139;
-    st = rt_throw(t0); goto L139;
-    L139:;
-    if (st) goto X138;
-    X138:;
-    if (st) goto X137;
-    X137:;
+    if (st) goto L143;
+    st = rt_throw(t0); goto L143;
+    L143:;
+    if (st) goto X142;
+    X142:;
+    if (st) goto X141;
+    X141:;
     } else {
     }
     if (st) goto X1;
-    M[59] = rt_tmark();
+    M[61] = rt_tmark();
     t3 = rv_view(V[0]);
     t4 = rv_view(rv_o(t3)->slots[2]);
-    t5 = rt_lit(&Sd280g39_57, "runtime", 7);
+    t5 = rt_lit(&Sd280g39_62, "runtime", 7);
     st = rt_equal(&B[0], t4, t5);
-    if (st) goto L140;
+    if (st) goto L144;
     t2 = rv_bool(B[0]);
     t1 = rv_bool(rv_truthy(t2));
     if (rv_truthy(t1)) {
@@ -358205,110 +358258,68 @@ int cres__M_280_46(rv* ret, rv self, rv* args) {
     if (!rv_truthy(t0)) {
     t9 = rv_view(V[0]);
     t10 = rv_view(rv_o(t9)->slots[2]);
-    t11 = rt_lit(&Sd280g39_58, "rejected", 8);
+    t11 = rt_lit(&Sd280g39_63, "rejected", 8);
     st = rt_equal(&B[1], t10, t11);
-    if (st) goto L140;
+    if (st) goto L144;
     t8 = rv_bool(B[1]);
     t7 = rv_bool(rv_truthy(t8));
     if (rv_truthy(t7)) {
     t14 = rv_view(V[5]);
-    t15 = rt_lit(&Sd280g39_59, "Erwartet", 8);
+    t15 = rt_lit(&Sd280g39_64, "Erwartet", 8);
     (A0)[0] = t15;
     st = rt_bm(&t13, t14, BM_contains, 1, A0);
-    if (st) goto L140;
+    if (st) goto L144;
     t12 = rv_bool(!rv_truthy(t13));
     t7 = rv_bool(rv_truthy(t12));
     }
     t0 = rv_bool(rv_truthy(t7));
     }
     B[2] = rv_truthy(t0);
-    L140:;
+    L144:;
     if (st) goto X1;
     if (B[2]) {
-    M[60] = rt_tmark();
-    t17 = rt_lit(&Sd280g39_60, "The header has no line 'Erwartet: \342\200\246'", 38);
+    M[62] = rt_tmark();
+    t17 = rt_lit(&Sd280g39_65, "The header has no line 'Erwartet: \342\200\246'", 38);
     (A1)[0] = t17;
     { RObj* o_ = rt_obj_new(&cres__CL_277, NULL, 0); st = cres__K_277_1(o_, A1); if (st) rt_obj_fail(o_); else t16 = rv_obj(o_, F_OWN); }
-    if (st) goto L143;
-    st = rt_throw(t16); goto L143;
-    L143:;
-    if (st) goto X142;
-    X142:;
-    if (st) goto X141;
-    X141:;
+    if (st) goto L147;
+    st = rt_throw(t16); goto L147;
+    L147:;
+    if (st) goto X146;
+    X146:;
+    if (st) goto X145;
+    X145:;
     } else {
     }
     if (st) goto X1;
-    M[61] = rt_tmark();
+    M[63] = rt_tmark();
     t1 = rv_view(V[0]);
     t2 = rv_view(rv_o(t1)->slots[4]);
     t3 = rv_uint(0ULL, RT_I64);
     st = rt_slice(&t4, t2, 1, t3, 0, rv_null());
-    if (st) goto L145;
+    if (st) goto L149;
     t4 = rt_temp(t4);
-    t5 = rt_lit(&Sd280g39_61, "FEHLER", 6);
+    t5 = rt_lit(&Sd280g39_66, "FEHLER", 6);
     (A0)[0] = t4;
     (A0)[1] = t5;
     st = cres__M_280_38(&t0, rv_null(), A0);
-    L145:;
-    if (st) goto L144;
+    L149:;
+    if (st) goto L148;
     V[13] = t0;
-    L144: st = rt_trelease(M[61], st);
-    if (st) goto X1;
-    M[62] = rt_tmark();
-    t2 = rv_view(V[0]);
-    t3 = rv_view(rv_o(t2)->slots[2]);
-    t4 = rt_lit(&Sd280g39_62, "rejected", 8);
-    st = rt_equal(&B[0], t3, t4);
-    if (st) goto L146;
-    t1 = rv_bool(B[0]);
-    t0 = rv_bool(rv_truthy(t1));
-    if (rv_truthy(t0)) {
-    st = rn_len(&n0, V[13], 0);
-    if (st) goto L146;
-    t5 = rn_box((n0 != ((int64_t)1ULL)), RT_BOOL);
-    t0 = rv_bool(rv_truthy(t5));
-    }
-    B[1] = rv_truthy(t0);
-    L146:;
-    if (st) goto X1;
-    if (B[1]) {
-    M[63] = rt_tmark();
-    t8 = rt_lit(&Sd280g39_63, "A rejected test has exactly one line with FEHLER, not ", 54);
-    t10 = rv_view(V[13]);
-    st = rt_member_len(&t11, t10, 0);
-    if (st) goto L149;
-    t11 = rt_temp(t11);
-    st = rt_bm(&t9, t11, BM_toString, 0, NULL);
-    if (st) goto L149;
-    t9 = rt_temp(t9);
-    st = rt_arith(&t7, OP_ADD, t8, t9);
-    if (st) goto L149;
-    t7 = rt_temp(t7);
-    (A0)[0] = t7;
-    { RObj* o_ = rt_obj_new(&cres__CL_277, NULL, 0); st = cres__K_277_1(o_, A0); if (st) rt_obj_fail(o_); else t6 = rv_obj(o_, F_OWN); }
-    if (st) goto L149;
-    st = rt_throw(t6); goto L149;
-    L149: st = rt_trelease(M[63], st);
-    if (st) goto X148;
-    X148:;
-    if (st) goto X147;
-    X147:;
-    } else {
-    }
+    L148: st = rt_trelease(M[63], st);
     if (st) goto X1;
     M[64] = rt_tmark();
     t2 = rv_view(V[0]);
     t3 = rv_view(rv_o(t2)->slots[2]);
-    t4 = rt_lit(&Sd280g39_64, "rejected", 8);
+    t4 = rt_lit(&Sd280g39_67, "rejected", 8);
     st = rt_equal(&B[0], t3, t4);
     if (st) goto L150;
-    t1 = rv_bool(!B[0]);
+    t1 = rv_bool(B[0]);
     t0 = rv_bool(rv_truthy(t1));
     if (rv_truthy(t0)) {
     st = rn_len(&n0, V[13], 0);
     if (st) goto L150;
-    t5 = rn_box((n0 > ((int64_t)0ULL)), RT_BOOL);
+    t5 = rn_box((n0 != ((int64_t)1ULL)), RT_BOOL);
     t0 = rv_bool(rv_truthy(t5));
     }
     B[1] = rv_truthy(t0);
@@ -358316,19 +358327,15 @@ int cres__M_280_46(rv* ret, rv self, rv* args) {
     if (st) goto X1;
     if (B[1]) {
     M[65] = rt_tmark();
-    t8 = rt_lit(&Sd280g39_65, "A test that must compile contains FEHLER at ", 44);
-    st = rn_index_ref(&P[0], V[13], ((int64_t)0ULL));
-    if (st) goto L153;
-    t9 = rv_view(rv_o((*P[0]))->slots[0]);
-    t9 = rt_temp(rt_promote(t9));
-    t10 = rt_lit(&Sd280g39_66, ":", 1);
-    st = rn_index_ref(&P[1], V[13], ((int64_t)0ULL));
-    if (st) goto L153;
-    t12 = rn_box(FI(rv_o((*P[1])), 0), RT_I32);
-    st = rt_bm(&t11, t12, BM_toString, 0, NULL);
+    t8 = rt_lit(&Sd280g39_68, "A rejected test has exactly one line with FEHLER, not ", 54);
+    t10 = rv_view(V[13]);
+    st = rt_member_len(&t11, t10, 0);
     if (st) goto L153;
     t11 = rt_temp(t11);
-    st = rt_str_concat(&t7, 4, (rv[]){t8, t9, t10, t11});
+    st = rt_bm(&t9, t11, BM_toString, 0, NULL);
+    if (st) goto L153;
+    t9 = rt_temp(t9);
+    st = rt_arith(&t7, OP_ADD, t8, t9);
     if (st) goto L153;
     t7 = rt_temp(t7);
     (A0)[0] = t7;
@@ -358344,86 +358351,44 @@ int cres__M_280_46(rv* ret, rv self, rv* args) {
     }
     if (st) goto X1;
     M[66] = rt_tmark();
-    t1 = rv_view(V[0]);
-    t2 = rv_view(rv_o(t1)->slots[2]);
-    t3 = rt_lit(&Sd280g39_67, "accepted", 8);
-    st = rt_equal(&B[0], t2, t3);
+    t2 = rv_view(V[0]);
+    t3 = rv_view(rv_o(t2)->slots[2]);
+    t4 = rt_lit(&Sd280g39_69, "rejected", 8);
+    st = rt_equal(&B[0], t3, t4);
     if (st) goto L154;
-    t0 = rv_bool(B[0]);
+    t1 = rv_bool(!B[0]);
+    t0 = rv_bool(rv_truthy(t1));
+    if (rv_truthy(t0)) {
+    st = rn_len(&n0, V[13], 0);
+    if (st) goto L154;
+    t5 = rn_box((n0 > ((int64_t)0ULL)), RT_BOOL);
+    t0 = rv_bool(rv_truthy(t5));
+    }
     B[1] = rv_truthy(t0);
     L154:;
     if (st) goto X1;
     if (B[1]) {
     M[67] = rt_tmark();
-    t5 = rv_view(V[0]);
-    t6 = rv_view(rv_o(t5)->slots[4]);
-    t7 = rv_uint(0ULL, RT_I64);
-    st = rt_slice(&t8, t6, 1, t7, 0, rv_null());
-    if (st) goto L158;
-    t8 = rt_temp(t8);
-    t9 = rt_lit(&Sd280g39_68, "WARNUNG", 7);
-    (A0)[0] = t8;
-    (A0)[1] = t9;
-    st = cres__M_280_38(&t4, rv_null(), A0);
-    L158:;
+    t8 = rt_lit(&Sd280g39_70, "A test that must compile contains FEHLER at ", 44);
+    st = rn_index_ref(&P[0], V[13], ((int64_t)0ULL));
     if (st) goto L157;
-    t4 = rt_temp(t4);
-    st = rt_member_len(&t10, t4, 0);
+    t9 = rv_view(rv_o((*P[0]))->slots[0]);
+    t9 = rt_temp(rt_promote(t9));
+    t10 = rt_lit(&Sd280g39_71, ":", 1);
+    st = rn_index_ref(&P[1], V[13], ((int64_t)0ULL));
     if (st) goto L157;
-    x3 = RN(t10, RT_I64);
-    L157: st = rt_trelease(M[67], st);
-    if (st) goto X156;
-    if ((((!FI(rv_o(V[2]), 1)) && (x3 > ((int64_t)0ULL))))) {
-    M[68] = rt_tmark();
-    t5 = rt_lit(&Sd280g39_69, "'Erwartet' of an accepted test with WARNUNG begins with 'genau eine Warnung' or 'je eine Warnung'", 97);
-    (A0)[0] = t5;
-    { RObj* o_ = rt_obj_new(&cres__CL_277, NULL, 0); st = cres__K_277_1(o_, A0); if (st) rt_obj_fail(o_); else t4 = rv_obj(o_, F_OWN); }
-    if (st) goto L161;
-    st = rt_throw(t4); goto L161;
-    L161:;
-    if (st) goto X160;
-    X160:;
-    if (st) goto X159;
-    X159:;
-    } else {
-    }
-    if (st) goto X156;
-    if ((((FI(rv_o(V[2]), 1) && (!FI(rv_o(V[2]), 0))) && (x3 != ((int64_t)1ULL))))) {
-    M[69] = rt_tmark();
-    t6 = rt_lit(&Sd280g39_70, "A test with 'genau eine Warnung' has exactly one line with WARNUNG, not ", 72);
-    t8 = rn_box(x3, RT_I64);
-    st = rt_bm(&t7, t8, BM_toString, 0, NULL);
-    if (st) goto L164;
+    t12 = rn_box(FI(rv_o((*P[1])), 0), RT_I32);
+    st = rt_bm(&t11, t12, BM_toString, 0, NULL);
+    if (st) goto L157;
+    t11 = rt_temp(t11);
+    st = rt_str_concat(&t7, 4, (rv[]){t8, t9, t10, t11});
+    if (st) goto L157;
     t7 = rt_temp(t7);
-    st = rt_arith(&t5, OP_ADD, t6, t7);
-    if (st) goto L164;
-    t5 = rt_temp(t5);
-    (A0)[0] = t5;
-    { RObj* o_ = rt_obj_new(&cres__CL_277, NULL, 0); st = cres__K_277_1(o_, A0); if (st) rt_obj_fail(o_); else t4 = rv_obj(o_, F_OWN); }
-    if (st) goto L164;
-    st = rt_throw(t4); goto L164;
-    L164: st = rt_trelease(M[69], st);
-    if (st) goto X163;
-    X163:;
-    if (st) goto X162;
-    X162:;
-    } else {
-    }
-    if (st) goto X156;
-    if (((FI(rv_o(V[2]), 0) && (x3 == ((int64_t)0ULL))))) {
-    M[70] = rt_tmark();
-    t5 = rt_lit(&Sd280g39_71, "A test with 'je eine Warnung' has at least one line with WARNUNG", 64);
-    (A0)[0] = t5;
-    { RObj* o_ = rt_obj_new(&cres__CL_277, NULL, 0); st = cres__K_277_1(o_, A0); if (st) rt_obj_fail(o_); else t4 = rv_obj(o_, F_OWN); }
-    if (st) goto L167;
-    st = rt_throw(t4); goto L167;
-    L167:;
-    if (st) goto X166;
-    X166:;
-    if (st) goto X165;
-    X165:;
-    } else {
-    }
+    (A0)[0] = t7;
+    { RObj* o_ = rt_obj_new(&cres__CL_277, NULL, 0); st = cres__K_277_1(o_, A0); if (st) rt_obj_fail(o_); else t6 = rv_obj(o_, F_OWN); }
+    if (st) goto L157;
+    st = rt_throw(t6); goto L157;
+    L157: st = rt_trelease(M[67], st);
     if (st) goto X156;
     X156:;
     if (st) goto X155;
@@ -358431,11 +358396,99 @@ int cres__M_280_46(rv* ret, rv self, rv* args) {
     } else {
     }
     if (st) goto X1;
+    M[68] = rt_tmark();
+    t1 = rv_view(V[0]);
+    t2 = rv_view(rv_o(t1)->slots[2]);
+    t3 = rt_lit(&Sd280g39_72, "accepted", 8);
+    st = rt_equal(&B[0], t2, t3);
+    if (st) goto L158;
+    t0 = rv_bool(B[0]);
+    B[1] = rv_truthy(t0);
+    L158:;
+    if (st) goto X1;
+    if (B[1]) {
+    M[69] = rt_tmark();
+    t5 = rv_view(V[0]);
+    t6 = rv_view(rv_o(t5)->slots[4]);
+    t7 = rv_uint(0ULL, RT_I64);
+    st = rt_slice(&t8, t6, 1, t7, 0, rv_null());
+    if (st) goto L162;
+    t8 = rt_temp(t8);
+    t9 = rt_lit(&Sd280g39_73, "WARNUNG", 7);
+    (A0)[0] = t8;
+    (A0)[1] = t9;
+    st = cres__M_280_38(&t4, rv_null(), A0);
+    L162:;
+    if (st) goto L161;
+    t4 = rt_temp(t4);
+    st = rt_member_len(&t10, t4, 0);
+    if (st) goto L161;
+    x3 = RN(t10, RT_I64);
+    L161: st = rt_trelease(M[69], st);
+    if (st) goto X160;
+    if ((((!FI(rv_o(V[2]), 1)) && (x3 > ((int64_t)0ULL))))) {
+    M[70] = rt_tmark();
+    t5 = rt_lit(&Sd280g39_74, "'Erwartet' of an accepted test with WARNUNG begins with 'genau eine Warnung' or 'je eine Warnung'", 97);
+    (A0)[0] = t5;
+    { RObj* o_ = rt_obj_new(&cres__CL_277, NULL, 0); st = cres__K_277_1(o_, A0); if (st) rt_obj_fail(o_); else t4 = rv_obj(o_, F_OWN); }
+    if (st) goto L165;
+    st = rt_throw(t4); goto L165;
+    L165:;
+    if (st) goto X164;
+    X164:;
+    if (st) goto X163;
+    X163:;
+    } else {
+    }
+    if (st) goto X160;
+    if ((((FI(rv_o(V[2]), 1) && (!FI(rv_o(V[2]), 0))) && (x3 != ((int64_t)1ULL))))) {
     M[71] = rt_tmark();
+    t6 = rt_lit(&Sd280g39_75, "A test with 'genau eine Warnung' has exactly one line with WARNUNG, not ", 72);
+    t8 = rn_box(x3, RT_I64);
+    st = rt_bm(&t7, t8, BM_toString, 0, NULL);
+    if (st) goto L168;
+    t7 = rt_temp(t7);
+    st = rt_arith(&t5, OP_ADD, t6, t7);
+    if (st) goto L168;
+    t5 = rt_temp(t5);
+    (A0)[0] = t5;
+    { RObj* o_ = rt_obj_new(&cres__CL_277, NULL, 0); st = cres__K_277_1(o_, A0); if (st) rt_obj_fail(o_); else t4 = rv_obj(o_, F_OWN); }
+    if (st) goto L168;
+    st = rt_throw(t4); goto L168;
+    L168: st = rt_trelease(M[71], st);
+    if (st) goto X167;
+    X167:;
+    if (st) goto X166;
+    X166:;
+    } else {
+    }
+    if (st) goto X160;
+    if (((FI(rv_o(V[2]), 0) && (x3 == ((int64_t)0ULL))))) {
+    M[72] = rt_tmark();
+    t5 = rt_lit(&Sd280g39_76, "A test with 'je eine Warnung' has at least one line with WARNUNG", 64);
+    (A0)[0] = t5;
+    { RObj* o_ = rt_obj_new(&cres__CL_277, NULL, 0); st = cres__K_277_1(o_, A0); if (st) rt_obj_fail(o_); else t4 = rv_obj(o_, F_OWN); }
+    if (st) goto L171;
+    st = rt_throw(t4); goto L171;
+    L171:;
+    if (st) goto X170;
+    X170:;
+    if (st) goto X169;
+    X169:;
+    } else {
+    }
+    if (st) goto X160;
+    X160:;
+    if (st) goto X159;
+    X159:;
+    } else {
+    }
+    if (st) goto X1;
+    M[73] = rt_tmark();
     t0 = rt_transfer_var(&V[2]);
     *ret = t0;
-    st = ST_RET; goto L168;
-    L168:;
+    st = ST_RET; goto L172;
+    L172:;
     if (st) goto X1;
     X1:;
     st = rt_scope_drop_ret(st, &V[13], ret);
@@ -358452,7 +358505,7 @@ int cres__M_280_46(rv* ret, rv self, rv* args) {
     if (st == ST_OK) {
     }
     XR: return st;
-    W8: st = rt_undo(M[44], t12, st); goto L108;
+    W8: st = rt_undo(M[46], t12, st); goto L112;
 }
 
 static RStr* Sd280g40_0;

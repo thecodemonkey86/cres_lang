@@ -425,6 +425,8 @@ def header_problems(kind, text, sign, warned):
             problems.append(f"the header has '{key}' twice")
         if key:
             values[key] = line[len(key) + 1:].strip()
+    if kind in ("accepted", "rejected"):
+        problems.extend(f"'{key}' stands only in the header of a runtime test" for key in values if key not in ("Regel", "Erwartet"))
     if kind != "accepted" and "Regel" not in values:
         problems.append("the header has no line 'Regel: …'")
     if kind == "rejected" and "Regel" in values and not re.match(r"R-\d+\.\d+(?=[,\s]|$)", values["Regel"]):
@@ -476,6 +478,10 @@ HEADERS = {
     "a mark beside other words": ("accepted", ["Erwartet: keine Fehler"], 1, False),
     "a warning in other words": ("accepted", ["Erwartet: zwei Warnungen"], 0, False),
     "a mark in a runtime test": ("runtime", [RUNS], 1, True),
+    "a warning for each mode": ("accepted", [f"Erwartet ({mode}): genau eine Warnung" for mode in ("debug", "release")], 0, False),
+    "a marked warning for each mode": ("accepted", [f"Erwartet ({mode}): genau eine Warnung" for mode in ("debug", "release")], 1, False),
+    "an error for one mode": ("rejected", ["Erwartet: genau ein Fehler", "Erwartet (debug): genau ein Fehler"], 0, False),
+    "a limit of an accepted test": ("accepted", ["Höchstdauer: 1 s"], 0, False),
 }
 
 
