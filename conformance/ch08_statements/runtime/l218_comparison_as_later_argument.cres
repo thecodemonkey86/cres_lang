@@ -1,0 +1,63 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.2, R-8.19, V-7
+// Erwartet: Ausgabe "argument first1 true\noperand first2false\norder first3 true\nelement first4 2 true\nrange 2"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Auch ein Vergleich von Objekten führt Code des Programms aus (equals, compareTo). Was davor gelesen
+// ist, bleibt gültig, auch wenn dieser Code das Feld dahinter ersetzt; ein geliehener Bereich ist
+// solange gesperrt.
+class Store {
+public:
+    string s = "";
+    string[] v = [];
+}
+
+class Key {
+    import Comparable<Key>;
+    import Equatable<Key>;
+public:
+    shared Store st;
+    string next;
+    bool clear = false;
+    constructor(shared Store st, string next) { this.st = st; this.next = next; }
+    nodiscard override bool equals(Key o) {
+        shared Store x = st;
+        if (clear) {
+            x.v.clear();
+        } else {
+            x.s = "re" + next;
+            x.v = ["re" + next, "b"];
+        }
+        return next == o.next;
+    }
+    nodiscard override i32 compareTo(Key o) {
+        shared Store x = st;
+        x.s = "re" + next;
+        return 1;
+    }
+}
+
+class Util {
+public:
+    static string join(string a, bool b) { return a + " " + b.toString(); }
+    static string size(string a, i64 n, bool b) { return a + " " + n.toString() + " " + b.toString(); }
+    static i64 count(Slice<string> part, bool b) { return part.length; }
+}
+
+i32 main(string[] args) {
+    shared Store st = new Store();
+    Key a = new Key(st, "placed");
+    Key b = new Key(st, "placed");
+    Key c = new Key(st, "other");
+    st.s = "first" + "1";
+    print("argument " + Util::join(st.s, a == b));
+    st.s = "first" + "2";
+    print("operand " + (st.s + (a == c ? "true" : "false")));
+    st.s = "first" + "3";
+    print("order " + Util::join(st.s, a > b));
+    st.v = ["first" + "4", "x"];
+    print("element " + Util::size(st.v[0], st.v.length, a == b));
+    st.v = ["p", "q"];
+    print("range " + Util::count(st.v[0..2], a.next == b.next).toString());
+    a.clear = true;
+    print("range " + Util::count(st.v[0..2], a == b).toString());
+    return 0;
+}

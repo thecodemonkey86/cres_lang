@@ -1,0 +1,81 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.2, R-8.4
+// Erwartet: Ausgabe "negated -499 -4 false\nminus 401 5 false\nliteral 501 -499\nfloat -499 -4 false\nminus 401 5 false\nproduct 1001 11 false\nfield -4 5\ncalls 11 506 false 30\nfloats 11 506 false\nmember 13 708 1"; Exit-Code 0
+// Auch ein gerechneter Operand (-i, 9 - i, i * 2) steht fest, bevor die Bedingung einer späteren
+// Auswahl die Variable oder das Feld darin ändert, bei Ganzzahlen und bei Gleitkommazahlen. Ebenso ein
+// Feld von this, das ein späterer Aufruf ändert, und ein Feld, das heißt wie eine lokale Variable.
+class Counter {
+public:
+    f64 v = 5.0;
+    i32 n = 5;
+    f64 negated() mut { v = 5.0; return -v + (Util::raise(mut v) > 0.0 ? 1.0 : 2.0); }
+    i32 bump() mut { n += 1; return n; }
+    f64 lift() mut { v += 1.0; return v; }
+    i32 sum() mut { n = 5; return n + bump(); }
+    i32 pair() mut { n = 5; return Util::two(n, bump()); }
+    bool same() mut { n = 5; return n == bump(); }
+    i32 times() mut { n = 5; return n * (bump() > 5 ? n : 1); }
+    f64 sumFloat() mut { v = 5.0; return v + lift(); }
+    f64 pairFloat() mut { v = 5.0; return Util::both(v, lift()); }
+    bool sameFloat() mut { v = 5.0; return v == lift(); }
+    f64 minus() mut { v = 5.0; return 9.0 - v + (Util::raise(mut v) > 0.0 ? 1.0 : 2.0); }
+}
+
+class Util {
+public:
+    static i32 two(i32 a, i32 b) { return a * 100 + b; }
+    static f64 both(f64 a, f64 b) { return a * 100.0 + b; }
+    static f64 raise(mut f64 x) { x += 1.0; return x; }
+}
+
+i32 main(string[] args) {
+    i32 i = 5;
+    i32 a = Util::two(-i, i++ > 0 ? 1 : 2);
+    i = 5;
+    i32 b = -i + (i++ > 0 ? 1 : 2);
+    i = 5;
+    bool c = -i == (i++ > 0 ? -6 : 2);
+    print($"negated {a} {b} {c}");
+    i = 5;
+    a = Util::two(9 - i, i++ > 0 ? 1 : 2);
+    i = 5;
+    b = 9 - i + (i++ > 0 ? 1 : 2);
+    i = 5;
+    c = 9 - i == (i++ > 0 ? 3 : 2);
+    print($"minus {a} {b} {c}");
+    a = Util::two(5, i++ > 0 ? 1 : 2);
+    b = Util::two(-5, i++ > 0 ? 1 : 2);
+    print($"literal {a} {b}");
+    f64 x = 5.0;
+    f64 p = Util::both(-x, Util::raise(mut x) > 0.0 ? 1.0 : 2.0);
+    x = 5.0;
+    f64 q = -x + (Util::raise(mut x) > 0.0 ? 1.0 : 2.0);
+    x = 5.0;
+    c = -x == (Util::raise(mut x) > 0.0 ? -6.0 : 2.0);
+    print($"float {p} {q} {c}");
+    x = 5.0;
+    p = Util::both(9.0 - x, Util::raise(mut x) > 0.0 ? 1.0 : 2.0);
+    x = 5.0;
+    q = 9.0 - x + (Util::raise(mut x) > 0.0 ? 1.0 : 2.0);
+    x = 5.0;
+    c = 9.0 - x == (Util::raise(mut x) > 0.0 ? 3.0 : 2.0);
+    print($"minus {p} {q} {c}");
+    x = 5.0;
+    p = Util::both(x * 2.0, Util::raise(mut x) > 0.0 ? 1.0 : 2.0);
+    x = 5.0;
+    q = x * 2.0 + (Util::raise(mut x) > 0.0 ? 1.0 : 2.0);
+    x = 5.0;
+    c = x * 2.0 == (Util::raise(mut x) > 0.0 ? 12.0 : 2.0);
+    print($"product {p} {q} {c}");
+    Counter k = new Counter();
+    p = k.negated();
+    q = k.minus();
+    print($"field {p} {q}");
+    print($"calls {k.sum()} {k.pair()} {k.same()} {k.times()}");
+    print($"floats {k.sumFloat()} {k.pairFloat()} {k.sameFloat()}");
+    i32 n = 1;
+    a = k.n + k.bump();
+    b = Util::two(k.n, k.bump());
+    print($"member {a} {b} {n}");
+    return 0;
+}

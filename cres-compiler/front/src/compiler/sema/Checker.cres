@@ -2574,9 +2574,9 @@ private:
                 string seg = e.kids[1].text;
                 pa.step(Checker::isElementSeg(seg) ? PathStep::Elem : PathStep::Field, e.text == "safe", seg);
             } else if (k == "index") {
-                pa.step(PathStep::Index, false, "[]");
+                pa.step(PathStep::Index, e.text == "safe", "[]");
             } else if (k == "slice") {
-                pa.step(PathStep::Range, false, "");
+                pa.step(PathStep::Range, e.text == "safe", "");
             } else {
                 pa.step(PathStep::As, false, "");
             }
@@ -3404,16 +3404,45 @@ private:
         }
     }
 
+    // Leiht lesend, was vor dem letzten ?. der Kette steht, deren Glied e ist, wenn bis dorthin nur
+    // Felder, Elemente und Bereiche liegen; ein Aufruf dazwischen ist selbst der Anfang des Pfads (R-8.4)
+    void lendOperand(Node e) mut {
+        if (Checker::isCont(e)) {
+            lendOperand(e.kids[0]);
+            return;
+        }
+        if (e.kind != "member" || e.text != "safe") {
+            return;
+        }
+        ref Node x = e.kids[0];
+        AccessPath pa = pathSel(x, "", 0, 0);
+        Place? pl = pa.startPlace();
+        if (pl == null) {
+            lendChoice(x, "");
+        } else if (pa.noRange()) {
+            i64 sd = stmtDepth;
+            pushLoan(pl.dup(), false, UntilKind::Stmt, sd, "R-8.4");
+        }
+    }
+
     // R-8.4: Der Index oder die Grenzen von e hinter object (Typ ot). Sie laufen, bevor der Ort bestimmt
     // wird: Geliehen ist dabei nur eine Auswahl, an der object beginnt; danach muss die Variable am
-    // Anfang noch verfügbar und verengt sein. Ein string ist ein Wert und schon gelesen. Liefert den
-    // Typ des Index
+    // Anfang noch verfügbar und verengt sein. Ein string ist ein Wert und schon gelesen. Hinter einem
+    // ?. läuft bei null nichts davon (R-6.16), und der Wert davor steht fest wie eine Auswahl: Er ist
+    // lesend geliehen, solange sie laufen. Liefert den Typ des Index
     i64 beforePlace(Node e, Node object, i64 ot) mut {
+        bool cont = e.text == "safe";
         bool place = !types.isString(ot);
         i64 root = -1;
         i64 narrowed = -1;
         i64 from = loans.length;
-        if (place) {
+        Flow? baseFlow = null;
+        if (cont) {
+            baseFlow = flow.dup();
+            if (place) {
+                lendOperand(object);
+            }
+        } else if (place) {
             Place? pl = placeOf(object);
             root = pl != null && !flow.moved.has(pl.root) ? pl.root : -1;
             narrowed = narrowedRoot(object);
@@ -3429,6 +3458,10 @@ private:
         }
         for (i64 i = 0; i < lent; i++) {
             discard loans.remove(from);
+        }
+        if (baseFlow != null) {
+            flow = baseFlow.join(flow, "R-6.16", "R-5.15");
+            return it;
         }
         string what = e.kind == "index" ? "the index" : "the bounds";
         // R-6.13: a[f(() => { a = null; })] liest a nach dem Index
@@ -3583,12 +3616,13 @@ private:
             }
             // R-6.17: ?. auf einem Feld, das besitzt, ergibt eine Leihe ref F?. Verschieben lässt sie
             // sich nicht; das Ziel hielte sonst einen Verweis, den niemand zählt.
-            if (e.kind == "member" && e.text == "safe") {
+            if ((e.kind == "member" || e.kind == "index") && e.text == "safe") {
+                string part = e.kind == "index" ? "element" : "field";
                 string[] b = ["R-5.3"];
                 for (string x : also) {
                     b.push(x);
                 }
-                errAlso(e.line, e.col, "R-6.17", b, "?. on an own field yields a borrow. Bind it with ref; it cannot be moved");
+                errAlso(e.line, e.col, "R-6.17", b, "?. on an own " + part + " yields a borrow. Bind it with ref; it cannot be moved");
                 return;
             }
             string[] a = ["V-3"];
@@ -6417,7 +6451,9 @@ private:
         placeQuiet++;
         i64 ot0 = expr(object, -1);
         placeQuiet--;
-        i64 ot = nonNullOperand(ot0, object, object.line, object.col);
+        bool cont = e.text == "safe";
+        chainLink(object, cont);
+        i64 ot = receiver(ot0, object, cont, object.line, object.col);
         i64 saved = placeQuiet;
         placeQuiet = 0;
         i64 it = beforePlace(e, object, ot);
@@ -6432,10 +6468,12 @@ private:
             return c;
         }
         if (types.kind(c) == TK::Prim && types.rawPrim(c) == "string") {
-            return types.ofPrim("char");
+            var ch = types.ofPrim("char");
+            return linked(ch, cont);
         }
         if (types.kind(c) == TK::Vector || types.kind(c) == TK::Array || types.kind(c) == TK::Slice) {
-            return types.arg(c, 0);
+            var el = types.arg(c, 0);
+            return linked(el, cont);
         }
         string msg = show(c) + " does not support indexing";
         err(e.line, e.col, "R-8.7", msg);
@@ -6445,7 +6483,9 @@ private:
     i64 sliceExpr(Node e) mut {
         ref Node object = e.kids[0];
         i64 ot0 = expr(object, -1);
-        i64 ot = nonNullOperand(ot0, object, object.line, object.col);
+        bool cont = e.text == "safe";
+        chainLink(object, cont);
+        i64 ot = receiver(ot0, object, cont, object.line, object.col);
         discard beforePlace(e, object, ot);
         // Der Slice leiht den Behälter, sobald die Grenzen feststehen: bis zum Ende der Anweisung
         // oder, an eine lokale Variable gebunden, bis zum Blockende.
@@ -6456,7 +6496,8 @@ private:
         }
         if (types.kind(c) == TK::Vector || types.kind(c) == TK::Array || types.kind(c) == TK::Slice) {
             var cArg = types.arg(c, 0);
-            return types.wrap(TK::Slice, cArg);
+            i64 part = types.wrap(TK::Slice, cArg);
+            return linked(part, cont);
         }
         string msg = "Ranges are not supported for " + show(c);
         err(e.line, e.col, "R-8.7", msg);
@@ -7371,11 +7412,16 @@ private:
         // M50 (R-4.49): $i an einem Entry nur aus der Umschreibung (Empfänger mit $-Namen)
         bool gen = object.kind == "name" && object.text.startsWith("$");
         i64 t = fieldType(ot, id, gen, line, col);
-        if (safe) {
-            safeInner = t;
-            return types.nullable(t);
+        return linked(t, safe);
+    }
+
+    // Typ eines Glieds, das ohne ?. den Typ t hätte: Hinter einem ?. ist er nullbar (R-6.17)
+    i64 linked(i64 t, bool safe) mut {
+        if (!safe) {
+            return t;
         }
-        return t;
+        safeInner = t;
+        return types.nullable(t);
     }
 
     // Fortsetzung einer ?.-Kette (R-6.16, R-6.17): Ohne das ? der Kette hätte das vorige Glied den
@@ -7390,7 +7436,7 @@ private:
     }
 
     static bool isCont(Node m) {
-        return m.kind == "member" && m.kids.length > 2 && m.kids[2].kind == "cont";
+        return Desugar::isCont(m);
     }
 
     i64 fieldType(i64 ot, Node id, bool gen, i32 line, i32 col) mut {
@@ -7700,13 +7746,19 @@ private:
             if (baseFlow != null) {
                 flow = baseFlow.join(flow, "R-6.16", "R-5.15");
             }
-            if (safe) {
-                retFacts = facts;
-                safeInner = t;
-                return types.nullable(t);
-            }
             retFacts = facts;
-            return t;
+            return linked(t, safe);
+        }
+        if (callee.kind == "index" && callee.text == "safe") {
+            // p?.fs[0](x): Element eines Vektors von Funktionswerten hinter ?.; der Aufruf gehört zur Kette
+            i64 ft0 = expr(callee, -1);
+            chainLink(callee, true);
+            i64 ft = receiver(ft0, callee, true, callee.line, callee.col);
+            Flow baseFlow = flow.dup();
+            i64 rt = callValue(ft, callee, args, callee.line, callee.col);
+            flow = baseFlow.join(flow, "R-6.16", "R-5.15");
+            retFacts = 2;
+            return linked(rt, true);
         }
         if (callee.kind == "static") {
             return staticCall(callee, args, line, col);
@@ -8812,7 +8864,7 @@ private:
             if (m0.params.length != n) {
                 continue;
             }
-            (bool ok, MethodInfo m) = instantiate(m0, shapes);
+            (bool ok, MethodInfo m) = instantiate(m0, args, shapes);
             if (!ok) {
                 continue;
             }
@@ -8829,7 +8881,7 @@ private:
             if (fits) {
                 viable.push(m);
                 ranks.push(rl);
-                boundsOk.push(boundsHold(m0, shapes));
+                boundsOk.push(boundsHold(m0, args, shapes));
             }
         }
         // R-7.17: Eine Variante, deren Typargumente ihre Schranken nicht erfüllen, scheidet aus,
@@ -8872,7 +8924,7 @@ private:
             }
             if (sameArity == 1) {
                 // genau eine Variante: den ersten unpassenden Parameter melden
-                (bool ok, MethodInfo m) = instantiate(cands[single], shapes);
+                (bool ok, MethodInfo m) = instantiate(cands[single], args, shapes);
                 if (cands[single].tparams.length > 0 && !ok) {
                     if (!argsFail(args, shapes)) {
                         err(line, col, "R-4.44", "The type arguments for " + nm + " cannot be inferred");
@@ -8966,7 +9018,7 @@ private:
                 if (orig.name != chosen.name || orig.owner != chosen.owner || orig.member != chosen.member) {
                     continue;
                 }
-                Subst map = inferMap(orig, shapes);
+                Subst map = inferMap(orig, args, shapes);
                 // Vectors::permute auf dem Puffer einer sammelnden Stufe
                 bool buffer = false;
                 if (args.kids.length > 0) {
@@ -9225,25 +9277,31 @@ private:
         return e.kind == "lambda" && e.text != "own";
     }
 
-    // Setzt die Typargumente einer generischen Methode aus den Argumenten ein (R-4.44, R-7.28)
-    // Typargumente einer generischen Methode aus den Argumenten (R-4.44, R-7.28). Zuerst binden
-    // die Stellen, an denen der Typ genau gelten muss (Box<T>, T[], Funktionstypen), dann die, an
-    // denen das Argument noch umgewandelt werden kann (T, T?): Aus f<T>(T n, Box<T> b) mit i8 und
-    // Box<i64> wird T = i64, gleich in welcher Reihenfolge die Parameter stehen.
+    // Typargumente einer generischen Methode aus den Argumenten, gleich in welcher Reihenfolge sie
+    // stehen (R-4.44, R-7.28). Einen Typ-Parameter T legen fest, der erste Schritt zuerst:
     //
-    // An den losen Stellen nennen zuerst die Argumente mit festem Typ den Typ: Für einen
-    // Typ-Parameter müssen sie denselben nennen, sonst ist er nicht ableitbar (f<T>(T a, T b) mit
-    // i8 und i64, in jeder Reihenfolge). Danach passen sich Literale an.
+    // 0. Argumente, deren Typ genau gelten muss, weil T im Parametertyp unter einem anderen Typ
+    //    steht (Box<T>, T[], Funktionstypen), und die Parametertypen eines Lambdas: Aus
+    //    f<T>(T n, Box<T> b) mit i8 und Box<i64> wird T = i64.
+    // 1. Array- und Tupel-Literale an solchen Stellen ([x, 1]; Typ nach R-4.32) und das Ergebnis eines
+    //    Lambdas (R-10.3), wenn für T etwas anderes als eine Zahl darin steht.
+    // 2. Argumente mit festem Typ zu T oder T?.
+    // 3. Davon die nur geliehenen vom Typ shared P. Übernimmt der Parameter den Wert, gehört shared
+    //    zum Typ (id<R>(own R a) mit shared P: R = shared P); leiht er ihn, genügt P.
+    // 4. Lambdas zu T mit ihrem ganzen Funktionstyp (R-10.4).
+    // 5. Zahlliterale, auch in Array- und Tupel-Literalen und als Ergebnis eines Lambdas, alle
+    //    zusammen (widestNumber).
     //
-    // Übernimmt der Parameter den Wert, gehört shared zum Typ (id<R>(own R a) mit shared P:
-    // R = shared P). Leiht er ihn, genügt P; so ein Argument legt T deshalb erst fest, wenn es kein
-    // anderes tut.
-    Subst inferMap(MethodInfo m, ArgShape[] shapes) mut {
+    // Nennt ein Schritt verschiedene Typen, ist T nicht ableitbar (f<T>(T a, T b) mit i8 und i64); im
+    // Schritt 0 passt dann ein Argument nicht. Was erst ein späterer Schritt nennt, wird umgewandelt
+    // oder passt sich an.
+    Subst inferMap(MethodInfo m, Node args, ArgShape[] shapes) mut {
         Subst map = new Subst();
-        i64 strict = 0;
-        for (i32 pass = 0; pass < 4; pass++) {
-            if (pass == 1) {
-                strict = map.keys.length;
+        // Zahl der Einträge aus einem früheren Schritt; 2 und 3 zählen als einer
+        i64 before = 0;
+        for (i32 step = 0; step < 5; step++) {
+            if (step != 3) {
+                before = map.keys.length;
             }
             for (i64 i = 0; i < shapes.length && i < m.params.length; i++) {
                 i64 pu = types.unformed(m.params[i].ty);
@@ -9251,56 +9309,122 @@ private:
                     pu = types.unformed(types.arg(pu, 0));
                 }
                 bool loose = types.kind(pu) == TK::Param;
-                if ((pass == 0) == loose) {
-                    continue;
-                }
+                ref Node x = args.kids[i].kids[0];
+                string kind = Checker::unparenKind(x);
+                bool lambda = shapes[i].kind == 4;
+                bool literal = !loose && (lambda || kind == "array" || kind == "tuple");
                 bool typed = shapes[i].kind == 0;
                 bool lent = typed && types.isShared(shapes[i].ty) && m.params[i].mode != Mode::Own;
-                i32 turn = !typed ? 3 : (lent ? 2 : 1);
-                if (loose && pass != turn) {
+                i32 turn = !loose ? (literal ? 1 : 0) : (!typed ? 4 : (lent ? 3 : 2));
+                // die Parametertypen eines Lambdas im Schritt 0
+                bool given = step == 0 && lambda && !loose;
+                if (step != turn && !given) {
                     continue;
                 }
-                if (loose && typed) {
-                    Subst probe = new Subst();
-                    unify(m.params[i].ty, shapes[i].ty, m.tparams, !lent, mut probe);
-                    for (i64 q = 0; q < probe.keys.length; q++) {
-                        i64 at0 = Program::indexOfInt(map.keys, probe.keys[q]);
-                        if (at0 < 0) {
-                            map.keys.push(probe.keys[q]);
-                            map.vals.push(probe.vals[q]);
-                        } else if (at0 >= strict && map.vals[at0] != probe.vals[q]
-                            && !(lent && types.unformed(map.vals[at0]) == types.unformed(probe.vals[q]))) {
-                            // zwei feste Typen für denselben Typ-Parameter: nicht ableitbar (R-4.42)
-                            map.vals[at0] = types.simple(TK::Void);
-                        }
-                    }
-                    continue;
-                }
+                // Zahlliterale folgen unten, null nennt keinen Typ (R-4.40)
                 i64 at = -1;
-                if (shapes[i].kind == 0) {
+                if (typed) {
                     at = shapes[i].ty;
-                } else if (shapes[i].kind == 1) {
-                    at = types.ofPrim(Num::defaultInt(shapes[i].neg, shapes[i].mag));
-                } else if (shapes[i].kind == 2) {
-                    at = types.ofPrim("f64");
-                } else if (shapes[i].kind == 4 && (shapes[i].lret >= 0 || !loose)) {
-                    // ohne bekannten Rückgabetyp tragen nur die Parametertypen bei
-                    at = lambdaType(shapes[i]);
+                } else if (given || lambda && shapes[i].lret >= 0) {
+                    i64 result = given ? types.error() : shapes[i].lret;
+                    at = lambdaType(shapes[i], result);
                 }
-                if (at >= 0) {
-                    unify(m.params[i].ty, at, m.tparams, !loose, mut map);
+                if (at < 0) {
+                    continue;
                 }
+                if (step == 0) {
+                    unify(m.params[i].ty, at, m.tparams, true, mut map);
+                    continue;
+                }
+                Subst probe = new Subst();
+                unify(m.params[i].ty, at, m.tparams, !lent || !loose, mut probe);
+                for (i64 q = 0; q < probe.keys.length; q++) {
+                    if (literal && widestNumber(m.params[i].ty, x, probe.keys[q]) >= 0) {
+                        // nur Zahlen in dem Literal: Schritt 5
+                        continue;
+                    }
+                    i64 at0 = Program::indexOfInt(map.keys, probe.keys[q]);
+                    if (at0 < 0) {
+                        map.keys.push(probe.keys[q]);
+                        map.vals.push(probe.vals[q]);
+                    } else if (at0 >= before && map.vals[at0] != probe.vals[q]
+                        && !(lent && types.unformed(map.vals[at0]) == types.unformed(probe.vals[q]))) {
+                        // zwei feste Typen für denselben Typ-Parameter: nicht ableitbar (R-4.44)
+                        map.vals[at0] = types.simple(TK::Void);
+                    }
+                }
+            }
+        }
+        for (i64 tp : m.tparams) {
+            if (Program::indexOfInt(map.keys, tp) >= 0) {
+                continue;
+            }
+            i32 widest = 0;
+            for (i64 i = 0; i < shapes.length && i < m.params.length; i++) {
+                widest = widest.max(widestNumber(m.params[i].ty, args.kids[i].kids[0], tp));
+            }
+            if (widest > 0) {
+                map.keys.push(tp);
+                map.vals.push(types.ofPrim(widest == 3 ? "f64" : (widest == 2 ? "i64" : "i32")));
             }
         }
         return map;
     }
 
+    // Der weiteste Typ unter den Zahlliteralen, die in e an den Stellen von tp im Parametertyp stehen,
+    // auch in Array- und Tupel-Literalen und als Ergebnis eines Lambdas mit Ausdrucksrumpf (R-4.44):
+    // 0 keines, 1 i32, 2 i64 (eines passt nicht in i32), 3 f64 (ein Gleitkommaliteral); -1: Dort steht
+    // auch etwas anderes als eine Zahl oder null.
+    i32 widestNumber(i64 param0, Node e, i64 tp) {
+        if (e.kind == "paren") {
+            return widestNumber(param0, e.kids[0], tp);
+        }
+        i64 param = types.unformed(param0);
+        if (types.kind(param) == TK::Nullable) {
+            param = types.unformed(types.arg(param, 0));
+        }
+        TK k = types.kind(param);
+        if (k == TK::Func && e.kind == "lambda") {
+            i64 result = types.arg(param, types.nargs(param) - 1);
+            ref Node body = e.kids[1];
+            if (body.kind != "block") {
+                return widestNumber(result, body, tp);
+            }
+            // zerlegende Parameter (R-10.19): der Ausdruck steht in einem erzeugten Block
+            i64 last = body.kids.length - 1;
+            if (last >= 0 && body.kids[last].kind == "return" && body.kids[last].text == "lam") {
+                return widestNumber(result, body.kids[last].kids[0], tp);
+            }
+        }
+        if (k == TK::Param && types.idOf(param) == tp) {
+            i32 number = Checker::literalKind(e);
+            if (number == 1) {
+                (bool neg, ui64 mag) = Checker::literalInfo(e);
+                return Num::defaultInt(neg, mag) == "i64" ? 2 : 1;
+            }
+            return number == 2 ? 3 : (e.kind == "null" ? 0 : -1);
+        }
+        bool list = e.kind == "array" && (k == TK::Vector || k == TK::Slice || k == TK::Array);
+        if (!list && !(e.kind == "tuple" && k == TK::Tuple && types.nargs(param) == e.kids.length)) {
+            return mentions(param, [tp]) ? -1 : 0;
+        }
+        i32 widest = 0;
+        for (i64 i = 0; i < e.kids.length; i++) {
+            i32 one = widestNumber(types.arg(param, list ? 0 : i), e.kids[i], tp);
+            if (one < 0) {
+                return -1;
+            }
+            widest = widest.max(one);
+        }
+        return widest;
+    }
+
     // Erfüllen die abgeleiteten Typargumente von m ihre Schranken (R-7.25, R-7.26)? Ohne Meldung.
-    bool boundsHold(MethodInfo m, ArgShape[] shapes) mut {
+    bool boundsHold(MethodInfo m, Node args, ArgShape[] shapes) mut {
         if (m.tparams.length == 0) {
             return true;
         }
-        Subst map = inferMap(m, shapes);
+        Subst map = inferMap(m, args, shapes);
         for (i64 tp : m.tparams) {
             i64 idx = Program::indexOfInt(map.keys, tp);
             if (idx < 0) {
@@ -9327,11 +9451,12 @@ private:
         return true;
     }
 
-    (bool, MethodInfo) instantiate(MethodInfo m, ArgShape[] shapes) mut {
+    // Setzt die Typargumente einer generischen Methode aus den Argumenten ein (R-4.44, R-7.28)
+    (bool, MethodInfo) instantiate(MethodInfo m, Node args, ArgShape[] shapes) mut {
         if (m.tparams.length == 0) {
             return (true, m.copied());
         }
-        Subst map = inferMap(m, shapes);
+        Subst map = inferMap(m, args, shapes);
         for (i64 t : m.tparams) {
             if (Program::indexOfInt(map.keys, t) < 0) {
                 return (false, m.copied());
@@ -9358,9 +9483,8 @@ private:
         return (true, r);
     }
 
-    // Funktionstyp eines Lambda-Arguments; mit dem Fehlertyp, wo der Rückgabetyp nicht bekannt ist
-    i64 lambdaType(ArgShape s) mut {
-        i64 lr = s.lret >= 0 ? s.lret : types.error();
+    // Funktionstyp eines Lambda-Arguments mit dem Rückgabetyp lr
+    i64 lambdaType(ArgShape s, i64 lr) mut {
         i64[] pts = [];
         Mode[] modes = [];
         for (PInfo x : s.lparams) {
@@ -10671,6 +10795,9 @@ private:
     static bool hasSafeAccess(Node e) {
         if (e.kind == "member") {
             return e.text == "safe" || hasSafeAccess(e.kids[0]);
+        }
+        if (e.kind == "index" || e.kind == "slice") {
+            return e.text == "safe";
         }
         if (e.kind == "call" || e.kind == "paren") {
             return hasSafeAccess(e.kids[0]);

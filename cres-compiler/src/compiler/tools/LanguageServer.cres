@@ -1854,7 +1854,7 @@ private:
         }
         if (fs.width.length > 0) {
             string how = fs.zero ? "padded with zeros to width " : (fs.left ? "left-aligned in width " : "right-aligned in width ");
-            parts.push(how + FormatSpec::number(fs.width));
+            parts.push(how + fs.width);
         }
         return "format :" + spec + ": " + string::join(", ", parts);
     }

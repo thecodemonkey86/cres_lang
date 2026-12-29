@@ -1,0 +1,27 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.17, R-5.9
+// Erwartet: Ausgabe "1"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Ein Vektor ist als Empfänger einer eingebauten Methode gesperrt, solange ein Argument etwas aufruft. Auch
+// ein Konstruktor ist so ein Aufruf.
+class Pack {
+public:
+    string[] parts = ["a", "b"];
+}
+
+class Changer {
+public:
+    string text = "b";
+
+    constructor(shared Pack p, bool change) {
+        if (change) {
+            p.parts.push("c");
+        }
+    }
+}
+
+i32 main(string[] args) {
+    shared Pack p = new Pack();
+    print((p.parts.indexOf(new Changer(p, false).text) ?? -1).toString());
+    print((p.parts.indexOf(new Changer(p, true).text) ?? -1).toString());
+    return 0;
+}

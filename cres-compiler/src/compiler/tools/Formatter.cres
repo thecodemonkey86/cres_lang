@@ -4,6 +4,7 @@
 // Leerzeilen und Leerzeichen am Zeilenende. Zeilenumbrüche zwischen Tokens bleiben, wie sie sind.
 package compiler.tools;
 
+using cres.collections.Set;
 using cres.text.StringBuilder;
 using compiler.lexer.Lexer;
 using compiler.lexer.Token;
@@ -31,6 +32,8 @@ public:
     bool caseSeen = false;
     // hier steht ein switch, dessen { noch folgt
     bool switchHead = false;
+    // die Klammer öffnet den Kopf von if, while oder for
+    bool isHead = false;
 
     constructor(Sym open, i32 indent) {
         this.open = open;
@@ -42,6 +45,7 @@ public:
         f.isSwitch = isSwitch;
         f.caseSeen = caseSeen;
         f.switchHead = switchHead;
+        f.isHead = isHead;
         return f;
     }
 }
@@ -189,7 +193,8 @@ private:
     }
 
     // Steht zwischen a und b (in einer Zeile) ein Leerzeichen? had: stand dort Leerraum?
-    static bool space(Token a, Token b, bool had) {
+    // afterHead: a schließt den Kopf von if, while oder for
+    static bool space(Token a, Token b, bool had, bool afterHead) {
         Sym x = a.sym;
         Sym y = b.sym;
         if (b.kind == Kind::Comment || a.kind == Kind::Comment) {
@@ -227,15 +232,16 @@ private:
             return true;
         }
         // ??= und ähnliche Folgen ohne eigenes Token bleiben zusammen (ein Fehler, den der
-        // Prüfer meldet; das Formatieren soll ihn nicht verwischen)
-        if (!had && y == Sym::Assign && a.kind == Kind::Punct) {
+        // Prüfer meldet; das Formatieren soll ihn nicht verwischen). Hinter einer Klammer steht
+        // dagegen eine gewöhnliche Zuweisung: `v[0]=1`
+        if (!had && y == Sym::Assign && a.kind == Kind::Punct && !isCloser(x)) {
             return false;
         }
         // das Ende eines Kommentars, der in einem #if-Zweig beginnt (dort offen)
         if (!had && x == Sym::Star && y == Sym::Slash) {
             return false;
         }
-        if (isBinary(x) || isBinary(y)) {
+        if (afterHead || isBinary(x) || isBinary(y)) {
             return true;
         }
         if (y == Sym::LParen) {
@@ -332,8 +338,9 @@ private:
         }
     }
 
-    // Übernimmt eine Codezeile toks[s..e) mit der Einrückung level in den Stand
-    static void enterLine(mut Indent st, Token[] toks, i64 s, i64 e, i32 level) {
+    // Übernimmt eine Codezeile toks[s..e) mit der Einrückung level in den Stand; headEnds bekommt
+    // die Stellen in toks, an denen eine Klammer den Kopf von if, while oder for schließt
+    static void enterLine(mut Indent st, mut Set<i64> headEnds, Token[] toks, i64 s, i64 e, i32 level) {
         ref Token f = toks[s];
         i64 n = st.frames.length;
         bool inBlock = n == 0 || st.frames[n - 1].open == Sym::LBrace;
@@ -368,7 +375,10 @@ private:
                     setSwitchHead(mut st, false);
                     st.frames.push(fr);
                 } else {
-                    st.frames.push(new Frame(y, level));
+                    Frame fr = new Frame(y, level);
+                    fr.isHead = y == Sym::LParen
+                        && (st.lastSym == Sym::If || st.lastSym == Sym::While || st.lastSym == Sym::For);
+                    st.frames.push(fr);
                 }
             } else if (isCloser(y)) {
                 Sym want = openerOf(y);
@@ -379,6 +389,9 @@ private:
                     }
                 }
                 if (at >= 0) {
+                    if (st.frames[at].isHead) {
+                        headEnds.add(i);
+                    }
                     while (st.frames.length > at) {
                         Frame gone = st.frames.pop();
                     }
@@ -504,6 +517,7 @@ public:
         i64 frozen = 0;
         // Einrückung der Kommentarzeilen, die gerade aufeinander folgen; -1 ohne
         i32 commentLevel = -1;
+        Set<i64> headEnds = new Set<i64>();
         for (i64 li = 0; li + 1 < starts.length; li++) {
             i64 s = starts[li];
             i64 e = starts[li + 1];
@@ -567,6 +581,10 @@ public:
                 Sym g = s + 1 < e ? toks[s + 1].sym : Sym::None;
                 level = levelOf(st, f, g);
             }
+            // vor dem Text: Der Abstand hinter einer Klammer hängt davon ab, was sie schließt
+            if (!onlyComments) {
+                enterLine(mut st, mut headEnds, toks, s, e, level);
+            }
             StringBuilder b = new StringBuilder();
             b.append(spaces(level));
             for (i64 i = s; i < e; i++) {
@@ -579,16 +597,13 @@ public:
                         for (i64 k = 0; k < gap; k++) {
                             b.appendChar(' ');
                         }
-                    } else if (space(a, t, gap > 0)) {
+                    } else if (space(a, t, gap > 0, headEnds.contains(i - 1))) {
                         b.appendChar(' ');
                     }
                 }
                 b.append(cleanText(t));
             }
             out.push(b.toString());
-            if (!onlyComments) {
-                enterLine(mut st, toks, s, e, level);
-            }
         }
         string result = string::join("\n", out) + "\n";
         if (out.length == 0) {

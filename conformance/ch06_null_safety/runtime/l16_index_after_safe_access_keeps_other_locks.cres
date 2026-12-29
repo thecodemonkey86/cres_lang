@@ -1,0 +1,45 @@
+// Konformitätstest Kapitel 6 – Laufzeit.
+// Regel: R-6.16, R-5.10, V-1
+// Erwartet: Ausgabe "at 0\n1 1\nat 0"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Eine Kette mit ?. in einem Index lässt die Sperre des Pfads, in dem der Index steht, wie sie ist.
+class Item {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+class Box {
+public:
+    Item[] items = [new Item(1)];
+    i64[] v = [0];
+}
+
+class Holder {
+    shared Box b;
+public:
+    constructor(shared Box b) { this.b = b; }
+    shared Box get() { return b; }
+}
+
+class U {
+public:
+    static i64 at(i64 k) {
+        print($"at {k}");
+        return k;
+    }
+    static void use(Item a, shared Box c, bool change) {
+        if (change) {
+            c.items.push(new Item(2));
+        }
+        print($"{a.n} {c.items.length}");
+    }
+}
+
+i32 main(string[] args) {
+    shared Box near = new Box();
+    Holder h = new Holder(near);
+    Box? p = new Box();
+    U::use(h.get().items[p?.v[U::at(0)] ?? 0], near, false);
+    U::use(h.get().items[p?.v[U::at(0)] ?? 0], near, true);
+    return 0;
+}

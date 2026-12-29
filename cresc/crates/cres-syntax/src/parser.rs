@@ -18,6 +18,8 @@ const NO_OWN_CAST: &str = "own is not allowed in cast<...>: the values it conver
 const NO_OWN_REF: &str = "own is not allowed after ref: a borrow does not own the value";
 const NO_OWN_LOOP: &str = "own is not allowed before a loop variable: the loop keeps the element";
 const NO_OWN_PART: &str = "own is not allowed before a part of a borrowed tuple: write it before the parentheses";
+const NO_OWN_OWNED_PART: &str = "own is not allowed before a part of an owned tuple: own before the parentheses covers every part";
+const NO_DECLARATION: &str = "A declaration is not allowed as a whole branch or loop body: put braces around it";
 
 /// Ein Syntaxfehler mit Position.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -747,25 +749,35 @@ impl Parser {
         Ok(Stmt { kind, span, role: Role::Local })
     }
 
+    /// Ein Zweig von `if` oder der Rumpf einer Schleife: eine Anweisung außer einer Deklaration
+    /// (R-8.16)
+    fn embedded_stmt(&mut self) -> PResult<Stmt> {
+        let s = self.statement()?;
+        if matches!(s.kind, StmtKind::LocalVar(_) | StmtKind::Ref { .. } | StmtKind::Tuple(_)) {
+            return self.hole_failure(s.span, NO_DECLARATION.into());
+        }
+        Ok(s)
+    }
+
     fn statement_kind(&mut self) -> PResult<StmtKind> {
         match self.kind(0).clone() {
             T::Punct(P::LBrace) => return Ok(StmtKind::Block(self.block()?)),
             T::Keyword(K::If) => {
                 self.bump();
                 let cond = self.paren_expr()?;
-                let then = Box::new(self.statement()?);
-                let otherwise = if self.eat_k(K::Else) { Some(Box::new(self.statement()?)) } else { None };
+                let then = Box::new(self.embedded_stmt()?);
+                let otherwise = if self.eat_k(K::Else) { Some(Box::new(self.embedded_stmt()?)) } else { None };
                 return Ok(StmtKind::If { cond, then, otherwise });
             }
             T::Keyword(K::While) => {
                 self.bump();
                 let cond = self.paren_expr()?;
-                let body = Box::new(self.statement()?);
+                let body = Box::new(self.embedded_stmt()?);
                 return Ok(StmtKind::While { cond, body });
             }
             T::Keyword(K::Do) => {
                 self.bump();
-                let body = Box::new(self.statement()?);
+                let body = Box::new(self.embedded_stmt()?);
                 self.expect_k(K::While)?;
                 let cond = self.paren_expr()?;
                 self.expect_p(P::Semi)?;
@@ -946,7 +958,7 @@ impl Parser {
                 let borrow_mut = self.eat_k(K::Mut);
                 let iter = self.expression()?;
                 self.expect_p(P::RParen)?;
-                let body = Box::new(self.statement()?);
+                let body = Box::new(self.embedded_stmt()?);
                 return Ok(StmtKind::ForEachParts { parts, muts, borrow_mut, iter, body });
             }
         }
@@ -964,7 +976,7 @@ impl Parser {
             let borrow_mut = self.eat_k(K::Mut);
             let iter = self.expression()?;
             self.expect_p(P::RParen)?;
-            let body = Box::new(self.statement()?);
+            let body = Box::new(self.embedded_stmt()?);
             return Ok(StmtKind::ForEach { ty, mutable, name, borrow_mut, iter, body });
         }
         let init = if self.is_p(P::Semi) {
@@ -993,7 +1005,7 @@ impl Parser {
         self.expect_p(P::Semi)?;
         let update = if self.is_p(P::RParen) { Vec::new() } else { self.expr_statement_list()? };
         self.expect_p(P::RParen)?;
-        let body = Box::new(self.statement()?);
+        let body = Box::new(self.embedded_stmt()?);
         Ok(StmtKind::For { init, cond, update, body })
     }
 
@@ -1169,6 +1181,9 @@ impl Parser {
             return self.fail("','");
         }
         self.expect_p(P::RParen)?;
+        for (ty, _) in &vars {
+            self.unowned(ty, if own { NO_OWN_OWNED_PART } else { NO_OWN_PART })?;
+        }
         let pn = format!("{}_{}_{}", if mutable { "$lpm" } else { "$lp" }, span.line, span.col);
         let tuple = Type {
             ownership: if own { Some(Ownership::Own) } else { None },
@@ -1185,7 +1200,6 @@ impl Parser {
             return Ok((param, stmts));
         }
         for (i, (ty, name)) in vars.into_iter().enumerate() {
-            self.unowned(&ty, NO_OWN_PART)?;
             let prim = ty.ownership.is_none() && ty.suffixes.is_empty() && matches!(ty.base, BaseType::Primitive(_));
             let at = name.span;
             let obj = Expr { kind: ExprKind::Name(Ident { name: pn.clone(), span: at }), span: at, id: self.expr_id() };
@@ -1303,7 +1317,7 @@ impl Parser {
 
     fn postfix(&mut self) -> PResult<Expr> {
         let mut e = self.primary()?;
-        // nach ?. gehören weitere Zugriffe und Aufrufe zur selben Kette (R-6.16)
+        // nach ?. gehören weitere Zugriffe, Indizes, Bereiche und Aufrufe zur selben Kette (R-6.16)
         let mut chain = false;
         loop {
             let span = e.span;
@@ -1325,16 +1339,15 @@ impl Parser {
                 let args = self.args()?;
                 e = Expr { kind: ExprKind::Call { callee: Box::new(e), args, fmt: None }, span, id: self.expr_id() };
             } else if self.eat_p(P::LBracket) {
-                chain = false;
                 let from = if self.is_p(P::DotDot) { None } else { Some(Box::new(self.expression()?)) };
                 if self.eat_p(P::DotDot) {
                     let to = if self.is_p(P::RBracket) { None } else { Some(Box::new(self.expression()?)) };
                     self.expect_p(P::RBracket)?;
-                    e = Expr { kind: ExprKind::Slice { object: Box::new(e), from, to }, span, id: self.expr_id() };
+                    e = Expr { kind: ExprKind::Slice { object: Box::new(e), from, to, cont: chain }, span, id: self.expr_id() };
                 } else {
                     self.expect_p(P::RBracket)?;
                     let index = from.expect("an index without a range has an expression");
-                    e = Expr { kind: ExprKind::Index { object: Box::new(e), index }, span, id: self.expr_id() };
+                    e = Expr { kind: ExprKind::Index { object: Box::new(e), index, cont: chain }, span, id: self.expr_id() };
                 }
             } else if self.eat_p(P::PlusPlus) {
                 chain = false;
@@ -1586,7 +1599,7 @@ impl Parser {
             v = self.fmt_call("forceSign", v, None, Some("$pad".into()), at);
         }
         if !fs.width.is_empty() {
-            let w = self.lit(Literal::Int(FormatSpec::number(&fs.width)), Span { line: l, col: sc + fs.width_at as u64 });
+            let w = self.lit(Literal::Int(fs.width), Span { line: l, col: sc + fs.width_at as u64 });
             let f = if fs.zero { "padZero" } else if fs.left { "padRight" } else { "padLeft" };
             v = self.fmt_call(f, v, Some(w), Some("$pad".into()), at);
         }

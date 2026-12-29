@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.44, R-4.32
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein leeres Array-Literal nennt keinen Typ für T).
+class G {
+public:
+    static i64 count<T>(T[] a, T[] b) { return a.length + b.length; }
+}
+
+i32 main(string[] args) {
+    print(G::count([], [1]).toString());
+    print(G::count([], []).toString()); // FEHLER
+    return 0;
+}

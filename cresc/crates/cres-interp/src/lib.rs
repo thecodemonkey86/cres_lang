@@ -1234,9 +1234,9 @@ impl Interp {
             E::PostInc(x) | E::PostDec(x) | E::Paren(x) | E::Cast { expr: x, .. } | E::Unary { expr: x, .. } | E::As { expr: x, .. } | E::Member { object: x, .. } => self.may_run(x),
             E::Tuple(xs) | E::Array(xs) => xs.iter().any(|x| self.may_run(x)),
             E::Binary { op, left: a, right: b } => self.may_run(a) || self.may_run(b) || (compares(*op) && self.compares_objects(a) && !self.is_null_lit(b)),
-            E::Coalesce { left: a, right: b } | E::Index { object: a, index: b } => self.may_run(a) || self.may_run(b),
+            E::Coalesce { left: a, right: b } | E::Index { object: a, index: b, .. } => self.may_run(a) || self.may_run(b),
             E::Conditional { cond, then, otherwise } => self.may_run(cond) || self.may_run(then) || self.may_run(otherwise),
-            E::Slice { object, from, to } => self.may_run(object) || from.as_deref().is_some_and(|x| self.may_run(x)) || to.as_deref().is_some_and(|x| self.may_run(x)),
+            E::Slice { object, from, to, .. } => self.may_run(object) || from.as_deref().is_some_and(|x| self.may_run(x)) || to.as_deref().is_some_and(|x| self.may_run(x)),
             E::Static(_) | E::Literal(_) | E::Name(_) | E::This | E::Base => false,
         }
     }
@@ -1247,9 +1247,9 @@ impl Interp {
             E::PostInc(_) | E::PostDec(_) | E::Unary { op: U::PreInc | U::PreDec, .. } => true,
             E::Paren(x) | E::Cast { expr: x, .. } | E::Unary { expr: x, .. } | E::As { expr: x, .. } | E::Member { object: x, .. } | E::Copy(x) => Self::increments(x),
             E::Tuple(xs) | E::Array(xs) => xs.iter().any(Self::increments),
-            E::Binary { left: a, right: b, .. } | E::Coalesce { left: a, right: b } | E::Index { object: a, index: b } => Self::increments(a) || Self::increments(b),
+            E::Binary { left: a, right: b, .. } | E::Coalesce { left: a, right: b } | E::Index { object: a, index: b, .. } => Self::increments(a) || Self::increments(b),
             E::Conditional { cond, then, otherwise } => Self::increments(cond) || Self::increments(then) || Self::increments(otherwise),
-            E::Slice { object, from, to } => Self::increments(object) || from.as_deref().is_some_and(Self::increments) || to.as_deref().is_some_and(Self::increments),
+            E::Slice { object, from, to, .. } => Self::increments(object) || from.as_deref().is_some_and(Self::increments) || to.as_deref().is_some_and(Self::increments),
             E::Lambda { .. } | E::Call { .. } | E::New { .. } => true,
             E::Static(_) | E::Literal(_) | E::Name(_) | E::This | E::Base => false,
         }
@@ -1259,9 +1259,11 @@ impl Interp {
     fn has_steps(e: &ast::Expr) -> bool {
         let plain = |x: &ast::Expr| matches!(x.kind, E::Name(_) | E::Literal(_));
         match &e.kind {
+            // Der Wert vor ?. ist ein eigener Ausdruck, kein Teil des Pfads dahinter
+            E::Member { safe: true, cont: false, .. } => false,
             E::Paren(x) | E::As { expr: x, .. } | E::Member { object: x, .. } => Self::has_steps(x),
-            E::Index { object, index } => !plain(index) || Self::has_steps(object),
-            E::Slice { object, from, to } => !from.as_deref().is_none_or(plain) || !to.as_deref().is_none_or(plain) || Self::has_steps(object),
+            E::Index { object, index, .. } => !plain(index) || Self::has_steps(object),
+            E::Slice { object, from, to, .. } => !from.as_deref().is_none_or(plain) || !to.as_deref().is_none_or(plain) || Self::has_steps(object),
             _ => false,
         }
     }
@@ -3204,27 +3206,37 @@ impl Interp {
         Ok((r?, vals))
     }
 
-    fn prepare(&mut self, e: &'static ast::Expr, vals: &mut KeptValues, held: &mut Held) -> R<()> {
+    /// `false`: Ein Wert vor `?.` ist `null`; der Rest der Kette läuft nicht, auch kein Index und keine
+    /// Grenze darin (R-6.16).
+    fn prepare(&mut self, e: &'static ast::Expr, vals: &mut KeptValues, held: &mut Held) -> R<bool> {
         match &e.kind {
+            E::Member { object, safe: true, cont: false, .. } => self.fix_operand(object, vals, held),
             E::Paren(x) | E::As { expr: x, .. } | E::Member { object: x, .. } => self.prepare(x, vals, held),
-            E::Index { object, index } => {
+            E::Index { object, index, .. } => {
                 if self.expr_info(object).ty().is_some_and(|t| prim_of(t).is_some()) {
                     // Ein string ist ein Wert: Er wird vor dem Index gelesen und bleibt der alte
                     let v = self.eval(object)?;
+                    let present = !v.is_null();
                     vals.push((self.key(object), v));
-                } else {
-                    self.prepare(object, vals, held)?;
+                    if !present {
+                        return Ok(false);
+                    }
+                } else if !self.prepare(object, vals, held)? {
+                    return Ok(false);
                 }
-                self.prepare_value(index, vals)
+                self.prepare_value(index, vals)?;
+                Ok(true)
             }
-            E::Slice { object, from, to } => {
-                self.prepare(object, vals, held)?;
+            E::Slice { object, from, to, .. } => {
+                if !self.prepare(object, vals, held)? {
+                    return Ok(false);
+                }
                 for x in [from, to].into_iter().flatten() {
                     self.prepare_value(x, vals)?;
                 }
-                Ok(())
+                Ok(true)
             }
-            E::Name(_) | E::This | E::Base | E::Static(_) => Ok(()),
+            E::Name(_) | E::This | E::Base | E::Static(_) => Ok(true),
             _ => {
                 let lent = matches!(e.kind, E::Conditional { .. } | E::Coalesce { .. }) || self.borrowed_from(e).is_some();
                 let lent = lent && self.has_hold(e);
@@ -3238,10 +3250,30 @@ impl Interp {
                 if !self.path_refs.is_empty() {
                     self.note_value(e, &v);
                 }
+                let present = !v.is_null();
                 vals.push((self.key(e), v));
-                if lent { self.hold_path(e, from, held) } else { Ok(()) }
+                if lent {
+                    self.hold_path(e, from, held)?;
+                }
+                Ok(present)
             }
         }
+    }
+
+    /// Wertet den Wert `x` vor `?.` aus, wenn dahinter ein Index oder eine Grenze gerechnet wird. Er steht
+    /// damit fest und bleibt lesend gesperrt wie der Anfang eines Pfads, der ein Ergebnis `ref T` ist
+    /// (R-8.4). `false`: Er ist `null`.
+    fn fix_operand(&mut self, x: &'static ast::Expr, vals: &mut KeptValues, held: &mut Held) -> R<bool> {
+        let lent = self.has_hold(x);
+        let from = if lent { self.begin_refs(x) } else { 0 };
+        let v = self.eval(x)?;
+        let v = self.temp(v);
+        let present = !v.is_null();
+        vals.push((self.key(x), v));
+        if lent {
+            self.hold_path(x, from, held)?;
+        }
+        Ok(present)
     }
 
     /// Ein Index oder eine Grenze
@@ -3333,7 +3365,7 @@ impl Interp {
                 let Some(o) = ov.obj().cloned() else { return Err(self.internal(format!("no object for .{}", name.name))) };
                 self.field_slot(self.key(e), o, &name.name)
             }
-            E::Index { object, index } => {
+            E::Index { object, index, .. } => {
                 let (ov, i) = self.indexed(object, index)?;
                 match ov {
                     Value::Obj(o, _) => {
@@ -4252,8 +4284,13 @@ impl Interp {
                 }
             }
             E::Call { callee, args, .. } => self.call(e, callee, args).map(unplace),
-            E::Index { object, index } => {
-                let (ov, i) = self.indexed(object, index)?;
+            E::Index { object, index, .. } => {
+                let ov = self.eval(object)?;
+                if ov.is_null() {
+                    return Ok(Value::Null);
+                }
+                let ov = self.temp(ov);
+                let i = self.eval(index)?.as_i128().unwrap_or(-1);
                 match &ov {
                     Value::Str(s) => {
                         let n = s.chars().count();
@@ -4268,8 +4305,11 @@ impl Interp {
                     }
                 }
             }
-            E::Slice { object, from, to } => {
+            E::Slice { object, from, to, .. } => {
                 let ov = self.eval(object)?;
+                if ov.is_null() {
+                    return Ok(Value::Null);
+                }
                 let ov = self.temp(ov);
                 let a = match from {
                     Some(x) => self.eval(x)?.as_i128().unwrap_or(0),
@@ -5650,13 +5690,13 @@ impl Interp {
 
     /// Aufruf eines Funktionswerts (R-10.17). Liegt er in einem geteilten Objekt, ist es wie bei einem
     /// Empfänger bis zum Ende des Aufrufs lesend gesperrt (R-5.10): Weder ein Argument noch die
-    /// Funktion selbst kann ihn dann ersetzen. In `x?.f(…)` und `x?.0(…)` entfällt der Aufruf mit
-    /// seinen Argumenten, wenn x null ist (R-6.16).
+    /// Funktion selbst kann ihn dann ersetzen. In `x?.f(…)`, `x?.0(…)` und `x?.fs[i](…)` entfällt der
+    /// Aufruf mit seinen Argumenten, wenn x null ist (R-6.16).
     fn call_value(&mut self, callee: &'static ast::Expr, args: &'static [ast::Arg]) -> R<Value> {
         let holds = self.has_hold(callee);
         let from = if holds { self.begin_refs(callee) } else { self.path_refs.len() };
         let f = self.eval(callee)?;
-        if f.is_null() && matches!(callee.kind, E::Member { safe: true, .. }) {
+        if f.is_null() && matches!(callee.kind, E::Member { safe: true, .. } | E::Index { cont: true, .. }) {
             self.path_refs.truncate(from);
             return Ok(Value::Null);
         }

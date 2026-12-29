@@ -472,11 +472,8 @@ public:
         }
         if (k == "member") {
             shared ConstVal v = eval(mut p, mut T, ws, def, e.kids[0], -1);
-            i64 from = T.unformed(v.ty);
+            i64 from = Consts::behind(T, v.ty, e);
             bool safe = e.text == "safe";
-            if (safe && T.kind(from) == TK::Nullable) {
-                from = T.unformed(T.arg(from, 0));
-            }
             shared ConstVal r = Consts::member(mut T, from, v, e.kids[1].text);
             if (!safe) {
                 return r;
@@ -577,7 +574,10 @@ public:
         }
         if (op == "==" || op == "!=" || op == "<" || op == ">" || op == "<=" || op == ">=") {
             i64 bt = T.ofPrim("bool");
-            i32 o = Consts::order(T, a, b);
+            // Zahlen vergleicht jeder Operator nach IEEE (R-4.17). In einem Tupel gilt das nur für ==
+            // und !=; <, <=, > und >= folgen compareTo der Elemente (R-4.50)
+            bool total = op != "==" && op != "!=" && T.kind(T.core(a.ty)) == TK::Tuple;
+            i32 o = Consts::order(T, a, b, total);
             if (o == 3) {
                 return ConstVal::unknown(bt);
             }
@@ -638,14 +638,20 @@ public:
     shared ConstVal element(mut Program p, mut Types T, Workspace ws, i64 def, Node e) mut {
         i64 i64t = T.ofPrim("i64");
         shared ConstVal v = eval(mut p, mut T, ws, def, e.kids[0], -1);
-        shared ConstVal i = eval(mut p, mut T, ws, def, e.kids[1], i64t);
-        i64 from = T.unformed(v.ty);
+        i64 from = Consts::behind(T, v.ty, e);
         i64 ty = T.error();
         if (T.isString(from)) {
             ty = T.ofPrim("char");
         } else if (T.kind(from) == TK::Vector || T.kind(from) == TK::Array || T.kind(from) == TK::Slice) {
             ty = T.arg(from, 0);
         }
+        if (e.text == "safe") {
+            ty = T.nullable(ty);
+            if (v.kind == CK::Null) {
+                return ConstVal::of(ty, CK::Null, 0);
+            }
+        }
+        shared ConstVal i = eval(mut p, mut T, ws, def, e.kids[1], i64t);
         if ((v.kind != CK::List && v.kind != CK::Str) || i.kind != CK::Int) {
             return ConstVal::unknown(ty);
         }
@@ -660,9 +666,27 @@ public:
         return v.items[k].typed(ty);
     }
 
+    // Typ des Werts, auf den das Glied e zugreift: hinter ?. ohne ? (R-6.17)
+    static i64 behind(Types T, i64 ty, Node e) {
+        i64 from = T.unformed(ty);
+        return e.text == "safe" && T.kind(from) == TK::Nullable ? T.unformed(T.arg(from, 0)) : from;
+    }
+
     // a[i..j]
     shared ConstVal range(mut Program p, mut Types T, Workspace ws, i64 def, Node e) mut {
         shared ConstVal v = eval(mut p, mut T, ws, def, e.kids[0], -1);
+        i64 whole = Consts::behind(T, v.ty, e);
+        if (T.kind(whole) != TK::Vector && T.kind(whole) != TK::Array && T.kind(whole) != TK::Slice) {
+            return ConstVal::unknown(T.error());
+        }
+        i64 el = T.arg(whole, 0);
+        i64 ty = T.wrap(TK::Slice, el);
+        if (e.text == "safe") {
+            ty = T.nullable(ty);
+            if (v.kind == CK::Null) {
+                return ConstVal::of(ty, CK::Null, 0);
+            }
+        }
         i64 int = T.ofPrim("i64");
         i64 len = v.items.length;
         shared ConstVal from = ConstVal::ofInt(int, false, 0);
@@ -673,12 +697,6 @@ public:
         if (e.kids[2].kind != "none") {
             to = eval(mut p, mut T, ws, def, e.kids[2], int);
         }
-        i64 whole = T.unformed(v.ty);
-        if (T.kind(whole) != TK::Vector && T.kind(whole) != TK::Array && T.kind(whole) != TK::Slice) {
-            return ConstVal::unknown(T.error());
-        }
-        i64 el = T.arg(whole, 0);
-        i64 ty = T.wrap(TK::Slice, el);
         if (v.kind != CK::List || from.kind != CK::Int || to.kind != CK::Int) {
             return ConstVal::unknown(ty);
         }
@@ -1006,8 +1024,9 @@ public:
     }
 
     // Ordnung zweier Werte: -1, 0, 1; 2: nicht geordnet (NaN oder nur einer ist null), 3: nicht
-    // bestimmt
-    static i32 order(Types T, shared ConstVal a, shared ConstVal b) {
+    // bestimmt. Mit total steht NaN hinter allen Zahlen, und zwei NaN sind gleich, wie bei compareTo
+    // (R-13.7)
+    static i32 order(Types T, shared ConstVal a, shared ConstVal b, bool total) {
         if (a.kind == CK::Unknown || b.kind == CK::Unknown) {
             return 3;
         }
@@ -1041,25 +1060,23 @@ public:
             if (!aok || !bok) {
                 return 3;
             }
+            if (total && (u.isNaN() || v.isNaN())) {
+                return u.isNaN() == v.isNaN() ? 0 : (u.isNaN() ? 1 : -1);
+            }
             return u == v ? 0 : (u < v ? -1 : (u > v ? 1 : 2));
         }
-        if (a.ty != b.ty) {
+        // shared vor einem Enum ohne Daten oder einem kopierbaren Tupel ändert nichts (R-4.52)
+        if (T.core(a.ty) != T.core(b.ty)) {
             return 3;
         }
         if (a.kind == CK::Enum && b.kind == CK::Enum) {
             return a.at == b.at ? 0 : (a.at < b.at ? -1 : 1);
         }
-        if (T.kind(a.ty) != TK::Tuple || a.kind != CK::List || b.kind != CK::List || a.items.length != b.items.length) {
+        if (T.kind(T.core(a.ty)) != TK::Tuple || a.kind != CK::List || b.kind != CK::List || a.items.length != b.items.length) {
             return 3;
         }
         for (i64 i = 0; i < a.items.length; i++) {
-            shared ConstVal u = a.items[i];
-            shared ConstVal v = b.items[i];
-            // compareTo ordnet NaN und -0 anders als == (R-13.7)
-            if (u.kind == CK::Float && v.kind == CK::Float && (u.num.isNaN() || v.num.isNaN() || (u.num == 0.0 && v.num == 0.0))) {
-                return 3;
-            }
-            i32 o = order(T, u, v);
+            i32 o = order(T, a.items[i], b.items[i], total);
             if (o != 0) {
                 return o;
             }

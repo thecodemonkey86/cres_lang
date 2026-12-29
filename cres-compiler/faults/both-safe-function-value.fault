@@ -9,13 +9,13 @@ cause: The call of a function value after ?. did not ask whether the receiver is
 
 --- cres-compiler/src/compiler/gen/CGen.cres
 <<<<
-        bool safe = callee.kind == "member" && callee.text == "safe";
+        bool safe = PlaceRt::inSafe(callee);
 ====
         bool safe = false;
 >>>>
 --- cres-compiler/interp/src/compiler/interp/VmLower.cres
 <<<<
-        i64 nullJump = callee.kind == "member" && callee.text == "safe" ? emit(Vo::JNULL, fv, 0, 0, 0) : -1;
+        i64 nullJump = PlaceRt::inSafe(callee) ? emit(Vo::JNULL, fv, 0, 0, 0) : -1;
 ====
         i64 nullJump = -1;
 >>>>

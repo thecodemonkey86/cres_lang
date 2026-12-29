@@ -107,6 +107,8 @@ public:
     // einem Pfad gerechnet wird: Knoten, C-Ausdruck als rv und, wo er nativ ist, als C-Wert. placing:
     // Der Ort wird gerade bestimmt, eval und nat liefern sie
     bool placing = false;
+    // Der Pfad beginnt hinter ?.: Ist sein Anfang null, dann ist dieses C-rv null und der Rest entfällt
+    string skipTo = "";
     i64[] keptIds = [];
     string[] keptVals = [];
     string[] keptNats = [];
@@ -2625,6 +2627,9 @@ private:
         f.cls = cls;
         f.thisExpr = thisExpr;
         f.targets.push("XF");
+        if (watching) {
+            framed = new Set<i64>();
+        }
     }
 
     // Funktion fertigstellen: Kopf, Felder, Rumpf
@@ -2802,6 +2807,7 @@ private:
                 emit("if ((st = " + enterCall(cstr(dn + ".destructor")) + ") != 0) return st;");
                 pushScope();
                 block(m.kids[0]);
+                covered(m.kids[0]);
                 popScope();
                 emit("XF: rt_leave();");
                 emit("if (st == ST_RET) st = ST_OK;");
@@ -2821,6 +2827,7 @@ private:
                 string iname = fieldInitName(d, []);
                 call(iname + "(o)");
                 ctorBlock(d, m, m.kids[1]);
+                covered(m);
                 popScope();
                 emit("XF: rt_leave();");
                 emit("if (st == ST_RET) st = ST_OK;");
@@ -3052,6 +3059,7 @@ private:
             }
         }
         block(body);
+        covered(body);
         popScope();
         emit("XF: rt_leave();");
         emit("if (st == ST_RET) st = ST_OK;");
@@ -3523,6 +3531,7 @@ private:
             }
         }
         block(body);
+        covered(body);
         popScope();
         emit("XF: rt_leave();");
         emit("if (st == ST_RET) st = ST_OK;");
@@ -4346,6 +4355,11 @@ private:
             }
         }
         emit("XF: return st;");
+        for (Node m : members.kids) {
+            if (m.kind == "field" && !Program::flag(m, "static") && m.kids.length > 2 && fieldIndex(d, m.kids[1].text) >= 0) {
+                covered(m.kids[2]);
+            }
+        }
         string iname = fieldInitName(d, descs);
         endFn("int " + iname + "(RObj* o)");
     }
@@ -4420,6 +4434,7 @@ private:
             enableNat(cd.kids[cd.kids.length - 1]);
         }
         ctorBlock(d, cd, cd.kids[cd.kids.length - 1]);
+        covered(cd);
         popScope();
         emit("XF: rt_leave();");
         emit("if (st == ST_RET) st = ST_OK;");
@@ -4658,6 +4673,7 @@ private:
         i64 uses0 = f.tempUses;
         string mk = openMark();
         string v = store(init);
+        covered(init);
         discard endMark();
         // Threads können den Wert zugleich anlegen; der erste gilt (rt_static_set)
         emit("rt_static_set(&cres__SV_" + key + ", &cres__SI_" + key + ", " + v + ");");
@@ -4687,6 +4703,7 @@ private:
         emit("V[" + v.toString() + "] = args;");
         enableNat(m.kids[1]);
         block(m.kids[1]);
+        covered(m.kids[1]);
         popScope();
         emit("XF: rt_leave();");
         emit("if (st == ST_RET) st = ST_OK;");
@@ -5794,10 +5811,12 @@ private:
             return aliasEx(e.kids[0]);
         }
         if (e.kind == "index") {
+            bool op = openStep(e);
             string iv = nat(e.kids[1]);
             string obj = aliasBase(e.kids[0]);
             string pt = ptrTmp();
             call("rn_index_ref(&" + pt + ", " + obj + ", " + iv + ")");
+            closeExpr(e, op);
             return "(*" + pt + ")";
         }
         return aliasBase(e);
@@ -6046,6 +6065,12 @@ private:
     // Ein Teil des Anfangs oder der Fortschaltung einer for-Schleife ist eine eigene Anweisung: Was
     // er an Zwischenwerten braucht, endet mit ihm, vor der nächsten Prüfung der Bedingung (V-7)
     void forPart(Node e) mut {
+        bool op = e.kind == "local" && openStep(e);
+        forPartIn(e);
+        closeStep(op);
+    }
+
+    void forPartIn(Node e) mut {
         bool decl = e.kind == "local" || e.kind == "tupledecl";
         if (!decl && natExprOk(e)) {
             i64 n0 = f.nats;
@@ -7573,11 +7598,14 @@ private:
         i64 capAt = f.capIds.length;
         i64 mark = f.keptIds.length;
         placeRefs(t);
-        if (PlaceRt::hasSteps(t) || !PlaceRt::startsPlain(t)) {
+        bool startPlace = startIsPlace(t);
+        if (PlaceRt::hasSteps(t)) {
             i64 heldAt = f.heldLocks.length;
-            bool startPlace = startIsPlace(t);
             string hold = prepare(t, false, startPlace);
             endHold(hold, heldAt);
+        } else if (!PlaceRt::startsPlain(t)) {
+            // Nach dem Anfang wird nichts mehr gerechnet: Es gibt nichts, wovor er zu sperren wäre
+            keepStart(t, startPlace);
         }
         return targetSlot(t, capAt, mark);
     }
@@ -8578,7 +8606,15 @@ private:
         if (v >= 0) {
             return "((int64_t)" + v.toString() + ")";
         }
-        return rnRead(placeEx(e), "RT_ENUM");
+        if (!watching || e.kind == "paren") {
+            return rnRead(placeEx(e), "RT_ENUM");
+        }
+        ran(e);
+        bool op = openStep(e);
+        string x = rnRead(placeEx(e), "RT_ENUM");
+        closeExpr(e, op);
+        remember(e, x);
+        return x;
     }
 
     static bool isArithOp(string op) {
@@ -11175,8 +11211,8 @@ private:
 
     // Wertet von links nach rechts aus, was im Pfad e gerechnet wird. later: Danach kann sich eine
     // Variable noch ändern, die hier gelesen wird; asPlace: Der Anfang ist selbst das Ziel. Beginnt der
-    // Pfad an einem Ergebnis ref T oder einer Auswahl, steht dieser Anfang fest und bleibt lesend
-    // gesperrt, bis alles gerechnet ist (endHold); liefert die Marke dafür
+    // Pfad an einem Ergebnis ref T oder einer Auswahl oder hinter x?. an x, steht dieser Anfang fest und
+    // bleibt lesend gesperrt, bis alles gerechnet ist (endHold); liefert die Marke dafür
     string prepare(Node e, bool later, bool asPlace) mut {
         string k = e.kind;
         if (k == "index" || k == "slice") {
@@ -11187,10 +11223,13 @@ private:
                 after.push(more);
             }
             string lab = "";
-            i64 ot = typeOf(e.kids[0]);
-            if (k == "index" && ot >= 0 && isStringType(ot)) {
+            if (k == "index" && textAt(e.kids[0])) {
                 // Ein string ist ein Wert: Er wird vor dem Index gelesen und bleibt der alte
+                string skip = replace(mut f.skipTo, "");
                 string v = eval(e.kids[0]);
+                if (skip != "") {
+                    openSafe(v, skip);
+                }
                 if (after[n - 1] || runsCode(e.kids[1])) {
                     emit(v + " = rt_temp(rt_promote(" + v + "));");
                     noteTemp();
@@ -11206,14 +11245,24 @@ private:
             }
             return lab;
         }
+        if (PlaceRt::cutsPath(e)) {
+            bool borrowed = hasHold(e.kids[0], true);
+            return prepareStart(e.kids[0], borrowed, false);
+        }
         if (PlaceRt::pathStep(e)) {
             return prepare(e.kids[0], later, asPlace);
         }
         if (!PlaceRt::placeStart(e)) {
             return "";
         }
-        i64 capAt = f.capIds.length;
         bool lent = (PlaceRt::isChoice(e) || borrowCall(e)) && hasHold(e, true);
+        return prepareStart(e, lent, asPlace);
+    }
+
+    // Der Anfang eines Pfads; lent: gesperrt, bis alles gerechnet ist
+    string prepareStart(Node e, bool lent, bool asPlace) mut {
+        string skip = replace(mut f.skipTo, "");
+        i64 capAt = f.capIds.length;
         if (lent) {
             pathRefs(e, false, false);
             for (i64 i = capAt; i < f.capKeep.length; i++) {
@@ -11222,9 +11271,52 @@ private:
             }
         }
         string v = asPlace ? evalPlace(e, false) : eval(e);
+        if (skip != "") {
+            openSafe(v, skip);
+        }
         tempEmit(v);
         keep(e, v, "");
         return lent ? beginLock(e, capAt) : "";
+    }
+
+    // Der Anfang des Pfads e läuft einmal und steht danach fest; asPlace: Er ist selbst das Ziel
+    void keepStart(Node e, bool asPlace) mut {
+        if (PlaceRt::pathStep(e)) {
+            keepStart(e.kids[0], asPlace);
+        } else {
+            discard prepareStart(e, false, asPlace);
+        }
+    }
+
+    // Eine Kette mit ?., in der etwas gerechnet wird. Ist ihr Anfang null, läuft nichts davon, auch kein
+    // Index und keine Grenze (R-6.16)
+    string safePath(Node e) mut {
+        string r = tmp();
+        clearLinks(e.kids[0]);
+        f.skipTo = r;
+        i64 steps = beginSteps(e);
+        string v = evalWhole(e);
+        endSteps(steps);
+        emit(r + " = " + v + ";");
+        closeIf();
+        return r;
+    }
+
+    // Vorgemerkte Verweise auf Gliedern, die entfallen können, sind bis dahin leer
+    void clearLinks(Node e) mut {
+        if (!PlaceRt::inSafe(e)) {
+            return;
+        }
+        for (i64 i = 0; i < f.capIds.length; i++) {
+            if (f.capIds[i] == e.id && f.capTmps[i] == "") {
+                string t = tmp();
+                emit(t + " = rv_null();");
+                f.capTmps[i] = t;
+            }
+        }
+        if (!PlaceRt::safeHead(e)) {
+            clearLinks(e.kids[0]);
+        }
     }
 
     // Ein Index oder eine Grenze
@@ -11690,6 +11782,9 @@ private:
         }
         // Ein Feld eines Elements über einen Ort mit Index rechnet member selbst in dieser Reihenfolge
         if (!f.placing && PlaceRt::hasSteps(e) && k != "paren" && !(k == "member" && idxMemberOk(e))) {
+            if (PlaceRt::inSafe(e)) {
+                return safePath(e);
+            }
             i64 steps = beginSteps(e);
             string sv = evalWhole(e);
             endSteps(steps);
@@ -11882,6 +11977,17 @@ private:
         if (k == "call") {
             return callExpr(e);
         }
+        if (k == "index" && e.text == "safe") {
+            // Hinter ?.: Ist das Objekt null, entfällt auch der Index (R-6.16)
+            string ov = eval(e.kids[0]);
+            string r = tmp();
+            openSafe(ov, r);
+            tempEmit(ov);
+            string iv = eval(e.kids[1]);
+            call("rt_index(&" + r + ", " + ov + ", " + iv + ")");
+            closeIf();
+            return r;
+        }
         if (k == "index") {
             (string ov, string iv) = indexed(e);
             string r = tmp();
@@ -11890,6 +11996,12 @@ private:
         }
         if (k == "slice") {
             string ov = eval(e.kids[0]);
+            string r = "";
+            bool safe = e.text == "safe";
+            if (safe) {
+                r = tmp();
+                openSafe(ov, r);
+            }
             tempEmit(ov);
             string a = "rv_null()";
             string hasA = "0";
@@ -11903,8 +12015,13 @@ private:
                 b = eval(e.kids[2]);
                 hasB = "1";
             }
-            string r = tmp();
+            if (!safe) {
+                r = tmp();
+            }
             call("rt_slice(&" + r + ", " + ov + ", " + hasA + ", " + a + ", " + hasB + ", " + b + ")");
+            if (safe) {
+                closeIf();
+            }
             return r;
         }
         if (k == "postinc" || k == "postdec") {
@@ -13495,14 +13612,14 @@ private:
 
     // Aufruf eines Funktionswerts (R-10.17). Liegt er in einem geteilten Objekt, ist es wie bei
     // einem Empfänger bis zum Ende des Aufrufs lesend gesperrt (R-5.10): Weder ein Argument noch die
-    // Funktion selbst kann ihn dann ersetzen. In x?.f(…) und x?.0(…) entfällt der Aufruf mit seinen
-    // Argumenten, wenn x null ist (R-6.16)
+    // Funktion selbst kann ihn dann ersetzen. In x?.f(…), x?.0(…) und x?.fs[i](…) entfällt der Aufruf mit
+    // seinen Argumenten, wenn x null ist (R-6.16)
     void invokeValue(string r, Node callee, Node argsNode) mut {
         i64 capAt = f.capIds.length;
         bool lent = beginOperand(callee, true);
         // M52: ein Lambda und ein Funktionswert aus einem Aufruf (f()(x)) sind Zwischenwerte
         string fv = eval(callee);
-        bool safe = callee.kind == "member" && callee.text == "safe";
+        bool safe = PlaceRt::inSafe(callee);
         if (safe) {
             openSafe(fv, r);
         }
@@ -13814,6 +13931,7 @@ private:
             i64 vt = typeOf(body);
             noteRet(vt);
         }
+        covered(body);
         popScope();
         emit("XF: rt_leave();");
         emit("if (st == ST_RET) st = ST_OK;");
@@ -14035,6 +14153,7 @@ private:
             convert("RV", bodyRet);
             emit("*nret = " + rnRead("RV", retTag) + "; st = ST_RET;");
         }
+        covered(body);
         popScope();
         emit("XF: rt_leave();");
         emit("if (st == ST_RET) st = ST_OK;");

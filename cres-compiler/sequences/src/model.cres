@@ -153,3 +153,12 @@ public:
     static i64 num() { return 1; }
     static i64 run(Func<i64> f) { return f(); }
 }
+
+class Shelf<T> {
+public:
+    T value;
+
+    constructor(own T value) { this.value = value; }
+
+    ref T get() { return value; }
+}

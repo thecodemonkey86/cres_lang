@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 11 – Laufzeit.
+// Regel: R-11.23, R-11.24
+// Erwartet: Ausgabe "true not-false elif or unset"; Exit-Code 0
+// In einer Bedingung ist true wahr und false falsch. Ein Name, der einem Schlüsselwort nur ähnelt, ist
+// ein Symbol, auch main, where und handle; nicht gesetzt ist es falsch.
+i32 main(string[] args) {
+    string out = "";
+#if true
+    out += "true";
+#else
+    out += "not-true";
+#endif
+#if !false
+    out += " not-false";
+#endif
+#if false
+    out += " if";
+#elif(true)
+    out += " elif";
+#elif debug || release
+    out += " second-elif";
+#else
+    out += " else";
+#endif
+#if never_set || true && (false || !false)
+    out += " or";
+#endif
+#if (debug || release) && false
+    out += " and";
+#endif
+#if _true || true2 || True || TRUE || if_ || main || where || handle
+    out += " set";
+#else
+    out += " unset";
+#endif
+    print(out);
+    return 0;
+}

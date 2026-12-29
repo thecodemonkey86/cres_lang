@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.10, R-8.4, V-2
+// Erwartet: Ausgabe "20\n4 9\n30\n~K 3\n~K 2\nend\n~K 5"; Exit-Code 0
+// Ein Aufruf mit dem Ergebnis shared T liefert einen eigenen Verweis. Er hält das Objekt, leiht aber nichts: Solange
+// der Index läuft, ist es frei, anders als hinter einem Ergebnis ref T oder einer Auswahl.
+class K {
+public:
+    i64[] v;
+    constructor(own i64[] v) { this.v = v; }
+    destructor() { print("~K " + v.length.toString()); }
+}
+
+class H {
+public:
+    shared K k = new K([1, 2, 3]);
+    shared K share() { return k; }
+}
+
+class U {
+public:
+    static i64 num(i64 n, Func<void> g) { g(); return n; }
+}
+
+i32 main(string[] args) {
+    H h = new H();
+    shared K a = h.k;
+    print($"{h.share().v[U::num(1, () => { a.v = [10, 20, 30, 40]; })]}");
+    h.share().v[U::num(3, () => { a.v.push(5); })] = 9;
+    print($"{a.v[4] - 1} {a.v[3]}");
+    {
+        H other = new H();
+        print($"{other.share().v[U::num(1, () => { other.k = new K([7, 8]); }) + 0] + 28}");
+    }
+    print("end");
+    return 0;
+}

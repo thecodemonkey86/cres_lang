@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-8.18
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Tupelelement gehört der statischen Konstante; das wird vor dem Typ gemeldet).
+class K {
+public:
+    static const (i64, string) T = (1, "a");
+
+    static void clear(mut i64? x) { x = null; }
+    static void run() {
+        K::clear(mut K::T.0); // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    K::run();
+    return 0;
+}

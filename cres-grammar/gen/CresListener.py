@@ -457,6 +457,15 @@ class CresListener(ParseTreeListener):
         pass
 
 
+    # Enter a parse tree produced by CresParser#embeddedStmt.
+    def enterEmbeddedStmt(self, ctx:CresParser.EmbeddedStmtContext):
+        pass
+
+    # Exit a parse tree produced by CresParser#embeddedStmt.
+    def exitEmbeddedStmt(self, ctx:CresParser.EmbeddedStmtContext):
+        pass
+
+
     # Enter a parse tree produced by CresParser#localVarDecl.
     def enterLocalVarDecl(self, ctx:CresParser.LocalVarDeclContext):
         pass

@@ -11,6 +11,7 @@ using cres.io.Dir;
 using cres.io.Console;
 using cres.env.Env;
 using compiler.project.Workspace;
+using compiler.project.Diag;
 using compiler.project.Diags;
 using compiler.project.Home;
 using compiler.project.HomeError;
@@ -71,6 +72,11 @@ public:
             ByteRuntime it = new ByteRuntime(sc, sw, release, world, 0, nodeCount, sc.p.defs.length);
             it.check = check;
             it.access = world.access;
+            Diag? missing = it.bindLibraries();
+            if (missing != null) {
+                discard Diags::report([missing], input);
+                return 1;
+            }
             return it.run(programArgs);
         } catch (HomeError e) {
             Console::error(e.message);

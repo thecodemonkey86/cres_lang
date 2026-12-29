@@ -465,8 +465,20 @@ fn compile_shared(
 
 /// Lädt alle Bibliotheken und löst jedes deklarierte Symbol auf (R-15.12, V-15.5); optionale
 /// Bibliotheken werden nur vermerkt (R-15.22). Der Fehler ist die Meldung für `NativeError`
-/// bzw. den Fehler beim Bauen, mit der Deklaration, an der er auftrat.
+/// mit der Deklaration, an der er auftrat.
 pub fn load(p: &Program) -> Result<Natives, (String, DefId)> {
+    load_where(p, |_| true)
+}
+
+/// Prüft die Bibliotheken, die der Releasemodus schon beim Bauen bindet (R-15.12): alle außer den
+/// optionalen (R-15.22) und denen mit `files` (R-15.21), die erst der Start des Programms lädt. Der
+/// Fehler ist die Meldung des Fehlers beim Bauen mit der Deklaration, an der er auftrat.
+pub fn bind(p: &Program) -> Result<(), (String, DefId)> {
+    load_where(p, |e| e.is_none_or(|e| e.files.is_empty())).map(|_| ())
+}
+
+/// Wie [`load`], aber nur die Bibliotheken, deren Eintrag in `nativeLibraries` `wanted` annimmt
+fn load_where(p: &Program, wanted: impl Fn(Option<&NativeLib>) -> bool) -> Result<Natives, (String, DefId)> {
     let n = Natives {
         libs: RefCell::new(Vec::new()),
         funcs: RefCell::new(HashMap::new()),
@@ -483,9 +495,10 @@ pub fn load(p: &Program) -> Result<Natives, (String, DefId)> {
         if seen.contains(&id) {
             continue;
         }
-        if entry(p, def).is_some_and(|e| e.optional) {
+        let entry = entry(p, def);
+        if entry.is_some_and(|e| e.optional) {
             n.optional.borrow_mut().insert(id.clone(), Lazy::Pending);
-        } else {
+        } else if wanted(entry) {
             n.load_lib(p, &id)?;
         }
         seen.push(id);
@@ -554,10 +567,7 @@ impl Natives {
                     }
                     match r {
                         Ok(l) => {
-                            used = match (&found, cfg!(windows)) {
-                                (Some(path), _) => path.to_string_lossy().replace('\\', "/"),
-                                (None, _) => file.clone(),
-                            };
+                            used = found.as_deref().map_or_else(|| file.clone(), cres_sema::project::slash_path);
                             loaded = Some(l);
                             break;
                         }
@@ -580,6 +590,11 @@ impl Natives {
                 libs.push(l);
                 li = Some(libs.len() - 1);
             }
+            // Bestimmt erst der Start die Datei (R-15.21, R-15.22), nennt die Meldung sie wie nativer Code
+            let from = match entry(p, def) {
+                Some(e) if e.optional || !e.files.is_empty() => format!(" ({used})"),
+                _ => String::new(),
+            };
             let libs = self.libs.borrow();
             let lookup = |name: &str| -> Result<usize, (String, DefId)> {
                 let sym = format!("{prefix}{name}\0").into_bytes();
@@ -588,7 +603,7 @@ impl Natives {
                     libs[li.unwrap()]
                         .get::<*mut c_void>(&sym)
                         .map(|s| *s as usize)
-                        .map_err(|_| (format!("Symbol {name} not found in C library \"{lib}\""), def))
+                        .map_err(|_| (format!("Symbol {name} not found in C library \"{lib}\"{from}"), def))
                 }
             };
             match &ext.handle_free {

@@ -18,7 +18,8 @@ Usage (from the repository root or from cres-compiler/):
 
 DIR holds crescc(.exe) and cresi(.exe). --snapshot DIR: a directory with the subdirectories
 cresc/std and cres-compiler of a fixed state (git archive), translated by both builds. The exit
-code is 1 if anything differs; every difference is listed with the first differing line.
+code is 1 if anything differs; every difference is listed with the first differing line. Programs
+for which neither build shows register code are counted.
 --cache FILE keeps the results of --old (keyed by the kind and the content of the input), so that
 a fixed old build runs only once.
 """
@@ -148,6 +149,8 @@ def task_c(build, path, work, tag, release, std=STD):
 
 def task_bc(build, path, work, tag):
     env = dict(os.environ)
+    # cresi looks for cresc/std above its own place: a build outside the checkout would find nothing
+    env["CRES_HOME"] = ROOT
     env["CRES_VMDUMP"] = "1"
     env["CRES_BYTECODE_CACHE"] = "off"
     # only the code: the output of a test that writes files depends on what runs beside it. The
@@ -232,22 +235,27 @@ def main():
     counts, diffs = {}, []
     with concurrent.futures.ThreadPoolExecutor(max(1, a.j)) as ex:
         for kind, path, x, y in ex.map(one, jobs):
-            n = counts.setdefault(kind, [0, 0])
+            n = counts.setdefault(kind, [0, 0, 0])
             n[0] += 1
+            n[2] += kind == "bc" and not x and not y
             if x != y:
                 n[1] += 1
                 diffs.append(f"{kind} {rel(path)}: {first_diff(x, y)}")
     if a.cache:
         with open(a.cache, "wb") as f:
             pickle.dump(cache, f)
-    for kind, (n, bad) in counts.items():
-        print(f"{kind}: {n} inputs, {bad} differ")
+    for kind, (n, bad, empty) in counts.items():
+        # without code: neither build translates the program (it is meant to fail when built)
+        print(f"{kind}: {n} inputs, {bad} differ" + (f", {empty} without code" if empty else ""))
     for d in diffs[:300]:
         print("  DIFF", d)
     if len(diffs) > 300:
         print(f"  ... {len(diffs) - 300} more")
     if not a.keep:
         shutil.rmtree(work, ignore_errors=True)
+    if any(empty == n for n, _, empty in counts.values()):
+        print("Nothing was compared: neither build showed any code")
+        return 1
     return 1 if diffs else 0
 
 

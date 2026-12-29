@@ -258,11 +258,20 @@ R-5.23/a and /f to /k stand in Chapter 5, Section 4.4 ("Where a returned borrow 
 
 R-5.24/d to /p stand in Chapter 5, Section "Write permission of a result" (15 and 16.12.2026, §24e), R-5.24/q to /s in Section "Primitive borrows" (§24c).
 
+### R-6.16 Safe access `?.` (part about elements and ranges)
+
+| Statement | Content | Obligations |
+|---|---|---|
+| R-6.16/a | An element and a range behind `?.` belong to the rest of the chain: `p?.v[i]` has type `T?`, `p?.v[a..b]` has type `Slice<T>?`, and the chain continues behind them (`p?.items[0].n`). The `?.` covers only `p`: a nullable container and a nullable element need a `?.` of their own (F-34). | accepted, rejected, runtime |
+| R-6.16/b | For `null`, neither the index nor a bound nor anything behind them runs. Parentheses end the chain: `(p?.v)[i]` is an error. | rejected, runtime |
+| R-6.16/c | The value before `?.` is fixed before an index or a bound behind it runs, and is borrowed for reading until then: if the index changes the variable, that is an error, if it changes the `shared` object, `BorrowError`. | rejected, runtime |
+
 ### R-6.17 Type of `?.` (part about moving)
 
 | Statement | Content | Obligations |
 |---|---|---|
 | R-6.17/a | An `own` field reached through `?.` yields a borrow `ref F?` and is not moved: an owning variable, a result or a branch of `??` with an owning destination is an error (`Item? y = b?.item;`), also behind `as` and on a temporary value; `ref` binds it (found by `fuzz_mut.py` after M59). | rejected |
+| R-6.17/b | The same holds for an own element behind `?.` (`Item? y = b?.items[0];`; F-34). | rejected |
 
 ### R-7.4 this
 
@@ -374,7 +383,7 @@ Decisions: §14 (`const` applies deeply), §24e (elements of a `const` variable)
 |---|---|---|
 | R-8.19/a | Assignments are statements and otherwise stand only in the head of a `for` loop. | rejected |
 | R-8.19/b | A target is a variable, a field, an element of an array or vector, a tuple element or a tuple of targets, also nested. | runtime |
-| R-8.19/c | A place through `?.` is no target (R-6.16). | rejected |
+| R-8.19/c | A place through `?.` is no target (R-6.16), not even with an element or range behind it; nor is it a `mut` argument, and it cannot be bound with `ref mut`. | rejected |
 | R-8.19/d | The value is converted according to Chapter 4; for ownership, Chapter 5 applies. | accepted |
 | R-8.19/e | An assignment to a string index is an error. | rejected |
 | R-8.19/f | An assignment to a `const` variable is an error. | rejected |
@@ -561,6 +570,7 @@ The combination tests (`cres-compiler/combos.py`) build small cases from five di
 | access | `field` | field of an object in the element `R.0.v` |
 | access | `safe` | tuple element through `?.` (`R?.0`, `R` nullable; M59) |
 | access | `safefield` | field through `?.` (`R?.v`, `R` a nullable object; M59) |
+| access | `safeindex` | element of a vector behind `?.` (`R?.0[0]`, `R` nullable; F-34) |
 | access | `as` | field behind `as` (`(R as X)?.v`; M59) |
 | access | `index` | element `R[0]` of a vector (M59) |
 | access | `range` | element of a range `R[0..2][0]` (M59) |
@@ -631,7 +641,7 @@ The full table of all admissible cases with the verdict of the model is written 
 
 ## 4. Questions on the specification
 
-F-1 to F-13 were decided on 17.12.2026 (Design Decisions §24f), F-14 and F-15 on 18.12.2026 (§24g); the chapters are amended. F-16 on 20.12.2026 (§24h), F-17 to F-19 on 20.12.2026 (§24i), F-20 and F-21 on 21.12.2026 (§24j). F-22 to F-24 were decided on 22.12.2026 (§24k), F-25 to F-27 on 24.12.2026 (§24o). F-28 to F-32 were decided on 24.12.2026 (§24n); the implementation is pending (M65). F-33 was decided on 27.12.2026 (§24p). F-35 was decided on 28.12.2026 (§24r).
+F-1 to F-13 were decided on 17.12.2026 (Design Decisions §24f), F-14 and F-15 on 18.12.2026 (§24g); the chapters are amended. F-16 on 20.12.2026 (§24h), F-17 to F-19 on 20.12.2026 (§24i), F-20 and F-21 on 21.12.2026 (§24j). F-22 to F-24 were decided on 22.12.2026 (§24k), F-25 to F-27 on 24.12.2026 (§24o). F-28 to F-32 were decided on 24.12.2026 (§24n); the implementation is pending (M65). F-33 and F-34 were decided on 27.12.2026 (§24p, §24q). F-35 was decided on 28.12.2026 (§24r), F-36 to F-42 on the same day (§24t).
 
 | Question | Case/statement | Class | Question | Proposal | Decision |
 |---|---|---|---|---|---|
@@ -665,4 +675,12 @@ F-1 to F-13 were decided on 17.12.2026 (Design Decisions §24f), F-14 and F-15 o
 | F-31 | R-13.110, R-13.122 against R-8.2; noticed while planning M65 | laid down, but presumably undesired | In which order do the source and the arguments of a chain run? `src().seq().take(limit()).sum()` calls `limit` first, then `src`; elsewhere evaluation goes from left to right. `v.seq().take(H::grow(mut v))` therefore changes the source that stands to its left. | (a) first the source, then the arguments in the order of the text, the source of `concat` and `zip` at the position of its stage; (b) as before. | Decided on 24.12.2026: (a) (§24n); an argument that changes a source to its left is then an error (R-5.17). Implemented with M65 (26.12.2026). |
 | F-32 | R-13.118, R-13.119; noticed while planning M65 | laid down, but presumably undesired | When do the arguments behind a collecting stage run? So far only after the section before it: in `v.seq().filter((i64 x) => { n++; return x > 1; }).sorted().take(n)` `take` reads the number of elements read, without `sorted` the value before the chain. | (a) all arguments of the chain before the first element; (b) per section as before. | Decided on 24.12.2026: (a) (§24n). Implemented with M65 (26.12.2026). |
 | F-33 | R-5.24/f against R-5.24/i and R-8.19/q; cases `rs/{get,turn,first,chain}/{direct,paren}/-/{argobj,bindmut,fbindmut}/*` of `combos.py --results` (model: open); noticed while extending `combos.py` | not laid down | With `Holder<shared Box> h`, `h.get()` (result `ref T`) is a reading borrow of the slot of the reference; the object behind it is a place of its own (R-5.24/f), so `h.get().bump();` and `h.get().n = 5;` are allowed. Does this also hold for `f(mut h.get())` with a parameter `mut Box`, for `ref mut Box b = mut h.get();` and for `ref mut i64 w = mut h.get().n;`? R-8.19/q and R-5.24/i name only results `ref mut T` there. | (a) Allow it as below a `shared` variable; R-8.19/q and R-5.24/i then also name a result `ref T` with `T = shared C`. (b) Forbid it; the way is a copy of the reference (`shared Box b = h.get();`). State of 27.12.2026: both checkers accept all three forms, and every runtime changes the object. | Decided on 27.12.2026: (a) (§24p). Nothing changes in the checkers. |
+| F-34 | R-6.16; noticed with the source of a chain behind `as` | not laid down | Does an index behind `?.` belong to the rest of the chain? R-6.16 names fields and calls as the rest (`a?.b.c(f())`) and says nothing about `[`. Both compilers rejected `p?.v[i]` with R-6.2, because they read `p?.v` before it as a whole expression of type `T[]?`; `p?.v.at(i)` on an own class was allowed. | (a) Yes: `p?.v[i]` has type `T?`, `p?.v[a..b]` has type `Slice<T>?`, and for `null` the index and the bounds do not run. (b) No: `[` ends the chain, and the way is a narrowed variable. | Decided on 27.12.2026: (a) (§24q). |
 | F-35 | R-5.17/k, R-5.24/m and F-16 against R-8.9; noticed while fixing the choice with an own and a shared side | not laid down | A choice has the type `shared T` as soon as one side is shared (R-8.9). Does that make it a “value of type `shared T`” below which `ref` may bind a place? Both checkers accepted `ref string[] r = (c ? a : s).items;` with an own `a` and a shared `s`, and also `(c ? new Box() : s).items` and `(n ?? a).items` with `shared Box? n`. If the value comes from the own side, no reference holds it, and `r` then reads a freed object. | (a) An error, as with two own sides. (b) Allow it and lend `a` until the end of the block; a new object in the side stays an error. | Decided on 28.12.2026: (a) (§24r). Both checkers are adapted (R-5.17/q, tests `n440` to `n448`, `l254`). |
+| F-36 | R-4.44; review of the state 5fdcb7f5 (CRES-016) | laid down contradictorily | Which type does `T` get in `f<T>(T a, T b)` if only number literals name it and they would have different types by themselves? By R-4.44 the order of the arguments does not matter; nevertheless `f(2147483648, 1)` was allowed and `f(1, 2147483648)` an error. | (a) The widest type, and numbers in array literals count as well; (b) an error as with two variables; (c) the first literal decides as in `[1, 2147483648]`. | Decided on 28.12.2026: (a) (§24t). |
+| F-37 | R-4.44; `l18_overload_resolution.cres`; the same review (CRES-020) | laid down, but presumably undesired | May an argument for `T` be converted if another one determines `T` as `T[]`, `Box<T>` or in a function type (`f(v, n)` with `f<T>(T[] v, T x)`, `i64[] v` and `i32 n`)? R-4.44 forbade every conversion between the arguments, both compilers allowed this one. | (a) Yes, lay it down; (b) no, the types must be equal. | Decided on 28.12.2026: (a) (§24t). |
+| F-38 | R-8.16, R-8.21, R-8.22; the same review (CRES-022) | not laid down | What holds for a declaration that forms the whole branch or loop body by itself (`if (c) i32 x = 1;`)? The rule named only the end of the surrounding block. | (a) Branch and body count as a block of their own (this is how it was implemented); (b) forbid it. | Decided on 28.12.2026: (b) (§24t). |
+| F-39 | R-13.115; the same review (CRES-033) | not laid down | May the width of a format specifier begin with a zero (`{n:00}`, `{n:003}`)? | (a) No, it goes from 1 to 999; (b) yes, the first zero is always the padding, and any digits follow. | Decided on 28.12.2026: (a) (§24t). |
+| F-40 | R-11.23, R-11.24; the same review (CRES-034) | not laid down | Which names may a condition of `#if` contain, and where does the word of a directive end? Every keyword counted as a symbol that is not set (`#if true` was false), and `#if_debug` meant `#if _debug`. | (a) `true` and `false` have their value, every other keyword is an error; (b) every keyword is an error; (c) as before. In (a) and (b) the word reaches as far as an identifier. | Decided on 28.12.2026: (a) (§24t). |
+| F-41 | R-13.13, R-13.98, `Text::isBlank`; the same review (CRES-035) | not laid down | Which characters are white space for `trim`, `trimStart`, `trimEnd` and `isBlank`? | (a) The 25 for which `char.isWhitespace()` is true (this is how it was implemented); (b) the four of Chapter 2. | Decided on 28.12.2026: (a) (§24t). |
+| F-42 | Chapter 13, Section 4; R-1.1; the same review (CRES-036) | not laid down | Three paragraphs about `StringView` had no rule number and were therefore not binding. Where should they stand? | (a) In a rule of their own; (b) in R-13.13. | Decided on 28.12.2026: (a) as R-13.148 (§24t). |

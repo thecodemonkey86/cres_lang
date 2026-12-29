@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.9
+// Aussage: R-5.9/b
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Ergebnis ref shared Box ist lesend geliehen: Sein Objekt lässt sich beschreiben, aber der Verweis nicht mit mut shared Box ersetzen).
+class Box {
+public:
+    i64 n = 1;
+}
+
+class Holder<T> {
+public:
+    T v;
+    constructor(own T v) { this.v = v; }
+    ref T get() { return v; }
+}
+
+class F {
+public:
+    static void inc(mut Box b) { b.n++; }
+    static void put(mut shared Box b) { b = new Box(); }
+}
+
+i32 main(string[] args) {
+    shared Box b = new Box();
+    Holder<shared Box> h = new Holder<shared Box>(b);
+    F::inc(mut h.get());
+    F::put(mut h.v);
+    F::put(mut h.get()); // FEHLER
+    return 0;
+}

@@ -547,7 +547,9 @@ jobs:
         run: python3 .github/scripts/check.py dap-fuzz --sequences 1000 --seed "$FUZZ_SEED" --jobs 4 --max-time 1200
       - name: Generated code against the steps of an expression (M66; both backends, no difference allowed)
         # what the code fixes, locks, converts and writes back, against the list that front determines
-        # once; nothing is built or, natively, run: a wrong order shows even if the result is right
+        # once; nothing is built or, natively, run: a wrong order shows even if the result is right.
+        # Inputs are the runtime tests, bench/, three tables of combos.py (the main one, --returns and
+        # --results), the compiler, sequences/ and the random programs
         if: matrix.part == 'steps'
         run: python3 -X utf8 cres-compiler/steps.py -j 4 --random 100 --seed "$((1 + FUZZ_SEED))" --profile default,alias,forms
       - name: Catalogue of old faults of the code generation, three faults a night in three parts (M58)
@@ -569,7 +571,7 @@ jobs:
         if: matrix.part == 'codegen-mutants-cresi' && github.event_name != 'push' && github.event_name != 'pull_request'
         run: |
           case $(( FUZZ_SEED % 2 )) in
-            0) python3 -X utf8 cres-compiler/mutate_codegen.py --impl vmlower --jobs 2 --part "$(( FUZZ_SEED / 2 % 15 ))/15" --max-time 2400 --limit 4200 --trust-listed ;;
+            0) python3 -X utf8 cres-compiler/mutate_codegen.py --impl vmlower --jobs 2 --part "$(( FUZZ_SEED / 2 % 22 ))/22" --max-time 2400 --limit 4200 --trust-listed ;;
             *) python3 -X utf8 cres-compiler/mutate_codegen.py --impl placert --jobs 2 --part "$(( FUZZ_SEED / 2 % 24 ))/24" --max-time 2400 --limit 4200 --trust-listed ;;
           esac
       - name: Mutants of the native code generator, a part per night (M58)

@@ -205,11 +205,11 @@ fn parts(e: &mut Expr) {
                 expr(&mut a.expr, Role::Plain);
             }
         }
-        ExprKind::Index { object, index } => {
+        ExprKind::Index { object, index, .. } => {
             expr(object, Role::Plain);
             expr(index, Role::Plain);
         }
-        ExprKind::Slice { object, from, to } => {
+        ExprKind::Slice { object, from, to, .. } => {
             expr(object, Role::Plain);
             if let Some(f) = from {
                 expr(f, Role::Plain);

@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 6 – Laufzeit.
+// Regel: R-6.16, R-8.4, V-1
+// Aussage: R-6.16/c
+// Erwartet: Ausgabe "2"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Der Wert vor ?. ist auch gesperrt, während die Grenzen eines Bereichs laufen, der selbst das Ergebnis ist.
+class Box {
+public:
+    i64[] v = [10, 20, 30];
+    i64 grow() mut {
+        v = [70, 80, 90];
+        return 1;
+    }
+}
+
+class Holder {
+    shared Box? cur;
+public:
+    constructor(shared Box cur) { this.cur = cur; }
+    static i64 len(Slice<i64>? s) { return s?.length ?? -1; }
+    void read(shared Box q) {
+        print($"{Holder::len(cur?.v[1..])}");
+        print($"{Holder::len(cur?.v[q.grow()..])}");
+    }
+}
+
+i32 main(string[] args) {
+    shared Box q = new Box();
+    Holder h = new Holder(q);
+    h.read(q);
+    return 0;
+}

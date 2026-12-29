@@ -173,6 +173,7 @@ STEPS = {
     # M59
     "safe": ("safe_elem",),
     "safefield": ("safe_field",),
+    "safeindex": ("safe_elem", "index"),
     "as": ("as", "safe_field"),
     "index": ("index",),
     "range": ("range", "index"),
@@ -184,7 +185,7 @@ STEPS = {
 SIBLING = {
     "elem": (("elem",), 20), "paren": (("elem",), 20), "nested": (("elem", "elem"), 30),
     "field": (("elem",), 20),
-    "safe": (("safe_elem",), 20), "index": (("index",), 11), "range": (("range", "index"), 11),
+    "safe": (("safe_elem",), 20), "safeindex": (("safe_elem", "index"), 11), "index": (("index",), 11), "range": (("range", "index"), 11),
     "choice": (("choice", "elem"), 20), "shared": (("elem",), 20),
 }
 
@@ -518,8 +519,9 @@ def capabilities(p, obj):
 
 def move_cap(p):
     if p.safe:
-        # R-6.17: ein `own`-Feld über ?. ist ein Borrow ref F?, auch hinter as; verschoben wird er nicht
-        return no(("R-6.17", "R-5.3"), ("R-6.17/a",), "über ?. ist der Wert ein Borrow ref F?; er wird nicht verschoben")
+        # R-6.17: ein `own`-Feld und ein eigenes Element über ?. sind ein Borrow ref F?, auch hinter as;
+        # verschoben wird er nicht
+        return no(("R-6.17", "R-5.3"), ("R-6.17/a", "R-6.17/b"), "über ?. ist der Wert ein Borrow ref F?; er wird nicht verschoben")
     if not p.is_root:
         return no(("R-4.49", "V-3", "R-5.3"), ("R-4.49/m",), "aus t.i wird nicht verschoben")
     m = ROOTS[p.root].move

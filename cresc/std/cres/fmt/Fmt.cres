@@ -14,7 +14,8 @@ public:
     static string padRight(string s, i64 width, char fill) { return s + filler(s.length, width, fill); }
     static string hex(i64 n) { fail("eingebaut"); }
     static string hex(ui64 n) { fail("eingebaut"); }
-    // die speziellste für ein Literal ab 0, ui8, ui16 und ui32 (R-7.17)
+    // die speziellste für ui8, ui16, ui32 und ein Literal von 0 bis 2147483647; ein größeres ist ein i64
+    // oder ui64 und nimmt deren Fassung (R-4.7, R-7.17)
     static string hex(ui32 n) { return hex(cast<ui64>(n)); }
     // ein negatives digits wirft eine ArgumentException
     static string fixed(f64 x, i32 digits) { fail("eingebaut"); }

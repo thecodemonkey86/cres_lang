@@ -164,7 +164,7 @@ impl Consts<'_> {
                 self.named(def, x, out)
             }
             E::Tuple(xs) | E::Array(xs) => xs.iter().for_each(|x| self.named(def, x, out)),
-            E::Binary { left: a, right: b, .. } | E::Coalesce { left: a, right: b } | E::Index { object: a, index: b } => {
+            E::Binary { left: a, right: b, .. } | E::Coalesce { left: a, right: b } | E::Index { object: a, index: b, .. } => {
                 self.named(def, a, out);
                 self.named(def, b, out);
             }
@@ -173,7 +173,7 @@ impl Consts<'_> {
                 self.named(def, then, out);
                 self.named(def, otherwise, out);
             }
-            E::Slice { object, from, to } => {
+            E::Slice { object, from, to, .. } => {
                 self.named(def, object, out);
                 from.iter().chain(to).for_each(|x| self.named(def, x, out));
             }
@@ -381,10 +381,16 @@ impl Consts<'_> {
                 let ty = whole.cloned().unwrap_or_else(|| Ty::Vector(Box::new(el.unwrap_or(Ty::Error))));
                 Value::new(ty, Val::List(Rc::new(items)))
             }
-            E::Index { object, index } => {
+            E::Index { object, index, cont } => {
                 let v = self.eval(def, object, None);
+                let mut ty = element(behind(&v.ty, *cont)).clone();
+                if *cont {
+                    ty = ty.nullable();
+                    if matches!(v.val, Val::Null) {
+                        return Ok(Value::new(ty, Val::Null));
+                    }
+                }
                 let i = self.eval(def, index, Some(&Ty::Prim(P::I64)));
-                let ty = element(v.ty.unformed()).clone();
                 let val = match (v.val, i.val) {
                     (Val::List(xs), Val::Int(i)) => xs[at(i, xs.len(), &ty)?].val.clone(),
                     (Val::Str(s), Val::Int(i)) => {
@@ -395,15 +401,21 @@ impl Consts<'_> {
                 };
                 Value::new(ty, val)
             }
-            E::Slice { object, from, to } => {
+            E::Slice { object, from, to, cont } => {
                 let v = self.eval(def, object, None);
-                let i64t = Ty::Prim(P::I64);
-                let a = from.as_ref().map(|x| self.eval(def, x, Some(&i64t)).val);
-                let b = to.as_ref().map(|x| self.eval(def, x, Some(&i64t)).val);
-                let ty = match v.ty.unformed() {
+                let mut ty = match behind(&v.ty, *cont) {
                     Ty::Vector(t) | Ty::Array(t, _) | Ty::Slice(t) => Ty::Slice(t.clone()),
                     _ => return Ok(Value::unknown()),
                 };
+                if *cont {
+                    ty = ty.nullable();
+                    if matches!(v.val, Val::Null) {
+                        return Ok(Value::new(ty, Val::Null));
+                    }
+                }
+                let i64t = Ty::Prim(P::I64);
+                let a = from.as_ref().map(|x| self.eval(def, x, Some(&i64t)).val);
+                let b = to.as_ref().map(|x| self.eval(def, x, Some(&i64t)).val);
                 let Val::List(xs) = v.val else { return Ok(Value::new(ty, Val::Unknown)) };
                 let len = xs.len() as i128;
                 let val = match (a.unwrap_or(Val::Int(0)), b.unwrap_or(Val::Int(len))) {
@@ -417,11 +429,7 @@ impl Consts<'_> {
             }
             E::Member { object, name, safe, .. } => {
                 let v = self.eval(def, object, None);
-                let mut from = v.ty.unformed();
-                if let (true, Ty::Nullable(x)) = (*safe, from) {
-                    from = x.unformed();
-                }
-                let (ty, val) = member(from, &v.val, &name.name);
+                let (ty, val) = member(behind(&v.ty, *safe), &v.val, &name.name);
                 if *safe {
                     Value::new(ty.nullable(), if matches!(v.val, Val::Null) { Val::Null } else { val })
                 } else {
@@ -701,7 +709,10 @@ fn unary(op: U, v: Value) -> Result<Value, Fail> {
 
 fn binary(op: B, a: Value, b: Value) -> Result<Value, Fail> {
     if matches!(op, B::Eq | B::Ne | B::Lt | B::Gt | B::Le | B::Ge) {
-        let val = compare(&a, &b).map_or(Val::Unknown, |o| Val::Bool(match op {
+        // Zahlen vergleicht jeder Operator nach IEEE (R-4.17). In einem Tupel gilt das nur für `==`
+        // und `!=`; `<`, `<=`, `>` und `>=` folgen `compareTo` der Elemente (R-4.50)
+        let total = !matches!(op, B::Eq | B::Ne) && matches!(a.ty.core(), Ty::Tuple(_));
+        let val = compare(&a, &b, total).map_or(Val::Unknown, |o| Val::Bool(match op {
             B::Eq => o == Some(Ordering::Equal),
             B::Ne => o != Some(Ordering::Equal),
             B::Lt => o == Some(Ordering::Less),
@@ -775,8 +786,9 @@ fn float_op(op: B, t: P, x: f64, y: f64) -> Option<f64> {
 }
 
 /// Ordnung zweier Werte; `Some(None)`: nicht geordnet (NaN oder nur einer ist `null`), `None`: nicht
-/// bestimmt
-fn compare(a: &Value, b: &Value) -> Option<Option<Ordering>> {
+/// bestimmt. Mit `total` steht NaN hinter allen Zahlen, und zwei NaN sind gleich, wie bei `compareTo`
+/// (R-13.7)
+fn compare(a: &Value, b: &Value, total: bool) -> Option<Option<Ordering>> {
     if let (Val::Null, y) | (y, Val::Null) = (&a.val, &b.val) {
         return match y {
             Val::Unknown => None,
@@ -792,24 +804,20 @@ fn compare(a: &Value, b: &Value) -> Option<Option<Ordering>> {
             (Val::Str(x), Val::Str(y)) => Some(x.cmp(y)),
             (x, y) => {
                 let t = common_numeric(p, q)?;
-                as_float(x, t)?.partial_cmp(&as_float(y, t)?)
+                let (x, y) = (as_float(x, t)?, as_float(y, t)?);
+                x.partial_cmp(&y).or_else(|| total.then(|| x.is_nan().cmp(&y.is_nan())))
             }
         });
     }
-    if a.ty != b.ty {
+    // `shared` vor einem Enum ohne Daten oder einem kopierbaren Tupel ändert nichts (R-4.52)
+    if a.ty.core() != b.ty.core() {
         return None;
     }
     match (&a.val, &b.val) {
         (Val::Enum(x), Val::Enum(y)) => Some(Some(x.cmp(y))),
-        (Val::List(xs), Val::List(ys)) if matches!(a.ty, Ty::Tuple(_)) && xs.len() == ys.len() => {
+        (Val::List(xs), Val::List(ys)) if matches!(a.ty.core(), Ty::Tuple(_)) && xs.len() == ys.len() => {
             for (x, y) in xs.iter().zip(ys.iter()) {
-                if let (Val::Float(x), Val::Float(y)) = (&x.val, &y.val) {
-                    // `compareTo` ordnet NaN und -0 anders als `==` (R-13.7)
-                    if x.is_nan() || y.is_nan() || (*x == 0.0 && *y == 0.0) {
-                        return None;
-                    }
-                }
-                match compare(x, y)? {
+                match compare(x, y, total)? {
                     Some(Ordering::Equal) => {}
                     o => return Some(o),
                 }
@@ -817,6 +825,14 @@ fn compare(a: &Value, b: &Value) -> Option<Option<Ordering>> {
             Some(Some(Ordering::Equal))
         }
         _ => None,
+    }
+}
+
+/// Typ des Werts, auf den ein Glied zugreift: hinter `?.` (`safe`) ohne `?` (R-6.17)
+fn behind(ty: &Ty, safe: bool) -> &Ty {
+    match ty.unformed() {
+        Ty::Nullable(x) if safe => x.unformed(),
+        t => t,
     }
 }
 

@@ -1,0 +1,7 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.16, R-8.21
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Syntaxfehler: eine Deklaration ist kein Zweig von if).
+i32 main(string[] args) {
+    if (args.length == 0) i64 n = args.length + 1; // FEHLER
+    return 0;
+}

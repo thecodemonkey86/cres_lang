@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.9
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (eine statische Konstante vom Typ i64 ist kein Ort vom Typ i64?; gemeldet wird der Typ).
+class K {
+public:
+    static const i64 N = 1;
+
+    static void clear(mut i64? x) { x = null; }
+    static void run() {
+        K::clear(mut K::N); // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    K::run();
+    return 0;
+}

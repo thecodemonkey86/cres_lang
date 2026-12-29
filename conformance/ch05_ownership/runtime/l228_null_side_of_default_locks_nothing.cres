@@ -1,0 +1,29 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.17, V-1
+// Erwartet: Ausgabe "a\na\nb c"; Exit-Code 0
+// Die linke Seite von x ?? y sperrt nichts, wenn sie null ist, auch wenn sie an einer shared-Variable beginnt:
+// Die gerufene Methode darf das Objekt dieser Variable ändern.
+class Box {
+public:
+    string[]? maybe = null;
+    string[] items = ["b"];
+    shared Box? next = null;
+}
+
+class U {
+public:
+    static string change(string[] s, shared Box b) {
+        b.items.push("c");
+        return s[0];
+    }
+}
+
+i32 main(string[] args) {
+    shared Box k = new Box();
+    shared Box j = new Box();
+    j.items = ["a"];
+    print(U::change(k.maybe ?? j.items, k));
+    print(U::change((k.next ?? j).items, k));
+    print(k.items[0] + " " + k.items[1]);
+    return 0;
+}

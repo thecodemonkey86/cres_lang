@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.16, R-8.23
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Syntaxfehler: eine Deklaration ist kein Rumpf einer Schleife mit Zerlegung).
+i32 main(string[] args) {
+    i32[] xs = [1, 2];
+    for ((i64 i, i32 x) : xs.seq().enumerate())
+        i64 both = i + x; // FEHLER
+    print(xs.length.toString());
+    return 0;
+}

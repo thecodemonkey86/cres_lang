@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 7 – muss abgelehnt werden.
+// Regel: R-5.17, R-7.6
+// Aussage: R-7.6/e
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Basiskonstruktor läuft nach dem Setzen von second; first ist da noch an seen geliehen, auch wenn base() nicht dasteht).
+class Box {
+public:
+    i64 n = 1;
+}
+
+class Base {
+public:
+    i64 k;
+
+    constructor() { k = 1; }
+}
+
+class Derived : Base {
+public:
+    Box first;
+    Box second;
+
+    constructor() { // FEHLER
+        first = new Box();
+        ref Box seen = first;
+        second = new Box();
+        print(seen.n.toString());
+    }
+}

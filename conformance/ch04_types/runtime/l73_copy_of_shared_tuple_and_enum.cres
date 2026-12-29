@@ -1,0 +1,71 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.53, R-7.11
+// Erwartet: Ausgabe "u1 5 t1 1\nv1 w1 x1 t1 l1\ne1k e1\n4f1k\n~f1k\ny1 t1 false\nz1\nend\n~z1\n~y1\n~e1k\n~x1\n~w1\n~v1\n~u1\n~l1\n~f1\n~e1\n~t1"; Exit-Code 0
+// copy an einem geteilten Tupel oder Enum liefert einen eigenen Wert mit eigenen Objekten, gleich ob der geteilte
+// Wert in einer Variable, einem Feld oder einem Element steht oder aus einem Aufruf kommt.
+class Box {
+public:
+    string s;
+    constructor(string s) { this.s = s; }
+    copy(Box o) { this.s = o.s + "k"; }
+    destructor() { print("~" + s); }
+}
+
+enum E {
+    None,
+    One(Box b),
+    Two(i64 n, Box b)
+}
+
+class H {
+public:
+    shared (Box, i64) t = (new Box("t" + "1"), 1);
+    shared E e = E::One(new Box("e" + "1"));
+    shared E? f = E::Two(4, new Box("f" + "1"));
+    shared (Box, i64)[] list = [(new Box("l" + "1"), 2)];
+    shared (Box, i64) get() { return t; }
+}
+
+class U {
+public:
+    static string name(E e) {
+        switch (e) {
+            case None: return "none";
+            case One(b): return b.s;
+            case Two(n, b): return n.toString() + b.s;
+        }
+    }
+
+    static own (Box, i64) dup((Box, i64) t) { return copy(t); }
+}
+
+i32 main(string[] args) {
+    H h = new H();
+    shared (Box, i64) s = h.t;
+    (Box, i64) u = copy(s);
+    u.0.s = "u1";
+    u.1 = 5;
+    print($"{u.0.s} {u.1} {s.0.s} {s.1}");
+    (Box, i64) v = copy(h.t);
+    v.0.s = "v1";
+    (Box, i64) w = copy(h.get());
+    w.0.s = "w1";
+    (Box, i64) x = copy(h.list[0]);
+    x.0.s = "x1";
+    print($"{v.0.s} {w.0.s} {x.0.s} {h.t.0.s} {h.list[0].0.s}");
+    E e = copy(h.e);
+    print(U::name(e) + " " + U::name(h.e));
+    shared E? f = h.f;
+    if (f != null) {
+        E g = copy(f);
+        print(U::name(g));
+    }
+    shared (Box, i64) y = copy(s);
+    y.0.s = "y1";
+    print($"{y.0.s} {s.0.s} {same(y, s)}");
+    (Box, i64) z = U::dup(s);
+    z.0.s = "z1";
+    print(z.0.s);
+    print("end");
+    return 0;
+}

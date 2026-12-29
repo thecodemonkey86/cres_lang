@@ -118,7 +118,16 @@ public:
                 }
                 return value;
             }
-            case Symbol(s): return symbols.contains(s);
+            case Symbol(s): {
+                if (s == "true" || s == "false") {
+                    return s == "true";
+                }
+                Lexer words = new Lexer("");
+                if (words.isKeyword(s)) {
+                    throw new DirectiveError(line, "'" + s + "' is a keyword, not a symbol");
+                }
+                return symbols.contains(s);
+            }
             default: throw new DirectiveError(line, "expected a symbol");
         }
     }
@@ -128,6 +137,11 @@ export class Preprocessor {
 public:
     static bool letter(char c) {
         return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+    }
+
+    // Zeichen, das in einem Bezeichner stehen kann (Kapitel 2)
+    static bool inName(char c) {
+        return letter(c) || (c >= '0' && c <= '9') || c == '_';
     }
 
     // Leerraum in einer Direktivzeile wie im übrigen Quelltext (Kapitel 2), kein anderes
@@ -187,7 +201,7 @@ public:
                 i++;
             } else if (letter(c) || c == '_') {
                 i64 start = i;
-                while (i < t.length && (letter(t[i]) || (t[i] >= '0' && t[i] <= '9') || t[i] == '_')) {
+                while (i < t.length && inName(t[i])) {
                     i++;
                 }
                 tokens.push(CondToken::Symbol(t.substring(start, i)));
@@ -222,13 +236,30 @@ private:
         return true;
     }
 
-    // Länge des Namens am Anfang von s (nur Buchstaben)
+    // Länge des Namens am Anfang von s. Er reicht so weit wie ein Bezeichner: #if_debug ist nicht #if
+    // (R-11.23).
     static i64 nameLength(string s) {
         i64 n = 0;
-        while (n < s.length && letter(s[n])) {
+        while (n < s.length && inName(s[n])) {
             n++;
         }
         return n;
+    }
+
+    // Ohne die Zeilenkommentare hinter einer Direktive (R-11.23). Ein Kommentar endet mit der Zeile oder
+    // an einem einzelnen CR (Kapitel 2); was danach steht, gehört wieder zur Direktive.
+    static string withoutComments(string s) {
+        string out = "";
+        string rest = s;
+        i64? comment = rest.indexOf("//");
+        while (comment != null) {
+            out = out + rest.substring(0, comment);
+            rest = rest.substring(comment, rest.length);
+            i64 end = rest.indexOf("\r") ?? rest.length;
+            rest = rest.substring(end, rest.length);
+            comment = rest.indexOf("//");
+        }
+        return out + rest;
     }
 
     // Hinter #else und #endif steht höchstens ein Zeilenkommentar (R-11.23)
@@ -255,6 +286,18 @@ private:
     }
 
 public:
+    // Enthält source eine Direktive? Ohne eine bleibt der Text in jedem Modus derselbe
+    static bool hasDirective(string source) {
+        if (source.contains("#")) {
+            for (string line : source.split("\n")) {
+                if (isDirective(line)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     // Wendet die Direktiven mit den gesetzten Symbolen an (R-11.24); wirft DirectiveError.
     static string run(string source, Set<string> symbols) {
         string[] out = [];
@@ -276,13 +319,7 @@ public:
             string body = stripped.substring(1, stripped.length);
             i64 nameLen = nameLength(body);
             string directive = body.substring(0, nameLen);
-            string rest = body.substring(nameLen, body.length);
-            // Zeilenkommentar nach einer Direktive (R-11.23)
-            i64? comment = rest.indexOf("//");
-            if (comment != null) {
-                rest = rest.substring(0, comment);
-            }
-            rest = strip(rest);
+            string rest = strip(withoutComments(body.substring(nameLen, body.length)));
             if (directive == "if") {
                 bool outer = allActive(stack);
                 bool value = evaluate(rest, symbols, number);

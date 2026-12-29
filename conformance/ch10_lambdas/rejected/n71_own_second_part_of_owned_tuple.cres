@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.19
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Syntaxfehler: auch nur am zweiten Teil steht kein own).
+class Box {
+public:
+    i64 n = 1;
+}
+
+i32 main(string[] args) {
+    Func<own (i64, Box), i64> f = own (own (i64 a, own Box b)) => a + b.n; // FEHLER
+    print(f((1, new Box())).toString());
+    return 0;
+}

@@ -1267,8 +1267,8 @@ impl<'p> Checker<'p> {
                 E::Member { object, name, safe, .. } => {
                     (if is_element_seg(&name.name) { PathStep::Elem } else { PathStep::Field }, *safe, &name.name, object)
                 }
-                E::Index { object, .. } => (PathStep::Index, false, "[]", object),
-                E::Slice { object, .. } => (PathStep::Range, false, "", object),
+                E::Index { object, cont, .. } => (PathStep::Index, *cont, "[]", object),
+                E::Slice { object, cont, .. } => (PathStep::Range, *cont, "", object),
                 E::As { expr, .. } => (PathStep::As, false, "", expr),
                 _ => break,
             };
@@ -1864,7 +1864,21 @@ impl<'p> Checker<'p> {
     /// Grenzen). Es läuft, bevor der Ort bestimmt wird: Geliehen ist dabei nur eine Auswahl, an der
     /// `object` beginnt; danach muss die Variable am Anfang noch verfügbar und verengt sein. Ein
     /// `string` ist ein Wert und schon gelesen.
-    fn before_place<T>(&mut self, object: &ast::Expr, ot: &Ty, what: &str, f: impl FnOnce(&mut Self) -> T) -> T {
+    /// `cont`: Der Index oder Bereich steht hinter einem `?.`. Bei `null` läuft `f` nicht (R-6.16), und
+    /// der Wert davor steht fest wie eine Auswahl: Er ist lesend geliehen, solange `f` läuft.
+    fn before_place<T>(&mut self, object: &ast::Expr, ot: &Ty, cont: bool, what: &str, f: impl FnOnce(&mut Self) -> T) -> T {
+        if cont {
+            let base = self.flow.clone();
+            let from = self.loans.len();
+            if let Some(x) = safe_operand(object).filter(|_| !ot.is_string()) {
+                self.lend_choice(x, true);
+            }
+            let lent = from..self.loans.len();
+            let t = f(self);
+            self.loans.drain(lent);
+            self.flow = base.join(&self.flow, "R-6.16", "R-5.15");
+            return t;
+        }
         if ot.is_string() {
             return f(self);
         }
@@ -2005,10 +2019,15 @@ impl<'p> Checker<'p> {
                 }
                 // R-6.17: ?. auf einem Feld, das besitzt, ergibt eine Leihe ref F?. Verschieben lässt sie
                 // sich nicht; das Ziel hielte sonst einen Verweis, den niemand zählt.
-                if matches!(e.kind, E::Member { safe: true, .. }) {
+                let part = match e.kind {
+                    E::Member { safe: true, .. } => "field",
+                    E::Index { cont: true, .. } => "element",
+                    _ => "",
+                };
+                if !part.is_empty() {
                     let mut a = vec!["R-5.3"];
                     a.extend_from_slice(also);
-                    self.err_also(e.span, "R-6.17", a, "?. on an own field yields a borrow. Bind it with ref; it cannot be moved");
+                    self.err_also(e.span, "R-6.17", a, format!("?. on an own {part} yields a borrow. Bind it with ref; it cannot be moved"));
                     return;
                 }
                 let mut a = vec!["V-3"];
@@ -4128,19 +4147,20 @@ impl<'p> Checker<'p> {
                 self.record_call(e);
                 t
             }
-            E::Index { object, index } => {
+            E::Index { object, index, cont } => {
                 self.place_quiet += 1;
                 let ot = self.expr(object, None);
                 self.place_quiet -= 1;
-                let ot = self.non_null_operand(ot, object, object.span);
+                self.chain_link(object, *cont);
+                let ot = self.receiver(ot, object, *cont, object.span);
                 let saved = std::mem::replace(&mut self.place_quiet, 0);
-                let it = self.before_place(object, &ot, "the index", |c| c.expr(index, Some(&Ty::Prim(P::I64))));
+                let it = self.before_place(object, &ot, *cont, "the index", |c| c.expr(index, Some(&Ty::Prim(P::I64))));
                 self.place_quiet = saved;
                 if !it.is_error() && !self.assignable(&it, &Ty::Prim(P::I64)) {
                     let msg = format!("An index must be an integer, got {}", self.show(&it));
                     self.err(index.span, "R-4.33", msg);
                 }
-                match ot.unformed().core() {
+                let t = match ot.unformed().core() {
                     Ty::Error => Ty::Error,
                     Ty::Prim(P::String) => Ty::Prim(P::Char),
                     Ty::Vector(t) | Ty::Array(t, _) | Ty::Slice(t) => (**t).clone(),
@@ -4149,12 +4169,14 @@ impl<'p> Checker<'p> {
                         self.err(e.span, "R-8.7", msg);
                         Ty::Error
                     }
-                }
+                };
+                self.linked(t, *cont)
             }
-            E::Slice { object, from, to } => {
+            E::Slice { object, from, to, cont } => {
                 let ot = self.expr(object, None);
-                let ot = self.non_null_operand(ot, object, object.span);
-                self.before_place(object, &ot, "the bounds", |c| {
+                self.chain_link(object, *cont);
+                let ot = self.receiver(ot, object, *cont, object.span);
+                self.before_place(object, &ot, *cont, "the bounds", |c| {
                     for b in [from, to].into_iter().flatten() {
                         let bt = c.expr(b, Some(&Ty::Prim(P::I64)));
                         if !bt.is_error() && !c.assignable(&bt, &Ty::Prim(P::I64)) {
@@ -4171,7 +4193,7 @@ impl<'p> Checker<'p> {
                 // Der Slice leiht den Behälter (Kapitel 5, Abschnitt 7), sobald die Grenzen feststehen;
                 // bis zum Ende der Anweisung oder, an eine lokale Variable gebunden, bis zum Blockende.
                 self.lend_range(object);
-                match ot.unformed().core() {
+                let t = match ot.unformed().core() {
                     Ty::Error => Ty::Error,
                     Ty::Vector(t) | Ty::Array(t, _) | Ty::Slice(t) => Ty::Slice(t.clone()),
                     other => {
@@ -4179,7 +4201,8 @@ impl<'p> Checker<'p> {
                         self.err(e.span, "R-8.7", msg);
                         Ty::Error
                     }
-                }
+                };
+                self.linked(t, *cont)
             }
             E::PostInc(x) | E::PostDec(x) => self.inc_dec(x, e.span),
         }
@@ -4912,12 +4935,16 @@ impl<'p> Checker<'p> {
         // M50 (R-4.49): $i an einem Entry nur aus der Umschreibung (Empfänger mit $-Namen)
         let gen = matches!(&object.kind, E::Name(n) if n.name.starts_with('$'));
         let t = self.field_type(&ot, name, gen, span);
-        if safe {
-            self.safe_inner = Some(t.clone());
-            t.nullable()
-        } else {
-            t
+        self.linked(t, safe)
+    }
+
+    /// Typ eines Glieds, das ohne `?.` den Typ `t` hätte: Hinter einem `?.` ist er nullbar (R-6.17)
+    fn linked(&mut self, t: Ty, safe: bool) -> Ty {
+        if !safe {
+            return t;
         }
+        self.safe_inner = Some(t.clone());
+        t.nullable()
     }
 
     /// Fortsetzung einer `?.`-Kette (R-6.16, R-6.17): Ohne das `?` der Kette hätte das vorige Glied
@@ -5189,10 +5216,17 @@ impl<'p> Checker<'p> {
                 if let Some(b) = base {
                     self.flow = b.join(&self.flow, "R-6.16", "R-5.15");
                 }
-                if *safe {
-                    self.safe_inner = Some(t.clone());
-                }
-                (if *safe { t.nullable() } else { t }, facts)
+                (self.linked(t, *safe), facts)
+            }
+            // p?.fs[0](x): Element eines Vektors von Funktionswerten hinter ?.; der Aufruf gehört zur Kette
+            E::Index { cont: true, .. } => {
+                let t = self.expr(callee, None);
+                self.chain_link(callee, true);
+                let t = self.receiver(t, callee, true, callee.span);
+                let base = self.flow.clone();
+                let t = self.call_value(&t, callee, args, callee.span);
+                self.flow = base.join(&self.flow, "R-6.16", "R-5.15");
+                (self.linked(t, true), CallFacts { func_value: true, ..plain })
             }
             E::Static(sr) => self.static_call(callee, sr, args, span),
             E::Paren(inner) if matches!(inner.kind, E::Lambda { .. }) => {
@@ -5977,12 +6011,12 @@ impl<'p> Checker<'p> {
             if m0.params.len() != args.len() {
                 continue;
             }
-            let m = self.instantiate(m0, &shapes);
+            let m = self.instantiate(m0, args, &shapes);
             let Some(m) = m else { continue };
             let ranks: Option<Vec<u8>> = args.iter().zip(&shapes).zip(&m.params).map(|((x, a), p)| self.rank_arg(&x.expr, a, &p.ty)).collect();
             if let Some(r) = ranks {
                 viable.push((m, r));
-                bounds_ok.push(self.bounds_hold(m0, &shapes));
+                bounds_ok.push(self.bounds_hold(m0, args, &shapes));
             }
         }
         // R-7.17: Eine Variante, deren Typargumente ihre Schranken nicht erfüllen, scheidet aus,
@@ -6004,13 +6038,13 @@ impl<'p> Checker<'p> {
                 if same_arity.len() == 1 {
                     // genau eine Variante: den ersten unpassenden Parameter melden
                     let m = same_arity[0].clone();
-                    if !m.tparams.is_empty() && self.instantiate(&m, &shapes).is_none() {
+                    if !m.tparams.is_empty() && self.instantiate(&m, args, &shapes).is_none() {
                         if !self.args_fail(args, &shapes) {
                             self.err(span, "R-4.44", format!("The type arguments for {name} cannot be inferred"));
                         }
                         return (Ty::Error, self.facts_of(&m));
                     }
-                    let inst = self.instantiate(&m, &shapes);
+                    let inst = self.instantiate(&m, args, &shapes);
                     let mut late = inst.is_some();
                     let m = inst.unwrap_or(m);
                     // Ein Argument, dessen Typ erst mit dem erwarteten Typ passt (etwa b ? 0 : 1 für
@@ -6076,7 +6110,7 @@ impl<'p> Checker<'p> {
         // aus dem ursprünglichen Kandidaten wiederholt, weil `chosen` bereits ersetzt ist.
         if !chosen.tparams.is_empty() {
             if let Some(orig) = cands.iter().find(|m| m.ast == chosen.ast && m.name == chosen.name) {
-                let map = self.infer_map(orig, &shapes);
+                let map = self.infer_map(orig, args, &shapes);
                 // Vectors::permute auf dem Puffer einer sammelnden Stufe
                 let buffer = args.first().is_some_and(|a| matches!(&a.expr.kind, E::Name(n) if n.name.starts_with("$seqv")));
                 for tp in &chosen.tparams {
@@ -6289,81 +6323,105 @@ impl<'p> Checker<'p> {
         }
     }
 
-    /// Typargumente einer generischen Methode aus den Argumenten (R-4.44, R-7.28). Zuerst binden
-    /// die Stellen, an denen der Typ genau gelten muss (`Box<T>`, `T[]`, Funktionstypen), dann die,
-    /// an denen das Argument noch umgewandelt werden kann (`T`, `T?`): Aus `f<T>(T n, Box<T> b)` mit
-    /// `i8` und `Box<i64>` wird `T = i64`, gleich in welcher Reihenfolge die Parameter stehen.
+    /// Typargumente einer generischen Methode aus den Argumenten, gleich in welcher Reihenfolge sie
+    /// stehen (R-4.44, R-7.28). Einen Typ-Parameter `T` legen fest, der erste Schritt zuerst:
     ///
-    /// An den losen Stellen nennen zuerst die Argumente mit festem Typ den Typ: Für einen
-    /// Typ-Parameter müssen sie denselben nennen, sonst ist er nicht ableitbar (`f<T>(T a, T b)`
-    /// mit `i8` und `i64`, in jeder Reihenfolge). Danach passen sich Literale an.
+    /// 0. Argumente, deren Typ genau gelten muss, weil `T` im Parametertyp unter einem anderen Typ
+    ///    steht (`Box<T>`, `T[]`, Funktionstypen), und die Parametertypen eines Lambdas: Aus
+    ///    `f<T>(T n, Box<T> b)` mit `i8` und `Box<i64>` wird `T = i64`.
+    /// 1. Array- und Tupel-Literale an solchen Stellen (`[x, 1]`; Typ nach R-4.32) und das Ergebnis
+    ///    eines Lambdas (R-10.3), wenn für `T` etwas anderes als eine Zahl darin steht.
+    /// 2. Argumente mit festem Typ zu `T` oder `T?`.
+    /// 3. Davon die nur geliehenen vom Typ `shared P`. Übernimmt der Parameter den Wert, gehört
+    ///    `shared` zum Typ (`id<R>(own R a)` mit `shared P`: `R = shared P`); leiht er ihn, genügt `P`.
+    /// 4. Lambdas zu `T` mit ihrem ganzen Funktionstyp (R-10.4).
+    /// 5. Zahlliterale, auch in Array- und Tupel-Literalen und als Ergebnis eines Lambdas, alle
+    ///    zusammen (`widest_number`).
     ///
-    /// Übernimmt der Parameter den Wert, gehört `shared` zum Typ (`id<R>(own R a)` mit `shared P`:
-    /// `R = shared P`). Leiht er ihn, genügt `P`; so ein Argument legt `T` deshalb erst fest, wenn es
-    /// kein anderes tut.
-    fn infer_map(&self, m: &MethodInfo, shapes: &[ArgShape]) -> HashMap<ParamId, Ty> {
+    /// Nennt ein Schritt verschiedene Typen, ist `T` nicht ableitbar (`f<T>(T a, T b)` mit `i8` und
+    /// `i64`); im Schritt 0 passt dann ein Argument nicht. Was erst ein späterer Schritt nennt, wird
+    /// umgewandelt oder passt sich an.
+    fn infer_map(&self, m: &MethodInfo, args: &[ast::Arg], shapes: &[ArgShape]) -> HashMap<ParamId, Ty> {
         let mut map: HashMap<ParamId, Ty> = HashMap::new();
-        let mut strict: Vec<ParamId> = Vec::new();
-        for pass in 0..4 {
-            if pass == 1 {
-                strict = map.keys().copied().collect();
+        // in einem früheren Schritt festgelegt; 2 und 3 zählen als einer
+        let mut before: Vec<ParamId> = Vec::new();
+        for step in 0..5 {
+            if step != 3 {
+                before = map.keys().copied().collect();
             }
-            for (a, p) in shapes.iter().zip(&m.params) {
+            for ((x, a), p) in args.iter().zip(shapes).zip(&m.params) {
                 let loose = match p.ty.unformed() {
                     Ty::Nullable(x) => matches!(x.unformed(), Ty::Param(_)),
                     t => matches!(t, Ty::Param(_)),
                 };
-                if (pass == 0) == loose {
-                    continue;
-                }
+                let lambda = matches!(a, ArgShape::Lambda(..));
+                let literal = !loose && (lambda || matches!(unparen(&x.expr).kind, E::Array(_) | E::Tuple(_)));
                 let lent = matches!(a, ArgShape::Ty(t) if Self::is_shared(t)) && p.mode != Mode::Own;
                 let turn = match a {
-                    ArgShape::Ty(_) if lent => 2,
-                    ArgShape::Ty(_) => 1,
-                    _ => 3,
+                    _ if literal => 1,
+                    _ if !loose => 0,
+                    ArgShape::Ty(_) if lent => 3,
+                    ArgShape::Ty(_) => 2,
+                    _ => 4,
                 };
-                if loose && pass != turn {
-                    continue;
-                }
-                if let (true, ArgShape::Ty(t)) = (loose, a) {
-                    let mut probe: HashMap<ParamId, Ty> = HashMap::new();
-                    unify(self.p, &p.ty, t, &m.tparams, !lent, &mut probe);
-                    for (k, v) in probe {
-                        match map.get(&k) {
-                            None => {
-                                map.insert(k, v);
-                            }
-                            // zwei feste Typen für denselben Typ-Parameter: nicht ableitbar (R-4.42)
-                            Some(old) if !strict.contains(&k) && *old != v && !(lent && old.unformed() == v.unformed()) => {
-                                map.insert(k, Ty::Void);
-                            }
-                            _ => {}
-                        }
-                    }
+                // die Parametertypen eines Lambdas im Schritt 0
+                let given = step == 0 && lambda && !loose;
+                if step != turn && !given {
                     continue;
                 }
                 let at = match a {
                     ArgShape::Ty(t) => t.clone(),
-                    ArgShape::Int(v, _) => Ty::Prim(default_int(*v)),
-                    ArgShape::Float(_) => Ty::Prim(P::F64),
+                    ArgShape::Lambda(ps, _) if given => lambda_type(ps, &Ty::Error),
                     ArgShape::Lambda(ps, Some(r)) => lambda_type(ps, r),
-                    // ohne bekannten Rückgabetyp tragen nur die Parametertypen bei
-                    ArgShape::Lambda(ps, None) if !loose => lambda_type(ps, &Ty::Error),
+                    // Zahlliterale folgen unten, null nennt keinen Typ (R-4.40)
                     _ => continue,
                 };
-                unify(self.p, &p.ty, &at, &m.tparams, !loose, &mut map);
+                if step == 0 {
+                    unify(self.p, &p.ty, &at, &m.tparams, true, &mut map);
+                    continue;
+                }
+                let mut probe: HashMap<ParamId, Ty> = HashMap::new();
+                unify(self.p, &p.ty, &at, &m.tparams, !lent || !loose, &mut probe);
+                for (k, v) in probe {
+                    // nur Zahlen in dem Literal: Schritt 5
+                    if literal && widest_number(&p.ty, &x.expr, k).is_some() {
+                        continue;
+                    }
+                    match map.get(&k) {
+                        None => {
+                            map.insert(k, v);
+                        }
+                        // zwei feste Typen für denselben Typ-Parameter: nicht ableitbar (R-4.44)
+                        Some(old) if !before.contains(&k) && *old != v && !(lent && old.unformed() == v.unformed()) => {
+                            map.insert(k, Ty::Void);
+                        }
+                        _ => {}
+                    }
+                }
             }
+        }
+        for tp in &m.tparams {
+            if map.contains_key(tp) {
+                continue;
+            }
+            let widest = args.iter().zip(&m.params).filter_map(|(x, p)| widest_number(&p.ty, &x.expr, *tp)).max();
+            let own = match widest {
+                Some(1) => P::I32,
+                Some(2) => P::I64,
+                Some(3) => P::F64,
+                _ => continue,
+            };
+            map.insert(*tp, Ty::Prim(own));
         }
         map
     }
 
-    /// Setzt die Typargumente einer generischen Methode aus den Argumenten ein (R-4.44, R-7.28).
     /// Erfüllen die abgeleiteten Typargumente von `m` ihre Schranken (R-7.25, R-7.26)? Ohne Meldung.
-    fn bounds_hold(&self, m: &MethodInfo, shapes: &[ArgShape]) -> bool {
+    fn bounds_hold(&self, m: &MethodInfo, args: &[ast::Arg], shapes: &[ArgShape]) -> bool {
         if m.tparams.is_empty() {
             return true;
         }
-        let map = self.infer_map(m, shapes);
+        let map = self.infer_map(m, args, shapes);
         for tp in &m.tparams {
             let Some(arg) = map.get(tp) else { continue };
             if arg.is_error() {
@@ -6381,11 +6439,12 @@ impl<'p> Checker<'p> {
         true
     }
 
-    fn instantiate(&self, m: &MethodInfo, shapes: &[ArgShape]) -> Option<MethodInfo> {
+    /// Setzt die Typargumente einer generischen Methode aus den Argumenten ein (R-4.44, R-7.28)
+    fn instantiate(&self, m: &MethodInfo, args: &[ast::Arg], shapes: &[ArgShape]) -> Option<MethodInfo> {
         if m.tparams.is_empty() {
             return Some(m.clone());
         }
-        let map = self.infer_map(m, shapes);
+        let map = self.infer_map(m, args, shapes);
         // void ist kein Typargument (R-4.42)
         if m.tparams.iter().any(|t| !map.contains_key(t)) || map.values().any(|t| *t == Ty::Void) {
             return None;
@@ -7441,9 +7500,10 @@ impl AccessPath<'_> {
         self.steps[..n].iter().all(|s| s.kind == PathStep::Elem || (index && s.kind == PathStep::Index))
     }
 
-    /// M54 (R-6.16): Geht der Ort über einen sicheren Zugriff ?. (ab dem letzten as oder Bereich)?
+    /// M54 (R-6.16): Geht der Ort über einen sicheren Zugriff ?. (ab dem letzten as oder Bereich)? Ein
+    /// Bereich hinter ?. zählt mit: Er ist selbst ein Glied der Kette
     fn safe_step(&self) -> bool {
-        self.steps[self.top_from(true, true)..].iter().any(|s| s.safe)
+        self.steps[self.top_from(true, true).saturating_sub(1)..].iter().any(|s| s.safe)
     }
 
     /// Hat der Pfad ein ?. oder ein as (ab dem letzten Bereich)?
@@ -7486,9 +7546,9 @@ fn runs_code(e: &ast::Expr) -> Option<Span> {
         E::Member { object, .. } => sub(object),
         E::Tuple(xs) | E::Array(xs) => xs.iter().find_map(sub),
         E::Binary { left, right, .. } | E::Coalesce { left, right } => sub(left).or_else(|| sub(right)),
-        E::Index { object, index } => sub(object).or_else(|| sub(index)),
+        E::Index { object, index, .. } => sub(object).or_else(|| sub(index)),
         E::Conditional { cond, then, otherwise } => sub(cond).or_else(|| sub(then)).or_else(|| sub(otherwise)),
-        E::Slice { object, from, to } => sub(object).or_else(|| from.as_deref().and_then(sub)).or_else(|| to.as_deref().and_then(sub)),
+        E::Slice { object, from, to, .. } => sub(object).or_else(|| from.as_deref().and_then(sub)).or_else(|| to.as_deref().and_then(sub)),
     }
 }
 
@@ -7576,9 +7636,19 @@ fn is_element_seg(s: &str) -> bool {
     s.len() > 1 && s.starts_with('$') && s.as_bytes()[1].is_ascii_digit()
 }
 
+/// Der Ausdruck vor dem letzten `?.` der Kette, deren Glied `e` ist, wenn bis dorthin nur Felder,
+/// Elemente und Bereiche liegen; ein Aufruf dazwischen ist selbst der Anfang des Pfads (R-8.4)
+fn safe_operand(e: &ast::Expr) -> Option<&ast::Expr> {
+    match &e.kind {
+        E::Member { object, safe: true, cont: false, .. } => Some(object),
+        E::Member { object, cont: true, .. } | E::Index { object, cont: true, .. } | E::Slice { object, cont: true, .. } => safe_operand(object),
+        _ => None,
+    }
+}
+
 fn has_safe_access(e: &ast::Expr) -> bool {
     match &e.kind {
-        E::Member { safe: true, .. } => true,
+        E::Member { safe: true, .. } | E::Index { cont: true, .. } | E::Slice { cont: true, .. } => true,
         E::Member { object, .. } => has_safe_access(object),
         E::Call { callee, .. } => has_safe_access(callee),
         E::Paren(x) => has_safe_access(x),
@@ -7615,6 +7685,44 @@ fn ty_mentions(t: &Ty, tps: &[ParamId]) -> bool {
         Ty::Func(ps, r) => ps.iter().any(|p| ty_mentions(&p.ty, tps)) || ty_mentions(r, tps),
         _ => false,
     }
+}
+
+/// Der Ausdruck, den ein Lambda mit Ausdrucksrumpf liefert; bei zerlegenden Parametern steht er in
+/// einem erzeugten Block (R-10.19)
+fn lambda_expr(e: &ast::Expr) -> Option<&ast::Expr> {
+    match &e.kind {
+        E::Lambda { body: ast::LambdaBody::Expr(x), .. } => Some(x),
+        E::Lambda { body: ast::LambdaBody::Block(b), .. } => match &b.stmts.last()?.kind {
+            S::Return { lam: true, value, .. } => value.as_ref(),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Der weiteste Typ unter den Zahlliteralen, die in `e` an den Stellen von `tp` im Parametertyp
+/// stehen, auch in Array- und Tupel-Literalen und als Ergebnis eines Lambdas mit Ausdrucksrumpf
+/// (R-4.44): 0 keines, 1 `i32`, 2 `i64` (eines passt nicht in `i32`), 3 `f64` (ein
+/// Gleitkommaliteral). `None`: Dort steht auch etwas anderes als eine Zahl oder `null`.
+fn widest_number(param: &Ty, e: &ast::Expr, tp: ParamId) -> Option<u8> {
+    let e = unparen(e);
+    let param = match param.unformed() {
+        Ty::Nullable(x) => x.unformed(),
+        t => t,
+    };
+    if let (Ty::Func(_, r), Some(x)) = (param, lambda_expr(e)) {
+        return widest_number(r, x, tp);
+    }
+    let parts: Vec<(&Ty, &ast::Expr)> = match (param, &e.kind) {
+        (Ty::Param(x), E::Literal(ast::Literal::Null)) if *x == tp => return Some(0),
+        (Ty::Param(x), _) if *x == tp => {
+            return literal_info(e).map(|(float, v)| if float { 3 } else if default_int(v) == P::I64 { 2 } else { 1 });
+        }
+        (Ty::Vector(t) | Ty::Slice(t) | Ty::Array(t, _), E::Array(xs)) => xs.iter().map(|x| (&**t, x)).collect(),
+        (Ty::Tuple(ts), E::Tuple(xs)) if ts.len() == xs.len() => ts.iter().zip(xs).collect(),
+        _ => return if ty_mentions(param, &[tp]) { None } else { Some(0) },
+    };
+    parts.into_iter().try_fold(0, |widest, (t, x)| Some(widest_number(t, x, tp)?.max(widest)))
 }
 
 enum Receiver {

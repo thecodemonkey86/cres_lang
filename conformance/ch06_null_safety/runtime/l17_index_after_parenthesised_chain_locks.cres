@@ -1,0 +1,40 @@
+// Konformitätstest Kapitel 6 – Laufzeit.
+// Regel: R-6.16, R-8.4, V-1
+// Aussage: R-6.16/c
+// Erwartet: Ausgabe "30\n30"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Der Wert vor ?. ist auch gesperrt, wenn er selbst eine Kette in Klammern oder hinter as ist.
+class Shape {
+}
+
+class Box : Shape {
+public:
+    i64[] v = [10, 20, 30];
+    i64 grow() mut {
+        v = [70, 80, 90];
+        return 1;
+    }
+}
+
+class Mid : Shape {
+public:
+    shared Box box;
+    constructor(shared Box box) { this.box = box; }
+}
+
+class Holder {
+    shared Shape mid;
+public:
+    constructor(shared Box q) { mid = new Mid(q); }
+    void read(shared Box q) {
+        print($"{(mid as Mid)?.box.v[2] ?? -1}");
+        print($"{((mid as Mid)?.box)?.v[2] ?? -1}");
+        print($"{((mid as Mid)?.box)?.v[q.grow()] ?? -1}");
+    }
+}
+
+i32 main(string[] args) {
+    shared Box q = new Box();
+    Holder h = new Holder(q);
+    h.read(q);
+    return 0;
+}

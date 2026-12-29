@@ -120,6 +120,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import steps as comparison  # noqa: E402
 import unchanged  # noqa: E402
 
 ROOT = os.path.dirname(HERE)
@@ -367,22 +368,29 @@ def steps(f, d):
     td, n = test_dir(f, d)
     if n == 0:
         return None, "no tests (shown by a program of its own)"
-    log = os.path.join(d, "steps.txt")
-    for x in (log, log + ".compared"):
-        if os.path.exists(x):
-            os.remove(x)
-    env = dict(os.environ, CRES_HOME=ROOT, CRES_BUILD_CACHE=os.path.join(d, "stepscache"), CRES_STEPS=log)
+    env = dict(os.environ, CRES_HOME=ROOT, CRES_BUILD_CACHE=os.path.join(d, "stepscache"))
     shutil.rmtree(env["CRES_BUILD_CACHE"], ignore_errors=True)
-    mode = ["--interp"] if f["runtime"] == "cresi" else []
-    code, out, _ = run([os.path.join(d, "crescc" + EXE), "test"] + mode + [td], env, 900)
-    if f["runtime"] == "both":
-        run([os.path.join(d, "crescc" + EXE), "test", "--interp", td], env, 900)
-    if not os.path.exists(log + ".compared"):
-        return False, "ERROR: nothing was compared: " + out[-300:]
-    if not os.path.exists(log):
-        return False, "no difference" if code != -9 else "time limit, no difference"
-    lines = sorted({re.sub(r"^.*?: \[", "[", x.strip()) for x in open(log, encoding="utf-8", errors="replace")})
-    return True, "; ".join(lines[:3])
+    shown, notes = False, []
+    # one after the other, each with a file of its own: a backend that compares does not stand in for one
+    # that does not, and the message says which of the two shows the fault
+    for backend, runtime, mode in (("crescc", "native", []), ("cresi", "cresi", ["--interp"])):
+        if f["runtime"] not in (runtime, "both"):
+            continue
+        log = os.path.join(d, f"steps_{backend}.txt")
+        for x in (log, log + ".compared"):
+            if os.path.exists(x):
+                os.remove(x)
+        code, out, _ = run([os.path.join(d, "crescc" + EXE), "test"] + mode + [td], dict(env, CRES_STEPS=log), 900)
+        if backend not in comparison.compared_by(log):
+            return False, f"ERROR: {backend} compared nothing: " + out[-300:]
+        if os.path.exists(log):
+            shown = True
+            with open(log, encoding="utf-8", errors="replace") as fh:
+                lines = sorted({re.sub(r"^.*?: \[", "[", x.strip()) for x in fh})
+            notes.append("; ".join(lines[:3]))
+        else:
+            notes.append(f"{backend}: " + ("no difference" if code != -9 else "time limit, no difference"))
+    return shown, "; ".join(notes)
 
 
 def tool_cmd(f, d, tool, args):

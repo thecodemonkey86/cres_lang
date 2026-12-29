@@ -1,0 +1,66 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.2, R-8.4
+// Erwartet: Ausgabe "simple 11 9\noperands 6 4\nmore 12 8\narguments 501 501\ncomparison false false\nshift 10 10\ntarget 7 0 0 8\nwhole -1 2 0\nfield 12 8"; Exit-Code 0
+// Ein gelesener Operand, ein Argument und ein Index stehen fest, bevor ein vorangestelltes ++ oder --
+// in einem späteren Teil, auch in der Bedingung einer Auswahl, dieselbe Variable oder dasselbe Feld
+// ändert.
+class Counter {
+public:
+    i32 v = 5;
+    i32 up() mut { v = 5; return v + (++v > 0 ? 1 : 2) + v; }
+    i32 down() mut { v = 5; return v + (--v > 9 ? 1 : -1) + v; }
+}
+
+class Util {
+public:
+    static i32 two(i32 a, i32 b) { return a * 100 + b; }
+}
+
+i32 main(string[] args) {
+    i32 i = 5;
+    i32 up = i + ++i;
+    i = 5;
+    i32 down = i + --i;
+    print($"simple {up} {down}");
+    i = 5;
+    up = i + (++i > 0 ? 1 : 2);
+    i = 5;
+    down = i - (--i > 0 ? 1 : 2);
+    print($"operands {up} {down}");
+    i = 5;
+    up = i + (++i > 0 ? 1 : 2) + i;
+    i = 5;
+    down = i - (--i > 0 ? 1 : 2) + i;
+    print($"more {up} {down}");
+    i = 5;
+    up = Util::two(i, ++i > 0 ? 1 : 2);
+    i = 5;
+    down = Util::two(i, --i > 0 ? 1 : 2);
+    print($"arguments {up} {down}");
+    i = 5;
+    bool less = i == (++i > 0 ? 6 : 2);
+    i = 5;
+    bool more = i == (--i > 0 ? 4 : 2);
+    print($"comparison {less} {more}");
+    i = 5;
+    up = i << (++i > 0 ? 1 : 2);
+    i = 5;
+    down = i << (--i > 0 ? 1 : 2);
+    print($"shift {up} {down}");
+    i32[] v = [0, 0, 0, 0];
+    i = 0;
+    v[i] = (++i > 0 ? 7 : 9);
+    i = 3;
+    v[i] = (--i > 0 ? 8 : 9);
+    print($"target {v[0]} {v[1]} {v[2]} {v[3]}");
+    v = [0, 0, 0];
+    i = 0;
+    v[i] = -(++i);
+    v[i] = ++i * --i;
+    print($"whole {v[0]} {v[1]} {v[2]}");
+    Counter c = new Counter();
+    up = c.up();
+    down = c.down();
+    print($"field {up} {down}");
+    return 0;
+}

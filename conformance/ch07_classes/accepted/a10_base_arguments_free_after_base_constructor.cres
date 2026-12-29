@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 7 – muss übersetzt werden.
+// Regel: R-7.6, R-5.24
+// Was die Argumente des Basiskonstruktors leihen, ist nach seinem Aufruf wieder frei, auch die Leihe
+// eines Ergebnisses ref T: Schon die erste Anweisung des Rumpfs darf den Parameter ändern.
+class Box {
+public:
+    i64 n = 1;
+}
+
+class Holder {
+public:
+    Box box = new Box();
+
+    ref Box get() { return box; }
+}
+
+class Base {
+public:
+    i64 seen;
+
+    constructor(Box b) { seen = b.n; }
+}
+
+class Derived : Base {
+public:
+    constructor(mut Holder h) : base(h.get()) {
+        h.box.n = 5;
+    }
+}
+
+i32 main(string[] args) {
+    Holder h = new Holder();
+    Derived d = new Derived(mut h);
+    print(d.seen.toString() + " " + h.box.n.toString());
+    return 0;
+}

@@ -7,6 +7,7 @@
 //! Kommentare gibt, also auch in einem Blockkommentar. Entspricht
 //! `cres-grammar/tools/preprocess.py`.
 
+use crate::lexer::Keyword;
 use std::collections::HashSet;
 use std::fmt;
 
@@ -82,7 +83,7 @@ fn tokenize(text: &str, line: u32) -> Result<Vec<CondToken>, DirectiveError> {
             i += 1;
         } else if c.is_ascii_alphabetic() || c == '_' {
             let start = i;
-            while i < chars.len() && (chars[i].is_ascii_alphanumeric() || chars[i] == '_') {
+            while i < chars.len() && in_name(chars[i]) {
                 i += 1;
             }
             tokens.push(CondToken::Symbol(chars[start..i].iter().collect()));
@@ -153,7 +154,12 @@ impl Eval<'_> {
                 }
                 Ok(value)
             }
-            Some(CondToken::Symbol(s)) => Ok(self.symbols.contains(&s)),
+            Some(CondToken::Symbol(s)) => match s.as_str() {
+                "true" => Ok(true),
+                "false" => Ok(false),
+                word if Keyword::lookup(word).is_some() => err(self.line, format!("'{word}' is a keyword, not a symbol")),
+                word => Ok(self.symbols.contains(word)),
+            },
             _ => err(self.line, "expected a symbol"),
         }
     }
@@ -167,9 +173,27 @@ struct Level {
     line: u32,
 }
 
-/// Länge des Namens am Anfang von `s` (nur Buchstaben)
+/// Zeichen, das in einem Bezeichner stehen kann (Kapitel 2)
+fn in_name(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_'
+}
+
+/// Länge des Namens am Anfang von `s`. Er reicht so weit wie ein Bezeichner: `#if_debug` ist nicht
+/// `#if` (R-11.23).
 fn name_length(s: &str) -> usize {
-    s.chars().take_while(|c| c.is_ascii_alphabetic()).count()
+    s.chars().take_while(|c| in_name(*c)).count()
+}
+
+/// Ohne die Zeilenkommentare hinter einer Direktive (R-11.23). Ein Kommentar endet mit der Zeile oder an
+/// einem einzelnen CR (Kapitel 2); was danach steht, gehört wieder zur Direktive.
+fn without_comments(mut rest: &str) -> String {
+    let mut out = String::new();
+    while let Some(start) = rest.find("//") {
+        out.push_str(&rest[..start]);
+        rest = &rest[start..];
+        rest = &rest[rest.find('\r').unwrap_or(rest.len())..];
+    }
+    out + rest
 }
 
 /// Hinter `#else` und `#endif` steht höchstens ein Zeilenkommentar (R-11.23)
@@ -196,6 +220,16 @@ fn unknown(body: &str, line: u32) -> DirectiveError {
     DirectiveError { line, message: format!("unknown directive #{body}{hint}") }
 }
 
+/// Eine Direktive ist eine Zeile, deren erstes Zeichen nach Leerraum `#` ist (R-11.23)
+fn is_directive(line: &str) -> bool {
+    line.trim_start_matches(BLANK).starts_with('#')
+}
+
+/// Enthält `source` eine Direktive? Ohne eine bleibt der Text in jedem Modus derselbe
+pub fn has_directive(source: &str) -> bool {
+    source.contains('#') && source.split('\n').any(is_directive)
+}
+
 /// Wendet die Direktiven mit den gesetzten Symbolen an (R-11.24).
 pub fn preprocess(source: &str, symbols: &HashSet<String>) -> Result<String, DirectiveError> {
     let mut out: Vec<&str> = Vec::new();
@@ -206,15 +240,14 @@ pub fn preprocess(source: &str, symbols: &HashSet<String>) -> Result<String, Dir
     let source = source.strip_prefix('\u{FEFF}').unwrap_or(source);
     for (index, line) in source.split('\n').enumerate() {
         let number = index as u32 + 1;
-        let stripped = line.trim_matches(BLANK);
-        if !stripped.starts_with('#') {
+        if !is_directive(line) {
             out.push(if all_active(&stack) { line } else { "" });
             continue;
         }
-        let body = &stripped[1..];
+        let body = &line.trim_matches(BLANK)[1..];
         let (directive, rest) = body.split_at(name_length(body));
-        // Zeilenkommentar nach einer Direktive (R-11.23)
-        let rest = rest.split("//").next().unwrap_or("").trim_matches(BLANK);
+        let rest = without_comments(rest);
+        let rest = rest.trim_matches(BLANK);
         match directive {
             "if" => {
                 let outer = all_active(&stack);
@@ -295,6 +328,28 @@ mod tests {
         assert_eq!(msg("#if a\\b\n#endif"), "invalid condition: unexpected character '\\'");
         assert_eq!(msg("#if a\u{A0}\n#endif"), "invalid condition: unexpected character U+00A0");
         assert_eq!(msg("#if release\n#define X\n#endif"), "unknown directive #define");
+        assert_eq!(msg("#if_debug\n#endif"), "unknown directive #if_debug");
+        assert_eq!(msg("#if debug\n#endif2 x"), "unknown directive #endif2");
+        assert_eq!(msg("#if debug || null\n#endif"), "'null' is a keyword, not a symbol");
+    }
+
+    #[test]
+    fn wahrheitswerte() {
+        let run = |cond: &str| preprocess(&format!("#if {cond}\nx\n#endif"), &syms(&["debug"])).unwrap() == "\nx\n";
+        assert!(run("true") && run("!false") && run("release || true") && run("(true)&&debug"));
+        assert!(!run("false") && !run("!true") && !run("debug && false") && !run("_true") && !run("True"));
+    }
+
+    #[test]
+    fn kommentar_endet_an_cr() {
+        let run = |s: &str| preprocess(s, &syms(&["debug"]));
+        let msg = |s: &str| run(s).unwrap_err().message;
+        assert_eq!(msg("#if debug\n#endif // text\r rest"), "unexpected 'rest' after #endif");
+        assert_eq!(msg("#if debug\n#else // text\r rest\n#endif"), "unexpected 'rest' after #else");
+        assert_eq!(msg("#if debug // text\r rest\n#endif"), "unexpected 'rest'");
+        // Leerraum, ein weiterer Kommentar und der Rest einer Bedingung sind erlaubt
+        assert_eq!(run("#if debug // a\r\t// b\r\nx\n#endif // c\r").unwrap(), "\nx\n");
+        assert_eq!(run("#if debug // a\r && release\nx\n#endif").unwrap(), "\n\n");
     }
 
     #[test]

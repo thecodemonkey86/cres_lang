@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.16, R-8.21
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Syntaxfehler: auch eine Borrow-Deklaration ist kein Zweig, auch nicht hinter else).
+i32 main(string[] args) {
+    i32[] xs = [1, 2];
+    if (args.length == 0) {
+        xs.push(3);
+    } else
+        ref i32[] all = xs; // FEHLER
+    print(xs.length.toString());
+    return 0;
+}

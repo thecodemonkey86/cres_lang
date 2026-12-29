@@ -1,0 +1,77 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.3, R-8.2
+// Erwartet: Ausgabe "number 1 2\ntext left right\nowner 3 4\nvariable 1 32\nnested 5\nvalue false true\ncondition\nnull 6 7\nchosen first\nchosen second\nchosen by null\nchosen by and"; Exit-Code 0
+// Ein Zweig, der nicht gewählt ist, läuft nicht: In jedem steht hier ein Zugriff neben dem Vektor, eine Division
+// durch null oder ein Aufruf, der wirft. Zuerst ist der fehlerhafte Zweig der zweite, dann der erste. Am Ende ist er
+// gewählt, und genau sein Fehler kommt an.
+class U {
+public:
+    static i64 fail(string s) { throw new Exception(s); }
+    static string failText(string s) { throw new Exception(s); }
+    static i64? some(i64 n) { return n; }
+    static i64? none() { return null; }
+}
+
+class Box {
+public:
+    i64 n;
+    constructor(i64 n) { this.n = n; }
+}
+
+i32 main(string[] args) {
+    i64[] v = [10, 20];
+    i64 i = 5;
+    i64 z = 0;
+    // als Zahl, als Text, für einen Besitzer, in einer Schleife, geschachtelt
+    print("number " + (z == 0 ? 1 : 7 / z).toString() + " " + (i < v.length ? v[i] : 2).toString());
+    string a = z == 0 ? "left" : U::failText("a");
+    string b = i < v.length ? v[i].toString() : "right";
+    print("text " + a + " " + b);
+    Box c = z == 0 ? new Box(3) : new Box(7 / z);
+    Box d = i < v.length ? new Box(v[i]) : new Box(4);
+    print("owner " + c.n.toString() + " " + d.n.toString());
+    i64 x = z == 0 ? 1 : 7 / z;
+    i64 sum = 0;
+    for (i64 k = 0; k < 4; k++) {
+        sum += k < v.length ? v[k] : 1;
+    }
+    print("variable " + x.toString() + " " + sum.toString());
+    print("nested " + (z == 0 ? i < v.length ? v[i] : 5 : 7 / z).toString());
+    // Kurzschluss als Wert und als Bedingung
+    bool p = i < v.length && v[i] > 0;
+    bool q = z == 0 || 7 / z > 0;
+    print("value " + p.toString() + " " + q.toString());
+    if (z != 0 && 7 / z > 0) {
+        print("wrong");
+    } else if (i >= v.length || v[i] > 0) {
+        print("condition");
+    }
+    while (i < v.length && v[i] > 0) {
+        print("wrong");
+    }
+    // ??
+    print("null " + (U::some(6) ?? 7 / z).toString() + " " + (U::none() ?? 7).toString());
+    // der fehlerhafte Zweig ist gewählt
+    try {
+        print((z == 0 ? U::fail("chosen first") : 1).toString());
+    } catch (Exception e) {
+        print(e.message);
+    }
+    try {
+        print((z != 0 ? 1 : U::fail("chosen second")).toString());
+    } catch (Exception e) {
+        print(e.message);
+    }
+    try {
+        print((U::none() ?? U::fail("chosen by null")).toString());
+    } catch (Exception e) {
+        print(e.message);
+    }
+    try {
+        bool r = z == 0 && U::fail("chosen by and") > 0;
+        print(r.toString());
+    } catch (Exception e) {
+        print(e.message);
+    }
+    return 0;
+}

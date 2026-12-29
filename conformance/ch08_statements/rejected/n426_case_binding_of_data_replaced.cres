@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.24
+// Aussage: R-8.24/i
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (die Daten gehören dem Enum-Wert; die Meldung nennt die Regel für case, nicht die für ref mut).
+class Box {
+public:
+    i64 n = 1;
+}
+
+enum E { Full(Box b, i64 k), Empty }
+
+i32 main(string[] args) {
+    E e = E::Full(new Box(), 2);
+    switch (e) {
+        case E::Full(b, k):
+            k = 3;
+            b = new Box(); // FEHLER
+            print(k.toString());
+        case E::Empty: print("empty");
+    }
+    return 0;
+}

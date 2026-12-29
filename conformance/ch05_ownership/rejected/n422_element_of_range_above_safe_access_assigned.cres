@@ -1,0 +1,23 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-6.2, R-6.4
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das ?. steht unter dem Bereich: Zu melden ist nur, dass b?.v null sein kann, nicht noch ein ?. im Ziel).
+package conformance.ch05;
+
+class Box {
+public:
+    i64[] v;
+
+    constructor() {
+        v = [1, 2, 3];
+    }
+
+    static void first(mut i64 x) {
+        x = 1;
+    }
+}
+
+i32 main(string[] args) {
+    Box? b = new Box();
+    (b?.v)[0..2][0] = 5; // FEHLER
+    return 0;
+}

@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.17, R-5.10
+// Erwartet: Ausgabe "y"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Nur der zweite Zweig der Auswahl geht durch shared: Wählt ihn die Bedingung, ist sein Objekt gesperrt, während der
+// Index läuft; beim ersten Zweig ist nichts gesperrt.
+class Box {
+public:
+    string[] items = ["b"];
+}
+
+class U {
+public:
+    static i64 push(shared Box b) {
+        b.items.push("c");
+        return 1;
+    }
+}
+
+i32 main(string[] args) {
+    string[] words = ["x", "y"];
+    shared Box s = new Box();
+    bool c = args.length == 0;
+    print((c ? words : s.items)[U::push(s)]);
+    print((!c ? words : s.items)[U::push(s)]);
+    return 0;
+}

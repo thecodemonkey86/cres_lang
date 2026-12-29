@@ -1,0 +1,17 @@
+# Konformitätstest Kapitel 15 – Laufzeit.
+# Regel: R-13.97, R-13.20
+# Erwartet: Ausgabe "true true build"; Exit-Code 0
+# file nennt die geladene Datei. Steht sie in einem Ordner aus nativePaths, ist es ihr voller Pfad in
+# der Form aller Pfade, unter Windows also ohne das Präfix //?/ des Systems.
+name: app
+version: 0.1.0
+type: executable
+main: src/main.cres
+sources:
+  - src
+native: true
+nativePaths:
+  - ../../native/build
+nativeLibraries:
+  - name: crestest
+    optional: true

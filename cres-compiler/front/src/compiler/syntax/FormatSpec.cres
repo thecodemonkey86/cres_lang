@@ -19,8 +19,8 @@ public:
     i64 widthAt = 0;
     i64 digitsAt = 0;
     i64 hexAt = 0;
-    // in sich stimmig: Form, höchstens drei Ziffern, - und 0 nur mit Breite und nicht
-    // zusammen, . und x nicht zusammen
+    // in sich stimmig: Form, Breite 1 bis 999 ohne führende Null, höchstens drei Ziffern für die
+    // Stellen, - und 0 nur mit Breite und nicht zusammen, . und x nicht zusammen
     bool valid = false;
 
     constructor(string text) {
@@ -62,7 +62,7 @@ public:
             q++;
         }
         bool shape = q == n && n > 0 && (!dot || digits.length > 0);
-        bool sizes = width.length <= 3 && digits.length <= 3;
+        bool sizes = width.length <= 3 && !width.startsWith("0") && digits.length <= 3;
         bool flags = (!left || width.length > 0) && (!zero || width.length > 0) && !(left && zero) && !(dot && hex) && !(plus && hex);
         valid = shape && sizes && flags;
     }

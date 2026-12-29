@@ -1,0 +1,64 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-8.19
+// Aussage: R-8.4/u, R-8.4/x
+// Erwartet: Ausgabe "~a 11\nswapped b\n1 10\n~b 9\nswapped c\n2 9\n~c 10\nswapped d\n3 10\n~d 11\nswapped e\n4 11\n~e 10\nswapped f\n5 4\n~f 10\nswapped g\n6 2\n~g 10\nswapped h\n7 5\nswapped i\n~h 11\n8 11\n~x 20\n~i 10"; Exit-Code 0
+// ++, -- und take an einem Ort, der an einem Ergebnis ref T mit T = shared Box oder an einer Auswahl beginnt,
+// halten das Objekt nicht über den Schritt hinaus: Ersetzt danach etwas in derselben Anweisung den Verweis, wird
+// das alte Objekt sofort frei, also vor "swapped". Nativer Code hielt es bis zum Ende der Anweisung. Ein
+// mut-Argument (8) hält seinen Verweis dagegen bis dahin (V-2).
+class Box {
+public:
+    string name;
+    i64 n = 10;
+    i64[] ns = [1, 2, 3];
+    (i64, string) p = (1, "p");
+    i64? maybe = 4;
+    constructor(string name) { this.name = name; }
+    destructor() { print("~" + name + " " + n.toString()); }
+}
+
+class Holder<T> {
+public:
+    T v;
+    constructor(own T v) { this.v = v; }
+    ref T get() { return v; }
+}
+
+class U {
+public:
+    static bool yes() { return true; }
+    static i64 inc(mut i64 x) { x++; return x; }
+    static i64 swap(shared Holder<shared Box> h, string name) {
+        h.v = new Box(name);
+        print("swapped " + name);
+        return 0;
+    }
+}
+
+i32 main(string[] args) {
+    shared Holder<shared Box> h = new Holder<shared Box>(new Box("a"));
+    Holder<shared Holder<shared Box>> w = new Holder<shared Holder<shared Box>>(h);
+    shared Holder<shared Box> g = h;
+    i64 i = 2;
+    i64 r = h.get().n++ + U::swap(g, "b");
+    print("1 " + r.toString());
+    r = --h.get().n + U::swap(g, "c");
+    print("2 " + r.toString());
+    {
+        shared Box x = new Box("x");
+        x.n = 20;
+        r = (U::yes() ? h.get() : x).n + U::swap(g, "d");
+        print("3 " + r.toString());
+        r = ++(U::yes() ? h.v : x).n + U::swap(g, "e");
+        print("4 " + r.toString());
+        r = (take(mut h.get().maybe) ?? 0) + U::swap(g, "f");
+        print("5 " + r.toString());
+        r = w.get().get().ns[1]++ + U::swap(g, "g");
+        print("6 " + r.toString());
+        r = h.get().p.0-- + h.get().ns[i]++ + 1 + U::swap(g, "h");
+        print("7 " + r.toString());
+        r = U::inc(mut (U::yes() ? h.get() : x).n) + U::swap(g, "i");
+        print("8 " + r.toString());
+    }
+    return 0;
+}

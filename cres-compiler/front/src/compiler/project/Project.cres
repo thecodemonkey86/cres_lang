@@ -19,6 +19,7 @@ using cres.collections.Set;
 using cres.collections.Map;
 using cres.collections.Entry;
 using compiler.lexer.Lexer;
+using compiler.pre.Preprocessor;
 using compiler.syntax.Desugar;
 using compiler.syntax.ChainInfo;
 using compiler.sema.ChainSettle;
@@ -501,6 +502,9 @@ public:
     Diag[] diags = [];
     // Releasemodus: Symbol release statt debug (R-11.24)
     bool release = false;
+    // Der andere Modus ergibt womöglich ein anderes Programm: Eine Datei enthält eine Direktive oder
+    // eine cres.yaml symbols (R-11.24). Im Sprachserver bleibt es falsch
+    bool byMode = false;
     // Anzahl der nummerierten Knoten aller Dateien (Node.id)
     i64 nodeCount = 0;
     // M41: eine Klasse hat eine eigene Methode seq() oder es gibt einen Typ Seq außerhalb von
@@ -1044,6 +1048,7 @@ private:
     // Ergebnis einer Datei in der Reihenfolge der Dateien übernehmen: Nummern der Knoten,
     // Quelldatei oder Meldung
     void addParsed(string path, i64 project, string? expected, own ParsedFile r) mut {
+        byMode = byMode || (!recoverSyntax && Preprocessor::hasDirective(r.text));
         if (r.readFailed) {
             diag(path, 1, "R-11.1", r.message);
             treeless = !recoverSyntax;
@@ -1436,6 +1441,7 @@ private:
         }
         i64 si = doc.indexOf("symbols");
         if (si >= 0) {
+            byMode = true;
             ref YNode syms = doc.items[si];
             if (syms.kind != YKind::Map) {
                 diag(yamlPath, syms.line, "R-11.13", "symbols must map debug and release to lists");

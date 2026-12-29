@@ -1,0 +1,24 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-5.23, R-8.24
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ref mut ändert eine Kopie der Daten, die zum Zweig gehört und mit ihm endet).
+enum E { Full(i64 k), Empty }
+
+class K {
+    E e = E::Full(1);
+    i64 none = 0;
+public:
+    ref i64 number() {
+        switch (e) {
+            case E::Full(k):
+                ref mut i64 r = mut k;
+                return r; // FEHLER
+            default: return none;
+        }
+    }
+}
+
+i32 main(string[] args) {
+    K k = new K();
+    print(k.number().toString());
+    return 0;
+}

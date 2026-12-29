@@ -1,0 +1,8 @@
+// Konformitätstest Kapitel 10 – muss abgelehnt werden.
+// Regel: R-10.19
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Syntaxfehler: own vor der Klammer übernimmt schon jeden Teil).
+i32 main(string[] args) {
+    Func<own (i32, i32), i32> f = own (own (own i32 a, i32 b)) => a + b; // FEHLER
+    print(f((1, 2)).toString());
+    return 0;
+}

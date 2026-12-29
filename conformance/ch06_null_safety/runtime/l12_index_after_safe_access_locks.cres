@@ -1,0 +1,32 @@
+// Konformitätstest Kapitel 6 – Laufzeit.
+// Regel: R-6.16, R-8.4, V-1
+// Aussage: R-6.16/c
+// Erwartet: Ausgabe "30"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for reading"
+// Der Wert vor ?. ist lesend gesperrt, während der Index dahinter läuft, wie ein Empfänger während seiner
+// Argumente (R-5.10): Ein geteiltes Objekt lässt sich darin nicht ändern.
+class Box {
+public:
+    i64[] v = [10, 20, 30];
+    i64 grow() mut {
+        v = [70, 80, 90];
+        return 1;
+    }
+}
+
+class Holder {
+public:
+    shared Box? b = new Box();
+    shared Box? get() { return b; }
+    i64 clear() mut {
+        b = null;
+        return 1;
+    }
+}
+
+i32 main(string[] args) {
+    shared Box? p = new Box();
+    shared Box? q = p;
+    print($"{p?.v[2] ?? -1}");
+    print($"{p?.v[q?.grow() ?? 0] ?? -1}");
+    return 0;
+}

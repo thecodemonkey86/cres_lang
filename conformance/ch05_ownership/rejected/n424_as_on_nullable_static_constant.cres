@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-6.2
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (as verlangt einen Wert, der nicht null sein kann; ein Ort für
+// ref ist die Konstante trotzdem, eine zweite Meldung mit R-5.17 wäre falsch).
+class Item {
+public:
+    i64 n = 1;
+}
+
+class Leaf : Item {
+}
+
+class K {
+public:
+    static const Item? NONE = null;
+}
+
+i32 main(string[] args) {
+    ref Leaf? l = K::NONE as Leaf; // FEHLER
+    print(l == null ? "none" : "leaf");
+    return 0;
+}

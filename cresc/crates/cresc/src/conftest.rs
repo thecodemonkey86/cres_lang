@@ -5,9 +5,9 @@
 //! Ein abgelehnter Test ist bestanden, wenn sein Fehler in der markierten Zeile liegt und die
 //! erste Regel aus dem Testkopf nennt, als Hauptregel oder als Begründung; mehrere Fehler oder
 //! einen Syntaxfehler muss der Kopf ankündigen. Ein akzeptierter Test ist bestanden, wenn es
-//! keine Fehler gibt und Warnungen genau in den mit `WARNUNG` markierten Zeilen. Ein Test, dessen
-//! Kopf oder Marken nicht die Form aus R-14.3 bis R-14.5 haben, ist nicht bestanden: Sonst
-//! prüfte er womöglich nichts, ohne dass es jemand merkt.
+//! keine Fehler gibt und Warnungen genau in den mit `WARNUNG` markierten Zeilen. Beides gilt im Debug-
+//! und im Releasemodus (R-14.7). Ein Test, dessen Name, Kopf oder Marken nicht die Form aus R-14.2 bis
+//! R-14.5 haben, ist nicht bestanden: Sonst prüfte er womöglich nichts, ohne dass es jemand merkt.
 
 use cres_sema::Diag;
 use std::collections::BTreeMap;
@@ -56,6 +56,13 @@ fn misnamed(p: &Path) -> bool {
     let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let lower = name.to_ascii_lowercase();
     (lower.ends_with(".cres") && !name.ends_with(".cres")) || (lower == "cres.yaml" && name != "cres.yaml")
+}
+
+/// Beginnt `name` mit `prefix`, mindestens zwei Ziffern und `_`, und folgt darauf noch etwas?
+fn numbered(name: &str, prefix: &str) -> bool {
+    let Some(rest) = name.strip_prefix(prefix) else { return false };
+    let end = rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len());
+    end >= 2 && rest[end..].strip_prefix('_').is_some_and(|text| !text.is_empty())
 }
 
 fn units(root: &Path) -> Vec<Unit> {
@@ -119,6 +126,17 @@ fn read_header(u: &Unit) -> Result<Header, String> {
     if !["accepted", "rejected", "runtime"].contains(&u.kind.as_str()) {
         return Err("A test lies directly in accepted, rejected or runtime".into());
     }
+    // R-14.2, nur in den Kapiteln chNN_topic der Suite: Ein anderes Projekt benennt seine Tests frei
+    let letter = match u.kind.as_str() {
+        "accepted" => "a",
+        "rejected" => "n",
+        _ => "l",
+    };
+    let name_of = |p: Option<&Path>| p.and_then(Path::file_name).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = name_of(Some(&u.path));
+    if numbered(&name_of(u.path.ancestors().nth(2)), "ch") && !numbered(name.strip_suffix(".cres").unwrap_or(&name), letter) {
+        return Err(format!("The name of a test in {} begins with '{letter}', at least two digits and '_', such as {letter}05_name", u.kind));
+    }
     let text = fs::read_to_string(&u.header).map_err(|e| format!("Could not read the header: {e}"))?;
     let sign = if u.header.extension().is_some_and(|e| e == "yaml") { "#" } else { "//" };
     let mut h = Header::default();
@@ -156,10 +174,10 @@ fn read_header(u: &Unit) -> Result<Header, String> {
             "Argumente" => h.args = value.split([' ', '\t']).filter(|a| !a.is_empty()).map(str::to_string).collect(),
             "Eingabe" => h.input = unquote(value).ok_or("'Eingabe' must be a text in double quotes; \\ stands only before n, r, t, \\ and \"")?,
             "Höchstdauer" => {
-                let seconds = value.strip_suffix(" s").filter(|n| !n.is_empty() && n.len() < 10 && n.bytes().all(|b| b.is_ascii_digit()));
-                h.limit = seconds.and_then(|n| n.parse().ok()).filter(|n| *n > 0);
+                let seconds = value.strip_suffix(" s").filter(|n| n.bytes().all(|b| b.is_ascii_digit()));
+                h.limit = seconds.and_then(|n| n.parse().ok()).filter(|n| (1..=i32::MAX as u64).contains(n));
                 if h.limit.is_none() {
-                    return Err("'Höchstdauer' must be a whole number of seconds from 1, such as 10 s".into());
+                    return Err("'Höchstdauer' must be a whole number of seconds from 1 to 2147483647, such as 10 s".into());
                 }
             }
             _ => {}
@@ -203,7 +221,28 @@ enum Outcome {
     Open(String),
 }
 
-fn judge(u: &Unit, h: &Header, diags: &[Diag]) -> Outcome {
+/// R-14.7: dasselbe Urteil in beiden Modi. Ohne Direktiven und ohne `symbols` in `cres.yaml` (R-11.24)
+/// ist es zweimal dasselbe Programm; dann genügt ein Durchgang.
+fn judge(u: &Unit, h: &Header, std: &Path) -> Outcome {
+    for (mode, expect) in h.expect.iter().enumerate() {
+        let program = cres_sema::analyze(&u.path, std, mode == 1);
+        let both = program.ws.by_mode;
+        // ob sich ein Laufzeittest wie erwartet nicht bauen lässt, prüft run_runtime
+        if !(u.kind == "runtime" && expect.as_ref().is_some_and(|e| e.build_error)) {
+            match verdict(u, h, &program.diags) {
+                Outcome::Fail(why) if both => return Outcome::Fail(format!("{}: {why}", ["debug", "release"][mode])),
+                Outcome::Pass => {}
+                other => return other,
+            }
+        }
+        if !both {
+            break;
+        }
+    }
+    Outcome::Pass
+}
+
+fn verdict(u: &Unit, h: &Header, diags: &[Diag]) -> Outcome {
     let errors: Vec<&Diag> = diags.iter().filter(|d| !d.warning).collect();
     let show = |ds: &[&Diag]| ds.iter().map(|d| format!("{d}")).collect::<Vec<_>>().join("\n         ");
     match u.kind.as_str() {
@@ -314,7 +353,7 @@ pub fn run(root: &Path, verbose: bool) -> ExitCode {
     for u in units(&conformance) {
         let outcome = match read_header(&u) {
             Err(why) => Outcome::Fail(format!("Malformed test: {why}")),
-            Ok(h) => match judge(&u, &h, &cres_sema::check(&u.path, &std)) {
+            Ok(h) => match judge(&u, &h, &std) {
                 Outcome::Pass if u.kind == "runtime" && run_runtime_enabled() => run_runtime(&u, &h),
                 other => other,
             },
@@ -381,7 +420,7 @@ fn checked_program(input: &Path, release: bool) -> Result<Box<cres_sema::defs::P
     }
     // R-15.12: im Releasemodus sind fehlende C-Bibliotheken und Symbole Fehler beim Bauen
     if release && has_natives(&program) {
-        if let Err((msg, def)) = cres_interp::ffi::load(&program) {
+        if let Err((msg, def)) = cres_interp::ffi::bind(&program) {
             let d = &program.defs[def];
             let span = d.ext.as_ref().map(|e| e.lib_span).unwrap_or_default();
             let path = program.ws.files[d.file].path.clone();
@@ -468,7 +507,8 @@ fn expect_parts(spec: &str) -> Vec<&str> {
 
 fn parse_expect(spec: &str) -> Result<Expect, String> {
     let mut e = Expect::default();
-    for part in expect_parts(spec) {
+    let parts = expect_parts(spec);
+    for part in &parts {
         let part = part.trim();
         let number = |x: &str| x.strip_prefix('-').unwrap_or(x).bytes().all(|b| b.is_ascii_digit());
         let known = if let Some(x) = part.strip_prefix("Ausgabe ") {
@@ -482,9 +522,14 @@ fn parse_expect(spec: &str) -> Result<Expect, String> {
         } else if let Some(x) = part.strip_prefix("Fehlerausgabe enthält ") {
             e.stderr_contains.extend(unquote(x));
             unquote(x).is_some()
-        } else {
+        } else if part == "Fehler beim Bauen" {
+            if parts.len() > 1 {
+                return Err("'Fehler beim Bauen' must stand alone in 'Erwartet'".into());
+            }
             e.build_error = true;
-            part == "Fehler beim Bauen"
+            true
+        } else {
+            false
         };
         if !known {
             return Err(format!("'Erwartet' contains something unknown: {part}"));

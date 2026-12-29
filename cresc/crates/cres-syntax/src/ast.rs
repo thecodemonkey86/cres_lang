@@ -565,9 +565,11 @@ pub enum ExprKind {
     /// (`"$fmt"` ohne, `"$fmt:Angabe"` mit Formatangabe, R-8.29, R-13.115) oder füllt ihn auf
     /// (`"$pad"`)
     Call { callee: Box<Expr>, args: Vec<Arg>, fmt: Option<String> },
-    Index { object: Box<Expr>, index: Box<Expr> },
+    /// `cont`: Glied hinter einem `?.` derselben Kette (`a?.v[i]`, R-6.16), auch beim Bereich; wie ein
+    /// `Member` mit `cont` wird es bei `null` samt dem Index und den Grenzen übersprungen
+    Index { object: Box<Expr>, index: Box<Expr>, cont: bool },
     /// `a[from..to]`, beide Grenzen optional
-    Slice { object: Box<Expr>, from: Option<Box<Expr>>, to: Option<Box<Expr>> },
+    Slice { object: Box<Expr>, from: Option<Box<Expr>>, to: Option<Box<Expr>>, cont: bool },
     PostInc(Box<Expr>),
     PostDec(Box<Expr>),
 }

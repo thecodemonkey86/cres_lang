@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-5.16
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (b ist auf einem der beiden Wege aus der Schleife verschoben; beide führen durch finally).
+class Box {
+public:
+    i64 n = 1;
+}
+
+class U {
+public:
+    static void eat(own Box b) { }
+
+    static void run(i64 k) {
+        Box b = new Box();
+        while (true) {
+            try {
+                if (k == 1) {
+                    U::eat(b);
+                    break;
+                }
+                break;
+            } finally {
+                print("finally");
+            }
+        }
+        print(b.n.toString()); // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    U::run(args.length);
+    return 0;
+}

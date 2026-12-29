@@ -98,6 +98,9 @@ def check_command_line(crescc, cresc):
         check_unreadable(programs, work)
         check_project_warnings(programs, work)
         check_paths(programs, work)
+        check_lone_cr(programs, work)
+        check_ends({name: lambda source, args=(), run=[program, "run"] + (["--interp"] if name == "crescc" else []): [*run, source, "--", *args]
+                    for name, program in programs}, work / "ends")
         check_test_headers(programs, work)
 
 
@@ -264,16 +267,182 @@ def check_paths(programs, work):
     print("Project files: absolute paths, and two paths to one directory.")
 
 
+def check_lone_cr(programs, work):
+    """A single CR ends the comment behind a directive, and what follows belongs to the directive again
+    (chapter 2, R-11.23). Neither Git nor every editor would keep such a CR in a conformance test."""
+    main = 'i32 main(string[] args) {\n    print("x");\n    return 0;\n}\n'
+    sources = {
+        "end": ("#if debug\n#endif // text\r rubbish\n" + main, 2, "unexpected 'rubbish' after #endif"),
+        "else": ("#if debug\n#else // text\r rubbish\n#endif\n" + main, 2, "unexpected 'rubbish' after #else"),
+        "if": ("#if debug // text\r rubbish\n#endif\n" + main, 1, "unexpected 'rubbish'"),
+        "elif": ("#if debug\n#elif release // text\r (\n#endif\n" + main, 2, "unexpected '('"),
+        # blanks, a second comment and the rest of a condition may follow
+        "blank": ("#if debug // a\r\t// b\n#else // c\r\n#endif // d\r\r// e\n" + main, 0, ""),
+        "condition": ("#if debug // a\r && release // b\nmissing();\n#endif\n" + main, 0, ""),
+    }
+    for stem, (text, line, message) in sources.items():
+        for ends in ("\n", "\r\n"):
+            source = work / f"cr_{stem}.cres"
+            write(source, text.replace("\n", ends))
+            wanted = f"error cr_{stem}.cres:{line}:0 [Syntax] Directive: {message}\n" if line else ""
+            for name, program in programs:
+                if name != "cresi":
+                    expect([program, "diagnose", STD, source], 0, out=wanted, err="")
+    print(f"Directives: a comment that a single CR ends, {len(sources)} sources.")
+
+
+SCHEDULE = """using cres.sync.Thread;
+
+i32 main(string[] args) {
+    Thread t = Thread::spawn(own () => { print("A"); });
+    if (args.length > 0) {
+        t.join();
+        print("B");
+        return 0;
+    }
+    print("B");
+    t.join();
+    return 0;
+}
+"""
+MEMORY = """using cres.fmt.Fmt;
+
+i32 main(string[] args) {
+    try {
+        print(Fmt::padLeft("a", 4611686018427387904));
+    } finally {
+        print("finally");
+    }
+    return 0;
+}
+"""
+DEADLOCK = """using cres.sync.Channel;
+using cres.sync.Receiver;
+using cres.sync.Sender;
+
+i32 main(string[] args) {
+    (Sender<bool> tx, Receiver<bool> rx) = Channel<bool>::open(1);
+    discard rx.receive();
+    return 0;
+}
+"""
+INDEX = "i32 main(string[] args) {\n    i64[] v = [7];\n    print(v[v.length].toString());\n    return 0;\n}\n"
+# the reader waits for a line while the other thread fails and then takes args[0] milliseconds to clean up
+BLOCKED = """using cres.io.Console;
+using cres.sync.Channel;
+using cres.sync.Receiver;
+using cres.sync.Sender;
+using cres.sync.Thread;
+
+class Note {
+public:
+    string text;
+
+    constructor(string text) { this.text = text; }
+
+    destructor() { print("~" + text); }
+}
+
+i32 main(string[] args) {
+    i64 pause = i64::parse(args[0]);
+    (Sender<bool> tx, Receiver<bool> rx) = Channel<bool>::open(1);
+    Thread reader = Thread::spawn(own () => {
+        Note n = new Note("reader");
+        try {
+            discard tx.send(true);
+            string? line = Console::readLine();
+            print("not reached");
+        } finally {
+            print("reader: finally");
+        }
+    });
+    Thread failing = Thread::spawn(own () => {
+        Note n = new Note("failing");
+        discard rx.receive();
+        Thread::sleep(300);
+        try {
+            fail("stop");
+        } finally {
+            Console::write("failing: finally\\n");  // visible at once (R-13.21)
+            Thread::sleep(pause);
+        }
+    });
+    failing.join();
+    reader.join();
+    return 0;
+}
+"""
+
+
+def run_open(command, line, env=None):
+    """Runs a program whose standard input stays open until it has ended. With `line`, that line is sent as soon as the
+    program prints `failing: finally`."""
+    p = subprocess.Popen([str(c) for c in command], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                         env=dict(os.environ, **{k: str(v) for k, v in (env or {}).items()}))
+    limit = threading.Timer(60, p.kill)
+    limit.start()
+    try:
+        out = []
+        for printed in p.stdout:
+            out.append(printed.decode("utf-8").rstrip("\r\n"))
+            if line and out[-1] == "failing: finally":
+                p.stdin.write(line.encode("utf-8"))
+                p.stdin.flush()
+        return p.wait(), out, p.stderr.read().decode("utf-8", "replace").replace("\r\n", "\n")
+    finally:
+        limit.cancel()
+        p.stdin.close()
+
+
+def check_ends(runners, work, env=None):
+    """How programs with several threads and programs with an error end: more than one order may be right, an error output
+    may have to lack something, and an input may have to stay open. `runners` give the command for a source and arguments."""
+    for name, text in (("schedule", SCHEDULE), ("memory", MEMORY), ("deadlock", DEADLOCK), ("index", INDEX), ("blocked", BLOCKED)):
+        write(work / f"{name}.cres", text)
+    for name, command in runners.items():
+        # R-12.3, R-12.6: both orders are allowed; join leaves only one
+        for _ in range(3):
+            code, out, err = call(command(work / "schedule.cres"), env=env)
+            need(code == 0 and out in ("A\nB\n", "B\nA\n") and err == "", f"{name}: two outputs without an order", (code, out, err))
+        expect(command(work / "schedule.cres", ["join"]), 0, out="A\nB\n", err="", env=env)
+        # R-9.16, R-12.10, R-16.19: the errors without a stack trace, and one of the others
+        expect(command(work / "memory.cres"), 2, out="", err="OutOfMemoryError: Not enough memory\n", env=env)
+        expect(command(work / "deadlock.cres"), 2, out="", err="ThreadError: Deadlock: every thread is waiting for another one\n", env=env)
+        _, _, err = expect(command(work / "index.cres"), 2, "IndexError: ", out="", env=env)
+        need(err.endswith("\n    at main\n"), f"{name}: an index error without a stack trace", err)
+        # R-16.6: a thread that stays blocked is not unwound; one whose call returns in time is
+        for pause, line, wanted in ((0, None, ["failing: finally", "~failing"]),
+                                    (3000, "x\n", ["failing: finally", "reader: finally", "~reader", "~failing"])):
+            code, out, err = run_open(command(work / "blocked.cres", [pause]), line, env)
+            need(code == 2 and out == wanted and err.startswith("FailError: stop\n"),
+                 f"{name}: a thread that {'gets its input in time' if line else 'waits for input for ever'}", (code, out, err))
+    print("Ends of programs: orders of threads, errors without a stack trace, a thread that waits for input.")
+
+
 HEAD = "// Konformitätstest Kapitel 8 – {}.\n// Regel: R-8.1\n"
 BODY = "i32 main(string[] args) {\n    print(\"x\");\n    return 0;\n}\n"
 WRONG = "i32 main(string[] args) {\n    i32 a = \"x\"; // FEHLER\n    return a;\n}\n"
 ONE = "// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Text).\n"
 
 
+# tests of one mode: the program is another one in release mode, or does not build there
+BUILD_ERROR = '// Erwartet (debug): Ausgabe "x"; Exit-Code 0\n// Erwartet (release): Fehler beim Bauen\n'
+ONLY_DEBUG = 'i32 main(string[] args) {\n#if debug\n    print("x");\n    return 0;\n#else\n    i32 a = "x";\n    return a;\n#endif\n}\n'
+MODES = {
+    # the program builds in release mode although the test expects an error there
+    "runtime/l70_builds_in_release.cres": (HEAD.format("Laufzeit") + BUILD_ERROR + BODY, "release: expected a build error"),
+    "runtime/l71_error_in_release.cres": (HEAD.format("Laufzeit") + BUILD_ERROR + ONLY_DEBUG, None),
+}
+
+
 def check_test_headers(programs, work):
     """Both test runners refuse malformed tests with the same words (R-14.2 to R-14.5)."""
     good = HEAD.format("Laufzeit") + '// Erwartet: Ausgabe "x"; Exit-Code 0\n'
     reject = HEAD.format("muss abgelehnt werden").replace("R-8.1", "R-4.1")
+    mismatch = reject.replace("R-4.1", "R-4.22")  # the rule that WRONG violates
+    accept = HEAD.format("muss übersetzt werden")
+    alone = "'Fehler beim Bauen' must stand alone in 'Erwartet'"
+    seconds = "'Höchstdauer' must be a whole number of seconds from 1 to 2147483647, such as 10 s"
     cases = {
         "runtime/l01_no_expectation.cres": (HEAD.format("Laufzeit") + BODY, "The header has no line 'Erwartet: …'"),
         "runtime/l02_misspelled_key.cres": (HEAD.format("Laufzeit") + '// Erwartat: Ausgabe "x"\n' + BODY,
@@ -302,17 +471,52 @@ def check_test_headers(programs, work):
                                              "'Regel' of a rejected test begins with the rule of the expected error, such as R-4.7"),
         "rejected/n04_no_expectation.cres": (reject + "// Erwartet: ein Fehler\n" + WRONG,
                                              "'Erwartet' of a rejected test begins with 'genau ein Fehler' or 'je ein Fehler'"),
-        "accepted/a01_error_mark.cres": (HEAD.format("muss übersetzt werden") + BODY.replace("return 0;", "return 0; // FEHLER"),
+        "accepted/a01_error_mark.cres": (accept + BODY.replace("return 0;", "return 0; // FEHLER"),
                                          "A test that must compile contains FEHLER at"),
+        # R-14.5: a build error stands alone, wherever it stands
+        "runtime/l14_build_error_first.cres": (good.replace('Ausgabe "x"', "Fehler beim Bauen") + BODY, alone),
+        "runtime/l15_build_error_last.cres": (good.replace("Exit-Code 0", "Fehler beim Bauen") + BODY, alone),
+        "runtime/l16_build_error_twice.cres": (good.replace('Ausgabe "x"; Exit-Code 0', "Fehler beim Bauen; Fehler beim Bauen")
+                                               + BODY, alone),
+        # R-14.5: the longest limit is the largest i32
+        "runtime/l17_limit_above_the_largest.cres": (good + "// Höchstdauer: 2147483648 s\n" + BODY, seconds),
+        "runtime/l18_limit_beyond_64_bits.cres": (good + "// Höchstdauer: 99999999999999999999 s\n" + BODY, seconds),
+        "runtime/l19_limit_negative.cres": (good + "// Höchstdauer: -1 s\n" + BODY, seconds),
+        "runtime/l20_limit_without_unit.cres": (good + "// Höchstdauer: 10\n" + BODY, seconds),
+        # R-14.2: the letter of the kind, at least two digits, '_' and a name
+        **{f"{kind}/{stem}.cres": (head + body, f"The name of a test in {kind} begins with '{letter}', at least two digits and '_'")
+           for kind, letter, head, body, stems in (
+               ("runtime", "l", good, BODY, ("unnumbered", "n80_letter_of_rejected", "l8_one_digit", "l81", "l82-dash", "x_l83_later")),
+               ("rejected", "n", reject + ONE, WRONG, ("l84_letter_of_runtime",)),
+               ("accepted", "a", accept, BODY, ("n85_letter_of_rejected",)))
+           for stem in stems},
     }
     # well-formed headers whose program does something else
     others = {
         "rejected/n05_syntax_error.cres": (reject + ONE + WRONG.replace('i32 a = "x";', "i32 a = ;"), "Expected R-4.1, got:"),
         "rejected/n06_no_syntax_error.cres": (reject + ONE.replace("Text", "Syntaxfehler: Text") + WRONG,
                                               "Expected a syntax error, got:"),
+        # R-14.7: the verdict holds in both modes
+        "rejected/n07_error_in_debug_only.cres": (mismatch + ONE + WRONG.replace("    i32 a = \"x\"; // FEHLER\n",
+                                                  "#if debug\n    i32 a = \"x\"; // FEHLER\n#else\n    i32 a = 1;\n#endif\n"),
+                                                  "release: No error reported"),
+        "accepted/a02_error_in_release_only.cres": (accept + ONLY_DEBUG, "release: "),
+        "runtime/l21_error_in_release_only.cres": (good + ONLY_DEBUG, "release: "),
+        **{name: case for name, case in MODES.items() if case[1]},
+    }
+    # tests that pass
+    passing = {
+        **{name: text for name, (text, message) in MODES.items() if not message},
+        "rejected/n08_error_in_both_modes.cres": mismatch + ONE + WRONG.replace("    return a;\n",
+                                                 "#if debug\n    return a;\n#else\n    return 1;\n#endif\n"),
+        "runtime/l22_longest_limit.cres": good + "// Höchstdauer: 2147483647 s\n" + BODY,
+        "runtime/l23_limit_with_leading_zeros.cres": good + "// Höchstdauer: 0000000600 s\n" + BODY,
+        "runtime/l100_three_digits.cres": good + BODY,
+        # the names of R-14.2 hold for the chapters of the suite, not for the tests of another project
+        "../free/runtime/t01_name_of_another_project.cres": good + BODY,
     }
     tree = work / "tests"
-    for name, (text, _) in {**cases, **others}.items():
+    for name, text in {**{name: case[0] for name, case in {**cases, **others}.items()}, **passing}.items():
         write(tree / "conformance/ch08_statements" / name, text)
     write(tree / "conformance/ch08_statements/l90_beside.cres", good + BODY)
     write(tree / "conformance/ch08_statements/runtime/l91_quoted_semicolon.cres",
@@ -337,6 +541,8 @@ def check_test_headers(programs, work):
              f"{name} test overlooks a test in the wrong directory", out + err)
         need("l91_quoted_semicolon" not in out + err, f"{name} test, parts of the expectation", out + err)
         need("l92_no_rule" not in out + err, f"{name} test, a runtime test without a rule", out + err)
+        for test in passing:
+            need(Path(test).stem not in out + err, f"{name} test, {test} should pass", out + err)
     print(f"Test runners: {len(cases) + 1} malformed tests and {len(others)} wrong expectations are reported.")
 
 
@@ -350,6 +556,8 @@ def check_builds(crescc):
         env = {"CRES_BUILD_CACHE": work / "cache"}
         check_output_files(crescc, work, env)
         check_native_results(crescc, work, env)
+        check_native_ends(crescc, work, env)
+        check_native_tests(crescc, work, env)
         check_names(crescc, work, env)
         check_noisy_compiler(crescc, work, env)
 
@@ -394,6 +602,28 @@ def check_output_files(crescc, work, env):
         expect([*c, work / "hello.c"], 0, out="", err="")
     need((work / "hello.cres").read_text(encoding="utf-8") == HELLO, "crescc c overwrote its source")
     print("Builds: the names of programs, and only programs and generated C code are replaced.")
+
+
+def check_native_ends(crescc, work, env):
+    def built(source, args=()):
+        program = source.with_suffix(EXE or ".run")
+        if not program.exists():
+            expect([crescc, "build", "-o", program, source], 0, out="", err="", env=env)
+        return [program, *args]
+
+    check_ends({"native": built}, work / "ends")
+
+
+def check_native_tests(crescc, work, env):
+    """`crescc test` without --interp: a build error counts in the mode that expects it."""
+    tree = work / "modes"
+    for name, (text, _) in MODES.items():
+        write(tree / "conformance/ch08_statements" / name, text)
+    code, out, err = call([crescc, "test", tree], env=env)
+    for name, (_, message) in MODES.items():
+        need((message in out + err) if message else Path(name).stem not in out + err, f"crescc test, {name}", (code, out, err))
+    need(code == 1, "crescc test over an expected build error that does not come", (code, out, err))
+    print("Test runner: expected build errors of native programs.")
 
 
 def check_native_results(crescc, work, env):

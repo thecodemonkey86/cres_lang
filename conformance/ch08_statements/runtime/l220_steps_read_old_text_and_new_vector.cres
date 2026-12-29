@@ -1,0 +1,78 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.4, R-8.20
+// Erwartet: Ausgabe "a\nb\ne\ndbcdefghijklmnopqrstuvwxyz0123456789 19+27+35\nebcdefghijklmnopqrstuvwxyz0123456789 36+44\n<c47[c46\n10060 4902 530 10500"; Exit-Code 0
+// Ein string vor [ ist ein Wert: Er wird vor dem Index gelesen und bleibt der alte, auch wenn der Index das Feld
+// neu belegt; ebenso der Text, den += an seinem Ziel liest. Ein Vektor steht dagegen erst nach allen Schritten
+// fest, auch rechts von +=: words[next()] liest den neuen Vektor.
+class M {
+    string text = "";
+    string[] names = ["", ""];
+    string[] words = ["a1", "a2"];
+    i64[] nums = [1, 2];
+    string[] fill = [];
+    i64 at = 0;
+
+    string make(string s) mut {
+        at += 1;
+        return s + "bcdefghijklmnopqrstuvwxyz0123456789 " + at.toString();
+    }
+
+    // belegt die Felder neu und danach den freien Speicher mit anderen Texten derselben Länge
+    i64 step() mut {
+        text = "x";
+        names[0] = "y";
+        for (i64 i = 0; i < 8; i++) {
+            string s = make("*");
+            fill.push(s);
+        }
+        return 0;
+    }
+
+    string change() mut {
+        discard step();
+        return "+" + at.toString();
+    }
+
+    i64 next() mut {
+        at += 1;
+        words = ["b" + at.toString(), "c" + at.toString()];
+        nums = [at * 10, at * 100, at * 1000];
+        return 1;
+    }
+
+public:
+    void texts() mut {
+        text = make("a");
+        print(text[step()].toString());
+        names[0] = make("b");
+        print(names[0][step()].toString());
+        i64 three = 3;
+        print(make("c")[three + 1].toString());
+        at = 18;
+        text = make("d");
+        text += change() + change();
+        print(text);
+        names[0] = make("e");
+        names[0] += change();
+        print(names[0]);
+    }
+
+    void vectors() mut {
+        string[] v = ["<", "["];
+        v[next()] += words[next()];
+        v[0] += words[next()];
+        print(v[0] + v[1]);
+        i64[] n = [10, 2];
+        n[next()] += nums[next()];
+        n[0] += nums[next()] + 50 * at + nums[next()] / 2;
+        nums[next()] += nums[next()];
+        print($"{n[0]} {n[1]} {nums[0]} {nums[1]}");
+    }
+}
+
+i32 main(string[] args) {
+    M m = new M();
+    m.texts();
+    m.vectors();
+    return 0;
+}

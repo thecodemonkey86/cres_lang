@@ -1,0 +1,22 @@
+// Konformitätstest Kapitel 6 – muss abgelehnt werden.
+// Regel: R-6.23, R-6.11
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (als Teil eines Tupelziels ist x neu zugewiesen; x ist die erste Variable des Rumpfs).
+class U {
+public:
+    static i64? some() { return 1; }
+
+    static i64 run() {
+        i64? x = U::some();
+        if (x == null) {
+            return 0;
+        }
+        i64 n = 0;
+        (x, n) = (U::some(), 1);
+        return x + n; // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    print(U::run().toString());
+    return 0;
+}

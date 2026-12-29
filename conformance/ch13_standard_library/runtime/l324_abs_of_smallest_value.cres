@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.11, R-4.14
+// Erwartet (debug): Ausgabe "0 0 0 0\ntrue true"; Exit-Code 2; Fehlerausgabe enthält "OverflowError"
+// Erwartet (release): Ausgabe "0 0 0 0\ntrue true\n-128 -32768 -2147483648 -9223372036854775808"; Exit-Code 0
+// Nur bei den Ganzzahltypen mit Vorzeichen passt der Betrag des kleinsten Werts nicht in den Typ. Bei
+// denen ohne Vorzeichen ist er 0, bei Gleitkomma der größte Wert.
+i32 main(string[] args) {
+    print($"{ui8::MIN.abs()} {ui16::MIN.abs()} {ui32::MIN.abs()} {ui64::MIN.abs()}");
+    print($"{f32::MIN.abs() == f32::MAX} {f64::MIN.abs() == f64::MAX}");
+    print($"{i8::MIN.abs()} {i16::MIN.abs()} {i32::MIN.abs()} {i64::MIN.abs()}");
+    return 0;
+}

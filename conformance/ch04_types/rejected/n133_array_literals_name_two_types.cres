@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.44, R-4.32
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das eine Literal ergibt T = i64, das andere T = i8, gleich welches zuerst steht).
+class Pick {
+public:
+    static own T[] both<T : Copyable>(T[] a, T[] b) { return [a[0], b[0]]; }
+}
+
+i32 main(string[] args) {
+    i8 small = 1;
+    i64 wide = 2;
+    print(Pick::both([wide, 1], [2]).length.toString());
+    print(Pick::both([wide, 1], [small, 1]).length.toString()); // FEHLER
+    return 0;
+}

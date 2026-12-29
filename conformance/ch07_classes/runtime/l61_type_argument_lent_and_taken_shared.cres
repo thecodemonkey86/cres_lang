@@ -1,0 +1,33 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-4.44, R-7.28
+// Erwartet: Ausgabe "2 1\n3 4\n5"; Exit-Code 0
+// Von zwei Argumenten vom Typ shared P übernimmt die Methode eines und leiht das andere: T ist shared P,
+// gleich welches zuerst steht. Neben einem eigenen P nennt das nur geliehene Argument P.
+class P {
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+}
+
+class G {
+public:
+    static own T[] second<T>(T a, own T b) { return [b]; }
+    static own T[] first<T>(own T a, T b) { return [a]; }
+    static i64 count<T>(T a, T b) { return 5; }
+}
+
+i32 main(string[] args) {
+    shared P s = new P(1);
+    shared P t = new P(2);
+    shared P[] v = G::second(s, t);
+    shared P[] w = G::first(s, t);
+    print(v[0].n.toString() + " " + w[0].n.toString());
+    P[] x = G::second(s, new P(3));
+    P[] y = G::first(new P(4), s);
+    print(x[0].n.toString() + " " + y[0].n.toString());
+    print(G::count(s, t).toString());
+    return 0;
+}

@@ -1,0 +1,10 @@
+extern("tl_alias") class Alias {
+public:
+    static i64 tl_mul_i64(i64 a, i64 b);
+    static i32 tl_does_not_exist();
+}
+
+i32 main(string[] args) {
+    print("main");
+    return cast<i32>(Alias::tl_mul_i64(0, 0));
+}

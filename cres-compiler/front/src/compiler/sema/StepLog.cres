@@ -111,8 +111,8 @@ public:
     }
 
 protected:
-    // verglichene Operationen (Node.id), für die Vollständigkeit
-    Set<i64> compared = new Set<i64>();
+    // Knoten (Node.id) des laufenden Rumpfs, die einen Rahmen hatten oder zu einem gehören (covered)
+    Set<i64> framed = new Set<i64>();
     bool started = false;
     // Schalter und Dateinamen (Checker.stepMode, Checker.stepFiles)
     abstract string stepMode() mut;
@@ -145,8 +145,88 @@ protected:
                 f.armNode.push(StepRt::bareId(e.kids[i]));
             }
         }
+        framed.add(id);
+        for (i64 x : f.path) {
+            framed.add(x);
+        }
+        if (e.kind == "assign") {
+            targetTuples(e.kids[0]);
+        }
+        if (f.whole) {
+            i64[] operands = [];
+            StepWatch::operandsOf(f.seq.steps, mut operands);
+            discard within(e, operands);
+        }
         frames.push(f);
         return true;
+    }
+
+    // Ein Tupel als Ziel zerlegt den Wert, es entsteht keins (R-8.19)
+    void targetTuples(Node t) mut {
+        if (t.kind == "paren") {
+            targetTuples(t.kids[0]);
+        } else if (t.kind == "tuple") {
+            framed.add(t.id);
+            for (Node x : t.kids) {
+                targetTuples(x);
+            }
+        }
+    }
+
+    static void operandsOf(Step[] steps, mut i64[] out) {
+        for (Step s : steps) {
+            if (s.kind == StepKind::Value) {
+                out.push(s.node);
+            }
+            StepWatch::operandsOf(s.yes, mut out);
+            StepWatch::operandsOf(s.no, mut out);
+        }
+    }
+
+    // Knoten zwischen der Operation e und ihren Operanden sind keine eigenen Operationen, etwa die Teile einer
+    // Kette von + über string. true: Unter e steht ein Operand; ein Teil ohne einen gehört nicht dazu
+    bool within(Node e, i64[] operands) mut {
+        bool any = false;
+        for (Node x : e.kids) {
+            if (x.kind == "lambda" || x.kind == "type") {
+                continue;
+            }
+            i64 id = StepRt::bareId(x);
+            if (StepFrame::find(operands, id) >= 0) {
+                any = true;
+            } else if (within(x, operands)) {
+                framed.add(id);
+                any = true;
+            }
+        }
+        return any;
+    }
+
+    // Jede Operation des Rumpfs n hatte einen Rahmen. Eine, die ein Backend gar nicht anmeldet, vergleicht sonst
+    // niemand, und kein Zähler zeigt es. Ein Lambda ist ein eigener Rumpf, ein Tupeltyp kein Tupel
+    void covered(Node n) mut {
+        if (!watching || n.kind == "lambda" || n.kind == "type") {
+            return;
+        }
+        if (n.id >= 0 && n.kind != "paren" && !framed.contains(n.id) && operates(n)) {
+            (i32 line, i32 col) = StepRt::posOf(n);
+            report(line, col, n.kind, "the operation is not registered");
+        }
+        for (Node x : n.kids) {
+            covered(x);
+        }
+    }
+
+    // Hat e einen Ablauf oder Zweige? Eine Kopierdeklaration heißt wie der Ausdruck copy(…)
+    bool operates(Node e) mut {
+        if (e.kind == "copy" && e.kids.length > 1) {
+            return false;
+        }
+        if (e.kind == "binary" && (e.text == "&&" || e.text == "||")) {
+            return true;
+        }
+        Sequence s = sequence(e);
+        return !s.none;
     }
 
     // Eine Operation ohne Anweisungen darin: Jeder Teil läuft, wenn sie läuft, einmal. Eine Schleife zum Beispiel
@@ -225,17 +305,14 @@ protected:
         }
     }
 
-    // Knoten auf dem Pfad e, die nur den Ort bilden. Ein Text vor einem Index ist ein Operand
+    // Knoten auf dem Pfad e, die nur den Ort bilden. Ein Text vor einem Index ist ein Operand, ebenso x in x?.f
     void pathNodes(Node e, mut i64[] out) mut {
         if (!PlaceRt::pathStep(e)) {
             return;
         }
         out.push(e.id);
-        if (e.kind == "index") {
-            i64 t = tyAt(e.kids[0]);
-            if (stringTy(t)) {
-                return;
-            }
+        if (PlaceRt::cutsPath(e) || (e.kind == "index" && textAt(e.kids[0]))) {
+            return;
         }
         pathNodes(e.kids[0], mut out);
     }
@@ -250,7 +327,6 @@ protected:
         checkParts(f);
         checkArms(f);
         if (f.callAt >= 0) {
-            compared.add(f.seq.node);
             compare(f);
         } else if (!f.seq.none && !f.seq.simple) {
             Step whole = new Step(StepKind::Call, f.seq.node, f.seq.line, f.seq.col);

@@ -214,9 +214,11 @@ public:
         return true;
     }
 
-    // M54 (R-6.16): Geht der Ort über einen sicheren Zugriff ?. (ab dem letzten as oder Bereich)?
+    // M54 (R-6.16): Geht der Ort über einen sicheren Zugriff ?. (ab dem letzten as oder Bereich)? Ein
+    // Bereich hinter ?. zählt mit: Er ist selbst ein Glied der Kette
     bool safeStep() {
-        for (i64 i = topFrom(true, true); i < steps.length; i++) {
+        i64 top = topFrom(true, true);
+        for (i64 i = top > 0 ? top - 1 : 0; i < steps.length; i++) {
             if (safes[i]) {
                 return true;
             }

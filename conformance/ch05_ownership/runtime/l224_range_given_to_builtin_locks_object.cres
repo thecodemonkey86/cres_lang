@@ -1,0 +1,38 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.17, R-5.9
+// Erwartet: Ausgabe "a,b,c"; Exit-Code 2; Fehlerausgabe enthält "BorrowError: The shared object is locked for writing"
+// Ein Bereich sperrt sein Objekt auch als Argument einer eingebauten Methode, die nichts aufruft, anders
+// als der ganze Vektor. Hier liegt er unter einem Element und einem Feld auf nur einer Seite der Auswahl.
+class Row {
+public:
+    string[] cells = ["x", "y"];
+}
+
+class Pack {
+public:
+    string[] parts = ["a", "b"];
+    Row[] rows = [new Row()];
+
+    void run(Link l, bool mine, Slice<string> other) mut {
+        parts.push("c");
+        print(string::join(",", l.pack.parts));
+        print(string::join(",", mine ? l.pack.rows[0..1][0].cells : other));
+    }
+}
+
+class Link {
+public:
+    shared Pack pack;
+
+    constructor(shared Pack p) {
+        pack = p;
+    }
+}
+
+i32 main(string[] args) {
+    shared Pack p = new Pack();
+    Link l = new Link(p);
+    string[] others = ["o"];
+    p.run(l, args.length == 0, others[0..1]);
+    return 0;
+}

@@ -111,7 +111,7 @@ WRITE_OPS = {"assign", "compound", "incdec", "mut_arg", "refmut_bind", "mut_meth
              "replace", "take", "loop_mut", "range_mut"}
 # M59: operations that need the place itself; none of them reaches through ?. (R-6.16)
 PLACE_OPS = {"assign", "compound", "incdec", "mut_arg", "refmut_bind", "tuple_target", "replace", "take"}
-SAFE_ACCESSES = {"safe", "safefield", "as"}
+SAFE_ACCESSES = {"safe", "safefield", "safeindex", "as"}
 TEMP_OPS = {"assign", "compound", "incdec", "tuple_target", "mut_arg", "replace", "take", "refmut_bind",
             "ref_bind"}
 # The element types a mutable borrow can replace (R-5.26), and its roots

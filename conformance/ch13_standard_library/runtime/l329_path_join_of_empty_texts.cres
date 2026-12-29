@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.20
+// Erwartet: Ausgabe "[] [a/] [b] [a/b] [a/] [/] [/b]"; Exit-Code 0
+// Der Trenner steht nur hinter einem Text: Zwei leere Texte ergeben den leeren Pfad.
+using cres.io.Path;
+
+i32 main(string[] args) {
+    print($"[{Path::join("", "")}] [{Path::join("a", "")}] [{Path::join("", "b")}] [{Path::join("a", "b")}] [{Path::join("a/", "")}] [{Path::join("/", "")}] [{Path::join("/", "b")}]");
+    return 0;
+}

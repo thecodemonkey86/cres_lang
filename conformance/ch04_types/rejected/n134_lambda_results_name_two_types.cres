@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.44, R-10.3
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das eine Lambda liefert i64, das andere i8, gleich welches zuerst steht).
+class Pick {
+public:
+    static own T[] both<T : Copyable>(Func<T> a, Func<T> b) { return [a(), b()]; }
+}
+
+i32 main(string[] args) {
+    i8 small = 1;
+    i64 wide = 2;
+    print(Pick::both(() => wide, () => 1).length.toString());
+    print(Pick::both(() => wide, () => small).length.toString()); // FEHLER
+    return 0;
+}

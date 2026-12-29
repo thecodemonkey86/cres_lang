@@ -101,8 +101,10 @@ TARGETS = {
                   # M63: wo ein geteilter Wert eine Zelle sein kann und als Wert darunter gelesen wird
                   "mayBeCell", "opened",
                   # M65: Schritte zuerst, dann der Ort; was dazwischen festgehalten wird
-                  "assignTo", "mayMiss", "targetSlot", "readTarget", "beginSteps", "prepare(Node", "prepareStep",
-                  "keep", "startIsPlace", "captureArm", "forgetRef"],
+                  "assignTo", "mayMiss", "freshSlot", "targetSlot", "readTarget", "beginSteps", "prepare(Node",
+                  "prepareStep", "keep", "keepStart", "startIsPlace", "captureArm", "forgetRef",
+                  # F-34: eine Kette mit ?., in der ein Index oder eine Grenze gerechnet wird
+                  "prepareStart", "safePath", "clearLinks"],
         # Hilfsfunktionen: nur die Operatoren der Codeerzeugung, if-negate und return-flip
         "light": ["condArm", "storeWhole", "tempOf", "writeSlot", "targetSlot", "prepareStep"],
     },
@@ -115,12 +117,17 @@ TARGETS = {
                   "settled", "argsUpdate",
                   # M65: Schritte zuerst, dann der Ort; was dazwischen festgehalten wird
                   "noteTarget", "container", "computes", "prepare", "keepValue", "keep", "startIsPlace",
-                  "beginTarget", "endTarget", "awaitPlace", "placeGive", "readTarget", "forgetRef"],
+                  "beginTarget", "endTarget", "awaitPlace", "placeGive", "readTarget", "forgetRef",
+                  # R-8.3: welcher Zweig läuft. Der Vergleich mit dem Ablauf (M66) sieht nur, dass vor ihm
+                  # verzweigt wird, nicht wohin; das zeigen allein die Ausgaben der Tests
+                  "conditional", "coalesce", "condFast", "boolValue", "negate",
+                  # F-34: eine Kette mit ?., in der ein Index oder eine Grenze gerechnet wird
+                  "prepareStart", "skipNull", "safePath", "clearLinks"],
         "light": ["storeConvert", "release", "addSite", "wbFinish", "condTo", "placeGive", "awaitPlace"],
     },
     # M59: Wirkungen und Entscheidungen über Orte in front (PlaceRt), für beide Laufzeiten dieselben.
     # placert prüft in cresi (ein Mutant in wenigen Minuten) die Funktionen, die VmLower fragt;
-    # placert-cgen prüft nativ alle, auch changeLevel, runLevel und usesLambda, die nur
+    # placert-cgen prüft nativ alle, auch changeLevel und runLevel, die nur
     # CGen fragt (ein Mutant von ihnen überlebt in cresi immer). Ein Mutant, der in cresi überlebt,
     # ist erst getötet oder gleichwertig, wenn ihn auch der native Lauf beurteilt hat.
     "placert": {
@@ -129,15 +136,15 @@ TARGETS = {
         "funcs": ["updates", "runsCode", "placeStart", "hasRange", "rangeRoots", "pathRefs",
                   "isPathRef", "hasOwnArm", "ownArm", "keepRef", "hasPathRef", "lateCall", "changesVector",
                   "pathStep", "startsPlain", "hasSteps", "plainStep", "isLiteral", "fixedTarget", "forgetRefs",
-                  "eachRef", "isArmRoot", "refersIn"],
+                  "eachRef", "isArmRoot", "refersIn", "inSafe", "safeHead", "cutsPath"],
     },
     "placert-cgen": {
         "file": "cres-compiler/front/src/compiler/sema/PlaceRt.cres",
         "as": "cgen",
-        "funcs": ["changeLevel", "runLevel", "usesLambda", "updates", "runsCode",
-                  "placeStart", "hasRange", "rangeRoots", "pathRefs", "isPathRef", "hasOwnArm", "ownArm", "keepRef",
-                  "hasPathRef", "lateCall", "changesVector", "pathStep", "startsPlain", "hasSteps", "plainStep",
-                  "isLiteral", "fixedTarget", "forgetRefs", "eachRef", "isArmRoot", "refersIn"],
+        "funcs": ["changeLevel", "runLevel", "updates", "runsCode",
+                  "placeStart", "hasRange", "rangeRoots", "pathRefs", "isPathRef", "hasOwnArm", "ownArm", "keepRef", "hasPathRef",
+                  "lateCall", "changesVector", "pathStep", "startsPlain", "hasSteps", "plainStep", "isLiteral",
+                  "fixedTarget", "forgetRefs", "eachRef", "isArmRoot", "refersIn", "inSafe", "safeHead", "cutsPath"],
     },
     # M66: der Ablauf je Ausdruck; der Vergleich mit dem erzeugten Code muss den Mutanten zeigen
     "steps": {
@@ -146,7 +153,7 @@ TARGETS = {
         "funcs": ["gather", "maybeRef", "ownsTy", "borrowsObject", "placedTy", "lentAt", "effectOf", "hits", "readsOf", "freshAt",
                   "lendsAt", "holdsRefs", "waitsFor", "failsAt", "placeFails", "operand", "wants", "holds", "addHolds",
                   "endHolds", "laterIn", "callOp", "builtinMethodOp", "callsBackAt", "argStep", "indexOf", "valueCall",
-                  "lendOperand", "builtinOp", "partsOp", "partLevels", "partSteps", "choiceOp", "commonAt", "binaryOp",
+                  "lendOperand", "builtinOp", "partsOp", "partLevels", "partSteps", "startStep", "textAt", "choiceOp", "commonAt", "binaryOp",
                   "textLevels", "textSteps", "placeTarget", "assignOp", "puts", "startIsTarget", "tupleTargets", "exchangeWith",
                   "refOp", "foreachOp", "switchOp", "bindsBorrow"],
     },
@@ -161,7 +168,7 @@ WIDE_ASAN = ("ch05_ownership", "ch08_statements", "ch12_execution", "ch13_standa
 
 DROP_CALLS = ("tempEmit", "holdStr", "holdRefs", "checkRefs", "checkPlace", "placeRefs", "capture", "cellEnd",
               "condArm", "storeWhole", "release", "wbFinish", "endSteps", "endTarget", "keep", "keepValue", "noteTarget",
-              "forgetRefs", "captureArm", "prepareStep")
+              "forgetRefs", "captureArm", "prepareStep", "keepStart")
 DROP_EMIT = re.compile(r"Vo::(REL|RELF|LOCK\w*|UNLOCK\w*|HOLD\w*|CHECK\w*|PROMOTE|TEMP|KEEP\w*|DROP\w*)\b"
                        r"|rt_(hold|unlock|lock|drop|promote|temp|check)\w*")
 

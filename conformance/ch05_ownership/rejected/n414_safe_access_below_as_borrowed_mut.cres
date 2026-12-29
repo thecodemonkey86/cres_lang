@@ -1,0 +1,30 @@
+// Konformitätstest Kapitel 5 – muss abgelehnt werden.
+// Regel: R-6.2
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (as verlangt einen Wert, der nicht null sein kann; das ?. liegt unter dem as und zählt für den Borrow nicht noch einmal).
+class Base {
+public:
+    i64 n = 1;
+    virtual void f() { }
+}
+
+class Sub : Base {
+public:
+    i64 k = 2;
+}
+
+class Holder {
+public:
+    Base b = new Sub();
+}
+
+class F {
+public:
+    static void set(mut Holder? a) {
+        ref mut Sub? x = mut (a?.b as Sub); // FEHLER
+        if (x != null) { x.k = 5; }
+    }
+}
+
+i32 main(string[] args) {
+    return 0;
+}

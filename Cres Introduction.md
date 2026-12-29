@@ -62,13 +62,15 @@ The decisions on which the chapters are based are recorded with date and status 
 
 ## 5. Conformance
 
-**R-1.4 (Conforming program).** A program is conforming if it does not violate any rule of the specification. For a conforming program, the specification defines the observable behavior, except for the permitted differences between the modes (R-12.5).
+**R-1.4 (Conforming program).** A program is conforming if it does not violate any rule of the specification. For a conforming program, the specification defines the observable behavior, except for the permitted differences between the modes (R-12.5); with several threads, several behaviors may be allowed (R-12.6; made precise on 28.12.2026).
 
 **R-1.5 (Conforming implementation).** An implementation is conforming if it
 - compiles every conforming program and runs it with the specified behavior,
 - rejects every non-conforming program with at least one error and names the rule number; if the program violates Chapter 2 or 3, `[Syntax]` stands there instead of a rule number,
 - reports the required warnings, and
-- passes the conformance test suite (Chapter 14, R-14.7).
+- works in debug mode and in release mode (Chapter 12, R-12.1) and passes the conformance test suite in both (Chapter 14, R-14.7).
+
+By this, an implementation with only one mode is not conforming; R-14.7 defines what it may say of itself (made precise on 28.12.2026).
 
 If a file violates Chapter 2 or 3 or cannot be read (R-11.1), its declarations are missing. The implementation then reports only the syntax errors of all files and the errors of loading the projects (Chapter 11), but not that something is unknown or that `main` is missing (added on 24.12.2026). The language server goes on checking as far as it has a syntax tree despite the error (Tools, T-2.9).
 

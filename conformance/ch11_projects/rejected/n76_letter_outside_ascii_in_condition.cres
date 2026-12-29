@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 11 – muss abgelehnt werden.
+// Regel: R-11.23
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Syntaxfehler: ä kann in keinem Bezeichner stehen, also auch in keinem Symbol).
+package conformance.ch11;
+
+#if debugä // FEHLER
+class Foo {
+}
+#endif

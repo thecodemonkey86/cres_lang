@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 4 – muss abgelehnt werden.
+// Regel: R-4.44
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Argument ergibt T = P, das nur geliehene T = Q).
+class P {
+public:
+    i64 n = 1;
+}
+
+class Q {
+public:
+    i64 n = 2;
+}
+
+class G {
+public:
+    static void take<T>(own T a, T b) { }
+}
+
+i32 main(string[] args) {
+    shared P p = new P();
+    shared Q q = new Q();
+    G::take(new P(), p);
+    G::take(new P(), q); // FEHLER
+    return 0;
+}
