@@ -2,8 +2,8 @@
 """Mutants of the semantic checkers (M55): does the test suite notice an error in the checker?
 
 Targeted changes to the functions for places, write permission, loans and ownership in both
-checkers -- `body.rs` of cresc and `Checker.cres` of crescc -- one at a time. Every mutant is built
-in a copy of the sources (own target directory or build cache) and checked with
+checkers -- `body.rs` of cresc and `Checker.cres` of crescc -- one at a time. Every mutant is checked
+with
 
   1. the cases of combos.py (static verdict, rules and every message of this compiler), compared
      with the unchanged compiler,
@@ -16,7 +16,22 @@ in a copy of the sources (own target directory or build cache) and checked with
 A mutant is killed when a case changes its verdict or a test fails; it survives when everything
 stays as before. A mutant that does not build is stillborn and does not count. Mutation score:
 killed / (all built mutants - equivalent ones). Equivalent mutants are listed with a reason in
-cres-compiler/mutants-equivalent.txt ("ID  # reason").
+cres-compiler/mutants-equivalent.txt ("ID  # reason"). Listed mutants run like all others; if one of
+them is killed, its entry is wrong (STALE, exit code 1).
+
+Two ways to the same verdicts:
+  the batch run (mutate_batch.py)  One build contains all mutants, and one process checks a program for all of
+      them. Where a mutant changes the messages, the C code or what the checker notes for the interpreter, the
+      checks above decide for this one program, with the mutant alone in a process of its own; the unchanged
+      compiler must pass them. A listed mutant takes only a quarter of the runtime tests, and of those whose
+      code it changes the first few, every day others (--seed repeats those of another day); with --thorough
+      it takes them all. A mutant that lets the compiler compute for more than 10 seconds or take more
+      than 1 GB is killed: it does not end. Some more mutants run along unrecorded: if none of the unlisted
+      ones is killed, the run did not check anything (exit code 2). At --limit the run ends; what is not
+      decided then stays inconclusive (exit code 2 as well).
+  --single  One build per mutant in a copy of the sources (own target directory or build cache). Slow, but
+      independent of the batch run; for comparisons and for single mutants. A mutant that needs ten times as
+      long for a stage as the unchanged compiler, and at least two minutes, is killed as well.
 
 Operators: if-negate (negate the condition of an if), return-flip (return true <-> false),
 bool-flip (another true/false literal, e.g. ref treated like ref mut), relop (== != < <= > >=),
@@ -25,17 +40,20 @@ logic (&& <-> ||), drop-err (remove the statement that reports the error).
 Usage (from the repository root, MSVC environment for crescc):
   python -X utf8 cres-compiler/mutate_checker.py --list [--impl cresc]
   python -X utf8 cres-compiler/mutate_checker.py --impl cresc [--jobs 3] [--only REGEX] [--part K/N]
-  python -X utf8 cres-compiler/mutate_checker.py --impl crescc --report FILE [--max-time SECONDS]
-Results go to cres-compiler/build/mutants/<impl>.json (resumable: finished mutants are kept).
+  python -X utf8 cres-compiler/mutate_checker.py --impl crescc --report FILE [--limit SECONDS] [--seed N] [--thorough]
+  python -X utf8 cres-compiler/mutate_checker.py --impl crescc --single [--max-time SECONDS]
+Results go to cres-compiler/build/mutants/<impl>.json (resumable: finished mutants are kept). With --fresh all
+run again; the program that killed a mutant last time then comes first. --compare FILE compares the verdicts with
+such a file of another run.
 """
 
 import argparse
 import concurrent.futures
 import json
 import os
+import random
 import re
 import shutil
-import subprocess
 import sys
 import threading
 import time
@@ -44,6 +62,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import combos  # noqa: E402
+import mutate_batch as batch  # noqa: E402
 
 EXE = ".exe" if os.name == "nt" else ""
 
@@ -215,8 +234,8 @@ def mutants(impl):
                 for op, new in line_mutants(lines[i], t["lang"]):
                     k = seen.get(op, 0)
                     seen[op] = k + 1
-                    out.append({"id": f"{impl}:{fn}:+{i - a}:{op}:{k}", "file": part["file"], "line": i, "old": raw[i],
-                                "new": new + cr})
+                    out.append({"id": f"{impl}:{fn}:+{i - a}:{op}:{k}", "file": part["file"], "head": a, "line": i,
+                                "old": raw[i], "new": new + cr})
     return out
 
 
@@ -235,12 +254,8 @@ def equivalents():
 # Workers: a copy of the sources each, built incrementally
 
 def run(cmd, env=None, cwd=None, timeout=900):
-    try:
-        p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                           env=env, cwd=cwd, timeout=timeout)
-        return p.returncode, p.stdout + p.stderr
-    except subprocess.TimeoutExpired:
-        return -1, "TIMEOUT"
+    code, out = batch.spawn(cmd, env, timeout, cwd)
+    return (-1, "TIMEOUT") if code is None else (code, out)
 
 
 def fresh_copy(src, dst, *without):
@@ -278,6 +293,25 @@ def tests_again(d, names):
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         (shutil.copytree if os.path.isdir(src) else shutil.copy)(src, dst)
     return again
+
+
+def oracle(impl, exe, cases, work, limit=None, jobs=2):
+    """the verdict of every case of combos.py: (verdict, rules, messages); after limit seconds the cases left
+    count as a crash of the compiler"""
+    # combos.py verlangt, dass es beide Compiler gibt; gefragt wird hier nur impl, und der andere fehlt in der CI
+    tools = combos.Tools(type("A", (), {"cresc": exe, "crescc": exe, "std": None})())
+    tools.ends = time.time() + limit if limit else None
+    os.makedirs(work, exist_ok=True)
+    st = combos.static_check(tools, [impl], cases, work, jobs)[impl]
+    return {cid: (v["verdict"], tuple(v.get("rules", [])), tuple(v.get("msgs", []))) for cid, v in st.items()}
+
+
+def differing(base, now):
+    """the result of a mutant whose cases of combos.py differ; None if all are the same"""
+    diff = [cid for cid in base if now.get(cid) != base[cid]]
+    if not diff:
+        return None
+    return {"cases": len(diff), "example": diff[0], "was": list(base[diff[0]]), "now": list(now.get(diff[0], ("?",)))}
 
 
 class Worker:
@@ -327,20 +361,25 @@ class Worker:
                 f.write(original)
 
     def oracle(self, cases, work):
-        """(combos verdicts, failing test lines)"""
-        a = type("A", (), {"cresc": self.exe if self.impl == "cresc" else None,
-                           "crescc": self.exe if self.impl == "crescc" else None, "std": None})()
-        tools = combos.Tools(a)
-        os.makedirs(work, exist_ok=True)
-        st = combos.static_check(tools, [self.impl], cases, work, 2)[self.impl]
-        verdicts = {cid: (v["verdict"], tuple(v.get("rules", [])), tuple(v.get("msgs", []))) for cid, v in st.items()}
-        return verdicts
+        return oracle(self.impl, self.exe, cases, work, self.limit("combos"))
+
+    # Ein Mutant kann den Compiler endlos rechnen lassen: Eine Stufe endet, wenn sie zehnmal so lange braucht
+    # wie mit dem unveränderten Compiler (mindestens zwei Minuten)
+    seconds = {}
+
+    def limit(self, stage):
+        return max(120, 10 * self.seconds[stage]) if stage in self.seconds else None
+
+    def measure(self, stage, work):
+        """a stage of the baseline; its time sets the limit for the mutants"""
+        t = time.time()
+        r = work()
+        self.seconds[stage] = time.time() - t
+        return r
 
     def run_tests(self):
-        if self.impl == "cresc":
-            code, out = run([self.exe, "test", self.tests], env=self.env)
-        else:
-            code, out = run([self.exe, "test", "--check-only", self.tests], env=self.env)
+        cmd = [self.exe, "test"] + ([] if self.impl == "cresc" else ["--check-only"]) + [self.tests]
+        code, out = run(cmd, env=self.env, timeout=self.limit("tests") or 1800)
         return self.count(out, code)
 
     @staticmethod
@@ -348,6 +387,8 @@ class Worker:
         m = re.search(r"^\s*total\s+(\d+)\s+(\d+)\s+(\d+)", out, re.M)
         failed = int(m.group(2)) + int(m.group(3)) if m else -1
         bad = [ln.strip() for ln in out.splitlines() if re.search(r"FAIL|Expected|expected|wrong", ln)][:5]
+        if not m:
+            bad = ["no summary: " + " | ".join(out.strip().splitlines()[-2:])]
         return failed, bad, code
 
     def run_runtime(self, tests_rt):
@@ -356,7 +397,7 @@ class Worker:
         env = dict(self.env)
         env["CRES_BUILD_CACHE"] = os.path.join(self.dir, "rtcache")
         shutil.rmtree(env["CRES_BUILD_CACHE"], ignore_errors=True)
-        code, out = run([self.exe, "test", tests_rt], env=env, timeout=1800)
+        code, out = run([self.exe, "test", tests_rt], env=env, timeout=self.limit("runtime") or 1800)
         result = self.count(out, code)
         names = failing(out) if result[0] > 0 else []
         if names:
@@ -400,6 +441,115 @@ def prepare_runtime_tests(base):
     return d
 
 
+def single(a, todo, record, started):
+    """the slow way: every mutant built on its own"""
+    tests = prepare_tests(a.work, a.impl)
+    tests_rt = prepare_runtime_tests(a.work) if a.impl == "crescc" else None
+    cases = [c for c in combos.all_cases() if not combos.excluded(c)]
+    workers = [Worker(a.impl, a.work, k, tests) for k in range(max(1, a.jobs))]
+    for w in workers:
+        ok, out = w.build()
+        if not ok:
+            sys.exit(f"baseline does not build:\n{out[-2000:]}")
+    w = workers[0]
+    base = w.measure("combos", lambda: w.oracle(cases, os.path.join(a.work, "base")))
+    bfail, bbad, _ = w.measure("tests", w.run_tests)
+    if bfail != 0:
+        sys.exit(f"baseline fails tests: {bfail} {bbad}")
+    if tests_rt and todo:
+        bfail, bbad, _ = w.measure("runtime", lambda: w.run_runtime(tests_rt))
+        if bfail != 0:
+            sys.exit(f"baseline fails runtime tests: {bfail} {bbad}")
+    for x in workers:
+        x.seconds = w.seconds
+
+    def one(w, m):
+        w.apply(m)
+        try:
+            ok, out = w.build()
+            if not ok:
+                return {"status": "stillborn"}
+            r = differing(base, w.oracle(cases, os.path.join(w.dir, "combos")))
+            if r:
+                return dict({"status": "killed", "by": "combos"}, **r)
+            failed, bad, code = w.run_tests()
+            if failed != 0:
+                return {"status": "killed", "by": "tests", "failed": failed, "example": bad[:2]}
+            if tests_rt:
+                failed, bad, code = w.run_runtime(tests_rt)
+                if failed != 0:
+                    return {"status": "killed", "by": "runtime", "failed": failed, "example": bad[:2]}
+            return {"status": "survived"}
+        finally:
+            w.restore()
+
+    queue = list(todo)
+    lock = threading.Lock()
+
+    # the time limit counts from the start of the tool, with the baseline (a third of the time of a
+    # nightly part); every worker takes at least one mutant
+    def loop(w):
+        first = True
+        while True:
+            with lock:
+                if not queue or (a.max_time and not first and time.time() - started > a.max_time):
+                    return
+                m = queue.pop(0)
+            first = False
+            t0 = time.time()
+            r = one(w, m)
+            record(m["id"], dict(r, secs=round(time.time() - t0, 1)))
+
+    with concurrent.futures.ThreadPoolExecutor(len(workers)) as ex:
+        list(ex.map(loop, workers))
+    for w in workers:
+        w.restore()
+
+
+def batched(a, every, todo, hints, record, started):
+    """the batch run: all mutants in one compiler; an error text if it cannot have checked anything"""
+    seed = int(time.time() // 86400) if a.seed is None else a.seed
+    print(f"--seed {seed}: the runtime tests of this run for the listed mutants", flush=True)
+    b = batch.Run(a.impl, every, todo, equivalents(), os.path.join(a.work, a.impl + "_batch"), a.jobs, record,
+                  started + a.limit if a.limit else None, seed, hints=hints)
+    b.engine.thorough = a.thorough
+    # gemischt: Schon die ersten Dateien zeigen die meisten Mutanten
+    cases = [c for c in combos.all_cases() if not combos.excluded(c)]
+    random.Random(0).shuffle(cases)
+    files, base = [], {}
+    for k, some in enumerate(combos.chunks(cases, 250)):
+        path = os.path.join(b.work, "combos", f"{k:03d}.cres")
+        batch.write(path, combos.program(some, with_main=False)[0])
+        files.append(batch.Program(f"combos/{k:03d}", path, some))
+
+    def messages(server, p, numbers):
+        return server.examine(("messages", p.path), numbers)
+
+    def by_cases(n, p):
+        def verdicts(k):
+            work = b.fresh("cases", k)
+            try:
+                return oracle(a.impl, b.folders.exe(k, a.impl), p.data, work, b.PATIENCE, 1)
+            finally:
+                shutil.rmtree(work, ignore_errors=True)
+        if p.name not in base:
+            base[p.name] = verdicts(0)
+        return differing(base[p.name], verdicts(n)) if n else None
+
+    def checked(n, p):
+        return b.test(n, p, *([] if a.impl == "cresc" else ["--check-only"]))
+
+    b.stage(batch.Stage("combos", files[:2], messages, by_cases), first=2)
+    b.stage(batch.Stage("tests", batch.test_programs(("accepted", "rejected")), messages, checked))
+    b.stage(batch.Stage("combos", files[2:], messages, by_cases))
+    if b.engine.alive:
+        # was die Prüfung für die Ausführung vermerkt: für cresc sein Interpreter, für crescc der native Code
+        ask = b.checked(("notes",)) if a.impl == "cresc" else b.checked(("code", "debug"), ("code", "release"))
+        b.stage(batch.Stage("tests" if a.impl == "cresc" else "runtime",
+                            batch.test_programs(("runtime",), RUNTIME_CHAPTERS), ask, b.test, 6, 1 / 4))
+    return b.finish()
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--impl", choices=["cresc", "crescc"], default="cresc")
@@ -409,9 +559,14 @@ def main():
     ap.add_argument("--jobs", type=int, default=2)
     ap.add_argument("--work", default=os.path.join(HERE, "build", "mutants"))
     ap.add_argument("--report")
-    ap.add_argument("--fresh", action="store_true", help="forget earlier results")
+    ap.add_argument("--fresh", action="store_true", help="forget earlier results; what killed a mutant then still comes first")
     ap.add_argument("--retry", action="store_true", help="run the survivors of earlier runs again (after new tests)")
-    ap.add_argument("--max-time", type=float, default=0, help="start no further mutant after this many seconds, counted from the start with the baseline")
+    ap.add_argument("--single", action="store_true", help="build every mutant on its own (slow)")
+    ap.add_argument("--max-time", type=float, default=0, help="--single: start no further mutant after this many seconds, counted from the start with the baseline")
+    ap.add_argument("--limit", type=float, default=0, help="end the batch run after this many seconds; what is not decided then stays inconclusive")
+    ap.add_argument("--seed", type=int, help="choice of the runtime tests for the listed mutants (default: another one every day)")
+    ap.add_argument("--thorough", action="store_true", help="the listed mutants take all runtime tests like the others (slow)")
+    ap.add_argument("--compare", metavar="FILE", help="compare the verdicts with those in this result file (or folder of them)")
     a = ap.parse_args()
 
     every = mutants(a.impl)
@@ -431,118 +586,81 @@ def main():
         print(f"{len(ms)} mutants of {a.impl}")
         return 0
 
+    a.work = os.path.abspath(a.work)
     os.makedirs(a.work, exist_ok=True)
     result_file = os.path.join(a.work, f"{a.impl}.json")
-    results = {} if a.fresh or not os.path.exists(result_file) else json.load(open(result_file, encoding="utf-8"))
+    results = json.load(open(result_file, encoding="utf-8")) if os.path.exists(result_file) else {}
+    hints = batch.killers(results, every)
+    if a.fresh:
+        results = {}
     # forget results whose mutant text changed; the results of the other mutants stay (--only, --part)
     results = {k: v for k, v in results.items() if any(m["id"] == k and m["new"] == v.get("new") for m in every)}
+    results = {k: v for k, v in results.items() if v["status"] != "inconclusive"}
     if a.retry:
         chosen = {m["id"] for m in ms}
         results = {k: v for k, v in results.items() if not (k in chosen and v["status"] == "survived")}
     todo = [m for m in ms if m["id"] not in results]
-    tests = prepare_tests(a.work, a.impl)
-    tests_rt = prepare_runtime_tests(a.work) if a.impl == "crescc" else None
-    cases = [c for c in combos.all_cases() if not combos.excluded(c)]
+    text = {m["id"]: m for m in ms}
     lock = threading.Lock()
 
-    workers = [Worker(a.impl, a.work, k, tests) for k in range(max(1, a.jobs))]
-    print(f"{a.impl}: {len(ms)} mutants, {len(todo)} to run, {len(workers)} workers; baseline …", flush=True)
+    def record(i, r):
+        with lock:
+            results[i] = dict(r, new=text[i]["new"], old=text[i]["old"].strip())
+            with open(result_file, "w", encoding="utf-8") as f:
+                json.dump({**hints, **results}, f, indent=1, ensure_ascii=False)
+            print(f"[{sum(1 for x in ms if x['id'] in results)}/{len(ms)}] {i}: {r['status']}"
+                  + (f" ({r.get('by')})" if r.get("by") else ""), flush=True)
+
+    print(f"{a.impl}: {len(ms)} mutants, {len(todo)} to run, {max(1, a.jobs)} workers"
+          + (", one build each; baseline …" if a.single else ""), flush=True)
     started = time.time()
-    base = None
-    for w in workers:
-        ok, out = w.build()
-        if not ok:
-            sys.exit(f"baseline does not build:\n{out[-2000:]}")
-    base = workers[0].oracle(cases, os.path.join(a.work, "base"))
-    bfail, bbad, _ = workers[0].run_tests()
-    if bfail != 0:
-        sys.exit(f"baseline fails tests: {bfail} {bbad}")
-    if tests_rt and todo:
-        bfail, bbad, _ = workers[0].run_runtime(tests_rt)
-        if bfail != 0:
-            sys.exit(f"baseline fails runtime tests: {bfail} {bbad}")
-
-    def one(w, m):
-        t0 = time.time()
-        w.apply(m)
+    problem = None
+    if a.single:
+        single(a, todo, record, started)
+    elif todo:
         try:
-            ok, out = w.build()
-            if not ok:
-                return {"status": "stillborn"}
-            v = w.oracle(cases, os.path.join(w.dir, "combos"))
-            diff = [cid for cid in base if v.get(cid) != base[cid]]
-            if diff:
-                return {"status": "killed", "by": "combos", "cases": len(diff), "example": diff[0],
-                        "was": list(base[diff[0]]), "now": list(v.get(diff[0], ("?",)))}
-            failed, bad, code = w.run_tests()
-            if failed != 0:
-                return {"status": "killed", "by": "tests", "failed": failed, "example": bad[:2]}
-            if tests_rt:
-                failed, bad, code = w.run_runtime(tests_rt)
-                if failed != 0:
-                    return {"status": "killed", "by": "runtime", "failed": failed, "example": bad[:2]}
-            return {"status": "survived"}
-        finally:
-            w.restore()
-            r = locals().get("t0")
-            _ = r
-
-    queue = list(todo)
-    qlock = threading.Lock()
-
-    # the time limit counts from the start of the tool, with the baseline (a third of the time of a
-    # nightly part); every worker takes at least one mutant
-    def loop(w):
-        first = True
-        while True:
-            with qlock:
-                if not queue or (a.max_time and not first and time.time() - started > a.max_time):
-                    return
-                m = queue.pop(0)
-            first = False
-            t0 = time.time()
-            r = one(w, m)
-            r.update({"new": m["new"], "old": m["old"].strip(), "secs": round(time.time() - t0, 1)})
-            with lock:
-                results[m["id"]] = r
-                done = sum(1 for x in ms if x["id"] in results)
-                with open(result_file, "w", encoding="utf-8") as f:
-                    json.dump(results, f, indent=1, ensure_ascii=False)
-                print(f"[{done}/{len(ms)}] {m['id']}: {r['status']}" + (f" ({r.get('by')})" if r.get("by") else ""), flush=True)
-
-    with concurrent.futures.ThreadPoolExecutor(len(workers)) as ex:
-        list(ex.map(loop, workers))
-    for w in workers:
-        w.restore()
+            problem = batched(a, every, todo, hints, record, started)
+        except batch.Problem as e:
+            problem = str(e)
 
     eq = equivalents()
     mine = {m["id"]: results[m["id"]] for m in ms if m["id"] in results}
-    built = {k: v for k, v in mine.items() if v["status"] != "stillborn"}
+    unsure = sorted(k for k, v in mine.items() if v["status"] == "inconclusive")
+    built = {k: v for k, v in mine.items() if v["status"] not in ("stillborn", "inconclusive")}
     killed = [k for k, v in built.items() if v["status"] == "killed"]
     survived = [k for k, v in built.items() if v["status"] == "survived" and k not in eq]
     equiv = [k for k, v in built.items() if v["status"] == "survived" and k in eq]
     stale_eq = [k for k in eq if k.startswith(a.impl + ":") and k in built and built[k]["status"] == "killed"]
     denom = len(built) - len(equiv)
     score = 100.0 * len(killed) / denom if denom else 100.0
-    lines = [f"{a.impl}: {len(mine)} mutants, {len(mine) - len(built)} stillborn, {len(killed)} killed, "
-             f"{len(equiv)} equivalent, {len(survived)} survived: mutation score {score:.1f} %"]
+    lines = [f"{a.impl}: {len(mine)} mutants, {len(mine) - len(built) - len(unsure)} stillborn, {len(killed)} killed, "
+             f"{len(equiv)} equivalent, {len(survived)} survived: mutation score {score:.1f} %"
+             + (f"; {len(unsure)} inconclusive (time limit or an error of a tool; they run again next time)" if unsure else "")
+             + f"; {time.time() - started:.0f} s"]
     if len(mine) < len(ms):
         lines.append(f"  {len(ms) - len(mine)} of {len(ms)} chosen mutants did not run (--max-time)")
+    for k in unsure:
+        lines.append(f"  INCONCLUSIVE {k} ({mine[k].get('by')})")
     for k in sorted(survived):
         lines.append(f"  SURVIVED {k}\n      {mine[k]['old']}\n   -> {mine[k]['new'].strip()}")
+    # ein getöteter Eintrag: Seine Begründung stimmt nicht (mehr)
     for k in stale_eq:
-        lines.append(f"  STALE equivalent entry (killed): {k}")
+        lines.append(f"  STALE equivalent entry (killed by {built[k].get('by')}, {built[k].get('program', '')}): {k}")
     # an entry whose mutant no longer exists (lines moved inside the function) excuses nothing, and
     # the mutant it meant comes back as a survivor under its new id
     known = {m["id"] for m in every}
     orphans = sorted(k for k in eq if k.startswith(a.impl + ":") and k not in known)
     for k in orphans:
         lines.append(f"  ORPHAN equivalent entry (no such mutant, the lines have moved): {k}")
+    if a.compare:
+        lines += batch.compare(mine, a.compare, a.impl)
+    if problem:
+        lines.append(f"  ERROR: {problem}")
     print("\n".join(lines))
     if a.report:
         with open(a.report, "w", encoding="utf-8", newline="\n") as f:
             f.write("\n".join(lines) + "\n")
-    return 1 if survived or orphans else 0
+    return 2 if problem else 1 if survived or orphans or stale_eq else 0
 
 
 if __name__ == "__main__":

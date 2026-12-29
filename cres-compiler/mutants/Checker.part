@@ -1,0 +1,11 @@
+
+    // ---- Stapellauf der Mutanten (mutate_batch.py)
+public:
+    Units mutantUnits(Workspace ws) {
+        bool[] none = [];
+        return unitsOf(ws, false, none);
+    }
+
+    UnitResult mutantUnit(Workspace ws, Units u, i64 i) mut {
+        return checkUnit(ws, u, i);
+    }

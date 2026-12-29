@@ -1,0 +1,15 @@
+
+    // ---- Stapellauf der Mutanten (mutate_batch.py)
+public:
+    // die lebendigen Klassen eines früheren Laufs für dasselbe Programm (markLive): Kein Mutant ändert sie, und sie
+    // brauchen mehr als die Hälfte der Zeit
+    bool[] knownLive = [];
+
+    bool[] liveClasses() {
+        return copy(live);
+    }
+
+    // gibt die Angaben der Prüfung heraus, für den nächsten Lauf
+    GenInput giveBack() mut {
+        return replace(mut c, new GenInput(new Program(), new Types(), new RtInfo(0)));
+    }

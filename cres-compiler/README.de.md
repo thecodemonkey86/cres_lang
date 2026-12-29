@@ -41,7 +41,7 @@ Er prüft Programme (Lexer, Präprozessor, Parser, Projekte, Deklarationen, Rüm
 | `compare.py` | Vergleicht die Ausgaben von `crescc` mit `cresc` oder mit einem anderen Compiler-Build |
 | `compare_c.py`, `tests_c/` | Vergleicht native Programme mit `crescc run --interp` |
 | `combos.py`, `fuzz_*.py`, `reduce.py` | Kombinationstests und Zufallsprogramme für alle Umsetzungen (V-14.8, M52, M53, M60); Verkleinern eines Befunds |
-| `mutate_checker.py`, `mutate_codegen.py`, `faults.py`, `faults/` | Mutanten der Prüfer und der Codeerzeuger, Katalog alter Fehler: findet die Testsuite sie? (M55, M58) |
+| `mutate_checker.py`, `mutate_codegen.py`, `mutate_batch.py`, `mutants/`, `faults.py`, `faults/` | Mutanten der Prüfer und der Codeerzeuger (alle in einem Bau, `mutants/` enthält die Weiche dafür), Katalog alter Fehler: findet die Testsuite sie? (M55, M58) |
 | `samecode.py` | Vergleicht, was zwei Builds von `crescc` aus denselben Eingaben machen |
 | `steps.py` | Vergleicht den Code beider Backends mit dem Ablauf je Ausdruck aus `front` (M66) |
 | `sequences/` | Programm mit jeder Unterscheidung des Ablaufs und seine Listen in `expected.txt` (Teil `list` von `steps.py`, `--update` schreibt sie neu); jede Änderung darin gegen die Regeln lesen. `main` nimmt den Namen einer Gruppe: `cresi` vergleicht nur, was läuft, also braucht jede neue Methode dort einen Aufruf |
