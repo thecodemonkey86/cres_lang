@@ -18,7 +18,7 @@ Alle Festlegungen sind entschieden (siehe „Cres Designentscheidungen“, Absch
 Mixin-Importe stehen außerhalb der Sichtbarkeitsregeln; die Methoden eines Mixins sind immer `public` (R-7.18).
 
 **R-7.3 (Felder).** Ein Feld kann einen Initialisierer haben (`i32 count = 0;`). Initialisierer werden beim Erzeugen in Deklarationsreihenfolge ausgewertet (R-7.6). Ein Initialisierer liest von `this` nur Felder der eigenen Klasse, die weiter oben stehen und selbst einen haben; ein anderes Feld, ein geerbtes, ein Methodenaufruf auf `this` und `this` selbst sind dort ein Fehler (R-7.7). `static const`-Felder brauchen einen Wert, der zur Compilezeit feststeht; veränderbare statische Felder gibt es nicht. Für diesen Wert gilt (ergänzt am 24.12.2026):
-- Er führt keinen Code des Programms aus. Erlaubt sind Literale, andere Konstanten, Enum-Varianten ohne Daten, Operatoren, `cast<T>(…)`, `length`, Indizes und Tupel, Vektoren und feste Arrays aus solchen Werten. Ein Aufruf, auch der einer Enum-Variante mit Daten, `new`, ein Lambda und ein Interpolationsliteral mit Platzhalter (R-8.29) sind darin ein Fehler.
+- Er führt keinen Code des Programms aus. Erlaubt sind Literale, andere Konstanten, Enum-Varianten ohne Daten, Operatoren, `cast<T>(…)`, `length`, Indizes und Tupel, Vektoren und feste Arrays aus solchen Werten. Ein Aufruf, auch der einer Enum-Variante mit Daten, `new`, ein Lambda, `++`, `--` und ein Interpolationsliteral mit Platzhalter (R-8.29) sind darin ein Fehler (`++` und `--` ergänzt am 30.12.2026).
 - Der Compiler rechnet ihn aus, mit den Typen und Regeln aus Kapitel 4 wie im Debugmodus. Ein Programmfehler darin (Überlauf, Division durch 0, Schiebeweite, `cast` außerhalb des Bereichs, Index) ist in beiden Modi ein Übersetzungsfehler an dem Teilausdruck, auch wenn niemand die Konstante liest. Ein Zweig von `?:`, `??`, `&&` und `||`, der nicht ausgewertet wird, zählt nicht: Mit `static const i32 M = 0;` ist `static const i32 N = M == 0 ? 0 : 100 / M;` erlaubt.
 - Eine Konstante darf nicht von sich selbst abhängen, weder direkt noch über andere Konstanten. Dabei zählt jeder Name im Initialisierer, auch in einem Zweig, der nicht ausgewertet wird. Gemeldet wird ein solcher Kreis einmal, an der Konstante, die zuerst deklariert ist.
 - Ihr Typ enthält kein `shared` und kein `weak`, auch nicht in einem Teil (Element, Tupelteil, Typ unter `?`): Über einen solchen Verweis wäre die Konstante veränderbar, und jeder Thread erreichte dasselbe Objekt. `shared` vor einem kopierbaren Typ ändert nichts (Kapitel 4, R-4.52) und bleibt erlaubt.
@@ -116,7 +116,7 @@ unterscheiden. Innerhalb eines Typs zählt die Form: `f(Foo[] x)` und `f(shared 
 |---|---|
 | 0 – genau | gleicher Typ (Besitzform nach Kapitel 5 erfüllbar); Literal mit seinem Standardtyp (`1` → `i32`, `1.0` → `f64`); Vektor oder Array → `Slice` mit demselben Elementtyp; `null` → nullbarer Typ; Lambda, das nach R-10.14 passt |
 | 1 – Zahlanpassung | Literal passt in einen anderen Zahltyp; automatische Zahlumwandlung (Kapitel 4, R-4.6) |
-| 2 – Upcast | Klasse → Basisklasse oder Mixin (R-4.22) |
+| 2 – Upcast | Klasse → Basisklasse oder Mixin (R-4.22); Wert eines primitiven Typs oder `string` → `Equatable<T>`, `Comparable<T>` oder `Hashable`, ein Zahlliteral mit seinem Standardtyp (R-4.22; F-48, ergänzt am 30.12.2026) |
 | 3 – nullbar | `T` → `T?` (zusammen mit einem der obigen Ränge zählt der schlechtere) |
 
 Haben zwei Varianten bei einem Argument denselben Rang, ist die mit dem **spezielleren** Parametertyp besser: dem, der sich automatisch in den anderen umwandeln lässt (`i32` vor `i64`, `Circle` vor `Shape`, `i32[]` vor `Slice<i32>`).
@@ -136,6 +136,7 @@ Beispiele:
 - Bei `f(i32)` und `f(i64)` wählt `f(1)` `f(i32)` (genau), und `f(x)` mit `x : i8` ebenfalls (beide Zahlanpassung, `i32` ist spezieller).
 - Bei `f(i64)` und `f(f64)` ist `f(1)` mehrdeutig: Beides ist Zahlanpassung, und weder `i64` noch `f64` lässt sich automatisch in den anderen umwandeln.
 - Bei `f(Shape)` und `f(Circle)` wählt `f(circle)` `f(Circle)`.
+- Bei `f(Hashable)` und `f(i32?)` wählt `f(1)` `f(Hashable)`, bei `f(Hashable)` und `f(i64)` `f(i64)`. Zu `f(Equatable<i64>)` passt `f(1)` nicht: Das Literal zählt dort als `i32`.
 
 ## 6. Mixins
 
@@ -199,6 +200,8 @@ Die Testprogramme liegen in `conformance/ch07_classes/`. Die Syntax prüft `cres
 | R-7.13 – R-7.15 Überschreiben | `a02_inheritance.cres`; Laufzeit `l30_call_reaches_fulfilling_method.cres`, `l34_generic_method_fulfils_and_overrides.cres` | `n07_missing_override.cres`, `n08_non_virtual.cres`, `n09_different_mode.cres`, `n10_narrower_visibility.cres`, `n11_instantiate_abstract_class.cres`, `n85_base_call_without_body.cres` bis `n87_abstract_class_creates_itself.cres`, `n91_mixin_call_before_fields.cres`, `n111_override_with_stricter_constraint.cres`, `n155_override_with_shared_parameter.cres` |
 | R-7.16, R-7.17 Überladen | `a05_overloading.cres` | `n12_return_type_only.cres`, `n13_ownership_only.cres`, `n14_ambiguous.cres`, `n31_literal_branch_does_not_fit.cres`, `n93_static_method_beside_abstract_method.cres` bis `n95_static_method_beside_requirement.cres`, `n104_mixin_declares_method_twice.cres`, `n105_mixin_requirement_beside_body.cres`, `n113_overload_empty_literal_ambiguous.cres` bis `n118_overload_no_marker_fits.cres`, `n160_overload_by_shared_form.cres`, `n161_overload_by_nullable_shared_form.cres`; Laufzeit `l13_argument_typed_by_parameter.cres`, `l14_literal_branches_overload.cres`, `l19_unmet_bound_drops_candidate.cres`, `l35_overload_with_literals.cres` bis `l37_overload_by_markers.cres`, `l40_overload_type_parameter_exact.cres`, `l51_overload_exact_type.cres`; R-4.44: `n60_inference_fixed_types_differ.cres`, `n61_inference_fixed_types_differ_reversed.cres` |
 | R-7.17, R-7.27 Fehler in einem Argument statt „keine passende Methode“ (24.12.2026) | – | `n168_unknown_name_in_overloaded_call.cres`, `n169_unknown_method_in_overloaded_argument.cres`, `n170_unknown_name_in_inferred_call.cres` |
+| R-7.3 `++` und `--` im Wert einer Konstante (30.12.2026) | – | `n181_static_const_initializer_increments.cres`, `n182_static_const_initializer_decrements_after.cres` |
+| R-7.17, R-4.22 Zahlliteral an einem Mixin-Parameter (30.12.2026) | Laufzeit `l63_number_for_mixin_parameter.cres`, `l64_number_for_mixin_parameter_of_base.cres` | `n183_number_for_two_mixin_parameters.cres`, `n184_number_for_mixin_of_other_type.cres` |
 | R-7.17 zwei Konstruktoren in einer Zeile (24.12.2026) | Laufzeit `l49_constructors_on_one_line.cres` | – |
 | R-7.17 Literal, das in keinen Parametertyp passt (24.12.2026) | – | `n164_no_overload_for_long_literal.cres` |
 | R-7.17 durch Typargumente gleiche Methoden (24.12.2026) | Laufzeit `l41_overloads_made_equal.cres` | `n120_overloads_made_equal.cres` |

@@ -372,7 +372,7 @@ Decisions: §21 (R-8.4 made precise on 8 and 14.12.2026) and §24e (16.12.2026);
 | R-8.18/a | A `const` variable is set at its declaration and never reassigned. | rejected |
 | R-8.18/b | `const` applies deeply: no `mut` methods are called through a `const` variable (exception: /g). | rejected |
 | R-8.18/c | No fields are set through a `const` variable (exception: /g). | rejected |
-| R-8.18/d | A static constant is constant in every position: `K::SIZES[0] = 4;`, `K::SIZES.push(4);` and `f(mut K::LIMIT)` are errors. | rejected |
+| R-8.18/d | A static constant is constant in every position: `K::SIZES[0] = 4;`, `K::SIZES.push(4);` and `f(mut K::LIMIT)` are errors, and so they are in the class and its subclasses under the simple name (`LIMIT = 8;`, `LIMIT++;`; 30.12.2026). | rejected |
 | R-8.18/e | This holds through elements and fields below it too: `t.v = 7;`, `t.0.v = 7;` and `t.v.bump();` are errors (F-1), also through a `shared` reference in an element or field; the exception /g applies only to the variable itself. | rejected |
 | R-8.18/f | Moving out of a `const` variable is allowed; the new owner decides whether the object is mutable (F-5). | runtime |
 | R-8.18/g | For a `const` variable that holds a shared object or a shared value only the reference is constant: it is not assigned again, the object behind it stays mutable (V-8). | runtime, rejected |
@@ -536,8 +536,11 @@ Decision: §24j (F-21, 21.12.2026).
 | R-16.7/c | An importing class with a field with `shared` or `weak` or of a non-transferable type makes the mixin type non-transferable in the whole program; the message (R-7.26) names the class. | rejected |
 | R-16.7/d | A type parameter with the bound `M & Transferable` is transferable even if the mixin type `M` is not in the program. | accepted |
 | R-16.7/e | `Map<K, V>` and `Set<T>` are transferable exactly if their type arguments are, also as a field of a class. | accepted, rejected |
+| R-16.7/f | A subclass counts with the type arguments under which its base type is the checked type, an importing class likewise with those of its mixin; if that cannot be, it does not count. | accepted, rejected |
+| R-16.7/g | A type parameter of the class that the checked type does not determine counts as in the body: without `Transferable` as non-transferable. | rejected |
+| R-16.7/h | `shared` before a copyable type changes nothing, also after substituting type arguments (`shared T` with `T = i32`); before any other type it makes the type non-transferable (F-49). | accepted, rejected, runtime |
 
-Decision: §24i (F-19, 20.12.2026); R-16.7/e: §24m.
+Decision: §24i (F-19, 20.12.2026); R-16.7/e: §24m; R-16.7/f to /h: §24y.
 
 ## 2. Decision tables
 
@@ -645,7 +648,7 @@ The full table of all admissible cases with the verdict of the model is written 
 
 ## 4. Questions on the specification
 
-F-1 to F-13 were decided on 17.12.2026 (Design Decisions §24f), F-14 and F-15 on 18.12.2026 (§24g); the chapters are amended. F-16 on 20.12.2026 (§24h), F-17 to F-19 on 20.12.2026 (§24i), F-20 and F-21 on 21.12.2026 (§24j). F-22 to F-24 were decided on 22.12.2026 (§24k), F-25 to F-27 on 24.12.2026 (§24o). F-28 to F-32 were decided on 24.12.2026 (§24n); the implementation is pending (M65). F-33 and F-34 were decided on 27.12.2026 (§24p, §24q). F-35 was decided on 28.12.2026 (§24r), F-36 to F-42 (§24t), F-43 and F-44 (§24u) on the same day, F-45 (§24v), F-46 (§24w) and F-47 (§24x) on 29.12.2026.
+F-1 to F-13 were decided on 17.12.2026 (Design Decisions §24f), F-14 and F-15 on 18.12.2026 (§24g); the chapters are amended. F-16 on 20.12.2026 (§24h), F-17 to F-19 on 20.12.2026 (§24i), F-20 and F-21 on 21.12.2026 (§24j). F-22 to F-24 were decided on 22.12.2026 (§24k), F-25 to F-27 on 24.12.2026 (§24o). F-28 to F-32 were decided on 24.12.2026 (§24n); the implementation is pending (M65). F-33 and F-34 were decided on 27.12.2026 (§24p, §24q). F-35 was decided on 28.12.2026 (§24r), F-36 to F-42 (§24t), F-43 and F-44 (§24u) on the same day, F-45 (§24v), F-46 (§24w) and F-47 (§24x) on 29.12.2026. F-48 to F-54 were decided on 30.12.2026 (§24y).
 
 | Question | Case/statement | Class | Question | Proposal | Decision |
 |---|---|---|---|---|---|
@@ -693,3 +696,10 @@ F-1 to F-13 were decided on 17.12.2026 (Design Decisions §24f), F-14 and F-15 o
 | F-45 | R-4.41 and V-13 against R-8.9; noticed in the checks for F-43 and F-44 | not laid down | A choice has the type `shared T` as soon as one side is shared (R-8.9). Does it fit a `weak` target because of that? Both checkers accepted `weak Box? w = c ? a : s;` with an own `a` and a shared `s` and moved `a`. If the value came from `a`, `w.lock()` always yielded `null`, although `w` still held the object. `weak Box? w = a;` is an error. | (a) An error, like `weak Box? w = a;`. (b) Allowed; `w` is then dead at once. | Decided on 29.12.2026: (a) (§24v). Both checkers are adapted (R-4.41/f, tests `n472` to `n485`, `l262`). |
 | F-46 | R-5.17, two passages in Chapter 5: "Locks for ranges" against "Locks for paths through `shared` references"; noticed in the run of all mutants | laid down contradictorily | Does a range as an argument of a built-in method that calls nothing lock its object? By one passage every argument locks for the duration of the call, by the other such methods lock nothing. In `cresc`, `cresi` and natively `string::join(",", h.k.parts[0..2])` locks the object and `string::join(",", h.k.parts)` does not. | (a) It stays that way, and the text says so. (b) The whole vector locks as well. (c) The range does not lock either. | Decided on 29.12.2026: (a) (§24w). No program behaves differently because of it (R-5.17/r, tests `l221`, `l224`). |
 | F-47 | R-14.2; follow-up of the review at the state 4ac003a7 (CRES-044) | not laid down | Does an underscore belong between the number and the description of a test name? R-14.2 did not name it and showed it only in the example; all tools rejected `l01probe.cres`. | (a) Yes, and the description is not empty; (b) no, the tools accept `l01probe.cres` as well. | Decided on 29.12.2026: (a) (§24x). |
+| F-48 | R-7.17 against R-4.22; review at the state eac5363d (CRES-048) | not laid down | Which rank does a value of a primitive type or a `string` have at a parameter of type `Equatable<T>`, `Comparable<T>` or `Hashable`, and does a number literal match? The table named only classes. | (a) Rank 2, a literal counts with its default type; (b) a rank of its own after the upcast. | Decided on 30.12.2026: (a) (§24y). |
+| F-49 | R-16.7 against R-4.52; the same review (CRES-054) | laid down contradictorily | Does `shared` before a copyable type make a value non-transferable? R-4.52 says that it changes nothing, R-16.7 counted every `shared`. A class with a field `shared i32` was blocked, a variable of this type was not. | (a) No, the type behind it counts; (b) yes, everywhere. | Decided on 30.12.2026: (a) (§24y). |
+| F-50 | R-13.116 against R-13.114; the same review (CRES-056) | laid down contradictorily | How many parts does an element have after `flatMap`? The text said one, all runtimes took those of the inner chain. | (a) As many as the inner chain; (b) one, inner chains with several parts are an error. | Decided on 30.12.2026: (a) (§24y). |
+| F-51 | R-13.111; the same review (CRES-058) | not laid down | What does `skip(n)` on a chain yield with `n` below 0? | (a) All elements, like `Iter::skip`; (b) `ArgumentException`. | Decided on 30.12.2026: (a) (§24y). |
+| F-52 | R-13.59; the same review (CRES-059) | not laid down | Which position does `Hex::decode` report for an odd length and an invalid character? | (a) The first invalid character, the end only if there is none; (b) always the end. | Decided on 30.12.2026: (a) (§24y). |
+| F-53 | R-13.60, V-13.51; the same review (CRES-060) | not laid down | In which unit does the position of an `EncodingException` count for `Utf16::fromUnits`? | (a) In `ui16` units, in bytes for `decode`; (b) in bytes everywhere. | Decided on 30.12.2026: (a) (§24y). |
+| F-54 | R-13.138; the same review (CRES-062) | not laid down | Does an input that exactly fills the empty buffer of a `BufferedWriter` go past the buffer? | (a) No, it stays in it until the buffer is written out the next time; (b) yes. | Decided on 30.12.2026: (a) (§24y). |

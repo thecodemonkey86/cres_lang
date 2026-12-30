@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 6 – muss abgelehnt werden.
+// Regel: R-6.13, R-13.110
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Lambda in einem Lambda).
+i32 main(string[] args) {
+    i32[] v = [1, 2];
+    string? x = args.length == 0 ? "a" : null;
+    if (x == null) {
+        return 1;
+    }
+    v.seq().forEach((i32 q) => {
+        v.seq().forEach((i32 r) => {
+            x = null;
+            x = "b";
+        });
+        print(x); // FEHLER
+    });
+    return 0;
+}

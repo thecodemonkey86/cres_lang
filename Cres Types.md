@@ -163,7 +163,7 @@ An index outside the range is a program error (`IndexError`, R-9.2). `s[i] = c` 
 - `C` imports the mixin `D` (`import D;`), or
 - there is an `E` with `C <: E` and `E <: D`.
 
-A value of type `C` may stand wherever `D` is required; this holds with the same ownership form (Chapter 5, Section 4.4). If an `own` object is passed this way, it is moved. Primitive types and `string` are not subtypes, but their values are converted to `Equatable<T>`, `Comparable<T>` and `Hashable` where they satisfy the mixin by themselves (Chapter 13, R-13.8).
+A value of type `C` may stand wherever `D` is required; this holds with the same ownership form (Chapter 5, Section 4.4). If an `own` object is passed this way, it is moved. Primitive types and `string` are not subtypes, but their values are converted to `Equatable<T>`, `Comparable<T>` and `Hashable` where they satisfy the mixin by themselves (Chapter 13, R-13.8). A number literal counts with its default type here (R-4.7): `Equatable<i32> e = 1;` is allowed, `Equatable<i64> e = 1;` is an error (made precise on 30.12.2026).
 
 **R-4.23 (Downcast, V-4.6).** `e as C` checks at run time whether the object that `e` denotes has the type `C` (or a subtype of it). Its type arguments belong to the type (R-4.43): `b as Box<string>` is `null` if `b` denotes a `Box<i64>`.
 - `C` is a class or mixin type without `?` and a proper subtype of the static type of `e`; otherwise the expression is an error. No ownership form stands before `C`, not even `own`: the form of the result follows from `e` (`own` decided on 23.12.2026).
@@ -265,6 +265,7 @@ The test programs are in `conformance/ch04_types/`. `cres-grammar/tools/run_test
 | R-4.2, R-4.8, R-4.23 `own` before copyable types, in `cast` and after `as` (24.12.2026) | runtime `l68_own_where_a_value_is_owned.cres` | `n126_own_after_as.cres`, `n127_own_in_cast.cres` |
 | R-4.6, R-4.7 Conversion, literals | `a02_conversions.cres`; runtime `l56_borrow_of_wider_type.cres` | `n05_i64_to_f64.cres`, `n06_literal_out_of_range.cres` |
 | R-4.7 integer literals without context and above `i64` (24.12.2026) | runtime `l64_long_integer_literals.cres` | `n114_literal_without_context_above_i64.cres` to `n117_long_literal_in_integer_context.cres` |
+| R-4.7 sign of the exponent (30.12.2026) | runtime `l78_exponent_sign_optional.cres` | – |
 | R-4.7 floating point literal next to an integer (24.12.2026) | – | `n130_float_literal_beside_integer.cres` |
 | R-4.12, R-4.17 common type, comparison with NaN | `a02_conversions.cres`; runtime `l55_nan_compared_with_other_types.cres` | `n07_no_common_type.cres` |
 | R-4.12, R-4.13 `i32` and `ui32` with `f32` (24.12.2026) | runtime `l53_int_with_f32_uses_f64.cres` | – |

@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.5
+// Erwartet: Ausgabe "1000 1000 0.001\n1000 1000 0.001\n250 2.5"; Exit-Code 0
+// Das Vorzeichen des Exponenten ist freigestellt.
+i32 main(string[] args) {
+    f64 a = 1.0e3;
+    f64 b = 1.0e+3;
+    f64 c = 1.0e-3;
+    print(a.toString() + " " + b.toString() + " " + c.toString());
+    f64 d = 1.0E3;
+    f64 e = 1.0E+3;
+    f64 f = 1.0E-3;
+    print(d.toString() + " " + e.toString() + " " + f.toString());
+    f32 g = 2.5e2;
+    f32 h = 2.5e0;
+    print(g.toString() + " " + h.toString());
+    return 0;
+}

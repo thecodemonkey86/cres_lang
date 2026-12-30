@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 6 – Laufzeit.
+// Regel: R-6.13, R-6.9, R-13.110
+// Erwartet: Ausgabe "a\nb\nb\nb\nb\ny1\ny2\nb\nb\nc"; Exit-Code 0
+// Im Rumpf eines Lambdas an einer Kette gelten Verengungen, die er selbst prüft oder nicht aufhebt.
+i32 main(string[] args) {
+    i32[] v = [1, 2];
+    string? x = args.length == 0 ? "a" : null;
+    if (x == null) {
+        return 1;
+    }
+    v.seq().forEach((i32 q) => {
+        if (x != null) {
+            print(x);
+        }
+        x = null;
+        x = "b";
+        print(x);
+    });
+    if (x != null) {
+        print(x);
+    }
+    v.seq().forEach((i32 q) => {
+        string? y = q == 0 ? null : "y" + q.toString();
+        if (y != null) {
+            print(y);
+        }
+        y = null;
+    });
+    x = "b";
+    v.seq().forEach((i32 q) => { print(x); });
+    v.seq().forEach((i32 q) => { x = "c"; });
+    print(x);
+    return 0;
+}

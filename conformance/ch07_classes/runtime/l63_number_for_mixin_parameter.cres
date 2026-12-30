@@ -1,0 +1,70 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.17, R-4.22, R-7.7
+// Erwartet: Ausgabe "i32\ni32\ni64\nf64\nvalue\nmixin\nstring\nmixin\nmixin\nexact\nlong\nmixin 5\nmixin -3\n2 1\nlast 3"; Exit-Code 0
+// Ein Zahlenliteral passt mit seinem Standardtyp zu einem Mixin-Parameter und hat dort Rang 2: Der
+// gleiche Typ und eine Umwandlung von Zahlen gehen vor, T? kommt danach. Eine Variable wählt ebenso.
+using cres.core.Equatable;
+using cres.core.Hashable;
+
+class Pick {
+public:
+    static string type(Equatable<i32> x) { return "i32"; }
+    static string type(Equatable<i64> x) { return "i64"; }
+    static string type(Equatable<f64> x) { return "f64"; }
+
+    static string maybe(Hashable? x) {
+        return x == null ? "null" : "value";
+    }
+
+    static string text(Hashable x) { return "mixin"; }
+    static string text(string x) { return "string"; }
+
+    static string wide(Hashable x) { return "mixin"; }
+    static string wide(i32? x) { return "nullable"; }
+
+    static string exact(Hashable x) { return "mixin"; }
+    static string exact(i32 x) { return "exact"; }
+
+    static string near(Hashable x) { return "mixin"; }
+    static string near(i64 x) { return "long"; }
+
+    string name = "last";
+
+    string show(Hashable x, i32 n) { return name + " " + n.toString(); }
+}
+
+class Key {
+public:
+    string text;
+
+    constructor(Equatable<i32> x, string text) {
+        this.text = (x.equals(5) ? "mixin " : "other ") + text;
+    }
+
+    constructor(string text) {
+        this.text = text;
+    }
+}
+
+i32 main(string[] args) {
+    print(Pick::type(1));
+    print(Pick::type((-1)));
+    print(Pick::type(5000000000));
+    print(Pick::type(1.5));
+    print(Pick::maybe(1));
+    print(Pick::text(1));
+    print(Pick::text("a"));
+    i32 one = 1;
+    print(Pick::wide(1));
+    print(Pick::wide(one));
+    print(Pick::exact(1));
+    print(Pick::near(1));
+    print((new Key(5, "5")).text);
+    print(Pick::text(-3) + " -3");
+    Hashable[] all = [];
+    all.push(1);
+    all.push(2.5);
+    print(all.length.toString() + " 1");
+    print((new Pick()).show(7, 3));
+    return 0;
+}

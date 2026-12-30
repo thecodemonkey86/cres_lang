@@ -1,0 +1,28 @@
+// Konformitätstest Kapitel 8 – Laufzeit.
+// Regel: R-8.25
+// Erwartet: Ausgabe "zero\nend\n0 2"; Exit-Code 0
+// break verlässt ein switch auch außerhalb einer Schleife; continue in einem switch gehört zur Schleife.
+i32 main(string[] args) {
+    switch (args.length) {
+        case 0:
+            print("zero");
+            if (args.length == 0) {
+                break;
+            }
+            print("never");
+            break;
+        default:
+            print("more");
+    }
+    print("end");
+    string text = "";
+    for (i32 i = 0; i < 3; i++) {
+        switch (i) {
+            case 1: continue;
+            default: break;
+        }
+        text += (text == "" ? "" : " ") + i.toString();
+    }
+    print(text);
+    return 0;
+}

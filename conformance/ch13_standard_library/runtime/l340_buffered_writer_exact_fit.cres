@@ -1,0 +1,57 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.138
+// Erwartet: Ausgabe "empty 3: | 3 flush\nempty 4: | 4 flush\nempty 5: 5 | flush\npart 1: | 3 flush\npart 2: | 4 flush\npart 3: 2 | 3 flush\npart 4: 2 4 | flush\npart 5: 2 5 | flush\nthen 4 | 1 flush"; Exit-Code 0
+// Eine Eingabe, die den leeren Puffer genau füllt, bleibt darin bis zum nächsten Ausschreiben. Nur was
+// nicht mehr dazu passt, schreibt ihn aus und geht ab capacity Bytes danach am Puffer vorbei.
+using cres.io.ByteWriter;
+using cres.io.BufferedWriter;
+
+class Log {
+public:
+    string text = "";
+}
+
+class Sink {
+    import ByteWriter;
+private:
+    shared Log log;
+public:
+    constructor(shared Log log) { this.log = log; }
+    override void writeBytes(Slice<byte> d) mut { log.text += " " + d.length.toString(); }
+    override void flush() mut { log.text += " flush"; }
+}
+
+class Work {
+public:
+    static byte[] some(i64 n) {
+        byte[] r = [];
+        for (i64 i = 0; i < n; i++) {
+            r.push(cast<byte>(cast<ui8>(1)));
+        }
+        return r;
+    }
+}
+
+i32 main(string[] args) {
+    for (i64 before : [0, 2]) {
+        for (i64 n = before == 0 ? 3 : 1; n <= 5; n++) {
+            shared Log log = new Log();
+            BufferedWriter w = new BufferedWriter(new Sink(log), 4);
+            if (before > 0) {
+                w.writeBytes(Work::some(before));
+            }
+            w.writeBytes(Work::some(n));
+            log.text += " |";
+            w.flush();
+            print((before == 0 ? "empty " : "part ") + n.toString() + ":" + log.text);
+        }
+    }
+    shared Log log = new Log();
+    BufferedWriter w = new BufferedWriter(new Sink(log), 4);
+    w.writeBytes(Work::some(4));
+    w.writeBytes(Work::some(1));
+    log.text += " |";
+    w.flush();
+    print("then" + log.text);
+    return 0;
+}

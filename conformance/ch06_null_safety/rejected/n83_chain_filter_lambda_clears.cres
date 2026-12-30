@@ -1,0 +1,17 @@
+// Konformitätstest Kapitel 6 – muss abgelehnt werden.
+// Regel: R-6.9, R-6.13, R-13.110
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (das Lambda einer Stufe).
+i32 main(string[] args) {
+    i32[] v = [1, 2];
+    string? x = args.length == 0 ? "a" : null;
+    if (x == null) {
+        return 1;
+    }
+    i64 n = v.seq().filter((i32 q) => {
+        x = null;
+        x = "b";
+        return true;
+    }).count();
+    print(x); // FEHLER
+    return 0;
+}

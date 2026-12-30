@@ -56,7 +56,7 @@ public:
 }
 ```
 
-Eigene Exceptions erben direkt oder indirekt von `Exception` und können weitere Felder haben. Weil eine Exception mit `join()` in einen anderen Thread gelangt, muss jede solche Klasse übertragbar sein (R-16.10): Kein Feld in ihrem Baum hat einen Typ mit `shared` oder `weak`.
+Eigene Exceptions erben direkt oder indirekt von `Exception` und können weitere Felder haben. Weil eine Exception mit `join()` in einen anderen Thread gelangt, muss jede solche Klasse übertragbar sein (R-16.10): Kein Feld in ihrem Baum hat einen Typ mit `weak` oder mit `shared` vor einem Typ, der nicht kopierbar ist.
 
 ## 3. throw
 
@@ -72,7 +72,7 @@ Eigene Exceptions erben direkt oder indirekt von `Exception` und können weitere
 
 **R-9.9 (finally).** Der `finally`-Block läuft immer, wenn der `try`-Block oder ein `catch`-Block verlassen wird: am normalen Ende, durch `return`, `break` oder `continue` und während eine Exception läuft. Danach geht es so weiter, wie es ohne `finally` weitergegangen wäre. Endet das Programm, ohne aufzuräumen, oder hält ein blockierter Thread ohne Abwicklung an (beides R-9.14), wird der `try`-Block nicht verlassen, und sein `finally` läuft nicht (präzisiert am 28.12.2026).
 
-**R-9.10 (Verlassen von finally).** Ein `finally`-Block darf nicht mit `return` verlassen werden; `break` und `continue` dürfen ihn nicht verlassen (innerhalb einer Schleife im `finally` sind sie erlaubt). Ein `throw` im `finally`-Block ist ein Fehler, auch in einem inneren `try`, dessen `catch` die Exception fangen würde (präzisiert am 24.12.2026); der Rumpf eines Lambdas gehört dabei nicht zum Block. Eine Exception aus einem Aufruf im `finally`-Block lässt sich dort fangen. Verlässt sie ihn, während schon eine Exception läuft, ersetzt die neue Exception die alte; die alte wird an das Feld `suppressed` der neuen angehängt und geht nicht verloren.
+**R-9.10 (Verlassen von finally).** Ein `finally`-Block darf nicht mit `return` verlassen werden; `break` und `continue` dürfen ihn nicht verlassen (innerhalb einer Schleife im `finally` sind sie erlaubt). Ein `throw` im `finally`-Block ist ein Fehler, auch in einem inneren `try`, dessen `catch` die Exception fangen würde (präzisiert am 24.12.2026); der Rumpf eines Lambdas gehört dabei nicht zum Block, auch nicht der eines Lambdas an einer Kette (`v.seq().forEach(…)`; präzisiert am 30.12.2026). Eine Exception aus einem Aufruf im `finally`-Block lässt sich dort fangen. Verlässt sie ihn, während schon eine Exception läuft, ersetzt die neue Exception die alte; die alte wird an das Feld `suppressed` der neuen angehängt und geht nicht verloren.
 
 ## 5. Unwinding
 
@@ -152,6 +152,7 @@ Die Testprogramme liegen in `conformance/ch09_exceptions/`. Die Syntax prüft `c
 | R-9.6 – R-9.8 catch | `a01_throw_and_catch.cres`, `a02_rethrow.cres`; Laufzeit `l18_catch_type_arguments.cres` | `n03_catch_non_exception_type.cres`, `n11_catch_nullable_type.cres`, `n12_catch_ownership_mode.cres`, `n04_used_after_rethrow.cres` |
 | R-9.7 unerreichbarer catch | `a04_warning.cres` | – |
 | R-9.9, R-9.10 finally | `a01_throw_and_catch.cres`, `l01_finally.cres`, `l09_finally_exception_suppresses.cres`, `l27_exception_caught_inside_finally.cres` | `n05_return_in_finally.cres`, `n06_throw_in_finally.cres`, `n07_break_from_finally.cres`, `n33_throw_in_try_inside_finally.cres` |
+| R-9.10 `throw` im Lambda einer Kette und daneben (30.12.2026) | Laufzeit `l55_throw_in_chain_lambda_in_finally.cres` | `n36_throw_in_loop_over_chain_in_finally.cres` bis `n38_throw_in_finally_in_chain_lambda.cres` |
 | R-9.10 `continue` aus `finally` (24.12.2026) | – | `n34_continue_from_finally.cres` |
 | R-9.11, R-9.12 Unwinding | `l02_unwinding.cres`, `l06_exception_from_destructor.cres`, `l30_destructor_catches_while_unwinding.cres` | – |
 | R-9.11 fertige Werte vor ihrer Übergabe (24.12.2026) | Laufzeit `l37_aborted_call_releases_arguments.cres` bis `l45_argument_of_call_that_does_not_start.cres`, `l46_failed_release_in_tuple_assignment.cres`, `l47_aborted_nested_tuple_target.cres`, `l48_argument_of_constructor_that_does_not_start.cres` bis `l50_temporaries_of_aborted_tuple_target.cres`; Kapitel 5: `l197_call_locks_end_before_values.cres`; Kapitel 7: `l48_copy_failure_releases_parts.cres`, `l57_copy_body_throws.cres`, `l59_copy_failure_in_vector_of_tuples.cres`; Kapitel 15: `l49_aborted_call_releases_handle`; Kapitel 16: `l91_aborted_call_closes_channel.cres` | – |

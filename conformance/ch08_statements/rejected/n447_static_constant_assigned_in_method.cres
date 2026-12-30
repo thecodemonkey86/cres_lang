@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.18
+// Aussage: R-8.18/d
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (Zuweisung an eine statische Konstante in einer mut-Methode).
+class K {
+public:
+    static const i32 Y = 7;
+    i32 n = 0;
+
+    void set() mut {
+        n = Y;
+        Y = n; // FEHLER
+    }
+}
+
+i32 main(string[] args) {
+    K k = new K();
+    k.set();
+    return 0;
+}

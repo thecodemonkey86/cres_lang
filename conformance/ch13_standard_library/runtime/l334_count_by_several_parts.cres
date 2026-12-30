@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.112, R-13.116
+// Erwartet: Ausgabe "enumerate 2 1\nzip 1 2\nunpack 2 1\nflat 3 3\nfilter 1\nempty 0"; Exit-Code 0
+// countBy geht bei jeder Zahl von Teilen: Das Lambda hat einen Parameter je Teil.
+using cres.collections.Map;
+
+class Show {
+public:
+    static string two<K : Hashable & Equatable<K>>(Map<K, i64> m, K a, K b) {
+        return (m.get(a) ?? 0).toString() + " " + (m.get(b) ?? 0).toString();
+    }
+}
+
+i32 main(string[] args) {
+    i32[] v = [1, 2, 3];
+    i32[] w = [4, 5, 7];
+    Map<bool, i64> a = v.seq().enumerate().countBy((i64 i, i32 q) => i % 2 == 0);
+    print("enumerate " + Show::two(a, true, false));
+    Map<bool, i64> b = v.seq().zip(w.seq()).countBy((i32 x, i32 y) => y - x == 4);
+    print("zip " + Show::two(b, true, false));
+    (i32, string)[] pairs = [(5, "a"), (7, "b"), (5, "c")];
+    Map<i32, i64> c = pairs.seq().unpack().countBy((i32 n, string s) => n);
+    print("unpack " + Show::two(c, 5, 7));
+    Map<i64, i64> d = v.seq().flatMap((i32 q) => w.seq().enumerate()).countBy((i64 i, i32 x) => i);
+    print("flat " + d.length().toString() + " " + d.at(0).toString());
+    Map<i64, i64> e = v.seq().enumerate().filter((i64 i, i32 q) => q == 3).countBy((i64 i, i32 q) => i);
+    print("filter " + e.at(2).toString());
+    i32[] none = [];
+    print("empty " + none.seq().enumerate().countBy((i64 i, i32 q) => q).length().toString());
+    return 0;
+}

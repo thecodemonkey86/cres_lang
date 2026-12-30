@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 9 – muss abgelehnt werden.
+// Regel: R-9.10
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (der Rumpf von for ist kein Lambda).
+i32 main(string[] args) {
+    i32[] v = [1, 2];
+    try {
+        print("x");
+    } finally {
+        for (i32 a : v.seq().flatMap((i32 q) => v.seq().map((i32 r) => { return q + r; }))) {
+            throw new Exception("n"); // FEHLER
+        }
+    }
+    return 0;
+}

@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 8 – muss abgelehnt werden.
+// Regel: R-8.25
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (continue braucht eine Schleife, ein switch genügt nicht).
+i32 main(string[] args) {
+    switch (args.length) {
+        case 0:
+            continue; // FEHLER
+        default:
+            print("b");
+    }
+    return 0;
+}

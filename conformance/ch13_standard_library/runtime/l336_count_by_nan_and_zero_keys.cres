@@ -1,0 +1,46 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.9, R-13.17
+// Erwartet: Ausgabe "false\n1 3\n1 3\n2 2 1\nchain 1 3\ngroups 1"; Exit-Code 0
+// Schlüssel sind gleich wie in einer Map: Alle NaN sind ein Schlüssel, obwohl equals sie unterscheidet.
+using cres.core.Iterable;
+using cres.collections.Map;
+
+class Bag {
+    import Iterable<f64, i64>;
+public:
+    f64[] items;
+    constructor(own f64[] items) { this.items = items; }
+    i64 begin() { return 0; }
+    bool done(i64 c) { return c >= items.length; }
+    i64 next(i64 c) { return c + 1; }
+    ref f64 at(i64 c) { return items[c]; }
+}
+
+class Show {
+public:
+    static string three(Map<f64, i64> m, f64 a, f64 b) {
+        return m.length().toString() + " " + (m.get(a) ?? 0).toString() + " " + (m.get(b) ?? 0).toString();
+    }
+}
+
+class Same {
+public:
+    static bool of<T : Equatable<T>>(T a, T b) { return a.equals(b); }
+}
+
+i32 main(string[] args) {
+    f64 nan = 0.0 / 0.0;
+    Bag b = new Bag([nan, nan, -nan]);
+    print(Same::of(nan, nan).toString());
+    Map<f64, i64> one = b.countBy((f64 q) => q);
+    print(one.length().toString() + " " + one.at(nan).toString());
+    Map<(f64, i32), i64> pair = b.countBy((f64 q) => (q, 1));
+    print(pair.length().toString() + " " + pair.at((nan, 1)).toString());
+    Map<f64, i64> mixed = (new Bag([1.5, nan, 1.5])).countBy((f64 q) => q);
+    print(Show::three(mixed, 1.5, nan));
+    f64[] v = [nan, nan, nan];
+    Map<f64, i64> chain = v.seq().countBy((f64 q) => q);
+    print("chain " + chain.length().toString() + " " + chain.at(nan).toString());
+    print("groups " + v.seq().groupBy((f64 q) => q).length().toString());
+    return 0;
+}

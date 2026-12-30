@@ -1,0 +1,14 @@
+// Konformitätstest Kapitel 9 – muss abgelehnt werden.
+// Regel: R-9.10
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein finally-Block im Lambda).
+i32 main(string[] args) {
+    i32[] v = [1, 2];
+    v.seq().forEach((i32 a) => {
+        try {
+            print(a.toString());
+        } finally {
+            throw new Exception("n"); // FEHLER
+        }
+    });
+    return 0;
+}

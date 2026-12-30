@@ -1,0 +1,26 @@
+// Konformitätstest Kapitel 16 – muss abgelehnt werden.
+// Regel: R-7.26, R-16.7
+// Aussage: R-16.7/h
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (ein Tupel mit einem Objekt ist nicht kopierbar).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+class Holder {
+public:
+    shared (Box, i32)? pair;
+}
+
+i32 main(string[] args) {
+    Holder x = new Holder();
+    Check::test(x); // FEHLER
+    return 0;
+}

@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 13 – muss abgelehnt werden.
+// Regel: R-13.116
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (hinter flatMap hat das Element zwei Teile wie die innere Kette).
+i32 main(string[] args) {
+    i32[] v = [1, 2];
+    i32[] w = [4, 5];
+    v.seq().flatMap((i32 q) => w.seq().enumerate()).forEach((i32 x) => { print(x.toString()); }); // FEHLER
+    return 0;
+}

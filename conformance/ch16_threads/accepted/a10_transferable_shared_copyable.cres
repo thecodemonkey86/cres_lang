@@ -1,0 +1,56 @@
+// Konformitätstest Kapitel 16 – muss übersetzt werden.
+// Regel: R-16.7, R-16.10, R-4.52
+// Aussage: R-16.7/h
+// Erwartet: fehlerfrei (shared vor einem kopierbaren Typ ändert nichts).
+using cres.sync.Transferable;
+
+class Check {
+public:
+    static void test<T : Transferable>(T v) { }
+}
+
+class Box {
+public:
+    i32 n = 0;
+}
+
+enum Color { Red, Green }
+
+class Cell<T> {
+public:
+    shared T? value;
+}
+
+class Values {
+public:
+    shared i32 a = 1;
+    shared string b = "b";
+    shared (i32, string) c = (1, "c");
+    shared i64[] d = [1, 2];
+    shared Color? e;
+}
+
+class Failure : Exception {
+public:
+    shared i32 code = 3;
+
+    constructor() : base("failure") { }
+}
+
+class Pair<T : Copyable & Transferable> {
+public:
+    shared T? value;
+
+    void check() {
+        Check::test(value);
+    }
+}
+
+i32 main(string[] args) {
+    Check::test(new Values());
+    Check::test(new Cell<i32>());
+    Check::test(new Cell<(i32, string)>());
+    Check::test(new Failure());
+    (new Pair<i32>()).check();
+    return 0;
+}

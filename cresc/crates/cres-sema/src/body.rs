@@ -122,6 +122,8 @@ struct Jump {
     is_loop: bool,
     breaks: Vec<Flow>,
     continues: Vec<Flow>,
+    /// Variablen, deren Verengung ein eingesetztes Lambda in der Schleife aufhebt (`block`)
+    clears: BTreeSet<LocalId>,
 }
 
 /// Ein `try` mit `finally`, dessen Rumpf oder `catch` gerade geprüft wird: die Stände der Sprünge, die es
@@ -151,6 +153,16 @@ struct Link {
     args: usize,
     /// ein Argument mit `mut`
     mutable: bool,
+}
+
+/// Rumpf eines eingesetzten Lambdas einer Kette (`region`, R-13.110)
+struct InlineBody {
+    /// Variablen unter dieser Nummer erfasst es nur (R-10.7)
+    first: LocalId,
+    /// finally-Blöcke um die Kette: Der Rumpf gehört nicht zu ihnen (R-9.10)
+    in_finally: usize,
+    /// erfasste Variablen, deren Verengung er aufhebt (R-6.13), wie `Frame::clears`
+    clears: BTreeSet<LocalId>,
 }
 
 /// Ein Methodenrumpf oder ein Lambda-Rumpf.
@@ -267,6 +279,8 @@ pub struct Checker<'p> {
     ctor_stage: CtorStage,
     /// Der nächste `invoke` ruft den Basiskonstruktor: `this` ist erst nach den Argumenten geliehen.
     base_invoke: bool,
+    /// Der Initialisierer einer statischen Konstante wird geprüft: `++` und `--` darin meldet R-7.3.
+    const_init: bool,
     /// Ein Argument von `: base(…)` benutzt `this` und ist schon gemeldet.
     base_uses_this: bool,
     /// das Feld, das die laufende Zuweisung setzt: sein Zugriff im Ziel liest nicht
@@ -326,9 +340,8 @@ pub struct Checker<'p> {
     sync_recv: Option<LocalId>,
     /// das nächste Array-Literal ist der Puffer einer Kette (`$seqv`, R-4.51)
     chain_buffer: bool,
-    /// je eingesetztem Lambda einer Kette, in dem die Prüfung steht: Variablen unter dieser Nummer
-    /// erfasst es nur (R-10.7)
-    inlined: Vec<LocalId>,
+    /// je eingesetztem Lambda einer Kette, in dem die Prüfung steht
+    inlined: Vec<InlineBody>,
     /// Merker, den die Anweisung vor dem nächsten `break` gesetzt hat (`leave_chain`)
     chain_flag: Option<LocalId>,
     /// Stände an `break` aus `for` über eine Kette, bis zum Ende ihres Blocks
@@ -429,6 +442,7 @@ impl<'p> Checker<'p> {
             ctor_exits: Vec::new(),
             ctor_stage: CtorStage::Free,
             base_invoke: false,
+            const_init: false,
             base_uses_this: false,
             ctor_target: None,
             ctor_field_recv: false,
@@ -784,9 +798,11 @@ impl<'p> Checker<'p> {
             self.ctor_stage = CtorStage::Init(at);
         }
         self.frames.push(Frame::new(None, false));
+        self.const_init = self.ctx.is_static;
         let t = self.expr(e, Some(ty));
         self.require(&t, ty, e.span, Some(e));
         self.consume(e, &t, ty, "R-5.3", &[]);
+        self.const_init = false;
         self.frames.pop();
         if self.ctx.is_static {
             // R-7.3, R-12.8: der Wert steht zur Übersetzungszeit fest; kein Code läuft vor main
@@ -1582,12 +1598,21 @@ impl<'p> Checker<'p> {
         if let Some(id) = var.filter(|_| Self::nullable(want) && !self.flow.dead) {
             self.flow.unnarrow(id, "R-6.11");
             // R-6.13: auch außerhalb eines Lambdas und in der Bedingung, in der `e` steht
-            for f in self.capturing_frames(id) {
-                self.frames[f].clears.insert(id);
-            }
+            self.clears_outside(id);
             self.note_loss();
         }
         true
+    }
+
+    /// Vermerkt an jedem Lambda, das die Variable `id` erfasst, auch an einem eingesetzten, dass sein
+    /// Rumpf ihre Verengung aufhebt (R-6.13).
+    fn clears_outside(&mut self, id: LocalId) {
+        for f in self.capturing_frames(id) {
+            self.frames[f].clears.insert(id);
+        }
+        for b in self.inlined.iter_mut().filter(|b| id < b.first) {
+            b.clears.insert(id);
+        }
     }
 
     /// Schreibrecht (Kapitel 5, Abschnitt 3.2): Die Wurzel des Orts hält keinen lesenden Borrow.
@@ -1918,9 +1943,7 @@ impl<'p> Checker<'p> {
             self.flow.unnarrow(id, "R-6.11");
             self.note_loss();
             // R-6.13: Die Zuweisung in einem Lambda hebt die Verengung auch außerhalb auf.
-            for f in self.capturing_frames(id) {
-                self.frames[f].clears.insert(id);
-            }
+            self.clears_outside(id);
         } else {
             self.flow.nonnull.insert(id);
             self.flow.lost.remove(&id);
@@ -2078,7 +2101,7 @@ impl<'p> Checker<'p> {
     fn captured_move(&mut self, id: LocalId, span: Span, also: Vec<&'static str>) -> bool {
         // Das Lambda einer Stufe erfasst auch dann nur, wenn sein Rumpf in der Schleife steht
         // (R-13.110); die Hilfsvariablen der Kette gehören ihr selbst.
-        let inlined = self.inlined.last().is_some_and(|first| id < *first) && self.local_by_id(id).is_some_and(|l| !l.name.starts_with('$'));
+        let inlined = self.inlined.last().is_some_and(|b| id < b.first) && self.local_by_id(id).is_some_and(|l| !l.name.starts_with('$'));
         if self.capturing_frames(id).is_empty() && !inlined {
             return false;
         }
@@ -2150,8 +2173,12 @@ impl<'p> Checker<'p> {
             // endgültigen verdoppelte jede innere Schleife die Arbeit.
             let spec = self.begin_spec();
             self.flow = head.clone();
-            let (back, exit) = self.loop_pass(&once);
-            let next = head.join(&back, "R-6.9", "R-5.16");
+            let (back, exit, clears) = self.loop_pass(&once);
+            let mut start = head.clone();
+            for id in clears {
+                start.unnarrow(id, "R-6.13");
+            }
+            let next = start.join(&back, "R-6.9", "R-5.16");
             if next.same(&head) || next.same_below(&head, limit) {
                 self.keep_spec();
                 self.flow = exit;
@@ -2162,8 +2189,8 @@ impl<'p> Checker<'p> {
         }
     }
 
-    fn loop_pass(&mut self, once: &impl Fn(&mut Self) -> (Flow, Flow)) -> (Flow, Flow) {
-        self.frame().jumps.push(Jump { is_loop: true, breaks: Vec::new(), continues: Vec::new() });
+    fn loop_pass(&mut self, once: &impl Fn(&mut Self) -> (Flow, Flow)) -> (Flow, Flow, BTreeSet<LocalId>) {
+        self.frame().jumps.push(Jump { is_loop: true, breaks: Vec::new(), continues: Vec::new(), clears: BTreeSet::new() });
         let (mut back, mut exit) = once(self);
         let j = self.frame().jumps.pop().unwrap();
         for c in &j.continues {
@@ -2172,7 +2199,7 @@ impl<'p> Checker<'p> {
         for b in &j.breaks {
             exit = exit.join(b, "R-6.9", "R-5.16");
         }
-        (back, exit)
+        (back, exit, j.clears)
     }
 
     /// Stände an `continue` mit dem aktuellen vereinigen (vor dem Update einer for-Schleife).
@@ -2293,9 +2320,14 @@ impl<'p> Checker<'p> {
         // Ein Ende in Zeile 0 stammt aus der Umschreibung einer Kette (`region`): 1 der Rumpf eines
         // eingesetzten Lambdas, 2 darin der Rumpf einer Schleife von flatMap, der nicht mehr dazugehört
         let kind = if b.end.line == 0 { b.end.col } else { 0 };
+        let in_finally = self.frame().in_finally;
         let outside = if kind == 2 { self.inlined.pop() } else { None };
+        if let Some(around) = &outside {
+            self.frame().in_finally = around.in_finally;
+        }
         if kind == 1 {
-            self.inlined.push(self.next_id);
+            self.inlined.push(InlineBody { first: self.next_id, in_finally, clears: BTreeSet::new() });
+            self.frame().in_finally = 0;
         }
         self.push_scope();
         let c = self.stmts(&b.stmts);
@@ -2303,10 +2335,22 @@ impl<'p> Checker<'p> {
             self.join_chain_exits();
         }
         self.pop_scope();
-        if kind == 1 {
-            self.inlined.pop();
+        if let Some(done) = if kind == 1 { self.inlined.pop() } else { None } {
+            // R-6.13: Was der Rumpf aufhebt, ist hinter dem Lambda nicht mehr verengt und auch an seinem
+            // Anfang nicht: Die Schleife um ihn beginnt jeden Durchlauf ohne diese Verengungen, selbst wenn
+            // er nie normal endet
+            if let Some(j) = self.frame().jumps.iter_mut().rfind(|j| j.is_loop) {
+                j.clears.extend(&done.clears);
+            }
+            if !self.flow.dead && !done.clears.is_empty() {
+                for id in done.clears {
+                    self.flow.unnarrow(id, "R-6.13");
+                }
+                self.note_loss();
+            }
         }
         self.inlined.extend(outside);
+        self.frame().in_finally = in_finally;
         c
     }
 
@@ -3614,6 +3658,9 @@ impl<'p> Checker<'p> {
                 if let Some(pl) = self.place_of(e) {
                     self.writable(&pl, e.span, "R-5.13", false);
                     self.access(&pl, true, e.span);
+                } else if !t.is_error() && !self.const_init {
+                    // eine statische Konstante ohne Klasse davor (Y im Rumpf) hat keinen Ort
+                    self.err(e.span, "R-8.18", format!("{} is part of a static constant", expr_text(e)));
                 }
                 t
             }
@@ -3654,7 +3701,9 @@ impl<'p> Checker<'p> {
             }
             E::Paren(x) => self.lvalue(x),
             _ => {
-                self.err(e.span, "R-8.19", "Invalid assignment target");
+                if !self.const_init {
+                    self.err(e.span, "R-8.19", "Invalid assignment target");
+                }
                 Ty::Error
             }
         }
@@ -3774,7 +3823,7 @@ impl<'p> Checker<'p> {
                 }
             }
             self.frame().switches += 1;
-            self.frame().jumps.push(Jump { is_loop: false, breaks: Vec::new(), continues: Vec::new() });
+            self.frame().jumps.push(Jump { is_loop: false, breaks: Vec::new(), continues: Vec::new(), clears: BTreeSet::new() });
             let mut completes = self.stmts(&c.body);
             let j = self.frame().jumps.pop().unwrap();
             // ein break verlässt den switch nur, wo es erreichbar ist (R-8.27)
@@ -5932,7 +5981,7 @@ impl<'p> Checker<'p> {
                 continue;
             }
             if self.errors_in(&a.expr, None) == 0 {
-                any |= matches!(s, ArgShape::Ty(Ty::Error));
+                any |= matches!(s, ArgShape::Ty(t) if crate::defs::has_error(t));
                 continue;
             }
             self.expr(&a.expr, None);
@@ -5954,6 +6003,8 @@ impl<'p> Checker<'p> {
                 Some(q) if is_float(q) && crate::ty::float_fits(text, q) => 1,
                 Some(q) if is_integer(q) && int_fits(*v, q) => u8::from(q != default_int(*v)),
                 _ if pt.is_error() => 0,
+                // R-4.22, R-7.17: für ein Mixin zählt das Literal mit seinem Standardtyp
+                None if int_fits(*v, default_int(*v)) && self.assignable(&Ty::Prim(default_int(*v)), &pt) => 2,
                 _ => return None,
             },
             // ein Literal, das kein endliches f32 ist, passt nicht zu f32 (R-4.7)
@@ -5962,6 +6013,7 @@ impl<'p> Checker<'p> {
                 Some(P::F32) if text.is_empty() || crate::ty::float_fits(text, P::F32) => 1,
                 Some(P::F32) => return None,
                 _ if pt.is_error() => 0,
+                None if self.assignable(&Ty::Prim(P::F64), &pt) => 2,
                 _ => return None,
             },
             ArgShape::Lambda(ps, ret) => match &pt {
@@ -7581,6 +7633,7 @@ fn runs_code(e: &ast::Expr) -> Option<Span> {
     let sub = |x: &ast::Expr| runs_code(x);
     match &e.kind {
         E::Call { .. } | E::New { .. } | E::Lambda { .. } | E::PostInc(_) | E::PostDec(_) => Some(e.span),
+        E::Unary { op: ast::UnaryOp::PreInc | ast::UnaryOp::PreDec, .. } => Some(e.span),
         E::Literal(_) | E::Name(_) | E::This | E::Base | E::Static(_) => None,
         E::Paren(x) | E::Copy(x) | E::Cast { expr: x, .. } | E::Unary { expr: x, .. } | E::As { expr: x, .. } => sub(x),
         E::Member { object, .. } => sub(object),

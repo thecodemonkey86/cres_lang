@@ -163,7 +163,7 @@ Ein Index außerhalb des Bereichs ist ein Programmfehler (`IndexError`, R-9.2). 
 - `C` das Mixin `D` importiert (`import D;`), oder
 - es ein `E` gibt mit `C <: E` und `E <: D`.
 
-Ein Wert vom Typ `C` darf überall stehen, wo `D` verlangt wird; das gilt mit derselben Besitzform (Kapitel 5, Abschnitt 4.4). Wird dabei ein `own`-Objekt übergeben, wird es verschoben. Primitive Typen und `string` sind keine Untertypen; ihre Werte werden aber in `Equatable<T>`, `Comparable<T>` und `Hashable` umgewandelt, soweit sie das Mixin von selbst erfüllen (Kapitel 13, R-13.8).
+Ein Wert vom Typ `C` darf überall stehen, wo `D` verlangt wird; das gilt mit derselben Besitzform (Kapitel 5, Abschnitt 4.4). Wird dabei ein `own`-Objekt übergeben, wird es verschoben. Primitive Typen und `string` sind keine Untertypen; ihre Werte werden aber in `Equatable<T>`, `Comparable<T>` und `Hashable` umgewandelt, soweit sie das Mixin von selbst erfüllen (Kapitel 13, R-13.8). Ein Zahlliteral zählt dabei mit seinem Standardtyp (R-4.7): `Equatable<i32> e = 1;` ist erlaubt, `Equatable<i64> e = 1;` ein Fehler (präzisiert am 30.12.2026).
 
 **R-4.23 (Downcast, V-4.6).** `e as C` prüft zur Laufzeit, ob das Objekt, das `e` bezeichnet, den Typ `C` hat (oder einen Untertyp davon). Zum Typ gehören seine Typargumente (R-4.43): `b as Box<string>` ist `null`, wenn `b` eine `Box<i64>` bezeichnet.
 - `C` ist ein Klassen- oder Mixin-Typ ohne `?` und echter Untertyp des statischen Typs von `e`; sonst ist der Ausdruck ein Fehler. Vor `C` steht keine Besitzform, auch nicht `own`: Die Form des Ergebnisses folgt aus `e` (`own` entschieden am 23.12.2026).
@@ -265,6 +265,7 @@ Die Testprogramme liegen in `conformance/ch04_types/`. Die Syntax prüft `cres-g
 | R-4.2, R-4.8, R-4.23 `own` vor kopierbaren Typen, in `cast` und hinter `as` (24.12.2026) | Laufzeit `l68_own_where_a_value_is_owned.cres` | `n126_own_after_as.cres`, `n127_own_in_cast.cres` |
 | R-4.6, R-4.7 Umwandlung, Literale | `a02_conversions.cres`; Laufzeit `l56_borrow_of_wider_type.cres` | `n05_i64_to_f64.cres`, `n06_literal_out_of_range.cres` |
 | R-4.7 Ganzzahlliterale ohne Kontext und über `i64` (24.12.2026) | Laufzeit `l64_long_integer_literals.cres` | `n114_literal_without_context_above_i64.cres` bis `n117_long_literal_in_integer_context.cres` |
+| R-4.7 Vorzeichen des Exponenten (30.12.2026) | Laufzeit `l78_exponent_sign_optional.cres` | – |
 | R-4.7 Gleitkommaliteral neben einer Ganzzahl (24.12.2026) | – | `n130_float_literal_beside_integer.cres` |
 | R-4.12, R-4.17 gemeinsamer Typ, Vergleich mit NaN | `a02_conversions.cres`; Laufzeit `l55_nan_compared_with_other_types.cres` | `n07_no_common_type.cres` |
 | R-4.12, R-4.13 `i32` und `ui32` mit `f32` (24.12.2026) | Laufzeit `l53_int_with_f32_uses_f64.cres` | – |

@@ -1,6 +1,7 @@
 // Standardbibliothek: cres.encoding (Kapitel 13, R-13.58 bis R-13.60, R-13.143, R-13.144)
 // Base64 nach RFC 4648, Hex, UTF-16 und die Zeichensätze, reiner Cres-Quelltext (V-13.10). Die
-// Decoder sind streng: nur was der passende Encoder erzeugt, wird angenommen (V-13.51, V-13.52).
+// Decoder sind streng (V-13.51): Angenommen wird, was der passende Encoder erzeugt, dazu nur große
+// Hex-Ziffern und bei decodeUrl die Auffüllung mit = (V-13.52).
 package cres.encoding;
 
 using cres.core.FormatException;

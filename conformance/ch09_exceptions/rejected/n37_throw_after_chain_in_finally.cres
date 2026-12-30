@@ -1,0 +1,15 @@
+// Konformitätstest Kapitel 9 – muss abgelehnt werden.
+// Regel: R-9.10
+// Erwartet: genau ein Fehler, in der mit FEHLER markierten Zeile (hinter dem Lambda gehört die Anweisung wieder zu finally).
+i32 main(string[] args) {
+    i32[] v = [1, 2];
+    try {
+        print("x");
+    } finally {
+        v.seq().forEach((i32 a) => { print(a.toString()); });
+        if (v.length == 2) {
+            throw new Exception("n"); // FEHLER
+        }
+    }
+    return 0;
+}
