@@ -156,7 +156,7 @@ The test programs are in `conformance/ch09_exceptions/`. `cres-grammar/tools/run
 | R-9.11, R-9.12 unwinding | `l02_unwinding.cres`, `l06_exception_from_destructor.cres`, `l30_destructor_catches_while_unwinding.cres` | – |
 | R-9.11 finished values before they are handed over (24.12.2026) | runtime `l37_aborted_call_releases_arguments.cres` to `l45_argument_of_call_that_does_not_start.cres`, `l46_failed_release_in_tuple_assignment.cres`, `l47_aborted_nested_tuple_target.cres`, `l48_argument_of_constructor_that_does_not_start.cres` to `l50_temporaries_of_aborted_tuple_target.cres`; Chapter 5: `l197_call_locks_end_before_values.cres`; Chapter 7: `l48_copy_failure_releases_parts.cres`, `l57_copy_body_throws.cres`, `l59_copy_failure_in_vector_of_tuples.cres`; Chapter 15: `l49_aborted_call_releases_handle`; Chapter 16: `l91_aborted_call_closes_channel.cres` | – |
 | R-9.11 variables and locks together (24.12.2026) | Chapter 5, runtime `l192_block_ends_in_reverse_order.cres` to `l196_lock_ends_before_older_variable.cres` | – |
-| R-9.13 constructors | `l03_constructor_throws.cres`, `l36_failed_destructor_of_unfinished_object.cres` | – |
+| R-9.13 constructors | `l03_constructor_throws.cres`, `l36_failed_destructor_of_unfinished_object.cres`, `l54_constructor_fails_at_every_step.cres` | – |
 | R-9.2, R-9.14 program errors | `l04_uncatchable_program_error.cres`, `l07_exception_leaves_finally_after_program_error.cres`, `l08_second_program_error_during_cleanup.cres` | – |
 | R-9.14 message for a second program error (24.12.2026) | runtime `l29_text_of_second_program_error.cres` | – |
 | R-9.15, R-9.16 uncaught exception, stack trace | `l05_stacktrace.cres`, `l12_describe_throws.cres` | – |

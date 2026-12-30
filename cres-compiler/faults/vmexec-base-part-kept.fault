@@ -1,0 +1,15 @@
+id: vmexec-base-part-kept
+runtime: cresi
+fix: 2026-12-30
+found: mutant of M67 part 3
+tests: ch09_exceptions/runtime/l17_constructor_throws_on_every_level
+shows: output
+tool: forms
+cause: A constructor that failed after its base constructor did not run the destructors of the finished base part (R-9.13).
+
+--- cres-compiler/interp/src/compiler/interp/VmExec.cres
+<<<<
+        bool baseDone = fn.baseDone >= 0 && it.ri[fb + fn.baseDone] != 0;
+====
+        bool baseDone = false;
+>>>>

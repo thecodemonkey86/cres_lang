@@ -1,0 +1,18 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.26, R-7.3
+// Erwartet: Ausgabe "9 6 18 5 7 18 cell 6 true false false false cell 5 true false false false\n0.25 -0.25 -0.25 1 cell 5 false true false false\n40 2 1.5 41 43 3.5 3.5 count 3 0.5 false false true false cell 5 true false false false count 3 0.5 false false false true cell 5 false true false false\n10 6 20 5 7 20 cell 6 true false false false cell 5 true false false false\n1.25 -1.25 -1.25 1 cell 5 false true false false\n40 2 1.5 41 43 3.5 3.5 count 3 0.5 false false true false cell 5 true false false false count 3 0.5 false false false true cell 5 false true false false\n11 6 22 5 7 22 cell 6 true false false false cell 5 true false false false\n2.25 -2.25 -2.25 1 cell 5 false true false false\n40 2 1.5 41 43 3.5 3.5 count 3 0.5 false false true false cell 5 true false false false count 3 0.5 false false false true cell 5 false true false false"; Exit-Code 0
+// Klassen mit Typargument und Zahlenfeldern: Felder vom Typ T von außen schreiben, neue Objekte und Vektoren
+// aus einer Methode, die T vom Objekt nimmt, Prüfung des Typs zur Laufzeit; der Konstruktor legt nur ab oder rechnet.
+class Base { public: virtual string name() { return "base"; } }
+class Cell<T : Copyable> : Base { public: T x; i64 k = 5; constructor(T x) { this.x = x; } Cell<T> again() { return new Cell<T>(x); } T[] many() { T[] v = [x]; v.push(x); return v; } override string name() { return $"cell {k}"; } }
+class Count<T : Copyable> : Base { public: i64 n = 0; T x; f64 f = 0.5; constructor(T x) { this.x = x; for (i64 i = 0; i < 3; i++) { n += i; } } Count<T> again() { return new Count<T>(x); } Cell<T> cell() { return new Cell<T>(x); } override string name() { return $"count {n} {f}"; } }
+class U { public:
+    static string kind(Base b) { return $"{b.name()} {(b as Cell<i64>) != null} {(b as Cell<f64>) != null} {(b as Count<i64>) != null} {(b as Count<f64>) != null}"; }
+    static void cell(i64 r) { Cell<i64> c = new Cell<i64>(r); c.x = c.x + 9; c.k++; Cell<i64> d = c.again(); d.x *= 2; i64[] v = d.many(); v[0] = 7; print($"{c.x} {c.k} {d.x} {d.k} {v[0]} {v[1]} {U::kind(c)} {U::kind(d)}"); }
+    static void real(f64 r) { Cell<f64> c = new Cell<f64>(r); c.x = c.x + 0.25; Cell<f64> d = c.again(); d.x = -d.x; f64[] v = d.many(); v.push(1.0); print($"{c.x} {d.x} {v[1]} {v[2]} {U::kind(d)}"); }
+    static void count(i64 r) { Count<i64> c = new Count<i64>(r); c.x = 40; c.n--; c.f = c.f * 3.0; Count<i64> d = c.again(); d.x++; Cell<i64> e = d.cell(); e.x += 2; Count<f64> g = new Count<f64>(2.5); g.x = 3.5; Cell<f64> h = g.cell(); print($"{c.x} {c.n} {c.f} {d.x} {e.x} {g.x} {h.x} {U::kind(d)} {U::kind(e)} {U::kind(g)} {U::kind(h)}"); }
+}
+i32 main(string[] args) {
+    for (i64 r = 0; r < 3; r++) { U::cell(r); U::real(cast<f64>(r)); U::count(r); }
+    return 0;
+}

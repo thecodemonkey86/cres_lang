@@ -1,0 +1,34 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17, R-13.18, R-9.13
+// Erwartet: Ausgabe "~13\n~L13\nhash 13\n~L7\nequals 7\n~L13\nhash 13\n4\n~L13\nhash 13\n~L7\nequals 7\n~L7\n~L1\n~7\n~L7\n~5\n~L5\n~4\n~L4\n~2\n~L2\n~13\n~L13\nhash 13\n~L7\nequals 7\n~L13\nhash 13\n4\n~L13\nhash 13\n~L7\nequals 7\n~L7\n~L1\n~7\n~L7\n~5\n~L5\n~4\n~L4\n~2\n~L2\n~13\n~L13\nhash 13\n~L7\nequals 7\n~L13\nhash 13\n4\n~L13\nhash 13\n~L7\nequals 7\n~L7\n~L1\n~7\n~L7\n~5\n~L5\n~4\n~L4\n~2\n~L2"; Exit-Code 0
+// Scheitert hash oder equals, bleibt die Map, wie sie war, und Schlüssel und Wert des Aufrufs werden freigegeben.
+using cres.collections.Map;
+using cres.collections.Set;
+class Item { public: i64 n; constructor(i64 n) { this.n = n; } destructor() { print($"~{n}"); } }
+class Loud { import Hashable; import Equatable<Loud>; public: i64 v; constructor(i64 v) { this.v = v; }
+    nodiscard i64 hash() { if (v == 13) { throw new Exception("hash 13"); } return v % 2; }
+    nodiscard bool equals(Loud o) { if (v == 7) { throw new Exception("equals 7"); } return v == o.v; }
+    destructor() { print($"~L{v}"); } }
+class Run { public:
+    static void fails() {
+        for (i64 r = 0; r < 3; r++) {
+            i64[] v = [1];
+            Map<Loud, Item> m = new Map<Loud, Item>();
+            m.put(new Loud(2), new Item(2)); m.put(new Loud(4), new Item(4)); m.put(new Loud(5), new Item(5));
+            try { m.put(new Loud(13), new Item(13)); } catch (Exception e) { print(e.message); }
+            try { m.put(new Loud(7), new Item(7)); } catch (Exception e) { print(e.message); }
+            try { print((m.get(new Loud(7)) == null).toString()); } catch (Exception e) { print(e.message); }
+            try { discard m.remove(new Loud(13)); } catch (Exception e) { print(e.message); }
+            print($"{m.length()}");
+            Set<Loud> s = new Set<Loud>();
+            s.add(new Loud(1));
+            try { s.add(new Loud(13)); } catch (Exception e) { print(e.message); }
+            try { s.add(new Loud(7)); } catch (Exception e) { print(e.message); }
+            try { print(s.contains(new Loud(7)).toString()); } catch (Exception e) { print(e.message); }
+        }
+    }
+}
+i32 main(string[] args) {
+    Run::fails();
+    return 0;
+}

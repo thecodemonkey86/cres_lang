@@ -23,7 +23,7 @@ import random
 import re
 import sys
 
-USING = {"Map": "cres.collections.Map", "Set": "cres.collections.Set", "SortedSet": "cres.collections.SortedSet",
+USING = {"Map": "cres.collections.Map", "Set": "cres.collections.Set", "Entry": "cres.collections.Entry", "SortedSet": "cres.collections.SortedSet",
          "SortedMap": "cres.collections.SortedMap", "Deque": "cres.collections.Deque",
          "PriorityQueue": "cres.collections.PriorityQueue", "Vectors": "cres.collections.Vectors"}
 
@@ -778,6 +778,20 @@ public:
         if (x <= n) { s = s + "le "; }
         return s;
     }
+}""",
+    # Objekte derselben Klasse mit verschiedenen Typargumenten (bytert-plain-new-type-arguments)
+    "Sb": """class SbAny {
+public:
+    virtual i64 kind() { return 0; }
+}
+
+class SbOf<T : Copyable> : SbAny {
+public:
+    T v;
+    constructor(T v) { this.v = v; }
+    override i64 kind() { return 1; }
+    bool has(SbAny o) { ref SbOf<T>? b = o as SbOf<T>; return b != null; }
+    SbOf<T> next(T x) { return new SbOf<T>(x); }
 }""",
     # der Verweis, den eine Anweisung hält (both-held-reference-ends-early)
     "Hd": """class Held {
@@ -1853,6 +1867,259 @@ public:
                                           f"new CtB({self.txt()}).k.toString()", f"new CtB({n}).k.toString()", f"new CtG<string>({self.txt()}, 3).s")))
         return out
 
+    def blk_stored(self):
+        """Constructors that only store parameters and constants (M67): in any order, twice into the same field,
+        references that are only lent, a base class, type arguments. cresi learns them the first time and runs
+        them without a frame from then on, hence the loop."""
+        n = self.fresh("n")
+        if self.chance(0.25):
+            self.need("Sb")
+            v = [self.fresh("sb") for _ in range(self.r(2, 4))]
+            made = [self.pick((f"SbOf<i64>", str(self.r(1, 9))), ("SbOf<string>", self.txt()), ("SbOf<shared Nt>", 'new Nt("sb")'), ("SbOf<i64>", "8")) for _ in v]
+            body = [f"{t} {x} = new {t}({a});" for x, (t, a) in zip(v, made)]
+            if self.chance(0.5):
+                t, a = made[0]
+                v.append(self.fresh("sb"))
+                body.append(f"{t} {v[-1]} = {v[0]}.next({a});")
+            body.append(self.out(" + ".join(f"{x}.has({y}).toString()" for x in v for y in v if x != y)))
+            return [f"for (i64 {n} = 0; {n} < 3; {n}++) {{", *self.indent(body), "}"]
+        c = self.fresh("St")
+        fields, params, args, stores, before, after, shows = [], [], [], [], [], [], []
+        for k in range(self.r(1, 4)):
+            if self.chance(0.2):
+                fields.append(f"Nt f{k};")
+                params.append((f"own Nt p{k}", f"p{k}"))
+                args.append(f'new Nt("own{k}")')
+                stores.append([f"f{k} = p{k};"])
+                shows.append(f"{{x}}.f{k}.n")
+                continue
+            t, value, _, show = self.ty()
+            how = self.r(0, 9)
+            if how < 2:
+                fields.append(f"{t} f{k} = {value};")
+            else:
+                fields.append(f"{t} f{k};")
+            if how < 1:
+                pass
+            elif how < 3:
+                stores.append([f"f{k} = {self.TYPES[t][0](self)};"])
+            else:
+                lent = how > 7
+                params.append((f"{'mut ' if lent else ''}{t} p{k}", f"{'mut ' if lent else ''}p{k}"))
+                if lent or self.chance(0.3):
+                    x = self.fresh("x")
+                    before.append(f"{t} {x} = {value};")
+                    after.append(show(x))
+                    args.append(f"{'mut ' if lent else ''}{x}")
+                else:
+                    args.append(value)
+                stores.append([f"f{k} = p{k};"])
+                if self.chance(0.4):
+                    stores[-1].insert(self.r(0, 1), f"f{k} = {self.TYPES[t][0](self)};")
+            shows.append(show(f"{{x}}.f{k}"))
+        self.rng.shuffle(stores)
+        stores = [s for f in stores for s in f]
+        end = [f'    destructor() {{ print("~{c}"); }}'] if self.chance(0.4) else []
+        head = ", ".join(p for p, _ in params)
+        self.decls.append("\n".join([f"class {c} {{", "public:", *self.indent(fields), f"    constructor({head}) {{ {' '.join(stores)} }}", *end, "}"]))
+        use = c
+        if self.chance(0.5):
+            use = self.fresh("Su")
+            bad = self.chance(0.5)
+            body = ["g = q;"] + (['if (q == 2) { throw new Exception("stored"); }'] if bad else []) + ([self.pick("g = 7;", 'print("body");')] if self.chance(0.4) else [])
+            end = [f'    destructor() {{ print("~{use}"); }}'] if self.chance(0.4) else []
+            sub = self.chance(0.3)
+            self.decls.append("\n".join([f"class {use} : {c} {{", "public:", "    i64 g;", *(['    Nt sub = new Nt("sub");'] if sub else []),
+                                         f"    constructor({', '.join([p for p, _ in params] + ['i64 q'])}) : base({', '.join(a for _, a in params)}) {{ {' '.join(body)} }}", *end, "}"]))
+            args.append(n)
+            shows.append("{x}.g.toString()")
+        x = self.fresh("st")
+        make = [f"{use} {x} = new {use}({', '.join(args)});", self.out(' + " " + '.join(s.replace("{x}", x) for s in shows))]
+        if use != c and bad:
+            make = ["try {", *self.indent(make), "} catch (Exception e) {", "    " + self.out("e.message"), "}"]
+        return [f"for (i64 {n} = 0; {n} < 3; {n}++) {{", *self.indent(before + make + [self.out(s) for s in after]), "}"]
+
+    def blk_numbers(self):
+        """Numbers without boxes (M67): cresi keeps fields and elements of a number type apart from other values. Vectors
+        of T? that hold only numbers for now and then get null; objects with more fields than the mask has bits; static
+        constants, whose literals stand in the code; numbers written into a range, which count from its start."""
+        n, how = self.fresh("n"), self.r(0, 3)
+        num = lambda t: self.TYPES[t][0](self)
+        if how == 0:
+            self.need("Map", "Vectors")
+            t, v, m, s, x = self.pick("i64", "f64", "ui8", "bool", "char"), self.fresh("v"), self.fresh("m"), self.fresh("s"), self.fresh("x")
+            size = self.r(1, 4)
+            if self.chance(0.3):
+                size = 2
+                body = [f"{t}?[] {v} = [{num(t)}, null, {num(t)}];", f"Vectors::retain(mut {v}, ({t}? x) => x != null);"]
+            else:
+                body = [f"Map<i64, {t}?> {m} = new Map<i64, {t}?>();", *[f"{m}.put({k}, {num(t)});" for k in range(size)], f"{t}?[] {v} = {m}.values();"]
+            if self.chance(0.4):
+                body, v = body + [f"{t}?[] {v}_c = copy({v});"], f"{v}_c"
+            for _ in range(self.r(1, 4)):
+                k = self.r(0, size - 1)
+                what = self.pick("push", "push", "set", "insert", "replace", "number", "swap")
+                body.append({"push": f"{v}.push(null);", "set": f"{v}[{k}] = null;", "insert": f"{v}.insert({k}, null);", "replace": f"discard replace(mut {v}[{k}], null);",
+                             "number": f"{v}.push({num(t)});", "swap": f"{v}.swap({k}, 0);"}[what])
+                size += what in ("push", "insert", "number")
+            body += [f'string {s} = "";', f'for ({t}? {x} : {v}) {{ {s} += {x} == null ? "null " : {x}.toString() + " "; }}', self.out(s)]
+        elif how == 1:
+            c, o, d = self.fresh("Nf"), self.fresh("o"), self.fresh("d")
+            many = self.pick(self.r(2, 6), self.r(58, 70))
+            fields = [(self.pick("i64", "i64", "f64", "ui8", "string" if self.chance(0.3) else "i32"), f"n{k}") for k in range(many)]
+            self.decls.append("\n".join([f"class {c} {{", "public:", *[f"    {t} {f} = {num(t)};" for t, f in fields],
+                                         f"    copy({c} o) {{ {' '.join(f'{f} = o.{f};' for _, f in fields)} }}", "    constructor() { }", "}"]))
+            body = [f"{c} {o} = new {c}();"]
+            near = fields[:2] + fields[-4:] + ([fields[61]] if many > 61 else [])
+            for t, f in [self.pick(*near) for _ in range(self.r(2, 5))]:
+                body.append(f"{o}.{f} = {num(t)};" if self.chance(0.5) else self.pick(*self.TYPES[t][1]).replace("q", f"{o}.{f}"))
+            body += [f"{c} {d} = copy({o});", f"{d}.{near[-1][1]} = {num(near[-1][0])};"]
+            body += [self.out(' + " " + '.join(f"{y}.{f}.toString()" if t != "string" else f"{y}.{f}" for t, f in dict.fromkeys(near))) for y in (o, d)]
+        elif how == 2:
+            c, v = self.fresh("Rw"), self.fresh("v")
+            t = self.pick("i64", "i32", "ui8", "f64", "f32", "bool", "char", "string")
+            self.decls.append("\n".join([f"class {c} {{", "public:", f"    static void set(mut Slice<{t}> s, i64 i, {t} x) {{ s[i] = x; }}",
+                                         f"    static void fill(mut Slice<{t}> s, {t} x) {{ for (i64 i = 0; i < s.length; i++) {{ s[i] = x; }} }}",
+                                         f"    static void last(mut Slice<{t}> s, {t} x) {{ set(mut s[s.length - 1..s.length], 0, x); }}", "}"]))
+            size = self.r(3, 6)
+            body = [f"{t}[] {v} = [{', '.join(num(t) for _ in range(size))}];"]
+            for _ in range(self.r(1, 3)):
+                a = self.r(0, size - 2)
+                b = self.r(a + 1, size)
+                i = self.r(0, b - a - 1)
+                body.append(self.pick(f"{c}::set(mut {v}[{a}..{b}], {i}, {num(t)});", f"{c}::fill(mut {v}[{a}..{b}], {num(t)});", f"{c}::last(mut {v}[{a}..{b}], {num(t)});",
+                                      f"{v}[{a}..{b}][{i}] = {num(t)};"))
+            body.append(self.out(' + " " + '.join(f"{v}[{k}]" + ("" if t == "string" else ".toString()") for k in range(size))))
+        else:
+            c = self.fresh("Sc")
+            consts = []
+            for k in range(self.r(2, 5)):
+                t = self.pick("i64", "i32", "ui8", "f64", "f32", "bool", "char", "i64?")
+                minus = "-" if t in ("i64", "i32", "f64", "f32", "i64?") and self.chance(0.5) else ""
+                consts.append((t, f"C{k}", "null" if t == "i64?" and self.chance(0.3) else minus + (num(t) if t != "i64?" else str(self.r(1, 9)))))
+            first = next((x for x in consts if x[0] == "i64"), None)
+            if first:
+                consts.append(("i64", "SUM", f"{first[1]} * 2 + 1"))
+            show = lambda t, e: f"Fm::so({e})" if t == "i64?" else f"{e}.toString()"
+            inner = ' + " " + '.join(show(t, f) for t, f, _ in consts)
+            self.need("Fm")
+            self.decls.append("\n".join([f"class {c} {{", "public:", *[f"    static const {t} {f} = {v};" for t, f, v in consts], f"    static string all() {{ return {inner}; }}", "}"]))
+            body = [self.out(f"{c}::all()"), self.out(' + " " + '.join(show(t, f"{c}::{f}") for t, f, _ in consts))]
+            if first:
+                x = self.fresh("x")
+                body += [f"i64 {x} = {c}::{first[1]};", f"{x} += {n};", self.out(f"({x} * {c}::{first[1]}).toString()")]
+        return [f"for (i64 {n} = 0; {n} < 3; {n}++) {{", *self.indent(body), "}"]
+
+    def blk_builtin(self):
+        """Built-in methods in a loop (M67): cresi learns the call of a Map, a Set or a StringBuilder the first time;
+        a vector or a text gets an instruction of its own. Receivers behind ?., gaps in a Map, another class at the
+        same place, a result bool that is a value."""
+        n, j, s = self.fresh("n"), self.fresh("j"), self.fresh("s")
+        kind = self.pick("map", "map", "set", "vector", "vector", "text")
+        maybe = self.chance(0.35)
+        q, no = ("?.", lambda x: f" ?? {x}") if maybe else (".", lambda x: "")
+        yes = lambda e: f"({e}{no('false')}).toString()"
+        num = lambda e: f"({e}{no('-1')}).toString()"
+        rounds = self.r(3, 5)
+        body = [f'string {s} = "";']
+        if kind in ("map", "set"):
+            self.need("Map", "Set", "Entry")
+            m = self.pick(self.r(3, 40), self.r(3, 40), 200)
+            K, key = self.pick(("i64", lambda i: f"({i}) % {m} * {self.step}"), ("i64", lambda i: f"({i}) % {m} * {self.step}"),
+                               ("string", lambda i: f'"k" + (({i}) % {m}).toString()'), ("f64", lambda i: f"cast<f64>(({i}) % {m}) / 2.0"),
+                               ("i32", lambda i: f"cast<i32>(({i}) % {m})"), ("(i64, string)", lambda i: f'(({i}) % {m}, "x")'), ("bool", lambda i: f"({i}) % 2 == 0"))
+            self.step = self.pick(1, 7, 4096, 65536)
+            a = self.fresh("m")
+            V = self.pick("i64", "string", "(i64, string)", "shared Nt") if kind == "map" else ""
+            T = f"Map<{K}, {V}>" if kind == "map" else f"Set<{K}>"
+            made = f"new {T}()"
+            if self.chance(0.25):
+                sub = self.fresh("Bm")
+                self.decls.append(f"class {sub} : {T} {{\npublic:\n    constructor() {{ }}\n}}")
+                made = f"new {sub}()"
+            body.append(f"{T}{'?' if maybe else ''} {a} = " + (f"{n} == 1 ? null : {made};" if maybe else f"{made};"))
+            step = self.pick(1, 3, 5)
+            i = f"{j} * {step} + {n}"
+            inner = [f"{a}{q}put({key(i)}, {self.TYPES[V][0](self)});" if kind == "map" else f"{a}{q}add({key(i)});"]
+            window = m == 200 and self.chance(0.7)
+            if window:
+                # nur die letzten Schlüssel bleiben: viele Lücken bei wenigen Einträgen
+                inner.append(f"{'discard ' if kind == 'map' else ''}{a}{q}remove({key(f'({j} - {self.r(1, 6)}) * {step} + {n}')});")
+                inner.append(f"{s} += {yes(f'{a}{q}contains({key(i)})')};")
+            for _ in range(self.r(1, 4)):
+                k = key(f"{j} * {self.pick(1, 2, 7)} + {self.r(0, 9)}")
+                w = self.r(0, 4)
+                if w == 0:
+                    inner.append(f"if ({j} % {self.r(2, 5)} == 0) {{ {'discard ' if kind == 'map' else ''}{a}{q}remove({k}); }}")
+                elif w == 1:
+                    inner.append(f"{s} += {yes(f'{a}{q}contains({k})')};")
+                elif w == 2:
+                    inner.append(f"{s} += {num(f'{a}{q}length()')};")
+                elif kind == "map":
+                    inner.append(f"{s} += {a}{q}get({k}) == null ? \"-\" : \"+\";")
+            body += [f"for (i64 {j} = 0; {j} < {90 if window else self.pick(6, 20, 90)}; {j}++) {{", *self.indent(inner), "}"]
+            e = self.fresh("e")
+            if maybe:
+                body.append(f"if ({a} != null) {{ for ({f'Entry<{K}, {V}>' if kind == 'map' else K} {e} : {a}) {{ {s} += \".\"; }} }}")
+            else:
+                show = self.TYPES[V][2].replace("{x}", f"{e}.value") if kind == "map" else ""
+                shown = {"i64": "{x}.toString()", "string": "{x}", "f64": "{x}.toString()", "i32": "{x}.toString()", "bool": "{x}.toString()", "(i64, string)": "{x}.0.toString()"}[K]
+                body.append(f"for ({f'Entry<{K}, {V}>' if kind == 'map' else K} {e} : {a}) {{ {s} += {shown.replace('{x}', e + '.key' if kind == 'map' else e)}{f' + {show}' if show else ''} + \" \"; }}")
+        elif kind == "vector":
+            T, _, _, show = self.ty("i64", "i32", "ui8", "f64", "bool", "char", "string", "(i64, string)", "shared Nt")
+            value = lambda: self.TYPES[T][0](self)
+            a = self.fresh("v")
+            v0 = f"[{', '.join(value() for _ in range(self.r(3, 5)))}]"
+            body.append(f"{T}[]{'?' if maybe else ''} {a} = " + (f"{n} == 1 ? null : {v0};" if maybe else f"{v0};"))
+            inner = []
+            for _ in range(self.r(3, 6)):
+                w = self.r(0, 9)
+                if w == 0:
+                    inner.append(f"{a}{q}push({value()});")
+                elif w == 1:
+                    inner += [f"{a}{q}insert({self.pick('0', '1', j)}, {value()});"]
+                elif w == 2:
+                    inner.append(f"{a}{q}swap({self.pick('0', '1')}, {self.pick('0', '2')});")
+                elif w == 3:
+                    x = self.fresh("x")
+                    get = f"{a}{q}{self.pick('pop()', 'remove(0)', 'remove(1)')}"
+                    inner += [f"{T}{'?' if maybe else ''} {x} = {get};", f"{a}{q}push({value()});"]
+                    inner.append(f"{s} += {x} == null ? \"-\" : \"+\";" if maybe else f"{s} += {show(x)};")
+                elif w == 4:
+                    inner.append(f"{s} += {yes(f'{a}{q}isEmpty()')};")
+                elif w == 5:
+                    inner.append(f"{s} += {yes(f'{a}{q}contains({value()})')};")
+                elif w == 6:
+                    inner.append(f"{s} += ({a}{q}indexOf({value()}) ?? -1).toString();")
+                elif w <= 8:
+                    inner.append(f"{s} += {num(f'{a}{q}length')};")
+                else:
+                    inner.append(f"{s} += {a}{q}{self.pick('first', 'last')}() == null ? \"-\" : \"+\";")
+            body += [f"for (i64 {j} = 0; {j} < 3; {j}++) {{", *self.indent(inner), "}"]
+            body.append(f"{s} += {num(f'{a}{q}length')};")
+        else:
+            a = self.fresh("t")
+            v0 = f'{self.txt()} + "{self.pick("ab", "é😀", "  ", "Zz")}"'
+            body.append(f"string{'?' if maybe else ''} {a} = " + (f"{n} == 1 ? null : {v0};" if maybe else f"{v0};"))
+            part = lambda: self.pick('"a"', '"b"', '""', '"é"', '"Zz"')
+            for _ in range(self.r(3, 6)):
+                w = self.r(0, 5)
+                if w == 0:
+                    ask = self.pick("startsWith", "endsWith", "contains")
+                    body.append(f"{s} += {yes(f'{a}{q}{ask}({part()})')};")
+                elif w == 1:
+                    body.append(f"{s} += {yes(f'{a}{q}isEmpty()')};")
+                elif w == 2:
+                    body.append(f"{s} += {a}{q}{self.pick('toUpper()', 'toLower()', 'trim()', 'substring(0, 2)', 'substring(1, 3)', 'toString()')}" + (' ?? "-";' if maybe else ";"))
+                elif w == 3:
+                    body.append(f"{s} += ({a}{q}indexOf({part()}) ?? -1).toString();")
+                elif w == 4:
+                    body.append(f"{s} += {num(f'{a}{q}length')};")
+                else:
+                    c = self.pick("isLetter", "isUpper", "isLower", "isDigit", "isWhitespace")
+                    body.append(f"{s} += {self.txt()}[0].{c}().toString() + ({n} - 2).abs().toString() + (cast<f64>({n}) / 2.0).min(0.75).toString();")
+        return [f"for (i64 {n} = 0; {n} < {rounds}; {n}++) {{", *self.indent(body + [self.out(s)]), "}"]
+
     def blk_owner_tuple(self):
         """ref mut to a tuple with an object: each object has one owner at every statement (R-5.17)."""
         x, w = self.fresh("x"), self.fresh("w")
@@ -2492,7 +2759,7 @@ public:
             return out + [self.out('"before"'), f"({v}w[{at}], {v}[0]) = ({rhs}, 1);", self.out('"after"')]
         return out + [self.out('"before"'), f"{target} {op} {rhs};", self.out('"after"')]
 
-    BLOCKS = ["generic_mut", "generic_mut", "as_temporary", "builtin_search", "case_binding", "case_binding", "compound_chain", "field_function", "held_receiver",
+    BLOCKS = ["numbers", "numbers", "stored", "stored", "builtin", "builtin", "generic_mut", "generic_mut", "as_temporary", "builtin_search", "case_binding", "case_binding", "compound_chain", "field_function", "held_receiver",
               "held_receiver", "borrowed_result", "borrowed_result", "null_at_borrow", "for_update", "shared_key", "tuple_target",
               "shared_part", "shared_part", "loop_type", "nan", "ref_wider", "bits", "condition_effect", "text_compound", "tuple_mut", "literals", "captured_ref",
               "base_lambda", "compare", "int_f32", "ctor_line", "owner_tuple", "deep_tuple", "long", "tuple_write", "shared_tuple", "copy_tuple", "temporaries",

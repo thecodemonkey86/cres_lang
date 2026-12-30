@@ -1,0 +1,31 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16, R-4.35, V-7
+// Erwartet: Ausgabe "s0 0 s0 z0\n~s0\nz0 1\n~z0\n-\n~first\np0 p0 p0 3 p0 p0\nq0\n~q0\n~p0\n-\no0 w0 text\n2 l02\n2 4\n~k1\n~k2\n~l01\n~l02\n~w0\n~o0\n-\n~t0\nafter names\n~uu0\nafter sizes\n~m1\nafter kept\nt0 3 m2\n~m2\ns1 1 s1 z1\n~s1\nz1 2\n~z1\n-\n~first\np1 p1 p1 3 p1 p1\nq1\n~q1\n~p1\n-\no1 w1 text\n2 l12\n2 4\n~k1\n~k2\n~l11\n~l12\n~w1\n~o1\n-\n~t1\nafter names\n~uu1\nafter sizes\n~m1\nafter kept\nt1 3 m2\n~m2"; Exit-Code 0
+// Ein Tupel oder ein Vektorliteral mit Objekten hält sie selbst: Es überlebt die Variable, aus der sie kamen, an jeder
+// Stelle, an die es gelegt wird.
+using cres.collections.Map;
+class Nt { public: string n; constructor(string n) { this.n = n; } destructor() { print($"~{n}"); } }
+class Box { public: (shared Nt, i64) t = (new Nt("first"), 0); shared Nt[] v = []; }
+class Run { public:
+    static (shared Nt, i64) made(shared Nt s, i64 i) { return (s, i); }
+    static own Nt[] list(string n) { return [new Nt(n + "1"), new Nt(n + "2")]; }
+    static void locals(i64 r) {
+        shared Nt s = new Nt($"s{r}"); (shared Nt, i64) t = (s, r); shared Nt[] v = [s, s];
+        s = new Nt($"z{r}"); print($"{t.0.n} {t.1} {v[1].n} {s.n}"); v.clear(); t = (s, r + 1); print($"{t.0.n} {t.1}");
+    }
+    static void places(i64 r) {
+        Box b = new Box(); shared Nt s = new Nt($"p{r}"); b.t = (s, r); b.v = [s]; Map<i64, (shared Nt, i64)> m = new Map<i64, (shared Nt, i64)>();
+        m.put(1, (s, r)); (shared Nt, i64)[] all = [(s, 1)]; all.push((s, 2)); all.push(Run::made(s, 3)); s = new Nt($"q{r}");
+        print($"{b.t.0.n} {b.v[0].n} {m.get(1)?.0?.n ?? "-"} {all.length} {all[1].0.n} {all[2].0.n}"); all[0] = (s, 9); print(all[0].0.n);
+    }
+    static void temporaries(i64 r) {
+        string[] names = []; i64[] sizes = []; shared Nt[] kept = [];
+        names.push(new Nt($"t{r}").n); print("after names"); sizes.push(new Nt($"uu{r}").n.length); print("after sizes");
+        kept.push(Run::list("m").pop()); print("after kept"); print($"{names[0]} {sizes[0]} {kept[0].n}");
+    }
+    static void owned(i64 r) {
+        (Nt, string) t = (new Nt($"o{r}"), "text"); (Nt, string) u = (new Nt($"w{r}"), t.1); print($"{t.0.n} {u.0.n} {u.1}");
+        Nt[] v = Run::list($"l{r}"); print($"{v.length} {v[1].n}"); (Nt[], i64) k = (Run::list("k"), 4); print($"{k.0.length} {k.1}");
+    }
+}
+i32 main(string[] args) { for (i64 r = 0; r < 2; r++) { Run::locals(r); print("-"); Run::places(r); print("-"); Run::owned(r); print("-"); Run::temporaries(r); } return 0; }

@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-4.19, R-9.14
+// Erwartet: Ausgabe "97\n195\n164"; Exit-Code 2; Fehlerausgabe enthält "IndexError: Index 3 is outside 0..3"
+// byteAt(s.byteLength) liegt schon außerhalb; ein Umlaut hat zwei Bytes.
+i32 main(string[] args) {
+    string s = $"a{"ä"}";
+    for (i64 i = 0; i < 4; i++) { print(cast<ui8>(s.byteAt(i)).toString()); }
+    return 0;
+}

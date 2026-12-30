@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16, R-9.14
+// Erwartet: Ausgabe "2 n0\n3 n1\n4 n2"; Exit-Code 2; Fehlerausgabe enthält "IndexError: Index 5 is outside 0..5"
+// insert(v.length, x) hängt an, eine Stelle weiter ist ein Fehler.
+i32 main(string[] args) {
+    string[] v = ["a"];
+    for (i64 i = 0; i < 4; i++) { i64 at = v.length + i / 3; v.insert(at, $"n{i}"); print($"{v.length} {v[v.length - 1]}"); }
+    return 0;
+}

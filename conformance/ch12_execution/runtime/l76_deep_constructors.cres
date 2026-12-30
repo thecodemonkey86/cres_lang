@@ -1,0 +1,59 @@
+// Konformitätstest Kapitel 12 – Laufzeit.
+// Regel: R-12.10, R-9.13
+// Erwartet: Ausgabe "4001 4000\nstop at 5000"; Exit-Code 0
+// Konstruktoren, die einander aufrufen, zählen wie andere Aufrufe: Eine Kette aus 4 000 Objekten entsteht,
+// deren Konstruktor, Basiskonstruktor und Anfangswert je einen Aufruf kosten.
+class Base {
+public:
+    i64 depth;
+
+    constructor(i64 depth) {
+        this.depth = depth;
+        if (depth < 0) {
+            throw new Exception("below");
+        }
+    }
+}
+
+class Link : Base {
+public:
+    own Link? next;
+
+    constructor(i64 n) : base(n) {
+        next = n == 0 ? null : new Link(n - 1);
+    }
+
+    i64 links() {
+        ref Link? n = next;
+        return n == null ? 1 : 1 + n.links();
+    }
+}
+
+class Tail {
+public:
+    i64 n;
+    own Tail? next;
+
+    constructor(i64 n, i64 stop) {
+        this.n = n;
+        if (n == stop) {
+            throw new Exception("stop at " + n.toString());
+        }
+        next = new Tail(n + 1, stop);
+    }
+
+    destructor() {
+        print("never");
+    }
+}
+
+i32 main(string[] args) {
+    Link l = new Link(4000);
+    print(l.links().toString() + " " + l.depth.toString());
+    try {
+        Tail t = new Tail(0, 5000);
+    } catch (Exception e) {
+        print(e.message);
+    }
+    return 0;
+}

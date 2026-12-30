@@ -1,0 +1,9 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.13, R-9.14
+// Erwartet: Ausgabe "c\nbc\nabc"; Exit-Code 2; Fehlerausgabe enthält "IndexError: Range -1..3 is outside 0..4"
+// Ein Beginn vor dem Text ist ein Fehler, auch wenn dieselbe Stelle vorher gültig war.
+i32 main(string[] args) {
+    string s = $"abc{"é"}";
+    for (i64 i = 2; i > -3; i--) { print(s.substring(i, 3)); }
+    return 0;
+}

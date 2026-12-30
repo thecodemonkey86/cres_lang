@@ -31,7 +31,8 @@ longer be put back, the entry stays as a record and does not count).
     python -X utf8 cres-compiler/faults.py --list
     python -X utf8 cres-compiler/faults.py --check [--only REGEX]
         put each fault back, build, and run the tests of its fix: they must fail (otherwise the
-        entry does not count, because the fault is not really back)
+        entry does not count, because the fault is not really back); in cresi, where they run with
+        checking, a plain run that deviates from cresc counts as well
     python -X utf8 cres-compiler/faults.py --steps [--only REGEX]
         M66: put each fault back and translate the tests of its fix with CRES_STEPS: does the
         comparison of the generated code with the steps of the front end show the fault? The
@@ -361,6 +362,16 @@ def check(f, d):
         code, out, _ = run([os.path.join(HERE, "build", "crescc" + EXE), "test"] + mode + [td], env, 900)
         if code != 0:
             return False, f"{msg}, but not all pass without the fault either: {out[-300:]}"
+    elif f["runtime"] in ("cresi", "both"):
+        # crescc test --interp checks every access, and cresi takes its short ways (M67) only without that:
+        # once more as a plain run against cresc
+        def plain(where):
+            exe = os.path.join(where, "crescc" + EXE)
+            return run([sys.executable, "-X", "utf8", os.path.join(HERE, "compare_c.py"), "--interp", "--exe", exe] + f["tests"], env, 900)[0]
+        if plain(d) == 1:
+            if plain(os.path.join(HERE, "build")) != 0:
+                return False, f"{msg}; a plain run deviates, but without the fault as well"
+            return True, f"{msg}, but a plain run deviates (compare_c.py --interp)"
     return failed > 0, msg
 
 

@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.11, R-4.14
+// Erwartet (debug): Ausgabe "5\n5\n32767\n32767"; Exit-Code 2; Fehlerausgabe enthält "OverflowError"
+// Erwartet (release): Ausgabe "5\n5\n32767\n32767\n-32768"; Exit-Code 0
+// Der Betrag des kleinsten Werts passt nicht in i16: im Debugmodus ein Fehler, im Releasemodus bleibt der Wert.
+i32 main(string[] args) {
+    i16[] v = [5, -5, i16::MAX, i16::MIN + 1, i16::MIN];
+    for (i64 i = 0; i < v.length; i++) { print(v[i].abs().toString()); }
+    return 0;
+}

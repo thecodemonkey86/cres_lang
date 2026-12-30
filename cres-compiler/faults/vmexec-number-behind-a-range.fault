@@ -1,0 +1,18 @@
+id: vmexec-number-behind-a-range
+runtime: cresi
+fix: 2026-12-30
+found: comparison of cresi with cresc while building M67 part 2
+tests: ch04_types/runtime/l46_shared_tuple_result_range_target, ch05_ownership/runtime/l263_places_of_numbers, ch05_ownership/runtime/l09_write_through_results
+shows: output
+tool: forms
+cause: The short way that writes a number into a vector took a range (mut v[1..3]) for the vector itself; the number went to the place counted from the start of the vector.
+note: The conformance run of cresi checks every access and does not take the short ways; compare_c.py --interp does.
+
+--- cres-compiler/interp/src/compiler/interp/VmExec.cres
+<<<<
+                                if (rov.k == Tag::OBJ) {
+                                    o = rov.o;
+                                }
+====
+                                o = rov.o;
+>>>>

@@ -1,0 +1,54 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.11, R-13.7, R-13.8, R-13.12, R-13.13, R-13.14
+// Erwartet: Ausgabe "-1 -1 1 0 1\nfalse true true true\n0 97 1 true\n1.5 8 5 0 3\n0 -1 1 0 1\ntrue true true true\n1 97 1 true\n1.5 8 5 0 3\n1 -1 1 0 1\nfalse true true true\n2 97 1 true\n1.5 8 5 0 3\nGrüße 😀|8|true|true|true|😀|ß|Grüße 😀 an aLLe|GRÜSSE 😀 AN ALLE|a|false|true\ntrue G true true true false 71 ß\n5 -5 3 7 2.5 -2.5 1 200 4000000000 18446744073709551615 18446744073709551615 1 100 3\ntrue false true true NaN NaN -0 0 0\n123 2147483647 -9 true true true 31 999999999999999999 9223372036854775807 true\n10 a😀-121.5z\n\n0 true\nq\n5 2 2\nx;y;\nrüße 😀 |8|true|true|true|😀|ß|Grüße 😀 an aLLe|GRÜSSE 😀 AN ALLE|a|false|true\ntrue R true true false true 114 ß\n6 -6 3 7 2.5 -2.5 1 200 4000000000 18446744073709551615 18446744073709551615 1 100 3\ntrue false true true NaN NaN -0 0 0\n123 2147483647 -9 true true true 31 999999999999999999 9223372036854775807 true\n10 a😀-121.5z\n\n0 true\nq\n5 2 2\nx;y;\nüße 😀 a|8|true|true|true|😀|ß|Grüße 😀 an aLLe|GRÜSSE 😀 AN ALLE|a|false|true\ntrue Ü true true false true 195 ß\n7 -7 3 7 2.5 -2.5 1 200 4000000000 18446744073709551615 18446744073709551615 1 100 3\ntrue false true true NaN NaN -0 0 0\n123 2147483647 -9 true true true 31 999999999999999999 9223372036854775807 true\n10 a😀-121.5z\n\n0 true\nq\n5 2 2\nx;y;"; Exit-Code 0
+// Eingebaute Methoden an Zahlen, Zeichen und Texten: kleine Typen, ui64, NaN und -0.0, Zeichen aus mehreren Bytes;
+// compareTo, equals und hash an Werten eines Typparameters; Klassen, die von Map und StringBuilder ableiten.
+using cres.collections.Map;
+using cres.collections.Entry;
+using cres.text.StringBuilder;
+using cres.math.Math;
+class Names { import Comparable<Names>; public: string s; constructor(string s) { this.s = s; }
+    nodiscard i32 compareTo(Names o) { return s.length < o.s.length ? -1 : (s.length > o.s.length ? 1 : 0); }
+    nodiscard bool equals(Names o) { return s == o.s; } }
+// eigene Klassen über den eingebauten
+class Counter : Map<string, i64> { public: constructor() { } void hit(string k) mut { put(k, (get(k) ?? 0) + 1); }
+    i64 total() { i64 t = 0; for (Entry<string, i64> e : this) { t += e.value; } return t + length(); } }
+class Log : StringBuilder { public: constructor() { } void line(string s) mut { append(s); append(";"); } }
+class G { public:
+    static i64 best<T : Comparable<T>>(T a, T b) { return cast<i64>(a.compareTo(b)); }
+    static bool same<T : Equatable<T>>(T a, T b) { return a.equals(b); }
+    static i64 code<T : Hashable>(T a) { return a.hash(); }
+    static T last<T : Copyable>(own T[] v) { T[] w = v; return w.pop(); }
+}
+class Run { public:
+    static void kinds() {
+        for (i64 r = 0; r < 3; r++) {
+            print($"{G::best(r, 1)} {G::best("a", "b")} {G::best(1.5, 0.5)} {G::best('x', 'x')} {G::best(new Names("aa"), new Names("b"))}");
+            print($"{G::same(r, 1)} {G::same("a", "a")} {G::same(0.0, -0.0)} {G::same((1, "a"), (1, "a"))}");
+            print($"{G::code(r)} {G::code('a')} {G::code(true)} {G::code("q") == G::code("q")}");
+            print($"{Math::sqrt(2.25)} {Math::pow(2.0, 3.0)} {Math::hypot(3.0, 4.0)} {Math::atan2(0.0, 1.0)} {Math::log10(1000.0)}");
+        }
+    }
+    static void texts() {
+        string u = "Grüße 😀 an alle";
+        for (i64 r = 0; r < 3; r++) {
+            print($"{u.substring(r, 7 + r)}|{u.indexOf("an") ?? -1}|{u.startsWith("Gr")}|{u.endsWith("e")}|{u.contains("😀")}|{u[6]}|{u[3]}|{u.replace("l", "L")}|{u.toUpper()}|{" a ".trim()}|{u.isEmpty()}|{"".isEmpty()}");
+            print($"{u[r].isLetter()} {u[r].toUpper()} {'7'.isDigit()} {' '.isWhitespace()} {u[r].isUpper()} {u[r].isLower()} {u.byteAt(r).toString()} {'ß'.toString()}");
+            i64 n = -5 - r; i32 k = -7; f64 f = -2.5; ui8 b = 200; ui32 w = 4000000000; ui64 g = 18446744073709551615; i8 t = -100;
+            print($"{n.abs()} {n.min(3)} {n.max(3)} {k.abs()} {f.abs()} {f.min(1.0)} {f.max(1.0)} {b.toString()} {w.toString()} {g.toString()} {g.max(1)} {g.min(1)} {t.abs()} {b.min(3)}");
+            f64 nan = 0.0 / 0.0;
+            print($"{nan.isNaN()} {f.isNaN()} {(1.0 / 0.0).isInfinite()} {f.isFinite()} {nan.min(1.0)} {f.max(nan)} {(-0.0).min(0.0)} {(0.0).max(-0.0)} {(-0.0).abs()}");
+            print($"{i64::parse("123")} {i32::parse("2147483647")} {i64::parse("-9")} {i64::tryParse("12x") == null} {i32::tryParse("2147483648") == null} {i64::tryParse("") == null} {i64::parse("0x1F")} {i64::parse("999999999999999999")} {i64::parse("9223372036854775807")} {i64::tryParse("+5") == null}");
+            StringBuilder s = new StringBuilder();
+            s.append("a"); s.appendChar('😀'); s.appendInt(-12); s.appendFloat(1.5); s.appendLine("z"); print($"{s.length()} {s.toString()}");
+            s.clear(); print($"{s.length()} {s.isEmpty()}"); s.append("q"); print(s.toString());
+            Counter c = new Counter(); c.hit("a"); c.hit("b"); c.hit("a"); print($"{c.total()} {c.length()} {c.get("a") ?? 0}");
+            Log l = new Log(); l.line("x"); l.line("y"); print(l.toString());
+        }
+    }
+}
+i32 main(string[] args) {
+    Run::kinds();
+    Run::texts();
+    return 0;
+}

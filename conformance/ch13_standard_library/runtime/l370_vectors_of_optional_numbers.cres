@@ -1,0 +1,25 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16, R-13.27, R-6.2
+// Erwartet: Ausgabe "4: 0 10 20 - | 3: 0 - 20 | 4: 0 - 10 20\n20 3: 0 10 - | 3: - 10 20 | 6: 0 10 0 - 20 0\n3: - 2 2 3: 1 2 2\n3: 0 10 20 3: 20 5 0 6 20\n3: 3 - 3\ntrue true 0.5\n4: 0 10 20 - | 3: 0 - 20 | 4: 0 - 10 20\n20 3: 0 10 - | 3: - 10 20 | 6: 0 10 0 - 20 0\n3: - 2 2 3: 1 2 2\n3: 0 10 20 3: 20 5 0 6 20\n3: 3 - 3\ntrue true 0.5\n4: 0 10 20 - | 3: 0 - 20 | 4: 0 - 10 20\n20 3: 0 10 - | 3: - 10 20 | 6: 0 10 0 - 20 0\n3: - 2 2 3: 1 2 2\n3: 0 10 20 3: 20 5 0 6 20\n3: 3 - 3\ntrue true 0.5"; Exit-Code 0
+// Vektoren mit T?, die gerade nur Zahlen enthalten: aus values, retain, reverse, Slice und Kopie; danach
+// kommt null hinein, durch push, Zuweisung, insert, Austausch, addAll und ein mut-Argument.
+using cres.collections.Map;
+using cres.collections.Vectors;
+class U { public:
+    static void drop(mut i64? x) { x = null; }
+    static i64?[] full(i64 n) { Map<i64, i64?> m = new Map<i64, i64?>(); for (i64 i = 0; i < n; i++) { m.put(i, i * 10); } return m.values(); }
+    static string show(i64?[] v) { string t = $"{v.length}:"; for (i64? x : v) { t += x == null ? " -" : $" {x}"; } return t; }
+}
+class Run { public:
+    static void all() {
+        i64?[] a = U::full(3); a.push(null); i64?[] b = U::full(3); b[1] = null; i64?[] c = U::full(3); c.insert(1, null); print($"{U::show(a)} | {U::show(b)} | {U::show(c)}");
+        i64?[] d = U::full(3); i64? old = replace(mut d[2], null); i64?[] e = U::full(3); U::drop(mut e[0]); i64?[] f = U::full(2); f.addAll(b); f.addAll(a[0..1]); print($"{old ?? -1} {U::show(d)} | {U::show(e)} | {U::show(f)}");
+        i64?[] g = [1, null, 2, 2]; Vectors::retain(mut g, (i64? x) => x != null); i64?[] h = copy(g); g.push(null); Vectors::reverse(mut g); Vectors::retain(mut g, (i64? x) => (x ?? 9) != 1); print($"{U::show(g)} {U::show(h)}");
+        i64?[] k = U::full(3); i64?[] l = copy(k); l.swap(0, 2); l[1] = 5; l.push(6); i64? m = l.pop(); print($"{U::show(k)} {U::show(l)} {m ?? -1} {k.last() ?? -1}");
+        for (mut i64? x : mut k) { x = (x ?? 0) == 10 ? null : 3; } print(U::show(k)); f64?[] n = [0.5]; f64?[] o = copy(n); o.push(null); o[0] = null; print($"{o[0] == null} {o[1] == null} {n[0] ?? 9.0}");
+    }
+}
+i32 main(string[] args) {
+    for (i64 r = 0; r < 3; r++) { Run::all(); }
+    return 0;
+}

@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 5 – Laufzeit.
+// Regel: R-5.25, V-7
+// Erwartet: Ausgabe "11 s010 2.5 246 false\n3 9.5\n0 3.5\n~6 3.5 -7.25\n6 3.5\n7 0 2 1.5\n12 s110 2.5 246 false\n3 9.5\n1.5 3.5\n~6 3.5 -7.25\n6 3.5\n7 1 2 1.5\n13 s210 2.5 246 false\n3 9.5\n3 3.5\n~6 3.5 -7.25\n6 3.5\n7 2 2 1.5"; Exit-Code 0
+// Ein eigenes Objekt mit Zahlenfeldern wird zerlegt, nachdem die Felder sich geändert haben: gemischt, nur
+// aus Gleitkommazahlen, aus einer Unterklasse und mit einem Typargument; mehrmals an derselben Stelle.
+class Mixed { public: i64 n = 1; string s = "s"; f64 f = 0.5; ui8 b = 240; bool t = false; void change(i64 r) mut { n += r; s = s + r.toString(); f = f + 1.0; b += 3; t = !t; } }
+class Real { public: f64 x = 1.5; f32 y = 2.5; void scale(f64 k) mut { x = x * k; y = y + 1.0; } }
+class More : Real { public: f64 z = 7.25; destructor() { print($"~{x} {y} {z}"); } }
+class Pair<T : Copyable> { public: T a; T b; constructor(T a, T b) { this.a = a; this.b = b; } void swap() mut { T c = a; a = b; b = c; } }
+class U { public:
+    static Real made(f64 k) { Real r = new Real(); r.scale(k); return r; }
+    static void mixed(i64 r) { Mixed m = new Mixed(); m.change(r); m.change(10); (i64 n, string s, f64 f, ui8 b, bool t) = m; print($"{n} {s} {f} {b} {t}"); }
+    static void real(i64 r) { Real a = new Real(); a.scale(2.0); a.y = 9.5; (f64 x, f32 y) = a; print($"{x} {y}"); (f64 v, f32 w) = made(cast<f64>(r)); print($"{v} {w}"); }
+    static void more() { More m = new More(); m.scale(4.0); m.z = -m.z; Real r = m; (f64 x, f32 y) = r; print($"{x} {y}"); }
+    static void pair(i64 r) { Pair<i64> p = new Pair<i64>(r, 7); p.swap(); (i64 a, i64 b) = p; Pair<f64> q = new Pair<f64>(0.5, 2.0); q.swap(); q.b = q.b + 1.0; (f64 c, f64 d) = q; print($"{a} {b} {c} {d}"); }
+}
+i32 main(string[] args) {
+    for (i64 r = 0; r < 3; r++) { U::mixed(r); U::real(r); U::more(); U::pair(r); }
+    return 0;
+}

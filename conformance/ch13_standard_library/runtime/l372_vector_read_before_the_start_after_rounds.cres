@@ -1,0 +1,10 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.16, R-4.33
+// Erwartet: Ausgabe "3\n2\n1"; Exit-Code 2; Fehlerausgabe enthält "IndexError"
+// Ein Vektor aus Zahlen in einem generischen Rumpf: Lesen vor dem Anfang, nach mehreren Runden.
+class U { public: static T get<T : Copyable>(T[] v, i64 i) { return v[i]; } }
+i32 main(string[] args) {
+    i64[] v = [1, 2, 3];
+    for (i64 r = 2; r > -2; r--) { print($"{U::get(v, r)}"); }
+    return 0;
+}

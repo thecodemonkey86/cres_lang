@@ -1,0 +1,26 @@
+id: val-raw-place-takes-any-value
+runtime: cresi
+fix: 2026-12-30
+found: made for M67 part 2
+tests: ch13_standard_library/runtime/l370_vectors_of_optional_numbers
+shows: output
+tool: forms
+cause: A vector of T? that held only numbers kept them without boxes; null stored into it became the number 0.
+note: Put in for the unboxed numbers of M67: a value of another kind takes the whole object back to boxes.
+
+--- cres-compiler/interp/src/compiler/interp/Val.cres
+<<<<
+        if (v.k != tag) {
+            return false;
+        }
+        if (tag >= Tag::F32) {
+            setBroken(i, v.f);
+====
+        if (tag >= Tag::F32) {
+            setBroken(i, v.f);
+>>>>
+<<<<
+            if (cls < 0 && v.k == raws) {
+====
+            if (cls < 0) {
+>>>>

@@ -1,0 +1,91 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17, R-13.16, R-13.13, R-6.16, R-6.17
+// Erwartet: Ausgabe "1002\n505\n1404\n1606\n2809\n2208\n9 5 5\n1002\n505\n1404\n1606\n2809\n2208\n9 5 5\n1002\n505\n1404\n1606\n2809\n2208\n9 5 5\n1002\n505\n1404\n1606\n2809\n2208\n9 5 5\n30 2 true false\n~Ids 2\n31 2 true false\n~Ids 2\n32 2 true false\n~Ids 2\n2 0 true\n-1 false false -1 -3\ntrue false\n-1 - false 7 true false false\n0 0\n1.5\n-1 -2 false\n3 true false 2 3\nfalse true\n2 AB true 98 false true true\n1 -1\n1.5\n2 2 true\n-1 false false -1 -3\ntrue false\n-1 - false 7 true false false\n-9 none\n-9\n-1 -2 false\n3 true false 2 3\ntrue false\n-1 - false 7 true false false\n3 -3\n1.5\n2 0 0\n3 1 0\n~0\n3 2 2\n~1\n3 3 2\n~2\ngone\n0 3 9 true\n1 3 10 true\n2 3 11 true\n2 x0\n4 x0x1\n6 x0x1x2\n~3\ng0 0 4 -6 6\ng0 1 4 -9 9\ng1 1 4 -7 7\ng1 0 4 -10 10\ng2 0 4 -8 8\ng2 1 4 -11 11\n0 0 1\n1 1 1\n2 2 1\n2 7 2 false\n2 7 2 false\n3 7 2 true"; Exit-Code 0
+// Dieselbe Aufrufstelle sieht eine Map und zwei abgeleitete Klassen, einen Empfänger hinter ?. und einen geteilten.
+// Hinter ?. ist auch ein Ergebnis vom Typ bool ein Wert, der null sein kann.
+using cres.collections.Map;
+using cres.collections.Set;
+using cres.collections.Entry;
+using cres.text.StringBuilder;
+class Item { public: i64 n; constructor(i64 n) { this.n = n; } destructor() { print($"~{n}"); } }
+// abgeleitet, mit eigenen Feldern und überschriebener Methode
+class Names : Map<string, i64> { public: constructor() { } void twice(string k, i64 x) mut { put(k, x); put(k + "2", x + 1); } i64 z() { return (get("z") ?? 0) + length(); } }
+class Plain : Map<string, i64> { public: constructor() { } }
+class Ids : Set<i64> { public: constructor() { } void take(i64 x) mut { add(x); add(x); } destructor() { print($"~Ids {length()}"); } }
+class Bag { public: i64[] v = [1, 2]; }
+class Run { public:
+    static void fill(mut Map<string, i64> m, i64 x) { m.put($"k{x % 2}", x); m.put("z", x); }
+    static i64 sum(Map<string, i64> m) { i64 s = 0; for (Entry<string, i64> e : m) { s += e.value; } return s * 100 + m.length() + (m.get("z") ?? 0) + (m.contains("k0") ? 1000 : 0); }
+    static void changing() {
+        for (i64 r = 0; r < 4; r++) {
+            Map<string, i64> a = new Map<string, i64>();
+            Names b = new Names();
+            Plain c = new Plain();
+            for (i64 i = 0; i < 6; i++) {
+                if (i % 3 == 0) { Run::fill(mut a, i); print(Run::sum(a).toString()); }
+                else if (i % 3 == 1) { b.twice("t", i); Run::fill(mut b, i); print(Run::sum(b).toString()); }
+                else { Run::fill(mut c, i); print(Run::sum(c).toString()); }
+            }
+            print($"{b.z()} {b.length()} {c.at("z")}");
+        }
+    }
+    static void sets() {
+        for (i64 r = 0; r < 3; r++) {
+            Ids s = new Ids(); s.take(3); s.take(r); s.take(3);
+            i64 t = 0; for (i64 x : s) { t = t * 10 + x; }
+            print($"{t} {s.length()} {s.contains(3)} {s.contains(9)}");
+        }
+    }
+    static void maybe() {
+        for (i64 r = 0; r < 4; r++) {
+            Map<i64, i64>? m = r % 2 == 0 ? new Map<i64, i64>() : null;
+            m?.put(1, r); m?.put(2, 5);
+            print($"{m?.length() ?? -1} {m?.get(1) ?? -2} {m?.contains(2) ?? false}");
+            i64[]? v = r % 2 == 0 ? null : [1, 2, 3];
+            print($"{v?.length ?? -1} {v?.contains(2) ?? false} {v?.isEmpty() ?? false} {v?.indexOf(3) ?? -1} {v?.pop() ?? -3}");
+            i64[]? w = r == 1 ? null : []; print($"{w?.isEmpty() ?? false} {w?.contains(1) ?? true}");
+            string? t = r == 1 ? "ab" : null;
+            print($"{t?.length ?? -1} {t?.toUpper() ?? "-"} {t?.startsWith("a") ?? false} {cast<ui8>(t?.byteAt(1) ?? cast<byte>(cast<ui8>(7)))} {t?.isEmpty() ?? true} {t?.endsWith("b") ?? false} {t?.contains("b") ?? false}");
+            i64? n = r == 2 ? null : -r; print($"{n?.abs() ?? -9} {n?.toString() ?? "none"}");
+            f64? f = r == 2 ? null : -1.5; print($"{f?.abs() ?? -9.0}");
+        }
+    }
+    static void shares() {
+        shared Map<string, shared Item> m = new Map<string, shared Item>();
+        shared Map<string, shared Item> n = m;
+        for (i64 r = 0; r < 4; r++) {
+            shared Item x = new Item(r);
+            m.put($"{r % 2}", x);
+            n.put("last", x);
+            print($"{n.length()} {m.get("last")?.n ?? -1} {m.get("0")?.n ?? -4}");
+        }
+        if (n.remove("0") != null) { print("gone"); }
+        shared Bag g = new Bag(); shared Bag w = g;
+        for (i64 r = 0; r < 3; r++) { g.v.push(r); w.v.insert(0, 9 + r); print($"{w.v.pop()} {g.v.length} {g.v.remove(0)} {w.v.contains(2)}"); }
+        shared StringBuilder a = new StringBuilder(); shared StringBuilder b = a;
+        for (i64 r = 0; r < 3; r++) { a.append("x"); b.appendInt(r); print($"{a.length()} {b.toString()}"); }
+    }
+    static void nested() {
+        Map<string, Map<i64, i64[]>> m = new Map<string, Map<i64, i64[]>>();
+        for (i64 r = 0; r < 12; r++) {
+            string k = $"g{r % 3}";
+            if (!m.contains(k)) { m.put(k, new Map<i64, i64[]>()); }
+            ref mut Map<i64, i64[]> g = mut m.at(k);
+            ref mut i64[] list = mut g.getOrPut(r % 2, () => []);
+            list.push(r); list.insert(0, -r);
+        }
+        for (Entry<string, Map<i64, i64[]>> e : m) { for (Entry<i64, i64[]> f : e.value) { print($"{e.key} {f.key} {f.value.length} {f.value.first() ?? 0} {f.value.last() ?? 0}"); } }
+        (Map<string, i64>, i64[]) t = (new Map<string, i64>(), [1]);
+        for (i64 r = 0; r < 3; r++) { t.0.put("a", r); t.1.push(r); print($"{t.0.get("a") ?? -1} {t.1.pop()} {t.1.length}"); }
+        i64[][] grid = [[1], [2]];
+        for (i64 r = 0; r < 3; r++) { grid[r % 2].push(r); grid[1].insert(0, 7); print($"{grid[0].length} {grid[1].remove(0)} {grid.length} {grid[0].contains(2)}"); }
+    }
+}
+i32 main(string[] args) {
+    Run::changing();
+    Run::sets();
+    Run::maybe();
+    Run::shares();
+    Run::nested();
+    return 0;
+}

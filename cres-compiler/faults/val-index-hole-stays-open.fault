@@ -1,0 +1,17 @@
+id: val-index-hole-stays-open
+runtime: cresi
+fix: 2026-12-30
+found: made for M67 part 4
+tests: ch13_standard_library/runtime/l341_map_and_set_like_lists
+shows: output
+tool: forms
+cause: Removing an entry from the index of a Map or a Set left a free place in the middle of a search; keys behind it were not found any more.
+note: Put in for the open addressing of M67.
+
+--- cres-compiler/interp/src/compiler/interp/Val.cres
+<<<<
+                table[hole] = e;
+                hole = at;
+====
+                hole = hole;
+>>>>

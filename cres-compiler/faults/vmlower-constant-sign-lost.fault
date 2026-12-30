@@ -1,0 +1,16 @@
+id: vmlower-constant-sign-lost
+runtime: cresi
+fix: 2026-12-30
+found: made for M67 part 2
+tests: ch07_classes/runtime/l66_static_const_literals
+shows: output
+tool: forms
+cause: A static constant whose initializer is a literal stands in the code; its minus sign was dropped.
+note: Put in for the constants of M67.
+
+--- cres-compiler/interp/src/compiler/interp/VmLower.cres
+<<<<
+                return negative ? literal(e, init.kids[0], true, dst) : literal(e, init, false, dst);
+====
+                return negative ? literal(e, init.kids[0], false, dst) : literal(e, init, false, dst);
+>>>>

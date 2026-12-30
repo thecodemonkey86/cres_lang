@@ -1,0 +1,74 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.17, R-13.18, R-13.8
+// Erwartet: Ausgabe "wrong 0 length 28 sum 56\nwrong 0 length 473 sum 946\nwrong 0 length 4 sum 8\nk1=37 k2=38 k4=40 k5=41 k7=26 k8=27 k10=29 k11=30 k13=32 k14=33 k16=35 \nzero\nv4\nv5\ntrue\ntrue\nfalse"; Exit-Code 0
+// Eine Map und ein Set verhalten sich wie zwei Listen: viele Schlüssel mit denselben niedrigen Bits, Einfügen,
+// Ersetzen, Entfernen und Durchlaufen im Wechsel. Dazu Schlüssel aus Texten, Gleitkommazahlen und Tupeln.
+using cres.collections.Map;
+using cres.collections.Set;
+using cres.collections.Entry;
+class Run { public:
+    static void numbers(i64 seed, i64 steps, i64 range) {
+        Map<i64, i64> m = new Map<i64, i64>();
+        Set<i64> s = new Set<i64>();
+        i64[] ks = [];
+        i64[] vs = [];
+        i64 x = seed;
+        i64 wrong = 0;
+        for (i64 i = 0; i < steps; i++) {
+            x = (x * 1103515245 + 12345) % 2147483648;
+            i64 k = (x / 65536) % range * 4096 - 5 * 4096;
+            i64 what = (x / 1024) % 8;
+            i64? at = ks.indexOf(k);
+            if (what < 4) {
+                m.put(k, i);
+                s.add(k);
+                if (at == null) { ks.push(k); vs.push(i); } else { vs[at] = i; }
+            } else if (what < 6) {
+                i64? gone = m.remove(k);
+                s.remove(k);
+                if (at == null) { if (gone != null) { wrong++; } }
+                else { if (gone == null || gone != vs[at]) { wrong++; } discard ks.remove(at); discard vs.remove(at); }
+            } else {
+                i64? have = m.get(k);
+                if ((have == null) != (at == null)) { wrong++; }
+                if (have != null && at != null && have != vs[at]) { wrong++; }
+                if (m.contains(k) != (at != null) || s.contains(k) != (at != null)) { wrong++; }
+            }
+            if (m.length() != ks.length || s.length() != ks.length) { wrong++; }
+            if (i % 97 == 0) {
+                i64 j = 0;
+                for (Entry<i64, i64> e : m) { if (e.key != ks[j] || e.value != vs[j]) { wrong++; } j++; }
+                if (j != ks.length) { wrong++; }
+                j = 0;
+                for (i64 y : s) { if (y != ks[j]) { wrong++; } j++; }
+                if (j != ks.length) { wrong++; }
+                for (i64 q = 0; q < ks.length; q++) { if (s.at(q) != ks[q]) { wrong++; } }
+            }
+        }
+        print($"wrong {wrong} length {m.length()} sum {m.values().length + m.keys().length}");
+    }
+    static void texts() {
+        Map<string, i64> m = new Map<string, i64>();
+        for (i64 r = 0; r < 3; r++) {
+            for (i64 i = 0; i < 40; i++) { m.put($"k{i % 17}", i + r); }
+            for (i64 i = 0; i < 20; i += 3) { discard m.remove($"k{i}"); }
+        }
+        string all = "";
+        for (Entry<string, i64> e : m) { all += $"{e.key}={e.value} "; }
+        print(all);
+        Map<f64, string> f = new Map<f64, string>();
+        for (i64 i = 0; i < 6; i++) { f.put(cast<f64>(i % 3) / 2.0, $"v{i}"); }
+        f.put(-0.0, "zero");
+        for (i64 i = 0; i < 3; i++) { print(f.get(cast<f64>(i) / 2.0) ?? "?"); }
+        Map<(i64, string), bool> t = new Map<(i64, string), bool>();
+        for (i64 i = 0; i < 5; i++) { t.put((i % 2, "x"), i > 2); }
+        for (i64 i = 0; i < 3; i++) { print((t.get((i, "x")) ?? false).toString()); }
+    }
+}
+i32 main(string[] args) {
+    Run::numbers(1, 4000, 40);
+    Run::numbers(7, 6000, 700);
+    Run::numbers(3, 3000, 5);
+    Run::texts();
+    return 0;
+}

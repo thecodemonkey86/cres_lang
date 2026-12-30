@@ -1,0 +1,12 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.18, R-9.14
+// Erwartet: Ausgabe "e0\ne2\ne3"; Exit-Code 2; Fehlerausgabe enthält "IndexError: Cursor 3 is outside 0..3"
+// Auch hinter dem letzten Element prüft das Set die Stelle bei jedem Aufruf; eine Lücke zählt dabei nicht mit.
+using cres.collections.Set;
+i32 main(string[] args) {
+    Set<string> s = new Set<string>();
+    for (i64 i = 0; i < 4; i++) { s.add($"e{i}"); }
+    s.remove("e1");
+    for (i64 i = 0; i < 9; i++) { print(s.at(i)); }
+    return 0;
+}

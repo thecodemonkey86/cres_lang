@@ -1,0 +1,231 @@
+// Konformitätstest Kapitel 9 – Laufzeit.
+// Regel: R-9.13, R-7.6, R-8.19, V-14
+// Erwartet: Ausgabe "== 1\nstop at kept\ncount 0\n== 2\ncaught stop at inner\nfinally\nbuilt 7second\n~second\n~C\n~B 1\n~A 7\n~c2\n~kept\n~b1\n~given\n~a1\ncount 11\n== 3\n~inner\ncaught stop at try\nfinally\nbuilt 7second\n~second\n~C\n~B 1\n~A 7\n~c2\n~kept\n~b1\n~given\n~a1\ncount 11\n== 4\n~inner\nfinally\n~kept\nstop at c2\ncount 0\n== 5\n~inner\nfinally\n~c2\n~kept\n~b1\nstop at given\ncount 0\n== 6\n~inner\nfinally\n~given\n~c2\n~kept\n~b1\n~a1\nstop at A start\ncount 1\n== 7\n~inner\nfinally\n~c2\n~kept\n~b1\n~given\n~a1\nstop at A end\ncount 11\n== 8\n~inner\nfinally\n~A 7\n~c2\n~kept\n~b1\n~given\n~a1\nstop at B end\ncount 11\n== 9\n~inner\nfinally\n~B 1\n~A 7\n~c2\n~kept\n~b1\n~given\n~a1\nstop at C end\ncount 11\n== 10\n~inner\nfinally\n~C\n~B 1\n~A 7\n~c2\n~kept\n~b1\n~given\n~a1\nstop at second\ncount 11\n== 11\n~inner\nfinally\nbuilt 7second\n~second\n~C\n~B 1\n~A 7\n~c2\n~kept\n~b1\n~given\n~a1\ncount 11\n== 12\n~inner\nfinally\nbuilt 7second\n~second\n~C\n~B 1\n~A 7\n~c2\n~kept\n~b1\n~given\n~a1\ncount 11\n~x\nbad y\n~i\n~h\n~x\nbad y\n~Simple 3\n~own2\n~k0\nbad body\n~Breaking\n~Simple 3\n~own2\n~k1\n~Simple 3\n~own2\n~k2\nbad body\n~s1\nbad s2 0"; Exit-Code 0
+// Scheitert ein Konstruktor irgendwo – in einem Argument für die Basis, einem Anfangswert, einem
+// verschachtelten new, vor oder nach einem try –, endet genau das, was schon da ist, in derselben
+// Reihenfolge; der Endwert eines mut-Arguments kommt trotzdem an.
+class R {
+public:
+    string n;
+
+    constructor(string n) {
+        this.n = n;
+    }
+
+    destructor() {
+        print("~" + n);
+    }
+}
+
+class Steps {
+public:
+    i64 at;
+    i64 step = 0;
+
+    constructor(i64 at) {
+        this.at = at;
+    }
+
+    // der nächste Schritt; wirft, wenn er an der Reihe ist
+    string pass(string n) mut {
+        step++;
+        if (step == at) {
+            throw new Exception("stop at " + n);
+        }
+        return n;
+    }
+
+    R make(string n) mut {
+        return new R(pass(n));
+    }
+}
+
+class A {
+public:
+    R a1 = new R("a1");
+    i64 fixed = 7;
+    R? none;
+    R a2;
+
+    constructor(own R given, mut i64 count, mut Steps s) {
+        count++;
+        discard s.pass("A start");
+        a2 = given;
+        count = count + 10;
+        discard s.pass("A end");
+    }
+
+    destructor() {
+        print("~A " + fixed.toString());
+    }
+}
+
+class B : A {
+public:
+    R b1 = new R("b1");
+    i64[] list = [];
+
+    constructor(mut i64 count, mut Steps s) : base(s.make("given"), mut count, mut s) {
+        list.push(count);
+        discard s.pass("B end");
+    }
+
+    destructor() {
+        print("~B " + list.length.toString());
+    }
+}
+
+class C : B {
+public:
+    R c1;
+    R c2;
+
+    constructor(own R kept, mut i64 count, mut Steps s) : base(mut count, mut s) {
+        c1 = kept;
+        try {
+            R inner = s.make("inner");
+            discard s.pass("try");
+        } catch (Exception e) {
+            print("caught " + e.message);
+        } finally {
+            print("finally");
+        }
+        c2 = new R(s.pass("c2"));
+        discard s.pass("C end");
+    }
+
+    destructor() {
+        print("~C");
+    }
+}
+
+class Pair {
+public:
+    C first;
+    R second;
+
+    constructor(own C first, own R second) {
+        this.first = first;
+        this.second = second;
+    }
+}
+
+class Bad {
+public:
+    static R make(string n) {
+        throw new Exception("bad " + n);
+    }
+}
+
+class Low {
+public:
+    R x = new R("x");
+    R y = Bad::make("y");
+    R z = new R("z");
+
+    constructor() {
+        print("Low");
+    }
+
+    destructor() {
+        print("~Low");
+    }
+}
+
+// Der Anfangswert der Basis scheitert nach den eigenen Feldern
+class High : Low {
+public:
+    R h = new R("h");
+    R i;
+
+    constructor() : base() {
+        i = new R("i");
+        print("High");
+    }
+
+    destructor() {
+        print("~High");
+    }
+}
+
+// Der eigene Anfangswert scheitert vor der Basis
+class Side : A {
+public:
+    R s1 = new R("s1");
+    R s2 = Bad::make("s2");
+
+    constructor(mut i64 count, mut Steps s) : base(new R("side"), mut count, mut s) {
+        print("Side");
+    }
+}
+
+// Der Basiskonstruktor legt nur Werte ab; sein Anteil ist trotzdem fertig, wenn der Rumpf scheitert
+class Simple {
+public:
+    R kept;
+    i64 n = 3;
+
+    constructor(own R kept) {
+        this.kept = kept;
+    }
+
+    destructor() {
+        print("~Simple " + n.toString());
+    }
+}
+
+class Breaking : Simple {
+public:
+    R own2;
+
+    constructor(own R kept, bool bad) : base(kept) {
+        own2 = new R("own2");
+        if (bad) {
+            throw new Exception("bad body");
+        }
+    }
+
+    destructor() {
+        print("~Breaking");
+    }
+}
+
+i32 main(string[] args) {
+    for (i64 i = 1; i <= 12; i++) {
+        i64 count = 0;
+        Steps s = new Steps(i);
+        print("== " + i.toString());
+        try {
+            Pair p = new Pair(new C(s.make("kept"), mut count, mut s), s.make("second"));
+            print("built " + p.first.fixed.toString() + p.second.n);
+        } catch (Exception e) {
+            print(e.message);
+        }
+        print("count " + count.toString());
+    }
+    try {
+        Low l = new Low();
+    } catch (Exception e) {
+        print(e.message);
+    }
+    try {
+        High h = new High();
+    } catch (Exception e) {
+        print(e.message);
+    }
+    for (i64 i = 0; i < 3; i++) {
+        try {
+            Breaking b = new Breaking(new R("k" + i.toString()), i != 1);
+        } catch (Exception e) {
+            print(e.message);
+        }
+    }
+    i64 count = 0;
+    Steps s = new Steps(0);
+    try {
+        Side d = new Side(mut count, mut s);
+    } catch (Exception e) {
+        print(e.message + " " + count.toString());
+    }
+    return 0;
+}

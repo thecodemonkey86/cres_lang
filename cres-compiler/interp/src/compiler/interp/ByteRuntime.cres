@@ -73,8 +73,6 @@ public:
     i64[] levelDef = [];
     i64[] levelStart = [];
     i64[] levelEnd = [];
-    // Freigabe ohne Destruktor und ohne Handle: -1 unbekannt, 0 nein, 1 ja
-    i64 plain = -1;
 }
 
 // Ort eines Werts: Zelle einer Variablen oder Fach eines Objekts
@@ -216,7 +214,10 @@ public:
     // Anfang je VmFunc.id (-1: noch nicht kopiert)
     i64[] prog = [];
     // je Befehl in prog: gelerntes Ziel eines CALLF (Art 0 unbekannt, 1 statisch, 2 this aus
-    // dem Register, 3 this des Rahmens, 4/5 virtuell mit Klasse) und zweites Ziel (virtuell)
+    // dem Register, 3 this des Rahmens, 4/5 virtuell mit Klasse, 6 Funktionswert, 7 new,
+    // 8 new und 9 Basiskonstruktor ohne Rahmen, 10 eingebaute Methode: callId ist ihre Nummer (Nat),
+    // callCls die Klasse des Empfängers, callCls2 je Argument Grundtyp + 2 (Basis 64); -1: lernt nichts mehr)
+    // und zweites Ziel (virtuell; 8, 9: Anfang in plans)
     i64[] callMode = [];
     i64[] callId = [];
     i64[] callCls = [];
@@ -245,11 +246,28 @@ public:
     shared Val vFalse;
     // Klasse cres.collections.Entry (-1: noch nicht gesucht)
     i64 entryCls = -1;
-    // Pläne für VmCode.initFields je Klasse des Objekts und Stufe
-    Map<i64, shared InitPlan> initPlans = new Map<i64, shared InitPlan>();
-    // je Klasse: 1, wenn Felder beim Anlegen zu setzen sind, + 2, wenn der Konstruktor ohne
-    // Argumente etwas tut (ein eigener Rumpf, Felder oder die Basisklasse)
-    Map<i64, i64> ctorWorks = new Map<i64, i64>();
+    // je Klasse: Läuft for über sie mit den eingebauten Methoden von Map (Nat::MAP) oder Set (SET)?
+    // 0 nein, -1 noch nicht bestimmt
+    i64[] colKinds = [];
+    // je Klasse, sobald layout sie kennt: die Initialisierer ihrer eigenen Felder (INITFIELDS), die Plätze
+    // eines neuen Objekts (der feste Anfangswert eines Felds, sonst UNINIT) und ob es ohne Destruktor
+    // und ohne Handle endet (-1 unbekannt, 0 nein, 1 ja)
+    shared InitPlan?[] initPlans = [];
+    shared Val[][] firsts = [];
+    // firsts als Vorlage eines neuen Objekts, die Zahlen roh (M67)
+    shared Shape[] shapes = [];
+    i64[] plains = [];
+    // Pläne der Konstruktoren, die ohne Rahmen laufen (planOf), hintereinander wie prog: Nummer in
+    // planFirsts, Zahl der Werte aus Argumenten, Zahl der festen; dann je Wert Art, Platz, Stelle des
+    // Arguments hinter dem CALLF und Grundtyp. planFirsts: die Plätze eines neuen Objekts mit allen
+    // festen Werten, planShapes dieselben als Vorlage. planIds: Anfang je VmFunc.id (-1: braucht einen
+    // Rahmen)
+    i64[] plans = [];
+    shared Val[][] planFirsts = [];
+    shared Shape[] planShapes = [];
+    Map<i64, i64> planIds = new Map<i64, i64>();
+    // Typargumente der Stellen, die new mit festen Typen ausführen (callCls2; 0: keine)
+    shared TypeArgs[] siteArgs = [new TypeArgs()];
 
     // nodeCount: Anzahl der Knoten (Workspace.nodeCount), defCount: Anzahl der Typen. Der
     // Konstruktor fasst keine shared-Objekte an (ein neuer Thread hält die Sperre noch nicht).
@@ -276,8 +294,14 @@ public:
         for (i64 i = 0; i < nodeCount; i++) {
             lits.push(null);
         }
+        shared Shape none = new Shape();
         for (i64 i = 0; i < defCount; i++) {
+            shapes.push(none);
             layouts.push(null);
+            initPlans.push(null);
+            firsts.push([]);
+            plains.push(-1);
+            colKinds.push(-1);
         }
     }
 
@@ -304,13 +328,9 @@ public:
         return out;
     }
 
-    // this des Rahmens fi (null: keins)
+    // this des Rahmens fi als Sicht (null: keins)
     shared Val? selfAt(i64 fi) {
-        shared Val v = rv[fs[fi * 8 + 1] - 1];
-        if (v.k == Tag::VOID) {
-            return null;
-        }
-        return v;
+        return VmExec::selfAt(this, fi);
     }
 
     // Programmfehler (R-9.14); der Aufrufer wirft das Ergebnis
@@ -431,10 +451,10 @@ public:
                 shared Obj? o = nv.o;
                 if (o != null && o.cls >= 0) {
                     i64 i = fieldIndex(o.cls, "suppressed");
-                    if (i >= 0 && i < o.slots.length) {
-                        shared Obj? vo = o.slots[i].o;
+                    if (i >= 0 && i < o.size()) {
+                        shared Obj? vo = o.at(i).o;
                         if (vo != null) {
-                            vo.slots.push(old);
+                            vo.add(old);
                             return;
                         }
                     }
@@ -500,20 +520,46 @@ public:
             cur = baseOf(cur);
         }
         Lay lay = new Lay();
+        i64[] tags = [];
         for (i64 i = chain.length - 1; i >= 0; i--) {
             i64 k = chain[i];
             lay.levelDef.push(k);
             lay.levelStart.push(lay.names.length);
             for (FieldInfo fi : c.p.defs[k].fields) {
                 if (!fi.isStatic) {
+                    // Der Debugger zeigt, ob ein Feld schon gesetzt ist (T-5.6): Dort bleibt es verpackt
+                    i64 tag = debug || tags.length >= Shape::LIMIT ? -1 : numberTag(fi.ty);
+                    tags.push(tag);
                     lay.names.push(fi.name);
                 }
             }
             lay.levelEnd.push(lay.names.length);
         }
+        shared Val[] first = [];
+        for (i64 i = 0; i < lay.names.length; i++) {
+            first.push(vUninit);
+        }
+        for (i64 i = 0; i < lay.levelDef.length; i++) {
+            i64 k = lay.levelDef[i];
+            shared InitPlan plan = VmCode::initPlan(mut this, k, lay.levelStart[i], mut first);
+            initPlans[k] = plan;
+        }
+        shapes[d] = Shape::of(tags, first);
+        firsts[d] = first;
         shared Lay r = lay;
         layouts[d] = r;
         return r;
+    }
+
+    // Grundtyp (Tag) einer Zahl vom Typ t, auch bool, char und byte; -1: t ist etwas anderes, auch T?
+    // und ein Typ-Parameter
+    i64 numberTag(i64 t) {
+        shared Checker c = this.c;
+        if (t < 0 || c.live.kind(t) != TK::Prim) {
+            return -1;
+        }
+        i64 g = Tag::ofPrim(c.live.rawPrim(t));
+        return g >= Tag::BOOL && g <= Tag::F64 ? g : -1;
     }
 
     i64 fieldIndex(i64 d, string name) mut {
@@ -553,14 +599,15 @@ public:
         if (o.cls < 0 || T.kind(want) != TK::Named || !isSubclass(o.cls, T.idOf(want))) {
             return false;
         }
-        if (T.nargs(want) == 0 || o.targs.length < c.p.defs[o.cls].tparams.length) {
+        shared TypeArgs ta = argsOf(o);
+        if (T.nargs(want) == 0 || ta.list.length < c.p.defs[o.cls].tparams.length) {
             return true;
         }
         if (T.mentionsParam(want)) {
             Subst map = tmapOf(fi);
             want = T.subst(want, map);
         }
-        i64 seen = T.named(o.cls, o.targs);
+        i64 seen = T.named(o.cls, ta.list);
         return seen == want || c.supertypesOf(seen).contains(want);
     }
 
@@ -758,6 +805,9 @@ public:
             return;
         }
         if (v.k == Tag::TUPLE || v.k == Tag::ENUM) {
+            if (v.isPlain()) {
+                return;
+            }
             Unwind? err = null;
             for (i64 i = v.count() - 1; i >= 0; i--) {
                 try {
@@ -784,6 +834,11 @@ public:
 
     // Destruktor, dann Felder in umgekehrter Reihenfolge, Basisklasse zuletzt (V-7)
     void destruct(shared Obj o) mut {
+        i64 cls = o.cls;
+        if (cls >= 0 && plains[cls] == 1 && fatals < 2 && !access && o.endPlain()) {
+            // der häufige Fall: nur Zahlen und Texte, kein Destruktor
+            return;
+        }
         if (!o.alive || o.dying || fatals >= 2) {
             return;
         }
@@ -794,12 +849,8 @@ public:
         dropDepth++;
         o.dying = true;
         Unwind? err = null;
-        if (o.cls < 0) {
-            shared Val[] elems = [];
-            for (shared Val x : o.slots) {
-                elems.push(x);
-            }
-            o.slots.clear();
+        if (cls < 0) {
+            shared Val[] elems = o.takeAll();
             try {
                 dropAll(elems);
             } catch (Unwind e) {
@@ -807,9 +858,8 @@ public:
             }
         } else {
             shield++;
-            i64 n = o.slots.length;
-            shared Lay? pl = layouts[o.cls];
-            if (pl != null && pl.plain == 1) {
+            i64 n = o.size();
+            if (plains[cls] == 1) {
                 // kein Destruktor und kein Handle: nur Wirtsinhalt und Felder
                 if (o.host != null) {
                     Natives::dropNative(mut this, o);
@@ -929,14 +979,11 @@ public:
         oo.dying = true;
         DropStep s = new DropStep(oo, null);
         if (oo.cls < 0) {
-            for (shared Val x : oo.slots) {
-                s.vals.push(x);
-            }
-            oo.slots.clear();
+            s.vals = oo.takeAll();
             return s;
         }
         shield++;
-        s.next = oo.slots.length - 1;
+        s.next = oo.size() - 1;
         try {
             s.next = runDestructors(oo) - 1;
         } catch (Unwind e) {
@@ -948,8 +995,10 @@ public:
     // M58: Felder und Elemente eines freigegebenen Objekts vergiften, damit ein Weg ohne
     // Prüfung keinen alten Wert mehr liest; die Generation macht Orte darin ungültig
     void poison(shared Obj o) mut {
-        for (i64 i = 0; i < o.slots.length; i++) {
-            o.slots[i] = vMoved;
+        // Eine rohe Zahl kann nicht zeigen, dass sie vergiftet ist
+        o.box();
+        for (i64 i = 0; i < o.size(); i++) {
+            o.put(i, vMoved);
         }
         o.gen++;
     }
@@ -985,7 +1034,7 @@ public:
         if (o.gen != p.x) {
             throw fatal("AccessViolation", what + " of a place whose vector changed its length since it was taken");
         }
-        if (p.y < 0 || p.y >= o.slots.length) {
+        if (p.y < 0 || p.y >= o.size()) {
             throw fatal("AccessViolation", what + " of a place outside its object");
         }
     }
@@ -995,10 +1044,10 @@ public:
     // die Zahl der Felder; wirft erst, wenn alle gelaufen sind
     i64 runDestructors(shared Obj o) mut {
         shared Lay lay = layout(o.cls);
-        if (lay.plain < 0) {
-            lay.plain = plainRelease(o.cls, lay) ? 1 : 0;
+        if (plains[o.cls] < 0) {
+            plains[o.cls] = plainRelease(o.cls, lay) ? 1 : 0;
         }
-        if (lay.plain != 1) {
+        if (plains[o.cls] != 1) {
             shared Checker c = this.c;
             if (c.p.defs[o.cls].isHandle()) {
                 // R-15.10: Freigabefunktion genau einmal
@@ -1013,7 +1062,7 @@ public:
         }
         Natives::dropNative(mut this, o);
         // auch eingebaute Inhalte hinter den deklarierten Feldern
-        return o.slots.length;
+        return o.size();
     }
 
     // Destruktoren der Stufen from bis 0 von lay, alle auch nach einem Fehler; liefert ihn
@@ -1053,7 +1102,7 @@ public:
         shared Lay lay = layout(o.cls);
         o.dying = true;
         Unwind? d = runLevels(o, lay, lay.levelDef.length - 1);
-        Unwind? err = dropFields(o, o.slots.length, n, d);
+        Unwind? err = dropFields(o, o.size(), n, d);
         if (err != null) {
             Unwind? all = dropFields(o, n, 0, err);
             endObject(o);
@@ -1082,26 +1131,15 @@ public:
     // schiefging. Liefert den Fehler, der weitergeht
     Unwind? dropFields(shared Obj o, i64 upto, i64 from, own Unwind? err0) mut {
         Unwind? err = err0;
-        for (i64 k = upto - 1; k >= from; k--) {
-            if (k >= o.slots.length) {
-                continue;
-            }
-            i64 fk = 0;
-            {
-                ref Val rf = o.slots[k];
-                fk = rf.k;
-            }
-            if (fk < Tag::OBJ) {
-                // Zahlen und Strings geben nichts frei
-                continue;
-            }
-            shared Val x = o.slots[k];
-            o.slots[k] = vMoved;
+        i64 k = o.lastOwned(upto, from);
+        while (k >= 0) {
+            shared Val x = o.exchange(k, vMoved);
             try {
                 dropValue(x);
             } catch (Unwind e) {
                 err = mergeOpt(err, e);
             }
+            k = o.lastOwned(k, from);
         }
         return err;
     }
@@ -1289,8 +1327,8 @@ public:
             // Hinweis auf die zweite Exception, die freigegeben wird
             string s = "";
             i64 mi = fieldIndex(o.cls, "message");
-            if (mi >= 0 && mi < o.slots.length && o.slots[mi].k == Tag::STR) {
-                s = o.slots[mi].s;
+            if (mi >= 0 && mi < o.size() && o.kindAt(mi) == Tag::STR) {
+                s = o.at(mi).s;
             }
             if (u.fatal) {
                 return (s, u);
@@ -1393,7 +1431,7 @@ public:
                     shared Obj? o0 = ov.o;
                     i64 len0 = 0;
                     if (o0 != null) {
-                        len0 = ov.k == Tag::OBJ ? o0.slots.length : ov.z - ov.y;
+                        len0 = ov.k == Tag::OBJ ? o0.size() : ov.z - ov.y;
                     }
                     throw fatal("IndexError", "Index " + w.text() + " is outside 0.." + len0.toString());
                 }
@@ -1403,7 +1441,7 @@ public:
         }
         shared Obj? o = ov.o;
         if (ov.k == Tag::OBJ && o != null) {
-            i64 len = o.slots.length;
+            i64 len = o.size();
             if (bad || i >= len) {
                 throw fatal("IndexError", "Index " + i.toString() + " is outside 0.." + len.toString());
             }
@@ -1445,7 +1483,7 @@ public:
         }
         shared Obj? o = s.obj;
         if (o != null) {
-            return o.slots[s.index];
+            return o.at(s.index);
         }
         return Val::simple(Tag::NULL);
     }
@@ -1463,13 +1501,38 @@ public:
     }
 
     shared Obj newVec(shared Val[] elems) mut {
-        Obj ob = new Obj(-1);
-        for (shared Val x : elems) {
-            ob.slots.push(x);
-        }
-        shared Obj o = ob;
+        shared Obj o = new Obj(-1, elems);
         register(o);
         return o;
+    }
+
+    // neues Objekt der Klasse cls, deren layout bekannt ist, mit den Typargumenten targs
+    shared Obj made(i64 cls, shared TypeArgs? targs) {
+        Obj ob = new Obj(cls, shapes[cls].slots);
+        if (shapes[cls].mask != 0) {
+            ob.startShape(shapes[cls]);
+        }
+        ob.targs = targs;
+        shared Obj o = ob;
+        return o;
+    }
+
+    // leerer Vektor für Zahlen vom Grundtyp tag, roh; tag <= 0: verpackt
+    shared Obj rawVec(i64 tag) mut {
+        shared Obj o = Obj::vector(tag);
+        if (check) {
+            register(o);
+        }
+        return o;
+    }
+
+    // neuer Vektor aus Bytes
+    shared Val byteVec(Slice<byte> data) mut {
+        Obj ob = Obj::vector(Tag::BYTE);
+        ob.addBytes(data);
+        shared Obj o = ob;
+        register(o);
+        return Val::ofObj(o, Tag::OWN);
     }
 
     void register(shared Obj o) mut {
@@ -1553,7 +1616,7 @@ public:
             }
             return v;
         }
-        if (v.k == Tag::TUPLE) {
+        if (v.k == Tag::TUPLE && !v.isPlain()) {
             bool change = false;
             shared Val[] out = [];
             for (i64 i = 0; i < v.count(); i++) {
@@ -1581,7 +1644,7 @@ public:
             }
             return v;
         }
-        if (v.k == Tag::TUPLE) {
+        if (v.k == Tag::TUPLE && !v.isPlain()) {
             shared Val[] out = [];
             for (i64 i = 0; i < v.count(); i++) {
                 out.push(ownCopy(v.item(i)));
@@ -1671,11 +1734,12 @@ public:
         return Val::view(v);
     }
 
-    shared Val readMember(shared Val receiver, string fname, bool safe) mut {
+    // kept: Der Empfänger ist der Wert einer Variablen, sonst ein Zwischenwert der Anweisung
+    shared Val readMember(shared Val receiver, string fname, bool safe, bool kept) mut {
         if (safe && receiver.isNull()) {
             return vNull;
         }
-        shared Val ov = temp(receiver);
+        shared Val ov = kept ? receiver : temp(receiver);
         if (ov.k == Tag::STR) {
             if (fname == "length") {
                 return Val::ofInt(Tag::I64, ov.s.length);
@@ -1692,7 +1756,7 @@ public:
             }
             if (o.cls < 0) {
                 if (fname == "length") {
-                    return Val::ofInt(Tag::I64, o.slots.length);
+                    return Val::ofInt(Tag::I64, o.size());
                 }
             } else {
                 Slot s = fieldSlot(o, fname);
@@ -1716,11 +1780,13 @@ public:
             if (o.cls >= 0) {
                 return copyObject(o, v);
             }
-            shared Val[] elems = [];
-            for (shared Val x : o.slots) {
-                elems.push(x);
+            if (o.raws != 0) {
+                shared Obj n = Obj::vector(o.raws);
+                discard n.addRaw(o, 0, o.size());
+                register(n);
+                return Val::ofObj(n, Tag::OWN);
             }
-            shared Val[] out = copyParts(elems);
+            shared Val[] out = copyParts(o.part(0, o.size()));
             return Val::ofObj(newVec(out), Tag::OWN);
         }
         if ((v.k == Tag::TUPLE || v.k == Tag::ENUM) && v.count() > 0) {
@@ -1763,27 +1829,21 @@ public:
     shared Val copyObject(shared Obj o, shared Val v) mut {
         shared Checker c = this.c;
         i64 d = o.cls;
-        shared Lay lay = layout(d);
-        Obj nb = new Obj(d);
-        for (i64 i = 0; i < lay.names.length; i++) {
-            nb.slots.push(vUninit);
-        }
-        for (i64 t : o.targs) {
-            nb.targs.push(t);
-        }
-        shared Obj n = nb;
-        register(n);
+        shared Obj n = blank(d, o.targs);
         Natives::copyNative(mut this, o, n);
         // R-7.10, R-7.11: Die Kopierdeklaration der Klasse gibt den Feldern ihre Anfangswerte, ruft die
         // der Basisklasse und räumt auf, wenn sie abbricht (R-9.13)
+        bool copied = false;
         try {
-            if (!VmCode::copyBody(mut this, n, d, v)) {
-                throw internal("copy on a class without copy");
-            }
+            copied = VmCode::copyBody(mut this, n, d, v);
         } catch (Unwind u) {
             n.alive = false;
             n.bv = null;
             throw u;
+        }
+        if (!copied) {
+            n.alive = false;
+            throw internal("copy on a class without copy");
         }
         return Val::ofObj(n, Tag::OWN);
     }
@@ -1822,18 +1882,15 @@ public:
         if (c.p.defs[cd].tparams.length == 0) {
             return map;
         }
+        shared TypeArgs ta = argsOf(o);
         if (o.cls == cd) {
-            for (i64 i = 0; i < c.p.defs[cd].tparams.length && i < o.targs.length; i++) {
+            for (i64 i = 0; i < c.p.defs[cd].tparams.length && i < ta.list.length; i++) {
                 map.keys.push(c.p.defs[cd].tparams[i]);
-                map.vals.push(o.targs[i]);
+                map.vals.push(ta.list[i]);
             }
             return map;
         }
-        i64[] ta = [];
-        for (i64 t : o.targs) {
-            ta.push(t);
-        }
-        var namedTy = c.table().named(o.cls, ta);
+        var namedTy = c.table().named(o.cls, ta.list);
         i64[] sups = c.supertypesOf(namedTy);
         for (i64 s : sups) {
             if (c.live.kind(s) == TK::Named && c.live.idOf(s) == cd) {
@@ -1848,27 +1905,6 @@ public:
     }
 
     // Nummer des parameterlosen Konstruktors unter den Membern; -1: der implizite
-    // Was beim Anlegen für die Klasse d zu tun ist (siehe ctorWorks)
-    i64 ctorWork(i64 d) mut {
-        i64? have = ctorWorks.get(d);
-        if (have != null) {
-            return have;
-        }
-        i64 work = 0;
-        shared InitPlan plan = VmCode::initPlan(mut this, d, d);
-        for (i64 j = 0; j < plan.idx.length; j++) {
-            if (plan.member[j] >= 0 || plan.nullable[j]) {
-                work = 1;
-            }
-        }
-        i64 b = baseOf(d);
-        if (work != 0 || defaultCtor(d) >= 0 || (b >= 0 && (ctorWork(b) & 2) != 0)) {
-            work = work + 2;
-        }
-        ctorWorks.put(d, work);
-        return work;
-    }
-
     i64 defaultCtor(i64 d) {
         shared Checker c = this.c;
         for (CtorInfo k : c.p.defs[d].ctors) {
@@ -1881,19 +1917,14 @@ public:
 
     // new C(…): Feldinitialisierer und Konstruktorrumpf mit dem Basisanteil (R-7.6, R-9.13)
     shared Obj newObject(i64 d, i64 ctorMember, shared Val[] args) mut {
-        shared Lay lay = layout(d);
-        Obj ob = new Obj(d);
-        for (i64 i = 0; i < lay.names.length; i++) {
-            ob.slots.push(vUninit);
-        }
+        TypeArgs targs = new TypeArgs();
         for (i64 t : pendingTargs) {
-            ob.targs.push(t);
+            targs.list.push(t);
         }
         pendingTargs.clear();
-        shared Obj o = ob;
-        register(o);
+        shared Obj o = blank(d, targs);
         try {
-            construct(o, d, ctorMember, args);
+            VmCode::construct(mut this, o, d, ctorMember, args);
         } catch (Unwind u) {
             o.alive = false;
             o.bv = null;
@@ -1902,12 +1933,16 @@ public:
         return o;
     }
 
-    void initFields(shared Obj o, i64 cd) mut {
-        VmCode::initFields(mut this, o, cd);
+    // Objekt der Klasse d mit den Typargumenten targs, vor seinem Konstruktor
+    shared Obj blank(i64 d, shared TypeArgs? targs) mut {
+        discard layout(d);
+        shared Obj o = made(d, targs);
+        register(o);
+        return o;
     }
 
-    void construct(shared Obj o, i64 cd, i64 ctorMember, shared Val[] args) mut {
-        VmCode::construct(mut this, o, cd, ctorMember, args);
+    shared TypeArgs argsOf(shared Obj o) {
+        return o.targs ?? siteArgs[0];
     }
 
     // ------------------------------------------------------------ Aufrufe
@@ -1979,7 +2014,8 @@ public:
             Subst map = tmap();
             want = c.table().subst(m.via, map);
         }
-        Subst of = c.p.substMap(o.cls, o.targs);
+        shared TypeArgs ta = argsOf(o);
+        Subst of = c.p.substMap(o.cls, ta.list);
         i64 inst = all[0];
         for (i64 t : all) {
             if (c.table().subst(t, of) == want) {
@@ -2020,10 +2056,11 @@ public:
     i64 firstArgOf(shared Obj o, string name) {
         shared Checker c = this.c;
         i64 d = c.p.lookupFull(name);
+        shared TypeArgs ta = argsOf(o);
         if (o.cls == d) {
-            return o.targs.length > 0 ? o.targs[0] : -1;
+            return ta.list.length > 0 ? ta.list[0] : -1;
         }
-        i64 seen = c.table().named(o.cls, o.targs);
+        i64 seen = c.table().named(o.cls, ta.list);
         for (i64 t : c.supertypesOf(seen)) {
             if (c.live.kind(t) == TK::Named && c.live.idOf(t) == d && c.live.nargs(t) > 0) {
                 return c.live.arg(t, 0);
@@ -2054,7 +2091,8 @@ public:
         i64 od = c.p.lookupFull(over);
         i64[] all = c.instancesOf(o.cls, od);
         i64 inst = all[0];
-        Subst of = c.p.substMap(o.cls, o.targs);
+        shared TypeArgs ta = argsOf(o);
+        Subst of = c.p.substMap(o.cls, ta.list);
         if (cmpTy >= 0) {
             i64 want = c.table().core(cmpTy);
             for (i64 t : all) {
@@ -2114,7 +2152,7 @@ public:
         }
         shared VmFunc fn = VmCode::method(mut this, d, m.member);
         if (fn.native) {
-            return Natives::call(mut this, c.p.defs[d].fullName() + "." + m.name, m, self, args);
+            return Natives::call(mut this, fn, m, self, args);
         }
         i64[] keys = [];
         i64[] vals = [];
@@ -2431,11 +2469,38 @@ public:
     // entsteht: ohne Besitz es selbst, sonst die einmal angelegte Sicht des Objekts (Val.view)
     bool sightInto(i64 d, i64 s, i64 i) mut {
         shared Val? pick = null;
+        // rohe Zahl: ihr Grundtyp und sie selbst
+        i64 tag = 0;
+        i64 x = 0;
+        f64 f = 0.0;
         {
             ref Val ov = rv[s];
             if (ov.k == Tag::OBJ) {
                 ref Obj? o = ov.o;
-                if (o != null && i >= 0 && i < o.slots.length) {
+                if (o != null && o.raws != 0 && i >= 0 && (o.cls < 0 || (i < Shape::LIMIT && ((o.raws >> i) & 1) != 0))) {
+                    tag = o.raws;
+                    if (o.cls >= 0) {
+                        ref Shape? sh = o.shape;
+                        if (sh != null) {
+                            tag = sh.tags[i];
+                        }
+                    }
+                    if (tag >= Tag::F32) {
+                        ref f64[]? fs = o.floats;
+                        if (fs != null && i < fs.length) {
+                            f = fs[i];
+                        } else {
+                            tag = 0;
+                        }
+                    } else {
+                        ref i64[]? xs = o.ints;
+                        if (xs != null && i < xs.length) {
+                            x = xs[i];
+                        } else {
+                            tag = 0;
+                        }
+                    }
+                } else if (o != null && i >= 0 && i < o.slots.length) {
                     ref Val e = o.slots[i];
                     // M50: ein Tupel, das nichts besitzt, ist seine eigene Sicht
                     if (e.k < Tag::OBJ || (e.k == Tag::OBJ && e.y == Tag::BORROW) || (e.k == Tag::TUPLE && !e.owning())) {
@@ -2449,11 +2514,41 @@ public:
                 }
             }
         }
+        if (tag > 0) {
+            rv[d] = tag >= Tag::F32 ? Val::ofFloat(tag, f) : VmExec::boxInt(this, tag, x);
+            return true;
+        }
         if (pick == null) {
             return false;
         }
         rv[d] = pick;
         return true;
+    }
+
+    // Wert am Platz i von o nach d (Art k); geliehen, wenn er etwas besitzt
+    void placeInto(i64 d, i64 k, shared Obj o, i64 i) mut {
+        i64 tag = o.rawTag(i);
+        if (k == Vk::I && tag > 0 && tag < Tag::F32) {
+            ri[d] = o.wholeAt(i);
+            return;
+        }
+        if (k == Vk::F && tag >= Tag::F32) {
+            rf[d] = o.brokenAt(i);
+            return;
+        }
+        shared Val v = o.at(i);
+        if (k == Vk::I) {
+            i64 vk = v.k;
+            if (vk >= 4 && vk <= 14) {
+                ri[d] = v.x;
+            } else {
+                VmExec::store(mut this, d, Vk::I, -1, v);
+            }
+        } else if (k == Vk::F) {
+            rf[d] = Ops::asF64(v);
+        } else {
+            rv[d] = v.k < Tag::OBJ ? v : Val::view(v);
+        }
     }
 
     // FIELD, wenn das Feld keine Zahl ist, die gleich ins Register geht
@@ -2473,22 +2568,7 @@ public:
         if (o == null) {
             throw internal("no object for a field");
         }
-        shared Val v = o.slots[i];
-        i64 k = x & 3;
-        if (k == Vk::I) {
-            i64 vk = v.k;
-            if (vk >= 4 && vk <= 14) {
-                ri[d] = v.x;
-            } else {
-                VmExec::store(mut this, d, Vk::I, -1, v);
-            }
-        } else if (k == Vk::F) {
-            rf[d] = Ops::asF64(v);
-        } else if (v.k < Tag::OBJ) {
-            rv[d] = v;
-        } else {
-            rv[d] = Val::view(v);
-        }
+        placeInto(d, x & 3, o, i);
     }
 
     // SETFIELD
@@ -2500,6 +2580,10 @@ public:
         shared Obj? o = ov.o;
         if (o == null) {
             throw internal("no object for a field");
+        }
+        if (o.raws != 0 && o.rawTag(i) > 0) {
+            o.put(i, rv[s]);
+            return;
         }
         i64 oldk = 0;
         if (x != 0) {
@@ -2526,6 +2610,13 @@ public:
         shared Val ov = rv[s];
         i64 k = x & 3;
         if (ov.k == Tag::STR) {
+            if ((x & 11) == Vk::I) {
+                i64 i = ri[r];
+                if (i >= 0 && i < ov.s.length) {
+                    ri[d] = cast<i64>(ov.s[i]);
+                    return;
+                }
+            }
             shared Val iv = (x & 8) != 0 ? rv[r] : Val::ofInt(Tag::I64, ri[r]);
             shared Val ch = Builtins::charAt(mut this, ov.s, iv);
             VmExec::store(mut this, d, k, Tag::CHAR, ch);
@@ -2535,34 +2626,13 @@ public:
             // Vektor mit Zahl als Index: ohne Umweg
             shared Obj? vo = ov.o;
             i64 i = ri[r];
-            if (vo != null && i >= 0 && i < vo.slots.length) {
-                shared Val v = vo.slots[i];
-                if (k == Vk::I) {
-                    i64 vk = v.k;
-                    if (vk >= 4 && vk <= 14) {
-                        ri[d] = v.x;
-                    } else {
-                        VmExec::store(mut this, d, Vk::I, -1, v);
-                    }
-                } else if (k == Vk::F) {
-                    rf[d] = Ops::asF64(v);
-                } else if (v.k < Tag::OBJ) {
-                    rv[d] = v;
-                } else {
-                    rv[d] = Val::view(v);
-                }
+            if (vo != null && i >= 0 && i < vo.size()) {
+                placeInto(d, k, vo, i);
                 return;
             }
         }
         (shared Obj o, i64 at) = VmExec::element(mut this, ov, x, r);
-        shared Val v = o.slots[at];
-        if (k == Vk::I) {
-            VmExec::store(mut this, d, Vk::I, -1, v);
-        } else if (k == Vk::F) {
-            rf[d] = Ops::asF64(v);
-        } else {
-            rv[d] = Val::view(v);
-        }
+        placeInto(d, k, o, at);
     }
 
     // SETINDEX: r Vektor, n Index, s Wert
@@ -2571,7 +2641,7 @@ public:
         if ((x & 2) == 0 && ov.k == Tag::OBJ) {
             shared Obj? vo = ov.o;
             i64 i = ri[n];
-            if (vo != null && i >= 0 && i < vo.slots.length) {
+            if (vo != null && i >= 0 && vo.raws == 0 && i < vo.slots.length) {
                 shared Val old = vo.slots[i];
                 vo.slots[i] = rv[s];
                 if ((x & 4) != 0) {
@@ -2584,8 +2654,7 @@ public:
             }
         }
         (shared Obj o, i64 at) = VmExec::element(mut this, ov, (x & 2) != 0 ? 8 : 0, n);
-        shared Val old = o.slots[at];
-        o.slots[at] = rv[s];
+        shared Val old = o.exchange(at, rv[s]);
         if ((x & 4) != 0) {
             rv[s] = vNull;
         }
@@ -2607,19 +2676,143 @@ public:
         if (o == null) {
             throw internal("length on this value");
         }
-        return o.slots.length;
+        return o.size();
     }
 
-    // PUSH
-    void pushInto(i64 r, i64 s) mut {
-        shared Val ov = rv[r];
-        shared Obj? o = ov.o;
+    // Diese und einige andere Methoden der Schleife lesen ihre Operanden selbst; ins: Anfang des
+    // Befehls in prog, fb: erstes Register des Rahmens. Mehr Argumente im Aufruf machten in der
+    // Schleife auch Befehle langsamer, die ihn nicht ausführen (b02 5 bis 10 %).
+    // TUPLE: neues Tupel aus den n Werten ab dem Register s (num = 0) oder aus n Zahlen vom
+    // Grundtyp num - 1, die noch in ihren Registern stehen
+    void tupleInto(i64 ins, i64 fb) mut {
+        i64 s = fb + prog[ins + 2];
+        i64 n = prog[ins + 3];
+        i64 num = prog[ins + 4];
+        Items t = new Items();
+        t.list.reserve(n);
+        if (num > 0) {
+            for (i64 i = 0; i < n; i++) {
+                t.list.push(numberAt(s + i, num - 1));
+            }
+        } else {
+            for (i64 i = 0; i < n; i++) {
+                t.add(rv[s + i]);
+            }
+        }
+        Val v = new Val(Tag::TUPLE);
+        v.items = t;
+        rv[fb + prog[ins + 1]] = v;
+    }
+
+    // ARRAY: neuer Vektor, wie tupleInto; dazu 64 * Grundtyp der Elemente, wenn sie Zahlen sind (dann
+    // liegen sie roh), sonst 0
+    void arrayInto(i64 ins, i64 fb) mut {
+        i64 s = fb + prog[ins + 2];
+        i64 n = prog[ins + 3];
+        i64 num = prog[ins + 4] % 64;
+        Obj ob = Obj::vector(prog[ins + 4] / 64);
+        if (ob.raws == 0) {
+            ob.slots.reserve(n);
+        }
+        for (i64 i = 0; i < n; i++) {
+            if (num == 0) {
+                ob.add(rv[s + i]);
+            } else if (ob.raws != num - 1) {
+                ob.add(numberAt(s + i, num - 1));
+            } else if (num - 1 >= Tag::F32) {
+                ob.addBroken(rf[s + i]);
+            } else {
+                ob.addWhole(ri[s + i]);
+            }
+        }
+        shared Obj o = ob;
+        if (check) {
+            register(o);
+        }
+        rv[fb + prog[ins + 1]] = Val::ofObj(o, Tag::OWN);
+    }
+
+    // Zahl vom Grundtyp tag im Register r als Wert
+    shared Val numberAt(i64 r, i64 tag) {
+        if (tag == Tag::I64) {
+            i64 x = ri[r];
+            if (x < -128 || x >= 1024) {
+                // ohne den Umweg über boxInt und Val.ofInt
+                Val v = new Val(Tag::I64);
+                v.x = x;
+                return v;
+            }
+            return smallI64[x + 128];
+        }
+        return tag == Tag::F64 || tag == Tag::F32 ? Val::ofFloat(tag, rf[r]) : VmExec::boxInt(this, tag, ri[r]);
+    }
+
+    // PUSH: den Wert im Register s (num = 0) oder die Zahl vom Grundtyp num - 1 dort
+    void pushInto(i64 ins, i64 fb) mut {
+        i64 s = fb + prog[ins + 2];
+        i64 num = prog[ins + 3];
+        shared Obj? o = rv[fb + prog[ins + 1]].o;
         if (o == null) {
             throw internal("push on this value");
         }
-        o.slots.push(rv[s]);
+        shared Val v = num > 0 ? numberAt(s, num - 1) : rv[s];
+        if (o.raws == 0) {
+            o.slots.push(v);
+        } else {
+            o.add(v);
+        }
         if (access) {
             o.gen++;
+        }
+    }
+
+    // SETFIELDN, SETINDEXN und PUSHN: eine Zahl aus ihrem Register an den Platz, in jeder Form des Objekts
+    void numberInto(i64 ins, i64 fb) mut {
+        i64 op = prog[ins];
+        i64 a = fb + prog[ins + 1];
+        i64 b = prog[ins + 2];
+        i64 c = prog[ins + 3];
+        i64 x = prog[ins + 4];
+        if (access && op != Vo::PUSHN) {
+            checkAliveAt(a, op == Vo::SETFIELDN ? "write of a field" : "write of an element");
+        }
+        shared Val ov = rv[a];
+        shared Obj? found = ov.o;
+        if (found == null) {
+            throw internal("no object for a number");
+        }
+        shared Obj o = found;
+        if (op == Vo::SETFIELDN) {
+            putNumber(o, b, fb + c, x);
+        } else if (op == Vo::SETINDEXN) {
+            (shared Obj to, i64 at) = VmExec::element(mut this, ov, 0, fb + b);
+            putNumber(to, at, fb + c, x);
+        } else {
+            if (o.raws == 0 && o.slots.length == 0) {
+                // Der Vektor entstand, wo sein Elementtyp nicht feststand
+                o.startRaw(c);
+            }
+            if (o.raws != c) {
+                o.add(numberAt(fb + b, c));
+            } else if (c >= Tag::F32) {
+                o.addBroken(rf[fb + b]);
+            } else {
+                o.addWhole(ri[fb + b]);
+            }
+            if (access) {
+                o.gen++;
+            }
+        }
+    }
+
+    // Zahl vom Grundtyp tag im Register r an den Platz i von o
+    void putNumber(shared Obj o, i64 i, i64 r, i64 tag) mut {
+        if (o.rawTag(i) != tag) {
+            o.put(i, numberAt(r, tag));
+        } else if (tag >= Tag::F32) {
+            o.setBroken(i, rf[r]);
+        } else {
+            o.setWhole(i, ri[r]);
         }
     }
 
@@ -2702,6 +2895,14 @@ public:
     bool callSite(i64 op, i64 a, i64 b, i64 fid, i64 fb, i64 fr, i64 ii) mut {
         shared VmFunc fn = fns[fid];
         shared VmSite site = fn.sites[b];
+        if (site.kind == 7 || site.kind == 9) {
+            shared VmFunc cf = VmExec::enterCtor(mut this, site, fb, fr);
+            VmExec::learn(mut this, ii, site, cf);
+            i64 cq = (depth - 1) * 8;
+            fs[cq + 3] = fb + a;
+            fs[cq + 4] = site.kind == 7 ? Vk::BUILT : Vk::BASE;
+            return true;
+        }
         if (op == 81 || (op == 80 && site.kind != 0 && site.kind != 1 && site.kind != 4)) {
             shared Val r = VmExec::hostCall(mut this, fn, fb, fr, site);
             VmExec::store(mut this, fb + a, site.retKind, site.retTag, r);
@@ -2715,6 +2916,9 @@ public:
             callee = VmExec::prepareCall(mut this, fn, fb, fr, site);
         }
         if (callee == null) {
+            if (ii >= 0 && callMode[ii] >= 0) {
+                VmExec::learnNative(mut this, ii, site);
+            }
             shared Val hr = hostResult;
             VmExec::store(mut this, fb + a, site.retKind, site.retTag, hr);
             hostResult = vVoid;
@@ -2781,6 +2985,21 @@ public:
 
     // VIEW: Sicht auf den Wert im Register s; r und pc benennen die Variable in der Meldung
     void viewInto(i64 d, i64 s, i64 fid, i64 r, i64 pc) mut {
+        shared Val? made = null;
+        {
+            ref Val ov = rv[s];
+            if (ov.k == Tag::OBJ && (ov.y == Tag::OWN || ov.y == Tag::SHARED)) {
+                ref Obj? o = ov.o;
+                if (o != null) {
+                    // die einmal angelegte Sicht des Objekts
+                    made = o.bv;
+                }
+            }
+        }
+        if (made != null) {
+            rv[d] = made;
+            return;
+        }
         shared Val v = rv[s];
         if (v.k == Tag::MOVED || v.k == Tag::UNINIT) {
             shared VmFunc fn = fns[fid];
@@ -2825,27 +3044,865 @@ public:
             throw internal("for over this value");
         }
         i64 offset = cv.k == Tag::SLICE ? cv.y : 0;
-        i64 end = cv.k == Tag::SLICE ? cv.z : o.slots.length;
+        i64 end = cv.k == Tag::SLICE ? cv.z : o.size();
         if (offset + idx >= end) {
             return true;
         }
-        shared Val v = o.slots[offset + idx];
-        if (k == Vk::I) {
-            VmExec::store(mut this, d, Vk::I, -1, v);
-        } else if (k == Vk::F) {
-            rf[d] = Ops::asF64(v);
-        } else {
-            rv[d] = v.k < Tag::OBJ ? v : Val::view(v);
-        }
+        placeInto(d, k, o, offset + idx);
         return false;
     }
 
-    // CTORBASE an der Stelle ci: 7, wenn der Aufruf entfällt, sonst 8
-    i64 learnBase(i64 ci, i64 fid, i64 b) mut {
+    // new an der Aufrufstelle b der Funktion fid im Rahmen fr: das neue Objekt; der eigene Verweis
+    // darauf steht als this im Register d, bis der Konstruktor endet. Klasse und feste Typargumente hat
+    // VmExec.learn am Befehl ii gemerkt
+    void newThis(i64 d, i64 ii, i64 fid, i64 b, i64 fr) mut {
+        i64 cls = callCls[ii];
+        shared TypeArgs? targs = learnedArgs(ii, fid, b, fr);
+        shared Obj o = made(cls, targs);
+        if (check) {
+            register(o);
+        }
+        rv[d] = Val::ofObj(o, Tag::OWN);
+    }
+
+    shared TypeArgs? learnedArgs(i64 ii, i64 fid, i64 b, i64 fr) mut {
+        i64 at = callCls2[ii];
+        if (at == 0) {
+            return null;
+        }
+        if (at > 0) {
+            return siteArgs[at];
+        }
         shared VmSite site = fns[fid].sites[b];
-        i64 def = site.def;
-        i64 cm = site.index == -2 && site.args.length == 0 && (ctorWork(def) & 2) == 0 ? 7 : 8;
-        callMode[ci] = cm;
-        return cm;
+        return newArgs(site, fr);
+    }
+
+    // new am Befehl ii mit einem Konstruktor aus plans: das fertige Objekt ins Register d
+    void newPlain(i64 d, i64 ii, i64 fid, i64 b, i64 fb, i64 fr) mut {
+        i64 at = callId2[ii];
+        i64 pi = plans[at];
+        Obj ob = new Obj(callCls[ii], planShapes[pi].slots);
+        if (planShapes[pi].mask != 0) {
+            ob.startShape(planShapes[pi]);
+        }
+        if (callCls2[ii] != 0) {
+            ob.targs = learnedArgs(ii, fid, b, fr);
+        }
+        i64 end = at + 3 + plans[at + 1] * 4;
+        for (i64 q = at + 3; q < end; q += 4) {
+            i64 to = plans[q + 1];
+            i64 k = plans[q];
+            if (k == CtorPlan::WHOLE) {
+                ob.setWhole(to, ri[fb + prog[ii * 5 + plans[q + 2]]]);
+            } else if (k == CtorPlan::BROKEN) {
+                ob.setBroken(to, rf[fb + prog[ii * 5 + plans[q + 2]]]);
+            } else if (ob.raws == 0) {
+                ob.slots[to] = planned(q, ii, fb);
+            } else {
+                ob.put(to, planned(q, ii, fb));
+            }
+        }
+        shared Obj o = ob;
+        if (check) {
+            register(o);
+        }
+        rv[d] = Val::ofObj(o, Tag::OWN);
+    }
+
+    // Basiskonstruktor aus plans am Befehl ii für this im Rahmen mit der Basis fb; I[d] wird 1
+    void basePlain(i64 d, i64 ii, i64 fb) mut {
+        i64 at = callId2[ii];
+        shared Val self = rv[fb - 1];
+        shared Obj? o = self.o;
+        if (o != null) {
+            i64 end = at + 3 + (plans[at + 1] + plans[at + 2]) * 4;
+            for (i64 q = at + 3; q < end; q += 4) {
+                i64 k = plans[q];
+                if (o.raws != 0 && k == CtorPlan::WHOLE) {
+                    o.setWhole(plans[q + 1], ri[fb + prog[ii * 5 + plans[q + 2]]]);
+                    continue;
+                }
+                shared Val v = k == CtorPlan::FIXED ? planFirsts[plans[at]][plans[q + 1]] : planned(q, ii, fb);
+                if (o.raws == 0) {
+                    o.slots[plans[q + 1]] = v;
+                } else {
+                    o.put(plans[q + 1], v);
+                }
+            }
+        }
+        ri[d] = 1;
+    }
+
+    // Wert aus einem Argument des CALLF ii im Rahmen mit der Basis fb oder ein leerer Vektor, nach dem
+    // Plan ab der Stelle q
+    shared Val planned(i64 q, i64 ii, i64 fb) mut {
+        i64 k = plans[q];
+        if (k == CtorPlan::EMPTY) {
+            i64 elem = plans[q + 3];
+            return Val::ofObj(rawVec(elem), Tag::OWN);
+        }
+        i64 r = fb + prog[ii * 5 + plans[q + 2]];
+        if (k == Vk::V) {
+            // Der Parameter gäbe seinen Wert an das Feld weiter: Es bekommt ihn gleich
+            shared Val v = rv[r];
+            return v.k < Tag::OBJ ? v : promote(v);
+        }
+        i64 tag = plans[q + 3];
+        return VmExec::boxed(mut this, r, k == CtorPlan::WHOLE ? Vk::I : k == CtorPlan::BROKEN ? Vk::F : k, tag);
+    }
+
+    // Anfang des Plans für den Konstruktor fn in plans; -1: Er braucht einen Rahmen
+    i64 planOf(shared VmFunc fn) mut {
+        i64? have = planIds.get(fn.id);
+        if (have != null) {
+            return have;
+        }
+        i64 at = -1;
+        CtorPlan? made = VmCode::plainCtor(mut this, fn);
+        if (made != null) {
+            at = plans.length;
+            i64 first = planFirsts.length;
+            shared Shape s = Shape::of(shapes[fn.cls].tags, made.first);
+            planShapes.push(s);
+            plans.push(first);
+            plans.push(made.kind.length - made.fixed.length);
+            plans.push(made.fixed.length);
+            for (i64 round = 0; round < 2; round++) {
+                for (i64 i = 0; i < made.kind.length; i++) {
+                    if ((made.kind[i] == CtorPlan::FIXED) != (round == 1)) {
+                        continue;
+                    }
+                    i64 j = made.arg[i];
+                    i64 k = made.kind[i];
+                    if ((k == Vk::I || k == Vk::F) && s.tags[made.slot[i]] == made.tag[i]) {
+                        // Die Zahl geht roh in ihr Feld
+                        k = k == Vk::I ? CtorPlan::WHOLE : CtorPlan::BROKEN;
+                    }
+                    plans.push(k);
+                    plans.push(made.slot[i]);
+                    plans.push(11 + (j / 2) * 5 + (j % 2) * 2);
+                    plans.push(made.tag[i]);
+                }
+            }
+            planFirsts.push(copy(made.first));
+        }
+        planIds.put(fn.id, at);
+        return at;
+    }
+
+    // Typargumente für new an der Stelle site im Rahmen fr (R-7.26); null ohne
+    shared TypeArgs? newArgs(shared VmSite site, i64 fr) mut {
+        shared Checker c = this.c;
+        i64 ty = site.newTy;
+        if (ty < 0 || c.live.kind(ty) != TK::Named || c.live.nargs(ty) == 0) {
+            return null;
+        }
+        TypeArgs out = new TypeArgs();
+        Subst map = tmapOf(fr);
+        for (i64 a : c.live.args(ty)) {
+            out.list.push(c.table().subst(a, map));
+        }
+        shared TypeArgs r = out;
+        return r;
+    }
+
+    // INITFIELDS: Initialisierer der Klasse cls für das Objekt im Register self, ab dem mit der Nummer
+    // in I[n]; true, wenn einer in einem neuen Rahmen in der Schleife läuft, false am Ende
+    bool initNext(i64 ii, i64 cls, i64 n, i64 self) mut {
+        shared InitPlan? have = initPlans[cls];
+        if (have == null) {
+            throw internal("object without a layout");
+        }
+        shared InitPlan plan = have;
+        i64 j = ri[n];
+        while (j < plan.idx.length && plan.empty[j]) {
+            shared Val v = rv[self];
+            shared Obj? o = v.o;
+            shared Obj made = rawVec(plan.elems[j]);
+            shared Val nv = Val::ofObj(made, Tag::OWN);
+            o?.put(plan.idx[j], nv);
+            j++;
+        }
+        if (j >= plan.idx.length) {
+            if (plan.idx.length == 0) {
+                callMode[ii] = 9;
+            }
+            return false;
+        }
+        shared VmFunc fn = VmCode::field(mut this, cls, plan.member[j]);
+        i64 b = VmExec::push(mut this, fn, null);
+        rv[b - 1] = rv[self];
+        i64 q = (depth - 1) * 8;
+        fs[q + 3] = plan.idx[j];
+        fs[q + 4] = Vk::INIT;
+        ri[n] = j + 1;
+        return true;
+    }
+
+    // LEAVE im Rahmen mit der Basis fb und dem Ergebnis im Register fb + rr: Der Basisanteil ist fertig
+    // (what: Vk::BASE), oder der Wert geht in ein Feld (INIT)
+    void leaveCtor(i64 what, i64 dst, i64 fb, i64 rr) mut {
+        if (what == Vk::BASE) {
+            ri[dst] = 1;
+        } else {
+            shared Val self = rv[fb - 1];
+            shared Obj? o = self.o;
+            if (o != null) {
+                if (o.raws == 0) {
+                    o.slots[dst] = rv[fb + rr];
+                } else {
+                    o.put(dst, rv[fb + rr]);
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ Eingebaute Methoden (M67)
+
+    // Argument im Register r (Art k, Grundtyp tag) als Wert
+    shared Val argOf(i64 r, i64 k, i64 tag) {
+        if (k == Vk::V) {
+            return rv[r];
+        }
+        return k == Vk::I ? VmExec::boxInt(this, tag, ri[r]) : Val::ofFloat(tag == Tag::F32 ? Tag::F32 : Tag::F64, rf[r]);
+    }
+
+    // Ergebnis vom Typ i64 bzw. bool ins Register d der Art k
+    void giveInt(i64 d, i64 k, i64 x) mut {
+        if (k == Vk::I) {
+            ri[d] = x;
+        } else {
+            rv[d] = VmExec::boxInt(this, Tag::I64, x);
+        }
+    }
+
+    void giveBool(i64 d, i64 k, bool b) mut {
+        if (k == Vk::I) {
+            ri[d] = b ? 1 : 0;
+        } else {
+            rv[d] = ofBool(b);
+        }
+    }
+
+    // CALLF mit einer eingebauten Methode, deren Nummer der Befehl ii gelernt hat: Empfänger im
+    // Register r, Ergebnis nach d; q: die Befehle ARGS des Aufrufs. false: Der Empfänger hat eine
+    // andere Klasse, oder den Fall behandelt nur der allgemeine Weg (Natives::call); dann ist nichts
+    // geschehen
+    bool native(i64 ins, i64 fb) mut {
+        i64 ii = ins / 5;
+        i64 d = fb + prog[ins + 1];
+        i64 r = fb + prog[ins + 4] - 1;
+        i64 q = ins + 5;
+        i64 nat = callId[ii];
+        if (nat > Nat::STATICS) {
+            return nat > Nat::VALUES ? onValue(d, nat, r, fb, q) : onFloats(d, nat, fb, q);
+        }
+        shared Obj? found = null;
+        {
+            ref Val sv = rv[r];
+            if (sv.k == Tag::OBJ) {
+                found = sv.o;
+            }
+        }
+        if (found == null) {
+            return false;
+        }
+        shared Obj o = found;
+        if (o.cls != callCls[ii]) {
+            return false;
+        }
+        if (access) {
+            checkAliveAt(r, "call of a method");
+        }
+        i64 k = prog[q + 1];
+        i64 tag = prog[q + 2];
+        i64 tags = callCls2[ii];
+        i64 r0 = fb + prog[q + 6];
+        i64 k0 = tags > 0 ? prog[q + 7] : -1;
+        i64 t0 = tags % 64 - 2;
+        switch (nat) {
+            case Nat::MAP_GET: {
+                i64 p = seek(o, r0, k0, t0, true);
+                if (p < 0) {
+                    rv[d] = vNull;
+                } else {
+                    valueInto(d, o, p);
+                }
+                return true;
+            }
+            case Nat::MAP_PUT: {
+                shared Val value = argOf(fb + prog[q + 8], prog[q + 9], tags / 64 - 2);
+                if (k0 == Vk::I) {
+                    i64 hv = ri[r0];
+                    shared Host h = Natives::hostOf(o);
+                    i64 p = h.first(hv);
+                    if (p < 0) {
+                        shared Val key = VmExec::boxInt(this, t0, hv);
+                        addEntry(o, h, hv, key, value);
+                    } else {
+                        shared Obj? e = o.slots[p].o;
+                        if (e != null) {
+                            shared Val old = e.exchange(1, value);
+                            if (old.k >= Tag::OBJ) {
+                                dropValue(old);
+                            }
+                        }
+                    }
+                } else {
+                    shared Val key = argOf(r0, k0, t0);
+                    Collections::put(mut this, o, key, value);
+                }
+                rv[d] = vVoid;
+                return true;
+            }
+            case Nat::MAP_CONTAINS: {
+                i64 p = seek(o, r0, k0, t0, true);
+                giveBool(d, k, p >= 0);
+                return true;
+            }
+            case Nat::SET_CONTAINS: {
+                i64 p = seek(o, r0, k0, t0, false);
+                giveBool(d, k, p >= 0);
+                return true;
+            }
+            case Nat::MAP_AT: {
+                i64 p = seek(o, r0, k0, t0, true);
+                if (p < 0) {
+                    throw fatal("IndexError", "The key is missing from the map");
+                }
+                rv[d] = Collections::entryPlace(vNull, o, p);
+                return true;
+            }
+            case Nat::MAP_REMOVE: {
+                i64 p = seek(o, r0, k0, t0, true);
+                rv[d] = vNull;
+                if (p >= 0) {
+                    shared Val gone = Collections::removeEntry(mut this, o, p);
+                    rv[d] = gone;
+                }
+                return true;
+            }
+            case Nat::SET_ADD: {
+                if (k0 == Vk::I) {
+                    i64 hv = ri[r0];
+                    if (seek(o, r0, k0, t0, false) < 0) {
+                        o.slots.push(VmExec::boxInt(this, t0, hv));
+                        shared Host h = Natives::hostOf(o);
+                        h.enter(hv);
+                    }
+                } else {
+                    shared Val one = argOf(r0, k0, t0);
+                    Collections::add(mut this, o, one);
+                }
+                rv[d] = vVoid;
+                return true;
+            }
+            case Nat::MAP_LENGTH, Nat::SET_LENGTH: {
+                giveInt(d, k, Collections::countOf(o));
+                return true;
+            }
+            case Nat::MAP_ENTRY, Nat::SET_ENTRY: {
+                if (k0 != Vk::I) {
+                    return false;
+                }
+                i64 i = ri[r0];
+                if (i < 0 || i >= Collections::countOf(o)) {
+                    return false;
+                }
+                entryInto(d, k, o, Collections::placeAt(o, i));
+                return true;
+            }
+            case Nat::TEXT_APPEND: {
+                shared Host h = Natives::hostOf(o);
+                if (k0 != Vk::V) {
+                    return false;
+                }
+                h.append(rv[r0].s);
+                rv[d] = vVoid;
+                return true;
+            }
+            case Nat::TEXT_CHAR: {
+                if (k0 != Vk::I) {
+                    return false;
+                }
+                shared Host h = Natives::hostOf(o);
+                h.appendChar(cast<char>(ri[r0]));
+                rv[d] = vVoid;
+                return true;
+            }
+            case Nat::TEXT_INT: {
+                if (k0 != Vk::I) {
+                    return false;
+                }
+                shared Host h = Natives::hostOf(o);
+                h.append(ri[r0].toString());
+                rv[d] = vVoid;
+                return true;
+            }
+            case Nat::TEXT_LENGTH: {
+                shared Host h = Natives::hostOf(o);
+                giveInt(d, k, h.count());
+                return true;
+            }
+            default: {
+                // Zahlen und Texte rufen beim Suchen nichts auf, und niemand gibt sie frei
+                if (nat == Nat::MAP_GET_OR_PUT && (k0 == Vk::I || (k0 == Vk::V && rv[r0].k == Tag::STR))) {
+                    i64 p = seek(o, r0, k0, t0, true);
+                    if (p >= 0) {
+                        rv[d] = Collections::entryPlace(vNull, o, p);
+                        return true;
+                    }
+                }
+                // die übrigen mit verpackten Argumenten
+                shared Val[] args = [];
+                if (tags > 0) {
+                    args.push(argOf(r0, k0, t0));
+                }
+                if (tags >= 64) {
+                    args.push(argOf(fb + prog[q + 8], prog[q + 9], tags / 64 - 2));
+                }
+                if (nat > Nat::SET_ENTRY) {
+                    shared Val text = Natives::stringBuilder(mut this, nat, o, args);
+                    VmExec::store(mut this, d, k, tag, text);
+                } else {
+                    shared Val res = Collections::call(mut this, nat, o, args);
+                    VmExec::store(mut this, d, k, tag, res);
+                }
+                return true;
+            }
+        }
+    }
+
+    // Platz des Eintrags, dessen Schlüssel im Register r steht (Art k, Grundtyp tag); -1 ohne
+    i64 seek(shared Obj o, i64 r, i64 k, i64 tag, bool map) mut {
+        if (k == Vk::I) {
+            // Eine Ganzzahl ist ihr eigener Hashwert: gleicher Hashwert, gleicher Schlüssel
+            shared Host? h = o.host;
+            return h == null ? -1 : h.first(ri[r]);
+        }
+        shared Val key = argOf(r, k, tag);
+        i64 hv = Collections::hashValue(mut this, key);
+        return Collections::find(mut this, o, hv, key, map);
+    }
+
+    // Neuer Eintrag mit dem Hashwert hv am Ende der Map
+    void addEntry(shared Obj o, shared Host h, i64 hv, shared Val key, shared Val value) mut {
+        if (entryCls < 0) {
+            entryCls = Natives::stdDef(mut this, "cres.collections.Entry");
+        }
+        Obj ob = new Obj(entryCls);
+        ob.slots.reserve(2);
+        ob.slots.push(key);
+        ob.slots.push(value);
+        shared Obj e = ob;
+        if (check) {
+            register(e);
+        }
+        o.slots.push(Val::ofObj(e, Tag::OWN));
+        h.enter(hv);
+    }
+
+    // Sicht auf den Wert des Eintrags am Platz p der Map
+    void valueInto(i64 d, shared Obj o, i64 p) mut {
+        {
+            ref Obj? e = o.slots[p].o;
+            if (e != null) {
+                ref Val v = e.slots[1];
+                if (v.k < Tag::OBJ) {
+                    rv[d] = e.slots[1];
+                    return;
+                }
+            }
+        }
+        rv[d] = Collections::entryValue(vNull, o, p);
+    }
+
+    // Eintrag am Platz p einer Map bzw. Element eines Set ins Register d der Art k, geliehen
+    void entryInto(i64 d, i64 k, shared Obj o, i64 p) mut {
+        shared Val e = o.slots[p];
+        if (e.k == Tag::OBJ && e.y == Tag::SHARED) {
+            // Set: das Element steht in einem Halter
+            e = Collections::keyAt(vNull, o, p, false);
+        }
+        if (k == Vk::V) {
+            rv[d] = e.k < Tag::OBJ ? e : Val::view(e);
+        } else {
+            VmExec::store(mut this, d, k, -1, e);
+        }
+    }
+
+    // Läuft for über die Klasse cls mit den eingebauten Methoden einer Map oder eines Set?
+    i64 colOf(i64 cls) mut {
+        i64 have = colKinds[cls];
+        if (have >= 0) {
+            return have;
+        }
+        i64 kind = builtFamily(cls, 0);
+        for (i64 which = 1; which < 4; which++) {
+            if (builtFamily(cls, which) != kind) {
+                kind = 0;
+            }
+        }
+        colKinds[cls] = kind;
+        return kind;
+    }
+
+    // Gruppe (Nat::MAP oder SET) der Methode which (VmExec.iterCode) der Klasse; 0: keine davon
+    i64 builtFamily(i64 cls, i64 which) mut {
+        i64 code = VmExec::iterCode(mut this, cls, which);
+        shared Checker c = this.c;
+        i64 member = c.p.defs[code / 100000].methods[code % 100000].member;
+        shared VmFunc fn = VmCode::method(mut this, code / 100000, member);
+        return fn.native && (fn.family == Nat::MAP || fn.family == Nat::SET) ? fn.family : 0;
+    }
+
+    // FOROBJNEXT: das Element am Cursor im Register n der Map oder des Set im Register s nach d (Art k):
+    // 0 geschehen, 1 am Ende, 2 eine andere Klasse
+    i64 nextEntry(i64 d, i64 s, i64 n, i64 k) mut {
+        shared Obj? found = rv[s].o;
+        if (found == null) {
+            return 2;
+        }
+        shared Obj o = found;
+        if (o.cls < 0 || colKinds[o.cls] <= 0) {
+            return 2;
+        }
+        i64 i = rv[n].x;
+        if (i >= Collections::countOf(o)) {
+            return 1;
+        }
+        entryInto(d, k, o, Collections::placeAt(o, i));
+        return 0;
+    }
+
+    // FOROBJADV: der nächste Cursor; false: eine andere Klasse
+    bool advance(i64 n, i64 s) mut {
+        {
+            ref Obj? o = rv[s].o;
+            if (o == null || o.cls < 0 || colKinds[o.cls] <= 0) {
+                return false;
+            }
+        }
+        rv[n] = VmExec::boxInt(this, Tag::I64, rv[n].x + 1);
+        return true;
+    }
+
+    // Math: Zahlen aus den Registern
+    bool onFloats(i64 d, i64 nat, i64 fb, i64 q) mut {
+        // R-16.6: mit mehreren Threads liegt davor eine Abbruchstelle
+        if (mt || prog[q + 1] != Vk::F || prog[q + 7] != Vk::F) {
+            return false;
+        }
+        f64 y = 0.0;
+        if (nat == Nat::POW || nat == Nat::HYPOT || nat == Nat::ATAN2) {
+            if (prog[q + 9] != Vk::F) {
+                return false;
+            }
+            y = rf[fb + prog[q + 8]];
+        }
+        rf[d] = Natives::math(nat, rf[fb + prog[q + 6]], y);
+        return true;
+    }
+
+    // compareTo, equals und hash an einer Ganzzahl oder einem Text
+    bool onValue(i64 d, i64 nat, i64 r, i64 fb, i64 q) mut {
+        i64 order = 0;
+        i64 hv = 0;
+        {
+            ref Val a = rv[r];
+            if (a.k != Tag::STR && (a.k < Tag::BOOL || a.k >= Tag::U64)) {
+                return false;
+            }
+            if (nat == Nat::HASH) {
+                hv = a.k == Tag::STR ? Builtins::hashOf(a.s) : a.x;
+            } else {
+                if (prog[q + 7] != Vk::V) {
+                    return false;
+                }
+                ref Val b = rv[fb + prog[q + 6]];
+                if (b.k != a.k) {
+                    return false;
+                }
+                if (a.k == Tag::STR) {
+                    order = a.s == b.s ? 0 : (a.s < b.s ? -1 : 1);
+                } else {
+                    order = a.x == b.x ? 0 : (a.x < b.x ? -1 : 1);
+                }
+            }
+        }
+        i64 k = prog[q + 1];
+        if (k != Vk::I) {
+            return false;
+        }
+        ri[d] = nat == Nat::HASH ? hv : (nat == Nat::EQUAL ? (order == 0 ? 1 : 0) : order);
+        return true;
+    }
+
+    // BUILTIN: Methode num (Bm) am Empfänger im Register r, Ergebnis nach d; q: der Befehl ARGS danach.
+    // num + 100: Der Empfänger steht als Ganzzahl im Register, num + 200: als Gleitkommazahl;
+    // 300 + Grundtyp: parse und tryParse an ihm, r der Text. false: nur der allgemeine Weg
+    // (Builtins::method) kann es; dann ist nichts geschehen
+    bool builtin(i64 ins, i64 fb) mut {
+        i64 d = fb + prog[ins + 1];
+        i64 r = fb + prog[ins + 2];
+        i64 num = prog[ins + 3];
+        i64 q = ins + 5;
+        i64 r0 = fb + prog[q + 1];
+        i64 r1 = fb + prog[q + 2];
+        if (num >= 300) {
+            i64 kind = prog[q + 3];
+            return onNumeral(d, kind, r, num - 300);
+        }
+        if (num >= 200) {
+            f64 x = rf[r];
+            return onFloat(d, x, num - 200, r0);
+        }
+        if (num >= 100) {
+            i64 x = ri[r];
+            return onInt(d, x, num - 100, r0);
+        }
+        i64 form = -1;
+        {
+            ref Val sv = rv[r];
+            form = sv.k;
+        }
+        // hinter ?. ist auch ein Ergebnis bool oder byte ein Wert (Art V)
+        i64 k = prog[q + 3];
+        if (form == Tag::STR) {
+            return onText(d, k, r, num, r0, r1);
+        }
+        if (form != Tag::OBJ || access) {
+            return false;
+        }
+        shared Obj? found = rv[r].o;
+        if (found == null) {
+            return false;
+        }
+        shared Obj o = found;
+        if (o.cls != -1) {
+            return false;
+        }
+        i64 n = o.raws == 0 ? o.slots.length : o.size();
+        // Zahlen, die gleich in ihr Register gehen
+        bool whole = k == Vk::I && o.raws != 0 && o.raws < Tag::F32;
+        switch (num) {
+            case Bm::IS_EMPTY: {
+                giveBool(d, k, n == 0);
+                return true;
+            }
+            case Bm::POP: {
+                if (n == 0) {
+                    return false;
+                }
+                if (whole) {
+                    ref mut i64[]? xs = mut o.ints;
+                    if (xs != null) {
+                        ri[d] = xs.pop();
+                        return true;
+                    }
+                }
+                shared Val gone = o.removeLast();
+                i64 tag = prog[q + 4];
+                VmExec::store(mut this, d, k, tag, gone);
+                return true;
+            }
+            case Bm::REMOVE: {
+                i64 i = ri[r0];
+                if (i < 0 || i >= n) {
+                    return false;
+                }
+                if (whole) {
+                    ref mut i64[]? xs = mut o.ints;
+                    if (xs != null) {
+                        ri[d] = xs.remove(i);
+                        return true;
+                    }
+                }
+                shared Val gone = o.removeAt(i);
+                i64 tag = prog[q + 4];
+                VmExec::store(mut this, d, k, tag, gone);
+                return true;
+            }
+            case Bm::INSERT: {
+                i64 i = ri[r0];
+                if (i < 0 || i > n) {
+                    return false;
+                }
+                o.insertAt(i, rv[r1]);
+                rv[d] = vVoid;
+                return true;
+            }
+            case Bm::SWAP: {
+                i64 i = ri[r0];
+                i64 j = ri[r1];
+                if (i < 0 || i >= n || j < 0 || j >= n) {
+                    return false;
+                }
+                o.swap(i, j);
+                rv[d] = vVoid;
+                return true;
+            }
+            case Bm::FIRST, Bm::LAST: {
+                i64 i = num == Bm::FIRST ? 0 : n - 1;
+                if (n == 0) {
+                    rv[d] = vNull;
+                } else if (!sightInto(d, r, i)) {
+                    placeInto(d, Vk::V, o, i);
+                }
+                return true;
+            }
+            case Bm::CONTAINS, Bm::INDEX_OF: {
+                shared Val v = rv[r0];
+                if (v.k < Tag::BOOL || v.k > Tag::STR || (v.k > Tag::U64 && v.k < Tag::STR && o.raws == 0)) {
+                    return false;
+                }
+                i64 at = o.search(v, 0);
+                if (at == -2) {
+                    return false;
+                }
+                if (num == Bm::CONTAINS) {
+                    giveBool(d, k, at >= 0);
+                } else {
+                    rv[d] = at < 0 ? vNull : VmExec::boxInt(this, Tag::I64, at);
+                }
+                return true;
+            }
+            default: return false;
+        }
+    }
+
+    // parse und tryParse für i64 und i32: ein Text nur aus Ziffern
+    bool onNumeral(i64 d, i64 k, i64 r, i64 tag) mut {
+        i64 x = -1;
+        {
+            ref Val t = rv[r];
+            if (t.k == Tag::STR) {
+                x = Builtins::plainInt(t.s);
+            }
+        }
+        if (x < 0 || (tag == Tag::I32 && x > 2147483647)) {
+            return false;
+        }
+        if (k == Vk::I) {
+            ri[d] = x;
+        } else {
+            rv[d] = VmExec::boxInt(this, tag, x);
+        }
+        return true;
+    }
+
+    // BUILTIN an einem Text; k: Art des Ergebnisses
+    bool onText(i64 d, i64 k, i64 r, i64 num, i64 r0, i64 r1) mut {
+        string s = rv[r].s;
+        switch (num) {
+            case Bm::IS_EMPTY: {
+                bool yes = s.isEmpty();
+                giveBool(d, k, yes);
+                return true;
+            }
+            case Bm::STARTS_WITH: {
+                bool yes = s.startsWith(rv[r0].s);
+                giveBool(d, k, yes);
+                return true;
+            }
+            case Bm::ENDS_WITH: {
+                bool yes = s.endsWith(rv[r0].s);
+                giveBool(d, k, yes);
+                return true;
+            }
+            case Bm::CONTAINS: {
+                bool yes = s.contains(rv[r0].s);
+                giveBool(d, k, yes);
+                return true;
+            }
+            case Bm::INDEX_OF: {
+                i64? at = s.indexOf(rv[r0].s);
+                rv[d] = at == null ? vNull : VmExec::boxInt(this, Tag::I64, at);
+                return true;
+            }
+            case Bm::SUBSTRING: {
+                i64 a = ri[r0];
+                i64 b = ri[r1];
+                if (a < 0 || b < a || b > s.length) {
+                    return false;
+                }
+                rv[d] = Val::ofStr(s.substring(a, b));
+                return true;
+            }
+            case Bm::BYTE_AT: {
+                i64 i = ri[r0];
+                if (i < 0 || i >= s.byteLength) {
+                    return false;
+                }
+                i64 x = cast<i64>(cast<ui8>(s.byteAt(i)));
+                if (k == Vk::I) {
+                    ri[d] = x;
+                } else {
+                    rv[d] = VmExec::boxInt(this, Tag::BYTE, x);
+                }
+                return true;
+            }
+            case Bm::TRIM: rv[d] = Val::ofStr(s.trim()); return true;
+            case Bm::TO_UPPER: rv[d] = Val::ofStr(s.toUpper()); return true;
+            case Bm::TO_LOWER: rv[d] = Val::ofStr(s.toLower()); return true;
+            case Bm::REPLACE: rv[d] = Val::ofStr(s.replace(rv[r0].s, rv[r1].s)); return true;
+            case Bm::TO_STRING: rv[d] = rv[r]; return true;
+            default: return false;
+        }
+    }
+
+    // BUILTIN an der Ganzzahl oder dem Zeichen x
+    bool onInt(i64 d, i64 x, i64 num, i64 r0) mut {
+        switch (num) {
+            case Bm::MIN: {
+                i64 y = ri[r0];
+                ri[d] = x <= y ? x : y;
+                return true;
+            }
+            case Bm::MAX: {
+                i64 y = ri[r0];
+                ri[d] = x >= y ? x : y;
+                return true;
+            }
+            case Bm::ABS: {
+                // Der kleinste Wert eines Typs hat keinen Betrag: Das meldet der allgemeine Weg
+                if (x == -128 || x == -32768 || x == -2147483648 || x == i64::MIN) {
+                    return false;
+                }
+                ri[d] = x < 0 ? -x : x;
+                return true;
+            }
+            case Bm::IS_LETTER: ri[d] = cast<char>(x).isLetter() ? 1 : 0; return true;
+            case Bm::IS_DIGIT: ri[d] = cast<char>(x).isDigit() ? 1 : 0; return true;
+            case Bm::IS_WHITESPACE: ri[d] = cast<char>(x).isWhitespace() ? 1 : 0; return true;
+            case Bm::IS_UPPER: ri[d] = cast<char>(x).isUpper() ? 1 : 0; return true;
+            case Bm::IS_LOWER: ri[d] = cast<char>(x).isLower() ? 1 : 0; return true;
+            case Bm::TO_UPPER: ri[d] = cast<i64>(cast<char>(x).toUpper()); return true;
+            case Bm::TO_LOWER: ri[d] = cast<i64>(cast<char>(x).toLower()); return true;
+            case Bm::TO_STRING: rv[d] = Val::ofStr(cast<char>(x).toString()); return true;
+            default: return false;
+        }
+    }
+
+    // BUILTIN an der Gleitkommazahl x (R-13.11: NaN, sobald ein Wert NaN ist; bei gleichen, auch ±0, der
+    // Empfänger)
+    bool onFloat(i64 d, f64 x, i64 num, i64 r0) mut {
+        switch (num) {
+            case Bm::MIN: {
+                f64 y = rf[r0];
+                rf[d] = x.isNaN() || x <= y ? x : y;
+                return true;
+            }
+            case Bm::MAX: {
+                f64 y = rf[r0];
+                rf[d] = x.isNaN() || x >= y ? x : y;
+                return true;
+            }
+            case Bm::ABS: rf[d] = x < 0.0 ? -x : (x == 0.0 ? 0.0 : x); return true;
+            case Bm::IS_NAN: ri[d] = x.isNaN() ? 1 : 0; return true;
+            case Bm::IS_INFINITE: ri[d] = x.isInfinite() ? 1 : 0; return true;
+            case Bm::IS_FINITE: ri[d] = x.isFinite() ? 1 : 0; return true;
+            default: return false;
+        }
     }
 }

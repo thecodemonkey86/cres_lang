@@ -1,0 +1,20 @@
+// Konformitätstest Kapitel 13 – Laufzeit.
+// Regel: R-13.129, R-13.16
+// Erwartet: Ausgabe "2 4 0 97 98 | 99 100 101 102\n 102 97 98 | 99 100 101 102 97 98 ab\n2 3 1 97 98 | 9 99 100 101\n 101 97 98 | 9 99 100 101 97 98 ab\n2 2 2 97 98 | 9 9 99 100\n 100 97 98 | 9 9 99 100 97 98 ab"; Exit-Code 0
+// Bytes lesen in einen Vektor, der in einem generischen Rumpf entstanden ist, und in einen, dessen Elemente
+// dort noch wechseln; danach rechnen und vergleichen; mehrmals an derselben Stelle.
+using cres.io.BytesReader;
+class U { public:
+    static T[] three<T : Copyable>(T a) { return [a, a, a]; }
+    static T[] grown<T : Copyable>(T a, i64 n) { T[] v = []; for (i64 i = 0; i < n; i++) { v.push(a); } return v; }
+    static string show(Slice<byte> b) { string s = ""; for (i64 i = 0; i < b.length; i++) { s = s + $" {cast<ui8>(b[i])}"; } return s; }
+}
+i32 main(string[] args) {
+    for (i64 r = 0; r < 3; r++) {
+        BytesReader in = new BytesReader("abcdefgh".bytes());
+        byte[] a = U::three(cast<byte>(cast<ui8>(r))); byte[] b = U::grown(cast<byte>(cast<ui8>(9)), 4);
+        i64 n = in.readInto(mut a[1..]); i64 m = in.readFully(mut b[r..]); print($"{n} {m}{U::show(a[0..])} |{U::show(b[0..])}");
+        a[0] = b[3]; b.addAll(a[1..3]); print($"{U::show(a[0..])} |{U::show(b[0..])} {string::fromUtf8(a[1..])}");
+    }
+    return 0;
+}

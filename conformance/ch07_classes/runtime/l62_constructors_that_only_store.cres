@@ -1,0 +1,413 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.6, R-7.3, R-5.3, R-5.26, R-12.11
+// Erwartet: Ausgabe "2 2001 1 h!\n1 2000 0 h true\n255 0.5 0.1 true x none 9\n5000000000 -7 1.5 p null r 1\n2 3 six true\nline 8\n~R5\n~R4\n~R2\nshared 3\n106\n~Deepest 100\n~R6\n1233 0.1 set\n8 9 0.5 8 10\n5786\n12 90 13 1\n0.1 14 18446744073709551000 true\nloud 15 40\n9\n~R9\ntrue\n~R7\nunused 70\n11 3 t2 01\ntrue false true\nfalse false true true\n18twicetwice\n14\nstill 33\nend\n~R8\n~R3\n~R1\n2 2001 1 h!\n1 2000 0 h true\n255 0.5 0.1 true x none 9\n5000000000 -7 1.5 p null r 1\n2 3 six true\nline 8\n~R5\n~R4\n~R2\nshared 3\n106\n~Deepest 100\n~R6\n1233 0.1 set\n8 9 0.5 8 10\n5786\n12 90 13 1\n0.1 14 18446744073709551000 true\nloud 15 40\n9\n~R9\ntrue\n~R7\nunused 70\n11 3 t2 01\ntrue false true\nfalse false true true\n18twicetwice\n14\nstill 33\nend\n~R8\n~R3\n~R1\n2 2001 1 h!\n1 2000 0 h true\n255 0.5 0.1 true x none 9\n5000000000 -7 1.5 p null r 1\n2 3 six true\nline 8\n~R5\n~R4\n~R2\nshared 3\n106\n~Deepest 100\n~R6\n1233 0.1 set\n8 9 0.5 8 10\n5786\n12 90 13 1\n0.1 14 18446744073709551000 true\nloud 15 40\n9\n~R9\ntrue\n~R7\nunused 70\n11 3 t2 01\ntrue false true\nfalse false true true\n18twicetwice\n14\nstill 33\nend\n~R8\n~R3\n~R1"; Exit-Code 0
+// Konstruktoren, die nur Parameter und feste Werte in Felder legen: Jedes Objekt hat seine eigenen
+// Felder, jeder Besitz und jeder Verweis kommt genau einmal an und endet genau einmal. Alles läuft
+// dreimal, denn cresi merkt sich solche Stellen beim ersten Mal.
+enum Shape { Dot, Line(i64 n) }
+
+class R {
+public:
+    i64 n;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+
+    destructor() {
+        print("~R" + n.toString());
+    }
+}
+
+class Fixed {
+public:
+    i64 a = 1;
+    i32 b = 2000;
+    ui8 c = 255;
+    f64 d = 0.5;
+    f32 e = 0.1;
+    bool f = true;
+    char g = 'x';
+    string h = "h";
+    string? i;
+    i64? j = null;
+    i64[] k = [];
+    R? l;
+}
+
+class Mixed : Fixed {
+public:
+    i64 m;
+    i32 n;
+    f32 o;
+    string p;
+    string? q;
+    char r;
+
+    constructor(i64 m, i32 n, f32 o, string p, string? q, char r) {
+        this.m = m;
+        this.n = n;
+        this.o = o;
+        this.p = p;
+        this.q = q;
+        this.r = r;
+    }
+}
+
+class Owner {
+public:
+    R one;
+    own R? two;
+    shared R three;
+    shared R? four;
+    weak R five;
+    i64[] list;
+    (i64, string) pair;
+    Shape shape;
+
+    constructor(own R one, own R? two, shared R three, shared R? four, shared R five, own i64[] list, (i64, string) pair, own Shape shape) {
+        this.one = one;
+        this.two = two;
+        this.three = three;
+        this.four = four;
+        this.five = five;
+        this.list = list;
+        this.pair = pair;
+        this.shape = shape;
+    }
+}
+
+class Deep {
+public:
+    i64 a;
+    i64 b;
+
+    constructor(i64 a) {
+        this.a = a;
+        b = 40;
+    }
+}
+
+class Deeper : Deep {
+public:
+    R r;
+
+    constructor(own R r) : base(39) {
+        this.r = r;
+    }
+}
+
+class Deepest : Deeper {
+public:
+    i64 c;
+
+    constructor(own R r, i64 c) : base(r) {
+        this.c = c;
+    }
+
+    destructor() {
+        print("~Deepest " + (a + b + c).toString());
+    }
+}
+
+class Unused {
+public:
+    i64 n;
+
+    // r endet hier, das erste Feld schon vorher
+    constructor(own R r, i64 n) {
+        this.n = n;
+    }
+}
+
+// Statische Felder haben keinen Platz im Objekt; Vektoren mit Elementen und feste Werte im Rumpf
+class Settings {
+public:
+    static const i64 LIMIT = 3;
+    i64 low = 1;
+    static const string NAME = "set";
+    i64 high = 2;
+    i64[] steps = [4, 5];
+    f32 part;
+    i64 top;
+
+    constructor(i64 top) {
+        part = 0.1;
+        this.top = top;
+    }
+}
+
+// Der Wert bekommt im Feld eine andere Form
+class Changed {
+public:
+    weak R seen;
+    i64? wide;
+    f64? real;
+
+    constructor(shared R r, i32? n, f32? x) {
+        seen = r;
+        wide = n;
+        real = x;
+    }
+}
+
+class Watch {
+public:
+    weak R seen;
+
+    constructor(shared R r) {
+        seen = r;
+    }
+}
+
+class Wide {
+public:
+    i64? wide;
+
+    constructor(i32? n) {
+        wide = n;
+    }
+}
+
+// Die letzte Zuweisung gilt
+class Last {
+public:
+    i64 n;
+    i64 m = 1;
+
+    constructor(i64 n) {
+        this.n = n;
+        this.n = 5;
+        m = n;
+    }
+}
+
+class Later : Last {
+public:
+    constructor(i64 n) : base(n) {
+        this.n = n + 0;
+        m = 6;
+    }
+}
+
+// Zwei gleichartige Objekte: Nur eines davon ist this
+class Pair {
+public:
+    i64 n;
+    i64 m = 0;
+
+    constructor(i64 n) {
+        this.n = n;
+    }
+}
+
+class Partner {
+public:
+    i64 n;
+    i64 m = 1;
+
+    constructor(i64 n, mut Pair other) {
+        this.n = n;
+        other.m = 90;
+    }
+}
+
+class Half {
+public:
+    f32 h;
+    i64 n;
+    ui64 big;
+
+    constructor(i64 n, ui64 big) {
+        h = 0.1;
+        this.n = n;
+        this.big = big;
+    }
+}
+
+// Nur der Konstruktor der Basis ist einfach
+class Loud : Deep {
+public:
+    constructor(i64 a) : base(a) {
+        print("loud " + a.toString() + " " + b.toString());
+    }
+}
+
+class Any {
+public:
+    virtual i64 size() {
+        return 0;
+    }
+}
+
+class Box<T> : Any {
+public:
+    T v;
+    T[] more = [];
+
+    constructor(own T v) {
+        this.v = v;
+    }
+
+    Box<T> same(own T x) {
+        return new Box<T>(x);
+    }
+
+    bool holds(Any o) {
+        ref Box<T>? b = o as Box<T>;
+        return b != null;
+    }
+}
+
+// r ist nur geliehen: Das Feld bekommt einen Verweis mehr
+class Lent {
+public:
+    shared R a;
+
+    constructor(mut shared R r) {
+        a = r;
+    }
+}
+
+class Twice {
+public:
+    shared R a;
+    shared R b;
+    string s;
+    string t;
+
+    constructor(shared R r, string s) {
+        a = r;
+        b = r;
+        this.s = s;
+        t = s;
+    }
+}
+
+class Thrice : Twice {
+public:
+    shared R c;
+
+    constructor(shared R r) : base(r, "s") {
+        c = r;
+    }
+}
+
+class LentPair {
+public:
+    (shared R, i64) p;
+
+    constructor(mut (shared R, i64) q) {
+        p = q;
+    }
+}
+
+class Both<T : Copyable> {
+public:
+    T a;
+    T b;
+
+    constructor(T x) {
+        a = x;
+        b = x;
+    }
+}
+
+class Run {
+public:
+    static void references(shared R s) {
+        shared R r = s;
+        {
+            Lent m = new Lent(mut r);
+            Twice t = new Twice(r, "twice");
+            Thrice u = new Thrice(r);
+            print((m.a.n + t.a.n + t.b.n + u.a.n + u.b.n + u.c.n).toString() + t.s + t.t);
+        }
+        (shared R, i64) q = (r, 5);
+        {
+            LentPair p = new LentPair(mut q);
+            Both<shared R> g = new Both<shared R>(r);
+            Both<(shared R, i64)> h = new Both<(shared R, i64)>((r, 2));
+            print((p.p.0.n + g.a.n + g.b.n + h.a.1 + h.b.0.n).toString());
+        }
+        print("still " + r.n.toString() + q.0.n.toString());
+    }
+
+    static void objects() {
+        Fixed x = new Fixed();
+        Fixed y = new Fixed();
+        x.a++;
+        x.b = x.b + 1;
+        x.k.push(5);
+        x.h = x.h + "!";
+        x.l = new R(1);
+        print(x.a.toString() + " " + x.b.toString() + " " + x.k.length.toString() + " " + x.h);
+        print(y.a.toString() + " " + y.b.toString() + " " + y.k.length.toString() + " " + y.h + " " + (y.l == null).toString());
+        print(y.c.toString() + " " + y.d.toString() + " " + y.e.toString() + " " + y.f.toString() + " " + y.g.toString() + " " + (y.i ?? "none") + " " + (y.j ?? 9).toString());
+        Mixed m = new Mixed(5000000000, -7, 1.5, "p", null, 'r');
+        print(m.m.toString() + " " + m.n.toString() + " " + m.o.toString() + " " + m.p + " " + (m.q ?? "null") + " " + m.r.toString() + " " + m.a.toString());
+
+        shared R s = new R(3);
+        {
+            Owner o = new Owner(new R(2), new R(4), s, s, s, [1, 2, 3], (6, "six"), Shape::Line(8));
+            print(o.one.n.toString() + " " + o.list.length.toString() + " " + o.pair.1 + " " + (o.five.lock() != null).toString());
+            switch (o.shape) {
+                case Shape::Dot: print("dot"); break;
+                case Shape::Line(n): print("line " + n.toString()); break;
+            }
+            Owner none = new Owner(new R(5), null, s, null, s, [], (0, ""), Shape::Dot);
+        }
+        print("shared " + s.n.toString());
+
+        {
+            Deepest d = new Deepest(new R(6), 21);
+            print((d.a + d.b + d.c + d.r.n).toString());
+        }
+        Settings g = new Settings(Settings::LIMIT);
+        g.steps.push(6);
+        print(g.low.toString() + g.high.toString() + g.steps.length.toString() + g.top.toString() + " " + g.part.toString() + " " + Settings::NAME);
+        shared R far = new R(8);
+        Changed c = new Changed(far, 9, 0.5);
+        Watch w = new Watch(far);
+        Wide e = new Wide(10);
+        print((c.seen.lock()?.n ?? 0).toString() + " " + (c.wide ?? 0).toString() + " " + (c.real ?? 0.0).toString() + " " + (w.seen.lock()?.n ?? 0).toString() + " " + (e.wide ?? 0).toString());
+        Last a = new Last(7);
+        Later b = new Later(8);
+        print(a.n.toString() + a.m.toString() + b.n.toString() + b.m.toString());
+        Pair p = new Pair(12);
+        Partner q = new Partner(13, mut p);
+        print(p.n.toString() + " " + p.m.toString() + " " + q.n.toString() + " " + q.m.toString());
+        Half half = new Half(14, 18446744073709551000);
+        (ui64, i64) key = (half.big, half.n);
+        print(half.h.toString() + " " + half.n.toString() + " " + half.big.toString() + " " + (key > (5, 0)).toString());
+        Loud loud = new Loud(15);
+        Watch late = new Watch(far);
+        {
+            shared R near = new R(9);
+            late = new Watch(near);
+            print((late.seen.lock()?.n ?? 0).toString());
+        }
+        print((late.seen.lock() == null).toString());
+        Unused u = new Unused(new R(7), 70);
+        print("unused " + u.n.toString());
+
+        Box<i64> bi = new Box<i64>(11);
+        Box<shared R> bs = new Box<shared R>(s);
+        Box<string> bt = new Box<string>("t");
+        Box<string> bt2 = bt.same("t2");
+        bt2.more.push("one");
+        print(bi.v.toString() + " " + bs.v.n.toString() + " " + bt2.v + " " + bt.more.length.toString() + bt2.more.length.toString());
+        print(bt.holds(bt2).toString() + " " + bi.holds(bt2).toString() + " " + bs.holds(bs).toString());
+        Box<string> bt3 = new Box<string>("t3");
+        print(bi.holds(bt3).toString() + " " + bt3.holds(bi).toString() + " " + bt3.holds(bt).toString() + " " + bt2.holds(bt3).toString());
+        Run::references(s);
+        print("end");
+    }
+}
+
+i32 main(string[] args) {
+    for (i64 i = 0; i < 3; i++) {
+        Run::objects();
+    }
+    return 0;
+}

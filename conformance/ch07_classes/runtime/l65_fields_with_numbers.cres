@@ -1,0 +1,48 @@
+// Konformitätstest Kapitel 7 – Laufzeit.
+// Regel: R-7.3, R-7.6, R-7.11
+// Erwartet: Ausgabe "11 s 1 false ö -1 18446744073709551615\n11 s 1 false ö 8 18446744073709551614\n22 -63.375 22 -127\n22 s 1 false ö 8 18446744073709551614\n~22 -63.375 -127 3\n3 9 6 0.5 1.5 a b 6 true 2\n1 2 101 7\n50 7\n9 0.5 3 8 17 0 8\n1 62 62 65 l 2573 7.5 2515 0.5\n8 5\n11 s 1 false ö -1 18446744073709551615\n11 s 1 false ö 8 18446744073709551614\n22 -63.375 22 -127\n22 s 1 false ö 8 18446744073709551614\n~22 -63.375 -127 3\n3 9 6 0.5 1.5 a b 6 true 2\n1 2 101 7\n50 7\n9 0.5 3 8 17 0 8\n1 62 62 65 l 2573 7.5 2515 0.5\n8 5\n11 s 1 false ö -1 18446744073709551615\n11 s 1 false ö 8 18446744073709551614\n22 -63.375 22 -127\n22 s 1 false ö 8 18446744073709551614\n~22 -63.375 -127 3\n3 9 6 0.5 1.5 a b 6 true 2\n1 2 101 7\n50 7\n9 0.5 3 8 17 0 8\n1 62 62 65 l 2573 7.5 2515 0.5\n8 5"; Exit-Code 0
+// Felder aus Zahlen: neben anderen, geerbt, in einer Klasse mit Typargument, als T?, in mehr als 62 Feldern;
+// Initialisierer, Kopie, Lesen im Destruktor und Schreiben durch einen anderen Namen.
+class Base { public: i64 a = 1; string s = "s"; f32 f = 0.5; void bump() mut { a += 10; f = f * 2.0; } virtual string show() { return $"{a} {s} {f}"; } }
+class Mid : Base { public: bool b; char c = 'c'; i64? n = 4; ui64 u = 18446744073709551615; constructor(bool b) { this.b = b; } override string show() { return $"{a} {s} {f} {b} {c} {n ?? -1} {u}"; } }
+class Leaf : Mid { public: f64 d = 1.25; i8 e = -128; i64[] v = [1, 2]; constructor() : base(true) { d = d + cast<f64>(e); } destructor() { print($"~{a} {d} {e} {v.length}"); } }
+class Cell<T : Copyable> { public: T x; i64 k = 5; constructor(T x) { this.x = x; } T swap(T y) mut { T old = x; x = y; k++; return old; } }
+class Pure { public: i64 x; i64 y; constructor(i64 x, i64 y) { this.x = x; this.y = y; } copy(Pure o) { x = o.x + 100; y = o.y; } }
+class Two { public: (i64, f64) t = (1, 0.5); i64[2] p = [3, 4]; i64 z = 6; constructor() {} copy(Two o) { t = o.t; p = copy(o.p); z = o.z; } }
+class Wide { public:
+    i64 n0 = 0; i64 n1 = 1; i64 n2 = 2; i64 n3 = 3; i64 n4 = 4; i64 n5 = 5; i64 n6 = 6; i64 n7 = 7; i64 n8 = 8; i64 n9 = 9;
+    i64 n10 = 10; i64 n11 = 11; i64 n12 = 12; i64 n13 = 13; i64 n14 = 14; i64 n15 = 15; i64 n16 = 16; i64 n17 = 17; i64 n18 = 18; i64 n19 = 19;
+    i64 n20 = 20; i64 n21 = 21; i64 n22 = 22; i64 n23 = 23; i64 n24 = 24; i64 n25 = 25; i64 n26 = 26; i64 n27 = 27; i64 n28 = 28; i64 n29 = 29;
+    i64 n30 = 30; i64 n31 = 31; i64 n32 = 32; i64 n33 = 33; i64 n34 = 34; i64 n35 = 35; i64 n36 = 36; i64 n37 = 37; i64 n38 = 38; i64 n39 = 39;
+    i64 n40 = 40; i64 n41 = 41; i64 n42 = 42; i64 n43 = 43; i64 n44 = 44; i64 n45 = 45; i64 n46 = 46; i64 n47 = 47; i64 n48 = 48; i64 n49 = 49;
+    i64 n50 = 50; i64 n51 = 51; i64 n52 = 52; i64 n53 = 53; i64 n54 = 54; i64 n55 = 55; i64 n56 = 56; i64 n57 = 57; i64 n58 = 58; i64 n59 = 59;
+    i64 n60 = 60; i64 n61 = 61; i64 n62 = 62; i64 n63 = 63; i64 n64x = 64; i64 n65 = 65; i64 n66 = 66; i64 n67 = 67; i64 n68 = 68; i64 n69 = 69;
+    string last = "l"; i64 end = 71; f64 fin = 7.5;
+    constructor() {} copy(Wide o) { n0 = o.n0; n61 = o.n61; n62 = o.n62; n63 = o.n63 + 1; end = o.end; last = o.last + "!"; }
+    i64 sum() { return n0 + n1 * 2 + n30 + n60 * 3 + n61 * 5 + n62 * 7 + n63 * 11 + n64x * 13 + n69; }
+}
+class Run { public:
+    static void twice(mut i64 x) { x *= 2; }
+    static void half(mut f64 x) { x = x / 2.0; }
+    static void leaf() {
+        Leaf l = new Leaf(); l.bump(); l.b = !l.b; l.c = 'ö'; l.n = null; print(l.show()); l.n = 8; l.u -= 1; l.e++; print(l.show());
+        twice(mut l.a); half(mut l.d); l.v[1] = l.a; i64 lv = l.v[1]; l.v.push(lv); print($"{l.a} {l.d} {l.v[2]} {l.e}");
+        Base k = l; shared Base q = k; print(q.show());
+    }
+    static void cells() {
+        Cell<i64> i = new Cell<i64>(3); i64 o = i.swap(9); Cell<f64> f = new Cell<f64>(0.5); f64 g = f.swap(1.5); Cell<string> s = new Cell<string>("a"); string h = s.swap("b"); Cell<i64?> n = new Cell<i64?>(null); i64? m = n.swap(2);
+        print($"{o} {i.x} {i.k} {g} {f.x} {h} {s.x} {s.k} {m == null} {n.x ?? 0}");
+    }
+    static void copies() {
+        Pure p = new Pure(1, 2); Pure q = copy(p); q.y = 7; print($"{p.x} {p.y} {q.x} {q.y}");
+        shared Pure r = new Pure(5, 6); shared Pure t = r; t.x = 50; { ref mut i64 y = mut r.y; y++; } print($"{r.x} {t.y}");
+        Two w = new Two(); w.t.0 = 9; w.p[1] = 8; w.z = w.t.0 + w.p[1]; Two w2 = copy(w); w2.z = 0; print($"{w.t.0} {w.t.1} {w.p[0]} {w.p[1]} {w.z} {w2.z} {w2.p[1]}");
+    }
+    static void wide() { Wide w = new Wide(); w.n0 = 1; w.n61++; w.n62 = w.n61; w.n63 += 2; w.end = w.sum(); Wide x = copy(w); x.n69 = 0; x.fin = 0.5; print($"{w.n0} {w.n61} {w.n62} {w.n63} {w.last} {w.end} {w.fin} {x.sum()} {x.fin}"); }
+    static void call(Func<void> f) { f(); f(); }
+    static void lambdas() { Pure p = new Pure(1, 2); i64 n = 3; Run::call(() => { p.x += n; n++; }); print($"{p.x} {n}"); }
+}
+i32 main(string[] args) {
+    for (i64 r = 0; r < 3; r++) { Run::leaf(); Run::cells(); Run::copies(); Run::wide(); Run::lambdas(); }
+    return 0;
+}

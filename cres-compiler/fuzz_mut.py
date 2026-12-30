@@ -250,6 +250,7 @@ def program_crash(res):
     return m.group(0) if m else None
 
 
+REJECTED = re.compile(r"^(?:error .+?:(?=\d+:\d+ \[)|.+?:(?=\d+:\d+: Error \[))(\d+):(\d+):?(?: Error)? \[([^\]\n]+)\] .*$", re.M)
 WARNING = re.compile(r"^(?:warning .+?:\d+:\d+ |.+?:\d+:\d+: Warning )\[[^\]\n]+\] .*\n", re.M)
 
 
@@ -257,6 +258,16 @@ def without_warnings(err):
     """The error output of a run without the warnings of the compiler, which cresc writes in a form
     of its own."""
     return WARNING.sub("", err)
+
+
+def rejected(res):
+    """Where and why the compiler rejects the program in this mode; None for a program that ran. The
+    check before the run knows only the debug mode: an #if debug can leave a program that is wrong
+    in the release mode."""
+    if res[0] != 1:
+        return None
+    found = REJECTED.findall(res[1] + res[2])
+    return [(int(line), int(column), rule) for line, column, rule in found] or None
 
 
 def tail(res, n=600):
@@ -437,7 +448,13 @@ def examine(tools, path, work, level, runs):
                 crashed = True
         if crashed:
             break
-        # die Warnungen des Übersetzers stehen in cresc und crescc in verschiedener Form
+        # Fehler und Warnungen des Übersetzers stehen in cresc und crescc in verschiedener Form
+        ea, eb = rejected(ra), rejected(rb)
+        if ea and eb:
+            if ea != eb:
+                out.append(finding("run", f"errors of the compiler ({mode})", f"cresc: {tail(ra)}\ncresi: {tail(rb)}"))
+                break
+            continue
         ra, rb = ((r[0], r[1], without_warnings(r[2])) for r in (ra, rb))
         if ra != rb:
             part = "exit code" if ra[0] != rb[0] else "output" if ra[1] != rb[1] else "error output"

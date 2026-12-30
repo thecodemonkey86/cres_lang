@@ -1,0 +1,18 @@
+id: bytert-plain-new-type-arguments
+runtime: cresi
+fix: 2026-12-30
+found: mutant of M67 part 3
+tests: ch07_classes/runtime/l62_constructors_that_only_store
+shows: output
+tool: forms
+cause: An object of a generic class whose constructor only stores its arguments was created without type arguments; a downcast then saw another type.
+
+--- cres-compiler/interp/src/compiler/interp/ByteRuntime.cres
+<<<<
+        if (callCls2[ii] != 0) {
+            ob.targs = learnedArgs(ii, fid, b, fr);
+        }
+
+====
+
+>>>>

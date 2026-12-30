@@ -1,0 +1,18 @@
+id: natives-index-after-pack
+runtime: cresi
+fix: 2026-12-30
+found: made for M67 part 4
+tests: ch13_standard_library/runtime/l341_map_and_set_like_lists
+shows: output
+tool: forms
+cause: When the entries of a Map moved together after many removals, the index kept the old places.
+note: Put in for the open addressing of M67.
+
+--- cres-compiler/interp/src/compiler/interp/Natives.cres
+<<<<
+                o.pack(h.gaps);
+                h.pack();
+====
+                o.pack(h.gaps);
+                h.gaps.clear();
+>>>>

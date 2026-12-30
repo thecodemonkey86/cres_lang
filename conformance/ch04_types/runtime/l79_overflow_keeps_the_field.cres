@@ -1,0 +1,13 @@
+// Konformitätstest Kapitel 4 – Laufzeit.
+// Regel: R-4.14, R-9.2
+// Erwartet (debug): Ausgabe "9223372036854775805 251\n9223372036854775806 252\n9223372036854775807 253\n~9223372036854775807 7"; Exit-Code 2; Fehlerausgabe enthält "OverflowError"
+// Erwartet (release): Ausgabe "9223372036854775805 251\n9223372036854775806 252\n9223372036854775807 253\n~-9223372036854775808 8"; Exit-Code 0
+// Ein Feld vom Typ i64: Der Überlauf fällt beim Rechnen auf, der alte Wert bleibt stehen.
+class P { public: i64 n = 9223372036854775804; ui8[] b = [250]; destructor() { print($"~{n} {b[0]}"); } void up(i64 x) mut { n += x; b[0] += cast<ui8>(x); } }
+i32 main(string[] args) {
+    P p = new P();
+    for (i64 r = 0; r < 3; r++) { p.up(1); print($"{p.n} {p.b[0]}"); }
+    p.b[0] = 7;
+    p.up(1);
+    return 0;
+}

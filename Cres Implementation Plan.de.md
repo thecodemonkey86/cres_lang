@@ -6934,3 +6934,113 @@ Offen: Im Rumpf einer generischen Klasse kennt der Übersetzer den Elementtyp ni
 - **Tests.** Kapitel 4 `l77` und Kapitel 12 `l71` bis `l75` prüfen `<<` und `>>` in jedem Ganzzahltyp an den Grenzen und mit Schiebeweiten außerhalb des Typs; bisher gab es das nur für `ui32`, `i32` und `byte`. Von 34 Mutanten der beiden Wege für Verschiebungen sind 24 getötet; die übrigen zehn gehen nur öfter den langsamen Weg, der dasselbe rechnet, oder ändern eine Absicherung, die nie greift. Im Fehlerkatalog zeigt `vmexec-ui64-cast-sign` jetzt auf `ByteRuntime`; alle vier Einträge zu `VmExec` greifen wieder.
 - **Geprüft.** Alle 2.948 Konformitätstests in `cresi`, ohne und mit `CRES_CHECK_ACCESS=1`; 1.055 Laufzeittests in beiden Modi mit `--check-invariants` und die Grenzfälle aus Teil 1 wie vorher; `combos.py` (7.806 Fälle), `compare_c.py --interp` (2.519), `steps.py`, `fuzz_lang.py` in allen sieben Profilen (1.392 Startwerte), `fuzz_coll.py` (300), `dap-fuzz` (762 Sitzungen), `check.py cli`, `dap`, `debug` und `stack` ohne Abweichung. `b01` bis `b08` liefen je dreimal mit dem Stand vor der Änderung an `ui64::MAX`, `b09` einmal. Nicht geprüft: Linux; das übernimmt die CI.
 - **Möglich, aber nicht in M67.** `+`, `-` und `*` in `i64` werden im erzeugten C zu Aufrufen von `rn_arith_rel`. Ersetzte man sie dort durch einfache Ausdrücke, übersetzte `cl` die alte Schleife in 61 statt 74 s. Das wäre eine Änderung an `CGen` und beträfe jedes Programm.
+
+**Zugriffsfunktionen (30.12.2026).** Der erste Schritt von Teil 2: Werte in Objekten und Vektoren werden außerhalb der heißen Wege nur noch über Funktionen von `Obj` gelesen und geschrieben. Die Ablage selbst ist unverändert, jeder Platz hält weiter einen `Val`. Sprache, Meldungen und Verhalten bleiben gleich.
+
+| Messung | vorher | jetzt |
+|---|---|---|
+| Zeilen mit direktem Zugriff auf `.slots` | 229 in acht Dateien | 82 in vier |
+| `bench/`, geometrisches Mittel aller zehn | 1 | 0,99 |
+| `cresi` aus leerem Zwischenspeicher | 74 s | 73 s |
+| Datei in einen Puffer lesen, je Byte | 83 ns | 72 ns |
+| `File::readBytes`, je Byte | 165 ns | 137 ns |
+| `lastIndexOf` in einem Bereich, je Element | 50 ns | 35 ns |
+| `i64[]` mit acht Elementen kopieren | 2,1 µs | 1,9 µs |
+| `for (char ch : "hello")` | 1,16 µs | 1,02 µs |
+
+- **Abweichung vom Plan.** Vorgesehen war, dass `.slots` danach nur noch in einer Datei steht. Direkt greifen weiter zu: die Schleife und ihre Methoden in `ByteRuntime`, `VmExec.forBack`, `VmCode.initFields` und `Collections` mit den Plätzen von `Map` und `Set`. Die Probe hatte gezeigt, dass Aufrufe dort 14 bis 22 % kosten. Der Kommentar an `Obj.slots` nennt diese Stellen; Teil 2 muss jede von ihnen einzeln umstellen.
+- **Ein Aufruf je Abschnitt, nicht je Element.** Jeder Aufruf an einem geteilten Objekt nimmt dessen Sperre und kostet 15 bis 20 ns. Mit `at(i)` in Schleifen waren `sort` und `string::join` in der ersten Fassung 10 % langsamer. Deshalb gibt es Funktionen für ganze Abschnitte: `part`, `views`, `texts`, `bytes`, `addAll`, `addChars`, `putAll`, `putBytes`, `takeAll` und für die Freigabe `lastOwned`.
+- **Ziele.** (7) ist eingehalten: Am meisten verliert `b02_recursion` mit 1,2 %, am meisten gewinnt `b06_strings` mit 7 %. (11) ist eingehalten. Von 33 einzeln gemessenen Vorgängen sind `first` und `indexOf` 4 bis 5 % langsamer, die übrigen höchstens 3 %. `new` mit sechs Startwerten schwankte zwischen den Fassungen um 1 bis 10 %, auch als das Anlegen wieder direkt zugriff; das deutet auf die Lage des Codes hin.
+- **Tests.** Von 21 Mutanten der neuen Funktionen fanden die vorhandenen Tests 16. Einer zeigte eine Lücke: Kein Test verband mit `string::join` einen Bereich, der nicht am Anfang beginnt. Das prüft jetzt Kapitel 13 `l333`. Die übrigen vier sind gleichwertig.
+- **Geprüft.** Alle 2.948 bisherigen Konformitätstests in `cresi`, ohne und mit `CRES_CHECK_ACCESS=1`, dazu `l333` in `cresc`, `cresi` und nativ; 1.055 Laufzeittests in beiden Modi mit `--check-invariants` wie vorher; `combos.py` (7.806 Fälle), `compare_c.py --interp` (2.519), `steps.py`, `fuzz_coll.py` (283), `dap-fuzz` (759 Sitzungen), `check.py cli`, `dap`, `debug` und `stack` ohne Abweichung. Die 77 Stellen des Fehlerkatalogs in `cresi` sind weiter eindeutig. Nicht geprüft: Linux; das übernimmt die CI.
+- **Ein zu langes Programm im Generator.** `fuzz_lang.py` lief in allen Profilen über 1.896 Startwerte. Startwert 31231 überschritt die Zeitgrenze, im Stand davor ebenso: Das Programm hängt in einer Schleife einen Text an sich selbst an, der sich so bei jedem Durchlauf verdoppelt. Auch nativ endet es nicht in einer Minute. Der Generator sollte das nicht erzeugen; behoben ist es nicht.
+
+**Teil 3: Konstruktoren in der Schleife (30.12.2026).** `new`, der Konstruktor der Basisklasse und Feldinitialisierer laufen jetzt als Rahmen in derselben Schleife wie andere Aufrufe. Ein Konstruktor, der nur Parameter und feste Werte in Felder legt, braucht ab dem zweiten Mal keinen Rahmen mehr. Sprache, Meldungen und Verhalten bleiben gleich.
+
+| Messung | vorher | jetzt | `cresc run` |
+|---|---|---|---|
+| `new` ohne Felder | 1.340 ns | 440 ns | 640 ns |
+| `new` mit zwei Feldern samt Freigabe | 1.880 ns | 660 ns | 1.280 ns |
+| `new` einer Unterklasse | 2.880 ns | 680 ns | 1.800 ns |
+| `new` mit sechs festen Anfangswerten | 5.440 ns | 670 ns | – |
+| `new`, ein Parameter in sechs Felder | 2.590 ns | 1.130 ns | – |
+| `bench/`, geometrisches Mittel aller zehn | 1 | 0,97 | – |
+| `cresi` aus leerem Zwischenspeicher | 73 s | 71 s | – |
+| Zeilen C in `VmExec.loop` | 4.593 | 4.706 | – |
+
+- **Rahmen.** `CALLF` ruft einen Konstruktor auf wie eine Methode. Was `LEAVE` tut, steht als Art des Ziels am Rahmen: das fertige Objekt übergeben (`Vk::BUILT`), den Basisanteil als fertig vermerken (`BASE`) oder den Wert in ein Feld legen und mit dem nächsten Initialisierer weitermachen (`INIT`). Scheitert ein Konstruktor, räumt `unwind` über `VmCode.undo` nach R-9.13 auf. Über den Wirt laufen nur noch Kopierdeklarationen und Aufrufe aus eingebauten Methoden.
+- **Feste Anfangswerte.** Zahlen, Texte und `null` stehen in einer Vorlage je Klasse, die `new` kopiert. Ein leerer Vektor entsteht ohne Rahmen, je Objekt ein eigener.
+- **Ohne Rahmen.** `VmCode.plainCtor` verfolgt den Register-Code eines Konstruktors auch durch den der Basisklasse. Legt er nur Werte ab, entsteht daraus ein Plan, den `ByteRuntime.newPlain` ausführt. Mit dem Debugger gibt es keine Pläne und keine Vorlage, denn er soll in jedem Konstruktor und Initialisierer anhalten können.
+- **Abweichung vom Plan.** Einfache Konstruktoren sollte der Übersetzer erkennen. Das geschieht jetzt beim ersten Aufruf, weil erst dann der Code der Basisklasse vorliegt.
+- **Ziele.** (2) ist erreicht: 660 ns bei verlangten 800. (11) ist eingehalten; `crescc` und sein Startpunkt sind unverändert. Bei (7) ist kein Programm mehr als 1,1 % langsamer, `b03` ist 17 % und `b05` 8 % schneller; das 0,6-Fache fehlt noch. Bei (8) sind drei Vorgänge der Messung noch langsamer als in `cresc`: `push` auf einen Vektor aus Tupeln, `put` und `get` einer `Map`. Das ist die Aufgabe der Teile 2 und 4.
+- **Ein Fehler beim Bauen.** Ein Konstruktor mit `mut shared T`, der den nur geliehenen Verweis in ein Feld legt, galt zuerst als einfach. Der Verweis wurde nicht gezählt, das Objekt endete zu früh. Die vorhandenen Tests zeigten das nicht: Der Weg ohne Rahmen greift erst beim zweiten Durchlauf derselben Stelle.
+- **Tests.** Neu sind Kapitel 9 `l54` (Fehler an jedem Schritt eines Konstruktors über drei Ebenen, dazu Anfangswerte und ein einfacher Basiskonstruktor), Kapitel 7 `l62` (Konstruktoren, die nur ablegen, jeweils dreimal) und Kapitel 12 `l76` (tiefe Ketten von Konstruktoren). `fuzz_lang.py --profile forms` erzeugt solche Konstruktoren jetzt in Schleifen. Der Fehlerkatalog hat vier neue Einträge, zwei haben ihre Stelle neu bekommen; das Profil `forms` findet jeden der sechs in höchstens einer Minute.
+- **Mutanten.** Von 86 Mutanten des neuen Codes finden die Tests 48; dafür kamen sieben Fälle in `l54` und `l62` dazu. Die übrigen 38 ändern kein Verhalten: Eine zweite Prüfung fängt sie ab, oder die Stelle wird nur langsamer. `mutate_codegen.py --impl vmlower`: 213 von 303 gefunden, die übrigen 90 sind als gleichwertig eingetragen.
+- **Geprüft.** Alle Konformitätstests in `cresi` (2.952), auch mit `CRES_CHECK_ACCESS=1`; die drei neuen Tests dazu in `cresc` und nativ; 1.059 Laufzeittests in beiden Modi mit `--check-invariants` wie vorher; `combos.py` (7.806 Fälle), `compare_c.py --interp` (2.527), `steps.py`, `fuzz_lang.py` in allen Profilen (2.266 Programme), `fuzz_coll.py` (250), `check.py cli`, `dap`, `debug` und `stack` ohne Abweichung. Nicht geprüft: Linux; das übernimmt die CI.
+- **Ein älterer Fehler im Debugger.** `dap-fuzz` fand in 984 Sitzungen eine Abweichung (`--seed 5200 --only 618`): Ein Haltepunkt mit Bedingung auf der ersten Zeile einer `do`-Schleife, die `continue` enthält, hält 5-mal statt 12-mal. Der Stand vor Teil 3 und `eac5363d` verhalten sich genauso; behoben ist es nicht.
+
+**Teil 4: Eingebaute Methoden über Nummern (30.12.2026).** Methoden an Vektoren, Texten und Zahlen sowie an `Map`, `Set`, `StringBuilder` und `Math` laufen jetzt ohne den Umweg über den Wirt. Der Befehl trägt eine Nummer, die Argumente bleiben in den Registern. Sprache und Meldungen bleiben gleich; ein älterer Fehler von `cresi` ist behoben (siehe unten).
+
+| Messung | vorher | jetzt | `cresc run` |
+|---|---|---|---|
+| `push` auf `i64[]` | 360 ns | 160 ns | 430 ns |
+| `push` eines Tupels aus zwei Zahlen | 1.220 ns | 400 ns | 480 ns |
+| `Map<i64, i64>`: `put` eines neuen Schlüssels | 1.360 ns | 820 ns | 980 ns |
+| `Map<i64, i64>`: `get` | 1.200 ns | 300 ns | 980 ns |
+| `Map<i64, i64>`: `contains` | 1.140 ns | 160 ns | 720 ns |
+| `Map<string, i64>`: `get` | 1.720 ns | 680 ns | 1.040 ns |
+| Schleife über eine `Map`, je Eintrag | 4.400 ns | 960 ns | 980 ns |
+| `Set<i64>`: `add` | 1.310 ns | 500 ns | 820 ns |
+| `StringBuilder.append` | 600 ns | 220 ns | 740 ns |
+| `text[i]` an einem `string` | 340 ns | 100 ns | 3.920 ns |
+| `substring` | 1.030 ns | 310 ns | 660 ns |
+| `i64.min` | 640 ns | 76 ns | 510 ns |
+| `v.insert` und `v.remove` | 1.650 ns | 400 ns | 560 ns |
+| `bench/`, geometrisches Mittel aller zehn | 1 | 0,88 | – |
+| Zeilen C in `VmExec.loop` | 4.706 | 4.857 | – |
+
+- **Zwei Wege.** An einem Vektor, einem Text oder einer Zahl steht der Typ beim Übersetzen fest. Dort schreibt der Übersetzer den Befehl `BUILTIN` mit der Nummer der Methode (`Bm`), den `ByteRuntime.builtin` ausführt. `Map`, `Set`, `StringBuilder` und `Math` sind Klassen der Standardbibliothek. Für sie merkt sich `CALLF` beim ersten Aufruf die Nummer (`Nat`) und ruft danach `ByteRuntime.native`; hat das Objekt beim nächsten Mal eine andere Klasse, geht der Aufruf den allgemeinen Weg.
+- **Fehlerfälle.** Was die kurzen Wege nicht können, geht an den allgemeinen Weg, auch jeder Fehlerfall, etwa ein Index außerhalb. Er prüft neu und meldet wie bisher.
+- **Index von `Map` und `Set`.** Er ist eine offen adressierte Tabelle aus Zahlen. Entfernen hinterlässt in der Liste der Einträge eine Lücke; die Einträge rücken erst zusammen, wenn sich viele Lücken angesammelt haben. `Host` legt nur noch an, was die Klasse braucht.
+- **Literale.** Ein Tupel oder Vektorliteral aus Zahlen eines Typs lässt sie in ihren Registern, bis der Befehl den Wert baut. Tupel aus Zahlen und Texten besitzen nichts; Kopieren und Freigeben enden dort sofort.
+- **Argumente in der Schleife.** Eine Zwischenfassung machte `b02_recursion` 5 bis 10 % langsamer, obwohl das Programm keinen der neuen Befehle ausführt. Ursache waren Aufrufe mit bis zu fünf Argumenten in der Schleife. Jetzt bekommen `builtin`, `native`, `tupleInto`, `arrayInto` und `pushInto` nur die Stelle des Befehls und lesen ihre Operanden selbst.
+- **Ziele.** (4) und (5) sind knapp verfehlt: `push` braucht 160 ns statt 150, `put` 820 statt 800; `get` ist mit 300 ns weit darunter. Beide verpacken noch jede Zahl in einen Wert, das ändert Teil 2. (7) Gegen den Stand vor M67 liegt `bench/` beim 0,62-Fachen, verlangt sind 0,6. Kein Programm ist langsamer als dort, am schwächsten ist `b08` mit 0,98. Ohne `b10_hashing` (0,09) wären es 0,78. Gegen den Stand vor Teil 4 sind `b05_maps` und `b06_strings` um 36 und 35 % schneller. (8) Kein Vorgang aus `bench/interp.py` ist mehr langsamer als in `cresc run`. In einer zweiten Messreihe über 40 Methoden und Literale sind es noch drei: `getOrPut` mit einem Text als Schlüssel (2.730 gegen 1.710 ns), ein Vektorliteral (650 gegen 630 ns) und `push` eines Tupels, das dort 580 ns braucht (`cresc` 480), in `bench/interp.py` aber nur 400. (6) SHA-256 (114 KB/s) und (9) der Speicher (265 Byte je Element eines `i64[]`) sind Aufgabe von Teil 2. (11) ist eingehalten: `cresi` baut unter gleicher Last in 100,5 s, `eac5363d` in 99,1 s; `crescc` und sein Startpunkt sind unverändert.
+- **Ein Fehler beim Bauen.** `v?.contains(x) ?? false` lieferte zunächst immer `false`: Hinter `?.` erwartet der Aufrufer einen Wert, der kurze Weg schrieb eine Zahl. Alle 2.952 Konformitätstests dieses Tages bestanden trotzdem; gefunden hat es ein eigens geschriebenes Vergleichsprogramm. Jetzt prüft es Kapitel 13 `l345`.
+- **Ein älterer Fehler in `cresi`.** `v?.length` an einer lokalen Variablen vom Typ `T[]?` gab den Vektor am Ende der Anweisung frei, wenn ihn die Variable besaß. Danach war er leer, und ein späteres `v?.push(x)` fing von vorn an. Das war seit der Register-Maschine (M24) so. Gefunden hat es die neue Form im Fuzzer; Kapitel 6 `l19` prüft es.
+- **Tests.** Neu sind Kapitel 13 `l341` bis `l349` und `l351` bis `l366`, dazu Kapitel 6 `l19`. `fuzz_lang.py --profile forms` erzeugt jetzt Schleifen mit eingebauten Methoden, auch hinter `?.` und an abgeleiteten Klassen. Der Fehlerkatalog hat fünf neue Einträge. Das Profil `forms` findet jeden davon in höchstens drei Minuten.
+- **Mutanten.** Von 152 Mutanten der neuen Wege finden die Tests 99; dafür kamen `l351` bis `l366` dazu. Die übrigen 53 ändern kein Verhalten: Der allgemeine Weg fängt sie ab, die Stelle wird nur langsamer, oder die Sprache lässt den Fall nicht zu. `mutate_codegen.py --impl vmlower`: 213 von 303 gefunden, die übrigen 90 sind als gleichwertig eingetragen.
+- **Geprüft.** Mit dem endgültigen Stand: alle Konformitätstests in `cresi` (2.978), auch mit `CRES_CHECK_ACCESS=1`; die neuen Tests dazu in `cresc` und nativ; `compare_c.py --interp` (2.579), `check.py cli`, `dap`, `debug` und `stack` sowie 60 Programme des Profils `forms`. Vor der letzten Änderung (den Argumenten in der Schleife) dazu 2.138 Läufe mit `--check-invariants` wie vorher, `combos.py` (7.806 Fälle), `steps.py`, `fuzz_lang.py` in allen Profilen (948 Programme), `fuzz_coll.py` (120) und `dap-fuzz` (114 Sitzungen) ohne Abweichung. Nicht geprüft: Linux; das übernimmt die CI.
+- **CI zu `eac5363d`.** Ein Job war rot (`fuzz_mut.py`, Mutant 2147): Ein Programm mit `#if debug` war im Debugmodus gültig und wurde im Releasemodus abgelehnt. `fuzz_mut.py` verglich dann die Fehlermeldungen von `cresc` und `cresi`, die dieselbe Regel in verschiedener Form melden. Jetzt vergleicht es in diesem Fall Stelle und Regel. `cresi` war nicht die Ursache.
+- **Offen.** `getOrPut` und Zugriffe wie `m.at(k).f = x` bleiben langsam, weil dort das Lambda und der Ort teuer sind, nicht der Methodenaufruf. Rohe Plätze (Teil 2) stehen noch aus.
+
+**Teil 2: Rohe Plätze (30.12.2026).** Ein Feld mit einem Grundtyp ohne `?` und die Elemente eines Vektors aus Grundwerten liegen jetzt als bloße Zahlen im Objekt, nicht mehr als `Val`. Sprache und Meldungen bleiben gleich.
+
+| Messung | vor Teil 2 | jetzt | `cresc run` |
+|---|---|---|---|
+| Feld schreiben (`o.f = x`) | 192 ns | 104 ns | 368 ns |
+| `v[i] = x` | 200 ns | 130 ns | 420 ns |
+| `push` auf `i64[]` | 180 ns | 110 ns | 440 ns |
+| Schleife über einen Vektor, je Element | 60 ns | 40 ns | 210 ns |
+| `new` mit zwei Feldern | 700 ns | 580 ns | 1.340 ns |
+| `v.contains` | 470 ns | 230 ns | 810 ns |
+| `v.last` | 210 ns | 300 ns | 450 ns |
+| `Map<i64, i64>`: `put` eines neuen Schlüssels | 820 ns | 940 ns | 1.000 ns |
+| `Map<i64, i64>`: `get` | 340 ns | 320 ns | 1.020 ns |
+| SHA-256, je Byte | 9.033 ns | 3.662 ns | 15.869 ns |
+| Speicher je Element eines `i64[]` | 267 Byte | 15 Byte | – |
+| Speicher je Objekt mit zwei Zahlenfeldern | 728 Byte | 856 Byte | – |
+| `bench/`, geometrisches Mittel gegen den Stand vor M67 | 0,62 | 0,53 | – |
+| Zeilen C in `VmExec.loop` | 4.857 | 5.471 | – |
+
+- **Ablage.** `Obj` hat neben `slots` die Vektoren `ints` und `floats`. `raws` sagt, was dort liegt: bei einem Vektor der Grundtyp aller Elemente, bei einem Objekt ein Bit je Feld. Die Anfangswerte einer Klasse stehen in `Shape`. Ein Objekt hat höchstens 62 rohe Felder, weitere bleiben verpackt.
+- **Die rohe Form ist nur ein Weg, Platz und Zeit zu sparen.** Passt ein Wert nicht, etwa `null` in einem `i64?[]`, kehrt das Objekt mit `Obj.box` zur verpackten Form zurück. Ein Vektor, der in einem generischen Rumpf entsteht, bleibt verpackt, denn dort steht der Elementtyp nicht fest. Ist er noch leer, wenn anderer Code die erste Zahl anhängt, wird er roh.
+- **Kurze Wege.** Drei neue Befehle schreiben eine Zahl aus ihrem Register an ihren Platz: `SETFIELDN`, `SETINDEXN` und `PUSHN`. Alles andere übernimmt `ByteRuntime.numberInto`, auch jeden Fehlerfall.
+- **Konstanten.** Eine `static const`, deren Wert ein Literal ist, steht jetzt als Zahl im Code. Das stand nicht im Plan. Die Messung von SHA-256 zeigte, dass jeder Zugriff darauf den Namen in einer `Map` suchte.
+- **Debugger.** Mit dem Debugger bleiben Felder verpackt, damit er `not initialized` (T-5.6) weiter zeigen kann. Vektoren sind auch dort roh.
+- **Ziele.** Erreicht sind (4), (6), (7), (9) und (11). (4) `push` braucht 110 ns (verlangt 150). (6) SHA-256 schafft 273 KB/s (verlangt 200, vorher 111). (7) `bench/` liegt beim 0,53-Fachen des Stands vor M67 (verlangt 0,6), kein Programm ist langsamer als dort; am schwächsten sind `b02` mit 1,00 und `b08` mit 0,98. (9) Ein Element eines `i64[]` belegt 15 Byte (verlangt 16). (11) `cresi` baut unter gleicher Last in 174,2 s, `eac5363d` in 171,8 s; `crescc` und sein Startpunkt sind unverändert. Knapp verfehlt ist (3): 104 ns für ein Feld und 130 für `v[i]` statt 100; darin stecken je 20 ns für die Schleife der Messung. (5) ist halb erreicht: `get` braucht 320 ns, `put` 940 statt 800. (8) In `bench/interp.py` ist kein Vorgang langsamer als in `cresc run`. In der zweiten Messreihe über 40 Methoden und Literale sind es vier: `getOrPut` mit einem Text als Schlüssel (2.620 gegen 1.560 ns), `push` eines Tupels (610 gegen 490), die Schleife über eine `Map` (1.010 gegen 960) und `Set.remove` (1.330 gegen 1.280).
+- **Was teurer wurde.** Ein Objekt braucht 16 bis 27 % mehr Speicher, weil `Obj` vier Felder mehr hat und Zahlen in einem eigenen Vektor liegen. `put` an einer `Map` ist 15 % langsamer, weil jeder Eintrag ein solches Objekt ist. `v.last` muss die Zahl wieder verpacken und dauert deshalb länger.
+- **Ein Fehler beim Bauen.** Der kurze Weg von `v[i] = x` übersah, dass ein Bereich als Parameter (`mut v[1..3]`) ab seinem Anfang zählt, und schrieb an falsche Plätze. Alle 2.978 Konformitätstests in `cresi` bestanden trotzdem, denn `crescc test --interp` prüft jeden Zugriff und geht dann nicht die kurzen Wege. Gefunden hat es `compare_c.py --interp` an zehn Tests. `faults.py --check` lässt die Tests eines Eintrags deshalb jetzt auch ohne Prüfung gegen `cresc` laufen.
+- **Tests.** Neu sind Kapitel 4 `l79`, Kapitel 5 `l263` und `l264`, Kapitel 7 `l65` bis `l67` und Kapitel 13 `l367` bis `l374`. `fuzz_lang.py --profile forms` erzeugt jetzt auch Programme mit Zahlen in Feldern, Vektoren, Bereichen und Konstanten. Der Fehlerkatalog hat vier neue Einträge, einer ist erweitert; das Profil `forms` findet jeden der fünf in höchstens 24 s.
+- **Mutanten.** Von 110 Mutanten der rohen Plätze finden die Tests 71; dafür kamen `l264`, `l67` und `l371` bis `l374` dazu. Die übrigen 39 ändern kein Verhalten: Der allgemeine Weg oder `box` fängt sie ab, die Stelle wird nur langsamer, oder kein Aufrufer erreicht den Fall. `mutate_codegen.py --impl vmlower`: 213 von 303 gefunden, die übrigen 90 sind als gleichwertig eingetragen.
+- **Geprüft.** Alles mit dem endgültigen Stand: alle Konformitätstests in `cresi` (2.992), auch mit `CRES_CHECK_ACCESS=1`; die neuen Tests dazu in `cresc` und nativ; `compare_c.py --interp` (2.607); 2.186 Läufe mit `--check-invariants` wie vor Teil 2; alle Tabellen von `combos.py`, auch die der Sperren (9.195 Fälle); `steps.py` für `cresi`; `fuzz_lang.py` in allen Profilen (1.142 Programme), dazu 1.500 Programme nur aus der neuen Form; `fuzz_coll.py` (1.244), `fuzz_mut.py` (1.337) und `dap-fuzz` (605 Sitzungen); `check.py cli`, `dap`, `debug`, `stack`, `fmt` und `lsp`. Keine Abweichung. Nicht geprüft: Linux; das übernimmt die CI.
+- **Offen.** Tupel und die Einträge einer `Map` sind weiter verpackt; der Plan sieht dafür eigene Schritte vor. Sie würden `put` und das `push` von Tupeln beschleunigen. `getOrPut` bleibt langsam.

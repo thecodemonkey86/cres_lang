@@ -1,0 +1,24 @@
+id: vmcode-field-stored-twice
+runtime: cresi
+fix: 2026-12-30
+found: mutant of M67 part 3
+tests: ch07_classes/runtime/l62_constructors_that_only_store
+shows: output
+tool: forms
+cause: A constructor that stores into the same field twice counted as one that only stores its arguments; a constant stored last was then overwritten by the argument stored before it.
+
+--- cres-compiler/interp/src/compiler/interp/VmCode.cres
+<<<<
+                Traced t = regs[x].same();
+                if (a != -1 || plan.slot.contains(b)) {
+====
+                Traced t = regs[x].same();
+                if (a != -1) {
+>>>>
+<<<<
+                i64 want = tag >= Tag::F32 ? Vk::F : Vk::I;
+                if (a != -1 || plan.slot.contains(b)) {
+====
+                i64 want = tag >= Tag::F32 ? Vk::F : Vk::I;
+                if (a != -1) {
+>>>>

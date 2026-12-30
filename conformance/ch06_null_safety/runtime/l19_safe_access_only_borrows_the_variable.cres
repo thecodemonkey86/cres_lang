@@ -1,0 +1,36 @@
+// Konformitätstest Kapitel 6 – Laufzeit.
+// Regel: R-6.16, R-6.17, R-5.17
+// Erwartet: Ausgabe "2 1 2\n3 2 3\n4 3 4\nac\n~c\n~q0\n~q1\n~q2\n~a\n~b\n~p0\n~p1\n~p2\n5 t o none 6 u\n5 t o none 6 u\nend of parts\n~u\n~o\n~t\n2 -1\n~m\n~m2\nx -\n~x\n2 -1\n~m\n~m2\nx -\n~x\ngiven\n~g\n2\ngiven\n0\n1\n~l"; Exit-Code 0
+// Ein Vektor, ein Tupel oder ein Objekt in einer lokalen Variablen vom Typ T? bleibt nach v?.length, t?.0 und
+// o?.f am Leben: Der Zugriff leiht den Wert nur. Ein Zwischenwert endet dagegen mit der Anweisung.
+class Nt { public: string n; Nt? next = null; constructor(string n) { this.n = n; } destructor() { print($"~{n}"); } }
+class Run { public:
+    static own Nt[]? make(string n) { return n == "" ? null : [new Nt(n), new Nt(n + "2")]; }
+    static own Nt? one(string n) { return n == "" ? null : new Nt(n); }
+    static void vectors() {
+        shared Nt[]? v = [new Nt("a"), new Nt("b")]; Nt[]? w = [new Nt("c")]; i64[]? k = [1, 2];
+        for (i64 i = 0; i < 3; i++) {
+            print($"{v?.length ?? -1} {w?.length ?? -1} {k?.length ?? -1}");
+            v?.push(new Nt($"p{i}")); w?.push(new Nt($"q{i}")); k?.push(i);
+        }
+        print(v == null || w == null ? "null" : v[0].n + w[0].n);
+    }
+    static void parts() {
+        (shared Nt, i64)? t = (new Nt("t"), 5); Nt? o = new Nt("o"); (Nt, i64)? u = (new Nt("u"), 6);
+        for (i64 i = 0; i < 2; i++) { print($"{t?.1 ?? -1} {t?.0?.n ?? "-"} {o?.n ?? "-"} {o?.next?.n ?? "none"} {u?.1 ?? -1} {u?.0?.n ?? "-"}"); }
+        print("end of parts");
+    }
+    static void temporaries() {
+        for (i64 i = 0; i < 2; i++) {
+            print($"{Run::make("m")?.length ?? -1} {Run::make("")?.length ?? -1}");
+            print($"{Run::one("x")?.n ?? "-"} {Run::one("")?.n ?? "-"}");
+        }
+    }
+    static i64 given(own Nt[]? v, Nt[]? lent) { i64 n = (v?.length ?? 0) + (lent?.length ?? 0); print("given"); return n; }
+}
+i32 main(string[] args) {
+    Run::vectors(); Run::parts(); Run::temporaries();
+    Nt[]? l = [new Nt("l")];
+    print(Run::given([new Nt("g")], l).toString()); print(Run::given(null, null).toString()); print($"{l?.length ?? -1}");
+    return 0;
+}
